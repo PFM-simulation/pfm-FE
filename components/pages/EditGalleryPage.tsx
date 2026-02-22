@@ -85,23 +85,6 @@ export function EditGalleryPage({ id }: EditGalleryPageProps) {
     };
   }, []);
 
- 
-      const { error: uploadError } = await supabase.storage.from('notice-attachments').upload(filePath, file);
-      if (uploadError) throw uploadError;
-
-      const { data: urlData } = supabase.storage.from('notice-attachments').getPublicUrl(filePath);
-
-      // Focus and Insert
-      editor.chain().focus().setImage({ src: urlData.publicUrl }).run();
-
-      setTimeout(() => setMessage('이미지 업로드 완료.'), 100);
-
-    } catch (error: any) {
-      console.error(error);
-      setMessage(`업로드 실패: ${error.message}`);
-    }
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
