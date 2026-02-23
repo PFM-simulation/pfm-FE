@@ -6,34 +6,131 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Send, Bot, User, Loader2, Sparkles, Cpu, StopCircle } from 'lucide-react';
+import { Progress } from '@/components/ui/progress';
+import {
+  Send, Bot, User, Loader2, Sparkles, Cpu, StopCircle,
+  CheckCircle2, Circle, Play, Eye, AlertCircle, Maximize2, Minimize2,
+  Palette, Layers, Clock
+} from 'lucide-react';
 import { useLanguage } from '@/components/LanguageProvider';
 
 const PFM_LLM_URL = process.env.NEXT_PUBLIC_PFM_LLM_URL || 'https://pfm.cmsl-kookmin.com';
 
-interface Message {
-  role: 'user' | 'assistant';
+// Pipeline status types matching backend PipelineStatus enum
+type PipelineStatus =
+  | 'idle' | 'pending' | 'parsing' | 'recommending' | 'creating'
+  | 'queued' | 'running' | 'completed' | 'visualizing' | 'ready' | 'failed' | 'cancelled';
+
+interface PipelineEvent {
+  timestamp: string;
+  status: string;
+  message: string;
+  data?: any;
+}
+
+interface PipelineState {
+  pipelineId: string | null;
+  status: PipelineStatus;
+  progress: number;
+  currentStep: string;
+  parsedRequest: any;
+  simulationId: string | null;
+  simulationName: string | null;
+  viewerUrl: string | null;
+  sessionId: string | null;
+  events: PipelineEvent[];
+  error: string | null;
+  report: string | null;
+  fieldsAvailable: string[];
+  totalTimesteps: number;
+}
+
+interface UserMessage {
   content: string;
   timestamp: Date;
 }
 
+const PIPELINE_STAGES: { key: PipelineStatus; label: string; icon: string }[] = [
+  { key: 'parsing', label: 'AI 분석', icon: 'brain' },
+  { key: 'recommending', label: '파라미터 최적화', icon: 'sparkle' },
+  { key: 'creating', label: '시뮬레이션 생성', icon: 'server' },
+  { key: 'running', label: '시뮬레이션 실행', icon: 'play' },
+  { key: 'visualizing', label: '시각화 준비', icon: 'eye' },
+  { key: 'ready', label: '완료', icon: 'check' },
+];
+
+const STATUS_LABELS: Record<string, string> = {
+  idle: '대기 중',
+  pending: '파이프라인 시작...',
+  parsing: 'LLM이 요청을 분석 중...',
+  recommending: '최적 파라미터를 추천 중...',
+  creating: '랩 클러스터에 시뮬레이션 생성 중...',
+  queued: '시뮬레이션 대기 중...',
+  running: '시뮬레이션 실행 중...',
+  completed: '시뮬레이션 완료',
+  visualizing: 'ParaView Trame 시각화 생성 중...',
+  ready: '시각화 준비 완료!',
+  failed: '오류 발생',
+  cancelled: '취소됨',
+};
+
+function getStageIndex(status: PipelineStatus): number {
+  const idx = PIPELINE_STAGES.findIndex(s => s.key === status);
+  if (status === 'queued') return PIPELINE_STAGES.findIndex(s => s.key === 'running');
+  if (status === 'completed') return PIPELINE_STAGES.findIndex(s => s.key === 'visualizing');
+  return idx;
+}
+
+function StageIcon({ stage, currentStatus }: { stage: typeof PIPELINE_STAGES[0]; currentStatus: PipelineStatus }) {
+  const stageIdx = PIPELINE_STAGES.findIndex(s => s.key === stage.key);
+  const currentIdx = getStageIndex(currentStatus);
+  const isCompleted = currentIdx > stageIdx;
+  const isCurrent = currentIdx === stageIdx;
+  const isFailed = currentStatus === 'failed';
+
+  if (isCompleted) return <CheckCircle2 className="h-4 w-4 text-green-500" />;
+  if (isCurrent && isFailed) return <AlertCircle className="h-4 w-4 text-red-500" />;
+  if (isCurrent) return <Loader2 className="h-4 w-4 text-primary animate-spin" />;
+  return <Circle className="h-4 w-4 text-muted-foreground/40" />;
+}
+
 export function Simulation2Page() {
   const { t } = useLanguage();
-  const [messages, setMessages] = useState<Message[]>([]);
+  const [userMessages, setUserMessages] = useState<UserMessage[]>([]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [isStreaming, setIsStreaming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [serverStatus, setServerStatus] = useState<'checking' | 'online' | 'offline'>('checking');
+  const [trameFullscreen, setTrameFullscreen] = useState(false);
+  const [vizField, setVizField] = useState('phase');
+  const [vizColormap, setVizColormap] = useState('coolwarm');
+  const [vizTimestep, setVizTimestep] = useState(0);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
 
+  const [pipeline, setPipeline] = useState<PipelineState>({
+    pipelineId: null,
+    status: 'idle',
+    progress: 0,
+    currentStep: '',
+    parsedRequest: null,
+    simulationId: null,
+    simulationName: null,
+    viewerUrl: null,
+    sessionId: null,
+    events: [],
+    error: null,
+    report: null,
+    fieldsAvailable: [],
+    totalTimesteps: 0,
+  });
+
   const examplePrompts = [
-    "Al-Si 합금의 응고 시뮬레이션을 위한 입력 파라미터를 생성해주세요.",
-    "Phase-field 모델에서 계면 두께의 물리적 의미를 설명해주세요.",
-    "덴드라이트 성장 시뮬레이션에서 비등방성 계수의 영향은?",
-    "AA_PFM_input.TXT 파일 형식을 설명해주세요."
+    "Al-Si 7% 합금의 등축정 응고 시뮬레이션",
+    "Al-Mg 5% 고용체 응고 시뮬레이션",
+    "Al-Cu 4% 석출 경화 합금 시뮬레이션",
+    "Fe-Nd-B 자석 합금 시뮬레이션",
   ];
 
   // Server health check
@@ -42,7 +139,7 @@ export function Simulation2Page() {
       try {
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 5000);
-        const res = await fetch(`${PFM_LLM_URL}/health`, { signal: controller.signal });
+        const res = await fetch(`${PFM_LLM_URL}/api/v1/health`, { signal: controller.signal });
         clearTimeout(timeout);
         setServerStatus(res.ok ? 'online' : 'offline');
       } catch {
@@ -54,86 +151,97 @@ export function Simulation2Page() {
     return () => clearInterval(interval);
   }, []);
 
-  // Auto-scroll on new messages
+  // Auto-scroll
   useEffect(() => {
     if (scrollAreaRef.current) {
       scrollAreaRef.current.scrollTop = scrollAreaRef.current.scrollHeight;
     }
-  }, [messages]);
+  }, [userMessages, pipeline.status, pipeline.events]);
 
-  const stopGeneration = useCallback(() => {
+  const stopPipeline = useCallback(() => {
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
     }
   }, []);
 
-  const sendMessage = async (messageContent?: string) => {
-    const content = messageContent || input.trim();
-    if (!content) return;
+  // Transform viewer_url from backend (localhost:18003) to proxied URL
+  const getTrameUrl = useCallback((backendViewerUrl: string) => {
+    if (!backendViewerUrl) return null;
+    return backendViewerUrl.replace(/https?:\/\/[^/]+/, `${PFM_LLM_URL}/trame`);
+  }, []);
 
-    const userMessage: Message = { role: 'user', content, timestamp: new Date() };
-    setMessages(prev => [...prev, userMessage]);
-    setInput('');
+  // Control visualization (field, colormap, timestep)
+  const controlVisualization = useCallback(async (action: string, value: any) => {
+    if (!pipeline.sessionId) return;
+    try {
+      await fetch(`${PFM_LLM_URL}/api/v1/visualization/${pipeline.sessionId}/control`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, value }),
+      });
+    } catch (err) {
+      console.error('Visualization control error:', err);
+    }
+  }, [pipeline.sessionId]);
+
+  const startPipeline = async (prompt: string) => {
     setIsLoading(true);
-    setIsStreaming(false);
     setError(null);
+    setPipeline(prev => ({
+      ...prev,
+      pipelineId: null,
+      status: 'pending',
+      progress: 0,
+      currentStep: STATUS_LABELS.pending,
+      parsedRequest: null,
+      simulationId: null,
+      simulationName: null,
+      viewerUrl: null,
+      sessionId: null,
+      events: [],
+      error: null,
+      report: null,
+      fieldsAvailable: [],
+      totalTimesteps: 0,
+    }));
 
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
     try {
-      const response = await fetch(`${PFM_LLM_URL}/v1/chat/completions`, {
+      const response = await fetch(`${PFM_LLM_URL}/api/v1/pipeline/start/stream`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          model: '/models/llm/Meta-Llama-3.1-70B-Instruct-AWQ-INT4',
-          messages: [
-            {
-              role: 'system',
-              content: `You are a PFM (Phase-Field Modeling) simulation expert assistant.
-You help users with:
-1. Generating simulation input parameters for AA_PFM_input.TXT files
-2. Explaining phase-field modeling concepts
-3. Troubleshooting simulation issues
-4. Optimizing simulation parameters for specific alloy systems
-
-When generating input files, provide well-formatted parameter values with explanations.
-Respond in the same language as the user's query.`
-            },
-            ...messages.map(m => ({ role: m.role, content: m.content })),
-            { role: 'user', content }
-          ],
-          max_tokens: 2048,
-          temperature: 0.7,
-          stream: true,
+          prompt,
+          auto_visualize: true,
+          wait_for_completion: true,
+          timeout: 3600,
         }),
         signal: controller.signal,
       });
 
       if (!response.ok) {
-        throw new Error(`서버 오류: ${response.status} ${response.statusText}`);
+        const errText = await response.text().catch(() => '');
+        throw new Error(`서버 오류 (${response.status}): ${errText || response.statusText}`);
       }
 
-      setIsStreaming(true);
       setServerStatus('online');
-
-      // Add empty assistant message that we'll stream into
-      const assistantMessage: Message = { role: 'assistant', content: '', timestamp: new Date() };
-      setMessages(prev => [...prev, assistantMessage]);
 
       const reader = response.body?.getReader();
       if (!reader) throw new Error('스트리밍을 시작할 수 없습니다.');
 
       const decoder = new TextDecoder();
-      let accumulated = '';
+      let buffer = '';
 
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
 
-        const chunk = decoder.decode(value, { stream: true });
-        const lines = chunk.split('\n');
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
 
         for (const line of lines) {
           const trimmed = line.trim();
@@ -143,69 +251,139 @@ Respond in the same language as the user's query.`
           if (data === '[DONE]') break;
 
           try {
-            const parsed = JSON.parse(data);
-            const delta = parsed.choices?.[0]?.delta?.content;
-            if (delta) {
-              accumulated += delta;
-              const current = accumulated;
-              setMessages(prev => {
-                const updated = [...prev];
-                const last = updated[updated.length - 1];
-                if (last && last.role === 'assistant') {
-                  updated[updated.length - 1] = { ...last, content: current };
-                }
-                return updated;
-              });
-            }
+            const update = JSON.parse(data);
+            setPipeline(prev => ({
+              ...prev,
+              pipelineId: update.pipeline_id || prev.pipelineId,
+              status: update.status || prev.status,
+              progress: update.progress != null ? update.progress : prev.progress,
+              currentStep: STATUS_LABELS[update.status] || update.message || prev.currentStep,
+              parsedRequest: update.parsed_request || prev.parsedRequest,
+              simulationId: update.simulation_id || prev.simulationId,
+              simulationName: update.simulation_name || prev.simulationName,
+              viewerUrl: update.viewer_url || prev.viewerUrl,
+              sessionId: update.visualization_session_id || prev.sessionId,
+              events: update.events || prev.events,
+              error: update.error || prev.error,
+              report: update.report || prev.report,
+              fieldsAvailable: update.fields_available || prev.fieldsAvailable,
+              totalTimesteps: update.total_timesteps || prev.totalTimesteps,
+            }));
           } catch {
-            // Skip malformed SSE chunks
+            // Skip malformed SSE
           }
         }
       }
-
-      // Ensure final content is set
-      if (!accumulated) {
-        setMessages(prev => {
-          const updated = [...prev];
-          const last = updated[updated.length - 1];
-          if (last && last.role === 'assistant' && !last.content) {
-            updated[updated.length - 1] = { ...last, content: '응답을 받지 못했습니다.' };
-          }
-          return updated;
-        });
-      }
-
     } catch (err: any) {
       if (err.name === 'AbortError') {
-        // User cancelled - keep partial content
-        setMessages(prev => {
-          const updated = [...prev];
-          const last = updated[updated.length - 1];
-          if (last?.role === 'assistant' && last.content) {
-            updated[updated.length - 1] = { ...last, content: last.content + '\n\n[생성 중단됨]' };
-          } else if (last?.role === 'assistant' && !last.content) {
-            updated.pop();
-          }
-          return updated;
-        });
+        setPipeline(prev => ({ ...prev, status: 'cancelled', currentStep: '사용자에 의해 취소됨' }));
       } else {
-        const errorMsg = err.message || 'PFM LLM 서버에 연결할 수 없습니다';
+        const errorMsg = err.message || '파이프라인 실행 중 오류가 발생했습니다.';
         setError(errorMsg);
+        setPipeline(prev => ({ ...prev, status: 'failed', error: errorMsg, currentStep: errorMsg }));
         if (errorMsg.includes('Failed to fetch') || errorMsg.includes('NetworkError')) {
           setServerStatus('offline');
         }
-        // Remove empty assistant message on error
-        setMessages(prev => {
-          const updated = [...prev];
-          const last = updated[updated.length - 1];
-          if (last?.role === 'assistant' && !last.content) updated.pop();
-          return updated;
-        });
       }
     } finally {
       setIsLoading(false);
-      setIsStreaming(false);
       abortControllerRef.current = null;
+    }
+  };
+
+  // If SSE streaming isn't available, fall back to polling
+  const pollPipelineStatus = useCallback(async (pipelineId: string) => {
+    try {
+      const res = await fetch(`${PFM_LLM_URL}/api/v1/pipeline/${pipelineId}`);
+      if (res.ok) {
+        const data = await res.json();
+        setPipeline(prev => ({
+          ...prev,
+          status: data.status || prev.status,
+          progress: data.progress != null ? data.progress : prev.progress,
+          currentStep: STATUS_LABELS[data.status] || prev.currentStep,
+          parsedRequest: data.parsed_request || prev.parsedRequest,
+          simulationId: data.simulation_id || prev.simulationId,
+          simulationName: data.simulation_name || prev.simulationName,
+          viewerUrl: data.viewer_url || prev.viewerUrl,
+          sessionId: data.visualization_session_id || prev.sessionId,
+          events: data.events || prev.events,
+          error: data.error || prev.error,
+          report: data.report || prev.report,
+        }));
+        return data.status;
+      }
+    } catch {}
+    return null;
+  }, []);
+
+  // Fallback: start pipeline without streaming, then poll
+  const startPipelineFallback = useCallback(async (prompt: string) => {
+    setIsLoading(true);
+    setError(null);
+    setPipeline(prev => ({
+      ...prev,
+      pipelineId: null,
+      status: 'pending',
+      progress: 0,
+      currentStep: STATUS_LABELS.pending,
+      parsedRequest: null,
+      simulationId: null,
+      simulationName: null,
+      viewerUrl: null,
+      sessionId: null,
+      events: [],
+      error: null,
+      report: null,
+      fieldsAvailable: [],
+      totalTimesteps: 0,
+    }));
+
+    try {
+      const response = await fetch(`${PFM_LLM_URL}/api/v1/pipeline/start`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          prompt,
+          auto_visualize: true,
+          wait_for_completion: false,
+        }),
+      });
+
+      if (!response.ok) throw new Error(`서버 오류: ${response.status}`);
+      const result = await response.json();
+      const pipelineId = result.pipeline_id;
+
+      setPipeline(prev => ({ ...prev, pipelineId, status: 'parsing' }));
+
+      // Poll every 3 seconds
+      const interval = setInterval(async () => {
+        const status = await pollPipelineStatus(pipelineId);
+        if (status === 'ready' || status === 'completed' || status === 'failed' || status === 'cancelled') {
+          clearInterval(interval);
+          setIsLoading(false);
+        }
+      }, 3000);
+
+    } catch (err: any) {
+      setError(err.message);
+      setPipeline(prev => ({ ...prev, status: 'failed', error: err.message }));
+      setIsLoading(false);
+    }
+  }, [pollPipelineStatus]);
+
+  const sendMessage = async (messageContent?: string) => {
+    const content = messageContent || input.trim();
+    if (!content || isLoading) return;
+
+    setUserMessages(prev => [...prev, { content, timestamp: new Date() }]);
+    setInput('');
+
+    // Try streaming first, fall back to polling
+    try {
+      await startPipeline(content);
+    } catch {
+      await startPipelineFallback(content);
     }
   };
 
@@ -216,32 +394,36 @@ Respond in the same language as the user's query.`
     }
   };
 
+  const trameUrl = pipeline.viewerUrl ? getTrameUrl(pipeline.viewerUrl) : null;
+  const isPipelineActive = pipeline.status !== 'idle';
+  const isVisualizationReady = pipeline.status === 'ready' && trameUrl;
+
   return (
-    <div className="container py-8 px-4 md:px-0 max-w-6xl">
+    <div className="container py-8 px-4 md:px-0 max-w-7xl">
       <header className="text-center mb-8">
         <div className="inline-flex items-center gap-2 px-4 py-2 bg-primary/10 rounded-full mb-4">
           <Sparkles className="h-4 w-4 text-primary" />
-          <span className="text-sm font-medium text-primary">AI-Powered</span>
+          <span className="text-sm font-medium text-primary">AI-Powered Simulation</span>
         </div>
         <h1 className="text-4xl font-bold tracking-tight text-primary">
           PFM Simulation Assistant
         </h1>
         <p className="text-muted-foreground mt-2 text-lg">
-          AI 기반 Phase-Field 시뮬레이션 파라미터 생성 및 상담
+          자연어로 요청하면 AI가 시뮬레이션을 자동 실행하고 3D 결과를 시각화합니다
         </p>
       </header>
 
       <div className="grid lg:grid-cols-4 gap-6">
-        {/* Sidebar with example prompts */}
-        <div className="lg:col-span-1">
+        {/* Sidebar */}
+        <div className="lg:col-span-1 space-y-4">
           <Card>
             <CardHeader>
               <CardTitle className="text-sm flex items-center gap-2">
                 <Cpu className="h-4 w-4" />
-                예시 질문
+                시뮬레이션 예시
               </CardTitle>
               <CardDescription className="text-xs">
-                클릭하여 시작하세요
+                클릭하면 자동으로 시뮬레이션이 실행됩니다
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-2">
@@ -260,11 +442,11 @@ Respond in the same language as the user's query.`
             </CardContent>
           </Card>
 
-          <Card className="mt-4">
+          <Card>
             <CardHeader>
               <CardTitle className="text-sm">서버 상태</CardTitle>
             </CardHeader>
-            <CardContent>
+            <CardContent className="space-y-2">
               <div className="flex items-center gap-2">
                 <div className={`h-2 w-2 rounded-full ${
                   serverStatus === 'online' ? 'bg-green-500 animate-pulse' :
@@ -272,84 +454,258 @@ Respond in the same language as the user's query.`
                   'bg-yellow-500 animate-pulse'
                 }`} />
                 <span className="text-xs text-muted-foreground">
-                  {serverStatus === 'online' ? 'pfm.cmsl-kookmin.com' :
+                  {serverStatus === 'online' ? 'DGX Spark 연결됨' :
                    serverStatus === 'offline' ? '서버 연결 불가' :
                    '확인 중...'}
                 </span>
               </div>
+              {pipeline.simulationId && (
+                <div className="text-xs text-muted-foreground">
+                  Simulation: {pipeline.simulationName || pipeline.simulationId}
+                </div>
+              )}
             </CardContent>
           </Card>
+
+          {/* Parsed parameters info */}
+          {pipeline.parsedRequest && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-sm">분석된 파라미터</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-1">
+                {pipeline.parsedRequest.alloy_system && (
+                  <div className="text-xs"><span className="font-medium">합금계:</span> {pipeline.parsedRequest.alloy_system}</div>
+                )}
+                {pipeline.parsedRequest.composition && (
+                  <div className="text-xs"><span className="font-medium">조성:</span> {JSON.stringify(pipeline.parsedRequest.composition)}</div>
+                )}
+                {pipeline.parsedRequest.cooling_rate && (
+                  <div className="text-xs"><span className="font-medium">냉각속도:</span> {pipeline.parsedRequest.cooling_rate} K/s</div>
+                )}
+                {pipeline.parsedRequest.grid_type && (
+                  <div className="text-xs"><span className="font-medium">격자:</span> {pipeline.parsedRequest.grid_type}</div>
+                )}
+              </CardContent>
+            </Card>
+          )}
         </div>
 
-        {/* Main chat area */}
-        <div className="lg:col-span-3">
-          <Card className="h-[600px] flex flex-col">
-            <CardHeader className="border-b">
-              <CardTitle className="flex items-center gap-2">
-                <Bot className="h-5 w-5 text-primary" />
-                PFM Expert Chat
+        {/* Main area */}
+        <div className="lg:col-span-3 space-y-4">
+          {/* Pipeline progress card */}
+          {isPipelineActive && (
+            <Card>
+              <CardContent className="py-4">
+                <div className="flex items-center justify-between mb-3">
+                  <span className="text-sm font-medium">{pipeline.currentStep}</span>
+                  {isLoading && (
+                    <Button variant="ghost" size="sm" onClick={stopPipeline}>
+                      <StopCircle className="h-4 w-4 mr-1" />
+                      중단
+                    </Button>
+                  )}
+                </div>
+
+                {/* Stage stepper */}
+                <div className="flex items-center gap-1 mb-3">
+                  {PIPELINE_STAGES.map((stage, idx) => (
+                    <React.Fragment key={stage.key}>
+                      <div className="flex items-center gap-1.5">
+                        <StageIcon stage={stage} currentStatus={pipeline.status} />
+                        <span className={`text-xs ${
+                          getStageIndex(pipeline.status) >= idx
+                            ? 'text-foreground font-medium'
+                            : 'text-muted-foreground/50'
+                        }`}>
+                          {stage.label}
+                        </span>
+                      </div>
+                      {idx < PIPELINE_STAGES.length - 1 && (
+                        <div className={`flex-1 h-px mx-1 ${
+                          getStageIndex(pipeline.status) > idx ? 'bg-green-500' : 'bg-muted'
+                        }`} />
+                      )}
+                    </React.Fragment>
+                  ))}
+                </div>
+
+                {/* Progress bar for running stage */}
+                {(pipeline.status === 'running' || pipeline.status === 'queued') && (
+                  <div className="space-y-1">
+                    <Progress value={pipeline.progress * 100} className="h-2" />
+                    <div className="flex justify-between text-xs text-muted-foreground">
+                      <span>시뮬레이션 진행률</span>
+                      <span>{Math.round(pipeline.progress * 100)}%</span>
+                    </div>
+                  </div>
+                )}
+
+                {/* Error display */}
+                {pipeline.status === 'failed' && pipeline.error && (
+                  <Alert variant="destructive" className="mt-2">
+                    <AlertCircle className="h-4 w-4" />
+                    <AlertTitle>파이프라인 오류</AlertTitle>
+                    <AlertDescription className="text-xs">{pipeline.error}</AlertDescription>
+                  </Alert>
+                )}
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Trame Visualization */}
+          {isVisualizationReady && (
+            <Card className={trameFullscreen ? 'fixed inset-4 z-50' : ''}>
+              <CardHeader className="py-3 border-b flex flex-row items-center justify-between">
+                <CardTitle className="text-sm flex items-center gap-2">
+                  <Eye className="h-4 w-4 text-primary" />
+                  PFM 시뮬레이션 결과 (ParaView Trame)
+                </CardTitle>
+                <div className="flex items-center gap-2">
+                  {/* Visualization controls */}
+                  {pipeline.fieldsAvailable.length > 0 && (
+                    <select
+                      value={vizField}
+                      onChange={(e) => {
+                        setVizField(e.target.value);
+                        controlVisualization('field', e.target.value);
+                      }}
+                      className="text-xs border rounded px-2 py-1 bg-background"
+                    >
+                      {pipeline.fieldsAvailable.map(f => (
+                        <option key={f} value={f}>{f}</option>
+                      ))}
+                    </select>
+                  )}
+                  <select
+                    value={vizColormap}
+                    onChange={(e) => {
+                      setVizColormap(e.target.value);
+                      controlVisualization('colormap', e.target.value);
+                    }}
+                    className="text-xs border rounded px-2 py-1 bg-background"
+                  >
+                    <option value="coolwarm">Coolwarm</option>
+                    <option value="viridis">Viridis</option>
+                    <option value="jet">Jet</option>
+                    <option value="grayscale">Grayscale</option>
+                  </select>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-7 w-7"
+                    onClick={() => setTrameFullscreen(!trameFullscreen)}
+                  >
+                    {trameFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+                  </Button>
+                </div>
+              </CardHeader>
+              <CardContent className="p-0">
+                <iframe
+                  src={trameUrl!}
+                  className={`w-full border-0 ${trameFullscreen ? 'h-[calc(100vh-8rem)]' : 'h-[500px]'}`}
+                  allow="autoplay; fullscreen"
+                  sandbox="allow-same-origin allow-scripts allow-popups allow-forms"
+                />
+                {/* Timestep slider */}
+                {pipeline.totalTimesteps > 0 && (
+                  <div className="px-4 py-2 border-t flex items-center gap-3">
+                    <Clock className="h-4 w-4 text-muted-foreground" />
+                    <input
+                      type="range"
+                      min={0}
+                      max={pipeline.totalTimesteps}
+                      value={vizTimestep}
+                      onChange={(e) => {
+                        const ts = parseInt(e.target.value);
+                        setVizTimestep(ts);
+                        controlVisualization('timestep', ts);
+                      }}
+                      className="flex-1"
+                    />
+                    <span className="text-xs text-muted-foreground w-20 text-right">
+                      {vizTimestep} / {pipeline.totalTimesteps}
+                    </span>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Chat / Input area */}
+          <Card className={`flex flex-col ${isVisualizationReady ? 'h-[250px]' : 'h-[500px]'}`}>
+            <CardHeader className="border-b py-3">
+              <CardTitle className="text-sm flex items-center gap-2">
+                <Bot className="h-4 w-4 text-primary" />
+                시뮬레이션 요청
               </CardTitle>
             </CardHeader>
 
             <CardContent className="flex-1 flex flex-col p-0">
-              {/* Messages area */}
               <ScrollArea className="flex-1 p-4" ref={scrollAreaRef}>
-                {messages.length === 0 ? (
+                {userMessages.length === 0 && !isPipelineActive ? (
                   <div className="h-full flex items-center justify-center text-center text-muted-foreground">
                     <div>
-                      <Bot className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                      <p className="text-lg font-medium">PFM Simulation Assistant</p>
-                      <p className="text-sm mt-2">
-                        Phase-field 시뮬레이션에 관한 질문이나<br />
-                        입력 파라미터 생성을 요청해보세요.
+                      <Bot className="h-10 w-10 mx-auto mb-3 opacity-50" />
+                      <p className="font-medium">PFM Simulation Assistant</p>
+                      <p className="text-xs mt-1">
+                        시뮬레이션하고 싶은 합금과 조건을 자연어로 입력하세요.<br />
+                        AI가 자동으로 파라미터를 생성하고 시뮬레이션을 실행합니다.
                       </p>
                     </div>
                   </div>
                 ) : (
-                  <div className="space-y-4">
-                    {messages.map((message, index) => (
-                      <div
-                        key={index}
-                        className={`flex gap-3 ${
-                          message.role === 'user' ? 'justify-end' : 'justify-start'
-                        }`}
-                      >
-                        {message.role === 'assistant' && (
-                          <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
-                            <Bot className="h-4 w-4 text-primary" />
-                          </div>
-                        )}
-                        <div
-                          className={`max-w-[80%] rounded-lg px-4 py-3 ${
-                            message.role === 'user'
-                              ? 'bg-primary text-primary-foreground'
-                              : 'bg-muted'
-                          }`}
-                        >
-                          <pre className="whitespace-pre-wrap font-sans text-sm">
-                            {message.content}
-                            {isStreaming && index === messages.length - 1 && message.role === 'assistant' && (
-                              <span className="inline-block w-1.5 h-4 bg-primary/60 animate-pulse ml-0.5 align-text-bottom" />
-                            )}
-                          </pre>
+                  <div className="space-y-3">
+                    {userMessages.map((msg, index) => (
+                      <div key={index} className="flex gap-3 justify-end">
+                        <div className="max-w-[85%] rounded-lg px-4 py-2 bg-primary text-primary-foreground">
+                          <p className="text-sm">{msg.content}</p>
                           <span className="text-[10px] opacity-60 mt-1 block">
-                            {message.timestamp.toLocaleTimeString()}
+                            {msg.timestamp.toLocaleTimeString()}
                           </span>
                         </div>
-                        {message.role === 'user' && (
-                          <div className="h-8 w-8 rounded-full bg-primary flex items-center justify-center flex-shrink-0">
-                            <User className="h-4 w-4 text-primary-foreground" />
-                          </div>
-                        )}
+                        <div className="h-7 w-7 rounded-full bg-primary flex items-center justify-center flex-shrink-0">
+                          <User className="h-3.5 w-3.5 text-primary-foreground" />
+                        </div>
                       </div>
                     ))}
-                    {isLoading && !isStreaming && (
+
+                    {/* Pipeline event log */}
+                    {pipeline.events.length > 0 && (
                       <div className="flex gap-3 justify-start">
-                        <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center">
-                          <Bot className="h-4 w-4 text-primary" />
+                        <div className="h-7 w-7 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
+                          <Bot className="h-3.5 w-3.5 text-primary" />
                         </div>
-                        <div className="bg-muted rounded-lg px-4 py-3">
-                          <Loader2 className="h-4 w-4 animate-spin" />
+                        <div className="max-w-[85%] rounded-lg px-4 py-2 bg-muted">
+                          <div className="space-y-1">
+                            {pipeline.events.slice(-5).map((evt, i) => (
+                              <div key={i} className="text-xs text-muted-foreground flex items-center gap-2">
+                                <CheckCircle2 className="h-3 w-3 text-green-500 flex-shrink-0" />
+                                {evt.message}
+                              </div>
+                            ))}
+                            {isLoading && (
+                              <div className="text-xs text-primary flex items-center gap-2">
+                                <Loader2 className="h-3 w-3 animate-spin flex-shrink-0" />
+                                {pipeline.currentStep}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Report summary */}
+                    {pipeline.report && pipeline.status === 'ready' && (
+                      <div className="flex gap-3 justify-start">
+                        <div className="h-7 w-7 rounded-full bg-green-500/10 flex items-center justify-center flex-shrink-0">
+                          <CheckCircle2 className="h-3.5 w-3.5 text-green-500" />
+                        </div>
+                        <div className="max-w-[85%] rounded-lg px-4 py-2 bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-800">
+                          <p className="text-xs font-medium text-green-700 dark:text-green-400 mb-1">시뮬레이션 완료!</p>
+                          <p className="text-xs text-muted-foreground">
+                            위의 3D 뷰어에서 결과를 확인하세요. 필드, 컬러맵, 타임스텝을 변경할 수 있습니다.
+                          </p>
                         </div>
                       </div>
                     )}
@@ -357,54 +713,50 @@ Respond in the same language as the user's query.`
                 )}
               </ScrollArea>
 
-              {/* Error display */}
-              {error && (
+              {/* Global error */}
+              {error && !pipeline.error && (
                 <div className="px-4 pb-2">
                   <Alert variant="destructive">
                     <AlertTitle>Error</AlertTitle>
-                    <AlertDescription>{error}</AlertDescription>
+                    <AlertDescription className="text-xs">{error}</AlertDescription>
                   </Alert>
                 </div>
               )}
 
               {/* Input area */}
-              <div className="border-t p-4">
+              <div className="border-t p-3">
                 <div className="flex gap-2">
                   <Textarea
                     ref={textareaRef}
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
                     onKeyDown={handleKeyDown}
-                    placeholder="PFM 시뮬레이션에 관해 질문하세요..."
-                    className="min-h-[60px] resize-none"
+                    placeholder="시뮬레이션할 합금과 조건을 입력하세요 (예: Al-Si 7% 합금 등축정 응고)"
+                    className="min-h-[50px] resize-none text-sm"
                     disabled={isLoading}
                   />
-                  {isStreaming ? (
+                  {isLoading ? (
                     <Button
-                      onClick={stopGeneration}
+                      onClick={stopPipeline}
                       variant="destructive"
                       size="icon"
-                      className="h-[60px] w-[60px]"
+                      className="h-[50px] w-[50px]"
                     >
                       <StopCircle className="h-5 w-5" />
                     </Button>
                   ) : (
                     <Button
                       onClick={() => sendMessage()}
-                      disabled={isLoading || !input.trim()}
+                      disabled={!input.trim()}
                       size="icon"
-                      className="h-[60px] w-[60px]"
+                      className="h-[50px] w-[50px]"
                     >
-                      {isLoading ? (
-                        <Loader2 className="h-5 w-5 animate-spin" />
-                      ) : (
-                        <Send className="h-5 w-5" />
-                      )}
+                      <Play className="h-5 w-5" />
                     </Button>
                   )}
                 </div>
-                <p className="text-xs text-muted-foreground mt-2 text-center">
-                  Powered by Llama 3.1 70B • CMSL Lab Server
+                <p className="text-[10px] text-muted-foreground mt-1.5 text-center">
+                  Llama 3.1 70B + Lab Cluster PFM + ParaView Trame
                 </p>
               </div>
             </CardContent>
