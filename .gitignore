@@ -100,3 +100,6 @@ uploaded_files/
 
 # Windows artifacts
 nul
+
+.vercel
+.env*.local

@@ -23,8 +23,10 @@ export function Simulation2Page() {
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [serverStatus, setServerStatus] = useState<'checking' | 'online' | 'offline'>('checking');
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   // Example prompts for users
   const examplePrompts = [
@@ -34,11 +36,65 @@ export function Simulation2Page() {
     "AA_PFM_input.TXT 파일 형식을 설명해주세요."
   ];
 
+  // Server health check
+  useEffect(() => {
+    const checkServer = async () => {
+      try {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 5000);
+        const res = await fetch(`${PFM_LLM_URL}/health`, { signal: controller.signal });
+        clearTimeout(timeout);
+        setServerStatus(res.ok ? 'online' : 'offline');
+      } catch {
+        setServerStatus('offline');
+      }
+    };
+    checkServer();
+    const interval = setInterval(checkServer, 30000);
+    return () => clearInterval(interval);
+  }, []);
+
   useEffect(() => {
     if (scrollAreaRef.current) {
       scrollAreaRef.current.scrollTop = scrollAreaRef.current.scrollHeight;
     }
   }, [messages]);
+
+  const fetchWithTimeout = async (url: string, options: RequestInit, timeoutMs = 60000) => {
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
+
+    try {
+      const response = await fetch(url, { ...options, signal: controller.signal });
+      clearTimeout(timeout);
+      return response;
+    } catch (err: any) {
+      clearTimeout(timeout);
+      if (err.name === 'AbortError') {
+        throw new Error('요청 시간이 초과되었습니다 (60초). 서버가 응답하지 않습니다.');
+      }
+      throw err;
+    }
+  };
+
+  const fetchWithRetry = async (url: string, options: RequestInit, retries = 2) => {
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      try {
+        const response = await fetchWithTimeout(url, options);
+        if (response.ok) return response;
+        if (response.status >= 500 && attempt < retries) {
+          await new Promise(r => setTimeout(r, 1000 * (attempt + 1)));
+          continue;
+        }
+        throw new Error(`서버 오류: ${response.status} ${response.statusText}`);
+      } catch (err: any) {
+        if (err.message?.includes('시간이 초과') || attempt >= retries) throw err;
+        await new Promise(r => setTimeout(r, 1000 * (attempt + 1)));
+      }
+    }
+    throw new Error('서버 연결에 실패했습니다.');
+  };
 
   const sendMessage = async (messageContent?: string) => {
     const content = messageContent || input.trim();
@@ -56,7 +112,7 @@ export function Simulation2Page() {
     setError(null);
 
     try {
-      const response = await fetch(`${PFM_LLM_URL}/v1/chat/completions`, {
+      const response = await fetchWithRetry(`${PFM_LLM_URL}/v1/chat/completions`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -84,10 +140,6 @@ Respond in the same language as the user's query.`
         }),
       });
 
-      if (!response.ok) {
-        throw new Error(`Server error: ${response.status}`);
-      }
-
       const data = await response.json();
       const assistantMessage: Message = {
         role: 'assistant',
@@ -96,10 +148,16 @@ Respond in the same language as the user's query.`
       };
 
       setMessages(prev => [...prev, assistantMessage]);
+      setServerStatus('online');
     } catch (err: any) {
-      setError(err.message || 'Failed to connect to PFM LLM server');
+      const errorMsg = err.message || 'PFM LLM 서버에 연결할 수 없습니다';
+      setError(errorMsg);
+      if (errorMsg.includes('시간이 초과') || errorMsg.includes('Failed to fetch')) {
+        setServerStatus('offline');
+      }
     } finally {
       setIsLoading(false);
+      abortControllerRef.current = null;
     }
   };
 
@@ -160,9 +218,15 @@ Respond in the same language as the user's query.`
             </CardHeader>
             <CardContent>
               <div className="flex items-center gap-2">
-                <div className="h-2 w-2 rounded-full bg-green-500 animate-pulse" />
+                <div className={`h-2 w-2 rounded-full ${
+                  serverStatus === 'online' ? 'bg-green-500 animate-pulse' :
+                  serverStatus === 'offline' ? 'bg-red-500' :
+                  'bg-yellow-500 animate-pulse'
+                }`} />
                 <span className="text-xs text-muted-foreground">
-                  pfm.cmsl-kookmin.com
+                  {serverStatus === 'online' ? 'pfm.cmsl-kookmin.com' :
+                   serverStatus === 'offline' ? '서버 연결 불가' :
+                   '확인 중...'}
                 </span>
               </div>
             </CardContent>
