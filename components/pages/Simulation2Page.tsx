@@ -1,12 +1,12 @@
 'use client';
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Send, Bot, User, Loader2, Sparkles, Cpu } from 'lucide-react';
+import { Send, Bot, User, Loader2, Sparkles, Cpu, StopCircle } from 'lucide-react';
 import { useLanguage } from '@/components/LanguageProvider';
 
 const PFM_LLM_URL = process.env.NEXT_PUBLIC_PFM_LLM_URL || 'https://pfm.cmsl-kookmin.com';
@@ -22,13 +22,13 @@ export function Simulation2Page() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [isStreaming, setIsStreaming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [serverStatus, setServerStatus] = useState<'checking' | 'online' | 'offline'>('checking');
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
 
-  // Example prompts for users
   const examplePrompts = [
     "Al-Si 합금의 응고 시뮬레이션을 위한 입력 파라미터를 생성해주세요.",
     "Phase-field 모델에서 계면 두께의 물리적 의미를 설명해주세요.",
@@ -54,69 +54,38 @@ export function Simulation2Page() {
     return () => clearInterval(interval);
   }, []);
 
+  // Auto-scroll on new messages
   useEffect(() => {
     if (scrollAreaRef.current) {
       scrollAreaRef.current.scrollTop = scrollAreaRef.current.scrollHeight;
     }
   }, [messages]);
 
-  const fetchWithTimeout = async (url: string, options: RequestInit, timeoutMs = 60000) => {
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
-    const timeout = setTimeout(() => controller.abort(), timeoutMs);
-
-    try {
-      const response = await fetch(url, { ...options, signal: controller.signal });
-      clearTimeout(timeout);
-      return response;
-    } catch (err: any) {
-      clearTimeout(timeout);
-      if (err.name === 'AbortError') {
-        throw new Error('요청 시간이 초과되었습니다 (60초). 서버가 응답하지 않습니다.');
-      }
-      throw err;
+  const stopGeneration = useCallback(() => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
     }
-  };
-
-  const fetchWithRetry = async (url: string, options: RequestInit, retries = 2) => {
-    for (let attempt = 0; attempt <= retries; attempt++) {
-      try {
-        const response = await fetchWithTimeout(url, options);
-        if (response.ok) return response;
-        if (response.status >= 500 && attempt < retries) {
-          await new Promise(r => setTimeout(r, 1000 * (attempt + 1)));
-          continue;
-        }
-        throw new Error(`서버 오류: ${response.status} ${response.statusText}`);
-      } catch (err: any) {
-        if (err.message?.includes('시간이 초과') || attempt >= retries) throw err;
-        await new Promise(r => setTimeout(r, 1000 * (attempt + 1)));
-      }
-    }
-    throw new Error('서버 연결에 실패했습니다.');
-  };
+  }, []);
 
   const sendMessage = async (messageContent?: string) => {
     const content = messageContent || input.trim();
     if (!content) return;
 
-    const userMessage: Message = {
-      role: 'user',
-      content,
-      timestamp: new Date()
-    };
-
+    const userMessage: Message = { role: 'user', content, timestamp: new Date() };
     setMessages(prev => [...prev, userMessage]);
     setInput('');
     setIsLoading(true);
+    setIsStreaming(false);
     setError(null);
 
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     try {
-      const response = await fetchWithRetry(`${PFM_LLM_URL}/v1/chat/completions`, {
+      const response = await fetch(`${PFM_LLM_URL}/v1/chat/completions`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           model: '/models/llm/Meta-Llama-3.1-70B-Instruct-AWQ-INT4',
           messages: [
@@ -137,26 +106,105 @@ Respond in the same language as the user's query.`
           ],
           max_tokens: 2048,
           temperature: 0.7,
+          stream: true,
         }),
+        signal: controller.signal,
       });
 
-      const data = await response.json();
-      const assistantMessage: Message = {
-        role: 'assistant',
-        content: data.choices[0]?.message?.content || 'No response received.',
-        timestamp: new Date()
-      };
+      if (!response.ok) {
+        throw new Error(`서버 오류: ${response.status} ${response.statusText}`);
+      }
 
-      setMessages(prev => [...prev, assistantMessage]);
+      setIsStreaming(true);
       setServerStatus('online');
+
+      // Add empty assistant message that we'll stream into
+      const assistantMessage: Message = { role: 'assistant', content: '', timestamp: new Date() };
+      setMessages(prev => [...prev, assistantMessage]);
+
+      const reader = response.body?.getReader();
+      if (!reader) throw new Error('스트리밍을 시작할 수 없습니다.');
+
+      const decoder = new TextDecoder();
+      let accumulated = '';
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        const chunk = decoder.decode(value, { stream: true });
+        const lines = chunk.split('\n');
+
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed || !trimmed.startsWith('data: ')) continue;
+
+          const data = trimmed.slice(6);
+          if (data === '[DONE]') break;
+
+          try {
+            const parsed = JSON.parse(data);
+            const delta = parsed.choices?.[0]?.delta?.content;
+            if (delta) {
+              accumulated += delta;
+              const current = accumulated;
+              setMessages(prev => {
+                const updated = [...prev];
+                const last = updated[updated.length - 1];
+                if (last && last.role === 'assistant') {
+                  updated[updated.length - 1] = { ...last, content: current };
+                }
+                return updated;
+              });
+            }
+          } catch {
+            // Skip malformed SSE chunks
+          }
+        }
+      }
+
+      // Ensure final content is set
+      if (!accumulated) {
+        setMessages(prev => {
+          const updated = [...prev];
+          const last = updated[updated.length - 1];
+          if (last && last.role === 'assistant' && !last.content) {
+            updated[updated.length - 1] = { ...last, content: '응답을 받지 못했습니다.' };
+          }
+          return updated;
+        });
+      }
+
     } catch (err: any) {
-      const errorMsg = err.message || 'PFM LLM 서버에 연결할 수 없습니다';
-      setError(errorMsg);
-      if (errorMsg.includes('시간이 초과') || errorMsg.includes('Failed to fetch')) {
-        setServerStatus('offline');
+      if (err.name === 'AbortError') {
+        // User cancelled - keep partial content
+        setMessages(prev => {
+          const updated = [...prev];
+          const last = updated[updated.length - 1];
+          if (last?.role === 'assistant' && last.content) {
+            updated[updated.length - 1] = { ...last, content: last.content + '\n\n[생성 중단됨]' };
+          } else if (last?.role === 'assistant' && !last.content) {
+            updated.pop();
+          }
+          return updated;
+        });
+      } else {
+        const errorMsg = err.message || 'PFM LLM 서버에 연결할 수 없습니다';
+        setError(errorMsg);
+        if (errorMsg.includes('Failed to fetch') || errorMsg.includes('NetworkError')) {
+          setServerStatus('offline');
+        }
+        // Remove empty assistant message on error
+        setMessages(prev => {
+          const updated = [...prev];
+          const last = updated[updated.length - 1];
+          if (last?.role === 'assistant' && !last.content) updated.pop();
+          return updated;
+        });
       }
     } finally {
       setIsLoading(false);
+      setIsStreaming(false);
       abortControllerRef.current = null;
     }
   };
@@ -280,6 +328,9 @@ Respond in the same language as the user's query.`
                         >
                           <pre className="whitespace-pre-wrap font-sans text-sm">
                             {message.content}
+                            {isStreaming && index === messages.length - 1 && message.role === 'assistant' && (
+                              <span className="inline-block w-1.5 h-4 bg-primary/60 animate-pulse ml-0.5 align-text-bottom" />
+                            )}
                           </pre>
                           <span className="text-[10px] opacity-60 mt-1 block">
                             {message.timestamp.toLocaleTimeString()}
@@ -292,7 +343,7 @@ Respond in the same language as the user's query.`
                         )}
                       </div>
                     ))}
-                    {isLoading && (
+                    {isLoading && !isStreaming && (
                       <div className="flex gap-3 justify-start">
                         <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center">
                           <Bot className="h-4 w-4 text-primary" />
@@ -328,18 +379,29 @@ Respond in the same language as the user's query.`
                     className="min-h-[60px] resize-none"
                     disabled={isLoading}
                   />
-                  <Button
-                    onClick={() => sendMessage()}
-                    disabled={isLoading || !input.trim()}
-                    size="icon"
-                    className="h-[60px] w-[60px]"
-                  >
-                    {isLoading ? (
-                      <Loader2 className="h-5 w-5 animate-spin" />
-                    ) : (
-                      <Send className="h-5 w-5" />
-                    )}
-                  </Button>
+                  {isStreaming ? (
+                    <Button
+                      onClick={stopGeneration}
+                      variant="destructive"
+                      size="icon"
+                      className="h-[60px] w-[60px]"
+                    >
+                      <StopCircle className="h-5 w-5" />
+                    </Button>
+                  ) : (
+                    <Button
+                      onClick={() => sendMessage()}
+                      disabled={isLoading || !input.trim()}
+                      size="icon"
+                      className="h-[60px] w-[60px]"
+                    >
+                      {isLoading ? (
+                        <Loader2 className="h-5 w-5 animate-spin" />
+                      ) : (
+                        <Send className="h-5 w-5" />
+                      )}
+                    </Button>
+                  )}
                 </div>
                 <p className="text-xs text-muted-foreground mt-2 text-center">
                   Powered by Llama 3.1 70B • CMSL Lab Server
