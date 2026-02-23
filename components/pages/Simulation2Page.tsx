@@ -62,7 +62,7 @@ export function Simulation2Page() {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          model: 'Meta-Llama-3.1-70B-Instruct-AWQ-INT4',
+          model: '/models/llm/Meta-Llama-3.1-70B-Instruct-AWQ-INT4',
           messages: [
             {
               role: 'system',
