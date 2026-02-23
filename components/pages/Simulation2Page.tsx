@@ -108,6 +108,9 @@ export function Simulation2Page() {
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const wsRef = useRef<WebSocket | null>(null);
+  const [liveFrame, setLiveFrame] = useState(0);
+  const [isLiveStreaming, setIsLiveStreaming] = useState(false);
 
   const [pipeline, setPipeline] = useState<PipelineState>({
     pipelineId: null,
@@ -165,6 +168,97 @@ export function Simulation2Page() {
     }
   }, []);
 
+  // WebSocket for real-time frame streaming
+  const connectFrameWebSocket = useCallback((simulationId: string) => {
+    if (wsRef.current) {
+      wsRef.current.close();
+      wsRef.current = null;
+    }
+
+    const wsProtocol = PFM_LLM_URL.startsWith('https') ? 'wss' : 'ws';
+    const wsHost = PFM_LLM_URL.replace(/^https?:\/\//, '');
+    const wsUrl = `${wsProtocol}://${wsHost}/ws/simulation/${simulationId}/frames`;
+
+    try {
+      const ws = new WebSocket(wsUrl);
+      wsRef.current = ws;
+
+      ws.onopen = () => {
+        setIsLiveStreaming(true);
+      };
+
+      ws.onmessage = (event) => {
+        try {
+          const msg = JSON.parse(event.data);
+          if (msg.type === 'frame' || msg.timestep !== undefined) {
+            setLiveFrame(msg.timestep ?? msg.current_frame ?? 0);
+            if (msg.total_timesteps) {
+              setPipeline(prev => ({
+                ...prev,
+                totalTimesteps: msg.total_timesteps,
+              }));
+            }
+          }
+          if (msg.type === 'viewer_ready' || msg.viewer_url) {
+            setPipeline(prev => ({
+              ...prev,
+              viewerUrl: msg.viewer_url || prev.viewerUrl,
+              sessionId: msg.session_id || msg.visualization_session_id || prev.sessionId,
+              fieldsAvailable: msg.fields_available || prev.fieldsAvailable,
+            }));
+          }
+          if (msg.type === 'complete' || msg.type === 'done') {
+            setIsLiveStreaming(false);
+          }
+        } catch {
+          // Skip malformed messages
+        }
+      };
+
+      ws.onclose = () => {
+        setIsLiveStreaming(false);
+        wsRef.current = null;
+      };
+
+      ws.onerror = () => {
+        console.warn('[PFM] Frame WebSocket failed, relying on SSE-only mode');
+        setIsLiveStreaming(false);
+      };
+    } catch {
+      console.warn('[PFM] Failed to create frame WebSocket');
+    }
+  }, []);
+
+  // Connect WebSocket when simulation starts running
+  useEffect(() => {
+    if (pipeline.simulationId && ['running', 'queued'].includes(pipeline.status)) {
+      connectFrameWebSocket(pipeline.simulationId);
+    }
+    if (['ready', 'completed', 'failed', 'cancelled', 'idle'].includes(pipeline.status)) {
+      if (wsRef.current) {
+        wsRef.current.close();
+        wsRef.current = null;
+      }
+      setIsLiveStreaming(false);
+    }
+  }, [pipeline.simulationId, pipeline.status, connectFrameWebSocket]);
+
+  // Cleanup WebSocket on unmount
+  useEffect(() => {
+    return () => {
+      if (wsRef.current) {
+        wsRef.current.close();
+      }
+    };
+  }, []);
+
+  // Sync vizTimestep with liveFrame during live streaming
+  useEffect(() => {
+    if (isLiveStreaming && liveFrame > 0) {
+      setVizTimestep(liveFrame);
+    }
+  }, [isLiveStreaming, liveFrame]);
+
   // Transform viewer_url from backend (localhost:18003) to proxied URL
   const getTrameUrl = useCallback((backendViewerUrl: string) => {
     if (!backendViewerUrl) return null;
@@ -188,6 +282,16 @@ export function Simulation2Page() {
   const startPipeline = async (prompt: string) => {
     setIsLoading(true);
     setError(null);
+
+    // Close existing WebSocket before starting new pipeline
+    if (wsRef.current) {
+      wsRef.current.close();
+      wsRef.current = null;
+    }
+    setLiveFrame(0);
+    setIsLiveStreaming(false);
+    setVizTimestep(0);
+
     setPipeline(prev => ({
       ...prev,
       pipelineId: null,
@@ -397,6 +501,8 @@ export function Simulation2Page() {
   const trameUrl = pipeline.viewerUrl ? getTrameUrl(pipeline.viewerUrl) : null;
   const isPipelineActive = pipeline.status !== 'idle';
   const isVisualizationReady = pipeline.status === 'ready' && trameUrl;
+  const hasLiveVisualization = trameUrl && ['running', 'queued', 'completed', 'visualizing'].includes(pipeline.status);
+  const showVisualization = isVisualizationReady || hasLiveVisualization;
 
   return (
     <div className="container py-8 px-4 md:px-0 max-w-7xl">
@@ -554,12 +660,18 @@ export function Simulation2Page() {
           )}
 
           {/* Trame Visualization */}
-          {isVisualizationReady && (
+          {showVisualization && (
             <Card className={trameFullscreen ? 'fixed inset-4 z-50' : ''}>
               <CardHeader className="py-3 border-b flex flex-row items-center justify-between">
                 <CardTitle className="text-sm flex items-center gap-2">
                   <Eye className="h-4 w-4 text-primary" />
                   PFM 시뮬레이션 결과 (ParaView Trame)
+                  {isLiveStreaming && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-500 text-white text-[10px] font-semibold">
+                      <div className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />
+                      LIVE
+                    </span>
+                  )}
                 </CardTitle>
                 <div className="flex items-center gap-2">
                   {/* Visualization controls */}
@@ -609,23 +721,32 @@ export function Simulation2Page() {
                 />
                 {/* Timestep slider */}
                 {pipeline.totalTimesteps > 0 && (
-                  <div className="px-4 py-2 border-t flex items-center gap-3">
-                    <Clock className="h-4 w-4 text-muted-foreground" />
-                    <input
-                      type="range"
-                      min={0}
-                      max={pipeline.totalTimesteps}
-                      value={vizTimestep}
-                      onChange={(e) => {
-                        const ts = parseInt(e.target.value);
-                        setVizTimestep(ts);
-                        controlVisualization('timestep', ts);
-                      }}
-                      className="flex-1"
-                    />
-                    <span className="text-xs text-muted-foreground w-20 text-right">
-                      {vizTimestep} / {pipeline.totalTimesteps}
-                    </span>
+                  <div className="px-4 py-2 border-t space-y-1">
+                    <div className="flex items-center gap-3">
+                      <Clock className="h-4 w-4 text-muted-foreground" />
+                      <input
+                        type="range"
+                        min={0}
+                        max={pipeline.totalTimesteps}
+                        value={isLiveStreaming ? liveFrame : vizTimestep}
+                        onChange={(e) => {
+                          const ts = parseInt(e.target.value);
+                          setVizTimestep(ts);
+                          controlVisualization('timestep', ts);
+                        }}
+                        className="flex-1"
+                        disabled={isLiveStreaming}
+                      />
+                      <span className="text-xs text-muted-foreground w-20 text-right">
+                        {isLiveStreaming ? liveFrame : vizTimestep} / {pipeline.totalTimesteps}
+                      </span>
+                    </div>
+                    {isLiveStreaming && (
+                      <div className="text-[10px] text-muted-foreground flex items-center gap-1">
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                        실시간 프레임 스트리밍 중... (자동 재생)
+                      </div>
+                    )}
                   </div>
                 )}
               </CardContent>
@@ -633,7 +754,7 @@ export function Simulation2Page() {
           )}
 
           {/* Chat / Input area */}
-          <Card className={`flex flex-col ${isVisualizationReady ? 'h-[250px]' : 'h-[500px]'}`}>
+          <Card className={`flex flex-col ${showVisualization ? 'h-[250px]' : 'h-[500px]'}`}>
             <CardHeader className="border-b py-3">
               <CardTitle className="text-sm flex items-center gap-2">
                 <Bot className="h-4 w-4 text-primary" />
