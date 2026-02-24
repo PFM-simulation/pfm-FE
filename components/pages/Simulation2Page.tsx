@@ -168,8 +168,8 @@ export function Simulation2Page() {
     }
   }, []);
 
-  // WebSocket for real-time frame streaming
-  const connectFrameWebSocket = useCallback((simulationId: string) => {
+  // WebSocket for real-time pipeline updates
+  const connectPipelineWebSocket = useCallback((pipelineId: string) => {
     if (wsRef.current) {
       wsRef.current.close();
       wsRef.current = null;
@@ -177,7 +177,7 @@ export function Simulation2Page() {
 
     const wsProtocol = PFM_LLM_URL.startsWith('https') ? 'wss' : 'ws';
     const wsHost = PFM_LLM_URL.replace(/^https?:\/\//, '');
-    const wsUrl = `${wsProtocol}://${wsHost}/ws/simulation/${simulationId}/frames`;
+    const wsUrl = `${wsProtocol}://${wsHost}/api/v1/ws/pipeline/${pipelineId}`;
 
     try {
       const ws = new WebSocket(wsUrl);
@@ -190,13 +190,37 @@ export function Simulation2Page() {
       ws.onmessage = (event) => {
         try {
           const msg = JSON.parse(event.data);
+
+          // Handle pipeline_update messages from backend
+          if (msg.type === 'pipeline_update' && msg.data) {
+            const data = msg.data;
+            if (data.progress !== undefined) {
+              const timestep = typeof data.progress === 'number'
+                ? Math.round(data.progress * (data.total_timesteps || pipeline.totalTimesteps || 100))
+                : 0;
+              setLiveFrame(timestep);
+              if (data.total_timesteps) {
+                setPipeline(prev => ({ ...prev, totalTimesteps: data.total_timesteps }));
+              }
+            }
+            if (data.viewer_url) {
+              setPipeline(prev => ({
+                ...prev,
+                viewerUrl: data.viewer_url || prev.viewerUrl,
+                sessionId: data.session_id || data.visualization_session_id || prev.sessionId,
+                fieldsAvailable: data.fields_available || prev.fieldsAvailable,
+              }));
+            }
+            if (data.status === 'completed' || data.status === 'failed') {
+              setIsLiveStreaming(false);
+            }
+          }
+
+          // Also handle direct frame/viewer messages for forward compatibility
           if (msg.type === 'frame' || msg.timestep !== undefined) {
             setLiveFrame(msg.timestep ?? msg.current_frame ?? 0);
             if (msg.total_timesteps) {
-              setPipeline(prev => ({
-                ...prev,
-                totalTimesteps: msg.total_timesteps,
-              }));
+              setPipeline(prev => ({ ...prev, totalTimesteps: msg.total_timesteps }));
             }
           }
           if (msg.type === 'viewer_ready' || msg.viewer_url) {
@@ -221,18 +245,18 @@ export function Simulation2Page() {
       };
 
       ws.onerror = () => {
-        console.warn('[PFM] Frame WebSocket failed, relying on SSE-only mode');
+        console.warn('[PFM] Pipeline WebSocket failed, relying on SSE-only mode');
         setIsLiveStreaming(false);
       };
     } catch {
-      console.warn('[PFM] Failed to create frame WebSocket');
+      console.warn('[PFM] Failed to create pipeline WebSocket');
     }
-  }, []);
+  }, [pipeline.totalTimesteps]);
 
-  // Connect WebSocket when simulation starts running
+  // Connect WebSocket when pipeline starts running
   useEffect(() => {
-    if (pipeline.simulationId && ['running', 'queued'].includes(pipeline.status)) {
-      connectFrameWebSocket(pipeline.simulationId);
+    if (pipeline.pipelineId && ['running', 'queued'].includes(pipeline.status)) {
+      connectPipelineWebSocket(pipeline.pipelineId);
     }
     if (['ready', 'completed', 'failed', 'cancelled', 'idle'].includes(pipeline.status)) {
       if (wsRef.current) {
@@ -241,7 +265,7 @@ export function Simulation2Page() {
       }
       setIsLiveStreaming(false);
     }
-  }, [pipeline.simulationId, pipeline.status, connectFrameWebSocket]);
+  }, [pipeline.pipelineId, pipeline.status, connectPipelineWebSocket]);
 
   // Cleanup WebSocket on unmount
   useEffect(() => {
