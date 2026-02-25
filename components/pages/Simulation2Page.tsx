@@ -43,6 +43,8 @@ interface PipelineState {
   report: string | null;
   fieldsAvailable: string[];
   totalTimesteps: number;
+  currentFrame: string | null;  // base64 PNG frame during running
+  currentFrameTimestep: number;
 }
 
 interface UserMessage {
@@ -127,6 +129,8 @@ export function Simulation2Page() {
     report: null,
     fieldsAvailable: [],
     totalTimesteps: 0,
+    currentFrame: null,
+    currentFrameTimestep: 0,
   });
 
   const examplePrompts = [
@@ -194,6 +198,20 @@ export function Simulation2Page() {
           // Handle pipeline_update messages from backend
           if (msg.type === 'pipeline_update' && msg.data) {
             const data = msg.data;
+
+            // Handle real-time frame data (base64 PNG)
+            if (data.type === 'frame' && data.frame_base64) {
+              setPipeline(prev => ({
+                ...prev,
+                currentFrame: data.frame_base64,
+                currentFrameTimestep: data.timestep || 0,
+                totalTimesteps: data.total_timesteps || prev.totalTimesteps,
+                fieldsAvailable: data.fields_available || prev.fieldsAvailable,
+                sessionId: data.session_id || prev.sessionId,
+              }));
+              setLiveFrame(data.timestep || 0);
+            }
+
             if (data.progress !== undefined) {
               const timestep = typeof data.progress === 'number'
                 ? Math.round(data.progress * (data.total_timesteps || pipeline.totalTimesteps || 100))
@@ -216,8 +234,16 @@ export function Simulation2Page() {
             }
           }
 
-          // Also handle direct frame/viewer messages for forward compatibility
-          if (msg.type === 'frame' || msg.timestep !== undefined) {
+          // Also handle direct frame messages for forward compatibility
+          if (msg.type === 'frame' && msg.frame_base64) {
+            setPipeline(prev => ({
+              ...prev,
+              currentFrame: msg.frame_base64,
+              currentFrameTimestep: msg.timestep || 0,
+              totalTimesteps: msg.total_timesteps || prev.totalTimesteps,
+            }));
+            setLiveFrame(msg.timestep ?? 0);
+          } else if (msg.type === 'frame' || msg.timestep !== undefined) {
             setLiveFrame(msg.timestep ?? msg.current_frame ?? 0);
             if (msg.total_timesteps) {
               setPipeline(prev => ({ ...prev, totalTimesteps: msg.total_timesteps }));
@@ -332,6 +358,8 @@ export function Simulation2Page() {
       report: null,
       fieldsAvailable: [],
       totalTimesteps: 0,
+      currentFrame: null,
+      currentFrameTimestep: 0,
     }));
 
     const controller = new AbortController();
@@ -465,6 +493,8 @@ export function Simulation2Page() {
       report: null,
       fieldsAvailable: [],
       totalTimesteps: 0,
+      currentFrame: null,
+      currentFrameTimestep: 0,
     }));
 
     try {
@@ -526,7 +556,8 @@ export function Simulation2Page() {
   const isPipelineActive = pipeline.status !== 'idle';
   const isVisualizationReady = pipeline.status === 'ready' && trameUrl;
   const hasLiveVisualization = trameUrl && ['running', 'queued', 'completed', 'visualizing'].includes(pipeline.status);
-  const showVisualization = isVisualizationReady || hasLiveVisualization;
+  const hasRealtimeFrame = pipeline.currentFrame && ['running', 'queued'].includes(pipeline.status);
+  const showVisualization = isVisualizationReady || hasLiveVisualization || hasRealtimeFrame;
 
   return (
     <div className="container py-4 md:py-8 px-4 max-w-7xl">
@@ -746,12 +777,30 @@ export function Simulation2Page() {
                 </div>
               </CardHeader>
               <CardContent className="p-0">
-                <iframe
-                  src={trameUrl!}
-                  className={`w-full border-0 ${trameFullscreen ? 'h-[calc(100vh-6rem)] md:h-[calc(100vh-8rem)]' : 'h-[300px] sm:h-[400px] md:h-[500px]'}`}
-                  allow="autoplay; fullscreen"
-                  sandbox="allow-same-origin allow-scripts allow-popups allow-forms"
-                />
+                {/* Real-time frame during simulation running */}
+                {hasRealtimeFrame && !isVisualizationReady ? (
+                  <div className={`w-full flex items-center justify-center bg-[#1a1a1a] ${trameFullscreen ? 'h-[calc(100vh-6rem)] md:h-[calc(100vh-8rem)]' : 'h-[300px] sm:h-[400px] md:h-[500px]'}`}>
+                    <img
+                      src={`data:image/png;base64,${pipeline.currentFrame}`}
+                      alt={`Simulation frame - timestep ${pipeline.currentFrameTimestep}`}
+                      className="max-w-full max-h-full object-contain"
+                    />
+                  </div>
+                ) : trameUrl ? (
+                  <iframe
+                    src={trameUrl}
+                    className={`w-full border-0 ${trameFullscreen ? 'h-[calc(100vh-6rem)] md:h-[calc(100vh-8rem)]' : 'h-[300px] sm:h-[400px] md:h-[500px]'}`}
+                    allow="autoplay; fullscreen"
+                    sandbox="allow-same-origin allow-scripts allow-popups allow-forms"
+                  />
+                ) : (
+                  <div className={`w-full flex items-center justify-center bg-muted/20 ${trameFullscreen ? 'h-[calc(100vh-6rem)] md:h-[calc(100vh-8rem)]' : 'h-[300px] sm:h-[400px] md:h-[500px]'}`}>
+                    <div className="text-center text-muted-foreground">
+                      <Loader2 className="h-8 w-8 animate-spin mx-auto mb-2" />
+                      <p className="text-xs">시각화 준비 중...</p>
+                    </div>
+                  </div>
+                )}
                 {/* Timestep slider */}
                 {pipeline.totalTimesteps > 0 && (
                   <div className="px-3 md:px-4 py-2 border-t space-y-1">
