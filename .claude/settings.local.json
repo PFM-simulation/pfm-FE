@@ -15,7 +15,10 @@
       "Bash(git branch:*)",
       "Bash(npx shadcn:*)",
       "Bash(cat:*)",
-      "Bash(git rev-parse:*)"
+      "Bash(git rev-parse:*)",
+      "Bash(npx next build:*)",
+      "Bash(curl:*)",
+      "Bash(ssh:*)"
     ]
   }
 }
