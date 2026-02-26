@@ -80,6 +80,7 @@ function getStageIndex(status: PipelineStatus): number {
   const idx = PIPELINE_STAGES.findIndex(s => s.key === status);
   if (status === 'queued') return PIPELINE_STAGES.findIndex(s => s.key === 'running');
   if (status === 'completed') return PIPELINE_STAGES.findIndex(s => s.key === 'visualizing');
+  if (status === 'failed') return PIPELINE_STAGES.findIndex(s => s.key === 'running');
   return idx;
 }
 
@@ -408,23 +409,30 @@ export function Simulation2Page() {
 
           try {
             const update = JSON.parse(data);
-            setPipeline(prev => ({
-              ...prev,
-              pipelineId: update.pipeline_id || prev.pipelineId,
-              status: update.status || prev.status,
-              progress: update.progress != null ? update.progress : prev.progress,
-              currentStep: STATUS_LABELS[update.status] || update.message || prev.currentStep,
-              parsedRequest: update.parsed_request || prev.parsedRequest,
-              simulationId: update.simulation_id || prev.simulationId,
-              simulationName: update.simulation_name || prev.simulationName,
-              viewerUrl: update.viewer_url || prev.viewerUrl,
-              sessionId: update.visualization_session_id || prev.sessionId,
-              events: update.events || prev.events,
-              error: update.error || prev.error,
-              report: update.report || prev.report,
-              fieldsAvailable: update.fields_available || prev.fieldsAvailable,
-              totalTimesteps: update.total_timesteps || prev.totalTimesteps,
-            }));
+            setPipeline(prev => {
+              // Don't overwrite a 'failed' status with 'completed' — 'completed' is the
+              // pipeline-level "done" event that arrives even when simulation failed.
+              const nextStatus = (update.status && !(prev.status === 'failed' && update.status === 'completed'))
+                ? update.status as PipelineStatus
+                : prev.status;
+              return {
+                ...prev,
+                pipelineId: update.pipeline_id || prev.pipelineId,
+                status: nextStatus,
+                progress: update.progress != null ? update.progress : prev.progress,
+                currentStep: STATUS_LABELS[update.status] || update.message || prev.currentStep,
+                parsedRequest: update.parsed_request || prev.parsedRequest,
+                simulationId: update.simulation_id || prev.simulationId,
+                simulationName: update.simulation_name || prev.simulationName,
+                viewerUrl: update.viewer_url || prev.viewerUrl,
+                sessionId: update.visualization_session_id || prev.sessionId,
+                events: update.events || prev.events,
+                error: update.error || prev.error,
+                report: update.report || prev.report,
+                fieldsAvailable: update.fields_available || prev.fieldsAvailable,
+                totalTimesteps: update.total_timesteps || prev.totalTimesteps,
+              };
+            });
           } catch {
             // Skip malformed SSE
           }
@@ -453,20 +461,25 @@ export function Simulation2Page() {
       const res = await fetch(`${PFM_LLM_URL}/api/v1/pipeline/${pipelineId}`);
       if (res.ok) {
         const data = await res.json();
-        setPipeline(prev => ({
-          ...prev,
-          status: data.status || prev.status,
-          progress: data.progress != null ? data.progress : prev.progress,
-          currentStep: STATUS_LABELS[data.status] || prev.currentStep,
-          parsedRequest: data.parsed_request || prev.parsedRequest,
-          simulationId: data.simulation_id || prev.simulationId,
-          simulationName: data.simulation_name || prev.simulationName,
-          viewerUrl: data.viewer_url || prev.viewerUrl,
-          sessionId: data.visualization_session_id || prev.sessionId,
-          events: data.events || prev.events,
-          error: data.error || prev.error,
-          report: data.report || prev.report,
-        }));
+        setPipeline(prev => {
+          const nextStatus = (data.status && !(prev.status === 'failed' && data.status === 'completed'))
+            ? data.status as PipelineStatus
+            : prev.status;
+          return {
+            ...prev,
+            status: nextStatus,
+            progress: data.progress != null ? data.progress : prev.progress,
+            currentStep: STATUS_LABELS[data.status] || prev.currentStep,
+            parsedRequest: data.parsed_request || prev.parsedRequest,
+            simulationId: data.simulation_id || prev.simulationId,
+            simulationName: data.simulation_name || prev.simulationName,
+            viewerUrl: data.viewer_url || prev.viewerUrl,
+            sessionId: data.visualization_session_id || prev.sessionId,
+            events: data.events || prev.events,
+            error: data.error || prev.error,
+            report: data.report || prev.report,
+          };
+        });
         return data.status;
       }
     } catch {}
@@ -705,7 +718,7 @@ export function Simulation2Page() {
                 )}
 
                 {/* Error display */}
-                {pipeline.status === 'failed' && pipeline.error && (
+                {(pipeline.status === 'failed' || (pipeline.status === 'completed' && pipeline.error)) && pipeline.error && (
                   <Alert variant="destructive" className="mt-2">
                     <AlertCircle className="h-4 w-4" />
                     <AlertTitle>파이프라인 오류</AlertTitle>
@@ -881,12 +894,18 @@ export function Simulation2Page() {
                         </div>
                         <div className="max-w-[85%] rounded-lg px-3 md:px-4 py-2 bg-muted">
                           <div className="space-y-1">
-                            {pipeline.events.slice(-5).map((evt, i) => (
-                              <div key={i} className="text-[10px] md:text-xs text-muted-foreground flex items-center gap-1.5 md:gap-2">
-                                <CheckCircle2 className="h-2.5 w-2.5 md:h-3 md:w-3 text-green-500 flex-shrink-0" />
-                                <span className="break-words">{evt.message}</span>
-                              </div>
-                            ))}
+                            {pipeline.events.slice(-5).map((evt, i) => {
+                              const isFailed = evt.status?.toLowerCase().includes('fail') || evt.status === 'error';
+                              return (
+                                <div key={i} className="text-[10px] md:text-xs text-muted-foreground flex items-center gap-1.5 md:gap-2">
+                                  {isFailed
+                                    ? <AlertCircle className="h-2.5 w-2.5 md:h-3 md:w-3 text-red-500 flex-shrink-0" />
+                                    : <CheckCircle2 className="h-2.5 w-2.5 md:h-3 md:w-3 text-green-500 flex-shrink-0" />
+                                  }
+                                  <span className={`break-words ${isFailed ? 'text-red-500' : ''}`}>{evt.message}</span>
+                                </div>
+                              );
+                            })}
                             {isLoading && (
                               <div className="text-[10px] md:text-xs text-primary flex items-center gap-1.5 md:gap-2">
                                 <Loader2 className="h-2.5 w-2.5 md:h-3 md:w-3 animate-spin flex-shrink-0" />
