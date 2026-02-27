@@ -410,11 +410,18 @@ export function Simulation2Page() {
           try {
             const update = JSON.parse(data);
             setPipeline(prev => {
-              // Don't overwrite a 'failed' status with 'completed' — 'completed' is the
-              // pipeline-level "done" event that arrives even when simulation failed.
-              const nextStatus = (update.status && !(prev.status === 'failed' && update.status === 'completed'))
-                ? update.status as PipelineStatus
-                : prev.status;
+              // The pipeline-level status is always 'completed' at the end, even when the
+              // simulation itself failed. Detect failure via events array (the top-level
+              // update.status may still be 'running' when simulation fails, then flips to
+              // 'completed' — prev.status never reaches 'failed' in that path).
+              const eventsHaveFailure = (update.events || []).some(
+                (e: any) => e.status?.toLowerCase().includes('fail') || e.status === 'error'
+              );
+              const nextStatus: PipelineStatus = (() => {
+                if (prev.status === 'failed') return 'failed';
+                if (eventsHaveFailure && update.status === 'completed') return 'failed';
+                return (update.status ? update.status as PipelineStatus : prev.status);
+              })();
               return {
                 ...prev,
                 pipelineId: update.pipeline_id || prev.pipelineId,
@@ -462,9 +469,14 @@ export function Simulation2Page() {
       if (res.ok) {
         const data = await res.json();
         setPipeline(prev => {
-          const nextStatus = (data.status && !(prev.status === 'failed' && data.status === 'completed'))
-            ? data.status as PipelineStatus
-            : prev.status;
+          const pollEventsHaveFailure = (data.events || []).some(
+            (e: any) => e.status?.toLowerCase().includes('fail') || e.status === 'error'
+          );
+          const nextStatus: PipelineStatus = (() => {
+            if (prev.status === 'failed') return 'failed';
+            if (pollEventsHaveFailure && data.status === 'completed') return 'failed';
+            return (data.status ? data.status as PipelineStatus : prev.status);
+          })();
           return {
             ...prev,
             status: nextStatus,
