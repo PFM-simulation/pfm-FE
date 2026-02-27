@@ -411,23 +411,30 @@ export function Simulation2Page() {
             const update = JSON.parse(data);
             setPipeline(prev => {
               // The pipeline-level status is always 'completed' at the end, even when the
-              // simulation itself failed. Detect failure via events array (the top-level
-              // update.status may still be 'running' when simulation fails, then flips to
-              // 'completed' — prev.status never reaches 'failed' in that path).
+              // simulation itself failed. Use multiple detection strategies:
+              // 1. events array contains a 'failed' status event
+              // 2. update.simulation_status === 'failed' (direct field)
+              // 3. update.message indicates simulation failure (message-based)
               const eventsHaveFailure = (update.events || []).some(
                 (e: any) => e.status?.toLowerCase().includes('fail') || e.status === 'error'
               );
-              const nextStatus: PipelineStatus = (() => {
-                if (prev.status === 'failed') return 'failed';
-                if (eventsHaveFailure && update.status === 'completed') return 'failed';
-                return (update.status ? update.status as PipelineStatus : prev.status);
-              })();
+              const directFailureSignal =
+                update.simulation_status === 'failed' ||
+                (update.message?.toLowerCase() || '').includes('simulation failed') ||
+                (update.message?.toLowerCase() || '').includes('process terminated');
+              const isFailure =
+                prev.status === 'failed' ||
+                directFailureSignal ||
+                (eventsHaveFailure && update.status === 'completed');
+              const nextStatus: PipelineStatus = isFailure
+                ? 'failed'
+                : (update.status ? update.status as PipelineStatus : prev.status);
               return {
                 ...prev,
                 pipelineId: update.pipeline_id || prev.pipelineId,
                 status: nextStatus,
                 progress: update.progress != null ? update.progress : prev.progress,
-                currentStep: STATUS_LABELS[update.status] || update.message || prev.currentStep,
+                currentStep: isFailure ? STATUS_LABELS['failed'] : (STATUS_LABELS[update.status] || update.message || prev.currentStep),
                 parsedRequest: update.parsed_request || prev.parsedRequest,
                 simulationId: update.simulation_id || prev.simulationId,
                 simulationName: update.simulation_name || prev.simulationName,
@@ -472,16 +479,21 @@ export function Simulation2Page() {
           const pollEventsHaveFailure = (data.events || []).some(
             (e: any) => e.status?.toLowerCase().includes('fail') || e.status === 'error'
           );
-          const nextStatus: PipelineStatus = (() => {
-            if (prev.status === 'failed') return 'failed';
-            if (pollEventsHaveFailure && data.status === 'completed') return 'failed';
-            return (data.status ? data.status as PipelineStatus : prev.status);
-          })();
+          const pollDirectFailure =
+            data.simulation_status === 'failed' ||
+            (data.message?.toLowerCase() || '').includes('simulation failed');
+          const pollIsFailure =
+            prev.status === 'failed' ||
+            pollDirectFailure ||
+            (pollEventsHaveFailure && data.status === 'completed');
+          const nextStatus: PipelineStatus = pollIsFailure
+            ? 'failed'
+            : (data.status ? data.status as PipelineStatus : prev.status);
           return {
             ...prev,
             status: nextStatus,
             progress: data.progress != null ? data.progress : prev.progress,
-            currentStep: STATUS_LABELS[data.status] || prev.currentStep,
+            currentStep: pollIsFailure ? STATUS_LABELS['failed'] : (STATUS_LABELS[data.status] || prev.currentStep),
             parsedRequest: data.parsed_request || prev.parsedRequest,
             simulationId: data.simulation_id || prev.simulationId,
             simulationName: data.simulation_name || prev.simulationName,
