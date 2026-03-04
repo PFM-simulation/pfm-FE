@@ -10,7 +10,7 @@ import { Progress } from '@/components/ui/progress';
 import {
   Send, Bot, User, Loader2, Sparkles, Cpu, StopCircle,
   CheckCircle2, Circle, Play, Eye, AlertCircle, Maximize2, Minimize2,
-  Palette, Layers, Clock
+  Palette, Layers, Clock, FileText, Copy, ChevronDown, ChevronUp
 } from 'lucide-react';
 import { useLanguage } from '@/components/LanguageProvider';
 
@@ -45,6 +45,7 @@ interface PipelineState {
   totalTimesteps: number;
   currentFrame: string | null;  // base64 PNG frame during running
   currentFrameTimestep: number;
+  inputFileContent: string | null;
 }
 
 interface UserMessage {
@@ -105,6 +106,7 @@ export function Simulation2Page() {
   const [error, setError] = useState<string | null>(null);
   const [serverStatus, setServerStatus] = useState<'checking' | 'online' | 'offline'>('checking');
   const [trameFullscreen, setTrameFullscreen] = useState(false);
+  const [showInputFile, setShowInputFile] = useState(false);
   const [vizField, setVizField] = useState('phase');
   const [vizColormap, setVizColormap] = useState('coolwarm');
   const [vizTimestep, setVizTimestep] = useState(0);
@@ -132,6 +134,7 @@ export function Simulation2Page() {
     totalTimesteps: 0,
     currentFrame: null,
     currentFrameTimestep: 0,
+    inputFileContent: null,
   });
 
   const examplePrompts = [
@@ -361,6 +364,7 @@ export function Simulation2Page() {
       totalTimesteps: 0,
       currentFrame: null,
       currentFrameTimestep: 0,
+      inputFileContent: null,
     }));
 
     const controller = new AbortController();
@@ -445,6 +449,7 @@ export function Simulation2Page() {
                 report: update.report || prev.report,
                 fieldsAvailable: update.fields_available || prev.fieldsAvailable,
                 totalTimesteps: update.total_timesteps || prev.totalTimesteps,
+                inputFileContent: update.input_file_content || prev.inputFileContent,
               };
             });
           } catch {
@@ -502,6 +507,7 @@ export function Simulation2Page() {
             events: data.events || prev.events,
             error: data.error || prev.error,
             report: data.report || prev.report,
+            inputFileContent: data.input_file_content || prev.inputFileContent,
           };
         });
         return data.status;
@@ -532,6 +538,7 @@ export function Simulation2Page() {
       totalTimesteps: 0,
       currentFrame: null,
       currentFrameTimestep: 0,
+      inputFileContent: null,
     }));
 
     try {
@@ -685,6 +692,42 @@ export function Simulation2Page() {
                   <div className="text-xs"><span className="font-medium">격자:</span> {pipeline.parsedRequest.grid_type}</div>
                 )}
               </CardContent>
+            </Card>
+          )}
+
+          {/* Generated Input File */}
+          {pipeline.inputFileContent && (
+            <Card>
+              <CardHeader className="cursor-pointer" onClick={() => setShowInputFile(!showInputFile)}>
+                <CardTitle className="text-sm flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <FileText className="h-4 w-4" />
+                    AA_PFM_input.TXT
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-6 w-6"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        navigator.clipboard.writeText(pipeline.inputFileContent || '');
+                      }}
+                      title="Copy to clipboard"
+                    >
+                      <Copy className="h-3 w-3" />
+                    </Button>
+                    {showInputFile ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                  </div>
+                </CardTitle>
+              </CardHeader>
+              {showInputFile && (
+                <CardContent className="pt-0">
+                  <pre className="text-[9px] leading-tight bg-muted/50 rounded p-2 overflow-auto max-h-[400px] whitespace-pre font-mono">
+                    {pipeline.inputFileContent}
+                  </pre>
+                </CardContent>
+              )}
             </Card>
           )}
         </div>
