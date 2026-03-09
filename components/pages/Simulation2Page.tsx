@@ -13,7 +13,7 @@ import {
   Send, Bot, User, Loader2, Sparkles, Cpu, StopCircle,
   CheckCircle2, Circle, Play, Eye, AlertCircle, Maximize2, Minimize2,
   Palette, Layers, Clock, FileText, Copy, ChevronDown, ChevronUp,
-  Pencil, RotateCcw, Download, Plus, Trash2
+  Pencil, RotateCcw, Download, Plus, Trash2, HelpCircle
 } from 'lucide-react';
 import { useLanguage } from '@/components/LanguageProvider';
 
@@ -111,6 +111,7 @@ const STATUS_LABELS: Record<string, string> = {
   idle: '대기 중',
   pending: '파이프라인 시작...',
   parsing: 'LLM이 요청을 분석 중...',
+  needs_clarification: '추가 정보가 필요합니다',
   recommending: '최적 파라미터를 추천 중...',
   creating: '랩 클러스터에 시뮬레이션 생성 중...',
   queued: '시뮬레이션 대기 중...',
@@ -163,6 +164,7 @@ export function Simulation2Page() {
   const [isLiveStreaming, setIsLiveStreaming] = useState(false);
   const [editableParams, setEditableParams] = useState<EditableParams | null>(null);
   const [isEditing, setIsEditing] = useState(false);
+  const [awaitingClarification, setAwaitingClarification] = useState(false);
 
   const [pipeline, setPipeline] = useState<PipelineState>({
     pipelineId: null,
@@ -182,6 +184,8 @@ export function Simulation2Page() {
     currentFrame: null,
     currentFrameTimestep: 0,
     inputFileContent: null,
+    conversationId: null,
+    clarificationQuestions: [],
   });
 
   const examplePrompts = [
@@ -486,6 +490,22 @@ export function Simulation2Page() {
 
           try {
             const update = JSON.parse(data);
+
+            // Handle clarification request — pause pipeline and ask user
+            if (update.status === 'needs_clarification') {
+              setPipeline(prev => ({
+                ...prev,
+                status: 'needs_clarification',
+                conversationId: update.conversation_id || null,
+                clarificationQuestions: update.clarification_questions || [],
+                parsedRequest: update.partial_parsed || prev.parsedRequest,
+                currentStep: '추가 정보가 필요합니다',
+              }));
+              setAwaitingClarification(true);
+              setIsLoading(false);
+              return; // Stop SSE processing — pipeline is paused
+            }
+
             setPipeline(prev => {
               // The pipeline-level status is always 'completed' at the end, even when the
               // simulation itself failed. Use multiple detection strategies:
@@ -647,12 +667,142 @@ export function Simulation2Page() {
     }
   }, [pollPipelineStatus]);
 
+  // Continue pipeline after clarification response
+  const continuePipeline = async (conversationId: string, userResponse: string) => {
+    setIsLoading(true);
+    setError(null);
+    setAwaitingClarification(false);
+    setPipeline(prev => ({
+      ...prev,
+      status: 'parsing',
+      currentStep: 'AI가 추가 정보를 반영하여 분석 중...',
+      clarificationQuestions: [],
+    }));
+
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    try {
+      const response = await fetch(`${PFM_LLM_URL}/api/v1/pipeline/continue/stream`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          conversation_id: conversationId,
+          user_response: userResponse,
+        }),
+        signal: controller.signal,
+      });
+
+      if (!response.ok) {
+        const errText = await response.text().catch(() => '');
+        throw new Error(`서버 오류 (${response.status}): ${errText || response.statusText}`);
+      }
+
+      const reader = response.body?.getReader();
+      if (!reader) throw new Error('스트리밍을 시작할 수 없습니다.');
+
+      const decoder = new TextDecoder();
+      let buffer = '';
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed || !trimmed.startsWith('data: ')) continue;
+
+          const data = trimmed.slice(6);
+          if (data === '[DONE]') break;
+
+          try {
+            const update = JSON.parse(data);
+
+            // Handle another clarification request
+            if (update.status === 'needs_clarification') {
+              setPipeline(prev => ({
+                ...prev,
+                status: 'needs_clarification',
+                conversationId: update.conversation_id || prev.conversationId,
+                clarificationQuestions: update.clarification_questions || [],
+                parsedRequest: update.partial_parsed || prev.parsedRequest,
+                currentStep: '추가 정보가 필요합니다',
+              }));
+              setAwaitingClarification(true);
+              setIsLoading(false);
+              return;
+            }
+
+            // Normal pipeline update (same logic as startPipeline)
+            setPipeline(prev => {
+              const eventsHaveFailure = (update.events || []).some(
+                (e: any) => e.status?.toLowerCase().includes('fail') || e.status === 'error'
+              );
+              const directFailureSignal =
+                update.simulation_status === 'failed' ||
+                (update.message?.toLowerCase() || '').includes('simulation failed') ||
+                (update.message?.toLowerCase() || '').includes('process terminated');
+              const isFailure =
+                prev.status === 'failed' ||
+                directFailureSignal ||
+                (eventsHaveFailure && update.status === 'completed');
+              const nextStatus: PipelineStatus = isFailure
+                ? 'failed'
+                : (update.status ? update.status as PipelineStatus : prev.status);
+              return {
+                ...prev,
+                pipelineId: update.pipeline_id || prev.pipelineId,
+                status: nextStatus,
+                progress: update.progress != null ? update.progress : prev.progress,
+                currentStep: isFailure ? STATUS_LABELS['failed'] : (STATUS_LABELS[update.status] || update.message || prev.currentStep),
+                parsedRequest: update.parsed_request || prev.parsedRequest,
+                simulationId: update.simulation_id || prev.simulationId,
+                simulationName: update.simulation_name || prev.simulationName,
+                viewerUrl: update.viewer_url || prev.viewerUrl,
+                sessionId: update.visualization_session_id || prev.sessionId,
+                events: update.events || prev.events,
+                error: update.error || prev.error,
+                report: update.report || prev.report,
+                fieldsAvailable: update.fields_available || prev.fieldsAvailable,
+                totalTimesteps: update.total_timesteps || prev.totalTimesteps,
+                inputFileContent: update.input_file_content || prev.inputFileContent,
+              };
+            });
+          } catch {
+            // Skip malformed SSE
+          }
+        }
+      }
+    } catch (err: any) {
+      if (err.name === 'AbortError') {
+        setPipeline(prev => ({ ...prev, status: 'cancelled', currentStep: '사용자에 의해 취소됨' }));
+      } else {
+        const errorMsg = err.message || '파이프라인 실행 중 오류가 발생했습니다.';
+        setError(errorMsg);
+        setPipeline(prev => ({ ...prev, status: 'failed', error: errorMsg, currentStep: errorMsg }));
+      }
+    } finally {
+      setIsLoading(false);
+      abortControllerRef.current = null;
+    }
+  };
+
   const sendMessage = async (messageContent?: string) => {
     const content = messageContent || input.trim();
     if (!content || isLoading) return;
 
     setUserMessages(prev => [...prev, { content, timestamp: new Date() }]);
     setInput('');
+
+    // If awaiting clarification, continue the conversation
+    if (awaitingClarification && pipeline.conversationId) {
+      await continuePipeline(pipeline.conversationId, content);
+      return;
+    }
 
     // Try streaming first, fall back to polling
     try {
@@ -1223,6 +1373,51 @@ export function Simulation2Page() {
                               </div>
                             )}
                           </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Clarification questions bubble */}
+                    {awaitingClarification && pipeline.clarificationQuestions.length > 0 && (
+                      <div className="flex gap-2 md:gap-3 justify-start">
+                        <div className="h-6 w-6 md:h-7 md:w-7 rounded-full bg-amber-500/10 flex items-center justify-center flex-shrink-0">
+                          <HelpCircle className="h-3 w-3 md:h-3.5 md:w-3.5 text-amber-500" />
+                        </div>
+                        <div className="max-w-[85%] rounded-lg px-3 md:px-4 py-2.5 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800">
+                          <p className="text-[10px] md:text-xs font-medium text-amber-700 dark:text-amber-400 mb-2">
+                            추가 정보가 필요합니다
+                          </p>
+                          <ol className="list-decimal list-inside space-y-1">
+                            {pipeline.clarificationQuestions.map((q, i) => (
+                              <li key={i} className="text-[10px] md:text-xs text-amber-800 dark:text-amber-300">
+                                {q}
+                              </li>
+                            ))}
+                          </ol>
+
+                          {/* Partial parsed info */}
+                          {pipeline.parsedRequest && Object.keys(pipeline.parsedRequest).some(
+                            k => pipeline.parsedRequest![k] && pipeline.parsedRequest![k] !== ''
+                          ) && (
+                            <div className="mt-2 pt-2 border-t border-amber-200 dark:border-amber-700">
+                              <p className="text-[9px] md:text-[10px] text-amber-600 dark:text-amber-500 mb-1">현재까지 파악된 정보:</p>
+                              <div className="flex flex-wrap gap-1">
+                                {Object.entries(pipeline.parsedRequest!).map(([key, val]) => {
+                                  if (!val || val === '' || (typeof val === 'object' && Object.keys(val).length === 0)) return null;
+                                  const display = typeof val === 'object' ? JSON.stringify(val) : String(val);
+                                  return (
+                                    <span key={key} className="inline-flex text-[9px] md:text-[10px] bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 px-1.5 py-0.5 rounded">
+                                      {key}: {display}
+                                    </span>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+
+                          <p className="mt-2 text-[9px] md:text-[10px] text-amber-500 dark:text-amber-600">
+                            아래 입력창에 답변을 입력해주세요.
+                          </p>
                         </div>
                       </div>
                     )}
