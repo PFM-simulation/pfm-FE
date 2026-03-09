@@ -21,7 +21,7 @@ const PFM_LLM_URL = process.env.NEXT_PUBLIC_PFM_LLM_URL || 'https://pfm.cmsl-koo
 
 // Pipeline status types matching backend PipelineStatus enum
 type PipelineStatus =
-  | 'idle' | 'pending' | 'parsing' | 'recommending' | 'creating'
+  | 'idle' | 'pending' | 'parsing' | 'needs_clarification' | 'recommending' | 'creating'
   | 'queued' | 'running' | 'completed' | 'visualizing' | 'ready' | 'failed' | 'cancelled';
 
 interface PipelineEvent {
@@ -49,6 +49,8 @@ interface PipelineState {
   currentFrame: string | null;  // base64 PNG frame during running
   currentFrameTimestep: number;
   inputFileContent: string | null;
+  conversationId: string | null;
+  clarificationQuestions: string[];
 }
 
 interface UserMessage {
@@ -97,6 +99,7 @@ function paramsToPrompt(params: EditableParams): string {
 
 const PIPELINE_STAGES: { key: PipelineStatus; label: string; icon: string }[] = [
   { key: 'parsing', label: 'AI 분석', icon: 'brain' },
+  { key: 'needs_clarification', label: '추가 정보 확인', icon: 'help' },
   { key: 'recommending', label: '파라미터 최적화', icon: 'sparkle' },
   { key: 'creating', label: '시뮬레이션 생성', icon: 'server' },
   { key: 'running', label: '시뮬레이션 실행', icon: 'play' },
@@ -212,6 +215,25 @@ export function Simulation2Page() {
       setEditableParams(extractEditableParams(pipeline));
     }
   }, [pipeline.parsedRequest, isEditing]);
+
+  // Fetch input file content from API when simulation is ready but inputFileContent is missing
+  useEffect(() => {
+    if (pipeline.simulationId && !pipeline.inputFileContent &&
+        (pipeline.status === 'running' || pipeline.status === 'visualizing' || pipeline.status === 'ready' || pipeline.status === 'completed')) {
+      const fetchInputFile = async () => {
+        try {
+          const res = await fetch(`${PFM_LLM_URL}/api/v1/simulation/${pipeline.simulationId}/input-file`);
+          if (res.ok) {
+            const data = await res.json();
+            if (data.input_file_content) {
+              setPipeline(prev => ({ ...prev, inputFileContent: data.input_file_content }));
+            }
+          }
+        } catch {}
+      };
+      fetchInputFile();
+    }
+  }, [pipeline.simulationId, pipeline.status, pipeline.inputFileContent]);
 
   // Auto-scroll
   useEffect(() => {
@@ -729,17 +751,15 @@ export function Simulation2Page() {
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm flex items-center justify-between">
                   <span>생성된 파라미터</span>
-                  {!isLoading && (
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-6 w-6"
-                      onClick={() => setIsEditing(!isEditing)}
-                      title={isEditing ? '편집 취소' : '파라미터 편집'}
-                    >
-                      <Pencil className={`h-3 w-3 ${isEditing ? 'text-primary' : ''}`} />
-                    </Button>
-                  )}
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-6 w-6"
+                    onClick={() => setIsEditing(!isEditing)}
+                    title={isEditing ? '편집 취소' : '파라미터 편집'}
+                  >
+                    <Pencil className={`h-3 w-3 ${isEditing ? 'text-primary' : ''}`} />
+                  </Button>
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-2 pt-0">
