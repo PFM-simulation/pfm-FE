@@ -1035,17 +1035,29 @@ export function Simulation2Page() {
                       size="sm"
                       className="w-full h-8 text-xs mt-2"
                       onClick={async () => {
-                        // Stop current simulation if running
-                        if (pipeline.simulationId && isLoading) {
-                          try {
-                            await fetch(`${PFM_LLM_URL}/api/v1/simulation/${pipeline.simulationId}/stop`, {
-                              method: 'POST',
-                            });
-                          } catch {}
-                          stopPipeline(); // abort SSE + WebSocket
-                        }
+                        const prompt = paramsToPrompt(editableParams);
                         setIsEditing(false);
-                        sendMessage(paramsToPrompt(editableParams));
+
+                        // Stop current simulation if running
+                        if (isLoading) {
+                          if (pipeline.simulationId) {
+                            try {
+                              await fetch(`${PFM_LLM_URL}/api/v1/simulation/${pipeline.simulationId}/stop`, {
+                                method: 'POST',
+                              });
+                            } catch {}
+                          }
+                          stopPipeline(); // abort SSE + WebSocket
+                          setIsLoading(false);
+                        }
+
+                        // Add user message and start new pipeline directly
+                        setUserMessages(prev => [...prev, { content: prompt, timestamp: new Date() }]);
+                        try {
+                          await startPipeline(prompt);
+                        } catch {
+                          await startPipelineFallback(prompt);
+                        }
                       }}
                     >
                       <RotateCcw className="h-3 w-3 mr-1.5" />
