@@ -551,19 +551,24 @@ export function Simulation2Page() {
         }
       }
     } catch (err: any) {
-      if (err.name === 'AbortError') {
-        setPipeline(prev => ({ ...prev, status: 'cancelled', currentStep: '사용자에 의해 취소됨' }));
-      } else {
-        const errorMsg = err.message || '파이프라인 실행 중 오류가 발생했습니다.';
-        setError(errorMsg);
-        setPipeline(prev => ({ ...prev, status: 'failed', error: errorMsg, currentStep: errorMsg }));
-        if (errorMsg.includes('Failed to fetch') || errorMsg.includes('NetworkError')) {
-          setServerStatus('offline');
+      // Only update state if this controller is still the active one (prevent race on resubmit)
+      if (abortControllerRef.current === controller) {
+        if (err.name === 'AbortError') {
+          setPipeline(prev => ({ ...prev, status: 'cancelled', currentStep: '사용자에 의해 취소됨' }));
+        } else {
+          const errorMsg = err.message || '파이프라인 실행 중 오류가 발생했습니다.';
+          setError(errorMsg);
+          setPipeline(prev => ({ ...prev, status: 'failed', error: errorMsg, currentStep: errorMsg }));
+          if (errorMsg.includes('Failed to fetch') || errorMsg.includes('NetworkError')) {
+            setServerStatus('offline');
+          }
         }
       }
     } finally {
-      setIsLoading(false);
-      abortControllerRef.current = null;
+      if (abortControllerRef.current === controller) {
+        setIsLoading(false);
+        abortControllerRef.current = null;
+      }
     }
   };
 
@@ -1041,14 +1046,14 @@ export function Simulation2Page() {
                         // Stop current simulation if running
                         if (isLoading) {
                           if (pipeline.simulationId) {
-                            try {
-                              await fetch(`${PFM_LLM_URL}/api/v1/simulation/${pipeline.simulationId}/stop`, {
-                                method: 'POST',
-                              });
-                            } catch {}
+                            fetch(`${PFM_LLM_URL}/api/v1/simulation/${pipeline.simulationId}/stop`, {
+                              method: 'POST',
+                            }).catch(() => {});
                           }
                           stopPipeline(); // abort SSE + WebSocket
                           setIsLoading(false);
+                          // Brief wait to let previous SSE cleanup finish
+                          await new Promise(r => setTimeout(r, 100));
                         }
 
                         // Add user message and start new pipeline directly
