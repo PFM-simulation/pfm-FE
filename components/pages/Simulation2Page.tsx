@@ -7,10 +7,13 @@ import { Textarea } from '@/components/ui/textarea';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Progress } from '@/components/ui/progress';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import {
   Send, Bot, User, Loader2, Sparkles, Cpu, StopCircle,
   CheckCircle2, Circle, Play, Eye, AlertCircle, Maximize2, Minimize2,
-  Palette, Layers, Clock, FileText, Copy, ChevronDown, ChevronUp
+  Palette, Layers, Clock, FileText, Copy, ChevronDown, ChevronUp,
+  Pencil, RotateCcw, Download, Plus, Trash2, HelpCircle
 } from 'lucide-react';
 import { useLanguage } from '@/components/LanguageProvider';
 
@@ -18,7 +21,7 @@ const PFM_LLM_URL = process.env.NEXT_PUBLIC_PFM_LLM_URL || 'https://pfm.cmsl-koo
 
 // Pipeline status types matching backend PipelineStatus enum
 type PipelineStatus =
-  | 'idle' | 'pending' | 'parsing' | 'recommending' | 'creating'
+  | 'idle' | 'pending' | 'parsing' | 'needs_clarification' | 'recommending' | 'creating'
   | 'queued' | 'running' | 'completed' | 'visualizing' | 'ready' | 'failed' | 'cancelled';
 
 interface PipelineEvent {
@@ -46,6 +49,8 @@ interface PipelineState {
   currentFrame: string | null;  // base64 PNG frame during running
   currentFrameTimestep: number;
   inputFileContent: string | null;
+  conversationId: string | null;
+  clarificationQuestions: string[];
 }
 
 interface UserMessage {
@@ -53,8 +58,48 @@ interface UserMessage {
   timestamp: Date;
 }
 
+interface EditableParams {
+  alloy_system: string;
+  composition: Record<string, number>;
+  grid_size: [number, number, number];
+  cooling_rate: number;
+  temperature_gradient: number;
+  mpi_processes: number;
+  simulation_name: string;
+}
+
+function extractEditableParams(pipeline: PipelineState): EditableParams | null {
+  const fp = pipeline.parsedRequest;
+  if (!fp) return null;
+  return {
+    alloy_system: fp.alloy_system || '',
+    composition: fp.composition || {},
+    grid_size: fp.grid_size || [500, 1, 500],
+    cooling_rate: fp.cooling_rate ?? 5.0,
+    temperature_gradient: fp.temperature_gradient ?? 5000.0,
+    mpi_processes: fp.mpi_processes ?? 25,
+    simulation_name: fp.simulation_name || '',
+  };
+}
+
+function paramsToPrompt(params: EditableParams): string {
+  const elements = Object.entries(params.composition)
+    .map(([el, wt]) => `${el} ${(typeof wt === 'number' && wt < 1 ? wt * 100 : wt).toFixed(1)}%`)
+    .join(', ');
+  const parts = [
+    `${params.alloy_system} 합금 (${elements}) 시뮬레이션`,
+    `냉각속도 ${params.cooling_rate} K/s`,
+    `온도구배 ${params.temperature_gradient} K/m`,
+    `격자 ${params.grid_size.join('x')}`,
+    `MPI ${params.mpi_processes}개 프로세스`,
+  ];
+  if (params.simulation_name) parts.push(`시뮬레이션 이름: ${params.simulation_name}`);
+  return parts.join('. ');
+}
+
 const PIPELINE_STAGES: { key: PipelineStatus; label: string; icon: string }[] = [
   { key: 'parsing', label: 'AI 분석', icon: 'brain' },
+  { key: 'needs_clarification', label: '추가 정보 확인', icon: 'help' },
   { key: 'recommending', label: '파라미터 최적화', icon: 'sparkle' },
   { key: 'creating', label: '시뮬레이션 생성', icon: 'server' },
   { key: 'running', label: '시뮬레이션 실행', icon: 'play' },
@@ -66,6 +111,7 @@ const STATUS_LABELS: Record<string, string> = {
   idle: '대기 중',
   pending: '파이프라인 시작...',
   parsing: 'LLM이 요청을 분석 중...',
+  needs_clarification: '추가 정보가 필요합니다',
   recommending: '최적 파라미터를 추천 중...',
   creating: '랩 클러스터에 시뮬레이션 생성 중...',
   queued: '시뮬레이션 대기 중...',
@@ -116,6 +162,9 @@ export function Simulation2Page() {
   const wsRef = useRef<WebSocket | null>(null);
   const [liveFrame, setLiveFrame] = useState(0);
   const [isLiveStreaming, setIsLiveStreaming] = useState(false);
+  const [editableParams, setEditableParams] = useState<EditableParams | null>(null);
+  const [isEditing, setIsEditing] = useState(false);
+  const [awaitingClarification, setAwaitingClarification] = useState(false);
 
   const [pipeline, setPipeline] = useState<PipelineState>({
     pipelineId: null,
@@ -135,6 +184,8 @@ export function Simulation2Page() {
     currentFrame: null,
     currentFrameTimestep: 0,
     inputFileContent: null,
+    conversationId: null,
+    clarificationQuestions: [],
   });
 
   const examplePrompts = [
@@ -161,6 +212,32 @@ export function Simulation2Page() {
     const interval = setInterval(checkServer, 30000);
     return () => clearInterval(interval);
   }, []);
+
+  // Sync editableParams when parsedRequest arrives (only when not actively editing)
+  useEffect(() => {
+    if (pipeline.parsedRequest && !isEditing) {
+      setEditableParams(extractEditableParams(pipeline));
+    }
+  }, [pipeline.parsedRequest, isEditing]);
+
+  // Fetch input file content from API when simulation is ready but inputFileContent is missing
+  useEffect(() => {
+    if (pipeline.simulationId && !pipeline.inputFileContent &&
+        (pipeline.status === 'running' || pipeline.status === 'visualizing' || pipeline.status === 'ready' || pipeline.status === 'completed')) {
+      const fetchInputFile = async () => {
+        try {
+          const res = await fetch(`${PFM_LLM_URL}/api/v1/simulation/${pipeline.simulationId}/input-file`);
+          if (res.ok) {
+            const data = await res.json();
+            if (data.input_file_content) {
+              setPipeline(prev => ({ ...prev, inputFileContent: data.input_file_content }));
+            }
+          }
+        } catch {}
+      };
+      fetchInputFile();
+    }
+  }, [pipeline.simulationId, pipeline.status, pipeline.inputFileContent]);
 
   // Auto-scroll
   useEffect(() => {
@@ -413,6 +490,22 @@ export function Simulation2Page() {
 
           try {
             const update = JSON.parse(data);
+
+            // Handle clarification request — pause pipeline and ask user
+            if (update.status === 'needs_clarification') {
+              setPipeline(prev => ({
+                ...prev,
+                status: 'needs_clarification',
+                conversationId: update.conversation_id || null,
+                clarificationQuestions: update.clarification_questions || [],
+                parsedRequest: update.partial_parsed || prev.parsedRequest,
+                currentStep: '추가 정보가 필요합니다',
+              }));
+              setAwaitingClarification(true);
+              setIsLoading(false);
+              return; // Stop SSE processing — pipeline is paused
+            }
+
             setPipeline(prev => {
               // The pipeline-level status is always 'completed' at the end, even when the
               // simulation itself failed. Use multiple detection strategies:
@@ -574,12 +667,142 @@ export function Simulation2Page() {
     }
   }, [pollPipelineStatus]);
 
+  // Continue pipeline after clarification response
+  const continuePipeline = async (conversationId: string, userResponse: string) => {
+    setIsLoading(true);
+    setError(null);
+    setAwaitingClarification(false);
+    setPipeline(prev => ({
+      ...prev,
+      status: 'parsing',
+      currentStep: 'AI가 추가 정보를 반영하여 분석 중...',
+      clarificationQuestions: [],
+    }));
+
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    try {
+      const response = await fetch(`${PFM_LLM_URL}/api/v1/pipeline/continue/stream`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          conversation_id: conversationId,
+          user_response: userResponse,
+        }),
+        signal: controller.signal,
+      });
+
+      if (!response.ok) {
+        const errText = await response.text().catch(() => '');
+        throw new Error(`서버 오류 (${response.status}): ${errText || response.statusText}`);
+      }
+
+      const reader = response.body?.getReader();
+      if (!reader) throw new Error('스트리밍을 시작할 수 없습니다.');
+
+      const decoder = new TextDecoder();
+      let buffer = '';
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed || !trimmed.startsWith('data: ')) continue;
+
+          const data = trimmed.slice(6);
+          if (data === '[DONE]') break;
+
+          try {
+            const update = JSON.parse(data);
+
+            // Handle another clarification request
+            if (update.status === 'needs_clarification') {
+              setPipeline(prev => ({
+                ...prev,
+                status: 'needs_clarification',
+                conversationId: update.conversation_id || prev.conversationId,
+                clarificationQuestions: update.clarification_questions || [],
+                parsedRequest: update.partial_parsed || prev.parsedRequest,
+                currentStep: '추가 정보가 필요합니다',
+              }));
+              setAwaitingClarification(true);
+              setIsLoading(false);
+              return;
+            }
+
+            // Normal pipeline update (same logic as startPipeline)
+            setPipeline(prev => {
+              const eventsHaveFailure = (update.events || []).some(
+                (e: any) => e.status?.toLowerCase().includes('fail') || e.status === 'error'
+              );
+              const directFailureSignal =
+                update.simulation_status === 'failed' ||
+                (update.message?.toLowerCase() || '').includes('simulation failed') ||
+                (update.message?.toLowerCase() || '').includes('process terminated');
+              const isFailure =
+                prev.status === 'failed' ||
+                directFailureSignal ||
+                (eventsHaveFailure && update.status === 'completed');
+              const nextStatus: PipelineStatus = isFailure
+                ? 'failed'
+                : (update.status ? update.status as PipelineStatus : prev.status);
+              return {
+                ...prev,
+                pipelineId: update.pipeline_id || prev.pipelineId,
+                status: nextStatus,
+                progress: update.progress != null ? update.progress : prev.progress,
+                currentStep: isFailure ? STATUS_LABELS['failed'] : (STATUS_LABELS[update.status] || update.message || prev.currentStep),
+                parsedRequest: update.parsed_request || prev.parsedRequest,
+                simulationId: update.simulation_id || prev.simulationId,
+                simulationName: update.simulation_name || prev.simulationName,
+                viewerUrl: update.viewer_url || prev.viewerUrl,
+                sessionId: update.visualization_session_id || prev.sessionId,
+                events: update.events || prev.events,
+                error: update.error || prev.error,
+                report: update.report || prev.report,
+                fieldsAvailable: update.fields_available || prev.fieldsAvailable,
+                totalTimesteps: update.total_timesteps || prev.totalTimesteps,
+                inputFileContent: update.input_file_content || prev.inputFileContent,
+              };
+            });
+          } catch {
+            // Skip malformed SSE
+          }
+        }
+      }
+    } catch (err: any) {
+      if (err.name === 'AbortError') {
+        setPipeline(prev => ({ ...prev, status: 'cancelled', currentStep: '사용자에 의해 취소됨' }));
+      } else {
+        const errorMsg = err.message || '파이프라인 실행 중 오류가 발생했습니다.';
+        setError(errorMsg);
+        setPipeline(prev => ({ ...prev, status: 'failed', error: errorMsg, currentStep: errorMsg }));
+      }
+    } finally {
+      setIsLoading(false);
+      abortControllerRef.current = null;
+    }
+  };
+
   const sendMessage = async (messageContent?: string) => {
     const content = messageContent || input.trim();
     if (!content || isLoading) return;
 
     setUserMessages(prev => [...prev, { content, timestamp: new Date() }]);
     setInput('');
+
+    // If awaiting clarification, continue the conversation
+    if (awaitingClarification && pipeline.conversationId) {
+      await continuePipeline(pipeline.conversationId, content);
+      return;
+    }
 
     // Try streaming first, fall back to polling
     try {
@@ -672,24 +895,180 @@ export function Simulation2Page() {
             </CardContent>
           </Card>
 
-          {/* Parsed parameters info */}
-          {pipeline.parsedRequest && (
+          {/* Editable Parameters Card */}
+          {editableParams && (
             <Card>
-              <CardHeader>
-                <CardTitle className="text-sm">분석된 파라미터</CardTitle>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm flex items-center justify-between">
+                  <span>생성된 파라미터</span>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-6 w-6"
+                    onClick={() => setIsEditing(!isEditing)}
+                    title={isEditing ? '편집 취소' : '파라미터 편집'}
+                  >
+                    <Pencil className={`h-3 w-3 ${isEditing ? 'text-primary' : ''}`} />
+                  </Button>
+                </CardTitle>
               </CardHeader>
-              <CardContent className="space-y-1">
-                {pipeline.parsedRequest.alloy_system && (
-                  <div className="text-xs"><span className="font-medium">합금계:</span> {pipeline.parsedRequest.alloy_system}</div>
-                )}
-                {pipeline.parsedRequest.composition && (
-                  <div className="text-xs"><span className="font-medium">조성:</span> {JSON.stringify(pipeline.parsedRequest.composition)}</div>
-                )}
-                {pipeline.parsedRequest.cooling_rate && (
-                  <div className="text-xs"><span className="font-medium">냉각속도:</span> {pipeline.parsedRequest.cooling_rate} K/s</div>
-                )}
-                {pipeline.parsedRequest.grid_type && (
-                  <div className="text-xs"><span className="font-medium">격자:</span> {pipeline.parsedRequest.grid_type}</div>
+              <CardContent className="space-y-2 pt-0">
+                {isEditing ? (
+                  <>
+                    {/* Editable form */}
+                    <div className="space-y-2">
+                      <div>
+                        <Label className="text-[10px] text-muted-foreground">합금계</Label>
+                        <Input
+                          className="h-7 text-xs"
+                          value={editableParams.alloy_system}
+                          onChange={(e) => setEditableParams({ ...editableParams, alloy_system: e.target.value })}
+                        />
+                      </div>
+
+                      <div>
+                        <Label className="text-[10px] text-muted-foreground">조성 (wt%)</Label>
+                        {Object.entries(editableParams.composition).map(([el, wt]) => (
+                          <div key={el} className="flex items-center gap-1 mt-1">
+                            <Input
+                              className="h-7 text-xs w-16"
+                              value={el}
+                              onChange={(e) => {
+                                const newComp = { ...editableParams.composition };
+                                const val = newComp[el];
+                                delete newComp[el];
+                                newComp[e.target.value.toUpperCase()] = val;
+                                setEditableParams({ ...editableParams, composition: newComp });
+                              }}
+                            />
+                            <Input
+                              className="h-7 text-xs flex-1"
+                              type="number"
+                              step="0.01"
+                              value={wt}
+                              onChange={(e) => {
+                                const newComp = { ...editableParams.composition };
+                                newComp[el] = parseFloat(e.target.value) || 0;
+                                setEditableParams({ ...editableParams, composition: newComp });
+                              }}
+                            />
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-6 w-6 flex-shrink-0"
+                              onClick={() => {
+                                const newComp = { ...editableParams.composition };
+                                delete newComp[el];
+                                setEditableParams({ ...editableParams, composition: newComp });
+                              }}
+                            >
+                              <Trash2 className="h-3 w-3 text-muted-foreground" />
+                            </Button>
+                          </div>
+                        ))}
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-6 text-[10px] mt-1 w-full"
+                          onClick={() => {
+                            const newComp = { ...editableParams.composition, NEW: 0 };
+                            setEditableParams({ ...editableParams, composition: newComp });
+                          }}
+                        >
+                          <Plus className="h-3 w-3 mr-1" /> 원소 추가
+                        </Button>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <Label className="text-[10px] text-muted-foreground">냉각속도 (K/s)</Label>
+                          <Input
+                            className="h-7 text-xs"
+                            type="number"
+                            value={editableParams.cooling_rate}
+                            onChange={(e) => setEditableParams({ ...editableParams, cooling_rate: parseFloat(e.target.value) || 0 })}
+                          />
+                        </div>
+                        <div>
+                          <Label className="text-[10px] text-muted-foreground">온도구배 (K/m)</Label>
+                          <Input
+                            className="h-7 text-xs"
+                            type="number"
+                            value={editableParams.temperature_gradient}
+                            onChange={(e) => setEditableParams({ ...editableParams, temperature_gradient: parseFloat(e.target.value) || 0 })}
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <Label className="text-[10px] text-muted-foreground">격자 (X x Y x Z)</Label>
+                        <div className="flex items-center gap-1">
+                          {[0, 1, 2].map((i) => (
+                            <Input
+                              key={i}
+                              className="h-7 text-xs"
+                              type="number"
+                              value={editableParams.grid_size[i]}
+                              onChange={(e) => {
+                                const newGrid = [...editableParams.grid_size] as [number, number, number];
+                                newGrid[i] = parseInt(e.target.value) || 0;
+                                setEditableParams({ ...editableParams, grid_size: newGrid });
+                              }}
+                            />
+                          ))}
+                        </div>
+                      </div>
+
+                      <div>
+                        <Label className="text-[10px] text-muted-foreground">MPI 프로세스</Label>
+                        <Input
+                          className="h-7 text-xs"
+                          type="number"
+                          value={editableParams.mpi_processes}
+                          onChange={(e) => setEditableParams({ ...editableParams, mpi_processes: parseInt(e.target.value) || 1 })}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Re-submit button */}
+                    <Button
+                      size="sm"
+                      className="w-full h-8 text-xs mt-2"
+                      disabled={isLoading}
+                      onClick={() => {
+                        setIsEditing(false);
+                        sendMessage(paramsToPrompt(editableParams));
+                      }}
+                    >
+                      <RotateCcw className="h-3 w-3 mr-1.5" />
+                      수정사항으로 재실행
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    {/* Read-only view */}
+                    {editableParams.alloy_system && (
+                      <div className="text-xs"><span className="font-medium">합금계:</span> {editableParams.alloy_system}</div>
+                    )}
+                    {Object.keys(editableParams.composition).length > 0 && (
+                      <div className="text-xs">
+                        <span className="font-medium">조성:</span>{' '}
+                        {Object.entries(editableParams.composition).map(([el, wt]) => (
+                          <span key={el} className="inline-block bg-muted rounded px-1.5 py-0.5 mr-1 mt-0.5">
+                            {el}: {typeof wt === 'number' && wt < 1 ? (wt * 100).toFixed(1) : wt}%
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    {editableParams.cooling_rate !== 0 && (
+                      <div className="text-xs"><span className="font-medium">냉각속도:</span> {editableParams.cooling_rate} K/s</div>
+                    )}
+                    {editableParams.temperature_gradient !== 0 && (
+                      <div className="text-xs"><span className="font-medium">온도구배:</span> {editableParams.temperature_gradient} K/m</div>
+                    )}
+                    <div className="text-xs"><span className="font-medium">격자:</span> {editableParams.grid_size.join(' x ')}</div>
+                    <div className="text-xs"><span className="font-medium">MPI:</span> {editableParams.mpi_processes} 프로세스</div>
+                  </>
                 )}
               </CardContent>
             </Card>
@@ -698,13 +1077,27 @@ export function Simulation2Page() {
           {/* Generated Input File */}
           {pipeline.inputFileContent && (
             <Card>
-              <CardHeader className="cursor-pointer" onClick={() => setShowInputFile(!showInputFile)}>
+              <CardHeader className="cursor-pointer pb-2" onClick={() => setShowInputFile(!showInputFile)}>
                 <CardTitle className="text-sm flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <FileText className="h-4 w-4" />
                     AA_PFM_input.TXT
                   </div>
                   <div className="flex items-center gap-1">
+                    {pipeline.simulationId && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-6 w-6"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          window.open(`${PFM_LLM_URL}/api/v1/simulation/${pipeline.simulationId}/input-file/download`);
+                        }}
+                        title="다운로드"
+                      >
+                        <Download className="h-3 w-3" />
+                      </Button>
+                    )}
                     <Button
                       variant="ghost"
                       size="icon"
@@ -713,7 +1106,7 @@ export function Simulation2Page() {
                         e.stopPropagation();
                         navigator.clipboard.writeText(pipeline.inputFileContent || '');
                       }}
-                      title="Copy to clipboard"
+                      title="클립보드에 복사"
                     >
                       <Copy className="h-3 w-3" />
                     </Button>
@@ -980,6 +1373,51 @@ export function Simulation2Page() {
                               </div>
                             )}
                           </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Clarification questions bubble */}
+                    {awaitingClarification && pipeline.clarificationQuestions.length > 0 && (
+                      <div className="flex gap-2 md:gap-3 justify-start">
+                        <div className="h-6 w-6 md:h-7 md:w-7 rounded-full bg-amber-500/10 flex items-center justify-center flex-shrink-0">
+                          <HelpCircle className="h-3 w-3 md:h-3.5 md:w-3.5 text-amber-500" />
+                        </div>
+                        <div className="max-w-[85%] rounded-lg px-3 md:px-4 py-2.5 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800">
+                          <p className="text-[10px] md:text-xs font-medium text-amber-700 dark:text-amber-400 mb-2">
+                            추가 정보가 필요합니다
+                          </p>
+                          <ol className="list-decimal list-inside space-y-1">
+                            {pipeline.clarificationQuestions.map((q, i) => (
+                              <li key={i} className="text-[10px] md:text-xs text-amber-800 dark:text-amber-300">
+                                {q}
+                              </li>
+                            ))}
+                          </ol>
+
+                          {/* Partial parsed info */}
+                          {pipeline.parsedRequest && Object.keys(pipeline.parsedRequest).some(
+                            k => pipeline.parsedRequest![k] && pipeline.parsedRequest![k] !== ''
+                          ) && (
+                            <div className="mt-2 pt-2 border-t border-amber-200 dark:border-amber-700">
+                              <p className="text-[9px] md:text-[10px] text-amber-600 dark:text-amber-500 mb-1">현재까지 파악된 정보:</p>
+                              <div className="flex flex-wrap gap-1">
+                                {Object.entries(pipeline.parsedRequest!).map(([key, val]) => {
+                                  if (!val || val === '' || (typeof val === 'object' && Object.keys(val).length === 0)) return null;
+                                  const display = typeof val === 'object' ? JSON.stringify(val) : String(val);
+                                  return (
+                                    <span key={key} className="inline-flex text-[9px] md:text-[10px] bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 px-1.5 py-0.5 rounded">
+                                      {key}: {display}
+                                    </span>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+
+                          <p className="mt-2 text-[9px] md:text-[10px] text-amber-500 dark:text-amber-600">
+                            아래 입력창에 답변을 입력해주세요.
+                          </p>
                         </div>
                       </div>
                     )}
