@@ -7,10 +7,13 @@ import { Textarea } from '@/components/ui/textarea';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Progress } from '@/components/ui/progress';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import {
   Send, Bot, User, Loader2, Sparkles, Cpu, StopCircle,
   CheckCircle2, Circle, Play, Eye, AlertCircle, Maximize2, Minimize2,
-  Palette, Layers, Clock, FileText, Copy, ChevronDown, ChevronUp
+  Palette, Layers, Clock, FileText, Copy, ChevronDown, ChevronUp,
+  Pencil, RotateCcw, Download, Plus, Trash2
 } from 'lucide-react';
 import { useLanguage } from '@/components/LanguageProvider';
 
@@ -51,6 +54,45 @@ interface PipelineState {
 interface UserMessage {
   content: string;
   timestamp: Date;
+}
+
+interface EditableParams {
+  alloy_system: string;
+  composition: Record<string, number>;
+  grid_size: [number, number, number];
+  cooling_rate: number;
+  temperature_gradient: number;
+  mpi_processes: number;
+  simulation_name: string;
+}
+
+function extractEditableParams(pipeline: PipelineState): EditableParams | null {
+  const fp = pipeline.parsedRequest;
+  if (!fp) return null;
+  return {
+    alloy_system: fp.alloy_system || '',
+    composition: fp.composition || {},
+    grid_size: fp.grid_size || [500, 1, 500],
+    cooling_rate: fp.cooling_rate ?? 5.0,
+    temperature_gradient: fp.temperature_gradient ?? 5000.0,
+    mpi_processes: fp.mpi_processes ?? 25,
+    simulation_name: fp.simulation_name || '',
+  };
+}
+
+function paramsToPrompt(params: EditableParams): string {
+  const elements = Object.entries(params.composition)
+    .map(([el, wt]) => `${el} ${(typeof wt === 'number' && wt < 1 ? wt * 100 : wt).toFixed(1)}%`)
+    .join(', ');
+  const parts = [
+    `${params.alloy_system} 합금 (${elements}) 시뮬레이션`,
+    `냉각속도 ${params.cooling_rate} K/s`,
+    `온도구배 ${params.temperature_gradient} K/m`,
+    `격자 ${params.grid_size.join('x')}`,
+    `MPI ${params.mpi_processes}개 프로세스`,
+  ];
+  if (params.simulation_name) parts.push(`시뮬레이션 이름: ${params.simulation_name}`);
+  return parts.join('. ');
 }
 
 const PIPELINE_STAGES: { key: PipelineStatus; label: string; icon: string }[] = [
@@ -116,6 +158,8 @@ export function Simulation2Page() {
   const wsRef = useRef<WebSocket | null>(null);
   const [liveFrame, setLiveFrame] = useState(0);
   const [isLiveStreaming, setIsLiveStreaming] = useState(false);
+  const [editableParams, setEditableParams] = useState<EditableParams | null>(null);
+  const [isEditing, setIsEditing] = useState(false);
 
   const [pipeline, setPipeline] = useState<PipelineState>({
     pipelineId: null,
@@ -161,6 +205,13 @@ export function Simulation2Page() {
     const interval = setInterval(checkServer, 30000);
     return () => clearInterval(interval);
   }, []);
+
+  // Sync editableParams when parsedRequest arrives (only when not actively editing)
+  useEffect(() => {
+    if (pipeline.parsedRequest && !isEditing) {
+      setEditableParams(extractEditableParams(pipeline));
+    }
+  }, [pipeline.parsedRequest, isEditing]);
 
   // Auto-scroll
   useEffect(() => {
@@ -672,24 +723,182 @@ export function Simulation2Page() {
             </CardContent>
           </Card>
 
-          {/* Parsed parameters info */}
-          {pipeline.parsedRequest && (
+          {/* Editable Parameters Card */}
+          {editableParams && (
             <Card>
-              <CardHeader>
-                <CardTitle className="text-sm">분석된 파라미터</CardTitle>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm flex items-center justify-between">
+                  <span>생성된 파라미터</span>
+                  {!isLoading && (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-6 w-6"
+                      onClick={() => setIsEditing(!isEditing)}
+                      title={isEditing ? '편집 취소' : '파라미터 편집'}
+                    >
+                      <Pencil className={`h-3 w-3 ${isEditing ? 'text-primary' : ''}`} />
+                    </Button>
+                  )}
+                </CardTitle>
               </CardHeader>
-              <CardContent className="space-y-1">
-                {pipeline.parsedRequest.alloy_system && (
-                  <div className="text-xs"><span className="font-medium">합금계:</span> {pipeline.parsedRequest.alloy_system}</div>
-                )}
-                {pipeline.parsedRequest.composition && (
-                  <div className="text-xs"><span className="font-medium">조성:</span> {JSON.stringify(pipeline.parsedRequest.composition)}</div>
-                )}
-                {pipeline.parsedRequest.cooling_rate && (
-                  <div className="text-xs"><span className="font-medium">냉각속도:</span> {pipeline.parsedRequest.cooling_rate} K/s</div>
-                )}
-                {pipeline.parsedRequest.grid_type && (
-                  <div className="text-xs"><span className="font-medium">격자:</span> {pipeline.parsedRequest.grid_type}</div>
+              <CardContent className="space-y-2 pt-0">
+                {isEditing ? (
+                  <>
+                    {/* Editable form */}
+                    <div className="space-y-2">
+                      <div>
+                        <Label className="text-[10px] text-muted-foreground">합금계</Label>
+                        <Input
+                          className="h-7 text-xs"
+                          value={editableParams.alloy_system}
+                          onChange={(e) => setEditableParams({ ...editableParams, alloy_system: e.target.value })}
+                        />
+                      </div>
+
+                      <div>
+                        <Label className="text-[10px] text-muted-foreground">조성 (wt%)</Label>
+                        {Object.entries(editableParams.composition).map(([el, wt]) => (
+                          <div key={el} className="flex items-center gap-1 mt-1">
+                            <Input
+                              className="h-7 text-xs w-16"
+                              value={el}
+                              onChange={(e) => {
+                                const newComp = { ...editableParams.composition };
+                                const val = newComp[el];
+                                delete newComp[el];
+                                newComp[e.target.value.toUpperCase()] = val;
+                                setEditableParams({ ...editableParams, composition: newComp });
+                              }}
+                            />
+                            <Input
+                              className="h-7 text-xs flex-1"
+                              type="number"
+                              step="0.01"
+                              value={wt}
+                              onChange={(e) => {
+                                const newComp = { ...editableParams.composition };
+                                newComp[el] = parseFloat(e.target.value) || 0;
+                                setEditableParams({ ...editableParams, composition: newComp });
+                              }}
+                            />
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-6 w-6 flex-shrink-0"
+                              onClick={() => {
+                                const newComp = { ...editableParams.composition };
+                                delete newComp[el];
+                                setEditableParams({ ...editableParams, composition: newComp });
+                              }}
+                            >
+                              <Trash2 className="h-3 w-3 text-muted-foreground" />
+                            </Button>
+                          </div>
+                        ))}
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-6 text-[10px] mt-1 w-full"
+                          onClick={() => {
+                            const newComp = { ...editableParams.composition, NEW: 0 };
+                            setEditableParams({ ...editableParams, composition: newComp });
+                          }}
+                        >
+                          <Plus className="h-3 w-3 mr-1" /> 원소 추가
+                        </Button>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <Label className="text-[10px] text-muted-foreground">냉각속도 (K/s)</Label>
+                          <Input
+                            className="h-7 text-xs"
+                            type="number"
+                            value={editableParams.cooling_rate}
+                            onChange={(e) => setEditableParams({ ...editableParams, cooling_rate: parseFloat(e.target.value) || 0 })}
+                          />
+                        </div>
+                        <div>
+                          <Label className="text-[10px] text-muted-foreground">온도구배 (K/m)</Label>
+                          <Input
+                            className="h-7 text-xs"
+                            type="number"
+                            value={editableParams.temperature_gradient}
+                            onChange={(e) => setEditableParams({ ...editableParams, temperature_gradient: parseFloat(e.target.value) || 0 })}
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <Label className="text-[10px] text-muted-foreground">격자 (X x Y x Z)</Label>
+                        <div className="flex items-center gap-1">
+                          {[0, 1, 2].map((i) => (
+                            <Input
+                              key={i}
+                              className="h-7 text-xs"
+                              type="number"
+                              value={editableParams.grid_size[i]}
+                              onChange={(e) => {
+                                const newGrid = [...editableParams.grid_size] as [number, number, number];
+                                newGrid[i] = parseInt(e.target.value) || 0;
+                                setEditableParams({ ...editableParams, grid_size: newGrid });
+                              }}
+                            />
+                          ))}
+                        </div>
+                      </div>
+
+                      <div>
+                        <Label className="text-[10px] text-muted-foreground">MPI 프로세스</Label>
+                        <Input
+                          className="h-7 text-xs"
+                          type="number"
+                          value={editableParams.mpi_processes}
+                          onChange={(e) => setEditableParams({ ...editableParams, mpi_processes: parseInt(e.target.value) || 1 })}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Re-submit button */}
+                    <Button
+                      size="sm"
+                      className="w-full h-8 text-xs mt-2"
+                      disabled={isLoading}
+                      onClick={() => {
+                        setIsEditing(false);
+                        sendMessage(paramsToPrompt(editableParams));
+                      }}
+                    >
+                      <RotateCcw className="h-3 w-3 mr-1.5" />
+                      수정사항으로 재실행
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    {/* Read-only view */}
+                    {editableParams.alloy_system && (
+                      <div className="text-xs"><span className="font-medium">합금계:</span> {editableParams.alloy_system}</div>
+                    )}
+                    {Object.keys(editableParams.composition).length > 0 && (
+                      <div className="text-xs">
+                        <span className="font-medium">조성:</span>{' '}
+                        {Object.entries(editableParams.composition).map(([el, wt]) => (
+                          <span key={el} className="inline-block bg-muted rounded px-1.5 py-0.5 mr-1 mt-0.5">
+                            {el}: {typeof wt === 'number' && wt < 1 ? (wt * 100).toFixed(1) : wt}%
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    {editableParams.cooling_rate !== 0 && (
+                      <div className="text-xs"><span className="font-medium">냉각속도:</span> {editableParams.cooling_rate} K/s</div>
+                    )}
+                    {editableParams.temperature_gradient !== 0 && (
+                      <div className="text-xs"><span className="font-medium">온도구배:</span> {editableParams.temperature_gradient} K/m</div>
+                    )}
+                    <div className="text-xs"><span className="font-medium">격자:</span> {editableParams.grid_size.join(' x ')}</div>
+                    <div className="text-xs"><span className="font-medium">MPI:</span> {editableParams.mpi_processes} 프로세스</div>
+                  </>
                 )}
               </CardContent>
             </Card>
@@ -698,13 +907,27 @@ export function Simulation2Page() {
           {/* Generated Input File */}
           {pipeline.inputFileContent && (
             <Card>
-              <CardHeader className="cursor-pointer" onClick={() => setShowInputFile(!showInputFile)}>
+              <CardHeader className="cursor-pointer pb-2" onClick={() => setShowInputFile(!showInputFile)}>
                 <CardTitle className="text-sm flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <FileText className="h-4 w-4" />
                     AA_PFM_input.TXT
                   </div>
                   <div className="flex items-center gap-1">
+                    {pipeline.simulationId && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-6 w-6"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          window.open(`${PFM_LLM_URL}/api/v1/simulation/${pipeline.simulationId}/input-file/download`);
+                        }}
+                        title="다운로드"
+                      >
+                        <Download className="h-3 w-3" />
+                      </Button>
+                    )}
                     <Button
                       variant="ghost"
                       size="icon"
@@ -713,7 +936,7 @@ export function Simulation2Page() {
                         e.stopPropagation();
                         navigator.clipboard.writeText(pipeline.inputFileContent || '');
                       }}
-                      title="Copy to clipboard"
+                      title="클립보드에 복사"
                     >
                       <Copy className="h-3 w-3" />
                     </Button>
