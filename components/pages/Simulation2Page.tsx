@@ -1034,14 +1034,22 @@ export function Simulation2Page() {
                     <Button
                       size="sm"
                       className="w-full h-8 text-xs mt-2"
-                      disabled={isLoading}
-                      onClick={() => {
+                      onClick={async () => {
+                        // Stop current simulation if running
+                        if (pipeline.simulationId && isLoading) {
+                          try {
+                            await fetch(`${PFM_LLM_URL}/api/v1/simulation/${pipeline.simulationId}/stop`, {
+                              method: 'POST',
+                            });
+                          } catch {}
+                          stopPipeline(); // abort SSE + WebSocket
+                        }
                         setIsEditing(false);
                         sendMessage(paramsToPrompt(editableParams));
                       }}
                     >
                       <RotateCcw className="h-3 w-3 mr-1.5" />
-                      수정사항으로 재실행
+                      {isLoading ? '중단 후 재실행' : '수정사항으로 재실행'}
                     </Button>
                   </>
                 ) : (
