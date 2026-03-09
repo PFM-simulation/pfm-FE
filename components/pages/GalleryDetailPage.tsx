@@ -4,7 +4,6 @@ import React, { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Session } from '@supabase/supabase-js';
-import 'react-quill/dist/quill.snow.css';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabaseClient';
 import { ArrowLeft } from 'lucide-react';
@@ -27,17 +26,32 @@ interface GalleryDetailPageProps {
 export function GalleryDetailPage({ session, id }: GalleryDetailPageProps) {
   const router = useRouter();
   const { language } = useLanguage();
-  
+
+  const [currentUser, setCurrentUser] = useState<Session | null>(session);
   const [post, setPost] = useState<GalleryPostDetail | null>(null);
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (!session) {
+      supabase.auth.getSession().then(({ data: { session: currentSession } }) => {
+        setCurrentUser(currentSession);
+      });
+    } else {
+      setCurrentUser(session);
+    }
+  }, [session]);
 
   // 3. 헬퍼 함수
   const getContent = (data: GalleryPostDetail | null, field: 'title' | 'content') => {
     if (!data) return '';
+    let text = '';
     if (language === 'ko' && data[`${field}_ko`]) {
-      return data[`${field}_ko`];
+      text = data[`${field}_ko`]!;
+    } else {
+      text = data[field];
     }
-    return data[field];
+    // Replace &nbsp; and &amp;nbsp; with space
+    return text.replace(/(&nbsp;|&#160;|&#xA0;|\u00A0|&amp;nbsp;)/gi, ' ');
   };
 
   useEffect(() => {
@@ -74,7 +88,7 @@ export function GalleryDetailPage({ session, id }: GalleryDetailPageProps) {
                 <span>등록일: {new Date(post.created_at).toLocaleDateString()}</span>
               </div>
             </div>
-            {session && (
+            {currentUser && (
               <div className="flex-shrink-0 w-full sm:w-auto flex items-center gap-2">
                 <Button variant="outline" onClick={() => router.push(`/board/gallery/${post.id}/edit`)} className="flex-1 sm:flex-none">수정</Button>
                 <Button variant="destructive" onClick={() => handleDelete(post.id)} className="flex-1 sm:flex-none">삭제</Button>
@@ -83,9 +97,9 @@ export function GalleryDetailPage({ session, id }: GalleryDetailPageProps) {
           </div>
         </CardHeader>
         <CardContent className="py-8">
-          <div className="prose dark:prose-invert w-full max-w-full ql-snow">
+          <div className="prose dark:prose-invert w-full max-w-full">
             {/* 4. 적용 */}
-            <div className="ql-editor" dangerouslySetInnerHTML={{ __html: getContent(post, 'content') || '' }} />
+            <div dangerouslySetInnerHTML={{ __html: getContent(post, 'content') || '' }} />
           </div>
         </CardContent>
       </Card>

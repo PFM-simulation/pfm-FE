@@ -33,7 +33,7 @@ export function Navigation({ currentPage }: NavigationProps) {
       key: 'research',
       label: 'Research',
       subItems: [
-        { key: 'casting', path: '/research/casting', label: 'High-Performance Alloys' },
+        { key: 'pfm', path: '/research/pfm', label: 'Real Scale PFM' },
         { key: 'films', path: '/research/films', label: 'Ferroelectric Films' },
         { key: 'biodegradable', path: '/research/biodegradable', label: 'Biodegradable Alloys' }
       ]
@@ -48,7 +48,15 @@ export function Navigation({ currentPage }: NavigationProps) {
       ]
     },
     { key: 'contact', path: '/contact', label: 'Contact' },
-    { key: 'simulation', path: '/simulation', label: 'PFM Calculation' },
+    {
+      key: 'simulation',
+      label: 'PFM Tools',
+      subItems: [
+        { key: 'simulation', path: '/simulation', label: 'PFM Calculation' },
+        { key: 'simulation2', path: '/simulation2', label: 'PFM AI Chat' },
+        { key: 'pfm-simulation', path: '/pfm-simulation', label: 'PFM Simulation Suite' },
+      ]
+    },
   ];
 
   const handleMouseEnter = (key: string) => {
