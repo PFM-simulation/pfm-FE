@@ -18,7 +18,9 @@
       "Bash(git rev-parse:*)",
       "Bash(npx next build:*)",
       "Bash(curl:*)",
-      "Bash(ssh:*)"
+      "Bash(ssh:*)",
+      "mcp__chrome-devtools__fill",
+      "mcp__chrome-devtools__click"
     ]
   }
 }
