@@ -271,11 +271,16 @@ export function Simulation2Page() {
   }, [userMessages, pipeline.status, pipeline.events]);
 
   const stopPipeline = useCallback(() => {
+    if (pipeline.simulationId) {
+      fetch(`${PFM_LLM_URL}/api/v1/simulation/${pipeline.simulationId}/stop`, {
+        method: 'POST',
+      }).catch(() => {});
+    }
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
     }
-  }, []);
+  }, [pipeline.simulationId]);
 
   // WebSocket for real-time pipeline updates
   const connectPipelineWebSocket = useCallback((pipelineId: string) => {
