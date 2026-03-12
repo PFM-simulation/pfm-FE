@@ -271,16 +271,16 @@ export function Simulation2Page() {
   }, [userMessages, pipeline.status, pipeline.events]);
 
   const stopPipeline = useCallback(() => {
-    if (pipeline.simulationId) {
-      fetch(`${PFM_LLM_URL}/api/v1/simulation/${pipeline.simulationId}/stop`, {
-        method: 'POST',
+    if (pipeline.pipelineId) {
+      fetch(`${PFM_LLM_URL}/api/v1/pipeline/${pipeline.pipelineId}`, {
+        method: 'DELETE',
       }).catch(() => {});
     }
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
     }
-  }, [pipeline.simulationId]);
+  }, [pipeline.pipelineId]);
 
   // WebSocket for real-time pipeline updates
   const connectPipelineWebSocket = useCallback((pipelineId: string) => {
@@ -1074,12 +1074,7 @@ export function Simulation2Page() {
 
                         // Stop current simulation if running
                         if (isLoading) {
-                          if (pipeline.simulationId) {
-                            fetch(`${PFM_LLM_URL}/api/v1/simulation/${pipeline.simulationId}/stop`, {
-                              method: 'POST',
-                            }).catch(() => {});
-                          }
-                          stopPipeline(); // abort SSE + WebSocket
+                          stopPipeline(); // DELETE pipeline + abort SSE + WebSocket
                           setIsLoading(false);
                           // Brief wait to let previous SSE cleanup finish
                           await new Promise(r => setTimeout(r, 100));
