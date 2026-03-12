@@ -22,7 +22,8 @@ const PFM_LLM_URL = process.env.NEXT_PUBLIC_PFM_LLM_URL || 'https://pfm.cmsl-koo
 // Pipeline status types matching backend PipelineStatus enum
 type PipelineStatus =
   | 'idle' | 'pending' | 'parsing' | 'needs_clarification' | 'recommending' | 'creating'
-  | 'queued' | 'running' | 'completed' | 'visualizing' | 'ready' | 'failed' | 'cancelled';
+  | 'queued' | 'running' | 'completed' | 'visualizing' | 'ready' | 'failed' | 'cancelled'
+  | 'awaiting_approval';
 
 interface PipelineEvent {
   timestamp: string;
@@ -101,6 +102,7 @@ const PIPELINE_STAGES: { key: PipelineStatus; label: string; icon: string }[] = 
   { key: 'parsing', label: 'AI 분석', icon: 'brain' },
   { key: 'needs_clarification', label: '추가 정보 확인', icon: 'help' },
   { key: 'recommending', label: '파라미터 최적화', icon: 'sparkle' },
+  { key: 'awaiting_approval', label: '입력 파일 확인', icon: 'check' },
   { key: 'creating', label: '시뮬레이션 생성', icon: 'server' },
   { key: 'running', label: '시뮬레이션 실행', icon: 'play' },
   { key: 'visualizing', label: '시각화 준비', icon: 'eye' },
@@ -113,6 +115,7 @@ const STATUS_LABELS: Record<string, string> = {
   parsing: 'LLM이 요청을 분석 중...',
   needs_clarification: '추가 정보가 필요합니다',
   recommending: '최적 파라미터를 추천 중...',
+  awaiting_approval: '입력 파일이 생성되었습니다. 확인 후 실행해주세요.',
   creating: '랩 클러스터에 시뮬레이션 생성 중...',
   queued: '시뮬레이션 대기 중...',
   running: '시뮬레이션 실행 중...',
@@ -485,6 +488,7 @@ export function Simulation2Page() {
           auto_visualize: true,
           wait_for_completion: true,
           timeout: 3600,
+          auto_execute: false,
         }),
         signal: controller.signal,
       });
@@ -533,6 +537,22 @@ export function Simulation2Page() {
               setAwaitingClarification(true);
               setIsLoading(false);
               return; // Stop SSE processing — pipeline is paused
+            }
+
+            // Handle awaiting_approval — pause pipeline for user to review input file
+            if (update.status === 'awaiting_approval') {
+              setPipeline(prev => ({
+                ...prev,
+                pipelineId: update.pipeline_id || prev.pipelineId,
+                status: 'awaiting_approval',
+                parsedRequest: update.parsed_request || prev.parsedRequest,
+                inputFileContent: update.input_file_content ?? prev.inputFileContent,
+                currentStep: STATUS_LABELS['awaiting_approval'],
+                events: update.events || prev.events,
+              }));
+              setShowInputFile(true);
+              setIsLoading(false);
+              return; // Stop SSE processing — pipeline paused for approval
             }
 
             setPipeline(prev => {
@@ -717,7 +737,7 @@ export function Simulation2Page() {
     abortControllerRef.current = controller;
 
     try {
-      const response = await fetch(`${PFM_LLM_URL}/api/v1/pipeline/continue/stream`, {
+      const response = await fetch(`${PFM_LLM_URL}/api/v1/pipeline/continue/stream?auto_execute=false`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -767,6 +787,22 @@ export function Simulation2Page() {
                 currentStep: '추가 정보가 필요합니다',
               }));
               setAwaitingClarification(true);
+              setIsLoading(false);
+              return;
+            }
+
+            // Handle awaiting_approval after clarification continue
+            if (update.status === 'awaiting_approval') {
+              setPipeline(prev => ({
+                ...prev,
+                pipelineId: update.pipeline_id || prev.pipelineId,
+                status: 'awaiting_approval',
+                parsedRequest: update.parsed_request || prev.parsedRequest,
+                inputFileContent: update.input_file_content ?? prev.inputFileContent,
+                currentStep: STATUS_LABELS['awaiting_approval'],
+                events: update.events || prev.events,
+              }));
+              setShowInputFile(true);
               setIsLoading(false);
               return;
             }
@@ -822,6 +858,122 @@ export function Simulation2Page() {
     } finally {
       setIsLoading(false);
       abortControllerRef.current = null;
+    }
+  };
+
+  // Execute pipeline after user approval (submit simulation to lab-server)
+  const executePipeline = async () => {
+    if (!pipeline.pipelineId) return;
+    setIsLoading(true);
+    setError(null);
+
+    setPipeline(prev => ({
+      ...prev,
+      status: 'creating',
+      currentStep: STATUS_LABELS['creating'],
+    }));
+
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    try {
+      // Send edited input file content if user modified it
+      const editedContent = isEditingInputFile ? editedInputFileContent : undefined;
+      setIsEditingInputFile(false);
+
+      const response = await fetch(`${PFM_LLM_URL}/api/v1/pipeline/${pipeline.pipelineId}/execute/stream`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          input_file_content: editedContent || null,
+          auto_visualize: true,
+        }),
+        signal: controller.signal,
+      });
+
+      if (!response.ok) {
+        const errText = await response.text().catch(() => '');
+        throw new Error(`서버 오류 (${response.status}): ${errText || response.statusText}`);
+      }
+
+      const reader = response.body?.getReader();
+      if (!reader) throw new Error('스트리밍을 시작할 수 없습니다.');
+
+      const decoder = new TextDecoder();
+      let buffer = '';
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed || !trimmed.startsWith('data: ')) continue;
+
+          const data = trimmed.slice(6);
+          if (data === '[DONE]') break;
+
+          try {
+            const update = JSON.parse(data);
+
+            setPipeline(prev => {
+              const eventsHaveFailure = (update.events || []).some(
+                (e: any) => e.status?.toLowerCase().includes('fail') || e.status === 'error'
+              );
+              const directFailureSignal =
+                update.simulation_status === 'failed' ||
+                (update.message?.toLowerCase() || '').includes('simulation failed') ||
+                (update.message?.toLowerCase() || '').includes('process terminated');
+              const isFailure =
+                prev.status === 'failed' ||
+                directFailureSignal ||
+                (eventsHaveFailure && update.status === 'completed');
+              const nextStatus: PipelineStatus = isFailure
+                ? 'failed'
+                : (update.status ? update.status as PipelineStatus : prev.status);
+              return {
+                ...prev,
+                pipelineId: update.pipeline_id || prev.pipelineId,
+                status: nextStatus,
+                progress: update.progress != null ? update.progress : prev.progress,
+                currentStep: isFailure ? STATUS_LABELS['failed'] : (STATUS_LABELS[update.status] || update.message || prev.currentStep),
+                parsedRequest: update.parsed_request || prev.parsedRequest,
+                simulationId: update.simulation_id || prev.simulationId,
+                simulationName: update.simulation_name || prev.simulationName,
+                viewerUrl: update.viewer_url || prev.viewerUrl,
+                sessionId: update.visualization_session_id || prev.sessionId,
+                events: update.events || prev.events,
+                error: update.error || prev.error,
+                report: update.report || prev.report,
+                fieldsAvailable: update.fields_available || prev.fieldsAvailable,
+                totalTimesteps: update.total_timesteps || prev.totalTimesteps,
+                inputFileContent: update.input_file_content ?? prev.inputFileContent,
+              };
+            });
+          } catch {
+            // Skip malformed SSE
+          }
+        }
+      }
+    } catch (err: any) {
+      if (abortControllerRef.current === controller) {
+        if (err.name === 'AbortError') {
+          setPipeline(prev => ({ ...prev, status: 'cancelled', currentStep: '사용자에 의해 취소됨' }));
+        } else {
+          const errorMsg = err.message || '시뮬레이션 실행 중 오류가 발생했습니다.';
+          setError(errorMsg);
+          setPipeline(prev => ({ ...prev, status: 'failed', error: errorMsg, currentStep: errorMsg }));
+        }
+      }
+    } finally {
+      if (abortControllerRef.current === controller) {
+        setIsLoading(false);
+        abortControllerRef.current = null;
+      }
     }
   };
 
@@ -1229,6 +1381,41 @@ export function Simulation2Page() {
                   )}
                 </CardContent>
               )}
+            </Card>
+          )}
+
+          {/* Approval buttons — shown when pipeline is awaiting_approval */}
+          {pipeline.status === 'awaiting_approval' && (
+            <Card className="border-primary/50 bg-primary/5">
+              <CardContent className="py-3 space-y-2">
+                <p className="text-xs font-medium text-primary">
+                  입력 파일을 확인한 후 시뮬레이션을 실행하세요.
+                </p>
+                <p className="text-[10px] text-muted-foreground">
+                  위의 AA_PFM_input.TXT를 편집하거나 그대로 승인할 수 있습니다.
+                </p>
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    className="flex-1 h-8 text-xs"
+                    onClick={executePipeline}
+                    disabled={isLoading}
+                  >
+                    <Play className="h-3 w-3 mr-1.5" />
+                    승인 및 실행
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-8 text-xs"
+                    onClick={() => {
+                      setPipeline(prev => ({ ...prev, status: 'idle', pipelineId: null }));
+                    }}
+                  >
+                    취소
+                  </Button>
+                </div>
+              </CardContent>
             </Card>
           )}
         </div>
