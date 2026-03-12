@@ -75,7 +75,7 @@ function extractEditableParams(pipeline: PipelineState): EditableParams | null {
   return {
     alloy_system: fp.alloy_system || '',
     composition: fp.composition || {},
-    grid_size: fp.grid_size || [500, 1, 500],
+    grid_size: fp.grid_size || [120, 1, 120],
     cooling_rate: fp.cooling_rate ?? 5.0,
     temperature_gradient: fp.temperature_gradient ?? 5000.0,
     mpi_processes: fp.mpi_processes ?? 25,
