@@ -224,21 +224,43 @@ export function Simulation2Page() {
 
   // Fetch input file content from API when simulation is ready but inputFileContent is missing
   useEffect(() => {
-    if (pipeline.simulationId && !pipeline.inputFileContent &&
-        (pipeline.status === 'running' || pipeline.status === 'visualizing' || pipeline.status === 'ready' || pipeline.status === 'completed')) {
-      const fetchInputFile = async () => {
+    if (!pipeline.simulationId || pipeline.inputFileContent) return;
+    if (!["running", "visualizing", "ready", "completed"].includes(pipeline.status)) return;
+
+    let cancelled = false;
+    let attempt = 0;
+    const MAX_RETRIES = 3;
+    const RETRY_DELAY = 3000;
+
+    const fetchInputFile = async () => {
+      while (attempt < MAX_RETRIES && !cancelled) {
         try {
-          const res = await fetch(`${PFM_LLM_URL}/api/v1/simulation/${pipeline.simulationId}/input-file`);
+          const res = await fetch(
+            `${PFM_LLM_URL}/api/v1/simulation/${pipeline.simulationId}/input-file`
+          );
           if (res.ok) {
             const data = await res.json();
-            if (data.input_file_content) {
-              setPipeline(prev => ({ ...prev, inputFileContent: data.input_file_content }));
+            if (!cancelled && data?.content) {
+              setPipeline(prev => ({ ...prev, inputFileContent: data.content }));
             }
+            return;
           }
-        } catch {}
-      };
-      fetchInputFile();
-    }
+          if (res.status === 404) {
+            attempt++;
+            if (attempt < MAX_RETRIES) {
+              await new Promise(r => setTimeout(r, RETRY_DELAY));
+            }
+            continue;
+          }
+          return;
+        } catch {
+          return;
+        }
+      }
+    };
+
+    fetchInputFile();
+    return () => { cancelled = true; };
   }, [pipeline.simulationId, pipeline.status, pipeline.inputFileContent]);
 
   // Auto-scroll
@@ -544,7 +566,7 @@ export function Simulation2Page() {
                 report: update.report || prev.report,
                 fieldsAvailable: update.fields_available || prev.fieldsAvailable,
                 totalTimesteps: update.total_timesteps || prev.totalTimesteps,
-                inputFileContent: update.input_file_content || prev.inputFileContent,
+                inputFileContent: update.input_file_content ?? prev.inputFileContent,
               };
             });
           } catch {
@@ -607,7 +629,7 @@ export function Simulation2Page() {
             events: data.events || prev.events,
             error: data.error || prev.error,
             report: data.report || prev.report,
-            inputFileContent: data.input_file_content || prev.inputFileContent,
+            inputFileContent: data.input_file_content ?? prev.inputFileContent,
           };
         });
         return data.status;
@@ -776,7 +798,7 @@ export function Simulation2Page() {
                 report: update.report || prev.report,
                 fieldsAvailable: update.fields_available || prev.fieldsAvailable,
                 totalTimesteps: update.total_timesteps || prev.totalTimesteps,
-                inputFileContent: update.input_file_content || prev.inputFileContent,
+                inputFileContent: update.input_file_content ?? prev.inputFileContent,
               };
             });
           } catch {
