@@ -153,6 +153,8 @@ export function Simulation2Page() {
   const [serverStatus, setServerStatus] = useState<'checking' | 'online' | 'offline'>('checking');
   const [trameFullscreen, setTrameFullscreen] = useState(false);
   const [showInputFile, setShowInputFile] = useState(false);
+  const [isEditingInputFile, setIsEditingInputFile] = useState(false);
+  const [editedInputFileContent, setEditedInputFileContent] = useState('');
   const [vizField, setVizField] = useState('phase');
   const [vizColormap, setVizColormap] = useState('coolwarm');
   const [vizTimestep, setVizTimestep] = useState(0);
@@ -1107,43 +1109,102 @@ export function Simulation2Page() {
                   <div className="flex items-center gap-2">
                     <FileText className="h-4 w-4" />
                     AA_PFM_input.TXT
+                    {isEditingInputFile && <span className="text-[10px] text-orange-500 font-normal">(편집 중)</span>}
                   </div>
                   <div className="flex items-center gap-1">
-                    {pipeline.simulationId && (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-6 w-6"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          window.open(`${PFM_LLM_URL}/api/v1/simulation/${pipeline.simulationId}/input-file/download`);
-                        }}
-                        title="다운로드"
-                      >
-                        <Download className="h-3 w-3" />
-                      </Button>
-                    )}
                     <Button
                       variant="ghost"
                       size="icon"
                       className="h-6 w-6"
                       onClick={(e) => {
                         e.stopPropagation();
-                        navigator.clipboard.writeText(pipeline.inputFileContent || '');
+                        const content = isEditingInputFile ? editedInputFileContent : (pipeline.inputFileContent || '');
+                        const blob = new Blob([content], { type: 'text/plain' });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = 'AA_PFM_input.TXT';
+                        a.click();
+                        URL.revokeObjectURL(url);
+                      }}
+                      title="다운로드"
+                    >
+                      <Download className="h-3 w-3" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-6 w-6"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        const content = isEditingInputFile ? editedInputFileContent : (pipeline.inputFileContent || '');
+                        navigator.clipboard.writeText(content);
                       }}
                       title="클립보드에 복사"
                     >
                       <Copy className="h-3 w-3" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-6 w-6"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (!isEditingInputFile) {
+                          setEditedInputFileContent(pipeline.inputFileContent || '');
+                          setIsEditingInputFile(true);
+                          setShowInputFile(true);
+                        } else {
+                          setIsEditingInputFile(false);
+                        }
+                      }}
+                      title={isEditingInputFile ? '편집 취소' : '편집'}
+                    >
+                      <Pencil className={`h-3 w-3 ${isEditingInputFile ? 'text-orange-500' : ''}`} />
                     </Button>
                     {showInputFile ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
                   </div>
                 </CardTitle>
               </CardHeader>
               {showInputFile && (
-                <CardContent className="pt-0">
-                  <pre className="text-[9px] leading-tight bg-muted/50 rounded p-2 overflow-auto max-h-[400px] whitespace-pre font-mono">
-                    {pipeline.inputFileContent}
-                  </pre>
+                <CardContent className="pt-0 space-y-2">
+                  {isEditingInputFile ? (
+                    <>
+                      <textarea
+                        className="w-full text-[10px] leading-tight bg-muted/50 rounded p-2 overflow-auto max-h-[500px] min-h-[300px] whitespace-pre font-mono border border-orange-300 focus:border-orange-500 focus:outline-none resize-y"
+                        value={editedInputFileContent}
+                        onChange={(e) => setEditedInputFileContent(e.target.value)}
+                        spellCheck={false}
+                      />
+                      <div className="flex gap-2 justify-end">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-7 text-xs"
+                          onClick={() => {
+                            setIsEditingInputFile(false);
+                            setEditedInputFileContent('');
+                          }}
+                        >
+                          취소
+                        </Button>
+                        <Button
+                          size="sm"
+                          className="h-7 text-xs"
+                          onClick={() => {
+                            setPipeline(prev => ({ ...prev, inputFileContent: editedInputFileContent }));
+                            setIsEditingInputFile(false);
+                          }}
+                        >
+                          저장
+                        </Button>
+                      </div>
+                    </>
+                  ) : (
+                    <pre className="text-[9px] leading-tight bg-muted/50 rounded p-2 overflow-auto max-h-[400px] whitespace-pre font-mono">
+                      {pipeline.inputFileContent}
+                    </pre>
+                  )}
                 </CardContent>
               )}
             </Card>
