@@ -18,6 +18,7 @@ WebSocket 실시간 업데이트, 인풋파일 조회/다운로드 API.
   "prompt": "Al-7%Si 합금 응고 시뮬레이션 (필수)",
   "auto_visualize": true,          // 완료 시 Trame 자동 생성
   "wait_for_completion": false,    // 시뮬레이션 완료 대기 여부
+  "auto_execute": true,            // 파이프라인 자동 실행 여부 (false 시 승인 대기 상태 awaiting_approval 로 정지, 후속 execute 호출 필요)
   "timeout": 3600.0                // 최대 대기 시간(초)
 }
 ```
