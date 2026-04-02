@@ -243,8 +243,9 @@ export function Simulation2Page() {
           );
           if (res.ok) {
             const data = await res.json();
-            if (!cancelled && data?.content) {
+            if (!cancelled && data && typeof data.content === 'string') {
               setPipeline(prev => ({ ...prev, inputFileContent: data.content }));
+            }
             }
             return;
           }
