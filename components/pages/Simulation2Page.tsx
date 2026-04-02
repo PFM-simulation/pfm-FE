@@ -278,7 +278,7 @@ export function Simulation2Page() {
     if (pipeline.pipelineId) {
       fetch(`${PFM_LLM_URL}/api/v1/pipeline/${pipeline.pipelineId}`, {
         method: 'DELETE',
-      }).catch(() => {});
+      }).catch(err => console.error('Failed to delete pipeline:', err));
     }
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
