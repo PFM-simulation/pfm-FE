@@ -1346,7 +1346,7 @@ export function Simulation2Page() {
                   {isEditingInputFile ? (
                     <>
                       <textarea
-                        className="w-full text-[10px] leading-tight bg-muted/50 rounded p-2 overflow-auto max-h-[500px] min-h-[300px] whitespace-pre font-mono border border-orange-300 focus:border-orange-500 focus:outline-none resize-y"
+                        className="w-full text-[10px] leading-tight bg-muted/50 rounded p-2 overflow-auto min-h-[400px] whitespace-pre font-mono border border-orange-300 focus:border-orange-500 focus:outline-none resize-y"
                         value={editedInputFileContent}
                         onChange={(e) => setEditedInputFileContent(e.target.value)}
                         spellCheck={false}
