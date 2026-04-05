@@ -1,0 +1,26 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm run dev:*)",
+      "Bash(npm run build:*)",
+      "Bash(npm run lint:*)",
+      "Bash(npx tsc --noEmit:*)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(git push:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git checkout:*)",
+      "Bash(git branch:*)",
+      "Bash(npx shadcn:*)",
+      "Bash(cat:*)",
+      "Bash(git rev-parse:*)",
+      "Bash(npx next build:*)",
+      "Bash(curl:*)",
+      "Bash(ssh:*)",
+      "mcp__chrome-devtools__fill",
+      "mcp__chrome-devtools__click"
+    ]
+  }
+}

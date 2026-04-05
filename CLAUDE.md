@@ -126,6 +126,51 @@ fix: 로그인 버그 수정 (#40)
 | MCP | Purpose |
 |-----|---------|
 | Serena | Codebase analysis, context understanding |
+| Playwright | Browser automation for web testing |
+
+## 웹 변경사항 테스트 워크플로우 (필수)
+
+**웹 관련 수정 후에는 반드시 Playwright MCP로 직접 브라우저 테스트 후 완료 처리한다.**
+
+### 트리거 조건
+
+다음 중 하나라도 해당하면 Playwright 테스트 필수:
+- UI 컴포넌트 추가/수정
+- API 연동 (SSE, WebSocket, REST 등)
+- 페이지 라우팅 변경
+- 백엔드 수정 후 프론트 동작 확인
+- Vercel 배포 후 검증
+
+### 필수 테스트 단계
+
+```
+1. 코드 수정 완료
+2. git commit & push → Vercel 자동 배포 대기
+3. Playwright MCP로 배포된 URL 접속
+   - mcp__playwright__browser_navigate(url)
+   - mcp__playwright__browser_snapshot()  ← 렌더링 확인
+4. 핵심 기능 동작 확인
+   - 버튼 클릭, 폼 입력, API 응답 등
+   - mcp__playwright__browser_console_messages()  ← 에러 없는지 확인
+5. 정상 확인 후 태스크 완료 처리
+```
+
+### 테스트 체크리스트
+
+| 확인 항목 | Playwright 도구 |
+|----------|----------------|
+| 페이지 렌더링 | `browser_snapshot()` |
+| 콘솔 에러 없음 | `browser_console_messages()` |
+| 네트워크 요청 정상 | `browser_network_requests()` |
+| UI 인터랙션 | `browser_click()`, `browser_fill_form()` |
+| 스크린샷 캡처 | `browser_take_screenshot()` |
+
+### 테스트 URL
+
+- **Production**: https://cmsl.kookmin.ac.kr
+- **Vercel pfmfe**: https://cmsl-git-pfmfe-cmsls-projects.vercel.app
+- **Local dev**: http://localhost:3000
+- **PFM Simulation**: https://pfm.cmsl-kookmin.com/simulation2
 
 ## UI Development Guidelines
 
