@@ -327,8 +327,17 @@ RAG 기반 파라미터 추천. Milvus에서 유사 시뮬레이션 사례 검�
 
 최소 파라미터로 빠른 시뮬레이션 실행.
 
-| Query Param | 타입 | 설명 |
-|-------------|------|------|
+**Request Body** (JSON):
+```json
+{
+  "alloy": "Al-Si (필수)",
+  "composition": { "SI": 0.07 },
+  "name": "my_quick_sim"
+}
+```
+
+| 필드 | 타입 | 설명 |
+|------|------|------|
 | `alloy` | string | 합금계 (필수) |
 | `composition` | object | 조성 (필수) |
 | `name` | string | 이름 (optional) |

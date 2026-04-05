@@ -697,6 +697,7 @@ export function Simulation2Page() {
           prompt,
           auto_visualize: true,
           wait_for_completion: false,
+          auto_execute: false,
         }),
       });
 
@@ -878,15 +879,24 @@ export function Simulation2Page() {
     abortControllerRef.current = controller;
 
     try {
-      // Send edited input file content if user modified it
-      const editedContent = isEditingInputFile ? editedInputFileContent : undefined;
+      // Determine which input file content to send to the backend.
+      // If the user is still editing, send the in-editor content.
+      // If the user has saved (editing turned off), send the saved pipeline.inputFileContent.
+      let inputFileContentToSend: string | null = null;
+      if (pipeline.status === 'awaiting_approval') {
+        if (isEditingInputFile) {
+          inputFileContentToSend = editedInputFileContent ?? null;
+        } else {
+          inputFileContentToSend = pipeline.inputFileContent ?? null;
+        }
+      }
       setIsEditingInputFile(false);
 
       const response = await fetch(`${PFM_LLM_URL}/api/v1/pipeline/${pipeline.pipelineId}/execute/stream`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          input_file_content: editedContent || null,
+          input_file_content: inputFileContentToSend,
           auto_visualize: true,
         }),
         signal: controller.signal,

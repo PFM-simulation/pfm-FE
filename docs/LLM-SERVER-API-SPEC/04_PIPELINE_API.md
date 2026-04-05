@@ -86,7 +86,7 @@ WebSocket 실시간 업데이트, 인풋파일 조회/다운로드 API.
   "pipeline_id": "pipe_20260309_abc123",
   "status": "submitted",
   "message": "Pipeline started. Use WebSocket or polling to monitor progress.",
-  "websocket_url": "/ws/pipeline/pipe_20260309_abc123"
+  "websocket_url": "/api/v1/ws/pipeline/pipe_20260309_abc123"
 }
 ```
 
@@ -256,7 +256,7 @@ ParaView Trame 시각화 세션 생성.
 {
   "session_id": "sess_xyz789",
   "viewer_url": "/trame/viewer/sess_xyz789",
-  "websocket_url": "/ws/trame/sess_xyz789",
+  "websocket_url": "/api/v1/ws/trame/sess_xyz789",
   "status": "active",
   "fields_available": ["phase", "temperature", "concentration"]
 }
