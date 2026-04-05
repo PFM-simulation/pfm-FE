@@ -5,6 +5,7 @@ import { Providers } from './providers';
 import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
 import { ScrollToTopButton } from '@/components/ScrollToTopButton';
+import { Analytics } from '@vercel/analytics/next';
 
 const inter = Inter({ subsets: ['latin'] });
 const jetbrainsMono = JetBrains_Mono({
@@ -89,6 +90,7 @@ export default function RootLayout({
           <Footer />
           <ScrollToTopButton />
         </Providers>
+        <Analytics />
       </body>
     </html>
   );
