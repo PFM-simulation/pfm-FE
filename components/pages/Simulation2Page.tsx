@@ -22,7 +22,8 @@ const PFM_LLM_URL = process.env.NEXT_PUBLIC_PFM_LLM_URL || 'https://pfm.cmsl-koo
 // Pipeline status types matching backend PipelineStatus enum
 type PipelineStatus =
   | 'idle' | 'pending' | 'parsing' | 'needs_clarification' | 'recommending' | 'creating'
-  | 'queued' | 'running' | 'completed' | 'visualizing' | 'ready' | 'failed' | 'cancelled';
+  | 'queued' | 'running' | 'completed' | 'visualizing' | 'ready' | 'failed' | 'cancelled'
+  | 'awaiting_approval';
 
 interface PipelineEvent {
   timestamp: string;
@@ -74,7 +75,7 @@ function extractEditableParams(pipeline: PipelineState): EditableParams | null {
   return {
     alloy_system: fp.alloy_system || '',
     composition: fp.composition || {},
-    grid_size: fp.grid_size || [500, 1, 500],
+    grid_size: fp.grid_size || [120, 1, 120],
     cooling_rate: fp.cooling_rate ?? 5.0,
     temperature_gradient: fp.temperature_gradient ?? 5000.0,
     mpi_processes: fp.mpi_processes ?? 25,
@@ -101,6 +102,7 @@ const PIPELINE_STAGES: { key: PipelineStatus; label: string; icon: string }[] = 
   { key: 'parsing', label: 'AI 분석', icon: 'brain' },
   { key: 'needs_clarification', label: '추가 정보 확인', icon: 'help' },
   { key: 'recommending', label: '파라미터 최적화', icon: 'sparkle' },
+  { key: 'awaiting_approval', label: '입력 파일 확인', icon: 'check' },
   { key: 'creating', label: '시뮬레이션 생성', icon: 'server' },
   { key: 'running', label: '시뮬레이션 실행', icon: 'play' },
   { key: 'visualizing', label: '시각화 준비', icon: 'eye' },
@@ -113,6 +115,7 @@ const STATUS_LABELS: Record<string, string> = {
   parsing: 'LLM이 요청을 분석 중...',
   needs_clarification: '추가 정보가 필요합니다',
   recommending: '최적 파라미터를 추천 중...',
+  awaiting_approval: '입력 파일이 생성되었습니다. 확인 후 실행해주세요.',
   creating: '랩 클러스터에 시뮬레이션 생성 중...',
   queued: '시뮬레이션 대기 중...',
   running: '시뮬레이션 실행 중...',
@@ -153,6 +156,8 @@ export function Simulation2Page() {
   const [serverStatus, setServerStatus] = useState<'checking' | 'online' | 'offline'>('checking');
   const [trameFullscreen, setTrameFullscreen] = useState(false);
   const [showInputFile, setShowInputFile] = useState(false);
+  const [isEditingInputFile, setIsEditingInputFile] = useState(false);
+  const [editedInputFileContent, setEditedInputFileContent] = useState('');
   const [vizField, setVizField] = useState('phase');
   const [vizColormap, setVizColormap] = useState('coolwarm');
   const [vizTimestep, setVizTimestep] = useState(0);
@@ -222,21 +227,44 @@ export function Simulation2Page() {
 
   // Fetch input file content from API when simulation is ready but inputFileContent is missing
   useEffect(() => {
-    if (pipeline.simulationId && !pipeline.inputFileContent &&
-        (pipeline.status === 'running' || pipeline.status === 'visualizing' || pipeline.status === 'ready' || pipeline.status === 'completed')) {
-      const fetchInputFile = async () => {
+    if (!pipeline.simulationId || pipeline.inputFileContent) return;
+    if (!["running", "visualizing", "ready", "completed"].includes(pipeline.status)) return;
+
+    let cancelled = false;
+    let attempt = 0;
+    const MAX_RETRIES = 3;
+    const RETRY_DELAY = 3000;
+
+    const fetchInputFile = async () => {
+      while (attempt < MAX_RETRIES && !cancelled) {
         try {
-          const res = await fetch(`${PFM_LLM_URL}/api/v1/simulation/${pipeline.simulationId}/input-file`);
+          const res = await fetch(
+            `${PFM_LLM_URL}/api/v1/simulation/${pipeline.simulationId}/input-file`
+          );
           if (res.ok) {
             const data = await res.json();
-            if (data.input_file_content) {
-              setPipeline(prev => ({ ...prev, inputFileContent: data.input_file_content }));
+            if (!cancelled && data && typeof data.content === 'string') {
+              setPipeline(prev => ({ ...prev, inputFileContent: data.content }));
             }
+            }
+            return;
           }
-        } catch {}
-      };
-      fetchInputFile();
-    }
+          if (res.status === 404) {
+            attempt++;
+            if (attempt < MAX_RETRIES) {
+              await new Promise(r => setTimeout(r, RETRY_DELAY));
+            }
+            continue;
+          }
+          return;
+        } catch {
+          return;
+        }
+      }
+    };
+
+    fetchInputFile();
+    return () => { cancelled = true; };
   }, [pipeline.simulationId, pipeline.status, pipeline.inputFileContent]);
 
   // Auto-scroll
@@ -247,11 +275,16 @@ export function Simulation2Page() {
   }, [userMessages, pipeline.status, pipeline.events]);
 
   const stopPipeline = useCallback(() => {
+    if (pipeline.pipelineId) {
+      fetch(`${PFM_LLM_URL}/api/v1/pipeline/${pipeline.pipelineId}`, {
+        method: 'DELETE',
+      }).catch(err => console.error('Failed to delete pipeline:', err));
+    }
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
     }
-  }, []);
+  }, [pipeline.pipelineId]);
 
   // WebSocket for real-time pipeline updates
   const connectPipelineWebSocket = useCallback((pipelineId: string) => {
@@ -456,6 +489,7 @@ export function Simulation2Page() {
           auto_visualize: true,
           wait_for_completion: true,
           timeout: 3600,
+          auto_execute: false,
         }),
         signal: controller.signal,
       });
@@ -506,6 +540,22 @@ export function Simulation2Page() {
               return; // Stop SSE processing — pipeline is paused
             }
 
+            // Handle awaiting_approval — pause pipeline for user to review input file
+            if (update.status === 'awaiting_approval') {
+              setPipeline(prev => ({
+                ...prev,
+                pipelineId: update.pipeline_id || prev.pipelineId,
+                status: 'awaiting_approval',
+                parsedRequest: update.parsed_request || prev.parsedRequest,
+                inputFileContent: update.input_file_content ?? prev.inputFileContent,
+                currentStep: STATUS_LABELS['awaiting_approval'],
+                events: update.events || prev.events,
+              }));
+              setShowInputFile(true);
+              setIsLoading(false);
+              return; // Stop SSE processing — pipeline paused for approval
+            }
+
             setPipeline(prev => {
               // The pipeline-level status is always 'completed' at the end, even when the
               // simulation itself failed. Use multiple detection strategies:
@@ -542,7 +592,7 @@ export function Simulation2Page() {
                 report: update.report || prev.report,
                 fieldsAvailable: update.fields_available || prev.fieldsAvailable,
                 totalTimesteps: update.total_timesteps || prev.totalTimesteps,
-                inputFileContent: update.input_file_content || prev.inputFileContent,
+                inputFileContent: update.input_file_content ?? prev.inputFileContent,
               };
             });
           } catch {
@@ -551,19 +601,24 @@ export function Simulation2Page() {
         }
       }
     } catch (err: any) {
-      if (err.name === 'AbortError') {
-        setPipeline(prev => ({ ...prev, status: 'cancelled', currentStep: '사용자에 의해 취소됨' }));
-      } else {
-        const errorMsg = err.message || '파이프라인 실행 중 오류가 발생했습니다.';
-        setError(errorMsg);
-        setPipeline(prev => ({ ...prev, status: 'failed', error: errorMsg, currentStep: errorMsg }));
-        if (errorMsg.includes('Failed to fetch') || errorMsg.includes('NetworkError')) {
-          setServerStatus('offline');
+      // Only update state if this controller is still the active one (prevent race on resubmit)
+      if (abortControllerRef.current === controller) {
+        if (err.name === 'AbortError') {
+          setPipeline(prev => ({ ...prev, status: 'cancelled', currentStep: '사용자에 의해 취소됨' }));
+        } else {
+          const errorMsg = err.message || '파이프라인 실행 중 오류가 발생했습니다.';
+          setError(errorMsg);
+          setPipeline(prev => ({ ...prev, status: 'failed', error: errorMsg, currentStep: errorMsg }));
+          if (errorMsg.includes('Failed to fetch') || errorMsg.includes('NetworkError')) {
+            setServerStatus('offline');
+          }
         }
       }
     } finally {
-      setIsLoading(false);
-      abortControllerRef.current = null;
+      if (abortControllerRef.current === controller) {
+        setIsLoading(false);
+        abortControllerRef.current = null;
+      }
     }
   };
 
@@ -600,7 +655,7 @@ export function Simulation2Page() {
             events: data.events || prev.events,
             error: data.error || prev.error,
             report: data.report || prev.report,
-            inputFileContent: data.input_file_content || prev.inputFileContent,
+            inputFileContent: data.input_file_content ?? prev.inputFileContent,
           };
         });
         return data.status;
@@ -642,6 +697,7 @@ export function Simulation2Page() {
           prompt,
           auto_visualize: true,
           wait_for_completion: false,
+          auto_execute: false,
         }),
       });
 
@@ -683,7 +739,7 @@ export function Simulation2Page() {
     abortControllerRef.current = controller;
 
     try {
-      const response = await fetch(`${PFM_LLM_URL}/api/v1/pipeline/continue/stream`, {
+      const response = await fetch(`${PFM_LLM_URL}/api/v1/pipeline/continue/stream?auto_execute=false`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -737,6 +793,22 @@ export function Simulation2Page() {
               return;
             }
 
+            // Handle awaiting_approval after clarification continue
+            if (update.status === 'awaiting_approval') {
+              setPipeline(prev => ({
+                ...prev,
+                pipelineId: update.pipeline_id || prev.pipelineId,
+                status: 'awaiting_approval',
+                parsedRequest: update.parsed_request || prev.parsedRequest,
+                inputFileContent: update.input_file_content ?? prev.inputFileContent,
+                currentStep: STATUS_LABELS['awaiting_approval'],
+                events: update.events || prev.events,
+              }));
+              setShowInputFile(true);
+              setIsLoading(false);
+              return;
+            }
+
             // Normal pipeline update (same logic as startPipeline)
             setPipeline(prev => {
               const eventsHaveFailure = (update.events || []).some(
@@ -769,7 +841,7 @@ export function Simulation2Page() {
                 report: update.report || prev.report,
                 fieldsAvailable: update.fields_available || prev.fieldsAvailable,
                 totalTimesteps: update.total_timesteps || prev.totalTimesteps,
-                inputFileContent: update.input_file_content || prev.inputFileContent,
+                inputFileContent: update.input_file_content ?? prev.inputFileContent,
               };
             });
           } catch {
@@ -788,6 +860,131 @@ export function Simulation2Page() {
     } finally {
       setIsLoading(false);
       abortControllerRef.current = null;
+    }
+  };
+
+  // Execute pipeline after user approval (submit simulation to lab-server)
+  const executePipeline = async () => {
+    if (!pipeline.pipelineId) return;
+    setIsLoading(true);
+    setError(null);
+
+    setPipeline(prev => ({
+      ...prev,
+      status: 'creating',
+      currentStep: STATUS_LABELS['creating'],
+    }));
+
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    try {
+      // Determine which input file content to send to the backend.
+      // If the user is still editing, send the in-editor content.
+      // If the user has saved (editing turned off), send the saved pipeline.inputFileContent.
+      let inputFileContentToSend: string | null = null;
+      if (pipeline.status === 'awaiting_approval') {
+        if (isEditingInputFile) {
+          inputFileContentToSend = editedInputFileContent ?? null;
+        } else {
+          inputFileContentToSend = pipeline.inputFileContent ?? null;
+        }
+      }
+      setIsEditingInputFile(false);
+
+      const response = await fetch(`${PFM_LLM_URL}/api/v1/pipeline/${pipeline.pipelineId}/execute/stream`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          input_file_content: inputFileContentToSend,
+          auto_visualize: true,
+        }),
+        signal: controller.signal,
+      });
+
+      if (!response.ok) {
+        const errText = await response.text().catch(() => '');
+        throw new Error(`서버 오류 (${response.status}): ${errText || response.statusText}`);
+      }
+
+      const reader = response.body?.getReader();
+      if (!reader) throw new Error('스트리밍을 시작할 수 없습니다.');
+
+      const decoder = new TextDecoder();
+      let buffer = '';
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed || !trimmed.startsWith('data: ')) continue;
+
+          const data = trimmed.slice(6);
+          if (data === '[DONE]') break;
+
+          try {
+            const update = JSON.parse(data);
+
+            setPipeline(prev => {
+              const eventsHaveFailure = (update.events || []).some(
+                (e: any) => e.status?.toLowerCase().includes('fail') || e.status === 'error'
+              );
+              const directFailureSignal =
+                update.simulation_status === 'failed' ||
+                (update.message?.toLowerCase() || '').includes('simulation failed') ||
+                (update.message?.toLowerCase() || '').includes('process terminated');
+              const isFailure =
+                prev.status === 'failed' ||
+                directFailureSignal ||
+                (eventsHaveFailure && update.status === 'completed');
+              const nextStatus: PipelineStatus = isFailure
+                ? 'failed'
+                : (update.status ? update.status as PipelineStatus : prev.status);
+              return {
+                ...prev,
+                pipelineId: update.pipeline_id || prev.pipelineId,
+                status: nextStatus,
+                progress: update.progress != null ? update.progress : prev.progress,
+                currentStep: isFailure ? STATUS_LABELS['failed'] : (STATUS_LABELS[update.status] || update.message || prev.currentStep),
+                parsedRequest: update.parsed_request || prev.parsedRequest,
+                simulationId: update.simulation_id || prev.simulationId,
+                simulationName: update.simulation_name || prev.simulationName,
+                viewerUrl: update.viewer_url || prev.viewerUrl,
+                sessionId: update.visualization_session_id || prev.sessionId,
+                events: update.events || prev.events,
+                error: update.error || prev.error,
+                report: update.report || prev.report,
+                fieldsAvailable: update.fields_available || prev.fieldsAvailable,
+                totalTimesteps: update.total_timesteps || prev.totalTimesteps,
+                inputFileContent: update.input_file_content ?? prev.inputFileContent,
+              };
+            });
+          } catch {
+            // Skip malformed SSE
+          }
+        }
+      }
+    } catch (err: any) {
+      if (abortControllerRef.current === controller) {
+        if (err.name === 'AbortError') {
+          setPipeline(prev => ({ ...prev, status: 'cancelled', currentStep: '사용자에 의해 취소됨' }));
+        } else {
+          const errorMsg = err.message || '시뮬레이션 실행 중 오류가 발생했습니다.';
+          setError(errorMsg);
+          setPipeline(prev => ({ ...prev, status: 'failed', error: errorMsg, currentStep: errorMsg }));
+        }
+      }
+    } finally {
+      if (abortControllerRef.current === controller) {
+        setIsLoading(false);
+        abortControllerRef.current = null;
+      }
     }
   };
 
@@ -1034,14 +1231,29 @@ export function Simulation2Page() {
                     <Button
                       size="sm"
                       className="w-full h-8 text-xs mt-2"
-                      disabled={isLoading}
-                      onClick={() => {
+                      onClick={async () => {
+                        const prompt = paramsToPrompt(editableParams);
                         setIsEditing(false);
-                        sendMessage(paramsToPrompt(editableParams));
+
+                        // Stop current simulation if running
+                        if (isLoading) {
+                          stopPipeline(); // DELETE pipeline + abort SSE + WebSocket
+                          setIsLoading(false);
+                          // Brief wait to let previous SSE cleanup finish
+                          await new Promise(r => setTimeout(r, 100));
+                        }
+
+                        // Add user message and start new pipeline directly
+                        setUserMessages(prev => [...prev, { content: prompt, timestamp: new Date() }]);
+                        try {
+                          await startPipeline(prompt);
+                        } catch {
+                          await startPipelineFallback(prompt);
+                        }
                       }}
                     >
                       <RotateCcw className="h-3 w-3 mr-1.5" />
-                      수정사항으로 재실행
+                      {isLoading ? '중단 후 재실행' : '수정사항으로 재실행'}
                     </Button>
                   </>
                 ) : (
@@ -1082,45 +1294,139 @@ export function Simulation2Page() {
                   <div className="flex items-center gap-2">
                     <FileText className="h-4 w-4" />
                     AA_PFM_input.TXT
+                    {isEditingInputFile && <span className="text-[10px] text-orange-500 font-normal">(편집 중)</span>}
                   </div>
                   <div className="flex items-center gap-1">
-                    {pipeline.simulationId && (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-6 w-6"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          window.open(`${PFM_LLM_URL}/api/v1/simulation/${pipeline.simulationId}/input-file/download`);
-                        }}
-                        title="다운로드"
-                      >
-                        <Download className="h-3 w-3" />
-                      </Button>
-                    )}
                     <Button
                       variant="ghost"
                       size="icon"
                       className="h-6 w-6"
                       onClick={(e) => {
                         e.stopPropagation();
-                        navigator.clipboard.writeText(pipeline.inputFileContent || '');
+                        const content = isEditingInputFile ? editedInputFileContent : (pipeline.inputFileContent || '');
+                        const blob = new Blob([content], { type: 'text/plain' });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = 'AA_PFM_input.TXT';
+                        a.click();
+                        URL.revokeObjectURL(url);
+                      }}
+                      title="다운로드"
+                    >
+                      <Download className="h-3 w-3" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-6 w-6"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        const content = isEditingInputFile ? editedInputFileContent : (pipeline.inputFileContent || '');
+                        navigator.clipboard.writeText(content);
                       }}
                       title="클립보드에 복사"
                     >
                       <Copy className="h-3 w-3" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-6 w-6"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (!isEditingInputFile) {
+                          setEditedInputFileContent(pipeline.inputFileContent || '');
+                          setIsEditingInputFile(true);
+                          setShowInputFile(true);
+                        } else {
+                          setIsEditingInputFile(false);
+                        }
+                      }}
+                      title={isEditingInputFile ? '편집 취소' : '편집'}
+                    >
+                      <Pencil className={`h-3 w-3 ${isEditingInputFile ? 'text-orange-500' : ''}`} />
                     </Button>
                     {showInputFile ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
                   </div>
                 </CardTitle>
               </CardHeader>
               {showInputFile && (
-                <CardContent className="pt-0">
-                  <pre className="text-[9px] leading-tight bg-muted/50 rounded p-2 overflow-auto max-h-[400px] whitespace-pre font-mono">
-                    {pipeline.inputFileContent}
-                  </pre>
+                <CardContent className="pt-0 space-y-2">
+                  {isEditingInputFile ? (
+                    <>
+                      <textarea
+                        className="w-full text-[10px] leading-tight bg-muted/50 rounded p-2 overflow-auto min-h-[400px] whitespace-pre font-mono border border-orange-300 focus:border-orange-500 focus:outline-none resize-y"
+                        value={editedInputFileContent}
+                        onChange={(e) => setEditedInputFileContent(e.target.value)}
+                        spellCheck={false}
+                      />
+                      <div className="flex gap-2 justify-end">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-7 text-xs"
+                          onClick={() => {
+                            setIsEditingInputFile(false);
+                            setEditedInputFileContent('');
+                          }}
+                        >
+                          취소
+                        </Button>
+                        <Button
+                          size="sm"
+                          className="h-7 text-xs"
+                          onClick={() => {
+                            setPipeline(prev => ({ ...prev, inputFileContent: editedInputFileContent }));
+                            setIsEditingInputFile(false);
+                          }}
+                        >
+                          저장
+                        </Button>
+                      </div>
+                    </>
+                  ) : (
+                    <pre className="text-[9px] leading-tight bg-muted/50 rounded p-2 overflow-auto max-h-[400px] whitespace-pre font-mono">
+                      {pipeline.inputFileContent}
+                    </pre>
+                  )}
                 </CardContent>
               )}
+            </Card>
+          )}
+
+          {/* Approval buttons — shown when pipeline is awaiting_approval */}
+          {pipeline.status === 'awaiting_approval' && (
+            <Card className="border-primary/50 bg-primary/5">
+              <CardContent className="py-3 space-y-2">
+                <p className="text-xs font-medium text-primary">
+                  입력 파일을 확인한 후 시뮬레이션을 실행하세요.
+                </p>
+                <p className="text-[10px] text-muted-foreground">
+                  위의 AA_PFM_input.TXT를 편집하거나 그대로 승인할 수 있습니다.
+                </p>
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    className="flex-1 h-8 text-xs"
+                    onClick={executePipeline}
+                    disabled={isLoading}
+                  >
+                    <Play className="h-3 w-3 mr-1.5" />
+                    승인 및 실행
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-8 text-xs"
+                    onClick={() => {
+                      setPipeline(prev => ({ ...prev, status: 'idle', pipelineId: null }));
+                    }}
+                  >
+                    취소
+                  </Button>
+                </div>
+              </CardContent>
             </Card>
           )}
         </div>
