@@ -91,6 +91,15 @@
     "vaul": "^0.9.3",
     "zod": "^3.23.8"
   },
+  "overrides": {
+    "@vercel/analytics": {
+      "@sveltejs/kit": {
+        "@sveltejs/vite-plugin-svelte": {
+          "vite": "$vite"
+        }
+      }
+    }
+  },
   "devDependencies": {
     "@tailwindcss/typography": "^0.5.19",
     "@testing-library/jest-dom": "^6.9.1",
