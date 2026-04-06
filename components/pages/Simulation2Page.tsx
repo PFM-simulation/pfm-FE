@@ -246,6 +246,7 @@ export function Simulation2Page() {
             if (!cancelled && data && typeof data.content === 'string') {
               setPipeline(prev => ({ ...prev, inputFileContent: data.content }));
             }
+            }
             return;
           }
           if (res.status === 404) {
