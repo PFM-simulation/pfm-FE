@@ -3,17 +3,6 @@ import * as ScrollAreaPrimitive from "@radix-ui/react-scroll-area"
 
 import { cn } from "@/lib/utils"
 
-export function getScrollAreaViewport(element: HTMLElement | null) {
-  return element?.querySelector("[data-radix-scroll-area-viewport]") as HTMLDivElement | null
-}
-
-export function scrollScrollAreaToBottom(element: HTMLElement | null, behavior: ScrollBehavior = "smooth") {
-  const viewport = getScrollAreaViewport(element)
-  if (!viewport) return
-
-  viewport.scrollTo({ top: viewport.scrollHeight, behavior })
-}
-
 const ScrollArea = React.forwardRef<
   React.ElementRef<typeof ScrollAreaPrimitive.Root>,
   React.ComponentPropsWithoutRef<typeof ScrollAreaPrimitive.Root>
