@@ -8,7 +8,7 @@ import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Terminal } from 'lucide-react';
-import { useLanguage } from '@/components/LanguageProvider';
+import { useLanguage } from '@/components/LanguageProvider'; // 1. Import
 import { AIChatAssistant } from '@/components/AIChatAssistant';
 
 const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL;
@@ -16,9 +16,9 @@ const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL;
 type SimulationType = 'grain_shrinkage' | 'dendrite_growth';
 
 export function SimulationPage() {
-  const { t } = useLanguage();
+  const { t } = useLanguage(); // 2. Hook 사용
   const [isRunning, setIsRunning] = useState(false);
-  const [statusText, setStatusText] = useState(t('sim.status.ready'));
+  const [statusText, setStatusText] = useState(t('sim.status.ready')); // 초기값도 번역 적용 필요 (단, state라 초기 렌더링 시점에만 적용됨)
   const [errorText, setErrorText] = useState<string | null>(null);
   const [resultImage, setResultImage] = useState<string | null>(null);
   const [selectedSim, setSelectedSim] = useState<SimulationType>('grain_shrinkage');
@@ -29,14 +29,14 @@ export function SimulationPage() {
     nnn_ed: 2000, 
     Nout: 50, 
     driv: 0.1,
-    mobility: 1.0,
-    gb_energy: 1.0,
-    init_radius: 25.0,
-    noise_level: 0.0,
-    aniso_strength: 0.0,
+    mobility: 1.0,      // 추가
+    gb_energy: 1.0,     // 추가
+    init_radius: 25.0,  // 추가
+    noise_level: 0.0,   // 추가
+    aniso_strength: 0.0,// 추가
     symmetry_mode: 4,
     nuclei_count: 1, 
-    nucleation_mode: 'center'
+    nucleation_mode: 'center'    // 추가
   });
 
   const [dgParams, setDgParams] = useState({ 
@@ -47,7 +47,7 @@ export function SimulationPage() {
     latent_heat_coef: 1.5,
     noise_level: 0.0,
     nuclei_count: 1, 
-    nucleation_mode: 'center'
+    nucleation_mode: 'center' // ✨ 추가
   });
 
   const handleAIUpdate = (type: string, params: any) => {
@@ -142,6 +142,7 @@ export function SimulationPage() {
           <Card>
             <CardHeader><CardTitle>{t('sim.control.title')}</CardTitle></CardHeader>
             <CardContent>
+              {/* 3. form 태그 시작 바로 아래에 AI 컴포넌트 삽입 ⬇️ */}
               <AIChatAssistant onUpdateParams={handleAIUpdate} />
               
               <form onSubmit={handleSubmit}>
@@ -154,11 +155,13 @@ export function SimulationPage() {
                   <TabsContent value="grain_shrinkage" className="space-y-4 mt-4">
                     <p className="text-sm text-muted-foreground">{t('sim.desc.gs')}</p>
                     
+                    {/* 기존 파라미터 */}
                     <div className="grid grid-cols-2 gap-4">
                       <div><Label htmlFor="gs_im">Grid Size (im)</Label><Input id="gs_im" type="number" value={gsParams.im} max="512" onChange={e => setGsParams({...gsParams, im: parseInt(e.target.value) || 0})} /></div>
                       <div><Label htmlFor="gs_steps">Steps</Label><Input id="gs_steps" type="number" value={gsParams.nnn_ed} max="5000" onChange={e => setGsParams({...gsParams, nnn_ed: parseInt(e.target.value) || 0})}/></div>
                     </div>
                     
+                    {/* ✨ 새로 추가된 고급 파라미터 UI */}
                     <div className="p-3 border rounded-md bg-slate-50 dark:bg-slate-900 space-y-3">
                       <p className="text-xs font-semibold text-slate-500">Advanced Physics</p>
                       
@@ -225,6 +228,7 @@ export function SimulationPage() {
                             <div><Label className="text-xs">Symmetry (4 or 6)</Label><Input type="number" value={dgParams.n_fold_symmetry} onChange={e => setDgParams({...dgParams, n_fold_symmetry: parseInt(e.target.value) || 0})}/></div>
                             <div><Label className="text-xs">Anisotropy (0.1~0.4)</Label><Input type="number" step="0.01" value={dgParams.aniso_magnitude} onChange={e => setDgParams({...dgParams, aniso_magnitude: parseFloat(e.target.value) || 0})}/></div>
                             <div><Label className="text-xs">Latent Heat (0.8~2.0)</Label><Input type="number" step="0.1" value={dgParams.latent_heat_coef} onChange={e => setDgParams({...dgParams, latent_heat_coef: parseFloat(e.target.value) || 0})}/></div>
+                            {/* ✨ 노이즈 입력 추가 */}
                             <div>
                                 <Label className="text-xs text-blue-600 font-bold">Noise Level (Realism)</Label>
                                 <Input 

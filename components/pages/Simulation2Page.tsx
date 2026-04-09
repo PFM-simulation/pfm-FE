@@ -730,7 +730,7 @@ export function Simulation2Page() {
       appendAssistantMessage(`요청을 처리하지 못했습니다.\n${err.message}`);
       setIsLoading(false);
     }
-  }, [pollPipelineStatus]);
+  }, [appendAssistantMessage, pollPipelineStatus]);
 
   // Continue pipeline after clarification response
   const continuePipeline = async (conversationId: string, userResponse: string) => {
@@ -1116,7 +1116,7 @@ export function Simulation2Page() {
                               method: 'POST',
                             }).catch(() => {});
                           }
-                          stopPipeline(); // abort SSE + WebSocket
+                          stopPipeline();
                           setIsLoading(false);
                           // Brief wait to let previous SSE cleanup finish
                           await new Promise(r => setTimeout(r, 100));
@@ -1236,7 +1236,7 @@ export function Simulation2Page() {
                   {isEditingInputFile ? (
                     <>
                       <textarea
-                        className="w-full text-[10px] leading-tight bg-muted/50 rounded p-2 overflow-auto max-h-[500px] min-h-[300px] whitespace-pre font-mono border border-orange-300 focus:border-orange-500 focus:outline-none resize-y"
+                        className="w-full text-[10px] leading-tight bg-muted/50 rounded p-2 overflow-auto min-h-[400px] whitespace-pre font-mono border border-orange-300 focus:border-orange-500 focus:outline-none resize-y"
                         value={editedInputFileContent}
                         onChange={(e) => setEditedInputFileContent(e.target.value)}
                         spellCheck={false}
@@ -1274,6 +1274,7 @@ export function Simulation2Page() {
               )}
             </Card>
           )}
+
         </div>
 
         {/* Main area */}
@@ -1493,7 +1494,7 @@ export function Simulation2Page() {
                         <div className={`rounded-lg px-3 md:px-4 py-2 ${
                           msg.role === 'user'
                             ? 'max-w-[85%] bg-primary text-primary-foreground'
-                            : 'max-w-[92%] bg-muted border'
+                            : 'max-w-[92%] border bg-muted'
                         }`}>
                           <p className="break-words whitespace-pre-wrap text-xs md:text-sm">{msg.content}</p>
                           <span className="text-[9px] md:text-[10px] opacity-60 mt-1 block">
