@@ -162,6 +162,9 @@ export function Simulation2Page() {
   const abortControllerRef = useRef<AbortController | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const lastAssistantNoteRef = useRef<string | null>(null);
+  // Track which pipelineId has already been announced as "ready" in chat
+  // to prevent duplicate completion messages when `report` updates incrementally.
+  const reportedReadyPipelineIdRef = useRef<string | null>(null);
   const [liveFrame, setLiveFrame] = useState(0);
   const [isLiveStreaming, setIsLiveStreaming] = useState(false);
   const [editableParams, setEditableParams] = useState<EditableParams | null>(null);
@@ -291,21 +294,34 @@ export function Simulation2Page() {
   }, [pipeline.status, pipeline.error, appendAssistantMessage]);
 
   useEffect(() => {
-    if (pipeline.status === 'ready') {
+    if (
+      pipeline.status === 'ready' &&
+      pipeline.pipelineId &&
+      reportedReadyPipelineIdRef.current !== pipeline.pipelineId
+    ) {
+      reportedReadyPipelineIdRef.current = pipeline.pipelineId;
       appendAssistantMessage(
         pipeline.report
           ? `시뮬레이션이 완료되었습니다.\n${pipeline.report}`
           : '시뮬레이션이 완료되었습니다. 위의 시각화 영역에서 결과를 확인하세요.'
       );
     }
-  }, [pipeline.status, pipeline.report, appendAssistantMessage]);
+  }, [pipeline.status, pipeline.pipelineId, pipeline.report, appendAssistantMessage]);
 
   const stopPipeline = useCallback(() => {
+    // Notify the backend so it can terminate the running pipeline process
+    // and release resources. Aborting the fetch alone only closes the client
+    // connection — the server-side job would keep running otherwise.
+    if (pipeline.pipelineId) {
+      fetch(`${PFM_LLM_URL}/api/v1/pipeline/${pipeline.pipelineId}`, {
+        method: 'DELETE',
+      }).catch((err) => console.error('Failed to delete pipeline:', err));
+    }
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
     }
-  }, []);
+  }, [pipeline.pipelineId]);
 
   // WebSocket for real-time pipeline updates
   const connectPipelineWebSocket = useCallback((pipelineId: string) => {
@@ -467,6 +483,9 @@ export function Simulation2Page() {
   const startPipeline = async (prompt: string) => {
     setIsLoading(true);
     setError(null);
+
+    // Reset the completion-message guard so the new run can announce itself.
+    reportedReadyPipelineIdRef.current = null;
 
     // Close existing WebSocket before starting new pipeline
     if (wsRef.current) {
