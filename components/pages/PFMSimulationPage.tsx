@@ -6,13 +6,9 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { ScrollArea } from '@/components/ui/scroll-area';
+import { ScrollArea, scrollScrollAreaToBottom } from '@/components/ui/scroll-area';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Slider } from '@/components/ui/slider';
-import { Switch } from '@/components/ui/switch';
 import { Progress } from '@/components/ui/progress';
 import {
   Send,
@@ -23,7 +19,6 @@ import {
   Cpu,
   Settings as SettingsIcon,
   Play,
-  Pause,
   Square,
   RefreshCw,
   Check,
@@ -224,7 +219,15 @@ function parseLLMResponse(text: string): ParsedResponse {
   return { autofilled, config };
 }
 
-async function sendChatMessage(message: string, history: Message[]): Promise<string> {
+function formatScientific(value: number) {
+  if (value === 0) return '0';
+  if (Math.abs(value) >= 10000 || Math.abs(value) < 0.001) {
+    return value.toExponential(2);
+  }
+  return value.toLocaleString(undefined, { maximumFractionDigits: 4 });
+}
+
+async function sendChatMessage(message: string): Promise<string> {
   const response = await fetch(`${API_URL}/router/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -245,18 +248,14 @@ async function sendChatMessage(message: string, history: Message[]): Promise<str
   return data.response || data.choices?.[0]?.message?.content || 'No response';
 }
 
-async function startSimulation(
-  prompt: string,
-  autoVisualize: boolean = false,
-  waitForCompletion: boolean = false
-): Promise<{ pipeline_id: string; simulation_id: string }> {
+async function startSimulation(prompt: string): Promise<{ pipeline_id: string; simulation_id: string }> {
   const response = await fetch(`${API_URL}/api/v1/pipeline/start`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       prompt,
-      auto_visualize: autoVisualize,
-      wait_for_completion: waitForCompletion,
+      auto_visualize: false,
+      wait_for_completion: false,
     }),
   });
 
@@ -292,6 +291,8 @@ async function checkHealth(): Promise<{ status: string; timestamp: string }> {
 // ============================================
 
 export default function PFMSimulationPage() {
+  const chatTextareaRef = useRef<HTMLTextAreaElement>(null);
+
   // Chat state
   const [messages, setMessages] = useState<Message[]>([]);
   const [chatInput, setChatInput] = useState('');
@@ -319,18 +320,13 @@ export default function PFMSimulationPage() {
   const [serverStatus, setServerStatus] = useState<'checking' | 'online' | 'offline'>('checking');
   const [serverInfo, setServerInfo] = useState<any>(null);
 
-  // Active tab
-  const [activeTab, setActiveTab] = useState('chat');
-
   // Refs
   const chatScrollRef = useRef<HTMLDivElement>(null);
   const pollIntervalRef = useRef<NodeJS.Timeout | null>(null);
 
   // Effects
   useEffect(() => {
-    if (chatScrollRef.current) {
-      chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
-    }
+    scrollScrollAreaToBottom(chatScrollRef.current);
   }, [messages]);
 
   useEffect(() => {
@@ -349,6 +345,13 @@ export default function PFMSimulationPage() {
       }
     };
   }, []);
+
+  useEffect(() => {
+    const textarea = chatTextareaRef.current;
+    if (!textarea) return;
+    textarea.style.height = '0px';
+    textarea.style.height = `${Math.min(textarea.scrollHeight, 132)}px`;
+  }, [chatInput]);
 
   // Handlers
   const checkServerHealth = async () => {
@@ -378,7 +381,7 @@ export default function PFMSimulationPage() {
     setIsLoading(true);
 
     try {
-      const response = await sendChatMessage(messageToSend, messages);
+      const response = await sendChatMessage(messageToSend);
 
       const assistantMessage: Message = {
         role: 'assistant',
@@ -412,7 +415,6 @@ export default function PFMSimulationPage() {
     if (pendingConfig) {
       // Apply config to params
       setParams((prev) => ({ ...prev, ...pendingConfig }));
-      setActiveTab('params');
     }
     setShowConfirmation(false);
     setPendingConfig(null);
@@ -441,7 +443,6 @@ export default function PFMSimulationPage() {
   const handleSendToChat = () => {
     const summary = `Configure simulation: ${params.alloyBase} base, ${params.elements.map(e => `${e.weight}% ${e.name}`).join(', ')}, ${params.dimension}, cooling rate ${params.coolRate} K/s`;
     handleSendMessage(summary);
-    setActiveTab('chat');
   };
 
   const handleRunSimulation = async () => {
@@ -453,7 +454,7 @@ export default function PFMSimulationPage() {
     setCurrentStep('Initializing...');
 
     try {
-      const result = await startSimulation(prompt, false, false);
+      const result = await startSimulation(prompt);
       setCurrentPipelineId(result.pipeline_id);
       setLogs((prev) => [...prev, `Pipeline started: ${result.pipeline_id}`]);
 
@@ -546,86 +547,78 @@ export default function PFMSimulationPage() {
     });
   };
 
+  const totalSolute = params.elements.reduce((sum, element) => sum + (Number(element.weight) || 0), 0);
+  const parameterCards = [
+    { label: '기본 합금', value: params.alloyBase || '-', detail: `${params.nComponents} components` },
+    { label: '전체 용질 농도', value: `${totalSolute.toFixed(2)} wt%`, detail: `${params.elements.length} solutes` },
+    { label: '냉각 조건', value: `${params.coolRate} K/s`, detail: `ΔT ${params.undercooling} K` },
+    { label: '온도 구배', value: `${params.tempGrad} K/m`, detail: params.dimension },
+    { label: '격자 크기', value: `${params.gridX} × ${params.gridY} × ${params.gridZ}`, detail: `dx ${formatScientific(params.dx)} m` },
+    { label: '핵생성', value: `${params.nGrains} grains`, detail: `period ${params.nperiod}` },
+  ];
+
   return (
-    <div className="min-h-screen bg-gradient-to-br from-zinc-950 via-zinc-900 to-neutral-950 text-zinc-100">
+    <div className="min-h-screen bg-[linear-gradient(180deg,#f8fafc_0%,#f3f6fb_45%,#eef3f9_100%)] text-foreground">
       {/* Header */}
-      <div className="border-b border-zinc-800 bg-black/40 backdrop-blur-sm">
-        <div className="container mx-auto px-4 py-6 md:py-8">
-          <div className="flex items-center justify-between">
+      <div className="border-b border-border/80 bg-white/80 backdrop-blur-xl">
+        <div className="mx-auto w-full max-w-[1800px] px-4 py-6 md:px-8 md:py-8">
+          <div className="flex flex-col gap-6 xl:flex-row xl:items-end xl:justify-between">
             <div>
-              <h1 className="text-3xl md:text-4xl font-black tracking-tighter mb-2 bg-gradient-to-r from-orange-400 via-amber-400 to-yellow-400 bg-clip-text text-transparent">
+              <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-primary/15 bg-primary/5 px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-primary">
+                Review Mode
+              </div>
+              <h1 className="bg-gradient-to-r from-primary via-primary to-primary/70 bg-clip-text text-3xl font-black tracking-tighter text-transparent md:text-5xl">
                 PFM SIMULATION
               </h1>
-              <p className="text-sm md:text-base text-zinc-400 font-mono">
-                PHASE-FIELD MODELING · NATURAL LANGUAGE INTERFACE
+              <p className="mt-2 text-sm text-muted-foreground md:text-base">
+                연구원 검토를 위해 모든 파라미터와 실행 상태를 한 화면에서 바로 확인할 수 있도록 재구성한 대시보드입니다.
               </p>
             </div>
-            <div className="flex items-center gap-2">
-              <div className={`w-2 h-2 rounded-full ${serverStatus === 'online' ? 'bg-green-500 animate-pulse' : serverStatus === 'offline' ? 'bg-red-500' : 'bg-yellow-500'}`} />
-              <span className="text-xs font-mono text-zinc-500 hidden md:inline">
-                {serverStatus === 'online' ? 'ONLINE' : serverStatus === 'offline' ? 'OFFLINE' : 'CHECKING'}
-              </span>
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:min-w-[760px]">
+              {parameterCards.map((item) => (
+                <div key={item.label} className="rounded-2xl border border-border/80 bg-white p-4 shadow-[0_18px_40px_-28px_rgba(30,64,175,0.18)]">
+                  <p className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">{item.label}</p>
+                  <p className="mt-2 text-lg font-semibold text-foreground">{item.value}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">{item.detail}</p>
+                </div>
+              ))}
             </div>
           </div>
         </div>
       </div>
 
       {/* Main Content */}
-      <div className="container mx-auto px-4 py-8">
-        <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-          <TabsList className="grid w-full grid-cols-2 md:grid-cols-4 bg-zinc-900/50 border border-zinc-800 p-1 mb-8">
-            <TabsTrigger
-              value="chat"
-              className="data-[state=active]:bg-gradient-to-r data-[state=active]:from-orange-600 data-[state=active]:to-amber-600 data-[state=active]:text-white font-mono text-xs md:text-sm"
-            >
-              <Bot className="w-4 h-4 mr-2" />
-              LLM 대화
-            </TabsTrigger>
-            <TabsTrigger
-              value="params"
-              className="data-[state=active]:bg-gradient-to-r data-[state=active]:from-orange-600 data-[state=active]:to-amber-600 data-[state=active]:text-white font-mono text-xs md:text-sm"
-            >
-              <Cpu className="w-4 h-4 mr-2" />
-              파라미터
-            </TabsTrigger>
-            <TabsTrigger
-              value="run"
-              className="data-[state=active]:bg-gradient-to-r data-[state=active]:from-orange-600 data-[state=active]:to-amber-600 data-[state=active]:text-white font-mono text-xs md:text-sm"
-            >
-              <Play className="w-4 h-4 mr-2" />
-              실행
-            </TabsTrigger>
-            <TabsTrigger
-              value="settings"
-              className="data-[state=active]:bg-gradient-to-r data-[state=active]:from-orange-600 data-[state=active]:to-amber-600 data-[state=active]:text-white font-mono text-xs md:text-sm"
-            >
-              <SettingsIcon className="w-4 h-4 mr-2" />
-              설정
-            </TabsTrigger>
-          </TabsList>
-
-          {/* Tab 1: Chat */}
-          <TabsContent value="chat" className="space-y-6">
-            <Card className="bg-zinc-900/50 border-zinc-800 shadow-2xl backdrop-blur">
-              <CardHeader className="border-b border-zinc-800">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <CardTitle className="flex items-center gap-2 text-2xl">
-                      <Sparkles className="w-5 h-5 text-orange-400" />
-                      LLM 대화 인터페이스
-                    </CardTitle>
-                    <CardDescription className="mt-2 text-zinc-400 font-mono text-xs">
-                      자연어로 시뮬레이션 조건을 설명하면 LLM이 자동으로 파라미터를 생성합니다
-                    </CardDescription>
+      <div className="mx-auto grid w-full max-w-[1800px] gap-6 px-4 py-6 md:px-8 md:py-8 xl:grid-cols-[minmax(0,1.6fr)_minmax(360px,0.95fr)]">
+        <div className="space-y-6">
+          <Card className="overflow-hidden border-border/80 bg-white/95 shadow-[0_24px_60px_-40px_rgba(15,23,42,0.18)]">
+            <CardHeader className="border-b border-border/80 bg-slate-50/80">
+              <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                <div>
+                  <CardTitle className="flex items-center gap-2 text-2xl">
+                    <Sparkles className="h-5 w-5 text-primary" />
+                    자연어 요청과 파라미터 생성
+                  </CardTitle>
+                  <CardDescription className="mt-2 text-muted-foreground">
+                    연구원이 시뮬레이션 의도를 입력하면 LLM 응답과 자동 생성 파라미터를 바로 아래에서 함께 검토할 수 있습니다.
+                  </CardDescription>
+                </div>
+                <div className="rounded-2xl border border-border bg-white px-4 py-3 shadow-sm">
+                  <p className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Server</p>
+                  <div className="mt-2 flex items-center gap-2">
+                    <div className={`h-2.5 w-2.5 rounded-full ${serverStatus === 'online' ? 'bg-green-500 animate-pulse' : serverStatus === 'offline' ? 'bg-red-500' : 'bg-yellow-500 animate-pulse'}`} />
+                    <span className="text-sm font-semibold text-foreground">
+                      {serverStatus === 'online' ? 'DGX Spark Online' : serverStatus === 'offline' ? 'Server Offline' : 'Checking'}
+                    </span>
                   </div>
                 </div>
-              </CardHeader>
+              </div>
+            </CardHeader>
 
-              <CardContent className="p-0">
-                {/* Example Prompts */}
-                <div className="p-6 border-b border-zinc-800 bg-zinc-900/30">
-                  <Label className="text-xs font-mono text-zinc-400 mb-3 block">EXAMPLE PROMPTS</Label>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+            <CardContent className="p-0">
+              <div className="grid gap-0 xl:grid-cols-[340px_minmax(0,1fr)]">
+                <div className="border-b border-border/80 bg-slate-50/70 p-6 xl:border-b-0 xl:border-r">
+                  <Label className="mb-3 block text-xs font-mono text-muted-foreground">EXAMPLE PROMPTS</Label>
+                  <div className="grid gap-2">
                     {EXAMPLE_PROMPTS.map((prompt, idx) => (
                       <Button
                         key={idx}
@@ -633,203 +626,242 @@ export default function PFMSimulationPage() {
                         size="sm"
                         onClick={() => handleSendMessage(prompt)}
                         disabled={isLoading}
-                        className="justify-start text-left h-auto py-2 px-3 bg-zinc-800/50 hover:bg-orange-600/20 hover:border-orange-600 hover:text-orange-400 border-zinc-700 text-xs font-mono transition-all duration-200"
+                        className="justify-start whitespace-normal rounded-xl border-border bg-white px-4 py-3 text-left text-xs font-mono text-foreground transition-all duration-200 hover:border-primary/40 hover:bg-primary/5 hover:text-primary"
                       >
-                        <Zap className="w-3 h-3 mr-2 flex-shrink-0" />
-                        <span className="truncate">{prompt}</span>
+                        <Zap className="mr-2 h-3.5 w-3.5 flex-shrink-0" />
+                        <span>{prompt}</span>
                       </Button>
                     ))}
                   </div>
                 </div>
 
-                {/* Messages */}
-                <ScrollArea className="h-[400px] p-6" ref={chatScrollRef}>
-                  <div className="space-y-4">
-                    {messages.length === 0 && (
-                      <div className="text-center py-12">
-                        <Bot className="w-16 h-16 mx-auto mb-4 text-zinc-700" />
-                        <p className="text-zinc-500 font-mono text-sm">
-                          대화를 시작하세요...
-                        </p>
+                <div className="bg-[linear-gradient(180deg,rgba(255,255,255,0.96)_0%,rgba(248,250,252,0.98)_100%)]">
+                  <div className="border-b border-border/80 px-6 py-3.5">
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                      <div>
+                        <p className="text-sm font-semibold text-foreground">대화 기록</p>
+                        <p className="text-xs text-muted-foreground">AI 응답을 중심으로 읽을 수 있게 메시지 대비를 높였습니다.</p>
                       </div>
-                    )}
-
-                    {messages.map((msg, idx) => (
-                      <div
-                        key={idx}
-                        className={`flex gap-3 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
-                      >
-                        {msg.role === 'assistant' && (
-                          <div className="w-8 h-8 rounded-full bg-gradient-to-br from-orange-600 to-amber-600 flex items-center justify-center flex-shrink-0">
-                            <Bot className="w-4 h-4 text-white" />
-                          </div>
-                        )}
-
-                        <div
-                          className={`max-w-[80%] rounded-lg p-4 ${
-                            msg.role === 'user'
-                              ? 'bg-gradient-to-br from-zinc-800 to-zinc-900 border border-zinc-700'
-                              : 'bg-gradient-to-br from-zinc-900 to-black border border-zinc-800'
-                          }`}
-                        >
-                          <p className="text-sm leading-relaxed whitespace-pre-wrap font-mono">
-                            {msg.content}
-                          </p>
-                          <p className="text-xs text-zinc-600 mt-2 font-mono">
-                            {msg.timestamp.toLocaleTimeString()}
-                          </p>
-                        </div>
-
-                        {msg.role === 'user' && (
-                          <div className="w-8 h-8 rounded-full bg-gradient-to-br from-zinc-700 to-zinc-800 flex items-center justify-center flex-shrink-0">
-                            <User className="w-4 h-4 text-zinc-300" />
-                          </div>
-                        )}
+                      <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-primary/20 bg-primary/5 px-1.5 py-[1px] text-primary">
+                          <Bot className="h-4 w-4" />
+                          AI Reply
+                        </span>
+                        <span className="inline-flex items-center gap-1 rounded-full border border-border bg-slate-100 px-1.5 py-[1px] text-slate-600">
+                          <User className="h-4 w-4" />
+                          User Prompt
+                        </span>
                       </div>
-                    ))}
-
-                    {isLoading && (
-                      <div className="flex gap-3 justify-start">
-                        <div className="w-8 h-8 rounded-full bg-gradient-to-br from-orange-600 to-amber-600 flex items-center justify-center flex-shrink-0">
-                          <Bot className="w-4 h-4 text-white" />
-                        </div>
-                        <div className="bg-gradient-to-br from-zinc-900 to-black border border-zinc-800 rounded-lg p-4">
-                          <Loader2 className="w-5 h-5 animate-spin text-orange-400" />
-                        </div>
-                      </div>
-                    )}
+                    </div>
                   </div>
-                </ScrollArea>
 
-                {/* Input */}
-                <div className="p-6 border-t border-zinc-800 bg-zinc-900/30">
-                  <div className="flex gap-2">
-                    <Textarea
-                      placeholder="예: Al-Si 7% 합금의 등축정 응고 시뮬레이션을 하고 싶어요..."
-                      value={chatInput}
-                      onChange={(e) => setChatInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && !e.shiftKey) {
-                          e.preventDefault();
-                          handleSendMessage();
-                        }
-                      }}
-                      disabled={isLoading}
-                      className="flex-1 min-h-[80px] bg-zinc-800/50 border-zinc-700 focus:border-orange-600 focus:ring-orange-600/20 font-mono text-sm resize-none"
-                    />
-                    <Button
-                      onClick={() => handleSendMessage()}
-                      disabled={isLoading || !chatInput.trim()}
-                      size="lg"
-                      className="bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 text-white font-bold px-6"
-                    >
-                      {isLoading ? (
-                        <Loader2 className="w-5 h-5 animate-spin" />
-                      ) : (
-                        <Send className="w-5 h-5" />
+                  <ScrollArea className="h-[500px] min-h-0 p-6" ref={chatScrollRef}>
+                    <div className="space-y-5">
+                      {messages.length === 0 && (
+                        <div className="flex h-[430px] flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-slate-50 px-6 text-center md:h-[446px]">
+                          <Bot className="mb-3 h-12 w-12 text-slate-300" />
+                          <p className="max-w-[420px] font-mono text-sm leading-7 text-muted-foreground">시뮬레이션 요청을 입력하면 대화와 응답 기록이 여기에 쌓입니다.</p>
+                        </div>
                       )}
-                    </Button>
+
+                      {messages.map((msg, idx) => (
+                        <div key={idx} className={`flex gap-3 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                          {msg.role === 'assistant' && (
+                            <div className="mt-8 flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-2xl bg-primary shadow-[0_12px_30px_-18px_rgba(29,78,216,0.45)]">
+                              <Bot className="h-4 w-4 text-white" />
+                            </div>
+                          )}
+
+                          <div className={`${
+                            msg.role === 'user'
+                              ? 'max-w-[72%]'
+                              : 'max-w-[92%] flex-1'
+                          }`}>
+                            <div className={`rounded-2xl border p-4 ${
+                              msg.role === 'user'
+                                ? 'border-primary bg-primary text-primary-foreground'
+                                : 'border-primary/10 bg-slate-50 shadow-[0_18px_40px_-32px_rgba(29,78,216,0.28)]'
+                            }`}>
+                              <div className="mb-3 flex items-center justify-between gap-3">
+                                <div className={`inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] ${
+                                  msg.role === 'user'
+                                    ? 'bg-white/15 text-white'
+                                    : 'bg-primary/5 text-primary'
+                                }`}>
+                                  {msg.role === 'user' ? <User className="h-3 w-3" /> : <Bot className="h-3 w-3" />}
+                                  {msg.role === 'user' ? 'User' : 'AI Response'}
+                                </div>
+                                <p className={`text-xs font-mono ${msg.role === 'user' ? 'text-primary-foreground/70' : 'text-muted-foreground'}`}>{msg.timestamp.toLocaleTimeString()}</p>
+                              </div>
+
+                              <p className={`whitespace-pre-wrap break-words font-mono ${
+                                msg.role === 'user'
+                                  ? 'text-sm leading-relaxed text-primary-foreground'
+                                  : 'text-[15px] leading-7 text-foreground'
+                              }`}>
+                                {msg.content}
+                              </p>
+                            </div>
+                          </div>
+
+                          {msg.role === 'user' && (
+                            <div className="mt-8 flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-2xl bg-slate-200">
+                              <User className="h-4 w-4 text-slate-600" />
+                            </div>
+                          )}
+                        </div>
+                      ))}
+
+                      {isLoading && (
+                        <div className="flex gap-3 justify-start">
+                          <div className="mt-8 flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-2xl bg-primary">
+                            <Bot className="h-4 w-4 text-white" />
+                          </div>
+                          <div className="max-w-[92%] flex-1 rounded-2xl border border-primary/10 bg-slate-50 p-4 shadow-[0_18px_40px_-32px_rgba(29,78,216,0.28)]">
+                            <div className="mb-3 inline-flex items-center gap-2 rounded-full bg-primary/5 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-primary">
+                              <Bot className="h-3 w-3" />
+                              AI Response
+                            </div>
+                            <Loader2 className="h-5 w-5 animate-spin text-primary" />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </ScrollArea>
+
+                  <div className="border-t border-border/80 bg-slate-50/70 p-4 md:p-5">
+                    <div className="rounded-2xl border border-border bg-white p-2 shadow-sm">
+                      <div className="flex flex-col gap-2 md:flex-row md:items-start">
+                        <Textarea
+                          ref={chatTextareaRef}
+                          placeholder="예: Al-Si 7% 합금의 등축정 응고 시뮬레이션을 하고 싶어요..."
+                          value={chatInput}
+                          onChange={(e) => setChatInput(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && !e.shiftKey) {
+                              e.preventDefault();
+                              handleSendMessage();
+                            }
+                          }}
+                          disabled={isLoading}
+                          className="h-[42px] min-h-[42px] flex-1 resize-none overflow-y-auto rounded-xl border-0 bg-transparent px-3 pt-0.5 pb-1 font-mono text-[13px] leading-5 shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
+                        />
+                        <Button
+                          onClick={() => handleSendMessage()}
+                          disabled={isLoading || !chatInput.trim()}
+                          size="sm"
+                          className="h-9 rounded-xl bg-primary px-5 text-white hover:bg-primary/90 md:mt-0.5 md:w-[44px] md:self-start md:px-0"
+                        >
+                          {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                        </Button>
+                      </div>
+                    </div>
                   </div>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          {showConfirmation && (
+            <Card className="border-primary/15 bg-primary/5 shadow-[0_24px_60px_-40px_rgba(15,23,42,0.12)]">
+              <CardHeader className="border-b border-primary/10">
+                <CardTitle className="flex items-center gap-2 text-primary">
+                  <AlertCircle className="h-5 w-5" />
+                  자동 생성된 파라미터 확인
+                </CardTitle>
+                <CardDescription className="text-muted-foreground">
+                  LLM이 추천한 값입니다. 적용 전에 생성 이유까지 같이 검토할 수 있습니다.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid gap-3 lg:grid-cols-2">
+                  {autofilledParams.map((param, idx) => (
+                    <div key={idx} className="rounded-2xl border border-primary/10 bg-white p-4">
+                      <div className="mb-2 flex items-start justify-between gap-3">
+                        <span className="font-mono font-bold text-foreground">{param.name}</span>
+                        <span className="font-mono text-sm text-primary">{param.value}</span>
+                      </div>
+                      <p className="text-xs text-muted-foreground">{param.reason}</p>
+                    </div>
+                  ))}
+                </div>
+                <div className="flex flex-col gap-3 sm:flex-row">
+                  <Button
+                    onClick={handleConfirmAutoFill}
+                    className="flex-1 bg-primary text-white hover:bg-primary/90"
+                  >
+                    <Check className="mr-2 h-4 w-4" />
+                    현재 파라미터에 적용
+                  </Button>
+                  <Button
+                    onClick={() => setShowConfirmation(false)}
+                    variant="outline"
+                    className="border-primary/20 text-primary hover:bg-primary/5"
+                  >
+                    취소
+                  </Button>
                 </div>
               </CardContent>
             </Card>
+          )}
 
-            {/* Confirmation Dialog */}
-            {showConfirmation && (
-              <Card className="bg-gradient-to-br from-orange-950/50 to-amber-950/50 border-orange-800 shadow-2xl backdrop-blur">
-                <CardHeader className="border-b border-orange-800/50">
-                  <CardTitle className="flex items-center gap-2 text-orange-400">
-                    <AlertCircle className="w-5 h-5" />
-                    자동 생성된 파라미터 확인
+          <Card className="border-border/80 bg-white/95 shadow-[0_24px_60px_-40px_rgba(15,23,42,0.18)]">
+            <CardHeader className="border-b border-border/80 bg-slate-50/80">
+              <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
+                <div>
+                  <CardTitle className="flex items-center gap-2 text-2xl">
+                    <Cpu className="h-5 w-5 text-primary" />
+                    전체 파라미터 검토 및 편집
                   </CardTitle>
-                  <CardDescription className="text-orange-300/70 font-mono text-xs">
-                    LLM이 다음 파라미터를 자동으로 설정했습니다. 확인 후 적용하세요.
+                  <CardDescription className="mt-2 text-muted-foreground">
+                    아코디언 없이 모든 파라미터를 노출해 연구원 피드백 시 한 화면에서 바로 비교하고 수정할 수 있습니다.
                   </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-3 mb-6">
-                    {autofilledParams.map((param, idx) => (
-                      <div
-                        key={idx}
-                        className="bg-gradient-to-r from-orange-900/30 to-amber-900/30 border border-orange-800/50 rounded-lg p-4"
-                      >
-                        <div className="flex items-start justify-between mb-2">
-                          <span className="font-bold text-orange-300 font-mono">{param.name}</span>
-                          <span className="text-orange-400 font-mono text-sm">{param.value}</span>
-                        </div>
-                        <p className="text-xs text-orange-300/70 font-mono">{param.reason}</p>
+                </div>
+                <div className="flex flex-col gap-3 sm:flex-row">
+                  <Button
+                    onClick={handleSendToChat}
+                    variant="outline"
+                    size="sm"
+                    className="border-border bg-white hover:border-primary/40 hover:text-primary"
+                  >
+                    <Upload className="mr-2 h-4 w-4" />
+                    현재 설정을 채팅으로 전송
+                  </Button>
+                  <Button
+                    onClick={handleExportJSON}
+                    variant="outline"
+                    size="sm"
+                    className="border-border bg-white hover:border-primary/40 hover:text-primary"
+                  >
+                    <Download className="mr-2 h-4 w-4" />
+                    JSON 내보내기
+                  </Button>
+                </div>
+              </div>
+            </CardHeader>
+
+            <CardContent className="space-y-6">
+              <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
+                <div className="rounded-2xl border border-border bg-slate-50/80 p-5">
+                  <p className="mb-3 text-xs uppercase tracking-[0.18em] text-muted-foreground">Parameter Snapshot</p>
+                  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                    {parameterCards.map((item) => (
+                      <div key={item.label} className="rounded-xl border border-border bg-white p-4">
+                        <p className="text-[11px] uppercase tracking-[0.16em] text-muted-foreground">{item.label}</p>
+                        <p className="mt-2 text-base font-semibold text-foreground">{item.value}</p>
+                        <p className="mt-1 text-xs text-muted-foreground">{item.detail}</p>
                       </div>
                     ))}
                   </div>
-
-                  <div className="flex gap-3">
-                    <Button
-                      onClick={handleConfirmAutoFill}
-                      className="flex-1 bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 text-white font-bold"
-                    >
-                      <Check className="w-4 h-4 mr-2" />
-                      파라미터 탭으로 적용
-                    </Button>
-                    <Button
-                      onClick={() => setShowConfirmation(false)}
-                      variant="outline"
-                      className="border-orange-800 text-orange-400 hover:bg-orange-900/20"
-                    >
-                      취소
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            )}
-          </TabsContent>
-
-          {/* Tab 2: Parameters */}
-          <TabsContent value="params" className="space-y-6">
-            <Card className="bg-zinc-900/50 border-zinc-800 shadow-2xl backdrop-blur">
-              <CardHeader className="border-b border-zinc-800">
-                <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-                  <div>
-                    <CardTitle className="flex items-center gap-2 text-2xl">
-                      <Cpu className="w-5 h-5 text-orange-400" />
-                      시뮬레이션 파라미터 설정
-                    </CardTitle>
-                    <CardDescription className="mt-2 text-zinc-400 font-mono text-xs">
-                      상세 파라미터를 직접 조정하거나 프리셋을 선택하세요
-                    </CardDescription>
-                  </div>
-
-                  <div className="flex gap-2">
-                    <Button
-                      onClick={handleSendToChat}
-                      variant="outline"
-                      size="sm"
-                      className="border-zinc-700 hover:border-orange-600 hover:text-orange-400 font-mono text-xs"
-                    >
-                      <Upload className="w-4 h-4 mr-2" />
-                      채팅으로 전송
-                    </Button>
-                    <Button
-                      onClick={handleExportJSON}
-                      variant="outline"
-                      size="sm"
-                      className="border-zinc-700 hover:border-orange-600 hover:text-orange-400 font-mono text-xs"
-                    >
-                      <Download className="w-4 h-4 mr-2" />
-                      JSON 내보내기
-                    </Button>
-                  </div>
                 </div>
-              </CardHeader>
 
-              <CardContent>
-                {/* Preset Selector */}
-                <div className="mb-6 p-4 bg-zinc-900/50 border border-zinc-800 rounded-lg">
-                  <Label className="text-xs font-mono text-zinc-400 mb-3 block">PRESET CONFIGURATIONS</Label>
+                <div className="rounded-2xl border border-border bg-slate-50/80 p-5">
+                  <Label className="mb-3 block text-xs font-mono text-muted-foreground">PRESET CONFIGURATIONS</Label>
                   <Select value={selectedPreset} onValueChange={handlePresetChange}>
-                    <SelectTrigger className="bg-zinc-800/50 border-zinc-700 focus:border-orange-600 focus:ring-orange-600/20 font-mono">
+                    <SelectTrigger className="border-border bg-white font-mono focus:border-primary focus:ring-primary/20">
                       <SelectValue />
                     </SelectTrigger>
-                    <SelectContent className="bg-zinc-900 border-zinc-800">
+                    <SelectContent className="border-border bg-white">
                       {Object.keys(PRESETS).map((presetName) => (
                         <SelectItem key={presetName} value={presetName} className="font-mono">
                           {presetName}
@@ -837,536 +869,476 @@ export default function PFMSimulationPage() {
                       ))}
                     </SelectContent>
                   </Select>
+
+                  <div className="mt-4 space-y-2 rounded-xl border border-border bg-white p-4">
+                    <p className="text-xs uppercase tracking-[0.16em] text-muted-foreground">Composition</p>
+                    {params.elements.map((element, idx) => (
+                      <div key={`${element.name}-${idx}`} className="flex items-center justify-between text-sm text-foreground">
+                        <span>{element.name || `Element ${idx + 1}`}</span>
+                        <span className="font-mono text-muted-foreground">{element.weight} wt%</span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
+              </div>
 
-                {/* Validation Errors */}
-                {validationErrors.length > 0 && (
-                  <Alert variant="destructive" className="mb-6 bg-red-950/50 border-red-900">
-                    <AlertCircle className="h-4 w-4" />
-                    <AlertTitle className="font-mono">검증 오류</AlertTitle>
-                    <AlertDescription>
-                      <ul className="list-disc list-inside space-y-1 mt-2 font-mono text-xs">
-                        {validationErrors.map((error, idx) => (
-                          <li key={idx}>{error}</li>
-                        ))}
-                      </ul>
-                    </AlertDescription>
-                  </Alert>
-                )}
+              {validationErrors.length > 0 && (
+                <Alert variant="destructive" className="border-red-900 bg-red-950/50">
+                  <AlertCircle className="h-4 w-4" />
+                  <AlertTitle className="font-mono">검증 오류</AlertTitle>
+                  <AlertDescription>
+                    <ul className="mt-2 list-disc space-y-1 pl-5 font-mono text-xs">
+                      {validationErrors.map((error, idx) => (
+                        <li key={idx}>{error}</li>
+                      ))}
+                    </ul>
+                  </AlertDescription>
+                </Alert>
+              )}
 
-                {/* Parameters Accordion */}
-                <Accordion type="multiple" defaultValue={['alloy', 'process', 'domain']} className="space-y-2">
-                  {/* Alloy System */}
-                  <AccordionItem value="alloy" className="border border-zinc-800 rounded-lg overflow-hidden bg-zinc-900/30">
-                    <AccordionTrigger className="px-6 py-4 hover:bg-zinc-800/30 font-mono text-sm">
-                      <div className="flex items-center gap-2">
-                        <CircleDot className="w-4 h-4 text-orange-400" />
-                        합금 시스템
-                      </div>
-                    </AccordionTrigger>
-                    <AccordionContent className="px-6 py-4 space-y-4 bg-zinc-900/50">
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div>
-                          <Label className="text-xs font-mono text-zinc-400 mb-2 block">Base Element</Label>
-                          <Input
-                            value={params.alloyBase}
-                            onChange={(e) => setParams({ ...params, alloyBase: e.target.value.toUpperCase() })}
-                            placeholder="AL"
-                            className="bg-zinc-800/50 border-zinc-700 focus:border-orange-600 focus:ring-orange-600/20 font-mono"
-                          />
-                        </div>
-
-                        <div>
-                          <Label className="text-xs font-mono text-zinc-400 mb-2 block">Number of Components</Label>
-                          <Input
-                            type="number"
-                            value={params.nComponents}
-                            onChange={(e) => setParams({ ...params, nComponents: parseInt(e.target.value) || 2 })}
-                            className="bg-zinc-800/50 border-zinc-700 focus:border-orange-600 focus:ring-orange-600/20 font-mono"
-                          />
-                        </div>
-                      </div>
-
-                      <div>
-                        <div className="flex items-center justify-between mb-3">
-                          <Label className="text-xs font-mono text-zinc-400">Solute Elements (wt%)</Label>
-                          <Button
-                            onClick={addElement}
-                            size="sm"
-                            variant="outline"
-                            className="h-7 text-xs border-zinc-700 hover:border-orange-600 hover:text-orange-400 font-mono"
-                          >
-                            + 원소 추가
-                          </Button>
-                        </div>
-
-                        <div className="space-y-2">
-                          {params.elements.map((element, idx) => (
-                            <div key={idx} className="flex gap-2 items-center bg-zinc-800/30 p-3 rounded border border-zinc-800">
-                              <Input
-                                value={element.name}
-                                onChange={(e) => updateElement(idx, 'name', e.target.value.toUpperCase())}
-                                placeholder="SI"
-                                className="flex-1 bg-zinc-900/50 border-zinc-700 focus:border-orange-600 focus:ring-orange-600/20 font-mono text-sm"
-                              />
-                              <Input
-                                type="number"
-                                step="0.1"
-                                value={element.weight}
-                                onChange={(e) => updateElement(idx, 'weight', parseFloat(e.target.value) || 0)}
-                                placeholder="5.0"
-                                className="w-24 bg-zinc-900/50 border-zinc-700 focus:border-orange-600 focus:ring-orange-600/20 font-mono text-sm"
-                              />
-                              <span className="text-xs text-zinc-500 font-mono">wt%</span>
-                              {params.elements.length > 1 && (
-                                <Button
-                                  onClick={() => removeElement(idx)}
-                                  size="sm"
-                                  variant="ghost"
-                                  className="text-red-400 hover:text-red-300 hover:bg-red-950/30"
-                                >
-                                  ×
-                                </Button>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    </AccordionContent>
-                  </AccordionItem>
-
-                  {/* Process Conditions */}
-                  <AccordionItem value="process" className="border border-zinc-800 rounded-lg overflow-hidden bg-zinc-900/30">
-                    <AccordionTrigger className="px-6 py-4 hover:bg-zinc-800/30 font-mono text-sm">
-                      <div className="flex items-center gap-2">
-                        <Activity className="w-4 h-4 text-orange-400" />
-                        공정 조건
-                      </div>
-                    </AccordionTrigger>
-                    <AccordionContent className="px-6 py-4 space-y-4 bg-zinc-900/50">
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <div>
-                          <Label className="text-xs font-mono text-zinc-400 mb-2 block">Cooling Rate (K/s)</Label>
-                          <Input
-                            type="number"
-                            step="0.1"
-                            value={params.coolRate}
-                            onChange={(e) => setParams({ ...params, coolRate: parseFloat(e.target.value) || 0 })}
-                            className="bg-zinc-800/50 border-zinc-700 focus:border-orange-600 focus:ring-orange-600/20 font-mono"
-                          />
-                        </div>
-
-                        <div>
-                          <Label className="text-xs font-mono text-zinc-400 mb-2 block">Undercooling (K)</Label>
-                          <Input
-                            type="number"
-                            step="0.1"
-                            value={params.undercooling}
-                            onChange={(e) => setParams({ ...params, undercooling: parseFloat(e.target.value) || 0 })}
-                            className="bg-zinc-800/50 border-zinc-700 focus:border-orange-600 focus:ring-orange-600/20 font-mono"
-                          />
-                        </div>
-
-                        <div>
-                          <Label className="text-xs font-mono text-zinc-400 mb-2 block">Temp. Gradient (K/m)</Label>
-                          <Input
-                            type="number"
-                            step="100"
-                            value={params.tempGrad}
-                            onChange={(e) => setParams({ ...params, tempGrad: parseFloat(e.target.value) || 0 })}
-                            className="bg-zinc-800/50 border-zinc-700 focus:border-orange-600 focus:ring-orange-600/20 font-mono"
-                          />
-                        </div>
-                      </div>
-                    </AccordionContent>
-                  </AccordionItem>
-
-                  {/* Domain Settings */}
-                  <AccordionItem value="domain" className="border border-zinc-800 rounded-lg overflow-hidden bg-zinc-900/30">
-                    <AccordionTrigger className="px-6 py-4 hover:bg-zinc-800/30 font-mono text-sm">
-                      <div className="flex items-center gap-2">
-                        <Terminal className="w-4 h-4 text-orange-400" />
-                        도메인 설정
-                      </div>
-                    </AccordionTrigger>
-                    <AccordionContent className="px-6 py-4 space-y-4 bg-zinc-900/50">
-                      <div className="flex items-center gap-4 mb-4">
-                        <Label className="text-xs font-mono text-zinc-400">Dimension</Label>
-                        <div className="flex gap-2">
-                          <Button
-                            size="sm"
-                            variant={params.dimension === '2D' ? 'default' : 'outline'}
-                            onClick={() => setParams({ ...params, dimension: '2D', gridY: 1 })}
-                            className={params.dimension === '2D' ? 'bg-gradient-to-r from-orange-600 to-amber-600' : 'border-zinc-700 hover:border-orange-600'}
-                          >
-                            2D
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant={params.dimension === '3D' ? 'default' : 'outline'}
-                            onClick={() => setParams({ ...params, dimension: '3D', gridY: 500 })}
-                            className={params.dimension === '3D' ? 'bg-gradient-to-r from-orange-600 to-amber-600' : 'border-zinc-700 hover:border-orange-600'}
-                          >
-                            3D
-                          </Button>
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                        <div>
-                          <Label className="text-xs font-mono text-zinc-400 mb-2 block">Grid X</Label>
-                          <Input
-                            type="number"
-                            value={params.gridX}
-                            onChange={(e) => setParams({ ...params, gridX: parseInt(e.target.value) || 0 })}
-                            className="bg-zinc-800/50 border-zinc-700 focus:border-orange-600 focus:ring-orange-600/20 font-mono"
-                          />
-                        </div>
-
-                        <div>
-                          <Label className="text-xs font-mono text-zinc-400 mb-2 block">Grid Y</Label>
-                          <Input
-                            type="number"
-                            value={params.gridY}
-                            onChange={(e) => setParams({ ...params, gridY: parseInt(e.target.value) || 0 })}
-                            disabled={params.dimension === '2D'}
-                            className="bg-zinc-800/50 border-zinc-700 focus:border-orange-600 focus:ring-orange-600/20 font-mono disabled:opacity-50"
-                          />
-                        </div>
-
-                        <div>
-                          <Label className="text-xs font-mono text-zinc-400 mb-2 block">Grid Z</Label>
-                          <Input
-                            type="number"
-                            value={params.gridZ}
-                            onChange={(e) => setParams({ ...params, gridZ: parseInt(e.target.value) || 0 })}
-                            className="bg-zinc-800/50 border-zinc-700 focus:border-orange-600 focus:ring-orange-600/20 font-mono"
-                          />
-                        </div>
-
-                        <div>
-                          <Label className="text-xs font-mono text-zinc-400 mb-2 block">dx (m)</Label>
-                          <Input
-                            type="number"
-                            step="1e-9"
-                            value={params.dx}
-                            onChange={(e) => setParams({ ...params, dx: parseFloat(e.target.value) || 0 })}
-                            className="bg-zinc-800/50 border-zinc-700 focus:border-orange-600 focus:ring-orange-600/20 font-mono"
-                          />
-                        </div>
-                      </div>
-                    </AccordionContent>
-                  </AccordionItem>
-
-                  {/* Phase-Field Parameters */}
-                  <AccordionItem value="phase-field" className="border border-zinc-800 rounded-lg overflow-hidden bg-zinc-900/30">
-                    <AccordionTrigger className="px-6 py-4 hover:bg-zinc-800/30 font-mono text-sm">
-                      <div className="flex items-center gap-2">
-                        <Sparkles className="w-4 h-4 text-orange-400" />
-                        위상장 파라미터
-                      </div>
-                    </AccordionTrigger>
-                    <AccordionContent className="px-6 py-4 space-y-4 bg-zinc-900/50">
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <div>
-                          <Label className="text-xs font-mono text-zinc-400 mb-2 block">Interface Width</Label>
-                          <Input
-                            type="number"
-                            step="0.1"
-                            value={params.interfaceWidth}
-                            onChange={(e) => setParams({ ...params, interfaceWidth: parseFloat(e.target.value) || 0 })}
-                            className="bg-zinc-800/50 border-zinc-700 focus:border-orange-600 focus:ring-orange-600/20 font-mono"
-                          />
-                        </div>
-
-                        <div>
-                          <Label className="text-xs font-mono text-zinc-400 mb-2 block">σ_SL (J/m²)</Label>
-                          <Input
-                            type="number"
-                            step="0.01"
-                            value={params.sigmaSL}
-                            onChange={(e) => setParams({ ...params, sigmaSL: parseFloat(e.target.value) || 0 })}
-                            className="bg-zinc-800/50 border-zinc-700 focus:border-orange-600 focus:ring-orange-600/20 font-mono"
-                          />
-                        </div>
-
-                        <div>
-                          <Label className="text-xs font-mono text-zinc-400 mb-2 block">σ_SS (J/m²)</Label>
-                          <Input
-                            type="number"
-                            step="0.01"
-                            value={params.sigmaSS}
-                            onChange={(e) => setParams({ ...params, sigmaSS: parseFloat(e.target.value) || 0 })}
-                            className="bg-zinc-800/50 border-zinc-700 focus:border-orange-600 focus:ring-orange-600/20 font-mono"
-                          />
-                        </div>
-                      </div>
-                    </AccordionContent>
-                  </AccordionItem>
-
-                  {/* Nucleation Settings */}
-                  <AccordionItem value="nucleation" className="border border-zinc-800 rounded-lg overflow-hidden bg-zinc-900/30">
-                    <AccordionTrigger className="px-6 py-4 hover:bg-zinc-800/30 font-mono text-sm">
-                      <div className="flex items-center gap-2">
-                        <CircleDot className="w-4 h-4 text-orange-400" />
-                        핵생성 설정
-                      </div>
-                    </AccordionTrigger>
-                    <AccordionContent className="px-6 py-4 space-y-4 bg-zinc-900/50">
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <div>
-                          <Label className="text-xs font-mono text-zinc-400 mb-2 block">Grain Count</Label>
-                          <Input
-                            type="number"
-                            value={params.nGrains}
-                            onChange={(e) => setParams({ ...params, nGrains: parseInt(e.target.value) || 0 })}
-                            className="bg-zinc-800/50 border-zinc-700 focus:border-orange-600 focus:ring-orange-600/20 font-mono"
-                          />
-                        </div>
-
-                        <div>
-                          <Label className="text-xs font-mono text-zinc-400 mb-2 block">Period (steps)</Label>
-                          <Input
-                            type="number"
-                            value={params.nperiod}
-                            onChange={(e) => setParams({ ...params, nperiod: parseInt(e.target.value) || 0 })}
-                            className="bg-zinc-800/50 border-zinc-700 focus:border-orange-600 focus:ring-orange-600/20 font-mono"
-                          />
-                        </div>
-
-                        <div>
-                          <Label className="text-xs font-mono text-zinc-400 mb-2 block">Critical ΔF</Label>
-                          <Input
-                            type="number"
-                            step="1e5"
-                            value={params.critdf}
-                            onChange={(e) => setParams({ ...params, critdf: parseFloat(e.target.value) || 0 })}
-                            className="bg-zinc-800/50 border-zinc-700 focus:border-orange-600 focus:ring-orange-600/20 font-mono"
-                          />
-                        </div>
-                      </div>
-                    </AccordionContent>
-                  </AccordionItem>
-                </Accordion>
-              </CardContent>
-            </Card>
-          </TabsContent>
-
-          {/* Tab 3: Run Simulation */}
-          <TabsContent value="run" className="space-y-6">
-            <Card className="bg-zinc-900/50 border-zinc-800 shadow-2xl backdrop-blur">
-              <CardHeader className="border-b border-zinc-800">
-                <CardTitle className="flex items-center gap-2 text-2xl">
-                  <Play className="w-5 h-5 text-orange-400" />
-                  시뮬레이션 실행
-                </CardTitle>
-                <CardDescription className="mt-2 text-zinc-400 font-mono text-xs">
-                  자연어 프롬프트를 입력하거나 현재 파라미터로 시뮬레이션을 실행하세요
-                </CardDescription>
-              </CardHeader>
-
-              <CardContent>
-                {/* Input Prompt */}
-                <div className="mb-6">
-                  <Label className="text-xs font-mono text-zinc-400 mb-3 block">SIMULATION PROMPT</Label>
-                  <Textarea
-                    placeholder="예: Al-7%Si 합금의 등축정 응고를 냉각속도 10 K/s로 시뮬레이션"
-                    value={chatInput}
-                    onChange={(e) => setChatInput(e.target.value)}
-                    disabled={simulationStatus === 'running'}
-                    className="min-h-[100px] bg-zinc-800/50 border-zinc-700 focus:border-orange-600 focus:ring-orange-600/20 font-mono text-sm"
-                  />
-                </div>
-
-                {/* Control Buttons */}
-                <div className="flex gap-3 mb-6">
-                  {simulationStatus === 'idle' || simulationStatus === 'completed' || simulationStatus === 'error' ? (
-                    <Button
-                      onClick={handleRunSimulation}
-                      disabled={validationErrors.length > 0}
-                      className="flex-1 bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 text-white font-bold h-12"
-                    >
-                      <Play className="w-5 h-5 mr-2" />
-                      시뮬레이션 시작
-                    </Button>
-                  ) : (
-                    <>
-                      <Button
-                        onClick={handleStopSimulation}
-                        variant="destructive"
-                        className="flex-1 h-12 font-bold"
-                      >
-                        <Square className="w-5 h-5 mr-2" />
-                        중지
-                      </Button>
-                    </>
-                  )}
-
-                  <Button
-                    onClick={() => {
-                      setSimulationStatus('idle');
-                      setProgress(0);
-                      setLogs([]);
-                    }}
-                    variant="outline"
-                    className="border-zinc-700 hover:border-orange-600 hover:text-orange-400"
-                  >
-                    <RefreshCw className="w-5 h-5" />
-                  </Button>
-                </div>
-
-                {/* Progress Display */}
-                {simulationStatus !== 'idle' && (
-                  <div className="space-y-6">
-                    {/* Status Indicator */}
-                    <div className="flex items-center gap-3 p-4 bg-zinc-900/50 border border-zinc-800 rounded-lg">
-                      <div className={`w-3 h-3 rounded-full ${
-                        simulationStatus === 'running' ? 'bg-orange-500 animate-pulse' :
-                        simulationStatus === 'completed' ? 'bg-green-500' :
-                        simulationStatus === 'error' ? 'bg-red-500' : 'bg-zinc-500'
-                      }`} />
-                      <div className="flex-1">
-                        <p className="font-mono text-sm font-bold text-zinc-300">
-                          {simulationStatus === 'running' ? 'RUNNING' :
-                           simulationStatus === 'completed' ? 'COMPLETED' :
-                           simulationStatus === 'error' ? 'ERROR' : 'IDLE'}
-                        </p>
-                        <p className="font-mono text-xs text-zinc-500">{currentStep}</p>
-                      </div>
-                      <div className="text-right">
-                        <p className="font-mono text-xs text-zinc-500">ETA</p>
-                        <p className="font-mono text-sm font-bold text-orange-400">{eta}</p>
-                      </div>
-                    </div>
-
-                    {/* Progress Bar */}
+              <div className="grid gap-4 2xl:grid-cols-2">
+                <section className="rounded-2xl border border-border bg-white p-5">
+                  <div className="mb-5 flex items-center gap-2">
+                    <CircleDot className="h-4 w-4 text-primary" />
+                    <h3 className="text-lg font-semibold">합금 시스템</h3>
+                  </div>
+                  <div className="grid gap-4 md:grid-cols-2">
                     <div>
-                      <div className="flex items-center justify-between mb-2">
-                        <Label className="text-xs font-mono text-zinc-400">PROGRESS</Label>
-                        <span className="text-xs font-mono font-bold text-orange-400">{progress.toFixed(1)}%</span>
-                      </div>
-                      <Progress
-                        value={progress}
-                        className="h-3 bg-zinc-800/50 border border-zinc-700"
+                      <Label className="mb-2 block text-xs font-mono text-muted-foreground">Base Element</Label>
+                      <Input
+                        value={params.alloyBase}
+                        onChange={(e) => setParams({ ...params, alloyBase: e.target.value.toUpperCase() })}
+                        placeholder="AL"
+                        className="border-border bg-background font-mono focus:border-primary focus:ring-primary/20"
                       />
                     </div>
-
-                    {/* Logs */}
                     <div>
-                      <Label className="text-xs font-mono text-zinc-400 mb-3 block">SYSTEM LOG</Label>
-                      <div className="bg-black/50 border border-zinc-800 rounded-lg p-4 h-[200px] overflow-y-auto font-mono text-xs">
-                        {logs.map((log, idx) => (
-                          <div key={idx} className="text-green-400 mb-1">
-                            <span className="text-zinc-600">[{new Date().toLocaleTimeString()}]</span> {log}
-                          </div>
-                        ))}
-                      </div>
+                      <Label className="mb-2 block text-xs font-mono text-muted-foreground">Number of Components</Label>
+                      <Input
+                        type="number"
+                        value={params.nComponents}
+                        onChange={(e) => setParams({ ...params, nComponents: parseInt(e.target.value) || 2 })}
+                        className="border-border bg-background font-mono focus:border-primary focus:ring-primary/20"
+                      />
                     </div>
                   </div>
-                )}
 
-                {/* Idle State */}
-                {simulationStatus === 'idle' && (
-                  <div className="text-center py-12">
-                    <Terminal className="w-16 h-16 mx-auto mb-4 text-zinc-700" />
-                    <p className="text-zinc-500 font-mono text-sm">
-                      시뮬레이션 실행 준비 완료
-                    </p>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          </TabsContent>
-
-          {/* Tab 4: Settings */}
-          <TabsContent value="settings" className="space-y-6">
-            <Card className="bg-zinc-900/50 border-zinc-800 shadow-2xl backdrop-blur">
-              <CardHeader className="border-b border-zinc-800">
-                <CardTitle className="flex items-center gap-2 text-2xl">
-                  <SettingsIcon className="w-5 h-5 text-orange-400" />
-                  시스템 설정
-                </CardTitle>
-                <CardDescription className="mt-2 text-zinc-400 font-mono text-xs">
-                  서버 연결 상태 및 시스템 정보
-                </CardDescription>
-              </CardHeader>
-
-              <CardContent>
-                {/* Server Status */}
-                <div className="space-y-4">
-                  <div>
-                    <Label className="text-xs font-mono text-zinc-400 mb-3 block">SERVER CONNECTION</Label>
-                    <div className="flex items-center gap-3 p-4 bg-zinc-900/50 border border-zinc-800 rounded-lg">
-                      <div className={`w-4 h-4 rounded-full ${
-                        serverStatus === 'online' ? 'bg-green-500 animate-pulse' :
-                        serverStatus === 'offline' ? 'bg-red-500' :
-                        'bg-yellow-500 animate-pulse'
-                      }`} />
-                      <div className="flex-1">
-                        <p className="font-mono text-sm font-bold text-zinc-300">
-                          {serverStatus === 'online' ? 'ONLINE' :
-                           serverStatus === 'offline' ? 'OFFLINE' :
-                           'CHECKING...'}
-                        </p>
-                        <p className="font-mono text-xs text-zinc-500 mt-1">{API_URL}</p>
-                      </div>
+                  <div className="mt-5">
+                    <div className="mb-3 flex items-center justify-between">
+                      <Label className="text-xs font-mono text-muted-foreground">Solute Elements (wt%)</Label>
                       <Button
-                        onClick={checkServerHealth}
+                        onClick={addElement}
                         size="sm"
                         variant="outline"
-                        className="border-zinc-700 hover:border-orange-600 hover:text-orange-400 font-mono text-xs"
+                        className="h-8 border-border hover:border-primary/40 hover:text-primary"
                       >
-                        <RefreshCw className="w-4 h-4 mr-2" />
-                        재확인
+                        + 원소 추가
                       </Button>
                     </div>
-                  </div>
-
-                  {/* Server Info */}
-                  {serverInfo && (
-                    <div>
-                      <Label className="text-xs font-mono text-zinc-400 mb-3 block">SERVER INFORMATION</Label>
-                      <div className="bg-black/50 border border-zinc-800 rounded-lg p-4 font-mono text-xs">
-                        <pre className="text-green-400 whitespace-pre-wrap">
-                          {JSON.stringify(serverInfo, null, 2)}
-                        </pre>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* API Endpoints */}
-                  <div>
-                    <Label className="text-xs font-mono text-zinc-400 mb-3 block">API ENDPOINTS</Label>
-                    <div className="space-y-2">
-                      {[
-                        { method: 'POST', path: '/router/chat', desc: 'Chat with LLM' },
-                        { method: 'POST', path: '/api/v1/pipeline/start', desc: 'Start simulation' },
-                        { method: 'GET', path: '/api/v1/pipeline/{id}', desc: 'Get pipeline status' },
-                        { method: 'GET', path: '/api/v1/health', desc: 'Health check' },
-                      ].map((endpoint, idx) => (
-                        <div key={idx} className="flex items-center gap-3 p-3 bg-zinc-900/30 border border-zinc-800 rounded">
-                          <span className={`px-2 py-1 rounded text-xs font-bold ${
-                            endpoint.method === 'POST' ? 'bg-orange-600/20 text-orange-400' : 'bg-blue-600/20 text-blue-400'
-                          }`}>
-                            {endpoint.method}
-                          </span>
-                          <span className="flex-1 font-mono text-sm text-zinc-300">{endpoint.path}</span>
-                          <span className="text-xs text-zinc-500">{endpoint.desc}</span>
+                    <div className="space-y-3">
+                      {params.elements.map((element, idx) => (
+                        <div key={idx} className="grid gap-3 rounded-xl border border-border bg-slate-50/70 p-4 md:grid-cols-[minmax(0,1fr)_140px_auto]">
+                          <Input
+                            value={element.name}
+                            onChange={(e) => updateElement(idx, 'name', e.target.value.toUpperCase())}
+                            placeholder="SI"
+                            className="border-border bg-white font-mono text-sm focus:border-primary focus:ring-primary/20"
+                          />
+                          <Input
+                            type="number"
+                            step="0.1"
+                            value={element.weight}
+                            onChange={(e) => updateElement(idx, 'weight', parseFloat(e.target.value) || 0)}
+                            placeholder="5.0"
+                            className="border-border bg-white font-mono text-sm focus:border-primary focus:ring-primary/20"
+                          />
+                          <div className="flex items-center justify-between gap-2 md:justify-end">
+                            <span className="text-xs font-mono text-muted-foreground">wt%</span>
+                            {params.elements.length > 1 && (
+                              <Button
+                                onClick={() => removeElement(idx)}
+                                size="sm"
+                                variant="ghost"
+                                className="text-red-400 hover:bg-red-950/30 hover:text-red-300"
+                              >
+                                ×
+                              </Button>
+                            )}
+                          </div>
                         </div>
                       ))}
                     </div>
                   </div>
+                </section>
+
+                <section className="rounded-2xl border border-border bg-white p-5">
+                  <div className="mb-5 flex items-center gap-2">
+                    <Activity className="h-4 w-4 text-primary" />
+                    <h3 className="text-lg font-semibold">공정 조건</h3>
+                  </div>
+                  <div className="grid gap-4 md:grid-cols-3">
+                    <div>
+                      <Label className="mb-2 block text-xs font-mono text-muted-foreground">Cooling Rate (K/s)</Label>
+                      <Input
+                        type="number"
+                        step="0.1"
+                        value={params.coolRate}
+                        onChange={(e) => setParams({ ...params, coolRate: parseFloat(e.target.value) || 0 })}
+                        className="border-border bg-background font-mono focus:border-primary focus:ring-primary/20"
+                      />
+                    </div>
+                    <div>
+                      <Label className="mb-2 block text-xs font-mono text-muted-foreground">Undercooling (K)</Label>
+                      <Input
+                        type="number"
+                        step="0.1"
+                        value={params.undercooling}
+                        onChange={(e) => setParams({ ...params, undercooling: parseFloat(e.target.value) || 0 })}
+                        className="border-border bg-background font-mono focus:border-primary focus:ring-primary/20"
+                      />
+                    </div>
+                    <div>
+                      <Label className="mb-2 block text-xs font-mono text-muted-foreground">Temp. Gradient (K/m)</Label>
+                      <Input
+                        type="number"
+                        step="100"
+                        value={params.tempGrad}
+                        onChange={(e) => setParams({ ...params, tempGrad: parseFloat(e.target.value) || 0 })}
+                        className="border-border bg-background font-mono focus:border-primary focus:ring-primary/20"
+                      />
+                    </div>
+                  </div>
+                </section>
+
+                <section className="rounded-2xl border border-border bg-white p-5">
+                  <div className="mb-5 flex items-center gap-2">
+                    <Terminal className="h-4 w-4 text-primary" />
+                    <h3 className="text-lg font-semibold">도메인 설정</h3>
+                  </div>
+                  <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                    <Label className="text-xs font-mono text-muted-foreground">Dimension</Label>
+                    <div className="flex gap-2">
+                      <Button
+                        size="sm"
+                        variant={params.dimension === '2D' ? 'default' : 'outline'}
+                        onClick={() => setParams({ ...params, dimension: '2D', gridY: 1 })}
+                        className={params.dimension === '2D' ? 'bg-primary text-white hover:bg-primary/90' : 'border-border bg-white hover:border-primary/40 hover:text-primary'}
+                      >
+                        2D
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant={params.dimension === '3D' ? 'default' : 'outline'}
+                        onClick={() => setParams({ ...params, dimension: '3D', gridY: 500 })}
+                        className={params.dimension === '3D' ? 'bg-primary text-white hover:bg-primary/90' : 'border-border bg-white hover:border-primary/40 hover:text-primary'}
+                      >
+                        3D
+                      </Button>
+                    </div>
+                  </div>
+                  <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+                    <div>
+                      <Label className="mb-2 block text-xs font-mono text-muted-foreground">Grid X</Label>
+                      <Input
+                        type="number"
+                        value={params.gridX}
+                        onChange={(e) => setParams({ ...params, gridX: parseInt(e.target.value) || 0 })}
+                        className="border-border bg-background font-mono focus:border-primary focus:ring-primary/20"
+                      />
+                    </div>
+                    <div>
+                      <Label className="mb-2 block text-xs font-mono text-muted-foreground">Grid Y</Label>
+                      <Input
+                        type="number"
+                        value={params.gridY}
+                        onChange={(e) => setParams({ ...params, gridY: parseInt(e.target.value) || 0 })}
+                        disabled={params.dimension === '2D'}
+                        className="border-border bg-background font-mono focus:border-primary focus:ring-primary/20 disabled:opacity-50"
+                      />
+                    </div>
+                    <div>
+                      <Label className="mb-2 block text-xs font-mono text-muted-foreground">Grid Z</Label>
+                      <Input
+                        type="number"
+                        value={params.gridZ}
+                        onChange={(e) => setParams({ ...params, gridZ: parseInt(e.target.value) || 0 })}
+                        className="border-border bg-background font-mono focus:border-primary focus:ring-primary/20"
+                      />
+                    </div>
+                    <div>
+                      <Label className="mb-2 block text-xs font-mono text-muted-foreground">dx (m)</Label>
+                      <Input
+                        type="number"
+                        step="1e-9"
+                        value={params.dx}
+                        onChange={(e) => setParams({ ...params, dx: parseFloat(e.target.value) || 0 })}
+                        className="border-border bg-background font-mono focus:border-primary focus:ring-primary/20"
+                      />
+                    </div>
+                  </div>
+                </section>
+
+                <section className="rounded-2xl border border-border bg-white p-5">
+                  <div className="mb-5 flex items-center gap-2">
+                    <Sparkles className="h-4 w-4 text-primary" />
+                    <h3 className="text-lg font-semibold">위상장 파라미터</h3>
+                  </div>
+                  <div className="grid gap-4 md:grid-cols-3">
+                    <div>
+                      <Label className="mb-2 block text-xs font-mono text-muted-foreground">Interface Width</Label>
+                      <Input
+                        type="number"
+                        step="0.1"
+                        value={params.interfaceWidth}
+                        onChange={(e) => setParams({ ...params, interfaceWidth: parseFloat(e.target.value) || 0 })}
+                        className="border-border bg-background font-mono focus:border-primary focus:ring-primary/20"
+                      />
+                    </div>
+                    <div>
+                      <Label className="mb-2 block text-xs font-mono text-muted-foreground">σ_SL (J/m²)</Label>
+                      <Input
+                        type="number"
+                        step="0.01"
+                        value={params.sigmaSL}
+                        onChange={(e) => setParams({ ...params, sigmaSL: parseFloat(e.target.value) || 0 })}
+                        className="border-border bg-background font-mono focus:border-primary focus:ring-primary/20"
+                      />
+                    </div>
+                    <div>
+                      <Label className="mb-2 block text-xs font-mono text-muted-foreground">σ_SS (J/m²)</Label>
+                      <Input
+                        type="number"
+                        step="0.01"
+                        value={params.sigmaSS}
+                        onChange={(e) => setParams({ ...params, sigmaSS: parseFloat(e.target.value) || 0 })}
+                        className="border-border bg-background font-mono focus:border-primary focus:ring-primary/20"
+                      />
+                    </div>
+                  </div>
+                </section>
+
+                <section className="rounded-2xl border border-border bg-white p-5 2xl:col-span-2">
+                  <div className="mb-5 flex items-center gap-2">
+                    <CircleDot className="h-4 w-4 text-primary" />
+                    <h3 className="text-lg font-semibold">핵생성 설정</h3>
+                  </div>
+                  <div className="grid gap-4 md:grid-cols-3">
+                    <div>
+                      <Label className="mb-2 block text-xs font-mono text-muted-foreground">Grain Count</Label>
+                      <Input
+                        type="number"
+                        value={params.nGrains}
+                        onChange={(e) => setParams({ ...params, nGrains: parseInt(e.target.value) || 0 })}
+                        className="border-border bg-background font-mono focus:border-primary focus:ring-primary/20"
+                      />
+                    </div>
+                    <div>
+                      <Label className="mb-2 block text-xs font-mono text-muted-foreground">Period (steps)</Label>
+                      <Input
+                        type="number"
+                        value={params.nperiod}
+                        onChange={(e) => setParams({ ...params, nperiod: parseInt(e.target.value) || 0 })}
+                        className="border-border bg-background font-mono focus:border-primary focus:ring-primary/20"
+                      />
+                    </div>
+                    <div>
+                      <Label className="mb-2 block text-xs font-mono text-muted-foreground">Critical ΔF</Label>
+                      <Input
+                        type="number"
+                        step="1e5"
+                        value={params.critdf}
+                        onChange={(e) => setParams({ ...params, critdf: parseFloat(e.target.value) || 0 })}
+                        className="border-border bg-background font-mono focus:border-primary focus:ring-primary/20"
+                      />
+                    </div>
+                  </div>
+                </section>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        <div className="space-y-6">
+          <Card className="border-border/80 bg-white/95 shadow-[0_24px_60px_-40px_rgba(15,23,42,0.18)]">
+            <CardHeader className="border-b border-border/80 bg-slate-50/80">
+              <CardTitle className="flex items-center gap-2 text-2xl">
+                <Play className="h-5 w-5 text-primary" />
+                실행 패널
+              </CardTitle>
+              <CardDescription className="mt-2 text-muted-foreground">
+                현재 파라미터 상태를 확인한 뒤 바로 실행하거나 중지할 수 있습니다.
+              </CardDescription>
+            </CardHeader>
+
+            <CardContent className="space-y-6">
+              <div>
+                <Label className="mb-3 block text-xs font-mono text-muted-foreground">SIMULATION PROMPT</Label>
+                <Textarea
+                  placeholder="예: Al-7%Si 합금의 등축정 응고를 냉각속도 10 K/s로 시뮬레이션"
+                  value={chatInput}
+                  onChange={(e) => setChatInput(e.target.value)}
+                  disabled={simulationStatus === 'running'}
+                  className="min-h-[140px] rounded-2xl border-border bg-background font-mono text-sm focus:border-primary focus:ring-primary/20"
+                />
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+                {simulationStatus === 'idle' || simulationStatus === 'completed' || simulationStatus === 'error' ? (
+                  <Button
+                    onClick={handleRunSimulation}
+                    disabled={validationErrors.length > 0}
+                    className="h-12 rounded-2xl bg-primary font-bold text-white hover:bg-primary/90"
+                  >
+                    <Play className="mr-2 h-5 w-5" />
+                    시뮬레이션 시작
+                  </Button>
+                ) : (
+                  <Button
+                    onClick={handleStopSimulation}
+                    variant="destructive"
+                    className="h-12 rounded-2xl font-bold"
+                  >
+                    <Square className="mr-2 h-5 w-5" />
+                    중지
+                  </Button>
+                )}
+
+                <Button
+                  onClick={() => {
+                    setSimulationStatus('idle');
+                    setProgress(0);
+                    setLogs([]);
+                  }}
+                  variant="outline"
+                  className="h-12 rounded-2xl border-border bg-white hover:border-primary/40 hover:text-primary"
+                >
+                  <RefreshCw className="h-5 w-5" />
+                </Button>
+              </div>
+
+              <div className="rounded-2xl border border-border bg-slate-50/80 p-4">
+                <div className="flex items-center gap-3">
+                  <div className={`h-3 w-3 rounded-full ${
+                    simulationStatus === 'running' ? 'bg-primary animate-pulse' :
+                    simulationStatus === 'completed' ? 'bg-green-500' :
+                    simulationStatus === 'error' ? 'bg-red-500' : 'bg-slate-400'
+                  }`} />
+                  <div className="flex-1">
+                    <p className="font-mono text-sm font-bold text-foreground">
+                      {simulationStatus === 'running' ? 'RUNNING' :
+                       simulationStatus === 'completed' ? 'COMPLETED' :
+                       simulationStatus === 'error' ? 'ERROR' : 'IDLE'}
+                    </p>
+                    <p className="mt-1 text-xs text-muted-foreground">{currentStep}</p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-[11px] uppercase tracking-[0.16em] text-muted-foreground">ETA</p>
+                    <p className="font-mono text-sm font-bold text-primary">{eta}</p>
+                  </div>
                 </div>
-              </CardContent>
-            </Card>
-          </TabsContent>
-        </Tabs>
+
+                <div className="mt-4">
+                  <div className="mb-2 flex items-center justify-between">
+                    <Label className="text-xs font-mono text-muted-foreground">PROGRESS</Label>
+                    <span className="text-xs font-mono font-bold text-primary">{progress.toFixed(1)}%</span>
+                  </div>
+                  <Progress value={progress} className="h-3 border border-border bg-slate-200" />
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-border bg-slate-50/80 p-4">
+                <div className="mb-3 flex items-center justify-between">
+                  <Label className="text-xs font-mono text-muted-foreground">SYSTEM LOG</Label>
+                  {currentPipelineId && <span className="text-[11px] text-muted-foreground">{currentPipelineId}</span>}
+                </div>
+                <div className="h-[220px] overflow-y-auto rounded-xl border border-border bg-white p-4 font-mono text-xs">
+                  {logs.length > 0 ? logs.map((log, idx) => (
+                    <div key={idx} className="mb-1 text-primary">
+                      <span className="text-slate-400">[{new Date().toLocaleTimeString()}]</span> {log}
+                    </div>
+                  )) : (
+                    <div className="flex h-full items-center justify-center text-muted-foreground">실행 로그가 여기에 표시됩니다.</div>
+                  )}
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="border-border/80 bg-white/95 shadow-[0_24px_60px_-40px_rgba(15,23,42,0.18)]">
+            <CardHeader className="border-b border-border/80 bg-slate-50/80">
+              <CardTitle className="flex items-center gap-2 text-xl">
+                <SettingsIcon className="h-5 w-5 text-primary" />
+                시스템 정보
+              </CardTitle>
+              <CardDescription className="text-muted-foreground">서버 연결과 주요 API 경로를 함께 확인합니다.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex items-center gap-3 rounded-2xl border border-border bg-slate-50/80 p-4">
+                <div className={`h-4 w-4 rounded-full ${
+                  serverStatus === 'online' ? 'bg-green-500 animate-pulse' :
+                  serverStatus === 'offline' ? 'bg-red-500' :
+                  'bg-yellow-500 animate-pulse'
+                }`} />
+                <div className="flex-1">
+                  <p className="font-mono text-sm font-bold text-foreground">
+                    {serverStatus === 'online' ? 'ONLINE' :
+                     serverStatus === 'offline' ? 'OFFLINE' :
+                     'CHECKING...'}
+                  </p>
+                  <p className="mt-1 break-all font-mono text-xs text-muted-foreground">{API_URL}</p>
+                </div>
+                <Button
+                  onClick={checkServerHealth}
+                  size="sm"
+                  variant="outline"
+                  className="border-border bg-white hover:border-primary/40 hover:text-primary"
+                >
+                  <RefreshCw className="mr-2 h-4 w-4" />
+                  재확인
+                </Button>
+              </div>
+
+              {serverInfo && (
+                <div>
+                  <Label className="mb-3 block text-xs font-mono text-muted-foreground">SERVER INFORMATION</Label>
+                  <div className="rounded-2xl border border-border bg-white p-4 font-mono text-xs">
+                    <pre className="whitespace-pre-wrap text-primary">
+                      {JSON.stringify(serverInfo, null, 2)}
+                    </pre>
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <Label className="mb-3 block text-xs font-mono text-muted-foreground">API ENDPOINTS</Label>
+                <div className="space-y-2">
+                  {[
+                    { method: 'POST', path: '/router/chat', desc: 'Chat with LLM' },
+                    { method: 'POST', path: '/api/v1/pipeline/start', desc: 'Start simulation' },
+                    { method: 'GET', path: '/api/v1/pipeline/{id}', desc: 'Get pipeline status' },
+                    { method: 'GET', path: '/api/v1/health', desc: 'Health check' },
+                  ].map((endpoint, idx) => (
+                    <div key={idx} className="flex items-center gap-3 rounded-xl border border-border bg-slate-50/70 p-3">
+                      <span className={`rounded px-2 py-1 text-xs font-bold ${
+                        endpoint.method === 'POST' ? 'bg-primary/10 text-primary' : 'bg-sky-100 text-sky-700'
+                      }`}>
+                        {endpoint.method}
+                      </span>
+                      <span className="flex-1 font-mono text-sm text-foreground">{endpoint.path}</span>
+                      <span className="text-xs text-muted-foreground">{endpoint.desc}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
       </div>
 
       {/* Footer */}
-      <div className="border-t border-zinc-800 bg-black/40 backdrop-blur-sm mt-12">
-        <div className="container mx-auto px-4 py-6">
-          <p className="text-center text-xs font-mono text-zinc-600">
+      <div className="mt-12 border-t border-border bg-white/70 backdrop-blur-sm">
+        <div className="mx-auto w-full max-w-[1800px] px-4 py-6 md:px-8">
+          <p className="text-center text-xs font-mono text-muted-foreground">
             COMPUTATIONAL MATERIALS SCIENCE LAB · KOOKMIN UNIVERSITY · PFM SIMULATION ENGINE v2.0
           </p>
         </div>
