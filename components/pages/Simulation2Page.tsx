@@ -16,40 +16,76 @@ import {
   Pencil, RotateCcw, Download, Plus, Trash2, HelpCircle
 } from 'lucide-react';
 
-const PFM_LLM_URL = process.env.NEXT_PUBLIC_PFM_LLM_URL || 'https://pfm.cmsl-kookmin.com';
+const PFM_LLM_URL = process.env.NEXT_PUBLIC_PFM_LLM_URL!;
+const PFM_AUTH_TOKEN = process.env.NEXT_PUBLIC_PFM_AUTH_TOKEN;
 
-// Pipeline status types matching backend PipelineStatus enum
-type PipelineStatus =
-  | 'idle' | 'pending' | 'parsing' | 'needs_clarification' | 'recommending' | 'creating'
-  | 'queued' | 'running' | 'completed' | 'visualizing' | 'ready' | 'failed' | 'cancelled';
-
-interface PipelineEvent {
-  timestamp: string;
-  status: string;
-  message: string;
-  data?: any;
+function getAuthHeaders(token?: string): Record<string, string> {
+  const t = token || PFM_AUTH_TOKEN;
+  return t
+    ? { 'Content-Type': 'application/json', Authorization: `Bearer ${t}` }
+    : { 'Content-Type': 'application/json' };
 }
 
-interface PipelineState {
-  pipelineId: string | null;
-  status: PipelineStatus;
+// ---------- Types matching new specification ----------
+
+type SimulationStatus = 'draft' | 'ready' | 'queued' | 'running' | 'completed' | 'failed';
+type JobStatus = 'submitted' | 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
+type VisualizationStatus = 'created' | 'active' | 'closed' | 'failed';
+
+// Overall workflow stage displayed to the user
+type WorkflowStage =
+  | 'idle'           // nothing happening
+  | 'chatting'       // sending message / waiting for LLM
+  | 'draft'          // simulation draft created, refining parameters
+  | 'submitting'     // submitting job
+  | 'queued'         // job queued
+  | 'running'        // job running
+  | 'completed'      // job completed
+  | 'visualizing'    // creating visualization session
+  | 'ready'          // visualization active
+  | 'failed'
+  | 'cancelled';
+
+interface JobEvent {
+  eventId: string;
+  type: string;
+  message: string;
+  createdAt: string;
+}
+
+interface Composition {
+  solutes: Record<string, number>;
+  solvent: string;
+}
+
+interface WorkflowState {
+  chatSessionId: string | null;
+  simulationId: string | null;
+  simulationTitle: string | null;
+  simulationStatus: SimulationStatus | null;
+  jobId: string | null;
+  jobStatus: JobStatus | null;
+  resultId: string | null;
+  visualizationId: string | null;
+  visualizationStatus: VisualizationStatus | null;
+  viewerUrl: string | null;
+  websocketUrl: string | null;
+  stage: WorkflowStage;
   progress: number;
   currentStep: string;
-  parsedRequest: any;
-  simulationId: string | null;
-  simulationName: string | null;
-  viewerUrl: string | null;
-  sessionId: string | null;
-  events: PipelineEvent[];
   error: string | null;
-  report: string | null;
+  events: JobEvent[];
   fieldsAvailable: string[];
   totalTimesteps: number;
-  currentFrame: string | null;  // base64 PNG frame during running
-  currentFrameTimestep: number;
+  currentTimestep: number;
   inputFileContent: string | null;
-  conversationId: string | null;
-  clarificationQuestions: string[];
+  // Simulation detail fields
+  simulationType: string | null;
+  alloySystem: string | null;
+  composition: Composition | null;
+  parameters: Record<string, any>;
+  isExecutable: boolean;
+  missingFields: string[];
 }
 
 interface ChatMessage {
@@ -59,90 +95,90 @@ interface ChatMessage {
 }
 
 interface EditableParams {
-  alloy_system: string;
-  composition: Record<string, number>;
-  grid_size: [number, number, number];
-  cooling_rate: number;
-  temperature_gradient: number;
-  mpi_processes: number;
-  simulation_name: string;
+  alloySystem: string;
+  composition: Composition;
+  gridSize: [number, number, number];
+  coolingRate: number;
+  dimension: string;
+  simulationType: string;
 }
 
-function extractEditableParams(pipeline: PipelineState): EditableParams | null {
-  const fp = pipeline.parsedRequest;
-  if (!fp) return null;
-  return {
-    alloy_system: fp.alloy_system || '',
-    composition: fp.composition || {},
-    grid_size: fp.grid_size || [500, 1, 500],
-    cooling_rate: fp.cooling_rate ?? 5.0,
-    temperature_gradient: fp.temperature_gradient ?? 5000.0,
-    mpi_processes: fp.mpi_processes ?? 25,
-    simulation_name: fp.simulation_name || '',
-  };
-}
+// ---------- Stage display ----------
 
-function paramsToPrompt(params: EditableParams): string {
-  const elements = Object.entries(params.composition)
-    .map(([el, wt]) => `${el} ${(typeof wt === 'number' && wt < 1 ? wt * 100 : wt).toFixed(1)}%`)
-    .join(', ');
-  const parts = [
-    `${params.alloy_system} 합금 (${elements}) 시뮬레이션`,
-    `냉각속도 ${params.cooling_rate} K/s`,
-    `온도구배 ${params.temperature_gradient} K/m`,
-    `격자 ${params.grid_size.join('x')}`,
-    `MPI ${params.mpi_processes}개 프로세스`,
-  ];
-  if (params.simulation_name) parts.push(`시뮬레이션 이름: ${params.simulation_name}`);
-  return parts.join('. ');
-}
-
-const PIPELINE_STAGES: { key: PipelineStatus; label: string; icon: string }[] = [
-  { key: 'parsing', label: 'AI 분석', icon: 'brain' },
-  { key: 'needs_clarification', label: '추가 정보 확인', icon: 'help' },
-  { key: 'recommending', label: '파라미터 최적화', icon: 'sparkle' },
-  { key: 'creating', label: '시뮬레이션 생성', icon: 'server' },
-  { key: 'running', label: '시뮬레이션 실행', icon: 'play' },
-  { key: 'visualizing', label: '시각화 준비', icon: 'eye' },
-  { key: 'ready', label: '완료', icon: 'check' },
+const WORKFLOW_STAGES: { key: WorkflowStage; label: string }[] = [
+  { key: 'chatting', label: 'AI 분석' },
+  { key: 'draft', label: '파라미터 설정' },
+  { key: 'submitting', label: '작업 제출' },
+  { key: 'running', label: '시뮬레이션 실행' },
+  { key: 'visualizing', label: '시각화 준비' },
+  { key: 'ready', label: '완료' },
 ];
 
 const STATUS_LABELS: Record<string, string> = {
   idle: '대기 중',
-  pending: '파이프라인 시작...',
-  parsing: 'LLM이 요청을 분석 중...',
-  needs_clarification: '추가 정보가 필요합니다',
-  recommending: '최적 파라미터를 추천 중...',
-  creating: '랩 클러스터에 시뮬레이션 생성 중...',
+  chatting: 'AI가 요청을 분석 중...',
+  draft: '시뮬레이션 파라미터 설정 중',
+  submitting: '실행 작업 제출 중...',
   queued: '시뮬레이션 대기 중...',
   running: '시뮬레이션 실행 중...',
   completed: '시뮬레이션 완료',
-  visualizing: 'ParaView Trame 시각화 생성 중...',
+  visualizing: '시각화 세션 생성 중...',
   ready: '시각화 준비 완료!',
   failed: '오류 발생',
   cancelled: '취소됨',
 };
 
-function getStageIndex(status: PipelineStatus): number {
-  const idx = PIPELINE_STAGES.findIndex(s => s.key === status);
-  if (status === 'queued') return PIPELINE_STAGES.findIndex(s => s.key === 'running');
-  if (status === 'completed') return PIPELINE_STAGES.findIndex(s => s.key === 'visualizing');
-  if (status === 'failed') return PIPELINE_STAGES.findIndex(s => s.key === 'running');
+function getStageIndex(stage: WorkflowStage): number {
+  const idx = WORKFLOW_STAGES.findIndex(s => s.key === stage);
+  if (stage === 'queued') return WORKFLOW_STAGES.findIndex(s => s.key === 'running');
+  if (stage === 'completed') return WORKFLOW_STAGES.findIndex(s => s.key === 'visualizing');
+  if (stage === 'failed') return WORKFLOW_STAGES.findIndex(s => s.key === 'running');
   return idx;
 }
 
-function StageIcon({ stage, currentStatus }: { stage: typeof PIPELINE_STAGES[0]; currentStatus: PipelineStatus }) {
-  const stageIdx = PIPELINE_STAGES.findIndex(s => s.key === stage.key);
-  const currentIdx = getStageIndex(currentStatus);
+function StageIcon({ stage, currentStage }: { stage: typeof WORKFLOW_STAGES[0]; currentStage: WorkflowStage }) {
+  const stageIdx = WORKFLOW_STAGES.findIndex(s => s.key === stage.key);
+  const currentIdx = getStageIndex(currentStage);
   const isCompleted = currentIdx > stageIdx;
   const isCurrent = currentIdx === stageIdx;
-  const isFailed = currentStatus === 'failed';
+  const isFailed = currentStage === 'failed';
 
   if (isCompleted) return <CheckCircle2 className="h-4 w-4 text-green-500" />;
   if (isCurrent && isFailed) return <AlertCircle className="h-4 w-4 text-red-500" />;
   if (isCurrent) return <Loader2 className="h-4 w-4 text-primary animate-spin" />;
   return <Circle className="h-4 w-4 text-muted-foreground/40" />;
 }
+
+// ---------- API helpers ----------
+
+async function apiRequest<T = any>(
+  path: string,
+  options: RequestInit = {},
+  token?: string,
+): Promise<T> {
+  const res = await fetch(`${PFM_LLM_URL}${path}`, {
+    ...options,
+    headers: { ...getAuthHeaders(token), ...(options.headers || {}) },
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => '');
+    let errorMsg = `서버 오류 (${res.status})`;
+    try {
+      const parsed = JSON.parse(body);
+      errorMsg = parsed?.error?.message || errorMsg;
+    } catch {
+      if (body) errorMsg += `: ${body}`;
+    }
+    throw new Error(errorMsg);
+  }
+  const contentType = res.headers.get('content-type') || '';
+  if (contentType.includes('application/json')) {
+    return res.json();
+  }
+  return undefined as unknown as T;
+}
+
+// ---------- Component ----------
 
 export function Simulation2Page() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -159,38 +195,41 @@ export function Simulation2Page() {
   const [vizTimestep, setVizTimestep] = useState(0);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const abortControllerRef = useRef<AbortController | null>(null);
+  const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const lastAssistantNoteRef = useRef<string | null>(null);
-  // Track which pipelineId has already been announced as "ready" in chat
-  // to prevent duplicate completion messages when `report` updates incrementally.
-  const reportedReadyPipelineIdRef = useRef<string | null>(null);
-  const [liveFrame, setLiveFrame] = useState(0);
-  const [isLiveStreaming, setIsLiveStreaming] = useState(false);
+  const reportedReadyRef = useRef<string | null>(null);
   const [editableParams, setEditableParams] = useState<EditableParams | null>(null);
   const [isEditing, setIsEditing] = useState(false);
-  const [awaitingClarification, setAwaitingClarification] = useState(false);
+  const [accessToken, setAccessToken] = useState<string | undefined>(undefined);
 
-  const [pipeline, setPipeline] = useState<PipelineState>({
-    pipelineId: null,
-    status: 'idle',
+  const [workflow, setWorkflow] = useState<WorkflowState>({
+    chatSessionId: null,
+    simulationId: null,
+    simulationTitle: null,
+    simulationStatus: null,
+    jobId: null,
+    jobStatus: null,
+    resultId: null,
+    visualizationId: null,
+    visualizationStatus: null,
+    viewerUrl: null,
+    websocketUrl: null,
+    stage: 'idle',
     progress: 0,
     currentStep: '',
-    parsedRequest: null,
-    simulationId: null,
-    simulationName: null,
-    viewerUrl: null,
-    sessionId: null,
-    events: [],
     error: null,
-    report: null,
+    events: [],
     fieldsAvailable: [],
     totalTimesteps: 0,
-    currentFrame: null,
-    currentFrameTimestep: 0,
+    currentTimestep: 0,
     inputFileContent: null,
-    conversationId: null,
-    clarificationQuestions: [],
+    simulationType: null,
+    alloySystem: null,
+    composition: null,
+    parameters: {},
+    isExecutable: false,
+    missingFields: [],
   });
 
   const examplePrompts = [
@@ -200,15 +239,23 @@ export function Simulation2Page() {
     "Fe-Nd-B 자석 합금 시뮬레이션",
   ];
 
-  // Server health check
+  // Use token from env or login (for now, env token)
+  const authToken = accessToken || PFM_AUTH_TOKEN;
+
+  // ---------- Server health check ----------
   useEffect(() => {
     const checkServer = async () => {
       try {
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 5000);
-        const res = await fetch(`${PFM_LLM_URL}/api/v1/health`, { signal: controller.signal });
+        // Simple connectivity check - try to reach the server
+        const res = await fetch(`${PFM_LLM_URL}/api/v1/auth/me`, {
+          signal: controller.signal,
+          headers: getAuthHeaders(authToken),
+        });
         clearTimeout(timeout);
-        setServerStatus(res.ok ? 'online' : 'offline');
+        // 401 means server is reachable (just not authenticated), 200 means fully online
+        setServerStatus(res.ok || res.status === 401 ? 'online' : 'offline');
       } catch {
         setServerStatus('offline');
       }
@@ -216,115 +263,261 @@ export function Simulation2Page() {
     checkServer();
     const interval = setInterval(checkServer, 30000);
     return () => clearInterval(interval);
-  }, []);
+  }, [authToken]);
 
-  // Sync editableParams when parsedRequest arrives (only when not actively editing)
+  // ---------- Sync editable params from workflow ----------
   useEffect(() => {
-    if (pipeline.parsedRequest && !isEditing) {
-      setEditableParams(extractEditableParams(pipeline));
+    if (workflow.simulationId && !isEditing) {
+      if (workflow.alloySystem || workflow.composition) {
+        setEditableParams({
+          alloySystem: workflow.alloySystem || '',
+          composition: workflow.composition || { solutes: {}, solvent: '' },
+          gridSize: workflow.parameters.gridSize || [500, 1, 500],
+          coolingRate: workflow.parameters.coolingRate ?? 5.0,
+          dimension: workflow.parameters.dimension || '2D',
+          simulationType: workflow.simulationType || '',
+        });
+      }
     }
-  }, [pipeline.parsedRequest, isEditing]);
+  }, [workflow.simulationId, workflow.alloySystem, workflow.composition, workflow.parameters, workflow.simulationType, isEditing]);
 
-  // Fetch input file content from API when simulation is ready but inputFileContent is missing
+  // ---------- Fetch input file preview ----------
   useEffect(() => {
-    if (!pipeline.simulationId || pipeline.inputFileContent) return;
-    if (!["running", "visualizing", "ready", "completed"].includes(pipeline.status)) return;
+    if (!workflow.simulationId || workflow.inputFileContent) return;
+    if (!workflow.isExecutable) return;
+    if (!['ready', 'queued', 'running', 'completed'].includes(workflow.simulationStatus || '')) return;
 
     let cancelled = false;
-    let attempt = 0;
-    const MAX_RETRIES = 3;
-    const RETRY_DELAY = 3000;
-
-    const fetchInputFile = async () => {
-      while (attempt < MAX_RETRIES && !cancelled) {
-        try {
-          const res = await fetch(
-            `${PFM_LLM_URL}/api/v1/simulation/${pipeline.simulationId}/input-file`
-          );
-          if (res.ok) {
-            const data = await res.json();
-            if (!cancelled && data?.content) {
-              setPipeline(prev => ({ ...prev, inputFileContent: data.content }));
-            }
-            return;
-          }
-          if (res.status === 404) {
-            attempt++;
-            if (attempt < MAX_RETRIES) {
-              await new Promise(r => setTimeout(r, RETRY_DELAY));
-            }
-            continue;
-          }
-          return;
-        } catch {
-          return;
+    const fetchPreview = async () => {
+      try {
+        const data = await apiRequest(
+          `/api/v1/simulations/${workflow.simulationId}/input-preview`,
+          {},
+          authToken,
+        );
+        if (!cancelled && data?.content) {
+          setWorkflow(prev => ({ ...prev, inputFileContent: data.content }));
         }
+      } catch {
+        // input preview not available yet, ignore
       }
     };
-
-    fetchInputFile();
+    fetchPreview();
     return () => { cancelled = true; };
-  }, [pipeline.simulationId, pipeline.status, pipeline.inputFileContent]);
+  }, [workflow.simulationId, workflow.simulationStatus, workflow.isExecutable, workflow.inputFileContent, authToken]);
 
-  // Auto-scroll
+  // ---------- Auto-scroll ----------
   useEffect(() => {
     scrollScrollAreaToBottom(scrollAreaRef.current);
-  }, [messages, pipeline.status, pipeline.events, awaitingClarification, isLoading]);
+  }, [messages, workflow.stage, workflow.events, isLoading]);
 
-  const appendAssistantMessage = useCallback((content: string) => {
-    const normalized = content.trim();
+  // ---------- Helper: append assistant message (deduplicated) ----------
+  const appendAssistantMessage = useCallback((content: unknown) => {
+    const text = typeof content === 'string' ? content : JSON.stringify(content);
+    const normalized = text.trim();
     if (!normalized) return;
     if (lastAssistantNoteRef.current === normalized) return;
     lastAssistantNoteRef.current = normalized;
     setMessages(prev => [...prev, { role: 'assistant', content: normalized, timestamp: new Date() }]);
   }, []);
 
+  // ---------- Announce completion ----------
   useEffect(() => {
-    if (awaitingClarification && pipeline.clarificationQuestions.length > 0) {
-      appendAssistantMessage(
-        `추가 정보가 필요합니다.\n${pipeline.clarificationQuestions.map((q, i) => `${i + 1}. ${q}`).join('\n')}`
+    if (workflow.stage === 'ready' && workflow.visualizationId && reportedReadyRef.current !== workflow.visualizationId) {
+      reportedReadyRef.current = workflow.visualizationId;
+      appendAssistantMessage('시뮬레이션이 완료되었습니다. 위의 시각화 영역에서 결과를 확인하세요.');
+    }
+  }, [workflow.stage, workflow.visualizationId, appendAssistantMessage]);
+
+  // ---------- Announce errors ----------
+  useEffect(() => {
+    if (workflow.stage === 'failed' && workflow.error) {
+      appendAssistantMessage(`오류가 발생했습니다.\n${workflow.error}`);
+    }
+  }, [workflow.stage, workflow.error, appendAssistantMessage]);
+
+  // ---------- Cleanup ----------
+  useEffect(() => {
+    return () => {
+      if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+      if (wsRef.current) wsRef.current.close();
+    };
+  }, []);
+
+  // ---------- Stop / Cancel ----------
+  const stopWorkflow = useCallback(async () => {
+    // Cancel running job
+    if (workflow.jobId && workflow.jobStatus && !['completed', 'failed', 'cancelled'].includes(workflow.jobStatus)) {
+      try {
+        await apiRequest(`/api/v1/jobs/${workflow.jobId}/cancel`, { method: 'POST' }, authToken);
+      } catch (err) {
+        console.error('Failed to cancel job:', err);
+      }
+    }
+    if (pollIntervalRef.current) {
+      clearInterval(pollIntervalRef.current);
+      pollIntervalRef.current = null;
+    }
+    if (wsRef.current) {
+      wsRef.current.close();
+      wsRef.current = null;
+    }
+    setWorkflow(prev => ({ ...prev, stage: 'cancelled', currentStep: '사용자에 의해 취소됨' }));
+    setIsLoading(false);
+  }, [workflow.jobId, workflow.jobStatus, authToken]);
+
+  // ---------- Poll job status ----------
+  const pollJobStatus = useCallback(async (jobId: string) => {
+    try {
+      const data = await apiRequest<{
+        jobId: string;
+        simulationId: string;
+        status: JobStatus;
+        progress: number | null;
+        currentStep: string | null;
+        errorMessage: string | null;
+      }>(`/api/v1/jobs/${jobId}`, {}, authToken);
+
+      setWorkflow(prev => {
+        const newJobStatus = data.status;
+        let newStage = prev.stage;
+        if (newJobStatus === 'running') newStage = 'running';
+        else if (newJobStatus === 'completed') newStage = 'completed';
+        else if (newJobStatus === 'failed') newStage = 'failed';
+        else if (newJobStatus === 'cancelled') newStage = 'cancelled';
+        else if (newJobStatus === 'pending' || newJobStatus === 'submitted') newStage = 'queued';
+
+        return {
+          ...prev,
+          jobStatus: newJobStatus,
+          stage: newStage,
+          progress: data.progress ?? prev.progress,
+          currentStep: data.currentStep || STATUS_LABELS[newStage] || prev.currentStep,
+          error: data.errorMessage || prev.error,
+        };
+      });
+
+      return data.status;
+    } catch {
+      return null;
+    }
+  }, [authToken]);
+
+  // ---------- Fetch job events ----------
+  const fetchJobEvents = useCallback(async (jobId: string) => {
+    try {
+      const data = await apiRequest<{ items: JobEvent[] }>(`/api/v1/jobs/${jobId}/events`, {}, authToken);
+      setWorkflow(prev => ({ ...prev, events: data.items || [] }));
+    } catch { /* ignore */ }
+  }, [authToken]);
+
+  // ---------- Create visualization ----------
+  const createVisualization = useCallback(async (resultId: string) => {
+    setWorkflow(prev => ({ ...prev, stage: 'visualizing', currentStep: STATUS_LABELS.visualizing }));
+    try {
+      const data = await apiRequest(`/api/v1/results/${resultId}/visualizations`, {
+        method: 'POST',
+        body: JSON.stringify({
+          field: 'phase',
+          colormap: 'coolwarm',
+          viewAngle: 'xz',
+        }),
+      }, authToken);
+
+      setWorkflow(prev => ({
+        ...prev,
+        visualizationId: data.visualizationId,
+        visualizationStatus: data.status,
+        viewerUrl: data.viewerUrl,
+        websocketUrl: data.websocketUrl,
+        stage: 'ready',
+        currentStep: STATUS_LABELS.ready,
+      }));
+    } catch (err: any) {
+      setWorkflow(prev => ({
+        ...prev,
+        stage: 'failed',
+        error: `시각화 생성 실패: ${err.message}`,
+        currentStep: STATUS_LABELS.failed,
+      }));
+    }
+  }, [authToken]);
+
+  // ---------- Fetch results and auto-visualize ----------
+  const fetchResultsAndVisualize = useCallback(async (simulationId: string) => {
+    try {
+      const data = await apiRequest<{ items: { resultId: string; status: string }[] }>(
+        `/api/v1/simulations/${simulationId}/results`, {}, authToken,
       );
+      const completedResult = data.items?.find(r => r.status === 'completed');
+      if (completedResult) {
+        setWorkflow(prev => ({ ...prev, resultId: completedResult.resultId }));
+        await createVisualization(completedResult.resultId);
+      } else {
+        // Mark as completed without visualization
+        setWorkflow(prev => ({ ...prev, stage: 'completed', currentStep: '시뮬레이션 완료 (결과 대기 중)' }));
+      }
+    } catch (err: any) {
+      setWorkflow(prev => ({
+        ...prev,
+        stage: 'failed',
+        error: `결과 조회 실패: ${err.message}`,
+      }));
     }
-  }, [awaitingClarification, pipeline.clarificationQuestions, appendAssistantMessage]);
+  }, [authToken, createVisualization]);
 
-  useEffect(() => {
-    if (pipeline.status === 'failed' && pipeline.error) {
-      appendAssistantMessage(`파이프라인 실행 중 오류가 발생했습니다.\n${pipeline.error}`);
-    }
-  }, [pipeline.status, pipeline.error, appendAssistantMessage]);
+  // ---------- Start job polling ----------
+  const startJobPolling = useCallback((jobId: string, simulationId: string) => {
+    if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
 
-  useEffect(() => {
-    if (
-      pipeline.status === 'ready' &&
-      pipeline.pipelineId &&
-      reportedReadyPipelineIdRef.current !== pipeline.pipelineId
-    ) {
-      reportedReadyPipelineIdRef.current = pipeline.pipelineId;
-      appendAssistantMessage(
-        pipeline.report
-          ? `시뮬레이션이 완료되었습니다.\n${pipeline.report}`
-          : '시뮬레이션이 완료되었습니다. 위의 시각화 영역에서 결과를 확인하세요.'
-      );
-    }
-  }, [pipeline.status, pipeline.pipelineId, pipeline.report, appendAssistantMessage]);
+    pollIntervalRef.current = setInterval(async () => {
+      const status = await pollJobStatus(jobId);
+      await fetchJobEvents(jobId);
 
-  const stopPipeline = useCallback(() => {
-    // Notify the backend so it can terminate the running pipeline process
-    // and release resources. Aborting the fetch alone only closes the client
-    // connection — the server-side job would keep running otherwise.
-    if (pipeline.pipelineId) {
-      fetch(`${PFM_LLM_URL}/api/v1/pipeline/${pipeline.pipelineId}`, {
-        method: 'DELETE',
-      }).catch((err) => console.error('Failed to delete pipeline:', err));
-    }
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-      abortControllerRef.current = null;
-    }
-  }, [pipeline.pipelineId]);
+      if (status === 'completed') {
+        if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+        pollIntervalRef.current = null;
+        await fetchResultsAndVisualize(simulationId);
+        setIsLoading(false);
+      } else if (status === 'failed' || status === 'cancelled') {
+        if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+        pollIntervalRef.current = null;
+        setIsLoading(false);
+      }
+    }, 3000);
+  }, [pollJobStatus, fetchJobEvents, fetchResultsAndVisualize]);
 
-  // WebSocket for real-time pipeline updates
-  const connectPipelineWebSocket = useCallback((pipelineId: string) => {
+  // ---------- Submit job ----------
+  const submitJob = useCallback(async (simulationId: string) => {
+    setWorkflow(prev => ({ ...prev, stage: 'submitting', currentStep: STATUS_LABELS.submitting }));
+    try {
+      const data = await apiRequest(`/api/v1/simulations/${simulationId}/jobs`, {
+        method: 'POST',
+        body: JSON.stringify({ autoVisualization: true }),
+      }, authToken);
+
+      setWorkflow(prev => ({
+        ...prev,
+        jobId: data.jobId,
+        jobStatus: data.status,
+        stage: 'queued',
+        currentStep: STATUS_LABELS.queued,
+      }));
+
+      startJobPolling(data.jobId, simulationId);
+    } catch (err: any) {
+      setWorkflow(prev => ({
+        ...prev,
+        stage: 'failed',
+        error: `작업 제출 실패: ${err.message}`,
+        currentStep: STATUS_LABELS.failed,
+      }));
+      setIsLoading(false);
+    }
+  }, [authToken, startJobPolling]);
+
+  // ---------- Connect visualization WebSocket ----------
+  const connectVisualizationWS = useCallback((visualizationId: string) => {
     if (wsRef.current) {
       wsRef.current.close();
       wsRef.current = null;
@@ -332,554 +525,67 @@ export function Simulation2Page() {
 
     const wsProtocol = PFM_LLM_URL.startsWith('https') ? 'wss' : 'ws';
     const wsHost = PFM_LLM_URL.replace(/^https?:\/\//, '');
-    const wsUrl = `${wsProtocol}://${wsHost}/api/v1/ws/pipeline/${pipelineId}`;
+    const tokenParam = authToken ? `?accessToken=${authToken}` : '';
+    const wsUrl = `${wsProtocol}://${wsHost}/api/v1/visualizations/${visualizationId}/ws${tokenParam}`;
 
     try {
       const ws = new WebSocket(wsUrl);
       wsRef.current = ws;
 
-      ws.onopen = () => {
-        setIsLiveStreaming(true);
-      };
-
       ws.onmessage = (event) => {
         try {
           const msg = JSON.parse(event.data);
-
-          // Handle pipeline_update messages from backend
-          if (msg.type === 'pipeline_update' && msg.data) {
-            const data = msg.data;
-
-            // Handle real-time frame data (base64 PNG)
-            if (data.type === 'frame' && data.frame_base64) {
-              setPipeline(prev => ({
-                ...prev,
-                currentFrame: data.frame_base64,
-                currentFrameTimestep: data.timestep || 0,
-                totalTimesteps: data.total_timesteps || prev.totalTimesteps,
-                fieldsAvailable: data.fields_available || prev.fieldsAvailable,
-                sessionId: data.session_id || prev.sessionId,
-              }));
-              setLiveFrame(data.timestep || 0);
-            }
-
-            if (data.progress !== undefined) {
-              const timestep = typeof data.progress === 'number'
-                ? Math.round(data.progress * (data.total_timesteps || pipeline.totalTimesteps || 100))
-                : 0;
-              setLiveFrame(timestep);
-              if (data.total_timesteps) {
-                setPipeline(prev => ({ ...prev, totalTimesteps: data.total_timesteps }));
-              }
-            }
-            if (data.viewer_url) {
-              setPipeline(prev => ({
-                ...prev,
-                viewerUrl: data.viewer_url || prev.viewerUrl,
-                sessionId: data.session_id || data.visualization_session_id || prev.sessionId,
-                fieldsAvailable: data.fields_available || prev.fieldsAvailable,
-              }));
-            }
-            if (data.status === 'completed' || data.status === 'failed') {
-              setIsLiveStreaming(false);
-            }
-          }
-
-          // Also handle direct frame messages for forward compatibility
           if (msg.type === 'frame' && msg.frame_base64) {
-            setPipeline(prev => ({
-              ...prev,
-              currentFrame: msg.frame_base64,
-              currentFrameTimestep: msg.timestep || 0,
-              totalTimesteps: msg.total_timesteps || prev.totalTimesteps,
-            }));
-            setLiveFrame(msg.timestep ?? 0);
-          } else if (msg.type === 'frame' || msg.timestep !== undefined) {
-            setLiveFrame(msg.timestep ?? msg.current_frame ?? 0);
-            if (msg.total_timesteps) {
-              setPipeline(prev => ({ ...prev, totalTimesteps: msg.total_timesteps }));
-            }
+            // handle real-time frames if server sends them
           }
-          if (msg.type === 'viewer_ready' || msg.viewer_url) {
-            setPipeline(prev => ({
-              ...prev,
-              viewerUrl: msg.viewer_url || prev.viewerUrl,
-              sessionId: msg.session_id || msg.visualization_session_id || prev.sessionId,
-              fieldsAvailable: msg.fields_available || prev.fieldsAvailable,
-            }));
+          if (msg.fieldsAvailable) {
+            setWorkflow(prev => ({ ...prev, fieldsAvailable: msg.fieldsAvailable }));
           }
-          if (msg.type === 'complete' || msg.type === 'done') {
-            setIsLiveStreaming(false);
+          if (msg.totalTimesteps) {
+            setWorkflow(prev => ({ ...prev, totalTimesteps: msg.totalTimesteps }));
           }
-        } catch {
-          // Skip malformed messages
-        }
+        } catch { /* skip malformed messages */ }
       };
 
-      ws.onclose = () => {
-        setIsLiveStreaming(false);
-        wsRef.current = null;
-      };
-
-      ws.onerror = () => {
-        console.warn('[PFM] Pipeline WebSocket failed, relying on SSE-only mode');
-        setIsLiveStreaming(false);
-      };
+      ws.onclose = () => { wsRef.current = null; };
+      ws.onerror = () => { console.warn('[PFM] Visualization WebSocket failed'); };
     } catch {
-      console.warn('[PFM] Failed to create pipeline WebSocket');
+      console.warn('[PFM] Failed to create visualization WebSocket');
     }
-  }, [pipeline.totalTimesteps]);
+  }, [authToken]);
 
-  // Connect WebSocket when pipeline starts running
+  // Connect WS when visualization is active
   useEffect(() => {
-    if (pipeline.pipelineId && ['running', 'queued'].includes(pipeline.status)) {
-      connectPipelineWebSocket(pipeline.pipelineId);
+    if (workflow.visualizationId && workflow.stage === 'ready') {
+      connectVisualizationWS(workflow.visualizationId);
     }
-    if (['ready', 'completed', 'failed', 'cancelled', 'idle'].includes(pipeline.status)) {
-      if (wsRef.current) {
-        wsRef.current.close();
-        wsRef.current = null;
-      }
-      setIsLiveStreaming(false);
-    }
-  }, [pipeline.pipelineId, pipeline.status, connectPipelineWebSocket]);
-
-  // Cleanup WebSocket on unmount
-  useEffect(() => {
     return () => {
       if (wsRef.current) {
         wsRef.current.close();
+        wsRef.current = null;
       }
     };
-  }, []);
+  }, [workflow.visualizationId, workflow.stage, connectVisualizationWS]);
 
-  // Sync vizTimestep with liveFrame during live streaming
-  useEffect(() => {
-    if (isLiveStreaming && liveFrame > 0) {
-      setVizTimestep(liveFrame);
-    }
-  }, [isLiveStreaming, liveFrame]);
-
-  // Transform viewer_url from backend (localhost:18003) to proxied URL
-  const getTrameUrl = useCallback((backendViewerUrl: string) => {
-    if (!backendViewerUrl) return null;
-    return backendViewerUrl.replace(/https?:\/\/[^/]+/, `${PFM_LLM_URL}/trame`);
-  }, []);
-
-  // Control visualization (field, colormap, timestep)
-  const controlVisualization = useCallback(async (action: string, value: any) => {
-    if (!pipeline.sessionId) return;
+  // ---------- Control visualization ----------
+  const controlVisualization = useCallback(async (params: {
+    field?: string;
+    colormap?: string;
+    viewAngle?: string;
+    timestep?: number;
+  }) => {
+    if (!workflow.visualizationId) return;
     try {
-      await fetch(`${PFM_LLM_URL}/api/v1/visualization/${pipeline.sessionId}/control`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action, value }),
-      });
+      await apiRequest(`/api/v1/visualizations/${workflow.visualizationId}`, {
+        method: 'PATCH',
+        body: JSON.stringify(params),
+      }, authToken);
     } catch (err) {
       console.error('Visualization control error:', err);
     }
-  }, [pipeline.sessionId]);
+  }, [workflow.visualizationId, authToken]);
 
-  const startPipeline = async (prompt: string) => {
-    setIsLoading(true);
-    setError(null);
-
-    // Reset the completion-message guard so the new run can announce itself.
-    reportedReadyPipelineIdRef.current = null;
-
-    // Close existing WebSocket before starting new pipeline
-    if (wsRef.current) {
-      wsRef.current.close();
-      wsRef.current = null;
-    }
-    setLiveFrame(0);
-    setIsLiveStreaming(false);
-    setVizTimestep(0);
-
-    setPipeline(prev => ({
-      ...prev,
-      pipelineId: null,
-      status: 'pending',
-      progress: 0,
-      currentStep: STATUS_LABELS.pending,
-      parsedRequest: null,
-      simulationId: null,
-      simulationName: null,
-      viewerUrl: null,
-      sessionId: null,
-      events: [],
-      error: null,
-      report: null,
-      fieldsAvailable: [],
-      totalTimesteps: 0,
-      currentFrame: null,
-      currentFrameTimestep: 0,
-      inputFileContent: null,
-    }));
-
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
-
-    try {
-      const response = await fetch(`${PFM_LLM_URL}/api/v1/pipeline/start/stream`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          prompt,
-          auto_visualize: true,
-          wait_for_completion: true,
-          timeout: 3600,
-        }),
-        signal: controller.signal,
-      });
-
-      if (!response.ok) {
-        const errText = await response.text().catch(() => '');
-        throw new Error(`서버 오류 (${response.status}): ${errText || response.statusText}`);
-      }
-
-      setServerStatus('online');
-
-      const reader = response.body?.getReader();
-      if (!reader) throw new Error('스트리밍을 시작할 수 없습니다.');
-
-      const decoder = new TextDecoder();
-      let buffer = '';
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop() || '';
-
-        for (const line of lines) {
-          const trimmed = line.trim();
-          if (!trimmed || !trimmed.startsWith('data: ')) continue;
-
-          const data = trimmed.slice(6);
-          if (data === '[DONE]') break;
-
-          try {
-            const update = JSON.parse(data);
-
-            // Handle clarification request — pause pipeline and ask user
-            if (update.status === 'needs_clarification') {
-              setPipeline(prev => ({
-                ...prev,
-                status: 'needs_clarification',
-                conversationId: update.conversation_id || null,
-                clarificationQuestions: update.clarification_questions || [],
-                parsedRequest: update.partial_parsed || prev.parsedRequest,
-                currentStep: '추가 정보가 필요합니다',
-              }));
-              appendAssistantMessage(
-                `추가 정보가 필요합니다.\n${(update.clarification_questions || []).map((q: string, i: number) => `${i + 1}. ${q}`).join('\n')}`
-              );
-              setAwaitingClarification(true);
-              setIsLoading(false);
-              return; // Stop SSE processing — pipeline is paused
-            }
-
-            setPipeline(prev => {
-              // The pipeline-level status is always 'completed' at the end, even when the
-              // simulation itself failed. Use multiple detection strategies:
-              // 1. events array contains a 'failed' status event
-              // 2. update.simulation_status === 'failed' (direct field)
-              // 3. update.message indicates simulation failure (message-based)
-              const eventsHaveFailure = (update.events || []).some(
-                (e: any) => e.status?.toLowerCase().includes('fail') || e.status === 'error'
-              );
-              const directFailureSignal =
-                update.simulation_status === 'failed' ||
-                (update.message?.toLowerCase() || '').includes('simulation failed') ||
-                (update.message?.toLowerCase() || '').includes('process terminated');
-              const isFailure =
-                prev.status === 'failed' ||
-                directFailureSignal ||
-                (eventsHaveFailure && update.status === 'completed');
-              const nextStatus: PipelineStatus = isFailure
-                ? 'failed'
-                : (update.status ? update.status as PipelineStatus : prev.status);
-              return {
-                ...prev,
-                pipelineId: update.pipeline_id || prev.pipelineId,
-                status: nextStatus,
-                progress: update.progress != null ? update.progress : prev.progress,
-                currentStep: isFailure ? STATUS_LABELS['failed'] : (STATUS_LABELS[update.status] || update.message || prev.currentStep),
-                parsedRequest: update.parsed_request || prev.parsedRequest,
-                simulationId: update.simulation_id || prev.simulationId,
-                simulationName: update.simulation_name || prev.simulationName,
-                viewerUrl: update.viewer_url || prev.viewerUrl,
-                sessionId: update.visualization_session_id || prev.sessionId,
-                events: update.events || prev.events,
-                error: update.error || prev.error,
-                report: update.report || prev.report,
-                fieldsAvailable: update.fields_available || prev.fieldsAvailable,
-                totalTimesteps: update.total_timesteps || prev.totalTimesteps,
-                inputFileContent: update.input_file_content ?? prev.inputFileContent,
-              };
-            });
-          } catch {
-            // Skip malformed SSE
-          }
-        }
-      }
-    } catch (err: any) {
-      // Only update state if this controller is still the active one (prevent race on resubmit)
-      if (abortControllerRef.current === controller) {
-        if (err.name === 'AbortError') {
-          setPipeline(prev => ({ ...prev, status: 'cancelled', currentStep: '사용자에 의해 취소됨' }));
-          appendAssistantMessage('시뮬레이션 요청이 사용자에 의해 중단되었습니다.');
-        } else {
-          const errorMsg = err.message || '파이프라인 실행 중 오류가 발생했습니다.';
-          setError(errorMsg);
-          setPipeline(prev => ({ ...prev, status: 'failed', error: errorMsg, currentStep: errorMsg }));
-          appendAssistantMessage(`요청을 처리하지 못했습니다.\n${errorMsg}`);
-          if (errorMsg.includes('Failed to fetch') || errorMsg.includes('NetworkError')) {
-            setServerStatus('offline');
-          }
-        }
-      }
-    } finally {
-      if (abortControllerRef.current === controller) {
-        setIsLoading(false);
-        abortControllerRef.current = null;
-      }
-    }
-  };
-
-  // If SSE streaming isn't available, fall back to polling
-  const pollPipelineStatus = useCallback(async (pipelineId: string) => {
-    try {
-      const res = await fetch(`${PFM_LLM_URL}/api/v1/pipeline/${pipelineId}`);
-      if (res.ok) {
-        const data = await res.json();
-        setPipeline(prev => {
-          const pollEventsHaveFailure = (data.events || []).some(
-            (e: any) => e.status?.toLowerCase().includes('fail') || e.status === 'error'
-          );
-          const pollDirectFailure =
-            data.simulation_status === 'failed' ||
-            (data.message?.toLowerCase() || '').includes('simulation failed');
-          const pollIsFailure =
-            prev.status === 'failed' ||
-            pollDirectFailure ||
-            (pollEventsHaveFailure && data.status === 'completed');
-          const nextStatus: PipelineStatus = pollIsFailure
-            ? 'failed'
-            : (data.status ? data.status as PipelineStatus : prev.status);
-          return {
-            ...prev,
-            status: nextStatus,
-            progress: data.progress != null ? data.progress : prev.progress,
-            currentStep: pollIsFailure ? STATUS_LABELS['failed'] : (STATUS_LABELS[data.status] || prev.currentStep),
-            parsedRequest: data.parsed_request || prev.parsedRequest,
-            simulationId: data.simulation_id || prev.simulationId,
-            simulationName: data.simulation_name || prev.simulationName,
-            viewerUrl: data.viewer_url || prev.viewerUrl,
-            sessionId: data.visualization_session_id || prev.sessionId,
-            events: data.events || prev.events,
-            error: data.error || prev.error,
-            report: data.report || prev.report,
-            inputFileContent: data.input_file_content ?? prev.inputFileContent,
-          };
-        });
-        return data.status;
-      }
-    } catch {}
-    return null;
-  }, []);
-
-  // Fallback: start pipeline without streaming, then poll
-  const startPipelineFallback = useCallback(async (prompt: string) => {
-    setIsLoading(true);
-    setError(null);
-    setPipeline(prev => ({
-      ...prev,
-      pipelineId: null,
-      status: 'pending',
-      progress: 0,
-      currentStep: STATUS_LABELS.pending,
-      parsedRequest: null,
-      simulationId: null,
-      simulationName: null,
-      viewerUrl: null,
-      sessionId: null,
-      events: [],
-      error: null,
-      report: null,
-      fieldsAvailable: [],
-      totalTimesteps: 0,
-      currentFrame: null,
-      currentFrameTimestep: 0,
-      inputFileContent: null,
-    }));
-
-    try {
-      const response = await fetch(`${PFM_LLM_URL}/api/v1/pipeline/start`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          prompt,
-          auto_visualize: true,
-          wait_for_completion: false,
-        }),
-      });
-
-      if (!response.ok) throw new Error(`서버 오류: ${response.status}`);
-      const result = await response.json();
-      const pipelineId = result.pipeline_id;
-
-      setPipeline(prev => ({ ...prev, pipelineId, status: 'parsing' }));
-
-      // Poll every 3 seconds
-      const interval = setInterval(async () => {
-        const status = await pollPipelineStatus(pipelineId);
-        if (status === 'ready' || status === 'completed' || status === 'failed' || status === 'cancelled') {
-          clearInterval(interval);
-          setIsLoading(false);
-        }
-      }, 3000);
-
-    } catch (err: any) {
-      setError(err.message);
-      setPipeline(prev => ({ ...prev, status: 'failed', error: err.message }));
-      appendAssistantMessage(`요청을 처리하지 못했습니다.\n${err.message}`);
-      setIsLoading(false);
-    }
-  }, [appendAssistantMessage, pollPipelineStatus]);
-
-  // Continue pipeline after clarification response
-  const continuePipeline = async (conversationId: string, userResponse: string) => {
-    setIsLoading(true);
-    setError(null);
-    setAwaitingClarification(false);
-    setPipeline(prev => ({
-      ...prev,
-      status: 'parsing',
-      currentStep: 'AI가 추가 정보를 반영하여 분석 중...',
-      clarificationQuestions: [],
-    }));
-
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
-
-    try {
-      const response = await fetch(`${PFM_LLM_URL}/api/v1/pipeline/continue/stream`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          conversation_id: conversationId,
-          user_response: userResponse,
-        }),
-        signal: controller.signal,
-      });
-
-      if (!response.ok) {
-        const errText = await response.text().catch(() => '');
-        throw new Error(`서버 오류 (${response.status}): ${errText || response.statusText}`);
-      }
-
-      const reader = response.body?.getReader();
-      if (!reader) throw new Error('스트리밍을 시작할 수 없습니다.');
-
-      const decoder = new TextDecoder();
-      let buffer = '';
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop() || '';
-
-        for (const line of lines) {
-          const trimmed = line.trim();
-          if (!trimmed || !trimmed.startsWith('data: ')) continue;
-
-          const data = trimmed.slice(6);
-          if (data === '[DONE]') break;
-
-          try {
-            const update = JSON.parse(data);
-
-            // Handle another clarification request
-            if (update.status === 'needs_clarification') {
-              setPipeline(prev => ({
-                ...prev,
-                status: 'needs_clarification',
-                conversationId: update.conversation_id || prev.conversationId,
-                clarificationQuestions: update.clarification_questions || [],
-                parsedRequest: update.partial_parsed || prev.parsedRequest,
-                currentStep: '추가 정보가 필요합니다',
-              }));
-              appendAssistantMessage(
-                `추가 정보가 필요합니다.\n${(update.clarification_questions || []).map((q: string, i: number) => `${i + 1}. ${q}`).join('\n')}`
-              );
-              setAwaitingClarification(true);
-              setIsLoading(false);
-              return;
-            }
-
-            // Normal pipeline update (same logic as startPipeline)
-            setPipeline(prev => {
-              const eventsHaveFailure = (update.events || []).some(
-                (e: any) => e.status?.toLowerCase().includes('fail') || e.status === 'error'
-              );
-              const directFailureSignal =
-                update.simulation_status === 'failed' ||
-                (update.message?.toLowerCase() || '').includes('simulation failed') ||
-                (update.message?.toLowerCase() || '').includes('process terminated');
-              const isFailure =
-                prev.status === 'failed' ||
-                directFailureSignal ||
-                (eventsHaveFailure && update.status === 'completed');
-              const nextStatus: PipelineStatus = isFailure
-                ? 'failed'
-                : (update.status ? update.status as PipelineStatus : prev.status);
-              return {
-                ...prev,
-                pipelineId: update.pipeline_id || prev.pipelineId,
-                status: nextStatus,
-                progress: update.progress != null ? update.progress : prev.progress,
-                currentStep: isFailure ? STATUS_LABELS['failed'] : (STATUS_LABELS[update.status] || update.message || prev.currentStep),
-                parsedRequest: update.parsed_request || prev.parsedRequest,
-                simulationId: update.simulation_id || prev.simulationId,
-                simulationName: update.simulation_name || prev.simulationName,
-                viewerUrl: update.viewer_url || prev.viewerUrl,
-                sessionId: update.visualization_session_id || prev.sessionId,
-                events: update.events || prev.events,
-                error: update.error || prev.error,
-                report: update.report || prev.report,
-                fieldsAvailable: update.fields_available || prev.fieldsAvailable,
-                totalTimesteps: update.total_timesteps || prev.totalTimesteps,
-                inputFileContent: update.input_file_content ?? prev.inputFileContent,
-              };
-            });
-          } catch {
-            // Skip malformed SSE
-          }
-        }
-      }
-    } catch (err: any) {
-      if (err.name === 'AbortError') {
-        setPipeline(prev => ({ ...prev, status: 'cancelled', currentStep: '사용자에 의해 취소됨' }));
-        appendAssistantMessage('시뮬레이션 요청이 사용자에 의해 중단되었습니다.');
-      } else {
-        const errorMsg = err.message || '파이프라인 실행 중 오류가 발생했습니다.';
-        setError(errorMsg);
-        setPipeline(prev => ({ ...prev, status: 'failed', error: errorMsg, currentStep: errorMsg }));
-        appendAssistantMessage(`요청을 처리하지 못했습니다.\n${errorMsg}`);
-      }
-    } finally {
-      setIsLoading(false);
-      abortControllerRef.current = null;
-    }
-  };
-
+  // ---------- Main workflow: send message ----------
   const sendMessage = async (messageContent?: string) => {
     const content = messageContent || input.trim();
     if (!content || isLoading) return;
@@ -887,20 +593,143 @@ export function Simulation2Page() {
     lastAssistantNoteRef.current = null;
     setMessages(prev => [...prev, { role: 'user', content, timestamp: new Date() }]);
     setInput('');
+    setIsLoading(true);
+    setError(null);
 
-    // If awaiting clarification, continue the conversation
-    if (awaitingClarification && pipeline.conversationId) {
-      await continuePipeline(pipeline.conversationId, content);
-      return;
-    }
+    // Reset completion guard
+    reportedReadyRef.current = null;
 
-    // Try streaming first, fall back to polling
     try {
-      await startPipeline(content);
-    } catch {
-      await startPipelineFallback(content);
+      let sessionId = workflow.chatSessionId;
+
+      // Step 1: Create chat session if needed
+      if (!sessionId) {
+        const title = content.slice(0, 200);
+        setWorkflow(prev => ({
+          ...prev,
+          stage: 'chatting',
+          currentStep: '대화 세션 생성 중...',
+          error: null,
+          events: [],
+        }));
+
+        const sessionData = await apiRequest('/api/v1/chat-sessions', {
+          method: 'POST',
+          body: JSON.stringify({ title }),
+        }, authToken);
+
+        sessionId = sessionData.sessionId;
+        setWorkflow(prev => ({ ...prev, chatSessionId: sessionId }));
+      }
+
+      // Step 2: Send message → get LLM response + simulation draft
+      setWorkflow(prev => ({ ...prev, stage: 'chatting', currentStep: STATUS_LABELS.chatting }));
+
+      const msgData = await apiRequest(`/api/v1/chat-sessions/${sessionId}/messages`, {
+        method: 'POST',
+        body: JSON.stringify({ content }),
+      }, authToken);
+
+      // Show assistant response
+      if (msgData.assistantMessage?.content) {
+        appendAssistantMessage(msgData.assistantMessage.content);
+      }
+
+      // Update simulation info
+      if (msgData.simulationDraft) {
+        const simId = msgData.simulationDraft.simulationId;
+        setWorkflow(prev => ({
+          ...prev,
+          simulationId: simId,
+          simulationStatus: msgData.simulationDraft.status,
+        }));
+
+        // Step 3: Fetch simulation details to check if executable
+        const simDetail = await apiRequest(`/api/v1/simulations/${simId}`, {}, authToken);
+
+        setWorkflow(prev => ({
+          ...prev,
+          simulationTitle: simDetail.title,
+          simulationStatus: simDetail.status,
+          simulationType: simDetail.simulationType,
+          alloySystem: simDetail.alloySystem,
+          composition: simDetail.composition,
+          parameters: simDetail.parameters || {},
+          isExecutable: simDetail.isExecutable,
+          missingFields: simDetail.missingFields || [],
+          stage: simDetail.isExecutable ? 'draft' : 'chatting',
+          currentStep: simDetail.isExecutable
+            ? '파라미터가 준비되었습니다. 실행하려면 메시지를 보내거나 아래에서 확인하세요.'
+            : `추가 정보가 필요합니다: ${(simDetail.missingFields || []).join(', ')}`,
+        }));
+
+        // Auto-submit if executable
+        if (simDetail.isExecutable) {
+          await submitJob(simId);
+          return; // polling will handle the rest
+        }
+      }
+
+      setIsLoading(false);
+    } catch (err: any) {
+      const errorMsg = err.message || '요청 처리 중 오류가 발생했습니다.';
+      setError(errorMsg);
+      setWorkflow(prev => ({ ...prev, stage: 'failed', error: errorMsg, currentStep: STATUS_LABELS.failed }));
+      appendAssistantMessage(`요청을 처리하지 못했습니다.\n${errorMsg}`);
+      if (errorMsg.includes('Failed to fetch') || errorMsg.includes('NetworkError')) {
+        setServerStatus('offline');
+      }
+      setIsLoading(false);
     }
   };
+
+  // ---------- Update simulation parameters and re-submit ----------
+  const updateAndSubmit = useCallback(async (params: EditableParams) => {
+    if (!workflow.simulationId) return;
+    setIsLoading(true);
+    setError(null);
+
+    try {
+      const patchBody: Record<string, any> = {
+        parameters: {
+          simulationType: params.simulationType || undefined,
+          alloySystem: params.alloySystem || undefined,
+          composition: params.composition,
+          coolingRate: params.coolingRate,
+          dimension: params.dimension,
+          gridSize: params.gridSize,
+        },
+      };
+
+      const simDetail = await apiRequest(`/api/v1/simulations/${workflow.simulationId}`, {
+        method: 'PATCH',
+        body: JSON.stringify(patchBody),
+      }, authToken);
+
+      setWorkflow(prev => ({
+        ...prev,
+        simulationStatus: simDetail.status,
+        simulationType: simDetail.simulationType,
+        alloySystem: simDetail.alloySystem,
+        composition: simDetail.composition,
+        parameters: simDetail.parameters || {},
+        isExecutable: simDetail.isExecutable,
+        missingFields: simDetail.missingFields || [],
+        inputFileContent: null,
+      }));
+
+      if (simDetail.isExecutable) {
+        await submitJob(workflow.simulationId);
+      } else {
+        appendAssistantMessage(`누락된 필드가 있습니다: ${(simDetail.missingFields || []).join(', ')}`);
+        setIsLoading(false);
+      }
+    } catch (err: any) {
+      setError(err.message);
+      setWorkflow(prev => ({ ...prev, stage: 'failed', error: err.message }));
+      setIsLoading(false);
+    }
+  }, [workflow.simulationId, authToken, submitJob, appendAssistantMessage]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -909,13 +738,12 @@ export function Simulation2Page() {
     }
   };
 
-  const trameUrl = pipeline.viewerUrl ? getTrameUrl(pipeline.viewerUrl) : null;
-  const isPipelineActive = pipeline.status !== 'idle';
-  const isVisualizationReady = pipeline.status === 'ready' && trameUrl;
-  const hasLiveVisualization = trameUrl && ['running', 'queued', 'completed', 'visualizing'].includes(pipeline.status);
-  const hasRealtimeFrame = pipeline.currentFrame && ['running', 'queued'].includes(pipeline.status);
-  const showVisualization = isVisualizationReady || hasLiveVisualization || hasRealtimeFrame;
+  // ---------- Derived state ----------
+  const isWorkflowActive = workflow.stage !== 'idle';
+  const isVisualizationReady = workflow.stage === 'ready' && workflow.viewerUrl;
+  const showVisualization = !!workflow.viewerUrl && ['ready', 'visualizing'].includes(workflow.stage);
 
+  // ---------- Render ----------
   return (
     <div className="container py-4 md:py-8 px-4 max-w-7xl">
       <header className="text-center mb-6 md:mb-8">
@@ -977,9 +805,9 @@ export function Simulation2Page() {
                    '확인 중...'}
                 </span>
               </div>
-              {pipeline.simulationId && (
+              {workflow.simulationId && (
                 <div className="text-xs text-muted-foreground">
-                  Simulation: {pipeline.simulationName || pipeline.simulationId}
+                  Simulation: {workflow.simulationTitle || workflow.simulationId}
                 </div>
               )}
             </CardContent>
@@ -1001,34 +829,53 @@ export function Simulation2Page() {
                     <Pencil className={`h-3 w-3 ${isEditing ? 'text-primary' : ''}`} />
                   </Button>
                 </CardTitle>
+                {workflow.missingFields.length > 0 && (
+                  <p className="text-[10px] text-amber-500">
+                    누락: {workflow.missingFields.join(', ')}
+                  </p>
+                )}
               </CardHeader>
               <CardContent className="space-y-2 pt-0">
                 {isEditing ? (
                   <>
-                    {/* Editable form */}
                     <div className="space-y-2">
                       <div>
                         <Label className="text-[10px] text-muted-foreground">합금계</Label>
                         <Input
                           className="h-7 text-xs"
-                          value={editableParams.alloy_system}
-                          onChange={(e) => setEditableParams({ ...editableParams, alloy_system: e.target.value })}
+                          value={editableParams.alloySystem}
+                          onChange={(e) => setEditableParams({ ...editableParams, alloySystem: e.target.value })}
                         />
                       </div>
 
                       <div>
-                        <Label className="text-[10px] text-muted-foreground">조성 (wt%)</Label>
-                        {Object.entries(editableParams.composition).map(([el, wt]) => (
+                        <Label className="text-[10px] text-muted-foreground">용매 (Solvent)</Label>
+                        <Input
+                          className="h-7 text-xs"
+                          value={editableParams.composition.solvent}
+                          onChange={(e) => setEditableParams({
+                            ...editableParams,
+                            composition: { ...editableParams.composition, solvent: e.target.value.toUpperCase() },
+                          })}
+                        />
+                      </div>
+
+                      <div>
+                        <Label className="text-[10px] text-muted-foreground">용질 조성 (Solutes)</Label>
+                        {Object.entries(editableParams.composition.solutes).map(([el, wt]) => (
                           <div key={el} className="flex items-center gap-1 mt-1">
                             <Input
                               className="h-7 text-xs w-16"
                               value={el}
                               onChange={(e) => {
-                                const newComp = { ...editableParams.composition };
-                                const val = newComp[el];
-                                delete newComp[el];
-                                newComp[e.target.value.toUpperCase()] = val;
-                                setEditableParams({ ...editableParams, composition: newComp });
+                                const newSolutes = { ...editableParams.composition.solutes };
+                                const val = newSolutes[el];
+                                delete newSolutes[el];
+                                newSolutes[e.target.value.toUpperCase()] = val;
+                                setEditableParams({
+                                  ...editableParams,
+                                  composition: { ...editableParams.composition, solutes: newSolutes },
+                                });
                               }}
                             />
                             <Input
@@ -1037,9 +884,12 @@ export function Simulation2Page() {
                               step="0.01"
                               value={wt}
                               onChange={(e) => {
-                                const newComp = { ...editableParams.composition };
-                                newComp[el] = parseFloat(e.target.value) || 0;
-                                setEditableParams({ ...editableParams, composition: newComp });
+                                const newSolutes = { ...editableParams.composition.solutes };
+                                newSolutes[el] = parseFloat(e.target.value) || 0;
+                                setEditableParams({
+                                  ...editableParams,
+                                  composition: { ...editableParams.composition, solutes: newSolutes },
+                                });
                               }}
                             />
                             <Button
@@ -1047,9 +897,12 @@ export function Simulation2Page() {
                               size="icon"
                               className="h-6 w-6 flex-shrink-0"
                               onClick={() => {
-                                const newComp = { ...editableParams.composition };
-                                delete newComp[el];
-                                setEditableParams({ ...editableParams, composition: newComp });
+                                const newSolutes = { ...editableParams.composition.solutes };
+                                delete newSolutes[el];
+                                setEditableParams({
+                                  ...editableParams,
+                                  composition: { ...editableParams.composition, solutes: newSolutes },
+                                });
                               }}
                             >
                               <Trash2 className="h-3 w-3 text-muted-foreground" />
@@ -1061,8 +914,11 @@ export function Simulation2Page() {
                           size="sm"
                           className="h-6 text-[10px] mt-1 w-full"
                           onClick={() => {
-                            const newComp = { ...editableParams.composition, NEW: 0 };
-                            setEditableParams({ ...editableParams, composition: newComp });
+                            const newSolutes = { ...editableParams.composition.solutes, NEW: 0 };
+                            setEditableParams({
+                              ...editableParams,
+                              composition: { ...editableParams.composition, solutes: newSolutes },
+                            });
                           }}
                         >
                           <Plus className="h-3 w-3 mr-1" /> 원소 추가
@@ -1075,18 +931,20 @@ export function Simulation2Page() {
                           <Input
                             className="h-7 text-xs"
                             type="number"
-                            value={editableParams.cooling_rate}
-                            onChange={(e) => setEditableParams({ ...editableParams, cooling_rate: parseFloat(e.target.value) || 0 })}
+                            value={editableParams.coolingRate}
+                            onChange={(e) => setEditableParams({ ...editableParams, coolingRate: parseFloat(e.target.value) || 0 })}
                           />
                         </div>
                         <div>
-                          <Label className="text-[10px] text-muted-foreground">온도구배 (K/m)</Label>
-                          <Input
-                            className="h-7 text-xs"
-                            type="number"
-                            value={editableParams.temperature_gradient}
-                            onChange={(e) => setEditableParams({ ...editableParams, temperature_gradient: parseFloat(e.target.value) || 0 })}
-                          />
+                          <Label className="text-[10px] text-muted-foreground">차원</Label>
+                          <select
+                            value={editableParams.dimension}
+                            onChange={(e) => setEditableParams({ ...editableParams, dimension: e.target.value })}
+                            className="w-full h-7 text-xs border rounded px-2 bg-background"
+                          >
+                            <option value="2D">2D</option>
+                            <option value="3D">3D</option>
+                          </select>
                         </div>
                       </div>
 
@@ -1098,57 +956,30 @@ export function Simulation2Page() {
                               key={i}
                               className="h-7 text-xs"
                               type="number"
-                              value={editableParams.grid_size[i]}
+                              value={editableParams.gridSize[i]}
                               onChange={(e) => {
-                                const newGrid = [...editableParams.grid_size] as [number, number, number];
+                                const newGrid = [...editableParams.gridSize] as [number, number, number];
                                 newGrid[i] = parseInt(e.target.value) || 0;
-                                setEditableParams({ ...editableParams, grid_size: newGrid });
+                                setEditableParams({ ...editableParams, gridSize: newGrid });
                               }}
                             />
                           ))}
                         </div>
                       </div>
-
-                      <div>
-                        <Label className="text-[10px] text-muted-foreground">MPI 프로세스</Label>
-                        <Input
-                          className="h-7 text-xs"
-                          type="number"
-                          value={editableParams.mpi_processes}
-                          onChange={(e) => setEditableParams({ ...editableParams, mpi_processes: parseInt(e.target.value) || 1 })}
-                        />
-                      </div>
                     </div>
 
-                    {/* Re-submit button */}
                     <Button
                       size="sm"
                       className="w-full h-8 text-xs mt-2"
+                      disabled={isLoading}
                       onClick={async () => {
-                        const prompt = paramsToPrompt(editableParams);
                         setIsEditing(false);
-
-                        // Stop current simulation if running
                         if (isLoading) {
-                          if (pipeline.simulationId) {
-                            fetch(`${PFM_LLM_URL}/api/v1/simulation/${pipeline.simulationId}/stop`, {
-                              method: 'POST',
-                            }).catch(() => {});
-                          }
-                          stopPipeline();
-                          setIsLoading(false);
-                          // Brief wait to let previous SSE cleanup finish
+                          await stopWorkflow();
                           await new Promise(r => setTimeout(r, 100));
                         }
-
-                        // Add user message and start new pipeline directly
                         lastAssistantNoteRef.current = null;
-                        setMessages(prev => [...prev, { role: 'user', content: prompt, timestamp: new Date() }]);
-                        try {
-                          await startPipeline(prompt);
-                        } catch {
-                          await startPipelineFallback(prompt);
-                        }
+                        await updateAndSubmit(editableParams);
                       }}
                     >
                       <RotateCcw className="h-3 w-3 mr-1.5" />
@@ -1157,28 +988,29 @@ export function Simulation2Page() {
                   </>
                 ) : (
                   <>
-                    {/* Read-only view */}
-                    {editableParams.alloy_system && (
-                      <div className="text-xs"><span className="font-medium">합금계:</span> {editableParams.alloy_system}</div>
+                    {editableParams.alloySystem && (
+                      <div className="text-xs"><span className="font-medium">합금계:</span> {editableParams.alloySystem}</div>
                     )}
-                    {Object.keys(editableParams.composition).length > 0 && (
+                    {Object.keys(editableParams.composition.solutes).length > 0 && (
                       <div className="text-xs">
                         <span className="font-medium">조성:</span>{' '}
-                        {Object.entries(editableParams.composition).map(([el, wt]) => (
+                        {editableParams.composition.solvent && (
+                          <span className="inline-block bg-muted rounded px-1.5 py-0.5 mr-1 mt-0.5">
+                            {editableParams.composition.solvent} (solvent)
+                          </span>
+                        )}
+                        {Object.entries(editableParams.composition.solutes).map(([el, wt]) => (
                           <span key={el} className="inline-block bg-muted rounded px-1.5 py-0.5 mr-1 mt-0.5">
-                            {el}: {typeof wt === 'number' && wt < 1 ? (wt * 100).toFixed(1) : wt}%
+                            {el}: {wt < 1 ? (wt * 100).toFixed(1) : wt}%
                           </span>
                         ))}
                       </div>
                     )}
-                    {editableParams.cooling_rate !== 0 && (
-                      <div className="text-xs"><span className="font-medium">냉각속도:</span> {editableParams.cooling_rate} K/s</div>
+                    {editableParams.coolingRate !== 0 && (
+                      <div className="text-xs"><span className="font-medium">냉각속도:</span> {editableParams.coolingRate} K/s</div>
                     )}
-                    {editableParams.temperature_gradient !== 0 && (
-                      <div className="text-xs"><span className="font-medium">온도구배:</span> {editableParams.temperature_gradient} K/m</div>
-                    )}
-                    <div className="text-xs"><span className="font-medium">격자:</span> {editableParams.grid_size.join(' x ')}</div>
-                    <div className="text-xs"><span className="font-medium">MPI:</span> {editableParams.mpi_processes} 프로세스</div>
+                    <div className="text-xs"><span className="font-medium">격자:</span> {editableParams.gridSize.join(' x ')}</div>
+                    <div className="text-xs"><span className="font-medium">차원:</span> {editableParams.dimension}</div>
                   </>
                 )}
               </CardContent>
@@ -1186,7 +1018,7 @@ export function Simulation2Page() {
           )}
 
           {/* Generated Input File */}
-          {pipeline.inputFileContent && (
+          {workflow.inputFileContent && (
             <Card>
               <CardHeader className="cursor-pointer pb-2" onClick={() => setShowInputFile(!showInputFile)}>
                 <CardTitle className="text-sm flex items-center justify-between">
@@ -1202,7 +1034,7 @@ export function Simulation2Page() {
                       className="h-6 w-6"
                       onClick={(e) => {
                         e.stopPropagation();
-                        const content = isEditingInputFile ? editedInputFileContent : (pipeline.inputFileContent || '');
+                        const content = isEditingInputFile ? editedInputFileContent : (workflow.inputFileContent || '');
                         const blob = new Blob([content], { type: 'text/plain' });
                         const url = URL.createObjectURL(blob);
                         const a = document.createElement('a');
@@ -1221,7 +1053,7 @@ export function Simulation2Page() {
                       className="h-6 w-6"
                       onClick={(e) => {
                         e.stopPropagation();
-                        const content = isEditingInputFile ? editedInputFileContent : (pipeline.inputFileContent || '');
+                        const content = isEditingInputFile ? editedInputFileContent : (workflow.inputFileContent || '');
                         navigator.clipboard.writeText(content);
                       }}
                       title="클립보드에 복사"
@@ -1235,7 +1067,7 @@ export function Simulation2Page() {
                       onClick={(e) => {
                         e.stopPropagation();
                         if (!isEditingInputFile) {
-                          setEditedInputFileContent(pipeline.inputFileContent || '');
+                          setEditedInputFileContent(workflow.inputFileContent || '');
                           setIsEditingInputFile(true);
                           setShowInputFile(true);
                         } else {
@@ -1276,7 +1108,7 @@ export function Simulation2Page() {
                           size="sm"
                           className="h-7 text-xs"
                           onClick={() => {
-                            setPipeline(prev => ({ ...prev, inputFileContent: editedInputFileContent }));
+                            setWorkflow(prev => ({ ...prev, inputFileContent: editedInputFileContent }));
                             setIsEditingInputFile(false);
                           }}
                         >
@@ -1286,50 +1118,49 @@ export function Simulation2Page() {
                     </>
                   ) : (
                     <pre className="text-[9px] leading-tight bg-muted/50 rounded p-2 overflow-auto max-h-[400px] whitespace-pre font-mono">
-                      {pipeline.inputFileContent}
+                      {workflow.inputFileContent}
                     </pre>
                   )}
                 </CardContent>
               )}
             </Card>
           )}
-
         </div>
 
         {/* Main area */}
         <div className="lg:col-span-3 space-y-3 md:space-y-4">
-          {/* Pipeline progress card */}
-          {isPipelineActive && (
+          {/* Workflow progress card */}
+          {isWorkflowActive && (
             <Card>
               <CardContent className="py-3 md:py-4">
                 <div className="flex items-center justify-between mb-3">
-                  <span className="text-xs md:text-sm font-medium">{pipeline.currentStep}</span>
+                  <span className="text-xs md:text-sm font-medium">{workflow.currentStep}</span>
                   {isLoading && (
-                    <Button variant="ghost" size="sm" onClick={stopPipeline} className="h-8">
+                    <Button variant="ghost" size="sm" onClick={stopWorkflow} className="h-8">
                       <StopCircle className="h-3 w-3 md:h-4 md:w-4 mr-1" />
                       중단
                     </Button>
                   )}
                 </div>
 
-                {/* Stage stepper - horizontal scroll on mobile */}
+                {/* Stage stepper */}
                 <div className="overflow-x-auto -mx-2 px-2 mb-3">
                   <div className="flex items-center gap-1 min-w-max md:min-w-0">
-                    {PIPELINE_STAGES.map((stage, idx) => (
+                    {WORKFLOW_STAGES.map((stage, idx) => (
                       <React.Fragment key={stage.key}>
                         <div className="flex items-center gap-1.5">
-                          <StageIcon stage={stage} currentStatus={pipeline.status} />
+                          <StageIcon stage={stage} currentStage={workflow.stage} />
                           <span className={`text-[10px] md:text-xs whitespace-nowrap ${
-                            getStageIndex(pipeline.status) >= idx
+                            getStageIndex(workflow.stage) >= idx
                               ? 'text-foreground font-medium'
                               : 'text-muted-foreground/50'
                           }`}>
                             {stage.label}
                           </span>
                         </div>
-                        {idx < PIPELINE_STAGES.length - 1 && (
+                        {idx < WORKFLOW_STAGES.length - 1 && (
                           <div className={`flex-1 h-px mx-1 min-w-[20px] md:min-w-0 ${
-                            getStageIndex(pipeline.status) > idx ? 'bg-green-500' : 'bg-muted'
+                            getStageIndex(workflow.stage) > idx ? 'bg-green-500' : 'bg-muted'
                           }`} />
                         )}
                       </React.Fragment>
@@ -1338,29 +1169,29 @@ export function Simulation2Page() {
                 </div>
 
                 {/* Progress bar for running stage */}
-                {(pipeline.status === 'running' || pipeline.status === 'queued') && (
+                {(workflow.stage === 'running' || workflow.stage === 'queued') && (
                   <div className="space-y-1">
-                    <Progress value={pipeline.progress * 100} className="h-2" />
+                    <Progress value={workflow.progress * 100} className="h-2" />
                     <div className="flex justify-between text-xs text-muted-foreground">
                       <span>시뮬레이션 진행률</span>
-                      <span>{Math.round(pipeline.progress * 100)}%</span>
+                      <span>{Math.round(workflow.progress * 100)}%</span>
                     </div>
                   </div>
                 )}
 
                 {/* Error display */}
-                {(pipeline.status === 'failed' || (pipeline.status === 'completed' && pipeline.error)) && pipeline.error && (
+                {workflow.stage === 'failed' && workflow.error && (
                   <Alert variant="destructive" className="mt-2">
                     <AlertCircle className="h-4 w-4" />
-                    <AlertTitle>파이프라인 오류</AlertTitle>
-                    <AlertDescription className="text-xs">{pipeline.error}</AlertDescription>
+                    <AlertTitle>오류</AlertTitle>
+                    <AlertDescription className="text-xs">{workflow.error}</AlertDescription>
                   </Alert>
                 )}
               </CardContent>
             </Card>
           )}
 
-          {/* Trame Visualization */}
+          {/* Visualization */}
           {showVisualization && (
             <Card className={trameFullscreen ? 'fixed inset-2 md:inset-4 z-50' : ''}>
               <CardHeader className="py-2 md:py-3 border-b flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
@@ -1368,27 +1199,20 @@ export function Simulation2Page() {
                   <Eye className="h-3 w-3 md:h-4 md:w-4 text-primary" />
                   <span className="hidden sm:inline">PFM 시뮬레이션 결과 (ParaView Trame)</span>
                   <span className="sm:hidden">시뮬레이션 결과</span>
-                  {isLiveStreaming && (
-                    <span className="inline-flex items-center gap-1 px-1.5 md:px-2 py-0.5 rounded-full bg-red-500 text-white text-[9px] md:text-[10px] font-semibold">
-                      <div className="h-1 w-1 md:h-1.5 md:w-1.5 rounded-full bg-white animate-pulse" />
-                      LIVE
-                    </span>
-                  )}
                 </CardTitle>
                 <div className="flex items-center gap-1.5 md:gap-2 w-full sm:w-auto">
-                  {/* Visualization controls */}
-                  {pipeline.fieldsAvailable.length > 0 && (
+                  {workflow.fieldsAvailable.length > 0 && (
                     <div className="flex items-center gap-1">
                       <Layers className="h-3 w-3 text-muted-foreground hidden sm:block" />
                       <select
                         value={vizField}
                         onChange={(e) => {
                           setVizField(e.target.value);
-                          controlVisualization('field', e.target.value);
+                          controlVisualization({ field: e.target.value });
                         }}
                         className="text-[10px] md:text-xs border rounded px-2 py-1.5 md:py-1 bg-background flex-1 sm:flex-none min-h-[32px] md:min-h-0"
                       >
-                        {pipeline.fieldsAvailable.map(f => (
+                        {workflow.fieldsAvailable.map(f => (
                           <option key={f} value={f}>{f}</option>
                         ))}
                       </select>
@@ -1400,7 +1224,7 @@ export function Simulation2Page() {
                       value={vizColormap}
                       onChange={(e) => {
                         setVizColormap(e.target.value);
-                        controlVisualization('colormap', e.target.value);
+                        controlVisualization({ colormap: e.target.value });
                       }}
                       className="text-[10px] md:text-xs border rounded px-2 py-1.5 md:py-1 bg-background flex-1 sm:flex-none min-h-[32px] md:min-h-0"
                     >
@@ -1421,18 +1245,9 @@ export function Simulation2Page() {
                 </div>
               </CardHeader>
               <CardContent className="p-0">
-                {/* Real-time frame during simulation running */}
-                {hasRealtimeFrame && !isVisualizationReady ? (
-                  <div className={`w-full flex items-center justify-center bg-[#1a1a1a] ${trameFullscreen ? 'h-[calc(100vh-6rem)] md:h-[calc(100vh-8rem)]' : 'h-[300px] sm:h-[400px] md:h-[500px]'}`}>
-                    <img
-                      src={`data:image/png;base64,${pipeline.currentFrame}`}
-                      alt={`Simulation frame - timestep ${pipeline.currentFrameTimestep}`}
-                      className="max-w-full max-h-full object-contain"
-                    />
-                  </div>
-                ) : trameUrl ? (
+                {workflow.viewerUrl ? (
                   <iframe
-                    src={trameUrl}
+                    src={workflow.viewerUrl}
                     className={`w-full border-0 ${trameFullscreen ? 'h-[calc(100vh-6rem)] md:h-[calc(100vh-8rem)]' : 'h-[300px] sm:h-[400px] md:h-[500px]'}`}
                     allow="autoplay; fullscreen"
                     sandbox="allow-same-origin allow-scripts allow-popups allow-forms"
@@ -1446,33 +1261,26 @@ export function Simulation2Page() {
                   </div>
                 )}
                 {/* Timestep slider */}
-                {pipeline.totalTimesteps > 0 && (
+                {workflow.totalTimesteps > 0 && (
                   <div className="px-3 md:px-4 py-2 border-t space-y-1">
                     <div className="flex items-center gap-2 md:gap-3">
                       <Clock className="h-3 w-3 md:h-4 md:w-4 text-muted-foreground flex-shrink-0" />
                       <input
                         type="range"
                         min={0}
-                        max={pipeline.totalTimesteps}
-                        value={isLiveStreaming ? liveFrame : vizTimestep}
+                        max={workflow.totalTimesteps}
+                        value={vizTimestep}
                         onChange={(e) => {
                           const ts = parseInt(e.target.value);
                           setVizTimestep(ts);
-                          controlVisualization('timestep', ts);
+                          controlVisualization({ timestep: ts });
                         }}
                         className="flex-1 h-8 md:h-auto"
-                        disabled={isLiveStreaming}
                       />
                       <span className="text-[10px] md:text-xs text-muted-foreground w-16 md:w-20 text-right flex-shrink-0">
-                        {isLiveStreaming ? liveFrame : vizTimestep} / {pipeline.totalTimesteps}
+                        {vizTimestep} / {workflow.totalTimesteps}
                       </span>
                     </div>
-                    {isLiveStreaming && (
-                      <div className="text-[9px] md:text-[10px] text-muted-foreground flex items-center gap-1">
-                        <Loader2 className="h-2.5 w-2.5 md:h-3 md:w-3 animate-spin" />
-                        실시간 프레임 스트리밍 중... (자동 재생)
-                      </div>
-                    )}
                   </div>
                 )}
               </CardContent>
@@ -1490,7 +1298,7 @@ export function Simulation2Page() {
 
             <CardContent className="flex min-h-0 flex-1 flex-col p-0">
               <ScrollArea className="min-h-0 flex-1 p-3 md:p-4" ref={scrollAreaRef}>
-                {messages.length === 0 && !isPipelineActive ? (
+                {messages.length === 0 && !isWorkflowActive ? (
                   <div className="h-full flex items-center justify-center text-center text-muted-foreground px-4">
                     <div>
                       <Bot className="h-8 w-8 md:h-10 md:w-10 mx-auto mb-2 md:mb-3 opacity-50" />
@@ -1515,7 +1323,7 @@ export function Simulation2Page() {
                             ? 'max-w-[85%] bg-primary text-primary-foreground'
                             : 'max-w-[92%] border bg-muted'
                         }`}>
-                          <p className="break-words whitespace-pre-wrap text-xs md:text-sm">{msg.content}</p>
+                          <p className="break-words whitespace-pre-wrap text-xs md:text-sm">{typeof msg.content === 'string' ? msg.content : JSON.stringify(msg.content)}</p>
                           <span className="text-[9px] md:text-[10px] opacity-60 mt-1 block">
                             {msg.timestamp.toLocaleTimeString()}
                           </span>
@@ -1528,30 +1336,30 @@ export function Simulation2Page() {
                       </div>
                     ))}
 
-                    {/* Pipeline event log */}
-                    {pipeline.events.length > 0 && (
+                    {/* Job event log */}
+                    {workflow.events.length > 0 && (
                       <div className="flex gap-2 md:gap-3 justify-start">
                         <div className="h-6 w-6 md:h-7 md:w-7 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
                           <Bot className="h-3 w-3 md:h-3.5 md:w-3.5 text-primary" />
                         </div>
                         <div className="max-w-[85%] rounded-lg px-3 md:px-4 py-2 bg-muted">
                           <div className="space-y-1">
-                            {pipeline.events.slice(-5).map((evt, i) => {
-                              const isFailed = evt.status?.toLowerCase().includes('fail') || evt.status === 'error';
+                            {workflow.events.slice(-5).map((evt, i) => {
+                              const isFailed = evt.type?.toLowerCase().includes('fail');
                               return (
                                 <div key={i} className="text-[10px] md:text-xs text-muted-foreground flex items-center gap-1.5 md:gap-2">
                                   {isFailed
                                     ? <AlertCircle className="h-2.5 w-2.5 md:h-3 md:w-3 text-red-500 flex-shrink-0" />
                                     : <CheckCircle2 className="h-2.5 w-2.5 md:h-3 md:w-3 text-green-500 flex-shrink-0" />
                                   }
-                                  <span className={`break-words ${isFailed ? 'text-red-500' : ''}`}>{evt.message}</span>
+                                  <span className={`break-words ${isFailed ? 'text-red-500' : ''}`}>{typeof evt.message === 'string' ? evt.message : JSON.stringify(evt.message)}</span>
                                 </div>
                               );
                             })}
                             {isLoading && (
                               <div className="text-[10px] md:text-xs text-primary flex items-center gap-1.5 md:gap-2">
                                 <Loader2 className="h-2.5 w-2.5 md:h-3 md:w-3 animate-spin flex-shrink-0" />
-                                <span className="break-words">{pipeline.currentStep}</span>
+                                <span className="break-words">{workflow.currentStep}</span>
                               </div>
                             )}
                           </div>
@@ -1559,8 +1367,8 @@ export function Simulation2Page() {
                       </div>
                     )}
 
-                    {/* Clarification questions bubble */}
-                    {awaitingClarification && pipeline.clarificationQuestions.length > 0 && (
+                    {/* Missing fields notice */}
+                    {workflow.missingFields.length > 0 && workflow.stage === 'chatting' && (
                       <div className="flex gap-2 md:gap-3 justify-start">
                         <div className="h-6 w-6 md:h-7 md:w-7 rounded-full bg-amber-500/10 flex items-center justify-center flex-shrink-0">
                           <HelpCircle className="h-3 w-3 md:h-3.5 md:w-3.5 text-amber-500" />
@@ -1569,43 +1377,18 @@ export function Simulation2Page() {
                           <p className="text-[10px] md:text-xs font-medium text-amber-700 dark:text-amber-400 mb-2">
                             추가 정보가 필요합니다
                           </p>
-                          <ol className="list-decimal list-inside space-y-1">
-                            {pipeline.clarificationQuestions.map((q, i) => (
-                              <li key={i} className="text-[10px] md:text-xs text-amber-800 dark:text-amber-300">
-                                {q}
-                              </li>
-                            ))}
-                          </ol>
-
-                          {/* Partial parsed info */}
-                          {pipeline.parsedRequest && Object.keys(pipeline.parsedRequest).some(
-                            k => pipeline.parsedRequest![k] && pipeline.parsedRequest![k] !== ''
-                          ) && (
-                            <div className="mt-2 pt-2 border-t border-amber-200 dark:border-amber-700">
-                              <p className="text-[9px] md:text-[10px] text-amber-600 dark:text-amber-500 mb-1">현재까지 파악된 정보:</p>
-                              <div className="flex flex-wrap gap-1">
-                                {Object.entries(pipeline.parsedRequest!).map(([key, val]) => {
-                                  if (!val || val === '' || (typeof val === 'object' && Object.keys(val).length === 0)) return null;
-                                  const display = typeof val === 'object' ? JSON.stringify(val) : String(val);
-                                  return (
-                                    <span key={key} className="inline-flex text-[9px] md:text-[10px] bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 px-1.5 py-0.5 rounded">
-                                      {key}: {display}
-                                    </span>
-                                  );
-                                })}
-                              </div>
-                            </div>
-                          )}
-
+                          <p className="text-[10px] md:text-xs text-amber-800 dark:text-amber-300">
+                            누락된 필드: {workflow.missingFields.join(', ')}
+                          </p>
                           <p className="mt-2 text-[9px] md:text-[10px] text-amber-500 dark:text-amber-600">
-                            아래 입력창에 답변을 입력해주세요.
+                            아래 입력창에 추가 정보를 입력해주세요.
                           </p>
                         </div>
                       </div>
                     )}
 
-                    {/* Report summary */}
-                    {pipeline.report && pipeline.status === 'ready' && (
+                    {/* Completion */}
+                    {workflow.stage === 'ready' && (
                       <div className="flex gap-2 md:gap-3 justify-start">
                         <div className="h-6 w-6 md:h-7 md:w-7 rounded-full bg-green-500/10 flex items-center justify-center flex-shrink-0">
                           <CheckCircle2 className="h-3 w-3 md:h-3.5 md:w-3.5 text-green-500" />
@@ -1623,7 +1406,7 @@ export function Simulation2Page() {
               </ScrollArea>
 
               {/* Global error */}
-              {error && !pipeline.error && (
+              {error && !workflow.error && (
                 <div className="px-4 pb-2">
                   <Alert variant="destructive">
                     <AlertTitle>Error</AlertTitle>
@@ -1646,7 +1429,7 @@ export function Simulation2Page() {
                   />
                   {isLoading ? (
                     <Button
-                      onClick={stopPipeline}
+                      onClick={stopWorkflow}
                       variant="destructive"
                       size="icon"
                       className="h-[56px] w-[56px] md:h-[50px] md:w-[50px] flex-shrink-0"
@@ -1665,7 +1448,7 @@ export function Simulation2Page() {
                   )}
                 </div>
                 <p className="text-[9px] md:text-[10px] text-muted-foreground mt-1.5 text-center">
-                  Llama 3.1 70B + Lab Cluster PFM + ParaView Trame
+                  LLM + Lab Cluster PFM + ParaView Trame
                 </p>
               </div>
             </CardContent>

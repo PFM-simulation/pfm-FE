@@ -53,7 +53,7 @@ interface SimulationParams {
   coolRate: number;
   undercooling: number;
   tempGrad: number;
-  dimension: '2D' | '3D';
+  dimension: string;
   gridX: number;
   gridY: number;
   gridZ: number;
@@ -77,13 +77,21 @@ interface ParsedResponse {
   config: any;
 }
 
+type JobStatus = 'submitted' | 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
+
 // ============================================
 // CONSTANTS
 // ============================================
 
-const API_URL = typeof window !== 'undefined'
-  ? (process.env.NEXT_PUBLIC_PFM_LLM_URL || 'https://pfm.cmsl-kookmin.com')
-  : 'https://pfm.cmsl-kookmin.com';
+const API_URL = process.env.NEXT_PUBLIC_PFM_LLM_URL!;
+const PFM_AUTH_TOKEN = process.env.NEXT_PUBLIC_PFM_AUTH_TOKEN;
+
+function getAuthHeaders(token?: string): Record<string, string> {
+  const t = token || PFM_AUTH_TOKEN;
+  return t
+    ? { 'Content-Type': 'application/json', Authorization: `Bearer ${t}` }
+    : { 'Content-Type': 'application/json' };
+}
 
 const DEFAULT_PARAMS: SimulationParams = {
   alloyBase: 'AL',
@@ -227,63 +235,81 @@ function formatScientific(value: number) {
   return value.toLocaleString(undefined, { maximumFractionDigits: 4 });
 }
 
-async function sendChatMessage(message: string): Promise<string> {
-  const response = await fetch(`${API_URL}/router/chat`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      message,
-      session_id: null,
-      model: 'default',
-      max_tokens: 2048,
-      temperature: 0.7,
-    }),
+// ============================================
+// API FUNCTIONS (new spec)
+// ============================================
+
+async function apiRequest<T = any>(path: string, options: RequestInit = {}): Promise<T> {
+  const res = await fetch(`${API_URL}${path}`, {
+    ...options,
+    headers: { ...getAuthHeaders(), ...(options.headers || {}) },
   });
-
-  if (!response.ok) {
-    throw new Error(`Chat API failed: ${response.status}`);
+  if (!res.ok) {
+    const body = await res.text().catch(() => '');
+    let errorMsg = `API failed: ${res.status}`;
+    try {
+      const parsed = JSON.parse(body);
+      errorMsg = parsed?.error?.message || errorMsg;
+    } catch {
+      if (body) errorMsg += ` - ${body}`;
+    }
+    throw new Error(errorMsg);
   }
-
-  const data = await response.json();
-  return data.response || data.choices?.[0]?.message?.content || 'No response';
+  const contentType = res.headers.get('content-type') || '';
+  if (contentType.includes('application/json')) return res.json();
+  return undefined as unknown as T;
 }
 
-async function startSimulation(prompt: string): Promise<{ pipeline_id: string; simulation_id: string }> {
-  const response = await fetch(`${API_URL}/api/v1/pipeline/start`, {
+// POST /api/v1/chat-sessions — create chat session
+async function createChatSession(title: string) {
+  return apiRequest('/api/v1/chat-sessions', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      prompt,
-      auto_visualize: false,
-      wait_for_completion: false,
-    }),
+    body: JSON.stringify({ title }),
   });
-
-  if (!response.ok) {
-    throw new Error(`Simulation start failed: ${response.status}`);
-  }
-
-  return response.json();
 }
 
-async function getPipelineStatus(pipelineId: string): Promise<any> {
-  const response = await fetch(`${API_URL}/api/v1/pipeline/${pipelineId}`);
-
-  if (!response.ok) {
-    throw new Error(`Pipeline status failed: ${response.status}`);
-  }
-
-  return response.json();
+// POST /api/v1/chat-sessions/{sessionId}/messages — send message + get LLM response
+async function sendChatMessage(sessionId: string, content: string) {
+  return apiRequest(`/api/v1/chat-sessions/${sessionId}/messages`, {
+    method: 'POST',
+    body: JSON.stringify({ content }),
+  });
 }
 
-async function checkHealth(): Promise<{ status: string; timestamp: string }> {
-  const response = await fetch(`${API_URL}/api/v1/health`);
+// POST /api/v1/simulations/{simulationId}/jobs — submit job
+async function submitSimulationJob(simulationId: string) {
+  return apiRequest(`/api/v1/simulations/${simulationId}/jobs`, {
+    method: 'POST',
+    body: JSON.stringify({ autoVisualization: false }),
+  });
+}
 
-  if (!response.ok) {
-    throw new Error(`Health check failed: ${response.status}`);
+// GET /api/v1/jobs/{jobId} — poll job status
+async function getJobStatus(jobId: string): Promise<{
+  jobId: string;
+  simulationId: string;
+  status: JobStatus;
+  progress: number | null;
+  currentStep: string | null;
+  errorMessage: string | null;
+}> {
+  return apiRequest(`/api/v1/jobs/${jobId}`);
+}
+
+// POST /api/v1/jobs/{jobId}/cancel — cancel job
+async function cancelJob(jobId: string) {
+  return apiRequest(`/api/v1/jobs/${jobId}/cancel`, { method: 'POST' });
+}
+
+// GET /api/v1/auth/me — health/connectivity check
+async function checkHealth(): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_URL}/api/v1/auth/me`, { headers: getAuthHeaders() });
+    // 401 means server reachable (just not authenticated), 200 means fully online
+    return res.ok || res.status === 401;
+  } catch {
+    return false;
   }
-
-  return response.json();
 }
 
 // ============================================
@@ -297,6 +323,7 @@ export default function PFMSimulationPage() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [chatInput, setChatInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [chatSessionId, setChatSessionId] = useState<string | null>(null);
 
   // Parameter state
   const [params, setParams] = useState<SimulationParams>(DEFAULT_PARAMS);
@@ -307,7 +334,8 @@ export default function PFMSimulationPage() {
   const [simulationStatus, setSimulationStatus] = useState<'idle' | 'running' | 'completed' | 'error'>('idle');
   const [progress, setProgress] = useState(0);
   const [logs, setLogs] = useState<string[]>([]);
-  const [currentPipelineId, setCurrentPipelineId] = useState<string | null>(null);
+  const [currentJobId, setCurrentJobId] = useState<string | null>(null);
+  const [currentSimulationId, setCurrentSimulationId] = useState<string | null>(null);
   const [currentStep, setCurrentStep] = useState<string>('Initializing...');
   const [eta, setEta] = useState<string>('--:--');
 
@@ -318,11 +346,10 @@ export default function PFMSimulationPage() {
 
   // Settings state
   const [serverStatus, setServerStatus] = useState<'checking' | 'online' | 'offline'>('checking');
-  const [serverInfo, setServerInfo] = useState<any>(null);
 
   // Refs
   const chatScrollRef = useRef<HTMLDivElement>(null);
-  const pollIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // Effects
   useEffect(() => {
@@ -356,14 +383,8 @@ export default function PFMSimulationPage() {
   // Handlers
   const checkServerHealth = async () => {
     setServerStatus('checking');
-    try {
-      const health = await checkHealth();
-      setServerStatus('online');
-      setServerInfo(health);
-    } catch (error) {
-      setServerStatus('offline');
-      setServerInfo(null);
-    }
+    const online = await checkHealth();
+    setServerStatus(online ? 'online' : 'offline');
   };
 
   const handleSendMessage = async (message?: string) => {
@@ -381,18 +402,33 @@ export default function PFMSimulationPage() {
     setIsLoading(true);
 
     try {
-      const response = await sendChatMessage(messageToSend);
+      // Create chat session if needed
+      let sessionId = chatSessionId;
+      if (!sessionId) {
+        const session = await createChatSession(messageToSend.slice(0, 200));
+        sessionId = session.sessionId;
+        setChatSessionId(sessionId);
+      }
 
+      // Send message and get LLM response
+      const msgData = await sendChatMessage(sessionId!, messageToSend);
+
+      const responseText = msgData.assistantMessage?.content || 'No response';
       const assistantMessage: Message = {
         role: 'assistant',
-        content: response,
+        content: responseText,
         timestamp: new Date(),
       };
 
       setMessages((prev) => [...prev, assistantMessage]);
 
+      // Track simulation draft if created
+      if (msgData.simulationDraft) {
+        setCurrentSimulationId(msgData.simulationDraft.simulationId);
+      }
+
       // Parse response for auto-filled parameters
-      const parsed = parseLLMResponse(response);
+      const parsed = parseLLMResponse(responseText);
 
       if (parsed.autofilled.length > 0 && parsed.config) {
         setAutofilledParams(parsed.autofilled);
@@ -413,7 +449,6 @@ export default function PFMSimulationPage() {
 
   const handleConfirmAutoFill = () => {
     if (pendingConfig) {
-      // Apply config to params
       setParams((prev) => ({ ...prev, ...pendingConfig }));
     }
     setShowConfirmation(false);
@@ -446,78 +481,101 @@ export default function PFMSimulationPage() {
   };
 
   const handleRunSimulation = async () => {
-    const prompt = chatInput.trim() || `Run simulation with current parameters`;
-
     setSimulationStatus('running');
     setProgress(0);
-    setLogs(['Starting simulation pipeline...']);
+    setLogs(['Starting simulation...']);
     setCurrentStep('Initializing...');
 
     try {
-      const result = await startSimulation(prompt);
-      setCurrentPipelineId(result.pipeline_id);
-      setLogs((prev) => [...prev, `Pipeline started: ${result.pipeline_id}`]);
+      // Ensure we have a simulation to submit
+      let simId = currentSimulationId;
 
-      // Start polling
-      pollIntervalRef.current = setInterval(() => {
-        pollPipelineStatus(result.pipeline_id);
-      }, 2000);
+      if (!simId) {
+        // Create a chat session and send message to get simulation draft
+        const prompt = chatInput.trim() || `Run simulation with ${params.alloyBase}-${params.elements.map(e => `${e.weight}%${e.name}`).join('-')} ${params.dimension}`;
+
+        let sessionId = chatSessionId;
+        if (!sessionId) {
+          const session = await createChatSession(prompt.slice(0, 200));
+          sessionId = session.sessionId;
+          setChatSessionId(sessionId);
+        }
+
+        setLogs((prev) => [...prev, 'Creating simulation via chat session...']);
+        const msgData = await sendChatMessage(sessionId!, prompt);
+
+        if (msgData.simulationDraft) {
+          simId = msgData.simulationDraft.simulationId;
+          setCurrentSimulationId(simId);
+        } else {
+          throw new Error('시뮬레이션 초안이 생성되지 않았습니다. 채팅에서 먼저 시뮬레이션 요청을 보내세요.');
+        }
+      }
+
+      // Submit job
+      setLogs((prev) => [...prev, `Submitting job for simulation: ${simId}`]);
+      const jobData = await submitSimulationJob(simId!);
+      const jobId = jobData.jobId;
+      setCurrentJobId(jobId);
+      setLogs((prev) => [...prev, `Job submitted: ${jobId}`]);
+
+      // Start polling job status
+      pollIntervalRef.current = setInterval(async () => {
+        try {
+          const status = await getJobStatus(jobId);
+
+          if (status.progress !== undefined && status.progress !== null) {
+            setProgress(status.progress);
+          }
+
+          if (status.currentStep) {
+            setCurrentStep(status.currentStep);
+          }
+
+          // Check completion
+          if (status.status === 'completed') {
+            setSimulationStatus('completed');
+            setProgress(100);
+            setCurrentStep('Completed');
+            setLogs((prev) => [...prev, 'Simulation completed successfully']);
+            if (pollIntervalRef.current) {
+              clearInterval(pollIntervalRef.current);
+              pollIntervalRef.current = null;
+            }
+          } else if (status.status === 'failed' || status.status === 'cancelled') {
+            setSimulationStatus('error');
+            setLogs((prev) => [...prev, `Simulation ${status.status}: ${status.errorMessage || 'Unknown error'}`]);
+            if (pollIntervalRef.current) {
+              clearInterval(pollIntervalRef.current);
+              pollIntervalRef.current = null;
+            }
+          }
+        } catch (error) {
+          console.error('Polling error:', error);
+        }
+      }, 3000);
     } catch (error) {
       setSimulationStatus('error');
       setLogs((prev) => [...prev, `Error: ${error instanceof Error ? error.message : 'Unknown error'}`]);
     }
   };
 
-  const pollPipelineStatus = async (pipelineId: string) => {
-    try {
-      const status = await getPipelineStatus(pipelineId);
-
-      // Update progress
-      if (status.progress !== undefined) {
-        setProgress(status.progress);
-      }
-
-      // Update step
-      if (status.current_step) {
-        setCurrentStep(status.current_step);
-      }
-
-      // Update logs
-      if (status.logs && Array.isArray(status.logs)) {
-        setLogs(status.logs.slice(-8));
-      }
-
-      // Update ETA
-      if (status.eta) {
-        setEta(status.eta);
-      }
-
-      // Check completion
-      if (status.status === 'completed') {
-        setSimulationStatus('completed');
-        setProgress(100);
-        setCurrentStep('Completed');
-        if (pollIntervalRef.current) {
-          clearInterval(pollIntervalRef.current);
-          pollIntervalRef.current = null;
-        }
-      } else if (status.status === 'error' || status.status === 'failed') {
-        setSimulationStatus('error');
-        if (pollIntervalRef.current) {
-          clearInterval(pollIntervalRef.current);
-          pollIntervalRef.current = null;
-        }
-      }
-    } catch (error) {
-      console.error('Polling error:', error);
-    }
-  };
-
-  const handleStopSimulation = () => {
+  const handleStopSimulation = async () => {
     if (pollIntervalRef.current) {
       clearInterval(pollIntervalRef.current);
       pollIntervalRef.current = null;
     }
+
+    // Cancel job on server
+    if (currentJobId) {
+      try {
+        await cancelJob(currentJobId);
+        setLogs((prev) => [...prev, 'Job cancelled on server']);
+      } catch {
+        setLogs((prev) => [...prev, 'Failed to cancel job on server']);
+      }
+    }
+
     setSimulationStatus('idle');
     setProgress(0);
     setCurrentStep('Stopped');
@@ -961,7 +1019,7 @@ export default function PFMSimulationPage() {
                                 variant="ghost"
                                 className="text-red-400 hover:bg-red-950/30 hover:text-red-300"
                               >
-                                ×
+                                x
                               </Button>
                             )}
                           </div>
@@ -1095,7 +1153,7 @@ export default function PFMSimulationPage() {
                       />
                     </div>
                     <div>
-                      <Label className="mb-2 block text-xs font-mono text-muted-foreground">σ_SL (J/m²)</Label>
+                      <Label className="mb-2 block text-xs font-mono text-muted-foreground">sigma_SL (J/m2)</Label>
                       <Input
                         type="number"
                         step="0.01"
@@ -1105,7 +1163,7 @@ export default function PFMSimulationPage() {
                       />
                     </div>
                     <div>
-                      <Label className="mb-2 block text-xs font-mono text-muted-foreground">σ_SS (J/m²)</Label>
+                      <Label className="mb-2 block text-xs font-mono text-muted-foreground">sigma_SS (J/m2)</Label>
                       <Input
                         type="number"
                         step="0.01"
@@ -1142,7 +1200,7 @@ export default function PFMSimulationPage() {
                       />
                     </div>
                     <div>
-                      <Label className="mb-2 block text-xs font-mono text-muted-foreground">Critical ΔF</Label>
+                      <Label className="mb-2 block text-xs font-mono text-muted-foreground">Critical dF</Label>
                       <Input
                         type="number"
                         step="1e5"
@@ -1249,7 +1307,7 @@ export default function PFMSimulationPage() {
               <div className="rounded-2xl border border-border bg-slate-50/80 p-4">
                 <div className="mb-3 flex items-center justify-between">
                   <Label className="text-xs font-mono text-muted-foreground">SYSTEM LOG</Label>
-                  {currentPipelineId && <span className="text-[11px] text-muted-foreground">{currentPipelineId}</span>}
+                  {currentJobId && <span className="text-[11px] text-muted-foreground">{currentJobId}</span>}
                 </div>
                 <div className="h-[220px] overflow-y-auto rounded-xl border border-border bg-white p-4 font-mono text-xs">
                   {logs.length > 0 ? logs.map((log, idx) => (
@@ -1298,25 +1356,16 @@ export default function PFMSimulationPage() {
                 </Button>
               </div>
 
-              {serverInfo && (
-                <div>
-                  <Label className="mb-3 block text-xs font-mono text-muted-foreground">SERVER INFORMATION</Label>
-                  <div className="rounded-2xl border border-border bg-white p-4 font-mono text-xs">
-                    <pre className="whitespace-pre-wrap text-primary">
-                      {JSON.stringify(serverInfo, null, 2)}
-                    </pre>
-                  </div>
-                </div>
-              )}
-
               <div>
                 <Label className="mb-3 block text-xs font-mono text-muted-foreground">API ENDPOINTS</Label>
                 <div className="space-y-2">
                   {[
-                    { method: 'POST', path: '/router/chat', desc: 'Chat with LLM' },
-                    { method: 'POST', path: '/api/v1/pipeline/start', desc: 'Start simulation' },
-                    { method: 'GET', path: '/api/v1/pipeline/{id}', desc: 'Get pipeline status' },
-                    { method: 'GET', path: '/api/v1/health', desc: 'Health check' },
+                    { method: 'POST', path: '/api/v1/chat-sessions', desc: 'Create chat session' },
+                    { method: 'POST', path: '/api/v1/chat-sessions/{id}/messages', desc: 'Send message + LLM' },
+                    { method: 'POST', path: '/api/v1/simulations/{id}/jobs', desc: 'Submit job' },
+                    { method: 'GET', path: '/api/v1/jobs/{id}', desc: 'Job status' },
+                    { method: 'POST', path: '/api/v1/jobs/{id}/cancel', desc: 'Cancel job' },
+                    { method: 'GET', path: '/api/v1/auth/me', desc: 'Auth check' },
                   ].map((endpoint, idx) => (
                     <div key={idx} className="flex items-center gap-3 rounded-xl border border-border bg-slate-50/70 p-3">
                       <span className={`rounded px-2 py-1 text-xs font-bold ${
