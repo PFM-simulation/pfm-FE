@@ -55,7 +55,6 @@ export function Navigation({ currentPage }: NavigationProps) {
         { key: 'simulation', path: '/simulation', label: 'PFM Calculation' },
         { key: 'simulation2', path: '/simulation2', label: 'PFM AI Chat' },
         { key: 'pfm-simulation', path: '/pfm-simulation', label: 'PFM Simulation Suite' },
-        { key: 'dev-login', path: '/cmsl2004', label: 'Dev Login UI' },
       ]
     },
   ];
