@@ -350,6 +350,7 @@ export default function PFMSimulationPage() {
   // Refs
   const chatScrollRef = useRef<HTMLDivElement>(null);
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const isSendingMessageRef = useRef(false);
 
   // Effects
   useEffect(() => {
@@ -389,8 +390,9 @@ export default function PFMSimulationPage() {
 
   const handleSendMessage = async (message?: string) => {
     const messageToSend = message || chatInput.trim();
-    if (!messageToSend) return;
+    if (!messageToSend || isSendingMessageRef.current) return;
 
+    isSendingMessageRef.current = true;
     const userMessage: Message = {
       role: 'user',
       content: messageToSend,
@@ -443,6 +445,7 @@ export default function PFMSimulationPage() {
       };
       setMessages((prev) => [...prev, errorMessage]);
     } finally {
+      isSendingMessageRef.current = false;
       setIsLoading(false);
     }
   };
@@ -887,12 +890,12 @@ export default function PFMSimulationPage() {
                   </Button>
                   <Button
                     onClick={handleExportJSON}
-                    variant="outline"
+                    variant="default"
                     size="sm"
-                    className="border-border bg-white hover:border-primary/40 hover:text-primary"
+                    className="bg-primary text-white hover:bg-primary/90"
                   >
                     <Download className="mr-2 h-4 w-4" />
-                    JSON 내보내기
+                    전체 파라미터 다운받기
                   </Button>
                 </div>
               </div>

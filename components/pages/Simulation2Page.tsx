@@ -321,6 +321,13 @@ export function Simulation2Page() {
     setMessages(prev => [...prev, { role: 'assistant', content: normalized, timestamp: new Date() }]);
   }, []);
 
+  // ---------- Report errors to chat ----------
+  useEffect(() => {
+    if (workflow.stage === 'failed' && workflow.error) {
+      appendAssistantMessage(`워크플로우 실행 중 오류가 발생했습니다.\n${workflow.error}`);
+    }
+  }, [workflow.stage, workflow.error, appendAssistantMessage]);
+
   // ---------- Announce completion ----------
   useEffect(() => {
     if (workflow.stage === 'ready' && workflow.visualizationId && reportedReadyRef.current !== workflow.visualizationId) {
@@ -328,13 +335,6 @@ export function Simulation2Page() {
       appendAssistantMessage('시뮬레이션이 완료되었습니다. 위의 시각화 영역에서 결과를 확인하세요.');
     }
   }, [workflow.stage, workflow.visualizationId, appendAssistantMessage]);
-
-  // ---------- Announce errors ----------
-  useEffect(() => {
-    if (workflow.stage === 'failed' && workflow.error) {
-      appendAssistantMessage(`오류가 발생했습니다.\n${workflow.error}`);
-    }
-  }, [workflow.stage, workflow.error, appendAssistantMessage]);
 
   // ---------- Cleanup ----------
   useEffect(() => {
