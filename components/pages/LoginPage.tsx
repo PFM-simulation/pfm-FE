@@ -124,7 +124,7 @@ export function LoginPage() {
                       </Label>
                       <Input
                         id="email"
-                        type="text"
+                        type="email"
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
                         placeholder="아이디를 입력하세요"
@@ -154,7 +154,7 @@ export function LoginPage() {
                       </Label>
                       <div className="rounded-[10px] border-[1.5px] border-[#e8eaf0] bg-[#f8f9fb] px-[14px] py-[11px]">
                         <Turnstile
-                          sitekey="0x4AAAAAAB3LouKPKufvRqXV"
+                          sitekey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY!}
                           onVerify={(token) => setCaptchaToken(token)}
                           onExpire={() => setCaptchaToken(null)}
                           onError={() => setCaptchaToken(null)}
