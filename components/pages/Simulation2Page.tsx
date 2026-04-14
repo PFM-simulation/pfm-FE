@@ -321,13 +321,6 @@ export function Simulation2Page() {
     setMessages(prev => [...prev, { role: 'assistant', content: normalized, timestamp: new Date() }]);
   }, []);
 
-  // ---------- Report errors to chat ----------
-  useEffect(() => {
-    if (workflow.stage === 'failed' && workflow.error) {
-      appendAssistantMessage(`워크플로우 실행 중 오류가 발생했습니다.\n${workflow.error}`);
-    }
-  }, [workflow.stage, workflow.error, appendAssistantMessage]);
-
   // ---------- Announce completion ----------
   useEffect(() => {
     if (workflow.stage === 'ready' && workflow.visualizationId && reportedReadyRef.current !== workflow.visualizationId) {
