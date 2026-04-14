@@ -329,13 +329,6 @@ export function Simulation2Page() {
     }
   }, [workflow.stage, workflow.visualizationId, appendAssistantMessage]);
 
-  // ---------- Announce errors ----------
-  useEffect(() => {
-    if (workflow.stage === 'failed' && workflow.error) {
-      appendAssistantMessage(`오류가 발생했습니다.\n${workflow.error}`);
-    }
-  }, [workflow.stage, workflow.error, appendAssistantMessage]);
-
   // ---------- Cleanup ----------
   useEffect(() => {
     return () => {
