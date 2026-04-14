@@ -103,6 +103,41 @@ interface EditableParams {
   simulationType: string;
 }
 
+function formatAssistantContent(content: unknown): string {
+  if (typeof content !== 'string') {
+    return JSON.stringify(content, null, 2);
+  }
+
+  const normalized = content.trim();
+  if (!normalized) return '';
+
+  const jsonFenceMatch = normalized.match(/```json\s*([\s\S]*?)\s*```/i);
+  const jsonCandidate = jsonFenceMatch?.[1]?.trim() || normalized;
+
+  try {
+    const parsed = JSON.parse(jsonCandidate);
+    if (typeof parsed === 'string') return parsed.trim();
+
+    if (parsed?.message && typeof parsed.message === 'string') return parsed.message.trim();
+    if (parsed?.assistantMessage && typeof parsed.assistantMessage === 'string') return parsed.assistantMessage.trim();
+    if (parsed?.summary && typeof parsed.summary === 'string') return parsed.summary.trim();
+    if (parsed?.reply && typeof parsed.reply === 'string') return parsed.reply.trim();
+    if (parsed?.content && typeof parsed.content === 'string') return parsed.content.trim();
+
+    if (parsed?.missingFields && Array.isArray(parsed.missingFields) && parsed.missingFields.length > 0) {
+      return `추가 정보가 필요합니다: ${parsed.missingFields.join(', ')}`;
+    }
+
+    if (parsed?.simulationDraft?.simulationId) {
+      return '시뮬레이션 초안이 생성되었습니다. 파라미터를 확인한 뒤 계속 진행합니다.';
+    }
+
+    return '';
+  } catch {
+    return normalized;
+  }
+}
+
 // ---------- Stage display ----------
 
 const WORKFLOW_STAGES: { key: WorkflowStage; label: string }[] = [
@@ -313,8 +348,7 @@ export function Simulation2Page() {
 
   // ---------- Helper: append assistant message (deduplicated) ----------
   const appendAssistantMessage = useCallback((content: unknown) => {
-    const text = typeof content === 'string' ? content : JSON.stringify(content);
-    const normalized = text.trim();
+    const normalized = formatAssistantContent(content);
     if (!normalized) return;
     if (lastAssistantNoteRef.current === normalized) return;
     lastAssistantNoteRef.current = normalized;
@@ -324,6 +358,8 @@ export function Simulation2Page() {
   // ---------- Report errors to chat ----------
   useEffect(() => {
     if (workflow.stage === 'failed' && workflow.error) {
+      const normalizedError = workflow.error.trim();
+      if (lastAssistantNoteRef.current?.includes(normalizedError)) return;
       appendAssistantMessage(`워크플로우 실행 중 오류가 발생했습니다.\n${workflow.error}`);
     }
   }, [workflow.stage, workflow.error, appendAssistantMessage]);
@@ -759,9 +795,9 @@ export function Simulation2Page() {
         </p>
       </header>
 
-      <div className="flex flex-col lg:grid lg:grid-cols-4 gap-4 md:gap-6">
+      <div className="flex flex-col gap-4 md:gap-6 lg:grid lg:grid-cols-4">
         {/* Sidebar */}
-        <div className="lg:col-span-1 space-y-3 md:space-y-4">
+        <div className="relative z-20 lg:col-span-1 space-y-3 md:space-y-4">
           <Card>
             <CardHeader>
               <CardTitle className="text-sm flex items-center gap-2">
@@ -817,8 +853,8 @@ export function Simulation2Page() {
           {editableParams && (
             <Card>
               <CardHeader className="pb-2">
-                <CardTitle className="text-sm flex items-center justify-between">
-                  <span>생성된 파라미터</span>
+                <div className="flex items-center justify-between gap-2">
+                  <CardTitle className="text-sm">생성된 파라미터</CardTitle>
                   <Button
                     variant="ghost"
                     size="icon"
@@ -828,7 +864,7 @@ export function Simulation2Page() {
                   >
                     <Pencil className={`h-3 w-3 ${isEditing ? 'text-primary' : ''}`} />
                   </Button>
-                </CardTitle>
+                </div>
                 {workflow.missingFields.length > 0 && (
                   <p className="text-[10px] text-amber-500">
                     누락: {workflow.missingFields.join(', ')}
@@ -1019,15 +1055,17 @@ export function Simulation2Page() {
 
           {/* Generated Input File */}
           {workflow.inputFileContent && (
-            <Card>
-              <CardHeader className="cursor-pointer pb-2" onClick={() => setShowInputFile(!showInputFile)}>
-                <CardTitle className="text-sm flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <FileText className="h-4 w-4" />
-                    AA_PFM_input.TXT
-                    {isEditingInputFile && <span className="text-[10px] text-orange-500 font-normal">(편집 중)</span>}
-                  </div>
-                  <div className="flex items-center gap-1">
+            <Card className="relative z-20">
+              <CardHeader className="relative cursor-pointer pb-2" onClick={() => setShowInputFile(!showInputFile)}>
+                <div className="flex items-center justify-between gap-3">
+                  <CardTitle className="min-w-0 text-sm">
+                    <span className="flex items-center gap-2">
+                      <FileText className="h-4 w-4" />
+                      <span>AA_PFM_input.TXT</span>
+                      {isEditingInputFile && <span className="text-[10px] font-normal text-orange-500">(편집 중)</span>}
+                    </span>
+                  </CardTitle>
+                  <div className="relative z-30 flex shrink-0 items-center gap-1">
                     <Button
                       variant="ghost"
                       size="icon"
@@ -1080,7 +1118,7 @@ export function Simulation2Page() {
                     </Button>
                     {showInputFile ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
                   </div>
-                </CardTitle>
+                </div>
               </CardHeader>
               {showInputFile && (
                 <CardContent className="pt-0 space-y-2">
@@ -1128,7 +1166,7 @@ export function Simulation2Page() {
         </div>
 
         {/* Main area */}
-        <div className="lg:col-span-3 space-y-3 md:space-y-4">
+        <div className="relative z-0 lg:col-span-3 space-y-3 md:space-y-4">
           {/* Workflow progress card */}
           {isWorkflowActive && (
             <Card>
