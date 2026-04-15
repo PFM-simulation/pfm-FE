@@ -30,12 +30,8 @@ pids/
 *.seed
 *.pid.lock
 
-# --- Env files (keep examples) ---
-.env
-.env.*
-!.env.example
-!.env.*.example
-!.env.local.example
+# --- Env files ---
+# .env.local은 git에 포함 (공개 가능한 키만 포함)
 
 # --- Coverage ---
 coverage/
@@ -102,4 +98,3 @@ uploaded_files/
 nul
 
 .vercel
-.env*.local
