@@ -156,7 +156,7 @@ export function SimulationPage() {
                     <p className="text-sm text-muted-foreground">{t('sim.desc.gs')}</p>
                     
                     {/* 기존 파라미터 */}
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid gap-4 sm:grid-cols-2">
                       <div><Label htmlFor="gs_im">Grid Size (im)</Label><Input id="gs_im" type="number" value={gsParams.im} max="512" onChange={e => setGsParams({...gsParams, im: parseInt(e.target.value) || 0})} /></div>
                       <div><Label htmlFor="gs_steps">Steps</Label><Input id="gs_steps" type="number" value={gsParams.nnn_ed} max="5000" onChange={e => setGsParams({...gsParams, nnn_ed: parseInt(e.target.value) || 0})}/></div>
                     </div>
@@ -165,14 +165,14 @@ export function SimulationPage() {
                     <div className="p-3 border rounded-md bg-slate-50 dark:bg-slate-900 space-y-3">
                       <p className="text-xs font-semibold text-slate-500">Advanced Physics</p>
                       
-                      <div className="grid grid-cols-2 gap-4">
+                      <div className="grid gap-4 sm:grid-cols-2">
                         <div><Label className="text-xs">Mobility</Label><Input type="number" step="0.1" value={gsParams.mobility} onChange={e => setGsParams({...gsParams, mobility: parseFloat(e.target.value)||0})}/></div>
                         <div><Label className="text-xs">Interface Energy</Label><Input type="number" step="0.1" value={gsParams.gb_energy} onChange={e => setGsParams({...gsParams, gb_energy: parseFloat(e.target.value)||0})}/></div>
                         <div><Label className="text-xs">Init Radius</Label><Input type="number" value={gsParams.init_radius} onChange={e => setGsParams({...gsParams, init_radius: parseFloat(e.target.value)||0})}/></div>
                         <div><Label className="text-xs">Noise Level</Label><Input type="number" step="0.01" value={gsParams.noise_level} onChange={e => setGsParams({...gsParams, noise_level: parseFloat(e.target.value)||0})}/></div>
                       </div>
 
-                      <div className="grid grid-cols-2 gap-4 pt-2 border-t">
+                      <div className="grid gap-4 border-t pt-2 sm:grid-cols-2">
                         <div><Label className="text-xs">Aniso Strength (0-0.5)</Label><Input type="number" step="0.05" max="0.5" value={gsParams.aniso_strength} onChange={e => setGsParams({...gsParams, aniso_strength: parseFloat(e.target.value)||0})}/></div>
                         <div>
                           <Label className="text-xs">Symmetry Mode</Label>
@@ -192,7 +192,7 @@ export function SimulationPage() {
                     <div><Label htmlFor="gs_driv">Driving Force</Label><Input id="gs_driv" type="number" step="0.01" value={gsParams.driv} onChange={e => setGsParams({...gsParams, driv: parseFloat(e.target.value) || 0})}/></div>
                     <div className="p-3 border rounded-md bg-yellow-50 dark:bg-yellow-900/10 space-y-3">
                         <p className="text-xs font-semibold text-yellow-600">Nucleation Control</p>
-                        <div className="grid grid-cols-2 gap-4">
+                        <div className="grid gap-4 sm:grid-cols-2">
                             <div>
                                 <Label className="text-xs">Count</Label>
                                 <Input type="number" min="1" max="20" value={gsParams.nuclei_count} onChange={e => setGsParams({...gsParams, nuclei_count: parseInt(e.target.value)||1})}/>
@@ -217,14 +217,14 @@ export function SimulationPage() {
                   <TabsContent value="dendrite_growth" className="space-y-4 mt-4">
                     <p className="text-sm text-muted-foreground">{t('sim.desc.dg')}</p>
                     
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid gap-4 sm:grid-cols-2">
                         <div><Label htmlFor="dg_n">Grid Size (n)</Label><Input id="dg_n" type="number" value={dgParams.n} max="512" onChange={e => setDgParams({...dgParams, n: parseInt(e.target.value) || 0})} /></div>
                         <div><Label htmlFor="dg_steps">Steps</Label><Input id="dg_steps" type="number" value={dgParams.steps} max="5000" onChange={e => setDgParams({...dgParams, steps: parseInt(e.target.value) || 0})}/></div>
                     </div>
 
                     <div className="p-3 border rounded-md bg-slate-50 dark:bg-slate-900 space-y-3">
                         <p className="text-xs font-semibold text-slate-500">Physics Parameters</p>
-                        <div className="grid grid-cols-2 gap-4">
+                        <div className="grid gap-4 sm:grid-cols-2">
                             <div><Label className="text-xs">Symmetry (4 or 6)</Label><Input type="number" value={dgParams.n_fold_symmetry} onChange={e => setDgParams({...dgParams, n_fold_symmetry: parseInt(e.target.value) || 0})}/></div>
                             <div><Label className="text-xs">Anisotropy (0.1~0.4)</Label><Input type="number" step="0.01" value={dgParams.aniso_magnitude} onChange={e => setDgParams({...dgParams, aniso_magnitude: parseFloat(e.target.value) || 0})}/></div>
                             <div><Label className="text-xs">Latent Heat (0.8~2.0)</Label><Input type="number" step="0.1" value={dgParams.latent_heat_coef} onChange={e => setDgParams({...dgParams, latent_heat_coef: parseFloat(e.target.value) || 0})}/></div>
@@ -245,7 +245,7 @@ export function SimulationPage() {
                     </div>
                     <div className="p-3 border rounded-md bg-yellow-50 dark:bg-yellow-900/10 space-y-3">
                         <p className="text-xs font-semibold text-yellow-600">Nucleation Control</p>
-                        <div className="grid grid-cols-2 gap-4">
+                        <div className="grid gap-4 sm:grid-cols-2">
                             <div>
                                 <Label className="text-xs">Count</Label>
                                 <Input type="number" min="1" max="10" value={dgParams.nuclei_count} onChange={e => setDgParams({...dgParams, nuclei_count: parseInt(e.target.value)||1})}/>

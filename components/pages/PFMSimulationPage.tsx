@@ -84,12 +84,10 @@ type JobStatus = 'submitted' | 'pending' | 'running' | 'completed' | 'failed' | 
 // ============================================
 
 const API_URL = process.env.NEXT_PUBLIC_PFM_LLM_URL!;
-const PFM_AUTH_TOKEN = process.env.NEXT_PUBLIC_PFM_AUTH_TOKEN;
-
-function getAuthHeaders(token?: string): Record<string, string> {
-  const t = token || PFM_AUTH_TOKEN;
-  return t
-    ? { 'Content-Type': 'application/json', Authorization: `Bearer ${t}` }
+function getAuthHeaders(): Record<string, string> {
+  const token = typeof window !== 'undefined' ? sessionStorage.getItem('access_token') : null;
+  return token
+    ? { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }
     : { 'Content-Type': 'application/json' };
 }
 
@@ -1334,7 +1332,7 @@ export default function PFMSimulationPage() {
               <CardDescription className="text-muted-foreground">서버 연결과 주요 API 경로를 함께 확인합니다.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="flex items-center gap-3 rounded-2xl border border-border bg-slate-50/80 p-4">
+              <div className="flex flex-col gap-3 rounded-2xl border border-border bg-slate-50/80 p-4 sm:flex-row sm:items-center">
                 <div className={`h-4 w-4 rounded-full ${
                   serverStatus === 'online' ? 'bg-green-500 animate-pulse' :
                   serverStatus === 'offline' ? 'bg-red-500' :
@@ -1352,7 +1350,7 @@ export default function PFMSimulationPage() {
                   onClick={checkServerHealth}
                   size="sm"
                   variant="outline"
-                  className="border-border bg-white hover:border-primary/40 hover:text-primary"
+                  className="w-full border-border bg-white hover:border-primary/40 hover:text-primary sm:w-auto"
                 >
                   <RefreshCw className="mr-2 h-4 w-4" />
                   재확인
@@ -1370,14 +1368,14 @@ export default function PFMSimulationPage() {
                     { method: 'POST', path: '/api/v1/jobs/{id}/cancel', desc: 'Cancel job' },
                     { method: 'GET', path: '/api/v1/auth/me', desc: 'Auth check' },
                   ].map((endpoint, idx) => (
-                    <div key={idx} className="flex items-center gap-3 rounded-xl border border-border bg-slate-50/70 p-3">
+                    <div key={idx} className="flex flex-col gap-2 rounded-xl border border-border bg-slate-50/70 p-3 sm:flex-row sm:items-center">
                       <span className={`rounded px-2 py-1 text-xs font-bold ${
                         endpoint.method === 'POST' ? 'bg-primary/10 text-primary' : 'bg-sky-100 text-sky-700'
                       }`}>
                         {endpoint.method}
                       </span>
-                      <span className="flex-1 font-mono text-sm text-foreground">{endpoint.path}</span>
-                      <span className="text-xs text-muted-foreground">{endpoint.desc}</span>
+                      <span className="flex-1 break-all font-mono text-sm text-foreground">{endpoint.path}</span>
+                      <span className="text-xs text-muted-foreground sm:text-right">{endpoint.desc}</span>
                     </div>
                   ))}
                 </div>

@@ -6,16 +6,14 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
-import { supabase } from '@/lib/supabaseClient';
+import { login, ApiError } from '@/lib/auth';
 import Link from 'next/link';
-import Turnstile from 'react-turnstile';
 
 export function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -23,16 +21,20 @@ export function LoginPage() {
     setError('');
 
     try {
-      const { error } = await supabase.auth.signInWithPassword({
-        email,
-        password,
-        options: { captchaToken: captchaToken ?? undefined },
-      });
-
-      if (error) throw error;
-      window.location.reload();
-    } catch (err: any) {
-      setError(err.message || '로그인 중 오류가 발생했습니다.');
+      await login({ userId: email, password });
+      window.location.href = '/simulation2';
+    } catch (err: unknown) {
+      if (err instanceof ApiError) {
+        if (err.code === 'UNAUTHORIZED') {
+          setError('아이디 또는 비밀번호가 올바르지 않습니다.');
+        } else if (err.code === 'FORBIDDEN') {
+          setError('승인되지 않았거나 비활성화된 계정입니다.');
+        } else {
+          setError(err.message);
+        }
+      } else {
+        setError('로그인 중 오류가 발생했습니다.');
+      }
     } finally {
       setLoading(false);
     }
@@ -92,9 +94,9 @@ export function LoginPage() {
                       <div>
                         <p className="mb-1 text-[11px] uppercase tracking-[0.06em] text-white/30">Sign-In Fields</p>
                         <p className="text-[12.5px] font-light leading-[1.55] text-white/55">
-                          아이디와 비밀번호 입력 후
+                          아이디와 비밀번호를 입력하여
                           <br />
-                          보안 확인을 완료해야 로그인할 수 있습니다.
+                          로그인할 수 있습니다.
                         </p>
                       </div>
                     </div>
@@ -124,7 +126,7 @@ export function LoginPage() {
                       </Label>
                       <Input
                         id="email"
-                        type="email"
+                        type="text"
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
                         placeholder="아이디를 입력하세요"
@@ -148,26 +150,12 @@ export function LoginPage() {
                       />
                     </div>
 
-                    <div className="mb-4">
-                      <Label className="mb-[7px] block text-[11px] font-normal uppercase tracking-[0.07em] text-[#9ca3af]">
-                        보안 확인
-                      </Label>
-                      <div className="rounded-[10px] border-[1.5px] border-[#e8eaf0] bg-[#f8f9fb] px-[14px] py-[11px]">
-                        <Turnstile
-                          sitekey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY!}
-                          onVerify={(token) => setCaptchaToken(token)}
-                          onExpire={() => setCaptchaToken(null)}
-                          onError={() => setCaptchaToken(null)}
-                        />
-                      </div>
-                    </div>
-
                     <Button
                       type="submit"
-                      disabled={loading || !captchaToken}
+                      disabled={loading}
                       className="mt-[18px] h-auto w-full rounded-[10px] bg-[#1c2340] py-[13px] text-sm font-medium text-white hover:bg-[#2a3360]"
                     >
-                      {loading ? '로그인 중...' : '아이디/비밀번호로 로그인'}
+                      {loading ? '로그인 중...' : '로그인'}
                     </Button>
 
                     {error && (
