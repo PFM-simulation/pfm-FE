@@ -198,5 +198,9 @@ export function LoginPage() {
                 </CardContent>
               </div>
             </div>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
   );
 }
