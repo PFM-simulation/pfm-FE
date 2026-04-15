@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
-import { supabase } from '@/lib/supabaseClient';
+import { login, ApiError } from '@/lib/auth';
 import Link from 'next/link';
 import Turnstile from 'react-turnstile';
 
@@ -23,16 +23,20 @@ export function LoginPage() {
     setError('');
 
     try {
-      const { error } = await supabase.auth.signInWithPassword({
-        email,
-        password,
-        options: { captchaToken: captchaToken ?? undefined },
-      });
-
-      if (error) throw error;
+      await login({ userId: email, password });
       window.location.reload();
-    } catch (err: any) {
-      setError(err.message || '로그인 중 오류가 발생했습니다.');
+    } catch (err: unknown) {
+      if (err instanceof ApiError) {
+        if (err.code === 'UNAUTHORIZED') {
+          setError('아이디 또는 비밀번호가 올바르지 않습니다.');
+        } else if (err.code === 'FORBIDDEN') {
+          setError('승인되지 않았거나 비활성화된 계정입니다.');
+        } else {
+          setError(err.message);
+        }
+      } else {
+        setError('로그인 중 오류가 발생했습니다.');
+      }
     } finally {
       setLoading(false);
     }
@@ -124,7 +128,7 @@ export function LoginPage() {
                       </Label>
                       <Input
                         id="email"
-                        type="email"
+                        type="text"
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
                         placeholder="아이디를 입력하세요"
