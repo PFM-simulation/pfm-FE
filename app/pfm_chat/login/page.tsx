@@ -1,12 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { getAccessToken, getMe, type AuthUser } from '@/lib/auth';
-import { AdminPage } from '@/components/pages/AdminPage';
+import { getAccessToken, getMe } from '@/lib/auth';
 import { LoginPage } from '@/components/pages/LoginPage';
 
-export default function Admin() {
-  const [user, setUser] = useState<AuthUser | null>(null);
+export default function Login() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -17,14 +15,15 @@ export default function Admin() {
     }
 
     getMe()
-      .then((me) => setUser(me))
-      .catch(() => setUser(null))
-      .finally(() => setLoading(false));
+      .then(() => {
+        window.location.href = '/simulation2';
+      })
+      .catch(() => setLoading(false));
   }, []);
 
   if (loading) {
     return <div className="h-[80vh] w-full flex items-center justify-center">Loading...</div>;
   }
 
-  return user ? <AdminPage /> : <LoginPage />;
+  return <LoginPage />;
 }

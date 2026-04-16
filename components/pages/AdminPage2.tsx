@@ -7,16 +7,13 @@ import { supabase } from '@/lib/supabaseClient';
 import { EditMemberPage } from './EditMemberPage';
 import { EditAlumniPage } from './EditAlumniPage';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { Session } from '@supabase/supabase-js';
 import { Badge } from '@/components/ui/badge';
 import { EditPageContentForm } from './EditPageContentForm';
 import { EditHomePageForm } from './EditHomePageForm';
 import { EditIntroductionPageForm } from './EditIntroductionPageForm';
 import { EditPopupPage } from './EditPopupPage';
-import { useRouter } from 'next/navigation';
 
 export function AdminPage2() {
-  const router = useRouter();
   const [contentView, setContentView] = useState('members');
   const [editView, setEditView] = useState<{ type: string | null, id?: number, key?: string }>({ type: null });
 
@@ -142,13 +139,8 @@ export function AdminPage2() {
     <div className="max-w-4xl mx-auto px-4 py-8 space-y-4">
       <Card>
         <CardHeader>
-          <div className="flex justify-between items-start">
-            <div>
-              <CardTitle>콘텐츠 관리</CardTitle>
-              <CardDescription>홈페이지, 멤버, 졸업생 등 정적 콘텐츠를 관리합니다.</CardDescription>
-            </div>
-            <Button variant="link" onClick={() => router.push('/pfm_chat/login')}>← 게시물 관리 페이지로</Button>
-          </div>
+          <CardTitle>콘텐츠 관리</CardTitle>
+          <CardDescription>홈페이지, 멤버, 졸업생 등 정적 콘텐츠를 관리합니다.</CardDescription>
         </CardHeader>
         <CardContent>
           <ToggleGroup type="single" value={contentView} onValueChange={(v) => v && setContentView(v)} className="mb-6">

@@ -12,7 +12,6 @@ import { supabase } from '@/lib/supabaseClient';
 import { X } from 'lucide-react';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useRouter } from 'next/navigation';
 
 // 1. Dynamic import for ReactQuill to avoid SSR issues
 const ReactQuill = dynamic(
@@ -50,7 +49,6 @@ const sanitizeForStorage = (filename: string) => {
 };
 
 export function AdminPage() {
-  const router = useRouter();
   const [postType, setPostType] = useState<'notice' | 'gallery' | 'publication' | 'project'>('notice');
   const [mounted, setMounted] = useState(false);
 
@@ -206,11 +204,6 @@ export function AdminPage() {
     }
   };
 
-  const handleLogout = async () => {
-    await supabase.auth.signOut();
-    window.location.reload();
-  };
-
   const renderPostForm = () => {
     if (postType === 'publication') {
       return (
@@ -304,10 +297,6 @@ export function AdminPage() {
             <div>
               <CardTitle>게시물 관리</CardTitle>
               <CardDescription>공지사항, 갤러리, 논문, 프로젝트를 등록합니다.</CardDescription>
-            </div>
-            <div className="flex items-center space-x-2">
-              <Button variant="link" onClick={() => router.push('/cmsl20042')}>콘텐츠 관리 페이지로 →</Button>
-              <Button variant="outline" onClick={handleLogout}>로그아웃</Button>
             </div>
           </div>
         </CardHeader>
