@@ -103,5 +103,5 @@ export async function getMyAccountRequestStatus(
 
 export function logout() {
   clearTokens();
-  window.location.href = '/cmsl2004';
+  window.location.href = '/pfm_chat/login';
 }

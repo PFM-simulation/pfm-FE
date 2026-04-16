@@ -53,7 +53,7 @@ export function Navigation({ currentPage }: NavigationProps) {
       label: 'PFM Tools',
       subItems: [
         { key: 'simulation2', path: '/simulation2', label: 'PFM AI Chat' },
-        { key: 'dev-login', path: '/cmsl2004', label: 'Dev Login UI' },
+        { key: 'dev-login', path: '/pfm_chat/login', label: 'Dev Login UI' },
       ]
     },
   ];

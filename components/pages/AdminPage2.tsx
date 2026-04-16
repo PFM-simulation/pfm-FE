@@ -147,7 +147,7 @@ export function AdminPage2() {
               <CardTitle>콘텐츠 관리</CardTitle>
               <CardDescription>홈페이지, 멤버, 졸업생 등 정적 콘텐츠를 관리합니다.</CardDescription>
             </div>
-            <Button variant="link" onClick={() => router.push('/cmsl2004')}>← 게시물 관리 페이지로</Button>
+            <Button variant="link" onClick={() => router.push('/pfm_chat/login')}>← 게시물 관리 페이지로</Button>
           </div>
         </CardHeader>
         <CardContent>
