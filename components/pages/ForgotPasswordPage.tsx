@@ -75,7 +75,7 @@ export function ForgotPasswordPage() {
           </form>
           <div className="text-center mt-4">
             <Button variant="link" asChild>
-              <Link href="/cmsl2004">로그인 페이지로 돌아가기</Link>
+              <Link href="/pfm_chat/login">로그인 페이지로 돌아가기</Link>
             </Button>
           </div>
         </CardContent>

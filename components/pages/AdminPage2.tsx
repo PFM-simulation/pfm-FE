@@ -7,6 +7,7 @@ import { supabase } from '@/lib/supabaseClient';
 import { EditMemberPage } from './EditMemberPage';
 import { EditAlumniPage } from './EditAlumniPage';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { Session } from '@supabase/supabase-js';
 import { Badge } from '@/components/ui/badge';
 import { EditPageContentForm } from './EditPageContentForm';
 import { EditHomePageForm } from './EditHomePageForm';
