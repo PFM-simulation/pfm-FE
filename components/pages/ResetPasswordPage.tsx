@@ -79,7 +79,7 @@ export function ResetPasswordPage() {
       const { error: updateError } = await supabase.auth.updateUser({ password });
       if (updateError) throw updateError;
       setMessage('비밀번호가 성공적으로 변경되었습니다. 2초 후 로그인 페이지로 이동합니다.');
-      setTimeout(() => router.push('/pfm_chat/login'), 2000);
+      setTimeout(() => router.push('/cmsl2004'), 2000);
     } catch (err: any) {
       if (err instanceof Error) setError(err.message);
       else setError('An unexpected error occurred.');

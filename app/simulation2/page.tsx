@@ -11,14 +11,14 @@ export default function Simulation2() {
   useEffect(() => {
     const token = getAccessToken();
     if (!token) {
-      window.location.href = '/pfm_chat/login';
+      window.location.href = '/cmsl2004';
       return;
     }
 
     getMe()
       .then(() => setAuthenticated(true))
       .catch(() => {
-        window.location.href = '/pfm_chat/login';
+        window.location.href = '/cmsl2004';
       })
       .finally(() => setLoading(false));
   }, []);
