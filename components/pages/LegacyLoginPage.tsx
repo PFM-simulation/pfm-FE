@@ -28,9 +28,8 @@ export function LoginPage() {
       });
 
       if (error) throw error;
-      window.location.reload();
-    } catch (err: any) {
-      setError(err.message || '로그인 중 오류가 발생했습니다.');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : '로그인 중 오류가 발생했습니다.');
     } finally {
       setLoading(false);
     }
