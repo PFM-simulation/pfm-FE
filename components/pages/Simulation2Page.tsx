@@ -755,6 +755,14 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
   const wsManualCloseRef = useRef(false);
   const lastAssistantNoteRef = useRef<string | null>(null);
   const reportedReadyRef = useRef<string | null>(null);
+  // viz 메타데이터(필드/타임스텝) 정기 동기화용
+  const vizSyncIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  // 슬라이더 timestep PATCH throttle 용 (leading + trailing)
+  const timestepThrottleRef = useRef<{
+    timer: ReturnType<typeof setTimeout> | null;
+    lastFire: number;
+    pendingValue: number | null;
+  }>({ timer: null, lastFire: 0, pendingValue: null });
   const [editableParams, setEditableParams] = useState<EditableParams | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [selectedManualParam, setSelectedManualParam] = useState<ManualParameterKey>('simulationType');
@@ -1042,6 +1050,11 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
     return () => {
       if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
       if (wsRef.current) wsRef.current.close();
+      if (vizSyncIntervalRef.current) clearInterval(vizSyncIntervalRef.current);
+      if (timestepThrottleRef.current.timer) {
+        clearTimeout(timestepThrottleRef.current.timer);
+        timestepThrottleRef.current.timer = null;
+      }
     };
   }, []);
 
@@ -1339,9 +1352,13 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
     }
   }, []);
 
-  // Connect WS when visualization is active
+  // Connect WS when visualization is active.
+  // 잡 stage 와 분리. visualizationStatus 가 closed/failed 가 아니면 viz 가 살아있다고 본다.
+  // 잡이 completed 로 끝나도 (stage='completed') WS 가 끊기지 않아 메타데이터 push 가 유지된다.
   useEffect(() => {
-    if (workflow.visualizationId && workflow.stage === 'ready') {
+    if (workflow.visualizationId
+        && workflow.visualizationStatus !== 'failed'
+        && workflow.visualizationStatus !== 'closed') {
       connectVisualizationWS(workflow.visualizationId);
     }
     return () => {
@@ -1356,7 +1373,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
       }
       wsRetryRef.current = 0;
     };
-  }, [workflow.visualizationId, workflow.stage, connectVisualizationWS]);
+  }, [workflow.visualizationId, workflow.visualizationStatus, connectVisualizationWS]);
 
   // ---------- Control visualization ----------
   const controlVisualization = useCallback(async (params: {
@@ -1367,14 +1384,129 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
   }) => {
     if (!workflow.visualizationId) return;
     try {
-      await apiRequest(`/api/v1/visualizations/${workflow.visualizationId}`, {
+      // 명세상 응답: { visualizationId, status, updated: { field, colormap, viewAngle, timestep } }
+      // status / updated 를 workflow 와 select / slider 로컬 state 에 반영해 서버가 정규화한 값을 따라간다.
+      const data = await apiRequest<{
+        visualizationId: string;
+        status: VisualizationStatus;
+        updated?: { field?: string; colormap?: string; viewAngle?: string; timestep?: number };
+      }>(`/api/v1/visualizations/${workflow.visualizationId}`, {
         method: 'PATCH',
         body: JSON.stringify(params),
       });
+
+      if (data?.status) {
+        setWorkflow(prev => ({ ...prev, visualizationStatus: data.status }));
+      }
+      const updated = data?.updated;
+      if (updated) {
+        if (typeof updated.field === 'string') setVizField(updated.field);
+        if (typeof updated.colormap === 'string') setVizColormap(updated.colormap);
+        if (typeof updated.timestep === 'number') {
+          const ts = updated.timestep;
+          setWorkflow(prev => ({ ...prev, currentTimestep: ts }));
+        }
+      }
     } catch (err) {
       console.error('Visualization control error:', err);
     }
   }, [workflow.visualizationId]);
+
+  // ---------- Sync visualization metadata from server ----------
+  // 명세상 GET /api/v1/visualizations/{id} 가 호출 시점에 Trame 에서 메타데이터를 다시 읽어 DB 갱신 후 응답한다.
+  // POST /visualizations 응답에는 fieldsAvailable / totalTimesteps / currentTimestep 가 없으므로 이 GET 이 단일 진실원천.
+  const syncVisualizationFromServer = useCallback(async (visualizationId: string) => {
+    try {
+      const data = await apiRequest<{
+        visualizationId: string;
+        resultId: string;
+        status: VisualizationStatus;
+        viewerUrl: string | null;
+        websocketUrl: string | null;
+        fieldsAvailable: string[];
+        currentTimestep: number | null;
+        totalTimesteps: number | null;
+      }>(`/api/v1/visualizations/${visualizationId}`);
+
+      setWorkflow(prev => ({
+        ...prev,
+        visualizationStatus: data.status ?? prev.visualizationStatus,
+        viewerUrl: data.viewerUrl ?? prev.viewerUrl,
+        websocketUrl: data.websocketUrl ?? prev.websocketUrl,
+        fieldsAvailable: Array.isArray(data.fieldsAvailable) && data.fieldsAvailable.length > 0
+          ? data.fieldsAvailable
+          : prev.fieldsAvailable,
+        currentTimestep: typeof data.currentTimestep === 'number' ? data.currentTimestep : prev.currentTimestep,
+        totalTimesteps: typeof data.totalTimesteps === 'number' ? data.totalTimesteps : prev.totalTimesteps,
+      }));
+    } catch (err) {
+      console.warn('[PFM] Visualization sync failed:', err);
+    }
+  }, []);
+
+  // Periodically sync viz metadata while viz is alive.
+  // POST /visualizations 응답엔 fieldsAvailable / totalTimesteps / currentTimestep 가 없고
+  // WS push 만으론 totalTimesteps 가 stale 한 100 에서 멈추는 케이스가 있어 GET 으로 주기 갱신.
+  useEffect(() => {
+    if (vizSyncIntervalRef.current) {
+      clearInterval(vizSyncIntervalRef.current);
+      vizSyncIntervalRef.current = null;
+    }
+
+    const vizId = workflow.visualizationId;
+    if (!vizId) return;
+    if (workflow.visualizationStatus === 'failed' || workflow.visualizationStatus === 'closed') return;
+
+    // 첫 진입 즉시 1회
+    syncVisualizationFromServer(vizId);
+    vizSyncIntervalRef.current = setInterval(() => {
+      syncVisualizationFromServer(vizId);
+    }, 7000);
+
+    return () => {
+      if (vizSyncIntervalRef.current) {
+        clearInterval(vizSyncIntervalRef.current);
+        vizSyncIntervalRef.current = null;
+      }
+    };
+  }, [workflow.visualizationId, workflow.visualizationStatus, syncVisualizationFromServer]);
+
+  // ---------- Throttled timestep handler (leading + trailing) ----------
+  // 슬라이더 드래그 중 매 픽셀 PATCH 가 발사되면 backend → Trame 큐가 어긋나고
+  // iframe 내부 인터랙티브 트래픽과도 충돌. 150ms throttle 로 부하를 잘라낸다.
+  const handleTimestepChange = useCallback((ts: number) => {
+    setVizTimestep(ts);
+
+    const state = timestepThrottleRef.current;
+    state.pendingValue = ts;
+
+    const interval = 150;
+    const now = Date.now();
+    const elapsed = now - state.lastFire;
+
+    if (elapsed >= interval) {
+      // leading: 즉시 발사
+      state.lastFire = now;
+      const value = state.pendingValue;
+      state.pendingValue = null;
+      controlVisualization({ timestep: value });
+      if (state.timer) {
+        clearTimeout(state.timer);
+        state.timer = null;
+      }
+    } else if (!state.timer) {
+      // trailing: 마지막 값 1회 발사
+      state.timer = setTimeout(() => {
+        state.timer = null;
+        const value = state.pendingValue;
+        if (value !== null) {
+          state.lastFire = Date.now();
+          state.pendingValue = null;
+          controlVisualization({ timestep: value });
+        }
+      }, interval - elapsed);
+    }
+  }, [controlVisualization]);
 
   // ---------- Main workflow: send message ----------
   const sendMessage = async (messageContent?: string) => {
@@ -2393,8 +2525,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
                         value={vizTimestep}
                         onChange={(e) => {
                           const ts = parseInt(e.target.value);
-                          setVizTimestep(ts);
-                          controlVisualization({ timestep: ts });
+                          handleTimestepChange(ts);
                         }}
                         className="flex-1 h-8 md:h-auto"
                       />
