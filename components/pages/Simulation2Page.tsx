@@ -1948,7 +1948,7 @@ export function Simulation2Page() {
                           <Button
                             size="sm"
                             className="h-8 text-xs"
-                            disabled={isLoading}
+                            disabled={isLoading || isEditing}
                             onClick={startSimulation}
                           >
                             <Play className="h-3 w-3 mr-1.5" />
