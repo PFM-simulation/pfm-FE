@@ -2576,14 +2576,14 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
 
               {/* Input area */}
               <div className="border-t p-2 md:p-3">
-                <div className="flex gap-2">
+                <div className="flex gap-2 items-end">
                   <Textarea
                     ref={textareaRef}
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
                     onKeyDown={handleKeyDown}
                     placeholder="시뮬레이션할 합금과 조건을 입력하세요 (예: Al-Si 7% 합금 등축정 응고)"
-                    className="min-h-[56px] md:min-h-[50px] resize-none text-xs md:text-sm"
+                    className="min-h-[100px] md:min-h-[120px] resize-none text-xs md:text-sm"
                     disabled={isLoading}
                   />
                   {isLoading ? (
@@ -2591,7 +2591,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
                       onClick={stopWorkflow}
                       variant="destructive"
                       size="icon"
-                      className="h-[56px] w-[56px] md:h-[50px] md:w-[50px] flex-shrink-0"
+                      className="h-10 w-10 flex-shrink-0"
                     >
                       <StopCircle className="h-5 w-5 md:h-5 md:w-5" />
                     </Button>
@@ -2600,7 +2600,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
                       onClick={() => sendMessage()}
                       disabled={!input.trim()}
                       size="icon"
-                      className="h-[56px] w-[56px] md:h-[50px] md:w-[50px] flex-shrink-0"
+                      className="h-10 w-10 flex-shrink-0"
                     >
                       <Play className="h-5 w-5 md:h-5 md:w-5" />
                     </Button>
