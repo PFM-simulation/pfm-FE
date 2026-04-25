@@ -21,6 +21,10 @@ import {
   getChatSession,
   getChatSessionMessages,
 } from '@/lib/api/chatSessions';
+import {
+  getSimulation,
+  listSimulationJobs,
+} from '@/lib/api/simulations';
 
 const PFM_LLM_URL = process.env.NEXT_PUBLIC_PFM_LLM_URL!;
 function getAuthHeaders(): Record<string, string> {
@@ -216,6 +220,38 @@ async function apiRequest<T = any>(
   return undefined as unknown as T;
 }
 
+// ---------- Helpers ----------
+
+function mapSimulationStageToWorkflowStage(status: SimulationStatus): WorkflowStage {
+  switch (status) {
+    case 'draft':
+    case 'ready':
+      return 'draft';
+    case 'queued':
+      return 'queued';
+    case 'running':
+      return 'running';
+    case 'completed':
+      return 'completed';
+    case 'failed':
+      return 'failed';
+    default:
+      return 'idle';
+  }
+}
+
+function pickActiveJob<T extends { jobId: string; status: JobStatus; submittedAt: string }>(
+  jobs: T[],
+): T | undefined {
+  const running = jobs.find(j => j.status === 'running');
+  if (running) return running;
+  const pending = jobs.find(j => j.status === 'submitted' || j.status === 'pending');
+  if (pending) return pending;
+  return [...jobs].sort((a, b) =>
+    new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime()
+  )[0];
+}
+
 // ---------- Component ----------
 
 interface Simulation2PageProps {
@@ -316,6 +352,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
       setIsLoading(true);
       setError(null);
       try {
+        // 1) Session meta + messages
         const session = await getChatSession(initialSessionId);
         if (cancelled) return;
 
@@ -331,15 +368,71 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
         lastAssistantNoteRef.current = null;
         reportedReadyRef.current = null;
 
+        // 2) No linked simulation → idle workflow
+        if (!session.linkedSimulationId) {
+          setWorkflow(prev => ({
+            ...prev,
+            chatSessionId: session.sessionId,
+            simulationId: null,
+            stage: 'idle',
+            currentStep: STATUS_LABELS.idle,
+          }));
+          return;
+        }
+
+        // 3) Fetch simulation detail
+        const sim = await getSimulation(session.linkedSimulationId);
+        if (cancelled) return;
+
+        // 4) Apply simulation fields to workflow
+        const restoredStage = mapSimulationStageToWorkflowStage(sim.status);
         setWorkflow(prev => ({
           ...prev,
           chatSessionId: session.sessionId,
-          simulationId: session.linkedSimulationId,
-          stage: session.linkedSimulationId ? 'chatting' : 'idle',
-          currentStep: session.linkedSimulationId
-            ? '시뮬레이션 정보를 불러오는 중...'
-            : STATUS_LABELS.idle,
+          simulationId: sim.simulationId,
+          simulationTitle: sim.title,
+          simulationStatus: sim.status,
+          simulationType: sim.simulationType,
+          alloySystem: sim.alloySystem,
+          composition: sim.composition,
+          parameters: (sim.parameters as Record<string, unknown>) || {},
+          isExecutable: sim.isExecutable,
+          missingFields: sim.missingFields || [],
+          inputFileContent: null, // input-preview useEffect 가 다시 가져옴
+          stage: restoredStage,
+          currentStep: STATUS_LABELS[restoredStage] || '',
+          error: null,
+          events: [],
         }));
+
+        // 5) Status-based follow-up actions
+        if (sim.status === 'queued' || sim.status === 'running') {
+          try {
+            const { items: jobs } = await listSimulationJobs(sim.simulationId);
+            if (cancelled) return;
+            const activeJob = pickActiveJob(jobs);
+            if (activeJob) {
+              setWorkflow(prev => ({
+                ...prev,
+                jobId: activeJob.jobId,
+                jobStatus: activeJob.status,
+              }));
+              startJobPollingRef.current(activeJob.jobId, sim.simulationId);
+            }
+          } catch (jobErr) {
+            console.warn('[restore] failed to fetch jobs', jobErr);
+          }
+        } else if (sim.status === 'completed') {
+          await fetchResultsAndVisualizeRef.current(sim.simulationId);
+        } else if (sim.status === 'failed') {
+          setWorkflow(prev => ({
+            ...prev,
+            stage: 'failed',
+            error: '이전 시뮬레이션이 실패했습니다.',
+            currentStep: STATUS_LABELS.failed,
+          }));
+        }
+        // 'draft' / 'ready' → no further action; user edits or submits
       } catch (err: unknown) {
         if (cancelled) return;
         const msg =
@@ -610,6 +703,17 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
       }
     }, 3000);
   }, [pollJobStatus, fetchJobEvents, tryTriggerVisualization, fetchResultsAndVisualize]);
+
+  // ---------- Stable refs for restore useEffect (Phase 4) ----------
+  // restore useEffect 가 startJobPolling/fetchResultsAndVisualize 를 호출할 때
+  // 이 함수들이 재생성될 때마다 effect 가 재실행되면 race + 무한 fetch 발생.
+  // ref 로 mirror 하여 의존성 배열에서 제외.
+  const startJobPollingRef = useRef(startJobPolling);
+  const fetchResultsAndVisualizeRef = useRef(fetchResultsAndVisualize);
+  useEffect(() => {
+    startJobPollingRef.current = startJobPolling;
+    fetchResultsAndVisualizeRef.current = fetchResultsAndVisualize;
+  }, [startJobPolling, fetchResultsAndVisualize]);
 
   // ---------- Submit job ----------
   const submitJob = useCallback(async (simulationId: string) => {
