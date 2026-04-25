@@ -220,7 +220,8 @@ function parseManualParameterValue(key: string, value: string): ManualParameterV
     return value.split(',').map(item => parseInt(item.trim(), 10) || 1);
   }
   if (typeof EXTRA_PARAMETER_DEFAULTS[key] === 'number') {
-    return parseFloat(value) || 0;
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : EXTRA_PARAMETER_DEFAULTS[key];
   }
   return value;
 }
