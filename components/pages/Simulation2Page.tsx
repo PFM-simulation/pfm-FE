@@ -1646,7 +1646,12 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
   // ---------- Derived state ----------
   const isWorkflowActive = workflow.stage !== 'idle';
   const isVisualizationReady = workflow.stage === 'ready' && workflow.viewerUrl;
-  const showVisualization = !!workflow.viewerUrl && ['ready', 'visualizing'].includes(workflow.stage);
+  // 시각화 표시는 viewerUrl + visualizationStatus 만 본다. 잡 stage 는 여기 영향을 주지 않는다.
+  // 랩서버가 jobStatus='running' 중 result.status='completed' 를 먼저 산출할 수 있어 stage 와 viz 의 라이프사이클은 분리된다.
+  // 잡이 viz 이후 실패/취소되더라도 부분 결과 viewer 는 유지되고, 잡 상태는 별도 알림(workflow.error 등)으로 표시한다.
+  const showVisualization = !!workflow.viewerUrl
+    && workflow.visualizationStatus !== 'failed'
+    && workflow.visualizationStatus !== 'closed';
   const canStartSimulation = !!workflow.simulationId
     && workflow.stage === 'draft'
     && (workflow.isExecutable || (needsLlmValidationReview && displayMissingFields.length === 0));
