@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -192,6 +192,18 @@ const EMPTY_EDITABLE_PARAMS: EditableParams = {
   extraParameters: {},
 };
 
+function cloneManualParameterValue(value: ManualParameterValue): ManualParameterValue {
+  return Array.isArray(value) ? value.slice() as ManualParameterValue : value;
+}
+
+function isManualParameterValue(value: unknown): value is ManualParameterValue {
+  return (
+    typeof value === 'string'
+    || typeof value === 'number'
+    || (Array.isArray(value) && value.every(item => typeof item === 'string' || typeof item === 'number'))
+  );
+}
+
 function cloneEditableParams(params: EditableParams): EditableParams {
   return {
     ...params,
@@ -200,12 +212,74 @@ function cloneEditableParams(params: EditableParams): EditableParams {
       solutes: { ...params.composition.solutes },
     },
     gridSize: [...params.gridSize] as [number, number, number],
-    extraParameters: { ...params.extraParameters },
+    extraParameters: Object.fromEntries(
+      Object.entries(params.extraParameters).map(([key, value]) => [
+        key,
+        cloneManualParameterValue(value),
+      ]),
+    ),
   };
 }
 
-function isExtraParameterKey(key: ManualParameterKey): key is keyof typeof EXTRA_PARAMETER_DEFAULTS {
-  return Object.prototype.hasOwnProperty.call(EXTRA_PARAMETER_DEFAULTS, key);
+function getExtraParameterDefault(key: string): ManualParameterValue | undefined {
+  if (!Object.prototype.hasOwnProperty.call(EXTRA_PARAMETER_DEFAULTS, key)) {
+    return undefined;
+  }
+
+  return EXTRA_PARAMETER_DEFAULTS[key as keyof typeof EXTRA_PARAMETER_DEFAULTS];
+}
+
+function isManualParameterMissing(params: EditableParams, key: ManualParameterKey): boolean {
+  if (key === 'simulationType') return !params.simulationType;
+  if (key === 'alloySystem') return !params.alloySystem;
+  if (key === 'composition') {
+    return !params.composition.solvent || Object.keys(params.composition.solutes).length === 0;
+  }
+  if (key === 'coolingRate') return !Number.isFinite(params.coolingRate) || params.coolingRate === 0;
+  if (key === 'dimension') return !params.dimension;
+  if (key === 'gridSize') return !params.gridSize.every((size) => Number.isFinite(size) && size > 0);
+
+  const value = params.extraParameters[key];
+  return value === undefined || value === '' || (Array.isArray(value) && value.length === 0) || (typeof value === 'number' && !Number.isFinite(value));
+}
+
+function applyManualParameterDefault(params: EditableParams, key: ManualParameterKey, force = false) {
+  if (!force && !isManualParameterMissing(params, key)) return;
+
+  if (key === 'simulationType') {
+    params.simulationType = DEFAULT_EDITABLE_PARAMS.simulationType;
+    return;
+  }
+  if (key === 'alloySystem') {
+    params.alloySystem = DEFAULT_EDITABLE_PARAMS.alloySystem;
+    return;
+  }
+  if (key === 'composition') {
+    params.composition = {
+      solvent: params.composition.solvent || DEFAULT_EDITABLE_PARAMS.composition.solvent,
+      solutes: Object.keys(params.composition.solutes).length > 0
+        ? params.composition.solutes
+        : { ...DEFAULT_EDITABLE_PARAMS.composition.solutes },
+    };
+    return;
+  }
+  if (key === 'coolingRate') {
+    params.coolingRate = DEFAULT_EDITABLE_PARAMS.coolingRate;
+    return;
+  }
+  if (key === 'dimension') {
+    params.dimension = DEFAULT_EDITABLE_PARAMS.dimension;
+    return;
+  }
+  if (key === 'gridSize') {
+    params.gridSize = [...DEFAULT_EDITABLE_PARAMS.gridSize];
+    return;
+  }
+
+  const defaultValue = getExtraParameterDefault(key);
+  if (defaultValue !== undefined) {
+    params.extraParameters[key] = cloneManualParameterValue(defaultValue);
+  }
 }
 
 function formatManualParameterValue(value: ManualParameterValue) {
@@ -214,14 +288,20 @@ function formatManualParameterValue(value: ManualParameterValue) {
 
 function parseManualParameterValue(key: string, value: string): ManualParameterValue {
   if (key === 'phases') {
+    if (!value.trim()) return [];
     return value.split(',').map(item => item.trim().toUpperCase()).filter(Boolean);
   }
   if (key === 'mpiPartition') {
-    return value.split(',').map(item => parseInt(item.trim(), 10) || 1);
+    if (!value.trim()) return [];
+    return value
+      .split(',')
+      .map(item => parseInt(item.trim(), 10))
+      .filter(Number.isFinite);
   }
-  if (typeof EXTRA_PARAMETER_DEFAULTS[key] === 'number') {
+  const defaultValue = getExtraParameterDefault(key);
+  if (typeof defaultValue === 'number') {
     const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : EXTRA_PARAMETER_DEFAULTS[key];
+    return value.trim() !== '' && Number.isFinite(parsed) ? parsed : NaN;
   }
   return value;
 }
@@ -315,6 +395,16 @@ function StageIcon({ stage, currentStage }: { stage: typeof WORKFLOW_STAGES[0]; 
 
 // ---------- API helpers ----------
 
+function sanitizeSimulationTitle(title: string): string {
+  const sanitized = title
+    .normalize('NFKC')
+    .replace(/[^\p{L}\p{N}\s._-]/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return sanitized || 'PFM simulation';
+}
+
 async function apiRequest<T = any>(
   path: string,
   options: RequestInit = {},
@@ -365,6 +455,7 @@ export function Simulation2Page() {
   const [editableParams, setEditableParams] = useState<EditableParams | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [selectedManualParam, setSelectedManualParam] = useState<ManualParameterKey>('simulationType');
+  const [manualParameterInputs, setManualParameterInputs] = useState<Record<string, string>>({});
 
   const [workflow, setWorkflow] = useState<WorkflowState>({
     chatSessionId: null,
@@ -402,19 +493,11 @@ export function Simulation2Page() {
     "Fe-Nd-B 자석 합금 시뮬레이션",
   ];
 
-  const missingManualFields = MANUAL_PARAMETER_OPTIONS.filter((option) => {
+  const missingManualFields = useMemo(() => MANUAL_PARAMETER_OPTIONS.filter((option) => {
     if (workflow.missingFields.includes(option.key)) return true;
     if (!editableParams) return true;
-    if (option.key === 'simulationType') return !editableParams.simulationType;
-    if (option.key === 'alloySystem') return !editableParams.alloySystem;
-    if (option.key === 'composition') {
-      return !editableParams.composition.solvent || Object.keys(editableParams.composition.solutes).length === 0;
-    }
-    if (option.key === 'coolingRate') return !Number.isFinite(editableParams.coolingRate) || editableParams.coolingRate === 0;
-    if (option.key === 'dimension') return !editableParams.dimension;
-    if (option.key === 'gridSize') return !editableParams.gridSize.every((size) => Number.isFinite(size) && size > 0);
-    return editableParams.extraParameters[option.key] === undefined || editableParams.extraParameters[option.key] === '';
-  });
+    return isManualParameterMissing(editableParams, option.key);
+  }), [editableParams, workflow.missingFields]);
 
   // ---------- Server health check ----------
   useEffect(() => {
@@ -443,9 +526,10 @@ export function Simulation2Page() {
   useEffect(() => {
     if (workflow.simulationId && !isEditing) {
       if (workflow.alloySystem || workflow.composition) {
-        const extraParameters = Object.keys(EXTRA_PARAMETER_DEFAULTS).reduce<Record<string, ManualParameterValue>>((acc, key) => {
-          if (workflow.parameters[key] !== undefined) {
-            acc[key] = workflow.parameters[key];
+        const coreParameterKeys = new Set(['simulationType', 'alloySystem', 'composition', 'coolingRate', 'dimension', 'gridSize']);
+        const extraParameters = Object.entries(workflow.parameters).reduce<Record<string, ManualParameterValue>>((acc, [key, value]) => {
+          if (!coreParameterKeys.has(key) && isManualParameterValue(value)) {
+            acc[key] = value;
           }
           return acc;
         }, {});
@@ -459,6 +543,7 @@ export function Simulation2Page() {
           simulationType: workflow.simulationType || '',
           extraParameters,
         });
+        setManualParameterInputs({});
       }
     }
   }, [workflow.simulationId, workflow.alloySystem, workflow.composition, workflow.parameters, workflow.simulationType, isEditing]);
@@ -786,7 +871,7 @@ export function Simulation2Page() {
 
       // Step 1: Create chat session if needed
       if (!sessionId) {
-        const title = content.slice(0, 200);
+        const title = sanitizeSimulationTitle(content).slice(0, 200);
         setWorkflow(prev => ({
           ...prev,
           stage: 'chatting',
@@ -869,7 +954,7 @@ export function Simulation2Page() {
   const ensureManualSimulation = useCallback(async (params: EditableParams) => {
     if (workflow.simulationId) return workflow.simulationId;
 
-    const title = `${params.alloySystem || 'Manual PFM'} ${params.dimension || '2D'} manual simulation`;
+    const title = sanitizeSimulationTitle(`${params.alloySystem || 'Manual PFM'} ${params.dimension || '2D'} manual simulation`);
     const simDetail = await apiRequest('/api/v1/simulations', {
       method: 'POST',
       body: JSON.stringify({
@@ -948,33 +1033,13 @@ export function Simulation2Page() {
     const source = editableParams || EMPTY_EDITABLE_PARAMS;
     const next = cloneEditableParams(source);
 
-    if (key === 'simulationType' && !next.simulationType) {
-      next.simulationType = DEFAULT_EDITABLE_PARAMS.simulationType;
-    }
-    if (key === 'alloySystem' && !next.alloySystem) {
-      next.alloySystem = DEFAULT_EDITABLE_PARAMS.alloySystem;
-    }
-    if (key === 'composition') {
-      next.composition = {
-        solvent: next.composition.solvent || DEFAULT_EDITABLE_PARAMS.composition.solvent,
-        solutes: Object.keys(next.composition.solutes).length > 0
-          ? next.composition.solutes
-          : { ...DEFAULT_EDITABLE_PARAMS.composition.solutes },
-      };
-    }
-    if (key === 'coolingRate' && (!Number.isFinite(next.coolingRate) || next.coolingRate === 0)) {
-      next.coolingRate = DEFAULT_EDITABLE_PARAMS.coolingRate;
-    }
-    if (key === 'dimension' && !next.dimension) {
-      next.dimension = DEFAULT_EDITABLE_PARAMS.dimension;
-    }
-    if (key === 'gridSize' && !next.gridSize.every((size) => Number.isFinite(size) && size > 0)) {
-      next.gridSize = [...DEFAULT_EDITABLE_PARAMS.gridSize];
-    }
-    if (isExtraParameterKey(key) && next.extraParameters[key] === undefined) {
-      next.extraParameters[key] = EXTRA_PARAMETER_DEFAULTS[key];
-    }
+    applyManualParameterDefault(next, key);
 
+    setManualParameterInputs(prev => {
+      const nextInputs = { ...prev };
+      delete nextInputs[key];
+      return nextInputs;
+    });
     setEditableParams(next);
     setIsEditing(true);
   }, [editableParams]);
@@ -990,36 +1055,13 @@ export function Simulation2Page() {
             .filter((key): key is ManualParameterKey => key !== null),
         ));
 
-    if (keys.includes('simulationType') && !next.simulationType) {
-      next.simulationType = DEFAULT_EDITABLE_PARAMS.simulationType;
-    }
-    if (keys.includes('alloySystem') && !next.alloySystem) {
-      next.alloySystem = DEFAULT_EDITABLE_PARAMS.alloySystem;
-    }
-    if (keys.includes('composition')) {
-      next.composition = {
-        solvent: next.composition.solvent || DEFAULT_EDITABLE_PARAMS.composition.solvent,
-        solutes: Object.keys(next.composition.solutes).length > 0
-          ? next.composition.solutes
-          : { ...DEFAULT_EDITABLE_PARAMS.composition.solutes },
-      };
-    }
-    if (keys.includes('coolingRate') && (!Number.isFinite(next.coolingRate) || next.coolingRate === 0)) {
-      next.coolingRate = DEFAULT_EDITABLE_PARAMS.coolingRate;
-    }
-    if (keys.includes('dimension') && !next.dimension) {
-      next.dimension = DEFAULT_EDITABLE_PARAMS.dimension;
-    }
-    if (keys.includes('gridSize') && !next.gridSize.every((size) => Number.isFinite(size) && size > 0)) {
-      next.gridSize = [...DEFAULT_EDITABLE_PARAMS.gridSize];
-    }
+    keys.forEach((key) => applyManualParameterDefault(next, key, mode === 'all'));
 
-    keys.forEach((key) => {
-      if (isExtraParameterKey(key) && next.extraParameters[key] === undefined) {
-        next.extraParameters[key] = EXTRA_PARAMETER_DEFAULTS[key];
-      }
+    setManualParameterInputs(prev => {
+      const nextInputs = { ...prev };
+      keys.forEach((key) => delete nextInputs[key]);
+      return nextInputs;
     });
-
     setEditableParams(next);
     setIsEditing(true);
   }, [editableParams, missingManualFields, workflow.missingFields]);
@@ -1363,15 +1405,17 @@ export function Simulation2Page() {
                                   className="h-7 text-xs"
                                   type={typeof value === 'number' ? 'number' : 'text'}
                                   step={typeof value === 'number' ? 'any' : undefined}
-                                  value={formatManualParameterValue(value)}
+                                  value={manualParameterInputs[key] ?? formatManualParameterValue(value)}
                                   onChange={(e) => {
-                                    setEditableParams({
-                                      ...editableParams,
+                                    const rawValue = e.target.value;
+                                    setManualParameterInputs(prev => ({ ...prev, [key]: rawValue }));
+                                    setEditableParams(prev => prev ? ({
+                                      ...prev,
                                       extraParameters: {
-                                        ...editableParams.extraParameters,
-                                        [key]: parseManualParameterValue(key, e.target.value),
+                                        ...prev.extraParameters,
+                                        [key]: parseManualParameterValue(key, rawValue),
                                       },
-                                    });
+                                    }) : null);
                                   }}
                                 />
                                 <Button
@@ -1381,6 +1425,11 @@ export function Simulation2Page() {
                                   onClick={() => {
                                     const nextExtra = { ...editableParams.extraParameters };
                                     delete nextExtra[key];
+                                    setManualParameterInputs(prev => {
+                                      const nextInputs = { ...prev };
+                                      delete nextInputs[key];
+                                      return nextInputs;
+                                    });
                                     setEditableParams({ ...editableParams, extraParameters: nextExtra });
                                   }}
                                 >
