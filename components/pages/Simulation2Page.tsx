@@ -192,6 +192,10 @@ const EMPTY_EDITABLE_PARAMS: EditableParams = {
   extraParameters: {},
 };
 
+function cloneManualParameterValue(value: ManualParameterValue): ManualParameterValue {
+  return Array.isArray(value) ? value.slice() as ManualParameterValue : value;
+}
+
 function cloneEditableParams(params: EditableParams): EditableParams {
   return {
     ...params,
@@ -200,7 +204,12 @@ function cloneEditableParams(params: EditableParams): EditableParams {
       solutes: { ...params.composition.solutes },
     },
     gridSize: [...params.gridSize] as [number, number, number],
-    extraParameters: { ...params.extraParameters },
+    extraParameters: Object.fromEntries(
+      Object.entries(params.extraParameters).map(([key, value]) => [
+        key,
+        cloneManualParameterValue(value),
+      ]),
+    ),
   };
 }
 
@@ -314,6 +323,16 @@ function StageIcon({ stage, currentStage }: { stage: typeof WORKFLOW_STAGES[0]; 
 }
 
 // ---------- API helpers ----------
+
+function sanitizeSimulationTitle(title: string): string {
+  const sanitized = title
+    .normalize('NFKC')
+    .replace(/[^\p{L}\p{N}\s._-]/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return sanitized || 'PFM simulation';
+}
 
 async function apiRequest<T = any>(
   path: string,
@@ -786,7 +805,7 @@ export function Simulation2Page() {
 
       // Step 1: Create chat session if needed
       if (!sessionId) {
-        const title = content.slice(0, 200);
+        const title = sanitizeSimulationTitle(content).slice(0, 200);
         setWorkflow(prev => ({
           ...prev,
           stage: 'chatting',
@@ -869,7 +888,7 @@ export function Simulation2Page() {
   const ensureManualSimulation = useCallback(async (params: EditableParams) => {
     if (workflow.simulationId) return workflow.simulationId;
 
-    const title = `${params.alloySystem || 'Manual PFM'} ${params.dimension || '2D'} manual simulation`;
+    const title = sanitizeSimulationTitle(`${params.alloySystem || 'Manual PFM'} ${params.dimension || '2D'} manual simulation`);
     const simDetail = await apiRequest('/api/v1/simulations', {
       method: 'POST',
       body: JSON.stringify({
