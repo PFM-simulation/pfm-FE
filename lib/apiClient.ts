@@ -56,6 +56,15 @@ export async function apiRequest<T>(
         },
       };
     }
+    if (!body || typeof body !== 'object' || !(body as ApiErrorBody).error) {
+      body = {
+        error: {
+          code: 'UNKNOWN_ERROR',
+          message: `요청 실패 (HTTP ${res.status})`,
+          details: body as unknown as Record<string, unknown>,
+        },
+      };
+    }
     throw new ApiError(res.status, body);
   }
 
