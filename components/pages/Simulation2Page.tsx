@@ -15,13 +15,30 @@ import {
   Palette, Layers, Clock, FileText, Copy, ChevronDown, ChevronUp,
   Pencil, Download, Plus, Trash2, HelpCircle
 } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { SessionListCard } from '@/components/simulation/SessionListCard';
+import {
+  getChatSession,
+  getChatSessionMessages,
+} from '@/lib/api/chatSessions';
+import {
+  getSimulation,
+  listSimulationJobs,
+} from '@/lib/api/simulations';
+import { refreshAccessToken } from '@/lib/auth';
+import { ApiError } from '@/lib/apiClient';
 
 const PFM_LLM_URL = process.env.NEXT_PUBLIC_PFM_LLM_URL!;
-function getAuthHeaders(): Record<string, string> {
-  const token = typeof window !== 'undefined' ? sessionStorage.getItem('access_token') : null;
+
+function buildAuthHeaders(token: string | null): Record<string, string> {
   return token
     ? { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }
     : { 'Content-Type': 'application/json' };
+}
+
+function getAuthHeaders(): Record<string, string> {
+  const token = typeof window !== 'undefined' ? sessionStorage.getItem('access_token') : null;
+  return buildAuthHeaders(token);
 }
 
 // ---------- Types matching new specification ----------
@@ -56,6 +73,21 @@ interface Composition {
   solvent: string;
 }
 
+interface SimulationWarning {
+  field?: string;
+  message: string;
+  reason?: string;
+  from?: unknown;
+  to?: unknown;
+}
+
+interface WorkflowErrorDetails {
+  code: string;
+  message: string;
+  details?: Record<string, unknown>;
+  status?: number;
+}
+
 interface WorkflowState {
   chatSessionId: string | null;
   simulationId: string | null;
@@ -72,6 +104,7 @@ interface WorkflowState {
   progress: number;
   currentStep: string;
   error: string | null;
+  errorDetails: WorkflowErrorDetails | null;
   events: JobEvent[];
   fieldsAvailable: string[];
   totalTimesteps: number;
@@ -84,10 +117,11 @@ interface WorkflowState {
   parameters: Record<string, any>;
   isExecutable: boolean;
   missingFields: string[];
+  warnings: SimulationWarning[];
 }
 
 interface ChatMessage {
-  role: 'user' | 'assistant';
+  role: 'user' | 'assistant' | 'system';
   content: string;
   timestamp: Date;
 }
@@ -430,24 +464,67 @@ function sanitizeSimulationTitle(title: string): string {
   return sanitized || 'PFM simulation';
 }
 
+const PFM_NO_REFRESH_PATHS = new Set([
+  '/api/v1/auth/refresh',
+  '/api/v1/auth/login',
+]);
+
+function applyNewAccessTokenFromResponse(res: Response) {
+  if (typeof window === 'undefined') return;
+  const newToken = res.headers.get('X-New-Access-Token');
+  if (newToken) {
+    sessionStorage.setItem('access_token', newToken);
+  }
+}
+
 async function apiRequest<T = any>(
   path: string,
   options: RequestInit = {},
 ): Promise<T> {
-  const res = await fetch(`${PFM_LLM_URL}${path}`, {
+  const url = `${PFM_LLM_URL}${path}`;
+  const initialToken =
+    typeof window !== 'undefined' ? sessionStorage.getItem('access_token') : null;
+
+  let res = await fetch(url, {
     ...options,
-    headers: { ...getAuthHeaders(), ...(options.headers || {}) },
+    headers: { ...buildAuthHeaders(initialToken), ...(options.headers || {}) },
   });
-  if (!res.ok) {
-    const body = await res.text().catch(() => '');
-    let errorMsg = `서버 오류 (${res.status})`;
+  applyNewAccessTokenFromResponse(res);
+
+  if (res.status === 401 && !PFM_NO_REFRESH_PATHS.has(path)) {
     try {
-      const parsed = JSON.parse(body);
-      errorMsg = parsed?.error?.message || errorMsg;
+      const refreshed = await refreshAccessToken();
+      res = await fetch(url, {
+        ...options,
+        headers: {
+          ...buildAuthHeaders(refreshed.accessToken),
+          ...(options.headers || {}),
+        },
+      });
+      applyNewAccessTokenFromResponse(res);
     } catch {
-      if (body) errorMsg += `: ${body}`;
+      // refresh 실패: 원본 401을 그대로 throw
     }
-    throw new Error(errorMsg);
+  }
+
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    let parsed: any = null;
+    try {
+      parsed = text ? JSON.parse(text) : null;
+    } catch {
+      parsed = null;
+    }
+    const body = parsed && typeof parsed === 'object' && parsed.error
+      ? parsed
+      : {
+          error: {
+            code: 'UNKNOWN_ERROR',
+            message: text || `서버 오류 (${res.status})`,
+            details: parsed && typeof parsed === 'object' ? parsed : undefined,
+          },
+        };
+    throw new ApiError(res.status, body);
   }
   const contentType = res.headers.get('content-type') || '';
   if (contentType.includes('application/json')) {
@@ -456,10 +533,207 @@ async function apiRequest<T = any>(
   return undefined as unknown as T;
 }
 
+// ---------- Helpers ----------
+
+const INITIAL_WORKFLOW: WorkflowState = {
+  chatSessionId: null,
+  simulationId: null,
+  simulationTitle: null,
+  simulationStatus: null,
+  jobId: null,
+  jobStatus: null,
+  resultId: null,
+  visualizationId: null,
+  visualizationStatus: null,
+  viewerUrl: null,
+  websocketUrl: null,
+  stage: 'idle',
+  progress: 0,
+  currentStep: '',
+  error: null,
+  errorDetails: null,
+  events: [],
+  fieldsAvailable: [],
+  totalTimesteps: 0,
+  currentTimestep: 0,
+  inputFileContent: null,
+  simulationType: null,
+  alloySystem: null,
+  composition: null,
+  parameters: {},
+  isExecutable: false,
+  missingFields: [],
+  warnings: [],
+};
+
+// ---------- Warning / details extraction helpers ----------
+
+function extractWarnings(payload: unknown): SimulationWarning[] {
+  if (!payload || typeof payload !== 'object') return [];
+  const obj = payload as Record<string, unknown>;
+  const candidate = (obj.warnings ?? (obj.details as any)?.warnings) as unknown;
+  if (!Array.isArray(candidate)) return [];
+  return candidate.map((w) => {
+    if (typeof w === 'string') return { message: w };
+    if (w && typeof w === 'object') {
+      const wo = w as Record<string, unknown>;
+      return {
+        message:
+          (typeof wo.message === 'string' && wo.message) ||
+          (typeof wo.reason === 'string' && wo.reason) ||
+          JSON.stringify(wo),
+        field: typeof wo.field === 'string' ? wo.field : undefined,
+        reason: typeof wo.reason === 'string' ? wo.reason : undefined,
+        from: wo.from ?? wo.before ?? wo.original,
+        to: wo.to ?? wo.after ?? wo.corrected,
+      };
+    }
+    return { message: String(w) };
+  });
+}
+
+function computeExpectedProcessCount(parameters: Record<string, any>): number | null {
+  const part = parameters?.mpiPartition;
+  if (!Array.isArray(part) || part.length === 0) return null;
+  let count = 1;
+  for (const v of part) {
+    const n = Number(v);
+    if (!Number.isFinite(n) || n <= 0) return null;
+    count *= n;
+  }
+  return count;
+}
+
+// ---------- Error details view ----------
+
+const DETAIL_SHORTCUT_KEYS = [
+  'field',
+  'sourceField',
+  'expected',
+  'actual',
+  'allowed',
+  'unexpected',
+  'gridAxis',
+  'mpiAxis',
+  'invalidFields',
+  'operation',
+  'upstreamStatus',
+  'upstreamErrorType',
+  'retryable',
+  'failureCategory',
+  'actionGuide',
+];
+
+function ErrorDetailsView({ details }: { details: WorkflowErrorDetails }) {
+  const d = details.details;
+  if (!d || typeof d !== 'object') return null;
+
+  const dr = d as Record<string, unknown>;
+  const validationErrors = Array.isArray(dr.validationErrors)
+    ? (dr.validationErrors as Array<Record<string, unknown>>)
+    : null;
+
+  const shortcuts: Array<[string, string]> = [];
+  for (const k of DETAIL_SHORTCUT_KEYS) {
+    if (dr[k] === undefined) continue;
+    const v = dr[k];
+    shortcuts.push([k, typeof v === 'string' ? v : JSON.stringify(v)]);
+  }
+
+  if (!validationErrors && shortcuts.length === 0) return null;
+
+  return (
+    <div className="mt-2 space-y-2">
+      {validationErrors && validationErrors.length > 0 && (
+        <div className="overflow-x-auto rounded border border-red-200 bg-white">
+          <table className="w-full text-[11px]">
+            <thead className="bg-red-50 text-red-900">
+              <tr>
+                <th className="px-2 py-1 text-left">field</th>
+                <th className="px-2 py-1 text-left">reason</th>
+                <th className="px-2 py-1 text-left">actual</th>
+                <th className="px-2 py-1 text-left">limit</th>
+                <th className="px-2 py-1 text-left">message</th>
+              </tr>
+            </thead>
+            <tbody>
+              {validationErrors.map((v, i) => {
+                const limitParts: string[] = [];
+                if (v.minimum !== undefined) limitParts.push(`≥ ${JSON.stringify(v.minimum)}`);
+                if (v.maximum !== undefined) limitParts.push(`≤ ${JSON.stringify(v.maximum)}`);
+                if (v.allowed !== undefined) limitParts.push(`∈ ${JSON.stringify(v.allowed)}`);
+                return (
+                  <tr key={i} className="border-t border-red-100">
+                    <td className="px-2 py-1 font-mono">
+                      {String(v.field ?? v.sourceField ?? '-')}
+                    </td>
+                    <td className="px-2 py-1">{String(v.reason ?? '-')}</td>
+                    <td className="px-2 py-1 font-mono">
+                      {v.actual !== undefined ? JSON.stringify(v.actual) : '-'}
+                    </td>
+                    <td className="px-2 py-1 font-mono">{limitParts.join(' ') || '-'}</td>
+                    <td className="px-2 py-1">{String(v.message ?? '')}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {shortcuts.length > 0 && (
+        <dl className="grid grid-cols-[max-content_1fr] gap-x-2 gap-y-0.5 text-[11px]">
+          {shortcuts.map(([k, v]) => (
+            <React.Fragment key={k}>
+              <dt className="font-medium text-red-900">{k}</dt>
+              <dd className="break-all font-mono">{v}</dd>
+            </React.Fragment>
+          ))}
+        </dl>
+      )}
+    </div>
+  );
+}
+
+function mapSimulationStageToWorkflowStage(status: SimulationStatus): WorkflowStage {
+  switch (status) {
+    case 'draft':
+    case 'ready':
+      return 'draft';
+    case 'queued':
+      return 'queued';
+    case 'running':
+      return 'running';
+    case 'completed':
+      return 'completed';
+    case 'failed':
+      return 'failed';
+    default:
+      return 'idle';
+  }
+}
+
+function pickActiveJob<T extends { jobId: string; status: JobStatus; submittedAt: string }>(
+  jobs: T[],
+): T | undefined {
+  const running = jobs.find(j => j.status === 'running');
+  if (running) return running;
+  const pending = jobs.find(j => j.status === 'submitted' || j.status === 'pending');
+  if (pending) return pending;
+  return [...jobs].sort((a, b) =>
+    new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime()
+  )[0];
+}
+
 // ---------- Component ----------
 
-export function Simulation2Page() {
+interface Simulation2PageProps {
+  initialSessionId?: string | null;
+}
+
+export function Simulation2Page({ initialSessionId = null }: Simulation2PageProps = {}) {
+  const router = useRouter();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [sessionListRefreshKey, setSessionListRefreshKey] = useState(0);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -474,7 +748,11 @@ export function Simulation2Page() {
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const visualizationTriggeredRef = useRef<boolean>(false);
   const wsRef = useRef<WebSocket | null>(null);
+  const wsRetryRef = useRef(0);
+  const wsReconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const wsManualCloseRef = useRef(false);
   const lastAssistantNoteRef = useRef<string | null>(null);
   const reportedReadyRef = useRef<string | null>(null);
   const [editableParams, setEditableParams] = useState<EditableParams | null>(null);
@@ -482,34 +760,7 @@ export function Simulation2Page() {
   const [selectedManualParam, setSelectedManualParam] = useState<ManualParameterKey>('simulationType');
   const [manualParameterInputs, setManualParameterInputs] = useState<Record<string, string>>({});
 
-  const [workflow, setWorkflow] = useState<WorkflowState>({
-    chatSessionId: null,
-    simulationId: null,
-    simulationTitle: null,
-    simulationStatus: null,
-    jobId: null,
-    jobStatus: null,
-    resultId: null,
-    visualizationId: null,
-    visualizationStatus: null,
-    viewerUrl: null,
-    websocketUrl: null,
-    stage: 'idle',
-    progress: 0,
-    currentStep: '',
-    error: null,
-    events: [],
-    fieldsAvailable: [],
-    totalTimesteps: 0,
-    currentTimestep: 0,
-    inputFileContent: null,
-    simulationType: null,
-    alloySystem: null,
-    composition: null,
-    parameters: {},
-    isExecutable: false,
-    missingFields: [],
-  });
+  const [workflow, setWorkflow] = useState<WorkflowState>(INITIAL_WORKFLOW);
 
   const examplePrompts = [
     "Al-Si 7% 합금의 등축정 응고 시뮬레이션",
@@ -549,6 +800,162 @@ export function Simulation2Page() {
     const interval = setInterval(checkServer, 30000);
     return () => clearInterval(interval);
   }, []);
+
+  // ---------- Restore session from URL ----------
+  useEffect(() => {
+    if (!initialSessionId) return;
+    if (workflow.chatSessionId === initialSessionId) return;
+
+    let cancelled = false;
+    const restore = async () => {
+      setIsLoading(true);
+      setError(null);
+      try {
+        // 1) Session meta + messages
+        const session = await getChatSession(initialSessionId);
+        if (cancelled) return;
+
+        const { items } = await getChatSessionMessages(initialSessionId);
+        if (cancelled) return;
+
+        const restoredMessages: ChatMessage[] = items.map((m) => ({
+          role: m.role,
+          content: m.content,
+          timestamp: new Date(m.createdAt),
+        }));
+        setMessages(restoredMessages);
+        lastAssistantNoteRef.current = null;
+        reportedReadyRef.current = null;
+
+        // 2) No linked simulation → idle workflow
+        if (!session.linkedSimulationId) {
+          setWorkflow(prev => ({
+            ...prev,
+            chatSessionId: session.sessionId,
+            simulationId: null,
+            stage: 'idle',
+            currentStep: STATUS_LABELS.idle,
+          }));
+          return;
+        }
+
+        // 3) Fetch simulation detail
+        const sim = await getSimulation(session.linkedSimulationId);
+        if (cancelled) return;
+
+        // 4) Apply simulation fields to workflow
+        const restoredStage = mapSimulationStageToWorkflowStage(sim.status);
+        setWorkflow(prev => ({
+          ...prev,
+          chatSessionId: session.sessionId,
+          simulationId: sim.simulationId,
+          simulationTitle: sim.title,
+          simulationStatus: sim.status,
+          simulationType: sim.simulationType,
+          alloySystem: sim.alloySystem,
+          composition: sim.composition,
+          parameters: (sim.parameters as Record<string, unknown>) || {},
+          isExecutable: sim.isExecutable,
+          missingFields: sim.missingFields || [],
+          inputFileContent: null, // input-preview useEffect 가 다시 가져옴
+          stage: restoredStage,
+          currentStep: STATUS_LABELS[restoredStage] || '',
+          error: null,
+          events: [],
+        }));
+
+        // 5) Status-based follow-up actions
+        if (sim.status === 'queued' || sim.status === 'running') {
+          try {
+            const { items: jobs } = await listSimulationJobs(sim.simulationId);
+            if (cancelled) return;
+            const activeJob = pickActiveJob(jobs);
+            if (activeJob) {
+              setWorkflow(prev => ({
+                ...prev,
+                jobId: activeJob.jobId,
+                jobStatus: activeJob.status,
+              }));
+              startJobPollingRef.current(activeJob.jobId, sim.simulationId);
+            }
+          } catch (jobErr) {
+            console.warn('[restore] failed to fetch jobs', jobErr);
+          }
+        } else if (sim.status === 'completed') {
+          await fetchResultsAndVisualizeRef.current(sim.simulationId);
+          if (cancelled) return;
+        } else if (sim.status === 'failed') {
+          setWorkflow(prev => ({
+            ...prev,
+            stage: 'failed',
+            error: '이전 시뮬레이션이 실패했습니다.',
+            currentStep: STATUS_LABELS.failed,
+          }));
+        }
+        // 'draft' / 'ready' → no further action; user edits or submits
+      } catch (err: unknown) {
+        if (cancelled) return;
+        const msg =
+          err instanceof Error ? err.message : '세션을 복원하지 못했습니다.';
+        setError(msg);
+        setWorkflow(prev => ({
+          ...prev,
+          stage: 'failed',
+          error: msg,
+          currentStep: STATUS_LABELS.failed,
+        }));
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    };
+
+    restore();
+    return () => { cancelled = true; };
+  }, [initialSessionId, workflow.chatSessionId]);
+
+  // ---------- Session cleanup / reset (Phase 5) ----------
+  // 클라이언트 자원만 정리. 시각화 세션 서버 종료(DELETE /visualizations/{id})는 M1 의 영역.
+  const cleanupActiveResources = useCallback(() => {
+    if (pollIntervalRef.current) {
+      clearInterval(pollIntervalRef.current);
+      pollIntervalRef.current = null;
+    }
+    if (wsRef.current) {
+      wsRef.current.close();
+      wsRef.current = null;
+    }
+    visualizationTriggeredRef.current = false;
+    lastAssistantNoteRef.current = null;
+    reportedReadyRef.current = null;
+  }, []);
+
+  // 세션 전환 시 6개 setter + cleanup 을 한 곳으로 묶어 누수/중복 방지.
+  const resetSessionState = useCallback(() => {
+    cleanupActiveResources();
+    setMessages([]);
+    setWorkflow(INITIAL_WORKFLOW);
+    setError(null);
+    setIsLoading(false);
+    setIsEditing(false);
+    setEditableParams(null);
+  }, [cleanupActiveResources]);
+
+  // ---------- Session selection ----------
+  const handleSelectSession = useCallback((sid: string) => {
+    if (sid === workflow.chatSessionId) return;
+    resetSessionState();
+    router.replace(`/simulation2?session=${sid}`);
+  }, [router, workflow.chatSessionId, resetSessionState]);
+
+  const handleNewSession = useCallback(() => {
+    if (!workflow.chatSessionId && messages.length === 0) {
+      // 이미 빈 상태 → URL 만 정리
+      if (initialSessionId) router.replace('/simulation2');
+      return;
+    }
+    resetSessionState();
+    router.replace('/simulation2');
+  }, [workflow.chatSessionId, messages.length, initialSessionId, router, resetSessionState]);
 
   // ---------- Sync editable params from workflow ----------
   useEffect(() => {
@@ -737,7 +1144,27 @@ export function Simulation2Page() {
     }
   }, []);
 
-  // ---------- Fetch results and auto-visualize ----------
+  // ---------- Try trigger visualization based on RESULT status ----------
+  // 잡이 still running이어도 결과(simulation_results)가 completed면 시각화를 만든다.
+  // Why: 랩서버는 잡 종료 전에 결과를 먼저 산출하기도 하므로 잡 상태를 트리거로 쓰면 뷰가 생성되지 않는다.
+  const tryTriggerVisualization = useCallback(async (simulationId: string): Promise<boolean> => {
+    try {
+      const data = await apiRequest<{ items: { resultId: string; status: string }[] }>(
+        `/api/v1/simulations/${simulationId}/results`,
+      );
+      const completedResult = data.items?.find(r => r.status === 'completed');
+      if (completedResult) {
+        setWorkflow(prev => ({ ...prev, resultId: completedResult.resultId }));
+        await createVisualization(completedResult.resultId);
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  }, [createVisualization]);
+
+  // ---------- Fetch results (terminal-state fallback) ----------
   const fetchResultsAndVisualize = useCallback(async (simulationId: string) => {
     try {
       const data = await apiRequest<{ items: { resultId: string; status: string }[] }>(
@@ -748,7 +1175,6 @@ export function Simulation2Page() {
         setWorkflow(prev => ({ ...prev, resultId: completedResult.resultId }));
         await createVisualization(completedResult.resultId);
       } else {
-        // Mark as completed without visualization
         setWorkflow(prev => ({ ...prev, stage: 'completed', currentStep: '시뮬레이션 완료 (결과 대기 중)' }));
       }
     } catch (err: any) {
@@ -763,32 +1189,55 @@ export function Simulation2Page() {
   // ---------- Start job polling ----------
   const startJobPolling = useCallback((jobId: string, simulationId: string) => {
     if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+    visualizationTriggeredRef.current = false;
 
     pollIntervalRef.current = setInterval(async () => {
       const status = await pollJobStatus(jobId);
       await fetchJobEvents(jobId);
 
-      if (status === 'completed') {
+      if (!visualizationTriggeredRef.current) {
+        const triggered = await tryTriggerVisualization(simulationId);
+        if (triggered) visualizationTriggeredRef.current = true;
+      }
+
+      if (status === 'completed' || status === 'failed' || status === 'cancelled') {
         if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
         pollIntervalRef.current = null;
-        await fetchResultsAndVisualize(simulationId);
-        setIsLoading(false);
-      } else if (status === 'failed' || status === 'cancelled') {
-        if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
-        pollIntervalRef.current = null;
+        if (status === 'completed' && !visualizationTriggeredRef.current) {
+          await fetchResultsAndVisualize(simulationId);
+        }
         setIsLoading(false);
       }
     }, 3000);
-  }, [pollJobStatus, fetchJobEvents, fetchResultsAndVisualize]);
+  }, [pollJobStatus, fetchJobEvents, tryTriggerVisualization, fetchResultsAndVisualize]);
+
+  // ---------- Stable refs for restore useEffect (Phase 4) ----------
+  // restore useEffect 가 startJobPolling/fetchResultsAndVisualize 를 호출할 때
+  // 이 함수들이 재생성될 때마다 effect 가 재실행되면 race + 무한 fetch 발생.
+  // ref 로 mirror 하여 의존성 배열에서 제외.
+  const startJobPollingRef = useRef(startJobPolling);
+  const fetchResultsAndVisualizeRef = useRef(fetchResultsAndVisualize);
+  useEffect(() => {
+    startJobPollingRef.current = startJobPolling;
+    fetchResultsAndVisualizeRef.current = fetchResultsAndVisualize;
+  }, [startJobPolling, fetchResultsAndVisualize]);
 
   // ---------- Submit job ----------
   const submitJob = useCallback(async (simulationId: string) => {
-    setWorkflow(prev => ({ ...prev, stage: 'submitting', currentStep: STATUS_LABELS.submitting }));
+    setWorkflow(prev => ({
+      ...prev,
+      stage: 'submitting',
+      currentStep: STATUS_LABELS.submitting,
+      error: null,
+      errorDetails: null,
+    }));
     try {
       const data = await apiRequest(`/api/v1/simulations/${simulationId}/jobs`, {
         method: 'POST',
         body: JSON.stringify({ autoVisualization: true }),
       });
+
+      const newWarnings = extractWarnings(data);
 
       setWorkflow(prev => ({
         ...prev,
@@ -796,14 +1245,19 @@ export function Simulation2Page() {
         jobStatus: data.status,
         stage: 'queued',
         currentStep: STATUS_LABELS.queued,
+        warnings: newWarnings.length > 0 ? newWarnings : prev.warnings,
       }));
 
       startJobPolling(data.jobId, simulationId);
     } catch (err: any) {
+      const isApi = err instanceof ApiError;
       setWorkflow(prev => ({
         ...prev,
         stage: 'failed',
         error: `작업 제출 실패: ${err.message}`,
+        errorDetails: isApi
+          ? { code: err.code, message: err.message, details: err.details, status: err.status }
+          : null,
         currentStep: STATUS_LABELS.failed,
       }));
       setIsLoading(false);
@@ -812,10 +1266,16 @@ export function Simulation2Page() {
 
   // ---------- Connect visualization WebSocket ----------
   const connectVisualizationWS = useCallback((visualizationId: string) => {
+    if (wsReconnectTimerRef.current) {
+      clearTimeout(wsReconnectTimerRef.current);
+      wsReconnectTimerRef.current = null;
+    }
     if (wsRef.current) {
+      wsManualCloseRef.current = true;
       wsRef.current.close();
       wsRef.current = null;
     }
+    wsManualCloseRef.current = false;
 
     const wsProtocol = PFM_LLM_URL.startsWith('https') ? 'wss' : 'ws';
     const wsHost = PFM_LLM_URL.replace(/^https?:\/\//, '');
@@ -826,6 +1286,10 @@ export function Simulation2Page() {
     try {
       const ws = new WebSocket(wsUrl);
       wsRef.current = ws;
+
+      ws.onopen = () => {
+        wsRetryRef.current = 0;
+      };
 
       ws.onmessage = (event) => {
         try {
@@ -842,7 +1306,33 @@ export function Simulation2Page() {
         } catch { /* skip malformed messages */ }
       };
 
-      ws.onclose = () => { wsRef.current = null; };
+      ws.onclose = (ev) => {
+        wsRef.current = null;
+        if (wsManualCloseRef.current) {
+          wsManualCloseRef.current = false;
+          return;
+        }
+        if (ev.code === 1000) return;
+        if (wsRetryRef.current >= 3) {
+          console.warn('[PFM] Visualization WebSocket reconnect aborted (max retries)');
+          return;
+        }
+        const backoffSchedule = [1000, 2000, 4000];
+        const delay = backoffSchedule[wsRetryRef.current] ?? 4000;
+        wsRetryRef.current += 1;
+        wsReconnectTimerRef.current = setTimeout(async () => {
+          wsReconnectTimerRef.current = null;
+          try {
+            // 1008 = policy violation (인증/권한 거부) → token refresh 후 재연결
+            if (ev.code === 1008) {
+              await refreshAccessToken();
+            }
+            connectVisualizationWS(visualizationId);
+          } catch (err) {
+            console.warn('[PFM] Visualization WebSocket reconnect failed:', err);
+          }
+        }, delay);
+      };
       ws.onerror = () => { console.warn('[PFM] Visualization WebSocket failed'); };
     } catch {
       console.warn('[PFM] Failed to create visualization WebSocket');
@@ -855,10 +1345,16 @@ export function Simulation2Page() {
       connectVisualizationWS(workflow.visualizationId);
     }
     return () => {
+      if (wsReconnectTimerRef.current) {
+        clearTimeout(wsReconnectTimerRef.current);
+        wsReconnectTimerRef.current = null;
+      }
       if (wsRef.current) {
+        wsManualCloseRef.current = true;
         wsRef.current.close();
         wsRef.current = null;
       }
+      wsRetryRef.current = 0;
     };
   }, [workflow.visualizationId, workflow.stage, connectVisualizationWS]);
 
@@ -915,6 +1411,7 @@ export function Simulation2Page() {
 
         sessionId = sessionData.sessionId;
         setWorkflow(prev => ({ ...prev, chatSessionId: sessionId }));
+        setSessionListRefreshKey(k => k + 1);
       }
 
       // Step 2: Send message → get LLM response + simulation draft
@@ -941,6 +1438,7 @@ export function Simulation2Page() {
 
         // Step 3: Fetch simulation details to check if executable
         const simDetail = await apiRequest(`/api/v1/simulations/${simId}`);
+        const simWarnings = extractWarnings(simDetail);
 
         setWorkflow(prev => ({
           ...prev,
@@ -952,7 +1450,8 @@ export function Simulation2Page() {
           parameters: simDetail.parameters || {},
           isExecutable: simDetail.isExecutable,
           missingFields: simDetail.missingFields || [],
-          stage: 'draft',
+          warnings: simWarnings.length > 0 ? simWarnings : prev.warnings,
+          stage: simDetail.isExecutable ? 'draft' : 'chatting',
           currentStep: simDetail.isExecutable
             ? '파라미터가 준비되었습니다. 검토 후 시뮬레이션 시작 버튼을 눌러주세요.'
             : formatMissingFieldReviewMessage(simDetail.missingFields || []),
@@ -962,8 +1461,17 @@ export function Simulation2Page() {
       setIsLoading(false);
     } catch (err: any) {
       const errorMsg = err.message || '요청 처리 중 오류가 발생했습니다.';
+      const isApi = err instanceof ApiError;
       setError(errorMsg);
-      setWorkflow(prev => ({ ...prev, stage: 'failed', error: errorMsg, currentStep: STATUS_LABELS.failed }));
+      setWorkflow(prev => ({
+        ...prev,
+        stage: 'failed',
+        error: errorMsg,
+        errorDetails: isApi
+          ? { code: err.code, message: err.message, details: err.details, status: err.status }
+          : null,
+        currentStep: STATUS_LABELS.failed,
+      }));
       appendAssistantMessage(`요청을 처리하지 못했습니다.\n${errorMsg}`);
       if (errorMsg.includes('Failed to fetch') || errorMsg.includes('NetworkError')) {
         setServerStatus('offline');
@@ -1026,6 +1534,8 @@ export function Simulation2Page() {
         body: JSON.stringify(patchBody),
       });
 
+      const patchWarnings = extractWarnings(simDetail);
+
       setWorkflow(prev => ({
         ...prev,
         simulationStatus: simDetail.status,
@@ -1040,6 +1550,7 @@ export function Simulation2Page() {
           ? '파라미터가 저장되었습니다. 검토 후 시뮬레이션 시작 버튼을 눌러주세요.'
           : formatMissingFieldReviewMessage(simDetail.missingFields || []),
         inputFileContent: null,
+        warnings: patchWarnings.length > 0 ? patchWarnings : prev.warnings,
       }));
 
       if (!simDetail.isExecutable) {
@@ -1048,8 +1559,16 @@ export function Simulation2Page() {
 
       setIsLoading(false);
     } catch (err: any) {
+      const isApi = err instanceof ApiError;
       setError(err.message);
-      setWorkflow(prev => ({ ...prev, stage: 'failed', error: err.message }));
+      setWorkflow(prev => ({
+        ...prev,
+        stage: 'failed',
+        error: err.message,
+        errorDetails: isApi
+          ? { code: err.code, message: err.message, details: err.details, status: err.status }
+          : null,
+      }));
       setIsLoading(false);
     }
   }, [ensureManualSimulation, appendAssistantMessage]);
@@ -1151,6 +1670,12 @@ export function Simulation2Page() {
       <div className="flex flex-col gap-4 md:gap-6 lg:grid lg:grid-cols-4">
         {/* Sidebar */}
         <div className="relative z-20 lg:col-span-1 space-y-3 md:space-y-4">
+          <SessionListCard
+            currentSessionId={workflow.chatSessionId}
+            onSelect={handleSelectSession}
+            onNew={handleNewSession}
+            refreshKey={sessionListRefreshKey}
+          />
           <Card>
             <CardHeader>
               <CardTitle className="text-sm flex items-center gap-2">
@@ -1526,6 +2051,17 @@ export function Simulation2Page() {
                     )}
                     <div className="text-xs"><span className="font-medium">격자:</span> {editableParams.gridSize.join(' x ')}</div>
                     <div className="text-xs"><span className="font-medium">차원:</span> {editableParams.dimension}</div>
+                    {Array.isArray(workflow.parameters.mpiPartition) && (() => {
+                      const part = workflow.parameters.mpiPartition as unknown[];
+                      const procCount = computeExpectedProcessCount(workflow.parameters);
+                      return (
+                        <div className="text-xs">
+                          <span className="font-medium">예상 프로세스 수:</span>{' '}
+                          {procCount ?? '-'}{' '}
+                          <span className="text-muted-foreground">(mpiPartition: [{part.join(', ')}])</span>
+                        </div>
+                      );
+                    })()}
                     {Object.entries(editableParams.extraParameters).length > 0 && (
                       <div className="text-xs">
                         <span className="font-medium">추가:</span>{' '}
@@ -1719,12 +2255,52 @@ export function Simulation2Page() {
                   </div>
                 )}
 
+                {/* Auto-correction warnings */}
+                {workflow.warnings.length > 0 && (
+                  <Alert className="mt-2 border-amber-300 bg-amber-50">
+                    <AlertCircle className="h-4 w-4 text-amber-600" />
+                    <AlertTitle className="text-amber-900">파라미터가 자동 보정되었습니다</AlertTitle>
+                    <AlertDescription className="text-xs text-amber-900">
+                      <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                        {workflow.warnings.map((w, i) => (
+                          <li key={i}>
+                            {w.field && <span className="font-medium">{w.field}: </span>}
+                            {w.from !== undefined && w.to !== undefined ? (
+                              <>
+                                <span className="font-mono">{JSON.stringify(w.from)}</span>
+                                {' → '}
+                                <span className="font-mono">{JSON.stringify(w.to)}</span>
+                                {w.message && <span className="ml-1 text-amber-700">— {w.message}</span>}
+                              </>
+                            ) : (
+                              <span>{w.message}</span>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    </AlertDescription>
+                  </Alert>
+                )}
+
                 {/* Error display */}
                 {workflow.stage === 'failed' && workflow.error && (
                   <Alert variant="destructive" className="mt-2">
                     <AlertCircle className="h-4 w-4" />
-                    <AlertTitle>오류</AlertTitle>
-                    <AlertDescription className="text-xs">{workflow.error}</AlertDescription>
+                    <AlertTitle>
+                      오류
+                      {workflow.errorDetails?.code && (
+                        <span className="ml-2 rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-mono text-red-900">
+                          {workflow.errorDetails.code}
+                          {workflow.errorDetails.status ? ` · HTTP ${workflow.errorDetails.status}` : ''}
+                        </span>
+                      )}
+                    </AlertTitle>
+                    <AlertDescription className="text-xs">
+                      <div>{workflow.error}</div>
+                      {workflow.errorDetails && (
+                        <ErrorDetailsView details={workflow.errorDetails} />
+                      )}
+                    </AlertDescription>
                   </Alert>
                 )}
               </CardContent>
@@ -1851,30 +2427,42 @@ export function Simulation2Page() {
                   </div>
                 ) : (
                   <div className="space-y-2 md:space-y-3">
-                    {messages.map((msg, index) => (
-                      <div key={index} className={`flex gap-2 md:gap-3 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-                        {msg.role === 'assistant' && (
-                          <div className="h-6 w-6 md:h-7 md:w-7 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
-                            <Bot className="h-3 w-3 md:h-3.5 md:w-3.5 text-primary" />
+                    {messages.map((msg, index) => {
+                      if (msg.role === 'system') {
+                        return (
+                          <div
+                            key={index}
+                            className="text-[11px] text-muted-foreground italic text-center py-1.5 px-3"
+                          >
+                            {typeof msg.content === 'string' ? msg.content : JSON.stringify(msg.content)}
                           </div>
-                        )}
-                        <div className={`rounded-lg px-3 md:px-4 py-2 ${
-                          msg.role === 'user'
-                            ? 'max-w-[85%] bg-primary text-primary-foreground'
-                            : 'max-w-[92%] border bg-muted'
-                        }`}>
-                          <p className="break-words whitespace-pre-wrap text-xs md:text-sm">{typeof msg.content === 'string' ? msg.content : JSON.stringify(msg.content)}</p>
-                          <span className="text-[9px] md:text-[10px] opacity-60 mt-1 block">
-                            {msg.timestamp.toLocaleTimeString()}
-                          </span>
+                        );
+                      }
+                      return (
+                        <div key={index} className={`flex gap-2 md:gap-3 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                          {msg.role === 'assistant' && (
+                            <div className="h-6 w-6 md:h-7 md:w-7 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
+                              <Bot className="h-3 w-3 md:h-3.5 md:w-3.5 text-primary" />
+                            </div>
+                          )}
+                          <div className={`rounded-lg px-3 md:px-4 py-2 ${
+                            msg.role === 'user'
+                              ? 'max-w-[85%] bg-primary text-primary-foreground'
+                              : 'max-w-[92%] border bg-muted'
+                          }`}>
+                            <p className="break-words whitespace-pre-wrap text-xs md:text-sm">{typeof msg.content === 'string' ? msg.content : JSON.stringify(msg.content)}</p>
+                            <span className="text-[9px] md:text-[10px] opacity-60 mt-1 block">
+                              {msg.timestamp.toLocaleTimeString()}
+                            </span>
+                          </div>
+                          {msg.role === 'user' && (
+                            <div className="h-6 w-6 md:h-7 md:w-7 rounded-full bg-primary flex items-center justify-center flex-shrink-0">
+                              <User className="h-3 w-3 md:h-3.5 md:w-3.5 text-primary-foreground" />
+                            </div>
+                          )}
                         </div>
-                        {msg.role === 'user' && (
-                          <div className="h-6 w-6 md:h-7 md:w-7 rounded-full bg-primary flex items-center justify-center flex-shrink-0">
-                            <User className="h-3 w-3 md:h-3.5 md:w-3.5 text-primary-foreground" />
-                          </div>
-                        )}
-                      </div>
-                    ))}
+                      );
+                    })}
 
                     {/* Job event log */}
                     {workflow.events.length > 0 && (

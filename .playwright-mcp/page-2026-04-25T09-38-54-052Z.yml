@@ -1,0 +1,162 @@
+- generic [active] [ref=e1]:
+  - banner [ref=e2]:
+    - generic [ref=e4]:
+      - link "CMSL Logo" [ref=e5] [cursor=pointer]:
+        - /url: /
+        - img "CMSL Logo" [ref=e6]
+      - generic [ref=e7]:
+        - generic [ref=e8]: Computational Materials
+        - generic [ref=e9]: Science Laboratory
+    - button [ref=e11] [cursor=pointer]:
+      - img
+  - main [ref=e12]:
+    - generic [ref=e13]:
+      - generic [ref=e14]:
+        - generic [ref=e15]:
+          - img [ref=e16]
+          - generic [ref=e18]: AI-Powered Simulation
+        - heading "PFM Simulation Assistant" [level=1] [ref=e19]
+        - paragraph [ref=e20]: 자연어로 요청하면 AI가 시뮬레이션을 자동 실행하고 3D 결과를 시각화합니다
+      - generic [ref=e21]:
+        - generic [ref=e22]:
+          - generic [ref=e23]:
+            - generic [ref=e25]:
+              - heading "내 세션" [level=3] [ref=e26]:
+                - img [ref=e27]
+                - text: 내 세션
+              - generic [ref=e29]:
+                - button "새로고침" [ref=e111] [cursor=pointer]:
+                  - img
+                - button "새 채팅" [ref=e30] [cursor=pointer]:
+                  - img
+            - generic [ref=e31]:
+              - button "응고 시뮬레이션을 돌릴건데 Materials Fe-8Si 계면에너지 0.20.4 Jm2 초기 nucleus 크기 10 grid radius 초기 조건 random nuclei 도메인 500 5001 냉각속도 Coolrate -150.0 Ks undercooling 5K 시뮬레이션 연결됨 5분 전" [ref=e112] [cursor=pointer]:
+                - generic [ref=e114]:
+                  - generic [ref=e115]:
+                    - paragraph [ref=e116]: 응고 시뮬레이션을 돌릴건데 Materials Fe-8Si 계면에너지 0.20.4 Jm2 초기 nucleus 크기 10 grid radius 초기 조건 random nuclei 도메인 500 5001 냉각속도 Coolrate -150.0 Ks undercooling 5K
+                    - generic "시뮬레이션 연결됨" [ref=e117]
+                  - paragraph [ref=e118]: 5분 전
+              - button "응고 시뮬레이션을 돌릴건데 Materials Fe-8Si 계면에너지 0.20.4 Jm2 초기 nucleus 크기 10 grid radius 초기 조건 random nuclei 도메인 500 5001 냉각속도 Coolrate -150.0 Ks undercooling 5K 시뮬레이션 연결됨 22분 전" [ref=e119] [cursor=pointer]:
+                - generic [ref=e121]:
+                  - generic [ref=e122]:
+                    - paragraph [ref=e123]: 응고 시뮬레이션을 돌릴건데 Materials Fe-8Si 계면에너지 0.20.4 Jm2 초기 nucleus 크기 10 grid radius 초기 조건 random nuclei 도메인 500 5001 냉각속도 Coolrate -150.0 Ks undercooling 5K
+                    - generic "시뮬레이션 연결됨" [ref=e124]
+                  - paragraph [ref=e125]: 22분 전
+              - 'button "응고 시뮬레이션을 돌릴건데 Materials: Fe-8%Si 계면에너지: 0.2~0.4 J/m^2 초기 nucleus 크기 : 10 grid radius 초기 조건 : random nuclei 도메인 : 500 * 500 * 1 냉각속도 (Coolrate) : -150.0 K/s undercooling : 5K 시뮬레이션 연결됨 23분 전" [ref=e126] [cursor=pointer]':
+                - generic [ref=e128]:
+                  - generic [ref=e129]:
+                    - paragraph [ref=e130]: "응고 시뮬레이션을 돌릴건데 Materials: Fe-8%Si 계면에너지: 0.2~0.4 J/m^2 초기 nucleus 크기 : 10 grid radius 초기 조건 : random nuclei 도메인 : 500 * 500 * 1 냉각속도 (Coolrate) : -150.0 K/s undercooling : 5K"
+                    - generic "시뮬레이션 연결됨" [ref=e131]
+                  - paragraph [ref=e132]: 23분 전
+              - button "응고 시뮬레이션을 돌릴건데 Materials Fe-8Si 계면에너지 0.20.4 Jm2 초기 nucleus 크기 10 grid radius 초기 조건 random nuclei 도메인 500 5001 냉각속도 Coolrate -150.0 Ks undercooling 5K 시뮬레이션 연결됨 30분 전" [ref=e133] [cursor=pointer]:
+                - generic [ref=e135]:
+                  - generic [ref=e136]:
+                    - paragraph [ref=e137]: 응고 시뮬레이션을 돌릴건데 Materials Fe-8Si 계면에너지 0.20.4 Jm2 초기 nucleus 크기 10 grid radius 초기 조건 random nuclei 도메인 500 5001 냉각속도 Coolrate -150.0 Ks undercooling 5K
+                    - generic "시뮬레이션 연결됨" [ref=e138]
+                  - paragraph [ref=e139]: 30분 전
+              - button "Al-Cu 4% 석출 경화 합금 시뮬레이션 시뮬레이션 연결됨 40분 전" [ref=e140] [cursor=pointer]:
+                - generic [ref=e142]:
+                  - generic [ref=e143]:
+                    - paragraph [ref=e144]: Al-Cu 4% 석출 경화 합금 시뮬레이션
+                    - generic "시뮬레이션 연결됨" [ref=e145]
+                  - paragraph [ref=e146]: 40분 전
+              - 'button "응고 시뮬레이션을 돌릴건데 Materials: Fe-8%Si 계면에너지: 0.2~0.4 J/m^2 초기 nucleus 크기 : 10 grid radius 초기 조건 : random nuclei 도메인 : 500 * 500 * 1 냉각속도 (Coolrate) : -150.0 K/s undercooling : 5K 시뮬레이션 연결됨 1시간 전" [ref=e147] [cursor=pointer]':
+                - generic [ref=e149]:
+                  - generic [ref=e150]:
+                    - paragraph [ref=e151]: "응고 시뮬레이션을 돌릴건데 Materials: Fe-8%Si 계면에너지: 0.2~0.4 J/m^2 초기 nucleus 크기 : 10 grid radius 초기 조건 : random nuclei 도메인 : 500 * 500 * 1 냉각속도 (Coolrate) : -150.0 K/s undercooling : 5K"
+                    - generic "시뮬레이션 연결됨" [ref=e152]
+                  - paragraph [ref=e153]: 1시간 전
+              - 'button "응고 시뮬레이션을 돌릴건데 Materials: Fe-8%Si 계면에너지: 0.2~0.4 J/m^2 초기 nucleus 크기 : 10 grid radius 초기 조건 : random nuclei 도메인 : 500 * 500 * 1 냉각속도 (Coolrate) : -150.0 K/s undercooling : 5K 시뮬레이션 연결됨 1시간 전" [ref=e154] [cursor=pointer]':
+                - generic [ref=e156]:
+                  - generic [ref=e157]:
+                    - paragraph [ref=e158]: "응고 시뮬레이션을 돌릴건데 Materials: Fe-8%Si 계면에너지: 0.2~0.4 J/m^2 초기 nucleus 크기 : 10 grid radius 초기 조건 : random nuclei 도메인 : 500 * 500 * 1 냉각속도 (Coolrate) : -150.0 K/s undercooling : 5K"
+                    - generic "시뮬레이션 연결됨" [ref=e159]
+                  - paragraph [ref=e160]: 1시간 전
+              - button "Al-Si 7% 합금의 등축정 응고 시뮬레이션 시뮬레이션 연결됨 1시간 전" [ref=e161] [cursor=pointer]:
+                - generic [ref=e163]:
+                  - generic [ref=e164]:
+                    - paragraph [ref=e165]: Al-Si 7% 합금의 등축정 응고 시뮬레이션
+                    - generic "시뮬레이션 연결됨" [ref=e166]
+                  - paragraph [ref=e167]: 1시간 전
+              - button "Al-Si 7% 합금의 등축정 응고 시뮬레이션 시뮬레이션 연결됨 1시간 전" [ref=e168] [cursor=pointer]:
+                - generic [ref=e170]:
+                  - generic [ref=e171]:
+                    - paragraph [ref=e172]: Al-Si 7% 합금의 등축정 응고 시뮬레이션
+                    - generic "시뮬레이션 연결됨" [ref=e173]
+                  - paragraph [ref=e174]: 1시간 전
+              - button "새 시뮬레이션 시뮬레이션 연결됨 1시간 전" [ref=e175] [cursor=pointer]:
+                - generic [ref=e177]:
+                  - generic [ref=e178]:
+                    - paragraph [ref=e179]: 새 시뮬레이션
+                    - generic "시뮬레이션 연결됨" [ref=e180]
+                  - paragraph [ref=e181]: 1시간 전
+              - paragraph [ref=e182]: +6개 더 있음
+          - generic [ref=e35]:
+            - generic [ref=e36]:
+              - heading "시뮬레이션 예시" [level=3] [ref=e37]:
+                - img [ref=e38]
+                - text: 시뮬레이션 예시
+              - paragraph [ref=e41]: 클릭하면 자동으로 시뮬레이션이 실행됩니다
+            - generic [ref=e42]:
+              - button "Al-Si 7% 합금의 등축정 응고 시뮬레이션" [ref=e43] [cursor=pointer]
+              - button "Al-Mg 5% 고용체 응고 시뮬레이션" [ref=e44] [cursor=pointer]
+              - button "Al-Cu 4% 석출 경화 합금 시뮬레이션" [ref=e45] [cursor=pointer]
+              - button "Fe-Nd-B 자석 합금 시뮬레이션" [ref=e46] [cursor=pointer]
+          - generic [ref=e47]:
+            - heading "서버 상태" [level=3] [ref=e49]
+            - generic [ref=e53]: DGX Spark 연결됨
+        - generic [ref=e55]:
+          - heading "시뮬레이션 요청" [level=3] [ref=e57]:
+            - img [ref=e58]
+            - text: 시뮬레이션 요청
+          - generic [ref=e61]:
+            - generic [ref=e66]:
+              - img [ref=e67]
+              - paragraph [ref=e70]: PFM Simulation Assistant
+              - paragraph [ref=e71]:
+                - text: 시뮬레이션하고 싶은 합금과 조건을 자연어로 입력하세요.
+                - text: AI가 자동으로 파라미터를 생성하고 시뮬레이션을 실행합니다.
+            - generic [ref=e72]:
+              - generic [ref=e73]:
+                - 'textbox "시뮬레이션할 합금과 조건을 입력하세요 (예: Al-Si 7% 합금 등축정 응고)" [ref=e74]'
+                - button [disabled]:
+                  - img
+              - paragraph [ref=e75]: LLM + Lab Cluster PFM + ParaView Trame
+  - contentinfo [ref=e76]:
+    - generic [ref=e77]:
+      - generic [ref=e78]:
+        - generic [ref=e79]:
+          - generic [ref=e80]:
+            - heading "CMSL" [level=3] [ref=e81]
+            - paragraph [ref=e82]:
+              - text: Computational Materials Science Laboratory
+              - text: Dept. of Materials Science and Engineering
+              - text: Kookmin University
+          - link "Kookmin University Logo" [ref=e83] [cursor=pointer]:
+            - /url: https://cms.kookmin.ac.kr/mse/index.do
+            - img "Kookmin University Logo" [ref=e84]
+        - generic [ref=e85]:
+          - heading "Quick Links" [level=3] [ref=e86]
+          - generic [ref=e87]:
+            - link "Research Areas" [ref=e88] [cursor=pointer]:
+              - /url: /research/pfm
+            - link "Publications" [ref=e89] [cursor=pointer]:
+              - /url: /publications
+            - link "Team Members" [ref=e90] [cursor=pointer]:
+              - /url: /people/members
+            - link "Contact Us" [ref=e91] [cursor=pointer]:
+              - /url: /contact
+        - generic [ref=e92]:
+          - heading "Contact" [level=3] [ref=e93]
+          - generic [ref=e94]:
+            - paragraph [ref=e95]: Prof. Cha Pil-Ryung
+            - paragraph [ref=e96]: cprdream@kookmin.ac.kr
+            - paragraph [ref=e97]: +82-2-910-4656
+      - generic [ref=e98]:
+        - paragraph [ref=e99]: 77 Jeongneung-ro, Seongbuk-gu, Seoul, 02707, Republic of Korea
+        - paragraph [ref=e100]: © 2024 CMSL - Computational Materials Science Laboratory. All rights reserved.
+  - region "Notifications (F8)":
+    - list
+  - button "Open Next.js Dev Tools" [ref=e106] [cursor=pointer]:
+    - img [ref=e107]
+  - alert [ref=e110]
