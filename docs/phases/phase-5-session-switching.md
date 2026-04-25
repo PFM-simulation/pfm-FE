@@ -70,11 +70,12 @@ const cleanupActiveResources = useCallback(() => {
 
 > 시각화 세션을 서버에서 명시적으로 종료(`DELETE /visualizations/{id}`)하는 것은 **M1 의 영역**이라 본 Phase 에서는 클라이언트 자원만 정리. 서버 자원은 시각화 세션이 남는 한계가 있음을 알고 둠.
 
-## 3. handleSelectSession 정식 구현
+## 3. resetSessionState 헬퍼 추가
+
+`handleSelectSession`, `handleNewSession` 둘 다 메시지·workflow·에러·로딩·편집 상태 6개 setter 를 동일하게 호출한다. 향후 setter 가 추가될 때마다 두 곳을 손대야 하는 위험을 없애기 위해 헬퍼로 추출.
 
 ```ts
-const handleSelectSession = useCallback((sid: string) => {
-  if (sid === workflow.chatSessionId) return;
+const resetSessionState = useCallback(() => {
   cleanupActiveResources();
   setMessages([]);
   setWorkflow(INITIAL_WORKFLOW);
@@ -82,15 +83,26 @@ const handleSelectSession = useCallback((sid: string) => {
   setIsLoading(false);
   setIsEditing(false);
   setEditableParams(null);
+}, [cleanupActiveResources]);
+```
+
+> setter 가 늘어나면 이 헬퍼만 갱신. handler 들은 변경 불필요. 멱등이라 호출 측에서 추가 가드 없이 안전.
+
+## 4. handleSelectSession 정식 구현
+
+```ts
+const handleSelectSession = useCallback((sid: string) => {
+  if (sid === workflow.chatSessionId) return;
+  resetSessionState();
   router.replace(`/simulation2?session=${sid}`);
-}, [router, workflow.chatSessionId, cleanupActiveResources]);
+}, [router, workflow.chatSessionId, resetSessionState]);
 ```
 
 URL 변경 후 Phase 3 의 복원 useEffect 가 트리거되어 새 세션을 로드한다.
 
 > `router.replace` 사용 이유: 사용자가 브라우저 뒤로가기로 이전 세션 ID 들을 끝없이 거슬러 올라가는 게 부자연스럽다. 채팅 앱 패턴(Notion/ChatGPT 사이드바) 과 일치.
 
-## 4. handleNewSession 구현
+## 5. handleNewSession 구현
 
 ```ts
 const handleNewSession = useCallback(() => {
@@ -99,20 +111,14 @@ const handleNewSession = useCallback(() => {
     if (initialSessionId) router.replace('/simulation2');
     return;
   }
-  cleanupActiveResources();
-  setMessages([]);
-  setWorkflow(INITIAL_WORKFLOW);
-  setError(null);
-  setIsLoading(false);
-  setIsEditing(false);
-  setEditableParams(null);
+  resetSessionState();
   router.replace('/simulation2');
-}, [workflow.chatSessionId, messages.length, initialSessionId, router, cleanupActiveResources]);
+}, [workflow.chatSessionId, messages.length, initialSessionId, router, resetSessionState]);
 ```
 
 URL 에서 `?session=` 가 사라지면 Phase 3 의 useEffect 가 `if (!initialSessionId) return;` 로 종료 → 빈 상태 유지.
 
-## 5. SessionListCard 연결 마무리
+## 6. SessionListCard 연결 마무리
 
 Phase 2 에서 작성한 빈 핸들러를 정식 함수로 교체.
 
@@ -125,7 +131,7 @@ Phase 2 에서 작성한 빈 핸들러를 정식 함수로 교체.
 />
 ```
 
-## 6. 진행 중 작업이 있을 때 사용자 보호 (선택)
+## 7. 진행 중 작업이 있을 때 사용자 보호 (선택)
 
 데이터 손실 우려는 적다 (서버에서 잡 계속 진행). 다만 사용자가 의도하지 않게 시각화 세션을 떠날 수 있으므로 **선택적 confirm** 을 둘 수 있다.
 
@@ -173,7 +179,9 @@ const handleSelectSession = useCallback((sid: string) => {
 
 - [ ] `INITIAL_WORKFLOW` 상수 추출
 - [ ] `cleanupActiveResources` 헬퍼 추가
+- [ ] `resetSessionState` 헬퍼 추가 (cleanup + 6개 setter 묶음)
 - [ ] `handleSelectSession`, `handleNewSession` 구현 + SessionListCard 에 연결
+- [ ] 두 handler 가 setter 6개를 직접 호출하지 않고 `resetSessionState()` 만 호출
 - [ ] 모든 상태 변경 시 polling/WS 누수 없음 (DevTools 로 검증)
 - [ ] 빌드/린트 통과
 - [ ] commit: `feat(simulation): clean session switching with no resource leaks (#H1-5)`

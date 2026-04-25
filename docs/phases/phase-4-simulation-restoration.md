@@ -38,7 +38,25 @@ import {
 } from '@/lib/api/simulations';
 ```
 
-### 2. 복원 useEffect 확장
+### 2. 의존 함수 ref 안정화
+
+복원 useEffect 가 `startJobPolling`, `fetchResultsAndVisualize` 를 호출한다. 두 함수는 `useCallback` 으로 정의돼 있어 내부 의존성이 바뀔 때마다 새 함수 인스턴스가 만들어진다. 만약 useEffect 의존성에 그대로 넣으면 `[initialSessionId, startJobPolling, fetchResultsAndVisualize]` 가 되어 함수 재생성 시 복원이 다시 트리거됨 → race + 무한 fetch.
+
+ESLint 비활성화로 우회하는 대신, **ref 로 감싸 안정화**한다. 의존성 정직성을 유지하면서 stale closure 위험도 제거.
+
+```ts
+// 컴포넌트 안, 두 useCallback 정의 직후
+const startJobPollingRef = useRef(startJobPolling);
+const fetchResultsAndVisualizeRef = useRef(fetchResultsAndVisualize);
+useEffect(() => {
+  startJobPollingRef.current = startJobPolling;
+  fetchResultsAndVisualizeRef.current = fetchResultsAndVisualize;
+}, [startJobPolling, fetchResultsAndVisualize]);
+```
+
+복원 useEffect 안에서는 `startJobPollingRef.current(...)`, `fetchResultsAndVisualizeRef.current(...)` 로 호출. 의존성 배열에서 두 함수를 빼도 ESLint 가 경고하지 않음.
+
+### 3. 복원 useEffect 확장
 
 Phase 3 에서 작성한 `restore` 함수를 다음과 같이 확장한다. 중간에 시뮬레이션 fetch + 상태 분기가 추가된다.
 
@@ -59,8 +77,9 @@ useEffect(() => {
       const { items } = await getChatSessionMessages(initialSessionId);
       if (cancelled) return;
 
+      // system 역할은 그대로 보존 (Phase 3 §2-2 의 ChatMessage 타입 확장에 의존).
       const restoredMessages: ChatMessage[] = items.map((m) => ({
-        role: m.role === 'system' ? 'assistant' : (m.role as 'user' | 'assistant'),
+        role: m.role,
         content: m.content,
         timestamp: new Date(m.createdAt),
       }));
@@ -117,14 +136,14 @@ useEffect(() => {
               jobId: activeJob.jobId,
               jobStatus: activeJob.status,
             }));
-            startJobPolling(activeJob.jobId, sim.simulationId);
+            startJobPollingRef.current(activeJob.jobId, sim.simulationId);
           }
         } catch (jobErr) {
           console.warn('[restore] failed to fetch jobs', jobErr);
         }
       } else if (sim.status === 'completed') {
         // Auto-visualize
-        await fetchResultsAndVisualize(sim.simulationId);
+        await fetchResultsAndVisualizeRef.current(sim.simulationId);
       } else if (sim.status === 'failed') {
         setWorkflow(prev => ({
           ...prev,
@@ -151,11 +170,12 @@ useEffect(() => {
 
   restore();
   return () => { cancelled = true; };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-}, [initialSessionId]);
+}, [initialSessionId, workflow.chatSessionId]);
 ```
 
-### 3. 헬퍼 함수 (컴포넌트 외부 또는 파일 상단)
+> 의존성 배열에서 `startJobPolling`/`fetchResultsAndVisualize` 가 빠졌고 ESLint 비활성화도 제거됨. `workflow.chatSessionId` 가 추가된 건 가드(`workflow.chatSessionId === initialSessionId`)의 정직한 의존성 표기. 같은 세션 재실행은 첫 번째 가드(`return`) 가 막아준다.
+
+### 4. 헬퍼 함수 (컴포넌트 외부 또는 파일 상단)
 
 ```ts
 function mapSimulationStageToWorkflowStage(status: SimulationStatus): WorkflowStage {
@@ -191,13 +211,18 @@ function pickActiveJob(jobs: { jobId: string; status: JobStatus; submittedAt: st
 
 > `JobStatus` 임포트 필요: `import type { JobStatus } from '@/lib/api/simulations';`
 
-### 4. 의존성 주의
+### 5. 의존성 처리 요약
 
-`restore` 함수가 `startJobPolling`, `fetchResultsAndVisualize` 를 참조한다. 이 두 함수는 [Simulation2Page.tsx:497-515](../../components/pages/Simulation2Page.tsx#L497-L515) 와 [474-494](../../components/pages/Simulation2Page.tsx#L474-L494) 에 useCallback 으로 정의돼 있다.
+`restore` 함수가 `startJobPolling` ([Simulation2Page.tsx:497-515](../../components/pages/Simulation2Page.tsx#L497-L515)) 과 `fetchResultsAndVisualize` ([474-494](../../components/pages/Simulation2Page.tsx#L474-L494)) 를 참조한다. 두 함수는 `useCallback` 이며 내부 의존성에 따라 재생성됨 → useEffect 의존성에 그대로 두면 무한 fetch.
 
-복원 useEffect 의 의존성 배열은 `[initialSessionId]` 만 두고 ESLint 비활성화한다 (이미 위 코드에 `// eslint-disable-next-line react-hooks/exhaustive-deps`). 이유: `startJobPolling`/`fetchResultsAndVisualize` 가 재생성될 때마다 복원이 다시 트리거되면 안 됨 (race + 무한 fetch).
+위 §2 에서 도입한 **ref 안정화 패턴** 으로 해결:
 
-대안: 두 함수를 ref 로 감싸 안정화. 복잡도 증가하므로 비추천.
+- 두 함수를 ref 에 mirror (`startJobPollingRef.current`, `fetchResultsAndVisualizeRef.current`)
+- 복원 useEffect 안에서는 ref 를 통해 호출 → 의존성 배열에 함수 자체를 안 넣어도 됨
+- ESLint 비활성화 주석 **불필요** (의존성이 정직)
+- 함수 내부 로직 변경 시 ref 가 자동 업데이트 → stale closure 위험 제거
+
+> 이전 버전의 계획안은 ESLint 비활성화 + 의존성 누락 패턴이었으나, ref 안정화로 교체. 추가 복잡도는 4줄(`useRef` + `useEffect` 1개)에 그치지만 향후 유지보수자가 의존성을 의심할 여지가 사라진다.
 
 ## 시각적 영향
 

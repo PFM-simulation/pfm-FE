@@ -15,9 +15,14 @@ H1 작업은 다음 조건을 모두 만족하므로 Playwright 검증 **필수*
 ## 사전 준비
 
 1. Phase 1-5 (또는 1-6) 모든 변경 commit + push 완료
-2. Vercel 자동 배포 대기 → preview URL 또는 `https://cmsl-git-pfmfe-cmsls-projects.vercel.app` 갱신 확인
+2. **검증 대상 URL 결정**:
+   - **중간 Phase (1~5/6) 검증**: 로컬 `npm run dev` (`http://localhost:3000/simulation2`) 만 사용. 각 Phase 완료 시점마다 push 하지 않음
+   - **최종 Phase 7 검증**: dev 브랜치 머지 후 자동 배포되는 `https://cmsl-git-pfmfe-cmsls-projects.vercel.app` 사용 (또는 `dev` 브랜치에 직접 push 했다면 해당 URL)
+   - PR 베이스라면 GitHub PR 의 Vercel 봇이 댓글로 부착하는 preview URL 확인
 3. 테스트 계정: `test/testtest`
 4. (선택) 사전에 최소 2개 이상의 채팅 세션이 계정에 존재해야 리스트 검증 가능. 라이브 검증서 4개 세션 확인된 상태이므로 추가 생성 불필요.
+
+> **왜 중간 Phase 는 로컬만**: 각 Phase 별로 push → Vercel 배포 → 검증 사이클은 시간 낭비. 또한 Phase 2/3 끝 시점은 빈 핸들러라 push 자체가 사용자에게 노출되면 안 됨. 시리즈 PR 머지 한 번으로 묶고 Phase 7 만 preview/배포 검증.
 
 ## 테스트 시나리오
 
@@ -85,6 +90,14 @@ H1 작업은 다음 조건을 모두 만족하므로 Playwright 검증 **필수*
 4. 입력창에 텍스트 입력 + 전송 → 새 세션 생성 + 사이드바에 즉시 반영
 
 **합격 기준**: cleanup 정상 + 새 세션이 사이드바에 추가됨.
+
+> **race condition 주의 (사이드바 갱신)**: `POST /chat-sessions` 200 응답 후 `setSessionListRefreshKey(k=>k+1)` → SessionListCard 가 즉시 `GET /chat-sessions` 재호출. 드물게 서버 read replica 지연으로 새 항목이 빠진 응답이 올 수 있다.
+>
+> 검증 절차:
+>
+> - 한 번 fail 하면 새로고침(F5) 또는 사이드바 헤더의 새로고침 버튼 클릭 후 재확인
+> - 그래도 missing 이면 단순 race 가 아니라 POST/GET 응답 순서 또는 권한 이슈 의심 → `browser_network_requests()` 로 두 호출의 응답 본문 직접 확인
+> - 명세상 같은 SQLAlchemy session 안 commit + read 라 정상 환경에서는 발생 안 해야 함. 발생 시 백엔드 이슈로 분리해 보고
 
 ### 시나리오 6: 세션 전환 시 polling/WS 누수 없음
 

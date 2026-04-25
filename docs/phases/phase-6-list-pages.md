@@ -10,11 +10,86 @@
 
 | 파일 | 종류 |
 |---|---|
+| `app/simulation2/layout.tsx` | **신규** — `/simulation2/*` 공통 인증 가드 |
+| `app/simulation2/page.tsx` | **수정** — 인증 게이트 제거 (layout 으로 이전) |
 | `app/simulation2/sessions/page.tsx` | **신규** — 전체 채팅 세션 리스트 |
 | `app/simulation2/simulations/page.tsx` | **신규** — 전체 시뮬레이션 리스트 (status 필터, 페이지네이션) |
 | `components/simulation/SessionListCard.tsx` | **수정** — 카드 하단에 "전체 보기" 링크 활성화 |
 
-## 1. `app/simulation2/sessions/page.tsx`
+## 1. `app/simulation2/layout.tsx` — 공통 인증 가드
+
+Phase 6 에서 새로 추가되는 두 페이지(`/sessions`, `/simulations`)와 기존 `/simulation2` 가 동일한 인증 가드 로직을 공유한다. 코드 중복을 막기 위해 `app/simulation2/layout.tsx` 로 통합한다.
+
+```tsx
+'use client';
+
+import { Suspense, useEffect, useState } from 'react';
+import { getAccessToken, getMe } from '@/lib/auth';
+
+function AuthGate({ children }: { children: React.ReactNode }) {
+  const [authenticated, setAuthenticated] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const token = getAccessToken();
+    if (!token) {
+      window.location.href = '/pfm_chat/login';
+      return;
+    }
+    getMe()
+      .then(() => setAuthenticated(true))
+      .catch(() => {
+        window.location.href = '/pfm_chat/login';
+      })
+      .finally(() => setLoading(false));
+  }, []);
+
+  if (loading || !authenticated) {
+    return <div className="flex h-[80vh] w-full items-center justify-center">Loading...</div>;
+  }
+
+  return <>{children}</>;
+}
+
+export default function Simulation2Layout({ children }: { children: React.ReactNode }) {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex h-[80vh] w-full items-center justify-center">Loading...</div>
+      }
+    >
+      <AuthGate>{children}</AuthGate>
+    </Suspense>
+  );
+}
+```
+
+> **`app/simulation2/page.tsx` 는 Phase 6 에서 단순화된다**: Phase 3 의 `Simulation2Inner` 가 `useSearchParams` 만 처리하면 됨. 인증 게이트 코드는 layout 으로 이전:
+>
+> ```tsx
+> 'use client';
+> import { Suspense } from 'react';
+> import { useSearchParams } from 'next/navigation';
+> import { Simulation2Page } from '@/components/pages/Simulation2Page';
+>
+> function Inner() {
+>   const sessionId = useSearchParams().get('session');
+>   return <Simulation2Page initialSessionId={sessionId} />;
+> }
+> export default function Page() {
+>   return (
+>     <Suspense fallback={<div>Loading...</div>}>
+>       <Inner />
+>     </Suspense>
+>   );
+> }
+> ```
+>
+> Suspense 가 `useSearchParams` 경계 + layout 의 AuthGate 경계 양쪽에 모두 있어 안전. layout 의 Suspense 만 두고 page 의 Suspense 를 빼는 방법도 가능하지만, App Router 의 segment 단위 streaming 특성상 page 측 Suspense 를 유지하는 게 견고.
+
+§2-3 의 두 신규 페이지(`/sessions`, `/simulations`)는 이 layout 안에 자동으로 들어가므로 별도 인증 가드 코드 **불필요**.
+
+## 2. `app/simulation2/sessions/page.tsx`
 
 명세 §"GET /chat-sessions" 는 페이지네이션 파라미터가 없다 (전체 반환). 따라서 클라이언트 사이드 페이지네이션 또는 단순 무한 스크롤로 처리.
 
@@ -38,7 +113,8 @@ import {
 } from '@/lib/api/chatSessions';
 import { formatRelativeTime } from '@/lib/utils';
 import { ApiError } from '@/lib/apiClient';
-import { getAccessToken } from '@/lib/auth';
+
+// 인증 가드는 app/simulation2/layout.tsx 가 담당 → 이 페이지는 데이터 로직만.
 
 export default function SessionsListPage() {
   const router = useRouter();
@@ -46,16 +122,12 @@ export default function SessionsListPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!getAccessToken()) {
-      router.replace('/pfm_chat/login');
-      return;
-    }
     listChatSessions()
       .then(({ items }) => setSessions(items))
       .catch((err) => {
         setError(err instanceof ApiError ? err.message : '불러오기 실패');
       });
-  }, [router]);
+  }, []);
 
   return (
     <div className="container py-4 md:py-8 px-4 max-w-5xl">
@@ -137,7 +209,7 @@ export default function SessionsListPage() {
 - "← 시뮬레이션으로 돌아가기" 링크는 `text-xs text-muted-foreground hover:text-foreground` (shadcn 컨벤션).
 - 헤더 아이콘은 `h-6 w-6` (페이지 헤더용 큰 사이즈), 인라인 아이콘은 `h-3 w-3`.
 
-## 2. `app/simulation2/simulations/page.tsx`
+## 3. `app/simulation2/simulations/page.tsx`
 
 명세 §"GET /simulations" 는 `status`, `page`, `size` 쿼리 지원. 서버 사이드 페이지네이션.
 
@@ -167,7 +239,8 @@ import {
 } from '@/lib/api/simulations';
 import { formatRelativeTime } from '@/lib/utils';
 import { ApiError } from '@/lib/apiClient';
-import { getAccessToken } from '@/lib/auth';
+
+// 인증 가드는 app/simulation2/layout.tsx 가 담당.
 
 const STATUS_FILTERS: Array<{ value: SimulationStatus | 'all'; label: string }> = [
   { value: 'all', label: '전체' },
@@ -221,12 +294,8 @@ export default function SimulationsListPage() {
   }, [statusParam, pageParam]);
 
   useEffect(() => {
-    if (!getAccessToken()) {
-      router.replace('/pfm_chat/login');
-      return;
-    }
     load();
-  }, [router, load]);
+  }, [load]);
 
   const totalPages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1;
 
@@ -375,7 +444,7 @@ export default function SimulationsListPage() {
 > }}
 > ```
 
-## 3. SessionListCard "전체 보기" 링크 활성화
+## 4. SessionListCard "전체 보기" 링크 활성화
 
 [Phase 2 의 SessionListCard.tsx](phase-2-session-list-card.md) 의 "+N개 더 있음" 텍스트를 링크로 교체.
 
@@ -415,10 +484,13 @@ import Link from 'next/link';
 
 ## 완료 조건
 
-- [ ] `app/simulation2/sessions/page.tsx` 작성, 전체 세션 표시
-- [ ] `app/simulation2/simulations/page.tsx` 작성, status 필터 + 페이지네이션
+- [ ] `app/simulation2/layout.tsx` 신규, 공통 인증 가드 통합
+- [ ] `app/simulation2/page.tsx` 의 인증 게이트 코드 제거 (layout 으로 이전)
+- [ ] `app/simulation2/sessions/page.tsx` 작성, 전체 세션 표시 (인증 가드 코드 없음 ⚠️)
+- [ ] `app/simulation2/simulations/page.tsx` 작성, status 필터 + 페이지네이션 (인증 가드 코드 없음 ⚠️)
 - [ ] SessionListCard 의 "더 보기" 링크 활성화
 - [ ] 모든 카드/버튼이 [README §"공통 스타일 컨벤션"](README.md#공통-스타일-컨벤션) 준수
+- [ ] 미인증 상태에서 `/simulation2/sessions` 직접 접속 시 layout 가드가 로그인 페이지로 redirect 하는지 확인
 - [ ] 빌드/린트 통과
 - [ ] commit: `feat(simulation): add full sessions and simulations list pages (#H1-6)`
 

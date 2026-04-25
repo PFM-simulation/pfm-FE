@@ -11,8 +11,9 @@
 | `lib/api/chatSessions.ts` | **신규** | 채팅 세션 관련 호출 |
 | `lib/api/simulations.ts` | **신규** | 시뮬레이션 관련 호출 |
 | `lib/utils.ts` | **수정** | `formatRelativeTime` 추가 |
+| `lib/apiClient.ts` | **수정** | 422 envelope 가드 1줄 추가 (audit §3-2 / 리뷰 §2-4) |
 
-기존 `lib/apiClient.ts` 의 `apiRequest`/`ApiError` 는 그대로 재사용한다.
+기존 `lib/apiClient.ts` 의 `apiRequest`/`ApiError` 는 그대로 재사용하되, FastAPI 기본 422 응답(`{detail: [...]}`) 형태에 대한 가드 1줄만 추가한다.
 
 ## 구현 상세
 
@@ -183,21 +184,61 @@ const REL_TIME_FORMATTER = new Intl.RelativeTimeFormat('ko', { numeric: 'auto' }
  *  - 24시간 미만 → "N시간 전"
  *  - 7일 미만 → "N일 전"
  *  - 그 외 → "YYYY-MM-DD"
+ *
+ * 서버는 Z 없는 ISO (`2026-04-25T06:16:48`) 도 반환 → 로컬 타임존으로 잘못 해석되는 것을 방지하기 위해 UTC 보정.
  */
-export function formatRelativeTime(iso: string | null | undefined): string {
-  if (!iso) return '';
-  const t = new Date(iso).getTime();
+export function formatRelativeTime(input: string | null | undefined): string {
+  if (!input) return '';
+  // Normalize: 서버가 Z/offset 없는 naive ISO 를 반환하면 UTC 로 간주.
+  const normalized =
+    input.endsWith('Z') || /[+-]\d{2}:?\d{2}$/.test(input) ? input : input + 'Z';
+  const t = new Date(normalized).getTime();
   if (Number.isNaN(t)) return '';
   const diffSec = Math.floor((Date.now() - t) / 1000);
   if (diffSec < 60) return '방금';
   if (diffSec < 3600) return REL_TIME_FORMATTER.format(-Math.floor(diffSec / 60), 'minute');
   if (diffSec < 86400) return REL_TIME_FORMATTER.format(-Math.floor(diffSec / 3600), 'hour');
   if (diffSec < 7 * 86400) return REL_TIME_FORMATTER.format(-Math.floor(diffSec / 86400), 'day');
-  return new Date(iso).toISOString().slice(0, 10);
+  return new Date(normalized).toISOString().slice(0, 10);
 }
 ```
 
-> 명세는 datetime 문자열 형식이 `2026-04-01T00:00:00Z` 또는 `2026-04-25T06:16:48` (Z 없이도) 양쪽이 섞여있다. 라이브 응답에서도 `"createdAt":"2026-04-25T06:16:48"` (Z 없음) 형태가 확인됨. `new Date()` 가 둘 다 파싱 가능하지만 Z 없는 경우 로컬 타임존으로 해석된다는 점 인지. Phase 1 단계에서는 그대로 두고, 실 사용 시 시각 오차 발생하면 Z 보정 로직 추가.
+> 명세는 datetime 형식이 `2026-04-01T00:00:00Z` 와 `2026-04-25T06:16:48` (Z 없음) 양쪽 섞여 있다. 라이브 응답에서 후자 확인됨. Z 가 없으면 `new Date()` 가 **로컬 타임존**으로 해석 → KST(UTC+9)에서 9시간 미래로 인식되어 `Date.now() - t` 가 음수가 되고 `'방금'` 으로 잘못 표시. 첫 줄의 `normalized` 보정으로 즉시 처리.
+
+### 4. `lib/apiClient.ts` 수정 — 422 envelope 가드
+
+[lib/apiClient.ts:48-59](../../lib/apiClient.ts#L48-L59) 가 `body.error.code` 만 파싱한다. FastAPI 기본 422 응답은 `{detail: [...]}` 형식이라 `body.error` 가 undefined → `new ApiError(status, body)` 생성자 안에서 `body.error.message` 접근하다 throw → 외부 catch 가 일반 Error 로 잡아 `instanceof ApiError` 분기 무력화.
+
+다음 1줄 가드를 `body = await res.json()` 직후, `throw new ApiError(...)` 직전에 추가한다.
+
+```ts
+if (!res.ok) {
+  let body: ApiErrorBody;
+  try {
+    body = await res.json();
+  } catch {
+    body = {
+      error: {
+        code: 'UNKNOWN_ERROR',
+        message: `요청 실패 (HTTP ${res.status})`,
+      },
+    };
+  }
+  // ↓ 추가: FastAPI 기본 422 (`{detail: [...]}`) 또는 envelope 깨진 응답 가드
+  if (!body || typeof body !== 'object' || !(body as any).error) {
+    body = {
+      error: {
+        code: 'UNKNOWN_ERROR',
+        message: `요청 실패 (HTTP ${res.status})`,
+        details: body as any,
+      },
+    };
+  }
+  throw new ApiError(res.status, body);
+}
+```
+
+> 신규 GET 엔드포인트(Phase 1) 자체는 422 발생 가능성 낮으나, Phase 3 의 `?session=invalid-uuid` 같은 케이스에서 일관된 `ApiError` 처리를 보장하기 위해 Phase 1 시점에 처리. audit §3-2 가 지적한 회원가입 422 시 `Cannot read properties of undefined` 위험도 함께 해소.
 
 ## 검증
 
@@ -213,7 +254,9 @@ npm run build
 ## 완료 조건
 
 - [ ] `lib/api/chatSessions.ts`, `lib/api/simulations.ts` 생성, 명세 필드 모두 타입에 반영됨
-- [ ] `lib/utils.ts` 에 `formatRelativeTime` 추가, 단위 테스트 없이도 manually 검증 (예: 5분 전 ISO 입력 → "5분 전" 반환)
+- [ ] `lib/utils.ts` 에 `formatRelativeTime` 추가 + Z 보정 포함, manually 검증
+  - Z 없는 ISO (`'2026-04-25T06:16:48'`, 5분 전 시각) → `'5분 전'` 반환 (KST 환경에서)
+- [ ] `lib/apiClient.ts` 에 422 envelope 가드 추가, 의도적으로 `apiRequest('/invalid')` 호출 시 `instanceof ApiError === true`
 - [ ] `npm run build` 통과
 - [ ] commit: `feat(api): add chatSessions and simulations API modules (#H1-1)`
 

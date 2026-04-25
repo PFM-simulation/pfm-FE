@@ -13,36 +13,69 @@
 
 ## 1. `app/simulation2/page.tsx` 수정
 
-기존 라우트 래퍼는 단순히 `<Simulation2Page />` 를 렌더링한다. `useSearchParams` 를 추가해 `session` 쿼리를 읽고 props 로 전달.
+[현재 구조](../../app/simulation2/page.tsx) 는 두 가지 핵심 패턴을 갖는다:
+
+1. **인증 게이트**: `authenticated`/`loading` state 로 `getMe()` 결과 대기. 인증 완료 전엔 `<div>Loading...</div>` 만 렌더하고 `<Simulation2Page />` 를 마운트하지 않음.
+2. **Next.js 15 + `useSearchParams`**: `useSearchParams` 사용 컴포넌트는 **반드시 `<Suspense>` 경계** 안에 있어야 함. 그렇지 않으면 `npm run build` 시 prerender 단계에서 `useSearchParams() should be wrapped in a suspense boundary` 에러.
+
+따라서 Phase 3 의 수정은 두 패턴을 그대로 유지하면서 `session` 쿼리만 추가로 읽어 prop 전달하는 형태가 되어야 한다.
 
 ```tsx
 'use client';
 
-import { useEffect } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { getAccessToken, getMe } from '@/lib/auth';
 import { Simulation2Page } from '@/components/pages/Simulation2Page';
 
-export default function Page() {
-  const router = useRouter();
+function Simulation2Inner() {
   const params = useSearchParams();
   const sessionId = params.get('session');
 
+  const [authenticated, setAuthenticated] = useState(false);
+  const [loading, setLoading] = useState(true);
+
   useEffect(() => {
-    if (!getAccessToken()) {
-      router.replace('/pfm_chat/login');
+    const token = getAccessToken();
+    if (!token) {
+      window.location.href = '/pfm_chat/login';
       return;
     }
-    getMe().catch(() => {
-      router.replace('/pfm_chat/login');
-    });
-  }, [router]);
+    getMe()
+      .then(() => setAuthenticated(true))
+      .catch(() => {
+        window.location.href = '/pfm_chat/login';
+      })
+      .finally(() => setLoading(false));
+  }, []);
+
+  if (loading || !authenticated) {
+    return <div className="flex h-[80vh] w-full items-center justify-center">Loading...</div>;
+  }
 
   return <Simulation2Page initialSessionId={sessionId} />;
 }
+
+export default function Simulation2() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex h-[80vh] w-full items-center justify-center">Loading...</div>
+      }
+    >
+      <Simulation2Inner />
+    </Suspense>
+  );
+}
 ```
 
-> 기존 인증 게이트 로직(getAccessToken/getMe 체크)이 `app/simulation2/page.tsx` 에 있는 형태를 가정한다. 실제 위치가 다르면 그곳을 수정. 핵심은 `useSearchParams` 로 `session` 을 읽어 자식 컴포넌트에 전달하는 것.
+**왜 이렇게 분리하는가**:
+
+- `useSearchParams` 는 hydration 시점에 query string 을 읽기 위해 React 의 streaming SSR 기능에 의존 → 부모 Suspense 경계 필수.
+- 인증 게이트를 Suspense 안의 inner 에 두면 인증 미통과 시 `<Simulation2Page />` 가 절대 마운트되지 않음 → 인증 우회 위험 0.
+- `loading || !authenticated` 분기는 기존 코드와 동일한 fallback (`<div>Loading...</div>`).
+
+> ⚠️ 기존 코드는 `window.location.href` 로 redirect 한다. `useRouter().replace` 로 바꾸는 건 별도 사이클(스코프 외). 일관성을 위해 기존 패턴을 따른다.
 
 ## 2. `Simulation2Page.tsx` 수정
 
@@ -60,7 +93,38 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
 }
 ```
 
-### 2-2. 복원 useEffect 추가
+### 2-2. `ChatMessage` 타입 확장
+
+[Simulation2Page.tsx:89-93](../../components/pages/Simulation2Page.tsx#L89-L93) 의 `ChatMessage` 가 `'user' | 'assistant'` 만 허용. 명세상 메시지는 `'system'` 도 가능 (예: 시뮬레이션 자동 생성 알림). 강제로 `assistant` 로 매핑하면 봇 응답처럼 보여 흐름이 어색하므로 타입을 확장한다.
+
+```ts
+interface ChatMessage {
+  role: 'user' | 'assistant' | 'system';
+  content: string;
+  timestamp: Date;
+}
+```
+
+### 2-3. system 메시지 렌더링 분기
+
+기존 메시지 렌더링부 (사용자 = 우측 / 봇 = 좌측) 에 `'system'` 분기를 추가. 작은 안내 박스 형태로 중앙 표시.
+
+```tsx
+{messages.map((m, i) => {
+  if (m.role === 'system') {
+    return (
+      <div key={i} className="text-[11px] text-muted-foreground italic text-center py-1.5 px-3">
+        {m.content}
+      </div>
+    );
+  }
+  // 기존 user/assistant 렌더링 ...
+})}
+```
+
+> 실제 렌더링 위치는 Simulation2Page 의 messages.map 부분. system 분기를 가장 위에 두어 user/assistant 분기 전에 처리.
+
+### 2-4. 복원 useEffect 추가
 
 [Simulation2Page.tsx:296-310](../../components/pages/Simulation2Page.tsx#L296-L310) 의 "Sync editable params" useEffect 인근에 추가.
 
@@ -88,9 +152,10 @@ useEffect(() => {
       const { items } = await getChatSessionMessages(initialSessionId);
       if (cancelled) return;
 
-      // Convert API messages → ChatMessage shape used by component
+      // Convert API messages → ChatMessage shape used by component.
+      // system 역할은 그대로 보존 (별도 렌더링 분기에서 처리).
       const restoredMessages: ChatMessage[] = items.map((m) => ({
-        role: m.role === 'system' ? 'assistant' : (m.role as 'user' | 'assistant'),
+        role: m.role,
         content: m.content,
         timestamp: new Date(m.createdAt),
       }));
@@ -134,11 +199,11 @@ useEffect(() => {
 
 - `initialSessionId === workflow.chatSessionId` 가드로 같은 세션이 두 번 로드되지 않게 한다.
 - `cancelled` 플래그로 race condition 방지 (사용자가 빠르게 세션 전환 시).
-- `system` 역할 메시지는 화면에 `assistant` 로 매핑 (현재 ChatMessage 타입이 user/assistant 만 허용). 향후 system 별도 렌더링 시 타입 확장 필요.
+- `system` 역할 메시지는 §2-2/2-3 의 타입 확장 + 렌더링 분기로 보존 (강제 매핑 X).
 - `stage` 는 일단 `'chatting'` 또는 `'idle'` 로 임시 세팅. 실제 시뮬레이션 상태 매핑은 Phase 4.
 - 기존 `lastAssistantNoteRef`, `reportedReadyRef` 초기화 — 새 세션 컨텍스트이므로 중복 알림 가드를 리셋.
 
-### 2-3. 사이드바 SessionListCard 연결
+### 2-5. 사이드바 SessionListCard 연결
 
 Phase 2 에서 빈 함수로 둔 `onSelect` 를 연결한다.
 
@@ -162,7 +227,7 @@ const handleSelectSession = useCallback((sid: string) => {
 />
 ```
 
-### 2-4. 새 세션 생성 후 사이드바 갱신
+### 2-6. 새 세션 생성 후 사이드바 갱신
 
 새 채팅을 시작하면 [Simulation2Page.tsx:644-650](../../components/pages/Simulation2Page.tsx#L644-L650) 에서 `POST /chat-sessions` 가 호출된다. 이 시점에 사이드바를 리프레시해야 새 항목이 보임.
 
