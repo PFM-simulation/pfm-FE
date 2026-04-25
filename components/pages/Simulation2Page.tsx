@@ -26,6 +26,7 @@ import {
   listSimulationJobs,
 } from '@/lib/api/simulations';
 import { refreshAccessToken } from '@/lib/auth';
+import { ApiError } from '@/lib/apiClient';
 
 const PFM_LLM_URL = process.env.NEXT_PUBLIC_PFM_LLM_URL!;
 
@@ -72,6 +73,21 @@ interface Composition {
   solvent: string;
 }
 
+interface SimulationWarning {
+  field?: string;
+  message: string;
+  reason?: string;
+  from?: unknown;
+  to?: unknown;
+}
+
+interface WorkflowErrorDetails {
+  code: string;
+  message: string;
+  details?: Record<string, unknown>;
+  status?: number;
+}
+
 interface WorkflowState {
   chatSessionId: string | null;
   simulationId: string | null;
@@ -88,6 +104,7 @@ interface WorkflowState {
   progress: number;
   currentStep: string;
   error: string | null;
+  errorDetails: WorkflowErrorDetails | null;
   events: JobEvent[];
   fieldsAvailable: string[];
   totalTimesteps: number;
@@ -100,6 +117,7 @@ interface WorkflowState {
   parameters: Record<string, any>;
   isExecutable: boolean;
   missingFields: string[];
+  warnings: SimulationWarning[];
 }
 
 interface ChatMessage {
@@ -446,6 +464,19 @@ function sanitizeSimulationTitle(title: string): string {
   return sanitized || 'PFM simulation';
 }
 
+const PFM_NO_REFRESH_PATHS = new Set([
+  '/api/v1/auth/refresh',
+  '/api/v1/auth/login',
+]);
+
+function applyNewAccessTokenFromResponse(res: Response) {
+  if (typeof window === 'undefined') return;
+  const newToken = res.headers.get('X-New-Access-Token');
+  if (newToken) {
+    sessionStorage.setItem('access_token', newToken);
+  }
+}
+
 async function apiRequest<T = any>(
   path: string,
   options: RequestInit = {},
@@ -477,15 +508,23 @@ async function apiRequest<T = any>(
   }
 
   if (!res.ok) {
-    const body = await res.text().catch(() => '');
-    let errorMsg = `서버 오류 (${res.status})`;
+    const text = await res.text().catch(() => '');
+    let parsed: any = null;
     try {
-      const parsed = JSON.parse(body);
-      errorMsg = parsed?.error?.message || errorMsg;
+      parsed = text ? JSON.parse(text) : null;
     } catch {
-      if (body) errorMsg += `: ${body}`;
+      parsed = null;
     }
-    throw new Error(errorMsg);
+    const body = parsed && typeof parsed === 'object' && parsed.error
+      ? parsed
+      : {
+          error: {
+            code: 'UNKNOWN_ERROR',
+            message: text || `서버 오류 (${res.status})`,
+            details: parsed && typeof parsed === 'object' ? parsed : undefined,
+          },
+        };
+    throw new ApiError(res.status, body);
   }
   const contentType = res.headers.get('content-type') || '';
   if (contentType.includes('application/json')) {
@@ -512,6 +551,7 @@ const INITIAL_WORKFLOW: WorkflowState = {
   progress: 0,
   currentStep: '',
   error: null,
+  errorDetails: null,
   events: [],
   fieldsAvailable: [],
   totalTimesteps: 0,
@@ -523,7 +563,136 @@ const INITIAL_WORKFLOW: WorkflowState = {
   parameters: {},
   isExecutable: false,
   missingFields: [],
+  warnings: [],
 };
+
+// ---------- Warning / details extraction helpers ----------
+
+function extractWarnings(payload: unknown): SimulationWarning[] {
+  if (!payload || typeof payload !== 'object') return [];
+  const obj = payload as Record<string, unknown>;
+  const candidate = (obj.warnings ?? (obj.details as any)?.warnings) as unknown;
+  if (!Array.isArray(candidate)) return [];
+  return candidate.map((w) => {
+    if (typeof w === 'string') return { message: w };
+    if (w && typeof w === 'object') {
+      const wo = w as Record<string, unknown>;
+      return {
+        message:
+          (typeof wo.message === 'string' && wo.message) ||
+          (typeof wo.reason === 'string' && wo.reason) ||
+          JSON.stringify(wo),
+        field: typeof wo.field === 'string' ? wo.field : undefined,
+        reason: typeof wo.reason === 'string' ? wo.reason : undefined,
+        from: wo.from ?? wo.before ?? wo.original,
+        to: wo.to ?? wo.after ?? wo.corrected,
+      };
+    }
+    return { message: String(w) };
+  });
+}
+
+function computeExpectedProcessCount(parameters: Record<string, any>): number | null {
+  const part = parameters?.mpiPartition;
+  if (!Array.isArray(part) || part.length === 0) return null;
+  let count = 1;
+  for (const v of part) {
+    const n = Number(v);
+    if (!Number.isFinite(n) || n <= 0) return null;
+    count *= n;
+  }
+  return count;
+}
+
+// ---------- Error details view ----------
+
+const DETAIL_SHORTCUT_KEYS = [
+  'field',
+  'sourceField',
+  'expected',
+  'actual',
+  'allowed',
+  'unexpected',
+  'gridAxis',
+  'mpiAxis',
+  'invalidFields',
+  'operation',
+  'upstreamStatus',
+  'upstreamErrorType',
+  'retryable',
+  'failureCategory',
+  'actionGuide',
+];
+
+function ErrorDetailsView({ details }: { details: WorkflowErrorDetails }) {
+  const d = details.details;
+  if (!d || typeof d !== 'object') return null;
+
+  const dr = d as Record<string, unknown>;
+  const validationErrors = Array.isArray(dr.validationErrors)
+    ? (dr.validationErrors as Array<Record<string, unknown>>)
+    : null;
+
+  const shortcuts: Array<[string, string]> = [];
+  for (const k of DETAIL_SHORTCUT_KEYS) {
+    if (dr[k] === undefined) continue;
+    const v = dr[k];
+    shortcuts.push([k, typeof v === 'string' ? v : JSON.stringify(v)]);
+  }
+
+  if (!validationErrors && shortcuts.length === 0) return null;
+
+  return (
+    <div className="mt-2 space-y-2">
+      {validationErrors && validationErrors.length > 0 && (
+        <div className="overflow-x-auto rounded border border-red-200 bg-white">
+          <table className="w-full text-[11px]">
+            <thead className="bg-red-50 text-red-900">
+              <tr>
+                <th className="px-2 py-1 text-left">field</th>
+                <th className="px-2 py-1 text-left">reason</th>
+                <th className="px-2 py-1 text-left">actual</th>
+                <th className="px-2 py-1 text-left">limit</th>
+                <th className="px-2 py-1 text-left">message</th>
+              </tr>
+            </thead>
+            <tbody>
+              {validationErrors.map((v, i) => {
+                const limitParts: string[] = [];
+                if (v.minimum !== undefined) limitParts.push(`≥ ${JSON.stringify(v.minimum)}`);
+                if (v.maximum !== undefined) limitParts.push(`≤ ${JSON.stringify(v.maximum)}`);
+                if (v.allowed !== undefined) limitParts.push(`∈ ${JSON.stringify(v.allowed)}`);
+                return (
+                  <tr key={i} className="border-t border-red-100">
+                    <td className="px-2 py-1 font-mono">
+                      {String(v.field ?? v.sourceField ?? '-')}
+                    </td>
+                    <td className="px-2 py-1">{String(v.reason ?? '-')}</td>
+                    <td className="px-2 py-1 font-mono">
+                      {v.actual !== undefined ? JSON.stringify(v.actual) : '-'}
+                    </td>
+                    <td className="px-2 py-1 font-mono">{limitParts.join(' ') || '-'}</td>
+                    <td className="px-2 py-1">{String(v.message ?? '')}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {shortcuts.length > 0 && (
+        <dl className="grid grid-cols-[max-content_1fr] gap-x-2 gap-y-0.5 text-[11px]">
+          {shortcuts.map(([k, v]) => (
+            <React.Fragment key={k}>
+              <dt className="font-medium text-red-900">{k}</dt>
+              <dd className="break-all font-mono">{v}</dd>
+            </React.Fragment>
+          ))}
+        </dl>
+      )}
+    </div>
+  );
+}
 
 function mapSimulationStageToWorkflowStage(status: SimulationStatus): WorkflowStage {
   switch (status) {
@@ -714,6 +883,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
           }
         } else if (sim.status === 'completed') {
           await fetchResultsAndVisualizeRef.current(sim.simulationId);
+          if (cancelled) return;
         } else if (sim.status === 'failed') {
           setWorkflow(prev => ({
             ...prev,
@@ -1054,12 +1224,20 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
 
   // ---------- Submit job ----------
   const submitJob = useCallback(async (simulationId: string) => {
-    setWorkflow(prev => ({ ...prev, stage: 'submitting', currentStep: STATUS_LABELS.submitting }));
+    setWorkflow(prev => ({
+      ...prev,
+      stage: 'submitting',
+      currentStep: STATUS_LABELS.submitting,
+      error: null,
+      errorDetails: null,
+    }));
     try {
       const data = await apiRequest(`/api/v1/simulations/${simulationId}/jobs`, {
         method: 'POST',
         body: JSON.stringify({ autoVisualization: true }),
       });
+
+      const newWarnings = extractWarnings(data);
 
       setWorkflow(prev => ({
         ...prev,
@@ -1067,14 +1245,19 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
         jobStatus: data.status,
         stage: 'queued',
         currentStep: STATUS_LABELS.queued,
+        warnings: newWarnings.length > 0 ? newWarnings : prev.warnings,
       }));
 
       startJobPolling(data.jobId, simulationId);
     } catch (err: any) {
+      const isApi = err instanceof ApiError;
       setWorkflow(prev => ({
         ...prev,
         stage: 'failed',
         error: `작업 제출 실패: ${err.message}`,
+        errorDetails: isApi
+          ? { code: err.code, message: err.message, details: err.details, status: err.status }
+          : null,
         currentStep: STATUS_LABELS.failed,
       }));
       setIsLoading(false);
@@ -1255,6 +1438,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
 
         // Step 3: Fetch simulation details to check if executable
         const simDetail = await apiRequest(`/api/v1/simulations/${simId}`);
+        const simWarnings = extractWarnings(simDetail);
 
         setWorkflow(prev => ({
           ...prev,
@@ -1266,7 +1450,8 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
           parameters: simDetail.parameters || {},
           isExecutable: simDetail.isExecutable,
           missingFields: simDetail.missingFields || [],
-          stage: 'draft',
+          warnings: simWarnings.length > 0 ? simWarnings : prev.warnings,
+          stage: simDetail.isExecutable ? 'draft' : 'chatting',
           currentStep: simDetail.isExecutable
             ? '파라미터가 준비되었습니다. 검토 후 시뮬레이션 시작 버튼을 눌러주세요.'
             : formatMissingFieldReviewMessage(simDetail.missingFields || []),
@@ -1276,8 +1461,17 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
       setIsLoading(false);
     } catch (err: any) {
       const errorMsg = err.message || '요청 처리 중 오류가 발생했습니다.';
+      const isApi = err instanceof ApiError;
       setError(errorMsg);
-      setWorkflow(prev => ({ ...prev, stage: 'failed', error: errorMsg, currentStep: STATUS_LABELS.failed }));
+      setWorkflow(prev => ({
+        ...prev,
+        stage: 'failed',
+        error: errorMsg,
+        errorDetails: isApi
+          ? { code: err.code, message: err.message, details: err.details, status: err.status }
+          : null,
+        currentStep: STATUS_LABELS.failed,
+      }));
       appendAssistantMessage(`요청을 처리하지 못했습니다.\n${errorMsg}`);
       if (errorMsg.includes('Failed to fetch') || errorMsg.includes('NetworkError')) {
         setServerStatus('offline');
@@ -1340,6 +1534,8 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
         body: JSON.stringify(patchBody),
       });
 
+      const patchWarnings = extractWarnings(simDetail);
+
       setWorkflow(prev => ({
         ...prev,
         simulationStatus: simDetail.status,
@@ -1354,6 +1550,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
           ? '파라미터가 저장되었습니다. 검토 후 시뮬레이션 시작 버튼을 눌러주세요.'
           : formatMissingFieldReviewMessage(simDetail.missingFields || []),
         inputFileContent: null,
+        warnings: patchWarnings.length > 0 ? patchWarnings : prev.warnings,
       }));
 
       if (!simDetail.isExecutable) {
@@ -1362,8 +1559,16 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
 
       setIsLoading(false);
     } catch (err: any) {
+      const isApi = err instanceof ApiError;
       setError(err.message);
-      setWorkflow(prev => ({ ...prev, stage: 'failed', error: err.message }));
+      setWorkflow(prev => ({
+        ...prev,
+        stage: 'failed',
+        error: err.message,
+        errorDetails: isApi
+          ? { code: err.code, message: err.message, details: err.details, status: err.status }
+          : null,
+      }));
       setIsLoading(false);
     }
   }, [ensureManualSimulation, appendAssistantMessage]);
@@ -1846,6 +2051,17 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
                     )}
                     <div className="text-xs"><span className="font-medium">격자:</span> {editableParams.gridSize.join(' x ')}</div>
                     <div className="text-xs"><span className="font-medium">차원:</span> {editableParams.dimension}</div>
+                    {Array.isArray(workflow.parameters.mpiPartition) && (() => {
+                      const part = workflow.parameters.mpiPartition as unknown[];
+                      const procCount = computeExpectedProcessCount(workflow.parameters);
+                      return (
+                        <div className="text-xs">
+                          <span className="font-medium">예상 프로세스 수:</span>{' '}
+                          {procCount ?? '-'}{' '}
+                          <span className="text-muted-foreground">(mpiPartition: [{part.join(', ')}])</span>
+                        </div>
+                      );
+                    })()}
                     {Object.entries(editableParams.extraParameters).length > 0 && (
                       <div className="text-xs">
                         <span className="font-medium">추가:</span>{' '}
@@ -2039,12 +2255,52 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
                   </div>
                 )}
 
+                {/* Auto-correction warnings */}
+                {workflow.warnings.length > 0 && (
+                  <Alert className="mt-2 border-amber-300 bg-amber-50">
+                    <AlertCircle className="h-4 w-4 text-amber-600" />
+                    <AlertTitle className="text-amber-900">파라미터가 자동 보정되었습니다</AlertTitle>
+                    <AlertDescription className="text-xs text-amber-900">
+                      <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                        {workflow.warnings.map((w, i) => (
+                          <li key={i}>
+                            {w.field && <span className="font-medium">{w.field}: </span>}
+                            {w.from !== undefined && w.to !== undefined ? (
+                              <>
+                                <span className="font-mono">{JSON.stringify(w.from)}</span>
+                                {' → '}
+                                <span className="font-mono">{JSON.stringify(w.to)}</span>
+                                {w.message && <span className="ml-1 text-amber-700">— {w.message}</span>}
+                              </>
+                            ) : (
+                              <span>{w.message}</span>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    </AlertDescription>
+                  </Alert>
+                )}
+
                 {/* Error display */}
                 {workflow.stage === 'failed' && workflow.error && (
                   <Alert variant="destructive" className="mt-2">
                     <AlertCircle className="h-4 w-4" />
-                    <AlertTitle>오류</AlertTitle>
-                    <AlertDescription className="text-xs">{workflow.error}</AlertDescription>
+                    <AlertTitle>
+                      오류
+                      {workflow.errorDetails?.code && (
+                        <span className="ml-2 rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-mono text-red-900">
+                          {workflow.errorDetails.code}
+                          {workflow.errorDetails.status ? ` · HTTP ${workflow.errorDetails.status}` : ''}
+                        </span>
+                      )}
+                    </AlertTitle>
+                    <AlertDescription className="text-xs">
+                      <div>{workflow.error}</div>
+                      {workflow.errorDetails && (
+                        <ErrorDetailsView details={workflow.errorDetails} />
+                      )}
+                    </AlertDescription>
                   </Alert>
                 )}
               </CardContent>
