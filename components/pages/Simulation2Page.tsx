@@ -25,13 +25,19 @@ import {
   getSimulation,
   listSimulationJobs,
 } from '@/lib/api/simulations';
+import { refreshAccessToken } from '@/lib/auth';
 
 const PFM_LLM_URL = process.env.NEXT_PUBLIC_PFM_LLM_URL!;
-function getAuthHeaders(): Record<string, string> {
-  const token = typeof window !== 'undefined' ? sessionStorage.getItem('access_token') : null;
+
+function buildAuthHeaders(token: string | null): Record<string, string> {
   return token
     ? { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }
     : { 'Content-Type': 'application/json' };
+}
+
+function getAuthHeaders(): Record<string, string> {
+  const token = typeof window !== 'undefined' ? sessionStorage.getItem('access_token') : null;
+  return buildAuthHeaders(token);
 }
 
 // ---------- Types matching new specification ----------
@@ -194,14 +200,49 @@ function StageIcon({ stage, currentStage }: { stage: typeof WORKFLOW_STAGES[0]; 
 
 // ---------- API helpers ----------
 
+const PFM_NO_REFRESH_PATHS = new Set([
+  '/api/v1/auth/refresh',
+  '/api/v1/auth/login',
+]);
+
+function applyNewAccessTokenFromResponse(res: Response) {
+  if (typeof window === 'undefined') return;
+  const newToken = res.headers.get('X-New-Access-Token');
+  if (newToken) {
+    sessionStorage.setItem('access_token', newToken);
+  }
+}
+
 async function apiRequest<T = any>(
   path: string,
   options: RequestInit = {},
 ): Promise<T> {
-  const res = await fetch(`${PFM_LLM_URL}${path}`, {
+  const url = `${PFM_LLM_URL}${path}`;
+  const initialToken =
+    typeof window !== 'undefined' ? sessionStorage.getItem('access_token') : null;
+
+  let res = await fetch(url, {
     ...options,
-    headers: { ...getAuthHeaders(), ...(options.headers || {}) },
+    headers: { ...buildAuthHeaders(initialToken), ...(options.headers || {}) },
   });
+  applyNewAccessTokenFromResponse(res);
+
+  if (res.status === 401 && !PFM_NO_REFRESH_PATHS.has(path)) {
+    try {
+      const refreshed = await refreshAccessToken();
+      res = await fetch(url, {
+        ...options,
+        headers: {
+          ...buildAuthHeaders(refreshed.accessToken),
+          ...(options.headers || {}),
+        },
+      });
+      applyNewAccessTokenFromResponse(res);
+    } catch {
+      // refresh 실패: 원본 401을 그대로 throw
+    }
+  }
+
   if (!res.ok) {
     const body = await res.text().catch(() => '');
     let errorMsg = `서버 오류 (${res.status})`;
@@ -307,6 +348,9 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const visualizationTriggeredRef = useRef<boolean>(false);
   const wsRef = useRef<WebSocket | null>(null);
+  const wsRetryRef = useRef(0);
+  const wsReconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const wsManualCloseRef = useRef(false);
   const lastAssistantNoteRef = useRef<string | null>(null);
   const reportedReadyRef = useRef<string | null>(null);
   const [editableParams, setEditableParams] = useState<EditableParams | null>(null);
@@ -785,10 +829,16 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
 
   // ---------- Connect visualization WebSocket ----------
   const connectVisualizationWS = useCallback((visualizationId: string) => {
+    if (wsReconnectTimerRef.current) {
+      clearTimeout(wsReconnectTimerRef.current);
+      wsReconnectTimerRef.current = null;
+    }
     if (wsRef.current) {
+      wsManualCloseRef.current = true;
       wsRef.current.close();
       wsRef.current = null;
     }
+    wsManualCloseRef.current = false;
 
     const wsProtocol = PFM_LLM_URL.startsWith('https') ? 'wss' : 'ws';
     const wsHost = PFM_LLM_URL.replace(/^https?:\/\//, '');
@@ -799,6 +849,10 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
     try {
       const ws = new WebSocket(wsUrl);
       wsRef.current = ws;
+
+      ws.onopen = () => {
+        wsRetryRef.current = 0;
+      };
 
       ws.onmessage = (event) => {
         try {
@@ -815,7 +869,33 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
         } catch { /* skip malformed messages */ }
       };
 
-      ws.onclose = () => { wsRef.current = null; };
+      ws.onclose = (ev) => {
+        wsRef.current = null;
+        if (wsManualCloseRef.current) {
+          wsManualCloseRef.current = false;
+          return;
+        }
+        if (ev.code === 1000) return;
+        if (wsRetryRef.current >= 3) {
+          console.warn('[PFM] Visualization WebSocket reconnect aborted (max retries)');
+          return;
+        }
+        const backoffSchedule = [1000, 2000, 4000];
+        const delay = backoffSchedule[wsRetryRef.current] ?? 4000;
+        wsRetryRef.current += 1;
+        wsReconnectTimerRef.current = setTimeout(async () => {
+          wsReconnectTimerRef.current = null;
+          try {
+            // 1008 = policy violation (인증/권한 거부) → token refresh 후 재연결
+            if (ev.code === 1008) {
+              await refreshAccessToken();
+            }
+            connectVisualizationWS(visualizationId);
+          } catch (err) {
+            console.warn('[PFM] Visualization WebSocket reconnect failed:', err);
+          }
+        }, delay);
+      };
       ws.onerror = () => { console.warn('[PFM] Visualization WebSocket failed'); };
     } catch {
       console.warn('[PFM] Failed to create visualization WebSocket');
@@ -828,10 +908,16 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
       connectVisualizationWS(workflow.visualizationId);
     }
     return () => {
+      if (wsReconnectTimerRef.current) {
+        clearTimeout(wsReconnectTimerRef.current);
+        wsReconnectTimerRef.current = null;
+      }
       if (wsRef.current) {
+        wsManualCloseRef.current = true;
         wsRef.current.close();
         wsRef.current = null;
       }
+      wsRetryRef.current = 0;
     };
   }, [workflow.visualizationId, workflow.stage, connectVisualizationWS]);
 

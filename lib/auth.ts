@@ -1,6 +1,8 @@
-import { apiRequest, ApiError } from './apiClient';
+import { apiRequest, ApiError, refreshAccessToken } from './apiClient';
+import type { RefreshResponse } from './apiClient';
 
-export { ApiError };
+export { ApiError, refreshAccessToken };
+export type { RefreshResponse };
 
 // ── Types ──
 
@@ -66,6 +68,12 @@ export function clearTokens() {
 export function getAccessToken(): string | null {
   return typeof window !== 'undefined'
     ? sessionStorage.getItem('access_token')
+    : null;
+}
+
+export function getRefreshToken(): string | null {
+  return typeof window !== 'undefined'
+    ? sessionStorage.getItem('refresh_token')
     : null;
 }
 

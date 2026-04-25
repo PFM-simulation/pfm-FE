@@ -1,0 +1,100 @@
+- generic [active] [ref=e1]:
+  - banner [ref=e2]:
+    - generic [ref=e4]:
+      - link "CMSL Logo" [ref=e5] [cursor=pointer]:
+        - /url: /
+        - img "CMSL Logo" [ref=e6]
+      - generic [ref=e7]:
+        - generic [ref=e8]: Computational Materials
+        - generic [ref=e9]: Science Laboratory
+    - button [ref=e11] [cursor=pointer]:
+      - img
+  - main [ref=e12]:
+    - generic [ref=e17]:
+      - generic [ref=e20]:
+        - generic [ref=e21]:
+          - generic [ref=e22]: CMSL
+          - generic [ref=e23]:
+            - text: Computational Materials
+            - text: Science Laboratory
+        - generic [ref=e24]: Internal Access
+        - heading "CMSL Account Login" [level=1] [ref=e26]:
+          - text: CMSL
+          - text: Account Login
+        - paragraph [ref=e27]:
+          - text: 승인된 내부 계정으로만
+          - text: 접속할 수 있습니다.
+        - generic [ref=e28]:
+          - generic [ref=e29]:
+            - generic [ref=e30]: "01"
+            - generic [ref=e31]:
+              - paragraph [ref=e32]: Access Policy
+              - paragraph [ref=e33]:
+                - text: 신규 사용자는 관리자 승인 후
+                - text: 계정이 발급됩니다.
+          - generic [ref=e34]:
+            - generic [ref=e35]: "02"
+            - generic [ref=e36]:
+              - paragraph [ref=e37]: Sign-In Fields
+              - paragraph [ref=e38]:
+                - text: 아이디와 비밀번호를 입력하여
+                - text: 로그인할 수 있습니다.
+      - generic [ref=e39]:
+        - generic [ref=e40]:
+          - generic [ref=e41]: Approved Users Only
+          - heading "로그인" [level=3] [ref=e43]
+          - paragraph [ref=e44]: 승인된 CMSL 계정 정보로 로그인하세요.
+        - generic [ref=e45]:
+          - generic [ref=e46]:
+            - generic [ref=e47]:
+              - generic [ref=e48]: 아이디
+              - textbox "아이디" [ref=e49]:
+                - /placeholder: 아이디를 입력하세요
+            - generic [ref=e50]:
+              - generic [ref=e51]: 비밀번호
+              - textbox "비밀번호" [ref=e52]:
+                - /placeholder: 비밀번호를 입력하세요
+            - button "로그인" [ref=e53] [cursor=pointer]
+          - generic [ref=e55]:
+            - paragraph [ref=e56]: 계정이 없으신가요?
+            - paragraph [ref=e57]:
+              - text: 회원가입 대신 관리자 승인 후 계정이 생성됩니다.
+              - text: 계정 생성 요청 기능은 별도 구현 예정입니다.
+          - link "비밀번호를 잊으셨나요?" [ref=e59] [cursor=pointer]:
+            - /url: /forgot-password
+  - contentinfo [ref=e60]:
+    - generic [ref=e61]:
+      - generic [ref=e62]:
+        - generic [ref=e63]:
+          - generic [ref=e64]:
+            - heading "CMSL" [level=3] [ref=e65]
+            - paragraph [ref=e66]:
+              - text: Computational Materials Science Laboratory
+              - text: Dept. of Materials Science and Engineering
+              - text: Kookmin University
+          - link "Kookmin University Logo" [ref=e67] [cursor=pointer]:
+            - /url: https://cms.kookmin.ac.kr/mse/index.do
+            - img "Kookmin University Logo" [ref=e68]
+        - generic [ref=e69]:
+          - heading "Quick Links" [level=3] [ref=e70]
+          - generic [ref=e71]:
+            - link "Research Areas" [ref=e72] [cursor=pointer]:
+              - /url: /research/pfm
+            - link "Publications" [ref=e73] [cursor=pointer]:
+              - /url: /publications
+            - link "Team Members" [ref=e74] [cursor=pointer]:
+              - /url: /people/members
+            - link "Contact Us" [ref=e75] [cursor=pointer]:
+              - /url: /contact
+        - generic [ref=e76]:
+          - heading "Contact" [level=3] [ref=e77]
+          - generic [ref=e78]:
+            - paragraph [ref=e79]: Prof. Cha Pil-Ryung
+            - paragraph [ref=e80]: cprdream@kookmin.ac.kr
+            - paragraph [ref=e81]: +82-2-910-4656
+      - generic [ref=e82]:
+        - paragraph [ref=e83]: 77 Jeongneung-ro, Seongbuk-gu, Seoul, 02707, Republic of Korea
+        - paragraph [ref=e84]: © 2024 CMSL - Computational Materials Science Laboratory. All rights reserved.
+  - region "Notifications (F8)":
+    - list
+  - alert [ref=e85]

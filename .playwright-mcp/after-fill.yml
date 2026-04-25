@@ -1,0 +1,16 @@
+- generic [ref=e1]:
+  - banner [ref=e2]:
+    - generic [ref=e3]:
+      - generic [ref=e4]
+      - navigation [ref=e143]
+  - main [ref=e12]:
+    - generic [ref=e13]:
+      - generic [ref=e14]
+      - generic [ref=e21]
+  - contentinfo [ref=e116]:
+    - generic [ref=e117]:
+      - generic [ref=e118]
+      - generic [ref=e138]
+  - region "Notifications (F8)":
+    - list
+  - alert [ref=e141]

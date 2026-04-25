@@ -1,0 +1,158 @@
+- generic [ref=e1]:
+  - banner [ref=e2]:
+    - generic [ref=e3]:
+      - generic [ref=e4]:
+        - link "CMSL Logo" [ref=e5] [cursor=pointer]:
+          - /url: /
+          - img "CMSL Logo" [ref=e6]
+        - generic [ref=e7]:
+          - generic [ref=e8]: Computational Materials
+          - generic [ref=e9]: Science Laboratory
+      - navigation [ref=e143]:
+        - link "Home" [ref=e145] [cursor=pointer]:
+          - /url: /
+        - link "Introduction" [ref=e147] [cursor=pointer]:
+          - /url: /introduction
+        - generic [ref=e150] [cursor=pointer]:
+          - text: People
+          - img [ref=e151]
+        - generic [ref=e155] [cursor=pointer]:
+          - text: Research
+          - img [ref=e156]
+        - link "Publications" [ref=e159] [cursor=pointer]:
+          - /url: /publications
+        - generic [ref=e162] [cursor=pointer]:
+          - text: Board
+          - img [ref=e163]
+        - link "Contact" [ref=e166] [cursor=pointer]:
+          - /url: /contact
+        - generic [ref=e169] [cursor=pointer]:
+          - text: PFM Tools
+          - img [ref=e170]
+        - button "EN" [ref=e173] [cursor=pointer]:
+          - img
+          - text: EN
+  - main [ref=e12]:
+    - generic [ref=e13]:
+      - generic [ref=e14]:
+        - generic [ref=e15]:
+          - img [ref=e16]
+          - generic [ref=e18]: AI-Powered Simulation
+        - heading "PFM Simulation Assistant" [level=1] [ref=e19]
+        - paragraph [ref=e20]: 자연어로 요청하면 AI가 시뮬레이션을 자동 실행하고 3D 결과를 시각화합니다
+      - generic [ref=e21]:
+        - generic [ref=e22]:
+          - generic [ref=e23]:
+            - generic [ref=e25]:
+              - heading "내 세션" [level=3] [ref=e26]:
+                - img [ref=e27]
+                - text: 내 세션
+              - generic [ref=e29]:
+                - button "새로고침" [ref=e30] [cursor=pointer]:
+                  - img
+                - button "새 채팅" [active] [ref=e31] [cursor=pointer]:
+                  - img
+            - generic [ref=e32]:
+              - button "Al-Si 7% 합금의 등축정 응고 시뮬레이션 시뮬레이션 연결됨 방금" [ref=e33] [cursor=pointer]:
+                - generic [ref=e35]:
+                  - generic [ref=e36]:
+                    - paragraph [ref=e37]: Al-Si 7% 합금의 등축정 응고 시뮬레이션
+                    - generic "시뮬레이션 연결됨" [ref=e38]
+                  - paragraph [ref=e39]: 방금
+              - button "새로운 시뮬레이션 시뮬레이션 연결됨 40분 전" [ref=e40] [cursor=pointer]:
+                - generic [ref=e42]:
+                  - generic [ref=e43]:
+                    - paragraph [ref=e44]: 새로운 시뮬레이션
+                    - generic "시뮬레이션 연결됨" [ref=e45]
+                  - paragraph [ref=e46]: 40분 전
+              - button "응고 시뮬레이션을 돌릴건데 시뮬레이션 연결됨 1시간 전" [ref=e47] [cursor=pointer]:
+                - generic [ref=e49]:
+                  - generic [ref=e50]:
+                    - paragraph [ref=e51]: 응고 시뮬레이션을 돌릴건데
+                    - generic "시뮬레이션 연결됨" [ref=e52]
+                  - paragraph [ref=e53]: 1시간 전
+              - button "새로운 시뮬레이션 시뮬레이션 연결됨 2시간 전" [ref=e54] [cursor=pointer]:
+                - generic [ref=e56]:
+                  - generic [ref=e57]:
+                    - paragraph [ref=e58]: 새로운 시뮬레이션
+                    - generic "시뮬레이션 연결됨" [ref=e59]
+                  - paragraph [ref=e60]: 2시간 전
+              - 'button "\"composition\": { \"solutes\": { \"FE\": 0.05, \"NI\": 0.05 }, \"solvent\": \"AL\" }, \"parameters\": { \"phases\": [ \"LIQUID:L\", \"FCC_A1\" ], \"sigmaSl\": 0.1, \" 시뮬레이션 연결됨 2시간 전" [ref=e61] [cursor=pointer]':
+                - generic [ref=e63]:
+                  - generic [ref=e64]:
+                    - paragraph [ref=e65]: "\"composition\": { \"solutes\": { \"FE\": 0.05, \"NI\": 0.05 }, \"solvent\": \"AL\" }, \"parameters\": { \"phases\": [ \"LIQUID:L\", \"FCC_A1\" ], \"sigmaSl\": 0.1, \""
+                    - generic "시뮬레이션 연결됨" [ref=e66]
+                  - paragraph [ref=e67]: 2시간 전
+              - button "새로운 시뮬레이션 시뮬레이션 연결됨 2시간 전" [ref=e68] [cursor=pointer]:
+                - generic [ref=e70]:
+                  - generic [ref=e71]:
+                    - paragraph [ref=e72]: 새로운 시뮬레이션
+                    - generic "시뮬레이션 연결됨" [ref=e73]
+                  - paragraph [ref=e74]: 2시간 전
+          - generic [ref=e75]:
+            - generic [ref=e76]:
+              - heading "시뮬레이션 예시" [level=3] [ref=e77]:
+                - img [ref=e78]
+                - text: 시뮬레이션 예시
+              - paragraph [ref=e81]: 클릭하면 자동으로 시뮬레이션이 실행됩니다
+            - generic [ref=e82]:
+              - button "Al-Si 7% 합금의 등축정 응고 시뮬레이션" [ref=e83] [cursor=pointer]
+              - button "Al-Mg 5% 고용체 응고 시뮬레이션" [ref=e84] [cursor=pointer]
+              - button "Al-Cu 4% 석출 경화 합금 시뮬레이션" [ref=e85] [cursor=pointer]
+              - button "Fe-Nd-B 자석 합금 시뮬레이션" [ref=e86] [cursor=pointer]
+          - generic [ref=e87]:
+            - heading "서버 상태" [level=3] [ref=e89]
+            - generic [ref=e93]: DGX Spark 연결됨
+        - generic [ref=e95]:
+          - heading "시뮬레이션 요청" [level=3] [ref=e97]:
+            - img [ref=e98]
+            - text: 시뮬레이션 요청
+          - generic [ref=e101]:
+            - generic [ref=e106]:
+              - img [ref=e107]
+              - paragraph [ref=e110]: PFM Simulation Assistant
+              - paragraph [ref=e111]:
+                - text: 시뮬레이션하고 싶은 합금과 조건을 자연어로 입력하세요.
+                - text: AI가 자동으로 파라미터를 생성하고 시뮬레이션을 실행합니다.
+            - generic [ref=e112]:
+              - generic [ref=e113]:
+                - 'textbox "시뮬레이션할 합금과 조건을 입력하세요 (예: Al-Si 7% 합금 등축정 응고)" [ref=e114]'
+                - button [disabled]:
+                  - img
+              - paragraph [ref=e115]: LLM + Lab Cluster PFM + ParaView Trame
+  - contentinfo [ref=e116]:
+    - generic [ref=e117]:
+      - generic [ref=e118]:
+        - generic [ref=e119]:
+          - generic [ref=e120]:
+            - heading "CMSL" [level=3] [ref=e121]
+            - paragraph [ref=e122]:
+              - text: Computational Materials Science Laboratory
+              - text: Dept. of Materials Science and Engineering
+              - text: Kookmin University
+          - link "Kookmin University Logo" [ref=e123] [cursor=pointer]:
+            - /url: https://cms.kookmin.ac.kr/mse/index.do
+            - img "Kookmin University Logo" [ref=e124]
+        - generic [ref=e125]:
+          - heading "Quick Links" [level=3] [ref=e126]
+          - generic [ref=e127]:
+            - link "Research Areas" [ref=e128] [cursor=pointer]:
+              - /url: /research/pfm
+            - link "Publications" [ref=e129] [cursor=pointer]:
+              - /url: /publications
+            - link "Team Members" [ref=e130] [cursor=pointer]:
+              - /url: /people/members
+            - link "Contact Us" [ref=e131] [cursor=pointer]:
+              - /url: /contact
+        - generic [ref=e132]:
+          - heading "Contact" [level=3] [ref=e133]
+          - generic [ref=e134]:
+            - paragraph [ref=e135]: Prof. Cha Pil-Ryung
+            - paragraph [ref=e136]: cprdream@kookmin.ac.kr
+            - paragraph [ref=e137]: +82-2-910-4656
+      - generic [ref=e138]:
+        - paragraph [ref=e139]: 77 Jeongneung-ro, Seongbuk-gu, Seoul, 02707, Republic of Korea
+        - paragraph [ref=e140]: © 2024 CMSL - Computational Materials Science Laboratory. All rights reserved.
+  - region "Notifications (F8)":
+    - list
+  - alert [ref=e141]
