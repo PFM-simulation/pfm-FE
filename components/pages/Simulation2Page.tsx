@@ -15,6 +15,7 @@ import {
   Palette, Layers, Clock, FileText, Copy, ChevronDown, ChevronUp,
   Pencil, RotateCcw, Download, Plus, Trash2, HelpCircle
 } from 'lucide-react';
+import { SessionListCard } from '@/components/simulation/SessionListCard';
 
 const PFM_LLM_URL = process.env.NEXT_PUBLIC_PFM_LLM_URL!;
 function getAuthHeaders(): Record<string, string> {
@@ -228,6 +229,7 @@ export function Simulation2Page() {
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const visualizationTriggeredRef = useRef<boolean>(false);
   const wsRef = useRef<WebSocket | null>(null);
   const lastAssistantNoteRef = useRef<string | null>(null);
   const reportedReadyRef = useRef<string | null>(null);
@@ -470,7 +472,27 @@ export function Simulation2Page() {
     }
   }, []);
 
-  // ---------- Fetch results and auto-visualize ----------
+  // ---------- Try trigger visualization based on RESULT status ----------
+  // 잡이 still running이어도 결과(simulation_results)가 completed면 시각화를 만든다.
+  // Why: 랩서버는 잡 종료 전에 결과를 먼저 산출하기도 하므로 잡 상태를 트리거로 쓰면 뷰가 생성되지 않는다.
+  const tryTriggerVisualization = useCallback(async (simulationId: string): Promise<boolean> => {
+    try {
+      const data = await apiRequest<{ items: { resultId: string; status: string }[] }>(
+        `/api/v1/simulations/${simulationId}/results`,
+      );
+      const completedResult = data.items?.find(r => r.status === 'completed');
+      if (completedResult) {
+        setWorkflow(prev => ({ ...prev, resultId: completedResult.resultId }));
+        await createVisualization(completedResult.resultId);
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  }, [createVisualization]);
+
+  // ---------- Fetch results (terminal-state fallback) ----------
   const fetchResultsAndVisualize = useCallback(async (simulationId: string) => {
     try {
       const data = await apiRequest<{ items: { resultId: string; status: string }[] }>(
@@ -481,7 +503,6 @@ export function Simulation2Page() {
         setWorkflow(prev => ({ ...prev, resultId: completedResult.resultId }));
         await createVisualization(completedResult.resultId);
       } else {
-        // Mark as completed without visualization
         setWorkflow(prev => ({ ...prev, stage: 'completed', currentStep: '시뮬레이션 완료 (결과 대기 중)' }));
       }
     } catch (err: any) {
@@ -496,23 +517,27 @@ export function Simulation2Page() {
   // ---------- Start job polling ----------
   const startJobPolling = useCallback((jobId: string, simulationId: string) => {
     if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+    visualizationTriggeredRef.current = false;
 
     pollIntervalRef.current = setInterval(async () => {
       const status = await pollJobStatus(jobId);
       await fetchJobEvents(jobId);
 
-      if (status === 'completed') {
+      if (!visualizationTriggeredRef.current) {
+        const triggered = await tryTriggerVisualization(simulationId);
+        if (triggered) visualizationTriggeredRef.current = true;
+      }
+
+      if (status === 'completed' || status === 'failed' || status === 'cancelled') {
         if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
         pollIntervalRef.current = null;
-        await fetchResultsAndVisualize(simulationId);
-        setIsLoading(false);
-      } else if (status === 'failed' || status === 'cancelled') {
-        if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
-        pollIntervalRef.current = null;
+        if (status === 'completed' && !visualizationTriggeredRef.current) {
+          await fetchResultsAndVisualize(simulationId);
+        }
         setIsLoading(false);
       }
     }, 3000);
-  }, [pollJobStatus, fetchJobEvents, fetchResultsAndVisualize]);
+  }, [pollJobStatus, fetchJobEvents, tryTriggerVisualization, fetchResultsAndVisualize]);
 
   // ---------- Submit job ----------
   const submitJob = useCallback(async (simulationId: string) => {
@@ -790,6 +815,11 @@ export function Simulation2Page() {
       <div className="flex flex-col gap-4 md:gap-6 lg:grid lg:grid-cols-4">
         {/* Sidebar */}
         <div className="relative z-20 lg:col-span-1 space-y-3 md:space-y-4">
+          <SessionListCard
+            currentSessionId={workflow.chatSessionId}
+            onSelect={() => { /* Phase 3 */ }}
+            onNew={() => { /* Phase 5 */ }}
+          />
           <Card>
             <CardHeader>
               <CardTitle className="text-sm flex items-center gap-2">

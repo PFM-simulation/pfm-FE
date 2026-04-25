@@ -348,6 +348,7 @@ export default function PFMSimulationPage() {
   // Refs
   const chatScrollRef = useRef<HTMLDivElement>(null);
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const resultCompletionMarkedRef = useRef<boolean>(false);
   const isSendingMessageRef = useRef(false);
 
   // Effects
@@ -521,6 +522,7 @@ export default function PFMSimulationPage() {
       setLogs((prev) => [...prev, `Job submitted: ${jobId}`]);
 
       // Start polling job status
+      resultCompletionMarkedRef.current = false;
       pollIntervalRef.current = setInterval(async () => {
         try {
           const status = await getJobStatus(jobId);
@@ -533,12 +535,34 @@ export default function PFMSimulationPage() {
             setCurrentStep(status.currentStep);
           }
 
-          // Check completion
+          // 잡이 still running이어도 결과(simulation_results)가 completed이면 즉시 완료로 마킹.
+          if (!resultCompletionMarkedRef.current && simId) {
+            try {
+              const resultsData = await apiRequest<{ items: { resultId: string; status: string }[] }>(
+                `/api/v1/simulations/${simId}/results`,
+              );
+              if (resultsData.items?.some(r => r.status === 'completed')) {
+                resultCompletionMarkedRef.current = true;
+                setSimulationStatus('completed');
+                setProgress(100);
+                setCurrentStep('Result completed (job still running)');
+                setLogs((prev) => [...prev, 'Result completed (job still running)']);
+              }
+            } catch {
+              // 결과 미존재(404 등)는 폴링 중 정상 케이스
+            }
+          }
+
+          // 잡 폴링은 잡이 terminal에 도달할 때까지 유지 (UI/log 표시용)
           if (status.status === 'completed') {
-            setSimulationStatus('completed');
-            setProgress(100);
-            setCurrentStep('Completed');
-            setLogs((prev) => [...prev, 'Simulation completed successfully']);
+            if (!resultCompletionMarkedRef.current) {
+              setSimulationStatus('completed');
+              setProgress(100);
+              setCurrentStep('Completed');
+              setLogs((prev) => [...prev, 'Simulation completed successfully']);
+            } else {
+              setLogs((prev) => [...prev, 'Job completed']);
+            }
             if (pollIntervalRef.current) {
               clearInterval(pollIntervalRef.current);
               pollIntervalRef.current = null;
