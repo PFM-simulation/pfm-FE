@@ -13,7 +13,7 @@ import {
   Send, Bot, User, Loader2, Sparkles, Cpu, StopCircle,
   CheckCircle2, Circle, Play, Eye, AlertCircle, Maximize2, Minimize2,
   Palette, Layers, Clock, FileText, Copy, ChevronDown, ChevronUp,
-  Pencil, RotateCcw, Download, Plus, Trash2, HelpCircle
+  Pencil, Download, Plus, Trash2, HelpCircle
 } from 'lucide-react';
 
 const PFM_LLM_URL = process.env.NEXT_PUBLIC_PFM_LLM_URL!;
@@ -312,6 +312,31 @@ function normalizeMissingFieldKey(field: string): ManualParameterKey | null {
   return option?.key || null;
 }
 
+function isHiddenMissingField(field: string): boolean {
+  return field.toLowerCase() === 'llmvalidation';
+}
+
+function hasLlmValidationField(fields: string[]): boolean {
+  return fields.some(isHiddenMissingField);
+}
+
+function getVisibleMissingFields(fields: string[]): string[] {
+  return fields.filter(field => !isHiddenMissingField(field));
+}
+
+function formatMissingFieldReviewMessage(fields: string[]): string {
+  const visibleFields = getVisibleMissingFields(fields);
+  if (visibleFields.length === 0) {
+    if (hasLlmValidationField(fields)) {
+      return '필수 파라미터는 채워졌습니다. 값의 범위와 조합을 마지막으로 검토해주세요.';
+    }
+
+    return '파라미터 검토 단계입니다. 파라미터 패널에서 마지막 확인을 진행해주세요.';
+  }
+
+  return `누락된 파라미터를 검토하고 보완해주세요: ${visibleFields.join(', ')}`;
+}
+
 function formatAssistantContent(content: unknown): string {
   if (typeof content !== 'string') {
     return JSON.stringify(content, null, 2);
@@ -334,7 +359,7 @@ function formatAssistantContent(content: unknown): string {
     if (parsed?.content && typeof parsed.content === 'string') return parsed.content.trim();
 
     if (parsed?.missingFields && Array.isArray(parsed.missingFields) && parsed.missingFields.length > 0) {
-      return `추가 정보가 필요합니다: ${parsed.missingFields.join(', ')}`;
+      return formatMissingFieldReviewMessage(parsed.missingFields);
     }
 
     if (parsed?.simulationDraft?.simulationId) {
@@ -493,11 +518,14 @@ export function Simulation2Page() {
     "Fe-Nd-B 자석 합금 시뮬레이션",
   ];
 
+  const displayMissingFields = useMemo(() => getVisibleMissingFields(workflow.missingFields), [workflow.missingFields]);
+  const needsLlmValidationReview = useMemo(() => hasLlmValidationField(workflow.missingFields), [workflow.missingFields]);
+
   const missingManualFields = useMemo(() => MANUAL_PARAMETER_OPTIONS.filter((option) => {
-    if (workflow.missingFields.includes(option.key)) return true;
+    if (displayMissingFields.includes(option.key)) return true;
     if (!editableParams) return true;
     return isManualParameterMissing(editableParams, option.key);
-  }), [editableParams, workflow.missingFields]);
+  }), [displayMissingFields, editableParams]);
 
   // ---------- Server health check ----------
   useEffect(() => {
@@ -924,17 +952,11 @@ export function Simulation2Page() {
           parameters: simDetail.parameters || {},
           isExecutable: simDetail.isExecutable,
           missingFields: simDetail.missingFields || [],
-          stage: simDetail.isExecutable ? 'draft' : 'chatting',
+          stage: 'draft',
           currentStep: simDetail.isExecutable
-            ? '파라미터가 준비되었습니다. 실행하려면 메시지를 보내거나 아래에서 확인하세요.'
-            : `추가 정보가 필요합니다: ${(simDetail.missingFields || []).join(', ')}`,
+            ? '파라미터가 준비되었습니다. 검토 후 시뮬레이션 시작 버튼을 눌러주세요.'
+            : formatMissingFieldReviewMessage(simDetail.missingFields || []),
         }));
-
-        // Auto-submit if executable
-        if (simDetail.isExecutable) {
-          await submitJob(simId);
-          return; // polling will handle the rest
-        }
       }
 
       setIsLoading(false);
@@ -950,7 +972,7 @@ export function Simulation2Page() {
     }
   };
 
-  // ---------- Update simulation parameters and re-submit ----------
+  // ---------- Update simulation parameters ----------
   const ensureManualSimulation = useCallback(async (params: EditableParams) => {
     if (workflow.simulationId) return workflow.simulationId;
 
@@ -981,7 +1003,7 @@ export function Simulation2Page() {
     return simDetail.simulationId as string;
   }, [workflow.chatSessionId, workflow.simulationId]);
 
-  const updateAndSubmit = useCallback(async (params: EditableParams) => {
+  const updateSimulationParameters = useCallback(async (params: EditableParams) => {
     setIsLoading(true);
     setError(null);
 
@@ -1013,21 +1035,37 @@ export function Simulation2Page() {
         parameters: simDetail.parameters || {},
         isExecutable: simDetail.isExecutable,
         missingFields: simDetail.missingFields || [],
+        stage: 'draft',
+        currentStep: simDetail.isExecutable
+          ? '파라미터가 저장되었습니다. 검토 후 시뮬레이션 시작 버튼을 눌러주세요.'
+          : formatMissingFieldReviewMessage(simDetail.missingFields || []),
         inputFileContent: null,
       }));
 
-      if (simDetail.isExecutable) {
-        await submitJob(simulationId);
-      } else {
-        appendAssistantMessage(`누락된 필드가 있습니다: ${(simDetail.missingFields || []).join(', ')}`);
-        setIsLoading(false);
+      if (!simDetail.isExecutable) {
+        appendAssistantMessage(formatMissingFieldReviewMessage(simDetail.missingFields || []));
       }
+
+      setIsLoading(false);
     } catch (err: any) {
       setError(err.message);
       setWorkflow(prev => ({ ...prev, stage: 'failed', error: err.message }));
       setIsLoading(false);
     }
-  }, [ensureManualSimulation, submitJob, appendAssistantMessage]);
+  }, [ensureManualSimulation, appendAssistantMessage]);
+
+  const startSimulation = useCallback(async () => {
+    const hasOnlyValidationReview = hasLlmValidationField(workflow.missingFields)
+      && getVisibleMissingFields(workflow.missingFields).length === 0;
+
+    if (!workflow.simulationId || isLoading || (!workflow.isExecutable && !hasOnlyValidationReview)) return;
+
+    setIsEditing(false);
+    setIsLoading(true);
+    setError(null);
+    lastAssistantNoteRef.current = null;
+    await submitJob(workflow.simulationId);
+  }, [isLoading, submitJob, workflow.isExecutable, workflow.missingFields, workflow.simulationId]);
 
   const addManualParameter = useCallback((key: ManualParameterKey) => {
     const source = editableParams || EMPTY_EDITABLE_PARAMS;
@@ -1050,7 +1088,7 @@ export function Simulation2Page() {
     const keys = mode === 'all'
       ? MANUAL_PARAMETER_OPTIONS.map(option => option.key)
       : Array.from(new Set(
-          (workflow.missingFields.length > 0 ? workflow.missingFields : missingManualFields.map(field => field.key))
+          (displayMissingFields.length > 0 ? displayMissingFields : missingManualFields.map(field => field.key))
             .map(normalizeMissingFieldKey)
             .filter((key): key is ManualParameterKey => key !== null),
         ));
@@ -1064,7 +1102,7 @@ export function Simulation2Page() {
     });
     setEditableParams(next);
     setIsEditing(true);
-  }, [editableParams, missingManualFields, workflow.missingFields]);
+  }, [displayMissingFields, editableParams, missingManualFields]);
 
   const createManualDraft = useCallback(() => {
     setEditableParams(prev => prev || EMPTY_EDITABLE_PARAMS);
@@ -1072,7 +1110,7 @@ export function Simulation2Page() {
     setWorkflow(prev => ({
       ...prev,
       stage: prev.stage === 'idle' ? 'draft' : prev.stage,
-      currentStep: prev.simulationId ? prev.currentStep : 'LLM 없이 수동 파라미터를 입력할 수 있습니다.',
+      currentStep: prev.simulationId ? prev.currentStep : '파라미터 검토를 시작합니다.',
       missingFields: prev.missingFields.length > 0
         ? prev.missingFields
         : MANUAL_PARAMETER_OPTIONS.map(option => option.key),
@@ -1090,6 +1128,9 @@ export function Simulation2Page() {
   const isWorkflowActive = workflow.stage !== 'idle';
   const isVisualizationReady = workflow.stage === 'ready' && workflow.viewerUrl;
   const showVisualization = !!workflow.viewerUrl && ['ready', 'visualizing'].includes(workflow.stage);
+  const canStartSimulation = !!workflow.simulationId
+    && workflow.stage === 'draft'
+    && (workflow.isExecutable || (needsLlmValidationReview && displayMissingFields.length === 0));
 
   // ---------- Render ----------
   return (
@@ -1103,7 +1144,7 @@ export function Simulation2Page() {
           PFM Simulation Assistant
         </h1>
         <p className="text-muted-foreground mt-2 text-sm md:text-lg px-4 md:px-0">
-          자연어로 요청하면 AI가 시뮬레이션을 자동 실행하고 3D 결과를 시각화합니다
+          자연어로 요청하면 AI가 파라미터를 생성하고, 검토 후 시뮬레이션을 실행합니다
         </p>
       </header>
 
@@ -1117,7 +1158,7 @@ export function Simulation2Page() {
                 시뮬레이션 예시
               </CardTitle>
               <CardDescription className="text-xs">
-                클릭하면 자동으로 시뮬레이션이 실행됩니다
+                클릭하면 파라미터를 생성하고 검토 단계로 이동합니다
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-2">
@@ -1165,10 +1206,10 @@ export function Simulation2Page() {
             <CardHeader className="pb-2">
               <CardTitle className="text-sm flex items-center gap-2">
                 <Plus className="h-4 w-4" />
-                수동 파라미터 추가
+                파라미터 검토 및 보완
               </CardTitle>
               <CardDescription className="text-xs">
-                LLM이 동작하지 않을 때 필수 파라미터를 직접 선택해 채웁니다
+                누락된 실행 파라미터를 선택하거나 기본값으로 채웁니다
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-2 pt-0">
@@ -1179,7 +1220,7 @@ export function Simulation2Page() {
                 onClick={createManualDraft}
                 disabled={isLoading}
               >
-                직접 설정 시작
+                검토 시작
               </Button>
 
               <div className="grid grid-cols-2 gap-2">
@@ -1190,7 +1231,7 @@ export function Simulation2Page() {
                   onClick={() => fillManualParameters('missing')}
                   disabled={isLoading}
                 >
-                  누락값 채우기
+                  누락 기본값
                 </Button>
                 <Button
                   variant="outline"
@@ -1235,7 +1276,7 @@ export function Simulation2Page() {
               <div className="rounded bg-muted/50 p-2 text-[10px] leading-relaxed text-muted-foreground">
                 {missingManualFields.length > 0
                   ? `현재 누락: ${missingManualFields.map(field => field.label).join(', ')}`
-                  : '필수 파라미터가 모두 채워졌습니다. 아래 편집 카드에서 저장/재실행하세요.'}
+                  : '필수 파라미터가 모두 채워졌습니다. 저장 후 시뮬레이션 시작 버튼을 눌러주세요.'}
               </div>
             </CardContent>
           </Card>
@@ -1256,9 +1297,9 @@ export function Simulation2Page() {
                     <Pencil className={`h-3 w-3 ${isEditing ? 'text-primary' : ''}`} />
                   </Button>
                 </div>
-                {workflow.missingFields.length > 0 && (
+                {displayMissingFields.length > 0 && (
                   <p className="text-[10px] text-amber-500">
-                    누락: {workflow.missingFields.join(', ')}
+                    누락: {displayMissingFields.join(', ')}
                   </p>
                 )}
               </CardHeader>
@@ -1453,11 +1494,11 @@ export function Simulation2Page() {
                           await new Promise(r => setTimeout(r, 100));
                         }
                         lastAssistantNoteRef.current = null;
-                        await updateAndSubmit(editableParams);
+                        await updateSimulationParameters(editableParams);
                       }}
                     >
-                      <RotateCcw className="h-3 w-3 mr-1.5" />
-                      {isLoading ? '중단 후 재시작' : '수정사항으로 시작'}
+                      <CheckCircle2 className="h-3 w-3 mr-1.5" />
+                      {isLoading ? '저장 중...' : '파라미터 저장'}
                     </Button>
                   </>
                 ) : (
@@ -1494,6 +1535,17 @@ export function Simulation2Page() {
                           </span>
                         ))}
                       </div>
+                    )}
+                    {workflow.stage === 'draft' && workflow.simulationId && (
+                      <Button
+                        size="sm"
+                        className="mt-2 h-8 w-full text-xs"
+                        disabled={isLoading || !canStartSimulation || isEditing}
+                        onClick={startSimulation}
+                      >
+                        <Play className="h-3 w-3 mr-1.5" />
+                        {canStartSimulation ? '시뮬레이션 시작' : '파라미터 검토 필요'}
+                      </Button>
                     )}
                   </>
                 )}
@@ -1856,21 +1908,52 @@ export function Simulation2Page() {
                     )}
 
                     {/* Missing fields notice */}
-                    {workflow.missingFields.length > 0 && workflow.stage === 'chatting' && (
+                    {workflow.missingFields.length > 0 && workflow.stage === 'draft' && (
                       <div className="flex gap-2 md:gap-3 justify-start">
                         <div className="h-6 w-6 md:h-7 md:w-7 rounded-full bg-amber-500/10 flex items-center justify-center flex-shrink-0">
                           <HelpCircle className="h-3 w-3 md:h-3.5 md:w-3.5 text-amber-500" />
                         </div>
                         <div className="max-w-[85%] rounded-lg px-3 md:px-4 py-2.5 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800">
                           <p className="text-[10px] md:text-xs font-medium text-amber-700 dark:text-amber-400 mb-2">
-                            추가 정보가 필요합니다
+                            {needsLlmValidationReview && displayMissingFields.length === 0
+                              ? '파라미터 값 검토가 필요합니다'
+                              : '파라미터 검토가 필요합니다'}
                           </p>
-                          <p className="text-[10px] md:text-xs text-amber-800 dark:text-amber-300">
-                            누락된 필드: {workflow.missingFields.join(', ')}
-                          </p>
+                          {displayMissingFields.length > 0 && (
+                            <p className="text-[10px] md:text-xs text-amber-800 dark:text-amber-300">
+                              누락된 파라미터: {displayMissingFields.join(', ')}
+                            </p>
+                          )}
                           <p className="mt-2 text-[9px] md:text-[10px] text-amber-500 dark:text-amber-600">
-                            아래 입력창에 추가 정보를 입력해주세요.
+                            {needsLlmValidationReview && displayMissingFields.length === 0
+                              ? '필수 항목은 채워졌습니다. 숫자 범위와 파라미터 조합이 물리적으로 타당한지 확인해주세요.'
+                              : '파라미터 패널에서 값을 직접 입력하거나 기본값을 적용해주세요.'}
                           </p>
+                        </div>
+                      </div>
+                    )}
+
+                    {canStartSimulation && (
+                      <div className="flex gap-2 md:gap-3 justify-start">
+                        <div className="h-6 w-6 md:h-7 md:w-7 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
+                          <Play className="h-3 w-3 md:h-3.5 md:w-3.5 text-primary" />
+                        </div>
+                        <div className="max-w-[85%] rounded-lg px-3 md:px-4 py-2.5 bg-primary/5 border border-primary/20">
+                          <p className="text-[10px] md:text-xs font-medium text-primary mb-2">
+                            시뮬레이션 시작 대기 중
+                          </p>
+                          <p className="text-[10px] md:text-xs text-muted-foreground mb-2">
+                            파라미터 검토가 끝나면 아래 버튼으로 실행을 시작하세요.
+                          </p>
+                          <Button
+                            size="sm"
+                            className="h-8 text-xs"
+                            disabled={isLoading}
+                            onClick={startSimulation}
+                          >
+                            <Play className="h-3 w-3 mr-1.5" />
+                            시뮬레이션 시작
+                          </Button>
                         </div>
                       </div>
                     )}
