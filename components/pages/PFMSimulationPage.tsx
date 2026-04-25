@@ -30,6 +30,7 @@ import {
   Terminal,
   CircleDot,
 } from 'lucide-react';
+import { ApiError } from '@/lib/apiClient';
 
 // ============================================
 // TYPES & INTERFACES
@@ -243,15 +244,23 @@ async function apiRequest<T = any>(path: string, options: RequestInit = {}): Pro
     headers: { ...getAuthHeaders(), ...(options.headers || {}) },
   });
   if (!res.ok) {
-    const body = await res.text().catch(() => '');
-    let errorMsg = `API failed: ${res.status}`;
+    const text = await res.text().catch(() => '');
+    let parsed: any = null;
     try {
-      const parsed = JSON.parse(body);
-      errorMsg = parsed?.error?.message || errorMsg;
+      parsed = text ? JSON.parse(text) : null;
     } catch {
-      if (body) errorMsg += ` - ${body}`;
+      parsed = null;
     }
-    throw new Error(errorMsg);
+    const body = parsed && typeof parsed === 'object' && parsed.error
+      ? parsed
+      : {
+          error: {
+            code: 'UNKNOWN_ERROR',
+            message: text || `API failed: ${res.status}`,
+            details: parsed && typeof parsed === 'object' ? parsed : undefined,
+          },
+        };
+    throw new ApiError(res.status, body);
   }
   const contentType = res.headers.get('content-type') || '';
   if (contentType.includes('application/json')) return res.json();
