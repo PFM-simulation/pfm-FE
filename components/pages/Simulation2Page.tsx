@@ -17,6 +17,8 @@ import {
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { SessionListCard } from '@/components/simulation/SessionListCard';
+import { SimulationListCard } from '@/components/simulation/SimulationListCard';
+import { JobResultListCard } from '@/components/simulation/JobResultListCard';
 import {
   getChatSession,
   getChatSessionMessages,
@@ -24,6 +26,7 @@ import {
 import {
   getSimulation,
   listSimulationJobs,
+  type SimulationSummary,
 } from '@/lib/api/simulations';
 import { refreshAccessToken } from '@/lib/auth';
 import { ApiError } from '@/lib/apiClient';
@@ -734,6 +737,10 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
   const router = useRouter();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [sessionListRefreshKey, setSessionListRefreshKey] = useState(0);
+  // 시뮬레이션 리스트는 새 시뮬 생성 / 잡 제출 / 종료 등에서 갱신.
+  const [simulationListRefreshKey, setSimulationListRefreshKey] = useState(0);
+  // 잡/결과 리스트는 잡 폴링 진행 중 주기적으로 갱신.
+  const [jobResultRefreshKey, setJobResultRefreshKey] = useState(0);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -965,6 +972,39 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
     router.replace('/simulation2');
   }, [workflow.chatSessionId, messages.length, initialSessionId, router, resetSessionState]);
 
+  // ---------- Simulation selection from list ----------
+  // SimulationSummary 에는 chatSessionId 가 없으니 detail 을 받아 chatSessionId 로 라우팅한다.
+  // 채팅 세션과 연결되지 않은 수동 시뮬레이션은 현재 페이지가 session URL 만 받으므로 안내만 보여준다.
+  const handleSelectSimulation = useCallback(async (sim: SimulationSummary) => {
+    try {
+      const detail = await getSimulation(sim.simulationId);
+      if (detail.chatSessionId) {
+        if (detail.chatSessionId === workflow.chatSessionId) return;
+        resetSessionState();
+        router.replace(`/simulation2?session=${detail.chatSessionId}`);
+      } else {
+        setError('이 시뮬레이션은 채팅 세션과 연결되어 있지 않아 직접 열 수 없습니다.');
+      }
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.message : '시뮬레이션을 불러오지 못했습니다.';
+      setError(msg);
+    }
+  }, [router, workflow.chatSessionId, resetSessionState]);
+
+  // ---------- Cancel job from list ----------
+  // POST /jobs/{id}/cancel 호출 후 리스트 갱신.
+  // 활성 워크플로우 잡이라도 폴링 루프가 다음 틱에 cancelled 상태를 감지해 폴링/WS 자체 정리한다.
+  const cancelJobById = useCallback(async (jobId: string) => {
+    try {
+      await apiRequest(`/api/v1/jobs/${jobId}/cancel`, { method: 'POST' });
+    } catch (err) {
+      console.error('[PFM] cancel job failed:', err);
+    } finally {
+      setJobResultRefreshKey(k => k + 1);
+      setSimulationListRefreshKey(k => k + 1);
+    }
+  }, []);
+
   // ---------- Sync editable params from workflow ----------
   useEffect(() => {
     if (workflow.simulationId && !isEditing) {
@@ -1044,6 +1084,15 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
       appendAssistantMessage('시뮬레이션이 완료되었습니다. 위의 시각화 영역에서 결과를 확인하세요.');
     }
   }, [workflow.stage, workflow.visualizationId, appendAssistantMessage]);
+
+  // ---------- Auto-refresh sidebar lists on workflow transitions ----------
+  // 시뮬 생성 / 잡 제출 / 잡 종료 / 결과 산출 등 핵심 전이 시점에 리스트를 갱신.
+  useEffect(() => {
+    setSimulationListRefreshKey(k => k + 1);
+  }, [workflow.simulationId, workflow.simulationStatus]);
+  useEffect(() => {
+    setJobResultRefreshKey(k => k + 1);
+  }, [workflow.simulationId, workflow.jobId, workflow.jobStatus, workflow.visualizationId]);
 
   // ---------- Cleanup ----------
   useEffect(() => {
@@ -1813,6 +1862,16 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
             onNew={handleNewSession}
             refreshKey={sessionListRefreshKey}
           />
+          <SimulationListCard
+            currentSimulationId={workflow.simulationId}
+            onSelect={handleSelectSimulation}
+            refreshKey={simulationListRefreshKey}
+          />
+          <JobResultListCard
+            simulationId={workflow.simulationId}
+            refreshKey={jobResultRefreshKey}
+            onCancelJob={cancelJobById}
+          />
           <Card>
             <CardHeader>
               <CardTitle className="text-sm flex items-center gap-2">
@@ -2487,6 +2546,21 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
                       <option value="grayscale">Grayscale</option>
                     </select>
                   </div>
+                  {/* 시각화 도중 잡이 아직 살아 있으면 즉시 중단할 수 있게 노출 */}
+                  {workflow.jobId
+                    && workflow.jobStatus
+                    && !['completed', 'failed', 'cancelled'].includes(workflow.jobStatus) && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-8 md:h-7 px-2 flex-shrink-0 text-red-500 hover:text-red-600 hover:bg-red-500/10"
+                      onClick={stopWorkflow}
+                      title="시뮬레이션 중단"
+                    >
+                      <StopCircle className="h-3 w-3 md:h-4 md:w-4 mr-1" />
+                      <span className="text-[10px] md:text-xs">중단</span>
+                    </Button>
+                  )}
                   <Button
                     variant="ghost"
                     size="icon"
@@ -2540,7 +2614,8 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
           )}
 
           {/* Chat / Input area */}
-          <Card className={`flex min-h-0 flex-col ${showVisualization ? 'h-[250px] md:h-[250px]' : 'h-[400px] md:h-[500px]'}`}>
+          {/* 시각화 중에도 채팅 영역을 충분히 확보. 이전엔 250px 로 줄어들어 메시지 확인이 어려웠다. */}
+          <Card className={`flex min-h-0 flex-col ${showVisualization ? 'h-[420px] md:h-[480px]' : 'h-[400px] md:h-[500px]'}`}>
             <CardHeader className="border-b py-2 md:py-3">
               <CardTitle className="text-xs md:text-sm flex items-center gap-2">
                 <Bot className="h-3 w-3 md:h-4 md:w-4 text-primary" />
