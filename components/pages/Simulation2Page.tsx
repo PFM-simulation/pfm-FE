@@ -15,7 +15,12 @@ import {
   Palette, Layers, Clock, FileText, Copy, ChevronDown, ChevronUp,
   Pencil, RotateCcw, Download, Plus, Trash2, HelpCircle
 } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import { SessionListCard } from '@/components/simulation/SessionListCard';
+import {
+  getChatSession,
+  getChatSessionMessages,
+} from '@/lib/api/chatSessions';
 
 const PFM_LLM_URL = process.env.NEXT_PUBLIC_PFM_LLM_URL!;
 function getAuthHeaders(): Record<string, string> {
@@ -88,7 +93,7 @@ interface WorkflowState {
 }
 
 interface ChatMessage {
-  role: 'user' | 'assistant';
+  role: 'user' | 'assistant' | 'system';
   content: string;
   timestamp: Date;
 }
@@ -213,8 +218,14 @@ async function apiRequest<T = any>(
 
 // ---------- Component ----------
 
-export function Simulation2Page() {
+interface Simulation2PageProps {
+  initialSessionId?: string | null;
+}
+
+export function Simulation2Page({ initialSessionId = null }: Simulation2PageProps = {}) {
+  const router = useRouter();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [sessionListRefreshKey, setSessionListRefreshKey] = useState(0);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -294,6 +305,67 @@ export function Simulation2Page() {
     const interval = setInterval(checkServer, 30000);
     return () => clearInterval(interval);
   }, []);
+
+  // ---------- Restore session from URL ----------
+  useEffect(() => {
+    if (!initialSessionId) return;
+    if (workflow.chatSessionId === initialSessionId) return;
+
+    let cancelled = false;
+    const restore = async () => {
+      setIsLoading(true);
+      setError(null);
+      try {
+        const session = await getChatSession(initialSessionId);
+        if (cancelled) return;
+
+        const { items } = await getChatSessionMessages(initialSessionId);
+        if (cancelled) return;
+
+        const restoredMessages: ChatMessage[] = items.map((m) => ({
+          role: m.role,
+          content: m.content,
+          timestamp: new Date(m.createdAt),
+        }));
+        setMessages(restoredMessages);
+        lastAssistantNoteRef.current = null;
+        reportedReadyRef.current = null;
+
+        setWorkflow(prev => ({
+          ...prev,
+          chatSessionId: session.sessionId,
+          simulationId: session.linkedSimulationId,
+          stage: session.linkedSimulationId ? 'chatting' : 'idle',
+          currentStep: session.linkedSimulationId
+            ? '시뮬레이션 정보를 불러오는 중...'
+            : STATUS_LABELS.idle,
+        }));
+      } catch (err: unknown) {
+        if (cancelled) return;
+        const msg =
+          err instanceof Error ? err.message : '세션을 복원하지 못했습니다.';
+        setError(msg);
+        setWorkflow(prev => ({
+          ...prev,
+          stage: 'failed',
+          error: msg,
+          currentStep: STATUS_LABELS.failed,
+        }));
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    };
+
+    restore();
+    return () => { cancelled = true; };
+  }, [initialSessionId, workflow.chatSessionId]);
+
+  // ---------- Session list refresh + selection ----------
+  const handleSelectSession = useCallback((sid: string) => {
+    if (sid === workflow.chatSessionId) return;
+    // Phase 5 에서 cleanup 통합 예정. 현재는 라우팅만.
+    router.replace(`/simulation2?session=${sid}`);
+  }, [router, workflow.chatSessionId]);
 
   // ---------- Sync editable params from workflow ----------
   useEffect(() => {
@@ -673,6 +745,7 @@ export function Simulation2Page() {
 
         sessionId = sessionData.sessionId;
         setWorkflow(prev => ({ ...prev, chatSessionId: sessionId }));
+        setSessionListRefreshKey(k => k + 1);
       }
 
       // Step 2: Send message → get LLM response + simulation draft
@@ -817,8 +890,9 @@ export function Simulation2Page() {
         <div className="relative z-20 lg:col-span-1 space-y-3 md:space-y-4">
           <SessionListCard
             currentSessionId={workflow.chatSessionId}
-            onSelect={() => { /* Phase 3 */ }}
+            onSelect={handleSelectSession}
             onNew={() => { /* Phase 5 */ }}
+            refreshKey={sessionListRefreshKey}
           />
           <Card>
             <CardHeader>
@@ -1371,30 +1445,42 @@ export function Simulation2Page() {
                   </div>
                 ) : (
                   <div className="space-y-2 md:space-y-3">
-                    {messages.map((msg, index) => (
-                      <div key={index} className={`flex gap-2 md:gap-3 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-                        {msg.role === 'assistant' && (
-                          <div className="h-6 w-6 md:h-7 md:w-7 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
-                            <Bot className="h-3 w-3 md:h-3.5 md:w-3.5 text-primary" />
+                    {messages.map((msg, index) => {
+                      if (msg.role === 'system') {
+                        return (
+                          <div
+                            key={index}
+                            className="text-[11px] text-muted-foreground italic text-center py-1.5 px-3"
+                          >
+                            {typeof msg.content === 'string' ? msg.content : JSON.stringify(msg.content)}
                           </div>
-                        )}
-                        <div className={`rounded-lg px-3 md:px-4 py-2 ${
-                          msg.role === 'user'
-                            ? 'max-w-[85%] bg-primary text-primary-foreground'
-                            : 'max-w-[92%] border bg-muted'
-                        }`}>
-                          <p className="break-words whitespace-pre-wrap text-xs md:text-sm">{typeof msg.content === 'string' ? msg.content : JSON.stringify(msg.content)}</p>
-                          <span className="text-[9px] md:text-[10px] opacity-60 mt-1 block">
-                            {msg.timestamp.toLocaleTimeString()}
-                          </span>
+                        );
+                      }
+                      return (
+                        <div key={index} className={`flex gap-2 md:gap-3 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                          {msg.role === 'assistant' && (
+                            <div className="h-6 w-6 md:h-7 md:w-7 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
+                              <Bot className="h-3 w-3 md:h-3.5 md:w-3.5 text-primary" />
+                            </div>
+                          )}
+                          <div className={`rounded-lg px-3 md:px-4 py-2 ${
+                            msg.role === 'user'
+                              ? 'max-w-[85%] bg-primary text-primary-foreground'
+                              : 'max-w-[92%] border bg-muted'
+                          }`}>
+                            <p className="break-words whitespace-pre-wrap text-xs md:text-sm">{typeof msg.content === 'string' ? msg.content : JSON.stringify(msg.content)}</p>
+                            <span className="text-[9px] md:text-[10px] opacity-60 mt-1 block">
+                              {msg.timestamp.toLocaleTimeString()}
+                            </span>
+                          </div>
+                          {msg.role === 'user' && (
+                            <div className="h-6 w-6 md:h-7 md:w-7 rounded-full bg-primary flex items-center justify-center flex-shrink-0">
+                              <User className="h-3 w-3 md:h-3.5 md:w-3.5 text-primary-foreground" />
+                            </div>
+                          )}
                         </div>
-                        {msg.role === 'user' && (
-                          <div className="h-6 w-6 md:h-7 md:w-7 rounded-full bg-primary flex items-center justify-center flex-shrink-0">
-                            <User className="h-3 w-3 md:h-3.5 md:w-3.5 text-primary-foreground" />
-                          </div>
-                        )}
-                      </div>
-                    ))}
+                      );
+                    })}
 
                     {/* Job event log */}
                     {workflow.events.length > 0 && (
