@@ -222,6 +222,35 @@ async function apiRequest<T = any>(
 
 // ---------- Helpers ----------
 
+const INITIAL_WORKFLOW: WorkflowState = {
+  chatSessionId: null,
+  simulationId: null,
+  simulationTitle: null,
+  simulationStatus: null,
+  jobId: null,
+  jobStatus: null,
+  resultId: null,
+  visualizationId: null,
+  visualizationStatus: null,
+  viewerUrl: null,
+  websocketUrl: null,
+  stage: 'idle',
+  progress: 0,
+  currentStep: '',
+  error: null,
+  events: [],
+  fieldsAvailable: [],
+  totalTimesteps: 0,
+  currentTimestep: 0,
+  inputFileContent: null,
+  simulationType: null,
+  alloySystem: null,
+  composition: null,
+  parameters: {},
+  isExecutable: false,
+  missingFields: [],
+};
+
 function mapSimulationStageToWorkflowStage(status: SimulationStatus): WorkflowStage {
   switch (status) {
     case 'draft':
@@ -283,34 +312,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
   const [editableParams, setEditableParams] = useState<EditableParams | null>(null);
   const [isEditing, setIsEditing] = useState(false);
 
-  const [workflow, setWorkflow] = useState<WorkflowState>({
-    chatSessionId: null,
-    simulationId: null,
-    simulationTitle: null,
-    simulationStatus: null,
-    jobId: null,
-    jobStatus: null,
-    resultId: null,
-    visualizationId: null,
-    visualizationStatus: null,
-    viewerUrl: null,
-    websocketUrl: null,
-    stage: 'idle',
-    progress: 0,
-    currentStep: '',
-    error: null,
-    events: [],
-    fieldsAvailable: [],
-    totalTimesteps: 0,
-    currentTimestep: 0,
-    inputFileContent: null,
-    simulationType: null,
-    alloySystem: null,
-    composition: null,
-    parameters: {},
-    isExecutable: false,
-    missingFields: [],
-  });
+  const [workflow, setWorkflow] = useState<WorkflowState>(INITIAL_WORKFLOW);
 
   const examplePrompts = [
     "Al-Si 7% 합금의 등축정 응고 시뮬레이션",
@@ -453,12 +455,49 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
     return () => { cancelled = true; };
   }, [initialSessionId, workflow.chatSessionId]);
 
-  // ---------- Session list refresh + selection ----------
+  // ---------- Session cleanup / reset (Phase 5) ----------
+  // 클라이언트 자원만 정리. 시각화 세션 서버 종료(DELETE /visualizations/{id})는 M1 의 영역.
+  const cleanupActiveResources = useCallback(() => {
+    if (pollIntervalRef.current) {
+      clearInterval(pollIntervalRef.current);
+      pollIntervalRef.current = null;
+    }
+    if (wsRef.current) {
+      wsRef.current.close();
+      wsRef.current = null;
+    }
+    visualizationTriggeredRef.current = false;
+    lastAssistantNoteRef.current = null;
+    reportedReadyRef.current = null;
+  }, []);
+
+  // 세션 전환 시 6개 setter + cleanup 을 한 곳으로 묶어 누수/중복 방지.
+  const resetSessionState = useCallback(() => {
+    cleanupActiveResources();
+    setMessages([]);
+    setWorkflow(INITIAL_WORKFLOW);
+    setError(null);
+    setIsLoading(false);
+    setIsEditing(false);
+    setEditableParams(null);
+  }, [cleanupActiveResources]);
+
+  // ---------- Session selection ----------
   const handleSelectSession = useCallback((sid: string) => {
     if (sid === workflow.chatSessionId) return;
-    // Phase 5 에서 cleanup 통합 예정. 현재는 라우팅만.
+    resetSessionState();
     router.replace(`/simulation2?session=${sid}`);
-  }, [router, workflow.chatSessionId]);
+  }, [router, workflow.chatSessionId, resetSessionState]);
+
+  const handleNewSession = useCallback(() => {
+    if (!workflow.chatSessionId && messages.length === 0) {
+      // 이미 빈 상태 → URL 만 정리
+      if (initialSessionId) router.replace('/simulation2');
+      return;
+    }
+    resetSessionState();
+    router.replace('/simulation2');
+  }, [workflow.chatSessionId, messages.length, initialSessionId, router, resetSessionState]);
 
   // ---------- Sync editable params from workflow ----------
   useEffect(() => {
@@ -995,7 +1034,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
           <SessionListCard
             currentSessionId={workflow.chatSessionId}
             onSelect={handleSelectSession}
-            onNew={() => { /* Phase 5 */ }}
+            onNew={handleNewSession}
             refreshKey={sessionListRefreshKey}
           />
           <Card>
