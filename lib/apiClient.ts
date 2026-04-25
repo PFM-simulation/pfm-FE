@@ -87,6 +87,15 @@ export async function refreshAccessToken(): Promise<RefreshResponse> {
             error: { code: 'UNAUTHORIZED', message: 'refresh failed' },
           };
         }
+        if (!body || typeof body !== 'object' || !(body as ApiErrorBody).error) {
+          body = {
+            error: {
+              code: 'UNAUTHORIZED',
+              message: 'refresh failed',
+              details: body as unknown as Record<string, unknown>,
+            },
+          };
+        }
         throw new ApiError(res.status, body);
       }
 
