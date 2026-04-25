@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -92,6 +92,8 @@ interface ChatMessage {
   timestamp: Date;
 }
 
+type ManualParameterValue = string | number | string[] | number[];
+
 interface EditableParams {
   alloySystem: string;
   composition: Composition;
@@ -99,6 +101,215 @@ interface EditableParams {
   coolingRate: number;
   dimension: string;
   simulationType: string;
+  extraParameters: Record<string, ManualParameterValue>;
+}
+
+type ManualParameterKey =
+  | 'simulationType'
+  | 'alloySystem'
+  | 'composition'
+  | 'coolingRate'
+  | 'dimension'
+  | 'gridSize'
+  | 'phases'
+  | 'matrixPhase'
+  | 'nucleationUndercooling'
+  | 'gridSpacing'
+  | 'mpiPartition'
+  | 'interfaceWidth'
+  | 'nucleationCheckInterval'
+  | 'criticalDrivingForce'
+  | 'tempMin'
+  | 'tempMax'
+  | 'thermoCalcInterval'
+  | 'outputInterval';
+
+interface ManualParameterOption {
+  key: ManualParameterKey;
+  label: string;
+  description: string;
+}
+
+const MANUAL_PARAMETER_OPTIONS: ManualParameterOption[] = [
+  { key: 'simulationType', label: 'simulationType', description: '시뮬레이션 타입' },
+  { key: 'alloySystem', label: 'alloySystem', description: '합금계' },
+  { key: 'composition', label: 'composition', description: '용매/용질 조성' },
+  { key: 'coolingRate', label: 'coolingRate', description: '냉각 속도' },
+  { key: 'dimension', label: 'dimension', description: '2D/3D 차원' },
+  { key: 'gridSize', label: 'gridSize', description: '격자 크기' },
+  { key: 'phases', label: 'phases', description: '상 목록' },
+  { key: 'matrixPhase', label: 'matrixPhase', description: '기지 상' },
+  { key: 'nucleationUndercooling', label: 'nucleationUndercooling', description: '핵생성 과냉각' },
+  { key: 'gridSpacing', label: 'gridSpacing', description: '격자 간격' },
+  { key: 'mpiPartition', label: 'mpiPartition', description: 'MPI 분할' },
+  { key: 'interfaceWidth', label: 'interfaceWidth', description: '계면 폭' },
+  { key: 'nucleationCheckInterval', label: 'nucleationCheckInterval', description: '핵생성 확인 간격' },
+  { key: 'criticalDrivingForce', label: 'criticalDrivingForce', description: '임계 구동력' },
+  { key: 'tempMin', label: 'tempMin', description: '최소 온도' },
+  { key: 'tempMax', label: 'tempMax', description: '최대 온도' },
+  { key: 'thermoCalcInterval', label: 'thermoCalcInterval', description: '열역학 계산 간격' },
+  { key: 'outputInterval', label: 'outputInterval', description: '출력 간격' },
+];
+
+const EXTRA_PARAMETER_DEFAULTS = {
+  phases: ['LIQUID', 'ALPHA'],
+  matrixPhase: 'LIQUID',
+  nucleationUndercooling: 5.0,
+  gridSpacing: 3e-8,
+  mpiPartition: [1, 1, 1],
+  interfaceWidth: 3.0,
+  nucleationCheckInterval: 100,
+  criticalDrivingForce: 6.5e6,
+  tempMin: 300,
+  tempMax: 933,
+  thermoCalcInterval: 100,
+  outputInterval: 1000,
+} satisfies Record<string, ManualParameterValue>;
+
+const DEFAULT_EDITABLE_PARAMS: EditableParams = {
+  alloySystem: 'Al-Si',
+  composition: {
+    solvent: 'AL',
+    solutes: { SI: 0.07 },
+  },
+  gridSize: [500, 1, 500],
+  coolingRate: 5.0,
+  dimension: '2D',
+  simulationType: 'equiaxed_solidification',
+  extraParameters: {},
+};
+
+const EMPTY_EDITABLE_PARAMS: EditableParams = {
+  alloySystem: '',
+  composition: {
+    solvent: '',
+    solutes: {},
+  },
+  gridSize: [0, 0, 0],
+  coolingRate: 0,
+  dimension: '',
+  simulationType: '',
+  extraParameters: {},
+};
+
+function cloneManualParameterValue(value: ManualParameterValue): ManualParameterValue {
+  return Array.isArray(value) ? value.slice() as ManualParameterValue : value;
+}
+
+function isManualParameterValue(value: unknown): value is ManualParameterValue {
+  return (
+    typeof value === 'string'
+    || typeof value === 'number'
+    || (Array.isArray(value) && value.every(item => typeof item === 'string' || typeof item === 'number'))
+  );
+}
+
+function cloneEditableParams(params: EditableParams): EditableParams {
+  return {
+    ...params,
+    composition: {
+      solvent: params.composition.solvent,
+      solutes: { ...params.composition.solutes },
+    },
+    gridSize: [...params.gridSize] as [number, number, number],
+    extraParameters: Object.fromEntries(
+      Object.entries(params.extraParameters).map(([key, value]) => [
+        key,
+        cloneManualParameterValue(value),
+      ]),
+    ),
+  };
+}
+
+function getExtraParameterDefault(key: string): ManualParameterValue | undefined {
+  if (!Object.prototype.hasOwnProperty.call(EXTRA_PARAMETER_DEFAULTS, key)) {
+    return undefined;
+  }
+
+  return EXTRA_PARAMETER_DEFAULTS[key as keyof typeof EXTRA_PARAMETER_DEFAULTS];
+}
+
+function isManualParameterMissing(params: EditableParams, key: ManualParameterKey): boolean {
+  if (key === 'simulationType') return !params.simulationType;
+  if (key === 'alloySystem') return !params.alloySystem;
+  if (key === 'composition') {
+    return !params.composition.solvent || Object.keys(params.composition.solutes).length === 0;
+  }
+  if (key === 'coolingRate') return !Number.isFinite(params.coolingRate) || params.coolingRate === 0;
+  if (key === 'dimension') return !params.dimension;
+  if (key === 'gridSize') return !params.gridSize.every((size) => Number.isFinite(size) && size > 0);
+
+  const value = params.extraParameters[key];
+  return value === undefined || value === '' || (Array.isArray(value) && value.length === 0) || (typeof value === 'number' && !Number.isFinite(value));
+}
+
+function applyManualParameterDefault(params: EditableParams, key: ManualParameterKey, force = false) {
+  if (!force && !isManualParameterMissing(params, key)) return;
+
+  if (key === 'simulationType') {
+    params.simulationType = DEFAULT_EDITABLE_PARAMS.simulationType;
+    return;
+  }
+  if (key === 'alloySystem') {
+    params.alloySystem = DEFAULT_EDITABLE_PARAMS.alloySystem;
+    return;
+  }
+  if (key === 'composition') {
+    params.composition = {
+      solvent: params.composition.solvent || DEFAULT_EDITABLE_PARAMS.composition.solvent,
+      solutes: Object.keys(params.composition.solutes).length > 0
+        ? params.composition.solutes
+        : { ...DEFAULT_EDITABLE_PARAMS.composition.solutes },
+    };
+    return;
+  }
+  if (key === 'coolingRate') {
+    params.coolingRate = DEFAULT_EDITABLE_PARAMS.coolingRate;
+    return;
+  }
+  if (key === 'dimension') {
+    params.dimension = DEFAULT_EDITABLE_PARAMS.dimension;
+    return;
+  }
+  if (key === 'gridSize') {
+    params.gridSize = [...DEFAULT_EDITABLE_PARAMS.gridSize];
+    return;
+  }
+
+  const defaultValue = getExtraParameterDefault(key);
+  if (defaultValue !== undefined) {
+    params.extraParameters[key] = cloneManualParameterValue(defaultValue);
+  }
+}
+
+function formatManualParameterValue(value: ManualParameterValue) {
+  return Array.isArray(value) ? value.join(', ') : String(value);
+}
+
+function parseManualParameterValue(key: string, value: string): ManualParameterValue {
+  if (key === 'phases') {
+    if (!value.trim()) return [];
+    return value.split(',').map(item => item.trim().toUpperCase()).filter(Boolean);
+  }
+  if (key === 'mpiPartition') {
+    if (!value.trim()) return [];
+    return value
+      .split(',')
+      .map(item => parseInt(item.trim(), 10))
+      .filter(Number.isFinite);
+  }
+  const defaultValue = getExtraParameterDefault(key);
+  if (typeof defaultValue === 'number') {
+    const parsed = Number(value);
+    return value.trim() !== '' && Number.isFinite(parsed) ? parsed : NaN;
+  }
+  return value;
+}
+
+function normalizeMissingFieldKey(field: string): ManualParameterKey | null {
+  if (field === 'composition.solvent' || field === 'composition.solutes') return 'composition';
+  const option = MANUAL_PARAMETER_OPTIONS.find(item => item.key === field);
+  return option?.key || null;
 }
 
 function formatAssistantContent(content: unknown): string {
@@ -184,6 +395,16 @@ function StageIcon({ stage, currentStage }: { stage: typeof WORKFLOW_STAGES[0]; 
 
 // ---------- API helpers ----------
 
+function sanitizeSimulationTitle(title: string): string {
+  const sanitized = title
+    .normalize('NFKC')
+    .replace(/[^\p{L}\p{N}\s._-]/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return sanitized || 'PFM simulation';
+}
+
 async function apiRequest<T = any>(
   path: string,
   options: RequestInit = {},
@@ -233,6 +454,8 @@ export function Simulation2Page() {
   const reportedReadyRef = useRef<string | null>(null);
   const [editableParams, setEditableParams] = useState<EditableParams | null>(null);
   const [isEditing, setIsEditing] = useState(false);
+  const [selectedManualParam, setSelectedManualParam] = useState<ManualParameterKey>('simulationType');
+  const [manualParameterInputs, setManualParameterInputs] = useState<Record<string, string>>({});
 
   const [workflow, setWorkflow] = useState<WorkflowState>({
     chatSessionId: null,
@@ -270,6 +493,12 @@ export function Simulation2Page() {
     "Fe-Nd-B 자석 합금 시뮬레이션",
   ];
 
+  const missingManualFields = useMemo(() => MANUAL_PARAMETER_OPTIONS.filter((option) => {
+    if (workflow.missingFields.includes(option.key)) return true;
+    if (!editableParams) return true;
+    return isManualParameterMissing(editableParams, option.key);
+  }), [editableParams, workflow.missingFields]);
+
   // ---------- Server health check ----------
   useEffect(() => {
     const checkServer = async () => {
@@ -297,6 +526,14 @@ export function Simulation2Page() {
   useEffect(() => {
     if (workflow.simulationId && !isEditing) {
       if (workflow.alloySystem || workflow.composition) {
+        const coreParameterKeys = new Set(['simulationType', 'alloySystem', 'composition', 'coolingRate', 'dimension', 'gridSize']);
+        const extraParameters = Object.entries(workflow.parameters).reduce<Record<string, ManualParameterValue>>((acc, [key, value]) => {
+          if (!coreParameterKeys.has(key) && isManualParameterValue(value)) {
+            acc[key] = value;
+          }
+          return acc;
+        }, {});
+
         setEditableParams({
           alloySystem: workflow.alloySystem || '',
           composition: workflow.composition || { solutes: {}, solvent: '' },
@@ -304,7 +541,9 @@ export function Simulation2Page() {
           coolingRate: workflow.parameters.coolingRate ?? 5.0,
           dimension: workflow.parameters.dimension || '2D',
           simulationType: workflow.simulationType || '',
+          extraParameters,
         });
+        setManualParameterInputs({});
       }
     }
   }, [workflow.simulationId, workflow.alloySystem, workflow.composition, workflow.parameters, workflow.simulationType, isEditing]);
@@ -632,7 +871,7 @@ export function Simulation2Page() {
 
       // Step 1: Create chat session if needed
       if (!sessionId) {
-        const title = content.slice(0, 200);
+        const title = sanitizeSimulationTitle(content).slice(0, 200);
         setWorkflow(prev => ({
           ...prev,
           stage: 'chatting',
@@ -712,12 +951,42 @@ export function Simulation2Page() {
   };
 
   // ---------- Update simulation parameters and re-submit ----------
+  const ensureManualSimulation = useCallback(async (params: EditableParams) => {
+    if (workflow.simulationId) return workflow.simulationId;
+
+    const title = sanitizeSimulationTitle(`${params.alloySystem || 'Manual PFM'} ${params.dimension || '2D'} manual simulation`);
+    const simDetail = await apiRequest('/api/v1/simulations', {
+      method: 'POST',
+      body: JSON.stringify({
+        title,
+        chatSessionId: workflow.chatSessionId || undefined,
+      }),
+    });
+
+    setWorkflow(prev => ({
+      ...prev,
+      simulationId: simDetail.simulationId,
+      simulationTitle: simDetail.title,
+      simulationStatus: simDetail.status,
+      simulationType: simDetail.simulationType,
+      alloySystem: simDetail.alloySystem,
+      composition: simDetail.composition,
+      parameters: simDetail.parameters || {},
+      isExecutable: simDetail.isExecutable,
+      missingFields: simDetail.missingFields || [],
+      stage: 'draft',
+      currentStep: '수동 시뮬레이션 초안을 생성했습니다.',
+    }));
+
+    return simDetail.simulationId as string;
+  }, [workflow.chatSessionId, workflow.simulationId]);
+
   const updateAndSubmit = useCallback(async (params: EditableParams) => {
-    if (!workflow.simulationId) return;
     setIsLoading(true);
     setError(null);
 
     try {
+      const simulationId = await ensureManualSimulation(params);
       const patchBody: Record<string, any> = {
         parameters: {
           simulationType: params.simulationType || undefined,
@@ -726,10 +995,11 @@ export function Simulation2Page() {
           coolingRate: params.coolingRate,
           dimension: params.dimension,
           gridSize: params.gridSize,
+          ...params.extraParameters,
         },
       };
 
-      const simDetail = await apiRequest(`/api/v1/simulations/${workflow.simulationId}`, {
+      const simDetail = await apiRequest(`/api/v1/simulations/${simulationId}`, {
         method: 'PATCH',
         body: JSON.stringify(patchBody),
       });
@@ -747,7 +1017,7 @@ export function Simulation2Page() {
       }));
 
       if (simDetail.isExecutable) {
-        await submitJob(workflow.simulationId);
+        await submitJob(simulationId);
       } else {
         appendAssistantMessage(`누락된 필드가 있습니다: ${(simDetail.missingFields || []).join(', ')}`);
         setIsLoading(false);
@@ -757,7 +1027,57 @@ export function Simulation2Page() {
       setWorkflow(prev => ({ ...prev, stage: 'failed', error: err.message }));
       setIsLoading(false);
     }
-  }, [workflow.simulationId, submitJob, appendAssistantMessage]);
+  }, [ensureManualSimulation, submitJob, appendAssistantMessage]);
+
+  const addManualParameter = useCallback((key: ManualParameterKey) => {
+    const source = editableParams || EMPTY_EDITABLE_PARAMS;
+    const next = cloneEditableParams(source);
+
+    applyManualParameterDefault(next, key);
+
+    setManualParameterInputs(prev => {
+      const nextInputs = { ...prev };
+      delete nextInputs[key];
+      return nextInputs;
+    });
+    setEditableParams(next);
+    setIsEditing(true);
+  }, [editableParams]);
+
+  const fillManualParameters = useCallback((mode: 'missing' | 'all') => {
+    const source = editableParams || EMPTY_EDITABLE_PARAMS;
+    const next = cloneEditableParams(source);
+    const keys = mode === 'all'
+      ? MANUAL_PARAMETER_OPTIONS.map(option => option.key)
+      : Array.from(new Set(
+          (workflow.missingFields.length > 0 ? workflow.missingFields : missingManualFields.map(field => field.key))
+            .map(normalizeMissingFieldKey)
+            .filter((key): key is ManualParameterKey => key !== null),
+        ));
+
+    keys.forEach((key) => applyManualParameterDefault(next, key, mode === 'all'));
+
+    setManualParameterInputs(prev => {
+      const nextInputs = { ...prev };
+      keys.forEach((key) => delete nextInputs[key]);
+      return nextInputs;
+    });
+    setEditableParams(next);
+    setIsEditing(true);
+  }, [editableParams, missingManualFields, workflow.missingFields]);
+
+  const createManualDraft = useCallback(() => {
+    setEditableParams(prev => prev || EMPTY_EDITABLE_PARAMS);
+    setIsEditing(true);
+    setWorkflow(prev => ({
+      ...prev,
+      stage: prev.stage === 'idle' ? 'draft' : prev.stage,
+      currentStep: prev.simulationId ? prev.currentStep : 'LLM 없이 수동 파라미터를 입력할 수 있습니다.',
+      missingFields: prev.missingFields.length > 0
+        ? prev.missingFields
+        : MANUAL_PARAMETER_OPTIONS.map(option => option.key),
+    }));
+  }, []);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -838,6 +1158,85 @@ export function Simulation2Page() {
                   Simulation: {workflow.simulationTitle || workflow.simulationId}
                 </div>
               )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm flex items-center gap-2">
+                <Plus className="h-4 w-4" />
+                수동 파라미터 추가
+              </CardTitle>
+              <CardDescription className="text-xs">
+                LLM이 동작하지 않을 때 필수 파라미터를 직접 선택해 채웁니다
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2 pt-0">
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 w-full text-xs"
+                onClick={createManualDraft}
+                disabled={isLoading}
+              >
+                직접 설정 시작
+              </Button>
+
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  variant="default"
+                  size="sm"
+                  className="h-8 text-xs"
+                  onClick={() => fillManualParameters('missing')}
+                  disabled={isLoading}
+                >
+                  누락값 채우기
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-8 text-xs"
+                  onClick={() => fillManualParameters('all')}
+                  disabled={isLoading}
+                >
+                  전체 기본값
+                </Button>
+              </div>
+
+              <div>
+                <Label className="text-[10px] text-muted-foreground">추가할 파라미터</Label>
+                <select
+                  value={selectedManualParam}
+                  onChange={(e) => setSelectedManualParam(e.target.value as ManualParameterKey)}
+                  className="mt-1 h-8 w-full rounded border bg-background px-2 text-xs"
+                  disabled={isLoading}
+                >
+                  {MANUAL_PARAMETER_OPTIONS.map((option) => {
+                    const isMissing = missingManualFields.some(field => field.key === option.key);
+                    return (
+                      <option key={option.key} value={option.key}>
+                        {option.label}{isMissing ? ' (누락)' : ''} - {option.description}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+
+              <Button
+                size="sm"
+                className="h-8 w-full text-xs"
+                onClick={() => addManualParameter(selectedManualParam)}
+                disabled={isLoading}
+              >
+                <Plus className="mr-1 h-3 w-3" />
+                선택 파라미터 추가
+              </Button>
+
+              <div className="rounded bg-muted/50 p-2 text-[10px] leading-relaxed text-muted-foreground">
+                {missingManualFields.length > 0
+                  ? `현재 누락: ${missingManualFields.map(field => field.label).join(', ')}`
+                  : '필수 파라미터가 모두 채워졌습니다. 아래 편집 카드에서 저장/재실행하세요.'}
+              </div>
             </CardContent>
           </Card>
 
@@ -994,6 +1393,53 @@ export function Simulation2Page() {
                           ))}
                         </div>
                       </div>
+
+                      {Object.entries(editableParams.extraParameters).length > 0 && (
+                        <div>
+                          <Label className="text-[10px] text-muted-foreground">추가 실행 파라미터</Label>
+                          <div className="mt-1 space-y-1">
+                            {Object.entries(editableParams.extraParameters).map(([key, value]) => (
+                              <div key={key} className="grid grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)_auto] items-center gap-1">
+                                <span className="truncate text-[10px] text-muted-foreground" title={key}>{key}</span>
+                                <Input
+                                  className="h-7 text-xs"
+                                  type={typeof value === 'number' ? 'number' : 'text'}
+                                  step={typeof value === 'number' ? 'any' : undefined}
+                                  value={manualParameterInputs[key] ?? formatManualParameterValue(value)}
+                                  onChange={(e) => {
+                                    const rawValue = e.target.value;
+                                    setManualParameterInputs(prev => ({ ...prev, [key]: rawValue }));
+                                    setEditableParams(prev => prev ? ({
+                                      ...prev,
+                                      extraParameters: {
+                                        ...prev.extraParameters,
+                                        [key]: parseManualParameterValue(key, rawValue),
+                                      },
+                                    }) : null);
+                                  }}
+                                />
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-6 w-6"
+                                  onClick={() => {
+                                    const nextExtra = { ...editableParams.extraParameters };
+                                    delete nextExtra[key];
+                                    setManualParameterInputs(prev => {
+                                      const nextInputs = { ...prev };
+                                      delete nextInputs[key];
+                                      return nextInputs;
+                                    });
+                                    setEditableParams({ ...editableParams, extraParameters: nextExtra });
+                                  }}
+                                >
+                                  <Trash2 className="h-3 w-3 text-muted-foreground" />
+                                </Button>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                     </div>
 
                     <Button
@@ -1011,7 +1457,7 @@ export function Simulation2Page() {
                       }}
                     >
                       <RotateCcw className="h-3 w-3 mr-1.5" />
-                      {isLoading ? '중단 후 재실행' : '수정사항으로 재실행'}
+                      {isLoading ? '중단 후 재시작' : '수정사항으로 시작'}
                     </Button>
                   </>
                 ) : (
@@ -1039,6 +1485,16 @@ export function Simulation2Page() {
                     )}
                     <div className="text-xs"><span className="font-medium">격자:</span> {editableParams.gridSize.join(' x ')}</div>
                     <div className="text-xs"><span className="font-medium">차원:</span> {editableParams.dimension}</div>
+                    {Object.entries(editableParams.extraParameters).length > 0 && (
+                      <div className="text-xs">
+                        <span className="font-medium">추가:</span>{' '}
+                        {Object.entries(editableParams.extraParameters).map(([key, value]) => (
+                          <span key={key} className="inline-block bg-muted rounded px-1.5 py-0.5 mr-1 mt-0.5">
+                            {key}: {formatManualParameterValue(value)}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </>
                 )}
               </CardContent>
@@ -1047,21 +1503,21 @@ export function Simulation2Page() {
 
           {/* Generated Input File */}
           {workflow.inputFileContent && (
-            <Card className="relative z-20">
-              <CardHeader className="relative cursor-pointer pb-2" onClick={() => setShowInputFile(!showInputFile)}>
-                <div className="flex items-center justify-between gap-3">
-                  <CardTitle className="min-w-0 text-sm">
-                    <span className="flex items-center gap-2">
-                      <FileText className="h-4 w-4" />
-                      <span>AA_PFM_input.TXT</span>
-                      {isEditingInputFile && <span className="text-[10px] font-normal text-orange-500">(편집 중)</span>}
-                    </span>
-                  </CardTitle>
-                  <div className="relative z-30 flex shrink-0 items-center gap-1">
+            <Card className="relative z-20 overflow-hidden">
+              <CardHeader className="relative cursor-pointer p-4 pb-2" onClick={() => setShowInputFile(!showInputFile)}>
+                <div className="flex min-w-0 items-center gap-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex min-w-0 items-center gap-2 text-sm font-semibold leading-tight tracking-tight">
+                      <FileText className="h-4 w-4 shrink-0" />
+                      <span className="min-w-0 truncate">AA_PFM_input.TXT</span>
+                      {isEditingInputFile && <span className="shrink-0 text-[10px] font-normal text-orange-500">(편집 중)</span>}
+                    </div>
+                  </div>
+                  <div className="relative z-30 flex shrink-0 items-center gap-0.5">
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="h-6 w-6"
+                      className="h-7 w-7 shrink-0"
                       onClick={(e) => {
                         e.stopPropagation();
                         const content = isEditingInputFile ? editedInputFileContent : (workflow.inputFileContent || '');
@@ -1075,12 +1531,12 @@ export function Simulation2Page() {
                       }}
                       title="다운로드"
                     >
-                      <Download className="h-3 w-3" />
+                      <Download className="h-3.5 w-3.5" />
                     </Button>
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="h-6 w-6"
+                      className="h-7 w-7 shrink-0"
                       onClick={(e) => {
                         e.stopPropagation();
                         const content = isEditingInputFile ? editedInputFileContent : (workflow.inputFileContent || '');
@@ -1088,12 +1544,12 @@ export function Simulation2Page() {
                       }}
                       title="클립보드에 복사"
                     >
-                      <Copy className="h-3 w-3" />
+                      <Copy className="h-3.5 w-3.5" />
                     </Button>
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="h-6 w-6"
+                      className="h-7 w-7 shrink-0"
                       onClick={(e) => {
                         e.stopPropagation();
                         if (!isEditingInputFile) {
@@ -1106,18 +1562,20 @@ export function Simulation2Page() {
                       }}
                       title={isEditingInputFile ? '편집 취소' : '편집'}
                     >
-                      <Pencil className={`h-3 w-3 ${isEditingInputFile ? 'text-orange-500' : ''}`} />
+                      <Pencil className={`h-3.5 w-3.5 ${isEditingInputFile ? 'text-orange-500' : ''}`} />
                     </Button>
-                    {showInputFile ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                    <span className="flex h-7 w-5 shrink-0 items-center justify-center text-muted-foreground">
+                      {showInputFile ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                    </span>
                   </div>
                 </div>
               </CardHeader>
               {showInputFile && (
-                <CardContent className="pt-0 space-y-2">
+                <CardContent className="space-y-2 p-4 pt-2">
                   {isEditingInputFile ? (
                     <>
                       <textarea
-                        className="w-full text-[10px] leading-tight bg-muted/50 rounded p-2 overflow-auto min-h-[400px] whitespace-pre font-mono border border-orange-300 focus:border-orange-500 focus:outline-none resize-y"
+                        className="min-h-[320px] w-full resize-y overflow-auto rounded border border-orange-300 bg-muted/50 p-2 font-mono text-[10px] leading-tight focus:border-orange-500 focus:outline-none"
                         value={editedInputFileContent}
                         onChange={(e) => setEditedInputFileContent(e.target.value)}
                         spellCheck={false}
@@ -1147,7 +1605,7 @@ export function Simulation2Page() {
                       </div>
                     </>
                   ) : (
-                    <pre className="text-[9px] leading-tight bg-muted/50 rounded p-2 overflow-auto max-h-[400px] whitespace-pre font-mono">
+                    <pre className="max-h-[360px] max-w-full overflow-auto rounded bg-muted/50 p-2 font-mono text-[10px] leading-tight">
                       {workflow.inputFileContent}
                     </pre>
                   )}
