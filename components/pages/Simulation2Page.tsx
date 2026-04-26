@@ -762,6 +762,10 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
   // 현재 활성 viz id 를 ref 로 mirror — 세션 전환/언로드 시 cleanup 콜백이
   // closure stale 없이 최신 id 를 읽고 DELETE 호출하기 위함.
   const visualizationIdRef = useRef<string | null>(null);
+  // restore useEffect 가 startJobPolling / tryTriggerVisualization 을 호출하기 위한 ref.
+  // 함수 자체는 후술이라 초기값은 임시 noop, 후속 useEffect 가 실제 함수로 mirror.
+  const startJobPollingRef = useRef<((jobId: string, simulationId: string) => void) | null>(null);
+  const tryTriggerVisualizationRef = useRef<((simulationId: string) => Promise<boolean>) | null>(null);
   const [editableParams, setEditableParams] = useState<EditableParams | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [selectedManualParam, setSelectedManualParam] = useState<ManualParameterKey>('simulationType');
@@ -871,12 +875,32 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
           events: [],
         }));
 
-        // 5) Status-based informational state (no auto actions)
-        // 세션을 단순히 열었을 때 임의로 폴링을 시작하거나 새 시각화를 생성하지 않는다.
-        // 진행 중 잡 모니터링, 완료 결과 시각화 재생성은 사용자가 명시적으로 요청해야 한다.
-        if (sim.status === 'queued' || sim.status === 'running') {
+        // 5) Status-based actions
+        // 사용자 요구: 'running' 시뮬은 모니터링/시각화를 자동 이어서 보여준다.
+        // 그 외 상태(draft/ready/queued/completed/failed)는 정보만 채우고 액션 없음.
+        if (sim.status === 'running') {
+          try {
+            const { items: jobs } = await listSimulationJobs(sim.simulationId);
+            if (cancelled) return;
+            const activeJob = pickActiveJob(jobs);
+            if (activeJob) {
+              setWorkflow(prev => ({
+                ...prev,
+                jobId: activeJob.jobId,
+                jobStatus: activeJob.status,
+              }));
+              // 결과가 이미 산출되어 있으면 viz 즉시 생성, 아니면 폴링이 다음 틱에 잡음.
+              await tryTriggerVisualizationRef.current?.(sim.simulationId);
+              if (cancelled) return;
+              // 진행 모니터링 재개 (잡 polling + viz auto-trigger)
+              startJobPollingRef.current?.(activeJob.jobId, sim.simulationId);
+            }
+          } catch (jobErr) {
+            console.warn('[restore] failed to resume running simulation', jobErr);
+          }
+        } else if (sim.status === 'queued') {
           // 활성 잡 ID 만 채워 둔다 (사이드바 잡 리스트와 중단 버튼 노출 조건에 필요).
-          // 폴링 루프는 시작하지 않는다.
+          // 아직 실행 시작 전이므로 viz 는 없고 polling 도 시작하지 않음.
           try {
             const { items: jobs } = await listSimulationJobs(sim.simulationId);
             if (cancelled) return;
@@ -1305,6 +1329,13 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
       }
     }, 3000);
   }, [pollJobStatus, fetchJobEvents, tryTriggerVisualization, fetchResultsAndVisualize]);
+
+  // ---------- Mirror startJobPolling / tryTriggerVisualization into refs ----------
+  // restore useEffect 가 호출할 수 있게 함수 정의 직후 ref 갱신.
+  useEffect(() => {
+    startJobPollingRef.current = startJobPolling;
+    tryTriggerVisualizationRef.current = tryTriggerVisualization;
+  }, [startJobPolling, tryTriggerVisualization]);
 
   // ---------- Submit job ----------
   const submitJob = useCallback(async (simulationId: string) => {
