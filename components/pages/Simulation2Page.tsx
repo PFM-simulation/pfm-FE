@@ -1203,7 +1203,10 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
 
     if (cancellable) {
       try {
-        await apiRequest(`/api/v1/jobs/${workflow.jobId}/cancel`, { method: 'POST' });
+        await apiRequest<{ jobId: string; status: JobStatus; cancelledAt: string }>(
+          `/api/v1/jobs/${workflow.jobId}/cancel`,
+          { method: 'POST' },
+        );
       } catch (err) {
         // Cancel 이 백엔드까지 도달하지 못했거나 처리되지 않았다.
         // 로컬 cleanup 을 진행하면 UI 는 cancelled 인데 실제 잡은 살아있게 되어 사용자가 속는다.
@@ -1231,7 +1234,15 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
       wsRef.current.close();
       wsRef.current = null;
     }
-    setWorkflow(prev => ({ ...prev, stage: 'cancelled', currentStep: '사용자에 의해 취소됨' }));
+    // jobStatus 도 'cancelled' 로 즉시 갱신해야 canStopJob 가드가 풀려 중단 버튼들이 사라진다.
+    // simulationStatus 는 명세상 백엔드가 결과 레코드 기준으로 completed/failed 로 재계산하지만
+    // 프론트는 그 시점을 모르므로 stale 인 채로 둔다 (다음 사용자 액션 / 새로고침 시 갱신됨).
+    setWorkflow(prev => ({
+      ...prev,
+      stage: 'cancelled',
+      jobStatus: cancellable ? 'cancelled' : prev.jobStatus,
+      currentStep: '사용자에 의해 취소됨',
+    }));
     setIsLoading(false);
   }, [workflow.jobId, workflow.jobStatus, toast]);
 
@@ -1851,10 +1862,11 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
     && workflow.visualizationStatus !== 'closed';
   // viz 가 아직 안 떠 있고 결과가 산출됐을 가능성이 있는 시뮬레이션 (running / completed) 일 때 노출.
   // 잡 polling 이 stage 는 갱신하지만 simulationStatus 는 백엔드 fetch 시점에만 갱신되어 stale 가능.
-  // running/completed 둘 다 결과가 산출됐을 가능성이 있는 단계라 viz 열기 허용.
+  // running/completed 외에 cancelled 도 포함 — 명세상 cancel 시 부분 결과가 있으면 result.status='completed' 로
+  // 잡혀 viz 를 열 수 있다.
   const canOpenViz = !!workflow.simulationId
     && !workflow.viewerUrl
-    && (workflow.stage === 'running' || workflow.stage === 'completed'
+    && (workflow.stage === 'running' || workflow.stage === 'completed' || workflow.stage === 'cancelled'
         || workflow.simulationStatus === 'running' || workflow.simulationStatus === 'completed');
 
   // ---------- Action toolbar handlers ----------
