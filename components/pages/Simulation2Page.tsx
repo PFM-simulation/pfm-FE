@@ -25,6 +25,7 @@ import {
   getSimulation,
   listSimulationJobs,
   type SimulationSummary,
+  type ResultSummary,
 } from '@/lib/api/simulations';
 import { refreshAccessToken } from '@/lib/auth';
 import { ApiError } from '@/lib/apiClient';
@@ -766,6 +767,8 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
   // 함수 자체는 후술이라 초기값은 임시 noop, 후속 useEffect 가 실제 함수로 mirror.
   const startJobPollingRef = useRef<((jobId: string, simulationId: string) => void) | null>(null);
   const tryTriggerVisualizationRef = useRef<((simulationId: string) => Promise<boolean>) | null>(null);
+  // 결과 리스트에서 viz 열기 핸들러도 createVisualization 을 후술 사용해야 해서 ref 로 mirror.
+  const createVisualizationRef = useRef<((resultId: string) => Promise<void>) | null>(null);
   const [editableParams, setEditableParams] = useState<EditableParams | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [selectedManualParam, setSelectedManualParam] = useState<ManualParameterKey>('simulationType');
@@ -1060,6 +1063,31 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
     }
   }, []);
 
+  // ---------- Open visualization for a completed result ----------
+  // Task/Result 탭에서 사용자가 완료된 결과를 클릭했을 때 viz 세션을 새로 만들어 iframe 에 연결.
+  // 기존 viz 가 떠 있으면 서버에 DELETE 보내 정리 후 진행 → Trame 자원 누적 방지.
+  const openResultVisualization = useCallback(async (result: ResultSummary) => {
+    if (result.status !== 'completed') return;
+
+    const previousVizId = visualizationIdRef.current;
+    if (previousVizId) {
+      closeVisualizationSession(previousVizId);
+      visualizationIdRef.current = null;
+      setWorkflow(prev => ({
+        ...prev,
+        visualizationId: null,
+        visualizationStatus: null,
+        viewerUrl: null,
+        websocketUrl: null,
+      }));
+    }
+
+    // tryTriggerVisualization (폴링 루프) 가 동시에 또 발사되지 않도록 가드.
+    visualizationTriggeredRef.current = true;
+    setWorkflow(prev => ({ ...prev, resultId: result.resultId }));
+    await createVisualizationRef.current?.(result.resultId);
+  }, [closeVisualizationSession]);
+
   // ---------- Sync editable params from workflow ----------
   useEffect(() => {
     if (workflow.simulationId && !isEditing) {
@@ -1330,12 +1358,13 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
     }, 3000);
   }, [pollJobStatus, fetchJobEvents, tryTriggerVisualization, fetchResultsAndVisualize]);
 
-  // ---------- Mirror startJobPolling / tryTriggerVisualization into refs ----------
-  // restore useEffect 가 호출할 수 있게 함수 정의 직후 ref 갱신.
+  // ---------- Mirror startJobPolling / tryTriggerVisualization / createVisualization into refs ----------
+  // restore useEffect 와 openResultVisualization 핸들러가 후술 함수를 호출할 수 있게 함수 정의 직후 ref 갱신.
   useEffect(() => {
     startJobPollingRef.current = startJobPolling;
     tryTriggerVisualizationRef.current = tryTriggerVisualization;
-  }, [startJobPolling, tryTriggerVisualization]);
+    createVisualizationRef.current = createVisualization;
+  }, [startJobPolling, tryTriggerVisualization, createVisualization]);
 
   // ---------- Submit job ----------
   const submitJob = useCallback(async (simulationId: string) => {
@@ -1850,6 +1879,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
             currentSimulationTitle={workflow.simulationTitle}
             jobResultRefreshKey={jobResultRefreshKey}
             onCancelJob={cancelJobById}
+            onSelectResult={openResultVisualization}
           />
           <Card>
             <CardHeader>

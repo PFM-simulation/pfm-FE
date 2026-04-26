@@ -16,6 +16,7 @@ import {
   Loader,
   FileBarChart2,
   FlaskConical,
+  Eye,
 } from 'lucide-react';
 import {
   listSimulationJobs,
@@ -221,16 +222,18 @@ export function JobResultListCard({
             {results?.map((r) => {
               const meta = RESULT_STATUS_META[r.status];
               const StatusIcon = meta.Icon;
-              const clickable = !!onSelectResult;
+              // 완료된 결과만 시각화 가능. 실패는 표시만.
+              const clickable = !!onSelectResult && r.status === 'completed';
               return (
                 <button
                   key={r.resultId}
                   type="button"
                   disabled={!clickable}
                   onClick={() => onSelectResult?.(r)}
+                  title={clickable ? '결과 시각화 열기' : undefined}
                   className={`w-full flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left ${
                     clickable
-                      ? 'border border-transparent bg-muted/30 hover:bg-muted/60'
+                      ? 'border border-transparent bg-muted/30 hover:bg-primary/10 hover:border-primary/30'
                       : 'border border-transparent bg-muted/30 cursor-default'
                   }`}
                 >
@@ -245,6 +248,7 @@ export function JobResultListCard({
                   <span className="ml-auto text-[10px] text-muted-foreground whitespace-nowrap">
                     {formatRelativeTime(r.createdAt)}
                   </span>
+                  {clickable && <Eye className="h-3 w-3 text-primary flex-shrink-0" />}
                 </button>
               );
             })}

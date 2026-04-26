@@ -7,7 +7,7 @@ import { MessageSquare, FlaskConical, PlayCircle } from 'lucide-react';
 import { SessionListCard } from './SessionListCard';
 import { SimulationListCard } from './SimulationListCard';
 import { JobResultListCard } from './JobResultListCard';
-import type { SimulationSummary } from '@/lib/api/simulations';
+import type { ResultSummary, SimulationSummary } from '@/lib/api/simulations';
 
 type TabKey = 'sessions' | 'simulations' | 'lab';
 
@@ -25,6 +25,8 @@ interface WorkspaceTabsCardProps {
   currentSimulationTitle?: string | null;
   jobResultRefreshKey?: number;
   onCancelJob?: (jobId: string) => void;
+  // 완료된 결과 클릭 시 시각화 열기
+  onSelectResult?: (result: ResultSummary) => void;
 }
 
 // 사이드바 세 카드(내 세션 / 내 시뮬레이션 / Lab Task·Result)를
@@ -40,6 +42,7 @@ export function WorkspaceTabsCard({
   currentSimulationTitle,
   jobResultRefreshKey,
   onCancelJob,
+  onSelectResult,
 }: WorkspaceTabsCardProps) {
   const [tab, setTab] = useState<TabKey>('sessions');
 
@@ -90,6 +93,7 @@ export function WorkspaceTabsCard({
               simulationTitle={currentSimulationTitle ?? null}
               refreshKey={jobResultRefreshKey}
               onCancelJob={onCancelJob}
+              onSelectResult={onSelectResult}
             />
           </TabsContent>
         </CardContent>
