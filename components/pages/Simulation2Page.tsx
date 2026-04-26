@@ -759,6 +759,9 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
   const reportedReadyRef = useRef<string | null>(null);
   // viz 메타데이터(필드/타임스텝) 정기 동기화용
   const vizSyncIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  // 현재 활성 viz id 를 ref 로 mirror — 세션 전환/언로드 시 cleanup 콜백이
+  // closure stale 없이 최신 id 를 읽고 DELETE 호출하기 위함.
+  const visualizationIdRef = useRef<string | null>(null);
   const [editableParams, setEditableParams] = useState<EditableParams | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [selectedManualParam, setSelectedManualParam] = useState<ManualParameterKey>('simulationType');
@@ -917,8 +920,35 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
     return () => { cancelled = true; };
   }, [initialSessionId, workflow.chatSessionId]);
 
+  // ---------- Visualization session lifecycle ----------
+  // workflow.visualizationId 를 ref 에 mirror.
+  useEffect(() => {
+    visualizationIdRef.current = workflow.visualizationId;
+  }, [workflow.visualizationId]);
+
+  // DELETE /api/v1/visualizations/{id} fire-and-forget.
+  // unloadMode=true 인 경우 페이지 unload 도중 끊기지 않도록 raw fetch keepalive 사용.
+  // 베스트 에포트 — 실패해도 Trame timeout 으로 결국 정리됨.
+  const closeVisualizationSession = useCallback(
+    (vizId: string | null | undefined, opts: { unloadMode?: boolean } = {}) => {
+      if (!vizId) return;
+      if (opts.unloadMode) {
+        try {
+          fetch(`${PFM_LLM_URL}/api/v1/visualizations/${vizId}`, {
+            method: 'DELETE',
+            headers: getAuthHeaders(),
+            keepalive: true,
+          }).catch(() => {});
+        } catch { /* noop */ }
+      } else {
+        apiRequest(`/api/v1/visualizations/${vizId}`, { method: 'DELETE' }).catch(() => {});
+      }
+    },
+    [],
+  );
+
   // ---------- Session cleanup / reset (Phase 5) ----------
-  // 클라이언트 자원만 정리. 시각화 세션 서버 종료(DELETE /visualizations/{id})는 M1 의 영역.
+  // 클라이언트 자원 정리 + 활성 viz 세션도 서버에 DELETE 요청해 Trame 누수 방지.
   const cleanupActiveResources = useCallback(() => {
     if (pollIntervalRef.current) {
       clearInterval(pollIntervalRef.current);
@@ -928,10 +958,22 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
       wsRef.current.close();
       wsRef.current = null;
     }
+    closeVisualizationSession(visualizationIdRef.current);
+    visualizationIdRef.current = null;
     visualizationTriggeredRef.current = false;
     lastAssistantNoteRef.current = null;
     reportedReadyRef.current = null;
-  }, []);
+  }, [closeVisualizationSession]);
+
+  // 페이지 unload (탭 닫기 / 새로고침 / 다른 페이지로 이동) 시에도 viz 세션 종료.
+  // fetch keepalive 를 써야 unload 가 진행되는 동안 요청이 끊기지 않는다.
+  useEffect(() => {
+    const handler = () => {
+      closeVisualizationSession(visualizationIdRef.current, { unloadMode: true });
+    };
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, [closeVisualizationSession]);
 
   // 세션 전환 시 6개 setter + cleanup 을 한 곳으로 묶어 누수/중복 방지.
   const resetSessionState = useCallback(() => {
@@ -1089,8 +1131,14 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
       if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
       if (wsRef.current) wsRef.current.close();
       if (vizSyncIntervalRef.current) clearInterval(vizSyncIntervalRef.current);
+      // 언마운트 시점 (라우트 이동 등) 에도 viz 세션 종료 시도.
+      // beforeunload 와 cleanupActiveResources 에서 못 잡은 경로를 보완한다.
+      if (visualizationIdRef.current) {
+        closeVisualizationSession(visualizationIdRef.current, { unloadMode: true });
+        visualizationIdRef.current = null;
+      }
     };
-  }, []);
+  }, [closeVisualizationSession]);
 
   // ---------- Stop / Cancel ----------
   const stopWorkflow = useCallback(async () => {
