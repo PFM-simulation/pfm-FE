@@ -1,7 +1,13 @@
-import { apiRequest, ApiError, refreshAccessToken } from './apiClient';
+import {
+  apiRequest,
+  ApiError,
+  refreshAccessToken,
+  scheduleProactiveRefresh,
+  cancelProactiveRefresh,
+} from './apiClient';
 import type { RefreshResponse } from './apiClient';
 
-export { ApiError, refreshAccessToken };
+export { ApiError, refreshAccessToken, scheduleProactiveRefresh, cancelProactiveRefresh };
 export type { RefreshResponse };
 
 // ── Types ──
@@ -58,11 +64,14 @@ export interface AccountRequestStatus {
 export function saveTokens(accessToken: string, refreshToken: string) {
   sessionStorage.setItem('access_token', accessToken);
   sessionStorage.setItem('refresh_token', refreshToken);
+  // 새 토큰 기준으로 proactive refresh 재예약
+  scheduleProactiveRefresh();
 }
 
 export function clearTokens() {
   sessionStorage.removeItem('access_token');
   sessionStorage.removeItem('refresh_token');
+  cancelProactiveRefresh();
 }
 
 export function getAccessToken(): string | null {
@@ -109,7 +118,19 @@ export async function getMyAccountRequestStatus(
   );
 }
 
-export function logout() {
+// POST /api/v1/auth/logout — 서버에 refresh token 폐기를 알리고 클라이언트 토큰 제거.
+// 명세상 refreshToken body 가 optional 이라 누락돼도 200 이지만, 보낼 수 있으면 보낸다.
+// 네트워크/응답 실패해도 클라이언트 로그아웃은 진행.
+export async function logout() {
+  const refreshToken = getRefreshToken();
+  try {
+    await apiRequest('/api/v1/auth/logout', {
+      method: 'POST',
+      body: JSON.stringify(refreshToken ? { refreshToken } : {}),
+    });
+  } catch {
+    /* best effort */
+  }
   clearTokens();
   window.location.href = '/pfm_chat/login';
 }

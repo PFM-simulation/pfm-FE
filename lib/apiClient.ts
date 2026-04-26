@@ -40,12 +40,80 @@ function writeTokens(accessToken: string, refreshToken: string) {
   if (typeof window === 'undefined') return;
   sessionStorage.setItem('access_token', accessToken);
   sessionStorage.setItem('refresh_token', refreshToken);
+  scheduleProactiveRefresh();
 }
 
 function dropTokens() {
   if (typeof window === 'undefined') return;
   sessionStorage.removeItem('access_token');
   sessionStorage.removeItem('refresh_token');
+  cancelProactiveRefresh();
+}
+
+// ── Proactive refresh ──
+// JWT exp 클레임을 보고 만료 직전에 미리 /auth/refresh 를 호출.
+// 명세상 expiresIn 기본 3600s 라 시간 단위로 한 번만 도는 가벼운 타이머.
+// 401 → refresh → retry 의 reactive 경로는 그대로 두고, 사용자가 보는 hiccup 만 줄인다.
+
+const REFRESH_LEAD_MS = 60_000; // 만료 60s 전 미리 갱신
+let refreshScheduleTimer: ReturnType<typeof setTimeout> | null = null;
+
+function decodeJwtExp(token: string): number | null {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    // base64url → base64
+    const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = b64 + '==='.slice((b64.length + 3) % 4);
+    const payload = JSON.parse(atob(padded));
+    return typeof payload.exp === 'number' ? payload.exp : null;
+  } catch {
+    return null;
+  }
+}
+
+export function scheduleProactiveRefresh(): void {
+  if (typeof window === 'undefined') return;
+  if (refreshScheduleTimer) {
+    clearTimeout(refreshScheduleTimer);
+    refreshScheduleTimer = null;
+  }
+  const token = readAccessToken();
+  if (!token) return;
+  const exp = decodeJwtExp(token);
+  if (!exp) return;
+
+  const delayMs = exp * 1000 - Date.now() - REFRESH_LEAD_MS;
+  if (delayMs <= 0) {
+    // 이미 만료되었거나 lead window 내. 즉시 갱신 시도.
+    refreshAccessToken()
+      .then(() => scheduleProactiveRefresh())
+      .catch(() => {});
+    return;
+  }
+
+  refreshScheduleTimer = setTimeout(async () => {
+    refreshScheduleTimer = null;
+    try {
+      await refreshAccessToken();
+      // refreshAccessToken → writeTokens → scheduleProactiveRefresh 가 자동 재예약
+    } catch {
+      // 실패해도 다음 보호된 호출이 401 → reactive refresh 로 처리
+    }
+  }, delayMs);
+}
+
+export function cancelProactiveRefresh(): void {
+  if (refreshScheduleTimer) {
+    clearTimeout(refreshScheduleTimer);
+    refreshScheduleTimer = null;
+  }
+}
+
+// 모듈 로드 시점 (브라우저) 에 저장된 토큰이 있으면 자동 스케줄.
+// 새로고침/탭 복원 후에도 별도 부트스트랩 없이 동작.
+if (typeof window !== 'undefined') {
+  scheduleProactiveRefresh();
 }
 
 // ── refresh single-flight ──
