@@ -12,7 +12,7 @@ import { Label } from '@/components/ui/label';
 import {
   Send, Bot, User, Loader2, Sparkles, Cpu, StopCircle,
   CheckCircle2, Circle, Play, Eye, AlertCircle, Maximize2, Minimize2,
-  Palette, Layers, Clock, FileText, Copy, ChevronDown, ChevronUp,
+  FileText, Copy, ChevronDown, ChevronUp,
   Pencil, Download, Plus, Trash2, HelpCircle
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
@@ -749,9 +749,6 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
   const [showInputFile, setShowInputFile] = useState(false);
   const [isEditingInputFile, setIsEditingInputFile] = useState(false);
   const [editedInputFileContent, setEditedInputFileContent] = useState('');
-  const [vizField, setVizField] = useState('phase');
-  const [vizColormap, setVizColormap] = useState('coolwarm');
-  const [vizTimestep, setVizTimestep] = useState(0);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -764,12 +761,6 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
   const reportedReadyRef = useRef<string | null>(null);
   // viz 메타데이터(필드/타임스텝) 정기 동기화용
   const vizSyncIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  // 슬라이더 timestep PATCH throttle 용 (leading + trailing)
-  const timestepThrottleRef = useRef<{
-    timer: ReturnType<typeof setTimeout> | null;
-    lastFire: number;
-    pendingValue: number | null;
-  }>({ timer: null, lastFire: 0, pendingValue: null });
   const [editableParams, setEditableParams] = useState<EditableParams | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [selectedManualParam, setSelectedManualParam] = useState<ManualParameterKey>('simulationType');
@@ -1100,10 +1091,6 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
       if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
       if (wsRef.current) wsRef.current.close();
       if (vizSyncIntervalRef.current) clearInterval(vizSyncIntervalRef.current);
-      if (timestepThrottleRef.current.timer) {
-        clearTimeout(timestepThrottleRef.current.timer);
-        timestepThrottleRef.current.timer = null;
-      }
     };
   }, []);
 
@@ -1424,43 +1411,6 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
     };
   }, [workflow.visualizationId, workflow.visualizationStatus, connectVisualizationWS]);
 
-  // ---------- Control visualization ----------
-  const controlVisualization = useCallback(async (params: {
-    field?: string;
-    colormap?: string;
-    viewAngle?: string;
-    timestep?: number;
-  }) => {
-    if (!workflow.visualizationId) return;
-    try {
-      // 명세상 응답: { visualizationId, status, updated: { field, colormap, viewAngle, timestep } }
-      // status / updated 를 workflow 와 select / slider 로컬 state 에 반영해 서버가 정규화한 값을 따라간다.
-      const data = await apiRequest<{
-        visualizationId: string;
-        status: VisualizationStatus;
-        updated?: { field?: string; colormap?: string; viewAngle?: string; timestep?: number };
-      }>(`/api/v1/visualizations/${workflow.visualizationId}`, {
-        method: 'PATCH',
-        body: JSON.stringify(params),
-      });
-
-      if (data?.status) {
-        setWorkflow(prev => ({ ...prev, visualizationStatus: data.status }));
-      }
-      const updated = data?.updated;
-      if (updated) {
-        if (typeof updated.field === 'string') setVizField(updated.field);
-        if (typeof updated.colormap === 'string') setVizColormap(updated.colormap);
-        if (typeof updated.timestep === 'number') {
-          const ts = updated.timestep;
-          setWorkflow(prev => ({ ...prev, currentTimestep: ts }));
-        }
-      }
-    } catch (err) {
-      console.error('Visualization control error:', err);
-    }
-  }, [workflow.visualizationId]);
-
   // ---------- Sync visualization metadata from server ----------
   // 명세상 GET /api/v1/visualizations/{id} 가 호출 시점에 Trame 에서 메타데이터를 다시 읽어 DB 갱신 후 응답한다.
   // POST /visualizations 응답에는 fieldsAvailable / totalTimesteps / currentTimestep 가 없으므로 이 GET 이 단일 진실원천.
@@ -1519,43 +1469,6 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
       }
     };
   }, [workflow.visualizationId, workflow.visualizationStatus, syncVisualizationFromServer]);
-
-  // ---------- Throttled timestep handler (leading + trailing) ----------
-  // 슬라이더 드래그 중 매 픽셀 PATCH 가 발사되면 backend → Trame 큐가 어긋나고
-  // iframe 내부 인터랙티브 트래픽과도 충돌. 150ms throttle 로 부하를 잘라낸다.
-  const handleTimestepChange = useCallback((ts: number) => {
-    setVizTimestep(ts);
-
-    const state = timestepThrottleRef.current;
-    state.pendingValue = ts;
-
-    const interval = 150;
-    const now = Date.now();
-    const elapsed = now - state.lastFire;
-
-    if (elapsed >= interval) {
-      // leading: 즉시 발사
-      state.lastFire = now;
-      const value = state.pendingValue;
-      state.pendingValue = null;
-      controlVisualization({ timestep: value });
-      if (state.timer) {
-        clearTimeout(state.timer);
-        state.timer = null;
-      }
-    } else if (!state.timer) {
-      // trailing: 마지막 값 1회 발사
-      state.timer = setTimeout(() => {
-        state.timer = null;
-        const value = state.pendingValue;
-        if (value !== null) {
-          state.lastFire = Date.now();
-          state.pendingValue = null;
-          controlVisualization({ timestep: value });
-        }
-      }, interval - elapsed);
-    }
-  }, [controlVisualization]);
 
   // ---------- Main workflow: send message ----------
   const sendMessage = async (messageContent?: string) => {
@@ -2513,39 +2426,6 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
                   <span className="sm:hidden">시뮬레이션 결과</span>
                 </CardTitle>
                 <div className="flex items-center gap-1.5 md:gap-2 w-full sm:w-auto">
-                  {workflow.fieldsAvailable.length > 0 && (
-                    <div className="flex items-center gap-1">
-                      <Layers className="h-3 w-3 text-muted-foreground hidden sm:block" />
-                      <select
-                        value={vizField}
-                        onChange={(e) => {
-                          setVizField(e.target.value);
-                          controlVisualization({ field: e.target.value });
-                        }}
-                        className="text-[10px] md:text-xs border rounded px-2 py-1.5 md:py-1 bg-background flex-1 sm:flex-none min-h-[32px] md:min-h-0"
-                      >
-                        {workflow.fieldsAvailable.map(f => (
-                          <option key={f} value={f}>{f}</option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-                  <div className="flex items-center gap-1">
-                    <Palette className="h-3 w-3 text-muted-foreground hidden sm:block" />
-                    <select
-                      value={vizColormap}
-                      onChange={(e) => {
-                        setVizColormap(e.target.value);
-                        controlVisualization({ colormap: e.target.value });
-                      }}
-                      className="text-[10px] md:text-xs border rounded px-2 py-1.5 md:py-1 bg-background flex-1 sm:flex-none min-h-[32px] md:min-h-0"
-                    >
-                      <option value="coolwarm">Coolwarm</option>
-                      <option value="viridis">Viridis</option>
-                      <option value="jet">Jet</option>
-                      <option value="grayscale">Grayscale</option>
-                    </select>
-                  </div>
                   {/* 시각화 도중 잡이 아직 살아 있으면 즉시 중단할 수 있게 노출 */}
                   {workflow.jobId
                     && workflow.jobStatus
@@ -2584,28 +2464,6 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
                     <div className="text-center text-muted-foreground">
                       <Loader2 className="h-8 w-8 animate-spin mx-auto mb-2" />
                       <p className="text-xs">시각화 준비 중...</p>
-                    </div>
-                  </div>
-                )}
-                {/* Timestep slider */}
-                {workflow.totalTimesteps > 0 && (
-                  <div className="px-3 md:px-4 py-2 border-t space-y-1">
-                    <div className="flex items-center gap-2 md:gap-3">
-                      <Clock className="h-3 w-3 md:h-4 md:w-4 text-muted-foreground flex-shrink-0" />
-                      <input
-                        type="range"
-                        min={0}
-                        max={workflow.totalTimesteps}
-                        value={vizTimestep}
-                        onChange={(e) => {
-                          const ts = parseInt(e.target.value);
-                          handleTimestepChange(ts);
-                        }}
-                        className="flex-1 h-8 md:h-auto"
-                      />
-                      <span className="text-[10px] md:text-xs text-muted-foreground w-16 md:w-20 text-right flex-shrink-0">
-                        {vizTimestep} / {workflow.totalTimesteps}
-                      </span>
                     </div>
                   </div>
                 )}
