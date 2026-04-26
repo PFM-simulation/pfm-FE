@@ -947,7 +947,11 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
 
     restore();
     return () => { cancelled = true; };
-  }, [initialSessionId, workflow.chatSessionId]);
+    // workflow.chatSessionId 변경 (resetSessionState 등) 으로 effect 재발사하지 않는다.
+    // 그 경로에서 restore 가 두 번 시작되어 cancelled-gate 와 race 를 만들어 isLoading 이 true 로 잠김.
+    // initialSessionId (URL) 변경에만 반응하면 충분.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialSessionId]);
 
   // ---------- Visualization session lifecycle ----------
   // workflow.visualizationId 를 ref 에 mirror.
@@ -1023,14 +1027,13 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
   }, [router, workflow.chatSessionId, resetSessionState]);
 
   const handleNewSession = useCallback(() => {
-    if (!workflow.chatSessionId && messages.length === 0) {
-      // 이미 빈 상태 → URL 만 정리
-      if (initialSessionId) router.replace('/simulation2');
-      return;
-    }
+    // 항상 resetSessionState 호출. 기존엔 chatSessionId+messages 가 비어있으면 skip 했는데,
+    // restore 가 진행 중이라 둘 다 비어있는 경우 setIsLoading(false) 가 호출되지 않아
+    // 채팅 입력이 비활성화로 잠기는 race 가 있었다.
+    // resetSessionState 자체는 idempotent 라 추가 호출이 부작용 없음.
     resetSessionState();
     router.replace('/simulation2');
-  }, [workflow.chatSessionId, messages.length, initialSessionId, router, resetSessionState]);
+  }, [router, resetSessionState]);
 
   // ---------- Simulation selection from list ----------
   // SimulationSummary 에는 chatSessionId 가 없으니 detail 을 받아 chatSessionId 로 라우팅한다.
