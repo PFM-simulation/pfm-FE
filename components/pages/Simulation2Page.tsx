@@ -29,6 +29,7 @@ import {
 } from '@/lib/api/simulations';
 import { refreshAccessToken } from '@/lib/auth';
 import { ApiError } from '@/lib/apiClient';
+import { useToast } from '@/hooks/use-toast';
 
 const PFM_LLM_URL = process.env.NEXT_PUBLIC_PFM_LLM_URL!;
 
@@ -734,6 +735,7 @@ interface Simulation2PageProps {
 
 export function Simulation2Page({ initialSessionId = null }: Simulation2PageProps = {}) {
   const router = useRouter();
+  const { toast } = useToast();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [sessionListRefreshKey, setSessionListRefreshKey] = useState(0);
   // 시뮬레이션 리스트는 새 시뮬 생성 / 잡 제출 / 종료 등에서 갱신.
@@ -1194,14 +1196,33 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
 
   // ---------- Stop / Cancel ----------
   const stopWorkflow = useCallback(async () => {
-    // Cancel running job
-    if (workflow.jobId && workflow.jobStatus && !['completed', 'failed', 'cancelled'].includes(workflow.jobStatus)) {
+    // 잡이 cancellable 일 때만 실제 cancel API 호출
+    const cancellable = workflow.jobId
+      && workflow.jobStatus
+      && !['completed', 'failed', 'cancelled'].includes(workflow.jobStatus);
+
+    if (cancellable) {
       try {
         await apiRequest(`/api/v1/jobs/${workflow.jobId}/cancel`, { method: 'POST' });
       } catch (err) {
+        // Cancel 이 백엔드까지 도달하지 못했거나 처리되지 않았다.
+        // 로컬 cleanup 을 진행하면 UI 는 cancelled 인데 실제 잡은 살아있게 되어 사용자가 속는다.
+        // → 토스트로 알리고 polling/WS 그대로 유지. 사용자가 다시 시도하거나, 폴링이 자연스럽게 cancelled 를 감지하면 정리됨.
         console.error('Failed to cancel job:', err);
+        const isApi = err instanceof ApiError;
+        const errorTag = isApi
+          ? ` (${err.code}${err.status ? ` · HTTP ${err.status}` : ''})`
+          : '';
+        toast({
+          title: '잡 취소 실패',
+          description: `백엔드에 취소 요청이 도달하지 못했거나 처리되지 않았습니다${errorTag}. 잠시 후 중단 버튼을 다시 눌러주세요.`,
+          variant: 'destructive',
+        });
+        return;
       }
     }
+
+    // Cancel 이 성공했거나 (또는 cancellable 이 아니어서 호출 자체를 안 했거나) → 로컬 자원 정리.
     if (pollIntervalRef.current) {
       clearInterval(pollIntervalRef.current);
       pollIntervalRef.current = null;
@@ -1212,7 +1233,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
     }
     setWorkflow(prev => ({ ...prev, stage: 'cancelled', currentStep: '사용자에 의해 취소됨' }));
     setIsLoading(false);
-  }, [workflow.jobId, workflow.jobStatus]);
+  }, [workflow.jobId, workflow.jobStatus, toast]);
 
   // ---------- Poll job status ----------
   const pollJobStatus = useCallback(async (jobId: string) => {
