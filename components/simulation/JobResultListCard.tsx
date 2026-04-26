@@ -34,6 +34,9 @@ interface JobResultListCardProps {
   onCancelJob?: (jobId: string) => void;
   // 사용자가 결과를 클릭했을 때 호출. 옵션. 미사용 시 클릭 비활성.
   onSelectResult?: (result: ResultSummary) => void;
+  // true 면 Card / CardHeader / CardContent 래퍼 없이 본문만 렌더한다.
+  // 통합 탭 카드 (WorkspaceTabsCard) 안에서 사용한다.
+  bare?: boolean;
 }
 
 const JOB_STATUS_META: Record<JobStatus, { label: string; tone: string; Icon: React.ComponentType<{ className?: string }>; cancellable: boolean }> = {
@@ -55,6 +58,7 @@ export function JobResultListCard({
   refreshKey,
   onCancelJob,
   onSelectResult,
+  bare = false,
 }: JobResultListCardProps) {
   const [jobs, setJobs] = useState<JobSummary[] | null>(null);
   const [results, setResults] = useState<ResultSummary[] | null>(null);
@@ -89,7 +93,33 @@ export function JobResultListCard({
     fetchAll();
   }, [fetchAll, refreshKey]);
 
+  const refreshButton = (
+    <Button
+      variant="ghost"
+      size="icon"
+      className="h-6 w-6"
+      onClick={fetchAll}
+      disabled={loading || !simulationId}
+      title="새로고침"
+    >
+      <RotateCcw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} />
+    </Button>
+  );
+
   if (!simulationId) {
+    const emptyBody = (
+      <p className="text-xs text-muted-foreground">
+        시뮬레이션을 선택하면 실행 작업과 결과가 표시됩니다.
+      </p>
+    );
+    if (bare) {
+      return (
+        <div className="space-y-2">
+          <div className="flex items-center justify-end">{refreshButton}</div>
+          {emptyBody}
+        </div>
+      );
+    }
     return (
       <Card>
         <CardHeader>
@@ -98,36 +128,13 @@ export function JobResultListCard({
             잡 / 결과
           </CardTitle>
         </CardHeader>
-        <CardContent>
-          <p className="text-xs text-muted-foreground">
-            시뮬레이션을 선택하면 실행 작업과 결과가 표시됩니다.
-          </p>
-        </CardContent>
+        <CardContent>{emptyBody}</CardContent>
       </Card>
     );
   }
 
-  return (
-    <Card>
-      <CardHeader>
-        <div className="flex items-center justify-between gap-2">
-          <CardTitle className="text-sm flex items-center gap-2">
-            <PlayCircle className="h-4 w-4" />
-            잡 / 결과
-          </CardTitle>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-6 w-6"
-            onClick={fetchAll}
-            disabled={loading}
-            title="새로고침"
-          >
-            <RotateCcw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} />
-          </Button>
-        </div>
-      </CardHeader>
-      <CardContent className="space-y-3">
+  const body = (
+    <div className="space-y-3">
         {error && (
           <Alert variant="destructive" className="py-2">
             <AlertCircle className="h-4 w-4" />
@@ -227,7 +234,30 @@ export function JobResultListCard({
             })}
           </div>
         </section>
-      </CardContent>
+    </div>
+  );
+
+  if (bare) {
+    return (
+      <div className="space-y-2">
+        <div className="flex items-center justify-end">{refreshButton}</div>
+        {body}
+      </div>
+    );
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex items-center justify-between gap-2">
+          <CardTitle className="text-sm flex items-center gap-2">
+            <PlayCircle className="h-4 w-4" />
+            잡 / 결과
+          </CardTitle>
+          {refreshButton}
+        </div>
+      </CardHeader>
+      <CardContent>{body}</CardContent>
     </Card>
   );
 }

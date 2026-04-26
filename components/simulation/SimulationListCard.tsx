@@ -29,6 +29,9 @@ interface SimulationListCardProps {
   currentSimulationId: string | null;
   onSelect: (sim: SimulationSummary) => void;
   refreshKey?: number;
+  // true 면 Card / CardHeader / CardContent 래퍼 없이 본문만 렌더한다.
+  // 통합 탭 카드 (WorkspaceTabsCard) 안에서 사용한다.
+  bare?: boolean;
 }
 
 const STATUS_META: Record<SimulationStatus, { label: string; tone: string; Icon: React.ComponentType<{ className?: string }> }> = {
@@ -44,6 +47,7 @@ export function SimulationListCard({
   currentSimulationId,
   onSelect,
   refreshKey,
+  bare = false,
 }: SimulationListCardProps) {
   const [items, setItems] = useState<SimulationSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -70,6 +74,98 @@ export function SimulationListCard({
 
   const visible = (items ?? []).slice(0, MAX_VISIBLE);
 
+  const refreshButton = (
+    <Button
+      variant="ghost"
+      size="icon"
+      className="h-6 w-6"
+      onClick={fetchItems}
+      disabled={loading}
+      title="새로고침"
+    >
+      <RotateCcw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} />
+    </Button>
+  );
+
+  const list = (
+    <div className="space-y-2">
+      {error && (
+        <Alert variant="destructive" className="py-2">
+          <AlertCircle className="h-4 w-4" />
+          <AlertDescription className="text-xs">{error}</AlertDescription>
+        </Alert>
+      )}
+
+      {loading && !items && (
+        <div className="flex items-center justify-center py-4">
+          <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+        </div>
+      )}
+
+      {!loading && items && items.length === 0 && (
+        <p className="text-xs text-muted-foreground py-2">
+          아직 시뮬레이션이 없습니다.
+        </p>
+      )}
+
+      {visible.map((s) => {
+        const isActive = s.simulationId === currentSimulationId;
+        const meta = STATUS_META[s.status];
+        const StatusIcon = meta.Icon;
+        const animateIcon = s.status === 'running' || s.status === 'queued';
+        return (
+          <button
+            key={s.simulationId}
+            type="button"
+            onClick={() => onSelect(s)}
+            className={`w-full text-left rounded-md border px-3 py-2 transition-colors ${
+              isActive
+                ? 'bg-primary/5 border-primary/30'
+                : 'border-transparent hover:bg-muted/50'
+            }`}
+          >
+            <div className="flex items-start gap-2">
+              {isActive && (
+                <div className="mt-1 h-3 w-0.5 rounded-full bg-primary flex-shrink-0" />
+              )}
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5">
+                  <p className="text-xs font-medium text-foreground truncate">
+                    {s.title || '제목 없음'}
+                  </p>
+                </div>
+                <div className="mt-1 flex items-center gap-2 text-[10px] text-muted-foreground">
+                  <span className={`inline-flex items-center gap-1 ${meta.tone}`}>
+                    <StatusIcon className={`h-2.5 w-2.5 ${animateIcon ? 'animate-spin' : ''}`} />
+                    {meta.label}
+                  </span>
+                  <span className="truncate">
+                    {formatRelativeTime(s.updatedAt)}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </button>
+        );
+      })}
+
+      {items && items.length > MAX_VISIBLE && (
+        <p className="text-[10px] text-muted-foreground text-center pt-1">
+          +{items.length - MAX_VISIBLE}개 더 있음
+        </p>
+      )}
+    </div>
+  );
+
+  if (bare) {
+    return (
+      <div className="space-y-2">
+        <div className="flex items-center justify-end">{refreshButton}</div>
+        {list}
+      </div>
+    );
+  }
+
   return (
     <Card>
       <CardHeader>
@@ -78,85 +174,10 @@ export function SimulationListCard({
             <FlaskConical className="h-4 w-4" />
             내 시뮬레이션
           </CardTitle>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-6 w-6"
-            onClick={fetchItems}
-            disabled={loading}
-            title="새로고침"
-          >
-            <RotateCcw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} />
-          </Button>
+          {refreshButton}
         </div>
       </CardHeader>
-      <CardContent className="space-y-2">
-        {error && (
-          <Alert variant="destructive" className="py-2">
-            <AlertCircle className="h-4 w-4" />
-            <AlertDescription className="text-xs">{error}</AlertDescription>
-          </Alert>
-        )}
-
-        {loading && !items && (
-          <div className="flex items-center justify-center py-4">
-            <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
-          </div>
-        )}
-
-        {!loading && items && items.length === 0 && (
-          <p className="text-xs text-muted-foreground py-2">
-            아직 시뮬레이션이 없습니다.
-          </p>
-        )}
-
-        {visible.map((s) => {
-          const isActive = s.simulationId === currentSimulationId;
-          const meta = STATUS_META[s.status];
-          const StatusIcon = meta.Icon;
-          const animateIcon = s.status === 'running' || s.status === 'queued';
-          return (
-            <button
-              key={s.simulationId}
-              type="button"
-              onClick={() => onSelect(s)}
-              className={`w-full text-left rounded-md border px-3 py-2 transition-colors ${
-                isActive
-                  ? 'bg-primary/5 border-primary/30'
-                  : 'border-transparent hover:bg-muted/50'
-              }`}
-            >
-              <div className="flex items-start gap-2">
-                {isActive && (
-                  <div className="mt-1 h-3 w-0.5 rounded-full bg-primary flex-shrink-0" />
-                )}
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    <p className="text-xs font-medium text-foreground truncate">
-                      {s.title || '제목 없음'}
-                    </p>
-                  </div>
-                  <div className="mt-1 flex items-center gap-2 text-[10px] text-muted-foreground">
-                    <span className={`inline-flex items-center gap-1 ${meta.tone}`}>
-                      <StatusIcon className={`h-2.5 w-2.5 ${animateIcon ? 'animate-spin' : ''}`} />
-                      {meta.label}
-                    </span>
-                    <span className="truncate">
-                      {formatRelativeTime(s.updatedAt)}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </button>
-          );
-        })}
-
-        {items && items.length > MAX_VISIBLE && (
-          <p className="text-[10px] text-muted-foreground text-center pt-1">
-            +{items.length - MAX_VISIBLE}개 더 있음
-          </p>
-        )}
-      </CardContent>
+      <CardContent>{list}</CardContent>
     </Card>
   );
 }

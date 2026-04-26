@@ -16,9 +16,7 @@ import {
   Pencil, Download, Plus, Trash2, HelpCircle
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { SessionListCard } from '@/components/simulation/SessionListCard';
-import { SimulationListCard } from '@/components/simulation/SimulationListCard';
-import { JobResultListCard } from '@/components/simulation/JobResultListCard';
+import { WorkspaceTabsCard } from '@/components/simulation/WorkspaceTabsCard';
 import {
   getChatSession,
   getChatSessionMessages,
@@ -1758,20 +1756,15 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
       <div className="flex flex-col gap-4 md:gap-6 lg:grid lg:grid-cols-4">
         {/* Sidebar */}
         <div className="relative z-20 lg:col-span-1 space-y-3 md:space-y-4">
-          <SessionListCard
+          <WorkspaceTabsCard
             currentSessionId={workflow.chatSessionId}
-            onSelect={handleSelectSession}
-            onNew={handleNewSession}
-            refreshKey={sessionListRefreshKey}
-          />
-          <SimulationListCard
+            onSelectSession={handleSelectSession}
+            onNewSession={handleNewSession}
+            sessionRefreshKey={sessionListRefreshKey}
             currentSimulationId={workflow.simulationId}
-            onSelect={handleSelectSimulation}
-            refreshKey={simulationListRefreshKey}
-          />
-          <JobResultListCard
-            simulationId={workflow.simulationId}
-            refreshKey={jobResultRefreshKey}
+            onSelectSimulation={handleSelectSimulation}
+            simulationRefreshKey={simulationListRefreshKey}
+            jobResultRefreshKey={jobResultRefreshKey}
             onCancelJob={cancelJobById}
           />
           <Card>
