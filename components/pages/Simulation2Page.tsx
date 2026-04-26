@@ -1611,11 +1611,15 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
           isExecutable: simDetail.isExecutable,
           missingFields: simDetail.missingFields || [],
           warnings: simWarnings.length > 0 ? simWarnings : prev.warnings,
+          // 채팅으로 파라미터가 바뀌면 input preview 캐시 무효화 → useEffect 가 재 fetch
+          inputFileContent: null,
           stage: simDetail.isExecutable ? 'draft' : 'chatting',
           currentStep: simDetail.isExecutable
             ? '파라미터가 준비되었습니다. 검토 후 시뮬레이션 시작 버튼을 눌러주세요.'
             : formatMissingFieldReviewMessage(simDetail.missingFields || []),
         }));
+        // 편집 중이었다면 해제 → editableParams sync useEffect 가 새 값을 반영
+        setIsEditing(false);
       }
 
       setIsLoading(false);
