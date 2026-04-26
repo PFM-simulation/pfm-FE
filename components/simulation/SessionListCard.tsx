@@ -4,7 +4,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Loader2, Plus, RotateCcw, MessageSquare, AlertCircle, ChevronDown, ChevronUp } from 'lucide-react';
+import { Loader2, Plus, RotateCcw, MessageSquare, AlertCircle, ChevronLeft, ChevronRight } from 'lucide-react';
 import {
   listChatSessions,
   type ChatSessionSummary,
@@ -12,7 +12,7 @@ import {
 import { formatRelativeTime } from '@/lib/utils';
 import { ApiError } from '@/lib/apiClient';
 
-const MAX_VISIBLE = 10;
+const PAGE_SIZE = 10;
 
 interface SessionListCardProps {
   currentSessionId: string | null;
@@ -34,7 +34,7 @@ export function SessionListCard({
   const [sessions, setSessions] = useState<ChatSessionSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [expanded, setExpanded] = useState(false);
+  const [page, setPage] = useState(1);
 
   const fetchSessions = useCallback(async () => {
     setLoading(true);
@@ -42,6 +42,7 @@ export function SessionListCard({
     try {
       const { items } = await listChatSessions();
       setSessions(items);
+      setPage(1);
     } catch (err) {
       const msg =
         err instanceof ApiError ? err.message : '세션 목록을 불러오지 못했습니다.';
@@ -56,8 +57,10 @@ export function SessionListCard({
   }, [fetchSessions, refreshKey]);
 
   const allSessions = sessions ?? [];
-  const hasMore = allSessions.length > MAX_VISIBLE;
-  const visible = expanded ? allSessions : allSessions.slice(0, MAX_VISIBLE);
+  const totalPages = Math.max(1, Math.ceil(allSessions.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const visible = allSessions.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+  const showPagination = allSessions.length > PAGE_SIZE;
 
   const actionButtons = (
     <div className="flex items-center gap-1">
@@ -142,25 +145,33 @@ export function SessionListCard({
         );
       })}
 
-      {hasMore && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="w-full h-7 text-[10px] text-muted-foreground hover:text-foreground"
-          onClick={() => setExpanded((v) => !v)}
-        >
-          {expanded ? (
-            <>
-              <ChevronUp className="h-3 w-3 mr-1" />
-              접기
-            </>
-          ) : (
-            <>
-              <ChevronDown className="h-3 w-3 mr-1" />
-              +{allSessions.length - MAX_VISIBLE}개 더보기
-            </>
-          )}
-        </Button>
+      {showPagination && (
+        <div className="flex items-center justify-between gap-2 pt-1">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-6 w-6"
+            disabled={safePage <= 1}
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            title="이전"
+          >
+            <ChevronLeft className="h-3 w-3" />
+          </Button>
+          <span className="text-[10px] text-muted-foreground">
+            {safePage} / {totalPages}
+            <span className="ml-1 opacity-70">({allSessions.length})</span>
+          </span>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-6 w-6"
+            disabled={safePage >= totalPages}
+            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            title="다음"
+          >
+            <ChevronRight className="h-3 w-3" />
+          </Button>
+        </div>
       )}
     </div>
   );

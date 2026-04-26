@@ -14,8 +14,8 @@ import {
   Loader,
   CheckCircle2,
   XCircle,
-  ChevronDown,
-  ChevronUp,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import {
   listSimulations,
@@ -25,7 +25,9 @@ import {
 import { formatRelativeTime } from '@/lib/utils';
 import { ApiError } from '@/lib/apiClient';
 
-const MAX_VISIBLE = 10;
+const PAGE_SIZE = 10;
+// 명세상 GET /simulations 의 size 최대값. 한 번에 받아 클라이언트에서 페이지네이션한다.
+const FETCH_SIZE = 100;
 
 interface SimulationListCardProps {
   currentSimulationId: string | null;
@@ -54,15 +56,16 @@ export function SimulationListCard({
   const [items, setItems] = useState<SimulationSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [expanded, setExpanded] = useState(false);
+  const [page, setPage] = useState(1);
 
   const fetchItems = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      // 명세상 정렬은 updatedAt DESC. size 는 기본 20.
-      const data = await listSimulations({ size: 20 });
+      // 명세상 정렬은 updatedAt DESC. 한 번에 최대 100개 받아 클라이언트에서 페이지네이션.
+      const data = await listSimulations({ size: FETCH_SIZE });
       setItems(data.items);
+      setPage(1);
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : '시뮬레이션 목록을 불러오지 못했습니다.';
       setError(msg);
@@ -76,8 +79,10 @@ export function SimulationListCard({
   }, [fetchItems, refreshKey]);
 
   const allItems = items ?? [];
-  const hasMore = allItems.length > MAX_VISIBLE;
-  const visible = expanded ? allItems : allItems.slice(0, MAX_VISIBLE);
+  const totalPages = Math.max(1, Math.ceil(allItems.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const visible = allItems.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+  const showPagination = allItems.length > PAGE_SIZE;
 
   const refreshButton = (
     <Button
@@ -154,25 +159,33 @@ export function SimulationListCard({
         );
       })}
 
-      {hasMore && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="w-full h-7 text-[10px] text-muted-foreground hover:text-foreground"
-          onClick={() => setExpanded((v) => !v)}
-        >
-          {expanded ? (
-            <>
-              <ChevronUp className="h-3 w-3 mr-1" />
-              접기
-            </>
-          ) : (
-            <>
-              <ChevronDown className="h-3 w-3 mr-1" />
-              +{allItems.length - MAX_VISIBLE}개 더보기
-            </>
-          )}
-        </Button>
+      {showPagination && (
+        <div className="flex items-center justify-between gap-2 pt-1">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-6 w-6"
+            disabled={safePage <= 1}
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            title="이전"
+          >
+            <ChevronLeft className="h-3 w-3" />
+          </Button>
+          <span className="text-[10px] text-muted-foreground">
+            {safePage} / {totalPages}
+            <span className="ml-1 opacity-70">({allItems.length})</span>
+          </span>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-6 w-6"
+            disabled={safePage >= totalPages}
+            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            title="다음"
+          >
+            <ChevronRight className="h-3 w-3" />
+          </Button>
+        </div>
       )}
     </div>
   );
