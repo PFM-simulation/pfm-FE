@@ -11,12 +11,12 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
   Send, Bot, User, Loader2, Sparkles, Cpu, StopCircle,
-  CheckCircle2, Circle, Play, Eye, AlertCircle, Maximize2, Minimize2,
-  Palette, Layers, Clock, FileText, Copy, ChevronDown, ChevronUp,
-  Pencil, Download, Plus, Trash2, HelpCircle
+  CheckCircle2, Circle, Play, Eye, EyeOff, AlertCircle, Maximize2, Minimize2,
+  FileText, Copy, ChevronDown, ChevronUp,
+  Pencil, Download, Plus, Trash2, HelpCircle, RotateCcw
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { SessionListCard } from '@/components/simulation/SessionListCard';
+import { WorkspaceTabsCard } from '@/components/simulation/WorkspaceTabsCard';
 import {
   getChatSession,
   getChatSessionMessages,
@@ -24,9 +24,12 @@ import {
 import {
   getSimulation,
   listSimulationJobs,
+  type SimulationSummary,
+  type ResultSummary,
 } from '@/lib/api/simulations';
 import { refreshAccessToken } from '@/lib/auth';
 import { ApiError } from '@/lib/apiClient';
+import { useToast } from '@/hooks/use-toast';
 
 const PFM_LLM_URL = process.env.NEXT_PUBLIC_PFM_LLM_URL!;
 
@@ -732,8 +735,13 @@ interface Simulation2PageProps {
 
 export function Simulation2Page({ initialSessionId = null }: Simulation2PageProps = {}) {
   const router = useRouter();
+  const { toast } = useToast();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [sessionListRefreshKey, setSessionListRefreshKey] = useState(0);
+  // 시뮬레이션 리스트는 새 시뮬 생성 / 잡 제출 / 종료 등에서 갱신.
+  const [simulationListRefreshKey, setSimulationListRefreshKey] = useState(0);
+  // 잡/결과 리스트는 잡 폴링 진행 중 주기적으로 갱신.
+  const [jobResultRefreshKey, setJobResultRefreshKey] = useState(0);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -742,9 +750,6 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
   const [showInputFile, setShowInputFile] = useState(false);
   const [isEditingInputFile, setIsEditingInputFile] = useState(false);
   const [editedInputFileContent, setEditedInputFileContent] = useState('');
-  const [vizField, setVizField] = useState('phase');
-  const [vizColormap, setVizColormap] = useState('coolwarm');
-  const [vizTimestep, setVizTimestep] = useState(0);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -757,12 +762,15 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
   const reportedReadyRef = useRef<string | null>(null);
   // viz 메타데이터(필드/타임스텝) 정기 동기화용
   const vizSyncIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  // 슬라이더 timestep PATCH throttle 용 (leading + trailing)
-  const timestepThrottleRef = useRef<{
-    timer: ReturnType<typeof setTimeout> | null;
-    lastFire: number;
-    pendingValue: number | null;
-  }>({ timer: null, lastFire: 0, pendingValue: null });
+  // 현재 활성 viz id 를 ref 로 mirror — 세션 전환/언로드 시 cleanup 콜백이
+  // closure stale 없이 최신 id 를 읽고 DELETE 호출하기 위함.
+  const visualizationIdRef = useRef<string | null>(null);
+  // restore useEffect 가 startJobPolling / tryTriggerVisualization 을 호출하기 위한 ref.
+  // 함수 자체는 후술이라 초기값은 임시 noop, 후속 useEffect 가 실제 함수로 mirror.
+  const startJobPollingRef = useRef<((jobId: string, simulationId: string) => void) | null>(null);
+  const tryTriggerVisualizationRef = useRef<((simulationId: string) => Promise<boolean>) | null>(null);
+  // 결과 리스트에서 viz 열기 핸들러도 createVisualization 을 후술 사용해야 해서 ref 로 mirror.
+  const createVisualizationRef = useRef<((resultId: string) => Promise<void>) | null>(null);
   const [editableParams, setEditableParams] = useState<EditableParams | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [selectedManualParam, setSelectedManualParam] = useState<ManualParameterKey>('simulationType');
@@ -872,8 +880,10 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
           events: [],
         }));
 
-        // 5) Status-based follow-up actions
-        if (sim.status === 'queued' || sim.status === 'running') {
+        // 5) Status-based actions
+        // 'running' 시뮬은 잡 polling 만 재개해 진행 상태/이벤트를 따라간다.
+        // 시각화는 사용자가 [시각화 열기] 를 명시적으로 누를 때만 생성.
+        if (sim.status === 'running') {
           try {
             const { items: jobs } = await listSimulationJobs(sim.simulationId);
             if (cancelled) return;
@@ -884,14 +894,29 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
                 jobId: activeJob.jobId,
                 jobStatus: activeJob.status,
               }));
-              startJobPollingRef.current(activeJob.jobId, sim.simulationId);
+              // 잡 상태 모니터링만 재개. 자동 viz 생성 없음.
+              startJobPollingRef.current?.(activeJob.jobId, sim.simulationId);
+            }
+          } catch (jobErr) {
+            console.warn('[restore] failed to resume running simulation', jobErr);
+          }
+        } else if (sim.status === 'queued') {
+          // 활성 잡 ID 만 채워 둔다 (사이드바 잡 리스트와 중단 버튼 노출 조건에 필요).
+          // 아직 실행 시작 전이므로 viz 는 없고 polling 도 시작하지 않음.
+          try {
+            const { items: jobs } = await listSimulationJobs(sim.simulationId);
+            if (cancelled) return;
+            const activeJob = pickActiveJob(jobs);
+            if (activeJob) {
+              setWorkflow(prev => ({
+                ...prev,
+                jobId: activeJob.jobId,
+                jobStatus: activeJob.status,
+              }));
             }
           } catch (jobErr) {
             console.warn('[restore] failed to fetch jobs', jobErr);
           }
-        } else if (sim.status === 'completed') {
-          await fetchResultsAndVisualizeRef.current(sim.simulationId);
-          if (cancelled) return;
         } else if (sim.status === 'failed') {
           setWorkflow(prev => ({
             ...prev,
@@ -900,7 +925,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
             currentStep: STATUS_LABELS.failed,
           }));
         }
-        // 'draft' / 'ready' → no further action; user edits or submits
+        // 'draft' / 'ready' / 'completed' → no further action; user edits or submits
       } catch (err: unknown) {
         if (cancelled) return;
         const msg =
@@ -919,10 +944,41 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
 
     restore();
     return () => { cancelled = true; };
-  }, [initialSessionId, workflow.chatSessionId]);
+    // workflow.chatSessionId 변경 (resetSessionState 등) 으로 effect 재발사하지 않는다.
+    // 그 경로에서 restore 가 두 번 시작되어 cancelled-gate 와 race 를 만들어 isLoading 이 true 로 잠김.
+    // initialSessionId (URL) 변경에만 반응하면 충분.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialSessionId]);
+
+  // ---------- Visualization session lifecycle ----------
+  // workflow.visualizationId 를 ref 에 mirror.
+  useEffect(() => {
+    visualizationIdRef.current = workflow.visualizationId;
+  }, [workflow.visualizationId]);
+
+  // DELETE /api/v1/visualizations/{id} fire-and-forget.
+  // unloadMode=true 인 경우 페이지 unload 도중 끊기지 않도록 raw fetch keepalive 사용.
+  // 베스트 에포트 — 실패해도 Trame timeout 으로 결국 정리됨.
+  const closeVisualizationSession = useCallback(
+    (vizId: string | null | undefined, opts: { unloadMode?: boolean } = {}) => {
+      if (!vizId) return;
+      if (opts.unloadMode) {
+        try {
+          fetch(`${PFM_LLM_URL}/api/v1/visualizations/${vizId}`, {
+            method: 'DELETE',
+            headers: getAuthHeaders(),
+            keepalive: true,
+          }).catch(() => {});
+        } catch { /* noop */ }
+      } else {
+        apiRequest(`/api/v1/visualizations/${vizId}`, { method: 'DELETE' }).catch(() => {});
+      }
+    },
+    [],
+  );
 
   // ---------- Session cleanup / reset (Phase 5) ----------
-  // 클라이언트 자원만 정리. 시각화 세션 서버 종료(DELETE /visualizations/{id})는 M1 의 영역.
+  // 클라이언트 자원 정리 + 활성 viz 세션도 서버에 DELETE 요청해 Trame 누수 방지.
   const cleanupActiveResources = useCallback(() => {
     if (pollIntervalRef.current) {
       clearInterval(pollIntervalRef.current);
@@ -932,10 +988,22 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
       wsRef.current.close();
       wsRef.current = null;
     }
+    closeVisualizationSession(visualizationIdRef.current);
+    visualizationIdRef.current = null;
     visualizationTriggeredRef.current = false;
     lastAssistantNoteRef.current = null;
     reportedReadyRef.current = null;
-  }, []);
+  }, [closeVisualizationSession]);
+
+  // 페이지 unload (탭 닫기 / 새로고침 / 다른 페이지로 이동) 시에도 viz 세션 종료.
+  // fetch keepalive 를 써야 unload 가 진행되는 동안 요청이 끊기지 않는다.
+  useEffect(() => {
+    const handler = () => {
+      closeVisualizationSession(visualizationIdRef.current, { unloadMode: true });
+    };
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, [closeVisualizationSession]);
 
   // 세션 전환 시 6개 setter + cleanup 을 한 곳으로 묶어 누수/중복 방지.
   const resetSessionState = useCallback(() => {
@@ -956,14 +1024,71 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
   }, [router, workflow.chatSessionId, resetSessionState]);
 
   const handleNewSession = useCallback(() => {
-    if (!workflow.chatSessionId && messages.length === 0) {
-      // 이미 빈 상태 → URL 만 정리
-      if (initialSessionId) router.replace('/simulation2');
-      return;
-    }
+    // 항상 resetSessionState 호출. 기존엔 chatSessionId+messages 가 비어있으면 skip 했는데,
+    // restore 가 진행 중이라 둘 다 비어있는 경우 setIsLoading(false) 가 호출되지 않아
+    // 채팅 입력이 비활성화로 잠기는 race 가 있었다.
+    // resetSessionState 자체는 idempotent 라 추가 호출이 부작용 없음.
     resetSessionState();
     router.replace('/simulation2');
-  }, [workflow.chatSessionId, messages.length, initialSessionId, router, resetSessionState]);
+  }, [router, resetSessionState]);
+
+  // ---------- Simulation selection from list ----------
+  // SimulationSummary 에는 chatSessionId 가 없으니 detail 을 받아 chatSessionId 로 라우팅한다.
+  // 채팅 세션과 연결되지 않은 수동 시뮬레이션은 현재 페이지가 session URL 만 받으므로 안내만 보여준다.
+  const handleSelectSimulation = useCallback(async (sim: SimulationSummary) => {
+    try {
+      const detail = await getSimulation(sim.simulationId);
+      if (detail.chatSessionId) {
+        if (detail.chatSessionId === workflow.chatSessionId) return;
+        resetSessionState();
+        router.replace(`/simulation2?session=${detail.chatSessionId}`);
+      } else {
+        setError('이 시뮬레이션은 채팅 세션과 연결되어 있지 않아 직접 열 수 없습니다.');
+      }
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.message : '시뮬레이션을 불러오지 못했습니다.';
+      setError(msg);
+    }
+  }, [router, workflow.chatSessionId, resetSessionState]);
+
+  // ---------- Cancel job from list ----------
+  // POST /jobs/{id}/cancel 호출 후 리스트 갱신.
+  // 활성 워크플로우 잡이라도 폴링 루프가 다음 틱에 cancelled 상태를 감지해 폴링/WS 자체 정리한다.
+  const cancelJobById = useCallback(async (jobId: string) => {
+    try {
+      await apiRequest(`/api/v1/jobs/${jobId}/cancel`, { method: 'POST' });
+    } catch (err) {
+      console.error('[PFM] cancel job failed:', err);
+    } finally {
+      setJobResultRefreshKey(k => k + 1);
+      setSimulationListRefreshKey(k => k + 1);
+    }
+  }, []);
+
+  // ---------- Open visualization for a completed result ----------
+  // Task/Result 탭에서 사용자가 완료된 결과를 클릭했을 때 viz 세션을 새로 만들어 iframe 에 연결.
+  // 기존 viz 가 떠 있으면 서버에 DELETE 보내 정리 후 진행 → Trame 자원 누적 방지.
+  const openResultVisualization = useCallback(async (result: ResultSummary) => {
+    if (result.status !== 'completed') return;
+
+    const previousVizId = visualizationIdRef.current;
+    if (previousVizId) {
+      closeVisualizationSession(previousVizId);
+      visualizationIdRef.current = null;
+      setWorkflow(prev => ({
+        ...prev,
+        visualizationId: null,
+        visualizationStatus: null,
+        viewerUrl: null,
+        websocketUrl: null,
+      }));
+    }
+
+    // tryTriggerVisualization (폴링 루프) 가 동시에 또 발사되지 않도록 가드.
+    visualizationTriggeredRef.current = true;
+    setWorkflow(prev => ({ ...prev, resultId: result.resultId }));
+    await createVisualizationRef.current?.(result.resultId);
+  }, [closeVisualizationSession]);
 
   // ---------- Sync editable params from workflow ----------
   useEffect(() => {
@@ -1045,29 +1170,62 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
     }
   }, [workflow.stage, workflow.visualizationId, appendAssistantMessage]);
 
+  // ---------- Auto-refresh sidebar lists on workflow transitions ----------
+  // 시뮬 생성 / 잡 제출 / 잡 종료 / 결과 산출 등 핵심 전이 시점에 리스트를 갱신.
+  useEffect(() => {
+    setSimulationListRefreshKey(k => k + 1);
+  }, [workflow.simulationId, workflow.simulationStatus]);
+  useEffect(() => {
+    setJobResultRefreshKey(k => k + 1);
+  }, [workflow.simulationId, workflow.jobId, workflow.jobStatus, workflow.visualizationId]);
+
   // ---------- Cleanup ----------
   useEffect(() => {
     return () => {
       if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
       if (wsRef.current) wsRef.current.close();
       if (vizSyncIntervalRef.current) clearInterval(vizSyncIntervalRef.current);
-      if (timestepThrottleRef.current.timer) {
-        clearTimeout(timestepThrottleRef.current.timer);
-        timestepThrottleRef.current.timer = null;
+      // 언마운트 시점 (라우트 이동 등) 에도 viz 세션 종료 시도.
+      // beforeunload 와 cleanupActiveResources 에서 못 잡은 경로를 보완한다.
+      if (visualizationIdRef.current) {
+        closeVisualizationSession(visualizationIdRef.current, { unloadMode: true });
+        visualizationIdRef.current = null;
       }
     };
-  }, []);
+  }, [closeVisualizationSession]);
 
   // ---------- Stop / Cancel ----------
   const stopWorkflow = useCallback(async () => {
-    // Cancel running job
-    if (workflow.jobId && workflow.jobStatus && !['completed', 'failed', 'cancelled'].includes(workflow.jobStatus)) {
+    // 잡이 cancellable 일 때만 실제 cancel API 호출
+    const cancellable = workflow.jobId
+      && workflow.jobStatus
+      && !['completed', 'failed', 'cancelled'].includes(workflow.jobStatus);
+
+    if (cancellable) {
       try {
-        await apiRequest(`/api/v1/jobs/${workflow.jobId}/cancel`, { method: 'POST' });
+        await apiRequest<{ jobId: string; status: JobStatus; cancelledAt: string }>(
+          `/api/v1/jobs/${workflow.jobId}/cancel`,
+          { method: 'POST' },
+        );
       } catch (err) {
+        // Cancel 이 백엔드까지 도달하지 못했거나 처리되지 않았다.
+        // 로컬 cleanup 을 진행하면 UI 는 cancelled 인데 실제 잡은 살아있게 되어 사용자가 속는다.
+        // → 토스트로 알리고 polling/WS 그대로 유지. 사용자가 다시 시도하거나, 폴링이 자연스럽게 cancelled 를 감지하면 정리됨.
         console.error('Failed to cancel job:', err);
+        const isApi = err instanceof ApiError;
+        const errorTag = isApi
+          ? ` (${err.code}${err.status ? ` · HTTP ${err.status}` : ''})`
+          : '';
+        toast({
+          title: '잡 취소 실패',
+          description: `백엔드에 취소 요청이 도달하지 못했거나 처리되지 않았습니다${errorTag}. 잠시 후 중단 버튼을 다시 눌러주세요.`,
+          variant: 'destructive',
+        });
+        return;
       }
     }
+
+    // Cancel 이 성공했거나 (또는 cancellable 이 아니어서 호출 자체를 안 했거나) → 로컬 자원 정리.
     if (pollIntervalRef.current) {
       clearInterval(pollIntervalRef.current);
       pollIntervalRef.current = null;
@@ -1076,9 +1234,17 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
       wsRef.current.close();
       wsRef.current = null;
     }
-    setWorkflow(prev => ({ ...prev, stage: 'cancelled', currentStep: '사용자에 의해 취소됨' }));
+    // jobStatus 도 'cancelled' 로 즉시 갱신해야 canStopJob 가드가 풀려 중단 버튼들이 사라진다.
+    // simulationStatus 는 명세상 백엔드가 결과 레코드 기준으로 completed/failed 로 재계산하지만
+    // 프론트는 그 시점을 모르므로 stale 인 채로 둔다 (다음 사용자 액션 / 새로고침 시 갱신됨).
+    setWorkflow(prev => ({
+      ...prev,
+      stage: 'cancelled',
+      jobStatus: cancellable ? 'cancelled' : prev.jobStatus,
+      currentStep: '사용자에 의해 취소됨',
+    }));
     setIsLoading(false);
-  }, [workflow.jobId, workflow.jobStatus]);
+  }, [workflow.jobId, workflow.jobStatus, toast]);
 
   // ---------- Poll job status ----------
   const pollJobStatus = useCallback(async (jobId: string) => {
@@ -1177,63 +1343,30 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
     }
   }, [createVisualization]);
 
-  // ---------- Fetch results (terminal-state fallback) ----------
-  const fetchResultsAndVisualize = useCallback(async (simulationId: string) => {
-    try {
-      const data = await apiRequest<{ items: { resultId: string; status: string }[] }>(
-        `/api/v1/simulations/${simulationId}/results`,
-      );
-      const completedResult = data.items?.find(r => r.status === 'completed');
-      if (completedResult) {
-        setWorkflow(prev => ({ ...prev, resultId: completedResult.resultId }));
-        await createVisualization(completedResult.resultId);
-      } else {
-        setWorkflow(prev => ({ ...prev, stage: 'completed', currentStep: '시뮬레이션 완료 (결과 대기 중)' }));
-      }
-    } catch (err: any) {
-      setWorkflow(prev => ({
-        ...prev,
-        stage: 'failed',
-        error: `결과 조회 실패: ${err.message}`,
-      }));
-    }
-  }, [createVisualization]);
-
   // ---------- Start job polling ----------
-  const startJobPolling = useCallback((jobId: string, simulationId: string) => {
+  // 잡 상태와 이벤트만 모니터링. 시각화 자동 생성은 사용자 액션 ([시각화 열기]) 에 위임.
+  const startJobPolling = useCallback((jobId: string, _simulationId: string) => {
     if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
-    visualizationTriggeredRef.current = false;
 
     pollIntervalRef.current = setInterval(async () => {
       const status = await pollJobStatus(jobId);
       await fetchJobEvents(jobId);
 
-      if (!visualizationTriggeredRef.current) {
-        const triggered = await tryTriggerVisualization(simulationId);
-        if (triggered) visualizationTriggeredRef.current = true;
-      }
-
       if (status === 'completed' || status === 'failed' || status === 'cancelled') {
         if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
         pollIntervalRef.current = null;
-        if (status === 'completed' && !visualizationTriggeredRef.current) {
-          await fetchResultsAndVisualize(simulationId);
-        }
         setIsLoading(false);
       }
     }, 3000);
-  }, [pollJobStatus, fetchJobEvents, tryTriggerVisualization, fetchResultsAndVisualize]);
+  }, [pollJobStatus, fetchJobEvents]);
 
-  // ---------- Stable refs for restore useEffect (Phase 4) ----------
-  // restore useEffect 가 startJobPolling/fetchResultsAndVisualize 를 호출할 때
-  // 이 함수들이 재생성될 때마다 effect 가 재실행되면 race + 무한 fetch 발생.
-  // ref 로 mirror 하여 의존성 배열에서 제외.
-  const startJobPollingRef = useRef(startJobPolling);
-  const fetchResultsAndVisualizeRef = useRef(fetchResultsAndVisualize);
+  // ---------- Mirror startJobPolling / tryTriggerVisualization / createVisualization into refs ----------
+  // restore useEffect 와 openResultVisualization 핸들러가 후술 함수를 호출할 수 있게 함수 정의 직후 ref 갱신.
   useEffect(() => {
     startJobPollingRef.current = startJobPolling;
-    fetchResultsAndVisualizeRef.current = fetchResultsAndVisualize;
-  }, [startJobPolling, fetchResultsAndVisualize]);
+    tryTriggerVisualizationRef.current = tryTriggerVisualization;
+    createVisualizationRef.current = createVisualization;
+  }, [startJobPolling, tryTriggerVisualization, createVisualization]);
 
   // ---------- Submit job ----------
   const submitJob = useCallback(async (simulationId: string) => {
@@ -1247,7 +1380,8 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
     try {
       const data = await apiRequest(`/api/v1/simulations/${simulationId}/jobs`, {
         method: 'POST',
-        body: JSON.stringify({ autoVisualization: true }),
+        // 시각화는 사용자가 명시적으로 [시각화 열기] 를 눌러야 생성. 백엔드 자동 viz 도 비활성.
+        body: JSON.stringify({ autoVisualization: false }),
       });
 
       const newWarnings = extractWarnings(data);
@@ -1375,43 +1509,6 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
     };
   }, [workflow.visualizationId, workflow.visualizationStatus, connectVisualizationWS]);
 
-  // ---------- Control visualization ----------
-  const controlVisualization = useCallback(async (params: {
-    field?: string;
-    colormap?: string;
-    viewAngle?: string;
-    timestep?: number;
-  }) => {
-    if (!workflow.visualizationId) return;
-    try {
-      // 명세상 응답: { visualizationId, status, updated: { field, colormap, viewAngle, timestep } }
-      // status / updated 를 workflow 와 select / slider 로컬 state 에 반영해 서버가 정규화한 값을 따라간다.
-      const data = await apiRequest<{
-        visualizationId: string;
-        status: VisualizationStatus;
-        updated?: { field?: string; colormap?: string; viewAngle?: string; timestep?: number };
-      }>(`/api/v1/visualizations/${workflow.visualizationId}`, {
-        method: 'PATCH',
-        body: JSON.stringify(params),
-      });
-
-      if (data?.status) {
-        setWorkflow(prev => ({ ...prev, visualizationStatus: data.status }));
-      }
-      const updated = data?.updated;
-      if (updated) {
-        if (typeof updated.field === 'string') setVizField(updated.field);
-        if (typeof updated.colormap === 'string') setVizColormap(updated.colormap);
-        if (typeof updated.timestep === 'number') {
-          const ts = updated.timestep;
-          setWorkflow(prev => ({ ...prev, currentTimestep: ts }));
-        }
-      }
-    } catch (err) {
-      console.error('Visualization control error:', err);
-    }
-  }, [workflow.visualizationId]);
-
   // ---------- Sync visualization metadata from server ----------
   // 명세상 GET /api/v1/visualizations/{id} 가 호출 시점에 Trame 에서 메타데이터를 다시 읽어 DB 갱신 후 응답한다.
   // POST /visualizations 응답에는 fieldsAvailable / totalTimesteps / currentTimestep 가 없으므로 이 GET 이 단일 진실원천.
@@ -1470,43 +1567,6 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
       }
     };
   }, [workflow.visualizationId, workflow.visualizationStatus, syncVisualizationFromServer]);
-
-  // ---------- Throttled timestep handler (leading + trailing) ----------
-  // 슬라이더 드래그 중 매 픽셀 PATCH 가 발사되면 backend → Trame 큐가 어긋나고
-  // iframe 내부 인터랙티브 트래픽과도 충돌. 150ms throttle 로 부하를 잘라낸다.
-  const handleTimestepChange = useCallback((ts: number) => {
-    setVizTimestep(ts);
-
-    const state = timestepThrottleRef.current;
-    state.pendingValue = ts;
-
-    const interval = 150;
-    const now = Date.now();
-    const elapsed = now - state.lastFire;
-
-    if (elapsed >= interval) {
-      // leading: 즉시 발사
-      state.lastFire = now;
-      const value = state.pendingValue;
-      state.pendingValue = null;
-      controlVisualization({ timestep: value });
-      if (state.timer) {
-        clearTimeout(state.timer);
-        state.timer = null;
-      }
-    } else if (!state.timer) {
-      // trailing: 마지막 값 1회 발사
-      state.timer = setTimeout(() => {
-        state.timer = null;
-        const value = state.pendingValue;
-        if (value !== null) {
-          state.lastFire = Date.now();
-          state.pendingValue = null;
-          controlVisualization({ timestep: value });
-        }
-      }, interval - elapsed);
-    }
-  }, [controlVisualization]);
 
   // ---------- Main workflow: send message ----------
   const sendMessage = async (messageContent?: string) => {
@@ -1583,11 +1643,15 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
           isExecutable: simDetail.isExecutable,
           missingFields: simDetail.missingFields || [],
           warnings: simWarnings.length > 0 ? simWarnings : prev.warnings,
+          // 채팅으로 파라미터가 바뀌면 input preview 캐시 무효화 → useEffect 가 재 fetch
+          inputFileContent: null,
           stage: simDetail.isExecutable ? 'draft' : 'chatting',
           currentStep: simDetail.isExecutable
             ? '파라미터가 준비되었습니다. 검토 후 시뮬레이션 시작 버튼을 눌러주세요.'
             : formatMissingFieldReviewMessage(simDetail.missingFields || []),
         }));
+        // 편집 중이었다면 해제 → editableParams sync useEffect 가 새 값을 반영
+        setIsEditing(false);
       }
 
       setIsLoading(false);
@@ -1788,6 +1852,80 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
     && workflow.stage === 'draft'
     && (workflow.isExecutable || (needsLlmValidationReview && displayMissingFields.length === 0));
 
+  // ---------- Action toolbar derived state ----------
+  // 채팅 입력 위 액션 바에 노출할 버튼들의 표시 조건. 책임을 작게 쪼개 단일 버튼 과부하를 피한다.
+  const canStopJob = !!workflow.jobId
+    && !!workflow.jobStatus
+    && !['completed', 'failed', 'cancelled'].includes(workflow.jobStatus);
+  const canCloseViz = !!workflow.visualizationId
+    && workflow.visualizationStatus !== 'failed'
+    && workflow.visualizationStatus !== 'closed';
+  // viz 가 아직 안 떠 있고 결과가 산출됐을 가능성이 있는 시뮬레이션 (running / completed) 일 때 노출.
+  // 잡 polling 이 stage 는 갱신하지만 simulationStatus 는 백엔드 fetch 시점에만 갱신되어 stale 가능.
+  // running/completed 외에 cancelled 도 포함 — 명세상 cancel 시 부분 결과가 있으면 result.status='completed' 로
+  // 잡혀 viz 를 열 수 있다.
+  const canOpenViz = !!workflow.simulationId
+    && !workflow.viewerUrl
+    && (workflow.stage === 'running' || workflow.stage === 'completed' || workflow.stage === 'cancelled'
+        || workflow.simulationStatus === 'running' || workflow.simulationStatus === 'completed');
+
+  // ---------- Action toolbar handlers ----------
+  // 활성 viz 닫기: 서버 DELETE + 로컬 state 정리. WS effect 가 cleanup 자동 발동.
+  const closeCurrentVisualization = useCallback(() => {
+    const vizId = visualizationIdRef.current;
+    if (!vizId) return;
+    closeVisualizationSession(vizId);
+    visualizationIdRef.current = null;
+    visualizationTriggeredRef.current = false;
+    setWorkflow(prev => ({
+      ...prev,
+      visualizationId: null,
+      visualizationStatus: null,
+      viewerUrl: null,
+      websocketUrl: null,
+    }));
+  }, [closeVisualizationSession]);
+
+  // 가장 최근 완료 결과로 viz 열기. tryTriggerVisualization 이 알아서 결과 조회 + 생성을 처리.
+  const openLatestResultVisualization = useCallback(async () => {
+    if (!workflow.simulationId) return;
+    // 기존 viz 가 있으면 먼저 닫는다 (자원 누수 방지)
+    if (visualizationIdRef.current) {
+      closeVisualizationSession(visualizationIdRef.current);
+      visualizationIdRef.current = null;
+    }
+    // 가드 리셋 → tryTriggerVisualization 통과 가능
+    visualizationTriggeredRef.current = false;
+    setWorkflow(prev => ({
+      ...prev,
+      visualizationId: null,
+      visualizationStatus: null,
+      viewerUrl: null,
+      websocketUrl: null,
+    }));
+    await tryTriggerVisualizationRef.current?.(workflow.simulationId);
+  }, [workflow.simulationId, closeVisualizationSession]);
+
+  // 동기화: 같은 result 에 대해 현재 viz 세션을 닫고 새 viz 세션을 즉시 연다.
+  // Trame 세션 상태가 어긋났거나 stale 한 메타데이터를 강제로 초기화하고 싶을 때 사용.
+  const resyncVisualization = useCallback(async () => {
+    const resultId = workflow.resultId;
+    if (!resultId) return;
+    if (visualizationIdRef.current) {
+      closeVisualizationSession(visualizationIdRef.current);
+      visualizationIdRef.current = null;
+    }
+    visualizationTriggeredRef.current = true;
+    setWorkflow(prev => ({
+      ...prev,
+      visualizationId: null,
+      visualizationStatus: null,
+      viewerUrl: null,
+      websocketUrl: null,
+    }));
+    await createVisualizationRef.current?.(resultId);
+  }, [workflow.resultId, closeVisualizationSession]);
+
   // ---------- Render ----------
   return (
     <div className="container py-4 md:py-8 px-4 max-w-7xl">
@@ -1807,11 +1945,18 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
       <div className="flex flex-col gap-4 md:gap-6 lg:grid lg:grid-cols-4">
         {/* Sidebar */}
         <div className="relative z-20 lg:col-span-1 space-y-3 md:space-y-4">
-          <SessionListCard
+          <WorkspaceTabsCard
             currentSessionId={workflow.chatSessionId}
-            onSelect={handleSelectSession}
-            onNew={handleNewSession}
-            refreshKey={sessionListRefreshKey}
+            onSelectSession={handleSelectSession}
+            onNewSession={handleNewSession}
+            sessionRefreshKey={sessionListRefreshKey}
+            currentSimulationId={workflow.simulationId}
+            onSelectSimulation={handleSelectSimulation}
+            simulationRefreshKey={simulationListRefreshKey}
+            currentSimulationTitle={workflow.simulationTitle}
+            jobResultRefreshKey={jobResultRefreshKey}
+            onCancelJob={cancelJobById}
+            onSelectResult={openResultVisualization}
           />
           <Card>
             <CardHeader>
@@ -2346,14 +2491,9 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
           {isWorkflowActive && (
             <Card>
               <CardContent className="py-3 md:py-4">
-                <div className="flex items-center justify-between mb-3">
+                {/* 워크플로우 진행 카드는 상태 표시 전용. 중단 등 액션은 채팅 입력 액션 툴바와 viz 카드 헤더 (canStopJob 가드) 에서 처리. */}
+                <div className="mb-3">
                   <span className="text-xs md:text-sm font-medium">{workflow.currentStep}</span>
-                  {isLoading && (
-                    <Button variant="ghost" size="sm" onClick={stopWorkflow} className="h-8">
-                      <StopCircle className="h-3 w-3 md:h-4 md:w-4 mr-1" />
-                      중단
-                    </Button>
-                  )}
                 </div>
 
                 {/* Stage stepper */}
@@ -2454,39 +2594,34 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
                   <span className="sm:hidden">시뮬레이션 결과</span>
                 </CardTitle>
                 <div className="flex items-center gap-1.5 md:gap-2 w-full sm:w-auto">
-                  {workflow.fieldsAvailable.length > 0 && (
-                    <div className="flex items-center gap-1">
-                      <Layers className="h-3 w-3 text-muted-foreground hidden sm:block" />
-                      <select
-                        value={vizField}
-                        onChange={(e) => {
-                          setVizField(e.target.value);
-                          controlVisualization({ field: e.target.value });
-                        }}
-                        className="text-[10px] md:text-xs border rounded px-2 py-1.5 md:py-1 bg-background flex-1 sm:flex-none min-h-[32px] md:min-h-0"
-                      >
-                        {workflow.fieldsAvailable.map(f => (
-                          <option key={f} value={f}>{f}</option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-                  <div className="flex items-center gap-1">
-                    <Palette className="h-3 w-3 text-muted-foreground hidden sm:block" />
-                    <select
-                      value={vizColormap}
-                      onChange={(e) => {
-                        setVizColormap(e.target.value);
-                        controlVisualization({ colormap: e.target.value });
-                      }}
-                      className="text-[10px] md:text-xs border rounded px-2 py-1.5 md:py-1 bg-background flex-1 sm:flex-none min-h-[32px] md:min-h-0"
+                  {/* 시각화 도중 잡이 아직 살아 있으면 즉시 중단할 수 있게 노출 */}
+                  {workflow.jobId
+                    && workflow.jobStatus
+                    && !['completed', 'failed', 'cancelled'].includes(workflow.jobStatus) && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-8 md:h-7 px-2 flex-shrink-0 text-red-500 hover:text-red-600 hover:bg-red-500/10"
+                      onClick={stopWorkflow}
+                      title="시뮬레이션 중단"
                     >
-                      <option value="coolwarm">Coolwarm</option>
-                      <option value="viridis">Viridis</option>
-                      <option value="jet">Jet</option>
-                      <option value="grayscale">Grayscale</option>
-                    </select>
-                  </div>
+                      <StopCircle className="h-3 w-3 md:h-4 md:w-4 mr-1" />
+                      <span className="text-[10px] md:text-xs">중단</span>
+                    </Button>
+                  )}
+                  {/* 동기화: 현재 viz 세션을 닫고 같은 result 로 새 viz 세션을 연다 */}
+                  {workflow.resultId && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-8 md:h-7 px-2 flex-shrink-0"
+                      onClick={resyncVisualization}
+                      title="시각화 동기화 (현재 세션 종료 후 재생성)"
+                    >
+                      <RotateCcw className="h-3 w-3 md:h-4 md:w-4 mr-1" />
+                      <span className="text-[10px] md:text-xs">동기화</span>
+                    </Button>
+                  )}
                   <Button
                     variant="ghost"
                     size="icon"
@@ -2513,34 +2648,13 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
                     </div>
                   </div>
                 )}
-                {/* Timestep slider */}
-                {workflow.totalTimesteps > 0 && (
-                  <div className="px-3 md:px-4 py-2 border-t space-y-1">
-                    <div className="flex items-center gap-2 md:gap-3">
-                      <Clock className="h-3 w-3 md:h-4 md:w-4 text-muted-foreground flex-shrink-0" />
-                      <input
-                        type="range"
-                        min={0}
-                        max={workflow.totalTimesteps}
-                        value={vizTimestep}
-                        onChange={(e) => {
-                          const ts = parseInt(e.target.value);
-                          handleTimestepChange(ts);
-                        }}
-                        className="flex-1 h-8 md:h-auto"
-                      />
-                      <span className="text-[10px] md:text-xs text-muted-foreground w-16 md:w-20 text-right flex-shrink-0">
-                        {vizTimestep} / {workflow.totalTimesteps}
-                      </span>
-                    </div>
-                  </div>
-                )}
               </CardContent>
             </Card>
           )}
 
           {/* Chat / Input area */}
-          <Card className={`flex min-h-0 flex-col ${showVisualization ? 'h-[250px] md:h-[250px]' : 'h-[400px] md:h-[500px]'}`}>
+          {/* 시각화 중에도 채팅 영역을 충분히 확보. 이전엔 250px 로 줄어들어 메시지 확인이 어려웠다. */}
+          <Card className={`flex min-h-0 flex-col ${showVisualization ? 'h-[420px] md:h-[480px]' : 'h-[400px] md:h-[500px]'}`}>
             <CardHeader className="border-b py-2 md:py-3">
               <CardTitle className="text-xs md:text-sm flex items-center gap-2">
                 <Bot className="h-3 w-3 md:h-4 md:w-4 text-primary" />
@@ -2712,6 +2826,46 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
 
               {/* Input area */}
               <div className="border-t p-2 md:p-3">
+                {/* Action toolbar — 책임별로 분리된 버튼들. 조건 충족 시에만 노출. */}
+                {(canStopJob || canOpenViz || canCloseViz) && (
+                  <div className="flex flex-wrap gap-1.5 mb-2">
+                    {canStopJob && (
+                      <Button
+                        onClick={stopWorkflow}
+                        variant="destructive"
+                        size="sm"
+                        className="h-8 text-[11px] md:text-xs"
+                      >
+                        <StopCircle className="h-3.5 w-3.5 mr-1" />
+                        시뮬레이션 중단
+                      </Button>
+                    )}
+                    {canOpenViz && (
+                      <Button
+                        onClick={openLatestResultVisualization}
+                        variant="default"
+                        size="sm"
+                        className="h-8 text-[11px] md:text-xs"
+                      >
+                        <Eye className="h-3.5 w-3.5 mr-1" />
+                        시각화 열기
+                      </Button>
+                    )}
+                    {canCloseViz && (
+                      <Button
+                        onClick={closeCurrentVisualization}
+                        variant="outline"
+                        size="sm"
+                        className="h-8 text-[11px] md:text-xs"
+                      >
+                        <EyeOff className="h-3.5 w-3.5 mr-1" />
+                        시각화 종료
+                      </Button>
+                    )}
+                  </div>
+                )}
+
+                {/* Send only — 채팅 보내기 단일 책임 */}
                 <div className="flex gap-2 items-end">
                   <Textarea
                     ref={textareaRef}
@@ -2722,25 +2876,17 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
                     className="min-h-[100px] md:min-h-[120px] resize-none text-xs md:text-sm"
                     disabled={isLoading}
                   />
-                  {isLoading ? (
-                    <Button
-                      onClick={stopWorkflow}
-                      variant="destructive"
-                      size="icon"
-                      className="h-10 w-10 flex-shrink-0"
-                    >
-                      <StopCircle className="h-5 w-5 md:h-5 md:w-5" />
-                    </Button>
-                  ) : (
-                    <Button
-                      onClick={() => sendMessage()}
-                      disabled={!input.trim()}
-                      size="icon"
-                      className="h-10 w-10 flex-shrink-0"
-                    >
-                      <Play className="h-5 w-5 md:h-5 md:w-5" />
-                    </Button>
-                  )}
+                  <Button
+                    onClick={() => sendMessage()}
+                    disabled={!input.trim() || isLoading}
+                    size="icon"
+                    className="h-10 w-10 flex-shrink-0"
+                    title="메시지 전송"
+                  >
+                    {isLoading
+                      ? <Loader2 className="h-5 w-5 animate-spin" />
+                      : <Send className="h-5 w-5" />}
+                  </Button>
                 </div>
                 <p className="text-[9px] md:text-[10px] text-muted-foreground mt-1.5 text-center">
                   LLM + Lab Cluster PFM + ParaView Trame
