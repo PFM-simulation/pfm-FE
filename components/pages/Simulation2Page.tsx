@@ -881,8 +881,8 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
         }));
 
         // 5) Status-based actions
-        // 사용자 요구: 'running' 시뮬은 모니터링/시각화를 자동 이어서 보여준다.
-        // 그 외 상태(draft/ready/queued/completed/failed)는 정보만 채우고 액션 없음.
+        // 'running' 시뮬은 잡 polling 만 재개해 진행 상태/이벤트를 따라간다.
+        // 시각화는 사용자가 [시각화 열기] 를 명시적으로 누를 때만 생성.
         if (sim.status === 'running') {
           try {
             const { items: jobs } = await listSimulationJobs(sim.simulationId);
@@ -894,10 +894,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
                 jobId: activeJob.jobId,
                 jobStatus: activeJob.status,
               }));
-              // 결과가 이미 산출되어 있으면 viz 즉시 생성, 아니면 폴링이 다음 틱에 잡음.
-              await tryTriggerVisualizationRef.current?.(sim.simulationId);
-              if (cancelled) return;
-              // 진행 모니터링 재개 (잡 polling + viz auto-trigger)
+              // 잡 상태 모니터링만 재개. 자동 viz 생성 없음.
               startJobPollingRef.current?.(activeJob.jobId, sim.simulationId);
             }
           } catch (jobErr) {
@@ -1335,52 +1332,22 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
     }
   }, [createVisualization]);
 
-  // ---------- Fetch results (terminal-state fallback) ----------
-  const fetchResultsAndVisualize = useCallback(async (simulationId: string) => {
-    try {
-      const data = await apiRequest<{ items: { resultId: string; status: string }[] }>(
-        `/api/v1/simulations/${simulationId}/results`,
-      );
-      const completedResult = data.items?.find(r => r.status === 'completed');
-      if (completedResult) {
-        setWorkflow(prev => ({ ...prev, resultId: completedResult.resultId }));
-        await createVisualization(completedResult.resultId);
-      } else {
-        setWorkflow(prev => ({ ...prev, stage: 'completed', currentStep: '시뮬레이션 완료 (결과 대기 중)' }));
-      }
-    } catch (err: any) {
-      setWorkflow(prev => ({
-        ...prev,
-        stage: 'failed',
-        error: `결과 조회 실패: ${err.message}`,
-      }));
-    }
-  }, [createVisualization]);
-
   // ---------- Start job polling ----------
-  const startJobPolling = useCallback((jobId: string, simulationId: string) => {
+  // 잡 상태와 이벤트만 모니터링. 시각화 자동 생성은 사용자 액션 ([시각화 열기]) 에 위임.
+  const startJobPolling = useCallback((jobId: string, _simulationId: string) => {
     if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
-    visualizationTriggeredRef.current = false;
 
     pollIntervalRef.current = setInterval(async () => {
       const status = await pollJobStatus(jobId);
       await fetchJobEvents(jobId);
 
-      if (!visualizationTriggeredRef.current) {
-        const triggered = await tryTriggerVisualization(simulationId);
-        if (triggered) visualizationTriggeredRef.current = true;
-      }
-
       if (status === 'completed' || status === 'failed' || status === 'cancelled') {
         if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
         pollIntervalRef.current = null;
-        if (status === 'completed' && !visualizationTriggeredRef.current) {
-          await fetchResultsAndVisualize(simulationId);
-        }
         setIsLoading(false);
       }
     }, 3000);
-  }, [pollJobStatus, fetchJobEvents, tryTriggerVisualization, fetchResultsAndVisualize]);
+  }, [pollJobStatus, fetchJobEvents]);
 
   // ---------- Mirror startJobPolling / tryTriggerVisualization / createVisualization into refs ----------
   // restore useEffect 와 openResultVisualization 핸들러가 후술 함수를 호출할 수 있게 함수 정의 직후 ref 갱신.
@@ -1402,7 +1369,8 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
     try {
       const data = await apiRequest(`/api/v1/simulations/${simulationId}/jobs`, {
         method: 'POST',
-        body: JSON.stringify({ autoVisualization: true }),
+        // 시각화는 사용자가 명시적으로 [시각화 열기] 를 눌러야 생성. 백엔드 자동 viz 도 비활성.
+        body: JSON.stringify({ autoVisualization: false }),
       });
 
       const newWarnings = extractWarnings(data);
@@ -1882,9 +1850,12 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
     && workflow.visualizationStatus !== 'failed'
     && workflow.visualizationStatus !== 'closed';
   // viz 가 아직 안 떠 있고 결과가 산출됐을 가능성이 있는 시뮬레이션 (running / completed) 일 때 노출.
+  // 잡 polling 이 stage 는 갱신하지만 simulationStatus 는 백엔드 fetch 시점에만 갱신되어 stale 가능.
+  // running/completed 둘 다 결과가 산출됐을 가능성이 있는 단계라 viz 열기 허용.
   const canOpenViz = !!workflow.simulationId
     && !workflow.viewerUrl
-    && (workflow.simulationStatus === 'running' || workflow.simulationStatus === 'completed');
+    && (workflow.stage === 'running' || workflow.stage === 'completed'
+        || workflow.simulationStatus === 'running' || workflow.simulationStatus === 'completed');
 
   // ---------- Action toolbar handlers ----------
   // 활성 viz 닫기: 서버 DELETE + 로컬 state 정리. WS effect 가 cleanup 자동 발동.
