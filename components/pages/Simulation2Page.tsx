@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
   Send, Bot, User, Loader2, Sparkles, Cpu, StopCircle,
-  CheckCircle2, Circle, Play, Eye, AlertCircle, Maximize2, Minimize2,
+  CheckCircle2, Circle, Play, Eye, EyeOff, AlertCircle, Maximize2, Minimize2,
   FileText, Copy, ChevronDown, ChevronUp,
   Pencil, Download, Plus, Trash2, HelpCircle
 } from 'lucide-react';
@@ -1849,6 +1849,56 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
     && workflow.stage === 'draft'
     && (workflow.isExecutable || (needsLlmValidationReview && displayMissingFields.length === 0));
 
+  // ---------- Action toolbar derived state ----------
+  // 채팅 입력 위 액션 바에 노출할 버튼들의 표시 조건. 책임을 작게 쪼개 단일 버튼 과부하를 피한다.
+  const canStopJob = !!workflow.jobId
+    && !!workflow.jobStatus
+    && !['completed', 'failed', 'cancelled'].includes(workflow.jobStatus);
+  const canCloseViz = !!workflow.visualizationId
+    && workflow.visualizationStatus !== 'failed'
+    && workflow.visualizationStatus !== 'closed';
+  // viz 가 아직 안 떠 있고 결과가 산출됐을 가능성이 있는 시뮬레이션 (running / completed) 일 때 노출.
+  const canOpenViz = !!workflow.simulationId
+    && !workflow.viewerUrl
+    && (workflow.simulationStatus === 'running' || workflow.simulationStatus === 'completed');
+
+  // ---------- Action toolbar handlers ----------
+  // 활성 viz 닫기: 서버 DELETE + 로컬 state 정리. WS effect 가 cleanup 자동 발동.
+  const closeCurrentVisualization = useCallback(() => {
+    const vizId = visualizationIdRef.current;
+    if (!vizId) return;
+    closeVisualizationSession(vizId);
+    visualizationIdRef.current = null;
+    visualizationTriggeredRef.current = false;
+    setWorkflow(prev => ({
+      ...prev,
+      visualizationId: null,
+      visualizationStatus: null,
+      viewerUrl: null,
+      websocketUrl: null,
+    }));
+  }, [closeVisualizationSession]);
+
+  // 가장 최근 완료 결과로 viz 열기. tryTriggerVisualization 이 알아서 결과 조회 + 생성을 처리.
+  const openLatestResultVisualization = useCallback(async () => {
+    if (!workflow.simulationId) return;
+    // 기존 viz 가 있으면 먼저 닫는다 (자원 누수 방지)
+    if (visualizationIdRef.current) {
+      closeVisualizationSession(visualizationIdRef.current);
+      visualizationIdRef.current = null;
+    }
+    // 가드 리셋 → tryTriggerVisualization 통과 가능
+    visualizationTriggeredRef.current = false;
+    setWorkflow(prev => ({
+      ...prev,
+      visualizationId: null,
+      visualizationStatus: null,
+      viewerUrl: null,
+      websocketUrl: null,
+    }));
+    await tryTriggerVisualizationRef.current?.(workflow.simulationId);
+  }, [workflow.simulationId, closeVisualizationSession]);
+
   // ---------- Render ----------
   return (
     <div className="container py-4 md:py-8 px-4 max-w-7xl">
@@ -2741,6 +2791,46 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
 
               {/* Input area */}
               <div className="border-t p-2 md:p-3">
+                {/* Action toolbar — 책임별로 분리된 버튼들. 조건 충족 시에만 노출. */}
+                {(canStopJob || canOpenViz || canCloseViz) && (
+                  <div className="flex flex-wrap gap-1.5 mb-2">
+                    {canStopJob && (
+                      <Button
+                        onClick={stopWorkflow}
+                        variant="destructive"
+                        size="sm"
+                        className="h-8 text-[11px] md:text-xs"
+                      >
+                        <StopCircle className="h-3.5 w-3.5 mr-1" />
+                        시뮬레이션 중단
+                      </Button>
+                    )}
+                    {canOpenViz && (
+                      <Button
+                        onClick={openLatestResultVisualization}
+                        variant="default"
+                        size="sm"
+                        className="h-8 text-[11px] md:text-xs"
+                      >
+                        <Eye className="h-3.5 w-3.5 mr-1" />
+                        시각화 열기
+                      </Button>
+                    )}
+                    {canCloseViz && (
+                      <Button
+                        onClick={closeCurrentVisualization}
+                        variant="outline"
+                        size="sm"
+                        className="h-8 text-[11px] md:text-xs"
+                      >
+                        <EyeOff className="h-3.5 w-3.5 mr-1" />
+                        시각화 종료
+                      </Button>
+                    )}
+                  </div>
+                )}
+
+                {/* Send only — 채팅 보내기 단일 책임 */}
                 <div className="flex gap-2 items-end">
                   <Textarea
                     ref={textareaRef}
@@ -2751,25 +2841,17 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
                     className="min-h-[100px] md:min-h-[120px] resize-none text-xs md:text-sm"
                     disabled={isLoading}
                   />
-                  {isLoading ? (
-                    <Button
-                      onClick={stopWorkflow}
-                      variant="destructive"
-                      size="icon"
-                      className="h-10 w-10 flex-shrink-0"
-                    >
-                      <StopCircle className="h-5 w-5 md:h-5 md:w-5" />
-                    </Button>
-                  ) : (
-                    <Button
-                      onClick={() => sendMessage()}
-                      disabled={!input.trim()}
-                      size="icon"
-                      className="h-10 w-10 flex-shrink-0"
-                    >
-                      <Play className="h-5 w-5 md:h-5 md:w-5" />
-                    </Button>
-                  )}
+                  <Button
+                    onClick={() => sendMessage()}
+                    disabled={!input.trim() || isLoading}
+                    size="icon"
+                    className="h-10 w-10 flex-shrink-0"
+                    title="메시지 전송"
+                  >
+                    {isLoading
+                      ? <Loader2 className="h-5 w-5 animate-spin" />
+                      : <Send className="h-5 w-5" />}
+                  </Button>
                 </div>
                 <p className="text-[9px] md:text-[10px] text-muted-foreground mt-1.5 text-center">
                   LLM + Lab Cluster PFM + ParaView Trame
