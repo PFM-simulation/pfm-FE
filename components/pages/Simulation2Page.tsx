@@ -2508,14 +2508,9 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
           {isWorkflowActive && (
             <Card>
               <CardContent className="py-3 md:py-4">
-                <div className="flex items-center justify-between mb-3">
+                {/* 워크플로우 진행 카드는 상태 표시 전용. 중단 등 액션은 채팅 입력 액션 툴바와 viz 카드 헤더 (canStopJob 가드) 에서 처리. */}
+                <div className="mb-3">
                   <span className="text-xs md:text-sm font-medium">{workflow.currentStep}</span>
-                  {isLoading && (
-                    <Button variant="ghost" size="sm" onClick={stopWorkflow} className="h-8">
-                      <StopCircle className="h-3 w-3 md:h-4 md:w-4 mr-1" />
-                      중단
-                    </Button>
-                  )}
                 </div>
 
                 {/* Stage stepper */}
