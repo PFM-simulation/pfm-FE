@@ -870,8 +870,12 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
           events: [],
         }));
 
-        // 5) Status-based follow-up actions
+        // 5) Status-based informational state (no auto actions)
+        // 세션을 단순히 열었을 때 임의로 폴링을 시작하거나 새 시각화를 생성하지 않는다.
+        // 진행 중 잡 모니터링, 완료 결과 시각화 재생성은 사용자가 명시적으로 요청해야 한다.
         if (sim.status === 'queued' || sim.status === 'running') {
+          // 활성 잡 ID 만 채워 둔다 (사이드바 잡 리스트와 중단 버튼 노출 조건에 필요).
+          // 폴링 루프는 시작하지 않는다.
           try {
             const { items: jobs } = await listSimulationJobs(sim.simulationId);
             if (cancelled) return;
@@ -882,14 +886,10 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
                 jobId: activeJob.jobId,
                 jobStatus: activeJob.status,
               }));
-              startJobPollingRef.current(activeJob.jobId, sim.simulationId);
             }
           } catch (jobErr) {
             console.warn('[restore] failed to fetch jobs', jobErr);
           }
-        } else if (sim.status === 'completed') {
-          await fetchResultsAndVisualizeRef.current(sim.simulationId);
-          if (cancelled) return;
         } else if (sim.status === 'failed') {
           setWorkflow(prev => ({
             ...prev,
@@ -898,7 +898,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
             currentStep: STATUS_LABELS.failed,
           }));
         }
-        // 'draft' / 'ready' → no further action; user edits or submits
+        // 'draft' / 'ready' / 'completed' → no further action; user edits or submits
       } catch (err: unknown) {
         if (cancelled) return;
         const msg =
@@ -1259,17 +1259,6 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
       }
     }, 3000);
   }, [pollJobStatus, fetchJobEvents, tryTriggerVisualization, fetchResultsAndVisualize]);
-
-  // ---------- Stable refs for restore useEffect (Phase 4) ----------
-  // restore useEffect 가 startJobPolling/fetchResultsAndVisualize 를 호출할 때
-  // 이 함수들이 재생성될 때마다 effect 가 재실행되면 race + 무한 fetch 발생.
-  // ref 로 mirror 하여 의존성 배열에서 제외.
-  const startJobPollingRef = useRef(startJobPolling);
-  const fetchResultsAndVisualizeRef = useRef(fetchResultsAndVisualize);
-  useEffect(() => {
-    startJobPollingRef.current = startJobPolling;
-    fetchResultsAndVisualizeRef.current = fetchResultsAndVisualize;
-  }, [startJobPolling, fetchResultsAndVisualize]);
 
   // ---------- Submit job ----------
   const submitJob = useCallback(async (simulationId: string) => {
