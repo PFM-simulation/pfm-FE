@@ -175,7 +175,8 @@ export function JobResultListCard({
             {jobs?.map((j) => {
               const meta = JOB_STATUS_META[j.status];
               const StatusIcon = meta.Icon;
-              const animateIcon = j.status === 'running' || j.status === 'pending';
+              // submitted/pending 은 정적 Clock, running 만 회전 → 시각적 구별
+              const animateIcon = j.status === 'running';
               return (
                 <div
                   key={j.jobId}

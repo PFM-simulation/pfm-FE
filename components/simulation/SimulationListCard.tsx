@@ -122,7 +122,8 @@ export function SimulationListCard({
         const isActive = s.simulationId === currentSimulationId;
         const meta = STATUS_META[s.status];
         const StatusIcon = meta.Icon;
-        const animateIcon = s.status === 'running' || s.status === 'queued';
+        // queued 는 정적 Clock, running 만 회전 → 두 상태를 시각적으로 구별
+        const animateIcon = s.status === 'running';
         return (
           <button
             key={s.simulationId}
