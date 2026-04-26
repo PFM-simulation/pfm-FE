@@ -14,6 +14,8 @@ import {
   Loader,
   CheckCircle2,
   XCircle,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import {
   listSimulations,
@@ -52,6 +54,7 @@ export function SimulationListCard({
   const [items, setItems] = useState<SimulationSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [expanded, setExpanded] = useState(false);
 
   const fetchItems = useCallback(async () => {
     setLoading(true);
@@ -72,7 +75,9 @@ export function SimulationListCard({
     fetchItems();
   }, [fetchItems, refreshKey]);
 
-  const visible = (items ?? []).slice(0, MAX_VISIBLE);
+  const allItems = items ?? [];
+  const hasMore = allItems.length > MAX_VISIBLE;
+  const visible = expanded ? allItems : allItems.slice(0, MAX_VISIBLE);
 
   const refreshButton = (
     <Button
@@ -149,10 +154,25 @@ export function SimulationListCard({
         );
       })}
 
-      {items && items.length > MAX_VISIBLE && (
-        <p className="text-[10px] text-muted-foreground text-center pt-1">
-          +{items.length - MAX_VISIBLE}개 더 있음
-        </p>
+      {hasMore && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="w-full h-7 text-[10px] text-muted-foreground hover:text-foreground"
+          onClick={() => setExpanded((v) => !v)}
+        >
+          {expanded ? (
+            <>
+              <ChevronUp className="h-3 w-3 mr-1" />
+              접기
+            </>
+          ) : (
+            <>
+              <ChevronDown className="h-3 w-3 mr-1" />
+              +{allItems.length - MAX_VISIBLE}개 더보기
+            </>
+          )}
+        </Button>
       )}
     </div>
   );

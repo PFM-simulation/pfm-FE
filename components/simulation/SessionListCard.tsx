@@ -4,7 +4,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Loader2, Plus, RotateCcw, MessageSquare, AlertCircle } from 'lucide-react';
+import { Loader2, Plus, RotateCcw, MessageSquare, AlertCircle, ChevronDown, ChevronUp } from 'lucide-react';
 import {
   listChatSessions,
   type ChatSessionSummary,
@@ -34,6 +34,7 @@ export function SessionListCard({
   const [sessions, setSessions] = useState<ChatSessionSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [expanded, setExpanded] = useState(false);
 
   const fetchSessions = useCallback(async () => {
     setLoading(true);
@@ -54,7 +55,9 @@ export function SessionListCard({
     fetchSessions();
   }, [fetchSessions, refreshKey]);
 
-  const visible = (sessions ?? []).slice(0, MAX_VISIBLE);
+  const allSessions = sessions ?? [];
+  const hasMore = allSessions.length > MAX_VISIBLE;
+  const visible = expanded ? allSessions : allSessions.slice(0, MAX_VISIBLE);
 
   const actionButtons = (
     <div className="flex items-center gap-1">
@@ -139,10 +142,25 @@ export function SessionListCard({
         );
       })}
 
-      {sessions && sessions.length > MAX_VISIBLE && (
-        <p className="text-[10px] text-muted-foreground text-center pt-1">
-          +{sessions.length - MAX_VISIBLE}개 더 있음
-        </p>
+      {hasMore && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="w-full h-7 text-[10px] text-muted-foreground hover:text-foreground"
+          onClick={() => setExpanded((v) => !v)}
+        >
+          {expanded ? (
+            <>
+              <ChevronUp className="h-3 w-3 mr-1" />
+              접기
+            </>
+          ) : (
+            <>
+              <ChevronDown className="h-3 w-3 mr-1" />
+              +{allSessions.length - MAX_VISIBLE}개 더보기
+            </>
+          )}
+        </Button>
       )}
     </div>
   );

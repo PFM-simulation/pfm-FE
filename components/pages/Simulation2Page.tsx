@@ -1764,6 +1764,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
             currentSimulationId={workflow.simulationId}
             onSelectSimulation={handleSelectSimulation}
             simulationRefreshKey={simulationListRefreshKey}
+            currentSimulationTitle={workflow.simulationTitle}
             jobResultRefreshKey={jobResultRefreshKey}
             onCancelJob={cancelJobById}
           />

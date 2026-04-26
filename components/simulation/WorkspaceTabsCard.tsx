@@ -22,6 +22,7 @@ interface WorkspaceTabsCardProps {
   onSelectSimulation: (sim: SimulationSummary) => void;
   simulationRefreshKey?: number;
   // jobs / results
+  currentSimulationTitle?: string | null;
   jobResultRefreshKey?: number;
   onCancelJob?: (jobId: string) => void;
 }
@@ -36,6 +37,7 @@ export function WorkspaceTabsCard({
   currentSimulationId,
   onSelectSimulation,
   simulationRefreshKey,
+  currentSimulationTitle,
   jobResultRefreshKey,
   onCancelJob,
 }: WorkspaceTabsCardProps) {
@@ -58,8 +60,7 @@ export function WorkspaceTabsCard({
             </TabsTrigger>
             <TabsTrigger value="lab" className="text-[11px] md:text-xs gap-1 py-1.5">
               <PlayCircle className="h-3 w-3 md:h-3.5 md:w-3.5" />
-              <span className="hidden sm:inline">Lab Task/Result</span>
-              <span className="sm:hidden">Lab</span>
+              <span>Task/Result</span>
             </TabsTrigger>
           </TabsList>
         </div>
@@ -86,6 +87,7 @@ export function WorkspaceTabsCard({
             <JobResultListCard
               bare
               simulationId={currentSimulationId}
+              simulationTitle={currentSimulationTitle ?? null}
               refreshKey={jobResultRefreshKey}
               onCancelJob={onCancelJob}
             />

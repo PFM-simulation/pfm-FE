@@ -15,6 +15,7 @@ import {
   Clock,
   Loader,
   FileBarChart2,
+  FlaskConical,
 } from 'lucide-react';
 import {
   listSimulationJobs,
@@ -28,6 +29,8 @@ import { ApiError } from '@/lib/apiClient';
 
 interface JobResultListCardProps {
   simulationId: string | null;
+  // 어떤 시뮬레이션의 잡/결과인지 사용자에게 보여주기 위한 제목.
+  simulationTitle?: string | null;
   // 폴링/현재 워크플로우 진행으로 갱신이 필요할 때 부모가 키를 증가시킨다.
   refreshKey?: number;
   // 사용자가 활성 잡 취소를 요청할 때 호출. 페이지의 stopWorkflow 와 연결된다.
@@ -55,6 +58,7 @@ const RESULT_STATUS_META: Record<'completed' | 'failed', { label: string; tone: 
 
 export function JobResultListCard({
   simulationId,
+  simulationTitle,
   refreshKey,
   onCancelJob,
   onSelectResult,
@@ -97,7 +101,7 @@ export function JobResultListCard({
     <Button
       variant="ghost"
       size="icon"
-      className="h-6 w-6"
+      className="h-6 w-6 flex-shrink-0"
       onClick={fetchAll}
       disabled={loading || !simulationId}
       title="새로고침"
@@ -105,6 +109,16 @@ export function JobResultListCard({
       <RotateCcw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} />
     </Button>
   );
+
+  // 어떤 시뮬레이션의 잡/결과를 보여주는지 명시. 길면 truncate.
+  const simulationTitleRow = simulationId ? (
+    <div className="flex items-center gap-2 rounded-md bg-muted/40 px-2.5 py-1.5">
+      <FlaskConical className="h-3 w-3 text-muted-foreground flex-shrink-0" />
+      <span className="text-[11px] font-medium text-foreground truncate" title={simulationTitle ?? simulationId}>
+        {simulationTitle || '시뮬레이션 (제목 없음)'}
+      </span>
+    </div>
+  ) : null;
 
   if (!simulationId) {
     const emptyBody = (
@@ -135,6 +149,7 @@ export function JobResultListCard({
 
   const body = (
     <div className="space-y-3">
+        {simulationTitleRow}
         {error && (
           <Alert variant="destructive" className="py-2">
             <AlertCircle className="h-4 w-4" />
