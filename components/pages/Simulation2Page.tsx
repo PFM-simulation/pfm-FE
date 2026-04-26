@@ -13,7 +13,7 @@ import {
   Send, Bot, User, Loader2, Sparkles, Cpu, StopCircle,
   CheckCircle2, Circle, Play, Eye, EyeOff, AlertCircle, Maximize2, Minimize2,
   FileText, Copy, ChevronDown, ChevronUp,
-  Pencil, Download, Plus, Trash2, HelpCircle
+  Pencil, Download, Plus, Trash2, HelpCircle, RotateCcw
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { WorkspaceTabsCard } from '@/components/simulation/WorkspaceTabsCard';
@@ -1899,6 +1899,26 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
     await tryTriggerVisualizationRef.current?.(workflow.simulationId);
   }, [workflow.simulationId, closeVisualizationSession]);
 
+  // 동기화: 같은 result 에 대해 현재 viz 세션을 닫고 새 viz 세션을 즉시 연다.
+  // Trame 세션 상태가 어긋났거나 stale 한 메타데이터를 강제로 초기화하고 싶을 때 사용.
+  const resyncVisualization = useCallback(async () => {
+    const resultId = workflow.resultId;
+    if (!resultId) return;
+    if (visualizationIdRef.current) {
+      closeVisualizationSession(visualizationIdRef.current);
+      visualizationIdRef.current = null;
+    }
+    visualizationTriggeredRef.current = true;
+    setWorkflow(prev => ({
+      ...prev,
+      visualizationId: null,
+      visualizationStatus: null,
+      viewerUrl: null,
+      websocketUrl: null,
+    }));
+    await createVisualizationRef.current?.(resultId);
+  }, [workflow.resultId, closeVisualizationSession]);
+
   // ---------- Render ----------
   return (
     <div className="container py-4 md:py-8 px-4 max-w-7xl">
@@ -2585,6 +2605,19 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
                     >
                       <StopCircle className="h-3 w-3 md:h-4 md:w-4 mr-1" />
                       <span className="text-[10px] md:text-xs">중단</span>
+                    </Button>
+                  )}
+                  {/* 동기화: 현재 viz 세션을 닫고 같은 result 로 새 viz 세션을 연다 */}
+                  {workflow.resultId && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-8 md:h-7 px-2 flex-shrink-0"
+                      onClick={resyncVisualization}
+                      title="시각화 동기화 (현재 세션 종료 후 재생성)"
+                    >
+                      <RotateCcw className="h-3 w-3 md:h-4 md:w-4 mr-1" />
+                      <span className="text-[10px] md:text-xs">동기화</span>
                     </Button>
                   )}
                   <Button
