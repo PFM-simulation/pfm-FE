@@ -84,12 +84,10 @@ type JobStatus = 'submitted' | 'pending' | 'running' | 'completed' | 'failed' | 
 // ============================================
 
 const API_URL = process.env.NEXT_PUBLIC_PFM_LLM_URL!;
-const PFM_AUTH_TOKEN = process.env.NEXT_PUBLIC_PFM_AUTH_TOKEN;
-
-function getAuthHeaders(token?: string): Record<string, string> {
-  const t = token || PFM_AUTH_TOKEN;
-  return t
-    ? { 'Content-Type': 'application/json', Authorization: `Bearer ${t}` }
+function getAuthHeaders(): Record<string, string> {
+  const token = typeof window !== 'undefined' ? sessionStorage.getItem('access_token') : null;
+  return token
+    ? { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }
     : { 'Content-Type': 'application/json' };
 }
 

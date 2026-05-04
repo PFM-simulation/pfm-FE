@@ -17,12 +17,10 @@ import {
 } from 'lucide-react';
 
 const PFM_LLM_URL = process.env.NEXT_PUBLIC_PFM_LLM_URL!;
-const PFM_AUTH_TOKEN = process.env.NEXT_PUBLIC_PFM_AUTH_TOKEN;
-
-function getAuthHeaders(token?: string): Record<string, string> {
-  const t = token || PFM_AUTH_TOKEN;
-  return t
-    ? { 'Content-Type': 'application/json', Authorization: `Bearer ${t}` }
+function getAuthHeaders(): Record<string, string> {
+  const token = typeof window !== 'undefined' ? sessionStorage.getItem('access_token') : null;
+  return token
+    ? { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }
     : { 'Content-Type': 'application/json' };
 }
 
@@ -189,11 +187,10 @@ function StageIcon({ stage, currentStage }: { stage: typeof WORKFLOW_STAGES[0]; 
 async function apiRequest<T = any>(
   path: string,
   options: RequestInit = {},
-  token?: string,
 ): Promise<T> {
   const res = await fetch(`${PFM_LLM_URL}${path}`, {
     ...options,
-    headers: { ...getAuthHeaders(token), ...(options.headers || {}) },
+    headers: { ...getAuthHeaders(), ...(options.headers || {}) },
   });
   if (!res.ok) {
     const body = await res.text().catch(() => '');
@@ -236,7 +233,6 @@ export function Simulation2Page() {
   const reportedReadyRef = useRef<string | null>(null);
   const [editableParams, setEditableParams] = useState<EditableParams | null>(null);
   const [isEditing, setIsEditing] = useState(false);
-  const [accessToken, setAccessToken] = useState<string | undefined>(undefined);
 
   const [workflow, setWorkflow] = useState<WorkflowState>({
     chatSessionId: null,
@@ -274,9 +270,6 @@ export function Simulation2Page() {
     "Fe-Nd-B 자석 합금 시뮬레이션",
   ];
 
-  // Use token from env or login (for now, env token)
-  const authToken = accessToken || PFM_AUTH_TOKEN;
-
   // ---------- Server health check ----------
   useEffect(() => {
     const checkServer = async () => {
@@ -286,7 +279,7 @@ export function Simulation2Page() {
         // Simple connectivity check - try to reach the server
         const res = await fetch(`${PFM_LLM_URL}/api/v1/auth/me`, {
           signal: controller.signal,
-          headers: getAuthHeaders(authToken),
+          headers: getAuthHeaders(),
         });
         clearTimeout(timeout);
         // 401 means server is reachable (just not authenticated), 200 means fully online
@@ -298,7 +291,7 @@ export function Simulation2Page() {
     checkServer();
     const interval = setInterval(checkServer, 30000);
     return () => clearInterval(interval);
-  }, [authToken]);
+  }, []);
 
   // ---------- Sync editable params from workflow ----------
   useEffect(() => {
@@ -327,8 +320,6 @@ export function Simulation2Page() {
       try {
         const data = await apiRequest(
           `/api/v1/simulations/${workflow.simulationId}/input-preview`,
-          {},
-          authToken,
         );
         if (!cancelled && data?.content) {
           setWorkflow(prev => ({ ...prev, inputFileContent: data.content }));
@@ -339,7 +330,7 @@ export function Simulation2Page() {
     };
     fetchPreview();
     return () => { cancelled = true; };
-  }, [workflow.simulationId, workflow.simulationStatus, workflow.isExecutable, workflow.inputFileContent, authToken]);
+  }, [workflow.simulationId, workflow.simulationStatus, workflow.isExecutable, workflow.inputFileContent]);
 
   // ---------- Auto-scroll ----------
   useEffect(() => {
@@ -385,7 +376,7 @@ export function Simulation2Page() {
     // Cancel running job
     if (workflow.jobId && workflow.jobStatus && !['completed', 'failed', 'cancelled'].includes(workflow.jobStatus)) {
       try {
-        await apiRequest(`/api/v1/jobs/${workflow.jobId}/cancel`, { method: 'POST' }, authToken);
+        await apiRequest(`/api/v1/jobs/${workflow.jobId}/cancel`, { method: 'POST' });
       } catch (err) {
         console.error('Failed to cancel job:', err);
       }
@@ -400,7 +391,7 @@ export function Simulation2Page() {
     }
     setWorkflow(prev => ({ ...prev, stage: 'cancelled', currentStep: '사용자에 의해 취소됨' }));
     setIsLoading(false);
-  }, [workflow.jobId, workflow.jobStatus, authToken]);
+  }, [workflow.jobId, workflow.jobStatus]);
 
   // ---------- Poll job status ----------
   const pollJobStatus = useCallback(async (jobId: string) => {
@@ -412,7 +403,7 @@ export function Simulation2Page() {
         progress: number | null;
         currentStep: string | null;
         errorMessage: string | null;
-      }>(`/api/v1/jobs/${jobId}`, {}, authToken);
+      }>(`/api/v1/jobs/${jobId}`);
 
       setWorkflow(prev => {
         const newJobStatus = data.status;
@@ -437,15 +428,15 @@ export function Simulation2Page() {
     } catch {
       return null;
     }
-  }, [authToken]);
+  }, []);
 
   // ---------- Fetch job events ----------
   const fetchJobEvents = useCallback(async (jobId: string) => {
     try {
-      const data = await apiRequest<{ items: JobEvent[] }>(`/api/v1/jobs/${jobId}/events`, {}, authToken);
+      const data = await apiRequest<{ items: JobEvent[] }>(`/api/v1/jobs/${jobId}/events`);
       setWorkflow(prev => ({ ...prev, events: data.items || [] }));
     } catch { /* ignore */ }
-  }, [authToken]);
+  }, []);
 
   // ---------- Create visualization ----------
   const createVisualization = useCallback(async (resultId: string) => {
@@ -458,7 +449,7 @@ export function Simulation2Page() {
           colormap: 'coolwarm',
           viewAngle: 'xz',
         }),
-      }, authToken);
+      });
 
       setWorkflow(prev => ({
         ...prev,
@@ -477,13 +468,13 @@ export function Simulation2Page() {
         currentStep: STATUS_LABELS.failed,
       }));
     }
-  }, [authToken]);
+  }, []);
 
   // ---------- Fetch results and auto-visualize ----------
   const fetchResultsAndVisualize = useCallback(async (simulationId: string) => {
     try {
       const data = await apiRequest<{ items: { resultId: string; status: string }[] }>(
-        `/api/v1/simulations/${simulationId}/results`, {}, authToken,
+        `/api/v1/simulations/${simulationId}/results`,
       );
       const completedResult = data.items?.find(r => r.status === 'completed');
       if (completedResult) {
@@ -500,7 +491,7 @@ export function Simulation2Page() {
         error: `결과 조회 실패: ${err.message}`,
       }));
     }
-  }, [authToken, createVisualization]);
+  }, [createVisualization]);
 
   // ---------- Start job polling ----------
   const startJobPolling = useCallback((jobId: string, simulationId: string) => {
@@ -530,7 +521,7 @@ export function Simulation2Page() {
       const data = await apiRequest(`/api/v1/simulations/${simulationId}/jobs`, {
         method: 'POST',
         body: JSON.stringify({ autoVisualization: true }),
-      }, authToken);
+      });
 
       setWorkflow(prev => ({
         ...prev,
@@ -550,7 +541,7 @@ export function Simulation2Page() {
       }));
       setIsLoading(false);
     }
-  }, [authToken, startJobPolling]);
+  }, [startJobPolling]);
 
   // ---------- Connect visualization WebSocket ----------
   const connectVisualizationWS = useCallback((visualizationId: string) => {
@@ -561,7 +552,8 @@ export function Simulation2Page() {
 
     const wsProtocol = PFM_LLM_URL.startsWith('https') ? 'wss' : 'ws';
     const wsHost = PFM_LLM_URL.replace(/^https?:\/\//, '');
-    const tokenParam = authToken ? `?accessToken=${authToken}` : '';
+    const wsToken = typeof window !== 'undefined' ? sessionStorage.getItem('access_token') : null;
+    const tokenParam = wsToken ? `?accessToken=${wsToken}` : '';
     const wsUrl = `${wsProtocol}://${wsHost}/api/v1/visualizations/${visualizationId}/ws${tokenParam}`;
 
     try {
@@ -588,7 +580,7 @@ export function Simulation2Page() {
     } catch {
       console.warn('[PFM] Failed to create visualization WebSocket');
     }
-  }, [authToken]);
+  }, []);
 
   // Connect WS when visualization is active
   useEffect(() => {
@@ -615,11 +607,11 @@ export function Simulation2Page() {
       await apiRequest(`/api/v1/visualizations/${workflow.visualizationId}`, {
         method: 'PATCH',
         body: JSON.stringify(params),
-      }, authToken);
+      });
     } catch (err) {
       console.error('Visualization control error:', err);
     }
-  }, [workflow.visualizationId, authToken]);
+  }, [workflow.visualizationId]);
 
   // ---------- Main workflow: send message ----------
   const sendMessage = async (messageContent?: string) => {
@@ -652,7 +644,7 @@ export function Simulation2Page() {
         const sessionData = await apiRequest('/api/v1/chat-sessions', {
           method: 'POST',
           body: JSON.stringify({ title }),
-        }, authToken);
+        });
 
         sessionId = sessionData.sessionId;
         setWorkflow(prev => ({ ...prev, chatSessionId: sessionId }));
@@ -664,7 +656,7 @@ export function Simulation2Page() {
       const msgData = await apiRequest(`/api/v1/chat-sessions/${sessionId}/messages`, {
         method: 'POST',
         body: JSON.stringify({ content }),
-      }, authToken);
+      });
 
       // Show assistant response
       if (msgData.assistantMessage?.content) {
@@ -681,7 +673,7 @@ export function Simulation2Page() {
         }));
 
         // Step 3: Fetch simulation details to check if executable
-        const simDetail = await apiRequest(`/api/v1/simulations/${simId}`, {}, authToken);
+        const simDetail = await apiRequest(`/api/v1/simulations/${simId}`);
 
         setWorkflow(prev => ({
           ...prev,
@@ -740,7 +732,7 @@ export function Simulation2Page() {
       const simDetail = await apiRequest(`/api/v1/simulations/${workflow.simulationId}`, {
         method: 'PATCH',
         body: JSON.stringify(patchBody),
-      }, authToken);
+      });
 
       setWorkflow(prev => ({
         ...prev,
@@ -765,7 +757,7 @@ export function Simulation2Page() {
       setWorkflow(prev => ({ ...prev, stage: 'failed', error: err.message }));
       setIsLoading(false);
     }
-  }, [workflow.simulationId, authToken, submitJob, appendAssistantMessage]);
+  }, [workflow.simulationId, submitJob, appendAssistantMessage]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) {
