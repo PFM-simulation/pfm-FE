@@ -24,6 +24,7 @@ import {
 import {
   getSimulation,
   listSimulationJobs,
+  listSimulationResults,
   type SimulationSummary,
   type ResultSummary,
 } from '@/lib/api/simulations';
@@ -38,6 +39,7 @@ const PFM_LLM_URL = PFM_API_BASE_URL;
 type SimulationStatus = 'draft' | 'ready' | 'queued' | 'running' | 'completed' | 'failed';
 type JobStatus = 'submitted' | 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
 type VisualizationStatus = 'created' | 'active' | 'closed' | 'failed';
+type VisualizationAvailability = 'checking' | 'available' | 'unavailable' | 'error';
 
 // Overall workflow stage displayed to the user
 type WorkflowStage =
@@ -88,6 +90,8 @@ interface WorkflowState {
   jobId: string | null;
   jobStatus: JobStatus | null;
   resultId: string | null;
+  visualizableResultId: string | null;
+  visualizationAvailability: VisualizationAvailability;
   visualizationId: string | null;
   visualizationStatus: VisualizationStatus | null;
   viewerUrl: string | null;
@@ -466,6 +470,8 @@ const INITIAL_WORKFLOW: WorkflowState = {
   jobId: null,
   jobStatus: null,
   resultId: null,
+  visualizableResultId: null,
+  visualizationAvailability: 'unavailable',
   visualizationId: null,
   visualizationStatus: null,
   viewerUrl: null,
@@ -647,6 +653,15 @@ function pickActiveJob<T extends { jobId: string; status: JobStatus; submittedAt
   )[0];
 }
 
+function pickLatestCompletedResult(results: ResultSummary[]): ResultSummary | null {
+  const completed = results.filter(result => result.status === 'completed');
+  if (completed.length === 0) return null;
+
+  return [...completed].sort((a, b) =>
+    new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+  )[0];
+}
+
 // ---------- Component ----------
 
 interface Simulation2PageProps {
@@ -679,6 +694,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
   const wsManualCloseRef = useRef(false);
   const lastAssistantNoteRef = useRef<string | null>(null);
   const reportedReadyRef = useRef<string | null>(null);
+  const availabilityCheckSeqRef = useRef(0);
   // viz 메타데이터(필드/타임스텝) 정기 동기화용
   const vizSyncIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   // 현재 활성 viz id 를 ref 로 mirror — 세션 전환/언로드 시 cleanup 콜백이
@@ -706,6 +722,58 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
 
   const displayMissingFields = useMemo(() => getVisibleMissingFields(workflow.missingFields), [workflow.missingFields]);
   const needsLlmValidationReview = useMemo(() => hasLlmValidationField(workflow.missingFields), [workflow.missingFields]);
+
+  const checkVisualizationAvailability = useCallback(
+    async (
+      simulationId: string,
+      opts: { markChecking?: boolean } = {},
+    ): Promise<string | null> => {
+      const { markChecking = true } = opts;
+      const requestSeq = ++availabilityCheckSeqRef.current;
+
+      if (markChecking) {
+        setWorkflow(prev => (!prev.simulationId || prev.simulationId === simulationId)
+          ? {
+              ...prev,
+              simulationId: prev.simulationId ?? simulationId,
+              visualizableResultId: null,
+              visualizationAvailability: 'checking',
+            }
+          : prev);
+      }
+
+      try {
+        const { items } = await listSimulationResults(simulationId);
+        const latestCompletedResult = pickLatestCompletedResult(items || []);
+
+        setWorkflow(prev => requestSeq === availabilityCheckSeqRef.current
+          && (!prev.simulationId || prev.simulationId === simulationId)
+          ? {
+              ...prev,
+              simulationId: prev.simulationId ?? simulationId,
+              resultId: latestCompletedResult?.resultId ?? prev.resultId,
+              visualizableResultId: latestCompletedResult?.resultId ?? null,
+              visualizationAvailability: latestCompletedResult ? 'available' : 'unavailable',
+            }
+          : prev);
+
+        return latestCompletedResult?.resultId ?? null;
+      } catch (err) {
+        console.warn('[PFM] visualization availability check failed:', err);
+        setWorkflow(prev => requestSeq === availabilityCheckSeqRef.current
+          && (!prev.simulationId || prev.simulationId === simulationId)
+          ? {
+              ...prev,
+              simulationId: prev.simulationId ?? simulationId,
+              visualizableResultId: null,
+              visualizationAvailability: 'error',
+            }
+          : prev);
+        return null;
+      }
+    },
+    [],
+  );
 
   const missingManualFields = useMemo(() => MANUAL_PARAMETER_OPTIONS.filter((option) => {
     if (displayMissingFields.includes(option.key)) return true;
@@ -763,6 +831,13 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
           simulationId: sim.simulationId,
           simulationTitle: sim.title,
           simulationStatus: sim.status,
+          resultId: null,
+          visualizableResultId: null,
+          visualizationAvailability: 'checking',
+          visualizationId: null,
+          visualizationStatus: null,
+          viewerUrl: null,
+          websocketUrl: null,
           simulationType: sim.simulationType,
           alloySystem: sim.alloySystem,
           composition: sim.composition,
@@ -775,6 +850,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
           error: null,
           events: [],
         }));
+        void checkVisualizationAvailability(sim.simulationId);
 
         // 5) Status-based actions
         // 'running' 시뮬은 잡 polling 만 재개해 진행 상태/이벤트를 따라간다.
@@ -982,7 +1058,12 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
 
     // tryTriggerVisualization (폴링 루프) 가 동시에 또 발사되지 않도록 가드.
     visualizationTriggeredRef.current = true;
-    setWorkflow(prev => ({ ...prev, resultId: result.resultId }));
+    setWorkflow(prev => ({
+      ...prev,
+      resultId: result.resultId,
+      visualizableResultId: result.resultId,
+      visualizationAvailability: 'available',
+    }));
     await createVisualizationRef.current?.(result.resultId);
   }, [closeVisualizationSession]);
 
@@ -1202,6 +1283,8 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
 
       setWorkflow(prev => ({
         ...prev,
+        visualizableResultId: resultId,
+        visualizationAvailability: 'available',
         visualizationId: data.visualizationId,
         visualizationStatus: data.status,
         viewerUrl: data.viewerUrl,
@@ -1223,38 +1306,39 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
   // 잡이 still running이어도 결과(simulation_results)가 completed면 시각화를 만든다.
   // Why: 랩서버는 잡 종료 전에 결과를 먼저 산출하기도 하므로 잡 상태를 트리거로 쓰면 뷰가 생성되지 않는다.
   const tryTriggerVisualization = useCallback(async (simulationId: string): Promise<boolean> => {
-    try {
-      const data = await apiRequest<{ items: { resultId: string; status: string }[] }>(
-        `/api/v1/simulations/${simulationId}/results`,
-      );
-      const completedResult = data.items?.find(r => r.status === 'completed');
-      if (completedResult) {
-        setWorkflow(prev => ({ ...prev, resultId: completedResult.resultId }));
-        await createVisualization(completedResult.resultId);
-        return true;
-      }
-      return false;
-    } catch {
+    const resultId = await checkVisualizationAvailability(simulationId);
+    if (!resultId) {
       return false;
     }
-  }, [createVisualization]);
+
+    await createVisualization(resultId);
+    return true;
+  }, [checkVisualizationAvailability, createVisualization]);
 
   // ---------- Start job polling ----------
   // 잡 상태와 이벤트만 모니터링. 시각화 자동 생성은 사용자 액션 ([시각화 열기]) 에 위임.
-  const startJobPolling = useCallback((jobId: string, _simulationId: string) => {
+  const startJobPolling = useCallback((jobId: string, simulationId: string) => {
     if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+    let terminalAvailabilityChecks = 0;
 
     pollIntervalRef.current = setInterval(async () => {
       const status = await pollJobStatus(jobId);
       await fetchJobEvents(jobId);
+      const resultId = await checkVisualizationAvailability(simulationId, { markChecking: false });
 
       if (status === 'completed' || status === 'failed' || status === 'cancelled') {
+        if ((status === 'completed' || status === 'cancelled') && !resultId) {
+          terminalAvailabilityChecks += 1;
+          setIsLoading(false);
+          if (terminalAvailabilityChecks < 5) return;
+        }
+
         if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
         pollIntervalRef.current = null;
         setIsLoading(false);
       }
     }, 3000);
-  }, [pollJobStatus, fetchJobEvents]);
+  }, [pollJobStatus, fetchJobEvents, checkVisualizationAvailability]);
 
   // ---------- Mirror startJobPolling / tryTriggerVisualization / createVisualization into refs ----------
   // restore useEffect 와 openResultVisualization 핸들러가 후술 함수를 호출할 수 있게 함수 정의 직후 ref 갱신.
@@ -1272,6 +1356,9 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
       currentStep: STATUS_LABELS.submitting,
       error: null,
       errorDetails: null,
+      resultId: null,
+      visualizableResultId: null,
+      visualizationAvailability: 'checking',
     }));
     try {
       const data = await apiRequest(`/api/v1/simulations/${simulationId}/jobs`, {
@@ -1291,6 +1378,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
         warnings: newWarnings.length > 0 ? newWarnings : prev.warnings,
       }));
 
+      void checkVisualizationAvailability(simulationId);
       startJobPolling(data.jobId, simulationId);
     } catch (err: any) {
       const isApi = err instanceof ApiError;
@@ -1305,7 +1393,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
       }));
       setIsLoading(false);
     }
-  }, [startJobPolling]);
+  }, [startJobPolling, checkVisualizationAvailability]);
 
   // ---------- Connect visualization WebSocket ----------
   const connectVisualizationWS = useCallback((visualizationId: string) => {
@@ -1522,6 +1610,9 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
           ...prev,
           simulationId: simId,
           simulationStatus: msgData.simulationDraft.status,
+          resultId: null,
+          visualizableResultId: null,
+          visualizationAvailability: 'checking',
         }));
 
         // Step 3: Fetch simulation details to check if executable
@@ -1546,6 +1637,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
             ? '파라미터가 준비되었습니다. 검토 후 시뮬레이션 시작 버튼을 눌러주세요.'
             : formatMissingFieldReviewMessage(simDetail.missingFields || []),
         }));
+        void checkVisualizationAvailability(simId);
         // 편집 중이었다면 해제 → editableParams sync useEffect 가 새 값을 반영
         setIsEditing(false);
       }
@@ -1587,6 +1679,9 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
       simulationId: simDetail.simulationId,
       simulationTitle: simDetail.title,
       simulationStatus: simDetail.status,
+      resultId: null,
+      visualizableResultId: null,
+      visualizationAvailability: 'unavailable',
       simulationType: simDetail.simulationType,
       alloySystem: simDetail.alloySystem,
       composition: simDetail.composition,
@@ -1757,10 +1852,17 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
   // 잡 polling 이 stage 는 갱신하지만 simulationStatus 는 백엔드 fetch 시점에만 갱신되어 stale 가능.
   // running/completed 외에 cancelled 도 포함 — 명세상 cancel 시 부분 결과가 있으면 result.status='completed' 로
   // 잡혀 viz 를 열 수 있다.
-  const canOpenViz = !!workflow.simulationId
-    && !workflow.viewerUrl
-    && (workflow.stage === 'running' || workflow.stage === 'completed' || workflow.stage === 'cancelled'
-        || workflow.simulationStatus === 'running' || workflow.simulationStatus === 'completed');
+  const canShowOpenViz = !!workflow.simulationId && !workflow.viewerUrl;
+  const canOpenViz = canShowOpenViz
+    && workflow.visualizationAvailability === 'available'
+    && !!workflow.visualizableResultId;
+  const openVizButtonTitle = canOpenViz
+    ? '시각화 열기'
+    : workflow.visualizationAvailability === 'checking'
+      ? '시각화 가능 여부 확인 중'
+      : workflow.visualizationAvailability === 'error'
+        ? '시각화 가능 여부를 확인하지 못했습니다'
+        : '완료된 결과가 없어 시각화를 열 수 없습니다';
 
   // ---------- Action toolbar handlers ----------
   // 활성 viz 닫기: 서버 DELETE + 로컬 state 정리. WS effect 가 cleanup 자동 발동.
@@ -1781,23 +1883,30 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
 
   // 가장 최근 완료 결과로 viz 열기. tryTriggerVisualization 이 알아서 결과 조회 + 생성을 처리.
   const openLatestResultVisualization = useCallback(async () => {
-    if (!workflow.simulationId) return;
+    const resultId = workflow.visualizableResultId;
+    if (!workflow.simulationId || workflow.visualizationAvailability !== 'available' || !resultId) return;
     // 기존 viz 가 있으면 먼저 닫는다 (자원 누수 방지)
     if (visualizationIdRef.current) {
       closeVisualizationSession(visualizationIdRef.current);
       visualizationIdRef.current = null;
     }
     // 가드 리셋 → tryTriggerVisualization 통과 가능
-    visualizationTriggeredRef.current = false;
+    visualizationTriggeredRef.current = true;
     setWorkflow(prev => ({
       ...prev,
+      resultId,
       visualizationId: null,
       visualizationStatus: null,
       viewerUrl: null,
       websocketUrl: null,
     }));
-    await tryTriggerVisualizationRef.current?.(workflow.simulationId);
-  }, [workflow.simulationId, closeVisualizationSession]);
+    await createVisualizationRef.current?.(resultId);
+  }, [
+    workflow.simulationId,
+    workflow.visualizableResultId,
+    workflow.visualizationAvailability,
+    closeVisualizationSession,
+  ]);
 
   // 동기화: 같은 result 에 대해 현재 viz 세션을 닫고 새 viz 세션을 즉시 연다.
   // Trame 세션 상태가 어긋났거나 stale 한 메타데이터를 강제로 초기화하고 싶을 때 사용.
@@ -2697,7 +2806,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
               {/* Input area */}
               <div className="border-t p-2 md:p-3">
                 {/* Action toolbar — 책임별로 분리된 버튼들. 조건 충족 시에만 노출. */}
-                {(canStopJob || canOpenViz || canCloseViz) && (
+                {(canStopJob || canShowOpenViz || canCloseViz) && (
                   <div className="flex flex-wrap gap-1.5 mb-2">
                     {canStopJob && (
                       <Button
@@ -2710,14 +2819,20 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
                         시뮬레이션 중단
                       </Button>
                     )}
-                    {canOpenViz && (
+                    {canShowOpenViz && (
                       <Button
                         onClick={openLatestResultVisualization}
-                        variant="default"
+                        disabled={!canOpenViz}
+                        variant={canOpenViz ? 'default' : 'secondary'}
                         size="sm"
-                        className="h-8 text-[11px] md:text-xs"
+                        title={openVizButtonTitle}
+                        className={`h-8 text-[11px] md:text-xs ${canOpenViz ? '' : 'cursor-not-allowed opacity-60'}`}
                       >
-                        <Eye className="h-3.5 w-3.5 mr-1" />
+                        {canOpenViz ? (
+                          <Eye className="h-3.5 w-3.5 mr-1" />
+                        ) : (
+                          <EyeOff className="h-3.5 w-3.5 mr-1" />
+                        )}
                         시각화 열기
                       </Button>
                     )}
