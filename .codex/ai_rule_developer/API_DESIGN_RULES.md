@@ -4,6 +4,7 @@
 
 [기본 규칙]
 - 프로젝트에 별도 버전 규칙이 없으면 기본 prefix는 `/api/v1`로 둔다.
+- `/health`, `/ready`, `/live` 같은 운영 상태 확인 endpoint는 리소스 API가 아니므로 `/api/v1` prefix 예외가 될 수 있다. 예외는 `docs/api/endpoints.md`와 `docs/api/specification.md`에 명시한다.
 - URL은 명사형으로 작성하고 동작은 HTTP method로 표현한다.
 - 구현 함수가 아니라 프로젝트 도메인 리소스를 기준으로 API를 설계한다.
 - Request DTO/schema, Response DTO/schema, persistence entity/model을 분리한다.

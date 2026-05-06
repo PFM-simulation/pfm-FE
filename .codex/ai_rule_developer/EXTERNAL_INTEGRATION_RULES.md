@@ -10,17 +10,29 @@
 
 [규칙]
 - 인증 정보, 계약, timeout, 실패 매핑이 확인되지 않은 연동은 완성 구현으로 작성하지 않는다.
-- 계약이 없으면 class/method 경계만 작성하고 본문은 `pass` 또는 해당 언어의 미구현 표현으로 둔다.
+- 계약이 없으면 class/method 경계만 작성하고 본문은 해당 언어의 미구현 표현으로 둔다.
 - TODO 주석에는 필요한 입력, 기대 출력, upstream endpoint 또는 SDK method, timeout, retry, error mapping을 명확히 적는다.
 - Service는 비즈니스 의도를 드러내는 좁은 메서드로 외부 연동을 호출한다.
 - Upstream DTO는 내부 DTO로 변환한 뒤 호출자에게 반환한다.
 
-[Python 뼈대]
-```python
-def request_external_job(self, request_dto: ExternalJobRequestDto) -> ExternalJobResponseDto:
-    """외부 시스템에 작업 생성을 요청한다."""
-    # TODO: upstream endpoint, request field, response field, timeout, retry, failure mapping 정의 필요.
-    pass
+[TypeScript 뼈대]
+```ts
+interface ExternalJobRequestDto {
+  simulationId: string;
+}
+
+interface ExternalJobResponseDto {
+  externalJobId: string;
+}
+
+export class ExternalJobAdapter {
+  async requestExternalJob(
+    requestDto: ExternalJobRequestDto,
+  ): Promise<ExternalJobResponseDto> {
+    // TODO: upstream endpoint, request field, response field, timeout, retry, failure mapping 정의 필요.
+    throw new Error('Not implemented: external job contract is not confirmed.');
+  }
+}
 ```
 
 [금지]
