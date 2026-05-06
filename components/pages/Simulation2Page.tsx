@@ -6,12 +6,11 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { ScrollArea, scrollScrollAreaToBottom } from '@/components/ui/scroll-area';
-import { Progress } from '@/components/ui/progress';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
   Send, Bot, User, Loader2, Sparkles, Cpu, StopCircle,
-  CheckCircle2, Circle, Play, Eye, EyeOff, AlertCircle, Maximize2, Minimize2,
+  CheckCircle2, Play, Eye, EyeOff, AlertCircle, Maximize2, Minimize2,
   FileText, Copy, ChevronDown, ChevronUp,
   Pencil, Download, Plus, Trash2, HelpCircle, RotateCcw
 } from 'lucide-react';
@@ -402,16 +401,7 @@ function formatAssistantContent(content: unknown): string {
   }
 }
 
-// ---------- Stage display ----------
-
-const WORKFLOW_STAGES: { key: WorkflowStage; label: string }[] = [
-  { key: 'chatting', label: 'AI 분석' },
-  { key: 'draft', label: '파라미터 설정' },
-  { key: 'submitting', label: '작업 제출' },
-  { key: 'running', label: '시뮬레이션 실행' },
-  { key: 'visualizing', label: '시각화 준비' },
-  { key: 'ready', label: '완료' },
-];
+// ---------- Status labels ----------
 
 const STATUS_LABELS: Record<string, string> = {
   idle: '대기 중',
@@ -426,27 +416,6 @@ const STATUS_LABELS: Record<string, string> = {
   failed: '오류 발생',
   cancelled: '취소됨',
 };
-
-function getStageIndex(stage: WorkflowStage): number {
-  const idx = WORKFLOW_STAGES.findIndex(s => s.key === stage);
-  if (stage === 'queued') return WORKFLOW_STAGES.findIndex(s => s.key === 'running');
-  if (stage === 'completed') return WORKFLOW_STAGES.findIndex(s => s.key === 'visualizing');
-  if (stage === 'failed') return WORKFLOW_STAGES.findIndex(s => s.key === 'running');
-  return idx;
-}
-
-function StageIcon({ stage, currentStage }: { stage: typeof WORKFLOW_STAGES[0]; currentStage: WorkflowStage }) {
-  const stageIdx = WORKFLOW_STAGES.findIndex(s => s.key === stage.key);
-  const currentIdx = getStageIndex(currentStage);
-  const isCompleted = currentIdx > stageIdx;
-  const isCurrent = currentIdx === stageIdx;
-  const isFailed = currentStage === 'failed';
-
-  if (isCompleted) return <CheckCircle2 className="h-4 w-4 text-green-500" />;
-  if (isCurrent && isFailed) return <AlertCircle className="h-4 w-4 text-red-500" />;
-  if (isCurrent) return <Loader2 className="h-4 w-4 text-primary animate-spin" />;
-  return <Circle className="h-4 w-4 text-muted-foreground/40" />;
-}
 
 // ---------- API helpers ----------
 
@@ -531,96 +500,6 @@ function computeExpectedProcessCount(parameters: Record<string, any>): number | 
     count *= n;
   }
   return count;
-}
-
-// ---------- Error details view ----------
-
-const DETAIL_SHORTCUT_KEYS = [
-  'field',
-  'sourceField',
-  'expected',
-  'actual',
-  'allowed',
-  'unexpected',
-  'gridAxis',
-  'mpiAxis',
-  'invalidFields',
-  'operation',
-  'upstreamStatus',
-  'upstreamErrorType',
-  'retryable',
-  'failureCategory',
-  'actionGuide',
-];
-
-function ErrorDetailsView({ details }: { details: WorkflowErrorDetails }) {
-  const d = details.details;
-  if (!d || typeof d !== 'object') return null;
-
-  const dr = d as Record<string, unknown>;
-  const validationErrors = Array.isArray(dr.validationErrors)
-    ? (dr.validationErrors as Array<Record<string, unknown>>)
-    : null;
-
-  const shortcuts: Array<[string, string]> = [];
-  for (const k of DETAIL_SHORTCUT_KEYS) {
-    if (dr[k] === undefined) continue;
-    const v = dr[k];
-    shortcuts.push([k, typeof v === 'string' ? v : JSON.stringify(v)]);
-  }
-
-  if (!validationErrors && shortcuts.length === 0) return null;
-
-  return (
-    <div className="mt-2 space-y-2">
-      {validationErrors && validationErrors.length > 0 && (
-        <div className="overflow-x-auto rounded border border-red-200 bg-white">
-          <table className="w-full text-[11px]">
-            <thead className="bg-red-50 text-red-900">
-              <tr>
-                <th className="px-2 py-1 text-left">field</th>
-                <th className="px-2 py-1 text-left">reason</th>
-                <th className="px-2 py-1 text-left">actual</th>
-                <th className="px-2 py-1 text-left">limit</th>
-                <th className="px-2 py-1 text-left">message</th>
-              </tr>
-            </thead>
-            <tbody>
-              {validationErrors.map((v, i) => {
-                const limitParts: string[] = [];
-                if (v.minimum !== undefined) limitParts.push(`≥ ${JSON.stringify(v.minimum)}`);
-                if (v.maximum !== undefined) limitParts.push(`≤ ${JSON.stringify(v.maximum)}`);
-                if (v.allowed !== undefined) limitParts.push(`∈ ${JSON.stringify(v.allowed)}`);
-                return (
-                  <tr key={i} className="border-t border-red-100">
-                    <td className="px-2 py-1 font-mono">
-                      {String(v.field ?? v.sourceField ?? '-')}
-                    </td>
-                    <td className="px-2 py-1">{String(v.reason ?? '-')}</td>
-                    <td className="px-2 py-1 font-mono">
-                      {v.actual !== undefined ? JSON.stringify(v.actual) : '-'}
-                    </td>
-                    <td className="px-2 py-1 font-mono">{limitParts.join(' ') || '-'}</td>
-                    <td className="px-2 py-1">{String(v.message ?? '')}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {shortcuts.length > 0 && (
-        <dl className="grid grid-cols-[max-content_1fr] gap-x-2 gap-y-0.5 text-[11px]">
-          {shortcuts.map(([k, v]) => (
-            <React.Fragment key={k}>
-              <dt className="font-medium text-red-900">{k}</dt>
-              <dd className="break-all font-mono">{v}</dd>
-            </React.Fragment>
-          ))}
-        </dl>
-      )}
-    </div>
-  );
 }
 
 function mapSimulationStageToWorkflowStage(status: SimulationStatus): WorkflowStage {
@@ -2466,103 +2345,6 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
 
         {/* Main area */}
         <div className="relative z-0 lg:col-span-3 space-y-3 md:space-y-4">
-          {/* Workflow progress card */}
-          {isWorkflowActive && (
-            <Card>
-              <CardContent className="py-3 md:py-4">
-                {/* 워크플로우 진행 카드는 상태 표시 전용. 중단 등 액션은 채팅 입력 액션 툴바와 viz 카드 헤더 (canStopJob 가드) 에서 처리. */}
-                <div className="mb-3">
-                  <span className="text-xs md:text-sm font-medium">{workflow.currentStep}</span>
-                </div>
-
-                {/* Stage stepper */}
-                <div className="overflow-x-auto -mx-2 px-2 mb-3">
-                  <div className="flex items-center gap-1 min-w-max md:min-w-0">
-                    {WORKFLOW_STAGES.map((stage, idx) => (
-                      <React.Fragment key={stage.key}>
-                        <div className="flex items-center gap-1.5">
-                          <StageIcon stage={stage} currentStage={workflow.stage} />
-                          <span className={`text-[10px] md:text-xs whitespace-nowrap ${
-                            getStageIndex(workflow.stage) >= idx
-                              ? 'text-foreground font-medium'
-                              : 'text-muted-foreground/50'
-                          }`}>
-                            {stage.label}
-                          </span>
-                        </div>
-                        {idx < WORKFLOW_STAGES.length - 1 && (
-                          <div className={`flex-1 h-px mx-1 min-w-[20px] md:min-w-0 ${
-                            getStageIndex(workflow.stage) > idx ? 'bg-green-500' : 'bg-muted'
-                          }`} />
-                        )}
-                      </React.Fragment>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Progress bar for running stage */}
-                {(workflow.stage === 'running' || workflow.stage === 'queued') && (
-                  <div className="space-y-1">
-                    <Progress value={workflow.progress * 100} className="h-2" />
-                    <div className="flex justify-between text-xs text-muted-foreground">
-                      <span>시뮬레이션 진행률</span>
-                      <span>{Math.round(workflow.progress * 100)}%</span>
-                    </div>
-                  </div>
-                )}
-
-                {/* Auto-correction warnings */}
-                {workflow.warnings.length > 0 && (
-                  <Alert className="mt-2 border-amber-300 bg-amber-50">
-                    <AlertCircle className="h-4 w-4 text-amber-600" />
-                    <AlertTitle className="text-amber-900">파라미터가 자동 보정되었습니다</AlertTitle>
-                    <AlertDescription className="text-xs text-amber-900">
-                      <ul className="mt-1 list-disc space-y-0.5 pl-4">
-                        {workflow.warnings.map((w, i) => (
-                          <li key={i}>
-                            {w.field && <span className="font-medium">{w.field}: </span>}
-                            {w.from !== undefined && w.to !== undefined ? (
-                              <>
-                                <span className="font-mono">{JSON.stringify(w.from)}</span>
-                                {' → '}
-                                <span className="font-mono">{JSON.stringify(w.to)}</span>
-                                {w.message && <span className="ml-1 text-amber-700">— {w.message}</span>}
-                              </>
-                            ) : (
-                              <span>{w.message}</span>
-                            )}
-                          </li>
-                        ))}
-                      </ul>
-                    </AlertDescription>
-                  </Alert>
-                )}
-
-                {/* Error display */}
-                {workflow.stage === 'failed' && workflow.error && (
-                  <Alert variant="destructive" className="mt-2">
-                    <AlertCircle className="h-4 w-4" />
-                    <AlertTitle>
-                      오류
-                      {workflow.errorDetails?.code && (
-                        <span className="ml-2 rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-mono text-red-900">
-                          {workflow.errorDetails.code}
-                          {workflow.errorDetails.status ? ` · HTTP ${workflow.errorDetails.status}` : ''}
-                        </span>
-                      )}
-                    </AlertTitle>
-                    <AlertDescription className="text-xs">
-                      <div>{workflow.error}</div>
-                      {workflow.errorDetails && (
-                        <ErrorDetailsView details={workflow.errorDetails} />
-                      )}
-                    </AlertDescription>
-                  </Alert>
-                )}
-              </CardContent>
-            </Card>
-          )}
-
           {/* Visualization */}
           {showVisualization && (
             <Card className={trameFullscreen ? 'fixed inset-2 md:inset-4 z-50' : ''}>
