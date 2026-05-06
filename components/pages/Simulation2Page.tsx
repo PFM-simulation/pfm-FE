@@ -745,7 +745,6 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [serverStatus, setServerStatus] = useState<'checking' | 'online' | 'offline'>('checking');
   const [trameFullscreen, setTrameFullscreen] = useState(false);
   const [showInputFile, setShowInputFile] = useState(false);
   const [isEditingInputFile, setIsEditingInputFile] = useState(false);
@@ -793,29 +792,6 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
     if (!editableParams) return true;
     return isManualParameterMissing(editableParams, option.key);
   }), [displayMissingFields, editableParams]);
-
-  // ---------- Server health check ----------
-  useEffect(() => {
-    const checkServer = async () => {
-      try {
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 5000);
-        // Simple connectivity check - try to reach the server
-        const res = await fetch(`${PFM_LLM_URL}/api/v1/auth/me`, {
-          signal: controller.signal,
-          headers: getAuthHeaders(),
-        });
-        clearTimeout(timeout);
-        // 401 means server is reachable (just not authenticated), 200 means fully online
-        setServerStatus(res.ok || res.status === 401 ? 'online' : 'offline');
-      } catch {
-        setServerStatus('offline');
-      }
-    };
-    checkServer();
-    const interval = setInterval(checkServer, 30000);
-    return () => clearInterval(interval);
-  }, []);
 
   // ---------- Restore session from URL ----------
   useEffect(() => {
@@ -1669,9 +1645,6 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
         currentStep: STATUS_LABELS.failed,
       }));
       appendAssistantMessage(`요청을 처리하지 못했습니다.\n${errorMsg}`);
-      if (errorMsg.includes('Failed to fetch') || errorMsg.includes('NetworkError')) {
-        setServerStatus('offline');
-      }
       setIsLoading(false);
     }
   };
@@ -1981,31 +1954,6 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
                   {prompt}
                 </Button>
               ))}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-sm">서버 상태</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              <div className="flex items-center gap-2">
-                <div className={`h-2 w-2 rounded-full ${
-                  serverStatus === 'online' ? 'bg-green-500 animate-pulse' :
-                  serverStatus === 'offline' ? 'bg-red-500' :
-                  'bg-yellow-500 animate-pulse'
-                }`} />
-                <span className="text-xs text-muted-foreground">
-                  {serverStatus === 'online' ? 'DGX Spark 연결됨' :
-                   serverStatus === 'offline' ? '서버 연결 불가' :
-                   '확인 중...'}
-                </span>
-              </div>
-              {workflow.simulationId && (
-                <div className="text-xs text-muted-foreground">
-                  Simulation: {workflow.simulationTitle || workflow.simulationId}
-                </div>
-              )}
             </CardContent>
           </Card>
 

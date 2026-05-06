@@ -308,17 +308,6 @@ async function cancelJob(jobId: string) {
   return apiRequest(`/api/v1/jobs/${jobId}/cancel`, { method: 'POST' });
 }
 
-// GET /api/v1/auth/me — health/connectivity check
-async function checkHealth(): Promise<boolean> {
-  try {
-    const res = await fetch(`${API_URL}/api/v1/auth/me`, { headers: getAuthHeaders() });
-    // 401 means server reachable (just not authenticated), 200 means fully online
-    return res.ok || res.status === 401;
-  } catch {
-    return false;
-  }
-}
-
 // ============================================
 // MAIN COMPONENT
 // ============================================
@@ -351,9 +340,6 @@ export default function PFMSimulationPage() {
   const [pendingConfig, setPendingConfig] = useState<any>(null);
   const [autofilledParams, setAutofilledParams] = useState<AutoFilledParam[]>([]);
 
-  // Settings state
-  const [serverStatus, setServerStatus] = useState<'checking' | 'online' | 'offline'>('checking');
-
   // Refs
   const chatScrollRef = useRef<HTMLDivElement>(null);
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -371,10 +357,6 @@ export default function PFMSimulationPage() {
   }, [params]);
 
   useEffect(() => {
-    checkServerHealth();
-  }, []);
-
-  useEffect(() => {
     return () => {
       if (pollIntervalRef.current) {
         clearInterval(pollIntervalRef.current);
@@ -390,12 +372,6 @@ export default function PFMSimulationPage() {
   }, [chatInput]);
 
   // Handlers
-  const checkServerHealth = async () => {
-    setServerStatus('checking');
-    const online = await checkHealth();
-    setServerStatus(online ? 'online' : 'offline');
-  };
-
   const handleSendMessage = async (message?: string) => {
     const messageToSend = message || chatInput.trim();
     if (!messageToSend || isSendingMessageRef.current) return;
@@ -693,15 +669,6 @@ export default function PFMSimulationPage() {
                   <CardDescription className="mt-2 text-muted-foreground">
                     연구원이 시뮬레이션 의도를 입력하면 LLM 응답과 자동 생성 파라미터를 바로 아래에서 함께 검토할 수 있습니다.
                   </CardDescription>
-                </div>
-                <div className="rounded-2xl border border-border bg-white px-4 py-3 shadow-sm">
-                  <p className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Server</p>
-                  <div className="mt-2 flex items-center gap-2">
-                    <div className={`h-2.5 w-2.5 rounded-full ${serverStatus === 'online' ? 'bg-green-500 animate-pulse' : serverStatus === 'offline' ? 'bg-red-500' : 'bg-yellow-500 animate-pulse'}`} />
-                    <span className="text-sm font-semibold text-foreground">
-                      {serverStatus === 'online' ? 'DGX Spark Online' : serverStatus === 'offline' ? 'Server Offline' : 'Checking'}
-                    </span>
-                  </div>
                 </div>
               </div>
             </CardHeader>
@@ -1362,34 +1329,9 @@ export default function PFMSimulationPage() {
                 <SettingsIcon className="h-5 w-5 text-primary" />
                 시스템 정보
               </CardTitle>
-              <CardDescription className="text-muted-foreground">서버 연결과 주요 API 경로를 함께 확인합니다.</CardDescription>
+              <CardDescription className="text-muted-foreground">주요 API 경로를 확인합니다.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="flex flex-col gap-3 rounded-2xl border border-border bg-slate-50/80 p-4 sm:flex-row sm:items-center">
-                <div className={`h-4 w-4 rounded-full ${
-                  serverStatus === 'online' ? 'bg-green-500 animate-pulse' :
-                  serverStatus === 'offline' ? 'bg-red-500' :
-                  'bg-yellow-500 animate-pulse'
-                }`} />
-                <div className="flex-1">
-                  <p className="font-mono text-sm font-bold text-foreground">
-                    {serverStatus === 'online' ? 'ONLINE' :
-                     serverStatus === 'offline' ? 'OFFLINE' :
-                     'CHECKING...'}
-                  </p>
-                  <p className="mt-1 break-all font-mono text-xs text-muted-foreground">{API_URL}</p>
-                </div>
-                <Button
-                  onClick={checkServerHealth}
-                  size="sm"
-                  variant="outline"
-                  className="w-full border-border bg-white hover:border-primary/40 hover:text-primary sm:w-auto"
-                >
-                  <RefreshCw className="mr-2 h-4 w-4" />
-                  재확인
-                </Button>
-              </div>
-
               <div>
                 <Label className="mb-3 block text-xs font-mono text-muted-foreground">API ENDPOINTS</Label>
                 <div className="space-y-2">
@@ -1399,7 +1341,6 @@ export default function PFMSimulationPage() {
                     { method: 'POST', path: '/api/v1/simulations/{id}/jobs', desc: 'Submit job' },
                     { method: 'GET', path: '/api/v1/jobs/{id}', desc: 'Job status' },
                     { method: 'POST', path: '/api/v1/jobs/{id}/cancel', desc: 'Cancel job' },
-                    { method: 'GET', path: '/api/v1/auth/me', desc: 'Auth check' },
                   ].map((endpoint, idx) => (
                     <div key={idx} className="flex flex-col gap-2 rounded-xl border border-border bg-slate-50/70 p-3 sm:flex-row sm:items-center">
                       <span className={`rounded px-2 py-1 text-xs font-bold ${
