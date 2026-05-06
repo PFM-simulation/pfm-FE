@@ -52,7 +52,7 @@ export function Header() {
                 onClick={() => void logout()}
               >
                 <LogOut className="h-3.5 w-3.5" />
-                로그아웃
+                {t('logout')}
               </Button>
             </div>
           )}
