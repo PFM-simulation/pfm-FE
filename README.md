@@ -10,7 +10,7 @@
 
 ## Prerequisites
 
-- Node.js 18+ and npm
+- Node.js 24.12.0 and npm 11.6.2
 - We recommend using nvm: [nvm Installation Guide](https://github.com/nvm-sh/nvm#installing-and-updating)
 
 ## Getting Started
@@ -18,6 +18,8 @@
 ### Install Dependencies
 
 ```sh
+nvm install 24.12.0
+nvm use 24.12.0
 npm install
 ```
 
