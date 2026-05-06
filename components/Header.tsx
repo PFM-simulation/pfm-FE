@@ -6,11 +6,15 @@ import { usePathname } from 'next/navigation';
 import { Navigation } from '@/components/Navigation';
 import { MobileNavigation } from '@/components/MobileNavigation';
 import { useLanguage } from '@/components/LanguageProvider';
+import { Button } from '@/components/ui/button';
+import { logout } from '@/lib/auth';
+import { LogOut } from 'lucide-react';
 
 export function Header() {
   const pathname = usePathname();
   const { t } = useLanguage();
   const currentPage = pathname.split('/')[1] || 'home';
+  const showPfmLogout = pathname === '/simulation2';
 
   return (
     <header className="sticky top-0 z-50 w-full border-b bg-background/80 backdrop-blur-xl supports-[backdrop-filter]:bg-background/80 transition-all duration-200">
@@ -36,8 +40,22 @@ export function Header() {
           </div>
         </div>
 
-        <div className="hidden min-[1280px]:flex">
+        <div className="hidden min-[1280px]:flex items-center">
           <Navigation currentPage={currentPage} />
+          {showPfmLogout && (
+            <div className="ml-3 pl-3 border-l h-6 flex items-center">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-8 gap-1.5 px-2 text-xs font-medium text-muted-foreground hover:text-primary"
+                onClick={() => void logout()}
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                {t('logout')}
+              </Button>
+            </div>
+          )}
         </div>
       </div>
 

@@ -1,32 +1,36 @@
 import '@testing-library/jest-dom'
+import React from 'react'
 import { vi } from 'vitest'
 
-// framer-motion 모킹 (애니메이션 비활성화)
+const mockMotionElement =
+  (tag: keyof React.JSX.IntrinsicElements) =>
+  ({ children, ...props }: any) =>
+    React.createElement(tag, props, children)
+
 vi.mock('framer-motion', async () => {
   const actual = await vi.importActual('framer-motion')
   return {
     ...actual,
     motion: {
-      div: ({ children, ...props }: any) => <div {...props}>{children}</div>,
-      span: ({ children, ...props }: any) => <span {...props}>{children}</span>,
-      p: ({ children, ...props }: any) => <p {...props}>{children}</p>,
-      button: ({ children, ...props }: any) => <button {...props}>{children}</button>,
-      a: ({ children, ...props }: any) => <a {...props}>{children}</a>,
-      img: (props: any) => <img {...props} />,
-      ul: ({ children, ...props }: any) => <ul {...props}>{children}</ul>,
-      li: ({ children, ...props }: any) => <li {...props}>{children}</li>,
-      nav: ({ children, ...props }: any) => <nav {...props}>{children}</nav>,
-      section: ({ children, ...props }: any) => <section {...props}>{children}</section>,
-      article: ({ children, ...props }: any) => <article {...props}>{children}</article>,
-      header: ({ children, ...props }: any) => <header {...props}>{children}</header>,
-      footer: ({ children, ...props }: any) => <footer {...props}>{children}</footer>,
-      main: ({ children, ...props }: any) => <main {...props}>{children}</main>,
+      div: mockMotionElement('div'),
+      span: mockMotionElement('span'),
+      p: mockMotionElement('p'),
+      button: mockMotionElement('button'),
+      a: mockMotionElement('a'),
+      img: mockMotionElement('img'),
+      ul: mockMotionElement('ul'),
+      li: mockMotionElement('li'),
+      nav: mockMotionElement('nav'),
+      section: mockMotionElement('section'),
+      article: mockMotionElement('article'),
+      header: mockMotionElement('header'),
+      footer: mockMotionElement('footer'),
+      main: mockMotionElement('main'),
     },
     AnimatePresence: ({ children }: any) => children,
   }
 })
 
-// Next.js router 모킹
 vi.mock('next/navigation', () => ({
   useRouter: () => ({
     push: vi.fn(),
@@ -40,10 +44,7 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
 }))
 
-// Next.js Image 모킹
 vi.mock('next/image', () => ({
-  default: (props: any) => {
-    // eslint-disable-next-line @next/next/no-img-element
-    return <img {...props} alt={props.alt || ''} />
-  },
+  default: (props: any) =>
+    React.createElement('img', { ...props, alt: props.alt || '' }),
 }))

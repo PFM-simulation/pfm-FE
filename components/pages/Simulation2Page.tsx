@@ -28,21 +28,10 @@ import {
   type ResultSummary,
 } from '@/lib/api/simulations';
 import { refreshAccessToken } from '@/lib/auth';
-import { ApiError } from '@/lib/apiClient';
+import { ApiError, apiRequest, getAuthHeaders, PFM_API_BASE_URL } from '@/lib/apiClient';
 import { useToast } from '@/hooks/use-toast';
 
-const PFM_LLM_URL = process.env.NEXT_PUBLIC_PFM_LLM_URL!;
-
-function buildAuthHeaders(token: string | null): Record<string, string> {
-  return token
-    ? { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }
-    : { 'Content-Type': 'application/json' };
-}
-
-function getAuthHeaders(): Record<string, string> {
-  const token = typeof window !== 'undefined' ? sessionStorage.getItem('access_token') : null;
-  return buildAuthHeaders(token);
-}
+const PFM_LLM_URL = PFM_API_BASE_URL;
 
 // ---------- Types matching new specification ----------
 
@@ -465,75 +454,6 @@ function sanitizeSimulationTitle(title: string): string {
     .trim();
 
   return sanitized || 'PFM simulation';
-}
-
-const PFM_NO_REFRESH_PATHS = new Set([
-  '/api/v1/auth/refresh',
-  '/api/v1/auth/login',
-]);
-
-function applyNewAccessTokenFromResponse(res: Response) {
-  if (typeof window === 'undefined') return;
-  const newToken = res.headers.get('X-New-Access-Token');
-  if (newToken) {
-    sessionStorage.setItem('access_token', newToken);
-  }
-}
-
-async function apiRequest<T = any>(
-  path: string,
-  options: RequestInit = {},
-): Promise<T> {
-  const url = `${PFM_LLM_URL}${path}`;
-  const initialToken =
-    typeof window !== 'undefined' ? sessionStorage.getItem('access_token') : null;
-
-  let res = await fetch(url, {
-    ...options,
-    headers: { ...buildAuthHeaders(initialToken), ...(options.headers || {}) },
-  });
-  applyNewAccessTokenFromResponse(res);
-
-  if (res.status === 401 && !PFM_NO_REFRESH_PATHS.has(path)) {
-    try {
-      const refreshed = await refreshAccessToken();
-      res = await fetch(url, {
-        ...options,
-        headers: {
-          ...buildAuthHeaders(refreshed.accessToken),
-          ...(options.headers || {}),
-        },
-      });
-      applyNewAccessTokenFromResponse(res);
-    } catch {
-      // refresh 실패: 원본 401을 그대로 throw
-    }
-  }
-
-  if (!res.ok) {
-    const text = await res.text().catch(() => '');
-    let parsed: any = null;
-    try {
-      parsed = text ? JSON.parse(text) : null;
-    } catch {
-      parsed = null;
-    }
-    const body = parsed && typeof parsed === 'object' && parsed.error
-      ? parsed
-      : {
-          error: {
-            code: 'UNKNOWN_ERROR',
-            message: text || `서버 오류 (${res.status})`,
-            details: parsed && typeof parsed === 'object' ? parsed : undefined,
-          },
-        };
-    throw new ApiError(res.status, body);
-  }
-  const contentType = res.headers.get('content-type') || '';
-  if (contentType.includes('application/json')) {
-    return res.json();
-  }
-  return undefined as unknown as T;
 }
 
 // ---------- Helpers ----------
@@ -1903,16 +1823,18 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
   return (
     <div className="container py-4 md:py-8 px-4 max-w-7xl">
       <header className="text-center mb-6 md:mb-8">
-        <div className="inline-flex items-center gap-2 px-3 md:px-4 py-1.5 md:py-2 bg-primary/10 rounded-full mb-3 md:mb-4">
-          <Sparkles className="h-3 w-3 md:h-4 md:w-4 text-primary" />
-          <span className="text-xs md:text-sm font-medium text-primary">AI-Powered Simulation</span>
+        <div>
+          <div className="inline-flex items-center gap-2 px-3 md:px-4 py-1.5 md:py-2 bg-primary/10 rounded-full mb-3 md:mb-4">
+            <Sparkles className="h-3 w-3 md:h-4 md:w-4 text-primary" />
+            <span className="text-xs md:text-sm font-medium text-primary">AI-Powered Simulation</span>
+          </div>
+          <h1 className="text-2xl md:text-4xl font-bold tracking-tight text-primary">
+            PFM Simulation Assistant
+          </h1>
+          <p className="text-muted-foreground mt-2 text-sm md:text-lg px-4 md:px-0">
+            자연어로 요청하면 AI가 파라미터를 생성하고, 검토 후 시뮬레이션을 실행합니다
+          </p>
         </div>
-        <h1 className="text-2xl md:text-4xl font-bold tracking-tight text-primary">
-          PFM Simulation Assistant
-        </h1>
-        <p className="text-muted-foreground mt-2 text-sm md:text-lg px-4 md:px-0">
-          자연어로 요청하면 AI가 파라미터를 생성하고, 검토 후 시뮬레이션을 실행합니다
-        </p>
       </header>
 
       <div className="flex flex-col gap-4 md:gap-6 lg:grid lg:grid-cols-4">

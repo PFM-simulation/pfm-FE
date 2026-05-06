@@ -1,4 +1,7 @@
-const API_BASE_URL = process.env.NEXT_PUBLIC_PFM_API_URL || '';
+export const PFM_API_BASE_URL =
+  process.env.NEXT_PUBLIC_PFM_API_URL ||
+  process.env.NEXT_PUBLIC_PFM_LLM_URL ||
+  '';
 
 interface ApiErrorBody {
   error: {
@@ -139,7 +142,7 @@ export async function refreshAccessToken(): Promise<RefreshResponse> {
 
   refreshInFlight = (async () => {
     try {
-      const res = await fetch(`${API_BASE_URL}/api/v1/auth/refresh`, {
+      const res = await fetch(`${PFM_API_BASE_URL}/api/v1/auth/refresh`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ refreshToken }),
@@ -180,16 +183,40 @@ export async function refreshAccessToken(): Promise<RefreshResponse> {
 
 // ── core fetch ──
 
+function toApiUrl(pathOrUrl: string): string {
+  if (/^https?:\/\//i.test(pathOrUrl)) return pathOrUrl;
+  return `${PFM_API_BASE_URL}${pathOrUrl}`;
+}
+
+function toApiPath(pathOrUrl: string): string {
+  if (!/^https?:\/\//i.test(pathOrUrl)) {
+    return pathOrUrl.split('?')[0];
+  }
+  try {
+    return new URL(pathOrUrl).pathname;
+  } catch {
+    return pathOrUrl;
+  }
+}
+
+export function getAuthHeaders(token: string | null = readAccessToken()): Record<string, string> {
+  return token
+    ? { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }
+    : { 'Content-Type': 'application/json' };
+}
+
 async function doFetch(
   url: string,
   options: RequestInit,
   token: string | null,
 ): Promise<Response> {
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    ...(options.headers as Record<string, string>),
-  };
-  if (token) headers['Authorization'] = `Bearer ${token}`;
+  const headers = new Headers(options.headers);
+  const hasFormDataBody =
+    typeof FormData !== 'undefined' && options.body instanceof FormData;
+  if (!headers.has('Content-Type') && !hasFormDataBody) {
+    headers.set('Content-Type', 'application/json');
+  }
+  if (token) headers.set('Authorization', `Bearer ${token}`);
   return fetch(url, { ...options, headers });
 }
 
@@ -198,6 +225,7 @@ function applyNewAccessTokenHeader(res: Response) {
   const newToken = res.headers.get('X-New-Access-Token');
   if (newToken) {
     sessionStorage.setItem('access_token', newToken);
+    scheduleProactiveRefresh();
   }
 }
 
@@ -206,49 +234,71 @@ const NO_REFRESH_PATHS = new Set([
   '/api/v1/auth/login',
 ]);
 
-export async function apiRequest<T>(
+export async function authFetch(
   path: string,
   options: RequestInit = {},
-): Promise<T> {
-  const url = `${API_BASE_URL}${path}`;
-  const token = readAccessToken();
-  let res = await doFetch(url, options, token);
+  config: { refreshOnUnauthorized?: boolean } = {},
+): Promise<Response> {
+  const url = toApiUrl(path);
+  const apiPath = toApiPath(path);
+  const shouldRefresh =
+    config.refreshOnUnauthorized !== false && !NO_REFRESH_PATHS.has(apiPath);
 
+  let res = await doFetch(url, options, readAccessToken());
   applyNewAccessTokenHeader(res);
 
-  if (res.status === 401 && !NO_REFRESH_PATHS.has(path)) {
+  if (res.status === 401 && shouldRefresh) {
     try {
       const refreshed = await refreshAccessToken();
       res = await doFetch(url, options, refreshed.accessToken);
       applyNewAccessTokenHeader(res);
     } catch {
-      // refresh 실패: 원본 401을 그대로 throw
+      // refresh failed: keep the original 401 response for the caller.
     }
   }
 
+  return res;
+}
+
+async function readErrorBody(res: Response): Promise<ApiErrorBody> {
+  let parsed: unknown = null;
+  try {
+    const text = await res.text();
+    parsed = text ? JSON.parse(text) : null;
+  } catch {
+    parsed = null;
+  }
+
+  if (parsed && typeof parsed === 'object' && 'error' in parsed) {
+    return parsed as ApiErrorBody;
+  }
+
+  return {
+    error: {
+      code: 'UNKNOWN_ERROR',
+      message: `요청 실패 (HTTP ${res.status})`,
+      details:
+        parsed && typeof parsed === 'object'
+          ? (parsed as Record<string, unknown>)
+          : undefined,
+    },
+  };
+}
+
+export async function apiRequest<T = any>(
+  path: string,
+  options: RequestInit = {},
+): Promise<T> {
+  const res = await authFetch(path, options);
+
   if (!res.ok) {
-    let body: ApiErrorBody;
-    try {
-      body = await res.json();
-    } catch {
-      body = {
-        error: {
-          code: 'UNKNOWN_ERROR',
-          message: `요청 실패 (HTTP ${res.status})`,
-        },
-      };
-    }
-    if (!body || typeof body !== 'object' || !(body as ApiErrorBody).error) {
-      body = {
-        error: {
-          code: 'UNKNOWN_ERROR',
-          message: `요청 실패 (HTTP ${res.status})`,
-          details: body as unknown as Record<string, unknown>,
-        },
-      };
-    }
+    const body = await readErrorBody(res);
     throw new ApiError(res.status, body);
   }
 
-  return res.json() as Promise<T>;
+  if (res.status === 204) return undefined as T;
+
+  const text = await res.text();
+  if (!text) return undefined as T;
+  return JSON.parse(text) as T;
 }

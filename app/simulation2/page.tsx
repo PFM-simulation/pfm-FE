@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { getAccessToken, getMe } from '@/lib/auth';
+import { clearTokens, getAccessToken, getMe } from '@/lib/auth';
 import { Simulation2Page } from '@/components/pages/Simulation2Page';
 
 function Simulation2Inner() {
@@ -21,6 +21,7 @@ function Simulation2Inner() {
     getMe()
       .then(() => setAuthenticated(true))
       .catch(() => {
+        clearTokens();
         window.location.href = '/pfm_chat/login';
       })
       .finally(() => setLoading(false));

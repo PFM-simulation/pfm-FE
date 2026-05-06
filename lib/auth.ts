@@ -1,5 +1,6 @@
 import {
   apiRequest,
+  authFetch,
   ApiError,
   refreshAccessToken,
   scheduleProactiveRefresh,
@@ -19,8 +20,8 @@ export interface LoginRequest {
 
 export interface AuthUser {
   userId: string;
+  loginId: string;
   name: string;
-  email: string;
   role: string;
   status: string;
   organization?: string;
@@ -124,10 +125,14 @@ export async function getMyAccountRequestStatus(
 export async function logout() {
   const refreshToken = getRefreshToken();
   try {
-    await apiRequest('/api/v1/auth/logout', {
-      method: 'POST',
-      body: JSON.stringify(refreshToken ? { refreshToken } : {}),
-    });
+    await authFetch(
+      '/api/v1/auth/logout',
+      {
+        method: 'POST',
+        body: JSON.stringify(refreshToken ? { refreshToken } : {}),
+      },
+      { refreshOnUnauthorized: false },
+    );
   } catch {
     /* best effort */
   }
