@@ -14,7 +14,7 @@ export function Header() {
   const pathname = usePathname();
   const { t } = useLanguage();
   const currentPage = pathname.split('/')[1] || 'home';
-  const showPfmLogout = pathname === '/simulation2';
+  const showPfmLogout = pathname === '/simulation2' || pathname.startsWith('/simulation2/');
 
   return (
     <header className="sticky top-0 z-50 w-full border-b bg-background/80 backdrop-blur-xl supports-[backdrop-filter]:bg-background/80 transition-all duration-200">
@@ -59,7 +59,19 @@ export function Header() {
         </div>
       </div>
 
-      <div className="fixed top-4 right-4 min-[1400px]:hidden z-50">
+      <div className="fixed top-4 right-4 min-[1280px]:hidden z-50 flex items-center gap-2">
+        {showPfmLogout && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-10 gap-1.5 bg-background/90 px-3 text-xs font-medium shadow-sm backdrop-blur"
+            onClick={() => void logout()}
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">{t('logout')}</span>
+          </Button>
+        )}
         <MobileNavigation currentPage={currentPage} />
       </div>
     </header>
