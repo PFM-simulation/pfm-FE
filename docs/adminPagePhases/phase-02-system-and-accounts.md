@@ -14,6 +14,7 @@ AdminPage3의 첫 운영 범위를 만든다. 관리자는 시스템 준비 상�
 
 ## 사용할 API
 
+- `GET /api/v1/auth/me`
 - `GET /api/v1/system/health`
 - `GET /api/v1/system/ready`
 - `GET /api/v1/admin/account-requests?status={status}&page={page}&size={size}`
@@ -42,6 +43,7 @@ AdminPage3의 첫 운영 범위를 만든다. 관리자는 시스템 준비 상�
 
 ## 상태와 에러 처리
 
+- AdminPage3 진입 시 `GET /api/v1/auth/me`로 현재 계정이 `role=admin`, `status=active`인지 확인한다.
 - health와 ready는 독립적으로 로딩하고, 하나가 실패해도 다른 영역은 표시한다.
 - `403 FORBIDDEN`이면 화면 전체에 관리자 권한이 필요하다는 안내를 표시한다.
 - 계정 승인 중 `409 CONFLICT`가 오면 이미 처리된 요청으로 표시하고 목록을 새로고침한다.
@@ -51,6 +53,7 @@ AdminPage3의 첫 운영 범위를 만든다. 관리자는 시스템 준비 상�
 ## 완료 기준
 
 - 관리자가 시스템 상태와 준비 상태를 한 화면에서 확인할 수 있다.
+- 현재 계정의 admin 권한과 active 상태를 확인한 뒤 화면을 렌더링한다.
 - pending 계정 요청을 승인하고 생성 role을 지정할 수 있다.
 - pending 계정 요청을 거절하고 reason을 보낼 수 있다.
 - 전체 사용자 목록을 보고 role/status를 수정할 수 있다.
