@@ -256,12 +256,17 @@ export function AdminPage3() {
       ]);
     },
     onError: async (error) => {
+      const isAlreadyReviewedRequest = isApiError(error) && error.status === 409;
       toast({
-        title: 'Account request update failed',
-        description: formatError(error),
+        title: isAlreadyReviewedRequest
+          ? 'Account request already reviewed'
+          : 'Account request update failed',
+        description: isAlreadyReviewedRequest
+          ? '이미 처리된 계정 요청입니다. 최신 목록을 다시 불러옵니다.'
+          : formatError(error),
         variant: 'destructive',
       });
-      if (isApiError(error) && error.status === 409) {
+      if (isAlreadyReviewedRequest) {
         await queryClient.invalidateQueries({ queryKey: ['pfmAdmin', 'accountRequests'] });
       }
     },
