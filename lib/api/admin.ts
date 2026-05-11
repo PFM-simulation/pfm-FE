@@ -211,6 +211,15 @@ export interface ResultDetail {
   };
 }
 
+export interface ResultFieldsResponse {
+  resultId: string;
+  fields: string[];
+  items: ResultFieldSummary[];
+  totalFiles: number | null;
+  totalSizeBytes: number | null;
+  catalogStatus: string;
+}
+
 export interface ListResultFieldFilesParams {
   page?: number;
   size?: number;
@@ -220,11 +229,66 @@ export interface ListResultFieldFilesParams {
   refresh?: boolean;
 }
 
-export interface ResultFileDownload {
+export interface BinaryDownload {
   blob: Blob;
   filename: string;
   contentType: string;
 }
+
+export type ResultFileDownload = BinaryDownload;
+
+export interface CreateVisualizationBody {
+  field: string;
+  colormap: string;
+  viewAngle: string;
+}
+
+export interface CreateVisualizationResponse {
+  visualizationId: string;
+  resultId: string;
+  status: VisualizationStatus;
+  viewerUrl: string | null;
+  websocketUrl: string | null;
+  createdAt: string;
+}
+
+export interface VisualizationDetail {
+  visualizationId: string;
+  resultId: string;
+  status: VisualizationStatus;
+  viewerUrl: string | null;
+  websocketUrl: string | null;
+  fieldsAvailable: string[];
+  currentTimestep: number | null;
+  totalTimesteps: number | null;
+}
+
+export interface UpdateVisualizationBody {
+  field?: string;
+  colormap?: string;
+  viewAngle?: string;
+  timestep?: number;
+}
+
+export interface UpdateVisualizationResponse {
+  visualizationId: string;
+  status: VisualizationStatus;
+  updated: UpdateVisualizationBody;
+}
+
+export interface CloseVisualizationResponse {
+  visualizationId: string;
+  status: 'closed';
+  closedAt: string;
+}
+
+export interface VisualizationScreenshotParams {
+  width?: number;
+  height?: number;
+  format?: 'png';
+}
+
+export type VisualizationScreenshotDownload = BinaryDownload;
 
 type QueryParamValue = string | number | boolean | null | undefined;
 type QueryParams = Record<string, QueryParamValue>;
@@ -270,6 +334,21 @@ async function throwDownloadError(res: Response): Promise<never> {
   throw apiErrorFromUnknownBody(res.status, `다운로드 실패 (HTTP ${res.status})`, parsed);
 }
 
+async function downloadBinary(path: string, fallbackFilename: string): Promise<BinaryDownload> {
+  const res = await authFetch(path);
+
+  if (!res.ok) {
+    await throwDownloadError(res);
+  }
+
+  const blob = await res.blob();
+  const contentType = res.headers.get('Content-Type') || blob.type || 'application/octet-stream';
+  const filename =
+    getFilenameFromContentDisposition(res.headers.get('Content-Disposition')) || fallbackFilename;
+
+  return { blob, filename, contentType };
+}
+
 export function getFilenameFromContentDisposition(contentDisposition: string | null): string | null {
   if (!contentDisposition) return null;
 
@@ -307,13 +386,19 @@ export const buildAdminQueryKeys = {
     ['pfmAdmin', 'jobs', 'detail', jobId, options] as const,
   jobEvents: (jobId: string, options: SyncOption) =>
     ['pfmAdmin', 'jobs', 'events', jobId, options] as const,
+  simulationResults: (simulationId: string) =>
+    ['pfmAdmin', 'results', 'list', simulationId] as const,
   resultDetail: (resultId: string) =>
     ['pfmAdmin', 'results', 'detail', resultId] as const,
+  resultFields: (resultId: string) =>
+    ['pfmAdmin', 'results', 'fields', resultId] as const,
   resultFieldFiles: (
     resultId: string,
     fieldName: string,
     params: ListResultFieldFilesParams = {},
   ) => ['pfmAdmin', 'results', 'fieldFiles', resultId, fieldName, params] as const,
+  visualizationDetail: (visualizationId: string) =>
+    ['pfmAdmin', 'visualizations', 'detail', visualizationId] as const,
 };
 
 export function getCurrentAccount(): Promise<CurrentAccount> {
@@ -412,6 +497,10 @@ export function getResult(resultId: string): Promise<ResultDetail> {
   return apiRequest(`/api/v1/results/${encodePathSegment(resultId)}`);
 }
 
+export function listResultFields(resultId: string): Promise<ResultFieldsResponse> {
+  return apiRequest(`/api/v1/results/${encodePathSegment(resultId)}/fields`);
+}
+
 export function listResultFieldFiles(
   resultId: string,
   fieldName: string,
@@ -446,16 +535,48 @@ export async function downloadResultFile(
   fileId: string,
 ): Promise<ResultFileDownload> {
   const path = `/api/v1/results/${encodePathSegment(resultId)}/files/${encodePathSegment(fileId)}/download`;
-  const res = await authFetch(path);
+  return downloadBinary(path, fileId);
+}
 
-  if (!res.ok) {
-    await throwDownloadError(res);
-  }
+export function createVisualization(
+  resultId: string,
+  body: CreateVisualizationBody,
+): Promise<CreateVisualizationResponse> {
+  return apiRequest(`/api/v1/results/${encodePathSegment(resultId)}/visualizations`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
 
-  const blob = await res.blob();
-  const contentType = res.headers.get('Content-Type') || blob.type || 'application/octet-stream';
-  const filename =
-    getFilenameFromContentDisposition(res.headers.get('Content-Disposition')) || fileId;
+export function getVisualization(visualizationId: string): Promise<VisualizationDetail> {
+  return apiRequest(`/api/v1/visualizations/${encodePathSegment(visualizationId)}`);
+}
 
-  return { blob, filename, contentType };
+export function updateVisualization(
+  visualizationId: string,
+  body: UpdateVisualizationBody,
+): Promise<UpdateVisualizationResponse> {
+  return apiRequest(`/api/v1/visualizations/${encodePathSegment(visualizationId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  });
+}
+
+export function closeVisualization(
+  visualizationId: string,
+): Promise<CloseVisualizationResponse> {
+  return apiRequest(`/api/v1/visualizations/${encodePathSegment(visualizationId)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function getVisualizationScreenshot(
+  visualizationId: string,
+  params: VisualizationScreenshotParams = {},
+): Promise<VisualizationScreenshotDownload> {
+  const path = withQuery(
+    `/api/v1/visualizations/${encodePathSegment(visualizationId)}/screenshot`,
+    { format: 'png', ...params },
+  );
+  return downloadBinary(path, `${visualizationId}.png`);
 }

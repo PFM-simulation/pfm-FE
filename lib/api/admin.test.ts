@@ -1,12 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   buildAdminQueryKeys,
+  closeVisualization,
+  createVisualization,
   downloadResultFile,
   getFilenameFromContentDisposition,
   getJob,
+  getSimulation,
+  getSimulationInputPreview,
+  getVisualization,
+  getVisualizationScreenshot,
   listAdminSimulations,
   listJobEvents,
+  listResultFieldFiles,
+  listResultFields,
   listSimulationJobs,
+  updateVisualization,
 } from './admin';
 
 function jsonResponse(body: unknown, init: ResponseInit = {}) {
@@ -45,6 +54,30 @@ describe('PFM admin API helpers', () => {
     );
   });
 
+  it('omits empty optional admin simulation filters', async () => {
+    fetchMock().mockResolvedValueOnce(jsonResponse({ items: [] }));
+
+    await listAdminSimulations({
+      userId: '',
+      page: 1,
+      size: 20,
+    });
+
+    expect(fetchMock().mock.calls[0][0]).toBe('/api/v1/admin/simulations?page=1&size=20');
+  });
+
+  it('encodes simulation detail and input preview paths', async () => {
+    fetchMock()
+      .mockResolvedValueOnce(jsonResponse({ simulationId: 'sim/1' }))
+      .mockResolvedValueOnce(jsonResponse({ simulationId: 'sim/1', content: '' }));
+
+    await getSimulation('sim/1');
+    await getSimulationInputPreview('sim/1');
+
+    expect(fetchMock().mock.calls[0][0]).toBe('/api/v1/simulations/sim%2F1');
+    expect(fetchMock().mock.calls[1][0]).toBe('/api/v1/simulations/sim%2F1/input-preview');
+  });
+
   it('always includes sync on job list, detail, and events requests', async () => {
     fetchMock()
       .mockResolvedValueOnce(jsonResponse({ items: [] }))
@@ -58,6 +91,59 @@ describe('PFM admin API helpers', () => {
     expect(fetchMock().mock.calls[0][0]).toBe('/api/v1/simulations/sim%201/jobs?sync=false');
     expect(fetchMock().mock.calls[1][0]).toBe('/api/v1/jobs/job%2F1?sync=true');
     expect(fetchMock().mock.calls[2][0]).toBe('/api/v1/jobs/job-1/events?sync=false');
+  });
+
+  it('encodes result fields and field file paths with filters', async () => {
+    fetchMock()
+      .mockResolvedValueOnce(jsonResponse({ resultId: 'result/1', fields: [], items: [] }))
+      .mockResolvedValueOnce(jsonResponse({ resultId: 'result/1', fieldName: 'FE/NI', items: [] }));
+
+    await listResultFields('result/1');
+    await listResultFieldFiles('result/1', 'FE/NI', {
+      page: 2,
+      size: 25,
+      fromTimestep: 100,
+      toTimestep: 200,
+      refresh: false,
+    });
+
+    expect(fetchMock().mock.calls[0][0]).toBe('/api/v1/results/result%2F1/fields');
+    expect(fetchMock().mock.calls[1][0]).toBe(
+      '/api/v1/results/result%2F1/fields/FE%2FNI/files?page=2&size=25&fromTimestep=100&toTimestep=200&refresh=false',
+    );
+  });
+
+  it('calls visualization helpers with encoded paths and JSON bodies', async () => {
+    fetchMock()
+      .mockResolvedValueOnce(jsonResponse({ visualizationId: 'viz-1' }))
+      .mockResolvedValueOnce(jsonResponse({ visualizationId: 'viz/1' }))
+      .mockResolvedValueOnce(jsonResponse({ visualizationId: 'viz/1', updated: {} }))
+      .mockResolvedValueOnce(jsonResponse({ visualizationId: 'viz/1', status: 'closed' }));
+
+    await createVisualization('result/1', {
+      field: 'TEMP',
+      colormap: 'viridis',
+      viewAngle: 'xz',
+    });
+    await getVisualization('viz/1');
+    await updateVisualization('viz/1', { timestep: 120 });
+    await closeVisualization('viz/1');
+
+    expect(fetchMock().mock.calls[0][0]).toBe('/api/v1/results/result%2F1/visualizations');
+    expect(fetchMock().mock.calls[0][1]?.method).toBe('POST');
+    expect(JSON.parse(fetchMock().mock.calls[0][1]?.body as string)).toEqual({
+      field: 'TEMP',
+      colormap: 'viridis',
+      viewAngle: 'xz',
+    });
+    expect(fetchMock().mock.calls[1][0]).toBe('/api/v1/visualizations/viz%2F1');
+    expect(fetchMock().mock.calls[2][0]).toBe('/api/v1/visualizations/viz%2F1');
+    expect(fetchMock().mock.calls[2][1]?.method).toBe('PATCH');
+    expect(JSON.parse(fetchMock().mock.calls[2][1]?.body as string)).toEqual({
+      timestep: 120,
+    });
+    expect(fetchMock().mock.calls[3][0]).toBe('/api/v1/visualizations/viz%2F1');
+    expect(fetchMock().mock.calls[3][1]?.method).toBe('DELETE');
   });
 
   it('returns stable query keys with sync included', () => {
@@ -74,6 +160,18 @@ describe('PFM admin API helpers', () => {
       'events',
       'job-1',
       { sync: true },
+    ]);
+    expect(buildAdminQueryKeys.resultFields('result-1')).toEqual([
+      'pfmAdmin',
+      'results',
+      'fields',
+      'result-1',
+    ]);
+    expect(buildAdminQueryKeys.visualizationDetail('viz-1')).toEqual([
+      'pfmAdmin',
+      'visualizations',
+      'detail',
+      'viz-1',
     ]);
   });
 
@@ -106,5 +204,29 @@ describe('PFM admin API helpers', () => {
     expect(result.contentType).toBe('text/plain; charset=utf-8');
     expect(result.blob).toBeInstanceOf(Blob);
     expect(result.blob.size).toBeGreaterThan(0);
+  });
+
+  it('downloads visualization screenshots as png blobs', async () => {
+    fetchMock().mockResolvedValueOnce(
+      new Response(new Blob(['png'], { type: 'image/png' }), {
+        status: 200,
+        headers: {
+          'Content-Disposition': 'attachment; filename="screenshot.png"',
+          'Content-Type': 'image/png',
+        },
+      }),
+    );
+
+    const result = await getVisualizationScreenshot('viz/1', {
+      width: 640,
+      height: 480,
+    });
+
+    expect(fetchMock().mock.calls[0][0]).toBe(
+      '/api/v1/visualizations/viz%2F1/screenshot?format=png&width=640&height=480',
+    );
+    expect(result.filename).toBe('screenshot.png');
+    expect(result.contentType).toBe('image/png');
+    expect(result.blob).toBeInstanceOf(Blob);
   });
 });
