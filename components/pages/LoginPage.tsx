@@ -7,10 +7,9 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { login, ApiError } from '@/lib/auth';
-import Link from 'next/link';
 
 export function LoginPage() {
-  const [email, setEmail] = useState('');
+  const [userId, setUserId] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -21,7 +20,7 @@ export function LoginPage() {
     setError('');
 
     try {
-      await login({ userId: email, password });
+      await login({ userId, password });
       window.location.href = '/simulation2';
     } catch (err: unknown) {
       if (err instanceof ApiError) {
@@ -121,14 +120,14 @@ export function LoginPage() {
                 <CardContent className="space-y-0 p-0">
                   <form onSubmit={handleLogin}>
                     <div className="mb-[13px]">
-                      <Label htmlFor="email" className="mb-[7px] block text-[11px] font-normal uppercase tracking-[0.07em] text-[#9ca3af]">
+                      <Label htmlFor="userId" className="mb-[7px] block text-[11px] font-normal uppercase tracking-[0.07em] text-[#9ca3af]">
                         아이디
                       </Label>
                       <Input
-                        id="email"
+                        id="userId"
                         type="text"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
+                        value={userId}
+                        onChange={(e) => setUserId(e.target.value)}
                         placeholder="아이디를 입력하세요"
                         required
                         className="h-auto rounded-[10px] border-[1.5px] border-[#e8eaf0] bg-[#f8f9fb] px-[14px] py-[11px] text-sm text-[#1f2937] shadow-none placeholder:text-[#ced3dc] focus-visible:border-[#4f6ef7] focus-visible:bg-white focus-visible:ring-[3px] focus-visible:ring-[rgba(79,110,247,0.1)]"
@@ -178,10 +177,8 @@ export function LoginPage() {
                     </p>
                   </div>
 
-                  <div className="mt-4 flex justify-end">
-                    <Button variant="link" asChild className="h-auto px-0 text-sm text-slate-500">
-                      <Link href="/forgot-password">비밀번호를 잊으셨나요?</Link>
-                    </Button>
+                  <div className="mt-4 rounded-[10px] bg-slate-50 px-3 py-2 text-xs font-light leading-[1.6] text-slate-500">
+                    계정 또는 비밀번호 변경은 관리자에게 문의해 주세요.
                   </div>
                 </CardContent>
               </div>

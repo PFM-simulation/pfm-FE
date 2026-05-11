@@ -2,6 +2,11 @@
   "name": "cmsl-nextjs",
   "version": "0.1.0",
   "private": true,
+  "packageManager": "npm@11.6.2",
+  "engines": {
+    "node": "24.x",
+    "npm": "11.x"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -12,7 +17,6 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
-    "-": "^0.0.1",
     "@bsmnt/scrollytelling": "^0.3.3",
     "@emailjs/browser": "^4.4.1",
     "@google/generative-ai": "^0.24.1",

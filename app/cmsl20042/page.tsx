@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabaseClient';
 import { Session } from '@supabase/supabase-js';
 import { AdminPage2 } from '@/components/pages/AdminPage2';
-import { LoginPage } from '@/components/pages/LoginPage';
+import { LoginPage } from '@/components/pages/LegacyLoginPage';
 
 export default function Admin2() {
   const [session, setSession] = useState<Session | null>(null);

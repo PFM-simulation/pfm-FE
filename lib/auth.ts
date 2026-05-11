@@ -1,6 +1,15 @@
-import { apiRequest, ApiError } from './apiClient';
+import {
+  apiRequest,
+  authFetch,
+  ApiError,
+  refreshAccessToken,
+  scheduleProactiveRefresh,
+  cancelProactiveRefresh,
+} from './apiClient';
+import type { RefreshResponse } from './apiClient';
 
-export { ApiError };
+export { ApiError, refreshAccessToken, scheduleProactiveRefresh, cancelProactiveRefresh };
+export type { RefreshResponse };
 
 // ── Types ──
 
@@ -11,8 +20,8 @@ export interface LoginRequest {
 
 export interface AuthUser {
   userId: string;
+  loginId: string;
   name: string;
-  email: string;
   role: string;
   status: string;
   organization?: string;
@@ -56,16 +65,25 @@ export interface AccountRequestStatus {
 export function saveTokens(accessToken: string, refreshToken: string) {
   sessionStorage.setItem('access_token', accessToken);
   sessionStorage.setItem('refresh_token', refreshToken);
+  // 새 토큰 기준으로 proactive refresh 재예약
+  scheduleProactiveRefresh();
 }
 
 export function clearTokens() {
   sessionStorage.removeItem('access_token');
   sessionStorage.removeItem('refresh_token');
+  cancelProactiveRefresh();
 }
 
 export function getAccessToken(): string | null {
   return typeof window !== 'undefined'
     ? sessionStorage.getItem('access_token')
+    : null;
+}
+
+export function getRefreshToken(): string | null {
+  return typeof window !== 'undefined'
+    ? sessionStorage.getItem('refresh_token')
     : null;
 }
 
@@ -101,7 +119,23 @@ export async function getMyAccountRequestStatus(
   );
 }
 
-export function logout() {
+// POST /api/v1/auth/logout — 서버에 refresh token 폐기를 알리고 클라이언트 토큰 제거.
+// 명세상 refreshToken body 가 optional 이라 누락돼도 200 이지만, 보낼 수 있으면 보낸다.
+// 네트워크/응답 실패해도 클라이언트 로그아웃은 진행.
+export async function logout() {
+  const refreshToken = getRefreshToken();
+  try {
+    await authFetch(
+      '/api/v1/auth/logout',
+      {
+        method: 'POST',
+        body: JSON.stringify(refreshToken ? { refreshToken } : {}),
+      },
+      { refreshOnUnauthorized: false },
+    );
+  } catch {
+    /* best effort */
+  }
   clearTokens();
-  window.location.href = '/cmsl2004';
+  window.location.href = '/pfm_chat/login';
 }

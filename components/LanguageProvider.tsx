@@ -115,6 +115,7 @@ const translations: Record<Language, Record<string, string>> = {
     'footer.address': '77 Jeongneung-ro, Seongbuk-gu, Seoul, 02707, Republic of Korea',
     'footer.rights': '© 2024 CMSL - Computational Materials Science Laboratory. All rights reserved.',
     // Common
+    'logout': 'Log out',
     'common.loading': 'Loading...',
     'common.read_more': 'Read More',
   },
@@ -219,6 +220,7 @@ const translations: Record<Language, Record<string, string>> = {
     'footer.address': '02707 서울특별시 성북구 정릉로 77',
     'footer.rights': '© 2024 CMSL - Computational Materials Science Laboratory. All rights reserved.',
     // Common
+    'logout': '로그아웃',
     'common.loading': '로딩 중...',
     'common.read_more': '더 보기',
   }
