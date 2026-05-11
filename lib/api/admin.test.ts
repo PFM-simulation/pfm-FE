@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   buildAdminQueryKeys,
+  cancelJob,
   closeVisualization,
   createVisualization,
   downloadResultFile,
@@ -10,11 +11,13 @@ import {
   getSimulationInputPreview,
   getVisualization,
   getVisualizationScreenshot,
+  listAdminAccountRequests,
   listAdminSimulations,
   listJobEvents,
   listResultFieldFiles,
   listResultFields,
   listSimulationJobs,
+  reviewAccountRequest,
   updateVisualization,
 } from './admin';
 
@@ -66,6 +69,34 @@ describe('PFM admin API helpers', () => {
     expect(fetchMock().mock.calls[0][0]).toBe('/api/v1/admin/simulations?page=1&size=20');
   });
 
+  it('builds account request queries and review paths', async () => {
+    fetchMock()
+      .mockResolvedValueOnce(jsonResponse({ items: [], page: 2, size: 10, total: 0 }))
+      .mockResolvedValueOnce(jsonResponse({ requestId: 'request/1', status: 'approved' }));
+
+    await listAdminAccountRequests({
+      status: 'pending',
+      page: 2,
+      size: 10,
+    });
+    await reviewAccountRequest('request/1', {
+      action: 'approve',
+      role: 'admin',
+    });
+
+    expect(fetchMock().mock.calls[0][0]).toBe(
+      '/api/v1/admin/account-requests?status=pending&page=2&size=10',
+    );
+    expect(fetchMock().mock.calls[1][0]).toBe(
+      '/api/v1/admin/account-requests/request%2F1',
+    );
+    expect(fetchMock().mock.calls[1][1]?.method).toBe('PATCH');
+    expect(JSON.parse(fetchMock().mock.calls[1][1]?.body as string)).toEqual({
+      action: 'approve',
+      role: 'admin',
+    });
+  });
+
   it('encodes simulation detail and input preview paths', async () => {
     fetchMock()
       .mockResolvedValueOnce(jsonResponse({ simulationId: 'sim/1' }))
@@ -93,6 +124,15 @@ describe('PFM admin API helpers', () => {
     expect(fetchMock().mock.calls[2][0]).toBe('/api/v1/jobs/job-1/events?sync=false');
   });
 
+  it('encodes cancel job paths', async () => {
+    fetchMock().mockResolvedValueOnce(jsonResponse({ jobId: 'job/1', status: 'cancelled' }));
+
+    await cancelJob('job/1');
+
+    expect(fetchMock().mock.calls[0][0]).toBe('/api/v1/jobs/job%2F1/cancel');
+    expect(fetchMock().mock.calls[0][1]?.method).toBe('POST');
+  });
+
   it('encodes result fields and field file paths with filters', async () => {
     fetchMock()
       .mockResolvedValueOnce(jsonResponse({ resultId: 'result/1', fields: [], items: [] }))
@@ -102,6 +142,7 @@ describe('PFM admin API helpers', () => {
     await listResultFieldFiles('result/1', 'FE/NI', {
       page: 2,
       size: 25,
+      timestep: 150,
       fromTimestep: 100,
       toTimestep: 200,
       refresh: false,
@@ -109,7 +150,7 @@ describe('PFM admin API helpers', () => {
 
     expect(fetchMock().mock.calls[0][0]).toBe('/api/v1/results/result%2F1/fields');
     expect(fetchMock().mock.calls[1][0]).toBe(
-      '/api/v1/results/result%2F1/fields/FE%2FNI/files?page=2&size=25&fromTimestep=100&toTimestep=200&refresh=false',
+      '/api/v1/results/result%2F1/fields/FE%2FNI/files?page=2&size=25&timestep=150&fromTimestep=100&toTimestep=200&refresh=false',
     );
   });
 
@@ -167,6 +208,24 @@ describe('PFM admin API helpers', () => {
       'fields',
       'result-1',
     ]);
+    expect(buildAdminQueryKeys.resultFieldFiles('result-1', 'TEMP', {
+      page: 2,
+      size: 25,
+      fromTimestep: 10,
+      toTimestep: 20,
+    })).toEqual([
+      'pfmAdmin',
+      'results',
+      'fieldFiles',
+      'result-1',
+      'TEMP',
+      {
+        page: 2,
+        size: 25,
+        fromTimestep: 10,
+        toTimestep: 20,
+      },
+    ]);
     expect(buildAdminQueryKeys.visualizationDetail('viz-1')).toEqual([
       'pfmAdmin',
       'visualizations',
@@ -204,6 +263,22 @@ describe('PFM admin API helpers', () => {
     expect(result.contentType).toBe('text/plain; charset=utf-8');
     expect(result.blob).toBeInstanceOf(Blob);
     expect(result.blob.size).toBeGreaterThan(0);
+  });
+
+  it('uses download fallback filenames when attachment headers omit filenames', async () => {
+    fetchMock().mockResolvedValueOnce(
+      new Response(new Blob(['hello'], { type: 'application/octet-stream' }), {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/octet-stream',
+        },
+      }),
+    );
+
+    const result = await downloadResultFile('result-1', 'file-1', 'fallback.dat');
+
+    expect(result.filename).toBe('fallback.dat');
+    expect(result.contentType).toBe('application/octet-stream');
   });
 
   it('downloads visualization screenshots as png blobs', async () => {

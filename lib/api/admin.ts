@@ -229,6 +229,26 @@ export interface ListResultFieldFilesParams {
   refresh?: boolean;
 }
 
+export interface ResultFieldFile {
+  fileId: string;
+  name: string;
+  type: 'output';
+  fieldName: string;
+  timestep: number | null;
+  sizeBytes: number | null;
+}
+
+export interface ResultFieldFilesResponse {
+  resultId: string;
+  fieldName: string;
+  items: ResultFieldFile[];
+  page: number;
+  size: number;
+  total: number;
+  hasNext: boolean;
+  catalogStatus: string;
+}
+
 export interface BinaryDownload {
   blob: Blob;
   filename: string;
@@ -331,7 +351,8 @@ async function throwDownloadError(res: Response): Promise<never> {
     parsed = null;
   }
 
-  throw apiErrorFromUnknownBody(res.status, `다운로드 실패 (HTTP ${res.status})`, parsed);
+  throw apiErrorFromUnknownBody(res.status, `Download failed (HTTP ${res.status})`, parsed);
+
 }
 
 async function downloadBinary(path: string, fallbackFilename: string): Promise<BinaryDownload> {
@@ -505,23 +526,7 @@ export function listResultFieldFiles(
   resultId: string,
   fieldName: string,
   params: ListResultFieldFilesParams = {},
-): Promise<{
-  resultId: string;
-  fieldName: string;
-  items: Array<{
-    fileId: string;
-    name: string;
-    type: 'output';
-    fieldName: string;
-    timestep: number | null;
-    sizeBytes: number | null;
-  }>;
-  page: number;
-  size: number;
-  total: number;
-  hasNext: boolean;
-  catalogStatus: string;
-}> {
+): Promise<ResultFieldFilesResponse> {
   return apiRequest(
     withQuery(
       `/api/v1/results/${encodePathSegment(resultId)}/fields/${encodePathSegment(fieldName)}/files`,
@@ -533,9 +538,10 @@ export function listResultFieldFiles(
 export async function downloadResultFile(
   resultId: string,
   fileId: string,
+  fallbackFilename = fileId,
 ): Promise<ResultFileDownload> {
   const path = `/api/v1/results/${encodePathSegment(resultId)}/files/${encodePathSegment(fileId)}/download`;
-  return downloadBinary(path, fileId);
+  return downloadBinary(path, fallbackFilename);
 }
 
 export function createVisualization(
