@@ -15,6 +15,7 @@ import {
   Pencil, Download, Plus, Trash2, HelpCircle, RotateCcw
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
+import { BugReportButton } from '@/components/simulation/BugReportButton';
 import { WorkspaceTabsCard } from '@/components/simulation/WorkspaceTabsCard';
 import {
   getChatSession,
@@ -1822,6 +1823,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
           <p className="text-muted-foreground mt-2 text-sm md:text-lg px-4 md:px-0">
             자연어로 요청하면 AI가 파라미터를 생성하고, 검토 후 시뮬레이션을 실행합니다
           </p>
+          <BugReportButton className="mt-3 h-8 text-xs md:mt-4" />
         </div>
       </header>
 

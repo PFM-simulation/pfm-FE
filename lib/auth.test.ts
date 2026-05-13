@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { type AuthUser, login } from './auth';
+import { type AuthUser, createAccountRequest, login } from './auth';
 
 function jsonResponse(body: unknown, init: ResponseInit = {}) {
   return new Response(JSON.stringify(body), {
@@ -51,5 +51,78 @@ describe('PFM auth helpers', () => {
     });
     expect(sessionStorage.getItem('access_token')).toBe('access-token');
     expect(sessionStorage.getItem('refresh_token')).toBe('refresh-token');
+  });
+
+  it('creates an account request with password and omits a blank organization', async () => {
+    vi.mocked(global.fetch).mockResolvedValueOnce(
+      jsonResponse(
+        {
+          requestId: 'request-uuid',
+          name: 'Hong User',
+          userId: 'hong-user',
+          purpose: 'PFM simulation study',
+          status: 'pending',
+          requestedAt: '2026-04-01T00:00:00Z',
+        },
+        { status: 201 },
+      ),
+    );
+
+    await expect(
+      createAccountRequest({
+        name: 'Hong User',
+        userId: 'hong-user',
+        password: 'password123',
+        organization: '   ',
+        purpose: 'PFM simulation study',
+      }),
+    ).resolves.toMatchObject({
+      requestId: 'request-uuid',
+      status: 'pending',
+    });
+
+    const requestInit = vi.mocked(global.fetch).mock.calls[0][1] as RequestInit;
+    expect(vi.mocked(global.fetch).mock.calls[0][0]).toBe('/api/v1/account-requests');
+    expect(requestInit.method).toBe('POST');
+    expect(JSON.parse(requestInit.body as string)).toEqual({
+      name: 'Hong User',
+      userId: 'hong-user',
+      password: 'password123',
+      purpose: 'PFM simulation study',
+    });
+  });
+
+  it('trims organization before creating an account request', async () => {
+    vi.mocked(global.fetch).mockResolvedValueOnce(
+      jsonResponse(
+        {
+          requestId: 'request-uuid',
+          name: 'Hong User',
+          userId: 'hong-user',
+          organization: 'CMSL',
+          purpose: 'PFM simulation study',
+          status: 'pending',
+          requestedAt: '2026-04-01T00:00:00Z',
+        },
+        { status: 201 },
+      ),
+    );
+
+    await createAccountRequest({
+      name: 'Hong User',
+      userId: 'hong-user',
+      password: 'password123',
+      organization: ' CMSL ',
+      purpose: 'PFM simulation study',
+    });
+
+    const requestInit = vi.mocked(global.fetch).mock.calls[0][1] as RequestInit;
+    expect(JSON.parse(requestInit.body as string)).toEqual({
+      name: 'Hong User',
+      userId: 'hong-user',
+      password: 'password123',
+      organization: 'CMSL',
+      purpose: 'PFM simulation study',
+    });
   });
 });

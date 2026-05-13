@@ -36,3 +36,20 @@
 - Side effects: 서버 상태 카드는 표시하지 않는다.
 - Related API: `GET /api/v1/auth/me`
 - Related DB tables: 없음
+
+## Simulation2 버그 리포트 흐름
+### Google Form 기반 버그 리포트
+- Actor: LLM 기반 PFM 시뮬레이션 사용자
+- Entry point: `/simulation2` 페이지 헤더의 `버그 리포트` 버튼
+- Preconditions: `/simulation2` 페이지가 렌더링되어 있어야 한다.
+- Steps:
+  1. 사용자가 `버그 리포트` 버튼을 클릭한다.
+  2. 브라우저가 새 탭에서 Google Form URL을 연다.
+- Validation: 입력 검증은 Google Form에서 수행한다.
+- Empty state: 없음
+- Error state: 팝업 차단 또는 네트워크 오류는 브라우저/Google Form 동작을 따른다.
+- Permission behavior: 내부 API 권한 검사를 수행하지 않는다.
+- Retry or recovery: 사용자가 버튼을 다시 클릭해 새 탭을 다시 열 수 있다.
+- Side effects: 현재 PFM 시뮬레이션 세션, job, visualization 상태를 변경하지 않는다.
+- Related API: 없음
+- Related DB tables: 없음
