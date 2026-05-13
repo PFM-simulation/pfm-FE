@@ -6,12 +6,11 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { ScrollArea, scrollScrollAreaToBottom } from '@/components/ui/scroll-area';
-import { Progress } from '@/components/ui/progress';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
   Send, Bot, User, Loader2, Sparkles, Cpu, StopCircle,
-  CheckCircle2, Circle, Play, Eye, EyeOff, AlertCircle, Maximize2, Minimize2,
+  CheckCircle2, Play, Eye, EyeOff, AlertCircle, Maximize2, Minimize2,
   FileText, Copy, ChevronDown, ChevronUp,
   Pencil, Download, Plus, Trash2, HelpCircle, RotateCcw
 } from 'lucide-react';
@@ -25,6 +24,7 @@ import {
 import {
   getSimulation,
   listSimulationJobs,
+  listSimulationResults,
   type SimulationSummary,
   type ResultSummary,
 } from '@/lib/api/simulations';
@@ -39,6 +39,7 @@ const PFM_LLM_URL = PFM_API_BASE_URL;
 type SimulationStatus = 'draft' | 'ready' | 'queued' | 'running' | 'completed' | 'failed';
 type JobStatus = 'submitted' | 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
 type VisualizationStatus = 'created' | 'active' | 'closed' | 'failed';
+type VisualizationAvailability = 'checking' | 'available' | 'unavailable' | 'error';
 
 // Overall workflow stage displayed to the user
 type WorkflowStage =
@@ -89,6 +90,8 @@ interface WorkflowState {
   jobId: string | null;
   jobStatus: JobStatus | null;
   resultId: string | null;
+  visualizableResultId: string | null;
+  visualizationAvailability: VisualizationAvailability;
   visualizationId: string | null;
   visualizationStatus: VisualizationStatus | null;
   viewerUrl: string | null;
@@ -399,16 +402,7 @@ function formatAssistantContent(content: unknown): string {
   }
 }
 
-// ---------- Stage display ----------
-
-const WORKFLOW_STAGES: { key: WorkflowStage; label: string }[] = [
-  { key: 'chatting', label: 'AI 분석' },
-  { key: 'draft', label: '파라미터 설정' },
-  { key: 'submitting', label: '작업 제출' },
-  { key: 'running', label: '시뮬레이션 실행' },
-  { key: 'visualizing', label: '시각화 준비' },
-  { key: 'ready', label: '완료' },
-];
+// ---------- Status labels ----------
 
 const STATUS_LABELS: Record<string, string> = {
   idle: '대기 중',
@@ -423,27 +417,6 @@ const STATUS_LABELS: Record<string, string> = {
   failed: '오류 발생',
   cancelled: '취소됨',
 };
-
-function getStageIndex(stage: WorkflowStage): number {
-  const idx = WORKFLOW_STAGES.findIndex(s => s.key === stage);
-  if (stage === 'queued') return WORKFLOW_STAGES.findIndex(s => s.key === 'running');
-  if (stage === 'completed') return WORKFLOW_STAGES.findIndex(s => s.key === 'visualizing');
-  if (stage === 'failed') return WORKFLOW_STAGES.findIndex(s => s.key === 'running');
-  return idx;
-}
-
-function StageIcon({ stage, currentStage }: { stage: typeof WORKFLOW_STAGES[0]; currentStage: WorkflowStage }) {
-  const stageIdx = WORKFLOW_STAGES.findIndex(s => s.key === stage.key);
-  const currentIdx = getStageIndex(currentStage);
-  const isCompleted = currentIdx > stageIdx;
-  const isCurrent = currentIdx === stageIdx;
-  const isFailed = currentStage === 'failed';
-
-  if (isCompleted) return <CheckCircle2 className="h-4 w-4 text-green-500" />;
-  if (isCurrent && isFailed) return <AlertCircle className="h-4 w-4 text-red-500" />;
-  if (isCurrent) return <Loader2 className="h-4 w-4 text-primary animate-spin" />;
-  return <Circle className="h-4 w-4 text-muted-foreground/40" />;
-}
 
 // ---------- API helpers ----------
 
@@ -467,6 +440,8 @@ const INITIAL_WORKFLOW: WorkflowState = {
   jobId: null,
   jobStatus: null,
   resultId: null,
+  visualizableResultId: null,
+  visualizationAvailability: 'unavailable',
   visualizationId: null,
   visualizationStatus: null,
   viewerUrl: null,
@@ -528,96 +503,6 @@ function computeExpectedProcessCount(parameters: Record<string, any>): number | 
   return count;
 }
 
-// ---------- Error details view ----------
-
-const DETAIL_SHORTCUT_KEYS = [
-  'field',
-  'sourceField',
-  'expected',
-  'actual',
-  'allowed',
-  'unexpected',
-  'gridAxis',
-  'mpiAxis',
-  'invalidFields',
-  'operation',
-  'upstreamStatus',
-  'upstreamErrorType',
-  'retryable',
-  'failureCategory',
-  'actionGuide',
-];
-
-function ErrorDetailsView({ details }: { details: WorkflowErrorDetails }) {
-  const d = details.details;
-  if (!d || typeof d !== 'object') return null;
-
-  const dr = d as Record<string, unknown>;
-  const validationErrors = Array.isArray(dr.validationErrors)
-    ? (dr.validationErrors as Array<Record<string, unknown>>)
-    : null;
-
-  const shortcuts: Array<[string, string]> = [];
-  for (const k of DETAIL_SHORTCUT_KEYS) {
-    if (dr[k] === undefined) continue;
-    const v = dr[k];
-    shortcuts.push([k, typeof v === 'string' ? v : JSON.stringify(v)]);
-  }
-
-  if (!validationErrors && shortcuts.length === 0) return null;
-
-  return (
-    <div className="mt-2 space-y-2">
-      {validationErrors && validationErrors.length > 0 && (
-        <div className="overflow-x-auto rounded border border-red-200 bg-white">
-          <table className="w-full text-[11px]">
-            <thead className="bg-red-50 text-red-900">
-              <tr>
-                <th className="px-2 py-1 text-left">field</th>
-                <th className="px-2 py-1 text-left">reason</th>
-                <th className="px-2 py-1 text-left">actual</th>
-                <th className="px-2 py-1 text-left">limit</th>
-                <th className="px-2 py-1 text-left">message</th>
-              </tr>
-            </thead>
-            <tbody>
-              {validationErrors.map((v, i) => {
-                const limitParts: string[] = [];
-                if (v.minimum !== undefined) limitParts.push(`≥ ${JSON.stringify(v.minimum)}`);
-                if (v.maximum !== undefined) limitParts.push(`≤ ${JSON.stringify(v.maximum)}`);
-                if (v.allowed !== undefined) limitParts.push(`∈ ${JSON.stringify(v.allowed)}`);
-                return (
-                  <tr key={i} className="border-t border-red-100">
-                    <td className="px-2 py-1 font-mono">
-                      {String(v.field ?? v.sourceField ?? '-')}
-                    </td>
-                    <td className="px-2 py-1">{String(v.reason ?? '-')}</td>
-                    <td className="px-2 py-1 font-mono">
-                      {v.actual !== undefined ? JSON.stringify(v.actual) : '-'}
-                    </td>
-                    <td className="px-2 py-1 font-mono">{limitParts.join(' ') || '-'}</td>
-                    <td className="px-2 py-1">{String(v.message ?? '')}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {shortcuts.length > 0 && (
-        <dl className="grid grid-cols-[max-content_1fr] gap-x-2 gap-y-0.5 text-[11px]">
-          {shortcuts.map(([k, v]) => (
-            <React.Fragment key={k}>
-              <dt className="font-medium text-red-900">{k}</dt>
-              <dd className="break-all font-mono">{v}</dd>
-            </React.Fragment>
-          ))}
-        </dl>
-      )}
-    </div>
-  );
-}
-
 function mapSimulationStageToWorkflowStage(status: SimulationStatus): WorkflowStage {
   switch (status) {
     case 'draft':
@@ -645,6 +530,15 @@ function pickActiveJob<T extends { jobId: string; status: JobStatus; submittedAt
   if (pending) return pending;
   return [...jobs].sort((a, b) =>
     new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime()
+  )[0];
+}
+
+function pickLatestCompletedResult(results: ResultSummary[]): ResultSummary | null {
+  const completed = results.filter(result => result.status === 'completed');
+  if (completed.length === 0) return null;
+
+  return [...completed].sort((a, b) =>
+    new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
   )[0];
 }
 
@@ -680,6 +574,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
   const wsManualCloseRef = useRef(false);
   const lastAssistantNoteRef = useRef<string | null>(null);
   const reportedReadyRef = useRef<string | null>(null);
+  const availabilityCheckSeqRef = useRef(0);
   // viz 메타데이터(필드/타임스텝) 정기 동기화용
   const vizSyncIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   // 현재 활성 viz id 를 ref 로 mirror — 세션 전환/언로드 시 cleanup 콜백이
@@ -707,6 +602,58 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
 
   const displayMissingFields = useMemo(() => getVisibleMissingFields(workflow.missingFields), [workflow.missingFields]);
   const needsLlmValidationReview = useMemo(() => hasLlmValidationField(workflow.missingFields), [workflow.missingFields]);
+
+  const checkVisualizationAvailability = useCallback(
+    async (
+      simulationId: string,
+      opts: { markChecking?: boolean } = {},
+    ): Promise<string | null> => {
+      const { markChecking = true } = opts;
+      const requestSeq = ++availabilityCheckSeqRef.current;
+
+      if (markChecking) {
+        setWorkflow(prev => (!prev.simulationId || prev.simulationId === simulationId)
+          ? {
+              ...prev,
+              simulationId: prev.simulationId ?? simulationId,
+              visualizableResultId: null,
+              visualizationAvailability: 'checking',
+            }
+          : prev);
+      }
+
+      try {
+        const { items } = await listSimulationResults(simulationId);
+        const latestCompletedResult = pickLatestCompletedResult(items || []);
+
+        setWorkflow(prev => requestSeq === availabilityCheckSeqRef.current
+          && (!prev.simulationId || prev.simulationId === simulationId)
+          ? {
+              ...prev,
+              simulationId: prev.simulationId ?? simulationId,
+              resultId: latestCompletedResult?.resultId ?? prev.resultId,
+              visualizableResultId: latestCompletedResult?.resultId ?? null,
+              visualizationAvailability: latestCompletedResult ? 'available' : 'unavailable',
+            }
+          : prev);
+
+        return latestCompletedResult?.resultId ?? null;
+      } catch (err) {
+        console.warn('[PFM] visualization availability check failed:', err);
+        setWorkflow(prev => requestSeq === availabilityCheckSeqRef.current
+          && (!prev.simulationId || prev.simulationId === simulationId)
+          ? {
+              ...prev,
+              simulationId: prev.simulationId ?? simulationId,
+              visualizableResultId: null,
+              visualizationAvailability: 'error',
+            }
+          : prev);
+        return null;
+      }
+    },
+    [],
+  );
 
   const missingManualFields = useMemo(() => MANUAL_PARAMETER_OPTIONS.filter((option) => {
     if (displayMissingFields.includes(option.key)) return true;
@@ -764,6 +711,13 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
           simulationId: sim.simulationId,
           simulationTitle: sim.title,
           simulationStatus: sim.status,
+          resultId: null,
+          visualizableResultId: null,
+          visualizationAvailability: 'checking',
+          visualizationId: null,
+          visualizationStatus: null,
+          viewerUrl: null,
+          websocketUrl: null,
           simulationType: sim.simulationType,
           alloySystem: sim.alloySystem,
           composition: sim.composition,
@@ -776,6 +730,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
           error: null,
           events: [],
         }));
+        void checkVisualizationAvailability(sim.simulationId);
 
         // 5) Status-based actions
         // 'running' 시뮬은 잡 polling 만 재개해 진행 상태/이벤트를 따라간다.
@@ -983,7 +938,12 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
 
     // tryTriggerVisualization (폴링 루프) 가 동시에 또 발사되지 않도록 가드.
     visualizationTriggeredRef.current = true;
-    setWorkflow(prev => ({ ...prev, resultId: result.resultId }));
+    setWorkflow(prev => ({
+      ...prev,
+      resultId: result.resultId,
+      visualizableResultId: result.resultId,
+      visualizationAvailability: 'available',
+    }));
     await createVisualizationRef.current?.(result.resultId);
   }, [closeVisualizationSession]);
 
@@ -1203,6 +1163,8 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
 
       setWorkflow(prev => ({
         ...prev,
+        visualizableResultId: resultId,
+        visualizationAvailability: 'available',
         visualizationId: data.visualizationId,
         visualizationStatus: data.status,
         viewerUrl: data.viewerUrl,
@@ -1224,38 +1186,39 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
   // 잡이 still running이어도 결과(simulation_results)가 completed면 시각화를 만든다.
   // Why: 랩서버는 잡 종료 전에 결과를 먼저 산출하기도 하므로 잡 상태를 트리거로 쓰면 뷰가 생성되지 않는다.
   const tryTriggerVisualization = useCallback(async (simulationId: string): Promise<boolean> => {
-    try {
-      const data = await apiRequest<{ items: { resultId: string; status: string }[] }>(
-        `/api/v1/simulations/${simulationId}/results`,
-      );
-      const completedResult = data.items?.find(r => r.status === 'completed');
-      if (completedResult) {
-        setWorkflow(prev => ({ ...prev, resultId: completedResult.resultId }));
-        await createVisualization(completedResult.resultId);
-        return true;
-      }
-      return false;
-    } catch {
+    const resultId = await checkVisualizationAvailability(simulationId);
+    if (!resultId) {
       return false;
     }
-  }, [createVisualization]);
+
+    await createVisualization(resultId);
+    return true;
+  }, [checkVisualizationAvailability, createVisualization]);
 
   // ---------- Start job polling ----------
   // 잡 상태와 이벤트만 모니터링. 시각화 자동 생성은 사용자 액션 ([시각화 열기]) 에 위임.
-  const startJobPolling = useCallback((jobId: string, _simulationId: string) => {
+  const startJobPolling = useCallback((jobId: string, simulationId: string) => {
     if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+    let terminalAvailabilityChecks = 0;
 
     pollIntervalRef.current = setInterval(async () => {
       const status = await pollJobStatus(jobId);
       await fetchJobEvents(jobId);
+      const resultId = await checkVisualizationAvailability(simulationId, { markChecking: false });
 
       if (status === 'completed' || status === 'failed' || status === 'cancelled') {
+        if ((status === 'completed' || status === 'cancelled') && !resultId) {
+          terminalAvailabilityChecks += 1;
+          setIsLoading(false);
+          if (terminalAvailabilityChecks < 5) return;
+        }
+
         if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
         pollIntervalRef.current = null;
         setIsLoading(false);
       }
     }, 3000);
-  }, [pollJobStatus, fetchJobEvents]);
+  }, [pollJobStatus, fetchJobEvents, checkVisualizationAvailability]);
 
   // ---------- Mirror startJobPolling / tryTriggerVisualization / createVisualization into refs ----------
   // restore useEffect 와 openResultVisualization 핸들러가 후술 함수를 호출할 수 있게 함수 정의 직후 ref 갱신.
@@ -1273,6 +1236,9 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
       currentStep: STATUS_LABELS.submitting,
       error: null,
       errorDetails: null,
+      resultId: null,
+      visualizableResultId: null,
+      visualizationAvailability: 'checking',
     }));
     try {
       const data = await apiRequest(`/api/v1/simulations/${simulationId}/jobs`, {
@@ -1292,6 +1258,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
         warnings: newWarnings.length > 0 ? newWarnings : prev.warnings,
       }));
 
+      void checkVisualizationAvailability(simulationId);
       startJobPolling(data.jobId, simulationId);
     } catch (err: any) {
       const isApi = err instanceof ApiError;
@@ -1306,7 +1273,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
       }));
       setIsLoading(false);
     }
-  }, [startJobPolling]);
+  }, [startJobPolling, checkVisualizationAvailability]);
 
   // ---------- Connect visualization WebSocket ----------
   const connectVisualizationWS = useCallback((visualizationId: string) => {
@@ -1523,6 +1490,9 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
           ...prev,
           simulationId: simId,
           simulationStatus: msgData.simulationDraft.status,
+          resultId: null,
+          visualizableResultId: null,
+          visualizationAvailability: 'checking',
         }));
 
         // Step 3: Fetch simulation details to check if executable
@@ -1547,6 +1517,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
             ? '파라미터가 준비되었습니다. 검토 후 시뮬레이션 시작 버튼을 눌러주세요.'
             : formatMissingFieldReviewMessage(simDetail.missingFields || []),
         }));
+        void checkVisualizationAvailability(simId);
         // 편집 중이었다면 해제 → editableParams sync useEffect 가 새 값을 반영
         setIsEditing(false);
       }
@@ -1588,6 +1559,9 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
       simulationId: simDetail.simulationId,
       simulationTitle: simDetail.title,
       simulationStatus: simDetail.status,
+      resultId: null,
+      visualizableResultId: null,
+      visualizationAvailability: 'unavailable',
       simulationType: simDetail.simulationType,
       alloySystem: simDetail.alloySystem,
       composition: simDetail.composition,
@@ -1758,10 +1732,17 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
   // 잡 polling 이 stage 는 갱신하지만 simulationStatus 는 백엔드 fetch 시점에만 갱신되어 stale 가능.
   // running/completed 외에 cancelled 도 포함 — 명세상 cancel 시 부분 결과가 있으면 result.status='completed' 로
   // 잡혀 viz 를 열 수 있다.
-  const canOpenViz = !!workflow.simulationId
-    && !workflow.viewerUrl
-    && (workflow.stage === 'running' || workflow.stage === 'completed' || workflow.stage === 'cancelled'
-        || workflow.simulationStatus === 'running' || workflow.simulationStatus === 'completed');
+  const canShowOpenViz = !!workflow.simulationId && !workflow.viewerUrl;
+  const canOpenViz = canShowOpenViz
+    && workflow.visualizationAvailability === 'available'
+    && !!workflow.visualizableResultId;
+  const openVizButtonTitle = canOpenViz
+    ? '시각화 열기'
+    : workflow.visualizationAvailability === 'checking'
+      ? '시각화 가능 여부 확인 중'
+      : workflow.visualizationAvailability === 'error'
+        ? '시각화 가능 여부를 확인하지 못했습니다'
+        : '완료된 결과가 없어 시각화를 열 수 없습니다';
 
   // ---------- Action toolbar handlers ----------
   // 활성 viz 닫기: 서버 DELETE + 로컬 state 정리. WS effect 가 cleanup 자동 발동.
@@ -1782,23 +1763,30 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
 
   // 가장 최근 완료 결과로 viz 열기. tryTriggerVisualization 이 알아서 결과 조회 + 생성을 처리.
   const openLatestResultVisualization = useCallback(async () => {
-    if (!workflow.simulationId) return;
+    const resultId = workflow.visualizableResultId;
+    if (!workflow.simulationId || workflow.visualizationAvailability !== 'available' || !resultId) return;
     // 기존 viz 가 있으면 먼저 닫는다 (자원 누수 방지)
     if (visualizationIdRef.current) {
       closeVisualizationSession(visualizationIdRef.current);
       visualizationIdRef.current = null;
     }
     // 가드 리셋 → tryTriggerVisualization 통과 가능
-    visualizationTriggeredRef.current = false;
+    visualizationTriggeredRef.current = true;
     setWorkflow(prev => ({
       ...prev,
+      resultId,
       visualizationId: null,
       visualizationStatus: null,
       viewerUrl: null,
       websocketUrl: null,
     }));
-    await tryTriggerVisualizationRef.current?.(workflow.simulationId);
-  }, [workflow.simulationId, closeVisualizationSession]);
+    await createVisualizationRef.current?.(resultId);
+  }, [
+    workflow.simulationId,
+    workflow.visualizableResultId,
+    workflow.visualizationAvailability,
+    closeVisualizationSession,
+  ]);
 
   // 동기화: 같은 result 에 대해 현재 viz 세션을 닫고 새 viz 세션을 즉시 연다.
   // Trame 세션 상태가 어긋났거나 stale 한 메타데이터를 강제로 초기화하고 싶을 때 사용.
@@ -2359,103 +2347,6 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
 
         {/* Main area */}
         <div className="relative z-0 lg:col-span-3 space-y-3 md:space-y-4">
-          {/* Workflow progress card */}
-          {isWorkflowActive && (
-            <Card>
-              <CardContent className="py-3 md:py-4">
-                {/* 워크플로우 진행 카드는 상태 표시 전용. 중단 등 액션은 채팅 입력 액션 툴바와 viz 카드 헤더 (canStopJob 가드) 에서 처리. */}
-                <div className="mb-3">
-                  <span className="text-xs md:text-sm font-medium">{workflow.currentStep}</span>
-                </div>
-
-                {/* Stage stepper */}
-                <div className="overflow-x-auto -mx-2 px-2 mb-3">
-                  <div className="flex items-center gap-1 min-w-max md:min-w-0">
-                    {WORKFLOW_STAGES.map((stage, idx) => (
-                      <React.Fragment key={stage.key}>
-                        <div className="flex items-center gap-1.5">
-                          <StageIcon stage={stage} currentStage={workflow.stage} />
-                          <span className={`text-[10px] md:text-xs whitespace-nowrap ${
-                            getStageIndex(workflow.stage) >= idx
-                              ? 'text-foreground font-medium'
-                              : 'text-muted-foreground/50'
-                          }`}>
-                            {stage.label}
-                          </span>
-                        </div>
-                        {idx < WORKFLOW_STAGES.length - 1 && (
-                          <div className={`flex-1 h-px mx-1 min-w-[20px] md:min-w-0 ${
-                            getStageIndex(workflow.stage) > idx ? 'bg-green-500' : 'bg-muted'
-                          }`} />
-                        )}
-                      </React.Fragment>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Progress bar for running stage */}
-                {(workflow.stage === 'running' || workflow.stage === 'queued') && (
-                  <div className="space-y-1">
-                    <Progress value={workflow.progress * 100} className="h-2" />
-                    <div className="flex justify-between text-xs text-muted-foreground">
-                      <span>시뮬레이션 진행률</span>
-                      <span>{Math.round(workflow.progress * 100)}%</span>
-                    </div>
-                  </div>
-                )}
-
-                {/* Auto-correction warnings */}
-                {workflow.warnings.length > 0 && (
-                  <Alert className="mt-2 border-amber-300 bg-amber-50">
-                    <AlertCircle className="h-4 w-4 text-amber-600" />
-                    <AlertTitle className="text-amber-900">파라미터가 자동 보정되었습니다</AlertTitle>
-                    <AlertDescription className="text-xs text-amber-900">
-                      <ul className="mt-1 list-disc space-y-0.5 pl-4">
-                        {workflow.warnings.map((w, i) => (
-                          <li key={i}>
-                            {w.field && <span className="font-medium">{w.field}: </span>}
-                            {w.from !== undefined && w.to !== undefined ? (
-                              <>
-                                <span className="font-mono">{JSON.stringify(w.from)}</span>
-                                {' → '}
-                                <span className="font-mono">{JSON.stringify(w.to)}</span>
-                                {w.message && <span className="ml-1 text-amber-700">— {w.message}</span>}
-                              </>
-                            ) : (
-                              <span>{w.message}</span>
-                            )}
-                          </li>
-                        ))}
-                      </ul>
-                    </AlertDescription>
-                  </Alert>
-                )}
-
-                {/* Error display */}
-                {workflow.stage === 'failed' && workflow.error && (
-                  <Alert variant="destructive" className="mt-2">
-                    <AlertCircle className="h-4 w-4" />
-                    <AlertTitle>
-                      오류
-                      {workflow.errorDetails?.code && (
-                        <span className="ml-2 rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-mono text-red-900">
-                          {workflow.errorDetails.code}
-                          {workflow.errorDetails.status ? ` · HTTP ${workflow.errorDetails.status}` : ''}
-                        </span>
-                      )}
-                    </AlertTitle>
-                    <AlertDescription className="text-xs">
-                      <div>{workflow.error}</div>
-                      {workflow.errorDetails && (
-                        <ErrorDetailsView details={workflow.errorDetails} />
-                      )}
-                    </AlertDescription>
-                  </Alert>
-                )}
-              </CardContent>
-            </Card>
-          )}
-
           {/* Visualization */}
           {showVisualization && (
             <Card className={trameFullscreen ? 'fixed inset-2 md:inset-4 z-50' : ''}>
@@ -2699,7 +2590,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
               {/* Input area */}
               <div className="border-t p-2 md:p-3">
                 {/* Action toolbar — 책임별로 분리된 버튼들. 조건 충족 시에만 노출. */}
-                {(canStopJob || canOpenViz || canCloseViz) && (
+                {(canStopJob || canShowOpenViz || canCloseViz) && (
                   <div className="flex flex-wrap gap-1.5 mb-2">
                     {canStopJob && (
                       <Button
@@ -2712,14 +2603,20 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
                         시뮬레이션 중단
                       </Button>
                     )}
-                    {canOpenViz && (
+                    {canShowOpenViz && (
                       <Button
                         onClick={openLatestResultVisualization}
-                        variant="default"
+                        disabled={!canOpenViz}
+                        variant={canOpenViz ? 'default' : 'secondary'}
                         size="sm"
-                        className="h-8 text-[11px] md:text-xs"
+                        title={openVizButtonTitle}
+                        className={`h-8 text-[11px] md:text-xs ${canOpenViz ? '' : 'cursor-not-allowed opacity-60'}`}
                       >
-                        <Eye className="h-3.5 w-3.5 mr-1" />
+                        {canOpenViz ? (
+                          <Eye className="h-3.5 w-3.5 mr-1" />
+                        ) : (
+                          <EyeOff className="h-3.5 w-3.5 mr-1" />
+                        )}
                         시각화 열기
                       </Button>
                     )}
