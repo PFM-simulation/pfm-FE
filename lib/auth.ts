@@ -38,7 +38,8 @@ export interface LoginResponse {
 export interface AccountRequest {
   name: string;
   userId: string;
-  organization: string;
+  password: string;
+  organization?: string;
   purpose: string;
 }
 
@@ -46,7 +47,7 @@ export interface AccountRequestResponse {
   requestId: string;
   name: string;
   userId: string;
-  organization: string;
+  organization?: string | null;
   purpose: string;
   status: 'pending' | 'approved' | 'rejected';
   requestedAt: string;
@@ -105,9 +106,15 @@ export async function getMe(): Promise<AuthUser> {
 export async function createAccountRequest(
   data: AccountRequest,
 ): Promise<AccountRequestResponse> {
+  const { organization, ...requiredFields } = data;
+  const trimmedOrganization = organization?.trim();
+  const body = trimmedOrganization
+    ? { ...requiredFields, organization: trimmedOrganization }
+    : requiredFields;
+
   return apiRequest<AccountRequestResponse>('/api/v1/account-requests', {
     method: 'POST',
-    body: JSON.stringify(data),
+    body: JSON.stringify(body),
   });
 }
 
