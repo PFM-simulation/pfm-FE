@@ -40,6 +40,7 @@ type SimulationStatus = 'draft' | 'ready' | 'queued' | 'running' | 'completed' |
 type JobStatus = 'submitted' | 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
 type VisualizationStatus = 'created' | 'active' | 'closed' | 'failed';
 type VisualizationAvailability = 'checking' | 'available' | 'unavailable' | 'error';
+type BackendAction = 'cancel-job' | 'open-viz' | 'close-viz' | 'resync-viz';
 
 // Overall workflow stage displayed to the user
 type WorkflowStage =
@@ -559,6 +560,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
   const [jobResultRefreshKey, setJobResultRefreshKey] = useState(0);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [pendingAction, setPendingAction] = useState<BackendAction | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [trameFullscreen, setTrameFullscreen] = useState(false);
   const [showInputFile, setShowInputFile] = useState(false);
@@ -575,6 +577,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
   const lastAssistantNoteRef = useRef<string | null>(null);
   const reportedReadyRef = useRef<string | null>(null);
   const availabilityCheckSeqRef = useRef(0);
+  const pendingActionRef = useRef<BackendAction | null>(null);
   // viz 메타데이터(필드/타임스텝) 정기 동기화용
   const vizSyncIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   // 현재 활성 viz id 를 ref 로 mirror — 세션 전환/언로드 시 cleanup 콜백이
@@ -592,6 +595,19 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
   const [manualParameterInputs, setManualParameterInputs] = useState<Record<string, string>>({});
 
   const [workflow, setWorkflow] = useState<WorkflowState>(INITIAL_WORKFLOW);
+  const isBackendActionPending = pendingAction !== null;
+
+  const beginBackendAction = useCallback((action: BackendAction) => {
+    if (pendingActionRef.current) return false;
+    pendingActionRef.current = action;
+    setPendingAction(action);
+    return true;
+  }, []);
+
+  const endBackendAction = useCallback(() => {
+    pendingActionRef.current = null;
+    setPendingAction(null);
+  }, []);
 
   const examplePrompts = [
     "Al-Si 7% 합금의 등축정 응고 시뮬레이션",
@@ -812,7 +828,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
   // unloadMode=true 인 경우 페이지 unload 도중 끊기지 않도록 raw fetch keepalive 사용.
   // 베스트 에포트 — 실패해도 Trame timeout 으로 결국 정리됨.
   const closeVisualizationSession = useCallback(
-    (vizId: string | null | undefined, opts: { unloadMode?: boolean } = {}) => {
+    async (vizId: string | null | undefined, opts: { unloadMode?: boolean } = {}) => {
       if (!vizId) return;
       if (opts.unloadMode) {
         try {
@@ -823,7 +839,9 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
           }).catch(() => {});
         } catch { /* noop */ }
       } else {
-        apiRequest(`/api/v1/visualizations/${vizId}`, { method: 'DELETE' }).catch(() => {});
+        try {
+          await apiRequest(`/api/v1/visualizations/${vizId}`, { method: 'DELETE' });
+        } catch { /* noop */ }
       }
     },
     [],
@@ -864,6 +882,8 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
     setWorkflow(INITIAL_WORKFLOW);
     setError(null);
     setIsLoading(false);
+    pendingActionRef.current = null;
+    setPendingAction(null);
     setIsEditing(false);
     setEditableParams(null);
   }, [cleanupActiveResources]);
@@ -907,6 +927,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
   // POST /jobs/{id}/cancel 호출 후 리스트 갱신.
   // 활성 워크플로우 잡이라도 폴링 루프가 다음 틱에 cancelled 상태를 감지해 폴링/WS 자체 정리한다.
   const cancelJobById = useCallback(async (jobId: string) => {
+    if (!beginBackendAction('cancel-job')) return;
     try {
       await apiRequest(`/api/v1/jobs/${jobId}/cancel`, { method: 'POST' });
     } catch (err) {
@@ -914,38 +935,44 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
     } finally {
       setJobResultRefreshKey(k => k + 1);
       setSimulationListRefreshKey(k => k + 1);
+      endBackendAction();
     }
-  }, []);
+  }, [beginBackendAction, endBackendAction]);
 
   // ---------- Open visualization for a completed result ----------
   // Task/Result 탭에서 사용자가 완료된 결과를 클릭했을 때 viz 세션을 새로 만들어 iframe 에 연결.
   // 기존 viz 가 떠 있으면 서버에 DELETE 보내 정리 후 진행 → Trame 자원 누적 방지.
   const openResultVisualization = useCallback(async (result: ResultSummary) => {
     if (result.status !== 'completed') return;
+    if (!beginBackendAction('open-viz')) return;
 
-    const previousVizId = visualizationIdRef.current;
-    if (previousVizId) {
-      closeVisualizationSession(previousVizId);
-      visualizationIdRef.current = null;
+    try {
+      const previousVizId = visualizationIdRef.current;
+      if (previousVizId) {
+        await closeVisualizationSession(previousVizId);
+        visualizationIdRef.current = null;
+        setWorkflow(prev => ({
+          ...prev,
+          visualizationId: null,
+          visualizationStatus: null,
+          viewerUrl: null,
+          websocketUrl: null,
+        }));
+      }
+
+      // tryTriggerVisualization (폴링 루프) 가 동시에 또 발사되지 않도록 가드.
+      visualizationTriggeredRef.current = true;
       setWorkflow(prev => ({
         ...prev,
-        visualizationId: null,
-        visualizationStatus: null,
-        viewerUrl: null,
-        websocketUrl: null,
+        resultId: result.resultId,
+        visualizableResultId: result.resultId,
+        visualizationAvailability: 'available',
       }));
+      await createVisualizationRef.current?.(result.resultId);
+    } finally {
+      endBackendAction();
     }
-
-    // tryTriggerVisualization (폴링 루프) 가 동시에 또 발사되지 않도록 가드.
-    visualizationTriggeredRef.current = true;
-    setWorkflow(prev => ({
-      ...prev,
-      resultId: result.resultId,
-      visualizableResultId: result.resultId,
-      visualizationAvailability: 'available',
-    }));
-    await createVisualizationRef.current?.(result.resultId);
-  }, [closeVisualizationSession]);
+  }, [beginBackendAction, closeVisualizationSession, endBackendAction]);
 
   // ---------- Sync editable params from workflow ----------
   useEffect(() => {
@@ -1053,55 +1080,61 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
 
   // ---------- Stop / Cancel ----------
   const stopWorkflow = useCallback(async () => {
-    // 잡이 cancellable 일 때만 실제 cancel API 호출
-    const cancellable = workflow.jobId
-      && workflow.jobStatus
-      && !['completed', 'failed', 'cancelled'].includes(workflow.jobStatus);
+    if (!beginBackendAction('cancel-job')) return;
 
-    if (cancellable) {
-      try {
-        await apiRequest<{ jobId: string; status: JobStatus; cancelledAt: string }>(
-          `/api/v1/jobs/${workflow.jobId}/cancel`,
-          { method: 'POST' },
-        );
-      } catch (err) {
-        // Cancel 이 백엔드까지 도달하지 못했거나 처리되지 않았다.
-        // 로컬 cleanup 을 진행하면 UI 는 cancelled 인데 실제 잡은 살아있게 되어 사용자가 속는다.
-        // → 토스트로 알리고 polling/WS 그대로 유지. 사용자가 다시 시도하거나, 폴링이 자연스럽게 cancelled 를 감지하면 정리됨.
-        console.error('Failed to cancel job:', err);
-        const isApi = err instanceof ApiError;
-        const errorTag = isApi
-          ? ` (${err.code}${err.status ? ` · HTTP ${err.status}` : ''})`
-          : '';
-        toast({
-          title: '잡 취소 실패',
-          description: `백엔드에 취소 요청이 도달하지 못했거나 처리되지 않았습니다${errorTag}. 잠시 후 중단 버튼을 다시 눌러주세요.`,
-          variant: 'destructive',
-        });
-        return;
+    try {
+      // 잡이 cancellable 일 때만 실제 cancel API 호출
+      const cancellable = workflow.jobId
+        && workflow.jobStatus
+        && !['completed', 'failed', 'cancelled'].includes(workflow.jobStatus);
+
+      if (cancellable) {
+        try {
+          await apiRequest<{ jobId: string; status: JobStatus; cancelledAt: string }>(
+            `/api/v1/jobs/${workflow.jobId}/cancel`,
+            { method: 'POST' },
+          );
+        } catch (err) {
+          // Cancel 이 백엔드까지 도달하지 못했거나 처리되지 않았다.
+          // 로컬 cleanup 을 진행하면 UI 는 cancelled 인데 실제 잡은 살아있게 되어 사용자가 속는다.
+          // → 토스트로 알리고 polling/WS 그대로 유지. 사용자가 다시 시도하거나, 폴링이 자연스럽게 cancelled 를 감지하면 정리됨.
+          console.error('Failed to cancel job:', err);
+          const isApi = err instanceof ApiError;
+          const errorTag = isApi
+            ? ` (${err.code}${err.status ? ` · HTTP ${err.status}` : ''})`
+            : '';
+          toast({
+            title: '잡 취소 실패',
+            description: `백엔드에 취소 요청이 도달하지 못했거나 처리되지 않았습니다${errorTag}. 잠시 후 중단 버튼을 다시 눌러주세요.`,
+            variant: 'destructive',
+          });
+          return;
+        }
       }
-    }
 
-    // Cancel 이 성공했거나 (또는 cancellable 이 아니어서 호출 자체를 안 했거나) → 로컬 자원 정리.
-    if (pollIntervalRef.current) {
-      clearInterval(pollIntervalRef.current);
-      pollIntervalRef.current = null;
+      // Cancel 이 성공했거나 (또는 cancellable 이 아니어서 호출 자체를 안 했거나) → 로컬 자원 정리.
+      if (pollIntervalRef.current) {
+        clearInterval(pollIntervalRef.current);
+        pollIntervalRef.current = null;
+      }
+      if (wsRef.current) {
+        wsRef.current.close();
+        wsRef.current = null;
+      }
+      // jobStatus 도 'cancelled' 로 즉시 갱신해야 canStopJob 가드가 풀려 중단 버튼들이 사라진다.
+      // simulationStatus 는 명세상 백엔드가 결과 레코드 기준으로 completed/failed 로 재계산하지만
+      // 프론트는 그 시점을 모르므로 stale 인 채로 둔다 (다음 사용자 액션 / 새로고침 시 갱신됨).
+      setWorkflow(prev => ({
+        ...prev,
+        stage: 'cancelled',
+        jobStatus: cancellable ? 'cancelled' : prev.jobStatus,
+        currentStep: '사용자에 의해 취소됨',
+      }));
+      setIsLoading(false);
+    } finally {
+      endBackendAction();
     }
-    if (wsRef.current) {
-      wsRef.current.close();
-      wsRef.current = null;
-    }
-    // jobStatus 도 'cancelled' 로 즉시 갱신해야 canStopJob 가드가 풀려 중단 버튼들이 사라진다.
-    // simulationStatus 는 명세상 백엔드가 결과 레코드 기준으로 completed/failed 로 재계산하지만
-    // 프론트는 그 시점을 모르므로 stale 인 채로 둔다 (다음 사용자 액션 / 새로고침 시 갱신됨).
-    setWorkflow(prev => ({
-      ...prev,
-      stage: 'cancelled',
-      jobStatus: cancellable ? 'cancelled' : prev.jobStatus,
-      currentStep: '사용자에 의해 취소됨',
-    }));
-    setIsLoading(false);
-  }, [workflow.jobId, workflow.jobStatus, toast]);
+  }, [beginBackendAction, endBackendAction, workflow.jobId, workflow.jobStatus, toast]);
 
   // ---------- Poll job status ----------
   const pollJobStatus = useCallback(async (jobId: string) => {
@@ -1746,46 +1779,60 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
 
   // ---------- Action toolbar handlers ----------
   // 활성 viz 닫기: 서버 DELETE + 로컬 state 정리. WS effect 가 cleanup 자동 발동.
-  const closeCurrentVisualization = useCallback(() => {
+  const closeCurrentVisualization = useCallback(async () => {
     const vizId = visualizationIdRef.current;
     if (!vizId) return;
-    closeVisualizationSession(vizId);
-    visualizationIdRef.current = null;
-    visualizationTriggeredRef.current = false;
-    setWorkflow(prev => ({
-      ...prev,
-      visualizationId: null,
-      visualizationStatus: null,
-      viewerUrl: null,
-      websocketUrl: null,
-    }));
-  }, [closeVisualizationSession]);
+    if (!beginBackendAction('close-viz')) return;
+
+    try {
+      await closeVisualizationSession(vizId);
+      visualizationIdRef.current = null;
+      visualizationTriggeredRef.current = false;
+      setWorkflow(prev => ({
+        ...prev,
+        visualizationId: null,
+        visualizationStatus: null,
+        viewerUrl: null,
+        websocketUrl: null,
+      }));
+    } finally {
+      endBackendAction();
+    }
+  }, [beginBackendAction, closeVisualizationSession, endBackendAction]);
 
   // 가장 최근 완료 결과로 viz 열기. tryTriggerVisualization 이 알아서 결과 조회 + 생성을 처리.
   const openLatestResultVisualization = useCallback(async () => {
     const resultId = workflow.visualizableResultId;
     if (!workflow.simulationId || workflow.visualizationAvailability !== 'available' || !resultId) return;
-    // 기존 viz 가 있으면 먼저 닫는다 (자원 누수 방지)
-    if (visualizationIdRef.current) {
-      closeVisualizationSession(visualizationIdRef.current);
-      visualizationIdRef.current = null;
+    if (!beginBackendAction('open-viz')) return;
+
+    try {
+      // 기존 viz 가 있으면 먼저 닫는다 (자원 누수 방지)
+      if (visualizationIdRef.current) {
+        await closeVisualizationSession(visualizationIdRef.current);
+        visualizationIdRef.current = null;
+      }
+      // 가드 리셋 → tryTriggerVisualization 통과 가능
+      visualizationTriggeredRef.current = true;
+      setWorkflow(prev => ({
+        ...prev,
+        resultId,
+        visualizationId: null,
+        visualizationStatus: null,
+        viewerUrl: null,
+        websocketUrl: null,
+      }));
+      await createVisualizationRef.current?.(resultId);
+    } finally {
+      endBackendAction();
     }
-    // 가드 리셋 → tryTriggerVisualization 통과 가능
-    visualizationTriggeredRef.current = true;
-    setWorkflow(prev => ({
-      ...prev,
-      resultId,
-      visualizationId: null,
-      visualizationStatus: null,
-      viewerUrl: null,
-      websocketUrl: null,
-    }));
-    await createVisualizationRef.current?.(resultId);
   }, [
+    beginBackendAction,
     workflow.simulationId,
     workflow.visualizableResultId,
     workflow.visualizationAvailability,
     closeVisualizationSession,
+    endBackendAction,
   ]);
 
   // 동기화: 같은 result 에 대해 현재 viz 세션을 닫고 새 viz 세션을 즉시 연다.
@@ -1793,20 +1840,26 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
   const resyncVisualization = useCallback(async () => {
     const resultId = workflow.resultId;
     if (!resultId) return;
-    if (visualizationIdRef.current) {
-      closeVisualizationSession(visualizationIdRef.current);
-      visualizationIdRef.current = null;
+    if (!beginBackendAction('resync-viz')) return;
+
+    try {
+      if (visualizationIdRef.current) {
+        await closeVisualizationSession(visualizationIdRef.current);
+        visualizationIdRef.current = null;
+      }
+      visualizationTriggeredRef.current = true;
+      setWorkflow(prev => ({
+        ...prev,
+        visualizationId: null,
+        visualizationStatus: null,
+        viewerUrl: null,
+        websocketUrl: null,
+      }));
+      await createVisualizationRef.current?.(resultId);
+    } finally {
+      endBackendAction();
     }
-    visualizationTriggeredRef.current = true;
-    setWorkflow(prev => ({
-      ...prev,
-      visualizationId: null,
-      visualizationStatus: null,
-      viewerUrl: null,
-      websocketUrl: null,
-    }));
-    await createVisualizationRef.current?.(resultId);
-  }, [workflow.resultId, closeVisualizationSession]);
+  }, [beginBackendAction, workflow.resultId, closeVisualizationSession, endBackendAction]);
 
   // ---------- Render ----------
   return (
@@ -1840,6 +1893,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
             simulationRefreshKey={simulationListRefreshKey}
             currentSimulationTitle={workflow.simulationTitle}
             jobResultRefreshKey={jobResultRefreshKey}
+            actionsDisabled={isBackendActionPending}
             onCancelJob={cancelJobById}
             onSelectResult={openResultVisualization}
           />
@@ -2366,9 +2420,14 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
                       size="sm"
                       className="h-8 md:h-7 px-2 flex-shrink-0 text-red-500 hover:text-red-600 hover:bg-red-500/10"
                       onClick={stopWorkflow}
-                      title="시뮬레이션 중단"
+                      disabled={isBackendActionPending}
+                      title={isBackendActionPending ? '요청 처리 중' : '시뮬레이션 중단'}
                     >
-                      <StopCircle className="h-3 w-3 md:h-4 md:w-4 mr-1" />
+                      {pendingAction === 'cancel-job' ? (
+                        <Loader2 className="h-3 w-3 md:h-4 md:w-4 mr-1 animate-spin" />
+                      ) : (
+                        <StopCircle className="h-3 w-3 md:h-4 md:w-4 mr-1" />
+                      )}
                       <span className="text-[10px] md:text-xs">중단</span>
                     </Button>
                   )}
@@ -2379,9 +2438,14 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
                       size="sm"
                       className="h-8 md:h-7 px-2 flex-shrink-0"
                       onClick={resyncVisualization}
-                      title="시각화 동기화 (현재 세션 종료 후 재생성)"
+                      disabled={isBackendActionPending}
+                      title={isBackendActionPending ? '요청 처리 중' : '시각화 동기화 (현재 세션 종료 후 재생성)'}
                     >
-                      <RotateCcw className="h-3 w-3 md:h-4 md:w-4 mr-1" />
+                      {pendingAction === 'resync-viz' ? (
+                        <Loader2 className="h-3 w-3 md:h-4 md:w-4 mr-1 animate-spin" />
+                      ) : (
+                        <RotateCcw className="h-3 w-3 md:h-4 md:w-4 mr-1" />
+                      )}
                       <span className="text-[10px] md:text-xs">동기화</span>
                     </Button>
                   )}
@@ -2598,21 +2662,29 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
                         variant="destructive"
                         size="sm"
                         className="h-8 text-[11px] md:text-xs"
+                        disabled={isBackendActionPending}
+                        title={isBackendActionPending ? '요청 처리 중' : '시뮬레이션 중단'}
                       >
-                        <StopCircle className="h-3.5 w-3.5 mr-1" />
+                        {pendingAction === 'cancel-job' ? (
+                          <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
+                        ) : (
+                          <StopCircle className="h-3.5 w-3.5 mr-1" />
+                        )}
                         시뮬레이션 중단
                       </Button>
                     )}
                     {canShowOpenViz && (
                       <Button
                         onClick={openLatestResultVisualization}
-                        disabled={!canOpenViz}
+                        disabled={isBackendActionPending || !canOpenViz}
                         variant={canOpenViz ? 'default' : 'secondary'}
                         size="sm"
-                        title={openVizButtonTitle}
-                        className={`h-8 text-[11px] md:text-xs ${canOpenViz ? '' : 'cursor-not-allowed opacity-60'}`}
+                        title={isBackendActionPending ? '요청 처리 중' : openVizButtonTitle}
+                        className={`h-8 text-[11px] md:text-xs ${canOpenViz && !isBackendActionPending ? '' : 'cursor-not-allowed opacity-60'}`}
                       >
-                        {canOpenViz ? (
+                        {pendingAction === 'open-viz' ? (
+                          <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
+                        ) : canOpenViz ? (
                           <Eye className="h-3.5 w-3.5 mr-1" />
                         ) : (
                           <EyeOff className="h-3.5 w-3.5 mr-1" />
@@ -2626,8 +2698,14 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
                         variant="outline"
                         size="sm"
                         className="h-8 text-[11px] md:text-xs"
+                        disabled={isBackendActionPending}
+                        title={isBackendActionPending ? '요청 처리 중' : '시각화 종료'}
                       >
-                        <EyeOff className="h-3.5 w-3.5 mr-1" />
+                        {pendingAction === 'close-viz' ? (
+                          <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
+                        ) : (
+                          <EyeOff className="h-3.5 w-3.5 mr-1" />
+                        )}
                         시각화 종료
                       </Button>
                     )}

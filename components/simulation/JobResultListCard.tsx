@@ -34,6 +34,7 @@ interface JobResultListCardProps {
   simulationTitle?: string | null;
   // 폴링/현재 워크플로우 진행으로 갱신이 필요할 때 부모가 키를 증가시킨다.
   refreshKey?: number;
+  actionsDisabled?: boolean;
   // 사용자가 활성 잡 취소를 요청할 때 호출. 페이지의 stopWorkflow 와 연결된다.
   onCancelJob?: (jobId: string) => void;
   // 사용자가 결과를 클릭했을 때 호출. 옵션. 미사용 시 클릭 비활성.
@@ -61,6 +62,7 @@ export function JobResultListCard({
   simulationId,
   simulationTitle,
   refreshKey,
+  actionsDisabled = false,
   onCancelJob,
   onSelectResult,
   bare = false,
@@ -199,7 +201,8 @@ export function JobResultListCard({
                       size="icon"
                       className="h-5 w-5"
                       onClick={() => onCancelJob(j.jobId)}
-                      title="작업 취소"
+                      disabled={actionsDisabled}
+                      title={actionsDisabled ? '요청 처리 중' : '작업 취소'}
                     >
                       <StopCircle className="h-3 w-3 text-red-500" />
                     </Button>
@@ -224,15 +227,16 @@ export function JobResultListCard({
               const StatusIcon = meta.Icon;
               // 완료된 결과만 시각화 가능. 실패는 표시만.
               const clickable = !!onSelectResult && r.status === 'completed';
+              const selectable = clickable && !actionsDisabled;
               return (
                 <button
                   key={r.resultId}
                   type="button"
-                  disabled={!clickable}
-                  onClick={() => onSelectResult?.(r)}
-                  title={clickable ? '결과 시각화 열기' : undefined}
+                  disabled={!selectable}
+                  onClick={() => selectable && onSelectResult?.(r)}
+                  title={actionsDisabled && clickable ? '요청 처리 중' : clickable ? '결과 시각화 열기' : undefined}
                   className={`w-full flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left ${
-                    clickable
+                    selectable
                       ? 'border border-transparent bg-muted/30 hover:bg-primary/10 hover:border-primary/30'
                       : 'border border-transparent bg-muted/30 cursor-default'
                   }`}

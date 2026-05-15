@@ -24,6 +24,7 @@ interface WorkspaceTabsCardProps {
   // jobs / results
   currentSimulationTitle?: string | null;
   jobResultRefreshKey?: number;
+  actionsDisabled?: boolean;
   onCancelJob?: (jobId: string) => void;
   // 완료된 결과 클릭 시 시각화 열기
   onSelectResult?: (result: ResultSummary) => void;
@@ -41,6 +42,7 @@ export function WorkspaceTabsCard({
   simulationRefreshKey,
   currentSimulationTitle,
   jobResultRefreshKey,
+  actionsDisabled = false,
   onCancelJob,
   onSelectResult,
 }: WorkspaceTabsCardProps) {
@@ -92,6 +94,7 @@ export function WorkspaceTabsCard({
               simulationId={currentSimulationId}
               simulationTitle={currentSimulationTitle ?? null}
               refreshKey={jobResultRefreshKey}
+              actionsDisabled={actionsDisabled}
               onCancelJob={onCancelJob}
               onSelectResult={onSelectResult}
             />
