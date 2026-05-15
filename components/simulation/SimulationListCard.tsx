@@ -41,7 +41,7 @@ interface SimulationListCardProps {
 const STATUS_META: Record<SimulationStatus, { label: string; tone: string; Icon: React.ComponentType<{ className?: string }> }> = {
   draft:     { label: '초안',  tone: 'text-muted-foreground',                  Icon: Circle },
   ready:     { label: '준비',  tone: 'text-blue-600 dark:text-blue-400',       Icon: Circle },
-  queued:    { label: '큐',    tone: 'text-amber-600 dark:text-amber-400',     Icon: Clock },
+  queued:    { label: '대기중', tone: 'text-amber-600 dark:text-amber-400',     Icon: Clock },
   running:   { label: '실행',  tone: 'text-amber-600 dark:text-amber-400',     Icon: Loader },
   completed: { label: '완료',  tone: 'text-green-600 dark:text-green-400',     Icon: CheckCircle2 },
   failed:    { label: '실패',  tone: 'text-red-600 dark:text-red-400',         Icon: XCircle },
