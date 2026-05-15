@@ -45,8 +45,8 @@ interface JobResultListCardProps {
 }
 
 const JOB_STATUS_META: Record<JobStatus, { label: string; tone: string; Icon: React.ComponentType<{ className?: string }>; cancellable: boolean }> = {
-  submitted: { label: '제출됨', tone: 'text-amber-600 dark:text-amber-400', Icon: Clock,         cancellable: true  },
-  pending:   { label: '대기',   tone: 'text-amber-600 dark:text-amber-400', Icon: Clock,         cancellable: true  },
+  submitted: { label: '제출됨', tone: 'text-amber-600 dark:text-amber-400', Icon: Clock,         cancellable: false },
+  pending:   { label: '대기',   tone: 'text-amber-600 dark:text-amber-400', Icon: Clock,         cancellable: false },
   running:   { label: '실행',   tone: 'text-amber-600 dark:text-amber-400', Icon: Loader,        cancellable: true  },
   completed: { label: '완료',   tone: 'text-green-600 dark:text-green-400', Icon: CheckCircle2,  cancellable: false },
   failed:    { label: '실패',   tone: 'text-red-600 dark:text-red-400',     Icon: XCircle,       cancellable: false },

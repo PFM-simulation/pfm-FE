@@ -1080,6 +1080,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
 
   // ---------- Stop / Cancel ----------
   const stopWorkflow = useCallback(async () => {
+    if (!workflow.jobId || workflow.jobStatus !== 'running') return;
     if (!beginBackendAction('cancel-job')) return;
 
     try {
@@ -1758,6 +1759,13 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
   const canStopJob = !!workflow.jobId
     && !!workflow.jobStatus
     && !['completed', 'failed', 'cancelled'].includes(workflow.jobStatus);
+  const canRequestStopJob = canStopJob && workflow.jobStatus === 'running';
+  const isStopJobDisabled = isBackendActionPending || !canRequestStopJob;
+  const stopJobButtonTitle = isBackendActionPending
+    ? '요청 처리 중'
+    : canRequestStopJob
+      ? '시뮬레이션 중단'
+      : '백엔드 대기 중에는 중단할 수 없습니다';
   const canCloseViz = !!workflow.visualizationId
     && workflow.visualizationStatus !== 'failed'
     && workflow.visualizationStatus !== 'closed';
@@ -2394,16 +2402,14 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
                 </CardTitle>
                 <div className="flex items-center gap-1.5 md:gap-2 w-full sm:w-auto">
                   {/* 시각화 도중 잡이 아직 살아 있으면 즉시 중단할 수 있게 노출 */}
-                  {workflow.jobId
-                    && workflow.jobStatus
-                    && !['completed', 'failed', 'cancelled'].includes(workflow.jobStatus) && (
+                  {canStopJob && (
                     <Button
                       variant="ghost"
                       size="sm"
                       className="h-8 md:h-7 px-2 flex-shrink-0 text-red-500 hover:text-red-600 hover:bg-red-500/10"
                       onClick={stopWorkflow}
-                      disabled={isBackendActionPending}
-                      title={isBackendActionPending ? '요청 처리 중' : '시뮬레이션 중단'}
+                      disabled={isStopJobDisabled}
+                      title={stopJobButtonTitle}
                     >
                       {pendingAction === 'cancel-job' ? (
                         <Loader2 className="h-3 w-3 md:h-4 md:w-4 mr-1 animate-spin" />
@@ -2644,8 +2650,8 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
                         variant="destructive"
                         size="sm"
                         className="h-8 text-[11px] md:text-xs"
-                        disabled={isBackendActionPending}
-                        title={isBackendActionPending ? '요청 처리 중' : '시뮬레이션 중단'}
+                        disabled={isStopJobDisabled}
+                        title={stopJobButtonTitle}
                       >
                         {pendingAction === 'cancel-job' ? (
                           <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />

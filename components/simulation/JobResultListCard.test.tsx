@@ -95,4 +95,26 @@ describe('JobResultListCard', () => {
     expect(onCancelJob).not.toHaveBeenCalled();
     expect(onSelectResult).not.toHaveBeenCalled();
   });
+
+  it('does not expose job cancel while a backend job is pending', async () => {
+    vi.mocked(listSimulationJobs).mockResolvedValue({
+      items: [{ ...activeJob, status: 'pending' }],
+    });
+    const onCancelJob = vi.fn();
+
+    render(
+      <JobResultListCard
+        simulationId="sim-123"
+        onCancelJob={onCancelJob}
+        onSelectResult={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(listSimulationJobs).toHaveBeenCalled();
+    });
+
+    expect(screen.queryByTitle('작업 취소')).not.toBeInTheDocument();
+    expect(onCancelJob).not.toHaveBeenCalled();
+  });
 });
