@@ -1870,8 +1870,8 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
   }, [beginBackendAction, workflow.resultId, closeVisualizationSession, endBackendAction]);
 
   const chatPanelHeightClass = showVisualization
-    ? 'h-[clamp(680px,78svh,980px)] md:h-[clamp(760px,82svh,1100px)]'
-    : 'h-[clamp(760px,86svh,1120px)] md:h-[clamp(860px,90svh,1240px)]';
+    ? 'h-[min(420px,calc(95svh-38rem))] md:h-[min(480px,calc(95svh-42rem))]'
+    : 'h-[min(720px,calc(95svh-14rem))] md:h-[min(760px,calc(95svh-15rem))]';
 
   // ---------- Render ----------
   return (
