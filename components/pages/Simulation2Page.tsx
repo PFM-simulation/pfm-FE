@@ -9,7 +9,7 @@ import { ScrollArea, scrollScrollAreaToBottom } from '@/components/ui/scroll-are
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
-  Send, Bot, User, Loader2, Sparkles, Cpu, StopCircle,
+  Send, Bot, User, Loader2, Sparkles, StopCircle,
   CheckCircle2, Play, Eye, EyeOff, AlertCircle, Maximize2, Minimize2,
   FileText, Copy, ChevronDown, ChevronUp,
   Pencil, Download, Plus, Trash2, HelpCircle, RotateCcw
@@ -1888,6 +1888,9 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
         {/* Sidebar */}
         <div className="relative z-20 lg:col-span-1 space-y-3 md:space-y-4">
           <WorkspaceTabsCard
+            examplePrompts={examplePrompts}
+            examplesDisabled={isLoading}
+            onSelectExample={sendMessage}
             currentSessionId={workflow.chatSessionId}
             onSelectSession={handleSelectSession}
             onNewSession={handleNewSession}
@@ -1901,31 +1904,6 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
             onCancelJob={cancelJobById}
             onSelectResult={openResultVisualization}
           />
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-sm flex items-center gap-2">
-                <Cpu className="h-4 w-4" />
-                시뮬레이션 예시
-              </CardTitle>
-              <CardDescription className="text-xs">
-                클릭하면 파라미터를 생성하고 검토 단계로 이동합니다
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              {examplePrompts.map((prompt, index) => (
-                <Button
-                  key={index}
-                  variant="outline"
-                  size="sm"
-                  className="w-full text-left h-auto py-2 px-3 text-xs whitespace-normal justify-start"
-                  onClick={() => sendMessage(prompt)}
-                  disabled={isLoading}
-                >
-                  {prompt}
-                </Button>
-              ))}
-            </CardContent>
-          </Card>
 
           <Card>
             <CardHeader className="pb-2">
