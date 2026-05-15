@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { ScrollArea, scrollScrollAreaToBottom } from '@/components/ui/scroll-area';
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -560,13 +560,13 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
   const [jobResultRefreshKey, setJobResultRefreshKey] = useState(0);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [isAwaitingAssistantResponse, setIsAwaitingAssistantResponse] = useState(false);
   const [pendingAction, setPendingAction] = useState<BackendAction | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [trameFullscreen, setTrameFullscreen] = useState(false);
   const [showInputFile, setShowInputFile] = useState(false);
   const [isEditingInputFile, setIsEditingInputFile] = useState(false);
   const [editedInputFileContent, setEditedInputFileContent] = useState('');
-  const scrollAreaRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const visualizationTriggeredRef = useRef<boolean>(false);
@@ -882,6 +882,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
     setWorkflow(INITIAL_WORKFLOW);
     setError(null);
     setIsLoading(false);
+    setIsAwaitingAssistantResponse(false);
     pendingActionRef.current = null;
     setPendingAction(null);
     setIsEditing(false);
@@ -1022,11 +1023,6 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
     fetchPreview();
     return () => { cancelled = true; };
   }, [workflow.simulationId, workflow.simulationStatus, workflow.isExecutable, workflow.inputFileContent]);
-
-  // ---------- Auto-scroll ----------
-  useEffect(() => {
-    scrollScrollAreaToBottom(scrollAreaRef.current);
-  }, [messages, workflow.stage, workflow.events, isLoading]);
 
   // ---------- Helper: append assistant message (deduplicated) ----------
   const appendAssistantMessage = useCallback((content: unknown) => {
@@ -1475,6 +1471,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
     setMessages(prev => [...prev, { role: 'user', content, timestamp: new Date() }]);
     setInput('');
     setIsLoading(true);
+    setIsAwaitingAssistantResponse(true);
     setError(null);
 
     // Reset completion guard
@@ -1511,6 +1508,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
         method: 'POST',
         body: JSON.stringify({ content }),
       });
+      setIsAwaitingAssistantResponse(false);
 
       // Show assistant response
       if (msgData.assistantMessage?.content) {
@@ -1561,6 +1559,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
       const errorMsg = err.message || '요청 처리 중 오류가 발생했습니다.';
       const isApi = err instanceof ApiError;
       setError(errorMsg);
+      setIsAwaitingAssistantResponse(false);
       setWorkflow(prev => ({
         ...prev,
         stage: 'failed',
@@ -2478,7 +2477,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
             </CardHeader>
 
             <CardContent className="flex min-h-0 flex-1 flex-col p-0">
-              <ScrollArea className="min-h-0 flex-1 p-3 md:p-4" ref={scrollAreaRef}>
+              <ScrollArea className="min-h-0 flex-1 p-3 md:p-4">
                 {messages.length === 0 && !isWorkflowActive ? (
                   <div className="h-full flex items-center justify-center text-center text-muted-foreground px-4">
                     <div>
@@ -2528,6 +2527,20 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
                         </div>
                       );
                     })}
+
+                    {isAwaitingAssistantResponse && (
+                      <div className="flex gap-2 md:gap-3 justify-start" role="status" aria-live="polite">
+                        <div className="h-6 w-6 md:h-7 md:w-7 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
+                          <Bot className="h-3 w-3 md:h-3.5 md:w-3.5 text-primary" />
+                        </div>
+                        <div className="max-w-[92%] rounded-lg border border-primary/15 bg-muted px-3 md:px-4 py-2.5">
+                          <div className="flex items-center gap-2 text-xs md:text-sm text-muted-foreground">
+                            <Loader2 className="h-3.5 w-3.5 animate-spin text-primary flex-shrink-0" />
+                            <span className="break-words">챗봇이 답변을 생성중입니다.</span>
+                          </div>
+                        </div>
+                      </div>
+                    )}
 
                     {/* Job event log */}
                     {workflow.events.length > 0 && (
