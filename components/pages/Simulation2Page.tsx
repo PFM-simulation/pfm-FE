@@ -1861,6 +1861,10 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
     }
   }, [beginBackendAction, workflow.resultId, closeVisualizationSession, endBackendAction]);
 
+  const chatPanelHeightClass = showVisualization
+    ? 'h-[clamp(680px,78svh,980px)] md:h-[clamp(760px,82svh,1100px)]'
+    : 'h-[clamp(760px,86svh,1120px)] md:h-[clamp(860px,90svh,1240px)]';
+
   // ---------- Render ----------
   return (
     <div className="container py-4 md:py-8 px-4 max-w-7xl">
@@ -2481,7 +2485,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
 
           {/* Chat / Input area */}
           {/* 시각화 중에도 채팅 영역을 충분히 확보. 이전엔 250px 로 줄어들어 메시지 확인이 어려웠다. */}
-          <Card className={`flex min-h-0 flex-col ${showVisualization ? 'h-[420px] md:h-[480px]' : 'h-[400px] md:h-[500px]'}`}>
+          <Card className={`flex min-h-0 flex-col overflow-hidden ${chatPanelHeightClass}`}>
             <CardHeader className="border-b py-2 md:py-3">
               <CardTitle className="text-xs md:text-sm flex items-center gap-2">
                 <Bot className="h-3 w-3 md:h-4 md:w-4 text-primary" />
