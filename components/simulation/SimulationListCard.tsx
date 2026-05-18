@@ -25,7 +25,7 @@ import {
 import { formatRelativeTime } from '@/lib/utils';
 import { ApiError } from '@/lib/apiClient';
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 5;
 // 명세상 GET /simulations 의 size 최대값. 한 번에 받아 클라이언트에서 페이지네이션한다.
 const FETCH_SIZE = 100;
 
@@ -194,7 +194,6 @@ export function SimulationListCard({
   if (bare) {
     return (
       <div className="space-y-2">
-        <div className="flex items-center justify-end">{refreshButton}</div>
         {list}
       </div>
     );

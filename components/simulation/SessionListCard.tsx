@@ -12,7 +12,7 @@ import {
 import { formatRelativeTime } from '@/lib/utils';
 import { ApiError } from '@/lib/apiClient';
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 5;
 
 interface SessionListCardProps {
   currentSessionId: string | null;
