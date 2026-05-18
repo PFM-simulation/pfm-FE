@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -13,11 +13,11 @@ import {
   Send, Bot, User, Loader2, Sparkles, StopCircle,
   CheckCircle2, Play, Eye, EyeOff, AlertCircle, Maximize2, Minimize2,
   FileText, Copy, ChevronDown, ChevronUp,
-  Pencil, Download, Plus, Trash2, HelpCircle, RotateCcw
+  Pencil, Download, Plus, Trash2, HelpCircle, RotateCcw, MessageSquare
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { BugReportButton } from '@/components/simulation/BugReportButton';
-import { WorkspaceTabsCard } from '@/components/simulation/WorkspaceTabsCard';
+import { WorkspaceTabsCard, type WorkspaceTabKey } from '@/components/simulation/WorkspaceTabsCard';
 import {
   getChatSession,
   getChatSessionMessages,
@@ -136,53 +136,6 @@ interface EditableParams {
   extraParameters: Record<string, ManualParameterValue>;
 }
 
-type ManualParameterKey =
-  | 'simulationType'
-  | 'alloySystem'
-  | 'composition'
-  | 'coolingRate'
-  | 'dimension'
-  | 'gridSize'
-  | 'phases'
-  | 'matrixPhase'
-  | 'nucleationUndercooling'
-  | 'gridSpacing'
-  | 'mpiPartition'
-  | 'interfaceWidth'
-  | 'nucleationCheckInterval'
-  | 'criticalDrivingForce'
-  | 'tempMin'
-  | 'tempMax'
-  | 'thermoCalcInterval'
-  | 'outputInterval';
-
-interface ManualParameterOption {
-  key: ManualParameterKey;
-  label: string;
-  description: string;
-}
-
-const MANUAL_PARAMETER_OPTIONS: ManualParameterOption[] = [
-  { key: 'simulationType', label: 'simulationType', description: '시뮬레이션 타입' },
-  { key: 'alloySystem', label: 'alloySystem', description: '합금계' },
-  { key: 'composition', label: 'composition', description: '용매/용질 조성' },
-  { key: 'coolingRate', label: 'coolingRate', description: '냉각 속도' },
-  { key: 'dimension', label: 'dimension', description: '2D/3D 차원' },
-  { key: 'gridSize', label: 'gridSize', description: '격자 크기' },
-  { key: 'phases', label: 'phases', description: '상 목록' },
-  { key: 'matrixPhase', label: 'matrixPhase', description: '기지 상' },
-  { key: 'nucleationUndercooling', label: 'nucleationUndercooling', description: '핵생성 과냉각' },
-  { key: 'gridSpacing', label: 'gridSpacing', description: '격자 간격' },
-  { key: 'mpiPartition', label: 'mpiPartition', description: 'MPI 분할' },
-  { key: 'interfaceWidth', label: 'interfaceWidth', description: '계면 폭' },
-  { key: 'nucleationCheckInterval', label: 'nucleationCheckInterval', description: '핵생성 확인 간격' },
-  { key: 'criticalDrivingForce', label: 'criticalDrivingForce', description: '임계 구동력' },
-  { key: 'tempMin', label: 'tempMin', description: '최소 온도' },
-  { key: 'tempMax', label: 'tempMax', description: '최대 온도' },
-  { key: 'thermoCalcInterval', label: 'thermoCalcInterval', description: '열역학 계산 간격' },
-  { key: 'outputInterval', label: 'outputInterval', description: '출력 간격' },
-];
-
 const EXTRA_PARAMETER_DEFAULTS = {
   phases: ['LIQUID', 'ALPHA'],
   matrixPhase: 'LIQUID',
@@ -197,32 +150,6 @@ const EXTRA_PARAMETER_DEFAULTS = {
   thermoCalcInterval: 100,
   outputInterval: 1000,
 } satisfies Record<string, ManualParameterValue>;
-
-const DEFAULT_EDITABLE_PARAMS: EditableParams = {
-  alloySystem: 'Al-Si',
-  composition: {
-    solvent: 'AL',
-    solutes: { SI: 0.07 },
-  },
-  gridSize: [500, 1, 500],
-  coolingRate: 5.0,
-  dimension: '2D',
-  simulationType: 'equiaxed_solidification',
-  extraParameters: {},
-};
-
-const EMPTY_EDITABLE_PARAMS: EditableParams = {
-  alloySystem: '',
-  composition: {
-    solvent: '',
-    solutes: {},
-  },
-  gridSize: [0, 0, 0],
-  coolingRate: 0,
-  dimension: '',
-  simulationType: '',
-  extraParameters: {},
-};
 
 function cloneManualParameterValue(value: ManualParameterValue): ManualParameterValue {
   return Array.isArray(value) ? value.slice() as ManualParameterValue : value;
@@ -261,59 +188,6 @@ function getExtraParameterDefault(key: string): ManualParameterValue | undefined
   return EXTRA_PARAMETER_DEFAULTS[key as keyof typeof EXTRA_PARAMETER_DEFAULTS];
 }
 
-function isManualParameterMissing(params: EditableParams, key: ManualParameterKey): boolean {
-  if (key === 'simulationType') return !params.simulationType;
-  if (key === 'alloySystem') return !params.alloySystem;
-  if (key === 'composition') {
-    return !params.composition.solvent || Object.keys(params.composition.solutes).length === 0;
-  }
-  if (key === 'coolingRate') return !Number.isFinite(params.coolingRate) || params.coolingRate === 0;
-  if (key === 'dimension') return !params.dimension;
-  if (key === 'gridSize') return !params.gridSize.every((size) => Number.isFinite(size) && size > 0);
-
-  const value = params.extraParameters[key];
-  return value === undefined || value === '' || (Array.isArray(value) && value.length === 0) || (typeof value === 'number' && !Number.isFinite(value));
-}
-
-function applyManualParameterDefault(params: EditableParams, key: ManualParameterKey, force = false) {
-  if (!force && !isManualParameterMissing(params, key)) return;
-
-  if (key === 'simulationType') {
-    params.simulationType = DEFAULT_EDITABLE_PARAMS.simulationType;
-    return;
-  }
-  if (key === 'alloySystem') {
-    params.alloySystem = DEFAULT_EDITABLE_PARAMS.alloySystem;
-    return;
-  }
-  if (key === 'composition') {
-    params.composition = {
-      solvent: params.composition.solvent || DEFAULT_EDITABLE_PARAMS.composition.solvent,
-      solutes: Object.keys(params.composition.solutes).length > 0
-        ? params.composition.solutes
-        : { ...DEFAULT_EDITABLE_PARAMS.composition.solutes },
-    };
-    return;
-  }
-  if (key === 'coolingRate') {
-    params.coolingRate = DEFAULT_EDITABLE_PARAMS.coolingRate;
-    return;
-  }
-  if (key === 'dimension') {
-    params.dimension = DEFAULT_EDITABLE_PARAMS.dimension;
-    return;
-  }
-  if (key === 'gridSize') {
-    params.gridSize = [...DEFAULT_EDITABLE_PARAMS.gridSize];
-    return;
-  }
-
-  const defaultValue = getExtraParameterDefault(key);
-  if (defaultValue !== undefined) {
-    params.extraParameters[key] = cloneManualParameterValue(defaultValue);
-  }
-}
-
 function formatManualParameterValue(value: ManualParameterValue) {
   return Array.isArray(value) ? value.join(', ') : String(value);
 }
@@ -336,12 +210,6 @@ function parseManualParameterValue(key: string, value: string): ManualParameterV
     return value.trim() !== '' && Number.isFinite(parsed) ? parsed : NaN;
   }
   return value;
-}
-
-function normalizeMissingFieldKey(field: string): ManualParameterKey | null {
-  if (field === 'composition.solvent' || field === 'composition.solutes') return 'composition';
-  const option = MANUAL_PARAMETER_OPTIONS.find(item => item.key === field);
-  return option?.key || null;
 }
 
 function isHiddenMissingField(field: string): boolean {
@@ -592,10 +460,9 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
   const createVisualizationRef = useRef<((resultId: string) => Promise<void>) | null>(null);
   const [editableParams, setEditableParams] = useState<EditableParams | null>(null);
   const [isEditing, setIsEditing] = useState(false);
-  const [isManualParameterCardOpen, setIsManualParameterCardOpen] = useState(false);
   const [isGeneratedParametersCardOpen, setIsGeneratedParametersCardOpen] = useState(false);
-  const [selectedManualParam, setSelectedManualParam] = useState<ManualParameterKey>('simulationType');
   const [manualParameterInputs, setManualParameterInputs] = useState<Record<string, string>>({});
+  const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTabKey>('examples');
 
   const [workflow, setWorkflow] = useState<WorkflowState>(INITIAL_WORKFLOW);
   const isBackendActionPending = pendingAction !== null;
@@ -673,12 +540,6 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
     },
     [],
   );
-
-  const missingManualFields = useMemo(() => MANUAL_PARAMETER_OPTIONS.filter((option) => {
-    if (displayMissingFields.includes(option.key)) return true;
-    if (!editableParams) return true;
-    return isManualParameterMissing(editableParams, option.key);
-  }), [displayMissingFields, editableParams]);
 
   // ---------- Restore session from URL ----------
   useEffect(() => {
@@ -1686,56 +1547,6 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
     await submitJob(workflow.simulationId);
   }, [isLoading, submitJob, workflow.isExecutable, workflow.missingFields, workflow.simulationId]);
 
-  const addManualParameter = useCallback((key: ManualParameterKey) => {
-    const source = editableParams || EMPTY_EDITABLE_PARAMS;
-    const next = cloneEditableParams(source);
-
-    applyManualParameterDefault(next, key);
-
-    setManualParameterInputs(prev => {
-      const nextInputs = { ...prev };
-      delete nextInputs[key];
-      return nextInputs;
-    });
-    setEditableParams(next);
-    setIsEditing(true);
-  }, [editableParams]);
-
-  const fillManualParameters = useCallback((mode: 'missing' | 'all') => {
-    const source = editableParams || EMPTY_EDITABLE_PARAMS;
-    const next = cloneEditableParams(source);
-    const keys = mode === 'all'
-      ? MANUAL_PARAMETER_OPTIONS.map(option => option.key)
-      : Array.from(new Set(
-          (displayMissingFields.length > 0 ? displayMissingFields : missingManualFields.map(field => field.key))
-            .map(normalizeMissingFieldKey)
-            .filter((key): key is ManualParameterKey => key !== null),
-        ));
-
-    keys.forEach((key) => applyManualParameterDefault(next, key, mode === 'all'));
-
-    setManualParameterInputs(prev => {
-      const nextInputs = { ...prev };
-      keys.forEach((key) => delete nextInputs[key]);
-      return nextInputs;
-    });
-    setEditableParams(next);
-    setIsEditing(true);
-  }, [displayMissingFields, editableParams, missingManualFields]);
-
-  const createManualDraft = useCallback(() => {
-    setEditableParams(prev => prev || EMPTY_EDITABLE_PARAMS);
-    setIsEditing(true);
-    setWorkflow(prev => ({
-      ...prev,
-      stage: prev.stage === 'idle' ? 'draft' : prev.stage,
-      currentStep: prev.simulationId ? prev.currentStep : '파라미터 검토를 시작합니다.',
-      missingFields: prev.missingFields.length > 0
-        ? prev.missingFields
-        : MANUAL_PARAMETER_OPTIONS.map(option => option.key),
-    }));
-  }, []);
-
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
@@ -1889,6 +1700,8 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
         {/* Sidebar */}
         <div className="relative z-20 flex min-w-0 flex-col gap-4 max-lg:grid max-lg:grid-cols-2 max-lg:items-start max-md:flex max-md:gap-3">
           <WorkspaceTabsCard
+            activeTab={workspaceTab}
+            onTabChange={setWorkspaceTab}
             examplePrompts={examplePrompts}
             examplesDisabled={isLoading}
             onSelectExample={sendMessage}
@@ -1905,104 +1718,6 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
             onCancelJob={cancelJobById}
             onSelectResult={openResultVisualization}
           />
-
-          <Collapsible open={isManualParameterCardOpen} onOpenChange={setIsManualParameterCardOpen}>
-            <Card>
-              <CardHeader className="pb-2">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <CardTitle className="text-sm flex items-center gap-2">
-                      <Plus className="h-4 w-4" />
-                      파라미터 검토 및 보완
-                    </CardTitle>
-                    <CardDescription className="text-xs">
-                      누락된 실행 파라미터를 선택하거나 기본값으로 채웁니다
-                    </CardDescription>
-                  </div>
-                  <CollapsibleTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-6 w-6 shrink-0"
-                      aria-label={isManualParameterCardOpen ? '파라미터 검토 및 보완 접기' : '파라미터 검토 및 보완 펼치기'}
-                      title={isManualParameterCardOpen ? '접기' : '펼치기'}
-                    >
-                      {isManualParameterCardOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-                    </Button>
-                  </CollapsibleTrigger>
-                </div>
-              </CardHeader>
-              <CollapsibleContent>
-                <CardContent className="space-y-2 pt-0">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-8 w-full text-xs"
-                    onClick={createManualDraft}
-                    disabled={isLoading}
-                  >
-                    검토 시작
-                  </Button>
-
-                  <div className="grid grid-cols-2 gap-2">
-                    <Button
-                      variant="default"
-                      size="sm"
-                      className="h-8 text-xs"
-                      onClick={() => fillManualParameters('missing')}
-                      disabled={isLoading}
-                    >
-                      누락 기본값
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="h-8 text-xs"
-                      onClick={() => fillManualParameters('all')}
-                      disabled={isLoading}
-                    >
-                      전체 기본값
-                    </Button>
-                  </div>
-
-                  <div>
-                    <Label className="text-[10px] text-muted-foreground">추가할 파라미터</Label>
-                    <select
-                      value={selectedManualParam}
-                      onChange={(e) => setSelectedManualParam(e.target.value as ManualParameterKey)}
-                      className="mt-1 h-8 w-full rounded border bg-background px-2 text-xs"
-                      disabled={isLoading}
-                    >
-                      {MANUAL_PARAMETER_OPTIONS.map((option) => {
-                        const isMissing = missingManualFields.some(field => field.key === option.key);
-                        return (
-                          <option key={option.key} value={option.key}>
-                            {option.label}{isMissing ? ' (누락)' : ''} - {option.description}
-                          </option>
-                        );
-                      })}
-                    </select>
-                  </div>
-
-                  <Button
-                    size="sm"
-                    className="h-8 w-full text-xs"
-                    onClick={() => addManualParameter(selectedManualParam)}
-                    disabled={isLoading}
-                  >
-                    <Plus className="mr-1 h-3 w-3" />
-                    선택 파라미터 추가
-                  </Button>
-
-                  <div className="rounded bg-muted/50 p-2 text-[10px] leading-relaxed text-muted-foreground">
-                    {missingManualFields.length > 0
-                      ? `현재 누락: ${missingManualFields.map(field => field.label).join(', ')}`
-                      : '필수 파라미터가 모두 채워졌습니다. 저장 후 시뮬레이션 시작 버튼을 눌러주세요.'}
-                  </div>
-                </CardContent>
-              </CollapsibleContent>
-            </Card>
-          </Collapsible>
 
           {/* Editable Parameters Card */}
           {editableParams && (
@@ -2505,10 +2220,25 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
           {/* 시각화 중에도 채팅 영역을 충분히 확보. 이전엔 250px 로 줄어들어 메시지 확인이 어려웠다. */}
           <Card className={`flex min-h-0 flex-col overflow-hidden ${chatPanelHeightClass}`}>
             <CardHeader className="border-b py-3 max-md:py-2">
-              <CardTitle className="flex items-center gap-2 text-sm max-md:text-xs">
-                <Bot className="h-6 w-4 text-primary max-md:h-5 max-md:w-3" />
-                시뮬레이션 요청
-              </CardTitle>
+              <div className="flex min-w-0 items-center justify-between gap-3">
+                <CardTitle className="flex min-w-0 items-center gap-2 text-sm max-md:text-xs">
+                  <Bot className="h-6 w-4 shrink-0 text-primary max-md:h-5 max-md:w-3" />
+                  <span className="truncate">시뮬레이션 요청</span>
+                </CardTitle>
+                <Button
+                  type="button"
+                  variant={workspaceTab === 'sessions' ? 'secondary' : 'ghost'}
+                  size="sm"
+                  className="h-8 shrink-0 gap-1.5 px-2.5 text-xs max-sm:px-2"
+                  onClick={() => setWorkspaceTab('sessions')}
+                  aria-pressed={workspaceTab === 'sessions'}
+                  title="내 세션"
+                >
+                  <MessageSquare className="h-3.5 w-3.5 shrink-0" />
+                  <span className="hidden sm:inline">내 세션</span>
+                  <span className="sm:hidden">세션</span>
+                </Button>
+              </div>
             </CardHeader>
 
             <CardContent className="flex min-h-0 flex-1 flex-col p-0">
