@@ -922,7 +922,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
 
   useEffect(() => {
     scrollScrollAreaToBottom(chatScrollRef.current);
-  }, [messages]);
+  }, [messages, isAwaitingAssistantResponse, workflow.events, workflow.stage]);
 
   // ---------- Announce completion ----------
   useEffect(() => {
