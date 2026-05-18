@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { ScrollArea } from '@/components/ui/scroll-area';
+import { ScrollArea, scrollScrollAreaToBottom } from '@/components/ui/scroll-area';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
@@ -439,6 +439,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
   const [isEditingInputFile, setIsEditingInputFile] = useState(false);
   const [editedInputFileContent, setEditedInputFileContent] = useState('');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const chatScrollRef = useRef<HTMLDivElement>(null);
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const visualizationTriggeredRef = useRef<boolean>(false);
   const wsRef = useRef<WebSocket | null>(null);
@@ -918,6 +919,10 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
       appendAssistantMessage(`워크플로우 실행 중 오류가 발생했습니다.\n${workflow.error}`);
     }
   }, [workflow.stage, workflow.error, appendAssistantMessage]);
+
+  useEffect(() => {
+    scrollScrollAreaToBottom(chatScrollRef.current);
+  }, [messages]);
 
   // ---------- Announce completion ----------
   useEffect(() => {
@@ -2272,7 +2277,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
             </CardHeader>
 
             <CardContent className="flex min-h-0 flex-1 flex-col p-0">
-              <ScrollArea className="min-h-0 flex-1 p-4 max-md:p-3">
+              <ScrollArea ref={chatScrollRef} className="min-h-0 flex-1 p-4 max-md:p-3">
                 {messages.length === 0 && !isWorkflowActive ? (
                   <div className="h-full flex items-center justify-center text-center text-muted-foreground px-4">
                     <div>
@@ -2516,19 +2521,19 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
                     onChange={(e) => setInput(e.target.value)}
                     onKeyDown={handleKeyDown}
                     placeholder="시뮬레이션할 합금과 조건을 입력하세요 (예: Al-Si 7% 합금 등축정 응고)"
-                    className="h-[60px] min-h-[60px] resize-none text-sm [@media(pointer:coarse)]:h-[150px] [@media(pointer:coarse)]:min-h-[100px] [@media(pointer:coarse)]:text-xs"
+                    className="!h-[45px] !min-h-[45px] resize-none text-sm [@media(pointer:coarse)]:!h-[80px] [@media(pointer:coarse)]:!min-h-[80px] [@media(pointer:coarse)]:text-xs"
                     disabled={isLoading}
                   />
                   <Button
                     onClick={() => sendMessage()}
                     disabled={!input.trim() || isLoading}
                     size="icon"
-                    className="h-10 w-10 flex-shrink-0"
+                    className="!h-[45px] !w-[45px] flex-shrink-0 [@media(pointer:coarse)]:!h-[80px] [@media(pointer:coarse)]:!w-[80px]"
                     title="메시지 전송"
                   >
                     {isLoading
-                      ? <Loader2 className="h-5 w-5 animate-spin" />
-                      : <Send className="h-5 w-5" />}
+                      ? <Loader2 className="!h-5 !w-5 animate-spin [@media(pointer:coarse)]:!h-6 [@media(pointer:coarse)]:!w-6" />
+                      : <Send className="!h-5 !w-5 [@media(pointer:coarse)]:!h-6 [@media(pointer:coarse)]:!w-6" />}
                   </Button>
                 </div>
               </div>
