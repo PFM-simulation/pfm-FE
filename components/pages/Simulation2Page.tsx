@@ -8,6 +8,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import {
   Send, Bot, User, Loader2, Sparkles, StopCircle,
   CheckCircle2, Play, Eye, EyeOff, AlertCircle, Maximize2, Minimize2,
@@ -591,6 +592,8 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
   const createVisualizationRef = useRef<((resultId: string) => Promise<void>) | null>(null);
   const [editableParams, setEditableParams] = useState<EditableParams | null>(null);
   const [isEditing, setIsEditing] = useState(false);
+  const [isManualParameterCardOpen, setIsManualParameterCardOpen] = useState(false);
+  const [isGeneratedParametersCardOpen, setIsGeneratedParametersCardOpen] = useState(false);
   const [selectedManualParam, setSelectedManualParam] = useState<ManualParameterKey>('simulationType');
   const [manualParameterInputs, setManualParameterInputs] = useState<Record<string, string>>({});
 
@@ -1868,32 +1871,23 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
     }
   }, [beginBackendAction, workflow.resultId, closeVisualizationSession, endBackendAction]);
 
-  const chatPanelHeightClass = showVisualization
-    ? 'h-[min(420px,calc(95svh-38rem))] md:h-[min(480px,calc(95svh-42rem))]'
-    : 'h-[min(720px,calc(95svh-14rem))] md:h-[min(760px,calc(95svh-15rem))]';
+  const chatPanelHeightClass = 'h-[720px] min-h-[720px] max-h-[720px] [@media(pointer:coarse)]:h-[65svh] [@media(pointer:coarse)]:min-h-[65svh] [@media(pointer:coarse)]:max-h-[65svh]';
 
   // ---------- Render ----------
   return (
-    <div className="container py-4 md:py-8 px-4 max-w-7xl">
-      <header className="text-center mb-6 md:mb-8">
+    <div className="container w-full max-w-[min(96rem,calc(100vw-2rem))] px-4 py-8 max-md:py-4 max-sm:px-3">
+      <header className="mb-8 text-center max-md:mb-6 max-sm:mb-4">
         <div>
-          <div className="inline-flex items-center gap-2 px-3 md:px-4 py-1.5 md:py-2 bg-primary/10 rounded-full mb-3 md:mb-4">
-            <Sparkles className="h-3 w-3 md:h-4 md:w-4 text-primary" />
-            <span className="text-xs md:text-sm font-medium text-primary">AI-Powered Simulation</span>
-          </div>
-          <h1 className="text-2xl md:text-4xl font-bold tracking-tight text-primary">
+          <h1 className="text-[clamp(1.75rem,3vw,2.75rem)] font-bold tracking-tight text-primary">
             PFM Simulation Assistant
           </h1>
-          <p className="text-muted-foreground mt-2 text-sm md:text-lg px-4 md:px-0">
-            자연어로 요청하면 AI가 파라미터를 생성하고, 검토 후 시뮬레이션을 실행합니다
-          </p>
-          <BugReportButton className="mt-3 h-8 text-xs md:mt-4" />
+          <BugReportButton className="mt-4 h-8 text-xs max-md:mt-3" />
         </div>
       </header>
 
-      <div className="flex flex-col gap-4 md:gap-6 lg:grid lg:grid-cols-4">
+      <div className="grid grid-cols-[minmax(280px,360px)_minmax(0,1fr)] gap-6 max-xl:grid-cols-[minmax(260px,320px)_minmax(0,1fr)] max-lg:grid-cols-1 max-md:gap-4">
         {/* Sidebar */}
-        <div className="relative z-20 lg:col-span-1 space-y-3 md:space-y-4">
+        <div className="relative z-20 flex min-w-0 flex-col gap-4 max-lg:grid max-lg:grid-cols-2 max-lg:items-start max-md:flex max-md:gap-3">
           <WorkspaceTabsCard
             examplePrompts={examplePrompts}
             examplesDisabled={isLoading}
@@ -1912,108 +1906,147 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
             onSelectResult={openResultVisualization}
           />
 
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm flex items-center gap-2">
-                <Plus className="h-4 w-4" />
-                파라미터 검토 및 보완
-              </CardTitle>
-              <CardDescription className="text-xs">
-                누락된 실행 파라미터를 선택하거나 기본값으로 채웁니다
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-2 pt-0">
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-8 w-full text-xs"
-                onClick={createManualDraft}
-                disabled={isLoading}
-              >
-                검토 시작
-              </Button>
+          <Collapsible open={isManualParameterCardOpen} onOpenChange={setIsManualParameterCardOpen}>
+            <Card>
+              <CardHeader className="pb-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <CardTitle className="text-sm flex items-center gap-2">
+                      <Plus className="h-4 w-4" />
+                      파라미터 검토 및 보완
+                    </CardTitle>
+                    <CardDescription className="text-xs">
+                      누락된 실행 파라미터를 선택하거나 기본값으로 채웁니다
+                    </CardDescription>
+                  </div>
+                  <CollapsibleTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-6 w-6 shrink-0"
+                      aria-label={isManualParameterCardOpen ? '파라미터 검토 및 보완 접기' : '파라미터 검토 및 보완 펼치기'}
+                      title={isManualParameterCardOpen ? '접기' : '펼치기'}
+                    >
+                      {isManualParameterCardOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                    </Button>
+                  </CollapsibleTrigger>
+                </div>
+              </CardHeader>
+              <CollapsibleContent>
+                <CardContent className="space-y-2 pt-0">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-8 w-full text-xs"
+                    onClick={createManualDraft}
+                    disabled={isLoading}
+                  >
+                    검토 시작
+                  </Button>
 
-              <div className="grid grid-cols-2 gap-2">
-                <Button
-                  variant="default"
-                  size="sm"
-                  className="h-8 text-xs"
-                  onClick={() => fillManualParameters('missing')}
-                  disabled={isLoading}
-                >
-                  누락 기본값
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="h-8 text-xs"
-                  onClick={() => fillManualParameters('all')}
-                  disabled={isLoading}
-                >
-                  전체 기본값
-                </Button>
-              </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Button
+                      variant="default"
+                      size="sm"
+                      className="h-8 text-xs"
+                      onClick={() => fillManualParameters('missing')}
+                      disabled={isLoading}
+                    >
+                      누락 기본값
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-8 text-xs"
+                      onClick={() => fillManualParameters('all')}
+                      disabled={isLoading}
+                    >
+                      전체 기본값
+                    </Button>
+                  </div>
 
-              <div>
-                <Label className="text-[10px] text-muted-foreground">추가할 파라미터</Label>
-                <select
-                  value={selectedManualParam}
-                  onChange={(e) => setSelectedManualParam(e.target.value as ManualParameterKey)}
-                  className="mt-1 h-8 w-full rounded border bg-background px-2 text-xs"
-                  disabled={isLoading}
-                >
-                  {MANUAL_PARAMETER_OPTIONS.map((option) => {
-                    const isMissing = missingManualFields.some(field => field.key === option.key);
-                    return (
-                      <option key={option.key} value={option.key}>
-                        {option.label}{isMissing ? ' (누락)' : ''} - {option.description}
-                      </option>
-                    );
-                  })}
-                </select>
-              </div>
+                  <div>
+                    <Label className="text-[10px] text-muted-foreground">추가할 파라미터</Label>
+                    <select
+                      value={selectedManualParam}
+                      onChange={(e) => setSelectedManualParam(e.target.value as ManualParameterKey)}
+                      className="mt-1 h-8 w-full rounded border bg-background px-2 text-xs"
+                      disabled={isLoading}
+                    >
+                      {MANUAL_PARAMETER_OPTIONS.map((option) => {
+                        const isMissing = missingManualFields.some(field => field.key === option.key);
+                        return (
+                          <option key={option.key} value={option.key}>
+                            {option.label}{isMissing ? ' (누락)' : ''} - {option.description}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </div>
 
-              <Button
-                size="sm"
-                className="h-8 w-full text-xs"
-                onClick={() => addManualParameter(selectedManualParam)}
-                disabled={isLoading}
-              >
-                <Plus className="mr-1 h-3 w-3" />
-                선택 파라미터 추가
-              </Button>
+                  <Button
+                    size="sm"
+                    className="h-8 w-full text-xs"
+                    onClick={() => addManualParameter(selectedManualParam)}
+                    disabled={isLoading}
+                  >
+                    <Plus className="mr-1 h-3 w-3" />
+                    선택 파라미터 추가
+                  </Button>
 
-              <div className="rounded bg-muted/50 p-2 text-[10px] leading-relaxed text-muted-foreground">
-                {missingManualFields.length > 0
-                  ? `현재 누락: ${missingManualFields.map(field => field.label).join(', ')}`
-                  : '필수 파라미터가 모두 채워졌습니다. 저장 후 시뮬레이션 시작 버튼을 눌러주세요.'}
-              </div>
-            </CardContent>
-          </Card>
+                  <div className="rounded bg-muted/50 p-2 text-[10px] leading-relaxed text-muted-foreground">
+                    {missingManualFields.length > 0
+                      ? `현재 누락: ${missingManualFields.map(field => field.label).join(', ')}`
+                      : '필수 파라미터가 모두 채워졌습니다. 저장 후 시뮬레이션 시작 버튼을 눌러주세요.'}
+                  </div>
+                </CardContent>
+              </CollapsibleContent>
+            </Card>
+          </Collapsible>
 
           {/* Editable Parameters Card */}
           {editableParams && (
-            <Card>
-              <CardHeader className="pb-2">
-                <div className="flex items-center justify-between gap-2">
-                  <CardTitle className="text-sm">생성된 파라미터</CardTitle>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-6 w-6"
-                    onClick={() => setIsEditing(!isEditing)}
-                    title={isEditing ? '편집 취소' : '파라미터 편집'}
-                  >
-                    <Pencil className={`h-3 w-3 ${isEditing ? 'text-primary' : ''}`} />
-                  </Button>
-                </div>
-                {displayMissingFields.length > 0 && (
-                  <p className="text-[10px] text-amber-500">
-                    누락: {displayMissingFields.join(', ')}
-                  </p>
-                )}
-              </CardHeader>
-              <CardContent className="space-y-2 pt-0">
+            <Collapsible open={isGeneratedParametersCardOpen} onOpenChange={setIsGeneratedParametersCardOpen}>
+              <Card>
+                <CardHeader className="pb-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <CardTitle className="text-sm">생성된 파라미터</CardTitle>
+                      {displayMissingFields.length > 0 && (
+                        <p className="text-[10px] text-amber-500">
+                          누락: {displayMissingFields.join(', ')}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-6 w-6"
+                        onClick={() => {
+                          setIsEditing(!isEditing);
+                          setIsGeneratedParametersCardOpen(true);
+                        }}
+                        title={isEditing ? '편집 취소' : '파라미터 편집'}
+                      >
+                        <Pencil className={`h-3 w-3 ${isEditing ? 'text-primary' : ''}`} />
+                      </Button>
+                      <CollapsibleTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-6 w-6"
+                          aria-label={isGeneratedParametersCardOpen ? '생성된 파라미터 접기' : '생성된 파라미터 펼치기'}
+                          title={isGeneratedParametersCardOpen ? '접기' : '펼치기'}
+                        >
+                          {isGeneratedParametersCardOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                        </Button>
+                      </CollapsibleTrigger>
+                    </div>
+                  </div>
+                </CardHeader>
+                <CollapsibleContent>
+                  <CardContent className="space-y-2 pt-0">
                 {isEditing ? (
                   <>
                     <div className="space-y-2">
@@ -2270,13 +2303,15 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
                     )}
                   </>
                 )}
-              </CardContent>
-            </Card>
+                  </CardContent>
+                </CollapsibleContent>
+              </Card>
+            </Collapsible>
           )}
 
           {/* Generated Input File */}
           {workflow.inputFileContent && (
-            <Card className="relative z-20 overflow-hidden">
+            <Card className="relative z-20 overflow-hidden max-lg:col-span-2 max-md:col-span-1">
               <CardHeader className="relative cursor-pointer p-4 pb-2" onClick={() => setShowInputFile(!showInputFile)}>
                 <div className="flex min-w-0 items-center gap-2">
                   <div className="min-w-0 flex-1">
@@ -2389,33 +2424,33 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
         </div>
 
         {/* Main area */}
-        <div className="relative z-0 lg:col-span-3 space-y-3 md:space-y-4">
+        <div className="relative z-0 min-w-0 space-y-4 max-md:space-y-3">
           {/* Visualization */}
           {showVisualization && (
-            <Card className={trameFullscreen ? 'fixed inset-2 md:inset-4 z-50' : ''}>
-              <CardHeader className="py-2 md:py-3 border-b flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
-                <CardTitle className="text-xs md:text-sm flex items-center gap-2">
-                  <Eye className="h-3 w-3 md:h-4 md:w-4 text-primary" />
-                  <span className="hidden sm:inline">PFM 시뮬레이션 결과 (ParaView Trame)</span>
-                  <span className="sm:hidden">시뮬레이션 결과</span>
+            <Card className={trameFullscreen ? 'fixed inset-4 z-50 max-md:inset-2' : ''}>
+              <CardHeader className="border-b flex flex-row items-center justify-between gap-2 py-3 max-sm:flex-col max-sm:items-start max-md:py-2">
+                <CardTitle className="flex items-center gap-2 text-sm max-md:text-xs">
+                  <Eye className="h-4 w-4 text-primary max-md:h-3 max-md:w-3" />
+                  <span className="inline max-sm:hidden">PFM 시뮬레이션 결과 (ParaView Trame)</span>
+                  <span className="hidden max-sm:inline">시뮬레이션 결과</span>
                 </CardTitle>
-                <div className="flex items-center gap-1.5 md:gap-2 w-full sm:w-auto">
+                <div className="flex w-auto items-center gap-2 max-sm:w-full max-md:gap-1.5">
                   {/* 시각화 도중 잡이 아직 살아 있으면 즉시 중단할 수 있게 노출 */}
                   {canStopJob && (
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="h-8 md:h-7 px-2 flex-shrink-0 text-red-500 hover:text-red-600 hover:bg-red-500/10"
+                      className="h-7 flex-shrink-0 px-2 text-red-500 hover:bg-red-500/10 hover:text-red-600 max-md:h-8"
                       onClick={stopWorkflow}
                       disabled={isStopJobDisabled}
                       title={stopJobButtonTitle}
                     >
                       {pendingAction === 'cancel-job' ? (
-                        <Loader2 className="h-3 w-3 md:h-4 md:w-4 mr-1 animate-spin" />
+                        <Loader2 className="mr-1 h-4 w-4 animate-spin max-md:h-3 max-md:w-3" />
                       ) : (
-                        <StopCircle className="h-3 w-3 md:h-4 md:w-4 mr-1" />
+                        <StopCircle className="mr-1 h-4 w-4 max-md:h-3 max-md:w-3" />
                       )}
-                      <span className="text-[10px] md:text-xs">중단</span>
+                      <span className="text-xs max-md:text-[10px]">중단</span>
                     </Button>
                   )}
                   {/* 동기화: 현재 viz 세션을 닫고 같은 result 로 새 viz 세션을 연다 */}
@@ -2423,26 +2458,26 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="h-8 md:h-7 px-2 flex-shrink-0"
+                      className="h-7 flex-shrink-0 px-2 max-md:h-8"
                       onClick={resyncVisualization}
                       disabled={isBackendActionPending}
                       title={isBackendActionPending ? '요청 처리 중' : '시각화 동기화 (현재 세션 종료 후 재생성)'}
                     >
                       {pendingAction === 'resync-viz' ? (
-                        <Loader2 className="h-3 w-3 md:h-4 md:w-4 mr-1 animate-spin" />
+                        <Loader2 className="mr-1 h-4 w-4 animate-spin max-md:h-3 max-md:w-3" />
                       ) : (
-                        <RotateCcw className="h-3 w-3 md:h-4 md:w-4 mr-1" />
+                        <RotateCcw className="mr-1 h-4 w-4 max-md:h-3 max-md:w-3" />
                       )}
-                      <span className="text-[10px] md:text-xs">동기화</span>
+                      <span className="text-xs max-md:text-[10px]">동기화</span>
                     </Button>
                   )}
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="h-8 w-8 md:h-7 md:w-7 flex-shrink-0"
+                    className="h-7 w-7 flex-shrink-0 max-md:h-8 max-md:w-8"
                     onClick={() => setTrameFullscreen(!trameFullscreen)}
                   >
-                    {trameFullscreen ? <Minimize2 className="h-3 w-3 md:h-4 md:w-4" /> : <Maximize2 className="h-3 w-3 md:h-4 md:w-4" />}
+                    {trameFullscreen ? <Minimize2 className="h-4 w-4 max-md:h-3 max-md:w-3" /> : <Maximize2 className="h-4 w-4 max-md:h-3 max-md:w-3" />}
                   </Button>
                 </div>
               </CardHeader>
@@ -2450,12 +2485,12 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
                 {workflow.viewerUrl ? (
                   <iframe
                     src={workflow.viewerUrl}
-                    className={`w-full border-0 ${trameFullscreen ? 'h-[calc(100vh-6rem)] md:h-[calc(100vh-8rem)]' : 'h-[300px] sm:h-[400px] md:h-[500px]'}`}
+                    className={`w-full border-0 ${trameFullscreen ? 'h-[calc(100vh-8rem)] max-md:h-[calc(100vh-6rem)]' : 'h-[500px] max-md:h-[400px] max-sm:h-[300px]'}`}
                     allow="autoplay; fullscreen"
                     sandbox="allow-same-origin allow-scripts allow-popups allow-forms"
                   />
                 ) : (
-                  <div className={`w-full flex items-center justify-center bg-muted/20 ${trameFullscreen ? 'h-[calc(100vh-6rem)] md:h-[calc(100vh-8rem)]' : 'h-[300px] sm:h-[400px] md:h-[500px]'}`}>
+                  <div className={`w-full flex items-center justify-center bg-muted/20 ${trameFullscreen ? 'h-[calc(100vh-8rem)] max-md:h-[calc(100vh-6rem)]' : 'h-[500px] max-md:h-[400px] max-sm:h-[300px]'}`}>
                     <div className="text-center text-muted-foreground">
                       <Loader2 className="h-8 w-8 animate-spin mx-auto mb-2" />
                       <p className="text-xs">시각화 준비 중...</p>
@@ -2469,28 +2504,28 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
           {/* Chat / Input area */}
           {/* 시각화 중에도 채팅 영역을 충분히 확보. 이전엔 250px 로 줄어들어 메시지 확인이 어려웠다. */}
           <Card className={`flex min-h-0 flex-col overflow-hidden ${chatPanelHeightClass}`}>
-            <CardHeader className="border-b py-2 md:py-3">
-              <CardTitle className="text-xs md:text-sm flex items-center gap-2">
-                <Bot className="h-3 w-3 md:h-4 md:w-4 text-primary" />
+            <CardHeader className="border-b py-3 max-md:py-2">
+              <CardTitle className="flex items-center gap-2 text-sm max-md:text-xs">
+                <Bot className="h-6 w-4 text-primary max-md:h-5 max-md:w-3" />
                 시뮬레이션 요청
               </CardTitle>
             </CardHeader>
 
             <CardContent className="flex min-h-0 flex-1 flex-col p-0">
-              <ScrollArea className="min-h-0 flex-1 p-3 md:p-4">
+              <ScrollArea className="min-h-0 flex-1 p-4 max-md:p-3">
                 {messages.length === 0 && !isWorkflowActive ? (
                   <div className="h-full flex items-center justify-center text-center text-muted-foreground px-4">
                     <div>
-                      <Bot className="h-8 w-8 md:h-10 md:w-10 mx-auto mb-2 md:mb-3 opacity-50" />
-                      <p className="font-medium text-sm md:text-base">PFM Simulation Assistant</p>
-                      <p className="text-[10px] md:text-xs mt-1">
+                      <Bot className="mx-auto mb-3 h-10 w-10 opacity-50 max-md:mb-2 max-md:h-8 max-md:w-8" />
+                      <p className="font-medium text-base max-md:text-sm">PFM Simulation Assistant</p>
+                      <p className="mt-1 text-xs max-md:text-[10px]">
                         시뮬레이션하고 싶은 합금과 조건을 자연어로 입력하세요.<br />
                         AI가 자동으로 파라미터를 생성하고 시뮬레이션을 실행합니다.
                       </p>
                     </div>
                   </div>
                 ) : (
-                  <div className="space-y-2 md:space-y-3">
+                  <div className="space-y-3 max-md:space-y-2">
                     {messages.map((msg, index) => {
                       if (msg.role === 'system') {
                         return (
@@ -2503,25 +2538,25 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
                         );
                       }
                       return (
-                        <div key={index} className={`flex gap-2 md:gap-3 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                        <div key={index} className={`flex gap-3 max-md:gap-2 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                           {msg.role === 'assistant' && (
-                            <div className="h-6 w-6 md:h-7 md:w-7 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
-                              <Bot className="h-3 w-3 md:h-3.5 md:w-3.5 text-primary" />
+                            <div className="h-7 w-7 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0 max-md:h-6 max-md:w-6">
+                              <Bot className="h-3.5 w-3.5 text-primary max-md:h-3 max-md:w-3" />
                             </div>
                           )}
-                          <div className={`rounded-lg px-3 md:px-4 py-2 ${
+                          <div className={`rounded-lg px-4 py-2 max-md:px-3 ${
                             msg.role === 'user'
                               ? 'max-w-[85%] bg-primary text-primary-foreground'
                               : 'max-w-[92%] border bg-muted'
                           }`}>
-                            <p className="break-words whitespace-pre-wrap text-xs md:text-sm">{typeof msg.content === 'string' ? msg.content : JSON.stringify(msg.content)}</p>
-                            <span className="text-[9px] md:text-[10px] opacity-60 mt-1 block">
+                            <p className="break-words whitespace-pre-wrap text-sm max-md:text-xs">{typeof msg.content === 'string' ? msg.content : JSON.stringify(msg.content)}</p>
+                            <span className="mt-1 block text-[10px] opacity-60 max-md:text-[9px]">
                               {msg.timestamp.toLocaleTimeString()}
                             </span>
                           </div>
                           {msg.role === 'user' && (
-                            <div className="h-6 w-6 md:h-7 md:w-7 rounded-full bg-primary flex items-center justify-center flex-shrink-0">
-                              <User className="h-3 w-3 md:h-3.5 md:w-3.5 text-primary-foreground" />
+                            <div className="h-7 w-7 rounded-full bg-primary flex items-center justify-center flex-shrink-0 max-md:h-6 max-md:w-6">
+                              <User className="h-3.5 w-3.5 text-primary-foreground max-md:h-3 max-md:w-3" />
                             </div>
                           )}
                         </div>
@@ -2529,12 +2564,12 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
                     })}
 
                     {isAwaitingAssistantResponse && (
-                      <div className="flex gap-2 md:gap-3 justify-start" role="status" aria-live="polite">
-                        <div className="h-6 w-6 md:h-7 md:w-7 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
-                          <Bot className="h-3 w-3 md:h-3.5 md:w-3.5 text-primary" />
+                      <div className="flex gap-3 justify-start max-md:gap-2" role="status" aria-live="polite">
+                        <div className="h-7 w-7 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0 max-md:h-6 max-md:w-6">
+                          <Bot className="h-3.5 w-3.5 text-primary max-md:h-3 max-md:w-3" />
                         </div>
-                        <div className="max-w-[92%] rounded-lg border border-primary/15 bg-muted px-3 md:px-4 py-2.5">
-                          <div className="flex items-center gap-2 text-xs md:text-sm text-muted-foreground">
+                        <div className="max-w-[92%] rounded-lg border border-primary/15 bg-muted px-4 py-2.5 max-md:px-3">
+                          <div className="flex items-center gap-2 text-sm text-muted-foreground max-md:text-xs">
                             <Loader2 className="h-3.5 w-3.5 animate-spin text-primary flex-shrink-0" />
                             <span className="break-words">챗봇이 답변을 생성중입니다.</span>
                           </div>
@@ -2544,27 +2579,27 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
 
                     {/* Job event log */}
                     {workflow.events.length > 0 && (
-                      <div className="flex gap-2 md:gap-3 justify-start">
-                        <div className="h-6 w-6 md:h-7 md:w-7 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
-                          <Bot className="h-3 w-3 md:h-3.5 md:w-3.5 text-primary" />
+                      <div className="flex gap-3 justify-start max-md:gap-2">
+                        <div className="h-7 w-7 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0 max-md:h-6 max-md:w-6">
+                          <Bot className="h-3.5 w-3.5 text-primary max-md:h-3 max-md:w-3" />
                         </div>
-                        <div className="max-w-[85%] rounded-lg px-3 md:px-4 py-2 bg-muted">
+                        <div className="max-w-[85%] rounded-lg bg-muted px-4 py-2 max-md:px-3">
                           <div className="space-y-1">
                             {workflow.events.slice(-5).map((evt, i) => {
                               const isFailed = evt.type?.toLowerCase().includes('fail');
                               return (
-                                <div key={i} className="text-[10px] md:text-xs text-muted-foreground flex items-center gap-1.5 md:gap-2">
+                                <div key={i} className="flex items-center gap-2 text-xs text-muted-foreground max-md:gap-1.5 max-md:text-[10px]">
                                   {isFailed
-                                    ? <AlertCircle className="h-2.5 w-2.5 md:h-3 md:w-3 text-red-500 flex-shrink-0" />
-                                    : <CheckCircle2 className="h-2.5 w-2.5 md:h-3 md:w-3 text-green-500 flex-shrink-0" />
+                                    ? <AlertCircle className="h-3 w-3 text-red-500 flex-shrink-0 max-md:h-2.5 max-md:w-2.5" />
+                                    : <CheckCircle2 className="h-3 w-3 text-green-500 flex-shrink-0 max-md:h-2.5 max-md:w-2.5" />
                                   }
                                   <span className={`break-words ${isFailed ? 'text-red-500' : ''}`}>{typeof evt.message === 'string' ? evt.message : JSON.stringify(evt.message)}</span>
                                 </div>
                               );
                             })}
                             {isLoading && (
-                              <div className="text-[10px] md:text-xs text-primary flex items-center gap-1.5 md:gap-2">
-                                <Loader2 className="h-2.5 w-2.5 md:h-3 md:w-3 animate-spin flex-shrink-0" />
+                              <div className="flex items-center gap-2 text-xs text-primary max-md:gap-1.5 max-md:text-[10px]">
+                                <Loader2 className="h-3 w-3 animate-spin flex-shrink-0 max-md:h-2.5 max-md:w-2.5" />
                                 <span className="break-words">{workflow.currentStep}</span>
                               </div>
                             )}
@@ -2575,22 +2610,22 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
 
                     {/* Missing fields notice */}
                     {workflow.missingFields.length > 0 && workflow.stage === 'draft' && (
-                      <div className="flex gap-2 md:gap-3 justify-start">
-                        <div className="h-6 w-6 md:h-7 md:w-7 rounded-full bg-amber-500/10 flex items-center justify-center flex-shrink-0">
-                          <HelpCircle className="h-3 w-3 md:h-3.5 md:w-3.5 text-amber-500" />
+                      <div className="flex gap-3 justify-start max-md:gap-2">
+                        <div className="h-7 w-7 rounded-full bg-amber-500/10 flex items-center justify-center flex-shrink-0 max-md:h-6 max-md:w-6">
+                          <HelpCircle className="h-3.5 w-3.5 text-amber-500 max-md:h-3 max-md:w-3" />
                         </div>
-                        <div className="max-w-[85%] rounded-lg px-3 md:px-4 py-2.5 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800">
-                          <p className="text-[10px] md:text-xs font-medium text-amber-700 dark:text-amber-400 mb-2">
+                        <div className="max-w-[85%] rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 dark:border-amber-800 dark:bg-amber-950/20 max-md:px-3">
+                          <p className="mb-2 text-xs font-medium text-amber-700 dark:text-amber-400 max-md:text-[10px]">
                             {needsLlmValidationReview && displayMissingFields.length === 0
                               ? '파라미터 값 검토가 필요합니다'
                               : '파라미터 검토가 필요합니다'}
                           </p>
                           {displayMissingFields.length > 0 && (
-                            <p className="text-[10px] md:text-xs text-amber-800 dark:text-amber-300">
+                            <p className="text-xs text-amber-800 dark:text-amber-300 max-md:text-[10px]">
                               누락된 파라미터: {displayMissingFields.join(', ')}
                             </p>
                           )}
-                          <p className="mt-2 text-[9px] md:text-[10px] text-amber-500 dark:text-amber-600">
+                          <p className="mt-2 text-[10px] text-amber-500 dark:text-amber-600 max-md:text-[9px]">
                             {needsLlmValidationReview && displayMissingFields.length === 0
                               ? '필수 항목은 채워졌습니다. 숫자 범위와 파라미터 조합이 물리적으로 타당한지 확인해주세요.'
                               : '파라미터 패널에서 값을 직접 입력하거나 기본값을 적용해주세요.'}
@@ -2600,15 +2635,15 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
                     )}
 
                     {canStartSimulation && (
-                      <div className="flex gap-2 md:gap-3 justify-start">
-                        <div className="h-6 w-6 md:h-7 md:w-7 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
-                          <Play className="h-3 w-3 md:h-3.5 md:w-3.5 text-primary" />
+                      <div className="flex gap-3 justify-start max-md:gap-2">
+                        <div className="h-7 w-7 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0 max-md:h-6 max-md:w-6">
+                          <Play className="h-3.5 w-3.5 text-primary max-md:h-3 max-md:w-3" />
                         </div>
-                        <div className="max-w-[85%] rounded-lg px-3 md:px-4 py-2.5 bg-primary/5 border border-primary/20">
-                          <p className="text-[10px] md:text-xs font-medium text-primary mb-2">
+                        <div className="max-w-[85%] rounded-lg border border-primary/20 bg-primary/5 px-4 py-2.5 max-md:px-3">
+                          <p className="mb-2 text-xs font-medium text-primary max-md:text-[10px]">
                             시뮬레이션 시작 대기 중
                           </p>
-                          <p className="text-[10px] md:text-xs text-muted-foreground mb-2">
+                          <p className="mb-2 text-xs text-muted-foreground max-md:text-[10px]">
                             파라미터 검토가 끝나면 아래 버튼으로 실행을 시작하세요.
                           </p>
                           <Button
@@ -2626,13 +2661,13 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
 
                     {/* Completion */}
                     {workflow.stage === 'ready' && (
-                      <div className="flex gap-2 md:gap-3 justify-start">
-                        <div className="h-6 w-6 md:h-7 md:w-7 rounded-full bg-green-500/10 flex items-center justify-center flex-shrink-0">
-                          <CheckCircle2 className="h-3 w-3 md:h-3.5 md:w-3.5 text-green-500" />
+                      <div className="flex gap-3 justify-start max-md:gap-2">
+                        <div className="h-7 w-7 rounded-full bg-green-500/10 flex items-center justify-center flex-shrink-0 max-md:h-6 max-md:w-6">
+                          <CheckCircle2 className="h-3.5 w-3.5 text-green-500 max-md:h-3 max-md:w-3" />
                         </div>
-                        <div className="max-w-[85%] rounded-lg px-3 md:px-4 py-2 bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-800">
-                          <p className="text-[10px] md:text-xs font-medium text-green-700 dark:text-green-400 mb-1">시뮬레이션 완료!</p>
-                          <p className="text-[10px] md:text-xs text-muted-foreground">
+                        <div className="max-w-[85%] rounded-lg border border-green-200 bg-green-50 px-4 py-2 dark:border-green-800 dark:bg-green-950/20 max-md:px-3">
+                          <p className="mb-1 text-xs font-medium text-green-700 dark:text-green-400 max-md:text-[10px]">시뮬레이션 완료!</p>
+                          <p className="text-xs text-muted-foreground max-md:text-[10px]">
                             위의 3D 뷰어에서 결과를 확인하세요. 필드, 컬러맵, 타임스텝을 변경할 수 있습니다.
                           </p>
                         </div>
@@ -2653,7 +2688,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
               )}
 
               {/* Input area */}
-              <div className="border-t p-2 md:p-3">
+              <div className="border-t px-3 pb-1 pt-3 max-md:px-2 max-md:pt-2">
                 {/* Action toolbar — 책임별로 분리된 버튼들. 조건 충족 시에만 노출. */}
                 {(canStopJob || canShowOpenViz || canCloseViz) && (
                   <div className="flex flex-wrap gap-1.5 mb-2">
@@ -2662,7 +2697,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
                         onClick={stopWorkflow}
                         variant="destructive"
                         size="sm"
-                        className="h-8 text-[11px] md:text-xs"
+                        className="h-8 text-xs max-md:text-[11px]"
                         disabled={isStopJobDisabled}
                         title={stopJobButtonTitle}
                       >
@@ -2681,7 +2716,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
                         variant={canOpenViz ? 'default' : 'secondary'}
                         size="sm"
                         title={isBackendActionPending ? '요청 처리 중' : openVizButtonTitle}
-                        className={`h-8 text-[11px] md:text-xs ${canOpenViz && !isBackendActionPending ? '' : 'cursor-not-allowed opacity-60'}`}
+                        className={`h-8 text-xs max-md:text-[11px] ${canOpenViz && !isBackendActionPending ? '' : 'cursor-not-allowed opacity-60'}`}
                       >
                         {pendingAction === 'open-viz' ? (
                           <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
@@ -2698,7 +2733,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
                         onClick={closeCurrentVisualization}
                         variant="outline"
                         size="sm"
-                        className="h-8 text-[11px] md:text-xs"
+                        className="h-8 text-xs max-md:text-[11px]"
                         disabled={isBackendActionPending}
                         title={isBackendActionPending ? '요청 처리 중' : '시각화 종료'}
                       >
@@ -2721,7 +2756,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
                     onChange={(e) => setInput(e.target.value)}
                     onKeyDown={handleKeyDown}
                     placeholder="시뮬레이션할 합금과 조건을 입력하세요 (예: Al-Si 7% 합금 등축정 응고)"
-                    className="min-h-[100px] md:min-h-[120px] resize-none text-xs md:text-sm"
+                    className="h-[60px] min-h-[60px] resize-none text-sm [@media(pointer:coarse)]:h-[150px] [@media(pointer:coarse)]:min-h-[100px] [@media(pointer:coarse)]:text-xs"
                     disabled={isLoading}
                   />
                   <Button
@@ -2736,9 +2771,6 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
                       : <Send className="h-5 w-5" />}
                   </Button>
                 </div>
-                <p className="text-[9px] md:text-[10px] text-muted-foreground mt-1.5 text-center">
-                  LLM + Lab Cluster PFM + ParaView Trame
-                </p>
               </div>
             </CardContent>
           </Card>
