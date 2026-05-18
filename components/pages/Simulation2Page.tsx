@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import {
   Send, Bot, User, Loader2, Sparkles, StopCircle,
   CheckCircle2, Play, Eye, EyeOff, AlertCircle, Maximize2, Minimize2,
@@ -1581,6 +1582,12 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
   const showVisualization = !!workflow.viewerUrl
     && workflow.visualizationStatus !== 'failed'
     && workflow.visualizationStatus !== 'closed';
+  useEffect(() => {
+    if (!showVisualization && trameFullscreen) {
+      setTrameFullscreen(false);
+    }
+  }, [showVisualization, trameFullscreen]);
+
   const canStartSimulation = !!workflow.simulationId
     && workflow.stage === 'draft'
     && (workflow.isExecutable || (needsLlmValidationReview && displayMissingFields.length === 0));
@@ -2156,78 +2163,161 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
         <div className="relative z-0 min-w-0 space-y-4 max-md:space-y-3">
           {/* Visualization */}
           {showVisualization && (
-            <Card className={trameFullscreen ? 'fixed inset-4 z-50 max-md:inset-2' : ''}>
-              <CardHeader className="border-b flex flex-row items-center justify-between gap-2 py-3 max-sm:flex-col max-sm:items-start max-md:py-2">
-                <CardTitle className="flex items-center gap-2 text-sm max-md:text-xs">
-                  <Eye className="h-4 w-4 text-primary max-md:h-3 max-md:w-3" />
-                  <span className="inline max-sm:hidden">PFM 시뮬레이션 결과 (ParaView Trame)</span>
-                  <span className="hidden max-sm:inline">시뮬레이션 결과</span>
-                </CardTitle>
-                <div className="flex w-auto items-center gap-2 max-sm:w-full max-md:gap-1.5">
-                  {/* 시각화 도중 잡이 아직 살아 있으면 즉시 중단할 수 있게 노출 */}
-                  {canStopJob && (
+            <>
+              <Card>
+                <CardHeader className="border-b flex flex-row items-center justify-between gap-2 py-3 max-sm:flex-col max-sm:items-start max-md:py-2">
+                  <CardTitle className="flex items-center gap-2 text-sm max-md:text-xs">
+                    <Eye className="h-4 w-4 text-primary max-md:h-3 max-md:w-3" />
+                    <span className="inline max-sm:hidden">PFM 시뮬레이션 결과 (ParaView Trame)</span>
+                    <span className="hidden max-sm:inline">시뮬레이션 결과</span>
+                  </CardTitle>
+                  <div className="flex w-auto items-center gap-2 max-sm:w-full max-md:gap-1.5">
+                    {/* 시각화 도중 잡이 아직 살아 있으면 즉시 중단할 수 있게 노출 */}
+                    {canStopJob && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 flex-shrink-0 px-2 text-red-500 hover:bg-red-500/10 hover:text-red-600 max-md:h-8"
+                        onClick={stopWorkflow}
+                        disabled={isStopJobDisabled}
+                        title={stopJobButtonTitle}
+                      >
+                        {pendingAction === 'cancel-job' ? (
+                          <Loader2 className="mr-1 h-4 w-4 animate-spin max-md:h-3 max-md:w-3" />
+                        ) : (
+                          <StopCircle className="mr-1 h-4 w-4 max-md:h-3 max-md:w-3" />
+                        )}
+                        <span className="text-xs max-md:text-[10px]">중단</span>
+                      </Button>
+                    )}
+                    {/* 동기화: 현재 viz 세션을 닫고 같은 result 로 새 viz 세션을 연다 */}
+                    {workflow.resultId && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 flex-shrink-0 px-2 max-md:h-8"
+                        onClick={resyncVisualization}
+                        disabled={isBackendActionPending}
+                        title={isBackendActionPending ? '요청 처리 중' : '시각화 동기화 (현재 세션 종료 후 재생성)'}
+                      >
+                        {pendingAction === 'resync-viz' ? (
+                          <Loader2 className="mr-1 h-4 w-4 animate-spin max-md:h-3 max-md:w-3" />
+                        ) : (
+                          <RotateCcw className="mr-1 h-4 w-4 max-md:h-3 max-md:w-3" />
+                        )}
+                        <span className="text-xs max-md:text-[10px]">동기화</span>
+                      </Button>
+                    )}
                     <Button
                       variant="ghost"
-                      size="sm"
-                      className="h-7 flex-shrink-0 px-2 text-red-500 hover:bg-red-500/10 hover:text-red-600 max-md:h-8"
-                      onClick={stopWorkflow}
-                      disabled={isStopJobDisabled}
-                      title={stopJobButtonTitle}
+                      size="icon"
+                      className="h-7 w-7 flex-shrink-0 max-md:h-8 max-md:w-8"
+                      onClick={() => setTrameFullscreen(true)}
+                      title="전체화면으로 보기"
                     >
-                      {pendingAction === 'cancel-job' ? (
-                        <Loader2 className="mr-1 h-4 w-4 animate-spin max-md:h-3 max-md:w-3" />
-                      ) : (
-                        <StopCircle className="mr-1 h-4 w-4 max-md:h-3 max-md:w-3" />
-                      )}
-                      <span className="text-xs max-md:text-[10px]">중단</span>
+                      <Maximize2 className="h-4 w-4 max-md:h-3 max-md:w-3" />
                     </Button>
+                  </div>
+                </CardHeader>
+                <CardContent className="p-0">
+                  {workflow.viewerUrl && !trameFullscreen ? (
+                    <iframe
+                      src={workflow.viewerUrl}
+                      title="PFM 시뮬레이션 결과"
+                      className="h-[500px] w-full border-0 max-md:h-[400px] max-sm:h-[300px]"
+                      allow="autoplay; fullscreen"
+                      sandbox="allow-same-origin allow-scripts allow-popups allow-forms"
+                    />
+                  ) : trameFullscreen ? (
+                    <div className="flex h-[500px] w-full items-center justify-center bg-muted/20 text-xs text-muted-foreground max-md:h-[400px] max-sm:h-[300px]">
+                      전체화면에서 시각화 표시 중
+                    </div>
+                  ) : (
+                    <div className="flex h-[500px] w-full items-center justify-center bg-muted/20 max-md:h-[400px] max-sm:h-[300px]">
+                      <div className="text-center text-muted-foreground">
+                        <Loader2 className="h-8 w-8 animate-spin mx-auto mb-2" />
+                        <p className="text-xs">시각화 준비 중...</p>
+                      </div>
+                    </div>
                   )}
-                  {/* 동기화: 현재 viz 세션을 닫고 같은 result 로 새 viz 세션을 연다 */}
-                  {workflow.resultId && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 flex-shrink-0 px-2 max-md:h-8"
-                      onClick={resyncVisualization}
-                      disabled={isBackendActionPending}
-                      title={isBackendActionPending ? '요청 처리 중' : '시각화 동기화 (현재 세션 종료 후 재생성)'}
-                    >
-                      {pendingAction === 'resync-viz' ? (
-                        <Loader2 className="mr-1 h-4 w-4 animate-spin max-md:h-3 max-md:w-3" />
-                      ) : (
-                        <RotateCcw className="mr-1 h-4 w-4 max-md:h-3 max-md:w-3" />
+                </CardContent>
+              </Card>
+
+              <Dialog open={trameFullscreen} onOpenChange={setTrameFullscreen}>
+                <DialogContent className="flex h-[calc(100svh-2rem)] w-[calc(100vw-2rem)] max-w-none flex-col gap-0 overflow-hidden p-0 sm:rounded-lg [&>button]:hidden">
+                  <div className="flex items-center justify-between gap-2 border-b px-4 py-3 max-sm:flex-col max-sm:items-start max-md:px-3 max-md:py-2">
+                    <DialogTitle className="flex min-w-0 items-center gap-2 text-sm max-md:text-xs">
+                      <Eye className="h-4 w-4 text-primary max-md:h-3 max-md:w-3" />
+                      <span className="inline max-sm:hidden">PFM 시뮬레이션 결과 (ParaView Trame)</span>
+                      <span className="hidden max-sm:inline">시뮬레이션 결과</span>
+                    </DialogTitle>
+                    <div className="flex w-auto items-center gap-2 max-sm:w-full max-md:gap-1.5">
+                      {canStopJob && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 flex-shrink-0 px-2 text-red-500 hover:bg-red-500/10 hover:text-red-600 max-md:h-8"
+                          onClick={stopWorkflow}
+                          disabled={isStopJobDisabled}
+                          title={stopJobButtonTitle}
+                        >
+                          {pendingAction === 'cancel-job' ? (
+                            <Loader2 className="mr-1 h-4 w-4 animate-spin max-md:h-3 max-md:w-3" />
+                          ) : (
+                            <StopCircle className="mr-1 h-4 w-4 max-md:h-3 max-md:w-3" />
+                          )}
+                          <span className="text-xs max-md:text-[10px]">중단</span>
+                        </Button>
                       )}
-                      <span className="text-xs max-md:text-[10px]">동기화</span>
-                    </Button>
-                  )}
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-7 w-7 flex-shrink-0 max-md:h-8 max-md:w-8"
-                    onClick={() => setTrameFullscreen(!trameFullscreen)}
-                  >
-                    {trameFullscreen ? <Minimize2 className="h-4 w-4 max-md:h-3 max-md:w-3" /> : <Maximize2 className="h-4 w-4 max-md:h-3 max-md:w-3" />}
-                  </Button>
-                </div>
-              </CardHeader>
-              <CardContent className="p-0">
-                {workflow.viewerUrl ? (
-                  <iframe
-                    src={workflow.viewerUrl}
-                    className={`w-full border-0 ${trameFullscreen ? 'h-[calc(100vh-8rem)] max-md:h-[calc(100vh-6rem)]' : 'h-[500px] max-md:h-[400px] max-sm:h-[300px]'}`}
-                    allow="autoplay; fullscreen"
-                    sandbox="allow-same-origin allow-scripts allow-popups allow-forms"
-                  />
-                ) : (
-                  <div className={`w-full flex items-center justify-center bg-muted/20 ${trameFullscreen ? 'h-[calc(100vh-8rem)] max-md:h-[calc(100vh-6rem)]' : 'h-[500px] max-md:h-[400px] max-sm:h-[300px]'}`}>
-                    <div className="text-center text-muted-foreground">
-                      <Loader2 className="h-8 w-8 animate-spin mx-auto mb-2" />
-                      <p className="text-xs">시각화 준비 중...</p>
+                      {workflow.resultId && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 flex-shrink-0 px-2 max-md:h-8"
+                          onClick={resyncVisualization}
+                          disabled={isBackendActionPending}
+                          title={isBackendActionPending ? '요청 처리 중' : '시각화 동기화 (현재 세션 종료 후 재생성)'}
+                        >
+                          {pendingAction === 'resync-viz' ? (
+                            <Loader2 className="mr-1 h-4 w-4 animate-spin max-md:h-3 max-md:w-3" />
+                          ) : (
+                            <RotateCcw className="mr-1 h-4 w-4 max-md:h-3 max-md:w-3" />
+                          )}
+                          <span className="text-xs max-md:text-[10px]">동기화</span>
+                        </Button>
+                      )}
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7 flex-shrink-0 max-md:h-8 max-md:w-8"
+                        onClick={() => setTrameFullscreen(false)}
+                        title="전체화면 닫기"
+                      >
+                        <Minimize2 className="h-4 w-4 max-md:h-3 max-md:w-3" />
+                      </Button>
                     </div>
                   </div>
-                )}
-              </CardContent>
-            </Card>
+                  <div className="min-h-0 flex-1">
+                    {workflow.viewerUrl ? (
+                      <iframe
+                        src={workflow.viewerUrl}
+                        title="PFM 시뮬레이션 결과 전체화면"
+                        className="h-full w-full border-0"
+                        allow="autoplay; fullscreen"
+                        sandbox="allow-same-origin allow-scripts allow-popups allow-forms"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center bg-muted/20">
+                        <div className="text-center text-muted-foreground">
+                          <Loader2 className="h-8 w-8 animate-spin mx-auto mb-2" />
+                          <p className="text-xs">시각화 준비 중...</p>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </DialogContent>
+              </Dialog>
+            </>
           )}
 
           {/* Chat / Input area */}
