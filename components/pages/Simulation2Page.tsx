@@ -9,6 +9,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import {
   Send, Bot, User, Loader2, Sparkles, StopCircle,
   CheckCircle2, Play, Eye, EyeOff, AlertCircle, Maximize2, Minimize2,
@@ -18,6 +19,7 @@ import {
 import { useRouter } from 'next/navigation';
 import { BugReportButton } from '@/components/simulation/BugReportButton';
 import { WorkspaceTabsCard, type WorkspaceTabKey } from '@/components/simulation/WorkspaceTabsCard';
+import { SessionListCard } from '@/components/simulation/SessionListCard';
 import {
   getChatSession,
   getChatSessionMessages,
@@ -463,6 +465,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
   const [isGeneratedParametersCardOpen, setIsGeneratedParametersCardOpen] = useState(false);
   const [manualParameterInputs, setManualParameterInputs] = useState<Record<string, string>>({});
   const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTabKey>('examples');
+  const [isSessionPopoverOpen, setIsSessionPopoverOpen] = useState(false);
 
   const [workflow, setWorkflow] = useState<WorkflowState>(INITIAL_WORKFLOW);
   const isBackendActionPending = pendingAction !== null;
@@ -768,6 +771,16 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
     resetSessionState();
     router.replace('/simulation2');
   }, [router, resetSessionState]);
+
+  const handleSelectSessionFromPopover = useCallback((sid: string) => {
+    setIsSessionPopoverOpen(false);
+    handleSelectSession(sid);
+  }, [handleSelectSession]);
+
+  const handleNewSessionFromPopover = useCallback(() => {
+    setIsSessionPopoverOpen(false);
+    handleNewSession();
+  }, [handleNewSession]);
 
   // ---------- Simulation selection from list ----------
   // SimulationSummary 에는 chatSessionId 가 없으니 detail 을 받아 chatSessionId 로 라우팅한다.
@@ -1705,10 +1718,6 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
             examplePrompts={examplePrompts}
             examplesDisabled={isLoading}
             onSelectExample={sendMessage}
-            currentSessionId={workflow.chatSessionId}
-            onSelectSession={handleSelectSession}
-            onNewSession={handleNewSession}
-            sessionRefreshKey={sessionListRefreshKey}
             currentSimulationId={workflow.simulationId}
             onSelectSimulation={handleSelectSimulation}
             simulationRefreshKey={simulationListRefreshKey}
@@ -2225,19 +2234,40 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
                   <Bot className="h-6 w-4 shrink-0 text-primary max-md:h-5 max-md:w-3" />
                   <span className="truncate">시뮬레이션 요청</span>
                 </CardTitle>
-                <Button
-                  type="button"
-                  variant={workspaceTab === 'sessions' ? 'secondary' : 'ghost'}
-                  size="sm"
-                  className="h-8 shrink-0 gap-1.5 px-2.5 text-xs max-sm:px-2"
-                  onClick={() => setWorkspaceTab('sessions')}
-                  aria-pressed={workspaceTab === 'sessions'}
-                  title="내 세션"
-                >
-                  <MessageSquare className="h-3.5 w-3.5 shrink-0" />
-                  <span className="hidden sm:inline">내 세션</span>
-                  <span className="sm:hidden">세션</span>
-                </Button>
+                <Popover open={isSessionPopoverOpen} onOpenChange={setIsSessionPopoverOpen}>
+                  <PopoverTrigger asChild>
+                    <Button
+                      type="button"
+                      variant={isSessionPopoverOpen ? 'secondary' : 'ghost'}
+                      size="sm"
+                      className="h-8 shrink-0 gap-1.5 px-2.5 text-xs max-sm:px-2"
+                      aria-expanded={isSessionPopoverOpen}
+                      title="내 세션"
+                    >
+                      <MessageSquare className="h-3.5 w-3.5 shrink-0" />
+                      <span className="hidden sm:inline">내 세션</span>
+                      <span className="sm:hidden">세션</span>
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent
+                    side="bottom"
+                    align="end"
+                    sideOffset={8}
+                    className="max-h-[min(70vh,520px)] w-[min(360px,calc(100vw-2rem))] overflow-y-auto p-4"
+                  >
+                    <div className="mb-3 flex items-center gap-2 pr-1 text-sm font-semibold">
+                      <MessageSquare className="h-4 w-4" />
+                      <span>내 세션</span>
+                    </div>
+                    <SessionListCard
+                      bare
+                      currentSessionId={workflow.chatSessionId}
+                      onSelect={handleSelectSessionFromPopover}
+                      onNew={handleNewSessionFromPopover}
+                      refreshKey={sessionListRefreshKey}
+                    />
+                  </PopoverContent>
+                </Popover>
               </div>
             </CardHeader>
 

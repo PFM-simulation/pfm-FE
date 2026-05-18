@@ -5,12 +5,11 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Cpu, FlaskConical, PlayCircle } from 'lucide-react';
-import { SessionListCard } from './SessionListCard';
 import { SimulationListCard } from './SimulationListCard';
 import { JobResultListCard } from './JobResultListCard';
 import type { ResultSummary, SimulationSummary } from '@/lib/api/simulations';
 
-export type WorkspaceTabKey = 'examples' | 'sessions' | 'simulations' | 'lab';
+export type WorkspaceTabKey = 'examples' | 'simulations' | 'lab';
 
 interface WorkspaceTabsCardProps {
   activeTab: WorkspaceTabKey;
@@ -19,11 +18,6 @@ interface WorkspaceTabsCardProps {
   examplePrompts?: string[];
   examplesDisabled?: boolean;
   onSelectExample?: (prompt: string) => void;
-  // sessions
-  currentSessionId: string | null;
-  onSelectSession: (sessionId: string) => void;
-  onNewSession: () => void;
-  sessionRefreshKey?: number;
   // simulations
   currentSimulationId: string | null;
   onSelectSimulation: (sim: SimulationSummary) => void;
@@ -38,17 +32,12 @@ interface WorkspaceTabsCardProps {
 }
 
 // 사이드바 워크스페이스 카드를 한 탭 뷰로 통합한다.
-// 세션 탭 트리거는 시뮬레이션 요청 바에서 제어하고, 콘텐츠는 여기서 유지한다.
 export function WorkspaceTabsCard({
   activeTab,
   onTabChange,
   examplePrompts = [],
   examplesDisabled = false,
   onSelectExample,
-  currentSessionId,
-  onSelectSession,
-  onNewSession,
-  sessionRefreshKey,
   currentSimulationId,
   onSelectSimulation,
   simulationRefreshKey,
@@ -98,15 +87,6 @@ export function WorkspaceTabsCard({
                 </Button>
               ))}
             </div>
-          </TabsContent>
-          <TabsContent value="sessions" className="mt-0">
-            <SessionListCard
-              bare
-              currentSessionId={currentSessionId}
-              onSelect={onSelectSession}
-              onNew={onNewSession}
-              refreshKey={sessionRefreshKey}
-            />
           </TabsContent>
           <TabsContent value="simulations" className="mt-0">
             <SimulationListCard
