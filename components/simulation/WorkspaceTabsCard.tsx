@@ -1,27 +1,23 @@
 'use client';
 
-import React, { useState } from 'react';
+import React from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
-import { Cpu, MessageSquare, FlaskConical, PlayCircle } from 'lucide-react';
-import { SessionListCard } from './SessionListCard';
+import { Cpu, FlaskConical, PlayCircle } from 'lucide-react';
 import { SimulationListCard } from './SimulationListCard';
 import { JobResultListCard } from './JobResultListCard';
 import type { ResultSummary, SimulationSummary } from '@/lib/api/simulations';
 
-type TabKey = 'examples' | 'sessions' | 'simulations' | 'lab';
+export type WorkspaceTabKey = 'examples' | 'simulations' | 'lab';
 
 interface WorkspaceTabsCardProps {
+  activeTab: WorkspaceTabKey;
+  onTabChange: (tab: WorkspaceTabKey) => void;
   // examples
   examplePrompts?: string[];
   examplesDisabled?: boolean;
   onSelectExample?: (prompt: string) => void;
-  // sessions
-  currentSessionId: string | null;
-  onSelectSession: (sessionId: string) => void;
-  onNewSession: () => void;
-  sessionRefreshKey?: number;
   // simulations
   currentSimulationId: string | null;
   onSelectSimulation: (sim: SimulationSummary) => void;
@@ -35,16 +31,13 @@ interface WorkspaceTabsCardProps {
   onSelectResult?: (result: ResultSummary) => void;
 }
 
-// 사이드바 세 카드(내 세션 / 내 시뮬레이션 / Lab Task·Result)를
-// 한 카드의 탭 뷰로 통합한다.
+// 사이드바 워크스페이스 카드를 한 탭 뷰로 통합한다.
 export function WorkspaceTabsCard({
+  activeTab,
+  onTabChange,
   examplePrompts = [],
   examplesDisabled = false,
   onSelectExample,
-  currentSessionId,
-  onSelectSession,
-  onNewSession,
-  sessionRefreshKey,
   currentSimulationId,
   onSelectSimulation,
   simulationRefreshKey,
@@ -54,21 +47,14 @@ export function WorkspaceTabsCard({
   onCancelJob,
   onSelectResult,
 }: WorkspaceTabsCardProps) {
-  const [tab, setTab] = useState<TabKey>('examples');
-
   return (
     <Card>
-      <Tabs value={tab} onValueChange={(v) => setTab(v as TabKey)}>
+      <Tabs value={activeTab} onValueChange={(v) => onTabChange(v as WorkspaceTabKey)}>
         <div className="px-3 pt-3 md:px-4 md:pt-4">
-          <TabsList className="grid w-full grid-cols-4 h-auto">
+          <TabsList className="grid h-auto w-full grid-cols-3">
             <TabsTrigger value="examples" className="min-w-0 gap-0.5 px-1 py-1.5 text-[9px] xl:text-[10px]">
               <Cpu className="h-3 w-3 shrink-0" />
               <span className="min-w-0 truncate">예시</span>
-            </TabsTrigger>
-            <TabsTrigger value="sessions" className="min-w-0 gap-0.5 px-1 py-1.5 text-[9px] xl:text-[10px]">
-              <MessageSquare className="h-3 w-3 shrink-0" />
-              <span className="hidden min-w-0 truncate sm:inline">내 세션</span>
-              <span className="min-w-0 truncate sm:hidden">세션</span>
             </TabsTrigger>
             <TabsTrigger value="simulations" className="min-w-0 gap-0.5 px-1 py-1.5 text-[9px] xl:text-[10px]">
               <FlaskConical className="h-3 w-3 shrink-0" />
@@ -101,15 +87,6 @@ export function WorkspaceTabsCard({
                 </Button>
               ))}
             </div>
-          </TabsContent>
-          <TabsContent value="sessions" className="mt-0">
-            <SessionListCard
-              bare
-              currentSessionId={currentSessionId}
-              onSelect={onSelectSession}
-              onNew={onNewSession}
-              refreshKey={sessionRefreshKey}
-            />
           </TabsContent>
           <TabsContent value="simulations" className="mt-0">
             <SimulationListCard
