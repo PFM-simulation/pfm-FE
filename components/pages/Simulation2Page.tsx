@@ -2521,19 +2521,19 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
                     onChange={(e) => setInput(e.target.value)}
                     onKeyDown={handleKeyDown}
                     placeholder="시뮬레이션할 합금과 조건을 입력하세요 (예: Al-Si 7% 합금 등축정 응고)"
-                    className="!h-[45px] !min-h-[45px] resize-none text-sm [@media(pointer:coarse)]:!h-[80px] [@media(pointer:coarse)]:!min-h-[80px] [@media(pointer:coarse)]:text-xs"
+                    className="h-[45px] min-h-[45px] resize-none text-sm [@media(pointer:coarse)]:h-[80px] [@media(pointer:coarse)]:min-h-[80px] [@media(pointer:coarse)]:text-xs"
                     disabled={isLoading}
                   />
                   <Button
                     onClick={() => sendMessage()}
                     disabled={!input.trim() || isLoading}
-                    size="icon"
-                    className="!h-[45px] !w-[45px] flex-shrink-0 [@media(pointer:coarse)]:!h-[80px] [@media(pointer:coarse)]:!w-[80px]"
+                    size={null}
+                    className="h-[45px] w-[45px] flex-shrink-0 p-0 [&_svg]:h-5 [&_svg]:w-5 [@media(pointer:coarse)]:h-[80px] [@media(pointer:coarse)]:w-[80px] [@media(pointer:coarse)]:[&_svg]:h-6 [@media(pointer:coarse)]:[&_svg]:w-6"
                     title="메시지 전송"
                   >
                     {isLoading
-                      ? <Loader2 className="!h-5 !w-5 animate-spin [@media(pointer:coarse)]:!h-6 [@media(pointer:coarse)]:!w-6" />
-                      : <Send className="!h-5 !w-5 [@media(pointer:coarse)]:!h-6 [@media(pointer:coarse)]:!w-6" />}
+                      ? <Loader2 className="animate-spin" />
+                      : <Send />}
                   </Button>
                 </div>
               </div>
