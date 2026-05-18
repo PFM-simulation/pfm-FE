@@ -2236,7 +2236,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
             <CardHeader className="border-b py-3 max-md:py-2">
               <div className="flex min-w-0 items-center justify-between gap-3">
                 <CardTitle className="flex min-w-0 items-center gap-2 text-sm max-md:text-xs">
-                  <Bot className="h-6 w-4 shrink-0 text-primary max-md:h-5 max-md:w-3" />
+                  <Bot className="h-6 w-6 shrink-0 text-primary max-md:h-5 max-md:w-5" />
                   <span className="truncate">시뮬레이션 요청</span>
                 </CardTitle>
                 <Popover open={isSessionPopoverOpen} onOpenChange={setIsSessionPopoverOpen}>
