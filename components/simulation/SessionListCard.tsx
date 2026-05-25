@@ -129,12 +129,6 @@ export function SessionListCard({
                   <p className="text-xs font-medium text-foreground truncate">
                     {s.title || '제목 없음'}
                   </p>
-                  {s.linkedSimulationId && (
-                    <div
-                      className="h-1.5 w-1.5 rounded-full bg-green-500 flex-shrink-0"
-                      title="시뮬레이션 연결됨"
-                    />
-                  )}
                 </div>
                 <p className="text-[10px] text-muted-foreground mt-0.5">
                   {formatRelativeTime(s.updatedAt)}
