@@ -14,9 +14,7 @@ import {
   XCircle,
   Clock,
   Loader,
-  FileBarChart2,
   FlaskConical,
-  Eye,
 } from 'lucide-react';
 import {
   listSimulationJobs,
@@ -244,14 +242,12 @@ export function JobResultListCard({
                     <StatusIcon className="h-2.5 w-2.5" />
                     {meta.label}
                   </span>
-                  <FileBarChart2 className="h-3 w-3 text-muted-foreground" />
                   <span className="truncate text-[10px] text-muted-foreground" title={r.resultId}>
                     {r.resultId.slice(0, 8)}
                   </span>
                   <span className="ml-auto text-[10px] text-muted-foreground whitespace-nowrap">
                     {formatRelativeTime(r.createdAt)}
                   </span>
-                  {clickable && <Eye className="h-3 w-3 text-primary flex-shrink-0" />}
                 </button>
               );
             })}

@@ -2,22 +2,17 @@
 
 import React from 'react';
 import { Card, CardContent } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
-import { Cpu, FlaskConical, PlayCircle } from 'lucide-react';
+import { FlaskConical, PlayCircle } from 'lucide-react';
 import { SimulationListCard } from './SimulationListCard';
 import { JobResultListCard } from './JobResultListCard';
 import type { ResultSummary, SimulationSummary } from '@/lib/api/simulations';
 
-export type WorkspaceTabKey = 'examples' | 'simulations' | 'lab';
+export type WorkspaceTabKey = 'simulations' | 'lab';
 
 interface WorkspaceTabsCardProps {
   activeTab: WorkspaceTabKey;
   onTabChange: (tab: WorkspaceTabKey) => void;
-  // examples
-  examplePrompts?: string[];
-  examplesDisabled?: boolean;
-  onSelectExample?: (prompt: string) => void;
   // simulations
   currentSimulationId: string | null;
   onSelectSimulation: (sim: SimulationSummary) => void;
@@ -35,9 +30,6 @@ interface WorkspaceTabsCardProps {
 export function WorkspaceTabsCard({
   activeTab,
   onTabChange,
-  examplePrompts = [],
-  examplesDisabled = false,
-  onSelectExample,
   currentSimulationId,
   onSelectSimulation,
   simulationRefreshKey,
@@ -51,11 +43,7 @@ export function WorkspaceTabsCard({
     <Card>
       <Tabs value={activeTab} onValueChange={(v) => onTabChange(v as WorkspaceTabKey)}>
         <div className="px-3 pt-3 md:px-4 md:pt-4">
-          <TabsList className="grid h-auto w-full grid-cols-3">
-            <TabsTrigger value="examples" className="min-w-0 gap-0.5 px-1 py-1.5 text-[9px] xl:text-[10px]">
-              <Cpu className="h-3 w-3 shrink-0" />
-              <span className="min-w-0 truncate">예시</span>
-            </TabsTrigger>
+          <TabsList className="grid h-auto w-full grid-cols-2">
             <TabsTrigger value="simulations" className="min-w-0 gap-0.5 px-1 py-1.5 text-[9px] xl:text-[10px]">
               <FlaskConical className="h-3 w-3 shrink-0" />
               <span className="hidden min-w-0 truncate sm:inline">시뮬레이션</span>
@@ -63,31 +51,12 @@ export function WorkspaceTabsCard({
             </TabsTrigger>
             <TabsTrigger value="lab" className="min-w-0 gap-0.5 px-1 py-1.5 text-[9px] xl:text-[10px]">
               <PlayCircle className="h-3 w-3 shrink-0" />
-              <span className="min-w-0 truncate">Task/Result</span>
+              <span className="min-w-0 truncate">Result</span>
             </TabsTrigger>
           </TabsList>
         </div>
 
         <CardContent className="pt-3">
-          <TabsContent value="examples" className="mt-0">
-            <div className="space-y-2">
-              <p className="text-xs text-muted-foreground">
-                클릭하면 파라미터를 생성하고 검토 단계로 이동합니다
-              </p>
-              {examplePrompts.map((prompt, index) => (
-                <Button
-                  key={index}
-                  variant="outline"
-                  size="sm"
-                  className="w-full text-left h-auto py-2 px-3 text-xs whitespace-normal justify-start"
-                  onClick={() => onSelectExample?.(prompt)}
-                  disabled={examplesDisabled || !onSelectExample}
-                >
-                  {prompt}
-                </Button>
-              ))}
-            </div>
-          </TabsContent>
           <TabsContent value="simulations" className="mt-0">
             <SimulationListCard
               bare

@@ -158,6 +158,35 @@ function cloneManualParameterValue(value: ManualParameterValue): ManualParameter
   return Array.isArray(value) ? value.slice() as ManualParameterValue : value;
 }
 
+function formatElementSymbol(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return '';
+  return `${trimmed.charAt(0).toUpperCase()}${trimmed.slice(1).toLowerCase()}`;
+}
+
+function normalizeAlloySystem(value: string | null | undefined): string | null {
+  if (value == null) return null;
+  return value.replace(/\b[A-Za-z]{1,2}\b/g, match => formatElementSymbol(match));
+}
+
+function normalizeComposition(composition: Composition | null | undefined): Composition | null {
+  if (!composition) return null;
+
+  const solutes = Object.entries(composition.solutes || {}).reduce<Record<string, number>>(
+    (acc, [element, weight]) => {
+      const symbol = formatElementSymbol(element);
+      if (symbol) acc[symbol] = weight;
+      return acc;
+    },
+    {},
+  );
+
+  return {
+    solvent: formatElementSymbol(composition.solvent || ''),
+    solutes,
+  };
+}
+
 function isManualParameterValue(value: unknown): value is ManualParameterValue {
   return (
     typeof value === 'string'
@@ -167,11 +196,14 @@ function isManualParameterValue(value: unknown): value is ManualParameterValue {
 }
 
 function cloneEditableParams(params: EditableParams): EditableParams {
+  const composition = normalizeComposition(params.composition) || { solvent: '', solutes: {} };
+
   return {
     ...params,
+    alloySystem: normalizeAlloySystem(params.alloySystem) || '',
     composition: {
-      solvent: params.composition.solvent,
-      solutes: { ...params.composition.solutes },
+      solvent: composition.solvent,
+      solutes: { ...composition.solutes },
     },
     gridSize: [...params.gridSize] as [number, number, number],
     extraParameters: Object.fromEntries(
@@ -419,9 +451,32 @@ function pickLatestCompletedResult(results: ResultSummary[]): ResultSummary | nu
 
 interface Simulation2PageProps {
   initialSessionId?: string | null;
+  nickname?: string | null;
 }
 
-export function Simulation2Page({ initialSessionId = null }: Simulation2PageProps = {}) {
+const CHAT_TEXTAREA_MIN_HEIGHT = 45;
+const CHAT_TEXTAREA_MAX_ROWS = 8;
+
+function getCssPixelValue(value: string): number {
+  const parsed = Number.parseFloat(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function resizeChatTextarea(textarea: HTMLTextAreaElement) {
+  textarea.style.height = 'auto';
+
+  const style = window.getComputedStyle(textarea);
+  const lineHeight = getCssPixelValue(style.lineHeight) || 20;
+  const verticalPadding = getCssPixelValue(style.paddingTop) + getCssPixelValue(style.paddingBottom);
+  const verticalBorder = getCssPixelValue(style.borderTopWidth) + getCssPixelValue(style.borderBottomWidth);
+  const maxHeight = (lineHeight * CHAT_TEXTAREA_MAX_ROWS) + verticalPadding + verticalBorder;
+  const nextHeight = Math.min(Math.max(textarea.scrollHeight, CHAT_TEXTAREA_MIN_HEIGHT), maxHeight);
+
+  textarea.style.height = `${nextHeight}px`;
+  textarea.style.overflowY = textarea.scrollHeight > maxHeight ? 'auto' : 'hidden';
+}
+
+export function Simulation2Page({ initialSessionId = null, nickname = null }: Simulation2PageProps = {}) {
   const router = useRouter();
   const { toast } = useToast();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -466,7 +521,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
   const [isEditing, setIsEditing] = useState(false);
   const [isGeneratedParametersCardOpen, setIsGeneratedParametersCardOpen] = useState(false);
   const [manualParameterInputs, setManualParameterInputs] = useState<Record<string, string>>({});
-  const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTabKey>('examples');
+  const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTabKey>('simulations');
   const [isSessionPopoverOpen, setIsSessionPopoverOpen] = useState(false);
 
   const [workflow, setWorkflow] = useState<WorkflowState>(INITIAL_WORKFLOW);
@@ -484,12 +539,22 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
     setPendingAction(null);
   }, []);
 
+  const resizeChatInput = useCallback(() => {
+    if (!textareaRef.current) return;
+    resizeChatTextarea(textareaRef.current);
+  }, []);
+
+  useEffect(() => {
+    resizeChatInput();
+  }, [input, resizeChatInput]);
+
   const examplePrompts = [
     "Al-Si 7% 합금의 등축정 응고 시뮬레이션",
     "Al-Mg 5% 고용체 응고 시뮬레이션",
     "Al-Cu 4% 석출 경화 합금 시뮬레이션",
     "Fe-Nd-B 자석 합금 시뮬레이션",
   ];
+  const displayNickname = useMemo(() => nickname?.trim() || '연구원', [nickname]);
 
   const displayMissingFields = useMemo(() => getVisibleMissingFields(workflow.missingFields), [workflow.missingFields]);
   const needsLlmValidationReview = useMemo(() => hasLlmValidationField(workflow.missingFields), [workflow.missingFields]);
@@ -604,8 +669,8 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
           viewerUrl: null,
           websocketUrl: null,
           simulationType: sim.simulationType,
-          alloySystem: sim.alloySystem,
-          composition: sim.composition,
+          alloySystem: normalizeAlloySystem(sim.alloySystem),
+          composition: normalizeComposition(sim.composition),
           parameters: (sim.parameters as Record<string, unknown>) || {},
           isExecutable: sim.isExecutable,
           missingFields: sim.missingFields || [],
@@ -820,7 +885,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
   }, [beginBackendAction, endBackendAction]);
 
   // ---------- Open visualization for a completed result ----------
-  // Task/Result 탭에서 사용자가 완료된 결과를 클릭했을 때 viz 세션을 새로 만들어 iframe 에 연결.
+  // Result 탭에서 사용자가 완료된 결과를 클릭했을 때 viz 세션을 새로 만들어 iframe 에 연결.
   // 기존 viz 가 떠 있으면 서버에 DELETE 보내 정리 후 진행 → Trame 자원 누적 방지.
   const openResultVisualization = useCallback(async (result: ResultSummary) => {
     if (result.status !== 'completed') return;
@@ -867,8 +932,8 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
         }, {});
 
         setEditableParams({
-          alloySystem: workflow.alloySystem || '',
-          composition: workflow.composition || { solutes: {}, solvent: '' },
+          alloySystem: normalizeAlloySystem(workflow.alloySystem) || '',
+          composition: normalizeComposition(workflow.composition) || { solutes: {}, solvent: '' },
           gridSize: workflow.parameters.gridSize || [500, 1, 500],
           coolingRate: workflow.parameters.coolingRate ?? 5.0,
           dimension: workflow.parameters.dimension || '2D',
@@ -1419,8 +1484,8 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
           simulationTitle: simDetail.title,
           simulationStatus: simDetail.status,
           simulationType: simDetail.simulationType,
-          alloySystem: simDetail.alloySystem,
-          composition: simDetail.composition,
+          alloySystem: normalizeAlloySystem(simDetail.alloySystem),
+          composition: normalizeComposition(simDetail.composition),
           parameters: simDetail.parameters || {},
           isExecutable: simDetail.isExecutable,
           missingFields: simDetail.missingFields || [],
@@ -1479,8 +1544,8 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
       visualizableResultId: null,
       visualizationAvailability: 'unavailable',
       simulationType: simDetail.simulationType,
-      alloySystem: simDetail.alloySystem,
-      composition: simDetail.composition,
+      alloySystem: normalizeAlloySystem(simDetail.alloySystem),
+      composition: normalizeComposition(simDetail.composition),
       parameters: simDetail.parameters || {},
       isExecutable: simDetail.isExecutable,
       missingFields: simDetail.missingFields || [],
@@ -1496,16 +1561,17 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
     setError(null);
 
     try {
-      const simulationId = await ensureManualSimulation(params);
+      const normalizedParams = cloneEditableParams(params);
+      const simulationId = await ensureManualSimulation(normalizedParams);
       const patchBody: Record<string, any> = {
         parameters: {
-          simulationType: params.simulationType || undefined,
-          alloySystem: params.alloySystem || undefined,
-          composition: params.composition,
-          coolingRate: params.coolingRate,
-          dimension: params.dimension,
-          gridSize: params.gridSize,
-          ...params.extraParameters,
+          simulationType: normalizedParams.simulationType || undefined,
+          alloySystem: normalizedParams.alloySystem || undefined,
+          composition: normalizedParams.composition,
+          coolingRate: normalizedParams.coolingRate,
+          dimension: normalizedParams.dimension,
+          gridSize: normalizedParams.gridSize,
+          ...normalizedParams.extraParameters,
         },
       };
 
@@ -1520,8 +1586,8 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
         ...prev,
         simulationStatus: simDetail.status,
         simulationType: simDetail.simulationType,
-        alloySystem: simDetail.alloySystem,
-        composition: simDetail.composition,
+        alloySystem: normalizeAlloySystem(simDetail.alloySystem),
+        composition: normalizeComposition(simDetail.composition),
         parameters: simDetail.parameters || {},
         isExecutable: simDetail.isExecutable,
         missingFields: simDetail.missingFields || [],
@@ -1566,8 +1632,8 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
     await submitJob(workflow.simulationId);
   }, [isLoading, submitJob, workflow.isExecutable, workflow.missingFields, workflow.simulationId]);
 
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
       e.preventDefault();
       sendMessage();
     }
@@ -1727,9 +1793,6 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
           <WorkspaceTabsCard
             activeTab={workspaceTab}
             onTabChange={setWorkspaceTab}
-            examplePrompts={examplePrompts}
-            examplesDisabled={isLoading}
-            onSelectExample={sendMessage}
             currentSimulationId={workflow.simulationId}
             onSelectSimulation={handleSelectSimulation}
             simulationRefreshKey={simulationListRefreshKey}
@@ -1791,7 +1854,10 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
                         <Input
                           className="h-7 text-xs"
                           value={editableParams.alloySystem}
-                          onChange={(e) => setEditableParams({ ...editableParams, alloySystem: e.target.value })}
+                          onChange={(e) => setEditableParams({
+                            ...editableParams,
+                            alloySystem: normalizeAlloySystem(e.target.value) || '',
+                          })}
                         />
                       </div>
 
@@ -1802,7 +1868,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
                           value={editableParams.composition.solvent}
                           onChange={(e) => setEditableParams({
                             ...editableParams,
-                            composition: { ...editableParams.composition, solvent: e.target.value.toUpperCase() },
+                            composition: { ...editableParams.composition, solvent: formatElementSymbol(e.target.value) },
                           })}
                         />
                       </div>
@@ -1818,7 +1884,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
                                 const newSolutes = { ...editableParams.composition.solutes };
                                 const val = newSolutes[el];
                                 delete newSolutes[el];
-                                newSolutes[e.target.value.toUpperCase()] = val;
+                                newSolutes[formatElementSymbol(e.target.value)] = val;
                                 setEditableParams({
                                   ...editableParams,
                                   composition: { ...editableParams.composition, solutes: newSolutes },
@@ -1861,7 +1927,7 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
                           size="sm"
                           className="h-6 text-[10px] mt-1 w-full"
                           onClick={() => {
-                            const newSolutes = { ...editableParams.composition.solutes, NEW: 0 };
+                            const newSolutes = { ...editableParams.composition.solutes, New: 0 };
                             setEditableParams({
                               ...editableParams,
                               composition: { ...editableParams.composition, solutes: newSolutes },
@@ -1983,19 +2049,19 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
                 ) : (
                   <>
                     {editableParams.alloySystem && (
-                      <div className="text-xs"><span className="font-medium">합금계:</span> {editableParams.alloySystem}</div>
+                      <div className="text-xs"><span className="font-medium">합금계:</span> {normalizeAlloySystem(editableParams.alloySystem)}</div>
                     )}
                     {Object.keys(editableParams.composition.solutes).length > 0 && (
                       <div className="text-xs">
                         <span className="font-medium">조성:</span>{' '}
                         {editableParams.composition.solvent && (
                           <span className="inline-block bg-muted rounded px-1.5 py-0.5 mr-1 mt-0.5">
-                            {editableParams.composition.solvent} (solvent)
+                            {formatElementSymbol(editableParams.composition.solvent)} (solvent)
                           </span>
                         )}
                         {Object.entries(editableParams.composition.solutes).map(([el, wt]) => (
                           <span key={el} className="inline-block bg-muted rounded px-1.5 py-0.5 mr-1 mt-0.5">
-                            {el}: {wt < 1 ? (wt * 100).toFixed(1) : wt}%
+                            {formatElementSymbol(el)}: {wt < 1 ? (wt * 100).toFixed(1) : wt}%
                           </span>
                         ))}
                       </div>
@@ -2017,12 +2083,13 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
                       );
                     })()}
                     {Object.entries(editableParams.extraParameters).length > 0 && (
-                      <div className="text-xs">
-                        <span className="font-medium">추가:</span>{' '}
+                      <div className="space-y-1 text-xs">
+                        <div className="font-medium">파라미터 이름: 값</div>
                         {Object.entries(editableParams.extraParameters).map(([key, value]) => (
-                          <span key={key} className="inline-block bg-muted rounded px-1.5 py-0.5 mr-1 mt-0.5">
-                            {key}: {formatManualParameterValue(value)}
-                          </span>
+                          <div key={key} className="rounded bg-muted px-1.5 py-0.5">
+                            <span className="font-medium">{key}:</span>{' '}
+                            <span>{formatManualParameterValue(value)}</span>
+                          </div>
                         ))}
                       </div>
                     )}
@@ -2369,14 +2436,30 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
             <CardContent className="flex min-h-0 flex-1 flex-col p-0">
               <ScrollArea ref={chatScrollRef} className="min-h-0 flex-1 p-4 max-md:p-3">
                 {messages.length === 0 && !isWorkflowActive ? (
-                  <div className="h-full flex items-center justify-center text-center text-muted-foreground px-4">
-                    <div>
-                      <Bot className="mx-auto mb-3 h-10 w-10 opacity-50 max-md:mb-2 max-md:h-8 max-md:w-8" />
-                      <p className="font-medium text-base max-md:text-sm">PFM Simulation Assistant</p>
-                      <p className="mt-1 text-xs max-md:text-[10px]">
-                        시뮬레이션하고 싶은 합금과 조건을 자연어로 입력하세요.<br />
-                        AI가 자동으로 파라미터를 생성하고 시뮬레이션을 실행합니다.
-                      </p>
+                  <div className="space-y-3 max-md:space-y-2">
+                    <div className="flex gap-3 justify-start max-md:gap-2">
+                      <div className="h-7 w-7 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0 max-md:h-6 max-md:w-6">
+                        <Bot className="h-3.5 w-3.5 text-primary max-md:h-3 max-md:w-3" />
+                      </div>
+                      <div className="max-w-[92%] rounded-lg border bg-muted px-4 py-2 max-md:px-3">
+                        <p className="break-words whitespace-pre-wrap text-sm font-medium text-foreground max-md:text-xs">
+                          안녕하세요 {displayNickname} 오늘은 어떤 시뮬레이션을 실험하시고 싶으신가요?
+                        </p>
+                      </div>
+                    </div>
+                    <div className="grid max-w-[560px] gap-2 pl-10 max-md:pl-8 max-sm:pl-0">
+                      {examplePrompts.map((prompt, index) => (
+                        <Button
+                          key={index}
+                          variant="outline"
+                          size="sm"
+                          className="h-auto justify-start whitespace-normal px-3 py-2 text-left text-xs leading-relaxed"
+                          onClick={() => sendMessage(prompt)}
+                          disabled={isLoading}
+                        >
+                          {prompt}
+                        </Button>
+                      ))}
                     </div>
                   </div>
                 ) : (
@@ -2607,11 +2690,12 @@ export function Simulation2Page({ initialSessionId = null }: Simulation2PageProp
                 <div className="flex gap-2 items-end">
                   <Textarea
                     ref={textareaRef}
+                    rows={1}
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
                     onKeyDown={handleKeyDown}
                     placeholder="시뮬레이션할 합금과 조건을 입력하세요 (예: Al-Si 7% 합금 등축정 응고)"
-                    className="h-[45px] min-h-[45px] resize-none text-sm [@media(pointer:coarse)]:h-[80px] [@media(pointer:coarse)]:min-h-[80px] [@media(pointer:coarse)]:text-xs"
+                    className="h-[45px] min-h-[45px] resize-none overflow-hidden text-sm [@media(pointer:coarse)]:text-xs"
                     disabled={isLoading}
                   />
                   <Button
