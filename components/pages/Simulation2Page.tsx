@@ -24,6 +24,7 @@ import { SessionListCard } from '@/components/simulation/SessionListCard';
 import {
   getChatSession,
   getChatSessionMessages,
+  type ChatSessionSummary,
 } from '@/lib/api/chatSessions';
 import {
   getSimulation,
@@ -848,6 +849,22 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
     setIsSessionPopoverOpen(false);
     handleNewSession();
   }, [handleNewSession]);
+
+  const handleDeletedSession = useCallback((session: ChatSessionSummary) => {
+    if (session.sessionId !== workflow.chatSessionId) return;
+
+    cleanupActiveResources();
+    setWorkflow(INITIAL_WORKFLOW);
+    setError(null);
+    setIsLoading(false);
+    setIsAwaitingAssistantResponse(false);
+    pendingActionRef.current = null;
+    setPendingAction(null);
+    setIsEditing(false);
+    setEditableParams(null);
+    setIsSessionPopoverOpen(false);
+    router.replace('/simulation2');
+  }, [cleanupActiveResources, router, workflow.chatSessionId]);
 
   // ---------- Simulation selection from list ----------
   // SimulationSummary 에는 chatSessionId 가 없으니 detail 을 받아 chatSessionId 로 라우팅한다.
@@ -2426,6 +2443,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
                       currentSessionId={workflow.chatSessionId}
                       onSelect={handleSelectSessionFromPopover}
                       onNew={handleNewSessionFromPopover}
+                      onDeleted={handleDeletedSession}
                       refreshKey={sessionListRefreshKey}
                     />
                   </PopoverContent>

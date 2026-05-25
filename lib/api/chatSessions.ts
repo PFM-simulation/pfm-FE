@@ -21,6 +21,36 @@ export interface ChatMessage {
   createdAt: string;
 }
 
+export type LabResultDeletionStatus =
+  | 'deleted'
+  | 'no_outputs'
+  | 'not_found'
+  | 'no_lab_job';
+
+export interface LabResultDeletion {
+  jobId: string;
+  labJobId: string | null;
+  status: LabResultDeletionStatus;
+  deleted: boolean;
+  deletedFileCount: number;
+  deletedBytes: number;
+  message: string;
+  upstreamResponse: Record<string, unknown> | null;
+}
+
+export interface DeleteChatSessionResponse {
+  sessionId: string;
+  status: 'deleted';
+  deletedSessionCount: number;
+  deletedMessageCount: number;
+  deletedSimulationCount: number;
+  deletedJobCount: number;
+  deletedJobEventCount: number;
+  deletedResultCount: number;
+  deletedVisualizationCount: number;
+  labResultDeletions: LabResultDeletion[];
+}
+
 export function listChatSessions(): Promise<{ items: ChatSessionSummary[] }> {
   return apiRequest('/api/v1/chat-sessions');
 }
@@ -33,4 +63,12 @@ export function getChatSessionMessages(
   sessionId: string,
 ): Promise<{ items: ChatMessage[] }> {
   return apiRequest(`/api/v1/chat-sessions/${sessionId}/messages`);
+}
+
+export function deleteChatSession(
+  sessionId: string,
+): Promise<DeleteChatSessionResponse> {
+  return apiRequest(`/api/v1/chat-sessions/${sessionId}`, {
+    method: 'DELETE',
+  });
 }

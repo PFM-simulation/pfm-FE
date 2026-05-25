@@ -4,10 +4,31 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Loader2, Plus, RotateCcw, MessageSquare, AlertCircle, ChevronLeft, ChevronRight } from 'lucide-react';
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import {
+  Loader2,
+  Plus,
+  RotateCcw,
+  MessageSquare,
+  AlertCircle,
+  ChevronLeft,
+  ChevronRight,
+  Trash2,
+} from 'lucide-react';
+import {
+  deleteChatSession,
   listChatSessions,
   type ChatSessionSummary,
+  type DeleteChatSessionResponse,
 } from '@/lib/api/chatSessions';
 import { formatRelativeTime } from '@/lib/utils';
 import { ApiError } from '@/lib/apiClient';
@@ -18,9 +39,11 @@ interface SessionListCardProps {
   currentSessionId: string | null;
   onSelect: (sessionId: string) => void;
   onNew: () => void;
+  onDeleted?: (
+    session: ChatSessionSummary,
+    response: DeleteChatSessionResponse,
+  ) => void;
   refreshKey?: number;
-  // true 면 Card / CardHeader / CardContent 래퍼 없이 본문만 렌더한다.
-  // 통합 탭 카드 (WorkspaceTabsCard) 안에서 사용한다.
   bare?: boolean;
 }
 
@@ -28,6 +51,7 @@ export function SessionListCard({
   currentSessionId,
   onSelect,
   onNew,
+  onDeleted,
   refreshKey,
   bare = false,
 }: SessionListCardProps) {
@@ -35,6 +59,8 @@ export function SessionListCard({
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [page, setPage] = useState(1);
+  const [deleteTarget, setDeleteTarget] = useState<ChatSessionSummary | null>(null);
+  const [deletingSessionId, setDeletingSessionId] = useState<string | null>(null);
 
   const fetchSessions = useCallback(async () => {
     setLoading(true);
@@ -62,6 +88,36 @@ export function SessionListCard({
   const visible = allSessions.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
   const showPagination = allSessions.length > PAGE_SIZE;
 
+  const handleConfirmDelete = useCallback(async () => {
+    if (!deleteTarget) return;
+
+    const target = deleteTarget;
+    setDeletingSessionId(target.sessionId);
+    setError(null);
+
+    try {
+      const response = await deleteChatSession(target.sessionId);
+
+      setSessions((prev) => {
+        if (!prev) return prev;
+        return prev.filter((s) => s.sessionId !== target.sessionId);
+      });
+      const nextSessionCount = (sessions ?? []).filter(
+        (s) => s.sessionId !== target.sessionId,
+      ).length;
+      const nextTotalPages = Math.max(1, Math.ceil(nextSessionCount / PAGE_SIZE));
+      setPage((p) => Math.min(p, nextTotalPages));
+      onDeleted?.(target, response);
+    } catch (err) {
+      const msg =
+        err instanceof ApiError ? err.message : '세션을 삭제하지 못했습니다.';
+      setError(msg);
+    } finally {
+      setDeletingSessionId(null);
+      setDeleteTarget(null);
+    }
+  }, [deleteTarget, onDeleted, sessions]);
+
   const actionButtons = (
     <div className="flex items-center gap-1">
       <Button
@@ -84,6 +140,17 @@ export function SessionListCard({
         <Plus className="h-3 w-3" />
       </Button>
     </div>
+  );
+
+  const deleteDialog = (
+    <DeleteSessionDialog
+      session={deleteTarget}
+      deleting={!!deletingSessionId}
+      onOpenChange={(open) => {
+        if (!open && !deletingSessionId) setDeleteTarget(null);
+      }}
+      onConfirm={handleConfirmDelete}
+    />
   );
 
   const list = (
@@ -109,33 +176,56 @@ export function SessionListCard({
 
       {visible.map((s) => {
         const isActive = s.sessionId === currentSessionId;
+        const isDeleting = deletingSessionId === s.sessionId;
+
         return (
-          <button
+          <div
             key={s.sessionId}
-            type="button"
-            onClick={() => onSelect(s.sessionId)}
-            className={`w-full text-left rounded-md border px-3 py-2 transition-colors ${
+            className={`flex w-full items-stretch gap-1 rounded-md border transition-colors ${
               isActive
                 ? 'bg-primary/5 border-primary/30'
                 : 'border-transparent hover:bg-muted/50'
             }`}
           >
-            <div className="flex items-start gap-2">
-              {isActive && (
-                <div className="mt-1 h-3 w-0.5 rounded-full bg-primary flex-shrink-0" />
-              )}
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5">
-                  <p className="text-xs font-medium text-foreground truncate">
-                    {s.title || '제목 없음'}
+            <button
+              type="button"
+              onClick={() => onSelect(s.sessionId)}
+              disabled={isDeleting}
+              className="min-w-0 flex-1 px-3 py-2 text-left disabled:pointer-events-none"
+            >
+              <div className="flex items-start gap-2">
+                {isActive && (
+                  <div className="mt-1 h-3 w-0.5 flex-shrink-0 rounded-full bg-primary" />
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <p className="truncate text-xs font-medium text-foreground">
+                      {s.title || '제목 없음'}
+                    </p>
+                  </div>
+                  <p className="mt-0.5 text-[10px] text-muted-foreground">
+                    {formatRelativeTime(s.updatedAt)}
                   </p>
                 </div>
-                <p className="text-[10px] text-muted-foreground mt-0.5">
-                  {formatRelativeTime(s.updatedAt)}
-                </p>
               </div>
-            </div>
-          </button>
+            </button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="my-1 mr-1 h-7 w-7 flex-shrink-0 text-muted-foreground hover:text-destructive"
+              onClick={() => setDeleteTarget(s)}
+              disabled={isDeleting}
+              title="세션 삭제"
+              aria-label={`${s.title || '제목 없음'} 세션 삭제`}
+            >
+              {isDeleting ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : (
+                <Trash2 className="h-3 w-3" />
+              )}
+            </Button>
+          </div>
         );
       })}
 
@@ -175,22 +265,69 @@ export function SessionListCard({
       <div className="space-y-2">
         <div className="flex items-center justify-end">{actionButtons}</div>
         {list}
+        {deleteDialog}
       </div>
     );
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <div className="flex items-center justify-between gap-2">
-          <CardTitle className="text-sm flex items-center gap-2">
-            <MessageSquare className="h-4 w-4" />
-            내 세션
-          </CardTitle>
-          {actionButtons}
-        </div>
-      </CardHeader>
-      <CardContent>{list}</CardContent>
-    </Card>
+    <>
+      <Card>
+        <CardHeader>
+          <div className="flex items-center justify-between gap-2">
+            <CardTitle className="flex items-center gap-2 text-sm">
+              <MessageSquare className="h-4 w-4" />
+              내 세션
+            </CardTitle>
+            {actionButtons}
+          </div>
+        </CardHeader>
+        <CardContent>{list}</CardContent>
+      </Card>
+      {deleteDialog}
+    </>
+  );
+}
+
+interface DeleteSessionDialogProps {
+  session: ChatSessionSummary | null;
+  deleting: boolean;
+  onOpenChange: (open: boolean) => void;
+  onConfirm: () => void;
+}
+
+function DeleteSessionDialog({
+  session,
+  deleting,
+  onOpenChange,
+  onConfirm,
+}: DeleteSessionDialogProps) {
+  const title = session?.title || '제목 없음';
+
+  return (
+    <AlertDialog open={!!session} onOpenChange={onOpenChange}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>세션을 삭제할까요?</AlertDialogTitle>
+          <AlertDialogDescription>
+            &quot;{title}&quot; 세션과 연결된 채팅 기록, 시뮬레이션, 실행 결과가 삭제됩니다.
+            이 작업은 되돌릴 수 없습니다.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={deleting}>취소</AlertDialogCancel>
+          <AlertDialogAction
+            disabled={deleting}
+            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            onClick={(event) => {
+              event.preventDefault();
+              onConfirm();
+            }}
+          >
+            {deleting ? '삭제 중...' : '삭제'}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
