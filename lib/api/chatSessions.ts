@@ -21,6 +21,19 @@ export interface ChatMessage {
   createdAt: string;
 }
 
+export interface ListChatSessionsParams {
+  title?: string;
+  page?: number;
+  size?: number;
+}
+
+export interface ListChatSessionsResponse {
+  items: ChatSessionSummary[];
+  page: number;
+  size: number;
+  total: number;
+}
+
 export type LabResultDeletionStatus =
   | 'deleted'
   | 'no_outputs'
@@ -51,8 +64,18 @@ export interface DeleteChatSessionResponse {
   labResultDeletions: LabResultDeletion[];
 }
 
-export function listChatSessions(): Promise<{ items: ChatSessionSummary[] }> {
-  return apiRequest('/api/v1/chat-sessions');
+export function listChatSessions(
+  params: ListChatSessionsParams = {},
+): Promise<ListChatSessionsResponse> {
+  const qs = new URLSearchParams();
+  const title = params.title?.trim();
+
+  if (title) qs.set('title', title);
+  if (params.page) qs.set('page', String(params.page));
+  if (params.size) qs.set('size', String(params.size));
+
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  return apiRequest(`/api/v1/chat-sessions${suffix}`);
 }
 
 export function getChatSession(sessionId: string): Promise<ChatSessionDetail> {

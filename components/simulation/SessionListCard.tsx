@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import {
   AlertDialog,
@@ -22,7 +23,9 @@ import {
   AlertCircle,
   ChevronLeft,
   ChevronRight,
+  Search,
   Trash2,
+  X,
 } from 'lucide-react';
 import {
   deleteChatSession,
@@ -56,19 +59,28 @@ export function SessionListCard({
   bare = false,
 }: SessionListCardProps) {
   const [sessions, setSessions] = useState<ChatSessionSummary[] | null>(null);
+  const [total, setTotal] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [page, setPage] = useState(1);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [committedTitle, setCommittedTitle] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<ChatSessionSummary | null>(null);
   const [deletingSessionId, setDeletingSessionId] = useState<string | null>(null);
 
-  const fetchSessions = useCallback(async () => {
+  const loadSessions = useCallback(async (targetPage = 1, title = '') => {
+    const trimmedTitle = title.trim();
     setLoading(true);
     setError(null);
     try {
-      const { items } = await listChatSessions();
+      const params = trimmedTitle
+        ? { title: trimmedTitle, page: targetPage, size: PAGE_SIZE }
+        : { page: targetPage, size: PAGE_SIZE };
+      const { items, page: responsePage, total: responseTotal } =
+        await listChatSessions(params);
       setSessions(items);
-      setPage(1);
+      setPage(responsePage ?? targetPage);
+      setTotal(responseTotal ?? items.length);
     } catch (err) {
       const msg =
         err instanceof ApiError ? err.message : '세션 목록을 불러오지 못했습니다.';
@@ -79,14 +91,46 @@ export function SessionListCard({
   }, []);
 
   useEffect(() => {
-    fetchSessions();
-  }, [fetchSessions, refreshKey]);
+    loadSessions(1, committedTitle);
+  }, [loadSessions, refreshKey]);
 
-  const allSessions = sessions ?? [];
-  const totalPages = Math.max(1, Math.ceil(allSessions.length / PAGE_SIZE));
+  const visible = sessions ?? [];
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
-  const visible = allSessions.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
-  const showPagination = allSessions.length > PAGE_SIZE;
+  const showPagination = total > PAGE_SIZE;
+  const hasCommittedSearch = committedTitle.length > 0;
+
+  const fetchCurrentPage = useCallback(() => {
+    void loadSessions(safePage, committedTitle);
+  }, [committedTitle, loadSessions, safePage]);
+
+  const handleSubmitSearch = useCallback((event?: React.FormEvent) => {
+    event?.preventDefault();
+    const nextTitle = searchTerm.trim();
+    setSearchTerm(nextTitle);
+    setCommittedTitle(nextTitle);
+    void loadSessions(1, nextTitle);
+  }, [loadSessions, searchTerm]);
+
+  const handleSearchTermChange = useCallback((
+    event: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const value = event.target.value;
+    setSearchTerm(value);
+
+    if (value === '' && committedTitle) {
+      setCommittedTitle('');
+      void loadSessions(1, '');
+    }
+  }, [committedTitle, loadSessions]);
+
+  const handleClearSearch = useCallback(() => {
+    setSearchTerm('');
+    if (committedTitle) {
+      setCommittedTitle('');
+      void loadSessions(1, '');
+    }
+  }, [committedTitle, loadSessions]);
 
   const handleConfirmDelete = useCallback(async () => {
     if (!deleteTarget) return;
@@ -97,17 +141,12 @@ export function SessionListCard({
 
     try {
       const response = await deleteChatSession(target.sessionId);
-
-      setSessions((prev) => {
-        if (!prev) return prev;
-        return prev.filter((s) => s.sessionId !== target.sessionId);
-      });
-      const nextSessionCount = (sessions ?? []).filter(
-        (s) => s.sessionId !== target.sessionId,
-      ).length;
-      const nextTotalPages = Math.max(1, Math.ceil(nextSessionCount / PAGE_SIZE));
-      setPage((p) => Math.min(p, nextTotalPages));
       onDeleted?.(target, response);
+
+      const nextTotal = Math.max(0, total - 1);
+      const nextTotalPages = Math.max(1, Math.ceil(nextTotal / PAGE_SIZE));
+      const nextPage = Math.min(page, nextTotalPages);
+      await loadSessions(nextPage, committedTitle);
     } catch (err) {
       const msg =
         err instanceof ApiError ? err.message : '세션을 삭제하지 못했습니다.';
@@ -116,7 +155,7 @@ export function SessionListCard({
       setDeletingSessionId(null);
       setDeleteTarget(null);
     }
-  }, [deleteTarget, onDeleted, sessions]);
+  }, [committedTitle, deleteTarget, loadSessions, onDeleted, page, total]);
 
   const actionButtons = (
     <div className="flex items-center gap-1">
@@ -124,7 +163,7 @@ export function SessionListCard({
         variant="ghost"
         size="icon"
         className="h-6 w-6"
-        onClick={fetchSessions}
+        onClick={fetchCurrentPage}
         disabled={loading}
         title="새로고침"
       >
@@ -153,6 +192,43 @@ export function SessionListCard({
     />
   );
 
+  const searchForm = (
+    <form className="relative" onSubmit={handleSubmitSearch}>
+      <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+      <Input
+        value={searchTerm}
+        onChange={handleSearchTermChange}
+        placeholder="세션 제목 검색"
+        className="h-8 pl-7 pr-16 text-xs"
+        aria-label="세션 제목 검색"
+      />
+      <div className="absolute right-1 top-1/2 flex -translate-y-1/2 items-center gap-0.5">
+        {searchTerm && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-6 w-6"
+            onClick={handleClearSearch}
+            title="검색 초기화"
+          >
+            <X className="h-3 w-3" />
+          </Button>
+        )}
+        <Button
+          type="submit"
+          variant="ghost"
+          size="icon"
+          className="h-6 w-6"
+          disabled={loading}
+          title="검색"
+        >
+          <Search className="h-3 w-3" />
+        </Button>
+      </div>
+    </form>
+  );
+
   const list = (
     <div className="space-y-2">
       {error && (
@@ -170,7 +246,9 @@ export function SessionListCard({
 
       {!loading && sessions && sessions.length === 0 && (
         <p className="text-xs text-muted-foreground py-2">
-          아직 세션이 없습니다. 아래에서 첫 메시지를 보내보세요.
+          {hasCommittedSearch
+            ? '검색 결과가 없습니다.'
+            : '아직 세션이 없습니다. 아래에서 첫 메시지를 보내보세요.'}
         </p>
       )}
 
@@ -236,21 +314,21 @@ export function SessionListCard({
             size="icon"
             className="h-6 w-6"
             disabled={safePage <= 1}
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            onClick={() => void loadSessions(Math.max(1, safePage - 1), committedTitle)}
             title="이전"
           >
             <ChevronLeft className="h-3 w-3" />
           </Button>
           <span className="text-[10px] text-muted-foreground">
             {safePage} / {totalPages}
-            <span className="ml-1 opacity-70">({allSessions.length})</span>
+            <span className="ml-1 opacity-70">({total})</span>
           </span>
           <Button
             variant="ghost"
             size="icon"
             className="h-6 w-6"
             disabled={safePage >= totalPages}
-            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            onClick={() => void loadSessions(Math.min(totalPages, safePage + 1), committedTitle)}
             title="다음"
           >
             <ChevronRight className="h-3 w-3" />
@@ -263,7 +341,10 @@ export function SessionListCard({
   if (bare) {
     return (
       <div className="space-y-2">
-        <div className="flex items-center justify-end">{actionButtons}</div>
+        <div className="flex items-center gap-2">
+          <div className="min-w-0 flex-1">{searchForm}</div>
+          {actionButtons}
+        </div>
         {list}
         {deleteDialog}
       </div>
@@ -282,7 +363,10 @@ export function SessionListCard({
             {actionButtons}
           </div>
         </CardHeader>
-        <CardContent>{list}</CardContent>
+        <CardContent className="space-y-2">
+          {searchForm}
+          {list}
+        </CardContent>
       </Card>
       {deleteDialog}
     </>
