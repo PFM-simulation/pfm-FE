@@ -1650,7 +1650,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
   }, [isLoading, submitJob, workflow.isExecutable, workflow.missingFields, workflow.simulationId]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       sendMessage();
     }
