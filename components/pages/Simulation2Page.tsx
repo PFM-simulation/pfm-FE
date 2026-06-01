@@ -2461,7 +2461,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
                       </div>
                       <div className="max-w-[92%] rounded-lg border bg-muted px-4 py-2 max-md:px-3">
                         <p className="break-words whitespace-pre-wrap text-sm font-medium text-foreground max-md:text-xs">
-                          안녕하세요 {displayNickname} 오늘은 어떤 시뮬레이션을 실험하시고 싶으신가요?
+                          안녕하세요 {displayNickname}님 오늘은 어떤 시뮬레이션을 실험하시고 싶으신가요?
                         </p>
                       </div>
                     </div>
