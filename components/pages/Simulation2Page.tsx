@@ -2484,7 +2484,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
                 ) : (
                   <div className="space-y-3 max-md:space-y-2">
                     {messages.map((msg, index) => {
-                      const messageText = typeof msg.content === 'string' ? msg.content : JSON.stringify(msg.content);
+                      const messageText = typeof msg.content === 'string' ? msg.content : (msg.content ? JSON.stringify(msg.content) : '');
                       if (msg.role === 'system') {
                         return (
                           <div
