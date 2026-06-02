@@ -21,6 +21,7 @@ import { useRouter } from 'next/navigation';
 import { BugReportButton } from '@/components/simulation/BugReportButton';
 import { WorkspaceTabsCard, type WorkspaceTabKey } from '@/components/simulation/WorkspaceTabsCard';
 import { SessionListCard } from '@/components/simulation/SessionListCard';
+import { MarkdownMessage } from '@/components/simulation/MarkdownMessage';
 import {
   getChatSession,
   getChatSessionMessages,
@@ -2483,13 +2484,14 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
                 ) : (
                   <div className="space-y-3 max-md:space-y-2">
                     {messages.map((msg, index) => {
+                      const messageText = typeof msg.content === 'string' ? msg.content : (msg.content ? JSON.stringify(msg.content) : '');
                       if (msg.role === 'system') {
                         return (
                           <div
                             key={index}
                             className="text-[11px] text-muted-foreground italic text-center py-1.5 px-3"
                           >
-                            {typeof msg.content === 'string' ? msg.content : JSON.stringify(msg.content)}
+                            {messageText}
                           </div>
                         );
                       }
@@ -2505,7 +2507,11 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
                               ? 'max-w-[85%] bg-primary text-primary-foreground'
                               : 'max-w-[92%] border bg-muted'
                           }`}>
-                            <p className="break-words whitespace-pre-wrap text-sm max-md:text-xs">{typeof msg.content === 'string' ? msg.content : JSON.stringify(msg.content)}</p>
+                            {msg.role === 'assistant' ? (
+                              <MarkdownMessage content={messageText} />
+                            ) : (
+                              <p className="break-words whitespace-pre-wrap text-sm max-md:text-xs">{messageText}</p>
+                            )}
                             <span className="mt-1 block text-[10px] opacity-60 max-md:text-[9px]">
                               {msg.timestamp.toLocaleTimeString()}
                             </span>
