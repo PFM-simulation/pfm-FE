@@ -25,6 +25,15 @@ const PROSE_CLASSES =
   'prose-code:before:content-none prose-code:after:content-none prose-a:text-primary ' +
   '[&_.katex-display]:overflow-x-auto [&_.katex-display]:overflow-y-hidden';
 
+// LLM이 LaTeX 표준 구분자(\( \) 인라인, \[ \] 블록)로 수식을 출력하는 경우가 많은데,
+// remark-math는 $...$ / $$...$$ 만 인식하므로 ReactMarkdown 파싱 전에 변환한다.
+// 블록 수식은 $$를 자체 줄에 둬야 display(중앙 정렬)로 렌더되므로 줄바꿈을 추가한다.
+function normalizeMathDelimiters(text: string): string {
+  return text
+    .replace(/\\\[([\s\S]*?)\\\]/g, (_, expr: string) => `\n\n$$\n${expr.trim()}\n$$\n\n`)
+    .replace(/\\\(([\s\S]*?)\\\)/g, (_, expr: string) => `$${expr.trim()}$`);
+}
+
 // react-markdown은 커스텀 컴포넌트에 `node` prop을 넘기므로 destructure로 제거해 DOM에 새지 않게 한다.
 const markdownComponents: Components = {
   a: ({ node, children, ...props }) => (
@@ -52,6 +61,8 @@ const markdownComponents: Components = {
 export function MarkdownMessage({ content, className }: MarkdownMessageProps) {
   if (!content || content.trim().length === 0) return null;
 
+  const normalized = normalizeMathDelimiters(content);
+
   return (
     <div className={cn(PROSE_CLASSES, className)}>
       <ReactMarkdown
@@ -59,7 +70,7 @@ export function MarkdownMessage({ content, className }: MarkdownMessageProps) {
         rehypePlugins={[[rehypeKatex, { throwOnError: false }]]}
         components={markdownComponents}
       >
-        {content}
+        {normalized}
       </ReactMarkdown>
     </div>
   );
