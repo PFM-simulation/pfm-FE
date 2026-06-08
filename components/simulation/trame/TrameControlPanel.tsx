@@ -46,6 +46,19 @@ const SCALAR_RANGE_MODE_LABELS: Record<ScalarRangeMode, string> = {
   custom: '사용자 지정',
 };
 
+export function parseCustomScalarRange(customMin: string, customMax: string): [number, number] | null {
+  const trimmedMin = customMin.trim();
+  const trimmedMax = customMax.trim();
+  const min = trimmedMin === '' ? NaN : Number(trimmedMin);
+  const max = trimmedMax === '' ? NaN : Number(trimmedMax);
+
+  if (!Number.isFinite(min) || !Number.isFinite(max) || min >= max) {
+    return null;
+  }
+
+  return [min, max];
+}
+
 interface TrameControlPanelProps {
   sessionId: string;
   /** workflow 메타데이터에서 온 field 힌트. 없으면 view-state의 field만 노출. */
@@ -279,9 +292,8 @@ export function TrameControlPanel({ sessionId, fieldsAvailable, className }: Tra
                 size="sm"
                 disabled={disabled}
                 onClick={() => {
-                  const min = Number(customMin);
-                  const max = Number(customMax);
-                  if (!Number.isFinite(min) || !Number.isFinite(max) || min >= max) {
+                  const scalarRange = parseCustomScalarRange(customMin, customMax);
+                  if (!scalarRange) {
                     setError({
                       kind: 'user_input',
                       status: 400,
@@ -292,7 +304,7 @@ export function TrameControlPanel({ sessionId, fieldsAvailable, className }: Tra
                     });
                     return;
                   }
-                  void runMutation((c) => c.applyRepresentation(sessionId, { scalar_range: [min, max] }));
+                  void runMutation((c) => c.applyRepresentation(sessionId, { scalar_range: scalarRange }));
                 }}
               >
                 적용

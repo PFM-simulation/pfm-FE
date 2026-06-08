@@ -23,6 +23,7 @@
 - [ ] opacity `0.0~1.0` slider가 view-state와 동기화된다.
 - [ ] scalar range mode `global`, `current_timestep`, `custom`이 적용된다.
 - [ ] custom scalar range에서 `min >= max`는 사용자 입력 오류로 표시된다.
+- [ ] custom scalar range의 빈 문자열/공백 입력은 `0`으로 변환되지 않고 사용자 입력 오류로 표시된다.
 - [ ] log scale 요청 시 range min <= 0이면 400을 사용자 입력 오류로 표시한다.
 - [ ] `log_scale=true`, `effective_log_scale=false` 상태가 UI에 구분되어 표시된다.
 - [ ] timestep first/previous/next/last/set 이동 후 view-state가 갱신된다.
@@ -31,6 +32,7 @@
 ## 4. Export Job
 
 - [ ] VTK screenshot export 생성, polling, 다운로드가 가능하다.
+- [ ] export 다운로드 파일명은 단일 파일이면 서버가 준 파일명을 사용하고, 번들 다운로드면 적절한 확장자(`.png` 또는 `.zip`)를 포함한다.
 - [ ] VTK animation `png_sequence` export 생성, polling, 다운로드가 가능하다.
 - [ ] VTK animation `ogv` export 생성, polling, 다운로드가 가능하다.
 - [ ] ParaView data export `csv`, `vtr`, `vtk`, `pvd` 선택 UI가 있다.
@@ -49,6 +51,7 @@
 - [ ] panel field, timestep, colormap, representation을 입력할 수 있다.
 - [ ] panel representation 선택지는 `surface`, `surface_with_edges`, `wireframe`, `points`만 제공한다.
 - [ ] `columns`, `width`, `height`, `transparent` 입력이 가능하다.
+- [ ] `columns`, `width`, `height`가 빈 값, 음수, 0, 소수이면 서버 요청 전에 사용자 입력 오류로 표시된다.
 - [ ] composite 요청 성공 시 PNG preview 또는 다운로드가 가능하다.
 - [ ] panel 수/해상도/field 오류 400을 사용자 입력 오류로 표시한다.
 - [ ] cross-session panel을 쓰는 화면이면 panel별 `session_id`를 보낼 수 있다.

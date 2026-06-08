@@ -94,6 +94,15 @@ const INITIAL_FORM: FormState = {
 
 const TERMINAL: ExportStatus[] = ['completed', 'failed', 'cancelled', 'expired'];
 
+export function buildExportDownloadFilename(job: ExportJobStatusResponse): string {
+  const singleFileName = job.files?.length === 1 ? job.files[0]?.name.trim() : '';
+  if (singleFileName) return singleFileName;
+  if ((job.files?.length ?? 0) > 1) return `${job.job_id}.zip`;
+
+  const extension = job.type === 'screenshot' ? '.png' : '.zip';
+  return `${job.job_id}${extension}`;
+}
+
 function buildRequest(type: ExportType, f: FormState): ExportJobRequest {
   switch (type) {
     case 'screenshot':
@@ -192,7 +201,7 @@ export function TrameExportCenter({ sessionId, className }: TrameExportCenterPro
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${job.job_id}`;
+      a.download = buildExportDownloadFilename(job);
       document.body.appendChild(a);
       a.click();
       a.remove();

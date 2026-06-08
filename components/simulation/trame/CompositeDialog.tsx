@@ -36,6 +36,30 @@ const COMPOSITE_REPRESENTATIONS: CompositeRepresentation[] = [
 ];
 const COLORMAPS = ['coolwarm', 'viridis', 'jet', 'grayscale'];
 
+export function parsePositiveIntegerInput(value: string): number | null {
+  const trimmed = value.trim();
+  if (!/^\d+$/.test(trimmed)) return null;
+
+  const parsed = Number(trimmed);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+}
+
+export function parseCompositeLayout(
+  columns: string,
+  width: string,
+  height: string,
+): { columns: number; width: number; height: number } | null {
+  const parsedColumns = parsePositiveIntegerInput(columns);
+  const parsedWidth = parsePositiveIntegerInput(width);
+  const parsedHeight = parsePositiveIntegerInput(height);
+
+  if (!parsedColumns || !parsedWidth || !parsedHeight) {
+    return null;
+  }
+
+  return { columns: parsedColumns, width: parsedWidth, height: parsedHeight };
+}
+
 interface CompositeDialogProps {
   sessionId: string;
   fieldsAvailable?: string[];
@@ -82,7 +106,6 @@ export function CompositeDialog({ sessionId, fieldsAvailable, trigger }: Composi
     setBusy(true);
     setError(null);
     if (previewUrl) {
-      URL.revokeObjectURL(previewUrl);
       setPreviewUrl(null);
     }
 
@@ -101,12 +124,26 @@ export function CompositeDialog({ sessionId, fieldsAvailable, trigger }: Composi
       return;
     }
 
+    const parsedLayout = parseCompositeLayout(columns, width, height);
+    if (!parsedLayout) {
+      setError({
+        kind: 'user_input',
+        status: 400,
+        title: '입력 오류',
+        message: '열 개수, 가로, 세로 크기는 올바른 양의 정수여야 합니다.',
+        retriable: false,
+        logOnly: false,
+      });
+      setBusy(false);
+      return;
+    }
+
     try {
       const blob = await getLabserverClient().createComposite(sessionId, {
         panels: requestPanels,
-        columns: Number(columns) || 2,
-        width: Number(width) || 1200,
-        height: Number(height) || 800,
+        columns: parsedLayout.columns,
+        width: parsedLayout.width,
+        height: parsedLayout.height,
         transparent,
       });
       setPreviewUrl(URL.createObjectURL(blob));
