@@ -158,6 +158,10 @@ export function normalizeSimulationCompositionDto(
       : '';
   const solvent = explicitSolvent || inferSolventFromAlloySystem(alloySystem, solutes);
 
+  if (solvent && solutes[solvent] !== undefined) {
+    delete solutes[solvent];
+  }
+
   if (!solvent && Object.keys(solutes).length === 0) return null;
 
   return {

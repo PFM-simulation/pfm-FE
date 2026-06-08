@@ -87,5 +87,10 @@ describe('simulations API', () => {
       solvent: 'Al',
       solutes: { Si: 7 },
     });
+
+    expect(normalizeSimulationCompositionDto({ Al: 93, Si: 7 }, 'Al-Si')).toEqual({
+      solvent: 'Al',
+      solutes: { Si: 7 },
+    });
   });
 });
