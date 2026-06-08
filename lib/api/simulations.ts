@@ -1,10 +1,25 @@
 import { apiRequest } from '../apiClient';
+import { encodePathSegment, withQuery } from './http';
+import {
+  listSimulationJobs as listSimulationJobsApi,
+  submitSimulationJob as submitSimulationJobApi,
+  type JobSummary,
+  type SubmitSimulationJobBody,
+  type SubmitSimulationJobResponse,
+  type SyncOption,
+} from './jobs';
+import {
+  listSimulationResults as listSimulationResultsApi,
+  type ResultSummary,
+} from './results';
 
 export type SimulationStatus =
-  | 'draft' | 'ready' | 'queued' | 'running' | 'completed' | 'failed';
-
-export type JobStatus =
-  | 'submitted' | 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
+  | 'draft'
+  | 'ready'
+  | 'queued'
+  | 'running'
+  | 'completed'
+  | 'failed';
 
 export interface Composition {
   solutes: Record<string, number>;
@@ -35,55 +50,86 @@ export interface SimulationDetail {
   updatedAt: string;
 }
 
-export interface JobSummary {
-  jobId: string;
-  status: JobStatus;
-  submittedAt: string;
-  startedAt: string | null;
-  finishedAt: string | null;
-}
-
-export interface ResultSummary {
-  resultId: string;
-  jobId: string;
-  status: 'completed' | 'failed';
-  createdAt: string;
-}
-
 export interface ListSimulationsParams {
   status?: SimulationStatus;
   page?: number;
   size?: number;
 }
 
-export function listSimulations(
-  params: ListSimulationsParams = {},
-): Promise<{
+export interface ListSimulationsResponse {
   items: SimulationSummary[];
   page: number;
   size: number;
   total: number;
-}> {
-  const qs = new URLSearchParams();
-  if (params.status) qs.set('status', params.status);
-  if (params.page) qs.set('page', String(params.page));
-  if (params.size) qs.set('size', String(params.size));
-  const suffix = qs.toString() ? `?${qs.toString()}` : '';
-  return apiRequest(`/api/v1/simulations${suffix}`);
+}
+
+export interface CreateSimulationBody {
+  title: string;
+  chatSessionId?: string;
+}
+
+export interface UpdateSimulationBody {
+  title?: string;
+  parameters?: Record<string, unknown>;
+}
+
+export interface InputPreview {
+  simulationId: string;
+  filename: string;
+  content: string;
+  summary: string;
+  generatedAt: string;
+}
+
+export type { JobSummary, ResultSummary, SubmitSimulationJobBody, SubmitSimulationJobResponse };
+
+export function listSimulations(
+  params: ListSimulationsParams = {},
+): Promise<ListSimulationsResponse> {
+  return apiRequest(withQuery('/api/v1/simulations', params));
+}
+
+export function createSimulation(body: CreateSimulationBody): Promise<SimulationDetail> {
+  return apiRequest('/api/v1/simulations', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
 }
 
 export function getSimulation(simulationId: string): Promise<SimulationDetail> {
-  return apiRequest(`/api/v1/simulations/${simulationId}`);
+  return apiRequest(`/api/v1/simulations/${encodePathSegment(simulationId)}`);
+}
+
+export function updateSimulation(
+  simulationId: string,
+  body: UpdateSimulationBody,
+): Promise<SimulationDetail> {
+  return apiRequest(`/api/v1/simulations/${encodePathSegment(simulationId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  });
+}
+
+export function getSimulationInputPreview(simulationId: string): Promise<InputPreview> {
+  return apiRequest(`/api/v1/simulations/${encodePathSegment(simulationId)}/input-preview`);
+}
+
+export function submitSimulationJob(
+  simulationId: string,
+  body: SubmitSimulationJobBody,
+): Promise<SubmitSimulationJobResponse> {
+  return submitSimulationJobApi(simulationId, body);
 }
 
 export function listSimulationJobs(
   simulationId: string,
+  params: SyncOption = {},
 ): Promise<{ items: JobSummary[] }> {
-  return apiRequest(`/api/v1/simulations/${simulationId}/jobs`);
+  return listSimulationJobsApi(simulationId, params);
 }
 
 export function listSimulationResults(
   simulationId: string,
 ): Promise<{ items: ResultSummary[] }> {
-  return apiRequest(`/api/v1/simulations/${simulationId}/results`);
+  return listSimulationResultsApi(simulationId);
 }

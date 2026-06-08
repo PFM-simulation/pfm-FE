@@ -1,7 +1,15 @@
 import { apiRequest } from '../apiClient';
+import { encodePathSegment, withQuery } from './http';
 
 export type ChatSessionStatus = 'active' | 'closed';
 export type MessageRole = 'user' | 'assistant' | 'system';
+export type ChatSimulationDraftStatus =
+  | 'draft'
+  | 'ready'
+  | 'queued'
+  | 'running'
+  | 'completed'
+  | 'failed';
 
 export interface ChatSessionSummary {
   sessionId: string;
@@ -21,6 +29,42 @@ export interface ChatMessage {
   createdAt: string;
 }
 
+export interface CreateChatSessionBody {
+  title: string;
+}
+
+export type CreateChatSessionResponse = ChatSessionDetail;
+
+export interface UpdateChatSessionBody {
+  title: string;
+}
+
+export type UpdateChatSessionResponse = ChatSessionDetail;
+
+export interface SimulationDraftSummary {
+  simulationId: string;
+  status: ChatSimulationDraftStatus;
+  requiresUserConfirmation: unknown | null;
+  backendAction: unknown | null;
+  duplicateDecision: unknown | null;
+  duplicateSignature: unknown | null;
+  duplicateCandidateCount?: number | null;
+  matchedSimulationIds?: string[] | null;
+  existingExperiment?: unknown | null;
+  draftUpdateAllowed: boolean | null;
+  draftUpdateFailureReason: string | null;
+}
+
+export interface SendChatSessionMessageBody {
+  content: string;
+}
+
+export interface SendChatSessionMessageResponse {
+  userMessage: ChatMessage;
+  assistantMessage: ChatMessage | null;
+  simulationDraft: SimulationDraftSummary | null;
+}
+
 export interface ListChatSessionsParams {
   title?: string;
   page?: number;
@@ -32,6 +76,10 @@ export interface ListChatSessionsResponse {
   page: number;
   size: number;
   total: number;
+}
+
+export interface ListChatSessionMessagesResponse {
+  items: ChatMessage[];
 }
 
 export type LabResultDeletionStatus =
@@ -67,31 +115,55 @@ export interface DeleteChatSessionResponse {
 export function listChatSessions(
   params: ListChatSessionsParams = {},
 ): Promise<ListChatSessionsResponse> {
-  const qs = new URLSearchParams();
   const title = params.title?.trim();
+  return apiRequest(withQuery('/api/v1/chat-sessions', {
+    title,
+    page: params.page,
+    size: params.size,
+  }));
+}
 
-  if (title) qs.set('title', title);
-  if (params.page) qs.set('page', String(params.page));
-  if (params.size) qs.set('size', String(params.size));
-
-  const suffix = qs.toString() ? `?${qs.toString()}` : '';
-  return apiRequest(`/api/v1/chat-sessions${suffix}`);
+export function createChatSession(body: CreateChatSessionBody): Promise<CreateChatSessionResponse> {
+  return apiRequest('/api/v1/chat-sessions', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
 }
 
 export function getChatSession(sessionId: string): Promise<ChatSessionDetail> {
-  return apiRequest(`/api/v1/chat-sessions/${sessionId}`);
+  return apiRequest(`/api/v1/chat-sessions/${encodePathSegment(sessionId)}`);
 }
 
 export function getChatSessionMessages(
   sessionId: string,
-): Promise<{ items: ChatMessage[] }> {
-  return apiRequest(`/api/v1/chat-sessions/${sessionId}/messages`);
+): Promise<ListChatSessionMessagesResponse> {
+  return apiRequest(`/api/v1/chat-sessions/${encodePathSegment(sessionId)}/messages`);
+}
+
+export function updateChatSession(
+  sessionId: string,
+  body: UpdateChatSessionBody,
+): Promise<UpdateChatSessionResponse> {
+  return apiRequest(`/api/v1/chat-sessions/${encodePathSegment(sessionId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  });
+}
+
+export function sendChatSessionMessage(
+  sessionId: string,
+  body: SendChatSessionMessageBody,
+): Promise<SendChatSessionMessageResponse> {
+  return apiRequest(`/api/v1/chat-sessions/${encodePathSegment(sessionId)}/messages`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
 }
 
 export function deleteChatSession(
   sessionId: string,
 ): Promise<DeleteChatSessionResponse> {
-  return apiRequest(`/api/v1/chat-sessions/${sessionId}`, {
+  return apiRequest(`/api/v1/chat-sessions/${encodePathSegment(sessionId)}`, {
     method: 'DELETE',
   });
 }

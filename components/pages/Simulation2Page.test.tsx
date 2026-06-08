@@ -1,13 +1,37 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Simulation2Page } from './Simulation2Page';
 
 const mocks = vi.hoisted(() => ({
-  apiRequest: vi.fn(),
+  createChatSession: vi.fn(),
+  sendChatSessionMessage: vi.fn(),
+  getChatSession: vi.fn(),
+  getChatSessionMessages: vi.fn(),
+  createSimulation: vi.fn(),
+  getSimulation: vi.fn(),
+  getSimulationInputPreview: vi.fn(),
+  submitSimulationJob: vi.fn(),
+  updateSimulation: vi.fn(),
+  cancelJob: vi.fn(),
+  getJob: vi.fn(),
+  listJobEvents: vi.fn(),
+  listSimulationJobs: vi.fn(),
+  createJobMonitorWebSocketUrl: vi.fn(() => 'ws://pfm.test/api/v1/jobs/job-1/monitor/ws'),
   listSimulationResults: vi.fn(),
+  getResult: vi.fn(),
+  listResultFields: vi.fn(),
+  listResultFieldFiles: vi.fn(),
+  downloadResultFile: vi.fn(),
+  createVisualization: vi.fn(),
+  createVisualizationWebSocketUrl: vi.fn(() => 'ws://pfm.test/api/v1/visualizations/viz-1/ws'),
+  deleteVisualization: vi.fn(),
+  deleteVisualizationKeepalive: vi.fn(),
+  downloadVisualizationScreenshot: vi.fn(),
+  getVisualization: vi.fn(),
+  updateVisualization: vi.fn(),
   toast: vi.fn(),
 }));
 
@@ -16,7 +40,76 @@ vi.mock('@/components/simulation/BugReportButton', () => ({
 }));
 
 vi.mock('@/components/simulation/WorkspaceTabsCard', () => ({
-  WorkspaceTabsCard: () => <div data-testid="workspace-tabs" />,
+  WorkspaceTabsCard: ({
+    currentSimulationTitle,
+    simulationRefreshKey,
+  }: {
+    currentSimulationTitle?: string | null;
+    simulationRefreshKey?: number;
+  }) => (
+    <div data-testid="workspace-tabs" data-refresh-key={simulationRefreshKey ?? 0}>
+      {currentSimulationTitle}
+    </div>
+  ),
+}));
+
+vi.mock('@/components/simulation/SessionListCard', () => ({
+  SessionListCard: ({
+    onRenamed,
+  }: {
+    onRenamed?: (previous: any, updated: any) => void;
+  }) => (
+    <div>
+      <button
+        type="button"
+        data-testid="rename-current-session"
+        onClick={() => onRenamed?.(
+          {
+            sessionId: 'session-1',
+            title: 'Old Session',
+            status: 'active',
+            linkedSimulationId: 'sim-1',
+            createdAt: '2026-05-15T00:00:00.000Z',
+            updatedAt: '2026-05-15T00:00:00.000Z',
+          },
+          {
+            sessionId: 'session-1',
+            title: 'Renamed Session',
+            status: 'active',
+            linkedSimulationId: 'sim-1',
+            createdAt: '2026-05-15T00:00:00.000Z',
+            updatedAt: '2026-05-15T00:10:00.000Z',
+          },
+        )}
+      >
+        rename current
+      </button>
+      <button
+        type="button"
+        data-testid="rename-other-session"
+        onClick={() => onRenamed?.(
+          {
+            sessionId: 'session-other',
+            title: 'Other Session',
+            status: 'active',
+            linkedSimulationId: 'sim-other',
+            createdAt: '2026-05-15T00:00:00.000Z',
+            updatedAt: '2026-05-15T00:00:00.000Z',
+          },
+          {
+            sessionId: 'session-other',
+            title: 'Other Renamed',
+            status: 'active',
+            linkedSimulationId: 'sim-other',
+            createdAt: '2026-05-15T00:00:00.000Z',
+            updatedAt: '2026-05-15T00:10:00.000Z',
+          },
+        )}
+      >
+        rename other
+      </button>
+    </div>
+  ),
 }));
 
 vi.mock('@/components/ui/scroll-area', async () => {
@@ -43,23 +136,57 @@ vi.mock('@/lib/apiClient', () => ({
       this.details = body?.error?.details || {};
     }
   },
-  apiRequest: mocks.apiRequest,
-  getAuthHeaders: vi.fn(() => ({})),
-  PFM_API_BASE_URL: 'http://pfm.test',
 }));
 
 vi.mock('@/lib/api/chatSessions', () => ({
-  getChatSession: vi.fn(),
-  getChatSessionMessages: vi.fn(),
+  createChatSession: mocks.createChatSession,
+  getChatSession: mocks.getChatSession,
+  getChatSessionMessages: mocks.getChatSessionMessages,
+  sendChatSessionMessage: mocks.sendChatSessionMessage,
 }));
 
 vi.mock('@/lib/api/simulations', () => ({
-  getSimulation: vi.fn(),
-  listSimulationJobs: vi.fn(),
+  createSimulation: mocks.createSimulation,
+  getSimulation: mocks.getSimulation,
+  getSimulationInputPreview: mocks.getSimulationInputPreview,
+  updateSimulation: mocks.updateSimulation,
+}));
+
+vi.mock('@/lib/api/jobs', () => ({
+  cancelJob: mocks.cancelJob,
+  createJobMonitorWebSocketUrl: mocks.createJobMonitorWebSocketUrl,
+  getJob: mocks.getJob,
+  isActiveJobStatus: (status: string | null | undefined) =>
+    status === 'submitted' || status === 'pending' || status === 'running',
+  isCancellableJobStatus: (status: string | null | undefined) =>
+    status === 'submitted' || status === 'pending' || status === 'running',
+  isTerminalJobStatus: (status: string | null | undefined) =>
+    status === 'completed' || status === 'failed' || status === 'cancelled',
+  listJobEvents: mocks.listJobEvents,
+  listSimulationJobs: mocks.listSimulationJobs,
+  submitSimulationJob: mocks.submitSimulationJob,
+}));
+
+vi.mock('@/lib/api/results', () => ({
+  downloadResultFile: mocks.downloadResultFile,
+  getResult: mocks.getResult,
+  listResultFieldFiles: mocks.listResultFieldFiles,
+  listResultFields: mocks.listResultFields,
   listSimulationResults: mocks.listSimulationResults,
 }));
 
+vi.mock('@/lib/api/visualizations', () => ({
+  createVisualization: mocks.createVisualization,
+  createVisualizationWebSocketUrl: mocks.createVisualizationWebSocketUrl,
+  deleteVisualization: mocks.deleteVisualization,
+  deleteVisualizationKeepalive: mocks.deleteVisualizationKeepalive,
+  downloadVisualizationScreenshot: mocks.downloadVisualizationScreenshot,
+  getVisualization: mocks.getVisualization,
+  updateVisualization: mocks.updateVisualization,
+}));
+
 vi.mock('@/lib/auth', () => ({
+  getAccessToken: vi.fn(() => 'token-1'),
   refreshAccessToken: vi.fn(),
 }));
 
@@ -67,20 +194,102 @@ vi.mock('@/hooks/use-toast', () => ({
   useToast: () => ({ toast: mocks.toast }),
 }));
 
+const websocketInstances: MockWebSocket[] = [];
+
+class MockWebSocket {
+  static CONNECTING = 0;
+  static OPEN = 1;
+  static CLOSED = 3;
+
+  readonly url: string;
+  readyState = MockWebSocket.CONNECTING;
+  onopen: (() => void) | null = null;
+  onmessage: ((event: { data: string }) => void) | null = null;
+  onclose: ((event: { code: number }) => void) | null = null;
+  onerror: (() => void) | null = null;
+
+  constructor(url: string) {
+    this.url = url;
+    websocketInstances.push(this);
+  }
+
+  close() {
+    this.readyState = MockWebSocket.CLOSED;
+    this.onclose?.({ code: 1000 });
+  }
+
+  open() {
+    this.readyState = MockWebSocket.OPEN;
+    this.onopen?.();
+  }
+
+  closeWith(code: number) {
+    this.readyState = MockWebSocket.CLOSED;
+    this.onclose?.({ code });
+  }
+}
+
 function mockSuccessfulChatSend() {
-  mocks.apiRequest.mockImplementation(async (path: string) => {
-    if (path === '/api/v1/chat-sessions') {
-      return { sessionId: 'session-1' };
-    }
+  mocks.createChatSession.mockResolvedValue({ sessionId: 'session-1' });
+  mocks.sendChatSessionMessage.mockResolvedValue({
+    userMessage: {
+      messageId: 'user-message-1',
+      role: 'user',
+      content: 'Al-Si alloy',
+      createdAt: '2026-05-15T00:00:00.000Z',
+    },
+    assistantMessage: { content: 'Assistant response' },
+    simulationDraft: null,
+  });
+}
 
-    if (path === '/api/v1/chat-sessions/session-1/messages') {
-      return {
-        assistantMessage: { content: 'Assistant response' },
-        simulationDraft: null,
-      };
-    }
+const runningJob = {
+  jobId: 'job-1',
+  simulationId: 'sim-1',
+  status: 'running',
+  mpiNodes: ['i003:5'],
+  mpiProcesses: 5,
+  submittedAt: '2026-05-15T00:20:00.000Z',
+  startedAt: '2026-05-15T00:20:01.000Z',
+  finishedAt: null,
+  resultId: null,
+  labJobId: 'lab-job-1',
+  progress: 0.25,
+  currentStep: 'Running',
+  errorMessage: null,
+} as const;
 
-    return {};
+function mockRestoredSession(overrides: Record<string, unknown> = {}) {
+  mocks.getChatSession.mockResolvedValue({
+    sessionId: 'session-1',
+    title: 'Old Session',
+    status: 'active',
+    linkedSimulationId: 'sim-1',
+    createdAt: '2026-05-15T00:00:00.000Z',
+    updatedAt: '2026-05-15T00:00:00.000Z',
+  });
+  mocks.getChatSessionMessages.mockResolvedValue({ items: [] });
+  mocks.getSimulation.mockResolvedValue({
+    simulationId: 'sim-1',
+    title: 'Old Simulation',
+    status: 'ready',
+    chatSessionId: 'session-1',
+    simulationType: null,
+    alloySystem: null,
+    composition: null,
+    parameters: {},
+    isExecutable: false,
+    missingFields: [],
+    createdAt: '2026-05-15T00:00:00.000Z',
+    updatedAt: '2026-05-15T00:00:00.000Z',
+    ...overrides,
+  });
+  mocks.getSimulationInputPreview.mockResolvedValue({
+    simulationId: 'sim-1',
+    filename: 'input.txt',
+    content: '',
+    summary: '',
+    generatedAt: '2026-05-15T00:00:00.000Z',
   });
 }
 
@@ -92,8 +301,94 @@ function renderPage() {
 describe('Simulation2Page chat input', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    websocketInstances.length = 0;
+    vi.stubGlobal('WebSocket', MockWebSocket);
     mocks.listSimulationResults.mockResolvedValue({ items: [] });
+    mocks.getResult.mockResolvedValue({
+      resultId: 'result-1',
+      simulationId: 'sim-1',
+      jobId: 'job-1',
+      status: 'completed',
+      completedAt: '2026-05-15T00:30:00.000Z',
+      files: [],
+      summary: {
+        fields: ['temperature', 'phase'],
+      },
+    });
+    mocks.listResultFields.mockResolvedValue({
+      resultId: 'result-1',
+      fields: ['temperature', 'phase'],
+      items: [],
+      totalFiles: null,
+      totalSizeBytes: null,
+      catalogStatus: 'ready',
+    });
+    mocks.listResultFieldFiles.mockResolvedValue({
+      resultId: 'result-1',
+      fieldName: 'phase',
+      items: [],
+      page: 1,
+      size: 100,
+      total: 0,
+      hasNext: false,
+      catalogStatus: 'ready',
+    });
+    mocks.downloadResultFile.mockResolvedValue({
+      blob: new Blob(['result'], { type: 'application/octet-stream' }),
+      filename: 'result.bin',
+      contentType: 'application/octet-stream',
+    });
+    mocks.createVisualization.mockResolvedValue({
+      visualizationId: 'viz-1',
+      resultId: 'result-1',
+      status: 'created',
+      viewerUrl: 'https://viewer.test/viz-1',
+      websocketUrl: 'wss://upstream.test/viz-1',
+      createdAt: '2026-05-15T00:31:00.000Z',
+    });
+    mocks.getVisualization.mockResolvedValue({
+      visualizationId: 'viz-1',
+      resultId: 'result-1',
+      status: 'active',
+      viewerUrl: 'https://viewer.test/viz-1',
+      websocketUrl: 'wss://upstream.test/viz-1',
+      fieldsAvailable: ['temperature', 'phase'],
+      currentTimestep: 0,
+      totalTimesteps: 10,
+    });
+    mocks.updateVisualization.mockResolvedValue({
+      visualizationId: 'viz-1',
+      status: 'active',
+      updated: { reset: true },
+    });
+    mocks.downloadVisualizationScreenshot.mockResolvedValue({
+      blob: new Blob(['png'], { type: 'image/png' }),
+      filename: 'viz-1.png',
+      contentType: 'image/png',
+    });
+    mocks.listSimulationJobs.mockResolvedValue({ items: [] });
+    mocks.listJobEvents.mockResolvedValue({ items: [] });
+    mocks.getJob.mockResolvedValue(runningJob);
+    mocks.cancelJob.mockResolvedValue({
+      jobId: 'job-1',
+      status: 'cancelled',
+      cancelledAt: '2026-05-15T00:21:00.000Z',
+    });
+    mocks.submitSimulationJob.mockResolvedValue({
+      jobId: 'job-1',
+      simulationId: 'sim-1',
+      status: 'submitted',
+      submittedAt: '2026-05-15T00:20:00.000Z',
+      labJobId: null,
+      warnings: [],
+      expectedProcessCount: null,
+    });
+    mocks.createJobMonitorWebSocketUrl.mockReturnValue('ws://pfm.test/api/v1/jobs/job-1/monitor/ws');
     mockSuccessfulChatSend();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('sends the chat message when Enter is pressed without Shift', async () => {
@@ -103,15 +398,9 @@ describe('Simulation2Page chat input', () => {
     await user.type(textarea, 'Al-Si alloy{enter}');
 
     await waitFor(() => {
-      expect(mocks.apiRequest).toHaveBeenCalledWith('/api/v1/chat-sessions', {
-        method: 'POST',
-        body: JSON.stringify({ title: 'Al-Si alloy' }),
-      });
+      expect(mocks.createChatSession).toHaveBeenCalledWith({ title: 'Al-Si alloy' });
     });
-    expect(mocks.apiRequest).toHaveBeenCalledWith('/api/v1/chat-sessions/session-1/messages', {
-      method: 'POST',
-      body: JSON.stringify({ content: 'Al-Si alloy' }),
-    });
+    expect(mocks.sendChatSessionMessage).toHaveBeenCalledWith('session-1', { content: 'Al-Si alloy' });
     expect(textarea).toHaveValue('');
   });
 
@@ -123,7 +412,8 @@ describe('Simulation2Page chat input', () => {
     await user.keyboard('{Shift>}{Enter}{/Shift}');
     await user.type(textarea, 'line two');
 
-    expect(mocks.apiRequest).not.toHaveBeenCalled();
+    expect(mocks.createChatSession).not.toHaveBeenCalled();
+    expect(mocks.sendChatSessionMessage).not.toHaveBeenCalled();
     expect(textarea).toHaveValue('line one\nline two');
   });
 
@@ -141,7 +431,197 @@ describe('Simulation2Page chat input', () => {
 
     fireEvent(textarea, event);
 
-    expect(mocks.apiRequest).not.toHaveBeenCalled();
+    expect(mocks.createChatSession).not.toHaveBeenCalled();
+    expect(mocks.sendChatSessionMessage).not.toHaveBeenCalled();
     expect(textarea).toHaveValue('compose');
+  });
+
+  it('updates the current simulation title when the active session is renamed', async () => {
+    const user = userEvent.setup();
+    mockRestoredSession();
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+
+    expect(await screen.findByText('Old Simulation')).toBeInTheDocument();
+    const workspace = screen.getByTestId('workspace-tabs');
+    const refreshKeyBeforeRename = Number(workspace.getAttribute('data-refresh-key') ?? 0);
+
+    await user.click(screen.getByTitle('내 세션'));
+    await user.click(await screen.findByTestId('rename-current-session'));
+
+    expect(await screen.findByText('Renamed Session')).toBeInTheDocument();
+    expect(Number(screen.getByTestId('workspace-tabs').getAttribute('data-refresh-key') ?? 0))
+      .toBeGreaterThan(refreshKeyBeforeRename);
+  });
+
+  it('does not change the current workflow title when another session is renamed', async () => {
+    const user = userEvent.setup();
+    mockRestoredSession();
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+
+    expect(await screen.findByText('Old Simulation')).toBeInTheDocument();
+
+    await user.click(screen.getByTitle('내 세션'));
+    await user.click(await screen.findByTestId('rename-other-session'));
+
+    expect(screen.getByText('Old Simulation')).toBeInTheDocument();
+    expect(screen.queryByText('Other Renamed')).not.toBeInTheDocument();
+  });
+
+  it('restores active jobs with cache-only list query and opens job monitor websocket', async () => {
+    mockRestoredSession({ status: 'running' });
+    mocks.listSimulationJobs.mockResolvedValue({ items: [runningJob] });
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+
+    await waitFor(() => {
+      expect(mocks.listSimulationJobs).toHaveBeenCalledWith('sim-1', { sync: false });
+    });
+    await waitFor(() => {
+      expect(mocks.createJobMonitorWebSocketUrl).toHaveBeenCalledWith('job-1', {
+        accessToken: 'token-1',
+        sync: false,
+      });
+    });
+  });
+
+  it('uses sync=false polling fallback after job monitor websocket closes', async () => {
+    mockRestoredSession({ status: 'running' });
+    mocks.listSimulationJobs.mockResolvedValue({ items: [runningJob] });
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+
+    await waitFor(() => {
+      expect(websocketInstances).toHaveLength(1);
+    });
+    websocketInstances[0].open();
+
+    vi.useFakeTimers();
+    websocketInstances[0].closeWith(1013);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000);
+    });
+
+    expect(mocks.getJob).toHaveBeenCalledWith('job-1', { sync: false });
+    expect(mocks.listJobEvents).toHaveBeenCalledWith('job-1', { sync: false });
+
+    vi.useRealTimers();
+  });
+
+  it('allows pending jobs to be cancelled from the main action toolbar', async () => {
+    const user = userEvent.setup();
+    mockRestoredSession({ status: 'queued' });
+    mocks.listSimulationJobs.mockResolvedValue({
+      items: [{ ...runningJob, status: 'pending' }],
+    });
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+
+    const cancelButton = await screen.findByTitle('대기 중 작업 취소');
+    expect(cancelButton).toBeEnabled();
+
+    await user.click(cancelButton);
+
+    await waitFor(() => {
+      expect(mocks.cancelJob).toHaveBeenCalledWith('job-1');
+    });
+  });
+
+  it('creates visualization with an actual result field when the user explicitly opens it', async () => {
+    const user = userEvent.setup();
+    mockRestoredSession({ status: 'completed' });
+    mocks.listSimulationResults.mockResolvedValue({
+      items: [{
+        resultId: 'result-1',
+        jobId: 'job-1',
+        status: 'completed',
+        createdAt: '2026-05-15T00:30:00.000Z',
+      }],
+    });
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+
+    const openButton = await screen.findByTitle('시각화 열기');
+    await user.click(openButton);
+
+    await waitFor(() => {
+      expect(mocks.getResult).toHaveBeenCalledWith('result-1');
+    });
+    expect(mocks.createVisualization).toHaveBeenCalledWith('result-1', {
+      field: 'phase',
+      colormap: 'coolwarm',
+      viewAngle: 'xz',
+    });
+    await waitFor(() => {
+      expect(mocks.getVisualization).toHaveBeenCalledWith('viz-1');
+    });
+  });
+
+  it('uses backend visualization controls and screenshot helper from the viewer card', async () => {
+    const user = userEvent.setup();
+    const createObjectUrl = vi.fn(() => 'blob:viz-1');
+    const revokeObjectUrl = vi.fn();
+    const clickDownload = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => {});
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      value: createObjectUrl,
+    });
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      configurable: true,
+      value: revokeObjectUrl,
+    });
+    mockRestoredSession({ status: 'completed' });
+    mocks.listSimulationResults.mockResolvedValue({
+      items: [{
+        resultId: 'result-1',
+        jobId: 'job-1',
+        status: 'completed',
+        createdAt: '2026-05-15T00:30:00.000Z',
+      }],
+    });
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+
+    await user.click(await screen.findByTitle('시각화 열기'));
+    await waitFor(() => {
+      expect(screen.getByTitle('카메라 초기화')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByTitle('카메라 초기화'));
+    await waitFor(() => {
+      expect(mocks.updateVisualization).toHaveBeenCalledWith('viz-1', { reset: true });
+    });
+
+    await user.click(screen.getByTitle('PNG 스크린샷 다운로드'));
+    await waitFor(() => {
+    expect(mocks.downloadVisualizationScreenshot).toHaveBeenCalledWith('viz-1', { format: 'png' });
+    });
+    expect(createObjectUrl).toHaveBeenCalled();
+    expect(clickDownload).toHaveBeenCalled();
+    expect(revokeObjectUrl).toHaveBeenCalledWith('blob:viz-1');
+  });
+
+  it('shows a toast and keeps monitoring state when cancel fails from the main toolbar', async () => {
+    const user = userEvent.setup();
+    mockRestoredSession({ status: 'queued' });
+    mocks.listSimulationJobs.mockResolvedValue({
+      items: [{ ...runningJob, status: 'pending' }],
+    });
+    mocks.cancelJob.mockRejectedValue(new Error('cancel failed'));
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+
+    await user.click(await screen.findByTitle('대기 중 작업 취소'));
+
+    await waitFor(() => {
+      expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({
+        title: '잡 취소 실패',
+        variant: 'destructive',
+      }));
+    });
   });
 });

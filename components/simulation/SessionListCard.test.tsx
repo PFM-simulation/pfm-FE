@@ -7,6 +7,7 @@ import { SessionListCard } from './SessionListCard';
 import {
   deleteChatSession,
   listChatSessions,
+  updateChatSession,
   type ChatSessionSummary,
   type DeleteChatSessionResponse,
   type ListChatSessionsResponse,
@@ -16,6 +17,7 @@ import { ApiError } from '@/lib/apiClient';
 vi.mock('@/lib/api/chatSessions', () => ({
   deleteChatSession: vi.fn(),
   listChatSessions: vi.fn(),
+  updateChatSession: vi.fn(),
 }));
 
 const sessions: ChatSessionSummary[] = [
@@ -48,6 +50,12 @@ const deleteResponse: DeleteChatSessionResponse = {
   deletedResultCount: 0,
   deletedVisualizationCount: 0,
   labResultDeletions: [],
+};
+
+const renamedSession: ChatSessionSummary = {
+  ...sessions[0],
+  title: 'Renamed Session',
+  updatedAt: '2026-05-15T00:10:00.000Z',
 };
 
 function makeSessionListResponse(
@@ -88,6 +96,7 @@ describe('SessionListCard', () => {
     vi.clearAllMocks();
     mockSessionList();
     vi.mocked(deleteChatSession).mockResolvedValue(deleteResponse);
+    vi.mocked(updateChatSession).mockResolvedValue(renamedSession);
   });
 
   it('loads the first server page on initial render', async () => {
@@ -289,6 +298,174 @@ describe('SessionListCard', () => {
 
     expect(onSelect).not.toHaveBeenCalled();
     expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+  });
+
+  it('enters rename mode and cancels without calling the API', async () => {
+    const user = userEvent.setup();
+
+    renderCard();
+
+    await screen.findByText('Session A');
+    await user.click(screen.getAllByTitle('세션 이름 변경')[0]);
+
+    expect(screen.getByLabelText('Session A 세션 제목 변경')).toHaveValue('Session A');
+    expect(screen.getByTitle('제목 저장')).toBeInTheDocument();
+    expect(screen.getByTitle('제목 변경 취소')).toBeInTheDocument();
+
+    await user.click(screen.getByTitle('제목 변경 취소'));
+
+    expect(updateChatSession).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText('Session A 세션 제목 변경')).not.toBeInTheDocument();
+    expect(screen.getByText('Session A')).toBeInTheDocument();
+  });
+
+  it('blocks empty and overlong rename titles before calling the API', async () => {
+    const user = userEvent.setup();
+
+    renderCard();
+
+    await screen.findByText('Session A');
+    await user.click(screen.getAllByTitle('세션 이름 변경')[0]);
+    const input = screen.getByLabelText('Session A 세션 제목 변경');
+
+    await user.clear(input);
+    await user.click(screen.getByTitle('제목 저장'));
+
+    expect(updateChatSession).not.toHaveBeenCalled();
+    expect(screen.getByText('제목을 입력해주세요.')).toBeInTheDocument();
+
+    await user.type(input, 'x'.repeat(201));
+    await user.click(screen.getByTitle('제목 저장'));
+
+    expect(updateChatSession).not.toHaveBeenCalled();
+    expect(screen.getByText('제목은 200자 이하로 입력해주세요.')).toBeInTheDocument();
+  });
+
+  it('exits rename mode without calling the API when the title is unchanged', async () => {
+    const user = userEvent.setup();
+
+    renderCard();
+
+    await screen.findByText('Session A');
+    await user.click(screen.getAllByTitle('세션 이름 변경')[0]);
+    await user.click(screen.getByTitle('제목 저장'));
+
+    expect(updateChatSession).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText('Session A 세션 제목 변경')).not.toBeInTheDocument();
+  });
+
+  it('renames a session, reloads the list, and calls onRenamed', async () => {
+    const user = userEvent.setup();
+    const onRenamed = vi.fn();
+    vi.mocked(listChatSessions)
+      .mockResolvedValueOnce(makeSessionListResponse(sessions))
+      .mockResolvedValueOnce(makeSessionListResponse([renamedSession, sessions[1]], {
+        total: 2,
+      }));
+
+    renderCard({ onRenamed });
+
+    await screen.findByText('Session A');
+    await user.click(screen.getAllByTitle('세션 이름 변경')[0]);
+    const input = screen.getByLabelText('Session A 세션 제목 변경');
+    await user.clear(input);
+    await user.type(input, 'Renamed Session');
+    await user.click(screen.getByTitle('제목 저장'));
+
+    await waitFor(() => {
+      expect(updateChatSession).toHaveBeenCalledWith('session-a', {
+        title: 'Renamed Session',
+      });
+    });
+    await waitFor(() => {
+      expect(screen.getByText('Renamed Session')).toBeInTheDocument();
+    });
+
+    expect(listChatSessions).toHaveBeenLastCalledWith({ page: 1, size: 5 });
+    expect(onRenamed).toHaveBeenCalledWith(sessions[0], renamedSession);
+  });
+
+  it('keeps the current search when reloading after rename', async () => {
+    const user = userEvent.setup();
+    vi.mocked(listChatSessions)
+      .mockResolvedValueOnce(makeSessionListResponse(sessions))
+      .mockResolvedValueOnce(makeSessionListResponse(sessions, {
+        total: 2,
+      }))
+      .mockResolvedValueOnce(makeSessionListResponse([renamedSession], {
+        total: 1,
+      }));
+
+    renderCard();
+
+    await screen.findByText('Session A');
+    await user.type(screen.getByLabelText('세션 제목 검색'), 'Session{enter}');
+    await waitFor(() => {
+      expect(listChatSessions).toHaveBeenLastCalledWith({
+        title: 'Session',
+        page: 1,
+        size: 5,
+      });
+    });
+
+    await user.click(screen.getAllByTitle('세션 이름 변경')[0]);
+    const input = screen.getByLabelText('Session A 세션 제목 변경');
+    await user.clear(input);
+    await user.type(input, 'Renamed Session');
+    await user.click(screen.getByTitle('제목 저장'));
+
+    await waitFor(() => {
+      expect(listChatSessions).toHaveBeenLastCalledWith({
+        title: 'Session',
+        page: 1,
+        size: 5,
+      });
+    });
+  });
+
+  it('keeps edit mode and the typed title when rename fails', async () => {
+    const user = userEvent.setup();
+    vi.mocked(updateChatSession).mockRejectedValue(
+      new ApiError(422, {
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: '제목은 200자 이하로 입력해주세요.',
+        },
+      }),
+    );
+
+    renderCard();
+
+    await screen.findByText('Session A');
+    await user.click(screen.getAllByTitle('세션 이름 변경')[0]);
+    const input = screen.getByLabelText('Session A 세션 제목 변경');
+    await user.clear(input);
+    await user.type(input, 'Invalid Server Title');
+    await user.click(screen.getByTitle('제목 저장'));
+
+    expect(await screen.findByText('제목은 200자 이하로 입력해주세요.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Session A 세션 제목 변경')).toHaveValue('Invalid Server Title');
+  });
+
+  it('disables delete while a row is being renamed', async () => {
+    const user = userEvent.setup();
+    vi.mocked(updateChatSession).mockReturnValue(
+      new Promise<ChatSessionSummary>(() => {}),
+    );
+
+    renderCard();
+
+    await screen.findByText('Session A');
+    await user.click(screen.getAllByTitle('세션 이름 변경')[0]);
+    const input = screen.getByLabelText('Session A 세션 제목 변경');
+    await user.clear(input);
+    await user.type(input, 'Renamed Session');
+    await user.click(screen.getByTitle('제목 저장'));
+
+    await waitFor(() => {
+      expect(updateChatSession).toHaveBeenCalled();
+    });
+    expect(screen.getAllByTitle('세션 삭제')[0]).toBeDisabled();
   });
 
   it('keeps the session and shows an error when delete returns 409', async () => {

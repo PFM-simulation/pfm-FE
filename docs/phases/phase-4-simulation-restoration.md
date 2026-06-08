@@ -2,7 +2,7 @@
 
 ## 목적
 
-세션 복원 시 연결된 시뮬레이션의 현재 상태를 가져와 workflow 에 반영한다. 시뮬레이션이 진행 중이면 polling 을 재개하고, 이미 완료됐다면 결과를 자동 시각화한다. Phase 3 의 복원 흐름에 시뮬레이션·잡·결과 fetch 를 이어 붙인다.
+세션 복원 시 연결된 시뮬레이션의 현재 상태를 가져와 workflow 에 반영한다. 시뮬레이션이 진행 중이면 polling 을 재개하고, 이미 완료됐다면 결과 availability 를 확인해 사용자가 명시적으로 시각화를 열 수 있게 한다. Phase 3 의 복원 흐름에 시뮬레이션·잡·결과 fetch 를 이어 붙인다.
 
 ## 변경 대상 파일
 
@@ -20,7 +20,7 @@
 | `ready` | `'draft'` | 동일. `isExecutable=true` 라 사용자가 실행 트리거 가능 |
 | `queued` | `'queued'` | 잡 polling 시작 (가장 최신 잡 ID 조회) |
 | `running` | `'running'` | 잡 polling 시작 |
-| `completed` | `'completed'` | 결과 fetch + 자동 시각화 (`fetchResultsAndVisualize`) |
+| `completed` | `'completed'` | 결과 availability 확인. 새 visualization 생성은 사용자 `시각화 열기` 액션에서만 수행 |
 | `failed` | `'failed'` | 에러 표시. polling 안 함 |
 
 > 시뮬레이션은 `cancelled` 상태가 명세에 없음 (잡만 cancelled). 잡이 cancelled 면 시뮬레이션은 `failed` 또는 `ready` 로 돌아간다.
@@ -40,21 +40,19 @@ import {
 
 ### 2. 의존 함수 ref 안정화
 
-복원 useEffect 가 `startJobPolling`, `fetchResultsAndVisualize` 를 호출한다. 두 함수는 `useCallback` 으로 정의돼 있어 내부 의존성이 바뀔 때마다 새 함수 인스턴스가 만들어진다. 만약 useEffect 의존성에 그대로 넣으면 `[initialSessionId, startJobPolling, fetchResultsAndVisualize]` 가 되어 함수 재생성 시 복원이 다시 트리거됨 → race + 무한 fetch.
+복원 useEffect 가 `startJobMonitoring`, `checkVisualizationAvailability` 를 호출한다. 두 함수는 `useCallback` 으로 정의돼 있어 내부 의존성이 바뀔 때마다 새 함수 인스턴스가 만들어진다. 복원 effect 는 URL 의 `initialSessionId` 변경에 반응하고, 후속 함수는 ref 로 감싸 stale closure 와 반복 restore 를 막는다.
 
 ESLint 비활성화로 우회하는 대신, **ref 로 감싸 안정화**한다. 의존성 정직성을 유지하면서 stale closure 위험도 제거.
 
 ```ts
-// 컴포넌트 안, 두 useCallback 정의 직후
-const startJobPollingRef = useRef(startJobPolling);
-const fetchResultsAndVisualizeRef = useRef(fetchResultsAndVisualize);
+// 컴포넌트 안, useCallback 정의 직후
+const startJobMonitoringRef = useRef(startJobMonitoring);
 useEffect(() => {
-  startJobPollingRef.current = startJobPolling;
-  fetchResultsAndVisualizeRef.current = fetchResultsAndVisualize;
-}, [startJobPolling, fetchResultsAndVisualize]);
+  startJobMonitoringRef.current = startJobMonitoring;
+}, [startJobMonitoring]);
 ```
 
-복원 useEffect 안에서는 `startJobPollingRef.current(...)`, `fetchResultsAndVisualizeRef.current(...)` 로 호출. 의존성 배열에서 두 함수를 빼도 ESLint 가 경고하지 않음.
+복원 useEffect 안에서는 `startJobMonitoringRef.current(...)` 로 호출한다. 완료된 시뮬레이션은 `checkVisualizationAvailability(simulationId)`로 결과 존재 여부만 확인하고, visualization 생성은 사용자가 `시각화 열기`를 누를 때 수행한다.
 
 ### 3. 복원 useEffect 확장
 
@@ -127,7 +125,7 @@ useEffect(() => {
       if (sim.status === 'queued' || sim.status === 'running') {
         // Find latest job and resume polling
         try {
-          const { items: jobs } = await listSimulationJobs(sim.simulationId);
+          const { items: jobs } = await listSimulationJobs(sim.simulationId, { sync: false });
           if (cancelled) return;
           const activeJob = pickActiveJob(jobs);
           if (activeJob) {
@@ -136,14 +134,11 @@ useEffect(() => {
               jobId: activeJob.jobId,
               jobStatus: activeJob.status,
             }));
-            startJobPollingRef.current(activeJob.jobId, sim.simulationId);
+            startJobMonitoringRef.current(activeJob.jobId, sim.simulationId);
           }
         } catch (jobErr) {
           console.warn('[restore] failed to fetch jobs', jobErr);
         }
-      } else if (sim.status === 'completed') {
-        // Auto-visualize
-        await fetchResultsAndVisualizeRef.current(sim.simulationId);
       } else if (sim.status === 'failed') {
         setWorkflow(prev => ({
           ...prev,
@@ -152,7 +147,7 @@ useEffect(() => {
           currentStep: STATUS_LABELS.failed,
         }));
       }
-      // 'draft' / 'ready' → no further action; user edits or submits
+      // 'draft' / 'ready' / 'completed' → no further action; user edits, submits, or explicitly opens visualization
     } catch (err: any) {
       if (cancelled) return;
       const msg = err?.message || '세션을 복원하지 못했습니다.';
@@ -173,7 +168,7 @@ useEffect(() => {
 }, [initialSessionId, workflow.chatSessionId]);
 ```
 
-> 의존성 배열에서 `startJobPolling`/`fetchResultsAndVisualize` 가 빠졌고 ESLint 비활성화도 제거됨. `workflow.chatSessionId` 가 추가된 건 가드(`workflow.chatSessionId === initialSessionId`)의 정직한 의존성 표기. 같은 세션 재실행은 첫 번째 가드(`return`) 가 막아준다.
+> 복원 effect 는 URL 의 `initialSessionId` 변경에만 반응한다. 세션 전환 cleanup 중 `workflow.chatSessionId`가 바뀌어 restore 가 중복 시작되는 race 를 피하고, 필요한 후속 함수는 ref 로 최신 구현을 mirror 한다.
 
 ### 4. 헬퍼 함수 (컴포넌트 외부 또는 파일 상단)
 
@@ -213,11 +208,11 @@ function pickActiveJob(jobs: { jobId: string; status: JobStatus; submittedAt: st
 
 ### 5. 의존성 처리 요약
 
-`restore` 함수가 `startJobPolling` ([Simulation2Page.tsx:497-515](../../components/pages/Simulation2Page.tsx#L497-L515)) 과 `fetchResultsAndVisualize` ([474-494](../../components/pages/Simulation2Page.tsx#L474-L494)) 를 참조한다. 두 함수는 `useCallback` 이며 내부 의존성에 따라 재생성됨 → useEffect 의존성에 그대로 두면 무한 fetch.
+`restore` 함수가 job monitoring 시작 함수와 result availability 확인 함수를 참조한다. 두 함수는 `useCallback` 이며 내부 의존성에 따라 재생성될 수 있으므로, 복원 effect 에 직접 넣으면 세션 전환/cleanup 중 중복 restore race 가 생길 수 있다.
 
 위 §2 에서 도입한 **ref 안정화 패턴** 으로 해결:
 
-- 두 함수를 ref 에 mirror (`startJobPollingRef.current`, `fetchResultsAndVisualizeRef.current`)
+- job monitoring 시작 함수를 ref 에 mirror (`startJobMonitoringRef.current`)
 - 복원 useEffect 안에서는 ref 를 통해 호출 → 의존성 배열에 함수 자체를 안 넣어도 됨
 - ESLint 비활성화 주석 **불필요** (의존성이 정직)
 - 함수 내부 로직 변경 시 ref 가 자동 업데이트 → stale closure 위험 제거
@@ -239,8 +234,8 @@ function pickActiveJob(jobs: { jobId: string; status: JobStatus; submittedAt: st
 |---|---|
 | `linkedSimulationId` 가 있는데 `getSimulation` 이 404 | catch 분기 → 에러 표시. 메시지는 이미 표시된 상태로 남음 |
 | 시뮬 상태가 `running` 인데 `listSimulationJobs` 가 빈 배열 | polling 안 함, stage 만 `'running'` 표시. console.warn 으로 디버그 |
-| 시뮬 상태가 `completed` 인데 `fetchResultsAndVisualize` 가 결과를 못 찾음 | 기존 함수 ([Simulation2Page.tsx:483-486](../../components/pages/Simulation2Page.tsx#L483-L486)) 가 stage='completed' 로 두고 안내 표시. 그대로 동작 |
-| 시뮬 상태가 `completed` 이고 결과 시각화도 되었지만 사용자가 다른 세션으로 빠른 전환 | `cancelled` 플래그로 visualize 호출 결과는 반영 안 되지만 visualize POST 요청 자체는 서버에 도달 → 시각화 세션이 서버에 남음. **M1 (시각화 정리) 후 자연 해소.** Phase 4 에서는 알려진 한계로 둠 |
+| 시뮬 상태가 `completed` 인데 결과가 없음 | stage 는 `'completed'` 로 두고 `시각화 열기` 버튼은 비활성 상태로 안내한다. |
+| 시뮬 상태가 `completed` 이고 결과가 있음 | `visualizableResultId`와 availability 만 반영한다. `POST /results/{id}/visualizations`는 사용자 명시 액션에서만 호출한다. |
 | `parameters` 안에 명세 외 필드 있음 (라이브 검증서 확인) | 타입을 `Record<string, unknown>` 로 받았기에 그대로 저장. 기존 UI 가 알고 있는 키만 읽으므로 무해 |
 
 ## 검증 (수동)
@@ -248,21 +243,21 @@ function pickActiveJob(jobs: { jobId: string; status: JobStatus; submittedAt: st
 1. test/testtest 로그인
 2. 사이드바에서 `status: failed` 세션 클릭 → 메시지 + "이전 시뮬레이션이 실패했습니다" 표시
 3. `status: running` 세션 클릭 → 메시지 + 진행률 바 + currentStep 갱신
-4. `status: completed` 세션 클릭 → 메시지 + 시각화 자동 시작 (Trame iframe 로드)
+4. `status: completed` 세션 클릭 → 메시지 + 결과 availability 확인 + `시각화 열기` 버튼 활성화
 5. `linkedSimulationId: null` 세션 클릭 → 메시지만 표시, 빈 workflow
 6. 네트워크 탭에서 호출 순서 확인:
    - `GET /chat-sessions/{id}`
    - `GET /chat-sessions/{id}/messages`
    - (linked 있으면) `GET /simulations/{id}`
    - (running/queued 면) `GET /simulations/{id}/jobs`
-   - (completed 면) `GET /simulations/{id}/results` + `POST /results/{id}/visualizations`
+   - (completed 면) `GET /simulations/{id}/results`
 
 ## 완료 조건
 
 - [ ] 복원 useEffect 가 시뮬레이션 fetch + 상태 분기까지 처리
 - [ ] `mapSimulationStageToWorkflowStage`, `pickActiveJob` 헬퍼 추가
 - [ ] running/queued 세션 복원 시 polling 자동 재개
-- [ ] completed 세션 복원 시 결과 자동 시각화
+- [ ] completed 세션 복원 시 결과 availability 확인, 시각화 생성은 명시 액션으로만 수행
 - [ ] Edge cases (linkedSimulationId null, jobs empty, sim 404) 처리
 - [ ] 빌드/린트 통과
 - [ ] commit: `feat(simulation): restore simulation state and resume polling on session load (#H1-4)`

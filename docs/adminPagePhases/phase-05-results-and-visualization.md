@@ -106,10 +106,17 @@
   - `colormap`
   - `viewAngle`
   - `timestep`
+  - `deltaAzimuth`
+  - `deltaElevation`
+  - `zoom`
+  - `panX`
+  - `panY`
+  - `reset`
   - 값이 있는 필드만 PATCH body에 포함한다.
 - screenshot:
   - `format=png`만 사용한다.
   - `width`, `height`는 선택 입력으로 둔다.
+  - `Content-Disposition` filename이 없으면 `visualization-{visualizationId}.png`를 fallback으로 사용한다.
 - close 버튼:
   - active session 종료를 명시적으로 제공한다.
 
