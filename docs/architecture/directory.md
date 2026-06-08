@@ -14,6 +14,7 @@
 | --- | --- | --- | --- | --- |
 | `app` | directory | Next.js App Router 라우트, 레이아웃, 페이지 진입점 | Presentation / Route | `/simulation2` 진입 게이트와 `/pfm_chat/login` 로그인 페이지를 포함한다. |
 | `components` | directory | 재사용 UI 컴포넌트와 페이지 단위 client component | Presentation / UI | `components/pages/Simulation2Page.tsx`는 PFM simulation 화면 조립과 브라우저 상호작용을 담당한다. |
+| `components/pages/PFMSimulationPage.tsx` | file | legacy PFM workbench 화면 | Presentation / UI | 현재 App Router 진입점에서는 사용하지 않지만, 남아 있는 PFM backend 호출은 `lib/api/*` helper 경계를 통해 수행한다. |
 | `components/common` | directory | 앱 전역에서 재사용하는 조합형 UI 컴포넌트 | Presentation / UI | shadcn primitive보다 높은 수준의 공통 표시 컴포넌트를 둔다. |
 | `components/common/ApiErrorDetailsPanel.tsx` | file | backend error envelope details를 user/admin audience별로 표시 | Presentation / UI | `lib/api/errors.ts`의 normalized view model만 사용하며 raw details는 redaction된 값만 표시한다. |
 | `components/common/ApiErrorNotice.tsx` | file | API 오류를 Alert 형태로 표시하고 필요 시 details panel을 포함 | Presentation / UI | Simulation2 workflow, visualization action, admin mutation/query 오류 표시에서 재사용한다. |
@@ -23,7 +24,7 @@
 | `lib/api/errors.ts` | file | `ApiError`/unknown error를 화면용 normalized error model로 변환하고 details redaction 수행 | Client / View Model Utility | React 의존성 없이 code/category/validation/upstream diagnostics를 추출한다. |
 | `lib/api/errors.test.ts` | file | error normalizer의 code mapping, validation extraction, upstream diagnostics, redaction 회귀 테스트 | Test | Phase 6 error experience 계약을 보호한다. |
 | `lib/api/chatSessions.ts` | file | chat session 생성, 조회, 수정, 삭제, 메시지 송신 helper와 DTO 타입 | Client / API Adapter | UI는 chat session endpoint 문자열과 request body 직렬화를 직접 만들지 않는다. |
-| `lib/api/simulations.ts` | file | simulation 목록/상세/생성/수정/input-preview helper와 DTO 타입 | Client / API Adapter | job/result wrapper는 호환용으로 유지하고 전용 모듈 구현에 위임한다. |
+| `lib/api/simulations.ts` | file | simulation 목록/상세/생성/수정/input-preview helper와 DTO 타입 | Client / API Adapter | job/result wrapper는 호환용으로 유지하고 전용 모듈 구현에 위임한다. flat/canonical composition DTO 정규화와 PATCH warnings 보존을 담당한다. |
 | `lib/api/jobs.ts` | file | simulation job submit, 목록, 상세, 취소, 이벤트, monitor WebSocket URL helper와 job status utility | Client / API Adapter | job id와 simulation id는 helper 내부에서 path segment encoding 하고, 사용자 자동 조회 call site는 `sync=false`를 명시한다. |
 | `lib/api/results.ts` | file | simulation result 목록/상세/field/file/download helper | Client / API Adapter | result 목록/상세/field 요약에는 명세 외 query를 붙이지 않고, binary download는 `lib/api/http.ts`의 download helper를 사용한다. |
 | `lib/api/visualizations.ts` | file | visualization 생성/조회/수정/삭제, screenshot download, WebSocket URL helper | Client / API Adapter | PATCH empty body와 unload cleanup용 keepalive 요청을 UI 밖 helper로 격리한다. |
@@ -31,7 +32,7 @@
 | `components/simulation/ResultExplorerPanel.test.tsx` | file | result explorer의 상세 표시, 수동 field catalog, field file 필터, 다운로드 오류 격리 회귀 테스트 | Test | field catalog가 사용자 액션 전 자동 호출되지 않고, download 실패가 panel 전체 실패로 번지지 않음을 검증한다. |
 | `components/simulation/VisualizationControlBar.tsx` | file | backend visualization API 기반 field/colormap/timestep/camera/screenshot control UI | Presentation / UI | API 호출은 직접 수행하지 않고 `Simulation2Page` callback으로 사용자 intent만 전달한다. Advanced Trame 직접 연동과 분리된 기본 control이다. |
 | `components/simulation/VisualizationControlBar.test.tsx` | file | visualization control UI intent, validation, disabled/error 상태 회귀 테스트 | Test | control bar가 API를 직접 호출하지 않고 callback만 호출하는 presentation 경계를 고정한다. |
-| `scripts/check-pfm-api-boundaries.mjs` | file | Simulation2 page의 직접 API 호출과 resource endpoint 문자열 조립 회귀 점검 | Static Boundary Test | `npm run test:boundaries`로 실행하며 API helper 계층 우회를 막는다. |
+| `scripts/check-pfm-api-boundaries.mjs` | file | PFM page의 직접 API 호출과 resource endpoint 문자열 조립 회귀 점검 | Static Boundary Test | `npm run test:boundaries`로 실행하며 `Simulation2Page`와 legacy `PFMSimulationPage`의 API helper 계층 우회를 막는다. |
 | `api` | directory | Vercel/legacy API 함수 | API Boundary | `api/chat.js`가 legacy chat endpoint 역할을 담당한다. |
 | `docs` | directory | 프로젝트 아키텍처, API, DB, phase 명세 | Documentation | 프로젝트 명세는 이 디렉토리 아래에 유지한다. |
 | `docs/api/frontend-backend-api-map.md` | file | 프론트 API helper와 backend endpoint family 매핑, query/body/binary/WS 회귀 기준 | Documentation | backend 상세 계약을 중복하지 않고 프론트 사용 경계와 검증 명령만 기록한다. |

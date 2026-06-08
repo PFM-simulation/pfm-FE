@@ -26,6 +26,22 @@ export interface Composition {
   solvent: string;
 }
 
+export type SimulationCompositionDto = Composition | Record<string, unknown>;
+
+export interface SimulationWarning {
+  field?: string;
+  code?: string;
+  reason?: string;
+  severity?: string;
+  message?: string;
+  original?: unknown;
+  normalized?: unknown;
+  applied?: unknown;
+  from?: unknown;
+  to?: unknown;
+  [key: string]: unknown;
+}
+
 export interface SimulationSummary {
   simulationId: string;
   title: string;
@@ -42,10 +58,11 @@ export interface SimulationDetail {
   chatSessionId: string | null;
   simulationType: string | null;
   alloySystem: string | null;
-  composition: Composition | null;
+  composition: SimulationCompositionDto | null;
   parameters: Record<string, unknown>;
   isExecutable: boolean;
   missingFields: string[];
+  warnings?: SimulationWarning[];
   createdAt: string;
   updatedAt: string;
 }
@@ -82,6 +99,72 @@ export interface InputPreview {
 }
 
 export type { JobSummary, ResultSummary, SubmitSimulationJobBody, SubmitSimulationJobResponse };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function formatElementSymbol(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return '';
+  return `${trimmed.charAt(0).toUpperCase()}${trimmed.slice(1).toLowerCase()}`;
+}
+
+function getAlloySystemElements(alloySystem?: string | null): string[] {
+  if (!alloySystem) return [];
+
+  return Array.from(
+    new Set(
+      alloySystem
+        .match(/[A-Za-z]{1,2}/g)
+        ?.map(formatElementSymbol)
+        .filter(Boolean) ?? [],
+    ),
+  );
+}
+
+function inferSolventFromAlloySystem(
+  alloySystem: string | null | undefined,
+  solutes: Record<string, number>,
+): string {
+  const soluteKeys = new Set(Object.keys(solutes).map(formatElementSymbol));
+  const elements = getAlloySystemElements(alloySystem);
+
+  return elements.find(element => !soluteKeys.has(element)) ?? elements[0] ?? '';
+}
+
+export function normalizeSimulationCompositionDto(
+  composition: SimulationCompositionDto | null | undefined,
+  alloySystem?: string | null,
+): Composition | null {
+  if (!isRecord(composition)) return null;
+
+  const solutes: Record<string, number> = {};
+  const sourceSolutes = isRecord(composition.solutes)
+    ? composition.solutes
+    : composition;
+
+  Object.entries(sourceSolutes).forEach(([key, value]) => {
+    if (key === 'solvent') return;
+    if (typeof value !== 'number' || !Number.isFinite(value)) return;
+
+    const element = formatElementSymbol(key);
+    if (element) solutes[element] = value;
+  });
+
+  const explicitSolvent =
+    typeof composition.solvent === 'string'
+      ? formatElementSymbol(composition.solvent)
+      : '';
+  const solvent = explicitSolvent || inferSolventFromAlloySystem(alloySystem, solutes);
+
+  if (!solvent && Object.keys(solutes).length === 0) return null;
+
+  return {
+    solvent,
+    solutes,
+  };
+}
 
 export function listSimulations(
   params: ListSimulationsParams = {},

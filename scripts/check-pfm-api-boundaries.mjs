@@ -29,6 +29,23 @@ const checks = [
       },
     ],
   },
+  {
+    file: 'components/pages/PFMSimulationPage.tsx',
+    rules: [
+      {
+        label: 'PFMSimulationPage must not import apiRequest/authFetch directly',
+        pattern: /import\s*\{[^}]*\b(apiRequest|authFetch)\b[^}]*\}\s*from\s*['"]@\/lib\/apiClient['"]/m,
+      },
+      {
+        label: 'PFMSimulationPage must not call apiRequest/authFetch directly',
+        pattern: /\b(apiRequest|authFetch)\s*\(/m,
+      },
+      {
+        label: 'PFMSimulationPage must not use raw fetch for PFM backend calls',
+        pattern: /\bfetch\s*\(/m,
+      },
+    ],
+  },
 ];
 
 const failures = [];

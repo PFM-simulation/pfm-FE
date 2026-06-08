@@ -9,6 +9,14 @@ interface ApiErrorBody {
   };
 }
 
+interface FastApiValidationItem {
+  loc?: unknown;
+  msg?: unknown;
+  type?: unknown;
+  input?: unknown;
+  ctx?: unknown;
+}
+
 export class ApiError extends Error {
   code: string;
   status: number;
@@ -293,6 +301,10 @@ async function readErrorBody(res: Response): Promise<ApiErrorBody> {
     return parsed as ApiErrorBody;
   }
 
+  if (res.status === 422 && parsed && typeof parsed === 'object' && 'detail' in parsed) {
+    return createValidationErrorBodyFromFastApiDetail((parsed as { detail?: unknown }).detail);
+  }
+
   return {
     error: {
       code: 'UNKNOWN_ERROR',
@@ -303,6 +315,66 @@ async function readErrorBody(res: Response): Promise<ApiErrorBody> {
           : undefined,
     },
   };
+}
+
+function createValidationErrorBodyFromFastApiDetail(detail: unknown): ApiErrorBody {
+  const validationItems = Array.isArray(detail)
+    ? detail
+        .filter((item): item is FastApiValidationItem => !!item && typeof item === 'object')
+        .map(normalizeFastApiValidationItem)
+    : [];
+  const invalidFields = Array.from(new Set(
+    validationItems
+      .map(item => item.field)
+      .filter(field => field !== 'unknown'),
+  ));
+
+  return {
+    error: {
+      code: 'VALIDATION_ERROR',
+      message: '요청 입력값을 확인해 주세요.',
+      details: {
+        source: 'fastapi',
+        invalidFields,
+        validationErrors: validationItems,
+      },
+    },
+  };
+}
+
+function normalizeFastApiValidationItem(item: FastApiValidationItem) {
+  const sourceField = formatFastApiLocation(item.loc);
+  const ctx = item.ctx && typeof item.ctx === 'object'
+    ? item.ctx as Record<string, unknown>
+    : {};
+
+  return {
+    field: formatFastApiField(sourceField),
+    sourceField,
+    reason: typeof item.type === 'string' ? item.type : undefined,
+    message: typeof item.msg === 'string' ? item.msg : 'Validation failed',
+    actual: item.input,
+    minimum: ctx.ge ?? ctx.gt,
+    maximum: ctx.le ?? ctx.lt,
+  };
+}
+
+function formatFastApiLocation(loc: unknown): string {
+  if (!Array.isArray(loc)) return 'unknown';
+
+  const segments = loc
+    .map(segment => String(segment))
+    .filter(Boolean);
+
+  return segments.length > 0 ? segments.join('.') : 'unknown';
+}
+
+function formatFastApiField(sourceField: string): string {
+  const segments = sourceField
+    .split('.')
+    .filter(segment => segment && segment !== 'body' && segment !== 'query' && segment !== 'path');
+
+  return segments.length > 0 ? segments.join('.') : sourceField || 'unknown';
 }
 
 export async function apiRequest<T = any>(

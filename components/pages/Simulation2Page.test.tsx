@@ -149,6 +149,17 @@ vi.mock('@/lib/api/simulations', () => ({
   createSimulation: mocks.createSimulation,
   getSimulation: mocks.getSimulation,
   getSimulationInputPreview: mocks.getSimulationInputPreview,
+  normalizeSimulationCompositionDto: (composition: any) => {
+    if (!composition || typeof composition !== 'object' || Array.isArray(composition)) return null;
+    if (composition.solutes && typeof composition.solutes === 'object') return composition;
+
+    return {
+      solvent: 'Al',
+      solutes: Object.fromEntries(
+        Object.entries(composition).filter(([, value]) => typeof value === 'number'),
+      ),
+    };
+  },
   updateSimulation: mocks.updateSimulation,
 }));
 

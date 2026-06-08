@@ -8,6 +8,7 @@ import {
   listSimulationJobs,
   listSimulationResults,
   listSimulations,
+  normalizeSimulationCompositionDto,
   submitSimulationJob,
   updateSimulation,
 } from './simulations';
@@ -71,5 +72,20 @@ describe('simulations API', () => {
 
     expect(apiRequest).toHaveBeenNthCalledWith(1, '/api/v1/simulations/sim%201/jobs?sync=false');
     expect(apiRequest).toHaveBeenNthCalledWith(2, '/api/v1/simulations/sim%201/results');
+  });
+
+  it('normalizes canonical and flat composition DTO shapes', () => {
+    expect(normalizeSimulationCompositionDto({
+      solvent: 'al',
+      solutes: { si: 0.07 },
+    })).toEqual({
+      solvent: 'Al',
+      solutes: { Si: 0.07 },
+    });
+
+    expect(normalizeSimulationCompositionDto({ Si: 7 }, 'Al-Si')).toEqual({
+      solvent: 'Al',
+      solutes: { Si: 7 },
+    });
   });
 });

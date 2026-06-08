@@ -106,4 +106,42 @@ describe('apiClient auth flow', () => {
     });
     expect(fetchMock()).not.toHaveBeenCalled();
   });
+
+  it('normalizes FastAPI validation detail responses into API validation errors', async () => {
+    fetchMock().mockResolvedValueOnce(
+      jsonResponse(
+        {
+          detail: [
+            {
+              loc: ['body', 'parameters', 'coolingRate'],
+              msg: 'Input should be greater than or equal to 0',
+              type: 'greater_than_equal',
+              input: -10,
+              ctx: { ge: 0 },
+            },
+          ],
+        },
+        { status: 422 },
+      ),
+    );
+
+    await expect(apiRequest('/api/v1/simulations/sim-1')).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR',
+      status: 422,
+      details: {
+        source: 'fastapi',
+        invalidFields: ['parameters.coolingRate'],
+        validationErrors: [
+          {
+            field: 'parameters.coolingRate',
+            sourceField: 'body.parameters.coolingRate',
+            reason: 'greater_than_equal',
+            message: 'Input should be greater than or equal to 0',
+            actual: -10,
+            minimum: 0,
+          },
+        ],
+      },
+    });
+  });
 });
