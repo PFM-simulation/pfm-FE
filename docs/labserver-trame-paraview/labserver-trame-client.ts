@@ -560,7 +560,7 @@ function extractMessage(detail: unknown): string | null {
   return null;
 }
 
-function toQuery(params: Record<string, unknown>): string {
+function toQuery(params: ScreenshotOptions | Record<string, unknown>): string {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
     if (value !== undefined && value !== null) {

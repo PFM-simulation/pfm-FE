@@ -31,7 +31,9 @@ pids/
 *.pid.lock
 
 # --- Env files ---
-# .env.local은 git에 포함 (공개 가능한 키만 포함)
+.env.local
+.env*.local
+.env
 
 # --- Coverage ---
 coverage/
