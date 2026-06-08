@@ -1,7 +1,5 @@
 export const PFM_API_BASE_URL =
-  process.env.NEXT_PUBLIC_PFM_API_URL ||
-  process.env.NEXT_PUBLIC_PFM_LLM_URL ||
-  '';
+  getPfmApiBaseUrl();
 
 interface ApiErrorBody {
   error: {
@@ -142,7 +140,7 @@ export async function refreshAccessToken(): Promise<RefreshResponse> {
 
   refreshInFlight = (async () => {
     try {
-      const res = await fetch(`${PFM_API_BASE_URL}/api/v1/auth/refresh`, {
+      const res = await fetch(`${getRequiredPfmApiBaseUrl()}/api/v1/auth/refresh`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ refreshToken }),
@@ -185,7 +183,8 @@ export async function refreshAccessToken(): Promise<RefreshResponse> {
 
 function toApiUrl(pathOrUrl: string): string {
   if (/^https?:\/\//i.test(pathOrUrl)) return pathOrUrl;
-  return `${PFM_API_BASE_URL}${pathOrUrl}`;
+
+  return `${getRequiredPfmApiBaseUrl()}${pathOrUrl}`;
 }
 
 function toApiPath(pathOrUrl: string): string {
@@ -203,6 +202,27 @@ export function getAuthHeaders(token: string | null = readAccessToken()): Record
   return token
     ? { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }
     : { 'Content-Type': 'application/json' };
+}
+
+export function getPfmApiBaseUrl(): string {
+  return (
+    process.env.NEXT_PUBLIC_PFM_API_URL ||
+    process.env.NEXT_PUBLIC_PFM_LLM_URL ||
+    ''
+  ).replace(/\/+$/, '');
+}
+
+export function getRequiredPfmApiBaseUrl(): string {
+  const apiBaseUrl = getPfmApiBaseUrl();
+  if (apiBaseUrl) return apiBaseUrl;
+
+  throw new ApiError(500, {
+    error: {
+      code: 'CONFIGURATION_ERROR',
+      message:
+        'PFM API base URL is not configured. Set NEXT_PUBLIC_PFM_API_URL for this deployment.',
+    },
+  });
 }
 
 async function doFetch(

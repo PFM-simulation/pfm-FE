@@ -1,0 +1,286 @@
+import { ApiError } from '../apiClient';
+
+export type ApiErrorCode =
+  | 'UNAUTHORIZED'
+  | 'FORBIDDEN'
+  | 'NOT_FOUND'
+  | 'VALIDATION_ERROR'
+  | 'CONFLICT'
+  | 'UPSTREAM_LAB_ERROR'
+  | 'UPSTREAM_REQUEST_ERROR'
+  | 'AUTHENTICATED_ACCOUNT_NOT_IN_REQUEST_CONTEXT'
+  | 'UNKNOWN_ERROR'
+  | 'CONFIGURATION_ERROR';
+
+export type ApiErrorCategory =
+  | 'auth'
+  | 'permission'
+  | 'notFound'
+  | 'validation'
+  | 'conflict'
+  | 'upstream'
+  | 'unknown';
+
+export interface ApiErrorLike {
+  code: string;
+  message: string;
+  status?: number;
+  details?: Record<string, unknown>;
+}
+
+export interface ValidationErrorItem {
+  field: string;
+  sourceField?: string;
+  reason?: string;
+  message: string;
+  actual?: unknown;
+  minimum?: unknown;
+  maximum?: unknown;
+}
+
+export interface DiagnosticItem {
+  key: string;
+  label: string;
+  value: string;
+}
+
+export interface NormalizedApiError {
+  code: string;
+  status?: number;
+  message: string;
+  details: Record<string, unknown> | null;
+  category: ApiErrorCategory;
+  userTitle: string;
+  userMessage: string;
+  retryable: boolean | null;
+  invalidFields: string[];
+  validationErrors: ValidationErrorItem[];
+  diagnostics: DiagnosticItem[];
+  rawDetails: Record<string, unknown> | null;
+}
+
+const ERROR_TITLES: Record<string, string> = {
+  UNAUTHORIZED: '세션이 만료되었습니다',
+  AUTHENTICATED_ACCOUNT_NOT_IN_REQUEST_CONTEXT: '세션이 만료되었습니다',
+  FORBIDDEN: '접근 권한이 없습니다',
+  NOT_FOUND: '대상을 찾을 수 없습니다',
+  VALIDATION_ERROR: '수정이 필요한 파라미터가 있습니다',
+  CONFLICT: '현재 상태에서는 수행할 수 없습니다',
+  UPSTREAM_LAB_ERROR: '랩서버 요청에 실패했습니다',
+  UPSTREAM_REQUEST_ERROR: '결과 정보를 불러오지 못했습니다',
+  CONFIGURATION_ERROR: '환경 설정이 필요합니다',
+  UNKNOWN_ERROR: '요청을 처리하지 못했습니다',
+};
+
+const DIAGNOSTIC_LABELS: Record<string, string> = {
+  operation: 'Operation',
+  upstreamStatus: 'Upstream status',
+  upstreamErrorType: 'Upstream error type',
+  retryable: 'Retryable',
+  configuredLabServerMode: 'Lab server mode',
+  labApiKeyConfigured: 'Lab API key configured',
+  cloudflareAccessJwtConfigured: 'Cloudflare Access JWT configured',
+  cloudflareServiceTokenConfigured: 'Cloudflare service token configured',
+  browserHeaderBundleConfigured: 'Browser header bundle configured',
+  failureCategory: 'Failure category',
+  actionGuide: 'Action guide',
+  source: 'Source',
+  closeCode: 'WebSocket close code',
+};
+
+const DIAGNOSTIC_KEYS = Object.keys(DIAGNOSTIC_LABELS);
+const REDACT_KEY_PATTERN = /(token|secret|password|authorization|apikey|api_key)/i;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function asDetails(value: unknown): Record<string, unknown> | undefined {
+  return isRecord(value) ? value : undefined;
+}
+
+export function isApiErrorLike(error: unknown): error is ApiErrorLike {
+  if (error instanceof ApiError) return true;
+  if (!isRecord(error)) return false;
+  return typeof error.code === 'string' && typeof error.message === 'string';
+}
+
+function toApiErrorLike(error: unknown): ApiErrorLike {
+  if (isApiErrorLike(error)) {
+    return {
+      code: error.code,
+      message: error.message,
+      status: typeof error.status === 'number' ? error.status : undefined,
+      details: asDetails(error.details),
+    };
+  }
+
+  if (isRecord(error) && isRecord(error.error)) {
+    const envelope = error.error;
+    if (typeof envelope.code === 'string' && typeof envelope.message === 'string') {
+      return {
+        code: envelope.code,
+        message: envelope.message,
+        details: asDetails(envelope.details),
+      };
+    }
+  }
+
+  if (error instanceof Error) {
+    return {
+      code: 'UNKNOWN_ERROR',
+      message: error.message,
+    };
+  }
+
+  return {
+    code: 'UNKNOWN_ERROR',
+    message: 'Unknown error',
+  };
+}
+
+function getCategory(code: string, status?: number): ApiErrorCategory {
+  if (code === 'UNAUTHORIZED' || code === 'AUTHENTICATED_ACCOUNT_NOT_IN_REQUEST_CONTEXT' || status === 401) {
+    return 'auth';
+  }
+  if (code === 'FORBIDDEN' || status === 403) return 'permission';
+  if (code === 'NOT_FOUND' || status === 404) return 'notFound';
+  if (code === 'VALIDATION_ERROR' || status === 422) return 'validation';
+  if (code === 'CONFLICT' || status === 409) return 'conflict';
+  if (code === 'UPSTREAM_LAB_ERROR' || code === 'UPSTREAM_REQUEST_ERROR' || status === 502) return 'upstream';
+  return 'unknown';
+}
+
+function stringifyDiagnosticValue(value: unknown): string {
+  if (value === null || value === undefined || value === '') return '-';
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return String(value);
+  }
+}
+
+function extractInvalidFields(details: Record<string, unknown> | null): string[] {
+  if (!details) return [];
+  const invalidFields = details.invalidFields;
+  if (!Array.isArray(invalidFields)) return [];
+  return Array.from(new Set(
+    invalidFields
+      .filter((field): field is string => typeof field === 'string')
+      .map(field => field.trim())
+      .filter(Boolean),
+  ));
+}
+
+function extractValidationErrors(details: Record<string, unknown> | null): ValidationErrorItem[] {
+  if (!details || !Array.isArray(details.validationErrors)) return [];
+
+  return details.validationErrors
+    .filter(isRecord)
+    .map((item) => {
+      const field =
+        typeof item.field === 'string'
+          ? item.field
+          : typeof item.sourceField === 'string'
+            ? item.sourceField
+            : 'unknown';
+      const message =
+        typeof item.message === 'string'
+          ? item.message
+          : typeof item.reason === 'string'
+            ? item.reason
+            : 'Validation failed';
+
+      return {
+        field,
+        sourceField: typeof item.sourceField === 'string' ? item.sourceField : undefined,
+        reason: typeof item.reason === 'string' ? item.reason : undefined,
+        message,
+        actual: item.actual,
+        minimum: item.minimum,
+        maximum: item.maximum,
+      };
+    });
+}
+
+function extractDiagnostics(details: Record<string, unknown> | null): DiagnosticItem[] {
+  if (!details) return [];
+
+  return DIAGNOSTIC_KEYS
+    .filter(key => key in details)
+    .map(key => ({
+      key,
+      label: DIAGNOSTIC_LABELS[key] || key,
+      value: stringifyDiagnosticValue(details[key]),
+    }));
+}
+
+function getRetryable(details: Record<string, unknown> | null): boolean | null {
+  if (!details || typeof details.retryable !== 'boolean') return null;
+  return details.retryable;
+}
+
+function getUserMessage(apiError: ApiErrorLike, details: Record<string, unknown> | null): string {
+  const actionGuide = details?.actionGuide;
+  if (typeof actionGuide === 'string' && actionGuide.trim()) return actionGuide;
+  return apiError.message;
+}
+
+function redactValue(key: string, value: unknown): unknown {
+  if (REDACT_KEY_PATTERN.test(key) && typeof value !== 'boolean') {
+    return '[redacted]';
+  }
+  if (Array.isArray(value)) {
+    return value.map(item => redactValue(key, item));
+  }
+  if (isRecord(value)) {
+    return Object.fromEntries(
+      Object.entries(value).map(([childKey, childValue]) => [childKey, redactValue(childKey, childValue)]),
+    );
+  }
+  return value;
+}
+
+export function redactApiErrorDetails(
+  details: Record<string, unknown> | null | undefined,
+): Record<string, unknown> | null {
+  if (!details) return null;
+  return Object.fromEntries(
+    Object.entries(details).map(([key, value]) => [key, redactValue(key, value)]),
+  );
+}
+
+export function normalizeApiError(error: unknown): NormalizedApiError {
+  const apiError = toApiErrorLike(error);
+  const details = asDetails(apiError.details) ?? null;
+  const category = getCategory(apiError.code, apiError.status);
+  const invalidFields = extractInvalidFields(details);
+  const validationErrors = extractValidationErrors(details);
+  const retryable = getRetryable(details);
+
+  return {
+    code: apiError.code || 'UNKNOWN_ERROR',
+    status: apiError.status,
+    message: apiError.message || 'Unknown error',
+    details,
+    category,
+    userTitle: ERROR_TITLES[apiError.code] || ERROR_TITLES.UNKNOWN_ERROR,
+    userMessage: getUserMessage(apiError, details),
+    retryable,
+    invalidFields,
+    validationErrors,
+    diagnostics: extractDiagnostics(details),
+    rawDetails: redactApiErrorDetails(details),
+  };
+}
+
+export function getInvalidFields(error: unknown): string[] {
+  return normalizeApiError(error).invalidFields;
+}
+
+export function formatApiError(error: unknown): string {
+  const normalized = normalizeApiError(error);
+  return `${normalized.code}: ${normalized.message}`;
+}

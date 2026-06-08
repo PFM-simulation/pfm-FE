@@ -32,6 +32,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
   DialogContent,
@@ -60,7 +61,9 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
+import { ApiErrorDetailsPanel } from '@/components/common/ApiErrorDetailsPanel';
 import { ApiError } from '@/lib/apiClient';
+import { formatApiError } from '@/lib/api/errors';
 import {
   AccountRequestStatus,
   AdminAccountRequest,
@@ -78,6 +81,7 @@ import {
   ResultFileSummary,
   ResultSummary,
   SimulationStatus,
+  UpdateVisualizationBody,
   UserRole,
   UserStatus,
   buildAdminQueryKeys,
@@ -140,8 +144,13 @@ interface VisualizationCreateFormState {
 interface VisualizationControlFormState {
   field: string;
   colormap: string;
-  viewAngle: string;
   timestep: string;
+  deltaAzimuth: string;
+  deltaElevation: string;
+  zoom: string;
+  panX: string;
+  panY: string;
+  reset: boolean;
 }
 
 interface ScreenshotFormState {
@@ -184,8 +193,13 @@ const DEFAULT_VISUALIZATION_CREATE_FORM: VisualizationCreateFormState = {
 const DEFAULT_VISUALIZATION_CONTROL_FORM: VisualizationControlFormState = {
   field: '',
   colormap: '',
-  viewAngle: '',
   timestep: '',
+  deltaAzimuth: '',
+  deltaElevation: '',
+  zoom: '',
+  panX: '',
+  panY: '',
+  reset: false,
 };
 const DEFAULT_SCREENSHOT_FORM: ScreenshotFormState = {
   width: '',
@@ -230,115 +244,14 @@ function isApiError(error: unknown): error is ApiError {
 }
 
 function formatError(error: unknown) {
-  if (isApiError(error)) {
-    return `${error.code}: ${error.message}`;
-  }
-  if (error instanceof Error) return error.message;
-  return 'Unknown error';
-}
-
-function getErrorDetails(error: unknown) {
-  if (!isApiError(error) || !error.details || Object.keys(error.details).length === 0) {
-    return null;
-  }
-  return error.details;
-}
-
-function formatDiagnosticValue(value: unknown) {
-  if (value === null || value === undefined || value === '') return '-';
-  if (typeof value === 'object') return JSON.stringify(value);
-  return String(value);
-}
-
-function ErrorDetailsPanel({ details }: { details: Record<string, unknown> }) {
-  const upstreamKeys = [
-    'operation',
-    'upstreamStatus',
-    'retryable',
-    'configuredLabServerMode',
-    'failureCategory',
-    'actionGuide',
-    'source',
-    'upstreamErrorType',
-  ];
-  const visibleUpstreamKeys = upstreamKeys.filter((key) => key in details);
-  const invalidFields = Array.isArray(details.invalidFields)
-    ? details.invalidFields.filter((field): field is string => typeof field === 'string')
-    : [];
-  const validationErrors = Array.isArray(details.validationErrors)
-    ? details.validationErrors.filter((item): item is Record<string, unknown> => (
-      !!item && typeof item === 'object'
-    ))
-    : [];
-
-  return (
-    <div className="space-y-3 rounded-md border bg-background/70 p-3">
-      {visibleUpstreamKeys.length > 0 && (
-        <div className="grid gap-2 sm:grid-cols-2">
-          {visibleUpstreamKeys.map((key) => (
-            <div key={key} className="min-w-0">
-              <p className="text-[11px] font-medium uppercase text-muted-foreground">{key}</p>
-              <p className="break-words font-mono text-xs">{formatDiagnosticValue(details[key])}</p>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {invalidFields.length > 0 && (
-        <div className="space-y-1">
-          <p className="text-[11px] font-medium uppercase text-muted-foreground">invalidFields</p>
-          <div className="flex flex-wrap gap-1">
-            {invalidFields.map((field) => (
-              <Badge key={field} variant="outline">{field}</Badge>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {validationErrors.length > 0 && (
-        <div className="space-y-2">
-          <p className="text-[11px] font-medium uppercase text-muted-foreground">validationErrors</p>
-          <div className="max-h-48 space-y-2 overflow-auto">
-            {validationErrors.map((error, index) => (
-              <div key={`${formatDiagnosticValue(error.field)}-${index}`} className="rounded-md border p-2">
-                <p className="font-mono text-xs font-medium">
-                  {formatDiagnosticValue(error.field || error.sourceField)}
-                </p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {formatDiagnosticValue(error.reason)} - {formatDiagnosticValue(error.message)}
-                </p>
-                <p className="mt-1 break-words font-mono text-[11px] text-muted-foreground">
-                  actual={formatDiagnosticValue(error.actual)}
-                  {' '}
-                  min={formatDiagnosticValue(error.minimum)}
-                  {' '}
-                  max={formatDiagnosticValue(error.maximum)}
-                </p>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      <details>
-        <summary className="cursor-pointer text-xs font-medium text-muted-foreground">
-          Raw details
-        </summary>
-        <pre className="mt-2 max-h-48 overflow-auto rounded-md bg-muted p-2 text-xs">
-          {JSON.stringify(details, null, 2)}
-        </pre>
-      </details>
-    </div>
-  );
+  return formatApiError(error);
 }
 
 function AdminErrorDescription({ error }: { error: unknown }) {
-  const details = getErrorDetails(error);
-
   return (
     <AlertDescription className="space-y-2">
       <p>{formatError(error)}</p>
-      {details ? <ErrorDetailsPanel details={details} /> : null}
+      <ApiErrorDetailsPanel error={error} audience="admin" showRawDetails />
     </AlertDescription>
   );
 }
@@ -401,6 +314,12 @@ function parseOptionalInteger(value: string) {
   if (!value.trim()) return undefined;
   const parsed = Number(value);
   return Number.isFinite(parsed) ? Math.trunc(parsed) : undefined;
+}
+
+function parseOptionalNumber(value: string) {
+  if (!value.trim()) return undefined;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
 }
 
 function clampPageSize(value: string) {
@@ -891,12 +810,7 @@ export function AdminPage3() {
       body,
     }: {
       visualizationId: string;
-      body: {
-        field?: string;
-        colormap?: string;
-        viewAngle?: string;
-        timestep?: number;
-      };
+      body: UpdateVisualizationBody;
     }) => updateVisualization(visualizationId, body),
     onSuccess: async (_data, variables) => {
       toast({ title: 'Visualization updated' });
@@ -2773,7 +2687,7 @@ export function AdminPage3() {
                                           </div>
                                         )}
 
-                                        <div className="grid gap-3 md:grid-cols-4">
+                                        <div className="grid gap-3 md:grid-cols-3">
                                           <div className="space-y-2">
                                             <Label>Field</Label>
                                             <Input
@@ -2797,17 +2711,6 @@ export function AdminPage3() {
                                             />
                                           </div>
                                           <div className="space-y-2">
-                                            <Label>View Angle</Label>
-                                            <Input
-                                              value={visualizationControlForm.viewAngle}
-                                              onChange={(event) => setVisualizationControlForm({
-                                                ...visualizationControlForm,
-                                                viewAngle: event.target.value,
-                                              })}
-                                              placeholder="unchanged"
-                                            />
-                                          </div>
-                                          <div className="space-y-2">
                                             <Label>Timestep</Label>
                                             <Input
                                               value={visualizationControlForm.timestep}
@@ -2819,16 +2722,94 @@ export function AdminPage3() {
                                             />
                                           </div>
                                         </div>
+                                        <div className="grid gap-3 md:grid-cols-3 lg:grid-cols-6">
+                                          <div className="space-y-2">
+                                            <Label>Delta Azimuth</Label>
+                                            <Input
+                                              value={visualizationControlForm.deltaAzimuth}
+                                              onChange={(event) => setVisualizationControlForm({
+                                                ...visualizationControlForm,
+                                                deltaAzimuth: event.target.value,
+                                              })}
+                                              placeholder="unchanged"
+                                            />
+                                          </div>
+                                          <div className="space-y-2">
+                                            <Label>Delta Elevation</Label>
+                                            <Input
+                                              value={visualizationControlForm.deltaElevation}
+                                              onChange={(event) => setVisualizationControlForm({
+                                                ...visualizationControlForm,
+                                                deltaElevation: event.target.value,
+                                              })}
+                                              placeholder="unchanged"
+                                            />
+                                          </div>
+                                          <div className="space-y-2">
+                                            <Label>Zoom</Label>
+                                            <Input
+                                              value={visualizationControlForm.zoom}
+                                              onChange={(event) => setVisualizationControlForm({
+                                                ...visualizationControlForm,
+                                                zoom: event.target.value,
+                                              })}
+                                              placeholder="unchanged"
+                                            />
+                                          </div>
+                                          <div className="space-y-2">
+                                            <Label>Pan X</Label>
+                                            <Input
+                                              value={visualizationControlForm.panX}
+                                              onChange={(event) => setVisualizationControlForm({
+                                                ...visualizationControlForm,
+                                                panX: event.target.value,
+                                              })}
+                                              placeholder="unchanged"
+                                            />
+                                          </div>
+                                          <div className="space-y-2">
+                                            <Label>Pan Y</Label>
+                                            <Input
+                                              value={visualizationControlForm.panY}
+                                              onChange={(event) => setVisualizationControlForm({
+                                                ...visualizationControlForm,
+                                                panY: event.target.value,
+                                              })}
+                                              placeholder="unchanged"
+                                            />
+                                          </div>
+                                          <div className="flex items-end gap-2 pb-2">
+                                            <Checkbox
+                                              id="visualization-reset-camera"
+                                              checked={visualizationControlForm.reset}
+                                              onCheckedChange={(checked) => setVisualizationControlForm({
+                                                ...visualizationControlForm,
+                                                reset: checked === true,
+                                              })}
+                                            />
+                                            <Label htmlFor="visualization-reset-camera">Reset Camera</Label>
+                                          </div>
+                                        </div>
                                         <Button
                                           variant="outline"
                                           disabled={updateVisualizationMutation.isPending}
                                           onClick={() => {
                                             const timestep = parseOptionalInteger(visualizationControlForm.timestep);
-                                            const body = {
+                                            const deltaAzimuth = parseOptionalNumber(visualizationControlForm.deltaAzimuth);
+                                            const deltaElevation = parseOptionalNumber(visualizationControlForm.deltaElevation);
+                                            const zoom = parseOptionalNumber(visualizationControlForm.zoom);
+                                            const panX = parseOptionalNumber(visualizationControlForm.panX);
+                                            const panY = parseOptionalNumber(visualizationControlForm.panY);
+                                            const body: UpdateVisualizationBody = {
                                               ...(visualizationControlForm.field.trim() ? { field: visualizationControlForm.field.trim() } : {}),
                                               ...(visualizationControlForm.colormap.trim() ? { colormap: visualizationControlForm.colormap.trim() } : {}),
-                                              ...(visualizationControlForm.viewAngle.trim() ? { viewAngle: visualizationControlForm.viewAngle.trim() } : {}),
                                               ...(timestep !== undefined ? { timestep } : {}),
+                                              ...(deltaAzimuth !== undefined ? { deltaAzimuth } : {}),
+                                              ...(deltaElevation !== undefined ? { deltaElevation } : {}),
+                                              ...(zoom !== undefined ? { zoom } : {}),
+                                              ...(panX !== undefined ? { panX } : {}),
+                                              ...(panY !== undefined ? { panY } : {}),
+                                              ...(visualizationControlForm.reset ? { reset: true } : {}),
                                             };
                                             if (Object.keys(body).length === 0) {
                                               toast({
