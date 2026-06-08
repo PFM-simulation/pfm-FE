@@ -35,13 +35,14 @@ npm run test:boundaries
 - binary download는 `downloadBinary`를 사용해 filename/content type/error envelope을 보존한다.
 - WebSocket은 backend proxy URL helper를 사용한다.
 - error details는 UI에서 직접 파싱하지 않고 `normalizeApiError`와 `ApiErrorNotice`/`ApiErrorDetailsPanel`로 표시한다.
+- FastAPI 기본 422 `{ detail: [...] }` 응답은 `lib/apiClient.ts`에서 `VALIDATION_ERROR` envelope로 변환해 `invalidFields`와 `validationErrors`를 보존한다.
 
 ## Resource Helper Map
 
 | Frontend helper | Backend endpoint family | Query/body policy | Test |
 | --- | --- | --- | --- |
 | `lib/api/chatSessions.ts` | `/api/v1/chat-sessions` | title/status/page/size query와 message DTO를 helper에서 만든다. | `lib/api/chatSessions.test.ts` |
-| `lib/api/simulations.ts` | `/api/v1/simulations` | simulation create/update/input-preview DTO를 helper에서 만든다. job/result wrapper는 호환용이며 전용 helper에 위임한다. | `lib/api/simulations.test.ts` |
+| `lib/api/simulations.ts` | `/api/v1/simulations` | simulation create/update/input-preview DTO를 helper에서 만든다. job/result wrapper는 호환용이며 전용 helper에 위임한다. `composition`은 backend canonical `{ solvent, solutes }`와 flat element map 모두를 normalized UI composition으로 변환할 수 있고, PATCH 응답 `warnings`를 DTO에 보존한다. | `lib/api/simulations.test.ts` |
 | `lib/api/jobs.ts` | `/api/v1/simulations/{simulationId}/jobs`, `/api/v1/jobs/{jobId}` | 자동 polling/list/detail/events 호출은 `{ sync: false }`를 명시한다. submit body에는 `autoVisualization`을 명시한다. | `lib/api/jobs.test.ts`, `components/pages/Simulation2Page.test.tsx` |
 | `lib/api/results.ts` | `/api/v1/simulations/{simulationId}/results`, `/api/v1/results/{resultId}` | result list/detail/fields에는 명세 외 `sync` query를 붙이지 않는다. field catalog는 사용자 액션 전 자동 호출하지 않고, field file list에서 `timestep`이 있으면 range query를 생략한다. | `lib/api/results.test.ts`, `components/simulation/JobResultListCard.test.tsx`, `components/simulation/ResultExplorerPanel.test.tsx` |
 | `lib/api/visualizations.ts` | `/api/v1/results/{resultId}/visualizations`, `/api/v1/visualizations/{visualizationId}` | create body는 `field`, `colormap`, `viewAngle`만 보낸다. PATCH는 빈 값 제거 후 non-empty body만 호출한다. screenshot은 PNG binary helper를 사용한다. | `lib/api/visualizations.test.ts`, `components/simulation/VisualizationControlBar.test.tsx`, `components/pages/Simulation2Page.test.tsx` |
@@ -72,3 +73,4 @@ Phase 7에서 고정하는 주요 회귀:
 - job polling은 cache-only 성격의 `sync=false`를 유지한다.
 - result/visualization 계열에는 job 전용 `sync` query를 붙이지 않는다.
 - UI에서 raw `/api/v1` resource endpoint를 조립하지 않는다.
+- `components/pages/PFMSimulationPage.tsx` legacy workbench도 PFM backend 호출은 `lib/api/*` helper를 사용한다. 화면에 endpoint 문자열을 안내 목적으로 표시할 수는 있지만 raw `fetch`/`apiRequest`로 호출하지 않는다.

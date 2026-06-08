@@ -39,7 +39,9 @@ import {
   createSimulation,
   getSimulation,
   getSimulationInputPreview,
+  normalizeSimulationCompositionDto,
   updateSimulation,
+  type Composition,
   type SimulationSummary,
 } from '@/lib/api/simulations';
 import {
@@ -121,11 +123,6 @@ interface JobEvent {
   type: string;
   message: string;
   createdAt: string;
-}
-
-interface Composition {
-  solutes: Record<string, number>;
-  solvent: string;
 }
 
 interface SimulationWarning {
@@ -228,22 +225,11 @@ function normalizeAlloySystem(value: string | null | undefined): string | null {
   return value.replace(/\b[A-Za-z]{1,2}\b/g, match => formatElementSymbol(match));
 }
 
-function normalizeComposition(composition: Composition | null | undefined): Composition | null {
-  if (!composition) return null;
-
-  const solutes = Object.entries(composition.solutes || {}).reduce<Record<string, number>>(
-    (acc, [element, weight]) => {
-      const symbol = formatElementSymbol(element);
-      if (symbol) acc[symbol] = weight;
-      return acc;
-    },
-    {},
-  );
-
-  return {
-    solvent: formatElementSymbol(composition.solvent || ''),
-    solutes,
-  };
+function normalizeComposition(
+  composition: Composition | Record<string, unknown> | null | undefined,
+  alloySystem?: string | null,
+): Composition | null {
+  return normalizeSimulationCompositionDto(composition, alloySystem);
 }
 
 function isManualParameterValue(value: unknown): value is ManualParameterValue {
@@ -924,7 +910,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
           trameSessionId: null,
           simulationType: sim.simulationType,
           alloySystem: normalizeAlloySystem(sim.alloySystem),
-          composition: normalizeComposition(sim.composition),
+          composition: normalizeComposition(sim.composition, sim.alloySystem),
           parameters: (sim.parameters as Record<string, unknown>) || {},
           isExecutable: sim.isExecutable,
           missingFields: sim.missingFields || [],
@@ -2187,7 +2173,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
           simulationStatus: simDetail.status,
           simulationType: simDetail.simulationType,
           alloySystem: normalizeAlloySystem(simDetail.alloySystem),
-          composition: normalizeComposition(simDetail.composition),
+          composition: normalizeComposition(simDetail.composition, simDetail.alloySystem),
           parameters: simDetail.parameters || {},
           isExecutable: simDetail.isExecutable,
           missingFields: simDetail.missingFields || [],
@@ -2241,7 +2227,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
       visualizationAvailability: 'unavailable',
       simulationType: simDetail.simulationType,
       alloySystem: normalizeAlloySystem(simDetail.alloySystem),
-      composition: normalizeComposition(simDetail.composition),
+      composition: normalizeComposition(simDetail.composition, simDetail.alloySystem),
       parameters: simDetail.parameters || {},
       isExecutable: simDetail.isExecutable,
       missingFields: simDetail.missingFields || [],
@@ -2280,7 +2266,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
         simulationStatus: simDetail.status,
         simulationType: simDetail.simulationType,
         alloySystem: normalizeAlloySystem(simDetail.alloySystem),
-        composition: normalizeComposition(simDetail.composition),
+        composition: normalizeComposition(simDetail.composition, simDetail.alloySystem),
         parameters: simDetail.parameters || {},
         isExecutable: simDetail.isExecutable,
         missingFields: simDetail.missingFields || [],

@@ -20,6 +20,7 @@
 - `ResultExplorerPanel`은 field catalog를 패널 진입마다 자동 호출하지 않는다. 사용자가 카탈로그 로드 또는 field/file 조회 액션을 수행할 때만 고비용 field/file API를 호출한다.
 - `VisualizationControlBar`는 backend visualization control의 표시와 사용자 intent 전달만 담당한다. `PATCH /visualizations/{id}`, screenshot download, metadata sync 호출은 `Simulation2Page`가 공용 `lib/api/visualizations.ts` helper를 통해 수행한다.
 - `AdvancedTramePanel`은 Lab Server Gateway 직결 고급 기능으로 유지한다. 기본 viewer control과 같은 상태/버튼으로 섞지 않고, 직접 Lab 연동은 `lib/api/labserverTrameClient.ts` adapter 뒤에 둔다.
+- `PFMSimulationPage`는 legacy workbench로 남아 있지만 PFM backend 호출은 `lib/api/chatSessions.ts`, `jobs.ts`, `results.ts` helper 뒤에 둔다. 자체 `fetch`/`apiRequest` 구현을 두지 않는다.
 
 ## 회귀 테스트 경계
 - API helper contract는 `lib/api/*.test.ts`에서 path/query/body/binary/WebSocket URL 단위로 검증한다.

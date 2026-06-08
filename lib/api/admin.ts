@@ -151,6 +151,22 @@ export interface Composition {
   solvent: string;
 }
 
+export type SimulationCompositionDto = Composition | Record<string, unknown>;
+
+export interface SimulationWarning {
+  field?: string;
+  code?: string;
+  reason?: string;
+  severity?: string;
+  message?: string;
+  original?: unknown;
+  normalized?: unknown;
+  applied?: unknown;
+  from?: unknown;
+  to?: unknown;
+  [key: string]: unknown;
+}
+
 export interface SimulationDetail {
   simulationId: string;
   title: string;
@@ -158,10 +174,11 @@ export interface SimulationDetail {
   chatSessionId: string | null;
   simulationType: string | null;
   alloySystem: string | null;
-  composition: Composition | Record<string, unknown> | null;
+  composition: SimulationCompositionDto | null;
   parameters: Record<string, unknown>;
   isExecutable: boolean;
   missingFields: string[];
+  warnings?: SimulationWarning[];
   createdAt: string;
   updatedAt: string;
 }

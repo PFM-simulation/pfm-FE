@@ -30,7 +30,17 @@ import {
   Terminal,
   CircleDot,
 } from 'lucide-react';
-import { ApiError } from '@/lib/apiClient';
+import {
+  createChatSession as createChatSessionApi,
+  sendChatSessionMessage,
+} from '@/lib/api/chatSessions';
+import {
+  cancelJob as cancelJobApi,
+  getJob,
+  submitSimulationJob as submitSimulationJobApi,
+  type JobStatus,
+} from '@/lib/api/jobs';
+import { listSimulationResults } from '@/lib/api/results';
 
 // ============================================
 // TYPES & INTERFACES
@@ -78,19 +88,9 @@ interface ParsedResponse {
   config: any;
 }
 
-type JobStatus = 'submitted' | 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
-
 // ============================================
 // CONSTANTS
 // ============================================
-
-const API_URL = process.env.NEXT_PUBLIC_PFM_LLM_URL!;
-function getAuthHeaders(): Record<string, string> {
-  const token = typeof window !== 'undefined' ? sessionStorage.getItem('access_token') : null;
-  return token
-    ? { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }
-    : { 'Content-Type': 'application/json' };
-}
 
 const DEFAULT_PARAMS: SimulationParams = {
   alloyBase: 'AL',
@@ -238,60 +238,18 @@ function formatScientific(value: number) {
 // API FUNCTIONS (new spec)
 // ============================================
 
-async function apiRequest<T = any>(path: string, options: RequestInit = {}): Promise<T> {
-  const res = await fetch(`${API_URL}${path}`, {
-    ...options,
-    headers: { ...getAuthHeaders(), ...(options.headers || {}) },
-  });
-  if (!res.ok) {
-    const text = await res.text().catch(() => '');
-    let parsed: any = null;
-    try {
-      parsed = text ? JSON.parse(text) : null;
-    } catch {
-      parsed = null;
-    }
-    const body = parsed && typeof parsed === 'object' && parsed.error
-      ? parsed
-      : {
-          error: {
-            code: 'UNKNOWN_ERROR',
-            message: text || `API failed: ${res.status}`,
-            details: parsed && typeof parsed === 'object' ? parsed : undefined,
-          },
-        };
-    throw new ApiError(res.status, body);
-  }
-  const contentType = res.headers.get('content-type') || '';
-  if (contentType.includes('application/json')) return res.json();
-  return undefined as unknown as T;
-}
-
-// POST /api/v1/chat-sessions — create chat session
 async function createChatSession(title: string) {
-  return apiRequest('/api/v1/chat-sessions', {
-    method: 'POST',
-    body: JSON.stringify({ title }),
-  });
+  return createChatSessionApi({ title });
 }
 
-// POST /api/v1/chat-sessions/{sessionId}/messages — send message + get LLM response
 async function sendChatMessage(sessionId: string, content: string) {
-  return apiRequest(`/api/v1/chat-sessions/${sessionId}/messages`, {
-    method: 'POST',
-    body: JSON.stringify({ content }),
-  });
+  return sendChatSessionMessage(sessionId, { content });
 }
 
-// POST /api/v1/simulations/{simulationId}/jobs — submit job
 async function submitSimulationJob(simulationId: string) {
-  return apiRequest(`/api/v1/simulations/${simulationId}/jobs`, {
-    method: 'POST',
-    body: JSON.stringify({ autoVisualization: false }),
-  });
+  return submitSimulationJobApi(simulationId, { autoVisualization: false });
 }
 
-// GET /api/v1/jobs/{jobId} — poll job status
 async function getJobStatus(jobId: string): Promise<{
   jobId: string;
   simulationId: string;
@@ -300,12 +258,11 @@ async function getJobStatus(jobId: string): Promise<{
   currentStep: string | null;
   errorMessage: string | null;
 }> {
-  return apiRequest(`/api/v1/jobs/${jobId}`);
+  return getJob(jobId, { sync: false });
 }
 
-// POST /api/v1/jobs/{jobId}/cancel — cancel job
 async function cancelJob(jobId: string) {
-  return apiRequest(`/api/v1/jobs/${jobId}/cancel`, { method: 'POST' });
+  return cancelJobApi(jobId);
 }
 
 // ============================================
@@ -523,9 +480,7 @@ export default function PFMSimulationPage() {
           // 잡이 still running이어도 결과(simulation_results)가 completed이면 즉시 완료로 마킹.
           if (!resultCompletionMarkedRef.current && simId) {
             try {
-              const resultsData = await apiRequest<{ items: { resultId: string; status: string }[] }>(
-                `/api/v1/simulations/${simId}/results`,
-              );
+              const resultsData = await listSimulationResults(simId);
               if (resultsData.items?.some(r => r.status === 'completed')) {
                 resultCompletionMarkedRef.current = true;
                 setSimulationStatus('completed');
