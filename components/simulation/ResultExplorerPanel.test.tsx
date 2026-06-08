@@ -253,6 +253,8 @@ describe('ResultExplorerPanel', () => {
     await waitFor(() => {
       expect(downloadResultFile).toHaveBeenCalledWith('result-1', 'field-file-1', 'temperature_0005.vti');
     });
+    expect(screen.getByText('필드 파일 다운로드 실패')).toBeInTheDocument();
+    expect(screen.queryByText('기본 파일 다운로드 실패')).not.toBeInTheDocument();
     expect(screen.getByText('temperature_0005.vti')).toBeInTheDocument();
     expect(screen.getByText('Result Explorer')).toBeInTheDocument();
   });

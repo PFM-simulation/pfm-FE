@@ -288,7 +288,8 @@ export function ResultExplorerPanel({
   const [fieldFilesError, setFieldFilesError] = useState<unknown | null>(null);
   const [filters, setFilters] = useState<FieldFileFilters>(DEFAULT_FIELD_FILE_FILTERS);
   const [downloadingFileId, setDownloadingFileId] = useState<string | null>(null);
-  const [downloadError, setDownloadError] = useState<unknown | null>(null);
+  const [basicDownloadError, setBasicDownloadError] = useState<unknown | null>(null);
+  const [fieldDownloadError, setFieldDownloadError] = useState<unknown | null>(null);
 
   const resultSummary = makeResultSummary(resultId ?? '', detail, initialResult);
   const resultStatusMeta = resultSummary ? RESULT_STATUS_META[resultSummary.status] : null;
@@ -334,7 +335,8 @@ export function ResultExplorerPanel({
     setFieldFiles(null);
     setFieldFilesError(null);
     setFilters(DEFAULT_FIELD_FILE_FILTERS);
-    setDownloadError(null);
+    setBasicDownloadError(null);
+    setFieldDownloadError(null);
     if (!resultId) {
       setPreferredField(null);
       return;
@@ -416,15 +418,26 @@ export function ResultExplorerPanel({
     void loadFieldFiles(field);
   }, [loadFieldFiles, setPreferredField]);
 
-  const downloadFile = useCallback(async (file: { fileId: string; name?: string }) => {
+  const downloadFile = useCallback(async (
+    file: { fileId: string; name?: string },
+    scope: 'basic' | 'field',
+  ) => {
     if (!resultId || !file.fileId) return;
     setDownloadingFileId(file.fileId);
-    setDownloadError(null);
+    if (scope === 'basic') {
+      setBasicDownloadError(null);
+    } else {
+      setFieldDownloadError(null);
+    }
     try {
       const download = await downloadResultFile(resultId, file.fileId, file.name || file.fileId);
       saveBlobDownload(download.blob, download.filename);
     } catch (err) {
-      setDownloadError(err);
+      if (scope === 'basic') {
+        setBasicDownloadError(err);
+      } else {
+        setFieldDownloadError(err);
+      }
     } finally {
       setDownloadingFileId(null);
     }
@@ -544,12 +557,12 @@ export function ResultExplorerPanel({
                   key={file.fileId}
                   file={file}
                   downloading={downloadingFileId === file.fileId}
-                  onDownload={() => void downloadFile(file)}
+                  onDownload={() => void downloadFile(file, 'basic')}
                 />
               ))}
             </div>
           )}
-          {downloadError && <ApiErrorNotice error={downloadError} compact />}
+          {basicDownloadError && <ApiErrorNotice error={basicDownloadError} title="기본 파일 다운로드 실패" compact />}
         </section>
 
         <div className="grid gap-3 lg:grid-cols-2">
@@ -665,6 +678,7 @@ export function ResultExplorerPanel({
           </div>
 
           {fieldFilesError && <ApiErrorNotice error={fieldFilesError} compact />}
+          {fieldDownloadError && <ApiErrorNotice error={fieldDownloadError} title="필드 파일 다운로드 실패" compact />}
 
           {fieldFiles && (
             <div className="space-y-2">
@@ -684,7 +698,7 @@ export function ResultExplorerPanel({
                       key={file.fileId}
                       file={file}
                       downloading={downloadingFileId === file.fileId}
-                      onDownload={() => void downloadFile(file)}
+                      onDownload={() => void downloadFile(file, 'field')}
                     />
                   ))}
                 </div>

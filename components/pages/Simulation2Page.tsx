@@ -1414,9 +1414,15 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
     return () => {
       if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
       if (jobMonitorReconnectTimerRef.current) clearTimeout(jobMonitorReconnectTimerRef.current);
-      if (jobMonitorWsRef.current) jobMonitorWsRef.current.close();
+      if (jobMonitorWsRef.current) {
+        jobMonitorManualCloseRef.current = true;
+        jobMonitorWsRef.current.close();
+      }
       if (visualizationWsReconnectTimerRef.current) clearTimeout(visualizationWsReconnectTimerRef.current);
-      if (visualizationWsRef.current) visualizationWsRef.current.close();
+      if (visualizationWsRef.current) {
+        visualizationWsManualCloseRef.current = true;
+        visualizationWsRef.current.close();
+      }
       if (vizSyncIntervalRef.current) clearInterval(vizSyncIntervalRef.current);
       // 언마운트 시점 (라우트 이동 등) 에도 viz 세션 종료 시도.
       // beforeunload 와 cleanupActiveResources 에서 못 잡은 경로를 보완한다.
@@ -1743,9 +1749,8 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
       };
 
       ws.onclose = (event) => {
-        if (jobMonitorWsRef.current === ws) {
-          jobMonitorWsRef.current = null;
-        }
+        if (jobMonitorWsRef.current !== ws) return;
+        jobMonitorWsRef.current = null;
         jobMonitorJobIdRef.current = null;
 
         if (jobMonitorManualCloseRef.current) {
@@ -1776,6 +1781,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
       };
 
       ws.onerror = () => {
+        if (jobMonitorWsRef.current !== ws) return;
         if (isActiveJobStatus(workflowJobStatusRef.current)) {
           startJobPollingFallback(jobId, simulationId);
         }
@@ -1894,6 +1900,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
       };
 
       ws.onclose = (ev) => {
+        if (visualizationWsRef.current !== ws) return;
         visualizationWsRef.current = null;
         if (visualizationWsManualCloseRef.current) {
           visualizationWsManualCloseRef.current = false;
@@ -1923,6 +1930,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
         }, delay);
       };
       ws.onerror = () => {
+        if (visualizationWsRef.current !== ws) return;
         console.warn('[PFM] Visualization WebSocket failed');
       };
     } catch {

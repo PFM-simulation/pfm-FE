@@ -510,6 +510,36 @@ describe('Simulation2Page chat input', () => {
     vi.useRealTimers();
   });
 
+  it('does not start polling when unmount manually closes the active job monitor websocket', async () => {
+    mockRestoredSession({ status: 'running' });
+    mocks.listSimulationJobs.mockResolvedValue({ items: [runningJob] });
+
+    const { unmount } = render(<Simulation2Page initialSessionId="session-1" />);
+
+    await waitFor(() => {
+      expect(websocketInstances).toHaveLength(1);
+    });
+    websocketInstances[0].open();
+    await waitFor(() => {
+      expect(mocks.getJob).toHaveBeenCalledWith('job-1', { sync: false });
+      expect(mocks.listJobEvents).toHaveBeenCalledWith('job-1', { sync: false });
+    });
+    mocks.getJob.mockClear();
+    mocks.listJobEvents.mockClear();
+
+    vi.useFakeTimers();
+    unmount();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000);
+    });
+
+    expect(mocks.getJob).not.toHaveBeenCalled();
+    expect(mocks.listJobEvents).not.toHaveBeenCalled();
+
+    vi.useRealTimers();
+  });
+
   it('allows pending jobs to be cancelled from the main action toolbar', async () => {
     const user = userEvent.setup();
     mockRestoredSession({ status: 'queued' });
