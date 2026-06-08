@@ -36,6 +36,8 @@ import {
 } from '@/lib/api/simulations';
 import { refreshAccessToken } from '@/lib/auth';
 import { ApiError, apiRequest, getAuthHeaders, PFM_API_BASE_URL } from '@/lib/apiClient';
+import { extractTrameSessionId } from '@/lib/api/labserver';
+import { AdvancedTramePanel } from '@/components/simulation/trame/AdvancedTramePanel';
 import { useToast } from '@/hooks/use-toast';
 
 const PFM_LLM_URL = PFM_API_BASE_URL;
@@ -103,6 +105,9 @@ interface WorkflowState {
   visualizationStatus: VisualizationStatus | null;
   viewerUrl: string | null;
   websocketUrl: string | null;
+  // Lab Server trame session_id (viz_xxxx). 오케스트레이션 viewerUrl에서 파생.
+  // null이면 고급 trame 컨트롤/export/composite를 비활성 처리한다.
+  trameSessionId: string | null;
   stage: WorkflowStage;
   progress: number;
   currentStep: string;
@@ -353,6 +358,7 @@ const INITIAL_WORKFLOW: WorkflowState = {
   visualizationStatus: null,
   viewerUrl: null,
   websocketUrl: null,
+  trameSessionId: null,
   stage: 'idle',
   progress: 0,
   currentStep: '',
@@ -670,6 +676,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
           visualizationStatus: null,
           viewerUrl: null,
           websocketUrl: null,
+          trameSessionId: null,
           simulationType: sim.simulationType,
           alloySystem: normalizeAlloySystem(sim.alloySystem),
           composition: normalizeComposition(sim.composition),
@@ -920,6 +927,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
           visualizationStatus: null,
           viewerUrl: null,
           websocketUrl: null,
+          trameSessionId: null,
         }));
       }
 
@@ -1165,6 +1173,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
         visualizationStatus: data.status,
         viewerUrl: data.viewerUrl,
         websocketUrl: data.websocketUrl,
+        trameSessionId: extractTrameSessionId(data.viewerUrl),
         stage: 'ready',
         currentStep: STATUS_LABELS.ready,
       }));
@@ -1390,6 +1399,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
         visualizationStatus: data.status ?? prev.visualizationStatus,
         viewerUrl: data.viewerUrl ?? prev.viewerUrl,
         websocketUrl: data.websocketUrl ?? prev.websocketUrl,
+        trameSessionId: data.viewerUrl ? extractTrameSessionId(data.viewerUrl) : prev.trameSessionId,
         fieldsAvailable: Array.isArray(data.fieldsAvailable) && data.fieldsAvailable.length > 0
           ? data.fieldsAvailable
           : prev.fieldsAvailable,
@@ -2325,6 +2335,12 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
                       </div>
                     </div>
                   )}
+                  <div className="border-t p-4">
+                    <AdvancedTramePanel
+                      sessionId={workflow.trameSessionId}
+                      fieldsAvailable={workflow.fieldsAvailable}
+                    />
+                  </div>
                 </CardContent>
               </Card>
 
