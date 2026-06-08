@@ -66,6 +66,7 @@
 
 - [ ] 운영 Gateway URL에서 PNG viewer iframe이 로딩된다.
 - [ ] 운영 Gateway URL에서 interactive viewer iframe HTML이 로딩된다.
+- [ ] 브라우저 DevTools Network에서 부모 페이지 fetch 요청에 `X-API-Key` 또는 bearer token이 노출되지 않는다.
 - [ ] 브라우저 DevTools Network에서 `/trame-app/{session_id}/...` WebSocket upgrade가 성공한다.
 - [ ] Cloudflare/ingress 경유 시 WebSocket close/retry가 반복되지 않는다.
-- [ ] Vercel preview origin에서도 CORS와 iframe CSP가 통과한다.
+- [ ] Vercel preview origin이 Gateway CORS allow-list에 포함된 경우에만 부모 페이지 fetch 기반 고급 패널이 통과한다.

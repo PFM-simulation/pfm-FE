@@ -18,6 +18,27 @@ describe('LabserverTrameClient', () => {
     );
   });
 
+  it('uses viewerBaseUrl for browser-loaded URLs and gatewayBaseUrl for fetch requests', async () => {
+    const fetchImpl = vi.fn(async () => jsonResponse({ field: 'TEMP' })) as unknown as typeof fetch;
+    const client = new LabserverTrameClient({
+      gatewayBaseUrl: '/internal-lab-gateway',
+      viewerBaseUrl: 'https://gw.example.com/',
+      fetchImpl,
+    });
+
+    expect(client.pngViewerUrl('viz_1')).toBe('https://gw.example.com/api/v1/trame/viewer/viz_1');
+    expect(client.interactiveViewerUrl('viz_1')).toBe(
+      'https://gw.example.com/api/v1/trame/viewer/viz_1?mode=trame',
+    );
+
+    await client.getViewState('viz_1');
+
+    expect(fetchImpl).toHaveBeenCalledWith(
+      '/internal-lab-gateway/api/v1/trame/api/v1/sessions/viz_1/view-state',
+      expect.any(Object),
+    );
+  });
+
   it('setField/setColormap/setTimestep POST to the correct session endpoints', async () => {
     const calls: { url: string; method?: string; body?: string }[] = [];
     const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {

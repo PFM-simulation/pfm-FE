@@ -4,18 +4,9 @@ import { LabserverTrameClient } from './labserverTrameClient';
 // 미설정이면 고급 trame 기능(컨트롤/export/composite/interactive viewer)은 비활성 처리한다.
 const gatewayBaseUrl = (process.env.NEXT_PUBLIC_LAB_SERVER_URL ?? '').trim();
 
-// Gateway는 X-API-Key / Bearer GATEWAY_API_KEY 정책을 쓴다. 전용 키가 있으면 우선,
-// 없으면 기존 정적 토큰으로 폴백한다. 둘 다 없으면 헤더를 주입하지 않는다(dev 무인증 경로).
-const apiKey =
-  (process.env.NEXT_PUBLIC_LAB_SERVER_API_KEY ?? process.env.NEXT_PUBLIC_PFM_AUTH_TOKEN ?? '').trim();
-
 /** Lab Server Gateway base URL이 설정되어 있는지. UI가 고급 패널을 gate할 때 사용. */
 export function isLabserverConfigured(): boolean {
   return gatewayBaseUrl.length > 0;
-}
-
-function buildDefaultHeaders(): HeadersInit | undefined {
-  return apiKey ? { 'X-API-Key': apiKey } : undefined;
 }
 
 let client: LabserverTrameClient | null = null;
@@ -25,7 +16,7 @@ export function getLabserverClient(): LabserverTrameClient {
   if (!client) {
     client = new LabserverTrameClient({
       gatewayBaseUrl,
-      defaultHeaders: buildDefaultHeaders(),
+      viewerBaseUrl: gatewayBaseUrl,
     });
   }
   return client;

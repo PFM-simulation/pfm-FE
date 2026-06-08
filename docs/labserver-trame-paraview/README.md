@@ -7,6 +7,8 @@
 - Gateway 공개 URL만 사용한다.
 - Trame Service 내부 포트, 세션별 trame app 포트, `/api/v1/trame-sessions/{session_id}`는 프론트에서 직접 호출하지 않는다.
 - 기존 PNG viewer는 fallback으로 유지하고, interactive trame viewer는 고급 모드로 붙인다.
+- 브라우저 코드에서 Lab Server API key를 읽거나 `X-API-Key`를 주입하지 않는다.
+- 현재 프론트는 Lab Server Gateway를 직접 호출한다. localhost 또는 Vercel preview origin이 Gateway CORS allow-list에 없으면 부모 페이지 fetch 기반 고급 패널은 차단될 수 있다.
 
 ## 포함 파일
 
@@ -27,6 +29,14 @@
 7. export center/modal은 `createExportJob()` 후 `pollExportJob()`으로 상태를 갱신한다.
 8. composite UI에서는 `volume` representation을 선택지에서 제외한다.
 
+## 보안 및 CORS 정책
+
+- `NEXT_PUBLIC_LAB_SERVER_URL`은 공개 Gateway URL 전용이다. secret, API key, bearer token 값을 이 변수나 다른 `NEXT_PUBLIC_*` 변수에 넣지 않는다.
+- `LabserverTrameClient`는 `defaultHeaders`를 지원하지만, 프론트 앱 배선에서는 API key를 전달하지 않는다.
+- 같은 origin 프록시는 운영 코드에 두지 않는다. 검증용으로 임시 프록시를 만들었다면 테스트 후 route, env, client 배선을 제거한다.
+- Gateway CORS allow-list에 포함되지 않은 origin에서는 `getViewState`, control, export, composite 같은 부모 페이지 fetch가 실패할 수 있다.
+- iframe viewer URL은 공개 Gateway URL을 직접 사용한다. iframe 내부 요청은 Gateway와 same-origin으로 처리되므로 부모 페이지 CORS와 분리된다.
+
 ## 필수 UX 정책
 
 - `400`: 사용자가 수정할 입력 오류로 표시한다.
@@ -40,6 +50,7 @@
 ```ts
 const client = new LabserverTrameClient({
   gatewayBaseUrl: process.env.NEXT_PUBLIC_LAB_SERVER_URL,
+  viewerBaseUrl: process.env.NEXT_PUBLIC_LAB_SERVER_URL,
 });
 
 const pngUrl = client.pngViewerUrl(sessionId);
@@ -50,6 +61,7 @@ const resolved = await client.resolveViewerMode(sessionId);
 - `pngUrl`: `/api/v1/trame/viewer/{session_id}`
 - `interactiveUrl`: `/api/v1/trame/viewer/{session_id}?mode=trame`
 - iframe 내부에서 `/trame-app/{session_id}/...` HTTP/WS proxy를 사용한다.
+- `viewerBaseUrl`을 생략하면 `gatewayBaseUrl`과 동일한 값을 사용한다. 두 base URL을 분리하는 경우에도 fetch base와 iframe viewer base의 책임을 명확히 구분한다.
 
 ## Export 경로
 

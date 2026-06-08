@@ -25,6 +25,7 @@ export class LabserverApiError extends Error {
 
 export interface LabserverTrameClientOptions {
   gatewayBaseUrl?: string;
+  viewerBaseUrl?: string;
   fetchImpl?: typeof fetch;
   defaultHeaders?: HeadersInit;
 }
@@ -284,25 +285,29 @@ const TERMINAL_EXPORT_STATUSES = new Set<ExportStatus>([
 
 export class LabserverTrameClient {
   private readonly gatewayBaseUrl: string;
+  private readonly viewerBaseUrl: string;
   private readonly fetchImpl: typeof fetch;
   private readonly defaultHeaders?: HeadersInit;
 
   constructor(options: LabserverTrameClientOptions = {}) {
     this.gatewayBaseUrl = stripTrailingSlash(options.gatewayBaseUrl ?? DEFAULT_GATEWAY_BASE_URL);
+    this.viewerBaseUrl = stripTrailingSlash(
+      options.viewerBaseUrl ?? options.gatewayBaseUrl ?? DEFAULT_GATEWAY_BASE_URL,
+    );
     this.fetchImpl = options.fetchImpl ?? fetch;
     this.defaultHeaders = options.defaultHeaders;
   }
 
   pngViewerUrl(sessionId: string): string {
-    return this.url(`/api/v1/trame/viewer/${encodeURIComponent(sessionId)}`);
+    return this.viewerUrl(`/api/v1/trame/viewer/${encodeURIComponent(sessionId)}`);
   }
 
   interactiveViewerUrl(sessionId: string): string {
-    return this.url(`/api/v1/trame/viewer/${encodeURIComponent(sessionId)}?mode=trame`);
+    return this.viewerUrl(`/api/v1/trame/viewer/${encodeURIComponent(sessionId)}?mode=trame`);
   }
 
   screenshotUrl(sessionId: string, options: ScreenshotOptions = {}): string {
-    return this.url(
+    return this.viewerUrl(
       `/api/v1/trame/api/v1/sessions/${encodeURIComponent(sessionId)}/screenshot${toQuery(options)}`,
     );
   }
@@ -463,6 +468,10 @@ export class LabserverTrameClient {
 
   private url(path: string): string {
     return `${this.gatewayBaseUrl}${path}`;
+  }
+
+  private viewerUrl(path: string): string {
+    return `${this.viewerBaseUrl}${path}`;
   }
 
   private async requestJson<T>(path: string, init: RequestInit = {}): Promise<T> {
