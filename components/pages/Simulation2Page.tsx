@@ -195,6 +195,39 @@ interface EditableParams {
   extraParameters: Record<string, ManualParameterValue>;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function isStatusCode(value: unknown, expected: number): boolean {
+  if (typeof value === 'number') return value === expected;
+  if (typeof value === 'string') return Number(value) === expected;
+  return false;
+}
+
+function hasUpstreamStatus(details: unknown, expected: number): boolean {
+  if (!isRecord(details)) return false;
+  return isStatusCode(details.upstreamStatus, expected)
+    || isStatusCode(details.statusCode, expected)
+    || isStatusCode(details.status_code, expected);
+}
+
+function isMissingVisualizationSessionError(error: unknown): boolean {
+  if (error instanceof ApiError) {
+    if (error.status === 404 || error.code === 'NOT_FOUND') return true;
+    return error.code === 'UPSTREAM_LAB_ERROR' && hasUpstreamStatus(error.details, 404);
+  }
+
+  if (!isRecord(error)) return false;
+
+  const status = error.status;
+  const code = error.code;
+  const details = error.details;
+
+  if (isStatusCode(status, 404) || code === 'NOT_FOUND') return true;
+  return code === 'UPSTREAM_LAB_ERROR' && hasUpstreamStatus(details, 404);
+}
+
 const EXTRA_PARAMETER_DEFAULTS = {
   phases: ['LIQUID', 'ALPHA'],
   matrixPhase: 'LIQUID',
@@ -1844,6 +1877,64 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
     }
   }, [startJobMonitoring, checkVisualizationAvailability]);
 
+  const clearStaleVisualizationSession = useCallback((visualizationId: string) => {
+    if (visualizationIdRef.current !== visualizationId) return;
+
+    if (vizSyncIntervalRef.current) {
+      clearInterval(vizSyncIntervalRef.current);
+      vizSyncIntervalRef.current = null;
+    }
+    if (visualizationWsReconnectTimerRef.current) {
+      clearTimeout(visualizationWsReconnectTimerRef.current);
+      visualizationWsReconnectTimerRef.current = null;
+    }
+    if (visualizationWsRef.current) {
+      visualizationWsManualCloseRef.current = true;
+      visualizationWsRef.current.close();
+      visualizationWsRef.current = null;
+    }
+    visualizationWsRetryRef.current = 0;
+    visualizationIdRef.current = null;
+    visualizationTriggeredRef.current = false;
+
+    setWorkflow(prev => {
+      if (prev.visualizationId !== visualizationId) return prev;
+
+      let stage: WorkflowStage = prev.stage;
+      if (prev.jobStatus === 'running') stage = 'running';
+      else if (prev.jobStatus === 'pending' || prev.jobStatus === 'submitted') stage = 'queued';
+      else if (prev.jobStatus === 'failed') stage = 'failed';
+      else if (prev.jobStatus === 'cancelled') stage = 'cancelled';
+      else if (prev.jobStatus === 'completed') stage = 'completed';
+      else if (prev.simulationStatus === 'running') stage = 'running';
+      else if (prev.simulationStatus === 'queued') stage = 'queued';
+      else if (prev.simulationStatus === 'failed') stage = 'failed';
+      else if (
+        prev.simulationStatus === 'completed'
+        || prev.stage === 'ready'
+        || prev.stage === 'visualizing'
+      ) {
+        stage = 'completed';
+      }
+
+      const hasResultToReopen = !!(prev.visualizableResultId || prev.resultId);
+
+      return {
+        ...prev,
+        visualizationAvailability: hasResultToReopen ? 'available' : prev.visualizationAvailability,
+        visualizationId: null,
+        visualizationStatus: null,
+        viewerUrl: null,
+        websocketUrl: null,
+        fieldsAvailable: [],
+        currentTimestep: 0,
+        totalTimesteps: 0,
+        stage,
+        currentStep: STATUS_LABELS[stage] || prev.currentStep,
+      };
+    });
+  }, []);
+
   // ---------- Connect visualization WebSocket ----------
   const connectVisualizationWS = useCallback((visualizationId: string) => {
     if (visualizationWsReconnectTimerRef.current) {
@@ -1892,6 +1983,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
           visualizationWsManualCloseRef.current = false;
           return;
         }
+        if (visualizationIdRef.current !== visualizationId) return;
         if (ev.code === 1000) return;
         if (visualizationWsRetryRef.current >= 3) {
           console.warn('[PFM] Visualization WebSocket reconnect aborted (max retries)');
@@ -1968,9 +2060,13 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
         totalTimesteps: typeof data.totalTimesteps === 'number' ? data.totalTimesteps : prev.totalTimesteps,
       }));
     } catch (err) {
+      if (isMissingVisualizationSessionError(err)) {
+        clearStaleVisualizationSession(visualizationId);
+        return;
+      }
       console.warn('[PFM] Visualization sync failed:', err);
     }
-  }, []);
+  }, [clearStaleVisualizationSession]);
 
   // Periodically sync viz metadata while viz is alive.
   // POST /visualizations 응답엔 fieldsAvailable / totalTimesteps / currentTimestep 가 없고
