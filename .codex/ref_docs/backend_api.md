@@ -68,7 +68,7 @@ Request Path:
 - 없음
 
 Request Query:
-- `sync` (`boolean`, optional, default `true`): `true` 이면 응답 전 랩서버 HTTP 상태 상세를 조회해 실행 상태와 MPI 자원 캐시를 갱신한다. `false` 이면 외부 호출 없이 DB 캐시만 반환한다.
+- 없음
 
 Request Body:
 - `name` (`string`, required, 2~100자): 신청자 이름
