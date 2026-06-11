@@ -2101,6 +2101,8 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
 
     try {
       const data = await getVisualization(visualizationId);
+      if (staleVisualizationIdsRef.current.has(visualizationId)) return;
+      if (visualizationIdRef.current !== visualizationId) return;
 
       setWorkflow(prev => ({
         ...prev,

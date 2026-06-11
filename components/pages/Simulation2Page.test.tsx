@@ -338,6 +338,16 @@ function backendReportedMissingTrameSessionError() {
   };
 }
 
+function createDeferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
 describe('Simulation2Page chat input', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -707,6 +717,69 @@ describe('Simulation2Page chat input', () => {
     await flushAsyncWork();
 
     expect(mocks.getVisualization).toHaveBeenCalledTimes(2);
+  });
+
+  it('ignores a delayed visualization sync response after the active visualization session changes', async () => {
+    const delayedSync = createDeferred<unknown>();
+    mockRestoredSession({ status: 'completed' });
+    mocks.listSimulationResults.mockResolvedValue({
+      items: [{
+        resultId: 'result-1',
+        jobId: 'job-1',
+        status: 'completed',
+        createdAt: '2026-05-15T00:30:00.000Z',
+      }],
+    });
+    mocks.getVisualization
+      .mockResolvedValueOnce({
+        visualizationId: 'viz-1',
+        resultId: 'result-1',
+        status: 'active',
+        viewerUrl: 'https://viewer.test/viz-1',
+        websocketUrl: 'wss://upstream.test/viz-1',
+        fieldsAvailable: ['temperature', 'phase'],
+        currentTimestep: 0,
+        totalTimesteps: 10,
+      })
+      .mockReturnValueOnce(delayedSync.promise);
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+    const openButton = await screen.findByTitle('시각화 열기');
+
+    vi.useFakeTimers();
+    await act(async () => {
+      fireEvent.click(openButton);
+    });
+    await flushAsyncWork();
+
+    expect(mocks.getVisualization).toHaveBeenCalledTimes(2);
+    expect(document.querySelector('iframe[src="https://viewer.test/viz-1"]')).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByTitle('시각화 종료'));
+    });
+    await flushAsyncWork();
+
+    expect(mocks.deleteVisualization).toHaveBeenCalledWith('viz-1');
+    expect(document.querySelector('iframe[src="https://viewer.test/viz-1"]')).not.toBeInTheDocument();
+
+    await act(async () => {
+      delayedSync.resolve({
+        visualizationId: 'viz-1',
+        resultId: 'result-1',
+        status: 'active',
+        viewerUrl: 'https://viewer.test/viz-1',
+        websocketUrl: 'wss://upstream.test/viz-1',
+        fieldsAvailable: ['temperature', 'phase'],
+        currentTimestep: 9,
+        totalTimesteps: 10,
+      });
+      await Promise.resolve();
+    });
+    await flushAsyncWork();
+
+    expect(document.querySelector('iframe[src="https://viewer.test/viz-1"]')).not.toBeInTheDocument();
+    expect(screen.getByTitle('시각화 열기')).toBeInTheDocument();
   });
 
   it('uses backend visualization controls and screenshot helper from the viewer card', async () => {
