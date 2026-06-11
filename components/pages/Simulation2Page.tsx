@@ -1884,16 +1884,16 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
       clearInterval(vizSyncIntervalRef.current);
       vizSyncIntervalRef.current = null;
     }
-    if (wsReconnectTimerRef.current) {
-      clearTimeout(wsReconnectTimerRef.current);
-      wsReconnectTimerRef.current = null;
+    if (visualizationWsReconnectTimerRef.current) {
+      clearTimeout(visualizationWsReconnectTimerRef.current);
+      visualizationWsReconnectTimerRef.current = null;
     }
-    if (wsRef.current) {
-      wsManualCloseRef.current = true;
-      wsRef.current.close();
-      wsRef.current = null;
+    if (visualizationWsRef.current) {
+      visualizationWsManualCloseRef.current = true;
+      visualizationWsRef.current.close();
+      visualizationWsRef.current = null;
     }
-    wsRetryRef.current = 0;
+    visualizationWsRetryRef.current = 0;
     visualizationIdRef.current = null;
     visualizationTriggeredRef.current = false;
 
