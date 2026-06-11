@@ -402,7 +402,7 @@ export function SessionListCard({
                           }
                         }}
                         className="h-7 text-xs"
-                        maxLength={220}
+                      maxLength={200}
                         aria-label={`${s.title || '제목 없음'} 세션 제목 변경`}
                         disabled={isRenaming}
                       />
