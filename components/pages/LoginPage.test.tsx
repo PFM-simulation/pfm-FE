@@ -17,6 +17,10 @@ function fetchMock() {
   return vi.mocked(global.fetch);
 }
 
+function apiUrl(path: string): string {
+  return `https://pfm.example.com${path}`;
+}
+
 async function openSignupDialog() {
   const user = userEvent.setup();
   render(<LoginPage />);
@@ -83,7 +87,7 @@ describe('PFM LoginPage', () => {
     expect(within(dialog).getByText('승인 대기')).toBeInTheDocument();
 
     const requestInit = fetchMock().mock.calls[0][1] as RequestInit;
-    expect(fetchMock().mock.calls[0][0]).toBe('/api/v1/account-requests');
+    expect(fetchMock().mock.calls[0][0]).toBe(apiUrl('/api/v1/account-requests'));
     expect(requestInit.method).toBe('POST');
     expect(JSON.parse(requestInit.body as string)).toEqual({
       name: '홍길동',
@@ -137,7 +141,7 @@ describe('PFM LoginPage', () => {
 
     expect(await within(dialog).findByText('승인 완료')).toBeInTheDocument();
     expect(within(dialog).getByText('계정이 승인되었습니다. 이제 로그인할 수 있습니다.')).toBeInTheDocument();
-    expect(fetchMock().mock.calls[0][0]).toBe('/api/v1/account-requests/me?userId=hong-user');
+    expect(fetchMock().mock.calls[0][0]).toBe(apiUrl('/api/v1/account-requests/me?userId=hong-user'));
   });
 
   it('shows a not-found message when there is no account request history', async () => {

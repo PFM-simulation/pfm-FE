@@ -19,6 +19,7 @@ describe('apiClient auth flow', () => {
   beforeEach(() => {
     sessionStorage.clear();
     vi.restoreAllMocks();
+    vi.stubEnv('NEXT_PUBLIC_PFM_API_URL', 'https://pfm.example.com');
     global.fetch = vi.fn();
   });
 
@@ -36,6 +37,7 @@ describe('apiClient auth flow', () => {
 
     await expect(apiRequest('/api/v1/protected')).resolves.toEqual({ ok: true });
 
+    expect(fetchMock().mock.calls[0][0]).toBe('https://pfm.example.com/api/v1/protected');
     expect(sessionStorage.getItem('access_token')).toBe('new-access');
   });
 
@@ -92,5 +94,54 @@ describe('apiClient auth flow', () => {
     });
     expect(sessionStorage.getItem('access_token')).toBeNull();
     expect(sessionStorage.getItem('refresh_token')).toBeNull();
+  });
+
+  it('fails with a configuration error instead of calling the frontend origin when the API base URL is missing', async () => {
+    vi.stubEnv('NEXT_PUBLIC_PFM_API_URL', '');
+    vi.stubEnv('NEXT_PUBLIC_PFM_LLM_URL', '');
+
+    await expect(apiRequest('/api/v1/auth/login')).rejects.toMatchObject({
+      code: 'CONFIGURATION_ERROR',
+      status: 500,
+    });
+    expect(fetchMock()).not.toHaveBeenCalled();
+  });
+
+  it('normalizes FastAPI validation detail responses into API validation errors', async () => {
+    fetchMock().mockResolvedValueOnce(
+      jsonResponse(
+        {
+          detail: [
+            {
+              loc: ['body', 'parameters', 'coolingRate'],
+              msg: 'Input should be greater than or equal to 0',
+              type: 'greater_than_equal',
+              input: -10,
+              ctx: { ge: 0 },
+            },
+          ],
+        },
+        { status: 422 },
+      ),
+    );
+
+    await expect(apiRequest('/api/v1/simulations/sim-1')).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR',
+      status: 422,
+      details: {
+        source: 'fastapi',
+        invalidFields: ['parameters.coolingRate'],
+        validationErrors: [
+          {
+            field: 'parameters.coolingRate',
+            sourceField: 'body.parameters.coolingRate',
+            reason: 'greater_than_equal',
+            message: 'Input should be greater than or equal to 0',
+            actual: -10,
+            minimum: 0,
+          },
+        ],
+      },
+    });
   });
 });

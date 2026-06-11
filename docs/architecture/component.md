@@ -14,6 +14,21 @@
 - 출력/result 모델 규칙: 클릭, 선택, 취소 같은 사용자 intent는 callback으로 상위 페이지에 전달한다.
 - 재사용 기준: `/simulation2`에서만 쓰는 UI는 `components/simulation`, 앱 전역 primitives는 `components/ui`에 둔다.
 - 소유 경계: `BugReportButton`은 Google Form 새 탭 이동만 담당하는 UI 경계 컴포넌트이며 내부 API, 인증, DB 상태를 변경하지 않는다.
+- `ApiErrorDetailsPanel`과 `ApiErrorNotice`는 `lib/api/errors.ts`에서 만든 normalized error view model만 표시한다. error code/details 파싱, secret redaction, category 판정은 UI 컴포넌트 안에서 새로 구현하지 않는다.
+- `ApiErrorDetailsPanel`은 `audience='user'`에서 수정 가능 필드, validation message, retry/action guide 중심으로 표시하고 raw details는 기본 숨김이다. `audience='admin'`에서는 diagnostics와 redacted raw details를 표시한다.
+- `ResultExplorerPanel`은 선택된 result의 상세, 기본 파일 다운로드, 로그/BASIC excerpt, field catalog와 field file 조회를 담당한다. endpoint/path/query/download 처리는 `lib/api/results.ts` helper에 위임하고, visualization 생성은 직접 수행하지 않고 callback으로 상위 페이지에 전달한다.
+- `ResultExplorerPanel`은 field catalog를 패널 진입마다 자동 호출하지 않는다. 사용자가 카탈로그 로드 또는 field/file 조회 액션을 수행할 때만 고비용 field/file API를 호출한다.
+- `VisualizationControlBar`는 backend visualization control의 표시와 사용자 intent 전달만 담당한다. `PATCH /visualizations/{id}`, screenshot download, metadata sync 호출은 `Simulation2Page`가 공용 `lib/api/visualizations.ts` helper를 통해 수행한다.
+- `AdvancedTramePanel`은 Lab Server Gateway 직결 고급 기능으로 유지한다. 기본 viewer control과 같은 상태/버튼으로 섞지 않고, 직접 Lab 연동은 `lib/api/labserverTrameClient.ts` adapter 뒤에 둔다.
+- `PFMSimulationPage`는 legacy workbench로 남아 있지만 PFM backend 호출은 `lib/api/chatSessions.ts`, `jobs.ts`, `results.ts` helper 뒤에 둔다. 자체 `fetch`/`apiRequest` 구현을 두지 않는다.
+
+## 회귀 테스트 경계
+- API helper contract는 `lib/api/*.test.ts`에서 path/query/body/binary/WebSocket URL 단위로 검증한다.
+- `JobResultListCard.test.tsx`는 result row 선택과 visualization 생성 액션이 분리되어 있음을 검증한다.
+- `ResultExplorerPanel.test.tsx`는 result detail/files/excerpt 표시, 수동 field catalog 로드, field file 필터 검증, result file download 실패 격리를 검증한다.
+- `VisualizationControlBar.test.tsx`는 field, colormap, timestep, camera, screenshot 사용자 intent만 상위 callback으로 전달되는지 검증한다.
+- `ApiErrorDetailsPanel.test.tsx`와 `lib/api/errors.test.ts`는 Phase 6 error details 보존, user/admin 표시 차이, redaction을 검증한다.
+- `scripts/check-pfm-api-boundaries.mjs`는 `Simulation2Page`가 resource endpoint 문자열이나 `apiRequest`/`authFetch`를 직접 사용하지 않는지 점검한다.
 
 ## 프로필 메모
 

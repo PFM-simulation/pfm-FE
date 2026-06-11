@@ -1,14 +1,45 @@
 import { apiRequest } from '../apiClient';
+import { encodePathSegment, withQuery } from './http';
+import {
+  listSimulationJobs as listSimulationJobsApi,
+  submitSimulationJob as submitSimulationJobApi,
+  type JobSummary,
+  type SubmitSimulationJobBody,
+  type SubmitSimulationJobResponse,
+  type SyncOption,
+} from './jobs';
+import {
+  listSimulationResults as listSimulationResultsApi,
+  type ResultSummary,
+} from './results';
 
 export type SimulationStatus =
-  | 'draft' | 'ready' | 'queued' | 'running' | 'completed' | 'failed';
-
-export type JobStatus =
-  | 'submitted' | 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
+  | 'draft'
+  | 'ready'
+  | 'queued'
+  | 'running'
+  | 'completed'
+  | 'failed';
 
 export interface Composition {
   solutes: Record<string, number>;
   solvent: string;
+}
+
+export type SimulationCompositionDto = Composition | Record<string, unknown>;
+
+export interface SimulationWarning {
+  field?: string;
+  code?: string;
+  reason?: string;
+  severity?: string;
+  message?: string;
+  original?: unknown;
+  normalized?: unknown;
+  applied?: unknown;
+  from?: unknown;
+  to?: unknown;
+  [key: string]: unknown;
 }
 
 export interface SimulationSummary {
@@ -27,27 +58,13 @@ export interface SimulationDetail {
   chatSessionId: string | null;
   simulationType: string | null;
   alloySystem: string | null;
-  composition: Composition | null;
+  composition: SimulationCompositionDto | null;
   parameters: Record<string, unknown>;
   isExecutable: boolean;
   missingFields: string[];
+  warnings?: SimulationWarning[];
   createdAt: string;
   updatedAt: string;
-}
-
-export interface JobSummary {
-  jobId: string;
-  status: JobStatus;
-  submittedAt: string;
-  startedAt: string | null;
-  finishedAt: string | null;
-}
-
-export interface ResultSummary {
-  resultId: string;
-  jobId: string;
-  status: 'completed' | 'failed';
-  createdAt: string;
 }
 
 export interface ListSimulationsParams {
@@ -56,34 +73,150 @@ export interface ListSimulationsParams {
   size?: number;
 }
 
-export function listSimulations(
-  params: ListSimulationsParams = {},
-): Promise<{
+export interface ListSimulationsResponse {
   items: SimulationSummary[];
   page: number;
   size: number;
   total: number;
-}> {
-  const qs = new URLSearchParams();
-  if (params.status) qs.set('status', params.status);
-  if (params.page) qs.set('page', String(params.page));
-  if (params.size) qs.set('size', String(params.size));
-  const suffix = qs.toString() ? `?${qs.toString()}` : '';
-  return apiRequest(`/api/v1/simulations${suffix}`);
+}
+
+export interface CreateSimulationBody {
+  title: string;
+  chatSessionId?: string;
+}
+
+export interface UpdateSimulationBody {
+  title?: string;
+  parameters?: Record<string, unknown>;
+}
+
+export interface InputPreview {
+  simulationId: string;
+  filename: string;
+  content: string;
+  summary: string;
+  generatedAt: string;
+}
+
+export type { JobSummary, ResultSummary, SubmitSimulationJobBody, SubmitSimulationJobResponse };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function formatElementSymbol(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return '';
+  return `${trimmed.charAt(0).toUpperCase()}${trimmed.slice(1).toLowerCase()}`;
+}
+
+function getAlloySystemElements(alloySystem?: string | null): string[] {
+  if (!alloySystem) return [];
+
+  return Array.from(
+    new Set(
+      alloySystem
+        .match(/[A-Za-z]{1,2}/g)
+        ?.map(formatElementSymbol)
+        .filter(Boolean) ?? [],
+    ),
+  );
+}
+
+function inferSolventFromAlloySystem(
+  alloySystem: string | null | undefined,
+  solutes: Record<string, number>,
+): string {
+  const soluteKeys = new Set(Object.keys(solutes).map(formatElementSymbol));
+  const elements = getAlloySystemElements(alloySystem);
+
+  return elements.find(element => !soluteKeys.has(element)) ?? elements[0] ?? '';
+}
+
+export function normalizeSimulationCompositionDto(
+  composition: SimulationCompositionDto | null | undefined,
+  alloySystem?: string | null,
+): Composition | null {
+  if (!isRecord(composition)) return null;
+
+  const solutes: Record<string, number> = {};
+  const sourceSolutes = isRecord(composition.solutes)
+    ? composition.solutes
+    : composition;
+
+  Object.entries(sourceSolutes).forEach(([key, value]) => {
+    if (key === 'solvent') return;
+    if (typeof value !== 'number' || !Number.isFinite(value)) return;
+
+    const element = formatElementSymbol(key);
+    if (element) solutes[element] = value;
+  });
+
+  const explicitSolvent =
+    typeof composition.solvent === 'string'
+      ? formatElementSymbol(composition.solvent)
+      : '';
+  const solvent = explicitSolvent || inferSolventFromAlloySystem(alloySystem, solutes);
+
+  if (solvent && solutes[solvent] !== undefined) {
+    delete solutes[solvent];
+  }
+
+  if (!solvent && Object.keys(solutes).length === 0) return null;
+
+  return {
+    solvent,
+    solutes,
+  };
+}
+
+export function listSimulations(
+  params: ListSimulationsParams = {},
+): Promise<ListSimulationsResponse> {
+  return apiRequest(withQuery('/api/v1/simulations', params));
+}
+
+export function createSimulation(body: CreateSimulationBody): Promise<SimulationDetail> {
+  return apiRequest('/api/v1/simulations', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
 }
 
 export function getSimulation(simulationId: string): Promise<SimulationDetail> {
-  return apiRequest(`/api/v1/simulations/${simulationId}`);
+  return apiRequest(`/api/v1/simulations/${encodePathSegment(simulationId)}`);
+}
+
+export function updateSimulation(
+  simulationId: string,
+  body: UpdateSimulationBody,
+): Promise<SimulationDetail> {
+  return apiRequest(`/api/v1/simulations/${encodePathSegment(simulationId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  });
+}
+
+export function getSimulationInputPreview(simulationId: string): Promise<InputPreview> {
+  return apiRequest(`/api/v1/simulations/${encodePathSegment(simulationId)}/input-preview`);
+}
+
+export function submitSimulationJob(
+  simulationId: string,
+  body: SubmitSimulationJobBody,
+): Promise<SubmitSimulationJobResponse> {
+  return submitSimulationJobApi(simulationId, body);
 }
 
 export function listSimulationJobs(
   simulationId: string,
+  params: SyncOption = {},
 ): Promise<{ items: JobSummary[] }> {
-  return apiRequest(`/api/v1/simulations/${simulationId}/jobs`);
+  return listSimulationJobsApi(simulationId, params);
 }
 
 export function listSimulationResults(
   simulationId: string,
 ): Promise<{ items: ResultSummary[] }> {
-  return apiRequest(`/api/v1/simulations/${simulationId}/results`);
+  return listSimulationResultsApi(simulationId);
 }

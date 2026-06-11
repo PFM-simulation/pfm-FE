@@ -1,4 +1,34 @@
-import { ApiError, apiRequest, authFetch } from '../apiClient';
+import { apiRequest } from '../apiClient';
+import {
+  encodePathSegment,
+  withQuery,
+  type BinaryDownload,
+} from './http';
+import {
+  downloadResultFile as downloadResultFileApi,
+  getResult as getResultApi,
+  listResultFieldFiles as listResultFieldFilesApi,
+  listResultFields as listResultFieldsApi,
+  listSimulationResults as listSimulationResultsApi,
+} from './results';
+import {
+  createVisualization as createVisualizationApi,
+  deleteVisualization as deleteVisualizationApi,
+  downloadVisualizationScreenshot as downloadVisualizationScreenshotApi,
+  getVisualization as getVisualizationApi,
+  updateVisualization as updateVisualizationApi,
+  type CreateVisualizationBody as VisualizationCreateVisualizationBody,
+  type CreateVisualizationResponse as VisualizationCreateVisualizationResponse,
+  type DeleteVisualizationResponse,
+  type UpdateVisualizationBody as VisualizationUpdateVisualizationBody,
+  type UpdateVisualizationResponse as VisualizationUpdateVisualizationResponse,
+  type VisualizationDetail as VisualizationDetailDto,
+  type VisualizationScreenshotDownload as VisualizationScreenshotDownloadDto,
+  type VisualizationScreenshotParams as VisualizationScreenshotParamsDto,
+  type VisualizationStatus as VisualizationStatusDto,
+} from './visualizations';
+
+export { getFilenameFromContentDisposition } from './http';
 
 export type AccountRequestStatus = 'pending' | 'approved' | 'rejected';
 export type UserRole = 'user' | 'admin';
@@ -7,7 +37,7 @@ export type SimulationStatus = 'draft' | 'ready' | 'queued' | 'running' | 'compl
 export type JobStatus = 'submitted' | 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
 export type ResultStatus = 'completed' | 'failed';
 export type ResultFileType = 'input' | 'output' | 'log' | 'metadata' | 'image' | 'other';
-export type VisualizationStatus = 'created' | 'active' | 'closed' | 'failed';
+export type VisualizationStatus = VisualizationStatusDto;
 
 export interface CurrentAccount {
   userId: string;
@@ -121,6 +151,22 @@ export interface Composition {
   solvent: string;
 }
 
+export type SimulationCompositionDto = Composition | Record<string, unknown>;
+
+export interface SimulationWarning {
+  field?: string;
+  code?: string;
+  reason?: string;
+  severity?: string;
+  message?: string;
+  original?: unknown;
+  normalized?: unknown;
+  applied?: unknown;
+  from?: unknown;
+  to?: unknown;
+  [key: string]: unknown;
+}
+
 export interface SimulationDetail {
   simulationId: string;
   title: string;
@@ -128,10 +174,11 @@ export interface SimulationDetail {
   chatSessionId: string | null;
   simulationType: string | null;
   alloySystem: string | null;
-  composition: Composition | Record<string, unknown> | null;
+  composition: SimulationCompositionDto | null;
   parameters: Record<string, unknown>;
   isExecutable: boolean;
   missingFields: string[];
+  warnings?: SimulationWarning[];
   createdAt: string;
   updatedAt: string;
 }
@@ -249,145 +296,16 @@ export interface ResultFieldFilesResponse {
   catalogStatus: string;
 }
 
-export interface BinaryDownload {
-  blob: Blob;
-  filename: string;
-  contentType: string;
-}
-
 export type ResultFileDownload = BinaryDownload;
 
-export interface CreateVisualizationBody {
-  field: string;
-  colormap: string;
-  viewAngle: string;
-}
-
-export interface CreateVisualizationResponse {
-  visualizationId: string;
-  resultId: string;
-  status: VisualizationStatus;
-  viewerUrl: string | null;
-  websocketUrl: string | null;
-  createdAt: string;
-}
-
-export interface VisualizationDetail {
-  visualizationId: string;
-  resultId: string;
-  status: VisualizationStatus;
-  viewerUrl: string | null;
-  websocketUrl: string | null;
-  fieldsAvailable: string[];
-  currentTimestep: number | null;
-  totalTimesteps: number | null;
-}
-
-export interface UpdateVisualizationBody {
-  field?: string;
-  colormap?: string;
-  viewAngle?: string;
-  timestep?: number;
-}
-
-export interface UpdateVisualizationResponse {
-  visualizationId: string;
-  status: VisualizationStatus;
-  updated: UpdateVisualizationBody;
-}
-
-export interface CloseVisualizationResponse {
-  visualizationId: string;
-  status: 'closed';
-  closedAt: string;
-}
-
-export interface VisualizationScreenshotParams {
-  width?: number;
-  height?: number;
-  format?: 'png';
-}
-
-export type VisualizationScreenshotDownload = BinaryDownload;
-
-type QueryParamValue = string | number | boolean | null | undefined;
-type QueryParams = Record<string, QueryParamValue>;
-
-function withQuery(path: string, params: object = {}) {
-  const qs = new URLSearchParams();
-  Object.entries(params as QueryParams).forEach(([key, value]) => {
-    if (value !== undefined && value !== null && value !== '') {
-      qs.set(key, String(value));
-    }
-  });
-  const suffix = qs.toString();
-  return suffix ? `${path}?${suffix}` : path;
-}
-
-function encodePathSegment(value: string) {
-  return encodeURIComponent(value);
-}
-
-function apiErrorFromUnknownBody(status: number, fallbackMessage: string, parsed: unknown) {
-  if (parsed && typeof parsed === 'object' && 'error' in parsed) {
-    return new ApiError(status, parsed as { error: { code: string; message: string; details?: Record<string, unknown> } });
-  }
-
-  return new ApiError(status, {
-    error: {
-      code: 'UNKNOWN_ERROR',
-      message: fallbackMessage,
-      details: parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : undefined,
-    },
-  });
-}
-
-async function throwDownloadError(res: Response): Promise<never> {
-  let parsed: unknown = null;
-  try {
-    const text = await res.text();
-    parsed = text ? JSON.parse(text) : null;
-  } catch {
-    parsed = null;
-  }
-
-  throw apiErrorFromUnknownBody(res.status, `Download failed (HTTP ${res.status})`, parsed);
-
-}
-
-async function downloadBinary(path: string, fallbackFilename: string): Promise<BinaryDownload> {
-  const res = await authFetch(path);
-
-  if (!res.ok) {
-    await throwDownloadError(res);
-  }
-
-  const blob = await res.blob();
-  const contentType = res.headers.get('Content-Type') || blob.type || 'application/octet-stream';
-  const filename =
-    getFilenameFromContentDisposition(res.headers.get('Content-Disposition')) || fallbackFilename;
-
-  return { blob, filename, contentType };
-}
-
-export function getFilenameFromContentDisposition(contentDisposition: string | null): string | null {
-  if (!contentDisposition) return null;
-
-  const encodedMatch = contentDisposition.match(/filename\*=UTF-8''([^;]+)/i);
-  if (encodedMatch?.[1]) {
-    try {
-      return decodeURIComponent(encodedMatch[1].trim());
-    } catch {
-      return encodedMatch[1].trim();
-    }
-  }
-
-  const quotedMatch = contentDisposition.match(/filename="([^"]+)"/i);
-  if (quotedMatch?.[1]) return quotedMatch[1].trim();
-
-  const plainMatch = contentDisposition.match(/filename=([^;]+)/i);
-  return plainMatch?.[1]?.trim() || null;
-}
+export type CreateVisualizationBody = VisualizationCreateVisualizationBody;
+export type CreateVisualizationResponse = VisualizationCreateVisualizationResponse;
+export type VisualizationDetail = VisualizationDetailDto;
+export type UpdateVisualizationBody = VisualizationUpdateVisualizationBody;
+export type UpdateVisualizationResponse = VisualizationUpdateVisualizationResponse;
+export type CloseVisualizationResponse = DeleteVisualizationResponse;
+export type VisualizationScreenshotParams = VisualizationScreenshotParamsDto;
+export type VisualizationScreenshotDownload = VisualizationScreenshotDownloadDto;
 
 export const buildAdminQueryKeys = {
   root: ['pfmAdmin'] as const,
@@ -511,15 +429,15 @@ export function cancelJob(jobId: string): Promise<{
 export function listSimulationResults(
   simulationId: string,
 ): Promise<{ items: ResultSummary[] }> {
-  return apiRequest(`/api/v1/simulations/${encodePathSegment(simulationId)}/results`);
+  return listSimulationResultsApi(simulationId);
 }
 
 export function getResult(resultId: string): Promise<ResultDetail> {
-  return apiRequest(`/api/v1/results/${encodePathSegment(resultId)}`);
+  return getResultApi(resultId);
 }
 
 export function listResultFields(resultId: string): Promise<ResultFieldsResponse> {
-  return apiRequest(`/api/v1/results/${encodePathSegment(resultId)}/fields`);
+  return listResultFieldsApi(resultId);
 }
 
 export function listResultFieldFiles(
@@ -527,12 +445,7 @@ export function listResultFieldFiles(
   fieldName: string,
   params: ListResultFieldFilesParams = {},
 ): Promise<ResultFieldFilesResponse> {
-  return apiRequest(
-    withQuery(
-      `/api/v1/results/${encodePathSegment(resultId)}/fields/${encodePathSegment(fieldName)}/files`,
-      params,
-    ),
-  );
+  return listResultFieldFilesApi(resultId, fieldName, params);
 }
 
 export async function downloadResultFile(
@@ -540,49 +453,36 @@ export async function downloadResultFile(
   fileId: string,
   fallbackFilename = fileId,
 ): Promise<ResultFileDownload> {
-  const path = `/api/v1/results/${encodePathSegment(resultId)}/files/${encodePathSegment(fileId)}/download`;
-  return downloadBinary(path, fallbackFilename);
+  return downloadResultFileApi(resultId, fileId, fallbackFilename);
 }
 
 export function createVisualization(
   resultId: string,
   body: CreateVisualizationBody,
 ): Promise<CreateVisualizationResponse> {
-  return apiRequest(`/api/v1/results/${encodePathSegment(resultId)}/visualizations`, {
-    method: 'POST',
-    body: JSON.stringify(body),
-  });
+  return createVisualizationApi(resultId, body);
 }
 
 export function getVisualization(visualizationId: string): Promise<VisualizationDetail> {
-  return apiRequest(`/api/v1/visualizations/${encodePathSegment(visualizationId)}`);
+  return getVisualizationApi(visualizationId);
 }
 
 export function updateVisualization(
   visualizationId: string,
   body: UpdateVisualizationBody,
 ): Promise<UpdateVisualizationResponse> {
-  return apiRequest(`/api/v1/visualizations/${encodePathSegment(visualizationId)}`, {
-    method: 'PATCH',
-    body: JSON.stringify(body),
-  });
+  return updateVisualizationApi(visualizationId, body);
 }
 
 export function closeVisualization(
   visualizationId: string,
 ): Promise<CloseVisualizationResponse> {
-  return apiRequest(`/api/v1/visualizations/${encodePathSegment(visualizationId)}`, {
-    method: 'DELETE',
-  });
+  return deleteVisualizationApi(visualizationId);
 }
 
 export async function getVisualizationScreenshot(
   visualizationId: string,
   params: VisualizationScreenshotParams = {},
 ): Promise<VisualizationScreenshotDownload> {
-  const path = withQuery(
-    `/api/v1/visualizations/${encodePathSegment(visualizationId)}/screenshot`,
-    { format: 'png', ...params },
-  );
-  return downloadBinary(path, `${visualizationId}.png`);
+  return downloadVisualizationScreenshotApi(visualizationId, params);
 }

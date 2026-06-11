@@ -72,15 +72,17 @@ H1 작업은 다음 조건을 모두 만족하므로 Playwright 검증 **필수*
 
 **합격 기준**: polling 이 자동 재개되고 진행률 UI 가 갱신됨.
 
-### 시나리오 4: completed 시뮬레이션 복원 → 시각화
+### 시나리오 4: completed 시뮬레이션 복원 → 명시적 시각화
 
 전제: `completed` 상태 시뮬레이션 존재. 없으면 시나리오 스킵.
 
 1. `completed` 세션 클릭
-2. `browser_snapshot()` — Trame iframe 렌더 확인
-3. `browser_network_requests()` — `POST /api/v1/results/{id}/visualizations` 호출 확인
+2. `browser_network_requests()` — `GET /api/v1/simulations/{id}/results` 호출 확인
+3. `browser_snapshot()` — `시각화 열기` 버튼 활성화 확인
+4. 사용자가 `시각화 열기` 클릭
+5. `browser_network_requests()` — `GET /api/v1/results/{id}` 후 `POST /api/v1/results/{id}/visualizations` 호출 확인
 
-**합격 기준**: 시각화 iframe 이 로드됨.
+**합격 기준**: 복원만으로는 새 visualization 이 생성되지 않고, 명시 클릭 후 시각화 iframe 이 로드됨.
 
 ### 시나리오 5: 새 채팅 버튼
 

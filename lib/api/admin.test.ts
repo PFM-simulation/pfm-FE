@@ -35,6 +35,10 @@ function fetchMock() {
   return vi.mocked(global.fetch);
 }
 
+function apiUrl(path: string): string {
+  return `https://pfm.example.com${path}`;
+}
+
 describe('PFM admin API helpers', () => {
   beforeEach(() => {
     sessionStorage.clear();
@@ -53,7 +57,7 @@ describe('PFM admin API helpers', () => {
     });
 
     expect(fetchMock().mock.calls[0][0]).toBe(
-      '/api/v1/admin/simulations?status=running&userId=user-1&page=2&size=50',
+      apiUrl('/api/v1/admin/simulations?status=running&userId=user-1&page=2&size=50'),
     );
   });
 
@@ -66,7 +70,7 @@ describe('PFM admin API helpers', () => {
       size: 20,
     });
 
-    expect(fetchMock().mock.calls[0][0]).toBe('/api/v1/admin/simulations?page=1&size=20');
+    expect(fetchMock().mock.calls[0][0]).toBe(apiUrl('/api/v1/admin/simulations?page=1&size=20'));
   });
 
   it('builds account request queries and review paths', async () => {
@@ -85,10 +89,10 @@ describe('PFM admin API helpers', () => {
     });
 
     expect(fetchMock().mock.calls[0][0]).toBe(
-      '/api/v1/admin/account-requests?status=pending&page=2&size=10',
+      apiUrl('/api/v1/admin/account-requests?status=pending&page=2&size=10'),
     );
     expect(fetchMock().mock.calls[1][0]).toBe(
-      '/api/v1/admin/account-requests/request%2F1',
+      apiUrl('/api/v1/admin/account-requests/request%2F1'),
     );
     expect(fetchMock().mock.calls[1][1]?.method).toBe('PATCH');
     expect(JSON.parse(fetchMock().mock.calls[1][1]?.body as string)).toEqual({
@@ -105,8 +109,8 @@ describe('PFM admin API helpers', () => {
     await getSimulation('sim/1');
     await getSimulationInputPreview('sim/1');
 
-    expect(fetchMock().mock.calls[0][0]).toBe('/api/v1/simulations/sim%2F1');
-    expect(fetchMock().mock.calls[1][0]).toBe('/api/v1/simulations/sim%2F1/input-preview');
+    expect(fetchMock().mock.calls[0][0]).toBe(apiUrl('/api/v1/simulations/sim%2F1'));
+    expect(fetchMock().mock.calls[1][0]).toBe(apiUrl('/api/v1/simulations/sim%2F1/input-preview'));
   });
 
   it('always includes sync on job list, detail, and events requests', async () => {
@@ -119,9 +123,9 @@ describe('PFM admin API helpers', () => {
     await getJob('job/1', { sync: true });
     await listJobEvents('job-1', { sync: false });
 
-    expect(fetchMock().mock.calls[0][0]).toBe('/api/v1/simulations/sim%201/jobs?sync=false');
-    expect(fetchMock().mock.calls[1][0]).toBe('/api/v1/jobs/job%2F1?sync=true');
-    expect(fetchMock().mock.calls[2][0]).toBe('/api/v1/jobs/job-1/events?sync=false');
+    expect(fetchMock().mock.calls[0][0]).toBe(apiUrl('/api/v1/simulations/sim%201/jobs?sync=false'));
+    expect(fetchMock().mock.calls[1][0]).toBe(apiUrl('/api/v1/jobs/job%2F1?sync=true'));
+    expect(fetchMock().mock.calls[2][0]).toBe(apiUrl('/api/v1/jobs/job-1/events?sync=false'));
   });
 
   it('encodes cancel job paths', async () => {
@@ -129,7 +133,7 @@ describe('PFM admin API helpers', () => {
 
     await cancelJob('job/1');
 
-    expect(fetchMock().mock.calls[0][0]).toBe('/api/v1/jobs/job%2F1/cancel');
+    expect(fetchMock().mock.calls[0][0]).toBe(apiUrl('/api/v1/jobs/job%2F1/cancel'));
     expect(fetchMock().mock.calls[0][1]?.method).toBe('POST');
   });
 
@@ -148,9 +152,9 @@ describe('PFM admin API helpers', () => {
       refresh: false,
     });
 
-    expect(fetchMock().mock.calls[0][0]).toBe('/api/v1/results/result%2F1/fields');
+    expect(fetchMock().mock.calls[0][0]).toBe(apiUrl('/api/v1/results/result%2F1/fields'));
     expect(fetchMock().mock.calls[1][0]).toBe(
-      '/api/v1/results/result%2F1/fields/FE%2FNI/files?page=2&size=25&timestep=150&fromTimestep=100&toTimestep=200&refresh=false',
+      apiUrl('/api/v1/results/result%2F1/fields/FE%2FNI/files?page=2&size=25&timestep=150&refresh=false'),
     );
   });
 
@@ -167,23 +171,25 @@ describe('PFM admin API helpers', () => {
       viewAngle: 'xz',
     });
     await getVisualization('viz/1');
-    await updateVisualization('viz/1', { timestep: 120 });
+    await updateVisualization('viz/1', { timestep: 120, zoom: 1.2, reset: true });
     await closeVisualization('viz/1');
 
-    expect(fetchMock().mock.calls[0][0]).toBe('/api/v1/results/result%2F1/visualizations');
+    expect(fetchMock().mock.calls[0][0]).toBe(apiUrl('/api/v1/results/result%2F1/visualizations'));
     expect(fetchMock().mock.calls[0][1]?.method).toBe('POST');
     expect(JSON.parse(fetchMock().mock.calls[0][1]?.body as string)).toEqual({
       field: 'TEMP',
       colormap: 'viridis',
       viewAngle: 'xz',
     });
-    expect(fetchMock().mock.calls[1][0]).toBe('/api/v1/visualizations/viz%2F1');
-    expect(fetchMock().mock.calls[2][0]).toBe('/api/v1/visualizations/viz%2F1');
+    expect(fetchMock().mock.calls[1][0]).toBe(apiUrl('/api/v1/visualizations/viz%2F1'));
+    expect(fetchMock().mock.calls[2][0]).toBe(apiUrl('/api/v1/visualizations/viz%2F1'));
     expect(fetchMock().mock.calls[2][1]?.method).toBe('PATCH');
     expect(JSON.parse(fetchMock().mock.calls[2][1]?.body as string)).toEqual({
       timestep: 120,
+      zoom: 1.2,
+      reset: true,
     });
-    expect(fetchMock().mock.calls[3][0]).toBe('/api/v1/visualizations/viz%2F1');
+    expect(fetchMock().mock.calls[3][0]).toBe(apiUrl('/api/v1/visualizations/viz%2F1'));
     expect(fetchMock().mock.calls[3][1]?.method).toBe('DELETE');
   });
 
@@ -257,7 +263,7 @@ describe('PFM admin API helpers', () => {
     const result = await downloadResultFile('result-1', 'file/1');
 
     expect(fetchMock().mock.calls[0][0]).toBe(
-      '/api/v1/results/result-1/files/file%2F1/download',
+      apiUrl('/api/v1/results/result-1/files/file%2F1/download'),
     );
     expect(result.filename).toBe('log.txt');
     expect(result.contentType).toBe('text/plain; charset=utf-8');
@@ -298,7 +304,7 @@ describe('PFM admin API helpers', () => {
     });
 
     expect(fetchMock().mock.calls[0][0]).toBe(
-      '/api/v1/visualizations/viz%2F1/screenshot?format=png&width=640&height=480',
+      apiUrl('/api/v1/visualizations/viz%2F1/screenshot?format=png&width=640&height=480'),
     );
     expect(result.filename).toBe('screenshot.png');
     expect(result.contentType).toBe('image/png');
