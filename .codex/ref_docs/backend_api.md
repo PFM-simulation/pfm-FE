@@ -157,8 +157,7 @@ Error:
 Request Path:
 - 없음
 
-Request Query:
-- `sync` (`boolean`, optional, default `true`): `true` 이면 응답 전 랩서버 HTTP 상태 상세를 조회해 상태 변경 이벤트를 생성할 수 있다. `false` 이면 동기화 없이 기존 이벤트만 반환한다.
+- 없음
 
 Request Body:
 - `userId` (`string`, required, 4~50자): 로그인 아이디
