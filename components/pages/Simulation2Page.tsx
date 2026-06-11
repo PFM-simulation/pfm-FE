@@ -208,24 +208,41 @@ function isStatusCode(value: unknown, expected: number): boolean {
 function hasUpstreamStatus(details: unknown, expected: number): boolean {
   if (!isRecord(details)) return false;
   return isStatusCode(details.upstreamStatus, expected)
+    || isStatusCode(details.upstream_status, expected)
     || isStatusCode(details.statusCode, expected)
     || isStatusCode(details.status_code, expected);
+}
+
+function includesSessionNotFound(value: unknown): boolean {
+  if (typeof value === 'string') return value.toLowerCase().includes('session not found');
+  if (isRecord(value)) return Object.values(value).some(includesSessionNotFound);
+  return false;
+}
+
+function isUpstreamMissingVisualizationSession(code: unknown, details: unknown): boolean {
+  return code === 'UPSTREAM_LAB_ERROR'
+    && (hasUpstreamStatus(details, 404) || includesSessionNotFound(details));
+}
+
+function hasTopLevelStatus(error: Record<string, unknown>, expected: number): boolean {
+  return isStatusCode(error.status, expected)
+    || isStatusCode(error.statusCode, expected)
+    || isStatusCode(error.status_code, expected);
 }
 
 function isMissingVisualizationSessionError(error: unknown): boolean {
   if (error instanceof ApiError) {
     if (error.status === 404 || error.code === 'NOT_FOUND') return true;
-    return error.code === 'UPSTREAM_LAB_ERROR' && hasUpstreamStatus(error.details, 404);
+    return isUpstreamMissingVisualizationSession(error.code, error.details);
   }
 
   if (!isRecord(error)) return false;
 
-  const status = error.status;
   const code = error.code;
   const details = error.details;
 
-  if (isStatusCode(status, 404) || code === 'NOT_FOUND') return true;
-  return code === 'UPSTREAM_LAB_ERROR' && hasUpstreamStatus(details, 404);
+  if (hasTopLevelStatus(error, 404) || code === 'NOT_FOUND') return true;
+  return isUpstreamMissingVisualizationSession(code, details);
 }
 
 const EXTRA_PARAMETER_DEFAULTS = {
@@ -738,6 +755,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
   // 현재 활성 viz id 를 ref 로 mirror — 세션 전환/언로드 시 cleanup 콜백이
   // closure stale 없이 최신 id 를 읽고 DELETE 호출하기 위함.
   const visualizationIdRef = useRef<string | null>(null);
+  const staleVisualizationIdsRef = useRef<Set<string>>(new Set());
   // restore useEffect 가 startJobMonitoring 을 호출하기 위한 ref.
   // 함수 자체는 후술이라 초기값은 임시 noop, 후속 useEffect 가 실제 함수로 mirror.
   const startJobMonitoringRef = useRef<((jobId: string, simulationId: string) => void) | null>(null);
@@ -1584,6 +1602,35 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
       try {
         syncedDetail = await getVisualization(data.visualizationId);
       } catch (syncErr) {
+        if (isMissingVisualizationSessionError(syncErr)) {
+          staleVisualizationIdsRef.current.add(data.visualizationId);
+          setVisualizationControlField(null);
+          setVisualizationControlError('시각화 세션을 찾을 수 없습니다. 시각화 열기를 다시 눌러 새 세션을 생성하세요.');
+          setWorkflow(prev => ({
+            ...prev,
+            visualizableResultId: resultId,
+            visualizationAvailability: 'available',
+            visualizationId: null,
+            visualizationStatus: null,
+            viewerUrl: null,
+            websocketUrl: null,
+            trameSessionId: null,
+            fieldsAvailable: fieldCandidates,
+            currentTimestep: 0,
+            totalTimesteps: 0,
+            stage: prev.jobStatus === 'running'
+              ? 'running'
+              : prev.jobStatus === 'pending' || prev.jobStatus === 'submitted'
+                ? 'queued'
+                : 'completed',
+            currentStep: prev.jobStatus === 'running'
+              ? STATUS_LABELS.running
+              : prev.jobStatus === 'pending' || prev.jobStatus === 'submitted'
+                ? STATUS_LABELS.queued
+                : STATUS_LABELS.completed,
+          }));
+          return;
+        }
         console.warn('[PFM] Initial visualization metadata sync failed:', syncErr);
       }
 
@@ -1878,6 +1925,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
   }, [startJobMonitoring, checkVisualizationAvailability]);
 
   const clearStaleVisualizationSession = useCallback((visualizationId: string) => {
+    staleVisualizationIdsRef.current.add(visualizationId);
     if (visualizationIdRef.current !== visualizationId) return;
 
     if (vizSyncIntervalRef.current) {
@@ -1896,6 +1944,8 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
     visualizationWsRetryRef.current = 0;
     visualizationIdRef.current = null;
     visualizationTriggeredRef.current = false;
+    resetVisualizationControlState();
+    setVisualizationControlError('시각화 세션을 찾을 수 없습니다. 시각화 열기를 다시 눌러 새 세션을 생성하세요.');
 
     setWorkflow(prev => {
       if (prev.visualizationId !== visualizationId) return prev;
@@ -1926,6 +1976,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
         visualizationStatus: null,
         viewerUrl: null,
         websocketUrl: null,
+        trameSessionId: null,
         fieldsAvailable: [],
         currentTimestep: 0,
         totalTimesteps: 0,
@@ -1933,7 +1984,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
         currentStep: STATUS_LABELS[stage] || prev.currentStep,
       };
     });
-  }, []);
+  }, [resetVisualizationControlState]);
 
   // ---------- Connect visualization WebSocket ----------
   const connectVisualizationWS = useCallback((visualizationId: string) => {
@@ -1995,6 +2046,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
         visualizationWsRetryRef.current += 1;
         visualizationWsReconnectTimerRef.current = setTimeout(async () => {
           visualizationWsReconnectTimerRef.current = null;
+          if (visualizationIdRef.current !== visualizationId) return;
           try {
             // 1008 = policy violation (인증/권한 거부) → token refresh 후 재연결
             if (ev.code === 1008) {
@@ -2044,6 +2096,9 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
   // 명세상 visualization detail 조회가 호출 시점에 Trame 에서 메타데이터를 다시 읽어 DB 갱신 후 응답한다.
   // POST /visualizations 응답에는 fieldsAvailable / totalTimesteps / currentTimestep 가 없으므로 이 GET 이 단일 진실원천.
   const syncVisualizationFromServer = useCallback(async (visualizationId: string) => {
+    if (staleVisualizationIdsRef.current.has(visualizationId)) return;
+    if (visualizationIdRef.current !== visualizationId) return;
+
     try {
       const data = await getVisualization(visualizationId);
 
@@ -2131,6 +2186,10 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
         }));
         await syncVisualizationFromServer(vizId);
       } catch (err) {
+        if (isMissingVisualizationSessionError(err)) {
+          clearStaleVisualizationSession(vizId);
+          return;
+        }
         const normalized = normalizeApiError(err);
         const message = normalized.message || '시각화 제어 요청에 실패했습니다.';
         setVisualizationControlError(message);
@@ -2144,7 +2203,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
         setVisualizationControlPending(null);
       }
     },
-    [syncVisualizationFromServer, toast],
+    [clearStaleVisualizationSession, syncVisualizationFromServer, toast],
   );
 
   const handleVisualizationFieldChange = useCallback(
@@ -2186,6 +2245,10 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
       const download = await downloadVisualizationScreenshot(vizId, { format: 'png' });
       saveBlobDownload(download.blob, download.filename);
     } catch (err) {
+      if (isMissingVisualizationSessionError(err)) {
+        clearStaleVisualizationSession(vizId);
+        return;
+      }
       const normalized = normalizeApiError(err);
       const message = normalized.message || '스크린샷 다운로드에 실패했습니다.';
       setVisualizationControlError(message);
@@ -2198,7 +2261,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
     } finally {
       setVisualizationControlPending(null);
     }
-  }, [toast]);
+  }, [clearStaleVisualizationSession, toast]);
 
   // ---------- Main workflow: send message ----------
   const sendMessage = async (messageContent?: string) => {
