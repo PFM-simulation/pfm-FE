@@ -16,7 +16,9 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import {
+  Check,
   Loader2,
+  Pencil,
   Plus,
   RotateCcw,
   MessageSquare,
@@ -30,8 +32,11 @@ import {
 import {
   deleteChatSession,
   listChatSessions,
+  updateChatSession,
   type ChatSessionSummary,
   type DeleteChatSessionResponse,
+  type UpdateChatSessionResponse,
+  type ListChatSessionsResponse,
 } from '@/lib/api/chatSessions';
 import { formatRelativeTime } from '@/lib/utils';
 import { ApiError } from '@/lib/apiClient';
@@ -46,6 +51,11 @@ interface SessionListCardProps {
     session: ChatSessionSummary,
     response: DeleteChatSessionResponse,
   ) => void;
+  onRenamed?: (
+    previous: ChatSessionSummary,
+    updated: UpdateChatSessionResponse,
+  ) => void;
+  actionsDisabled?: boolean;
   refreshKey?: number;
   bare?: boolean;
 }
@@ -55,6 +65,8 @@ export function SessionListCard({
   onSelect,
   onNew,
   onDeleted,
+  onRenamed,
+  actionsDisabled = false,
   refreshKey,
   bare = false,
 }: SessionListCardProps) {
@@ -67,8 +79,18 @@ export function SessionListCard({
   const [committedTitle, setCommittedTitle] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<ChatSessionSummary | null>(null);
   const [deletingSessionId, setDeletingSessionId] = useState<string | null>(null);
+  const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
+  const [editingTitle, setEditingTitle] = useState('');
+  const [renamingSessionId, setRenamingSessionId] = useState<string | null>(null);
+  const [renameError, setRenameError] = useState<{
+    sessionId: string;
+    message: string;
+  } | null>(null);
 
-  const loadSessions = useCallback(async (targetPage = 1, title = '') => {
+  const loadSessions = useCallback(async (
+    targetPage = 1,
+    title = '',
+  ): Promise<ListChatSessionsResponse | null> => {
     const trimmedTitle = title.trim();
     setLoading(true);
     setError(null);
@@ -81,10 +103,17 @@ export function SessionListCard({
       setSessions(items);
       setPage(responsePage ?? targetPage);
       setTotal(responseTotal ?? items.length);
+      return {
+        items,
+        page: responsePage ?? targetPage,
+        size: PAGE_SIZE,
+        total: responseTotal ?? items.length,
+      };
     } catch (err) {
       const msg =
         err instanceof ApiError ? err.message : '세션 목록을 불러오지 못했습니다.';
       setError(msg);
+      return null;
     } finally {
       setLoading(false);
     }
@@ -138,6 +167,7 @@ export function SessionListCard({
     const target = deleteTarget;
     setDeletingSessionId(target.sessionId);
     setError(null);
+    setRenameError(null);
 
     try {
       const response = await deleteChatSession(target.sessionId);
@@ -157,6 +187,81 @@ export function SessionListCard({
     }
   }, [committedTitle, deleteTarget, loadSessions, onDeleted, page, total]);
 
+  const handleStartRename = useCallback((session: ChatSessionSummary) => {
+    if (actionsDisabled || deleteTarget || deletingSessionId || renamingSessionId) return;
+    setEditingSessionId(session.sessionId);
+    setEditingTitle(session.title || '');
+    setRenameError(null);
+  }, [actionsDisabled, deleteTarget, deletingSessionId, renamingSessionId]);
+
+  const handleCancelRename = useCallback(() => {
+    if (renamingSessionId) return;
+    setEditingSessionId(null);
+    setEditingTitle('');
+    setRenameError(null);
+  }, [renamingSessionId]);
+
+  const reloadAfterRename = useCallback(async () => {
+    const response = await loadSessions(safePage, committedTitle);
+
+    if (response && response.items.length === 0 && response.total > 0 && safePage > 1) {
+      await loadSessions(safePage - 1, committedTitle);
+    }
+  }, [committedTitle, loadSessions, safePage]);
+
+  const handleSaveRename = useCallback(async (session: ChatSessionSummary) => {
+    if (actionsDisabled || deletingSessionId || deleteTarget) return;
+
+    const title = editingTitle.trim();
+    if (!title) {
+      setRenameError({
+        sessionId: session.sessionId,
+        message: '제목을 입력해주세요.',
+      });
+      return;
+    }
+    if (title.length > 200) {
+      setRenameError({
+        sessionId: session.sessionId,
+        message: '제목은 200자 이하로 입력해주세요.',
+      });
+      return;
+    }
+    if (title === session.title) {
+      setEditingSessionId(null);
+      setEditingTitle('');
+      setRenameError(null);
+      return;
+    }
+
+    setRenamingSessionId(session.sessionId);
+    setRenameError(null);
+
+    try {
+      const updated = await updateChatSession(session.sessionId, { title });
+      setEditingSessionId(null);
+      setEditingTitle('');
+      onRenamed?.(session, updated);
+      await reloadAfterRename();
+    } catch (err) {
+      const msg =
+        err instanceof ApiError ? err.message : '세션 제목을 변경하지 못했습니다.';
+      setRenameError({
+        sessionId: session.sessionId,
+        message: msg,
+      });
+    } finally {
+      setRenamingSessionId(null);
+    }
+  }, [
+    actionsDisabled,
+    deleteTarget,
+    deletingSessionId,
+    editingTitle,
+    onRenamed,
+    reloadAfterRename,
+  ]);
+
   const actionButtons = (
     <div className="flex items-center gap-1">
       <Button
@@ -164,7 +269,7 @@ export function SessionListCard({
         size="icon"
         className="h-6 w-6"
         onClick={fetchCurrentPage}
-        disabled={loading}
+        disabled={loading || actionsDisabled}
         title="새로고침"
       >
         <RotateCcw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} />
@@ -174,6 +279,7 @@ export function SessionListCard({
         size="icon"
         className="h-6 w-6"
         onClick={onNew}
+        disabled={actionsDisabled}
         title="새 채팅"
       >
         <Plus className="h-3 w-3" />
@@ -220,7 +326,7 @@ export function SessionListCard({
           variant="ghost"
           size="icon"
           className="h-6 w-6"
-          disabled={loading}
+          disabled={loading || actionsDisabled}
           title="검색"
         >
           <Search className="h-3 w-3" />
@@ -255,54 +361,153 @@ export function SessionListCard({
       {visible.map((s) => {
         const isActive = s.sessionId === currentSessionId;
         const isDeleting = deletingSessionId === s.sessionId;
+        const isEditing = editingSessionId === s.sessionId;
+        const isRenaming = renamingSessionId === s.sessionId;
+        const rowPending = actionsDisabled || isDeleting || isRenaming;
+        const disableRowSelect = rowPending || isEditing;
+        const disableRename = rowPending || !!deleteTarget || !!deletingSessionId || !!renamingSessionId;
+        const disableDelete = rowPending || isEditing || !!renamingSessionId;
+        const rowError = renameError?.sessionId === s.sessionId
+          ? renameError.message
+          : null;
 
         return (
-          <div
-            key={s.sessionId}
-            className={`flex w-full items-stretch gap-1 rounded-md border transition-colors ${
-              isActive
-                ? 'bg-primary/5 border-primary/30'
-                : 'border-transparent hover:bg-muted/50'
-            }`}
-          >
-            <button
-              type="button"
-              onClick={() => onSelect(s.sessionId)}
-              disabled={isDeleting}
-              className="min-w-0 flex-1 px-3 py-2 text-left disabled:pointer-events-none"
+          <div key={s.sessionId} className="space-y-1">
+            <div
+              className={`flex w-full items-stretch gap-1 rounded-md border transition-colors ${
+                isActive
+                  ? 'bg-primary/5 border-primary/30'
+                  : 'border-transparent hover:bg-muted/50'
+              }`}
             >
-              <div className="flex items-start gap-2">
-                {isActive && (
-                  <div className="mt-1 h-3 w-0.5 flex-shrink-0 rounded-full bg-primary" />
-                )}
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    <p className="truncate text-xs font-medium text-foreground">
-                      {s.title || '제목 없음'}
-                    </p>
+              {isEditing ? (
+                <div className="min-w-0 flex-1 px-3 py-2 text-left">
+                  <div className="flex items-start gap-2">
+                    {isActive && (
+                      <div className="mt-1 h-3 w-0.5 flex-shrink-0 rounded-full bg-primary" />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <Input
+                        autoFocus
+                        value={editingTitle}
+                        onChange={(event) => setEditingTitle(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter') {
+                            event.preventDefault();
+                            void handleSaveRename(s);
+                          }
+                          if (event.key === 'Escape') {
+                            event.preventDefault();
+                            handleCancelRename();
+                          }
+                        }}
+                        className="h-7 text-xs"
+                      maxLength={200}
+                        aria-label={`${s.title || '제목 없음'} 세션 제목 변경`}
+                        disabled={isRenaming}
+                      />
+                      <p className="mt-0.5 text-[10px] text-muted-foreground">
+                        {formatRelativeTime(s.updatedAt)}
+                      </p>
+                    </div>
                   </div>
-                  <p className="mt-0.5 text-[10px] text-muted-foreground">
-                    {formatRelativeTime(s.updatedAt)}
-                  </p>
                 </div>
-              </div>
-            </button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="my-1 mr-1 h-7 w-7 flex-shrink-0 text-muted-foreground hover:text-destructive"
-              onClick={() => setDeleteTarget(s)}
-              disabled={isDeleting}
-              title="세션 삭제"
-              aria-label={`${s.title || '제목 없음'} 세션 삭제`}
-            >
-              {isDeleting ? (
-                <Loader2 className="h-3 w-3 animate-spin" />
               ) : (
-                <Trash2 className="h-3 w-3" />
+                <button
+                  type="button"
+                  onClick={() => onSelect(s.sessionId)}
+                  disabled={disableRowSelect}
+                  className="min-w-0 flex-1 px-3 py-2 text-left disabled:pointer-events-none"
+                >
+                  <div className="flex items-start gap-2">
+                    {isActive && (
+                      <div className="mt-1 h-3 w-0.5 flex-shrink-0 rounded-full bg-primary" />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <p className="truncate text-xs font-medium text-foreground">
+                          {s.title || '제목 없음'}
+                        </p>
+                      </div>
+                      <p className="mt-0.5 text-[10px] text-muted-foreground">
+                        {formatRelativeTime(s.updatedAt)}
+                      </p>
+                    </div>
+                  </div>
+                </button>
               )}
-            </Button>
+              <div className="my-1 mr-1 grid w-[5.75rem] flex-shrink-0 grid-cols-3 gap-0.5">
+                {isEditing ? (
+                  <>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7 text-muted-foreground hover:text-primary"
+                      onClick={() => void handleSaveRename(s)}
+                      disabled={isRenaming || actionsDisabled || isDeleting}
+                      title="제목 저장"
+                      aria-label={`${s.title || '제목 없음'} 제목 저장`}
+                    >
+                      {isRenaming ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <Check className="h-3 w-3" />
+                      )}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7 text-muted-foreground"
+                      onClick={handleCancelRename}
+                      disabled={isRenaming}
+                      title="제목 변경 취소"
+                      aria-label={`${s.title || '제목 없음'} 제목 변경 취소`}
+                    >
+                      <X className="h-3 w-3" />
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <span aria-hidden="true" />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7 text-muted-foreground hover:text-primary"
+                      onClick={() => handleStartRename(s)}
+                      disabled={disableRename}
+                      title="세션 이름 변경"
+                      aria-label={`${s.title || '제목 없음'} 세션 이름 변경`}
+                    >
+                      <Pencil className="h-3 w-3" />
+                    </Button>
+                  </>
+                )}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                  onClick={() => setDeleteTarget(s)}
+                  disabled={disableDelete}
+                  title="세션 삭제"
+                  aria-label={`${s.title || '제목 없음'} 세션 삭제`}
+                >
+                  {isDeleting ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : (
+                    <Trash2 className="h-3 w-3" />
+                  )}
+                </Button>
+              </div>
+            </div>
+            {rowError && (
+              <p role="alert" className="px-3 text-[10px] text-destructive">
+                {rowError}
+              </p>
+            )}
           </div>
         );
       })}

@@ -1,6 +1,26 @@
 import '@testing-library/jest-dom'
 import React from 'react'
-import { vi } from 'vitest'
+import { beforeEach, vi } from 'vitest'
+
+beforeEach(() => {
+  vi.stubEnv('NEXT_PUBLIC_PFM_API_URL', 'https://pfm.example.com')
+})
+
+if (!Element.prototype.hasPointerCapture) {
+  Element.prototype.hasPointerCapture = () => false
+}
+
+if (!Element.prototype.setPointerCapture) {
+  Element.prototype.setPointerCapture = () => {}
+}
+
+if (!Element.prototype.releasePointerCapture) {
+  Element.prototype.releasePointerCapture = () => {}
+}
+
+if (!Element.prototype.scrollIntoView) {
+  Element.prototype.scrollIntoView = () => {}
+}
 
 const mockMotionElement =
   (tag: keyof React.JSX.IntrinsicElements) =>

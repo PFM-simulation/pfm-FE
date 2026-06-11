@@ -1,0 +1,80 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { apiRequest, getRequiredPfmApiBaseUrl } from '../apiClient';
+import {
+  cancelJob,
+  createJobMonitorWebSocketUrl,
+  getJob,
+  listJobEvents,
+  listSimulationJobs,
+  submitSimulationJob,
+} from './jobs';
+
+vi.mock('../apiClient', () => ({
+  ApiError: class ApiError extends Error {},
+  apiRequest: vi.fn(),
+  authFetch: vi.fn(),
+  getRequiredPfmApiBaseUrl: vi.fn(() => 'http://pfm.test'),
+}));
+
+describe('jobs API', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(getRequiredPfmApiBaseUrl).mockReturnValue('http://pfm.test');
+  });
+
+  it('lists jobs for a simulation with encoded id and sync query', async () => {
+    vi.mocked(apiRequest).mockResolvedValue({ items: [] });
+
+    await listSimulationJobs('sim/1', { sync: false });
+
+    expect(apiRequest).toHaveBeenCalledWith('/api/v1/simulations/sim%2F1/jobs?sync=false');
+  });
+
+  it('gets jobs and events with encoded job id', async () => {
+    vi.mocked(apiRequest).mockResolvedValue({ items: [] });
+
+    await getJob('job 1', { sync: true });
+    await listJobEvents('job/1', { sync: false });
+
+    expect(apiRequest).toHaveBeenNthCalledWith(1, '/api/v1/jobs/job%201?sync=true');
+    expect(apiRequest).toHaveBeenNthCalledWith(2, '/api/v1/jobs/job%2F1/events?sync=false');
+  });
+
+  it('submits a simulation job with required autoVisualization body', async () => {
+    vi.mocked(apiRequest).mockResolvedValue({ jobId: 'job-1', status: 'submitted' });
+
+    await submitSimulationJob('sim/1', { autoVisualization: false });
+
+    expect(apiRequest).toHaveBeenCalledWith('/api/v1/simulations/sim%2F1/jobs', {
+      method: 'POST',
+      body: JSON.stringify({ autoVisualization: false }),
+    });
+  });
+
+  it('cancels a job through the cancel endpoint', async () => {
+    vi.mocked(apiRequest).mockResolvedValue({ jobId: 'job 1', status: 'cancelled' });
+
+    await cancelJob('job 1');
+
+    expect(apiRequest).toHaveBeenCalledWith('/api/v1/jobs/job%201/cancel', {
+      method: 'POST',
+    });
+  });
+
+  it('builds job monitor websocket url', () => {
+    expect(createJobMonitorWebSocketUrl('job 1', {
+      accessToken: 'token value',
+      sync: false,
+    })).toBe('ws://pfm.test/api/v1/jobs/job%201/monitor/ws?accessToken=token+value&sync=false');
+  });
+
+  it('uses wss for https API bases when building job monitor websocket urls', () => {
+    vi.mocked(getRequiredPfmApiBaseUrl).mockReturnValue('https://pfm.test');
+
+    expect(createJobMonitorWebSocketUrl('job/1', {
+      accessToken: 'token/1',
+      sync: true,
+    })).toBe('wss://pfm.test/api/v1/jobs/job%2F1/monitor/ws?accessToken=token%2F1&sync=true');
+  });
+});

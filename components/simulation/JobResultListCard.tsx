@@ -15,14 +15,18 @@ import {
   Clock,
   Loader,
   FlaskConical,
+  Eye,
 } from 'lucide-react';
 import {
+  isCancellableJobStatus,
   listSimulationJobs,
-  listSimulationResults,
   type JobStatus,
   type JobSummary,
+} from '@/lib/api/jobs';
+import {
+  listSimulationResults,
   type ResultSummary,
-} from '@/lib/api/simulations';
+} from '@/lib/api/results';
 import { formatRelativeTime } from '@/lib/utils';
 import { ApiError } from '@/lib/apiClient';
 
@@ -35,26 +39,45 @@ interface JobResultListCardProps {
   actionsDisabled?: boolean;
   // 사용자가 활성 잡 취소를 요청할 때 호출. 페이지의 stopWorkflow 와 연결된다.
   onCancelJob?: (jobId: string) => void;
-  // 사용자가 결과를 클릭했을 때 호출. 옵션. 미사용 시 클릭 비활성.
+  // 사용자가 결과 행을 선택했을 때 호출. 시각화 생성과 분리한다.
   onSelectResult?: (result: ResultSummary) => void;
+  // 사용자가 별도 시각화 액션을 눌렀을 때만 호출한다.
+  onOpenResultVisualization?: (result: ResultSummary) => void;
+  selectedResultId?: string | null;
   // true 면 Card / CardHeader / CardContent 래퍼 없이 본문만 렌더한다.
   // 통합 탭 카드 (WorkspaceTabsCard) 안에서 사용한다.
   bare?: boolean;
 }
 
-const JOB_STATUS_META: Record<JobStatus, { label: string; tone: string; Icon: React.ComponentType<{ className?: string }>; cancellable: boolean }> = {
-  submitted: { label: '제출됨', tone: 'text-amber-600 dark:text-amber-400', Icon: Clock,         cancellable: false },
-  pending:   { label: '대기',   tone: 'text-amber-600 dark:text-amber-400', Icon: Clock,         cancellable: false },
-  running:   { label: '실행',   tone: 'text-amber-600 dark:text-amber-400', Icon: Loader,        cancellable: true  },
-  completed: { label: '완료',   tone: 'text-green-600 dark:text-green-400', Icon: CheckCircle2,  cancellable: false },
-  failed:    { label: '실패',   tone: 'text-red-600 dark:text-red-400',     Icon: XCircle,       cancellable: false },
-  cancelled: { label: '취소됨', tone: 'text-muted-foreground',              Icon: StopCircle,    cancellable: false },
+const JOB_STATUS_META: Record<JobStatus, { label: string; tone: string; Icon: React.ComponentType<{ className?: string }> }> = {
+  submitted: { label: '제출됨', tone: 'text-amber-600 dark:text-amber-400', Icon: Clock },
+  pending:   { label: '대기',   tone: 'text-amber-600 dark:text-amber-400', Icon: Clock },
+  running:   { label: '실행',   tone: 'text-amber-600 dark:text-amber-400', Icon: Loader },
+  completed: { label: '완료',   tone: 'text-green-600 dark:text-green-400', Icon: CheckCircle2 },
+  failed:    { label: '실패',   tone: 'text-red-600 dark:text-red-400',     Icon: XCircle },
+  cancelled: { label: '취소됨', tone: 'text-muted-foreground',              Icon: StopCircle },
 };
 
 const RESULT_STATUS_META: Record<'completed' | 'failed', { label: string; tone: string; Icon: React.ComponentType<{ className?: string }> }> = {
   completed: { label: '완료', tone: 'text-green-600 dark:text-green-400', Icon: CheckCircle2 },
   failed:    { label: '실패', tone: 'text-red-600 dark:text-red-400',     Icon: XCircle },
 };
+
+function formatMpiSummary(job: JobSummary) {
+  const processes = job.mpiProcesses;
+  const nodes = job.mpiNodes || [];
+  if (processes == null && nodes.length === 0) return null;
+
+  const nodeLabel = nodes.length === 0
+    ? null
+    : nodes.length === 1
+      ? nodes[0]
+      : `${nodes[0]} +${nodes.length - 1}`;
+
+  return nodeLabel
+    ? `MPI ${processes ?? '-'} · ${nodeLabel}`
+    : `MPI ${processes}`;
+}
 
 export function JobResultListCard({
   simulationId,
@@ -63,6 +86,8 @@ export function JobResultListCard({
   actionsDisabled = false,
   onCancelJob,
   onSelectResult,
+  onOpenResultVisualization,
+  selectedResultId = null,
   bare = false,
 }: JobResultListCardProps) {
   const [jobs, setJobs] = useState<JobSummary[] | null>(null);
@@ -79,9 +104,8 @@ export function JobResultListCard({
     setLoading(true);
     setError(null);
     try {
-      // 명세상 두 API 모두 응답 전 랩서버 동기화를 시도한다. 502 발생 가능.
       const [jobsRes, resultsRes] = await Promise.all([
-        listSimulationJobs(simulationId),
+        listSimulationJobs(simulationId, { sync: false }),
         listSimulationResults(simulationId),
       ]);
       setJobs(jobsRes.items);
@@ -177,6 +201,7 @@ export function JobResultListCard({
               const StatusIcon = meta.Icon;
               // submitted/pending 은 정적 Clock, running 만 회전 → 시각적 구별
               const animateIcon = j.status === 'running';
+              const mpiSummary = formatMpiSummary(j);
               return (
                 <div
                   key={j.jobId}
@@ -189,10 +214,15 @@ export function JobResultListCard({
                   <span className="ml-1 truncate text-[10px] text-muted-foreground" title={j.jobId}>
                     {j.jobId.slice(0, 8)}
                   </span>
+                  {mpiSummary && (
+                    <span className="hidden truncate text-[10px] text-muted-foreground sm:inline" title={mpiSummary}>
+                      {mpiSummary}
+                    </span>
+                  )}
                   <span className="ml-auto text-[10px] text-muted-foreground whitespace-nowrap">
                     {formatRelativeTime(j.submittedAt)}
                   </span>
-                  {meta.cancellable && onCancelJob && (
+                  {isCancellableJobStatus(j.status) && onCancelJob && (
                     <Button
                       variant="ghost"
                       size="icon"
@@ -222,33 +252,57 @@ export function JobResultListCard({
             {results?.map((r) => {
               const meta = RESULT_STATUS_META[r.status];
               const StatusIcon = meta.Icon;
-              // 완료된 결과만 시각화 가능. 실패는 표시만.
-              const clickable = !!onSelectResult && r.status === 'completed';
-              const selectable = clickable && !actionsDisabled;
+              const isSelected = selectedResultId === r.resultId;
+              const canSelect = !!onSelectResult;
+              const canOpenVisualization = !!onOpenResultVisualization && r.status === 'completed';
               return (
-                <button
+                <div
                   key={r.resultId}
-                  type="button"
-                  disabled={!selectable}
-                  onClick={() => selectable && onSelectResult?.(r)}
-                  title={actionsDisabled && clickable ? '요청 처리 중' : clickable ? '결과 시각화 열기' : undefined}
-                  className={`w-full flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left ${
-                    selectable
-                      ? 'border border-transparent bg-muted/30 hover:bg-primary/10 hover:border-primary/30'
-                      : 'border border-transparent bg-muted/30 cursor-default'
+                  className={`flex items-center gap-2 rounded-md border px-2.5 py-1.5 ${
+                    isSelected
+                      ? 'border-primary/40 bg-primary/10'
+                      : 'border-transparent bg-muted/30'
                   }`}
                 >
-                  <span className={`inline-flex items-center gap-1 text-[10px] font-medium ${meta.tone}`}>
-                    <StatusIcon className="h-2.5 w-2.5" />
-                    {meta.label}
-                  </span>
-                  <span className="truncate text-[10px] text-muted-foreground" title={r.resultId}>
-                    {r.resultId.slice(0, 8)}
-                  </span>
-                  <span className="ml-auto text-[10px] text-muted-foreground whitespace-nowrap">
-                    {formatRelativeTime(r.createdAt)}
-                  </span>
-                </button>
+                  <button
+                    type="button"
+                    disabled={!canSelect}
+                    onClick={() => onSelectResult?.(r)}
+                    title={canSelect ? '결과 상세 선택' : undefined}
+                    className={`flex min-w-0 flex-1 items-center gap-2 text-left ${
+                      canSelect ? 'hover:text-primary' : 'cursor-default'
+                    }`}
+                  >
+                    <span className={`inline-flex items-center gap-1 text-[10px] font-medium ${meta.tone}`}>
+                      <StatusIcon className="h-2.5 w-2.5" />
+                      {meta.label}
+                    </span>
+                    <span className="truncate text-[10px] text-muted-foreground" title={r.resultId}>
+                      {r.resultId.slice(0, 8)}
+                    </span>
+                    <span className="ml-auto text-[10px] text-muted-foreground whitespace-nowrap">
+                      {formatRelativeTime(r.createdAt)}
+                    </span>
+                  </button>
+                  {onOpenResultVisualization && (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-5 w-5 flex-shrink-0"
+                      onClick={() => canOpenVisualization && onOpenResultVisualization(r)}
+                      disabled={actionsDisabled || !canOpenVisualization}
+                      title={
+                        actionsDisabled
+                          ? '요청 처리 중'
+                          : canOpenVisualization
+                            ? '결과 시각화 열기'
+                            : '완료된 결과만 시각화할 수 있습니다'
+                      }
+                    >
+                      <Eye className="h-3 w-3 text-primary" />
+                    </Button>
+                  )}
+                </div>
               );
             })}
           </div>

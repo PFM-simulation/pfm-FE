@@ -15,6 +15,7 @@ describe('PFM auth helpers', () => {
   beforeEach(() => {
     sessionStorage.clear();
     vi.restoreAllMocks();
+    vi.stubEnv('NEXT_PUBLIC_PFM_API_URL', 'https://pfm.example.com');
     global.fetch = vi.fn();
   });
 
@@ -45,6 +46,7 @@ describe('PFM auth helpers', () => {
     });
 
     const requestInit = vi.mocked(global.fetch).mock.calls[0][1] as RequestInit;
+    expect(vi.mocked(global.fetch).mock.calls[0][0]).toBe('https://pfm.example.com/api/v1/auth/login');
     expect(JSON.parse(requestInit.body as string)).toEqual({
       userId: 'test',
       password: 'testtest',
@@ -82,7 +84,9 @@ describe('PFM auth helpers', () => {
     });
 
     const requestInit = vi.mocked(global.fetch).mock.calls[0][1] as RequestInit;
-    expect(vi.mocked(global.fetch).mock.calls[0][0]).toBe('/api/v1/account-requests');
+    expect(vi.mocked(global.fetch).mock.calls[0][0]).toBe(
+      'https://pfm.example.com/api/v1/account-requests',
+    );
     expect(requestInit.method).toBe('POST');
     expect(JSON.parse(requestInit.body as string)).toEqual({
       name: 'Hong User',

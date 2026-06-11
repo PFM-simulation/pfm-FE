@@ -15,7 +15,7 @@
 | [Phase 1](phase-1-api-modules.md) | API 래퍼 모듈 분리 (`lib/api/chatSessions.ts`, `lib/api/simulations.ts`) + 타입 정의 | 2개 파일 | 1시간 |
 | [Phase 2](phase-2-session-list-card.md) | `SessionListCard` 컴포넌트 작성 + Simulation2Page 사이드바 삽입 | 1개 파일 + 사이드바 패치 | 2시간 |
 | [Phase 3](phase-3-url-restoration.md) | URL 쿼리(`?session=...`) → 메시지 복원 흐름 | `app/simulation2/page.tsx`, `Simulation2Page.tsx` 수정 | 2시간 |
-| [Phase 4](phase-4-simulation-restoration.md) | 시뮬레이션 상태 복원 + polling 재개 + 자동 시각화 | `Simulation2Page.tsx` 수정 | 2시간 |
+| [Phase 4](phase-4-simulation-restoration.md) | 시뮬레이션 상태 복원 + polling 재개 + 결과 availability 확인 | `Simulation2Page.tsx` 수정 | 2시간 |
 | [Phase 5](phase-5-session-switching.md) | 세션 전환 cleanup, "새 채팅" 버튼, 활성 세션 하이라이트 | `Simulation2Page.tsx`, `SessionListCard.tsx` 수정 | 1.5시간 |
 | [Phase 6](phase-6-list-pages.md) (선택) | `/simulation2/sessions`, `/simulation2/simulations` 전체 리스트 페이지 | 2개 라우트 | 4시간 |
 | [Phase 7](phase-7-e2e-validation.md) | Playwright MCP E2E 검증 (Vercel preview) | 검증 보고 | 1시간 |

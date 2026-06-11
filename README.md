@@ -240,6 +240,17 @@ git push -u origin develop
 - `main` 브랜치 → Production 배포
 - `develop` 브랜치 → Preview 배포 (선택사항)
 
+#### Required PFM API Environment
+
+PFM 인증과 시뮬레이션 API 호출은 프론트 앱의 same-origin API가 아니라 외부 PFM API 서버로 전달되어야 한다. Vercel의 Production, Preview, Development 환경에 아래 값을 등록한다.
+
+| Variable | Required | Description |
+| --- | --- | --- |
+| `NEXT_PUBLIC_PFM_API_URL` | Yes | PFM backend base URL. 예: `https://v2-dev.cmsl-kookmin.com` |
+| `NEXT_PUBLIC_PFM_LLM_URL` | Fallback | 기존 호환용 fallback. 가능하면 `NEXT_PUBLIC_PFM_API_URL`을 우선 사용한다. |
+
+이 값이 누락되면 `/api/v1/auth/login`이 Vercel 프론트 도메인으로 요청되어 `404 Not Found`가 발생한다.
+
 ---
 
 ## License

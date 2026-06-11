@@ -5,19 +5,28 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { JobResultListCard } from './JobResultListCard';
 import {
   listSimulationJobs,
-  listSimulationResults,
   type JobSummary,
+} from '@/lib/api/jobs';
+import {
+  listSimulationResults,
   type ResultSummary,
-} from '@/lib/api/simulations';
+} from '@/lib/api/results';
 
-vi.mock('@/lib/api/simulations', () => ({
+vi.mock('@/lib/api/jobs', () => ({
+  isCancellableJobStatus: (status: string | null | undefined) =>
+    status === 'submitted' || status === 'pending' || status === 'running',
   listSimulationJobs: vi.fn(),
+}));
+
+vi.mock('@/lib/api/results', () => ({
   listSimulationResults: vi.fn(),
 }));
 
 const activeJob: JobSummary = {
   jobId: 'job-active-1234',
   status: 'running',
+  mpiNodes: ['i003:5'],
+  mpiProcesses: 5,
   submittedAt: '2026-05-15T00:00:00.000Z',
   startedAt: '2026-05-15T00:00:01.000Z',
   finishedAt: null,
@@ -28,6 +37,12 @@ const completedResult: ResultSummary = {
   jobId: activeJob.jobId,
   status: 'completed',
   createdAt: '2026-05-15T00:01:00.000Z',
+};
+
+const failedResult: ResultSummary = {
+  ...completedResult,
+  resultId: 'result-failed-1234',
+  status: 'failed',
 };
 
 function mockListResponses() {
@@ -41,36 +56,45 @@ describe('JobResultListCard', () => {
     mockListResponses();
   });
 
-  it('allows job cancel and result visualization when actions are enabled', async () => {
+  it('separates result selection from visualization action when actions are enabled', async () => {
     const user = userEvent.setup();
     const onCancelJob = vi.fn();
     const onSelectResult = vi.fn();
+    const onOpenResultVisualization = vi.fn();
 
     render(
       <JobResultListCard
         simulationId="sim-123"
         onCancelJob={onCancelJob}
         onSelectResult={onSelectResult}
+        onOpenResultVisualization={onOpenResultVisualization}
       />,
     );
 
     const cancelButton = await screen.findByTitle('작업 취소');
-    const resultButton = await screen.findByTitle('결과 시각화 열기');
+    const resultButton = await screen.findByTitle('결과 상세 선택');
+    const visualizationButton = await screen.findByTitle('결과 시각화 열기');
 
     expect(cancelButton).toBeEnabled();
     expect(resultButton).toBeEnabled();
+    expect(visualizationButton).toBeEnabled();
+    expect(await screen.findByText('MPI 5 · i003:5')).toBeInTheDocument();
+    expect(listSimulationJobs).toHaveBeenCalledWith('sim-123', { sync: false });
 
     await user.click(cancelButton);
     await user.click(resultButton);
+    await user.click(visualizationButton);
 
     expect(onCancelJob).toHaveBeenCalledWith(activeJob.jobId);
     expect(onSelectResult).toHaveBeenCalledWith(completedResult);
+    expect(onOpenResultVisualization).toHaveBeenCalledWith(completedResult);
   });
 
-  it('blocks job cancel and result visualization while a backend action is pending', async () => {
+  it('blocks job cancel and visualization action while a backend action is pending', async () => {
     const user = userEvent.setup();
     const onCancelJob = vi.fn();
     const onSelectResult = vi.fn();
+    const onOpenResultVisualization = vi.fn();
 
     render(
       <JobResultListCard
@@ -78,6 +102,7 @@ describe('JobResultListCard', () => {
         actionsDisabled
         onCancelJob={onCancelJob}
         onSelectResult={onSelectResult}
+        onOpenResultVisualization={onOpenResultVisualization}
       />,
     );
 
@@ -93,28 +118,83 @@ describe('JobResultListCard', () => {
     await user.click(lockedButtons[1]);
 
     expect(onCancelJob).not.toHaveBeenCalled();
-    expect(onSelectResult).not.toHaveBeenCalled();
+    expect(onOpenResultVisualization).not.toHaveBeenCalled();
   });
 
-  it('does not expose job cancel while a backend job is pending', async () => {
-    vi.mocked(listSimulationJobs).mockResolvedValue({
-      items: [{ ...activeJob, status: 'pending' }],
-    });
-    const onCancelJob = vi.fn();
+  it.each(['submitted', 'pending'] as const)(
+    'exposes job cancel while a backend job is %s',
+    async (status) => {
+      const user = userEvent.setup();
+      vi.mocked(listSimulationJobs).mockResolvedValue({
+        items: [{ ...activeJob, status }],
+      });
+      const onCancelJob = vi.fn();
+
+      render(
+        <JobResultListCard
+          simulationId="sim-123"
+          onCancelJob={onCancelJob}
+          onSelectResult={vi.fn()}
+        />,
+      );
+
+      const cancelButton = await screen.findByTitle('작업 취소');
+
+      expect(cancelButton).toBeEnabled();
+      await user.click(cancelButton);
+      expect(onCancelJob).toHaveBeenCalledWith(activeJob.jobId);
+    },
+  );
+
+  it.each(['completed', 'failed', 'cancelled'] as const)(
+    'does not expose job cancel for %s jobs',
+    async (status) => {
+      vi.mocked(listSimulationJobs).mockResolvedValue({
+        items: [{ ...activeJob, status }],
+      });
+      const onCancelJob = vi.fn();
+
+      render(
+        <JobResultListCard
+          simulationId="sim-123"
+          onCancelJob={onCancelJob}
+          onSelectResult={vi.fn()}
+        />,
+      );
+
+      await waitFor(() => {
+        expect(listSimulationJobs).toHaveBeenCalled();
+      });
+
+      expect(screen.queryByTitle('작업 취소')).not.toBeInTheDocument();
+      expect(onCancelJob).not.toHaveBeenCalled();
+    },
+  );
+
+  it('keeps failed results selectable but disables visualization action', async () => {
+    const user = userEvent.setup();
+    vi.mocked(listSimulationResults).mockResolvedValue({ items: [failedResult] });
+    const onSelectResult = vi.fn();
+    const onOpenResultVisualization = vi.fn();
 
     render(
       <JobResultListCard
         simulationId="sim-123"
-        onCancelJob={onCancelJob}
-        onSelectResult={vi.fn()}
+        onSelectResult={onSelectResult}
+        onOpenResultVisualization={onOpenResultVisualization}
       />,
     );
 
-    await waitFor(() => {
-      expect(listSimulationJobs).toHaveBeenCalled();
-    });
+    const resultButton = await screen.findByTitle('결과 상세 선택');
+    const visualizationButton = await screen.findByTitle('완료된 결과만 시각화할 수 있습니다');
 
-    expect(screen.queryByTitle('작업 취소')).not.toBeInTheDocument();
-    expect(onCancelJob).not.toHaveBeenCalled();
+    expect(resultButton).toBeEnabled();
+    expect(visualizationButton).toBeDisabled();
+
+    await user.click(resultButton);
+    await user.click(visualizationButton);
+
+    expect(onSelectResult).toHaveBeenCalledWith(failedResult);
+    expect(onOpenResultVisualization).not.toHaveBeenCalled();
   });
 });

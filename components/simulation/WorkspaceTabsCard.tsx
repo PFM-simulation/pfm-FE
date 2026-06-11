@@ -6,7 +6,8 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { FlaskConical, PlayCircle } from 'lucide-react';
 import { SimulationListCard } from './SimulationListCard';
 import { JobResultListCard } from './JobResultListCard';
-import type { ResultSummary, SimulationSummary } from '@/lib/api/simulations';
+import type { SimulationSummary } from '@/lib/api/simulations';
+import type { ResultSummary } from '@/lib/api/results';
 
 export type WorkspaceTabKey = 'simulations' | 'lab';
 
@@ -22,8 +23,10 @@ interface WorkspaceTabsCardProps {
   jobResultRefreshKey?: number;
   actionsDisabled?: boolean;
   onCancelJob?: (jobId: string) => void;
-  // 완료된 결과 클릭 시 시각화 열기
+  // 결과 행 선택과 시각화 열기 액션을 분리한다.
   onSelectResult?: (result: ResultSummary) => void;
+  onOpenResultVisualization?: (result: ResultSummary) => void;
+  selectedResultId?: string | null;
 }
 
 // 사이드바 워크스페이스 카드를 한 탭 뷰로 통합한다.
@@ -38,6 +41,8 @@ export function WorkspaceTabsCard({
   actionsDisabled = false,
   onCancelJob,
   onSelectResult,
+  onOpenResultVisualization,
+  selectedResultId = null,
 }: WorkspaceTabsCardProps) {
   return (
     <Card>
@@ -74,6 +79,8 @@ export function WorkspaceTabsCard({
               actionsDisabled={actionsDisabled}
               onCancelJob={onCancelJob}
               onSelectResult={onSelectResult}
+              onOpenResultVisualization={onOpenResultVisualization}
+              selectedResultId={selectedResultId}
             />
           </TabsContent>
         </CardContent>
