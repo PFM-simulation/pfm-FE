@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -112,6 +112,12 @@ function getResultFieldNames(detail: ResultDetail | null) {
     }
   });
   return Array.from(names);
+}
+
+function pickResultField(fields: string[], currentSelectedField: string | null) {
+  if (fields.length === 0) return currentSelectedField;
+  if (currentSelectedField && fields.includes(currentSelectedField)) return currentSelectedField;
+  return fields.includes('phase') ? 'phase' : fields[0];
 }
 
 function getResultFieldSummaries(detail: ResultDetail | null): ResultFieldSummary[] {
@@ -290,6 +296,8 @@ export function ResultExplorerPanel({
   const [downloadingFileId, setDownloadingFileId] = useState<string | null>(null);
   const [basicDownloadError, setBasicDownloadError] = useState<unknown | null>(null);
   const [fieldDownloadError, setFieldDownloadError] = useState<unknown | null>(null);
+  const detailRequestSeqRef = useRef(0);
+  const selectedFieldRef = useRef(selectedField);
 
   const resultSummary = makeResultSummary(resultId ?? '', detail, initialResult);
   const resultStatusMeta = resultSummary ? RESULT_STATUS_META[resultSummary.status] : null;
@@ -306,28 +314,60 @@ export function ResultExplorerPanel({
   const visibleFieldNames = catalogFieldNames.length > 0 ? catalogFieldNames : detailFieldNames;
 
   const setPreferredField = useCallback((field: string | null) => {
+    selectedFieldRef.current = field;
     onSelectedFieldChange?.(field);
   }, [onSelectedFieldChange]);
 
-  const loadDetail = useCallback(async () => {
-    if (!resultId) return;
+  useEffect(() => {
+    selectedFieldRef.current = selectedField;
+  }, [selectedField]);
+
+  const loadResultDetail = useCallback(async (
+    mode: 'initial' | 'refresh',
+    requestSeq = ++detailRequestSeqRef.current,
+  ) => {
+    if (!resultId) {
+      if (requestSeq === detailRequestSeqRef.current) {
+        setDetail(null);
+        setDetailError(null);
+        setDetailLoading(false);
+        setPreferredField(null);
+      }
+      return;
+    }
+
+    if (mode === 'initial') {
+      setDetail(null);
+    }
     setDetailLoading(true);
     setDetailError(null);
     try {
       const data = await getResult(resultId);
+      if (requestSeq !== detailRequestSeqRef.current) return;
+
       setDetail(data);
       const fields = getResultFieldNames(data);
-      if (fields.length > 0 && (!selectedField || !fields.includes(selectedField))) {
-        setPreferredField(fields.includes('phase') ? 'phase' : fields[0]);
+      const nextField = pickResultField(fields, selectedFieldRef.current);
+      if (nextField !== selectedFieldRef.current) {
+        setPreferredField(nextField);
       }
     } catch (err) {
-      setDetailError(err);
+      if (requestSeq === detailRequestSeqRef.current) {
+        setDetailError(err);
+      }
     } finally {
-      setDetailLoading(false);
+      if (requestSeq === detailRequestSeqRef.current) {
+        setDetailLoading(false);
+      }
     }
-  }, [resultId, selectedField, setPreferredField]);
+  }, [resultId, setPreferredField]);
+
+  const loadDetail = useCallback(() => {
+    void loadResultDetail('refresh');
+  }, [loadResultDetail]);
 
   useEffect(() => {
+    const requestSeq = ++detailRequestSeqRef.current;
     setDetail(null);
     setDetailError(null);
     setFieldCatalog(null);
@@ -339,31 +379,15 @@ export function ResultExplorerPanel({
     setFieldDownloadError(null);
     if (!resultId) {
       setPreferredField(null);
+      setDetailLoading(false);
       return;
     }
-    let active = true;
-    setDetailLoading(true);
-    getResult(resultId)
-      .then((data) => {
-        if (!active) return;
-        setDetail(data);
-        const fields = getResultFieldNames(data);
-        if (fields.length > 0) {
-          setPreferredField(fields.includes('phase') ? 'phase' : fields[0]);
-        }
-      })
-      .catch((err) => {
-        if (!active) return;
-        setDetailError(err);
-      })
-      .finally(() => {
-        if (!active) return;
-        setDetailLoading(false);
-      });
+
+    void loadResultDetail('initial', requestSeq);
     return () => {
-      active = false;
+      detailRequestSeqRef.current += 1;
     };
-  }, [resultId, setPreferredField]);
+  }, [loadResultDetail, resultId, setPreferredField]);
 
   const loadFieldCatalog = useCallback(async () => {
     if (!resultId) return;

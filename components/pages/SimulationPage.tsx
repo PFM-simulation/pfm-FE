@@ -10,8 +10,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Terminal } from 'lucide-react';
 import { useLanguage } from '@/components/LanguageProvider'; // 1. Import
 import { AIChatAssistant } from '@/components/AIChatAssistant';
-
-const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL;
+import {
+  createLegacySimulationStatusWebSocketUrl,
+  runLegacySimulation,
+} from '@/lib/api/legacySimulation';
 
 type SimulationType = 'grain_shrinkage' | 'dendrite_growth';
 
@@ -64,7 +66,6 @@ export function SimulationPage() {
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (wsRef.current) { try { wsRef.current.close(); } catch (e) {} }
-    if (!backendUrl) { setErrorText('Backend URL is not configured.'); return; }
 
     setIsRunning(true);
     setStatusText('Status: Validating parameters...');
@@ -94,15 +95,9 @@ export function SimulationPage() {
 
     try {
       setStatusText('Status: Sending request to backend...');
-      const res = await fetch(`${backendUrl}/api/run-simulation`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': 'true' },
-        body: JSON.stringify(body),
-      });
-      if (!res.ok) throw new Error(`Server responded with status: ${res.status}`);
-      const data = await res.json();
-      setStatusText(`Status: Task [${data.task_id}] is running...`);
-      connectWebSocket(data.task_id);
+      const data = await runLegacySimulation(body);
+      setStatusText(`Status: Task [${data.taskId}] is running...`);
+      connectWebSocket(data.taskId);
     } catch (err: any) {
       setErrorText(err.message);
       setIsRunning(false);
@@ -110,8 +105,7 @@ export function SimulationPage() {
   };
 
   const connectWebSocket = (taskId: string) => {
-    const wsUrl = backendUrl.replace(/^http/, 'ws');
-    const ws = new WebSocket(`${wsUrl}/api/ws/status/${taskId}`);
+    const ws = new WebSocket(createLegacySimulationStatusWebSocketUrl(taskId));
     wsRef.current = ws;
     ws.onopen = () => setStatusText('Status: Connected. Streaming results...');
     ws.onmessage = (event) => {

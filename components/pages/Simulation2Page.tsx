@@ -81,27 +81,27 @@ import {
 import { extractTrameSessionId } from '@/lib/api/labserver';
 import { AdvancedTramePanel } from '@/components/simulation/trame/AdvancedTramePanel';
 import { useToast } from '@/hooks/use-toast';
+import type {
+  BackendAction,
+  JobMonitorToken,
+  SimulationStatus,
+  SimulationWarning,
+  WorkflowErrorDetails,
+  WorkflowStage,
+  WorkflowState,
+} from './simulation2/workflowTypes';
+import {
+  getJobMonitorStatusHint,
+  mapJobStatusToWorkflowStage,
+  mapSimulationStageToWorkflowStage,
+} from './simulation2/workflowMappers';
+import {
+  createJobMonitorToken as createJobMonitorTokenModel,
+  invalidateJobMonitorToken as invalidateJobMonitorTokenModel,
+  isCurrentJobMonitorToken as isCurrentJobMonitorTokenModel,
+} from './simulation2/jobMonitorSession';
 
 // ---------- Types matching new specification ----------
-
-type SimulationStatus = 'draft' | 'ready' | 'queued' | 'running' | 'completed' | 'failed';
-type VisualizationStatus = 'created' | 'active' | 'closed' | 'failed';
-type VisualizationAvailability = 'checking' | 'available' | 'unavailable' | 'error';
-type BackendAction = 'cancel-job' | 'open-viz' | 'close-viz' | 'resync-viz';
-
-// Overall workflow stage displayed to the user
-type WorkflowStage =
-  | 'idle'           // nothing happening
-  | 'chatting'       // sending message / waiting for LLM
-  | 'draft'          // simulation draft created, refining parameters
-  | 'submitting'     // submitting job
-  | 'queued'         // job queued
-  | 'running'        // job running
-  | 'completed'      // job completed
-  | 'visualizing'    // creating visualization session
-  | 'ready'          // visualization active
-  | 'failed'
-  | 'cancelled';
 
 const DEFAULT_VISUALIZATION_COLORMAP = VISUALIZATION_COLORMAPS[0];
 const DEFAULT_VISUALIZATION_VIEW_ANGLE = 'xz';
@@ -118,65 +118,8 @@ const VISUALIZATION_CAMERA_UPDATES: Record<
   'zoom-out': { zoom: 0.8 },
 };
 
-interface JobEvent {
-  eventId: string;
-  type: string;
-  message: string;
-  createdAt: string;
-}
-
-interface SimulationWarning {
-  field?: string;
-  message: string;
-  reason?: string;
-  from?: unknown;
-  to?: unknown;
-}
-
-interface WorkflowErrorDetails {
-  code: string;
-  message: string;
-  details?: Record<string, unknown>;
-  status?: number;
-}
-
-interface WorkflowState {
-  chatSessionId: string | null;
-  simulationId: string | null;
-  simulationTitle: string | null;
-  simulationStatus: SimulationStatus | null;
-  jobId: string | null;
-  jobStatus: JobStatus | null;
-  resultId: string | null;
-  visualizableResultId: string | null;
-  visualizationAvailability: VisualizationAvailability;
-  visualizationId: string | null;
-  visualizationStatus: VisualizationStatus | null;
-  viewerUrl: string | null;
-  websocketUrl: string | null;
   // Lab Server trame session_id (viz_xxxx). 오케스트레이션 viewerUrl에서 파생.
   // null이면 고급 trame 컨트롤/export/composite를 비활성 처리한다.
-  trameSessionId: string | null;
-  stage: WorkflowStage;
-  progress: number;
-  currentStep: string;
-  error: string | null;
-  errorDetails: WorkflowErrorDetails | null;
-  events: JobEvent[];
-  fieldsAvailable: string[];
-  totalTimesteps: number;
-  currentTimestep: number;
-  inputFileContent: string | null;
-  // Simulation detail fields
-  simulationType: string | null;
-  alloySystem: string | null;
-  composition: Composition | null;
-  parameters: Record<string, any>;
-  isExecutable: boolean;
-  missingFields: string[];
-  warnings: SimulationWarning[];
-}
-
 interface ChatMessage {
   role: 'user' | 'assistant' | 'system';
   content: string;
@@ -504,24 +447,6 @@ function computeExpectedProcessCount(parameters: Record<string, any>): number | 
   return count;
 }
 
-function mapSimulationStageToWorkflowStage(status: SimulationStatus): WorkflowStage {
-  switch (status) {
-    case 'draft':
-    case 'ready':
-      return 'draft';
-    case 'queued':
-      return 'queued';
-    case 'running':
-      return 'running';
-    case 'completed':
-      return 'completed';
-    case 'failed':
-      return 'failed';
-    default:
-      return 'idle';
-  }
-}
-
 function pickActiveJob<T extends { jobId: string; status: JobStatus; submittedAt: string }>(
   jobs: T[],
 ): T | undefined {
@@ -581,6 +506,17 @@ function toWorkflowErrorDetails(error: unknown): WorkflowErrorDetails {
   };
 }
 
+function toDisplayError(error: string | unknown): WorkflowErrorDetails {
+  if (typeof error === 'string') {
+    return {
+      code: 'UNKNOWN_ERROR',
+      message: error,
+    };
+  }
+
+  return toWorkflowErrorDetails(error);
+}
+
 function createVisualizationWebSocketError(closeCode: number): WorkflowErrorDetails {
   return {
     code: 'UPSTREAM_LAB_ERROR',
@@ -609,69 +545,6 @@ function saveBlobDownload(blob: Blob, filename: string) {
 const JOB_POLL_INTERVAL_MS = 3000;
 const JOB_WS_DETAIL_THROTTLE_MS = 2500;
 const JOB_WS_RECONNECT_DELAYS = [1000, 2000, 5000] as const;
-
-function mapJobStatusToWorkflowStage(status: JobStatus, previous: WorkflowStage): WorkflowStage {
-  if (status === 'running') return 'running';
-  if (status === 'completed') return 'completed';
-  if (status === 'failed') return 'failed';
-  if (status === 'cancelled') return 'cancelled';
-  if (status === 'pending' || status === 'submitted') return 'queued';
-  return previous;
-}
-
-function getJobStatusHint(value: unknown): JobStatus | null {
-  if (
-    value === 'submitted'
-    || value === 'pending'
-    || value === 'running'
-    || value === 'completed'
-    || value === 'failed'
-    || value === 'cancelled'
-  ) {
-    return value;
-  }
-
-  return null;
-}
-
-function getJobMonitorStatusHint(raw: unknown): {
-  status: JobStatus | null;
-  currentStep: string | null;
-  progress: number | null;
-  errorMessage: string | null;
-} {
-  if (!raw || typeof raw !== 'object') {
-    return {
-      status: null,
-      currentStep: null,
-      progress: null,
-      errorMessage: null,
-    };
-  }
-
-  const message = raw as Record<string, unknown>;
-  const status = getJobStatusHint(message.status) || getJobStatusHint(message.state);
-  const currentStep =
-    typeof message.currentStep === 'string'
-      ? message.currentStep
-      : typeof message.message === 'string'
-        ? message.message
-        : null;
-  const progress = typeof message.progress === 'number' ? message.progress : null;
-  const errorMessage =
-    typeof message.errorMessage === 'string'
-      ? message.errorMessage
-      : typeof message.error === 'string'
-        ? message.error
-        : null;
-
-  return {
-    status,
-    currentStep,
-    progress,
-    errorMessage,
-  };
-}
 
 function getStopJobButtonTitle(status: JobStatus | null) {
   if (status === 'submitted') return '제출된 작업 취소';
@@ -741,6 +614,8 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
   const jobMonitorReconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const jobMonitorManualCloseRef = useRef(false);
   const jobMonitorLastDetailFetchRef = useRef(0);
+  const jobMonitorTokenGenerationRef = useRef(0);
+  const jobMonitorTokenRef = useRef<JobMonitorToken | null>(null);
   const workflowJobStatusRef = useRef<JobStatus | null>(null);
   const visualizationWsRef = useRef<WebSocket | null>(null);
   const visualizationWsRetryRef = useRef(0);
@@ -752,6 +627,8 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
   const pendingActionRef = useRef<BackendAction | null>(null);
   // viz 메타데이터(필드/타임스텝) 정기 동기화용
   const vizSyncIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const visualizationSyncInFlightRef = useRef<string | null>(null);
+  const visualizationSyncSeqRef = useRef(0);
   // 현재 활성 viz id 를 ref 로 mirror — 세션 전환/언로드 시 cleanup 콜백이
   // closure stale 없이 최신 id 를 읽고 DELETE 호출하기 위함.
   const visualizationIdRef = useRef<string | null>(null);
@@ -830,6 +707,23 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
     if (!textareaRef.current) return;
     resizeChatTextarea(textareaRef.current);
   }, []);
+
+  const jobMonitorTokenRefs = useMemo(() => ({
+    generationRef: jobMonitorTokenGenerationRef,
+    tokenRef: jobMonitorTokenRef,
+  }), []);
+
+  const createJobMonitorToken = useCallback((jobId: string, simulationId: string): JobMonitorToken => (
+    createJobMonitorTokenModel(jobMonitorTokenRefs, jobId, simulationId)
+  ), [jobMonitorTokenRefs]);
+
+  const isCurrentJobMonitorToken = useCallback((token: JobMonitorToken | null | undefined) => {
+    return isCurrentJobMonitorTokenModel(jobMonitorTokenRefs, token);
+  }, [jobMonitorTokenRefs]);
+
+  const invalidateJobMonitorToken = useCallback((token?: JobMonitorToken | null) => {
+    invalidateJobMonitorTokenModel(jobMonitorTokenRefs, token);
+  }, [jobMonitorTokenRefs]);
 
   useEffect(() => {
     resizeChatInput();
@@ -1091,6 +985,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
     jobMonitorJobIdRef.current = null;
     jobMonitorRetryRef.current = 0;
     jobMonitorLastDetailFetchRef.current = 0;
+    invalidateJobMonitorToken();
     if (visualizationWsReconnectTimerRef.current) {
       clearTimeout(visualizationWsReconnectTimerRef.current);
       visualizationWsReconnectTimerRef.current = null;
@@ -1100,12 +995,18 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
       visualizationWsRef.current.close();
       visualizationWsRef.current = null;
     }
+    if (vizSyncIntervalRef.current) {
+      clearInterval(vizSyncIntervalRef.current);
+      vizSyncIntervalRef.current = null;
+    }
+    visualizationSyncInFlightRef.current = null;
+    visualizationSyncSeqRef.current += 1;
     closeVisualizationSession(visualizationIdRef.current);
     visualizationIdRef.current = null;
     visualizationTriggeredRef.current = false;
     lastAssistantNoteRef.current = null;
     reportedReadyRef.current = null;
-  }, [closeVisualizationSession]);
+  }, [closeVisualizationSession, invalidateJobMonitorToken]);
 
   // 페이지 unload (탭 닫기 / 새로고침 / 다른 페이지로 이동) 시에도 viz 세션 종료.
   // fetch keepalive 를 써야 unload 가 진행되는 동안 요청이 끊기지 않는다.
@@ -1253,6 +1154,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
       if (jobId === workflow.jobId && isCancellableJobStatus(workflow.jobStatus)) {
         stopJobPollingFallback();
         closeJobMonitorWS();
+        invalidateJobMonitorToken();
         setWorkflow(prev => ({
           ...prev,
           stage: 'cancelled',
@@ -1289,6 +1191,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
     checkVisualizationAvailability,
     closeJobMonitorWS,
     endBackendAction,
+    invalidateJobMonitorToken,
     stopJobPollingFallback,
     toast,
     workflow.jobId,
@@ -1455,12 +1358,15 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
         jobMonitorManualCloseRef.current = true;
         jobMonitorWsRef.current.close();
       }
+      invalidateJobMonitorToken();
       if (visualizationWsReconnectTimerRef.current) clearTimeout(visualizationWsReconnectTimerRef.current);
       if (visualizationWsRef.current) {
         visualizationWsManualCloseRef.current = true;
         visualizationWsRef.current.close();
       }
       if (vizSyncIntervalRef.current) clearInterval(vizSyncIntervalRef.current);
+      visualizationSyncInFlightRef.current = null;
+      visualizationSyncSeqRef.current += 1;
       // 언마운트 시점 (라우트 이동 등) 에도 viz 세션 종료 시도.
       // beforeunload 와 cleanupActiveResources 에서 못 잡은 경로를 보완한다.
       if (visualizationIdRef.current) {
@@ -1468,7 +1374,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
         visualizationIdRef.current = null;
       }
     };
-  }, [closeVisualizationSession]);
+  }, [closeVisualizationSession, invalidateJobMonitorToken]);
 
   // ---------- Stop / Cancel ----------
   const stopWorkflow = useCallback(async () => {
@@ -1502,6 +1408,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
       // Cancel 이 성공한 뒤에만 로컬 자원과 상태를 정리한다.
       stopJobPollingFallback();
       closeJobMonitorWS();
+      invalidateJobMonitorToken();
       // jobStatus 도 'cancelled' 로 즉시 갱신해야 canStopJob 가드가 풀려 중단 버튼들이 사라진다.
       // simulationStatus 는 명세상 백엔드가 결과 레코드 기준으로 completed/failed 로 재계산하지만
       // 프론트는 그 시점을 모르므로 stale 인 채로 둔다 (다음 사용자 액션 / 새로고침 시 갱신됨).
@@ -1525,6 +1432,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
     checkVisualizationAvailability,
     closeJobMonitorWS,
     endBackendAction,
+    invalidateJobMonitorToken,
     stopJobPollingFallback,
     toast,
     workflow.jobId,
@@ -1533,11 +1441,15 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
   ]);
 
   // ---------- Poll job status ----------
-  const pollJobStatus = useCallback(async (jobId: string) => {
+  const pollJobStatus = useCallback(async (jobId: string, token?: JobMonitorToken | null) => {
+    if (!isCurrentJobMonitorToken(token)) return null;
+
     try {
       const data = await getJob(jobId, { sync: false });
+      if (!isCurrentJobMonitorToken(token)) return null;
 
       setWorkflow(prev => {
+        if (!isCurrentJobMonitorToken(token)) return prev;
         const newJobStatus = data.status;
         const newStage = mapJobStatusToWorkflowStage(newJobStatus, prev.stage);
 
@@ -1557,15 +1469,22 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
     } catch {
       return null;
     }
-  }, []);
+  }, [isCurrentJobMonitorToken]);
 
   // ---------- Fetch job events ----------
-  const fetchJobEvents = useCallback(async (jobId: string) => {
+  const fetchJobEvents = useCallback(async (jobId: string, token?: JobMonitorToken | null) => {
+    if (!isCurrentJobMonitorToken(token)) return;
+
     try {
       const data = await listJobEvents(jobId, { sync: false });
-      setWorkflow(prev => ({ ...prev, events: data.items || [] }));
+      if (!isCurrentJobMonitorToken(token)) return;
+      setWorkflow(prev => (
+        isCurrentJobMonitorToken(token)
+          ? { ...prev, events: data.items || [] }
+          : prev
+      ));
     } catch { /* ignore */ }
-  }, []);
+  }, [isCurrentJobMonitorToken]);
 
   // ---------- Create visualization ----------
   const createVisualization = useCallback(async (resultId: string, preferredField: string | null = null) => {
@@ -1677,14 +1596,24 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
 
   // ---------- Start job polling fallback ----------
   // 잡 상태와 이벤트만 모니터링. 시각화 자동 생성은 사용자 액션 ([시각화 열기]) 에 위임.
-  const startJobPollingFallback = useCallback((jobId: string, simulationId: string) => {
+  const startJobPollingFallback = useCallback((jobId: string, simulationId: string, token?: JobMonitorToken | null) => {
+    if (!isCurrentJobMonitorToken(token)) return;
+
     stopJobPollingFallback();
     let terminalAvailabilityChecks = 0;
 
     pollIntervalRef.current = setInterval(async () => {
-      const status = await pollJobStatus(jobId);
-      await fetchJobEvents(jobId);
+      if (!isCurrentJobMonitorToken(token)) {
+        stopJobPollingFallback();
+        return;
+      }
+
+      const status = await pollJobStatus(jobId, token);
+      if (!isCurrentJobMonitorToken(token)) return;
+      await fetchJobEvents(jobId, token);
+      if (!isCurrentJobMonitorToken(token)) return;
       const resultId = await checkVisualizationAvailability(simulationId, { markChecking: false });
+      if (!isCurrentJobMonitorToken(token)) return;
 
       if (isTerminalJobStatus(status)) {
         closeJobMonitorWS();
@@ -1696,28 +1625,37 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
 
         stopJobPollingFallback();
         setIsLoading(false);
+        invalidateJobMonitorToken(token);
       }
     }, JOB_POLL_INTERVAL_MS);
   }, [
     checkVisualizationAvailability,
     closeJobMonitorWS,
     fetchJobEvents,
+    invalidateJobMonitorToken,
+    isCurrentJobMonitorToken,
     pollJobStatus,
     stopJobPollingFallback,
   ]);
 
-  const refreshJobMonitorSnapshot = useCallback(async (jobId: string, simulationId: string) => {
-    const status = await pollJobStatus(jobId);
-    await fetchJobEvents(jobId);
+  const refreshJobMonitorSnapshot = useCallback(async (jobId: string, simulationId: string, token?: JobMonitorToken | null) => {
+    if (!isCurrentJobMonitorToken(token)) return null;
+
+    const status = await pollJobStatus(jobId, token);
+    if (!isCurrentJobMonitorToken(token)) return null;
+    await fetchJobEvents(jobId, token);
+    if (!isCurrentJobMonitorToken(token)) return null;
     const resultId = await checkVisualizationAvailability(simulationId, { markChecking: false });
+    if (!isCurrentJobMonitorToken(token)) return null;
 
     if (isTerminalJobStatus(status)) {
       closeJobMonitorWS();
       if ((status === 'completed' || status === 'cancelled') && !resultId) {
-        startJobPollingFallback(jobId, simulationId);
+        startJobPollingFallback(jobId, simulationId, token);
       } else {
         stopJobPollingFallback();
         setIsLoading(false);
+        invalidateJobMonitorToken(token);
       }
     }
 
@@ -1726,13 +1664,16 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
     checkVisualizationAvailability,
     closeJobMonitorWS,
     fetchJobEvents,
+    invalidateJobMonitorToken,
+    isCurrentJobMonitorToken,
     pollJobStatus,
     startJobPollingFallback,
     stopJobPollingFallback,
   ]);
 
-  const connectJobMonitorWS = useCallback((jobId: string, simulationId: string) => {
+  const connectJobMonitorWS = useCallback((jobId: string, simulationId: string, token?: JobMonitorToken | null) => {
     if (typeof WebSocket === 'undefined') return;
+    if (!isCurrentJobMonitorToken(token)) return;
 
     const existingWs = jobMonitorWsRef.current;
     if (
@@ -1770,12 +1711,18 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
       jobMonitorWsRef.current = ws;
 
       ws.onopen = () => {
+        if (!isCurrentJobMonitorToken(token)) {
+          ws.close();
+          return;
+        }
         jobMonitorRetryRef.current = 0;
         stopJobPollingFallback();
-        void refreshJobMonitorSnapshot(jobId, simulationId);
+        void refreshJobMonitorSnapshot(jobId, simulationId, token);
       };
 
       ws.onmessage = (event) => {
+        if (!isCurrentJobMonitorToken(token)) return;
+
         let parsed: unknown = null;
         try {
           parsed = JSON.parse(event.data);
@@ -1786,6 +1733,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
         const hint = getJobMonitorStatusHint(parsed);
         if (hint.status || hint.currentStep || hint.progress !== null || hint.errorMessage) {
           setWorkflow(prev => {
+            if (!isCurrentJobMonitorToken(token)) return prev;
             const nextStatus = hint.status ?? prev.jobStatus;
             const nextStage = nextStatus
               ? mapJobStatusToWorkflowStage(nextStatus, prev.stage)
@@ -1810,7 +1758,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
           || now - jobMonitorLastDetailFetchRef.current >= JOB_WS_DETAIL_THROTTLE_MS
         ) {
           jobMonitorLastDetailFetchRef.current = now;
-          void refreshJobMonitorSnapshot(jobId, simulationId);
+          void refreshJobMonitorSnapshot(jobId, simulationId, token);
         }
       };
 
@@ -1824,6 +1772,8 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
           return;
         }
 
+        if (!isCurrentJobMonitorToken(token)) return;
+
         if (isTerminalJobStatus(workflowJobStatusRef.current)) return;
 
         if (event.code === 1008 && jobMonitorRetryRef.current < JOB_WS_RECONNECT_DELAYS.length) {
@@ -1831,40 +1781,45 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
           jobMonitorRetryRef.current += 1;
           jobMonitorReconnectTimerRef.current = setTimeout(async () => {
             jobMonitorReconnectTimerRef.current = null;
+            if (!isCurrentJobMonitorToken(token)) return;
             try {
               await refreshAccessToken();
-              connectJobMonitorWS(jobId, simulationId);
+              if (!isCurrentJobMonitorToken(token)) return;
+              connectJobMonitorWS(jobId, simulationId, token);
             } catch {
-              startJobPollingFallback(jobId, simulationId);
+              startJobPollingFallback(jobId, simulationId, token);
             }
           }, delay);
           return;
         }
 
         if (isActiveJobStatus(workflowJobStatusRef.current) || event.code === 1013 || event.code === 1000) {
-          startJobPollingFallback(jobId, simulationId);
+          startJobPollingFallback(jobId, simulationId, token);
         }
       };
 
       ws.onerror = () => {
         if (jobMonitorWsRef.current !== ws) return;
+        if (!isCurrentJobMonitorToken(token)) return;
         if (isActiveJobStatus(workflowJobStatusRef.current)) {
-          startJobPollingFallback(jobId, simulationId);
+          startJobPollingFallback(jobId, simulationId, token);
         }
       };
     } catch {
-      startJobPollingFallback(jobId, simulationId);
+      startJobPollingFallback(jobId, simulationId, token);
     }
   }, [
+    isCurrentJobMonitorToken,
     refreshJobMonitorSnapshot,
     startJobPollingFallback,
     stopJobPollingFallback,
   ]);
 
   const startJobMonitoring = useCallback((jobId: string, simulationId: string) => {
-    startJobPollingFallback(jobId, simulationId);
-    connectJobMonitorWS(jobId, simulationId);
-  }, [connectJobMonitorWS, startJobPollingFallback]);
+    const token = createJobMonitorToken(jobId, simulationId);
+    startJobPollingFallback(jobId, simulationId, token);
+    connectJobMonitorWS(jobId, simulationId, token);
+  }, [connectJobMonitorWS, createJobMonitorToken, startJobPollingFallback]);
 
   // ---------- Mirror startJobMonitoring / createVisualization into refs ----------
   // restore useEffect 와 openResultVisualization 핸들러가 후술 함수를 호출할 수 있게 함수 정의 직후 ref 갱신.
@@ -1926,6 +1881,10 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
 
   const clearStaleVisualizationSession = useCallback((visualizationId: string) => {
     staleVisualizationIdsRef.current.add(visualizationId);
+    if (visualizationSyncInFlightRef.current === visualizationId) {
+      visualizationSyncInFlightRef.current = null;
+    }
+    visualizationSyncSeqRef.current += 1;
     if (visualizationIdRef.current !== visualizationId) return;
 
     if (vizSyncIntervalRef.current) {
@@ -2098,9 +2057,14 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
   const syncVisualizationFromServer = useCallback(async (visualizationId: string) => {
     if (staleVisualizationIdsRef.current.has(visualizationId)) return;
     if (visualizationIdRef.current !== visualizationId) return;
+    if (visualizationSyncInFlightRef.current === visualizationId) return;
+
+    const requestSeq = ++visualizationSyncSeqRef.current;
+    visualizationSyncInFlightRef.current = visualizationId;
 
     try {
       const data = await getVisualization(visualizationId);
+      if (requestSeq !== visualizationSyncSeqRef.current) return;
       if (staleVisualizationIdsRef.current.has(visualizationId)) return;
       if (visualizationIdRef.current !== visualizationId) return;
 
@@ -2117,11 +2081,16 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
         totalTimesteps: typeof data.totalTimesteps === 'number' ? data.totalTimesteps : prev.totalTimesteps,
       }));
     } catch (err) {
+      if (requestSeq !== visualizationSyncSeqRef.current) return;
       if (isMissingVisualizationSessionError(err)) {
         clearStaleVisualizationSession(visualizationId);
         return;
       }
       console.warn('[PFM] Visualization sync failed:', err);
+    } finally {
+      if (visualizationSyncInFlightRef.current === visualizationId) {
+        visualizationSyncInFlightRef.current = null;
+      }
     }
   }, [clearStaleVisualizationSession]);
 
@@ -3503,6 +3472,17 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
                         </div>
                         <div className="max-w-[92%] flex-1">
                           <ApiErrorNotice error={workflow.errorDetails} showDetails compact />
+                        </div>
+                      </div>
+                    )}
+
+                    {workflow.error && !workflow.errorDetails && (
+                      <div className="flex gap-3 justify-start max-md:gap-2">
+                        <div className="h-7 w-7 rounded-full bg-destructive/10 flex items-center justify-center flex-shrink-0 max-md:h-6 max-md:w-6">
+                          <AlertCircle className="h-3.5 w-3.5 text-destructive max-md:h-3 max-md:w-3" />
+                        </div>
+                        <div className="max-w-[92%] flex-1">
+                          <ApiErrorNotice error={toDisplayError(workflow.error)} compact />
                         </div>
                       </div>
                     )}

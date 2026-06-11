@@ -40,3 +40,11 @@
 | `public` | directory | 정적 asset | Static Assets | Next.js public asset 경로로 노출된다. |
 | `hooks` | directory | React hook 공통 모듈 | UI Utility | toast 등 client component 보조 hook을 둔다. |
 | `utils` | directory | standalone script 또는 보조 utility | Utility | 앱 계층에 직접 묶이지 않는 보조 코드가 위치한다. |
+## 2026-06-11 Structure Additions
+
+| Path | Type | Responsibility | Owner | Notes |
+| --- | --- | --- | --- | --- |
+| `components/pages/RealScalePfmResearchPage.tsx` | file | `/research/pfm` Real Scale PFM research page content wrapper | Presentation / UI | Route path and navigation label stay as Real Scale PFM while the rendered component name reflects the page purpose. |
+| `components/pages/simulation2` | directory | Simulation2 workflow view-model types and pure mapper helpers | Presentation / UI Utility | `Simulation2Page` uses this boundary for workflow state types and job/simulation status mapping before deeper hook extraction. |
+| `lib/api/legacySimulation.ts` | file | Legacy simulation run request and status WebSocket URL adapter | Client / API Adapter | `SimulationPage` no longer constructs legacy backend fetch URLs or status WebSocket URLs inline. |
+| `lib/api/legacyAiChat.ts` | file | Legacy `/api/chat` client wrapper for `AIChatAssistant` | Client / API Adapter | The component calls a typed adapter instead of raw fetch while the serverless Gemini handler remains unchanged. |

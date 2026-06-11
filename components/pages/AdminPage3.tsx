@@ -65,6 +65,10 @@ import { ApiErrorDetailsPanel } from '@/components/common/ApiErrorDetailsPanel';
 import { ApiError } from '@/lib/apiClient';
 import { formatApiError } from '@/lib/api/errors';
 import {
+  getAdminActiveJobRefetchInterval,
+  isActiveJobStatus,
+} from '@/components/pages/adminPolling';
+import {
   AccountRequestStatus,
   AdminAccountRequest,
   AdminSimulationSummary,
@@ -177,7 +181,6 @@ const SIMULATION_STATUS_OPTIONS: Array<{ label: string; value: SimulationStatusF
 
 const CACHE_ONLY_SYNC = { sync: false } as const;
 const LAB_SYNC = { sync: true } as const;
-const ACTIVE_JOB_STATUSES = new Set<JobStatus>(['submitted', 'pending', 'running']);
 const DEFAULT_FIELD_FILE_FILTERS: FieldFileFilterState = {
   page: '1',
   size: '100',
@@ -284,10 +287,6 @@ function statusBadgeVariant(status: string) {
 function StatusBadge({ status }: { status?: string | null }) {
   const text = status || 'unknown';
   return <Badge variant={statusBadgeVariant(text)}>{text}</Badge>;
-}
-
-function isActiveJobStatus(status?: JobStatus | null) {
-  return !!status && ACTIVE_JOB_STATUSES.has(status);
 }
 
 function formatNullableNumber(value?: number | null, suffix = '') {
@@ -601,7 +600,7 @@ export function AdminPage3() {
     enabled: canUseAdmin && activeTab === 'simulations' && !!selectedSimulationId,
     refetchInterval: (query) => {
       const data = query.state.data as { items: JobSummary[] } | undefined;
-      return data?.items.some((job) => isActiveJobStatus(job.status)) ? 10_000 : false;
+      return getAdminActiveJobRefetchInterval(data?.items);
     },
   });
 
@@ -611,7 +610,7 @@ export function AdminPage3() {
     enabled: canUseAdmin && activeTab === 'simulations' && !!selectedSimulationId && !!selectedJobId,
     refetchInterval: (query) => {
       const data = query.state.data as JobDetail | undefined;
-      return isActiveJobStatus(data?.status) ? 10_000 : false;
+      return getAdminActiveJobRefetchInterval(data?.status);
     },
   });
 
@@ -619,7 +618,7 @@ export function AdminPage3() {
     queryKey: buildAdminQueryKeys.jobEvents(selectedJobId, CACHE_ONLY_SYNC),
     queryFn: () => listJobEvents(selectedJobId, CACHE_ONLY_SYNC),
     enabled: canUseAdmin && activeTab === 'simulations' && !!selectedSimulationId && !!selectedJobId,
-    refetchInterval: () => (isActiveJobStatus(selectedJobQuery.data?.status) ? 10_000 : false),
+    refetchInterval: () => getAdminActiveJobRefetchInterval(selectedJobQuery.data?.status),
   });
 
   const resultsQuery = useQuery({
