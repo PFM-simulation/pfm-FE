@@ -35,7 +35,7 @@ Session 1~6 코드리뷰(`C:\pfm-FE\.codex\ref_docs\codereview\session1~6`)에�
 
 ---
 
-## 3. 문서 구성 — 15개 문서(계획 13종 + 실행 순서/리뷰 보고 2종)
+## 3. 문서 구성 — 42개 문서(계획 문서 + 실행 순서/리뷰 보고 + 실행 기록/정책/측정/W12 closure 산출물)
 
 | 문서 | 역할 |
 |---|---|
@@ -54,6 +54,33 @@ Session 1~6 코드리뷰(`C:\pfm-FE\.codex\ref_docs\codereview\session1~6`)에�
 | `final-summary.md` | 문서 세트 전체 요약 — 핵심 수치, Phase 개요, 시작 방법을 한눈에 보는 최종 정리 |
 | `refactoring-execution-order.md` | Wave 기반 구체 실행 순서 (트랙/게이트/크리티컬 패스). **실행 시 Phase 번호 순서보다 이 문서의 Wave 순서를 우선 적용** |
 | `plan-review-report.md` | 계획 문서 13종 전수 리뷰 보고 (2026-06-12, 발견 사항과 조치 내역) |
+| `w0-execution-log.md` | W0 실행 기록 — baseline 결과, W0 task 상태, 보류 게이트 기록 |
+| `w1-decision-log.md` | W1 의사결정 기록 — 조건형 P0 승인 게이트, admin DTO 계약, RLS/legacy chat, legacy page 유지 범위 |
+| `w2-execution-log.md` | W2 실행 기록 — shared 타입 alias, 일반 API 타입 참조 교체, workflow mapper 파생 전환, parameter 타입 3분리, circular import 재측정 |
+| `w3-execution-log.md` | W3 실행 기록 — admin DTO alias/확장 경계 정리, parameter PATCH body builder 분리, API 계약 보존 검증 |
+| `s4-execution-log.md` | S4 실행 기록 — apiClient timeout/signal opt-in, refresh timeout, token refresh/401 retry 회귀 검증 |
+| `api-retry-policy.md` | S4 RF-TASK-017 retryable error 정책 — query/hook에서 opt-in으로 사용할 분류 기준과 public helper |
+| `auth-token-storage-policy.md` | S4 RF-TASK-018 PFM token storage adapter 정책 — PFM token과 Supabase session storage 경계 |
+| `js-route-typecheck-policy.md` | W11/RF-TASK-083 부분 실행 기록 — legacy JavaScript API route의 `@ts-check`, JSDoc, `tsconfig` 포함 정책 |
+| `s5-execution-log.md` | S5 실행 기록 — Simulation2 pure helper/constant 분리, warning guard narrowing, polling failure notice, P0 regression 고정 |
+| `s6-execution-log.md` | S6 실행 기록 — QueryClient 도메인별 query 정책 문서화, `useSimulationList`, `useSimulationJobResults`, `useResultExplorerData`, `useChatSessions` 분리 |
+| `s7-execution-log.md` | S7 실행 기록 — `JobMonitorMessageDto` parser, `useJobMonitorSession`, `useVisualizationSession` 분리와 WS lifecycle 검증 기록 |
+| `s8-execution-log.md` | S8 실행 기록 — chat/job event stable key, ResultWorkspace 분리, ChatPanel 분리, SessionListCard view 분리, PFM auth gate 추출 및 잔여 검증 항목 기록 |
+| `s9-execution-log.md` | S9 실행 기록 — ParameterPanel/GeneratedInputFileCard 분리, WorkspaceTabsCard props 정리, Simulation2 잔여 책임/검증 이월 기록 |
+| `a4-execution-log.md` | A4 실행 기록 — AdminPage3 query key/mutation/field-file query/formatter util 안정화 및 A5 이월 기록 |
+| `a5-execution-log.md` | A5 실행 기록 — AdminPage3 URL-state hook/correction helper, System/Account Requests/Users/Simulation list/detail/jobs/results/visualization presenter 분리 및 잔여 admin tab 검증 이월 기록 |
+| `phase6-execution-log.md` | Phase 6 route/page/container 기록 — RF-TASK-067 admin guard fallback presenter, error boundary 전략, CMS/board 승인 게이트 이월 기록 |
+| `w11-execution-log.md` | W11 실행 기록 — config/comment 정리, API helper ownership 정리, QueryParams/constant 수렴, 잔여 util/config 이월 조건 기록 |
+| `w12-strict-measurement.md` | W12 RF-TASK-087/088 기록 — strict/unused 옵션별 `tsc` 오류량과 scoped strict gate 적용 |
+| `w12-convergence-log.md` | W12 convergence log for RF-TASK-085/087/088 measurement results, madge retry status, and carry-forward gates |
+| `w12-gate-correction-log.md` | W12 approval-gate correction log — reverted/remapped Supabase-backed public CMS cleanup and verification evidence |
+| `w12-lint-carry-forward.md` | W12 lint carry-forward ledger — remaining lint debt bucketed by approval/product gate |
+| `w12-disposition-snapshot.md` | W12 RF-FINDING disposition snapshot — RF-FINDING-001~061 current status and remaining gates |
+| `w12-needs-confirmation-snapshot.md` | W12 needs-confirmation snapshot — 30 preserved confirmation items and current closure status |
+| `w12-open-gates-decision-packet.md` | W12 open-gates packet — external approvals, runtime evidence, and product decisions needed for final closure |
+| `w12-completion-audit.md` | W12 active-goal completion audit — requirement-by-requirement evidence and non-closure rationale |
+| `w12-commit-boundary-plan.md` | W12 commit-boundary plan — proposed split matrix for plan v2 one-task/one-commit rollback proof |
+| `q-execution-log.md` | Q 트랙 실행 기록 — 독립 quick-win task 수행 결과, review-only disposition, 잔여 Q 항목 |
 
 ---
 
@@ -80,10 +107,10 @@ Session 1~6 코드리뷰(`C:\pfm-FE\.codex\ref_docs\codereview\session1~6`)에�
 
 ---
 
-## 5. 실제 코드 수정 금지 원칙
+## 5. 계획 문서와 실행 기록의 구분
 
-- **이 문서 세트는 계획 문서다.** 문서 세트 작성 과정에서 frontend 소스 코드는 일절 수정하지 않았고, 수정해서도 안 된다.
-- 실제 코드 수정은 **별도 리팩토링 세션에서 Phase 단위로** 수행한다. 각 세션은 `refactoring-session-prompts.md`의 해당 Phase 프롬프트로 시작한다.
+- **계획 문서 15종은 기준 자료다.** 계획 문서 작성 과정에서는 frontend 소스 코드를 수정하지 않았고, 계획 근거를 임의로 바꾸지 않는다.
+- 실제 코드 수정은 **별도 리팩토링 세션에서 Wave/Phase 단위로** 수행한다. 실행 결과는 `w0-execution-log.md`, `w1-decision-log.md`, `w2-execution-log.md`, `w3-execution-log.md`, `s4-execution-log.md`, `s7-execution-log.md`처럼 별도 실행 기록에 남긴다.
 - Phase 진행 중 발견된 새로운 사실은 새 ID를 임의 채번하지 않고, 기존 RF-FINDING에 연결하거나 "확인 필요"로 기록한다 (`verification-strategy.md` 검증 실패 대응 원칙 참조).
 
 ---

@@ -40,7 +40,7 @@
 
 | Wave | 상태 | 포함 Task | Wave 내 병렬성 | 진입 조건 | 종료 게이트 | 위험도 |
 |---|---|---|---|---|---|---|
-| **S4** — API client (민감 영역 단독 세션) | ⬜ | T016 timeout/AbortSignal opt-in / T017 retryable 정책 / T018 token storage adapter / T023 sendContactEmail adapter / T079 PFM env canonical | T016→T017→T018 **직렬**(`lib/apiClient.ts` 동일 파일). T023·T079 병렬 | W3 완료(T014). T023/T079는 T006 완료 | **G2**: 로그인→refresh→401 retry Playwright **필수**(최중요 수동 게이트). refresh hang 시 무한 대기 없음. `lib/api/errors.ts` 모델 보존. test:boundaries | **상** |
+| **S4** — API client (민감 영역 단독 세션) | 🔵 | T016 timeout/AbortSignal opt-in / T017 retryable 정책 / T018 token storage adapter / T023 sendContactEmail adapter / T079 PFM env canonical | T016→T017→T018 **직렬**(`lib/apiClient.ts` 동일 파일). T023·T079 병렬 | W3 완료(T014). T023/T079는 T006 완료 | **G2**: 로그인→refresh→401 retry Playwright **필수**(최중요 수동 게이트). refresh hang 시 무한 대기 없음. `lib/api/errors.ts` 모델 보존. test:boundaries. T079 complete with legacy fallback preserved; T023 remains pending. | **상** |
 | **S5** — Simulation2 정지작업 | ⬜ | **T045 pure helper 분리(전진)** / T046 extractWarnings guard / T028 getJob 실패 카운트 / **T030 P0 안정화 회귀 테스트(PFM 분)** / T029 legacy guard 이식·격리 | T045→T046→T028→T030 직렬(Simulation2Page). T029 병렬(PFMSimulationPage, T024 결정 필요) | S4 완료. T024 결정 | **G3**: helper 단위 테스트. 다운로드 파일명/warning 표시 무변경. 네트워크 차단/복구 시 notice + polling 겹침 없음. **test:coverage baseline 대비 악화 없음**(hook 이동 전 안전망 확보) | 중 |
 | **S6** — list/catalog hook + 정책 문서 | ⬜ | T035 query 정책 문서화 / T036 useSimulationList / T037 useSimulationJobResults / T038 ResultExplorer hooks / T039 useChatSessions | T036~T039 병렬 가능(4파일 상이) — 실무상 2+2 분할 권장 | S4 완료(T016/T017) | hook별 stale guard 단위 테스트. 목록·field·세션 빠른 전환 시 이전 응답 미반영. `sync:false` 정책/refreshKey contract/parent callbacks 보존 | 중 |
 | **S7** — WS lifecycle (최고 위험, 의도적 소형) | ⬜ | **T047 JobMonitorMessageDto parser 정의부(선행)** / T043 useJobMonitorSession / T044 useVisualizationSession | T047→T043→T044 **완전 직렬**. T043은 세션 내 3단계: ① 현행 동작 테스트 → ② hook 골격+이동 → ③ fallback/reconnect/beforeunload 검증 | S5 완료(T030, T045) + S6 완료 | **G4**: hook 이동 직후마다 전체 시뮬레이션 워크플로우 Playwright (WS 연결→이벤트→polling fallback→terminal status→result 표시 / viz 시작·종료 반복 시 연결 누수 없음). reconnect timer·stale token guard 테스트. 실패 시 즉시 revert | **최상** |
@@ -51,7 +51,7 @@
 
 | Wave | 상태 | 포함 Task | Wave 내 병렬성 | 진입 조건 | 종료 게이트 | 위험도 |
 |---|---|---|---|---|---|---|
-| **A4** — Admin 데이터 계층 | ⬜ | T040 buildAdminQueryKeys / T041 mutation hook 캡슐화 / T042 enabled query+refresh 정리 / T067 admin guard presenter+error boundary 전략 / T068 formatter/file util 분리 | T040→T041→T042→T068 직렬(AdminPage3). T067은 전략 문서 위주 병렬 가능 | W3 완료(T010 — alias ⏸여도 우회 진입 가능). T035 문서 참조 권장 | **G5**: admin job sync/cancel 후 invalidation 누락 없음. field files 중복 요청 재현 불가. 권한 차단 보존. adminPolling interval 무변경 | 상 |
+| **A4** — Admin 데이터 계층 | ✅ | T040 buildAdminQueryKeys / T041 mutation hook 캡슐화 / T042 enabled query+refresh 정리 / T067 admin guard presenter+error boundary 전략 / T068 formatter/file util 분리 | T040→T041→T042→T068 직렬(AdminPage3). T067은 2026-06-12 완료(`phase6-execution-log.md`) | W3 완료(T010 — alias ⏸여도 우회 진입 가능). T035 문서 참조 권장 | **G5**: admin job sync/cancel 후 invalidation 누락 없음. field files 중복 요청 재현 불가. 권한 차단 보존. adminPolling interval 무변경. T067 manual admin fallback smoke는 backend-backed 계정 환경으로 이월 | 상 |
 | **A5** — Admin URL/tab 분해 | ⬜ | T069 useAdminUrlState / T070 tab 분해 1차(Overview/AccountRequests) / T071 tab 분해 2차(잔여 — **1세션 1~2 tab**, 실질 2~3회 세션) | 전부 직렬(AdminPage3) | A4 완료(T068) | **G5**: tab 분리 commit마다 해당 tab 목록/mutation/dialog + **deep link 기존 query 조합 호환** 수동 확인. 권한 차단 회귀 없음 | 상 |
 
 ### 트랙 C — CMS·게시판 (승인 게이트 필수, W2~S7과 병렬 가능)
@@ -67,8 +67,8 @@
 
 | Wave | 상태 | 포함 Task | Wave 내 병렬성 | 진입 조건 | 종료 게이트 | 위험도 |
 |---|---|---|---|---|---|---|
-| **Q1** — quick-win ① | ⬜ | T031 slider empty guard / T032 use-mobile tri-state / T033 use-toast 구독 정리 / T048 index key 제거(carousel/template) / T056 modal 접근성 / T073 next.config 주석 | 전부 병렬(선행 없음, 파일 전부 상이) | W0 완료(baseline 확보) | lint+test:run+build + 해당 화면 수동 스냅샷. T048/T056은 CMS 인접 컴포넌트 — 변경 사실 고지 권장 | 저 |
-| **Q2** — quick-win ② | ⬜ | T034 LanguageProvider 검토 / T058 slider variants / T075 withQuery 타입 / T076 ColorBends / T078 constant 정리 / T022 legacy chat 표준화 | 전부 병렬. T022는 T015 결정 필요 | W1 완료 | lint+test:run. T075는 `lib/api/http.ts` 민감 영역 — **런타임 무변경, 타입만** + test:boundaries | 저 |
+| **Q1** — quick-win ① | 🔵 | T031 slider empty guard / T032 use-mobile tri-state / T033 use-toast 구독 정리 / T048 index key 제거(carousel/template) / T056 modal 접근성 / T073 next.config 주석 | 전부 병렬(선행 없음, 파일 전부 상이) | W0 완료(baseline 확보) | lint+test:run+build + 해당 화면 수동 스냅샷. T048/T056은 CMS 인접 컴포넌트 — 변경 사실 고지 권장. T031/T032/T033/T048/T056 완료(`q-execution-log.md`), T073 완료(`w11-execution-log.md`) | 저 |
+| **Q2** — quick-win ② | 🔵 | T034 LanguageProvider 검토 / T058 slider variants / T075 withQuery 타입 / T076 ColorBends / T078 constant 정리 / T022 legacy chat 표준화 | 전부 병렬. T022는 T015 결정 필요 | W1 완료 | lint+test:run. T034 review-only, T022/T058/T076/T078 complete. T022 live Gemini/manual UI smoke carried forward. T075는 `lib/api/http.ts` 민감 영역 — **런타임 무변경, 타입만** + test:boundaries | 저 |
 
 > 트랙 Q는 어느 시점이든 여유 세션을 채우는 용도로 쓰되, **민감 영역 Wave(S4/S7/A4)와 같은 세션에 섞지 않는다** (diff 오염 방지).
 
@@ -76,7 +76,7 @@
 
 | Wave | 상태 | 포함 Task | Wave 내 병렬성 | 진입 조건 | 종료 게이트 | 위험도 |
 |---|---|---|---|---|---|---|
-| **W11** — util/config 수렴 | ⬜ | T074 재-export 제거 / T077 sanitize/blob util 통합 / T080 legacy parser 분리 / T081 remotePatterns allowlist / T082 formatRelativeTime / T083 lint·JS route 정책 / T072 route layout 검토(기록만) | 대부분 병렬. T077은 T045(S5)+T068(A4) 합류 지점 — 단일 소유로 진행 | S5/A4/Q2/W1 결과물. T081은 도메인 목록 확인 전 적용 금지 | build 필수(next.config). 이미지 렌더링 local+production 확인(미표시 시 즉시 revert). 업로드 파일명/다운로드 무변경 | 저~중 |
+| **W11** — util/config 수렴 | 🔵 | T074 재-export 제거 / T077 sanitize/blob util 통합 / T080 legacy parser 분리 / T081 remotePatterns allowlist / T082 formatRelativeTime / T083 lint·JS route 정책 / T072 route layout 검토(기록만) | 대부분 병렬. T077은 T045(S5)+T068(A4) 합류 지점 — 단일 소유로 진행 | S5/A4/Q2/W1 결과물. T081은 도메인 목록 확인 전 적용 금지 | build 필수(next.config). 이미지 렌더링 local+production 확인(미표시 시 즉시 revert). 업로드 파일명/다운로드 무변경. T072/T074/T075/T076/T078/T082 complete; T077/T080/T081/T083 remain gated or carried forward. | 저~중 |
 | **W12** — 최종 검증·종결 | ⬜ | T084 전체 회귀+baseline 비교 / T086 CMS boundary 검사 / T087 strict 오류량 측정 / T088 strict 옵션 단계 반영 / T089 잔여 확인 필요 정리+종결 (T085는 W0 결과와 재실행·비교) | T086·T087 병렬 → T088 → T089 | 모든 트랙 필수 task 완료 (P3 검토성 항목 제외 가능). **트랙 C가 승인 미득으로 ⏸이면**: 해당 task를 이월(⏸ 사유 기재)로 남기고 PFM(S/A)+Q 범위로 **부분 종결 허용** — 이때 T086(CMS boundary, RF-003 이관 전제)도 함께 이월하고, T089에 미해소 항목을 기록 | **G8**: 5종 명령 baseline 대비 동등 이상. Playwright 3개 영역(시뮬레이션 전체 워크플로우/admin/게시판) 전수 회귀 리포트. strict 적용/이월 내역 기록. 61건 finding 처리 상태 표 | 저 (T088만 중) |
 
 ---

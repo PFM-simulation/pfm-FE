@@ -41,9 +41,14 @@
 | 단위/컴포넌트 테스트 | 기존+신규 테스트 회귀 검출 | `npm run test:run` (vitest run) | 전체 통과. baseline에서 통과하던 테스트의 신규 실패 0건 | 실패 테스트가 변경분 영향인지 확인. 의도된 동작 변경(P0 핫픽스)이면 테스트를 새 기대값으로 갱신하고 사유 기록 |
 | 테스트 커버리지 | 리팩토링 대상 영역의 안전망 수준 추적 | `npm run test:coverage` (vitest run --coverage) | 커버리지가 baseline 대비 감소하지 않음. 신규 분리 모듈(hook/mapper/util)은 테스트 동반 | 커버리지 하락 영역에 테스트 보강. 측정 자체가 실패하면 vitest 설정 확인 |
 | PFM API boundary 정적 검사 | PFM page의 API 경계 위반 검출 — `Simulation2Page.tsx`가 `apiRequest`/`authFetch`를 직접 import·호출하거나, `/api/v1/(results\|visualizations\|jobs\|simulations)` endpoint를 하드코딩하거나, inline `new WebSocket('...')` 생성, unload cleanup의 raw fetch 사용 등을 금지 패턴으로 검사 (`scripts/check-pfm-api-boundaries.mjs`) | `npm run test:boundaries` | 위반 0건 (exit 0) | 위반 즉시 수정. RF-FINDING-001(컨테이너 분해) 작업 중 경계 위반이 재발하기 쉬우므로 Phase 2~6에서 매 커밋 단위 실행 권장 (추론). 경계 자체를 바꿔야 하면 스크립트 갱신을 같은 커밋에 포함하고 사유 기록 |
+| Circular import 정적 검사 | `app`, `components`, `hooks`, `lib`, `api`, `scripts`의 내부 source import graph cycle 검출 (`scripts/check-circular-imports.mjs`) | `npm run test:circular` | circular dependency 0건 (exit 0) | RF-FINDING-060 회귀 방지. 순환 발견 시 즉시 대규모 리팩토링에 섞지 않고 후속 백로그로 기록한 뒤 영향 분석 후 수정한다. |
+| Local route smoke | 핵심 route status/body, uncaught page error, expected sandbox resource classification, unexpected console/resource failure, Admin invalid pagination URL을 Playwright headless로 점검 (`scripts/check-local-route-smoke.mjs`) | `npm run test:route-smoke` (`.next` build 필요, 또는 `ROUTE_SMOKE_BASE_URL`로 기존 서버 지정; `ROUTE_SMOKE_FAIL_ON_CONSOLE_ERROR=1`이면 expected sandbox resource-load console message도 실패 처리, `ROUTE_SMOKE_FAIL_ON_RESOURCE_ERROR=1`이면 expected sandbox resource issue도 실패 처리) | 대상 route가 5xx 없이 body를 렌더링하고 `/simulation2`는 비인증 상태에서 `/pfm_chat/login`으로 이동하며 `/cmsl20043?page=abc&size=999` body에 `NaN`이 없고 uncaught page error와 unexpected console/resource issue가 없음 | RF-TASK-084의 재실행 가능한 smoke 안전망. sandbox network restriction, dummy Supabase URL, local Vercel analytics 404처럼 예상 가능한 리소스 실패는 expected로 분류하고, 그 외 console/resource issue는 기본 실패 처리한다. expected-resource classifier self-test가 대표 허용/거부 샘플을 먼저 검증해 allowlist 과확장을 막는다. backend-authenticated job/admin workflow, WS fallback, visual/screenshot 회귀를 대체하지 않고 해당 항목은 별도 수동/환경 게이트로 유지한다. |
 | 타입체크 (후보) | 컴파일 타임 타입 오류 검출 | `npx tsc --noEmit` — **전용 npm 스크립트는 없음 (확인 필요: 스크립트 추가 여부는 Phase 0에서 결정)** | 에러 0건 또는 baseline 대비 증가 없음 | 신규 에러 수정. 단 **tsconfig strict 계열 off(RF-FINDING-038)라 검출력이 약함** — 통과해도 타입 안전을 의미하지 않음. strict 옵션을 켰을 때의 오류량은 원본 리뷰 기준 별도 측정 필요(확인 필요, Session 6 보존 항목) |
+| Scoped strict 타입체크 | 선택된 신규/리팩토링 helper와 검증 script에 strict + unused check 적용 | `npm run test:strict-scope` (`tsconfig.strict-scope.json`) | 에러 0건 (exit 0) | RF-TASK-088의 단계 반영 안전망. 전역 `tsconfig.json` strict/unused 옵션은 아직 켜지 않는다. scoped 대상 확대 시 이 config와 통과 결과를 같은 작업에서 갱신한다. |
+| Scoped strict coverage | 변경된 non-gated 코드/config 파일이 scoped strict TypeScript program에 포함되는지 검증 | `npm run test:strict-scope-coverage` | 누락 0건 (exit 0) | 승인 게이트 파일은 제외하되, 비승인 변경 파일이 `tsconfig.strict-scope.json`에서 빠지는 회귀를 차단한다. |
+| Diff hygiene | staged/unstaged diff의 whitespace error와 conflict marker 회귀 검증 | `npm run test:diff-check` | `git diff --check` exit 0 | W12/final review에서 수동 체크리스트에만 의존하지 않고 diff 위생 회귀를 자동 guard로 차단한다. |
 
-- 위 표 외의 자동 검증 명령어(e2e 스크립트 등)는 package.json에서 확인되지 않았다. **확인 필요** — 존재하지 않는 명령어를 가정하지 않는다.
+- 위 표 외의 full e2e 자동 검증 명령어는 package.json에서 확인되지 않았다. **확인 필요** — `test:route-smoke`는 route status/body, uncaught page error, expected sandbox resource classification, unexpected console/resource failure smoke를 수행하지만 전체 사용자 workflow 검증을 의미하지 않는다.
 - CMS/Supabase boundary 정적 검사는 현재 부재(RF-FINDING-004, `scripts/check-pfm-api-boundaries.mjs:6` — PFM 일부 page 한정). CMS service 경계 도입(Phase 2) 이후 검사 확대를 검토하며, 그 전까지 CMS 영역은 수동 검증에 의존한다.
 
 ---
@@ -129,7 +134,7 @@
 | **Phase 4** hook/state | RF-FINDING-016, 017, 018, 019, 023, 024, 025, 026, 027, 029, 033 | 3.1의 2·6단계(세션/결과 — stale guard), 3.1의 5·7단계(WS lifecycle hook 분리 — **민감 영역**: `Simulation2Page.tsx:611, 1674, 1949` cleanup/reconnect), 3.3 전체(특히 ResultExplorerPanel 빠른 전환), 3.4 전체(admin query/mutation hook 분리 — query key/invalidation 호환) | WS 분리 전 기존 cleanup 동작 재검증 선행(Session 4 보존 항목). React Query key 변경 시 invalidation 누락 검사(RF-FINDING-029): mutation 후 관련 목록 갱신을 network 단위로 확인. `refetchInterval`/staleTime 정책 변경은 **product freshness 요구 확인 필요**(Session 4/5 보존 항목). toast/use-mobile 변경(RF-FINDING-024/025) 시 기존 toast 테스트 확인 |
 | **Phase 5** component 책임 분리 | RF-FINDING-001, 010, 011, 012, 013, 014, 015, 043, 044, 045, 047 | 3.1 전체(ChatPanel/ParameterPanel/ResultWorkspace 분리 회귀), chat 메시지 추가/이벤트 로그 갱신 시 목록 안정성(RF-FINDING-014 key 변경), MemberDetailModal 키보드/포커스(RF-FINDING-011), ResearchPageTemplate 렌더링(RF-FINDING-013 — sanitize 정책 **확인 필요** 전 동작 변경 금지) | 분리 전후 props contract 비교(RF-FINDING-010 — pass-through 축소가 동작 동일성 유지하는지). index key → stable key 전환 시 reorder/삽입 시나리오 수동 확인 |
 | **Phase 6** route/page/container | RF-FINDING-002, 005, 006, 007, 008, 009, 048 (+RF-FINDING-061 재검증) | 3.1의 1단계(PFM auth gate 분리 후 로그인/redirect/직접 URL 진입), 3.4 권한 guard·deep link, 3.5 invalid id·edit route 접근, legacy admin(`/cmsl2004`, `/cmsl20042`) gate 동작, 404/global error fallback(`not-found.tsx`만 존재 — error.tsx 추가 여부는 **확인 필요** 결정 후) | guard 이동 시 redirect 목적지/조건의 변경 전후 동일성. `middleware.ts` 부재가 의도인지 **확인 필요**(Session 2 보존 항목). Suspense fallback 단일화 후 초기 로드 UX 비교 |
-| **Phase 7** util/config/constant/validation | RF-FINDING-046, 049, 050, 052, 053, 054, 055, 056, 057, 058, 059 | blob 다운로드/파일명(RF-FINDING-047/048/050 — Simulation2Page·AdminPage3·ResultExplorerPanel 다운로드 동작과 파일명 동일성), admin formatter 표시값(RF-FINDING-048), 외부 이미지 렌더링(RF-FINDING-053 remotePatterns 제한 후 기존 CMS 이미지 깨짐 없음 — 허용 도메인 목록 **확인 필요**) | pure helper 이동은 "행동 변경 없이 이동 → 테스트 추가" 순서(RF-FINDING-047 개선 방향). 이동된 helper에 단위 테스트 동반 → `test:run`/`test:coverage`로 확인. env 정리(RF-FINDING-052)는 배포 env 설정 확인 후. circular import(RF-FINDING-060)는 madge/dependency-cruiser 등 별도 도구 — **확인 필요** |
+| **Phase 7** util/config/constant/validation | RF-FINDING-046, 049, 050, 052, 053, 054, 055, 056, 057, 058, 059 | blob 다운로드/파일명(RF-FINDING-047/048/050 — Simulation2Page·AdminPage3·ResultExplorerPanel 다운로드 동작과 파일명 동일성), admin formatter 표시값(RF-FINDING-048), 외부 이미지 렌더링(RF-FINDING-053 remotePatterns 제한 후 기존 CMS 이미지 깨짐 없음 — 허용 도메인 목록 **확인 필요**) | pure helper 이동은 "행동 변경 없이 이동 → 테스트 추가" 순서(RF-FINDING-047 개선 방향). 이동된 helper에 단위 테스트 동반 → `test:run`/`test:coverage`로 확인. env 정리(RF-FINDING-052)는 배포 env 설정 확인 후. circular import(RF-FINDING-060)는 `npm run test:circular`로 재검증한다. |
 | **Phase 8** 테스트/빌드/회귀/최종 | RF-FINDING-004, 038, 060 (+잔여 RF 마감 확인) | 3.1~3.5 **전체** 수행 — 로컬 + production(`https://pfm.cmsl-kookmin.com/simulation2`) 배포 후 Playwright 재검증(CLAUDE.md 워크플로우: commit/push → Vercel 배포 대기 → browser_navigate/snapshot/console) | 2장 자동 검증 전체 + 커버리지 최종 비교(Phase 0 baseline 대비). 61건 RF-FINDING 처리 상태 대조(처리/이월/확인 필요 분류). 미해결 "확인 필요" 항목 목록화하여 후속 과제로 이관 |
 
 **P0 재검증 규칙**: RF-FINDING-032는 Phase 3에서, RF-FINDING-061은 Phase 6 (RF-TASK-069)에서, RF-FINDING-036은 Phase 2(CMS service)·Phase 3(rollback 정책)에서, RF-FINDING-051은 Phase 7(config 정리)에서 해당 영역 구조 변경 시 반드시 재검증한다. (추론: P0 핫픽스 지점이 후속 Phase의 구조 변경 대상과 겹치기 때문)
@@ -139,7 +144,7 @@
 ## 5. 기존 테스트 현황 — 확인 필요 (Phase 0 선행 조건)
 
 - **기존 테스트 인벤토리는 미상이다.** 테스트 현황 조사(Session 7)는 미수행 상태이며, 코드리뷰 세션 1~6은 테스트 커버리지를 측정하지 않았다 → **확인 필요**. Session 1 brief도 "테스트 커버리지와 주요 회귀 시나리오"를 추가 조사 필요 영역으로 명시했다.
-- `package.json`에서 확인된 사실: vitest 스크립트(`test`, `test:run`, `test:coverage`)와 `scripts/check-pfm-api-boundaries.mjs`(`test:boundaries`)가 존재한다. `tsconfig.json` exclude에 `vitest.setup.ts`, `**/*.test.ts(x)` 패턴이 있어 테스트 파일 체계의 존재는 간접 확인된다. 그러나 **실제 테스트 파일 수, 대상 범위, 통과율, 커버리지 수치는 확인 필요**.
+- `package.json`에서 확인된 사실: vitest 스크립트(`test`, `test:run`, `test:coverage`), `scripts/check-pfm-api-boundaries.mjs`(`test:boundaries`), `scripts/check-circular-imports.mjs`(`test:circular`), `scripts/check-local-route-smoke.mjs`(`test:route-smoke`), `tsconfig.strict-scope.json`(`test:strict-scope`), `scripts/check-strict-scope-coverage.mjs`(`test:strict-scope-coverage`), `git diff --check`(`test:diff-check`), `scripts/check-w12-guards.mjs`(`test:w12-guards`), and `scripts/check-w12-full-regression.mjs`(`test:w12-full`)가 존재한다. `tsconfig.json` exclude에 `vitest.setup.ts`, `**/*.test.ts(x)` 패턴이 있어 테스트 파일 체계의 존재는 간접 확인된다. 그러나 **실제 테스트 파일 수, 대상 범위, 통과율, 커버리지 수치는 확인 필요**.
 - **Phase 0 선행 조건 (P0 핫픽스 이전 수행)**:
   1. vitest 테스트 인벤토리 확인: 테스트 파일 목록(glob `**/*.test.{ts,tsx}`), 대상 모듈, 테스트 수 기록
   2. `npm run test:run` 실행 → 통과/실패/스킵 수를 baseline으로 기록 (기존 실패 테스트가 있으면 리팩토링 결함과 구분하기 위해 명시)
@@ -147,3 +152,60 @@
   4. `npm run test:boundaries` 실행 → 현재 위반 0건인지 확인
   5. P0 대상 4개 지점(`Simulation2Page.tsx:1605`, `AdminPage3.tsx:498`, `EditNoticePage.tsx:107`, env 사용처)에 기존 테스트가 있는지 확인 → 없으면 P0 수정과 함께 회귀 테스트 신규 작성 (기준 패턴: S4-ABORT-001 in-flight guard, S5-TIMEOUT-002 timeout polling)
 - 인벤토리 확인 결과에 따라 본 문서 2장(자동 검증 성공 기준)과 4장(Phase별 테스트 요구 수준)의 세부 기준을 Phase 0에서 보정한다. (추론)
+## W12 Approval-Gated Diff Check Addendum
+
+- Command: `npm run test:approval-gates`
+- Script: `scripts/check-approval-gated-diffs.mjs`
+- Purpose: verify that CMS/board/Contact/legacy approval-gated paths, including their App Router route wrappers, have no staged/unstaged content diffs and no untracked approval-gated files before explicit approval. The script also includes path-pattern self-test samples so gated route wrappers and non-gated PFM/Admin routes are not accidentally reclassified.
+- This is not the RF-FINDING-004 CMS service-boundary inspection. The CMS service-boundary check remains gated until Track C service boundaries are approved and implemented.
+- Include this command with W12 and final regression checks alongside `test:boundaries`, `test:circular`, `test:route-smoke`, `test:strict-scope`, and `test:strict-scope-coverage`.
+
+## W12 Change Group Check Addendum
+
+- Command: `npm run test:change-groups`
+- Manifest command: `npm run test:change-groups:list`
+- Checklist command: `npm run test:change-groups:checklist`
+- Git add command manifest: `npm run test:change-groups:commands`
+- JSON manifest command: `npm run test:change-groups:json`
+- Script: `scripts/check-refactoring-change-groups.mjs`
+- Purpose: verify that current staged content diffs, unstaged content diffs, and untracked files are assigned to the W12 split matrix groups before commit review.
+- The manifest command uses the same classifier and prints the exact current paths per group for human review and manual commit slicing.
+- The checklist command uses the same classifier and prints the verification commands to run before reviewing or committing each active split group.
+- The commands mode uses the same classifier and prints reviewable PowerShell-safe `git add -- ...` pathspec chunks for each active split group. It stages nothing and does not create commits.
+- The JSON manifest command emits the same split manifest, group checklists, git-add command chunks, and final checklist as machine-readable JSON for tooling or review capture.
+- The command builder includes self-tests for PowerShell quoting/chunking and verifies that each active group's git-add command chunks cover the grouped path list exactly.
+- The classifier includes representative self-test samples for each split group, intentionally leaves approval-gated CMS/board paths unassigned so accidental gated work cannot be hidden in a non-gated group, and rejects unapproved overlapping ownership between split groups.
+- This is not proof that the working tree already satisfies one-task/one-commit. It is a pre-commit review aid that prevents unclassified files from slipping into the large assembled change set.
+- Include this command with W12 and final regression checks whenever `w12-commit-boundary-plan.md` is updated.
+
+## W12 Lint Carry-Forward Guard Addendum
+
+- Command: `npm run test:lint-carry-forward`
+- Script: `scripts/check-lint-carry-forward.mjs`
+- Purpose: verify that the current global lint failures remain confined to the approved carry-forward paths/rules, do not exceed the recorded per-file rule counts, and do not exceed the recorded 112-problem baseline.
+- This is not a replacement for `npm run lint`. Global lint remains incomplete until those issues are fixed after approval/product decisions or explicitly waived.
+- Include this command with W12 and final regression checks whenever `w12-lint-carry-forward.md` is updated.
+
+## W12 Diff Hygiene Guard Addendum
+
+- Command: `npm run test:diff-check`
+- Underlying command: `git diff --check`
+- Purpose: fail W12/final review on whitespace errors or conflict markers in the staged/unstaged diff.
+- This replaces the previous manual-only `git diff --check` checklist item inside the automated W12 guard bundle.
+- Include this command with W12 and final regression checks whenever any script, source, or documentation diff changes.
+
+## W12 Aggregate Guard Addendum
+
+- Command: `npm run test:w12-guards`
+- Script: `scripts/check-w12-guards.mjs`
+- Purpose: sequentially run the local W12 safety guard set: approval-gated diff check, lint carry-forward guard, change-group check, change-group checklist output, change-group JSON manifest output, change-group git-add command manifest, diff hygiene check, circular import check, scoped strict check, scoped strict coverage check, and local route smoke.
+- This is not a replacement for full regression (`test:run`, `test:coverage`, build) or backend-authenticated Playwright workflows. It is a fast local safety-gate bundle for W12 carry-forward review.
+- Include this command before final review whenever any W12 guard script or W12 closure document changes.
+
+## W12 Full Regression Addendum
+
+- Command: `npm run test:w12-full`
+- Script: `scripts/check-w12-full-regression.mjs`
+- Purpose: sequentially run root typecheck, full vitest, coverage, PFM boundary check, production build with local dummy public Supabase env fallbacks, and `test:w12-guards`.
+- This is not a replacement for `npm run lint` or backend-authenticated Playwright workflows. Global lint remains represented by `test:lint-carry-forward` inside `test:w12-guards` until gated/product decisions resolve the remaining lint buckets.
+- Include this command before final local review when runtime/backend/browser gates are still unavailable but a reproducible full local regression bundle is needed.
