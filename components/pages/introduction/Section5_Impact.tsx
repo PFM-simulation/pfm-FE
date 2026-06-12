@@ -13,7 +13,7 @@ interface Section5Props {
   description: string;
 }
 
-export function Section5_Impact({ items = [], logos = [], description }: Section5Props) {
+export function Section5_Impact({ items = [], description }: Section5Props) {
 
   return (
     <section className="relative py-32 bg-black border-t border-white/10 overflow-hidden">

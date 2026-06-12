@@ -1,6 +1,6 @@
 "use client";
 import { useScrollytelling } from '@bsmnt/scrollytelling';
-import React, { useEffect } from 'react';
+import { useEffect } from 'react';
 
 export function ScrollyEvents() {
   const { timeline } = useScrollytelling();

@@ -1,4 +1,4 @@
-import { FC, useRef, useState, useEffect, MutableRefObject } from 'react';
+import { FC, useRef, useState, useEffect, MutableRefObject, type ReactNode } from 'react';
 import { mat4, quat, vec2, vec3 } from 'gl-matrix';
 
 const discVertShaderSource = `#version 300 es
@@ -627,7 +627,7 @@ interface MenuItem {
   image: string;
   link: string;
   title: string;
-  description: string;
+  description: ReactNode;
 }
 
 type ActiveItemCallback = (index: number) => void;
@@ -1097,15 +1097,7 @@ const InfiniteMenu: FC<InfiniteMenuProps> = ({ items = [] }) => {
     };
   }, [items]);
 
-  const handleButtonClick = () => {
-    if (!activeItem?.link) return;
-    if (activeItem.link.startsWith('http')) {
-      window.open(activeItem.link, '_blank');
-    } else {
-      console.log('Internal route:', activeItem.link);
-    }
-  };
-const getSafeLink = (url?: string) => {
+  const getSafeLink = (url?: string) => {
     if (!url || url === '#' || url === '') return null;
     if (url.startsWith('/') || url.startsWith('http')) return url;
     return `https://${url}`;
@@ -1130,13 +1122,17 @@ const getSafeLink = (url?: string) => {
               flex flex-col items-start justify-start
               /* pointer-events-none을 제거해야 내부 버튼 클릭 가능 */
               pointer-events-none 
-              transition-all ease-[cubic-bezier(0.25,0.1,0.25,1.0)]
+              transition-all
               ${
                 isMoving
-                  ? 'opacity-0 duration-[100ms] -translate-x-10'
-                  : 'opacity-100 duration-[500ms] translate-x-0'
+                  ? 'opacity-0 -translate-x-10'
+                  : 'opacity-100 translate-x-0'
               }
             `}
+            style={{
+              transitionDuration: isMoving ? '100ms' : '500ms',
+              transitionTimingFunction: 'cubic-bezier(0.25,0.1,0.25,1.0)',
+            }}
           >
             {/* 1. 타이틀 */}
             <h2 

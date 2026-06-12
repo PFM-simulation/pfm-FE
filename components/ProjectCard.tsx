@@ -1,4 +1,5 @@
 import React from 'react';
+import Image from 'next/image';
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { User } from 'lucide-react';
@@ -28,9 +29,12 @@ export function ProjectCard({
         <div className="flex items-center gap-4 mb-2">
           {logo_url && (
             <div className="flex-shrink-0 bg-white p-1 rounded-md border border-gray-100">
-              <img 
+              <Image
                 src={logo_url} 
-                alt={`${title} logo`} 
+                alt={`${title} logo`}
+                width={48}
+                height={48}
+                sizes="48px"
                 className="h-12 w-auto object-contain" // h-12로 크기 확대
               />
             </div>

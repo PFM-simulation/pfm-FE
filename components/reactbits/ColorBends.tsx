@@ -19,6 +19,17 @@ type ColorBendsProps = {
 
 const MAX_COLORS = 8 as const;
 
+const INITIAL_UNIFORMS = {
+  speed: 0.2,
+  transparent: 1,
+  scale: 1,
+  frequency: 1,
+  warpStrength: 1,
+  mouseInfluence: 1,
+  parallax: 0.5,
+  noise: 0.1,
+} as const;
+
 const frag = `
 #define MAX_COLORS ${MAX_COLORS}
 uniform vec2 uCanvas;
@@ -150,18 +161,18 @@ export default function ColorBends({
       uniforms: {
         uCanvas: { value: new THREE.Vector2(1, 1) },
         uTime: { value: 0 },
-        uSpeed: { value: speed },
+        uSpeed: { value: INITIAL_UNIFORMS.speed },
         uRot: { value: new THREE.Vector2(1, 0) },
         uColorCount: { value: 0 },
         uColors: { value: uColorsArray },
-        uTransparent: { value: transparent ? 1 : 0 },
-        uScale: { value: scale },
-        uFrequency: { value: frequency },
-        uWarpStrength: { value: warpStrength },
+        uTransparent: { value: INITIAL_UNIFORMS.transparent },
+        uScale: { value: INITIAL_UNIFORMS.scale },
+        uFrequency: { value: INITIAL_UNIFORMS.frequency },
+        uWarpStrength: { value: INITIAL_UNIFORMS.warpStrength },
         uPointer: { value: new THREE.Vector2(0, 0) },
-        uMouseInfluence: { value: mouseInfluence },
-        uParallax: { value: parallax },
-        uNoise: { value: noise }
+        uMouseInfluence: { value: INITIAL_UNIFORMS.mouseInfluence },
+        uParallax: { value: INITIAL_UNIFORMS.parallax },
+        uNoise: { value: INITIAL_UNIFORMS.noise }
       },
       premultipliedAlpha: true,
       transparent: true
@@ -177,9 +188,9 @@ export default function ColorBends({
       alpha: true
     });
     rendererRef.current = renderer;
-    (renderer as any).outputColorSpace = (THREE as any).SRGBColorSpace;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setClearColor(0x000000, transparent ? 0 : 1);
+    renderer.setClearColor(0x000000, 0);
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
     renderer.domElement.style.display = 'block';

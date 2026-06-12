@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
+import type { FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
@@ -6,7 +7,7 @@ import { Sparkles, Loader2 } from 'lucide-react';
 import { askLegacySimulationAssistant } from '@/lib/api/legacyAiChat';
 
 interface AIChatAssistantProps {
-  onUpdateParams: (type: string, params: any) => void;
+  onUpdateParams: (type: string, params: unknown) => void;
 }
 
 export function AIChatAssistant({ onUpdateParams }: AIChatAssistantProps) {
@@ -14,7 +15,7 @@ export function AIChatAssistant({ onUpdateParams }: AIChatAssistantProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [reasoning, setReasoning] = useState<string | null>(null);
 
-  const handleAskAI = async (e: React.FormEvent) => {
+  const handleAskAI = async (e: FormEvent) => {
     e.preventDefault();
     if (!query.trim()) return;
 

@@ -6,15 +6,32 @@ import vtkVolume from '@kitware/vtk.js/Rendering/Core/Volume';
 import vtkVolumeMapper from '@kitware/vtk.js/Rendering/Core/VolumeMapper';
 import vtkColorTransferFunction from '@kitware/vtk.js/Rendering/Core/ColorTransferFunction';
 import vtkPiecewiseFunction from '@kitware/vtk.js/Common/DataModel/PiecewiseFunction';
+import type { vtkGenericRenderWindow as VtkGenericRenderWindow } from '@kitware/vtk.js/Rendering/Misc/GenericRenderWindow';
+import type { vtkRenderWindow as VtkRenderWindow } from '@kitware/vtk.js/Rendering/Core/RenderWindow';
+import type { vtkRenderer as VtkRenderer } from '@kitware/vtk.js/Rendering/Core/Renderer';
+import type { vtkVolume as VtkVolume } from '@kitware/vtk.js/Rendering/Core/Volume';
+import type { vtkVolumeMapper as VtkVolumeMapper } from '@kitware/vtk.js/Rendering/Core/VolumeMapper';
 interface Props {
   vtiUrl: string | null;
+}
+
+interface VtkContext {
+  genericRenderWindow?: VtkGenericRenderWindow;
+  renderer?: VtkRenderer;
+  renderWindow?: VtkRenderWindow;
+  actor?: VtkVolume;
+}
+
+interface PointDataVolumeMapper extends VtkVolumeMapper {
+  setScalarModeToUsePointData(): boolean;
+  selectScalarArray(arrayName: string): boolean;
 }
 
 // vtiUrl이 변경될 때만 리-렌더링 하도록 memo 사용
 export const VtkViewer = memo(({ vtiUrl }: Props) => {
   const vtkContainerRef = useRef<HTMLDivElement>(null);
   // vtk 객체들을 저장할 ref (컴포넌트 리-렌더링 시에도 유지됨)
-  const vtkContext = useRef<any>({});
+  const vtkContext = useRef<VtkContext>({});
 
   // 1. 뷰어 초기 설정 (컴포넌트 마운트 시 1회 실행)
   useEffect(() => {
@@ -42,7 +59,7 @@ export const VtkViewer = memo(({ vtiUrl }: Props) => {
 
   // 2. vtiUrl이 변경될 때마다 3D 볼륨 업데이트
   useEffect(() => {
-    if (!vtiUrl || !vtkContext.current.renderer) {
+    if (!vtiUrl || !vtkContext.current.renderer || !vtkContext.current.renderWindow) {
       return;
     }
 
@@ -53,7 +70,7 @@ export const VtkViewer = memo(({ vtiUrl }: Props) => {
 
     // --- 3D 볼륨 렌더링 설정 ---
     const actor = vtkVolume.newInstance();
-    const mapper = vtkVolumeMapper.newInstance();
+    const mapper = vtkVolumeMapper.newInstance() as PointDataVolumeMapper;
     mapper.setBlendModeToComposite(); // 볼륨 렌더링 모드
     
     // --- 컬러맵(Color Transfer Function) 설정 ---
@@ -92,11 +109,9 @@ export const VtkViewer = memo(({ vtiUrl }: Props) => {
       mapper.setInputData(data);
       
       // (3) VTI 파일 헤더 에 따라 PointData를 사용하도록 명시합니다.
-      // @ts-ignore - VTK.js type definitions may be incomplete
       mapper.setScalarModeToUsePointData();
 
       // (4) VTI 파일 헤더 에 있는 'ImageScalars' 배열을 사용하도록 명시합니다.
-      // @ts-ignore - VTK.js type definitions may be incomplete
       mapper.selectScalarArray('ImageScalars'); 
       
       // (5) 데이터의 실제 값 범위를 가져옵니다. (VTI 헤더의 0~1 [cite: 1, 2] 범위)
@@ -132,3 +147,5 @@ export const VtkViewer = memo(({ vtiUrl }: Props) => {
     />
   );
 });
+
+VtkViewer.displayName = 'VtkViewer';
