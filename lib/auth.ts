@@ -7,6 +7,7 @@ import {
   cancelProactiveRefresh,
 } from './apiClient';
 import type { RefreshResponse } from './apiClient';
+import { authTokenStorage } from './authTokenStorage';
 
 export { ApiError, refreshAccessToken, scheduleProactiveRefresh, cancelProactiveRefresh };
 export type { RefreshResponse };
@@ -64,28 +65,22 @@ export interface AccountRequestStatus {
 // ── Token helpers ──
 
 export function saveTokens(accessToken: string, refreshToken: string) {
-  sessionStorage.setItem('access_token', accessToken);
-  sessionStorage.setItem('refresh_token', refreshToken);
+  authTokenStorage.writeTokens({ accessToken, refreshToken });
   // 새 토큰 기준으로 proactive refresh 재예약
   scheduleProactiveRefresh();
 }
 
 export function clearTokens() {
-  sessionStorage.removeItem('access_token');
-  sessionStorage.removeItem('refresh_token');
+  authTokenStorage.clearTokens();
   cancelProactiveRefresh();
 }
 
 export function getAccessToken(): string | null {
-  return typeof window !== 'undefined'
-    ? sessionStorage.getItem('access_token')
-    : null;
+  return authTokenStorage.readAccessToken();
 }
 
 export function getRefreshToken(): string | null {
-  return typeof window !== 'undefined'
-    ? sessionStorage.getItem('refresh_token')
-    : null;
+  return authTokenStorage.readRefreshToken();
 }
 
 // ── API calls ──
