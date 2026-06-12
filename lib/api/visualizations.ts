@@ -7,8 +7,9 @@ import {
   withQuery,
   type BinaryDownload,
 } from './http';
+import type { VisualizationStatus } from './sharedTypes';
 
-export type VisualizationStatus = 'created' | 'active' | 'closed' | 'failed';
+export type { VisualizationStatus } from './sharedTypes';
 
 export interface CreateVisualizationBody {
   field: string;
@@ -86,14 +87,14 @@ export function createVisualization(
   resultId: string,
   body: CreateVisualizationBody,
 ): Promise<CreateVisualizationResponse> {
-  return apiRequest(`/api/v1/results/${encodePathSegment(resultId)}/visualizations`, {
+  return apiRequest<CreateVisualizationResponse>(`/api/v1/results/${encodePathSegment(resultId)}/visualizations`, {
     method: 'POST',
     body: JSON.stringify(body),
   });
 }
 
 export function getVisualization(visualizationId: string): Promise<VisualizationDetail> {
-  return apiRequest(`/api/v1/visualizations/${encodePathSegment(visualizationId)}`);
+  return apiRequest<VisualizationDetail>(`/api/v1/visualizations/${encodePathSegment(visualizationId)}`);
 }
 
 export function updateVisualization(
@@ -105,7 +106,7 @@ export function updateVisualization(
     return Promise.reject(new Error('updateVisualization requires at least one field.'));
   }
 
-  return apiRequest(`/api/v1/visualizations/${encodePathSegment(visualizationId)}`, {
+  return apiRequest<UpdateVisualizationResponse>(`/api/v1/visualizations/${encodePathSegment(visualizationId)}`, {
     method: 'PATCH',
     body: JSON.stringify(sanitizedBody),
   });
@@ -114,7 +115,7 @@ export function updateVisualization(
 export function deleteVisualization(
   visualizationId: string,
 ): Promise<DeleteVisualizationResponse> {
-  return apiRequest(`/api/v1/visualizations/${encodePathSegment(visualizationId)}`, {
+  return apiRequest<DeleteVisualizationResponse>(`/api/v1/visualizations/${encodePathSegment(visualizationId)}`, {
     method: 'DELETE',
   });
 }

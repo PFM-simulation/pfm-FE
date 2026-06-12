@@ -5,57 +5,24 @@ import {
   withQuery,
   type BinaryDownload,
 } from './http';
-import type { JobStatus } from './jobs';
-import type { SimulationStatus } from './simulations';
+import type {
+  ResultDetail,
+  ResultFieldFilesResponse,
+  ResultFieldsResponse,
+  ResultSummary,
+} from './sharedTypes';
 
-export type ResultStatus = 'completed' | 'failed';
-export type ResultFileType = 'input' | 'output' | 'log' | 'metadata' | 'image' | 'other';
-
-export interface ResultSummary {
-  resultId: string;
-  jobId: string;
-  status: ResultStatus;
-  createdAt: string;
-}
-
-export interface ResultFileSummary {
-  fileId: string;
-  name: string;
-  type: ResultFileType;
-}
-
-export interface ResultFieldSummary {
-  fieldName: string;
-  cachedFileCount: number;
-  firstTimestep: number | null;
-  lastTimestep: number | null;
-  totalSizeBytes: number | null;
-  catalogStatus: string;
-}
-
-export interface ResultDetail {
-  resultId: string;
-  simulationId: string;
-  jobId: string;
-  status: ResultStatus;
-  completedAt: string | null;
-  files: ResultFileSummary[];
-  summary: Record<string, unknown> & {
-    fields?: string[];
-    fieldSummaries?: ResultFieldSummary[];
-    jobStatus?: JobStatus;
-    simulationStatus?: SimulationStatus;
-  };
-}
-
-export interface ResultFieldsResponse {
-  resultId: string;
-  fields: string[];
-  items: ResultFieldSummary[];
-  totalFiles: number | null;
-  totalSizeBytes: number | null;
-  catalogStatus: string;
-}
+export type {
+  ResultDetail,
+  ResultFieldFile,
+  ResultFieldFilesResponse,
+  ResultFieldsResponse,
+  ResultFieldSummary,
+  ResultFileSummary,
+  ResultFileType,
+  ResultStatus,
+  ResultSummary,
+} from './sharedTypes';
 
 export interface ListResultFieldFilesParams {
   page?: number;
@@ -64,26 +31,6 @@ export interface ListResultFieldFilesParams {
   fromTimestep?: number;
   toTimestep?: number;
   refresh?: boolean;
-}
-
-export interface ResultFieldFile {
-  fileId: string;
-  name: string;
-  type: 'output';
-  fieldName: string;
-  timestep: number | null;
-  sizeBytes: number | null;
-}
-
-export interface ResultFieldFilesResponse {
-  resultId: string;
-  fieldName: string;
-  items: ResultFieldFile[];
-  page: number;
-  size: number;
-  total: number;
-  hasNext: boolean;
-  catalogStatus: string;
 }
 
 export type ResultFileDownload = BinaryDownload;
@@ -104,17 +51,17 @@ function buildResultFieldFilesQuery(params: ListResultFieldFilesParams) {
 export function listSimulationResults(
   simulationId: string,
 ): Promise<{ items: ResultSummary[] }> {
-  return apiRequest(`/api/v1/simulations/${encodePathSegment(simulationId)}/results`);
+  return apiRequest<{ items: ResultSummary[] }>(`/api/v1/simulations/${encodePathSegment(simulationId)}/results`);
 }
 
 export function getResult(resultId: string): Promise<ResultDetail> {
-  return apiRequest(`/api/v1/results/${encodePathSegment(resultId)}`);
+  return apiRequest<ResultDetail>(`/api/v1/results/${encodePathSegment(resultId)}`);
 }
 
 export function listResultFields(
   resultId: string,
 ): Promise<ResultFieldsResponse> {
-  return apiRequest(`/api/v1/results/${encodePathSegment(resultId)}/fields`);
+  return apiRequest<ResultFieldsResponse>(`/api/v1/results/${encodePathSegment(resultId)}/fields`);
 }
 
 export function listResultFieldFiles(
@@ -122,7 +69,7 @@ export function listResultFieldFiles(
   fieldName: string,
   params: ListResultFieldFilesParams = {},
 ): Promise<ResultFieldFilesResponse> {
-  return apiRequest(
+  return apiRequest<ResultFieldFilesResponse>(
     withQuery(
       `/api/v1/results/${encodePathSegment(resultId)}/fields/${encodePathSegment(fieldName)}/files`,
       buildResultFieldFilesQuery(params),

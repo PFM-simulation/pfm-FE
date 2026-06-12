@@ -1,10 +1,27 @@
-import type { JobStatus } from '@/lib/api/jobs';
-import type { Composition } from '@/lib/api/simulations';
+import type {
+  Composition,
+  JobEvent,
+  JobStatus,
+  SimulationParametersDto,
+  SimulationStatus,
+  VisualizationStatus,
+} from '@/lib/api/sharedTypes';
 
-export type SimulationStatus = 'draft' | 'ready' | 'queued' | 'running' | 'completed' | 'failed';
-export type VisualizationStatus = 'created' | 'active' | 'closed' | 'failed';
+export type {
+  JobEvent,
+  SimulationParametersDto,
+  SimulationStatus,
+  VisualizationStatus,
+} from '@/lib/api/sharedTypes';
 export type VisualizationAvailability = 'checking' | 'available' | 'unavailable' | 'error';
 export type BackendAction = 'cancel-job' | 'open-viz' | 'close-viz' | 'resync-viz';
+
+export interface ChatMessage {
+  id?: string;
+  role: 'user' | 'assistant' | 'system';
+  content: string;
+  timestamp: Date;
+}
 
 export type WorkflowStage =
   | 'idle'
@@ -19,11 +36,23 @@ export type WorkflowStage =
   | 'failed'
   | 'cancelled';
 
-export interface JobEvent {
-  eventId: string;
-  type: string;
-  message: string;
-  createdAt: string;
+export interface WorkflowParameters extends SimulationParametersDto {
+  coolingRate?: number;
+  dimension?: string;
+  gridSize?: [number, number, number] | number[];
+  mpiPartition?: unknown[];
+}
+
+export type ManualParameterValue = string | number | string[] | number[];
+
+export interface EditableSimulationParameters {
+  alloySystem: string;
+  composition: Composition;
+  gridSize: [number, number, number];
+  coolingRate: number;
+  dimension: string;
+  simulationType: string;
+  extraParameters: Record<string, ManualParameterValue>;
 }
 
 export interface SimulationWarning {
@@ -69,7 +98,7 @@ export interface WorkflowState {
   simulationType: string | null;
   alloySystem: string | null;
   composition: Composition | null;
-  parameters: Record<string, any>;
+  parameters: WorkflowParameters;
   isExecutable: boolean;
   missingFields: string[];
   warnings: SimulationWarning[];
