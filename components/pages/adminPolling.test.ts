@@ -10,10 +10,13 @@ import {
 function job(status: JobSummary['status']): JobSummary {
   return {
     jobId: `job-${status}`,
-    simulationId: 'simulation-1',
     status,
+    mpiNodes: [],
+    mpiProcesses: null,
     submittedAt: '2026-06-11T00:00:00.000Z',
-  } as JobSummary;
+    startedAt: null,
+    finishedAt: null,
+  };
 }
 
 describe('admin polling helpers', () => {

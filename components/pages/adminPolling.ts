@@ -1,7 +1,8 @@
 import type { JobStatus, JobSummary } from '@/lib/api/admin';
+import { ADMIN_ACTIVE_JOB_REFETCH_INTERVAL_MS } from './adminConstants';
 
 const ACTIVE_JOB_STATUSES = new Set<JobStatus>(['submitted', 'pending', 'running']);
-export const ADMIN_ACTIVE_JOB_REFETCH_INTERVAL_MS = 10_000;
+export { ADMIN_ACTIVE_JOB_REFETCH_INTERVAL_MS } from './adminConstants';
 
 export function isActiveJobStatus(status?: JobStatus | null) {
   return !!status && ACTIVE_JOB_STATUSES.has(status);
