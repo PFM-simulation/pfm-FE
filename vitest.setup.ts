@@ -2,6 +2,12 @@ import '@testing-library/jest-dom'
 import React from 'react'
 import { beforeEach, vi } from 'vitest'
 
+type MockMotionElementProps = Record<string, unknown> & {
+  children?: React.ReactNode
+}
+
+type MockNextImageProps = React.ImgHTMLAttributes<HTMLImageElement>
+
 beforeEach(() => {
   vi.stubEnv('NEXT_PUBLIC_PFM_API_URL', 'https://pfm.example.com')
 })
@@ -24,8 +30,9 @@ if (!Element.prototype.scrollIntoView) {
 
 const mockMotionElement =
   (tag: keyof React.JSX.IntrinsicElements) =>
-  ({ children, ...props }: any) =>
-    React.createElement(tag, props, children)
+  function MockMotionElement({ children, ...props }: MockMotionElementProps) {
+    return React.createElement(tag, props, children)
+  }
 
 vi.mock('framer-motion', async () => {
   const actual = await vi.importActual('framer-motion')
@@ -47,7 +54,7 @@ vi.mock('framer-motion', async () => {
       footer: mockMotionElement('footer'),
       main: mockMotionElement('main'),
     },
-    AnimatePresence: ({ children }: any) => children,
+    AnimatePresence: ({ children }: { children?: React.ReactNode }) => children,
   }
 })
 
@@ -65,6 +72,7 @@ vi.mock('next/navigation', () => ({
 }))
 
 vi.mock('next/image', () => ({
-  default: (props: any) =>
-    React.createElement('img', { ...props, alt: props.alt || '' }),
+  default: function MockNextImage({ alt = '', ...props }: MockNextImageProps) {
+    return React.createElement('img', { ...props, alt })
+  },
 }))

@@ -33,6 +33,9 @@
 | `components/simulation/VisualizationControlBar.tsx` | file | backend visualization API 기반 field/colormap/timestep/camera/screenshot control UI | Presentation / UI | API 호출은 직접 수행하지 않고 `Simulation2Page` callback으로 사용자 intent만 전달한다. Advanced Trame 직접 연동과 분리된 기본 control이다. |
 | `components/simulation/VisualizationControlBar.test.tsx` | file | visualization control UI intent, validation, disabled/error 상태 회귀 테스트 | Test | control bar가 API를 직접 호출하지 않고 callback만 호출하는 presentation 경계를 고정한다. |
 | `scripts/check-pfm-api-boundaries.mjs` | file | PFM page의 직접 API 호출과 resource endpoint 문자열 조립 회귀 점검 | Static Boundary Test | `npm run test:boundaries`로 실행하며 `Simulation2Page`와 legacy `PFMSimulationPage`의 API helper 계층 우회를 막는다. |
+| `scripts/check-circular-imports.mjs` | file | source file import graph를 구성해 circular import 회귀 점검 | Static Architecture Test | `npm run test:circular`로 실행하며 로컬 TypeScript AST parser를 사용해 `app`, `components`, `hooks`, `lib`, `api`, `scripts`의 내부 dependency cycle을 검사한다. |
+| `scripts/check-local-route-smoke.mjs` | file | local Next.js route status/body smoke 검증 | Browser Smoke Test | `npm run test:route-smoke`로 실행하며 `.next` build를 전제로 `next start`를 임시 기동하거나 `ROUTE_SMOKE_BASE_URL`의 기존 서버를 대상으로 핵심 route와 Admin NaN-safe URL을 점검한다. |
+| `tsconfig.strict-scope.json` | file | selected refactored helpers/scripts에 strict + unused TypeScript checks 적용 | Static Type Safety Test | `npm run test:strict-scope`로 실행한다. 전역 strict 전환 전 단계 검증이며, CMS/legacy/gated 파일은 포함하지 않는다. |
 | `api` | directory | Vercel/legacy API 함수 | API Boundary | `api/chat.js`가 legacy chat endpoint 역할을 담당한다. |
 | `docs` | directory | 프로젝트 아키텍처, API, DB, phase 명세 | Documentation | 프로젝트 명세는 이 디렉토리 아래에 유지한다. |
 | `docs/api/frontend-backend-api-map.md` | file | 프론트 API helper와 backend endpoint family 매핑, query/body/binary/WS 회귀 기준 | Documentation | backend 상세 계약을 중복하지 않고 프론트 사용 경계와 검증 명령만 기록한다. |

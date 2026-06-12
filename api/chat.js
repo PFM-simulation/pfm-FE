@@ -1,4 +1,11 @@
+// @ts-check
+
 import { GoogleGenerativeAI } from "@google/generative-ai";
+
+/**
+ * @typedef {import('next').NextApiRequest} NextApiRequest
+ * @typedef {import('next').NextApiResponse} NextApiResponse
+ */
 // ⚠️ 중요: 여기서 초기화하지 마세요! (에러 원인)
 // const openai = new OpenAI(...);  <-- 지우세요
 
@@ -53,40 +60,93 @@ const SYSTEM_PROMPT = `
 }
 `;
 
-export default async function handler(req, res) {
-  // POST 요청 확인
-  if (req.method !== 'POST') {
-    return res.status(405).json({ error: 'Method not allowed' });
+/**
+ * @param {string} code
+ * @param {string} message
+ * @param {unknown} [details]
+ */
+function buildErrorBody(code, message, details) {
+  /** @type {{ code: string; message: string; details?: unknown }} */
+  const error = { code, message };
+  if (details !== undefined) {
+    error.details = details;
   }
 
-  // API Key 확인
+  return { error };
+}
+
+/**
+ * @param {NextApiResponse} res
+ * @param {number} status
+ * @param {string} code
+ * @param {string} message
+ * @param {unknown} [details]
+ */
+function sendError(res, status, code, message, details) {
+  return res.status(status).json(buildErrorBody(code, message, details));
+}
+
+/**
+ * @param {unknown} body
+ */
+function getValidMessage(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
+  const maybeMessage = /** @type {{ message?: unknown }} */ (body).message;
+  if (typeof maybeMessage !== 'string') return null;
+
+  const message = maybeMessage.trim();
+  return message ? message : null;
+}
+
+/**
+ * @param {unknown} error
+ */
+function getErrorMessage(error) {
+  return error instanceof Error ? error.message : 'Unknown upstream AI error';
+}
+
+/**
+ * @param {NextApiRequest} req
+ * @param {NextApiResponse} res
+ */
+export default async function handler(req, res) {
+  if (req.method !== 'POST') {
+    return sendError(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
+  }
+
+  const message = getValidMessage(req.body);
+  if (!message) {
+    return sendError(res, 400, 'VALIDATION_ERROR', 'Message must be a non-empty string.', {
+      field: 'message',
+      reason: 'required_string',
+    });
+  }
+
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
-    console.error("❌ GEMINI_API_KEY가 환경변수에 없습니다.");
-    return res.status(500).json({ error: "Server Configuration Error" });
+    console.error('GEMINI_API_KEY is not configured.');
+    return sendError(res, 500, 'CONFIGURATION_ERROR', 'Server configuration error.');
   }
 
   try {
-    const { message } = req.body;
-    
-    // Gemini 모델 초기화
     const genAI = new GoogleGenerativeAI(apiKey);
     const model = genAI.getGenerativeModel({ 
       model: "gemini-2.5-flash-lite", 
       generationConfig: { responseMimeType: "application/json" }
     });
 
-    // 실행
     const result = await model.generateContent(`${SYSTEM_PROMPT}\n\nUser Request: ${message}`);
     const response = await result.response;
     const text = response.text();
 
-    // 결과 반환
     const jsonResult = JSON.parse(text);
     return res.status(200).json(jsonResult);
 
   } catch (error) {
-    console.error("🔥 Gemini Error:", error);
-    return res.status(500).json({ error: "AI Processing Failed", details: error.message });
+    console.error('Gemini Error:', error);
+    return sendError(res, 500, 'UPSTREAM_REQUEST_ERROR', 'AI processing failed.', {
+      source: 'gemini',
+      message: getErrorMessage(error),
+    });
   }
 }

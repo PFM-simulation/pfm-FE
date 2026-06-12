@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { askLegacySimulationAssistant } from './legacyAiChat';
+import { LegacyAiChatError, askLegacySimulationAssistant } from './legacyAiChat';
 
 function fetchMock() {
   return vi.mocked(global.fetch);
@@ -69,5 +69,55 @@ describe('legacy AI chat adapter', () => {
       method: 'POST',
       body: JSON.stringify({ message: 'simulate grain shrinkage' }),
     }));
+  });
+
+  it('throws normalized errors from the serverless chat envelope', async () => {
+    fetchMock().mockResolvedValue(new Response(JSON.stringify({
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Message must be a non-empty string.',
+        details: { field: 'message' },
+      },
+    }), {
+      status: 400,
+      headers: { 'Content-Type': 'application/json' },
+    }));
+
+    await expect(askLegacySimulationAssistant(''))
+      .rejects.toMatchObject({
+        name: 'LegacyAiChatError',
+        code: 'VALIDATION_ERROR',
+        status: 400,
+        details: { field: 'message' },
+      });
+  });
+
+  it('keeps legacy string error bodies readable during rollout', async () => {
+    fetchMock().mockResolvedValue(new Response(JSON.stringify({
+      error: 'AI Processing Failed',
+      details: 'model returned invalid JSON',
+    }), {
+      status: 500,
+      headers: { 'Content-Type': 'application/json' },
+    }));
+
+    await expect(askLegacySimulationAssistant('simulate grain shrinkage'))
+      .rejects.toEqual(expect.objectContaining({
+        name: 'LegacyAiChatError',
+        code: 'UNKNOWN_ERROR',
+        message: 'AI Processing Failed',
+        status: 500,
+        details: { legacyDetails: 'model returned invalid JSON' },
+      }));
+  });
+
+  it('rejects non-object success payloads from the serverless chat route', async () => {
+    fetchMock().mockResolvedValue(new Response(JSON.stringify(['not', 'an', 'object']), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    }));
+
+    await expect(askLegacySimulationAssistant('simulate grain shrinkage'))
+      .rejects.toBeInstanceOf(LegacyAiChatError);
   });
 });
