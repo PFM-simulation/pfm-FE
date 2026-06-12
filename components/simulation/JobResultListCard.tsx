@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -19,16 +19,14 @@ import {
 } from 'lucide-react';
 import {
   isCancellableJobStatus,
-  listSimulationJobs,
   type JobStatus,
   type JobSummary,
 } from '@/lib/api/jobs';
 import {
-  listSimulationResults,
   type ResultSummary,
 } from '@/lib/api/results';
 import { formatRelativeTime } from '@/lib/utils';
-import { ApiError } from '@/lib/apiClient';
+import { useSimulationJobResults } from './useSimulationJobResults';
 
 interface JobResultListCardProps {
   simulationId: string | null;
@@ -90,44 +88,20 @@ export function JobResultListCard({
   selectedResultId = null,
   bare = false,
 }: JobResultListCardProps) {
-  const [jobs, setJobs] = useState<JobSummary[] | null>(null);
-  const [results, setResults] = useState<ResultSummary[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-
-  const fetchAll = useCallback(async () => {
-    if (!simulationId) {
-      setJobs(null);
-      setResults(null);
-      return;
-    }
-    setLoading(true);
-    setError(null);
-    try {
-      const [jobsRes, resultsRes] = await Promise.all([
-        listSimulationJobs(simulationId, { sync: false }),
-        listSimulationResults(simulationId),
-      ]);
-      setJobs(jobsRes.items);
-      setResults(resultsRes.items);
-    } catch (err) {
-      const msg = err instanceof ApiError ? err.message : '잡/결과 목록을 불러오지 못했습니다.';
-      setError(msg);
-    } finally {
-      setLoading(false);
-    }
-  }, [simulationId]);
-
-  useEffect(() => {
-    fetchAll();
-  }, [fetchAll, refreshKey]);
+  const {
+    jobs,
+    results,
+    error,
+    loading,
+    refresh,
+  } = useSimulationJobResults({ simulationId, refreshKey });
 
   const refreshButton = (
     <Button
       variant="ghost"
       size="icon"
       className="h-6 w-6 flex-shrink-0"
-      onClick={fetchAll}
+      onClick={refresh}
       disabled={loading || !simulationId}
       title="새로고침"
     >

@@ -1,6 +1,5 @@
 'use client';
 
-import React from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { FlaskConical, PlayCircle } from 'lucide-react';
@@ -11,38 +10,36 @@ import type { ResultSummary } from '@/lib/api/results';
 
 export type WorkspaceTabKey = 'simulations' | 'lab';
 
-interface WorkspaceTabsCardProps {
-  activeTab: WorkspaceTabKey;
-  onTabChange: (tab: WorkspaceTabKey) => void;
-  // simulations
+interface WorkspaceSimulationListProps {
   currentSimulationId: string | null;
   onSelectSimulation: (sim: SimulationSummary) => void;
   simulationRefreshKey?: number;
-  // jobs / results
+}
+
+interface WorkspaceJobResultsProps {
+  currentSimulationId: string | null;
   currentSimulationTitle?: string | null;
   jobResultRefreshKey?: number;
   actionsDisabled?: boolean;
   onCancelJob?: (jobId: string) => void;
-  // 결과 행 선택과 시각화 열기 액션을 분리한다.
   onSelectResult?: (result: ResultSummary) => void;
   onOpenResultVisualization?: (result: ResultSummary) => void;
   selectedResultId?: string | null;
+}
+
+interface WorkspaceTabsCardProps {
+  activeTab: WorkspaceTabKey;
+  onTabChange: (tab: WorkspaceTabKey) => void;
+  simulations: WorkspaceSimulationListProps;
+  jobResults: WorkspaceJobResultsProps;
 }
 
 // 사이드바 워크스페이스 카드를 한 탭 뷰로 통합한다.
 export function WorkspaceTabsCard({
   activeTab,
   onTabChange,
-  currentSimulationId,
-  onSelectSimulation,
-  simulationRefreshKey,
-  currentSimulationTitle,
-  jobResultRefreshKey,
-  actionsDisabled = false,
-  onCancelJob,
-  onSelectResult,
-  onOpenResultVisualization,
-  selectedResultId = null,
+  simulations,
+  jobResults,
 }: WorkspaceTabsCardProps) {
   return (
     <Card>
@@ -65,22 +62,22 @@ export function WorkspaceTabsCard({
           <TabsContent value="simulations" className="mt-0">
             <SimulationListCard
               bare
-              currentSimulationId={currentSimulationId}
-              onSelect={onSelectSimulation}
-              refreshKey={simulationRefreshKey}
+              currentSimulationId={simulations.currentSimulationId}
+              onSelect={simulations.onSelectSimulation}
+              refreshKey={simulations.simulationRefreshKey}
             />
           </TabsContent>
           <TabsContent value="lab" className="mt-0">
             <JobResultListCard
               bare
-              simulationId={currentSimulationId}
-              simulationTitle={currentSimulationTitle ?? null}
-              refreshKey={jobResultRefreshKey}
-              actionsDisabled={actionsDisabled}
-              onCancelJob={onCancelJob}
-              onSelectResult={onSelectResult}
-              onOpenResultVisualization={onOpenResultVisualization}
-              selectedResultId={selectedResultId}
+              simulationId={jobResults.currentSimulationId}
+              simulationTitle={jobResults.currentSimulationTitle ?? null}
+              refreshKey={jobResults.jobResultRefreshKey}
+              actionsDisabled={jobResults.actionsDisabled ?? false}
+              onCancelJob={jobResults.onCancelJob}
+              onSelectResult={jobResults.onSelectResult}
+              onOpenResultVisualization={jobResults.onOpenResultVisualization}
+              selectedResultId={jobResults.selectedResultId ?? null}
             />
           </TabsContent>
         </CardContent>
