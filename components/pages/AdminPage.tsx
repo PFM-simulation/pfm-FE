@@ -13,11 +13,14 @@ import { X } from 'lucide-react';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useRouter } from 'next/navigation';
-import type ReactQuillType from 'react-quill-new';
 import { getErrorMessage } from '@/lib/cmsUtils';
 
+type ReactQuillComponent = typeof import('react-quill-new').default;
+type ReactQuillInstance = InstanceType<ReactQuillComponent>;
+type ReactQuillProps = React.ComponentProps<ReactQuillComponent>;
+
 // 1. Dynamic import for ReactQuill to avoid SSR issues
-const ReactQuill = dynamic(
+const ReactQuill = dynamic<ReactQuillProps>(
   async () => {
     const { default: RQ } = await import('react-quill-new');
 
@@ -37,7 +40,7 @@ const ReactQuill = dynamic(
     ssr: false,
     loading: () => <div className="h-64 w-full bg-muted animate-pulse rounded-md border" />
   }
-) as typeof ReactQuillType; // Keep the dynamic component aligned with the package ref type.
+) as ReactQuillComponent; // Keep the dynamic component aligned with the package ref type.
 
 // Import styles (make sure this is compatible with your setup, otherwise might need copy to global)
 import 'react-quill-new/dist/quill.snow.css';
@@ -67,8 +70,8 @@ export function AdminPage() {
   const [message, setMessage] = useState('');
 
   // Refs
-  const quillRef = useRef<ReactQuillType | null>(null);
-  const quillRefKo = useRef<ReactQuillType | null>(null);
+  const quillRef = useRef<ReactQuillInstance | null>(null);
+  const quillRefKo = useRef<ReactQuillInstance | null>(null);
 
   const [attachments, setAttachments] = useState<File[]>([]);
   const [thumbnail, setThumbnail] = useState<File | null>(null);

@@ -70,6 +70,7 @@ export const ScrollingFocusSection: React.FC<ScrollingFocusSectionProps> = ({
         const startTime = (contentScrollDuration + transitionScrollDuration) * i;
         const endTime = startTime + contentScrollDuration;
         const textItem = textItemsRef.current[i] ?? null;
+        if (!textItem) return;
         
         timeline.fromTo(textItem,
           { opacity: 0, scale: 0.95, y: 30 },

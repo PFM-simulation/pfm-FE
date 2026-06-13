@@ -13,7 +13,6 @@ import { EditHomePageForm } from './EditHomePageForm';
 import { EditIntroductionPageForm } from './EditIntroductionPageForm';
 import { EditPopupPage } from './EditPopupPage';
 import { useRouter } from 'next/navigation';
-import { isCmsRecord } from '@/lib/cmsUtils';
 
 type ContentView = 'members' | 'alumni' | 'pages' | 'popups';
 type EditView =
@@ -71,17 +70,15 @@ export function AdminPage2() {
   
   const fetchPages = useCallback(async () => {
     setLoading(true);
-    const { data } = await supabase.from('pages').select('page_key, content');
+    const { data } = await supabase.from('pages').select('page_key, title:content->>title');
     const mappedPages = (data || []).reduce<ManagedPage[]>((acc, page) => {
         if (typeof page.page_key !== 'string') {
           return acc;
         }
 
-        const content = isCmsRecord(page.content) ? page.content : null;
-        const title = typeof content?.title === 'string' ? content.title : null;
         acc.push({
           page_key: page.page_key,
-          title,
+          title: typeof page.title === 'string' ? page.title : null,
         });
 
         return acc;
