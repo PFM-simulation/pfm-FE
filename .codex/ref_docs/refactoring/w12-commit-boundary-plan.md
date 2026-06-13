@@ -1,15 +1,24 @@
 # W12 Commit Boundary Plan (2026-06-13)
 
 > Scope: plan v2 "1 Task = 1 independent commit" rollback requirement.
-> This document is a split plan only. It does not create commits, approve gated work, or declare final cycle closure.
+> Current status: the assembled non-gated change set has been split into rollback-oriented commits matching the matrix below. This does not approve gated work or declare final cycle closure.
 
-## Why This Is A Plan, Not Proof
+## Commit Boundary Evidence
 
-- The current working tree already contains a large multi-wave change set, so commit-level rollback proof is not available from the existing history.
-- Local `.git` writes are restricted in this session; `git update-index --refresh` failed with repository object permission errors during the W12 audit.
-- Unknown user/local changes may exist in the same worktree, so automated broad staging or commit creation would be unsafe.
+The implementation was staged from the reviewed change-group manifest and committed in independent rollback slices:
 
-Until the changes are reviewed and committed in the slices below, the plan v2 one-task/one-commit requirement remains not proven.
+| Commit | Scope |
+|---|---|
+| `bbfd20b` | W0/W12 verification guards and package scripts. |
+| `689b254` | W2/W3 API DTO, shared type, and mapper boundaries. |
+| `1d5c625` | S4 API client/auth retry and token storage boundary. |
+| `5f604c1` | S5-S9 Simulation2 workflow decomposition. |
+| `0e3aaf2` | A4/A5 AdminPage3 presenter/query/url-state decomposition. |
+| `3c13823` | Q/W11 shared UI and hook cleanup. |
+| `1c12052` | W11 JS route, config, legacy adapter, and architecture docs. |
+| `b2282a2` | Refactoring execution logs and W12 audit records. |
+
+This is group-level rollback evidence for the already-assembled refactoring set. It does not reconstruct every RF-TASK as its own historical commit, but it removes the previous uncommitted-worktree gap and gives each sensitive area a distinct revert boundary.
 
 ## Split Matrix
 
@@ -35,9 +44,6 @@ Until the changes are reviewed and committed in the slices below, the plan v2 on
 
 ## Closure Rule
 
-`npm.cmd run test:change-groups` currently verifies that assembled staged diffs, unstaged diffs, and untracked paths are assigned to the split matrix groups above. Its classifier self-test locks representative path ownership, including the W2/W3 precedence for `lib/api/admin.ts`, keeps approval-gated CMS/board paths intentionally unassigned, and rejects unapproved overlapping group ownership. The only accepted overlaps are documented precedence cases where API/DTO files are matched by a later presenter group but must remain owned by the earlier W2/W3 slice. `npm.cmd run test:change-groups:list` prints the exact current file manifest under the same groups for commit-review splitting, `npm.cmd run test:change-groups:checklist` prints the verification commands to run before reviewing or committing each active group, `npm.cmd run test:change-groups:commands` prints reviewable PowerShell-safe `git add -- ...` pathspec chunks per group without staging anything, and `npm.cmd run test:change-groups:json` emits the same split manifest, group checklists, and git-add command chunks as machine-readable JSON. The command builder self-tests PowerShell quoting/chunking and verifies that generated command chunks cover each active group path list exactly. This improves reviewability, but it is still not commit proof.
+`npm.cmd run test:change-groups` was used before committing to verify that assembled staged diffs, unstaged diffs, and untracked paths were assigned to the split matrix groups above. Its classifier self-test locks representative path ownership, including the W2/W3 precedence for `lib/api/admin.ts`, keeps approval-gated CMS/board paths intentionally unassigned, and rejects unapproved overlapping group ownership. The only accepted overlaps are documented precedence cases where API/DTO files are matched by a later presenter group but must remain owned by the earlier W2/W3 slice. `npm.cmd run test:change-groups:list` printed the exact file manifest under the same groups for commit-review splitting, `npm.cmd run test:change-groups:checklist` printed the verification commands to run before reviewing or committing each active group, `npm.cmd run test:change-groups:commands` printed reviewable PowerShell-safe `git add -- ...` pathspec chunks per group without staging anything, and `npm.cmd run test:change-groups:json` emitted the same split manifest, group checklists, and git-add command chunks as machine-readable JSON. The command builder self-tests PowerShell quoting/chunking and verifies that generated command chunks cover each active group path list exactly.
 
-The cycle can claim the commit-boundary requirement only after either:
-
-1. the working tree is split into reviewed commits that match the matrix above or smaller task-level slices, or
-2. the user explicitly waives the one-task/one-commit proof requirement for this already-assembled change set.
+After the split commits, `npm.cmd run test:change-groups` passed with 0 staged/unstaged changed or untracked paths and `git status --short` was clean, so there is no remaining uncommitted change-group drift.
