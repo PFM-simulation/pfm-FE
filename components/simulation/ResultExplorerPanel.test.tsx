@@ -1,8 +1,12 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ResultExplorerPanel } from './ResultExplorerPanel';
+import {
+  DEFAULT_FIELD_FILE_FILTERS,
+  useResultFieldFiles,
+} from './useResultExplorerData';
 import {
   downloadResultFile,
   getResult,
@@ -147,6 +151,51 @@ function makeFieldFiles(fieldName: string, fileId: string, name: string): Result
   };
 }
 
+function getHookErrorMessage(error: unknown): string {
+  if (error && typeof error === 'object' && 'message' in error) {
+    return String((error as { message?: unknown }).message ?? '');
+  }
+  return '';
+}
+
+function FieldFilesHookHarness() {
+  const {
+    fieldFiles,
+    fieldFilesLoading,
+    fieldFilesError,
+    loadFieldFiles,
+  } = useResultFieldFiles({
+    resultId: 'result-1',
+    selectedField: 'temperature',
+  });
+
+  return (
+    <div>
+      <div data-testid="field-files-loading">{String(fieldFilesLoading)}</div>
+      <div data-testid="field-files-error">{getHookErrorMessage(fieldFilesError)}</div>
+      <button
+        type="button"
+        onClick={() => void loadFieldFiles('temperature', DEFAULT_FIELD_FILE_FILTERS)}
+      >
+        load valid
+      </button>
+      <button
+        type="button"
+        onClick={() => void loadFieldFiles('temperature', {
+          ...DEFAULT_FIELD_FILE_FILTERS,
+          fromTimestep: '10',
+          toTimestep: '5',
+        })}
+      >
+        load invalid
+      </button>
+      {fieldFiles?.items.map(file => (
+        <span key={file.fileId}>{file.name}</span>
+      ))}
+    </div>
+  );
+}
+
 describe('ResultExplorerPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -264,6 +313,35 @@ describe('ResultExplorerPanel', () => {
         refresh: false,
       }),
     );
+  });
+
+  it('clears field file loading when validation supersedes an in-flight request', async () => {
+    const user = userEvent.setup();
+    const pendingFiles = createDeferred<ResultFieldFilesResponse>();
+
+    vi.mocked(listResultFieldFiles).mockReturnValueOnce(pendingFiles.promise);
+
+    render(<FieldFilesHookHarness />);
+
+    await user.click(screen.getByRole('button', { name: 'load valid' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('field-files-loading')).toHaveTextContent('true');
+    });
+
+    await user.click(screen.getByRole('button', { name: 'load invalid' }));
+
+    expect(screen.getByTestId('field-files-loading')).toHaveTextContent('false');
+    expect(screen.getByTestId('field-files-error')).toHaveTextContent('fromTimestep');
+
+    await act(async () => {
+      pendingFiles.resolve(makeFieldFiles('temperature', 'temperature-file-1', 'temperature_0005.vti'));
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByText('temperature_0005.vti')).not.toBeInTheDocument();
+    });
+    expect(screen.getByTestId('field-files-error')).toHaveTextContent('fromTimestep');
   });
 
   it('keeps field file results visible when a download fails', async () => {

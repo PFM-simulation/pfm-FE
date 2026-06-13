@@ -32,7 +32,7 @@ interface ResultWorkspaceProps {
   isStopJobDisabled: boolean;
   stopJobButtonTitle: string;
   isCancelJobPending: boolean;
-  onStopWorkflow: () => void | Promise<void>;
+  onStopWorkflow: () => void | Promise<unknown>;
   hasResult: boolean;
   isBackendActionPending: boolean;
   isResyncVisualizationPending: boolean;

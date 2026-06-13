@@ -323,6 +323,7 @@ export function useResultFieldFiles({
         message: built.error,
         details: { invalidFields: ['fieldFileFilters'] },
       });
+      setFieldFilesLoading(false);
       return;
     }
 

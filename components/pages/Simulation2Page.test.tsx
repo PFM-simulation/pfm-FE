@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Simulation2Page } from './Simulation2Page';
 import { refreshAccessToken } from '@/lib/auth';
+import { JOB_POLL_REQUEST_TIMEOUT_MS } from './simulation2/workflowHelpers';
 
 const mocks = vi.hoisted(() => ({
   createChatSession: vi.fn(),
@@ -281,6 +282,8 @@ const runningJob = {
   errorMessage: null,
 } as const;
 
+const jobPollRequestOptions = { timeoutMs: JOB_POLL_REQUEST_TIMEOUT_MS };
+
 function mockRestoredSession(overrides: Record<string, unknown> = {}) {
   mocks.getChatSession.mockResolvedValue({
     sessionId: 'session-1',
@@ -526,6 +529,60 @@ describe('Simulation2Page chat input', () => {
     expect(screen.queryByText('Other Renamed')).not.toBeInTheDocument();
   });
 
+  it('starts URL restore session metadata and message requests in parallel', async () => {
+    const sessionRequest = createDeferred<{
+      sessionId: string;
+      title: string;
+      status: string;
+      linkedSimulationId: string;
+      createdAt: string;
+      updatedAt: string;
+    }>();
+    const messagesRequest = createDeferred<{ items: [] }>();
+
+    mocks.getChatSession.mockReturnValue(sessionRequest.promise);
+    mocks.getChatSessionMessages.mockReturnValue(messagesRequest.promise);
+    mocks.getSimulation.mockResolvedValue({
+      simulationId: 'sim-1',
+      title: 'Old Simulation',
+      status: 'ready',
+      chatSessionId: 'session-1',
+      simulationType: null,
+      alloySystem: null,
+      composition: null,
+      parameters: {},
+      isExecutable: false,
+      missingFields: [],
+      createdAt: '2026-05-15T00:00:00.000Z',
+      updatedAt: '2026-05-15T00:00:00.000Z',
+    });
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+
+    await waitFor(() => {
+      expect(mocks.getChatSession).toHaveBeenCalledWith('session-1');
+      expect(mocks.getChatSessionMessages).toHaveBeenCalledWith('session-1');
+    });
+    expect(mocks.getSimulation).not.toHaveBeenCalled();
+
+    await act(async () => {
+      sessionRequest.resolve({
+        sessionId: 'session-1',
+        title: 'Old Session',
+        status: 'active',
+        linkedSimulationId: 'sim-1',
+        createdAt: '2026-05-15T00:00:00.000Z',
+        updatedAt: '2026-05-15T00:00:00.000Z',
+      });
+      messagesRequest.resolve({ items: [] });
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(mocks.getSimulation).toHaveBeenCalledWith('sim-1');
+    });
+  });
+
   it('restores active jobs with cache-only list query and opens job monitor websocket', async () => {
     mockRestoredSession({ status: 'running' });
     mocks.listSimulationJobs.mockResolvedValue({ items: [runningJob] });
@@ -561,8 +618,8 @@ describe('Simulation2Page chat input', () => {
       await vi.advanceTimersByTimeAsync(3000);
     });
 
-    expect(mocks.getJob).toHaveBeenCalledWith('job-1', { sync: false });
-    expect(mocks.listJobEvents).toHaveBeenCalledWith('job-1', { sync: false });
+    expect(mocks.getJob).toHaveBeenCalledWith('job-1', { sync: false }, jobPollRequestOptions);
+    expect(mocks.listJobEvents).toHaveBeenCalledWith('job-1', { sync: false }, jobPollRequestOptions);
 
     vi.useRealTimers();
   });
@@ -607,7 +664,7 @@ describe('Simulation2Page chat input', () => {
     websocketInstances[0].open();
 
     await waitFor(() => {
-      expect(mocks.getJob).toHaveBeenCalledWith('job-1', { sync: false });
+      expect(mocks.getJob).toHaveBeenCalledWith('job-1', { sync: false }, jobPollRequestOptions);
     });
     mocks.getJob.mockClear();
 
@@ -647,7 +704,7 @@ describe('Simulation2Page chat input', () => {
     websocketInstances[0].open();
 
     await waitFor(() => {
-      expect(mocks.getJob).toHaveBeenCalledWith('job-1', { sync: false });
+      expect(mocks.getJob).toHaveBeenCalledWith('job-1', { sync: false }, jobPollRequestOptions);
     });
     mocks.getJob.mockClear();
     mocks.listJobEvents.mockClear();
@@ -675,7 +732,7 @@ describe('Simulation2Page chat input', () => {
     });
 
     expect(screen.queryAllByText('작업 상태 확인에 실패했습니다. 네트워크가 복구되면 자동으로 다시 시도합니다.')).toHaveLength(0);
-    expect(mocks.listJobEvents).toHaveBeenCalledWith('job-1', { sync: false });
+    expect(mocks.listJobEvents).toHaveBeenCalledWith('job-1', { sync: false }, jobPollRequestOptions);
 
     vi.useRealTimers();
   });
@@ -691,8 +748,8 @@ describe('Simulation2Page chat input', () => {
     });
     websocketInstances[0].open();
     await waitFor(() => {
-      expect(mocks.getJob).toHaveBeenCalledWith('job-1', { sync: false });
-      expect(mocks.listJobEvents).toHaveBeenCalledWith('job-1', { sync: false });
+      expect(mocks.getJob).toHaveBeenCalledWith('job-1', { sync: false }, jobPollRequestOptions);
+      expect(mocks.listJobEvents).toHaveBeenCalledWith('job-1', { sync: false }, jobPollRequestOptions);
     });
     mocks.getJob.mockClear();
     mocks.listJobEvents.mockClear();

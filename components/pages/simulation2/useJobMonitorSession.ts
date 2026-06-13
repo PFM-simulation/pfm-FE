@@ -23,6 +23,7 @@ import {
   isJobPollingFailureError,
   JOB_POLL_FAILURE_NOTICE_THRESHOLD,
   JOB_POLL_INTERVAL_MS,
+  JOB_POLL_REQUEST_TIMEOUT_MS,
   JOB_WS_DETAIL_THROTTLE_MS,
   JOB_WS_RECONNECT_DELAYS,
 } from './workflowHelpers';
@@ -135,7 +136,7 @@ export function useJobMonitorSession({
     if (!isCurrentJobMonitorToken(token)) return null;
 
     try {
-      const data = await getJob(jobId, { sync: false });
+      const data = await getJob(jobId, { sync: false }, { timeoutMs: JOB_POLL_REQUEST_TIMEOUT_MS });
       if (!isCurrentJobMonitorToken(token)) return null;
 
       jobPollingFailureCountRef.current = 0;
@@ -188,7 +189,7 @@ export function useJobMonitorSession({
     if (!isCurrentJobMonitorToken(token)) return;
 
     try {
-      const data = await listJobEvents(jobId, { sync: false });
+      const data = await listJobEvents(jobId, { sync: false }, { timeoutMs: JOB_POLL_REQUEST_TIMEOUT_MS });
       if (!isCurrentJobMonitorToken(token)) return;
       setWorkflow(prev => (
         isCurrentJobMonitorToken(token)

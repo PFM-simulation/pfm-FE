@@ -1,6 +1,6 @@
 # Query Policy - pfm-FE
 
-> Date: 2026-06-12
+> Date: 2026-06-13
 > Scope: React Query and server-state policy for PFM simulation, Admin, and CMS/board areas.
 
 ## Baseline
@@ -35,12 +35,14 @@ Global defaults must not be changed as a side effect of a feature refactor. Any 
 
 | Resource | Freshness | Retry | Notes |
 |---|---|---|---|
-| Active job status/events | Live while job is active | Explicit retry only for transient network/5xx/timeout errors | Prefer job monitor WebSocket. Polling fallback uses `getJob(jobId, { sync: false })` and `listJobEvents(jobId, { sync: false })`. Consecutive `getJob` failures show an inline retry notice after 3 failures. |
+| Active job status/events | Live while job is active | Explicit retry only for transient network/5xx/timeout errors | Prefer job monitor WebSocket. Polling fallback uses `getJob(jobId, { sync: false })` and `listJobEvents(jobId, { sync: false })` with a per-request transport timeout so single-flight polling cannot remain blocked indefinitely. Consecutive `getJob` failures show an inline retry notice after 3 failures. |
 | Job/result lists | Refresh on job submit/cancel/terminal status and explicit list refresh | Explicit retry for retryable read errors | Query keys must include `simulationId` and the cache/sync policy. |
 | Result detail/catalog/files | Detail can load on selection; field catalog/files are user-triggered | Explicit retry for retryable read errors | Field file queries include field name and filters. If `timestep` is present, do not send range filters. |
 | Visualization metadata | Refresh after create/update and while a viewer session is active | Explicit retry for retryable read errors | Visualization WebSocket/session lifecycle remains separate from job monitor lifecycle. |
 
 PFM hook extraction must preserve stale response guards, `sync: false` behavior, and existing fallback/cleanup semantics.
+
+Parameter saves that interrupt an active job must continue only after cancellation succeeds. Do not use fixed sleeps to bridge cancel/update sequencing; propagate cancellation failure and keep the existing workflow state visible.
 
 ### Admin
 

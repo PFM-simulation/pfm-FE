@@ -1,4 +1,4 @@
-import { apiRequest } from '../apiClient';
+import { apiRequest, type ApiRequestOptions } from '../apiClient';
 import { createBackendWebSocketUrl, encodePathSegment, withQuery } from './http';
 import type {
   JobDetail,
@@ -41,6 +41,8 @@ export interface JobMonitorWebSocketParams {
   sync?: boolean;
 }
 
+export type JobReadRequestOptions = Pick<ApiRequestOptions, 'signal' | 'timeoutMs'>;
+
 export function isTerminalJobStatus(status: JobStatus | null | undefined): boolean {
   return status === 'completed' || status === 'failed' || status === 'cancelled';
 }
@@ -72,8 +74,15 @@ export function listSimulationJobs(
   );
 }
 
-export function getJob(jobId: string, params: SyncOption = {}): Promise<JobDetail> {
-  return apiRequest<JobDetail>(withQuery(`/api/v1/jobs/${encodePathSegment(jobId)}`, params));
+export function getJob(
+  jobId: string,
+  params: SyncOption = {},
+  requestOptions?: JobReadRequestOptions,
+): Promise<JobDetail> {
+  const path = withQuery(`/api/v1/jobs/${encodePathSegment(jobId)}`, params);
+  return requestOptions
+    ? apiRequest<JobDetail>(path, requestOptions)
+    : apiRequest<JobDetail>(path);
 }
 
 export function cancelJob(jobId: string): Promise<CancelJobResponse> {
@@ -85,10 +94,12 @@ export function cancelJob(jobId: string): Promise<CancelJobResponse> {
 export function listJobEvents(
   jobId: string,
   params: SyncOption = {},
+  requestOptions?: JobReadRequestOptions,
 ): Promise<{ items: JobEvent[] }> {
-  return apiRequest<{ items: JobEvent[] }>(
-    withQuery(`/api/v1/jobs/${encodePathSegment(jobId)}/events`, params),
-  );
+  const path = withQuery(`/api/v1/jobs/${encodePathSegment(jobId)}/events`, params);
+  return requestOptions
+    ? apiRequest<{ items: JobEvent[] }>(path, requestOptions)
+    : apiRequest<{ items: JobEvent[] }>(path);
 }
 
 export function createJobMonitorWebSocketUrl(

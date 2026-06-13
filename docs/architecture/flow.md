@@ -85,7 +85,7 @@
   2. submit 응답의 `jobId`, `status`를 workflow에 반영하고 `startJobMonitoring(jobId, simulationId)`를 시작한다.
   3. `Simulation2Page`는 `createJobMonitorWebSocketUrl(jobId, { accessToken, sync: false })`로 job monitor WebSocket을 연결한다.
   4. WS 연결 전 또는 WS close/error 이후에는 polling fallback을 사용한다.
-  5. polling fallback은 `getJob(jobId, { sync: false })`, `listJobEvents(jobId, { sync: false })`, result availability 조회를 3초 주기로 수행한다.
+  5. polling fallback은 `getJob(jobId, { sync: false })`, `listJobEvents(jobId, { sync: false })`, result availability 조회를 3초 주기로 수행한다. Job status/events 요청에는 `JOB_POLL_REQUEST_TIMEOUT_MS` transport timeout을 적용해 single-flight polling이 무기한 점유되지 않게 한다.
   6. WS message는 raw upstream relay이므로 status/progress/message 후보만 힌트로 반영하고, 확정 상태는 cache-only job detail 응답으로 갱신한다.
   7. `completed`, `failed`, `cancelled` terminal 상태를 감지하면 job monitor WS와 polling fallback을 정리한다.
   8. `completed` 또는 `cancelled`에서 result가 아직 없으면 partial/result 지연 가능성을 고려해 제한된 횟수로 availability를 다시 확인한다.

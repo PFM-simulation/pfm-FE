@@ -80,7 +80,7 @@ interface ChatPanelProps {
   stopJobButtonTitle: string;
   stopJobButtonLabel: string;
   isCancelJobPending: boolean;
-  onStopWorkflow: () => void | Promise<void>;
+  onStopWorkflow: () => void | Promise<unknown>;
   canShowOpenViz: boolean;
   canOpenViz: boolean;
   openVizButtonTitle: string;
