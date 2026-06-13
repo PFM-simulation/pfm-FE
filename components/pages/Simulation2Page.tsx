@@ -569,10 +569,10 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
       setError(null);
       try {
         // 1) Session meta + messages
-        const session = await getChatSession(initialSessionId);
-        if (cancelled) return;
-
-        const { items } = await getChatSessionMessages(initialSessionId);
+        const [session, { items }] = await Promise.all([
+          getChatSession(initialSessionId),
+          getChatSessionMessages(initialSessionId),
+        ]);
         if (cancelled) return;
 
         const restoredMessages: ChatMessage[] = items.map((m) => ({
@@ -1090,8 +1090,8 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
 
   // ---------- Stop / Cancel ----------
   const stopWorkflow = useCallback(async () => {
-    if (!workflow.jobId || !isCancellableJobStatus(workflow.jobStatus)) return;
-    if (!beginBackendAction('cancel-job')) return;
+    if (!workflow.jobId || !isCancellableJobStatus(workflow.jobStatus)) return true;
+    if (!beginBackendAction('cancel-job')) return false;
 
     try {
       try {
@@ -1114,7 +1114,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
           description: `백엔드에 취소 요청이 도달하지 못했거나 처리되지 않았습니다${errorTag}. 잠시 후 중단 버튼을 다시 눌러주세요.`,
           variant: 'destructive',
         });
-        return;
+        return false;
       }
 
       // Cancel 이 성공한 뒤에만 로컬 자원과 상태를 정리한다.
@@ -1136,6 +1136,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
       setJobResultRefreshKey(k => k + 1);
       setSimulationListRefreshKey(k => k + 1);
       setIsLoading(false);
+      return true;
     } finally {
       endBackendAction();
     }
@@ -1776,11 +1777,11 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
   const handleSaveParameters = useCallback(async () => {
     if (!editableParams) return;
 
-    setIsEditing(false);
     if (isLoading) {
-      await stopWorkflow();
-      await new Promise(resolve => setTimeout(resolve, 100));
+      const didStopWorkflow = await stopWorkflow();
+      if (!didStopWorkflow) return;
     }
+    setIsEditing(false);
     lastAssistantNoteRef.current = null;
     await updateSimulationParameters(editableParams);
   }, [editableParams, isLoading, stopWorkflow, updateSimulationParameters]);

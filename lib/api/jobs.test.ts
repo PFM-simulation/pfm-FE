@@ -41,6 +41,24 @@ describe('jobs API', () => {
     expect(apiRequest).toHaveBeenNthCalledWith(2, '/api/v1/jobs/job%2F1/events?sync=false');
   });
 
+  it('passes job read timeout options without adding them to the query string', async () => {
+    vi.mocked(apiRequest).mockResolvedValue({ items: [] });
+
+    await getJob('job 1', { sync: false }, { timeoutMs: 10000 });
+    await listJobEvents('job/1', { sync: false }, { timeoutMs: 10000 });
+
+    expect(apiRequest).toHaveBeenNthCalledWith(
+      1,
+      '/api/v1/jobs/job%201?sync=false',
+      { timeoutMs: 10000 },
+    );
+    expect(apiRequest).toHaveBeenNthCalledWith(
+      2,
+      '/api/v1/jobs/job%2F1/events?sync=false',
+      { timeoutMs: 10000 },
+    );
+  });
+
   it('submits a simulation job with required autoVisualization body', async () => {
     vi.mocked(apiRequest).mockResolvedValue({ jobId: 'job-1', status: 'submitted' });
 
