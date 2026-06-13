@@ -17,6 +17,7 @@ The implementation was staged from the reviewed change-group manifest and commit
 | `3c13823` | Q/W11 shared UI and hook cleanup. |
 | `1c12052` | W11 JS route, config, legacy adapter, and architecture docs. |
 | `b2282a2` | Refactoring execution logs and W12 audit records. |
+| `8fa01c1` | W12 commit-boundary evidence correction after the split commits. |
 
 This is group-level rollback evidence for the already-assembled refactoring set. It does not reconstruct every RF-TASK as its own historical commit, but it removes the previous uncommitted-worktree gap and gives each sensitive area a distinct revert boundary.
 
