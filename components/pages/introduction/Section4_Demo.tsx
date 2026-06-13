@@ -10,7 +10,7 @@ gsap.registerPlugin(ScrollTrigger);
 
 const FPS = 30;
 
-interface DemoItem {
+export interface DemoItem {
   title: string;
   videoUrl: string;
 }
@@ -27,7 +27,7 @@ interface Section4Props {
  * - Sticky Wrapper: Stays fixed in the viewport while scrolling through the container.
  * - GSAP: Only handles the video scrubbing animation.
  */
-const VideoBlock = ({ item, index }: { item: DemoItem; index: number }) => {
+const VideoBlock = ({ item }: { item: DemoItem }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
 
@@ -133,7 +133,7 @@ export function Section4_Demo({ title, description, items = [] }: Section4Props)
         <div className="w-full">
           {items && items.length > 0 ? (
             items.map((item, index) => (
-              <VideoBlock key={index} item={item} index={index} />
+              <VideoBlock key={index} item={item} />
             ))
           ) : (
             <div className="text-center text-gray-500 py-20 min-h-[50vh] flex items-center justify-center">

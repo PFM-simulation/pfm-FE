@@ -6,6 +6,8 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { supabase } from '@/lib/supabaseClient';
+import { CmsImage } from '@/components/CmsImage';
+import { getErrorMessage } from '@/lib/cmsUtils';
 
 const sanitizeForStorage = (filename: string) => {
   return filename.replace(/[^a-zA-Z0-9._-]/g, '');
@@ -95,8 +97,8 @@ export function EditProjectPage({ projectId, onBack }: EditProjectPageProps) {
       
       setMessage('성공적으로 수정되었습니다.');
       setTimeout(onBack, 1000);
-    } catch (err: any) {
-      setMessage(`오류: ${err.message}`);
+    } catch (err: unknown) {
+      setMessage(`오류: ${getErrorMessage(err)}`);
     } finally {
       setLoading(false);
     }
@@ -114,7 +116,7 @@ export function EditProjectPage({ projectId, onBack }: EditProjectPageProps) {
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-6">
             <div className="space-y-2"><Label htmlFor="title">프로젝트 제목 (Title)</Label><Input id="title" value={title} onChange={(e) => setTitle(e.target.value)} required /></div>
-            <div className="space-y-2"><Label htmlFor="thumbnail-input">썸네일 이미지</Label>{existingThumbnailUrl && <img src={existingThumbnailUrl} alt="Current thumbnail" className="rounded-md border max-w-xs my-2" />}<Input id="thumbnail-input" type="file" accept="image/*" onChange={handleThumbnailChange} /></div>
+            <div className="space-y-2"><Label htmlFor="thumbnail-input">썸네일 이미지</Label>{existingThumbnailUrl && <CmsImage src={existingThumbnailUrl} alt="Current thumbnail" className="rounded-md border max-w-xs my-2" />}<Input id="thumbnail-input" type="file" accept="image/*" onChange={handleThumbnailChange} /></div>
             <div className="space-y-2"><Label htmlFor="description">요약 설명 (Description)</Label><Textarea id="description" value={description} onChange={(e) => setDescription(e.target.value)} /></div>
             <div className="grid md:grid-cols-2 gap-4">
               <div className="space-y-2"><Label>상태 (Status)</Label><Select value={projectData.status} onValueChange={handleStatusChange}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="Active">Active</SelectItem><SelectItem value="Completed">Completed</SelectItem><SelectItem value="Planning">Planning</SelectItem></SelectContent></Select></div>

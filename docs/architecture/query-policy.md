@@ -1,0 +1,87 @@
+# Query Policy - pfm-FE
+
+> Date: 2026-06-12
+> Scope: React Query and server-state policy for PFM simulation, Admin, and CMS/board areas.
+
+## Baseline
+
+`app/providers.tsx` currently creates one `QueryClient` with these global query defaults:
+
+| Option | Current value | Policy |
+|---|---:|---|
+| `staleTime` | `30_000` | Keep as the global default. Override per query when freshness is domain-specific. |
+| `refetchOnWindowFocus` | `false` | Keep globally disabled. Enable per query only with a documented product reason. |
+| `retry` | TanStack default | Do not change globally during refactoring. Use explicit per-query retry policy for sensitive API calls. |
+| `gcTime` | TanStack default | Do not change globally during refactoring. Use per-query values only when cache lifetime is part of the domain behavior. |
+
+Global defaults must not be changed as a side effect of a feature refactor. Any global change requires a dedicated task, regression notes, and approval from both the PFM/Admin and CMS/board tracks.
+
+## General Rules
+
+| Area | Rule |
+|---|---|
+| Query keys | Build keys through a feature helper. Do not mix literal keys and helper keys for the same resource family. Include every request-affecting parameter in the key. |
+| API boundaries | UI code calls `lib/api/*` helpers. UI code must not assemble backend endpoint strings. |
+| DTO boundaries | Query data keeps API DTO/wire shape at the API boundary. View models are derived in hooks or presenter mappers, not mixed into DTO types. |
+| `enabled` | Queries that require IDs, auth, active tabs, or explicit user actions must be disabled until those conditions are true. |
+| Polling | Polling queries must be single-flight, scoped by query key, and stopped for inactive resources. Job polling must preserve `{ sync: false }` unless a user action explicitly requests a sync. |
+| Retry | Use backend `details.retryable` when available. Do not retry validation, auth, permission, conflict, caller abort, or non-idempotent mutation failures by default. |
+| Mutation side effects | Mutations own invalidation/update behavior. Presenters should receive intent callbacks and must not perform cache fan-out directly. |
+| Binary data | Do not keep blobs, screenshots, or downloaded file contents in React Query cache. Cache metadata only. |
+
+## Domain Policy
+
+### PFM Simulation
+
+| Resource | Freshness | Retry | Notes |
+|---|---|---|---|
+| Active job status/events | Live while job is active | Explicit retry only for transient network/5xx/timeout errors | Prefer job monitor WebSocket. Polling fallback uses `getJob(jobId, { sync: false })` and `listJobEvents(jobId, { sync: false })`. Consecutive `getJob` failures show an inline retry notice after 3 failures. |
+| Job/result lists | Refresh on job submit/cancel/terminal status and explicit list refresh | Explicit retry for retryable read errors | Query keys must include `simulationId` and the cache/sync policy. |
+| Result detail/catalog/files | Detail can load on selection; field catalog/files are user-triggered | Explicit retry for retryable read errors | Field file queries include field name and filters. If `timestep` is present, do not send range filters. |
+| Visualization metadata | Refresh after create/update and while a viewer session is active | Explicit retry for retryable read errors | Visualization WebSocket/session lifecycle remains separate from job monitor lifecycle. |
+
+PFM hook extraction must preserve stale response guards, `sync: false` behavior, and existing fallback/cleanup semantics.
+
+### Admin
+
+| Resource | Freshness | Retry | Notes |
+|---|---|---|---|
+| `authMe` | Global default | No retry for auth/permission errors | Used as an authorization gate. Do not hide unauthorized states behind retries. |
+| `systemHealth` / `systemReady` | `15_000` stale time | Retry only if explicitly classified retryable | Existing per-query `staleTime: 15_000` is intentional. |
+| Account requests/users | Global default, invalidate after review/user mutations | No automatic retry for mutations | Query keys include list params. Review/user mutations invalidate the affected list and current account when needed. |
+| Simulations/jobs/results/visualizations | Active tab and selected IDs gate queries | Read queries may use retryable policy; mutations invalidate exact affected keys | Active job queries use `getAdminActiveJobRefetchInterval`. Keep admin polling interval unchanged unless a dedicated task changes policy. |
+| Result field files | User-triggered or enabled by an explicit selection | Read retry only | Avoid local copies that drift from query cache; future refactor should use enabled queries and helper keys. |
+
+Admin refactors must introduce `buildAdminQueryKeys` before moving queries/mutations into hooks, so invalidation remains centralized.
+
+### CMS / Board
+
+CMS/board implementation is approval-gated. Before adding React Query or changing Supabase access:
+
+| Requirement | Policy |
+|---|---|
+| RLS/permission | Confirm Supabase RLS and expected client permissions before changing fetch/mutation behavior. |
+| Service boundary | Define CMS service/hook boundary before adding cache invalidation rules. |
+| Storage mutation | Attachment upload/delete rollback must be verified with storage path, backup/restore path, and test data. |
+| Query freshness | Public content may use global defaults at first. Admin/editor mutations must invalidate only the affected page/list keys. |
+| Retry | Do not retry non-idempotent storage or DB mutations automatically. |
+
+No CMS/board file should be changed under this policy without the explicit approval gate recorded in the refactoring logs.
+
+## Future Hook Defaults
+
+When a hook is introduced, set policy at the hook boundary:
+
+| Hook family | Required policy fields |
+|---|---|
+| `useSimulationJobResults` | `queryKey`, `enabled`, `sync: false`, active job refetch interval, stale response protection. |
+| `useResultDetail` / `useResultFieldCatalog` / `useResultFieldFiles` | `queryKey`, `enabled`, field/filter key parts, explicit retry policy. |
+| `useChatSessions` | search/page params in key, mutation-specific invalidation, action-specific pending state. |
+| Admin query hooks | `buildAdminQueryKeys` only, `enabled` by auth/tab/selection, exact invalidation after mutations. |
+
+## Verification
+
+- `npm run test:run` must pass after query/hook changes.
+- `npm run test:coverage` must not regress for guard/parser coverage gates.
+- `npm run test:boundaries` must keep UI-to-API boundaries intact.
+- Playwright/browser checks are required for workflows involving polling, WebSocket fallback, admin deep links, or CMS storage mutations.

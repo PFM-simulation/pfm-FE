@@ -26,6 +26,7 @@ import {
 import { getLabserverClient } from '@/lib/api/labserver';
 import { describeLabserverError, type LabserverErrorPresentation } from '@/lib/api/labserverErrors';
 import type { CompositePanel, CompositeRepresentation } from '@/lib/api/labserverTrameClient';
+import { VISUALIZATION_COLORMAPS } from '../visualizationConstants';
 
 // composite는 surface-family만 허용 (volume 제외).
 const COMPOSITE_REPRESENTATIONS: CompositeRepresentation[] = [
@@ -34,7 +35,6 @@ const COMPOSITE_REPRESENTATIONS: CompositeRepresentation[] = [
   'wireframe',
   'points',
 ];
-const COLORMAPS = ['coolwarm', 'viridis', 'jet', 'grayscale'];
 
 export function parsePositiveIntegerInput(value: string): number | null {
   const trimmed = value.trim();
@@ -193,7 +193,7 @@ export function CompositeDialog({ sessionId, fieldsAvailable, trigger }: Composi
                   <Select value={panel.colormap} onValueChange={(v) => updatePanel(idx, { colormap: v })}>
                     <SelectTrigger className="h-8"><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      {COLORMAPS.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                      {VISUALIZATION_COLORMAPS.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
                     </SelectContent>
                   </Select>
                 </PanelField>

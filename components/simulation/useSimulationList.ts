@@ -1,0 +1,112 @@
+'use client';
+
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from 'react';
+
+import {
+  listSimulations,
+  type SimulationSummary,
+} from '@/lib/api/simulations';
+import { ApiError } from '@/lib/apiClient';
+import {
+  SIMULATION_LIST_FETCH_SIZE,
+  SIMULATION_LIST_PAGE_SIZE,
+} from './simulationListConstants';
+
+export {
+  SIMULATION_LIST_FETCH_SIZE,
+  SIMULATION_LIST_PAGE_SIZE,
+} from './simulationListConstants';
+
+interface UseSimulationListOptions {
+  refreshKey?: number;
+}
+
+interface UseSimulationListResult {
+  items: SimulationSummary[] | null;
+  allItems: SimulationSummary[];
+  visible: SimulationSummary[];
+  error: string | null;
+  loading: boolean;
+  page: number;
+  safePage: number;
+  totalPages: number;
+  showPagination: boolean;
+  setPage: Dispatch<SetStateAction<number>>;
+  refresh: () => Promise<void>;
+}
+
+export function useSimulationList({
+  refreshKey,
+}: UseSimulationListOptions = {}): UseSimulationListResult {
+  const [items, setItems] = useState<SimulationSummary[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [page, setPage] = useState(1);
+  const requestSeqRef = useRef(0);
+
+  const refresh = useCallback(async () => {
+    const requestSeq = requestSeqRef.current + 1;
+    requestSeqRef.current = requestSeq;
+    setLoading(true);
+    setError(null);
+
+    try {
+      const data = await listSimulations({ size: SIMULATION_LIST_FETCH_SIZE });
+      if (requestSeqRef.current !== requestSeq) return;
+      setItems(data.items);
+      setPage(1);
+    } catch (err) {
+      if (requestSeqRef.current !== requestSeq) return;
+      const message = err instanceof ApiError
+        ? err.message
+        : '시뮬레이션 목록을 불러오지 못했습니다.';
+      setError(message);
+    } finally {
+      if (requestSeqRef.current === requestSeq) {
+        setLoading(false);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+
+    return () => {
+      requestSeqRef.current += 1;
+    };
+  }, [refresh, refreshKey]);
+
+  const allItems = useMemo(() => items ?? [], [items]);
+  const totalPages = Math.max(1, Math.ceil(allItems.length / SIMULATION_LIST_PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const visible = useMemo(
+    () => allItems.slice(
+      (safePage - 1) * SIMULATION_LIST_PAGE_SIZE,
+      safePage * SIMULATION_LIST_PAGE_SIZE,
+    ),
+    [allItems, safePage],
+  );
+  const showPagination = allItems.length > SIMULATION_LIST_PAGE_SIZE;
+
+  return {
+    items,
+    allItems,
+    visible,
+    error,
+    loading,
+    page,
+    safePage,
+    totalPages,
+    showPagination,
+    setPage,
+    refresh,
+  };
+}

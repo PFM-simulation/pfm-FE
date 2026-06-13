@@ -1,5 +1,13 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { apiRequest } from './apiClient';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  ApiError,
+  DEFAULT_API_RETRY_LIMIT,
+  apiRequest,
+  getApiRetryDecision,
+  getPfmApiBaseUrl,
+  isRetryableApiError,
+  shouldRetryApiRequest,
+} from './apiClient';
 
 function jsonResponse(body: unknown, init: ResponseInit = {}) {
   return new Response(JSON.stringify(body), {
@@ -19,8 +27,13 @@ describe('apiClient auth flow', () => {
   beforeEach(() => {
     sessionStorage.clear();
     vi.restoreAllMocks();
+    vi.useRealTimers();
     vi.stubEnv('NEXT_PUBLIC_PFM_API_URL', 'https://pfm.example.com');
     global.fetch = vi.fn();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('stores X-New-Access-Token response headers', async () => {
@@ -107,6 +120,13 @@ describe('apiClient auth flow', () => {
     expect(fetchMock()).not.toHaveBeenCalled();
   });
 
+  it('keeps the legacy LLM URL fallback when the canonical PFM API URL is not configured', () => {
+    vi.stubEnv('NEXT_PUBLIC_PFM_API_URL', '');
+    vi.stubEnv('NEXT_PUBLIC_PFM_LLM_URL', 'https://legacy-pfm.example.com///');
+
+    expect(getPfmApiBaseUrl()).toBe('https://legacy-pfm.example.com');
+  });
+
   it('normalizes FastAPI validation detail responses into API validation errors', async () => {
     fetchMock().mockResolvedValueOnce(
       jsonResponse(
@@ -143,5 +163,121 @@ describe('apiClient auth flow', () => {
         ],
       },
     });
+  });
+
+  it('aborts requests when an opt-in timeout elapses', async () => {
+    vi.useFakeTimers();
+    fetchMock().mockImplementationOnce((_input, init) => new Promise((_resolve, reject) => {
+      const signal = init?.signal as AbortSignal;
+      signal.addEventListener('abort', () => reject(signal.reason));
+    }));
+
+    const request = apiRequest('/api/v1/slow', { timeoutMs: 10 });
+    const expectation = expect(request).rejects.toMatchObject({ name: 'TimeoutError' });
+    await vi.advanceTimersByTimeAsync(10);
+
+    await expectation;
+  });
+
+  it('keeps the original 401 response path when refresh times out', async () => {
+    vi.useFakeTimers();
+    sessionStorage.setItem('access_token', 'old-access');
+    sessionStorage.setItem('refresh_token', 'slow-refresh');
+    fetchMock()
+      .mockResolvedValueOnce(
+        jsonResponse(
+          { error: { code: 'UNAUTHORIZED', message: 'expired' } },
+          { status: 401 },
+        ),
+      )
+      .mockImplementationOnce((_input, init) => new Promise((_resolve, reject) => {
+        const signal = init?.signal as AbortSignal;
+        signal.addEventListener('abort', () => reject(signal.reason));
+      }));
+
+    const request = apiRequest('/api/v1/protected');
+    const expectation = expect(request).rejects.toMatchObject({
+      code: 'UNAUTHORIZED',
+      status: 401,
+    });
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    await expectation;
+    expect(fetchMock()).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('apiClient retry policy', () => {
+  it('uses backend retryable details as the highest-priority policy', () => {
+    const retryableError = new ApiError(502, {
+      error: {
+        code: 'UPSTREAM_LAB_ERROR',
+        message: 'temporary upstream failure',
+        details: { retryable: true },
+      },
+    });
+    const nonRetryableError = new ApiError(503, {
+      error: {
+        code: 'UPSTREAM_LAB_ERROR',
+        message: 'explicitly final failure',
+        details: { retryable: false },
+      },
+    });
+
+    expect(getApiRetryDecision(retryableError)).toMatchObject({
+      retryable: true,
+      reason: 'server-policy',
+      status: 502,
+      code: 'UPSTREAM_LAB_ERROR',
+    });
+    expect(getApiRetryDecision(nonRetryableError)).toMatchObject({
+      retryable: false,
+      reason: 'server-policy',
+      status: 503,
+    });
+  });
+
+  it('classifies transient network and 5xx responses as retryable', () => {
+    expect(isRetryableApiError(new TypeError('Failed to fetch'))).toBe(true);
+    expect(getApiRetryDecision(new TypeError('Failed to fetch')).reason).toBe('network-error');
+    expect(isRetryableApiError(new ApiError(503, {
+      error: { code: 'UNKNOWN_ERROR', message: 'unavailable' },
+    }))).toBe(true);
+    expect(isRetryableApiError(new ApiError(504, {
+      error: { code: 'UNKNOWN_ERROR', message: 'gateway timeout' },
+    }))).toBe(true);
+  });
+
+  it('does not retry validation, auth, permission, conflict, or caller abort errors', () => {
+    expect(isRetryableApiError(new ApiError(401, {
+      error: { code: 'UNAUTHORIZED', message: 'expired' },
+    }))).toBe(false);
+    expect(isRetryableApiError(new ApiError(403, {
+      error: { code: 'FORBIDDEN', message: 'forbidden' },
+    }))).toBe(false);
+    expect(isRetryableApiError(new ApiError(409, {
+      error: { code: 'CONFLICT', message: 'conflict' },
+    }))).toBe(false);
+    expect(isRetryableApiError(new ApiError(422, {
+      error: { code: 'VALIDATION_ERROR', message: 'invalid' },
+    }))).toBe(false);
+    expect(getApiRetryDecision(new DOMException('cancelled', 'AbortError'))).toMatchObject({
+      retryable: false,
+      reason: 'abort',
+    });
+  });
+
+  it('treats opt-in request timeout as retryable but caps query retries', () => {
+    const timeoutError = new DOMException('Request timed out', 'TimeoutError');
+
+    expect(getApiRetryDecision(timeoutError)).toMatchObject({
+      retryable: true,
+      reason: 'timeout',
+    });
+    expect(shouldRetryApiRequest(0, timeoutError)).toBe(true);
+    expect(shouldRetryApiRequest(DEFAULT_API_RETRY_LIMIT, timeoutError)).toBe(false);
+    expect(shouldRetryApiRequest(0, new ApiError(404, {
+      error: { code: 'NOT_FOUND', message: 'missing' },
+    }))).toBe(false);
   });
 });

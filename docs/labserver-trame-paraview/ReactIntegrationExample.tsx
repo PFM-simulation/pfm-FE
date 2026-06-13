@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 
 import {
   CompositeRepresentation,
@@ -53,10 +53,22 @@ export function LabserverTrameWorkspace({
   const [compositeUrl, setCompositeUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const refreshViewState = useCallback(
+    async (id = sessionId) => {
+      if (!id) return;
+      try {
+        setViewState(await client.getViewState(id));
+      } catch (error) {
+        setNotice(messageForError(client.classify(error)));
+      }
+    },
+    [client, sessionId],
+  );
+
   useEffect(() => {
     if (!sessionId) return;
     void refreshViewState(sessionId);
-  }, [sessionId]);
+  }, [refreshViewState, sessionId]);
 
   async function ensureSession(): Promise<string> {
     if (sessionId) return sessionId;
@@ -93,15 +105,6 @@ export function LabserverTrameWorkspace({
     setViewerMode(resolved.mode);
     setViewerUrl(resolved.iframeUrl);
     setNotice(resolved.fallbackReason ? "Interactive runtime unavailable. PNG viewer is open." : null);
-  }
-
-  async function refreshViewState(id = sessionId) {
-    if (!id) return;
-    try {
-      setViewState(await client.getViewState(id));
-    } catch (error) {
-      setNotice(messageForError(client.classify(error)));
-    }
   }
 
   async function updateRepresentation(patch: Partial<ViewState>) {
@@ -192,11 +195,17 @@ export function LabserverTrameWorkspace({
 
       <section aria-label="Viewer">
         <div role="tablist" aria-label="Viewer mode">
-          <button type="button" aria-selected={viewerMode === "png"} onClick={() => void openViewer("png")}>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewerMode === "png"}
+            onClick={() => void openViewer("png")}
+          >
             PNG
           </button>
           <button
             type="button"
+            role="tab"
             aria-selected={viewerMode === "interactive"}
             onClick={() => void openViewer("interactive")}
             disabled={busy}
@@ -334,6 +343,7 @@ export function LabserverTrameWorkspace({
           </label>
           <button type="submit">Create</button>
         </form>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
         {compositeUrl && <img src={compositeUrl} alt="Composite result" />}
       </section>
     </main>

@@ -6,23 +6,66 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { supabase } from '@/lib/supabaseClient';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import { Trash2, Plus, ArrowUp, ArrowDown } from 'lucide-react';
+import { Trash2, Plus } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { getErrorMessage } from '@/lib/cmsUtils';
 
 interface EditPageContentFormProps {
   pageKey: string;
   onBack: () => void;
 }
 
-const sanitizeForStorage = (filename: string) => filename.replace(/[^a-zA-Z0-9._-]/g, '');
+interface PublicationOption {
+  id: number;
+  title: string;
+  year: number;
+  journal?: string | null;
+}
+
+interface TimelineItem {
+  period: string;
+  description: string;
+}
+
+interface ResearchMediaItem {
+  url?: string;
+  type?: string;
+  alt?: string;
+  [key: string]: unknown;
+}
+
+interface ResearchSectionEditor {
+  heading?: string;
+  heading_ko?: string;
+  content?: string;
+  content_ko?: string;
+  images?: ResearchMediaItem[];
+  [key: string]: unknown;
+}
+
+interface PageEditorContent {
+  title?: string;
+  title_ko?: string;
+  subtitle?: string;
+  subtitle_ko?: string;
+  representative_media?: ResearchMediaItem;
+  research_sections?: ResearchSectionEditor[];
+  related_publications_title?: string;
+  related_publication_ids?: number[];
+  education?: TimelineItem[];
+  experience?: TimelineItem[];
+  awards_and_honors?: TimelineItem[];
+  research_interests?: string[];
+  profile_image_url?: string;
+  [key: string]: unknown;
+}
 
 export function EditPageContentForm({ pageKey, onBack }: EditPageContentFormProps) {
-  const [content, setContent] = useState<Record<string, any> | null>(null);
+  const [content, setContent] = useState<PageEditorContent | null>(null);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
-  const [allPublications, setAllPublications] = useState<any[]>([]);
-  const [newImage, setNewImage] = useState<File | null>(null);
+  const [allPublications, setAllPublications] = useState<PublicationOption[]>([]);
 
   // Professor 전용 상태
   const [textBlocks, setTextBlocks] = useState({
@@ -59,9 +102,9 @@ export function EditPageContentForm({ pageKey, onBack }: EditPageContentFormProp
         // Professor Page Handling
         if (pageKey === 'professor') {
           setTextBlocks({
-            education: (data.content.education || []).map((item: any) => `${item.period} | ${item.description}`).join('\n'),
-            experience: (data.content.experience || []).map((item: any) => `${item.period} | ${item.description}`).join('\n'),
-            awards_and_honors: (data.content.awards_and_honors || []).map((item: any) => `${item.period} | ${item.description}`).join('\n'),
+            education: ((data.content.education || []) as TimelineItem[]).map((item) => `${item.period} | ${item.description}`).join('\n'),
+            experience: ((data.content.experience || []) as TimelineItem[]).map((item) => `${item.period} | ${item.description}`).join('\n'),
+            awards_and_honors: ((data.content.awards_and_honors || []) as TimelineItem[]).map((item) => `${item.period} | ${item.description}`).join('\n'),
             research_interests: (data.content.research_interests || []).join('\n')
           });
         }
@@ -103,7 +146,7 @@ export function EditPageContentForm({ pageKey, onBack }: EditPageContentFormProp
   const removeSection = (index: number) => {
     setContent(prev => ({
       ...prev,
-      research_sections: prev?.research_sections.filter((_: any, i: number) => i !== index)
+      research_sections: prev?.research_sections?.filter((_, i) => i !== index) || []
     }));
   };
 
@@ -134,31 +177,17 @@ export function EditPageContentForm({ pageKey, onBack }: EditPageContentFormProp
   // 6. 섹션 내부 이미지 삭제
   const removeImageFromSection = (sectionIndex: number, imageIndex: number) => {
     const updatedSections = [...(content?.research_sections || [])];
-    updatedSections[sectionIndex].images = updatedSections[sectionIndex].images.filter((_: any, i: number) => i !== imageIndex);
+    updatedSections[sectionIndex].images = updatedSections[sectionIndex].images?.filter((_, i) => i !== imageIndex) || [];
     setContent(prev => ({ ...prev, research_sections: updatedSections }));
   };
 
   // --- Professor & Submit Handlers ---
-  const handleContactChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const { name, value } = e.target;
-    setContent(prev => (prev ? { ...prev, contact: { ...prev.contact, [name]: value } } : {}));
-  };
-  
-  const handleTextBlockChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    const { name, value } = e.target;
-    setTextBlocks(prev => ({ ...prev, [name]: value }));
-  };
-
-  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files?.[0]) setNewImage(e.target.files[0]);
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setMessage('');
     try {
-      let finalContent = { ...content };
+      const finalContent = { ...content };
 
       if (pageKey === 'professor') {
         // Professor 데이터 가공 로직 (기존 유지)
@@ -167,20 +196,14 @@ export function EditPageContentForm({ pageKey, onBack }: EditPageContentFormProp
         finalContent.awards_and_honors = textBlocks.awards_and_honors.split('\n').filter(line => line.includes('|')).map(line => ({ period: line.split('|')[0].trim(), description: line.split('|')[1].trim() }));
         finalContent.research_interests = textBlocks.research_interests.split('\n').filter(line => line.trim() !== '');
 
-        if (newImage) {
-           const imagePath = `public/professor-photo/${Date.now()}_${sanitizeForStorage(newImage.name)}`;
-           const { error: uploadError } = await supabase.storage.from('professor-photo').upload(imagePath, newImage);
-           if (uploadError) throw uploadError;
-           finalContent.profile_image_url = supabase.storage.from('professor-photo').getPublicUrl(imagePath).data.publicUrl;
-        }
       }
 
       const { error } = await supabase.from('pages').update({ content: finalContent }).eq('page_key', pageKey);
       if (error) throw error;
       setMessage('페이지가 성공적으로 저장되었습니다.');
       setTimeout(onBack, 1500);
-    } catch (err: any) {
-      setMessage(`오류 발생: ${err.message}`);
+    } catch (err: unknown) {
+      setMessage(`오류 발생: ${getErrorMessage(err)}`);
     } finally {
       setLoading(false);
     }
@@ -192,7 +215,7 @@ export function EditPageContentForm({ pageKey, onBack }: EditPageContentFormProp
     <Card className="w-full">
       <CardHeader>
         <CardTitle>페이지 콘텐츠 수정</CardTitle>
-        <CardDescription>'{pageKey}' 페이지의 내용을 수정합니다.</CardDescription>
+        <CardDescription>&apos;{pageKey}&apos; 페이지의 내용을 수정합니다.</CardDescription>
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit} className="space-y-6">
@@ -254,7 +277,7 @@ export function EditPageContentForm({ pageKey, onBack }: EditPageContentFormProp
                     각 섹션은 [소제목(강조) - 본문 - 개별 이미지 캐러셀]로 구성됩니다. 원하는 만큼 추가하세요.
                   </p>
 
-                  {content?.research_sections?.map((section: any, idx: number) => (
+                  {content?.research_sections?.map((section, idx) => (
                     <div key={idx} className="border-2 border-dashed border-primary/20 rounded-xl p-4 md:p-6 space-y-4 bg-background relative">
                       <div className="flex justify-between items-center mb-2">
                         <h3 className="font-bold text-lg">Section #{idx + 1}</h3>
@@ -309,7 +332,7 @@ export function EditPageContentForm({ pageKey, onBack }: EditPageContentFormProp
                       {/* 섹션별 이미지 캐러셀 관리 */}
                       <div className="bg-muted/30 p-4 rounded-lg space-y-3">
                         <Label className="font-semibold block">Images for this Section (Carousel)</Label>
-                        {(section.images || []).map((img: any, imgIdx: number) => (
+                        {(section.images || []).map((img, imgIdx) => (
                           <div key={imgIdx} className="flex gap-2 items-end border-b pb-2 mb-2">
                               <div className="grid grid-cols-12 gap-2 flex-1">
                                 

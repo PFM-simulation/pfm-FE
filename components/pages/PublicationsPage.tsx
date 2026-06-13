@@ -9,11 +9,12 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ScrollAnimation } from '../ScrollAnimation';
-import { Search, ExternalLink, Users, BookOpen, Edit, Trash2, ChevronDown } from 'lucide-react';
+import { Search, ExternalLink, Users, BookOpen, Edit, Trash2 } from 'lucide-react';
 import { EditPublicationPage } from './EditPublicationPage';
 // 1. 페이지네이션 컴포넌트를 import 합니다.
 import { Pagination, PaginationContent, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious } from "@/components/ui/pagination";
 import { useLanguage } from '../LanguageProvider'; // 1. import 추가
+import { CmsImage } from '@/components/CmsImage';
 
 interface Publication {
   id: number;
@@ -185,7 +186,7 @@ export function PublicationsPage() {
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-0 flex-grow">
                         {pub.image_url && (
                           <div className="relative h-48 sm:h-auto overflow-hidden rounded-t-lg sm:rounded-l-lg sm:rounded-r-none">
-                            <img src={pub.image_url} alt={pub.title} className="w-full h-full object-cover group-hover:scale-105 smooth-transition" />
+                            <CmsImage src={pub.image_url} alt={pub.title} fill className="object-cover group-hover:scale-105 smooth-transition" />
                             <div className="absolute top-2 left-2"><Badge className="bg-red-500 text-white">Featured</Badge></div>
                           </div>
                         )}

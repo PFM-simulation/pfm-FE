@@ -7,12 +7,37 @@ import { Textarea } from '@/components/ui/textarea';
 import { supabase } from '@/lib/supabaseClient';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Trash2, Plus } from 'lucide-react';
+import { getErrorMessage, isCmsRecord } from '@/lib/cmsUtils';
 // Select 등 사용하지 않는 import 제거 가능
 
 interface EditIntroductionPageFormProps { onBack: () => void; }
 
+type LocalizedDescription = string | { ko?: string; en?: string };
+
+interface IntroductionEditorItem {
+  title?: string;
+  description?: LocalizedDescription;
+  imageUrl?: string;
+  link?: string;
+  videoUrl?: string;
+  [key: string]: unknown;
+}
+
+interface IntroductionEditorSection {
+  title?: string;
+  description?: string;
+  items?: IntroductionEditorItem[];
+  [key: string]: unknown;
+}
+
+interface IntroductionEditorContent {
+  research?: IntroductionEditorSection;
+  demo?: IntroductionEditorSection;
+  [key: string]: unknown;
+}
+
 export function EditIntroductionPageForm({ onBack }: EditIntroductionPageFormProps) {
-  const [content, setContent] = useState<any>(null);
+  const [content, setContent] = useState<IntroductionEditorContent | null>(null);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
 
@@ -26,26 +51,38 @@ export function EditIntroductionPageForm({ onBack }: EditIntroductionPageFormPro
     fetchContent();
   }, []);
 
-  const handleSectionChange = (section: string, field: string, value: any) => {
-    setContent((prev: any) => ({
-      ...prev,
-      [section]: { ...prev[section], [field]: value }
+  const handleSectionChange = (section: string, field: string, value: unknown) => {
+    setContent((prev) => ({
+      ...(prev ?? {}),
+      [section]: { ...(isCmsRecord(prev?.[section]) ? prev?.[section] : {}), [field]: value }
     }));
   };
 
-  const handleArrayItemChange = (section: string, arrayName: string, index: number, field: string, value: string) => {
-    const updatedItems = [...(content[section]?.[arrayName] || [])];
+  const handleArrayItemChange = (section: string, arrayName: string, index: number, field: string, value: unknown) => {
+    const sectionRecord = content?.[section];
+    const currentItems = isCmsRecord(sectionRecord) && Array.isArray(sectionRecord[arrayName])
+      ? sectionRecord[arrayName] as IntroductionEditorItem[]
+      : [];
+    const updatedItems = [...currentItems];
     updatedItems[index] = { ...updatedItems[index], [field]: value };
     handleSectionChange(section, arrayName, updatedItems);
   };
 
   const addItemToArray = (section: string, arrayName: string, newItem: object) => {
-    const updatedItems = [...(content[section]?.[arrayName] || []), newItem];
+    const sectionRecord = content?.[section];
+    const currentItems = isCmsRecord(sectionRecord) && Array.isArray(sectionRecord[arrayName])
+      ? sectionRecord[arrayName] as IntroductionEditorItem[]
+      : [];
+    const updatedItems = [...currentItems, newItem];
     handleSectionChange(section, arrayName, updatedItems);
   };
 
   const removeItemFromArray = (section: string, arrayName: string, indexToRemove: number) => {
-    const updatedItems = (content[section]?.[arrayName] || []).filter((_: any, index: number) => index !== indexToRemove);
+    const sectionRecord = content?.[section];
+    const currentItems = isCmsRecord(sectionRecord) && Array.isArray(sectionRecord[arrayName])
+      ? sectionRecord[arrayName] as IntroductionEditorItem[]
+      : [];
+    const updatedItems = currentItems.filter((_, index) => index !== indexToRemove);
     handleSectionChange(section, arrayName, updatedItems);
   };
 
@@ -58,8 +95,8 @@ export function EditIntroductionPageForm({ onBack }: EditIntroductionPageFormPro
       if (error) throw error;
       setMessage('소개 페이지 콘텐츠가 성공적으로 저장되었습니다.');
       setTimeout(onBack, 1500);
-    } catch (err: any) {
-      setMessage(`오류 발생: ${err.message}`);
+    } catch (err: unknown) {
+      setMessage(`오류 발생: ${getErrorMessage(err)}`);
     } finally {
       setLoading(false);
     }
@@ -89,7 +126,7 @@ export function EditIntroductionPageForm({ onBack }: EditIntroductionPageFormPro
                   <Input value={content?.research?.title || ''} onChange={(e) => handleSectionChange('research', 'title', e.target.value)} />
                 </div>
 
-                {(content?.research?.items || []).map((item: any, index: number) => (
+                {(content?.research?.items || []).map((item, index) => (
                   <div key={index} className="p-4 border rounded-md space-y-3 relative bg-slate-50 dark:bg-slate-900">
                     <Button type="button" variant="destructive" size="icon" className="absolute top-2 right-2 h-7 w-7" onClick={() => removeItemFromArray('research', 'items', index)}>
                       <Trash2 className="h-4 w-4" />
@@ -109,7 +146,7 @@ export function EditIntroductionPageForm({ onBack }: EditIntroductionPageFormPro
                           value={typeof item.description === 'string' ? item.description : (item.description?.ko || '')}
                           onChange={(e) => {
                             // 기존 값이 객체가 아니면 새로 만들고, 객체면 유지하면서 ko 업데이트
-                            const currentDesc = typeof item.description === 'object' ? item.description : { ko: item.description, en: '' };
+                            const currentDesc = isCmsRecord(item.description) ? item.description : { ko: item.description, en: '' };
                             handleArrayItemChange('research', 'items', index, 'description', { ...currentDesc, ko: e.target.value });
                           }}
                           placeholder="한글 설명을 입력하세요"
@@ -122,7 +159,7 @@ export function EditIntroductionPageForm({ onBack }: EditIntroductionPageFormPro
                         <Textarea
                           value={typeof item.description === 'string' ? '' : (item.description?.en || '')}
                           onChange={(e) => {
-                            const currentDesc = typeof item.description === 'object' ? item.description : { ko: item.description, en: '' };
+                            const currentDesc = isCmsRecord(item.description) ? item.description : { ko: item.description, en: '' };
                             handleArrayItemChange('research', 'items', index, 'description', { ...currentDesc, en: e.target.value });
                           }}
                           placeholder="Enter English description"
@@ -194,7 +231,7 @@ export function EditIntroductionPageForm({ onBack }: EditIntroductionPageFormPro
                 <div className="space-y-4">
                   <Label className="text-lg font-semibold">Video List</Label>
 
-                  {(content?.demo?.items || []).map((item: any, index: number) => (
+                  {(content?.demo?.items || []).map((item, index) => (
                     <div key={index} className="p-4 border rounded-md space-y-3 relative bg-slate-50 dark:bg-slate-900">
                       <Button
                         type="button"

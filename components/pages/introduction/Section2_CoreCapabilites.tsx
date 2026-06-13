@@ -5,7 +5,13 @@ import React from 'react';
 import GradientText from '@/components/reactbits/GradientText';
 import TiltedCard from '@/components/reactbits/TiltedCard';
 
-export function Section2_CoreCapabilites({ items }: { items: any[] }) {
+interface CoreCapabilityItem {
+  icon: React.ReactNode;
+  title: string;
+  description: string;
+}
+
+export function Section2_CoreCapabilites({ items }: { items: CoreCapabilityItem[] }) {
   return (
     <section className="relative py-32 px-6 bg-black border-b border-white/10 overflow-hidden">
       <div className="container mx-auto max-w-7xl z-10 relative">

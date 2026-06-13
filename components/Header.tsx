@@ -72,7 +72,7 @@ export function Header() {
             <span className="hidden sm:inline">{t('logout')}</span>
           </Button>
         )}
-        <MobileNavigation currentPage={currentPage} />
+        <MobileNavigation />
       </div>
     </header>
   );

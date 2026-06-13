@@ -6,6 +6,8 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { supabase } from '@/lib/supabaseClient';
+import { CmsImage } from '@/components/CmsImage';
+import { getErrorMessage } from '@/lib/cmsUtils';
 
 const sanitizeForStorage = (filename: string) => filename.replace(/[^a-zA-Z0-9._-]/g, '');
 
@@ -93,8 +95,8 @@ export function EditMemberPage({ memberId, onBack }: EditMemberPageProps) {
         setMessage('새 멤버가 성공적으로 추가되었습니다.');
       }
       setTimeout(onBack, 1000); // 1초 후 목록으로 돌아가기
-    } catch (error: any) {
-      setMessage(`오류 발생: ${error.message}`);
+    } catch (error: unknown) {
+      setMessage(`오류 발생: ${getErrorMessage(error)}`);
     } finally {
       setLoading(false);
     }
@@ -121,7 +123,7 @@ export function EditMemberPage({ memberId, onBack }: EditMemberPageProps) {
             <div className="space-y-2"><Label>Display Order (낮을수록 위)</Label><Input name="display_order" type="number" value={formData.display_order} onChange={handleChange} /></div>
             <div className="space-y-2"><Label>Education (한 줄에 하나씩)</Label><Textarea name="education" value={formData.education} onChange={handleChange} rows={3} /></div>
             <div className="space-y-2"><Label>Awards (한 줄에 하나씩)</Label><Textarea name="awards" value={formData.awards} onChange={handleChange} rows={3} /></div>
-            <div className="space-y-2"><Label>Profile Image</Label>{existingImageUrl && <img src={existingImageUrl} alt="Current" className="w-24 h-24 object-cover rounded-md border" />}<Input type="file" accept="image/*" onChange={handleImageChange} /></div>
+            <div className="space-y-2"><Label>Profile Image</Label>{existingImageUrl && <CmsImage src={existingImageUrl} alt="Current" className="w-24 h-24 object-cover rounded-md border" width={96} height={96} />}<Input type="file" accept="image/*" onChange={handleImageChange} /></div>
             <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={onBack}>목록으로</Button><Button type="submit" disabled={loading}>{loading ? '저장 중...' : '저장'}</Button></div>
             {message && <p className="text-sm text-center pt-2">{message}</p>}
           </form>

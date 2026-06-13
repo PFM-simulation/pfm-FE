@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { useLanguage } from '@/components/LanguageProvider';
 import { ChevronDown, Menu, X, Globe } from 'lucide-react';
 
-export function MobileNavigation({ currentPage }: { currentPage: string }) {
+export function MobileNavigation() {
   const router = useRouter();
   const pathname = usePathname();
   const { language, toggleLanguage } = useLanguage();

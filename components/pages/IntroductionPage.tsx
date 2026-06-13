@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabaseClient';
+import { isCmsRecord } from '@/lib/cmsUtils';
 
 import { useLanguage } from '@/components/LanguageProvider';
 // Components
@@ -10,6 +11,7 @@ import { Section1_Intro } from './introduction/Section1_Intro';
 import { Section2_CoreCapabilites } from './introduction/Section2_CoreCapabilites';
 import { Section3_ResearchAreas } from './introduction/Section3_ResearchAreas';
 import { Section4_Demo } from './introduction/Section4_Demo';
+import type { DemoItem } from './introduction/Section4_Demo';
 import { Section5_Impact } from './introduction/Section5_Impact';
 
 // Icons
@@ -124,9 +126,48 @@ const STATIC_CONTENT = {
   }
 };
 
+interface DemoContent {
+  title: string;
+  description: string;
+  items: DemoItem[];
+}
+
+const defaultResearchContent = { title: "Major Research Areas", items: [] };
+const defaultDemoContent: DemoContent = { title: "", description: "", items: [] };
+
+function readText(value: unknown): string {
+  return typeof value === 'string' ? value : '';
+}
+
+function readDemoItems(value: unknown): DemoItem[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value
+    .filter(isCmsRecord)
+    .map((item) => ({
+      title: readText(item.title),
+      videoUrl: readText(item.videoUrl),
+    }))
+    .filter((item) => item.title || item.videoUrl);
+}
+
+function readDemoContent(value: unknown): DemoContent {
+  if (!isCmsRecord(value)) {
+    return defaultDemoContent;
+  }
+
+  return {
+    title: readText(value.title),
+    description: readText(value.description),
+    items: readDemoItems(value.items),
+  };
+}
+
 export function IntroductionPage() {
-  const [researchContent, setResearchContent] = useState<any>({ title: "Major Research Areas", items: [] });
-  const [demoContent, setDemoContent] = useState<any>({ title: "", description: "", items: [] }); // Demo 상태 추가
+  const [researchContent, setResearchContent] = useState<unknown>(defaultResearchContent);
+  const [demoContent, setDemoContent] = useState<DemoContent>(defaultDemoContent); // Demo 상태 추가
   const [loading, setLoading] = useState(true);
   const { language } = useLanguage();
 
@@ -135,12 +176,12 @@ export function IntroductionPage() {
       try {
         setLoading(true);
         const { data } = await supabase.from('pages').select('content').eq('page_key', 'introduction').single();
-        if (data?.content) {
+        if (isCmsRecord(data?.content)) {
           if (data.content.research) {
             setResearchContent(data.content.research);
           }
           if (data.content.demo) {
-            setDemoContent(data.content.demo);
+            setDemoContent(readDemoContent(data.content.demo));
           }
         }
       } catch (e) {

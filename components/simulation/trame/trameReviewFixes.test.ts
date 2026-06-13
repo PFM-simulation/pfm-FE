@@ -5,6 +5,13 @@ import { parseCustomScalarRange } from './TrameControlPanel';
 import { buildExportDownloadFilename } from './TrameExportCenter';
 import type { ExportJobStatusResponse } from '@/lib/api/labserverTrameClient';
 
+type TestExportFile = {
+  name: string;
+  relative_path?: string;
+  size_bytes?: number;
+  media_type?: string;
+};
+
 describe('trame review fixes', () => {
   it('keeps a single exported file name when downloading an export job', () => {
     expect(buildExportDownloadFilename(exportJob({ files: [{ name: 'frame_001.png' }] }))).toBe(
@@ -51,7 +58,7 @@ describe('trame review fixes', () => {
 });
 
 function exportJob(
-  overrides: Partial<Pick<ExportJobStatusResponse, 'type' | 'files'>> = {},
+  overrides: Partial<Pick<ExportJobStatusResponse, 'type'>> & { files?: TestExportFile[] } = {},
 ): ExportJobStatusResponse {
   return {
     job_id: 'exp_1',
@@ -62,10 +69,10 @@ function exportJob(
     planned_frames: 1,
     partial: false,
     files: overrides.files?.map((file) => ({
-      relative_path: file.name,
-      size_bytes: 1,
-      media_type: 'image/png',
-      ...file,
+      name: file.name,
+      relative_path: file.relative_path ?? file.name,
+      size_bytes: file.size_bytes ?? 1,
+      media_type: file.media_type ?? 'image/png',
     })) ?? [
       {
         name: 'frame_001.png',

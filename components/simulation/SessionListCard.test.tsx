@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -79,6 +79,16 @@ function mockSessionList(
   );
 }
 
+function createDeferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((promiseResolve, promiseReject) => {
+    resolve = promiseResolve;
+    reject = promiseReject;
+  });
+  return { promise, resolve, reject };
+}
+
 function renderCard(overrides: Partial<ComponentProps<typeof SessionListCard>> = {}) {
   const props = {
     currentSessionId: null,
@@ -105,6 +115,44 @@ describe('SessionListCard', () => {
     await screen.findByText('Session A');
 
     expect(listChatSessions).toHaveBeenCalledWith({ page: 1, size: 5 });
+  });
+
+  it('ignores stale session list responses after refreshKey changes', async () => {
+    const firstLoad = createDeferred<ListChatSessionsResponse>();
+    const secondLoad = createDeferred<ListChatSessionsResponse>();
+    vi.mocked(listChatSessions)
+      .mockReturnValueOnce(firstLoad.promise)
+      .mockReturnValueOnce(secondLoad.promise);
+
+    const props = {
+      currentSessionId: null,
+      onSelect: vi.fn(),
+      onNew: vi.fn(),
+    };
+
+    const { rerender } = render(
+      <SessionListCard
+        {...props}
+        refreshKey={0}
+      />,
+    );
+
+    rerender(
+      <SessionListCard
+        {...props}
+        refreshKey={1}
+      />,
+    );
+
+    secondLoad.resolve(makeSessionListResponse([sessions[1]], { total: 1 }));
+    expect(await screen.findByText('Session B')).toBeInTheDocument();
+
+    firstLoad.resolve(makeSessionListResponse([sessions[0]], { total: 1 }));
+
+    await waitFor(() => {
+      expect(screen.queryByText('Session A')).not.toBeInTheDocument();
+    });
+    expect(screen.getByText('Session B')).toBeInTheDocument();
   });
 
   it('searches sessions by title when Enter is pressed', async () => {
@@ -334,7 +382,7 @@ describe('SessionListCard', () => {
     expect(updateChatSession).not.toHaveBeenCalled();
     expect(screen.getByText('제목을 입력해주세요.')).toBeInTheDocument();
 
-    await user.type(input, 'x'.repeat(201));
+    fireEvent.change(input, { target: { value: 'x'.repeat(201) } });
     await user.click(screen.getByTitle('제목 저장'));
 
     expect(updateChatSession).not.toHaveBeenCalled();

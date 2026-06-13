@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -18,33 +18,29 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import {
-  listSimulations,
   type SimulationSummary,
   type SimulationStatus,
 } from '@/lib/api/simulations';
 import { formatRelativeTime } from '@/lib/utils';
-import { ApiError } from '@/lib/apiClient';
-
-const PAGE_SIZE = 5;
-// 명세상 GET /simulations 의 size 최대값. 한 번에 받아 클라이언트에서 페이지네이션한다.
-const FETCH_SIZE = 100;
+import { useSimulationList } from './useSimulationList';
 
 interface SimulationListCardProps {
   currentSimulationId: string | null;
   onSelect: (sim: SimulationSummary) => void;
   refreshKey?: number;
-  // true 면 Card / CardHeader / CardContent 래퍼 없이 본문만 렌더한다.
-  // 통합 탭 카드 (WorkspaceTabsCard) 안에서 사용한다.
   bare?: boolean;
 }
 
-const STATUS_META: Record<SimulationStatus, { label: string; tone: string; Icon: React.ComponentType<{ className?: string }> }> = {
-  draft:     { label: '초안',  tone: 'text-muted-foreground',                  Icon: Circle },
-  ready:     { label: '준비',  tone: 'text-blue-600 dark:text-blue-400',       Icon: Circle },
-  queued:    { label: '대기중', tone: 'text-amber-600 dark:text-amber-400',     Icon: Clock },
-  running:   { label: '실행',  tone: 'text-amber-600 dark:text-amber-400',     Icon: Loader },
-  completed: { label: '완료',  tone: 'text-green-600 dark:text-green-400',     Icon: CheckCircle2 },
-  failed:    { label: '실패',  tone: 'text-red-600 dark:text-red-400',         Icon: XCircle },
+const STATUS_META: Record<
+  SimulationStatus,
+  { label: string; tone: string; Icon: React.ComponentType<{ className?: string }> }
+> = {
+  draft: { label: '초안', tone: 'text-muted-foreground', Icon: Circle },
+  ready: { label: '준비', tone: 'text-blue-600 dark:text-blue-400', Icon: Circle },
+  queued: { label: '대기중', tone: 'text-amber-600 dark:text-amber-400', Icon: Clock },
+  running: { label: '실행', tone: 'text-amber-600 dark:text-amber-400', Icon: Loader },
+  completed: { label: '완료', tone: 'text-green-600 dark:text-green-400', Icon: CheckCircle2 },
+  failed: { label: '실패', tone: 'text-red-600 dark:text-red-400', Icon: XCircle },
 };
 
 export function SimulationListCard({
@@ -53,43 +49,25 @@ export function SimulationListCard({
   refreshKey,
   bare = false,
 }: SimulationListCardProps) {
-  const [items, setItems] = useState<SimulationSummary[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [page, setPage] = useState(1);
-
-  const fetchItems = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      // 명세상 정렬은 updatedAt DESC. 한 번에 최대 100개 받아 클라이언트에서 페이지네이션.
-      const data = await listSimulations({ size: FETCH_SIZE });
-      setItems(data.items);
-      setPage(1);
-    } catch (err) {
-      const msg = err instanceof ApiError ? err.message : '시뮬레이션 목록을 불러오지 못했습니다.';
-      setError(msg);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchItems();
-  }, [fetchItems, refreshKey]);
-
-  const allItems = items ?? [];
-  const totalPages = Math.max(1, Math.ceil(allItems.length / PAGE_SIZE));
-  const safePage = Math.min(page, totalPages);
-  const visible = allItems.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
-  const showPagination = allItems.length > PAGE_SIZE;
+  const {
+    items,
+    allItems,
+    visible,
+    error,
+    loading,
+    safePage,
+    totalPages,
+    showPagination,
+    setPage,
+    refresh,
+  } = useSimulationList({ refreshKey });
 
   const refreshButton = (
     <Button
       variant="ghost"
       size="icon"
       className="h-6 w-6"
-      onClick={fetchItems}
+      onClick={refresh}
       disabled={loading}
       title="새로고침"
     >
@@ -118,17 +96,17 @@ export function SimulationListCard({
         </p>
       )}
 
-      {visible.map((s) => {
-        const isActive = s.simulationId === currentSimulationId;
-        const meta = STATUS_META[s.status];
+      {visible.map((simulation) => {
+        const isActive = simulation.simulationId === currentSimulationId;
+        const meta = STATUS_META[simulation.status];
         const StatusIcon = meta.Icon;
-        // queued 는 정적 Clock, running 만 회전 → 두 상태를 시각적으로 구별
-        const animateIcon = s.status === 'running';
+        const animateIcon = simulation.status === 'running';
+
         return (
           <button
-            key={s.simulationId}
+            key={simulation.simulationId}
             type="button"
-            onClick={() => onSelect(s)}
+            onClick={() => onSelect(simulation)}
             className={`w-full text-left rounded-md border px-3 py-2 transition-colors ${
               isActive
                 ? 'bg-primary/5 border-primary/30'
@@ -142,7 +120,7 @@ export function SimulationListCard({
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
                   <p className="text-xs font-medium text-foreground truncate">
-                    {s.title || '제목 없음'}
+                    {simulation.title || '제목 없음'}
                   </p>
                 </div>
                 <div className="mt-1 flex items-center gap-2 text-[10px] text-muted-foreground">
@@ -151,7 +129,7 @@ export function SimulationListCard({
                     {meta.label}
                   </span>
                   <span className="truncate">
-                    {formatRelativeTime(s.updatedAt)}
+                    {formatRelativeTime(simulation.updatedAt)}
                   </span>
                 </div>
               </div>
@@ -167,7 +145,7 @@ export function SimulationListCard({
             size="icon"
             className="h-6 w-6"
             disabled={safePage <= 1}
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            onClick={() => setPage(page => Math.max(1, page - 1))}
             title="이전"
           >
             <ChevronLeft className="h-3 w-3" />
@@ -181,7 +159,7 @@ export function SimulationListCard({
             size="icon"
             className="h-6 w-6"
             disabled={safePage >= totalPages}
-            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            onClick={() => setPage(page => Math.min(totalPages, page + 1))}
             title="다음"
           >
             <ChevronRight className="h-3 w-3" />
@@ -205,7 +183,7 @@ export function SimulationListCard({
         <div className="flex items-center justify-between gap-2">
           <CardTitle className="text-sm flex items-center gap-2">
             <FlaskConical className="h-4 w-4" />
-            내 시뮬레이션
+            시뮬레이션
           </CardTitle>
           {refreshButton}
         </div>

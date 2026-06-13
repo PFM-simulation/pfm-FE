@@ -9,6 +9,7 @@ import {
   listResultFieldFiles,
   listResultFields,
   type ResultDetail,
+  type ResultFieldFilesResponse,
   type ResultSummary,
 } from '@/lib/api/results';
 
@@ -112,6 +113,38 @@ function mockHappyPath() {
     filename: 'AA_PFM_input.TXT',
     contentType: 'text/plain',
   });
+}
+
+function createDeferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((promiseResolve, promiseReject) => {
+    resolve = promiseResolve;
+    reject = promiseReject;
+  });
+  return { promise, resolve, reject };
+}
+
+function makeFieldFiles(fieldName: string, fileId: string, name: string): ResultFieldFilesResponse {
+  return {
+    resultId: 'result-1',
+    fieldName,
+    items: [
+      {
+        fileId,
+        name,
+        type: 'output',
+        fieldName,
+        timestep: 5,
+        sizeBytes: 512,
+      },
+    ],
+    page: 1,
+    size: 100,
+    total: 1,
+    hasNext: false,
+    catalogStatus: 'ready',
+  };
 }
 
 describe('ResultExplorerPanel', () => {
@@ -257,5 +290,40 @@ describe('ResultExplorerPanel', () => {
     expect(screen.queryByText('기본 파일 다운로드 실패')).not.toBeInTheDocument();
     expect(screen.getByText('temperature_0005.vti')).toBeInTheDocument();
     expect(screen.getByText('Result Explorer')).toBeInTheDocument();
+  });
+
+  it('ignores stale field file responses when the selected field changes quickly', async () => {
+    const user = userEvent.setup();
+    const phaseFiles = createDeferred<ResultFieldFilesResponse>();
+    const temperatureFiles = createDeferred<ResultFieldFilesResponse>();
+
+    vi.mocked(listResultFieldFiles)
+      .mockReturnValueOnce(phaseFiles.promise)
+      .mockReturnValueOnce(temperatureFiles.promise);
+
+    render(
+      <ResultExplorerPanel
+        resultId="result-1"
+        initialResult={initialResult}
+        selectedField="phase"
+        onSelectedFieldChange={vi.fn()}
+      />,
+    );
+
+    await screen.findByText('PFM finished');
+    await user.click(screen.getByRole('button', { name: '필드 카탈로그' }));
+    await screen.findByRole('button', { name: /temperature/ });
+    await user.click(screen.getByRole('button', { name: '파일 조회' }));
+    await user.click(screen.getByRole('button', { name: /temperature/ }));
+
+    temperatureFiles.resolve(makeFieldFiles('temperature', 'temperature-file-1', 'temperature_0005.vti'));
+    expect(await screen.findByText('temperature_0005.vti')).toBeInTheDocument();
+
+    phaseFiles.resolve(makeFieldFiles('phase', 'phase-file-1', 'phase_0005.vti'));
+
+    await waitFor(() => {
+      expect(screen.queryByText('phase_0005.vti')).not.toBeInTheDocument();
+    });
+    expect(screen.getByText('temperature_0005.vti')).toBeInTheDocument();
   });
 });

@@ -1,5 +1,5 @@
 "use client";
-import React, { Suspense } from 'react';
+import { Suspense } from 'react';
 import  BlurText  from '@/components/reactbits/BlurText';
 import ColorBends from '@/components/reactbits/ColorBends';
 // ✅ 언어 감지를 위해 import

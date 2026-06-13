@@ -1,5 +1,5 @@
-import { CastingAlloysPage } from '@/components/pages/CastingAlloysPage';
+import { RealScalePfmResearchPage } from '@/components/pages/RealScalePfmResearchPage';
 
-export default function CastingAlloys() {
-  return <CastingAlloysPage />;
+export default function RealScalePfmResearch() {
+  return <RealScalePfmResearchPage />;
 }

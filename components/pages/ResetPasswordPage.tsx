@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -16,23 +16,6 @@ export function ResetPasswordPage() {
   const [isVerifying, setIsVerifying] = useState(true);
   const router = useRouter();
   const searchParams = useSearchParams();
-
-  // URL에서 받은 코드를 세션으로 교환하는 함수
-  const verifyAndExchangeCode = useCallback(async (code: string) => {
-    try {
-      const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
-      if (exchangeError) {
-        throw exchangeError;
-      }
-      // 성공 시 Supabase 클라이언트에 세션이 설정됩니다.
-      setIsVerifying(false);
-    } catch (err) {
-      if (err instanceof Error) {
-        setError("유효하지 않거나 만료된 재설정 링크입니다. 다시 시도해주세요.");
-      }
-      setIsVerifying(false);
-    }
-  }, []);
 
   useEffect(() => {
     const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
@@ -61,7 +44,7 @@ export function ResetPasswordPage() {
         // nothing found
         setError('유효하지 않은 접근입니다.');
         setIsVerifying(false);
-      } catch (err) {
+      } catch {
         setError('유효하지 않거나 만료된 재설정 링크입니다. 다시 시도해주세요.');
         setIsVerifying(false);
       }
@@ -80,7 +63,7 @@ export function ResetPasswordPage() {
       if (updateError) throw updateError;
       setMessage('비밀번호가 성공적으로 변경되었습니다. 2초 후 로그인 페이지로 이동합니다.');
       setTimeout(() => router.push('/pfm_chat/login'), 2000);
-    } catch (err: any) {
+    } catch (err) {
       if (err instanceof Error) setError(err.message);
       else setError('An unexpected error occurred.');
     } finally {

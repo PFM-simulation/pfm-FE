@@ -7,7 +7,6 @@ import { supabase } from '@/lib/supabaseClient';
 import { EditMemberPage } from './EditMemberPage';
 import { EditAlumniPage } from './EditAlumniPage';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { Session } from '@supabase/supabase-js';
 import { Badge } from '@/components/ui/badge';
 import { EditPageContentForm } from './EditPageContentForm';
 import { EditHomePageForm } from './EditHomePageForm';
@@ -15,16 +14,45 @@ import { EditIntroductionPageForm } from './EditIntroductionPageForm';
 import { EditPopupPage } from './EditPopupPage';
 import { useRouter } from 'next/navigation';
 
+type ContentView = 'members' | 'alumni' | 'pages' | 'popups';
+type EditView =
+  | { type: null; key?: undefined; id?: undefined }
+  | { type: 'page'; key: string; id?: undefined }
+  | { type: 'member' | 'alumni' | 'popup'; id?: number; key?: undefined };
+
+interface ManagedMember {
+  id: number;
+  name: string;
+  position?: string | null;
+}
+
+interface ManagedAlumni {
+  id: number;
+  name: string;
+  degree?: string | null;
+}
+
+interface ManagedPage {
+  page_key: string;
+  title?: string | null;
+}
+
+interface ManagedPopup {
+  id: number;
+  title: string;
+  is_active: boolean;
+}
+
 export function AdminPage2() {
   const router = useRouter();
-  const [contentView, setContentView] = useState('members');
-  const [editView, setEditView] = useState<{ type: string | null, id?: number, key?: string }>({ type: null });
+  const [contentView, setContentView] = useState<ContentView>('members');
+  const [editView, setEditView] = useState<EditView>({ type: null });
 
-  const [members, setMembers] = useState<any[]>([]);
-  const [alumni, setAlumni] = useState<any[]>([]);
-  const [pages, setPages] = useState<any[]>([]);
+  const [members, setMembers] = useState<ManagedMember[]>([]);
+  const [alumni, setAlumni] = useState<ManagedAlumni[]>([]);
+  const [pages, setPages] = useState<ManagedPage[]>([]);
   const [loading, setLoading] = useState(true);
-  const [popups, setPopups] = useState<any[]>([]);
+  const [popups, setPopups] = useState<ManagedPopup[]>([]);
 
   const fetchMembers = useCallback(async () => {
     setLoading(true);
@@ -42,8 +70,20 @@ export function AdminPage2() {
   
   const fetchPages = useCallback(async () => {
     setLoading(true);
-    const { data } = await supabase.from('pages').select('page_key, content->>title as title');
-    setPages(data || []);
+    const { data } = await supabase.from('pages').select('page_key, title:content->>title');
+    const mappedPages = (data || []).reduce<ManagedPage[]>((acc, page) => {
+        if (typeof page.page_key !== 'string') {
+          return acc;
+        }
+
+        acc.push({
+          page_key: page.page_key,
+          title: typeof page.title === 'string' ? page.title : null,
+        });
+
+        return acc;
+      }, []);
+    setPages(mappedPages);
     setLoading(false);
   }, []);
 
@@ -151,7 +191,9 @@ export function AdminPage2() {
           </div>
         </CardHeader>
         <CardContent>
-          <ToggleGroup type="single" value={contentView} onValueChange={(v) => v && setContentView(v)} className="mb-6">
+          <ToggleGroup type="single" value={contentView} onValueChange={(v) => {
+            if (v === 'members' || v === 'alumni' || v === 'pages' || v === 'popups') setContentView(v);
+          }} className="mb-6">
             <ToggleGroupItem value="members">Members</ToggleGroupItem>
             <ToggleGroupItem value="alumni">Alumni</ToggleGroupItem>
             <ToggleGroupItem value="pages">Page Contents</ToggleGroupItem>

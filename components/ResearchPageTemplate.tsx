@@ -9,18 +9,22 @@ import { useLanguage } from '@/components/LanguageProvider';
 import { ExternalLink } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { CmsImage } from '@/components/CmsImage';
+import { getLocalizedField, type LocalizedCmsRecord } from '@/lib/cmsUtils';
 
 // 🆕 변경된 데이터 구조 인터페이스
 export interface ResearchSection {
+    [key: string]: unknown;
     heading: string; heading_ko?: string;
     content: string; content_ko?: string;
     images: { url: string; type: 'image' | 'video'; alt?: string; alt_ko?: string }[];
 }
 
 export interface ResearchPageContent {
+    [key: string]: unknown;
     title: string; title_ko?: string;
     subtitle: string; subtitle_ko?: string;
-    representative_media: { url: string, type: 'image' | 'video', alt?: string, alt_ko?: string };
+    representative_media: { [key: string]: unknown; url: string, type: 'image' | 'video', alt?: string, alt_ko?: string };
     
     // 🆕 기존 paragraph_1, 2 대신 섹션 배열 사용
     research_sections: ResearchSection[];
@@ -50,13 +54,8 @@ export function ResearchPageTemplate({ pageKey, defaultContent }: ResearchPageTe
     const [publications, setPublications] = useState<Publication[]>([]);
     const [loading, setLoading] = useState(true);
 
-    const getContent = (data: any, field: string) => {
-        if (!data) return '';
-        if (language === 'ko' && data[`${field}_ko`]) {
-            return data[`${field}_ko`];
-        }
-        return data[field] || '';
-    };
+    const getContent = (data: LocalizedCmsRecord | null | undefined, field: string) =>
+        getLocalizedField(data, field, language);
 
     // 텍스트 렌더링 (줄바꿈 처리)
     const renderText = (text: string, className: string = "") => {
@@ -94,7 +93,7 @@ export function ResearchPageTemplate({ pageKey, defaultContent }: ResearchPageTe
             setLoading(false);
         };
         fetchData();
-    }, [pageKey]);
+    }, [pageKey, defaultContent]);
 
     if (loading) return <div className="min-h-screen flex items-center justify-center"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div></div>;
     if (!content) return <div className="text-center p-20">Failed to load content.</div>;
@@ -128,7 +127,7 @@ export function ResearchPageTemplate({ pageKey, defaultContent }: ResearchPageTe
                                 content.representative_media.type === 'video' ? (
                                     <video src={content.representative_media.url} className="w-full h-full object-contain" autoPlay loop muted playsInline />
                                 ) : (
-                                    <img src={content.representative_media.url} alt={getContent(content.representative_media, 'alt')} className="w-full h-full object-contain" />
+                                    <CmsImage src={content.representative_media.url} alt={getContent(content.representative_media, 'alt')} fill className="object-contain" />
                                 )
                             ) : (
                                 <span className="text-muted-foreground">No Representative Media</span>

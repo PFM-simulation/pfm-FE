@@ -12,7 +12,7 @@ export function TechText({ text, className = "" }: { text: string; className?: s
       setDisplayText(
         text
           .split("")
-          .map((letter, index) => {
+          .map((_, index) => {
             if (index < iteration) return text[index];
             return CHARS[Math.floor(Math.random() * CHARS.length)];
           })

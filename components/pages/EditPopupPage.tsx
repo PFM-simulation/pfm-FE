@@ -16,6 +16,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { TiptapEditor } from '@/components/ui/tiptap-editor';
+import type { Editor } from '@tiptap/react';
+import { getErrorMessage } from '@/lib/cmsUtils';
 
 interface EditPopupPageProps {
   popupId?: number;
@@ -62,7 +64,7 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
     setFormData(prev => ({ ...prev, [name]: value }));
   };
 
-  const handleImageUpload = useCallback(async (editor: any) => {
+  const handleImageUpload = useCallback(async (editor: Editor) => {
     const input = document.createElement('input');
     input.setAttribute('type', 'file');
     input.setAttribute('accept', 'image/*');
@@ -106,8 +108,8 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
         setMessage('새 팝업이 성공적으로 추가되었습니다.');
       }
       setTimeout(onBack, 1000);
-    } catch (error: any) {
-      setMessage(`오류 발생: ${error.message}`);
+    } catch (error: unknown) {
+      setMessage(`오류 발생: ${getErrorMessage(error)}`);
     } finally {
       setLoading(false);
     }
@@ -120,7 +122,7 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
       <Card>
         <CardHeader>
           <CardTitle>{popupId ? '팝업 수정' : '새 팝업 추가'}</CardTitle>
-          <CardDescription>팝업 내용을 입력하세요. 'Active'로 체크된 팝업만 홈페이지에 표시됩니다.</CardDescription>
+          <CardDescription>팝업 내용을 입력하세요. &apos;Active&apos;로 체크된 팝업만 홈페이지에 표시됩니다.</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">
