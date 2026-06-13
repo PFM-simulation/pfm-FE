@@ -5,7 +5,7 @@
 
 ## Commit Boundary Evidence
 
-The implementation was staged from the reviewed change-group manifest and committed in independent rollback slices:
+The implementation was staged from the reviewed change-group manifest and committed in independent rollback slices. The implementation split is represented by the core commits below; later W12 documentation-only evidence corrections are intentionally not enumerated one-by-one in this table because doing so creates a self-referential audit update loop. Use `git log --oneline b2282a2..HEAD -- .codex/ref_docs/refactoring/w12-*.md` for the exact current list of W12 evidence-correction commits.
 
 | Commit | Scope |
 |---|---|
@@ -17,7 +17,6 @@ The implementation was staged from the reviewed change-group manifest and commit
 | `3c13823` | Q/W11 shared UI and hook cleanup. |
 | `1c12052` | W11 JS route, config, legacy adapter, and architecture docs. |
 | `b2282a2` | Refactoring execution logs and W12 audit records. |
-| `8fa01c1` | W12 commit-boundary evidence correction after the split commits. |
 
 This is group-level rollback evidence for the already-assembled refactoring set. It does not reconstruct every RF-TASK as its own historical commit, but it removes the previous uncommitted-worktree gap and gives each sensitive area a distinct revert boundary.
 
