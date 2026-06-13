@@ -5,6 +5,7 @@ import { Session } from '@supabase/supabase-js';
 import { NewsPage } from './NewsPage';
 import { supabase } from '@/lib/supabaseClient';
 import { useRouter } from 'next/navigation';
+import { getErrorMessage } from '@/lib/cmsUtils';
 
 interface NoticeSummary {
   id: number;
@@ -43,10 +44,6 @@ export function NoticeBoardPage({ session }: NoticeBoardPageProps) {
     }
   }, [session]);
 
-  useEffect(() => {
-    fetchNotices();
-  }, [currentPage, searchQuery]);
-
   const fetchNotices = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -83,12 +80,16 @@ export function NoticeBoardPage({ session }: NoticeBoardPageProps) {
       setNotices(noticeResult.data || []);
       setTotalPosts(noticeResult.count || 0);
       setTotalPinned(pinnedResult.count || 0);
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err: unknown) {
+      setError(getErrorMessage(err));
     } finally {
       setLoading(false);
     }
   }, [currentPage, postsPerPage, searchQuery]);
+
+  useEffect(() => {
+    fetchNotices();
+  }, [fetchNotices]);
 
   const handleSearch = () => {
     setCurrentPage(1);

@@ -9,6 +9,9 @@ import { supabase } from '@/lib/supabaseClient';
 import { useRouter } from 'next/navigation';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TiptapEditor } from '@/components/ui/tiptap-editor';
+import type { Editor } from '@tiptap/react';
+import { CmsImage } from '@/components/CmsImage';
+import { getErrorMessage } from '@/lib/cmsUtils';
 
 const sanitizeForStorage = (filename: string) => {
   const cleaned = filename.replace(/[^a-zA-Z0-9._-]/g, '');
@@ -61,7 +64,7 @@ export function EditGalleryPage({ id }: EditGalleryPageProps) {
     if (e.target.files && e.target.files.length > 0) setNewThumbnail(e.target.files[0]);
   };
 
-  const handleImageUpload = useCallback(async (editor: any) => {
+  const handleImageUpload = useCallback(async (editor: Editor) => {
     const input = document.createElement('input');
     input.setAttribute('type', 'file');
     input.setAttribute('accept', 'image/*');
@@ -90,7 +93,6 @@ export function EditGalleryPage({ id }: EditGalleryPageProps) {
     setLoading(true);
     setMessage('');
     try {
-      // Sanitize content before saving
       const sanitizeContent = (html: string) => html.replace(/(&nbsp;|&#160;|&#xA0;|\u00A0|&amp;nbsp;)/gi, ' ');
       const cleanContent = sanitizeContent(content);
       const cleanContentKo = sanitizeContent(contentKo);
@@ -113,7 +115,7 @@ export function EditGalleryPage({ id }: EditGalleryPageProps) {
         .from('gallery')
         .update({
           title, title_ko: titleKo,
-          content, content_ko: contentKo,
+          content: cleanContent, content_ko: cleanContentKo,
           author, thumbnail_url: finalThumbnailUrl
         })
         .eq('id', postId);
@@ -121,8 +123,8 @@ export function EditGalleryPage({ id }: EditGalleryPageProps) {
       if (error) throw error;
       setMessage('성공적으로 수정되었습니다.');
       setTimeout(() => router.push(`/board/gallery/${postId}`), 1000);
-    } catch (err: any) {
-      setMessage(`오류 발생: ${err.message}`);
+    } catch (err: unknown) {
+      setMessage(`오류 발생: ${getErrorMessage(err)}`);
     } finally {
       setLoading(false);
     }
@@ -178,7 +180,7 @@ export function EditGalleryPage({ id }: EditGalleryPageProps) {
               {existingThumbUrl && (
                 <div className="mt-2">
                   <p className="text-sm font-medium mb-2">현재 이미지:</p>
-                  <img src={existingThumbUrl} alt="Current thumbnail" className="rounded-md border max-w-xs" />
+                  <CmsImage src={existingThumbUrl} alt="Current thumbnail" className="rounded-md border max-w-xs" />
                 </div>
               )}
               <Input id="thumbnail-input" type="file" accept="image/*" onChange={handleThumbnailChange} />

@@ -2,36 +2,105 @@
 
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { Card, CardContent } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
+import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { useLanguage } from '../LanguageProvider';
 import { ScrollAnimation } from '../ScrollAnimation';
 import { ResearchHighlightsSlider } from '../ResearchHighlightsSlider';
 import { supabase } from '@/lib/supabaseClient';
 import { motion, AnimatePresence } from 'framer-motion';
+import { CmsImage } from '@/components/CmsImage';
+import { getLocalizedField, isCmsRecord, type LocalizedCmsRecord } from '@/lib/cmsUtils';
+
+type ResearchHighlight = React.ComponentProps<typeof ResearchHighlightsSlider>['highlights'][number];
+
+interface HomeHero extends LocalizedCmsRecord {
+  background_gif_url?: string;
+}
+
+interface HomeCapability extends LocalizedCmsRecord {
+  id: number;
+  bgImage: string;
+  title: string;
+}
+
+interface HomeTopic extends LocalizedCmsRecord {
+  path: string;
+  bgImage: string;
+  title: string;
+}
+
+interface HomeAchievement {
+  id: number;
+  title: string;
+  created_at: string;
+  image_url?: string | null;
+  thumbnail_url?: string | null;
+  authors?: string | null;
+  abstract?: string | null;
+  description?: string | null;
+}
+
+interface HomeNewsItem extends LocalizedCmsRecord {
+  id: number;
+  created_at: string;
+  title: string;
+  thumbnail_url?: string | null;
+  content?: string | null;
+  type: 'notice' | 'gallery';
+}
+
+interface HomePageContent {
+  hero?: HomeHero;
+  capabilities?: HomeCapability[];
+  research_topics?: HomeTopic[];
+  research_highlights?: ResearchHighlight[];
+  video_src?: string;
+}
+
+function readHomeNewsItem(item: unknown, type: HomeNewsItem['type']): HomeNewsItem | null {
+  if (!isCmsRecord(item)) {
+    return null;
+  }
+
+  const rawId = item.id;
+  const id = typeof rawId === 'number'
+    ? rawId
+    : typeof rawId === 'string'
+      ? Number(rawId)
+      : NaN;
+  const createdAt = typeof item.created_at === 'string' ? item.created_at : '';
+  const title = typeof item.title === 'string' ? item.title : '';
+
+  if (!Number.isFinite(id) || !createdAt || !title) {
+    return null;
+  }
+
+  return {
+    ...item,
+    id,
+    created_at: createdAt,
+    title,
+    thumbnail_url: typeof item.thumbnail_url === 'string' ? item.thumbnail_url : null,
+    content: typeof item.content === 'string' ? item.content : null,
+    type,
+  };
+}
 
 export function HomePage() {
   const router = useRouter();
   const handlePageChange = (path: string) => router.push(path);
   const { t, language } = useLanguage(); // language 상태 가져오기
-  const [pageContent, setPageContent] = useState<any>(null);
+  const [pageContent, setPageContent] = useState<HomePageContent | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const [achievements, setAchievements] = useState<any[]>([]);
-  const [latestNews, setLatestNews] = useState<any[]>([]);
+  const [achievements, setAchievements] = useState<HomeAchievement[]>([]);
+  const [latestNews, setLatestNews] = useState<HomeNewsItem[]>([]);
   const [selectedCapabilityId, setSelectedCapabilityId] = useState<number | null>(null);
 
   // 🌍 언어 선택 헬퍼 함수 (JSON 데이터용)
-  const getContent = (data: any, field: string) => {
-    if (!data) return '';
-    // 한국어 모드이고, 해당 필드의 _ko 버전이 존재하고 비어있지 않다면 반환
-    if (language === 'ko' && data[`${field}_ko`]) {
-      return data[`${field}_ko`];
-    }
-    // 기본값(영어) 반환
-    return data[field] || '';
-  };
+  const getContent = (data: LocalizedCmsRecord | null | undefined, field: string) =>
+    getLocalizedField(data, field, language);
 
   useEffect(() => {
     const fetchPageData = async () => {
@@ -44,13 +113,13 @@ export function HomePage() {
         .single();
 
       if (pageData?.content) {
-        setPageContent(pageData.content);
+        setPageContent(pageData.content as HomePageContent);
       }
 
       // Achievements & News 로직 (기존 동일)
       const { data: pubs } = await supabase.from('publications').select('*, created_at').order('created_at', { ascending: false }).limit(4);
       const { data: projs } = await supabase.from('projects').select('*, created_at').order('created_at', { ascending: false }).limit(4);
-      const combinedAchievements = [...(pubs || []), ...(projs || [])]
+      const combinedAchievements = [...((pubs || []) as HomeAchievement[]), ...((projs || []) as HomeAchievement[])]
         .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
         .slice(0, 4);
       setAchievements(combinedAchievements);
@@ -59,7 +128,14 @@ export function HomePage() {
       const { data: gallery } = await supabase.from('gallery').select('id, created_at, title, title_ko, thumbnail_url, content, content_ko').order('created_at', { ascending: false }).limit(4);
 
       // 뉴스/갤러리 데이터 매핑 시 언어 처리 미리 적용 가능 (여기서는 렌더링 시 처리)
-      const combinedNews = [...(news || []).map(n => ({ ...n, type: 'notice' })), ...(gallery || []).map(g => ({ ...g, type: 'gallery' }))]
+      const noticeItems = (news || [])
+        .map((item) => readHomeNewsItem(item, 'notice'))
+        .filter((item): item is HomeNewsItem => item !== null);
+      const galleryItems = (gallery || [])
+        .map((item) => readHomeNewsItem(item, 'gallery'))
+        .filter((item): item is HomeNewsItem => item !== null);
+
+      const combinedNews = [...noticeItems, ...galleryItems]
         .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
       setLatestNews(combinedNews);
 
@@ -68,7 +144,7 @@ export function HomePage() {
     fetchPageData();
   }, []); // language가 바뀌어도 다시 fetch할 필요는 없음 (렌더링 시 처리하므로)
 
-  const selectedCapability = pageContent?.capabilities?.find((c: any) => c.id === selectedCapabilityId);
+  const selectedCapability = pageContent?.capabilities?.find((c) => c.id === selectedCapabilityId);
 
   const stripHtmlAndTruncate = (html: string, length: number) => {
     if (!html) return '';
@@ -89,7 +165,7 @@ export function HomePage() {
       <section className="relative h-[90vh] flex items-center justify-center overflow-hidden">
         <div className="absolute inset-0 z-0 select-none">
           <video
-            src={pageContent.hero.background_gif_url}
+            src={pageContent.hero?.background_gif_url}
             className="absolute inset-0 w-full h-full object-cover z-0"
             autoPlay
             loop
@@ -143,7 +219,7 @@ export function HomePage() {
 
               <div className="relative" onMouseLeave={() => setSelectedCapabilityId(null)}>
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-8 min-h-[32rem]">
-                  {(pageContent.capabilities || []).map((cap: any) => (
+                  {(pageContent.capabilities || []).map((cap) => (
                     <motion.div
                       key={cap.id}
                       layoutId={`capability-card-${cap.id}`}
@@ -216,17 +292,18 @@ export function HomePage() {
               </div>
 
               <div className="grid md:grid-cols-3 gap-8">
-                {(pageContent.research_topics || []).map((topic: any) => (
+                {(pageContent.research_topics || []).map((topic) => (
                   <div
                     key={topic.title}
                     className="group cursor-pointer relative overflow-hidden h-[28rem] rounded-2xl elegant-shadow hover:shadow-2xl smooth-transition bg-white"
                     onClick={() => handlePageChange(topic.path)}
                   >
                     <div className="absolute inset-0 z-0">
-                      <img
+                      <CmsImage
                         src={topic.bgImage}
                         alt={topic.title}
-                        className="w-full h-full object-cover smooth-transition duration-700 group-hover:scale-105"
+                        fill
+                        className="object-cover smooth-transition duration-700 group-hover:scale-105"
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent opacity-90 smooth-transition group-hover:opacity-80"></div>
                     </div>
@@ -282,8 +359,8 @@ export function HomePage() {
                     className="cursor-pointer group flex flex-col h-full hover:-translate-y-1 transition-transform duration-300"
                     onClick={() => handlePageChange('/publications')}
                   >
-                    <div className="overflow-hidden rounded-xl mb-5 aspect-[4/3] border border-border/50 shadow-sm bg-muted/20">
-                      <img src={item.image_url || item.thumbnail_url || '/images/logo.png'} alt={item.title} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
+                    <div className="relative overflow-hidden rounded-xl mb-5 aspect-[4/3] border border-border/50 shadow-sm bg-muted/20">
+                      <CmsImage src={item.image_url || item.thumbnail_url || '/images/logo.png'} alt={item.title} fill className="object-cover transition-transform duration-700 group-hover:scale-105" />
                     </div>
                     <div className="flex flex-col flex-1">
                       <p className="text-xs font-bold text-primary tracking-wide mb-2 uppercase">{item.authors ? 'PUBLICATION' : 'PROJECT'} · {new Date(item.created_at).toLocaleDateString()}</p>
@@ -315,10 +392,11 @@ export function HomePage() {
                     className="cursor-pointer group relative overflow-hidden rounded-2xl shadow-md hover:shadow-xl transition-all duration-300 h-[24rem] lg:h-auto"
                     onClick={() => handlePageChange(latestNews[0].type === 'notice' ? `/board/news/${latestNews[0].id}` : `/board/gallery/${latestNews[0].id}`)}
                   >
-                    <img
+                    <CmsImage
                       src={latestNews[0].thumbnail_url || '/images/logo.png'}
                       alt={latestNews[0].title}
-                      className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+                      fill
+                      className="object-cover transition-transform duration-700 group-hover:scale-105"
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent" />
                     <div className="absolute inset-x-0 bottom-0 p-8 text-white">
@@ -340,8 +418,8 @@ export function HomePage() {
                         className="flex gap-6 cursor-pointer group bg-card hover:bg-muted/50 p-4 rounded-xl transition-colors border border-transparent hover:border-border/50"
                         onClick={() => handlePageChange(item.type === 'notice' ? `/board/news/${item.id}` : `/board/gallery/${item.id}`)}
                       >
-                        <div className="w-32 h-24 flex-shrink-0 overflow-hidden rounded-lg shadow-sm border border-border/10 order-first">
-                          <img src={item.thumbnail_url || '/images/logo.png'} alt={item.title} className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" />
+                        <div className="relative w-32 h-24 flex-shrink-0 overflow-hidden rounded-lg shadow-sm border border-border/10 order-first">
+                          <CmsImage src={item.thumbnail_url || '/images/logo.png'} alt={item.title} fill className="object-cover transition-transform duration-500 group-hover:scale-105" />
                         </div>
                         <div className="flex flex-col justify-center">
                           <p className="text-xs font-medium text-primary mb-1 uppercase tracking-wider">{item.type === 'notice' ? 'NOTICE' : 'GALLERY'} · {new Date(item.created_at).toLocaleDateString()}</p>

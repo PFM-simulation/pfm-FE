@@ -51,3 +51,14 @@
 | `components/pages/simulation2` | directory | Simulation2 workflow view-model types and pure mapper helpers | Presentation / UI Utility | `Simulation2Page` uses this boundary for workflow state types and job/simulation status mapping before deeper hook extraction. |
 | `lib/api/legacySimulation.ts` | file | Legacy simulation run request and status WebSocket URL adapter | Client / API Adapter | `SimulationPage` no longer constructs legacy backend fetch URLs or status WebSocket URLs inline. |
 | `lib/api/legacyAiChat.ts` | file | Legacy `/api/chat` client wrapper for `AIChatAssistant` | Client / API Adapter | The component calls a typed adapter instead of raw fetch while the serverless Gemini handler remains unchanged. |
+
+## 2026-06-13 Refactoring Gate Follow-Up
+
+| Path | Type | Responsibility | Owner | Notes |
+| --- | --- | --- | --- | --- |
+| `lib/env.ts` | file | Required public env validation helper | Client-safe config utility | Use only for public `NEXT_PUBLIC_*` values; server secrets stay out of client code. |
+| `lib/cmsUtils.ts` | file | CMS/public-page unknown error, record, localized field, and storage path helpers | UI integration utility | Keeps CMS payload narrowing and Supabase storage path extraction out of ad hoc component code. |
+| `components/CmsImage.tsx` | file | CMS/public image rendering wrapper around `next/image` | Presentation / UI utility | Uses `unoptimized` and does not change `next.config` remote image domain policy. |
+| `lib/legacySimulationParams.ts` | file | Legacy simulation parameter and request body boundary | UI adapter utility | Preserves existing legacy backend wire shape while avoiding `any` in `SimulationPage`. |
+| `docs/architecture/refactoring-gate-decisions-2026-06-13.md` | file | Project-level record of user approvals and skipped gates | Documentation | Records notice-only Track C approval, Contact/env approval, legacy keep, lint cleanup, and skipped image/error policy changes. |
+| `docs/architecture/refactoring-helper-boundaries.md` | file | Project-level helper boundary notes | Documentation | Documents how the new helpers should and should not be used. |

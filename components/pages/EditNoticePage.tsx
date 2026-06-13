@@ -10,6 +10,8 @@ import { X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TiptapEditor } from '@/components/ui/tiptap-editor';
+import type { Editor } from '@tiptap/react';
+import { getErrorMessage, getStoragePathFromPublicUrl } from '@/lib/cmsUtils';
 
 const sanitizeForStorage = (filename: string) => {
   const cleaned = filename.replace(/[^a-zA-Z0-9._-]/g, '');
@@ -70,7 +72,7 @@ export function EditNoticePage({ id }: EditNoticePageProps) {
     setExistingAttachments(existingAttachments.filter((_, i) => i !== index));
   };
 
-  const handleImageUpload = useCallback(async (editor: any) => {
+  const handleImageUpload = useCallback(async (editor: Editor) => {
     const input = document.createElement('input');
     input.setAttribute('type', 'file');
     input.setAttribute('accept', 'image/*');
@@ -105,16 +107,18 @@ export function EditNoticePage({ id }: EditNoticePageProps) {
       const cleanContentKo = sanitizeContent(contentKo);
 
       const attachmentsToDelete = initialAttachments.filter(initial => !existingAttachments.some(existing => existing.url === initial.url));
-      if (attachmentsToDelete.length > 0) {
-        const filePaths = attachmentsToDelete.map(file => new URL(file.url).pathname.substring(new URL(file.url).pathname.indexOf('public/')));
-        await supabase.storage.from('notice-attachments').remove(filePaths);
-      }
-      let uploadedAttachments: Attachment[] = [];
+      const filePathsToDelete = attachmentsToDelete
+        .map(file => getStoragePathFromPublicUrl(file.url))
+        .filter((path): path is string => Boolean(path));
+
+      const uploadedAttachments: Attachment[] = [];
+      const uploadedAttachmentPaths: string[] = [];
       for (const file of newAttachments) {
         const filePath = `public/files/${Date.now()}_${sanitizeForStorage(file.name)}`;
         const { error } = await supabase.storage.from('notice-attachments').upload(filePath, file);
         if (error) throw error;
         const { data: urlData } = supabase.storage.from('notice-attachments').getPublicUrl(filePath);
+        uploadedAttachmentPaths.push(filePath);
         uploadedAttachments.push({ name: file.name, url: urlData.publicUrl });
       }
       const finalAttachments = [...existingAttachments, ...uploadedAttachments];
@@ -123,16 +127,27 @@ export function EditNoticePage({ id }: EditNoticePageProps) {
         .from('notices')
         .update({
           title, title_ko: titleKo,
-          content, content_ko: contentKo,
+          content: cleanContent, content_ko: cleanContentKo,
           author, attachments: finalAttachments
         })
         .eq('id', noticeId);
 
-      if (updateError) throw updateError;
+      if (updateError) {
+        if (uploadedAttachmentPaths.length > 0) {
+          await supabase.storage.from('notice-attachments').remove(uploadedAttachmentPaths);
+        }
+        throw updateError;
+      }
+
+      if (filePathsToDelete.length > 0) {
+        const { error: removeError } = await supabase.storage.from('notice-attachments').remove(filePathsToDelete);
+        if (removeError) throw removeError;
+      }
+
       setMessage('성공적으로 수정되었습니다.');
       setTimeout(() => router.push(`/board/news/${noticeId}`), 1500);
-    } catch (err: any) {
-      setMessage(`수정 중 오류 발생: ${err.message}`);
+    } catch (err: unknown) {
+      setMessage(`수정 중 오류 발생: ${getErrorMessage(err)}`);
     } finally {
       setLoading(false);
     }

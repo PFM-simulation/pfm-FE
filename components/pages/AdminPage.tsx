@@ -13,6 +13,8 @@ import { X } from 'lucide-react';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useRouter } from 'next/navigation';
+import type ReactQuillType from 'react-quill-new';
+import { getErrorMessage } from '@/lib/cmsUtils';
 
 // 1. Dynamic import for ReactQuill to avoid SSR issues
 const ReactQuill = dynamic(
@@ -35,7 +37,7 @@ const ReactQuill = dynamic(
     ssr: false,
     loading: () => <div className="h-64 w-full bg-muted animate-pulse rounded-md border" />
   }
-) as any; // Cast to any to avoid ref type mismatch with dynamic loading
+) as typeof ReactQuillType; // Keep the dynamic component aligned with the package ref type.
 
 // Import styles (make sure this is compatible with your setup, otherwise might need copy to global)
 import 'react-quill-new/dist/quill.snow.css';
@@ -65,8 +67,8 @@ export function AdminPage() {
   const [message, setMessage] = useState('');
 
   // Refs
-  const quillRef = useRef<any>(null);
-  const quillRefKo = useRef<any>(null);
+  const quillRef = useRef<ReactQuillType | null>(null);
+  const quillRefKo = useRef<ReactQuillType | null>(null);
 
   const [attachments, setAttachments] = useState<File[]>([]);
   const [thumbnail, setThumbnail] = useState<File | null>(null);
@@ -159,7 +161,7 @@ export function AdminPage() {
 
     try {
       if (postType === 'notice') {
-        let uploadedAttachments = [];
+      const uploadedAttachments: { name: string; url: string }[] = [];
         for (const file of attachments) {
           const filePath = `public/files/${Date.now()}_${sanitizeForStorage(file.name)}`;
           const { error } = await supabase.storage.from('notice-attachments').upload(filePath, file);
@@ -199,8 +201,8 @@ export function AdminPage() {
 
       setMessage('게시물이 성공적으로 등록되었습니다!');
       resetForm();
-    } catch (err: any) {
-      setMessage(`오류 발생: ${err.message}`);
+    } catch (err: unknown) {
+      setMessage(`오류 발생: ${getErrorMessage(err)}`);
     } finally {
       setLoading(false);
     }
@@ -313,7 +315,7 @@ export function AdminPage() {
         </CardHeader>
         <CardContent>
           <div className="mb-6">
-            <ToggleGroup type="single" value={postType} onValueChange={(value) => { if (value) { setPostType(value as any); resetForm(); } }}>
+            <ToggleGroup type="single" value={postType} onValueChange={(value) => { if (value === 'notice' || value === 'gallery' || value === 'publication' || value === 'project') { setPostType(value); resetForm(); } }}>
               <ToggleGroupItem value="notice">공지사항</ToggleGroupItem>
               <ToggleGroupItem value="gallery">갤러리</ToggleGroupItem>
               <ToggleGroupItem value="publication">Publication</ToggleGroupItem>

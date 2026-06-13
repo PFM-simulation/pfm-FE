@@ -5,6 +5,7 @@ import { Session } from '@supabase/supabase-js';
 import { GalleryListPage } from './GalleryListPage';
 import { supabase } from '@/lib/supabaseClient';
 import { useRouter } from 'next/navigation';
+import { getErrorMessage } from '@/lib/cmsUtils';
 
 interface GalleryPostSummary {
   id: number;
@@ -60,8 +61,8 @@ export function GalleryBoardPage({ session }: GalleryBoardPageProps) {
 
       setPosts(data || []);
       setTotalPosts(count || 0);
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err: unknown) {
+      setError(getErrorMessage(err));
     } finally {
       setLoading(false);
     }

@@ -9,6 +9,20 @@ import { ScrollAnimation } from '../ScrollAnimation';
 import { MapPin, Mail, Phone } from 'lucide-react';
 import emailjs from '@emailjs/browser';
 import { useLanguage } from '@/components/LanguageProvider'; // 1. Import
+import { getRequiredPublicEnv } from '@/lib/env';
+
+const emailJsServiceId = getRequiredPublicEnv(
+  'NEXT_PUBLIC_EMAILJS_SERVICE_ID',
+  process.env.NEXT_PUBLIC_EMAILJS_SERVICE_ID,
+);
+const emailJsTemplateId = getRequiredPublicEnv(
+  'NEXT_PUBLIC_EMAILJS_TEMPLATE_ID',
+  process.env.NEXT_PUBLIC_EMAILJS_TEMPLATE_ID,
+);
+const emailJsPublicKey = getRequiredPublicEnv(
+  'NEXT_PUBLIC_EMAILJS_PUBLIC_KEY',
+  process.env.NEXT_PUBLIC_EMAILJS_PUBLIC_KEY,
+);
 
 export function ContactPage() {
   const { t } = useLanguage(); // 2. Hook 사용
@@ -23,12 +37,12 @@ export function ContactPage() {
 
     if (form.current) {
       emailjs.sendForm(
-        process.env.NEXT_PUBLIC_EMAILJS_SERVICE_ID!,
-        process.env.NEXT_PUBLIC_EMAILJS_TEMPLATE_ID!,
+        emailJsServiceId,
+        emailJsTemplateId,
         form.current,
-        process.env.NEXT_PUBLIC_EMAILJS_PUBLIC_KEY!
+        emailJsPublicKey
       )
-      .then((result) => {
+      .then(() => {
           setMessage(t('contact.success')); // 3. 번역 적용
           form.current?.reset();
       }, (error) => {

@@ -6,13 +6,40 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { supabase } from '@/lib/supabaseClient';
+import { getErrorMessage } from '@/lib/cmsUtils';
+
+interface HomeContentItem {
+  id?: number | string;
+  path?: string;
+  title?: string;
+  title_ko?: string;
+  description?: string;
+  description_ko?: string;
+  bgImage?: string;
+  authors?: string;
+  journal?: string;
+  year?: string;
+  image?: string;
+  doi?: string;
+  category?: string;
+  [key: string]: string | number | boolean | undefined;
+}
+
+interface HomePageEditorContent {
+  hero?: Record<string, string | undefined>;
+  capabilities?: HomeContentItem[];
+  research_topics?: HomeContentItem[];
+  research_highlights?: HomeContentItem[];
+  video_src?: string;
+  [key: string]: unknown;
+}
 
 interface EditHomePageFormProps {
   onBack: () => void;
 }
 
 export function EditHomePageForm({ onBack }: EditHomePageFormProps) {
-  const [content, setContent] = useState<any>(null);
+  const [content, setContent] = useState<HomePageEditorContent | null>(null);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
 
@@ -35,40 +62,45 @@ export function EditHomePageForm({ onBack }: EditHomePageFormProps) {
 
   // 배열 데이터 수정 핸들러 (Capabilities, Topics, Highlights 등)
   const handleInputChange = (section: string, index: number, field: string, value: string) => {
-    if (!content[section]) return;
-    const updatedSection = [...content[section]];
+    const currentSection = content?.[section];
+    if (!Array.isArray(currentSection)) return;
+    const updatedSection = [...currentSection] as HomeContentItem[];
     updatedSection[index] = { ...updatedSection[index], [field]: value };
-    setContent({ ...content, [section]: updatedSection });
+    setContent({ ...(content ?? {}), [section]: updatedSection });
   };
 
   // 단순 필드 수정 핸들러 (Hero, Video 등)
   const handleSimpleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>, section?: string) => {
     const { name, value } = e.target;
     if (section) {
-      setContent({ ...content, [section]: { ...content[section], [name]: value } });
+      const currentSection = content?.[section];
+      const sectionValue = typeof currentSection === 'object' && currentSection !== null && !Array.isArray(currentSection)
+        ? currentSection
+        : {};
+      setContent({ ...(content ?? {}), [section]: { ...sectionValue, [name]: value } });
     } else {
-      setContent({ ...content, [name]: value });
+      setContent({ ...(content ?? {}), [name]: value });
     }
   };
 
   // Research Highlight 추가
   const addHighlight = () => {
-    const newHighlight = { 
-      title: "", authors: "", journal: "", year: "", 
+    const newHighlight = {
+      title: "", authors: "", journal: "", year: "",
       description: "", description_ko: "", // 한국어 필드 초기화
-      category: "", image: "", doi: "" 
+      category: "", image: "", doi: ""
     };
-    setContent({ 
-      ...content, 
-      research_highlights: [...(content.research_highlights || []), newHighlight] 
+    setContent({
+      ...(content ?? {}),
+      research_highlights: [...(content?.research_highlights || []), newHighlight]
     });
   };
 
   // Research Highlight 삭제
   const removeHighlight = (indexToRemove: number) => {
-    setContent({ 
-      ...content, 
-      research_highlights: content.research_highlights.filter((_: any, index: number) => index !== indexToRemove) 
+    setContent({
+      ...(content ?? {}),
+      research_highlights: (content?.research_highlights || []).filter((_, index) => index !== indexToRemove)
     });
   };
 
@@ -88,8 +120,8 @@ export function EditHomePageForm({ onBack }: EditHomePageFormProps) {
       setMessage('메인 페이지 콘텐츠가 성공적으로 저장되었습니다.');
       // 저장 후 잠시 대기했다가 뒤로가기 (선택사항)
       setTimeout(onBack, 1500);
-    } catch (err: any) {
-      setMessage(`오류 발생: ${err.message}`);
+    } catch (err: unknown) {
+      setMessage(`오류 발생: ${getErrorMessage(err)}`);
     } finally {
       setLoading(false);
     }
@@ -178,7 +210,7 @@ export function EditHomePageForm({ onBack }: EditHomePageFormProps) {
           <div className="space-y-4 p-4 border rounded-lg bg-card">
             <h3 className="text-lg font-semibold border-b pb-2">2. Core Capabilities (핵심 역량)</h3>
             
-            {(content?.capabilities || []).map((item: any, index: number) => (
+            {(content?.capabilities || []).map((item, index) => (
               <div key={item.id || index} className="p-4 border rounded-md bg-muted/20 space-y-3">
                 <div className="flex justify-between items-center">
                   <Label className="font-bold text-base">Capability #{index + 1}</Label>
@@ -225,7 +257,7 @@ export function EditHomePageForm({ onBack }: EditHomePageFormProps) {
           <div className="space-y-4 p-4 border rounded-lg bg-card">
             <h3 className="text-lg font-semibold border-b pb-2">3. Research Topics (연구 주제)</h3>
             
-             {(content?.research_topics || []).map((item: any, index: number) => (
+             {(content?.research_topics || []).map((item, index) => (
               <div key={item.path || index} className="p-4 border rounded-md bg-muted/20 space-y-3">
                 <Label className="font-bold text-base">Topic #{index + 1}</Label>
                 
@@ -263,7 +295,7 @@ export function EditHomePageForm({ onBack }: EditHomePageFormProps) {
               </Button>
             </div>
 
-             {(content?.research_highlights || []).map((item: any, index: number) => (
+             {(content?.research_highlights || []).map((item, index) => (
               <div key={index} className="p-4 border rounded-md bg-muted/20 space-y-4 relative">
                 <div className="flex justify-between items-center">
                   <Label className="font-bold text-base">Highlight #{index + 1}</Label>

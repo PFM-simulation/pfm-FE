@@ -8,7 +8,6 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { supabase } from '@/lib/supabaseClient';
 import Link from 'next/link';
-import Turnstile from 'react-turnstile';           // ⬅️ 추가
 
 export function LoginPage() {
   const [email, setEmail] = useState('');

@@ -4,6 +4,9 @@ import path from 'node:path';
 
 const DUMMY_SUPABASE_URL = 'https://example.supabase.co';
 const DUMMY_SUPABASE_ANON_KEY = 'test-anon-key';
+const DUMMY_EMAILJS_SERVICE_ID = 'test-emailjs-service';
+const DUMMY_EMAILJS_TEMPLATE_ID = 'test-emailjs-template';
+const DUMMY_EMAILJS_PUBLIC_KEY = 'test-emailjs-public-key';
 
 const fullRegressionChecks = [
   {
@@ -35,6 +38,12 @@ const fullRegressionChecks = [
         process.env.NEXT_PUBLIC_SUPABASE_URL || DUMMY_SUPABASE_URL,
       NEXT_PUBLIC_SUPABASE_ANON_KEY:
         process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || DUMMY_SUPABASE_ANON_KEY,
+      NEXT_PUBLIC_EMAILJS_SERVICE_ID:
+        process.env.NEXT_PUBLIC_EMAILJS_SERVICE_ID || DUMMY_EMAILJS_SERVICE_ID,
+      NEXT_PUBLIC_EMAILJS_TEMPLATE_ID:
+        process.env.NEXT_PUBLIC_EMAILJS_TEMPLATE_ID || DUMMY_EMAILJS_TEMPLATE_ID,
+      NEXT_PUBLIC_EMAILJS_PUBLIC_KEY:
+        process.env.NEXT_PUBLIC_EMAILJS_PUBLIC_KEY || DUMMY_EMAILJS_PUBLIC_KEY,
     },
   },
   {

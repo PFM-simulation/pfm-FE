@@ -10,12 +10,22 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Terminal } from 'lucide-react';
 import { useLanguage } from '@/components/LanguageProvider'; // 1. Import
 import { AIChatAssistant } from '@/components/AIChatAssistant';
+import { CmsImage } from '@/components/CmsImage';
 import {
   createLegacySimulationStatusWebSocketUrl,
   runLegacySimulation,
 } from '@/lib/api/legacySimulation';
+import { getErrorMessage } from '@/lib/cmsUtils';
+import {
+  parseDendriteGrowthParams,
+  parseGrainShrinkageParams,
+  toLegacySimulationBody,
+  type DendriteGrowthParams,
+  type GrainShrinkageParams,
+  type LegacySimulationType,
+} from '@/lib/legacySimulationParams';
 
-type SimulationType = 'grain_shrinkage' | 'dendrite_growth';
+type SimulationType = LegacySimulationType;
 
 export function SimulationPage() {
   const { t } = useLanguage(); // 2. Hook 사용
@@ -26,7 +36,7 @@ export function SimulationPage() {
   const [selectedSim, setSelectedSim] = useState<SimulationType>('grain_shrinkage');
   const wsRef = useRef<WebSocket | null>(null);
 
-  const [gsParams, setGsParams] = useState({ 
+  const [gsParams, setGsParams] = useState<GrainShrinkageParams>({
     im: 100, 
     nnn_ed: 2000, 
     Nout: 50, 
@@ -41,7 +51,7 @@ export function SimulationPage() {
     nucleation_mode: 'center'    // 추가
   });
 
-  const [dgParams, setDgParams] = useState({ 
+  const [dgParams, setDgParams] = useState<DendriteGrowthParams>({
     n: 512, 
     steps: 3000, 
     n_fold_symmetry: 6, 
@@ -52,35 +62,28 @@ export function SimulationPage() {
     nucleation_mode: 'center' // ✨ 추가
   });
 
-  const handleAIUpdate = (type: string, params: any) => {
-    if (type === 'grain_shrinkage' || type === 'dendrite_growth') {
-      setSelectedSim(type as SimulationType);
-    }
+  const handleAIUpdate = (type: string, params: unknown) => {
     if (type === 'grain_shrinkage') {
-      setGsParams(prev => ({ ...prev, ...params }));
+      setSelectedSim(type);
+      setGsParams(prev => ({ ...prev, ...parseGrainShrinkageParams(params) }));
     } else if (type === 'dendrite_growth') {
-      setDgParams(prev => ({ ...prev, ...params }));
+      setSelectedSim(type);
+      setDgParams(prev => ({ ...prev, ...parseDendriteGrowthParams(params) }));
     }
   };
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (wsRef.current) { try { wsRef.current.close(); } catch (e) {} }
+    if (wsRef.current) { try { wsRef.current.close(); } catch {} }
 
     setIsRunning(true);
     setStatusText('Status: Validating parameters...');
     setErrorText(null);
     setResultImage(null);
     
-    let body: { [key: string]: any };
-    if (selectedSim === 'grain_shrinkage') {
-      body = { simulation_type: 'grain_shrinkage', ...gsParams, jm: gsParams.im };
-    } else {
-      body = { simulation_type: 'dendrite_growth', ...dgParams };
-    }
-
-    const gridSize = body.im || body.n;
-    const timeSteps = body.nnn_ed || body.steps;
+    const body = toLegacySimulationBody(selectedSim, gsParams, dgParams);
+    const gridSize = selectedSim === 'grain_shrinkage' ? gsParams.im : dgParams.n;
+    const timeSteps = selectedSim === 'grain_shrinkage' ? gsParams.nnn_ed : dgParams.steps;
 
     if (gridSize > 1024) {
       setErrorText("Grid Size cannot exceed 1024.");
@@ -98,8 +101,8 @@ export function SimulationPage() {
       const data = await runLegacySimulation(body);
       setStatusText(`Status: Task [${data.taskId}] is running...`);
       connectWebSocket(data.taskId);
-    } catch (err: any) {
-      setErrorText(err.message);
+    } catch (err: unknown) {
+      setErrorText(getErrorMessage(err));
       setIsRunning(false);
     }
   };
@@ -273,7 +276,7 @@ export function SimulationPage() {
             <CardContent>
               <div className="aspect-square bg-muted rounded-md flex items-center justify-center border">
                 {resultImage ? (
-                  <img src={resultImage} alt="Simulation result" className="max-w-full max-h-full" />
+                  <CmsImage src={resultImage} alt="Simulation result" className="max-w-full max-h-full object-contain" />
                 ) : (
                   <span className="text-muted-foreground">{t('sim.result.placeholder')}</span>
                 )}

@@ -85,7 +85,7 @@ interface AutoFilledParam {
 
 interface ParsedResponse {
   autofilled: AutoFilledParam[];
-  config: any;
+  config: Partial<SimulationParams> | null;
 }
 
 // ============================================
@@ -211,12 +211,12 @@ function parseLLMResponse(text: string): ParsedResponse {
     }
   }
 
-  let config = null;
+  let config: Partial<SimulationParams> | null = null;
   if (text.includes('[CONFIGURATION]')) {
     const jsonMatch = text.match(/```json\s*([\s\S]*?)\s*```/);
     if (jsonMatch) {
       try {
-        config = JSON.parse(jsonMatch[1]);
+        config = JSON.parse(jsonMatch[1]) as Partial<SimulationParams>;
       } catch (e) {
         console.error('Failed to parse config JSON:', e);
       }
@@ -290,11 +290,11 @@ export default function PFMSimulationPage() {
   const [currentJobId, setCurrentJobId] = useState<string | null>(null);
   const [currentSimulationId, setCurrentSimulationId] = useState<string | null>(null);
   const [currentStep, setCurrentStep] = useState<string>('Initializing...');
-  const [eta, setEta] = useState<string>('--:--');
+  const [eta] = useState<string>('--:--');
 
   // Confirmation dialog state
   const [showConfirmation, setShowConfirmation] = useState(false);
-  const [pendingConfig, setPendingConfig] = useState<any>(null);
+  const [pendingConfig, setPendingConfig] = useState<Partial<SimulationParams> | null>(null);
   const [autofilledParams, setAutofilledParams] = useState<AutoFilledParam[]>([]);
 
   // Refs
