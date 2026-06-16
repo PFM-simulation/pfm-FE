@@ -75,6 +75,25 @@
 - Related API: `PATCH /api/v1/chat-sessions/{sessionId}`, `GET /api/v1/chat-sessions`, `GET /api/v1/simulations`
 - Related DB tables: backend 관리 테이블(`chat_sessions`, `simulations`)
 
+## Simulation2 LLM 메시지 흐름
+### 채팅 메시지 전송과 LLM 초안 생성
+- Actor: 인증된 PFM 사용자
+- Entry point: `/simulation2` 페이지의 채팅 입력, legacy PFM workbench 채팅 입력
+- Preconditions: 사용자가 입력한 메시지가 비어 있지 않아야 하며, 기존 세션이 없으면 새 chat session을 먼저 생성한다.
+- Steps:
+  1. UI는 세션이 없으면 `createChatSession()` helper로 `POST /api/v1/chat-sessions`를 호출한다.
+  2. UI는 `sendChatSessionMessage()` helper로 `POST /api/v1/chat-sessions/{sessionId}/messages`를 호출한다.
+  3. helper는 LLM 보조 응답 생성이 포함된 장기 요청임을 반영해 10분 transport timeout을 적용한다.
+  4. 응답의 `assistantMessage`는 채팅 메시지로 표시하고, `simulationDraft`가 있으면 workflow의 simulation draft 상태를 갱신한다.
+- Validation: 빈 메시지는 UI에서 먼저 차단하고, 최종 body 검증은 backend 422 응답에 맡긴다.
+- Empty state: assistant 응답이 없으면 기존 workflow 상태를 유지하고 안내 메시지를 표시한다.
+- Error state: timeout, 409 LLM 처리 중, 422 validation, upstream failure는 기존 `ApiErrorNotice` 또는 채팅 오류 메시지로 표시한다.
+- Permission behavior: 세션 접근 권한과 인증은 backend API가 검증한다.
+- Retry or recovery: 사용자는 timeout 또는 일시 오류 후 같은 메시지를 다시 전송할 수 있다. 같은 세션의 이전 LLM 처리가 진행 중이면 backend 409 응답을 따른다.
+- Side effects: backend는 사용자 메시지를 저장하고 LLM proxy를 호출하며, 가능한 경우 시뮬레이션 초안을 생성 또는 갱신한다.
+- Related API: `POST /api/v1/chat-sessions`, `POST /api/v1/chat-sessions/{sessionId}/messages`
+- Related DB tables: backend 관리 테이블(`chat_sessions`, `chat_messages`, `simulations`)
+
 ## Simulation2 Job Monitoring 흐름
 ### 실행 작업 제출, 모니터링, 취소
 - Actor: 인증된 PFM 사용자

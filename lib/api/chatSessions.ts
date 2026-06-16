@@ -1,5 +1,7 @@
-import { apiRequest } from '../apiClient';
+import { apiRequest, type ApiRequestOptions } from '../apiClient';
 import { encodePathSegment, withQuery } from './http';
+
+export const LLM_MESSAGE_REQUEST_TIMEOUT_MS = 10 * 60 * 1000;
 
 export type ChatSessionStatus = 'active' | 'closed';
 export type MessageRole = 'user' | 'assistant' | 'system';
@@ -64,6 +66,8 @@ export interface SendChatSessionMessageResponse {
   assistantMessage: ChatMessage | null;
   simulationDraft: SimulationDraftSummary | null;
 }
+
+export type SendChatSessionMessageRequestOptions = Pick<ApiRequestOptions, 'signal' | 'timeoutMs'>;
 
 export interface ListChatSessionsParams {
   title?: string;
@@ -153,11 +157,19 @@ export function updateChatSession(
 export function sendChatSessionMessage(
   sessionId: string,
   body: SendChatSessionMessageBody,
+  options: SendChatSessionMessageRequestOptions = {},
 ): Promise<SendChatSessionMessageResponse> {
-  return apiRequest<SendChatSessionMessageResponse>(`/api/v1/chat-sessions/${encodePathSegment(sessionId)}/messages`, {
+  const requestOptions: ApiRequestOptions = {
     method: 'POST',
     body: JSON.stringify(body),
-  });
+    timeoutMs: options.timeoutMs ?? LLM_MESSAGE_REQUEST_TIMEOUT_MS,
+  };
+  if (options.signal) requestOptions.signal = options.signal;
+
+  return apiRequest<SendChatSessionMessageResponse>(
+    `/api/v1/chat-sessions/${encodePathSegment(sessionId)}/messages`,
+    requestOptions,
+  );
 }
 
 export function deleteChatSession(
