@@ -1,14 +1,19 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ResultExplorerPanel } from './ResultExplorerPanel';
+import {
+  DEFAULT_FIELD_FILE_FILTERS,
+  useResultFieldFiles,
+} from './useResultExplorerData';
 import {
   downloadResultFile,
   getResult,
   listResultFieldFiles,
   listResultFields,
   type ResultDetail,
+  type ResultFieldFilesResponse,
   type ResultSummary,
 } from '@/lib/api/results';
 
@@ -112,6 +117,83 @@ function mockHappyPath() {
     filename: 'AA_PFM_input.TXT',
     contentType: 'text/plain',
   });
+}
+
+function createDeferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((promiseResolve, promiseReject) => {
+    resolve = promiseResolve;
+    reject = promiseReject;
+  });
+  return { promise, resolve, reject };
+}
+
+function makeFieldFiles(fieldName: string, fileId: string, name: string): ResultFieldFilesResponse {
+  return {
+    resultId: 'result-1',
+    fieldName,
+    items: [
+      {
+        fileId,
+        name,
+        type: 'output',
+        fieldName,
+        timestep: 5,
+        sizeBytes: 512,
+      },
+    ],
+    page: 1,
+    size: 100,
+    total: 1,
+    hasNext: false,
+    catalogStatus: 'ready',
+  };
+}
+
+function getHookErrorMessage(error: unknown): string {
+  if (error && typeof error === 'object' && 'message' in error) {
+    return String((error as { message?: unknown }).message ?? '');
+  }
+  return '';
+}
+
+function FieldFilesHookHarness() {
+  const {
+    fieldFiles,
+    fieldFilesLoading,
+    fieldFilesError,
+    loadFieldFiles,
+  } = useResultFieldFiles({
+    resultId: 'result-1',
+    selectedField: 'temperature',
+  });
+
+  return (
+    <div>
+      <div data-testid="field-files-loading">{String(fieldFilesLoading)}</div>
+      <div data-testid="field-files-error">{getHookErrorMessage(fieldFilesError)}</div>
+      <button
+        type="button"
+        onClick={() => void loadFieldFiles('temperature', DEFAULT_FIELD_FILE_FILTERS)}
+      >
+        load valid
+      </button>
+      <button
+        type="button"
+        onClick={() => void loadFieldFiles('temperature', {
+          ...DEFAULT_FIELD_FILE_FILTERS,
+          fromTimestep: '10',
+          toTimestep: '5',
+        })}
+      >
+        load invalid
+      </button>
+      {fieldFiles?.items.map(file => (
+        <span key={file.fileId}>{file.name}</span>
+      ))}
+    </div>
+  );
 }
 
 describe('ResultExplorerPanel', () => {
@@ -233,6 +315,35 @@ describe('ResultExplorerPanel', () => {
     );
   });
 
+  it('clears field file loading when validation supersedes an in-flight request', async () => {
+    const user = userEvent.setup();
+    const pendingFiles = createDeferred<ResultFieldFilesResponse>();
+
+    vi.mocked(listResultFieldFiles).mockReturnValueOnce(pendingFiles.promise);
+
+    render(<FieldFilesHookHarness />);
+
+    await user.click(screen.getByRole('button', { name: 'load valid' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('field-files-loading')).toHaveTextContent('true');
+    });
+
+    await user.click(screen.getByRole('button', { name: 'load invalid' }));
+
+    expect(screen.getByTestId('field-files-loading')).toHaveTextContent('false');
+    expect(screen.getByTestId('field-files-error')).toHaveTextContent('fromTimestep');
+
+    await act(async () => {
+      pendingFiles.resolve(makeFieldFiles('temperature', 'temperature-file-1', 'temperature_0005.vti'));
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByText('temperature_0005.vti')).not.toBeInTheDocument();
+    });
+    expect(screen.getByTestId('field-files-error')).toHaveTextContent('fromTimestep');
+  });
+
   it('keeps field file results visible when a download fails', async () => {
     const user = userEvent.setup();
     vi.mocked(downloadResultFile).mockRejectedValue(new Error('download failed'));
@@ -257,5 +368,40 @@ describe('ResultExplorerPanel', () => {
     expect(screen.queryByText('기본 파일 다운로드 실패')).not.toBeInTheDocument();
     expect(screen.getByText('temperature_0005.vti')).toBeInTheDocument();
     expect(screen.getByText('Result Explorer')).toBeInTheDocument();
+  });
+
+  it('ignores stale field file responses when the selected field changes quickly', async () => {
+    const user = userEvent.setup();
+    const phaseFiles = createDeferred<ResultFieldFilesResponse>();
+    const temperatureFiles = createDeferred<ResultFieldFilesResponse>();
+
+    vi.mocked(listResultFieldFiles)
+      .mockReturnValueOnce(phaseFiles.promise)
+      .mockReturnValueOnce(temperatureFiles.promise);
+
+    render(
+      <ResultExplorerPanel
+        resultId="result-1"
+        initialResult={initialResult}
+        selectedField="phase"
+        onSelectedFieldChange={vi.fn()}
+      />,
+    );
+
+    await screen.findByText('PFM finished');
+    await user.click(screen.getByRole('button', { name: '필드 카탈로그' }));
+    await screen.findByRole('button', { name: /temperature/ });
+    await user.click(screen.getByRole('button', { name: '파일 조회' }));
+    await user.click(screen.getByRole('button', { name: /temperature/ }));
+
+    temperatureFiles.resolve(makeFieldFiles('temperature', 'temperature-file-1', 'temperature_0005.vti'));
+    expect(await screen.findByText('temperature_0005.vti')).toBeInTheDocument();
+
+    phaseFiles.resolve(makeFieldFiles('phase', 'phase-file-1', 'phase_0005.vti'));
+
+    await waitFor(() => {
+      expect(screen.queryByText('phase_0005.vti')).not.toBeInTheDocument();
+    });
+    expect(screen.getByText('temperature_0005.vti')).toBeInTheDocument();
   });
 });

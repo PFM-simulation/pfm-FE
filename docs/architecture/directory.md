@@ -25,7 +25,7 @@
 | `lib/api/errors.test.ts` | file | error normalizer의 code mapping, validation extraction, upstream diagnostics, redaction 회귀 테스트 | Test | Phase 6 error experience 계약을 보호한다. |
 | `lib/api/chatSessions.ts` | file | chat session 생성, 조회, 수정, 삭제, 메시지 송신 helper와 DTO 타입 | Client / API Adapter | UI는 chat session endpoint 문자열과 request body 직렬화를 직접 만들지 않는다. |
 | `lib/api/simulations.ts` | file | simulation 목록/상세/생성/수정/input-preview helper와 DTO 타입 | Client / API Adapter | job/result wrapper는 호환용으로 유지하고 전용 모듈 구현에 위임한다. flat/canonical composition DTO 정규화와 PATCH warnings 보존을 담당한다. |
-| `lib/api/jobs.ts` | file | simulation job submit, 목록, 상세, 취소, 이벤트, monitor WebSocket URL helper와 job status utility | Client / API Adapter | job id와 simulation id는 helper 내부에서 path segment encoding 하고, 사용자 자동 조회 call site는 `sync=false`를 명시한다. |
+| `lib/api/jobs.ts` | file | simulation job submit, 목록, 상세, 취소, 이벤트, monitor WebSocket URL helper와 job status utility | Client / API Adapter | job id와 simulation id는 helper 내부에서 path segment encoding 한다. 사용자 job list/detail 자동 조회는 `sync=false`, 현재 실행 중 job event polling은 `sync=true`를 명시한다. |
 | `lib/api/results.ts` | file | simulation result 목록/상세/field/file/download helper | Client / API Adapter | result 목록/상세/field 요약에는 명세 외 query를 붙이지 않고, binary download는 `lib/api/http.ts`의 download helper를 사용한다. |
 | `lib/api/visualizations.ts` | file | visualization 생성/조회/수정/삭제, screenshot download, WebSocket URL helper | Client / API Adapter | PATCH empty body와 unload cleanup용 keepalive 요청을 UI 밖 helper로 격리한다. |
 | `components/simulation/ResultExplorerPanel.tsx` | file | 선택 result의 상세, 기본 파일, 로그/BASIC excerpt, field catalog, field file/download 탐색 UI | Presentation / UI | API URL을 직접 조립하지 않고 `lib/api/results.ts` helper만 사용한다. visualization 생성은 callback으로만 요청한다. |
@@ -33,6 +33,9 @@
 | `components/simulation/VisualizationControlBar.tsx` | file | backend visualization API 기반 field/colormap/timestep/camera/screenshot control UI | Presentation / UI | API 호출은 직접 수행하지 않고 `Simulation2Page` callback으로 사용자 intent만 전달한다. Advanced Trame 직접 연동과 분리된 기본 control이다. |
 | `components/simulation/VisualizationControlBar.test.tsx` | file | visualization control UI intent, validation, disabled/error 상태 회귀 테스트 | Test | control bar가 API를 직접 호출하지 않고 callback만 호출하는 presentation 경계를 고정한다. |
 | `scripts/check-pfm-api-boundaries.mjs` | file | PFM page의 직접 API 호출과 resource endpoint 문자열 조립 회귀 점검 | Static Boundary Test | `npm run test:boundaries`로 실행하며 `Simulation2Page`와 legacy `PFMSimulationPage`의 API helper 계층 우회를 막는다. |
+| `scripts/check-circular-imports.mjs` | file | source file import graph를 구성해 circular import 회귀 점검 | Static Architecture Test | `npm run test:circular`로 실행하며 로컬 TypeScript AST parser를 사용해 `app`, `components`, `hooks`, `lib`, `api`, `scripts`의 내부 dependency cycle을 검사한다. |
+| `scripts/check-local-route-smoke.mjs` | file | local Next.js route status/body smoke 검증 | Browser Smoke Test | `npm run test:route-smoke`로 실행하며 `.next` build를 전제로 `next start`를 임시 기동하거나 `ROUTE_SMOKE_BASE_URL`의 기존 서버를 대상으로 핵심 route와 Admin NaN-safe URL을 점검한다. |
+| `tsconfig.strict-scope.json` | file | selected refactored helpers/scripts에 strict + unused TypeScript checks 적용 | Static Type Safety Test | `npm run test:strict-scope`로 실행한다. 전역 strict 전환 전 단계 검증이며, CMS/legacy/gated 파일은 포함하지 않는다. |
 | `api` | directory | Vercel/legacy API 함수 | API Boundary | `api/chat.js`가 legacy chat endpoint 역할을 담당한다. |
 | `docs` | directory | 프로젝트 아키텍처, API, DB, phase 명세 | Documentation | 프로젝트 명세는 이 디렉토리 아래에 유지한다. |
 | `docs/api/frontend-backend-api-map.md` | file | 프론트 API helper와 backend endpoint family 매핑, query/body/binary/WS 회귀 기준 | Documentation | backend 상세 계약을 중복하지 않고 프론트 사용 경계와 검증 명령만 기록한다. |
@@ -40,3 +43,22 @@
 | `public` | directory | 정적 asset | Static Assets | Next.js public asset 경로로 노출된다. |
 | `hooks` | directory | React hook 공통 모듈 | UI Utility | toast 등 client component 보조 hook을 둔다. |
 | `utils` | directory | standalone script 또는 보조 utility | Utility | 앱 계층에 직접 묶이지 않는 보조 코드가 위치한다. |
+## 2026-06-11 Structure Additions
+
+| Path | Type | Responsibility | Owner | Notes |
+| --- | --- | --- | --- | --- |
+| `components/pages/RealScalePfmResearchPage.tsx` | file | `/research/pfm` Real Scale PFM research page content wrapper | Presentation / UI | Route path and navigation label stay as Real Scale PFM while the rendered component name reflects the page purpose. |
+| `components/pages/simulation2` | directory | Simulation2 workflow view-model types and pure mapper helpers | Presentation / UI Utility | `Simulation2Page` uses this boundary for workflow state types and job/simulation status mapping before deeper hook extraction. |
+| `lib/api/legacySimulation.ts` | file | Legacy simulation run request and status WebSocket URL adapter | Client / API Adapter | `SimulationPage` no longer constructs legacy backend fetch URLs or status WebSocket URLs inline. |
+| `lib/api/legacyAiChat.ts` | file | Legacy `/api/chat` client wrapper for `AIChatAssistant` | Client / API Adapter | The component calls a typed adapter instead of raw fetch while the serverless Gemini handler remains unchanged. |
+
+## 2026-06-13 Refactoring Gate Follow-Up
+
+| Path | Type | Responsibility | Owner | Notes |
+| --- | --- | --- | --- | --- |
+| `lib/env.ts` | file | Required public env validation helper | Client-safe config utility | Use only for public `NEXT_PUBLIC_*` values; server secrets stay out of client code. |
+| `lib/cmsUtils.ts` | file | CMS/public-page unknown error, record, localized field, and storage path helpers | UI integration utility | Keeps CMS payload narrowing and Supabase storage path extraction out of ad hoc component code. |
+| `components/CmsImage.tsx` | file | CMS/public image rendering wrapper around `next/image` | Presentation / UI utility | Uses `unoptimized` and does not change `next.config` remote image domain policy. |
+| `lib/legacySimulationParams.ts` | file | Legacy simulation parameter and request body boundary | UI adapter utility | Preserves existing legacy backend wire shape while avoiding `any` in `SimulationPage`. |
+| `docs/architecture/refactoring-gate-decisions-2026-06-13.md` | file | Project-level record of user approvals and skipped gates | Documentation | Records notice-only Track C approval, Contact/env approval, legacy keep, lint cleanup, and skipped image/error policy changes. |
+| `docs/architecture/refactoring-helper-boundaries.md` | file | Project-level helper boundary notes | Documentation | Documents how the new helpers should and should not be used. |

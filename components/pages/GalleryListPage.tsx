@@ -1,11 +1,12 @@
 import React from 'react';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ScrollAnimation } from '../ScrollAnimation';
 import { Pagination, PaginationContent, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious } from "@/components/ui/pagination";
 import { useLanguage } from '@/components/LanguageProvider'; // 1. 경로 확인 (또는 '@/context/LanguageContext')
 import { Session } from '@supabase/supabase-js';
+import { CmsImage } from '@/components/CmsImage';
 
 interface Post {
   id: number;
@@ -31,7 +32,7 @@ interface GalleryListPageProps {
 }
 
 export function GalleryListPage({ 
-  posts, loading, error, session,
+  posts, loading, error,
   currentPage, totalPosts, postsPerPage, 
   searchTerm, setSearchTerm, handleSearch, onPageChange, onPostClick 
 }: GalleryListPageProps) {
@@ -49,7 +50,7 @@ export function GalleryListPage({
     const pageNumbers = [];
     const maxPagesToShow = 5;
     let startPage = Math.max(1, currentPage - Math.floor(maxPagesToShow / 2));
-    let endPage = Math.min(totalPages, startPage + maxPagesToShow - 1);
+    const endPage = Math.min(totalPages, startPage + maxPagesToShow - 1);
 
     if (endPage - startPage + 1 < maxPagesToShow) {
       startPage = Math.max(1, endPage - maxPagesToShow + 1);
@@ -99,8 +100,8 @@ export function GalleryListPage({
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
                 {posts.map((post) => (
                   <Card key={post.id} className="elegant-shadow smooth-transition hover:shadow-lg cursor-pointer overflow-hidden group" onClick={() => onPostClick(post.id)}>
-                    <div className="aspect-video overflow-hidden border-b">
-                      <img src={post.thumbnail_url} alt={getTitle(post)} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                    <div className="aspect-video overflow-hidden border-b relative">
+                      <CmsImage src={post.thumbnail_url} alt={getTitle(post)} fill className="object-cover group-hover:scale-105 transition-transform duration-300" />
                     </div>
                     <CardHeader className="p-4">
                       <CardTitle className="truncate text-base sm:text-lg">{getTitle(post)}</CardTitle>

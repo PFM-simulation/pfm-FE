@@ -7,10 +7,15 @@ import {
 import {
   downloadResultFile as downloadResultFileApi,
   getResult as getResultApi,
+  type ListResultFieldFilesParams,
   listResultFieldFiles as listResultFieldFilesApi,
   listResultFields as listResultFieldsApi,
   listSimulationResults as listSimulationResultsApi,
 } from './results';
+import type {
+  InputPreview,
+  SimulationDetail,
+} from './simulations';
 import {
   createVisualization as createVisualizationApi,
   deleteVisualization as deleteVisualizationApi,
@@ -25,19 +30,57 @@ import {
   type VisualizationDetail as VisualizationDetailDto,
   type VisualizationScreenshotDownload as VisualizationScreenshotDownloadDto,
   type VisualizationScreenshotParams as VisualizationScreenshotParamsDto,
-  type VisualizationStatus as VisualizationStatusDto,
 } from './visualizations';
+import type {
+  Composition,
+  JobDetail,
+  JobEvent,
+  JobStatus,
+  JobSummary,
+  ResultDetail,
+  ResultFieldFile,
+  ResultFieldFilesResponse,
+  ResultFieldsResponse,
+  ResultFieldSummary,
+  ResultFileSummary,
+  ResultFileType,
+  ResultStatus,
+  ResultSummary,
+  SimulationCompositionDto,
+  SimulationStatus,
+  SimulationWarning,
+  SyncOption as SharedSyncOption,
+  VisualizationStatus,
+} from './sharedTypes';
 
-export { getFilenameFromContentDisposition } from './http';
+export type {
+  Composition,
+  InputPreview,
+  JobDetail,
+  JobEvent,
+  JobStatus,
+  JobSummary,
+  ListResultFieldFilesParams,
+  ResultDetail,
+  ResultFieldFile,
+  ResultFieldFilesResponse,
+  ResultFieldsResponse,
+  ResultFieldSummary,
+  ResultFileSummary,
+  ResultFileType,
+  ResultStatus,
+  ResultSummary,
+  SimulationCompositionDto,
+  SimulationDetail,
+  SimulationStatus,
+  SimulationWarning,
+  VisualizationStatus,
+};
 
 export type AccountRequestStatus = 'pending' | 'approved' | 'rejected';
 export type UserRole = 'user' | 'admin';
 export type UserStatus = 'active' | 'inactive';
-export type SimulationStatus = 'draft' | 'ready' | 'queued' | 'running' | 'completed' | 'failed';
-export type JobStatus = 'submitted' | 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
-export type ResultStatus = 'completed' | 'failed';
-export type ResultFileType = 'input' | 'output' | 'log' | 'metadata' | 'image' | 'other';
-export type VisualizationStatus = VisualizationStatusDto;
+export type SyncOption = Required<Pick<SharedSyncOption, 'sync'>>;
 
 export interface CurrentAccount {
   userId: string;
@@ -146,156 +189,6 @@ export interface ListAdminSimulationsParams {
   size?: number;
 }
 
-export interface Composition {
-  solutes: Record<string, number>;
-  solvent: string;
-}
-
-export type SimulationCompositionDto = Composition | Record<string, unknown>;
-
-export interface SimulationWarning {
-  field?: string;
-  code?: string;
-  reason?: string;
-  severity?: string;
-  message?: string;
-  original?: unknown;
-  normalized?: unknown;
-  applied?: unknown;
-  from?: unknown;
-  to?: unknown;
-  [key: string]: unknown;
-}
-
-export interface SimulationDetail {
-  simulationId: string;
-  title: string;
-  status: SimulationStatus;
-  chatSessionId: string | null;
-  simulationType: string | null;
-  alloySystem: string | null;
-  composition: SimulationCompositionDto | null;
-  parameters: Record<string, unknown>;
-  isExecutable: boolean;
-  missingFields: string[];
-  warnings?: SimulationWarning[];
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface InputPreview {
-  simulationId: string;
-  filename: string;
-  content: string;
-  summary: string;
-  generatedAt: string;
-}
-
-export interface SyncOption {
-  sync: boolean;
-}
-
-export interface JobSummary {
-  jobId: string;
-  status: JobStatus;
-  mpiNodes: string[];
-  mpiProcesses: number | null;
-  submittedAt: string;
-  startedAt: string | null;
-  finishedAt: string | null;
-}
-
-export interface JobDetail extends JobSummary {
-  simulationId: string;
-  resultId: string | null;
-  labJobId: string | null;
-  progress: number | null;
-  currentStep: string | null;
-  errorMessage: string | null;
-}
-
-export interface JobEvent {
-  eventId: string;
-  type: string;
-  message: string;
-  createdAt: string;
-}
-
-export interface ResultSummary {
-  resultId: string;
-  jobId: string;
-  status: ResultStatus;
-  createdAt: string;
-}
-
-export interface ResultFileSummary {
-  fileId: string;
-  name: string;
-  type: ResultFileType;
-}
-
-export interface ResultFieldSummary {
-  fieldName: string;
-  cachedFileCount: number;
-  firstTimestep: number | null;
-  lastTimestep: number | null;
-  totalSizeBytes: number | null;
-  catalogStatus: string;
-}
-
-export interface ResultDetail {
-  resultId: string;
-  simulationId: string;
-  jobId: string;
-  status: ResultStatus;
-  completedAt: string | null;
-  files: ResultFileSummary[];
-  summary: Record<string, unknown> & {
-    fields?: string[];
-    fieldSummaries?: ResultFieldSummary[];
-    jobStatus?: JobStatus;
-    simulationStatus?: SimulationStatus;
-  };
-}
-
-export interface ResultFieldsResponse {
-  resultId: string;
-  fields: string[];
-  items: ResultFieldSummary[];
-  totalFiles: number | null;
-  totalSizeBytes: number | null;
-  catalogStatus: string;
-}
-
-export interface ListResultFieldFilesParams {
-  page?: number;
-  size?: number;
-  timestep?: number;
-  fromTimestep?: number;
-  toTimestep?: number;
-  refresh?: boolean;
-}
-
-export interface ResultFieldFile {
-  fileId: string;
-  name: string;
-  type: 'output';
-  fieldName: string;
-  timestep: number | null;
-  sizeBytes: number | null;
-}
-
-export interface ResultFieldFilesResponse {
-  resultId: string;
-  fieldName: string;
-  items: ResultFieldFile[];
-  page: number;
-  size: number;
-  total: number;
-  hasNext: boolean;
-  catalogStatus: string;
-}
-
 export type ResultFileDownload = BinaryDownload;
 
 export type CreateVisualizationBody = VisualizationCreateVisualizationBody;
@@ -312,6 +205,7 @@ export const buildAdminQueryKeys = {
   authMe: () => ['pfmAdmin', 'auth', 'me'] as const,
   systemHealth: () => ['pfmAdmin', 'system', 'health'] as const,
   systemReady: () => ['pfmAdmin', 'system', 'ready'] as const,
+  accountRequestsRoot: () => ['pfmAdmin', 'accountRequests'] as const,
   accountRequests: (params: ListAdminAccountRequestsParams = {}) =>
     ['pfmAdmin', 'accountRequests', 'list', params] as const,
   users: () => ['pfmAdmin', 'users', 'list'] as const,
@@ -341,42 +235,44 @@ export const buildAdminQueryKeys = {
 };
 
 export function getCurrentAccount(): Promise<CurrentAccount> {
-  return apiRequest('/api/v1/auth/me');
+  return apiRequest<CurrentAccount>('/api/v1/auth/me');
 }
 
 export function getSystemHealth(): Promise<SystemHealth> {
-  return apiRequest('/api/v1/system/health');
+  return apiRequest<SystemHealth>('/api/v1/system/health');
 }
 
 export function getSystemReady(): Promise<SystemReady> {
-  return apiRequest('/api/v1/system/ready');
+  return apiRequest<SystemReady>('/api/v1/system/ready');
 }
 
 export function listAdminAccountRequests(
   params: ListAdminAccountRequestsParams = {},
 ): Promise<PaginatedResponse<AdminAccountRequest>> {
-  return apiRequest(withQuery('/api/v1/admin/account-requests', params));
+  return apiRequest<PaginatedResponse<AdminAccountRequest>>(
+    withQuery('/api/v1/admin/account-requests', params),
+  );
 }
 
 export function reviewAccountRequest(
   requestId: string,
   body: ReviewAccountRequestBody,
 ): Promise<ReviewAccountRequestResponse> {
-  return apiRequest(`/api/v1/admin/account-requests/${encodePathSegment(requestId)}`, {
+  return apiRequest<ReviewAccountRequestResponse>(`/api/v1/admin/account-requests/${encodePathSegment(requestId)}`, {
     method: 'PATCH',
     body: JSON.stringify(body),
   });
 }
 
 export function listAdminUsers(): Promise<{ items: AdminUser[] }> {
-  return apiRequest('/api/v1/admin/users');
+  return apiRequest<{ items: AdminUser[] }>('/api/v1/admin/users');
 }
 
 export function updateAdminUser(
   userId: string,
   body: UpdateAdminUserBody,
 ): Promise<UpdateAdminUserResponse> {
-  return apiRequest(`/api/v1/admin/users/${encodePathSegment(userId)}`, {
+  return apiRequest<UpdateAdminUserResponse>(`/api/v1/admin/users/${encodePathSegment(userId)}`, {
     method: 'PATCH',
     body: JSON.stringify(body),
   });
@@ -385,35 +281,39 @@ export function updateAdminUser(
 export function listAdminSimulations(
   params: ListAdminSimulationsParams = {},
 ): Promise<{ items: AdminSimulationSummary[] }> {
-  return apiRequest(withQuery('/api/v1/admin/simulations', params));
+  return apiRequest<{ items: AdminSimulationSummary[] }>(
+    withQuery('/api/v1/admin/simulations', params),
+  );
 }
 
 export function getSimulation(simulationId: string): Promise<SimulationDetail> {
-  return apiRequest(`/api/v1/simulations/${encodePathSegment(simulationId)}`);
+  return apiRequest<SimulationDetail>(`/api/v1/simulations/${encodePathSegment(simulationId)}`);
 }
 
 export function getSimulationInputPreview(simulationId: string): Promise<InputPreview> {
-  return apiRequest(`/api/v1/simulations/${encodePathSegment(simulationId)}/input-preview`);
+  return apiRequest<InputPreview>(`/api/v1/simulations/${encodePathSegment(simulationId)}/input-preview`);
 }
 
 export function listSimulationJobs(
   simulationId: string,
   options: SyncOption,
 ): Promise<{ items: JobSummary[] }> {
-  return apiRequest(
+  return apiRequest<{ items: JobSummary[] }>(
     withQuery(`/api/v1/simulations/${encodePathSegment(simulationId)}/jobs`, options),
   );
 }
 
 export function getJob(jobId: string, options: SyncOption): Promise<JobDetail> {
-  return apiRequest(withQuery(`/api/v1/jobs/${encodePathSegment(jobId)}`, options));
+  return apiRequest<JobDetail>(withQuery(`/api/v1/jobs/${encodePathSegment(jobId)}`, options));
 }
 
 export function listJobEvents(
   jobId: string,
   options: SyncOption,
 ): Promise<{ items: JobEvent[] }> {
-  return apiRequest(withQuery(`/api/v1/jobs/${encodePathSegment(jobId)}/events`, options));
+  return apiRequest<{ items: JobEvent[] }>(
+    withQuery(`/api/v1/jobs/${encodePathSegment(jobId)}/events`, options),
+  );
 }
 
 export function cancelJob(jobId: string): Promise<{
@@ -421,7 +321,11 @@ export function cancelJob(jobId: string): Promise<{
   status: 'cancelled';
   cancelledAt: string;
 }> {
-  return apiRequest(`/api/v1/jobs/${encodePathSegment(jobId)}/cancel`, {
+  return apiRequest<{
+    jobId: string;
+    status: 'cancelled';
+    cancelledAt: string;
+  }>(`/api/v1/jobs/${encodePathSegment(jobId)}/cancel`, {
     method: 'POST',
   });
 }

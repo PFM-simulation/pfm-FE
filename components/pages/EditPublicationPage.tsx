@@ -6,6 +6,8 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
 import { supabase } from '@/lib/supabaseClient';
+import { CmsImage } from '@/components/CmsImage';
+import { getErrorMessage } from '@/lib/cmsUtils';
 
 const sanitizeForStorage = (filename: string) => filename.replace(/[^a-zA-Z0-9._-]/g, '');
 
@@ -95,8 +97,8 @@ export function EditPublicationPage({ publicationId, onBack }: EditPublicationPa
 
       setMessage('성공적으로 수정되었습니다.');
       setTimeout(onBack, 1000);
-    } catch (err: any) {
-      setMessage(`오류: ${err.message}`);
+    } catch (err: unknown) {
+      setMessage(`오류: ${getErrorMessage(err)}`);
     } finally {
       setLoading(false);
     }
@@ -120,7 +122,7 @@ export function EditPublicationPage({ publicationId, onBack }: EditPublicationPa
             <div className="space-y-2"><Label>초록 (Abstract)</Label><Textarea name="abstract" value={pubData.abstract} onChange={handleChange} rows={6} /></div>
             <div className="space-y-2">
               <Label htmlFor="pub-image-input">썸네일 이미지</Label>
-              {existingImageUrl && <img src={existingImageUrl} alt="Current thumbnail" className="rounded-md border max-w-xs my-2" />}
+              {existingImageUrl && <CmsImage src={existingImageUrl} alt="Current thumbnail" className="rounded-md border max-w-xs my-2" />}
               <Input id="pub-image-input" type="file" accept="image/*" onChange={handleImageChange} />
             </div>
             <div className="flex items-center space-x-2 pt-2"><Checkbox id="is_featured" checked={pubData.is_featured} onCheckedChange={(checked) => setPubData(prev => ({ ...prev, is_featured: !!checked }))} /><Label htmlFor="is_featured">Featured Publication으로 지정</Label></div>

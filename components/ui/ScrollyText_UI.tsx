@@ -7,13 +7,17 @@ const iconMap: Record<string, React.ElementType> = {
 };
 
 interface ScrollyTextProps {
-  item: any;
+  item: {
+    icon?: string;
+    title: React.ReactNode;
+    description: React.ReactNode;
+  };
   className: string;
 }
 
 // ⬇️ GSAP, 훅, 로직이 모두 제거된 순수 UI 컴포넌트 ⬇️
 export function ScrollyText_UI({ item, className }: ScrollyTextProps) {
-  const IconComponent = iconMap[item.icon] || Atom;
+  const IconComponent = item.icon ? iconMap[item.icon] ?? Atom : Atom;
   return (
     <div
       // '배우'가 찾을 수 있는 클래스 + GSAP이 제어하도록 opacity: 0

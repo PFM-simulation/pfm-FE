@@ -36,21 +36,33 @@ function normalizeMathDelimiters(text: string): string {
 
 // react-markdown은 커스텀 컴포넌트에 `node` prop을 넘기므로 destructure로 제거해 DOM에 새지 않게 한다.
 const markdownComponents: Components = {
-  a: ({ node, children, ...props }) => (
-    <a {...props} target="_blank" rel="noopener noreferrer">
-      {children}
-    </a>
-  ),
-  pre: ({ node, children, className, ...props }) => (
-    <pre {...props} className={cn('overflow-x-auto', className)}>
-      {children}
-    </pre>
-  ),
-  table: ({ node, children, ...props }) => (
-    <div className="overflow-x-auto">
-      <table {...props}>{children}</table>
-    </div>
-  ),
+  a: ({ node, children, ...props }) => {
+    void node;
+
+    return (
+      <a {...props} target="_blank" rel="noopener noreferrer">
+        {children}
+      </a>
+    );
+  },
+  pre: ({ node, children, className, ...props }) => {
+    void node;
+
+    return (
+      <pre {...props} className={cn('overflow-x-auto', className)}>
+        {children}
+      </pre>
+    );
+  },
+  table: ({ node, children, ...props }) => {
+    void node;
+
+    return (
+      <div className="overflow-x-auto">
+        <table {...props}>{children}</table>
+      </div>
+    );
+  },
 };
 
 /**

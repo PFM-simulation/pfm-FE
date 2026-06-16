@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabaseClient';
-import { GraduationCap, Building2, BookOpen, Calendar } from 'lucide-react';
+import { Building2, BookOpen, Calendar } from 'lucide-react';
 import {
   Card,
   CardContent,
@@ -12,6 +12,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { useLanguage } from '../LanguageProvider';
 import { ScrollAnimation } from '../ScrollAnimation'; // ScrollAnimation 임포트
+import { getErrorMessage } from '@/lib/cmsUtils';
 
 // DB 스키마 타입 정의
 interface Alumni {
@@ -45,8 +46,8 @@ export function AlumniPage() {
         } else {
           setAlumni(data as Alumni[] || []);
         }
-      } catch (err: any) {
-        setError(err.message);
+      } catch (err: unknown) {
+        setError(getErrorMessage(err));
       } finally {
         setLoading(false);
       }
@@ -165,7 +166,7 @@ export function AlumniPage() {
                           Thesis
                         </div>
                         <p className="text-sm text-muted-foreground italic leading-relaxed line-clamp-3" title={person.thesis}>
-                          "{person.thesis}"
+                          &quot;{person.thesis}&quot;
                         </p>
                       </div>
                     )}

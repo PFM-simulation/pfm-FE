@@ -1,9 +1,8 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 
 export function CipherImage({ src, alt, className }: { src: string; alt: string; className?: string }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -56,5 +55,5 @@ export function CipherImage({ src, alt, className }: { src: string; alt: string;
     };
   }, [src]);
 
-  return <canvas ref={canvasRef} className={`${className} w-full h-full object-cover`} />;
+  return <canvas ref={canvasRef} role="img" aria-label={alt} className={`${className} w-full h-full object-cover`} />;
 }

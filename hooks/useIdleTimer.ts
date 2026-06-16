@@ -9,7 +9,7 @@ interface IdleTimerProps {
 }
 
 export function useIdleTimer({ onIdle, idleTime, enabled = true }: IdleTimerProps) {
-  const timeoutId = useRef<NodeJS.Timeout>();
+  const timeoutId = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // 2. useEffect 로직을 onIdle, idleTime, enabled 값이 변경될 때마다 재실행하도록 수정
   useEffect(() => {
@@ -27,6 +27,7 @@ export function useIdleTimer({ onIdle, idleTime, enabled = true }: IdleTimerProp
     const resetTimer = () => {
       if (timeoutId.current) {
         clearTimeout(timeoutId.current);
+        timeoutId.current = null;
       }
       startTimer();
     };
@@ -43,6 +44,7 @@ export function useIdleTimer({ onIdle, idleTime, enabled = true }: IdleTimerProp
     return () => {
       if (timeoutId.current) {
         clearTimeout(timeoutId.current);
+        timeoutId.current = null;
       }
       events.forEach(event => window.removeEventListener(event, handleActivity));
     };

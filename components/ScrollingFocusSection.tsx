@@ -1,4 +1,5 @@
 import React, { useRef, useEffect, useState } from 'react';
+import Image from 'next/image';
 import { motion } from 'framer-motion';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
@@ -41,11 +42,14 @@ export const ScrollingFocusSection: React.FC<ScrollingFocusSectionProps> = ({
       const totalDuration = (contentScrollDuration + transitionScrollDuration) * items.length;
       // --- ⬆️ 수정 완료 ⬆️ ---
       
-      const itemTitles = textItemsRef.current.map(el => el?.querySelector('h3')).filter(Boolean) as HTMLElement[];
-      const itemDescs = textItemsRef.current.map(el => el?.querySelector('p')).filter(Boolean) as HTMLElement[];
-      
-      const splitTitles = SplitType.create(itemTitles, { types: 'words' });
-      const splitDescs = SplitType.create(itemDescs, { types: 'lines' });
+      const splitTitles = textItemsRef.current.map((el) => {
+        const title = el?.querySelector('h3');
+        return title ? SplitType.create(title, { types: 'words' }) : null;
+      });
+      const splitDescs = textItemsRef.current.map((el) => {
+        const description = el?.querySelector('p');
+        return description ? SplitType.create(description, { types: 'lines' }) : null;
+      });
 
       const timeline = gsap.timeline({
         scrollTrigger: {
@@ -58,21 +62,27 @@ export const ScrollingFocusSection: React.FC<ScrollingFocusSectionProps> = ({
         },
       });
       
-      timeline.to(sectionRef.current?.querySelector('h2'), 
+      timeline.to(sectionRef.current?.querySelector('h2') ?? null,
         { y: 0, opacity: 1, duration: 0.1 },
       );
 
       items.forEach((_, i) => {
         const startTime = (contentScrollDuration + transitionScrollDuration) * i;
         const endTime = startTime + contentScrollDuration;
+        const textItem = textItemsRef.current[i] ?? null;
+        if (!textItem) return;
         
-        timeline.fromTo(textItemsRef.current[i],
+        timeline.fromTo(textItem,
           { opacity: 0, scale: 0.95, y: 30 },
           { 
             opacity: 1, scale: 1, y: 0,
             duration: contentScrollDuration * 0.4,
             onStart: () => setActiveIndex(i),
-            onReverseComplete: () => i > 0 && setActiveIndex(i - 1),
+            onReverseComplete: () => {
+              if (i > 0) {
+                setActiveIndex(i - 1);
+              }
+            },
           },
           startTime
         );
@@ -85,7 +95,7 @@ export const ScrollingFocusSection: React.FC<ScrollingFocusSectionProps> = ({
         }
         
         if (i < items.length - 1) {
-          timeline.to(textItemsRef.current[i],
+          timeline.to(textItem,
             { 
               opacity: 0, scale: 0.95, y: -30,
               duration: contentScrollDuration * 0.4,
@@ -119,10 +129,16 @@ export const ScrollingFocusSection: React.FC<ScrollingFocusSectionProps> = ({
                initial={{ opacity: 0, scale: 0.8 }}
                animate={{ opacity: 1, scale: 1 }}
                transition={{ duration: 0.6, ease: 'easeOut' }}
-               className="w-full h-full flex items-center justify-center"
+               className="relative w-full h-full flex items-center justify-center"
              >
                 {items[activeIndex]?.imageUrl ? (
-                    <img src={items[activeIndex].imageUrl} alt={items[activeIndex].title} className="max-w-full max-h-full object-contain rounded-lg elegant-shadow" />
+                    <Image
+                      src={items[activeIndex].imageUrl}
+                      alt={items[activeIndex].title}
+                      fill
+                      sizes="(min-width: 768px) 50vw, 100vw"
+                      className="object-contain rounded-lg elegant-shadow"
+                    />
                 ) : (
                   ActiveIcon && <ActiveIcon className="w-auto h-24 md:h-48 text-primary/30" />
                 )}

@@ -228,7 +228,6 @@ const translations: Record<Language, Record<string, string>> = {
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const [language, setLanguage] = useState<Language>('en');
-  const [isHydrated, setIsHydrated] = useState(false);
 
   useEffect(() => {
     // 클라이언트에서만 localStorage 접근
@@ -236,7 +235,6 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     if (saved === 'en' || saved === 'ko') {
       setLanguage(saved);
     }
-    setIsHydrated(true);
   }, []);
 
   const toggleLanguage = () => {

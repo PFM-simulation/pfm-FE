@@ -43,7 +43,7 @@ npm run test:boundaries
 | --- | --- | --- | --- |
 | `lib/api/chatSessions.ts` | `/api/v1/chat-sessions` | title/status/page/size query와 message DTO를 helper에서 만든다. | `lib/api/chatSessions.test.ts` |
 | `lib/api/simulations.ts` | `/api/v1/simulations` | simulation create/update/input-preview DTO를 helper에서 만든다. job/result wrapper는 호환용이며 전용 helper에 위임한다. `composition`은 backend canonical `{ solvent, solutes }`와 flat element map 모두를 normalized UI composition으로 변환할 수 있고, PATCH 응답 `warnings`를 DTO에 보존한다. | `lib/api/simulations.test.ts` |
-| `lib/api/jobs.ts` | `/api/v1/simulations/{simulationId}/jobs`, `/api/v1/jobs/{jobId}` | 자동 polling/list/detail/events 호출은 `{ sync: false }`를 명시한다. submit body에는 `autoVisualization`을 명시한다. | `lib/api/jobs.test.ts`, `components/pages/Simulation2Page.test.tsx` |
+| `lib/api/jobs.ts` | `/api/v1/simulations/{simulationId}/jobs`, `/api/v1/jobs/{jobId}` | 자동 job list/detail 호출은 `{ sync: false }`를 명시한다. 현재 실행 중인 사용자 job event polling은 `{ sync: true }`를 명시하고, submit body에는 `autoVisualization`을 명시한다. | `lib/api/jobs.test.ts`, `components/pages/Simulation2Page.test.tsx` |
 | `lib/api/results.ts` | `/api/v1/simulations/{simulationId}/results`, `/api/v1/results/{resultId}` | result list/detail/fields에는 명세 외 `sync` query를 붙이지 않는다. field catalog는 사용자 액션 전 자동 호출하지 않고, field file list에서 `timestep`이 있으면 range query를 생략한다. | `lib/api/results.test.ts`, `components/simulation/JobResultListCard.test.tsx`, `components/simulation/ResultExplorerPanel.test.tsx` |
 | `lib/api/visualizations.ts` | `/api/v1/results/{resultId}/visualizations`, `/api/v1/visualizations/{visualizationId}` | create body는 `field`, `colormap`, `viewAngle`만 보낸다. PATCH는 빈 값 제거 후 non-empty body만 호출한다. screenshot은 PNG binary helper를 사용한다. | `lib/api/visualizations.test.ts`, `components/simulation/VisualizationControlBar.test.tsx`, `components/pages/Simulation2Page.test.tsx` |
 | `lib/api/admin.ts` | admin endpoint family and common visualization/result helpers | 관리자 화면은 공용 result/visualization helper를 재사용하고 admin-specific DTO만 유지한다. | `lib/api/admin.test.ts` |
@@ -53,7 +53,7 @@ npm run test:boundaries
 `components/pages/Simulation2Page.tsx`는 화면 상태와 사용자 intent orchestration만 담당한다.
 
 - job monitor URL: `createJobMonitorWebSocketUrl`
-- job polling fallback: `getJob(jobId, { sync: false })`, `listJobEvents(jobId, { sync: false })`
+- job polling fallback: `listJobEvents(jobId, { sync: true })`, `getJob(jobId, { sync: false })`
 - result list/detail: `listSimulationResults`, `getResult`
 - visualization create/detail/control/screenshot/ws: `createVisualization`, `getVisualization`, `updateVisualization`, `downloadVisualizationScreenshot`, `createVisualizationWebSocketUrl`
 - unload cleanup: `deleteVisualizationKeepalive`
@@ -70,7 +70,7 @@ Phase 7에서 고정하는 주요 회귀:
 - 422 validation details는 draft/editing context와 invalid field 표시로 연결된다.
 - cancel 실패는 local job 상태를 거짓 `cancelled`로 바꾸지 않고 inline diagnostics로 남긴다.
 - WS `1013` 최대 재시도 실패는 viewer 사용 가능 안내로 표시된다.
-- job polling은 cache-only 성격의 `sync=false`를 유지한다.
+- job list/detail polling은 cache-only 성격의 `sync=false`를 유지하고, 현재 실행 중 job event polling은 Lab 상태 동기화를 위해 `sync=true`를 유지한다.
 - result/visualization 계열에는 job 전용 `sync` query를 붙이지 않는다.
 - UI에서 raw `/api/v1` resource endpoint를 조립하지 않는다.
 - `components/pages/PFMSimulationPage.tsx` legacy workbench도 PFM backend 호출은 `lib/api/*` helper를 사용한다. 화면에 endpoint 문자열을 안내 목적으로 표시할 수는 있지만 raw `fetch`/`apiRequest`로 호출하지 않는다.

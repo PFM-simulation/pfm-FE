@@ -1,5 +1,3 @@
-import React from 'react';
-
 interface SvgImageMorphProps {
   imageUrls: string[];
   // '배우'가 GSAP으로 이미지를 찾을 수 있도록 클래스 이름을 받습니다.

@@ -5,7 +5,6 @@ import {
   closeVisualization,
   createVisualization,
   downloadResultFile,
-  getFilenameFromContentDisposition,
   getJob,
   getSimulation,
   getSimulationInputPreview,
@@ -20,6 +19,7 @@ import {
   reviewAccountRequest,
   updateVisualization,
 } from './admin';
+import { getFilenameFromContentDisposition } from './http';
 
 function jsonResponse(body: unknown, init: ResponseInit = {}) {
   return new Response(JSON.stringify(body), {

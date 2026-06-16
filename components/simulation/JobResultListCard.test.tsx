@@ -50,6 +50,16 @@ function mockListResponses() {
   vi.mocked(listSimulationResults).mockResolvedValue({ items: [completedResult] });
 }
 
+function createDeferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((promiseResolve, promiseReject) => {
+    resolve = promiseResolve;
+    reject = promiseReject;
+  });
+  return { promise, resolve, reject };
+}
+
 describe('JobResultListCard', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -196,5 +206,61 @@ describe('JobResultListCard', () => {
 
     expect(onSelectResult).toHaveBeenCalledWith(failedResult);
     expect(onOpenResultVisualization).not.toHaveBeenCalled();
+  });
+
+  it('ignores stale job/result responses after simulation selection changes', async () => {
+    const oldJobs = createDeferred<{ items: JobSummary[] }>();
+    const oldResults = createDeferred<{ items: ResultSummary[] }>();
+    const newJobs = createDeferred<{ items: JobSummary[] }>();
+    const newResults = createDeferred<{ items: ResultSummary[] }>();
+    const oldJob = { ...activeJob, jobId: 'job-old-1234' };
+    const newJob = { ...activeJob, jobId: 'job-new-5678' };
+    const oldResult = { ...completedResult, resultId: 'result-old-1234' };
+    const newResult = { ...completedResult, resultId: 'result-new-5678' };
+
+    vi.mocked(listSimulationJobs)
+      .mockReturnValueOnce(oldJobs.promise)
+      .mockReturnValueOnce(newJobs.promise);
+    vi.mocked(listSimulationResults)
+      .mockReturnValueOnce(oldResults.promise)
+      .mockReturnValueOnce(newResults.promise);
+
+    const { rerender } = render(
+      <JobResultListCard
+        simulationId="sim-old"
+        onSelectResult={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(listSimulationJobs).toHaveBeenCalledWith('sim-old', { sync: false });
+    });
+
+    rerender(
+      <JobResultListCard
+        simulationId="sim-new"
+        onSelectResult={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(listSimulationJobs).toHaveBeenCalledWith('sim-new', { sync: false });
+    });
+
+    newJobs.resolve({ items: [newJob] });
+    newResults.resolve({ items: [newResult] });
+
+    expect(await screen.findByTitle(newJob.jobId)).toBeInTheDocument();
+    expect(await screen.findByTitle(newResult.resultId)).toBeInTheDocument();
+
+    oldJobs.resolve({ items: [oldJob] });
+    oldResults.resolve({ items: [oldResult] });
+
+    await waitFor(() => {
+      expect(screen.queryByTitle(oldJob.jobId)).not.toBeInTheDocument();
+      expect(screen.queryByTitle(oldResult.resultId)).not.toBeInTheDocument();
+    });
+    expect(screen.getByTitle(newJob.jobId)).toBeInTheDocument();
+    expect(screen.getByTitle(newResult.resultId)).toBeInTheDocument();
   });
 });

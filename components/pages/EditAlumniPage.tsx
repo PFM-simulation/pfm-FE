@@ -6,6 +6,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useToast } from '@/components/ui/use-toast';
+import { getErrorMessage } from '@/lib/cmsUtils';
 
 interface EditAlumniPageProps {
   alumniId?: number;
@@ -95,12 +96,12 @@ export function EditAlumniPage({ alumniId, onBack }: EditAlumniPageProps) {
 
       toast({ title: "Success", description: "Alumni record saved successfully." });
       onBack();
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Error saving alumni:", err);
-      toast({ 
-        variant: "destructive", 
-        title: "Error", 
-        description: err.message || "Failed to save record." 
+      toast({
+        variant: "destructive",
+        title: "Error",
+        description: getErrorMessage(err, "Failed to save record.")
       });
     } finally {
       setLoading(false);

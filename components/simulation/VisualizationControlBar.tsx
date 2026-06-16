@@ -26,7 +26,9 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 
-export const VISUALIZATION_COLORMAPS = ['coolwarm', 'viridis', 'jet', 'grayscale'] as const;
+import { VISUALIZATION_COLORMAPS } from './visualizationConstants';
+
+export { VISUALIZATION_COLORMAPS } from './visualizationConstants';
 
 export type VisualizationControlAction =
   | 'field'

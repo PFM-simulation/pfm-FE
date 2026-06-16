@@ -1,3 +1,5 @@
+import { authTokenStorage } from './authTokenStorage';
+
 export const PFM_API_BASE_URL =
   getPfmApiBaseUrl();
 
@@ -17,6 +19,31 @@ interface FastApiValidationItem {
   ctx?: unknown;
 }
 
+export interface ApiRequestOptions extends RequestInit {
+  timeoutMs?: number;
+}
+
+const REFRESH_TIMEOUT_MS = 10_000;
+export const DEFAULT_API_RETRY_LIMIT = 2;
+
+const RETRYABLE_HTTP_STATUSES = new Set([408, 425, 429, 500, 502, 503, 504]);
+const NON_RETRYABLE_HTTP_STATUSES = new Set([400, 401, 403, 404, 409, 422]);
+
+export type ApiRetryDecisionReason =
+  | 'server-policy'
+  | 'http-status'
+  | 'network-error'
+  | 'timeout'
+  | 'abort'
+  | 'unknown';
+
+export interface ApiRetryDecision {
+  retryable: boolean;
+  reason: ApiRetryDecisionReason;
+  status?: number;
+  code?: string;
+}
+
 export class ApiError extends Error {
   code: string;
   status: number;
@@ -31,31 +58,126 @@ export class ApiError extends Error {
   }
 }
 
-// ── Token storage helpers (sessionStorage) ──
+// ── PFM token storage adapter helpers ──
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function readRetryableFlag(error: unknown): boolean | null {
+  if (error instanceof ApiError && typeof error.details?.retryable === 'boolean') {
+    return error.details.retryable;
+  }
+
+  if (isRecord(error) && isRecord(error.details) && typeof error.details.retryable === 'boolean') {
+    return error.details.retryable;
+  }
+
+  return null;
+}
+
+function readErrorStatus(error: unknown): number | undefined {
+  if (error instanceof ApiError) return error.status;
+  if (isRecord(error) && typeof error.status === 'number') return error.status;
+  return undefined;
+}
+
+function readErrorCode(error: unknown): string | undefined {
+  if (error instanceof ApiError) return error.code;
+  if (isRecord(error) && typeof error.code === 'string') return error.code;
+  return undefined;
+}
+
+function readErrorName(error: unknown): string | undefined {
+  if (error instanceof Error) return error.name;
+  if (isRecord(error) && typeof error.name === 'string') return error.name;
+  return undefined;
+}
+
+function isNamedError(error: unknown, name: string): boolean {
+  return readErrorName(error) === name;
+}
+
+export function getApiRetryDecision(error: unknown): ApiRetryDecision {
+  const retryableFlag = readRetryableFlag(error);
+  if (retryableFlag !== null) {
+    return {
+      retryable: retryableFlag,
+      reason: 'server-policy',
+      status: readErrorStatus(error),
+      code: readErrorCode(error),
+    };
+  }
+
+  if (isNamedError(error, 'AbortError')) {
+    return { retryable: false, reason: 'abort' };
+  }
+
+  if (isNamedError(error, 'TimeoutError')) {
+    return { retryable: true, reason: 'timeout' };
+  }
+
+  if (error instanceof TypeError) {
+    return { retryable: true, reason: 'network-error' };
+  }
+
+  const status = readErrorStatus(error);
+  if (typeof status === 'number') {
+    if (RETRYABLE_HTTP_STATUSES.has(status)) {
+      return {
+        retryable: true,
+        reason: 'http-status',
+        status,
+        code: readErrorCode(error),
+      };
+    }
+    if (NON_RETRYABLE_HTTP_STATUSES.has(status)) {
+      return {
+        retryable: false,
+        reason: 'http-status',
+        status,
+        code: readErrorCode(error),
+      };
+    }
+  }
+
+  return {
+    retryable: false,
+    reason: 'unknown',
+    status,
+    code: readErrorCode(error),
+  };
+}
+
+export function isRetryableApiError(error: unknown): boolean {
+  return getApiRetryDecision(error).retryable;
+}
+
+export function shouldRetryApiRequest(
+  failureCount: number,
+  error: unknown,
+  maxRetries = DEFAULT_API_RETRY_LIMIT,
+): boolean {
+  return failureCount < maxRetries && isRetryableApiError(error);
+}
 
 function readAccessToken(): string | null {
-  return typeof window !== 'undefined'
-    ? sessionStorage.getItem('access_token')
-    : null;
+  return authTokenStorage.readAccessToken();
 }
 
 function readRefreshToken(): string | null {
-  return typeof window !== 'undefined'
-    ? sessionStorage.getItem('refresh_token')
-    : null;
+  return authTokenStorage.readRefreshToken();
 }
 
 function writeTokens(accessToken: string, refreshToken: string) {
   if (typeof window === 'undefined') return;
-  sessionStorage.setItem('access_token', accessToken);
-  sessionStorage.setItem('refresh_token', refreshToken);
+  authTokenStorage.writeTokens({ accessToken, refreshToken });
   scheduleProactiveRefresh();
 }
 
 function dropTokens() {
   if (typeof window === 'undefined') return;
-  sessionStorage.removeItem('access_token');
-  sessionStorage.removeItem('refresh_token');
+  authTokenStorage.clearTokens();
   cancelProactiveRefresh();
 }
 
@@ -136,6 +258,56 @@ export interface RefreshResponse {
 
 let refreshInFlight: Promise<RefreshResponse> | null = null;
 
+function createRequestSignal(
+  signal: AbortSignal | null | undefined,
+  timeoutMs: number | null | undefined,
+): { signal?: AbortSignal; cleanup: () => void } {
+  if (!timeoutMs || timeoutMs <= 0) {
+    return { signal: signal ?? undefined, cleanup: () => {} };
+  }
+
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | null = null;
+
+  const abortFromSignal = () => {
+    controller.abort(signal?.reason);
+  };
+
+  if (signal?.aborted) {
+    abortFromSignal();
+  } else {
+    signal?.addEventListener('abort', abortFromSignal, { once: true });
+  }
+
+  timer = setTimeout(() => {
+    controller.abort(new DOMException('Request timed out', 'TimeoutError'));
+  }, timeoutMs);
+
+  return {
+    signal: controller.signal,
+    cleanup: () => {
+      if (timer) clearTimeout(timer);
+      signal?.removeEventListener('abort', abortFromSignal);
+    },
+  };
+}
+
+async function fetchWithTimeout(
+  input: RequestInfo | URL,
+  init: RequestInit = {},
+  timeoutMs?: number,
+): Promise<Response> {
+  const requestSignal = createRequestSignal(init.signal, timeoutMs);
+  try {
+    return await fetch(input, {
+      ...init,
+      signal: requestSignal.signal,
+    });
+  } finally {
+    requestSignal.cleanup();
+  }
+}
+
 export async function refreshAccessToken(): Promise<RefreshResponse> {
   if (refreshInFlight) return refreshInFlight;
 
@@ -148,11 +320,11 @@ export async function refreshAccessToken(): Promise<RefreshResponse> {
 
   refreshInFlight = (async () => {
     try {
-      const res = await fetch(`${getRequiredPfmApiBaseUrl()}/api/v1/auth/refresh`, {
+      const res = await fetchWithTimeout(`${getRequiredPfmApiBaseUrl()}/api/v1/auth/refresh`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ refreshToken }),
-      });
+      }, REFRESH_TIMEOUT_MS);
 
       if (!res.ok) {
         dropTokens();
@@ -213,6 +385,8 @@ export function getAuthHeaders(token: string | null = readAccessToken()): Record
 }
 
 export function getPfmApiBaseUrl(): string {
+  // Canonical env is NEXT_PUBLIC_PFM_API_URL. Keep NEXT_PUBLIC_PFM_LLM_URL as a
+  // legacy fallback until Vercel deployment settings are confirmed.
   return (
     process.env.NEXT_PUBLIC_PFM_API_URL ||
     process.env.NEXT_PUBLIC_PFM_LLM_URL ||
@@ -235,9 +409,10 @@ export function getRequiredPfmApiBaseUrl(): string {
 
 async function doFetch(
   url: string,
-  options: RequestInit,
+  options: ApiRequestOptions,
   token: string | null,
 ): Promise<Response> {
+  const { timeoutMs, ...fetchOptions } = options;
   const headers = new Headers(options.headers);
   const hasFormDataBody =
     typeof FormData !== 'undefined' && options.body instanceof FormData;
@@ -245,14 +420,14 @@ async function doFetch(
     headers.set('Content-Type', 'application/json');
   }
   if (token) headers.set('Authorization', `Bearer ${token}`);
-  return fetch(url, { ...options, headers });
+  return fetchWithTimeout(url, { ...fetchOptions, headers }, timeoutMs);
 }
 
 function applyNewAccessTokenHeader(res: Response) {
   if (typeof window === 'undefined') return;
   const newToken = res.headers.get('X-New-Access-Token');
   if (newToken) {
-    sessionStorage.setItem('access_token', newToken);
+    authTokenStorage.writeAccessToken(newToken);
     scheduleProactiveRefresh();
   }
 }
@@ -264,7 +439,7 @@ const NO_REFRESH_PATHS = new Set([
 
 export async function authFetch(
   path: string,
-  options: RequestInit = {},
+  options: ApiRequestOptions = {},
   config: { refreshOnUnauthorized?: boolean } = {},
 ): Promise<Response> {
   const url = toApiUrl(path);
@@ -377,9 +552,9 @@ function formatFastApiField(sourceField: string): string {
   return segments.length > 0 ? segments.join('.') : sourceField || 'unknown';
 }
 
-export async function apiRequest<T = any>(
+export async function apiRequest<T = unknown>(
   path: string,
-  options: RequestInit = {},
+  options: ApiRequestOptions = {},
 ): Promise<T> {
   const res = await authFetch(path, options);
 
@@ -392,5 +567,6 @@ export async function apiRequest<T = any>(
 
   const text = await res.text();
   if (!text) return undefined as T;
-  return JSON.parse(text) as T;
+  const parsed: unknown = JSON.parse(text);
+  return parsed as T;
 }

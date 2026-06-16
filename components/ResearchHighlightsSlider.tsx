@@ -4,7 +4,6 @@ import { Badge } from '@/components/ui/badge';
 import { ChevronLeft, ChevronRight, Pause, Play, ExternalLink } from 'lucide-react';
 import { useLanguage } from './LanguageProvider';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Button } from '@/components/ui/button';
 
 interface ResearchHighlight {
   title: string;
@@ -22,30 +21,72 @@ interface SliderProps {
   highlights: ResearchHighlight[];
 }
 
+const slideVariants = {
+  enter: (direction: number) => ({
+    x: direction > 0 ? 50 : -50,
+    opacity: 0,
+    scale: 0.95,
+  }),
+  center: {
+    zIndex: 1,
+    x: 0,
+    opacity: 1,
+    scale: 1,
+    transition: {
+      x: { type: "spring" as const, stiffness: 300, damping: 30 },
+      opacity: { duration: 0.4 },
+      scale: { duration: 0.4 }
+    }
+  },
+  exit: (direction: number) => ({
+    zIndex: 0,
+    x: direction < 0 ? 50 : -50,
+    opacity: 0,
+    scale: 0.95,
+    transition: {
+      x: { type: "spring" as const, stiffness: 300, damping: 30 },
+      opacity: { duration: 0.3 },
+      scale: { duration: 0.3 }
+    }
+  })
+};
+
+const contentVariants = {
+  hidden: { opacity: 0, y: 20 },
+  visible: {
+    opacity: 1,
+    y: 0,
+    transition: { delay: 0.2, duration: 0.5, staggerChildren: 0.1 }
+  }
+};
+
 export function ResearchHighlightsSlider({ highlights }: SliderProps) {
   const { language } = useLanguage();
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isAutoPlaying, setIsAutoPlaying] = useState(true);
   const [direction, setDirection] = useState(0); // -1 for left, 1 for right
+  const hasHighlights = highlights.length > 0;
+
+  const handleNext = useCallback(() => {
+    if (!hasHighlights) return;
+    setDirection(1);
+    setCurrentIndex((prev) => (prev + 1) % highlights.length);
+  }, [hasHighlights, highlights.length]);
+
+  const handlePrev = useCallback(() => {
+    if (!hasHighlights) return;
+    setDirection(-1);
+    setCurrentIndex((prev) => (prev - 1 + highlights.length) % highlights.length);
+  }, [hasHighlights, highlights.length]);
 
   // Auto-play logic
   useEffect(() => {
-    if (!isAutoPlaying) return;
+    if (!isAutoPlaying || !hasHighlights) return;
     const interval = setInterval(() => {
       handleNext();
     }, 6000); // Slightly longer duration for better readability
     return () => clearInterval(interval);
-  }, [isAutoPlaying, currentIndex]);
-
-  const handleNext = useCallback(() => {
-    setDirection(1);
-    setCurrentIndex((prev) => (prev + 1) % highlights.length);
-  }, [highlights.length]);
-
-  const handlePrev = useCallback(() => {
-    setDirection(-1);
-    setCurrentIndex((prev) => (prev - 1 + highlights.length) % highlights.length);
-  }, [highlights.length]);
+  }, [handleNext, hasHighlights, isAutoPlaying]);
 
   const handleDotClick = (index: number) => {
     setDirection(index > currentIndex ? 1 : -1);
@@ -74,46 +115,6 @@ export function ResearchHighlightsSlider({ highlights }: SliderProps) {
       return currentHighlight.description_ko;
     }
     return currentHighlight.description;
-  };
-
-  // Animation Variants
-  const slideVariants = {
-    enter: (direction: number) => ({
-      x: direction > 0 ? 50 : -50,
-      opacity: 0,
-      scale: 0.95,
-    }),
-    center: {
-      zIndex: 1,
-      x: 0,
-      opacity: 1,
-      scale: 1,
-      transition: {
-        x: { type: "spring" as const, stiffness: 300, damping: 30 },
-        opacity: { duration: 0.4 },
-        scale: { duration: 0.4 }
-      }
-    },
-    exit: (direction: number) => ({
-      zIndex: 0,
-      x: direction < 0 ? 50 : -50,
-      opacity: 0,
-      scale: 0.95,
-      transition: {
-        x: { type: "spring" as const, stiffness: 300, damping: 30 },
-        opacity: { duration: 0.3 },
-        scale: { duration: 0.3 }
-      }
-    })
-  };
-
-  const contentVariants = {
-    hidden: { opacity: 0, y: 20 },
-    visible: {
-      opacity: 1,
-      y: 0,
-      transition: { delay: 0.2, duration: 0.5, staggerChildren: 0.1 }
-    }
   };
 
   return (

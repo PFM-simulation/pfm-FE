@@ -1,13 +1,14 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { ScrollAnimation } from '../ScrollAnimation';
 import { MemberDetailModal } from '../MemberDetailModal';
 import { Mail, GraduationCap, Calendar } from 'lucide-react';
 import { supabase } from '@/lib/supabaseClient';
 import { useLanguage } from '../LanguageProvider'; // 1. import 추가
+import { CmsImage } from '@/components/CmsImage';
 
 interface Member {
   id: number;
@@ -138,10 +139,12 @@ export function MembersPage() {
                     <CardContent className="p-4">
                        {/* --- ⬇️ 멤버 카드 내부 레이아웃을 반응형으로 수정 ⬇️ --- */}
                       <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4 sm:gap-6 text-center sm:text-left">
-                        <img 
-                          src={member.image_url} 
-                          alt={member.name} 
+                        <CmsImage
+                          src={member.image_url}
+                          alt={member.name}
                           className="w-32 h-40 sm:w-36 sm:h-48 rounded-md object-cover border flex-shrink-0"
+                          width={144}
+                          height={192}
                         />
                         <div className="flex flex-col justify-between h-full w-full">
                           <div>

@@ -116,7 +116,7 @@ export function listChatSessions(
   params: ListChatSessionsParams = {},
 ): Promise<ListChatSessionsResponse> {
   const title = params.title?.trim();
-  return apiRequest(withQuery('/api/v1/chat-sessions', {
+  return apiRequest<ListChatSessionsResponse>(withQuery('/api/v1/chat-sessions', {
     title,
     page: params.page,
     size: params.size,
@@ -124,27 +124,27 @@ export function listChatSessions(
 }
 
 export function createChatSession(body: CreateChatSessionBody): Promise<CreateChatSessionResponse> {
-  return apiRequest('/api/v1/chat-sessions', {
+  return apiRequest<CreateChatSessionResponse>('/api/v1/chat-sessions', {
     method: 'POST',
     body: JSON.stringify(body),
   });
 }
 
 export function getChatSession(sessionId: string): Promise<ChatSessionDetail> {
-  return apiRequest(`/api/v1/chat-sessions/${encodePathSegment(sessionId)}`);
+  return apiRequest<ChatSessionDetail>(`/api/v1/chat-sessions/${encodePathSegment(sessionId)}`);
 }
 
 export function getChatSessionMessages(
   sessionId: string,
 ): Promise<ListChatSessionMessagesResponse> {
-  return apiRequest(`/api/v1/chat-sessions/${encodePathSegment(sessionId)}/messages`);
+  return apiRequest<ListChatSessionMessagesResponse>(`/api/v1/chat-sessions/${encodePathSegment(sessionId)}/messages`);
 }
 
 export function updateChatSession(
   sessionId: string,
   body: UpdateChatSessionBody,
 ): Promise<UpdateChatSessionResponse> {
-  return apiRequest(`/api/v1/chat-sessions/${encodePathSegment(sessionId)}`, {
+  return apiRequest<UpdateChatSessionResponse>(`/api/v1/chat-sessions/${encodePathSegment(sessionId)}`, {
     method: 'PATCH',
     body: JSON.stringify(body),
   });
@@ -154,7 +154,7 @@ export function sendChatSessionMessage(
   sessionId: string,
   body: SendChatSessionMessageBody,
 ): Promise<SendChatSessionMessageResponse> {
-  return apiRequest(`/api/v1/chat-sessions/${encodePathSegment(sessionId)}/messages`, {
+  return apiRequest<SendChatSessionMessageResponse>(`/api/v1/chat-sessions/${encodePathSegment(sessionId)}/messages`, {
     method: 'POST',
     body: JSON.stringify(body),
   });
@@ -163,7 +163,7 @@ export function sendChatSessionMessage(
 export function deleteChatSession(
   sessionId: string,
 ): Promise<DeleteChatSessionResponse> {
-  return apiRequest(`/api/v1/chat-sessions/${encodePathSegment(sessionId)}`, {
+  return apiRequest<DeleteChatSessionResponse>(`/api/v1/chat-sessions/${encodePathSegment(sessionId)}`, {
     method: 'DELETE',
   });
 }

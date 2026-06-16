@@ -499,7 +499,8 @@ export class LabserverTrameClient {
 
   private async requestJson<T>(path: string, init: RequestInit = {}): Promise<T> {
     const response = await this.request(path, init);
-    return response.json() as Promise<T>;
+    const payload: unknown = await response.json();
+    return payload as T;
   }
 
   private async requestText(path: string, init: RequestInit = {}): Promise<string> {
@@ -622,16 +623,15 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
       return;
     }
 
-    let timer: ReturnType<typeof setTimeout>;
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
     const onAbort = () => {
       clearTimeout(timer);
       reject(new DOMException("Sleep aborted", "AbortError"));
     };
 
-    timer = setTimeout(() => {
-      signal?.removeEventListener("abort", onAbort);
-      resolve();
-    }, ms);
     signal?.addEventListener("abort", onAbort, { once: true });
   });
 }

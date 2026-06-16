@@ -1,4 +1,6 @@
 import type { Config } from "tailwindcss";
+import typography from "@tailwindcss/typography";
+import tailwindcssAnimate from "tailwindcss-animate";
 
 export default {
 	darkMode: ["class"],
@@ -113,7 +115,7 @@ export default {
 		}
 	},
 	plugins: [
-		require("tailwindcss-animate"),
-		require("@tailwindcss/typography"), // ⬅️ 이 줄을 추가해주세요.
+		tailwindcssAnimate,
+		typography, // ⬅️ 이 줄을 추가해주세요.
 	],
 } satisfies Config;

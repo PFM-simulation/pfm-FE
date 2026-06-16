@@ -4,6 +4,8 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Simulation2Page } from './Simulation2Page';
+import { refreshAccessToken } from '@/lib/auth';
+import { JOB_POLL_REQUEST_TIMEOUT_MS } from './simulation2/workflowHelpers';
 
 const mocks = vi.hoisted(() => ({
   createChatSession: vi.fn(),
@@ -41,14 +43,14 @@ vi.mock('@/components/simulation/BugReportButton', () => ({
 
 vi.mock('@/components/simulation/WorkspaceTabsCard', () => ({
   WorkspaceTabsCard: ({
-    currentSimulationTitle,
-    simulationRefreshKey,
+    simulations,
+    jobResults,
   }: {
-    currentSimulationTitle?: string | null;
-    simulationRefreshKey?: number;
+    simulations: { simulationRefreshKey?: number };
+    jobResults: { currentSimulationTitle?: string | null };
   }) => (
-    <div data-testid="workspace-tabs" data-refresh-key={simulationRefreshKey ?? 0}>
-      {currentSimulationTitle}
+    <div data-testid="workspace-tabs" data-refresh-key={simulations.simulationRefreshKey ?? 0}>
+      {jobResults.currentSimulationTitle}
     </div>
   ),
 }));
@@ -57,7 +59,7 @@ vi.mock('@/components/simulation/SessionListCard', () => ({
   SessionListCard: ({
     onRenamed,
   }: {
-    onRenamed?: (previous: any, updated: any) => void;
+    onRenamed?: (previous: unknown, updated: unknown) => void;
   }) => (
     <div>
       <button
@@ -114,11 +116,13 @@ vi.mock('@/components/simulation/SessionListCard', () => ({
 
 vi.mock('@/components/ui/scroll-area', async () => {
   const React = await vi.importActual<typeof import('react')>('react');
+  const MockScrollArea = React.forwardRef<HTMLDivElement, { children: ReactNode }>(
+    ({ children }, ref) => <div ref={ref}>{children}</div>,
+  );
+  MockScrollArea.displayName = 'MockScrollArea';
 
   return {
-    ScrollArea: React.forwardRef<HTMLDivElement, { children: ReactNode }>(
-      ({ children }, ref) => <div ref={ref}>{children}</div>,
-    ),
+    ScrollArea: MockScrollArea,
     scrollScrollAreaToBottom: vi.fn(),
   };
 });
@@ -129,7 +133,10 @@ vi.mock('@/lib/apiClient', () => ({
     code: string;
     details: Record<string, unknown>;
 
-    constructor(status = 500, body: any = {}) {
+    constructor(
+      status = 500,
+      body: { error?: { message?: string; code?: string; details?: Record<string, unknown> } } = {},
+    ) {
       super(body?.error?.message || 'API error');
       this.status = status;
       this.code = body?.error?.code || 'API_ERROR';
@@ -149,12 +156,13 @@ vi.mock('@/lib/api/simulations', () => ({
   createSimulation: mocks.createSimulation,
   getSimulation: mocks.getSimulation,
   getSimulationInputPreview: mocks.getSimulationInputPreview,
-  normalizeSimulationCompositionDto: (composition: any) => {
+  normalizeSimulationCompositionDto: (composition: unknown) => {
     if (!composition || typeof composition !== 'object' || Array.isArray(composition)) return null;
-    if (composition.solutes && typeof composition.solutes === 'object') return composition;
+    const record = composition as Record<string, unknown>;
+    if (record.solutes && typeof record.solutes === 'object') return record;
 
     const solutes = Object.fromEntries(
-      Object.entries(composition).filter(([element, value]) => (
+      Object.entries(record).filter(([element, value]) => (
         element !== 'Al' && typeof value === 'number'
       )),
     );
@@ -273,6 +281,8 @@ const runningJob = {
   currentStep: 'Running',
   errorMessage: null,
 } as const;
+
+const jobPollRequestOptions = { timeoutMs: JOB_POLL_REQUEST_TIMEOUT_MS };
 
 function mockRestoredSession(overrides: Record<string, unknown> = {}) {
   mocks.getChatSession.mockResolvedValue({
@@ -519,6 +529,60 @@ describe('Simulation2Page chat input', () => {
     expect(screen.queryByText('Other Renamed')).not.toBeInTheDocument();
   });
 
+  it('starts URL restore session metadata and message requests in parallel', async () => {
+    const sessionRequest = createDeferred<{
+      sessionId: string;
+      title: string;
+      status: string;
+      linkedSimulationId: string;
+      createdAt: string;
+      updatedAt: string;
+    }>();
+    const messagesRequest = createDeferred<{ items: [] }>();
+
+    mocks.getChatSession.mockReturnValue(sessionRequest.promise);
+    mocks.getChatSessionMessages.mockReturnValue(messagesRequest.promise);
+    mocks.getSimulation.mockResolvedValue({
+      simulationId: 'sim-1',
+      title: 'Old Simulation',
+      status: 'ready',
+      chatSessionId: 'session-1',
+      simulationType: null,
+      alloySystem: null,
+      composition: null,
+      parameters: {},
+      isExecutable: false,
+      missingFields: [],
+      createdAt: '2026-05-15T00:00:00.000Z',
+      updatedAt: '2026-05-15T00:00:00.000Z',
+    });
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+
+    await waitFor(() => {
+      expect(mocks.getChatSession).toHaveBeenCalledWith('session-1');
+      expect(mocks.getChatSessionMessages).toHaveBeenCalledWith('session-1');
+    });
+    expect(mocks.getSimulation).not.toHaveBeenCalled();
+
+    await act(async () => {
+      sessionRequest.resolve({
+        sessionId: 'session-1',
+        title: 'Old Session',
+        status: 'active',
+        linkedSimulationId: 'sim-1',
+        createdAt: '2026-05-15T00:00:00.000Z',
+        updatedAt: '2026-05-15T00:00:00.000Z',
+      });
+      messagesRequest.resolve({ items: [] });
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(mocks.getSimulation).toHaveBeenCalledWith('sim-1');
+    });
+  });
+
   it('restores active jobs with cache-only list query and opens job monitor websocket', async () => {
     mockRestoredSession({ status: 'running' });
     mocks.listSimulationJobs.mockResolvedValue({ items: [runningJob] });
@@ -536,7 +600,7 @@ describe('Simulation2Page chat input', () => {
     });
   });
 
-  it('uses sync=false polling fallback after job monitor websocket closes', async () => {
+  it('uses sync=true event polling fallback after job monitor websocket closes', async () => {
     mockRestoredSession({ status: 'running' });
     mocks.listSimulationJobs.mockResolvedValue({ items: [runningJob] });
 
@@ -554,8 +618,121 @@ describe('Simulation2Page chat input', () => {
       await vi.advanceTimersByTimeAsync(3000);
     });
 
-    expect(mocks.getJob).toHaveBeenCalledWith('job-1', { sync: false });
-    expect(mocks.listJobEvents).toHaveBeenCalledWith('job-1', { sync: false });
+    expect(mocks.getJob).toHaveBeenCalledWith('job-1', { sync: false }, jobPollRequestOptions);
+    expect(mocks.listJobEvents).toHaveBeenCalledWith('job-1', { sync: true }, jobPollRequestOptions);
+
+    vi.useRealTimers();
+  });
+
+  it('refreshes the access token and reconnects when the job monitor websocket closes with auth failure', async () => {
+    mockRestoredSession({ status: 'running' });
+    mocks.listSimulationJobs.mockResolvedValue({ items: [runningJob] });
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+
+    await waitFor(() => {
+      expect(websocketInstances).toHaveLength(1);
+    });
+    websocketInstances[0].open();
+
+    vi.useFakeTimers();
+    websocketInstances[0].closeWith(1008);
+
+    try {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000);
+        await Promise.resolve();
+      });
+
+      expect(refreshAccessToken).toHaveBeenCalled();
+      expect(websocketInstances).toHaveLength(2);
+      expect(mocks.createJobMonitorWebSocketUrl).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps polling fallback single-flight while the previous tick is pending', async () => {
+    mockRestoredSession({ status: 'running' });
+    mocks.listSimulationJobs.mockResolvedValue({ items: [runningJob] });
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+
+    await waitFor(() => {
+      expect(websocketInstances).toHaveLength(1);
+    });
+    websocketInstances[0].open();
+
+    await waitFor(() => {
+      expect(mocks.getJob).toHaveBeenCalledWith('job-1', { sync: false }, jobPollRequestOptions);
+    });
+    mocks.getJob.mockClear();
+
+    const pendingJob = createDeferred<typeof runningJob>();
+    mocks.getJob.mockReturnValue(pendingJob.promise);
+
+    vi.useFakeTimers();
+    websocketInstances[0].closeWith(1013);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000);
+    });
+    expect(mocks.getJob).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000);
+    });
+    expect(mocks.getJob).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      pendingJob.resolve(runningJob);
+      await Promise.resolve();
+    });
+
+    vi.useRealTimers();
+  });
+
+  it('shows an inline retry notice after repeated polling fallback getJob failures and clears it after recovery', async () => {
+    mockRestoredSession({ status: 'running' });
+    mocks.listSimulationJobs.mockResolvedValue({ items: [runningJob] });
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+
+    await waitFor(() => {
+      expect(websocketInstances).toHaveLength(1);
+    });
+    websocketInstances[0].open();
+
+    await waitFor(() => {
+      expect(mocks.getJob).toHaveBeenCalledWith('job-1', { sync: false }, jobPollRequestOptions);
+    });
+    mocks.getJob.mockClear();
+    mocks.listJobEvents.mockClear();
+    mocks.getJob
+      .mockRejectedValueOnce(new Error('network down'))
+      .mockRejectedValueOnce(new Error('network down'))
+      .mockRejectedValueOnce(new Error('network down'))
+      .mockResolvedValue(runningJob);
+
+    vi.useFakeTimers();
+    websocketInstances[0].closeWith(1013);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(9000);
+    });
+
+    expect(mocks.getJob).toHaveBeenCalledTimes(3);
+    expect(mocks.listJobEvents).toHaveBeenCalledWith('job-1', { sync: true }, jobPollRequestOptions);
+    expect(screen.getAllByText('작업 상태 확인에 실패했습니다. 네트워크가 복구되면 자동으로 다시 시도합니다.').length)
+      .toBeGreaterThan(0);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000);
+      await Promise.resolve();
+    });
+
+    expect(screen.queryAllByText('작업 상태 확인에 실패했습니다. 네트워크가 복구되면 자동으로 다시 시도합니다.')).toHaveLength(0);
+    expect(mocks.listJobEvents).toHaveBeenCalledWith('job-1', { sync: true }, jobPollRequestOptions);
 
     vi.useRealTimers();
   });
@@ -571,8 +748,8 @@ describe('Simulation2Page chat input', () => {
     });
     websocketInstances[0].open();
     await waitFor(() => {
-      expect(mocks.getJob).toHaveBeenCalledWith('job-1', { sync: false });
-      expect(mocks.listJobEvents).toHaveBeenCalledWith('job-1', { sync: false });
+      expect(mocks.getJob).toHaveBeenCalledWith('job-1', { sync: false }, jobPollRequestOptions);
+      expect(mocks.listJobEvents).toHaveBeenCalledWith('job-1', { sync: true }, jobPollRequestOptions);
     });
     mocks.getJob.mockClear();
     mocks.listJobEvents.mockClear();
@@ -780,6 +957,51 @@ describe('Simulation2Page chat input', () => {
 
     expect(document.querySelector('iframe[src="https://viewer.test/viz-1"]')).not.toBeInTheDocument();
     expect(screen.getByTitle('시각화 열기')).toBeInTheDocument();
+  });
+
+  it('refreshes the access token and reconnects when the visualization websocket closes with auth failure', async () => {
+    mockRestoredSession({ status: 'completed' });
+    mocks.listSimulationResults.mockResolvedValue({
+      items: [{
+        resultId: 'result-1',
+        jobId: 'job-1',
+        status: 'completed',
+        createdAt: '2026-05-15T00:30:00.000Z',
+      }],
+    });
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+    const openButton = await screen.findByTitle('시각화 열기');
+
+    await act(async () => {
+      fireEvent.click(openButton);
+    });
+    await flushAsyncWork();
+
+    await waitFor(() => {
+      expect(mocks.createVisualizationWebSocketUrl).toHaveBeenCalledTimes(1);
+    });
+    const visualizationSocket = websocketInstances.find(instance =>
+      instance.url.includes('/visualizations/viz-1/ws'));
+    expect(visualizationSocket).toBeDefined();
+
+    vi.useFakeTimers();
+    try {
+      visualizationSocket?.open();
+      visualizationSocket?.closeWith(1008);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000);
+        await Promise.resolve();
+      });
+
+      expect(refreshAccessToken).toHaveBeenCalled();
+      expect(mocks.createVisualizationWebSocketUrl).toHaveBeenCalledTimes(2);
+      expect(websocketInstances.filter(instance =>
+        instance.url.includes('/visualizations/viz-1/ws'))).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('uses backend visualization controls and screenshot helper from the viewer card', async () => {

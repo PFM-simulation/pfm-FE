@@ -5,6 +5,7 @@ import { ScrollAnimation } from '../ScrollAnimation';
 import { Mail, Phone, MapPin } from 'lucide-react';
 import { supabase } from '@/lib/supabaseClient';
 import { Badge } from '@/components/ui/badge';
+import { CmsImage } from '@/components/CmsImage';
 
 // 페이지 콘텐츠 데이터의 새로운 타입을 정의합니다.
 interface ProfessorContent {
@@ -52,7 +53,7 @@ export function ProfessorPage() {
     fetchContent();
   }, []);
 
-  if (loading) return <p className="text-center p-20">Loading Professor's Profile...</p>;
+  if (loading) return <p className="text-center p-20">Loading Professor&apos;s Profile...</p>;
   if (!content) return <p className="text-center p-20">Failed to load content.</p>;
 
   return (
@@ -63,10 +64,12 @@ export function ProfessorPage() {
         {/* 'items-center'를 'items-start'로 변경하여 상단 정렬 */}
         <section className="flex flex-col md:flex-row items-start gap-12 md:gap-16">
           {/* 2. ⬇️ 이미지 크기를 'w-56 h-72'에서 'w-64 h-80'로 키웁니다. ⬇️ */}
-          <img 
-            src={content.profile_image_url} 
-            alt={content.name} 
+          <CmsImage
+            src={content.profile_image_url}
+            alt={content.name}
             className="w-96 h-[32rem] object-cover rounded-lg shadow-md flex-shrink-0 border border-border"
+            width={384}
+            height={512}
           />
           {/* 3. 텍스트 영역은 'flex-1'으로 설정되어, 늘어난 가로 폭을 자동으로 채웁니다. */}
           <div className="flex-1 space-y-4 w-full">

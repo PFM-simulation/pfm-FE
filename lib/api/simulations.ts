@@ -3,44 +3,30 @@ import { encodePathSegment, withQuery } from './http';
 import {
   listSimulationJobs as listSimulationJobsApi,
   submitSimulationJob as submitSimulationJobApi,
-  type JobSummary,
   type SubmitSimulationJobBody,
   type SubmitSimulationJobResponse,
   type SyncOption,
 } from './jobs';
 import {
   listSimulationResults as listSimulationResultsApi,
-  type ResultSummary,
 } from './results';
+import type {
+  Composition,
+  JobSummary,
+  ResultSummary,
+  SimulationCompositionDto,
+  SimulationParametersDto,
+  SimulationStatus,
+  SimulationWarning,
+} from './sharedTypes';
 
-export type SimulationStatus =
-  | 'draft'
-  | 'ready'
-  | 'queued'
-  | 'running'
-  | 'completed'
-  | 'failed';
-
-export interface Composition {
-  solutes: Record<string, number>;
-  solvent: string;
-}
-
-export type SimulationCompositionDto = Composition | Record<string, unknown>;
-
-export interface SimulationWarning {
-  field?: string;
-  code?: string;
-  reason?: string;
-  severity?: string;
-  message?: string;
-  original?: unknown;
-  normalized?: unknown;
-  applied?: unknown;
-  from?: unknown;
-  to?: unknown;
-  [key: string]: unknown;
-}
+export type {
+  Composition,
+  SimulationCompositionDto,
+  SimulationParametersDto,
+  SimulationStatus,
+  SimulationWarning,
+} from './sharedTypes';
 
 export interface SimulationSummary {
   simulationId: string;
@@ -59,7 +45,7 @@ export interface SimulationDetail {
   simulationType: string | null;
   alloySystem: string | null;
   composition: SimulationCompositionDto | null;
-  parameters: Record<string, unknown>;
+  parameters: SimulationParametersDto;
   isExecutable: boolean;
   missingFields: string[];
   warnings?: SimulationWarning[];
@@ -87,7 +73,7 @@ export interface CreateSimulationBody {
 
 export interface UpdateSimulationBody {
   title?: string;
-  parameters?: Record<string, unknown>;
+  parameters?: SimulationParametersDto;
 }
 
 export interface InputPreview {
@@ -173,32 +159,32 @@ export function normalizeSimulationCompositionDto(
 export function listSimulations(
   params: ListSimulationsParams = {},
 ): Promise<ListSimulationsResponse> {
-  return apiRequest(withQuery('/api/v1/simulations', params));
+  return apiRequest<ListSimulationsResponse>(withQuery('/api/v1/simulations', params));
 }
 
 export function createSimulation(body: CreateSimulationBody): Promise<SimulationDetail> {
-  return apiRequest('/api/v1/simulations', {
+  return apiRequest<SimulationDetail>('/api/v1/simulations', {
     method: 'POST',
     body: JSON.stringify(body),
   });
 }
 
 export function getSimulation(simulationId: string): Promise<SimulationDetail> {
-  return apiRequest(`/api/v1/simulations/${encodePathSegment(simulationId)}`);
+  return apiRequest<SimulationDetail>(`/api/v1/simulations/${encodePathSegment(simulationId)}`);
 }
 
 export function updateSimulation(
   simulationId: string,
   body: UpdateSimulationBody,
 ): Promise<SimulationDetail> {
-  return apiRequest(`/api/v1/simulations/${encodePathSegment(simulationId)}`, {
+  return apiRequest<SimulationDetail>(`/api/v1/simulations/${encodePathSegment(simulationId)}`, {
     method: 'PATCH',
     body: JSON.stringify(body),
   });
 }
 
 export function getSimulationInputPreview(simulationId: string): Promise<InputPreview> {
-  return apiRequest(`/api/v1/simulations/${encodePathSegment(simulationId)}/input-preview`);
+  return apiRequest<InputPreview>(`/api/v1/simulations/${encodePathSegment(simulationId)}/input-preview`);
 }
 
 export function submitSimulationJob(

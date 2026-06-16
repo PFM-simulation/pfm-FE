@@ -599,13 +599,12 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
       return;
     }
 
-    let timer: ReturnType<typeof setTimeout>;
     const onAbort = () => {
       clearTimeout(timer);
       reject(new DOMException("Sleep aborted", "AbortError"));
     };
 
-    timer = setTimeout(() => {
+    const timer = setTimeout(() => {
       signal?.removeEventListener("abort", onAbort);
       resolve();
     }, ms);

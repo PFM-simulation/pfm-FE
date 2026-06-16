@@ -1,7 +1,9 @@
 import { ApiError, authFetch, getRequiredPfmApiBaseUrl } from '../apiClient';
 
 export type QueryParamValue = string | number | boolean | null | undefined;
-export type QueryParams = Record<string, QueryParamValue>;
+export type QueryParams<TParams extends object = Record<string, QueryParamValue>> = {
+  [Key in keyof TParams]: QueryParamValue;
+};
 
 export interface BinaryDownload {
   blob: Blob;
@@ -9,10 +11,13 @@ export interface BinaryDownload {
   contentType: string;
 }
 
-export function withQuery(path: string, params: object = {}) {
+export function withQuery<TParams extends object>(
+  path: string,
+  params: QueryParams<TParams> = {} as QueryParams<TParams>,
+) {
   const qs = new URLSearchParams();
 
-  Object.entries(params as QueryParams).forEach(([key, value]) => {
+  Object.entries(params).forEach(([key, value]) => {
     if (value !== undefined && value !== null && value !== '') {
       qs.set(key, String(value));
     }
@@ -60,8 +65,12 @@ export async function downloadBinary(path: string, fallbackFilename: string): Pr
     await throwDownloadError(res);
   }
 
-  const blob = await res.blob();
-  const contentType = res.headers.get('Content-Type') || blob.type || 'application/octet-stream';
+  const rawBlob = await res.blob();
+  const contentType = res.headers.get('Content-Type') || rawBlob.type || 'application/octet-stream';
+  const isCurrentRealmBlob: boolean = rawBlob instanceof Blob;
+  const blob = isCurrentRealmBlob
+    ? rawBlob
+    : new Blob([await rawBlob.arrayBuffer()], { type: rawBlob.type || contentType });
   const filename =
     getFilenameFromContentDisposition(res.headers.get('Content-Disposition')) || fallbackFilename;
 
@@ -87,11 +96,14 @@ export function getFilenameFromContentDisposition(contentDisposition: string | n
   return plainMatch?.[1]?.trim() || null;
 }
 
-export function createBackendWebSocketUrl(path: string, params: object = {}) {
+export function createBackendWebSocketUrl<TParams extends object>(
+  path: string,
+  params: QueryParams<TParams> = {} as QueryParams<TParams>,
+) {
   const url = new URL(path, getRequiredPfmApiBaseUrl());
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
 
-  Object.entries(params as QueryParams).forEach(([key, value]) => {
+  Object.entries(params).forEach(([key, value]) => {
     if (value !== undefined && value !== null && value !== '') {
       url.searchParams.set(key, String(value));
     }

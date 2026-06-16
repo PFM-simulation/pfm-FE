@@ -26,11 +26,11 @@ import type {
   TimeState,
   ViewState,
 } from '@/lib/api/labserverTrameClient';
+import { VISUALIZATION_COLORMAPS } from '../visualizationConstants';
 
 const CAMERA_PRESETS: CameraPreset[] = ['xy', 'xz', 'yz', 'iso', 'top', 'front', 'default'];
 const REPRESENTATIONS: Representation[] = ['surface', 'surface_with_edges', 'wireframe', 'points', 'volume'];
 const SCALAR_RANGE_MODES: ScalarRangeMode[] = ['global', 'current_timestep', 'custom'];
-const COLORMAPS = ['coolwarm', 'viridis', 'jet', 'grayscale'];
 
 const REPRESENTATION_LABELS: Record<Representation, string> = {
   surface: 'Surface',
@@ -206,7 +206,7 @@ export function TrameControlPanel({ sessionId, fieldsAvailable, className }: Tra
             >
               <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
               <SelectContent>
-                {COLORMAPS.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                {VISUALIZATION_COLORMAPS.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>

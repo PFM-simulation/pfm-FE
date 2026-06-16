@@ -1,4 +1,5 @@
 import React from 'react';
+import Image from 'next/image';
 import {
   Carousel,
   CarouselContent,
@@ -6,8 +7,9 @@ import {
   CarouselNext,
   CarouselPrevious,
 } from "@/components/ui/carousel";
+import { getMediaItemKey } from './mediaItemKeys';
 
-interface MediaItem {
+export interface MediaItem {
   url: string;
   type?: 'image' | 'video';
   alt?: string;
@@ -30,7 +32,7 @@ export function ImageCarousel({ items }: ImageCarouselProps) {
     <Carousel className="w-full elegant-shadow rounded-lg bg-white border relative group">
       <CarouselContent>
         {items.map((item, index) => (
-          <CarouselItem key={index}>
+          <CarouselItem key={getMediaItemKey(item, index)}>
             <div className="flex flex-col">
               {/* 미디어 영역 */}
               <div className="aspect-video bg-white relative flex items-center justify-center overflow-hidden rounded-t-lg">
@@ -44,10 +46,12 @@ export function ImageCarousel({ items }: ImageCarouselProps) {
                     playsInline
                   />
                 ) : (
-                  <img
+                  <Image
                     src={item.url}
                     alt={item.alt || `Slide ${index + 1}`}
-                    className="w-full h-full object-contain"
+                    fill
+                    sizes="(min-width: 1024px) 50vw, 100vw"
+                    className="object-contain"
                   />
                 )}
               </div>

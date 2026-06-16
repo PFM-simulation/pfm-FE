@@ -7,22 +7,42 @@ import InfiniteMenu from '@/components/reactbits/InfiniteMenu';
 
 import { useLanguage } from '@/components/LanguageProvider';
 
-export function Section3_ResearchAreas({ content, loading }: { content: any, loading: boolean }) {
+interface Section3Props {
+  content: unknown;
+  loading: boolean;
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => (
+  typeof value === 'object' && value !== null
+);
+
+const getText = (value: unknown, fallback = ''): string => (
+  typeof value === 'string' ? value : fallback
+);
+
+const getLocalizedText = (value: unknown, language: string): string => {
+  if (typeof value === 'string') {
+    return value;
+  }
+
+  if (!isRecord(value)) {
+    return '';
+  }
+
+  return getText(value[language], getText(value.ko));
+};
+
+export function Section3_ResearchAreas({ content, loading }: Section3Props) {
   const { language } = useLanguage();
 
-  const rawItems = Array.isArray(content?.items) ? content.items : [];
+  const contentRecord = isRecord(content) ? content : {};
+  const rawItems = Array.isArray(contentRecord.items) ? contentRecord.items : [];
 
-  const menuItems = rawItems.map((item: any) => {
-    let descriptionText = "";
-
-    if (typeof item.description === 'object' && item.description !== null) {
-      descriptionText = item.description[language] || item.description['ko'] || "";
-    } else {
-      descriptionText = item.description || "";
-    }
+  const menuItems = rawItems.filter(isRecord).map((item) => {
+    const descriptionText = getLocalizedText(item.description, language);
 
     return {
-      title: item.title,
+      title: getText(item.title),
       // ✅ [수정] 스크롤바 및 높이 제한 로직 변경
       description: (
         <div
@@ -45,8 +65,8 @@ export function Section3_ResearchAreas({ content, loading }: { content: any, loa
           {descriptionText}
         </div>
       ),
-      image: item.imageUrl || "https://placehold.co/600x400/18181b/FFF?text=No+Image",
-      link: item.link || item.url || ""
+      image: getText(item.imageUrl, "https://placehold.co/600x400/18181b/FFF?text=No+Image"),
+      link: getText(item.link, getText(item.url))
     };
   });
 
@@ -63,7 +83,7 @@ export function Section3_ResearchAreas({ content, loading }: { content: any, loa
                 animationSpeed={5}
                 showBorder={false}
               >
-                {content.title || "Research Areas"}
+                {getText(contentRecord.title, "Research Areas")}
               </GradientText>
             </h2>
           </div>

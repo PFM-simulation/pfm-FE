@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Edit, Trash2, CheckCircle, Archive, Clock, ListChecks, Users, Target, Building } from 'lucide-react';
 import { EditProjectPage } from './EditProjectPage';
+import { CmsImage } from '@/components/CmsImage';
 
 interface Project {
   id: number;
@@ -128,9 +129,9 @@ export function ProjectsPage() {
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start mt-4">
                   {project.thumbnail_url && (
                     <div className="lg:col-span-3">
-                      <img 
-                        src={project.thumbnail_url} 
-                        alt={project.title} 
+                      <CmsImage
+                        src={project.thumbnail_url}
+                        alt={project.title}
                         className="w-full h-auto aspect-video object-cover rounded-md border"
                       />
                     </div>

@@ -2,6 +2,7 @@
 
 import React, { useCallback } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
+import type { Editor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Link from '@tiptap/extension-link';
 import Image from '@tiptap/extension-image';
@@ -11,7 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Bold, Italic, Underline as UnderlineIcon, Strikethrough, List, ListOrdered, Link as LinkIcon, Image as ImageIcon, AlignLeft, AlignCenter, AlignRight, Heading1, Heading2, Heading3 } from 'lucide-react';
 
 interface MenuBarProps {
-  editor: any;
+  editor: Editor | null;
   onImageUpload?: () => void;
 }
 
@@ -166,7 +167,7 @@ const MenuBar = ({ editor, onImageUpload }: MenuBarProps) => {
 interface TiptapEditorProps {
   value: string;
   onChange: (html: string) => void;
-  onImageUpload?: (editor: any) => void;
+  onImageUpload?: (editor: Editor) => void;
 }
 
 export function TiptapEditor({ value, onChange, onImageUpload }: TiptapEditorProps) {

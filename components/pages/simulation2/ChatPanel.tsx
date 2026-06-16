@@ -1,0 +1,758 @@
+'use client';
+
+import React, { useEffect, useRef, type ComponentProps } from 'react';
+import {
+  AlertCircle,
+  Bot,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  HelpCircle,
+  Loader2,
+  MessageSquare,
+  Play,
+  Send,
+  StopCircle,
+  User,
+} from 'lucide-react';
+
+import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
+import { MarkdownMessage } from '@/components/simulation/MarkdownMessage';
+import { SessionListCard } from '@/components/simulation/SessionListCard';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover';
+import {
+  ScrollArea,
+  scrollScrollAreaToBottom,
+} from '@/components/ui/scroll-area';
+import { Textarea } from '@/components/ui/textarea';
+
+import { toDisplayError } from './workflowHelpers';
+import type { ChatMessage, WorkflowState } from './workflowTypes';
+
+const CHAT_TEXTAREA_MIN_HEIGHT = 45;
+const CHAT_TEXTAREA_MAX_ROWS = 8;
+
+type ChatWorkflowView = Pick<
+  WorkflowState,
+  | 'chatSessionId'
+  | 'currentStep'
+  | 'error'
+  | 'errorDetails'
+  | 'events'
+  | 'missingFields'
+  | 'stage'
+>;
+
+interface ChatPanelProps {
+  className: string;
+  messages: ChatMessage[];
+  isWorkflowActive: boolean;
+  displayNickname: string;
+  examplePrompts: string[];
+  isLoading: boolean;
+  isAwaitingAssistantResponse: boolean;
+  workflow: ChatWorkflowView;
+  displayMissingFields: string[];
+  needsLlmValidationReview: boolean;
+  globalError: string | null;
+  input: string;
+  onInputChange: (value: string) => void;
+  isSessionPopoverOpen: boolean;
+  onSessionPopoverOpenChange: (open: boolean) => void;
+  sessionListRefreshKey: number;
+  isBackendActionPending: boolean;
+  onSelectSession: (sessionId: string) => void;
+  onNewSession: () => void;
+  onDeletedSession: ComponentProps<typeof SessionListCard>['onDeleted'];
+  onRenamedSession: ComponentProps<typeof SessionListCard>['onRenamed'];
+  onSendMessage: (messageContent?: string) => void | Promise<void>;
+  canStartSimulation: boolean;
+  isEditing: boolean;
+  onStartSimulation: () => void | Promise<void>;
+  canStopJob: boolean;
+  isStopJobDisabled: boolean;
+  stopJobButtonTitle: string;
+  stopJobButtonLabel: string;
+  isCancelJobPending: boolean;
+  onStopWorkflow: () => void | Promise<unknown>;
+  canShowOpenViz: boolean;
+  canOpenViz: boolean;
+  openVizButtonTitle: string;
+  isOpenVizPending: boolean;
+  onOpenLatestResultVisualization: () => void | Promise<void>;
+  canCloseViz: boolean;
+  isCloseVizPending: boolean;
+  onCloseCurrentVisualization: () => void | Promise<void>;
+}
+
+function getCssPixelValue(value: string): number {
+  const parsed = Number.parseFloat(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function resizeChatTextarea(textarea: HTMLTextAreaElement) {
+  textarea.style.height = 'auto';
+
+  const style = window.getComputedStyle(textarea);
+  const lineHeight = getCssPixelValue(style.lineHeight) || 20;
+  const verticalPadding = getCssPixelValue(style.paddingTop) + getCssPixelValue(style.paddingBottom);
+  const verticalBorder = getCssPixelValue(style.borderTopWidth) + getCssPixelValue(style.borderBottomWidth);
+  const maxHeight = (lineHeight * CHAT_TEXTAREA_MAX_ROWS) + verticalPadding + verticalBorder;
+  const nextHeight = Math.min(Math.max(textarea.scrollHeight, CHAT_TEXTAREA_MIN_HEIGHT), maxHeight);
+
+  textarea.style.height = `${nextHeight}px`;
+  textarea.style.overflowY = textarea.scrollHeight > maxHeight ? 'auto' : 'hidden';
+}
+
+function toStableKeyPart(value: unknown): string {
+  if (typeof value === 'string' && value) return value.slice(0, 80);
+  if (value === null || value === undefined) return 'none';
+  const serialized = JSON.stringify(value);
+  return (typeof serialized === 'string' ? serialized : String(value)).slice(0, 80);
+}
+
+function toStableTimestampKey(value: Date | string | null | undefined): string {
+  if (value instanceof Date) {
+    const time = value.getTime();
+    return Number.isFinite(time) ? value.toISOString() : 'invalid-date';
+  }
+  return typeof value === 'string' && value ? value : 'no-timestamp';
+}
+
+function getChatMessageKey(message: ChatMessage): string {
+  if (message.id) return message.id;
+
+  return [
+    message.role,
+    toStableTimestampKey(message.timestamp),
+    toStableKeyPart(message.content),
+  ].join(':');
+}
+
+function getJobEventKey(event: WorkflowState['events'][number]): string {
+  if (event.eventId) return event.eventId;
+
+  return [
+    event.type || 'event',
+    toStableTimestampKey(event.createdAt),
+    toStableKeyPart(event.message),
+  ].join(':');
+}
+
+function getMessageText(message: ChatMessage): string {
+  return typeof message.content === 'string'
+    ? message.content
+    : message.content
+      ? JSON.stringify(message.content)
+      : '';
+}
+
+function ChatPanelHeader({
+  currentSessionId,
+  isSessionPopoverOpen,
+  onSessionPopoverOpenChange,
+  onSelectSession,
+  onNewSession,
+  onDeletedSession,
+  onRenamedSession,
+  isBackendActionPending,
+  sessionListRefreshKey,
+}: {
+  currentSessionId: string | null;
+  isSessionPopoverOpen: boolean;
+  onSessionPopoverOpenChange: (open: boolean) => void;
+  onSelectSession: (sessionId: string) => void;
+  onNewSession: () => void;
+  onDeletedSession: ComponentProps<typeof SessionListCard>['onDeleted'];
+  onRenamedSession: ComponentProps<typeof SessionListCard>['onRenamed'];
+  isBackendActionPending: boolean;
+  sessionListRefreshKey: number;
+}) {
+  return (
+    <CardHeader className="border-b py-3 max-md:py-2">
+      <div className="flex min-w-0 items-center justify-between gap-3">
+        <CardTitle className="flex min-w-0 items-center gap-2 text-sm max-md:text-xs">
+          <Bot className="h-6 w-6 shrink-0 text-primary max-md:h-5 max-md:w-5" />
+          <span className="truncate">시뮬레이션 요청</span>
+        </CardTitle>
+        <Popover open={isSessionPopoverOpen} onOpenChange={onSessionPopoverOpenChange}>
+          <PopoverTrigger asChild>
+            <Button
+              type="button"
+              variant={isSessionPopoverOpen ? 'secondary' : 'ghost'}
+              size="sm"
+              className="h-8 shrink-0 gap-1.5 px-2.5 text-xs max-sm:px-2"
+              aria-expanded={isSessionPopoverOpen}
+              title="내 세션"
+            >
+              <MessageSquare className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden sm:inline">내 세션</span>
+              <span className="sm:hidden">세션</span>
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent
+            side="bottom"
+            align="end"
+            sideOffset={8}
+            className="max-h-[min(70vh,520px)] w-[min(360px,calc(100vw-2rem))] overflow-y-auto p-4"
+          >
+            <div className="mb-3 flex items-center gap-2 pr-1 text-sm font-semibold">
+              <MessageSquare className="h-4 w-4" />
+              <span>내 세션</span>
+            </div>
+            <SessionListCard
+              bare
+              currentSessionId={currentSessionId}
+              onSelect={onSelectSession}
+              onNew={onNewSession}
+              onDeleted={onDeletedSession}
+              onRenamed={onRenamedSession}
+              actionsDisabled={isBackendActionPending}
+              refreshKey={sessionListRefreshKey}
+            />
+          </PopoverContent>
+        </Popover>
+      </div>
+    </CardHeader>
+  );
+}
+
+function EmptyChatState({
+  displayNickname,
+  examplePrompts,
+  isLoading,
+  onSendMessage,
+}: Pick<ChatPanelProps, 'displayNickname' | 'examplePrompts' | 'isLoading' | 'onSendMessage'>) {
+  return (
+    <div className="space-y-3 max-md:space-y-2">
+      <div className="flex gap-3 justify-start max-md:gap-2">
+        <div className="h-7 w-7 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0 max-md:h-6 max-md:w-6">
+          <Bot className="h-3.5 w-3.5 text-primary max-md:h-3 max-md:w-3" />
+        </div>
+        <div className="max-w-[92%] rounded-lg border bg-muted px-4 py-2 max-md:px-3">
+          <p className="break-words whitespace-pre-wrap text-sm font-medium text-foreground max-md:text-xs">
+            안녕하세요, {displayNickname}님! 오늘은 어떤 시뮬레이션을 실험하시고 싶으신가요?
+          </p>
+        </div>
+      </div>
+      <div className="grid max-w-[560px] gap-2 pl-10 max-md:pl-8 max-sm:pl-0">
+        {examplePrompts.map((prompt, index) => (
+          <Button
+            key={index}
+            variant="outline"
+            size="sm"
+            className="h-auto justify-start whitespace-normal px-3 py-2 text-left text-xs leading-relaxed"
+            onClick={() => void onSendMessage(prompt)}
+            disabled={isLoading}
+          >
+            {prompt}
+          </Button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ChatMessages({ messages }: { messages: ChatMessage[] }) {
+  return (
+    <>
+      {messages.map((message) => {
+        const messageKey = getChatMessageKey(message);
+        const messageText = getMessageText(message);
+        if (message.role === 'system') {
+          return (
+            <div
+              key={messageKey}
+              className="text-[11px] text-muted-foreground italic text-center py-1.5 px-3"
+            >
+              {messageText}
+            </div>
+          );
+        }
+
+        return (
+          <div key={messageKey} className={`flex gap-3 max-md:gap-2 ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+            {message.role === 'assistant' && (
+              <div className="h-7 w-7 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0 max-md:h-6 max-md:w-6">
+                <Bot className="h-3.5 w-3.5 text-primary max-md:h-3 max-md:w-3" />
+              </div>
+            )}
+            <div className={`rounded-lg px-4 py-2 max-md:px-3 ${
+              message.role === 'user'
+                ? 'max-w-[85%] bg-primary text-primary-foreground'
+                : 'max-w-[92%] border bg-muted'
+            }`}>
+              {message.role === 'assistant' ? (
+                <MarkdownMessage content={messageText} />
+              ) : (
+                <p className="break-words whitespace-pre-wrap text-sm max-md:text-xs">{messageText}</p>
+              )}
+              <span className="mt-1 block text-[10px] opacity-60 max-md:text-[9px]">
+                {message.timestamp.toLocaleTimeString()}
+              </span>
+            </div>
+            {message.role === 'user' && (
+              <div className="h-7 w-7 rounded-full bg-primary flex items-center justify-center flex-shrink-0 max-md:h-6 max-md:w-6">
+                <User className="h-3.5 w-3.5 text-primary-foreground max-md:h-3 max-md:w-3" />
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+function AssistantPendingMessage() {
+  return (
+    <div className="flex gap-3 justify-start max-md:gap-2" role="status" aria-live="polite">
+      <div className="h-7 w-7 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0 max-md:h-6 max-md:w-6">
+        <Bot className="h-3.5 w-3.5 text-primary max-md:h-3 max-md:w-3" />
+      </div>
+      <div className="max-w-[92%] rounded-lg border border-primary/15 bg-muted px-4 py-2.5 max-md:px-3">
+        <div className="flex items-center gap-2 text-sm text-muted-foreground max-md:text-xs">
+          <Loader2 className="h-3.5 w-3.5 animate-spin text-primary flex-shrink-0" />
+          <span className="break-words">챗봇이 답변을 생성중입니다.</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function JobEventLog({
+  events,
+  currentStep,
+  isLoading,
+}: Pick<ChatWorkflowView, 'events' | 'currentStep'> & { isLoading: boolean }) {
+  if (events.length === 0) return null;
+
+  return (
+    <div className="flex gap-3 justify-start max-md:gap-2">
+      <div className="h-7 w-7 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0 max-md:h-6 max-md:w-6">
+        <Bot className="h-3.5 w-3.5 text-primary max-md:h-3 max-md:w-3" />
+      </div>
+      <div className="max-w-[85%] rounded-lg bg-muted px-4 py-2 max-md:px-3">
+        <div className="space-y-1">
+          {events.slice(-5).map((event) => {
+            const isFailed = event.type?.toLowerCase().includes('fail');
+            return (
+              <div key={getJobEventKey(event)} className="flex items-center gap-2 text-xs text-muted-foreground max-md:gap-1.5 max-md:text-[10px]">
+                {isFailed
+                  ? <AlertCircle className="h-3 w-3 text-red-500 flex-shrink-0 max-md:h-2.5 max-md:w-2.5" />
+                  : <CheckCircle2 className="h-3 w-3 text-green-500 flex-shrink-0 max-md:h-2.5 max-md:w-2.5" />
+                }
+                <span className={`break-words ${isFailed ? 'text-red-500' : ''}`}>{typeof event.message === 'string' ? event.message : JSON.stringify(event.message)}</span>
+              </div>
+            );
+          })}
+          {isLoading && (
+            <div className="flex items-center gap-2 text-xs text-primary max-md:gap-1.5 max-md:text-[10px]">
+              <Loader2 className="h-3 w-3 animate-spin flex-shrink-0 max-md:h-2.5 max-md:w-2.5" />
+              <span className="break-words">{currentStep}</span>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function MissingFieldsNotice({
+  missingFields,
+  stage,
+  displayMissingFields,
+  needsLlmValidationReview,
+}: Pick<ChatWorkflowView, 'missingFields' | 'stage'> & Pick<ChatPanelProps, 'displayMissingFields' | 'needsLlmValidationReview'>) {
+  if (missingFields.length === 0 || stage !== 'draft') return null;
+
+  return (
+    <div className="flex gap-3 justify-start max-md:gap-2">
+      <div className="h-7 w-7 rounded-full bg-amber-500/10 flex items-center justify-center flex-shrink-0 max-md:h-6 max-md:w-6">
+        <HelpCircle className="h-3.5 w-3.5 text-amber-500 max-md:h-3 max-md:w-3" />
+      </div>
+      <div className="max-w-[85%] rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 dark:border-amber-800 dark:bg-amber-950/20 max-md:px-3">
+        <p className="mb-2 text-xs font-medium text-amber-700 dark:text-amber-400 max-md:text-[10px]">
+          {needsLlmValidationReview && displayMissingFields.length === 0
+            ? '파라미터 값 검토가 필요합니다'
+            : '파라미터 검토가 필요합니다'}
+        </p>
+        {displayMissingFields.length > 0 && (
+          <p className="text-xs text-amber-800 dark:text-amber-300 max-md:text-[10px]">
+            누락된 파라미터: {displayMissingFields.join(', ')}
+          </p>
+        )}
+        <p className="mt-2 text-[10px] text-amber-500 dark:text-amber-600 max-md:text-[9px]">
+          {needsLlmValidationReview && displayMissingFields.length === 0
+            ? '필수 항목은 채워졌습니다. 숫자 범위와 파라미터 조합이 물리적으로 타당한지 확인해주세요.'
+            : '파라미터 패널에서 값을 직접 입력하거나 기본값을 적용해주세요.'}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function WorkflowErrorNotice({
+  error,
+  errorDetails,
+}: Pick<ChatWorkflowView, 'error' | 'errorDetails'>) {
+  if (errorDetails) {
+    return (
+      <div className="flex gap-3 justify-start max-md:gap-2">
+        <div className="h-7 w-7 rounded-full bg-destructive/10 flex items-center justify-center flex-shrink-0 max-md:h-6 max-md:w-6">
+          <AlertCircle className="h-3.5 w-3.5 text-destructive max-md:h-3 max-md:w-3" />
+        </div>
+        <div className="max-w-[92%] flex-1">
+          <ApiErrorNotice error={errorDetails} showDetails compact />
+        </div>
+      </div>
+    );
+  }
+
+  if (!error) return null;
+
+  return (
+    <div className="flex gap-3 justify-start max-md:gap-2">
+      <div className="h-7 w-7 rounded-full bg-destructive/10 flex items-center justify-center flex-shrink-0 max-md:h-6 max-md:w-6">
+        <AlertCircle className="h-3.5 w-3.5 text-destructive max-md:h-3 max-md:w-3" />
+      </div>
+      <div className="max-w-[92%] flex-1">
+        <ApiErrorNotice error={toDisplayError(error)} compact />
+      </div>
+    </div>
+  );
+}
+
+function StartSimulationNotice({
+  canStartSimulation,
+  isLoading,
+  isEditing,
+  onStartSimulation,
+}: Pick<ChatPanelProps, 'canStartSimulation' | 'isLoading' | 'isEditing' | 'onStartSimulation'>) {
+  if (!canStartSimulation) return null;
+
+  return (
+    <div className="flex gap-3 justify-start max-md:gap-2">
+      <div className="h-7 w-7 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0 max-md:h-6 max-md:w-6">
+        <Play className="h-3.5 w-3.5 text-primary max-md:h-3 max-md:w-3" />
+      </div>
+      <div className="max-w-[85%] rounded-lg border border-primary/20 bg-primary/5 px-4 py-2.5 max-md:px-3">
+        <p className="mb-2 text-xs font-medium text-primary max-md:text-[10px]">
+          시뮬레이션 시작 대기 중
+        </p>
+        <p className="mb-2 text-xs text-muted-foreground max-md:text-[10px]">
+          파라미터 검토가 끝나면 아래 버튼으로 실행을 시작하세요.
+        </p>
+        <Button
+          size="sm"
+          className="h-8 text-xs"
+          disabled={isLoading || isEditing}
+          onClick={() => void onStartSimulation()}
+        >
+          <Play className="h-3 w-3 mr-1.5" />
+          시뮬레이션 시작
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function ReadyNotice({ stage }: Pick<ChatWorkflowView, 'stage'>) {
+  if (stage !== 'ready') return null;
+
+  return (
+    <div className="flex gap-3 justify-start max-md:gap-2">
+      <div className="h-7 w-7 rounded-full bg-green-500/10 flex items-center justify-center flex-shrink-0 max-md:h-6 max-md:w-6">
+        <CheckCircle2 className="h-3.5 w-3.5 text-green-500 max-md:h-3 max-md:w-3" />
+      </div>
+      <div className="max-w-[85%] rounded-lg border border-green-200 bg-green-50 px-4 py-2 dark:border-green-800 dark:bg-green-950/20 max-md:px-3">
+        <p className="mb-1 text-xs font-medium text-green-700 dark:text-green-400 max-md:text-[10px]">시뮬레이션 완료!</p>
+        <p className="text-xs text-muted-foreground max-md:text-[10px]">
+          위의 3D 뷰어에서 결과를 확인하세요. 필드, 컬러맵, 타임스텝을 변경할 수 있습니다.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function ChatActionToolbar({
+  canStopJob,
+  isStopJobDisabled,
+  stopJobButtonTitle,
+  stopJobButtonLabel,
+  isCancelJobPending,
+  onStopWorkflow,
+  canShowOpenViz,
+  canOpenViz,
+  openVizButtonTitle,
+  isBackendActionPending,
+  isOpenVizPending,
+  onOpenLatestResultVisualization,
+  canCloseViz,
+  isCloseVizPending,
+  onCloseCurrentVisualization,
+}: Pick<
+  ChatPanelProps,
+  | 'canStopJob'
+  | 'isStopJobDisabled'
+  | 'stopJobButtonTitle'
+  | 'stopJobButtonLabel'
+  | 'isCancelJobPending'
+  | 'onStopWorkflow'
+  | 'canShowOpenViz'
+  | 'canOpenViz'
+  | 'openVizButtonTitle'
+  | 'isBackendActionPending'
+  | 'isOpenVizPending'
+  | 'onOpenLatestResultVisualization'
+  | 'canCloseViz'
+  | 'isCloseVizPending'
+  | 'onCloseCurrentVisualization'
+>) {
+  if (!canStopJob && !canShowOpenViz && !canCloseViz) return null;
+
+  return (
+    <div className="flex flex-wrap gap-1.5 mb-2">
+      {canStopJob && (
+        <Button
+          onClick={() => void onStopWorkflow()}
+          variant="destructive"
+          size="sm"
+          className="h-8 text-xs max-md:text-[11px]"
+          disabled={isStopJobDisabled}
+          title={stopJobButtonTitle}
+        >
+          {isCancelJobPending ? (
+            <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
+          ) : (
+            <StopCircle className="h-3.5 w-3.5 mr-1" />
+          )}
+          {stopJobButtonLabel}
+        </Button>
+      )}
+      {canShowOpenViz && (
+        <Button
+          onClick={() => void onOpenLatestResultVisualization()}
+          disabled={isBackendActionPending || !canOpenViz}
+          variant={canOpenViz ? 'default' : 'secondary'}
+          size="sm"
+          title={isBackendActionPending ? '요청 처리 중' : openVizButtonTitle}
+          className={`h-8 text-xs max-md:text-[11px] ${canOpenViz && !isBackendActionPending ? '' : 'cursor-not-allowed opacity-60'}`}
+        >
+          {isOpenVizPending ? (
+            <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
+          ) : canOpenViz ? (
+            <Eye className="h-3.5 w-3.5 mr-1" />
+          ) : (
+            <EyeOff className="h-3.5 w-3.5 mr-1" />
+          )}
+          시각화 열기
+        </Button>
+      )}
+      {canCloseViz && (
+        <Button
+          onClick={() => void onCloseCurrentVisualization()}
+          variant="outline"
+          size="sm"
+          className="h-8 text-xs max-md:text-[11px]"
+          disabled={isBackendActionPending}
+          title={isBackendActionPending ? '요청 처리 중' : '시각화 종료'}
+        >
+          {isCloseVizPending ? (
+            <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
+          ) : (
+            <EyeOff className="h-3.5 w-3.5 mr-1" />
+          )}
+          시각화 종료
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function ChatInput({
+  input,
+  isLoading,
+  onInputChange,
+  onSendMessage,
+}: Pick<ChatPanelProps, 'input' | 'isLoading' | 'onInputChange' | 'onSendMessage'>) {
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (textareaRef.current) {
+      resizeChatTextarea(textareaRef.current);
+    }
+  }, [input]);
+
+  return (
+    <div className="flex gap-2 items-end">
+      <Textarea
+        ref={textareaRef}
+        rows={1}
+        value={input}
+        onChange={(event) => onInputChange(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            void onSendMessage();
+          }
+        }}
+        placeholder="시뮬레이션할 합금과 조건을 입력하세요 (예: Al-Si 7% 합금 등축정 응고)"
+        className="h-[45px] min-h-[45px] resize-none overflow-hidden text-sm [@media(pointer:coarse)]:text-xs"
+        disabled={isLoading}
+      />
+      <Button
+        onClick={() => void onSendMessage()}
+        disabled={!input.trim() || isLoading}
+        size={null}
+        className="h-[45px] w-[45px] flex-shrink-0 p-0 [&_svg]:h-5 [&_svg]:w-5 [@media(pointer:coarse)]:h-[80px] [@media(pointer:coarse)]:w-[80px] [@media(pointer:coarse)]:[&_svg]:h-6 [@media(pointer:coarse)]:[&_svg]:w-6"
+        title="메시지 전송"
+      >
+        {isLoading
+          ? <Loader2 className="animate-spin" />
+          : <Send />}
+      </Button>
+    </div>
+  );
+}
+
+export function ChatPanel({
+  className,
+  messages,
+  isWorkflowActive,
+  displayNickname,
+  examplePrompts,
+  isLoading,
+  isAwaitingAssistantResponse,
+  workflow,
+  displayMissingFields,
+  needsLlmValidationReview,
+  globalError,
+  input,
+  onInputChange,
+  isSessionPopoverOpen,
+  onSessionPopoverOpenChange,
+  sessionListRefreshKey,
+  isBackendActionPending,
+  onSelectSession,
+  onNewSession,
+  onDeletedSession,
+  onRenamedSession,
+  onSendMessage,
+  canStartSimulation,
+  isEditing,
+  onStartSimulation,
+  canStopJob,
+  isStopJobDisabled,
+  stopJobButtonTitle,
+  stopJobButtonLabel,
+  isCancelJobPending,
+  onStopWorkflow,
+  canShowOpenViz,
+  canOpenViz,
+  openVizButtonTitle,
+  isOpenVizPending,
+  onOpenLatestResultVisualization,
+  canCloseViz,
+  isCloseVizPending,
+  onCloseCurrentVisualization,
+}: ChatPanelProps) {
+  const chatScrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    scrollScrollAreaToBottom(chatScrollRef.current);
+  }, [messages, isAwaitingAssistantResponse, workflow.events, workflow.stage]);
+
+  return (
+    <Card className={`flex min-h-0 flex-col overflow-hidden ${className}`}>
+      <ChatPanelHeader
+        currentSessionId={workflow.chatSessionId}
+        isSessionPopoverOpen={isSessionPopoverOpen}
+        onSessionPopoverOpenChange={onSessionPopoverOpenChange}
+        onSelectSession={onSelectSession}
+        onNewSession={onNewSession}
+        onDeletedSession={onDeletedSession}
+        onRenamedSession={onRenamedSession}
+        isBackendActionPending={isBackendActionPending}
+        sessionListRefreshKey={sessionListRefreshKey}
+      />
+
+      <CardContent className="flex min-h-0 flex-1 flex-col p-0">
+        <ScrollArea ref={chatScrollRef} className="min-h-0 flex-1 p-4 max-md:p-3">
+          {messages.length === 0 && !isWorkflowActive ? (
+            <EmptyChatState
+              displayNickname={displayNickname}
+              examplePrompts={examplePrompts}
+              isLoading={isLoading}
+              onSendMessage={onSendMessage}
+            />
+          ) : (
+            <div className="space-y-3 max-md:space-y-2">
+              <ChatMessages messages={messages} />
+              {isAwaitingAssistantResponse && <AssistantPendingMessage />}
+              <JobEventLog
+                events={workflow.events}
+                currentStep={workflow.currentStep}
+                isLoading={isLoading}
+              />
+              <MissingFieldsNotice
+                missingFields={workflow.missingFields}
+                stage={workflow.stage}
+                displayMissingFields={displayMissingFields}
+                needsLlmValidationReview={needsLlmValidationReview}
+              />
+              <WorkflowErrorNotice
+                error={workflow.error}
+                errorDetails={workflow.errorDetails}
+              />
+              <StartSimulationNotice
+                canStartSimulation={canStartSimulation}
+                isLoading={isLoading}
+                isEditing={isEditing}
+                onStartSimulation={onStartSimulation}
+              />
+              <ReadyNotice stage={workflow.stage} />
+            </div>
+          )}
+        </ScrollArea>
+
+        {globalError && !workflow.error && (
+          <div className="px-4 pb-2">
+            <ApiErrorNotice error={globalError} compact />
+          </div>
+        )}
+
+        <div className="border-t px-3 pb-1 pt-3 max-md:px-2 max-md:pt-2">
+          <ChatActionToolbar
+            canStopJob={canStopJob}
+            isStopJobDisabled={isStopJobDisabled}
+            stopJobButtonTitle={stopJobButtonTitle}
+            stopJobButtonLabel={stopJobButtonLabel}
+            isCancelJobPending={isCancelJobPending}
+            onStopWorkflow={onStopWorkflow}
+            canShowOpenViz={canShowOpenViz}
+            canOpenViz={canOpenViz}
+            openVizButtonTitle={openVizButtonTitle}
+            isBackendActionPending={isBackendActionPending}
+            isOpenVizPending={isOpenVizPending}
+            onOpenLatestResultVisualization={onOpenLatestResultVisualization}
+            canCloseViz={canCloseViz}
+            isCloseVizPending={isCloseVizPending}
+            onCloseCurrentVisualization={onCloseCurrentVisualization}
+          />
+          <ChatInput
+            input={input}
+            isLoading={isLoading}
+            onInputChange={onInputChange}
+            onSendMessage={onSendMessage}
+          />
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
