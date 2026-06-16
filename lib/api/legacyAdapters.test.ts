@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { LegacyAiChatError, askLegacySimulationAssistant } from './legacyAiChat';
+import {
+  LEGACY_AI_CHAT_TIMEOUT_MS,
+  LegacyAiChatError,
+  askLegacySimulationAssistant,
+} from './legacyAiChat';
 
 function fetchMock() {
   return vi.mocked(global.fetch);
@@ -68,7 +72,26 @@ describe('legacy AI chat adapter', () => {
     expect(fetchMock()).toHaveBeenCalledWith('/api/chat', expect.objectContaining({
       method: 'POST',
       body: JSON.stringify({ message: 'simulate grain shrinkage' }),
+      signal: expect.any(AbortSignal),
     }));
+  });
+
+  it('aborts legacy AI chat requests after the 10 minute LLM timeout', async () => {
+    vi.useFakeTimers();
+    try {
+      fetchMock().mockImplementation((_url, init) => new Promise((_resolve, reject) => {
+        const signal = (init as RequestInit).signal as AbortSignal;
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      }));
+
+      const request = askLegacySimulationAssistant('simulate grain shrinkage');
+      const expectation = expect(request).rejects.toMatchObject({ name: 'TimeoutError' });
+      await vi.advanceTimersByTimeAsync(LEGACY_AI_CHAT_TIMEOUT_MS);
+
+      await expectation;
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('throws normalized errors from the serverless chat envelope', async () => {

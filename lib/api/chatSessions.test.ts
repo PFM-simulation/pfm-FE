@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { apiRequest } from '../apiClient';
 import {
+  LLM_MESSAGE_REQUEST_TIMEOUT_MS,
   createChatSession,
   deleteChatSession,
   getChatSession,
@@ -68,6 +69,27 @@ describe('chatSessions API', () => {
     expect(apiRequest).toHaveBeenCalledWith('/api/v1/chat-sessions/session%201/messages', {
       method: 'POST',
       body: JSON.stringify({ content: 'hello' }),
+      timeoutMs: LLM_MESSAGE_REQUEST_TIMEOUT_MS,
+    });
+  });
+
+  it('allows the LLM message timeout to be overridden by callers that own cancellation', async () => {
+    vi.mocked(apiRequest).mockResolvedValue({
+      assistantMessage: null,
+      simulationDraft: null,
+    });
+
+    const controller = new AbortController();
+    await sendChatSessionMessage('session 1', { content: 'hello' }, {
+      signal: controller.signal,
+      timeoutMs: 1_000,
+    });
+
+    expect(apiRequest).toHaveBeenCalledWith('/api/v1/chat-sessions/session%201/messages', {
+      method: 'POST',
+      body: JSON.stringify({ content: 'hello' }),
+      signal: controller.signal,
+      timeoutMs: 1_000,
     });
   });
 

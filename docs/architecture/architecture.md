@@ -27,7 +27,7 @@ cmsl 웹사이트의 pfm simulation page의 프론트엔드
 - 인증 흐름:
 - API 흐름: UI client component는 backend endpoint 문자열을 직접 조립하지 않고 `lib/api/*` 리소스 helper를 호출한다. JSON 요청은 `lib/apiClient.ts`의 `apiRequest`, binary 다운로드와 WebSocket URL/keepalive 보조 처리는 `lib/api/http.ts`를 경유한다.
 - 저장 흐름:
-- 외부 연동 흐름: `lib/apiClient.ts`는 PFM backend base URL, 인증 header, access token refresh, JSON error normalization을 담당한다. `lib/api/chatSessions.ts`, `simulations.ts`, `jobs.ts`, `results.ts`, `visualizations.ts`, `admin.ts`는 각 backend contract에 맞는 DTO와 호출 함수만 제공한다.
+- 외부 연동 흐름: `lib/apiClient.ts`는 PFM backend base URL, 인증 header, access token refresh, JSON error normalization을 담당한다. `lib/api/chatSessions.ts`, `simulations.ts`, `jobs.ts`, `results.ts`, `visualizations.ts`, `admin.ts`는 각 backend contract에 맞는 DTO와 호출 함수만 제공한다. LLM 응답 생성을 포함하는 chat message 요청은 backend 처리 시간을 고려해 helper 경계에서 10분 transport timeout을 적용한다.
 - job monitoring 흐름: `Simulation2Page`는 job monitor WebSocket과 polling fallback을 orchestration하지만, URL 생성과 DTO는 `lib/api/jobs.ts`에 둔다. 자동 job detail/list 조회는 Lab sync 비용을 피하기 위해 `sync=false`를 명시한다. 현재 실행 중인 job의 event polling은 사용자 실시간 상태 표시를 위해 `sync=true`로 호출하고, WebSocket message는 상태 변경 힌트로만 처리한다.
 - result/visualization 흐름: result 목록/상세/field/file/download API는 `lib/api/results.ts`, visualization 생성/조회/수정/삭제/screenshot/WS URL은 `lib/api/visualizations.ts`를 경유한다. 결과 선택은 `ResultExplorerPanel`의 상세 탐색 상태만 바꾸며, 새 visualization 생성은 사용자의 명시 액션에서만 수행한다.
 

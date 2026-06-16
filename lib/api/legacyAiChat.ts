@@ -27,6 +27,8 @@ export class LegacyAiChatError extends Error {
   }
 }
 
+export const LEGACY_AI_CHAT_TIMEOUT_MS = 10 * 60 * 1000;
+
 const INVALID_JSON_PAYLOAD = Symbol('invalid-json-payload');
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -111,11 +113,17 @@ function normalizeLegacyAiChatResponse(payload: unknown): LegacyAiChatResponse {
 export async function askLegacySimulationAssistant(
   message: string,
 ): Promise<LegacyAiChatResponse> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => {
+    controller.abort(new DOMException('Legacy AI chat request timed out', 'TimeoutError'));
+  }, LEGACY_AI_CHAT_TIMEOUT_MS);
+
   const res = await fetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ message }),
-  });
+    signal: controller.signal,
+  }).finally(() => clearTimeout(timeout));
 
   const payload = await readJsonPayload(res);
 
