@@ -5,7 +5,7 @@
 ## 상태 종류
 | State | Owner | Source of Truth | Persisted | Notes |
 | --- | --- | --- | --- | --- |
-| `workflow.jobStatus` | `components/pages/Simulation2Page.tsx` | `GET /api/v1/jobs/{jobId}` cache-only response, submit/cancel response, WS status hint | No | UI-local workflow state. WS message는 hint이며 확정 source는 `getJob(jobId, { sync: false })`이다. |
+| `workflow.jobStatus` | `components/pages/Simulation2Page.tsx` | `GET /api/v1/jobs/{jobId}/events?sync=true` 후 `GET /api/v1/jobs/{jobId}?sync=false` cache-only response, submit/cancel response, WS status hint | No | UI-local workflow state. WS message는 hint이며, 실행 중 job은 event sync로 backend cache를 갱신한 뒤 `getJob(jobId, { sync: false })`를 확정 source로 읽는다. |
 | job monitor connection | `Simulation2Page` refs | Browser WebSocket lifecycle | No | job monitor WS와 visualization WS는 별도 ref/lifecycle로 관리한다. WS 실패 시 polling fallback으로 전환한다. |
 | job/result list state | `components/simulation/JobResultListCard.tsx` | `listSimulationJobs(simulationId, { sync: false })`, `listSimulationResults(simulationId)` | No | 사용자 자동 목록 조회는 Lab sync 비용을 피하기 위해 cache-only job query를 사용한다. |
 | selected result state | `Simulation2Page` local state | 사용자가 `JobResultListCard`의 result row를 선택한 값 | No | result row 선택은 `selectedResultSummary`만 갱신하며 visualization 생성 API를 호출하지 않는다. |
@@ -34,8 +34,8 @@
 | `draft` | `draft` | simulation patch 또는 job submit `VALIDATION_ERROR` | backend 422 details | `workflow.errorDetails`를 저장하고 파라미터 패널/editing context를 유지한다. invalid field는 입력 border와 details panel에 표시된다. |
 | `submitted` / `pending` / `running` | `cancelled` | `cancelJob(jobId)` 성공 | `isCancellableJobStatus` | local workflow를 즉시 cancelled로 반영하고 job/result/simulation list refresh |
 | `submitted` / `pending` / `running` | current job state 유지 | `cancelJob(jobId)` 실패 | backend error envelope | local workflow를 거짓 cancelled로 바꾸지 않고 `workflow.errorDetails`를 표시하며 polling/WS를 유지한다. |
-| `submitted` / `pending` / `running` | `completed` / `failed` / `cancelled` | `getJob(jobId, { sync: false })` terminal 응답 | `isTerminalJobStatus` | polling/WS 정리, result availability 확인 |
-| job monitor WS active | polling fallback active | WS close/error 또는 reconnect 실패 | active job status | `getJob`/`listJobEvents`는 `{ sync: false }`로 호출 |
+| `submitted` / `pending` / `running` | `completed` / `failed` / `cancelled` | `listJobEvents(jobId, { sync: true })` 후 `getJob(jobId, { sync: false })` terminal 응답 | `isTerminalJobStatus` | polling/WS 정리, result availability 확인 |
+| job monitor WS active | polling fallback active | WS close/error 또는 reconnect 실패 | active job status | `listJobEvents`는 `{ sync: true }`, `getJob`은 `{ sync: false }`로 호출 |
 | result row selected | selected result summary changed | 사용자 result row click | result id exists | 상세/요약 선택 상태만 갱신. visualization 생성 없음 |
 | selected result summary changed | result detail loaded | `ResultExplorerPanel` mounted with result id | result id exists | `getResult(resultId)`로 상세/기본 파일/excerpt/field 후보를 표시한다. |
 | result detail loaded | field catalog loaded | 사용자 `필드 카탈로그` 클릭 | selected result id exists | `listResultFields(resultId)`를 1회 호출하고 field 요약을 표시한다. |

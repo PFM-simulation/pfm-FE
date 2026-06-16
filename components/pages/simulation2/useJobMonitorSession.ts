@@ -61,6 +61,9 @@ interface UseJobMonitorSessionResult {
   isCurrentJobMonitorToken: (token?: JobMonitorToken | null) => boolean;
 }
 
+const JOB_DETAIL_CACHE_ONLY_SYNC = { sync: false } as const;
+const JOB_EVENTS_REALTIME_SYNC = { sync: true } as const;
+
 export function useJobMonitorSession({
   jobStatus,
   statusLabels,
@@ -136,7 +139,7 @@ export function useJobMonitorSession({
     if (!isCurrentJobMonitorToken(token)) return null;
 
     try {
-      const data = await getJob(jobId, { sync: false }, { timeoutMs: JOB_POLL_REQUEST_TIMEOUT_MS });
+      const data = await getJob(jobId, JOB_DETAIL_CACHE_ONLY_SYNC, { timeoutMs: JOB_POLL_REQUEST_TIMEOUT_MS });
       if (!isCurrentJobMonitorToken(token)) return null;
 
       jobPollingFailureCountRef.current = 0;
@@ -189,7 +192,7 @@ export function useJobMonitorSession({
     if (!isCurrentJobMonitorToken(token)) return;
 
     try {
-      const data = await listJobEvents(jobId, { sync: false }, { timeoutMs: JOB_POLL_REQUEST_TIMEOUT_MS });
+      const data = await listJobEvents(jobId, JOB_EVENTS_REALTIME_SYNC, { timeoutMs: JOB_POLL_REQUEST_TIMEOUT_MS });
       if (!isCurrentJobMonitorToken(token)) return;
       setWorkflow(prev => (
         isCurrentJobMonitorToken(token)
@@ -215,11 +218,11 @@ export function useJobMonitorSession({
           return;
         }
 
+        await fetchJobEvents(jobId, token);
+        if (!isCurrentJobMonitorToken(token)) return;
         const status = await pollJobStatus(jobId, token);
         if (!isCurrentJobMonitorToken(token)) return;
         if (status === null) return;
-        await fetchJobEvents(jobId, token);
-        if (!isCurrentJobMonitorToken(token)) return;
         const resultId = await checkVisualizationAvailability(simulationId, { markChecking: false });
         if (!isCurrentJobMonitorToken(token)) return;
 
@@ -253,11 +256,11 @@ export function useJobMonitorSession({
   const refreshJobMonitorSnapshot = useCallback(async (jobId: string, simulationId: string, token?: JobMonitorToken | null) => {
     if (!isCurrentJobMonitorToken(token)) return null;
 
+    await fetchJobEvents(jobId, token);
+    if (!isCurrentJobMonitorToken(token)) return null;
     const status = await pollJobStatus(jobId, token);
     if (!isCurrentJobMonitorToken(token)) return null;
     if (status === null) return null;
-    await fetchJobEvents(jobId, token);
-    if (!isCurrentJobMonitorToken(token)) return null;
     const resultId = await checkVisualizationAvailability(simulationId, { markChecking: false });
     if (!isCurrentJobMonitorToken(token)) return null;
 
