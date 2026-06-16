@@ -68,7 +68,7 @@ Request Path:
 - 없음
 
 Request Query:
-- 없음
+- `sync` (`boolean`, optional, default `true`): `true` 이면 응답 전 랩서버 HTTP 상태 상세를 조회해 실행 상태와 MPI 자원 캐시를 갱신한다. `false` 이면 외부 호출 없이 DB 캐시만 반환한다.
 
 Request Body:
 - `name` (`string`, required, 2~100자): 신청자 이름
@@ -157,7 +157,8 @@ Error:
 Request Path:
 - 없음
 
-- 없음
+Request Query:
+- `sync` (`boolean`, optional, default `true`): `true` 이면 응답 전 랩서버 HTTP 상태 상세를 조회해 상태 변경 이벤트를 생성할 수 있다. `false` 이면 동기화 없이 기존 이벤트만 반환한다.
 
 Request Body:
 - `userId` (`string`, required, 4~50자): 로그인 아이디
@@ -803,18 +804,19 @@ Response Fields:
 - `simulationDraft.draftUpdateFailureReason`: 초안 반영이 차단된 경우의 사유. 예: `missing_current_param`, `empty_current_param`, `simulation_not_editable`
 
 현재 구현 규칙:
-- 먼저 사용자 메시지를 저장한다.
+- 같은 세션에 LLM 응답 처리 중인 사용자 메시지가 있으면 새 LLM 요청을 시작하지 않고 `409 CONFLICT` 를 반환한다. 단, 처리 중 상태가 10분 이상 지속된 메시지는 실패 상태로 정리하고 다음 요청을 허용한다.
+- 먼저 사용자 메시지를 저장한 뒤 LLM 응답 생성을 시도한다. assistant 응답 본문이 비어 있거나 응답 저장에 실패한 메시지는 이후 LLM 대화 이력에서 제외한다.
 - 세션에 연결된 시뮬레이션이 없으면 세션 제목 기준 `draft` 시뮬레이션을 생성한다.
 - 연결된 시뮬레이션의 현재 파라미터와 최신 사용자 메시지를 LLM proxy `/llm-api/v1/check-param` 으로 전달한다. API 서버는 pfm-llm-worker 를 직접 호출하지 않는다.
-- 최신 사용자 메시지는 `msg`, 대화 세션은 `sessionId` 로 전달하고, `conversationHistory` 에는 최신 사용자 메시지를 제외한 과거 USER/ASSISTANT 메시지만 최근 5턴(최대 10개)까지 시간순으로 전달한다.
+- 최신 사용자 메시지는 `msg`, 대화 세션은 `sessionId` 로 전달하고, `conversationHistory` 에는 최신 사용자 메시지를 제외한 과거 USER/ASSISTANT 메시지 중 `completed` 상태만 최근 5턴(최대 10개)까지 시간순으로 전달한다.
 - 세션에 레거시 `DUPLICATE_CONFIRMATION` pending action 이 있으면 저장된 원본 JSON 을 다음 proxy 요청 body 의 `duplicatePendingState` 필드로 첨부할 수 있다. 최신 worker public 응답은 새 duplicate pending state 를 반환하지 않는다.
 - LLM proxy/worker 최신 public 응답은 `canRun`, `parameter`, `missingFields`, `llmResponse` 네 필드로 고정된다.
-- `llmResponse` 는 assistant 메시지 본문으로 저장한다. 레거시 응답 호환을 위해 `llm_msg` 도 읽을 수 있지만 신규 계약에서는 사용하지 않는다.
+- `llmResponse` 는 assistant 메시지 본문으로 저장한다. 신규 외부 응답에서는 `llm_msg`, `message`, `response` 같은 제거된 메시지 필드를 읽지 않는다.
 - `parameter` 는 시뮬레이션 parameter cache 저장 대상이다. `parameter` 가 `null` 이거나 빈 객체이면 초안을 덮어쓰지 않는다.
 - `canRun` 은 시뮬레이션 실행 가능 상태 cache 저장 대상이다. `parameter` 가 저장되면 `canRun=true` 인 경우 `ready`, `false` 인 경우 `draft` 상태로 보정한다.
 - `missingFields` 는 worker validator 보조 정보다. API 서버는 응답 로그와 내부 판단 보조 정보로 보존할 수 있으며, 영구 저장은 필수가 아니다.
 - `parameter` payload 가 worker `SimulationParameter` flat shape(`alloy`, `dimension`, `gridSize`, `mpiPartition`, `coolingRate`, `temperatureRange`, `interfaceWidth`, `nucleationInterval`, `phases`)이면 API 서버는 저장 전에 기존 nested canonical shape 로 정규화한다. 매핑은 `alloy -> alloy_system/composition.solvent`, `dimension -> dimension`, `gridSize -> domain.grid`, `mpiPartition -> domain.mpi`, `coolingRate -> process.cooling_rate`, `temperatureRange.initial -> thermodynamics.temp_max`, `temperatureRange.final -> thermodynamics.temp_min`, `interfaceWidth -> phase_field.interface_width`, `nucleationInterval -> nucleation.check_period`, `phases -> phases` 이다. 기존 nested payload 값은 제거하거나 덮어쓰지 않는다.
-- 최신 worker 응답에서는 `task_type`, `validation_status`, `backend_action`, `duplicate_pending_state` 를 public JSON 으로 받지 않는다. 레거시 응답이 들어온 경우에만 기존 호환 로직이 metadata 를 해석한다.
+- 최신 worker 응답에서는 `task_type`, `validation_status`, `backend_action`, `duplicate_pending_state` 를 public JSON 으로 받지 않는다. API 서버는 신규 LLM proxy 응답에서 제거된 metadata 를 해석하거나 새 pending action 으로 복원하지 않는다.
 - LLM proxy 호출 실패 시에는 로컬 검증 메시지와 로컬 `missingFields` 를 보조 응답으로 만들며 초안 갱신은 수행하지 않는다.
 
 Status Code:
@@ -822,12 +824,14 @@ Status Code:
 - `401`: 인증 실패
 - `403`: 접근 권한 없음
 - `404`: 세션 없음
+- `409`: 같은 세션의 이전 사용자 메시지가 아직 LLM 응답 처리 중임
 - `422`: 요청 본문 형식 오류
 
 Error:
 - `UNAUTHORIZED`: 인증 실패
 - `FORBIDDEN`: 접근 권한 없음
 - `NOT_FOUND`: 세션 없음
+- `CONFLICT`: 이전 사용자 메시지의 LLM 응답 처리가 아직 진행 중임
 
 ## POST /api/v1/simulations
 
@@ -1366,10 +1370,11 @@ Response Fields:
 - `items[].finishedAt`: 종료 시각, 없으면 `null`
 
 현재 구현 규칙:
-- `sync=true` 이면 시뮬레이션에 연결된 각 `labJobId` 기준으로 랩서버 HTTP 상태 상세(Gateway `GET /api/v1/users/{userUuid}/simulations/{labJobId}`)를 조회해 실행 상태와 MPI 자원 정보를 동기화한다.
+- `sync=true` 이면 시뮬레이션에 연결된 각 `labJobId` 기준으로 랩서버 HTTP 상태 상세(Gateway `GET /api/v1/users/{userUuid}/simulations/{labJobId}`)를 조회해 실행 상태와 MPI 자원 정보를 동기화한다. 랩서버 응답이 `response`/`data` 로 감싸진 경우 상위 `status` 보다 내부 `state` 를 실제 실행 상태로 우선한다.
 - `sync=false` 이면 랩서버를 호출하지 않고 `simulation_jobs` 캐시만 반환한다.
 - 직전 랩서버 상태 상세 동기화에서 `502`, `503`, `504`, `530` 같은 일시 업스트림 실패가 발생한 `jobId` 는 짧은 메모리 쿨다운 동안 재동기화를 건너뛰고 DB 캐시를 반환할 수 있다.
-- 결과 메타데이터(output summary/fields/log/basic) 동기화는 비싼 작업이므로 본 엔드포인트에서는 수행하지 않으며, 결과 도메인 엔드포인트(`GET /simulations/{id}/results` 등)에서만 발생한다.
+- 결과 메타데이터(output summary/fields/log/basic) 동기화는 비싼 작업이므로 본 엔드포인트에서는 수행하지 않으며, 결과 도메인 엔드포인트(`GET /simulations/{id}/results` 등)에서만 발생한다. 결과 도메인 동기화도 이미 가져온 랩서버 status 가 `running`/`pending` 이면 active job 과 부모 시뮬레이션 상태를 함께 보정한다.
+- 부모 시뮬레이션 상태는 최신 실행 작업만 대표한다. 과거 job 동기화는 해당 job 캐시만 갱신하고 최신 실행에서 결정된 시뮬레이션 상태를 덮어쓰지 않는다.
 - 응답 정렬은 `submittedAt DESC`, `createdAt DESC` 이다.
 
 Status Code:
@@ -1433,11 +1438,12 @@ Response Fields:
 - `errorMessage`: 실패 메시지, 없으면 `null`
 
 현재 구현 규칙:
-- `sync=true` 이면 대상 `labJobId` 기준으로 랩서버 HTTP 상태 상세(Gateway `GET /api/v1/users/{userUuid}/simulations/{labJobId}`)를 조회해 실행 상태와 MPI 자원 정보를 동기화한다.
+- `sync=true` 이면 대상 `labJobId` 기준으로 랩서버 HTTP 상태 상세(Gateway `GET /api/v1/users/{userUuid}/simulations/{labJobId}`)를 조회해 실행 상태와 MPI 자원 정보를 동기화한다. 랩서버 응답이 `response`/`data` 로 감싸진 경우 상위 `status` 보다 내부 `state` 를 실제 실행 상태로 우선한다.
 - `sync=false` 이면 랩서버를 호출하지 않고 `simulation_jobs` 캐시만 반환한다.
 - 직전 랩서버 상태 상세 동기화에서 `502`, `503`, `504`, `530` 같은 일시 업스트림 실패가 발생한 `jobId` 는 짧은 메모리 쿨다운 동안 재동기화를 건너뛰고 DB 캐시를 반환할 수 있다.
 - 결과 메타데이터(output summary/fields/log/basic) 동기화는 본 엔드포인트에서 수행하지 않는다. 결과는 사용자가 결과 도메인 엔드포인트(`GET /results/{resultId}` 등)를 조회할 때 동기화된다.
 - `resultId` 는 응답 시점에 `simulation_results` 테이블에서 `job_id` 로 조회한 값이다. 결과 레코드가 아직 만들어지지 않았으면 `null` 이며, 이 경우 클라이언트는 `GET /api/v1/simulations/{simulationId}/results` 또는 `GET /api/v1/results/{resultId}` 호출로 결과 생성을 트리거하고 후속 폴링으로 기다린다.
+- 부모 시뮬레이션 상태는 최신 실행 작업만 대표한다. 과거 job 상세 동기화는 해당 job 캐시만 갱신하고 최신 실행에서 결정된 시뮬레이션 상태를 덮어쓰지 않는다.
 
 Status Code:
 - `200`: 조회 성공
@@ -1464,7 +1470,7 @@ Request Query:
 Request Body:
 - 없음
 
-Response `200 OK`:
+Response `200 OK` - 종료 완료:
 
 ```json
 {
@@ -1474,19 +1480,31 @@ Response `200 OK`:
 }
 ```
 
+Response `200 OK` - 종료 확인 대기:
+
+```json
+{
+  "jobId": "job-uuid",
+  "status": "stop_pending",
+  "cancelledAt": null
+}
+```
+
 Response Fields:
 - `jobId`: 실행 작업 UUID
-- `status`: 취소 후 상태
-- `cancelledAt`: 취소 시각
+- `status`: 취소 후 상태. 값은 `cancelled` 또는 `stop_pending`
+- `cancelledAt`: 취소 완료 시각. Lab Server 가 `stop_pending`/`stopping` 을 반환하면 아직 종료 확정 전이므로 `null`
 
 현재 구현 규칙:
 - `completed`, `failed`, `cancelled` 상태는 취소할 수 없다.
 - `labJobId` 가 없으면 취소를 시도하지 않는다.
-- 랩 Gateway 또는 PFM Service로 취소 요청을 보낸다.
+- 랩 Gateway의 `POST /api/v1/users/{userUuid}/simulations/{labJobId}/stop` 경로로 취소 요청을 보낸다.
 - 취소 요청도 실행 제출과 동일한 브라우저 헤더, Cloudflare Access 헤더 구성을 사용한다.
-- 취소가 성공하면 lab 결과 메타데이터를 1회 동기화한다. 취소는 사용자 적극 행동이라 폴링 경로가 아니므로 호출당 1회 sync 비용은 허용한다. 부분 결과(부분 timestep 출력, 로그, BASIC.DAT 등)가 lab 에 이미 존재하는 경우를 정확히 감지하기 위함이다.
+- Lab Server 가 `status=cancelled`, `state=stopped` 계열의 종료 완료 응답을 반환하면 로컬 실행 작업을 `CANCELLED` 로 저장하고 `JOB_CANCELLED` 이벤트를 기록한다.
+- 종료 완료 취소가 성공하면 lab 결과 메타데이터를 1회 동기화한다. 취소는 사용자 적극 행동이라 폴링 경로가 아니므로 호출당 1회 sync 비용은 허용한다. 부분 결과(부분 timestep 출력, 로그, BASIC.DAT 등)가 lab 에 이미 존재하는 경우를 정확히 감지하기 위함이다.
 - 부모 시뮬레이션 상태는 결과 동기화 결과로 만들어진 결과 레코드 기준으로 재계산한다. 결과 레코드가 `completed` 면 시뮬레이션을 `completed`, 그 외(레코드 없음 또는 `failed`)이면 `failed` 로 갱신한다. "취소 ≠ 실패" 의미를 정확히 표현하기 위함이다. 시뮬레이션 상태가 이미 `completed` 또는 `failed` 면 덮어쓰지 않는다.
-- 업스트림 취소가 실패하면 `502 UPSTREAM_LAB_ERROR` 와 함께 운영용 진단 정보가 `details` 에 포함된다.
+- Lab Server 가 `202 stop_pending` 또는 `state=stopping` 계열 응답을 반환하면 로컬 실행 작업은 `RUNNING` 으로 유지하고 `latestProgressData` 에 upstream 응답을 저장하며 `JOB_CANCEL_REQUESTED` 이벤트를 기록한다. 이 경우 `cancelledAt` 은 `null` 이고 결과 동기화와 부모 시뮬레이션 terminal 상태 후처리는 실행하지 않는다.
+- 업스트림 취소가 실패하면 `502 UPSTREAM_LAB_ERROR` 와 함께 운영용 진단 정보가 `details` 에 포함된다. 단, 랩서버 `409` 응답 본문에 `current_status=failed` 처럼 종료 상태가 포함되어 있으면 예외를 반환하기 전에 로컬 실행 작업 상태를 해당 종료 상태로 동기화한다.
 
 Status Code:
 - `200`: 취소 성공
@@ -1777,8 +1795,8 @@ Response Fields:
 - `summary.basicExcerpt`: BASIC.DAT tail 텍스트, 없으면 `null`.
 - `summary.basicTotalLines`: BASIC.DAT 전체 라인 수, 없으면 `null`.
 - `summary.fileCatalogMode`: 파일 카탈로그 노출 모드. 현재 항상 `live` 이며, 이는 결과 detail 응답에서는 출력 파일 목록을 같이 내려주지 않고 필드 파일 목록 API 호출 시점에 lab 서버에서 라이브로 가져온다는 의미다. (백엔드는 출력 파일 메타데이터를 DB 에 보관하지 않는다.)
-- `summary.jobStatus`: 실행 작업 상태(`submitted`, `pending`, `running`, `completed`, `failed`, `cancelled`). 실제 실행이 끝났는지 판단할 때 가장 신뢰할 수 있는 필드다.
-- `summary.simulationStatus`: 부모 시뮬레이션 상태(`draft`, `ready`, `queued`, `running`, `completed`, `failed`).
+- `summary.jobStatus`: 실행 작업 상태(`submitted`, `pending`, `running`, `completed`, `failed`, `cancelled`). 실제 실행이 끝났는지 판단할 때 가장 신뢰할 수 있는 필드다. 결과 동기화에서 랩서버 상태가 종료 상태로 확인되면 active 실행 작업의 `summary.jobStatus` 도 `completed`, `failed`, `cancelled` 중 하나로 갱신된다. `completed`, `failed`, 취소 후 결과 상태처럼 부모 상태를 계산할 수 있으면 시뮬레이션 상태도 함께 보정된다.
+- `summary.simulationStatus`: 부모 시뮬레이션 상태(`draft`, `ready`, `queued`, `running`, `completed`, `failed`). 실행 작업이 `running`, `completed`, `failed` 로 확인되면 `queued` 로 남기지 않고 대응되는 상태로 전파한다.
 - `summary.fieldSummaries[].fieldName`: 출력 필드명.
 - `summary.fieldSummaries[].cachedFileCount`: 결과 상세 응답에서는 항상 `0` 이다. 라이브 집계는 `GET /results/{resultId}/fields` 또는 필드 파일 목록 호출 시점에 lab 서버에서 합성된다.
 - `summary.fieldSummaries[].firstTimestep`: 로컬 DB에 캐시된 해당 필드 첫 타임스텝, 없으면 `null`.
@@ -2156,7 +2174,7 @@ Response Fields:
 - 요청 본문에서 값이 존재하는 필드만 `updated` 와 업스트림 payload 에 포함된다.
 - `field`, `colormap`, `timestep` 은 Trame 통합 control 엔드포인트로 전달한다.
 - `deltaAzimuth`, `deltaElevation`, `zoom`, `panX`, `panY`, `reset` 은 Trame camera 엔드포인트로 전달한다.
-- `viewAngle` 은 생성 시 config 로 전달되는 호환 필드이며, 새 랩서버 명세에는 수정용 view 엔드포인트가 없어 별도 업스트림 호출을 만들지 않는다.
+- `viewAngle` 은 생성 시 config 로 전달되는 호환 필드이며, `PATCH` 에서는 기존 클라이언트 호환을 위해 로컬 메타데이터에만 반영한다. upstream view 변경은 `POST /api/v1/visualizations/{visualizationId}/view` 를 사용한다.
 - 성공 시 저장된 시각화 메타데이터도 함께 갱신한다.
 
 Status Code:
@@ -2229,7 +2247,8 @@ Request Path:
 Request Query:
 - `width` (`integer`, optional): 요청 너비
 - `height` (`integer`, optional): 요청 높이
-- `format` (`string`, optional): 요청 포맷
+- `format` (`string`, optional): 요청 포맷. 현재 `png` 만 허용
+- `transparent` (`boolean`, optional): PNG 투명 배경 여부
 
 Request Body:
 - 없음
@@ -2238,9 +2257,12 @@ Response `200 OK`:
 - JSON 본문이 아니라 PNG 바이너리 응답으로 반환한다.
 - 응답 `Content-Type` 은 업스트림 시각화 서버가 반환한 값을 그대로 사용한다.
 
+Response Fields:
+- 바이너리 응답이므로 JSON 필드 없음
+
 현재 구현 규칙:
 - 먼저 시각화 접근 가능 여부를 검증한다.
-- `width`, `height` 는 Trame 스크린샷 API로 그대로 전달한다.
+- `width`, `height`, `transparent` 는 Trame 스크린샷 API로 그대로 전달한다.
 - `format` 은 현재 `png` 만 허용한다.
 - 업스트림 시각화 서버가 PNG 바이너리를 반환하면 그대로 응답한다.
 
@@ -2258,6 +2280,966 @@ Error:
 - `NOT_FOUND`: 시각화 없음
 - `VALIDATION_ERROR`: `format` 이 `png` 가 아님
 - `UPSTREAM_LAB_ERROR`: 스크린샷 생성 실패
+
+## POST /api/v1/visualizations/{visualizationId}/refresh
+
+설명:
+시각화 세션 refresh 요청을 Trame Gateway에 전달한다.
+
+Request Path:
+- `visualizationId` (`string`, required): 시각화 UUID
+
+Request Query:
+- 없음
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+
+```json
+{
+  "session_id": "viz_a1b2c3d4",
+  "status": "ready",
+  "new_files": true,
+  "total_timesteps": 11,
+  "fields": ["iP1", "MG", "TEMP"]
+}
+```
+
+Response Fields:
+- `session_id`: Trame 세션 ID
+- `status`: refresh 이후 Trame 세션 상태
+- `new_files`: 새 출력 파일 감지 여부
+- `total_timesteps`: refresh 이후 전체 타임스텝 수
+- `fields`: 사용 가능한 필드명 목록
+
+현재 구현 규칙:
+- 먼저 시각화 접근 권한과 연결된 결과 접근 권한을 검증한다.
+- 업스트림 경로는 Lab Gateway `/api/v1/trame/api/v1/sessions/{session_id}/refresh` 다.
+- 응답 JSON 객체는 변환하지 않고 그대로 반환한다.
+
+Status Code:
+- `200`: refresh 성공
+- `401`: 인증 실패
+- `403`: 접근 권한 없음
+- `404`: 시각화 또는 Trame 세션 없음
+- `502`: Trame Gateway 요청 실패
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 접근 권한 없음
+- `NOT_FOUND`: 시각화 없음
+- `UPSTREAM_LAB_ERROR`: Trame Gateway 요청 실패
+
+## GET /api/v1/visualizations/{visualizationId}/latest
+
+설명:
+시각화 세션의 최신 frame 정보를 조회한다.
+
+Request Path:
+- `visualizationId` (`string`, required): 시각화 UUID
+
+Request Query:
+- 없음
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+
+```json
+{
+  "session_id": "viz_a1b2c3d4",
+  "status": "ready",
+  "timestep": 10,
+  "total_timesteps": 10,
+  "field": "iP1",
+  "fields_available": ["iP1", "MG", "TEMP"],
+  "frame_base64": "iVBORw0KGgo...",
+  "new_files": true
+}
+```
+
+Response Fields:
+- `session_id`: Trame 세션 ID
+- `status`: 최신 frame 조회 상태
+- `timestep`: 현재 타임스텝
+- `total_timesteps`: 전체 타임스텝 수
+- `field`: 현재 필드명
+- `fields_available`: 사용 가능한 필드명 목록
+- `frame_base64`: 최신 PNG frame base64 문자열
+- `new_files`: 새 출력 파일 감지 여부
+
+현재 구현 규칙:
+- 업스트림 경로는 Lab Gateway `/api/v1/trame/api/v1/sessions/{session_id}/latest` 다.
+- 응답 JSON 객체는 변환하지 않고 그대로 반환한다.
+
+Status Code:
+- `200`: 조회 성공
+- `401`: 인증 실패
+- `403`: 접근 권한 없음
+- `404`: 시각화 또는 Trame 세션 없음
+- `502`: Trame Gateway 요청 실패
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 접근 권한 없음
+- `NOT_FOUND`: 시각화 없음
+- `UPSTREAM_LAB_ERROR`: Trame Gateway 요청 실패
+
+## POST /api/v1/visualizations/{visualizationId}/field
+
+설명:
+시각화 field 변경을 Trame Gateway에 전달한다.
+
+Request Path:
+- `visualizationId` (`string`, required): 시각화 UUID
+
+Request Query:
+- 없음
+
+Request Body:
+- `field` (`string`, required): 변경할 필드명
+
+Response `200 OK`:
+
+```json
+{
+  "field": "TEMP"
+}
+```
+
+Response Fields:
+- `field`: 변경된 필드명
+
+현재 구현 규칙:
+- 업스트림 경로는 Lab Gateway `/api/v1/trame/api/v1/sessions/{session_id}/field` 다.
+- 요청 본문은 `VisualizationProxyRequestDto`로 수신하고 snake_case JSON으로 변환해 전달한다.
+
+Status Code:
+- `200`: field 변경 성공
+- `401`: 인증 실패
+- `403`: 접근 권한 없음
+- `404`: 시각화 또는 Trame 세션 없음
+- `502`: Trame Gateway 요청 실패
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 접근 권한 없음
+- `NOT_FOUND`: 시각화 없음
+- `UPSTREAM_LAB_ERROR`: Trame Gateway 요청 실패
+
+## POST /api/v1/visualizations/{visualizationId}/timestep
+
+설명:
+시각화 timestep 변경을 Trame Gateway에 전달한다.
+
+Request Path:
+- `visualizationId` (`string`, required): 시각화 UUID
+
+Request Query:
+- 없음
+
+Request Body:
+- `timestep` (`integer`, required): 변경할 타임스텝
+
+Response `200 OK`:
+
+```json
+{
+  "timestep": 3
+}
+```
+
+Response Fields:
+- `timestep`: 변경된 타임스텝
+
+현재 구현 규칙:
+- 업스트림 경로는 Lab Gateway `/api/v1/trame/api/v1/sessions/{session_id}/timestep` 다.
+- 응답 JSON 객체는 변환하지 않고 그대로 반환한다.
+
+Status Code:
+- `200`: timestep 변경 성공
+- `401`: 인증 실패
+- `403`: 접근 권한 없음
+- `404`: 시각화 또는 Trame 세션 없음
+- `502`: Trame Gateway 요청 실패
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 접근 권한 없음
+- `NOT_FOUND`: 시각화 없음
+- `UPSTREAM_LAB_ERROR`: Trame Gateway 요청 실패
+
+## POST /api/v1/visualizations/{visualizationId}/colormap
+
+설명:
+시각화 colormap 변경을 Trame Gateway에 전달한다.
+
+Request Path:
+- `visualizationId` (`string`, required): 시각화 UUID
+
+Request Query:
+- 없음
+
+Request Body:
+- `colormap` (`string`, required): 변경할 컬러맵. 주요 값은 `viridis`, `jet`, `grayscale`, `coolwarm`
+
+Response `200 OK`:
+
+```json
+{
+  "colormap": "viridis"
+}
+```
+
+Response Fields:
+- `colormap`: 변경된 컬러맵
+
+현재 구현 규칙:
+- 업스트림 경로는 Lab Gateway `/api/v1/trame/api/v1/sessions/{session_id}/colormap` 다.
+- 응답 JSON 객체는 변환하지 않고 그대로 반환한다.
+
+Status Code:
+- `200`: colormap 변경 성공
+- `400`: 지원하지 않는 colormap
+- `401`: 인증 실패
+- `403`: 접근 권한 없음
+- `404`: 시각화 또는 Trame 세션 없음
+- `502`: Trame Gateway 요청 실패
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 접근 권한 없음
+- `NOT_FOUND`: 시각화 없음
+- `UPSTREAM_LAB_ERROR`: Trame Gateway 요청 실패
+
+## POST /api/v1/visualizations/{visualizationId}/view
+
+설명:
+시각화 view 변경을 Trame Gateway에 전달한다.
+
+Request Path:
+- `visualizationId` (`string`, required): 시각화 UUID
+
+Request Query:
+- 없음
+
+Request Body:
+- `view` (`string`, required): 변경할 view. 주요 값은 `xy`, `xz`, `yz`, `iso`, `top`, `front`, `default`
+
+Response `200 OK`:
+
+```json
+{
+  "view": "xy"
+}
+```
+
+Response Fields:
+- `view`: 변경된 view 이름
+
+현재 구현 규칙:
+- 업스트림 경로는 Lab Gateway `/api/v1/trame/api/v1/sessions/{session_id}/view` 다.
+- 기존 `PATCH /visualizations/{visualizationId}` 의 `viewAngle` 은 호환 필드이며, upstream view 변경은 본 엔드포인트를 사용한다.
+
+Status Code:
+- `200`: view 변경 성공
+- `401`: 인증 실패
+- `403`: 접근 권한 없음
+- `404`: 시각화 또는 Trame 세션 없음
+- `502`: Trame Gateway 요청 실패
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 접근 권한 없음
+- `NOT_FOUND`: 시각화 없음
+- `UPSTREAM_LAB_ERROR`: Trame Gateway 요청 실패
+
+## POST /api/v1/visualizations/{visualizationId}/camera-preset
+
+설명:
+시각화 camera preset 변경을 Trame Gateway에 전달한다.
+
+Request Path:
+- `visualizationId` (`string`, required): 시각화 UUID
+
+Request Query:
+- 없음
+
+Request Body:
+- `preset` (`string`, required): camera preset. 값은 `xy`, `front`, `default`, `top`, `xz`, `yz`, `iso`
+- `resetClippingRange` (`boolean`, optional): clipping range 초기화 여부
+
+Response `200 OK`:
+
+```json
+{
+  "status": "ok",
+  "preset": "iso"
+}
+```
+
+Response Fields:
+- `status`: 처리 상태
+- `preset`: 적용된 camera preset
+
+현재 구현 규칙:
+- 업스트림 경로는 Lab Gateway `/api/v1/trame/api/v1/sessions/{session_id}/camera-preset` 다.
+- camelCase 요청 필드는 DTO에서 snake_case로 변환해 upstream에 전달한다.
+
+Status Code:
+- `200`: camera preset 변경 성공
+- `400`: 지원하지 않는 preset
+- `401`: 인증 실패
+- `403`: 접근 권한 없음
+- `404`: 시각화 또는 Trame 세션 없음
+- `502`: Trame Gateway 요청 실패
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 접근 권한 없음
+- `NOT_FOUND`: 시각화 없음
+- `UPSTREAM_LAB_ERROR`: Trame Gateway 요청 실패
+
+## POST /api/v1/visualizations/{visualizationId}/representation
+
+설명:
+시각화 representation 변경을 Trame Gateway에 전달한다.
+
+Request Path:
+- `visualizationId` (`string`, required): 시각화 UUID
+
+Request Query:
+- 없음
+
+Request Body:
+- `representation` (`string`, optional): `surface`, `surface_with_edges`, `wireframe`, `points`, `volume`
+- `opacity` (`number`, optional): 0.0~1.0 투명도
+- `scalarRangeMode` (`string`, optional): `global`, `current_timestep`, `custom`
+- `scalarRange` (`number[]`, optional): `custom` 범위 `[min, max]`
+- `logScale` (`boolean`, optional): log scale 적용 여부
+
+Response `200 OK`:
+
+```json
+{
+  "field": "TEMP",
+  "timestep": 3,
+  "colormap": "viridis",
+  "camera": {},
+  "scalar_range": [0.0, 1.0],
+  "representation": "surface",
+  "opacity": 1.0,
+  "scalar_range_mode": "global",
+  "log_scale": false,
+  "effective_log_scale": false
+}
+```
+
+Response Fields:
+- `field`: 현재 필드명
+- `timestep`: 현재 타임스텝
+- `colormap`: 현재 컬러맵
+- `camera`: 현재 카메라 상태 객체
+- `scalar_range`: 적용된 scalar range
+- `representation`: 적용된 representation
+- `opacity`: 적용된 투명도
+- `scalar_range_mode`: scalar range 모드
+- `log_scale`: 요청 log scale 여부
+- `effective_log_scale`: 실제 적용된 log scale 여부
+
+현재 구현 규칙:
+- 업스트림 경로는 Lab Gateway `/api/v1/trame/api/v1/sessions/{session_id}/representation` 다.
+- 응답 JSON 객체는 변환하지 않고 그대로 반환한다.
+
+Status Code:
+- `200`: representation 변경 성공
+- `400`: 잘못된 representation/range/log scale
+- `401`: 인증 실패
+- `403`: 접근 권한 없음
+- `404`: 시각화 또는 Trame 세션 없음
+- `502`: Trame Gateway 요청 실패
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 접근 권한 없음
+- `NOT_FOUND`: 시각화 없음
+- `UPSTREAM_LAB_ERROR`: Trame Gateway 요청 실패
+
+## GET /api/v1/visualizations/{visualizationId}/view-state
+
+설명:
+시각화 view-state를 조회한다.
+
+Request Path:
+- `visualizationId` (`string`, required): 시각화 UUID
+
+Request Query:
+- 없음
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+
+```json
+{
+  "field": "TEMP",
+  "timestep": 3,
+  "colormap": "viridis",
+  "camera": {},
+  "scalar_range": [0.0, 1.0],
+  "representation": "surface",
+  "opacity": 1.0,
+  "scalar_range_mode": "global",
+  "log_scale": false,
+  "effective_log_scale": false
+}
+```
+
+Response Fields:
+- `field`: 현재 필드명
+- `timestep`: 현재 타임스텝
+- `colormap`: 현재 컬러맵
+- `camera`: 현재 카메라 상태 객체
+- `scalar_range`: 적용된 scalar range
+- `representation`: 적용된 representation
+- `opacity`: 적용된 투명도
+- `scalar_range_mode`: scalar range 모드
+- `log_scale`: 요청 log scale 여부
+- `effective_log_scale`: 실제 적용된 log scale 여부
+
+현재 구현 규칙:
+- 업스트림 경로는 Lab Gateway `/api/v1/trame/api/v1/sessions/{session_id}/view-state` 다.
+- 응답 JSON 객체는 변환하지 않고 그대로 반환한다.
+
+Status Code:
+- `200`: 조회 성공
+- `401`: 인증 실패
+- `403`: 접근 권한 없음
+- `404`: 시각화 또는 Trame 세션 없음
+- `502`: Trame Gateway 요청 실패
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 접근 권한 없음
+- `NOT_FOUND`: 시각화 없음
+- `UPSTREAM_LAB_ERROR`: Trame Gateway 요청 실패
+
+## GET /api/v1/visualizations/{visualizationId}/time
+
+설명:
+시각화 time 상태를 조회한다.
+
+Request Path:
+- `visualizationId` (`string`, required): 시각화 UUID
+
+Request Query:
+- 없음
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+
+```json
+{
+  "mode": "index",
+  "current_timestep": 3,
+  "total_timesteps": 10,
+  "field": "TEMP",
+  "time_values": [],
+  "has_physical_time": false
+}
+```
+
+Response Fields:
+- `mode`: time 표시 모드
+- `current_timestep`: 현재 타임스텝
+- `total_timesteps`: 전체 타임스텝 수
+- `field`: 현재 필드명
+- `time_values`: 물리 시간 값 목록
+- `has_physical_time`: 물리 시간 정보 존재 여부
+
+현재 구현 규칙:
+- 업스트림 경로는 Lab Gateway `/api/v1/trame/api/v1/sessions/{session_id}/time` 다.
+
+Status Code:
+- `200`: 조회 성공
+- `401`: 인증 실패
+- `403`: 접근 권한 없음
+- `404`: 시각화 또는 Trame 세션 없음
+- `502`: Trame Gateway 요청 실패
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 접근 권한 없음
+- `NOT_FOUND`: 시각화 없음
+- `UPSTREAM_LAB_ERROR`: Trame Gateway 요청 실패
+
+## POST /api/v1/visualizations/{visualizationId}/time/control
+
+설명:
+시각화 time control 요청을 Trame Gateway에 전달한다.
+
+Request Path:
+- `visualizationId` (`string`, required): 시각화 UUID
+
+Request Query:
+- 없음
+
+Request Body:
+- `action` (`string`, required): `first`, `previous`, `next`, `last`, `set`
+- `stride` (`integer`, optional): 이동 간격
+- `timestep` (`integer`, optional): `set` 동작에 사용할 타임스텝
+
+Response `200 OK`:
+
+```json
+{
+  "timestep": 4,
+  "total_timesteps": 10
+}
+```
+
+Response Fields:
+- `timestep`: 적용된 타임스텝
+- `total_timesteps`: 전체 타임스텝 수
+
+현재 구현 규칙:
+- 업스트림 경로는 Lab Gateway `/api/v1/trame/api/v1/sessions/{session_id}/time/control` 다.
+
+Status Code:
+- `200`: time control 성공
+- `400`: 잘못된 action 또는 timestep
+- `401`: 인증 실패
+- `403`: 접근 권한 없음
+- `404`: 시각화 또는 Trame 세션 없음
+- `502`: Trame Gateway 요청 실패
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 접근 권한 없음
+- `NOT_FOUND`: 시각화 없음
+- `UPSTREAM_LAB_ERROR`: Trame Gateway 요청 실패
+
+## POST /api/v1/visualizations/{visualizationId}/animation
+
+설명:
+시각화 animation 생성을 Trame Gateway에 전달한다.
+
+Request Path:
+- `visualizationId` (`string`, required): 시각화 UUID
+
+Request Query:
+- 없음
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+
+```json
+{
+  "session_id": "viz_a1b2c3d4",
+  "total_frames": 10,
+  "fields": ["iP1", "TEMP"],
+  "message": "animation created"
+}
+```
+
+Response Fields:
+- `session_id`: Trame 세션 ID
+- `total_frames`: 생성된 frame 수
+- `fields`: animation 대상 필드 목록
+- `message`: 처리 메시지
+
+현재 구현 규칙:
+- 업스트림 경로는 Lab Gateway `/api/v1/trame/api/v1/sessions/{session_id}/animation` 다.
+- 요청 body 없이 POST 한다.
+
+Status Code:
+- `200`: animation 생성 성공
+- `401`: 인증 실패
+- `403`: 접근 권한 없음
+- `404`: 시각화 또는 Trame 세션 없음
+- `502`: Trame Gateway 요청 실패
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 접근 권한 없음
+- `NOT_FOUND`: 시각화 없음
+- `UPSTREAM_LAB_ERROR`: Trame Gateway 요청 실패
+
+## POST /api/v1/visualizations/{visualizationId}/composite
+
+설명:
+시각화 composite PNG 생성을 Trame Gateway에 전달한다.
+
+Request Path:
+- `visualizationId` (`string`, required): 시각화 UUID
+
+Request Query:
+- 없음
+
+Request Body:
+- `panels` (`object[]`, required): composite panel 목록. 각 항목은 `sessionId`, `field`, `timestep`, `colormap`, `representation` 을 포함할 수 있음
+- `columns` (`integer`, optional): panel 열 개수
+- `width` (`integer`, optional): 출력 PNG 너비
+- `height` (`integer`, optional): 출력 PNG 높이
+- `transparent` (`boolean`, optional): PNG 투명 배경 여부
+
+Response `200 OK`:
+- JSON 본문이 아니라 PNG 바이너리 응답으로 반환한다.
+- 응답 `Content-Type` 은 업스트림 시각화 서버가 반환한 값을 그대로 사용한다.
+
+Response Fields:
+- 바이너리 응답이므로 JSON 필드 없음
+
+현재 구현 규칙:
+- 업스트림 경로는 Lab Gateway `/api/v1/trame/api/v1/sessions/{session_id}/composite` 다.
+- 업스트림 PNG 바이트를 변환하지 않고 그대로 반환한다.
+
+Status Code:
+- `200`: composite 생성 성공
+- `400`: 잘못된 panel/volume/resolution
+- `401`: 인증 실패
+- `403`: 접근 권한 없음
+- `404`: 시각화 또는 panel 세션 없음
+- `502`: Trame Gateway 요청 실패
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 접근 권한 없음
+- `NOT_FOUND`: 시각화 없음
+- `UPSTREAM_LAB_ERROR`: Trame Gateway 요청 실패
+
+## POST /api/v1/visualizations/{visualizationId}/exports
+
+설명:
+시각화 export job 생성을 Trame Gateway에 전달한다.
+
+Request Path:
+- `visualizationId` (`string`, required): 시각화 UUID
+
+Request Query:
+- 없음
+
+Request Body:
+- `type` (`string`, required): `screenshot`, `animation`, `data`, `scene`, `state`, `extractor`
+- `format` (`string`, optional): export 포맷. type에 따라 `png`, `png_sequence`, `ogv`, `csv`, `vtr`, `vtk`, `pvd`, `svg`, `pdf`, `x3d`, `vrml`, `gltf`, `vtkjs`, `pvsm` 등
+- `width` (`integer`, optional): render 너비
+- `height` (`integer`, optional): render 높이
+- `field` (`string`, optional): field override
+- `colormap` (`string`, optional): colormap override
+- `cameraPreset` (`string`, optional): camera preset override
+- `representation` (`string`, optional): representation override
+- `opacity` (`number`, optional): 0.0~1.0 투명도
+- `scalarRangeMode` (`string`, optional): `global`, `current_timestep`, `custom`
+- `scalarRange` (`number[]`, optional): custom scalar range
+- `logScale` (`boolean`, optional): log scale 여부
+- `transparent` (`boolean`, optional): PNG 투명 배경 여부
+- `timestep` (`integer`, optional): screenshot 대상 타임스텝
+- `playMode` (`string`, optional): animation mode. `snap_to_timesteps`, `sequence`, `real_time`
+- `startTimestep` (`integer`, optional): animation 시작 타임스텝
+- `endTimestep` (`integer`, optional): animation 종료 타임스텝
+- `stride` (`integer`, optional): animation timestep 간격
+- `frameCount` (`integer`, optional): animation frame 수
+- `durationSeconds` (`number`, optional): animation duration
+- `frameRate` (`number`, optional): animation FPS
+- `filename` (`string`, optional): export 파일명
+- `filenamePattern` (`string`, optional): frame 파일명 패턴
+- `timePolicy` (`string`, optional): data export time 정책
+- `timeRange` (`integer[]`, optional): data export time 범위
+- `mode` (`string`, optional): state export mode
+- `sourceJobId` (`string`, optional): state load source job ID
+- `sourceFile` (`string`, optional): state load source file
+- `dataDirectory` (`string`, optional): state data directory
+- `kind` (`string`, optional): extractor 종류
+- `trigger` (`string`, optional): extractor trigger
+
+Response `200 OK`:
+
+```json
+{
+  "job_id": "export-job-id",
+  "session_id": "viz_a1b2c3d4",
+  "type": "screenshot",
+  "status": "queued",
+  "progress": 0,
+  "planned_frames": 1,
+  "created_at": "2026-05-12T12:00:00"
+}
+```
+
+Response Fields:
+- `job_id`: Export job ID
+- `session_id`: 원본 Trame 세션 ID
+- `type`: export 타입
+- `status`: export 상태
+- `progress`: 진행률
+- `planned_frames`: 예정 frame/file 수
+- `created_at`: 생성 시각
+
+현재 구현 규칙:
+- 업스트림 경로는 Lab Gateway `/api/v1/trame/api/v1/sessions/{session_id}/exports` 다.
+- API 서버는 export job을 별도 DB 테이블에 저장하지 않고 upstream JSON 응답을 그대로 반환한다.
+
+Status Code:
+- `200`: export job 생성 성공
+- `400`: 잘못된 field/representation/scalar range/frame quota/filename pattern/time policy
+- `401`: 인증 실패
+- `403`: 접근 권한 없음
+- `404`: 시각화 또는 source session/state job 없음
+- `422`: 지원하지 않는 top-level key 또는 enum
+- `502`: Trame Gateway 요청 실패
+- `503`: VTK/ParaView runtime 사용 불가
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 접근 권한 없음
+- `NOT_FOUND`: 시각화 없음
+- `UPSTREAM_LAB_ERROR`: Trame Gateway 요청 실패
+
+## GET /api/v1/visualizations/{visualizationId}/exports/{exportJobId}
+
+설명:
+시각화 export job 상태를 조회한다.
+
+Request Path:
+- `visualizationId` (`string`, required): 시각화 UUID
+- `exportJobId` (`string`, required): Trame export job ID
+
+Request Query:
+- 없음
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+
+```json
+{
+  "job_id": "export-job-id",
+  "session_id": "viz_a1b2c3d4",
+  "type": "screenshot",
+  "status": "completed",
+  "progress": 1.0,
+  "planned_frames": 1,
+  "created_at": "2026-05-12T12:00:00",
+  "completed_at": "2026-05-12T12:00:02"
+}
+```
+
+Response Fields:
+- `job_id`: Export job ID
+- `session_id`: 원본 Trame 세션 ID
+- `type`: export 타입
+- `status`: export 상태
+- `progress`: 진행률
+- `planned_frames`: 예정 frame/file 수
+- `created_at`: 생성 시각
+- `completed_at`: 완료 시각, 없으면 `null`
+
+현재 구현 규칙:
+- 먼저 `visualizationId` 접근 권한을 검증한 뒤 upstream export ID를 조회한다.
+- 업스트림 경로는 Lab Gateway `/api/v1/trame/api/v1/exports/{job_id}` 다.
+
+Status Code:
+- `200`: 조회 성공
+- `401`: 인증 실패
+- `403`: 접근 권한 없음
+- `404`: 시각화 또는 export job 없음
+- `502`: Trame Gateway 요청 실패
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 접근 권한 없음
+- `NOT_FOUND`: 시각화 없음
+- `UPSTREAM_LAB_ERROR`: Trame Gateway 요청 실패
+
+## GET /api/v1/visualizations/{visualizationId}/exports/{exportJobId}/manifest
+
+설명:
+완료된 시각화 export manifest JSON을 조회한다.
+
+Request Path:
+- `visualizationId` (`string`, required): 시각화 UUID
+- `exportJobId` (`string`, required): Trame export job ID
+
+Request Query:
+- 없음
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+
+```json
+{
+  "job_id": "export-job-id",
+  "files": [
+    {
+      "relative_path": "frames/frame_000001.png",
+      "content_type": "image/png",
+      "size_bytes": 12345
+    }
+  ]
+}
+```
+
+Response Fields:
+- `job_id`: Export job ID
+- `files`: artifact 파일 목록
+- `files[].relative_path`: artifact 상대 경로
+- `files[].content_type`: artifact MIME type
+- `files[].size_bytes`: artifact 크기(byte)
+
+현재 구현 규칙:
+- 업스트림 경로는 Lab Gateway `/api/v1/trame/api/v1/exports/{job_id}/manifest` 다.
+- 응답 JSON 객체는 변환하지 않고 그대로 반환한다.
+
+Status Code:
+- `200`: manifest 조회 성공
+- `401`: 인증 실패
+- `403`: 접근 권한 없음
+- `404`: 시각화, export job, 또는 manifest 없음
+- `502`: Trame Gateway 요청 실패
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 접근 권한 없음
+- `NOT_FOUND`: 시각화 없음
+- `UPSTREAM_LAB_ERROR`: Trame Gateway 요청 실패
+
+## POST /api/v1/visualizations/{visualizationId}/exports/{exportJobId}/cancel
+
+설명:
+시각화 export job 취소를 Trame Gateway에 전달한다.
+
+Request Path:
+- `visualizationId` (`string`, required): 시각화 UUID
+- `exportJobId` (`string`, required): Trame export job ID
+
+Request Query:
+- 없음
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+
+```json
+{
+  "job_id": "export-job-id",
+  "status": "cancelled"
+}
+```
+
+Response Fields:
+- `job_id`: Export job ID
+- `status`: 취소 후 export 상태
+
+현재 구현 규칙:
+- 업스트림 경로는 Lab Gateway `/api/v1/trame/api/v1/exports/{job_id}/cancel` 다.
+- 응답 JSON 객체는 변환하지 않고 그대로 반환한다.
+
+Status Code:
+- `200`: export 취소 요청 성공
+- `401`: 인증 실패
+- `403`: 접근 권한 없음
+- `404`: 시각화 또는 export job 없음
+- `502`: Trame Gateway 요청 실패
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 접근 권한 없음
+- `NOT_FOUND`: 시각화 없음
+- `UPSTREAM_LAB_ERROR`: Trame Gateway 요청 실패
+
+## GET /api/v1/visualizations/{visualizationId}/exports/{exportJobId}/download
+
+설명:
+시각화 export artifact 파일 또는 zip을 다운로드한다.
+
+Request Path:
+- `visualizationId` (`string`, required): 시각화 UUID
+- `exportJobId` (`string`, required): Trame export job ID
+
+Request Query:
+- 없음
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+- JSON 본문이 아니라 파일 바이너리 응답으로 반환한다.
+- 응답 `Content-Type` 은 업스트림 시각화 서버가 반환한 값을 그대로 사용한다.
+- `Content-Disposition` 파일명은 `exportJobId` 값을 사용한다.
+
+Response Fields:
+- 바이너리 응답이므로 JSON 필드 없음
+
+현재 구현 규칙:
+- 업스트림 경로는 Lab Gateway `/api/v1/trame/api/v1/exports/{job_id}/download` 다.
+- 업스트림 파일 바이트를 변환하지 않고 그대로 반환한다.
+
+Status Code:
+- `200`: 파일 다운로드 성공
+- `401`: 인증 실패
+- `403`: 접근 권한 없음
+- `404`: 시각화, export job, 또는 artifact 없음
+- `502`: Trame Gateway 요청 실패
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 접근 권한 없음
+- `NOT_FOUND`: 시각화 없음
+- `UPSTREAM_LAB_ERROR`: Trame Gateway 요청 실패
+
+## GET /api/v1/visualizations/{visualizationId}/exports/{exportJobId}/files/{relativePath}
+
+설명:
+시각화 export manifest의 개별 artifact 파일을 다운로드한다.
+
+Request Path:
+- `visualizationId` (`string`, required): 시각화 UUID
+- `exportJobId` (`string`, required): Trame export job ID
+- `relativePath` (`string`, required): manifest `files[].relative_path` 값
+
+Request Query:
+- 없음
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+- JSON 본문이 아니라 파일 바이너리 응답으로 반환한다.
+- 응답 `Content-Type` 은 업스트림 시각화 서버가 반환한 값을 그대로 사용한다.
+- `Content-Disposition` 파일명은 `relativePath` 마지막 path segment 값을 사용한다.
+
+Response Fields:
+- 바이너리 응답이므로 JSON 필드 없음
+
+현재 구현 규칙:
+- 업스트림 경로는 Lab Gateway `/api/v1/trame/api/v1/exports/{job_id}/files/{relative_path}` 다.
+- API 서버는 `relativePath` 를 URL path segment로 안전하게 quote한 뒤 Gateway에 전달한다. path traversal 판단은 Trame Service가 수행하며, invalid path는 upstream에서 `400`으로 거부된다.
+
+Status Code:
+- `200`: 파일 다운로드 성공
+- `400`: 잘못된 relative path
+- `401`: 인증 실패
+- `403`: 접근 권한 없음
+- `404`: 시각화, export job, 또는 artifact 없음
+- `502`: Trame Gateway 요청 실패
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 접근 권한 없음
+- `NOT_FOUND`: 시각화 없음
+- `UPSTREAM_LAB_ERROR`: Trame Gateway 요청 실패
 
 ## WS /api/v1/visualizations/{visualizationId}/ws
 

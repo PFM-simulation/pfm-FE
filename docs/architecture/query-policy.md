@@ -24,7 +24,7 @@ Global defaults must not be changed as a side effect of a feature refactor. Any 
 | API boundaries | UI code calls `lib/api/*` helpers. UI code must not assemble backend endpoint strings. |
 | DTO boundaries | Query data keeps API DTO/wire shape at the API boundary. View models are derived in hooks or presenter mappers, not mixed into DTO types. |
 | `enabled` | Queries that require IDs, auth, active tabs, or explicit user actions must be disabled until those conditions are true. |
-| Polling | Polling queries must be single-flight, scoped by query key, and stopped for inactive resources. Job polling must preserve `{ sync: false }` unless a user action explicitly requests a sync. |
+| Polling | Polling queries must be single-flight, scoped by query key, and stopped for inactive resources. Job detail/list polling must preserve `{ sync: false }`. Current user job event polling uses `{ sync: true }` so the backend can synchronize Lab status before returning events. |
 | Retry | Use backend `details.retryable` when available. Do not retry validation, auth, permission, conflict, caller abort, or non-idempotent mutation failures by default. |
 | Mutation side effects | Mutations own invalidation/update behavior. Presenters should receive intent callbacks and must not perform cache fan-out directly. |
 | Binary data | Do not keep blobs, screenshots, or downloaded file contents in React Query cache. Cache metadata only. |
@@ -35,12 +35,12 @@ Global defaults must not be changed as a side effect of a feature refactor. Any 
 
 | Resource | Freshness | Retry | Notes |
 |---|---|---|---|
-| Active job status/events | Live while job is active | Explicit retry only for transient network/5xx/timeout errors | Prefer job monitor WebSocket. Polling fallback uses `getJob(jobId, { sync: false })` and `listJobEvents(jobId, { sync: false })` with a per-request transport timeout so single-flight polling cannot remain blocked indefinitely. Consecutive `getJob` failures show an inline retry notice after 3 failures. |
+| Active job status/events | Live while job is active | Explicit retry only for transient network/5xx/timeout errors | Prefer job monitor WebSocket. Polling fallback calls `listJobEvents(jobId, { sync: true })` before `getJob(jobId, { sync: false })` so Lab status changes are synchronized before the cache-only detail read. Both requests use a per-request transport timeout so single-flight polling cannot remain blocked indefinitely. Consecutive `getJob` failures show an inline retry notice after 3 failures. |
 | Job/result lists | Refresh on job submit/cancel/terminal status and explicit list refresh | Explicit retry for retryable read errors | Query keys must include `simulationId` and the cache/sync policy. |
 | Result detail/catalog/files | Detail can load on selection; field catalog/files are user-triggered | Explicit retry for retryable read errors | Field file queries include field name and filters. If `timestep` is present, do not send range filters. |
 | Visualization metadata | Refresh after create/update and while a viewer session is active | Explicit retry for retryable read errors | Visualization WebSocket/session lifecycle remains separate from job monitor lifecycle. |
 
-PFM hook extraction must preserve stale response guards, `sync: false` behavior, and existing fallback/cleanup semantics.
+PFM hook extraction must preserve stale response guards, `sync: false` job detail/list behavior, `sync: true` active event polling behavior, and existing fallback/cleanup semantics.
 
 Parameter saves that interrupt an active job must continue only after cancellation succeeds. Do not use fixed sleeps to bridge cancel/update sequencing; propagate cancellation failure and keep the existing workflow state visible.
 

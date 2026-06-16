@@ -85,8 +85,8 @@
   2. submit 응답의 `jobId`, `status`를 workflow에 반영하고 `startJobMonitoring(jobId, simulationId)`를 시작한다.
   3. `Simulation2Page`는 `createJobMonitorWebSocketUrl(jobId, { accessToken, sync: false })`로 job monitor WebSocket을 연결한다.
   4. WS 연결 전 또는 WS close/error 이후에는 polling fallback을 사용한다.
-  5. polling fallback은 `getJob(jobId, { sync: false })`, `listJobEvents(jobId, { sync: false })`, result availability 조회를 3초 주기로 수행한다. Job status/events 요청에는 `JOB_POLL_REQUEST_TIMEOUT_MS` transport timeout을 적용해 single-flight polling이 무기한 점유되지 않게 한다.
-  6. WS message는 raw upstream relay이므로 status/progress/message 후보만 힌트로 반영하고, 확정 상태는 cache-only job detail 응답으로 갱신한다.
+  5. polling fallback은 `listJobEvents(jobId, { sync: true })`, `getJob(jobId, { sync: false })`, result availability 조회를 3초 주기로 수행한다. Event polling은 현재 실행 중인 job의 Lab 상태 상세를 먼저 동기화하고, job detail은 그 결과가 반영된 cache-only 응답을 조회한다. Job status/events 요청에는 `JOB_POLL_REQUEST_TIMEOUT_MS` transport timeout을 적용해 single-flight polling이 무기한 점유되지 않게 한다.
+  6. WS message는 raw upstream relay이므로 status/progress/message 후보만 힌트로 반영하고, 확정 상태는 event sync 이후 cache-only job detail 응답으로 갱신한다.
   7. `completed`, `failed`, `cancelled` terminal 상태를 감지하면 job monitor WS와 polling fallback을 정리한다.
   8. `completed` 또는 `cancelled`에서 result가 아직 없으면 partial/result 지연 가능성을 고려해 제한된 횟수로 availability를 다시 확인한다.
 - Validation: `submitted`, `pending`, `running` job만 취소 요청을 허용한다. `completed`, `failed`, `cancelled`는 terminal로 보고 취소 버튼을 노출하지 않는다.
@@ -95,7 +95,7 @@
 - Permission behavior: job submit/detail/events/cancel 권한은 backend가 검증한다. WS 인증은 browser header 제약 때문에 access token query를 사용하며 URL 전체를 log/toast에 노출하지 않는다.
 - Retry or recovery: WS `1008` close는 access token refresh 후 제한 횟수 재연결을 시도하고, 실패하면 polling fallback으로 전환한다. 사용자 수동 새로고침은 현재 사용자 화면에서는 cache-only refresh로 유지한다.
 - Side effects: job 상태 전이에 따라 simulation/job/result 목록 refresh key가 증가한다. visualization WS와 job monitor WS는 별도 ref와 lifecycle로 관리된다.
-- Related API: `POST /api/v1/simulations/{simulationId}/jobs`, `GET /api/v1/simulations/{simulationId}/jobs?sync=false`, `GET /api/v1/jobs/{jobId}?sync=false`, `GET /api/v1/jobs/{jobId}/events?sync=false`, `POST /api/v1/jobs/{jobId}/cancel`, `WS /api/v1/jobs/{jobId}/monitor/ws?accessToken=...&sync=false`, `GET /api/v1/simulations/{simulationId}/results`
+- Related API: `POST /api/v1/simulations/{simulationId}/jobs`, `GET /api/v1/simulations/{simulationId}/jobs?sync=false`, `GET /api/v1/jobs/{jobId}?sync=false`, `GET /api/v1/jobs/{jobId}/events?sync=true`, `POST /api/v1/jobs/{jobId}/cancel`, `WS /api/v1/jobs/{jobId}/monitor/ws?accessToken=...&sync=false`, `GET /api/v1/simulations/{simulationId}/results`
 - Related DB tables: backend 관리 테이블(`simulation_jobs`, `job_events`, `simulation_results`)
 
 ## Simulation2 Result / Visualization 흐름

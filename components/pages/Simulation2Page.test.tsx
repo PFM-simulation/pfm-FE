@@ -600,7 +600,7 @@ describe('Simulation2Page chat input', () => {
     });
   });
 
-  it('uses sync=false polling fallback after job monitor websocket closes', async () => {
+  it('uses sync=true event polling fallback after job monitor websocket closes', async () => {
     mockRestoredSession({ status: 'running' });
     mocks.listSimulationJobs.mockResolvedValue({ items: [runningJob] });
 
@@ -619,7 +619,7 @@ describe('Simulation2Page chat input', () => {
     });
 
     expect(mocks.getJob).toHaveBeenCalledWith('job-1', { sync: false }, jobPollRequestOptions);
-    expect(mocks.listJobEvents).toHaveBeenCalledWith('job-1', { sync: false }, jobPollRequestOptions);
+    expect(mocks.listJobEvents).toHaveBeenCalledWith('job-1', { sync: true }, jobPollRequestOptions);
 
     vi.useRealTimers();
   });
@@ -722,7 +722,7 @@ describe('Simulation2Page chat input', () => {
     });
 
     expect(mocks.getJob).toHaveBeenCalledTimes(3);
-    expect(mocks.listJobEvents).not.toHaveBeenCalled();
+    expect(mocks.listJobEvents).toHaveBeenCalledWith('job-1', { sync: true }, jobPollRequestOptions);
     expect(screen.getAllByText('작업 상태 확인에 실패했습니다. 네트워크가 복구되면 자동으로 다시 시도합니다.').length)
       .toBeGreaterThan(0);
 
@@ -732,7 +732,7 @@ describe('Simulation2Page chat input', () => {
     });
 
     expect(screen.queryAllByText('작업 상태 확인에 실패했습니다. 네트워크가 복구되면 자동으로 다시 시도합니다.')).toHaveLength(0);
-    expect(mocks.listJobEvents).toHaveBeenCalledWith('job-1', { sync: false }, jobPollRequestOptions);
+    expect(mocks.listJobEvents).toHaveBeenCalledWith('job-1', { sync: true }, jobPollRequestOptions);
 
     vi.useRealTimers();
   });
@@ -749,7 +749,7 @@ describe('Simulation2Page chat input', () => {
     websocketInstances[0].open();
     await waitFor(() => {
       expect(mocks.getJob).toHaveBeenCalledWith('job-1', { sync: false }, jobPollRequestOptions);
-      expect(mocks.listJobEvents).toHaveBeenCalledWith('job-1', { sync: false }, jobPollRequestOptions);
+      expect(mocks.listJobEvents).toHaveBeenCalledWith('job-1', { sync: true }, jobPollRequestOptions);
     });
     mocks.getJob.mockClear();
     mocks.listJobEvents.mockClear();
