@@ -267,8 +267,8 @@ describe('PFM admin API helpers', () => {
     );
     expect(result.filename).toBe('log.txt');
     expect(result.contentType).toBe('text/plain; charset=utf-8');
-    expect(result.blob).toBeInstanceOf(Blob);
     expect(result.blob.size).toBeGreaterThan(0);
+    expect(result.blob.type).toBe('text/plain;charset=utf-8');
   });
 
   it('uses download fallback filenames when attachment headers omit filenames', async () => {
@@ -308,6 +308,7 @@ describe('PFM admin API helpers', () => {
     );
     expect(result.filename).toBe('screenshot.png');
     expect(result.contentType).toBe('image/png');
-    expect(result.blob).toBeInstanceOf(Blob);
+    expect(result.blob.size).toBeGreaterThan(0);
+    expect(result.blob.type).toBe('image/png');
   });
 });
