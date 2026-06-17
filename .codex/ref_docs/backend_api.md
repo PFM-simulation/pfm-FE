@@ -1971,6 +1971,150 @@ Error:
 - `NOT_FOUND`: 결과 또는 출력 필드 없음
 - `UPSTREAM_REQUEST_ERROR`: 랩서버 파일 목록 동기화 실패
 
+## GET /api/v1/results/{resultId}/fields/{fieldName}/timesteps
+
+설명:
+결과 field 의 timestep 목록을 조회한다. API 서버는 먼저 JWT 인증과 `resultId` 접근 권한을 검증한 뒤, 결과에 연결된 `labJobId` 와 소유자 계정 UUID를 사용해 Lab Gateway `GET /api/v1/pfm/users/{user_uuid}/simulations/{simulation_id}/outputs/{field}/timesteps` 로 프록시 요청한다.
+
+Request Path:
+- `resultId` (`string`, required): 결과 UUID
+- `fieldName` (`string`, required): 랩서버 출력 field 이름
+
+Request Query:
+- 없음
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+
+```json
+{
+  "user_uuid": "account-uuid",
+  "simulation_id": "lab-job-id",
+  "field": "FE",
+  "total_timesteps": 2,
+  "timesteps": [10000, 20000],
+  "first_timestep": 10000,
+  "last_timestep": 20000
+}
+```
+
+Response Fields:
+- `user_uuid`: 랩서버 사용자 namespace. API 서버 계정 UUID가 전달된다.
+- `simulation_id`: 랩서버 작업 ID. API 서버의 `simulation_jobs.lab_job_id` 값이다.
+- `field`: 조회한 출력 field 이름
+- `total_timesteps`: 해당 field 에서 발견된 timestep 개수
+- `timesteps`: 파일명에서 추출된 timestep 목록
+- `first_timestep`: 가장 작은 timestep, 없으면 `null`
+- `last_timestep`: 가장 큰 timestep, 없으면 `null`
+
+현재 구현 규칙:
+- 본 엔드포인트는 vtk.js 직접 렌더링을 위한 보안 프록시다.
+- API 서버는 응답 payload 를 DB에 저장하지 않는다.
+- 응답 JSON 필드명은 Lab Server 명세를 그대로 따라 `snake_case` 로 반환한다.
+- 결과 상태/출력 파일 카탈로그 동기화를 수행하지 않고, 접근 권한 검증과 랩서버 요청만 수행한다.
+
+Status Code:
+- `200`: 조회 성공
+- `400`: 랩서버가 요청 형식 오류를 반환한 경우
+- `401`: 인증 실패
+- `403`: 접근 권한 없음
+- `404`: 결과, 연결된 랩서버 작업, field 또는 랩서버 출력 정보 없음
+- `502`: 랩서버 연동 실패
+
+Error:
+- `VALIDATION_ERROR`: 랩서버가 요청 형식 오류를 반환한 경우
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 접근 권한 없음
+- `NOT_FOUND`: 결과, 연결된 랩서버 작업, field 또는 랩서버 출력 정보 없음
+- `UPSTREAM_REQUEST_ERROR`: 처리되지 않은 랩서버 연동 실패
+
+## GET /api/v1/results/{resultId}/fields/{fieldName}/timesteps/{timestep}/content
+
+설명:
+결과 field 의 특정 timestep 시각화 파일 본문을 조회한다. API 서버는 인증과 결과 접근 권한을 검증한 뒤, Lab Gateway `GET /api/v1/pfm/users/{user_uuid}/simulations/{simulation_id}/outputs/{field}/{timestep}/content` 로 프록시 요청하고 랩서버 JSON 응답을 그대로 반환한다.
+
+Request Path:
+- `resultId` (`string`, required): 결과 UUID
+- `fieldName` (`string`, required): 랩서버 출력 field 이름
+- `timestep` (`integer`, required): 조회할 timestep
+
+Request Query:
+- `include_pieces` (`boolean`, optional, default `true`): `true` 이면 root PVTR 본문과 VTR piece 파일 본문을 함께 요청한다.
+- `includePieces` (`boolean`, optional, default `true`): 프론트 호환용 camelCase alias. `include_pieces` 가 함께 전달되면 `include_pieces` 를 우선한다.
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+
+```json
+{
+  "user_uuid": "account-uuid",
+  "simulation_id": "lab-job-id",
+  "field": "FE",
+  "timestep": 10000,
+  "filename": "FE_10000.pvtr",
+  "content": "<VTKFile></VTKFile>",
+  "content_encoding": "utf-8",
+  "media_type": "application/xml",
+  "size_bytes": 18,
+  "piece_files": [
+    {
+      "file_role": "piece",
+      "filename": "FE_10000_0.vtr",
+      "content": "<VTKFile></VTKFile>",
+      "content_encoding": "utf-8",
+      "media_type": "application/xml",
+      "size_bytes": 18
+    }
+  ],
+  "total_piece_files": 1
+}
+```
+
+Response Fields:
+- `user_uuid`: 랩서버 사용자 namespace
+- `simulation_id`: 랩서버 작업 ID
+- `field`: 조회한 출력 field 이름
+- `timestep`: 조회한 timestep
+- `filename`: root PVTR 파일명
+- `content`: root PVTR UTF-8 XML 본문
+- `content_encoding`: 현재 예상값은 `utf-8`
+- `media_type`: 현재 예상값은 `application/xml`
+- `size_bytes`: root PVTR 파일 크기
+- `piece_files`: VTR piece 파일 목록. `include_pieces=false` 이면 빈 배열일 수 있다.
+- `piece_files[].file_role`: piece 파일 역할
+- `piece_files[].filename`: piece 파일명
+- `piece_files[].content`: piece 파일 UTF-8 XML 본문
+- `piece_files[].content_encoding`: 현재 예상값은 `utf-8`
+- `piece_files[].media_type`: 현재 예상값은 `application/xml`
+- `piece_files[].size_bytes`: piece 파일 크기
+- `total_piece_files`: `piece_files` 개수
+
+현재 구현 규칙:
+- 본 엔드포인트는 프론트의 vtk.js 렌더링을 위한 보안 프록시다.
+- API 서버는 PVTR/VTR 본문, 파일명, 크기, piece 목록 등 랩서버 응답값을 DB에 저장하지 않는다.
+- 응답 JSON 필드명은 Lab Server 명세를 그대로 따라 `snake_case` 로 반환한다.
+- 결과 상태/출력 파일 카탈로그 동기화를 수행하지 않고, 접근 권한 검증과 랩서버 요청만 수행한다.
+
+Status Code:
+- `200`: 조회 성공
+- `400`: 랩서버가 요청 형식 오류를 반환한 경우
+- `401`: 인증 실패
+- `403`: 접근 권한 없음
+- `404`: 결과, 연결된 랩서버 작업, field, timestep 또는 시각화 파일 없음
+- `422`: path/query 파라미터 형식 오류
+- `502`: 랩서버 연동 실패
+
+Error:
+- `VALIDATION_ERROR`: 랩서버가 요청 형식 오류를 반환한 경우
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 접근 권한 없음
+- `NOT_FOUND`: 결과, 연결된 랩서버 작업, field, timestep 또는 시각화 파일 없음
+- `UPSTREAM_REQUEST_ERROR`: 처리되지 않은 랩서버 연동 실패
+
 ## GET /api/v1/results/{resultId}/files/{fileId}/download
 
 설명:
