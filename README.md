@@ -242,6 +242,9 @@ git push -u origin develop
 
 #### Required PFM API Environment
 
+Copy `.env.example` to `.env.local` for local development. `.env.local` is
+intentionally ignored by Git and must contain machine-local values only.
+
 PFM 인증과 시뮬레이션 API 호출은 프론트 앱의 same-origin API가 아니라 외부 PFM API 서버로 전달되어야 한다. Vercel의 Production, Preview, Development 환경에 아래 값을 등록한다.
 
 | Variable | Required | Description |

@@ -70,7 +70,6 @@ import {
 } from '@/components/pages/adminSharedPresenters';
 import {
   clampPageSize,
-  isHttpViewerUrl,
   parseOptionalInteger,
   parseOptionalNumber,
   saveBlobDownload,
@@ -781,8 +780,6 @@ export function AdminPage3() {
   const visualizationDetail = selectedVisualizationQuery.data;
   const visualizationIsActive =
     visualizationDetail?.status === 'created' || visualizationDetail?.status === 'active';
-  const viewerUrlIsSafe = isHttpViewerUrl(visualizationDetail?.viewerUrl);
-
   const handleRefreshResults = useCallback(() => {
     void resultsQuery.refetch();
     if (selectedResultId) {
@@ -1133,7 +1130,6 @@ export function AdminPage3() {
                 }}
                 selectedVisualizationId={selectedVisualizationId}
                 visualizationIsActive={visualizationIsActive}
-                viewerUrlIsSafe={viewerUrlIsSafe}
                 visualizationCreateForm={visualizationCreateForm}
                 visualizationControlForm={visualizationControlForm}
                 screenshotForm={screenshotForm}
@@ -1179,7 +1175,6 @@ export function AdminPage3() {
                   void selectedVisualizationQuery.refetch();
                 }}
                 onCloseVisualization={setCloseVisualizationId}
-                onOpenViewer={(viewerUrl) => window.open(viewerUrl, '_blank', 'noopener,noreferrer')}
                 onVisualizationControlFormChange={setVisualizationControlForm}
                 onApplyVisualizationControls={handleApplyVisualizationControls}
                 onScreenshotFormChange={setScreenshotForm}

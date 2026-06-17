@@ -3,9 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiRequest } from '../apiClient';
 import {
   downloadResultFile,
+  getResultFieldTimestepContent,
   getResult,
   listResultFieldFiles,
   listResultFields,
+  listResultFieldTimesteps,
   listSimulationResults,
 } from './results';
 import { downloadBinary } from './http';
@@ -56,6 +58,48 @@ describe('results API', () => {
 
     expect(apiRequest).toHaveBeenCalledWith(
       '/api/v1/results/result%201/fields/phase%2Fx/files?page=2&size=50&timestep=150&refresh=false',
+    );
+  });
+
+  it('lists result field timesteps through the API server proxy', async () => {
+    vi.mocked(apiRequest).mockResolvedValue({
+      user_uuid: 'user-1',
+      simulation_id: 'sim-1',
+      field: 'phase/x',
+      total_timesteps: 3,
+      timesteps: [0, 1, 2],
+      first_timestep: 0,
+      last_timestep: 2,
+    });
+
+    await listResultFieldTimesteps('result 1', 'phase/x');
+
+    expect(apiRequest).toHaveBeenCalledWith(
+      '/api/v1/results/result%201/fields/phase%2Fx/timesteps',
+    );
+  });
+
+  it('gets VTK timestep XML content with piece files through the API server proxy', async () => {
+    vi.mocked(apiRequest).mockResolvedValue({
+      user_uuid: 'user-1',
+      simulation_id: 'sim-1',
+      field: 'phase/x',
+      timestep: 7,
+      filename: 'phase_7.pvtr',
+      content: '<VTKFile />',
+      content_encoding: 'utf-8',
+      media_type: 'application/xml',
+      size_bytes: 11,
+      piece_files: [],
+      total_piece_files: 0,
+    });
+
+    await getResultFieldTimestepContent('result 1', 'phase/x', 7, {
+      includePieces: true,
+    });
+
+    expect(apiRequest).toHaveBeenCalledWith(
+      '/api/v1/results/result%201/fields/phase%2Fx/timesteps/7/content?includePieces=true',
     );
   });
 

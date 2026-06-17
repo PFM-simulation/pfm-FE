@@ -1,11 +1,10 @@
 import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 
 const sourcePathPattern =
   /^(?:app|api|components|hooks|lib|scripts|utils)\/.+\.(?:ts|tsx|js|mjs)$/;
 const configPathPattern =
   /^(?:next|tailwind|vitest)\.config\.ts$|^declarations\.d\.ts$|^types\.ts$/;
-const typedDocsPathPattern =
-  /^docs\/labserver-trame-paraview\/.+\.(?:ts|tsx)$/;
 
 const approvalGatedExactPaths = new Set([
   'lib/supabaseClient.ts',
@@ -138,8 +137,7 @@ function isStrictScopeCandidate(filePath) {
   const normalizedPath = normalizeGitPath(filePath);
   return (
     sourcePathPattern.test(normalizedPath) ||
-    configPathPattern.test(normalizedPath) ||
-    typedDocsPathPattern.test(normalizedPath)
+    configPathPattern.test(normalizedPath)
   );
 }
 
@@ -196,6 +194,7 @@ const changedPaths = [...new Set(getChangedPaths())].sort();
 const strictProgramPaths = new Set(getStrictProgramPaths());
 
 const candidates = changedPaths
+  .filter((filePath) => existsSync(filePath))
   .filter(isStrictScopeCandidate)
   .filter((filePath) => !isApprovalGatedPath(filePath));
 

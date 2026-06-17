@@ -114,6 +114,22 @@ vi.mock('@/components/simulation/SessionListCard', () => ({
   ),
 }));
 
+vi.mock('@/components/simulation/VtkResultViewer', () => ({
+  VtkResultViewer: ({
+    resultId,
+    fieldName,
+  }: {
+    resultId: string;
+    fieldName: string;
+  }) => (
+    <div data-testid="vtk-result-viewer" data-result-id={resultId} data-field-name={fieldName}>
+      VTK viewer
+      <button type="button" title="카메라 초기화">reset camera</button>
+      <button type="button" title="PNG 저장">download png</button>
+    </div>
+  ),
+}));
+
 vi.mock('@/components/ui/scroll-area', async () => {
   const React = await vi.importActual<typeof import('react')>('react');
   const MockScrollArea = React.forwardRef<HTMLDivElement, { children: ReactNode }>(
@@ -323,31 +339,6 @@ function renderPage() {
   return screen.getByRole('textbox') as HTMLTextAreaElement;
 }
 
-async function flushAsyncWork() {
-  for (let i = 0; i < 5; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
-
-function backendReportedMissingTrameSessionError() {
-  return {
-    status: 502,
-    code: 'UPSTREAM_LAB_ERROR',
-    message: 'upstream retry exhausted',
-    details: {
-      action: 'fetch_visualization_session',
-      upstream_status: 404,
-      status_code: 404,
-      error_type: 'http_4xx_response',
-      error_message: '{"detail":"Session not found"}',
-      endpoint_path: '/api/v1/trame/api/v1/sessions/viz_08d1bd48',
-      visualization_id: 'viz_08d1bd48',
-    },
-  };
-}
-
 function createDeferred<T>() {
   let resolve!: (value: T) => void;
   let reject!: (reason?: unknown) => void;
@@ -462,6 +453,35 @@ describe('Simulation2Page chat input', () => {
     });
     expect(mocks.sendChatSessionMessage).toHaveBeenCalledWith('session-1', { content: 'Al-Si alloy' });
     expect(textarea).toHaveValue('');
+  });
+
+  it('clears a failed request notice when the next chat request succeeds', async () => {
+    const user = userEvent.setup();
+    mocks.sendChatSessionMessage
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce({
+        userMessage: {
+          messageId: 'user-message-2',
+          role: 'user',
+          content: 'Recovered request',
+          createdAt: '2026-05-15T00:01:00.000Z',
+        },
+        assistantMessage: { content: 'Recovered response' },
+        simulationDraft: null,
+      });
+
+    const textarea = renderPage();
+
+    await user.type(textarea, 'Broken request{enter}');
+
+    expect(await screen.findByText('UNKNOWN_ERROR')).toBeInTheDocument();
+
+    await user.type(textarea, 'Recovered request{enter}');
+
+    expect(await screen.findByText('Recovered response')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByText('UNKNOWN_ERROR')).not.toBeInTheDocument();
+    });
   });
 
   it('keeps Shift+Enter as a newline without sending', async () => {
@@ -786,7 +806,7 @@ describe('Simulation2Page chat input', () => {
     });
   });
 
-  it('creates visualization with an actual result field when the user explicitly opens it', async () => {
+  it('opens the direct VTK viewer with an actual result field when the user explicitly opens visualization', async () => {
     const user = userEvent.setup();
     mockRestoredSession({ status: 'completed' });
     mocks.listSimulationResults.mockResolvedValue({
@@ -806,219 +826,17 @@ describe('Simulation2Page chat input', () => {
     await waitFor(() => {
       expect(mocks.getResult).toHaveBeenCalledWith('result-1');
     });
-    expect(mocks.createVisualization).toHaveBeenCalledWith('result-1', {
-      field: 'phase',
-      colormap: 'coolwarm',
-      viewAngle: 'xz',
-    });
-    await waitFor(() => {
-      expect(mocks.getVisualization).toHaveBeenCalledWith('viz-1');
-    });
+    const viewer = await screen.findByTestId('vtk-result-viewer');
+    expect(viewer).toHaveAttribute('data-result-id', 'result-1');
+    expect(viewer).toHaveAttribute('data-field-name', 'phase');
+    expect(mocks.createVisualization).not.toHaveBeenCalled();
+    expect(mocks.getVisualization).not.toHaveBeenCalled();
+    expect(mocks.createVisualizationWebSocketUrl).not.toHaveBeenCalled();
+    expect(document.querySelector('iframe')).not.toBeInTheDocument();
   });
 
-  it('does not show the viewer or start sync polling when the initial visualization sync reports a missing Trame session', async () => {
-    mockRestoredSession({ status: 'completed' });
-    mocks.listSimulationResults.mockResolvedValue({
-      items: [{
-        resultId: 'result-1',
-        jobId: 'job-1',
-        status: 'completed',
-        createdAt: '2026-05-15T00:30:00.000Z',
-      }],
-    });
-    mocks.getVisualization.mockRejectedValueOnce(backendReportedMissingTrameSessionError());
-
-    render(<Simulation2Page initialSessionId="session-1" />);
-    const openButton = await screen.findByTitle('시각화 열기');
-
-    vi.useFakeTimers();
-    await act(async () => {
-      fireEvent.click(openButton);
-    });
-    await flushAsyncWork();
-
-    expect(mocks.createVisualization).toHaveBeenCalledWith('result-1', {
-      field: 'phase',
-      colormap: 'coolwarm',
-      viewAngle: 'xz',
-    });
-    expect(mocks.getVisualization).toHaveBeenCalledTimes(1);
-    expect(document.querySelector('iframe[src="https://viewer.test/viz-1"]')).not.toBeInTheDocument();
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(14_000);
-    });
-    await flushAsyncWork();
-
-    expect(mocks.getVisualization).toHaveBeenCalledTimes(1);
-  });
-
-  it('stops visualization sync polling when a later sync reports a missing Trame session with backend snake_case details', async () => {
-    mockRestoredSession({ status: 'completed' });
-    mocks.listSimulationResults.mockResolvedValue({
-      items: [{
-        resultId: 'result-1',
-        jobId: 'job-1',
-        status: 'completed',
-        createdAt: '2026-05-15T00:30:00.000Z',
-      }],
-    });
-    mocks.getVisualization
-      .mockResolvedValueOnce({
-        visualizationId: 'viz-1',
-        resultId: 'result-1',
-        status: 'active',
-        viewerUrl: 'https://viewer.test/viz-1',
-        websocketUrl: 'wss://upstream.test/viz-1',
-        fieldsAvailable: ['temperature', 'phase'],
-        currentTimestep: 0,
-        totalTimesteps: 10,
-      })
-      .mockRejectedValueOnce(backendReportedMissingTrameSessionError());
-
-    render(<Simulation2Page initialSessionId="session-1" />);
-    const openButton = await screen.findByTitle('시각화 열기');
-
-    vi.useFakeTimers();
-    await act(async () => {
-      fireEvent.click(openButton);
-    });
-    await flushAsyncWork();
-
-    expect(mocks.getVisualization).toHaveBeenCalledTimes(2);
-    expect(document.querySelector('iframe[src="https://viewer.test/viz-1"]')).not.toBeInTheDocument();
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(14_000);
-    });
-    await flushAsyncWork();
-
-    expect(mocks.getVisualization).toHaveBeenCalledTimes(2);
-  });
-
-  it('ignores a delayed visualization sync response after the active visualization session changes', async () => {
-    const delayedSync = createDeferred<unknown>();
-    mockRestoredSession({ status: 'completed' });
-    mocks.listSimulationResults.mockResolvedValue({
-      items: [{
-        resultId: 'result-1',
-        jobId: 'job-1',
-        status: 'completed',
-        createdAt: '2026-05-15T00:30:00.000Z',
-      }],
-    });
-    mocks.getVisualization
-      .mockResolvedValueOnce({
-        visualizationId: 'viz-1',
-        resultId: 'result-1',
-        status: 'active',
-        viewerUrl: 'https://viewer.test/viz-1',
-        websocketUrl: 'wss://upstream.test/viz-1',
-        fieldsAvailable: ['temperature', 'phase'],
-        currentTimestep: 0,
-        totalTimesteps: 10,
-      })
-      .mockReturnValueOnce(delayedSync.promise);
-
-    render(<Simulation2Page initialSessionId="session-1" />);
-    const openButton = await screen.findByTitle('시각화 열기');
-
-    vi.useFakeTimers();
-    await act(async () => {
-      fireEvent.click(openButton);
-    });
-    await flushAsyncWork();
-
-    expect(mocks.getVisualization).toHaveBeenCalledTimes(2);
-    expect(document.querySelector('iframe[src="https://viewer.test/viz-1"]')).toBeInTheDocument();
-
-    await act(async () => {
-      fireEvent.click(screen.getByTitle('시각화 종료'));
-    });
-    await flushAsyncWork();
-
-    expect(mocks.deleteVisualization).toHaveBeenCalledWith('viz-1');
-    expect(document.querySelector('iframe[src="https://viewer.test/viz-1"]')).not.toBeInTheDocument();
-
-    await act(async () => {
-      delayedSync.resolve({
-        visualizationId: 'viz-1',
-        resultId: 'result-1',
-        status: 'active',
-        viewerUrl: 'https://viewer.test/viz-1',
-        websocketUrl: 'wss://upstream.test/viz-1',
-        fieldsAvailable: ['temperature', 'phase'],
-        currentTimestep: 9,
-        totalTimesteps: 10,
-      });
-      await Promise.resolve();
-    });
-    await flushAsyncWork();
-
-    expect(document.querySelector('iframe[src="https://viewer.test/viz-1"]')).not.toBeInTheDocument();
-    expect(screen.getByTitle('시각화 열기')).toBeInTheDocument();
-  });
-
-  it('refreshes the access token and reconnects when the visualization websocket closes with auth failure', async () => {
-    mockRestoredSession({ status: 'completed' });
-    mocks.listSimulationResults.mockResolvedValue({
-      items: [{
-        resultId: 'result-1',
-        jobId: 'job-1',
-        status: 'completed',
-        createdAt: '2026-05-15T00:30:00.000Z',
-      }],
-    });
-
-    render(<Simulation2Page initialSessionId="session-1" />);
-    const openButton = await screen.findByTitle('시각화 열기');
-
-    await act(async () => {
-      fireEvent.click(openButton);
-    });
-    await flushAsyncWork();
-
-    await waitFor(() => {
-      expect(mocks.createVisualizationWebSocketUrl).toHaveBeenCalledTimes(1);
-    });
-    const visualizationSocket = websocketInstances.find(instance =>
-      instance.url.includes('/visualizations/viz-1/ws'));
-    expect(visualizationSocket).toBeDefined();
-
-    vi.useFakeTimers();
-    try {
-      visualizationSocket?.open();
-      visualizationSocket?.closeWith(1008);
-
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(1000);
-        await Promise.resolve();
-      });
-
-      expect(refreshAccessToken).toHaveBeenCalled();
-      expect(mocks.createVisualizationWebSocketUrl).toHaveBeenCalledTimes(2);
-      expect(websocketInstances.filter(instance =>
-        instance.url.includes('/visualizations/viz-1/ws'))).toHaveLength(2);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it('uses backend visualization controls and screenshot helper from the viewer card', async () => {
+  it('closes the direct VTK viewer without deleting a backend visualization session', async () => {
     const user = userEvent.setup();
-    const createObjectUrl = vi.fn(() => 'blob:viz-1');
-    const revokeObjectUrl = vi.fn();
-    const clickDownload = vi
-      .spyOn(HTMLAnchorElement.prototype, 'click')
-      .mockImplementation(() => {});
-    Object.defineProperty(URL, 'createObjectURL', {
-      configurable: true,
-      value: createObjectUrl,
-    });
-    Object.defineProperty(URL, 'revokeObjectURL', {
-      configurable: true,
-      value: revokeObjectUrl,
-    });
     mockRestoredSession({ status: 'completed' });
     mocks.listSimulationResults.mockResolvedValue({
       items: [{
@@ -1033,21 +851,15 @@ describe('Simulation2Page chat input', () => {
 
     await user.click(await screen.findByTitle('시각화 열기'));
     await waitFor(() => {
-      expect(screen.getByTitle('카메라 초기화')).toBeInTheDocument();
+      expect(screen.getByTestId('vtk-result-viewer')).toBeInTheDocument();
     });
 
-    await user.click(screen.getByTitle('카메라 초기화'));
+    await user.click(screen.getByTitle('시각화 종료'));
     await waitFor(() => {
-      expect(mocks.updateVisualization).toHaveBeenCalledWith('viz-1', { reset: true });
+      expect(screen.queryByTestId('vtk-result-viewer')).not.toBeInTheDocument();
     });
-
-    await user.click(screen.getByTitle('PNG 스크린샷 다운로드'));
-    await waitFor(() => {
-    expect(mocks.downloadVisualizationScreenshot).toHaveBeenCalledWith('viz-1', { format: 'png' });
-    });
-    expect(createObjectUrl).toHaveBeenCalled();
-    expect(clickDownload).toHaveBeenCalled();
-    expect(revokeObjectUrl).toHaveBeenCalledWith('blob:viz-1');
+    expect(mocks.deleteVisualization).not.toHaveBeenCalled();
+    expect(mocks.downloadVisualizationScreenshot).not.toHaveBeenCalled();
   });
 
   it('shows a toast and keeps monitoring state when cancel fails from the main toolbar', async () => {
