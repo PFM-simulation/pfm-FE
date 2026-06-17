@@ -124,7 +124,6 @@ interface AdminSimulationResultsPanelProps {
   selectedVisualization: DetailState<VisualizationDetail>;
   selectedVisualizationId: string;
   updateVisualization: MutationState;
-  viewerUrlIsSafe: boolean;
   visualizationControlForm: VisualizationControlFormValues;
   visualizationCreateForm: VisualizationCreateFormValues;
   visualizationIsActive: boolean;
@@ -143,7 +142,6 @@ interface AdminSimulationResultsPanelProps {
     overrides?: Partial<FieldFileFilterValues>,
   ) => void;
   onLoadFields: () => void;
-  onOpenViewer: (viewerUrl: string) => void;
   onRefreshResults: () => void;
   onRefreshVisualization: () => void;
   onScreenshotFormChange: (form: ScreenshotFormValues) => void;
@@ -187,7 +185,6 @@ export function AdminSimulationResultsPanel({
   selectedVisualization,
   selectedVisualizationId,
   updateVisualization,
-  viewerUrlIsSafe,
   visualizationControlForm,
   visualizationCreateForm,
   visualizationIsActive,
@@ -199,7 +196,6 @@ export function AdminSimulationResultsPanel({
   onFieldFileFiltersChange,
   onLoadFieldFiles,
   onLoadFields,
-  onOpenViewer,
   onRefreshResults,
   onRefreshVisualization,
   onScreenshotFormChange,
@@ -233,7 +229,7 @@ export function AdminSimulationResultsPanel({
         <div>
           <p className="font-medium">Results</p>
           <p className="text-sm text-muted-foreground">
-            Result list and detail may synchronize lightweight Lab metadata. Field catalogs are manual.
+            Result list and detail use backend result metadata. Field catalogs are manual.
           </p>
         </div>
         <Button
@@ -356,7 +352,6 @@ export function AdminSimulationResultsPanel({
                 <DetailItem label="Job Status" value={formatUnknown(selectedResultSummary?.jobStatus)} />
                 <DetailItem label="Simulation Status" value={formatUnknown(selectedResultSummary?.simulationStatus)} />
                 <DetailItem label="App Directory" value={formatUnknown(selectedResultSummary?.appDirectory)} />
-                <DetailItem label="Trame Session" value={formatUnknown(selectedResultSummary?.trameSessionId)} />
                 <DetailItem label="Fields" value={formatUnknown(selectedResultSummary?.fields)} />
                 <DetailItem label="Total Files" value={formatUnknown(selectedResultSummary?.totalFiles)} />
                 <DetailItem label="Total Size" value={formatBytes(selectedResultSummary?.totalSizeBytes as number | null | undefined)} />
@@ -683,7 +678,7 @@ export function AdminSimulationResultsPanel({
                 <div>
                   <p className="font-medium">Visualization</p>
                   <p className="text-sm text-muted-foreground">
-                    HTTP-based Trame session controls. WebSocket proxy UI is out of scope for this phase.
+                    Session metadata is shown for diagnostics. Interactive rendering uses the VTK.js result viewer.
                   </p>
                 </div>
 
@@ -790,39 +785,6 @@ export function AdminSimulationResultsPanel({
                           <DetailItem label="Current Timestep" value={formatNullableNumber(visualizationDetail.currentTimestep)} />
                           <DetailItem label="Total Timesteps" value={formatNullableNumber(visualizationDetail.totalTimesteps)} />
                         </div>
-
-                        {visualizationDetail.viewerUrl && (
-                          <div className="space-y-2">
-                            <div className="flex flex-wrap gap-2">
-                              {viewerUrlIsSafe ? (
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  onClick={() => onOpenViewer(visualizationDetail.viewerUrl || '')}
-                                >
-                                  Open viewer
-                                </Button>
-                              ) : (
-                                <Badge variant="outline">Viewer URL is not iframe-safe</Badge>
-                              )}
-                            </div>
-                            {viewerUrlIsSafe ? (
-                              <iframe
-                                title="Visualization viewer"
-                                src={visualizationDetail.viewerUrl}
-                                className="h-80 w-full rounded-md border"
-                              />
-                            ) : (
-                              <Alert>
-                                <AlertCircle className="h-4 w-4" />
-                                <AlertTitle>Viewer iframe disabled</AlertTitle>
-                                <AlertDescription>
-                                  The viewer URL is not http/https, so it will not be embedded.
-                                </AlertDescription>
-                              </Alert>
-                            )}
-                          </div>
-                        )}
 
                         <div className="grid gap-3 md:grid-cols-3">
                           <div className="space-y-2">

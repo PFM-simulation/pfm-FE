@@ -5,10 +5,6 @@ import { useRouter } from 'next/navigation';
 import { BugReportButton } from '@/components/simulation/BugReportButton';
 import { WorkspaceTabsCard, type WorkspaceTabKey } from '@/components/simulation/WorkspaceTabsCard';
 import {
-  VISUALIZATION_COLORMAPS,
-  type VisualizationControlAction,
-} from '@/components/simulation/VisualizationControlBar';
-import {
   createChatSession,
   getChatSession,
   getChatSessionMessages,
@@ -36,21 +32,11 @@ import {
   type ResultDetail,
   type ResultSummary,
 } from '@/lib/api/results';
-import {
-  createVisualization as createVisualizationApi,
-  deleteVisualization,
-  deleteVisualizationKeepalive,
-  downloadVisualizationScreenshot,
-  getVisualization,
-  updateVisualization,
-  type UpdateVisualizationBody,
-} from '@/lib/api/visualizations';
 import { ApiError } from '@/lib/apiClient';
 import {
   getInvalidFields,
   normalizeApiError,
 } from '@/lib/api/errors';
-import { extractTrameSessionId } from '@/lib/api/labserver';
 import { useToast } from '@/hooks/use-toast';
 import type {
   BackendAction,
@@ -69,7 +55,6 @@ import { ParameterPanel } from './simulation2/ParameterPanel';
 import { buildUpdateSimulationBody } from './simulation2/simulationParameterMappers';
 import { ResultWorkspace } from './simulation2/ResultWorkspace';
 import { useJobMonitorSession } from './simulation2/useJobMonitorSession';
-import { useVisualizationSession } from './simulation2/useVisualizationSession';
 import {
   computeExpectedProcessCount,
   extractWarnings,
@@ -78,79 +63,10 @@ import {
   getVisibleMissingFields,
   hasLlmValidationField,
   normalizeComposition,
-  saveBlobDownload,
   toWorkflowErrorDetails,
 } from './simulation2/workflowHelpers';
 
 // ---------- Types matching new specification ----------
-
-const DEFAULT_VISUALIZATION_COLORMAP = VISUALIZATION_COLORMAPS[0];
-const DEFAULT_VISUALIZATION_VIEW_ANGLE = 'xz';
-const VISUALIZATION_CAMERA_UPDATES: Record<
-  Exclude<VisualizationControlAction, 'field' | 'colormap' | 'timestep' | 'screenshot'>,
-  UpdateVisualizationBody
-> = {
-  'camera-reset': { reset: true },
-  'rotate-left': { deltaAzimuth: -15 },
-  'rotate-right': { deltaAzimuth: 15 },
-  'rotate-up': { deltaElevation: 15 },
-  'rotate-down': { deltaElevation: -15 },
-  'zoom-in': { zoom: 1.2 },
-  'zoom-out': { zoom: 0.8 },
-};
-
-// Lab Server trame session_id (viz_xxxx). 오케스트레이션 viewerUrl에서 파생.
-// null이면 고급 trame 컨트롤/export/composite를 비활성 처리한다.
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
-}
-
-function isStatusCode(value: unknown, expected: number): boolean {
-  if (typeof value === 'number') return value === expected;
-  if (typeof value === 'string') return Number(value) === expected;
-  return false;
-}
-
-function hasUpstreamStatus(details: unknown, expected: number): boolean {
-  if (!isRecord(details)) return false;
-  return isStatusCode(details.upstreamStatus, expected)
-    || isStatusCode(details.upstream_status, expected)
-    || isStatusCode(details.statusCode, expected)
-    || isStatusCode(details.status_code, expected);
-}
-
-function includesSessionNotFound(value: unknown): boolean {
-  if (typeof value === 'string') return value.toLowerCase().includes('session not found');
-  if (isRecord(value)) return Object.values(value).some(includesSessionNotFound);
-  return false;
-}
-
-function isUpstreamMissingVisualizationSession(code: unknown, details: unknown): boolean {
-  return code === 'UPSTREAM_LAB_ERROR'
-    && (hasUpstreamStatus(details, 404) || includesSessionNotFound(details));
-}
-
-function hasTopLevelStatus(error: Record<string, unknown>, expected: number): boolean {
-  return isStatusCode(error.status, expected)
-    || isStatusCode(error.statusCode, expected)
-    || isStatusCode(error.status_code, expected);
-}
-
-function isMissingVisualizationSessionError(error: unknown): boolean {
-  if (error instanceof ApiError) {
-    if (error.status === 404 || error.code === 'NOT_FOUND') return true;
-    return isUpstreamMissingVisualizationSession(error.code, error.details);
-  }
-
-  if (!isRecord(error)) return false;
-
-  const code = error.code;
-  const details = error.details;
-
-  if (hasTopLevelStatus(error, 404) || code === 'NOT_FOUND') return true;
-  return isUpstreamMissingVisualizationSession(code, details);
-}
 
 const EXTRA_PARAMETER_DEFAULTS = {
   phases: ['LIQUID', 'ALPHA'],
@@ -297,9 +213,6 @@ const INITIAL_WORKFLOW: WorkflowState = {
   visualizationAvailability: 'unavailable',
   visualizationId: null,
   visualizationStatus: null,
-  viewerUrl: null,
-  websocketUrl: null,
-  trameSessionId: null,
   stage: 'idle',
   progress: 0,
   currentStep: '',
@@ -400,22 +313,16 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
   const [isAwaitingAssistantResponse, setIsAwaitingAssistantResponse] = useState(false);
   const [pendingAction, setPendingAction] = useState<BackendAction | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [trameFullscreen, setTrameFullscreen] = useState(false);
-  const visualizationTriggeredRef = useRef<boolean>(false);
+  const [visualizationFullscreen, setVisualizationFullscreen] = useState(false);
   const lastAssistantNoteRef = useRef<string | null>(null);
   const reportedReadyRef = useRef<string | null>(null);
   const availabilityCheckSeqRef = useRef(0);
   const pendingActionRef = useRef<BackendAction | null>(null);
-  // viz 메타데이터(필드/타임스텝) 정기 동기화용
-  // 현재 활성 viz id 를 ref 로 mirror — 세션 전환/언로드 시 cleanup 콜백이
-  // closure stale 없이 최신 id 를 읽고 DELETE 호출하기 위함.
-  const visualizationIdRef = useRef<string | null>(null);
-  const staleVisualizationIdsRef = useRef<Set<string>>(new Set());
   // restore useEffect 가 startJobMonitoring 을 호출하기 위한 ref.
   // 함수 자체는 후술이라 초기값은 임시 noop, 후속 useEffect 가 실제 함수로 mirror.
   const startJobMonitoringRef = useRef<((jobId: string, simulationId: string) => void) | null>(null);
-  // 결과 리스트에서 viz 열기 핸들러도 createVisualization 을 후술 사용해야 해서 ref 로 mirror.
-  const createVisualizationRef = useRef<((resultId: string, preferredField?: string | null) => Promise<void>) | null>(null);
+  // 결과 리스트에서 직접 VTK 뷰어를 열기 위한 핸들러 mirror.
+  const openDirectVisualizationRef = useRef<((resultId: string, preferredField?: string | null) => Promise<void>) | null>(null);
   const [editableParams, setEditableParams] = useState<EditableSimulationParameters | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [isGeneratedParametersCardOpen, setIsGeneratedParametersCardOpen] = useState(false);
@@ -424,12 +331,6 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
   const [isSessionPopoverOpen, setIsSessionPopoverOpen] = useState(false);
   const [selectedResultSummary, setSelectedResultSummary] = useState<ResultSummary | null>(null);
   const [selectedResultField, setSelectedResultField] = useState<string | null>(null);
-  const [visualizationControlField, setVisualizationControlField] = useState<string | null>(null);
-  const [visualizationControlColormap, setVisualizationControlColormap] = useState<string>(DEFAULT_VISUALIZATION_COLORMAP);
-  const [visualizationControlPending, setVisualizationControlPending] = useState<VisualizationControlAction | null>(null);
-  const [visualizationControlError, setVisualizationControlError] = useState<string | null>(null);
-  const [visualizationActionError, setVisualizationActionError] = useState<unknown | null>(null);
-  const [visualizationConnectionError, setVisualizationConnectionError] = useState<unknown | null>(null);
 
   const [workflow, setWorkflow] = useState<WorkflowState>(INITIAL_WORKFLOW);
   const isBackendActionPending = pendingAction !== null;
@@ -472,13 +373,9 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
     setPendingAction(null);
   }, []);
 
-  const resetVisualizationControlState = useCallback(() => {
-    setVisualizationControlField(null);
-    setVisualizationControlColormap(DEFAULT_VISUALIZATION_COLORMAP);
-    setVisualizationControlPending(null);
-    setVisualizationControlError(null);
-    setVisualizationActionError(null);
-    setVisualizationConnectionError(null);
+  const resetVisualizationViewState = useCallback(() => {
+    setVisualizationFullscreen(false);
+    setSelectedResultField(null);
   }, []);
 
   const examplePrompts = [
@@ -605,7 +502,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
         const restoredStage = mapSimulationStageToWorkflowStage(sim.status);
         setSelectedResultSummary(null);
         setSelectedResultField(null);
-        resetVisualizationControlState();
+        resetVisualizationViewState();
         setWorkflow(prev => ({
           ...prev,
           chatSessionId: session.sessionId,
@@ -617,9 +514,6 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
           visualizationAvailability: 'checking',
           visualizationId: null,
           visualizationStatus: null,
-          viewerUrl: null,
-          websocketUrl: null,
-          trameSessionId: null,
           simulationType: sim.simulationType,
           alloySystem: normalizeAlloySystem(sim.alloySystem),
           composition: normalizeComposition(sim.composition, sim.alloySystem),
@@ -707,67 +601,13 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialSessionId]);
 
-  // ---------- Visualization session lifecycle ----------
-  // workflow.visualizationId 를 ref 에 mirror.
-  useEffect(() => {
-    visualizationIdRef.current = workflow.visualizationId;
-  }, [workflow.visualizationId]);
-
-  // unloadMode=true 인 경우 페이지 unload 도중 끊기지 않도록 keepalive 삭제 요청 사용.
-  // 베스트 에포트 — 실패해도 Trame timeout 으로 결국 정리됨.
-  const closeVisualizationSession = useCallback(
-    async (vizId: string | null | undefined, opts: { unloadMode?: boolean } = {}) => {
-      if (!vizId) return;
-      if (opts.unloadMode) {
-        deleteVisualizationKeepalive(vizId);
-      } else {
-        try {
-          await deleteVisualization(vizId);
-        } catch { /* noop */ }
-      }
-    },
-    [],
-  );
-
-  const {
-    cleanupVisualizationSession,
-    clearStaleVisualizationSession,
-    syncVisualizationFromServer,
-  } = useVisualizationSession({
-    visualizationId: workflow.visualizationId,
-    visualizationStatus: workflow.visualizationStatus,
-    statusLabels: STATUS_LABELS,
-    visualizationIdRef,
-    visualizationTriggeredRef,
-    staleVisualizationIdsRef,
-    setWorkflow,
-    setVisualizationControlError,
-    setVisualizationConnectionError,
-    resetVisualizationControlState,
-    isMissingVisualizationSessionError,
-  });
-
   // ---------- Session cleanup / reset (Phase 5) ----------
-  // 클라이언트 자원 정리 + 활성 viz 세션도 서버에 DELETE 요청해 Trame 누수 방지.
+  // Direct VTK visualization reads API server result content only; there is no viewer session cleanup call.
   const cleanupActiveResources = useCallback(() => {
     cleanupJobMonitorSession();
-    cleanupVisualizationSession();
-    closeVisualizationSession(visualizationIdRef.current);
-    visualizationIdRef.current = null;
-    visualizationTriggeredRef.current = false;
     lastAssistantNoteRef.current = null;
     reportedReadyRef.current = null;
-  }, [cleanupJobMonitorSession, cleanupVisualizationSession, closeVisualizationSession]);
-
-  // 페이지 unload (탭 닫기 / 새로고침 / 다른 페이지로 이동) 시에도 viz 세션 종료.
-  // fetch keepalive 를 써야 unload 가 진행되는 동안 요청이 끊기지 않는다.
-  useEffect(() => {
-    const handler = () => {
-      closeVisualizationSession(visualizationIdRef.current, { unloadMode: true });
-    };
-    window.addEventListener('beforeunload', handler);
-    return () => window.removeEventListener('beforeunload', handler);
-  }, [closeVisualizationSession]);
+  }, [cleanupJobMonitorSession]);
 
   // 세션 전환 시 6개 setter + cleanup 을 한 곳으로 묶어 누수/중복 방지.
   const resetSessionState = useCallback(() => {
@@ -779,12 +619,12 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
     setIsAwaitingAssistantResponse(false);
     setSelectedResultSummary(null);
     setSelectedResultField(null);
-    resetVisualizationControlState();
+    resetVisualizationViewState();
     pendingActionRef.current = null;
     setPendingAction(null);
     setIsEditing(false);
     setEditableParams(null);
-  }, [cleanupActiveResources, resetVisualizationControlState]);
+  }, [cleanupActiveResources, resetVisualizationViewState]);
 
   // ---------- Session selection ----------
   const handleSelectSession = useCallback((sid: string) => {
@@ -822,14 +662,14 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
     setIsAwaitingAssistantResponse(false);
     setSelectedResultSummary(null);
     setSelectedResultField(null);
-    resetVisualizationControlState();
+    resetVisualizationViewState();
     pendingActionRef.current = null;
     setPendingAction(null);
     setIsEditing(false);
     setEditableParams(null);
     setIsSessionPopoverOpen(false);
     router.replace('/simulation2');
-  }, [cleanupActiveResources, resetVisualizationControlState, router, workflow.chatSessionId]);
+  }, [cleanupActiveResources, resetVisualizationViewState, router, workflow.chatSessionId]);
 
   const handleRenamedSession = useCallback((
     previous: ChatSessionSummary,
@@ -889,6 +729,8 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
           stage: 'cancelled',
           jobStatus: 'cancelled',
           currentStep: '사용자에 의해 취소됨',
+          error: null,
+          errorDetails: null,
         }));
         setIsLoading(false);
         if (workflow.simulationId) {
@@ -935,53 +777,33 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
   }, []);
 
   // ---------- Open visualization for a completed result ----------
-  // Result 탭에서 사용자가 별도 시각화 액션을 눌렀을 때 viz 세션을 새로 만들어 iframe 에 연결.
-  // 기존 viz 가 떠 있으면 서버에 DELETE 보내 정리 후 진행 → Trame 자원 누적 방지.
+  // Result 탭에서 사용자가 시각화 액션을 눌렀을 때 API 서버의 result content를
+  // VTK.js 뷰어가 직접 읽을 수 있도록 로컬 viewer state만 연다.
   const openResultVisualization = useCallback(async (result: ResultSummary, preferredFieldOverride?: string | null) => {
     if (result.status !== 'completed') return;
     if (!beginBackendAction('open-viz')) return;
 
     try {
       setSelectedResultSummary(result);
-      const previousVizId = visualizationIdRef.current;
-      if (previousVizId) {
-        await closeVisualizationSession(previousVizId);
-        visualizationIdRef.current = null;
-        setWorkflow(prev => ({
-          ...prev,
-          visualizationId: null,
-          visualizationStatus: null,
-          viewerUrl: null,
-          websocketUrl: null,
-          trameSessionId: null,
-          fieldsAvailable: [],
-          currentTimestep: 0,
-          totalTimesteps: 0,
-        }));
-      }
-
-      // polling/availability 흐름과 같은 result로 중복 생성되지 않도록 가드.
-      visualizationTriggeredRef.current = true;
-      setVisualizationControlError(null);
-      setVisualizationActionError(null);
       setWorkflow(prev => ({
         ...prev,
         resultId: result.resultId,
         visualizableResultId: result.resultId,
         visualizationAvailability: 'available',
+        error: null,
+        errorDetails: null,
       }));
       const preferredField = preferredFieldOverride ?? (
         selectedResultSummary?.resultId === result.resultId
           ? selectedResultField
           : null
       );
-      await createVisualizationRef.current?.(result.resultId, preferredField);
+      await openDirectVisualizationRef.current?.(result.resultId, preferredField);
     } finally {
       endBackendAction();
     }
   }, [
     beginBackendAction,
-    closeVisualizationSession,
     endBackendAction,
     selectedResultField,
     selectedResultSummary?.resultId,
@@ -1078,15 +900,8 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
   useEffect(() => {
     return () => {
       cleanupJobMonitorSession();
-      cleanupVisualizationSession();
-      // 언마운트 시점 (라우트 이동 등) 에도 viz 세션 종료 시도.
-      // beforeunload 와 cleanupActiveResources 에서 못 잡은 경로를 보완한다.
-      if (visualizationIdRef.current) {
-        closeVisualizationSession(visualizationIdRef.current, { unloadMode: true });
-        visualizationIdRef.current = null;
-      }
     };
-  }, [cleanupJobMonitorSession, cleanupVisualizationSession, closeVisualizationSession]);
+  }, [cleanupJobMonitorSession]);
 
   // ---------- Stop / Cancel ----------
   const stopWorkflow = useCallback(async () => {
@@ -1153,96 +968,40 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
     workflow.simulationId,
   ]);
 
-  // ---------- Create visualization ----------
-  const createVisualization = useCallback(async (resultId: string, preferredField: string | null = null) => {
+  // ---------- Open direct VTK visualization ----------
+  const openDirectVisualization = useCallback(async (resultId: string, preferredField: string | null = null) => {
     setWorkflow(prev => ({ ...prev, stage: 'visualizing', currentStep: STATUS_LABELS.visualizing }));
-    setVisualizationActionError(null);
-    setVisualizationConnectionError(null);
     try {
       const resultDetail = await getResult(resultId);
       const fieldCandidates = getResultFieldCandidates(resultDetail);
       const field = pickDefaultVisualizationField(fieldCandidates, preferredField);
       if (!field) {
-        setVisualizationControlField(null);
-        setVisualizationControlError('시각화 가능한 결과 필드가 없습니다.');
+        setSelectedResultField(null);
         setWorkflow(prev => ({
           ...prev,
-          stage: prev.viewerUrl ? prev.stage : 'completed',
+          stage: 'completed',
           visualizationAvailability: 'unavailable',
+          visualizationId: null,
+          visualizationStatus: null,
           fieldsAvailable: [],
           error: '시각화 가능한 결과 필드가 없습니다.',
+          errorDetails: null,
           currentStep: '시각화 가능한 결과 필드가 없습니다.',
         }));
         return;
       }
 
       setSelectedResultField(field);
-      const colormap = visualizationControlColormap || DEFAULT_VISUALIZATION_COLORMAP;
-      const data = await createVisualizationApi(resultId, {
-        field,
-        colormap,
-        viewAngle: DEFAULT_VISUALIZATION_VIEW_ANGLE,
-      });
-
-      let syncedDetail: Awaited<ReturnType<typeof getVisualization>> | null = null;
-      try {
-        syncedDetail = await getVisualization(data.visualizationId);
-      } catch (syncErr) {
-        if (isMissingVisualizationSessionError(syncErr)) {
-          staleVisualizationIdsRef.current.add(data.visualizationId);
-          setVisualizationControlField(null);
-          setVisualizationControlError('시각화 세션을 찾을 수 없습니다. 시각화 열기를 다시 눌러 새 세션을 생성하세요.');
-          setWorkflow(prev => ({
-            ...prev,
-            visualizableResultId: resultId,
-            visualizationAvailability: 'available',
-            visualizationId: null,
-            visualizationStatus: null,
-            viewerUrl: null,
-            websocketUrl: null,
-            trameSessionId: null,
-            fieldsAvailable: fieldCandidates,
-            currentTimestep: 0,
-            totalTimesteps: 0,
-            stage: prev.jobStatus === 'running'
-              ? 'running'
-              : prev.jobStatus === 'pending' || prev.jobStatus === 'submitted'
-                ? 'queued'
-                : 'completed',
-            currentStep: prev.jobStatus === 'running'
-              ? STATUS_LABELS.running
-              : prev.jobStatus === 'pending' || prev.jobStatus === 'submitted'
-                ? STATUS_LABELS.queued
-                : STATUS_LABELS.completed,
-          }));
-          return;
-        }
-        console.warn('[PFM] Initial visualization metadata sync failed:', syncErr);
-      }
-
-      const syncedFields = Array.isArray(syncedDetail?.fieldsAvailable)
-        && syncedDetail.fieldsAvailable.length > 0
-        ? syncedDetail.fieldsAvailable
-        : fieldCandidates;
-      setVisualizationControlField(field);
-      setVisualizationControlColormap(colormap);
-      setVisualizationControlError(null);
       setWorkflow(prev => ({
         ...prev,
+        resultId,
         visualizableResultId: resultId,
         visualizationAvailability: 'available',
-        visualizationId: data.visualizationId,
-        visualizationStatus: syncedDetail?.status ?? data.status,
-        viewerUrl: syncedDetail?.viewerUrl ?? data.viewerUrl,
-        websocketUrl: syncedDetail?.websocketUrl ?? data.websocketUrl,
-        trameSessionId: extractTrameSessionId(syncedDetail?.viewerUrl ?? data.viewerUrl),
-        fieldsAvailable: syncedFields,
-        currentTimestep: typeof syncedDetail?.currentTimestep === 'number'
-          ? syncedDetail.currentTimestep
-          : prev.currentTimestep,
-        totalTimesteps: typeof syncedDetail?.totalTimesteps === 'number'
-          ? syncedDetail.totalTimesteps
-          : prev.totalTimesteps,
+        visualizationId: `direct:${resultId}`,
+        visualizationStatus: 'active',
+        fieldsAvailable: fieldCandidates,
+        currentTimestep: 0,
+        totalTimesteps: 0,
         stage: 'ready',
         currentStep: STATUS_LABELS.ready,
         error: null,
@@ -1250,24 +1009,23 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
       }));
     } catch (err: unknown) {
       const normalized = normalizeApiError(err);
-      setVisualizationActionError(err);
       setWorkflow(prev => ({
         ...prev,
-        stage: prev.viewerUrl ? prev.stage : 'completed',
-        error: `시각화 생성 실패: ${normalized.message}`,
+        stage: 'completed',
+        error: `시각화 준비 실패: ${normalized.message}`,
         errorDetails: toWorkflowErrorDetails(err),
         currentStep: normalized.userTitle,
       }));
     }
-  }, [visualizationControlColormap]);
+  }, []);
 
 
-  // ---------- Mirror startJobMonitoring / createVisualization into refs ----------
+  // ---------- Mirror startJobMonitoring / direct visualization into refs ----------
   // restore useEffect 와 openResultVisualization 핸들러가 후술 함수를 호출할 수 있게 함수 정의 직후 ref 갱신.
   useEffect(() => {
     startJobMonitoringRef.current = startJobMonitoring;
-    createVisualizationRef.current = createVisualization;
-  }, [startJobMonitoring, createVisualization]);
+    openDirectVisualizationRef.current = openDirectVisualization;
+  }, [startJobMonitoring, openDirectVisualization]);
 
   // ---------- Submit job ----------
   const submitJob = useCallback(async (simulationId: string) => {
@@ -1320,119 +1078,6 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
     }
   }, [startJobMonitoring, checkVisualizationAvailability]);
 
-  useEffect(() => {
-    if (!workflow.visualizationId || workflow.fieldsAvailable.length === 0) return;
-    setVisualizationControlField(prev => (
-      prev && workflow.fieldsAvailable.includes(prev)
-        ? prev
-        : pickDefaultVisualizationField(workflow.fieldsAvailable)
-    ));
-  }, [workflow.fieldsAvailable, workflow.visualizationId]);
-
-  const runVisualizationUpdate = useCallback(
-    async (body: UpdateVisualizationBody, action: VisualizationControlAction) => {
-      const vizId = visualizationIdRef.current;
-      if (!vizId) return;
-
-      setVisualizationControlPending(action);
-      setVisualizationControlError(null);
-      setVisualizationActionError(null);
-      try {
-        const updated = await updateVisualization(vizId, body);
-
-        if (typeof updated.updated.field === 'string') {
-          setVisualizationControlField(updated.updated.field);
-        }
-        if (typeof updated.updated.colormap === 'string') {
-          setVisualizationControlColormap(updated.updated.colormap);
-        }
-
-        setWorkflow(prev => ({
-          ...prev,
-          visualizationStatus: updated.status ?? prev.visualizationStatus,
-          currentTimestep: typeof updated.updated.timestep === 'number'
-            ? updated.updated.timestep
-            : prev.currentTimestep,
-        }));
-        await syncVisualizationFromServer(vizId);
-      } catch (err) {
-        if (isMissingVisualizationSessionError(err)) {
-          clearStaleVisualizationSession(vizId);
-          return;
-        }
-        const normalized = normalizeApiError(err);
-        const message = normalized.message || '시각화 제어 요청에 실패했습니다.';
-        setVisualizationControlError(message);
-        setVisualizationActionError(err);
-        toast({
-          title: '시각화 제어 실패',
-          description: message,
-          variant: 'destructive',
-        });
-      } finally {
-        setVisualizationControlPending(null);
-      }
-    },
-    [clearStaleVisualizationSession, syncVisualizationFromServer, toast],
-  );
-
-  const handleVisualizationFieldChange = useCallback(
-    (field: string) => {
-      void runVisualizationUpdate({ field }, 'field');
-    },
-    [runVisualizationUpdate],
-  );
-
-  const handleVisualizationColormapChange = useCallback(
-    (colormap: string) => {
-      void runVisualizationUpdate({ colormap }, 'colormap');
-    },
-    [runVisualizationUpdate],
-  );
-
-  const handleVisualizationTimestepCommit = useCallback(
-    (timestep: number) => {
-      void runVisualizationUpdate({ timestep }, 'timestep');
-    },
-    [runVisualizationUpdate],
-  );
-
-  const handleVisualizationCameraAction = useCallback(
-    (action: Exclude<VisualizationControlAction, 'field' | 'colormap' | 'timestep' | 'screenshot'>) => {
-      void runVisualizationUpdate(VISUALIZATION_CAMERA_UPDATES[action], action);
-    },
-    [runVisualizationUpdate],
-  );
-
-  const handleVisualizationScreenshotDownload = useCallback(async () => {
-    const vizId = visualizationIdRef.current;
-    if (!vizId) return;
-
-    setVisualizationControlPending('screenshot');
-    setVisualizationControlError(null);
-    setVisualizationActionError(null);
-    try {
-      const download = await downloadVisualizationScreenshot(vizId, { format: 'png' });
-      saveBlobDownload(download.blob, download.filename);
-    } catch (err) {
-      if (isMissingVisualizationSessionError(err)) {
-        clearStaleVisualizationSession(vizId);
-        return;
-      }
-      const normalized = normalizeApiError(err);
-      const message = normalized.message || '스크린샷 다운로드에 실패했습니다.';
-      setVisualizationControlError(message);
-      setVisualizationActionError(err);
-      toast({
-        title: '스크린샷 다운로드 실패',
-        description: message,
-        variant: 'destructive',
-      });
-    } finally {
-      setVisualizationControlPending(null);
-    }
-  }, [clearStaleVisualizationSession, toast]);
-
   // ---------- Main workflow: send message ----------
   const sendMessage = async (messageContent?: string) => {
     const content = messageContent || input.trim();
@@ -1444,6 +1089,11 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
     setIsLoading(true);
     setIsAwaitingAssistantResponse(true);
     setError(null);
+    setWorkflow(prev => ({
+      ...prev,
+      error: null,
+      errorDetails: null,
+    }));
 
     // Reset completion guard
     reportedReadyRef.current = null;
@@ -1459,6 +1109,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
           stage: 'chatting',
           currentStep: '대화 세션 생성 중...',
           error: null,
+          errorDetails: null,
           events: [],
         }));
 
@@ -1470,7 +1121,13 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
       }
 
       // Step 2: Send message → get LLM response + simulation draft
-      setWorkflow(prev => ({ ...prev, stage: 'chatting', currentStep: STATUS_LABELS.chatting }));
+      setWorkflow(prev => ({
+        ...prev,
+        stage: 'chatting',
+        currentStep: STATUS_LABELS.chatting,
+        error: null,
+        errorDetails: null,
+      }));
 
       const msgData = await sendChatSessionMessage(sessionId, { content });
       setIsAwaitingAssistantResponse(false);
@@ -1514,6 +1171,8 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
           currentStep: simDetail.isExecutable
             ? '파라미터가 준비되었습니다. 검토 후 시뮬레이션 시작 버튼을 눌러주세요.'
             : formatMissingFieldReviewMessage(simDetail.missingFields || []),
+          error: null,
+          errorDetails: null,
         }));
         void checkVisualizationAvailability(simId);
         // 편집 중이었다면 해제 → editableParams sync useEffect 가 새 값을 반영
@@ -1788,17 +1447,15 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
 
   // ---------- Derived state ----------
   const isWorkflowActive = workflow.stage !== 'idle';
-  // 시각화 표시는 viewerUrl + visualizationStatus 만 본다. 잡 stage 는 여기 영향을 주지 않는다.
-  // 랩서버가 jobStatus='running' 중 result.status='completed' 를 먼저 산출할 수 있어 stage 와 viz 의 라이프사이클은 분리된다.
-  // 잡이 viz 이후 실패/취소되더라도 부분 결과 viewer 는 유지되고, 잡 상태는 별도 알림(workflow.error 등)으로 표시한다.
-  const showVisualization = !!workflow.viewerUrl
-    && workflow.visualizationStatus !== 'failed'
-    && workflow.visualizationStatus !== 'closed';
+  // 시각화 표시는 직접 VTK viewer state만 본다. 잡 stage 는 여기 영향을 주지 않는다.
+  const showVisualization = !!workflow.resultId
+    && !!selectedResultField
+    && workflow.visualizationStatus === 'active';
   useEffect(() => {
-    if (!showVisualization && trameFullscreen) {
-      setTrameFullscreen(false);
+    if (!showVisualization && visualizationFullscreen) {
+      setVisualizationFullscreen(false);
     }
-  }, [showVisualization, trameFullscreen]);
+  }, [showVisualization, visualizationFullscreen]);
 
   const canStartSimulation = !!workflow.simulationId
     && workflow.stage === 'draft'
@@ -1823,14 +1480,12 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
     ? '요청 처리 중'
     : getStopJobButtonTitle(workflow.jobStatus);
   const stopJobButtonLabel = getStopJobButtonLabel(workflow.jobStatus);
-  const canCloseViz = !!workflow.visualizationId
-    && workflow.visualizationStatus !== 'failed'
-    && workflow.visualizationStatus !== 'closed';
+  const canCloseViz = showVisualization;
   // viz 가 아직 안 떠 있고 결과가 산출됐을 가능성이 있는 시뮬레이션 (running / completed) 일 때 노출.
   // 잡 polling 이 stage 는 갱신하지만 simulationStatus 는 백엔드 fetch 시점에만 갱신되어 stale 가능.
   // running/completed 외에 cancelled 도 포함 — 명세상 cancel 시 부분 결과가 있으면 result.status='completed' 로
   // 잡혀 viz 를 열 수 있다.
-  const canShowOpenViz = !!workflow.simulationId && !workflow.viewerUrl;
+  const canShowOpenViz = !!workflow.simulationId && !showVisualization;
   const canOpenViz = canShowOpenViz
     && workflow.visualizationAvailability === 'available'
     && !!workflow.visualizableResultId;
@@ -1843,62 +1498,48 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
         : '완료된 결과가 없어 시각화를 열 수 없습니다';
 
   // ---------- Action toolbar handlers ----------
-  // 활성 viz 닫기: 서버 DELETE + 로컬 state 정리. WS effect 가 cleanup 자동 발동.
+  // 활성 VTK viewer 닫기: 서버 세션이 없으므로 로컬 state만 정리한다.
   const closeCurrentVisualization = useCallback(async () => {
-    const vizId = visualizationIdRef.current;
-    if (!vizId) return;
+    if (!showVisualization) return;
     if (!beginBackendAction('close-viz')) return;
 
     try {
-      await closeVisualizationSession(vizId);
-      visualizationIdRef.current = null;
-      visualizationTriggeredRef.current = false;
-      resetVisualizationControlState();
+      resetVisualizationViewState();
       setWorkflow(prev => ({
         ...prev,
         visualizationId: null,
         visualizationStatus: null,
-        viewerUrl: null,
-        websocketUrl: null,
-        trameSessionId: null,
         fieldsAvailable: [],
         currentTimestep: 0,
         totalTimesteps: 0,
+        error: null,
+        errorDetails: null,
       }));
     } finally {
       endBackendAction();
     }
-  }, [beginBackendAction, closeVisualizationSession, endBackendAction, resetVisualizationControlState]);
+  }, [beginBackendAction, endBackendAction, resetVisualizationViewState, showVisualization]);
 
-  // 가장 최근 완료 결과로 viz 열기. 결과 목록 조회는 availability 확인에만 쓰고,
-  // 실제 생성 field는 createVisualization 내부에서 result detail 기준으로 결정한다.
+  // 가장 최근 완료 결과로 직접 VTK viewer 열기. 결과 목록 조회는 availability 확인에만 쓰고,
+  // 실제 표시 field는 openDirectVisualization 내부에서 result detail 기준으로 결정한다.
   const openLatestResultVisualization = useCallback(async () => {
     const resultId = workflow.visualizableResultId;
     if (!workflow.simulationId || workflow.visualizationAvailability !== 'available' || !resultId) return;
     if (!beginBackendAction('open-viz')) return;
 
     try {
-      // 기존 viz 가 있으면 먼저 닫는다 (자원 누수 방지)
-      if (visualizationIdRef.current) {
-        await closeVisualizationSession(visualizationIdRef.current);
-        visualizationIdRef.current = null;
-      }
-      // 사용자가 명시적으로 연 요청이므로 visualization 생성 가드를 세운다.
-      visualizationTriggeredRef.current = true;
-      setVisualizationControlError(null);
       setWorkflow(prev => ({
         ...prev,
         resultId,
         visualizationId: null,
         visualizationStatus: null,
-        viewerUrl: null,
-        websocketUrl: null,
-        trameSessionId: null,
         fieldsAvailable: [],
         currentTimestep: 0,
         totalTimesteps: 0,
+        error: null,
+        errorDetails: null,
       }));
-      await createVisualizationRef.current?.(resultId);
+      await openDirectVisualizationRef.current?.(resultId);
     } finally {
       endBackendAction();
     }
@@ -1907,40 +1548,8 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
     workflow.simulationId,
     workflow.visualizableResultId,
     workflow.visualizationAvailability,
-    closeVisualizationSession,
     endBackendAction,
   ]);
-
-  // 동기화: 같은 result 에 대해 현재 viz 세션을 닫고 새 viz 세션을 즉시 연다.
-  // Trame 세션 상태가 어긋났거나 stale 한 메타데이터를 강제로 초기화하고 싶을 때 사용.
-  const resyncVisualization = useCallback(async () => {
-    const resultId = workflow.resultId;
-    if (!resultId) return;
-    if (!beginBackendAction('resync-viz')) return;
-
-    try {
-      if (visualizationIdRef.current) {
-        await closeVisualizationSession(visualizationIdRef.current);
-        visualizationIdRef.current = null;
-      }
-      visualizationTriggeredRef.current = true;
-      setVisualizationControlError(null);
-      setWorkflow(prev => ({
-        ...prev,
-        visualizationId: null,
-        visualizationStatus: null,
-        viewerUrl: null,
-        websocketUrl: null,
-        trameSessionId: null,
-        fieldsAvailable: [],
-        currentTimestep: 0,
-        totalTimesteps: 0,
-      }));
-      await createVisualizationRef.current?.(resultId);
-    } finally {
-      endBackendAction();
-    }
-  }, [beginBackendAction, workflow.resultId, closeVisualizationSession, endBackendAction]);
 
   const handleInputFileContentSave = useCallback((content: string) => {
     setWorkflow(prev => ({ ...prev, inputFileContent: content }));
@@ -2038,34 +1647,10 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
             stopJobButtonTitle={stopJobButtonTitle}
             isCancelJobPending={pendingAction === 'cancel-job'}
             onStopWorkflow={stopWorkflow}
-            hasResult={!!workflow.resultId}
-            isBackendActionPending={isBackendActionPending}
-            isResyncVisualizationPending={pendingAction === 'resync-viz'}
-            onResyncVisualization={resyncVisualization}
-            trameFullscreen={trameFullscreen}
-            onTrameFullscreenChange={setTrameFullscreen}
-            viewerUrl={workflow.viewerUrl}
-            trameSessionId={workflow.trameSessionId}
+            visualizationResultId={workflow.resultId}
+            visualizationFullscreen={visualizationFullscreen}
+            onVisualizationFullscreenChange={setVisualizationFullscreen}
             fieldsAvailable={workflow.fieldsAvailable}
-            visualizationControlField={visualizationControlField}
-            visualizationControlColormap={visualizationControlColormap}
-            currentTimestep={workflow.currentTimestep}
-            totalTimesteps={workflow.totalTimesteps > 0 ? workflow.totalTimesteps : null}
-            isVisualizationControlDisabled={
-              isBackendActionPending
-              || !workflow.visualizationId
-              || workflow.visualizationStatus === 'failed'
-              || workflow.visualizationStatus === 'closed'
-            }
-            visualizationControlPending={visualizationControlPending}
-            visualizationControlError={visualizationControlError}
-            visualizationActionError={visualizationActionError}
-            visualizationConnectionError={visualizationConnectionError}
-            onVisualizationFieldChange={handleVisualizationFieldChange}
-            onVisualizationColormapChange={handleVisualizationColormapChange}
-            onVisualizationTimestepCommit={handleVisualizationTimestepCommit}
-            onVisualizationCameraAction={handleVisualizationCameraAction}
-            onVisualizationScreenshotDownload={handleVisualizationScreenshotDownload}
           />
 
           {/* Chat / Input area */}

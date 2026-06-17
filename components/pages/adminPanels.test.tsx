@@ -405,7 +405,6 @@ describe('admin tab presenters', () => {
     const onDownloadScreenshot = vi.fn();
     const onLoadFieldFiles = vi.fn();
     const onLoadFields = vi.fn();
-    const onOpenViewer = vi.fn();
     const onRefreshResults = vi.fn();
     const onRefreshVisualization = vi.fn();
     const onSelectResult = vi.fn();
@@ -458,7 +457,6 @@ describe('admin tab presenters', () => {
         }}
         selectedVisualizationId="viz-1"
         visualizationIsActive
-        viewerUrlIsSafe
         visualizationCreateForm={{
           field: 'TEMP',
           colormap: 'viridis',
@@ -492,7 +490,6 @@ describe('admin tab presenters', () => {
         onFieldFileFiltersChange={vi.fn()}
         onLoadFieldFiles={onLoadFieldFiles}
         onLoadFields={onLoadFields}
-        onOpenViewer={onOpenViewer}
         onRefreshResults={onRefreshResults}
         onRefreshVisualization={onRefreshVisualization}
         onScreenshotFormChange={vi.fn()}
@@ -512,7 +509,6 @@ describe('admin tab presenters', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Next Files' }));
     fireEvent.click(screen.getByRole('button', { name: 'Create' }));
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Open viewer' }));
     fireEvent.click(screen.getByRole('button', { name: 'Apply Controls' }));
     fireEvent.click(screen.getByRole('button', { name: 'Screenshot PNG' }));
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
@@ -525,7 +521,7 @@ describe('admin tab presenters', () => {
     expect(onLoadFieldFiles).toHaveBeenNthCalledWith(2, 'TEMP', { page: '2' });
     expect(onCreateVisualization).toHaveBeenCalled();
     expect(onRefreshVisualization).toHaveBeenCalled();
-    expect(onOpenViewer).toHaveBeenCalledWith('https://viewer.example/viz-1');
+    expect(screen.queryByRole('button', { name: 'Open viewer' })).not.toBeInTheDocument();
     expect(onApplyVisualizationControls).toHaveBeenCalled();
     expect(onDownloadScreenshot).toHaveBeenCalled();
     expect(onCloseVisualization).toHaveBeenCalledWith('viz-1');

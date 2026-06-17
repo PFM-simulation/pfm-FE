@@ -42,16 +42,6 @@ export function clampPageSize(value: string) {
   return Math.min(100, Math.max(1, parsed));
 }
 
-export function isHttpViewerUrl(value?: string | null) {
-  if (!value) return false;
-  try {
-    const url = new URL(value);
-    return url.protocol === 'http:' || url.protocol === 'https:';
-  } catch {
-    return false;
-  }
-}
-
 export function saveBlobDownload(blob: Blob, filename: string) {
   const objectUrl = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
