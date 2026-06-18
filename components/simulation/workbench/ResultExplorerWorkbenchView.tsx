@@ -13,7 +13,7 @@ export function ResultExplorerWorkbenchView({
 }: ResultExplorerWorkbenchViewProps) {
   return (
     <div
-      className="h-full min-h-0 overflow-auto p-3"
+      className="h-full min-h-0 overflow-y-auto p-3"
       data-has-selected-result={hasSelectedResult}
     >
       <div className="min-h-full">

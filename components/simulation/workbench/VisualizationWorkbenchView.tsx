@@ -23,13 +23,13 @@ export function VisualizationWorkbenchView({
   children,
 }: VisualizationWorkbenchViewProps) {
   return (
-    <div className="h-full min-h-0 p-3">
+    <div className="h-full min-h-0 overflow-hidden p-3">
       {showVisualization ? (
         <div className="h-full min-h-0 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
           {children}
         </div>
       ) : (
-        <div className="flex h-full min-h-[420px] items-center justify-center rounded-lg border border-dashed border-slate-300 bg-white px-4 text-center">
+        <div className="flex h-full min-h-0 items-center justify-center rounded-lg border border-dashed border-slate-300 bg-white px-4 text-center">
           <div className="space-y-3">
             <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-blue-50 text-primary">
               <Eye className="h-5 w-5" />

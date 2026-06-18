@@ -69,27 +69,28 @@
   7. result row 선택은 `selectedResultSummary`만 갱신하고 중앙 탭을 `resultExplorer`로 전환한다.
   8. 사용자가 시각화 열기를 명시하면 direct VTK viewer state를 열고 중앙 탭을 `visualization`으로 전환한다.
   9. 우측 context panel은 active tab에 맞는 요약과 intent button을 표시한다. Visualization 탭에서는 `VtkResultViewer`가 소유한 color map, scalar range, probe/profile/stats/time/export 도구가 우측 panel host로 portal 렌더링된다.
+  10. 좌측 트리, 중앙 탭 영역, 우측 context panel은 같은 workbench 높이 안에 고정되고 각 패널 내부 스크롤로 긴 내용을 탐색한다.
 - Validation: 좌측 트리는 없는 linked simulation이나 job 목록을 안전하게 빈 상태로 표시한다. 전체 simulation별 job 반복 조회는 하지 않는다. active job이 현재 job page 밖에 있으면 해당 job page로 자동 이동한다.
 - Empty state: session이 없으면 좌측 트리에 빈 상태를 표시하고, result가 선택되지 않으면 Result Explorer 탭은 빈 상태를 표시한다.
 - Error state: session/simulation/job-result 목록 조회 오류는 좌측 트리 영역에 표시한다. 기능별 backend 오류는 기존 `ApiErrorNotice` 경계를 유지한다.
 - Permission behavior: session/simulation/job/result 접근 권한은 backend API가 검증한다.
 - Retry or recovery: toolbar 새로고침은 session, simulation, job/result refresh key를 증가시키고 현재 simulation의 visualization availability를 다시 확인한다.
-- Side effects: 워크벤치 탭과 panel collapse 상태는 UI-local 상태이며 API contract, workflow persistence, direct VTK cache 정책을 바꾸지 않는다.
+- Side effects: 워크벤치 탭, panel collapse, panel scroll 상태는 UI-local 상태이며 API contract, workflow persistence, direct VTK cache 정책을 바꾸지 않는다.
 - Related API: `GET /api/v1/chat-sessions`, `GET /api/v1/simulations`, `GET /api/v1/simulations/{simulationId}/jobs?sync=false`, `GET /api/v1/simulations/{simulationId}/results`
 - Related DB tables: backend 관리 테이블(`chat_sessions`, `simulations`, `simulation_jobs`, `simulation_results`)
 
 ## Simulation2 세션 이름 변경 흐름
 ### 세션 목록에서 채팅 세션 rename
 - Actor: 인증된 PFM 사용자
-- Entry point: `/simulation2` 페이지의 좌측 `Workspace` 트리 또는 `내 세션` 목록
+- Entry point: `/simulation2` 페이지의 좌측 `Workspace` 트리 또는 채팅 탭 header
 - Preconditions: 사용자가 세션 목록을 조회할 수 있고, 대상 세션에 접근 권한이 있어야 한다.
 - Steps:
-  1. 사용자가 세션 row의 이름 변경 버튼을 누른다.
-  2. `SimulationTreeSidebar` 또는 `SessionListCard`가 row 안에서 compact title input과 저장/취소 버튼을 표시한다.
+  1. 사용자가 세션 row 또는 채팅 header의 이름 변경 버튼을 누른다.
+  2. `SimulationTreeSidebar`는 row 안에서, `ChatPanel`은 header 안에서 compact title input과 저장/취소 버튼을 표시한다.
   3. 사용자가 저장하면 UI가 title을 `trim()`하고 빈 문자열 또는 200자 초과를 먼저 차단한다.
   4. 유효한 title이면 `updateChatSession()` helper를 통해 `PATCH /api/v1/chat-sessions/{sessionId}`를 호출한다.
-  5. 성공 응답을 받은 뒤 현재 검색어와 page 조건을 유지해 세션 목록을 다시 조회한다.
-  6. rename된 세션이 현재 열린 세션이면 `Simulation2Page`가 현재 workflow의 `simulationTitle`을 갱신하고 simulation/session 목록 refresh key를 증가시킨다.
+  5. 성공 응답을 받은 뒤 좌측 트리는 현재 검색어와 page 조건을 유지해 세션 목록을 다시 조회한다.
+  6. rename된 세션이 현재 열린 세션이면 `Simulation2Page`가 현재 chat session summary와 workflow의 `simulationTitle`을 갱신하고 simulation/session 목록 refresh key를 증가시킨다.
 - Validation: title은 1~200자 계약을 따른다. UI는 최소 검증만 수행하고 최종 판단은 backend 422 응답에 맡긴다.
 - Empty state: 검색 조건에서 rename된 title이 벗어나면 목록 reload 후 해당 row가 사라질 수 있다.
 - Error state: rename 실패 시 edit mode와 입력값을 유지하고 row-level error를 표시한다.
@@ -102,13 +103,13 @@
 ## Simulation2 세션 삭제 흐름
 ### 세션 목록에서 채팅 세션 delete
 - Actor: 인증된 PFM 사용자
-- Entry point: `/simulation2` 페이지의 좌측 `Workspace` 트리 또는 `내 세션` 목록
+- Entry point: `/simulation2` 페이지의 좌측 `Workspace` 트리 또는 채팅 탭 header
 - Preconditions: 사용자가 세션 목록을 조회할 수 있고, 대상 세션에 접근 권한이 있어야 한다.
 - Steps:
-  1. 사용자가 세션 row의 삭제 버튼을 누른다.
+  1. 사용자가 세션 row 또는 채팅 header의 삭제 버튼을 누른다.
   2. UI는 `SessionDeleteDialog`로 세션, 채팅 기록, 연결된 시뮬레이션, job, result가 삭제될 수 있음을 확인한다.
-  3. 사용자가 삭제를 확정하면 `deleteSession()`이 `deleteChatSession()` helper를 통해 `DELETE /api/v1/chat-sessions/{sessionId}`를 호출한다.
-  4. 성공 응답을 받으면 현재 검색어와 page 조건을 유지해 세션 목록을 다시 조회하고, simulation/job/result 목록 refresh를 트리거한다.
+  3. 사용자가 삭제를 확정하면 UI가 `deleteChatSession()` helper를 통해 `DELETE /api/v1/chat-sessions/{sessionId}`를 호출한다.
+  4. 좌측 트리 삭제는 성공 응답 후 현재 검색어와 page 조건을 유지해 세션 목록을 다시 조회하고, 채팅 header 삭제는 현재 세션 초기화 흐름으로 진입한다. 두 경로 모두 simulation/job/result 목록 refresh를 트리거한다.
   5. 삭제된 세션이 현재 열린 세션이면 `Simulation2Page`가 workflow, 선택 result/field, visualization state를 초기화하고 `/simulation2`로 이동한다.
 - Validation: 삭제 전 별도 프론트 도메인 검증은 하지 않는다. 대상 세션 접근 권한과 종속 리소스 삭제 가능 여부는 backend가 검증한다.
 - Empty state: 삭제 후 현재 page가 비면 이전 page로 보정할 수 있으며, 남은 세션이 없으면 좌측 트리는 빈 상태를 표시한다.
@@ -132,6 +133,7 @@
 - Validation: 빈 메시지는 UI에서 먼저 차단하고, 최종 body 검증은 backend 422 응답에 맡긴다.
 - Empty state: assistant 응답이 없으면 기존 workflow 상태를 유지하고 안내 메시지를 표시한다.
 - Error state: timeout, 409 LLM 처리 중, 422 validation, upstream failure는 기존 `ApiErrorNotice` 또는 채팅 오류 메시지로 표시한다.
+- UI behavior: `/simulation2` 워크벤치 채팅 탭은 하단 입력 영역을 고정하고, 누적 메시지와 workflow notice가 표시되는 message timeline 영역만 내부 스크롤한다.
 - Permission behavior: 세션 접근 권한과 인증은 backend API가 검증한다.
 - Retry or recovery: 사용자는 timeout 또는 일시 오류 후 같은 메시지를 다시 전송할 수 있다. 같은 세션의 이전 LLM 처리가 진행 중이면 backend 409 응답을 따른다.
 - Side effects: backend는 사용자 메시지를 저장하고 LLM proxy를 호출하며, 가능한 경우 시뮬레이션 초안을 생성 또는 갱신한다.

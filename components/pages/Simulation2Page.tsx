@@ -342,7 +342,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
   const [manualParameterInputs, setManualParameterInputs] = useState<Record<string, string>>({});
   const [workbenchTab, setWorkbenchTab] = useState<WorkbenchTab>('chat');
   const [visualizationToolsPortalElement, setVisualizationToolsPortalElement] = useState<HTMLDivElement | null>(null);
-  const [isSessionPopoverOpen, setIsSessionPopoverOpen] = useState(false);
+  const [currentChatSession, setCurrentChatSession] = useState<ChatSessionSummary | null>(null);
   const [selectedResultSummary, setSelectedResultSummary] = useState<ResultSummary | null>(null);
   const [selectedResultField, setSelectedResultField] = useState<string | null>(null);
 
@@ -492,6 +492,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
           content: m.content,
           timestamp: new Date(m.createdAt),
         }));
+        setCurrentChatSession(session);
         setMessages(restoredMessages);
         lastAssistantNoteRef.current = null;
         reportedReadyRef.current = null;
@@ -627,6 +628,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
   const resetSessionState = useCallback(() => {
     cleanupActiveResources();
     setMessages([]);
+    setCurrentChatSession(null);
     setWorkflow(INITIAL_WORKFLOW);
     setError(null);
     setIsLoading(false);
@@ -656,20 +658,11 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
     router.replace('/simulation2');
   }, [router, resetSessionState]);
 
-  const handleSelectSessionFromPopover = useCallback((sid: string) => {
-    setIsSessionPopoverOpen(false);
-    handleSelectSession(sid);
-  }, [handleSelectSession]);
-
-  const handleNewSessionFromPopover = useCallback(() => {
-    setIsSessionPopoverOpen(false);
-    handleNewSession();
-  }, [handleNewSession]);
-
   const handleDeletedSession = useCallback((session: ChatSessionSummary) => {
     if (session.sessionId !== workflow.chatSessionId) return;
 
     cleanupActiveResources();
+    setCurrentChatSession(null);
     setWorkflow(INITIAL_WORKFLOW);
     setError(null);
     setIsLoading(false);
@@ -681,7 +674,6 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
     setPendingAction(null);
     setIsEditing(false);
     setEditableParams(null);
-    setIsSessionPopoverOpen(false);
     router.replace('/simulation2');
   }, [cleanupActiveResources, resetVisualizationViewState, router, workflow.chatSessionId]);
 
@@ -694,6 +686,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
 
     if (updated.sessionId !== workflow.chatSessionId) return;
 
+    setCurrentChatSession(updated);
     setWorkflow(prev => ({
       ...prev,
       simulationTitle:
@@ -1132,6 +1125,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
         const sessionData = await createChatSession({ title });
 
         sessionId = sessionData.sessionId;
+        setCurrentChatSession(sessionData);
         setWorkflow(prev => ({ ...prev, chatSessionId: sessionId }));
         setSessionListRefreshKey(k => k + 1);
       }
@@ -1580,7 +1574,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
     }
   }, [checkVisualizationAvailability, workflow.simulationId]);
 
-  const chatPanelHeightClass = 'h-full min-h-[560px] max-xl:min-h-[640px] max-md:min-h-[65svh]';
+  const chatPanelHeightClass = 'h-full min-h-0';
   const statusLabel = workflow.currentStep || STATUS_LABELS[workflow.stage] || STATUS_LABELS.idle;
 
   const parameterPanelNode = editableParams ? (
@@ -1637,12 +1631,8 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
       globalError={error}
       input={input}
       onInputChange={setInput}
-      isSessionPopoverOpen={isSessionPopoverOpen}
-      onSessionPopoverOpenChange={setIsSessionPopoverOpen}
-      sessionListRefreshKey={sessionListRefreshKey}
+      currentSession={currentChatSession}
       isBackendActionPending={isBackendActionPending}
-      onSelectSession={handleSelectSessionFromPopover}
-      onNewSession={handleNewSessionFromPopover}
       onDeletedSession={handleDeletedSession}
       onRenamedSession={handleRenamedSession}
       onSendMessage={sendMessage}
@@ -1794,12 +1784,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
         activeTab={workbenchTab}
         onTabChange={setWorkbenchTab}
         chatView={(
-          <ChatWorkbenchView
-            simulationId={workflow.simulationId}
-            jobId={workflow.jobId}
-            statusLabel={statusLabel}
-            hasInputFile={!!workflow.inputFileContent}
-          >
+          <ChatWorkbenchView>
             {chatPanelNode}
           </ChatWorkbenchView>
         )}

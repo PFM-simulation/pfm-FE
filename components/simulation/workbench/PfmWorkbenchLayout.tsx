@@ -33,9 +33,9 @@ export function PfmWorkbenchLayout({
   const [isContextOpen, setIsContextOpen] = useState(true);
 
   return (
-    <section className="min-h-[calc(100svh-4rem)] bg-[#f7f9fc] px-3 py-4 text-slate-900 sm:px-4 lg:px-5">
-      <div className="mx-auto flex w-full max-w-[min(118rem,calc(100vw-1rem))] flex-col gap-3">
-        <div className="flex min-h-14 items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2 shadow-sm md:px-4">
+    <section className="h-[calc(100svh-4rem)] overflow-hidden bg-[#f7f9fc] px-3 py-4 text-slate-900 sm:px-4 lg:px-5">
+      <div className="mx-auto flex h-full w-full max-w-[min(118rem,calc(100vw-1rem))] flex-col gap-3">
+        <div className="flex min-h-14 shrink-0 items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2 shadow-sm md:px-4">
           <div className="flex min-w-0 items-center gap-2">
             <Button
               type="button"
@@ -76,7 +76,7 @@ export function PfmWorkbenchLayout({
 
         <div
           className={cn(
-            'grid min-h-[calc(100svh-9rem)] overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm',
+            'grid min-h-0 flex-1 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm max-xl:overflow-y-auto',
             isSidebarOpen && isContextOpen && 'xl:grid-cols-[300px_minmax(0,1fr)_330px]',
             isSidebarOpen && !isContextOpen && 'xl:grid-cols-[300px_minmax(0,1fr)]',
             !isSidebarOpen && isContextOpen && 'xl:grid-cols-[minmax(0,1fr)_330px]',
@@ -85,17 +85,17 @@ export function PfmWorkbenchLayout({
           )}
         >
           {isSidebarOpen && (
-            <aside className="min-h-0 border-r border-slate-200 bg-white max-xl:border-b max-xl:border-r-0">
+            <aside className="h-full min-h-0 overflow-hidden border-r border-slate-200 bg-white max-xl:h-[calc(100svh-9rem)] max-xl:border-b max-xl:border-r-0">
               {sidebar}
             </aside>
           )}
 
-          <main className="min-h-0 min-w-0 bg-[#f7f9fc]">
+          <main className="h-full min-h-0 min-w-0 overflow-hidden bg-[#f7f9fc] max-xl:h-[calc(100svh-9rem)]">
             {children}
           </main>
 
           {isContextOpen && (
-            <aside className="min-h-0 border-l border-slate-200 bg-white max-xl:border-l-0 max-xl:border-t">
+            <aside className="h-full min-h-0 overflow-hidden border-l border-slate-200 bg-white max-xl:h-[calc(100svh-9rem)] max-xl:border-l-0 max-xl:border-t">
               {contextPanel}
             </aside>
           )}
