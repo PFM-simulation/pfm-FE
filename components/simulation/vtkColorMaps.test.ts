@@ -51,6 +51,18 @@ describe('vtkColorMaps', () => {
     expect(rows.map(row => row.valueLabel)).toEqual(['0', '0.12', '0.24']);
   });
 
+  it('keeps custom stop meanings in legend rows', () => {
+    const result = buildCustomColorMap([
+      { position: 0, color: '#000000', label: 'safe baseline' },
+      { position: 1, color: '#ffffff', label: 'critical peak' },
+    ]);
+
+    const rows = getColorLegendRows(result.colorMap!, [10, 20]);
+
+    expect(rows.map(row => row.meaning)).toEqual(['safe baseline', 'critical peak']);
+    expect(rows.map(row => row.valueLabel)).toEqual(['10', '20']);
+  });
+
   it('builds a CSS gradient from color stops', () => {
     const colorMap = getColorMapTemplate('cool-warm');
 

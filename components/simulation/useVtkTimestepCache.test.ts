@@ -129,4 +129,137 @@ describe('useVtkTimestepCache', () => {
       backgroundRefresh.resolve(metadataResponse);
     });
   });
+
+  it('keeps the current timestep when switching fields if the next field has that timestep', async () => {
+    const phaseMetadata = {
+      ...metadataResponse,
+      field: 'phase',
+      total_timesteps: 3,
+      timesteps: [0, 12, 24],
+      first_timestep: 0,
+      last_timestep: 24,
+    };
+    const tempMetadata = {
+      ...metadataResponse,
+      field: 'TEMP',
+      total_timesteps: 3,
+      timesteps: [0, 12, 24],
+      first_timestep: 0,
+      last_timestep: 24,
+    };
+
+    listTimestepsMock
+      .mockResolvedValueOnce(phaseMetadata)
+      .mockResolvedValueOnce(tempMetadata);
+
+    const { result, rerender } = renderHook(
+      ({ fieldName }) => useVtkTimestepCache({
+        resultId: 'result-1',
+        fieldName,
+        metadataPollMs: 60_000,
+      }),
+      { initialProps: { fieldName: 'phase' } },
+    );
+
+    await waitFor(() => {
+      expect(result.current.currentTimestep).toBe(0);
+    });
+
+    act(() => {
+      result.current.setCurrentTimestep(12);
+    });
+
+    await waitFor(() => {
+      expect(result.current.currentTimestep).toBe(12);
+    });
+
+    rerender({ fieldName: 'TEMP' });
+
+    await waitFor(() => {
+      expect(result.current.currentTimestep).toBe(12);
+    });
+
+    expect(getContentMock).toHaveBeenCalledWith('result-1', 'TEMP', 12, {
+      includePieces: true,
+    });
+  });
+
+  it('ignores stale timestep content responses from the previous field', async () => {
+    const phaseMetadata = {
+      ...metadataResponse,
+      field: 'phase',
+      total_timesteps: 1,
+      timesteps: [12],
+      first_timestep: 12,
+      last_timestep: 12,
+    };
+    const tempMetadata = {
+      ...metadataResponse,
+      field: 'TEMP',
+      total_timesteps: 1,
+      timesteps: [12],
+      first_timestep: 12,
+      last_timestep: 12,
+    };
+    const stalePhaseContent = createDeferred<Awaited<ReturnType<typeof getResultFieldTimestepContent>>>();
+    const tempContent = {
+      user_uuid: 'user-1',
+      simulation_id: 'simulation-1',
+      field: 'TEMP',
+      timestep: 12,
+      filename: 'TEMP_12.pvtr',
+      content: '<VTKFile field="TEMP" />',
+      content_encoding: 'utf-8',
+      media_type: 'application/xml',
+      size_bytes: 22,
+      piece_files: [],
+      total_piece_files: 0,
+      physical_time: null,
+    };
+
+    listTimestepsMock
+      .mockResolvedValueOnce(phaseMetadata)
+      .mockResolvedValueOnce(tempMetadata);
+    getContentMock
+      .mockReturnValueOnce(stalePhaseContent.promise)
+      .mockResolvedValueOnce(tempContent);
+
+    const { result, rerender } = renderHook(
+      ({ fieldName }) => useVtkTimestepCache({
+        resultId: 'result-1',
+        fieldName,
+        metadataPollMs: 60_000,
+      }),
+      { initialProps: { fieldName: 'phase' } },
+    );
+
+    await waitFor(() => {
+      expect(getContentMock).toHaveBeenCalledWith('result-1', 'phase', 12, {
+        includePieces: true,
+      });
+    });
+
+    rerender({ fieldName: 'TEMP' });
+
+    await waitFor(() => {
+      expect(getContentMock).toHaveBeenCalledWith('result-1', 'TEMP', 12, {
+        includePieces: true,
+      });
+    });
+
+    await waitFor(() => {
+      expect(result.current.currentContent?.field).toBe('TEMP');
+    });
+
+    await act(async () => {
+      stalePhaseContent.resolve({
+        ...tempContent,
+        field: 'phase',
+        filename: 'phase_12.pvtr',
+        content: '<VTKFile field="phase" />',
+      });
+    });
+
+    expect(result.current.currentContent?.field).toBe('TEMP');
+  });
 });

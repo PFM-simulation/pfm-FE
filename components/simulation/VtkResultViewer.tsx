@@ -8,6 +8,7 @@ import {
   ChevronLast,
   Crosshair,
   Download,
+  HelpCircle,
   LineChart,
   Loader2,
   Lock,
@@ -25,6 +26,13 @@ import {
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -32,6 +40,7 @@ import { Slider } from '@/components/ui/slider';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
+import { cn } from '@/lib/utils';
 
 import {
   useVtkTimestepCache,
@@ -47,6 +56,7 @@ import {
   computeRoiStatistics,
   createRenderableScalarRange,
   findNearestPointId,
+  getPointCoordinate,
   getGridIndexBounds,
   getScalarArray,
   mergeScalarRanges,
@@ -76,17 +86,121 @@ import {
 } from './vtkColorMaps';
 import {
   buildRectilinearPointCloud,
+  type VtkPhysicalTimeMetadata,
   type VtkRectilinearPointCloud,
 } from './vtkRectilinearPointCloud';
 
 const TIMESTEP_COMMIT_DEBOUNCE_MS = 450;
+const DEFAULT_VIEWER_BACKGROUND_COLOR = '#060709';
+const FALLBACK_VIEWER_BACKGROUND_RGB: [number, number, number] = [0.025, 0.029, 0.035];
+const DEFAULT_PROFILE_LINE_COLOR = '#f97316';
+const FALLBACK_PROFILE_LINE_RGB: [number, number, number] = [0.976, 0.451, 0.086];
+
+type VtkRenderMode = 'points' | 'surface' | 'wireframe';
+type VtkProfileLineStyle = 'solid' | 'dashed' | 'dotted';
+type VtkToolHelpId = 'colorMap' | 'range' | 'probe' | 'profile' | 'stats' | 'time' | 'export';
+
+const VTK_RENDER_MODE_OPTIONS: Array<{ value: VtkRenderMode; label: string }> = [
+  { value: 'points', label: 'Points' },
+  { value: 'surface', label: 'Surface' },
+  { value: 'wireframe', label: 'Wireframe' },
+];
+
+const VTK_PROFILE_LINE_STYLE_OPTIONS: Array<{ value: VtkProfileLineStyle; label: string }> = [
+  { value: 'solid', label: 'Solid' },
+  { value: 'dashed', label: 'Dashed' },
+  { value: 'dotted', label: 'Dotted' },
+];
+
+const VTK_TOOL_HELP_CONTENT: Record<VtkToolHelpId, {
+  title: string;
+  description: string;
+  steps: string[];
+  note?: string;
+}> = {
+  colorMap: {
+    title: '컬러맵 사용법',
+    description: '현재 scalar 값을 화면 색상으로 매핑하는 도구입니다.',
+    steps: [
+      '템플릿을 선택하면 현재 적용 scalar range에 맞춰 색상이 즉시 바뀝니다.',
+      '사용자 지정을 선택하면 색상 스톱의 의미 이름, 색상, scalar 위치를 함께 조절할 수 있습니다.',
+      '각 색상 스톱은 적용된 scalar 값과 낮은 값/중간 값/높은 값 같은 위치 의미를 함께 보여줍니다.',
+      '하단 범례는 적용된 scalar range에서 각 색상 위치가 뜻하는 의미와 수치를 보여줍니다.',
+    ],
+  },
+  range: {
+    title: 'Range 사용법',
+    description: '색상 매핑과 범례에 사용할 scalar 범위를 정합니다.',
+    steps: [
+      'Auto Current는 현재 timestep의 scalar 최솟값과 최댓값을 사용합니다.',
+      'Cached Global은 현재 캐시된 timestep window의 scalar 범위를 합쳐 사용합니다.',
+      'Manual은 Min과 Max를 직접 입력한 뒤 Apply를 눌러 적용합니다.',
+      'Lock 2D View를 켜면 확대/이동은 유지하고 회전은 x-z 평면의 Y축 기준 회전으로 제한합니다.',
+    ],
+    note: 'Manual range는 Min이 Max보다 작아야 적용됩니다.',
+  },
+  probe: {
+    title: 'Probe 사용법',
+    description: '뷰어에서 클릭한 위치와 가장 가까운 좌표의 값을 확인합니다.',
+    steps: [
+      '뷰어 canvas를 클릭하면 x-z 평면 기준으로 가장 가까운 내부 point를 찾습니다.',
+      '화면에는 x/y/z 좌표, i/j/k grid 좌표와 선택 scalar 값을 표시합니다.',
+      '같은 point에 포함된 다른 scalar 배열 값도 함께 표시됩니다.',
+      'Probe CSV 버튼으로 마지막 probe 결과를 내려받을 수 있습니다.',
+    ],
+  },
+  profile: {
+    title: 'Profile 사용법',
+    description: '두 지점 사이의 scalar 변화를 선 형태로 샘플링합니다.',
+    steps: [
+      'Line Profile Mode를 켠 뒤 뷰어에서 시작점과 끝점을 차례로 클릭합니다.',
+      'line 색상과 모양을 선택하면 뷰어에서 두 지점을 잇는 선분 표시가 즉시 바뀝니다.',
+      'samples 값으로 두 지점 사이를 몇 개 구간으로 나눌지 정합니다.',
+      '차트와 표에서 실제 nearest point 좌표 기준 거리와 scalar 값을 확인합니다.',
+      'Clear는 선택한 시작점과 끝점을 초기화하고, Profile CSV는 결과를 내려받습니다.',
+    ],
+  },
+  stats: {
+    title: 'Stats 사용법',
+    description: '현재 timestep scalar의 분포와 ROI 통계를 계산합니다.',
+    steps: [
+      'Histogram bins는 histogram 구간 수를 정합니다.',
+      '왼쪽 영역은 현재 scalar 전체의 histogram과 요약 통계를 보여줍니다.',
+      '오른쪽 ROI 입력은 i/j/k 최소값과 최대값으로 분석 범위를 제한합니다.',
+      'I, J, K 버튼은 해당 축의 전체 grid 범위를 빠르게 채웁니다.',
+      'Histogram CSV와 ROI CSV로 계산 결과를 내려받을 수 있습니다.',
+    ],
+    note: 'NaN 또는 Infinity 값은 통계에서 invalid count로 분리됩니다.',
+  },
+  time: {
+    title: 'Time 사용법',
+    description: '캐시된 timestep window에서 시간 방향 지표를 계산합니다.',
+    steps: [
+      'Phase fraction은 현재 field가 0~1 범위 phase 값으로 판단될 때 평균 fraction을 표시합니다.',
+      'Mass check는 캐시된 timestep의 point-average 변화를 비교합니다.',
+      '뷰어 상단의 물리 시간은 백엔드 physical_time 값을 우선 사용하고, 없으면 VTK FieldData 또는 TimeValue 메타데이터를 사용합니다.',
+      'threshold % 값은 Mass check 상태 판단에 사용하는 허용 오차입니다.',
+      'Phase CSV와 Mass CSV로 각 시계열 계산 결과를 내려받을 수 있습니다.',
+    ],
+    note: '이 도구는 현재 ±5 timestep cache만 사용하며 전체 timestep을 새로 요청하지 않습니다.',
+  },
+  export: {
+    title: 'Export 사용법',
+    description: '현재 화면과 분석 결과를 파일로 저장합니다.',
+    steps: [
+      'PNG는 현재 카메라 각도, zoom, 컬러맵, range, 배경색이 반영된 화면을 저장합니다.',
+      'Scalar CSV는 현재 timestep point별 scalar 값을 저장합니다.',
+      'Probe CSV는 마지막 probe 결과가 있을 때 활성화됩니다.',
+      'Line CSV는 line profile 시작점과 끝점이 선택된 뒤 활성화됩니다.',
+    ],
+  },
+};
 
 export interface VtkResultViewerProps {
   resultId: string;
   fieldName: string;
   fieldsAvailable: string[];
   onFieldChange: (fieldName: string) => void;
-  fullscreen?: boolean;
   preferExternalTools?: boolean;
   toolsPortalElement?: HTMLElement | null;
 }
@@ -99,8 +213,11 @@ interface VtkScene {
   genericRenderWindow: VtkGenericRenderWindowInstance;
   mapper: VtkMapperInstance;
   actor: VtkActorInstance;
+  profileLineMapper: VtkMapperInstance;
+  profileLineActor: VtkActorInstance;
   runtime: VtkRuntime;
   actorAdded: boolean;
+  profileLineActorAdded: boolean;
 }
 
 interface VtkDeletable {
@@ -119,9 +236,13 @@ interface VtkRendererInstance {
   removeActor: (actor: VtkActorInstance) => void;
   resetCamera: (bounds?: [number, number, number, number, number, number]) => void;
   resetCameraClippingRange: (bounds?: [number, number, number, number, number, number]) => void;
+  setBackground: (red: number, green: number, blue: number) => boolean | void;
 }
 
 interface VtkCameraInstance {
+  getFocalPoint: () => [number, number, number];
+  getPosition: () => [number, number, number];
+  getViewUp: () => [number, number, number];
   orthogonalizeViewUp: () => void;
   setFocalPoint: (x: number, y: number, z: number) => boolean;
   setParallelProjection?: (parallelProjection: boolean) => boolean;
@@ -152,8 +273,12 @@ interface VtkColorTransferFunctionInstance extends VtkDeletable {
 }
 
 interface VtkActorProperty {
+  setColor?: (red: number, green: number, blue: number) => boolean | void;
+  setLineWidth?: (width: number) => boolean | void;
   setPointSize?: (size: number) => void;
   setRepresentationToPoints?: () => void;
+  setRepresentationToSurface?: () => void;
+  setRepresentationToWireframe?: () => void;
 }
 
 interface VtkActorInstance extends VtkDeletable {
@@ -176,6 +301,8 @@ interface VtkPointDataInstance {
 interface VtkPolyDataInstance extends VtkDeletable {
   setPoints: (points: VtkPointsInstance) => void;
   getVerts: () => VtkCellArrayInstance;
+  getLines: () => VtkCellArrayInstance;
+  getPolys: () => VtkCellArrayInstance;
   getPointData: () => VtkPointDataInstance;
 }
 
@@ -262,6 +389,9 @@ function createPolyData(model: VtkRectilinearPointCloud, runtime: VtkRuntime) {
   points.setData(model.points, 3);
   polyData.setPoints(points);
   polyData.getVerts().setData(createVertexCells(model.pointCount));
+  if (model.surfaceCells.length > 0) {
+    polyData.getPolys().setData(model.surfaceCells);
+  }
 
   if (model.scalars && model.scalarName) {
     const scalars = runtime.vtkDataArray.newInstance({
@@ -273,6 +403,129 @@ function createPolyData(model: VtkRectilinearPointCloud, runtime: VtkRuntime) {
   }
 
   return polyData;
+}
+
+function interpolateCoordinate(
+  start: [number, number, number],
+  end: [number, number, number],
+  ratio: number,
+): [number, number, number] {
+  return [
+    start[0] + (end[0] - start[0]) * ratio,
+    start[1] + (end[1] - start[1]) * ratio,
+    start[2] + (end[2] - start[2]) * ratio,
+  ];
+}
+
+function appendLineSegment(
+  pointValues: number[],
+  lineCellValues: number[],
+  start: [number, number, number],
+  end: [number, number, number],
+) {
+  const pointIndex = pointValues.length / 3;
+  pointValues.push(start[0], start[1], start[2], end[0], end[1], end[2]);
+  lineCellValues.push(2, pointIndex, pointIndex + 1);
+}
+
+function createProfileLineSegments(style: VtkProfileLineStyle): Array<[number, number]> {
+  if (style === 'solid') return [[0, 1]];
+
+  const segmentCount = style === 'dashed' ? 12 : 28;
+  const visibleRatio = style === 'dashed' ? 0.58 : 0.18;
+
+  return Array.from({ length: segmentCount }, (_, segmentIndex) => {
+    const segmentStart = segmentIndex / segmentCount;
+    const segmentEnd = Math.min(1, segmentStart + visibleRatio / segmentCount);
+    return [segmentStart, segmentEnd] as [number, number];
+  });
+}
+
+function createProfileLinePolyData(
+  start: [number, number, number],
+  end: [number, number, number],
+  style: VtkProfileLineStyle,
+  runtime: VtkRuntime,
+): VtkPolyDataInstance | null {
+  const distance = Math.hypot(
+    end[0] - start[0],
+    end[1] - start[1],
+    end[2] - start[2],
+  );
+  if (distance <= Number.EPSILON) return null;
+
+  const pointValues: number[] = [];
+  const lineCellValues: number[] = [];
+  createProfileLineSegments(style).forEach(([segmentStart, segmentEnd]) => {
+    appendLineSegment(
+      pointValues,
+      lineCellValues,
+      interpolateCoordinate(start, end, segmentStart),
+      interpolateCoordinate(start, end, segmentEnd),
+    );
+  });
+
+  const polyData = runtime.vtkPolyData.newInstance();
+  const points = runtime.vtkPoints.newInstance();
+  points.setData(new Float32Array(pointValues), 3);
+  polyData.setPoints(points);
+  polyData.getLines().setData(new Uint32Array(lineCellValues));
+
+  return polyData;
+}
+
+function removeProfileLineFromScene(scene: VtkScene) {
+  if (!scene.profileLineActorAdded) return;
+  scene.genericRenderWindow.getRenderer().removeActor(scene.profileLineActor);
+  scene.profileLineActorAdded = false;
+}
+
+function getEffectiveRenderMode(
+  renderMode: VtkRenderMode,
+  model: VtkRectilinearPointCloud | null,
+): VtkRenderMode {
+  if (renderMode === 'points') return 'points';
+  return model && model.surfaceCellCount > 0 ? renderMode : 'points';
+}
+
+function applyRenderModeToActor(
+  actor: VtkActorInstance,
+  renderMode: VtkRenderMode,
+  model: VtkRectilinearPointCloud | null,
+) {
+  const property = actor.getProperty();
+  const effectiveRenderMode = getEffectiveRenderMode(renderMode, model);
+
+  if (effectiveRenderMode === 'surface') {
+    if (property.setRepresentationToSurface) {
+      property.setRepresentationToSurface();
+    } else {
+      property.setRepresentationToPoints?.();
+    }
+    property.setPointSize?.(1);
+    return;
+  }
+
+  if (effectiveRenderMode === 'wireframe') {
+    if (property.setRepresentationToWireframe) {
+      property.setRepresentationToWireframe();
+    } else {
+      property.setRepresentationToPoints?.();
+    }
+    property.setPointSize?.(1);
+    return;
+  }
+
+  property.setRepresentationToPoints?.();
+  property.setPointSize?.(model?.sampled ? 2 : 3);
+}
+
+function applyProfileLineStyleToActor(actor: VtkActorInstance, color: string) {
+  const property = actor.getProperty();
+  const [red, green, blue] = parseHexColorToNormalizedRgb(color, FALLBACK_PROFILE_LINE_RGB);
+  property.setColor?.(red, green, blue);
+  property.setLineWidth?.(4);
+  property.setPointSize?.(1);
 }
 
 function createLookupTable(
@@ -329,18 +582,10 @@ function isValidBounds(bounds: [number, number, number, number, number, number])
     && bounds[4] <= bounds[5];
 }
 
-function orientCameraToXzPlane(
-  renderer: VtkRendererInstance,
-  model?: VtkRectilinearPointCloud | null,
+function setCameraToXzPlane(
+  bounds: [number, number, number, number, number, number],
+  camera: VtkCameraInstance,
 ) {
-  // PFM 2D grids are laid out as x,1,z, so the default fitted view looks along Y.
-  const bounds = renderer.computeVisiblePropBounds();
-  if (!isValidBounds(bounds)) {
-    renderer.resetCamera();
-    return;
-  }
-
-  const camera = renderer.getActiveCamera();
   const centerX = (bounds[0] + bounds[1]) / 2;
   const centerY = (bounds[2] + bounds[3]) / 2;
   const centerZ = (bounds[4] + bounds[5]) / 2;
@@ -354,16 +599,59 @@ function orientCameraToXzPlane(
   camera.setViewUp(0, 0, 1);
   camera.setParallelProjection?.(true);
   camera.orthogonalizeViewUp();
+}
 
+function normalizeXzViewUp(viewUp: [number, number, number]): [number, number, number] {
+  const x = Number.isFinite(viewUp[0]) ? viewUp[0] : 0;
+  const z = Number.isFinite(viewUp[2]) ? viewUp[2] : 1;
+  const length = Math.hypot(x, z);
+  if (length <= Number.EPSILON) return [0, 0, 1];
+
+  return [x / length, 0, z / length];
+}
+
+function orientCameraToXzPlane(renderer: VtkRendererInstance) {
+  // PFM 2D grids are laid out as x,1,z, so the fixed 2D view looks along Y.
+  const bounds = renderer.computeVisiblePropBounds();
+  if (!isValidBounds(bounds)) {
+    renderer.resetCamera();
+    return;
+  }
+
+  const camera = renderer.getActiveCamera();
+  setCameraToXzPlane(bounds, camera);
   renderer.resetCamera(bounds);
   renderer.resetCameraClippingRange(bounds);
+  setCameraToXzPlane(bounds, camera);
+  renderer.resetCameraClippingRange(bounds);
+}
 
-  if (model?.pointCount === 1) {
-    camera.setFocalPoint(centerX, centerY, centerZ);
-    camera.setPosition(centerX, centerY + cameraDistance, centerZ);
-    camera.setViewUp(0, 0, 1);
-    camera.setParallelProjection?.(true);
-    camera.orthogonalizeViewUp();
+function constrainCameraToXzPlaneAxis(renderer: VtkRendererInstance) {
+  const bounds = renderer.computeVisiblePropBounds();
+  const camera = renderer.getActiveCamera();
+  const focalPoint = camera.getFocalPoint();
+  const position = camera.getPosition();
+  const distance = Math.hypot(
+    position[0] - focalPoint[0],
+    position[1] - focalPoint[1],
+    position[2] - focalPoint[2],
+  );
+  const fallbackDistance = isValidBounds(bounds)
+    ? Math.max(bounds[1] - bounds[0], bounds[3] - bounds[2], bounds[5] - bounds[4], 1) * 2
+    : 1;
+  const cameraDistance = Number.isFinite(distance) && distance > Number.EPSILON
+    ? distance
+    : fallbackDistance;
+  const viewUp = normalizeXzViewUp(camera.getViewUp());
+
+  camera.setFocalPoint(focalPoint[0], focalPoint[1], focalPoint[2]);
+  camera.setPosition(focalPoint[0], focalPoint[1] + cameraDistance, focalPoint[2]);
+  camera.setViewUp(...viewUp);
+  camera.setParallelProjection?.(true);
+  camera.orthogonalizeViewUp();
+
+  if (isValidBounds(bounds)) {
+    renderer.resetCameraClippingRange(bounds);
   }
 }
 
@@ -411,6 +699,27 @@ function getNewStopPosition(stops: EditableVtkColorStop[]): number {
   return Math.round(((largestGapStart + largestGapEnd) / 2) * 100) / 100;
 }
 
+function getColorStopRangeMeaning(position: number): string {
+  if (position <= 0.02) return '최소값 기준';
+  if (position >= 0.98) return '최대값 기준';
+  if (position < 0.33) return '낮은 값 영역';
+  if (position < 0.67) return '중간 값 영역';
+  return '높은 값 영역';
+}
+
+function getColorStopDisplayMeaning(stop: Pick<EditableVtkColorStop, 'label' | 'position'>): string {
+  return stop.label?.trim() || getColorStopRangeMeaning(stop.position);
+}
+
+function getColorStopScalarLabel(
+  position: number,
+  scalarRange: [number, number] | null,
+): string {
+  if (!scalarRange) return '범위 대기';
+  const [min, max] = scalarRange;
+  return formatAnalysisNumber(min + (max - min) * position);
+}
+
 function formatAnalysisNumber(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return '-';
   if (value === 0) return '0';
@@ -419,11 +728,77 @@ function formatAnalysisNumber(value: number | null | undefined): string {
   return value.toFixed(abs < 1 ? 5 : 4).replace(/\.?0+$/, '');
 }
 
+type KnownPhysicalTimeUnit = NonNullable<VtkPhysicalTimeMetadata['unit']>;
+
+const PHYSICAL_TIME_UNIT_SECONDS: Record<KnownPhysicalTimeUnit, number> = {
+  ns: 1e-9,
+  us: 1e-6,
+  ms: 1e-3,
+  s: 1,
+  m: 60,
+};
+
+function getReadablePhysicalTimeUnit(seconds: number): KnownPhysicalTimeUnit {
+  const abs = Math.abs(seconds);
+  if (abs === 0) return 's';
+  if (abs < 1e-6) return 'ns';
+  if (abs < 1e-3) return 'us';
+  if (abs < 1) return 'ms';
+  if (abs < 60) return 's';
+  return 'm';
+}
+
+function formatPhysicalTimeLabel(metadata: VtkPhysicalTimeMetadata | null | undefined): string {
+  if (!metadata) return '메타데이터 없음';
+  if (!metadata.unit) return `${formatAnalysisNumber(metadata.value)} (단위 없음)`;
+
+  const seconds = metadata.value * PHYSICAL_TIME_UNIT_SECONDS[metadata.unit];
+  const displayUnit = getReadablePhysicalTimeUnit(seconds);
+  const displayValue = seconds / PHYSICAL_TIME_UNIT_SECONDS[displayUnit];
+  return `${formatAnalysisNumber(displayValue)} ${displayUnit}`;
+}
+
+function formatPhysicalTimeTitle(metadata: VtkPhysicalTimeMetadata | null | undefined): string {
+  if (!metadata) {
+    return '백엔드 physical_time 또는 VTK FieldData/TimeValue 메타데이터가 없어 실제 물리 시간을 표시할 수 없습니다.';
+  }
+
+  const originalUnit = metadata.unit ?? 'unit metadata 없음';
+  if (metadata.source === 'backend') {
+    return `백엔드 ${metadata.rawName}: ${formatAnalysisNumber(metadata.value)} ${originalUnit}`;
+  }
+
+  return `원본 ${metadata.rawName}: ${formatAnalysisNumber(metadata.value)} ${originalUnit}`;
+}
+
+function formatCoordinate(coordinate: [number, number, number] | null | undefined): string {
+  return coordinate ? coordinate.map(formatAnalysisNumber).join(', ') : '-';
+}
+
 function safeFilenameSegment(value: string | number | null | undefined): string {
   return String(value ?? 'unknown')
     .trim()
     .replace(/[^a-zA-Z0-9._-]+/g, '_')
     .replace(/^_+|_+$/g, '') || 'unknown';
+}
+
+function parseHexColorToNormalizedRgb(
+  color: string,
+  fallback: [number, number, number],
+): [number, number, number] {
+  const match = /^#([0-9a-fA-F]{6})$/.exec(color.trim());
+  if (!match) return fallback;
+
+  const value = match[1];
+  return [
+    parseInt(value.slice(0, 2), 16) / 255,
+    parseInt(value.slice(2, 4), 16) / 255,
+    parseInt(value.slice(4, 6), 16) / 255,
+  ];
+}
+
+function parseViewerBackgroundColor(color: string): [number, number, number] {
+  return parseHexColorToNormalizedRgb(color, FALLBACK_VIEWER_BACKGROUND_RGB);
 }
 
 function downloadTextFile(filename: string, content: string, mimeType = 'text/csv;charset=utf-8') {
@@ -574,6 +949,15 @@ function StatisticsGrid({ stats }: { stats: VtkSummaryStatistics | null }) {
   );
 }
 
+function ChartAxisLabels({ xAxis, yAxis }: { xAxis: string; yAxis: string }) {
+  return (
+    <div className="grid grid-cols-1 gap-1 text-[10px] leading-4 text-muted-foreground sm:grid-cols-2">
+      <span>X축: {xAxis}</span>
+      <span className="sm:text-right">Y축: {yAxis}</span>
+    </div>
+  );
+}
+
 function HistogramMiniChart({ histogram }: { histogram: VtkHistogramResult | null }) {
   if (!histogram) {
     return (
@@ -585,15 +969,18 @@ function HistogramMiniChart({ histogram }: { histogram: VtkHistogramResult | nul
 
   const maxCount = Math.max(1, ...histogram.bins.map(bin => bin.count));
   return (
-    <div className="flex h-20 items-end gap-px rounded border px-2 py-2">
-      {histogram.bins.map((bin, index) => (
-        <div
-          key={`${bin.min}-${index}`}
-          className="min-w-0 flex-1 rounded-t bg-primary/70"
-          title={`${formatAnalysisNumber(bin.min)} - ${formatAnalysisNumber(bin.max)}: ${bin.count}`}
-          style={{ height: `${Math.max(2, (bin.count / maxCount) * 100)}%` }}
-        />
-      ))}
+    <div className="space-y-1">
+      <div className="flex h-20 items-end gap-px rounded border px-2 py-2">
+        {histogram.bins.map((bin, index) => (
+          <div
+            key={`${bin.min}-${index}`}
+            className="min-w-0 flex-1 rounded-t bg-primary/70"
+            title={`${formatAnalysisNumber(bin.min)} - ${formatAnalysisNumber(bin.max)}: ${bin.count}`}
+            style={{ height: `${Math.max(2, (bin.count / maxCount) * 100)}%` }}
+          />
+        ))}
+      </div>
+      <ChartAxisLabels xAxis="scalar 값 구간" yAxis="해당 구간의 point 개수" />
     </div>
   );
 }
@@ -609,19 +996,28 @@ function LineProfileMiniChart({ samples }: { samples: VtkLineProfileSample[] }) 
   }
 
   const values = validSamples.map(sample => sample.value ?? 0);
+  const orderedSamples = [...validSamples].sort((left, right) => (
+    left.distance - right.distance || left.sampleIndex - right.sampleIndex
+  ));
+  const minDistance = Math.min(...orderedSamples.map(sample => sample.distance));
+  const maxDistance = Math.max(...orderedSamples.map(sample => sample.distance));
+  const distanceSpan = maxDistance - minDistance || 1;
   const min = Math.min(...values);
   const max = Math.max(...values);
   const span = max - min || 1;
-  const points = validSamples.map((sample, index) => {
-    const x = (index / (validSamples.length - 1)) * 100;
+  const points = orderedSamples.map(sample => {
+    const x = ((sample.distance - minDistance) / distanceSpan) * 100;
     const y = 100 - (((sample.value ?? min) - min) / span) * 100;
     return `${x},${y}`;
   }).join(' ');
 
   return (
-    <svg className="h-20 w-full rounded border bg-muted/20 p-1" viewBox="0 0 100 100" preserveAspectRatio="none">
-      <polyline points={points} fill="none" stroke="currentColor" strokeWidth="2" className="text-primary" />
-    </svg>
+    <div className="space-y-1">
+      <svg className="h-20 w-full rounded border bg-muted/20 p-1" viewBox="0 0 100 100" preserveAspectRatio="none">
+        <polyline points={points} fill="none" stroke="currentColor" strokeWidth="2" className="text-primary" />
+      </svg>
+      <ChartAxisLabels xAxis="선택한 시작점부터 끝점까지의 거리" yAxis="현재 scalar 값" />
+    </div>
   );
 }
 
@@ -629,10 +1025,14 @@ function TimeSeriesMiniChart<TRow extends { timestep: number }>({
   rows,
   getValue,
   emptyLabel,
+  xAxisLabel,
+  yAxisLabel,
 }: {
   rows: TRow[];
   getValue: (row: TRow) => number | null;
   emptyLabel: string;
+  xAxisLabel: string;
+  yAxisLabel: string;
 }) {
   const validRows = rows
     .map(row => ({ timestep: row.timestep, value: getValue(row) }))
@@ -658,9 +1058,88 @@ function TimeSeriesMiniChart<TRow extends { timestep: number }>({
   }).join(' ');
 
   return (
-    <svg className="h-16 w-full rounded border bg-muted/20 p-1" viewBox="0 0 100 100" preserveAspectRatio="none">
-      <polyline points={points} fill="none" stroke="currentColor" strokeWidth="2" className="text-primary" />
-    </svg>
+    <div className="space-y-1">
+      <svg className="h-16 w-full rounded border bg-muted/20 p-1" viewBox="0 0 100 100" preserveAspectRatio="none">
+        <polyline points={points} fill="none" stroke="currentColor" strokeWidth="2" className="text-primary" />
+      </svg>
+      <ChartAxisLabels xAxis={xAxisLabel} yAxis={yAxisLabel} />
+    </div>
+  );
+}
+
+function ToolHelpButton({
+  helpId,
+  label,
+  onOpen,
+}: {
+  helpId: VtkToolHelpId;
+  label: string;
+  onOpen: (helpId: VtkToolHelpId) => void;
+}) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon"
+      className="h-7 w-7 text-muted-foreground hover:text-foreground"
+      title={`${label} 도움말`}
+      aria-label={`${label} 도움말`}
+      onClick={() => onOpen(helpId)}
+    >
+      <HelpCircle className="h-3.5 w-3.5" />
+    </Button>
+  );
+}
+
+function AnalysisToolHeader({
+  helpId,
+  label,
+  onOpen,
+}: {
+  helpId: VtkToolHelpId;
+  label: string;
+  onOpen: (helpId: VtkToolHelpId) => void;
+}) {
+  return (
+    <div className="mb-2 flex items-center justify-between gap-2">
+      <span className="text-xs font-medium">{label}</span>
+      <ToolHelpButton helpId={helpId} label={label} onOpen={onOpen} />
+    </div>
+  );
+}
+
+function VtkToolHelpDialog({
+  helpId,
+  onOpenChange,
+}: {
+  helpId: VtkToolHelpId | null;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const helpContent = helpId ? VTK_TOOL_HELP_CONTENT[helpId] : null;
+
+  return (
+    <Dialog open={helpId !== null} onOpenChange={onOpenChange}>
+      {helpContent ? (
+        <DialogContent className="max-h-[86vh] overflow-y-auto sm:max-w-[520px]">
+          <DialogHeader>
+            <DialogTitle>{helpContent.title}</DialogTitle>
+            <DialogDescription>{helpContent.description}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 text-sm leading-6">
+            <ol className="list-decimal space-y-2 pl-5">
+              {helpContent.steps.map(step => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+            {helpContent.note ? (
+              <p className="rounded-md border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                {helpContent.note}
+              </p>
+            ) : null}
+          </div>
+        </DialogContent>
+      ) : null}
+    </Dialog>
   );
 }
 
@@ -669,22 +1148,27 @@ export function VtkResultViewer({
   fieldName,
   fieldsAvailable,
   onFieldChange,
-  fullscreen = false,
   preferExternalTools = false,
   toolsPortalElement = null,
 }: VtkResultViewerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<VtkScene | null>(null);
   const activePolyDataRef = useRef<VtkPolyDataInstance | null>(null);
+  const activeProfileLinePolyDataRef = useRef<VtkPolyDataInstance | null>(null);
   const activeLookupTableRef = useRef<VtkColorTransferFunctionInstance | null>(null);
   const hasRenderedRef = useRef(false);
   const lastReadyTimestepRef = useRef<number | null>(null);
   const previousTimestepBeforeMoveRef = useRef<number | null>(null);
   const handledFailedTimestepRef = useRef<number | null>(null);
+  const viewerBackgroundColorRef = useRef(DEFAULT_VIEWER_BACKGROUND_COLOR);
+  const selectedRenderModeRef = useRef<VtkRenderMode>('points');
   const [draftTimestep, setDraftTimestep] = useState<number | null>(null);
   const [renderError, setRenderError] = useState<string | null>(null);
   const [renderedModel, setRenderedModel] = useState<VtkRectilinearPointCloud | null>(null);
   const [sceneReady, setSceneReady] = useState(false);
+  const [selectedRenderMode, setSelectedRenderMode] = useState<VtkRenderMode>('points');
+  const [viewerBackgroundColor, setViewerBackgroundColor] = useState(DEFAULT_VIEWER_BACKGROUND_COLOR);
+  const [activeToolHelp, setActiveToolHelp] = useState<VtkToolHelpId | null>(null);
   const [selectedColorMapId, setSelectedColorMapId] = useState(DEFAULT_VTK_COLOR_MAP_ID);
   const [customColorStops, setCustomColorStops] = useState<EditableVtkColorStop[]>(() => (
     createDefaultEditableColorStops()
@@ -698,6 +1182,8 @@ export function VtkResultViewer({
   const [lineProfileMode, setLineProfileMode] = useState(false);
   const [lineStartPointId, setLineStartPointId] = useState<number | null>(null);
   const [lineEndPointId, setLineEndPointId] = useState<number | null>(null);
+  const [profileLineColor, setProfileLineColor] = useState(DEFAULT_PROFILE_LINE_COLOR);
+  const [profileLineStyle, setProfileLineStyle] = useState<VtkProfileLineStyle>('solid');
   const [lineSampleCountDraft, setLineSampleCountDraft] = useState('100');
   const [histogramBinCountDraft, setHistogramBinCountDraft] = useState('32');
   const [roiDraft, setRoiDraft] = useState<Record<keyof VtkRoiRange, string>>({
@@ -738,6 +1224,8 @@ export function VtkResultViewer({
     () => Array.from(new Set([fieldName, ...fieldsAvailable].filter(Boolean))),
     [fieldName, fieldsAvailable],
   );
+  const hasSurfaceCells = (renderedModel?.surfaceCellCount ?? 0) > 0;
+  const effectiveRenderMode = getEffectiveRenderMode(selectedRenderMode, renderedModel);
 
   const currentSliderValue = draftTimestep ?? cache.currentTimestep ?? cache.firstTimestep ?? 0;
   const canUseTimeline = cache.timesteps.length > 0;
@@ -785,6 +1273,19 @@ export function VtkResultViewer({
     () => buildColorMapGradient(activeColorMap),
     [activeColorMap],
   );
+  const colorGradientMarkers = useMemo(
+    () => (
+      colorLegendRows.length > 0
+        ? colorLegendRows
+        : activeColorMap.stops.map(stop => ({
+            position: stop.position,
+            color: stop.color,
+            valueLabel: getColorStopScalarLabel(stop.position, appliedScalarRange),
+            meaning: stop.label ?? getColorStopRangeMeaning(stop.position),
+          }))
+    ),
+    [activeColorMap.stops, appliedScalarRange, colorLegendRows],
+  );
   const histogramBinCount = parsePositiveInteger(histogramBinCountDraft, 32, 1, 128);
   const histogram = useMemo(
     () => computeHistogram(renderedModel, activeScalarName, appliedScalarRange, histogramBinCount),
@@ -814,6 +1315,22 @@ export function VtkResultViewer({
         : null
     ),
     [activeScalarName, cache.currentTimestep, renderedModel, selectedPointId],
+  );
+  const lineStartCoordinate = useMemo(
+    () => (
+      renderedModel && lineStartPointId !== null
+        ? getPointCoordinate(renderedModel, lineStartPointId)
+        : null
+    ),
+    [lineStartPointId, renderedModel],
+  );
+  const lineEndCoordinate = useMemo(
+    () => (
+      renderedModel && lineEndPointId !== null
+        ? getPointCoordinate(renderedModel, lineEndPointId)
+        : null
+    ),
+    [lineEndPointId, renderedModel],
   );
   const lineSampleCount = parsePositiveInteger(lineSampleCountDraft, 100, 2, 500);
   const lineProfileSamples = useMemo(
@@ -850,9 +1367,7 @@ export function VtkResultViewer({
   const toolSectionClass = shouldUseExternalToolLayout
     ? 'space-y-3 text-xs'
     : 'grid gap-3 border-b px-4 py-3 text-xs max-md:px-3 lg:grid-cols-[220px_minmax(0,1fr)_320px]';
-  const customColorStopClass = shouldUseExternalToolLayout
-    ? 'grid grid-cols-[40px_minmax(0,1fr)_38px_28px] items-center gap-1.5'
-    : 'grid grid-cols-[44px_minmax(120px,1fr)_44px_30px] items-center gap-2';
+  const customColorStopClass = 'space-y-2 rounded-md border bg-background/70 p-2';
   const analysisSectionClass = shouldUseExternalToolLayout
     ? 'space-y-3 text-xs'
     : 'border-b px-4 py-3 text-xs max-md:px-3';
@@ -978,7 +1493,7 @@ export function VtkResultViewer({
         if (cancelled || !container) return;
 
         const genericRenderWindow = runtime.vtkGenericRenderWindow.newInstance({
-          background: [0.025, 0.029, 0.035],
+          background: parseViewerBackgroundColor(viewerBackgroundColorRef.current),
         });
         genericRenderWindow.setContainer(container);
         genericRenderWindow.resize();
@@ -986,12 +1501,26 @@ export function VtkResultViewer({
         const mapper = runtime.vtkMapper.newInstance();
         const actor = runtime.vtkActor.newInstance();
         actor.setMapper(mapper);
-        actor.getProperty().setPointSize?.(3);
-        actor.getProperty().setRepresentationToPoints?.();
+        applyRenderModeToActor(actor, 'points', null);
+
+        const profileLineMapper = runtime.vtkMapper.newInstance();
+        const profileLineActor = runtime.vtkActor.newInstance();
+        profileLineActor.setMapper(profileLineMapper);
+        profileLineMapper.setScalarVisibility(false);
+        applyProfileLineStyleToActor(profileLineActor, DEFAULT_PROFILE_LINE_COLOR);
 
         const renderer = genericRenderWindow.getRenderer();
 
-        sceneRef.current = { genericRenderWindow, mapper, actor, runtime, actorAdded: false };
+        sceneRef.current = {
+          genericRenderWindow,
+          mapper,
+          actor,
+          profileLineMapper,
+          profileLineActor,
+          runtime,
+          actorAdded: false,
+          profileLineActorAdded: false,
+        };
 
         const resizeObserver = typeof ResizeObserver !== 'undefined'
           ? new ResizeObserver(() => {
@@ -1005,10 +1534,17 @@ export function VtkResultViewer({
           if (sceneRef.current?.actorAdded) {
             renderer.removeActor(actor);
           }
+          if (sceneRef.current?.profileLineActorAdded) {
+            renderer.removeActor(profileLineActor);
+          }
           activePolyDataRef.current?.delete?.();
           activePolyDataRef.current = null;
+          activeProfileLinePolyDataRef.current?.delete?.();
+          activeProfileLinePolyDataRef.current = null;
           activeLookupTableRef.current?.delete?.();
           activeLookupTableRef.current = null;
+          profileLineActor.delete?.();
+          profileLineMapper.delete?.();
           actor.delete?.();
           mapper.delete?.();
           genericRenderWindow.delete?.();
@@ -1033,6 +1569,18 @@ export function VtkResultViewer({
   }, []);
 
   useEffect(() => {
+    viewerBackgroundColorRef.current = viewerBackgroundColor;
+
+    const scene = sceneRef.current;
+    if (!sceneReady || !scene) return;
+
+    scene.genericRenderWindow.getRenderer().setBackground(
+      ...parseViewerBackgroundColor(viewerBackgroundColor),
+    );
+    scene.genericRenderWindow.getRenderWindow().render();
+  }, [sceneReady, viewerBackgroundColor]);
+
+  useEffect(() => {
     const scene = sceneRef.current;
     if (!sceneReady || !scene || !cache.currentContent) return;
 
@@ -1051,10 +1599,13 @@ export function VtkResultViewer({
         renderer.addActor(scene.actor);
         scene.actorAdded = true;
       }
-      if (!hasRenderedRef.current || lock2dView) {
-        orientCameraToXzPlane(renderer, model);
+      if (!hasRenderedRef.current) {
+        orientCameraToXzPlane(renderer);
         hasRenderedRef.current = true;
+      } else if (lock2dView) {
+        constrainCameraToXzPlaneAxis(renderer);
       }
+      applyRenderModeToActor(scene.actor, selectedRenderModeRef.current, model);
       scene.genericRenderWindow.getRenderWindow().render();
       setRenderedModel(model);
       setRenderError(null);
@@ -1066,6 +1617,21 @@ export function VtkResultViewer({
   }, [cache.currentContent, lock2dView, sceneReady]);
 
   useEffect(() => {
+    selectedRenderModeRef.current = selectedRenderMode;
+
+    const scene = sceneRef.current;
+    if (!sceneReady || !scene) return;
+
+    applyRenderModeToActor(scene.actor, selectedRenderMode, renderedModel);
+    scene.genericRenderWindow.getRenderWindow().render();
+  }, [renderedModel, sceneReady, selectedRenderMode]);
+
+  useEffect(() => {
+    if (!renderedModel || renderedModel.surfaceCellCount > 0) return;
+    if (selectedRenderMode !== 'points') setSelectedRenderMode('points');
+  }, [renderedModel, selectedRenderMode]);
+
+  useEffect(() => {
     const scene = sceneRef.current;
     if (!sceneReady || !scene || !renderedModel) return;
 
@@ -1073,24 +1639,100 @@ export function VtkResultViewer({
     scene.genericRenderWindow.getRenderWindow().render();
   }, [activeColorMap, appliedScalarRange, renderedModel, sceneReady]);
 
+  useEffect(() => {
+    const scene = sceneRef.current;
+    if (!sceneReady || !scene) return;
+
+    if (!lineProfileMode || !lineStartCoordinate || !lineEndCoordinate) {
+      removeProfileLineFromScene(scene);
+      activeProfileLinePolyDataRef.current?.delete?.();
+      activeProfileLinePolyDataRef.current = null;
+      scene.genericRenderWindow.getRenderWindow().render();
+      return;
+    }
+
+    const polyData = createProfileLinePolyData(
+      lineStartCoordinate,
+      lineEndCoordinate,
+      profileLineStyle,
+      scene.runtime,
+    );
+    activeProfileLinePolyDataRef.current?.delete?.();
+    activeProfileLinePolyDataRef.current = polyData;
+
+    if (!polyData) {
+      removeProfileLineFromScene(scene);
+      scene.genericRenderWindow.getRenderWindow().render();
+      return;
+    }
+
+    scene.profileLineMapper.setInputData(polyData);
+    scene.profileLineMapper.setScalarVisibility(false);
+    applyProfileLineStyleToActor(scene.profileLineActor, profileLineColor);
+
+    if (!scene.profileLineActorAdded) {
+      scene.genericRenderWindow.getRenderer().addActor(scene.profileLineActor);
+      scene.profileLineActorAdded = true;
+    }
+
+    scene.genericRenderWindow.getRenderWindow().render();
+  }, [
+    lineEndCoordinate,
+    lineProfileMode,
+    lineStartCoordinate,
+    profileLineColor,
+    profileLineStyle,
+    sceneReady,
+  ]);
+
+  const applyCurrentXzView = useCallback(() => {
+    const scene = sceneRef.current;
+    if (!scene) return;
+
+    orientCameraToXzPlane(scene.genericRenderWindow.getRenderer());
+    scene.genericRenderWindow.getRenderWindow().render();
+  }, []);
+
+  const applyLockedXzAxis = useCallback(() => {
+    const scene = sceneRef.current;
+    if (!scene) return;
+
+    constrainCameraToXzPlaneAxis(scene.genericRenderWindow.getRenderer());
+    scene.genericRenderWindow.getRenderWindow().render();
+  }, []);
+
+  const requestLockedXzView = useCallback(() => {
+    if (!lock2dView) return;
+
+    window.requestAnimationFrame(applyLockedXzAxis);
+  }, [applyLockedXzAxis, lock2dView]);
+
+  const handleLock2dViewChange = useCallback((checked: boolean) => {
+    setLock2dView(checked);
+    if (!checked) return;
+
+    window.requestAnimationFrame(applyLockedXzAxis);
+  }, [applyLockedXzAxis]);
+
   const handleTimelineMove = useCallback((delta: number) => {
     const timestep = moveTimestepByIndex(cache.timesteps, cache.currentTimestep, delta);
     if (timestep !== null) commitTimestep(timestep);
   }, [cache.currentTimestep, cache.timesteps, commitTimestep]);
 
   const handleResetCamera = useCallback(() => {
-    const scene = sceneRef.current;
-    if (!scene) return;
-    orientCameraToXzPlane(scene.genericRenderWindow.getRenderer(), renderedModel);
-    scene.genericRenderWindow.getRenderWindow().render();
-  }, [renderedModel]);
+    applyCurrentXzView();
+  }, [applyCurrentXzView]);
 
   const handleFitCamera = useCallback(() => {
     const scene = sceneRef.current;
     if (!scene) return;
-    fitCameraToScreen(scene.genericRenderWindow.getRenderer());
+    if (lock2dView) {
+      orientCameraToXzPlane(scene.genericRenderWindow.getRenderer());
+    } else {
+      fitCameraToScreen(scene.genericRenderWindow.getRenderer());
+    }
     scene.genericRenderWindow.getRenderWindow().render();
-  }, []);
+  }, [lock2dView]);
 
   const handleApplyManualRange = useCallback(() => {
     const min = parseFiniteNumber(manualRangeDraft.min);
@@ -1203,7 +1845,7 @@ export function VtkResultViewer({
 
   const updateCustomColorStop = useCallback((
     id: string,
-    patch: Partial<Pick<EditableVtkColorStop, 'color' | 'position'>>,
+    patch: Partial<Pick<EditableVtkColorStop, 'color' | 'label' | 'position'>>,
   ) => {
     setCustomColorStops(stops => stops.map(stop => (
       stop.id === id ? { ...stop, ...patch } : stop
@@ -1239,8 +1881,8 @@ export function VtkResultViewer({
   }, []);
 
   return (
-    <div className="flex min-h-0 flex-col bg-background">
-      <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3 max-md:px-3">
+    <div className="flex h-full min-h-0 flex-col bg-background">
+      <div className="flex flex-wrap items-center gap-1.5 border-b px-3 py-1.5 max-md:px-2 max-md:py-1">
         {!shouldUseExternalToolLayout && (
           <Select value={fieldName} onValueChange={onFieldChange}>
             <SelectTrigger className="h-8 w-[180px] text-xs max-sm:w-full">
@@ -1255,6 +1897,40 @@ export function VtkResultViewer({
             </SelectContent>
           </Select>
         )}
+
+        <Select
+          value={selectedRenderMode}
+          onValueChange={value => setSelectedRenderMode(value as VtkRenderMode)}
+        >
+          <SelectTrigger className="h-8 w-[132px] text-xs max-sm:w-full" title="렌더 방식">
+            <SelectValue placeholder="렌더 방식" />
+          </SelectTrigger>
+          <SelectContent>
+            {VTK_RENDER_MODE_OPTIONS.map(option => (
+              <SelectItem
+                key={option.value}
+                value={option.value}
+                disabled={option.value !== 'points' && !hasSurfaceCells}
+              >
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        <label
+          className="flex h-8 items-center gap-2 rounded-md border border-input bg-background px-2 text-xs max-sm:w-full"
+          title="배경색"
+        >
+          <span className="text-muted-foreground">배경</span>
+          <input
+            type="color"
+            value={viewerBackgroundColor}
+            aria-label="VTK viewer background color"
+            className="h-5 w-8 cursor-pointer rounded border border-input bg-transparent p-0"
+            onChange={event => setViewerBackgroundColor(event.target.value)}
+          />
+        </label>
 
         <div className="flex min-w-[220px] flex-1 items-center gap-1.5 max-sm:min-w-full">
           <Button
@@ -1361,13 +2037,18 @@ export function VtkResultViewer({
           </Button>
           <Button
             type="button"
-            variant={lock2dView ? 'secondary' : 'ghost'}
-            size="icon"
-            className="h-8 w-8"
-            title={lock2dView ? 'Lock 2D View 켜짐' : 'Lock 2D View 꺼짐'}
-            onClick={() => setLock2dView(value => !value)}
+            variant={lock2dView ? 'default' : 'ghost'}
+            size="sm"
+            className={cn(
+              'h-8 gap-1.5 px-2 text-xs',
+              lock2dView && 'bg-slate-800 text-white hover:bg-slate-900',
+            )}
+            title={lock2dView ? '2D 고정 켜짐: 확대/이동 유지, Y축 회전 제한' : '2D 고정 꺼짐'}
+            aria-pressed={lock2dView}
+            onClick={() => handleLock2dViewChange(!lock2dView)}
           >
-            {lock2dView ? <Lock className="h-4 w-4" /> : <Unlock className="h-4 w-4" />}
+            {lock2dView ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
+            <span>2D</span>
           </Button>
           <Button
             type="button"
@@ -1384,11 +2065,22 @@ export function VtkResultViewer({
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2 text-xs text-muted-foreground max-md:px-3">
         <span>타임스텝 {cache.currentTimestep ?? '-'} / {cache.totalTimesteps || '-'}</span>
+        {renderedModel && (
+          <span title={formatPhysicalTimeTitle(renderedModel.physicalTime)}>
+            물리 시간 {formatPhysicalTimeLabel(renderedModel.physicalTime)}
+          </span>
+        )}
         <span>캐시 {formatTimestepWindow(cache.cacheWindow)} · 로드 {cache.cachedTimesteps.length}/{cache.cacheWindow.length}</span>
         {renderedModel && (
           <span>
             포인트 {renderedModel.pointCount.toLocaleString()}
             {renderedModel.sampled ? ` / 원본 ${renderedModel.sourcePointCount.toLocaleString()}` : ''}
+          </span>
+        )}
+        {renderedModel && (
+          <span>
+            렌더 {VTK_RENDER_MODE_OPTIONS.find(option => option.value === effectiveRenderMode)?.label ?? 'Points'}
+            {renderedModel.surfaceCellCount > 0 ? ` · surface ${renderedModel.surfaceCellCount.toLocaleString()}` : ''}
           </span>
         )}
       </div>
@@ -1398,10 +2090,13 @@ export function VtkResultViewer({
           <>
       <div className={toolSectionClass}>
         <div className="space-y-1.5">
-          <Label className="flex items-center gap-1.5 text-xs">
-            <Palette className="h-3.5 w-3.5" />
-            컬러맵
-          </Label>
+          <div className="flex items-center justify-between gap-2">
+            <Label className="flex items-center gap-1.5 text-xs">
+              <Palette className="h-3.5 w-3.5" />
+              컬러맵
+            </Label>
+            <ToolHelpButton helpId="colorMap" label="컬러맵" onOpen={setActiveToolHelp} />
+          </div>
           <Select value={selectedColorMapId} onValueChange={setSelectedColorMapId}>
             <SelectTrigger className="h-8 text-xs">
               <SelectValue placeholder="컬러맵" />
@@ -1446,45 +2141,82 @@ export function VtkResultViewer({
                   </Button>
                 </div>
               </div>
-              <div className="max-h-36 space-y-2 overflow-auto pr-1">
-                {sortedCustomColorStops.map((stop, index) => (
-                  <div
-                    key={stop.id}
-                    className={customColorStopClass}
-                  >
-                    <input
-                      type="color"
-                      value={stop.color}
-                      aria-label={`색상 스톱 ${index + 1}`}
-                      className="h-8 w-10 cursor-pointer rounded-md border border-input bg-background p-1"
-                      onChange={event => updateCustomColorStop(stop.id, { color: event.target.value })}
-                    />
-                    <Slider
-                      min={0}
-                      max={100}
-                      step={1}
-                      value={[Math.round(stop.position * 100)]}
-                      onValueChange={value => {
-                        const percent = value[0] ?? 0;
-                        updateCustomColorStop(stop.id, { position: percent / 100 });
-                      }}
-                    />
-                    <span className="text-right font-mono text-[11px] text-muted-foreground">
-                      {Math.round(stop.position * 100)}%
-                    </span>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="h-7 w-7"
-                      title="색상 스톱 삭제"
-                      disabled={customColorStops.length <= 2}
-                      onClick={() => removeCustomColorStop(stop.id)}
+              <div className="max-h-64 space-y-2 overflow-auto pr-1">
+                {sortedCustomColorStops.map((stop, index) => {
+                  const percent = Math.round(stop.position * 100);
+                  const rangeMeaning = getColorStopRangeMeaning(stop.position);
+                  const displayMeaning = getColorStopDisplayMeaning(stop);
+                  const scalarLabel = getColorStopScalarLabel(stop.position, appliedScalarRange);
+
+                  return (
+                    <div
+                      key={stop.id}
+                      className={customColorStopClass}
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
-                ))}
+                      <div className="flex min-w-0 items-start gap-2">
+                        <input
+                          type="color"
+                          value={stop.color}
+                          aria-label={`색상 스톱 ${index + 1} 색상`}
+                          className="h-8 w-10 shrink-0 cursor-pointer rounded-md border border-input bg-background p-1"
+                          onChange={event => updateCustomColorStop(stop.id, { color: event.target.value })}
+                        />
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium">
+                              {rangeMeaning}
+                            </span>
+                            <span className="rounded border px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                              {percent}%
+                            </span>
+                            <span className="rounded border px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                              scalar {scalarLabel}
+                            </span>
+                          </div>
+                          <Input
+                            className="h-7 text-xs"
+                            value={stop.label ?? ''}
+                            placeholder={`${displayMeaning} 이름`}
+                            aria-label={`색상 스톱 ${index + 1} 의미`}
+                            onChange={event => {
+                              const label = event.target.value;
+                              updateCustomColorStop(stop.id, {
+                                label: label.trim() ? label : undefined,
+                              });
+                            }}
+                          />
+                        </div>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="h-7 w-7 shrink-0"
+                          title="색상 스톱 삭제"
+                          disabled={customColorStops.length <= 2}
+                          onClick={() => removeCustomColorStop(stop.id)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                      <div className="grid grid-cols-[minmax(0,1fr)_42px] items-center gap-2">
+                        <Slider
+                          min={0}
+                          max={100}
+                          step={1}
+                          value={[percent]}
+                          aria-label={`색상 스톱 ${index + 1} 위치`}
+                          onValueChange={value => {
+                            const nextPercent = value[0] ?? 0;
+                            updateCustomColorStop(stop.id, { position: nextPercent / 100 });
+                          }}
+                        />
+                        <span className="text-right font-mono text-[11px] text-muted-foreground">
+                          {percent}%
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
               {colorMapError ? (
                 <p className="text-[11px] leading-4 text-destructive">{colorMapError}</p>
@@ -1498,17 +2230,31 @@ export function VtkResultViewer({
         </div>
 
         <div className="space-y-2">
-          <div
-            className="h-3 rounded-sm border border-border"
-            style={{ background: colorMapGradient }}
-            aria-label="컬러맵 그라데이션"
-          />
+          <div className="relative h-6">
+            <div
+              className="absolute inset-x-0 top-1 h-3 rounded-sm border border-border"
+              style={{ background: colorMapGradient }}
+              aria-label="컬러맵 그라데이션"
+            />
+            {colorGradientMarkers.map((row, index) => (
+              <span
+                key={`${row.position}-${row.color}-${index}`}
+                className="absolute top-0 h-5 w-1 -translate-x-1/2 rounded-full border border-background shadow-sm"
+                style={{
+                  left: `${Math.round(row.position * 100)}%`,
+                  backgroundColor: row.color,
+                }}
+                title={`${row.meaning} · ${row.valueLabel}`}
+              />
+            ))}
+          </div>
           {colorLegendRows.length > 0 ? (
             <div className="max-h-32 overflow-auto rounded-md border">
               <table className="w-full border-collapse text-[11px]">
                 <thead className="sticky top-0 bg-background">
                   <tr className="border-b text-muted-foreground">
                     <th className="w-12 px-2 py-1 text-left font-medium">색상</th>
+                    <th className="px-2 py-1 text-left font-medium">의미</th>
                     <th className="px-2 py-1 text-left font-medium">수치</th>
                   </tr>
                 </thead>
@@ -1521,6 +2267,7 @@ export function VtkResultViewer({
                           style={{ backgroundColor: row.color }}
                         />
                       </td>
+                      <td className="px-2 py-1">{row.meaning}</td>
                       <td className="px-2 py-1 font-mono">{row.valueLabel}</td>
                     </tr>
                   ))}
@@ -1555,6 +2302,7 @@ export function VtkResultViewer({
           </TabsList>
 
           <TabsContent value="range" className="mt-3">
+            <AnalysisToolHeader helpId="range" label="Range" onOpen={setActiveToolHelp} />
             <div className={rangeTabLayoutClass}>
               <div className={rangeInputLayoutClass}>
                 <div className="space-y-1">
@@ -1631,37 +2379,43 @@ export function VtkResultViewer({
                     {formatAnalysisNumber(appliedScalarRange?.[1])}
                   </span>
                 </div>
-                <label className="flex items-center justify-between gap-2 rounded border px-2 py-1">
-                  <span className="text-muted-foreground">Lock 2D View</span>
-                  <Switch checked={lock2dView} onCheckedChange={setLock2dView} />
+                <label className={cn(
+                  'flex items-center justify-between gap-3 rounded border px-2 py-1.5 transition-colors',
+                  lock2dView ? 'border-slate-700 bg-slate-900 text-white' : 'text-muted-foreground',
+                )}>
+                  <span className="flex min-w-0 flex-col">
+                    <span className="text-xs font-medium">2D View 고정</span>
+                    <span className={cn(
+                      'text-[10px]',
+                      lock2dView ? 'text-slate-200' : 'text-muted-foreground',
+                    )}>
+                      {lock2dView ? '켜짐 · 확대/이동 유지 · Y축 회전' : '꺼짐 · 자유 카메라'}
+                    </span>
+                  </span>
+                  <Switch checked={lock2dView} onCheckedChange={handleLock2dViewChange} />
                 </label>
               </div>
             </div>
           </TabsContent>
 
           <TabsContent value="probe" className="mt-3">
+            <AnalysisToolHeader helpId="probe" label="Probe" onOpen={setActiveToolHelp} />
             <div className={shouldUseExternalToolLayout ? 'space-y-3' : 'grid gap-3 lg:grid-cols-[minmax(0,1fr)_220px]'}>
               <div className="space-y-2">
                 <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                   <Crosshair className="h-3.5 w-3.5" />
-                  뷰어를 클릭하면 x-z 평면 기준 nearest point 값을 표시합니다.
+                  뷰어를 클릭하면 x-z 평면 기준 가장 가까운 좌표의 값을 표시합니다.
                 </div>
                 {pointProbe ? (
                   <div className="grid gap-2 sm:grid-cols-2">
                     <div className="space-y-1 rounded border p-2">
                       <div className="flex justify-between gap-2">
-                        <span className="text-muted-foreground">point id</span>
-                        <span className="font-mono">{pointProbe.pointId}</span>
+                        <span className="text-muted-foreground">x,y,z</span>
+                        <span className="text-right font-mono">{formatCoordinate(pointProbe.coordinate)}</span>
                       </div>
                       <div className="flex justify-between gap-2">
                         <span className="text-muted-foreground">i,j,k</span>
                         <span className="font-mono">{pointProbe.gridIndex.join(', ')}</span>
-                      </div>
-                      <div className="flex justify-between gap-2">
-                        <span className="text-muted-foreground">x,y,z</span>
-                        <span className="font-mono">
-                          {pointProbe.coordinate.map(formatAnalysisNumber).join(', ')}
-                        </span>
                       </div>
                       <div className="flex justify-between gap-2">
                         <span className="text-muted-foreground">{pointProbe.scalarName ?? 'scalar'}</span>
@@ -1704,6 +2458,7 @@ export function VtkResultViewer({
           </TabsContent>
 
           <TabsContent value="profile" className="mt-3">
+            <AnalysisToolHeader helpId="profile" label="Profile" onOpen={setActiveToolHelp} />
             <div className={shouldUseExternalToolLayout ? 'space-y-3' : 'grid gap-3 lg:grid-cols-[minmax(0,1fr)_260px]'}>
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center gap-3">
@@ -1720,6 +2475,31 @@ export function VtkResultViewer({
                       onChange={event => setLineSampleCountDraft(event.target.value)}
                     />
                   </div>
+                  <label className="flex items-center gap-2">
+                    <span className="text-[11px] text-muted-foreground">line</span>
+                    <input
+                      type="color"
+                      value={profileLineColor}
+                      aria-label="Profile line color"
+                      className="h-6 w-8 cursor-pointer rounded border border-input bg-transparent p-0"
+                      onChange={event => setProfileLineColor(event.target.value)}
+                    />
+                  </label>
+                  <Select
+                    value={profileLineStyle}
+                    onValueChange={value => setProfileLineStyle(value as VtkProfileLineStyle)}
+                  >
+                    <SelectTrigger className="h-7 w-[104px] text-xs" title="Profile line style">
+                      <SelectValue placeholder="Line style" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {VTK_PROFILE_LINE_STYLE_OPTIONS.map(option => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                   <Button
                     type="button"
                     variant="ghost"
@@ -1735,29 +2515,31 @@ export function VtkResultViewer({
                 </div>
                 <div className="grid gap-2 sm:grid-cols-2">
                   <div className="rounded border px-2 py-1">
-                    <span className="text-muted-foreground">start point</span>
-                    <span className="float-right font-mono">{lineStartPointId ?? '-'}</span>
+                    <span className="text-muted-foreground">start x,y,z</span>
+                    <span className="block text-right font-mono">{formatCoordinate(lineStartCoordinate)}</span>
                   </div>
                   <div className="rounded border px-2 py-1">
-                    <span className="text-muted-foreground">end point</span>
-                    <span className="float-right font-mono">{lineEndPointId ?? '-'}</span>
+                    <span className="text-muted-foreground">end x,y,z</span>
+                    <span className="block text-right font-mono">{formatCoordinate(lineEndCoordinate)}</span>
                   </div>
                 </div>
                 <LineProfileMiniChart samples={lineProfileSamples} />
               </div>
               <div className="space-y-2">
-                <div className="max-h-28 overflow-auto rounded border">
-                  <table className="w-full text-[11px]">
+                <div className="max-h-40 overflow-auto rounded border">
+                  <table className="w-full min-w-[360px] text-[11px]">
                     <thead className="sticky top-0 bg-background text-muted-foreground">
                       <tr className="border-b">
                         <th className="px-2 py-1 text-left font-medium">d</th>
+                        <th className="px-2 py-1 text-left font-medium">x,y,z</th>
                         <th className="px-2 py-1 text-right font-medium">value</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {lineProfileSamples.slice(0, 10).map(sample => (
+                      {lineProfileSamples.map(sample => (
                         <tr key={sample.sampleIndex} className="border-b last:border-0">
                           <td className="px-2 py-1 font-mono">{formatAnalysisNumber(sample.distance)}</td>
+                          <td className="px-2 py-1 font-mono">{formatCoordinate(sample.coordinate)}</td>
                           <td className="px-2 py-1 text-right font-mono">{formatAnalysisNumber(sample.value)}</td>
                         </tr>
                       ))}
@@ -1780,6 +2562,7 @@ export function VtkResultViewer({
           </TabsContent>
 
           <TabsContent value="stats" className="mt-3">
+            <AnalysisToolHeader helpId="stats" label="Stats" onOpen={setActiveToolHelp} />
             <div className={twoColumnAnalysisClass}>
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
@@ -1862,6 +2645,7 @@ export function VtkResultViewer({
           </TabsContent>
 
           <TabsContent value="time" className="mt-3">
+            <AnalysisToolHeader helpId="time" label="Time" onOpen={setActiveToolHelp} />
             <div className={twoColumnAnalysisClass}>
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
@@ -1872,6 +2656,8 @@ export function VtkResultViewer({
                   rows={phaseFraction.rows}
                   getValue={row => row.fraction}
                   emptyLabel={phaseFraction.reason ?? '캐시된 phase fraction이 부족합니다.'}
+                  xAxisLabel="cached timestep"
+                  yAxisLabel="phase fraction 평균값"
                 />
                 {phaseFraction.reason ? (
                   <p className="text-[11px] text-muted-foreground">{phaseFraction.reason}</p>
@@ -1910,6 +2696,8 @@ export function VtkResultViewer({
                   rows={massCheck?.rows ?? []}
                   getValue={row => row.mean}
                   emptyLabel="캐시된 timestep 평균값이 부족합니다."
+                  xAxisLabel="cached timestep"
+                  yAxisLabel="point-average scalar 평균값"
                 />
                 <div className="grid grid-cols-2 gap-1 text-[11px]">
                   <div className="rounded border px-2 py-1">
@@ -1940,6 +2728,7 @@ export function VtkResultViewer({
           </TabsContent>
 
           <TabsContent value="export" className="mt-3">
+            <AnalysisToolHeader helpId="export" label="Export" onOpen={setActiveToolHelp} />
             <div className={exportButtonGridClass}>
               <Button type="button" variant="outline" size="sm" className="h-8 text-xs" onClick={handleDownloadPng}>
                 <Download className="mr-1 h-3.5 w-3.5" />
@@ -1992,6 +2781,13 @@ export function VtkResultViewer({
         return preferExternalTools ? null : toolPanel;
       })()}
 
+      <VtkToolHelpDialog
+        helpId={activeToolHelp}
+        onOpenChange={open => {
+          if (!open) setActiveToolHelp(null);
+        }}
+      />
+
       {(cache.metadataError || renderError) && (
         <div className="border-b p-3">
           {cache.metadataError ? (
@@ -2002,20 +2798,27 @@ export function VtkResultViewer({
         </div>
       )}
 
-      <div className="relative min-h-0 flex-1">
-        <div
-          ref={containerRef}
-          className={`${fullscreen ? 'h-[calc(100svh-8rem)] w-full' : 'h-[520px] w-full max-md:h-[420px] max-sm:h-[320px]'} ${lineProfileMode ? 'cursor-crosshair' : 'cursor-default'}`}
-          onClick={handleViewerClick}
-        />
-        {(cache.metadataPending || cache.currentEntry?.status === 'loading') && (
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-background/50">
-            <div className="flex items-center gap-2 rounded-md border bg-background/90 px-3 py-2 text-xs text-muted-foreground shadow-sm">
-              <Loader2 className="h-4 w-4 animate-spin" />
-              VTK 데이터 로딩 중
+      <div className="min-h-0 flex-1">
+        <div className="relative isolate h-full min-h-0 overflow-hidden">
+          <div
+            ref={containerRef}
+            className={`relative z-0 h-full min-h-[420px] w-full overflow-hidden ${lineProfileMode ? 'cursor-crosshair' : 'cursor-default'}`}
+            onClick={handleViewerClick}
+            onDoubleClickCapture={requestLockedXzView}
+            onPointerCancelCapture={requestLockedXzView}
+            onPointerMoveCapture={requestLockedXzView}
+            onPointerUpCapture={requestLockedXzView}
+            onWheelCapture={requestLockedXzView}
+          />
+          {(cache.metadataPending || cache.currentEntry?.status === 'loading') && (
+            <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-background/50">
+              <div className="flex items-center gap-2 rounded-md border bg-background/90 px-3 py-2 text-xs text-muted-foreground shadow-sm">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                VTK 데이터 로딩 중
+              </div>
             </div>
-          </div>
-        )}
+          )}
+        </div>
       </div>
     </div>
   );

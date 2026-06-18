@@ -816,7 +816,10 @@ export function ChatPanel({
       />
 
       <CardContent className="flex min-h-0 flex-1 flex-col p-0">
-        <ScrollArea ref={chatScrollRef} className="min-h-0 flex-1 p-4 max-md:p-3">
+        <ScrollArea
+          ref={chatScrollRef}
+          className="min-h-0 flex-1 p-4 max-md:p-3"
+        >
           {messages.length === 0 && !isWorkflowActive ? (
             <EmptyChatState
               displayNickname={displayNickname}
@@ -854,13 +857,12 @@ export function ChatPanel({
           )}
         </ScrollArea>
 
-        {globalError && !workflow.error && (
-          <div className="px-4 pb-2">
-            <ApiErrorNotice error={globalError} compact />
-          </div>
-        )}
-
-        <div className="shrink-0 border-t px-3 pb-1 pt-3 max-md:px-2 max-md:pt-2">
+        <div className="shrink-0 border-t border-slate-200 px-3 pb-1 pt-3 max-md:px-2 max-md:pt-2">
+          {globalError && !workflow.error && (
+            <div className="pb-2">
+              <ApiErrorNotice error={globalError} compact />
+            </div>
+          )}
           <ChatActionToolbar
             canStopJob={canStopJob}
             isStopJobDisabled={isStopJobDisabled}

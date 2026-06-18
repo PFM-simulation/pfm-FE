@@ -2055,6 +2055,7 @@ Response `200 OK`:
   "simulation_id": "lab-job-id",
   "field": "FE",
   "timestep": 10000,
+  "physical_time": 0.444458924107473,
   "filename": "FE_10000.pvtr",
   "content": "<VTKFile></VTKFile>",
   "content_encoding": "utf-8",
@@ -2079,6 +2080,7 @@ Response Fields:
 - `simulation_id`: 랩서버 작업 ID
 - `field`: 조회한 출력 field 이름
 - `timestep`: 조회한 timestep
+- `physical_time`: `outputs/{field}.pvd` 의 `DataSet timestep` attribute 에서 읽은 실제 물리 경과 시간. PVD 파일 또는 해당 항목이 없으면 `null`
 - `filename`: root PVTR 파일명
 - `content`: root PVTR UTF-8 XML 본문
 - `content_encoding`: 현재 예상값은 `utf-8`

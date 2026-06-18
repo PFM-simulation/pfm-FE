@@ -37,11 +37,14 @@ function createModel(values = [0.1, 0.2, 0.3, 0.4]): VtkRectilinearPointCloud {
       0, 0, 1,
       1, 0, 1,
     ]),
+    surfaceCells: Uint32Array.from([4, 0, 1, 3, 2]),
     bounds: [0, 1, 0, 0, 0, 1],
     pointCount: 4,
+    surfaceCellCount: 1,
     sourcePointCount: 4,
     sampled: false,
     dataMode: 'point',
+    physicalTime: null,
   };
 }
 
@@ -86,6 +89,9 @@ describe('vtkAnalysis', () => {
     expect(samples).toHaveLength(3);
     expect(samples[0].pointId).toBe(0);
     expect(samples[2].pointId).toBe(3);
+    expect(samples[1].pointId).toBe(0);
+    expect(samples[1].distance).toBe(0);
+    expect(samples[1].coordinate).toEqual([0, 0, 0]);
   });
 
   it('uses cached models for global range, phase fraction, and mass check', () => {

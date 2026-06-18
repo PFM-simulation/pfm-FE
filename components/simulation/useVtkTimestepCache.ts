@@ -94,7 +94,15 @@ export function useVtkTimestepCache({
   const [metadataError, setMetadataError] = useState<unknown | null>(null);
   const [contentError, setContentError] = useState<unknown | null>(null);
   const latestWindowRef = useRef<Set<number>>(new Set());
-  const inFlightTimestepsRef = useRef<Set<number>>(new Set());
+  const inFlightTimestepsRef = useRef<Map<number, number>>(new Map());
+  const currentTimestepRef = useRef<number | null>(null);
+  const resourceVersionRef = useRef(0);
+  const metadataRequestSeqRef = useRef(0);
+  const preferredTimestepAfterFieldChangeRef = useRef<number | null>(null);
+  const previousResourceRef = useRef<{ resultId: string | null; fieldName: string | null }>({
+    resultId: null,
+    fieldName: null,
+  });
 
   const canLoad = enabled && !!resultId && !!fieldName;
 
@@ -106,6 +114,21 @@ export function useVtkTimestepCache({
   }, []);
 
   useEffect(() => {
+    const previousResource = previousResourceRef.current;
+    const shouldPreserveTimestep = (
+      resultId !== null
+      && fieldName !== null
+      && previousResource.resultId === resultId
+      && previousResource.fieldName !== fieldName
+      && previousResource.fieldName !== null
+    );
+
+    preferredTimestepAfterFieldChangeRef.current = shouldPreserveTimestep
+      ? currentTimestepRef.current
+      : null;
+    currentTimestepRef.current = null;
+    resourceVersionRef.current += 1;
+    previousResourceRef.current = { resultId, fieldName };
     setCurrentTimestepState(null);
     setTimesteps([]);
     setTotalTimesteps(0);
@@ -119,6 +142,13 @@ export function useVtkTimestepCache({
     if (!canLoad || !resultId || !fieldName) return;
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
 
+    const requestResourceVersion = resourceVersionRef.current;
+    const requestSeq = metadataRequestSeqRef.current + 1;
+    metadataRequestSeqRef.current = requestSeq;
+    const isLatestRequest = () => (
+      requestResourceVersion === resourceVersionRef.current
+      && requestSeq === metadataRequestSeqRef.current
+    );
     const showPending = options.silent !== true;
     if (showPending) {
       setMetadataPending(true);
@@ -126,18 +156,28 @@ export function useVtkTimestepCache({
     }
     try {
       const response = await listResultFieldTimesteps(resultId, fieldName);
+      if (!isLatestRequest()) return;
+
       const nextTimesteps = uniqueSortedTimesteps(response.timesteps ?? []);
 
       setTimesteps(nextTimesteps);
       setTotalTimesteps(response.total_timesteps ?? nextTimesteps.length);
       setFirstTimestep(response.first_timestep ?? nextTimesteps[0] ?? null);
       setLastTimestep(response.last_timestep ?? nextTimesteps[nextTimesteps.length - 1] ?? null);
-      setCurrentTimestepState(prev => pickAvailableTimestep(nextTimesteps, prev));
+      const preferredTimestep = preferredTimestepAfterFieldChangeRef.current
+        ?? currentTimestepRef.current;
+      const nextCurrentTimestep = pickAvailableTimestep(nextTimesteps, preferredTimestep);
+
+      preferredTimestepAfterFieldChangeRef.current = null;
+      currentTimestepRef.current = nextCurrentTimestep;
+      setCurrentTimestepState(nextCurrentTimestep);
       setMetadataError(null);
     } catch (error) {
+      if (!isLatestRequest()) return;
+
       setMetadataError(error);
     } finally {
-      if (showPending) {
+      if (showPending && isLatestRequest()) {
         setMetadataPending(false);
       }
     }
@@ -166,6 +206,7 @@ export function useVtkTimestepCache({
 
   const setCurrentTimestep = useCallback((timestep: number) => {
     if (!Number.isFinite(timestep)) return;
+    currentTimestepRef.current = timestep;
     setCurrentTimestepState(timestep);
   }, []);
 
@@ -207,11 +248,14 @@ export function useVtkTimestepCache({
     });
 
     timestepsToFetch.forEach(timestep => {
-      inFlightTimestepsRef.current.add(timestep);
+      const requestResourceVersion = resourceVersionRef.current;
+      inFlightTimestepsRef.current.set(timestep, requestResourceVersion);
       void getResultFieldTimestepContent(resultId, fieldName, timestep, {
         includePieces: true,
       })
         .then(data => {
+          if (requestResourceVersion !== resourceVersionRef.current) return;
+
           setCache(prev => {
             if (!latestWindowRef.current.has(timestep)) return prev;
             return {
@@ -221,6 +265,8 @@ export function useVtkTimestepCache({
           });
         })
         .catch(error => {
+          if (requestResourceVersion !== resourceVersionRef.current) return;
+
           setContentError(error);
           setCache(prev => {
             if (!latestWindowRef.current.has(timestep)) return prev;
@@ -231,7 +277,9 @@ export function useVtkTimestepCache({
           });
         })
         .finally(() => {
-          inFlightTimestepsRef.current.delete(timestep);
+          if (inFlightTimestepsRef.current.get(timestep) === requestResourceVersion) {
+            inFlightTimestepsRef.current.delete(timestep);
+          }
         });
     });
   }, [cache, cacheWindow, canLoad, fieldName, resultId]);

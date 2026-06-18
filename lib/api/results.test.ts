@@ -92,6 +92,7 @@ describe('results API', () => {
       size_bytes: 11,
       piece_files: [],
       total_piece_files: 0,
+      physical_time: null,
     });
 
     await getResultFieldTimestepContent('result 1', 'phase/x', 7, {
