@@ -15,6 +15,11 @@
 | `app` | directory | Next.js App Router 라우트, 레이아웃, 페이지 진입점 | Presentation / Route | `/simulation2` 진입 게이트와 `/pfm_chat/login` 로그인 페이지를 포함한다. |
 | `components` | directory | 재사용 UI 컴포넌트와 페이지 단위 client component | Presentation / UI | `components/pages/Simulation2Page.tsx`는 PFM simulation 화면 조립과 브라우저 상호작용을 담당한다. |
 | `components/pages/PFMSimulationPage.tsx` | file | legacy PFM workbench 화면 | Presentation / UI | 현재 App Router 진입점에서는 사용하지 않지만, 남아 있는 PFM backend 호출은 `lib/api/*` helper 경계를 통해 수행한다. |
+| `components/simulation/workbench` | directory | `/simulation2` 워크벤치 레이아웃, 세션 트리, 중앙 탭, 우측 context panel | Presentation / UI | API endpoint 문자열을 직접 조립하지 않고 `Simulation2Page`에서 전달한 상태와 intent callback을 표시한다. |
+| `components/simulation/workbench/PfmWorkbenchLayout.tsx` | file | toolbar, 좌측 sidebar, 중앙 workspace, 우측 context panel shell | Presentation / UI | panel collapse 상태만 소유한다. |
+| `components/simulation/workbench/SimulationTreeSidebar.tsx` | file | chat session -> linked simulation -> selected simulation jobs 트리 | Presentation / UI | `useChatSessions`, `useSimulationList`, `useSimulationJobResults`를 사용하되 전체 simulation별 job 반복 조회는 하지 않는다. |
+| `components/simulation/workbench/WorkbenchTabs.tsx` | file | 중앙 `chat`, `visualization`, `resultExplorer` 탭 전환 | Presentation / UI | active tab 상태는 `Simulation2Page`가 소유한다. |
+| `components/simulation/workbench/ContextPanel.tsx` | file | active tab에 맞는 우측 context panel 선택 | Presentation / UI | 탭별 panel은 요약과 intent button만 담당한다. |
 | `components/common` | directory | 앱 전역에서 재사용하는 조합형 UI 컴포넌트 | Presentation / UI | shadcn primitive보다 높은 수준의 공통 표시 컴포넌트를 둔다. |
 | `components/common/ApiErrorDetailsPanel.tsx` | file | backend error envelope details를 user/admin audience별로 표시 | Presentation / UI | `lib/api/errors.ts`의 normalized view model만 사용하며 raw details는 redaction된 값만 표시한다. |
 | `components/common/ApiErrorNotice.tsx` | file | API 오류를 Alert 형태로 표시하고 필요 시 details panel을 포함 | Presentation / UI | Simulation2 workflow, visualization action, admin mutation/query 오류 표시에서 재사용한다. |

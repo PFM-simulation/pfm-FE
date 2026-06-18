@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Camera,
   ChevronFirst,
@@ -30,6 +31,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Slider } from '@/components/ui/slider';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useToast } from '@/hooks/use-toast';
 
 import {
   useVtkTimestepCache,
@@ -85,6 +87,8 @@ export interface VtkResultViewerProps {
   fieldsAvailable: string[];
   onFieldChange: (fieldName: string) => void;
   fullscreen?: boolean;
+  preferExternalTools?: boolean;
+  toolsPortalElement?: HTMLElement | null;
 }
 
 interface EditableVtkColorStop extends VtkColorStopInput {
@@ -666,12 +670,17 @@ export function VtkResultViewer({
   fieldsAvailable,
   onFieldChange,
   fullscreen = false,
+  preferExternalTools = false,
+  toolsPortalElement = null,
 }: VtkResultViewerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<VtkScene | null>(null);
   const activePolyDataRef = useRef<VtkPolyDataInstance | null>(null);
   const activeLookupTableRef = useRef<VtkColorTransferFunctionInstance | null>(null);
   const hasRenderedRef = useRef(false);
+  const lastReadyTimestepRef = useRef<number | null>(null);
+  const previousTimestepBeforeMoveRef = useRef<number | null>(null);
+  const handledFailedTimestepRef = useRef<number | null>(null);
   const [draftTimestep, setDraftTimestep] = useState<number | null>(null);
   const [renderError, setRenderError] = useState<string | null>(null);
   const [renderedModel, setRenderedModel] = useState<VtkRectilinearPointCloud | null>(null);
@@ -701,6 +710,7 @@ export function VtkResultViewer({
   });
   const [massThresholdDraft, setMassThresholdDraft] = useState('1');
   const nextCustomStopIdRef = useRef(DEFAULT_CUSTOM_COLOR_STOPS.length);
+  const { toast } = useToast();
 
   const cache = useVtkTimestepCache({
     resultId,
@@ -836,17 +846,90 @@ export function VtkResultViewer({
   const analysisScopeLabel = renderedModel?.sampled
     ? `분석은 렌더링 샘플 ${renderedModel.pointCount.toLocaleString()}개 기준입니다.`
     : '분석은 현재 로드된 point data 기준입니다.';
+  const shouldUseExternalToolLayout = preferExternalTools || !!toolsPortalElement;
+  const toolSectionClass = shouldUseExternalToolLayout
+    ? 'space-y-3 text-xs'
+    : 'grid gap-3 border-b px-4 py-3 text-xs max-md:px-3 lg:grid-cols-[220px_minmax(0,1fr)_320px]';
+  const customColorStopClass = shouldUseExternalToolLayout
+    ? 'grid grid-cols-[40px_minmax(0,1fr)_38px_28px] items-center gap-1.5'
+    : 'grid grid-cols-[44px_minmax(120px,1fr)_44px_30px] items-center gap-2';
+  const analysisSectionClass = shouldUseExternalToolLayout
+    ? 'space-y-3 text-xs'
+    : 'border-b px-4 py-3 text-xs max-md:px-3';
+  const analysisTabsListClass = shouldUseExternalToolLayout
+    ? 'grid h-auto w-full grid-cols-3'
+    : 'grid h-auto w-full grid-cols-3 lg:grid-cols-6';
+  const rangeTabLayoutClass = shouldUseExternalToolLayout
+    ? 'space-y-3'
+    : 'grid gap-3 lg:grid-cols-[minmax(0,1fr)_280px]';
+  const rangeInputLayoutClass = shouldUseExternalToolLayout
+    ? 'grid gap-2'
+    : 'grid gap-2 sm:grid-cols-[180px_1fr_auto]';
+  const twoColumnAnalysisClass = shouldUseExternalToolLayout
+    ? 'space-y-3'
+    : 'grid gap-3 lg:grid-cols-2';
+  const exportButtonGridClass = shouldUseExternalToolLayout
+    ? 'grid gap-2'
+    : 'grid gap-2 sm:grid-cols-2 lg:grid-cols-4';
 
   const commitTimestep = useCallback((value: number | null) => {
     const timestep = findNearestTimestep(timesteps, value);
     if (timestep === null) return;
+    if (timestep !== cache.currentTimestep) {
+      previousTimestepBeforeMoveRef.current = cache.currentTimestep;
+      handledFailedTimestepRef.current = null;
+    }
     setCurrentTimestep(timestep);
     setDraftTimestep(timestep);
-  }, [setCurrentTimestep, timesteps]);
+  }, [cache.currentTimestep, setCurrentTimestep, timesteps]);
 
   useEffect(() => {
     setDraftTimestep(cache.currentTimestep);
   }, [cache.currentTimestep]);
+
+  useEffect(() => {
+    lastReadyTimestepRef.current = null;
+    previousTimestepBeforeMoveRef.current = null;
+    handledFailedTimestepRef.current = null;
+  }, [fieldName, resultId]);
+
+  useEffect(() => {
+    if (cache.currentTimestep !== null && cache.currentEntry?.status === 'ready') {
+      lastReadyTimestepRef.current = cache.currentTimestep;
+      previousTimestepBeforeMoveRef.current = cache.currentTimestep;
+      handledFailedTimestepRef.current = null;
+    }
+  }, [cache.currentEntry?.status, cache.currentTimestep]);
+
+  useEffect(() => {
+    const failedTimestep = cache.currentTimestep;
+    if (failedTimestep === null || cache.currentEntry?.status !== 'error') return;
+    if (handledFailedTimestepRef.current === failedTimestep) return;
+
+    handledFailedTimestepRef.current = failedTimestep;
+
+    const previousTimestep = previousTimestepBeforeMoveRef.current;
+    const fallbackTimestep = previousTimestep !== null && previousTimestep !== failedTimestep
+      ? previousTimestep
+      : lastReadyTimestepRef.current;
+
+    if (fallbackTimestep !== null && fallbackTimestep !== failedTimestep) {
+      setCurrentTimestep(fallbackTimestep);
+      setDraftTimestep(fallbackTimestep);
+      toast({
+        variant: 'destructive',
+        title: '타임스텝 로드 실패',
+        description: `${failedTimestep} 타임스텝을 불러오지 못해 ${fallbackTimestep} 타임스텝으로 돌아갔습니다.`,
+      });
+      return;
+    }
+
+    toast({
+      variant: 'destructive',
+      title: '타임스텝 로드 실패',
+      description: `${failedTimestep} 타임스텝을 불러오지 못했습니다.`,
+    });
+  }, [cache.currentEntry?.status, cache.currentTimestep, setCurrentTimestep, toast]);
 
   useEffect(() => {
     setSelectedPointId(null);
@@ -1158,18 +1241,20 @@ export function VtkResultViewer({
   return (
     <div className="flex min-h-0 flex-col bg-background">
       <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3 max-md:px-3">
-        <Select value={fieldName} onValueChange={onFieldChange}>
-          <SelectTrigger className="h-8 w-[180px] text-xs max-sm:w-full">
-            <SelectValue placeholder="필드" />
-          </SelectTrigger>
-          <SelectContent>
-            {fieldOptions.map(field => (
-              <SelectItem key={field} value={field}>
-                {field}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        {!shouldUseExternalToolLayout && (
+          <Select value={fieldName} onValueChange={onFieldChange}>
+            <SelectTrigger className="h-8 w-[180px] text-xs max-sm:w-full">
+              <SelectValue placeholder="필드" />
+            </SelectTrigger>
+            <SelectContent>
+              {fieldOptions.map(field => (
+                <SelectItem key={field} value={field}>
+                  {field}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
 
         <div className="flex min-w-[220px] flex-1 items-center gap-1.5 max-sm:min-w-full">
           <Button
@@ -1308,7 +1393,10 @@ export function VtkResultViewer({
         )}
       </div>
 
-      <div className="grid gap-3 border-b px-4 py-3 text-xs max-md:px-3 lg:grid-cols-[220px_minmax(0,1fr)_320px]">
+      {(() => {
+        const toolPanel = (
+          <>
+      <div className={toolSectionClass}>
         <div className="space-y-1.5">
           <Label className="flex items-center gap-1.5 text-xs">
             <Palette className="h-3.5 w-3.5" />
@@ -1362,7 +1450,7 @@ export function VtkResultViewer({
                 {sortedCustomColorStops.map((stop, index) => (
                   <div
                     key={stop.id}
-                    className="grid grid-cols-[44px_minmax(120px,1fr)_44px_30px] items-center gap-2"
+                    className={customColorStopClass}
                   >
                     <input
                       type="color"
@@ -1422,7 +1510,6 @@ export function VtkResultViewer({
                   <tr className="border-b text-muted-foreground">
                     <th className="w-12 px-2 py-1 text-left font-medium">색상</th>
                     <th className="px-2 py-1 text-left font-medium">수치</th>
-                    <th className="px-2 py-1 text-left font-medium">의미</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1435,7 +1522,6 @@ export function VtkResultViewer({
                         />
                       </td>
                       <td className="px-2 py-1 font-mono">{row.valueLabel}</td>
-                      <td className="px-2 py-1 text-muted-foreground">{row.meaning}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -1449,7 +1535,7 @@ export function VtkResultViewer({
         </div>
       </div>
 
-      <div className="border-b px-4 py-3 text-xs max-md:px-3">
+      <div className={analysisSectionClass}>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 font-medium">
             <Sigma className="h-3.5 w-3.5" />
@@ -1459,7 +1545,7 @@ export function VtkResultViewer({
         </div>
 
         <Tabs defaultValue="range" className="w-full">
-          <TabsList className="grid h-auto w-full grid-cols-3 lg:grid-cols-6">
+          <TabsList className={analysisTabsListClass}>
             <TabsTrigger value="range" className="px-2 py-1.5 text-[11px]">Range</TabsTrigger>
             <TabsTrigger value="probe" className="px-2 py-1.5 text-[11px]">Probe</TabsTrigger>
             <TabsTrigger value="profile" className="px-2 py-1.5 text-[11px]">Profile</TabsTrigger>
@@ -1469,8 +1555,8 @@ export function VtkResultViewer({
           </TabsList>
 
           <TabsContent value="range" className="mt-3">
-            <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_280px]">
-              <div className="grid gap-2 sm:grid-cols-[180px_1fr_auto]">
+            <div className={rangeTabLayoutClass}>
+              <div className={rangeInputLayoutClass}>
                 <div className="space-y-1">
                   <Label className="text-[11px]">Range mode</Label>
                   <Select
@@ -1554,7 +1640,7 @@ export function VtkResultViewer({
           </TabsContent>
 
           <TabsContent value="probe" className="mt-3">
-            <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_220px]">
+            <div className={shouldUseExternalToolLayout ? 'space-y-3' : 'grid gap-3 lg:grid-cols-[minmax(0,1fr)_220px]'}>
               <div className="space-y-2">
                 <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                   <Crosshair className="h-3.5 w-3.5" />
@@ -1618,7 +1704,7 @@ export function VtkResultViewer({
           </TabsContent>
 
           <TabsContent value="profile" className="mt-3">
-            <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_260px]">
+            <div className={shouldUseExternalToolLayout ? 'space-y-3' : 'grid gap-3 lg:grid-cols-[minmax(0,1fr)_260px]'}>
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center gap-3">
                   <label className="flex items-center gap-2">
@@ -1694,7 +1780,7 @@ export function VtkResultViewer({
           </TabsContent>
 
           <TabsContent value="stats" className="mt-3">
-            <div className="grid gap-3 lg:grid-cols-2">
+            <div className={twoColumnAnalysisClass}>
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <Label className="text-[11px]">Histogram bins</Label>
@@ -1776,7 +1862,7 @@ export function VtkResultViewer({
           </TabsContent>
 
           <TabsContent value="time" className="mt-3">
-            <div className="grid gap-3 lg:grid-cols-2">
+            <div className={twoColumnAnalysisClass}>
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-medium">Phase fraction</span>
@@ -1854,7 +1940,7 @@ export function VtkResultViewer({
           </TabsContent>
 
           <TabsContent value="export" className="mt-3">
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            <div className={exportButtonGridClass}>
               <Button type="button" variant="outline" size="sm" className="h-8 text-xs" onClick={handleDownloadPng}>
                 <Download className="mr-1 h-3.5 w-3.5" />
                 PNG
@@ -1896,11 +1982,20 @@ export function VtkResultViewer({
           </TabsContent>
         </Tabs>
       </div>
+          </>
+        );
 
-      {(cache.metadataError || cache.contentError || renderError) && (
+        if (toolsPortalElement) {
+          return createPortal(toolPanel, toolsPortalElement);
+        }
+
+        return preferExternalTools ? null : toolPanel;
+      })()}
+
+      {(cache.metadataError || renderError) && (
         <div className="border-b p-3">
-          {cache.metadataError || cache.contentError ? (
-            <ApiErrorNotice error={cache.metadataError || cache.contentError} showDetails compact />
+          {cache.metadataError ? (
+            <ApiErrorNotice error={cache.metadataError} showDetails compact />
           ) : (
             <p className="text-xs text-destructive">{renderError}</p>
           )}
