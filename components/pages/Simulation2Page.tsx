@@ -326,7 +326,6 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
   const [isAwaitingAssistantResponse, setIsAwaitingAssistantResponse] = useState(false);
   const [pendingAction, setPendingAction] = useState<BackendAction | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [visualizationFullscreen, setVisualizationFullscreen] = useState(false);
   const lastAssistantNoteRef = useRef<string | null>(null);
   const reportedReadyRef = useRef<string | null>(null);
   const availabilityCheckSeqRef = useRef(0);
@@ -388,7 +387,6 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
   }, []);
 
   const resetVisualizationViewState = useCallback(() => {
-    setVisualizationFullscreen(false);
     setSelectedResultField(null);
   }, []);
 
@@ -1461,11 +1459,6 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
   const showVisualization = !!workflow.resultId
     && !!selectedResultField
     && workflow.visualizationStatus === 'active';
-  useEffect(() => {
-    if (!showVisualization && visualizationFullscreen) {
-      setVisualizationFullscreen(false);
-    }
-  }, [showVisualization, visualizationFullscreen]);
 
   const canStartSimulation = !!workflow.simulationId
     && workflow.stage === 'draft'
@@ -1670,8 +1663,6 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
     isCancelJobPending: pendingAction === 'cancel-job',
     onStopWorkflow: stopWorkflow,
     visualizationResultId: workflow.resultId,
-    visualizationFullscreen,
-    onVisualizationFullscreenChange: setVisualizationFullscreen,
     preferExternalVisualizationTools: true,
     visualizationToolsPortalElement,
     fieldsAvailable: workflow.fieldsAvailable,

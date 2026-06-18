@@ -69,7 +69,7 @@
   7. result row 선택은 `selectedResultSummary`만 갱신하고 중앙 탭을 `resultExplorer`로 전환한다.
   8. 사용자가 시각화 열기를 명시하면 direct VTK viewer state를 열고 중앙 탭을 `visualization`으로 전환한다.
   9. 우측 context panel은 active tab에 맞는 요약과 intent button을 표시한다. Visualization 탭에서는 `VtkResultViewer`가 소유한 color map, scalar range, probe/profile/stats/time/export 도구가 우측 panel host로 portal 렌더링된다.
-  10. 좌측 트리, 중앙 탭 영역, 우측 context panel은 같은 workbench 높이 안에 고정되고 각 패널 내부 스크롤로 긴 내용을 탐색한다.
+  10. 좌측 트리, 중앙 탭 영역, 우측 context panel은 VTK.js viewer를 더 넓게 보여줄 수 있는 같은 workbench 높이 안에 고정되고 각 패널 내부 스크롤로 긴 내용을 탐색한다. 데스크톱 layout에서는 좌측/우측 패널 경계 handle을 drag하거나 키보드로 조작해 각 패널 폭을 UI-local state로 조절할 수 있고, 하단 전체 높이 handle을 drag하면 좌측/중앙/우측 패널의 공통 세로 높이가 함께 늘거나 줄어든다.
 - Validation: 좌측 트리는 없는 linked simulation이나 job 목록을 안전하게 빈 상태로 표시한다. 전체 simulation별 job 반복 조회는 하지 않는다. active job이 현재 job page 밖에 있으면 해당 job page로 자동 이동한다.
 - Empty state: session이 없으면 좌측 트리에 빈 상태를 표시하고, result가 선택되지 않으면 Result Explorer 탭은 빈 상태를 표시한다.
 - Error state: session/simulation/job-result 목록 조회 오류는 좌측 트리 영역에 표시한다. 기능별 backend 오류는 기존 `ApiErrorNotice` 경계를 유지한다.
@@ -133,7 +133,7 @@
 - Validation: 빈 메시지는 UI에서 먼저 차단하고, 최종 body 검증은 backend 422 응답에 맡긴다.
 - Empty state: assistant 응답이 없으면 기존 workflow 상태를 유지하고 안내 메시지를 표시한다.
 - Error state: timeout, 409 LLM 처리 중, 422 validation, upstream failure는 기존 `ApiErrorNotice` 또는 채팅 오류 메시지로 표시한다.
-- UI behavior: `/simulation2` 워크벤치 채팅 탭은 하단 입력 영역을 고정하고, 누적 메시지와 workflow notice가 표시되는 message timeline 영역만 내부 스크롤한다.
+- UI behavior: `/simulation2` 워크벤치 채팅 탭은 하단 입력 영역을 고정하고, 누적 메시지와 workflow notice가 표시되는 message timeline 영역만 내부 스크롤한다. 채팅 영역 자체 높이는 내부 handle이 아니라 워크벤치 하단 전체 높이 handle이 좌측/중앙/우측 패널과 함께 조절한다.
 - Permission behavior: 세션 접근 권한과 인증은 backend API가 검증한다.
 - Retry or recovery: 사용자는 timeout 또는 일시 오류 후 같은 메시지를 다시 전송할 수 있다. 같은 세션의 이전 LLM 처리가 진행 중이면 backend 409 응답을 따른다.
 - Side effects: backend는 사용자 메시지를 저장하고 LLM proxy를 호출하며, 가능한 경우 시뮬레이션 초안을 생성 또는 갱신한다.
@@ -178,20 +178,23 @@
   7. field가 결정되면 `Simulation2Page`는 backend visualization session을 만들지 않고 `ResultWorkspace`에 `resultId`, `fieldName`, `fieldsAvailable`만 전달한다.
   8. `VtkResultViewer`가 열리면 `useVtkTimestepCache`가 `listResultFieldTimesteps(resultId, fieldName)`로 총 timestep metadata를 조회하고, viewer가 열려 있는 동안 약 10초 간격으로 같은 API를 polling한다.
      - 10초 주기 metadata polling은 silent background refresh로 처리하며 현재 렌더링된 scene 위에 VTK loading overlay를 표시하지 않는다. 최초 viewer 로드와 사용자의 수동 metadata refresh는 pending UI를 표시할 수 있다.
-  9. 현재 timestep이 정해지면 `useVtkTimestepCache`가 현재 timestep 기준 `-5..+5` 범위의 실제 timestep만 cache window로 계산한다.
-  10. cache window에 새로 들어온 timestep만 `getResultFieldTimestepContent(resultId, fieldName, timestep, { includePieces: true })`로 가져온다. window 밖 timestep cache는 버린다.
-  11. timeline slider drag는 draft 값만 바꾸고 약 450ms debounce 또는 slider commit 이후에만 현재 timestep을 확정한다. 따라서 drag 중 모든 중간 timestep에 대해 content API를 호출하지 않는다.
-  12. 선택된 timestep content 로드가 실패하면 `VtkResultViewer`는 실패 timestep을 유지하지 않고 이동 전 timestep으로 되돌린 뒤 destructive toast로 실패를 안내한다. 이 content 실패는 viewer 내부의 빨간 fallback/error panel로 표시하지 않는다.
-  13. API 서버가 반환한 PVTR root XML과 VTR piece XML은 브라우저에서 `DOMParser`로 해석하고, VTK.js `PolyData` point cloud로 변환해 `vtkMapper`/`vtkActor`/`vtkGenericRenderWindow`로 렌더링한다.
-  14. `/simulation2` 워크벤치에서 color map, scalar range, probe/profile/stats/time/export 도구 UI는 `VisualizationContextPanel`의 host로 portal 렌더링된다. `VtkResultViewer`는 계산 상태와 handler를 계속 소유하되 중앙 viewer 안에는 field/range/analysis 도구를 중복 표시하지 않는다.
-  15. 사용자가 color map template을 선택하거나 사용자 팔레트에서 색상 stop을 추가/삭제/조정하면 `VtkResultViewer`가 VTK.js `ColorTransferFunction` lookup table을 갱신하고, 현재 적용 scalar range 기준으로 색상별 수치 표를 다시 계산한다. 이 동작은 브라우저 렌더링 상태만 변경하며 backend API를 추가 호출하지 않는다.
-  16. 사용자가 scalar range mode를 바꾸면 `VtkResultViewer`는 현재 timestep range, cached timestep range, manual range 중 하나를 lookup table과 legend 기준으로 적용한다. Cached Global은 이미 `useVtkTimestepCache`가 받아 둔 ±5 window content만 사용하고 전체 timestep을 새로 호출하지 않는다.
-  17. 초기 camera, Top View, Reset Camera는 2D PFM grid가 `x,1,z` 평면이라는 전제를 사용해 y축 방향에서 x,z 평면을 바라보도록 맞춘다. Fit to Screen은 현재 visible bounds 기준으로 camera를 맞추고, Lock 2D View가 켜져 있으면 timestep/content 변경 후 top view를 유지한다.
-  18. 사용자가 VTK canvas 영역을 클릭하면 `VtkResultViewer`는 x-z top view 투영 좌표를 계산한 뒤 현재 point cloud view model에서 nearest point를 찾아 point id, i/j/k, x/y/z, 선택 scalar와 가능한 point scalar 배열 값을 표시한다. 이 probe는 VTK.js picker나 backend 호출 없이 현재 렌더링 model에서 계산한다.
-  19. Line Profile Mode에서는 첫 번째 클릭을 start point, 두 번째 클릭을 end point로 저장하고, 두 점 사이를 nearest point 방식으로 샘플링해 현재 scalar profile을 만든다. 복잡한 보간이나 서버 계산은 수행하지 않는다.
-  20. Histogram, ROI Statistics는 현재 timestep의 현재 scalar array에서 계산한다. ROI는 drag box 대신 grid index range 입력을 사용하며, NaN/Infinity는 invalid count로 분리한다.
-  21. Phase Fraction과 Mass Check는 현재 선택 field의 cached timestep model만 사용한다. Phase 후보가 없거나 0~1 범위로 판단되지 않으면 안내 메시지를 표시하고, Mass Check는 point-average 기준임을 명시한다.
-  22. PNG 저장은 브라우저 VTK render window의 `captureImages('image/png', { resetCamera: false })`로 처리한다. 연구자가 임의로 조작한 카메라 각도, zoom, color map, scalar range가 현재 화면에 보이는 그대로 저장되며 backend visualization control/screenshot API를 호출하지 않는다. VTK capture가 실패하면 현재 canvas `toDataURL` fallback을 사용한다. Scalar data, point probe, line profile, ROI statistics, histogram, cached phase fraction, cached mass check CSV export도 브라우저에서 생성한다.
+  9. 사용자가 field를 변경하면 `useVtkTimestepCache`는 metadata/content cache를 새 field 기준으로 초기화하되, 새 field metadata에 기존 current timestep이 있으면 같은 timestep을 유지한다. 없으면 새 field의 첫 timestep으로 보정한다.
+  10. 현재 timestep이 정해지면 `useVtkTimestepCache`가 현재 timestep 기준 `-5..+5` 범위의 실제 timestep만 cache window로 계산한다.
+  11. cache window에 새로 들어온 timestep만 `getResultFieldTimestepContent(resultId, fieldName, timestep, { includePieces: true })`로 가져온다. window 밖 timestep cache는 버린다.
+  12. timeline slider drag는 draft 값만 바꾸고 약 450ms debounce 또는 slider commit 이후에만 현재 timestep을 확정한다. 따라서 drag 중 모든 중간 timestep에 대해 content API를 호출하지 않는다.
+  13. 선택된 timestep content 로드가 실패하면 `VtkResultViewer`는 실패 timestep을 유지하지 않고 이동 전 timestep으로 되돌린 뒤 destructive toast로 실패를 안내한다. 이 content 실패는 viewer 내부의 빨간 fallback/error panel로 표시하지 않는다.
+  14. API 서버가 반환한 PVTR root XML과 VTR piece XML은 브라우저에서 `DOMParser`로 해석하고, VTK.js `PolyData` points와 가능한 surface quad cells로 변환해 `vtkMapper`/`vtkActor`/`vtkGenericRenderWindow`로 렌더링한다. timestep content 응답에 `physical_time`이 있으면 이를 현재 timestep의 실제 물리 시간으로 view model에 우선 보관하고, 없으면 VTK FieldData 또는 TimeValue 계열 메타데이터를 fallback으로 사용한다. 둘 다 없으면 timestep index를 시간으로 추정하지 않는다.
+  15. 사용자가 render mode를 바꾸면 `VtkResultViewer`는 VTK actor representation을 `points`, `surface`, `wireframe` 중 하나로 전환한다. Surface topology가 없는 데이터는 points mode로 보정한다. 사용자가 viewer background color를 바꾸면 VTK renderer background만 갱신하고 API 서버 content/cache는 다시 요청하지 않는다.
+  16. `/simulation2` 워크벤치에서 color map, scalar range, probe/profile/stats/time/export 도구 UI는 `VisualizationContextPanel`의 host로 portal 렌더링된다. 각 도구의 도움말 버튼은 정적 사용법 dialog를 열며, `VtkResultViewer`는 계산 상태와 handler를 계속 소유하되 중앙 viewer 안에는 field/range/analysis 도구를 중복 표시하지 않는다.
+  17. 사용자가 워크벤치 하단 전체 높이 handle을 drag하면 `PfmWorkbenchLayout`이 좌측/중앙/우측 패널의 공통 높이를 UI-local 상태로 조절한다. `VtkResultViewer`는 별도 내부 높이 handle을 두지 않고 중앙 viewer container의 남은 높이를 채우며, ResizeObserver를 통해 VTK render window를 resize한다.
+  18. 사용자가 color map template을 선택하거나 사용자 팔레트에서 색상 stop을 추가/삭제/조정하면 `VtkResultViewer`가 VTK.js `ColorTransferFunction` lookup table을 갱신하고, 현재 적용 scalar range 기준으로 색상별 수치 표를 다시 계산한다. 사용자 지정 팔레트에서는 각 stop 행에 사용자가 지정한 의미 이름, 낮은 값/중간 값/높은 값 같은 위치 의미, 적용 scalar 값, gradient 위치 marker를 함께 표시한다. 이 동작은 브라우저 렌더링 상태만 변경하며 backend API를 추가 호출하지 않는다.
+  19. 사용자가 scalar range mode를 바꾸면 `VtkResultViewer`는 현재 timestep range, cached timestep range, manual range 중 하나를 lookup table과 legend 기준으로 적용한다. Cached Global은 이미 `useVtkTimestepCache`가 받아 둔 ±5 window content만 사용하고 전체 timestep을 새로 호출하지 않는다.
+  20. 초기 camera, Top View, Reset Camera는 2D PFM grid가 `x,1,z` 평면이라는 전제를 사용해 y축 방향에서 x,z 평면을 바라보도록 맞춘다. Fit to Screen은 현재 visible bounds 기준으로 camera를 맞추되, Lock 2D View가 켜져 있으면 x-z top view 기준 fit을 유지한다. Lock 2D View가 켜져 있을 때 일반 viewer interaction은 확대/축소와 이동 상태를 유지하고, 회전은 y축 시선 방향을 유지하는 x-z 평면 내 회전으로만 제한한다.
+  21. 사용자가 VTK canvas 영역을 클릭하면 `VtkResultViewer`는 x-z top view 투영 좌표를 계산한 뒤 현재 point view model에서 nearest point를 찾는다. 내부 계산은 point id를 사용하지만 화면에는 x/y/z 좌표, i/j/k grid 좌표, 선택 scalar와 가능한 scalar 배열 값을 표시한다. 이 probe는 VTK.js picker나 backend 호출 없이 현재 렌더링 model에서 계산한다.
+  22. Line Profile Mode에서는 첫 번째 클릭을 start coordinate, 두 번째 클릭을 end coordinate로 표시하고, 내부적으로는 두 지점의 point id를 사용해 nearest point 방식으로 현재 scalar profile을 샘플링한다. 두 좌표가 모두 선택되면 `VtkResultViewer`는 별도 VTK line actor로 뷰어 안에 선분을 표시하고 사용자가 고른 line 색상과 solid/dashed/dotted 스타일을 적용한다. 각 샘플의 distance와 표 좌표는 값을 실제로 읽은 nearest point 좌표를 선택 선분에 투영한 기준으로 표시하며, 그래프는 X축을 그 distance, Y축을 현재 scalar 값으로 표시한다. 복잡한 보간이나 서버 계산은 수행하지 않는다.
+  23. Histogram, ROI Statistics는 현재 timestep의 현재 scalar array에서 계산한다. Histogram 그래프는 X축을 scalar 값 구간, Y축을 해당 구간의 point 개수로 표시한다. ROI는 drag box 대신 grid index range 입력을 사용하며, NaN/Infinity는 invalid count로 분리한다.
+  24. Phase Fraction과 Mass Check는 현재 선택 field의 cached timestep model만 사용한다. Time-series 그래프는 X축을 cached timestep으로 표시하고, Y축은 각각 phase fraction 평균값 또는 point-average scalar 평균값으로 표시한다. Phase 후보가 없거나 0~1 범위로 판단되지 않으면 안내 메시지를 표시하고, Mass Check는 point-average 기준임을 명시한다.
+  25. PNG 저장은 브라우저 VTK render window의 `captureImages('image/png', { resetCamera: false })`로 처리한다. 연구자가 임의로 조작한 카메라 각도, zoom, color map, scalar range가 현재 화면에 보이는 그대로 저장되며 backend visualization control/screenshot API를 호출하지 않는다. VTK capture가 실패하면 현재 canvas `toDataURL` fallback을 사용한다. Scalar data, point probe, line profile, ROI statistics, histogram, cached phase fraction, cached mass check CSV export도 브라우저에서 생성한다.
 - Validation: failed result는 선택할 수 있지만 visualization action은 비활성화한다. VTK content는 API 서버 result endpoint에서만 읽으며 브라우저가 Lab Server 또는 Lab Gateway URL을 직접 호출하지 않는다.
 - Empty state: result가 없으면 result list는 “아직 결과가 없습니다.”를 표시하고 `시각화 열기`는 비활성 상태로 남는다.
 - Error state: result detail/field/file/download 오류는 Result Explorer의 해당 영역에 `ApiErrorNotice`로 표시한다. timestep metadata 오류와 VTK render/parsing 오류는 viewer 안에 표시하지만, 선택 timestep content 오류는 이동 전 timestep으로 복구한 뒤 toast로 안내한다. 지원하지 않는 VTK XML `DataArray format` 또는 파싱 오류는 viewer render error로 표시하고 Lab fallback을 호출하지 않는다. 분석 기능은 필요한 scalar/grid 정보가 없으면 해당 패널에서 fallback 안내를 표시한다.

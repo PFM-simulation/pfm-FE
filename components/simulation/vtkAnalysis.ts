@@ -228,6 +228,29 @@ export function buildPointProbeResult(
   };
 }
 
+function projectPointDistanceOnSegment(
+  start: [number, number, number],
+  end: [number, number, number],
+  point: [number, number, number],
+  segmentLength: number,
+): number {
+  if (segmentLength <= 0) return 0;
+
+  const directionX = end[0] - start[0];
+  const directionY = end[1] - start[1];
+  const directionZ = end[2] - start[2];
+  const pointX = point[0] - start[0];
+  const pointY = point[1] - start[1];
+  const pointZ = point[2] - start[2];
+  const projectedDistance = (
+    pointX * directionX
+    + pointY * directionY
+    + pointZ * directionZ
+  ) / segmentLength;
+
+  return Math.min(segmentLength, Math.max(0, projectedDistance));
+}
+
 export function summarizeValues(values: ArrayLike<number>): VtkSummaryStatistics {
   let count = 0;
   let invalidCount = 0;
@@ -386,12 +409,14 @@ export function sampleLineProfile(
     ];
     const nearest = findNearestPointId(model, world);
     const pointId = nearest?.pointId ?? startPointId;
+    const coordinate = getPointCoordinate(model, pointId);
+
     return {
       sampleIndex: index,
       pointId,
-      distance: length * t,
+      distance: projectPointDistanceOnSegment(start, end, coordinate, length),
       value: normalizeScalarValue(scalarArray.values[pointId]),
-      coordinate: getPointCoordinate(model, pointId),
+      coordinate,
       gridIndex: getPointGridIndex(model, pointId),
     };
   });

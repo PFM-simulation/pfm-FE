@@ -16,6 +16,7 @@ function createResponse(content: string, field = 'SI'): ResultFieldTimestepConte
     size_bytes: content.length,
     piece_files: [],
     total_piece_files: 0,
+    physical_time: null,
   };
 }
 
@@ -23,6 +24,9 @@ describe('buildRectilinearPointCloud', () => {
   it('keeps grid indices, bounds, and all point scalar arrays for analysis', () => {
     const content = `
       <VTKFile type="RectilinearGrid">
+        <FieldData>
+          <DataArray type="Float64" Name="physical_time_ns" format="ascii">2500</DataArray>
+        </FieldData>
         <RectilinearGrid WholeExtent="0 1 0 0 0 1">
           <Piece Extent="0 1 0 0 0 1">
             <PointData Scalars="SI">
@@ -53,5 +57,121 @@ describe('buildRectilinearPointCloud', () => {
     expect(model.scalarRange).toEqual([0.1, 0.4]);
     expect(model.scalarArrays.map(array => array.name)).toEqual(['SI', 'PH2']);
     expect(model.scalarArrays[1].range).toEqual([0, 1]);
+    expect(model.surfaceCellCount).toBe(1);
+    expect(Array.from(model.surfaceCells)).toEqual([4, 0, 1, 3, 2]);
+    expect(model.physicalTime).toEqual({
+      value: 2500,
+      unit: 'ns',
+      source: 'field-data',
+      rawName: 'physical_time_ns',
+    });
+  });
+
+  it('uses piece extents when building surface cells across multiple piece files', () => {
+    const response = createResponse(
+      '<VTKFile type="PRectilinearGrid" TimeValue="0.002" TimeUnit="s"></VTKFile>',
+      'SI',
+    );
+    response.piece_files = [
+      {
+        file_role: 'piece',
+        filename: 'piece-0.vtr',
+        content_encoding: 'utf-8',
+        media_type: 'application/xml',
+        content: `
+          <VTKFile type="RectilinearGrid">
+            <RectilinearGrid WholeExtent="0 1 0 0 0 1">
+              <Piece Extent="0 1 0 0 0 1">
+                <PointData Scalars="SI">
+                  <DataArray type="Float32" Name="SI" format="ascii">0.1 0.2 0.3 0.4</DataArray>
+                </PointData>
+                <Coordinates>
+                  <DataArray type="Float32" format="ascii">0 1</DataArray>
+                  <DataArray type="Float32" format="ascii">0</DataArray>
+                  <DataArray type="Float32" format="ascii">0 1</DataArray>
+                </Coordinates>
+              </Piece>
+            </RectilinearGrid>
+          </VTKFile>
+        `,
+        size_bytes: 1,
+      },
+      {
+        file_role: 'piece',
+        filename: 'piece-1.vtr',
+        content_encoding: 'utf-8',
+        media_type: 'application/xml',
+        content: `
+          <VTKFile type="RectilinearGrid">
+            <RectilinearGrid WholeExtent="2 3 0 0 0 1">
+              <Piece Extent="2 3 0 0 0 1">
+                <PointData Scalars="SI">
+                  <DataArray type="Float32" Name="SI" format="ascii">0.5 0.6 0.7 0.8</DataArray>
+                </PointData>
+                <Coordinates>
+                  <DataArray type="Float32" format="ascii">2 3</DataArray>
+                  <DataArray type="Float32" format="ascii">0</DataArray>
+                  <DataArray type="Float32" format="ascii">0 1</DataArray>
+                </Coordinates>
+              </Piece>
+            </RectilinearGrid>
+          </VTKFile>
+        `,
+        size_bytes: 1,
+      },
+    ];
+    response.total_piece_files = 2;
+
+    const model = buildRectilinearPointCloud(response, 100);
+
+    expect(model.surfaceCellCount).toBe(3);
+    expect(model.physicalTime).toEqual({
+      value: 0.002,
+      unit: 's',
+      source: 'attribute',
+      rawName: 'TimeValue',
+    });
+    expect(Array.from(model.gridIndices)).toEqual([
+      0, 0, 0,
+      1, 0, 0,
+      0, 0, 1,
+      1, 0, 1,
+      2, 0, 0,
+      3, 0, 0,
+      2, 0, 1,
+      3, 0, 1,
+    ]);
+  });
+
+  it('uses backend physical_time before VTK XML time metadata', () => {
+    const response = createResponse(`
+      <VTKFile type="RectilinearGrid">
+        <FieldData>
+          <DataArray type="Float64" Name="physical_time_ns" format="ascii">2500</DataArray>
+        </FieldData>
+        <RectilinearGrid WholeExtent="0 1 0 0 0 0">
+          <Piece Extent="0 1 0 0 0 0">
+            <PointData Scalars="SI">
+              <DataArray type="Float32" Name="SI" format="ascii">0.1 0.2</DataArray>
+            </PointData>
+            <Coordinates>
+              <DataArray type="Float32" format="ascii">0 1</DataArray>
+              <DataArray type="Float32" format="ascii">0</DataArray>
+              <DataArray type="Float32" format="ascii">0</DataArray>
+            </Coordinates>
+          </Piece>
+        </RectilinearGrid>
+      </VTKFile>
+    `);
+    response.physical_time = 0.444458924107473;
+
+    const model = buildRectilinearPointCloud(response, 100);
+
+    expect(model.physicalTime).toEqual({
+      value: 0.444458924107473,
+      unit: 's',
+      source: 'backend',
+      rawName: 'physical_time',
+    });
   });
 });

@@ -23,7 +23,7 @@ export function VisualizationWorkbenchView({
   children,
 }: VisualizationWorkbenchViewProps) {
   return (
-    <div className="h-full min-h-0 overflow-hidden p-3">
+    <div className="h-full min-h-0 overflow-hidden p-1.5">
       {showVisualization ? (
         <div className="h-full min-h-0 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
           {children}

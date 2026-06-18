@@ -57,6 +57,7 @@ export interface ResultFieldTimestepContentResponse {
   simulation_id: string;
   field: string;
   timestep: number;
+  physical_time: number | null;
   filename: string;
   content: string;
   content_encoding: string;

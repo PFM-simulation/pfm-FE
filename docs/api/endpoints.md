@@ -8,3 +8,9 @@
 | Method | URL | Auth | 설명 |
 | --- | --- | --- | --- |
 | GET | /health | public | 상태 확인 |
+
+## 프론트가 소비하는 PFM Backend endpoint
+| Method | URL | Auth | 설명 |
+| --- | --- | --- | --- |
+| GET | /api/v1/results/{resultId}/fields/{fieldName}/timesteps | authenticated | direct VTK viewer timestep metadata 조회 |
+| GET | /api/v1/results/{resultId}/fields/{fieldName}/timesteps/{timestep}/content | authenticated | direct VTK viewer XML content와 `physical_time` 조회 |
