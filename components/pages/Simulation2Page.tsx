@@ -2,8 +2,21 @@
 
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
+import { Loader2, Play, RefreshCw } from 'lucide-react';
 import { BugReportButton } from '@/components/simulation/BugReportButton';
-import { WorkspaceTabsCard, type WorkspaceTabKey } from '@/components/simulation/WorkspaceTabsCard';
+import { JobResultListCard } from '@/components/simulation/JobResultListCard';
+import { Button } from '@/components/ui/button';
+import { ChatContextPanel } from '@/components/simulation/workbench/ChatContextPanel';
+import { ChatWorkbenchView } from '@/components/simulation/workbench/ChatWorkbenchView';
+import { ContextPanel } from '@/components/simulation/workbench/ContextPanel';
+import { PfmWorkbenchLayout } from '@/components/simulation/workbench/PfmWorkbenchLayout';
+import { ResultContextPanel } from '@/components/simulation/workbench/ResultContextPanel';
+import { ResultExplorerWorkbenchView } from '@/components/simulation/workbench/ResultExplorerWorkbenchView';
+import { SimulationTreeSidebar } from '@/components/simulation/workbench/SimulationTreeSidebar';
+import { VisualizationContextPanel } from '@/components/simulation/workbench/VisualizationContextPanel';
+import { VisualizationWorkbenchView } from '@/components/simulation/workbench/VisualizationWorkbenchView';
+import { WorkbenchTabs } from '@/components/simulation/workbench/WorkbenchTabs';
+import type { WorkbenchTab } from '@/components/simulation/workbench/types';
 import {
   createChatSession,
   getChatSession,
@@ -327,7 +340,8 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
   const [isEditing, setIsEditing] = useState(false);
   const [isGeneratedParametersCardOpen, setIsGeneratedParametersCardOpen] = useState(false);
   const [manualParameterInputs, setManualParameterInputs] = useState<Record<string, string>>({});
-  const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTabKey>('simulations');
+  const [workbenchTab, setWorkbenchTab] = useState<WorkbenchTab>('chat');
+  const [visualizationToolsPortalElement, setVisualizationToolsPortalElement] = useState<HTMLDivElement | null>(null);
   const [isSessionPopoverOpen, setIsSessionPopoverOpen] = useState(false);
   const [selectedResultSummary, setSelectedResultSummary] = useState<ResultSummary | null>(null);
   const [selectedResultField, setSelectedResultField] = useState<string | null>(null);
@@ -773,7 +787,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
   const handleSelectResult = useCallback((result: ResultSummary) => {
     setSelectedResultSummary(result);
     setSelectedResultField(null);
-    setWorkspaceTab('lab');
+    setWorkbenchTab('resultExplorer');
   }, []);
 
   // ---------- Open visualization for a completed result ----------
@@ -799,6 +813,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
           : null
       );
       await openDirectVisualizationRef.current?.(result.resultId, preferredField);
+      setWorkbenchTab('visualization');
     } finally {
       endBackendAction();
     }
@@ -1007,6 +1022,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
         error: null,
         errorDetails: null,
       }));
+      setWorkbenchTab('visualization');
     } catch (err: unknown) {
       const normalized = normalizeApiError(err);
       setWorkflow(prev => ({
@@ -1555,149 +1571,275 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
     setWorkflow(prev => ({ ...prev, inputFileContent: content }));
   }, []);
 
-  const chatPanelHeightClass = 'h-[720px] min-h-[720px] max-h-[720px] [@media(pointer:coarse)]:h-[65svh] [@media(pointer:coarse)]:min-h-[65svh] [@media(pointer:coarse)]:max-h-[65svh]';
+  const refreshWorkbench = useCallback(() => {
+    setSessionListRefreshKey(key => key + 1);
+    setSimulationListRefreshKey(key => key + 1);
+    setJobResultRefreshKey(key => key + 1);
+    if (workflow.simulationId) {
+      void checkVisualizationAvailability(workflow.simulationId, { markChecking: false });
+    }
+  }, [checkVisualizationAvailability, workflow.simulationId]);
+
+  const chatPanelHeightClass = 'h-full min-h-[560px] max-xl:min-h-[640px] max-md:min-h-[65svh]';
+  const statusLabel = workflow.currentStep || STATUS_LABELS[workflow.stage] || STATUS_LABELS.idle;
+
+  const parameterPanelNode = editableParams ? (
+    <ParameterPanel
+      editableParams={editableParams}
+      open={isGeneratedParametersCardOpen}
+      onOpenChange={setIsGeneratedParametersCardOpen}
+      isEditing={isEditing}
+      onToggleEditing={toggleParameterEditing}
+      validationErrorDetails={parameterPanelValidationError}
+      displayMissingFields={displayMissingFields}
+      getParameterInputClass={getParameterInputClass}
+      manualParameterInputs={manualParameterInputs}
+      isLoading={isLoading}
+      canStartSimulation={canStartSimulation}
+      showStartSimulationButton={workflow.stage === 'draft' && !!workflow.simulationId}
+      mpiPartition={parameterPanelMpiPartition}
+      expectedProcessCount={parameterPanelExpectedProcessCount}
+      onAlloySystemChange={handleAlloySystemChange}
+      onSolventChange={handleSolventChange}
+      onSoluteElementChange={handleSoluteElementChange}
+      onSoluteWeightChange={handleSoluteWeightChange}
+      onRemoveSolute={handleRemoveSolute}
+      onAddSolute={handleAddSolute}
+      onCoolingRateChange={handleCoolingRateChange}
+      onDimensionChange={handleDimensionChange}
+      onGridSizeChange={handleGridSizeChange}
+      onExtraParameterChange={handleExtraParameterChange}
+      onRemoveExtraParameter={handleRemoveExtraParameter}
+      onSaveParameters={handleSaveParameters}
+      onStartSimulation={startSimulation}
+    />
+  ) : null;
+
+  const inputFileCardNode = workflow.inputFileContent ? (
+    <GeneratedInputFileCard
+      content={workflow.inputFileContent}
+      onSaveContent={handleInputFileContentSave}
+    />
+  ) : null;
+
+  const chatPanelNode = (
+    <ChatPanel
+      className={chatPanelHeightClass}
+      messages={messages}
+      isWorkflowActive={isWorkflowActive}
+      displayNickname={displayNickname}
+      examplePrompts={examplePrompts}
+      isLoading={isLoading}
+      isAwaitingAssistantResponse={isAwaitingAssistantResponse}
+      workflow={workflow}
+      displayMissingFields={displayMissingFields}
+      needsLlmValidationReview={needsLlmValidationReview}
+      globalError={error}
+      input={input}
+      onInputChange={setInput}
+      isSessionPopoverOpen={isSessionPopoverOpen}
+      onSessionPopoverOpenChange={setIsSessionPopoverOpen}
+      sessionListRefreshKey={sessionListRefreshKey}
+      isBackendActionPending={isBackendActionPending}
+      onSelectSession={handleSelectSessionFromPopover}
+      onNewSession={handleNewSessionFromPopover}
+      onDeletedSession={handleDeletedSession}
+      onRenamedSession={handleRenamedSession}
+      onSendMessage={sendMessage}
+      canStartSimulation={canStartSimulation}
+      isEditing={isEditing}
+      onStartSimulation={startSimulation}
+      canStopJob={canStopJob}
+      isStopJobDisabled={isStopJobDisabled}
+      stopJobButtonTitle={stopJobButtonTitle}
+      stopJobButtonLabel={stopJobButtonLabel}
+      isCancelJobPending={pendingAction === 'cancel-job'}
+      onStopWorkflow={stopWorkflow}
+      canShowOpenViz={canShowOpenViz}
+      canOpenViz={canOpenViz}
+      openVizButtonTitle={openVizButtonTitle}
+      isOpenVizPending={pendingAction === 'open-viz'}
+      onOpenLatestResultVisualization={openLatestResultVisualization}
+      canCloseViz={canCloseViz}
+      isCloseVizPending={pendingAction === 'close-viz'}
+      onCloseCurrentVisualization={closeCurrentVisualization}
+    />
+  );
+
+  const resultWorkspaceProps = {
+    selectedResultSummary,
+    actionsDisabled: isBackendActionPending,
+    selectedResultField,
+    visualizationPending: pendingAction === 'open-viz',
+    onSelectedResultFieldChange: setSelectedResultField,
+    onOpenResultVisualization: handleOpenResultVisualization,
+    showVisualization,
+    canStopJob,
+    isStopJobDisabled,
+    stopJobButtonTitle,
+    isCancelJobPending: pendingAction === 'cancel-job',
+    onStopWorkflow: stopWorkflow,
+    visualizationResultId: workflow.resultId,
+    visualizationFullscreen,
+    onVisualizationFullscreenChange: setVisualizationFullscreen,
+    preferExternalVisualizationTools: true,
+    visualizationToolsPortalElement,
+    fieldsAvailable: workflow.fieldsAvailable,
+  };
 
   // ---------- Render ----------
   return (
-    <div className="container w-full max-w-[min(96rem,calc(100vw-2rem))] px-4 py-8 max-md:py-4 max-sm:px-3">
-      <header className="mb-8 text-center max-md:mb-6 max-sm:mb-4">
-        <div>
-          <h1 className="text-[clamp(1.75rem,3vw,2.75rem)] font-bold tracking-tight text-primary">
-            PFM Simulation Assistant
-          </h1>
-          <BugReportButton className="mt-4 h-8 text-xs max-md:mt-3" />
-        </div>
-      </header>
-
-      <div className="grid grid-cols-[minmax(280px,360px)_minmax(0,1fr)] gap-6 max-xl:grid-cols-[minmax(260px,320px)_minmax(0,1fr)] max-lg:grid-cols-1 max-md:gap-4">
-        {/* Sidebar */}
-        <div className="relative z-20 flex min-w-0 flex-col gap-4 max-lg:grid max-lg:grid-cols-2 max-lg:items-start max-md:flex max-md:gap-3">
-          <WorkspaceTabsCard
-            activeTab={workspaceTab}
-            onTabChange={setWorkspaceTab}
-            simulations={{
-              currentSimulationId: workflow.simulationId,
-              onSelectSimulation: handleSelectSimulation,
-              simulationRefreshKey: simulationListRefreshKey,
-            }}
-            jobResults={{
-              currentSimulationId: workflow.simulationId,
-              currentSimulationTitle: workflow.simulationTitle,
-              jobResultRefreshKey,
-              actionsDisabled: isBackendActionPending,
-              onCancelJob: cancelJobById,
-              onSelectResult: handleSelectResult,
-              onOpenResultVisualization: handleOpenResultVisualization,
-              selectedResultId: selectedResultSummary?.resultId ?? null,
-            }}
-          />
-
-          {/* Editable Parameters Card */}
-          {editableParams && (
-            <ParameterPanel
-              editableParams={editableParams}
-              open={isGeneratedParametersCardOpen}
-              onOpenChange={setIsGeneratedParametersCardOpen}
-              isEditing={isEditing}
-              onToggleEditing={toggleParameterEditing}
-              validationErrorDetails={parameterPanelValidationError}
-              displayMissingFields={displayMissingFields}
-              getParameterInputClass={getParameterInputClass}
-              manualParameterInputs={manualParameterInputs}
-              isLoading={isLoading}
+    <PfmWorkbenchLayout
+      workspaceTitle={workflow.simulationTitle || 'PFM Simulation Workbench'}
+      workspaceSubtitle={statusLabel}
+      toolbarActions={(
+        <>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8 shrink-0 text-slate-600"
+            onClick={refreshWorkbench}
+            title="새로고침"
+          >
+            <RefreshCw className="h-4 w-4" />
+          </Button>
+          <BugReportButton className="h-8 shrink-0 px-2 text-xs" />
+          <Button
+            type="button"
+            size="sm"
+            className="h-8 shrink-0 text-xs"
+            disabled={isLoading || !canStartSimulation || isEditing}
+            onClick={() => void startSimulation()}
+            title={canStartSimulation ? '시뮬레이션 시작' : '파라미터 검토 필요'}
+          >
+            {isLoading ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Play className="mr-1.5 h-3.5 w-3.5" />}
+            실행
+          </Button>
+        </>
+      )}
+      sidebar={(
+        <SimulationTreeSidebar
+          currentSessionId={workflow.chatSessionId}
+          currentSimulationId={workflow.simulationId}
+          currentSimulationTitle={workflow.simulationTitle}
+          currentSimulationStatus={workflow.simulationStatus}
+          currentJobId={workflow.jobId}
+          refreshKey={sessionListRefreshKey}
+          simulationRefreshKey={simulationListRefreshKey}
+          jobResultRefreshKey={jobResultRefreshKey}
+          actionsDisabled={isBackendActionPending}
+          onSelectSession={handleSelectSession}
+          onNewSession={handleNewSession}
+          onSelectSimulation={handleSelectSimulation}
+          onCancelJob={cancelJobById}
+          onDeletedSession={handleDeletedSession}
+          onRenamedSession={handleRenamedSession}
+        />
+      )}
+      contextPanel={(
+        <ContextPanel
+          activeTab={workbenchTab}
+          chatPanel={(
+            <ChatContextPanel
+              simulationId={workflow.simulationId}
+              jobId={workflow.jobId}
+              statusLabel={statusLabel}
+              inputFileContent={workflow.inputFileContent}
               canStartSimulation={canStartSimulation}
-              showStartSimulationButton={workflow.stage === 'draft' && !!workflow.simulationId}
-              mpiPartition={parameterPanelMpiPartition}
-              expectedProcessCount={parameterPanelExpectedProcessCount}
-              onAlloySystemChange={handleAlloySystemChange}
-              onSolventChange={handleSolventChange}
-              onSoluteElementChange={handleSoluteElementChange}
-              onSoluteWeightChange={handleSoluteWeightChange}
-              onRemoveSolute={handleRemoveSolute}
-              onAddSolute={handleAddSolute}
-              onCoolingRateChange={handleCoolingRateChange}
-              onDimensionChange={handleDimensionChange}
-              onGridSizeChange={handleGridSizeChange}
-              onExtraParameterChange={handleExtraParameterChange}
-              onRemoveExtraParameter={handleRemoveExtraParameter}
-              onSaveParameters={handleSaveParameters}
+              isLoading={isLoading}
+              isEditing={isEditing}
               onStartSimulation={startSimulation}
+              onToggleParameterEditing={toggleParameterEditing}
+              onShowVisualizationTab={() => setWorkbenchTab('visualization')}
+              onShowResultExplorerTab={() => setWorkbenchTab('resultExplorer')}
+              parameterPanel={parameterPanelNode}
+              inputFileCard={inputFileCardNode}
             />
           )}
-          {workflow.inputFileContent && (
-            <GeneratedInputFileCard
-              content={workflow.inputFileContent}
-              onSaveContent={handleInputFileContentSave}
+          visualizationPanel={(
+            <VisualizationContextPanel
+              resultId={workflow.resultId}
+              selectedField={selectedResultField}
+              fieldsAvailable={workflow.fieldsAvailable}
+              currentTimestep={workflow.currentTimestep}
+              totalTimesteps={workflow.totalTimesteps}
+              visualizationStatus={workflow.visualizationStatus}
+              canOpenVisualization={canOpenViz}
+              canCloseVisualization={canCloseViz}
+              openVisualizationTitle={openVizButtonTitle}
+              isOpeningVisualization={pendingAction === 'open-viz'}
+              isClosingVisualization={pendingAction === 'close-viz'}
+              onFieldChange={setSelectedResultField}
+              onOpenVisualization={openLatestResultVisualization}
+              onCloseVisualization={closeCurrentVisualization}
+              onShowResultExplorerTab={() => setWorkbenchTab('resultExplorer')}
+              onToolsPortalElementChange={setVisualizationToolsPortalElement}
             />
           )}
-        </div>
-
-        {/* Main area */}
-        <div className="relative z-0 min-w-0 space-y-4 max-md:space-y-3">
-          <ResultWorkspace
-            selectedResultSummary={selectedResultSummary}
-            actionsDisabled={isBackendActionPending}
-            selectedResultField={selectedResultField}
-            visualizationPending={pendingAction === 'open-viz'}
-            onSelectedResultFieldChange={setSelectedResultField}
-            onOpenResultVisualization={handleOpenResultVisualization}
+          resultPanel={(
+            <ResultContextPanel
+              selectedResult={selectedResultSummary}
+              selectedField={selectedResultField}
+              visualizationPending={pendingAction === 'open-viz'}
+              actionsDisabled={isBackendActionPending}
+              onOpenVisualization={handleOpenResultVisualization}
+              onShowVisualizationTab={() => setWorkbenchTab('visualization')}
+            />
+          )}
+        />
+      )}
+    >
+      <WorkbenchTabs
+        activeTab={workbenchTab}
+        onTabChange={setWorkbenchTab}
+        chatView={(
+          <ChatWorkbenchView
+            simulationId={workflow.simulationId}
+            jobId={workflow.jobId}
+            statusLabel={statusLabel}
+            hasInputFile={!!workflow.inputFileContent}
+          >
+            {chatPanelNode}
+          </ChatWorkbenchView>
+        )}
+        visualizationView={(
+          <VisualizationWorkbenchView
             showVisualization={showVisualization}
-            canStopJob={canStopJob}
-            isStopJobDisabled={isStopJobDisabled}
-            stopJobButtonTitle={stopJobButtonTitle}
-            isCancelJobPending={pendingAction === 'cancel-job'}
-            onStopWorkflow={stopWorkflow}
-            visualizationResultId={workflow.resultId}
-            visualizationFullscreen={visualizationFullscreen}
-            onVisualizationFullscreenChange={setVisualizationFullscreen}
-            fieldsAvailable={workflow.fieldsAvailable}
-          />
-
-          {/* Chat / Input area */}
-          {/* 시각화 중에도 채팅 영역을 충분히 확보. 이전엔 250px 로 줄어들어 메시지 확인이 어려웠다. */}
-          <ChatPanel
-            className={chatPanelHeightClass}
-            messages={messages}
-            isWorkflowActive={isWorkflowActive}
-            displayNickname={displayNickname}
-            examplePrompts={examplePrompts}
-            isLoading={isLoading}
-            isAwaitingAssistantResponse={isAwaitingAssistantResponse}
-            workflow={workflow}
-            displayMissingFields={displayMissingFields}
-            needsLlmValidationReview={needsLlmValidationReview}
-            globalError={error}
-            input={input}
-            onInputChange={setInput}
-            isSessionPopoverOpen={isSessionPopoverOpen}
-            onSessionPopoverOpenChange={setIsSessionPopoverOpen}
-            sessionListRefreshKey={sessionListRefreshKey}
-            isBackendActionPending={isBackendActionPending}
-            onSelectSession={handleSelectSessionFromPopover}
-            onNewSession={handleNewSessionFromPopover}
-            onDeletedSession={handleDeletedSession}
-            onRenamedSession={handleRenamedSession}
-            onSendMessage={sendMessage}
-            canStartSimulation={canStartSimulation}
-            isEditing={isEditing}
-            onStartSimulation={startSimulation}
-            canStopJob={canStopJob}
-            isStopJobDisabled={isStopJobDisabled}
-            stopJobButtonTitle={stopJobButtonTitle}
-            stopJobButtonLabel={stopJobButtonLabel}
-            isCancelJobPending={pendingAction === 'cancel-job'}
-            onStopWorkflow={stopWorkflow}
-            canShowOpenViz={canShowOpenViz}
-            canOpenViz={canOpenViz}
-            openVizButtonTitle={openVizButtonTitle}
-            isOpenVizPending={pendingAction === 'open-viz'}
-            onOpenLatestResultVisualization={openLatestResultVisualization}
-            canCloseViz={canCloseViz}
-            isCloseVizPending={pendingAction === 'close-viz'}
-            onCloseCurrentVisualization={closeCurrentVisualization}
-          />
-        </div>
-      </div>
-    </div>
+            canOpenVisualization={canOpenViz}
+            openVisualizationTitle={openVizButtonTitle}
+            visualizationPending={pendingAction === 'open-viz'}
+            onOpenVisualization={openLatestResultVisualization}
+          >
+            <ResultWorkspace
+              mode="viewer"
+              className="h-full min-h-0"
+              {...resultWorkspaceProps}
+            />
+          </VisualizationWorkbenchView>
+        )}
+        resultExplorerView={(
+          <ResultExplorerWorkbenchView hasSelectedResult={!!selectedResultSummary}>
+            <div className="grid gap-3 xl:grid-cols-[320px_minmax(0,1fr)]">
+              <JobResultListCard
+                simulationId={workflow.simulationId}
+                simulationTitle={workflow.simulationTitle}
+                refreshKey={jobResultRefreshKey}
+                actionsDisabled={isBackendActionPending}
+                onCancelJob={cancelJobById}
+                onSelectResult={handleSelectResult}
+                onOpenResultVisualization={handleOpenResultVisualization}
+                selectedResultId={selectedResultSummary?.resultId ?? null}
+              />
+              <ResultWorkspace
+                mode="explorer"
+                className="space-y-3"
+                {...resultWorkspaceProps}
+              />
+            </div>
+          </ResultExplorerWorkbenchView>
+        )}
+      />
+    </PfmWorkbenchLayout>
   );
 }

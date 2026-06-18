@@ -11,6 +11,10 @@ import { VtkResultViewer } from '@/components/simulation/VtkResultViewer';
 import type { ResultSummary } from '@/lib/api/results';
 
 interface ResultWorkspaceProps {
+  mode?: 'all' | 'explorer' | 'viewer';
+  className?: string;
+  preferExternalVisualizationTools?: boolean;
+  visualizationToolsPortalElement?: HTMLElement | null;
   selectedResultSummary: ResultSummary | null;
   actionsDisabled: boolean;
   selectedResultField: string | null;
@@ -54,7 +58,7 @@ function ResultWorkspaceHeader({
     <div className="flex items-center justify-between gap-2 border-b px-4 py-3 max-sm:flex-col max-sm:items-start max-md:px-3 max-md:py-2">
       <Title className="flex min-w-0 items-center gap-2 text-sm max-md:text-xs">
         <Eye className="h-4 w-4 text-primary max-md:h-3 max-md:w-3" />
-        <span className="inline max-sm:hidden">PFM 시뮬레이션 결과 (VTK.js)</span>
+        <span className="inline max-sm:hidden">PFM 시뮬레이션 결과</span>
         <span className="hidden max-sm:inline">시뮬레이션 결과</span>
       </Title>
       <div className="flex w-auto items-center gap-2 max-sm:w-full max-md:gap-1.5">
@@ -98,12 +102,16 @@ function ViewerBody({
   fieldName,
   fieldsAvailable,
   onFieldChange,
+  toolsPortalElement,
+  preferExternalTools = false,
   fullscreen = false,
 }: {
   resultId: string | null;
   fieldName: string | null;
   fieldsAvailable: string[];
   onFieldChange: (field: string | null) => void;
+  toolsPortalElement?: HTMLElement | null;
+  preferExternalTools?: boolean;
   fullscreen?: boolean;
 }) {
   if (!resultId || !fieldName) {
@@ -121,11 +129,17 @@ function ViewerBody({
       fieldsAvailable={fieldsAvailable}
       fullscreen={fullscreen}
       onFieldChange={onFieldChange}
+      preferExternalTools={preferExternalTools}
+      toolsPortalElement={toolsPortalElement}
     />
   );
 }
 
 export function ResultWorkspace({
+  mode = 'all',
+  className = '',
+  preferExternalVisualizationTools = false,
+  visualizationToolsPortalElement = null,
   selectedResultSummary,
   actionsDisabled,
   selectedResultField,
@@ -151,9 +165,12 @@ export function ResultWorkspace({
     onStopWorkflow,
   };
 
+  const shouldShowExplorer = mode !== 'viewer';
+  const shouldShowViewer = mode !== 'explorer';
+
   return (
-    <>
-      {selectedResultSummary && (
+    <div className={className}>
+      {shouldShowExplorer && selectedResultSummary && (
         <ResultExplorerPanel
           resultId={selectedResultSummary.resultId}
           initialResult={selectedResultSummary}
@@ -165,7 +182,7 @@ export function ResultWorkspace({
         />
       )}
 
-      {showVisualization && (
+      {shouldShowViewer && showVisualization && (
         <>
           <Card>
             <CardHeader className="p-0">
@@ -186,6 +203,8 @@ export function ResultWorkspace({
                   fieldName={selectedResultField}
                   fieldsAvailable={fieldsAvailable}
                   onFieldChange={onSelectedResultFieldChange}
+                  preferExternalTools={preferExternalVisualizationTools}
+                  toolsPortalElement={visualizationToolsPortalElement}
                 />
               )}
             </CardContent>
@@ -205,12 +224,13 @@ export function ResultWorkspace({
                   fieldsAvailable={fieldsAvailable}
                   fullscreen
                   onFieldChange={onSelectedResultFieldChange}
+                  preferExternalTools={false}
                 />
               </div>
             </DialogContent>
           </Dialog>
         </>
       )}
-    </>
+    </div>
   );
 }
