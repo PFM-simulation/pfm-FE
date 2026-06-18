@@ -1,42 +1,49 @@
 'use client';
 
-import React, { useEffect, useRef, type ComponentProps } from 'react';
+import React, { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   AlertCircle,
   Bot,
+  Check,
   CheckCircle2,
   Eye,
   EyeOff,
   HelpCircle,
   Loader2,
-  MessageSquare,
+  Pencil,
   Play,
   Send,
   StopCircle,
+  Trash2,
   User,
+  X,
 } from 'lucide-react';
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import { MarkdownMessage } from '@/components/simulation/MarkdownMessage';
-import { SessionListCard } from '@/components/simulation/SessionListCard';
+import { SessionDeleteDialog } from '@/components/simulation/SessionListView';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from '@/components/ui/popover';
+import { Input } from '@/components/ui/input';
 import {
   ScrollArea,
   scrollScrollAreaToBottom,
 } from '@/components/ui/scroll-area';
 import { Textarea } from '@/components/ui/textarea';
+import {
+  deleteChatSession,
+  updateChatSession,
+  type ChatSessionSummary,
+  type DeleteChatSessionResponse,
+  type UpdateChatSessionResponse,
+} from '@/lib/api/chatSessions';
 
 import { toDisplayError } from './workflowHelpers';
 import type { ChatMessage, WorkflowState } from './workflowTypes';
 
 const CHAT_TEXTAREA_MIN_HEIGHT = 45;
 const CHAT_TEXTAREA_MAX_ROWS = 8;
+const CHAT_SESSION_TITLE_MAX_LENGTH = 200;
 
 type ChatWorkflowView = Pick<
   WorkflowState,
@@ -63,14 +70,16 @@ interface ChatPanelProps {
   globalError: string | null;
   input: string;
   onInputChange: (value: string) => void;
-  isSessionPopoverOpen: boolean;
-  onSessionPopoverOpenChange: (open: boolean) => void;
-  sessionListRefreshKey: number;
+  currentSession: ChatSessionSummary | null;
   isBackendActionPending: boolean;
-  onSelectSession: (sessionId: string) => void;
-  onNewSession: () => void;
-  onDeletedSession: ComponentProps<typeof SessionListCard>['onDeleted'];
-  onRenamedSession: ComponentProps<typeof SessionListCard>['onRenamed'];
+  onDeletedSession: (
+    session: ChatSessionSummary,
+    response: DeleteChatSessionResponse,
+  ) => void;
+  onRenamedSession: (
+    previous: ChatSessionSummary,
+    updated: UpdateChatSessionResponse,
+  ) => void;
   onSendMessage: (messageContent?: string) => void | Promise<void>;
   canStartSimulation: boolean;
   isEditing: boolean;
@@ -153,72 +162,205 @@ function getMessageText(message: ChatMessage): string {
       : '';
 }
 
+function getSessionTitle(session: ChatSessionSummary | null) {
+  return session?.title?.trim() || '새 채팅';
+}
+
 function ChatPanelHeader({
-  currentSessionId,
-  isSessionPopoverOpen,
-  onSessionPopoverOpenChange,
-  onSelectSession,
-  onNewSession,
+  currentSession,
+  isBackendActionPending,
   onDeletedSession,
   onRenamedSession,
-  isBackendActionPending,
-  sessionListRefreshKey,
 }: {
-  currentSessionId: string | null;
-  isSessionPopoverOpen: boolean;
-  onSessionPopoverOpenChange: (open: boolean) => void;
-  onSelectSession: (sessionId: string) => void;
-  onNewSession: () => void;
-  onDeletedSession: ComponentProps<typeof SessionListCard>['onDeleted'];
-  onRenamedSession: ComponentProps<typeof SessionListCard>['onRenamed'];
+  currentSession: ChatSessionSummary | null;
   isBackendActionPending: boolean;
-  sessionListRefreshKey: number;
+  onDeletedSession: (
+    session: ChatSessionSummary,
+    response: DeleteChatSessionResponse,
+  ) => void;
+  onRenamedSession: (
+    previous: ChatSessionSummary,
+    updated: UpdateChatSessionResponse,
+  ) => void;
 }) {
+  const [isEditingTitle, setIsEditingTitle] = useState(false);
+  const [titleInput, setTitleInput] = useState('');
+  const [pendingAction, setPendingAction] = useState<'rename' | 'delete' | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ChatSessionSummary | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const sessionTitle = getSessionTitle(currentSession);
+  const actionsDisabled = isBackendActionPending || pendingAction !== null || !currentSession;
+
+  useEffect(() => {
+    if (!isEditingTitle) {
+      setTitleInput(currentSession?.title ?? '');
+    }
+    setErrorMessage(null);
+  }, [currentSession?.sessionId, currentSession?.title, isEditingTitle]);
+
+  const startTitleEdit = () => {
+    if (!currentSession || actionsDisabled) return;
+    setTitleInput(currentSession.title ?? '');
+    setErrorMessage(null);
+    setIsEditingTitle(true);
+  };
+
+  const cancelTitleEdit = () => {
+    if (pendingAction === 'rename') return;
+    setIsEditingTitle(false);
+    setTitleInput(currentSession?.title ?? '');
+    setErrorMessage(null);
+  };
+
+  const saveTitleEdit = async (event?: FormEvent) => {
+    event?.preventDefault();
+    if (!currentSession || pendingAction === 'rename') return;
+
+    const nextTitle = titleInput.trim();
+    if (!nextTitle) {
+      setErrorMessage('제목을 입력하세요.');
+      return;
+    }
+    if (nextTitle.length > CHAT_SESSION_TITLE_MAX_LENGTH) {
+      setErrorMessage(`제목은 ${CHAT_SESSION_TITLE_MAX_LENGTH}자 이하로 입력하세요.`);
+      return;
+    }
+    if (nextTitle === currentSession.title) {
+      setIsEditingTitle(false);
+      setErrorMessage(null);
+      return;
+    }
+
+    setPendingAction('rename');
+    setErrorMessage(null);
+    try {
+      const updated = await updateChatSession(currentSession.sessionId, { title: nextTitle });
+      onRenamedSession(currentSession, updated);
+      setIsEditingTitle(false);
+    } catch (error) {
+      setErrorMessage(toDisplayError(error).message);
+    } finally {
+      setPendingAction(null);
+    }
+  };
+
+  const confirmDeleteSession = async () => {
+    if (!deleteTarget || pendingAction === 'delete') return;
+
+    const target = deleteTarget;
+    setPendingAction('delete');
+    setErrorMessage(null);
+    try {
+      const response = await deleteChatSession(target.sessionId);
+      onDeletedSession(target, response);
+      setDeleteTarget(null);
+    } catch (error) {
+      setErrorMessage(toDisplayError(error).message);
+    } finally {
+      setPendingAction(null);
+    }
+  };
+
   return (
-    <CardHeader className="border-b py-3 max-md:py-2">
-      <div className="flex min-w-0 items-center justify-between gap-3">
-        <CardTitle className="flex min-w-0 items-center gap-2 text-sm max-md:text-xs">
-          <Bot className="h-6 w-6 shrink-0 text-primary max-md:h-5 max-md:w-5" />
-          <span className="truncate">시뮬레이션 요청</span>
-        </CardTitle>
-        <Popover open={isSessionPopoverOpen} onOpenChange={onSessionPopoverOpenChange}>
-          <PopoverTrigger asChild>
-            <Button
-              type="button"
-              variant={isSessionPopoverOpen ? 'secondary' : 'ghost'}
-              size="sm"
-              className="h-8 shrink-0 gap-1.5 px-2.5 text-xs max-sm:px-2"
-              aria-expanded={isSessionPopoverOpen}
-              title="내 세션"
-            >
-              <MessageSquare className="h-3.5 w-3.5 shrink-0" />
-              <span className="hidden sm:inline">내 세션</span>
-              <span className="sm:hidden">세션</span>
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent
-            side="bottom"
-            align="end"
-            sideOffset={8}
-            className="max-h-[min(70vh,520px)] w-[min(360px,calc(100vw-2rem))] overflow-y-auto p-4"
-          >
-            <div className="mb-3 flex items-center gap-2 pr-1 text-sm font-semibold">
-              <MessageSquare className="h-4 w-4" />
-              <span>내 세션</span>
+    <CardHeader className="shrink-0 border-b px-3 py-2 max-md:px-2 max-md:py-1.5">
+      <div className="space-y-1">
+        <div className="flex min-w-0 items-center justify-between gap-2">
+          <CardTitle className="flex min-w-0 flex-1 items-center gap-2 text-sm max-md:text-xs">
+            <Bot className="h-5 w-5 shrink-0 text-primary max-md:h-4 max-md:w-4" />
+            {isEditingTitle ? (
+              <form className="flex min-w-0 flex-1 items-center gap-1.5" onSubmit={(event) => void saveTitleEdit(event)}>
+                <Input
+                  autoFocus
+                  value={titleInput}
+                  onChange={(event) => setTitleInput(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Escape') {
+                      event.preventDefault();
+                      cancelTitleEdit();
+                    }
+                  }}
+                  className="h-8 min-w-0 text-sm max-md:h-7 max-md:text-xs"
+                  maxLength={CHAT_SESSION_TITLE_MAX_LENGTH}
+                  aria-label="채팅 세션 제목"
+                  disabled={pendingAction === 'rename'}
+                />
+                <Button
+                  type="submit"
+                  variant="ghost"
+                  size="icon"
+                  className="h-8 w-8 shrink-0"
+                  disabled={pendingAction === 'rename'}
+                  title="제목 저장"
+                >
+                  {pendingAction === 'rename' ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Check className="h-3.5 w-3.5" />
+                  )}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="h-8 w-8 shrink-0"
+                  disabled={pendingAction === 'rename'}
+                  title="제목 편집 취소"
+                  onClick={cancelTitleEdit}
+                >
+                  <X className="h-3.5 w-3.5" />
+                </Button>
+              </form>
+            ) : (
+              <span className="truncate" title={sessionTitle}>{sessionTitle}</span>
+            )}
+          </CardTitle>
+          {!isEditingTitle && (
+            <div className="flex shrink-0 items-center gap-0.5">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 text-muted-foreground hover:text-primary max-md:h-7 max-md:w-7"
+                disabled={actionsDisabled}
+                title={currentSession ? '세션 제목 편집' : '세션 생성 후 제목을 편집할 수 있습니다'}
+                onClick={startTitleEdit}
+              >
+                <Pencil className="h-3.5 w-3.5" />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 text-muted-foreground hover:text-destructive max-md:h-7 max-md:w-7"
+                disabled={actionsDisabled}
+                title={currentSession ? '세션 삭제' : '삭제할 세션이 없습니다'}
+                onClick={() => {
+                  if (currentSession) setDeleteTarget(currentSession);
+                }}
+              >
+                {pendingAction === 'delete' ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Trash2 className="h-3.5 w-3.5" />
+                )}
+              </Button>
             </div>
-            <SessionListCard
-              bare
-              currentSessionId={currentSessionId}
-              onSelect={onSelectSession}
-              onNew={onNewSession}
-              onDeleted={onDeletedSession}
-              onRenamed={onRenamedSession}
-              actionsDisabled={isBackendActionPending}
-              refreshKey={sessionListRefreshKey}
-            />
-          </PopoverContent>
-        </Popover>
+          )}
+        </div>
+        {errorMessage && (
+          <p role="alert" className="pl-7 text-[11px] text-destructive">
+            {errorMessage}
+          </p>
+        )}
       </div>
+      <SessionDeleteDialog
+        session={deleteTarget}
+        deleting={pendingAction === 'delete'}
+        onOpenChange={(open) => {
+          if (!open && pendingAction !== 'delete') setDeleteTarget(null);
+        }}
+        onConfirm={() => void confirmDeleteSession()}
+      />
     </CardHeader>
   );
 }
@@ -635,12 +777,8 @@ export function ChatPanel({
   globalError,
   input,
   onInputChange,
-  isSessionPopoverOpen,
-  onSessionPopoverOpenChange,
-  sessionListRefreshKey,
+  currentSession,
   isBackendActionPending,
-  onSelectSession,
-  onNewSession,
   onDeletedSession,
   onRenamedSession,
   onSendMessage,
@@ -671,15 +809,10 @@ export function ChatPanel({
   return (
     <Card className={`flex min-h-0 flex-col overflow-hidden ${className}`}>
       <ChatPanelHeader
-        currentSessionId={workflow.chatSessionId}
-        isSessionPopoverOpen={isSessionPopoverOpen}
-        onSessionPopoverOpenChange={onSessionPopoverOpenChange}
-        onSelectSession={onSelectSession}
-        onNewSession={onNewSession}
+        currentSession={currentSession}
         onDeletedSession={onDeletedSession}
         onRenamedSession={onRenamedSession}
         isBackendActionPending={isBackendActionPending}
-        sessionListRefreshKey={sessionListRefreshKey}
       />
 
       <CardContent className="flex min-h-0 flex-1 flex-col p-0">
@@ -727,7 +860,7 @@ export function ChatPanel({
           </div>
         )}
 
-        <div className="border-t px-3 pb-1 pt-3 max-md:px-2 max-md:pt-2">
+        <div className="shrink-0 border-t px-3 pb-1 pt-3 max-md:px-2 max-md:pt-2">
           <ChatActionToolbar
             canStopJob={canStopJob}
             isStopJobDisabled={isStopJobDisabled}

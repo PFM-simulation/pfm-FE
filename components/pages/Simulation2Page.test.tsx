@@ -9,6 +9,8 @@ import { JOB_POLL_REQUEST_TIMEOUT_MS } from './simulation2/workflowHelpers';
 
 const mocks = vi.hoisted(() => ({
   createChatSession: vi.fn(),
+  updateChatSession: vi.fn(),
+  deleteChatSession: vi.fn(),
   sendChatSessionMessage: vi.fn(),
   getChatSession: vi.fn(),
   getChatSessionMessages: vi.fn(),
@@ -51,65 +53,6 @@ vi.mock('@/components/simulation/WorkspaceTabsCard', () => ({
   }) => (
     <div data-testid="workspace-tabs" data-refresh-key={simulations.simulationRefreshKey ?? 0}>
       {jobResults.currentSimulationTitle}
-    </div>
-  ),
-}));
-
-vi.mock('@/components/simulation/SessionListCard', () => ({
-  SessionListCard: ({
-    onRenamed,
-  }: {
-    onRenamed?: (previous: unknown, updated: unknown) => void;
-  }) => (
-    <div>
-      <button
-        type="button"
-        data-testid="rename-current-session"
-        onClick={() => onRenamed?.(
-          {
-            sessionId: 'session-1',
-            title: 'Old Session',
-            status: 'active',
-            linkedSimulationId: 'sim-1',
-            createdAt: '2026-05-15T00:00:00.000Z',
-            updatedAt: '2026-05-15T00:00:00.000Z',
-          },
-          {
-            sessionId: 'session-1',
-            title: 'Renamed Session',
-            status: 'active',
-            linkedSimulationId: 'sim-1',
-            createdAt: '2026-05-15T00:00:00.000Z',
-            updatedAt: '2026-05-15T00:10:00.000Z',
-          },
-        )}
-      >
-        rename current
-      </button>
-      <button
-        type="button"
-        data-testid="rename-other-session"
-        onClick={() => onRenamed?.(
-          {
-            sessionId: 'session-other',
-            title: 'Other Session',
-            status: 'active',
-            linkedSimulationId: 'sim-other',
-            createdAt: '2026-05-15T00:00:00.000Z',
-            updatedAt: '2026-05-15T00:00:00.000Z',
-          },
-          {
-            sessionId: 'session-other',
-            title: 'Other Renamed',
-            status: 'active',
-            linkedSimulationId: 'sim-other',
-            createdAt: '2026-05-15T00:00:00.000Z',
-            updatedAt: '2026-05-15T00:10:00.000Z',
-          },
-        )}
-      >
-        rename other
-      </button>
     </div>
   ),
 }));
@@ -163,6 +106,8 @@ vi.mock('@/lib/apiClient', () => ({
 
 vi.mock('@/lib/api/chatSessions', () => ({
   createChatSession: mocks.createChatSession,
+  updateChatSession: mocks.updateChatSession,
+  deleteChatSession: mocks.deleteChatSession,
   getChatSession: mocks.getChatSession,
   getChatSessionMessages: mocks.getChatSessionMessages,
   sendChatSessionMessage: mocks.sendChatSessionMessage,
@@ -354,6 +299,26 @@ describe('Simulation2Page chat input', () => {
     vi.clearAllMocks();
     websocketInstances.length = 0;
     vi.stubGlobal('WebSocket', MockWebSocket);
+    mocks.updateChatSession.mockResolvedValue({
+      sessionId: 'session-1',
+      title: 'Renamed Session',
+      status: 'active',
+      linkedSimulationId: 'sim-1',
+      createdAt: '2026-05-15T00:00:00.000Z',
+      updatedAt: '2026-05-15T00:10:00.000Z',
+    });
+    mocks.deleteChatSession.mockResolvedValue({
+      sessionId: 'session-1',
+      status: 'deleted',
+      deletedSessionCount: 1,
+      deletedMessageCount: 0,
+      deletedSimulationCount: 0,
+      deletedJobCount: 0,
+      deletedJobEventCount: 0,
+      deletedResultCount: 0,
+      deletedVisualizationCount: 0,
+      labResultDeletions: [],
+    });
     mocks.listSimulationResults.mockResolvedValue({ items: [] });
     mocks.getResult.mockResolvedValue({
       resultId: 'result-1',
@@ -516,7 +481,7 @@ describe('Simulation2Page chat input', () => {
     expect(textarea).toHaveValue('compose');
   });
 
-  it('updates the current simulation title when the active session is renamed', async () => {
+  it('renames the active chat session from the chat header', async () => {
     const user = userEvent.setup();
     mockRestoredSession();
 
@@ -526,27 +491,22 @@ describe('Simulation2Page chat input', () => {
     const workspace = screen.getByTestId('workspace-tabs');
     const refreshKeyBeforeRename = Number(workspace.getAttribute('data-refresh-key') ?? 0);
 
-    await user.click(screen.getByTitle('내 세션'));
-    await user.click(await screen.findByTestId('rename-current-session'));
+    await user.click(await screen.findByTitle('세션 제목 편집'));
+    const titleInput = screen.getByLabelText('채팅 세션 제목');
+    await user.clear(titleInput);
+    await user.type(titleInput, 'Renamed Session');
+    await user.click(screen.getByTitle('제목 저장'));
 
-    expect(await screen.findByText('Renamed Session')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(mocks.updateChatSession).toHaveBeenCalledWith('session-1', {
+        title: 'Renamed Session',
+      });
+    });
+    await waitFor(() => {
+      expect(screen.getAllByText('Renamed Session').length).toBeGreaterThanOrEqual(2);
+    });
     expect(Number(screen.getByTestId('workspace-tabs').getAttribute('data-refresh-key') ?? 0))
       .toBeGreaterThan(refreshKeyBeforeRename);
-  });
-
-  it('does not change the current workflow title when another session is renamed', async () => {
-    const user = userEvent.setup();
-    mockRestoredSession();
-
-    render(<Simulation2Page initialSessionId="session-1" />);
-
-    expect(await screen.findByText('Old Simulation')).toBeInTheDocument();
-
-    await user.click(screen.getByTitle('내 세션'));
-    await user.click(await screen.findByTestId('rename-other-session'));
-
-    expect(screen.getByText('Old Simulation')).toBeInTheDocument();
-    expect(screen.queryByText('Other Renamed')).not.toBeInTheDocument();
   });
 
   it('starts URL restore session metadata and message requests in parallel', async () => {
