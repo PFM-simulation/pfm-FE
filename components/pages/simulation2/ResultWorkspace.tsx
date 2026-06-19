@@ -142,9 +142,9 @@ export function ResultWorkspace({
 
   return (
     <div className={className}>
-      {shouldShowExplorer && selectedResultSummary && (
+      {shouldShowExplorer && (
         <ResultExplorerPanel
-          resultId={selectedResultSummary.resultId}
+          resultId={selectedResultSummary?.resultId ?? null}
           initialResult={selectedResultSummary}
           actionsDisabled={actionsDisabled}
           selectedField={selectedResultField}

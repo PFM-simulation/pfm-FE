@@ -17,8 +17,8 @@
 - 소유 경계: `BugReportButton`은 Google Form 새 탭 이동만 담당하는 UI 경계 컴포넌트이며 내부 API, 인증, DB 상태를 변경하지 않는다.
 - `ApiErrorDetailsPanel`과 `ApiErrorNotice`는 `lib/api/errors.ts`에서 만든 normalized error view model만 표시한다. error code/details 파싱, secret redaction, category 판정은 UI 컴포넌트 안에서 새로 구현하지 않는다.
 - `ApiErrorDetailsPanel`은 `audience='user'`에서 수정 가능 필드, validation message, retry/action guide 중심으로 표시하고 raw details는 기본 숨김이다. `audience='admin'`에서는 diagnostics와 redacted raw details를 표시한다.
-- `ResultExplorerPanel`은 선택된 result의 상세, 기본 파일 다운로드, 로그/BASIC excerpt, field catalog와 field file 조회를 담당한다. endpoint/path/query/download 처리는 `lib/api/results.ts` helper에 위임하고, visualization 생성은 직접 수행하지 않고 callback으로 상위 페이지에 전달한다.
-- `ResultExplorerPanel`은 field catalog를 패널 진입마다 자동 호출하지 않는다. 사용자가 카탈로그 로드 또는 field/file 조회 액션을 수행할 때만 고비용 field/file API를 호출한다.
+- `JobResultListCard`는 Result Explorer 탭의 Task 목록을 표 형식으로 표시한다. 각 행은 실행 작업을 기준으로 만들고, 같은 `jobId`를 가진 result가 있으면 별도 Result 상태 컬럼에 연결한다. Job 상태와 Result 상태는 서로 다른 badge로 표시하며 한쪽 상태를 다른 쪽 상태로 대체하지 않는다.
+- `ResultExplorerPanel`은 선택된 result의 상세, 기본 파일 다운로드, 로그/BASIC excerpt, result detail에 포함된 시각화 field 후보 선택을 담당한다. field catalog 조회와 field file 조회/다운로드 UI는 제공하지 않는다. endpoint/path/query/download 처리는 `lib/api/results.ts` helper에 위임하고, visualization 생성은 직접 수행하지 않고 callback으로 상위 페이지에 전달한다.
 - `ResultWorkspace`는 result explorer와 VTK viewer 배치만 담당한다. viewer URL, iframe, backend visualization session id를 받지 않는다.
 - `ResultWorkspace`는 `mode='explorer' | 'viewer' | 'all'`로 Result Explorer와 direct VTK viewer를 중앙 워크벤치 탭에 분리 렌더링할 수 있다. API helper 호출이나 visualization session 생성 책임을 갖지 않는다. `/simulation2` 워크벤치에서는 `VtkResultViewer`의 컬러맵/range/analysis/export 도구를 우측 context panel host로 portal 렌더링한다.
 - `PfmWorkbenchLayout`은 toolbar, left sidebar, center workspace, right context panel의 구조, panel collapse 상태, 데스크톱 좌/우 패널 폭 조절 handle, 전체 워크벤치 높이 조절 handle만 담당한다. 워크벤치 본문은 VTK.js viewer 표시 공간을 확보하기 위해 조절 가능한 고정 높이 안에 배치하고, 좌측/중앙/우측 패널은 같은 높이 안에서 서로 독립된 내부 스크롤 경계를 가진다. 좌/우 폭 조절 handle과 하단 전체 높이 handle은 VTK canvas보다 높은 stacking layer에 둔다.
@@ -38,7 +38,7 @@
 ## 회귀 테스트 경계
 - API helper contract는 `lib/api/*.test.ts`에서 path/query/body/binary/WebSocket URL 단위로 검증한다.
 - `JobResultListCard.test.tsx`는 result row 선택과 visualization 생성 액션이 분리되어 있음을 검증한다.
-- `ResultExplorerPanel.test.tsx`는 result detail/files/excerpt 표시, 수동 field catalog 로드, field file 필터 검증, result file download 실패 격리를 검증한다.
+- `ResultExplorerPanel.test.tsx`는 result detail/files/excerpt 표시, field catalog/file API 미호출, 기본 result file download 실패 격리를 검증한다.
 - `VtkResultViewer` and its cache/color-map utilities cover direct VTK viewer behavior; no Lab Server viewer iframe/control test is kept.
 - `ApiErrorDetailsPanel.test.tsx`와 `lib/api/errors.test.ts`는 Phase 6 error details 보존, user/admin 표시 차이, redaction을 검증한다.
 - `scripts/check-pfm-api-boundaries.mjs`는 `Simulation2Page`가 resource endpoint 문자열이나 `apiRequest`/`authFetch`를 직접 사용하지 않는지 점검한다.
