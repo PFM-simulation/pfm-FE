@@ -1,5 +1,12 @@
 # 디렉토리 문서 - pfm-FE
 
+## 2026-06-19 Visualization Split View Additions
+| Path | Type | Responsibility | Owner | Notes |
+| --- | --- | --- | --- | --- |
+| `components/simulation/visualizationSplitLayout.ts` | file | Split view options, pane labels, pane index clamping, and split percentage clamping | UI View Model Utility | Pure helper used by Simulation2 page/workbench components. It does not import React, VTK.js, or API helpers. |
+| `components/simulation/visualizationSplitLayout.test.ts` | file | Split view helper tests | Test | Covers pane counts, visual labels, selected pane clamping, and split handle percentage clamping. |
+| `components/pages/simulation2/ResultWorkspace.tsx` | file | Result explorer and direct VTK viewer workspace layout | Presentation / UI | Now also owns the split pane grid and drag handles while keeping VTK scene/cache logic inside `VtkResultViewer`. |
+
 이 파일은 현재 프로젝트 구조를 설명하는 기준 문서다.
 
 ## 필수 작성 항목
@@ -44,6 +51,8 @@
 | `components/simulation/vtkRectilinearPointCloud.ts` | file | API 서버 timestep content와 PVTR/VTR XML 문자열을 VTK.js PolyData points/surface cells와 분석용 view model로 변환 | UI View Model Utility | content 응답의 `physical_time`을 우선 물리 시간으로 사용하고, 없으면 DOMParser로 API 서버 응답 XML을 해석해 point 좌표, grid index, surface quad cell, bounds, scalar 배열 목록, FieldData/TimeValue 기반 물리 시간 메타데이터를 UI 컴포넌트 밖에서 만든다. |
 | `components/simulation/vtkRectilinearPointCloud.test.ts` | file | VTR parser의 분석용 view model 회귀 테스트 | Test | scalar 배열 목록, bounds, grid index 보존을 검증한다. |
 | `components/simulation/vtkColorMaps.ts` | file | direct VTK color map template, 사용자 팔레트 stop 검증, scalar legend 계산 | UI View Model Utility | VTK.js lookup table 입력과 화면 legend row를 순수 함수로 만들며 사용자 stop label을 legend 의미로 보존한다. API 서버 호출이나 Lab Server 호출을 수행하지 않는다. |
+| `components/simulation/vtkCameraAxes.ts` | file | VTK camera 기준 X/Y/Z 축 overlay vector 계산 | UI View Model Utility | camera position/focal point/view-up만 입력받아 좌측 상단 SVG overlay가 사용할 화면 방향과 depth 값을 만든다. VTK.js runtime과 backend API를 import하지 않는다. |
+| `components/simulation/vtkTimestepInput.ts` | file | direct VTK viewer의 timestep 직접 입력 검증 helper | UI View Model Utility | 0부터 마지막 timestep 사이의 정수 입력만 허용하고, 실제 이동은 `VtkResultViewer`가 기존 timestep commit/cache 경계로 위임한다. |
 | `scripts/check-pfm-api-boundaries.mjs` | file | PFM page의 직접 API 호출과 resource endpoint 문자열 조립 회귀 점검 | Static Boundary Test | `npm run test:boundaries`로 실행하며 `Simulation2Page`와 legacy `PFMSimulationPage`의 API helper 계층 우회를 막는다. |
 | `scripts/check-circular-imports.mjs` | file | source file import graph를 구성해 circular import 회귀 점검 | Static Architecture Test | `npm run test:circular`로 실행하며 로컬 TypeScript AST parser를 사용해 `app`, `components`, `hooks`, `lib`, `api`, `scripts`의 내부 dependency cycle을 검사한다. |
 | `scripts/check-local-route-smoke.mjs` | file | local Next.js route status/body smoke 검증 | Browser Smoke Test | `npm run test:route-smoke`로 실행하며 `.next` build를 전제로 `next start`를 임시 기동하거나 `ROUTE_SMOKE_BASE_URL`의 기존 서버를 대상으로 핵심 route와 Admin NaN-safe URL을 점검한다. |

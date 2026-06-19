@@ -6,6 +6,7 @@ import {
   Camera,
   ChevronFirst,
   ChevronLast,
+  Check,
   Crosshair,
   Download,
   HelpCircle,
@@ -25,7 +26,7 @@ import {
 } from 'lucide-react';
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
-import { Button } from '@/components/ui/button';
+import { Button, type ButtonProps } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
@@ -90,6 +91,15 @@ import {
   type VtkPhysicalTimeMetadata,
   type VtkRectilinearPointCloud,
 } from './vtkRectilinearPointCloud';
+import {
+  buildCameraAxisOverlayVectors,
+  type VtkCameraAxisOverlayVector,
+} from './vtkCameraAxes';
+import {
+  getDirectTimestepInputHint,
+  getDirectTimestepMax,
+  parseDirectTimestepInput,
+} from './vtkTimestepInput';
 
 const TIMESTEP_COMMIT_DEBOUNCE_MS = 450;
 const DEFAULT_VIEWER_BACKGROUND_COLOR = '#060709';
@@ -204,6 +214,8 @@ export interface VtkResultViewerProps {
   onFieldChange: (fieldName: string) => void;
   preferExternalTools?: boolean;
   toolsPortalElement?: HTMLElement | null;
+  showViewerChrome?: boolean;
+  fillContainer?: boolean;
 }
 
 interface EditableVtkColorStop extends VtkColorStopInput {
@@ -1477,6 +1489,121 @@ function AnalysisToolHeader({
   );
 }
 
+function LabeledToolbarButton({
+  icon,
+  label,
+  title,
+  disabled,
+  variant = 'ghost',
+  className,
+  ariaPressed,
+  onClick,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  title: string;
+  disabled?: boolean;
+  variant?: ButtonProps['variant'];
+  className?: string;
+  ariaPressed?: boolean;
+  onClick: React.MouseEventHandler<HTMLButtonElement>;
+}) {
+  return (
+    <Button
+      type="button"
+      variant={variant}
+      size="sm"
+      className={cn('h-12 w-14 flex-col gap-0.5 px-1 py-1 text-[10px] leading-none', className)}
+      title={title}
+      aria-label={title}
+      aria-pressed={ariaPressed}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <span className="flex h-5 items-center justify-center">{icon}</span>
+      <span className="max-w-full truncate">{label}</span>
+    </Button>
+  );
+}
+
+function CameraAxisOverlay({ axes }: { axes: VtkCameraAxisOverlayVector[] }) {
+  const center = 38;
+  const axisLength = 26;
+  const dotRadius = 4;
+  const sortedAxes = [...axes].sort((left, right) => right.depth - left.depth);
+
+  return (
+    <div
+      className="pointer-events-none absolute left-3 top-3 z-20 rounded-md border border-slate-200/80 bg-white/90 p-1.5 shadow-sm backdrop-blur"
+      aria-hidden="true"
+      title="현재 카메라 기준 X/Y/Z 축 방향"
+    >
+      <svg width="76" height="76" viewBox="0 0 76 76" className="block">
+        <circle cx={center} cy={center} r="2.5" fill="#0f172a" opacity="0.55" />
+        {sortedAxes.map(axis => {
+          const hasScreenDirection = axis.projectionLength >= 0.12;
+          const endX = center + axis.screenX * axisLength;
+          const endY = center - axis.screenY * axisLength;
+          const labelX = center + axis.screenX * (axisLength + 9);
+          const labelY = center - axis.screenY * (axisLength + 9);
+          const depthLabel = axis.depth >= 0 ? `${axis.axis}+` : `${axis.axis}-`;
+
+          if (!hasScreenDirection) {
+            return (
+              <g key={axis.axis}>
+                <circle
+                  cx={center}
+                  cy={center}
+                  r={dotRadius + Math.min(3, Math.abs(axis.depth) * 3)}
+                  fill="white"
+                  stroke={axis.color}
+                  strokeWidth="2"
+                  opacity="0.9"
+                />
+                <text
+                  x={center + 11}
+                  y={center + (axis.axis === 'Y' ? 3 : 13)}
+                  fill={axis.color}
+                  fontSize="9"
+                  fontWeight="700"
+                >
+                  {depthLabel}
+                </text>
+              </g>
+            );
+          }
+
+          return (
+            <g key={axis.axis}>
+              <line
+                x1={center}
+                y1={center}
+                x2={endX}
+                y2={endY}
+                stroke={axis.color}
+                strokeWidth="3"
+                strokeLinecap="round"
+              />
+              <circle cx={endX} cy={endY} r="4" fill={axis.color} />
+              <text
+                x={labelX}
+                y={labelY}
+                fill={axis.color}
+                fontSize="10"
+                fontWeight="700"
+                dominantBaseline="middle"
+                textAnchor="middle"
+              >
+                {axis.axis}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
+
 function VtkToolHelpDialog({
   helpId,
   onOpenChange,
@@ -1519,6 +1646,8 @@ export function VtkResultViewer({
   onFieldChange,
   preferExternalTools = false,
   toolsPortalElement = null,
+  showViewerChrome = true,
+  fillContainer = false,
 }: VtkResultViewerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<VtkScene | null>(null);
@@ -1531,7 +1660,11 @@ export function VtkResultViewer({
   const handledFailedTimestepRef = useRef<number | null>(null);
   const viewerBackgroundColorRef = useRef(DEFAULT_VIEWER_BACKGROUND_COLOR);
   const selectedRenderModeRef = useRef<VtkRenderMode>('points');
+  const cameraAxisFrameRef = useRef<number | null>(null);
   const [draftTimestep, setDraftTimestep] = useState<number | null>(null);
+  const [timestepInputDraft, setTimestepInputDraft] = useState('');
+  const [timestepInputError, setTimestepInputError] = useState<string | null>(null);
+  const [cameraAxes, setCameraAxes] = useState<VtkCameraAxisOverlayVector[]>([]);
   const [renderError, setRenderError] = useState<string | null>(null);
   const [renderedModel, setRenderedModel] = useState<VtkRectilinearPointCloud | null>(null);
   const [sceneReady, setSceneReady] = useState(false);
@@ -1598,6 +1731,8 @@ export function VtkResultViewer({
 
   const currentSliderValue = draftTimestep ?? cache.currentTimestep ?? cache.firstTimestep ?? 0;
   const canUseTimeline = cache.timesteps.length > 0;
+  const directTimestepMax = getDirectTimestepMax(cache.lastTimestep);
+  const directTimestepInputHint = getDirectTimestepInputHint(directTimestepMax);
   const sortedCustomColorStops = useMemo(
     () => sortEditableColorStops(customColorStops),
     [customColorStops],
@@ -1742,7 +1877,7 @@ export function VtkResultViewer({
     : 'border-b px-4 py-3 text-xs max-md:px-3';
   const analysisTabsListClass = shouldUseExternalToolLayout
     ? 'grid h-auto w-full grid-cols-3'
-    : 'grid h-auto w-full grid-cols-3 lg:grid-cols-6';
+    : 'grid h-auto w-full grid-cols-3 lg:grid-cols-7';
   const rangeTabLayoutClass = shouldUseExternalToolLayout
     ? 'space-y-3'
     : 'grid gap-3 lg:grid-cols-[minmax(0,1fr)_280px]';
@@ -1755,6 +1890,30 @@ export function VtkResultViewer({
   const exportButtonGridClass = shouldUseExternalToolLayout
     ? 'grid gap-2'
     : 'grid gap-2 sm:grid-cols-2 lg:grid-cols-4';
+
+  const updateCameraAxes = useCallback(() => {
+    const scene = sceneRef.current;
+    if (!scene) {
+      setCameraAxes([]);
+      return;
+    }
+
+    const camera = scene.genericRenderWindow.getRenderer().getActiveCamera();
+    setCameraAxes(buildCameraAxisOverlayVectors({
+      position: camera.getPosition(),
+      focalPoint: camera.getFocalPoint(),
+      viewUp: camera.getViewUp(),
+    }));
+  }, []);
+
+  const scheduleCameraAxesUpdate = useCallback(() => {
+    if (cameraAxisFrameRef.current !== null) return;
+
+    cameraAxisFrameRef.current = window.requestAnimationFrame(() => {
+      cameraAxisFrameRef.current = null;
+      updateCameraAxes();
+    });
+  }, [updateCameraAxes]);
 
   const commitTimestep = useCallback((value: number | null) => {
     const timestep = findNearestTimestep(timesteps, value);
@@ -1769,6 +1928,8 @@ export function VtkResultViewer({
 
   useEffect(() => {
     setDraftTimestep(cache.currentTimestep);
+    setTimestepInputDraft(cache.currentTimestep === null ? '' : String(cache.currentTimestep));
+    setTimestepInputError(null);
   }, [cache.currentTimestep]);
 
   useEffect(() => {
@@ -1906,6 +2067,10 @@ export function VtkResultViewer({
           if (sceneRef.current?.profileLineActorAdded) {
             renderer.removeActor(profileLineActor);
           }
+          if (cameraAxisFrameRef.current !== null) {
+            window.cancelAnimationFrame(cameraAxisFrameRef.current);
+            cameraAxisFrameRef.current = null;
+          }
           activePolyDataRef.current?.delete?.();
           activePolyDataRef.current = null;
           activeProfileLinePolyDataRef.current?.delete?.();
@@ -1919,10 +2084,12 @@ export function VtkResultViewer({
           genericRenderWindow.delete?.();
           sceneRef.current = null;
           hasRenderedRef.current = false;
+          setCameraAxes([]);
           setSceneReady(false);
         };
 
         setSceneReady(true);
+        scheduleCameraAxesUpdate();
       })
       .catch(error => {
         if (cancelled) return;
@@ -1935,7 +2102,7 @@ export function VtkResultViewer({
       cancelled = true;
       cleanupScene?.();
     };
-  }, []);
+  }, [scheduleCameraAxesUpdate]);
 
   useEffect(() => {
     viewerBackgroundColorRef.current = viewerBackgroundColor;
@@ -1976,6 +2143,7 @@ export function VtkResultViewer({
       }
       applyRenderModeToActor(scene.actor, selectedRenderModeRef.current, model);
       scene.genericRenderWindow.getRenderWindow().render();
+      scheduleCameraAxesUpdate();
       setRenderedModel(model);
       setRenderError(null);
     } catch (error) {
@@ -1983,7 +2151,7 @@ export function VtkResultViewer({
       setRenderError(message);
       setRenderedModel(null);
     }
-  }, [cache.currentContent, lock2dView, sceneReady]);
+  }, [cache.currentContent, lock2dView, sceneReady, scheduleCameraAxesUpdate]);
 
   useEffect(() => {
     selectedRenderModeRef.current = selectedRenderMode;
@@ -1993,7 +2161,8 @@ export function VtkResultViewer({
 
     applyRenderModeToActor(scene.actor, selectedRenderMode, renderedModel);
     scene.genericRenderWindow.getRenderWindow().render();
-  }, [renderedModel, sceneReady, selectedRenderMode]);
+    scheduleCameraAxesUpdate();
+  }, [renderedModel, sceneReady, scheduleCameraAxesUpdate, selectedRenderMode]);
 
   useEffect(() => {
     if (!renderedModel || renderedModel.surfaceCellCount > 0) return;
@@ -2006,7 +2175,8 @@ export function VtkResultViewer({
 
     applyColorMapToScene(scene, renderedModel, activeColorMap, activeLookupTableRef, appliedScalarRange);
     scene.genericRenderWindow.getRenderWindow().render();
-  }, [activeColorMap, appliedScalarRange, renderedModel, sceneReady]);
+    scheduleCameraAxesUpdate();
+  }, [activeColorMap, appliedScalarRange, renderedModel, sceneReady, scheduleCameraAxesUpdate]);
 
   useEffect(() => {
     const scene = sceneRef.current;
@@ -2017,6 +2187,7 @@ export function VtkResultViewer({
       activeProfileLinePolyDataRef.current?.delete?.();
       activeProfileLinePolyDataRef.current = null;
       scene.genericRenderWindow.getRenderWindow().render();
+      scheduleCameraAxesUpdate();
       return;
     }
 
@@ -2032,6 +2203,7 @@ export function VtkResultViewer({
     if (!polyData) {
       removeProfileLineFromScene(scene);
       scene.genericRenderWindow.getRenderWindow().render();
+      scheduleCameraAxesUpdate();
       return;
     }
 
@@ -2045,12 +2217,14 @@ export function VtkResultViewer({
     }
 
     scene.genericRenderWindow.getRenderWindow().render();
+    scheduleCameraAxesUpdate();
   }, [
     lineEndCoordinate,
     lineProfileMode,
     lineStartCoordinate,
     profileLineColor,
     profileLineStyle,
+    scheduleCameraAxesUpdate,
     sceneReady,
   ]);
 
@@ -2060,7 +2234,8 @@ export function VtkResultViewer({
 
     orientCameraToXzPlane(scene.genericRenderWindow.getRenderer());
     scene.genericRenderWindow.getRenderWindow().render();
-  }, []);
+    scheduleCameraAxesUpdate();
+  }, [scheduleCameraAxesUpdate]);
 
   const applyLockedXzAxis = useCallback(() => {
     const scene = sceneRef.current;
@@ -2068,13 +2243,18 @@ export function VtkResultViewer({
 
     constrainCameraToXzPlaneAxis(scene.genericRenderWindow.getRenderer());
     scene.genericRenderWindow.getRenderWindow().render();
-  }, []);
+    scheduleCameraAxesUpdate();
+  }, [scheduleCameraAxesUpdate]);
 
   const requestLockedXzView = useCallback(() => {
-    if (!lock2dView) return;
-
-    window.requestAnimationFrame(applyLockedXzAxis);
-  }, [applyLockedXzAxis, lock2dView]);
+    window.requestAnimationFrame(() => {
+      if (lock2dView) {
+        applyLockedXzAxis();
+      } else {
+        updateCameraAxes();
+      }
+    });
+  }, [applyLockedXzAxis, lock2dView, updateCameraAxes]);
 
   const handleLock2dViewChange = useCallback((checked: boolean) => {
     setLock2dView(checked);
@@ -2087,6 +2267,18 @@ export function VtkResultViewer({
     const timestep = moveTimestepByIndex(cache.timesteps, cache.currentTimestep, delta);
     if (timestep !== null) commitTimestep(timestep);
   }, [cache.currentTimestep, cache.timesteps, commitTimestep]);
+
+  const handleDirectTimestepCommit = useCallback(() => {
+    const result = parseDirectTimestepInput(timestepInputDraft, directTimestepMax);
+    if (result.error || result.timestep === null) {
+      setTimestepInputError(result.error ?? directTimestepInputHint);
+      return;
+    }
+
+    setTimestepInputError(null);
+    setTimestepInputDraft(String(result.timestep));
+    commitTimestep(result.timestep);
+  }, [commitTimestep, directTimestepInputHint, directTimestepMax, timestepInputDraft]);
 
   const handleResetCamera = useCallback(() => {
     applyCurrentXzView();
@@ -2101,7 +2293,8 @@ export function VtkResultViewer({
       fitCameraToScreen(scene.genericRenderWindow.getRenderer());
     }
     scene.genericRenderWindow.getRenderWindow().render();
-  }, [lock2dView]);
+    scheduleCameraAxesUpdate();
+  }, [lock2dView, scheduleCameraAxesUpdate]);
 
   const handleApplyManualRange = useCallback(() => {
     const min = parseFiniteNumber(manualRangeDraft.min);
@@ -2254,6 +2447,7 @@ export function VtkResultViewer({
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-background">
+      {showViewerChrome && (
       <div className="flex flex-wrap items-center gap-1.5 border-b px-3 py-1.5 max-md:px-2 max-md:py-1">
         {!shouldUseExternalToolLayout && (
           <Select value={fieldName} onValueChange={onFieldChange}>
@@ -2304,31 +2498,23 @@ export function VtkResultViewer({
           />
         </label>
 
-        <div className="flex min-w-[220px] flex-1 items-center gap-1.5 max-sm:min-w-full">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8"
+        <div className="flex min-w-[320px] flex-1 flex-wrap items-center gap-1.5 max-sm:min-w-full">
+          <LabeledToolbarButton
+            icon={<ChevronFirst className="h-4 w-4" />}
+            label="-5"
             title="-5 타임스텝"
             disabled={!canUseTimeline}
             onClick={() => handleTimelineMove(-VTK_TIMESTEP_CACHE_RADIUS)}
-          >
-            <ChevronFirst className="h-4 w-4" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8"
+          />
+          <LabeledToolbarButton
+            icon={<SkipBack className="h-4 w-4" />}
+            label="이전"
             title="-1 타임스텝"
             disabled={!canUseTimeline}
             onClick={() => handleTimelineMove(-1)}
-          >
-            <SkipBack className="h-4 w-4" />
-          </Button>
+          />
           <Slider
-            className="min-w-[140px] flex-1"
+            className="min-w-[140px] flex-1 basis-[160px]"
             min={cache.firstTimestep ?? 0}
             max={cache.lastTimestep ?? 0}
             step={1}
@@ -2337,106 +2523,113 @@ export function VtkResultViewer({
             onValueChange={value => setDraftTimestep(value[0] ?? null)}
             onValueCommit={value => commitTimestep(value[0] ?? null)}
           />
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8"
+          <div className="flex items-center gap-1">
+            <Input
+              value={timestepInputDraft}
+              aria-label="Timestep 직접 입력"
+              aria-invalid={timestepInputError ? true : undefined}
+              title={directTimestepInputHint}
+              inputMode="numeric"
+              min={0}
+              max={directTimestepMax ?? undefined}
+              placeholder={directTimestepMax === null ? '0' : `0-${directTimestepMax}`}
+              className="h-8 w-24 px-2 text-xs font-mono"
+              disabled={!canUseTimeline}
+              onChange={event => {
+                setTimestepInputDraft(event.target.value);
+                if (timestepInputError) setTimestepInputError(null);
+              }}
+              onKeyDown={event => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  handleDirectTimestepCommit();
+                }
+              }}
+            />
+            <LabeledToolbarButton
+              icon={<Check className="h-4 w-4" />}
+              label="이동"
+              variant="outline"
+              className="w-12"
+              title="입력한 timestep으로 이동"
+              disabled={!canUseTimeline}
+              onClick={handleDirectTimestepCommit}
+            />
+          </div>
+          <LabeledToolbarButton
+            icon={<SkipForward className="h-4 w-4" />}
+            label="다음"
             title="+1 타임스텝"
             disabled={!canUseTimeline}
             onClick={() => handleTimelineMove(1)}
-          >
-            <SkipForward className="h-4 w-4" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8"
+          />
+          <LabeledToolbarButton
+            icon={<ChevronLast className="h-4 w-4" />}
+            label="+5"
             title="+5 타임스텝"
             disabled={!canUseTimeline}
             onClick={() => handleTimelineMove(VTK_TIMESTEP_CACHE_RADIUS)}
-          >
-            <ChevronLast className="h-4 w-4" />
-          </Button>
+          />
         </div>
 
-        <div className="flex items-center gap-1.5">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8"
-            title="메타데이터 새로고침"
-            onClick={() => void cache.refreshMetadata()}
-            disabled={cache.metadataPending}
-          >
-            {cache.metadataPending ? (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <LabeledToolbarButton
+            icon={cache.metadataPending ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
               <RefreshCcw className="h-4 w-4" />
             )}
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8"
+            label="새로고침"
+            title="메타데이터 새로고침"
+            onClick={() => void cache.refreshMetadata()}
+            disabled={cache.metadataPending}
+          />
+          <LabeledToolbarButton
+            icon={<Camera className="h-4 w-4" />}
+            label="Top"
             title="Top View (x-z 평면)"
             onClick={handleResetCamera}
-          >
-            <Camera className="h-4 w-4" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8"
+          />
+          <LabeledToolbarButton
+            icon={<Maximize className="h-4 w-4" />}
+            label="맞춤"
             title="화면에 맞춤"
             onClick={handleFitCamera}
-          >
-            <Maximize className="h-4 w-4" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8"
+          />
+          <LabeledToolbarButton
+            icon={<RotateCcw className="h-4 w-4" />}
+            label="초기화"
             title="카메라 초기화"
             onClick={handleResetCamera}
-          >
-            <RotateCcw className="h-4 w-4" />
-          </Button>
-          <Button
-            type="button"
+          />
+          <LabeledToolbarButton
+            icon={lock2dView ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
+            label="2D 고정"
             variant={lock2dView ? 'default' : 'ghost'}
-            size="sm"
             className={cn(
-              'h-8 gap-1.5 px-2 text-xs',
+              'w-16',
               lock2dView && 'bg-slate-800 text-white hover:bg-slate-900',
             )}
             title={lock2dView ? '2D 고정 켜짐: 확대/이동 유지, Y축 회전 제한' : '2D 고정 꺼짐'}
-            aria-pressed={lock2dView}
+            ariaPressed={lock2dView}
             onClick={() => handleLock2dViewChange(!lock2dView)}
-          >
-            {lock2dView ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
-            <span>2D</span>
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8"
+          />
+          <LabeledToolbarButton
+            icon={<Download className="h-4 w-4" />}
+            label="PNG"
             title="PNG 저장"
             onClick={handleDownloadPng}
-          >
-            <Download className="h-4 w-4" />
-          </Button>
+          />
         </div>
       </div>
+      )}
 
+      {showViewerChrome && (
       <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2 text-xs text-muted-foreground max-md:px-3">
         <span>타임스텝 {cache.currentTimestep ?? '-'} / {cache.totalTimesteps || '-'}</span>
+        {timestepInputError && (
+          <span className="font-medium text-destructive">{timestepInputError}</span>
+        )}
         {renderedModel && (
           <span title={formatPhysicalTimeTitle(renderedModel.physicalTime)}>
             물리 시간 {formatPhysicalTimeLabel(renderedModel.physicalTime)}
@@ -2456,10 +2649,10 @@ export function VtkResultViewer({
           </span>
         )}
       </div>
+      )}
 
-      {(() => {
-        const toolPanel = (
-          <>
+      {showViewerChrome && (() => {
+        const colorMapToolPanel = (
       <div className={toolSectionClass}>
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2">
@@ -2653,7 +2846,10 @@ export function VtkResultViewer({
           )}
         </div>
       </div>
+        );
 
+        const toolPanel = (
+          <>
       <div className={analysisSectionClass}>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 font-medium">
@@ -2663,8 +2859,9 @@ export function VtkResultViewer({
           <span className="text-[11px] text-muted-foreground">{analysisScopeLabel}</span>
         </div>
 
-        <Tabs defaultValue="range" className="w-full">
+        <Tabs defaultValue="colorMap" className="w-full">
           <TabsList className={analysisTabsListClass}>
+            <TabsTrigger value="colorMap" className="px-2 py-1.5 text-[11px]">Color Map</TabsTrigger>
             <TabsTrigger value="range" className="px-2 py-1.5 text-[11px]">Range</TabsTrigger>
             <TabsTrigger value="probe" className="px-2 py-1.5 text-[11px]">Probe</TabsTrigger>
             <TabsTrigger value="profile" className="px-2 py-1.5 text-[11px]">Profile</TabsTrigger>
@@ -2672,6 +2869,10 @@ export function VtkResultViewer({
             <TabsTrigger value="time" className="px-2 py-1.5 text-[11px]">Time</TabsTrigger>
             <TabsTrigger value="export" className="px-2 py-1.5 text-[11px]">Export</TabsTrigger>
           </TabsList>
+
+          <TabsContent value="colorMap" className="mt-3">
+            {colorMapToolPanel}
+          </TabsContent>
 
           <TabsContent value="range" className="mt-3">
             <AnalysisToolHeader helpId="range" label="Range" onOpen={setActiveToolHelp} />
@@ -3154,7 +3355,11 @@ export function VtkResultViewer({
         <div className="relative isolate h-full min-h-0 overflow-hidden">
           <div
             ref={containerRef}
-            className={`relative z-0 h-full min-h-[420px] w-full overflow-hidden ${lineProfileMode ? 'cursor-crosshair' : 'cursor-default'}`}
+            className={cn(
+              'relative z-0 h-full w-full overflow-hidden',
+              fillContainer ? 'min-h-0' : 'min-h-[420px]',
+              lineProfileMode ? 'cursor-crosshair' : 'cursor-default',
+            )}
             onClick={handleViewerClick}
             onDoubleClickCapture={requestLockedXzView}
             onPointerCancelCapture={requestLockedXzView}
@@ -3162,6 +3367,9 @@ export function VtkResultViewer({
             onPointerUpCapture={requestLockedXzView}
             onWheelCapture={requestLockedXzView}
           />
+          {cameraAxes.length > 0 && (
+            <CameraAxisOverlay axes={cameraAxes} />
+          )}
           {(cache.metadataPending || cache.currentEntry?.status === 'loading') && (
             <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-background/50">
               <div className="flex items-center gap-2 rounded-md border bg-background/90 px-3 py-2 text-xs text-muted-foreground shadow-sm">

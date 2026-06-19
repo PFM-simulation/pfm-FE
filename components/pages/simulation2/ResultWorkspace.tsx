@@ -1,13 +1,22 @@
 'use client';
 
-import React from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Eye, Loader2, StopCircle } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ResultExplorerPanel } from '@/components/simulation/ResultExplorerPanel';
 import { VtkResultViewer } from '@/components/simulation/VtkResultViewer';
+import {
+  clampSplitPercent,
+  clampVisualizationPaneIndex,
+  getVisualizationPaneLabels,
+  type VisualizationSplitMode,
+} from '@/components/simulation/visualizationSplitLayout';
 import type { ResultSummary } from '@/lib/api/results';
+import { cn } from '@/lib/utils';
+
+const SPLIT_HANDLE_SIZE_PX = 10;
 
 interface ResultWorkspaceProps {
   mode?: 'all' | 'explorer' | 'viewer';
@@ -28,6 +37,10 @@ interface ResultWorkspaceProps {
   isCancelJobPending: boolean;
   onStopWorkflow: () => void | Promise<unknown>;
   fieldsAvailable: string[];
+  visualizationSplitMode?: VisualizationSplitMode;
+  visualizationPaneFields?: Array<string | null>;
+  selectedVisualizationPane?: number;
+  onSelectedVisualizationPaneChange?: (paneIndex: number) => void;
 }
 
 function ResultWorkspaceHeader({
@@ -81,6 +94,8 @@ function ViewerBody({
   onFieldChange,
   toolsPortalElement,
   preferExternalTools = false,
+  showViewerChrome = true,
+  fillContainer = false,
 }: {
   resultId: string | null;
   fieldName: string | null;
@@ -88,10 +103,15 @@ function ViewerBody({
   onFieldChange: (field: string | null) => void;
   toolsPortalElement?: HTMLElement | null;
   preferExternalTools?: boolean;
+  showViewerChrome?: boolean;
+  fillContainer?: boolean;
 }) {
   if (!resultId || !fieldName) {
     return (
-      <div className="flex h-[420px] w-full items-center justify-center bg-muted/20 text-xs text-muted-foreground">
+      <div className={cn(
+        'flex w-full items-center justify-center bg-muted/20 text-xs text-muted-foreground',
+        fillContainer ? 'h-full min-h-0' : 'h-[420px]',
+      )}>
         시각화 가능한 필드를 선택하세요.
       </div>
     );
@@ -105,8 +125,21 @@ function ViewerBody({
       onFieldChange={onFieldChange}
       preferExternalTools={preferExternalTools}
       toolsPortalElement={toolsPortalElement}
+      showViewerChrome={showViewerChrome}
+      fillContainer={fillContainer}
     />
   );
+}
+
+function isHandledSplitKey(event: React.KeyboardEvent<HTMLButtonElement>) {
+  return [
+    'ArrowLeft',
+    'ArrowRight',
+    'ArrowUp',
+    'ArrowDown',
+    'Home',
+    'End',
+  ].includes(event.key);
 }
 
 export function ResultWorkspace({
@@ -128,7 +161,14 @@ export function ResultWorkspace({
   isCancelJobPending,
   onStopWorkflow,
   fieldsAvailable,
+  visualizationSplitMode = 'single',
+  visualizationPaneFields = [],
+  selectedVisualizationPane = 0,
+  onSelectedVisualizationPaneChange,
 }: ResultWorkspaceProps) {
+  const splitContainerRef = useRef<HTMLDivElement | null>(null);
+  const [splitColumnPercent, setSplitColumnPercent] = useState(50);
+  const [splitRowPercent, setSplitRowPercent] = useState(50);
   const headerProps = {
     canStopJob,
     isStopJobDisabled,
@@ -139,6 +179,224 @@ export function ResultWorkspace({
 
   const shouldShowExplorer = mode !== 'viewer';
   const shouldShowViewer = mode !== 'explorer';
+  const paneLabels = getVisualizationPaneLabels(visualizationSplitMode);
+  const selectedPaneIndex = clampVisualizationPaneIndex(
+    visualizationSplitMode,
+    selectedVisualizationPane,
+  );
+  const isSplitMode = visualizationSplitMode !== 'single';
+
+  useEffect(() => {
+    if (selectedPaneIndex !== selectedVisualizationPane) {
+      onSelectedVisualizationPaneChange?.(selectedPaneIndex);
+    }
+  }, [
+    onSelectedVisualizationPaneChange,
+    selectedPaneIndex,
+    selectedVisualizationPane,
+  ]);
+
+  const selectVisualizationPane = useCallback((paneIndex: number) => {
+    const nextPaneIndex = clampVisualizationPaneIndex(visualizationSplitMode, paneIndex);
+    onSelectedVisualizationPaneChange?.(nextPaneIndex);
+  }, [onSelectedVisualizationPaneChange, visualizationSplitMode]);
+
+  const beginColumnResize = useCallback((event: React.PointerEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    const container = splitContainerRef.current;
+    if (!container) return;
+
+    const handleMove = (moveEvent: PointerEvent) => {
+      const rect = container.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const nextPercent = ((moveEvent.clientX - rect.left) / rect.width) * 100;
+      setSplitColumnPercent(clampSplitPercent(nextPercent));
+    };
+    const stopResize = () => {
+      document.removeEventListener('pointermove', handleMove);
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+    };
+
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+    document.addEventListener('pointermove', handleMove);
+    document.addEventListener('pointerup', stopResize, { once: true });
+    handleMove(event.nativeEvent);
+  }, []);
+
+  const beginRowResize = useCallback((event: React.PointerEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    const container = splitContainerRef.current;
+    if (!container) return;
+
+    const handleMove = (moveEvent: PointerEvent) => {
+      const rect = container.getBoundingClientRect();
+      if (rect.height <= 0) return;
+      const nextPercent = ((moveEvent.clientY - rect.top) / rect.height) * 100;
+      setSplitRowPercent(clampSplitPercent(nextPercent));
+    };
+    const stopResize = () => {
+      document.removeEventListener('pointermove', handleMove);
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+    };
+
+    document.body.style.cursor = 'row-resize';
+    document.body.style.userSelect = 'none';
+    document.addEventListener('pointermove', handleMove);
+    document.addEventListener('pointerup', stopResize, { once: true });
+    handleMove(event.nativeEvent);
+  }, []);
+
+  const handleColumnHandleKeyDown = useCallback((event: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (!isHandledSplitKey(event)) return;
+    event.preventDefault();
+    if (event.key === 'Home') {
+      setSplitColumnPercent(20);
+      return;
+    }
+    if (event.key === 'End') {
+      setSplitColumnPercent(80);
+      return;
+    }
+    const delta = event.key === 'ArrowLeft' ? -5 : event.key === 'ArrowRight' ? 5 : 0;
+    if (delta !== 0) {
+      setSplitColumnPercent(percent => clampSplitPercent(percent + delta));
+    }
+  }, []);
+
+  const handleRowHandleKeyDown = useCallback((event: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (!isHandledSplitKey(event)) return;
+    event.preventDefault();
+    if (event.key === 'Home') {
+      setSplitRowPercent(20);
+      return;
+    }
+    if (event.key === 'End') {
+      setSplitRowPercent(80);
+      return;
+    }
+    const delta = event.key === 'ArrowUp' ? -5 : event.key === 'ArrowDown' ? 5 : 0;
+    if (delta !== 0) {
+      setSplitRowPercent(percent => clampSplitPercent(percent + delta));
+    }
+  }, []);
+
+  const renderViewerPane = (paneIndex: number) => {
+    const paneLabel = paneLabels[paneIndex] ?? `Pane ${paneIndex + 1}`;
+    const isSelected = selectedPaneIndex === paneIndex;
+    const paneFieldName = visualizationPaneFields[paneIndex] ?? selectedResultField;
+
+    return (
+      <div
+        key={paneIndex}
+        role="group"
+        aria-label={`${paneLabel} 시각화`}
+        aria-current={isSelected ? 'true' : undefined}
+        className={cn(
+          'relative h-full min-h-0 overflow-hidden border border-transparent bg-background',
+          isSplitMode && isSelected && 'z-10 ring-4 ring-inset ring-emerald-500',
+        )}
+        onMouseDownCapture={() => selectVisualizationPane(paneIndex)}
+        onFocusCapture={() => selectVisualizationPane(paneIndex)}
+      >
+        <ViewerBody
+          resultId={visualizationResultId}
+          fieldName={paneFieldName}
+          fieldsAvailable={fieldsAvailable}
+          onFieldChange={field => {
+            selectVisualizationPane(paneIndex);
+            onSelectedResultFieldChange(field);
+          }}
+          preferExternalTools={isSelected ? preferExternalVisualizationTools : true}
+          toolsPortalElement={isSelected ? visualizationToolsPortalElement : null}
+          showViewerChrome={!isSplitMode || isSelected}
+          fillContainer={isSplitMode}
+        />
+      </div>
+    );
+  };
+
+  const splitHandleClass = 'relative z-20 rounded-none border-0 bg-slate-200/80 p-0 outline-none transition-colors hover:bg-emerald-400 focus-visible:bg-emerald-400 focus-visible:ring-2 focus-visible:ring-emerald-500';
+
+  const viewerContent = (() => {
+    if (visualizationSplitMode === 'single') {
+      return (
+        <div className="h-full min-h-0">
+          {renderViewerPane(0)}
+        </div>
+      );
+    }
+
+    if (visualizationSplitMode === 'split-2') {
+      return (
+        <div
+          ref={splitContainerRef}
+          className="grid h-full min-h-0 w-full overflow-hidden"
+          style={{
+            gridTemplateColumns: `${splitColumnPercent}% ${SPLIT_HANDLE_SIZE_PX}px minmax(0, 1fr)`,
+          }}
+        >
+          <div className="min-h-0 overflow-hidden">{renderViewerPane(0)}</div>
+          <button
+            type="button"
+            className={cn(splitHandleClass, 'cursor-col-resize')}
+            aria-label="2분할 너비 조절"
+            aria-orientation="vertical"
+            role="separator"
+            onPointerDown={beginColumnResize}
+            onKeyDown={handleColumnHandleKeyDown}
+          />
+          <div className="min-h-0 overflow-hidden">{renderViewerPane(1)}</div>
+        </div>
+      );
+    }
+
+    return (
+      <div
+        ref={splitContainerRef}
+        className="grid h-full min-h-0 w-full overflow-hidden"
+        style={{
+          gridTemplateColumns: `${splitColumnPercent}% ${SPLIT_HANDLE_SIZE_PX}px minmax(0, 1fr)`,
+          gridTemplateRows: `${splitRowPercent}% ${SPLIT_HANDLE_SIZE_PX}px minmax(0, 1fr)`,
+        }}
+      >
+        <div className="min-h-0 overflow-hidden" style={{ gridColumn: 1, gridRow: 1 }}>
+          {renderViewerPane(0)}
+        </div>
+        <button
+          type="button"
+          className={cn(splitHandleClass, 'cursor-col-resize')}
+          style={{ gridColumn: 2, gridRow: '1 / 4' }}
+          aria-label="4분할 좌우 너비 조절"
+          aria-orientation="vertical"
+          role="separator"
+          onPointerDown={beginColumnResize}
+          onKeyDown={handleColumnHandleKeyDown}
+        />
+        <div className="min-h-0 overflow-hidden" style={{ gridColumn: 3, gridRow: 1 }}>
+          {renderViewerPane(1)}
+        </div>
+        <button
+          type="button"
+          className={cn(splitHandleClass, 'cursor-row-resize')}
+          style={{ gridColumn: '1 / 4', gridRow: 2 }}
+          aria-label="4분할 상하 높이 조절"
+          aria-orientation="horizontal"
+          role="separator"
+          onPointerDown={beginRowResize}
+          onKeyDown={handleRowHandleKeyDown}
+        />
+        <div className="min-h-0 overflow-hidden" style={{ gridColumn: 1, gridRow: 3 }}>
+          {renderViewerPane(2)}
+        </div>
+        <div className="min-h-0 overflow-hidden" style={{ gridColumn: 3, gridRow: 3 }}>
+          {renderViewerPane(3)}
+        </div>
+      </div>
+    );
+  })();
 
   return (
     <div className={className}>
@@ -160,14 +418,7 @@ export function ResultWorkspace({
             <ResultWorkspaceHeader {...headerProps} />
           </CardHeader>
           <CardContent className="min-h-0 flex-1 p-0">
-            <ViewerBody
-              resultId={visualizationResultId}
-              fieldName={selectedResultField}
-              fieldsAvailable={fieldsAvailable}
-              onFieldChange={onSelectedResultFieldChange}
-              preferExternalTools={preferExternalVisualizationTools}
-              toolsPortalElement={visualizationToolsPortalElement}
-            />
+            {viewerContent}
           </CardContent>
         </Card>
       )}
