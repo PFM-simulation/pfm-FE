@@ -176,6 +176,24 @@ export function projectPointerToXzPlane(
   };
 }
 
+export function intersectLineWithXzPlane(
+  near: [number, number, number],
+  far: [number, number, number],
+  planeY: number,
+): [number, number, number] | null {
+  const directionY = far[1] - near[1];
+  if (Math.abs(directionY) <= Number.EPSILON) return null;
+
+  const ratio = (planeY - near[1]) / directionY;
+  const world: [number, number, number] = [
+    near[0] + ((far[0] - near[0]) * ratio),
+    planeY,
+    near[2] + ((far[2] - near[2]) * ratio),
+  ];
+
+  return world.every(value => Number.isFinite(value)) ? world : null;
+}
+
 export function findNearestPointId(
   model: VtkRectilinearPointCloud,
   world: [number, number, number],

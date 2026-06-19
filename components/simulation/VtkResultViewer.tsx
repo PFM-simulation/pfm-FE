@@ -59,6 +59,7 @@ import {
   getPointCoordinate,
   getGridIndexBounds,
   getScalarArray,
+  intersectLineWithXzPlane,
   mergeScalarRanges,
   projectPointerToXzPlane,
   sampleLineProfile,
@@ -156,7 +157,7 @@ const VTK_TOOL_HELP_CONTENT: Record<VtkToolHelpId, {
       'Line Profile Mode를 켠 뒤 뷰어에서 시작점과 끝점을 차례로 클릭합니다.',
       'line 색상과 모양을 선택하면 뷰어에서 두 지점을 잇는 선분 표시가 즉시 바뀝니다.',
       'samples 값으로 두 지점 사이를 몇 개 구간으로 나눌지 정합니다.',
-      '차트와 표에서 실제 nearest point 좌표 기준 거리와 scalar 값을 확인합니다.',
+      '그래프 위에 마우스를 올리면 가까운 샘플의 x/y 값을 확인하고, 아래 표에서 전체 값을 비교합니다.',
       'Clear는 선택한 시작점과 끝점을 초기화하고, Profile CSV는 결과를 내려받습니다.',
     ],
   },
@@ -165,7 +166,7 @@ const VTK_TOOL_HELP_CONTENT: Record<VtkToolHelpId, {
     description: '현재 timestep scalar의 분포와 ROI 통계를 계산합니다.',
     steps: [
       'Histogram bins는 histogram 구간 수를 정합니다.',
-      '왼쪽 영역은 현재 scalar 전체의 histogram과 요약 통계를 보여줍니다.',
+      '왼쪽 영역은 현재 scalar 전체의 hover 가능한 histogram과 요약 통계를 보여줍니다.',
       '오른쪽 ROI 입력은 i/j/k 최소값과 최대값으로 분석 범위를 제한합니다.',
       'I, J, K 버튼은 해당 축의 전체 grid 범위를 빠르게 채웁니다.',
       'Histogram CSV와 ROI CSV로 계산 결과를 내려받을 수 있습니다.',
@@ -229,6 +230,17 @@ interface VtkRenderWindowInstance {
   render: () => void;
 }
 
+interface VtkApiSpecificRenderWindowInstance {
+  displayToWorld?: (
+    x: number,
+    y: number,
+    z: number,
+    renderer: VtkRendererInstance,
+  ) => number[];
+  getCanvas?: () => HTMLCanvasElement | null;
+  getSize?: () => [number, number];
+}
+
 interface VtkRendererInstance {
   addActor: (actor: VtkActorInstance) => void;
   computeVisiblePropBounds: () => [number, number, number, number, number, number];
@@ -253,6 +265,7 @@ interface VtkCameraInstance {
 interface VtkGenericRenderWindowInstance extends VtkDeletable {
   setContainer: (container: HTMLElement) => void;
   resize: () => void;
+  getApiSpecificRenderWindow?: () => VtkApiSpecificRenderWindowInstance;
   getRenderer: () => VtkRendererInstance;
   getRenderWindow: () => VtkRenderWindowInstance;
 }
@@ -472,6 +485,66 @@ function createProfileLinePolyData(
   polyData.getLines().setData(new Uint32Array(lineCellValues));
 
   return polyData;
+}
+
+function toFiniteVector3(values: number[] | null | undefined): [number, number, number] | null {
+  if (!values || values.length < 3) return null;
+  const vector: [number, number, number] = [values[0], values[1], values[2]];
+
+  return vector.every(value => Number.isFinite(value)) ? vector : null;
+}
+
+function getCanvasDisplayPosition(
+  event: React.MouseEvent<HTMLDivElement>,
+  apiSpecificRenderWindow: VtkApiSpecificRenderWindowInstance,
+  container: HTMLDivElement,
+): { x: number; y: number } | null {
+  const canvas = apiSpecificRenderWindow.getCanvas?.() ?? container.querySelector('canvas');
+  if (!canvas) return null;
+
+  const rect = canvas.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return null;
+
+  const renderWindowSize = apiSpecificRenderWindow.getSize?.();
+  const framebufferWidth = renderWindowSize?.[0] ?? canvas.width;
+  const framebufferHeight = renderWindowSize?.[1] ?? canvas.height;
+  if (framebufferWidth <= 0 || framebufferHeight <= 0) return null;
+
+  return {
+    x: ((event.clientX - rect.left) / rect.width) * framebufferWidth,
+    y: ((rect.bottom - event.clientY) / rect.height) * framebufferHeight,
+  };
+}
+
+function projectPointerToCurrentXzPlane(
+  event: React.MouseEvent<HTMLDivElement>,
+  scene: VtkScene,
+  model: VtkRectilinearPointCloud,
+  container: HTMLDivElement,
+): [number, number, number] | null {
+  const apiSpecificRenderWindow = scene.genericRenderWindow.getApiSpecificRenderWindow?.();
+  if (!apiSpecificRenderWindow?.displayToWorld) {
+    return projectPointerToXzPlane(
+      event.clientX,
+      event.clientY,
+      model.bounds,
+      container.getBoundingClientRect(),
+    )?.world ?? null;
+  }
+
+  const displayPosition = getCanvasDisplayPosition(event, apiSpecificRenderWindow, container);
+  if (!displayPosition) return null;
+
+  const renderer = scene.genericRenderWindow.getRenderer();
+  const near = toFiniteVector3(
+    apiSpecificRenderWindow.displayToWorld(displayPosition.x, displayPosition.y, 0, renderer),
+  );
+  const far = toFiniteVector3(
+    apiSpecificRenderWindow.displayToWorld(displayPosition.x, displayPosition.y, 1, renderer),
+  );
+  if (!near || !far) return null;
+
+  return intersectLineWithXzPlane(near, far, (model.bounds[2] + model.bounds[3]) / 2);
 }
 
 function removeProfileLineFromScene(scene: VtkScene) {
@@ -949,79 +1022,385 @@ function StatisticsGrid({ stats }: { stats: VtkSummaryStatistics | null }) {
   );
 }
 
-function ChartAxisLabels({ xAxis, yAxis }: { xAxis: string; yAxis: string }) {
+interface AnalysisValueTableRow {
+  id: string;
+  x: string;
+  y: string;
+  xValue?: number;
+  yValue?: number;
+  detail?: string;
+}
+
+type AnalysisChartKind = 'bar' | 'line';
+
+interface AnalysisPlotRow extends AnalysisValueTableRow {
+  plotX: number;
+  plotY: number;
+}
+
+const ANALYSIS_CHART_WIDTH = 320;
+const ANALYSIS_CHART_HEIGHT = 128;
+const ANALYSIS_CHART_PADDING = {
+  top: 12,
+  right: 10,
+  bottom: 28,
+  left: 38,
+};
+
+function createRenderableNumberRange(values: number[]): [number, number] {
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  if (min < max) return [min, max];
+
+  const padding = Math.max(Math.abs(min) * 0.001, 0.000001);
+  return [min - padding, max + padding];
+}
+
+function getSvgPointerX(
+  event: React.PointerEvent<SVGSVGElement>,
+): number | null {
+  const rect = event.currentTarget.getBoundingClientRect();
+  if (rect.width <= 0) return null;
+
+  return ((event.clientX - rect.left) / rect.width) * ANALYSIS_CHART_WIDTH;
+}
+
+function getNearestPlotRow(plotRows: AnalysisPlotRow[], pointerX: number): AnalysisPlotRow | null {
+  if (plotRows.length === 0) return null;
+
+  return plotRows.reduce((nearest, row) => (
+    Math.abs(row.plotX - pointerX) < Math.abs(nearest.plotX - pointerX) ? row : nearest
+  ), plotRows[0]);
+}
+
+function AnalysisHoverChart({
+  rows,
+  chartKind,
+  xAxisLabel,
+  yAxisLabel,
+}: {
+  rows: AnalysisValueTableRow[];
+  chartKind: AnalysisChartKind;
+  xAxisLabel: string;
+  yAxisLabel: string;
+}) {
+  const [hoveredRow, setHoveredRow] = useState<AnalysisPlotRow | null>(null);
+  const numericRows = rows
+    .map((row, index) => ({
+      ...row,
+      xValue: row.xValue ?? index,
+      yValue: row.yValue,
+    }))
+    .filter((row): row is AnalysisValueTableRow & { xValue: number; yValue: number } => (
+      Number.isFinite(row.xValue) && Number.isFinite(row.yValue)
+    ));
+  if (numericRows.length === 0) return null;
+
+  const plotWidth = ANALYSIS_CHART_WIDTH - ANALYSIS_CHART_PADDING.left - ANALYSIS_CHART_PADDING.right;
+  const plotHeight = ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.top - ANALYSIS_CHART_PADDING.bottom;
+  const [xMin, xMax] = createRenderableNumberRange(numericRows.map(row => row.xValue));
+  const [yMin, yMax] = createRenderableNumberRange(numericRows.map(row => row.yValue));
+  const xSpan = xMax - xMin;
+  const ySpan = yMax - yMin;
+  const plotRows = numericRows.map(row => ({
+    ...row,
+    plotX: ANALYSIS_CHART_PADDING.left + ((row.xValue - xMin) / xSpan) * plotWidth,
+    plotY: ANALYSIS_CHART_PADDING.top + (1 - ((row.yValue - yMin) / ySpan)) * plotHeight,
+  }));
+  const linePoints = plotRows.map(row => `${row.plotX},${row.plotY}`).join(' ');
+  const barSlotWidth = plotWidth / Math.max(1, plotRows.length);
+  const barWidth = Math.max(2, barSlotWidth * 0.68);
+
   return (
-    <div className="grid grid-cols-1 gap-1 text-[10px] leading-4 text-muted-foreground sm:grid-cols-2">
-      <span>X축: {xAxis}</span>
-      <span className="sm:text-right">Y축: {yAxis}</span>
+    <div className="relative rounded border bg-muted/10 px-2 py-2">
+      <svg
+        className="h-32 w-full cursor-crosshair"
+        viewBox={`0 0 ${ANALYSIS_CHART_WIDTH} ${ANALYSIS_CHART_HEIGHT}`}
+        preserveAspectRatio="none"
+        role="img"
+        aria-label={`${xAxisLabel}와 ${yAxisLabel} 값 그래프`}
+        onPointerMove={event => {
+          const pointerX = getSvgPointerX(event);
+          if (pointerX !== null) setHoveredRow(getNearestPlotRow(plotRows, pointerX));
+        }}
+        onPointerLeave={() => setHoveredRow(null)}
+      >
+        <line
+          x1={ANALYSIS_CHART_PADDING.left}
+          y1={ANALYSIS_CHART_PADDING.top}
+          x2={ANALYSIS_CHART_PADDING.left}
+          y2={ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom}
+          stroke="currentColor"
+          strokeWidth="0.8"
+          className="text-muted-foreground"
+        />
+        <line
+          x1={ANALYSIS_CHART_PADDING.left}
+          y1={ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom}
+          x2={ANALYSIS_CHART_WIDTH - ANALYSIS_CHART_PADDING.right}
+          y2={ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom}
+          stroke="currentColor"
+          strokeWidth="0.8"
+          className="text-muted-foreground"
+        />
+        {[0, 0.5, 1].map(position => {
+          const y = ANALYSIS_CHART_PADDING.top + position * plotHeight;
+          const value = yMax - position * ySpan;
+
+          return (
+            <g key={position}>
+              <line
+                x1={ANALYSIS_CHART_PADDING.left}
+                y1={y}
+                x2={ANALYSIS_CHART_WIDTH - ANALYSIS_CHART_PADDING.right}
+                y2={y}
+                stroke="currentColor"
+                strokeWidth="0.4"
+                className="text-border"
+              />
+              <text
+                x={ANALYSIS_CHART_PADDING.left - 4}
+                y={y + 3}
+                textAnchor="end"
+                className="fill-muted-foreground text-[8px]"
+              >
+                {formatAnalysisNumber(value)}
+              </text>
+            </g>
+          );
+        })}
+        <text
+          x={ANALYSIS_CHART_PADDING.left}
+          y={ANALYSIS_CHART_HEIGHT - 8}
+          className="fill-muted-foreground text-[8px]"
+        >
+          {plotRows[0]?.x}
+        </text>
+        <text
+          x={ANALYSIS_CHART_WIDTH - ANALYSIS_CHART_PADDING.right}
+          y={ANALYSIS_CHART_HEIGHT - 8}
+          textAnchor="end"
+          className="fill-muted-foreground text-[8px]"
+        >
+          {plotRows[plotRows.length - 1]?.x}
+        </text>
+        {chartKind === 'bar' ? (
+          plotRows.map(row => {
+            const baseline = ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom;
+            const height = Math.max(1, baseline - row.plotY);
+
+            return (
+              <rect
+                key={row.id}
+                x={row.plotX - barWidth / 2}
+                y={row.plotY}
+                width={barWidth}
+                height={height}
+                rx="1"
+                className={cn(
+                  'fill-primary/60 transition-colors',
+                  hoveredRow?.id === row.id && 'fill-primary',
+                )}
+              />
+            );
+          })
+        ) : (
+          <>
+            {plotRows.length > 1 ? (
+              <polyline
+                points={linePoints}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                vectorEffect="non-scaling-stroke"
+                className="text-primary"
+              />
+            ) : null}
+            {plotRows.map(row => (
+              <circle
+                key={row.id}
+                cx={row.plotX}
+                cy={row.plotY}
+                r={hoveredRow?.id === row.id ? 3.4 : 2.4}
+                vectorEffect="non-scaling-stroke"
+                className={cn(
+                  'fill-background stroke-primary transition-all',
+                  hoveredRow?.id === row.id && 'fill-primary',
+                )}
+                strokeWidth="1.4"
+              />
+            ))}
+          </>
+        )}
+        {hoveredRow ? (
+          <>
+            <line
+              x1={hoveredRow.plotX}
+              y1={ANALYSIS_CHART_PADDING.top}
+              x2={hoveredRow.plotX}
+              y2={ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom}
+              stroke="currentColor"
+              strokeWidth="0.8"
+              vectorEffect="non-scaling-stroke"
+              className="text-primary/70"
+            />
+            <circle
+              cx={hoveredRow.plotX}
+              cy={hoveredRow.plotY}
+              r="3.8"
+              vectorEffect="non-scaling-stroke"
+              className="fill-primary stroke-background"
+              strokeWidth="1.2"
+            />
+          </>
+        ) : null}
+      </svg>
+      {hoveredRow ? (
+        <div
+          className="pointer-events-none absolute z-10 max-w-[220px] -translate-x-1/2 rounded border bg-background/95 px-2 py-1 text-[11px] shadow-sm"
+          style={{
+            left: `${(hoveredRow.plotX / ANALYSIS_CHART_WIDTH) * 100}%`,
+            top: `${Math.max(0, ((hoveredRow.plotY / ANALYSIS_CHART_HEIGHT) * 100) - 4)}%`,
+          }}
+        >
+          <div className="font-medium text-foreground">x: {hoveredRow.x}</div>
+          <div className="font-mono text-primary">y: {hoveredRow.y}</div>
+          {hoveredRow.detail ? (
+            <div className="mt-0.5 text-muted-foreground">{hoveredRow.detail}</div>
+          ) : null}
+        </div>
+      ) : null}
+      <div className="mt-1 grid grid-cols-1 gap-1 text-[10px] leading-4 text-muted-foreground sm:grid-cols-2">
+        <span>x: {xAxisLabel}</span>
+        <span className="sm:text-right">y: {yAxisLabel}</span>
+      </div>
     </div>
   );
 }
 
-function HistogramMiniChart({ histogram }: { histogram: VtkHistogramResult | null }) {
+function AnalysisValueTable({
+  rows,
+  emptyLabel,
+  xAxisLabel,
+  yAxisLabel,
+  detailHeader,
+  chartKind,
+  maxHeightClassName = 'max-h-40',
+}: {
+  rows: AnalysisValueTableRow[];
+  emptyLabel: string;
+  xAxisLabel: string;
+  yAxisLabel: string;
+  detailHeader?: string;
+  chartKind?: AnalysisChartKind;
+  maxHeightClassName?: string;
+}) {
+  if (rows.length === 0) {
+    return (
+      <div className="flex h-20 items-center justify-center rounded border text-center text-[11px] text-muted-foreground">
+        {emptyLabel}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-2">
+      {chartKind ? (
+        <AnalysisHoverChart
+          rows={rows}
+          chartKind={chartKind}
+          xAxisLabel={xAxisLabel}
+          yAxisLabel={yAxisLabel}
+        />
+      ) : null}
+      <div className={`${maxHeightClassName} overflow-auto rounded border`}>
+        <table className="w-full min-w-[340px] text-[11px]">
+          <thead className="sticky top-0 bg-background text-muted-foreground">
+            <tr className="border-b">
+              <th className="px-2 py-1 text-left font-medium">x: {xAxisLabel}</th>
+              <th className="px-2 py-1 text-right font-medium">y: {yAxisLabel}</th>
+              {detailHeader ? (
+                <th className="px-2 py-1 text-left font-medium">{detailHeader}</th>
+              ) : null}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(row => (
+              <tr key={row.id} className="border-b last:border-0">
+                <td className="px-2 py-1 font-mono">{row.x}</td>
+                <td className="px-2 py-1 text-right font-mono">{row.y}</td>
+                {detailHeader ? (
+                  <td className="px-2 py-1 text-muted-foreground">{row.detail ?? '-'}</td>
+                ) : null}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function HistogramValueTable({ histogram }: { histogram: VtkHistogramResult | null }) {
   if (!histogram) {
     return (
-      <div className="flex h-20 items-center justify-center rounded border text-[11px] text-muted-foreground">
-        scalar 데이터가 로드되면 히스토그램이 표시됩니다.
-      </div>
+      <AnalysisValueTable
+        rows={[]}
+        emptyLabel="scalar 데이터가 로드되면 히스토그램 값 표가 표시됩니다."
+        xAxisLabel="scalar 값 구간"
+        yAxisLabel="point 개수"
+      />
     );
   }
 
-  const maxCount = Math.max(1, ...histogram.bins.map(bin => bin.count));
+  const rows = histogram.bins.map((bin, index) => ({
+    id: `${bin.min}-${bin.max}-${index}`,
+    x: index === histogram.bins.length - 1
+      ? `[${formatAnalysisNumber(bin.min)}, ${formatAnalysisNumber(bin.max)}]`
+      : `[${formatAnalysisNumber(bin.min)}, ${formatAnalysisNumber(bin.max)})`,
+    y: formatAnalysisNumber(bin.count),
+    xValue: index,
+    yValue: bin.count,
+  }));
+
   return (
-    <div className="space-y-1">
-      <div className="flex h-20 items-end gap-px rounded border px-2 py-2">
-        {histogram.bins.map((bin, index) => (
-          <div
-            key={`${bin.min}-${index}`}
-            className="min-w-0 flex-1 rounded-t bg-primary/70"
-            title={`${formatAnalysisNumber(bin.min)} - ${formatAnalysisNumber(bin.max)}: ${bin.count}`}
-            style={{ height: `${Math.max(2, (bin.count / maxCount) * 100)}%` }}
-          />
-        ))}
-      </div>
-      <ChartAxisLabels xAxis="scalar 값 구간" yAxis="해당 구간의 point 개수" />
-    </div>
+    <AnalysisValueTable
+      rows={rows}
+      emptyLabel="scalar 데이터가 로드되면 히스토그램 값 표가 표시됩니다."
+      xAxisLabel="scalar 값 구간"
+      yAxisLabel="point 개수"
+      chartKind="bar"
+    />
   );
 }
 
-function LineProfileMiniChart({ samples }: { samples: VtkLineProfileSample[] }) {
+function LineProfileValueTable({ samples }: { samples: VtkLineProfileSample[] }) {
   const validSamples = samples.filter(sample => sample.value !== null);
-  if (validSamples.length < 2) {
-    return (
-      <div className="flex h-20 items-center justify-center rounded border text-[11px] text-muted-foreground">
-        두 점을 선택하면 line profile이 표시됩니다.
-      </div>
-    );
-  }
-
-  const values = validSamples.map(sample => sample.value ?? 0);
   const orderedSamples = [...validSamples].sort((left, right) => (
     left.distance - right.distance || left.sampleIndex - right.sampleIndex
   ));
-  const minDistance = Math.min(...orderedSamples.map(sample => sample.distance));
-  const maxDistance = Math.max(...orderedSamples.map(sample => sample.distance));
-  const distanceSpan = maxDistance - minDistance || 1;
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const span = max - min || 1;
-  const points = orderedSamples.map(sample => {
-    const x = ((sample.distance - minDistance) / distanceSpan) * 100;
-    const y = 100 - (((sample.value ?? min) - min) / span) * 100;
-    return `${x},${y}`;
-  }).join(' ');
+  const rows = orderedSamples.map(sample => ({
+    id: String(sample.sampleIndex),
+    x: formatAnalysisNumber(sample.distance),
+    y: formatAnalysisNumber(sample.value),
+    xValue: sample.distance,
+    yValue: sample.value ?? undefined,
+    detail: `point ${sample.pointId}, xyz ${formatCoordinate(sample.coordinate)}`,
+  }));
 
   return (
-    <div className="space-y-1">
-      <svg className="h-20 w-full rounded border bg-muted/20 p-1" viewBox="0 0 100 100" preserveAspectRatio="none">
-        <polyline points={points} fill="none" stroke="currentColor" strokeWidth="2" className="text-primary" />
-      </svg>
-      <ChartAxisLabels xAxis="선택한 시작점부터 끝점까지의 거리" yAxis="현재 scalar 값" />
-    </div>
+    <AnalysisValueTable
+      rows={rows}
+      emptyLabel="두 점을 선택하면 line profile 값 표가 표시됩니다."
+      xAxisLabel="시작점부터의 거리"
+      yAxisLabel="현재 scalar 값"
+      detailHeader="sample"
+      chartKind="line"
+    />
   );
 }
 
-function TimeSeriesMiniChart<TRow extends { timestep: number }>({
+function TimeSeriesValueTable<TRow extends { timestep: number }>({
   rows,
   getValue,
   emptyLabel,
@@ -1037,33 +1416,23 @@ function TimeSeriesMiniChart<TRow extends { timestep: number }>({
   const validRows = rows
     .map(row => ({ timestep: row.timestep, value: getValue(row) }))
     .filter((row): row is { timestep: number; value: number } => row.value !== null);
-  if (validRows.length < 2) {
-    return (
-      <div className="flex h-16 items-center justify-center rounded border text-[11px] text-muted-foreground">
-        {emptyLabel}
-      </div>
-    );
-  }
-
-  const minTimestep = Math.min(...validRows.map(row => row.timestep));
-  const maxTimestep = Math.max(...validRows.map(row => row.timestep));
-  const minValue = Math.min(...validRows.map(row => row.value));
-  const maxValue = Math.max(...validRows.map(row => row.value));
-  const timestepSpan = maxTimestep - minTimestep || 1;
-  const valueSpan = maxValue - minValue || 1;
-  const points = validRows.map(row => {
-    const x = ((row.timestep - minTimestep) / timestepSpan) * 100;
-    const y = 100 - ((row.value - minValue) / valueSpan) * 100;
-    return `${x},${y}`;
-  }).join(' ');
+  const tableRows = validRows.map(row => ({
+    id: String(row.timestep),
+    x: formatAnalysisNumber(row.timestep),
+    y: formatAnalysisNumber(row.value),
+    xValue: row.timestep,
+    yValue: row.value,
+  }));
 
   return (
-    <div className="space-y-1">
-      <svg className="h-16 w-full rounded border bg-muted/20 p-1" viewBox="0 0 100 100" preserveAspectRatio="none">
-        <polyline points={points} fill="none" stroke="currentColor" strokeWidth="2" className="text-primary" />
-      </svg>
-      <ChartAxisLabels xAxis={xAxisLabel} yAxis={yAxisLabel} />
-    </div>
+    <AnalysisValueTable
+      rows={tableRows}
+      emptyLabel={emptyLabel}
+      xAxisLabel={xAxisLabel}
+      yAxisLabel={yAxisLabel}
+      chartKind="line"
+      maxHeightClassName="max-h-32"
+    />
   );
 }
 
@@ -1752,15 +2121,18 @@ export function VtkResultViewer({
 
   const handleViewerClick = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
     const container = containerRef.current;
+    const scene = sceneRef.current;
     if (!container || !renderedModel) return;
-    const projection = projectPointerToXzPlane(
-      event.clientX,
-      event.clientY,
-      renderedModel.bounds,
-      container.getBoundingClientRect(),
-    );
-    if (!projection) return;
-    const nearest = findNearestPointId(renderedModel, projection.world);
+    const world = scene
+      ? projectPointerToCurrentXzPlane(event, scene, renderedModel, container)
+      : projectPointerToXzPlane(
+        event.clientX,
+        event.clientY,
+        renderedModel.bounds,
+        container.getBoundingClientRect(),
+      )?.world ?? null;
+    if (!world) return;
+    const nearest = findNearestPointId(renderedModel, world);
     if (!nearest) return;
 
     setSelectedPointId(nearest.pointId);
@@ -2523,29 +2895,9 @@ export function VtkResultViewer({
                     <span className="block text-right font-mono">{formatCoordinate(lineEndCoordinate)}</span>
                   </div>
                 </div>
-                <LineProfileMiniChart samples={lineProfileSamples} />
               </div>
               <div className="space-y-2">
-                <div className="max-h-40 overflow-auto rounded border">
-                  <table className="w-full min-w-[360px] text-[11px]">
-                    <thead className="sticky top-0 bg-background text-muted-foreground">
-                      <tr className="border-b">
-                        <th className="px-2 py-1 text-left font-medium">d</th>
-                        <th className="px-2 py-1 text-left font-medium">x,y,z</th>
-                        <th className="px-2 py-1 text-right font-medium">value</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {lineProfileSamples.map(sample => (
-                        <tr key={sample.sampleIndex} className="border-b last:border-0">
-                          <td className="px-2 py-1 font-mono">{formatAnalysisNumber(sample.distance)}</td>
-                          <td className="px-2 py-1 font-mono">{formatCoordinate(sample.coordinate)}</td>
-                          <td className="px-2 py-1 text-right font-mono">{formatAnalysisNumber(sample.value)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <LineProfileValueTable samples={lineProfileSamples} />
                 <Button
                   type="button"
                   variant="outline"
@@ -2574,7 +2926,7 @@ export function VtkResultViewer({
                     onChange={event => setHistogramBinCountDraft(event.target.value)}
                   />
                 </div>
-                <HistogramMiniChart histogram={histogram} />
+                <HistogramValueTable histogram={histogram} />
                 <StatisticsGrid stats={histogram?.statistics ?? null} />
                 <Button
                   type="button"
@@ -2652,7 +3004,7 @@ export function VtkResultViewer({
                   <span className="font-medium">Phase fraction</span>
                   <span className="text-[11px] text-muted-foreground">cached only</span>
                 </div>
-                <TimeSeriesMiniChart
+                <TimeSeriesValueTable
                   rows={phaseFraction.rows}
                   getValue={row => row.fraction}
                   emptyLabel={phaseFraction.reason ?? '캐시된 phase fraction이 부족합니다.'}
@@ -2692,7 +3044,7 @@ export function VtkResultViewer({
                     />
                   </div>
                 </div>
-                <TimeSeriesMiniChart
+                <TimeSeriesValueTable
                   rows={massCheck?.rows ?? []}
                   getValue={row => row.mean}
                   emptyLabel="캐시된 timestep 평균값이 부족합니다."

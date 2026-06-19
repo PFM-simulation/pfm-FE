@@ -7,6 +7,7 @@ import {
   computePhaseFractions,
   computeRoiStatistics,
   findNearestPointId,
+  intersectLineWithXzPlane,
   mergeScalarRanges,
   sampleLineProfile,
   summarizeValues,
@@ -64,6 +65,18 @@ describe('vtkAnalysis', () => {
 
     expect(nearest?.pointId).toBe(1);
     expect(buildPointProbeResult(model, 1, 7, 'SI')?.scalarValue).toBeCloseTo(0.2);
+  });
+
+  it('projects a display ray onto the x-z plane', () => {
+    const world = intersectLineWithXzPlane([0, 10, 0], [10, -10, 10], 0);
+
+    expect(world).toEqual([5, 0, 5]);
+  });
+
+  it('does not project a display ray parallel to the x-z plane', () => {
+    const world = intersectLineWithXzPlane([0, 1, 0], [10, 1, 10], 0);
+
+    expect(world).toBeNull();
   });
 
   it('computes histogram and ROI statistics', () => {
