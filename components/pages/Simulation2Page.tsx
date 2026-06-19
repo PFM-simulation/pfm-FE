@@ -1796,7 +1796,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
         )}
         resultExplorerView={(
           <ResultExplorerWorkbenchView hasSelectedResult={!!selectedResultSummary}>
-            <div className="grid gap-3 xl:grid-cols-[320px_minmax(0,1fr)]">
+            <div className="grid gap-3">
               <JobResultListCard
                 simulationId={workflow.simulationId}
                 simulationTitle={workflow.simulationTitle}

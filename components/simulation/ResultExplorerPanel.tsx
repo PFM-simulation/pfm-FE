@@ -2,7 +2,6 @@
 
 import React, { useCallback, useMemo } from 'react';
 import {
-  AlertCircle,
   CheckCircle2,
   Download,
   Eye,
@@ -11,32 +10,22 @@ import {
   FolderSearch,
   Loader2,
   RefreshCw,
-  Search,
   XCircle,
 } from 'lucide-react';
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
-import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import {
-  type ResultDetail,
-  type ResultFieldFile,
-  type ResultFieldSummary,
   type ResultFileSummary,
   type ResultSummary,
 } from '@/lib/api/results';
 import {
   getResultFieldNames,
-  getSummaryArray,
   makeResultSummary,
   useResultDetail,
   useResultDownload,
-  useResultFieldCatalog,
-  useResultFieldFiles,
 } from './useResultExplorerData';
 
 interface ResultExplorerPanelProps {
@@ -80,14 +69,6 @@ function toDisplayValue(value: unknown) {
   if (typeof value === 'boolean') return value ? 'true' : 'false';
   if (typeof value === 'string') return value;
   return JSON.stringify(value);
-}
-
-function getResultFieldSummaries(detail: ResultDetail | null): ResultFieldSummary[] {
-  if (!detail) return [];
-  return getSummaryArray(detail.summary, 'fieldSummaries')
-    .filter((item): item is ResultFieldSummary =>
-      !!item && typeof item === 'object' && 'fieldName' in item && typeof item.fieldName === 'string',
-    );
 }
 
 function SummaryItem({ label, value }: { label: string; value: unknown }) {
@@ -179,24 +160,8 @@ export function ResultExplorerPanel({
     loadDetail,
   } = useResultDetail({ resultId, selectedField, setPreferredField });
   const {
-    fieldCatalog,
-    fieldCatalogLoading,
-    fieldCatalogError,
-    loadFieldCatalog,
-  } = useResultFieldCatalog({ resultId, selectedField, setPreferredField });
-  const {
-    fieldFiles,
-    fieldFilesLoading,
-    fieldFilesError,
-    filters,
-    setFilters,
-    clearFieldFiles,
-    loadFieldFiles,
-  } = useResultFieldFiles({ resultId, selectedField });
-  const {
     downloadingFileId,
     basicDownloadError,
-    fieldDownloadError,
     downloadFile,
   } = useResultDownload({ resultId });
 
@@ -204,33 +169,27 @@ export function ResultExplorerPanel({
   const resultStatusMeta = resultSummary ? RESULT_STATUS_META[resultSummary.status] : null;
   const ResultStatusIcon = resultStatusMeta?.Icon;
   const detailFieldNames = useMemo(() => getResultFieldNames(detail), [detail]);
-  const detailFieldSummaries = useMemo(() => getResultFieldSummaries(detail), [detail]);
-  const catalogFieldNames = useMemo(() => {
-    if (!fieldCatalog) return [];
-    return fieldCatalog.fields.length > 0
-      ? fieldCatalog.fields
-      : fieldCatalog.items.map(item => item.fieldName);
-  }, [fieldCatalog]);
-
-  const visibleFieldNames = catalogFieldNames.length > 0 ? catalogFieldNames : detailFieldNames;
-
-  const selectField = useCallback((field: string) => {
-    setPreferredField(field);
-    clearFieldFiles();
-    void loadFieldFiles(field);
-  }, [clearFieldFiles, loadFieldFiles, setPreferredField]);
 
   if (!resultId) {
     return (
       <Card>
-        <CardContent className="py-4 text-xs text-muted-foreground">
-          Result 탭에서 결과를 선택하면 상세와 파일을 확인할 수 있습니다.
+        <CardHeader className="py-3">
+          <CardTitle className="flex min-w-0 items-center gap-2 text-sm">
+            <FolderSearch className="h-4 w-4 text-primary" />
+            <span className="truncate">Result Explorer</span>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-2 pt-0 text-xs text-muted-foreground">
+          <p className="font-medium text-slate-700">선택 가능한 결과가 없습니다.</p>
+          <p>
+            시뮬레이션이 실패한 Task는 결과물이 생성되지 않아 이 영역에 열람할 Result가 없습니다.
+            Task 표의 Result 열에서 결과 생성 여부를 확인하세요.
+          </p>
         </CardContent>
       </Card>
     );
   }
 
-  const fieldSummaries = fieldCatalog?.items ?? detailFieldSummaries;
   const files = detail?.files ?? [];
   const summary = detail?.summary ?? {};
   const canOpenVisualization = !!resultSummary && resultSummary.status === 'completed' && !!onOpenVisualization;
@@ -302,21 +261,31 @@ export function ResultExplorerPanel({
             <SummaryItem label="Simulation" value={summary.simulationStatus} />
             <SummaryItem label="Completed" value={formatDateTime(detail?.completedAt ?? resultSummary?.createdAt)} />
             <SummaryItem label="Files" value={files.length} />
-            <SummaryItem label="Total Size" value={formatBytes((summary.totalSizeBytes as number | null | undefined) ?? fieldCatalog?.totalSizeBytes)} />
+            <SummaryItem label="Total Size" value={formatBytes(summary.totalSizeBytes as number | null | undefined)} />
             <SummaryItem label="Current Timestep" value={summary.currentTimestep ?? summary.timestep} />
             <SummaryItem label="Temperature" value={summary.currentTemperature ?? summary.temperature} />
             <SummaryItem label="Solid Fraction" value={summary.solidFraction} />
             <SummaryItem label="Walltime" value={summary.walltime ?? summary.wallTimeSeconds} />
-            <SummaryItem label="Catalog" value={fieldCatalog?.catalogStatus ?? summary.catalogStatus} />
           </div>
           {detailFieldNames.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {detailFieldNames.map(field => (
-                <Badge key={field} variant={field === selectedField ? 'default' : 'secondary'} className="max-w-full truncate">
-                  {field}
-                </Badge>
-              ))}
-            </div>
+            <section className="space-y-1.5">
+              <h4 className="text-xs font-semibold">시각화 필드</h4>
+              <div className="flex flex-wrap gap-1.5">
+                {detailFieldNames.map(field => (
+                  <button
+                    key={field}
+                    type="button"
+                    className="max-w-full"
+                    onClick={() => setPreferredField(field)}
+                    title={`${field} 필드 선택`}
+                  >
+                    <Badge variant={field === selectedField ? 'default' : 'secondary'} className="max-w-full cursor-pointer truncate">
+                      {field}
+                    </Badge>
+                  </button>
+                ))}
+              </div>
+            </section>
           )}
         </section>
 
@@ -334,7 +303,7 @@ export function ResultExplorerPanel({
                   key={file.fileId}
                   file={file}
                   downloading={downloadingFileId === file.fileId}
-                  onDownload={() => void downloadFile(file, 'basic')}
+                  onDownload={() => void downloadFile(file)}
                 />
               ))}
             </div>
@@ -346,179 +315,6 @@ export function ResultExplorerPanel({
           <ExcerptBlock label="Log excerpt" text={summary.logExcerpt} totalLines={summary.logTotalLines} />
           <ExcerptBlock label="BASIC excerpt" text={summary.basicExcerpt} totalLines={summary.basicTotalLines} />
         </div>
-
-        <section className="space-y-3 rounded-md border bg-muted/10 p-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h4 className="text-xs font-semibold">Field catalog</h4>
-              <p className="text-[11px] text-muted-foreground">
-                수동으로 불러온 필드에서 파일 목록을 조회합니다.
-              </p>
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-8 text-xs"
-              disabled={fieldCatalogLoading}
-              onClick={() => void loadFieldCatalog()}
-              title="필드 카탈로그 불러오기"
-            >
-              {fieldCatalogLoading ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : <Search className="mr-1 h-3 w-3" />}
-              필드 카탈로그
-            </Button>
-          </div>
-
-          {fieldCatalogError != null && <ApiErrorNotice error={fieldCatalogError} compact />}
-
-          {fieldSummaries.length > 0 ? (
-            <div className="grid gap-2 md:grid-cols-2">
-              {fieldSummaries.map((field) => (
-                <button
-                  key={field.fieldName}
-                  type="button"
-                  className={`rounded-md border px-2.5 py-2 text-left text-xs transition-colors ${
-                    selectedField === field.fieldName
-                      ? 'border-primary/50 bg-primary/10'
-                      : 'border-border bg-background hover:border-primary/30'
-                  }`}
-                  onClick={() => selectField(field.fieldName)}
-                >
-                  <span className="block truncate font-medium" title={field.fieldName}>{field.fieldName}</span>
-                  <span className="mt-1 block text-[10px] text-muted-foreground">
-                    files {field.cachedFileCount} · timestep {field.firstTimestep ?? '-'}-{field.lastTimestep ?? '-'} · {formatBytes(field.totalSizeBytes)}
-                  </span>
-                </button>
-              ))}
-            </div>
-          ) : visibleFieldNames.length > 0 ? (
-            <div className="flex flex-wrap gap-1.5">
-              {visibleFieldNames.map(field => (
-                <Button
-                  key={field}
-                  type="button"
-                  variant={selectedField === field ? 'default' : 'outline'}
-                  size="sm"
-                  className="h-7 text-xs"
-                  onClick={() => selectField(field)}
-                >
-                  {field}
-                </Button>
-              ))}
-            </div>
-          ) : (
-            <p className="text-xs text-muted-foreground">
-              아직 표시할 field 정보가 없습니다. 카탈로그를 불러오면 라이브 field 요약을 확인합니다.
-            </p>
-          )}
-
-          <div className="grid gap-2 md:grid-cols-5">
-            <div className="space-y-1">
-              <Label className="text-[10px]">Page</Label>
-              <Input aria-label="field file page" className="h-8 text-xs" value={filters.page} inputMode="numeric" onChange={(event) => setFilters(prev => ({ ...prev, page: event.target.value }))} />
-            </div>
-            <div className="space-y-1">
-              <Label className="text-[10px]">Size</Label>
-              <Input aria-label="field file size" className="h-8 text-xs" value={filters.size} inputMode="numeric" onChange={(event) => setFilters(prev => ({ ...prev, size: event.target.value }))} />
-            </div>
-            <div className="space-y-1">
-              <Label className="text-[10px]">Timestep</Label>
-              <Input aria-label="field file timestep" className="h-8 text-xs" value={filters.timestep} inputMode="numeric" onChange={(event) => setFilters(prev => ({ ...prev, timestep: event.target.value }))} />
-            </div>
-            <div className="space-y-1">
-              <Label className="text-[10px]">From</Label>
-              <Input aria-label="field file from timestep" className="h-8 text-xs" value={filters.fromTimestep} inputMode="numeric" onChange={(event) => setFilters(prev => ({ ...prev, fromTimestep: event.target.value }))} />
-            </div>
-            <div className="space-y-1">
-              <Label className="text-[10px]">To</Label>
-              <Input aria-label="field file to timestep" className="h-8 text-xs" value={filters.toTimestep} inputMode="numeric" onChange={(event) => setFilters(prev => ({ ...prev, toTimestep: event.target.value }))} />
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-8 text-xs"
-              disabled={!selectedField || fieldFilesLoading}
-              onClick={() => void loadFieldFiles()}
-            >
-              {fieldFilesLoading ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : <Search className="mr-1 h-3 w-3" />}
-              파일 조회
-            </Button>
-            {selectedField && (
-              <span className="text-[11px] text-muted-foreground">
-                selected field: <span className="font-mono">{selectedField}</span>
-              </span>
-            )}
-          </div>
-
-          {fieldFilesError != null && <ApiErrorNotice error={fieldFilesError} compact />}
-          {fieldDownloadError != null && <ApiErrorNotice error={fieldDownloadError} title="필드 파일 다운로드 실패" compact />}
-
-          {fieldFiles && (
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                <span>{fieldFiles.fieldName} · {fieldFiles.total} files · page {fieldFiles.page}</span>
-                <span>{fieldFiles.catalogStatus}</span>
-              </div>
-              {fieldFiles.items.length === 0 ? (
-                <Alert className="py-2">
-                  <AlertCircle className="h-4 w-4" />
-                  <AlertDescription className="text-xs">해당 필터에 맞는 field 파일이 없습니다.</AlertDescription>
-                </Alert>
-              ) : (
-                <div className="space-y-1.5">
-                  {fieldFiles.items.map((file: ResultFieldFile) => (
-                    <FileRow
-                      key={file.fileId}
-                      file={file}
-                      downloading={downloadingFileId === file.fileId}
-                      onDownload={() => void downloadFile(file, 'field')}
-                    />
-                  ))}
-                </div>
-              )}
-              <div className="flex items-center justify-end gap-1.5">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-7 text-xs"
-                  disabled={fieldFilesLoading || fieldFiles.page <= 1}
-                  onClick={() => {
-                    const nextFilters = {
-                      ...filters,
-                      page: String(Math.max(1, Number(filters.page || '1') - 1)),
-                    };
-                    setFilters(nextFilters);
-                    void loadFieldFiles(selectedField, nextFilters);
-                  }}
-                >
-                  이전
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-7 text-xs"
-                  disabled={fieldFilesLoading || !fieldFiles.hasNext}
-                  onClick={() => {
-                    const nextFilters = {
-                      ...filters,
-                      page: String(Number(filters.page || '1') + 1),
-                    };
-                    setFilters(nextFilters);
-                    void loadFieldFiles(selectedField, nextFilters);
-                  }}
-                >
-                  다음
-                </Button>
-              </div>
-            </div>
-          )}
-        </section>
       </CardContent>
     </Card>
   );
