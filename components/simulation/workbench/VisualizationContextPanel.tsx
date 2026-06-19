@@ -1,11 +1,14 @@
 'use client';
 
 import {
+  Columns2,
   Eye,
   EyeOff,
   FolderSearch,
+  Grid2X2,
   Loader2,
   SlidersHorizontal,
+  Square,
 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -18,6 +21,16 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
+import {
+  VISUALIZATION_SPLIT_MODE_OPTIONS,
+  type VisualizationSplitMode,
+} from '@/components/simulation/visualizationSplitLayout';
+
+const SPLIT_MODE_ICONS = {
+  single: Square,
+  'split-2': Columns2,
+  'split-4': Grid2X2,
+} satisfies Record<VisualizationSplitMode, typeof Square>;
 
 interface VisualizationContextPanelProps {
   resultId: string | null;
@@ -31,9 +44,12 @@ interface VisualizationContextPanelProps {
   openVisualizationTitle: string;
   isOpeningVisualization: boolean;
   isClosingVisualization: boolean;
+  splitMode: VisualizationSplitMode;
+  selectedPaneLabel: string;
   onFieldChange: (field: string | null) => void;
   onOpenVisualization: () => void | Promise<void>;
   onCloseVisualization: () => void | Promise<void>;
+  onSplitModeChange: (mode: VisualizationSplitMode) => void;
   onShowResultExplorerTab: () => void;
   onToolsPortalElementChange: (element: HTMLDivElement | null) => void;
 }
@@ -50,9 +66,12 @@ export function VisualizationContextPanel({
   openVisualizationTitle,
   isOpeningVisualization,
   isClosingVisualization,
+  splitMode,
+  selectedPaneLabel,
   onFieldChange,
   onOpenVisualization,
   onCloseVisualization,
+  onSplitModeChange,
   onShowResultExplorerTab,
   onToolsPortalElementChange,
 }: VisualizationContextPanelProps) {
@@ -107,6 +126,36 @@ export function VisualizationContextPanel({
               -
             </div>
           )}
+        </div>
+
+        <div className="space-y-1.5">
+          <Label className="text-[11px] text-slate-500">화면 분할</Label>
+          <div className="grid grid-cols-3 gap-1">
+            {VISUALIZATION_SPLIT_MODE_OPTIONS.map(option => {
+              const Icon = SPLIT_MODE_ICONS[option.value];
+              const isActive = splitMode === option.value;
+
+              return (
+                <Button
+                  key={option.value}
+                  type="button"
+                  variant={isActive ? 'default' : 'outline'}
+                  size="sm"
+                  className="h-8 gap-1 px-2 text-xs"
+                  title={option.title}
+                  aria-pressed={isActive}
+                  onClick={() => onSplitModeChange(option.value)}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  {option.shortLabel}
+                </Button>
+              );
+            })}
+          </div>
+          <div className="flex items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px]">
+            <span className="text-slate-500">제어 중</span>
+            <span className="font-medium text-emerald-700">{selectedPaneLabel}</span>
+          </div>
         </div>
 
         <div className="grid grid-cols-2 gap-2">

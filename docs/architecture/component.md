@@ -1,5 +1,16 @@
 # 컴포넌트 및 모듈 문서 - pfm-FE
 
+## 2026-06-19 Visualization Split View
+- `Simulation2Page` owns the active visualization split mode, selected pane index, and per-pane selected field state. It still orchestrates user intent only and does not parse VTK content or build backend endpoint strings.
+- `VisualizationContextPanel` exposes the 1/2/4 layout controls and displays the pane currently controlled by the shared toolbar/tool panel.
+- `ResultWorkspace` lays out one, two, or four independent `VtkResultViewer` panes. Only the selected pane receives the top viewer chrome and right-side tools portal, and split handles resize the column/row ratios locally.
+- `VtkResultViewer` remains responsible for one VTK scene, timestep cache, camera, analysis tools, and export state. In split mode, unselected instances hide their control chrome while preserving their own camera/timestep/tool state.
+- `visualizationSplitLayout.ts` is a pure UI helper for split mode options, pane labels, selected pane clamping, and split percent clamping.
+
+## 2026-06-19 Color Map Tool Tab
+- `VtkResultViewer` renders Color Map as the first `Analysis / Tools` tab instead of a separate right-panel tool section.
+- Color map state and VTK lookup table application remain owned by `VtkResultViewer`; only the presentation grouping changed.
+
 프로젝트 단위를 어떻게 분리하고 재사용하는지 기록한다.
 
 ## 분리 기준
@@ -26,12 +37,13 @@
 - `WorkbenchTabs`는 `chat`, `visualization`, `resultExplorer` 세 중앙 탭의 전환과 고정 높이 탭 content frame만 담당한다. 탭 바깥의 중앙 스크롤을 만들지 않고, 각 탭 view가 필요한 내부 스크롤 경계를 소유한다.
 - `ChatWorkbenchView`, `VisualizationWorkbenchView`, `ResultExplorerWorkbenchView`는 각 중앙 탭의 frame과 empty state만 담당하고 기존 chat/result/viewer 컴포넌트를 재사용한다. 채팅 탭은 별도 simulation/job/input summary 카드를 두지 않고 `ChatPanel`의 compact header가 현재 chat session title, rename, delete intent를 노출한다. 하단 입력 영역은 고정하고 message timeline 영역만 남은 높이에서 스크롤한다. Result Explorer 탭은 자체 result content 스크롤을 가진다.
 - `ContextPanel`과 탭별 context panel은 현재 탭에 맞는 요약과 액션을 노출한다. 시각화 context panel은 field/open/close 액션과 `VtkResultViewer` 도구 portal host만 제공하며, API endpoint 문자열, backend DTO parsing, VTK 분석 계산을 직접 구현하지 않는다.
-- `VtkResultViewer`는 API 서버가 반환한 timestep content를 VTK.js 장면으로 렌더링하고, 현재/cached VTK view model 기반 후처리 분석 UI를 표시하는 client component다. field selector, render mode(points/surface/wireframe) selector, viewer background color picker, debounced timeline, 현재 timestep 물리 시간 표시, ±1/±5 step control, color map 선택/사용자 팔레트 조작, 사용자 팔레트 stop 의미 이름/위치/적용 scalar 값 표시, scalar 범례, scalar range mode, x,z 평면 기준 Top View/Fit/Reset/Lock 2D, coordinate-based point probe, coordinate-based line profile selection display, profile line overlay color/style, histogram, ROI stats, cached phase fraction/mass check, hover 가능한 분석 그래프와 x/y 값 표 표시, PNG/CSV export, 도구별 도움말 dialog를 담당한다. VTK canvas는 중앙 viewer container의 남은 높이를 채우며, 별도 viewer 내부 높이 handle을 두지 않는다. PNG export는 camera를 reset하지 않고 현재 VTK render window state를 캡처한다.
+- `VtkResultViewer`는 API 서버가 반환한 timestep content를 VTK.js 장면으로 렌더링하고, 현재/cached VTK view model 기반 후처리 분석 UI를 표시하는 client component다. field selector, render mode(points/surface/wireframe) selector, viewer background color picker, visible label이 있는 상단 viewer toolbar, 현재 카메라 기준 X/Y/Z 방향을 보여주는 좌측 상단 축 overlay, debounced timeline, 0부터 마지막 timestep 사이의 정수 직접 입력 이동, 현재 timestep 물리 시간 표시, ±1/±5 step control, color map 선택/사용자 팔레트 조작, 사용자 팔레트 stop 의미 이름/위치/적용 scalar 값 표시, scalar 범례, scalar range mode, x,z 평면 기준 Top View/Fit/Reset/Lock 2D, coordinate-based point probe, coordinate-based line profile selection display, profile line overlay color/style, histogram, ROI stats, cached phase fraction/mass check, hover 가능한 분석 그래프와 x/y 값 표 표시, PNG/CSV export, 도구별 도움말 dialog를 담당한다. VTK canvas는 중앙 viewer container의 남은 높이를 채우며, 별도 viewer 내부 높이 handle을 두지 않는다. PNG export는 camera를 reset하지 않고 현재 VTK render window state를 캡처한다.
 - `useVtkTimestepCache`는 viewer가 열린 동안 timestep metadata polling과 ±5 sliding window content cache를 담당한다. endpoint/path/query 처리는 `lib/api/results.ts` helper에 위임한다.
 - `useVtkTimestepCache`가 노출하는 cached ready content는 분석 계산을 위한 읽기 전용 입력이며, 분석 패널은 이 데이터를 사용해도 추가 endpoint 호출을 만들지 않는다.
 - `vtkRectilinearPointCloud.ts`는 PVTR/VTR XML 문자열을 DOMParser로 해석해 VTK.js `PolyData` points, 가능한 경우 surface quad cells, 분석용 좌표/grid/scalar view model, backend `physical_time` 우선 물리 시간 메타데이터로 변환한다. backend `physical_time`이 없으면 VTK FieldData/TimeValue 기반 물리 시간을 fallback으로 사용한다. backend DTO와 UI 상태를 섞지 않는다.
 - `vtkAnalysis.ts`는 scalar range 병합, point probe, histogram, ROI statistics, line profile, cached phase fraction, cached mass check, CSV 직렬화를 순수 함수로 제공한다. VTK.js 런타임이나 backend API helper를 import하지 않는다.
 - `vtkColorMaps.ts`는 VTK color transfer function에 주입할 color stop template, 사용자 팔레트 stop 검증, 사용자 의미 label 보존, scalar range 기반 legend row 계산만 담당한다. API DTO나 backend visualization session 상태와 결합하지 않는다.
+- `vtkCameraAxes.ts`는 VTK camera position/focal point/view-up을 화면 기준 X/Y/Z 축 overlay vector로 변환하는 순수 helper다. VTK.js 런타임이나 backend API helper를 import하지 않는다.
 - Legacy Trame/Lab Server direct viewer components are removed. `/simulation2` visualization uses `VtkResultViewer` with API server result content only.
 - `PFMSimulationPage`는 legacy workbench로 남아 있지만 PFM backend 호출은 `lib/api/chatSessions.ts`, `jobs.ts`, `results.ts` helper 뒤에 둔다. 자체 `fetch`/`apiRequest` 구현을 두지 않는다.
 

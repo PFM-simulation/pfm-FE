@@ -18,6 +18,11 @@ import { VisualizationWorkbenchView } from '@/components/simulation/workbench/Vi
 import { WorkbenchTabs } from '@/components/simulation/workbench/WorkbenchTabs';
 import type { WorkbenchTab } from '@/components/simulation/workbench/types';
 import {
+  clampVisualizationPaneIndex,
+  getVisualizationPaneLabels,
+  type VisualizationSplitMode,
+} from '@/components/simulation/visualizationSplitLayout';
+import {
   createChatSession,
   getChatSession,
   getChatSessionMessages,
@@ -341,6 +346,14 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
   const [manualParameterInputs, setManualParameterInputs] = useState<Record<string, string>>({});
   const [workbenchTab, setWorkbenchTab] = useState<WorkbenchTab>('chat');
   const [visualizationToolsPortalElement, setVisualizationToolsPortalElement] = useState<HTMLDivElement | null>(null);
+  const [visualizationSplitMode, setVisualizationSplitMode] = useState<VisualizationSplitMode>('single');
+  const [selectedVisualizationPane, setSelectedVisualizationPane] = useState(0);
+  const [visualizationPaneFields, setVisualizationPaneFields] = useState<Array<string | null>>([
+    null,
+    null,
+    null,
+    null,
+  ]);
   const [currentChatSession, setCurrentChatSession] = useState<ChatSessionSummary | null>(null);
   const [selectedResultSummary, setSelectedResultSummary] = useState<ResultSummary | null>(null);
   const [selectedResultField, setSelectedResultField] = useState<string | null>(null);
@@ -388,6 +401,9 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
 
   const resetVisualizationViewState = useCallback(() => {
     setSelectedResultField(null);
+    setVisualizationSplitMode('single');
+    setSelectedVisualizationPane(0);
+    setVisualizationPaneFields([null, null, null, null]);
   }, []);
 
   const examplePrompts = [
@@ -983,6 +999,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
       const field = pickDefaultVisualizationField(fieldCandidates, preferredField);
       if (!field) {
         setSelectedResultField(null);
+        setVisualizationPaneFields([null, null, null, null]);
         setWorkflow(prev => ({
           ...prev,
           stage: 'completed',
@@ -998,6 +1015,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
       }
 
       setSelectedResultField(field);
+      setVisualizationPaneFields([field, field, field, field]);
       setWorkflow(prev => ({
         ...prev,
         resultId,
@@ -1459,6 +1477,11 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
   const showVisualization = !!workflow.resultId
     && !!selectedResultField
     && workflow.visualizationStatus === 'active';
+  const activeVisualizationPaneIndex = clampVisualizationPaneIndex(
+    visualizationSplitMode,
+    selectedVisualizationPane,
+  );
+  const selectedVisualizationPaneLabel = getVisualizationPaneLabels(visualizationSplitMode)[activeVisualizationPaneIndex] ?? '-';
 
   const canStartSimulation = !!workflow.simulationId
     && workflow.stage === 'draft'
@@ -1649,12 +1672,35 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
     />
   );
 
+  const handleSelectedResultFieldChange = useCallback((field: string | null) => {
+    setSelectedResultField(field);
+    setVisualizationPaneFields(prev => {
+      const nextFields = [...prev];
+      while (nextFields.length < 4) nextFields.push(null);
+      nextFields[activeVisualizationPaneIndex] = field;
+      return nextFields;
+    });
+  }, [activeVisualizationPaneIndex]);
+
+  const handleSelectedVisualizationPaneChange = useCallback((paneIndex: number) => {
+    const nextPaneIndex = clampVisualizationPaneIndex(visualizationSplitMode, paneIndex);
+    setSelectedVisualizationPane(nextPaneIndex);
+    setSelectedResultField(currentField => visualizationPaneFields[nextPaneIndex] ?? currentField);
+  }, [visualizationPaneFields, visualizationSplitMode]);
+
+  const handleVisualizationSplitModeChange = useCallback((mode: VisualizationSplitMode) => {
+    const nextPaneIndex = clampVisualizationPaneIndex(mode, selectedVisualizationPane);
+    setVisualizationSplitMode(mode);
+    setSelectedVisualizationPane(nextPaneIndex);
+    setSelectedResultField(currentField => visualizationPaneFields[nextPaneIndex] ?? currentField);
+  }, [selectedVisualizationPane, visualizationPaneFields]);
+
   const resultWorkspaceProps = {
     selectedResultSummary,
     actionsDisabled: isBackendActionPending,
     selectedResultField,
     visualizationPending: pendingAction === 'open-viz',
-    onSelectedResultFieldChange: setSelectedResultField,
+    onSelectedResultFieldChange: handleSelectedResultFieldChange,
     onOpenResultVisualization: handleOpenResultVisualization,
     showVisualization,
     canStopJob,
@@ -1665,6 +1711,10 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
     visualizationResultId: workflow.resultId,
     preferExternalVisualizationTools: true,
     visualizationToolsPortalElement,
+    visualizationSplitMode,
+    visualizationPaneFields,
+    selectedVisualizationPane: activeVisualizationPaneIndex,
+    onSelectedVisualizationPaneChange: handleSelectedVisualizationPaneChange,
     fieldsAvailable: workflow.fieldsAvailable,
   };
 
@@ -1751,9 +1801,12 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
               openVisualizationTitle={openVizButtonTitle}
               isOpeningVisualization={pendingAction === 'open-viz'}
               isClosingVisualization={pendingAction === 'close-viz'}
-              onFieldChange={setSelectedResultField}
+              splitMode={visualizationSplitMode}
+              selectedPaneLabel={selectedVisualizationPaneLabel}
+              onFieldChange={handleSelectedResultFieldChange}
               onOpenVisualization={openLatestResultVisualization}
               onCloseVisualization={closeCurrentVisualization}
+              onSplitModeChange={handleVisualizationSplitModeChange}
               onShowResultExplorerTab={() => setWorkbenchTab('resultExplorer')}
               onToolsPortalElementChange={setVisualizationToolsPortalElement}
             />
