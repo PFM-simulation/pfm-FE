@@ -16,6 +16,12 @@ export type VtkTimestepCacheEntry =
   | { status: 'ready'; data: ResultFieldTimestepContentResponse }
   | { status: 'error'; error: unknown };
 
+type InFlightTimestepRequest = {
+  controller: AbortController;
+  requestResourceVersion: number;
+  kind: 'current' | 'buffer';
+};
+
 interface UseVtkTimestepCacheParams {
   resultId: string | null;
   fieldName: string | null;
@@ -46,6 +52,7 @@ export interface UseVtkTimestepCacheResult {
   metadataError: unknown | null;
   contentError: unknown | null;
   refreshMetadata: (options?: RefreshMetadataOptions) => Promise<void>;
+  prefetchBufferedTimesteps: () => void;
   resetCache: () => void;
 }
 
@@ -93,8 +100,9 @@ export function useVtkTimestepCache({
   const [metadataPending, setMetadataPending] = useState(false);
   const [metadataError, setMetadataError] = useState<unknown | null>(null);
   const [contentError, setContentError] = useState<unknown | null>(null);
+  const [bufferPrefetchTimestep, setBufferPrefetchTimestep] = useState<number | null>(null);
   const latestWindowRef = useRef<Set<number>>(new Set());
-  const inFlightTimestepsRef = useRef<Map<number, number>>(new Map());
+  const inFlightTimestepsRef = useRef<Map<number, InFlightTimestepRequest>>(new Map());
   const currentTimestepRef = useRef<number | null>(null);
   const resourceVersionRef = useRef(0);
   const metadataRequestSeqRef = useRef(0);
@@ -106,7 +114,47 @@ export function useVtkTimestepCache({
 
   const canLoad = enabled && !!resultId && !!fieldName;
 
+  const clearAbortedLoadingEntries = useCallback((abortedTimesteps: Set<number>) => {
+    if (abortedTimesteps.size === 0) return;
+
+    setCache(prev => {
+      let didChange = false;
+      const next: Record<number, VtkTimestepCacheEntry> = {};
+
+      Object.entries(prev).forEach(([timestepKey, entry]) => {
+        const timestep = Number(timestepKey);
+        if (abortedTimesteps.has(timestep) && entry.status === 'loading') {
+          didChange = true;
+          return;
+        }
+
+        next[timestep] = entry;
+      });
+
+      return didChange ? next : prev;
+    });
+  }, []);
+
+  const abortRequestsBeforeCurrentFetch = useCallback((currentTimestepToKeep: number) => {
+    const abortedTimesteps = new Set<number>();
+
+    inFlightTimestepsRef.current.forEach((request, timestep) => {
+      if (timestep === currentTimestepToKeep && request.kind === 'current') {
+        return;
+      }
+
+      request.controller.abort();
+      inFlightTimestepsRef.current.delete(timestep);
+      abortedTimesteps.add(timestep);
+    });
+
+    clearAbortedLoadingEntries(abortedTimesteps);
+  }, [clearAbortedLoadingEntries]);
+
   const resetCache = useCallback(() => {
+    inFlightTimestepsRef.current.forEach(request => {
+      request.controller.abort();
+    });
     inFlightTimestepsRef.current.clear();
     latestWindowRef.current = new Set();
     setCache({});
@@ -135,6 +183,7 @@ export function useVtkTimestepCache({
     setFirstTimestep(null);
     setLastTimestep(null);
     setMetadataError(null);
+    setBufferPrefetchTimestep(null);
     resetCache();
   }, [resultId, fieldName, resetCache]);
 
@@ -170,6 +219,7 @@ export function useVtkTimestepCache({
 
       preferredTimestepAfterFieldChangeRef.current = null;
       currentTimestepRef.current = nextCurrentTimestep;
+      setBufferPrefetchTimestep(null);
       setCurrentTimestepState(nextCurrentTimestep);
       setMetadataError(null);
     } catch (error) {
@@ -206,8 +256,19 @@ export function useVtkTimestepCache({
 
   const setCurrentTimestep = useCallback((timestep: number) => {
     if (!Number.isFinite(timestep)) return;
+    abortRequestsBeforeCurrentFetch(timestep);
+    setBufferPrefetchTimestep(null);
     currentTimestepRef.current = timestep;
     setCurrentTimestepState(timestep);
+  }, [abortRequestsBeforeCurrentFetch]);
+
+  const prefetchBufferedTimesteps = useCallback(() => {
+    const timestep = currentTimestepRef.current;
+    if (timestep === null) return;
+
+    setBufferPrefetchTimestep(previous => (
+      previous === timestep ? previous : timestep
+    ));
   }, []);
 
   const cacheWindow = useMemo(
@@ -239,8 +300,9 @@ export function useVtkTimestepCache({
       && !inFlightTimestepsRef.current.has(currentWindowTimestep)
     );
     const canFetchBufferTimesteps = (
-      currentWindowTimestep === null
-      || currentWindowEntry?.status === 'ready'
+      currentWindowTimestep !== null
+      && currentWindowEntry?.status === 'ready'
+      && bufferPrefetchTimestep === currentWindowTimestep
     );
     const bufferTimestepsToFetch = canFetchBufferTimesteps
       ? cacheWindow.filter(timestep => (
@@ -285,9 +347,17 @@ export function useVtkTimestepCache({
 
     timestepsToFetch.forEach(timestep => {
       const requestResourceVersion = resourceVersionRef.current;
-      inFlightTimestepsRef.current.set(timestep, requestResourceVersion);
+      const requestKind = timestep === currentWindowTimestep ? 'current' : 'buffer';
+      const controller = new AbortController();
+      inFlightTimestepsRef.current.set(timestep, {
+        controller,
+        requestResourceVersion,
+        kind: requestKind,
+      });
+
       void getResultFieldTimestepContent(resultId, fieldName, timestep, {
         includePieces: true,
+        signal: controller.signal,
       })
         .then(data => {
           if (requestResourceVersion !== resourceVersionRef.current) return;
@@ -301,6 +371,7 @@ export function useVtkTimestepCache({
           });
         })
         .catch(error => {
+          if (controller.signal.aborted) return;
           if (requestResourceVersion !== resourceVersionRef.current) return;
 
           setContentError(error);
@@ -313,12 +384,16 @@ export function useVtkTimestepCache({
           });
         })
         .finally(() => {
-          if (inFlightTimestepsRef.current.get(timestep) === requestResourceVersion) {
+          const currentRequest = inFlightTimestepsRef.current.get(timestep);
+          if (
+            currentRequest?.requestResourceVersion === requestResourceVersion
+            && currentRequest.controller === controller
+          ) {
             inFlightTimestepsRef.current.delete(timestep);
           }
         });
     });
-  }, [cache, cacheWindow, canLoad, currentTimestep, fieldName, resultId]);
+  }, [bufferPrefetchTimestep, cache, cacheWindow, canLoad, currentTimestep, fieldName, resultId]);
 
   const currentEntry = currentTimestep === null ? null : cache[currentTimestep] ?? null;
   const currentContent = currentEntry?.status === 'ready' ? currentEntry.data : null;
@@ -369,6 +444,7 @@ export function useVtkTimestepCache({
     metadataError,
     contentError,
     refreshMetadata,
+    prefetchBufferedTimesteps,
     resetCache,
   };
 }
