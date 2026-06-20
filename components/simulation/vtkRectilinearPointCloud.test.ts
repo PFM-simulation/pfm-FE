@@ -174,4 +174,34 @@ describe('buildRectilinearPointCloud', () => {
       rawName: 'physical_time',
     });
   });
+
+  it('decodes base64 encoded VTK XML content', () => {
+    const content = `
+      <VTKFile type="RectilinearGrid">
+        <RectilinearGrid WholeExtent="0 1 0 0 0 0">
+          <Piece Extent="0 1 0 0 0 0">
+            <PointData Scalars="SI">
+              <DataArray type="Float32" Name="SI" format="ascii">0.1 0.2</DataArray>
+            </PointData>
+            <Coordinates>
+              <DataArray type="Float32" format="ascii">0 1</DataArray>
+              <DataArray type="Float32" format="ascii">0</DataArray>
+              <DataArray type="Float32" format="ascii">0</DataArray>
+            </Coordinates>
+          </Piece>
+        </RectilinearGrid>
+      </VTKFile>
+    `;
+    const response = createResponse(Buffer.from(content, 'utf8').toString('base64'));
+    response.content_encoding = 'base64';
+
+    const model = buildRectilinearPointCloud(response, 100);
+
+    expect(model.pointCount).toBe(2);
+    expect(model.scalarName).toBe('SI');
+    expect(Array.from(model.scalars ?? [])).toEqual([
+      expect.closeTo(0.1),
+      expect.closeTo(0.2),
+    ]);
+  });
 });

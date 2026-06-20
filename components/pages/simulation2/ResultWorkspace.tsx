@@ -167,6 +167,7 @@ export function ResultWorkspace({
   onSelectedVisualizationPaneChange,
 }: ResultWorkspaceProps) {
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
+  const stopResizeRef = useRef<(() => void) | null>(null);
   const [splitColumnPercent, setSplitColumnPercent] = useState(50);
   const [splitRowPercent, setSplitRowPercent] = useState(50);
   const headerProps = {
@@ -201,11 +202,17 @@ export function ResultWorkspace({
     onSelectedVisualizationPaneChange?.(nextPaneIndex);
   }, [onSelectedVisualizationPaneChange, visualizationSplitMode]);
 
+  useEffect(() => () => {
+    stopResizeRef.current?.();
+  }, []);
+
   const beginColumnResize = useCallback((event: React.PointerEvent<HTMLButtonElement>) => {
     event.preventDefault();
     const container = splitContainerRef.current;
     if (!container) return;
 
+    stopResizeRef.current?.();
+    let isResizing = true;
     const handleMove = (moveEvent: PointerEvent) => {
       const rect = container.getBoundingClientRect();
       if (rect.width <= 0) return;
@@ -213,11 +220,18 @@ export function ResultWorkspace({
       setSplitColumnPercent(clampSplitPercent(nextPercent));
     };
     const stopResize = () => {
+      if (!isResizing) return;
+      isResizing = false;
       document.removeEventListener('pointermove', handleMove);
+      document.removeEventListener('pointerup', stopResize);
       document.body.style.cursor = '';
       document.body.style.userSelect = '';
+      if (stopResizeRef.current === stopResize) {
+        stopResizeRef.current = null;
+      }
     };
 
+    stopResizeRef.current = stopResize;
     document.body.style.cursor = 'col-resize';
     document.body.style.userSelect = 'none';
     document.addEventListener('pointermove', handleMove);
@@ -230,6 +244,8 @@ export function ResultWorkspace({
     const container = splitContainerRef.current;
     if (!container) return;
 
+    stopResizeRef.current?.();
+    let isResizing = true;
     const handleMove = (moveEvent: PointerEvent) => {
       const rect = container.getBoundingClientRect();
       if (rect.height <= 0) return;
@@ -237,11 +253,18 @@ export function ResultWorkspace({
       setSplitRowPercent(clampSplitPercent(nextPercent));
     };
     const stopResize = () => {
+      if (!isResizing) return;
+      isResizing = false;
       document.removeEventListener('pointermove', handleMove);
+      document.removeEventListener('pointerup', stopResize);
       document.body.style.cursor = '';
       document.body.style.userSelect = '';
+      if (stopResizeRef.current === stopResize) {
+        stopResizeRef.current = null;
+      }
     };
 
+    stopResizeRef.current = stopResize;
     document.body.style.cursor = 'row-resize';
     document.body.style.userSelect = 'none';
     document.addEventListener('pointermove', handleMove);

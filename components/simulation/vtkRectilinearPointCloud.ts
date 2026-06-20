@@ -56,17 +56,18 @@ interface ParsedPiece {
 }
 
 function decodeXmlText(content: string, encoding: string | null | undefined): string {
-  if (!encoding || encoding.toLowerCase() === 'utf-8' || encoding.toLowerCase() === 'text') {
+  const normalizedEncoding = encoding?.toLowerCase();
+  if (!normalizedEncoding || normalizedEncoding === 'utf-8' || normalizedEncoding === 'text') {
     return content;
   }
 
+  if (normalizedEncoding === 'base64') {
     const binary = atob(content);
     const len = binary.length;
     const bytes = new Uint8Array(len);
     for (let i = 0; i < len; i += 1) {
       bytes[i] = binary.charCodeAt(i);
     }
-    return new TextDecoder().decode(bytes);
     return new TextDecoder().decode(bytes);
   }
 
