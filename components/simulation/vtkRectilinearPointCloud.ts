@@ -60,9 +60,13 @@ function decodeXmlText(content: string, encoding: string | null | undefined): st
     return content;
   }
 
-  if (encoding.toLowerCase() === 'base64') {
     const binary = atob(content);
-    const bytes = Uint8Array.from(binary, char => char.charCodeAt(0));
+    const len = binary.length;
+    const bytes = new Uint8Array(len);
+    for (let i = 0; i < len; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return new TextDecoder().decode(bytes);
     return new TextDecoder().decode(bytes);
   }
 
