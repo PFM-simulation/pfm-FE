@@ -77,6 +77,82 @@ describe('useVtkTimestepCache', () => {
     vi.useRealTimers();
   });
 
+  it('loads the current timestep before requesting surrounding buffer timesteps', async () => {
+    const currentContent = createDeferred<Awaited<ReturnType<typeof getResultFieldTimestepContent>>>();
+    const bufferedMetadata = {
+      ...metadataResponse,
+      total_timesteps: 5,
+      timesteps: [7, 8, 9, 10, 11],
+      first_timestep: 7,
+      last_timestep: 11,
+    };
+
+    listTimestepsMock.mockResolvedValueOnce(bufferedMetadata);
+    getContentMock.mockImplementation(async (_resultId, _fieldName, timestep) => {
+      if (timestep === 7) {
+        return currentContent.promise;
+      }
+
+      return {
+        user_uuid: 'user-1',
+        simulation_id: 'simulation-1',
+        field: 'phase',
+        timestep,
+        filename: `phase_${timestep}.pvtr`,
+        content: `<VTKFile timestep="${timestep}" />`,
+        content_encoding: 'utf-8',
+        media_type: 'application/xml',
+        size_bytes: 22,
+        piece_files: [],
+        total_piece_files: 0,
+        physical_time: null,
+      };
+    });
+
+    const { result } = renderHook(() => useVtkTimestepCache({
+      resultId: 'result-1',
+      fieldName: 'phase',
+      cacheRadius: 4,
+      metadataPollMs: 60_000,
+    }));
+
+    await waitFor(() => {
+      expect(getContentMock).toHaveBeenCalledTimes(1);
+    });
+
+    expect(getContentMock).toHaveBeenCalledWith('result-1', 'phase', 7, {
+      includePieces: true,
+    });
+    expect(result.current.loadingTimesteps).toEqual([7]);
+
+    await act(async () => {
+      currentContent.resolve({
+        user_uuid: 'user-1',
+        simulation_id: 'simulation-1',
+        field: 'phase',
+        timestep: 7,
+        filename: 'phase_7.pvtr',
+        content: '<VTKFile timestep="7" />',
+        content_encoding: 'utf-8',
+        media_type: 'application/xml',
+        size_bytes: 20,
+        piece_files: [],
+        total_piece_files: 0,
+        physical_time: null,
+      });
+    });
+
+    await waitFor(() => {
+      expect(result.current.currentContent?.timestep).toBe(7);
+    });
+
+    await waitFor(() => {
+      expect(getContentMock).toHaveBeenCalledTimes(5);
+    });
+
+    expect(getContentMock.mock.calls.map(call => call[2])).toEqual([7, 8, 9, 10, 11]);
+  });
+
   it('does not rewrite the cache when the current sliding window is already represented', async () => {
     const { result } = renderHook(() => useVtkTimestepCache({
       resultId: 'result-1',

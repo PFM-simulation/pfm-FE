@@ -227,23 +227,59 @@ export function useVtkTimestepCache({
     const latestWindow = new Set(cacheWindow);
     latestWindowRef.current = latestWindow;
 
-    const timestepsToFetch = cacheWindow.filter(timestep => (
-      cache[timestep] === undefined
-      && !inFlightTimestepsRef.current.has(timestep)
-    ));
+    const currentWindowTimestep = (
+      currentTimestep !== null && latestWindow.has(currentTimestep)
+    ) ? currentTimestep : null;
+    const currentWindowEntry = currentWindowTimestep === null
+      ? null
+      : cache[currentWindowTimestep] ?? null;
+    const shouldFetchCurrentTimestep = (
+      currentWindowTimestep !== null
+      && currentWindowEntry === null
+      && !inFlightTimestepsRef.current.has(currentWindowTimestep)
+    );
+    const canFetchBufferTimesteps = (
+      currentWindowTimestep === null
+      || currentWindowEntry?.status === 'ready'
+    );
+    const bufferTimestepsToFetch = canFetchBufferTimesteps
+      ? cacheWindow.filter(timestep => (
+        timestep !== currentWindowTimestep
+        && cache[timestep] === undefined
+        && !inFlightTimestepsRef.current.has(timestep)
+      ))
+      : [];
+    const timestepsToFetch = [
+      ...(shouldFetchCurrentTimestep && currentWindowTimestep !== null
+        ? [currentWindowTimestep]
+        : []),
+      ...bufferTimestepsToFetch,
+    ];
+    const timestepsToMarkLoading = new Set(timestepsToFetch);
 
     setCache(prev => {
-      let didChange = Object.keys(prev).length !== cacheWindow.length;
       const next: Record<number, VtkTimestepCacheEntry> = {};
-      cacheWindow.forEach(timestep => {
-        const entry = prev[timestep];
-        if (!entry) {
+      let didChange = false;
+
+      Object.keys(prev).forEach(timestepKey => {
+        if (!latestWindow.has(Number(timestepKey))) {
           didChange = true;
-          next[timestep] = { status: 'loading' };
-        } else {
-          next[timestep] = entry;
         }
       });
+
+      cacheWindow.forEach(timestep => {
+        const entry = prev[timestep];
+        if (entry) {
+          next[timestep] = entry;
+          return;
+        }
+
+        if (timestepsToMarkLoading.has(timestep)) {
+          didChange = true;
+          next[timestep] = { status: 'loading' };
+        }
+      });
+
       return didChange ? next : prev;
     });
 
@@ -282,7 +318,7 @@ export function useVtkTimestepCache({
           }
         });
     });
-  }, [cache, cacheWindow, canLoad, fieldName, resultId]);
+  }, [cache, cacheWindow, canLoad, currentTimestep, fieldName, resultId]);
 
   const currentEntry = currentTimestep === null ? null : cache[currentTimestep] ?? null;
   const currentContent = currentEntry?.status === 'ready' ? currentEntry.data : null;
