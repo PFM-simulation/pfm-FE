@@ -4,6 +4,11 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Simulation2Page } from './Simulation2Page';
+import {
+  getPfmChatDraftKey,
+  PFM_RECENT_FILE_CONTENT_STORE_SAFE_MAX_LENGTH,
+  usePfmDraftStore,
+} from '@/components/simulation/usePfmDraftStore';
 import { refreshAccessToken } from '@/lib/auth';
 import { JOB_POLL_REQUEST_TIMEOUT_MS } from './simulation2/workflowHelpers';
 
@@ -284,6 +289,77 @@ function renderPage() {
   return screen.getByRole('textbox') as HTMLTextAreaElement;
 }
 
+function getStoredChatDraftValue(chatSessionId: string | null) {
+  return usePfmDraftStore.getState().chatInputs[getPfmChatDraftKey(chatSessionId)]?.value;
+}
+
+function createEditableParameterDraft() {
+  return {
+    alloySystem: 'Al-Si',
+    composition: {
+      solvent: 'Al',
+      solutes: {
+        Si: 7,
+      },
+    },
+    gridSize: [64, 32, 1] as [number, number, number],
+    coolingRate: 8,
+    dimension: '2D',
+    simulationType: 'solidification',
+    extraParameters: {
+      customNumber: 99,
+    },
+  };
+}
+
+function mockReadyParameterSession() {
+  mockRestoredSession({
+    status: 'ready',
+    simulationType: 'solidification',
+    alloySystem: 'Al-Si',
+    composition: {
+      solvent: 'Al',
+      solutes: {
+        Si: 7,
+      },
+    },
+    parameters: {
+      gridSize: [32, 16, 1],
+      coolingRate: 6,
+      dimension: '2D',
+      customNumber: 12,
+    },
+    isExecutable: true,
+  });
+}
+
+function mockUpdatedParameterSession() {
+  mocks.updateSimulation.mockResolvedValue({
+    simulationId: 'sim-1',
+    title: 'Old Simulation',
+    status: 'ready',
+    chatSessionId: 'session-1',
+    simulationType: 'solidification',
+    alloySystem: 'Al-Si',
+    composition: {
+      solvent: 'Al',
+      solutes: {
+        Si: 7,
+      },
+    },
+    parameters: {
+      gridSize: [64, 32, 1],
+      coolingRate: 8,
+      dimension: '2D',
+      customNumber: 99,
+    },
+    isExecutable: true,
+    missingFields: [],
+    createdAt: '2026-05-15T00:00:00.000Z',
+    updatedAt: '2026-05-15T00:10:00.000Z',
+  });
+}
+
 function createDeferred<T>() {
   let resolve!: (value: T) => void;
   let reject!: (reason?: unknown) => void;
@@ -297,6 +373,8 @@ function createDeferred<T>() {
 describe('Simulation2Page chat input', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    sessionStorage.clear();
+    usePfmDraftStore.getState().resetPfmDraftStore();
     websocketInstances.length = 0;
     vi.stubGlobal('WebSocket', MockWebSocket);
     mocks.updateChatSession.mockResolvedValue({
@@ -405,6 +483,8 @@ describe('Simulation2Page chat input', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    sessionStorage.clear();
+    usePfmDraftStore.getState().resetPfmDraftStore();
   });
 
   it('sends the chat message when Enter is pressed without Shift', async () => {
@@ -418,6 +498,121 @@ describe('Simulation2Page chat input', () => {
     });
     expect(mocks.sendChatSessionMessage).toHaveBeenCalledWith('session-1', { content: 'Al-Si alloy' });
     expect(textarea).toHaveValue('');
+  });
+
+  it('restores the new-session chat draft when session creation fails before message send', async () => {
+    const user = userEvent.setup();
+    const sessionRequest = createDeferred<{ sessionId: string }>();
+    mocks.createChatSession.mockReturnValue(sessionRequest.promise);
+    const textarea = renderPage();
+
+    await user.type(textarea, 'Draft before session{enter}');
+
+    await act(async () => {
+      sessionRequest.reject(new Error('session create failed'));
+      await sessionRequest.promise.catch(() => undefined);
+      await Promise.resolve();
+    });
+
+    expect(await screen.findByText('UNKNOWN_ERROR')).toBeInTheDocument();
+    expect(mocks.sendChatSessionMessage).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(getStoredChatDraftValue(null)).toBe('Draft before session');
+    });
+    expect(textarea).toHaveValue('Draft before session');
+
+    mockSuccessfulChatSend();
+    await user.type(textarea, '{enter}');
+    expect(await screen.findByText('Assistant response')).toBeInTheDocument();
+  });
+
+  it('moves the chat draft to the created session key when message send fails after session creation', async () => {
+    const user = userEvent.setup();
+    const sendRequest = createDeferred<never>();
+    mocks.sendChatSessionMessage.mockReturnValue(sendRequest.promise);
+    const textarea = renderPage();
+
+    await user.type(textarea, 'Draft after session{enter}');
+    await waitFor(() => {
+      expect(mocks.sendChatSessionMessage).toHaveBeenCalledWith('session-1', {
+        content: 'Draft after session',
+      });
+    });
+
+    await act(async () => {
+      sendRequest.reject(new TypeError('Failed to fetch'));
+      await sendRequest.promise.catch(() => undefined);
+      await Promise.resolve();
+    });
+
+    expect(await screen.findByText('UNKNOWN_ERROR')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(getStoredChatDraftValue('session-1')).toBe('Draft after session');
+    });
+    expect(getStoredChatDraftValue(null)).toBeUndefined();
+    expect(textarea).toHaveValue('Draft after session');
+
+    mockSuccessfulChatSend();
+    await user.type(textarea, '{enter}');
+    expect(await screen.findByText('Assistant response')).toBeInTheDocument();
+  });
+
+  it('does not restore a chat draft when the message reached backend but simulation detail loading fails', async () => {
+    const user = userEvent.setup();
+    mocks.sendChatSessionMessage.mockResolvedValue({
+      userMessage: {
+        messageId: 'user-message-1',
+        role: 'user',
+        content: 'Backend accepted request',
+        createdAt: '2026-05-15T00:00:00.000Z',
+      },
+      assistantMessage: { content: 'Assistant accepted the request' },
+      simulationDraft: {
+        simulationId: 'sim-1',
+        status: 'draft',
+      },
+    });
+    mocks.getSimulation.mockRejectedValue(new Error('simulation detail failed'));
+    const textarea = renderPage();
+
+    await user.type(textarea, 'Backend accepted request{enter}');
+
+    await waitFor(() => {
+      expect(mocks.sendChatSessionMessage).toHaveBeenCalledWith('session-1', {
+        content: 'Backend accepted request',
+      });
+    });
+    await waitFor(() => {
+      expect(mocks.getSimulation).toHaveBeenCalledWith('sim-1');
+    });
+    await waitFor(() => {
+      expect(usePfmDraftStore.getState().chatInputs).toEqual({});
+    });
+    expect(textarea).toHaveValue('');
+  });
+
+  it('does not persist oversized recent simulation file content in the draft store', () => {
+    const oversizedContent = 'x'.repeat(PFM_RECENT_FILE_CONTENT_STORE_SAFE_MAX_LENGTH + 1);
+
+    usePfmDraftStore.getState().setRecentSimulationFile({
+      simulationId: 'sim-1',
+      fileId: 'AA_PFM_input.TXT',
+      name: 'AA_PFM_input.TXT',
+      source: 'generated-input',
+      content: oversizedContent,
+      metadata: {
+        simulationStatus: 'ready',
+      },
+    });
+
+    const recentSimulationFile = usePfmDraftStore.getState().recentSimulationFile;
+    expect(recentSimulationFile?.content).toBeNull();
+    expect(recentSimulationFile?.contentPersisted).toBe(false);
+    expect(recentSimulationFile?.contentLength).toBe(oversizedContent.length);
+
+    const persistedStore = JSON.parse(sessionStorage.getItem('pfm-draft-store-v1') ?? '{}');
+    expect(persistedStore.state.recentSimulationFile.content).toBeNull();
+    expect(JSON.stringify(persistedStore)).not.toContain(oversizedContent.slice(0, 100));
   });
 
   it('clears a failed request notice when the next chat request succeeds', async () => {
@@ -561,6 +756,53 @@ describe('Simulation2Page chat input', () => {
     await waitFor(() => {
       expect(mocks.getSimulation).toHaveBeenCalledWith('sim-1');
     });
+  });
+
+  it('restores a persisted parameter draft into edit mode and clears it after save succeeds', async () => {
+    const user = userEvent.setup();
+    mockReadyParameterSession();
+    mockUpdatedParameterSession();
+    usePfmDraftStore.getState().setParameterDraft(
+      'sim-1',
+      createEditableParameterDraft(),
+      { customNumber: '99' },
+    );
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+
+    const saveButton = await screen.findByRole('button', { name: /파라미터 저장/ });
+    await waitFor(() => {
+      expect(saveButton).toBeEnabled();
+    });
+    expect(screen.getByTitle('편집 취소')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('99')).toBeInTheDocument();
+
+    await user.click(saveButton);
+
+    await waitFor(() => {
+      expect(mocks.updateSimulation).toHaveBeenCalledWith('sim-1', expect.any(Object));
+    });
+    expect(usePfmDraftStore.getState().getParameterDraft('sim-1')).toBeNull();
+  });
+
+  it('clears a restored parameter draft when parameter editing is cancelled', async () => {
+    const user = userEvent.setup();
+    mockReadyParameterSession();
+    usePfmDraftStore.getState().setParameterDraft(
+      'sim-1',
+      createEditableParameterDraft(),
+      { customNumber: '99' },
+    );
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+
+    const cancelEditButton = await screen.findByTitle('편집 취소');
+    await user.click(cancelEditButton);
+
+    await waitFor(() => {
+      expect(usePfmDraftStore.getState().getParameterDraft('sim-1')).toBeNull();
+    });
+    expect(screen.getByTitle('파라미터 편집')).toBeInTheDocument();
   });
 
   it('restores active jobs with cache-only list query and opens job monitor websocket', async () => {

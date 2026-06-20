@@ -5,6 +5,10 @@ import { useRouter } from 'next/navigation';
 import { Loader2, Play, RefreshCw } from 'lucide-react';
 import { BugReportButton } from '@/components/simulation/BugReportButton';
 import { JobResultListCard } from '@/components/simulation/JobResultListCard';
+import {
+  getPfmChatDraftKey,
+  usePfmDraftStore,
+} from '@/components/simulation/usePfmDraftStore';
 import { Button } from '@/components/ui/button';
 import { ChatContextPanel } from '@/components/simulation/workbench/ChatContextPanel';
 import { ChatWorkbenchView } from '@/components/simulation/workbench/ChatWorkbenchView';
@@ -326,7 +330,18 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
   const [simulationListRefreshKey, setSimulationListRefreshKey] = useState(0);
   // 잡/결과 리스트는 잡 폴링 진행 중 주기적으로 갱신.
   const [jobResultRefreshKey, setJobResultRefreshKey] = useState(0);
-  const [input, setInput] = useState('');
+  const [workflow, setWorkflow] = useState<WorkflowState>(INITIAL_WORKFLOW);
+  const chatDraftKey = getPfmChatDraftKey(workflow.chatSessionId);
+  const input = usePfmDraftStore(state => state.chatInputs[chatDraftKey]?.value ?? '');
+  const setChatInputDraft = usePfmDraftStore(state => state.setChatInput);
+  const clearChatInputDraft = usePfmDraftStore(state => state.clearChatInput);
+  const setParameterDraft = usePfmDraftStore(state => state.setParameterDraft);
+  const getParameterDraft = usePfmDraftStore(state => state.getParameterDraft);
+  const clearParameterDraft = usePfmDraftStore(state => state.clearParameterDraft);
+  const recentSimulationFile = usePfmDraftStore(state => state.recentSimulationFile);
+  const setRecentSimulationFile = usePfmDraftStore(state => state.setRecentSimulationFile);
+  const clearRecentSimulationFile = usePfmDraftStore(state => state.clearRecentSimulationFile);
+  const cleanupExpiredDrafts = usePfmDraftStore(state => state.cleanupExpiredDrafts);
   const [isLoading, setIsLoading] = useState(false);
   const [isAwaitingAssistantResponse, setIsAwaitingAssistantResponse] = useState(false);
   const [pendingAction, setPendingAction] = useState<BackendAction | null>(null);
@@ -358,7 +373,9 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
   const [selectedResultSummary, setSelectedResultSummary] = useState<ResultSummary | null>(null);
   const [selectedResultField, setSelectedResultField] = useState<string | null>(null);
 
-  const [workflow, setWorkflow] = useState<WorkflowState>(INITIAL_WORKFLOW);
+  const setInput = useCallback((value: string) => {
+    setChatInputDraft(workflow.chatSessionId, value);
+  }, [setChatInputDraft, workflow.chatSessionId]);
   const isBackendActionPending = pendingAction !== null;
   const workflowErrorCategory = useMemo(
     () => workflow.errorDetails ? normalizeApiError(workflow.errorDetails).category : null,
@@ -482,6 +499,10 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
     setIsLoading,
     checkVisualizationAvailability,
   });
+
+  useEffect(() => {
+    cleanupExpiredDrafts();
+  }, [cleanupExpiredDrafts]);
 
   // ---------- Restore session from URL ----------
   useEffect(() => {
@@ -669,8 +690,9 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
     // 채팅 입력이 비활성화로 잠기는 race 가 있었다.
     // resetSessionState 자체는 idempotent 라 추가 호출이 부작용 없음.
     resetSessionState();
+    clearChatInputDraft(null);
     router.replace('/simulation2');
-  }, [router, resetSessionState]);
+  }, [clearChatInputDraft, router, resetSessionState]);
 
   const handleDeletedSession = useCallback((session: ChatSessionSummary) => {
     if (session.sessionId !== workflow.chatSessionId) return;
@@ -688,8 +710,20 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
     setPendingAction(null);
     setIsEditing(false);
     setEditableParams(null);
+    clearChatInputDraft(session.sessionId);
+    clearParameterDraft(session.linkedSimulationId ?? workflow.simulationId);
+    clearRecentSimulationFile(session.linkedSimulationId ?? workflow.simulationId);
     router.replace('/simulation2');
-  }, [cleanupActiveResources, resetVisualizationViewState, router, workflow.chatSessionId]);
+  }, [
+    cleanupActiveResources,
+    clearChatInputDraft,
+    clearParameterDraft,
+    clearRecentSimulationFile,
+    resetVisualizationViewState,
+    router,
+    workflow.chatSessionId,
+    workflow.simulationId,
+  ]);
 
   const handleRenamedSession = useCallback((
     previous: ChatSessionSummary,
@@ -847,7 +881,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
           return acc;
         }, {});
 
-        setEditableParams({
+        const nextEditableParams: EditableSimulationParameters = {
           alloySystem: normalizeAlloySystem(workflow.alloySystem) || '',
           composition: normalizeComposition(workflow.composition) || { solutes: {}, solvent: '' },
           gridSize: toEditableGridSize(workflow.parameters.gridSize),
@@ -855,11 +889,67 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
           dimension: toEditableString(workflow.parameters.dimension, '2D'),
           simulationType: workflow.simulationType || '',
           extraParameters,
-        });
+        };
+        const persistedDraft = getParameterDraft(workflow.simulationId);
+        if (persistedDraft) {
+          setEditableParams(cloneEditableParams(persistedDraft.params));
+          setManualParameterInputs(persistedDraft.manualParameterInputs);
+          setIsGeneratedParametersCardOpen(true);
+          setIsEditing(true);
+          return;
+        }
+
+        setEditableParams(nextEditableParams);
         setManualParameterInputs({});
       }
     }
-  }, [workflow.simulationId, workflow.alloySystem, workflow.composition, workflow.parameters, workflow.simulationType, isEditing]);
+  }, [
+    getParameterDraft,
+    workflow.simulationId,
+    workflow.alloySystem,
+    workflow.composition,
+    workflow.parameters,
+    workflow.simulationType,
+    isEditing,
+  ]);
+
+  useEffect(() => {
+    if (!workflow.simulationId || !isEditing || !editableParams) return;
+
+    setParameterDraft(
+      workflow.simulationId,
+      cloneEditableParams(editableParams),
+      manualParameterInputs,
+    );
+  }, [
+    editableParams,
+    isEditing,
+    manualParameterInputs,
+    setParameterDraft,
+    workflow.simulationId,
+  ]);
+
+  useEffect(() => {
+    const simulationId = workflow.simulationId;
+    if (!simulationId || workflow.inputFileContent) return;
+    if (
+      recentSimulationFile?.simulationId !== simulationId
+      || recentSimulationFile.source !== 'generated-input'
+      || !recentSimulationFile.content
+    ) {
+      return;
+    }
+
+    setWorkflow(prev => (
+      prev.simulationId === simulationId && !prev.inputFileContent
+        ? { ...prev, inputFileContent: recentSimulationFile.content }
+        : prev
+    ));
+  }, [
+    recentSimulationFile,
+    workflow.inputFileContent,
+    workflow.simulationId,
+  ]);
 
   // ---------- Fetch input file preview ----------
   useEffect(() => {
@@ -874,6 +964,17 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
         const data = await getSimulationInputPreview(simulationId);
         if (!cancelled && data?.content) {
           setWorkflow(prev => ({ ...prev, inputFileContent: data.content }));
+          setRecentSimulationFile({
+            simulationId,
+            fileId: 'AA_PFM_input.TXT',
+            name: 'AA_PFM_input.TXT',
+            source: 'generated-input',
+            content: data.content,
+            metadata: {
+              simulationStatus: workflow.simulationStatus,
+              isExecutable: workflow.isExecutable,
+            },
+          });
         }
       } catch {
         // input preview not available yet, ignore
@@ -881,7 +982,13 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
     };
     fetchPreview();
     return () => { cancelled = true; };
-  }, [workflow.simulationId, workflow.simulationStatus, workflow.isExecutable, workflow.inputFileContent]);
+  }, [
+    setRecentSimulationFile,
+    workflow.simulationId,
+    workflow.simulationStatus,
+    workflow.isExecutable,
+    workflow.inputFileContent,
+  ]);
 
   // ---------- Helper: append assistant message (deduplicated) ----------
   const appendAssistantMessage = useCallback((content: unknown, id?: string) => {
@@ -1107,6 +1214,9 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
   const sendMessage = async (messageContent?: string) => {
     const content = messageContent || input.trim();
     if (!content || isLoading) return;
+    const initialChatSessionId = workflow.chatSessionId;
+    let activeChatSessionId = workflow.chatSessionId;
+    let hasMessageReachedBackend = false;
 
     lastAssistantNoteRef.current = null;
     setMessages(prev => [...prev, { role: 'user', content, timestamp: new Date() }]);
@@ -1141,6 +1251,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
         const sessionData = await createChatSession({ title });
 
         sessionId = sessionData.sessionId;
+        activeChatSessionId = sessionData.sessionId;
         setCurrentChatSession(sessionData);
         setWorkflow(prev => ({ ...prev, chatSessionId: sessionId }));
         setSessionListRefreshKey(k => k + 1);
@@ -1156,6 +1267,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
       }));
 
       const msgData = await sendChatSessionMessage(sessionId, { content });
+      hasMessageReachedBackend = true;
       setIsAwaitingAssistantResponse(false);
 
       // Show assistant response
@@ -1167,6 +1279,8 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
       const simulationDraft = msgData.simulationDraft;
       if (simulationDraft) {
         const simId = simulationDraft.simulationId;
+        clearParameterDraft(simId);
+        clearRecentSimulationFile(simId);
         setWorkflow(prev => ({
           ...prev,
           simulationId: simId,
@@ -1205,10 +1319,18 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
         setIsEditing(false);
       }
 
+      clearChatInputDraft(initialChatSessionId);
+      clearChatInputDraft(activeChatSessionId);
       setIsLoading(false);
     } catch (err: unknown) {
       const normalized = normalizeApiError(err);
       const errorMsg = normalized.message || '요청 처리 중 오류가 발생했습니다.';
+      if (hasMessageReachedBackend) {
+        clearChatInputDraft(initialChatSessionId);
+        clearChatInputDraft(activeChatSessionId);
+      } else {
+        setChatInputDraft(activeChatSessionId, content);
+      }
       setError(errorMsg);
       setIsAwaitingAssistantResponse(false);
       setWorkflow(prev => ({
@@ -1266,6 +1388,8 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
       const simDetail = await updateSimulation(simulationId, patchBody);
 
       const patchWarnings = extractWarnings(simDetail);
+      clearParameterDraft(simulationId);
+      clearRecentSimulationFile(simulationId);
 
       setWorkflow(prev => ({
         ...prev,
@@ -1308,7 +1432,12 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
       }
       setIsLoading(false);
     }
-  }, [ensureManualSimulation, appendAssistantMessage]);
+  }, [
+    appendAssistantMessage,
+    clearParameterDraft,
+    clearRecentSimulationFile,
+    ensureManualSimulation,
+  ]);
 
   const startSimulation = useCallback(async () => {
     const hasOnlyValidationReview = hasLlmValidationField(workflow.missingFields)
@@ -1324,9 +1453,16 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
   }, [isLoading, submitJob, workflow.isExecutable, workflow.missingFields, workflow.simulationId]);
 
   const toggleParameterEditing = useCallback(() => {
-    setIsEditing(prev => !prev);
+    setIsEditing((prev) => {
+      if (prev) {
+        clearParameterDraft(workflow.simulationId);
+        setManualParameterInputs({});
+      }
+
+      return !prev;
+    });
     setIsGeneratedParametersCardOpen(true);
-  }, []);
+  }, [clearParameterDraft, workflow.simulationId]);
 
   const updateEditableParams = useCallback((
     updater: (params: EditableSimulationParameters) => EditableSimulationParameters,
@@ -1579,7 +1715,24 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
 
   const handleInputFileContentSave = useCallback((content: string) => {
     setWorkflow(prev => ({ ...prev, inputFileContent: content }));
-  }, []);
+    if (!workflow.simulationId) return;
+
+    setRecentSimulationFile({
+      simulationId: workflow.simulationId,
+      fileId: 'AA_PFM_input.TXT',
+      name: 'AA_PFM_input.TXT',
+      source: 'generated-input',
+      content,
+      metadata: {
+        editedLocally: true,
+        simulationStatus: workflow.simulationStatus,
+      },
+    });
+  }, [
+    setRecentSimulationFile,
+    workflow.simulationId,
+    workflow.simulationStatus,
+  ]);
 
   const refreshWorkbench = useCallback(() => {
     setSessionListRefreshKey(key => key + 1);

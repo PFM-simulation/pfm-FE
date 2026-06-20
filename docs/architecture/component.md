@@ -11,6 +11,13 @@
 - `VtkResultViewer` renders Color Map as the first `Analysis / Tools` tab instead of a separate right-panel tool section.
 - Color map state and VTK lookup table application remain owned by `VtkResultViewer`; only the presentation grouping changed.
 
+## 2026-06-20 PFM Draft Store
+- `components/simulation/usePfmDraftStore.ts` is the only Zustand store introduced for the user PFM workbench.
+- The store owns recoverable UX draft state only: unsent chat input, editable parameter drafts, raw extra parameter input text, and the most recent text-based simulation file bundle.
+- `Simulation2Page` keeps backend workflow state as the page source of truth and uses the store only to hydrate or persist drafts around the existing workflow.
+- `ResultExplorerPanel` may write the currently viewed text excerpt bundle to the store, but it must not store downloaded binary blobs or direct VTK timestep content.
+- Drafts are persisted to `sessionStorage`, not `localStorage`, and are cleared on successful send/save, explicit edit cancel, session delete, TTL expiry, or schema version mismatch.
+
 프로젝트 단위를 어떻게 분리하고 재사용하는지 기록한다.
 
 ## 분리 기준

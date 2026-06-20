@@ -8,6 +8,14 @@
 | visualization pane field state | `Simulation2Page` local state | Field changes from the selected pane toolbar or right context panel | No | Each split pane can keep its own selected result field. The right field control updates only the currently selected pane. |
 | visualization split size state | `ResultWorkspace` local state | User drag or keyboard adjustment on split handles | No | 2-way split stores a column percentage. 4-way split stores column and row percentages. Values are clamped to keep panes usable. |
 
+## 2026-06-20 PFM Draft Session Store
+| State | Owner | Source of Truth | Persisted | Notes |
+| --- | --- | --- | --- | --- |
+| chat input draft | `components/simulation/usePfmDraftStore.ts` | User text in the active `/simulation2` chat input | `sessionStorage` via Zustand persist | Stored by chat session id, with a temporary new-session key before a backend session exists. Cleared once the message reaches the backend or when the user starts a new blank session. If a later simulation detail/availability step fails after send success, the already-sent message is not restored as a draft. |
+| editable parameter draft | `components/simulation/usePfmDraftStore.ts` + `Simulation2Page` | User edits in `ParameterPanel` before backend save | `sessionStorage` via Zustand persist | Stored by simulation id and restored into edit mode after reload. Cleared on parameter save success, parameter edit cancel, session delete, or TTL expiry. |
+| manual extra parameter input draft | `components/simulation/usePfmDraftStore.ts` + `Simulation2Page` | Raw text for extra parameter fields while editing | `sessionStorage` via Zustand persist | Kept beside `EditableSimulationParameters` so text entry can survive reload without forcing lossy number/string array reformatting. |
+| recent simulation file bundle | `components/simulation/usePfmDraftStore.ts` | Most recently viewed generated input file or Result Explorer text excerpt | `sessionStorage` via Zustand persist | Keeps only one small text bundle under a store-safe content limit. Oversized content stores only metadata and content length. Generated input content can hydrate `workflow.inputFileContent`; result excerpts are retained for user continuity. VTK XML content, binary downloads, auth tokens, and backend source-of-truth state are excluded. |
+
 중요한 상태 모델과 상태 전이를 이 문서에 기록한다.
 
 ## 상태 종류

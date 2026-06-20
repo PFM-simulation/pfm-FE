@@ -1,5 +1,10 @@
 # 디렉토리 문서 - pfm-FE
 
+## 2026-06-20 PFM Draft Store Additions
+| Path | Type | Responsibility | Owner | Notes |
+| --- | --- | --- | --- | --- |
+| `components/simulation/usePfmDraftStore.ts` | file | Zustand persisted session store for recoverable `/simulation2` UX drafts | UI State Hook | Stores unsent chat input, editable parameter drafts, raw extra parameter input text, and one recent text-based simulation file bundle in `sessionStorage`. It does not own backend workflow state, query cache data, VTK timestep content, binary files, auth tokens, or secrets. |
+
 ## 2026-06-19 Visualization Split View Additions
 | Path | Type | Responsibility | Owner | Notes |
 | --- | --- | --- | --- | --- |
