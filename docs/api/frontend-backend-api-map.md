@@ -79,7 +79,7 @@ Phase 7에서 고정하는 주요 회귀:
 - Result Explorer는 Task 표의 job 행에 result 존재 여부를 함께 표시하고, result detail은 선택 시 조회한다. User Result Explorer는 field catalog와 field file/download API를 호출하지 않는다.
 - visualization 표시는 사용자 명시 액션에서만 수행하며, `/simulation2`는 backend visualization session을 생성하지 않는다.
 - visualization field는 Result Explorer의 selected field를 우선하고, 실제 result field 후보에 포함될 때만 사용한다. 없으면 `phase` 또는 첫 field fallback을 적용한다.
-- VTK timestep metadata polling은 viewer가 열려 있을 때만 수행하고, content cache는 현재 timestep 기준 ±5 sliding window만 유지한다.
+- VTK timestep metadata polling은 viewer가 열려 있을 때만 수행하고, content cache는 현재 timestep 기준 ±5 sliding window만 유지한다. 현재 timestep content가 cache에 없으면 해당 1개를 먼저 요청해 렌더링 가능 상태로 만든 뒤 주변 buffer timestep content를 후속 요청한다.
 - 10초 주기 VTK metadata polling은 silent background refresh로 처리하며 viewer loading overlay를 켜지 않는다. 최초 로드와 사용자의 수동 metadata refresh는 pending UI를 표시할 수 있다.
 - slider drag는 debounced commit으로 처리해 중간 timestep마다 content API를 호출하지 않는다.
 - timestep 직접 입력은 0부터 마지막 timestep 사이의 정수만 commit하고, 기존 direct VTK content helper와 sliding-window cache 정책을 그대로 사용한다.
