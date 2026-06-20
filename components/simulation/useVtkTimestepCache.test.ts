@@ -69,6 +69,7 @@ describe('useVtkTimestepCache', () => {
       size_bytes: 11,
       piece_files: [],
       total_piece_files: 0,
+      physical_time: null,
     });
   });
 

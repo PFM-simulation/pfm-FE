@@ -101,11 +101,8 @@ function parseDataArrayNumbers(element: Element): ParsedScalarArray {
     throw new Error(`지원하지 않는 VTK DataArray format입니다: ${format}`);
   }
 
-  const values = (element.textContent || '')
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean)
-    .map(Number);
+  const text = (element.textContent || '').trim();
+  const values = text === '' ? [] : text.split(/\s+/).map(Number);
 
   if (values.some(value => !Number.isFinite(value))) {
     throw new Error('VTK DataArray에 숫자가 아닌 값이 포함되어 있습니다.');
@@ -592,20 +589,23 @@ export function buildRectilinearPointCloud(
                 zIndex + piece.gridOffset[2],
               );
               bounds = updateBounds(bounds, x, y, z);
-              piece.scalarArrays.forEach(array => {
+              for (let arrayIndex = 0; arrayIndex < piece.scalarArrays.length; arrayIndex += 1) {
+                const array = piece.scalarArrays[arrayIndex];
                 const scalar = array.values[scalarIndex] ?? Number.NaN;
-                if (!scalarSamples.has(array.name)) {
-                  scalarSamples.set(array.name, []);
+                let samples = scalarSamples.get(array.name);
+                if (!samples) {
+                  samples = [];
+                  scalarSamples.set(array.name, samples);
                   scalarRanges.set(array.name, null);
                 }
-                scalarSamples.get(array.name)?.push(scalar);
+                samples.push(scalar);
                 if (Number.isFinite(scalar)) {
                   scalarRanges.set(
                     array.name,
                     updateRange(scalarRanges.get(array.name) ?? null, scalar),
                   );
                 }
-              });
+              }
             }
             scalarIndex += 1;
             visited += 1;
@@ -629,20 +629,23 @@ export function buildRectilinearPointCloud(
               zIndex + piece.gridOffset[2],
             );
             bounds = updateBounds(bounds, x, y, z);
-            piece.scalarArrays.forEach(array => {
+            for (let arrayIndex = 0; arrayIndex < piece.scalarArrays.length; arrayIndex += 1) {
+              const array = piece.scalarArrays[arrayIndex];
               const scalar = array.values[scalarIndex] ?? Number.NaN;
-              if (!scalarSamples.has(array.name)) {
-                scalarSamples.set(array.name, []);
+              let samples = scalarSamples.get(array.name);
+              if (!samples) {
+                samples = [];
+                scalarSamples.set(array.name, samples);
                 scalarRanges.set(array.name, null);
               }
-              scalarSamples.get(array.name)?.push(scalar);
+              samples.push(scalar);
               if (Number.isFinite(scalar)) {
                 scalarRanges.set(
                   array.name,
                   updateRange(scalarRanges.get(array.name) ?? null, scalar),
                 );
               }
-            });
+            }
           }
           scalarIndex += 1;
           visited += 1;

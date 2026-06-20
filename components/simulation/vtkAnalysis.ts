@@ -88,6 +88,29 @@ export interface VtkMassCheckResult {
   rows: VtkMassCheckRow[];
 }
 
+function createSummaryStatistics(
+  count: number,
+  invalidCount: number,
+  min: number,
+  max: number,
+  sum: number,
+  mean: number,
+  varianceSum: number,
+): VtkSummaryStatistics {
+  const resolvedMean = count > 0 ? mean : null;
+  const variance = count > 0 ? Math.max(0, varianceSum / count) : null;
+
+  return {
+    count,
+    invalidCount,
+    min: count > 0 ? min : null,
+    max: count > 0 ? max : null,
+    mean: resolvedMean,
+    standardDeviation: variance === null ? null : Math.sqrt(variance),
+    sum,
+  };
+}
+
 export interface VtkPointerProjection {
   world: [number, number, number];
   normalizedX: number;
@@ -275,7 +298,8 @@ export function summarizeValues(values: ArrayLike<number>): VtkSummaryStatistics
   let min = Number.POSITIVE_INFINITY;
   let max = Number.NEGATIVE_INFINITY;
   let sum = 0;
-  const finiteValues: number[] = [];
+  let mean = 0;
+  let varianceSum = 0;
 
   for (let index = 0; index < values.length; index += 1) {
     const value = values[index];
@@ -285,25 +309,14 @@ export function summarizeValues(values: ArrayLike<number>): VtkSummaryStatistics
     }
     count += 1;
     sum += value;
-    min = Math.min(min, value);
-    max = Math.max(max, value);
-    finiteValues.push(value);
+    if (value < min) min = value;
+    if (value > max) max = value;
+    const delta = value - mean;
+    mean += delta / count;
+    varianceSum += delta * (value - mean);
   }
 
-  const mean = count > 0 ? sum / count : null;
-  const variance = mean === null
-    ? null
-    : finiteValues.reduce((acc, value) => acc + ((value - mean) ** 2), 0) / count;
-
-  return {
-    count,
-    invalidCount,
-    min: count > 0 ? min : null,
-    max: count > 0 ? max : null,
-    mean,
-    standardDeviation: variance === null ? null : Math.sqrt(variance),
-    sum,
-  };
+  return createSummaryStatistics(count, invalidCount, min, max, sum, mean, varianceSum);
 }
 
 export function computeHistogram(
@@ -359,13 +372,16 @@ export function getGridIndexBounds(
   let kMax = Number.NEGATIVE_INFINITY;
 
   for (let pointId = 0; pointId < model.pointCount; pointId += 1) {
-    const [i, j, k] = getPointGridIndex(model, pointId);
-    iMin = Math.min(iMin, i);
-    iMax = Math.max(iMax, i);
-    jMin = Math.min(jMin, j);
-    jMax = Math.max(jMax, j);
-    kMin = Math.min(kMin, k);
-    kMax = Math.max(kMax, k);
+    const offset = pointId * 3;
+    const i = model.gridIndices[offset] ?? 0;
+    const j = model.gridIndices[offset + 1] ?? 0;
+    const k = model.gridIndices[offset + 2] ?? 0;
+    if (i < iMin) iMin = i;
+    if (i > iMax) iMax = i;
+    if (j < jMin) jMin = j;
+    if (j > jMax) jMax = j;
+    if (k < kMin) kMin = k;
+    if (k > kMax) kMax = k;
   }
 
   return { iMin, iMax, jMin, jMax, kMin, kMax };
@@ -378,18 +394,39 @@ export function computeRoiStatistics(
 ): VtkSummaryStatistics | null {
   const scalarArray = getScalarArray(model, scalarName);
   if (!model || !scalarArray || !roi) return null;
-  const values: number[] = [];
+  let count = 0;
+  let invalidCount = 0;
+  let min = Number.POSITIVE_INFINITY;
+  let max = Number.NEGATIVE_INFINITY;
+  let sum = 0;
+  let mean = 0;
+  let varianceSum = 0;
+
   for (let pointId = 0; pointId < model.pointCount; pointId += 1) {
-    const [i, j, k] = getPointGridIndex(model, pointId);
+    const offset = pointId * 3;
+    const i = model.gridIndices[offset] ?? 0;
+    const j = model.gridIndices[offset + 1] ?? 0;
+    const k = model.gridIndices[offset + 2] ?? 0;
     if (
       i >= roi.iMin && i <= roi.iMax
       && j >= roi.jMin && j <= roi.jMax
       && k >= roi.kMin && k <= roi.kMax
     ) {
-      values.push(scalarArray.values[pointId] ?? Number.NaN);
+      const value = scalarArray.values[pointId] ?? Number.NaN;
+      if (typeof value !== 'number' || !Number.isFinite(value)) {
+        invalidCount += 1;
+        continue;
+      }
+      count += 1;
+      sum += value;
+      if (value < min) min = value;
+      if (value > max) max = value;
+      const delta = value - mean;
+      mean += delta / count;
+      varianceSum += delta * (value - mean);
     }
   }
-  return summarizeValues(values);
+  return createSummaryStatistics(count, invalidCount, min, max, sum, mean, varianceSum);
 }
 
 export function sampleLineProfile(
