@@ -37,10 +37,12 @@ Global defaults must not be changed as a side effect of a feature refactor. Any 
 |---|---|---|---|
 | Active job status/events | Live while job is active | Explicit retry only for transient network/5xx/timeout errors | Prefer job monitor WebSocket. Polling fallback calls `listJobEvents(jobId, { sync: true })` before `getJob(jobId, { sync: false })` so Lab status changes are synchronized before the cache-only detail read. Both requests use a per-request transport timeout so single-flight polling cannot remain blocked indefinitely. Consecutive `getJob` failures show an inline retry notice after 3 failures. |
 | Job/result lists | Refresh on job submit/cancel/terminal status and explicit list refresh | Explicit retry for retryable read errors | Query keys must include `simulationId` and the cache/sync policy. |
-| Result detail/catalog/files | Detail can load on selection; field catalog/files are user-triggered | Explicit retry for retryable read errors | Field file queries include field name and filters. If `timestep` is present, do not send range filters. |
-| Visualization metadata | Refresh after create/update and while a viewer session is active | Explicit retry for retryable read errors | Visualization WebSocket/session lifecycle remains separate from job monitor lifecycle. |
+| Result detail/basic files | Detail can load on selection; basic file downloads are user-triggered | Explicit retry for retryable read errors | User Result Explorer does not expose field catalog or field file lookup/download. Field candidates come from result detail and direct VTK metadata/content APIs handle visualization loading. |
+| Direct VTK timestep metadata | Poll while VTK viewer is open | Explicit retry for retryable read errors | `listResultFieldTimesteps(resultId, fieldName)` is polled about every 10 seconds and skipped while the tab is hidden. Periodic polling is a silent background refresh and must not show the VTK loading overlay. It is the only periodic visualization request. |
+| Direct VTK timestep content | Sliding window around current timestep | Do not immediately loop retry failed content | `getResultFieldTimestepContent(..., { includePieces: true })` loads only uncached timesteps in the current `currentTimestep - 5` through `currentTimestep + 5` window. Window movement evicts outside entries. Slider drag commits are debounced so intermediate values do not all hit the backend. |
+| Legacy/backend visualization metadata | Admin/legacy metadata only | Explicit retry for retryable read errors | `/simulation2` default viewer does not create visualization sessions. Admin may inspect visualization metadata through API server helpers, but the browser must not open `viewerUrl`, create visualization WebSockets, or call Lab Server URLs directly. |
 
-PFM hook extraction must preserve stale response guards, `sync: false` job detail/list behavior, `sync: true` active event polling behavior, and existing fallback/cleanup semantics.
+PFM hook extraction must preserve stale response guards, `sync: false` job detail/list behavior, `sync: true` active event polling behavior, and direct VTK sliding-window cache semantics.
 
 Parameter saves that interrupt an active job must continue only after cancellation succeeds. Do not use fixed sleeps to bridge cancel/update sequencing; propagate cancellation failure and keep the existing workflow state visible.
 
@@ -77,7 +79,7 @@ When a hook is introduced, set policy at the hook boundary:
 | Hook family | Required policy fields |
 |---|---|
 | `useSimulationJobResults` | `queryKey`, `enabled`, `sync: false`, active job refetch interval, stale response protection. |
-| `useResultDetail` / `useResultFieldCatalog` / `useResultFieldFiles` | `queryKey`, `enabled`, field/filter key parts, explicit retry policy. |
+| `useResultDetail` | `queryKey`, `enabled`, selected result id, explicit retry policy. |
 | `useChatSessions` | search/page params in key, mutation-specific invalidation, action-specific pending state. |
 | Admin query hooks | `buildAdminQueryKeys` only, `enabled` by auth/tab/selection, exact invalidation after mutations. |
 

@@ -1,5 +1,33 @@
 # 흐름 문서 - pfm-FE
 
+## 2026-06-19 Visualization Split View Flow
+### VTK viewer split layout
+- Actor: authenticated PFM user
+- Entry point: `/simulation2` Visualization tab right context panel layout buttons
+- Preconditions: a direct VTK result viewer is open.
+- Steps:
+  1. The user chooses single, 2-way, or 4-way layout from `VisualizationContextPanel`.
+  2. `Simulation2Page` updates the split mode and clamps the selected pane index.
+  3. `ResultWorkspace` renders one, two, or four independent `VtkResultViewer` panes for the same result.
+  4. Clicking or focusing a pane selects it. The selected pane receives a thick green frame.
+  5. Only the selected pane renders the top viewer toolbar and mounts its VTK tools into the right context panel portal.
+  6. The right field selector updates the selected pane field only. Other panes keep their own field/timestep/camera state.
+  7. Dragging the split handle adjusts the local column or row ratio; keyboard arrows on the separator adjust the same ratio.
+- Validation: split percentages are clamped to usable bounds, and pane indexes are clamped when the split mode changes.
+- Error state: VTK metadata/content/render errors remain isolated to the affected `VtkResultViewer` pane.
+- Side effects: no new backend endpoint or visualization session is created; each visible pane uses the existing direct VTK result metadata/content helpers through its own cache.
+
+## 2026-06-19 Color Map Tool Tab Flow
+### Color Map as an analysis tool
+- Actor: authenticated PFM user
+- Entry point: `/simulation2` Visualization tab right context panel, `Analysis / Tools`
+- Preconditions: a direct VTK result viewer is open.
+- Steps:
+  1. The user opens the `Color Map` tab inside `Analysis / Tools`.
+  2. `VtkResultViewer` shows the existing color map template selector, custom stop editor, gradient preview, and legend inside that tab.
+  3. Changing a color map still updates only the selected viewer pane's VTK lookup table and local legend state.
+- Side effects: no backend endpoint or visualization session contract changes.
+
 주요 기능 흐름을 단계별로 기록한다.
 
 ## 흐름 템플릿
@@ -54,18 +82,43 @@
 - Related API: 없음
 - Related DB tables: 없음
 
+## Simulation2 워크벤치 탐색 흐름
+### 좌측 트리, 중앙 탭, 우측 컨텍스트 패널 전환
+- Actor: 인증된 PFM 사용자
+- Entry point: `/simulation2` 페이지 워크벤치
+- Preconditions: `/simulation2` 인증 확인이 끝나고 `Simulation2Page`가 마운트되어 있어야 한다.
+- Steps:
+  1. `SimulationTreeSidebar`는 chat session 목록과 simulation 목록을 읽어 `chat session -> linked simulation` 트리를 만든다.
+  2. chat session 목록은 backend `page`/`size` 응답을 사용하며, 좌측 패널 상단 이전/다음 버튼으로 모든 세션 페이지를 탐색한다.
+  3. 현재 선택된 simulation에 대해서만 `useSimulationJobResults`가 `listSimulationJobs(simulationId, { sync: false })`와 `listSimulationResults(simulationId)`를 호출한다. 사용자가 다른 simulation job 패널을 펼치면 해당 simulation을 선택해 실제 job 목록을 로드한다. 로드된 job 배열이 많으면 트리 내부 job page로 나눠 표시한다.
+  4. 사용자가 session row를 선택하면 `Simulation2Page`가 기존 session restore 흐름으로 `/simulation2?session={sessionId}`를 연다.
+  5. 사용자가 simulation row를 선택하면 기존 `getSimulation` detail 확인 뒤 연결된 `chatSessionId`로 이동한다.
+  6. 중앙 탭은 `chat`, `visualization`, `resultExplorer` 세 개만 사용한다.
+  7. result row 선택은 `selectedResultSummary`만 갱신하고 중앙 탭을 `resultExplorer`로 전환한다.
+  8. 사용자가 시각화 열기를 명시하면 direct VTK viewer state를 열고 중앙 탭을 `visualization`으로 전환한다.
+  9. 우측 context panel은 active tab에 맞는 요약과 intent button을 표시한다. Visualization 탭에서는 `VtkResultViewer`가 소유한 color map, scalar range, probe/profile/stats/time/export 도구가 우측 panel host로 portal 렌더링된다.
+  10. 좌측 트리, 중앙 탭 영역, 우측 context panel은 VTK.js viewer를 더 넓게 보여줄 수 있는 같은 workbench 높이 안에 고정되고 각 패널 내부 스크롤로 긴 내용을 탐색한다. 데스크톱 layout에서는 좌측/우측 패널 경계 handle을 drag하거나 키보드로 조작해 각 패널 폭을 UI-local state로 조절할 수 있고, 하단 전체 높이 handle을 drag하면 좌측/중앙/우측 패널의 공통 세로 높이가 함께 늘거나 줄어든다.
+- Validation: 좌측 트리는 없는 linked simulation이나 job 목록을 안전하게 빈 상태로 표시한다. 전체 simulation별 job 반복 조회는 하지 않는다. active job이 현재 job page 밖에 있으면 해당 job page로 자동 이동한다.
+- Empty state: session이 없으면 좌측 트리에 빈 상태를 표시하고, result가 선택되지 않으면 Result Explorer 탭은 빈 상태를 표시한다.
+- Error state: session/simulation/job-result 목록 조회 오류는 좌측 트리 영역에 표시한다. 기능별 backend 오류는 기존 `ApiErrorNotice` 경계를 유지한다.
+- Permission behavior: session/simulation/job/result 접근 권한은 backend API가 검증한다.
+- Retry or recovery: toolbar 새로고침은 session, simulation, job/result refresh key를 증가시키고 현재 simulation의 visualization availability를 다시 확인한다.
+- Side effects: 워크벤치 탭, panel collapse, panel scroll 상태는 UI-local 상태이며 API contract, workflow persistence, direct VTK cache 정책을 바꾸지 않는다.
+- Related API: `GET /api/v1/chat-sessions`, `GET /api/v1/simulations`, `GET /api/v1/simulations/{simulationId}/jobs?sync=false`, `GET /api/v1/simulations/{simulationId}/results`
+- Related DB tables: backend 관리 테이블(`chat_sessions`, `simulations`, `simulation_jobs`, `simulation_results`)
+
 ## Simulation2 세션 이름 변경 흐름
 ### 세션 목록에서 채팅 세션 rename
 - Actor: 인증된 PFM 사용자
-- Entry point: `/simulation2` 페이지의 `내 세션` 목록
+- Entry point: `/simulation2` 페이지의 좌측 `Workspace` 트리 또는 채팅 탭 header
 - Preconditions: 사용자가 세션 목록을 조회할 수 있고, 대상 세션에 접근 권한이 있어야 한다.
 - Steps:
-  1. 사용자가 세션 row의 이름 변경 버튼을 누른다.
-  2. `SessionListCard`가 row 안에서 compact title input과 저장/취소 버튼을 표시한다.
+  1. 사용자가 세션 row 또는 채팅 header의 이름 변경 버튼을 누른다.
+  2. `SimulationTreeSidebar`는 row 안에서, `ChatPanel`은 header 안에서 compact title input과 저장/취소 버튼을 표시한다.
   3. 사용자가 저장하면 UI가 title을 `trim()`하고 빈 문자열 또는 200자 초과를 먼저 차단한다.
   4. 유효한 title이면 `updateChatSession()` helper를 통해 `PATCH /api/v1/chat-sessions/{sessionId}`를 호출한다.
-  5. 성공 응답을 받은 뒤 현재 검색어와 page 조건을 유지해 세션 목록을 다시 조회한다.
-  6. rename된 세션이 현재 열린 세션이면 `Simulation2Page`가 현재 workflow의 `simulationTitle`을 갱신하고 simulation/session 목록 refresh key를 증가시킨다.
+  5. 성공 응답을 받은 뒤 좌측 트리는 현재 검색어와 page 조건을 유지해 세션 목록을 다시 조회한다.
+  6. rename된 세션이 현재 열린 세션이면 `Simulation2Page`가 현재 chat session summary와 workflow의 `simulationTitle`을 갱신하고 simulation/session 목록 refresh key를 증가시킨다.
 - Validation: title은 1~200자 계약을 따른다. UI는 최소 검증만 수행하고 최종 판단은 backend 422 응답에 맡긴다.
 - Empty state: 검색 조건에서 rename된 title이 벗어나면 목록 reload 후 해당 row가 사라질 수 있다.
 - Error state: rename 실패 시 edit mode와 입력값을 유지하고 row-level error를 표시한다.
@@ -74,6 +127,26 @@
 - Side effects: backend는 세션 제목 변경 시 연결된 시뮬레이션 제목도 같은 값으로 갱신할 수 있다. 프론트는 별도 simulation detail 검증 호출 없이 목록 refresh로 서버 상태를 다시 읽는다.
 - Related API: `PATCH /api/v1/chat-sessions/{sessionId}`, `GET /api/v1/chat-sessions`, `GET /api/v1/simulations`
 - Related DB tables: backend 관리 테이블(`chat_sessions`, `simulations`)
+
+## Simulation2 세션 삭제 흐름
+### 세션 목록에서 채팅 세션 delete
+- Actor: 인증된 PFM 사용자
+- Entry point: `/simulation2` 페이지의 좌측 `Workspace` 트리 또는 채팅 탭 header
+- Preconditions: 사용자가 세션 목록을 조회할 수 있고, 대상 세션에 접근 권한이 있어야 한다.
+- Steps:
+  1. 사용자가 세션 row 또는 채팅 header의 삭제 버튼을 누른다.
+  2. UI는 `SessionDeleteDialog`로 세션, 채팅 기록, 연결된 시뮬레이션, job, result가 삭제될 수 있음을 확인한다.
+  3. 사용자가 삭제를 확정하면 UI가 `deleteChatSession()` helper를 통해 `DELETE /api/v1/chat-sessions/{sessionId}`를 호출한다.
+  4. 좌측 트리 삭제는 성공 응답 후 현재 검색어와 page 조건을 유지해 세션 목록을 다시 조회하고, 채팅 header 삭제는 현재 세션 초기화 흐름으로 진입한다. 두 경로 모두 simulation/job/result 목록 refresh를 트리거한다.
+  5. 삭제된 세션이 현재 열린 세션이면 `Simulation2Page`가 workflow, 선택 result/field, visualization state를 초기화하고 `/simulation2`로 이동한다.
+- Validation: 삭제 전 별도 프론트 도메인 검증은 하지 않는다. 대상 세션 접근 권한과 종속 리소스 삭제 가능 여부는 backend가 검증한다.
+- Empty state: 삭제 후 현재 page가 비면 이전 page로 보정할 수 있으며, 남은 세션이 없으면 좌측 트리는 빈 상태를 표시한다.
+- Error state: 삭제 실패 시 세션 목록 영역의 error boundary에 backend error message를 표시하고 현재 세션/workflow 상태는 유지한다.
+- Permission behavior: 인증과 세션 접근 권한은 backend API가 검증한다.
+- Retry or recovery: 사용자는 삭제 실패 후 다시 삭제를 시도하거나 목록을 새로고침할 수 있다.
+- Side effects: backend는 세션에 종속된 채팅 기록, 시뮬레이션, job/event, result, visualization local record와 Lab 결과 파일 삭제를 수행할 수 있다. 프론트는 성공 후 목록을 다시 읽고 현재 세션이 삭제된 경우 로컬 workflow를 초기화한다.
+- Related API: `DELETE /api/v1/chat-sessions/{sessionId}`, `GET /api/v1/chat-sessions`, `GET /api/v1/simulations`, `GET /api/v1/simulations/{simulationId}/jobs?sync=false`, `GET /api/v1/simulations/{simulationId}/results`
+- Related DB tables: backend 관리 테이블(`chat_sessions`, `chat_messages`, `simulations`, `simulation_jobs`, `simulation_job_events`, `simulation_results`, `visualizations`)
 
 ## Simulation2 LLM 메시지 흐름
 ### 채팅 메시지 전송과 LLM 초안 생성
@@ -88,6 +161,7 @@
 - Validation: 빈 메시지는 UI에서 먼저 차단하고, 최종 body 검증은 backend 422 응답에 맡긴다.
 - Empty state: assistant 응답이 없으면 기존 workflow 상태를 유지하고 안내 메시지를 표시한다.
 - Error state: timeout, 409 LLM 처리 중, 422 validation, upstream failure는 기존 `ApiErrorNotice` 또는 채팅 오류 메시지로 표시한다.
+- UI behavior: `/simulation2` 워크벤치 채팅 탭은 하단 입력 영역을 고정하고, 누적 메시지와 workflow notice가 표시되는 message timeline 영역만 내부 스크롤한다. 채팅 영역 자체 높이는 내부 handle이 아니라 워크벤치 하단 전체 높이 handle이 좌측/중앙/우측 패널과 함께 조절한다.
 - Permission behavior: 세션 접근 권한과 인증은 backend API가 검증한다.
 - Retry or recovery: 사용자는 timeout 또는 일시 오류 후 같은 메시지를 다시 전송할 수 있다. 같은 세션의 이전 LLM 처리가 진행 중이면 backend 409 응답을 따른다.
 - Side effects: backend는 사용자 메시지를 저장하고 LLM proxy를 호출하며, 가능한 경우 시뮬레이션 초안을 생성 또는 갱신한다.
@@ -110,38 +184,55 @@
   8. `completed` 또는 `cancelled`에서 result가 아직 없으면 partial/result 지연 가능성을 고려해 제한된 횟수로 availability를 다시 확인한다.
 - Validation: `submitted`, `pending`, `running` job만 취소 요청을 허용한다. `completed`, `failed`, `cancelled`는 terminal로 보고 취소 버튼을 노출하지 않는다.
 - Empty state: job이 없으면 `JobResultListCard`는 “아직 실행 작업이 없습니다.”를 표시한다.
-- Error state: cancel 실패 시 local workflow를 `cancelled`로 바꾸지 않고 `workflow.errorDetails`를 `ApiErrorNotice`로 표시하며 monitoring은 유지한다. submit `VALIDATION_ERROR`는 failed가 아니라 draft/editing context로 돌아가고 invalid field/details를 파라미터 패널에 표시한다. WS `1013` 또는 browser error는 polling fallback으로 복구한다.
+- Error state: cancel 실패 시 local workflow를 `cancelled`로 바꾸지 않고 `workflow.errorDetails`를 `ApiErrorNotice`로 표시하며 monitoring은 유지한다. 이후 cancel, submit, 채팅 재시도, direct VTK viewer action이 성공하면 이전 `workflow.errorDetails`를 지워 과거 실패 안내를 유지하지 않는다. submit `VALIDATION_ERROR`는 failed가 아니라 draft/editing context로 돌아가고 invalid field/details를 파라미터 패널에 표시한다. WS `1013` 또는 browser error는 polling fallback으로 복구한다.
 - Permission behavior: job submit/detail/events/cancel 권한은 backend가 검증한다. WS 인증은 browser header 제약 때문에 access token query를 사용하며 URL 전체를 log/toast에 노출하지 않는다.
 - Retry or recovery: WS `1008` close는 access token refresh 후 제한 횟수 재연결을 시도하고, 실패하면 polling fallback으로 전환한다. 사용자 수동 새로고침은 현재 사용자 화면에서는 cache-only refresh로 유지한다.
-- Side effects: job 상태 전이에 따라 simulation/job/result 목록 refresh key가 증가한다. visualization WS와 job monitor WS는 별도 ref와 lifecycle로 관리된다.
+- Side effects: job 상태 전이에 따라 simulation/job/result 목록 refresh key가 증가한다. job monitor WS lifecycle은 direct VTK viewer cache lifecycle과 분리된다.
 - Related API: `POST /api/v1/simulations/{simulationId}/jobs`, `GET /api/v1/simulations/{simulationId}/jobs?sync=false`, `GET /api/v1/jobs/{jobId}?sync=false`, `GET /api/v1/jobs/{jobId}/events?sync=true`, `POST /api/v1/jobs/{jobId}/cancel`, `WS /api/v1/jobs/{jobId}/monitor/ws?accessToken=...&sync=false`, `GET /api/v1/simulations/{simulationId}/results`
 - Related DB tables: backend 관리 테이블(`simulation_jobs`, `job_events`, `simulation_results`)
 
 ## Simulation2 Result / Visualization 흐름
-### 결과 선택과 명시적 시각화 생성
+### 결과 선택과 VTK.js 직접 시각화
 - Actor: 인증된 PFM 사용자
-- Entry point: `/simulation2` 페이지의 Result 탭 result row, `시각화 열기` 버튼
+- Entry point: `/simulation2` 페이지의 Result Explorer 탭 Task 표, `시각화 열기` 버튼
 - Preconditions: 현재 workflow에 simulation id가 있고, backend가 result 목록을 반환할 수 있어야 한다.
 - Steps:
-  1. `JobResultListCard`는 `listSimulationResults(simulationId)`로 result 목록을 조회한다. result 목록 API에는 `sync` 같은 명세 외 query를 붙이지 않는다.
-  2. 사용자가 result row를 클릭하면 `Simulation2Page`의 selected result state만 갱신하고, main area의 `ResultExplorerPanel`이 `getResult(resultId)`로 상세, 기본 파일, 로그/BASIC excerpt, field 후보를 불러온다.
-  3. row 선택만으로 `POST /api/v1/results/{resultId}/visualizations`를 호출하지 않는다.
-  4. `ResultExplorerPanel`의 field catalog는 사용자가 `필드 카탈로그`를 누르기 전 자동 호출하지 않는다. field 선택과 파일 조회는 `listResultFields`, `listResultFieldFiles`, `downloadResultFile` helper를 통해 수행한다.
-  5. 사용자가 별도 `시각화 열기` 액션을 누르면 `getResult(resultId)`로 lightweight detail과 field 후보를 다시 확인한다.
-  6. 사용자가 Result Explorer에서 field를 골랐고 그 field가 실제 후보에 있으면 우선 사용한다. 없으면 `phase`가 실제 field 후보에 있을 때만 `phase`를 사용하고, 아니면 첫 field를 사용한다. field 후보가 없으면 visualization 생성 요청을 보내지 않는다.
-  7. field가 결정되면 `createVisualization(resultId, { field, colormap: 'coolwarm', viewAngle: 'xz' })`를 호출한다.
-  8. 생성 직후 `getVisualization(visualizationId)`를 1회 호출해 `fieldsAvailable`, `currentTimestep`, `totalTimesteps`를 동기화한다.
-  9. 생성된 visualization은 `getVisualization(visualizationId)` 주기 동기화와 backend proxy WebSocket URL helper로 관리한다.
-  10. 기본 viewer control은 `updateVisualization(visualizationId, body)`로 field, colormap, timestep, camera 단위 사용자 액션만 전송한다.
-  11. PNG screenshot은 `downloadVisualizationScreenshot(visualizationId, { format: 'png' })` binary helper를 통해 다운로드한다.
-- Validation: failed result는 선택할 수 있지만 visualization action은 비활성화한다. `updateVisualization`은 빈 body를 API로 보내지 않는다.
-- Empty state: result가 없으면 result list는 “아직 결과가 없습니다.”를 표시하고 `시각화 열기`는 비활성 상태로 남는다.
-- Error state: result detail/field/file/download 오류는 Result Explorer의 해당 영역에 `ApiErrorNotice`로 표시한다. 파일 다운로드 실패는 panel 전체 실패로 전파하지 않는다. visualization field 후보가 없거나 생성에 실패하면 viewer 상태만 error로 표시하고 result 선택 상태는 유지한다. control/screenshot 실패는 viewer를 닫지 않고 control 영역의 `ApiErrorNotice`로 표시한다. visualization WS `1013`은 제한 재시도 후 “실시간 연결이 불안정하지만 viewer는 계속 사용할 수 있음” 안내를 남긴다.
-- Permission behavior: result/detail/visualization 권한 검증은 backend API가 수행한다.
-- Retry or recovery: visualization metadata sync 실패는 경고로 남기고 세션을 즉시 닫지 않는다. 사용자는 다시 `시각화 열기` 또는 `시각화 동기화`를 시도할 수 있다.
-- Side effects: 새 visualization 생성 전 기존 active visualization은 `deleteVisualization` helper로 닫는다. unload cleanup은 keepalive helper를 사용한다.
-- Related API: `GET /api/v1/simulations/{simulationId}/results`, `GET /api/v1/results/{resultId}`, `GET /api/v1/results/{resultId}/fields`, `GET /api/v1/results/{resultId}/fields/{fieldName}/files`, `GET /api/v1/results/{resultId}/files/{fileId}/download`, `POST /api/v1/results/{resultId}/visualizations`, `GET /api/v1/visualizations/{visualizationId}`, `PATCH /api/v1/visualizations/{visualizationId}`, `DELETE /api/v1/visualizations/{visualizationId}`, `GET /api/v1/visualizations/{visualizationId}/screenshot`, `WS /api/v1/visualizations/{visualizationId}/ws?accessToken=...`
-- Related DB tables: backend 관리 테이블(`simulation_results`, `visualization_sessions`)
+  1. `JobResultListCard`는 `listSimulationJobs(simulationId, { sync: false })`와 `listSimulationResults(simulationId)`를 조회한다. result 목록 API에는 `sync` 같은 명세 외 query를 붙이지 않는다.
+  2. `JobResultListCard`는 실행 작업을 기준으로 Task 표 행을 만들고, 같은 `jobId`를 가진 result가 있으면 해당 행의 Result 컬럼에 연결한다. Job 상태와 Result 상태는 별도 badge로 표시하며, result가 없으면 Result 상태를 Job 상태로 대체하지 않고 `결과 없음`으로 표시한다.
+  3. 사용자가 Task 표의 result 셀을 클릭하면 `Simulation2Page`의 selected result state만 갱신하고, main area의 `ResultExplorerPanel`이 `getResult(resultId)`로 상세, 기본 파일, 로그/BASIC excerpt, field 후보를 불러온다.
+  4. row 선택만으로 visualization session 생성 API 또는 VTK content API를 호출하지 않는다.
+  5. `ResultExplorerPanel`은 field catalog 조회와 field file 조회/다운로드 UI를 제공하지 않는다. 기본 result file 다운로드만 `downloadResultFile` helper로 수행한다.
+  6. 사용자가 별도 `시각화 열기` 액션을 누르면 `getResult(resultId)`로 lightweight detail과 field 후보를 다시 확인한다.
+  7. 사용자가 Result Explorer에서 detail 응답에 포함된 field 후보를 골랐고 그 field가 실제 후보에 있으면 우선 사용한다. 없으면 `phase`가 실제 field 후보에 있을 때만 `phase`를 사용하고, 아니면 첫 field를 사용한다. field 후보가 없으면 visualization 생성 요청을 보내지 않는다.
+  8. field가 결정되면 `Simulation2Page`는 backend visualization session을 만들지 않고 `ResultWorkspace`에 `resultId`, `fieldName`, `fieldsAvailable`만 전달한다.
+  9. `VtkResultViewer`가 열리면 `useVtkTimestepCache`가 `listResultFieldTimesteps(resultId, fieldName)`로 총 timestep metadata를 조회하고, viewer가 열려 있는 동안 약 10초 간격으로 같은 API를 polling한다.
+     - 10초 주기 metadata polling은 silent background refresh로 처리하며 현재 렌더링된 scene 위에 VTK loading overlay를 표시하지 않는다. 최초 viewer 로드와 사용자의 수동 metadata refresh는 pending UI를 표시할 수 있다.
+  10. 사용자가 field를 변경하면 `useVtkTimestepCache`는 metadata/content cache를 새 field 기준으로 초기화하되, 새 field metadata에 기존 current timestep이 있으면 같은 timestep을 유지한다. 없으면 새 field의 첫 timestep으로 보정한다.
+  11. 현재 timestep이 정해지면 `useVtkTimestepCache`가 현재 timestep 기준 `-5..+5` 범위의 실제 timestep만 cache window로 계산한다.
+  12. cache window에 새로 들어온 timestep만 `getResultFieldTimestepContent(resultId, fieldName, timestep, { includePieces: true })`로 가져온다. window 밖 timestep cache는 버린다.
+  13. timeline slider drag는 draft 값만 바꾸고 약 450ms debounce 또는 slider commit 이후에만 현재 timestep을 확정한다. 사용자는 0부터 마지막 timestep 사이의 정수를 직접 입력해 Enter 또는 적용 버튼으로 이동할 수 있으며, 입력값은 기존 timestep commit 경계에서 metadata 목록 중 가장 가까운 timestep으로 보정된다. 따라서 drag 중 모든 중간 timestep에 대해 content API를 호출하지 않고, 직접 입력도 기존 current timestep 기준 ±5 cache window 정책을 유지한다.
+  14. 선택된 timestep content 로드가 실패하면 `VtkResultViewer`는 실패 timestep을 유지하지 않고 이동 전 timestep으로 되돌린 뒤 destructive toast로 실패를 안내한다. 이 content 실패는 viewer 내부의 빨간 fallback/error panel로 표시하지 않는다.
+  15. API 서버가 반환한 PVTR root XML과 VTR piece XML은 브라우저에서 `DOMParser`로 해석하고, VTK.js `PolyData` points와 가능한 surface quad cells로 변환해 `vtkMapper`/`vtkActor`/`vtkGenericRenderWindow`로 렌더링한다. timestep content 응답에 `physical_time`이 있으면 이를 현재 timestep의 실제 물리 시간으로 view model에 우선 보관하고, 없으면 VTK FieldData 또는 TimeValue 계열 메타데이터를 fallback으로 사용한다. 둘 다 없으면 timestep index를 시간으로 추정하지 않는다.
+  16. 사용자가 render mode를 바꾸면 `VtkResultViewer`는 VTK actor representation을 `points`, `surface`, `wireframe` 중 하나로 전환한다. Surface topology가 없는 데이터는 points mode로 보정한다. 사용자가 viewer background color를 바꾸면 VTK renderer background만 갱신하고 API 서버 content/cache는 다시 요청하지 않는다.
+  17. `/simulation2` 워크벤치에서 color map, scalar range, probe/profile/stats/time/export 도구 UI는 `VisualizationContextPanel`의 host로 portal 렌더링된다. 각 도구의 도움말 버튼은 정적 사용법 dialog를 열며, `VtkResultViewer`는 계산 상태와 handler를 계속 소유하되 중앙 viewer 안에는 field/range/analysis 도구를 중복 표시하지 않는다.
+  18. 사용자가 워크벤치 하단 전체 높이 handle을 drag하면 `PfmWorkbenchLayout`이 좌측/중앙/우측 패널의 공통 높이를 UI-local 상태로 조절한다. `VtkResultViewer`는 별도 내부 높이 handle을 두지 않고 중앙 viewer container의 남은 높이를 채우며, ResizeObserver를 통해 VTK render window를 resize한다.
+  19. 사용자가 color map template을 선택하거나 사용자 팔레트에서 색상 stop을 추가/삭제/조정하면 `VtkResultViewer`가 VTK.js `ColorTransferFunction` lookup table을 갱신하고, 현재 적용 scalar range 기준으로 색상별 수치 표를 다시 계산한다. 사용자 지정 팔레트에서는 각 stop 행에 사용자가 지정한 의미 이름, 낮은 값/중간 값/높은 값 같은 위치 의미, 적용 scalar 값, gradient 위치 marker를 함께 표시한다. 이 동작은 브라우저 렌더링 상태만 변경하며 backend API를 추가 호출하지 않는다.
+  20. 사용자가 scalar range mode를 바꾸면 `VtkResultViewer`는 현재 timestep range, cached timestep range, manual range 중 하나를 lookup table과 legend 기준으로 적용한다. Cached Global은 이미 `useVtkTimestepCache`가 받아 둔 ±5 window content만 사용하고 전체 timestep을 새로 호출하지 않는다.
+  21. 초기 camera, Top View, Reset Camera는 2D PFM grid가 `x,1,z` 평면이라는 전제를 사용해 y축 방향에서 x,z 평면을 바라보도록 맞춘다. Fit to Screen은 현재 visible bounds 기준으로 camera를 맞추되, Lock 2D View가 켜져 있으면 x-z top view 기준 fit을 유지한다. Lock 2D View가 켜져 있을 때 일반 viewer interaction은 확대/축소와 이동 상태를 유지하고, 회전은 y축 시선 방향을 유지하는 x-z 평면 내 회전으로만 제한한다.
+  22. `VtkResultViewer`는 VTK camera position/focal point/view-up에서 X/Y/Z 축의 현재 화면 방향을 계산해 VTK canvas 좌측 상단에 작은 3D 축 overlay를 표시한다. 이 overlay는 카메라 reset/fit/2D lock/interactor 조작 뒤 브라우저 animation frame에서 갱신되며 backend API나 timestep cache를 호출하지 않는다.
+  23. 사용자가 VTK canvas 영역을 클릭하면 `VtkResultViewer`는 x-z top view 투영 좌표를 계산한 뒤 현재 point view model에서 nearest point를 찾는다. 내부 계산은 point id를 사용하지만 화면에는 x/y/z 좌표, i/j/k grid 좌표, 선택 scalar와 가능한 scalar 배열 값을 표시한다. 이 probe는 VTK.js picker나 backend 호출 없이 현재 렌더링 model에서 계산한다.
+  24. Line Profile Mode에서는 첫 번째 클릭을 start coordinate, 두 번째 클릭을 end coordinate로 표시하고, 내부적으로는 두 지점의 point id를 사용해 nearest point 방식으로 현재 scalar profile을 샘플링한다. 두 좌표가 모두 선택되면 `VtkResultViewer`는 별도 VTK line actor로 뷰어 안에 선분을 표시하고 사용자가 고른 line 색상과 solid/dashed/dotted 스타일을 적용한다. 각 샘플은 hover 가능한 line graph와 x/y 값 표로 표시하며 x는 시작점부터의 거리, y는 현재 scalar 값이다. 그래프에 마우스를 올리면 가장 가까운 샘플의 x/y 값과 실제 값을 읽은 nearest point id, x/y/z 좌표를 tooltip으로 표시한다. 복잡한 보간이나 서버 계산은 수행하지 않는다.
+  25. Histogram, ROI Statistics는 현재 timestep의 현재 scalar array에서 계산한다. Histogram은 hover 가능한 bar graph와 x/y 값 표로 표시하며 x는 scalar 값 구간, y는 해당 구간의 point 개수다. 그래프에 마우스를 올리면 가장 가까운 bin의 scalar 구간과 point 개수를 tooltip으로 표시한다. ROI는 drag box 대신 grid index range 입력을 사용하며, NaN/Infinity는 invalid count로 분리한다.
+  26. Phase Fraction과 Mass Check는 현재 선택 field의 cached timestep model만 사용한다. Time-series 값은 hover 가능한 line graph와 x/y 값 표로 표시하며 x는 cached timestep, y는 각각 phase fraction 평균값 또는 point-average scalar 평균값이다. 그래프에 마우스를 올리면 가장 가까운 cached timestep의 x/y 값을 tooltip으로 표시한다. Phase 후보가 없거나 0~1 범위로 판단되지 않으면 안내 메시지를 표시하고, Mass Check는 point-average 기준임을 명시한다.
+  27. PNG 저장은 브라우저 VTK render window의 `captureImages('image/png', { resetCamera: false })`로 처리한다. 연구자가 임의로 조작한 카메라 각도, zoom, color map, scalar range가 현재 화면에 보이는 그대로 저장되며 backend visualization control/screenshot API를 호출하지 않는다. VTK capture가 실패하면 현재 canvas `toDataURL` fallback을 사용한다. Scalar data, point probe, line profile, ROI statistics, histogram, cached phase fraction, cached mass check CSV export도 브라우저에서 생성한다.
+- Validation: failed result는 선택할 수 있지만 visualization action은 비활성화한다. VTK content는 API 서버 result endpoint에서만 읽으며 브라우저가 Lab Server 또는 Lab Gateway URL을 직접 호출하지 않는다.
+- Empty state: Task가 없으면 Task 표는 빈 상태를 표시한다. result가 없는 Task는 Result 컬럼에 `결과 없음`을 표시하고, 실패한 작업은 시뮬레이션 실패로 산출물이 없음을 안내한다. 선택된 result가 없으면 `ResultExplorerPanel`은 오류가 아니라 열람할 Result가 없다는 빈 안내를 표시한다.
+- Error state: result detail 또는 기본 파일 다운로드 오류는 Result Explorer의 해당 영역에 `ApiErrorNotice`로 표시한다. timestep metadata 오류와 VTK render/parsing 오류는 viewer 안에 표시하지만, 선택 timestep content 오류는 이동 전 timestep으로 복구한 뒤 toast로 안내한다. 지원하지 않는 VTK XML `DataArray format` 또는 파싱 오류는 viewer render error로 표시하고 Lab fallback을 호출하지 않는다. 분석 기능은 필요한 scalar/grid 정보가 없으면 해당 패널에서 fallback 안내를 표시한다.
+- Permission behavior: result/detail/timestep/content 권한 검증은 backend API가 수행한다.
+- Retry or recovery: metadata polling은 hidden tab에서 멈추고 visible 복귀 시 다시 조회한다. 선택 timestep content 실패는 즉시 무한 재시도하지 않고 이동 전 timestep으로 되돌린다. 사용자는 field 변경, window 재진입, metadata refresh 후 다시 시도할 수 있다.
+- Side effects: direct VTK viewer는 backend visualization session을 생성하지 않으므로 unload cleanup용 DELETE/keepalive 요청이 없다. result/job/session 목록 refresh key는 기존 workflow 전이에 따라 유지된다.
+- Related API: `GET /api/v1/simulations/{simulationId}/jobs?sync=false`, `GET /api/v1/simulations/{simulationId}/results`, `GET /api/v1/results/{resultId}`, `GET /api/v1/results/{resultId}/files/{fileId}/download`, `GET /api/v1/results/{resultId}/fields/{fieldName}/timesteps`, `GET /api/v1/results/{resultId}/fields/{fieldName}/timesteps/{timestep}/content?includePieces=true`
+- Related DB tables: backend 관리 테이블(`simulation_results`). VTK XML content는 API 서버가 권한 검증 후 내부 upstream에서 읽어 프론트에 전달한다.
 
 ## Phase 7 회귀 검증 흐름
 ### API helper와 UI 경계 검증

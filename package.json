@@ -88,6 +88,7 @@
     "gsap": "^3.13.0",
     "input-otp": "^1.2.4",
     "katex": "^0.16.47",
+    "lodash.merge": "^4.6.2",
     "lucide-react": "^0.462.0",
     "matter-js": "^0.20.0",
     "motion": "^12.23.25",

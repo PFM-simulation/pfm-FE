@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { ScrollAnimation } from './ScrollAnimation';
 import { supabase } from '@/lib/supabaseClient';
-import merge from 'lodash/merge';
+import merge from 'lodash.merge';
 import { ImageCarousel } from './ImageCarousel';
 import { useLanguage } from '@/components/LanguageProvider';
 import { ExternalLink } from 'lucide-react';

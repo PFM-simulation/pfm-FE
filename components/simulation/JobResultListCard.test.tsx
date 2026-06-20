@@ -85,6 +85,7 @@ describe('JobResultListCard', () => {
     const resultButton = await screen.findByTitle('결과 상세 선택');
     const visualizationButton = await screen.findByTitle('결과 시각화 열기');
 
+    expect((await screen.findAllByText('Task')).length).toBeGreaterThan(0);
     expect(cancelButton).toBeEnabled();
     expect(resultButton).toBeEnabled();
     expect(visualizationButton).toBeEnabled();
@@ -208,6 +209,26 @@ describe('JobResultListCard', () => {
     expect(onOpenResultVisualization).not.toHaveBeenCalled();
   });
 
+  it('marks a failed job without a result as no result instead of copying the job status', async () => {
+    vi.mocked(listSimulationJobs).mockResolvedValue({
+      items: [{ ...activeJob, status: 'failed' }],
+    });
+    vi.mocked(listSimulationResults).mockResolvedValue({ items: [] });
+
+    render(
+      <JobResultListCard
+        simulationId="sim-123"
+        onSelectResult={vi.fn()}
+        onOpenResultVisualization={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByText('결과 없음')).toBeInTheDocument();
+    expect(screen.getByText('시뮬레이션 실패로 산출물이 없습니다.')).toBeInTheDocument();
+    expect(screen.queryByTitle('결과 상세 선택')).not.toBeInTheDocument();
+    expect(screen.getByTitle('연결된 결과가 없습니다')).toBeDisabled();
+  });
+
   it('ignores stale job/result responses after simulation selection changes', async () => {
     const oldJobs = createDeferred<{ items: JobSummary[] }>();
     const oldResults = createDeferred<{ items: ResultSummary[] }>();
@@ -215,8 +236,8 @@ describe('JobResultListCard', () => {
     const newResults = createDeferred<{ items: ResultSummary[] }>();
     const oldJob = { ...activeJob, jobId: 'job-old-1234' };
     const newJob = { ...activeJob, jobId: 'job-new-5678' };
-    const oldResult = { ...completedResult, resultId: 'result-old-1234' };
-    const newResult = { ...completedResult, resultId: 'result-new-5678' };
+    const oldResult = { ...completedResult, jobId: oldJob.jobId, resultId: 'result-old-1234' };
+    const newResult = { ...completedResult, jobId: newJob.jobId, resultId: 'result-new-5678' };
 
     vi.mocked(listSimulationJobs)
       .mockReturnValueOnce(oldJobs.promise)

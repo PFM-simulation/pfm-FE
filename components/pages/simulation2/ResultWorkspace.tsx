@@ -1,26 +1,28 @@
 'use client';
 
-import React from 'react';
-import { Eye, Loader2, Maximize2, Minimize2, RotateCcw, StopCircle } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Eye, Loader2, StopCircle } from 'lucide-react';
 
-import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { ResultExplorerPanel } from '@/components/simulation/ResultExplorerPanel';
+import { VtkResultViewer } from '@/components/simulation/VtkResultViewer';
 import {
-  VisualizationControlBar,
-  type VisualizationControlAction,
-} from '@/components/simulation/VisualizationControlBar';
-import { AdvancedTramePanel } from '@/components/simulation/trame/AdvancedTramePanel';
+  clampSplitPercent,
+  clampVisualizationPaneIndex,
+  getVisualizationPaneLabels,
+  type VisualizationSplitMode,
+} from '@/components/simulation/visualizationSplitLayout';
 import type { ResultSummary } from '@/lib/api/results';
+import { cn } from '@/lib/utils';
 
-type VisualizationCameraAction = Exclude<
-  VisualizationControlAction,
-  'field' | 'colormap' | 'timestep' | 'screenshot'
->;
+const SPLIT_HANDLE_SIZE_PX = 10;
 
 interface ResultWorkspaceProps {
+  mode?: 'all' | 'explorer' | 'viewer';
+  className?: string;
+  preferExternalVisualizationTools?: boolean;
+  visualizationToolsPortalElement?: HTMLElement | null;
   selectedResultSummary: ResultSummary | null;
   actionsDisabled: boolean;
   selectedResultField: string | null;
@@ -28,34 +30,17 @@ interface ResultWorkspaceProps {
   onSelectedResultFieldChange: (field: string | null) => void;
   onOpenResultVisualization: (result: ResultSummary, preferredField?: string | null) => void;
   showVisualization: boolean;
+  visualizationResultId: string | null;
   canStopJob: boolean;
   isStopJobDisabled: boolean;
   stopJobButtonTitle: string;
   isCancelJobPending: boolean;
   onStopWorkflow: () => void | Promise<unknown>;
-  hasResult: boolean;
-  isBackendActionPending: boolean;
-  isResyncVisualizationPending: boolean;
-  onResyncVisualization: () => void | Promise<void>;
-  trameFullscreen: boolean;
-  onTrameFullscreenChange: (open: boolean) => void;
-  viewerUrl: string | null;
-  trameSessionId: string | null;
   fieldsAvailable: string[];
-  visualizationControlField: string | null;
-  visualizationControlColormap: string;
-  currentTimestep: number | null;
-  totalTimesteps: number | null;
-  isVisualizationControlDisabled: boolean;
-  visualizationControlPending: VisualizationControlAction | null;
-  visualizationControlError: string | null;
-  visualizationActionError: unknown | null;
-  visualizationConnectionError: unknown | null;
-  onVisualizationFieldChange: (field: string) => void;
-  onVisualizationColormapChange: (colormap: string) => void;
-  onVisualizationTimestepCommit: (timestep: number) => void;
-  onVisualizationCameraAction: (action: VisualizationCameraAction) => void;
-  onVisualizationScreenshotDownload: () => void | Promise<void>;
+  visualizationSplitMode?: VisualizationSplitMode;
+  visualizationPaneFields?: Array<string | null>;
+  selectedVisualizationPane?: number;
+  onSelectedVisualizationPaneChange?: (paneIndex: number) => void;
 }
 
 function ResultWorkspaceHeader({
@@ -64,12 +49,6 @@ function ResultWorkspaceHeader({
   stopJobButtonTitle,
   isCancelJobPending,
   onStopWorkflow,
-  hasResult,
-  isBackendActionPending,
-  isResyncVisualizationPending,
-  onResyncVisualization,
-  fullscreen,
-  onFullscreenChange,
 }: Pick<
   ResultWorkspaceProps,
   | 'canStopJob'
@@ -77,23 +56,14 @@ function ResultWorkspaceHeader({
   | 'stopJobButtonTitle'
   | 'isCancelJobPending'
   | 'onStopWorkflow'
-  | 'hasResult'
-  | 'isBackendActionPending'
-  | 'isResyncVisualizationPending'
-  | 'onResyncVisualization'
-> & {
-  fullscreen: boolean;
-  onFullscreenChange: (open: boolean) => void;
-}) {
-  const Title = fullscreen ? DialogTitle : CardTitle;
-
+>) {
   return (
-    <div className="flex items-center justify-between gap-2 border-b px-4 py-3 max-sm:flex-col max-sm:items-start max-md:px-3 max-md:py-2">
-      <Title className="flex min-w-0 items-center gap-2 text-sm max-md:text-xs">
+    <div className="flex items-center justify-between gap-2 border-b px-3 py-1.5 max-sm:flex-col max-sm:items-start max-md:px-2 max-md:py-1">
+      <CardTitle className="flex min-w-0 items-center gap-2 text-sm max-md:text-xs">
         <Eye className="h-4 w-4 text-primary max-md:h-3 max-md:w-3" />
-        <span className="inline max-sm:hidden">PFM 시뮬레이션 결과 (ParaView Trame)</span>
+        <span className="inline max-sm:hidden">PFM 시뮬레이션 결과</span>
         <span className="hidden max-sm:inline">시뮬레이션 결과</span>
-      </Title>
+      </CardTitle>
       <div className="flex w-auto items-center gap-2 max-sm:w-full max-md:gap-1.5">
         {canStopJob && (
           <Button
@@ -112,42 +82,71 @@ function ResultWorkspaceHeader({
             <span className="text-xs max-md:text-[10px]">중단</span>
           </Button>
         )}
-        {hasResult && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-7 flex-shrink-0 px-2 max-md:h-8"
-            onClick={onResyncVisualization}
-            disabled={isBackendActionPending}
-            title={isBackendActionPending ? '요청 처리 중' : '시각화 동기화(현재 세션 종료 후 재생성)'}
-          >
-            {isResyncVisualizationPending ? (
-              <Loader2 className="mr-1 h-4 w-4 animate-spin max-md:h-3 max-md:w-3" />
-            ) : (
-              <RotateCcw className="mr-1 h-4 w-4 max-md:h-3 max-md:w-3" />
-            )}
-            <span className="text-xs max-md:text-[10px]">동기화</span>
-          </Button>
-        )}
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-7 w-7 flex-shrink-0 max-md:h-8 max-md:w-8"
-          onClick={() => onFullscreenChange(!fullscreen)}
-          title={fullscreen ? '전체화면 닫기' : '전체화면으로 보기'}
-        >
-          {fullscreen ? (
-            <Minimize2 className="h-4 w-4 max-md:h-3 max-md:w-3" />
-          ) : (
-            <Maximize2 className="h-4 w-4 max-md:h-3 max-md:w-3" />
-          )}
-        </Button>
       </div>
     </div>
   );
 }
 
+function ViewerBody({
+  resultId,
+  fieldName,
+  fieldsAvailable,
+  onFieldChange,
+  toolsPortalElement,
+  preferExternalTools = false,
+  showViewerChrome = true,
+  fillContainer = false,
+}: {
+  resultId: string | null;
+  fieldName: string | null;
+  fieldsAvailable: string[];
+  onFieldChange: (field: string | null) => void;
+  toolsPortalElement?: HTMLElement | null;
+  preferExternalTools?: boolean;
+  showViewerChrome?: boolean;
+  fillContainer?: boolean;
+}) {
+  if (!resultId || !fieldName) {
+    return (
+      <div className={cn(
+        'flex w-full items-center justify-center bg-muted/20 text-xs text-muted-foreground',
+        fillContainer ? 'h-full min-h-0' : 'h-[420px]',
+      )}>
+        시각화 가능한 필드를 선택하세요.
+      </div>
+    );
+  }
+
+  return (
+    <VtkResultViewer
+      resultId={resultId}
+      fieldName={fieldName}
+      fieldsAvailable={fieldsAvailable}
+      onFieldChange={onFieldChange}
+      preferExternalTools={preferExternalTools}
+      toolsPortalElement={toolsPortalElement}
+      showViewerChrome={showViewerChrome}
+      fillContainer={fillContainer}
+    />
+  );
+}
+
+function isHandledSplitKey(event: React.KeyboardEvent<HTMLButtonElement>) {
+  return [
+    'ArrowLeft',
+    'ArrowRight',
+    'ArrowUp',
+    'ArrowDown',
+    'Home',
+    'End',
+  ].includes(event.key);
+}
+
 export function ResultWorkspace({
+  mode = 'all',
+  className = '',
+  preferExternalVisualizationTools = false,
+  visualizationToolsPortalElement = null,
   selectedResultSummary,
   actionsDisabled,
   selectedResultField,
@@ -155,52 +154,278 @@ export function ResultWorkspace({
   onSelectedResultFieldChange,
   onOpenResultVisualization,
   showVisualization,
+  visualizationResultId,
   canStopJob,
   isStopJobDisabled,
   stopJobButtonTitle,
   isCancelJobPending,
   onStopWorkflow,
-  hasResult,
-  isBackendActionPending,
-  isResyncVisualizationPending,
-  onResyncVisualization,
-  trameFullscreen,
-  onTrameFullscreenChange,
-  viewerUrl,
-  trameSessionId,
   fieldsAvailable,
-  visualizationControlField,
-  visualizationControlColormap,
-  currentTimestep,
-  totalTimesteps,
-  isVisualizationControlDisabled,
-  visualizationControlPending,
-  visualizationControlError,
-  visualizationActionError,
-  visualizationConnectionError,
-  onVisualizationFieldChange,
-  onVisualizationColormapChange,
-  onVisualizationTimestepCommit,
-  onVisualizationCameraAction,
-  onVisualizationScreenshotDownload,
+  visualizationSplitMode = 'single',
+  visualizationPaneFields = [],
+  selectedVisualizationPane = 0,
+  onSelectedVisualizationPaneChange,
 }: ResultWorkspaceProps) {
+  const splitContainerRef = useRef<HTMLDivElement | null>(null);
+  const stopResizeRef = useRef<(() => void) | null>(null);
+  const [splitColumnPercent, setSplitColumnPercent] = useState(50);
+  const [splitRowPercent, setSplitRowPercent] = useState(50);
   const headerProps = {
     canStopJob,
     isStopJobDisabled,
     stopJobButtonTitle,
     isCancelJobPending,
     onStopWorkflow,
-    hasResult,
-    isBackendActionPending,
-    isResyncVisualizationPending,
-    onResyncVisualization,
   };
 
+  const shouldShowExplorer = mode !== 'viewer';
+  const shouldShowViewer = mode !== 'explorer';
+  const paneLabels = getVisualizationPaneLabels(visualizationSplitMode);
+  const selectedPaneIndex = clampVisualizationPaneIndex(
+    visualizationSplitMode,
+    selectedVisualizationPane,
+  );
+  const isSplitMode = visualizationSplitMode !== 'single';
+
+  useEffect(() => {
+    if (selectedPaneIndex !== selectedVisualizationPane) {
+      onSelectedVisualizationPaneChange?.(selectedPaneIndex);
+    }
+  }, [
+    onSelectedVisualizationPaneChange,
+    selectedPaneIndex,
+    selectedVisualizationPane,
+  ]);
+
+  const selectVisualizationPane = useCallback((paneIndex: number) => {
+    const nextPaneIndex = clampVisualizationPaneIndex(visualizationSplitMode, paneIndex);
+    onSelectedVisualizationPaneChange?.(nextPaneIndex);
+  }, [onSelectedVisualizationPaneChange, visualizationSplitMode]);
+
+  useEffect(() => () => {
+    stopResizeRef.current?.();
+  }, []);
+
+  const beginColumnResize = useCallback((event: React.PointerEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    const container = splitContainerRef.current;
+    if (!container) return;
+
+    stopResizeRef.current?.();
+    let isResizing = true;
+    const handleMove = (moveEvent: PointerEvent) => {
+      const rect = container.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const nextPercent = ((moveEvent.clientX - rect.left) / rect.width) * 100;
+      setSplitColumnPercent(clampSplitPercent(nextPercent));
+    };
+    const stopResize = () => {
+      if (!isResizing) return;
+      isResizing = false;
+      document.removeEventListener('pointermove', handleMove);
+      document.removeEventListener('pointerup', stopResize);
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+      if (stopResizeRef.current === stopResize) {
+        stopResizeRef.current = null;
+      }
+    };
+
+    stopResizeRef.current = stopResize;
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+    document.addEventListener('pointermove', handleMove);
+    document.addEventListener('pointerup', stopResize, { once: true });
+    handleMove(event.nativeEvent);
+  }, []);
+
+  const beginRowResize = useCallback((event: React.PointerEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    const container = splitContainerRef.current;
+    if (!container) return;
+
+    stopResizeRef.current?.();
+    let isResizing = true;
+    const handleMove = (moveEvent: PointerEvent) => {
+      const rect = container.getBoundingClientRect();
+      if (rect.height <= 0) return;
+      const nextPercent = ((moveEvent.clientY - rect.top) / rect.height) * 100;
+      setSplitRowPercent(clampSplitPercent(nextPercent));
+    };
+    const stopResize = () => {
+      if (!isResizing) return;
+      isResizing = false;
+      document.removeEventListener('pointermove', handleMove);
+      document.removeEventListener('pointerup', stopResize);
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+      if (stopResizeRef.current === stopResize) {
+        stopResizeRef.current = null;
+      }
+    };
+
+    stopResizeRef.current = stopResize;
+    document.body.style.cursor = 'row-resize';
+    document.body.style.userSelect = 'none';
+    document.addEventListener('pointermove', handleMove);
+    document.addEventListener('pointerup', stopResize, { once: true });
+    handleMove(event.nativeEvent);
+  }, []);
+
+  const handleColumnHandleKeyDown = useCallback((event: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (!isHandledSplitKey(event)) return;
+    event.preventDefault();
+    if (event.key === 'Home') {
+      setSplitColumnPercent(20);
+      return;
+    }
+    if (event.key === 'End') {
+      setSplitColumnPercent(80);
+      return;
+    }
+    const delta = event.key === 'ArrowLeft' ? -5 : event.key === 'ArrowRight' ? 5 : 0;
+    if (delta !== 0) {
+      setSplitColumnPercent(percent => clampSplitPercent(percent + delta));
+    }
+  }, []);
+
+  const handleRowHandleKeyDown = useCallback((event: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (!isHandledSplitKey(event)) return;
+    event.preventDefault();
+    if (event.key === 'Home') {
+      setSplitRowPercent(20);
+      return;
+    }
+    if (event.key === 'End') {
+      setSplitRowPercent(80);
+      return;
+    }
+    const delta = event.key === 'ArrowUp' ? -5 : event.key === 'ArrowDown' ? 5 : 0;
+    if (delta !== 0) {
+      setSplitRowPercent(percent => clampSplitPercent(percent + delta));
+    }
+  }, []);
+
+  const renderViewerPane = (paneIndex: number) => {
+    const paneLabel = paneLabels[paneIndex] ?? `Pane ${paneIndex + 1}`;
+    const isSelected = selectedPaneIndex === paneIndex;
+    const paneFieldName = visualizationPaneFields[paneIndex] ?? selectedResultField;
+
+    return (
+      <div
+        key={paneIndex}
+        role="group"
+        aria-label={`${paneLabel} 시각화`}
+        aria-current={isSelected ? 'true' : undefined}
+        className={cn(
+          'relative h-full min-h-0 overflow-hidden border border-transparent bg-background',
+          isSplitMode && isSelected && 'z-10 ring-4 ring-inset ring-emerald-500',
+        )}
+        onMouseDownCapture={() => selectVisualizationPane(paneIndex)}
+        onFocusCapture={() => selectVisualizationPane(paneIndex)}
+      >
+        <ViewerBody
+          resultId={visualizationResultId}
+          fieldName={paneFieldName}
+          fieldsAvailable={fieldsAvailable}
+          onFieldChange={field => {
+            selectVisualizationPane(paneIndex);
+            onSelectedResultFieldChange(field);
+          }}
+          preferExternalTools={isSelected ? preferExternalVisualizationTools : true}
+          toolsPortalElement={isSelected ? visualizationToolsPortalElement : null}
+          showViewerChrome={!isSplitMode || isSelected}
+          fillContainer={isSplitMode}
+        />
+      </div>
+    );
+  };
+
+  const splitHandleClass = 'relative z-20 rounded-none border-0 bg-slate-200/80 p-0 outline-none transition-colors hover:bg-emerald-400 focus-visible:bg-emerald-400 focus-visible:ring-2 focus-visible:ring-emerald-500';
+
+  const viewerContent = (() => {
+    if (visualizationSplitMode === 'single') {
+      return (
+        <div className="h-full min-h-0">
+          {renderViewerPane(0)}
+        </div>
+      );
+    }
+
+    if (visualizationSplitMode === 'split-2') {
+      return (
+        <div
+          ref={splitContainerRef}
+          className="grid h-full min-h-0 w-full overflow-hidden"
+          style={{
+            gridTemplateColumns: `${splitColumnPercent}% ${SPLIT_HANDLE_SIZE_PX}px minmax(0, 1fr)`,
+          }}
+        >
+          <div className="min-h-0 overflow-hidden">{renderViewerPane(0)}</div>
+          <button
+            type="button"
+            className={cn(splitHandleClass, 'cursor-col-resize')}
+            aria-label="2분할 너비 조절"
+            aria-orientation="vertical"
+            role="separator"
+            onPointerDown={beginColumnResize}
+            onKeyDown={handleColumnHandleKeyDown}
+          />
+          <div className="min-h-0 overflow-hidden">{renderViewerPane(1)}</div>
+        </div>
+      );
+    }
+
+    return (
+      <div
+        ref={splitContainerRef}
+        className="grid h-full min-h-0 w-full overflow-hidden"
+        style={{
+          gridTemplateColumns: `${splitColumnPercent}% ${SPLIT_HANDLE_SIZE_PX}px minmax(0, 1fr)`,
+          gridTemplateRows: `${splitRowPercent}% ${SPLIT_HANDLE_SIZE_PX}px minmax(0, 1fr)`,
+        }}
+      >
+        <div className="min-h-0 overflow-hidden" style={{ gridColumn: 1, gridRow: 1 }}>
+          {renderViewerPane(0)}
+        </div>
+        <button
+          type="button"
+          className={cn(splitHandleClass, 'cursor-col-resize')}
+          style={{ gridColumn: 2, gridRow: '1 / 4' }}
+          aria-label="4분할 좌우 너비 조절"
+          aria-orientation="vertical"
+          role="separator"
+          onPointerDown={beginColumnResize}
+          onKeyDown={handleColumnHandleKeyDown}
+        />
+        <div className="min-h-0 overflow-hidden" style={{ gridColumn: 3, gridRow: 1 }}>
+          {renderViewerPane(1)}
+        </div>
+        <button
+          type="button"
+          className={cn(splitHandleClass, 'cursor-row-resize')}
+          style={{ gridColumn: '1 / 4', gridRow: 2 }}
+          aria-label="4분할 상하 높이 조절"
+          aria-orientation="horizontal"
+          role="separator"
+          onPointerDown={beginRowResize}
+          onKeyDown={handleRowHandleKeyDown}
+        />
+        <div className="min-h-0 overflow-hidden" style={{ gridColumn: 1, gridRow: 3 }}>
+          {renderViewerPane(2)}
+        </div>
+        <div className="min-h-0 overflow-hidden" style={{ gridColumn: 3, gridRow: 3 }}>
+          {renderViewerPane(3)}
+        </div>
+      </div>
+    );
+  })();
+
   return (
-    <>
-      {selectedResultSummary && (
+    <div className={className}>
+      {shouldShowExplorer && (
         <ResultExplorerPanel
-          resultId={selectedResultSummary.resultId}
+          resultId={selectedResultSummary?.resultId ?? null}
           initialResult={selectedResultSummary}
           actionsDisabled={actionsDisabled}
           selectedField={selectedResultField}
@@ -210,99 +435,16 @@ export function ResultWorkspace({
         />
       )}
 
-      {showVisualization && (
-        <>
-          <Card>
-            <CardHeader className="p-0">
-              <ResultWorkspaceHeader
-                {...headerProps}
-                fullscreen={false}
-                onFullscreenChange={onTrameFullscreenChange}
-              />
-            </CardHeader>
-            <CardContent className="p-0">
-              <VisualizationControlBar
-                fieldsAvailable={fieldsAvailable}
-                selectedField={visualizationControlField}
-                selectedColormap={visualizationControlColormap}
-                currentTimestep={currentTimestep}
-                totalTimesteps={totalTimesteps}
-                disabled={isVisualizationControlDisabled}
-                pendingAction={visualizationControlPending}
-                error={visualizationControlError}
-                onFieldChange={onVisualizationFieldChange}
-                onColormapChange={onVisualizationColormapChange}
-                onTimestepCommit={onVisualizationTimestepCommit}
-                onCameraAction={onVisualizationCameraAction}
-                onScreenshotDownload={onVisualizationScreenshotDownload}
-              />
-              {(visualizationActionError != null || visualizationConnectionError != null) && (
-                <div className="border-t p-3">
-                  <ApiErrorNotice
-                    error={visualizationActionError || visualizationConnectionError}
-                    showDetails
-                    compact
-                  />
-                </div>
-              )}
-              {viewerUrl && !trameFullscreen ? (
-                <iframe
-                  src={viewerUrl}
-                  title="PFM 시뮬레이션 결과"
-                  className="h-[500px] w-full border-0 max-md:h-[400px] max-sm:h-[300px]"
-                  allow="autoplay; fullscreen"
-                  sandbox="allow-same-origin allow-scripts allow-popups allow-forms"
-                />
-              ) : trameFullscreen ? (
-                <div className="flex h-[500px] w-full items-center justify-center bg-muted/20 text-xs text-muted-foreground max-md:h-[400px] max-sm:h-[300px]">
-                  전체화면에서 시각화 표시 중
-                </div>
-              ) : (
-                <div className="flex h-[500px] w-full items-center justify-center bg-muted/20 max-md:h-[400px] max-sm:h-[300px]">
-                  <div className="text-center text-muted-foreground">
-                    <Loader2 className="mx-auto mb-2 h-8 w-8 animate-spin" />
-                    <p className="text-xs">시각화 준비 중...</p>
-                  </div>
-                </div>
-              )}
-              <div className="border-t p-4">
-                <AdvancedTramePanel
-                  sessionId={trameSessionId}
-                  fieldsAvailable={fieldsAvailable}
-                />
-              </div>
-            </CardContent>
-          </Card>
-
-          <Dialog open={trameFullscreen} onOpenChange={onTrameFullscreenChange}>
-            <DialogContent className="flex h-[calc(100svh-2rem)] w-[calc(100vw-2rem)] max-w-none flex-col gap-0 overflow-hidden p-0 sm:rounded-lg [&>button]:hidden">
-              <ResultWorkspaceHeader
-                {...headerProps}
-                fullscreen
-                onFullscreenChange={onTrameFullscreenChange}
-              />
-              <div className="min-h-0 flex-1">
-                {viewerUrl ? (
-                  <iframe
-                    src={viewerUrl}
-                    title="PFM 시뮬레이션 결과 전체화면"
-                    className="h-full w-full border-0"
-                    allow="autoplay; fullscreen"
-                    sandbox="allow-same-origin allow-scripts allow-popups allow-forms"
-                  />
-                ) : (
-                  <div className="flex h-full w-full items-center justify-center bg-muted/20">
-                    <div className="text-center text-muted-foreground">
-                      <Loader2 className="mx-auto mb-2 h-8 w-8 animate-spin" />
-                      <p className="text-xs">시각화 준비 중...</p>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </DialogContent>
-          </Dialog>
-        </>
+      {shouldShowViewer && showVisualization && (
+        <Card className="flex h-full min-h-0 flex-col overflow-hidden">
+          <CardHeader className="p-0">
+            <ResultWorkspaceHeader {...headerProps} />
+          </CardHeader>
+          <CardContent className="min-h-0 flex-1 p-0">
+            {viewerContent}
+          </CardContent>
+        </Card>
       )}
-    </>
+    </div>
   );
 }

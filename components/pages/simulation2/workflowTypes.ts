@@ -82,9 +82,6 @@ export interface WorkflowState {
   visualizationAvailability: VisualizationAvailability;
   visualizationId: string | null;
   visualizationStatus: VisualizationStatus | null;
-  viewerUrl: string | null;
-  websocketUrl: string | null;
-  trameSessionId: string | null;
   stage: WorkflowStage;
   progress: number;
   currentStep: string;

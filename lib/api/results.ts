@@ -33,6 +33,44 @@ export interface ListResultFieldFilesParams {
   refresh?: boolean;
 }
 
+export interface ResultFieldTimestepsResponse {
+  user_uuid: string;
+  simulation_id: string;
+  field: string;
+  total_timesteps: number;
+  timesteps: number[];
+  first_timestep: number | null;
+  last_timestep: number | null;
+}
+
+export interface ResultFieldTimestepPieceFile {
+  file_role: string;
+  filename: string;
+  content: string;
+  content_encoding: string;
+  media_type: string;
+  size_bytes: number;
+}
+
+export interface ResultFieldTimestepContentResponse {
+  user_uuid: string;
+  simulation_id: string;
+  field: string;
+  timestep: number;
+  physical_time: number | null;
+  filename: string;
+  content: string;
+  content_encoding: string;
+  media_type: string;
+  size_bytes: number;
+  piece_files: ResultFieldTimestepPieceFile[];
+  total_piece_files: number;
+}
+
+export interface GetResultFieldTimestepContentParams {
+  includePieces?: boolean;
+}
+
 export type ResultFileDownload = BinaryDownload;
 
 function buildResultFieldFilesQuery(params: ListResultFieldFilesParams) {
@@ -73,6 +111,31 @@ export function listResultFieldFiles(
     withQuery(
       `/api/v1/results/${encodePathSegment(resultId)}/fields/${encodePathSegment(fieldName)}/files`,
       buildResultFieldFilesQuery(params),
+    ),
+  );
+}
+
+export function listResultFieldTimesteps(
+  resultId: string,
+  fieldName: string,
+): Promise<ResultFieldTimestepsResponse> {
+  return apiRequest<ResultFieldTimestepsResponse>(
+    `/api/v1/results/${encodePathSegment(resultId)}/fields/${encodePathSegment(fieldName)}/timesteps`,
+  );
+}
+
+export function getResultFieldTimestepContent(
+  resultId: string,
+  fieldName: string,
+  timestep: number,
+  params: GetResultFieldTimestepContentParams = {},
+): Promise<ResultFieldTimestepContentResponse> {
+  return apiRequest<ResultFieldTimestepContentResponse>(
+    withQuery(
+      `/api/v1/results/${encodePathSegment(resultId)}/fields/${encodePathSegment(fieldName)}/timesteps/${timestep}/content`,
+      {
+        includePieces: params.includePieces,
+      },
     ),
   );
 }

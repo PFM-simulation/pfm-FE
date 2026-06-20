@@ -16,6 +16,7 @@ import {
   Loader,
   FlaskConical,
   Eye,
+  MinusCircle,
 } from 'lucide-react';
 import {
   isCancellableJobStatus,
@@ -61,6 +62,13 @@ const RESULT_STATUS_META: Record<'completed' | 'failed', { label: string; tone: 
   failed:    { label: '실패', tone: 'text-red-600 dark:text-red-400',     Icon: XCircle },
 };
 
+function getNoResultReason(status: JobStatus) {
+  if (status === 'failed') return '시뮬레이션 실패로 산출물이 없습니다.';
+  if (status === 'cancelled') return '작업 취소로 결과가 없습니다.';
+  if (status === 'completed') return '결과 레코드가 아직 없습니다.';
+  return '작업 완료 후 결과가 연결됩니다.';
+}
+
 function formatMpiSummary(job: JobSummary) {
   const processes = job.mpiProcesses;
   const nodes = job.mpiNodes || [];
@@ -95,6 +103,16 @@ export function JobResultListCard({
     loading,
     refresh,
   } = useSimulationJobResults({ simulationId, refreshKey });
+
+  const resultsByJobId = React.useMemo(() => {
+    const resultMap = new Map<string, ResultSummary>();
+    (results ?? []).forEach((result) => {
+      if (!resultMap.has(result.jobId)) {
+        resultMap.set(result.jobId, result);
+      }
+    });
+    return resultMap;
+  }, [results]);
 
   const refreshButton = (
     <Button
@@ -137,7 +155,7 @@ export function JobResultListCard({
         <CardHeader>
           <CardTitle className="text-sm flex items-center gap-2">
             <PlayCircle className="h-4 w-4" />
-            잡 / 결과
+            Task
           </CardTitle>
         </CardHeader>
         <CardContent>{emptyBody}</CardContent>
@@ -161,125 +179,136 @@ export function JobResultListCard({
           </div>
         )}
 
-        {/* Jobs */}
         <section>
-          <h4 className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground mb-1.5">
-            실행 작업
-          </h4>
           {jobs && jobs.length === 0 && (
-            <p className="text-xs text-muted-foreground">아직 실행 작업이 없습니다.</p>
+            <p className="text-xs text-muted-foreground">아직 Task가 없습니다.</p>
           )}
-          <div className="space-y-1.5">
-            {jobs?.map((j) => {
-              const meta = JOB_STATUS_META[j.status];
-              const StatusIcon = meta.Icon;
-              // submitted/pending 은 정적 Clock, running 만 회전 → 시각적 구별
-              const animateIcon = j.status === 'running';
-              const mpiSummary = formatMpiSummary(j);
-              return (
-                <div
-                  key={j.jobId}
-                  className="flex items-center gap-2 rounded-md border border-transparent bg-muted/30 px-2.5 py-1.5"
-                >
-                  <span className={`inline-flex items-center gap-1 text-[10px] font-medium ${meta.tone}`}>
-                    <StatusIcon className={`h-2.5 w-2.5 ${animateIcon ? 'animate-spin' : ''}`} />
-                    {meta.label}
-                  </span>
-                  <span className="ml-1 truncate text-[10px] text-muted-foreground" title={j.jobId}>
-                    {j.jobId.slice(0, 8)}
-                  </span>
-                  {mpiSummary && (
-                    <span className="hidden truncate text-[10px] text-muted-foreground sm:inline" title={mpiSummary}>
-                      {mpiSummary}
-                    </span>
-                  )}
-                  <span className="ml-auto text-[10px] text-muted-foreground whitespace-nowrap">
-                    {formatRelativeTime(j.submittedAt)}
-                  </span>
-                  {isCancellableJobStatus(j.status) && onCancelJob && (
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-5 w-5"
-                      onClick={() => onCancelJob(j.jobId)}
-                      disabled={actionsDisabled}
-                      title={actionsDisabled ? '요청 처리 중' : '작업 취소'}
-                    >
-                      <StopCircle className="h-3 w-3 text-red-500" />
-                    </Button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </section>
+          {jobs && jobs.length > 0 && (
+            <div className="overflow-x-auto rounded-md border bg-background">
+              <table className="min-w-[720px] w-full text-left text-xs">
+                <thead className="border-b bg-muted/30 text-[10px] uppercase tracking-wide text-muted-foreground">
+                  <tr>
+                    <th className="px-2.5 py-2 font-semibold">Task</th>
+                    <th className="px-2.5 py-2 font-semibold">Job status</th>
+                    <th className="px-2.5 py-2 font-semibold">Result</th>
+                    <th className="px-2.5 py-2 font-semibold">Submitted</th>
+                    <th className="px-2.5 py-2 font-semibold">MPI</th>
+                    <th className="px-2.5 py-2 text-right font-semibold">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {jobs.map((job) => {
+                    const jobMeta = JOB_STATUS_META[job.status];
+                    const JobStatusIcon = jobMeta.Icon;
+                    const animateJobIcon = job.status === 'running';
+                    const mpiSummary = formatMpiSummary(job);
+                    const result = resultsByJobId.get(job.jobId) ?? null;
+                    const resultMeta = result ? RESULT_STATUS_META[result.status] : null;
+                    const ResultStatusIcon = resultMeta?.Icon;
+                    const isSelected = !!result && selectedResultId === result.resultId;
+                    const canSelectResult = !!result && !!onSelectResult;
+                    const canOpenVisualization = !!result && !!onOpenResultVisualization && result.status === 'completed';
 
-        {/* Results */}
-        <section>
-          <h4 className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground mb-1.5">
-            결과
-          </h4>
-          {results && results.length === 0 && (
-            <p className="text-xs text-muted-foreground">아직 결과가 없습니다.</p>
+                    return (
+                      <tr
+                        key={job.jobId}
+                        className={`border-b last:border-b-0 ${
+                          isSelected ? 'bg-primary/10' : 'bg-background'
+                        }`}
+                      >
+                        <td className="px-2.5 py-2 align-top">
+                          <span className="block truncate font-mono text-[11px] text-foreground" title={job.jobId}>
+                            {job.jobId.slice(0, 12)}
+                          </span>
+                        </td>
+                        <td className="px-2.5 py-2 align-top">
+                          <span className={`inline-flex items-center gap-1 text-[11px] font-medium ${jobMeta.tone}`}>
+                            <JobStatusIcon className={`h-3 w-3 ${animateJobIcon ? 'animate-spin' : ''}`} />
+                            {jobMeta.label}
+                          </span>
+                        </td>
+                        <td className="px-2.5 py-2 align-top">
+                          {result && resultMeta && ResultStatusIcon ? (
+                            <button
+                              type="button"
+                              disabled={!canSelectResult}
+                              onClick={() => onSelectResult?.(result)}
+                              title={canSelectResult ? '결과 상세 선택' : undefined}
+                              className={`group flex min-w-0 flex-col items-start gap-0.5 text-left ${
+                                canSelectResult ? 'hover:text-primary' : 'cursor-default'
+                              }`}
+                            >
+                              <span className={`inline-flex items-center gap-1 text-[11px] font-medium ${resultMeta.tone}`}>
+                                <ResultStatusIcon className="h-3 w-3" />
+                                {resultMeta.label}
+                              </span>
+                              <span className="block max-w-[160px] truncate font-mono text-[10px] text-muted-foreground group-hover:text-primary" title={result.resultId}>
+                                {result.resultId.slice(0, 12)}
+                              </span>
+                            </button>
+                          ) : (
+                            <span className="flex min-w-0 flex-col gap-0.5">
+                              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500">
+                                <MinusCircle className="h-3 w-3" />
+                                결과 없음
+                              </span>
+                              <span className="max-w-[180px] truncate text-[10px] text-muted-foreground" title={getNoResultReason(job.status)}>
+                                {getNoResultReason(job.status)}
+                              </span>
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-2.5 py-2 align-top text-[11px] text-muted-foreground whitespace-nowrap">
+                          {formatRelativeTime(job.submittedAt)}
+                        </td>
+                        <td className="px-2.5 py-2 align-top text-[11px] text-muted-foreground">
+                          <span className="block max-w-[130px] truncate" title={mpiSummary ?? '-'}>
+                            {mpiSummary ?? '-'}
+                          </span>
+                        </td>
+                        <td className="px-2.5 py-2 align-top">
+                          <div className="flex justify-end gap-1">
+                            {isCancellableJobStatus(job.status) && onCancelJob && (
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-6 w-6"
+                                onClick={() => onCancelJob(job.jobId)}
+                                disabled={actionsDisabled}
+                                title={actionsDisabled ? '요청 처리 중' : '작업 취소'}
+                              >
+                                <StopCircle className="h-3.5 w-3.5 text-red-500" />
+                              </Button>
+                            )}
+                            {onOpenResultVisualization && (
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-6 w-6 flex-shrink-0"
+                                onClick={() => result && canOpenVisualization && onOpenResultVisualization(result)}
+                                disabled={actionsDisabled || !canOpenVisualization}
+                                title={
+                                  actionsDisabled
+                                    ? '요청 처리 중'
+                                    : canOpenVisualization
+                                      ? '결과 시각화 열기'
+                                      : result
+                                        ? '완료된 결과만 시각화할 수 있습니다'
+                                        : '연결된 결과가 없습니다'
+                                }
+                              >
+                                <Eye className="h-3.5 w-3.5 text-primary" />
+                              </Button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           )}
-          <div className="space-y-1.5">
-            {results?.map((r) => {
-              const meta = RESULT_STATUS_META[r.status];
-              const StatusIcon = meta.Icon;
-              const isSelected = selectedResultId === r.resultId;
-              const canSelect = !!onSelectResult;
-              const canOpenVisualization = !!onOpenResultVisualization && r.status === 'completed';
-              return (
-                <div
-                  key={r.resultId}
-                  className={`flex items-center gap-2 rounded-md border px-2.5 py-1.5 ${
-                    isSelected
-                      ? 'border-primary/40 bg-primary/10'
-                      : 'border-transparent bg-muted/30'
-                  }`}
-                >
-                  <button
-                    type="button"
-                    disabled={!canSelect}
-                    onClick={() => onSelectResult?.(r)}
-                    title={canSelect ? '결과 상세 선택' : undefined}
-                    className={`flex min-w-0 flex-1 items-center gap-2 text-left ${
-                      canSelect ? 'hover:text-primary' : 'cursor-default'
-                    }`}
-                  >
-                    <span className={`inline-flex items-center gap-1 text-[10px] font-medium ${meta.tone}`}>
-                      <StatusIcon className="h-2.5 w-2.5" />
-                      {meta.label}
-                    </span>
-                    <span className="truncate text-[10px] text-muted-foreground" title={r.resultId}>
-                      {r.resultId.slice(0, 8)}
-                    </span>
-                    <span className="ml-auto text-[10px] text-muted-foreground whitespace-nowrap">
-                      {formatRelativeTime(r.createdAt)}
-                    </span>
-                  </button>
-                  {onOpenResultVisualization && (
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-5 w-5 flex-shrink-0"
-                      onClick={() => canOpenVisualization && onOpenResultVisualization(r)}
-                      disabled={actionsDisabled || !canOpenVisualization}
-                      title={
-                        actionsDisabled
-                          ? '요청 처리 중'
-                          : canOpenVisualization
-                            ? '결과 시각화 열기'
-                            : '완료된 결과만 시각화할 수 있습니다'
-                      }
-                    >
-                      <Eye className="h-3 w-3 text-primary" />
-                    </Button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
         </section>
     </div>
   );
@@ -298,7 +327,7 @@ export function JobResultListCard({
         <div className="flex items-center justify-between gap-2">
           <CardTitle className="text-sm flex items-center gap-2">
             <PlayCircle className="h-4 w-4" />
-            잡 / 결과
+            Task
           </CardTitle>
           {refreshButton}
         </div>

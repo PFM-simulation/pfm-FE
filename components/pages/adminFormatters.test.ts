@@ -7,7 +7,6 @@ import {
   formatMpiNodes,
   formatNullableNumber,
   formatUnknown,
-  isHttpViewerUrl,
   parseOptionalInteger,
   parseOptionalNumber,
   saveBlobDownload,
@@ -42,14 +41,6 @@ describe('adminFormatters', () => {
     expect(clampPageSize('')).toBe(100);
     expect(clampPageSize('0')).toBe(1);
     expect(clampPageSize('500')).toBe(100);
-  });
-
-  it('accepts only http viewer URLs', () => {
-    expect(isHttpViewerUrl('https://pfm.example.com/viewer')).toBe(true);
-    expect(isHttpViewerUrl('http://localhost:3000/viewer')).toBe(true);
-    expect(isHttpViewerUrl('ftp://pfm.example.com/viewer')).toBe(false);
-    expect(isHttpViewerUrl('not-a-url')).toBe(false);
-    expect(isHttpViewerUrl(null)).toBe(false);
   });
 
   it('downloads blobs through the browser anchor flow', () => {

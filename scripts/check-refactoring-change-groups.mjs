@@ -79,12 +79,12 @@ const groups = [
   {
     id: 'w2-w3-api-dto-mappers',
     checklist: [
-      'npm.cmd run test:run -- lib/api/admin.test.ts lib/api/chatSessions.test.ts lib/api/jobs.test.ts lib/api/labserverTrameClient.test.ts lib/api/results.test.ts lib/api/simulations.test.ts lib/api/visualizations.test.ts components/pages/simulation2/workflowHelpers.test.ts components/pages/simulation2/workflowMappers.test.ts components/pages/simulation2/simulationParameterMappers.test.ts',
+      'npm.cmd run test:run -- lib/api/admin.test.ts lib/api/chatSessions.test.ts lib/api/jobs.test.ts lib/api/results.test.ts lib/api/simulations.test.ts lib/api/visualizations.test.ts components/pages/simulation2/workflowHelpers.test.ts components/pages/simulation2/workflowMappers.test.ts components/pages/simulation2/simulationParameterMappers.test.ts',
       'npx.cmd tsc --noEmit',
       'npm.cmd run test:boundaries',
     ],
     patterns: [
-      /^lib\/api\/(admin|chatSessions|errors|http|jobs|labserver|labserverErrors|labserverTrameClient|results|sharedTypes|simulations|visualizations)(\.test)?\.ts$/,
+      /^lib\/api\/(admin|chatSessions|errors|http|jobs|results|sharedTypes|simulations|visualizations)(\.test)?\.ts$/,
       /^components\/pages\/simulation2\/(simulationParameterMappers|workflowHelpers|workflowMappers|workflowTypes)(\.test)?\.tsx?$/,
     ],
   },
@@ -158,7 +158,6 @@ const groups = [
       /^lib\/api\/legacy(AiChat|Adapters|Simulation)(\.test)?\.ts$/,
       /^declarations\.d\.ts$/,
       /^docs\/architecture\/(directory|query-policy)\.md$/,
-      /^docs\/labserver-trame-paraview\/.+\.(ts|tsx)$/,
       /^eslint\.config\.mjs$/,
       /^next\.config\.ts$/,
       /^tailwind\.config\.ts$/,
