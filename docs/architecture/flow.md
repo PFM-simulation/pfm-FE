@@ -209,7 +209,7 @@
      - 10초 주기 metadata polling은 silent background refresh로 처리하며 현재 렌더링된 scene 위에 VTK loading overlay를 표시하지 않는다. 최초 viewer 로드와 사용자의 수동 metadata refresh는 pending UI를 표시할 수 있다.
   10. 사용자가 field를 변경하면 `useVtkTimestepCache`는 metadata/content cache를 새 field 기준으로 초기화하되, 새 field metadata에 기존 current timestep이 있으면 같은 timestep을 유지한다. 없으면 새 field의 첫 timestep으로 보정한다.
   11. 현재 timestep이 정해지면 `useVtkTimestepCache`가 현재 timestep 기준 `-5..+5` 범위의 실제 timestep만 cache window로 계산한다.
-  12. 사용자가 새 timestep을 선택하면 `useVtkTimestepCache`는 기존 주변 buffer in-flight request를 abort하고 cache window에 새로 들어온 현재 timestep content를 가장 먼저 `getResultFieldTimestepContent(resultId, fieldName, currentTimestep, { includePieces: true, signal })`로 요청한다.
+  12. 사용자가 새 timestep을 선택하면 `useVtkTimestepCache`는 다른 주변 buffer in-flight request를 abort하고 cache window에 새로 들어온 현재 timestep content를 가장 먼저 `getResultFieldTimestepContent(resultId, fieldName, currentTimestep, { includePieces: true, signal })`로 요청한다. 선택 timestep이 이미 buffer in-flight request로 진행 중이면 abort와 재요청 없이 해당 request를 current로 승격해 재사용한다.
   13. 이 current content가 `ready`가 되면 `VtkResultViewer`가 해당 VTK 파일을 먼저 렌더링한다.
   14. 렌더링이 끝난 뒤 `VtkResultViewer`가 `prefetchBufferedTimesteps` intent를 호출하고, 그때 같은 cache window의 주변 buffer timestep만 후속으로 `getResultFieldTimestepContent(resultId, fieldName, timestep, { includePieces: true, signal })`로 가져온다. window 밖 timestep cache는 버린다.
   15. timeline slider drag는 draft 값만 바꾸고 약 450ms debounce 또는 slider commit 이후에만 현재 timestep을 확정한다. 사용자는 0부터 마지막 timestep 사이의 정수를 직접 입력해 Enter 또는 적용 버튼으로 이동할 수 있으며, 입력값은 기존 timestep commit 경계에서 metadata 목록 중 가장 가까운 timestep으로 보정된다. 따라서 drag 중 모든 중간 timestep에 대해 content API를 호출하지 않고, 직접 입력도 기존 current timestep 기준 ±5 cache window 정책을 유지한다.

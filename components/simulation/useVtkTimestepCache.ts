@@ -119,16 +119,13 @@ export function useVtkTimestepCache({
 
     setCache(prev => {
       let didChange = false;
-      const next: Record<number, VtkTimestepCacheEntry> = {};
+      const next = { ...prev };
 
-      Object.entries(prev).forEach(([timestepKey, entry]) => {
-        const timestep = Number(timestepKey);
-        if (abortedTimesteps.has(timestep) && entry.status === 'loading') {
+      abortedTimesteps.forEach(timestep => {
+        if (next[timestep]?.status === 'loading') {
+          delete next[timestep];
           didChange = true;
-          return;
         }
-
-        next[timestep] = entry;
       });
 
       return didChange ? next : prev;
@@ -139,7 +136,8 @@ export function useVtkTimestepCache({
     const abortedTimesteps = new Set<number>();
 
     inFlightTimestepsRef.current.forEach((request, timestep) => {
-      if (timestep === currentTimestepToKeep && request.kind === 'current') {
+      if (timestep === currentTimestepToKeep) {
+        request.kind = 'current';
         return;
       }
 

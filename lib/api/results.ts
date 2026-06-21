@@ -137,15 +137,10 @@ export function getResultFieldTimestepContent(
       includePieces: params.includePieces,
     },
   );
-  if (params.signal) {
-    return apiRequest<ResultFieldTimestepContentResponse>(path, {
-      signal: params.signal,
-    });
-  }
 
-  return apiRequest<ResultFieldTimestepContentResponse>(
-    path,
-  );
+  return apiRequest<ResultFieldTimestepContentResponse>(path, {
+    signal: params.signal,
+  });
 }
 
 export function downloadResultFile(

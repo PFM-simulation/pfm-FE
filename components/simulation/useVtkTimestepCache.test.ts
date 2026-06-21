@@ -159,7 +159,7 @@ describe('useVtkTimestepCache', () => {
     expect(getContentMock.mock.calls.map(call => call[2])).toEqual([7, 8, 9, 10, 11]);
   });
 
-  it('aborts in-flight buffer requests before requesting a newly selected timestep', async () => {
+  it('reuses a selected in-flight buffer request and aborts the other buffer requests', async () => {
     const metadataWithBuffer = {
       ...metadataResponse,
       total_timesteps: 5,
@@ -189,7 +189,7 @@ describe('useVtkTimestepCache', () => {
       const nextRequestCount = (requestCountByTimestep.get(timestep) ?? 0) + 1;
       requestCountByTimestep.set(timestep, nextRequestCount);
 
-      if (timestep === 7 || (timestep === 11 && nextRequestCount > 1)) {
+      if (timestep === 7) {
         return Promise.resolve({
           ...currentContent,
           timestep,
@@ -223,21 +223,18 @@ describe('useVtkTimestepCache', () => {
       expect(abortedBufferSignals.map(entry => entry.timestep)).toEqual([8, 9, 10, 11]);
     });
 
+    const bufferSignalForSelectedTimestep = abortedBufferSignals.find(entry => entry.timestep === 11)?.signal;
+
     act(() => {
       result.current.setCurrentTimestep(11);
     });
 
-    await waitFor(() => {
-      expect(getContentMock.mock.calls.map(call => call[2])).toEqual([7, 8, 9, 10, 11, 11]);
-    });
+    expect(getContentMock.mock.calls.map(call => call[2])).toEqual([7, 8, 9, 10, 11]);
+    expect(bufferSignalForSelectedTimestep?.aborted).toBe(false);
 
-    expect(abortedBufferSignals.every(entry => entry.signal.aborted)).toBe(true);
-    expect(getContentMock.mock.calls[getContentMock.mock.calls.length - 1]).toEqual([
-      'result-1',
-      'phase',
-      11,
-      expect.objectContaining({ includePieces: true }),
-    ]);
+    expect(abortedBufferSignals
+      .filter(entry => entry.timestep !== 11)
+      .every(entry => entry.signal.aborted)).toBe(true);
   });
 
   it('does not rewrite the cache when the current sliding window is already represented', async () => {
