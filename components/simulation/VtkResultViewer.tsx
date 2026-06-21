@@ -1705,7 +1705,7 @@ export function VtkResultViewer({
     fieldName,
     enabled: true,
   });
-  const { setCurrentTimestep, timesteps } = cache;
+  const { prefetchBufferedTimesteps, setCurrentTimestep, timesteps } = cache;
 
   const cachedAnalysisModels = useMemo<CachedVtkModel[]>(() => (
     cache.cachedContents
@@ -2146,12 +2146,13 @@ export function VtkResultViewer({
       scheduleCameraAxesUpdate();
       setRenderedModel(model);
       setRenderError(null);
+      prefetchBufferedTimesteps();
     } catch (error) {
       const message = error instanceof Error ? error.message : 'VTK 데이터를 렌더링하지 못했습니다.';
       setRenderError(message);
       setRenderedModel(null);
     }
-  }, [cache.currentContent, lock2dView, sceneReady, scheduleCameraAxesUpdate]);
+  }, [cache.currentContent, lock2dView, prefetchBufferedTimesteps, sceneReady, scheduleCameraAxesUpdate]);
 
   useEffect(() => {
     selectedRenderModeRef.current = selectedRenderMode;

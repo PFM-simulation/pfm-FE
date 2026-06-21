@@ -69,6 +69,7 @@ export interface ResultFieldTimestepContentResponse {
 
 export interface GetResultFieldTimestepContentParams {
   includePieces?: boolean;
+  signal?: AbortSignal;
 }
 
 export type ResultFileDownload = BinaryDownload;
@@ -130,14 +131,16 @@ export function getResultFieldTimestepContent(
   timestep: number,
   params: GetResultFieldTimestepContentParams = {},
 ): Promise<ResultFieldTimestepContentResponse> {
-  return apiRequest<ResultFieldTimestepContentResponse>(
-    withQuery(
-      `/api/v1/results/${encodePathSegment(resultId)}/fields/${encodePathSegment(fieldName)}/timesteps/${timestep}/content`,
-      {
-        includePieces: params.includePieces,
-      },
-    ),
+  const path = withQuery(
+    `/api/v1/results/${encodePathSegment(resultId)}/fields/${encodePathSegment(fieldName)}/timesteps/${timestep}/content`,
+    {
+      includePieces: params.includePieces,
+    },
   );
+
+  return apiRequest<ResultFieldTimestepContentResponse>(path, {
+    signal: params.signal,
+  });
 }
 
 export function downloadResultFile(
