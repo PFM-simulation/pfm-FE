@@ -117,11 +117,13 @@ function pruneTimestepCache(
   const cacheWindowSet = new Set(cacheWindow);
   const maxEntries = Math.max(cacheWindow.length, cacheWindow.length + retainedCacheExtra);
   const next: Record<number, VtkTimestepCacheEntry> = {};
+  let nextCount = 0;
 
   cacheWindow.forEach(timestep => {
     const entry = cache[timestep];
     if (entry) {
       next[timestep] = entry;
+      nextCount += 1;
     }
   });
 
@@ -135,10 +137,11 @@ function pruneTimestepCache(
     center,
   );
 
-  retainedReadyTimesteps.forEach(timestep => {
-    if (Object.keys(next).length >= maxEntries) return;
+  for (const timestep of retainedReadyTimesteps) {
+    if (nextCount >= maxEntries) break;
     next[timestep] = cache[timestep];
-  });
+    nextCount += 1;
+  }
 
   return next;
 }
@@ -366,10 +369,12 @@ export function useVtkTimestepCache({
 
   useEffect(() => {
     if (!canLoad || !resultId || !fieldName || cacheWindow.length === 0) {
-      latestWindowRef.current = new Set();
-      latestCacheWindowRef.current = [];
-      if (Object.keys(cache).length > 0) {
-        setCache({});
+      if (
+        Object.keys(cache).length > 0
+        || inFlightTimestepsRef.current.size > 0
+        || latestCacheWindowRef.current.length > 0
+      ) {
+        resetCache();
       }
       return;
     }
@@ -503,6 +508,7 @@ export function useVtkTimestepCache({
     currentTimestep,
     fieldName,
     maxInFlightRequests,
+    resetCache,
     resultId,
     retainedCacheExtra,
   ]);
