@@ -12,5 +12,9 @@
 ## 프론트가 소비하는 PFM Backend endpoint
 | Method | URL | Auth | 설명 |
 | --- | --- | --- | --- |
+| POST | /api/v1/auth/login | public | 로그인 및 email verification 상태 확인 |
+| GET | /api/v1/auth/me | authenticated | 저장된 token 유효성과 email verification 상태 확인 |
+| POST | /api/v1/auth/email-verifications | authenticated | 미인증 로그인 계정의 이메일 인증 코드 발송 |
+| POST | /api/v1/auth/email-verifications/confirm | authenticated | 미인증 로그인 계정의 이메일 인증 코드 확인 |
 | GET | /api/v1/results/{resultId}/fields/{fieldName}/timesteps | authenticated | direct VTK viewer timestep metadata 조회 |
 | GET | /api/v1/results/{resultId}/fields/{fieldName}/timesteps/{timestep}/content | authenticated | direct VTK viewer XML content와 `physical_time` 조회 |

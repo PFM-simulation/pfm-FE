@@ -1,5 +1,15 @@
 # 상태 문서 - pfm-FE
 
+## 2026-06-22 Login Email Verification State
+| State | Owner | Source of Truth | Persisted | Notes |
+| --- | --- | --- | --- | --- |
+| login email verification required | `components/pages/LoginPage.tsx` | `/api/v1/auth/login` response `user.emailVerified` | No | `false`이면 `/simulation2`로 이동하지 않고 이메일 인증 모달을 연다. |
+| temporary unverified token pair | `lib/auth.ts` + `authTokenStorage` | login response token pair | `sessionStorage` until verification/cancel | 이메일 인증 코드 발송/확인 API 호출에만 사용한다. 사용자가 모달을 닫거나 `다시 로그인`을 누르면 삭제한다. |
+| email verification modal input | `LoginPage` local state | User email/code input | No | 이메일은 login response `user.email`이 있으면 초기값으로 사용하고, code는 6자리 숫자만 입력되도록 제한한다. |
+| email verification request state | `LoginPage` local state | `requestEmailVerification` pending/success/error | No | 발송 성공 시 만료 시각을 표시한다. SMTP 또는 validation 오류는 modal 내부에 표시한다. |
+| email verification confirm state | `LoginPage` local state | `confirmEmailVerification` pending/success/error | No | `emailVerified=true` 응답이 확인되면 `/simulation2`로 이동한다. |
+| protected PFM email gate | `components/pages/simulation2/pfmAuthGate.tsx` | `/api/v1/auth/me` response `emailVerified` | No | 보호 route와 login redirect guard는 `emailVerified=true` 계정만 인증 완료로 취급한다. |
+
 ## 2026-06-22 VTK Custom Field State
 | State | Owner | Source of Truth | Persisted | Notes |
 | --- | --- | --- | --- | --- |
