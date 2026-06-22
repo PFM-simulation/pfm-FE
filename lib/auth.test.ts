@@ -4,7 +4,9 @@ import {
   type AuthUser,
   createAccountRequest,
   login,
+  requestPasswordResetCode,
   requestEmailVerification,
+  resetPassword,
 } from './auth';
 
 function jsonResponse(body: unknown, init: ResponseInit = {}) {
@@ -201,6 +203,78 @@ describe('PFM auth helpers', () => {
     expect(JSON.parse(requestInit.body as string)).toEqual({
       email: 'researcher@example.com',
       code: '123456',
+    });
+  });
+
+  it('requests a password reset code through the public helper boundary', async () => {
+    sessionStorage.setItem('access_token', 'access-token');
+    vi.mocked(global.fetch).mockResolvedValueOnce(
+      jsonResponse(
+        {
+          accepted: true,
+          message: '입력한 정보와 일치하는 인증된 계정이 있으면 비밀번호 재설정 코드가 발송됩니다.',
+        },
+        { status: 202 },
+      ),
+    );
+
+    await expect(
+      requestPasswordResetCode({
+        userId: ' hong-user ',
+        email: ' researcher@example.com ',
+      }),
+    ).resolves.toMatchObject({
+      accepted: true,
+    });
+
+    const requestInit = vi.mocked(global.fetch).mock.calls[0][1] as RequestInit;
+    const headers = requestInit.headers as Headers;
+    expect(vi.mocked(global.fetch).mock.calls[0][0]).toBe(
+      'https://pfm.example.com/api/v1/auth/password-reset-codes',
+    );
+    expect(headers.get('Authorization')).toBeNull();
+    expect(requestInit.method).toBe('POST');
+    expect(JSON.parse(requestInit.body as string)).toEqual({
+      userId: 'hong-user',
+      email: 'researcher@example.com',
+    });
+  });
+
+  it('resets a password through the public helper boundary', async () => {
+    sessionStorage.setItem('access_token', 'access-token');
+    vi.mocked(global.fetch).mockResolvedValueOnce(
+      jsonResponse(
+        {
+          passwordReset: true,
+          message: '비밀번호가 재설정되었습니다. 새 비밀번호로 다시 로그인해 주세요.',
+        },
+        { status: 200 },
+      ),
+    );
+
+    await expect(
+      resetPassword({
+        userId: ' hong-user ',
+        email: ' researcher@example.com ',
+        code: ' 123456 ',
+        newPassword: 'newpassword123',
+      }),
+    ).resolves.toMatchObject({
+      passwordReset: true,
+    });
+
+    const requestInit = vi.mocked(global.fetch).mock.calls[0][1] as RequestInit;
+    const headers = requestInit.headers as Headers;
+    expect(vi.mocked(global.fetch).mock.calls[0][0]).toBe(
+      'https://pfm.example.com/api/v1/auth/password-resets',
+    );
+    expect(headers.get('Authorization')).toBeNull();
+    expect(requestInit.method).toBe('POST');
+    expect(JSON.parse(requestInit.body as string)).toEqual({
+      userId: 'hong-user',
+      email: 'researcher@example.com',
+      code: '123456',
+      newPassword: 'newpassword123',
     });
   });
 });

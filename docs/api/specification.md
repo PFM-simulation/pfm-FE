@@ -140,6 +140,50 @@
   - `FORBIDDEN`: 비활성 또는 승인되지 않은 계정.
   - `EMAIL_ALREADY_USED`: 이미 다른 계정에서 인증한 이메일.
 
+### POST /api/v1/auth/password-reset-codes
+- 설명: 로그인 아이디와 인증 완료된 이메일 주소를 받아 비밀번호 재설정 코드 발송을 요청한다. 계정 존재 여부를 노출하지 않기 위해 일치하는 계정이 없어도 동일한 수락 응답을 반환할 수 있다.
+- 인증: public
+- Path params: 없음
+- Query params: 없음
+- Request body:
+  - `userId`: string, required, 로그인 아이디.
+  - `email`: string, required, 계정에 인증 완료된 이메일 주소.
+- Response body:
+  - `accepted`: boolean, required, 비밀번호 재설정 코드 발송 요청 수락 여부.
+  - `message`: string, required, 계정 존재 여부를 노출하지 않는 처리 결과 메시지.
+- Status codes:
+  - `202 Accepted`: 요청 수락 완료.
+  - `400`: 이메일 형식 오류.
+  - `500`: SMTP 설정 누락 또는 오류.
+  - `502`: SMTP 인증 실패 또는 발송 실패.
+  - `422`: 요청 본문 형식 오류.
+- Error cases:
+  - `VALIDATION_ERROR`: 이메일 형식 오류.
+  - `EMAIL_SMTP_CONFIGURATION_INVALID`: SMTP 설정 누락 또는 오류.
+  - `EMAIL_SMTP_AUTH_FAILED`: SMTP 인증 실패.
+  - `EMAIL_SMTP_DELIVERY_FAILED`: SMTP 발송 실패.
+
+### POST /api/v1/auth/password-resets
+- 설명: 비밀번호 재설정 인증 코드를 확인하고 새 비밀번호를 저장한다.
+- 인증: public
+- Path params: 없음
+- Query params: 없음
+- Request body:
+  - `userId`: string, required, 로그인 아이디.
+  - `email`: string, required, 계정에 인증 완료된 이메일 주소.
+  - `code`: string, required, 이메일로 전달된 6자리 비밀번호 재설정 인증 코드.
+  - `newPassword`: string, required, 새 평문 비밀번호. 8~100자.
+- Response body:
+  - `passwordReset`: boolean, required, 비밀번호 재설정 완료 여부.
+  - `message`: string, required, 처리 결과 메시지.
+- Status codes:
+  - `200 OK`: 비밀번호 재설정 성공.
+  - `400`: 이메일 형식 오류, 코드 형식 오류, 코드 불일치 또는 만료.
+  - `422`: 요청 본문 형식 오류.
+- Error cases:
+  - `VALIDATION_ERROR`: 이메일 또는 코드 형식 오류.
+  - `PASSWORD_RESET_CODE_INVALID`: 계정 정보 불일치, 코드 불일치 또는 만료.
+
 ## PFM Backend Direct VTK 계약
 ### GET /api/v1/results/{resultId}/fields/{fieldName}/timesteps
 - 설명: 인증된 사용자가 접근 가능한 result field의 timestep 목록을 조회한다.

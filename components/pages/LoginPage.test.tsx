@@ -33,6 +33,18 @@ async function openSignupDialog() {
   };
 }
 
+async function openPasswordResetDialog() {
+  const user = userEvent.setup();
+  render(<LoginPage />);
+
+  await user.click(screen.getByRole('button', { name: '내 비밀번호 찾기' }));
+
+  return {
+    user,
+    dialog: await screen.findByRole('dialog', { name: '내 비밀번호 찾기' }),
+  };
+}
+
 async function fillSignupForm(user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement) {
   await user.type(within(dialog).getByLabelText('이름'), '홍길동');
   await user.type(within(dialog).getByLabelText('로그인 아이디'), 'hong-user');
@@ -271,5 +283,89 @@ describe('PFM LoginPage', () => {
 
     expect(sessionStorage.getItem('access_token')).toBeNull();
     expect(sessionStorage.getItem('refresh_token')).toBeNull();
+  });
+
+  it('requests a password reset code and submits a matching new password', async () => {
+    sessionStorage.setItem('access_token', 'stale-access');
+    fetchMock()
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            accepted: true,
+            message: '입력한 정보와 일치하는 인증된 계정이 있으면 비밀번호 재설정 코드가 발송됩니다.',
+          },
+          { status: 202 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            passwordReset: true,
+            message: '비밀번호가 재설정되었습니다. 새 비밀번호로 다시 로그인해 주세요.',
+          },
+          { status: 200 },
+        ),
+      );
+
+    const { user, dialog } = await openPasswordResetDialog();
+    await user.type(within(dialog).getByLabelText('로그인 아이디'), 'hong-user');
+    await user.type(within(dialog).getByLabelText('인증된 이메일'), 'researcher@example.com');
+    await user.click(within(dialog).getByRole('button', { name: '이메일 인증 코드 요청' }));
+
+    expect(await within(dialog).findByText(/비밀번호 재설정 코드가 발송됩니다/)).toBeInTheDocument();
+    expect(within(dialog).getByLabelText('새 비밀번호')).toBeInTheDocument();
+
+    await user.type(within(dialog).getByLabelText('인증 코드'), '123456');
+    await user.type(within(dialog).getByLabelText('새 비밀번호'), 'newpassword123');
+    await user.type(within(dialog).getByLabelText('비밀번호 확인'), 'newpassword123');
+    await user.click(within(dialog).getByRole('button', { name: '확인' }));
+
+    expect(await within(dialog).findByText('비밀번호가 재설정되었습니다. 새 비밀번호로 다시 로그인해 주세요.')).toBeInTheDocument();
+
+    const codeRequest = fetchMock().mock.calls[0][1] as RequestInit;
+    const codeHeaders = codeRequest.headers as Headers;
+    expect(fetchMock().mock.calls[0][0]).toBe(apiUrl('/api/v1/auth/password-reset-codes'));
+    expect(codeHeaders.get('Authorization')).toBeNull();
+    expect(JSON.parse(codeRequest.body as string)).toEqual({
+      userId: 'hong-user',
+      email: 'researcher@example.com',
+    });
+
+    const resetRequest = fetchMock().mock.calls[1][1] as RequestInit;
+    const resetHeaders = resetRequest.headers as Headers;
+    expect(fetchMock().mock.calls[1][0]).toBe(apiUrl('/api/v1/auth/password-resets'));
+    expect(resetHeaders.get('Authorization')).toBeNull();
+    expect(JSON.parse(resetRequest.body as string)).toEqual({
+      userId: 'hong-user',
+      email: 'researcher@example.com',
+      code: '123456',
+      newPassword: 'newpassword123',
+    });
+  });
+
+  it('blocks password reset submission when the confirmation password differs', async () => {
+    fetchMock().mockResolvedValueOnce(
+      jsonResponse(
+        {
+          accepted: true,
+          message: '입력한 정보와 일치하는 인증된 계정이 있으면 비밀번호 재설정 코드가 발송됩니다.',
+        },
+        { status: 202 },
+      ),
+    );
+
+    const { user, dialog } = await openPasswordResetDialog();
+    await user.type(within(dialog).getByLabelText('로그인 아이디'), 'hong-user');
+    await user.type(within(dialog).getByLabelText('인증된 이메일'), 'researcher@example.com');
+    await user.click(within(dialog).getByRole('button', { name: '이메일 인증 코드 요청' }));
+
+    await within(dialog).findByLabelText('새 비밀번호');
+    await user.type(within(dialog).getByLabelText('인증 코드'), '123456');
+    await user.type(within(dialog).getByLabelText('새 비밀번호'), 'newpassword123');
+    await user.type(within(dialog).getByLabelText('비밀번호 확인'), 'different123');
+    await user.click(within(dialog).getByRole('button', { name: '확인' }));
+
+    expect(await within(dialog).findByText('새 비밀번호와 비밀번호 확인이 일치하지 않습니다.')).toBeInTheDocument();
+    expect(fetchMock()).toHaveBeenCalledTimes(1);
   });
 });

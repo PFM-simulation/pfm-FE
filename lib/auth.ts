@@ -2,6 +2,7 @@ import {
   apiRequest,
   authFetch,
   ApiError,
+  publicApiRequest,
   refreshAccessToken,
   scheduleProactiveRefresh,
   cancelProactiveRefresh,
@@ -87,6 +88,28 @@ export interface EmailVerificationConfirmResponse {
   message: string;
 }
 
+export interface PasswordResetCodeRequest {
+  userId: string;
+  email: string;
+}
+
+export interface PasswordResetCodeResponse {
+  accepted: boolean;
+  message: string;
+}
+
+export interface PasswordResetRequest {
+  userId: string;
+  email: string;
+  code: string;
+  newPassword: string;
+}
+
+export interface PasswordResetResponse {
+  passwordReset: boolean;
+  message: string;
+}
+
 // ── Token helpers ──
 
 export function saveTokens(accessToken: string, refreshToken: string) {
@@ -145,6 +168,30 @@ export async function confirmEmailVerification(
       }),
     },
   );
+}
+
+export async function requestPasswordResetCode(
+  data: PasswordResetCodeRequest,
+): Promise<PasswordResetCodeResponse> {
+  return publicApiRequest<PasswordResetCodeResponse>('/api/v1/auth/password-reset-codes', {
+    method: 'POST',
+    body: JSON.stringify({
+      userId: data.userId.trim(),
+      email: data.email.trim(),
+    }),
+  });
+}
+
+export async function resetPassword(data: PasswordResetRequest): Promise<PasswordResetResponse> {
+  return publicApiRequest<PasswordResetResponse>('/api/v1/auth/password-resets', {
+    method: 'POST',
+    body: JSON.stringify({
+      userId: data.userId.trim(),
+      email: data.email.trim(),
+      code: data.code.trim(),
+      newPassword: data.newPassword,
+    }),
+  });
 }
 
 export async function createAccountRequest(

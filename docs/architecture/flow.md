@@ -115,6 +115,27 @@
 - Related API: `POST /api/v1/auth/login`, `POST /api/v1/auth/email-verifications`, `POST /api/v1/auth/email-verifications/confirm`
 - Related DB tables: backend 인증 테이블(`users`, `account_email_verifications`)
 
+### 로그인 화면 비밀번호 재설정 흐름
+- Actor: 인증된 이메일 주소를 가진 PFM 사용자
+- Entry point: `/pfm_chat/login` 로그인 form 하단 회원가입 요청 박스의 `내 비밀번호 찾기` 버튼
+- Preconditions: 사용자는 로그인 아이디와 해당 계정에 인증 완료된 이메일 주소를 알고 있어야 한다.
+- Steps:
+  1. 사용자가 `내 비밀번호 찾기`를 누르면 `LoginPage`가 비밀번호 재설정 dialog를 연다.
+  2. 사용자가 로그인 아이디와 인증 완료된 이메일을 입력하고 `이메일 인증 코드 요청`을 누른다.
+  3. `LoginPage`는 `requestPasswordResetCode()` helper로 `POST /api/v1/auth/password-reset-codes`를 호출한다.
+  4. 요청이 수락되면 `LoginPage`는 인증 코드, 새 비밀번호, 비밀번호 확인 form을 노출한다.
+  5. 사용자가 인증 코드와 새 비밀번호를 입력하고 `확인`을 누르면 UI가 코드 형식, 새 비밀번호 길이, 비밀번호 확인 일치 여부를 먼저 검증한다.
+  6. 유효하면 `resetPassword()` helper가 `POST /api/v1/auth/password-resets`로 `{ userId, email, code, newPassword }`를 전송한다.
+  7. `passwordReset=true` 응답이면 성공 메시지를 표시하고 사용자는 새 비밀번호로 다시 로그인할 수 있다.
+- Validation: 비밀번호 재설정 코드 발송 endpoint는 계정 존재 여부를 노출하지 않는다. 별도 코드 검증 전용 endpoint가 없으므로 실제 코드 유효성은 최종 password reset 요청에서 backend가 검증한다.
+- Empty state: 로그인 form에 입력된 아이디가 있으면 dialog의 로그인 아이디 입력 초기값으로 사용한다.
+- Error state: 이메일 형식 오류, SMTP 오류, 코드 불일치/만료, 비밀번호 불일치는 dialog 내부 오류 메시지로 표시한다.
+- Permission behavior: 비밀번호 재설정 API는 public endpoint이며 저장된 access token을 `Authorization` header로 보내지 않는다.
+- Retry or recovery: 사용자는 같은 dialog에서 코드를 다시 요청하거나 입력값을 수정해 재시도할 수 있다.
+- Side effects: 성공 시 backend는 새 비밀번호를 저장하고 기존 refresh token을 폐기한다. 프론트는 로그인 token이나 PFM workflow 상태를 변경하지 않는다.
+- Related API: `POST /api/v1/auth/password-reset-codes`, `POST /api/v1/auth/password-resets`
+- Related DB tables: backend 인증 테이블(`users`, `account_email_verifications`, `user_refresh_tokens`)
+
 ## Simulation2 버그 리포트 흐름
 ### Google Form 기반 버그 리포트
 - Actor: LLM 기반 PFM 시뮬레이션 사용자

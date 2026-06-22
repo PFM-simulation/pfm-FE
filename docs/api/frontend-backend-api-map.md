@@ -9,12 +9,14 @@
 - 두 helper는 `apiRequest`/`authFetch` 경계를 사용하므로 login 직후 저장된 access token이 `Authorization` header로 전달된다.
 - 사용자가 인증 모달을 닫거나 `다시 로그인`을 누르면 임시 저장된 token pair를 삭제한다.
 - `ProtectedPfmRoute`와 login-page redirect guard는 `GET /api/v1/auth/me` 결과의 `emailVerified`가 `true`인 경우에만 PFM 워크벤치를 인증 완료 상태로 본다.
+- `requestPasswordResetCode`와 `resetPassword`는 명세상 public endpoint이므로 `publicApiRequest`를 사용해 저장된 access token을 header로 보내지 않는다.
+- 비밀번호 재설정 코드 전용 검증 endpoint는 없으므로, `LoginPage`는 코드 발송 요청이 수락되면 재설정 form을 노출하고 `POST /api/v1/auth/password-resets`에서 코드 유효성과 새 비밀번호 저장을 함께 검증한다.
 
 관련 helper:
 
 | Frontend helper | Backend endpoint family | Query/body policy | Test |
 | --- | --- | --- | --- |
-| `lib/auth.ts` | `/api/v1/auth/login`, `/api/v1/auth/me`, `/api/v1/auth/email-verifications` | login 응답의 token pair를 저장하되 `emailVerified=false`면 UI modal 인증 흐름으로 전환한다. Email verification body는 `{ email }`, confirm body는 `{ email, code }`만 전송한다. | `lib/auth.test.ts`, `components/pages/LoginPage.test.tsx`, `components/pages/simulation2/pfmAuthGate.test.tsx` |
+| `lib/auth.ts` | `/api/v1/auth/login`, `/api/v1/auth/me`, `/api/v1/auth/email-verifications`, `/api/v1/auth/password-reset-codes`, `/api/v1/auth/password-resets` | login 응답의 token pair를 저장하되 `emailVerified=false`면 UI modal 인증 흐름으로 전환한다. Email verification body는 `{ email }`, confirm body는 `{ email, code }`만 전송한다. Password reset body는 `{ userId, email }`와 `{ userId, email, code, newPassword }`만 전송한다. | `lib/auth.test.ts`, `lib/apiClient.test.ts`, `components/pages/LoginPage.test.tsx`, `components/pages/simulation2/pfmAuthGate.test.tsx` |
 
 ## 2026-06-22 VTK Custom Field
 
