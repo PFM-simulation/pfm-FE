@@ -36,9 +36,9 @@
   1. The user chooses single, 2-way, or 4-way layout from `VisualizationContextPanel`.
   2. `Simulation2Page` updates the split mode and clamps the selected pane index.
   3. `ResultWorkspace` renders one, two, or four independent `VtkResultViewer` panes for the same result.
-  4. Clicking or focusing a pane selects it. The selected pane receives a thick green frame.
-  5. Only the selected pane renders the top viewer toolbar and mounts its VTK tools into the right context panel portal.
-  6. The right field selector updates the selected pane field only. Other panes keep their own field/timestep/camera state.
+  4. Clicking or focusing a pane selects it. The selected pane receives a 5px blue inset frame.
+  5. In split mode, the selected pane portals its viewer toolbar/status into the fixed top toolbar host above the split grid and mounts its VTK tools into the right context panel portal.
+  6. The top toolbar and right field selector read and update the selected pane only. Other panes keep their own field/timestep/camera state.
   7. Dragging the split handle adjusts the local column or row ratio; keyboard arrows on the separator adjust the same ratio.
 - Validation: split percentages are clamped to usable bounds, and pane indexes are clamped when the split mode changes.
 - Error state: VTK metadata/content/render errors remain isolated to the affected `VtkResultViewer` pane.
