@@ -93,6 +93,7 @@ function ViewerBody({
   fieldsAvailable,
   onFieldChange,
   toolsPortalElement,
+  viewerChromePortalElement,
   preferExternalTools = false,
   showViewerChrome = true,
   fillContainer = false,
@@ -102,6 +103,7 @@ function ViewerBody({
   fieldsAvailable: string[];
   onFieldChange: (field: string | null) => void;
   toolsPortalElement?: HTMLElement | null;
+  viewerChromePortalElement?: HTMLElement | null;
   preferExternalTools?: boolean;
   showViewerChrome?: boolean;
   fillContainer?: boolean;
@@ -125,6 +127,7 @@ function ViewerBody({
       onFieldChange={onFieldChange}
       preferExternalTools={preferExternalTools}
       toolsPortalElement={toolsPortalElement}
+      viewerChromePortalElement={viewerChromePortalElement}
       showViewerChrome={showViewerChrome}
       fillContainer={fillContainer}
     />
@@ -170,6 +173,7 @@ export function ResultWorkspace({
   const stopResizeRef = useRef<(() => void) | null>(null);
   const [splitColumnPercent, setSplitColumnPercent] = useState(50);
   const [splitRowPercent, setSplitRowPercent] = useState(50);
+  const [visualizationChromePortalElement, setVisualizationChromePortalElement] = useState<HTMLDivElement | null>(null);
   const headerProps = {
     canStopJob,
     isStopJobDisabled,
@@ -319,9 +323,9 @@ export function ResultWorkspace({
         aria-current={isSelected ? 'true' : undefined}
         className={cn(
           'relative h-full min-h-0 overflow-hidden border border-transparent bg-background',
-          isSplitMode && isSelected && 'z-10 ring-4 ring-inset ring-emerald-500',
+          isSplitMode && isSelected && 'z-10',
         )}
-        onMouseDownCapture={() => selectVisualizationPane(paneIndex)}
+        onPointerDownCapture={() => selectVisualizationPane(paneIndex)}
         onFocusCapture={() => selectVisualizationPane(paneIndex)}
       >
         <ViewerBody
@@ -334,14 +338,21 @@ export function ResultWorkspace({
           }}
           preferExternalTools={isSelected ? preferExternalVisualizationTools : true}
           toolsPortalElement={isSelected ? visualizationToolsPortalElement : null}
+          viewerChromePortalElement={isSelected && isSplitMode ? visualizationChromePortalElement : null}
           showViewerChrome={!isSplitMode || isSelected}
           fillContainer={isSplitMode}
         />
+        {isSplitMode && isSelected && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-30 border-[5px] border-blue-500"
+          />
+        )}
       </div>
     );
   };
 
-  const splitHandleClass = 'relative z-20 rounded-none border-0 bg-slate-200/80 p-0 outline-none transition-colors hover:bg-emerald-400 focus-visible:bg-emerald-400 focus-visible:ring-2 focus-visible:ring-emerald-500';
+  const splitHandleClass = 'relative z-20 rounded-none border-0 bg-slate-200/80 p-0 outline-none transition-colors hover:bg-yellow-200 focus-visible:bg-yellow-200 focus-visible:ring-2 focus-visible:ring-yellow-300';
 
   const viewerContent = (() => {
     if (visualizationSplitMode === 'single') {
@@ -440,8 +451,16 @@ export function ResultWorkspace({
           <CardHeader className="p-0">
             <ResultWorkspaceHeader {...headerProps} />
           </CardHeader>
-          <CardContent className="min-h-0 flex-1 p-0">
-            {viewerContent}
+          <CardContent className="flex min-h-0 flex-1 flex-col p-0">
+            {isSplitMode && (
+              <div
+                ref={setVisualizationChromePortalElement}
+                className="sticky top-0 z-30 shrink-0 bg-background"
+              />
+            )}
+            <div className="min-h-0 flex-1">
+              {viewerContent}
+            </div>
           </CardContent>
         </Card>
       )}

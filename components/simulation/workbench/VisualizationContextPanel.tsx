@@ -138,7 +138,7 @@ export function VisualizationContextPanel({
           </div>
           <div className="flex items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px]">
             <span className="text-slate-500">제어 중</span>
-            <span className="font-medium text-emerald-700">{selectedPaneLabel}</span>
+            <span className="font-medium text-blue-700">{selectedPaneLabel}</span>
           </div>
         </div>
 

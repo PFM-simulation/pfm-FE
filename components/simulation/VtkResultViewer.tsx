@@ -232,6 +232,7 @@ export interface VtkResultViewerProps {
   onFieldChange: (fieldName: string) => void;
   preferExternalTools?: boolean;
   toolsPortalElement?: HTMLElement | null;
+  viewerChromePortalElement?: HTMLElement | null;
   showViewerChrome?: boolean;
   fillContainer?: boolean;
 }
@@ -2011,6 +2012,7 @@ export function VtkResultViewer({
   onFieldChange,
   preferExternalTools = false,
   toolsPortalElement = null,
+  viewerChromePortalElement = null,
   showViewerChrome = true,
   fillContainer = false,
 }: VtkResultViewerProps) {
@@ -2957,9 +2959,8 @@ export function VtkResultViewer({
     nextCustomStopIdRef.current = DEFAULT_CUSTOM_COLOR_STOPS.length;
   }, []);
 
-  return (
-    <div className="flex h-full min-h-0 flex-col bg-background">
-      {showViewerChrome && (
+  const viewerChromeNode = showViewerChrome ? (
+    <>
       <div className="flex flex-wrap items-center gap-1.5 border-b px-3 py-1.5 max-md:px-2 max-md:py-1">
         {!shouldUseExternalToolLayout && (
           <CustomFieldSelector
@@ -3130,9 +3131,7 @@ export function VtkResultViewer({
           />
         </div>
       </div>
-      )}
 
-      {showViewerChrome && (
       <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2 text-xs text-muted-foreground max-md:px-3">
         <span>타임스텝 {cache.currentTimestep ?? '-'} / {cache.totalTimesteps || '-'}</span>
         {timestepInputError && (
@@ -3157,7 +3156,16 @@ export function VtkResultViewer({
           </span>
         )}
       </div>
-      )}
+    </>
+  ) : null;
+
+  return (
+    <div className="flex h-full min-h-0 flex-col bg-background">
+      {viewerChromeNode
+        ? viewerChromePortalElement
+          ? createPortal(viewerChromeNode, viewerChromePortalElement)
+          : viewerChromeNode
+        : null}
 
       {showViewerChrome && (() => {
         const colorMapToolPanel = (

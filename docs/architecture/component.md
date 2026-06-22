@@ -19,8 +19,8 @@
 ## 2026-06-19 Visualization Split View
 - `Simulation2Page` owns the active visualization split mode, selected pane index, and per-pane selected field state. It still orchestrates user intent only and does not parse VTK content or build backend endpoint strings.
 - `VisualizationContextPanel` exposes the 1/2/4 layout controls and displays the pane currently controlled by the shared toolbar/tool panel.
-- `ResultWorkspace` lays out one, two, or four independent `VtkResultViewer` panes. Only the selected pane receives the top viewer chrome and right-side tools portal, and split handles resize the column/row ratios locally.
-- `VtkResultViewer` remains responsible for one VTK scene, timestep cache, camera, analysis tools, and export state. In split mode, unselected instances hide their control chrome while preserving their own camera/timestep/tool state.
+- `ResultWorkspace` lays out one, two, or four independent `VtkResultViewer` panes. In split mode, only the selected pane portals its viewer chrome to the fixed top toolbar host and its tools to the right-side tools portal, and split handles resize the column/row ratios locally.
+- `VtkResultViewer` remains responsible for one VTK scene, timestep cache, camera, analysis tools, and export state. In split mode, unselected instances hide their control chrome while preserving their own camera/timestep/tool state, and the selected pane is marked with a 5px blue inset frame.
 - `visualizationSplitLayout.ts` is a pure UI helper for split mode options, pane labels, selected pane clamping, and split percent clamping.
 
 ## 2026-06-19 Color Map Tool Tab
