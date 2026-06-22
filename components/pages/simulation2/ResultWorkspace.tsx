@@ -338,7 +338,7 @@ export function ResultWorkspace({
           }}
           preferExternalTools={isSelected ? preferExternalVisualizationTools : true}
           toolsPortalElement={isSelected ? visualizationToolsPortalElement : null}
-          viewerChromePortalElement={isSelected && isSplitMode ? visualizationChromePortalElement : null}
+          viewerChromePortalElement={isSelected && isSplitMode ? visualizationChromePortalElement : undefined}
           showViewerChrome={!isSplitMode || isSelected}
           fillContainer={isSplitMode}
         />
