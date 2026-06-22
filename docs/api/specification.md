@@ -18,10 +18,127 @@
   - 장애 세부 형식은 health endpoint 구현체의 operational response를 따른다.
 
 ## 인증 계약
-- token/session 형식, refresh 규칙, 만료, 필수 header는 인증 API가 public contract로 확정될 때 기록한다.
+- 보호 API는 `Authorization: Bearer {accessToken}` header를 사용한다.
+- 보호 HTTP 응답은 `X-New-Access-Token` header로 새 access token을 반환할 수 있으며, `lib/apiClient.ts`가 이 값을 token storage에 반영한다.
+- `accessToken`은 `/api/v1/auth/login` 응답에서 저장하고, `refreshToken`은 `/api/v1/auth/refresh`에서 rotation된다.
+- `emailVerified=false` 계정은 로그인 응답 token으로 이메일 인증 코드 발송/확인 API만 진행한 뒤, 인증 완료 전에는 `/simulation2` 보호 화면으로 진입하지 않는다.
 
 ## 외부 API 매핑
 - upstream 계약이 확인된 경우에만 내부 endpoint와 upstream 호출 관계를 기록한다.
+
+## PFM Backend Auth 계약
+### POST /api/v1/auth/login
+- 설명: 승인된 계정으로 로그인하고 email verification 상태를 확인한다.
+- 인증: public
+- Path params: 없음
+- Query params: 없음
+- Request body:
+  - `userId`: string, required, 로그인 아이디.
+  - `password`: string, required, 평문 비밀번호.
+- Response body:
+  - `accessToken`: string, required, 보호 API 인증에 사용할 JWT.
+  - `refreshToken`: string, required, access token 재발급에 사용할 opaque token.
+  - `tokenType`: string, required, 현재 예상값 `Bearer`.
+  - `expiresIn`: number, required, access token 만료 초.
+  - `user`: object, required, 로그인 사용자.
+  - `user.userId`: string, required, 사용자 UUID.
+  - `user.loginId`: string, required, 로그인 아이디.
+  - `user.email`: string | null, required, 인증된 이메일 주소.
+  - `user.emailVerified`: boolean, required, 이메일 인증 완료 여부.
+  - `user.emailVerifiedAt`: string | null, required, 이메일 인증 완료 시각.
+  - `user.name`: string, required, 사용자 이름.
+  - `user.organization`: string | null, optional, 소속 기관.
+  - `user.role`: string, required, 사용자 역할.
+  - `user.status`: string, required, 사용자 상태.
+- Status codes:
+  - `200 OK`: 로그인 성공.
+  - `401`: 로그인 아이디 또는 비밀번호 오류.
+  - `403`: 비활성 계정.
+  - `422`: 요청 본문 형식 오류.
+- Error cases:
+  - `UNAUTHORIZED`: 자격 증명 불일치.
+  - `FORBIDDEN`: 비활성 계정.
+  - `VALIDATION_ERROR`: 요청 본문 형식 오류.
+
+### GET /api/v1/auth/me
+- 설명: 저장된 token의 유효성과 현재 사용자 email verification 상태를 확인한다.
+- 인증: authenticated
+- Path params: 없음
+- Query params: 없음
+- Request body: 없음
+- Response body:
+  - `userId`: string, required, 사용자 UUID.
+  - `loginId`: string, required, 로그인 아이디.
+  - `email`: string | null, required, 인증된 이메일 주소.
+  - `emailVerified`: boolean, required, 이메일 인증 완료 여부.
+  - `emailVerifiedAt`: string | null, required, 이메일 인증 완료 시각.
+  - `name`: string, required, 사용자 이름.
+  - `organization`: string | null, optional, 소속 기관.
+  - `role`: string, required, 사용자 역할.
+  - `status`: string, required, 사용자 상태.
+- Status codes:
+  - `200 OK`: 조회 성공.
+  - `401`: 인증 실패.
+  - `403`: 비활성 계정.
+- Error cases:
+  - `UNAUTHORIZED`: 인증 실패.
+  - `FORBIDDEN`: 비활성 계정.
+
+### POST /api/v1/auth/email-verifications
+- 설명: 로그인은 성공했지만 이메일 인증이 완료되지 않은 계정의 이메일 주소로 6자리 인증 코드를 발송한다.
+- 인증: authenticated
+- Path params: 없음
+- Query params: 없음
+- Request body:
+  - `email`: string, required, 인증할 이메일 주소.
+- Response body:
+  - `email`: string, required, 인증 코드가 발송된 이메일 주소.
+  - `expiresAt`: string, required, 인증 코드 만료 시각.
+  - `message`: string, required, 처리 결과 메시지.
+- Status codes:
+  - `202 Accepted`: 인증 코드 발송 요청 성공.
+  - `400`: 이메일 형식 오류.
+  - `401`: 인증 실패.
+  - `403`: 비활성 또는 승인되지 않은 계정.
+  - `409`: 이미 인증된 계정, 기본 관리자 계정, 또는 이미 다른 계정에서 인증한 이메일.
+  - `500`: SMTP 설정 누락 또는 오류.
+  - `502`: SMTP 인증 실패 또는 발송 실패.
+  - `422`: 요청 본문 형식 오류.
+- Error cases:
+  - `VALIDATION_ERROR`: 이메일 형식 오류.
+  - `UNAUTHORIZED`: 인증 실패.
+  - `FORBIDDEN`: 비활성 또는 승인되지 않은 계정.
+  - `EMAIL_ALREADY_USED`: 이미 다른 계정에서 인증한 이메일.
+  - `EMAIL_SMTP_CONFIGURATION_INVALID`: SMTP 설정 누락 또는 오류.
+  - `EMAIL_SMTP_AUTH_FAILED`: SMTP 인증 실패.
+  - `EMAIL_SMTP_DELIVERY_FAILED`: SMTP 발송 실패.
+
+### POST /api/v1/auth/email-verifications/confirm
+- 설명: 이메일로 받은 6자리 인증 코드를 확인하고 로그인 계정의 이메일 인증 상태를 완료 처리한다.
+- 인증: authenticated
+- Path params: 없음
+- Query params: 없음
+- Request body:
+  - `email`: string, required, 인증 코드 발송 시 사용한 이메일 주소.
+  - `code`: string, required, 6자리 숫자 인증 코드.
+- Response body:
+  - `email`: string, required, 인증 완료된 이메일 주소.
+  - `emailVerified`: boolean, required, 이메일 인증 완료 여부.
+  - `emailVerifiedAt`: string, required, 이메일 인증 완료 시각.
+  - `message`: string, required, 처리 결과 메시지.
+- Status codes:
+  - `200 OK`: 이메일 인증 완료.
+  - `400`: 이메일 형식 오류, 코드 형식 오류, 코드 불일치 또는 만료.
+  - `401`: 인증 실패.
+  - `403`: 비활성 또는 승인되지 않은 계정.
+  - `409`: 이미 인증된 계정, 기본 관리자 계정, 또는 이미 다른 계정에서 인증한 이메일.
+  - `422`: 요청 본문 형식 오류.
+- Error cases:
+  - `VALIDATION_ERROR`: 이메일 또는 코드 형식 오류.
+  - `EMAIL_VERIFICATION_CODE_INVALID`: 코드 불일치 또는 만료.
+  - `UNAUTHORIZED`: 인증 실패.
+  - `FORBIDDEN`: 비활성 또는 승인되지 않은 계정.
+  - `EMAIL_ALREADY_USED`: 이미 다른 계정에서 인증한 이메일.
 
 ## PFM Backend Direct VTK 계약
 ### GET /api/v1/results/{resultId}/fields/{fieldName}/timesteps

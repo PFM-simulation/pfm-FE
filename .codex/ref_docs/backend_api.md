@@ -12,6 +12,8 @@
 - `refreshToken` 은 JWT가 아닌 opaque random 문자열이며 서버는 원문을 저장하지 않고 SHA-256 해시만 `user_refresh_tokens.token_hash` 에 저장한다.
 - FastAPI Swagger UI(`/docs`), ReDoc(`/redoc`), OpenAPI JSON(`/openapi.json`)은 운영 노이즈를 줄이기 위해 비활성화한다.
 - 인증 계정 정보는 `AuthenticationDependency`가 검증 후 `request.state.authenticated_account_dto`에 저장한다.
+- 이메일 인증이 완료되지 않은 계정은 로그인, refresh, logout, 내 프로필 조회, 이메일 인증 코드 발송/확인 API만 사용할 수 있다. 비밀번호 재설정 API는 인증된 이메일을 가진 계정만 공개 경로에서 사용할 수 있다. 워크벤치, 관리자, 시스템 보호 API와 WebSocket은 `EMAIL_VERIFICATION_REQUIRED` 로 차단된다.
+- `PFM_ADMIN_LOGIN_ID` 환경변수로 생성된 기본 관리자 계정은 이메일 인증 없이 보호 API를 사용할 수 있는 유일한 예외다.
 - 워크벤치 리소스는 본인 소유자 또는 관리자만 접근할 수 있다.
 - 관리자 API와 시스템 API는 인증 후 서비스 계층에서 관리자 권한을 추가 검증한다.
 - 본문과 쿼리의 기본 타입 검증은 FastAPI/Pydantic이 수행하며, 형식 오류는 기본적으로 `422 Unprocessable Entity`를 반환한다.
@@ -39,6 +41,13 @@
 
 - `UNAUTHORIZED`: Authorization 헤더 누락, Bearer 형식 오류, JWT 검증 실패, refresh token 검증 실패, 로그인 실패
 - `FORBIDDEN`: 비활성 계정 또는 권한 부족
+- `EMAIL_VERIFICATION_REQUIRED`: 이메일 인증이 완료되지 않은 계정의 보호 기능 접근
+- `EMAIL_ALREADY_USED`: 이미 다른 계정에서 인증한 이메일 사용 시도
+- `EMAIL_VERIFICATION_CODE_INVALID`: 이메일 인증 코드 불일치 또는 만료
+- `PASSWORD_RESET_CODE_INVALID`: 비밀번호 재설정 인증 코드 불일치 또는 만료
+- `EMAIL_SMTP_CONFIGURATION_INVALID`: SMTP 이메일 발송 설정 누락 또는 오류
+- `EMAIL_SMTP_AUTH_FAILED`: SMTP 인증 실패
+- `EMAIL_SMTP_DELIVERY_FAILED`: SMTP 발송 실패
 - `NOT_FOUND`: 조회 대상 리소스 없음
 - `VALIDATION_ERROR`: 서비스 계층 비즈니스 검증 실패
 - `CONFLICT`: 현재 상태에서 허용되지 않는 요청
@@ -175,6 +184,9 @@ Response `200 OK`:
   "user": {
     "userId": "account-uuid",
     "loginId": "hong-user",
+    "email": null,
+    "emailVerified": false,
+    "emailVerifiedAt": null,
     "name": "홍길동",
     "organization": "Kookmin University",
     "role": "user",
@@ -190,6 +202,9 @@ Response Fields:
 - `expiresIn`: access token 만료 초 단위, 기본 `3600`
 - `user.userId`: 사용자 계정 UUID
 - `user.loginId`: 로그인 아이디
+- `user.email`: 인증된 이메일 주소. 이메일 인증 전이면 `null`
+- `user.emailVerified`: 이메일 인증 완료 여부
+- `user.emailVerifiedAt`: 이메일 인증 완료 시각. 이메일 인증 전이면 `null`
 - `user.name`: 사용자 이름
 - `user.organization`: 소속 기관
 - `user.role`: 사용자 역할
@@ -256,6 +271,105 @@ Error:
 - 이미 `revoked_at` 이 설정된 refresh token으로 재발급을 요청하면 `401` 을 반환하고, 해당 사용자의 활성 refresh token을 모두 폐기한다.
 - 만료된 refresh token 또는 DB에 없는 refresh token은 `401` 을 반환한다.
 
+## POST /api/v1/auth/password-reset-codes
+
+설명:
+로그인 아이디와 인증 완료된 이메일 주소를 입력받아, 일치하는 활성 계정이 있으면 6자리 비밀번호 재설정 인증 코드를 발송한다. 계정 존재 여부를 노출하지 않기 위해 대상 계정이 없거나 이메일이 일치하지 않아도 동일한 `202 Accepted` 응답을 반환한다.
+
+Request Header:
+- 없음
+
+Request Path:
+- 없음
+
+Request Query:
+- 없음
+
+Request Body:
+- `userId` (`string`, required, 4~50자): 로그인 아이디
+- `email` (`string`, required, 5~320자): 계정에 인증 완료된 이메일 주소
+
+Response `202 Accepted`:
+
+```json
+{
+  "accepted": true,
+  "message": "입력한 정보와 일치하는 인증된 계정이 있으면 비밀번호 재설정 코드가 발송됩니다."
+}
+```
+
+Response Fields:
+- `accepted`: 비밀번호 재설정 코드 발송 요청 수락 여부
+- `message`: 계정 존재 여부를 노출하지 않는 처리 결과 메시지
+
+Status Code:
+- `202`: 요청 수락 완료
+- `400`: 이메일 형식 오류
+- `500`: SMTP 설정 누락 또는 오류
+- `502`: SMTP 인증 실패 또는 발송 실패
+- `422`: 요청 본문 형식 오류
+
+Error:
+- `VALIDATION_ERROR`: 이메일 형식 오류
+- `EMAIL_SMTP_CONFIGURATION_INVALID`: SMTP 설정 누락 또는 오류
+- `EMAIL_SMTP_AUTH_FAILED`: SMTP 인증 실패
+- `EMAIL_SMTP_DELIVERY_FAILED`: SMTP 발송 실패
+
+구현 규칙:
+- 대상 계정은 `users.status = active`, `users.email_verified_at IS NOT NULL`, 정규화된 `users.email` 과 요청 `email` 이 일치해야 한다.
+- 대상 계정이 없으면 인증 코드 저장과 SMTP 발송을 수행하지 않고 동일한 수락 응답만 반환한다.
+- 인증 코드는 6자리 숫자로 생성하고 SHA-256 해시만 `account_email_verifications.code_hash` 에 저장한다.
+- 인증 코드 만료 시간은 `PFM_PASSWORD_RESET_CODE_EXPIRE_SECONDS` 환경변수로 설정하며 기본값은 `PFM_EMAIL_VERIFICATION_CODE_EXPIRE_SECONDS`, 그 값도 없으면 `600` 초다.
+- 메일 발송은 기존 `SmtpVerificationMailGateway` 가 담당한다.
+
+## POST /api/v1/auth/password-resets
+
+설명:
+비밀번호 재설정 인증 코드를 확인하고 새 비밀번호를 저장한다. 성공 시 사용한 인증 코드를 소비 처리하고 해당 사용자의 기존 refresh token을 모두 폐기한다.
+
+Request Header:
+- 없음
+
+Request Path:
+- 없음
+
+Request Query:
+- 없음
+
+Request Body:
+- `userId` (`string`, required, 4~50자): 로그인 아이디
+- `email` (`string`, required, 5~320자): 계정에 인증 완료된 이메일 주소
+- `code` (`string`, required, 6자리 숫자): 이메일로 전달된 비밀번호 재설정 인증 코드
+- `newPassword` (`string`, required, 8~100자): 새 평문 비밀번호
+
+Response `200 OK`:
+
+```json
+{
+  "passwordReset": true,
+  "message": "비밀번호가 재설정되었습니다. 새 비밀번호로 다시 로그인해 주세요."
+}
+```
+
+Response Fields:
+- `passwordReset`: 비밀번호 재설정 완료 여부
+- `message`: 처리 결과 메시지
+
+Status Code:
+- `200`: 비밀번호 재설정 성공
+- `400`: 이메일 형식 오류, 코드 형식 오류, 코드 불일치 또는 만료
+- `422`: 요청 본문 형식 오류
+
+Error:
+- `VALIDATION_ERROR`: 이메일 또는 코드 형식 오류
+- `PASSWORD_RESET_CODE_INVALID`: 계정 정보 불일치, 코드 불일치 또는 만료
+
+구현 규칙:
+- 최신 미사용/미만료 인증 코드의 SHA-256 해시와 입력 코드를 비교한다.
+- 인증 성공 시 `users.password_hash` 를 새 비밀번호의 SHA-256 해시로 갱신한다. 운영 보안 강화를 위해 추후 bcrypt 또는 argon2 전환이 필요하다.
+- 인증 성공 시 `account_email_verifications.consumed_at` 을 저장하고, `user_refresh_tokens` 의 해당 사용자 활성 refresh token을 모두 폐기한다.
+- 인증 실패 시 계정 존재 여부와 이메일 일치 여부를 구분하지 않고 `PASSWORD_RESET_CODE_INVALID` 를 반환한다.
+
 ## POST /api/v1/auth/logout
 
 설명:
@@ -312,6 +426,9 @@ Response `200 OK`:
 {
   "userId": "account-uuid",
   "loginId": "hong-user",
+  "email": null,
+  "emailVerified": false,
+  "emailVerifiedAt": null,
   "name": "홍길동",
   "organization": "Kookmin University",
   "role": "user",
@@ -322,6 +439,9 @@ Response `200 OK`:
 Response Fields:
 - `userId`: 사용자 계정 UUID
 - `loginId`: 로그인 아이디
+- `email`: 인증된 이메일 주소. 이메일 인증 전이면 `null`
+- `emailVerified`: 이메일 인증 완료 여부
+- `emailVerifiedAt`: 이메일 인증 완료 시각. 이메일 인증 전이면 `null`
 - `name`: 사용자 이름
 - `organization`: 소속 기관
 - `role`: 사용자 역할
@@ -335,6 +455,121 @@ Status Code:
 Error:
 - `UNAUTHORIZED`: 인증 실패
 - `FORBIDDEN`: 비활성 계정
+
+## POST /api/v1/auth/email-verifications
+
+설명:
+현재 인증된 승인 계정의 이메일 주소로 6자리 인증 코드를 발송한다. 이메일 인증 전 사용자도 이 API는 호출할 수 있다. `PFM_ADMIN_LOGIN_ID` 환경변수로 생성된 기본 관리자 계정은 이메일 인증 대상이 아니므로 호출하면 `409` 를 반환한다.
+
+Request Header:
+- `Authorization: Bearer {accessToken}` (`string`, required): JWT access token
+
+Request Path:
+- 없음
+
+Request Query:
+- 없음
+
+Request Body:
+- `email` (`string`, required, 5~320자): 인증할 이메일 주소. 저장과 비교에는 소문자 정규화 값이 사용된다.
+
+Response `202 Accepted`:
+
+```json
+{
+  "email": "researcher@example.com",
+  "expiresAt": "2026-06-22T01:10:00Z",
+  "message": "이메일 인증 코드가 발송되었습니다."
+}
+```
+
+Response Fields:
+- `email`: 인증 코드가 발송된 이메일 주소
+- `expiresAt`: 인증 코드 만료 시각
+- `message`: 처리 결과 메시지
+
+Status Code:
+- `202`: 인증 코드 생성 및 발송 요청 성공
+- `400`: 이메일 형식 오류
+- `401`: 인증 실패
+- `403`: 비활성 또는 승인되지 않은 계정
+- `409`: 이미 인증된 계정, 기본 관리자 계정, 또는 이미 다른 계정에서 인증한 이메일
+- `500`: SMTP 설정 누락 또는 오류
+- `502`: SMTP 인증 실패 또는 발송 실패
+- `422`: 요청 본문 형식 오류
+
+Error:
+- `VALIDATION_ERROR`: 이메일 형식 오류
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 비활성 또는 승인되지 않은 계정
+- `EMAIL_VERIFICATION_NOT_REQUIRED`: 기본 관리자 계정은 이메일 인증이 필요하지 않음
+- `EMAIL_ALREADY_VERIFIED`: 이미 이메일 인증 완료
+- `EMAIL_ALREADY_USED`: 이미 다른 계정에서 인증한 이메일
+- `EMAIL_SMTP_CONFIGURATION_INVALID`: SMTP 설정 누락 또는 오류
+- `EMAIL_SMTP_AUTH_FAILED`: SMTP 인증 실패
+- `EMAIL_SMTP_DELIVERY_FAILED`: SMTP 발송 실패
+
+구현 규칙:
+- 인증 코드는 6자리 숫자로 생성하고 SHA-256 해시만 `account_email_verifications.code_hash` 에 저장한다.
+- 인증 코드 만료 시간은 `PFM_EMAIL_VERIFICATION_CODE_EXPIRE_SECONDS` 환경변수로 설정하며 기본값은 `600` 초다.
+- 메일 발송은 SMTP Gateway가 담당한다. 기본 예시는 Gmail SMTP(`smtp.gmail.com:587`, STARTTLS)이지만, `PFM_EMAIL_SMTP_HOST`, `PFM_EMAIL_SMTP_PORT`, `PFM_EMAIL_SMTP_USE_TLS`, `PFM_EMAIL_SMTP_USE_SSL`, `PFM_EMAIL_SMTP_USERNAME`, `PFM_EMAIL_SMTP_AUTH_TOKEN`, `PFM_EMAIL_FROM_ADDRESS` 로 범용 SMTP 서버를 설정할 수 있다.
+- `PFM_EMAIL_SMTP_USERNAME` 이 비어 있으면 SMTP 인증 없이 relay로 발송을 시도한다. 값이 있으면 `PFM_EMAIL_SMTP_AUTH_TOKEN` 으로 SMTP 로그인을 수행한다.
+
+## POST /api/v1/auth/email-verifications/confirm
+
+설명:
+사용자가 이메일로 받은 6자리 인증 코드를 확인하고 계정의 이메일 인증 상태를 완료 처리한다. 이메일 인증 전 사용자도 이 API는 호출할 수 있다.
+
+Request Header:
+- `Authorization: Bearer {accessToken}` (`string`, required): JWT access token
+
+Request Path:
+- 없음
+
+Request Query:
+- 없음
+
+Request Body:
+- `email` (`string`, required, 5~320자): 인증 코드 발송 시 사용한 이메일 주소
+- `code` (`string`, required, 6자리 숫자): 이메일로 전달된 인증 코드
+
+Response `200 OK`:
+
+```json
+{
+  "email": "researcher@example.com",
+  "emailVerified": true,
+  "emailVerifiedAt": "2026-06-22T01:03:00Z",
+  "message": "이메일 인증이 완료되었습니다."
+}
+```
+
+Response Fields:
+- `email`: 인증 완료된 이메일 주소
+- `emailVerified`: 이메일 인증 완료 여부
+- `emailVerifiedAt`: 이메일 인증 완료 시각
+- `message`: 처리 결과 메시지
+
+Status Code:
+- `200`: 이메일 인증 완료
+- `400`: 이메일 형식 오류, 코드 형식 오류, 코드 불일치 또는 만료
+- `401`: 인증 실패
+- `403`: 비활성 또는 승인되지 않은 계정
+- `409`: 이미 인증된 계정, 기본 관리자 계정, 또는 이미 다른 계정에서 인증한 이메일
+- `422`: 요청 본문 형식 오류
+
+Error:
+- `VALIDATION_ERROR`: 이메일 또는 코드 형식 오류
+- `EMAIL_VERIFICATION_CODE_INVALID`: 코드 불일치 또는 만료
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 비활성 또는 승인되지 않은 계정
+- `EMAIL_VERIFICATION_NOT_REQUIRED`: 기본 관리자 계정은 이메일 인증이 필요하지 않음
+- `EMAIL_ALREADY_VERIFIED`: 이미 이메일 인증 완료
+- `EMAIL_ALREADY_USED`: 이미 다른 계정에서 인증한 이메일
+
+구현 규칙:
+- 인증 성공 시 `users.email` 에 정규화된 이메일 주소를 저장하고 `users.email_verified_at` 을 현재 시각으로 설정한다.
+- `users.email` 은 unique 인덱스로 보호되며, 하나의 이메일은 하나의 계정에만 인증될 수 있다.
 
 ## GET /api/v1/admin/account-requests
 
@@ -1100,9 +1335,10 @@ Response Fields:
 - `updatedAt`: 마지막 수정 시각
 
 현재 구현 규칙 (PFM payload preprocessor):
-- 상태가 `ready` 가 되는 시점에 `SimulationPayloadPreprocessor` 가 phase alias / alloySystem-composition / gridSize-mpiPartition / outputGa / liquidus / 일반 sanity 를 검증하고 자동 보정한다.
+- 상태가 `ready` 가 되는 시점에 `SimulationPayloadPreprocessor` 가 phase alias / composition 원소 기호 정규화 / gridSize-mpiPartition / outputGa / liquidus / 일반 sanity 를 검증하고 자동 보정한다.
+- `alloySystem` 은 필수 값이지만 whitelist 로 제한하지 않으며, `composition.solvent` 와 `composition.solutes` 원소가 `alloySystem` 문자열에 포함되는지도 제한하지 않는다.
 - 자동 보정된 값은 `parameters` / `composition` 응답에 그대로 반영되고 `warnings` 에 어떤 보정이 일어났는지 기록된다.
-- 보정 불가능한 위반(예: `LIQUID:S` 입력, alloySystem-solvent 불일치, `gridSize % mpiPartition != 0`, `interfaceWidth` 가 2~6 밖, `solute` 합 ≥ 0.5)은 `422 VALIDATION_ERROR` 로 거부한다.
+- 보정 불가능한 위반(예: `LIQUID:S` 입력, `gridSize % mpiPartition != 0`, `interfaceWidth` 가 2~6 밖, `solute` 합 ≥ 0.5)은 `422 VALIDATION_ERROR` 로 거부한다.
 
 Status Code:
 - `200`: 수정 성공
@@ -1117,7 +1353,7 @@ Error:
 - `FORBIDDEN`: 접근 권한 없음
 - `NOT_FOUND`: 시뮬레이션 없음
 - `CONFLICT`: `queued` 또는 `running` 상태 시뮬레이션 수정 시도
-- `VALIDATION_ERROR`: PFM payload 전처리기 검증 실패 (matrixPhase 가 phases 에 없음, alloySystem 외 원소가 solutes 에 포함, mpiPartition 이 gridSize 와 나누어떨어지지 않음 등)
+- `VALIDATION_ERROR`: PFM payload 전처리기 검증 실패 (matrixPhase 가 phases 에 없음, mpiPartition 이 gridSize 와 나누어떨어지지 않음 등)
 
 ## GET /api/v1/simulations/{simulationId}/input-preview
 
@@ -3615,6 +3851,9 @@ Response `200 OK`:
     {
       "userId": "account-uuid",
       "loginId": "hong-user",
+      "email": "hong@example.com",
+      "emailVerified": true,
+      "emailVerifiedAt": "2026-06-22T01:03:00Z",
       "name": "홍길동",
       "organization": "Kookmin University",
       "role": "user",
@@ -3628,6 +3867,9 @@ Response `200 OK`:
 Response Fields:
 - `items[].userId`: 사용자 계정 UUID
 - `items[].loginId`: 로그인 아이디
+- `items[].email`: 인증된 이메일 주소. 이메일 인증 전이면 `null`
+- `items[].emailVerified`: 이메일 인증 완료 여부
+- `items[].emailVerifiedAt`: 이메일 인증 완료 시각. 이메일 인증 전이면 `null`
 - `items[].name`: 사용자 이름
 - `items[].organization`: 소속 기관
 - `items[].role`: 사용자 역할

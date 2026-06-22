@@ -1,5 +1,21 @@
 # Frontend Backend API Map
 
+## 2026-06-22 Login Email Verification
+
+이메일 인증이 완료되지 않은 승인 계정은 `/api/v1/auth/login` 성공 후 바로 `/simulation2`로 이동하지 않는다. `LoginPage`는 login 응답의 `user.emailVerified=false`를 확인하면 이메일 인증 모달을 열고, 인증 코드 발송/확인은 `lib/auth.ts` helper만 호출한다.
+
+- `requestEmailVerification`은 `POST /api/v1/auth/email-verifications`를 호출한다.
+- `confirmEmailVerification`은 `POST /api/v1/auth/email-verifications/confirm`을 호출한다.
+- 두 helper는 `apiRequest`/`authFetch` 경계를 사용하므로 login 직후 저장된 access token이 `Authorization` header로 전달된다.
+- 사용자가 인증 모달을 닫거나 `다시 로그인`을 누르면 임시 저장된 token pair를 삭제한다.
+- `ProtectedPfmRoute`와 login-page redirect guard는 `GET /api/v1/auth/me` 결과의 `emailVerified`가 `true`인 경우에만 PFM 워크벤치를 인증 완료 상태로 본다.
+
+관련 helper:
+
+| Frontend helper | Backend endpoint family | Query/body policy | Test |
+| --- | --- | --- | --- |
+| `lib/auth.ts` | `/api/v1/auth/login`, `/api/v1/auth/me`, `/api/v1/auth/email-verifications` | login 응답의 token pair를 저장하되 `emailVerified=false`면 UI modal 인증 흐름으로 전환한다. Email verification body는 `{ email }`, confirm body는 `{ email, code }`만 전송한다. | `lib/auth.test.ts`, `components/pages/LoginPage.test.tsx`, `components/pages/simulation2/pfmAuthGate.test.tsx` |
+
 ## 2026-06-22 VTK Custom Field
 
 사용자 지정 VTK field는 frontend view-model 기능이다. 새 backend endpoint를 추가하지 않고, `/simulation2` direct VTK viewer가 이미 사용하는 result field metadata/content helper를 그대로 사용한다.

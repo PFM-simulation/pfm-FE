@@ -81,16 +81,39 @@
   1. `app/simulation2/page.tsx`가 `getAccessToken()`으로 토큰 존재 여부를 확인한다.
   2. 토큰이 없으면 `/pfm_chat/login`으로 이동한다.
   3. 토큰이 있으면 `getMe()`로 `GET /api/v1/auth/me`를 1회 호출해 토큰 유효성을 확인한다.
-  4. 확인에 성공하면 `Simulation2Page`를 마운트한다.
-  5. `Simulation2Page` 내부에서는 `/api/v1/auth/me`를 서버 상태 확인이나 polling 용도로 호출하지 않는다.
-- Validation: `getMe()` 실패는 인증 실패로 보고 로그인 페이지로 이동한다.
+  4. `getMe()` 응답의 `emailVerified`가 `false`이면 `/pfm_chat/login`으로 이동하고 `Simulation2Page`를 마운트하지 않는다.
+  5. `emailVerified=true` 확인에 성공하면 `Simulation2Page`를 마운트한다.
+  6. `Simulation2Page` 내부에서는 `/api/v1/auth/me`를 서버 상태 확인이나 polling 용도로 호출하지 않는다.
+- Validation: `getMe()` 실패 또는 `emailVerified=false`는 인증 완료 상태가 아니므로 로그인 페이지로 이동한다.
 - Empty state: 인증 확인 전에는 loading 화면만 표시한다.
 - Error state: 인증 실패는 로그인 페이지 이동으로 처리하고, 기능별 API 실패는 각 요청의 기존 error handling으로 표시한다.
-- Permission behavior: `/api/v1/auth/me`는 `/simulation2` 진입 시 token 검증용 1회 호출만 허용한다.
+- Permission behavior: `/api/v1/auth/me`는 `/simulation2` 진입 시 token과 email verification 검증용 1회 호출만 허용한다.
 - Retry or recovery: access token 갱신은 `apiRequest`/auth 유틸의 refresh 흐름에 맡기며, 별도 `/auth/me` 주기 호출은 하지 않는다.
 - Side effects: 서버 상태 카드는 표시하지 않는다.
 - Related API: `GET /api/v1/auth/me`
 - Related DB tables: 없음
+
+### 로그인 후 이메일 인증 모달 흐름
+- Actor: 승인되었지만 이메일 인증이 완료되지 않은 PFM 사용자
+- Entry point: `/pfm_chat/login` 로그인 form
+- Preconditions: 사용자가 관리자 승인을 받은 계정의 로그인 아이디와 비밀번호를 입력한다.
+- Steps:
+  1. 사용자가 로그인하면 `LoginPage`가 `login()` helper로 `POST /api/v1/auth/login`을 호출한다.
+  2. helper는 응답의 `accessToken`과 `refreshToken`을 저장한다.
+  3. `user.emailVerified=true`이면 기존처럼 `/simulation2`로 이동한다.
+  4. `user.emailVerified=false`이면 `/simulation2`로 이동하지 않고 `LoginPage`가 이메일 인증 모달을 연다.
+  5. 사용자가 이메일 주소를 입력하고 인증 코드 발송을 누르면 `requestEmailVerification()` helper가 `POST /api/v1/auth/email-verifications`를 호출한다.
+  6. 사용자가 이메일로 받은 6자리 코드를 입력하고 인증 완료를 누르면 `confirmEmailVerification()` helper가 `POST /api/v1/auth/email-verifications/confirm`을 호출한다.
+  7. 응답의 `emailVerified=true`가 확인되면 `/simulation2`로 이동한다.
+  8. 사용자가 모달을 닫거나 `다시 로그인`을 누르면 임시 저장한 token pair를 삭제하고 로그인 화면에 남는다.
+- Validation: 이메일 주소는 browser email input과 backend 검증을 함께 사용한다. 인증 코드는 프론트에서 6자리 숫자만 전송하고 최종 유효성은 backend가 판단한다.
+- Empty state: login 응답에 기존 이메일이 없으면 이메일 input은 빈 값으로 시작한다.
+- Error state: code mismatch, expired code, already used email, SMTP failure, auth failure는 modal 내부 오류 메시지로 표시한다.
+- Permission behavior: 이메일 인증 코드 발송/확인은 login 직후 저장한 access token으로 호출한다. 이메일 인증 전에는 워크벤치 보호 API를 사용할 수 없다.
+- Retry or recovery: 사용자는 이메일 주소를 수정해 코드를 다시 발송하거나 로그인부터 다시 시작할 수 있다.
+- Side effects: 이메일 인증 성공 전에는 PFM workflow, simulation, job, result 상태를 변경하지 않는다.
+- Related API: `POST /api/v1/auth/login`, `POST /api/v1/auth/email-verifications`, `POST /api/v1/auth/email-verifications/confirm`
+- Related DB tables: backend 인증 테이블(`users`, `account_email_verifications`)
 
 ## Simulation2 버그 리포트 흐름
 ### Google Form 기반 버그 리포트

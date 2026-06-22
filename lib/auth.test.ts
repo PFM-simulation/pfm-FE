@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { type AuthUser, createAccountRequest, login } from './auth';
+import {
+  confirmEmailVerification,
+  type AuthUser,
+  createAccountRequest,
+  login,
+  requestEmailVerification,
+} from './auth';
 
 function jsonResponse(body: unknown, init: ResponseInit = {}) {
   return new Response(JSON.stringify(body), {
@@ -23,6 +29,9 @@ describe('PFM auth helpers', () => {
     const user: AuthUser = {
       userId: 'user-uuid',
       loginId: 'test',
+      email: null,
+      emailVerified: true,
+      emailVerifiedAt: null,
       name: 'Test User',
       role: 'user',
       status: 'active',
@@ -127,6 +136,71 @@ describe('PFM auth helpers', () => {
       password: 'password123',
       organization: 'CMSL',
       purpose: 'PFM simulation study',
+    });
+  });
+
+  it('requests an email verification code through the authenticated helper boundary', async () => {
+    sessionStorage.setItem('access_token', 'access-token');
+    vi.mocked(global.fetch).mockResolvedValueOnce(
+      jsonResponse(
+        {
+          email: 'researcher@example.com',
+          expiresAt: '2026-06-22T01:10:00Z',
+          message: '이메일 인증 코드가 발송되었습니다.',
+        },
+        { status: 202 },
+      ),
+    );
+
+    await expect(
+      requestEmailVerification({ email: ' researcher@example.com ' }),
+    ).resolves.toMatchObject({
+      email: 'researcher@example.com',
+    });
+
+    const requestInit = vi.mocked(global.fetch).mock.calls[0][1] as RequestInit;
+    const headers = requestInit.headers as Headers;
+    expect(vi.mocked(global.fetch).mock.calls[0][0]).toBe(
+      'https://pfm.example.com/api/v1/auth/email-verifications',
+    );
+    expect(requestInit.method).toBe('POST');
+    expect(headers.get('Authorization')).toBe('Bearer access-token');
+    expect(JSON.parse(requestInit.body as string)).toEqual({
+      email: 'researcher@example.com',
+    });
+  });
+
+  it('confirms an email verification code through the authenticated helper boundary', async () => {
+    sessionStorage.setItem('access_token', 'access-token');
+    vi.mocked(global.fetch).mockResolvedValueOnce(
+      jsonResponse(
+        {
+          email: 'researcher@example.com',
+          emailVerified: true,
+          emailVerifiedAt: '2026-06-22T01:03:00Z',
+          message: '이메일 인증이 완료되었습니다.',
+        },
+        { status: 200 },
+      ),
+    );
+
+    await expect(
+      confirmEmailVerification({
+        email: ' researcher@example.com ',
+        code: ' 123456 ',
+      }),
+    ).resolves.toMatchObject({
+      emailVerified: true,
+    });
+
+    const requestInit = vi.mocked(global.fetch).mock.calls[0][1] as RequestInit;
+    expect(vi.mocked(global.fetch).mock.calls[0][0]).toBe(
+      'https://pfm.example.com/api/v1/auth/email-verifications/confirm',
+    );
+    expect(requestInit.method).toBe('POST');
+    expect(JSON.parse(requestInit.body as string)).toEqual({
+      email: 'researcher@example.com',
+      code: '123456',
     });
   });
 });

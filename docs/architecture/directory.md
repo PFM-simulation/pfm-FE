@@ -1,5 +1,12 @@
 # 디렉토리 문서 - pfm-FE
 
+## 2026-06-22 Login Email Verification Additions
+| Path | Type | Responsibility | Owner | Notes |
+| --- | --- | --- | --- | --- |
+| `components/pages/LoginPage.tsx` | file | PFM login form, account request dialog, unverified account email verification modal | Presentation / UI | Login response `emailVerified=false`이면 email/code modal을 열고 인증 완료 전 `/simulation2` 이동을 막는다. Endpoint 문자열과 auth header는 직접 만들지 않는다. |
+| `components/pages/simulation2/pfmAuthGate.tsx` | file | PFM protected route and login redirect guard | Presentation / Auth Boundary | `GET /auth/me` 응답의 `emailVerified=true`만 인증 완료 상태로 취급한다. |
+| `lib/auth.ts` | file | PFM auth/account request/email verification API helper | Client / API Adapter | `/auth/email-verifications`와 `/auth/email-verifications/confirm` helper를 제공하고 token storage 경계를 유지한다. |
+
 ## 2026-06-22 VTK Custom Field Additions
 | Path | Type | Responsibility | Owner | Notes |
 | --- | --- | --- | --- | --- |

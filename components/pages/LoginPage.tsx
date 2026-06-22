@@ -23,9 +23,12 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import {
   ApiError,
+  clearTokens,
+  confirmEmailVerification,
   createAccountRequest,
   getMyAccountRequestStatus,
   login,
+  requestEmailVerification,
   type AccountRequestResponse,
   type AccountRequestStatus,
 } from '@/lib/auth';
@@ -106,6 +109,39 @@ function getStatusLookupErrorMessage(error: unknown) {
   return '신청 상태를 조회하는 중 오류가 발생했습니다.';
 }
 
+function getEmailVerificationErrorMessage(error: unknown) {
+  if (error instanceof ApiError) {
+    if (error.code === 'VALIDATION_ERROR' || error.status === 400 || error.status === 422) {
+      return '이메일 주소 또는 인증 코드를 확인해 주세요.';
+    }
+    if (error.code === 'EMAIL_VERIFICATION_CODE_INVALID') {
+      return '인증 코드가 올바르지 않거나 만료되었습니다.';
+    }
+    if (error.code === 'EMAIL_ALREADY_USED') {
+      return '이미 다른 계정에서 인증한 이메일입니다.';
+    }
+    if (error.code === 'EMAIL_ALREADY_VERIFIED' || error.status === 409) {
+      return '이미 이메일 인증이 완료된 계정입니다. 다시 로그인해 주세요.';
+    }
+    if (
+      error.code === 'EMAIL_SMTP_CONFIGURATION_INVALID' ||
+      error.code === 'EMAIL_SMTP_AUTH_FAILED' ||
+      error.code === 'EMAIL_SMTP_DELIVERY_FAILED'
+    ) {
+      return '인증 메일 발송 설정에 문제가 있습니다. 관리자에게 문의해 주세요.';
+    }
+    if (error.code === 'UNAUTHORIZED') {
+      return '로그인 세션이 만료되었습니다. 다시 로그인해 주세요.';
+    }
+    if (error.code === 'FORBIDDEN') {
+      return '현재 계정 상태로 이메일 인증을 진행할 수 없습니다.';
+    }
+    return error.message;
+  }
+
+  return '이메일 인증 처리 중 오류가 발생했습니다.';
+}
+
 function toStatusView(response: AccountRequestResponse): RequestStatusView {
   return {
     requestId: response.requestId,
@@ -156,8 +192,38 @@ export function LoginPage() {
   const [statusError, setStatusError] = useState('');
   const [statusResult, setStatusResult] = useState<RequestStatusView | null>(null);
 
+  const [emailVerificationOpen, setEmailVerificationOpen] = useState(false);
+  const [emailVerificationLoginId, setEmailVerificationLoginId] = useState('');
+  const [emailVerificationEmail, setEmailVerificationEmail] = useState('');
+  const [emailVerificationCode, setEmailVerificationCode] = useState('');
+  const [emailVerificationRequestLoading, setEmailVerificationRequestLoading] = useState(false);
+  const [emailVerificationConfirmLoading, setEmailVerificationConfirmLoading] = useState(false);
+  const [emailVerificationError, setEmailVerificationError] = useState('');
+  const [emailVerificationSuccess, setEmailVerificationSuccess] = useState('');
+
   const updateSignupForm = (field: keyof SignupFormState, value: string) => {
     setSignupForm((current) => ({ ...current, [field]: value }));
+  };
+
+  const resetEmailVerificationState = () => {
+    setEmailVerificationOpen(false);
+    setEmailVerificationLoginId('');
+    setEmailVerificationEmail('');
+    setEmailVerificationCode('');
+    setEmailVerificationRequestLoading(false);
+    setEmailVerificationConfirmLoading(false);
+    setEmailVerificationError('');
+    setEmailVerificationSuccess('');
+  };
+
+  const handleEmailVerificationOpenChange = (open: boolean) => {
+    if (open) {
+      setEmailVerificationOpen(true);
+      return;
+    }
+
+    clearTokens();
+    resetEmailVerificationState();
   };
 
   const handleLogin = async (event: React.FormEvent) => {
@@ -166,7 +232,17 @@ export function LoginPage() {
     setError('');
 
     try {
-      await login({ userId, password });
+      const response = await login({ userId, password });
+      if (!response.user.emailVerified) {
+        setEmailVerificationLoginId(response.user.loginId);
+        setEmailVerificationEmail(response.user.email ?? '');
+        setEmailVerificationCode('');
+        setEmailVerificationError('');
+        setEmailVerificationSuccess('이메일 인증을 완료해야 PFM 워크벤치에 접속할 수 있습니다.');
+        setEmailVerificationOpen(true);
+        return;
+      }
+
       window.location.href = '/simulation2';
     } catch (err: unknown) {
       setError(getLoginErrorMessage(err));
@@ -225,6 +301,65 @@ export function LoginPage() {
       setStatusError(getStatusLookupErrorMessage(err));
     } finally {
       setStatusLoading(false);
+    }
+  };
+
+  const handleEmailVerificationRequest = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const email = emailVerificationEmail.trim();
+
+    if (!email) {
+      setEmailVerificationError('인증할 이메일 주소를 입력해 주세요.');
+      return;
+    }
+
+    setEmailVerificationRequestLoading(true);
+    setEmailVerificationError('');
+
+    try {
+      const response = await requestEmailVerification({ email });
+      setEmailVerificationEmail(response.email);
+      setEmailVerificationSuccess(
+        `인증 코드가 발송되었습니다. 만료 시각: ${formatDateTime(response.expiresAt)}`,
+      );
+    } catch (err: unknown) {
+      setEmailVerificationError(getEmailVerificationErrorMessage(err));
+    } finally {
+      setEmailVerificationRequestLoading(false);
+    }
+  };
+
+  const handleEmailVerificationConfirm = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const email = emailVerificationEmail.trim();
+    const code = emailVerificationCode.trim();
+
+    if (!email) {
+      setEmailVerificationError('인증할 이메일 주소를 입력해 주세요.');
+      return;
+    }
+
+    if (!/^\d{6}$/.test(code)) {
+      setEmailVerificationError('인증 코드는 6자리 숫자로 입력해 주세요.');
+      return;
+    }
+
+    setEmailVerificationConfirmLoading(true);
+    setEmailVerificationError('');
+
+    try {
+      const response = await confirmEmailVerification({ email, code });
+      if (response.emailVerified) {
+        setEmailVerificationSuccess('이메일 인증이 완료되었습니다. 워크벤치로 이동합니다.');
+        window.location.href = '/simulation2';
+        return;
+      }
+
+      setEmailVerificationError('이메일 인증 완료 여부를 확인할 수 없습니다. 다시 시도해 주세요.');
+    } catch (err: unknown) {
+      setEmailVerificationError(getEmailVerificationErrorMessage(err));
+    } finally {
+      setEmailVerificationConfirmLoading(false);
     }
   };
 
@@ -531,6 +666,96 @@ export function LoginPage() {
           </CardContent>
         </Card>
       </div>
+
+      <Dialog open={emailVerificationOpen} onOpenChange={handleEmailVerificationOpenChange}>
+        <DialogContent className="sm:max-w-[520px]">
+          <DialogHeader>
+            <DialogTitle>이메일 인증이 필요합니다</DialogTitle>
+            <DialogDescription>
+              {emailVerificationLoginId
+                ? `${emailVerificationLoginId} 계정은 이메일 인증 후 PFM 워크벤치에 접속할 수 있습니다.`
+                : '이메일 인증 후 PFM 워크벤치에 접속할 수 있습니다.'}
+            </DialogDescription>
+          </DialogHeader>
+
+          <form className="space-y-3" onSubmit={handleEmailVerificationRequest}>
+            <div className="space-y-2">
+              <Label htmlFor="verification-email">이메일</Label>
+              <Input
+                id="verification-email"
+                type="email"
+                value={emailVerificationEmail}
+                onChange={(event) => setEmailVerificationEmail(event.target.value)}
+                placeholder="researcher@example.com"
+                required
+              />
+            </div>
+            <Button
+              type="submit"
+              variant="outline"
+              className="w-full"
+              disabled={emailVerificationRequestLoading || emailVerificationConfirmLoading}
+            >
+              {emailVerificationRequestLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {emailVerificationRequestLoading ? '인증 코드 발송 중...' : '인증 코드 발송'}
+            </Button>
+          </form>
+
+          <form className="space-y-3" onSubmit={handleEmailVerificationConfirm}>
+            <div className="space-y-2">
+              <Label htmlFor="verification-code">인증 코드</Label>
+              <Input
+                id="verification-code"
+                inputMode="numeric"
+                pattern="[0-9]{6}"
+                maxLength={6}
+                value={emailVerificationCode}
+                onChange={(event) => setEmailVerificationCode(event.target.value.replace(/\D/g, ''))}
+                placeholder="6자리 숫자"
+                required
+              />
+            </div>
+
+            {emailVerificationSuccess && (
+              <div className="rounded-[8px] border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
+                <div className="flex items-start gap-2">
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>{emailVerificationSuccess}</span>
+                </div>
+              </div>
+            )}
+
+            {emailVerificationError && (
+              <p className="rounded-[8px] border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-600">
+                {emailVerificationError}
+              </p>
+            )}
+
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Button
+                type="button"
+                variant="outline"
+                className="sm:flex-1"
+                disabled={emailVerificationRequestLoading || emailVerificationConfirmLoading}
+                onClick={() => {
+                  clearTokens();
+                  resetEmailVerificationState();
+                }}
+              >
+                다시 로그인
+              </Button>
+              <Button
+                type="submit"
+                className="sm:flex-1"
+                disabled={emailVerificationRequestLoading || emailVerificationConfirmLoading}
+              >
+                {emailVerificationConfirmLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {emailVerificationConfirmLoading ? '인증 확인 중...' : '인증 완료 후 로그인'}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -22,10 +22,13 @@ export interface LoginRequest {
 export interface AuthUser {
   userId: string;
   loginId: string;
+  email: string | null;
+  emailVerified: boolean;
+  emailVerifiedAt: string | null;
   name: string;
   role: string;
   status: string;
-  organization?: string;
+  organization?: string | null;
 }
 
 export interface LoginResponse {
@@ -62,6 +65,28 @@ export interface AccountRequestStatus {
   reviewedAt: string | null;
 }
 
+export interface EmailVerificationRequest {
+  email: string;
+}
+
+export interface EmailVerificationRequestResponse {
+  email: string;
+  expiresAt: string;
+  message: string;
+}
+
+export interface EmailVerificationConfirmRequest {
+  email: string;
+  code: string;
+}
+
+export interface EmailVerificationConfirmResponse {
+  email: string;
+  emailVerified: boolean;
+  emailVerifiedAt: string;
+  message: string;
+}
+
 // ── Token helpers ──
 
 export function saveTokens(accessToken: string, refreshToken: string) {
@@ -96,6 +121,30 @@ export async function login(data: LoginRequest): Promise<LoginResponse> {
 
 export async function getMe(): Promise<AuthUser> {
   return apiRequest<AuthUser>('/api/v1/auth/me');
+}
+
+export async function requestEmailVerification(
+  data: EmailVerificationRequest,
+): Promise<EmailVerificationRequestResponse> {
+  return apiRequest<EmailVerificationRequestResponse>('/api/v1/auth/email-verifications', {
+    method: 'POST',
+    body: JSON.stringify({ email: data.email.trim() }),
+  });
+}
+
+export async function confirmEmailVerification(
+  data: EmailVerificationConfirmRequest,
+): Promise<EmailVerificationConfirmResponse> {
+  return apiRequest<EmailVerificationConfirmResponse>(
+    '/api/v1/auth/email-verifications/confirm',
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        email: data.email.trim(),
+        code: data.code.trim(),
+      }),
+    },
+  );
 }
 
 export async function createAccountRequest(

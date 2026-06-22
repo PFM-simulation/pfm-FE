@@ -1,5 +1,11 @@
 # 컴포넌트 및 모듈 문서 - pfm-FE
 
+## 2026-06-22 Login Email Verification
+- `LoginPage`는 로그인 성공 응답의 `user.emailVerified`만 확인해 이메일 인증 모달을 표시하고, 이메일/code 입력과 pending/error/success UI 상태만 소유한다.
+- 이메일 인증 코드 발송과 확인은 `lib/auth.ts`의 `requestEmailVerification`/`confirmEmailVerification` helper를 통해서만 수행한다. `LoginPage`는 endpoint 문자열이나 auth header를 직접 만들지 않는다.
+- `LoginPage`는 인증 완료 전 모달이 닫히거나 사용자가 다시 로그인으로 돌아가면 login 직후 임시 저장된 token pair를 삭제한다.
+- `pfmAuthGate.tsx`는 `/simulation2` 보호 route와 login-page redirect guard에서 `emailVerified=true`를 인증 완료 조건으로 사용한다.
+
 ## 2026-06-22 VTK Custom Field
 - `CustomFieldSelector`는 기존 field 목록에 `사용자 지정 field` 선택지를 추가하고, 사용자가 입력한 수식을 `vtkCustomField.ts`로 검증한 뒤 유효한 경우에만 encoded field selection을 상위 `onFieldChange` intent로 전달한다.
 - `vtkCustomField.ts`는 field 수식 parser와 합성 scalar view model 생성만 담당한다. 선택 가능한 field 목록에 없는 이름이 수식에 포함되면 실패 결과를 반환하며, API 호출이나 React state를 소유하지 않는다.
