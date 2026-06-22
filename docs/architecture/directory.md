@@ -1,5 +1,13 @@
 # 디렉토리 문서 - pfm-FE
 
+## 2026-06-22 VTK Custom Field Additions
+| Path | Type | Responsibility | Owner | Notes |
+| --- | --- | --- | --- | --- |
+| `components/simulation/vtkCustomField.ts` | file | 사용자 지정 VTK field 수식 파싱, 검증, 합성 scalar view model 생성 | UI View Model Utility | 선택 가능한 field만 참조하도록 검증하고, `Mn+2Si` 같은 암시적 곱셈 수식을 브라우저 계산용 AST로 변환한다. Backend endpoint 문자열을 만들지 않는다. |
+| `components/simulation/vtkCustomField.test.ts` | file | 사용자 지정 field parser와 합성 scalar 회귀 테스트 | Test | 없는 field 참조 거부, custom selection encoding, 합성 scalar range를 검증한다. |
+| `components/simulation/CustomFieldSelector.tsx` | file | 기본 field 선택과 사용자 지정 field 수식 입력 UI | Presentation / UI | 수식이 유효할 때만 encoded custom field selection을 상위 intent로 전달한다. |
+| `components/simulation/useVtkSupplementalFieldCache.ts` | file | 사용자 지정 field 수식에 필요한 추가 field timestep content cache | UI State Hook | `lib/api/results.ts`의 direct VTK content helper만 호출하며, 현재 cache window 안에서 source field content를 보조 로드한다. |
+
 ## 2026-06-20 PFM Draft Store Additions
 | Path | Type | Responsibility | Owner | Notes |
 | --- | --- | --- | --- | --- |

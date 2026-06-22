@@ -1,5 +1,32 @@
 # 흐름 문서 - pfm-FE
 
+## 2026-06-22 VTK Custom Field Flow
+### 사용자 지정 field 수식 시각화
+- Actor: authenticated PFM user
+- Entry point: `/simulation2` Visualization tab field selector 또는 VTK viewer toolbar field selector
+- Preconditions: 완료된 result가 열려 있고, result detail에서 선택 가능한 field 목록을 확보해야 한다.
+- Steps:
+  1. 사용자가 field 선택지에서 `사용자 지정 field`를 선택한다.
+  2. `CustomFieldSelector`가 수식 입력값을 local draft로 관리한다.
+  3. 사용자가 적용하면 `vtkCustomField.ts`가 수식을 tokenize/parse하고, 식별자가 모두 `fieldsAvailable` 안에 있는지 대소문자 무관하게 검증한다.
+  4. 검증 실패 시 selector 영역에 오류를 표시하고 `onFieldChange`를 호출하지 않는다. 따라서 viewer는 기존 field를 유지하고 새 시각화를 수행하지 않는다.
+  5. 검증 성공 시 selector는 `custom-field:{encodedExpression}` 값을 `Simulation2Page`의 selected field state로 전달한다.
+  6. `VtkResultViewer`는 encoded expression을 다시 해석해 source field 목록을 얻는다.
+  7. 첫 번째 source field는 기존 `useVtkTimestepCache` 기준 field로 사용해 timestep metadata와 current/cache window를 유지한다.
+  8. 두 번째 이후 source field는 `useVtkSupplementalFieldCache`가 같은 timestep window에서 `getResultFieldTimestepContent(...includePieces=true)`로 보조 로드한다.
+  9. 현재 timestep의 모든 source field content가 준비되면 `buildCustomFieldPointCloud`가 source scalar arrays와 expression AST로 custom scalar array를 계산한다.
+  10. custom scalar array는 VTK 렌더링 scalar로 사용되고, source field arrays는 analysis view model 안에 함께 유지된다.
+  11. custom field가 두 개 이상의 source field를 참조하면 analysis graph는 source field series와 formula series를 함께 표시한다.
+  12. 사용자가 graph series color input을 바꾸면 viewer-local graph color만 갱신한다.
+- Validation: 수식은 숫자, field identifier, `+`, `-`, `*`, `/`, 괄호, 숫자와 field 사이의 암시적 곱셈을 지원한다. 선택 가능한 field에 없는 identifier가 있으면 실패한다. Source field point/grid가 다르면 custom scalar를 만들지 않고 viewer-local error를 표시한다.
+- Empty state: 수식 입력 전에는 기존 field 시각화 상태를 유지한다.
+- Error state: invalid expression은 selector 오류로 표시한다. Supplemental field content fetch 실패는 viewer error boundary에 표시한다. Grid mismatch나 custom scalar 계산 실패는 render error로 표시한다.
+- Permission behavior: result content 접근 권한은 기존 backend direct VTK endpoint가 검증한다.
+- Retry or recovery: 사용자는 수식을 고쳐 다시 적용하거나 기본 field를 선택해 기존 viewer 경로로 돌아갈 수 있다.
+- Side effects: 새 backend endpoint, backend visualization session, Lab Server direct URL 호출은 없다.
+- Related API: `GET /api/v1/results/{resultId}/fields/{fieldName}/timesteps`, `GET /api/v1/results/{resultId}/fields/{fieldName}/timesteps/{timestep}/content?includePieces=true`
+- Related DB tables: 없음
+
 ## 2026-06-19 Visualization Split View Flow
 ### VTK viewer split layout
 - Actor: authenticated PFM user

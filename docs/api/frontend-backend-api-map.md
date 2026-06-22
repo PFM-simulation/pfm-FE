@@ -1,5 +1,21 @@
 # Frontend Backend API Map
 
+## 2026-06-22 VTK Custom Field
+
+사용자 지정 VTK field는 frontend view-model 기능이다. 새 backend endpoint를 추가하지 않고, `/simulation2` direct VTK viewer가 이미 사용하는 result field metadata/content helper를 그대로 사용한다.
+
+- 수식 검증과 AST 생성은 `components/simulation/vtkCustomField.ts`에서 수행한다.
+- 선택 가능한 field에 없는 identifier가 수식에 포함되면 `lib/api/*` helper를 호출하지 않고 selector에서 오류를 표시한다.
+- 수식에 포함된 첫 번째 source field는 기존 `useVtkTimestepCache` 기준 field로 metadata와 current/cache window를 로드한다.
+- 두 번째 이후 source field는 `useVtkSupplementalFieldCache`가 같은 cache window 안에서 `getResultFieldTimestepContent`를 호출한다.
+- 호출되는 backend endpoint family는 기존 direct VTK content 계약과 동일하다.
+
+관련 helper:
+
+| Frontend helper | Backend endpoint family | Query/body policy | Test |
+| --- | --- | --- | --- |
+| `components/simulation/useVtkSupplementalFieldCache.ts` | `/api/v1/results/{resultId}/fields/{fieldName}/timesteps/{timestep}/content` | 사용자 지정 field 수식에 필요한 추가 source field만 같은 timestep window에서 `includePieces=true`로 로드한다. Endpoint 문자열은 직접 조립하지 않고 `lib/api/results.ts` helper를 호출한다. | `components/simulation/vtkCustomField.test.ts` |
+
 ## 2026-06-19 Visualization Split View
 
 Split visualization is a frontend layout feature only. It does not add backend endpoints, does not create backend visualization sessions, and does not use `lib/api/visualizations.ts` for the `/simulation2` direct viewer. Each visible split pane owns an independent `VtkResultViewer` and therefore uses the existing `lib/api/results.ts` direct VTK helper path for metadata and timestep content:

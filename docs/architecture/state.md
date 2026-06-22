@@ -1,5 +1,14 @@
 # 상태 문서 - pfm-FE
 
+## 2026-06-22 VTK Custom Field State
+| State | Owner | Source of Truth | Persisted | Notes |
+| --- | --- | --- | --- | --- |
+| custom field expression draft | `CustomFieldSelector` local state | User input in the field selector | No | 수식 검증 전 임시 입력이다. 선택 가능한 field에 없는 이름이 있거나 구문이 잘못되면 상위 selected field state로 전달하지 않는다. |
+| encoded custom field selection | `Simulation2Page` selected field state and visualization pane field state | Valid custom expression from `CustomFieldSelector` | No | 값은 `custom-field:{encodedExpression}` 형태이며 backend API에 field name으로 직접 전달하지 않는다. `VtkResultViewer`가 실제 source field 목록으로 해석한다. |
+| supplemental custom field content cache | `useVtkSupplementalFieldCache` | `getResultFieldTimestepContent` responses for referenced source fields | No | 기존 `useVtkTimestepCache`가 첫 번째 source field를 current/cache 기준으로 유지하고, 이 hook은 나머지 source field만 같은 cache window에서 보조 로드한다. |
+| custom field render model | `VtkResultViewer` + `vtkCustomField.ts` | Current source field VTK models and parsed expression AST | No | source field point/grid가 호환될 때 custom scalar array를 계산해 렌더링 scalar로 사용한다. 호환되지 않으면 viewer-local error를 표시한다. |
+| custom analysis series colors | `VtkResultViewer` local state | User color input in Analysis / Tools | No | source field series와 custom formula series별 graph color를 관리한다. 컬러맵 state와 별개이며 backend에 저장하지 않는다. |
+
 ## 2026-06-19 Visualization Split View State
 | State | Owner | Source of Truth | Persisted | Notes |
 | --- | --- | --- | --- | --- |
