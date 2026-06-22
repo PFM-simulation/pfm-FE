@@ -9,6 +9,9 @@
 | email verification request state | `LoginPage` local state | `requestEmailVerification` pending/success/error | No | 발송 성공 시 만료 시각을 표시한다. SMTP 또는 validation 오류는 modal 내부에 표시한다. |
 | email verification confirm state | `LoginPage` local state | `confirmEmailVerification` pending/success/error | No | `emailVerified=true` 응답이 확인되면 `/simulation2`로 이동한다. |
 | protected PFM email gate | `components/pages/simulation2/pfmAuthGate.tsx` | `/api/v1/auth/me` response `emailVerified` | No | 보호 route와 login redirect guard는 `emailVerified=true` 계정만 인증 완료로 취급한다. |
+| password reset dialog input | `LoginPage` local state | User id/email/code/password input | No | 코드 요청 전에는 로그인 아이디와 인증된 이메일만 받고, 요청 수락 후 인증 코드와 새 비밀번호 form을 노출한다. |
+| password reset code request state | `LoginPage` local state | `requestPasswordResetCode` pending/success/error | No | 계정 존재 여부를 노출하지 않는 backend 메시지를 그대로 표시한다. |
+| password reset submit state | `LoginPage` local state | `resetPassword` pending/success/error | No | 비밀번호와 확인값 일치 여부를 UI에서 먼저 검증하고, code 유효성과 저장은 backend가 함께 처리한다. |
 
 ## 2026-06-22 VTK Custom Field State
 | State | Owner | Source of Truth | Persisted | Notes |

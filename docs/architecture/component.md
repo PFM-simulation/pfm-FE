@@ -4,6 +4,8 @@
 - `LoginPage`는 로그인 성공 응답의 `user.emailVerified`만 확인해 이메일 인증 모달을 표시하고, 이메일/code 입력과 pending/error/success UI 상태만 소유한다.
 - 이메일 인증 코드 발송과 확인은 `lib/auth.ts`의 `requestEmailVerification`/`confirmEmailVerification` helper를 통해서만 수행한다. `LoginPage`는 endpoint 문자열이나 auth header를 직접 만들지 않는다.
 - `LoginPage`는 인증 완료 전 모달이 닫히거나 사용자가 다시 로그인으로 돌아가면 login 직후 임시 저장된 token pair를 삭제한다.
+- `LoginPage`는 회원가입 요청 박스 하단의 `내 비밀번호 찾기` dialog에서 로그인 아이디, 인증된 이메일, 인증 코드, 새 비밀번호 입력 UI만 담당한다. 코드 요청과 비밀번호 저장은 `lib/auth.ts`의 `requestPasswordResetCode`/`resetPassword` helper가 담당한다.
+- 비밀번호 재설정 helper는 `publicApiRequest`를 사용해 저장된 access token을 보내지 않으며, 별도 code verify endpoint가 없기 때문에 최종 reset 요청에서 코드 검증과 저장을 함께 수행한다.
 - `pfmAuthGate.tsx`는 `/simulation2` 보호 route와 login-page redirect guard에서 `emailVerified=true`를 인증 완료 조건으로 사용한다.
 
 ## 2026-06-22 VTK Custom Field

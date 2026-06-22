@@ -570,3 +570,22 @@ export async function apiRequest<T = unknown>(
   const parsed: unknown = JSON.parse(text);
   return parsed as T;
 }
+
+export async function publicApiRequest<T = unknown>(
+  path: string,
+  options: ApiRequestOptions = {},
+): Promise<T> {
+  const res = await doFetch(toApiUrl(path), options, null);
+
+  if (!res.ok) {
+    const body = await readErrorBody(res);
+    throw new ApiError(res.status, body);
+  }
+
+  if (res.status === 204) return undefined as T;
+
+  const text = await res.text();
+  if (!text) return undefined as T;
+  const parsed: unknown = JSON.parse(text);
+  return parsed as T;
+}

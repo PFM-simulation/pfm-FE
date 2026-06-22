@@ -3,9 +3,10 @@
 ## 2026-06-22 Login Email Verification Additions
 | Path | Type | Responsibility | Owner | Notes |
 | --- | --- | --- | --- | --- |
-| `components/pages/LoginPage.tsx` | file | PFM login form, account request dialog, unverified account email verification modal | Presentation / UI | Login response `emailVerified=false`이면 email/code modal을 열고 인증 완료 전 `/simulation2` 이동을 막는다. Endpoint 문자열과 auth header는 직접 만들지 않는다. |
+| `components/pages/LoginPage.tsx` | file | PFM login form, account request dialog, unverified account email verification modal, password reset dialog | Presentation / UI | Login response `emailVerified=false`이면 email/code modal을 열고 인증 완료 전 `/simulation2` 이동을 막는다. 회원가입 요청 박스 하단에서 `내 비밀번호 찾기` dialog를 제공한다. Endpoint 문자열과 auth header는 직접 만들지 않는다. |
 | `components/pages/simulation2/pfmAuthGate.tsx` | file | PFM protected route and login redirect guard | Presentation / Auth Boundary | `GET /auth/me` 응답의 `emailVerified=true`만 인증 완료 상태로 취급한다. |
-| `lib/auth.ts` | file | PFM auth/account request/email verification API helper | Client / API Adapter | `/auth/email-verifications`와 `/auth/email-verifications/confirm` helper를 제공하고 token storage 경계를 유지한다. |
+| `lib/auth.ts` | file | PFM auth/account request/email verification/password reset API helper | Client / API Adapter | `/auth/email-verifications`, `/auth/email-verifications/confirm`, `/auth/password-reset-codes`, `/auth/password-resets` helper를 제공하고 token storage/public request 경계를 유지한다. |
+| `lib/apiClient.ts` | file | PFM API base URL, authenticated request, public request, token refresh, error normalization | Client / API Adapter | `publicApiRequest`는 password reset처럼 auth header가 없는 public endpoint 호출에 사용한다. |
 
 ## 2026-06-22 VTK Custom Field Additions
 | Path | Type | Responsibility | Owner | Notes |
