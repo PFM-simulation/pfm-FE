@@ -1,5 +1,13 @@
 # 컴포넌트 및 모듈 문서 - pfm-FE
 
+## 2026-06-22 VTK Custom Field
+- `CustomFieldSelector`는 기존 field 목록에 `사용자 지정 field` 선택지를 추가하고, 사용자가 입력한 수식을 `vtkCustomField.ts`로 검증한 뒤 유효한 경우에만 encoded field selection을 상위 `onFieldChange` intent로 전달한다.
+- `vtkCustomField.ts`는 field 수식 parser와 합성 scalar view model 생성만 담당한다. 선택 가능한 field 목록에 없는 이름이 수식에 포함되면 실패 결과를 반환하며, API 호출이나 React state를 소유하지 않는다.
+- `VtkResultViewer`는 custom field selection을 받으면 수식에 포함된 첫 번째 실제 field를 기존 `useVtkTimestepCache`의 기준 field로 사용하고, 나머지 source field는 `useVtkSupplementalFieldCache`로 같은 timestep window에서 보조 로드한다.
+- `buildCustomFieldPointCloud`는 source field 모델들이 같은 point/grid 구조일 때만 custom scalar array를 추가하고, 렌더링 scalar를 custom scalar로 바꾼다. 원본 source field scalar array는 probe/profile/histogram/time 분석에 계속 노출한다.
+- 사용자 지정 field가 두 개 이상의 source field를 참조하면 `VtkResultViewer`의 분석 그래프는 source field series와 custom formula series를 함께 표시한다. 각 series 색상은 viewer-local color input으로 조정하며 backend state나 API 계약에 저장하지 않는다.
+- 사용자 지정 field는 backend visualization session을 생성하지 않으며, `/simulation2` direct VTK viewer의 result content helper 경계를 유지한다.
+
 ## 2026-06-19 Visualization Split View
 - `Simulation2Page` owns the active visualization split mode, selected pane index, and per-pane selected field state. It still orchestrates user intent only and does not parse VTK content or build backend endpoint strings.
 - `VisualizationContextPanel` exposes the 1/2/4 layout controls and displays the pane currently controlled by the shared toolbar/tool panel.
