@@ -1,5 +1,26 @@
 # 디렉토리 문서 - pfm-FE
 
+## 2026-06-22 Login Email Verification Additions
+| Path | Type | Responsibility | Owner | Notes |
+| --- | --- | --- | --- | --- |
+| `components/pages/LoginPage.tsx` | file | PFM login form, account request dialog, unverified account email verification modal, password reset dialog | Presentation / UI | Login response `emailVerified=false`이면 email/code modal을 열고 인증 완료 전 `/simulation2` 이동을 막는다. 회원가입 요청 박스 하단에서 `내 비밀번호 찾기` dialog를 제공한다. Endpoint 문자열과 auth header는 직접 만들지 않는다. |
+| `components/pages/simulation2/pfmAuthGate.tsx` | file | PFM protected route and login redirect guard | Presentation / Auth Boundary | `GET /auth/me` 응답의 `emailVerified=true`만 인증 완료 상태로 취급한다. |
+| `lib/auth.ts` | file | PFM auth/account request/email verification/password reset API helper | Client / API Adapter | `/auth/email-verifications`, `/auth/email-verifications/confirm`, `/auth/password-reset-codes`, `/auth/password-resets` helper를 제공하고 token storage/public request 경계를 유지한다. |
+| `lib/apiClient.ts` | file | PFM API base URL, authenticated request, public request, token refresh, error normalization | Client / API Adapter | `publicApiRequest`는 password reset처럼 auth header가 없는 public endpoint 호출에 사용한다. |
+
+## 2026-06-22 VTK Custom Field Additions
+| Path | Type | Responsibility | Owner | Notes |
+| --- | --- | --- | --- | --- |
+| `components/simulation/vtkCustomField.ts` | file | 사용자 지정 VTK field 수식 파싱, 검증, 합성 scalar view model 생성 | UI View Model Utility | 선택 가능한 field만 참조하도록 검증하고, `Mn+2Si` 같은 암시적 곱셈 수식을 브라우저 계산용 AST로 변환한다. Backend endpoint 문자열을 만들지 않는다. |
+| `components/simulation/vtkCustomField.test.ts` | file | 사용자 지정 field parser와 합성 scalar 회귀 테스트 | Test | 없는 field 참조 거부, custom selection encoding, 합성 scalar range를 검증한다. |
+| `components/simulation/CustomFieldSelector.tsx` | file | 기본 field 선택과 사용자 지정 field 수식 입력 UI | Presentation / UI | 수식이 유효할 때만 encoded custom field selection을 상위 intent로 전달한다. |
+| `components/simulation/useVtkSupplementalFieldCache.ts` | file | 사용자 지정 field 수식에 필요한 추가 field timestep content cache | UI State Hook | `lib/api/results.ts`의 direct VTK content helper만 호출하며, 현재 cache window 안에서 source field content를 보조 로드한다. |
+
+## 2026-06-20 PFM Draft Store Additions
+| Path | Type | Responsibility | Owner | Notes |
+| --- | --- | --- | --- | --- |
+| `components/simulation/usePfmDraftStore.ts` | file | Zustand persisted session store for recoverable `/simulation2` UX drafts | UI State Hook | Stores unsent chat input, editable parameter drafts, raw extra parameter input text, and one recent text-based simulation file bundle in `sessionStorage`. It does not own backend workflow state, query cache data, VTK timestep content, binary files, auth tokens, or secrets. |
+
 ## 2026-06-19 Visualization Split View Additions
 | Path | Type | Responsibility | Owner | Notes |
 | --- | --- | --- | --- | --- |

@@ -18,6 +18,9 @@ vi.mock('@/lib/auth', () => ({
 const authUser = {
   userId: 'user-1',
   loginId: 'pfm-user',
+  email: 'pfm-user@example.com',
+  emailVerified: true,
+  emailVerifiedAt: '2026-06-22T01:03:00Z',
   name: 'PFM User',
   role: 'user',
   status: 'active',

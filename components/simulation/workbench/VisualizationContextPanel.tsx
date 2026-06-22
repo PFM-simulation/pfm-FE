@@ -13,14 +13,8 @@ import {
 
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
+import { CustomFieldSelector } from '@/components/simulation/CustomFieldSelector';
 import {
   VISUALIZATION_SPLIT_MODE_OPTIONS,
   type VisualizationSplitMode,
@@ -75,9 +69,6 @@ export function VisualizationContextPanel({
   onShowResultExplorerTab,
   onToolsPortalElementChange,
 }: VisualizationContextPanelProps) {
-  const fieldOptions = Array.from(new Set([selectedField, ...fieldsAvailable].filter(Boolean))) as string[];
-  const activeField = selectedField ?? fieldOptions[0] ?? null;
-
   return (
     <div className="flex h-full min-h-0 flex-col overflow-auto p-3">
       <div className="space-y-3">
@@ -105,22 +96,15 @@ export function VisualizationContextPanel({
 
         <div className="space-y-1.5">
           <Label className="text-[11px] text-slate-500">Field</Label>
-          {fieldOptions.length > 0 ? (
-            <Select
-              value={activeField ?? fieldOptions[0]}
-              onValueChange={value => onFieldChange(value)}
-            >
-              <SelectTrigger className="h-8 text-xs">
-                <SelectValue placeholder="field" />
-              </SelectTrigger>
-              <SelectContent>
-                {fieldOptions.map(field => (
-                  <SelectItem key={field} value={field}>
-                    {field}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+          {fieldsAvailable.length > 0 || selectedField ? (
+            <CustomFieldSelector
+              selectedField={selectedField}
+              fieldsAvailable={fieldsAvailable}
+              triggerClassName="h-8 text-xs"
+              inputClassName="h-8"
+              compact
+              onFieldChange={value => onFieldChange(value)}
+            />
           ) : (
             <div className="flex h-8 items-center rounded-md border border-slate-200 bg-slate-50 px-3 text-xs text-slate-400">
               -

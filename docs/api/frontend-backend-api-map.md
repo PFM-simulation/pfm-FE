@@ -1,5 +1,39 @@
 # Frontend Backend API Map
 
+## 2026-06-22 Login Email Verification
+
+이메일 인증이 완료되지 않은 승인 계정은 `/api/v1/auth/login` 성공 후 바로 `/simulation2`로 이동하지 않는다. `LoginPage`는 login 응답의 `user.emailVerified=false`를 확인하면 이메일 인증 모달을 열고, 인증 코드 발송/확인은 `lib/auth.ts` helper만 호출한다.
+
+- `requestEmailVerification`은 `POST /api/v1/auth/email-verifications`를 호출한다.
+- `confirmEmailVerification`은 `POST /api/v1/auth/email-verifications/confirm`을 호출한다.
+- 두 helper는 `apiRequest`/`authFetch` 경계를 사용하므로 login 직후 저장된 access token이 `Authorization` header로 전달된다.
+- 사용자가 인증 모달을 닫거나 `다시 로그인`을 누르면 임시 저장된 token pair를 삭제한다.
+- `ProtectedPfmRoute`와 login-page redirect guard는 `GET /api/v1/auth/me` 결과의 `emailVerified`가 `true`인 경우에만 PFM 워크벤치를 인증 완료 상태로 본다.
+- `requestPasswordResetCode`와 `resetPassword`는 명세상 public endpoint이므로 `publicApiRequest`를 사용해 저장된 access token을 header로 보내지 않는다.
+- 비밀번호 재설정 코드 전용 검증 endpoint는 없으므로, `LoginPage`는 코드 발송 요청이 수락되면 재설정 form을 노출하고 `POST /api/v1/auth/password-resets`에서 코드 유효성과 새 비밀번호 저장을 함께 검증한다.
+
+관련 helper:
+
+| Frontend helper | Backend endpoint family | Query/body policy | Test |
+| --- | --- | --- | --- |
+| `lib/auth.ts` | `/api/v1/auth/login`, `/api/v1/auth/me`, `/api/v1/auth/email-verifications`, `/api/v1/auth/password-reset-codes`, `/api/v1/auth/password-resets` | login 응답의 token pair를 저장하되 `emailVerified=false`면 UI modal 인증 흐름으로 전환한다. Email verification body는 `{ email }`, confirm body는 `{ email, code }`만 전송한다. Password reset body는 `{ userId, email }`와 `{ userId, email, code, newPassword }`만 전송한다. | `lib/auth.test.ts`, `lib/apiClient.test.ts`, `components/pages/LoginPage.test.tsx`, `components/pages/simulation2/pfmAuthGate.test.tsx` |
+
+## 2026-06-22 VTK Custom Field
+
+사용자 지정 VTK field는 frontend view-model 기능이다. 새 backend endpoint를 추가하지 않고, `/simulation2` direct VTK viewer가 이미 사용하는 result field metadata/content helper를 그대로 사용한다.
+
+- 수식 검증과 AST 생성은 `components/simulation/vtkCustomField.ts`에서 수행한다.
+- 선택 가능한 field에 없는 identifier가 수식에 포함되면 `lib/api/*` helper를 호출하지 않고 selector에서 오류를 표시한다.
+- 수식에 포함된 첫 번째 source field는 기존 `useVtkTimestepCache` 기준 field로 metadata와 current/cache window를 로드한다.
+- 두 번째 이후 source field는 `useVtkSupplementalFieldCache`가 같은 cache window 안에서 `getResultFieldTimestepContent`를 호출한다.
+- 호출되는 backend endpoint family는 기존 direct VTK content 계약과 동일하다.
+
+관련 helper:
+
+| Frontend helper | Backend endpoint family | Query/body policy | Test |
+| --- | --- | --- | --- |
+| `components/simulation/useVtkSupplementalFieldCache.ts` | `/api/v1/results/{resultId}/fields/{fieldName}/timesteps/{timestep}/content` | 사용자 지정 field 수식에 필요한 추가 source field만 같은 timestep window에서 `includePieces=true`로 로드한다. Endpoint 문자열은 직접 조립하지 않고 `lib/api/results.ts` helper를 호출한다. | `components/simulation/vtkCustomField.test.ts` |
+
 ## 2026-06-19 Visualization Split View
 
 Split visualization is a frontend layout feature only. It does not add backend endpoints, does not create backend visualization sessions, and does not use `lib/api/visualizations.ts` for the `/simulation2` direct viewer. Each visible split pane owns an independent `VtkResultViewer` and therefore uses the existing `lib/api/results.ts` direct VTK helper path for metadata and timestep content:
@@ -79,7 +113,7 @@ Phase 7에서 고정하는 주요 회귀:
 - Result Explorer는 Task 표의 job 행에 result 존재 여부를 함께 표시하고, result detail은 선택 시 조회한다. User Result Explorer는 field catalog와 field file/download API를 호출하지 않는다.
 - visualization 표시는 사용자 명시 액션에서만 수행하며, `/simulation2`는 backend visualization session을 생성하지 않는다.
 - visualization field는 Result Explorer의 selected field를 우선하고, 실제 result field 후보에 포함될 때만 사용한다. 없으면 `phase` 또는 첫 field fallback을 적용한다.
-- VTK timestep metadata polling은 viewer가 열려 있을 때만 수행하고, content cache는 현재 timestep 기준 ±5 sliding window만 유지한다.
+- VTK timestep metadata polling은 viewer가 열려 있을 때만 수행하고, content cache는 현재 timestep 기준 ±5 sliding window를 중심으로 유지한다. 현재 timestep content가 cache에 없으면 새 buffer prefetch를 멈추고 해당 1개를 먼저 요청한다. 새 timestep 선택 후 이전 current in-flight request는 buffer 우선순위로 낮추며, 같은 timestep의 buffer request가 이미 진행 중이면 abort하지 않고 current request로 재사용한다. current request를 시작할 in-flight 여유가 없을 때만 필요한 수의 buffer request를 abort하며, 완료된 buffer response는 cache window 또는 retained cache budget 안에서 보관한다. `VtkResultViewer`가 current content를 렌더링한 뒤 주변 buffer timestep content를 후속 요청한다.
 - 10초 주기 VTK metadata polling은 silent background refresh로 처리하며 viewer loading overlay를 켜지 않는다. 최초 로드와 사용자의 수동 metadata refresh는 pending UI를 표시할 수 있다.
 - slider drag는 debounced commit으로 처리해 중간 timestep마다 content API를 호출하지 않는다.
 - timestep 직접 입력은 0부터 마지막 timestep 사이의 정수만 commit하고, 기존 direct VTK content helper와 sliding-window cache 정책을 그대로 사용한다.

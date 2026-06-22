@@ -101,6 +101,9 @@ describe('results API', () => {
 
     expect(apiRequest).toHaveBeenCalledWith(
       '/api/v1/results/result%201/fields/phase%2Fx/timesteps/7/content?includePieces=true',
+      {
+        signal: undefined,
+      },
     );
   });
 

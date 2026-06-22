@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo } from 'react';
 import {
   CheckCircle2,
   Download,
@@ -27,6 +27,7 @@ import {
   useResultDetail,
   useResultDownload,
 } from './useResultExplorerData';
+import { usePfmDraftStore } from './usePfmDraftStore';
 
 interface ResultExplorerPanelProps {
   resultId: string | null;
@@ -169,6 +170,37 @@ export function ResultExplorerPanel({
   const resultStatusMeta = resultSummary ? RESULT_STATUS_META[resultSummary.status] : null;
   const ResultStatusIcon = resultStatusMeta?.Icon;
   const detailFieldNames = useMemo(() => getResultFieldNames(detail), [detail]);
+  const setRecentSimulationFile = usePfmDraftStore(state => state.setRecentSimulationFile);
+
+  useEffect(() => {
+    if (!detail) return;
+
+    const logExcerpt = typeof detail.summary.logExcerpt === 'string'
+      ? detail.summary.logExcerpt.trim()
+      : '';
+    const basicExcerpt = typeof detail.summary.basicExcerpt === 'string'
+      ? detail.summary.basicExcerpt.trim()
+      : '';
+    const sections = [
+      logExcerpt ? `# Log excerpt\n${logExcerpt}` : '',
+      basicExcerpt ? `# BASIC excerpt\n${basicExcerpt}` : '',
+    ].filter(Boolean);
+
+    if (sections.length === 0) return;
+
+    setRecentSimulationFile({
+      simulationId: detail.simulationId,
+      resultId: detail.resultId,
+      fileId: `${detail.resultId}:excerpt`,
+      name: 'Result Explorer excerpts',
+      source: 'result-excerpt',
+      content: sections.join('\n\n'),
+      metadata: {
+        resultStatus: detail.status,
+        fileCount: detail.files.length,
+      },
+    });
+  }, [detail, setRecentSimulationFile]);
 
   if (!resultId) {
     return (

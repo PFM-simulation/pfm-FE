@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
+import { CustomFieldSelector } from '@/components/simulation/CustomFieldSelector';
 import { Button, type ButtonProps } from '@/components/ui/button';
 import {
   Dialog,
@@ -47,6 +48,9 @@ import {
   useVtkTimestepCache,
   VTK_TIMESTEP_CACHE_RADIUS,
 } from './useVtkTimestepCache';
+import {
+  useVtkSupplementalFieldCache,
+} from './useVtkSupplementalFieldCache';
 import {
   buildCsv,
   buildPointProbeResult,
@@ -92,6 +96,11 @@ import {
   type VtkRectilinearPointCloud,
 } from './vtkRectilinearPointCloud';
 import {
+  buildCustomFieldPointCloud,
+  isCustomFieldSelection,
+  parseCustomFieldSelection,
+} from './vtkCustomField';
+import {
   buildCameraAxisOverlayVectors,
   type VtkCameraAxisOverlayVector,
 } from './vtkCameraAxes';
@@ -106,6 +115,15 @@ const DEFAULT_VIEWER_BACKGROUND_COLOR = '#060709';
 const FALLBACK_VIEWER_BACKGROUND_RGB: [number, number, number] = [0.025, 0.029, 0.035];
 const DEFAULT_PROFILE_LINE_COLOR = '#f97316';
 const FALLBACK_PROFILE_LINE_RGB: [number, number, number] = [0.976, 0.451, 0.086];
+const DEFAULT_ANALYSIS_SERIES_COLORS = [
+  '#2563eb',
+  '#dc2626',
+  '#16a34a',
+  '#9333ea',
+  '#f97316',
+  '#0891b2',
+  '#be123c',
+];
 
 type VtkRenderMode = 'points' | 'surface' | 'wireframe';
 type VtkProfileLineStyle = 'solid' | 'dashed' | 'dotted';
@@ -1050,6 +1068,19 @@ interface AnalysisPlotRow extends AnalysisValueTableRow {
   plotY: number;
 }
 
+interface AnalysisSeriesValueTableSeries {
+  id: string;
+  label: string;
+  color: string;
+  rows: AnalysisValueTableRow[];
+}
+
+interface AnalysisSeriesPlotRow extends AnalysisPlotRow {
+  seriesId: string;
+  seriesLabel: string;
+  color: string;
+}
+
 const ANALYSIS_CHART_WIDTH = 320;
 const ANALYSIS_CHART_HEIGHT = 128;
 const ANALYSIS_CHART_PADDING = {
@@ -1083,6 +1114,32 @@ function getNearestPlotRow(plotRows: AnalysisPlotRow[], pointerX: number): Analy
   return plotRows.reduce((nearest, row) => (
     Math.abs(row.plotX - pointerX) < Math.abs(nearest.plotX - pointerX) ? row : nearest
   ), plotRows[0]);
+}
+
+function getNearestSeriesPlotRow(
+  plotRows: AnalysisSeriesPlotRow[],
+  pointerX: number,
+  pointerY: number,
+): AnalysisSeriesPlotRow | null {
+  if (plotRows.length === 0) return null;
+
+  return plotRows.reduce((nearest, row) => {
+    const rowDistance = Math.hypot(row.plotX - pointerX, row.plotY - pointerY);
+    const nearestDistance = Math.hypot(nearest.plotX - pointerX, nearest.plotY - pointerY);
+    return rowDistance < nearestDistance ? row : nearest;
+  }, plotRows[0]);
+}
+
+function getSvgPointerPosition(
+  event: React.PointerEvent<SVGSVGElement>,
+): { x: number; y: number } | null {
+  const rect = event.currentTarget.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return null;
+
+  return {
+    x: ((event.clientX - rect.left) / rect.width) * ANALYSIS_CHART_WIDTH,
+    y: ((event.clientY - rect.top) / rect.height) * ANALYSIS_CHART_HEIGHT,
+  };
 }
 
 function AnalysisHoverChart({
@@ -1290,6 +1347,243 @@ function AnalysisHoverChart({
   );
 }
 
+function AnalysisMultiSeriesHoverChart({
+  series,
+  chartKind,
+  xAxisLabel,
+  yAxisLabel,
+}: {
+  series: AnalysisSeriesValueTableSeries[];
+  chartKind: AnalysisChartKind;
+  xAxisLabel: string;
+  yAxisLabel: string;
+}) {
+  const [hoveredRow, setHoveredRow] = useState<AnalysisSeriesPlotRow | null>(null);
+  const numericRows = series.flatMap((item, seriesIndex) => (
+    item.rows
+      .map((row, rowIndex) => ({
+        ...row,
+        seriesId: item.id,
+        seriesLabel: item.label,
+        seriesIndex,
+        color: item.color,
+        xValue: row.xValue ?? rowIndex,
+        yValue: row.yValue,
+      }))
+      .filter((row): row is AnalysisValueTableRow & {
+        seriesId: string;
+        seriesLabel: string;
+        seriesIndex: number;
+        color: string;
+        xValue: number;
+        yValue: number;
+      } => Number.isFinite(row.xValue) && Number.isFinite(row.yValue))
+  ));
+  if (numericRows.length === 0) return null;
+
+  const plotWidth = ANALYSIS_CHART_WIDTH - ANALYSIS_CHART_PADDING.left - ANALYSIS_CHART_PADDING.right;
+  const plotHeight = ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.top - ANALYSIS_CHART_PADDING.bottom;
+  const [xMin, xMax] = createRenderableNumberRange(numericRows.map(row => row.xValue));
+  const [yMin, yMax] = createRenderableNumberRange(numericRows.map(row => row.yValue));
+  const xSpan = xMax - xMin;
+  const ySpan = yMax - yMin;
+  const seriesCount = Math.max(1, series.length);
+  const maxRowsPerSeries = Math.max(1, ...series.map(item => item.rows.length));
+  const estimatedBarSlotWidth = plotWidth / maxRowsPerSeries;
+  const plotRows: AnalysisSeriesPlotRow[] = numericRows.map(row => {
+    const basePlotX = ANALYSIS_CHART_PADDING.left + ((row.xValue - xMin) / xSpan) * plotWidth;
+    const barOffset = chartKind === 'bar'
+      ? ((row.seriesIndex - (seriesCount - 1) / 2) * estimatedBarSlotWidth * 0.18)
+      : 0;
+
+    return {
+      ...row,
+      plotX: basePlotX + barOffset,
+      plotY: ANALYSIS_CHART_PADDING.top + (1 - ((row.yValue - yMin) / ySpan)) * plotHeight,
+    };
+  });
+  const plotRowsBySeries = series.map(item => ({
+    ...item,
+    rows: plotRows
+      .filter(row => row.seriesId === item.id)
+      .sort((left, right) => (left.xValue ?? 0) - (right.xValue ?? 0)),
+  }));
+  const barSlotWidth = plotWidth / Math.max(1, Math.max(...plotRowsBySeries.map(item => item.rows.length)));
+  const barWidth = Math.max(1.5, (barSlotWidth / seriesCount) * 0.72);
+
+  return (
+    <div className="relative rounded border bg-muted/10 px-2 py-2">
+      <svg
+        className="h-32 w-full cursor-crosshair"
+        viewBox={`0 0 ${ANALYSIS_CHART_WIDTH} ${ANALYSIS_CHART_HEIGHT}`}
+        preserveAspectRatio="none"
+        role="img"
+        aria-label={`${xAxisLabel}와 ${yAxisLabel} 다중 값 그래프`}
+        onPointerMove={event => {
+          const position = getSvgPointerPosition(event);
+          if (position) setHoveredRow(getNearestSeriesPlotRow(plotRows, position.x, position.y));
+        }}
+        onPointerLeave={() => setHoveredRow(null)}
+      >
+        <line
+          x1={ANALYSIS_CHART_PADDING.left}
+          y1={ANALYSIS_CHART_PADDING.top}
+          x2={ANALYSIS_CHART_PADDING.left}
+          y2={ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom}
+          stroke="currentColor"
+          strokeWidth="0.8"
+          className="text-muted-foreground"
+        />
+        <line
+          x1={ANALYSIS_CHART_PADDING.left}
+          y1={ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom}
+          x2={ANALYSIS_CHART_WIDTH - ANALYSIS_CHART_PADDING.right}
+          y2={ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom}
+          stroke="currentColor"
+          strokeWidth="0.8"
+          className="text-muted-foreground"
+        />
+        {[0, 0.5, 1].map(position => {
+          const y = ANALYSIS_CHART_PADDING.top + position * plotHeight;
+          const value = yMax - position * ySpan;
+
+          return (
+            <g key={position}>
+              <line
+                x1={ANALYSIS_CHART_PADDING.left}
+                y1={y}
+                x2={ANALYSIS_CHART_WIDTH - ANALYSIS_CHART_PADDING.right}
+                y2={y}
+                stroke="currentColor"
+                strokeWidth="0.4"
+                className="text-border"
+              />
+              <text
+                x={ANALYSIS_CHART_PADDING.left - 4}
+                y={y + 3}
+                textAnchor="end"
+                className="fill-muted-foreground text-[8px]"
+              >
+                {formatAnalysisNumber(value)}
+              </text>
+            </g>
+          );
+        })}
+        <text
+          x={ANALYSIS_CHART_PADDING.left}
+          y={ANALYSIS_CHART_HEIGHT - 8}
+          className="fill-muted-foreground text-[8px]"
+        >
+          {formatAnalysisNumber(xMin)}
+        </text>
+        <text
+          x={ANALYSIS_CHART_WIDTH - ANALYSIS_CHART_PADDING.right}
+          y={ANALYSIS_CHART_HEIGHT - 8}
+          textAnchor="end"
+          className="fill-muted-foreground text-[8px]"
+        >
+          {formatAnalysisNumber(xMax)}
+        </text>
+        {chartKind === 'bar' ? (
+          plotRowsBySeries.flatMap(item => item.rows.map(row => {
+            const baseline = ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom;
+            const height = Math.max(1, baseline - row.plotY);
+
+            return (
+              <rect
+                key={`${item.id}-${row.id}`}
+                x={row.plotX - barWidth / 2}
+                y={row.plotY}
+                width={barWidth}
+                height={height}
+                rx="1"
+                fill={item.color}
+                opacity={hoveredRow?.seriesId === item.id && hoveredRow.id === row.id ? 1 : 0.62}
+              />
+            );
+          }))
+        ) : (
+          plotRowsBySeries.map(item => (
+            <g key={item.id}>
+              {item.rows.length > 1 ? (
+                <polyline
+                  points={item.rows.map(row => `${row.plotX},${row.plotY}`).join(' ')}
+                  fill="none"
+                  stroke={item.color}
+                  strokeWidth="1.8"
+                  vectorEffect="non-scaling-stroke"
+                />
+              ) : null}
+              {item.rows.map(row => (
+                <circle
+                  key={`${item.id}-${row.id}`}
+                  cx={row.plotX}
+                  cy={row.plotY}
+                  r={hoveredRow?.seriesId === item.id && hoveredRow.id === row.id ? 3.4 : 2.4}
+                  vectorEffect="non-scaling-stroke"
+                  fill={hoveredRow?.seriesId === item.id && hoveredRow.id === row.id ? item.color : 'var(--background)'}
+                  stroke={item.color}
+                  strokeWidth="1.4"
+                />
+              ))}
+            </g>
+          ))
+        )}
+        {hoveredRow ? (
+          <>
+            <line
+              x1={hoveredRow.plotX}
+              y1={ANALYSIS_CHART_PADDING.top}
+              x2={hoveredRow.plotX}
+              y2={ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom}
+              stroke={hoveredRow.color}
+              strokeWidth="0.8"
+              vectorEffect="non-scaling-stroke"
+            />
+            <circle
+              cx={hoveredRow.plotX}
+              cy={hoveredRow.plotY}
+              r="3.8"
+              vectorEffect="non-scaling-stroke"
+              fill={hoveredRow.color}
+              className="stroke-background"
+              strokeWidth="1.2"
+            />
+          </>
+        ) : null}
+      </svg>
+      {hoveredRow ? (
+        <div
+          className="pointer-events-none absolute z-10 max-w-[240px] -translate-x-1/2 rounded border bg-background/95 px-2 py-1 text-[11px] shadow-sm"
+          style={{
+            left: `${(hoveredRow.plotX / ANALYSIS_CHART_WIDTH) * 100}%`,
+            top: `${Math.max(0, ((hoveredRow.plotY / ANALYSIS_CHART_HEIGHT) * 100) - 4)}%`,
+          }}
+        >
+          <div className="font-medium text-foreground">{hoveredRow.seriesLabel}</div>
+          <div className="font-medium text-foreground">x: {hoveredRow.x}</div>
+          <div className="font-mono" style={{ color: hoveredRow.color }}>y: {hoveredRow.y}</div>
+          {hoveredRow.detail ? (
+            <div className="mt-0.5 text-muted-foreground">{hoveredRow.detail}</div>
+          ) : null}
+        </div>
+      ) : null}
+      <div className="mt-2 flex flex-wrap gap-2 text-[10px] text-muted-foreground">
+        {series.map(item => (
+          <span key={item.id} className="inline-flex items-center gap-1">
+            <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: item.color }} />
+            {item.label}
+          </span>
+        ))}
+      </div>
+      <div className="mt-1 grid grid-cols-1 gap-1 text-[10px] leading-4 text-muted-foreground sm:grid-cols-2">
+        <span>x: {xAxisLabel}</span>
+        <span className="sm:text-right">y: {yAxisLabel}</span>
+      </div>
+    </div>
+  );
+}
+
 function AnalysisValueTable({
   rows,
   emptyLabel,
@@ -1346,6 +1640,77 @@ function AnalysisValueTable({
                 ) : null}
               </tr>
             ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function AnalysisMultiSeriesValueTable({
+  series,
+  emptyLabel,
+  xAxisLabel,
+  yAxisLabel,
+  detailHeader,
+  chartKind,
+  maxHeightClassName = 'max-h-40',
+}: {
+  series: AnalysisSeriesValueTableSeries[];
+  emptyLabel: string;
+  xAxisLabel: string;
+  yAxisLabel: string;
+  detailHeader?: string;
+  chartKind?: AnalysisChartKind;
+  maxHeightClassName?: string;
+}) {
+  const visibleSeries = series.filter(item => item.rows.length > 0);
+  if (visibleSeries.length === 0) {
+    return (
+      <div className="flex h-20 items-center justify-center rounded border text-center text-[11px] text-muted-foreground">
+        {emptyLabel}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-2">
+      {chartKind ? (
+        <AnalysisMultiSeriesHoverChart
+          series={visibleSeries}
+          chartKind={chartKind}
+          xAxisLabel={xAxisLabel}
+          yAxisLabel={yAxisLabel}
+        />
+      ) : null}
+      <div className={`${maxHeightClassName} overflow-auto rounded border`}>
+        <table className="w-full min-w-[420px] text-[11px]">
+          <thead className="sticky top-0 bg-background text-muted-foreground">
+            <tr className="border-b">
+              <th className="px-2 py-1 text-left font-medium">series</th>
+              <th className="px-2 py-1 text-left font-medium">x: {xAxisLabel}</th>
+              <th className="px-2 py-1 text-right font-medium">y: {yAxisLabel}</th>
+              {detailHeader ? (
+                <th className="px-2 py-1 text-left font-medium">{detailHeader}</th>
+              ) : null}
+            </tr>
+          </thead>
+          <tbody>
+            {visibleSeries.flatMap(item => item.rows.map(row => (
+              <tr key={`${item.id}-${row.id}`} className="border-b last:border-0">
+                <td className="px-2 py-1">
+                  <span className="inline-flex min-w-0 items-center gap-1">
+                    <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ backgroundColor: item.color }} />
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                </td>
+                <td className="px-2 py-1 font-mono">{row.x}</td>
+                <td className="px-2 py-1 text-right font-mono">{row.y}</td>
+                {detailHeader ? (
+                  <td className="px-2 py-1 text-muted-foreground">{row.detail ?? '-'}</td>
+                ) : null}
+              </tr>
+            )))}
           </tbody>
         </table>
       </div>
@@ -1697,15 +2062,61 @@ export function VtkResultViewer({
     kMax: '',
   });
   const [massThresholdDraft, setMassThresholdDraft] = useState('1');
+  const [analysisSeriesColors, setAnalysisSeriesColors] = useState<Record<string, string>>({});
   const nextCustomStopIdRef = useRef(DEFAULT_CUSTOM_COLOR_STOPS.length);
   const { toast } = useToast();
 
+  const customFieldParseResult = useMemo(
+    () => parseCustomFieldSelection(fieldName, fieldsAvailable),
+    [fieldName, fieldsAvailable],
+  );
+  const customFieldSpec = customFieldParseResult?.ok ? customFieldParseResult.spec : null;
+  const customFieldError = customFieldParseResult?.ok === false
+    ? customFieldParseResult.error
+    : null;
+  const cacheFieldName = customFieldSpec?.referencedFields[0]
+    ?? (isCustomFieldSelection(fieldName) ? null : fieldName);
+  const supplementalFieldNames = useMemo(
+    () => customFieldSpec?.referencedFields.slice(1) ?? [],
+    [customFieldSpec],
+  );
+
   const cache = useVtkTimestepCache({
     resultId,
-    fieldName,
-    enabled: true,
+    fieldName: cacheFieldName,
+    enabled: cacheFieldName !== null,
   });
-  const { setCurrentTimestep, timesteps } = cache;
+  const { prefetchBufferedTimesteps, setCurrentTimestep, timesteps } = cache;
+  const supplementalFieldCache = useVtkSupplementalFieldCache({
+    resultId,
+    fieldNames: supplementalFieldNames,
+    timesteps: cache.cacheWindow,
+    currentTimestep: cache.currentTimestep,
+    enabled: customFieldSpec !== null,
+  });
+  const {
+    getContent: getSupplementalFieldContent,
+    hasReadyContent: hasSupplementalFieldContent,
+    contentError: supplementalFieldContentError,
+  } = supplementalFieldCache;
+
+  const buildViewerModel = useCallback((
+    data: Parameters<typeof buildRectilinearPointCloud>[0],
+    timestep: number | null,
+  ) => {
+    const baseModel = buildRectilinearPointCloud(data);
+    if (!customFieldSpec) return baseModel;
+
+    const supplementalModels = supplementalFieldNames.map(field => {
+      const supplementalContent = getSupplementalFieldContent(field, timestep);
+      if (!supplementalContent) {
+        throw new Error(`${field} field 데이터 로딩이 끝난 뒤 사용자 지정 field를 계산할 수 있습니다.`);
+      }
+      return buildRectilinearPointCloud(supplementalContent);
+    });
+
+    return buildCustomFieldPointCloud(baseModel, supplementalModels, customFieldSpec);
+  }, [customFieldSpec, getSupplementalFieldContent, supplementalFieldNames]);
 
   const cachedAnalysisModels = useMemo<CachedVtkModel[]>(() => (
     cache.cachedContents
@@ -1713,19 +2124,14 @@ export function VtkResultViewer({
         try {
           return {
             timestep: entry.timestep,
-            model: buildRectilinearPointCloud(entry.data),
+            model: buildViewerModel(entry.data, entry.timestep),
           };
         } catch {
           return null;
         }
       })
       .filter((entry): entry is CachedVtkModel => entry !== null)
-  ), [cache.cachedContents]);
-
-  const fieldOptions = useMemo(
-    () => Array.from(new Set([fieldName, ...fieldsAvailable].filter(Boolean))),
-    [fieldName, fieldsAvailable],
-  );
+  ), [buildViewerModel, cache.cachedContents]);
   const hasSurfaceCells = (renderedModel?.surfaceCellCount ?? 0) > 0;
   const effectiveRenderMode = getEffectiveRenderMode(selectedRenderMode, renderedModel);
 
@@ -1752,6 +2158,22 @@ export function VtkResultViewer({
     ? customColorMapResult.error
     : null;
   const activeScalarName = renderedModel?.scalarName ?? fieldName;
+  const isCustomCurrentContentPending = Boolean(
+    customFieldSpec
+      && cache.currentTimestep !== null
+      && supplementalFieldNames.some(field => !hasSupplementalFieldContent(field, cache.currentTimestep)),
+  );
+  const customAnalysisSeries = useMemo(() => {
+    if (!customFieldSpec || customFieldSpec.referencedFields.length < 2) return [];
+
+    return [...customFieldSpec.referencedFields, customFieldSpec.scalarName].map((scalarName, index) => ({
+      id: scalarName,
+      scalarName,
+      label: scalarName === customFieldSpec.scalarName ? customFieldSpec.displayName : scalarName,
+      color: analysisSeriesColors[scalarName] ?? DEFAULT_ANALYSIS_SERIES_COLORS[index % DEFAULT_ANALYSIS_SERIES_COLORS.length],
+    }));
+  }, [analysisSeriesColors, customFieldSpec]);
+  const hasCustomMultiSeriesAnalysis = customAnalysisSeries.length > 1;
   const activeScalarArray = useMemo(
     () => getScalarArray(renderedModel, activeScalarName),
     [activeScalarName, renderedModel],
@@ -1795,6 +2217,22 @@ export function VtkResultViewer({
     () => computeHistogram(renderedModel, activeScalarName, appliedScalarRange, histogramBinCount),
     [activeScalarName, appliedScalarRange, histogramBinCount, renderedModel],
   );
+  const histogramSeries = useMemo<AnalysisSeriesValueTableSeries[]>(() => (
+    customAnalysisSeries.map(series => {
+      const seriesHistogram = computeHistogram(renderedModel, series.scalarName, null, histogramBinCount);
+      const rows = seriesHistogram?.bins.map((bin, index) => ({
+        id: `${series.id}-${bin.min}-${bin.max}-${index}`,
+        x: index === seriesHistogram.bins.length - 1
+          ? `[${formatAnalysisNumber(bin.min)}, ${formatAnalysisNumber(bin.max)}]`
+          : `[${formatAnalysisNumber(bin.min)}, ${formatAnalysisNumber(bin.max)})`,
+        y: formatAnalysisNumber(bin.count),
+        xValue: index,
+        yValue: bin.count,
+      })) ?? [];
+
+      return { ...series, rows };
+    })
+  ), [customAnalysisSeries, histogramBinCount, renderedModel]);
   const gridIndexBounds = useMemo(
     () => getGridIndexBounds(renderedModel),
     [renderedModel],
@@ -1847,10 +2285,54 @@ export function VtkResultViewer({
     ),
     [activeScalarName, lineEndPointId, lineSampleCount, lineStartPointId, renderedModel],
   );
+  const lineProfileSeries = useMemo<AnalysisSeriesValueTableSeries[]>(() => (
+    customAnalysisSeries.map(series => {
+      const samples = sampleLineProfile(
+        renderedModel,
+        series.scalarName,
+        lineStartPointId,
+        lineEndPointId,
+        lineSampleCount,
+      );
+      const rows = samples
+        .filter(sample => sample.value !== null)
+        .sort((left, right) => left.distance - right.distance || left.sampleIndex - right.sampleIndex)
+        .map(sample => ({
+          id: `${series.id}-${sample.sampleIndex}`,
+          x: formatAnalysisNumber(sample.distance),
+          y: formatAnalysisNumber(sample.value),
+          xValue: sample.distance,
+          yValue: sample.value ?? undefined,
+          detail: `point ${sample.pointId}, xyz ${formatCoordinate(sample.coordinate)}`,
+        }));
+
+      return { ...series, rows };
+    })
+  ), [
+    customAnalysisSeries,
+    lineEndPointId,
+    lineSampleCount,
+    lineStartPointId,
+    renderedModel,
+  ]);
   const phaseFraction = useMemo(
     () => computePhaseFractions(cachedAnalysisModels, activeScalarName),
     [activeScalarName, cachedAnalysisModels],
   );
+  const phaseFractionSeries = useMemo<AnalysisSeriesValueTableSeries[]>(() => (
+    customAnalysisSeries.map(series => {
+      const result = computePhaseFractions(cachedAnalysisModels, series.scalarName);
+      const rows = result.rows.map(row => ({
+        id: `${series.id}-${row.timestep}`,
+        x: formatAnalysisNumber(row.timestep),
+        y: formatAnalysisNumber(row.fraction),
+        xValue: row.timestep,
+        yValue: row.fraction,
+      }));
+
+      return { ...series, rows };
+    })
+  ), [cachedAnalysisModels, customAnalysisSeries]);
   const massThreshold = Math.max(0, parseFiniteNumber(massThresholdDraft) ?? 1);
   const massCheck = useMemo(
     () => computeMassCheck(
@@ -1861,9 +2343,28 @@ export function VtkResultViewer({
     ),
     [activeScalarName, cache.currentTimestep, cachedAnalysisModels, massThreshold],
   );
+  const massCheckSeries = useMemo<AnalysisSeriesValueTableSeries[]>(() => (
+    customAnalysisSeries.map(series => {
+      const result = computeMassCheck(
+        cachedAnalysisModels,
+        series.scalarName,
+        cache.currentTimestep,
+        massThreshold,
+      );
+      const rows = result?.rows.map(row => ({
+        id: `${series.id}-${row.timestep}`,
+        x: formatAnalysisNumber(row.timestep),
+        y: formatAnalysisNumber(row.mean),
+        xValue: row.timestep,
+        yValue: row.mean ?? undefined,
+      })) ?? [];
+
+      return { ...series, rows };
+    })
+  ), [cache.currentTimestep, cachedAnalysisModels, customAnalysisSeries, massThreshold]);
   const baseExportName = useMemo(() => (
-    `pfm_${safeFilenameSegment(fieldName)}_timestep_${safeFilenameSegment(cache.currentTimestep)}`
-  ), [cache.currentTimestep, fieldName]);
+    `pfm_${safeFilenameSegment(customFieldSpec?.scalarName ?? fieldName)}_timestep_${safeFilenameSegment(cache.currentTimestep)}`
+  ), [cache.currentTimestep, customFieldSpec?.scalarName, fieldName]);
   const analysisScopeLabel = renderedModel?.sampled
     ? `분석은 렌더링 샘플 ${renderedModel.pointCount.toLocaleString()}개 기준입니다.`
     : '분석은 현재 로드된 point data 기준입니다.';
@@ -2119,9 +2620,10 @@ export function VtkResultViewer({
   useEffect(() => {
     const scene = sceneRef.current;
     if (!sceneReady || !scene || !cache.currentContent) return;
+    if (isCustomCurrentContentPending) return;
 
     try {
-      const model = buildRectilinearPointCloud(cache.currentContent);
+      const model = buildViewerModel(cache.currentContent, cache.currentTimestep);
       const polyData = createPolyData(model, scene.runtime);
       activePolyDataRef.current?.delete?.();
       activePolyDataRef.current = polyData;
@@ -2146,12 +2648,22 @@ export function VtkResultViewer({
       scheduleCameraAxesUpdate();
       setRenderedModel(model);
       setRenderError(null);
+      prefetchBufferedTimesteps();
     } catch (error) {
       const message = error instanceof Error ? error.message : 'VTK 데이터를 렌더링하지 못했습니다.';
       setRenderError(message);
       setRenderedModel(null);
     }
-  }, [cache.currentContent, lock2dView, sceneReady, scheduleCameraAxesUpdate]);
+  }, [
+    buildViewerModel,
+    cache.currentContent,
+    cache.currentTimestep,
+    isCustomCurrentContentPending,
+    lock2dView,
+    prefetchBufferedTimesteps,
+    sceneReady,
+    scheduleCameraAxesUpdate,
+  ]);
 
   useEffect(() => {
     selectedRenderModeRef.current = selectedRenderMode;
@@ -2450,18 +2962,14 @@ export function VtkResultViewer({
       {showViewerChrome && (
       <div className="flex flex-wrap items-center gap-1.5 border-b px-3 py-1.5 max-md:px-2 max-md:py-1">
         {!shouldUseExternalToolLayout && (
-          <Select value={fieldName} onValueChange={onFieldChange}>
-            <SelectTrigger className="h-8 w-[180px] text-xs max-sm:w-full">
-              <SelectValue placeholder="필드" />
-            </SelectTrigger>
-            <SelectContent>
-              {fieldOptions.map(field => (
-                <SelectItem key={field} value={field}>
-                  {field}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <CustomFieldSelector
+            selectedField={fieldName}
+            fieldsAvailable={fieldsAvailable}
+            triggerClassName="h-8 w-[180px] text-xs max-sm:w-full"
+            inputClassName="h-8"
+            compact
+            onFieldChange={onFieldChange}
+          />
         )}
 
         <Select
@@ -2859,6 +3367,32 @@ export function VtkResultViewer({
           <span className="text-[11px] text-muted-foreground">{analysisScopeLabel}</span>
         </div>
 
+        {hasCustomMultiSeriesAnalysis ? (
+          <div className="mb-3 rounded-md border bg-background/70 p-2">
+            <div className="mb-2 text-[11px] font-medium text-muted-foreground">Graph series colors</div>
+            <div className="grid gap-2">
+              {customAnalysisSeries.map(series => (
+                <label key={series.id} className="grid grid-cols-[32px_minmax(0,1fr)] items-center gap-2 text-[11px]">
+                  <input
+                    type="color"
+                    value={series.color}
+                    aria-label={`${series.label} graph color`}
+                    className="h-7 w-8 cursor-pointer rounded border border-input bg-transparent p-0"
+                    onChange={event => {
+                      const color = event.target.value;
+                      setAnalysisSeriesColors(prev => ({
+                        ...prev,
+                        [series.scalarName]: color,
+                      }));
+                    }}
+                  />
+                  <span className="truncate" title={series.label}>{series.label}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+        ) : null}
+
         <Tabs defaultValue="colorMap" className="w-full">
           <TabsList className={analysisTabsListClass}>
             <TabsTrigger value="colorMap" className="px-2 py-1.5 text-[11px]">Color Map</TabsTrigger>
@@ -3098,7 +3632,18 @@ export function VtkResultViewer({
                 </div>
               </div>
               <div className="space-y-2">
-                <LineProfileValueTable samples={lineProfileSamples} />
+                {hasCustomMultiSeriesAnalysis ? (
+                  <AnalysisMultiSeriesValueTable
+                    series={lineProfileSeries}
+                    emptyLabel="두 점을 선택하면 line profile 값 표가 표시됩니다."
+                    xAxisLabel="시작점부터의 거리"
+                    yAxisLabel="scalar 값"
+                    detailHeader="sample"
+                    chartKind="line"
+                  />
+                ) : (
+                  <LineProfileValueTable samples={lineProfileSamples} />
+                )}
                 <Button
                   type="button"
                   variant="outline"
@@ -3127,7 +3672,17 @@ export function VtkResultViewer({
                     onChange={event => setHistogramBinCountDraft(event.target.value)}
                   />
                 </div>
-                <HistogramValueTable histogram={histogram} />
+                {hasCustomMultiSeriesAnalysis ? (
+                  <AnalysisMultiSeriesValueTable
+                    series={histogramSeries}
+                    emptyLabel="scalar 데이터가 로드되면 히스토그램 값 표가 표시됩니다."
+                    xAxisLabel="scalar 값 구간"
+                    yAxisLabel="point 개수"
+                    chartKind="bar"
+                  />
+                ) : (
+                  <HistogramValueTable histogram={histogram} />
+                )}
                 <StatisticsGrid stats={histogram?.statistics ?? null} />
                 <Button
                   type="button"
@@ -3205,13 +3760,24 @@ export function VtkResultViewer({
                   <span className="font-medium">Phase fraction</span>
                   <span className="text-[11px] text-muted-foreground">cached only</span>
                 </div>
-                <TimeSeriesValueTable
-                  rows={phaseFraction.rows}
-                  getValue={row => row.fraction}
-                  emptyLabel={phaseFraction.reason ?? '캐시된 phase fraction이 부족합니다.'}
-                  xAxisLabel="cached timestep"
-                  yAxisLabel="phase fraction 평균값"
-                />
+                {hasCustomMultiSeriesAnalysis ? (
+                  <AnalysisMultiSeriesValueTable
+                    series={phaseFractionSeries}
+                    emptyLabel="캐시된 phase fraction이 부족합니다."
+                    xAxisLabel="cached timestep"
+                    yAxisLabel="phase fraction 평균값"
+                    chartKind="line"
+                    maxHeightClassName="max-h-32"
+                  />
+                ) : (
+                  <TimeSeriesValueTable
+                    rows={phaseFraction.rows}
+                    getValue={row => row.fraction}
+                    emptyLabel={phaseFraction.reason ?? '캐시된 phase fraction이 부족합니다.'}
+                    xAxisLabel="cached timestep"
+                    yAxisLabel="phase fraction 평균값"
+                  />
+                )}
                 {phaseFraction.reason ? (
                   <p className="text-[11px] text-muted-foreground">{phaseFraction.reason}</p>
                 ) : (
@@ -3245,13 +3811,24 @@ export function VtkResultViewer({
                     />
                   </div>
                 </div>
-                <TimeSeriesValueTable
-                  rows={massCheck?.rows ?? []}
-                  getValue={row => row.mean}
-                  emptyLabel="캐시된 timestep 평균값이 부족합니다."
-                  xAxisLabel="cached timestep"
-                  yAxisLabel="point-average scalar 평균값"
-                />
+                {hasCustomMultiSeriesAnalysis ? (
+                  <AnalysisMultiSeriesValueTable
+                    series={massCheckSeries}
+                    emptyLabel="캐시된 timestep 평균값이 부족합니다."
+                    xAxisLabel="cached timestep"
+                    yAxisLabel="point-average scalar 평균값"
+                    chartKind="line"
+                    maxHeightClassName="max-h-32"
+                  />
+                ) : (
+                  <TimeSeriesValueTable
+                    rows={massCheck?.rows ?? []}
+                    getValue={row => row.mean}
+                    emptyLabel="캐시된 timestep 평균값이 부족합니다."
+                    xAxisLabel="cached timestep"
+                    yAxisLabel="point-average scalar 평균값"
+                  />
+                )}
                 <div className="grid grid-cols-2 gap-1 text-[11px]">
                   <div className="rounded border px-2 py-1">
                     <span className="text-muted-foreground">status</span>
@@ -3341,10 +3918,14 @@ export function VtkResultViewer({
         }}
       />
 
-      {(cache.metadataError || renderError) && (
+      {(customFieldError || cache.metadataError || supplementalFieldContentError || renderError) && (
         <div className="border-b p-3">
-          {cache.metadataError ? (
+          {customFieldError ? (
+            <p className="text-xs text-destructive">{customFieldError}</p>
+          ) : cache.metadataError ? (
             <ApiErrorNotice error={cache.metadataError} showDetails compact />
+          ) : supplementalFieldContentError ? (
+            <ApiErrorNotice error={supplementalFieldContentError} showDetails compact />
           ) : (
             <p className="text-xs text-destructive">{renderError}</p>
           )}
@@ -3370,7 +3951,7 @@ export function VtkResultViewer({
           {cameraAxes.length > 0 && (
             <CameraAxisOverlay axes={cameraAxes} />
           )}
-          {(cache.metadataPending || cache.currentEntry?.status === 'loading') && (
+          {(cache.metadataPending || cache.currentEntry?.status === 'loading' || isCustomCurrentContentPending) && (
             <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-background/50">
               <div className="flex items-center gap-2 rounded-md border bg-background/90 px-3 py-2 text-xs text-muted-foreground shadow-sm">
                 <Loader2 className="h-4 w-4 animate-spin" />

@@ -2,6 +2,7 @@ import {
   apiRequest,
   authFetch,
   ApiError,
+  publicApiRequest,
   refreshAccessToken,
   scheduleProactiveRefresh,
   cancelProactiveRefresh,
@@ -22,10 +23,13 @@ export interface LoginRequest {
 export interface AuthUser {
   userId: string;
   loginId: string;
+  email: string | null;
+  emailVerified: boolean;
+  emailVerifiedAt: string | null;
   name: string;
   role: string;
   status: string;
-  organization?: string;
+  organization?: string | null;
 }
 
 export interface LoginResponse {
@@ -62,6 +66,50 @@ export interface AccountRequestStatus {
   reviewedAt: string | null;
 }
 
+export interface EmailVerificationRequest {
+  email: string;
+}
+
+export interface EmailVerificationRequestResponse {
+  email: string;
+  expiresAt: string;
+  message: string;
+}
+
+export interface EmailVerificationConfirmRequest {
+  email: string;
+  code: string;
+}
+
+export interface EmailVerificationConfirmResponse {
+  email: string;
+  emailVerified: boolean;
+  emailVerifiedAt: string;
+  message: string;
+}
+
+export interface PasswordResetCodeRequest {
+  userId: string;
+  email: string;
+}
+
+export interface PasswordResetCodeResponse {
+  accepted: boolean;
+  message: string;
+}
+
+export interface PasswordResetRequest {
+  userId: string;
+  email: string;
+  code: string;
+  newPassword: string;
+}
+
+export interface PasswordResetResponse {
+  passwordReset: boolean;
+  message: string;
+}
+
 // ── Token helpers ──
 
 export function saveTokens(accessToken: string, refreshToken: string) {
@@ -96,6 +144,54 @@ export async function login(data: LoginRequest): Promise<LoginResponse> {
 
 export async function getMe(): Promise<AuthUser> {
   return apiRequest<AuthUser>('/api/v1/auth/me');
+}
+
+export async function requestEmailVerification(
+  data: EmailVerificationRequest,
+): Promise<EmailVerificationRequestResponse> {
+  return apiRequest<EmailVerificationRequestResponse>('/api/v1/auth/email-verifications', {
+    method: 'POST',
+    body: JSON.stringify({ email: data.email.trim() }),
+  });
+}
+
+export async function confirmEmailVerification(
+  data: EmailVerificationConfirmRequest,
+): Promise<EmailVerificationConfirmResponse> {
+  return apiRequest<EmailVerificationConfirmResponse>(
+    '/api/v1/auth/email-verifications/confirm',
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        email: data.email.trim(),
+        code: data.code.trim(),
+      }),
+    },
+  );
+}
+
+export async function requestPasswordResetCode(
+  data: PasswordResetCodeRequest,
+): Promise<PasswordResetCodeResponse> {
+  return publicApiRequest<PasswordResetCodeResponse>('/api/v1/auth/password-reset-codes', {
+    method: 'POST',
+    body: JSON.stringify({
+      userId: data.userId.trim(),
+      email: data.email.trim(),
+    }),
+  });
+}
+
+export async function resetPassword(data: PasswordResetRequest): Promise<PasswordResetResponse> {
+  return publicApiRequest<PasswordResetResponse>('/api/v1/auth/password-resets', {
+    method: 'POST',
+    body: JSON.stringify({
+      userId: data.userId.trim(),
+      email: data.email.trim(),
+      code: data.code.trim(),
+      newPassword: data.newPassword,
+    }),
+  });
 }
 
 export async function createAccountRequest(

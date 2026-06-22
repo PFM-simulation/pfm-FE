@@ -1,5 +1,21 @@
 # 컴포넌트 및 모듈 문서 - pfm-FE
 
+## 2026-06-22 Login Email Verification
+- `LoginPage`는 로그인 성공 응답의 `user.emailVerified`만 확인해 이메일 인증 모달을 표시하고, 이메일/code 입력과 pending/error/success UI 상태만 소유한다.
+- 이메일 인증 코드 발송과 확인은 `lib/auth.ts`의 `requestEmailVerification`/`confirmEmailVerification` helper를 통해서만 수행한다. `LoginPage`는 endpoint 문자열이나 auth header를 직접 만들지 않는다.
+- `LoginPage`는 인증 완료 전 모달이 닫히거나 사용자가 다시 로그인으로 돌아가면 login 직후 임시 저장된 token pair를 삭제한다.
+- `LoginPage`는 회원가입 요청 박스 하단의 `내 비밀번호 찾기` dialog에서 로그인 아이디, 인증된 이메일, 인증 코드, 새 비밀번호 입력 UI만 담당한다. 코드 요청과 비밀번호 저장은 `lib/auth.ts`의 `requestPasswordResetCode`/`resetPassword` helper가 담당한다.
+- 비밀번호 재설정 helper는 `publicApiRequest`를 사용해 저장된 access token을 보내지 않으며, 별도 code verify endpoint가 없기 때문에 최종 reset 요청에서 코드 검증과 저장을 함께 수행한다.
+- `pfmAuthGate.tsx`는 `/simulation2` 보호 route와 login-page redirect guard에서 `emailVerified=true`를 인증 완료 조건으로 사용한다.
+
+## 2026-06-22 VTK Custom Field
+- `CustomFieldSelector`는 기존 field 목록에 `사용자 지정 field` 선택지를 추가하고, 사용자가 입력한 수식을 `vtkCustomField.ts`로 검증한 뒤 유효한 경우에만 encoded field selection을 상위 `onFieldChange` intent로 전달한다.
+- `vtkCustomField.ts`는 field 수식 parser와 합성 scalar view model 생성만 담당한다. 선택 가능한 field 목록에 없는 이름이 수식에 포함되면 실패 결과를 반환하며, API 호출이나 React state를 소유하지 않는다.
+- `VtkResultViewer`는 custom field selection을 받으면 수식에 포함된 첫 번째 실제 field를 기존 `useVtkTimestepCache`의 기준 field로 사용하고, 나머지 source field는 `useVtkSupplementalFieldCache`로 같은 timestep window에서 보조 로드한다.
+- `buildCustomFieldPointCloud`는 source field 모델들이 같은 point/grid 구조일 때만 custom scalar array를 추가하고, 렌더링 scalar를 custom scalar로 바꾼다. 원본 source field scalar array는 probe/profile/histogram/time 분석에 계속 노출한다.
+- 사용자 지정 field가 두 개 이상의 source field를 참조하면 `VtkResultViewer`의 분석 그래프는 source field series와 custom formula series를 함께 표시한다. 각 series 색상은 viewer-local color input으로 조정하며 backend state나 API 계약에 저장하지 않는다.
+- 사용자 지정 field는 backend visualization session을 생성하지 않으며, `/simulation2` direct VTK viewer의 result content helper 경계를 유지한다.
+
 ## 2026-06-19 Visualization Split View
 - `Simulation2Page` owns the active visualization split mode, selected pane index, and per-pane selected field state. It still orchestrates user intent only and does not parse VTK content or build backend endpoint strings.
 - `VisualizationContextPanel` exposes the 1/2/4 layout controls and displays the pane currently controlled by the shared toolbar/tool panel.
@@ -10,6 +26,13 @@
 ## 2026-06-19 Color Map Tool Tab
 - `VtkResultViewer` renders Color Map as the first `Analysis / Tools` tab instead of a separate right-panel tool section.
 - Color map state and VTK lookup table application remain owned by `VtkResultViewer`; only the presentation grouping changed.
+
+## 2026-06-20 PFM Draft Store
+- `components/simulation/usePfmDraftStore.ts` is the only Zustand store introduced for the user PFM workbench.
+- The store owns recoverable UX draft state only: unsent chat input, editable parameter drafts, raw extra parameter input text, and the most recent text-based simulation file bundle.
+- `Simulation2Page` keeps backend workflow state as the page source of truth and uses the store only to hydrate or persist drafts around the existing workflow.
+- `ResultExplorerPanel` may write the currently viewed text excerpt bundle to the store, but it must not store downloaded binary blobs or direct VTK timestep content.
+- Drafts are persisted to `sessionStorage`, not `localStorage`, and are cleared on successful send/save, explicit edit cancel, session delete, TTL expiry, or schema version mismatch.
 
 프로젝트 단위를 어떻게 분리하고 재사용하는지 기록한다.
 
@@ -38,7 +61,7 @@
 - `ChatWorkbenchView`, `VisualizationWorkbenchView`, `ResultExplorerWorkbenchView`는 각 중앙 탭의 frame과 empty state만 담당하고 기존 chat/result/viewer 컴포넌트를 재사용한다. 채팅 탭은 별도 simulation/job/input summary 카드를 두지 않고 `ChatPanel`의 compact header가 현재 chat session title, rename, delete intent를 노출한다. 하단 입력 영역은 고정하고 message timeline 영역만 남은 높이에서 스크롤한다. Result Explorer 탭은 자체 result content 스크롤을 가진다.
 - `ContextPanel`과 탭별 context panel은 현재 탭에 맞는 요약과 액션을 노출한다. 시각화 context panel은 field/open/close 액션과 `VtkResultViewer` 도구 portal host만 제공하며, API endpoint 문자열, backend DTO parsing, VTK 분석 계산을 직접 구현하지 않는다.
 - `VtkResultViewer`는 API 서버가 반환한 timestep content를 VTK.js 장면으로 렌더링하고, 현재/cached VTK view model 기반 후처리 분석 UI를 표시하는 client component다. field selector, render mode(points/surface/wireframe) selector, viewer background color picker, visible label이 있는 상단 viewer toolbar, 현재 카메라 기준 X/Y/Z 방향을 보여주는 좌측 상단 축 overlay, debounced timeline, 0부터 마지막 timestep 사이의 정수 직접 입력 이동, 현재 timestep 물리 시간 표시, ±1/±5 step control, color map 선택/사용자 팔레트 조작, 사용자 팔레트 stop 의미 이름/위치/적용 scalar 값 표시, scalar 범례, scalar range mode, x,z 평면 기준 Top View/Fit/Reset/Lock 2D, coordinate-based point probe, coordinate-based line profile selection display, profile line overlay color/style, histogram, ROI stats, cached phase fraction/mass check, hover 가능한 분석 그래프와 x/y 값 표 표시, PNG/CSV export, 도구별 도움말 dialog를 담당한다. VTK canvas는 중앙 viewer container의 남은 높이를 채우며, 별도 viewer 내부 높이 handle을 두지 않는다. PNG export는 camera를 reset하지 않고 현재 VTK render window state를 캡처한다.
-- `useVtkTimestepCache`는 viewer가 열린 동안 timestep metadata polling과 ±5 sliding window content cache를 담당한다. endpoint/path/query 처리는 `lib/api/results.ts` helper에 위임한다.
+- `useVtkTimestepCache`는 viewer가 열린 동안 timestep metadata polling과 ±5 sliding window 중심 content cache를 담당한다. current timestep content를 먼저 요청하고, `VtkResultViewer`가 해당 content를 렌더링한 뒤 같은 window의 주변 buffer timestep content를 요청한다. 사용자가 새 timestep을 선택하면 새 buffer prefetch는 중단하고, 이전 current in-flight request는 buffer 우선순위로 낮춘다. 선택 timestep이 이미 buffer request로 진행 중이면 이를 current request로 승격해 재사용한다. current request를 시작할 in-flight 여유가 없을 때만 필요한 수의 buffer request를 abort하며, 이미 도착한 buffer content는 cache window 또는 retained cache budget 안에서 보관한다. endpoint/path/query/abort signal 처리는 `lib/api/results.ts` helper에 위임한다.
 - `useVtkTimestepCache`가 노출하는 cached ready content는 분석 계산을 위한 읽기 전용 입력이며, 분석 패널은 이 데이터를 사용해도 추가 endpoint 호출을 만들지 않는다.
 - `vtkRectilinearPointCloud.ts`는 PVTR/VTR XML 문자열을 DOMParser로 해석해 VTK.js `PolyData` points, 가능한 경우 surface quad cells, 분석용 좌표/grid/scalar view model, backend `physical_time` 우선 물리 시간 메타데이터로 변환한다. backend `physical_time`이 없으면 VTK FieldData/TimeValue 기반 물리 시간을 fallback으로 사용한다. backend DTO와 UI 상태를 섞지 않는다.
 - `vtkAnalysis.ts`는 scalar range 병합, point probe, histogram, ROI statistics, line profile, cached phase fraction, cached mass check, CSV 직렬화를 순수 함수로 제공한다. VTK.js 런타임이나 backend API helper를 import하지 않는다.

@@ -61,6 +61,12 @@ export function usePfmAuthGate({
     getMe()
       .then((me) => {
         if (cancelled) return;
+
+        if (!me.emailVerified) {
+          redirectToPath(redirectTo);
+          return;
+        }
+
         setState({
           authenticated: true,
           loading: false,
@@ -92,8 +98,8 @@ export function useRedirectAuthenticatedPfmUser({
     };
 
     getMe()
-      .then(() => {
-        if (!cancelled) redirectToPath(redirectTo);
+      .then((me) => {
+        if (!cancelled && me.emailVerified) redirectToPath(redirectTo);
       })
       .catch(() => {
         clearTokens();

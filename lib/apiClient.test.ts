@@ -6,6 +6,7 @@ import {
   getApiRetryDecision,
   getPfmApiBaseUrl,
   isRetryableApiError,
+  publicApiRequest,
   shouldRetryApiRequest,
 } from './apiClient';
 
@@ -52,6 +53,26 @@ describe('apiClient auth flow', () => {
 
     expect(fetchMock().mock.calls[0][0]).toBe('https://pfm.example.com/api/v1/protected');
     expect(sessionStorage.getItem('access_token')).toBe('new-access');
+  });
+
+  it('sends public API requests without the stored access token', async () => {
+    sessionStorage.setItem('access_token', 'old-access');
+    fetchMock().mockResolvedValueOnce(jsonResponse({ accepted: true }, { status: 202 }));
+
+    await expect(publicApiRequest('/api/v1/auth/password-reset-codes', {
+      method: 'POST',
+      body: JSON.stringify({
+        userId: 'hong-user',
+        email: 'hong@example.com',
+      }),
+    })).resolves.toEqual({ accepted: true });
+
+    const requestInit = fetchMock().mock.calls[0][1] as RequestInit;
+    const headers = requestInit.headers as Headers;
+    expect(fetchMock().mock.calls[0][0]).toBe(
+      'https://pfm.example.com/api/v1/auth/password-reset-codes',
+    );
+    expect(headers.get('Authorization')).toBeNull();
   });
 
   it('refreshes once on protected 401 and retries with the new access token', async () => {

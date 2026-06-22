@@ -1,5 +1,32 @@
 # 흐름 문서 - pfm-FE
 
+## 2026-06-22 VTK Custom Field Flow
+### 사용자 지정 field 수식 시각화
+- Actor: authenticated PFM user
+- Entry point: `/simulation2` Visualization tab field selector 또는 VTK viewer toolbar field selector
+- Preconditions: 완료된 result가 열려 있고, result detail에서 선택 가능한 field 목록을 확보해야 한다.
+- Steps:
+  1. 사용자가 field 선택지에서 `사용자 지정 field`를 선택한다.
+  2. `CustomFieldSelector`가 수식 입력값을 local draft로 관리한다.
+  3. 사용자가 적용하면 `vtkCustomField.ts`가 수식을 tokenize/parse하고, 식별자가 모두 `fieldsAvailable` 안에 있는지 대소문자 무관하게 검증한다.
+  4. 검증 실패 시 selector 영역에 오류를 표시하고 `onFieldChange`를 호출하지 않는다. 따라서 viewer는 기존 field를 유지하고 새 시각화를 수행하지 않는다.
+  5. 검증 성공 시 selector는 `custom-field:{encodedExpression}` 값을 `Simulation2Page`의 selected field state로 전달한다.
+  6. `VtkResultViewer`는 encoded expression을 다시 해석해 source field 목록을 얻는다.
+  7. 첫 번째 source field는 기존 `useVtkTimestepCache` 기준 field로 사용해 timestep metadata와 current/cache window를 유지한다.
+  8. 두 번째 이후 source field는 `useVtkSupplementalFieldCache`가 같은 timestep window에서 `getResultFieldTimestepContent(...includePieces=true)`로 보조 로드한다.
+  9. 현재 timestep의 모든 source field content가 준비되면 `buildCustomFieldPointCloud`가 source scalar arrays와 expression AST로 custom scalar array를 계산한다.
+  10. custom scalar array는 VTK 렌더링 scalar로 사용되고, source field arrays는 analysis view model 안에 함께 유지된다.
+  11. custom field가 두 개 이상의 source field를 참조하면 analysis graph는 source field series와 formula series를 함께 표시한다.
+  12. 사용자가 graph series color input을 바꾸면 viewer-local graph color만 갱신한다.
+- Validation: 수식은 숫자, field identifier, `+`, `-`, `*`, `/`, 괄호, 숫자와 field 사이의 암시적 곱셈을 지원한다. 선택 가능한 field에 없는 identifier가 있으면 실패한다. Source field point/grid가 다르면 custom scalar를 만들지 않고 viewer-local error를 표시한다.
+- Empty state: 수식 입력 전에는 기존 field 시각화 상태를 유지한다.
+- Error state: invalid expression은 selector 오류로 표시한다. Supplemental field content fetch 실패는 viewer error boundary에 표시한다. Grid mismatch나 custom scalar 계산 실패는 render error로 표시한다.
+- Permission behavior: result content 접근 권한은 기존 backend direct VTK endpoint가 검증한다.
+- Retry or recovery: 사용자는 수식을 고쳐 다시 적용하거나 기본 field를 선택해 기존 viewer 경로로 돌아갈 수 있다.
+- Side effects: 새 backend endpoint, backend visualization session, Lab Server direct URL 호출은 없다.
+- Related API: `GET /api/v1/results/{resultId}/fields/{fieldName}/timesteps`, `GET /api/v1/results/{resultId}/fields/{fieldName}/timesteps/{timestep}/content?includePieces=true`
+- Related DB tables: 없음
+
 ## 2026-06-19 Visualization Split View Flow
 ### VTK viewer split layout
 - Actor: authenticated PFM user
@@ -54,16 +81,60 @@
   1. `app/simulation2/page.tsx`가 `getAccessToken()`으로 토큰 존재 여부를 확인한다.
   2. 토큰이 없으면 `/pfm_chat/login`으로 이동한다.
   3. 토큰이 있으면 `getMe()`로 `GET /api/v1/auth/me`를 1회 호출해 토큰 유효성을 확인한다.
-  4. 확인에 성공하면 `Simulation2Page`를 마운트한다.
-  5. `Simulation2Page` 내부에서는 `/api/v1/auth/me`를 서버 상태 확인이나 polling 용도로 호출하지 않는다.
-- Validation: `getMe()` 실패는 인증 실패로 보고 로그인 페이지로 이동한다.
+  4. `getMe()` 응답의 `emailVerified`가 `false`이면 `/pfm_chat/login`으로 이동하고 `Simulation2Page`를 마운트하지 않는다.
+  5. `emailVerified=true` 확인에 성공하면 `Simulation2Page`를 마운트한다.
+  6. `Simulation2Page` 내부에서는 `/api/v1/auth/me`를 서버 상태 확인이나 polling 용도로 호출하지 않는다.
+- Validation: `getMe()` 실패 또는 `emailVerified=false`는 인증 완료 상태가 아니므로 로그인 페이지로 이동한다.
 - Empty state: 인증 확인 전에는 loading 화면만 표시한다.
 - Error state: 인증 실패는 로그인 페이지 이동으로 처리하고, 기능별 API 실패는 각 요청의 기존 error handling으로 표시한다.
-- Permission behavior: `/api/v1/auth/me`는 `/simulation2` 진입 시 token 검증용 1회 호출만 허용한다.
+- Permission behavior: `/api/v1/auth/me`는 `/simulation2` 진입 시 token과 email verification 검증용 1회 호출만 허용한다.
 - Retry or recovery: access token 갱신은 `apiRequest`/auth 유틸의 refresh 흐름에 맡기며, 별도 `/auth/me` 주기 호출은 하지 않는다.
 - Side effects: 서버 상태 카드는 표시하지 않는다.
 - Related API: `GET /api/v1/auth/me`
 - Related DB tables: 없음
+
+### 로그인 후 이메일 인증 모달 흐름
+- Actor: 승인되었지만 이메일 인증이 완료되지 않은 PFM 사용자
+- Entry point: `/pfm_chat/login` 로그인 form
+- Preconditions: 사용자가 관리자 승인을 받은 계정의 로그인 아이디와 비밀번호를 입력한다.
+- Steps:
+  1. 사용자가 로그인하면 `LoginPage`가 `login()` helper로 `POST /api/v1/auth/login`을 호출한다.
+  2. helper는 응답의 `accessToken`과 `refreshToken`을 저장한다.
+  3. `user.emailVerified=true`이면 기존처럼 `/simulation2`로 이동한다.
+  4. `user.emailVerified=false`이면 `/simulation2`로 이동하지 않고 `LoginPage`가 이메일 인증 모달을 연다.
+  5. 사용자가 이메일 주소를 입력하고 인증 코드 발송을 누르면 `requestEmailVerification()` helper가 `POST /api/v1/auth/email-verifications`를 호출한다.
+  6. 사용자가 이메일로 받은 6자리 코드를 입력하고 인증 완료를 누르면 `confirmEmailVerification()` helper가 `POST /api/v1/auth/email-verifications/confirm`을 호출한다.
+  7. 응답의 `emailVerified=true`가 확인되면 `/simulation2`로 이동한다.
+  8. 사용자가 모달을 닫거나 `다시 로그인`을 누르면 임시 저장한 token pair를 삭제하고 로그인 화면에 남는다.
+- Validation: 이메일 주소는 browser email input과 backend 검증을 함께 사용한다. 인증 코드는 프론트에서 6자리 숫자만 전송하고 최종 유효성은 backend가 판단한다.
+- Empty state: login 응답에 기존 이메일이 없으면 이메일 input은 빈 값으로 시작한다.
+- Error state: code mismatch, expired code, already used email, SMTP failure, auth failure는 modal 내부 오류 메시지로 표시한다.
+- Permission behavior: 이메일 인증 코드 발송/확인은 login 직후 저장한 access token으로 호출한다. 이메일 인증 전에는 워크벤치 보호 API를 사용할 수 없다.
+- Retry or recovery: 사용자는 이메일 주소를 수정해 코드를 다시 발송하거나 로그인부터 다시 시작할 수 있다.
+- Side effects: 이메일 인증 성공 전에는 PFM workflow, simulation, job, result 상태를 변경하지 않는다.
+- Related API: `POST /api/v1/auth/login`, `POST /api/v1/auth/email-verifications`, `POST /api/v1/auth/email-verifications/confirm`
+- Related DB tables: backend 인증 테이블(`users`, `account_email_verifications`)
+
+### 로그인 화면 비밀번호 재설정 흐름
+- Actor: 인증된 이메일 주소를 가진 PFM 사용자
+- Entry point: `/pfm_chat/login` 로그인 form 하단 회원가입 요청 박스의 `내 비밀번호 찾기` 버튼
+- Preconditions: 사용자는 로그인 아이디와 해당 계정에 인증 완료된 이메일 주소를 알고 있어야 한다.
+- Steps:
+  1. 사용자가 `내 비밀번호 찾기`를 누르면 `LoginPage`가 비밀번호 재설정 dialog를 연다.
+  2. 사용자가 로그인 아이디와 인증 완료된 이메일을 입력하고 `이메일 인증 코드 요청`을 누른다.
+  3. `LoginPage`는 `requestPasswordResetCode()` helper로 `POST /api/v1/auth/password-reset-codes`를 호출한다.
+  4. 요청이 수락되면 `LoginPage`는 인증 코드, 새 비밀번호, 비밀번호 확인 form을 노출한다.
+  5. 사용자가 인증 코드와 새 비밀번호를 입력하고 `확인`을 누르면 UI가 코드 형식, 새 비밀번호 길이, 비밀번호 확인 일치 여부를 먼저 검증한다.
+  6. 유효하면 `resetPassword()` helper가 `POST /api/v1/auth/password-resets`로 `{ userId, email, code, newPassword }`를 전송한다.
+  7. `passwordReset=true` 응답이면 성공 메시지를 표시하고 사용자는 새 비밀번호로 다시 로그인할 수 있다.
+- Validation: 비밀번호 재설정 코드 발송 endpoint는 계정 존재 여부를 노출하지 않는다. 별도 코드 검증 전용 endpoint가 없으므로 실제 코드 유효성은 최종 password reset 요청에서 backend가 검증한다.
+- Empty state: 로그인 form에 입력된 아이디가 있으면 dialog의 로그인 아이디 입력 초기값으로 사용한다.
+- Error state: 이메일 형식 오류, SMTP 오류, 코드 불일치/만료, 비밀번호 불일치는 dialog 내부 오류 메시지로 표시한다.
+- Permission behavior: 비밀번호 재설정 API는 public endpoint이며 저장된 access token을 `Authorization` header로 보내지 않는다.
+- Retry or recovery: 사용자는 같은 dialog에서 코드를 다시 요청하거나 입력값을 수정해 재시도할 수 있다.
+- Side effects: 성공 시 backend는 새 비밀번호를 저장하고 기존 refresh token을 폐기한다. 프론트는 로그인 token이나 PFM workflow 상태를 변경하지 않는다.
+- Related API: `POST /api/v1/auth/password-reset-codes`, `POST /api/v1/auth/password-resets`
+- Related DB tables: backend 인증 테이블(`users`, `account_email_verifications`, `user_refresh_tokens`)
 
 ## Simulation2 버그 리포트 흐름
 ### Google Form 기반 버그 리포트
@@ -209,22 +280,24 @@
      - 10초 주기 metadata polling은 silent background refresh로 처리하며 현재 렌더링된 scene 위에 VTK loading overlay를 표시하지 않는다. 최초 viewer 로드와 사용자의 수동 metadata refresh는 pending UI를 표시할 수 있다.
   10. 사용자가 field를 변경하면 `useVtkTimestepCache`는 metadata/content cache를 새 field 기준으로 초기화하되, 새 field metadata에 기존 current timestep이 있으면 같은 timestep을 유지한다. 없으면 새 field의 첫 timestep으로 보정한다.
   11. 현재 timestep이 정해지면 `useVtkTimestepCache`가 현재 timestep 기준 `-5..+5` 범위의 실제 timestep만 cache window로 계산한다.
-  12. cache window에 새로 들어온 timestep만 `getResultFieldTimestepContent(resultId, fieldName, timestep, { includePieces: true })`로 가져온다. window 밖 timestep cache는 버린다.
-  13. timeline slider drag는 draft 값만 바꾸고 약 450ms debounce 또는 slider commit 이후에만 현재 timestep을 확정한다. 사용자는 0부터 마지막 timestep 사이의 정수를 직접 입력해 Enter 또는 적용 버튼으로 이동할 수 있으며, 입력값은 기존 timestep commit 경계에서 metadata 목록 중 가장 가까운 timestep으로 보정된다. 따라서 drag 중 모든 중간 timestep에 대해 content API를 호출하지 않고, 직접 입력도 기존 current timestep 기준 ±5 cache window 정책을 유지한다.
-  14. 선택된 timestep content 로드가 실패하면 `VtkResultViewer`는 실패 timestep을 유지하지 않고 이동 전 timestep으로 되돌린 뒤 destructive toast로 실패를 안내한다. 이 content 실패는 viewer 내부의 빨간 fallback/error panel로 표시하지 않는다.
-  15. API 서버가 반환한 PVTR root XML과 VTR piece XML은 브라우저에서 `DOMParser`로 해석하고, VTK.js `PolyData` points와 가능한 surface quad cells로 변환해 `vtkMapper`/`vtkActor`/`vtkGenericRenderWindow`로 렌더링한다. timestep content 응답에 `physical_time`이 있으면 이를 현재 timestep의 실제 물리 시간으로 view model에 우선 보관하고, 없으면 VTK FieldData 또는 TimeValue 계열 메타데이터를 fallback으로 사용한다. 둘 다 없으면 timestep index를 시간으로 추정하지 않는다.
-  16. 사용자가 render mode를 바꾸면 `VtkResultViewer`는 VTK actor representation을 `points`, `surface`, `wireframe` 중 하나로 전환한다. Surface topology가 없는 데이터는 points mode로 보정한다. 사용자가 viewer background color를 바꾸면 VTK renderer background만 갱신하고 API 서버 content/cache는 다시 요청하지 않는다.
-  17. `/simulation2` 워크벤치에서 color map, scalar range, probe/profile/stats/time/export 도구 UI는 `VisualizationContextPanel`의 host로 portal 렌더링된다. 각 도구의 도움말 버튼은 정적 사용법 dialog를 열며, `VtkResultViewer`는 계산 상태와 handler를 계속 소유하되 중앙 viewer 안에는 field/range/analysis 도구를 중복 표시하지 않는다.
-  18. 사용자가 워크벤치 하단 전체 높이 handle을 drag하면 `PfmWorkbenchLayout`이 좌측/중앙/우측 패널의 공통 높이를 UI-local 상태로 조절한다. `VtkResultViewer`는 별도 내부 높이 handle을 두지 않고 중앙 viewer container의 남은 높이를 채우며, ResizeObserver를 통해 VTK render window를 resize한다.
-  19. 사용자가 color map template을 선택하거나 사용자 팔레트에서 색상 stop을 추가/삭제/조정하면 `VtkResultViewer`가 VTK.js `ColorTransferFunction` lookup table을 갱신하고, 현재 적용 scalar range 기준으로 색상별 수치 표를 다시 계산한다. 사용자 지정 팔레트에서는 각 stop 행에 사용자가 지정한 의미 이름, 낮은 값/중간 값/높은 값 같은 위치 의미, 적용 scalar 값, gradient 위치 marker를 함께 표시한다. 이 동작은 브라우저 렌더링 상태만 변경하며 backend API를 추가 호출하지 않는다.
-  20. 사용자가 scalar range mode를 바꾸면 `VtkResultViewer`는 현재 timestep range, cached timestep range, manual range 중 하나를 lookup table과 legend 기준으로 적용한다. Cached Global은 이미 `useVtkTimestepCache`가 받아 둔 ±5 window content만 사용하고 전체 timestep을 새로 호출하지 않는다.
-  21. 초기 camera, Top View, Reset Camera는 2D PFM grid가 `x,1,z` 평면이라는 전제를 사용해 y축 방향에서 x,z 평면을 바라보도록 맞춘다. Fit to Screen은 현재 visible bounds 기준으로 camera를 맞추되, Lock 2D View가 켜져 있으면 x-z top view 기준 fit을 유지한다. Lock 2D View가 켜져 있을 때 일반 viewer interaction은 확대/축소와 이동 상태를 유지하고, 회전은 y축 시선 방향을 유지하는 x-z 평면 내 회전으로만 제한한다.
-  22. `VtkResultViewer`는 VTK camera position/focal point/view-up에서 X/Y/Z 축의 현재 화면 방향을 계산해 VTK canvas 좌측 상단에 작은 3D 축 overlay를 표시한다. 이 overlay는 카메라 reset/fit/2D lock/interactor 조작 뒤 브라우저 animation frame에서 갱신되며 backend API나 timestep cache를 호출하지 않는다.
-  23. 사용자가 VTK canvas 영역을 클릭하면 `VtkResultViewer`는 x-z top view 투영 좌표를 계산한 뒤 현재 point view model에서 nearest point를 찾는다. 내부 계산은 point id를 사용하지만 화면에는 x/y/z 좌표, i/j/k grid 좌표, 선택 scalar와 가능한 scalar 배열 값을 표시한다. 이 probe는 VTK.js picker나 backend 호출 없이 현재 렌더링 model에서 계산한다.
-  24. Line Profile Mode에서는 첫 번째 클릭을 start coordinate, 두 번째 클릭을 end coordinate로 표시하고, 내부적으로는 두 지점의 point id를 사용해 nearest point 방식으로 현재 scalar profile을 샘플링한다. 두 좌표가 모두 선택되면 `VtkResultViewer`는 별도 VTK line actor로 뷰어 안에 선분을 표시하고 사용자가 고른 line 색상과 solid/dashed/dotted 스타일을 적용한다. 각 샘플은 hover 가능한 line graph와 x/y 값 표로 표시하며 x는 시작점부터의 거리, y는 현재 scalar 값이다. 그래프에 마우스를 올리면 가장 가까운 샘플의 x/y 값과 실제 값을 읽은 nearest point id, x/y/z 좌표를 tooltip으로 표시한다. 복잡한 보간이나 서버 계산은 수행하지 않는다.
-  25. Histogram, ROI Statistics는 현재 timestep의 현재 scalar array에서 계산한다. Histogram은 hover 가능한 bar graph와 x/y 값 표로 표시하며 x는 scalar 값 구간, y는 해당 구간의 point 개수다. 그래프에 마우스를 올리면 가장 가까운 bin의 scalar 구간과 point 개수를 tooltip으로 표시한다. ROI는 drag box 대신 grid index range 입력을 사용하며, NaN/Infinity는 invalid count로 분리한다.
-  26. Phase Fraction과 Mass Check는 현재 선택 field의 cached timestep model만 사용한다. Time-series 값은 hover 가능한 line graph와 x/y 값 표로 표시하며 x는 cached timestep, y는 각각 phase fraction 평균값 또는 point-average scalar 평균값이다. 그래프에 마우스를 올리면 가장 가까운 cached timestep의 x/y 값을 tooltip으로 표시한다. Phase 후보가 없거나 0~1 범위로 판단되지 않으면 안내 메시지를 표시하고, Mass Check는 point-average 기준임을 명시한다.
-  27. PNG 저장은 브라우저 VTK render window의 `captureImages('image/png', { resetCamera: false })`로 처리한다. 연구자가 임의로 조작한 카메라 각도, zoom, color map, scalar range가 현재 화면에 보이는 그대로 저장되며 backend visualization control/screenshot API를 호출하지 않는다. VTK capture가 실패하면 현재 canvas `toDataURL` fallback을 사용한다. Scalar data, point probe, line profile, ROI statistics, histogram, cached phase fraction, cached mass check CSV export도 브라우저에서 생성한다.
+  12. 사용자가 새 timestep을 선택하면 `useVtkTimestepCache`는 새 buffer prefetch를 멈추고 cache window에 새로 들어온 현재 timestep content를 가장 먼저 `getResultFieldTimestepContent(resultId, fieldName, currentTimestep, { includePieces: true, signal })`로 요청한다. 이전 current in-flight request는 buffer 우선순위로 낮추고, 선택 timestep이 이미 buffer in-flight request로 진행 중이면 abort와 재요청 없이 해당 request를 current로 승격해 재사용한다. current request를 시작할 in-flight 여유가 없을 때만 필요한 수의 buffer request를 abort한다.
+  13. 이 current content가 `ready`가 되면 `VtkResultViewer`가 해당 VTK 파일을 먼저 렌더링한다.
+  14. 렌더링이 끝난 뒤 `VtkResultViewer`가 `prefetchBufferedTimesteps` intent를 호출하고, 그때 같은 cache window의 주변 buffer timestep만 후속으로 `getResultFieldTimestepContent(resultId, fieldName, timestep, { includePieces: true, signal })`로 가져온다. 이미 도착한 buffer content는 cache window 또는 retained cache budget 안에서 보관한다.
+  15. timeline slider drag는 draft 값만 바꾸고 약 450ms debounce 또는 slider commit 이후에만 현재 timestep을 확정한다. 사용자는 0부터 마지막 timestep 사이의 정수를 직접 입력해 Enter 또는 적용 버튼으로 이동할 수 있으며, 입력값은 기존 timestep commit 경계에서 metadata 목록 중 가장 가까운 timestep으로 보정된다. 따라서 drag 중 모든 중간 timestep에 대해 content API를 호출하지 않고, 직접 입력도 기존 current timestep 기준 ±5 cache window 정책을 유지한다.
+  16. 선택된 timestep content 로드가 실패하면 `VtkResultViewer`는 실패 timestep을 유지하지 않고 이동 전 timestep으로 되돌린 뒤 destructive toast로 실패를 안내한다. 이 content 실패는 viewer 내부의 빨간 fallback/error panel로 표시하지 않는다.
+  17. API 서버가 반환한 PVTR root XML과 VTR piece XML은 브라우저에서 `DOMParser`로 해석하고, VTK.js `PolyData` points와 가능한 surface quad cells로 변환해 `vtkMapper`/`vtkActor`/`vtkGenericRenderWindow`로 렌더링한다. timestep content 응답에 `physical_time`이 있으면 이를 현재 timestep의 실제 물리 시간으로 view model에 우선 보관하고, 없으면 VTK FieldData 또는 TimeValue 계열 메타데이터를 fallback으로 사용한다. 둘 다 없으면 timestep index를 시간으로 추정하지 않는다.
+  18. 사용자가 render mode를 바꾸면 `VtkResultViewer`는 VTK actor representation을 `points`, `surface`, `wireframe` 중 하나로 전환한다. Surface topology가 없는 데이터는 points mode로 보정한다. 사용자가 viewer background color를 바꾸면 VTK renderer background만 갱신하고 API 서버 content/cache는 다시 요청하지 않는다.
+  19. `/simulation2` 워크벤치에서 color map, scalar range, probe/profile/stats/time/export 도구 UI는 `VisualizationContextPanel`의 host로 portal 렌더링된다. 각 도구의 도움말 버튼은 정적 사용법 dialog를 열며, `VtkResultViewer`는 계산 상태와 handler를 계속 소유하되 중앙 viewer 안에는 field/range/analysis 도구를 중복 표시하지 않는다.
+  20. 사용자가 워크벤치 하단 전체 높이 handle을 drag하면 `PfmWorkbenchLayout`이 좌측/중앙/우측 패널의 공통 높이를 UI-local 상태로 조절한다. `VtkResultViewer`는 별도 내부 높이 handle을 두지 않고 중앙 viewer container의 남은 높이를 채우며, ResizeObserver를 통해 VTK render window를 resize한다.
+  21. 사용자가 color map template을 선택하거나 사용자 팔레트에서 색상 stop을 추가/삭제/조정하면 `VtkResultViewer`가 VTK.js `ColorTransferFunction` lookup table을 갱신하고, 현재 적용 scalar range 기준으로 색상별 수치 표를 다시 계산한다. 사용자 지정 팔레트에서는 각 stop 행에 사용자가 지정한 의미 이름, 낮은 값/중간 값/높은 값 같은 위치 의미, 적용 scalar 값, gradient 위치 marker를 함께 표시한다. 이 동작은 브라우저 렌더링 상태만 변경하며 backend API를 추가 호출하지 않는다.
+  22. 사용자가 scalar range mode를 바꾸면 `VtkResultViewer`는 현재 timestep range, cached timestep range, manual range 중 하나를 lookup table과 legend 기준으로 적용한다. Cached Global은 이미 `useVtkTimestepCache`가 받아 둔 ±5 window content만 사용하고 전체 timestep을 새로 호출하지 않는다.
+  23. 초기 camera, Top View, Reset Camera는 2D PFM grid가 `x,1,z` 평면이라는 전제를 사용해 y축 방향에서 x,z 평면을 바라보도록 맞춘다. Fit to Screen은 현재 visible bounds 기준으로 camera를 맞추되, Lock 2D View가 켜져 있으면 x-z top view 기준 fit을 유지한다. Lock 2D View가 켜져 있을 때 일반 viewer interaction은 확대/축소와 이동 상태를 유지하고, 회전은 y축 시선 방향을 유지하는 x-z 평면 내 회전으로만 제한한다.
+  24. `VtkResultViewer`는 VTK camera position/focal point/view-up에서 X/Y/Z 축의 현재 화면 방향을 계산해 VTK canvas 좌측 상단에 작은 3D 축 overlay를 표시한다. 이 overlay는 카메라 reset/fit/2D lock/interactor 조작 뒤 브라우저 animation frame에서 갱신되며 backend API나 timestep cache를 호출하지 않는다.
+  25. 사용자가 VTK canvas 영역을 클릭하면 `VtkResultViewer`는 x-z top view 투영 좌표를 계산한 뒤 현재 point view model에서 nearest point를 찾는다. 내부 계산은 point id를 사용하지만 화면에는 x/y/z 좌표, i/j/k grid 좌표, 선택 scalar와 가능한 scalar 배열 값을 표시한다. 이 probe는 VTK.js picker나 backend 호출 없이 현재 렌더링 model에서 계산한다.
+  26. Line Profile Mode에서는 첫 번째 클릭을 start coordinate, 두 번째 클릭을 end coordinate로 표시하고, 내부적으로는 두 지점의 point id를 사용해 nearest point 방식으로 현재 scalar profile을 샘플링한다. 두 좌표가 모두 선택되면 `VtkResultViewer`는 별도 VTK line actor로 뷰어 안에 선분을 표시하고 사용자가 고른 line 색상과 solid/dashed/dotted 스타일을 적용한다. 각 샘플은 hover 가능한 line graph와 x/y 값 표로 표시하며 x는 시작점부터의 거리, y는 현재 scalar 값이다. 그래프에 마우스를 올리면 가장 가까운 샘플의 x/y 값과 실제 값을 읽은 nearest point id, x/y/z 좌표를 tooltip으로 표시한다. 복잡한 보간이나 서버 계산은 수행하지 않는다.
+  27. Histogram, ROI Statistics는 현재 timestep의 현재 scalar array에서 계산한다. Histogram은 hover 가능한 bar graph와 x/y 값 표로 표시하며 x는 scalar 값 구간, y는 해당 구간의 point 개수다. 그래프에 마우스를 올리면 가장 가까운 bin의 scalar 구간과 point 개수를 tooltip으로 표시한다. ROI는 drag box 대신 grid index range 입력을 사용하며, NaN/Infinity는 invalid count로 분리한다.
+  28. Phase Fraction과 Mass Check는 현재 선택 field의 cached timestep model만 사용한다. Time-series 값은 hover 가능한 line graph와 x/y 값 표로 표시하며 x는 cached timestep, y는 각각 phase fraction 평균값 또는 point-average scalar 평균값이다. 그래프에 마우스를 올리면 가장 가까운 cached timestep의 x/y 값을 tooltip으로 표시한다. Phase 후보가 없거나 0~1 범위로 판단되지 않으면 안내 메시지를 표시하고, Mass Check는 point-average 기준임을 명시한다.
+  29. PNG 저장은 브라우저 VTK render window의 `captureImages('image/png', { resetCamera: false })`로 처리한다. 연구자가 임의로 조작한 카메라 각도, zoom, color map, scalar range가 현재 화면에 보이는 그대로 저장되며 backend visualization control/screenshot API를 호출하지 않는다. VTK capture가 실패하면 현재 canvas `toDataURL` fallback을 사용한다. Scalar data, point probe, line profile, ROI statistics, histogram, cached phase fraction, cached mass check CSV export도 브라우저에서 생성한다.
 - Validation: failed result는 선택할 수 있지만 visualization action은 비활성화한다. VTK content는 API 서버 result endpoint에서만 읽으며 브라우저가 Lab Server 또는 Lab Gateway URL을 직접 호출하지 않는다.
 - Empty state: Task가 없으면 Task 표는 빈 상태를 표시한다. result가 없는 Task는 Result 컬럼에 `결과 없음`을 표시하고, 실패한 작업은 시뮬레이션 실패로 산출물이 없음을 안내한다. 선택된 result가 없으면 `ResultExplorerPanel`은 오류가 아니라 열람할 Result가 없다는 빈 안내를 표시한다.
 - Error state: result detail 또는 기본 파일 다운로드 오류는 Result Explorer의 해당 영역에 `ApiErrorNotice`로 표시한다. timestep metadata 오류와 VTK render/parsing 오류는 viewer 안에 표시하지만, 선택 timestep content 오류는 이동 전 timestep으로 복구한 뒤 toast로 안내한다. 지원하지 않는 VTK XML `DataArray format` 또는 파싱 오류는 viewer render error로 표시하고 Lab fallback을 호출하지 않는다. 분석 기능은 필요한 scalar/grid 정보가 없으면 해당 패널에서 fallback 안내를 표시한다.

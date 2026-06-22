@@ -1,5 +1,27 @@
 # 상태 문서 - pfm-FE
 
+## 2026-06-22 Login Email Verification State
+| State | Owner | Source of Truth | Persisted | Notes |
+| --- | --- | --- | --- | --- |
+| login email verification required | `components/pages/LoginPage.tsx` | `/api/v1/auth/login` response `user.emailVerified` | No | `false`이면 `/simulation2`로 이동하지 않고 이메일 인증 모달을 연다. |
+| temporary unverified token pair | `lib/auth.ts` + `authTokenStorage` | login response token pair | `sessionStorage` until verification/cancel | 이메일 인증 코드 발송/확인 API 호출에만 사용한다. 사용자가 모달을 닫거나 `다시 로그인`을 누르면 삭제한다. |
+| email verification modal input | `LoginPage` local state | User email/code input | No | 이메일은 login response `user.email`이 있으면 초기값으로 사용하고, code는 6자리 숫자만 입력되도록 제한한다. |
+| email verification request state | `LoginPage` local state | `requestEmailVerification` pending/success/error | No | 발송 성공 시 만료 시각을 표시한다. SMTP 또는 validation 오류는 modal 내부에 표시한다. |
+| email verification confirm state | `LoginPage` local state | `confirmEmailVerification` pending/success/error | No | `emailVerified=true` 응답이 확인되면 `/simulation2`로 이동한다. |
+| protected PFM email gate | `components/pages/simulation2/pfmAuthGate.tsx` | `/api/v1/auth/me` response `emailVerified` | No | 보호 route와 login redirect guard는 `emailVerified=true` 계정만 인증 완료로 취급한다. |
+| password reset dialog input | `LoginPage` local state | User id/email/code/password input | No | 코드 요청 전에는 로그인 아이디와 인증된 이메일만 받고, 요청 수락 후 인증 코드와 새 비밀번호 form을 노출한다. |
+| password reset code request state | `LoginPage` local state | `requestPasswordResetCode` pending/success/error | No | 계정 존재 여부를 노출하지 않는 backend 메시지를 그대로 표시한다. |
+| password reset submit state | `LoginPage` local state | `resetPassword` pending/success/error | No | 비밀번호와 확인값 일치 여부를 UI에서 먼저 검증하고, code 유효성과 저장은 backend가 함께 처리한다. |
+
+## 2026-06-22 VTK Custom Field State
+| State | Owner | Source of Truth | Persisted | Notes |
+| --- | --- | --- | --- | --- |
+| custom field expression draft | `CustomFieldSelector` local state | User input in the field selector | No | 수식 검증 전 임시 입력이다. 선택 가능한 field에 없는 이름이 있거나 구문이 잘못되면 상위 selected field state로 전달하지 않는다. |
+| encoded custom field selection | `Simulation2Page` selected field state and visualization pane field state | Valid custom expression from `CustomFieldSelector` | No | 값은 `custom-field:{encodedExpression}` 형태이며 backend API에 field name으로 직접 전달하지 않는다. `VtkResultViewer`가 실제 source field 목록으로 해석한다. |
+| supplemental custom field content cache | `useVtkSupplementalFieldCache` | `getResultFieldTimestepContent` responses for referenced source fields | No | 기존 `useVtkTimestepCache`가 첫 번째 source field를 current/cache 기준으로 유지하고, 이 hook은 나머지 source field만 같은 cache window에서 보조 로드한다. |
+| custom field render model | `VtkResultViewer` + `vtkCustomField.ts` | Current source field VTK models and parsed expression AST | No | source field point/grid가 호환될 때 custom scalar array를 계산해 렌더링 scalar로 사용한다. 호환되지 않으면 viewer-local error를 표시한다. |
+| custom analysis series colors | `VtkResultViewer` local state | User color input in Analysis / Tools | No | source field series와 custom formula series별 graph color를 관리한다. 컬러맵 state와 별개이며 backend에 저장하지 않는다. |
+
 ## 2026-06-19 Visualization Split View State
 | State | Owner | Source of Truth | Persisted | Notes |
 | --- | --- | --- | --- | --- |
@@ -7,6 +29,14 @@
 | selected visualization pane | `Simulation2Page` + `ResultWorkspace` | User click/focus on a VTK pane | No | The selected pane receives a thick green frame, the top viewer toolbar, and the right-side VTK tools portal. Unselected panes keep their own VTK scene state but hide controls. |
 | visualization pane field state | `Simulation2Page` local state | Field changes from the selected pane toolbar or right context panel | No | Each split pane can keep its own selected result field. The right field control updates only the currently selected pane. |
 | visualization split size state | `ResultWorkspace` local state | User drag or keyboard adjustment on split handles | No | 2-way split stores a column percentage. 4-way split stores column and row percentages. Values are clamped to keep panes usable. |
+
+## 2026-06-20 PFM Draft Session Store
+| State | Owner | Source of Truth | Persisted | Notes |
+| --- | --- | --- | --- | --- |
+| chat input draft | `components/simulation/usePfmDraftStore.ts` | User text in the active `/simulation2` chat input | `sessionStorage` via Zustand persist | Stored by chat session id, with a temporary new-session key before a backend session exists. Cleared once the message reaches the backend or when the user starts a new blank session. If a later simulation detail/availability step fails after send success, the already-sent message is not restored as a draft. |
+| editable parameter draft | `components/simulation/usePfmDraftStore.ts` + `Simulation2Page` | User edits in `ParameterPanel` before backend save | `sessionStorage` via Zustand persist | Stored by simulation id and restored into edit mode after reload. Cleared on parameter save success, parameter edit cancel, session delete, or TTL expiry. |
+| manual extra parameter input draft | `components/simulation/usePfmDraftStore.ts` + `Simulation2Page` | Raw text for extra parameter fields while editing | `sessionStorage` via Zustand persist | Kept beside `EditableSimulationParameters` so text entry can survive reload without forcing lossy number/string array reformatting. |
+| recent simulation file bundle | `components/simulation/usePfmDraftStore.ts` | Most recently viewed generated input file or Result Explorer text excerpt | `sessionStorage` via Zustand persist | Keeps only one small text bundle under a store-safe content limit. Oversized content stores only metadata and content length. Generated input content can hydrate `workflow.inputFileContent`; result excerpts are retained for user continuity. VTK XML content, binary downloads, auth tokens, and backend source-of-truth state are excluded. |
 
 중요한 상태 모델과 상태 전이를 이 문서에 기록한다.
 
@@ -21,7 +51,7 @@
 | selected result field state | `Simulation2Page` local state + `ResultExplorerPanel`/`VtkResultViewer` callback | 사용자가 Result Explorer의 detail field 후보 또는 VTK viewer field select에서 선택한 field | No | 선택 field가 실제 `getResult(resultId)` 후보에 있으면 direct VTK viewer field로 사용한다. field 변경 시 새 field metadata에 기존 current timestep이 있으면 같은 timestep을 유지한다. |
 | `workflow.visualizableResultId` | `Simulation2Page` workflow state | `listSimulationResults(simulationId)`의 최신 completed result | No | `시각화 열기` 버튼 활성화 판단에만 사용한다. 실제 표시 field는 `getResult(resultId)`의 field 후보에서 결정한다. |
 | direct VTK viewer open state | `Simulation2Page` workflow state + `selectedResultField` | 사용자 `시각화 열기`/`시각화 종료` intent | No | `workflow.resultId`, `workflow.visualizationStatus='active'`, `selectedResultField`가 있으면 `ResultWorkspace`가 VTK viewer를 표시한다. backend visualization session id나 viewer URL은 사용하지 않는다. |
-| direct VTK timestep cache | `components/simulation/useVtkTimestepCache.ts` | API server `timesteps` metadata and timestep content responses | No | metadata는 viewer open 동안 약 10초 주기로 polling하고, content는 current timestep 기준 ±5 window만 cache한다. window 밖 content는 버린다. |
+| direct VTK timestep cache | `components/simulation/useVtkTimestepCache.ts` | API server `timesteps` metadata and timestep content responses | No | metadata는 viewer open 동안 약 10초 주기로 polling하고, content는 current timestep 기준 ±5 window를 중심으로 cache한다. current timestep content를 먼저 받아 viewer가 렌더링한 뒤 주변 buffer timestep content를 요청한다. 새 current timestep 선택 시 새 buffer prefetch는 멈추고, 이전 current in-flight request는 buffer 우선순위로 낮춘다. 같은 timestep의 buffer in-flight request는 current로 승격해 재사용한다. current request가 in-flight 제한에 막힐 때만 필요한 수의 buffer request를 abort한다. 이미 완료된 buffer content는 window 또는 retained cache budget 안에서 보관한다. |
 | direct VTK render model | `components/simulation/vtkRectilinearPointCloud.ts` + `VtkResultViewer` | API server timestep content response and PVTR/VTR XML content | No | content 응답의 `physical_time`을 우선 물리 시간으로 사용하고, 없으면 XML content의 FieldData/TimeValue 기반 물리 시간 메타데이터를 fallback으로 사용한다. XML content는 points, 가능한 surface cell topology를 포함한 view model로 변환해 VTK.js scene과 viewer 상단 상태 표시에 주입한다. 물리 시간 메타데이터가 없으면 timestep index를 시간으로 추정하지 않는다. 파싱/render 오류는 viewer-local error로 표시한다. |
 | direct VTK render mode state | `VtkResultViewer` local state | 사용자가 선택한 `points`, `surface`, `wireframe` render mode | No | Surface cell topology가 있으면 VTK actor representation을 surface 또는 wireframe으로 전환한다. Topology가 없으면 points mode로 보정한다. |
 | direct VTK viewer background color state | `VtkResultViewer` local state | 사용자가 브라우저 color picker에서 선택한 hex color | No | VTK renderer background에만 적용되는 UI-local 표현 상태다. 변경 시 backend API나 timestep content cache를 다시 호출하지 않는다. |
@@ -72,7 +102,7 @@
 | visualizable result available | direct VTK viewer active | 사용자 `시각화 열기` 명시 액션 | completed result + actual result field candidate | backend visualization session 생성 없이 `workflow.resultId`, `selectedResultField`, `fieldsAvailable`, `visualizationStatus='active'`를 설정한다. |
 | selected result field changed | direct VTK cache reset | 사용자가 Result Explorer 또는 VTK viewer field 선택 변경 | selected field exists | `useVtkTimestepCache`가 result/field 변경을 감지해 metadata/content cache를 초기화하고 새 field의 timestep metadata를 조회한다. 새 field에 기존 current timestep이 있으면 유지하고, 없으면 새 field의 첫 timestep으로 보정한다. |
 | direct VTK viewer active | timestep metadata refreshed | viewer mount, 10초 polling, visibility 복귀, 수동 refresh | result id + field name exists | `listResultFieldTimesteps`를 호출하고 current timestep이 유효하지 않으면 첫 timestep으로 보정한다. 10초 주기 polling은 silent background refresh라 VTK loading overlay를 켜지 않는다. |
-| current timestep changed | content sliding window changed | debounced slider commit, 0부터 마지막 timestep 사이 정수 직접 입력 commit, 또는 ±1/±5 step button | timestep exists in metadata 또는 입력값에서 가장 가까운 metadata timestep | window 밖 cache를 버리고 새 window의 미보유 timestep만 `getResultFieldTimestepContent(...includePieces=true)`로 가져온다. 새 current content의 backend `physical_time` 또는 VTK 물리 시간 메타데이터가 있으면 viewer 상단 물리 시간 표시도 함께 갱신한다. |
+| current timestep changed | content sliding window changed | debounced slider commit, 0부터 마지막 timestep 사이 정수 직접 입력 commit, 또는 ±1/±5 step button | timestep exists in metadata 또는 입력값에서 가장 가까운 metadata timestep | 새 buffer prefetch를 멈추고 새 current timestep content를 가장 먼저 `getResultFieldTimestepContent(...includePieces=true)`로 가져온다. 이전 current in-flight request는 buffer 우선순위로 낮추고, 선택 timestep이 이미 buffer in-flight request로 진행 중이면 abort하지 않고 current로 승격해 재사용한다. current request가 in-flight 제한에 막히는 경우에만 일부 buffer request를 abort하고, 이미 완료된 buffer response는 window 또는 retained cache budget 안에서 보관한다. `VtkResultViewer`가 current content를 렌더링한 다음 `prefetchBufferedTimesteps` intent로 주변 buffer timestep을 요청한다. 새 current content의 backend `physical_time` 또는 VTK 물리 시간 메타데이터가 있으면 viewer 상단 물리 시간 표시도 함께 갱신한다. |
 | direct VTK color map state changed | VTK lookup table and scalar legend refreshed | 사용자가 color map template 선택 또는 사용자 팔레트 stop 추가/삭제/색상/위치/의미 label 변경 | stop position is 0..1 and color comes from the browser color picker | 현재 렌더링 model의 scalar range에 맞춰 `ColorTransferFunction`을 다시 만들고 색상별 의미/수치 표와 gradient marker를 갱신한다. API 서버 content/cache는 다시 요청하지 않는다. |
 | direct VTK viewer background color changed | VTK renderer background refreshed | 사용자가 viewer toolbar의 background color picker를 변경 | browser color picker가 반환한 `#RRGGBB` 값 | 현재 VTK renderer background만 다시 설정하고 render window를 다시 그린다. API 서버 content/cache는 다시 요청하지 않는다. |
 | direct VTK 2D lock enabled | VTK camera constrained to x-z editor axis | 사용자가 2D lock toolbar 버튼 또는 switch를 켬 | current VTK scene exists | 현재 zoom/pan 상태를 보존하면서 camera position을 focal point 기준 +Y 방향으로 제한한다. lock이 켜진 동안 pointer/wheel interaction 후에도 focal point와 distance는 유지하고 view-up의 x-z 평면 성분만 보존한다. |

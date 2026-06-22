@@ -1,0 +1,151 @@
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { cn } from '@/lib/utils';
+
+import {
+  CUSTOM_FIELD_SELECTION_PREFIX,
+  getCustomFieldExpression,
+  isCustomFieldSelection,
+  parseCustomFieldExpression,
+} from './vtkCustomField';
+
+const CUSTOM_FIELD_OPTION_VALUE = `${CUSTOM_FIELD_SELECTION_PREFIX}option`;
+
+interface CustomFieldSelectorProps {
+  selectedField: string | null;
+  fieldsAvailable: string[];
+  onFieldChange: (field: string) => void;
+  className?: string;
+  triggerClassName?: string;
+  inputClassName?: string;
+  compact?: boolean;
+}
+
+function getUniqueFields(fieldsAvailable: string[], selectedField: string | null): string[] {
+  return Array.from(new Set([
+    ...(selectedField && !isCustomFieldSelection(selectedField) ? [selectedField] : []),
+    ...fieldsAvailable,
+  ].map(field => field.trim()).filter(Boolean)));
+}
+
+export function CustomFieldSelector({
+  selectedField,
+  fieldsAvailable,
+  onFieldChange,
+  className,
+  triggerClassName,
+  inputClassName,
+  compact = false,
+}: CustomFieldSelectorProps) {
+  const fieldOptions = useMemo(
+    () => getUniqueFields(fieldsAvailable, selectedField),
+    [fieldsAvailable, selectedField],
+  );
+  const selectedCustomExpression = getCustomFieldExpression(selectedField);
+  const [isEditingCustomField, setIsEditingCustomField] = useState(selectedCustomExpression !== null);
+  const [expressionDraft, setExpressionDraft] = useState(selectedCustomExpression ?? '');
+  const [validationError, setValidationError] = useState<string | null>(null);
+  const selectValue = selectedCustomExpression !== null
+    ? CUSTOM_FIELD_OPTION_VALUE
+    : selectedField && fieldOptions.includes(selectedField)
+      ? selectedField
+      : fieldOptions[0] ?? CUSTOM_FIELD_OPTION_VALUE;
+
+  useEffect(() => {
+    if (selectedCustomExpression === null) {
+      setIsEditingCustomField(false);
+      return;
+    }
+
+    setIsEditingCustomField(true);
+    setExpressionDraft(selectedCustomExpression);
+    setValidationError(null);
+  }, [selectedCustomExpression]);
+
+  const applyCustomField = () => {
+    const result = parseCustomFieldExpression(expressionDraft, fieldsAvailable);
+    if (result.ok === false) {
+      setValidationError(result.error);
+      return;
+    }
+
+    setExpressionDraft(result.spec.expression);
+    setValidationError(null);
+    onFieldChange(result.spec.encodedFieldName);
+  };
+
+  return (
+    <div className={cn('space-y-1.5', className)}>
+      <Select
+        value={selectValue}
+        onValueChange={value => {
+          if (value === CUSTOM_FIELD_OPTION_VALUE) {
+            setIsEditingCustomField(true);
+            return;
+          }
+
+          setIsEditingCustomField(false);
+          setValidationError(null);
+          onFieldChange(value);
+        }}
+      >
+        <SelectTrigger className={triggerClassName}>
+          <SelectValue placeholder="field" />
+        </SelectTrigger>
+        <SelectContent>
+          {fieldOptions.map(field => (
+            <SelectItem key={field} value={field}>
+              {field}
+            </SelectItem>
+          ))}
+          <SelectItem value={CUSTOM_FIELD_OPTION_VALUE}>사용자 지정 field</SelectItem>
+        </SelectContent>
+      </Select>
+
+      {isEditingCustomField ? (
+        <div className={compact ? 'space-y-1' : 'grid gap-1.5'}>
+          <div className={compact ? 'grid grid-cols-[minmax(0,1fr)_48px] gap-1' : 'grid grid-cols-[minmax(0,1fr)_56px] gap-1.5'}>
+            <Input
+              className={cn('font-mono text-xs', inputClassName)}
+              value={expressionDraft}
+              aria-invalid={validationError ? true : undefined}
+              placeholder="Mn+2Si"
+              onChange={event => {
+                setExpressionDraft(event.target.value);
+                if (validationError) setValidationError(null);
+              }}
+              onKeyDown={event => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  applyCustomField();
+                }
+              }}
+            />
+            <Button
+              type="button"
+              size="sm"
+              className={compact ? 'h-8 px-2 text-xs' : 'h-8 text-xs'}
+              onClick={applyCustomField}
+            >
+              적용
+            </Button>
+          </div>
+          {validationError ? (
+            <p className="text-[11px] leading-4 text-destructive">{validationError}</p>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
