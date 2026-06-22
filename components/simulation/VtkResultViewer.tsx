@@ -2012,7 +2012,7 @@ export function VtkResultViewer({
   onFieldChange,
   preferExternalTools = false,
   toolsPortalElement = null,
-  viewerChromePortalElement = null,
+  viewerChromePortalElement,
   showViewerChrome = true,
   fillContainer = false,
 }: VtkResultViewerProps) {
