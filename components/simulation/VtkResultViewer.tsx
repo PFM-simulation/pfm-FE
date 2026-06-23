@@ -2134,8 +2134,9 @@ export function VtkResultViewer({
       })
       .filter((entry): entry is CachedVtkModel => entry !== null)
   ), [buildViewerModel, cache.cachedContents]);
-  const hasSurfaceCells = (renderedModel?.surfaceCellCount ?? 0) > 0;
   const effectiveRenderMode = getEffectiveRenderMode(selectedRenderMode, renderedModel);
+  const selectedRenderModeLabel = VTK_RENDER_MODE_OPTIONS.find(option => option.value === selectedRenderMode)?.label ?? 'Points';
+  const effectiveRenderModeLabel = VTK_RENDER_MODE_OPTIONS.find(option => option.value === effectiveRenderMode)?.label ?? 'Points';
 
   const currentSliderValue = draftTimestep ?? cache.currentTimestep ?? cache.firstTimestep ?? 0;
   const canUseTimeline = cache.timesteps.length > 0;
@@ -2679,11 +2680,6 @@ export function VtkResultViewer({
   }, [renderedModel, sceneReady, scheduleCameraAxesUpdate, selectedRenderMode]);
 
   useEffect(() => {
-    if (!renderedModel || renderedModel.surfaceCellCount > 0) return;
-    if (selectedRenderMode !== 'points') setSelectedRenderMode('points');
-  }, [renderedModel, selectedRenderMode]);
-
-  useEffect(() => {
     const scene = sceneRef.current;
     if (!sceneReady || !scene || !renderedModel) return;
 
@@ -2985,7 +2981,6 @@ export function VtkResultViewer({
               <SelectItem
                 key={option.value}
                 value={option.value}
-                disabled={option.value !== 'points' && !hasSurfaceCells}
               >
                 {option.label}
               </SelectItem>
@@ -3151,7 +3146,8 @@ export function VtkResultViewer({
         )}
         {renderedModel && (
           <span>
-            렌더 {VTK_RENDER_MODE_OPTIONS.find(option => option.value === effectiveRenderMode)?.label ?? 'Points'}
+            렌더 {effectiveRenderModeLabel}
+            {selectedRenderMode !== effectiveRenderMode ? ` (${selectedRenderModeLabel} 요청)` : ''}
             {renderedModel.surfaceCellCount > 0 ? ` · surface ${renderedModel.surfaceCellCount.toLocaleString()}` : ''}
           </span>
         )}
@@ -3164,7 +3160,9 @@ export function VtkResultViewer({
       {viewerChromeNode
         ? viewerChromePortalElement
           ? createPortal(viewerChromeNode, viewerChromePortalElement)
-          : viewerChromeNode
+          : viewerChromePortalElement === null
+            ? null
+            : viewerChromeNode
         : null}
 
       {showViewerChrome && (() => {
