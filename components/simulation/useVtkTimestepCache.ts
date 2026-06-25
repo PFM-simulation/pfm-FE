@@ -66,6 +66,24 @@ function uniqueSortedTimesteps(timesteps: number[]): number[] {
     .sort((a, b) => a - b);
 }
 
+/**
+ * `total_timesteps` 응답을 음수/비정상 값에 안전한 timestep 총 개수로 정규화한다.
+ */
+function normalizeTotalTimesteps(totalTimesteps: number | null | undefined): number {
+  if (totalTimesteps === null || totalTimesteps === undefined) return 0;
+  if (!Number.isFinite(totalTimesteps)) return 0;
+  return Math.max(0, Math.trunc(totalTimesteps));
+}
+
+/**
+ * 최신 timesteps 계약은 timestep 총 개수만 노출하므로,
+ * 클라이언트가 `0..total-1` 범위의 timestep index 목록을 직접 구성한다.
+ */
+export function buildTimestepIndexRange(totalTimesteps: number): number[] {
+  const normalizedTotal = normalizeTotalTimesteps(totalTimesteps);
+  return Array.from({ length: normalizedTotal }, (_, index) => index);
+}
+
 export function getSlidingTimestepWindow(
   timesteps: number[],
   center: number | null,
@@ -297,12 +315,13 @@ export function useVtkTimestepCache({
       const response = await listResultFieldTimesteps(resultId, fieldName);
       if (!isLatestRequest()) return;
 
-      const nextTimesteps = uniqueSortedTimesteps(response.timesteps ?? []);
+      const nextTotalTimesteps = normalizeTotalTimesteps(response.total_timesteps);
+      const nextTimesteps = buildTimestepIndexRange(nextTotalTimesteps);
 
       setTimesteps(nextTimesteps);
-      setTotalTimesteps(response.total_timesteps ?? nextTimesteps.length);
-      setFirstTimestep(response.first_timestep ?? nextTimesteps[0] ?? null);
-      setLastTimestep(response.last_timestep ?? nextTimesteps[nextTimesteps.length - 1] ?? null);
+      setTotalTimesteps(nextTotalTimesteps);
+      setFirstTimestep(nextTimesteps.length > 0 ? nextTimesteps[0] : null);
+      setLastTimestep(nextTimesteps.length > 0 ? nextTimesteps[nextTimesteps.length - 1] : null);
       const preferredTimestep = preferredTimestepAfterFieldChangeRef.current
         ?? currentTimestepRef.current;
       const nextCurrentTimestep = pickAvailableTimestep(nextTimesteps, preferredTimestep);

@@ -29,6 +29,10 @@ interface AdminSimulationDetailPanelProps {
   selectedSimulationId: string;
   simulation?: SimulationDetail;
   simulationError: unknown;
+  // 소유자 정보와 마지막 실행 시각은 simulation 상세 응답이 아니라 목록 summary에서 전달받는다.
+  ownerName?: string | null;
+  ownerUserId?: string | null;
+  lastExecutedAt?: string | null;
   onLoadInputPreview: (simulationId: string) => void;
 }
 
@@ -76,6 +80,9 @@ export function AdminSimulationDetailPanel({
   selectedSimulationId,
   simulation,
   simulationError,
+  ownerName,
+  ownerUserId,
+  lastExecutedAt,
   onLoadInputPreview,
 }: AdminSimulationDetailPanelProps) {
   return (
@@ -125,6 +132,13 @@ export function AdminSimulationDetailPanel({
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
+              <DetailItem label="Owner" value={ownerName || '-'} />
+              <DetailItem
+                label="Owner ID"
+                value={ownerUserId
+                  ? <CopyableText value={ownerUserId} buttonLabel="Copy owner ID" />
+                  : '-'}
+              />
               <DetailItem
                 label="Chat Session"
                 value={<CopyableText value={simulation.chatSessionId} buttonLabel="Copy chat session ID" />}
@@ -134,6 +148,7 @@ export function AdminSimulationDetailPanel({
               <DetailItem label="Alloy System" value={simulation.alloySystem || '-'} />
               <DetailItem label="Created" value={formatDate(simulation.createdAt)} />
               <DetailItem label="Updated" value={formatDate(simulation.updatedAt)} />
+              <DetailItem label="Last Executed" value={formatDate(lastExecutedAt ?? null)} />
             </div>
 
             <div className="space-y-2">
