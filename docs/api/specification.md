@@ -186,7 +186,7 @@
 
 ## PFM Backend Direct VTK 계약
 ### GET /api/v1/results/{resultId}/fields/{fieldName}/timesteps
-- 설명: 인증된 사용자가 접근 가능한 result field의 timestep 목록을 조회한다.
+- 설명: 인증된 사용자가 접근 가능한 result field의 timestep 총 개수를 조회한다.
 - 인증: authenticated
 - Path params:
   - `resultId`: string, required, result UUID.
@@ -194,13 +194,8 @@
 - Query params: 없음
 - Request body: 없음
 - Response body:
-  - `user_uuid`: string, required, Lab user namespace.
-  - `simulation_id`: string, required, Lab job id.
-  - `field`: string, required, 조회한 field 이름.
-  - `total_timesteps`: number, required, timestep 개수.
-  - `timesteps`: number[], required, 사용 가능한 timestep 목록.
-  - `first_timestep`: number | null, required, 가장 작은 timestep.
-  - `last_timestep`: number | null, required, 가장 큰 timestep.
+  - `total_timesteps`: number, required, 해당 field에서 발견된 timestep 총 개수. 응답은 실제 timestep 값 목록을 포함하지 않으며, 클라이언트는 `0..total_timesteps-1` 범위로 timestep index를 직접 구성해 content 조회 path param으로 사용한다.
+- 응답 필드명은 Lab Server 명세를 그대로 따라 `snake_case`로 반환한다.
 - Status codes:
   - `200 OK`: 조회 성공.
   - `400`: backend/Lab 요청 형식 오류.
@@ -221,7 +216,7 @@
 - Path params:
   - `resultId`: string, required, result UUID.
   - `fieldName`: string, required, Lab output field name.
-  - `timestep`: number, required, 조회할 timestep.
+  - `timestep`: number, required, 조회할 timestep index. timesteps 응답의 `total_timesteps`로 구성한 `0..total_timesteps-1` 범위의 index 값을 전달한다.
 - Query params:
   - `includePieces`: boolean, optional, VTR piece 파일 본문 포함 여부. 프론트 helper는 `true`로 호출한다.
 - Request body: 없음

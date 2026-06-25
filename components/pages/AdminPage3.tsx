@@ -766,6 +766,9 @@ export function AdminPage3() {
     },
   });
 
+  const selectedSimulationSummary = simulationsQuery.data?.items.find(
+    (simulation) => simulation.simulationId === selectedSimulationId,
+  );
   const selectedJobFromList = jobsQuery.data?.items.find((job) => job.jobId === selectedJobId);
   const selectedJobStatus = selectedJobQuery.data?.status || selectedJobFromList?.status;
   const selectedJobIsActive = isActiveJobStatus(selectedJobStatus);
@@ -1036,6 +1039,9 @@ export function AdminPage3() {
               simulationError={selectedSimulationQuery.error}
               isSimulationError={selectedSimulationQuery.isError}
               isSimulationLoading={selectedSimulationQuery.isLoading}
+              ownerName={selectedSimulationSummary?.owner.name ?? null}
+              ownerUserId={selectedSimulationSummary?.owner.userId ?? null}
+              lastExecutedAt={selectedSimulationSummary?.lastExecutedAt ?? null}
               inputPreview={inputPreview}
               inputPreviewError={inputPreviewMutation.error}
               isInputPreviewError={inputPreviewMutation.isError}

@@ -5,7 +5,7 @@
 - 모든 REST API 기본 경로는 `/api/v1` 이다.
 - JSON 요청과 응답 필드명은 camelCase를 사용한다.
 - 외부에 노출되는 식별자는 모두 UUID 문자열이다.
-- 날짜/시간 필드는 FastAPI/Pydantic 기본 `datetime` 직렬화 문자열로 반환된다.
+- 날짜/시간 필드는 대한민국 표준시(KST, UTC+09:00)를 기준으로 생성·저장·응답한다. timezone 이 포함된 응답은 `+09:00` 오프셋을 포함한 FastAPI/Pydantic 기본 `datetime` 직렬화 문자열로 반환된다.
 - 보호된 엔드포인트는 `Authorization: Bearer {accessToken}` 헤더가 필요하다.
 - `accessToken` 은 HS256 JWT 이며 서버는 DB token_hash 조회 없이 서명, 만료, `sub` 클레임, 사용자 활성 상태를 검증한다.
 - 보호된 HTTP 엔드포인트 응답에는 새 JWT가 `X-New-Access-Token` 헤더로 포함될 수 있다. 클라이언트는 이 헤더가 있으면 저장된 access token을 교체해야 한다.
@@ -71,7 +71,7 @@
 ## POST /api/v1/account-requests
 
 설명:
-공개 사용자가 관리자 승인형 계정 생성 요청을 등록한다.
+공개 사용자가 관리자 승인형 계정 생성 요청을 등록한다. 계정 요청 저장에 성공하면 기존 SMTP 설정으로 관리자 알림 메일 발송을 시도한다.
 
 Request Path:
 - 없음
@@ -116,6 +116,13 @@ Status Code:
 
 Error:
 - `CONFLICT`: 중복 로그인 아이디 또는 처리 중인 계정 요청 존재
+
+구현 규칙:
+- 계정 요청 저장 성공 후 `SmtpVerificationMailGateway` 가 `PFM_ACCOUNT_REQUEST_NOTIFICATION_RECIPIENT_EMAIL` 로 관리자 알림을 발송한다.
+- `PFM_ACCOUNT_REQUEST_NOTIFICATION_RECIPIENT_EMAIL` 이 비어 있으면 `PFM_EMAIL_FROM_ADDRESS` 또는 `PFM_EMAIL_SMTP_USERNAME` 으로 결정되는 SMTP 발신 주소로 알림을 보낸다.
+- 알림 제목은 `PFM_ACCOUNT_REQUEST_NOTIFICATION_SUBJECT` 환경변수로 설정하며 기본값은 `[PFM Lab] 신규 계정 승인 요청` 이다.
+- 알림 본문에는 요청 ID, 로그인 아이디, 이름, 소속, 사용 목적, 요청 시각을 포함하며 평문 비밀번호는 포함하지 않는다.
+- 알림 발송 실패는 계정 요청 생성 결과를 실패로 바꾸지 않고 `account request notification email failed` 에러 로그로 기록한다.
 
 ## GET /api/v1/account-requests/me
 
@@ -1050,9 +1057,10 @@ Response Fields:
 - `parameter` 는 시뮬레이션 parameter cache 저장 대상이다. `parameter` 가 `null` 이거나 빈 객체이면 초안을 덮어쓰지 않는다.
 - `canRun` 은 시뮬레이션 실행 가능 상태 cache 저장 대상이다. `parameter` 가 저장되면 `canRun=true` 인 경우 `ready`, `false` 인 경우 `draft` 상태로 보정한다.
 - `missingFields` 는 worker validator 보조 정보다. API 서버는 응답 로그와 내부 판단 보조 정보로 보존할 수 있으며, 영구 저장은 필수가 아니다.
+- `PFM_LOCAL_PARAMETER_VALIDATION_ENABLED` 기본값은 `true` 다. `true` 이면 API 서버가 LLM 초안 반영 시 로컬 missing field 계산과 실행 가능성 보조 판단을 수행한다. `false` 이면 API 서버 로컬 검증 결과를 만들지 않고 LLM proxy 의 `parameter` 를 내부 canonical 구조로만 정규화해 저장하며, 실행 가능 상태는 proxy 의 `canRun=true` 일 때만 `ready` 로 둔다.
 - `parameter` payload 가 worker `SimulationParameter` flat shape(`alloy`, `dimension`, `gridSize`, `mpiPartition`, `coolingRate`, `temperatureRange`, `interfaceWidth`, `nucleationInterval`, `phases`)이면 API 서버는 저장 전에 기존 nested canonical shape 로 정규화한다. 매핑은 `alloy -> alloy_system/composition.solvent`, `dimension -> dimension`, `gridSize -> domain.grid`, `mpiPartition -> domain.mpi`, `coolingRate -> process.cooling_rate`, `temperatureRange.initial -> thermodynamics.temp_max`, `temperatureRange.final -> thermodynamics.temp_min`, `interfaceWidth -> phase_field.interface_width`, `nucleationInterval -> nucleation.check_period`, `phases -> phases` 이다. 기존 nested payload 값은 제거하거나 덮어쓰지 않는다.
 - 최신 worker 응답에서는 `task_type`, `validation_status`, `backend_action`, `duplicate_pending_state` 를 public JSON 으로 받지 않는다. API 서버는 신규 LLM proxy 응답에서 제거된 metadata 를 해석하거나 새 pending action 으로 복원하지 않는다.
-- LLM proxy 호출 실패 시에는 로컬 검증 메시지와 로컬 `missingFields` 를 보조 응답으로 만들며 초안 갱신은 수행하지 않는다.
+- LLM proxy 호출 실패 시에는 `PFM_LOCAL_PARAMETER_VALIDATION_ENABLED=true` 일 때 로컬 검증 메시지와 로컬 `missingFields` 를 보조 응답으로 만들며 초안 갱신은 수행하지 않는다. `false` 이면 로컬 `canRun` 은 `null`, `missingFields` 는 빈 목록으로 반환하고 요청 파라미터를 그대로 보조 응답에 포함한다.
 
 Status Code:
 - `201`: 메시지 저장 성공
@@ -1335,7 +1343,8 @@ Response Fields:
 - `updatedAt`: 마지막 수정 시각
 
 현재 구현 규칙 (PFM payload preprocessor):
-- 상태가 `ready` 가 되는 시점에 `SimulationPayloadPreprocessor` 가 phase alias / composition 원소 기호 정규화 / gridSize-mpiPartition / outputGa / liquidus / 일반 sanity 를 검증하고 자동 보정한다.
+- `PFM_LOCAL_PARAMETER_VALIDATION_ENABLED=true` 이고 상태가 `ready` 가 되는 시점에 `SimulationPayloadPreprocessor` 가 phase alias / composition 원소 기호 정규화 / gridSize-mpiPartition / outputGa / liquidus / 일반 sanity 를 검증하고 자동 보정한다.
+- `PFM_LOCAL_PARAMETER_VALIDATION_ENABLED=false` 이면 LLM proxy 의 `canRun=true` 로 `ready` 가 된 파라미터를 신뢰하며 이 전처리 보정과 422 거부를 수행하지 않는다.
 - `alloySystem` 은 필수 값이지만 whitelist 로 제한하지 않으며, `composition.solvent` 와 `composition.solutes` 원소가 `alloySystem` 문자열에 포함되는지도 제한하지 않는다.
 - 자동 보정된 값은 `parameters` / `composition` 응답에 그대로 반영되고 `warnings` 에 어떤 보정이 일어났는지 기록된다.
 - 보정 불가능한 위반(예: `LIQUID:S` 입력, `gridSize % mpiPartition != 0`, `interfaceWidth` 가 2~6 밖, `solute` 합 ≥ 0.5)은 `422 VALIDATION_ERROR` 로 거부한다.
@@ -1456,9 +1465,10 @@ Response Fields:
 현재 구현 규칙:
 - 실행 가능한 시뮬레이션만 제출할 수 있다.
 - 같은 시뮬레이션에 `submitted`, `pending`, `running` 작업이 이미 있으면 새 작업을 만들 수 없다.
-- 제출 전에 내부 시뮬레이션 파라미터를 랩 계약 기준으로 한 번 더 검증한다.
+- `PFM_LOCAL_PARAMETER_VALIDATION_ENABLED=true` 이면 제출 전에 내부 시뮬레이션 파라미터를 랩 계약 기준으로 한 번 더 검증한다. `false` 이면 `isExecutable=true` 상태만 확인하고 로컬 범위 검증은 수행하지 않는다.
 - 제출 전에 입력 미리보기를 보장한다.
-- 입력 미리보기 직후 `SimulationPayloadPreprocessor` 가 최종 방어선으로 phase alias, alloy 정합성, gridSize/mpiPartition, outputGa, liquidus, 일반 sanity 를 다시 한 번 검증하고 자동 보정한다. 보정된 `mpiPartition` 으로 lab payload 를 만들기 때문에 `mpiexec -n` 값은 항상 `expectedProcessCount` 와 일치한다.
+- `PFM_LOCAL_PARAMETER_VALIDATION_ENABLED=true` 이면 입력 미리보기 직후 `SimulationPayloadPreprocessor` 가 최종 방어선으로 phase alias, alloy 정합성, gridSize/mpiPartition, outputGa, liquidus, 일반 sanity 를 다시 한 번 검증하고 자동 보정한다. 보정된 `mpiPartition` 으로 lab payload 를 만들기 때문에 `mpiexec -n` 값은 항상 `expectedProcessCount` 와 일치한다.
+- `PFM_LOCAL_PARAMETER_VALIDATION_ENABLED=false` 이면 실행 제출 직전 전처리기를 호출하지 않고 LLM 이 저장한 파라미터를 보정 없이 제출 payload 로 변환한다. 이때 `warnings` 는 빈 배열이며, `expectedProcessCount` 는 원본 `mpiPartition` 이 양수 3축 배열일 때만 계산하고 그렇지 않으면 `null` 이다.
 - 랩서버 명세의 `user_uuid` 는 별도 랩서버 계정 식별자가 아니라 API 서버에서 사용하는 사용자 UUID를 의미한다. 제출 시에는 인증 사용자 UUID를 사용하고, 기존 랩 작업 조회/취소/결과 조회 시에는 해당 작업 소유자 UUID를 사용한다.
 - 전처리기에서 보정 불가능한 위반이 발견되면 랩서버 호출 전에 `422 VALIDATION_ERROR` 로 거부한다. 이 경로는 LLM 이 `gridSize=[500,500,1] + mpiPartition=[2,2,2]` 같은 솔버 SIGSEGV 를 유발하는 모순을 만들었을 때 발동한다.
 - 랩 Gateway 또는 PFM Service로 실행 제출 요청을 보낸다. Gateway 모드에서는 `lab_server_api_docs.md` 기준으로 `POST /api/v1/users/{userUuid}/simulations` 를 사용하며, 제출 body 에는 `user_uuid` 와 명세에 없는 `output_ga` 를 넣지 않는다.
@@ -2210,7 +2220,7 @@ Error:
 ## GET /api/v1/results/{resultId}/fields/{fieldName}/timesteps
 
 설명:
-결과 field 의 timestep 목록을 조회한다. API 서버는 먼저 JWT 인증과 `resultId` 접근 권한을 검증한 뒤, 결과에 연결된 `labJobId` 와 소유자 계정 UUID를 사용해 Lab Gateway `GET /api/v1/pfm/users/{user_uuid}/simulations/{simulation_id}/outputs/{field}/timesteps` 로 프록시 요청한다.
+결과 field 의 timestep 총 개수를 조회한다. API 서버는 먼저 JWT 인증과 `resultId` 접근 권한을 검증한 뒤, 결과에 연결된 `labJobId` 와 소유자 계정 UUID를 사용해 Lab Gateway `GET /api/v1/pfm/users/{user_uuid}/simulations/{simulation_id}/outputs/{field}/timesteps` 로 프록시 요청한다.
 
 Request Path:
 - `resultId` (`string`, required): 결과 UUID
@@ -2226,29 +2236,17 @@ Response `200 OK`:
 
 ```json
 {
-  "user_uuid": "account-uuid",
-  "simulation_id": "lab-job-id",
-  "field": "FE",
-  "total_timesteps": 2,
-  "timesteps": [10000, 20000],
-  "first_timestep": 10000,
-  "last_timestep": 20000
+  "total_timesteps": 2
 }
 ```
 
 Response Fields:
-- `user_uuid`: 랩서버 사용자 namespace. API 서버 계정 UUID가 전달된다.
-- `simulation_id`: 랩서버 작업 ID. API 서버의 `simulation_jobs.lab_job_id` 값이다.
-- `field`: 조회한 출력 field 이름
-- `total_timesteps`: 해당 field 에서 발견된 timestep 개수
-- `timesteps`: 파일명에서 추출된 timestep 목록
-- `first_timestep`: 가장 작은 timestep, 없으면 `null`
-- `last_timestep`: 가장 큰 timestep, 없으면 `null`
+- `total_timesteps`: 해당 field 에서 발견된 timestep 총 개수. 클라이언트는 `0..total_timesteps-1` 범위로 timestep index 를 구성한다.
 
 현재 구현 규칙:
 - 본 엔드포인트는 vtk.js 직접 렌더링을 위한 보안 프록시다.
 - API 서버는 응답 payload 를 DB에 저장하지 않는다.
-- 응답 JSON 필드명은 Lab Server 명세를 그대로 따라 `snake_case` 로 반환한다.
+- 응답 JSON 필드명은 Lab Server 명세를 그대로 따라 `snake_case` 로 반환하며, 최신 계약상 `total_timesteps` 단일 필드만 노출한다.
 - 결과 상태/출력 파일 카탈로그 동기화를 수행하지 않고, 접근 권한 검증과 랩서버 요청만 수행한다.
 
 Status Code:
