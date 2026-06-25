@@ -192,6 +192,10 @@ describe('admin tab presenters', () => {
     );
 
     expect(screen.getByText('Thermal Run')).toBeInTheDocument();
+    // 리스트는 소유자 이름만 노출하고, 긴 소유자 UUID는 상세 패널로 옮긴다.
+    expect(screen.getAllByText('Grace Hopper').length).toBeGreaterThan(0);
+    expect(screen.queryByText('owner-1')).not.toBeInTheDocument();
+    expect(screen.queryByText('Owner ID')).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Owner userId'), {
       target: { value: 'owner-1' },
     });
@@ -236,6 +240,9 @@ describe('admin tab presenters', () => {
         simulationError={null}
         isSimulationError={false}
         isSimulationLoading={false}
+        ownerName="Grace Hopper"
+        ownerUserId="owner-1"
+        lastExecutedAt="2026-06-12T01:00:00.000Z"
         inputPreview={inputPreview}
         inputPreviewError={null}
         isInputPreviewError={false}
@@ -249,6 +256,9 @@ describe('admin tab presenters', () => {
     expect(screen.getByText('Thermal Run')).toBeInTheDocument();
     expect(screen.getByText('ready input file')).toBeInTheDocument();
     expect(screen.getByText('Nested job controls stay in the container')).toBeInTheDocument();
+    // 소유자 상세(이름/UUID)는 상세 패널에서 노출한다.
+    expect(screen.getByText('Grace Hopper')).toBeInTheDocument();
+    expect(screen.getByText('owner-1')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Load Preview' }));
 
     expect(onLoadInputPreview).toHaveBeenCalledWith('simulation-1');

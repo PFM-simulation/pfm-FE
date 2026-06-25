@@ -25,7 +25,6 @@ import {
 import { formatDate } from '@/components/pages/adminFormatters';
 import {
   AdminErrorDescription,
-  CopyableText,
   StatusBadge,
 } from '@/components/pages/adminSharedPresenters';
 import type { SimulationStatusFilter } from '@/components/pages/adminUrlState';
@@ -148,21 +147,23 @@ export function AdminSimulationsPanel({
           </Alert>
         )}
         <div className="overflow-x-auto">
+          {/*
+            리스트 아이템은 한눈에 스캔 가능한 짧은 정보만 노출한다.
+            소유자 UUID, 마지막 실행 시각 등 긴/상세 정보는 우측 상세 패널에서 보여준다.
+          */}
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>Title</TableHead>
                 <TableHead>Owner</TableHead>
-                <TableHead>Owner ID</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>Created</TableHead>
-                <TableHead>Last Executed</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {simulations.isLoading ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="text-center text-muted-foreground">
+                  <TableCell colSpan={4} className="text-center text-muted-foreground">
                     Loading simulations...
                   </TableCell>
                 </TableRow>
@@ -178,21 +179,21 @@ export function AdminSimulationsPanel({
                       <TableCell className="max-w-[260px] truncate font-medium">
                         {simulation.title}
                       </TableCell>
-                      <TableCell>{simulation.owner.name}</TableCell>
-                      <TableCell>
-                        <CopyableText value={simulation.owner.userId} />
+                      <TableCell className="max-w-[160px] truncate">
+                        {simulation.owner.name}
                       </TableCell>
                       <TableCell>
                         <StatusBadge status={simulation.status} />
                       </TableCell>
-                      <TableCell>{formatDate(simulation.createdAt)}</TableCell>
-                      <TableCell>{formatDate(simulation.lastExecutedAt)}</TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        {formatDate(simulation.createdAt)}
+                      </TableCell>
                     </TableRow>
                   );
                 })
               ) : (
                 <TableRow>
-                  <TableCell colSpan={6} className="text-center text-muted-foreground">
+                  <TableCell colSpan={4} className="text-center text-muted-foreground">
                     {simulationStatus !== 'all' || ownerUserId
                       ? 'No simulations match current filters.'
                       : 'No simulations.'}

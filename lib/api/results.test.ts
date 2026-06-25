@@ -63,13 +63,7 @@ describe('results API', () => {
 
   it('lists result field timesteps through the API server proxy', async () => {
     vi.mocked(apiRequest).mockResolvedValue({
-      user_uuid: 'user-1',
-      simulation_id: 'sim-1',
-      field: 'phase/x',
       total_timesteps: 3,
-      timesteps: [0, 1, 2],
-      first_timestep: 0,
-      last_timestep: 2,
     });
 
     await listResultFieldTimesteps('result 1', 'phase/x');
