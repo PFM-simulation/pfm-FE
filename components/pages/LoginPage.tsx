@@ -551,11 +551,6 @@ export function LoginPage() {
                     </div>
                   </div>
 
-                  <div className="inline-flex w-fit items-center gap-2 rounded-full border border-white/12 px-[11px] py-1 text-[10px] uppercase tracking-[0.1em] text-white/55">
-                    <span className="h-[5px] w-[5px] rounded-full bg-[#6d9cff]" />
-                    Internal Access
-                  </div>
-
                   <h1 className="mt-5 text-[28px] font-semibold leading-[1.25] text-white">
                     CMSL
                     <br />
