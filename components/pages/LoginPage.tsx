@@ -556,10 +556,6 @@ export function LoginPage() {
                     <br />
                     Account Login
                   </h1>
-                  <p className="mb-9 mt-3 text-[13px] font-light leading-[1.75] text-white/60">
-                    승인된 계정으로만 PFM 시뮬레이션 워크벤치에 접속할 수 있습니다.
-                  </p>
-
                   <div className="mt-auto space-y-0.5">
                     <div className="flex gap-3 border-t border-white/10 py-3.5">
                       <span className="min-w-[14px] pt-0.5 text-[10px] font-medium tracking-[0.05em] text-white/30">01</span>
@@ -585,10 +581,6 @@ export function LoginPage() {
 
               <div className="bg-white px-8 py-10 md:px-10 md:py-11">
                 <CardHeader className="space-y-0 border-0 p-0">
-                  <div className="mb-5 inline-flex w-fit items-center gap-1.5 rounded-full border border-[#bbf0d4] bg-[#f0faf5] px-2.5 py-1 text-[10px] uppercase tracking-[0.08em] text-[#1a9c5b]">
-                    <span className="h-[6px] w-[6px] rounded-full bg-[#1a9c5b]" />
-                    Approved Users Only
-                  </div>
                   <CardTitle className="text-2xl font-semibold text-[#111827]">
                     로그인
                   </CardTitle>
