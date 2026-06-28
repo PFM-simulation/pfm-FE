@@ -14,7 +14,9 @@ import {
   type VisualizationSplitMode,
 } from '@/components/simulation/visualizationSplitLayout';
 import type { ResultSummary } from '@/lib/api/results';
+import { useApplyCssVariables } from '@/hooks/useCssVariables';
 import { cn } from '@/lib/utils';
+import styles from './ResultWorkspace.module.css';
 
 const SPLIT_HANDLE_SIZE_PX = 10;
 
@@ -353,6 +355,14 @@ export function ResultWorkspace({
   };
 
   const splitHandleClass = 'relative z-20 rounded-none border-0 bg-slate-200/80 p-0 outline-none transition-colors hover:bg-yellow-200 focus-visible:bg-yellow-200 focus-visible:ring-2 focus-visible:ring-yellow-300';
+  const splitColumnTemplate = `${splitColumnPercent}% ${SPLIT_HANDLE_SIZE_PX}px minmax(0, 1fr)`;
+  const splitRowTemplate = `${splitRowPercent}% ${SPLIT_HANDLE_SIZE_PX}px minmax(0, 1fr)`;
+  const splitLayoutVariables = React.useMemo(() => ({
+    '--result-workspace-split-columns': splitColumnTemplate,
+    '--result-workspace-split-rows': splitRowTemplate,
+  }), [splitColumnTemplate, splitRowTemplate]);
+
+  useApplyCssVariables(splitContainerRef, splitLayoutVariables);
 
   const viewerContent = (() => {
     if (visualizationSplitMode === 'single') {
@@ -367,10 +377,7 @@ export function ResultWorkspace({
       return (
         <div
           ref={splitContainerRef}
-          className="grid h-full min-h-0 w-full overflow-hidden"
-          style={{
-            gridTemplateColumns: `${splitColumnPercent}% ${SPLIT_HANDLE_SIZE_PX}px minmax(0, 1fr)`,
-          }}
+          className={`grid h-full min-h-0 w-full overflow-hidden ${styles.splitGridTwo}`}
         >
           <div className="min-h-0 overflow-hidden">{renderViewerPane(0)}</div>
           <button
@@ -390,42 +397,36 @@ export function ResultWorkspace({
     return (
       <div
         ref={splitContainerRef}
-        className="grid h-full min-h-0 w-full overflow-hidden"
-        style={{
-          gridTemplateColumns: `${splitColumnPercent}% ${SPLIT_HANDLE_SIZE_PX}px minmax(0, 1fr)`,
-          gridTemplateRows: `${splitRowPercent}% ${SPLIT_HANDLE_SIZE_PX}px minmax(0, 1fr)`,
-        }}
+        className={`grid h-full min-h-0 w-full overflow-hidden ${styles.splitGridFour}`}
       >
-        <div className="min-h-0 overflow-hidden" style={{ gridColumn: 1, gridRow: 1 }}>
+        <div className={`min-h-0 overflow-hidden ${styles.paneTopLeft}`}>
           {renderViewerPane(0)}
         </div>
         <button
           type="button"
-          className={cn(splitHandleClass, 'cursor-col-resize')}
-          style={{ gridColumn: 2, gridRow: '1 / 4' }}
+          className={cn(splitHandleClass, 'cursor-col-resize', styles.verticalHandle)}
           aria-label="4분할 좌우 너비 조절"
           aria-orientation="vertical"
           role="separator"
           onPointerDown={beginColumnResize}
           onKeyDown={handleColumnHandleKeyDown}
         />
-        <div className="min-h-0 overflow-hidden" style={{ gridColumn: 3, gridRow: 1 }}>
+        <div className={`min-h-0 overflow-hidden ${styles.paneTopRight}`}>
           {renderViewerPane(1)}
         </div>
         <button
           type="button"
-          className={cn(splitHandleClass, 'cursor-row-resize')}
-          style={{ gridColumn: '1 / 4', gridRow: 2 }}
+          className={cn(splitHandleClass, 'cursor-row-resize', styles.horizontalHandle)}
           aria-label="4분할 상하 높이 조절"
           aria-orientation="horizontal"
           role="separator"
           onPointerDown={beginRowResize}
           onKeyDown={handleRowHandleKeyDown}
         />
-        <div className="min-h-0 overflow-hidden" style={{ gridColumn: 1, gridRow: 3 }}>
+        <div className={`min-h-0 overflow-hidden ${styles.paneBottomLeft}`}>
           {renderViewerPane(2)}
         </div>
-        <div className="min-h-0 overflow-hidden" style={{ gridColumn: 3, gridRow: 3 }}>
+        <div className={`min-h-0 overflow-hidden ${styles.paneBottomRight}`}>
           {renderViewerPane(3)}
         </div>
       </div>

@@ -534,13 +534,13 @@ export function LoginPage() {
 
   return (
     <div className="min-h-[680px] bg-[#eef0f5] px-3 py-6 md:px-6 md:py-8">
-      <div className="mx-auto flex w-full max-w-[1080px] items-center justify-center">
+      <div className="mx-auto flex w-full max-w-[860px] items-center justify-center">
         <Card className="w-full overflow-hidden rounded-[8px] border-0 bg-white shadow-[0_2px_8px_rgba(0,0,0,0.06),0_20px_60px_rgba(0,0,0,0.08)]">
           <CardContent className="p-0">
-            <div className="grid lg:grid-cols-[1.08fr_1fr]">
-              <div className="relative overflow-hidden bg-[#1c2340] px-8 py-10 text-white md:px-10 md:py-11">
-                <div className="relative z-10 flex h-full flex-col">
-                  <div className="mb-12 flex items-center gap-3">
+            <div className="flex flex-col">
+              <div className="relative overflow-hidden bg-[#1c2340] px-6 py-8 text-white sm:px-8 md:px-10 md:py-10 ">
+                <div className="relative z-10 flex flex-col gap-8">
+                  <div className="flex items-center gap-3">
                     <div className="flex h-9 w-9 items-center justify-center rounded-[8px] border border-white/15 bg-white/10 text-[10px] font-semibold tracking-[0.02em] text-white">
                       CMSL
                     </div>
@@ -549,50 +549,20 @@ export function LoginPage() {
                       <br />
                       Science Laboratory
                     </div>
-                  </div>
-
-                  <h1 className="mt-5 text-[28px] font-semibold leading-[1.25] text-white">
-                    CMSL
-                    <br />
-                    Account Login
+                  </div >
+                  <h1 className="text-[28px] font-semibold leading-[1.25] text-white">
+                    Login
                   </h1>
-                  <div className="mt-auto space-y-0.5">
-                    <div className="flex gap-3 border-t border-white/10 py-3.5">
-                      <span className="min-w-[14px] pt-0.5 text-[10px] font-medium tracking-[0.05em] text-white/30">01</span>
-                      <div>
-                        <p className="mb-1 text-[11px] uppercase tracking-[0.06em] text-white/40">Access Policy</p>
-                        <p className="text-[12.5px] font-light leading-[1.55] text-white/65">
-                          신규 사용자는 회원가입 신청 후 관리자 승인을 받아야 합니다.
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex gap-3 border-t border-white/10 py-3.5">
-                      <span className="min-w-[14px] pt-0.5 text-[10px] font-medium tracking-[0.05em] text-white/30">02</span>
-                      <div>
-                        <p className="mb-1 text-[11px] uppercase tracking-[0.06em] text-white/40">Account Status</p>
-                        <p className="text-[12.5px] font-light leading-[1.55] text-white/65">
-                          신청 상태는 로그인 화면의 회원가입 요청 모달에서 확인할 수 있습니다.
-                        </p>
-                      </div>
-                    </div>
-                  </div>
                 </div>
               </div>
 
-              <div className="bg-white px-8 py-10 md:px-10 md:py-11">
-                <CardHeader className="space-y-0 border-0 p-0">
-                  <CardTitle className="text-2xl font-semibold text-[#111827]">
-                    로그인
-                  </CardTitle>
-                  <CardDescription className="mb-[30px] mt-1 text-[13px] font-light text-[#6b7280]">
-                    승인된 CMSL 계정 정보로 로그인하세요.
-                  </CardDescription>
-                </CardHeader>
+              <div className="bg-white px-6 py-8 sm:px-8 md:px-10 md:py-10">
+
 
                 <CardContent className="space-y-0 p-0">
                   <form onSubmit={handleLogin}>
                     <div className="mb-[13px]">
-                      <Label htmlFor="userId" className="mb-[7px] block text-[11px] font-normal uppercase tracking-[0.07em] text-[#6b7280]">
+                      <Label htmlFor="userId" className="mb-[7px] block text-[11px] font-normal uppercase tracking-[0.07em] text-[#1c2340]">
                         아이디
                       </Label>
                       <Input
@@ -602,12 +572,12 @@ export function LoginPage() {
                         onChange={(event) => setUserId(event.target.value)}
                         placeholder="아이디를 입력하세요"
                         required
-                        className="h-auto rounded-[8px] border-[1.5px] border-[#e8eaf0] bg-[#f8f9fb] px-[14px] py-[11px] text-sm text-[#1f2937] shadow-none placeholder:text-[#aeb6c3] focus-visible:border-[#4f6ef7] focus-visible:bg-white focus-visible:ring-[3px] focus-visible:ring-[rgba(79,110,247,0.1)]"
+                        className="h-auto rounded-[8px] border-[1.5px] border-[#e8eaf0] bg-[#f8f9fb] px-[14px] py-[11px] text-sm text-[#1f2937] shadow-none placeholder:text-[#aeb6c3] focus-visible:border-[#3c4774] focus-visible:bg-white focus-visible:ring-[3px] focus-visible:ring-[rgba(79,110,247,0.1)]"
                       />
                     </div>
 
                     <div className="mb-[13px]">
-                      <Label htmlFor="password" className="mb-[7px] block text-[11px] font-normal uppercase tracking-[0.07em] text-[#6b7280]">
+                      <Label htmlFor="password" className="mb-[7px] block text-[11px] font-normal uppercase tracking-[0.07em] text-[#1c2340]">
                         비밀번호
                       </Label>
                       <Input
@@ -640,12 +610,6 @@ export function LoginPage() {
                   <div className="my-[22px] h-px bg-[#f3f4f6]" />
 
                   <div className="rounded-[8px] border-[1.5px] border-[#e8eaf0] bg-[#f8f9fb] px-4 py-[14px]">
-                    <p className="mb-[5px] text-[11px] uppercase tracking-[0.07em] text-[#6b7280]">
-                      계정이 없으신가요?
-                    </p>
-                    <p className="text-xs font-light leading-[1.6] text-[#6b7280]">
-                      회원가입 신청은 관리자 승인 후 계정으로 전환됩니다.
-                    </p>
                     <Dialog open={signupOpen} onOpenChange={setSignupOpen}>
                       <DialogTrigger asChild>
                         <Button
@@ -659,9 +623,6 @@ export function LoginPage() {
                       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-[640px]">
                         <DialogHeader>
                           <DialogTitle>회원가입 요청</DialogTitle>
-                          <DialogDescription>
-                            신청이 접수되면 관리자가 Admin Requests 화면에서 승인 또는 반려합니다.
-                          </DialogDescription>
                         </DialogHeader>
 
                         <form className="space-y-4" onSubmit={handleSignupSubmit}>
@@ -813,9 +774,6 @@ export function LoginPage() {
                     </Dialog>
 
                     <div className="mt-3 border-t border-[#e8eaf0] pt-3">
-                      <p className="text-xs font-light leading-[1.6] text-[#6b7280]">
-                        인증된 이메일로 비밀번호 재설정 코드를 받을 수 있습니다.
-                      </p>
                       <Dialog open={passwordResetOpen} onOpenChange={handlePasswordResetOpenChange}>
                         <DialogTrigger asChild>
                           <Button
@@ -830,9 +788,6 @@ export function LoginPage() {
                         <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-[560px]">
                           <DialogHeader>
                             <DialogTitle>내 비밀번호 찾기</DialogTitle>
-                            <DialogDescription>
-                              로그인 아이디와 인증 완료된 이메일 주소를 입력하면 재설정 코드를 받을 수 있습니다.
-                            </DialogDescription>
                           </DialogHeader>
 
                           <form className="space-y-4" onSubmit={handlePasswordResetCodeRequest}>
@@ -943,14 +898,10 @@ export function LoginPage() {
                       </Dialog>
                     </div>
                   </div>
-
-                  <div className="mt-4 rounded-[8px] bg-slate-50 px-3 py-2 text-xs font-light leading-[1.6] text-slate-500">
-                    계정 또는 비밀번호 변경은 관리자에게 문의해 주세요.
-                  </div>
                 </CardContent>
               </div>
             </div>
-          </CardContent>
+          </CardContent >
         </Card>
       </div>
 

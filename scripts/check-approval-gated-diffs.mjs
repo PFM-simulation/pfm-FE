@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 
 const approvalGatedExactPaths = new Set([
   'lib/supabaseClient.ts',
+<<<<<<< Updated upstream
   'components/ResearchPageTemplate.tsx',
   'components/pages/AdminPage.tsx',
   'components/pages/AdminPage2.tsx',
@@ -35,6 +36,40 @@ const approvalGatedExactPaths = new Set([
   'components/pages/RealScalePfmResearchPage.tsx',
   'components/pages/SimulationPage.tsx',
   'components/pages/ThinFilmsPage.tsx',
+=======
+  'components/public-site/ResearchPageTemplate.tsx',
+  'components/pages/admin/AdminPage/AdminPage.tsx',
+  'components/pages/admin/AdminPage2.tsx',
+  'components/pages/public/AlumniPage.tsx',
+  'components/pages/public/BiodegradableAlloysPage.tsx',
+  'components/pages/public/CastingAlloysPage.tsx',
+  'components/pages/public/ContactPage/ContactPage.tsx',
+  'components/pages/cms/EditAlumniPage.tsx',
+  'components/pages/board/EditGalleryPage.tsx',
+  'components/pages/cms/EditHomePageForm.tsx',
+  'components/pages/cms/EditIntroductionPageForm.tsx',
+  'components/pages/cms/EditMemberPage.tsx',
+  'components/pages/board/EditNoticePage.tsx',
+  'components/pages/cms/EditPageContentForm.tsx',
+  'components/pages/cms/EditPopupPage.tsx',
+  'components/pages/cms/EditProjectPage.tsx',
+  'components/pages/cms/EditPublicationPage.tsx',
+  'components/pages/board/GalleryBoardPage.tsx',
+  'components/pages/board/GalleryListPage.tsx',
+  'components/pages/public/HomePage.tsx',
+  'components/pages/public/IntroductionPage.tsx',
+  'components/pages/auth/LegacyLoginPage.tsx',
+  'components/pages/public/MembersPage.tsx',
+  'components/pages/board/NewsPage.tsx',
+  'components/pages/board/NoticeBoardPage.tsx',
+  'components/pages/simulation/PFMSimulationPage.tsx',
+  'components/pages/public/ProfessorPage.tsx',
+  'components/pages/public/ProjectsPage.tsx',
+  'components/pages/public/PublicationsPage.tsx',
+  'components/pages/public/RealScalePfmResearchPage.tsx',
+  'components/pages/simulation/SimulationPage.tsx',
+  'components/pages/public/ThinFilmsPage.tsx',
+>>>>>>> Stashed changes
 ]);
 
 const disallowedNewPaths = [
@@ -84,8 +119,13 @@ const expectedNonGatedPathSamples = [
   'app/pfm_chat/login/page.tsx',
   'app/simulation2/page.tsx',
   'app/viewer/page.tsx',
+<<<<<<< Updated upstream
   'components/pages/AdminPage3.tsx',
   'components/pages/simulation2/ResultWorkspace.tsx',
+=======
+  'components/pages/admin/AdminPage3.tsx',
+  'components/pages/simulation/simulation2/ResultWorkspace/ResultWorkspace.tsx',
+>>>>>>> Stashed changes
   'lib/apiClient.ts',
   'scripts/check-w12-guards.mjs',
 ];
@@ -157,7 +197,46 @@ function getChangedApprovalGatedPaths() {
     .map((line) => line.trim())
     .filter(Boolean)
     .map(normalizeGitPath)
+<<<<<<< Updated upstream
     .filter(isApprovalGatedPath))];
+=======
+    .filter(isApprovalGatedPath)
+    .filter((filePath) => !isAllowedRelocatedDeletedPath(filePath))
+    .filter((filePath) => !isAllowedComponentImportOnlyDiff(filePath)))];
+}
+
+/**
+ * @param {string} filePath
+ */
+function getDiffForPath(filePath) {
+  return [
+    execFileSync('git', ['diff', '--unified=0', '--', filePath], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }),
+    execFileSync('git', ['diff', '--cached', '--unified=0', '--', filePath], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }),
+  ].join('\n');
+}
+
+/**
+ * @param {string} filePath
+ */
+function isAllowedComponentImportOnlyDiff(filePath) {
+  const changedLines = getDiffForPath(filePath)
+    .split(/\r?\n/)
+    .filter((line) => /^[+-]/.test(line))
+    .filter((line) => !line.startsWith('+++') && !line.startsWith('---'));
+
+  return (
+    changedLines.length > 0 &&
+    changedLines.every((line) =>
+      /^[+-]import(?:\s+type)?\s+.+['"]@\/components\//.test(line),
+    )
+  );
+>>>>>>> Stashed changes
 }
 
 function getUntrackedPaths() {
@@ -174,6 +253,80 @@ function getUntrackedPaths() {
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter(Boolean);
+}
+
+<<<<<<< Updated upstream
+=======
+function getDeletedPaths() {
+  return new Set([
+    execFileSync('git', ['diff', '--name-only', '--diff-filter=D'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }),
+    execFileSync('git', ['diff', '--cached', '--name-only', '--diff-filter=D'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }),
+  ]
+    .join('\n')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map(normalizeGitPath));
+}
+
+/**
+ * @param {string} filePath
+ */
+function getRelocationSourcePath(filePath) {
+  const nestedPageIndexMatch = /^components\/pages\/(admin|auth|board|cms|public|simulation)\/([^/]+)\/index\.ts$/.exec(
+    filePath,
+  );
+  if (nestedPageIndexMatch) {
+    return `components/pages/${nestedPageIndexMatch[1]}/${nestedPageIndexMatch[2]}.tsx`;
+  }
+
+  const nestedPageMatch = /^components\/pages\/(admin|auth|board|cms|public|simulation)\/([^/]+)\/\2\.(tsx?)$/.exec(
+    filePath,
+  );
+  if (nestedPageMatch) {
+    return `components/pages/${nestedPageMatch[1]}/${nestedPageMatch[2]}.${nestedPageMatch[3]}`;
+  }
+
+  const pageMatch = /^components\/pages\/(?:admin|auth|board|cms|public|simulation)\/([^/]+)$/.exec(
+    filePath,
+  );
+  if (pageMatch) {
+    return `components/pages/${pageMatch[1]}`;
+  }
+
+  const publicSiteMatch = /^components\/public-site\/([^/]+)$/.exec(filePath);
+  if (publicSiteMatch) {
+    return `components/${publicSiteMatch[1]}`;
+  }
+
+  return undefined;
+}
+
+>>>>>>> Stashed changes
+/**
+ * @param {string} filePath
+ */
+function isAllowedRelocatedDeletedPath(filePath) {
+  if (existsSync(filePath)) {
+    return false;
+  }
+
+  const pageMatch = /^components\/pages\/(admin|auth|board|cms|public|simulation)\/([^/]+)\.(tsx?)$/.exec(
+    filePath,
+  );
+  if (!pageMatch) {
+    return false;
+  }
+
+  return existsSync(
+    `components/pages/${pageMatch[1]}/${pageMatch[2]}/${pageMatch[2]}.${pageMatch[3]}`,
+  );
 }
 
 /**

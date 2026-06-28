@@ -1,9 +1,15 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { ChevronLeft, ChevronRight, Pause, Play, ExternalLink } from 'lucide-react';
+<<<<<<<< Updated upstream:components/ResearchHighlightsSlider.tsx
 import { useLanguage } from './LanguageProvider';
+========
+import { useLanguage } from '@/components/providers/LanguageProvider';
+import { useApplyCssVariables } from '@/hooks/useCssVariables';
+>>>>>>>> Stashed changes:components/public-site/ResearchHighlightsSlider/ResearchHighlightsSlider.tsx
 import { motion, AnimatePresence } from 'framer-motion';
+import styles from './ResearchHighlightsSlider.module.css';
 
 interface ResearchHighlight {
   title: string;
@@ -100,15 +106,21 @@ export function ResearchHighlightsSlider({ highlights }: SliderProps) {
     }
   };
 
-  if (!highlights || highlights.length === 0) {
+  const currentHighlight = highlights[currentIndex];
+  const backgroundRef = useRef<HTMLDivElement | null>(null);
+  const backgroundImageVariables = useMemo(() => ({
+    '--research-highlight-image': currentHighlight?.image ? `url(${currentHighlight.image})` : null,
+  }), [currentHighlight?.image]);
+
+  useApplyCssVariables(backgroundRef, backgroundImageVariables);
+
+  if (!currentHighlight) {
     return (
       <div className="flex justify-center items-center h-64 text-white/50">
         No highlights available.
       </div>
     );
   }
-
-  const currentHighlight = highlights[currentIndex];
 
   const getDescription = () => {
     if (language === 'ko' && currentHighlight.description_ko) {
@@ -120,7 +132,7 @@ export function ResearchHighlightsSlider({ highlights }: SliderProps) {
   return (
     <div className="relative w-full max-w-6xl mx-auto py-8">
       {/* Background Ambience */}
-      <div className="absolute inset-0 overflow-hidden rounded-3xl -z-10">
+      <div ref={backgroundRef} className="absolute inset-0 overflow-hidden rounded-3xl -z-10">
         <AnimatePresence mode='wait'>
           <motion.div
             key={currentIndex}
@@ -128,8 +140,7 @@ export function ResearchHighlightsSlider({ highlights }: SliderProps) {
             animate={{ opacity: 0.4 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 1 }}
-            className="absolute inset-0 bg-cover bg-center blur-3xl opacity-30 transform scale-125"
-            style={{ backgroundImage: `url(${currentHighlight.image})` }}
+            className={`absolute inset-0 bg-cover bg-center blur-3xl opacity-30 transform scale-125 ${styles.slideImage}`}
           />
         </AnimatePresence>
         <div className="absolute inset-0 bg-gradient-to-b from-black/20 via-black/40 to-black/80" />

@@ -14,6 +14,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useRouter } from 'next/navigation';
 import { getErrorMessage } from '@/lib/cmsUtils';
+import styles from './AdminPage.module.css';
 
 type ReactQuillComponent = typeof import('react-quill-new').default;
 type ReactQuillInstance = InstanceType<ReactQuillComponent>;
@@ -302,7 +303,7 @@ export function AdminPage() {
   }
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-8">
+    <div className={`max-w-4xl mx-auto px-4 py-8 ${styles.quillScope}`}>
       <Card>
         <CardHeader>
           <div className="flex justify-between items-start">
@@ -331,16 +332,6 @@ export function AdminPage() {
           </form>
         </CardContent>
       </Card>
-
-      {/* Scope styles for Quill content output if needed globally, but here just for editor */}
-      <style jsx global>{`
-        .ql-container {
-          font-size: 1rem; 
-        }
-        .ql-editor {
-          min-height: 200px;
-        }
-      `}</style>
     </div>
   );
 }

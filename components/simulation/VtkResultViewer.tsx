@@ -43,14 +43,15 @@ import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
+import styles from './VtkResultViewer.module.css';
 
 import {
   useVtkTimestepCache,
   VTK_TIMESTEP_CACHE_RADIUS,
-} from './useVtkTimestepCache';
+} from '../useVtkTimestepCache';
 import {
   useVtkSupplementalFieldCache,
-} from './useVtkSupplementalFieldCache';
+} from '../useVtkSupplementalFieldCache';
 import {
   buildCsv,
   buildPointProbeResult,
@@ -77,7 +78,7 @@ import {
   type VtkPointProbeResult,
   type VtkRoiRange,
   type VtkSummaryStatistics,
-} from './vtkAnalysis';
+} from '../vtkAnalysis';
 import {
   CUSTOM_VTK_COLOR_MAP_ID,
   DEFAULT_CUSTOM_COLOR_STOPS,
@@ -89,26 +90,26 @@ import {
   getColorMapTemplate,
   type VtkColorMapDefinition,
   type VtkColorStopInput,
-} from './vtkColorMaps';
+} from '../vtkColorMaps';
 import {
   buildRectilinearPointCloud,
   type VtkPhysicalTimeMetadata,
   type VtkRectilinearPointCloud,
-} from './vtkRectilinearPointCloud';
+} from '../vtkRectilinearPointCloud';
 import {
   buildCustomFieldPointCloud,
   isCustomFieldSelection,
   parseCustomFieldSelection,
-} from './vtkCustomField';
+} from '../vtkCustomField';
 import {
   buildCameraAxisOverlayVectors,
   type VtkCameraAxisOverlayVector,
-} from './vtkCameraAxes';
+} from '../vtkCameraAxes';
 import {
   getDirectTimestepInputHint,
   getDirectTimestepMax,
   parseDirectTimestepInput,
-} from './vtkTimestepInput';
+} from '../vtkTimestepInput';
 
 const TIMESTEP_COMMIT_DEBOUNCE_MS = 450;
 const DEFAULT_VIEWER_BACKGROUND_COLOR = '#060709';
@@ -1327,11 +1328,11 @@ function AnalysisHoverChart({
       </svg>
       {hoveredRow ? (
         <div
-          className="pointer-events-none absolute z-10 max-w-[220px] -translate-x-1/2 rounded border bg-background/95 px-2 py-1 text-[11px] shadow-sm"
+          className={`pointer-events-none absolute z-10 max-w-[220px] -translate-x-1/2 rounded border bg-background/95 px-2 py-1 text-[11px] shadow-sm ${styles.hoverTooltip}`}
           style={{
-            left: `${(hoveredRow.plotX / ANALYSIS_CHART_WIDTH) * 100}%`,
-            top: `${Math.max(0, ((hoveredRow.plotY / ANALYSIS_CHART_HEIGHT) * 100) - 4)}%`,
-          }}
+            '--vtk-hover-left': `${(hoveredRow.plotX / ANALYSIS_CHART_WIDTH) * 100}%`,
+            '--vtk-hover-top': `${Math.max(0, ((hoveredRow.plotY / ANALYSIS_CHART_HEIGHT) * 100) - 4)}%`,
+          } as React.CSSProperties}
         >
           <div className="font-medium text-foreground">x: {hoveredRow.x}</div>
           <div className="font-mono text-primary">y: {hoveredRow.y}</div>
@@ -1555,15 +1556,20 @@ function AnalysisMultiSeriesHoverChart({
       </svg>
       {hoveredRow ? (
         <div
-          className="pointer-events-none absolute z-10 max-w-[240px] -translate-x-1/2 rounded border bg-background/95 px-2 py-1 text-[11px] shadow-sm"
+          className={`pointer-events-none absolute z-10 max-w-[240px] -translate-x-1/2 rounded border bg-background/95 px-2 py-1 text-[11px] shadow-sm ${styles.hoverTooltip}`}
           style={{
-            left: `${(hoveredRow.plotX / ANALYSIS_CHART_WIDTH) * 100}%`,
-            top: `${Math.max(0, ((hoveredRow.plotY / ANALYSIS_CHART_HEIGHT) * 100) - 4)}%`,
-          }}
+            '--vtk-hover-left': `${(hoveredRow.plotX / ANALYSIS_CHART_WIDTH) * 100}%`,
+            '--vtk-hover-top': `${Math.max(0, ((hoveredRow.plotY / ANALYSIS_CHART_HEIGHT) * 100) - 4)}%`,
+          } as React.CSSProperties}
         >
           <div className="font-medium text-foreground">{hoveredRow.seriesLabel}</div>
           <div className="font-medium text-foreground">x: {hoveredRow.x}</div>
-          <div className="font-mono" style={{ color: hoveredRow.color }}>y: {hoveredRow.y}</div>
+          <div
+            className={`font-mono ${styles.seriesColor}`}
+            style={{ '--vtk-series-color': hoveredRow.color } as React.CSSProperties}
+          >
+            y: {hoveredRow.y}
+          </div>
           {hoveredRow.detail ? (
             <div className="mt-0.5 text-muted-foreground">{hoveredRow.detail}</div>
           ) : null}
@@ -1572,7 +1578,10 @@ function AnalysisMultiSeriesHoverChart({
       <div className="mt-2 flex flex-wrap gap-2 text-[10px] text-muted-foreground">
         {series.map(item => (
           <span key={item.id} className="inline-flex items-center gap-1">
-            <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: item.color }} />
+            <span
+              className={`h-2.5 w-2.5 rounded-sm ${styles.seriesSwatch}`}
+              style={{ '--vtk-series-color': item.color } as React.CSSProperties}
+            />
             {item.label}
           </span>
         ))}
@@ -1701,7 +1710,10 @@ function AnalysisMultiSeriesValueTable({
               <tr key={`${item.id}-${row.id}`} className="border-b last:border-0">
                 <td className="px-2 py-1">
                   <span className="inline-flex min-w-0 items-center gap-1">
-                    <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ backgroundColor: item.color }} />
+                    <span
+                      className={`h-2.5 w-2.5 shrink-0 rounded-sm ${styles.seriesSwatch}`}
+                      style={{ '--vtk-series-color': item.color } as React.CSSProperties}
+                    />
                     <span className="truncate">{item.label}</span>
                   </span>
                 </td>
@@ -3311,18 +3323,18 @@ export function VtkResultViewer({
         <div className="space-y-2">
           <div className="relative h-6">
             <div
-              className="absolute inset-x-0 top-1 h-3 rounded-sm border border-border"
-              style={{ background: colorMapGradient }}
+              className={`absolute inset-x-0 top-1 h-3 rounded-sm border border-border ${styles.colorMapGradient}`}
+              style={{ '--vtk-color-map-gradient': colorMapGradient } as React.CSSProperties}
               aria-label="컬러맵 그라데이션"
             />
             {colorGradientMarkers.map((row, index) => (
               <span
                 key={`${row.position}-${row.color}-${index}`}
-                className="absolute top-0 h-5 w-1 -translate-x-1/2 rounded-full border border-background shadow-sm"
+                className={`absolute top-0 h-5 w-1 -translate-x-1/2 rounded-full border border-background shadow-sm ${styles.colorMarker}`}
                 style={{
-                  left: `${Math.round(row.position * 100)}%`,
-                  backgroundColor: row.color,
-                }}
+                  '--vtk-marker-left': `${Math.round(row.position * 100)}%`,
+                  '--vtk-marker-color': row.color,
+                } as React.CSSProperties}
                 title={`${row.meaning} · ${row.valueLabel}`}
               />
             ))}
@@ -3342,8 +3354,8 @@ export function VtkResultViewer({
                     <tr key={`${row.position}-${row.color}`} className="border-b last:border-0">
                       <td className="px-2 py-1">
                         <span
-                          className="block h-4 w-8 rounded-sm border border-border"
-                          style={{ backgroundColor: row.color }}
+                          className={`block h-4 w-8 rounded-sm border border-border ${styles.legendSwatch}`}
+                          style={{ '--vtk-legend-color': row.color } as React.CSSProperties}
                         />
                       </td>
                       <td className="px-2 py-1">{row.meaning}</td>

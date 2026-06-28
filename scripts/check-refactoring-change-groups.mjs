@@ -77,6 +77,42 @@ const groups = [
     patterns: [/^\.codex\/ref_docs\/refactoring\/.+\.md$/],
   },
   {
+<<<<<<< Updated upstream
+=======
+    id: 'components-structure-cleanup',
+    checklist: [
+      'npm.cmd run test:change-groups:list',
+      'npm.cmd run test:diff-check',
+      'npx.cmd tsc --noEmit --pretty false',
+      'npm.cmd run lint',
+    ],
+    patterns: [
+      /^app\/(layout|providers)\.tsx$/,
+      /^app\/(page|contact\/page|forgot-password\/page|introduction\/page|publications\/page|reset-password\/page|viewer\/page)\.tsx$/,
+      /^app\/board\/(gallery|news)(\/\[id\](\/edit)?)?\/page\.tsx$/,
+      /^app\/cmsl2004(2)?\/page\.tsx$/,
+      /^app\/people\/(alumni|members|professor)\/page\.tsx$/,
+      /^app\/research\/(biodegradable|films|pfm)\/page\.tsx$/,
+      /^components\/[^/]+(\.test)?\.(ts|tsx)$/,
+      /^components\/pages\/[^/]+(\.test)?\.(ts|tsx)$/,
+      /^components\/pages\/introduction\/.+\.tsx$/,
+      /^components\/pages\/simulation2\/.+\.(ts|tsx)$/,
+      /^components\/pages\/admin\/(AdminPage|AdminPage2)\.tsx$/,
+      /^components\/pages\/admin\/AdminPage\/.+\.(ts|tsx|css)$/,
+      /^components\/pages\/auth\/(ForgotPasswordPage|LegacyLoginPage)\.tsx$/,
+      /^components\/pages\/board\/.+\.tsx$/,
+      /^components\/pages\/cms\/.+\.tsx$/,
+      /^components\/pages\/public\/(AlumniPage|BiodegradableAlloysPage|CastingAlloysPage|ContactPage|HomePage|IntroductionPage|MembersPage|ProfessorPage|ProjectsPage|PublicationsPage|RealScalePfmResearchPage|ThinFilmsPage)\.tsx$/,
+      /^components\/pages\/public\/ContactPage\/.+\.(ts|tsx|css)$/,
+      /^components\/pages\/simulation\/(PFMSimulationPage|SimulationPage)\.tsx$/,
+      /^components\/simulation\/[^/]+(\.test)?\.(ts|tsx)$/,
+      /^docs\/api\/frontend-backend-api-map\.md$/,
+      /^docs\/architecture\/(architecture|component|refactoring-gate-decisions-2026-06-13|refactoring-helper-boundaries|state)\.md$/,
+      /^docs\/refactoring-improvement-analysis-2026-06-15\.md$/,
+    ],
+  },
+  {
+>>>>>>> Stashed changes
     id: 'w2-w3-api-dto-mappers',
     checklist: [
       'npm.cmd run test:run -- lib/api/admin.test.ts lib/api/chatSessions.test.ts lib/api/jobs.test.ts lib/api/results.test.ts lib/api/simulations.test.ts lib/api/visualizations.test.ts components/pages/simulation2/workflowHelpers.test.ts components/pages/simulation2/workflowMappers.test.ts components/pages/simulation2/simulationParameterMappers.test.ts',
@@ -108,9 +144,15 @@ const groups = [
     ],
     patterns: [
       /^app\/(simulation2|pfm_chat\/login)\/page\.tsx$/,
+<<<<<<< Updated upstream
       /^components\/pages\/Simulation2Page(\.test)?\.tsx$/,
       /^components\/pages\/simulation2\/.+\.(ts|tsx)$/,
       /^components\/simulation\/.+\.(ts|tsx)$/,
+=======
+      /^components\/pages\/simulation\/Simulation2Page(\.test)?\.tsx$/,
+      /^components\/pages\/simulation\/simulation2\/.+\.(ts|tsx|css)$/,
+      /^components\/simulation\/.+\.(ts|tsx|css)$/,
+>>>>>>> Stashed changes
     ],
   },
   {
@@ -130,17 +172,37 @@ const groups = [
   {
     id: 'q-w11-common-ui-hooks',
     checklist: [
+<<<<<<< Updated upstream
       'npm.cmd run test:run -- hooks/use-mobile.test.tsx hooks/use-toast.test.tsx lib/utils.test.ts components/MemberDetailModal.test.tsx components/ImageCarousel.test.ts components/ResearchHighlightsSlider.test.tsx',
+=======
+      'npm.cmd run test:run -- hooks/use-mobile.test.tsx hooks/use-toast.test.tsx lib/utils.test.ts components/public-site/MemberDetailModal.test.tsx components/public-site/ImageCarousel.test.ts components/public-site/ResearchHighlightsSlider/ResearchHighlightsSlider.test.tsx',
+>>>>>>> Stashed changes
       'npm.cmd run test:strict-scope',
       'npm.cmd run test:route-smoke',
     ],
     patterns: [
+<<<<<<< Updated upstream
       /^components\/(AIChatAssistant|Footer|Header|ImageCarousel|LanguageProvider|LanguageSwitcher|LanguageToggle|MemberDetailModal|MobileNavigation|Navigation|ProjectCard|ResearchHighlightsSlider|ScrollAnimation|ScrollToTopButton|ScrollingFocusSection|SinglePopupDialog|SmoothScroll|SvgImageMorph|VtkViewer|mediaItemKeys)(\.test)?\.(ts|tsx)$/,
       /^components\/common\/.+\.(ts|tsx)$/,
       /^components\/pages\/(LoginPage|ResetPasswordPage|VtiViewerPage)(\.test)?\.tsx$/,
       /^components\/pages\/introduction\/.+\.tsx$/,
       /^components\/reactbits\/.+\.tsx$/,
       /^components\/ui\/.+\.(ts|tsx)$/,
+=======
+      /^components\/layout\/(Footer|Header|LanguageSwitcher|LanguageToggle|MobileNavigation|Navigation|ScrollToTop|ScrollToTopButton|SmoothScroll)(\.test)?\.(ts|tsx)$/,
+      /^components\/providers\/LanguageProvider(\.test)?\.tsx$/,
+      /^components\/public-site\/(ImageCarousel|MemberDetailModal|ProjectCard|ResearchHighlightsSlider|ResearchPageTemplate|ScrollAnimation|ScrollingFocusSection|SvgImageMorph|mediaItemKeys)(\.test)?\.(ts|tsx)$/,
+      /^components\/public-site\/(ResearchHighlightsSlider|ScrollingFocusSection|SvgImageMorph)\/.+\.(ts|tsx|css)$/,
+      /^components\/cms\/(CmsImage|SinglePopupDialog|SitePopup)(\.test)?\.tsx$/,
+      /^components\/simulation\/sessions\/AIChatAssistant(\.test)?\.tsx$/,
+      /^components\/simulation\/viewer\/VtkViewer(\.test)?\.tsx$/,
+      /^components\/common\/.+\.(ts|tsx)$/,
+      /^components\/pages\/auth\/(LoginPage|ResetPasswordPage)(\.test)?\.tsx$/,
+      /^components\/pages\/simulation\/VtiViewerPage(\.test)?\.tsx$/,
+      /^components\/pages\/public\/introduction\/.+\.(ts|tsx|css)$/,
+      /^components\/reactbits\/.+\.(ts|tsx|css)$/,
+      /^components\/ui\/.+\.(ts|tsx|css)$/,
+>>>>>>> Stashed changes
       /^hooks\/.+(\.test)?\.tsx?$/,
       /^lib\/utils(\.test)?\.ts$/,
       /^utils\/supabase\/server\.ts$/,

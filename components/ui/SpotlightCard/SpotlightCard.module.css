@@ -1,0 +1,8 @@
+.spotlight {
+  opacity: var(--spotlight-opacity, 0);
+  background: radial-gradient(
+    600px circle at var(--spotlight-x, 50%) var(--spotlight-y, 50%),
+    var(--spotlight-color, rgba(255, 255, 255, 0.15)),
+    transparent 40%
+  );
+}

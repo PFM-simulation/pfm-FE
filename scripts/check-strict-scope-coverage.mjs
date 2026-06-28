@@ -8,6 +8,7 @@ const configPathPattern =
 
 const approvalGatedExactPaths = new Set([
   'lib/supabaseClient.ts',
+<<<<<<< Updated upstream
   'components/ResearchPageTemplate.tsx',
   'components/pages/AdminPage.tsx',
   'components/pages/AdminPage2.tsx',
@@ -40,6 +41,40 @@ const approvalGatedExactPaths = new Set([
   'components/pages/RealScalePfmResearchPage.tsx',
   'components/pages/SimulationPage.tsx',
   'components/pages/ThinFilmsPage.tsx',
+=======
+  'components/public-site/ResearchPageTemplate.tsx',
+  'components/pages/admin/AdminPage/AdminPage.tsx',
+  'components/pages/admin/AdminPage2.tsx',
+  'components/pages/public/AlumniPage.tsx',
+  'components/pages/public/BiodegradableAlloysPage.tsx',
+  'components/pages/public/CastingAlloysPage.tsx',
+  'components/pages/public/ContactPage/ContactPage.tsx',
+  'components/pages/cms/EditAlumniPage.tsx',
+  'components/pages/board/EditGalleryPage.tsx',
+  'components/pages/cms/EditHomePageForm.tsx',
+  'components/pages/cms/EditIntroductionPageForm.tsx',
+  'components/pages/cms/EditMemberPage.tsx',
+  'components/pages/board/EditNoticePage.tsx',
+  'components/pages/cms/EditPageContentForm.tsx',
+  'components/pages/cms/EditPopupPage.tsx',
+  'components/pages/cms/EditProjectPage.tsx',
+  'components/pages/cms/EditPublicationPage.tsx',
+  'components/pages/board/GalleryBoardPage.tsx',
+  'components/pages/board/GalleryListPage.tsx',
+  'components/pages/public/HomePage.tsx',
+  'components/pages/public/IntroductionPage.tsx',
+  'components/pages/auth/LegacyLoginPage.tsx',
+  'components/pages/public/MembersPage.tsx',
+  'components/pages/board/NewsPage.tsx',
+  'components/pages/board/NoticeBoardPage.tsx',
+  'components/pages/simulation/PFMSimulationPage.tsx',
+  'components/pages/public/ProfessorPage.tsx',
+  'components/pages/public/ProjectsPage.tsx',
+  'components/pages/public/PublicationsPage.tsx',
+  'components/pages/public/RealScalePfmResearchPage.tsx',
+  'components/pages/simulation/SimulationPage.tsx',
+  'components/pages/public/ThinFilmsPage.tsx',
+>>>>>>> Stashed changes
 ]);
 
 const approvalGatedPathPatterns = [
@@ -62,9 +97,15 @@ const approvalGatedPathPatterns = [
 ];
 
 const expectedCoveredSamples = [
+<<<<<<< Updated upstream
   'components/pages/ResetPasswordPage.tsx',
   'components/pages/AdminPage3.tsx',
   'components/pages/simulation2/ResultWorkspace.tsx',
+=======
+  'components/pages/auth/ResetPasswordPage.tsx',
+  'components/pages/admin/AdminPage3.tsx',
+  'components/pages/simulation/simulation2/ResultWorkspace/ResultWorkspace.tsx',
+>>>>>>> Stashed changes
   'scripts/check-w12-guards.mjs',
   'utils/supabase/server.ts',
 ];
