@@ -6,9 +6,6 @@ import { Button } from '@/components/ui/button';
 import {
   Card,
   CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
 } from '@/components/ui/card';
 import {
   Dialog,
@@ -550,7 +547,7 @@ export function LoginPage() {
                       Science Laboratory
                     </div>
                   </div >
-                  <h1 className="text-[28px] font-semibold leading-[1.25] text-white">
+                  <h1 className="flex items-center justify-center self-center text-center text-[28px] font-semibold leading-[1.25] text-white">
                     Login
                   </h1>
                 </div>

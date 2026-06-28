@@ -8,40 +8,6 @@ const configPathPattern =
 
 const approvalGatedExactPaths = new Set([
   'lib/supabaseClient.ts',
-<<<<<<< Updated upstream
-  'components/ResearchPageTemplate.tsx',
-  'components/pages/AdminPage.tsx',
-  'components/pages/AdminPage2.tsx',
-  'components/pages/AlumniPage.tsx',
-  'components/pages/BiodegradableAlloysPage.tsx',
-  'components/pages/CastingAlloysPage.tsx',
-  'components/pages/ContactPage.tsx',
-  'components/pages/EditAlumniPage.tsx',
-  'components/pages/EditGalleryPage.tsx',
-  'components/pages/EditHomePageForm.tsx',
-  'components/pages/EditIntroductionPageForm.tsx',
-  'components/pages/EditMemberPage.tsx',
-  'components/pages/EditNoticePage.tsx',
-  'components/pages/EditPageContentForm.tsx',
-  'components/pages/EditPopupPage.tsx',
-  'components/pages/EditProjectPage.tsx',
-  'components/pages/EditPublicationPage.tsx',
-  'components/pages/GalleryBoardPage.tsx',
-  'components/pages/GalleryListPage.tsx',
-  'components/pages/HomePage.tsx',
-  'components/pages/IntroductionPage.tsx',
-  'components/pages/LegacyLoginPage.tsx',
-  'components/pages/MembersPage.tsx',
-  'components/pages/NewsPage.tsx',
-  'components/pages/NoticeBoardPage.tsx',
-  'components/pages/PFMSimulationPage.tsx',
-  'components/pages/ProfessorPage.tsx',
-  'components/pages/ProjectsPage.tsx',
-  'components/pages/PublicationsPage.tsx',
-  'components/pages/RealScalePfmResearchPage.tsx',
-  'components/pages/SimulationPage.tsx',
-  'components/pages/ThinFilmsPage.tsx',
-=======
   'components/public-site/ResearchPageTemplate.tsx',
   'components/pages/admin/AdminPage/AdminPage.tsx',
   'components/pages/admin/AdminPage2.tsx',
@@ -74,7 +40,6 @@ const approvalGatedExactPaths = new Set([
   'components/pages/public/RealScalePfmResearchPage.tsx',
   'components/pages/simulation/SimulationPage.tsx',
   'components/pages/public/ThinFilmsPage.tsx',
->>>>>>> Stashed changes
 ]);
 
 const approvalGatedPathPatterns = [
@@ -97,15 +62,9 @@ const approvalGatedPathPatterns = [
 ];
 
 const expectedCoveredSamples = [
-<<<<<<< Updated upstream
-  'components/pages/ResetPasswordPage.tsx',
-  'components/pages/AdminPage3.tsx',
-  'components/pages/simulation2/ResultWorkspace.tsx',
-=======
   'components/pages/auth/ResetPasswordPage.tsx',
   'components/pages/admin/AdminPage3.tsx',
   'components/pages/simulation/simulation2/ResultWorkspace/ResultWorkspace.tsx',
->>>>>>> Stashed changes
   'scripts/check-w12-guards.mjs',
   'utils/supabase/server.ts',
 ];

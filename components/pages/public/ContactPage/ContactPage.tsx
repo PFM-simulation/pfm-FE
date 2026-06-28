@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
-import { ScrollAnimation } from '../ScrollAnimation';
+import { ScrollAnimation } from '../../../ScrollAnimation';
 import { MapPin, Mail, Phone } from 'lucide-react';
 import emailjs from '@emailjs/browser';
 import { useLanguage } from '@/components/LanguageProvider'; // 1. Import

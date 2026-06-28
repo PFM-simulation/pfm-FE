@@ -3,40 +3,6 @@ import { execFileSync } from 'node:child_process';
 
 const approvalGatedExactPaths = new Set([
   'lib/supabaseClient.ts',
-<<<<<<< Updated upstream
-  'components/ResearchPageTemplate.tsx',
-  'components/pages/AdminPage.tsx',
-  'components/pages/AdminPage2.tsx',
-  'components/pages/AlumniPage.tsx',
-  'components/pages/BiodegradableAlloysPage.tsx',
-  'components/pages/CastingAlloysPage.tsx',
-  'components/pages/ContactPage.tsx',
-  'components/pages/EditAlumniPage.tsx',
-  'components/pages/EditGalleryPage.tsx',
-  'components/pages/EditHomePageForm.tsx',
-  'components/pages/EditIntroductionPageForm.tsx',
-  'components/pages/EditMemberPage.tsx',
-  'components/pages/EditNoticePage.tsx',
-  'components/pages/EditPageContentForm.tsx',
-  'components/pages/EditPopupPage.tsx',
-  'components/pages/EditProjectPage.tsx',
-  'components/pages/EditPublicationPage.tsx',
-  'components/pages/GalleryBoardPage.tsx',
-  'components/pages/GalleryListPage.tsx',
-  'components/pages/HomePage.tsx',
-  'components/pages/IntroductionPage.tsx',
-  'components/pages/LegacyLoginPage.tsx',
-  'components/pages/MembersPage.tsx',
-  'components/pages/NewsPage.tsx',
-  'components/pages/NoticeBoardPage.tsx',
-  'components/pages/PFMSimulationPage.tsx',
-  'components/pages/ProfessorPage.tsx',
-  'components/pages/ProjectsPage.tsx',
-  'components/pages/PublicationsPage.tsx',
-  'components/pages/RealScalePfmResearchPage.tsx',
-  'components/pages/SimulationPage.tsx',
-  'components/pages/ThinFilmsPage.tsx',
-=======
   'components/public-site/ResearchPageTemplate.tsx',
   'components/pages/admin/AdminPage/AdminPage.tsx',
   'components/pages/admin/AdminPage2.tsx',
@@ -69,7 +35,6 @@ const approvalGatedExactPaths = new Set([
   'components/pages/public/RealScalePfmResearchPage.tsx',
   'components/pages/simulation/SimulationPage.tsx',
   'components/pages/public/ThinFilmsPage.tsx',
->>>>>>> Stashed changes
 ]);
 
 const disallowedNewPaths = [
@@ -119,13 +84,8 @@ const expectedNonGatedPathSamples = [
   'app/pfm_chat/login/page.tsx',
   'app/simulation2/page.tsx',
   'app/viewer/page.tsx',
-<<<<<<< Updated upstream
-  'components/pages/AdminPage3.tsx',
-  'components/pages/simulation2/ResultWorkspace.tsx',
-=======
   'components/pages/admin/AdminPage3.tsx',
   'components/pages/simulation/simulation2/ResultWorkspace/ResultWorkspace.tsx',
->>>>>>> Stashed changes
   'lib/apiClient.ts',
   'scripts/check-w12-guards.mjs',
 ];
@@ -197,9 +157,6 @@ function getChangedApprovalGatedPaths() {
     .map((line) => line.trim())
     .filter(Boolean)
     .map(normalizeGitPath)
-<<<<<<< Updated upstream
-    .filter(isApprovalGatedPath))];
-=======
     .filter(isApprovalGatedPath)
     .filter((filePath) => !isAllowedRelocatedDeletedPath(filePath))
     .filter((filePath) => !isAllowedComponentImportOnlyDiff(filePath)))];
@@ -236,7 +193,6 @@ function isAllowedComponentImportOnlyDiff(filePath) {
       /^[+-]import(?:\s+type)?\s+.+['"]@\/components\//.test(line),
     )
   );
->>>>>>> Stashed changes
 }
 
 function getUntrackedPaths() {
@@ -255,60 +211,6 @@ function getUntrackedPaths() {
     .filter(Boolean);
 }
 
-<<<<<<< Updated upstream
-=======
-function getDeletedPaths() {
-  return new Set([
-    execFileSync('git', ['diff', '--name-only', '--diff-filter=D'], {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
-    }),
-    execFileSync('git', ['diff', '--cached', '--name-only', '--diff-filter=D'], {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
-    }),
-  ]
-    .join('\n')
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map(normalizeGitPath));
-}
-
-/**
- * @param {string} filePath
- */
-function getRelocationSourcePath(filePath) {
-  const nestedPageIndexMatch = /^components\/pages\/(admin|auth|board|cms|public|simulation)\/([^/]+)\/index\.ts$/.exec(
-    filePath,
-  );
-  if (nestedPageIndexMatch) {
-    return `components/pages/${nestedPageIndexMatch[1]}/${nestedPageIndexMatch[2]}.tsx`;
-  }
-
-  const nestedPageMatch = /^components\/pages\/(admin|auth|board|cms|public|simulation)\/([^/]+)\/\2\.(tsx?)$/.exec(
-    filePath,
-  );
-  if (nestedPageMatch) {
-    return `components/pages/${nestedPageMatch[1]}/${nestedPageMatch[2]}.${nestedPageMatch[3]}`;
-  }
-
-  const pageMatch = /^components\/pages\/(?:admin|auth|board|cms|public|simulation)\/([^/]+)$/.exec(
-    filePath,
-  );
-  if (pageMatch) {
-    return `components/pages/${pageMatch[1]}`;
-  }
-
-  const publicSiteMatch = /^components\/public-site\/([^/]+)$/.exec(filePath);
-  if (publicSiteMatch) {
-    return `components/${publicSiteMatch[1]}`;
-  }
-
-  return undefined;
-}
-
->>>>>>> Stashed changes
 /**
  * @param {string} filePath
  */

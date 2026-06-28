@@ -34,8 +34,6 @@
 - `ResultExplorerPanel` may write the currently viewed text excerpt bundle to the store, but it must not store downloaded binary blobs or direct VTK timestep content.
 - Drafts are persisted to `sessionStorage`, not `localStorage`, and are cleared on successful send/save, explicit edit cancel, session delete, TTL expiry, or schema version mismatch.
 
-<<<<<<< Updated upstream
-=======
 ## 2026-06-28 Components Folder Boundaries
 - `components/ui/*` remains the shadcn primitive layer and does not own domain workflow behavior.
 - App-wide presentation boundaries are split into `components/layout/*`, `components/providers/*`, `components/public-site/*`, and `components/cms/*`.
@@ -51,7 +49,6 @@
 - Do not move Tailwind utility class names into CSS Modules as part of this convention-only refactor.
 - Allowed inline-style exceptions: `ColorBends`/`LogoLoop`/`sidebar` public style passthrough, `TiltedCard` MotionValue transforms, `chart` Recharts dynamic `<style>` and payload colors, and `VtkResultViewer` analysis tooltip/legend/marker CSS variables.
 
->>>>>>> Stashed changes
 프로젝트 단위를 어떻게 분리하고 재사용하는지 기록한다.
 
 ## 분리 기준

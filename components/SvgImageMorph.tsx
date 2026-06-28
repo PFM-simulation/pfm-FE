@@ -1,4 +1,4 @@
-import styles from './SvgImageMorph.module.css';
+import styles from './public-site/SvgImageMorph/SvgImageMorph.module.css';
 
 interface SvgImageMorphProps {
   imageUrls: string[];

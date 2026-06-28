@@ -7,7 +7,7 @@ import SplitType from 'split-type';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { LucideProps } from 'lucide-react';
 
-import styles from './ScrollingFocusSection.module.css';
+import styles from './public-site/ScrollingFocusSection/ScrollingFocusSection.module.css';
 
 gsap.registerPlugin(ScrollTrigger);
 

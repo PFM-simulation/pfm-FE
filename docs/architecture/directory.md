@@ -1,7 +1,5 @@
 # 디렉토리 문서 - pfm-FE
 
-<<<<<<< Updated upstream
-=======
 ## 2026-06-28 Components Structure Cleanup
 | Path | Type | Responsibility | Owner | Notes |
 | --- | --- | --- | --- | --- |
@@ -28,7 +26,6 @@
 | `components/**/Foo/Foo.module.css` | file | Static component styles extracted from TSX inline style props | Presentation / Styling | Use CSS Modules for fixed CSS such as dimensions, positioning, transforms, shadows, scrollbar styling, and static grid placement. |
 | `components/**/Foo/index.ts` | file | Stable re-export for the folderized component | Presentation / Import Boundary | Preserve existing import paths when callers import the component folder. |
 
->>>>>>> Stashed changes
 ## 2026-06-22 Login Email Verification Additions
 | Path | Type | Responsibility | Owner | Notes |
 | --- | --- | --- | --- | --- |
@@ -53,15 +50,9 @@
 ## 2026-06-19 Visualization Split View Additions
 | Path | Type | Responsibility | Owner | Notes |
 | --- | --- | --- | --- | --- |
-<<<<<<< Updated upstream
-| `components/simulation/visualizationSplitLayout.ts` | file | Split view options, pane labels, pane index clamping, and split percentage clamping | UI View Model Utility | Pure helper used by Simulation2 page/workbench components. It does not import React, VTK.js, or API helpers. |
-| `components/simulation/visualizationSplitLayout.test.ts` | file | Split view helper tests | Test | Covers pane counts, visual labels, selected pane clamping, and split handle percentage clamping. |
-| `components/pages/simulation2/ResultWorkspace.tsx` | file | Result explorer and direct VTK viewer workspace layout | Presentation / UI | Now also owns the split pane grid and drag handles while keeping VTK scene/cache logic inside `VtkResultViewer`. |
-=======
 | `components/simulation/viewer/visualizationSplitLayout.ts` | file | Split view options, pane labels, pane index clamping, and split percentage clamping | UI View Model Utility | Pure helper used by Simulation2 page/workbench components. It does not import React, VTK.js, or API helpers. |
 | `components/simulation/viewer/visualizationSplitLayout.test.ts` | file | Split view helper tests | Test | Covers pane counts, visual labels, selected pane clamping, and split handle percentage clamping. |
 | `components/pages/simulation/simulation2/ResultWorkspace/ResultWorkspace.tsx` | file | Result explorer and direct VTK viewer workspace layout | Presentation / UI | Now also owns the split pane grid and drag handles while keeping VTK scene/cache logic inside `VtkResultViewer`. |
->>>>>>> Stashed changes
 
 이 파일은 현재 프로젝트 구조를 설명하는 기준 문서다.
 
@@ -96,21 +87,6 @@
 | `lib/api/jobs.ts` | file | simulation job submit, 목록, 상세, 취소, 이벤트, monitor WebSocket URL helper와 job status utility | Client / API Adapter | job id와 simulation id는 helper 내부에서 path segment encoding 한다. 사용자 job list/detail 자동 조회는 `sync=false`, 현재 실행 중 job event polling은 `sync=true`를 명시한다. |
 | `lib/api/results.ts` | file | simulation result 목록/상세/field/file/download/direct VTK timestep helper | Client / API Adapter | result 목록/상세/field 요약에는 명세 외 query를 붙이지 않고, binary download는 `lib/api/http.ts`의 download helper를 사용한다. VTK content는 API 서버 proxy endpoint만 호출한다. |
 | `lib/api/visualizations.ts` | file | visualization 생성/조회/수정/삭제, screenshot download, WebSocket URL helper | Client / API Adapter | 관리자/legacy backend visualization session helper로 유지한다. `/simulation2` 기본 viewer는 호출하지 않는다. |
-<<<<<<< Updated upstream
-| `components/simulation/ResultExplorerPanel.tsx` | file | 선택 result의 상세, 기본 파일, 로그/BASIC excerpt, 시각화 field 후보 선택 UI | Presentation / UI | Field catalog 조회와 field file/download UI를 제공하지 않는다. API URL을 직접 조립하지 않고 `lib/api/results.ts` helper만 사용한다. visualization 생성은 callback으로만 요청한다. |
-| `components/simulation/ResultExplorerPanel.test.tsx` | file | result explorer의 상세 표시, field catalog/file API 미호출, 기본 파일 다운로드 오류 격리 회귀 테스트 | Test | Result Explorer가 field catalog 또는 field file 조회 API를 호출하지 않고, 기본 파일 download 실패가 panel 전체 실패로 번지지 않음을 검증한다. |
-| `components/simulation/VisualizationControlBar.tsx` | file | backend visualization API 기반 field/colormap/timestep/camera/screenshot control UI | Presentation / UI | legacy callback-only control로 남아 있지만 `/simulation2` direct VTK viewer 경로에서는 사용하지 않는다. Lab Server URL을 만들거나 열지 않는다. |
-| `components/simulation/VisualizationControlBar.test.tsx` | file | visualization control UI intent, validation, disabled/error 상태 회귀 테스트 | Test | control bar가 API를 직접 호출하지 않고 callback만 호출하는 presentation 경계를 고정한다. Lab Server iframe/control 회귀 테스트는 제거되었다. |
-| `components/simulation/VtkResultViewer.tsx` | file | API 서버 VTK XML content를 VTK.js 장면으로 렌더링하고 후처리 분석 UI를 표시 | Presentation / UI | field selector, render mode(points/surface/wireframe), viewer background color, debounced timeline, 현재 timestep 물리 시간 표시, ±1/±5 step control, color map/범례, 사용자 팔레트 stop 의미 이름/위치/적용 scalar 값 표시, scalar range mode, x,z Top View/Fit/Lock 2D, coordinate-based point probe/line profile 표시, profile line overlay color/style, histogram, ROI stats, cached phase fraction/mass check, 분석 그래프 축 의미 표시, 도구별 도움말 dialog, CSV/PNG export를 담당한다. Lab Server URL을 직접 호출하지 않는다. |
-| `components/simulation/useVtkTimestepCache.ts` | file | direct VTK timestep metadata polling과 sliding-window content cache | UI State Hook | viewer open 상태에서 metadata를 주기 polling하고 current timestep 기준 ±5 content만 유지한다. 분석 기능은 추가 API 호출 없이 이 훅의 ready cached content 목록만 사용한다. |
-| `components/simulation/vtkAnalysis.ts` | file | VTK point cloud 기반 후처리 계산과 CSV 직렬화 | UI View Model Utility | scalar range 병합, nearest point probe, histogram, ROI 통계, line profile, cached phase fraction, cached mass check, scalar point CSV 생성을 순수 함수로 처리한다. backend나 VTK.js 런타임을 import하지 않는다. |
-| `components/simulation/vtkAnalysis.test.ts` | file | VTK 후처리 계산 helper 회귀 테스트 | Test | 통계, nearest point, histogram/ROI, line profile, cached time-series 계산을 검증한다. |
-| `components/simulation/vtkRectilinearPointCloud.ts` | file | API 서버 timestep content와 PVTR/VTR XML 문자열을 VTK.js PolyData points/surface cells와 분석용 view model로 변환 | UI View Model Utility | content 응답의 `physical_time`을 우선 물리 시간으로 사용하고, 없으면 DOMParser로 API 서버 응답 XML을 해석해 point 좌표, grid index, surface quad cell, bounds, scalar 배열 목록, FieldData/TimeValue 기반 물리 시간 메타데이터를 UI 컴포넌트 밖에서 만든다. |
-| `components/simulation/vtkRectilinearPointCloud.test.ts` | file | VTR parser의 분석용 view model 회귀 테스트 | Test | scalar 배열 목록, bounds, grid index 보존을 검증한다. |
-| `components/simulation/vtkColorMaps.ts` | file | direct VTK color map template, 사용자 팔레트 stop 검증, scalar legend 계산 | UI View Model Utility | VTK.js lookup table 입력과 화면 legend row를 순수 함수로 만들며 사용자 stop label을 legend 의미로 보존한다. API 서버 호출이나 Lab Server 호출을 수행하지 않는다. |
-| `components/simulation/vtkCameraAxes.ts` | file | VTK camera 기준 X/Y/Z 축 overlay vector 계산 | UI View Model Utility | camera position/focal point/view-up만 입력받아 좌측 상단 SVG overlay가 사용할 화면 방향과 depth 값을 만든다. VTK.js runtime과 backend API를 import하지 않는다. |
-| `components/simulation/vtkTimestepInput.ts` | file | direct VTK viewer의 timestep 직접 입력 검증 helper | UI View Model Utility | 0부터 마지막 timestep 사이의 정수 입력만 허용하고, 실제 이동은 `VtkResultViewer`가 기존 timestep commit/cache 경계로 위임한다. |
-=======
 | `components/simulation/results/ResultExplorerPanel.tsx` | file | 선택 result의 상세, 기본 파일, 로그/BASIC excerpt, 시각화 field 후보 선택 UI | Presentation / UI | Field catalog 조회와 field file/download UI를 제공하지 않는다. API URL을 직접 조립하지 않고 `lib/api/results.ts` helper만 사용한다. visualization 생성은 callback으로만 요청한다. |
 | `components/simulation/results/ResultExplorerPanel.test.tsx` | file | result explorer의 상세 표시, field catalog/file API 미호출, 기본 파일 다운로드 오류 격리 회귀 테스트 | Test | Result Explorer가 field catalog 또는 field file 조회 API를 호출하지 않고, 기본 파일 download 실패가 panel 전체 실패로 번지지 않음을 검증한다. |
 | `components/simulation/viewer/VisualizationControlBar.tsx` | file | backend visualization API 기반 field/colormap/timestep/camera/screenshot control UI | Presentation / UI | legacy callback-only control로 남아 있지만 `/simulation2` direct VTK viewer 경로에서는 사용하지 않는다. Lab Server URL을 만들거나 열지 않는다. |
@@ -124,7 +100,6 @@
 | `components/simulation/viewer/vtkColorMaps.ts` | file | direct VTK color map template, 사용자 팔레트 stop 검증, scalar legend 계산 | UI View Model Utility | VTK.js lookup table 입력과 화면 legend row를 순수 함수로 만들며 사용자 stop label을 legend 의미로 보존한다. API 서버 호출이나 Lab Server 호출을 수행하지 않는다. |
 | `components/simulation/viewer/vtkCameraAxes.ts` | file | VTK camera 기준 X/Y/Z 축 overlay vector 계산 | UI View Model Utility | camera position/focal point/view-up만 입력받아 좌측 상단 SVG overlay가 사용할 화면 방향과 depth 값을 만든다. VTK.js runtime과 backend API를 import하지 않는다. |
 | `components/simulation/viewer/vtkTimestepInput.ts` | file | direct VTK viewer의 timestep 직접 입력 검증 helper | UI View Model Utility | 0부터 마지막 timestep 사이의 정수 입력만 허용하고, 실제 이동은 `VtkResultViewer`가 기존 timestep commit/cache 경계로 위임한다. |
->>>>>>> Stashed changes
 | `scripts/check-pfm-api-boundaries.mjs` | file | PFM page의 직접 API 호출과 resource endpoint 문자열 조립 회귀 점검 | Static Boundary Test | `npm run test:boundaries`로 실행하며 `Simulation2Page`와 legacy `PFMSimulationPage`의 API helper 계층 우회를 막는다. |
 | `scripts/check-circular-imports.mjs` | file | source file import graph를 구성해 circular import 회귀 점검 | Static Architecture Test | `npm run test:circular`로 실행하며 로컬 TypeScript AST parser를 사용해 `app`, `components`, `hooks`, `lib`, `api`, `scripts`의 내부 dependency cycle을 검사한다. |
 | `scripts/check-local-route-smoke.mjs` | file | local Next.js route status/body smoke 검증 | Browser Smoke Test | `npm run test:route-smoke`로 실행하며 `.next` build를 전제로 `next start`를 임시 기동하거나 `ROUTE_SMOKE_BASE_URL`의 기존 서버를 대상으로 핵심 route와 Admin NaN-safe URL을 점검한다. |

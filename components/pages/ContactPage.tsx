@@ -10,7 +10,7 @@ import { MapPin, Mail, Phone } from 'lucide-react';
 import emailjs from '@emailjs/browser';
 import { useLanguage } from '@/components/LanguageProvider'; // 1. Import
 import { getRequiredPublicEnv } from '@/lib/env';
-import styles from './ContactPage.module.css';
+import styles from './public/ContactPage/ContactPage.module.css';
 
 const emailJsServiceId = getRequiredPublicEnv(
   'NEXT_PUBLIC_EMAILJS_SERVICE_ID',

@@ -113,17 +113,6 @@
 
 새로 분리된 주요 Simulation2 파일:
 
-<<<<<<< Updated upstream
-- `components/pages/simulation2/ChatPanel.tsx`
-- `components/pages/simulation2/ParameterPanel.tsx`
-- `components/pages/simulation2/GeneratedInputFileCard.tsx`
-- `components/pages/simulation2/ResultWorkspace.tsx`
-- `components/pages/simulation2/workflowTypes.ts`
-- `components/pages/simulation2/workflowHelpers.ts`
-- `components/pages/simulation2/workflowMappers.ts`
-- `components/pages/simulation2/useJobMonitorSession.ts`
-- `components/pages/simulation2/useVisualizationSession.ts`
-=======
 - `components/pages/simulation/simulation2/ChatPanel.tsx`
 - `components/pages/simulation/simulation2/ParameterPanel.tsx`
 - `components/pages/simulation/simulation2/GeneratedInputFileCard.tsx`
@@ -133,7 +122,6 @@
 - `components/pages/simulation/simulation2/workflowMappers.ts`
 - `components/pages/simulation/simulation2/useJobMonitorSession.ts`
 - `components/pages/simulation/simulation2/useVisualizationSession.ts`
->>>>>>> Stashed changes
 
 새로 분리된 simulation UI/API intent 파일:
 

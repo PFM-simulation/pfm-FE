@@ -43,15 +43,15 @@ import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
-import styles from './VtkResultViewer.module.css';
+import styles from './viewer/VtkResultViewer/VtkResultViewer.module.css';
 
 import {
   useVtkTimestepCache,
   VTK_TIMESTEP_CACHE_RADIUS,
-} from '../useVtkTimestepCache';
+} from './useVtkTimestepCache';
 import {
   useVtkSupplementalFieldCache,
-} from '../useVtkSupplementalFieldCache';
+} from './useVtkSupplementalFieldCache';
 import {
   buildCsv,
   buildPointProbeResult,
@@ -78,7 +78,7 @@ import {
   type VtkPointProbeResult,
   type VtkRoiRange,
   type VtkSummaryStatistics,
-} from '../vtkAnalysis';
+} from './vtkAnalysis';
 import {
   CUSTOM_VTK_COLOR_MAP_ID,
   DEFAULT_CUSTOM_COLOR_STOPS,
@@ -90,26 +90,26 @@ import {
   getColorMapTemplate,
   type VtkColorMapDefinition,
   type VtkColorStopInput,
-} from '../vtkColorMaps';
+} from './vtkColorMaps';
 import {
   buildRectilinearPointCloud,
   type VtkPhysicalTimeMetadata,
   type VtkRectilinearPointCloud,
-} from '../vtkRectilinearPointCloud';
+} from './vtkRectilinearPointCloud';
 import {
   buildCustomFieldPointCloud,
   isCustomFieldSelection,
   parseCustomFieldSelection,
-} from '../vtkCustomField';
+} from './vtkCustomField';
 import {
   buildCameraAxisOverlayVectors,
   type VtkCameraAxisOverlayVector,
-} from '../vtkCameraAxes';
+} from './vtkCameraAxes';
 import {
   getDirectTimestepInputHint,
   getDirectTimestepMax,
   parseDirectTimestepInput,
-} from '../vtkTimestepInput';
+} from './vtkTimestepInput';
 
 const TIMESTEP_COMMIT_DEBOUNCE_MS = 450;
 const DEFAULT_VIEWER_BACKGROUND_COLOR = '#060709';

@@ -2,12 +2,8 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { ChevronLeft, ChevronRight, Pause, Play, ExternalLink } from 'lucide-react';
-<<<<<<<< Updated upstream:components/ResearchHighlightsSlider.tsx
-import { useLanguage } from './LanguageProvider';
-========
-import { useLanguage } from '@/components/providers/LanguageProvider';
+import { useLanguage } from '@/components/LanguageProvider';
 import { useApplyCssVariables } from '@/hooks/useCssVariables';
->>>>>>>> Stashed changes:components/public-site/ResearchHighlightsSlider/ResearchHighlightsSlider.tsx
 import { motion, AnimatePresence } from 'framer-motion';
 import styles from './ResearchHighlightsSlider.module.css';
 

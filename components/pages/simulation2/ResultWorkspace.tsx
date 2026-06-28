@@ -16,7 +16,7 @@ import {
 import type { ResultSummary } from '@/lib/api/results';
 import { useApplyCssVariables } from '@/hooks/useCssVariables';
 import { cn } from '@/lib/utils';
-import styles from './ResultWorkspace.module.css';
+import styles from '../simulation/simulation2/ResultWorkspace/ResultWorkspace.module.css';
 
 const SPLIT_HANDLE_SIZE_PX = 10;
 
