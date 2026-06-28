@@ -1,0 +1,2027 @@
+'use client';
+
+import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import { useRouter } from 'next/navigation';
+import { Loader2, Play, RefreshCw } from 'lucide-react';
+import { BugReportButton } from '@/components/simulation/workbench/BugReportButton';
+import { JobResultListCard } from '@/components/simulation/results/JobResultListCard';
+import {
+  getPfmChatDraftKey,
+  usePfmDraftStore,
+} from '@/components/simulation/sessions/usePfmDraftStore';
+import { Button } from '@/components/ui/button';
+import { ChatContextPanel } from '@/components/simulation/workbench/ChatContextPanel';
+import { ChatWorkbenchView } from '@/components/simulation/workbench/ChatWorkbenchView';
+import { ContextPanel } from '@/components/simulation/workbench/ContextPanel';
+import { PfmWorkbenchLayout } from '@/components/simulation/workbench/PfmWorkbenchLayout';
+import { ResultContextPanel } from '@/components/simulation/workbench/ResultContextPanel';
+import { ResultExplorerWorkbenchView } from '@/components/simulation/workbench/ResultExplorerWorkbenchView';
+import { SimulationTreeSidebar } from '@/components/simulation/workbench/SimulationTreeSidebar';
+import { VisualizationContextPanel } from '@/components/simulation/workbench/VisualizationContextPanel';
+import { VisualizationWorkbenchView } from '@/components/simulation/workbench/VisualizationWorkbenchView';
+import { WorkbenchTabs } from '@/components/simulation/workbench/WorkbenchTabs';
+import type { WorkbenchTab } from '@/components/simulation/workbench/types';
+import {
+  clampVisualizationPaneIndex,
+  getVisualizationPaneLabels,
+  type VisualizationSplitMode,
+} from '@/components/simulation/viewer/visualizationSplitLayout';
+import {
+  createChatSession,
+  getChatSession,
+  getChatSessionMessages,
+  sendChatSessionMessage,
+  type ChatSessionSummary,
+} from '@/lib/api/chatSessions';
+import {
+  createSimulation,
+  getSimulation,
+  getSimulationInputPreview,
+  updateSimulation,
+  type SimulationSummary,
+} from '@/lib/api/simulations';
+import {
+  cancelJob,
+  isActiveJobStatus,
+  isCancellableJobStatus,
+  listSimulationJobs,
+  submitSimulationJob,
+  type JobStatus,
+} from '@/lib/api/jobs';
+import {
+  getResult,
+  listSimulationResults,
+  type ResultDetail,
+  type ResultSummary,
+} from '@/lib/api/results';
+import { ApiError } from '@/lib/apiClient';
+import {
+  getInvalidFields,
+  normalizeApiError,
+} from '@/lib/api/errors';
+import { useToast } from '@/hooks/use-toast';
+import type {
+  BackendAction,
+  ChatMessage,
+  EditableSimulationParameters,
+  ManualParameterValue,
+  WorkflowParameters,
+  WorkflowState,
+} from './simulation2/workflowTypes';
+import {
+  mapSimulationStageToWorkflowStage,
+} from './simulation2/workflowMappers';
+import { ChatPanel } from './simulation2/ChatPanel';
+import { GeneratedInputFileCard } from './simulation2/GeneratedInputFileCard';
+import { ParameterPanel } from './simulation2/ParameterPanel';
+import { buildUpdateSimulationBody } from './simulation2/simulationParameterMappers';
+import { ResultWorkspace } from './simulation2/ResultWorkspace';
+import { useJobMonitorSession } from './simulation2/useJobMonitorSession';
+import {
+  computeExpectedProcessCount,
+  extractWarnings,
+  formatAssistantContent,
+  formatMissingFieldReviewMessage,
+  getVisibleMissingFields,
+  hasLlmValidationField,
+  normalizeComposition,
+  toWorkflowErrorDetails,
+} from './simulation2/workflowHelpers';
+
+// ---------- Types matching new specification ----------
+
+const EXTRA_PARAMETER_DEFAULTS = {
+  phases: ['LIQUID', 'ALPHA'],
+  matrixPhase: 'LIQUID',
+  nucleationUndercooling: 5.0,
+  gridSpacing: 3e-8,
+  mpiPartition: [1, 1, 1],
+  interfaceWidth: 3.0,
+  nucleationCheckInterval: 100,
+  criticalDrivingForce: 6.5e6,
+  tempMin: 300,
+  tempMax: 933,
+  thermoCalcInterval: 100,
+  outputInterval: 1000,
+} satisfies Record<string, ManualParameterValue>;
+
+function cloneManualParameterValue(value: ManualParameterValue): ManualParameterValue {
+  return Array.isArray(value) ? value.slice() as ManualParameterValue : value;
+}
+
+function formatElementSymbol(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return '';
+  return `${trimmed.charAt(0).toUpperCase()}${trimmed.slice(1).toLowerCase()}`;
+}
+
+function normalizeAlloySystem(value: string | null | undefined): string | null {
+  if (value == null) return null;
+  return value.replace(/\b[A-Za-z]{1,2}\b/g, match => formatElementSymbol(match));
+}
+
+function isManualParameterValue(value: unknown): value is ManualParameterValue {
+  return (
+    typeof value === 'string'
+    || typeof value === 'number'
+    || (Array.isArray(value) && value.every(item => typeof item === 'string' || typeof item === 'number'))
+  );
+}
+
+function cloneEditableParams(params: EditableSimulationParameters): EditableSimulationParameters {
+  const composition = normalizeComposition(params.composition) || { solvent: '', solutes: {} };
+
+  return {
+    ...params,
+    alloySystem: normalizeAlloySystem(params.alloySystem) || '',
+    composition: {
+      solvent: composition.solvent,
+      solutes: { ...composition.solutes },
+    },
+    gridSize: [...params.gridSize] as [number, number, number],
+    extraParameters: Object.fromEntries(
+      Object.entries(params.extraParameters).map(([key, value]) => [
+        key,
+        cloneManualParameterValue(value),
+      ]),
+    ),
+  };
+}
+
+function getExtraParameterDefault(key: string): ManualParameterValue | undefined {
+  if (!Object.prototype.hasOwnProperty.call(EXTRA_PARAMETER_DEFAULTS, key)) {
+    return undefined;
+  }
+
+  return EXTRA_PARAMETER_DEFAULTS[key as keyof typeof EXTRA_PARAMETER_DEFAULTS];
+}
+
+function parseManualParameterValue(key: string, value: string): ManualParameterValue {
+  if (key === 'phases') {
+    if (!value.trim()) return [];
+    return value.split(',').map(item => item.trim().toUpperCase()).filter(Boolean);
+  }
+  if (key === 'mpiPartition') {
+    if (!value.trim()) return [];
+    return value
+      .split(',')
+      .map(item => parseInt(item.trim(), 10))
+      .filter(Number.isFinite);
+  }
+  const defaultValue = getExtraParameterDefault(key);
+  if (typeof defaultValue === 'number') {
+    const parsed = Number(value);
+    return value.trim() !== '' && Number.isFinite(parsed) ? parsed : NaN;
+  }
+  return value;
+}
+
+function toEditableGridSize(value: WorkflowParameters['gridSize']): [number, number, number] {
+  if (!Array.isArray(value) || value.length !== 3) return [500, 1, 500];
+
+  const parsed = value.map(item => Number(item));
+  if (parsed.some(item => !Number.isFinite(item))) return [500, 1, 500];
+
+  return parsed as [number, number, number];
+}
+
+function toEditableNumber(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+}
+
+function toEditableString(value: unknown, fallback: string): string {
+  return typeof value === 'string' && value ? value : fallback;
+}
+
+// ---------- Status labels ----------
+
+const STATUS_LABELS: Record<string, string> = {
+  idle: '대기 중',
+  chatting: 'AI가 요청을 분석 중...',
+  draft: '시뮬레이션 파라미터 설정 중',
+  submitting: '실행 작업 제출 중...',
+  queued: '시뮬레이션 대기 중...',
+  running: '시뮬레이션 실행 중...',
+  completed: '시뮬레이션 완료',
+  visualizing: '시각화 세션 생성 중...',
+  ready: '시각화 준비 완료!',
+  failed: '오류 발생',
+  cancelled: '취소됨',
+};
+
+// ---------- API helpers ----------
+
+function sanitizeSimulationTitle(title: string): string {
+  const sanitized = title
+    .normalize('NFKC')
+    .replace(/[^\p{L}\p{N}\s._-]/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return sanitized || 'PFM simulation';
+}
+
+// ---------- Helpers ----------
+
+const INITIAL_WORKFLOW: WorkflowState = {
+  chatSessionId: null,
+  simulationId: null,
+  simulationTitle: null,
+  simulationStatus: null,
+  jobId: null,
+  jobStatus: null,
+  resultId: null,
+  visualizableResultId: null,
+  visualizationAvailability: 'unavailable',
+  visualizationId: null,
+  visualizationStatus: null,
+  stage: 'idle',
+  progress: 0,
+  currentStep: '',
+  error: null,
+  errorDetails: null,
+  events: [],
+  fieldsAvailable: [],
+  totalTimesteps: 0,
+  currentTimestep: 0,
+  inputFileContent: null,
+  simulationType: null,
+  alloySystem: null,
+  composition: null,
+  parameters: {},
+  isExecutable: false,
+  missingFields: [],
+  warnings: [],
+};
+
+function pickActiveJob<T extends { jobId: string; status: JobStatus; submittedAt: string }>(
+  jobs: T[],
+): T | undefined {
+  const running = jobs.find(j => j.status === 'running');
+  if (running) return running;
+  const pending = jobs.find(j => j.status === 'submitted' || j.status === 'pending');
+  if (pending) return pending;
+  return [...jobs].sort((a, b) =>
+    new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime()
+  )[0];
+}
+
+function pickLatestCompletedResult(results: ResultSummary[]): ResultSummary | null {
+  const completed = results.filter(result => result.status === 'completed');
+  if (completed.length === 0) return null;
+
+  return [...completed].sort((a, b) =>
+    new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+  )[0];
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+function getResultFieldCandidates(result: ResultDetail): string[] {
+  const candidates: string[] = [];
+  const fields = result.summary?.fields;
+  if (Array.isArray(fields)) {
+    candidates.push(...fields.filter(isNonEmptyString));
+  }
+
+  const fieldSummaries = result.summary?.fieldSummaries;
+  if (Array.isArray(fieldSummaries)) {
+    candidates.push(
+      ...fieldSummaries
+        .map(field => field.fieldName)
+        .filter(isNonEmptyString),
+    );
+  }
+
+  return Array.from(new Set(candidates.map(field => field.trim()).filter(Boolean)));
+}
+
+function pickDefaultVisualizationField(fields: string[], preferredField?: string | null): string | null {
+  if (preferredField && fields.includes(preferredField)) return preferredField;
+  return fields.find(field => field === 'phase') ?? fields[0] ?? null;
+}
+
+function getStopJobButtonTitle(status: JobStatus | null) {
+  if (status === 'submitted') return '제출된 작업 취소';
+  if (status === 'pending') return '대기 중 작업 취소';
+  if (status === 'running') return '시뮬레이션 중단';
+  return '취소할 수 없는 작업입니다';
+}
+
+function getStopJobButtonLabel(status: JobStatus | null) {
+  return status === 'running' ? '시뮬레이션 중단' : '작업 취소';
+}
+
+// ---------- Component ----------
+
+interface Simulation2PageProps {
+  initialSessionId?: string | null;
+  nickname?: string | null;
+}
+
+export function Simulation2Page({ initialSessionId = null, nickname = null }: Simulation2PageProps = {}) {
+  const router = useRouter();
+  const { toast } = useToast();
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [sessionListRefreshKey, setSessionListRefreshKey] = useState(0);
+  // 시뮬레이션 리스트는 새 시뮬 생성 / 잡 제출 / 종료 등에서 갱신.
+  const [simulationListRefreshKey, setSimulationListRefreshKey] = useState(0);
+  // 잡/결과 리스트는 잡 폴링 진행 중 주기적으로 갱신.
+  const [jobResultRefreshKey, setJobResultRefreshKey] = useState(0);
+  const [workflow, setWorkflow] = useState<WorkflowState>(INITIAL_WORKFLOW);
+  const chatDraftKey = getPfmChatDraftKey(workflow.chatSessionId);
+  const input = usePfmDraftStore(state => state.chatInputs[chatDraftKey]?.value ?? '');
+  const setChatInputDraft = usePfmDraftStore(state => state.setChatInput);
+  const clearChatInputDraft = usePfmDraftStore(state => state.clearChatInput);
+  const setParameterDraft = usePfmDraftStore(state => state.setParameterDraft);
+  const getParameterDraft = usePfmDraftStore(state => state.getParameterDraft);
+  const clearParameterDraft = usePfmDraftStore(state => state.clearParameterDraft);
+  const recentSimulationFile = usePfmDraftStore(state => state.recentSimulationFile);
+  const setRecentSimulationFile = usePfmDraftStore(state => state.setRecentSimulationFile);
+  const clearRecentSimulationFile = usePfmDraftStore(state => state.clearRecentSimulationFile);
+  const cleanupExpiredDrafts = usePfmDraftStore(state => state.cleanupExpiredDrafts);
+  const [isLoading, setIsLoading] = useState(false);
+  const [isAwaitingAssistantResponse, setIsAwaitingAssistantResponse] = useState(false);
+  const [pendingAction, setPendingAction] = useState<BackendAction | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const lastAssistantNoteRef = useRef<string | null>(null);
+  const reportedReadyRef = useRef<string | null>(null);
+  const availabilityCheckSeqRef = useRef(0);
+  const pendingActionRef = useRef<BackendAction | null>(null);
+  // restore useEffect 가 startJobMonitoring 을 호출하기 위한 ref.
+  // 함수 자체는 후술이라 초기값은 임시 noop, 후속 useEffect 가 실제 함수로 mirror.
+  const startJobMonitoringRef = useRef<((jobId: string, simulationId: string) => void) | null>(null);
+  // 결과 리스트에서 직접 VTK 뷰어를 열기 위한 핸들러 mirror.
+  const openDirectVisualizationRef = useRef<((resultId: string, preferredField?: string | null) => Promise<void>) | null>(null);
+  const [editableParams, setEditableParams] = useState<EditableSimulationParameters | null>(null);
+  const [isEditing, setIsEditing] = useState(false);
+  const [isGeneratedParametersCardOpen, setIsGeneratedParametersCardOpen] = useState(false);
+  const [manualParameterInputs, setManualParameterInputs] = useState<Record<string, string>>({});
+  const [workbenchTab, setWorkbenchTab] = useState<WorkbenchTab>('chat');
+  const [visualizationToolsPortalElement, setVisualizationToolsPortalElement] = useState<HTMLDivElement | null>(null);
+  const [visualizationSplitMode, setVisualizationSplitMode] = useState<VisualizationSplitMode>('single');
+  const [selectedVisualizationPane, setSelectedVisualizationPane] = useState(0);
+  const [visualizationPaneFields, setVisualizationPaneFields] = useState<Array<string | null>>([
+    null,
+    null,
+    null,
+    null,
+  ]);
+  const [currentChatSession, setCurrentChatSession] = useState<ChatSessionSummary | null>(null);
+  const [selectedResultSummary, setSelectedResultSummary] = useState<ResultSummary | null>(null);
+  const [selectedResultField, setSelectedResultField] = useState<string | null>(null);
+
+  const setInput = useCallback((value: string) => {
+    setChatInputDraft(workflow.chatSessionId, value);
+  }, [setChatInputDraft, workflow.chatSessionId]);
+  const isBackendActionPending = pendingAction !== null;
+  const workflowErrorCategory = useMemo(
+    () => workflow.errorDetails ? normalizeApiError(workflow.errorDetails).category : null,
+    [workflow.errorDetails],
+  );
+  const workflowInvalidFields = useMemo(
+    () => new Set(workflow.errorDetails ? getInvalidFields(workflow.errorDetails) : []),
+    [workflow.errorDetails],
+  );
+
+  const isInvalidParameterField = useCallback(
+    (field: string) => (
+      workflowInvalidFields.has(field)
+      || workflowInvalidFields.has(`parameters.${field}`)
+      || workflowInvalidFields.has(`simulation.${field}`)
+    ),
+    [workflowInvalidFields],
+  );
+
+  const getParameterInputClass = useCallback(
+    (field: string, baseClass = 'h-7 text-xs') => (
+      isInvalidParameterField(field)
+        ? `${baseClass} border-destructive focus-visible:ring-destructive`
+        : baseClass
+    ),
+    [isInvalidParameterField],
+  );
+
+  const beginBackendAction = useCallback((action: BackendAction) => {
+    if (pendingActionRef.current) return false;
+    pendingActionRef.current = action;
+    setPendingAction(action);
+    return true;
+  }, []);
+
+  const endBackendAction = useCallback(() => {
+    pendingActionRef.current = null;
+    setPendingAction(null);
+  }, []);
+
+  const resetVisualizationViewState = useCallback(() => {
+    setSelectedResultField(null);
+    setVisualizationSplitMode('single');
+    setSelectedVisualizationPane(0);
+    setVisualizationPaneFields([null, null, null, null]);
+  }, []);
+
+  const examplePrompts = [
+    "Al-Si 7% 합금의 등축정 응고 시뮬레이션",
+    "Al-Mg 5% 고용체 응고 시뮬레이션",
+    "Al-Cu 4% 석출 경화 합금 시뮬레이션",
+    "Fe-Nd-B 자석 합금 시뮬레이션",
+  ];
+  const displayNickname = useMemo(() => nickname?.trim() || '연구원', [nickname]);
+
+  const displayMissingFields = useMemo(() => getVisibleMissingFields(workflow.missingFields), [workflow.missingFields]);
+  const needsLlmValidationReview = useMemo(() => hasLlmValidationField(workflow.missingFields), [workflow.missingFields]);
+
+  const checkVisualizationAvailability = useCallback(
+    async (
+      simulationId: string,
+      opts: { markChecking?: boolean } = {},
+    ): Promise<string | null> => {
+      const { markChecking = true } = opts;
+      const requestSeq = ++availabilityCheckSeqRef.current;
+
+      if (markChecking) {
+        setWorkflow(prev => (!prev.simulationId || prev.simulationId === simulationId)
+          ? {
+              ...prev,
+              simulationId: prev.simulationId ?? simulationId,
+              visualizableResultId: null,
+              visualizationAvailability: 'checking',
+            }
+          : prev);
+      }
+
+      try {
+        const { items } = await listSimulationResults(simulationId);
+        const latestCompletedResult = pickLatestCompletedResult(items || []);
+
+        setWorkflow(prev => requestSeq === availabilityCheckSeqRef.current
+          && (!prev.simulationId || prev.simulationId === simulationId)
+          ? {
+              ...prev,
+              simulationId: prev.simulationId ?? simulationId,
+              resultId: latestCompletedResult?.resultId ?? prev.resultId,
+              visualizableResultId: latestCompletedResult?.resultId ?? null,
+              visualizationAvailability: latestCompletedResult ? 'available' : 'unavailable',
+            }
+          : prev);
+
+        return latestCompletedResult?.resultId ?? null;
+      } catch (err) {
+        console.warn('[PFM] visualization availability check failed:', err);
+        setWorkflow(prev => requestSeq === availabilityCheckSeqRef.current
+          && (!prev.simulationId || prev.simulationId === simulationId)
+          ? {
+              ...prev,
+              simulationId: prev.simulationId ?? simulationId,
+              visualizableResultId: null,
+              visualizationAvailability: 'error',
+            }
+          : prev);
+        return null;
+      }
+    },
+    [],
+  );
+
+  const {
+    startJobMonitoring,
+    stopJobPollingFallback,
+    closeJobMonitorWS,
+    cleanupJobMonitorSession,
+    invalidateJobMonitorToken,
+  } = useJobMonitorSession({
+    jobStatus: workflow.jobStatus,
+    statusLabels: STATUS_LABELS,
+    setWorkflow,
+    setIsLoading,
+    checkVisualizationAvailability,
+  });
+
+  useEffect(() => {
+    cleanupExpiredDrafts();
+  }, [cleanupExpiredDrafts]);
+
+  // ---------- Restore session from URL ----------
+  useEffect(() => {
+    if (!initialSessionId) return;
+    if (workflow.chatSessionId === initialSessionId) return;
+
+    let cancelled = false;
+    const restore = async () => {
+      setIsLoading(true);
+      setError(null);
+      try {
+        // 1) Session meta + messages
+        const [session, { items }] = await Promise.all([
+          getChatSession(initialSessionId),
+          getChatSessionMessages(initialSessionId),
+        ]);
+        if (cancelled) return;
+
+        const restoredMessages: ChatMessage[] = items.map((m) => ({
+          id: m.messageId,
+          role: m.role,
+          content: m.content,
+          timestamp: new Date(m.createdAt),
+        }));
+        setCurrentChatSession(session);
+        setMessages(restoredMessages);
+        lastAssistantNoteRef.current = null;
+        reportedReadyRef.current = null;
+
+        // 2) No linked simulation → idle workflow
+        if (!session.linkedSimulationId) {
+          setWorkflow(prev => ({
+            ...prev,
+            chatSessionId: session.sessionId,
+            simulationId: null,
+            stage: 'idle',
+            currentStep: STATUS_LABELS.idle,
+          }));
+          return;
+        }
+
+        // 3) Fetch simulation detail
+        const sim = await getSimulation(session.linkedSimulationId);
+        if (cancelled) return;
+
+        // 4) Apply simulation fields to workflow
+        const restoredStage = mapSimulationStageToWorkflowStage(sim.status);
+        setSelectedResultSummary(null);
+        setSelectedResultField(null);
+        resetVisualizationViewState();
+        setWorkflow(prev => ({
+          ...prev,
+          chatSessionId: session.sessionId,
+          simulationId: sim.simulationId,
+          simulationTitle: sim.title,
+          simulationStatus: sim.status,
+          resultId: null,
+          visualizableResultId: null,
+          visualizationAvailability: 'checking',
+          visualizationId: null,
+          visualizationStatus: null,
+          simulationType: sim.simulationType,
+          alloySystem: normalizeAlloySystem(sim.alloySystem),
+          composition: normalizeComposition(sim.composition, sim.alloySystem),
+          parameters: (sim.parameters as Record<string, unknown>) || {},
+          isExecutable: sim.isExecutable,
+          missingFields: sim.missingFields || [],
+          inputFileContent: null, // input-preview useEffect 가 다시 가져옴
+          stage: restoredStage,
+          currentStep: STATUS_LABELS[restoredStage] || '',
+          error: null,
+          events: [],
+        }));
+        void checkVisualizationAvailability(sim.simulationId);
+
+        // 5) Status-based actions
+        // 'running' 시뮬은 잡 polling 만 재개해 진행 상태/이벤트를 따라간다.
+        // 시각화는 사용자가 [시각화 열기] 를 명시적으로 누를 때만 생성.
+        if (sim.status === 'running') {
+          try {
+            const { items: jobs } = await listSimulationJobs(sim.simulationId, { sync: false });
+            if (cancelled) return;
+            const activeJob = pickActiveJob(jobs);
+            if (activeJob) {
+              setWorkflow(prev => ({
+                ...prev,
+                jobId: activeJob.jobId,
+                jobStatus: activeJob.status,
+              }));
+              // 잡 상태 모니터링만 재개. 자동 viz 생성 없음.
+              startJobMonitoringRef.current?.(activeJob.jobId, sim.simulationId);
+            }
+          } catch (jobErr) {
+            console.warn('[restore] failed to resume running simulation', jobErr);
+          }
+        } else if (sim.status === 'queued') {
+          // 활성 잡 ID 만 채워 둔다 (사이드바 잡 리스트와 중단 버튼 노출 조건에 필요).
+          // 아직 실행 시작 전이므로 viz 는 없고 polling 도 시작하지 않음.
+          try {
+            const { items: jobs } = await listSimulationJobs(sim.simulationId, { sync: false });
+            if (cancelled) return;
+            const activeJob = pickActiveJob(jobs);
+            if (activeJob) {
+              setWorkflow(prev => ({
+                ...prev,
+                jobId: activeJob.jobId,
+                jobStatus: activeJob.status,
+              }));
+              if (isActiveJobStatus(activeJob.status)) {
+                startJobMonitoringRef.current?.(activeJob.jobId, sim.simulationId);
+              }
+            }
+          } catch (jobErr) {
+            console.warn('[restore] failed to fetch jobs', jobErr);
+          }
+        } else if (sim.status === 'failed') {
+          setWorkflow(prev => ({
+            ...prev,
+            stage: 'failed',
+            error: '이전 시뮬레이션이 실패했습니다.',
+            currentStep: STATUS_LABELS.failed,
+          }));
+        }
+        // 'draft' / 'ready' / 'completed' → no further action; user edits or submits
+      } catch (err: unknown) {
+        if (cancelled) return;
+        const msg =
+          err instanceof Error ? err.message : '세션을 복원하지 못했습니다.';
+        setError(msg);
+        setWorkflow(prev => ({
+          ...prev,
+          stage: 'failed',
+          error: msg,
+          currentStep: STATUS_LABELS.failed,
+        }));
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    };
+
+    restore();
+    return () => { cancelled = true; };
+    // workflow.chatSessionId 변경 (resetSessionState 등) 으로 effect 재발사하지 않는다.
+    // 그 경로에서 restore 가 두 번 시작되어 cancelled-gate 와 race 를 만들어 isLoading 이 true 로 잠김.
+    // initialSessionId (URL) 변경에만 반응하면 충분.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialSessionId]);
+
+  // ---------- Session cleanup / reset (Phase 5) ----------
+  // Direct VTK visualization reads API server result content only; there is no viewer session cleanup call.
+  const cleanupActiveResources = useCallback(() => {
+    cleanupJobMonitorSession();
+    lastAssistantNoteRef.current = null;
+    reportedReadyRef.current = null;
+  }, [cleanupJobMonitorSession]);
+
+  // 세션 전환 시 6개 setter + cleanup 을 한 곳으로 묶어 누수/중복 방지.
+  const resetSessionState = useCallback(() => {
+    cleanupActiveResources();
+    setMessages([]);
+    setCurrentChatSession(null);
+    setWorkflow(INITIAL_WORKFLOW);
+    setError(null);
+    setIsLoading(false);
+    setIsAwaitingAssistantResponse(false);
+    setSelectedResultSummary(null);
+    setSelectedResultField(null);
+    resetVisualizationViewState();
+    pendingActionRef.current = null;
+    setPendingAction(null);
+    setIsEditing(false);
+    setEditableParams(null);
+  }, [cleanupActiveResources, resetVisualizationViewState]);
+
+  // ---------- Session selection ----------
+  const handleSelectSession = useCallback((sid: string) => {
+    if (sid === workflow.chatSessionId) return;
+    resetSessionState();
+    router.replace(`/simulation2?session=${sid}`);
+  }, [router, workflow.chatSessionId, resetSessionState]);
+
+  const handleNewSession = useCallback(() => {
+    // 항상 resetSessionState 호출. 기존엔 chatSessionId+messages 가 비어있으면 skip 했는데,
+    // restore 가 진행 중이라 둘 다 비어있는 경우 setIsLoading(false) 가 호출되지 않아
+    // 채팅 입력이 비활성화로 잠기는 race 가 있었다.
+    // resetSessionState 자체는 idempotent 라 추가 호출이 부작용 없음.
+    resetSessionState();
+    clearChatInputDraft(null);
+    router.replace('/simulation2');
+  }, [clearChatInputDraft, router, resetSessionState]);
+
+  const handleDeletedSession = useCallback((session: ChatSessionSummary) => {
+    if (session.sessionId !== workflow.chatSessionId) return;
+
+    cleanupActiveResources();
+    setCurrentChatSession(null);
+    setWorkflow(INITIAL_WORKFLOW);
+    setError(null);
+    setIsLoading(false);
+    setIsAwaitingAssistantResponse(false);
+    setSelectedResultSummary(null);
+    setSelectedResultField(null);
+    resetVisualizationViewState();
+    pendingActionRef.current = null;
+    setPendingAction(null);
+    setIsEditing(false);
+    setEditableParams(null);
+    clearChatInputDraft(session.sessionId);
+    clearParameterDraft(session.linkedSimulationId ?? workflow.simulationId);
+    clearRecentSimulationFile(session.linkedSimulationId ?? workflow.simulationId);
+    router.replace('/simulation2');
+  }, [
+    cleanupActiveResources,
+    clearChatInputDraft,
+    clearParameterDraft,
+    clearRecentSimulationFile,
+    resetVisualizationViewState,
+    router,
+    workflow.chatSessionId,
+    workflow.simulationId,
+  ]);
+
+  const handleRenamedSession = useCallback((
+    previous: ChatSessionSummary,
+    updated: ChatSessionSummary,
+  ) => {
+    setSimulationListRefreshKey(k => k + 1);
+    setSessionListRefreshKey(k => k + 1);
+
+    if (updated.sessionId !== workflow.chatSessionId) return;
+
+    setCurrentChatSession(updated);
+    setWorkflow(prev => ({
+      ...prev,
+      simulationTitle:
+        prev.simulationId
+          && (
+            updated.linkedSimulationId
+              ? prev.simulationId === updated.linkedSimulationId
+              : previous.sessionId === prev.chatSessionId
+          )
+          ? updated.title
+          : prev.simulationTitle,
+    }));
+  }, [workflow.chatSessionId]);
+
+  // ---------- Simulation selection from list ----------
+  // SimulationSummary 에는 chatSessionId 가 없으니 detail 을 받아 chatSessionId 로 라우팅한다.
+  // 채팅 세션과 연결되지 않은 수동 시뮬레이션은 현재 페이지가 session URL 만 받으므로 안내만 보여준다.
+  const handleSelectSimulation = useCallback(async (sim: SimulationSummary) => {
+    try {
+      const detail = await getSimulation(sim.simulationId);
+      if (detail.chatSessionId) {
+        if (detail.chatSessionId === workflow.chatSessionId) return;
+        resetSessionState();
+        router.replace(`/simulation2?session=${detail.chatSessionId}`);
+      } else {
+        setError('이 시뮬레이션은 채팅 세션과 연결되어 있지 않아 직접 열 수 없습니다.');
+      }
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.message : '시뮬레이션을 불러오지 못했습니다.';
+      setError(msg);
+    }
+  }, [router, workflow.chatSessionId, resetSessionState]);
+
+  // ---------- Cancel job from list ----------
+  // 잡 취소 요청 후 리스트 갱신.
+  // 활성 워크플로우 잡이라도 폴링 루프가 다음 틱에 cancelled 상태를 감지해 폴링/WS 자체 정리한다.
+  const cancelJobById = useCallback(async (jobId: string) => {
+    if (!beginBackendAction('cancel-job')) return;
+    try {
+      await cancelJob(jobId);
+      if (jobId === workflow.jobId && isCancellableJobStatus(workflow.jobStatus)) {
+        stopJobPollingFallback();
+        closeJobMonitorWS();
+        invalidateJobMonitorToken();
+        setWorkflow(prev => ({
+          ...prev,
+          stage: 'cancelled',
+          jobStatus: 'cancelled',
+          currentStep: '사용자에 의해 취소됨',
+          error: null,
+          errorDetails: null,
+        }));
+        setIsLoading(false);
+        if (workflow.simulationId) {
+          void checkVisualizationAvailability(workflow.simulationId, { markChecking: false });
+        }
+      }
+    } catch (err) {
+      console.error('[PFM] cancel job failed:', err);
+      const normalized = normalizeApiError(err);
+      const errorTag = ` (${normalized.code}${normalized.status ? ` · HTTP ${normalized.status}` : ''})`;
+      setWorkflow(prev => ({
+        ...prev,
+        error: normalized.userMessage,
+        errorDetails: toWorkflowErrorDetails(err),
+        currentStep: prev.currentStep || normalized.userTitle,
+      }));
+      toast({
+        title: '잡 취소 실패',
+        description: `백엔드에 취소 요청이 도달하지 못했거나 처리되지 않았습니다${errorTag}. 잠시 후 다시 시도해주세요.`,
+        variant: 'destructive',
+      });
+    } finally {
+      setJobResultRefreshKey(k => k + 1);
+      setSimulationListRefreshKey(k => k + 1);
+      endBackendAction();
+    }
+  }, [
+    beginBackendAction,
+    checkVisualizationAvailability,
+    closeJobMonitorWS,
+    endBackendAction,
+    invalidateJobMonitorToken,
+    stopJobPollingFallback,
+    toast,
+    workflow.jobId,
+    workflow.jobStatus,
+    workflow.simulationId,
+  ]);
+
+  const handleSelectResult = useCallback((result: ResultSummary) => {
+    setSelectedResultSummary(result);
+    setSelectedResultField(null);
+    setWorkbenchTab('resultExplorer');
+  }, []);
+
+  // ---------- Open visualization for a completed result ----------
+  // Result 탭에서 사용자가 시각화 액션을 눌렀을 때 API 서버의 result content를
+  // VTK.js 뷰어가 직접 읽을 수 있도록 로컬 viewer state만 연다.
+  const openResultVisualization = useCallback(async (result: ResultSummary, preferredFieldOverride?: string | null) => {
+    if (result.status !== 'completed') return;
+    if (!beginBackendAction('open-viz')) return;
+
+    try {
+      setSelectedResultSummary(result);
+      setWorkflow(prev => ({
+        ...prev,
+        resultId: result.resultId,
+        visualizableResultId: result.resultId,
+        visualizationAvailability: 'available',
+        error: null,
+        errorDetails: null,
+      }));
+      const preferredField = preferredFieldOverride ?? (
+        selectedResultSummary?.resultId === result.resultId
+          ? selectedResultField
+          : null
+      );
+      await openDirectVisualizationRef.current?.(result.resultId, preferredField);
+      setWorkbenchTab('visualization');
+    } finally {
+      endBackendAction();
+    }
+  }, [
+    beginBackendAction,
+    endBackendAction,
+    selectedResultField,
+    selectedResultSummary?.resultId,
+  ]);
+
+  const handleOpenResultVisualization = useCallback((result: ResultSummary, preferredField?: string | null) => {
+    void openResultVisualization(result, preferredField ?? selectedResultField);
+  }, [openResultVisualization, selectedResultField]);
+
+  // ---------- Sync editable params from workflow ----------
+  useEffect(() => {
+    if (workflow.simulationId && !isEditing) {
+      if (workflow.alloySystem || workflow.composition) {
+        const coreParameterKeys = new Set(['simulationType', 'alloySystem', 'composition', 'coolingRate', 'dimension', 'gridSize']);
+        const extraParameters = Object.entries(workflow.parameters).reduce<Record<string, ManualParameterValue>>((acc, [key, value]) => {
+          if (!coreParameterKeys.has(key) && isManualParameterValue(value)) {
+            acc[key] = value;
+          }
+          return acc;
+        }, {});
+
+        const nextEditableParams: EditableSimulationParameters = {
+          alloySystem: normalizeAlloySystem(workflow.alloySystem) || '',
+          composition: normalizeComposition(workflow.composition) || { solutes: {}, solvent: '' },
+          gridSize: toEditableGridSize(workflow.parameters.gridSize),
+          coolingRate: toEditableNumber(workflow.parameters.coolingRate, 5.0),
+          dimension: toEditableString(workflow.parameters.dimension, '2D'),
+          simulationType: workflow.simulationType || '',
+          extraParameters,
+        };
+        const persistedDraft = getParameterDraft(workflow.simulationId);
+        if (persistedDraft) {
+          setEditableParams(cloneEditableParams(persistedDraft.params));
+          setManualParameterInputs(persistedDraft.manualParameterInputs);
+          setIsGeneratedParametersCardOpen(true);
+          setIsEditing(true);
+          return;
+        }
+
+        setEditableParams(nextEditableParams);
+        setManualParameterInputs({});
+      }
+    }
+  }, [
+    getParameterDraft,
+    workflow.simulationId,
+    workflow.alloySystem,
+    workflow.composition,
+    workflow.parameters,
+    workflow.simulationType,
+    isEditing,
+  ]);
+
+  useEffect(() => {
+    if (!workflow.simulationId || !isEditing || !editableParams) return;
+
+    setParameterDraft(
+      workflow.simulationId,
+      cloneEditableParams(editableParams),
+      manualParameterInputs,
+    );
+  }, [
+    editableParams,
+    isEditing,
+    manualParameterInputs,
+    setParameterDraft,
+    workflow.simulationId,
+  ]);
+
+  useEffect(() => {
+    const simulationId = workflow.simulationId;
+    if (!simulationId || workflow.inputFileContent) return;
+    if (
+      recentSimulationFile?.simulationId !== simulationId
+      || recentSimulationFile.source !== 'generated-input'
+      || !recentSimulationFile.content
+    ) {
+      return;
+    }
+
+    setWorkflow(prev => (
+      prev.simulationId === simulationId && !prev.inputFileContent
+        ? { ...prev, inputFileContent: recentSimulationFile.content }
+        : prev
+    ));
+  }, [
+    recentSimulationFile,
+    workflow.inputFileContent,
+    workflow.simulationId,
+  ]);
+
+  // ---------- Fetch input file preview ----------
+  useEffect(() => {
+    const simulationId = workflow.simulationId;
+    if (!simulationId || workflow.inputFileContent) return;
+    if (!workflow.isExecutable) return;
+    if (!['ready', 'queued', 'running', 'completed'].includes(workflow.simulationStatus || '')) return;
+
+    let cancelled = false;
+    const fetchPreview = async () => {
+      try {
+        const data = await getSimulationInputPreview(simulationId);
+        if (!cancelled && data?.content) {
+          setWorkflow(prev => ({ ...prev, inputFileContent: data.content }));
+          setRecentSimulationFile({
+            simulationId,
+            fileId: 'AA_PFM_input.TXT',
+            name: 'AA_PFM_input.TXT',
+            source: 'generated-input',
+            content: data.content,
+            metadata: {
+              simulationStatus: workflow.simulationStatus,
+              isExecutable: workflow.isExecutable,
+            },
+          });
+        }
+      } catch {
+        // input preview not available yet, ignore
+      }
+    };
+    fetchPreview();
+    return () => { cancelled = true; };
+  }, [
+    setRecentSimulationFile,
+    workflow.simulationId,
+    workflow.simulationStatus,
+    workflow.isExecutable,
+    workflow.inputFileContent,
+  ]);
+
+  // ---------- Helper: append assistant message (deduplicated) ----------
+  const appendAssistantMessage = useCallback((content: unknown, id?: string) => {
+    const normalized = formatAssistantContent(content);
+    if (!normalized) return;
+    if (lastAssistantNoteRef.current === normalized) return;
+    lastAssistantNoteRef.current = normalized;
+    setMessages(prev => [...prev, { id, role: 'assistant', content: normalized, timestamp: new Date() }]);
+  }, []);
+
+  // ---------- Report errors to chat ----------
+  useEffect(() => {
+    if (workflow.stage === 'failed' && workflow.error) {
+      const normalizedError = workflow.error.trim();
+      if (lastAssistantNoteRef.current?.includes(normalizedError)) return;
+      appendAssistantMessage(`워크플로우 실행 중 오류가 발생했습니다.\n${workflow.error}`);
+    }
+  }, [workflow.stage, workflow.error, appendAssistantMessage]);
+
+  // ---------- Announce completion ----------
+  useEffect(() => {
+    if (workflow.stage === 'ready' && workflow.visualizationId && reportedReadyRef.current !== workflow.visualizationId) {
+      reportedReadyRef.current = workflow.visualizationId;
+      appendAssistantMessage('시뮬레이션이 완료되었습니다. 위의 시각화 영역에서 결과를 확인하세요.');
+    }
+  }, [workflow.stage, workflow.visualizationId, appendAssistantMessage]);
+
+  // ---------- Auto-refresh sidebar lists on workflow transitions ----------
+  // 시뮬 생성 / 잡 제출 / 잡 종료 / 결과 산출 등 핵심 전이 시점에 리스트를 갱신.
+  useEffect(() => {
+    setSimulationListRefreshKey(k => k + 1);
+  }, [workflow.simulationId, workflow.simulationStatus]);
+  useEffect(() => {
+    setJobResultRefreshKey(k => k + 1);
+  }, [workflow.simulationId, workflow.jobId, workflow.jobStatus, workflow.visualizationId]);
+
+  // ---------- Cleanup ----------
+  useEffect(() => {
+    return () => {
+      cleanupJobMonitorSession();
+    };
+  }, [cleanupJobMonitorSession]);
+
+  // ---------- Stop / Cancel ----------
+  const stopWorkflow = useCallback(async () => {
+    if (!workflow.jobId || !isCancellableJobStatus(workflow.jobStatus)) return true;
+    if (!beginBackendAction('cancel-job')) return false;
+
+    try {
+      try {
+        await cancelJob(workflow.jobId);
+      } catch (err) {
+        // Cancel 이 백엔드까지 도달하지 못했거나 처리되지 않았다.
+        // 로컬 cleanup 을 진행하면 UI 는 cancelled 인데 실제 잡은 살아있게 되어 사용자가 속는다.
+        // → 토스트로 알리고 polling/WS 그대로 유지. 사용자가 다시 시도하거나, 폴링이 자연스럽게 cancelled 를 감지하면 정리됨.
+        console.error('Failed to cancel job:', err);
+        const normalized = normalizeApiError(err);
+        const errorTag = ` (${normalized.code}${normalized.status ? ` · HTTP ${normalized.status}` : ''})`;
+        setWorkflow(prev => ({
+          ...prev,
+          error: normalized.userMessage,
+          errorDetails: toWorkflowErrorDetails(err),
+          currentStep: prev.currentStep || normalized.userTitle,
+        }));
+        toast({
+          title: '잡 취소 실패',
+          description: `백엔드에 취소 요청이 도달하지 못했거나 처리되지 않았습니다${errorTag}. 잠시 후 중단 버튼을 다시 눌러주세요.`,
+          variant: 'destructive',
+        });
+        return false;
+      }
+
+      // Cancel 이 성공한 뒤에만 로컬 자원과 상태를 정리한다.
+      stopJobPollingFallback();
+      closeJobMonitorWS();
+      invalidateJobMonitorToken();
+      // jobStatus 도 'cancelled' 로 즉시 갱신해야 canStopJob 가드가 풀려 중단 버튼들이 사라진다.
+      // simulationStatus 는 명세상 백엔드가 결과 레코드 기준으로 completed/failed 로 재계산하지만
+      // 프론트는 그 시점을 모르므로 stale 인 채로 둔다 (다음 사용자 액션 / 새로고침 시 갱신됨).
+      setWorkflow(prev => ({
+        ...prev,
+        stage: 'cancelled',
+        jobStatus: 'cancelled',
+        currentStep: '사용자에 의해 취소됨',
+      }));
+      if (workflow.simulationId) {
+        void checkVisualizationAvailability(workflow.simulationId, { markChecking: false });
+      }
+      setJobResultRefreshKey(k => k + 1);
+      setSimulationListRefreshKey(k => k + 1);
+      setIsLoading(false);
+      return true;
+    } finally {
+      endBackendAction();
+    }
+  }, [
+    beginBackendAction,
+    checkVisualizationAvailability,
+    closeJobMonitorWS,
+    endBackendAction,
+    invalidateJobMonitorToken,
+    stopJobPollingFallback,
+    toast,
+    workflow.jobId,
+    workflow.jobStatus,
+    workflow.simulationId,
+  ]);
+
+  // ---------- Open direct VTK visualization ----------
+  const openDirectVisualization = useCallback(async (resultId: string, preferredField: string | null = null) => {
+    setWorkflow(prev => ({ ...prev, stage: 'visualizing', currentStep: STATUS_LABELS.visualizing }));
+    try {
+      const resultDetail = await getResult(resultId);
+      const fieldCandidates = getResultFieldCandidates(resultDetail);
+      const field = pickDefaultVisualizationField(fieldCandidates, preferredField);
+      if (!field) {
+        setSelectedResultField(null);
+        setVisualizationPaneFields([null, null, null, null]);
+        setWorkflow(prev => ({
+          ...prev,
+          stage: 'completed',
+          visualizationAvailability: 'unavailable',
+          visualizationId: null,
+          visualizationStatus: null,
+          fieldsAvailable: [],
+          error: '시각화 가능한 결과 필드가 없습니다.',
+          errorDetails: null,
+          currentStep: '시각화 가능한 결과 필드가 없습니다.',
+        }));
+        return;
+      }
+
+      setSelectedResultField(field);
+      setVisualizationPaneFields([field, field, field, field]);
+      setWorkflow(prev => ({
+        ...prev,
+        resultId,
+        visualizableResultId: resultId,
+        visualizationAvailability: 'available',
+        visualizationId: `direct:${resultId}`,
+        visualizationStatus: 'active',
+        fieldsAvailable: fieldCandidates,
+        currentTimestep: 0,
+        totalTimesteps: 0,
+        stage: 'ready',
+        currentStep: STATUS_LABELS.ready,
+        error: null,
+        errorDetails: null,
+      }));
+      setWorkbenchTab('visualization');
+    } catch (err: unknown) {
+      const normalized = normalizeApiError(err);
+      setWorkflow(prev => ({
+        ...prev,
+        stage: 'completed',
+        error: `시각화 준비 실패: ${normalized.message}`,
+        errorDetails: toWorkflowErrorDetails(err),
+        currentStep: normalized.userTitle,
+      }));
+    }
+  }, []);
+
+
+  // ---------- Mirror startJobMonitoring / direct visualization into refs ----------
+  // restore useEffect 와 openResultVisualization 핸들러가 후술 함수를 호출할 수 있게 함수 정의 직후 ref 갱신.
+  useEffect(() => {
+    startJobMonitoringRef.current = startJobMonitoring;
+    openDirectVisualizationRef.current = openDirectVisualization;
+  }, [startJobMonitoring, openDirectVisualization]);
+
+  // ---------- Submit job ----------
+  const submitJob = useCallback(async (simulationId: string) => {
+    setWorkflow(prev => ({
+      ...prev,
+      stage: 'submitting',
+      currentStep: STATUS_LABELS.submitting,
+      error: null,
+      errorDetails: null,
+      resultId: null,
+      visualizableResultId: null,
+      visualizationAvailability: 'checking',
+    }));
+    try {
+      const data = await submitSimulationJob(simulationId, {
+        // 시각화는 사용자가 명시적으로 [시각화 열기] 를 눌러야 생성. 백엔드 자동 viz 도 비활성.
+        autoVisualization: false,
+      });
+
+      const newWarnings = extractWarnings(data);
+
+      setWorkflow(prev => ({
+        ...prev,
+        jobId: data.jobId,
+        jobStatus: data.status,
+        stage: 'queued',
+        currentStep: STATUS_LABELS.queued,
+        error: null,
+        errorDetails: null,
+        warnings: newWarnings.length > 0 ? newWarnings : prev.warnings,
+      }));
+
+      void checkVisualizationAvailability(simulationId);
+      startJobMonitoring(data.jobId, simulationId);
+    } catch (err: unknown) {
+      const normalized = normalizeApiError(err);
+      const isValidation = normalized.category === 'validation';
+      setWorkflow(prev => ({
+        ...prev,
+        stage: isValidation ? 'draft' : 'failed',
+        error: `작업 제출 실패: ${normalized.message}`,
+        errorDetails: toWorkflowErrorDetails(err),
+        currentStep: isValidation ? normalized.userTitle : STATUS_LABELS.failed,
+      }));
+      if (isValidation) {
+        setIsEditing(true);
+        setIsGeneratedParametersCardOpen(true);
+      }
+      setIsLoading(false);
+    }
+  }, [startJobMonitoring, checkVisualizationAvailability]);
+
+  // ---------- Main workflow: send message ----------
+  const sendMessage = async (messageContent?: string) => {
+    const content = messageContent || input.trim();
+    if (!content || isLoading) return;
+    const initialChatSessionId = workflow.chatSessionId;
+    let activeChatSessionId = workflow.chatSessionId;
+    let hasMessageReachedBackend = false;
+
+    lastAssistantNoteRef.current = null;
+    setMessages(prev => [...prev, { role: 'user', content, timestamp: new Date() }]);
+    setInput('');
+    setIsLoading(true);
+    setIsAwaitingAssistantResponse(true);
+    setError(null);
+    setWorkflow(prev => ({
+      ...prev,
+      error: null,
+      errorDetails: null,
+    }));
+
+    // Reset completion guard
+    reportedReadyRef.current = null;
+
+    try {
+      let sessionId = workflow.chatSessionId;
+
+      // Step 1: Create chat session if needed
+      if (!sessionId) {
+        const title = sanitizeSimulationTitle(content).slice(0, 200);
+        setWorkflow(prev => ({
+          ...prev,
+          stage: 'chatting',
+          currentStep: '대화 세션 생성 중...',
+          error: null,
+          errorDetails: null,
+          events: [],
+        }));
+
+        const sessionData = await createChatSession({ title });
+
+        sessionId = sessionData.sessionId;
+        activeChatSessionId = sessionData.sessionId;
+        setCurrentChatSession(sessionData);
+        setWorkflow(prev => ({ ...prev, chatSessionId: sessionId }));
+        setSessionListRefreshKey(k => k + 1);
+      }
+
+      // Step 2: Send message → get LLM response + simulation draft
+      setWorkflow(prev => ({
+        ...prev,
+        stage: 'chatting',
+        currentStep: STATUS_LABELS.chatting,
+        error: null,
+        errorDetails: null,
+      }));
+
+      const msgData = await sendChatSessionMessage(sessionId, { content });
+      hasMessageReachedBackend = true;
+      setIsAwaitingAssistantResponse(false);
+
+      // Show assistant response
+      if (msgData.assistantMessage?.content) {
+        appendAssistantMessage(msgData.assistantMessage.content, msgData.assistantMessage.messageId);
+      }
+
+      // Update simulation info
+      const simulationDraft = msgData.simulationDraft;
+      if (simulationDraft) {
+        const simId = simulationDraft.simulationId;
+        clearParameterDraft(simId);
+        clearRecentSimulationFile(simId);
+        setWorkflow(prev => ({
+          ...prev,
+          simulationId: simId,
+          simulationStatus: simulationDraft.status,
+          resultId: null,
+          visualizableResultId: null,
+          visualizationAvailability: 'checking',
+        }));
+
+        // Step 3: Fetch simulation details to check if executable
+        const simDetail = await getSimulation(simId);
+        const simWarnings = extractWarnings(simDetail);
+
+        setWorkflow(prev => ({
+          ...prev,
+          simulationTitle: simDetail.title,
+          simulationStatus: simDetail.status,
+          simulationType: simDetail.simulationType,
+          alloySystem: normalizeAlloySystem(simDetail.alloySystem),
+          composition: normalizeComposition(simDetail.composition, simDetail.alloySystem),
+          parameters: simDetail.parameters || {},
+          isExecutable: simDetail.isExecutable,
+          missingFields: simDetail.missingFields || [],
+          warnings: simWarnings.length > 0 ? simWarnings : prev.warnings,
+          // 채팅으로 파라미터가 바뀌면 input preview 캐시 무효화 → useEffect 가 재 fetch
+          inputFileContent: null,
+          stage: simDetail.isExecutable ? 'draft' : 'chatting',
+          currentStep: simDetail.isExecutable
+            ? '파라미터가 준비되었습니다. 검토 후 시뮬레이션 시작 버튼을 눌러주세요.'
+            : formatMissingFieldReviewMessage(simDetail.missingFields || []),
+          error: null,
+          errorDetails: null,
+        }));
+        void checkVisualizationAvailability(simId);
+        // 편집 중이었다면 해제 → editableParams sync useEffect 가 새 값을 반영
+        setIsEditing(false);
+      }
+
+      clearChatInputDraft(initialChatSessionId);
+      clearChatInputDraft(activeChatSessionId);
+      setIsLoading(false);
+    } catch (err: unknown) {
+      const normalized = normalizeApiError(err);
+      const errorMsg = normalized.message || '요청 처리 중 오류가 발생했습니다.';
+      if (hasMessageReachedBackend) {
+        clearChatInputDraft(initialChatSessionId);
+        clearChatInputDraft(activeChatSessionId);
+      } else {
+        setChatInputDraft(activeChatSessionId, content);
+      }
+      setError(errorMsg);
+      setIsAwaitingAssistantResponse(false);
+      setWorkflow(prev => ({
+        ...prev,
+        stage: 'failed',
+        error: errorMsg,
+        errorDetails: toWorkflowErrorDetails(err),
+        currentStep: STATUS_LABELS.failed,
+      }));
+      appendAssistantMessage(`요청을 처리하지 못했습니다.\n${errorMsg}`);
+      setIsLoading(false);
+    }
+  };
+
+  // ---------- Update simulation parameters ----------
+  const ensureManualSimulation = useCallback(async (params: EditableSimulationParameters) => {
+    if (workflow.simulationId) return workflow.simulationId;
+
+    const title = sanitizeSimulationTitle(`${params.alloySystem || 'Manual PFM'} ${params.dimension || '2D'} manual simulation`);
+    const simDetail = await createSimulation({
+      title,
+      chatSessionId: workflow.chatSessionId || undefined,
+    });
+
+    setWorkflow(prev => ({
+      ...prev,
+      simulationId: simDetail.simulationId,
+      simulationTitle: simDetail.title,
+      simulationStatus: simDetail.status,
+      resultId: null,
+      visualizableResultId: null,
+      visualizationAvailability: 'unavailable',
+      simulationType: simDetail.simulationType,
+      alloySystem: normalizeAlloySystem(simDetail.alloySystem),
+      composition: normalizeComposition(simDetail.composition, simDetail.alloySystem),
+      parameters: simDetail.parameters || {},
+      isExecutable: simDetail.isExecutable,
+      missingFields: simDetail.missingFields || [],
+      stage: 'draft',
+      currentStep: '수동 시뮬레이션 초안을 생성했습니다.',
+    }));
+
+    return simDetail.simulationId as string;
+  }, [workflow.chatSessionId, workflow.simulationId]);
+
+  const updateSimulationParameters = useCallback(async (params: EditableSimulationParameters) => {
+    setIsLoading(true);
+    setError(null);
+
+    try {
+      const normalizedParams = cloneEditableParams(params);
+      const simulationId = await ensureManualSimulation(normalizedParams);
+      const patchBody = buildUpdateSimulationBody(normalizedParams);
+
+      const simDetail = await updateSimulation(simulationId, patchBody);
+
+      const patchWarnings = extractWarnings(simDetail);
+      clearParameterDraft(simulationId);
+      clearRecentSimulationFile(simulationId);
+
+      setWorkflow(prev => ({
+        ...prev,
+        simulationStatus: simDetail.status,
+        simulationType: simDetail.simulationType,
+        alloySystem: normalizeAlloySystem(simDetail.alloySystem),
+        composition: normalizeComposition(simDetail.composition, simDetail.alloySystem),
+        parameters: simDetail.parameters || {},
+        isExecutable: simDetail.isExecutable,
+        missingFields: simDetail.missingFields || [],
+        stage: 'draft',
+        currentStep: simDetail.isExecutable
+          ? '파라미터가 저장되었습니다. 검토 후 시뮬레이션 시작 버튼을 눌러주세요.'
+          : formatMissingFieldReviewMessage(simDetail.missingFields || []),
+        error: null,
+        errorDetails: null,
+        inputFileContent: null,
+        warnings: patchWarnings.length > 0 ? patchWarnings : prev.warnings,
+      }));
+
+      if (!simDetail.isExecutable) {
+        appendAssistantMessage(formatMissingFieldReviewMessage(simDetail.missingFields || []));
+      }
+
+      setIsLoading(false);
+    } catch (err: unknown) {
+      const normalized = normalizeApiError(err);
+      const isValidation = normalized.category === 'validation';
+      setError(normalized.message);
+      setWorkflow(prev => ({
+        ...prev,
+        stage: isValidation ? 'draft' : 'failed',
+        error: normalized.message,
+        errorDetails: toWorkflowErrorDetails(err),
+        currentStep: isValidation ? normalized.userTitle : STATUS_LABELS.failed,
+      }));
+      if (isValidation) {
+        setIsEditing(true);
+        setIsGeneratedParametersCardOpen(true);
+      }
+      setIsLoading(false);
+    }
+  }, [
+    appendAssistantMessage,
+    clearParameterDraft,
+    clearRecentSimulationFile,
+    ensureManualSimulation,
+  ]);
+
+  const startSimulation = useCallback(async () => {
+    const hasOnlyValidationReview = hasLlmValidationField(workflow.missingFields)
+      && getVisibleMissingFields(workflow.missingFields).length === 0;
+
+    if (!workflow.simulationId || isLoading || (!workflow.isExecutable && !hasOnlyValidationReview)) return;
+
+    setIsEditing(false);
+    setIsLoading(true);
+    setError(null);
+    lastAssistantNoteRef.current = null;
+    await submitJob(workflow.simulationId);
+  }, [isLoading, submitJob, workflow.isExecutable, workflow.missingFields, workflow.simulationId]);
+
+  const toggleParameterEditing = useCallback(() => {
+    setIsEditing((prev) => {
+      if (prev) {
+        clearParameterDraft(workflow.simulationId);
+        setManualParameterInputs({});
+      }
+
+      return !prev;
+    });
+    setIsGeneratedParametersCardOpen(true);
+  }, [clearParameterDraft, workflow.simulationId]);
+
+  const updateEditableParams = useCallback((
+    updater: (params: EditableSimulationParameters) => EditableSimulationParameters,
+  ) => {
+    setEditableParams(prev => (prev ? updater(prev) : prev));
+  }, []);
+
+  const handleAlloySystemChange = useCallback((value: string) => {
+    updateEditableParams(params => ({
+      ...params,
+      alloySystem: normalizeAlloySystem(value) || '',
+    }));
+  }, [updateEditableParams]);
+
+  const handleSolventChange = useCallback((value: string) => {
+    updateEditableParams(params => ({
+      ...params,
+      composition: {
+        ...params.composition,
+        solvent: formatElementSymbol(value),
+      },
+    }));
+  }, [updateEditableParams]);
+
+  const handleSoluteElementChange = useCallback((previousElement: string, nextElement: string) => {
+    updateEditableParams(params => {
+      const nextSolutes = { ...params.composition.solutes };
+      const currentValue = nextSolutes[previousElement];
+      delete nextSolutes[previousElement];
+      nextSolutes[formatElementSymbol(nextElement)] = currentValue;
+      return {
+        ...params,
+        composition: {
+          ...params.composition,
+          solutes: nextSolutes,
+        },
+      };
+    });
+  }, [updateEditableParams]);
+
+  const handleSoluteWeightChange = useCallback((element: string, value: string) => {
+    updateEditableParams(params => ({
+      ...params,
+      composition: {
+        ...params.composition,
+        solutes: {
+          ...params.composition.solutes,
+          [element]: parseFloat(value) || 0,
+        },
+      },
+    }));
+  }, [updateEditableParams]);
+
+  const handleRemoveSolute = useCallback((element: string) => {
+    updateEditableParams(params => {
+      const nextSolutes = { ...params.composition.solutes };
+      delete nextSolutes[element];
+      return {
+        ...params,
+        composition: {
+          ...params.composition,
+          solutes: nextSolutes,
+        },
+      };
+    });
+  }, [updateEditableParams]);
+
+  const handleAddSolute = useCallback(() => {
+    updateEditableParams(params => ({
+      ...params,
+      composition: {
+        ...params.composition,
+        solutes: {
+          ...params.composition.solutes,
+          New: 0,
+        },
+      },
+    }));
+  }, [updateEditableParams]);
+
+  const handleCoolingRateChange = useCallback((value: string) => {
+    updateEditableParams(params => ({
+      ...params,
+      coolingRate: parseFloat(value) || 0,
+    }));
+  }, [updateEditableParams]);
+
+  const handleDimensionChange = useCallback((value: string) => {
+    updateEditableParams(params => ({
+      ...params,
+      dimension: value,
+    }));
+  }, [updateEditableParams]);
+
+  const handleGridSizeChange = useCallback((index: number, value: string) => {
+    updateEditableParams(params => {
+      const nextGrid = [...params.gridSize] as [number, number, number];
+      nextGrid[index] = parseInt(value, 10) || 0;
+      return {
+        ...params,
+        gridSize: nextGrid,
+      };
+    });
+  }, [updateEditableParams]);
+
+  const handleExtraParameterChange = useCallback((key: string, rawValue: string) => {
+    setManualParameterInputs(prev => ({ ...prev, [key]: rawValue }));
+    updateEditableParams(params => ({
+      ...params,
+      extraParameters: {
+        ...params.extraParameters,
+        [key]: parseManualParameterValue(key, rawValue),
+      },
+    }));
+  }, [updateEditableParams]);
+
+  const handleRemoveExtraParameter = useCallback((key: string) => {
+    setManualParameterInputs(prev => {
+      const nextInputs = { ...prev };
+      delete nextInputs[key];
+      return nextInputs;
+    });
+    updateEditableParams(params => {
+      const nextExtra = { ...params.extraParameters };
+      delete nextExtra[key];
+      return {
+        ...params,
+        extraParameters: nextExtra,
+      };
+    });
+  }, [updateEditableParams]);
+
+  const handleSaveParameters = useCallback(async () => {
+    if (!editableParams) return;
+
+    if (isLoading) {
+      const didStopWorkflow = await stopWorkflow();
+      if (!didStopWorkflow) return;
+    }
+    setIsEditing(false);
+    lastAssistantNoteRef.current = null;
+    await updateSimulationParameters(editableParams);
+  }, [editableParams, isLoading, stopWorkflow, updateSimulationParameters]);
+
+  // ---------- Derived state ----------
+  const isWorkflowActive = workflow.stage !== 'idle';
+  // 시각화 표시는 직접 VTK viewer state만 본다. 잡 stage 는 여기 영향을 주지 않는다.
+  const showVisualization = !!workflow.resultId
+    && !!selectedResultField
+    && workflow.visualizationStatus === 'active';
+  const activeVisualizationPaneIndex = clampVisualizationPaneIndex(
+    visualizationSplitMode,
+    selectedVisualizationPane,
+  );
+  const selectedVisualizationPaneLabel = getVisualizationPaneLabels(visualizationSplitMode)[activeVisualizationPaneIndex] ?? '-';
+
+  const canStartSimulation = !!workflow.simulationId
+    && workflow.stage === 'draft'
+    && (workflow.isExecutable || (needsLlmValidationReview && displayMissingFields.length === 0));
+  const parameterPanelMpiPartition = Array.isArray(workflow.parameters.mpiPartition)
+    ? workflow.parameters.mpiPartition as unknown[]
+    : null;
+  const parameterPanelExpectedProcessCount = parameterPanelMpiPartition
+    ? computeExpectedProcessCount(workflow.parameters)
+    : null;
+  const parameterPanelValidationError = workflow.errorDetails && workflowErrorCategory === 'validation'
+    ? workflow.errorDetails
+    : null;
+
+  // ---------- Action toolbar derived state ----------
+  // 채팅 입력 위 액션 바에 노출할 버튼들의 표시 조건. 책임을 작게 쪼개 단일 버튼 과부하를 피한다.
+  const canStopJob = !!workflow.jobId
+    && isCancellableJobStatus(workflow.jobStatus);
+  const canRequestStopJob = canStopJob;
+  const isStopJobDisabled = isBackendActionPending || !canRequestStopJob;
+  const stopJobButtonTitle = isBackendActionPending
+    ? '요청 처리 중'
+    : getStopJobButtonTitle(workflow.jobStatus);
+  const stopJobButtonLabel = getStopJobButtonLabel(workflow.jobStatus);
+  const canCloseViz = showVisualization;
+  // viz 가 아직 안 떠 있고 결과가 산출됐을 가능성이 있는 시뮬레이션 (running / completed) 일 때 노출.
+  // 잡 polling 이 stage 는 갱신하지만 simulationStatus 는 백엔드 fetch 시점에만 갱신되어 stale 가능.
+  // running/completed 외에 cancelled 도 포함 — 명세상 cancel 시 부분 결과가 있으면 result.status='completed' 로
+  // 잡혀 viz 를 열 수 있다.
+  const canShowOpenViz = !!workflow.simulationId && !showVisualization;
+  const canOpenViz = canShowOpenViz
+    && workflow.visualizationAvailability === 'available'
+    && !!workflow.visualizableResultId;
+  const openVizButtonTitle = canOpenViz
+    ? '시각화 열기'
+    : workflow.visualizationAvailability === 'checking'
+      ? '시각화 가능 여부 확인 중'
+      : workflow.visualizationAvailability === 'error'
+        ? '시각화 가능 여부를 확인하지 못했습니다'
+        : '완료된 결과가 없어 시각화를 열 수 없습니다';
+
+  // ---------- Action toolbar handlers ----------
+  // 활성 VTK viewer 닫기: 서버 세션이 없으므로 로컬 state만 정리한다.
+  const closeCurrentVisualization = useCallback(async () => {
+    if (!showVisualization) return;
+    if (!beginBackendAction('close-viz')) return;
+
+    try {
+      resetVisualizationViewState();
+      setWorkflow(prev => ({
+        ...prev,
+        visualizationId: null,
+        visualizationStatus: null,
+        fieldsAvailable: [],
+        currentTimestep: 0,
+        totalTimesteps: 0,
+        error: null,
+        errorDetails: null,
+      }));
+    } finally {
+      endBackendAction();
+    }
+  }, [beginBackendAction, endBackendAction, resetVisualizationViewState, showVisualization]);
+
+  // 가장 최근 완료 결과로 직접 VTK viewer 열기. 결과 목록 조회는 availability 확인에만 쓰고,
+  // 실제 표시 field는 openDirectVisualization 내부에서 result detail 기준으로 결정한다.
+  const openLatestResultVisualization = useCallback(async () => {
+    const resultId = workflow.visualizableResultId;
+    if (!workflow.simulationId || workflow.visualizationAvailability !== 'available' || !resultId) return;
+    if (!beginBackendAction('open-viz')) return;
+
+    try {
+      setWorkflow(prev => ({
+        ...prev,
+        resultId,
+        visualizationId: null,
+        visualizationStatus: null,
+        fieldsAvailable: [],
+        currentTimestep: 0,
+        totalTimesteps: 0,
+        error: null,
+        errorDetails: null,
+      }));
+      await openDirectVisualizationRef.current?.(resultId);
+    } finally {
+      endBackendAction();
+    }
+  }, [
+    beginBackendAction,
+    workflow.simulationId,
+    workflow.visualizableResultId,
+    workflow.visualizationAvailability,
+    endBackendAction,
+  ]);
+
+  const handleInputFileContentSave = useCallback((content: string) => {
+    setWorkflow(prev => ({ ...prev, inputFileContent: content }));
+    if (!workflow.simulationId) return;
+
+    setRecentSimulationFile({
+      simulationId: workflow.simulationId,
+      fileId: 'AA_PFM_input.TXT',
+      name: 'AA_PFM_input.TXT',
+      source: 'generated-input',
+      content,
+      metadata: {
+        editedLocally: true,
+        simulationStatus: workflow.simulationStatus,
+      },
+    });
+  }, [
+    setRecentSimulationFile,
+    workflow.simulationId,
+    workflow.simulationStatus,
+  ]);
+
+  const refreshWorkbench = useCallback(() => {
+    setSessionListRefreshKey(key => key + 1);
+    setSimulationListRefreshKey(key => key + 1);
+    setJobResultRefreshKey(key => key + 1);
+    if (workflow.simulationId) {
+      void checkVisualizationAvailability(workflow.simulationId, { markChecking: false });
+    }
+  }, [checkVisualizationAvailability, workflow.simulationId]);
+
+  const chatPanelHeightClass = 'h-full min-h-0';
+  const statusLabel = workflow.currentStep || STATUS_LABELS[workflow.stage] || STATUS_LABELS.idle;
+
+  const parameterPanelNode = editableParams ? (
+    <ParameterPanel
+      editableParams={editableParams}
+      open={isGeneratedParametersCardOpen}
+      onOpenChange={setIsGeneratedParametersCardOpen}
+      isEditing={isEditing}
+      onToggleEditing={toggleParameterEditing}
+      validationErrorDetails={parameterPanelValidationError}
+      displayMissingFields={displayMissingFields}
+      getParameterInputClass={getParameterInputClass}
+      manualParameterInputs={manualParameterInputs}
+      isLoading={isLoading}
+      canStartSimulation={canStartSimulation}
+      showStartSimulationButton={workflow.stage === 'draft' && !!workflow.simulationId}
+      mpiPartition={parameterPanelMpiPartition}
+      expectedProcessCount={parameterPanelExpectedProcessCount}
+      onAlloySystemChange={handleAlloySystemChange}
+      onSolventChange={handleSolventChange}
+      onSoluteElementChange={handleSoluteElementChange}
+      onSoluteWeightChange={handleSoluteWeightChange}
+      onRemoveSolute={handleRemoveSolute}
+      onAddSolute={handleAddSolute}
+      onCoolingRateChange={handleCoolingRateChange}
+      onDimensionChange={handleDimensionChange}
+      onGridSizeChange={handleGridSizeChange}
+      onExtraParameterChange={handleExtraParameterChange}
+      onRemoveExtraParameter={handleRemoveExtraParameter}
+      onSaveParameters={handleSaveParameters}
+      onStartSimulation={startSimulation}
+    />
+  ) : null;
+
+  const inputFileCardNode = workflow.inputFileContent ? (
+    <GeneratedInputFileCard
+      content={workflow.inputFileContent}
+      onSaveContent={handleInputFileContentSave}
+    />
+  ) : null;
+
+  const chatPanelNode = (
+    <ChatPanel
+      className={chatPanelHeightClass}
+      messages={messages}
+      isWorkflowActive={isWorkflowActive}
+      displayNickname={displayNickname}
+      examplePrompts={examplePrompts}
+      isLoading={isLoading}
+      isAwaitingAssistantResponse={isAwaitingAssistantResponse}
+      workflow={workflow}
+      displayMissingFields={displayMissingFields}
+      needsLlmValidationReview={needsLlmValidationReview}
+      globalError={error}
+      input={input}
+      onInputChange={setInput}
+      currentSession={currentChatSession}
+      isBackendActionPending={isBackendActionPending}
+      onDeletedSession={handleDeletedSession}
+      onRenamedSession={handleRenamedSession}
+      onSendMessage={sendMessage}
+      canStartSimulation={canStartSimulation}
+      isEditing={isEditing}
+      onStartSimulation={startSimulation}
+      canStopJob={canStopJob}
+      isStopJobDisabled={isStopJobDisabled}
+      stopJobButtonTitle={stopJobButtonTitle}
+      stopJobButtonLabel={stopJobButtonLabel}
+      isCancelJobPending={pendingAction === 'cancel-job'}
+      onStopWorkflow={stopWorkflow}
+      canShowOpenViz={canShowOpenViz}
+      canOpenViz={canOpenViz}
+      openVizButtonTitle={openVizButtonTitle}
+      isOpenVizPending={pendingAction === 'open-viz'}
+      onOpenLatestResultVisualization={openLatestResultVisualization}
+      canCloseViz={canCloseViz}
+      isCloseVizPending={pendingAction === 'close-viz'}
+      onCloseCurrentVisualization={closeCurrentVisualization}
+    />
+  );
+
+  const handleSelectedResultFieldChange = useCallback((field: string | null) => {
+    setSelectedResultField(field);
+    setVisualizationPaneFields(prev => {
+      const nextFields = [...prev];
+      while (nextFields.length < 4) nextFields.push(null);
+      nextFields[activeVisualizationPaneIndex] = field;
+      return nextFields;
+    });
+  }, [activeVisualizationPaneIndex]);
+
+  const handleSelectedVisualizationPaneChange = useCallback((paneIndex: number) => {
+    const nextPaneIndex = clampVisualizationPaneIndex(visualizationSplitMode, paneIndex);
+    setSelectedVisualizationPane(nextPaneIndex);
+    setSelectedResultField(currentField => visualizationPaneFields[nextPaneIndex] ?? currentField);
+  }, [visualizationPaneFields, visualizationSplitMode]);
+
+  const handleVisualizationSplitModeChange = useCallback((mode: VisualizationSplitMode) => {
+    const nextPaneIndex = clampVisualizationPaneIndex(mode, selectedVisualizationPane);
+    setVisualizationSplitMode(mode);
+    setSelectedVisualizationPane(nextPaneIndex);
+    setSelectedResultField(currentField => visualizationPaneFields[nextPaneIndex] ?? currentField);
+  }, [selectedVisualizationPane, visualizationPaneFields]);
+
+  const resultWorkspaceProps = {
+    selectedResultSummary,
+    actionsDisabled: isBackendActionPending,
+    selectedResultField,
+    visualizationPending: pendingAction === 'open-viz',
+    onSelectedResultFieldChange: handleSelectedResultFieldChange,
+    onOpenResultVisualization: handleOpenResultVisualization,
+    showVisualization,
+    canStopJob,
+    isStopJobDisabled,
+    stopJobButtonTitle,
+    isCancelJobPending: pendingAction === 'cancel-job',
+    onStopWorkflow: stopWorkflow,
+    visualizationResultId: workflow.resultId,
+    preferExternalVisualizationTools: true,
+    visualizationToolsPortalElement,
+    visualizationSplitMode,
+    visualizationPaneFields,
+    selectedVisualizationPane: activeVisualizationPaneIndex,
+    onSelectedVisualizationPaneChange: handleSelectedVisualizationPaneChange,
+    fieldsAvailable: workflow.fieldsAvailable,
+  };
+
+  // ---------- Render ----------
+  return (
+    <PfmWorkbenchLayout
+      workspaceTitle={workflow.simulationTitle || 'PFM Simulation Workbench'}
+      workspaceSubtitle={statusLabel}
+      toolbarActions={(
+        <>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8 shrink-0 text-slate-600"
+            onClick={refreshWorkbench}
+            title="새로고침"
+          >
+            <RefreshCw className="h-4 w-4" />
+          </Button>
+          <BugReportButton className="h-8 shrink-0 px-2 text-xs" />
+          <Button
+            type="button"
+            size="sm"
+            className="h-8 shrink-0 text-xs"
+            disabled={isLoading || !canStartSimulation || isEditing}
+            onClick={() => void startSimulation()}
+            title={canStartSimulation ? '시뮬레이션 시작' : '파라미터 검토 필요'}
+          >
+            {isLoading ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Play className="mr-1.5 h-3.5 w-3.5" />}
+            실행
+          </Button>
+        </>
+      )}
+      sidebar={(
+        <SimulationTreeSidebar
+          currentSessionId={workflow.chatSessionId}
+          currentSimulationId={workflow.simulationId}
+          currentSimulationTitle={workflow.simulationTitle}
+          currentSimulationStatus={workflow.simulationStatus}
+          currentJobId={workflow.jobId}
+          refreshKey={sessionListRefreshKey}
+          simulationRefreshKey={simulationListRefreshKey}
+          jobResultRefreshKey={jobResultRefreshKey}
+          actionsDisabled={isBackendActionPending}
+          onSelectSession={handleSelectSession}
+          onNewSession={handleNewSession}
+          onSelectSimulation={handleSelectSimulation}
+          onCancelJob={cancelJobById}
+          onDeletedSession={handleDeletedSession}
+          onRenamedSession={handleRenamedSession}
+        />
+      )}
+      contextPanel={(
+        <ContextPanel
+          activeTab={workbenchTab}
+          chatPanel={(
+            <ChatContextPanel
+              simulationId={workflow.simulationId}
+              jobId={workflow.jobId}
+              statusLabel={statusLabel}
+              inputFileContent={workflow.inputFileContent}
+              canStartSimulation={canStartSimulation}
+              isLoading={isLoading}
+              isEditing={isEditing}
+              onStartSimulation={startSimulation}
+              onToggleParameterEditing={toggleParameterEditing}
+              onShowVisualizationTab={() => setWorkbenchTab('visualization')}
+              onShowResultExplorerTab={() => setWorkbenchTab('resultExplorer')}
+              parameterPanel={parameterPanelNode}
+              inputFileCard={inputFileCardNode}
+            />
+          )}
+          visualizationPanel={(
+            <VisualizationContextPanel
+              resultId={workflow.resultId}
+              selectedField={selectedResultField}
+              fieldsAvailable={workflow.fieldsAvailable}
+              currentTimestep={workflow.currentTimestep}
+              totalTimesteps={workflow.totalTimesteps}
+              visualizationStatus={workflow.visualizationStatus}
+              canOpenVisualization={canOpenViz}
+              canCloseVisualization={canCloseViz}
+              openVisualizationTitle={openVizButtonTitle}
+              isOpeningVisualization={pendingAction === 'open-viz'}
+              isClosingVisualization={pendingAction === 'close-viz'}
+              splitMode={visualizationSplitMode}
+              selectedPaneLabel={selectedVisualizationPaneLabel}
+              onFieldChange={handleSelectedResultFieldChange}
+              onOpenVisualization={openLatestResultVisualization}
+              onCloseVisualization={closeCurrentVisualization}
+              onSplitModeChange={handleVisualizationSplitModeChange}
+              onShowResultExplorerTab={() => setWorkbenchTab('resultExplorer')}
+              onToolsPortalElementChange={setVisualizationToolsPortalElement}
+            />
+          )}
+          resultPanel={(
+            <ResultContextPanel
+              selectedResult={selectedResultSummary}
+              selectedField={selectedResultField}
+              visualizationPending={pendingAction === 'open-viz'}
+              actionsDisabled={isBackendActionPending}
+              onOpenVisualization={handleOpenResultVisualization}
+              onShowVisualizationTab={() => setWorkbenchTab('visualization')}
+            />
+          )}
+        />
+      )}
+    >
+      <WorkbenchTabs
+        activeTab={workbenchTab}
+        onTabChange={setWorkbenchTab}
+        chatView={(
+          <ChatWorkbenchView>
+            {chatPanelNode}
+          </ChatWorkbenchView>
+        )}
+        visualizationView={(
+          <VisualizationWorkbenchView
+            showVisualization={showVisualization}
+            canOpenVisualization={canOpenViz}
+            openVisualizationTitle={openVizButtonTitle}
+            visualizationPending={pendingAction === 'open-viz'}
+            onOpenVisualization={openLatestResultVisualization}
+          >
+            <ResultWorkspace
+              mode="viewer"
+              className="h-full min-h-0"
+              {...resultWorkspaceProps}
+            />
+          </VisualizationWorkbenchView>
+        )}
+        resultExplorerView={(
+          <ResultExplorerWorkbenchView hasSelectedResult={!!selectedResultSummary}>
+            <div className="grid gap-3">
+              <JobResultListCard
+                simulationId={workflow.simulationId}
+                simulationTitle={workflow.simulationTitle}
+                refreshKey={jobResultRefreshKey}
+                actionsDisabled={isBackendActionPending}
+                onCancelJob={cancelJobById}
+                onSelectResult={handleSelectResult}
+                onOpenResultVisualization={handleOpenResultVisualization}
+                selectedResultId={selectedResultSummary?.resultId ?? null}
+              />
+              <ResultWorkspace
+                mode="explorer"
+                className="space-y-3"
+                {...resultWorkspaceProps}
+              />
+            </div>
+          </ResultExplorerWorkbenchView>
+        )}
+      />
+    </PfmWorkbenchLayout>
+  );
+}

@@ -19,7 +19,7 @@ This note records project-level decisions and implementation boundaries from the
 
 - `lib/env.ts` centralizes required public env validation for client-safe `NEXT_PUBLIC_*` values.
 - `lib/cmsUtils.ts` centralizes CMS-facing unknown-error and record helpers used by CMS/public pages.
-- `components/CmsImage.tsx` wraps `next/image` with `unoptimized` for existing CMS/public image URLs without changing remote domain policy.
+- `components/cms/CmsImage.tsx` wraps `next/image` with `unoptimized` for existing CMS/public image URLs without changing remote domain policy.
 - `lib/legacySimulationParams.ts` defines legacy simulation view/request parameter parsing so `SimulationPage` does not spread `any` payloads.
 - `EditNoticePage` now rolls back newly uploaded attachments if the notice update fails, and deletes removed existing files only after a successful database update.
 

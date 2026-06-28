@@ -95,14 +95,14 @@
 
 | 파일 | Before 라인 | After 라인 | 변화 |
 | --- | ---: | ---: | ---: |
-| `components/pages/Simulation2Page.tsx` | 2,538 | 1,933 | -605 |
-| `components/pages/AdminPage3.tsx` | 2,954 | 1,282 | -1,672 |
+| `components/pages/simulation/Simulation2Page.tsx` | 2,538 | 1,933 | -605 |
+| `components/pages/admin/AdminPage3.tsx` | 2,954 | 1,282 | -1,672 |
 
 개선 해석:
 
 - 대형 페이지 컨테이너의 절대 라인 수가 줄었다.
-- 줄어든 코드가 단순 삭제가 아니라 `components/pages/simulation2/*`, `components/simulation/*`, `lib/api/*`, admin presenter/hook/helper로 이동했는지 함께 확인해야 한다.
-- 실제 변경 목록상 `components/pages/simulation2` 17개, `components/simulation` 25개, `lib/api` 26개 파일이 변경되어 책임 분리 근거가 있다.
+- 줄어든 코드가 단순 삭제가 아니라 `components/pages/simulation/simulation2/*`, `components/simulation/*`, `lib/api/*`, admin presenter/hook/helper로 이동했는지 함께 확인해야 한다.
+- 실제 변경 목록상 `components/pages/simulation/simulation2` 17개, `components/simulation` 25개, `lib/api` 26개 파일이 변경되어 책임 분리 근거가 있다.
 
 남은 리스크:
 
@@ -113,25 +113,25 @@
 
 새로 분리된 주요 Simulation2 파일:
 
-- `components/pages/simulation2/ChatPanel.tsx`
-- `components/pages/simulation2/ParameterPanel.tsx`
-- `components/pages/simulation2/GeneratedInputFileCard.tsx`
-- `components/pages/simulation2/ResultWorkspace.tsx`
-- `components/pages/simulation2/workflowTypes.ts`
-- `components/pages/simulation2/workflowHelpers.ts`
-- `components/pages/simulation2/workflowMappers.ts`
-- `components/pages/simulation2/useJobMonitorSession.ts`
-- `components/pages/simulation2/useVisualizationSession.ts`
+- `components/pages/simulation/simulation2/ChatPanel.tsx`
+- `components/pages/simulation/simulation2/ParameterPanel.tsx`
+- `components/pages/simulation/simulation2/GeneratedInputFileCard.tsx`
+- `components/pages/simulation/simulation2/ResultWorkspace.tsx`
+- `components/pages/simulation/simulation2/workflowTypes.ts`
+- `components/pages/simulation/simulation2/workflowHelpers.ts`
+- `components/pages/simulation/simulation2/workflowMappers.ts`
+- `components/pages/simulation/simulation2/useJobMonitorSession.ts`
+- `components/pages/simulation/simulation2/useVisualizationSession.ts`
 
 새로 분리된 simulation UI/API intent 파일:
 
-- `components/simulation/ResultExplorerPanel.tsx`
-- `components/simulation/VisualizationControlBar.tsx`
-- `components/simulation/SessionListView.tsx`
-- `components/simulation/useChatSessions.ts`
-- `components/simulation/useSimulationList.ts`
-- `components/simulation/useSimulationJobResults.ts`
-- `components/simulation/useResultExplorerData.ts`
+- `components/simulation/results/ResultExplorerPanel.tsx`
+- `components/simulation/viewer/VisualizationControlBar.tsx`
+- `components/simulation/sessions/SessionListView.tsx`
+- `components/simulation/sessions/useChatSessions.ts`
+- `components/simulation/sessions/useSimulationList.ts`
+- `components/simulation/sessions/useSimulationJobResults.ts`
+- `components/simulation/results/useResultExplorerData.ts`
 
 개선 해석:
 
@@ -148,9 +148,9 @@
 
 측정 범위:
 
-- `components/pages/Simulation2Page.tsx`
-- `components/pages/PFMSimulationPage.tsx`
-- `components/pages/AdminPage3.tsx`
+- `components/pages/simulation/Simulation2Page.tsx`
+- `components/pages/simulation/PFMSimulationPage.tsx`
+- `components/pages/admin/AdminPage3.tsx`
 
 개선 해석:
 
@@ -166,14 +166,14 @@
 
 추가된 hook/상태 경계:
 
-- `components/pages/simulation2/useJobMonitorSession.ts`
-- `components/pages/simulation2/useVisualizationSession.ts`
-- `components/simulation/useChatSessions.ts`
-- `components/simulation/useSimulationList.ts`
-- `components/simulation/useSimulationJobResults.ts`
-- `components/simulation/useResultExplorerData.ts`
-- `components/pages/adminUrlState.ts`
-- `components/pages/adminPolling.ts`
+- `components/pages/simulation/simulation2/useJobMonitorSession.ts`
+- `components/pages/simulation/simulation2/useVisualizationSession.ts`
+- `components/simulation/sessions/useChatSessions.ts`
+- `components/simulation/sessions/useSimulationList.ts`
+- `components/simulation/sessions/useSimulationJobResults.ts`
+- `components/simulation/results/useResultExplorerData.ts`
+- `components/pages/admin/adminUrlState.ts`
+- `components/pages/admin/adminPolling.ts`
 
 개선 해석:
 

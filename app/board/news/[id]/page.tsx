@@ -1,4 +1,4 @@
-import { NoticeDetailPage } from '@/components/pages/NoticeDetailPage';
+import { NoticeDetailPage } from '@/components/pages/board/NoticeDetailPage';
 import { createClient } from '@/utils/supabase/server';
 
 interface PageProps {

@@ -2,8 +2,8 @@
 
 import { Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { Simulation2Page } from '@/components/pages/Simulation2Page';
-import { PfmAuthFallback, ProtectedPfmRoute } from '@/components/pages/simulation2/pfmAuthGate';
+import { Simulation2Page } from '@/components/pages/simulation/Simulation2Page';
+import { PfmAuthFallback, ProtectedPfmRoute } from '@/components/pages/simulation/simulation2/pfmAuthGate';
 
 function Simulation2Inner() {
   const params = useSearchParams();

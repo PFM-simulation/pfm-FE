@@ -1,4 +1,4 @@
-import { GalleryDetailPage } from '@/components/pages/GalleryDetailPage';
+import { GalleryDetailPage } from '@/components/pages/board/GalleryDetailPage';
 import { createClient } from '@/utils/supabase/server';
 
 interface PageProps {

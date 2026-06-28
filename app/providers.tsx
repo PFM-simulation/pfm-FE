@@ -2,7 +2,7 @@
 
 import { ReactNode, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { LanguageProvider } from '@/components/LanguageProvider';
+import { LanguageProvider } from '@/components/providers/LanguageProvider';
 import { Toaster } from '@/components/ui/toaster';
 
 interface ProvidersProps {

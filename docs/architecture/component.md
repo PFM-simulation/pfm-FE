@@ -28,11 +28,18 @@
 - Color map state and VTK lookup table application remain owned by `VtkResultViewer`; only the presentation grouping changed.
 
 ## 2026-06-20 PFM Draft Store
-- `components/simulation/usePfmDraftStore.ts` is the only Zustand store introduced for the user PFM workbench.
+- `components/simulation/sessions/usePfmDraftStore.ts` is the only Zustand store introduced for the user PFM workbench.
 - The store owns recoverable UX draft state only: unsent chat input, editable parameter drafts, raw extra parameter input text, and the most recent text-based simulation file bundle.
 - `Simulation2Page` keeps backend workflow state as the page source of truth and uses the store only to hydrate or persist drafts around the existing workflow.
 - `ResultExplorerPanel` may write the currently viewed text excerpt bundle to the store, but it must not store downloaded binary blobs or direct VTK timestep content.
 - Drafts are persisted to `sessionStorage`, not `localStorage`, and are cleared on successful send/save, explicit edit cancel, session delete, TTL expiry, or schema version mismatch.
+
+## 2026-06-28 Components Folder Boundaries
+- `components/ui/*` remains the shadcn primitive layer and does not own domain workflow behavior.
+- App-wide presentation boundaries are split into `components/layout/*`, `components/providers/*`, `components/public-site/*`, and `components/cms/*`.
+- Route-facing page containers are grouped under `components/pages/admin`, `components/pages/auth`, `components/pages/board`, `components/pages/cms`, `components/pages/public`, and `components/pages/simulation`.
+- Simulation UI is grouped by ownership: `components/simulation/workbench/*` for shell/layout, `components/simulation/viewer/*` for VTK rendering/cache/helpers, `components/simulation/results/*` for result exploration and job result UI, and `components/simulation/sessions/*` for chat/session/simulation list state.
+- Cross-folder imports should prefer the `@/...` alias; relative imports are reserved for same small subfolder helpers and tests.
 
 프로젝트 단위를 어떻게 분리하고 재사용하는지 기록한다.
 
@@ -42,7 +49,7 @@
 - 워크벤치 단위: `components/simulation/workbench/*`는 `/simulation2`의 좌측 세션 트리, 중앙 3탭, 우측 컨텍스트 패널 배치만 담당한다.
 - Service/Application 단위: 현재 프론트엔드는 별도 service class보다 `lib/api/*` API wrapper와 페이지 단위 orchestration을 사용한다.
 - Repository/Adapter 단위: `lib/apiClient.ts`, `lib/api/*`, `lib/auth.ts`가 backend/external API 호출 경계를 담당한다.
-- UI 또는 Presentation 단위: `components/pages/Simulation2Page.tsx`는 workflow 상태, 기존 API helper 호출, 사용자 intent handler 조립만 담당하며, 재사용 가능한 시뮬레이션 UI는 `components/simulation/*`와 `components/simulation/workbench/*`로 분리한다.
+- UI 또는 Presentation 단위: `components/pages/simulation/Simulation2Page.tsx`는 workflow 상태, 기존 API helper 호출, 사용자 intent handler 조립만 담당하며, 재사용 가능한 시뮬레이션 UI는 `components/simulation/*`와 `components/simulation/workbench/*`로 분리한다.
 
 ## 계약 규칙
 - Props 또는 입력 모델 규칙: UI 컴포넌트 props는 화면 상태나 사용자 intent만 전달하고, API DTO/entity를 직접 섞지 않는다.

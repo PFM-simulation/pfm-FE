@@ -23,7 +23,7 @@ These helpers are not domain entities or DTOs. They are view/integration boundar
 
 ## CMS Image Wrapper
 
-`components/CmsImage.tsx` wraps `next/image` with `unoptimized`.
+`components/cms/CmsImage.tsx` wraps `next/image` with `unoptimized`.
 
 - It is used to remove direct `<img>` lint debt in CMS/public image surfaces.
 - It does not tighten or change `next.config` remote image domains.

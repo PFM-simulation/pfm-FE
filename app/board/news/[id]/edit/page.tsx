@@ -1,4 +1,4 @@
-import { EditNoticePage } from '@/components/pages/EditNoticePage';
+import { EditNoticePage } from '@/components/pages/board/EditNoticePage';
 
 interface PageProps {
   params: Promise<{ id: string }>;

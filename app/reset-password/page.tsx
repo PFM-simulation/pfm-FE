@@ -1,5 +1,5 @@
 import { Suspense } from 'react';
-import { ResetPasswordPage } from '@/components/pages/ResetPasswordPage';
+import { ResetPasswordPage } from '@/components/pages/auth/ResetPasswordPage';
 
 function ResetPasswordLoading() {
   return <p className="text-center p-20">Loading...</p>;

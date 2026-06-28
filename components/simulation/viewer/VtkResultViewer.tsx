@@ -1,0 +1,3972 @@
+'use client';
+
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  Camera,
+  ChevronFirst,
+  ChevronLast,
+  Check,
+  Crosshair,
+  Download,
+  HelpCircle,
+  LineChart,
+  Loader2,
+  Lock,
+  Maximize,
+  Palette,
+  Plus,
+  RefreshCcw,
+  RotateCcw,
+  Sigma,
+  SkipBack,
+  SkipForward,
+  Trash2,
+  Unlock,
+} from 'lucide-react';
+
+import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
+import { CustomFieldSelector } from '@/components/simulation/viewer/CustomFieldSelector';
+import { Button, type ButtonProps } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Slider } from '@/components/ui/slider';
+import { Switch } from '@/components/ui/switch';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useToast } from '@/hooks/use-toast';
+import { cn } from '@/lib/utils';
+
+import {
+  useVtkTimestepCache,
+  VTK_TIMESTEP_CACHE_RADIUS,
+} from './useVtkTimestepCache';
+import {
+  useVtkSupplementalFieldCache,
+} from './useVtkSupplementalFieldCache';
+import {
+  buildCsv,
+  buildPointProbeResult,
+  buildScalarPointCsv,
+  computeHistogram,
+  computeMassCheck,
+  computePhaseFractions,
+  computeRoiStatistics,
+  createRenderableScalarRange,
+  findNearestPointId,
+  getPointCoordinate,
+  getGridIndexBounds,
+  getScalarArray,
+  intersectLineWithXzPlane,
+  mergeScalarRanges,
+  projectPointerToXzPlane,
+  sampleLineProfile,
+  type CachedVtkModel,
+  type ScalarRangeMode,
+  type VtkHistogramResult,
+  type VtkLineProfileSample,
+  type VtkMassCheckResult,
+  type VtkPhaseFractionRow,
+  type VtkPointProbeResult,
+  type VtkRoiRange,
+  type VtkSummaryStatistics,
+} from './vtkAnalysis';
+import {
+  CUSTOM_VTK_COLOR_MAP_ID,
+  DEFAULT_CUSTOM_COLOR_STOPS,
+  DEFAULT_VTK_COLOR_MAP_ID,
+  VTK_COLOR_MAP_TEMPLATES,
+  buildColorMapGradient,
+  buildCustomColorMap,
+  getColorLegendRows,
+  getColorMapTemplate,
+  type VtkColorMapDefinition,
+  type VtkColorStopInput,
+} from './vtkColorMaps';
+import {
+  buildRectilinearPointCloud,
+  type VtkPhysicalTimeMetadata,
+  type VtkRectilinearPointCloud,
+} from './vtkRectilinearPointCloud';
+import {
+  buildCustomFieldPointCloud,
+  isCustomFieldSelection,
+  parseCustomFieldSelection,
+} from './vtkCustomField';
+import {
+  buildCameraAxisOverlayVectors,
+  type VtkCameraAxisOverlayVector,
+} from './vtkCameraAxes';
+import {
+  getDirectTimestepInputHint,
+  getDirectTimestepMax,
+  parseDirectTimestepInput,
+} from './vtkTimestepInput';
+
+const TIMESTEP_COMMIT_DEBOUNCE_MS = 450;
+const DEFAULT_VIEWER_BACKGROUND_COLOR = '#060709';
+const FALLBACK_VIEWER_BACKGROUND_RGB: [number, number, number] = [0.025, 0.029, 0.035];
+const DEFAULT_PROFILE_LINE_COLOR = '#f97316';
+const FALLBACK_PROFILE_LINE_RGB: [number, number, number] = [0.976, 0.451, 0.086];
+const DEFAULT_ANALYSIS_SERIES_COLORS = [
+  '#2563eb',
+  '#dc2626',
+  '#16a34a',
+  '#9333ea',
+  '#f97316',
+  '#0891b2',
+  '#be123c',
+];
+
+type VtkRenderMode = 'points' | 'surface' | 'wireframe';
+type VtkProfileLineStyle = 'solid' | 'dashed' | 'dotted';
+type VtkToolHelpId = 'colorMap' | 'range' | 'probe' | 'profile' | 'stats' | 'time' | 'export';
+
+const VTK_RENDER_MODE_OPTIONS: Array<{ value: VtkRenderMode; label: string }> = [
+  { value: 'points', label: 'Points' },
+  { value: 'surface', label: 'Surface' },
+  { value: 'wireframe', label: 'Wireframe' },
+];
+
+const VTK_PROFILE_LINE_STYLE_OPTIONS: Array<{ value: VtkProfileLineStyle; label: string }> = [
+  { value: 'solid', label: 'Solid' },
+  { value: 'dashed', label: 'Dashed' },
+  { value: 'dotted', label: 'Dotted' },
+];
+
+const VTK_TOOL_HELP_CONTENT: Record<VtkToolHelpId, {
+  title: string;
+  description: string;
+  steps: string[];
+  note?: string;
+}> = {
+  colorMap: {
+    title: '컬러맵 사용법',
+    description: '현재 scalar 값을 화면 색상으로 매핑하는 도구입니다.',
+    steps: [
+      '템플릿을 선택하면 현재 적용 scalar range에 맞춰 색상이 즉시 바뀝니다.',
+      '사용자 지정을 선택하면 색상 스톱의 의미 이름, 색상, scalar 위치를 함께 조절할 수 있습니다.',
+      '각 색상 스톱은 적용된 scalar 값과 낮은 값/중간 값/높은 값 같은 위치 의미를 함께 보여줍니다.',
+      '하단 범례는 적용된 scalar range에서 각 색상 위치가 뜻하는 의미와 수치를 보여줍니다.',
+    ],
+  },
+  range: {
+    title: 'Range 사용법',
+    description: '색상 매핑과 범례에 사용할 scalar 범위를 정합니다.',
+    steps: [
+      'Auto Current는 현재 timestep의 scalar 최솟값과 최댓값을 사용합니다.',
+      'Cached Global은 현재 캐시된 timestep window의 scalar 범위를 합쳐 사용합니다.',
+      'Manual은 Min과 Max를 직접 입력한 뒤 Apply를 눌러 적용합니다.',
+      'Lock 2D View를 켜면 확대/이동은 유지하고 회전은 x-z 평면의 Y축 기준 회전으로 제한합니다.',
+    ],
+    note: 'Manual range는 Min이 Max보다 작아야 적용됩니다.',
+  },
+  probe: {
+    title: 'Probe 사용법',
+    description: '뷰어에서 클릭한 위치와 가장 가까운 좌표의 값을 확인합니다.',
+    steps: [
+      '뷰어 canvas를 클릭하면 x-z 평면 기준으로 가장 가까운 내부 point를 찾습니다.',
+      '화면에는 x/y/z 좌표, i/j/k grid 좌표와 선택 scalar 값을 표시합니다.',
+      '같은 point에 포함된 다른 scalar 배열 값도 함께 표시됩니다.',
+      'Probe CSV 버튼으로 마지막 probe 결과를 내려받을 수 있습니다.',
+    ],
+  },
+  profile: {
+    title: 'Profile 사용법',
+    description: '두 지점 사이의 scalar 변화를 선 형태로 샘플링합니다.',
+    steps: [
+      'Line Profile Mode를 켠 뒤 뷰어에서 시작점과 끝점을 차례로 클릭합니다.',
+      'line 색상과 모양을 선택하면 뷰어에서 두 지점을 잇는 선분 표시가 즉시 바뀝니다.',
+      'samples 값으로 두 지점 사이를 몇 개 구간으로 나눌지 정합니다.',
+      '그래프 위에 마우스를 올리면 가까운 샘플의 x/y 값을 확인하고, 아래 표에서 전체 값을 비교합니다.',
+      'Clear는 선택한 시작점과 끝점을 초기화하고, Profile CSV는 결과를 내려받습니다.',
+    ],
+  },
+  stats: {
+    title: 'Stats 사용법',
+    description: '현재 timestep scalar의 분포와 ROI 통계를 계산합니다.',
+    steps: [
+      'Histogram bins는 histogram 구간 수를 정합니다.',
+      '왼쪽 영역은 현재 scalar 전체의 hover 가능한 histogram과 요약 통계를 보여줍니다.',
+      '오른쪽 ROI 입력은 i/j/k 최소값과 최대값으로 분석 범위를 제한합니다.',
+      'I, J, K 버튼은 해당 축의 전체 grid 범위를 빠르게 채웁니다.',
+      'Histogram CSV와 ROI CSV로 계산 결과를 내려받을 수 있습니다.',
+    ],
+    note: 'NaN 또는 Infinity 값은 통계에서 invalid count로 분리됩니다.',
+  },
+  time: {
+    title: 'Time 사용법',
+    description: '캐시된 timestep window에서 시간 방향 지표를 계산합니다.',
+    steps: [
+      'Phase fraction은 현재 field가 0~1 범위 phase 값으로 판단될 때 평균 fraction을 표시합니다.',
+      'Mass check는 캐시된 timestep의 point-average 변화를 비교합니다.',
+      '뷰어 상단의 물리 시간은 백엔드 physical_time 값을 우선 사용하고, 없으면 VTK FieldData 또는 TimeValue 메타데이터를 사용합니다.',
+      'threshold % 값은 Mass check 상태 판단에 사용하는 허용 오차입니다.',
+      'Phase CSV와 Mass CSV로 각 시계열 계산 결과를 내려받을 수 있습니다.',
+    ],
+    note: '이 도구는 현재 ±5 timestep cache만 사용하며 전체 timestep을 새로 요청하지 않습니다.',
+  },
+  export: {
+    title: 'Export 사용법',
+    description: '현재 화면과 분석 결과를 파일로 저장합니다.',
+    steps: [
+      'PNG는 현재 카메라 각도, zoom, 컬러맵, range, 배경색이 반영된 화면을 저장합니다.',
+      'Scalar CSV는 현재 timestep point별 scalar 값을 저장합니다.',
+      'Probe CSV는 마지막 probe 결과가 있을 때 활성화됩니다.',
+      'Line CSV는 line profile 시작점과 끝점이 선택된 뒤 활성화됩니다.',
+    ],
+  },
+};
+
+export interface VtkResultViewerProps {
+  resultId: string;
+  fieldName: string;
+  fieldsAvailable: string[];
+  onFieldChange: (fieldName: string) => void;
+  preferExternalTools?: boolean;
+  toolsPortalElement?: HTMLElement | null;
+  viewerChromePortalElement?: HTMLElement | null;
+  showViewerChrome?: boolean;
+  fillContainer?: boolean;
+}
+
+interface EditableVtkColorStop extends VtkColorStopInput {
+  id: string;
+}
+
+interface VtkScene {
+  genericRenderWindow: VtkGenericRenderWindowInstance;
+  mapper: VtkMapperInstance;
+  actor: VtkActorInstance;
+  profileLineMapper: VtkMapperInstance;
+  profileLineActor: VtkActorInstance;
+  runtime: VtkRuntime;
+  actorAdded: boolean;
+  profileLineActorAdded: boolean;
+}
+
+interface VtkDeletable {
+  delete?: () => void;
+}
+
+interface VtkRenderWindowInstance {
+  captureImages?: (format?: string, opts?: { resetCamera?: boolean }) => Array<Promise<string>>;
+  render: () => void;
+}
+
+interface VtkApiSpecificRenderWindowInstance {
+  displayToWorld?: (
+    x: number,
+    y: number,
+    z: number,
+    renderer: VtkRendererInstance,
+  ) => number[];
+  getCanvas?: () => HTMLCanvasElement | null;
+  getSize?: () => [number, number];
+}
+
+interface VtkRendererInstance {
+  addActor: (actor: VtkActorInstance) => void;
+  computeVisiblePropBounds: () => [number, number, number, number, number, number];
+  getActiveCamera: () => VtkCameraInstance;
+  removeActor: (actor: VtkActorInstance) => void;
+  resetCamera: (bounds?: [number, number, number, number, number, number]) => void;
+  resetCameraClippingRange: (bounds?: [number, number, number, number, number, number]) => void;
+  setBackground: (red: number, green: number, blue: number) => boolean | void;
+}
+
+interface VtkCameraInstance {
+  getFocalPoint: () => [number, number, number];
+  getPosition: () => [number, number, number];
+  getViewUp: () => [number, number, number];
+  orthogonalizeViewUp: () => void;
+  setFocalPoint: (x: number, y: number, z: number) => boolean;
+  setParallelProjection?: (parallelProjection: boolean) => boolean;
+  setPosition: (x: number, y: number, z: number) => boolean;
+  setViewUp: (x: number, y: number, z: number) => boolean;
+}
+
+interface VtkGenericRenderWindowInstance extends VtkDeletable {
+  setContainer: (container: HTMLElement) => void;
+  resize: () => void;
+  getApiSpecificRenderWindow?: () => VtkApiSpecificRenderWindowInstance;
+  getRenderer: () => VtkRendererInstance;
+  getRenderWindow: () => VtkRenderWindowInstance;
+}
+
+interface VtkMapperInstance extends VtkDeletable {
+  setInputData: (polyData: VtkPolyDataInstance) => void;
+  setColorByArrayName?: (name: string) => void;
+  setColorModeToMapScalars: () => void;
+  setLookupTable: (lookupTable: VtkColorTransferFunctionInstance) => void;
+  setScalarVisibility: (visible: boolean) => void;
+  setScalarModeToUsePointData: () => void;
+  setScalarRange: (min: number, max: number) => void;
+  setUseLookupTableScalarRange: (useLookupTableScalarRange: boolean) => void;
+}
+
+interface VtkColorTransferFunctionInstance extends VtkDeletable {
+  addRGBPoint: (x: number, r: number, g: number, b: number) => number;
+}
+
+interface VtkActorProperty {
+  setColor?: (red: number, green: number, blue: number) => boolean | void;
+  setLineWidth?: (width: number) => boolean | void;
+  setPointSize?: (size: number) => void;
+  setRepresentationToPoints?: () => void;
+  setRepresentationToSurface?: () => void;
+  setRepresentationToWireframe?: () => void;
+}
+
+interface VtkActorInstance extends VtkDeletable {
+  setMapper: (mapper: VtkMapperInstance) => void;
+  getProperty: () => VtkActorProperty;
+}
+
+interface VtkPointsInstance extends VtkDeletable {
+  setData: (values: Float32Array, numberOfComponents: number) => void;
+}
+
+interface VtkCellArrayInstance {
+  setData: (values: Uint32Array) => void;
+}
+
+interface VtkPointDataInstance {
+  setScalars: (scalars: unknown) => void;
+}
+
+interface VtkPolyDataInstance extends VtkDeletable {
+  setPoints: (points: VtkPointsInstance) => void;
+  getVerts: () => VtkCellArrayInstance;
+  getLines: () => VtkCellArrayInstance;
+  getPolys: () => VtkCellArrayInstance;
+  getPointData: () => VtkPointDataInstance;
+}
+
+interface VtkFactory<TInstance> {
+  newInstance: (options?: unknown) => TInstance;
+}
+
+interface VtkRuntime {
+  vtkActor: VtkFactory<VtkActorInstance>;
+  vtkColorTransferFunction: VtkFactory<VtkColorTransferFunctionInstance>;
+  vtkDataArray: VtkFactory<unknown>;
+  vtkGenericRenderWindow: VtkFactory<VtkGenericRenderWindowInstance>;
+  vtkMapper: VtkFactory<VtkMapperInstance>;
+  vtkPoints: VtkFactory<VtkPointsInstance>;
+  vtkPolyData: VtkFactory<VtkPolyDataInstance>;
+}
+
+let vtkRuntimePromise: Promise<VtkRuntime> | null = null;
+
+function getDefaultExport<T>(module: { default: T }): T {
+  return module.default;
+}
+
+function loadVtkRuntime(): Promise<VtkRuntime> {
+  if (!vtkRuntimePromise) {
+    vtkRuntimePromise = Promise.all([
+      import('@kitware/vtk.js/Rendering/Profiles/Geometry'),
+      import('@kitware/vtk.js/Rendering/Core/Actor'),
+      import('@kitware/vtk.js/Rendering/Core/ColorTransferFunction'),
+      import('@kitware/vtk.js/Common/Core/DataArray'),
+      import('@kitware/vtk.js/Rendering/Misc/GenericRenderWindow'),
+      import('@kitware/vtk.js/Rendering/Core/Mapper'),
+      import('@kitware/vtk.js/Common/Core/Points'),
+      import('@kitware/vtk.js/Common/DataModel/PolyData'),
+    ]).then(([
+      ,
+      actorModule,
+      colorTransferFunctionModule,
+      dataArrayModule,
+      genericRenderWindowModule,
+      mapperModule,
+      pointsModule,
+      polyDataModule,
+    ]) => ({
+      vtkActor: getDefaultExport(actorModule) as unknown as VtkFactory<VtkActorInstance>,
+      vtkColorTransferFunction: getDefaultExport(colorTransferFunctionModule) as unknown as VtkFactory<VtkColorTransferFunctionInstance>,
+      vtkDataArray: getDefaultExport(dataArrayModule) as unknown as VtkFactory<unknown>,
+      vtkGenericRenderWindow: getDefaultExport(genericRenderWindowModule) as unknown as VtkFactory<VtkGenericRenderWindowInstance>,
+      vtkMapper: getDefaultExport(mapperModule) as unknown as VtkFactory<VtkMapperInstance>,
+      vtkPoints: getDefaultExport(pointsModule) as unknown as VtkFactory<VtkPointsInstance>,
+      vtkPolyData: getDefaultExport(polyDataModule) as unknown as VtkFactory<VtkPolyDataInstance>,
+    }));
+  }
+
+  return vtkRuntimePromise;
+}
+
+function createVertexCells(pointCount: number): Uint32Array {
+  const values = new Uint32Array(pointCount * 2);
+  for (let index = 0; index < pointCount; index += 1) {
+    values[index * 2] = 1;
+    values[index * 2 + 1] = index;
+  }
+  return values;
+}
+
+function findNearestTimestep(timesteps: number[], value: number | null): number | null {
+  if (value === null || timesteps.length === 0) return null;
+  return timesteps.reduce((nearest, timestep) => (
+    Math.abs(timestep - value) < Math.abs(nearest - value) ? timestep : nearest
+  ), timesteps[0]);
+}
+
+function moveTimestepByIndex(timesteps: number[], current: number | null, delta: number): number | null {
+  if (timesteps.length === 0) return null;
+  const currentIndex = Math.max(0, timesteps.indexOf(current ?? timesteps[0]));
+  const nextIndex = Math.min(timesteps.length - 1, Math.max(0, currentIndex + delta));
+  return timesteps[nextIndex];
+}
+
+function createPolyData(model: VtkRectilinearPointCloud, runtime: VtkRuntime) {
+  const polyData = runtime.vtkPolyData.newInstance();
+  const points = runtime.vtkPoints.newInstance();
+  points.setData(model.points, 3);
+  polyData.setPoints(points);
+  polyData.getVerts().setData(createVertexCells(model.pointCount));
+  if (model.surfaceCells.length > 0) {
+    polyData.getPolys().setData(model.surfaceCells);
+  }
+
+  if (model.scalars && model.scalarName) {
+    const scalars = runtime.vtkDataArray.newInstance({
+      name: model.scalarName,
+      values: model.scalars,
+      numberOfComponents: 1,
+    });
+    polyData.getPointData().setScalars(scalars);
+  }
+
+  return polyData;
+}
+
+function interpolateCoordinate(
+  start: [number, number, number],
+  end: [number, number, number],
+  ratio: number,
+): [number, number, number] {
+  return [
+    start[0] + (end[0] - start[0]) * ratio,
+    start[1] + (end[1] - start[1]) * ratio,
+    start[2] + (end[2] - start[2]) * ratio,
+  ];
+}
+
+function appendLineSegment(
+  pointValues: number[],
+  lineCellValues: number[],
+  start: [number, number, number],
+  end: [number, number, number],
+) {
+  const pointIndex = pointValues.length / 3;
+  pointValues.push(start[0], start[1], start[2], end[0], end[1], end[2]);
+  lineCellValues.push(2, pointIndex, pointIndex + 1);
+}
+
+function createProfileLineSegments(style: VtkProfileLineStyle): Array<[number, number]> {
+  if (style === 'solid') return [[0, 1]];
+
+  const segmentCount = style === 'dashed' ? 12 : 28;
+  const visibleRatio = style === 'dashed' ? 0.58 : 0.18;
+
+  return Array.from({ length: segmentCount }, (_, segmentIndex) => {
+    const segmentStart = segmentIndex / segmentCount;
+    const segmentEnd = Math.min(1, segmentStart + visibleRatio / segmentCount);
+    return [segmentStart, segmentEnd] as [number, number];
+  });
+}
+
+function createProfileLinePolyData(
+  start: [number, number, number],
+  end: [number, number, number],
+  style: VtkProfileLineStyle,
+  runtime: VtkRuntime,
+): VtkPolyDataInstance | null {
+  const distance = Math.hypot(
+    end[0] - start[0],
+    end[1] - start[1],
+    end[2] - start[2],
+  );
+  if (distance <= Number.EPSILON) return null;
+
+  const pointValues: number[] = [];
+  const lineCellValues: number[] = [];
+  createProfileLineSegments(style).forEach(([segmentStart, segmentEnd]) => {
+    appendLineSegment(
+      pointValues,
+      lineCellValues,
+      interpolateCoordinate(start, end, segmentStart),
+      interpolateCoordinate(start, end, segmentEnd),
+    );
+  });
+
+  const polyData = runtime.vtkPolyData.newInstance();
+  const points = runtime.vtkPoints.newInstance();
+  points.setData(new Float32Array(pointValues), 3);
+  polyData.setPoints(points);
+  polyData.getLines().setData(new Uint32Array(lineCellValues));
+
+  return polyData;
+}
+
+function toFiniteVector3(values: number[] | null | undefined): [number, number, number] | null {
+  if (!values || values.length < 3) return null;
+  const vector: [number, number, number] = [values[0], values[1], values[2]];
+
+  return vector.every(value => Number.isFinite(value)) ? vector : null;
+}
+
+function getCanvasDisplayPosition(
+  event: React.MouseEvent<HTMLDivElement>,
+  apiSpecificRenderWindow: VtkApiSpecificRenderWindowInstance,
+  container: HTMLDivElement,
+): { x: number; y: number } | null {
+  const canvas = apiSpecificRenderWindow.getCanvas?.() ?? container.querySelector('canvas');
+  if (!canvas) return null;
+
+  const rect = canvas.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return null;
+
+  const renderWindowSize = apiSpecificRenderWindow.getSize?.();
+  const framebufferWidth = renderWindowSize?.[0] ?? canvas.width;
+  const framebufferHeight = renderWindowSize?.[1] ?? canvas.height;
+  if (framebufferWidth <= 0 || framebufferHeight <= 0) return null;
+
+  return {
+    x: ((event.clientX - rect.left) / rect.width) * framebufferWidth,
+    y: ((rect.bottom - event.clientY) / rect.height) * framebufferHeight,
+  };
+}
+
+function projectPointerToCurrentXzPlane(
+  event: React.MouseEvent<HTMLDivElement>,
+  scene: VtkScene,
+  model: VtkRectilinearPointCloud,
+  container: HTMLDivElement,
+): [number, number, number] | null {
+  const apiSpecificRenderWindow = scene.genericRenderWindow.getApiSpecificRenderWindow?.();
+  if (!apiSpecificRenderWindow?.displayToWorld) {
+    return projectPointerToXzPlane(
+      event.clientX,
+      event.clientY,
+      model.bounds,
+      container.getBoundingClientRect(),
+    )?.world ?? null;
+  }
+
+  const displayPosition = getCanvasDisplayPosition(event, apiSpecificRenderWindow, container);
+  if (!displayPosition) return null;
+
+  const renderer = scene.genericRenderWindow.getRenderer();
+  const near = toFiniteVector3(
+    apiSpecificRenderWindow.displayToWorld(displayPosition.x, displayPosition.y, 0, renderer),
+  );
+  const far = toFiniteVector3(
+    apiSpecificRenderWindow.displayToWorld(displayPosition.x, displayPosition.y, 1, renderer),
+  );
+  if (!near || !far) return null;
+
+  return intersectLineWithXzPlane(near, far, (model.bounds[2] + model.bounds[3]) / 2);
+}
+
+function removeProfileLineFromScene(scene: VtkScene) {
+  if (!scene.profileLineActorAdded) return;
+  scene.genericRenderWindow.getRenderer().removeActor(scene.profileLineActor);
+  scene.profileLineActorAdded = false;
+}
+
+function getEffectiveRenderMode(
+  renderMode: VtkRenderMode,
+  model: VtkRectilinearPointCloud | null,
+): VtkRenderMode {
+  if (renderMode === 'points') return 'points';
+  return model && model.surfaceCellCount > 0 ? renderMode : 'points';
+}
+
+function applyRenderModeToActor(
+  actor: VtkActorInstance,
+  renderMode: VtkRenderMode,
+  model: VtkRectilinearPointCloud | null,
+) {
+  const property = actor.getProperty();
+  const effectiveRenderMode = getEffectiveRenderMode(renderMode, model);
+
+  if (effectiveRenderMode === 'surface') {
+    if (property.setRepresentationToSurface) {
+      property.setRepresentationToSurface();
+    } else {
+      property.setRepresentationToPoints?.();
+    }
+    property.setPointSize?.(1);
+    return;
+  }
+
+  if (effectiveRenderMode === 'wireframe') {
+    if (property.setRepresentationToWireframe) {
+      property.setRepresentationToWireframe();
+    } else {
+      property.setRepresentationToPoints?.();
+    }
+    property.setPointSize?.(1);
+    return;
+  }
+
+  property.setRepresentationToPoints?.();
+  property.setPointSize?.(model?.sampled ? 2 : 3);
+}
+
+function applyProfileLineStyleToActor(actor: VtkActorInstance, color: string) {
+  const property = actor.getProperty();
+  const [red, green, blue] = parseHexColorToNormalizedRgb(color, FALLBACK_PROFILE_LINE_RGB);
+  property.setColor?.(red, green, blue);
+  property.setLineWidth?.(4);
+  property.setPointSize?.(1);
+}
+
+function createLookupTable(
+  runtime: VtkRuntime,
+  colorMap: VtkColorMapDefinition,
+  scalarRange: [number, number],
+): VtkColorTransferFunctionInstance {
+  const lookupTable = runtime.vtkColorTransferFunction.newInstance();
+  const [min, max] = scalarRange;
+  const scalarSpan = max - min;
+
+  colorMap.stops.forEach(stop => {
+    const scalarValue = min + scalarSpan * stop.position;
+    lookupTable.addRGBPoint(scalarValue, stop.rgb[0], stop.rgb[1], stop.rgb[2]);
+  });
+
+  return lookupTable;
+}
+
+function applyColorMapToScene(
+  scene: VtkScene,
+  model: VtkRectilinearPointCloud,
+  colorMap: VtkColorMapDefinition,
+  activeLookupTableRef: React.MutableRefObject<VtkColorTransferFunctionInstance | null>,
+  scalarRangeOverride?: [number, number] | null,
+) {
+  const scalarRange = createRenderableScalarRange(scalarRangeOverride ?? model.scalarRange);
+  if (!model.scalars || !scalarRange) {
+    activeLookupTableRef.current?.delete?.();
+    activeLookupTableRef.current = null;
+    scene.mapper.setScalarVisibility(false);
+    return;
+  }
+
+  const lookupTable = createLookupTable(scene.runtime, colorMap, scalarRange);
+  activeLookupTableRef.current?.delete?.();
+  activeLookupTableRef.current = lookupTable;
+
+  scene.mapper.setLookupTable(lookupTable);
+  scene.mapper.setUseLookupTableScalarRange(true);
+  scene.mapper.setColorModeToMapScalars();
+  scene.mapper.setScalarModeToUsePointData();
+  if (model.scalarName) {
+    scene.mapper.setColorByArrayName?.(model.scalarName);
+  }
+  scene.mapper.setScalarVisibility(true);
+  scene.mapper.setScalarRange(...scalarRange);
+}
+
+function isValidBounds(bounds: [number, number, number, number, number, number]): boolean {
+  return bounds.every(value => Number.isFinite(value))
+    && bounds[0] <= bounds[1]
+    && bounds[2] <= bounds[3]
+    && bounds[4] <= bounds[5];
+}
+
+function setCameraToXzPlane(
+  bounds: [number, number, number, number, number, number],
+  camera: VtkCameraInstance,
+) {
+  const centerX = (bounds[0] + bounds[1]) / 2;
+  const centerY = (bounds[2] + bounds[3]) / 2;
+  const centerZ = (bounds[4] + bounds[5]) / 2;
+  const xSpan = Math.max(bounds[1] - bounds[0], 1);
+  const ySpan = Math.max(bounds[3] - bounds[2], 1);
+  const zSpan = Math.max(bounds[5] - bounds[4], 1);
+  const cameraDistance = Math.max(xSpan, ySpan, zSpan) * 2;
+
+  camera.setFocalPoint(centerX, centerY, centerZ);
+  camera.setPosition(centerX, centerY + cameraDistance, centerZ);
+  camera.setViewUp(0, 0, 1);
+  camera.setParallelProjection?.(true);
+  camera.orthogonalizeViewUp();
+}
+
+function normalizeXzViewUp(viewUp: [number, number, number]): [number, number, number] {
+  const x = Number.isFinite(viewUp[0]) ? viewUp[0] : 0;
+  const z = Number.isFinite(viewUp[2]) ? viewUp[2] : 1;
+  const length = Math.hypot(x, z);
+  if (length <= Number.EPSILON) return [0, 0, 1];
+
+  return [x / length, 0, z / length];
+}
+
+function orientCameraToXzPlane(renderer: VtkRendererInstance) {
+  // PFM 2D grids are laid out as x,1,z, so the fixed 2D view looks along Y.
+  const bounds = renderer.computeVisiblePropBounds();
+  if (!isValidBounds(bounds)) {
+    renderer.resetCamera();
+    return;
+  }
+
+  const camera = renderer.getActiveCamera();
+  setCameraToXzPlane(bounds, camera);
+  renderer.resetCamera(bounds);
+  renderer.resetCameraClippingRange(bounds);
+  setCameraToXzPlane(bounds, camera);
+  renderer.resetCameraClippingRange(bounds);
+}
+
+function constrainCameraToXzPlaneAxis(renderer: VtkRendererInstance) {
+  const bounds = renderer.computeVisiblePropBounds();
+  const camera = renderer.getActiveCamera();
+  const focalPoint = camera.getFocalPoint();
+  const position = camera.getPosition();
+  const distance = Math.hypot(
+    position[0] - focalPoint[0],
+    position[1] - focalPoint[1],
+    position[2] - focalPoint[2],
+  );
+  const fallbackDistance = isValidBounds(bounds)
+    ? Math.max(bounds[1] - bounds[0], bounds[3] - bounds[2], bounds[5] - bounds[4], 1) * 2
+    : 1;
+  const cameraDistance = Number.isFinite(distance) && distance > Number.EPSILON
+    ? distance
+    : fallbackDistance;
+  const viewUp = normalizeXzViewUp(camera.getViewUp());
+
+  camera.setFocalPoint(focalPoint[0], focalPoint[1], focalPoint[2]);
+  camera.setPosition(focalPoint[0], focalPoint[1] + cameraDistance, focalPoint[2]);
+  camera.setViewUp(...viewUp);
+  camera.setParallelProjection?.(true);
+  camera.orthogonalizeViewUp();
+
+  if (isValidBounds(bounds)) {
+    renderer.resetCameraClippingRange(bounds);
+  }
+}
+
+function fitCameraToScreen(renderer: VtkRendererInstance) {
+  const bounds = renderer.computeVisiblePropBounds();
+  if (!isValidBounds(bounds)) {
+    renderer.resetCamera();
+    return;
+  }
+  renderer.resetCamera(bounds);
+  renderer.resetCameraClippingRange(bounds);
+}
+
+function formatTimestepWindow(window: number[]): string {
+  if (window.length === 0) return '-';
+  return `${window[0]}-${window[window.length - 1]}`;
+}
+
+function createDefaultEditableColorStops(): EditableVtkColorStop[] {
+  return DEFAULT_CUSTOM_COLOR_STOPS.map((stop, index) => ({
+    ...stop,
+    id: `default-${index}`,
+  }));
+}
+
+function sortEditableColorStops(stops: EditableVtkColorStop[]): EditableVtkColorStop[] {
+  return [...stops].sort((left, right) => left.position - right.position);
+}
+
+function getNewStopPosition(stops: EditableVtkColorStop[]): number {
+  const sortedStops = sortEditableColorStops(stops);
+  if (sortedStops.length < 2) return 0.5;
+
+  let largestGapStart = sortedStops[0].position;
+  let largestGapEnd = sortedStops[1].position;
+  for (let index = 1; index < sortedStops.length - 1; index += 1) {
+    const currentGap = sortedStops[index + 1].position - sortedStops[index].position;
+    const largestGap = largestGapEnd - largestGapStart;
+    if (currentGap > largestGap) {
+      largestGapStart = sortedStops[index].position;
+      largestGapEnd = sortedStops[index + 1].position;
+    }
+  }
+
+  return Math.round(((largestGapStart + largestGapEnd) / 2) * 100) / 100;
+}
+
+function getColorStopRangeMeaning(position: number): string {
+  if (position <= 0.02) return '최소값 기준';
+  if (position >= 0.98) return '최대값 기준';
+  if (position < 0.33) return '낮은 값 영역';
+  if (position < 0.67) return '중간 값 영역';
+  return '높은 값 영역';
+}
+
+function getColorStopDisplayMeaning(stop: Pick<EditableVtkColorStop, 'label' | 'position'>): string {
+  return stop.label?.trim() || getColorStopRangeMeaning(stop.position);
+}
+
+function getColorStopScalarLabel(
+  position: number,
+  scalarRange: [number, number] | null,
+): string {
+  if (!scalarRange) return '범위 대기';
+  const [min, max] = scalarRange;
+  return formatAnalysisNumber(min + (max - min) * position);
+}
+
+function formatAnalysisNumber(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return '-';
+  if (value === 0) return '0';
+  const abs = Math.abs(value);
+  if (abs >= 1000 || abs < 0.001) return value.toExponential(3);
+  return value.toFixed(abs < 1 ? 5 : 4).replace(/\.?0+$/, '');
+}
+
+type KnownPhysicalTimeUnit = NonNullable<VtkPhysicalTimeMetadata['unit']>;
+
+const PHYSICAL_TIME_UNIT_SECONDS: Record<KnownPhysicalTimeUnit, number> = {
+  ns: 1e-9,
+  us: 1e-6,
+  ms: 1e-3,
+  s: 1,
+  m: 60,
+};
+
+function getReadablePhysicalTimeUnit(seconds: number): KnownPhysicalTimeUnit {
+  const abs = Math.abs(seconds);
+  if (abs === 0) return 's';
+  if (abs < 1e-6) return 'ns';
+  if (abs < 1e-3) return 'us';
+  if (abs < 1) return 'ms';
+  if (abs < 60) return 's';
+  return 'm';
+}
+
+function formatPhysicalTimeLabel(metadata: VtkPhysicalTimeMetadata | null | undefined): string {
+  if (!metadata) return '메타데이터 없음';
+  if (!metadata.unit) return `${formatAnalysisNumber(metadata.value)} (단위 없음)`;
+
+  const seconds = metadata.value * PHYSICAL_TIME_UNIT_SECONDS[metadata.unit];
+  const displayUnit = getReadablePhysicalTimeUnit(seconds);
+  const displayValue = seconds / PHYSICAL_TIME_UNIT_SECONDS[displayUnit];
+  return `${formatAnalysisNumber(displayValue)} ${displayUnit}`;
+}
+
+function formatPhysicalTimeTitle(metadata: VtkPhysicalTimeMetadata | null | undefined): string {
+  if (!metadata) {
+    return '백엔드 physical_time 또는 VTK FieldData/TimeValue 메타데이터가 없어 실제 물리 시간을 표시할 수 없습니다.';
+  }
+
+  const originalUnit = metadata.unit ?? 'unit metadata 없음';
+  if (metadata.source === 'backend') {
+    return `백엔드 ${metadata.rawName}: ${formatAnalysisNumber(metadata.value)} ${originalUnit}`;
+  }
+
+  return `원본 ${metadata.rawName}: ${formatAnalysisNumber(metadata.value)} ${originalUnit}`;
+}
+
+function formatCoordinate(coordinate: [number, number, number] | null | undefined): string {
+  return coordinate ? coordinate.map(formatAnalysisNumber).join(', ') : '-';
+}
+
+function safeFilenameSegment(value: string | number | null | undefined): string {
+  return String(value ?? 'unknown')
+    .trim()
+    .replace(/[^a-zA-Z0-9._-]+/g, '_')
+    .replace(/^_+|_+$/g, '') || 'unknown';
+}
+
+function parseHexColorToNormalizedRgb(
+  color: string,
+  fallback: [number, number, number],
+): [number, number, number] {
+  const match = /^#([0-9a-fA-F]{6})$/.exec(color.trim());
+  if (!match) return fallback;
+
+  const value = match[1];
+  return [
+    parseInt(value.slice(0, 2), 16) / 255,
+    parseInt(value.slice(2, 4), 16) / 255,
+    parseInt(value.slice(4, 6), 16) / 255,
+  ];
+}
+
+function parseViewerBackgroundColor(color: string): [number, number, number] {
+  return parseHexColorToNormalizedRgb(color, FALLBACK_VIEWER_BACKGROUND_RGB);
+}
+
+function downloadTextFile(filename: string, content: string, mimeType = 'text/csv;charset=utf-8') {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+function parseFiniteNumber(value: string): number | null {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function parsePositiveInteger(value: string, fallback: number, min: number, max: number): number {
+  const parsed = Math.floor(Number(value));
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.min(max, Math.max(min, parsed));
+}
+
+function parseRoiRange(draft: Record<keyof VtkRoiRange, string>): VtkRoiRange | null {
+  const iMin = parseFiniteNumber(draft.iMin);
+  const iMax = parseFiniteNumber(draft.iMax);
+  const jMin = parseFiniteNumber(draft.jMin);
+  const jMax = parseFiniteNumber(draft.jMax);
+  const kMin = parseFiniteNumber(draft.kMin);
+  const kMax = parseFiniteNumber(draft.kMax);
+  if (
+    iMin === null || iMax === null
+    || jMin === null || jMax === null
+    || kMin === null || kMax === null
+  ) {
+    return null;
+  }
+  if (iMin > iMax || jMin > jMax || kMin > kMax) return null;
+  return { iMin, iMax, jMin, jMax, kMin, kMax };
+}
+
+function rangeToDraft(range: VtkRoiRange): Record<keyof VtkRoiRange, string> {
+  return {
+    iMin: String(range.iMin),
+    iMax: String(range.iMax),
+    jMin: String(range.jMin),
+    jMax: String(range.jMax),
+    kMin: String(range.kMin),
+    kMax: String(range.kMax),
+  };
+}
+
+function buildStatsCsv(label: string, stats: VtkSummaryStatistics | null): string {
+  return buildCsv([
+    ['metric', 'value'],
+    ['label', label],
+    ['count', stats?.count],
+    ['invalid_count', stats?.invalidCount],
+    ['min', stats?.min],
+    ['max', stats?.max],
+    ['mean', stats?.mean],
+    ['standard_deviation', stats?.standardDeviation],
+    ['sum', stats?.sum],
+  ]);
+}
+
+function buildProbeCsv(probe: VtkPointProbeResult): string {
+  return buildCsv([
+    ['metric', 'value'],
+    ['timestep', probe.timestep],
+    ['point_id', probe.pointId],
+    ['i', probe.gridIndex[0]],
+    ['j', probe.gridIndex[1]],
+    ['k', probe.gridIndex[2]],
+    ['x', probe.coordinate[0]],
+    ['y', probe.coordinate[1]],
+    ['z', probe.coordinate[2]],
+    ['selected_scalar', probe.scalarName],
+    ['selected_value', probe.scalarValue],
+    ...probe.values.map(value => [value.name, value.value] as [string, number | null]),
+  ]);
+}
+
+function buildLineProfileCsv(samples: VtkLineProfileSample[]): string {
+  return buildCsv([
+    ['sample_index', 'point_id', 'distance', 'value', 'i', 'j', 'k', 'x', 'y', 'z'],
+    ...samples.map(sample => [
+      sample.sampleIndex,
+      sample.pointId,
+      sample.distance,
+      sample.value,
+      sample.gridIndex[0],
+      sample.gridIndex[1],
+      sample.gridIndex[2],
+      sample.coordinate[0],
+      sample.coordinate[1],
+      sample.coordinate[2],
+    ]),
+  ]);
+}
+
+function buildHistogramCsv(histogram: VtkHistogramResult): string {
+  return buildCsv([
+    ['bin_min', 'bin_max', 'count'],
+    ...histogram.bins.map(bin => [bin.min, bin.max, bin.count]),
+  ]);
+}
+
+function buildPhaseFractionCsv(rows: VtkPhaseFractionRow[]): string {
+  return buildCsv([
+    ['timestep', 'field', 'fraction', 'point_count'],
+    ...rows.map(row => [row.timestep, row.fieldName, row.fraction, row.pointCount]),
+  ]);
+}
+
+function buildMassCheckCsv(result: VtkMassCheckResult): string {
+  return buildCsv([
+    ['timestep', 'mean', 'difference', 'relative_error_percent'],
+    ...result.rows.map(row => [
+      row.timestep,
+      row.mean,
+      row.difference,
+      row.relativeErrorPercent,
+    ]),
+  ]);
+}
+
+function StatisticsGrid({ stats }: { stats: VtkSummaryStatistics | null }) {
+  const rows = [
+    ['count', stats?.count],
+    ['invalid', stats?.invalidCount],
+    ['min', stats?.min],
+    ['max', stats?.max],
+    ['mean', stats?.mean],
+    ['std', stats?.standardDeviation],
+    ['sum', stats?.sum],
+  ];
+
+  return (
+    <div className="grid grid-cols-2 gap-1 text-[11px]">
+      {rows.map(([label, value]) => (
+        <div key={label} className="flex items-center justify-between gap-2 rounded border px-2 py-1">
+          <span className="text-muted-foreground">{label}</span>
+          <span className="font-mono">{formatAnalysisNumber(value as number | null | undefined)}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+interface AnalysisValueTableRow {
+  id: string;
+  x: string;
+  y: string;
+  xValue?: number;
+  yValue?: number;
+  detail?: string;
+}
+
+type AnalysisChartKind = 'bar' | 'line';
+
+interface AnalysisPlotRow extends AnalysisValueTableRow {
+  plotX: number;
+  plotY: number;
+}
+
+interface AnalysisSeriesValueTableSeries {
+  id: string;
+  label: string;
+  color: string;
+  rows: AnalysisValueTableRow[];
+}
+
+interface AnalysisSeriesPlotRow extends AnalysisPlotRow {
+  seriesId: string;
+  seriesLabel: string;
+  color: string;
+}
+
+const ANALYSIS_CHART_WIDTH = 320;
+const ANALYSIS_CHART_HEIGHT = 128;
+const ANALYSIS_CHART_PADDING = {
+  top: 12,
+  right: 10,
+  bottom: 28,
+  left: 38,
+};
+
+function createRenderableNumberRange(values: number[]): [number, number] {
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  if (min < max) return [min, max];
+
+  const padding = Math.max(Math.abs(min) * 0.001, 0.000001);
+  return [min - padding, max + padding];
+}
+
+function getSvgPointerX(
+  event: React.PointerEvent<SVGSVGElement>,
+): number | null {
+  const rect = event.currentTarget.getBoundingClientRect();
+  if (rect.width <= 0) return null;
+
+  return ((event.clientX - rect.left) / rect.width) * ANALYSIS_CHART_WIDTH;
+}
+
+function getNearestPlotRow(plotRows: AnalysisPlotRow[], pointerX: number): AnalysisPlotRow | null {
+  if (plotRows.length === 0) return null;
+
+  return plotRows.reduce((nearest, row) => (
+    Math.abs(row.plotX - pointerX) < Math.abs(nearest.plotX - pointerX) ? row : nearest
+  ), plotRows[0]);
+}
+
+function getNearestSeriesPlotRow(
+  plotRows: AnalysisSeriesPlotRow[],
+  pointerX: number,
+  pointerY: number,
+): AnalysisSeriesPlotRow | null {
+  if (plotRows.length === 0) return null;
+
+  return plotRows.reduce((nearest, row) => {
+    const rowDistance = Math.hypot(row.plotX - pointerX, row.plotY - pointerY);
+    const nearestDistance = Math.hypot(nearest.plotX - pointerX, nearest.plotY - pointerY);
+    return rowDistance < nearestDistance ? row : nearest;
+  }, plotRows[0]);
+}
+
+function getSvgPointerPosition(
+  event: React.PointerEvent<SVGSVGElement>,
+): { x: number; y: number } | null {
+  const rect = event.currentTarget.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return null;
+
+  return {
+    x: ((event.clientX - rect.left) / rect.width) * ANALYSIS_CHART_WIDTH,
+    y: ((event.clientY - rect.top) / rect.height) * ANALYSIS_CHART_HEIGHT,
+  };
+}
+
+function AnalysisHoverChart({
+  rows,
+  chartKind,
+  xAxisLabel,
+  yAxisLabel,
+}: {
+  rows: AnalysisValueTableRow[];
+  chartKind: AnalysisChartKind;
+  xAxisLabel: string;
+  yAxisLabel: string;
+}) {
+  const [hoveredRow, setHoveredRow] = useState<AnalysisPlotRow | null>(null);
+  const numericRows = rows
+    .map((row, index) => ({
+      ...row,
+      xValue: row.xValue ?? index,
+      yValue: row.yValue,
+    }))
+    .filter((row): row is AnalysisValueTableRow & { xValue: number; yValue: number } => (
+      Number.isFinite(row.xValue) && Number.isFinite(row.yValue)
+    ));
+  if (numericRows.length === 0) return null;
+
+  const plotWidth = ANALYSIS_CHART_WIDTH - ANALYSIS_CHART_PADDING.left - ANALYSIS_CHART_PADDING.right;
+  const plotHeight = ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.top - ANALYSIS_CHART_PADDING.bottom;
+  const [xMin, xMax] = createRenderableNumberRange(numericRows.map(row => row.xValue));
+  const [yMin, yMax] = createRenderableNumberRange(numericRows.map(row => row.yValue));
+  const xSpan = xMax - xMin;
+  const ySpan = yMax - yMin;
+  const plotRows = numericRows.map(row => ({
+    ...row,
+    plotX: ANALYSIS_CHART_PADDING.left + ((row.xValue - xMin) / xSpan) * plotWidth,
+    plotY: ANALYSIS_CHART_PADDING.top + (1 - ((row.yValue - yMin) / ySpan)) * plotHeight,
+  }));
+  const linePoints = plotRows.map(row => `${row.plotX},${row.plotY}`).join(' ');
+  const barSlotWidth = plotWidth / Math.max(1, plotRows.length);
+  const barWidth = Math.max(2, barSlotWidth * 0.68);
+
+  return (
+    <div className="relative rounded border bg-muted/10 px-2 py-2">
+      <svg
+        className="h-32 w-full cursor-crosshair"
+        viewBox={`0 0 ${ANALYSIS_CHART_WIDTH} ${ANALYSIS_CHART_HEIGHT}`}
+        preserveAspectRatio="none"
+        role="img"
+        aria-label={`${xAxisLabel}와 ${yAxisLabel} 값 그래프`}
+        onPointerMove={event => {
+          const pointerX = getSvgPointerX(event);
+          if (pointerX !== null) setHoveredRow(getNearestPlotRow(plotRows, pointerX));
+        }}
+        onPointerLeave={() => setHoveredRow(null)}
+      >
+        <line
+          x1={ANALYSIS_CHART_PADDING.left}
+          y1={ANALYSIS_CHART_PADDING.top}
+          x2={ANALYSIS_CHART_PADDING.left}
+          y2={ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom}
+          stroke="currentColor"
+          strokeWidth="0.8"
+          className="text-muted-foreground"
+        />
+        <line
+          x1={ANALYSIS_CHART_PADDING.left}
+          y1={ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom}
+          x2={ANALYSIS_CHART_WIDTH - ANALYSIS_CHART_PADDING.right}
+          y2={ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom}
+          stroke="currentColor"
+          strokeWidth="0.8"
+          className="text-muted-foreground"
+        />
+        {[0, 0.5, 1].map(position => {
+          const y = ANALYSIS_CHART_PADDING.top + position * plotHeight;
+          const value = yMax - position * ySpan;
+
+          return (
+            <g key={position}>
+              <line
+                x1={ANALYSIS_CHART_PADDING.left}
+                y1={y}
+                x2={ANALYSIS_CHART_WIDTH - ANALYSIS_CHART_PADDING.right}
+                y2={y}
+                stroke="currentColor"
+                strokeWidth="0.4"
+                className="text-border"
+              />
+              <text
+                x={ANALYSIS_CHART_PADDING.left - 4}
+                y={y + 3}
+                textAnchor="end"
+                className="fill-muted-foreground text-[8px]"
+              >
+                {formatAnalysisNumber(value)}
+              </text>
+            </g>
+          );
+        })}
+        <text
+          x={ANALYSIS_CHART_PADDING.left}
+          y={ANALYSIS_CHART_HEIGHT - 8}
+          className="fill-muted-foreground text-[8px]"
+        >
+          {plotRows[0]?.x}
+        </text>
+        <text
+          x={ANALYSIS_CHART_WIDTH - ANALYSIS_CHART_PADDING.right}
+          y={ANALYSIS_CHART_HEIGHT - 8}
+          textAnchor="end"
+          className="fill-muted-foreground text-[8px]"
+        >
+          {plotRows[plotRows.length - 1]?.x}
+        </text>
+        {chartKind === 'bar' ? (
+          plotRows.map(row => {
+            const baseline = ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom;
+            const height = Math.max(1, baseline - row.plotY);
+
+            return (
+              <rect
+                key={row.id}
+                x={row.plotX - barWidth / 2}
+                y={row.plotY}
+                width={barWidth}
+                height={height}
+                rx="1"
+                className={cn(
+                  'fill-primary/60 transition-colors',
+                  hoveredRow?.id === row.id && 'fill-primary',
+                )}
+              />
+            );
+          })
+        ) : (
+          <>
+            {plotRows.length > 1 ? (
+              <polyline
+                points={linePoints}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                vectorEffect="non-scaling-stroke"
+                className="text-primary"
+              />
+            ) : null}
+            {plotRows.map(row => (
+              <circle
+                key={row.id}
+                cx={row.plotX}
+                cy={row.plotY}
+                r={hoveredRow?.id === row.id ? 3.4 : 2.4}
+                vectorEffect="non-scaling-stroke"
+                className={cn(
+                  'fill-background stroke-primary transition-all',
+                  hoveredRow?.id === row.id && 'fill-primary',
+                )}
+                strokeWidth="1.4"
+              />
+            ))}
+          </>
+        )}
+        {hoveredRow ? (
+          <>
+            <line
+              x1={hoveredRow.plotX}
+              y1={ANALYSIS_CHART_PADDING.top}
+              x2={hoveredRow.plotX}
+              y2={ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom}
+              stroke="currentColor"
+              strokeWidth="0.8"
+              vectorEffect="non-scaling-stroke"
+              className="text-primary/70"
+            />
+            <circle
+              cx={hoveredRow.plotX}
+              cy={hoveredRow.plotY}
+              r="3.8"
+              vectorEffect="non-scaling-stroke"
+              className="fill-primary stroke-background"
+              strokeWidth="1.2"
+            />
+          </>
+        ) : null}
+      </svg>
+      {hoveredRow ? (
+        <div
+          className="pointer-events-none absolute z-10 max-w-[220px] -translate-x-1/2 rounded border bg-background/95 px-2 py-1 text-[11px] shadow-sm"
+          style={{
+            left: `${(hoveredRow.plotX / ANALYSIS_CHART_WIDTH) * 100}%`,
+            top: `${Math.max(0, ((hoveredRow.plotY / ANALYSIS_CHART_HEIGHT) * 100) - 4)}%`,
+          }}
+        >
+          <div className="font-medium text-foreground">x: {hoveredRow.x}</div>
+          <div className="font-mono text-primary">y: {hoveredRow.y}</div>
+          {hoveredRow.detail ? (
+            <div className="mt-0.5 text-muted-foreground">{hoveredRow.detail}</div>
+          ) : null}
+        </div>
+      ) : null}
+      <div className="mt-1 grid grid-cols-1 gap-1 text-[10px] leading-4 text-muted-foreground sm:grid-cols-2">
+        <span>x: {xAxisLabel}</span>
+        <span className="sm:text-right">y: {yAxisLabel}</span>
+      </div>
+    </div>
+  );
+}
+
+function AnalysisMultiSeriesHoverChart({
+  series,
+  chartKind,
+  xAxisLabel,
+  yAxisLabel,
+}: {
+  series: AnalysisSeriesValueTableSeries[];
+  chartKind: AnalysisChartKind;
+  xAxisLabel: string;
+  yAxisLabel: string;
+}) {
+  const [hoveredRow, setHoveredRow] = useState<AnalysisSeriesPlotRow | null>(null);
+  const numericRows = series.flatMap((item, seriesIndex) => (
+    item.rows
+      .map((row, rowIndex) => ({
+        ...row,
+        seriesId: item.id,
+        seriesLabel: item.label,
+        seriesIndex,
+        color: item.color,
+        xValue: row.xValue ?? rowIndex,
+        yValue: row.yValue,
+      }))
+      .filter((row): row is AnalysisValueTableRow & {
+        seriesId: string;
+        seriesLabel: string;
+        seriesIndex: number;
+        color: string;
+        xValue: number;
+        yValue: number;
+      } => Number.isFinite(row.xValue) && Number.isFinite(row.yValue))
+  ));
+  if (numericRows.length === 0) return null;
+
+  const plotWidth = ANALYSIS_CHART_WIDTH - ANALYSIS_CHART_PADDING.left - ANALYSIS_CHART_PADDING.right;
+  const plotHeight = ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.top - ANALYSIS_CHART_PADDING.bottom;
+  const [xMin, xMax] = createRenderableNumberRange(numericRows.map(row => row.xValue));
+  const [yMin, yMax] = createRenderableNumberRange(numericRows.map(row => row.yValue));
+  const xSpan = xMax - xMin;
+  const ySpan = yMax - yMin;
+  const seriesCount = Math.max(1, series.length);
+  const maxRowsPerSeries = Math.max(1, ...series.map(item => item.rows.length));
+  const estimatedBarSlotWidth = plotWidth / maxRowsPerSeries;
+  const plotRows: AnalysisSeriesPlotRow[] = numericRows.map(row => {
+    const basePlotX = ANALYSIS_CHART_PADDING.left + ((row.xValue - xMin) / xSpan) * plotWidth;
+    const barOffset = chartKind === 'bar'
+      ? ((row.seriesIndex - (seriesCount - 1) / 2) * estimatedBarSlotWidth * 0.18)
+      : 0;
+
+    return {
+      ...row,
+      plotX: basePlotX + barOffset,
+      plotY: ANALYSIS_CHART_PADDING.top + (1 - ((row.yValue - yMin) / ySpan)) * plotHeight,
+    };
+  });
+  const plotRowsBySeries = series.map(item => ({
+    ...item,
+    rows: plotRows
+      .filter(row => row.seriesId === item.id)
+      .sort((left, right) => (left.xValue ?? 0) - (right.xValue ?? 0)),
+  }));
+  const barSlotWidth = plotWidth / Math.max(1, Math.max(...plotRowsBySeries.map(item => item.rows.length)));
+  const barWidth = Math.max(1.5, (barSlotWidth / seriesCount) * 0.72);
+
+  return (
+    <div className="relative rounded border bg-muted/10 px-2 py-2">
+      <svg
+        className="h-32 w-full cursor-crosshair"
+        viewBox={`0 0 ${ANALYSIS_CHART_WIDTH} ${ANALYSIS_CHART_HEIGHT}`}
+        preserveAspectRatio="none"
+        role="img"
+        aria-label={`${xAxisLabel}와 ${yAxisLabel} 다중 값 그래프`}
+        onPointerMove={event => {
+          const position = getSvgPointerPosition(event);
+          if (position) setHoveredRow(getNearestSeriesPlotRow(plotRows, position.x, position.y));
+        }}
+        onPointerLeave={() => setHoveredRow(null)}
+      >
+        <line
+          x1={ANALYSIS_CHART_PADDING.left}
+          y1={ANALYSIS_CHART_PADDING.top}
+          x2={ANALYSIS_CHART_PADDING.left}
+          y2={ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom}
+          stroke="currentColor"
+          strokeWidth="0.8"
+          className="text-muted-foreground"
+        />
+        <line
+          x1={ANALYSIS_CHART_PADDING.left}
+          y1={ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom}
+          x2={ANALYSIS_CHART_WIDTH - ANALYSIS_CHART_PADDING.right}
+          y2={ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom}
+          stroke="currentColor"
+          strokeWidth="0.8"
+          className="text-muted-foreground"
+        />
+        {[0, 0.5, 1].map(position => {
+          const y = ANALYSIS_CHART_PADDING.top + position * plotHeight;
+          const value = yMax - position * ySpan;
+
+          return (
+            <g key={position}>
+              <line
+                x1={ANALYSIS_CHART_PADDING.left}
+                y1={y}
+                x2={ANALYSIS_CHART_WIDTH - ANALYSIS_CHART_PADDING.right}
+                y2={y}
+                stroke="currentColor"
+                strokeWidth="0.4"
+                className="text-border"
+              />
+              <text
+                x={ANALYSIS_CHART_PADDING.left - 4}
+                y={y + 3}
+                textAnchor="end"
+                className="fill-muted-foreground text-[8px]"
+              >
+                {formatAnalysisNumber(value)}
+              </text>
+            </g>
+          );
+        })}
+        <text
+          x={ANALYSIS_CHART_PADDING.left}
+          y={ANALYSIS_CHART_HEIGHT - 8}
+          className="fill-muted-foreground text-[8px]"
+        >
+          {formatAnalysisNumber(xMin)}
+        </text>
+        <text
+          x={ANALYSIS_CHART_WIDTH - ANALYSIS_CHART_PADDING.right}
+          y={ANALYSIS_CHART_HEIGHT - 8}
+          textAnchor="end"
+          className="fill-muted-foreground text-[8px]"
+        >
+          {formatAnalysisNumber(xMax)}
+        </text>
+        {chartKind === 'bar' ? (
+          plotRowsBySeries.flatMap(item => item.rows.map(row => {
+            const baseline = ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom;
+            const height = Math.max(1, baseline - row.plotY);
+
+            return (
+              <rect
+                key={`${item.id}-${row.id}`}
+                x={row.plotX - barWidth / 2}
+                y={row.plotY}
+                width={barWidth}
+                height={height}
+                rx="1"
+                fill={item.color}
+                opacity={hoveredRow?.seriesId === item.id && hoveredRow.id === row.id ? 1 : 0.62}
+              />
+            );
+          }))
+        ) : (
+          plotRowsBySeries.map(item => (
+            <g key={item.id}>
+              {item.rows.length > 1 ? (
+                <polyline
+                  points={item.rows.map(row => `${row.plotX},${row.plotY}`).join(' ')}
+                  fill="none"
+                  stroke={item.color}
+                  strokeWidth="1.8"
+                  vectorEffect="non-scaling-stroke"
+                />
+              ) : null}
+              {item.rows.map(row => (
+                <circle
+                  key={`${item.id}-${row.id}`}
+                  cx={row.plotX}
+                  cy={row.plotY}
+                  r={hoveredRow?.seriesId === item.id && hoveredRow.id === row.id ? 3.4 : 2.4}
+                  vectorEffect="non-scaling-stroke"
+                  fill={hoveredRow?.seriesId === item.id && hoveredRow.id === row.id ? item.color : 'var(--background)'}
+                  stroke={item.color}
+                  strokeWidth="1.4"
+                />
+              ))}
+            </g>
+          ))
+        )}
+        {hoveredRow ? (
+          <>
+            <line
+              x1={hoveredRow.plotX}
+              y1={ANALYSIS_CHART_PADDING.top}
+              x2={hoveredRow.plotX}
+              y2={ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom}
+              stroke={hoveredRow.color}
+              strokeWidth="0.8"
+              vectorEffect="non-scaling-stroke"
+            />
+            <circle
+              cx={hoveredRow.plotX}
+              cy={hoveredRow.plotY}
+              r="3.8"
+              vectorEffect="non-scaling-stroke"
+              fill={hoveredRow.color}
+              className="stroke-background"
+              strokeWidth="1.2"
+            />
+          </>
+        ) : null}
+      </svg>
+      {hoveredRow ? (
+        <div
+          className="pointer-events-none absolute z-10 max-w-[240px] -translate-x-1/2 rounded border bg-background/95 px-2 py-1 text-[11px] shadow-sm"
+          style={{
+            left: `${(hoveredRow.plotX / ANALYSIS_CHART_WIDTH) * 100}%`,
+            top: `${Math.max(0, ((hoveredRow.plotY / ANALYSIS_CHART_HEIGHT) * 100) - 4)}%`,
+          }}
+        >
+          <div className="font-medium text-foreground">{hoveredRow.seriesLabel}</div>
+          <div className="font-medium text-foreground">x: {hoveredRow.x}</div>
+          <div className="font-mono" style={{ color: hoveredRow.color }}>y: {hoveredRow.y}</div>
+          {hoveredRow.detail ? (
+            <div className="mt-0.5 text-muted-foreground">{hoveredRow.detail}</div>
+          ) : null}
+        </div>
+      ) : null}
+      <div className="mt-2 flex flex-wrap gap-2 text-[10px] text-muted-foreground">
+        {series.map(item => (
+          <span key={item.id} className="inline-flex items-center gap-1">
+            <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: item.color }} />
+            {item.label}
+          </span>
+        ))}
+      </div>
+      <div className="mt-1 grid grid-cols-1 gap-1 text-[10px] leading-4 text-muted-foreground sm:grid-cols-2">
+        <span>x: {xAxisLabel}</span>
+        <span className="sm:text-right">y: {yAxisLabel}</span>
+      </div>
+    </div>
+  );
+}
+
+function AnalysisValueTable({
+  rows,
+  emptyLabel,
+  xAxisLabel,
+  yAxisLabel,
+  detailHeader,
+  chartKind,
+  maxHeightClassName = 'max-h-40',
+}: {
+  rows: AnalysisValueTableRow[];
+  emptyLabel: string;
+  xAxisLabel: string;
+  yAxisLabel: string;
+  detailHeader?: string;
+  chartKind?: AnalysisChartKind;
+  maxHeightClassName?: string;
+}) {
+  if (rows.length === 0) {
+    return (
+      <div className="flex h-20 items-center justify-center rounded border text-center text-[11px] text-muted-foreground">
+        {emptyLabel}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-2">
+      {chartKind ? (
+        <AnalysisHoverChart
+          rows={rows}
+          chartKind={chartKind}
+          xAxisLabel={xAxisLabel}
+          yAxisLabel={yAxisLabel}
+        />
+      ) : null}
+      <div className={`${maxHeightClassName} overflow-auto rounded border`}>
+        <table className="w-full min-w-[340px] text-[11px]">
+          <thead className="sticky top-0 bg-background text-muted-foreground">
+            <tr className="border-b">
+              <th className="px-2 py-1 text-left font-medium">x: {xAxisLabel}</th>
+              <th className="px-2 py-1 text-right font-medium">y: {yAxisLabel}</th>
+              {detailHeader ? (
+                <th className="px-2 py-1 text-left font-medium">{detailHeader}</th>
+              ) : null}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(row => (
+              <tr key={row.id} className="border-b last:border-0">
+                <td className="px-2 py-1 font-mono">{row.x}</td>
+                <td className="px-2 py-1 text-right font-mono">{row.y}</td>
+                {detailHeader ? (
+                  <td className="px-2 py-1 text-muted-foreground">{row.detail ?? '-'}</td>
+                ) : null}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function AnalysisMultiSeriesValueTable({
+  series,
+  emptyLabel,
+  xAxisLabel,
+  yAxisLabel,
+  detailHeader,
+  chartKind,
+  maxHeightClassName = 'max-h-40',
+}: {
+  series: AnalysisSeriesValueTableSeries[];
+  emptyLabel: string;
+  xAxisLabel: string;
+  yAxisLabel: string;
+  detailHeader?: string;
+  chartKind?: AnalysisChartKind;
+  maxHeightClassName?: string;
+}) {
+  const visibleSeries = series.filter(item => item.rows.length > 0);
+  if (visibleSeries.length === 0) {
+    return (
+      <div className="flex h-20 items-center justify-center rounded border text-center text-[11px] text-muted-foreground">
+        {emptyLabel}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-2">
+      {chartKind ? (
+        <AnalysisMultiSeriesHoverChart
+          series={visibleSeries}
+          chartKind={chartKind}
+          xAxisLabel={xAxisLabel}
+          yAxisLabel={yAxisLabel}
+        />
+      ) : null}
+      <div className={`${maxHeightClassName} overflow-auto rounded border`}>
+        <table className="w-full min-w-[420px] text-[11px]">
+          <thead className="sticky top-0 bg-background text-muted-foreground">
+            <tr className="border-b">
+              <th className="px-2 py-1 text-left font-medium">series</th>
+              <th className="px-2 py-1 text-left font-medium">x: {xAxisLabel}</th>
+              <th className="px-2 py-1 text-right font-medium">y: {yAxisLabel}</th>
+              {detailHeader ? (
+                <th className="px-2 py-1 text-left font-medium">{detailHeader}</th>
+              ) : null}
+            </tr>
+          </thead>
+          <tbody>
+            {visibleSeries.flatMap(item => item.rows.map(row => (
+              <tr key={`${item.id}-${row.id}`} className="border-b last:border-0">
+                <td className="px-2 py-1">
+                  <span className="inline-flex min-w-0 items-center gap-1">
+                    <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ backgroundColor: item.color }} />
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                </td>
+                <td className="px-2 py-1 font-mono">{row.x}</td>
+                <td className="px-2 py-1 text-right font-mono">{row.y}</td>
+                {detailHeader ? (
+                  <td className="px-2 py-1 text-muted-foreground">{row.detail ?? '-'}</td>
+                ) : null}
+              </tr>
+            )))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function HistogramValueTable({ histogram }: { histogram: VtkHistogramResult | null }) {
+  if (!histogram) {
+    return (
+      <AnalysisValueTable
+        rows={[]}
+        emptyLabel="scalar 데이터가 로드되면 히스토그램 값 표가 표시됩니다."
+        xAxisLabel="scalar 값 구간"
+        yAxisLabel="point 개수"
+      />
+    );
+  }
+
+  const rows = histogram.bins.map((bin, index) => ({
+    id: `${bin.min}-${bin.max}-${index}`,
+    x: index === histogram.bins.length - 1
+      ? `[${formatAnalysisNumber(bin.min)}, ${formatAnalysisNumber(bin.max)}]`
+      : `[${formatAnalysisNumber(bin.min)}, ${formatAnalysisNumber(bin.max)})`,
+    y: formatAnalysisNumber(bin.count),
+    xValue: index,
+    yValue: bin.count,
+  }));
+
+  return (
+    <AnalysisValueTable
+      rows={rows}
+      emptyLabel="scalar 데이터가 로드되면 히스토그램 값 표가 표시됩니다."
+      xAxisLabel="scalar 값 구간"
+      yAxisLabel="point 개수"
+      chartKind="bar"
+    />
+  );
+}
+
+function LineProfileValueTable({ samples }: { samples: VtkLineProfileSample[] }) {
+  const validSamples = samples.filter(sample => sample.value !== null);
+  const orderedSamples = [...validSamples].sort((left, right) => (
+    left.distance - right.distance || left.sampleIndex - right.sampleIndex
+  ));
+  const rows = orderedSamples.map(sample => ({
+    id: String(sample.sampleIndex),
+    x: formatAnalysisNumber(sample.distance),
+    y: formatAnalysisNumber(sample.value),
+    xValue: sample.distance,
+    yValue: sample.value ?? undefined,
+    detail: `point ${sample.pointId}, xyz ${formatCoordinate(sample.coordinate)}`,
+  }));
+
+  return (
+    <AnalysisValueTable
+      rows={rows}
+      emptyLabel="두 점을 선택하면 line profile 값 표가 표시됩니다."
+      xAxisLabel="시작점부터의 거리"
+      yAxisLabel="현재 scalar 값"
+      detailHeader="sample"
+      chartKind="line"
+    />
+  );
+}
+
+function TimeSeriesValueTable<TRow extends { timestep: number }>({
+  rows,
+  getValue,
+  emptyLabel,
+  xAxisLabel,
+  yAxisLabel,
+}: {
+  rows: TRow[];
+  getValue: (row: TRow) => number | null;
+  emptyLabel: string;
+  xAxisLabel: string;
+  yAxisLabel: string;
+}) {
+  const validRows = rows
+    .map(row => ({ timestep: row.timestep, value: getValue(row) }))
+    .filter((row): row is { timestep: number; value: number } => row.value !== null);
+  const tableRows = validRows.map(row => ({
+    id: String(row.timestep),
+    x: formatAnalysisNumber(row.timestep),
+    y: formatAnalysisNumber(row.value),
+    xValue: row.timestep,
+    yValue: row.value,
+  }));
+
+  return (
+    <AnalysisValueTable
+      rows={tableRows}
+      emptyLabel={emptyLabel}
+      xAxisLabel={xAxisLabel}
+      yAxisLabel={yAxisLabel}
+      chartKind="line"
+      maxHeightClassName="max-h-32"
+    />
+  );
+}
+
+function ToolHelpButton({
+  helpId,
+  label,
+  onOpen,
+}: {
+  helpId: VtkToolHelpId;
+  label: string;
+  onOpen: (helpId: VtkToolHelpId) => void;
+}) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon"
+      className="h-7 w-7 text-muted-foreground hover:text-foreground"
+      title={`${label} 도움말`}
+      aria-label={`${label} 도움말`}
+      onClick={() => onOpen(helpId)}
+    >
+      <HelpCircle className="h-3.5 w-3.5" />
+    </Button>
+  );
+}
+
+function AnalysisToolHeader({
+  helpId,
+  label,
+  onOpen,
+}: {
+  helpId: VtkToolHelpId;
+  label: string;
+  onOpen: (helpId: VtkToolHelpId) => void;
+}) {
+  return (
+    <div className="mb-2 flex items-center justify-between gap-2">
+      <span className="text-xs font-medium">{label}</span>
+      <ToolHelpButton helpId={helpId} label={label} onOpen={onOpen} />
+    </div>
+  );
+}
+
+function LabeledToolbarButton({
+  icon,
+  label,
+  title,
+  disabled,
+  variant = 'ghost',
+  className,
+  ariaPressed,
+  onClick,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  title: string;
+  disabled?: boolean;
+  variant?: ButtonProps['variant'];
+  className?: string;
+  ariaPressed?: boolean;
+  onClick: React.MouseEventHandler<HTMLButtonElement>;
+}) {
+  return (
+    <Button
+      type="button"
+      variant={variant}
+      size="sm"
+      className={cn('h-12 w-14 flex-col gap-0.5 px-1 py-1 text-[10px] leading-none', className)}
+      title={title}
+      aria-label={title}
+      aria-pressed={ariaPressed}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <span className="flex h-5 items-center justify-center">{icon}</span>
+      <span className="max-w-full truncate">{label}</span>
+    </Button>
+  );
+}
+
+function CameraAxisOverlay({ axes }: { axes: VtkCameraAxisOverlayVector[] }) {
+  const center = 38;
+  const axisLength = 26;
+  const dotRadius = 4;
+  const sortedAxes = [...axes].sort((left, right) => right.depth - left.depth);
+
+  return (
+    <div
+      className="pointer-events-none absolute left-3 top-3 z-20 rounded-md border border-slate-200/80 bg-white/90 p-1.5 shadow-sm backdrop-blur"
+      aria-hidden="true"
+      title="현재 카메라 기준 X/Y/Z 축 방향"
+    >
+      <svg width="76" height="76" viewBox="0 0 76 76" className="block">
+        <circle cx={center} cy={center} r="2.5" fill="#0f172a" opacity="0.55" />
+        {sortedAxes.map(axis => {
+          const hasScreenDirection = axis.projectionLength >= 0.12;
+          const endX = center + axis.screenX * axisLength;
+          const endY = center - axis.screenY * axisLength;
+          const labelX = center + axis.screenX * (axisLength + 9);
+          const labelY = center - axis.screenY * (axisLength + 9);
+          const depthLabel = axis.depth >= 0 ? `${axis.axis}+` : `${axis.axis}-`;
+
+          if (!hasScreenDirection) {
+            return (
+              <g key={axis.axis}>
+                <circle
+                  cx={center}
+                  cy={center}
+                  r={dotRadius + Math.min(3, Math.abs(axis.depth) * 3)}
+                  fill="white"
+                  stroke={axis.color}
+                  strokeWidth="2"
+                  opacity="0.9"
+                />
+                <text
+                  x={center + 11}
+                  y={center + (axis.axis === 'Y' ? 3 : 13)}
+                  fill={axis.color}
+                  fontSize="9"
+                  fontWeight="700"
+                >
+                  {depthLabel}
+                </text>
+              </g>
+            );
+          }
+
+          return (
+            <g key={axis.axis}>
+              <line
+                x1={center}
+                y1={center}
+                x2={endX}
+                y2={endY}
+                stroke={axis.color}
+                strokeWidth="3"
+                strokeLinecap="round"
+              />
+              <circle cx={endX} cy={endY} r="4" fill={axis.color} />
+              <text
+                x={labelX}
+                y={labelY}
+                fill={axis.color}
+                fontSize="10"
+                fontWeight="700"
+                dominantBaseline="middle"
+                textAnchor="middle"
+              >
+                {axis.axis}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
+
+function VtkToolHelpDialog({
+  helpId,
+  onOpenChange,
+}: {
+  helpId: VtkToolHelpId | null;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const helpContent = helpId ? VTK_TOOL_HELP_CONTENT[helpId] : null;
+
+  return (
+    <Dialog open={helpId !== null} onOpenChange={onOpenChange}>
+      {helpContent ? (
+        <DialogContent className="max-h-[86vh] overflow-y-auto sm:max-w-[520px]">
+          <DialogHeader>
+            <DialogTitle>{helpContent.title}</DialogTitle>
+            <DialogDescription>{helpContent.description}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 text-sm leading-6">
+            <ol className="list-decimal space-y-2 pl-5">
+              {helpContent.steps.map(step => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+            {helpContent.note ? (
+              <p className="rounded-md border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                {helpContent.note}
+              </p>
+            ) : null}
+          </div>
+        </DialogContent>
+      ) : null}
+    </Dialog>
+  );
+}
+
+export function VtkResultViewer({
+  resultId,
+  fieldName,
+  fieldsAvailable,
+  onFieldChange,
+  preferExternalTools = false,
+  toolsPortalElement = null,
+  viewerChromePortalElement,
+  showViewerChrome = true,
+  fillContainer = false,
+}: VtkResultViewerProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const sceneRef = useRef<VtkScene | null>(null);
+  const activePolyDataRef = useRef<VtkPolyDataInstance | null>(null);
+  const activeProfileLinePolyDataRef = useRef<VtkPolyDataInstance | null>(null);
+  const activeLookupTableRef = useRef<VtkColorTransferFunctionInstance | null>(null);
+  const hasRenderedRef = useRef(false);
+  const lastReadyTimestepRef = useRef<number | null>(null);
+  const previousTimestepBeforeMoveRef = useRef<number | null>(null);
+  const handledFailedTimestepRef = useRef<number | null>(null);
+  const viewerBackgroundColorRef = useRef(DEFAULT_VIEWER_BACKGROUND_COLOR);
+  const selectedRenderModeRef = useRef<VtkRenderMode>('points');
+  const cameraAxisFrameRef = useRef<number | null>(null);
+  const [draftTimestep, setDraftTimestep] = useState<number | null>(null);
+  const [timestepInputDraft, setTimestepInputDraft] = useState('');
+  const [timestepInputError, setTimestepInputError] = useState<string | null>(null);
+  const [cameraAxes, setCameraAxes] = useState<VtkCameraAxisOverlayVector[]>([]);
+  const [renderError, setRenderError] = useState<string | null>(null);
+  const [renderedModel, setRenderedModel] = useState<VtkRectilinearPointCloud | null>(null);
+  const [sceneReady, setSceneReady] = useState(false);
+  const [selectedRenderMode, setSelectedRenderMode] = useState<VtkRenderMode>('points');
+  const [viewerBackgroundColor, setViewerBackgroundColor] = useState(DEFAULT_VIEWER_BACKGROUND_COLOR);
+  const [activeToolHelp, setActiveToolHelp] = useState<VtkToolHelpId | null>(null);
+  const [selectedColorMapId, setSelectedColorMapId] = useState(DEFAULT_VTK_COLOR_MAP_ID);
+  const [customColorStops, setCustomColorStops] = useState<EditableVtkColorStop[]>(() => (
+    createDefaultEditableColorStops()
+  ));
+  const [scalarRangeMode, setScalarRangeMode] = useState<ScalarRangeMode>('auto-current');
+  const [manualRangeDraft, setManualRangeDraft] = useState({ min: '', max: '' });
+  const [manualScalarRange, setManualScalarRange] = useState<[number, number] | null>(null);
+  const [rangeValidationError, setRangeValidationError] = useState<string | null>(null);
+  const [lock2dView, setLock2dView] = useState(true);
+  const [selectedPointId, setSelectedPointId] = useState<number | null>(null);
+  const [lineProfileMode, setLineProfileMode] = useState(false);
+  const [lineStartPointId, setLineStartPointId] = useState<number | null>(null);
+  const [lineEndPointId, setLineEndPointId] = useState<number | null>(null);
+  const [profileLineColor, setProfileLineColor] = useState(DEFAULT_PROFILE_LINE_COLOR);
+  const [profileLineStyle, setProfileLineStyle] = useState<VtkProfileLineStyle>('solid');
+  const [lineSampleCountDraft, setLineSampleCountDraft] = useState('100');
+  const [histogramBinCountDraft, setHistogramBinCountDraft] = useState('32');
+  const [roiDraft, setRoiDraft] = useState<Record<keyof VtkRoiRange, string>>({
+    iMin: '',
+    iMax: '',
+    jMin: '',
+    jMax: '',
+    kMin: '',
+    kMax: '',
+  });
+  const [massThresholdDraft, setMassThresholdDraft] = useState('1');
+  const [analysisSeriesColors, setAnalysisSeriesColors] = useState<Record<string, string>>({});
+  const nextCustomStopIdRef = useRef(DEFAULT_CUSTOM_COLOR_STOPS.length);
+  const { toast } = useToast();
+
+  const customFieldParseResult = useMemo(
+    () => parseCustomFieldSelection(fieldName, fieldsAvailable),
+    [fieldName, fieldsAvailable],
+  );
+  const customFieldSpec = customFieldParseResult?.ok ? customFieldParseResult.spec : null;
+  const customFieldError = customFieldParseResult?.ok === false
+    ? customFieldParseResult.error
+    : null;
+  const cacheFieldName = customFieldSpec?.referencedFields[0]
+    ?? (isCustomFieldSelection(fieldName) ? null : fieldName);
+  const supplementalFieldNames = useMemo(
+    () => customFieldSpec?.referencedFields.slice(1) ?? [],
+    [customFieldSpec],
+  );
+
+  const cache = useVtkTimestepCache({
+    resultId,
+    fieldName: cacheFieldName,
+    enabled: cacheFieldName !== null,
+  });
+  const { prefetchBufferedTimesteps, setCurrentTimestep, timesteps } = cache;
+  const supplementalFieldCache = useVtkSupplementalFieldCache({
+    resultId,
+    fieldNames: supplementalFieldNames,
+    timesteps: cache.cacheWindow,
+    currentTimestep: cache.currentTimestep,
+    enabled: customFieldSpec !== null,
+  });
+  const {
+    getContent: getSupplementalFieldContent,
+    hasReadyContent: hasSupplementalFieldContent,
+    contentError: supplementalFieldContentError,
+  } = supplementalFieldCache;
+
+  const buildViewerModel = useCallback((
+    data: Parameters<typeof buildRectilinearPointCloud>[0],
+    timestep: number | null,
+  ) => {
+    const baseModel = buildRectilinearPointCloud(data);
+    if (!customFieldSpec) return baseModel;
+
+    const supplementalModels = supplementalFieldNames.map(field => {
+      const supplementalContent = getSupplementalFieldContent(field, timestep);
+      if (!supplementalContent) {
+        throw new Error(`${field} field 데이터 로딩이 끝난 뒤 사용자 지정 field를 계산할 수 있습니다.`);
+      }
+      return buildRectilinearPointCloud(supplementalContent);
+    });
+
+    return buildCustomFieldPointCloud(baseModel, supplementalModels, customFieldSpec);
+  }, [customFieldSpec, getSupplementalFieldContent, supplementalFieldNames]);
+
+  const cachedAnalysisModels = useMemo<CachedVtkModel[]>(() => (
+    cache.cachedContents
+      .map(entry => {
+        try {
+          return {
+            timestep: entry.timestep,
+            model: buildViewerModel(entry.data, entry.timestep),
+          };
+        } catch {
+          return null;
+        }
+      })
+      .filter((entry): entry is CachedVtkModel => entry !== null)
+  ), [buildViewerModel, cache.cachedContents]);
+  const effectiveRenderMode = getEffectiveRenderMode(selectedRenderMode, renderedModel);
+  const selectedRenderModeLabel = VTK_RENDER_MODE_OPTIONS.find(option => option.value === selectedRenderMode)?.label ?? 'Points';
+  const effectiveRenderModeLabel = VTK_RENDER_MODE_OPTIONS.find(option => option.value === effectiveRenderMode)?.label ?? 'Points';
+
+  const currentSliderValue = draftTimestep ?? cache.currentTimestep ?? cache.firstTimestep ?? 0;
+  const canUseTimeline = cache.timesteps.length > 0;
+  const directTimestepMax = getDirectTimestepMax(cache.lastTimestep);
+  const directTimestepInputHint = getDirectTimestepInputHint(directTimestepMax);
+  const sortedCustomColorStops = useMemo(
+    () => sortEditableColorStops(customColorStops),
+    [customColorStops],
+  );
+  const customColorMapResult = useMemo(
+    () => buildCustomColorMap(customColorStops),
+    [customColorStops],
+  );
+  const activeColorMap = useMemo(() => {
+    if (selectedColorMapId !== CUSTOM_VTK_COLOR_MAP_ID) {
+      return getColorMapTemplate(selectedColorMapId);
+    }
+
+    return customColorMapResult.colorMap ?? getColorMapTemplate(DEFAULT_VTK_COLOR_MAP_ID);
+  }, [customColorMapResult.colorMap, selectedColorMapId]);
+  const colorMapError = selectedColorMapId === CUSTOM_VTK_COLOR_MAP_ID
+    ? customColorMapResult.error
+    : null;
+  const activeScalarName = renderedModel?.scalarName ?? fieldName;
+  const isCustomCurrentContentPending = Boolean(
+    customFieldSpec
+      && cache.currentTimestep !== null
+      && supplementalFieldNames.some(field => !hasSupplementalFieldContent(field, cache.currentTimestep)),
+  );
+  const customAnalysisSeries = useMemo(() => {
+    if (!customFieldSpec || customFieldSpec.referencedFields.length < 2) return [];
+
+    return [...customFieldSpec.referencedFields, customFieldSpec.scalarName].map((scalarName, index) => ({
+      id: scalarName,
+      scalarName,
+      label: scalarName === customFieldSpec.scalarName ? customFieldSpec.displayName : scalarName,
+      color: analysisSeriesColors[scalarName] ?? DEFAULT_ANALYSIS_SERIES_COLORS[index % DEFAULT_ANALYSIS_SERIES_COLORS.length],
+    }));
+  }, [analysisSeriesColors, customFieldSpec]);
+  const hasCustomMultiSeriesAnalysis = customAnalysisSeries.length > 1;
+  const activeScalarArray = useMemo(
+    () => getScalarArray(renderedModel, activeScalarName),
+    [activeScalarName, renderedModel],
+  );
+  const cachedGlobalScalarRange = useMemo(
+    () => mergeScalarRanges(cachedAnalysisModels, activeScalarName),
+    [activeScalarName, cachedAnalysisModels],
+  );
+  const appliedScalarRange = useMemo<[number, number] | null>(() => {
+    if (scalarRangeMode === 'manual') {
+      return manualScalarRange ?? activeScalarArray?.range ?? null;
+    }
+    if (scalarRangeMode === 'cached-global') {
+      return cachedGlobalScalarRange ?? activeScalarArray?.range ?? null;
+    }
+    return activeScalarArray?.range ?? null;
+  }, [activeScalarArray?.range, cachedGlobalScalarRange, manualScalarRange, scalarRangeMode]);
+  const colorLegendRows = useMemo(
+    () => getColorLegendRows(activeColorMap, appliedScalarRange),
+    [activeColorMap, appliedScalarRange],
+  );
+  const colorMapGradient = useMemo(
+    () => buildColorMapGradient(activeColorMap),
+    [activeColorMap],
+  );
+  const colorGradientMarkers = useMemo(
+    () => (
+      colorLegendRows.length > 0
+        ? colorLegendRows
+        : activeColorMap.stops.map(stop => ({
+            position: stop.position,
+            color: stop.color,
+            valueLabel: getColorStopScalarLabel(stop.position, appliedScalarRange),
+            meaning: stop.label ?? getColorStopRangeMeaning(stop.position),
+          }))
+    ),
+    [activeColorMap.stops, appliedScalarRange, colorLegendRows],
+  );
+  const histogramBinCount = parsePositiveInteger(histogramBinCountDraft, 32, 1, 128);
+  const histogram = useMemo(
+    () => computeHistogram(renderedModel, activeScalarName, appliedScalarRange, histogramBinCount),
+    [activeScalarName, appliedScalarRange, histogramBinCount, renderedModel],
+  );
+  const histogramSeries = useMemo<AnalysisSeriesValueTableSeries[]>(() => (
+    customAnalysisSeries.map(series => {
+      const seriesHistogram = computeHistogram(renderedModel, series.scalarName, null, histogramBinCount);
+      const rows = seriesHistogram?.bins.map((bin, index) => ({
+        id: `${series.id}-${bin.min}-${bin.max}-${index}`,
+        x: index === seriesHistogram.bins.length - 1
+          ? `[${formatAnalysisNumber(bin.min)}, ${formatAnalysisNumber(bin.max)}]`
+          : `[${formatAnalysisNumber(bin.min)}, ${formatAnalysisNumber(bin.max)})`,
+        y: formatAnalysisNumber(bin.count),
+        xValue: index,
+        yValue: bin.count,
+      })) ?? [];
+
+      return { ...series, rows };
+    })
+  ), [customAnalysisSeries, histogramBinCount, renderedModel]);
+  const gridIndexBounds = useMemo(
+    () => getGridIndexBounds(renderedModel),
+    [renderedModel],
+  );
+  const roiRange = useMemo(
+    () => parseRoiRange(roiDraft),
+    [roiDraft],
+  );
+  const roiStatistics = useMemo(
+    () => computeRoiStatistics(renderedModel, activeScalarName, roiRange),
+    [activeScalarName, renderedModel, roiRange],
+  );
+  const pointProbe = useMemo(
+    () => (
+      renderedModel && selectedPointId !== null
+        ? buildPointProbeResult(
+            renderedModel,
+            selectedPointId,
+            cache.currentTimestep,
+            activeScalarName,
+          )
+        : null
+    ),
+    [activeScalarName, cache.currentTimestep, renderedModel, selectedPointId],
+  );
+  const lineStartCoordinate = useMemo(
+    () => (
+      renderedModel && lineStartPointId !== null
+        ? getPointCoordinate(renderedModel, lineStartPointId)
+        : null
+    ),
+    [lineStartPointId, renderedModel],
+  );
+  const lineEndCoordinate = useMemo(
+    () => (
+      renderedModel && lineEndPointId !== null
+        ? getPointCoordinate(renderedModel, lineEndPointId)
+        : null
+    ),
+    [lineEndPointId, renderedModel],
+  );
+  const lineSampleCount = parsePositiveInteger(lineSampleCountDraft, 100, 2, 500);
+  const lineProfileSamples = useMemo(
+    () => sampleLineProfile(
+      renderedModel,
+      activeScalarName,
+      lineStartPointId,
+      lineEndPointId,
+      lineSampleCount,
+    ),
+    [activeScalarName, lineEndPointId, lineSampleCount, lineStartPointId, renderedModel],
+  );
+  const lineProfileSeries = useMemo<AnalysisSeriesValueTableSeries[]>(() => (
+    customAnalysisSeries.map(series => {
+      const samples = sampleLineProfile(
+        renderedModel,
+        series.scalarName,
+        lineStartPointId,
+        lineEndPointId,
+        lineSampleCount,
+      );
+      const rows = samples
+        .filter(sample => sample.value !== null)
+        .sort((left, right) => left.distance - right.distance || left.sampleIndex - right.sampleIndex)
+        .map(sample => ({
+          id: `${series.id}-${sample.sampleIndex}`,
+          x: formatAnalysisNumber(sample.distance),
+          y: formatAnalysisNumber(sample.value),
+          xValue: sample.distance,
+          yValue: sample.value ?? undefined,
+          detail: `point ${sample.pointId}, xyz ${formatCoordinate(sample.coordinate)}`,
+        }));
+
+      return { ...series, rows };
+    })
+  ), [
+    customAnalysisSeries,
+    lineEndPointId,
+    lineSampleCount,
+    lineStartPointId,
+    renderedModel,
+  ]);
+  const phaseFraction = useMemo(
+    () => computePhaseFractions(cachedAnalysisModels, activeScalarName),
+    [activeScalarName, cachedAnalysisModels],
+  );
+  const phaseFractionSeries = useMemo<AnalysisSeriesValueTableSeries[]>(() => (
+    customAnalysisSeries.map(series => {
+      const result = computePhaseFractions(cachedAnalysisModels, series.scalarName);
+      const rows = result.rows.map(row => ({
+        id: `${series.id}-${row.timestep}`,
+        x: formatAnalysisNumber(row.timestep),
+        y: formatAnalysisNumber(row.fraction),
+        xValue: row.timestep,
+        yValue: row.fraction,
+      }));
+
+      return { ...series, rows };
+    })
+  ), [cachedAnalysisModels, customAnalysisSeries]);
+  const massThreshold = Math.max(0, parseFiniteNumber(massThresholdDraft) ?? 1);
+  const massCheck = useMemo(
+    () => computeMassCheck(
+      cachedAnalysisModels,
+      activeScalarName,
+      cache.currentTimestep,
+      massThreshold,
+    ),
+    [activeScalarName, cache.currentTimestep, cachedAnalysisModels, massThreshold],
+  );
+  const massCheckSeries = useMemo<AnalysisSeriesValueTableSeries[]>(() => (
+    customAnalysisSeries.map(series => {
+      const result = computeMassCheck(
+        cachedAnalysisModels,
+        series.scalarName,
+        cache.currentTimestep,
+        massThreshold,
+      );
+      const rows = result?.rows.map(row => ({
+        id: `${series.id}-${row.timestep}`,
+        x: formatAnalysisNumber(row.timestep),
+        y: formatAnalysisNumber(row.mean),
+        xValue: row.timestep,
+        yValue: row.mean ?? undefined,
+      })) ?? [];
+
+      return { ...series, rows };
+    })
+  ), [cache.currentTimestep, cachedAnalysisModels, customAnalysisSeries, massThreshold]);
+  const baseExportName = useMemo(() => (
+    `pfm_${safeFilenameSegment(customFieldSpec?.scalarName ?? fieldName)}_timestep_${safeFilenameSegment(cache.currentTimestep)}`
+  ), [cache.currentTimestep, customFieldSpec?.scalarName, fieldName]);
+  const analysisScopeLabel = renderedModel?.sampled
+    ? `분석은 렌더링 샘플 ${renderedModel.pointCount.toLocaleString()}개 기준입니다.`
+    : '분석은 현재 로드된 point data 기준입니다.';
+  const shouldUseExternalToolLayout = preferExternalTools || !!toolsPortalElement;
+  const toolSectionClass = shouldUseExternalToolLayout
+    ? 'space-y-3 text-xs'
+    : 'grid gap-3 border-b px-4 py-3 text-xs max-md:px-3 lg:grid-cols-[220px_minmax(0,1fr)_320px]';
+  const customColorStopClass = 'space-y-2 rounded-md border bg-background/70 p-2';
+  const analysisSectionClass = shouldUseExternalToolLayout
+    ? 'space-y-3 text-xs'
+    : 'border-b px-4 py-3 text-xs max-md:px-3';
+  const analysisTabsListClass = shouldUseExternalToolLayout
+    ? 'grid h-auto w-full grid-cols-3'
+    : 'grid h-auto w-full grid-cols-3 lg:grid-cols-7';
+  const rangeTabLayoutClass = shouldUseExternalToolLayout
+    ? 'space-y-3'
+    : 'grid gap-3 lg:grid-cols-[minmax(0,1fr)_280px]';
+  const rangeInputLayoutClass = shouldUseExternalToolLayout
+    ? 'grid gap-2'
+    : 'grid gap-2 sm:grid-cols-[180px_1fr_auto]';
+  const twoColumnAnalysisClass = shouldUseExternalToolLayout
+    ? 'space-y-3'
+    : 'grid gap-3 lg:grid-cols-2';
+  const exportButtonGridClass = shouldUseExternalToolLayout
+    ? 'grid gap-2'
+    : 'grid gap-2 sm:grid-cols-2 lg:grid-cols-4';
+
+  const updateCameraAxes = useCallback(() => {
+    const scene = sceneRef.current;
+    if (!scene) {
+      setCameraAxes([]);
+      return;
+    }
+
+    const camera = scene.genericRenderWindow.getRenderer().getActiveCamera();
+    setCameraAxes(buildCameraAxisOverlayVectors({
+      position: camera.getPosition(),
+      focalPoint: camera.getFocalPoint(),
+      viewUp: camera.getViewUp(),
+    }));
+  }, []);
+
+  const scheduleCameraAxesUpdate = useCallback(() => {
+    if (cameraAxisFrameRef.current !== null) return;
+
+    cameraAxisFrameRef.current = window.requestAnimationFrame(() => {
+      cameraAxisFrameRef.current = null;
+      updateCameraAxes();
+    });
+  }, [updateCameraAxes]);
+
+  const commitTimestep = useCallback((value: number | null) => {
+    const timestep = findNearestTimestep(timesteps, value);
+    if (timestep === null) return;
+    if (timestep !== cache.currentTimestep) {
+      previousTimestepBeforeMoveRef.current = cache.currentTimestep;
+      handledFailedTimestepRef.current = null;
+    }
+    setCurrentTimestep(timestep);
+    setDraftTimestep(timestep);
+  }, [cache.currentTimestep, setCurrentTimestep, timesteps]);
+
+  useEffect(() => {
+    setDraftTimestep(cache.currentTimestep);
+    setTimestepInputDraft(cache.currentTimestep === null ? '' : String(cache.currentTimestep));
+    setTimestepInputError(null);
+  }, [cache.currentTimestep]);
+
+  useEffect(() => {
+    lastReadyTimestepRef.current = null;
+    previousTimestepBeforeMoveRef.current = null;
+    handledFailedTimestepRef.current = null;
+  }, [fieldName, resultId]);
+
+  useEffect(() => {
+    if (cache.currentTimestep !== null && cache.currentEntry?.status === 'ready') {
+      lastReadyTimestepRef.current = cache.currentTimestep;
+      previousTimestepBeforeMoveRef.current = cache.currentTimestep;
+      handledFailedTimestepRef.current = null;
+    }
+  }, [cache.currentEntry?.status, cache.currentTimestep]);
+
+  useEffect(() => {
+    const failedTimestep = cache.currentTimestep;
+    if (failedTimestep === null || cache.currentEntry?.status !== 'error') return;
+    if (handledFailedTimestepRef.current === failedTimestep) return;
+
+    handledFailedTimestepRef.current = failedTimestep;
+
+    const previousTimestep = previousTimestepBeforeMoveRef.current;
+    const fallbackTimestep = previousTimestep !== null && previousTimestep !== failedTimestep
+      ? previousTimestep
+      : lastReadyTimestepRef.current;
+
+    if (fallbackTimestep !== null && fallbackTimestep !== failedTimestep) {
+      setCurrentTimestep(fallbackTimestep);
+      setDraftTimestep(fallbackTimestep);
+      toast({
+        variant: 'destructive',
+        title: '타임스텝 로드 실패',
+        description: `${failedTimestep} 타임스텝을 불러오지 못해 ${fallbackTimestep} 타임스텝으로 돌아갔습니다.`,
+      });
+      return;
+    }
+
+    toast({
+      variant: 'destructive',
+      title: '타임스텝 로드 실패',
+      description: `${failedTimestep} 타임스텝을 불러오지 못했습니다.`,
+    });
+  }, [cache.currentEntry?.status, cache.currentTimestep, setCurrentTimestep, toast]);
+
+  useEffect(() => {
+    setSelectedPointId(null);
+    setLineStartPointId(null);
+    setLineEndPointId(null);
+  }, [cache.currentTimestep, fieldName]);
+
+  useEffect(() => {
+    setManualRangeDraft({ min: '', max: '' });
+    setManualScalarRange(null);
+    setRangeValidationError(null);
+  }, [fieldName]);
+
+  useEffect(() => {
+    if (!gridIndexBounds) return;
+    setRoiDraft(rangeToDraft(gridIndexBounds));
+  }, [gridIndexBounds]);
+
+  useEffect(() => {
+    const range = activeScalarArray?.range;
+    if (!range) return;
+    setManualRangeDraft(prev => (
+      prev.min || prev.max
+        ? prev
+        : { min: String(range[0]), max: String(range[1]) }
+    ));
+  }, [activeScalarArray?.range]);
+
+  useEffect(() => {
+    if (draftTimestep === null || draftTimestep === cache.currentTimestep) return;
+    const timeout = window.setTimeout(() => {
+      commitTimestep(draftTimestep);
+    }, TIMESTEP_COMMIT_DEBOUNCE_MS);
+    return () => window.clearTimeout(timeout);
+  }, [cache.currentTimestep, commitTimestep, draftTimestep]);
+
+  useEffect(() => {
+    let cancelled = false;
+    let cleanupScene: (() => void) | null = null;
+
+    setSceneReady(false);
+
+    void loadVtkRuntime()
+      .then(runtime => {
+        const container = containerRef.current;
+        if (cancelled || !container) return;
+
+        const genericRenderWindow = runtime.vtkGenericRenderWindow.newInstance({
+          background: parseViewerBackgroundColor(viewerBackgroundColorRef.current),
+        });
+        genericRenderWindow.setContainer(container);
+        genericRenderWindow.resize();
+
+        const mapper = runtime.vtkMapper.newInstance();
+        const actor = runtime.vtkActor.newInstance();
+        actor.setMapper(mapper);
+        applyRenderModeToActor(actor, 'points', null);
+
+        const profileLineMapper = runtime.vtkMapper.newInstance();
+        const profileLineActor = runtime.vtkActor.newInstance();
+        profileLineActor.setMapper(profileLineMapper);
+        profileLineMapper.setScalarVisibility(false);
+        applyProfileLineStyleToActor(profileLineActor, DEFAULT_PROFILE_LINE_COLOR);
+
+        const renderer = genericRenderWindow.getRenderer();
+
+        sceneRef.current = {
+          genericRenderWindow,
+          mapper,
+          actor,
+          profileLineMapper,
+          profileLineActor,
+          runtime,
+          actorAdded: false,
+          profileLineActorAdded: false,
+        };
+
+        const resizeObserver = typeof ResizeObserver !== 'undefined'
+          ? new ResizeObserver(() => {
+              genericRenderWindow.resize();
+            })
+          : null;
+        resizeObserver?.observe(container);
+
+        cleanupScene = () => {
+          resizeObserver?.disconnect();
+          if (sceneRef.current?.actorAdded) {
+            renderer.removeActor(actor);
+          }
+          if (sceneRef.current?.profileLineActorAdded) {
+            renderer.removeActor(profileLineActor);
+          }
+          if (cameraAxisFrameRef.current !== null) {
+            window.cancelAnimationFrame(cameraAxisFrameRef.current);
+            cameraAxisFrameRef.current = null;
+          }
+          activePolyDataRef.current?.delete?.();
+          activePolyDataRef.current = null;
+          activeProfileLinePolyDataRef.current?.delete?.();
+          activeProfileLinePolyDataRef.current = null;
+          activeLookupTableRef.current?.delete?.();
+          activeLookupTableRef.current = null;
+          profileLineActor.delete?.();
+          profileLineMapper.delete?.();
+          actor.delete?.();
+          mapper.delete?.();
+          genericRenderWindow.delete?.();
+          sceneRef.current = null;
+          hasRenderedRef.current = false;
+          setCameraAxes([]);
+          setSceneReady(false);
+        };
+
+        setSceneReady(true);
+        scheduleCameraAxesUpdate();
+      })
+      .catch(error => {
+        if (cancelled) return;
+        const message = error instanceof Error ? error.message : 'VTK.js renderer failed to load.';
+        setRenderError(message);
+        setSceneReady(false);
+      });
+
+    return () => {
+      cancelled = true;
+      cleanupScene?.();
+    };
+  }, [scheduleCameraAxesUpdate]);
+
+  useEffect(() => {
+    viewerBackgroundColorRef.current = viewerBackgroundColor;
+
+    const scene = sceneRef.current;
+    if (!sceneReady || !scene) return;
+
+    scene.genericRenderWindow.getRenderer().setBackground(
+      ...parseViewerBackgroundColor(viewerBackgroundColor),
+    );
+    scene.genericRenderWindow.getRenderWindow().render();
+  }, [sceneReady, viewerBackgroundColor]);
+
+  useEffect(() => {
+    const scene = sceneRef.current;
+    if (!sceneReady || !scene || !cache.currentContent) return;
+    if (isCustomCurrentContentPending) return;
+
+    try {
+      const model = buildViewerModel(cache.currentContent, cache.currentTimestep);
+      const polyData = createPolyData(model, scene.runtime);
+      activePolyDataRef.current?.delete?.();
+      activePolyDataRef.current = polyData;
+
+      scene.mapper.setInputData(polyData);
+      scene.mapper.setScalarVisibility(false);
+      scene.actor.getProperty().setPointSize?.(model.sampled ? 2 : 3);
+
+      const renderer = scene.genericRenderWindow.getRenderer();
+      if (!scene.actorAdded) {
+        renderer.addActor(scene.actor);
+        scene.actorAdded = true;
+      }
+      if (!hasRenderedRef.current) {
+        orientCameraToXzPlane(renderer);
+        hasRenderedRef.current = true;
+      } else if (lock2dView) {
+        constrainCameraToXzPlaneAxis(renderer);
+      }
+      applyRenderModeToActor(scene.actor, selectedRenderModeRef.current, model);
+      scene.genericRenderWindow.getRenderWindow().render();
+      scheduleCameraAxesUpdate();
+      setRenderedModel(model);
+      setRenderError(null);
+      prefetchBufferedTimesteps();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'VTK 데이터를 렌더링하지 못했습니다.';
+      setRenderError(message);
+      setRenderedModel(null);
+    }
+  }, [
+    buildViewerModel,
+    cache.currentContent,
+    cache.currentTimestep,
+    isCustomCurrentContentPending,
+    lock2dView,
+    prefetchBufferedTimesteps,
+    sceneReady,
+    scheduleCameraAxesUpdate,
+  ]);
+
+  useEffect(() => {
+    selectedRenderModeRef.current = selectedRenderMode;
+
+    const scene = sceneRef.current;
+    if (!sceneReady || !scene) return;
+
+    applyRenderModeToActor(scene.actor, selectedRenderMode, renderedModel);
+    scene.genericRenderWindow.getRenderWindow().render();
+    scheduleCameraAxesUpdate();
+  }, [renderedModel, sceneReady, scheduleCameraAxesUpdate, selectedRenderMode]);
+
+  useEffect(() => {
+    const scene = sceneRef.current;
+    if (!sceneReady || !scene || !renderedModel) return;
+
+    applyColorMapToScene(scene, renderedModel, activeColorMap, activeLookupTableRef, appliedScalarRange);
+    scene.genericRenderWindow.getRenderWindow().render();
+    scheduleCameraAxesUpdate();
+  }, [activeColorMap, appliedScalarRange, renderedModel, sceneReady, scheduleCameraAxesUpdate]);
+
+  useEffect(() => {
+    const scene = sceneRef.current;
+    if (!sceneReady || !scene) return;
+
+    if (!lineProfileMode || !lineStartCoordinate || !lineEndCoordinate) {
+      removeProfileLineFromScene(scene);
+      activeProfileLinePolyDataRef.current?.delete?.();
+      activeProfileLinePolyDataRef.current = null;
+      scene.genericRenderWindow.getRenderWindow().render();
+      scheduleCameraAxesUpdate();
+      return;
+    }
+
+    const polyData = createProfileLinePolyData(
+      lineStartCoordinate,
+      lineEndCoordinate,
+      profileLineStyle,
+      scene.runtime,
+    );
+    activeProfileLinePolyDataRef.current?.delete?.();
+    activeProfileLinePolyDataRef.current = polyData;
+
+    if (!polyData) {
+      removeProfileLineFromScene(scene);
+      scene.genericRenderWindow.getRenderWindow().render();
+      scheduleCameraAxesUpdate();
+      return;
+    }
+
+    scene.profileLineMapper.setInputData(polyData);
+    scene.profileLineMapper.setScalarVisibility(false);
+    applyProfileLineStyleToActor(scene.profileLineActor, profileLineColor);
+
+    if (!scene.profileLineActorAdded) {
+      scene.genericRenderWindow.getRenderer().addActor(scene.profileLineActor);
+      scene.profileLineActorAdded = true;
+    }
+
+    scene.genericRenderWindow.getRenderWindow().render();
+    scheduleCameraAxesUpdate();
+  }, [
+    lineEndCoordinate,
+    lineProfileMode,
+    lineStartCoordinate,
+    profileLineColor,
+    profileLineStyle,
+    scheduleCameraAxesUpdate,
+    sceneReady,
+  ]);
+
+  const applyCurrentXzView = useCallback(() => {
+    const scene = sceneRef.current;
+    if (!scene) return;
+
+    orientCameraToXzPlane(scene.genericRenderWindow.getRenderer());
+    scene.genericRenderWindow.getRenderWindow().render();
+    scheduleCameraAxesUpdate();
+  }, [scheduleCameraAxesUpdate]);
+
+  const applyLockedXzAxis = useCallback(() => {
+    const scene = sceneRef.current;
+    if (!scene) return;
+
+    constrainCameraToXzPlaneAxis(scene.genericRenderWindow.getRenderer());
+    scene.genericRenderWindow.getRenderWindow().render();
+    scheduleCameraAxesUpdate();
+  }, [scheduleCameraAxesUpdate]);
+
+  const requestLockedXzView = useCallback(() => {
+    window.requestAnimationFrame(() => {
+      if (lock2dView) {
+        applyLockedXzAxis();
+      } else {
+        updateCameraAxes();
+      }
+    });
+  }, [applyLockedXzAxis, lock2dView, updateCameraAxes]);
+
+  const handleLock2dViewChange = useCallback((checked: boolean) => {
+    setLock2dView(checked);
+    if (!checked) return;
+
+    window.requestAnimationFrame(applyLockedXzAxis);
+  }, [applyLockedXzAxis]);
+
+  const handleTimelineMove = useCallback((delta: number) => {
+    const timestep = moveTimestepByIndex(cache.timesteps, cache.currentTimestep, delta);
+    if (timestep !== null) commitTimestep(timestep);
+  }, [cache.currentTimestep, cache.timesteps, commitTimestep]);
+
+  const handleDirectTimestepCommit = useCallback(() => {
+    const result = parseDirectTimestepInput(timestepInputDraft, directTimestepMax);
+    if (result.error || result.timestep === null) {
+      setTimestepInputError(result.error ?? directTimestepInputHint);
+      return;
+    }
+
+    setTimestepInputError(null);
+    setTimestepInputDraft(String(result.timestep));
+    commitTimestep(result.timestep);
+  }, [commitTimestep, directTimestepInputHint, directTimestepMax, timestepInputDraft]);
+
+  const handleResetCamera = useCallback(() => {
+    applyCurrentXzView();
+  }, [applyCurrentXzView]);
+
+  const handleFitCamera = useCallback(() => {
+    const scene = sceneRef.current;
+    if (!scene) return;
+    if (lock2dView) {
+      orientCameraToXzPlane(scene.genericRenderWindow.getRenderer());
+    } else {
+      fitCameraToScreen(scene.genericRenderWindow.getRenderer());
+    }
+    scene.genericRenderWindow.getRenderWindow().render();
+    scheduleCameraAxesUpdate();
+  }, [lock2dView, scheduleCameraAxesUpdate]);
+
+  const handleApplyManualRange = useCallback(() => {
+    const min = parseFiniteNumber(manualRangeDraft.min);
+    const max = parseFiniteNumber(manualRangeDraft.max);
+    if (min === null || max === null) {
+      setRangeValidationError('min/max는 숫자로 입력해야 합니다.');
+      return;
+    }
+    if (min >= max) {
+      setRangeValidationError('min은 max보다 작아야 합니다.');
+      return;
+    }
+    setManualScalarRange([min, max]);
+    setScalarRangeMode('manual');
+    setRangeValidationError(null);
+  }, [manualRangeDraft.max, manualRangeDraft.min]);
+
+  const handleViewerClick = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
+    const container = containerRef.current;
+    const scene = sceneRef.current;
+    if (!container || !renderedModel) return;
+    const world = scene
+      ? projectPointerToCurrentXzPlane(event, scene, renderedModel, container)
+      : projectPointerToXzPlane(
+        event.clientX,
+        event.clientY,
+        renderedModel.bounds,
+        container.getBoundingClientRect(),
+      )?.world ?? null;
+    if (!world) return;
+    const nearest = findNearestPointId(renderedModel, world);
+    if (!nearest) return;
+
+    setSelectedPointId(nearest.pointId);
+    if (!lineProfileMode) return;
+
+    setLineStartPointId(currentStart => {
+      if (currentStart === null || lineEndPointId !== null) {
+        setLineEndPointId(null);
+        return nearest.pointId;
+      }
+      setLineEndPointId(nearest.pointId);
+      return currentStart;
+    });
+  }, [lineEndPointId, lineProfileMode, renderedModel]);
+
+  const handleDownloadPng = useCallback(async () => {
+    const scene = sceneRef.current;
+    if (scene) {
+      try {
+        const capturedImages = scene.genericRenderWindow
+          .getRenderWindow()
+          .captureImages?.('image/png', { resetCamera: false }) ?? [];
+        const firstCapture = capturedImages[0];
+        if (firstCapture) {
+          const imageUrl = await firstCapture;
+          const link = document.createElement('a');
+          link.href = imageUrl;
+          link.download = `${baseExportName}.png`;
+          link.click();
+          return;
+        }
+      } catch {
+        // Fall back to the browser canvas below.
+      }
+      scene.genericRenderWindow.getRenderWindow().render();
+    }
+
+    const canvas = containerRef.current?.querySelector('canvas');
+    if (!canvas) return;
+    const link = document.createElement('a');
+    link.href = canvas.toDataURL('image/png');
+    link.download = `${baseExportName}.png`;
+    link.click();
+  }, [baseExportName]);
+
+  const handleExportScalarCsv = useCallback(() => {
+    if (!renderedModel) return;
+    downloadTextFile(`${baseExportName}_points.csv`, buildScalarPointCsv(renderedModel, activeScalarName));
+  }, [activeScalarName, baseExportName, renderedModel]);
+
+  const handleExportProbeCsv = useCallback(() => {
+    if (!pointProbe) return;
+    downloadTextFile(`${baseExportName}_point_probe.csv`, buildProbeCsv(pointProbe));
+  }, [baseExportName, pointProbe]);
+
+  const handleExportLineProfileCsv = useCallback(() => {
+    if (lineProfileSamples.length === 0) return;
+    downloadTextFile(`${baseExportName}_line_profile.csv`, buildLineProfileCsv(lineProfileSamples));
+  }, [baseExportName, lineProfileSamples]);
+
+  const handleExportRoiStatsCsv = useCallback(() => {
+    downloadTextFile(
+      `${baseExportName}_roi_statistics.csv`,
+      buildStatsCsv(`${activeScalarName ?? 'scalar'} ROI`, roiStatistics),
+    );
+  }, [activeScalarName, baseExportName, roiStatistics]);
+
+  const handleExportHistogramCsv = useCallback(() => {
+    if (!histogram) return;
+    downloadTextFile(`${baseExportName}_histogram.csv`, buildHistogramCsv(histogram));
+  }, [baseExportName, histogram]);
+
+  const handleExportPhaseFractionCsv = useCallback(() => {
+    if (phaseFraction.rows.length === 0) return;
+    downloadTextFile('pfm_phase_fraction_cached.csv', buildPhaseFractionCsv(phaseFraction.rows));
+  }, [phaseFraction.rows]);
+
+  const handleExportMassCheckCsv = useCallback(() => {
+    if (!massCheck) return;
+    downloadTextFile('pfm_mass_check_cached.csv', buildMassCheckCsv(massCheck));
+  }, [massCheck]);
+
+  const updateCustomColorStop = useCallback((
+    id: string,
+    patch: Partial<Pick<EditableVtkColorStop, 'color' | 'label' | 'position'>>,
+  ) => {
+    setCustomColorStops(stops => stops.map(stop => (
+      stop.id === id ? { ...stop, ...patch } : stop
+    )));
+  }, []);
+
+  const addCustomColorStop = useCallback(() => {
+    setCustomColorStops(stops => {
+      const position = getNewStopPosition(stops);
+      const nextId = nextCustomStopIdRef.current;
+      nextCustomStopIdRef.current += 1;
+
+      return [
+        ...stops,
+        {
+          id: `custom-${nextId}`,
+          position,
+          color: '#00bcd4',
+        },
+      ];
+    });
+  }, []);
+
+  const removeCustomColorStop = useCallback((id: string) => {
+    setCustomColorStops(stops => (
+      stops.length <= 2 ? stops : stops.filter(stop => stop.id !== id)
+    ));
+  }, []);
+
+  const resetCustomColorStops = useCallback(() => {
+    setCustomColorStops(createDefaultEditableColorStops());
+    nextCustomStopIdRef.current = DEFAULT_CUSTOM_COLOR_STOPS.length;
+  }, []);
+
+  const viewerChromeNode = showViewerChrome ? (
+    <>
+      <div className="flex flex-wrap items-center gap-1.5 border-b px-3 py-1.5 max-md:px-2 max-md:py-1">
+        {!shouldUseExternalToolLayout && (
+          <CustomFieldSelector
+            selectedField={fieldName}
+            fieldsAvailable={fieldsAvailable}
+            triggerClassName="h-8 w-[180px] text-xs max-sm:w-full"
+            inputClassName="h-8"
+            compact
+            onFieldChange={onFieldChange}
+          />
+        )}
+
+        <Select
+          value={selectedRenderMode}
+          onValueChange={value => setSelectedRenderMode(value as VtkRenderMode)}
+        >
+          <SelectTrigger className="h-8 w-[132px] text-xs max-sm:w-full" title="렌더 방식">
+            <SelectValue placeholder="렌더 방식" />
+          </SelectTrigger>
+          <SelectContent>
+            {VTK_RENDER_MODE_OPTIONS.map(option => (
+              <SelectItem
+                key={option.value}
+                value={option.value}
+              >
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        <label
+          className="flex h-8 items-center gap-2 rounded-md border border-input bg-background px-2 text-xs max-sm:w-full"
+          title="배경색"
+        >
+          <span className="text-muted-foreground">배경</span>
+          <input
+            type="color"
+            value={viewerBackgroundColor}
+            aria-label="VTK viewer background color"
+            className="h-5 w-8 cursor-pointer rounded border border-input bg-transparent p-0"
+            onChange={event => setViewerBackgroundColor(event.target.value)}
+          />
+        </label>
+
+        <div className="flex min-w-[320px] flex-1 flex-wrap items-center gap-1.5 max-sm:min-w-full">
+          <LabeledToolbarButton
+            icon={<ChevronFirst className="h-4 w-4" />}
+            label="-5"
+            title="-5 타임스텝"
+            disabled={!canUseTimeline}
+            onClick={() => handleTimelineMove(-VTK_TIMESTEP_CACHE_RADIUS)}
+          />
+          <LabeledToolbarButton
+            icon={<SkipBack className="h-4 w-4" />}
+            label="이전"
+            title="-1 타임스텝"
+            disabled={!canUseTimeline}
+            onClick={() => handleTimelineMove(-1)}
+          />
+          <Slider
+            className="min-w-[140px] flex-1 basis-[160px]"
+            min={cache.firstTimestep ?? 0}
+            max={cache.lastTimestep ?? 0}
+            step={1}
+            value={[currentSliderValue]}
+            disabled={!canUseTimeline}
+            onValueChange={value => setDraftTimestep(value[0] ?? null)}
+            onValueCommit={value => commitTimestep(value[0] ?? null)}
+          />
+          <div className="flex items-center gap-1">
+            <Input
+              value={timestepInputDraft}
+              aria-label="Timestep 직접 입력"
+              aria-invalid={timestepInputError ? true : undefined}
+              title={directTimestepInputHint}
+              inputMode="numeric"
+              min={0}
+              max={directTimestepMax ?? undefined}
+              placeholder={directTimestepMax === null ? '0' : `0-${directTimestepMax}`}
+              className="h-8 w-24 px-2 text-xs font-mono"
+              disabled={!canUseTimeline}
+              onChange={event => {
+                setTimestepInputDraft(event.target.value);
+                if (timestepInputError) setTimestepInputError(null);
+              }}
+              onKeyDown={event => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  handleDirectTimestepCommit();
+                }
+              }}
+            />
+            <LabeledToolbarButton
+              icon={<Check className="h-4 w-4" />}
+              label="이동"
+              variant="outline"
+              className="w-12"
+              title="입력한 timestep으로 이동"
+              disabled={!canUseTimeline}
+              onClick={handleDirectTimestepCommit}
+            />
+          </div>
+          <LabeledToolbarButton
+            icon={<SkipForward className="h-4 w-4" />}
+            label="다음"
+            title="+1 타임스텝"
+            disabled={!canUseTimeline}
+            onClick={() => handleTimelineMove(1)}
+          />
+          <LabeledToolbarButton
+            icon={<ChevronLast className="h-4 w-4" />}
+            label="+5"
+            title="+5 타임스텝"
+            disabled={!canUseTimeline}
+            onClick={() => handleTimelineMove(VTK_TIMESTEP_CACHE_RADIUS)}
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          <LabeledToolbarButton
+            icon={cache.metadataPending ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <RefreshCcw className="h-4 w-4" />
+            )}
+            label="새로고침"
+            title="메타데이터 새로고침"
+            onClick={() => void cache.refreshMetadata()}
+            disabled={cache.metadataPending}
+          />
+          <LabeledToolbarButton
+            icon={<Camera className="h-4 w-4" />}
+            label="Top"
+            title="Top View (x-z 평면)"
+            onClick={handleResetCamera}
+          />
+          <LabeledToolbarButton
+            icon={<Maximize className="h-4 w-4" />}
+            label="맞춤"
+            title="화면에 맞춤"
+            onClick={handleFitCamera}
+          />
+          <LabeledToolbarButton
+            icon={<RotateCcw className="h-4 w-4" />}
+            label="초기화"
+            title="카메라 초기화"
+            onClick={handleResetCamera}
+          />
+          <LabeledToolbarButton
+            icon={lock2dView ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
+            label="2D 고정"
+            variant={lock2dView ? 'default' : 'ghost'}
+            className={cn(
+              'w-16',
+              lock2dView && 'bg-slate-800 text-white hover:bg-slate-900',
+            )}
+            title={lock2dView ? '2D 고정 켜짐: 확대/이동 유지, Y축 회전 제한' : '2D 고정 꺼짐'}
+            ariaPressed={lock2dView}
+            onClick={() => handleLock2dViewChange(!lock2dView)}
+          />
+          <LabeledToolbarButton
+            icon={<Download className="h-4 w-4" />}
+            label="PNG"
+            title="PNG 저장"
+            onClick={handleDownloadPng}
+          />
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2 text-xs text-muted-foreground max-md:px-3">
+        <span>타임스텝 {cache.currentTimestep ?? '-'} / {cache.totalTimesteps || '-'}</span>
+        {timestepInputError && (
+          <span className="font-medium text-destructive">{timestepInputError}</span>
+        )}
+        {renderedModel && (
+          <span title={formatPhysicalTimeTitle(renderedModel.physicalTime)}>
+            물리 시간 {formatPhysicalTimeLabel(renderedModel.physicalTime)}
+          </span>
+        )}
+        <span>캐시 {formatTimestepWindow(cache.cacheWindow)} · 로드 {cache.cachedTimesteps.length}/{cache.cacheWindow.length}</span>
+        {renderedModel && (
+          <span>
+            포인트 {renderedModel.pointCount.toLocaleString()}
+            {renderedModel.sampled ? ` / 원본 ${renderedModel.sourcePointCount.toLocaleString()}` : ''}
+          </span>
+        )}
+        {renderedModel && (
+          <span>
+            렌더 {effectiveRenderModeLabel}
+            {selectedRenderMode !== effectiveRenderMode ? ` (${selectedRenderModeLabel} 요청)` : ''}
+            {renderedModel.surfaceCellCount > 0 ? ` · surface ${renderedModel.surfaceCellCount.toLocaleString()}` : ''}
+          </span>
+        )}
+      </div>
+    </>
+  ) : null;
+
+  return (
+    <div className="flex h-full min-h-0 flex-col bg-background">
+      {viewerChromeNode
+        ? viewerChromePortalElement
+          ? createPortal(viewerChromeNode, viewerChromePortalElement)
+          : viewerChromePortalElement === null
+            ? null
+            : viewerChromeNode
+        : null}
+
+      {showViewerChrome && (() => {
+        const colorMapToolPanel = (
+      <div className={toolSectionClass}>
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <Label className="flex items-center gap-1.5 text-xs">
+              <Palette className="h-3.5 w-3.5" />
+              컬러맵
+            </Label>
+            <ToolHelpButton helpId="colorMap" label="컬러맵" onOpen={setActiveToolHelp} />
+          </div>
+          <Select value={selectedColorMapId} onValueChange={setSelectedColorMapId}>
+            <SelectTrigger className="h-8 text-xs">
+              <SelectValue placeholder="컬러맵" />
+            </SelectTrigger>
+            <SelectContent>
+              {VTK_COLOR_MAP_TEMPLATES.map(colorMap => (
+                <SelectItem key={colorMap.id} value={colorMap.id}>
+                  {colorMap.name}
+                </SelectItem>
+              ))}
+              <SelectItem value={CUSTOM_VTK_COLOR_MAP_ID}>사용자 지정</SelectItem>
+            </SelectContent>
+          </Select>
+          <p className="text-[11px] leading-4 text-muted-foreground">{activeColorMap.description}</p>
+        </div>
+
+        <div className="min-w-0 space-y-1.5">
+          {selectedColorMapId === CUSTOM_VTK_COLOR_MAP_ID ? (
+            <>
+              <div className="flex items-center justify-between gap-2">
+                <Label className="text-xs">사용자 팔레트</Label>
+                <div className="flex items-center gap-1">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="h-7 w-7"
+                    title="색상 스톱 추가"
+                    onClick={addCustomColorStop}
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="h-7 w-7"
+                    title="팔레트 초기화"
+                    onClick={resetCustomColorStops}
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              </div>
+              <div className="max-h-64 space-y-2 overflow-auto pr-1">
+                {sortedCustomColorStops.map((stop, index) => {
+                  const percent = Math.round(stop.position * 100);
+                  const rangeMeaning = getColorStopRangeMeaning(stop.position);
+                  const displayMeaning = getColorStopDisplayMeaning(stop);
+                  const scalarLabel = getColorStopScalarLabel(stop.position, appliedScalarRange);
+
+                  return (
+                    <div
+                      key={stop.id}
+                      className={customColorStopClass}
+                    >
+                      <div className="flex min-w-0 items-start gap-2">
+                        <input
+                          type="color"
+                          value={stop.color}
+                          aria-label={`색상 스톱 ${index + 1} 색상`}
+                          className="h-8 w-10 shrink-0 cursor-pointer rounded-md border border-input bg-background p-1"
+                          onChange={event => updateCustomColorStop(stop.id, { color: event.target.value })}
+                        />
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium">
+                              {rangeMeaning}
+                            </span>
+                            <span className="rounded border px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                              {percent}%
+                            </span>
+                            <span className="rounded border px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                              scalar {scalarLabel}
+                            </span>
+                          </div>
+                          <Input
+                            className="h-7 text-xs"
+                            value={stop.label ?? ''}
+                            placeholder={`${displayMeaning} 이름`}
+                            aria-label={`색상 스톱 ${index + 1} 의미`}
+                            onChange={event => {
+                              const label = event.target.value;
+                              updateCustomColorStop(stop.id, {
+                                label: label.trim() ? label : undefined,
+                              });
+                            }}
+                          />
+                        </div>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="h-7 w-7 shrink-0"
+                          title="색상 스톱 삭제"
+                          disabled={customColorStops.length <= 2}
+                          onClick={() => removeCustomColorStop(stop.id)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                      <div className="grid grid-cols-[minmax(0,1fr)_42px] items-center gap-2">
+                        <Slider
+                          min={0}
+                          max={100}
+                          step={1}
+                          value={[percent]}
+                          aria-label={`색상 스톱 ${index + 1} 위치`}
+                          onValueChange={value => {
+                            const nextPercent = value[0] ?? 0;
+                            updateCustomColorStop(stop.id, { position: nextPercent / 100 });
+                          }}
+                        />
+                        <span className="text-right font-mono text-[11px] text-muted-foreground">
+                          {percent}%
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              {colorMapError ? (
+                <p className="text-[11px] leading-4 text-destructive">{colorMapError}</p>
+              ) : null}
+            </>
+          ) : (
+            <div className="flex h-full min-h-[76px] items-center text-[11px] leading-4 text-muted-foreground">
+              템플릿 색상은 현재 scalar 최솟값과 최댓값 사이에 선형으로 매핑됩니다.
+            </div>
+          )}
+        </div>
+
+        <div className="space-y-2">
+          <div className="relative h-6">
+            <div
+              className="absolute inset-x-0 top-1 h-3 rounded-sm border border-border"
+              style={{ background: colorMapGradient }}
+              aria-label="컬러맵 그라데이션"
+            />
+            {colorGradientMarkers.map((row, index) => (
+              <span
+                key={`${row.position}-${row.color}-${index}`}
+                className="absolute top-0 h-5 w-1 -translate-x-1/2 rounded-full border border-background shadow-sm"
+                style={{
+                  left: `${Math.round(row.position * 100)}%`,
+                  backgroundColor: row.color,
+                }}
+                title={`${row.meaning} · ${row.valueLabel}`}
+              />
+            ))}
+          </div>
+          {colorLegendRows.length > 0 ? (
+            <div className="max-h-32 overflow-auto rounded-md border">
+              <table className="w-full border-collapse text-[11px]">
+                <thead className="sticky top-0 bg-background">
+                  <tr className="border-b text-muted-foreground">
+                    <th className="w-12 px-2 py-1 text-left font-medium">색상</th>
+                    <th className="px-2 py-1 text-left font-medium">의미</th>
+                    <th className="px-2 py-1 text-left font-medium">수치</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {colorLegendRows.map(row => (
+                    <tr key={`${row.position}-${row.color}`} className="border-b last:border-0">
+                      <td className="px-2 py-1">
+                        <span
+                          className="block h-4 w-8 rounded-sm border border-border"
+                          style={{ backgroundColor: row.color }}
+                        />
+                      </td>
+                      <td className="px-2 py-1">{row.meaning}</td>
+                      <td className="px-2 py-1 font-mono">{row.valueLabel}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="rounded-md border px-2 py-2 text-[11px] leading-4 text-muted-foreground">
+              scalar 범위가 로드되면 색상별 수치가 표시됩니다.
+            </p>
+          )}
+        </div>
+      </div>
+        );
+
+        const toolPanel = (
+          <>
+      <div className={analysisSectionClass}>
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 font-medium">
+            <Sigma className="h-3.5 w-3.5" />
+            Analysis / Tools
+          </div>
+          <span className="text-[11px] text-muted-foreground">{analysisScopeLabel}</span>
+        </div>
+
+        {hasCustomMultiSeriesAnalysis ? (
+          <div className="mb-3 rounded-md border bg-background/70 p-2">
+            <div className="mb-2 text-[11px] font-medium text-muted-foreground">Graph series colors</div>
+            <div className="grid gap-2">
+              {customAnalysisSeries.map(series => (
+                <label key={series.id} className="grid grid-cols-[32px_minmax(0,1fr)] items-center gap-2 text-[11px]">
+                  <input
+                    type="color"
+                    value={series.color}
+                    aria-label={`${series.label} graph color`}
+                    className="h-7 w-8 cursor-pointer rounded border border-input bg-transparent p-0"
+                    onChange={event => {
+                      const color = event.target.value;
+                      setAnalysisSeriesColors(prev => ({
+                        ...prev,
+                        [series.scalarName]: color,
+                      }));
+                    }}
+                  />
+                  <span className="truncate" title={series.label}>{series.label}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+        ) : null}
+
+        <Tabs defaultValue="colorMap" className="w-full">
+          <TabsList className={analysisTabsListClass}>
+            <TabsTrigger value="colorMap" className="px-2 py-1.5 text-[11px]">Color Map</TabsTrigger>
+            <TabsTrigger value="range" className="px-2 py-1.5 text-[11px]">Range</TabsTrigger>
+            <TabsTrigger value="probe" className="px-2 py-1.5 text-[11px]">Probe</TabsTrigger>
+            <TabsTrigger value="profile" className="px-2 py-1.5 text-[11px]">Profile</TabsTrigger>
+            <TabsTrigger value="stats" className="px-2 py-1.5 text-[11px]">Stats</TabsTrigger>
+            <TabsTrigger value="time" className="px-2 py-1.5 text-[11px]">Time</TabsTrigger>
+            <TabsTrigger value="export" className="px-2 py-1.5 text-[11px]">Export</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="colorMap" className="mt-3">
+            {colorMapToolPanel}
+          </TabsContent>
+
+          <TabsContent value="range" className="mt-3">
+            <AnalysisToolHeader helpId="range" label="Range" onOpen={setActiveToolHelp} />
+            <div className={rangeTabLayoutClass}>
+              <div className={rangeInputLayoutClass}>
+                <div className="space-y-1">
+                  <Label className="text-[11px]">Range mode</Label>
+                  <Select
+                    value={scalarRangeMode}
+                    onValueChange={value => {
+                      setScalarRangeMode(value as ScalarRangeMode);
+                      setRangeValidationError(null);
+                    }}
+                  >
+                    <SelectTrigger className="h-8 text-xs">
+                      <SelectValue placeholder="Range mode" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="auto-current">Auto Current</SelectItem>
+                      <SelectItem value="cached-global">Cached Global</SelectItem>
+                      <SelectItem value="manual">Manual</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1">
+                    <Label className="text-[11px]">Min</Label>
+                    <Input
+                      className="h-8 text-xs"
+                      inputMode="decimal"
+                      value={manualRangeDraft.min}
+                      onChange={event => setManualRangeDraft(prev => ({ ...prev, min: event.target.value }))}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-[11px]">Max</Label>
+                    <Input
+                      className="h-8 text-xs"
+                      inputMode="decimal"
+                      value={manualRangeDraft.max}
+                      onChange={event => setManualRangeDraft(prev => ({ ...prev, max: event.target.value }))}
+                    />
+                  </div>
+                </div>
+                <div className="flex items-end">
+                  <Button type="button" size="sm" className="h-8 text-xs" onClick={handleApplyManualRange}>
+                    Apply
+                  </Button>
+                </div>
+                {rangeValidationError ? (
+                  <p className="sm:col-span-3 text-[11px] text-destructive">{rangeValidationError}</p>
+                ) : null}
+              </div>
+
+              <div className="grid gap-1 text-[11px]">
+                <div className="flex items-center justify-between gap-2 rounded border px-2 py-1">
+                  <span className="text-muted-foreground">current</span>
+                  <span className="font-mono">
+                    {formatAnalysisNumber(activeScalarArray?.range?.[0])}
+                    {' - '}
+                    {formatAnalysisNumber(activeScalarArray?.range?.[1])}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2 rounded border px-2 py-1">
+                  <span className="text-muted-foreground">cached global</span>
+                  <span className="font-mono">
+                    {formatAnalysisNumber(cachedGlobalScalarRange?.[0])}
+                    {' - '}
+                    {formatAnalysisNumber(cachedGlobalScalarRange?.[1])}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2 rounded border px-2 py-1">
+                  <span className="text-muted-foreground">applied</span>
+                  <span className="font-mono">
+                    {formatAnalysisNumber(appliedScalarRange?.[0])}
+                    {' - '}
+                    {formatAnalysisNumber(appliedScalarRange?.[1])}
+                  </span>
+                </div>
+                <label className={cn(
+                  'flex items-center justify-between gap-3 rounded border px-2 py-1.5 transition-colors',
+                  lock2dView ? 'border-slate-700 bg-slate-900 text-white' : 'text-muted-foreground',
+                )}>
+                  <span className="flex min-w-0 flex-col">
+                    <span className="text-xs font-medium">2D View 고정</span>
+                    <span className={cn(
+                      'text-[10px]',
+                      lock2dView ? 'text-slate-200' : 'text-muted-foreground',
+                    )}>
+                      {lock2dView ? '켜짐 · 확대/이동 유지 · Y축 회전' : '꺼짐 · 자유 카메라'}
+                    </span>
+                  </span>
+                  <Switch checked={lock2dView} onCheckedChange={handleLock2dViewChange} />
+                </label>
+              </div>
+            </div>
+          </TabsContent>
+
+          <TabsContent value="probe" className="mt-3">
+            <AnalysisToolHeader helpId="probe" label="Probe" onOpen={setActiveToolHelp} />
+            <div className={shouldUseExternalToolLayout ? 'space-y-3' : 'grid gap-3 lg:grid-cols-[minmax(0,1fr)_220px]'}>
+              <div className="space-y-2">
+                <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                  <Crosshair className="h-3.5 w-3.5" />
+                  뷰어를 클릭하면 x-z 평면 기준 가장 가까운 좌표의 값을 표시합니다.
+                </div>
+                {pointProbe ? (
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <div className="space-y-1 rounded border p-2">
+                      <div className="flex justify-between gap-2">
+                        <span className="text-muted-foreground">x,y,z</span>
+                        <span className="text-right font-mono">{formatCoordinate(pointProbe.coordinate)}</span>
+                      </div>
+                      <div className="flex justify-between gap-2">
+                        <span className="text-muted-foreground">i,j,k</span>
+                        <span className="font-mono">{pointProbe.gridIndex.join(', ')}</span>
+                      </div>
+                      <div className="flex justify-between gap-2">
+                        <span className="text-muted-foreground">{pointProbe.scalarName ?? 'scalar'}</span>
+                        <span className="font-mono">{formatAnalysisNumber(pointProbe.scalarValue)}</span>
+                      </div>
+                    </div>
+                    <div className="max-h-32 overflow-auto rounded border">
+                      <table className="w-full text-[11px]">
+                        <tbody>
+                          {pointProbe.values.map(value => (
+                            <tr key={value.name} className="border-b last:border-0">
+                              <td className="px-2 py-1 text-muted-foreground">{value.name}</td>
+                              <td className="px-2 py-1 text-right font-mono">{formatAnalysisNumber(value.value)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="rounded border px-3 py-6 text-center text-[11px] text-muted-foreground">
+                    뷰어를 클릭하여 값을 확인하세요.
+                  </div>
+                )}
+              </div>
+              <div className="flex items-start justify-end">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 text-xs"
+                  disabled={!pointProbe}
+                  onClick={handleExportProbeCsv}
+                >
+                  <Download className="mr-1 h-3.5 w-3.5" />
+                  Probe CSV
+                </Button>
+              </div>
+            </div>
+          </TabsContent>
+
+          <TabsContent value="profile" className="mt-3">
+            <AnalysisToolHeader helpId="profile" label="Profile" onOpen={setActiveToolHelp} />
+            <div className={shouldUseExternalToolLayout ? 'space-y-3' : 'grid gap-3 lg:grid-cols-[minmax(0,1fr)_260px]'}>
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="flex items-center gap-2">
+                    <Switch checked={lineProfileMode} onCheckedChange={setLineProfileMode} />
+                    <span>Line Profile Mode</span>
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <Label className="text-[11px]">samples</Label>
+                    <Input
+                      className="h-7 w-20 text-xs"
+                      inputMode="numeric"
+                      value={lineSampleCountDraft}
+                      onChange={event => setLineSampleCountDraft(event.target.value)}
+                    />
+                  </div>
+                  <label className="flex items-center gap-2">
+                    <span className="text-[11px] text-muted-foreground">line</span>
+                    <input
+                      type="color"
+                      value={profileLineColor}
+                      aria-label="Profile line color"
+                      className="h-6 w-8 cursor-pointer rounded border border-input bg-transparent p-0"
+                      onChange={event => setProfileLineColor(event.target.value)}
+                    />
+                  </label>
+                  <Select
+                    value={profileLineStyle}
+                    onValueChange={value => setProfileLineStyle(value as VtkProfileLineStyle)}
+                  >
+                    <SelectTrigger className="h-7 w-[104px] text-xs" title="Profile line style">
+                      <SelectValue placeholder="Line style" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {VTK_PROFILE_LINE_STYLE_OPTIONS.map(option => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 text-xs"
+                    onClick={() => {
+                      setLineStartPointId(null);
+                      setLineEndPointId(null);
+                    }}
+                  >
+                    Clear
+                  </Button>
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <div className="rounded border px-2 py-1">
+                    <span className="text-muted-foreground">start x,y,z</span>
+                    <span className="block text-right font-mono">{formatCoordinate(lineStartCoordinate)}</span>
+                  </div>
+                  <div className="rounded border px-2 py-1">
+                    <span className="text-muted-foreground">end x,y,z</span>
+                    <span className="block text-right font-mono">{formatCoordinate(lineEndCoordinate)}</span>
+                  </div>
+                </div>
+              </div>
+              <div className="space-y-2">
+                {hasCustomMultiSeriesAnalysis ? (
+                  <AnalysisMultiSeriesValueTable
+                    series={lineProfileSeries}
+                    emptyLabel="두 점을 선택하면 line profile 값 표가 표시됩니다."
+                    xAxisLabel="시작점부터의 거리"
+                    yAxisLabel="scalar 값"
+                    detailHeader="sample"
+                    chartKind="line"
+                  />
+                ) : (
+                  <LineProfileValueTable samples={lineProfileSamples} />
+                )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 w-full text-xs"
+                  disabled={lineProfileSamples.length === 0}
+                  onClick={handleExportLineProfileCsv}
+                >
+                  <LineChart className="mr-1 h-3.5 w-3.5" />
+                  Profile CSV
+                </Button>
+              </div>
+            </div>
+          </TabsContent>
+
+          <TabsContent value="stats" className="mt-3">
+            <AnalysisToolHeader helpId="stats" label="Stats" onOpen={setActiveToolHelp} />
+            <div className={twoColumnAnalysisClass}>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <Label className="text-[11px]">Histogram bins</Label>
+                  <Input
+                    className="h-7 w-20 text-xs"
+                    inputMode="numeric"
+                    value={histogramBinCountDraft}
+                    onChange={event => setHistogramBinCountDraft(event.target.value)}
+                  />
+                </div>
+                {hasCustomMultiSeriesAnalysis ? (
+                  <AnalysisMultiSeriesValueTable
+                    series={histogramSeries}
+                    emptyLabel="scalar 데이터가 로드되면 히스토그램 값 표가 표시됩니다."
+                    xAxisLabel="scalar 값 구간"
+                    yAxisLabel="point 개수"
+                    chartKind="bar"
+                  />
+                ) : (
+                  <HistogramValueTable histogram={histogram} />
+                )}
+                <StatisticsGrid stats={histogram?.statistics ?? null} />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 w-full text-xs"
+                  disabled={!histogram}
+                  onClick={handleExportHistogramCsv}
+                >
+                  <Download className="mr-1 h-3.5 w-3.5" />
+                  Histogram CSV
+                </Button>
+              </div>
+
+              <div className="space-y-2">
+                <div className="grid grid-cols-3 gap-2">
+                  {(['i', 'j', 'k'] as const).map(axis => (
+                    <React.Fragment key={axis}>
+                      <Input
+                        className="h-7 text-xs"
+                        aria-label={`${axis} min`}
+                        inputMode="numeric"
+                        value={roiDraft[`${axis}Min` as keyof VtkRoiRange]}
+                        onChange={event => setRoiDraft(prev => ({
+                          ...prev,
+                          [`${axis}Min`]: event.target.value,
+                        }))}
+                      />
+                      <Input
+                        className="h-7 text-xs"
+                        aria-label={`${axis} max`}
+                        inputMode="numeric"
+                        value={roiDraft[`${axis}Max` as keyof VtkRoiRange]}
+                        onChange={event => setRoiDraft(prev => ({
+                          ...prev,
+                          [`${axis}Max`]: event.target.value,
+                        }))}
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 px-2 text-[11px]"
+                        disabled={!gridIndexBounds}
+                        onClick={() => {
+                          if (gridIndexBounds) setRoiDraft(rangeToDraft(gridIndexBounds));
+                        }}
+                      >
+                        {axis.toUpperCase()}
+                      </Button>
+                    </React.Fragment>
+                  ))}
+                </div>
+                <StatisticsGrid stats={roiStatistics} />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 w-full text-xs"
+                  disabled={!roiStatistics}
+                  onClick={handleExportRoiStatsCsv}
+                >
+                  <Download className="mr-1 h-3.5 w-3.5" />
+                  ROI CSV
+                </Button>
+              </div>
+            </div>
+          </TabsContent>
+
+          <TabsContent value="time" className="mt-3">
+            <AnalysisToolHeader helpId="time" label="Time" onOpen={setActiveToolHelp} />
+            <div className={twoColumnAnalysisClass}>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-medium">Phase fraction</span>
+                  <span className="text-[11px] text-muted-foreground">cached only</span>
+                </div>
+                {hasCustomMultiSeriesAnalysis ? (
+                  <AnalysisMultiSeriesValueTable
+                    series={phaseFractionSeries}
+                    emptyLabel="캐시된 phase fraction이 부족합니다."
+                    xAxisLabel="cached timestep"
+                    yAxisLabel="phase fraction 평균값"
+                    chartKind="line"
+                    maxHeightClassName="max-h-32"
+                  />
+                ) : (
+                  <TimeSeriesValueTable
+                    rows={phaseFraction.rows}
+                    getValue={row => row.fraction}
+                    emptyLabel={phaseFraction.reason ?? '캐시된 phase fraction이 부족합니다.'}
+                    xAxisLabel="cached timestep"
+                    yAxisLabel="phase fraction 평균값"
+                  />
+                )}
+                {phaseFraction.reason ? (
+                  <p className="text-[11px] text-muted-foreground">{phaseFraction.reason}</p>
+                ) : (
+                  <p className="text-[11px] text-muted-foreground">
+                    {phaseFraction.rows.length}개 cached timestep 평균 fraction
+                  </p>
+                )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 w-full text-xs"
+                  disabled={phaseFraction.rows.length === 0}
+                  onClick={handleExportPhaseFractionCsv}
+                >
+                  <Download className="mr-1 h-3.5 w-3.5" />
+                  Phase CSV
+                </Button>
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-medium">Mass check</span>
+                  <div className="flex items-center gap-1">
+                    <Label className="text-[11px]">%</Label>
+                    <Input
+                      className="h-7 w-16 text-xs"
+                      inputMode="decimal"
+                      value={massThresholdDraft}
+                      onChange={event => setMassThresholdDraft(event.target.value)}
+                    />
+                  </div>
+                </div>
+                {hasCustomMultiSeriesAnalysis ? (
+                  <AnalysisMultiSeriesValueTable
+                    series={massCheckSeries}
+                    emptyLabel="캐시된 timestep 평균값이 부족합니다."
+                    xAxisLabel="cached timestep"
+                    yAxisLabel="point-average scalar 평균값"
+                    chartKind="line"
+                    maxHeightClassName="max-h-32"
+                  />
+                ) : (
+                  <TimeSeriesValueTable
+                    rows={massCheck?.rows ?? []}
+                    getValue={row => row.mean}
+                    emptyLabel="캐시된 timestep 평균값이 부족합니다."
+                    xAxisLabel="cached timestep"
+                    yAxisLabel="point-average scalar 평균값"
+                  />
+                )}
+                <div className="grid grid-cols-2 gap-1 text-[11px]">
+                  <div className="rounded border px-2 py-1">
+                    <span className="text-muted-foreground">status</span>
+                    <span className="float-right font-medium">{massCheck?.status ?? 'unavailable'}</span>
+                  </div>
+                  <div className="rounded border px-2 py-1">
+                    <span className="text-muted-foreground">error</span>
+                    <span className="float-right font-mono">
+                      {formatAnalysisNumber(massCheck?.relativeErrorPercent)}%
+                    </span>
+                  </div>
+                </div>
+                <p className="text-[11px] text-muted-foreground">point-average 기준 cached timestep 비교입니다.</p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 w-full text-xs"
+                  disabled={!massCheck}
+                  onClick={handleExportMassCheckCsv}
+                >
+                  <Download className="mr-1 h-3.5 w-3.5" />
+                  Mass CSV
+                </Button>
+              </div>
+            </div>
+          </TabsContent>
+
+          <TabsContent value="export" className="mt-3">
+            <AnalysisToolHeader helpId="export" label="Export" onOpen={setActiveToolHelp} />
+            <div className={exportButtonGridClass}>
+              <Button type="button" variant="outline" size="sm" className="h-8 text-xs" onClick={handleDownloadPng}>
+                <Download className="mr-1 h-3.5 w-3.5" />
+                PNG
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 text-xs"
+                disabled={!renderedModel}
+                onClick={handleExportScalarCsv}
+              >
+                <Download className="mr-1 h-3.5 w-3.5" />
+                Scalar CSV
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 text-xs"
+                disabled={!pointProbe}
+                onClick={handleExportProbeCsv}
+              >
+                <Download className="mr-1 h-3.5 w-3.5" />
+                Probe CSV
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 text-xs"
+                disabled={lineProfileSamples.length === 0}
+                onClick={handleExportLineProfileCsv}
+              >
+                <Download className="mr-1 h-3.5 w-3.5" />
+                Line CSV
+              </Button>
+            </div>
+          </TabsContent>
+        </Tabs>
+      </div>
+          </>
+        );
+
+        if (toolsPortalElement) {
+          return createPortal(toolPanel, toolsPortalElement);
+        }
+
+        return preferExternalTools ? null : toolPanel;
+      })()}
+
+      <VtkToolHelpDialog
+        helpId={activeToolHelp}
+        onOpenChange={open => {
+          if (!open) setActiveToolHelp(null);
+        }}
+      />
+
+      {(customFieldError || cache.metadataError || supplementalFieldContentError || renderError) && (
+        <div className="border-b p-3">
+          {customFieldError ? (
+            <p className="text-xs text-destructive">{customFieldError}</p>
+          ) : cache.metadataError ? (
+            <ApiErrorNotice error={cache.metadataError} showDetails compact />
+          ) : supplementalFieldContentError ? (
+            <ApiErrorNotice error={supplementalFieldContentError} showDetails compact />
+          ) : (
+            <p className="text-xs text-destructive">{renderError}</p>
+          )}
+        </div>
+      )}
+
+      <div className="min-h-0 flex-1">
+        <div className="relative isolate h-full min-h-0 overflow-hidden">
+          <div
+            ref={containerRef}
+            className={cn(
+              'relative z-0 h-full w-full overflow-hidden',
+              fillContainer ? 'min-h-0' : 'min-h-[420px]',
+              lineProfileMode ? 'cursor-crosshair' : 'cursor-default',
+            )}
+            onClick={handleViewerClick}
+            onDoubleClickCapture={requestLockedXzView}
+            onPointerCancelCapture={requestLockedXzView}
+            onPointerMoveCapture={requestLockedXzView}
+            onPointerUpCapture={requestLockedXzView}
+            onWheelCapture={requestLockedXzView}
+          />
+          {cameraAxes.length > 0 && (
+            <CameraAxisOverlay axes={cameraAxes} />
+          )}
+          {(cache.metadataPending || cache.currentEntry?.status === 'loading' || isCustomCurrentContentPending) && (
+            <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-background/50">
+              <div className="flex items-center gap-2 rounded-md border bg-background/90 px-3 py-2 text-xs text-muted-foreground shadow-sm">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                VTK 데이터 로딩 중
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

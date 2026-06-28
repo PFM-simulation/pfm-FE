@@ -1,4 +1,4 @@
-import { NoticeBoardPage } from '@/components/pages/NoticeBoardPage';
+import { NoticeBoardPage } from '@/components/pages/board/NoticeBoardPage';
 import { createClient } from '@/utils/supabase/server';
 
 export default async function NoticeBoard() {
