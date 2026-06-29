@@ -22,7 +22,7 @@ export function Header() {
         <div className="flex items-center gap-4 sm:gap-8">
           <Link href="/" className="flex-shrink-0 group">
             <Image
-              src="/images/logo1.png"
+              src="/cmsl_logo.svg"
               alt="CMSL Logo"
               width={48}
               height={48}
