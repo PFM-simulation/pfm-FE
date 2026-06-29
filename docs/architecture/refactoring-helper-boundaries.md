@@ -12,12 +12,13 @@ This document records helper boundaries introduced during the 2026-06-13 W12 fol
 
 ## CMS Utility Helper
 
-`lib/cmsUtils.ts` exposes narrow helpers for CMS/public-page cleanup:
+`lib/cmsUtils.ts` exposes narrow helpers for CMS/public-page rendering:
 
 - `getErrorMessage` converts unknown errors to displayable fallback messages.
 - `isCmsRecord` checks unknown CMS payloads before field access.
 - `getLocalizedField` keeps localized public CMS field lookup in one place.
-- `getStoragePathFromPublicUrl` extracts Supabase storage paths for approved attachment cleanup flows.
+- `resolveCmsAssetUrl` resolves backend-relative CMS media paths against the configured API origin.
+- `resolveCmsHtmlAssetUrls` resolves media/link attributes inside CMS HTML without mutating stored CMS payloads.
 
 These helpers are not domain entities or DTOs. They are view/integration boundary utilities.
 

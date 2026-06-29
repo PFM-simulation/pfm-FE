@@ -7,7 +7,7 @@ This note records project-level decisions and implementation boundaries from the
 | Area | Decision | Project rule |
 |---|---|---|
 | CMS/board Track C | Approve notice domain first only. | Do not expand changes to other CMS domains without a new explicit approval. |
-| Notice attachments | Approved. | `EditNoticePage` may implement upload rollback and deleted-file cleanup using Supabase storage paths. |
+| Notice attachments | Approved. | `EditNoticePage` manages attachment URL metadata through the CMS API payload. |
 | Contact/env | Approved. | Public env reads may use `getRequiredPublicEnv`; secrets remain server-only. |
 | Backend/session browser checks | Approved. | Run when a usable backend, session, and test account are available. |
 | Legacy simulation/admin/login | Keep. | Preserve behavior and access paths while fixing lint/type issues. |
@@ -21,7 +21,7 @@ This note records project-level decisions and implementation boundaries from the
 - `lib/cmsUtils.ts` centralizes CMS-facing unknown-error and record helpers used by CMS/public pages.
 - `components/cms/CmsImage.tsx` wraps `next/image` with `unoptimized` for existing CMS/public image URLs without changing remote domain policy.
 - `lib/legacySimulationParams.ts` defines legacy simulation view/request parameter parsing so `SimulationPage` does not spread `any` payloads.
-- `EditNoticePage` now rolls back newly uploaded attachments if the notice update fails, and deletes removed existing files only after a successful database update.
+- `EditNoticePage` now updates attachment metadata only through the documented CMS API payload; file transfer remains outside the frontend contract until an upload endpoint is documented.
 
 ## Verification Baseline
 

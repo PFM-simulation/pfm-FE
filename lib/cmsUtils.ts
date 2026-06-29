@@ -84,10 +84,24 @@ export function resolveCmsAssetUrl(value: unknown): string {
   if (typeof value !== 'string') return '';
   const trimmedValue = value.trim();
   if (!trimmedValue) return '';
+
+  const apiBaseUrl = getPfmApiBaseUrl();
+  if (/^https?:\/\//i.test(trimmedValue)) {
+    try {
+      const parsedUrl = new URL(trimmedValue);
+      const apiOrigin = apiBaseUrl ? new URL(apiBaseUrl).origin : '';
+      if (apiBaseUrl && parsedUrl.origin !== apiOrigin && isBackendAssetPath(parsedUrl.pathname)) {
+        return `${apiBaseUrl}${parsedUrl.pathname}${parsedUrl.search}`;
+      }
+    } catch {
+      return trimmedValue;
+    }
+    return trimmedValue;
+  }
+
   if (isAbsoluteOrSpecialUrl(trimmedValue)) return trimmedValue;
   if (!trimmedValue.startsWith('/') || !isBackendAssetPath(trimmedValue)) return trimmedValue;
 
-  const apiBaseUrl = getPfmApiBaseUrl();
   return apiBaseUrl ? `${apiBaseUrl}${trimmedValue}` : trimmedValue;
 }
 
