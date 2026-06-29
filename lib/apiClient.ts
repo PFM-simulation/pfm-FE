@@ -385,10 +385,11 @@ export function getAuthHeaders(token: string | null = readAccessToken()): Record
 }
 
 export function getPfmApiBaseUrl(): string {
-  // Canonical env is NEXT_PUBLIC_PFM_API_URL. Keep NEXT_PUBLIC_PFM_LLM_URL as a
-  // legacy fallback until Vercel deployment settings are confirmed.
+  // Support the migration guide's NEXT_PUBLIC_PFM_API_BASE_URL while keeping the
+  // existing NEXT_PUBLIC_PFM_API_URL deployment name.
   return (
     process.env.NEXT_PUBLIC_PFM_API_URL ||
+    process.env.NEXT_PUBLIC_PFM_API_BASE_URL ||
     process.env.NEXT_PUBLIC_PFM_LLM_URL ||
     ''
   ).replace(/\/+$/, '');
@@ -402,7 +403,7 @@ export function getRequiredPfmApiBaseUrl(): string {
     error: {
       code: 'CONFIGURATION_ERROR',
       message:
-        'PFM API base URL is not configured. Set NEXT_PUBLIC_PFM_API_URL for this deployment.',
+        'PFM API base URL is not configured. Set NEXT_PUBLIC_PFM_API_URL or NEXT_PUBLIC_PFM_API_BASE_URL for this deployment.',
     },
   });
 }

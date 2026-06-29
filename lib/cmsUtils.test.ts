@@ -1,9 +1,15 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { resolveCmsAssetUrl, resolveCmsHtmlAssetUrls } from './cmsUtils';
+import {
+  getCmsMediaUrl,
+  resolveCmsAssetContentUrl,
+  resolveCmsAssetUrl,
+  resolveCmsHtmlAssetUrls,
+} from './cmsUtils';
 
 describe('cmsUtils asset URL resolution', () => {
   const originalApiUrl = process.env.NEXT_PUBLIC_PFM_API_URL;
+  const originalApiBaseUrl = process.env.NEXT_PUBLIC_PFM_API_BASE_URL;
   const originalLegacyApiUrl = process.env.NEXT_PUBLIC_PFM_LLM_URL;
 
   afterEach(() => {
@@ -11,6 +17,11 @@ describe('cmsUtils asset URL resolution', () => {
       delete process.env.NEXT_PUBLIC_PFM_API_URL;
     } else {
       process.env.NEXT_PUBLIC_PFM_API_URL = originalApiUrl;
+    }
+    if (originalApiBaseUrl === undefined) {
+      delete process.env.NEXT_PUBLIC_PFM_API_BASE_URL;
+    } else {
+      process.env.NEXT_PUBLIC_PFM_API_BASE_URL = originalApiBaseUrl;
     }
     if (originalLegacyApiUrl === undefined) {
       delete process.env.NEXT_PUBLIC_PFM_LLM_URL;
@@ -33,5 +44,36 @@ describe('cmsUtils asset URL resolution', () => {
 
     expect(resolveCmsAssetUrl('https://cdn.example.com/image.png')).toBe('https://cdn.example.com/image.png');
     expect(resolveCmsAssetUrl('/images/local.png')).toBe('/images/local.png');
+  });
+
+  it('resolves CMS asset ids to public asset content URLs', () => {
+    process.env.NEXT_PUBLIC_PFM_API_URL = 'http://localhost:8000';
+    process.env.NEXT_PUBLIC_PFM_API_BASE_URL = '';
+
+    expect(resolveCmsAssetContentUrl(12)).toBe('http://localhost:8000/api/v1/cms/assets/12/content');
+    expect(resolveCmsAssetContentUrl('13')).toBe('http://localhost:8000/api/v1/cms/assets/13/content');
+    expect(resolveCmsAssetContentUrl('not-an-id')).toBe('');
+  });
+
+  it('uses the migration guide API base URL env name for CMS asset ids', () => {
+    process.env.NEXT_PUBLIC_PFM_API_URL = '';
+    process.env.NEXT_PUBLIC_PFM_API_BASE_URL = 'http://localhost:1557/';
+    process.env.NEXT_PUBLIC_PFM_LLM_URL = '';
+
+    expect(resolveCmsAssetContentUrl(14)).toBe('http://localhost:1557/api/v1/cms/assets/14/content');
+  });
+
+  it('prefers CMS asset ids over legacy URL fields for media records', () => {
+    process.env.NEXT_PUBLIC_PFM_API_URL = 'http://localhost:8000';
+    process.env.NEXT_PUBLIC_PFM_API_BASE_URL = '';
+
+    expect(getCmsMediaUrl({
+      thumbnail_url: 'https://legacy.example.com/image.jpg',
+      thumbnail_asset_id: 7,
+    }, 'thumbnail_url', 'thumbnail_asset_id')).toBe('http://localhost:8000/api/v1/cms/assets/7/content');
+
+    expect(getCmsMediaUrl({
+      thumbnail_url: '/media/gallery/image.jpg',
+    }, 'thumbnail_url', 'thumbnail_asset_id')).toBe('http://localhost:8000/media/gallery/image.jpg');
   });
 });

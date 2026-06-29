@@ -74,6 +74,8 @@ import {
   parseOptionalNumber,
   saveBlobDownload,
 } from '@/components/pages/admin/adminFormatters';
+import { AdminPage } from '@/components/pages/admin/AdminPage';
+import { AdminPage2 } from '@/components/pages/admin/AdminPage2';
 import {
   AdminAccountRequest,
   AdminUser,
@@ -783,6 +785,7 @@ export function AdminPage3() {
   const visualizationDetail = selectedVisualizationQuery.data;
   const visualizationIsActive =
     visualizationDetail?.status === 'created' || visualizationDetail?.status === 'active';
+  const isCmsTab = activeTab === 'cms-posts' || activeTab === 'cms-content';
   const handleRefreshResults = useCallback(() => {
     void resultsQuery.refetch();
     if (selectedResultId) {
@@ -898,36 +901,38 @@ export function AdminPage3() {
             {meQuery.data.name} ({meQuery.data.loginId}) - {meQuery.data.organization || 'No organization'}
           </p>
         </div>
-        <Button
-          variant="outline"
-          onClick={() => {
-            if (activeTab === 'overview') {
-              healthQuery.refetch();
-              readyQuery.refetch();
-            }
-            if (activeTab === 'account-requests') {
-              accountRequestsQuery.refetch();
-            }
-            if (activeTab === 'users') {
-              usersQuery.refetch();
-            }
-            if (activeTab === 'simulations') {
-              simulationsQuery.refetch();
-              if (selectedSimulationId) selectedSimulationQuery.refetch();
-              if (selectedSimulationId) jobsQuery.refetch();
-              if (selectedJobId) {
-                selectedJobQuery.refetch();
-                jobEventsQuery.refetch();
+        {!isCmsTab && (
+          <Button
+            variant="outline"
+            onClick={() => {
+              if (activeTab === 'overview') {
+                healthQuery.refetch();
+                readyQuery.refetch();
               }
-              if (selectedSimulationId) resultsQuery.refetch();
-              if (selectedResultId) selectedResultQuery.refetch();
-              if (selectedVisualizationId) selectedVisualizationQuery.refetch();
-            }
-          }}
-        >
-          <RefreshCw className="mr-2 h-4 w-4" />
-          Refresh
-        </Button>
+              if (activeTab === 'account-requests') {
+                accountRequestsQuery.refetch();
+              }
+              if (activeTab === 'users') {
+                usersQuery.refetch();
+              }
+              if (activeTab === 'simulations') {
+                simulationsQuery.refetch();
+                if (selectedSimulationId) selectedSimulationQuery.refetch();
+                if (selectedSimulationId) jobsQuery.refetch();
+                if (selectedJobId) {
+                  selectedJobQuery.refetch();
+                  jobEventsQuery.refetch();
+                }
+                if (selectedSimulationId) resultsQuery.refetch();
+                if (selectedResultId) selectedResultQuery.refetch();
+                if (selectedVisualizationId) selectedVisualizationQuery.refetch();
+              }
+            }}
+          >
+            <RefreshCw className="mr-2 h-4 w-4" />
+            Refresh
+          </Button>
+        )}
       </div>
 
       <Tabs
@@ -935,11 +940,13 @@ export function AdminPage3() {
         onValueChange={(value) => replaceQuery({ tab: value, page: 1 })}
         className="space-y-4"
       >
-        <TabsList className="grid w-full max-w-2xl grid-cols-4">
+        <TabsList className="grid w-full grid-cols-2 sm:grid-cols-3 lg:max-w-4xl lg:grid-cols-6">
           <TabsTrigger value="overview">System</TabsTrigger>
           <TabsTrigger value="account-requests">Requests</TabsTrigger>
           <TabsTrigger value="users">Users</TabsTrigger>
           <TabsTrigger value="simulations">Simulations</TabsTrigger>
+          <TabsTrigger value="cms-posts">CMS Posts</TabsTrigger>
+          <TabsTrigger value="cms-content">CMS Content</TabsTrigger>
         </TabsList>
 
         <TabsContent value="overview" className="space-y-4">
@@ -1188,6 +1195,20 @@ export function AdminPage3() {
               />
             </AdminSimulationDetailPanel>
           </div>
+        </TabsContent>
+
+        <TabsContent value="cms-posts" className="space-y-4">
+          <AdminPage
+            embedded
+            onOpenContentManagement={() => replaceQuery({ tab: 'cms-content', page: 1 })}
+          />
+        </TabsContent>
+
+        <TabsContent value="cms-content" className="space-y-4">
+          <AdminPage2
+            embedded
+            onOpenPostManagement={() => replaceQuery({ tab: 'cms-posts', page: 1 })}
+          />
         </TabsContent>
       </Tabs>
 

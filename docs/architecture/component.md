@@ -1,5 +1,18 @@
 # 컴포넌트 및 모듈 문서 - pfm-FE
 
+## 2026-06-29 CMS Asset Rendering
+- `lib/cmsUtils.ts`는 CMS media asset id를 `/api/v1/cms/assets/{assetId}/content` URL로 변환하는 렌더링 helper를 제공한다.
+- Gallery list와 home latest news gallery thumbnail은 `thumbnail_asset_id`를 우선 사용하고, 값이 없을 때만 legacy `thumbnail_url`을 fallback으로 사용한다.
+- Gallery create/edit form은 대표 이미지 URL을 직접 받지 않고 CMS asset ID를 받아 `thumbnail_asset_id` payload로 저장한다.
+- `CmsImage`는 이미 계산된 URL 문자열을 표시하는 presentation wrapper이며, resource별 field 선택이나 backend contract 판단을 직접 소유하지 않는다.
+
+## 2026-06-29 Admin Console Consolidation
+- `AdminPage3`는 관리자 콘솔의 단일 page shell이다. URL tab state, 관리자 권한 guard, System/Requests/Users/Simulations 탭 orchestration을 소유한다.
+- CMS 게시물 등록은 `AdminPage`를 `cms-posts` 탭에 embedded로 렌더링한다. 이 컴포넌트는 `createCmsRecord` helper 호출과 form state만 담당하며, 통합 shell 안에서는 로그아웃이나 App Router 이동을 직접 수행하지 않는다.
+- CMS 콘텐츠 관리는 `AdminPage2`를 `cms-content` 탭에 embedded로 렌더링한다. 이 컴포넌트는 `collectAllCmsRecords`, `listCmsPages`, `deleteCmsRecord` helper와 CMS edit form 전환만 담당한다.
+- `/cmsl2004`와 `/cmsl20042`는 각각 `/cmsl20043?tab=cms-posts`, `/cmsl20043?tab=cms-content`로 리다이렉트한다. 이전 독립 admin login flow는 유지하지 않는다.
+- 인증 화면 component는 `LoginPage` 하나만 둔다. 기존 legacy admin login, forgot password page, reset password page component는 제거하고, 비밀번호 재설정은 `LoginPage` 내부 dialog가 담당한다.
+
 ## 2026-06-22 Login Email Verification
 - `LoginPage`는 로그인 성공 응답의 `user.emailVerified`만 확인해 이메일 인증 모달을 표시하고, 이메일/code 입력과 pending/error/success UI 상태만 소유한다.
 - 이메일 인증 코드 발송과 확인은 `lib/auth.ts`의 `requestEmailVerification`/`confirmEmailVerification` helper를 통해서만 수행한다. `LoginPage`는 endpoint 문자열이나 auth header를 직접 만들지 않는다.

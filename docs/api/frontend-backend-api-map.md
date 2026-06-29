@@ -1,5 +1,15 @@
 # Frontend Backend API Map
 
+## 2026-06-29 Admin Console Consolidation
+
+관리자 콘솔의 단일 진입점은 `/cmsl20043`이며 `AdminPage3`가 tab shell과 admin guard를 소유한다. 기존 `/cmsl2004`와 `/cmsl20042`는 backend 호출을 직접 시작하지 않고 각각 CMS 게시물 탭과 CMS 콘텐츠 탭으로 리다이렉트한다.
+
+- Admin guard: `AdminPage3`가 `getCurrentAccount()`로 `GET /api/v1/auth/me`를 호출하고 `role === "admin"` 및 `status === "active"`를 확인한다.
+- Admin operations: System, Requests, Users, Simulations 탭은 기존 `lib/api/admin.ts` helper family를 그대로 사용한다.
+- CMS Posts tab: embedded `AdminPage`가 `createCmsRecord`로 `POST /api/v1/admin/cms/{resourceName}` family만 호출한다.
+- CMS Content tab: embedded `AdminPage2`와 `components/pages/cms/*` form이 `lib/api/cms.ts` helper로 public/admin CMS endpoint family를 호출한다.
+- Auth page: `/pfm_chat/login`의 `LoginPage`만 로그인, 이메일 인증, 비밀번호 재설정 UI를 소유한다. `/forgot-password`와 `/reset-password`는 이 login page로 리다이렉트하며 별도 auth page component를 유지하지 않는다.
+
 ## 2026-06-29 CMS Backend API Migration
 
 CMS public/admin 화면은 API 서버의 MySQL 기반 CMS contract만 사용한다. API 서버 CMS contract는 `lib/api/cms.ts`가 담당하며, 화면 컴포넌트는 `pageKey`, `resourceName`, `contentId`, form data만 넘긴다.
@@ -9,14 +19,18 @@ CMS public/admin 화면은 API 서버의 MySQL 기반 CMS contract만 사용한�
 - Admin page 수정: `updateCmsPageContent(pageKey, content)`가 `{ content }` body로 `PATCH /api/v1/admin/cms/pages/{pageKey}`를 호출한다.
 - Admin resource 생성/수정/삭제: `createCmsRecord`, `updateCmsRecord`, `deleteCmsRecord`가 `{ data }` body와 encoded path segment를 책임진다.
 - CMS admin 진입과 관리자 버튼 표시는 `useCmsAdminUser`의 `GET /api/v1/auth/me` 결과 `role === "admin"`으로 판단한다.
-- 별도 storage SDK는 사용하지 않는다. 확인된 backend 파일 업로드 contract가 없으므로 이미지/첨부는 CMS API가 저장하는 URL 문자열(`image_url`, `thumbnail_url`, `attachments[].url`, editor image `src`)만 입력/전송한다.
-- CMS adapter는 `data`와 `content` 내부 URL 문자열을 제거하거나 변환해 저장하지 않는다. 렌더링 경계의 `resolveCmsAssetUrl`/`resolveCmsHtmlAssetUrls`는 backend가 MySQL CMS 데이터로 내려준 URL을 사용하되, `/api`, `/uploads`, `/media`, `/files` 같은 backend-relative asset path만 `NEXT_PUBLIC_PFM_API_URL` origin으로 보정한다.
+- 별도 Supabase SDK는 사용하지 않는다. backend가 MySQL `cms_assets`로 이전한 파일은 `thumbnail_asset_id`, `image_asset_id`, `attachment_asset_ids` 같은 asset id 필드로 내려오며, public binary는 `GET /api/v1/cms/assets/{assetId}/content`로 읽는다.
+- CMS adapter는 `data`와 `content` 내부 값을 제거하지 않는다. 렌더링 경계의 `resolveCmsAssetContentUrl`/`getCmsMediaUrl`은 asset id를 `/api/v1/cms/assets/{assetId}/content` URL로 변환하고, legacy URL 문자열이 남아 있으면 `resolveCmsAssetUrl`/`resolveCmsHtmlAssetUrls`가 backend-relative asset path를 `NEXT_PUBLIC_PFM_API_URL` 또는 `NEXT_PUBLIC_PFM_API_BASE_URL` origin으로 보정한다.
+- Gallery list와 home latest news gallery thumbnail은 `thumbnail_asset_id`를 우선 사용하고, 값이 없을 때만 `thumbnail_url` legacy field를 fallback으로 사용한다.
+- Gallery create/edit UI는 대표 이미지 입력으로 URL이 아니라 CMS asset ID를 받으며, 저장 payload는 `thumbnail_asset_id`를 보낸다. Editor 본문 이미지 삽입도 asset ID를 `/api/v1/cms/assets/{assetId}/content` URL로 변환해 사용한다.
+- API 서버 origin 환경 변수는 기존 `NEXT_PUBLIC_PFM_API_URL`과 migration guide의 `NEXT_PUBLIC_PFM_API_BASE_URL`을 모두 지원한다. 둘 중 하나가 없으면 asset content URL이 frontend origin(`/api/v1/...`)으로 떨어져 이미지가 404가 될 수 있다.
 
 관련 helper:
 
 | Frontend helper | Backend endpoint family | Query/body policy | Test |
 | --- | --- | --- | --- |
 | `lib/api/cms.ts` | `/api/v1/cms/pages`, `/api/v1/cms/{resourceName}`, `/api/v1/admin/cms/pages`, `/api/v1/admin/cms/{resourceName}` | list query는 확인된 `page`, `size`, `active`만 사용한다. Admin page body는 `{ content }`, admin resource body는 `{ data }`만 전송한다. | `lib/api/cms.test.ts` |
+| `lib/cmsUtils.ts` | `/api/v1/cms/assets/{assetId}/content` | 렌더링 경계에서 CMS asset id를 public binary content URL로 변환한다. Legacy URL 문자열은 fallback으로만 사용한다. | `lib/cmsUtils.test.ts` |
 | `hooks/useCmsAdminUser.ts` | `/api/v1/auth/me` | 저장된 access token이 있을 때만 현재 사용자를 조회하고 `role === "admin"`만 CMS admin으로 노출한다. | TypeScript check |
 
 ## 2026-06-22 Login Email Verification

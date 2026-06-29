@@ -10,7 +10,12 @@ import { ResearchHighlightsSlider } from '@/components/public-site/ResearchHighl
 import { getCmsPageContent, listCmsRecords } from '@/lib/api/cms';
 import { motion, AnimatePresence } from 'framer-motion';
 import { CmsImage } from '@/components/cms/CmsImage';
-import { getLocalizedField, isCmsRecord, type LocalizedCmsRecord } from '@/lib/cmsUtils';
+import {
+  getCmsMediaUrl,
+  getLocalizedField,
+  isCmsRecord,
+  type LocalizedCmsRecord,
+} from '@/lib/cmsUtils';
 
 type ResearchHighlight = React.ComponentProps<typeof ResearchHighlightsSlider>['highlights'][number];
 
@@ -35,7 +40,9 @@ interface HomeAchievement {
   title: string;
   created_at: string;
   image_url?: string | null;
+  image_asset_id?: number | string | null;
   thumbnail_url?: string | null;
+  thumbnail_asset_id?: number | string | null;
   authors?: string | null;
   abstract?: string | null;
   description?: string | null;
@@ -46,6 +53,7 @@ interface HomeNewsItem extends LocalizedCmsRecord {
   created_at: string;
   title: string;
   thumbnail_url?: string | null;
+  thumbnail_asset_id?: number | string | null;
   content?: string | null;
   type: 'notice' | 'gallery';
 }
@@ -82,9 +90,24 @@ function readHomeNewsItem(item: unknown, type: HomeNewsItem['type']): HomeNewsIt
     created_at: createdAt,
     title,
     thumbnail_url: typeof item.thumbnail_url === 'string' ? item.thumbnail_url : null,
+    thumbnail_asset_id: typeof item.thumbnail_asset_id === 'number' || typeof item.thumbnail_asset_id === 'string'
+      ? item.thumbnail_asset_id
+      : null,
     content: typeof item.content === 'string' ? item.content : null,
     type,
   };
+}
+
+function getHomeAchievementImageUrl(item: HomeAchievement): string {
+  return (
+    getCmsMediaUrl(item, 'image_url', 'image_asset_id') ||
+    getCmsMediaUrl(item, 'thumbnail_url', 'thumbnail_asset_id') ||
+    '/images/logo.png'
+  );
+}
+
+function getHomeNewsThumbnailUrl(item: HomeNewsItem): string {
+  return getCmsMediaUrl(item, 'thumbnail_url', 'thumbnail_asset_id') || '/images/logo.png';
 }
 
 export function HomePage() {
@@ -357,7 +380,7 @@ export function HomePage() {
                     onClick={() => handlePageChange('/publications')}
                   >
                     <div className="relative overflow-hidden rounded-xl mb-5 aspect-[4/3] border border-border/50 shadow-sm bg-muted/20">
-                      <CmsImage src={item.image_url || item.thumbnail_url || '/images/logo.png'} alt={item.title} fill className="object-cover transition-transform duration-700 group-hover:scale-105" />
+                      <CmsImage src={getHomeAchievementImageUrl(item)} alt={item.title} fill className="object-cover transition-transform duration-700 group-hover:scale-105" />
                     </div>
                     <div className="flex flex-col flex-1">
                       <p className="text-xs font-bold text-primary tracking-wide mb-2 uppercase">{item.authors ? 'PUBLICATION' : 'PROJECT'} · {new Date(item.created_at).toLocaleDateString()}</p>
@@ -390,7 +413,7 @@ export function HomePage() {
                     onClick={() => handlePageChange(latestNews[0].type === 'notice' ? `/board/news/${latestNews[0].id}` : `/board/gallery/${latestNews[0].id}`)}
                   >
                     <CmsImage
-                      src={latestNews[0].thumbnail_url || '/images/logo.png'}
+                      src={getHomeNewsThumbnailUrl(latestNews[0])}
                       alt={latestNews[0].title}
                       fill
                       className="object-cover transition-transform duration-700 group-hover:scale-105"
@@ -416,7 +439,7 @@ export function HomePage() {
                         onClick={() => handlePageChange(item.type === 'notice' ? `/board/news/${item.id}` : `/board/gallery/${item.id}`)}
                       >
                         <div className="relative w-32 h-24 flex-shrink-0 overflow-hidden rounded-lg shadow-sm border border-border/10 order-first">
-                          <CmsImage src={item.thumbnail_url || '/images/logo.png'} alt={item.title} fill className="object-cover transition-transform duration-500 group-hover:scale-105" />
+                          <CmsImage src={getHomeNewsThumbnailUrl(item)} alt={item.title} fill className="object-cover transition-transform duration-500 group-hover:scale-105" />
                         </div>
                         <div className="flex flex-col justify-center">
                           <p className="text-xs font-medium text-primary mb-1 uppercase tracking-wider">{item.type === 'notice' ? 'NOTICE' : 'GALLERY'} · {new Date(item.created_at).toLocaleDateString()}</p>

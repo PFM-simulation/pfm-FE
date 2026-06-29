@@ -46,6 +46,40 @@ function isBackendAssetPath(path: string): boolean {
   return BACKEND_ASSET_PATH_PREFIXES.some(prefix => path.startsWith(prefix));
 }
 
+export function parseCmsAssetId(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) {
+    return value;
+  }
+
+  if (typeof value !== 'string') return null;
+  const trimmedValue = value.trim();
+  if (!/^\d+$/.test(trimmedValue)) return null;
+
+  const parsedValue = Number(trimmedValue);
+  return Number.isSafeInteger(parsedValue) && parsedValue > 0 ? parsedValue : null;
+}
+
+export function resolveCmsAssetContentUrl(assetId: unknown): string {
+  const parsedAssetId = parseCmsAssetId(assetId);
+  if (!parsedAssetId) return '';
+
+  return resolveCmsAssetUrl(`/api/v1/cms/assets/${parsedAssetId}/content`);
+}
+
+export function getCmsMediaUrl(
+  data: object | null | undefined,
+  urlField: string,
+  assetIdField: string,
+): string {
+  if (!data) return '';
+  const record = data as Record<string, unknown>;
+
+  const assetUrl = resolveCmsAssetContentUrl(record[assetIdField]);
+  if (assetUrl) return assetUrl;
+
+  return resolveCmsAssetUrl(record[urlField]);
+}
+
 export function resolveCmsAssetUrl(value: unknown): string {
   if (typeof value !== 'string') return '';
   const trimmedValue = value.trim();

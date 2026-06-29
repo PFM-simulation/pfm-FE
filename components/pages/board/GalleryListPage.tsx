@@ -6,10 +6,12 @@ import { ScrollAnimation } from '@/components/public-site/ScrollAnimation';
 import { Pagination, PaginationContent, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious } from "@/components/ui/pagination";
 import { useLanguage } from '@/components/providers/LanguageProvider'; // 1. 경로 확인 (또는 '@/context/LanguageContext')
 import { CmsImage } from '@/components/cms/CmsImage';
+import { getCmsMediaUrl } from '@/lib/cmsUtils';
 
 interface Post {
   id: number;
-  thumbnail_url: string;
+  thumbnail_url?: string | null;
+  thumbnail_asset_id?: number | string | null;
   title: string;
   title_ko?: string;
   created_at: string;
@@ -99,7 +101,12 @@ export function GalleryListPage({
                 {posts.map((post) => (
                   <Card key={post.id} className="elegant-shadow smooth-transition hover:shadow-lg cursor-pointer overflow-hidden group" onClick={() => onPostClick(post.id)}>
                     <div className="aspect-video overflow-hidden border-b relative">
-                      <CmsImage src={post.thumbnail_url} alt={getTitle(post)} fill className="object-cover group-hover:scale-105 transition-transform duration-300" />
+                      <CmsImage
+                        src={getCmsMediaUrl(post, 'thumbnail_url', 'thumbnail_asset_id') || '/images/logo.png'}
+                        alt={getTitle(post)}
+                        fill
+                        className="object-cover group-hover:scale-105 transition-transform duration-300"
+                      />
                     </div>
                     <CardHeader className="p-4">
                       <CardTitle className="truncate text-base sm:text-lg">{getTitle(post)}</CardTitle>
