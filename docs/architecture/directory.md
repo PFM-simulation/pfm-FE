@@ -3,9 +3,9 @@
 ## 2026-06-29 CMS API Migration Additions
 | Path | Type | Responsibility | Owner | Notes |
 | --- | --- | --- | --- | --- |
-| `lib/api/cms.ts` | file | CMS page/resource public/admin API helper와 wrapper DTO flattening | Client / API Adapter | CMS UI는 Supabase endpoint를 직접 호출하지 않고 이 helper로 `/api/v1/cms`와 `/api/v1/admin/cms`만 사용한다. media 필드는 확인된 업로드 contract 없이 URL 문자열만 전달한다. |
+| `lib/api/cms.ts` | file | CMS page/resource public/admin API helper와 wrapper DTO flattening | Client / API Adapter | CMS UI는 이 helper로 `/api/v1/cms`와 `/api/v1/admin/cms`만 사용한다. media 필드는 확인된 업로드 contract 없이 URL 문자열만 전달한다. |
 | `lib/api/cms.test.ts` | file | CMS API helper URL, query, `{ content }`, `{ data }` payload contract 회귀 테스트 | Test | resource wrapper flattening과 path segment encoding을 검증한다. |
-| `hooks/useCmsAdminUser.ts` | file | CMS admin 화면의 현재 admin 사용자 조회 hook | UI Auth Boundary | Supabase session 대신 `lib/auth.ts`의 token과 `/auth/me` 응답 `role === "admin"`을 사용한다. |
+| `hooks/useCmsAdminUser.ts` | file | CMS admin 화면의 현재 admin 사용자 조회 hook | UI Auth Boundary | `lib/auth.ts`의 token과 `/auth/me` 응답 `role === "admin"`을 사용한다. |
 | `components/pages/public` | directory | CMS public page/resource rendering containers | Presentation / Page Boundary | `getCmsPageContent`, `listCmsRecords`, `collectAllCmsRecords`를 사용하고 endpoint 문자열을 만들지 않는다. |
 | `components/pages/board` | directory | CMS notice/gallery board pages and edit pages | Presentation / Page Boundary | board 조회/수정/삭제는 CMS helper를 사용하고, 첨부/이미지는 URL 문자열로만 저장한다. |
 | `components/pages/cms` | directory | CMS page/resource edit forms | Presentation / Page Boundary | form state를 CMS helper에 넘기며 admin resource 저장 payload shape은 helper가 담당한다. |
