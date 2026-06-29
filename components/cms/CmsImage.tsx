@@ -1,4 +1,5 @@
 import Image from 'next/image';
+import { resolveCmsAssetUrl } from '@/lib/cmsUtils';
 
 interface CmsImageProps {
   src: string;
@@ -19,10 +20,13 @@ export function CmsImage({
   width = 800,
   height = 600,
 }: CmsImageProps) {
+  const resolvedSrc = resolveCmsAssetUrl(src);
+  if (!resolvedSrc) return null;
+
   if (fill) {
     return (
       <Image
-        src={src}
+        src={resolvedSrc}
         alt={alt}
         fill
         sizes={sizes}
@@ -34,7 +38,7 @@ export function CmsImage({
 
   return (
     <Image
-      src={src}
+      src={resolvedSrc}
       alt={alt}
       width={width}
       height={height}

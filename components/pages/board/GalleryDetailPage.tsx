@@ -3,11 +3,12 @@
 import React, { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Session } from '@supabase/supabase-js';
 import { useRouter } from 'next/navigation';
-import { supabase } from '@/lib/supabaseClient';
+import { deleteCmsRecord, getCmsRecordData } from '@/lib/api/cms';
+import { useCmsAdminUser } from '@/hooks/useCmsAdminUser';
 import { ArrowLeft } from 'lucide-react';
 import { useLanguage } from '@/components/providers/LanguageProvider';
+import { resolveCmsHtmlAssetUrls } from '@/lib/cmsUtils';
 
 interface GalleryPostDetail {
   id: number;
@@ -19,27 +20,16 @@ interface GalleryPostDetail {
 }
 
 interface GalleryDetailPageProps {
-  session: Session | null;
   id: string;
 }
 
-export function GalleryDetailPage({ session, id }: GalleryDetailPageProps) {
+export function GalleryDetailPage({ id }: GalleryDetailPageProps) {
   const router = useRouter();
   const { language } = useLanguage();
+  const { adminUser } = useCmsAdminUser();
 
-  const [currentUser, setCurrentUser] = useState<Session | null>(session);
   const [post, setPost] = useState<GalleryPostDetail | null>(null);
   const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    if (!session) {
-      supabase.auth.getSession().then(({ data: { session: currentSession } }) => {
-        setCurrentUser(currentSession);
-      });
-    } else {
-      setCurrentUser(session);
-    }
-  }, [session]);
 
   // 3. 헬퍼 함수
   const getContent = (data: GalleryPostDetail | null, field: 'title' | 'content') => {
@@ -58,7 +48,7 @@ export function GalleryDetailPage({ session, id }: GalleryDetailPageProps) {
     const fetchPost = async () => {
       if (!id) return;
       setLoading(true);
-      const { data } = await supabase.from('gallery').select('*').eq('id', id).single();
+      const data = await getCmsRecordData<GalleryPostDetail>('gallery', id);
       setPost(data);
       setLoading(false);
     };
@@ -67,7 +57,7 @@ export function GalleryDetailPage({ session, id }: GalleryDetailPageProps) {
 
   const handleDelete = async (postId: number) => {
     if (window.confirm('정말로 이 게시물을 삭제하시겠습니까?')) {
-      await supabase.from('gallery').delete().eq('id', postId);
+      await deleteCmsRecord('gallery', postId);
       router.push('/board/gallery');
     }
   };
@@ -88,7 +78,7 @@ export function GalleryDetailPage({ session, id }: GalleryDetailPageProps) {
                 <span>등록일: {new Date(post.created_at).toLocaleDateString()}</span>
               </div>
             </div>
-            {currentUser && (
+            {adminUser && (
               <div className="flex-shrink-0 w-full sm:w-auto flex items-center gap-2">
                 <Button variant="outline" onClick={() => router.push(`/board/gallery/${post.id}/edit`)} className="flex-1 sm:flex-none">수정</Button>
                 <Button variant="destructive" onClick={() => handleDelete(post.id)} className="flex-1 sm:flex-none">삭제</Button>
@@ -99,7 +89,7 @@ export function GalleryDetailPage({ session, id }: GalleryDetailPageProps) {
         <CardContent className="py-8">
           <div className="prose dark:prose-invert w-full max-w-full">
             {/* 4. 적용 */}
-            <div dangerouslySetInnerHTML={{ __html: getContent(post, 'content') || '' }} />
+            <div dangerouslySetInnerHTML={{ __html: resolveCmsHtmlAssetUrls(getContent(post, 'content') || '') }} />
           </div>
         </CardContent>
       </Card>

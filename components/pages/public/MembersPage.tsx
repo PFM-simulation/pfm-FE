@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { ScrollAnimation } from '@/components/public-site/ScrollAnimation';
 import { MemberDetailModal } from '@/components/public-site/MemberDetailModal';
 import { Mail, GraduationCap, Calendar } from 'lucide-react';
-import { supabase } from '@/lib/supabaseClient';
+import { collectAllCmsRecords } from '@/lib/api/cms';
 import { useLanguage } from '@/components/providers/LanguageProvider'; // 1. import 추가
 import { CmsImage } from '@/components/cms/CmsImage';
 
@@ -20,6 +20,7 @@ interface Member {
   image_url: string;
   education: string[];
   awards: string[];
+  display_order?: number;
 }
 
 export function MembersPage() {
@@ -45,13 +46,12 @@ export function MembersPage() {
   useEffect(() => {
     const fetchMembers = async () => {
       setLoading(true);
-      const { data, error } = await supabase
-        .from('members')
-        .select('*')
-        .order('display_order', { ascending: true });
-      
-      if (error) console.error("Error fetching members:", error);
-      else setMembers(data || []);
+      try {
+        const data = await collectAllCmsRecords<Member>('members');
+        setMembers(data.sort((a, b) => (a.display_order ?? 99) - (b.display_order ?? 99)));
+      } catch (error) {
+        console.error("Error fetching members:", error);
+      }
       setLoading(false);
     };
     fetchMembers();

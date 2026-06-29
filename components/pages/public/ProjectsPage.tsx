@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Session } from '@supabase/supabase-js';
-import { supabase } from '@/lib/supabaseClient';
+import { collectAllCmsRecords, deleteCmsRecord } from '@/lib/api/cms';
+import { useCmsAdminUser } from '@/hooks/useCmsAdminUser';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -10,6 +10,7 @@ import { CmsImage } from '@/components/cms/CmsImage';
 
 interface Project {
   id: number;
+  created_at: string;
   title: string;
   thumbnail_url: string | null;
   description: string | null;
@@ -26,19 +27,13 @@ type ViewMode = { mode: 'list' } | { mode: 'edit', id: number };
 export function ProjectsPage() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
-  const [session, setSession] = useState<Session | null>(null);
+  const { adminUser } = useCmsAdminUser();
   const [view, setView] = useState<ViewMode>({ mode: 'list' });
-
-  useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => setSession(session));
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => setSession(session));
-    return () => subscription.unsubscribe();
-  }, []);
 
   const fetchProjects = async () => {
     setLoading(true);
-    const { data } = await supabase.from('projects').select('*').order('created_at', { ascending: false });
-    setProjects(data || []);
+    const data = await collectAllCmsRecords<Project>('projects');
+    setProjects(data.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()));
     setLoading(false);
   };
 
@@ -48,7 +43,7 @@ export function ProjectsPage() {
 
   const handleDelete = async (id: number) => {
     if (window.confirm('정말로 이 프로젝트를 삭제하시겠습니까?')) {
-      await supabase.from('projects').delete().eq('id', id);
+      await deleteCmsRecord('projects', id);
       fetchProjects();
     }
   };
@@ -166,7 +161,7 @@ export function ProjectsPage() {
                 </div>
               </div>
             </CardContent>
-            {session && (
+            {adminUser && (
               <div className="absolute top-4 right-4 space-x-2">
                 <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => setView({ mode: 'edit', id: project.id })}><Edit className="h-4 w-4" /></Button>
                 <Button variant="destructive" size="icon" className="h-8 w-8" onClick={() => handleDelete(project.id)}><Trash2 className="h-4 w-4" /></Button>

@@ -4,7 +4,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { ScrollAnimation } from '@/components/public-site/ScrollAnimation';
-import { Session } from '@supabase/supabase-js';
 import { Star, Edit, Trash2 } from 'lucide-react';
 import { 
   Pagination,
@@ -30,7 +29,7 @@ interface NewsPageProps {
   notices: NoticeSummary[];
   loading: boolean;
   error: string | null;
-  session: Session | null;
+  isAdmin: boolean;
   currentPage: number;
   totalPosts: number;
   totalPinned: number;
@@ -46,7 +45,7 @@ interface NewsPageProps {
 }
 
 export function NewsPage({ 
-  notices, loading, error, session, currentPage, totalPosts, totalPinned, 
+  notices, loading, error, isAdmin, currentPage, totalPosts, totalPinned,
   postsPerPage, searchTerm, setSearchTerm, handleSearch, onPageChange, 
   onPostClick, onEdit, onDelete, onTogglePin 
 }: NewsPageProps) {
@@ -124,7 +123,7 @@ export function NewsPage({
                           </div>
                           <div className="p-3 w-[15%] text-center">{notice.author}</div>
                           <div className="p-3 w-[15%] text-center">{new Date(notice.created_at).toLocaleDateString()}</div>
-                          {session && (
+                          {isAdmin && (
                             <div className="p-3 w-[15%] text-center space-x-1">
                               <Button variant="ghost" size="icon" className="h-8 w-8" onClick={(e) => { e.stopPropagation(); onTogglePin(notice.id, notice.is_pinned); }}><Star className={`h-4 w-4 ${notice.is_pinned ? 'text-yellow-500 fill-yellow-400' : 'text-muted-foreground'}`} /></Button>
                               <Button variant="outline" size="sm" onClick={(e) => { e.stopPropagation(); onEdit(notice.id); }}>Edit</Button>
@@ -139,7 +138,7 @@ export function NewsPage({
                             <div>
                               {notice.is_pinned && <Badge variant="secondary">Notice</Badge>}
                             </div>
-                            {session && (
+                            {isAdmin && (
                               <div className="flex items-center gap-1 -mr-2 -mt-1">
                                 <Button variant="ghost" size="icon" className="h-7 w-7" onClick={(e) => { e.stopPropagation(); onTogglePin(notice.id, notice.is_pinned); }}><Star className={`h-4 w-4 ${notice.is_pinned ? 'text-yellow-500 fill-yellow-400' : 'text-muted-foreground'}`} /></Button>
                                 <Button variant="ghost" size="icon" className="h-7 w-7" onClick={(e) => { e.stopPropagation(); onEdit(notice.id); }}><Edit className="h-4 w-4" /></Button>

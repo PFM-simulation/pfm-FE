@@ -1,9 +1,9 @@
 import React from 'react';
-import Image from 'next/image';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Mail, GraduationCap, Building, Award } from 'lucide-react';
 import { Member } from '@/types';
+import { CmsImage } from '@/components/cms/CmsImage';
 
 interface MemberDetailModalProps {
   member: Member | null;
@@ -22,7 +22,7 @@ export function MemberDetailModal({ member, onClose }: MemberDetailModalProps) {
       >
         <Card className="w-full elegant-shadow animate-in zoom-in-95">
           <CardHeader className="flex flex-col items-center space-y-4 p-4 text-center sm:flex-row sm:space-y-0 sm:space-x-8 sm:p-8 sm:text-left">
-            <Image
+            <CmsImage
               src={member.image_url}
               alt={member.name}
               width={160}

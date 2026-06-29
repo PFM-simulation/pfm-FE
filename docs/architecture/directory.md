@@ -1,5 +1,15 @@
 # 디렉토리 문서 - pfm-FE
 
+## 2026-06-29 CMS API Migration Additions
+| Path | Type | Responsibility | Owner | Notes |
+| --- | --- | --- | --- | --- |
+| `lib/api/cms.ts` | file | CMS page/resource public/admin API helper와 wrapper DTO flattening | Client / API Adapter | CMS UI는 Supabase endpoint를 직접 호출하지 않고 이 helper로 `/api/v1/cms`와 `/api/v1/admin/cms`만 사용한다. media 필드는 확인된 업로드 contract 없이 URL 문자열만 전달한다. |
+| `lib/api/cms.test.ts` | file | CMS API helper URL, query, `{ content }`, `{ data }` payload contract 회귀 테스트 | Test | resource wrapper flattening과 path segment encoding을 검증한다. |
+| `hooks/useCmsAdminUser.ts` | file | CMS admin 화면의 현재 admin 사용자 조회 hook | UI Auth Boundary | Supabase session 대신 `lib/auth.ts`의 token과 `/auth/me` 응답 `role === "admin"`을 사용한다. |
+| `components/pages/public` | directory | CMS public page/resource rendering containers | Presentation / Page Boundary | `getCmsPageContent`, `listCmsRecords`, `collectAllCmsRecords`를 사용하고 endpoint 문자열을 만들지 않는다. |
+| `components/pages/board` | directory | CMS notice/gallery board pages and edit pages | Presentation / Page Boundary | board 조회/수정/삭제는 CMS helper를 사용하고, 첨부/이미지는 URL 문자열로만 저장한다. |
+| `components/pages/cms` | directory | CMS page/resource edit forms | Presentation / Page Boundary | form state를 CMS helper에 넘기며 admin resource 저장 payload shape은 helper가 담당한다. |
+
 ## 2026-06-28 Components Structure Cleanup
 | Path | Type | Responsibility | Owner | Notes |
 | --- | --- | --- | --- | --- |
@@ -118,7 +128,7 @@
 | Path | Type | Responsibility | Owner | Notes |
 | --- | --- | --- | --- | --- |
 | `lib/env.ts` | file | Required public env validation helper | Client-safe config utility | Use only for public `NEXT_PUBLIC_*` values; server secrets stay out of client code. |
-| `lib/cmsUtils.ts` | file | CMS/public-page unknown error, record, localized field, and storage path helpers | UI integration utility | Keeps CMS payload narrowing and Supabase storage path extraction out of ad hoc component code. |
+| `lib/cmsUtils.ts` | file | CMS/public-page unknown error, record, localized field, and array helpers | UI integration utility | Keeps CMS payload narrowing and common CMS value handling out of ad hoc component code. |
 | `components/cms/CmsImage.tsx` | file | CMS/public image rendering wrapper around `next/image` | Presentation / UI utility | Uses `unoptimized` and does not change `next.config` remote image domain policy. |
 | `lib/legacySimulationParams.ts` | file | Legacy simulation parameter and request body boundary | UI adapter utility | Preserves existing legacy backend wire shape while avoiding `any` in `SimulationPage`. |
 | `docs/architecture/refactoring-gate-decisions-2026-06-13.md` | file | Project-level record of user approvals and skipped gates | Documentation | Records notice-only Track C approval, Contact/env approval, legacy keep, lint cleanup, and skipped image/error policy changes. |

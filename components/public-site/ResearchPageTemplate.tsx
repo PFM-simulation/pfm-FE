@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { ScrollAnimation } from './ScrollAnimation';
-import { supabase } from '@/lib/supabaseClient';
+import { collectAllCmsRecords, getCmsPageContent } from '@/lib/api/cms';
 import merge from 'lodash.merge';
 import { ImageCarousel } from './ImageCarousel';
 import { useLanguage } from '@/components/providers/LanguageProvider';
@@ -10,7 +10,12 @@ import { ExternalLink } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { CmsImage } from '@/components/cms/CmsImage';
-import { getLocalizedField, type LocalizedCmsRecord } from '@/lib/cmsUtils';
+import {
+    getLocalizedField,
+    resolveCmsAssetUrl,
+    resolveCmsHtmlAssetUrls,
+    type LocalizedCmsRecord,
+} from '@/lib/cmsUtils';
 
 // 🆕 변경된 데이터 구조 인터페이스
 export interface ResearchSection {
@@ -61,20 +66,22 @@ export function ResearchPageTemplate({ pageKey, defaultContent }: ResearchPageTe
     const renderText = (text: string, className: string = "") => {
         if (!text) return null;
         return text.split('\n').map((line, i) => (
-            <p key={i} className={`whitespace-pre-wrap mb-4 ${className}`} dangerouslySetInnerHTML={{ __html: line }} />
+            <p key={i} className={`whitespace-pre-wrap mb-4 ${className}`} dangerouslySetInnerHTML={{ __html: resolveCmsHtmlAssetUrls(line) }} />
         ));
     };
 
     useEffect(() => {
         const fetchData = async () => {
             setLoading(true);
-            const { data: pageData } = await supabase.from('pages').select('content').eq('page_key', pageKey).single();
-            const { data: pubData } = await supabase.from('publications').select('*').order('year', { ascending: false });
+            const [pageData, pubData] = await Promise.all([
+                getCmsPageContent<ResearchPageContent>(pageKey),
+                collectAllCmsRecords<Publication>('publications'),
+            ]);
 
             let currentContent: ResearchPageContent;
-            if (pageData?.content) {
+            if (pageData) {
                 // 기존 데이터와의 호환성을 위해 merge 사용 시 주의 필요하지만, 구조가 바뀌었으므로 초기화 로직 강화
-                currentContent = merge({}, defaultContent, pageData.content) as ResearchPageContent;
+                currentContent = merge({}, defaultContent, pageData) as ResearchPageContent;
                 
                 // 구형 데이터 호환성 체크 (혹시 research_sections가 없을 경우 빈 배열 할당)
                 if (!currentContent.research_sections) {
@@ -85,8 +92,12 @@ export function ResearchPageTemplate({ pageKey, defaultContent }: ResearchPageTe
             }
             setContent(currentContent);
 
-            if (pubData && currentContent.related_publication_ids?.length > 0) {
-                setPublications(pubData.filter(pub => currentContent.related_publication_ids.includes(pub.id)));
+            if (pubData.length > 0 && currentContent.related_publication_ids?.length > 0) {
+                setPublications(
+                    pubData
+                        .filter(pub => currentContent.related_publication_ids.includes(pub.id))
+                        .sort((a, b) => b.year - a.year),
+                );
             } else {
                 setPublications([]);
             }
@@ -97,6 +108,8 @@ export function ResearchPageTemplate({ pageKey, defaultContent }: ResearchPageTe
 
     if (loading) return <div className="min-h-screen flex items-center justify-center"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div></div>;
     if (!content) return <div className="text-center p-20">Failed to load content.</div>;
+    const representativeMediaUrl = resolveCmsAssetUrl(content.representative_media?.url || '');
+    const hasRepresentativeMedia = Boolean(representativeMediaUrl);
 
     return (
         <div className="w-full bg-background animate-in fade-in duration-500">
@@ -123,11 +136,11 @@ export function ResearchPageTemplate({ pageKey, defaultContent }: ResearchPageTe
                 <ScrollAnimation delay={100}>
                     <div className="w-full rounded-2xl overflow-hidden shadow-2xl border border-border/50 bg-card">
                         <div className="aspect-video relative flex items-center justify-center bg-muted/10">
-                            {content.representative_media?.url ? (
+                            {hasRepresentativeMedia ? (
                                 content.representative_media.type === 'video' ? (
-                                    <video src={content.representative_media.url} className="w-full h-full object-contain" autoPlay loop muted playsInline />
+                                    <video src={representativeMediaUrl} className="w-full h-full object-contain" autoPlay loop muted playsInline />
                                 ) : (
-                                    <CmsImage src={content.representative_media.url} alt={getContent(content.representative_media, 'alt')} fill className="object-contain" />
+                                    <CmsImage src={representativeMediaUrl} alt={getContent(content.representative_media, 'alt')} fill className="object-contain" />
                                 )
                             ) : (
                                 <span className="text-muted-foreground">No Representative Media</span>

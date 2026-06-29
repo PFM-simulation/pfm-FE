@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { supabase } from '@/lib/supabaseClient';
+import { collectAllCmsRecords } from '@/lib/api/cms';
 import { Building2, BookOpen, Calendar } from 'lucide-react';
 import {
   Card,
@@ -36,16 +36,8 @@ export function AlumniPage() {
     const fetchAlumni = async () => {
       setLoading(true);
       try {
-        const { data, error } = await supabase
-          .from('alumni')
-          .select('*')
-          .order('graduation_year', { ascending: false });
-        
-        if (error) {
-          setError(error.message);
-        } else {
-          setAlumni(data as Alumni[] || []);
-        }
+        const data = await collectAllCmsRecords<Alumni>('alumni');
+        setAlumni(data);
       } catch (err: unknown) {
         setError(getErrorMessage(err));
       } finally {

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { supabase } from '@/lib/supabaseClient';
+import { listCmsRecords } from '@/lib/api/cms';
 import { SinglePopupDialog } from './SinglePopupDialog'; 
 
 interface PopupData {
@@ -20,15 +20,8 @@ export function SitePopup() {
 
   useEffect(() => {
     const fetchAllActivePopups = async () => {
-      const { data } = await supabase
-        .from('popups')
-        .select('id, title, content, image_url, link_url, styles')
-        .eq('is_active', true)
-        .order('created_at', { ascending: false }); // 가장 최근 팝업이 0번째가 됨
-      
-      if (data) {
-        setActivePopups(data as PopupData[]);
-      }
+      const data = await listCmsRecords<PopupData>('popups', { active: true, page: 1, size: 20 });
+      setActivePopups(data.items);
     };
     fetchAllActivePopups();
   }, []); 

@@ -1,3 +1,5 @@
+import { getPfmApiBaseUrl } from './apiClient';
+
 export type LocalizedCmsRecord = Record<string, unknown>;
 
 export function getErrorMessage(error: unknown, fallback = '요청 처리 중 오류가 발생했습니다.'): string {
@@ -23,16 +25,68 @@ export function getLocalizedField(
   return typeof defaultValue === 'string' ? defaultValue : '';
 }
 
-export function getStoragePathFromPublicUrl(url: string, marker = 'public/'): string | null {
-  try {
-    const pathname = new URL(url).pathname;
-    const markerIndex = pathname.indexOf(marker);
-    if (markerIndex === -1) return null;
-    return decodeURIComponent(pathname.slice(markerIndex));
-  } catch {
-    const markerIndex = url.indexOf(marker);
-    return markerIndex === -1 ? null : decodeURIComponent(url.slice(markerIndex));
-  }
+const BACKEND_ASSET_PATH_PREFIXES = [
+  '/api/',
+  '/api/v1/',
+  '/uploads/',
+  '/upload/',
+  '/media/',
+  '/files/',
+  '/file/',
+  '/storage/',
+  '/cms/',
+  '/static/',
+];
+
+function isAbsoluteOrSpecialUrl(value: string): boolean {
+  return /^(?:[a-z][a-z\d+.-]*:|\/\/|#)/i.test(value);
+}
+
+function isBackendAssetPath(path: string): boolean {
+  return BACKEND_ASSET_PATH_PREFIXES.some(prefix => path.startsWith(prefix));
+}
+
+export function resolveCmsAssetUrl(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  const trimmedValue = value.trim();
+  if (!trimmedValue) return '';
+  if (isAbsoluteOrSpecialUrl(trimmedValue)) return trimmedValue;
+  if (!trimmedValue.startsWith('/') || !isBackendAssetPath(trimmedValue)) return trimmedValue;
+
+  const apiBaseUrl = getPfmApiBaseUrl();
+  return apiBaseUrl ? `${apiBaseUrl}${trimmedValue}` : trimmedValue;
+}
+
+function resolveSrcSetValue(srcSet: string): string {
+  return srcSet
+    .split(',')
+    .map((candidate) => {
+      const trimmedCandidate = candidate.trim();
+      if (!trimmedCandidate) return trimmedCandidate;
+      const [url, ...descriptorParts] = trimmedCandidate.split(/\s+/);
+      const resolvedUrl = resolveCmsAssetUrl(url);
+      return [resolvedUrl, ...descriptorParts].filter(Boolean).join(' ');
+    })
+    .join(', ');
+}
+
+export function resolveCmsHtmlAssetUrls(html: string): string {
+  if (!html) return html;
+
+  return html.replace(
+    /\b(src|href|poster|srcset)\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/gi,
+    (match, attributeName: string, _rawValue: string, doubleQuoted?: string, singleQuoted?: string, unquoted?: string) => {
+      const value = doubleQuoted ?? singleQuoted ?? unquoted ?? '';
+      const resolvedValue = attributeName.toLowerCase() === 'srcset'
+        ? resolveSrcSetValue(value)
+        : resolveCmsAssetUrl(value);
+
+      if (resolvedValue === value) return match;
+      if (doubleQuoted !== undefined) return `${attributeName}="${resolvedValue}"`;
+      if (singleQuoted !== undefined) return `${attributeName}='${resolvedValue}'`;
+      return `${attributeName}=${resolvedValue}`;
+    },
+  );
 }
 
 export function asStringArray(value: unknown): string[] {

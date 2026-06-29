@@ -10,6 +10,7 @@ import TextAlign from '@tiptap/extension-text-align';
 import Underline from '@tiptap/extension-underline';
 import { Button } from '@/components/ui/button';
 import { Bold, Italic, Underline as UnderlineIcon, Strikethrough, List, ListOrdered, Link as LinkIcon, Image as ImageIcon, AlignLeft, AlignCenter, AlignRight, Heading1, Heading2, Heading3 } from 'lucide-react';
+import { resolveCmsHtmlAssetUrls } from '@/lib/cmsUtils';
 
 interface MenuBarProps {
   editor: Editor | null;
@@ -171,6 +172,7 @@ interface TiptapEditorProps {
 }
 
 export function TiptapEditor({ value, onChange, onImageUpload }: TiptapEditorProps) {
+  const editorContent = resolveCmsHtmlAssetUrls(value);
   const editor = useEditor({
     extensions: [
       StarterKit,
@@ -179,10 +181,11 @@ export function TiptapEditor({ value, onChange, onImageUpload }: TiptapEditorPro
       Image.configure({ inline: true }),
       TextAlign.configure({ types: ['heading', 'paragraph'] }),
     ],
-    content: value,
+    content: editorContent,
     onUpdate: ({ editor }) => {
       onChange(editor.getHTML());
     },
+    immediatelyRender: false,
     editorProps: {
       attributes: {
         class: 'prose prose-sm dark:prose-invert max-w-none min-h-[200px] p-4 focus:outline-none',

@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { ScrollAnimation } from '@/components/public-site/ScrollAnimation';
 import { Mail, Phone, MapPin } from 'lucide-react';
-import { supabase } from '@/lib/supabaseClient';
+import { getCmsPageContent } from '@/lib/api/cms';
 import { Badge } from '@/components/ui/badge';
 import { CmsImage } from '@/components/cms/CmsImage';
 
@@ -46,8 +46,8 @@ export function ProfessorPage() {
   useEffect(() => {
     const fetchContent = async () => {
       setLoading(true);
-      const { data } = await supabase.from('pages').select('content').eq('page_key', 'professor').single();
-      if (data?.content) setContent(data.content);
+      const data = await getCmsPageContent<ProfessorContent>('professor');
+      if (data) setContent(data);
       setLoading(false);
     };
     fetchContent();

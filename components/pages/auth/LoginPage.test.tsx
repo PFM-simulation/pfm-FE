@@ -60,7 +60,7 @@ describe('PFM LoginPage', () => {
     global.fetch = vi.fn();
   });
 
-  it('does not link to the Supabase password reset flow', () => {
+  it('does not link to the legacy password reset flow', () => {
     render(<LoginPage />);
 
     expect(screen.queryByRole('link', { name: /비밀번호/ })).not.toBeInTheDocument();

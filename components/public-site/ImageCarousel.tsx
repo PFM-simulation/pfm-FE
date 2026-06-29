@@ -8,6 +8,7 @@ import {
   CarouselPrevious,
 } from "@/components/ui/carousel";
 import { getMediaItemKey } from './mediaItemKeys';
+import { resolveCmsAssetUrl } from '@/lib/cmsUtils';
 
 export interface MediaItem {
   url: string;
@@ -20,7 +21,11 @@ interface ImageCarouselProps {
 }
 
 export function ImageCarousel({ items }: ImageCarouselProps) {
-  if (!items || items.length === 0) {
+  const resolvedItems = (items || [])
+    .map(item => ({ ...item, url: resolveCmsAssetUrl(item.url) }))
+    .filter(item => item.url);
+
+  if (resolvedItems.length === 0) {
     return (
       <div className="rounded-lg overflow-hidden elegant-shadow aspect-video w-full flex items-center justify-center bg-gray-50">
         <p className="text-muted-foreground text-sm">No media available</p>
@@ -31,7 +36,7 @@ export function ImageCarousel({ items }: ImageCarouselProps) {
   return (
     <Carousel className="w-full elegant-shadow rounded-lg bg-white border relative group">
       <CarouselContent>
-        {items.map((item, index) => (
+        {resolvedItems.map((item, index) => (
           <CarouselItem key={getMediaItemKey(item, index)}>
             <div className="flex flex-col">
               {/* 미디어 영역 */}
@@ -52,6 +57,7 @@ export function ImageCarousel({ items }: ImageCarouselProps) {
                     fill
                     sizes="(min-width: 1024px) 50vw, 100vw"
                     className="object-contain"
+                    unoptimized
                   />
                 )}
               </div>

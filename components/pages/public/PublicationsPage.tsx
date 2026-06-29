@@ -1,8 +1,8 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { Session } from '@supabase/supabase-js';
-import { supabase } from '@/lib/supabaseClient';
+import { collectAllCmsRecords, deleteCmsRecord } from '@/lib/api/cms';
+import { useCmsAdminUser } from '@/hooks/useCmsAdminUser';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -35,7 +35,7 @@ export function PublicationsPage() {
   const [publications, setPublications] = useState<Publication[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [session, setSession] = useState<Session | null>(null);
+  const { adminUser } = useCmsAdminUser();
   const [view, setView] = useState<ViewMode>({ mode: 'list' });
   
   const [selectedYear, setSelectedYear] = useState<string>('all');
@@ -49,18 +49,22 @@ export function PublicationsPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [postsPerPage] = useState(10); // 한 페이지에 10개의 논문을 표시
 
-  useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => setSession(session));
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => setSession(session));
-    return () => subscription.unsubscribe();
-  }, []);
-
   const fetchPublications = async () => {
     setLoading(true);
-    const { data, error } = await supabase.from('publications').select('*').order('year', { ascending: false }).order('is_featured', { ascending: false });
-    if (error) setError(error.message);
-    else setPublications(data || []); // 데이터가 null일 경우 빈 배열로 설정
-    setLoading(false);
+    setError(null);
+    try {
+      const data = await collectAllCmsRecords<Publication>('publications');
+      setPublications(
+        data.sort((a, b) => {
+          if (b.year !== a.year) return b.year - a.year;
+          return Number(b.is_featured) - Number(a.is_featured);
+        }),
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '논문 목록을 불러오지 못했습니다.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -85,12 +89,9 @@ export function PublicationsPage() {
 
   const handleDelete = async (id: number) => {
     if (window.confirm('정말로 이 논문을 삭제하시겠습니까?')) {
-      const { error } = await supabase.from('publications').delete().eq('id', id);
-      if (error) alert(`삭제 오류: ${error.message}`);
-      else {
-        alert('삭제되었습니다.');
-        fetchPublications();
-      }
+      await deleteCmsRecord('publications', id);
+      alert('삭제되었습니다.');
+      fetchPublications();
     }
   };
 
@@ -203,7 +204,7 @@ export function PublicationsPage() {
                           </div>
                         </div>
                       </div>
-                      {session && <div className="absolute top-2 right-2 sm:top-4 sm:right-4 space-x-2"><Button variant="outline" size="icon" className="h-8 w-8" onClick={() => setView({ mode: 'edit', id: pub.id })}><Edit className="h-4 w-4" /></Button><Button variant="destructive" size="icon" className="h-8 w-8" onClick={() => handleDelete(pub.id)}><Trash2 className="h-4 w-4" /></Button></div>}
+                      {adminUser && <div className="absolute top-2 right-2 sm:top-4 sm:right-4 space-x-2"><Button variant="outline" size="icon" className="h-8 w-8" onClick={() => setView({ mode: 'edit', id: pub.id })}><Edit className="h-4 w-4" /></Button><Button variant="destructive" size="icon" className="h-8 w-8" onClick={() => handleDelete(pub.id)}><Trash2 className="h-4 w-4" /></Button></div>}
                     </Card>
                   ))}
                 </div>
@@ -247,7 +248,7 @@ export function PublicationsPage() {
                         </div>
                         <div className="flex flex-row sm:flex-col gap-2 w-full sm:w-auto">
                           {pub.doi_link && <Button asChild size="sm" variant="outline" className="gap-2 w-full"><a href={pub.doi_link} target="_blank" rel="noopener noreferrer"><ExternalLink className="h-3 w-3" />DOI</a></Button>}
-                          {session && (
+                          {adminUser && (
                             <>
                               <Button variant="outline" size="sm" className="gap-2 w-full" onClick={() => setView({ mode: 'edit', id: pub.id })}><Edit className="h-3 w-3" />Edit</Button>
                               <Button variant="destructive" size="sm" className="gap-2 w-full" onClick={() => handleDelete(pub.id)}><Trash2 className="h-3 w-3" />Delete</Button>

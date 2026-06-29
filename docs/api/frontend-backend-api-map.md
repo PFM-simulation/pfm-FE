@@ -1,5 +1,24 @@
 # Frontend Backend API Map
 
+## 2026-06-29 CMS Backend API Migration
+
+CMS public/admin 화면은 API 서버의 MySQL 기반 CMS contract만 사용한다. API 서버 CMS contract는 `lib/api/cms.ts`가 담당하며, 화면 컴포넌트는 `pageKey`, `resourceName`, `contentId`, form data만 넘긴다.
+
+- Public page content: `getCmsPageContent(pageKey)`가 `GET /api/v1/cms/pages/{pageKey}`를 호출한다.
+- Public resource 목록/단건: `listCmsRecords`, `collectAllCmsRecords`, `getCmsRecordData`가 `GET /api/v1/cms/{resourceName}` family를 호출하고 `{ resource, id, data, createdAt }` wrapper를 기존 CMS UI record shape으로 평탄화한다.
+- Admin page 수정: `updateCmsPageContent(pageKey, content)`가 `{ content }` body로 `PATCH /api/v1/admin/cms/pages/{pageKey}`를 호출한다.
+- Admin resource 생성/수정/삭제: `createCmsRecord`, `updateCmsRecord`, `deleteCmsRecord`가 `{ data }` body와 encoded path segment를 책임진다.
+- CMS admin 진입과 관리자 버튼 표시는 `useCmsAdminUser`의 `GET /api/v1/auth/me` 결과 `role === "admin"`으로 판단한다.
+- 별도 storage SDK는 사용하지 않는다. 확인된 backend 파일 업로드 contract가 없으므로 이미지/첨부는 CMS API가 저장하는 URL 문자열(`image_url`, `thumbnail_url`, `attachments[].url`, editor image `src`)만 입력/전송한다.
+- CMS adapter는 `data`와 `content` 내부 URL 문자열을 제거하거나 변환해 저장하지 않는다. 렌더링 경계의 `resolveCmsAssetUrl`/`resolveCmsHtmlAssetUrls`는 backend가 MySQL CMS 데이터로 내려준 URL을 사용하되, `/api`, `/uploads`, `/media`, `/files` 같은 backend-relative asset path만 `NEXT_PUBLIC_PFM_API_URL` origin으로 보정한다.
+
+관련 helper:
+
+| Frontend helper | Backend endpoint family | Query/body policy | Test |
+| --- | --- | --- | --- |
+| `lib/api/cms.ts` | `/api/v1/cms/pages`, `/api/v1/cms/{resourceName}`, `/api/v1/admin/cms/pages`, `/api/v1/admin/cms/{resourceName}` | list query는 확인된 `page`, `size`, `active`만 사용한다. Admin page body는 `{ content }`, admin resource body는 `{ data }`만 전송한다. | `lib/api/cms.test.ts` |
+| `hooks/useCmsAdminUser.ts` | `/api/v1/auth/me` | 저장된 access token이 있을 때만 현재 사용자를 조회하고 `role === "admin"`만 CMS admin으로 노출한다. | TypeScript check |
+
 ## 2026-06-22 Login Email Verification
 
 이메일 인증이 완료되지 않은 승인 계정은 `/api/v1/auth/login` 성공 후 바로 `/simulation2`로 이동하지 않는다. `LoginPage`는 login 응답의 `user.emailVerified=false`를 확인하면 이메일 인증 모달을 열고, 인증 코드 발송/확인은 `lib/auth.ts` helper만 호출한다.

@@ -5,7 +5,7 @@
 - **Framework**: Next.js 15 (App Router)
 - **Language**: TypeScript
 - **UI**: React 18, shadcn/ui, Tailwind CSS
-- **Database**: Supabase
+- **Backend API**: PFM backend CMS API backed by MySQL
 - **Deployment**: Vercel
 
 ## Prerequisites

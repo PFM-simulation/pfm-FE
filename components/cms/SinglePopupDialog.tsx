@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { Button } from "@/components/ui/button";
 import Draggable from 'react-draggable';
 import { X } from 'lucide-react';
+import { resolveCmsHtmlAssetUrls } from '@/lib/cmsUtils';
 
 const POPUP_LOCAL_STORAGE_PREFIX = 'cmsl-popup-seen-';
 
@@ -80,7 +81,7 @@ export function SinglePopupDialog({ popup }: SinglePopupDialogProps) {
         <div className="p-4">
           <div
             className="prose prose-sm dark:prose-invert max-w-none overflow-x-hidden"
-            dangerouslySetInnerHTML={{ __html: popup.content }}
+            dangerouslySetInnerHTML={{ __html: resolveCmsHtmlAssetUrls(popup.content) }}
           />
         </div>
         

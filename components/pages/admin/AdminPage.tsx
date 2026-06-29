@@ -8,7 +8,8 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
-import { supabase } from '@/lib/supabaseClient';
+import { createCmsRecord } from '@/lib/api/cms';
+import { clearTokens } from '@/lib/auth';
 import { X } from 'lucide-react';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -18,6 +19,13 @@ import { getErrorMessage } from '@/lib/cmsUtils';
 type ReactQuillComponent = typeof import('react-quill-new').default;
 type ReactQuillInstance = InstanceType<ReactQuillComponent>;
 type ReactQuillProps = React.ComponentProps<ReactQuillComponent>;
+type Attachment = { name: string; url: string };
+type QuillImageHandlerContext = {
+  quill?: {
+    getSelection: (focus?: boolean) => { index: number } | null;
+    insertEmbed: (index: number, type: string, value: string) => void;
+  };
+};
 
 // 1. Dynamic import for ReactQuill to avoid SSR issues
 const ReactQuill = dynamic<ReactQuillProps>(
@@ -45,15 +53,6 @@ const ReactQuill = dynamic<ReactQuillProps>(
 // Import styles (make sure this is compatible with your setup, otherwise might need copy to global)
 import 'react-quill-new/dist/quill.snow.css';
 
-const sanitizeForStorage = (filename: string) => {
-  const cleaned = filename.replace(/[^a-zA-Z0-9._-]/g, '');
-  if (cleaned.indexOf('.') === -1) {
-    const extension = filename.split('.').pop();
-    return `${cleaned}.${extension}`;
-  }
-  return cleaned;
-};
-
 export function AdminPage() {
   const router = useRouter();
   const [postType, setPostType] = useState<'notice' | 'gallery' | 'publication' | 'project'>('notice');
@@ -73,10 +72,12 @@ export function AdminPage() {
   const quillRef = useRef<ReactQuillInstance | null>(null);
   const quillRefKo = useRef<ReactQuillInstance | null>(null);
 
-  const [attachments, setAttachments] = useState<File[]>([]);
-  const [thumbnail, setThumbnail] = useState<File | null>(null);
+  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [attachmentName, setAttachmentName] = useState('');
+  const [attachmentUrl, setAttachmentUrl] = useState('');
+  const [thumbnailUrl, setThumbnailUrl] = useState('');
   const [pubData, setPubData] = useState({ year: new Date().getFullYear(), authors: '', journal: '', doi_link: '', is_featured: false });
-  const [pubImage, setPubImage] = useState<File | null>(null);
+  const [pubImageUrl, setPubImageUrl] = useState('');
 
   useEffect(() => {
     setMounted(true);
@@ -85,57 +86,36 @@ export function AdminPage() {
   const resetForm = () => {
     setTitle(''); setTitleKo('');
     setContent(''); setContentKo('');
-    setAuthor('Administrator'); setThumbnail(null); setAttachments([]); setPubImage(null);
+    setAuthor('Administrator'); setThumbnailUrl(''); setAttachments([]); setAttachmentName(''); setAttachmentUrl(''); setPubImageUrl('');
     setPubData({ year: new Date().getFullYear(), authors: '', journal: '', doi_link: '', is_featured: false });
-
-    // Manual DOM manipulation for file inputs as they are uncontrolled
-    const thumbInput = document.getElementById('thumbnail-input') as HTMLInputElement; if (thumbInput) thumbInput.value = '';
-    const attachInput = document.getElementById('attachment-input') as HTMLInputElement; if (attachInput) attachInput.value = '';
-    const pubImageInput = document.getElementById('pub-image-input') as HTMLInputElement; if (pubImageInput) pubImageInput.value = '';
   };
 
   // Handlers
   const handlePubDataChange = (e: React.ChangeEvent<HTMLInputElement>) => { const { name, value, type } = e.target; setPubData(prev => ({ ...prev, [name]: type === 'number' ? parseInt(value, 10) || 0 : value })); };
-  const handlePubImageChange = (e: React.ChangeEvent<HTMLInputElement>) => { if (e.target.files?.[0]) setPubImage(e.target.files[0]); };
-  const handleThumbnailChange = (e: React.ChangeEvent<HTMLInputElement>) => { if (e.target.files?.[0]) setThumbnail(e.target.files[0]); };
-  const handleAttachmentChange = (e: React.ChangeEvent<HTMLInputElement>) => { if (e.target.files) setAttachments(Array.from(e.target.files)); };
   const removeAttachment = (index: number) => { setAttachments(attachments.filter((_, i) => i !== index)); };
+  const addAttachment = () => {
+    const name = attachmentName.trim();
+    const url = attachmentUrl.trim();
+    if (!name || !url) {
+      setMessage('첨부파일 이름과 URL을 모두 입력하세요.');
+      return;
+    }
+    setAttachments(prev => [...prev, { name, url }]);
+    setAttachmentName('');
+    setAttachmentUrl('');
+    setMessage('');
+  };
 
   // Image Handler
-  const imageHandler = useCallback(() => {
-    const input = document.createElement('input');
-    input.setAttribute('type', 'file');
-    input.setAttribute('accept', 'image/*');
-    input.click();
-
-    input.onchange = async () => {
-      if (input.files && input.files.length > 0) {
-        const file = input.files[0];
-        setLoading(true);
-        setMessage('이미지 업로드 중...');
-
-        const filePath = `public/images/${Date.now()}_${sanitizeForStorage(file.name)}`;
-        const { error: uploadError } = await supabase.storage.from('notice-attachments').upload(filePath, file);
-
-        if (uploadError) {
-          setMessage(`이미지 업로드 오류: ${uploadError.message}`);
-          setLoading(false);
-          return;
-        }
-
-        const { data: urlData } = supabase.storage.from('notice-attachments').getPublicUrl(filePath);
-
-        // Insert into editor
-        const editor = quillRef.current?.getEditor();
-        if (editor) {
-          const range = editor.getSelection(true);
-          editor.insertEmbed(range?.index || 0, 'image', urlData.publicUrl);
-        }
-
-        setMessage('이미지 업로드 완료. (영문 탭 에디터에 삽입됨)');
-        setLoading(false);
-      }
-    };
+  const imageHandler = useCallback(function (this: QuillImageHandlerContext) {
+    const imageUrl = window.prompt('삽입할 이미지 URL을 입력하세요.');
+    const trimmedUrl = imageUrl?.trim();
+    if (!trimmedUrl) return;
+    const editor = this.quill ?? quillRef.current?.getEditor();
+    if (editor) {
+      const range = editor.getSelection(true);
+      editor.insertEmbed(range?.index || 0, 'image', trimmedUrl);
+    }
   }, []);
 
   // Modules Configuration
@@ -164,42 +144,23 @@ export function AdminPage() {
 
     try {
       if (postType === 'notice') {
-      const uploadedAttachments: { name: string; url: string }[] = [];
-        for (const file of attachments) {
-          const filePath = `public/files/${Date.now()}_${sanitizeForStorage(file.name)}`;
-          const { error } = await supabase.storage.from('notice-attachments').upload(filePath, file);
-          if (error) throw error;
-          const { data: urlData } = supabase.storage.from('notice-attachments').getPublicUrl(filePath);
-          uploadedAttachments.push({ name: file.name, url: urlData.publicUrl });
-        }
-
-        await supabase.from('notices').insert([{
+        await createCmsRecord('notices', {
           title, title_ko: titleKo,
           content, content_ko: contentKo,
-          author, attachments: uploadedAttachments
-        }]);
+          author, attachments
+        });
       } else if (postType === 'gallery') {
-        if (!thumbnail) throw new Error('대표 이미지는 필수입니다.');
-        const thumbPath = `public/gallery/thumbnails/${Date.now()}_${sanitizeForStorage(thumbnail.name)}`;
-        const { error } = await supabase.storage.from('notice-attachments').upload(thumbPath, thumbnail);
-        if (error) throw error;
-        const { data: thumbUrlData } = supabase.storage.from('notice-attachments').getPublicUrl(thumbPath);
+        const trimmedThumbnailUrl = thumbnailUrl.trim();
+        if (!trimmedThumbnailUrl) throw new Error('대표 이미지 URL은 필수입니다.');
 
-        await supabase.from('gallery').insert([{
+        await createCmsRecord('gallery', {
           title, title_ko: titleKo,
           content, content_ko: contentKo,
-          author, thumbnail_url: thumbUrlData.publicUrl
-        }]);
+          author, thumbnail_url: trimmedThumbnailUrl
+        });
       } else if (postType === 'publication') {
-        let imageUrl = null;
-        if (pubImage) {
-          const imagePath = `public/publication-images/${Date.now()}_${sanitizeForStorage(pubImage.name)}`;
-          const { error } = await supabase.storage.from('publication-images').upload(imagePath, pubImage);
-          if (error) throw error;
-          const { data: imageUrlData } = supabase.storage.from('publication-images').getPublicUrl(imagePath);
-          imageUrl = imageUrlData.publicUrl;
-        }
-        await supabase.from('publications').insert([{ title, abstract: content, image_url: imageUrl, ...pubData }]);
+        const imageUrl = pubImageUrl.trim() || null;
+        await createCmsRecord('publications', { title, abstract: content, image_url: imageUrl, ...pubData });
       }
 
       setMessage('게시물이 성공적으로 등록되었습니다!');
@@ -212,7 +173,7 @@ export function AdminPage() {
   };
 
   const handleLogout = async () => {
-    await supabase.auth.signOut();
+    clearTokens();
     window.location.reload();
   };
 
@@ -228,7 +189,7 @@ export function AdminPage() {
             <div className="space-y-2"><Label htmlFor="doi_link">DOI 링크</Label><Input id="doi_link" name="doi_link" value={pubData.doi_link} onChange={handlePubDataChange} /></div>
           </div>
           <div className="space-y-2"><Label>초록 (Abstract)</Label><Textarea value={content} onChange={(e) => setContent(e.target.value)} rows={6} /></div>
-          <div className="space-y-2"><Label htmlFor="pub-image-input">썸네일 이미지</Label><Input id="pub-image-input" type="file" accept="image/*" onChange={handlePubImageChange} /></div>
+          <div className="space-y-2"><Label htmlFor="pub-image-url">썸네일 이미지 URL</Label><Input id="pub-image-url" type="url" value={pubImageUrl} onChange={(e) => setPubImageUrl(e.target.value)} placeholder="https://..." /></div>
           <div className="flex items-center space-x-2 pt-2"><Checkbox id="is_featured" checked={pubData.is_featured} onCheckedChange={(checked) => setPubData(prev => ({ ...prev, is_featured: !!checked }))} /><Label htmlFor="is_featured">Featured Publication으로 지정</Label></div>
         </div>
       );
@@ -289,9 +250,14 @@ export function AdminPage() {
           </TabsContent>
         </Tabs>
 
-        {postType === 'gallery' && <div className="space-y-2 mt-4"><Label htmlFor="thumbnail-input">대표 이미지 (필수)</Label><Input id="thumbnail-input" type="file" accept="image/*" onChange={handleThumbnailChange} required /></div>}
-        {postType === 'notice' && <div className="space-y-2 mt-4"><Label htmlFor="attachment-input">첨부파일</Label><Input id="attachment-input" type="file" multiple onChange={handleAttachmentChange} />
-          {attachments.length > 0 && <div className="mt-2 space-y-2"><p className="text-sm font-medium">선택된 파일:</p><ul className="list-disc list-inside text-sm text-muted-foreground">{attachments.map((file, index) => (<li key={index} className="flex items-center justify-between"><span>{file.name}</span><Button type="button" variant="ghost" size="icon" className="h-6 w-6" onClick={() => removeAttachment(index)}><X className="h-4 w-4" /></Button></li>))}</ul></div>}
+        {postType === 'gallery' && <div className="space-y-2 mt-4"><Label htmlFor="thumbnail-url">대표 이미지 URL (필수)</Label><Input id="thumbnail-url" type="url" value={thumbnailUrl} onChange={(e) => setThumbnailUrl(e.target.value)} placeholder="https://..." required /></div>}
+        {postType === 'notice' && <div className="space-y-2 mt-4"><Label>첨부파일 URL</Label>
+          <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto]">
+            <Input value={attachmentName} onChange={(e) => setAttachmentName(e.target.value)} placeholder="파일명" />
+            <Input type="url" value={attachmentUrl} onChange={(e) => setAttachmentUrl(e.target.value)} placeholder="https://..." />
+            <Button type="button" variant="outline" onClick={addAttachment}>추가</Button>
+          </div>
+          {attachments.length > 0 && <div className="mt-2 space-y-2"><p className="text-sm font-medium">추가된 파일:</p><ul className="list-disc list-inside text-sm text-muted-foreground">{attachments.map((file, index) => (<li key={index} className="flex items-center justify-between gap-2"><a href={file.url} target="_blank" rel="noopener noreferrer" className="truncate text-primary underline">{file.name}</a><Button type="button" variant="ghost" size="icon" className="h-6 w-6 shrink-0" onClick={() => removeAttachment(index)}><X className="h-4 w-4" /></Button></li>))}</ul></div>}
         </div>}
       </>
     );

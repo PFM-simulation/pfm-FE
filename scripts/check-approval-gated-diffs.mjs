@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
 const approvalGatedExactPaths = new Set([
-  'lib/supabaseClient.ts',
+  'lib/api/cms.ts',
   'components/public-site/ResearchPageTemplate.tsx',
   'components/pages/admin/AdminPage.tsx',
   'components/pages/admin/AdminPage2.tsx',
@@ -52,7 +52,7 @@ const approvalGatedNewPathPatterns = [
   /^app\/people\/(?:alumni|members|professor)\/page\.tsx$/,
   /^app\/publications\/page\.tsx$/,
   /^app\/research\/(?:biodegradable|films|pfm)\/page\.tsx$/,
-  /^lib\/supabaseClient(\.test)?\.ts$/,
+  /^lib\/api\/cms(\.test)?\.ts$/,
   /^components\/public-site\/ResearchPageTemplate(\.test)?\.(ts|tsx)$/,
   /^components\/researchSectionKeys\.ts$/,
   /^components\/pages\/(?:board|cms)\/Edit.+\.(ts|tsx)$/,
@@ -76,7 +76,7 @@ const expectedGatedPathSamples = [
   'components/pages/public/HomePage.tsx',
   'components/pages/simulation/PFMSimulationPage.tsx',
   'components/public-site/ResearchPageTemplate.tsx',
-  'lib/supabaseClient.ts',
+  'lib/api/cms.ts',
 ];
 
 const expectedNonGatedPathSamples = [

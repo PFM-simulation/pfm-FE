@@ -244,8 +244,6 @@
 
 빌드 조건:
 
-- `NEXT_PUBLIC_SUPABASE_URL=https://example.supabase.co`
-- `NEXT_PUBLIC_SUPABASE_ANON_KEY=dummy-anon-key`
 - `NEXT_PUBLIC_EMAILJS_SERVICE_ID=dummy-service`
 - `NEXT_PUBLIC_EMAILJS_TEMPLATE_ID=dummy-template`
 - `NEXT_PUBLIC_EMAILJS_PUBLIC_KEY=dummy-public-key`

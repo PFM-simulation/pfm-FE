@@ -5,15 +5,23 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { supabase } from '@/lib/supabaseClient';
+import { getCmsRecordData, updateCmsRecord } from '@/lib/api/cms';
 import { CmsImage } from '@/components/cms/CmsImage';
 import { getErrorMessage } from '@/lib/cmsUtils';
 
-const sanitizeForStorage = (filename: string) => {
-  return filename.replace(/[^a-zA-Z0-9._-]/g, '');
-};
-
 interface EditProjectPageProps { projectId: number; onBack: () => void; }
+
+interface ProjectRecord {
+  title: string;
+  description: string;
+  thumbnail_url?: string | null;
+  status: string;
+  pi: string;
+  funding_agency: string;
+  duration: string;
+  objectives: string[];
+  collaborators: string[];
+}
 
 export function EditProjectPage({ projectId, onBack }: EditProjectPageProps) {
   const [loading, setLoading] = useState(true);
@@ -29,16 +37,15 @@ export function EditProjectPage({ projectId, onBack }: EditProjectPageProps) {
     objectives: '',
     collaborators: ''
   });
-  const [newThumbnail, setNewThumbnail] = useState<File | null>(null);
-  const [existingThumbnailUrl, setExistingThumbnailUrl] = useState<string | null>(null);
+  const [thumbnailUrl, setThumbnailUrl] = useState('');
 
   useEffect(() => {
     const fetchProject = async () => {
-      const { data } = await supabase.from('projects').select('*').eq('id', projectId).single();
+      const data = await getCmsRecordData<ProjectRecord>('projects', projectId);
       if (data) {
         setTitle(data.title || '');
         setDescription(data.description || '');
-        setExistingThumbnailUrl(data.thumbnail_url);
+        setThumbnailUrl(data.thumbnail_url || '');
         setProjectData({
           status: data.status || 'Active',
           pi: data.pi || '',
@@ -62,38 +69,21 @@ export function EditProjectPage({ projectId, onBack }: EditProjectPageProps) {
     setProjectData(prev => ({ ...prev, status: value }));
   };
 
-  const handleThumbnailChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files?.[0]) setNewThumbnail(e.target.files[0]);
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setMessage('');
     try {
-      let finalThumbnailUrl = existingThumbnailUrl;
-      if (newThumbnail) {
-        if (existingThumbnailUrl) {
-          const oldPath = existingThumbnailUrl.substring(existingThumbnailUrl.indexOf('public/'));
-          await supabase.storage.from('project-thumbnails').remove([oldPath]);
-        }
-        const thumbPath = `public/project-thumbnails/${Date.now()}_${sanitizeForStorage(newThumbnail.name)}`;
-        const { error: uploadError } = await supabase.storage.from('project-thumbnails').upload(thumbPath, newThumbnail);
-        if (uploadError) throw uploadError;
-        finalThumbnailUrl = supabase.storage.from('project-thumbnails').getPublicUrl(thumbPath).data.publicUrl;
-      }
-      
       const finalUpdateData = {
         title,
         description,
-        thumbnail_url: finalThumbnailUrl,
+        thumbnail_url: thumbnailUrl.trim() || null,
         ...projectData,
         objectives: projectData.objectives.split('\n').filter(line => line.trim() !== ''),
         collaborators: projectData.collaborators.split('\n').filter(line => line.trim() !== ''),
       };
 
-      const { error } = await supabase.from('projects').update(finalUpdateData).eq('id', projectId);
-      if (error) throw error;
+      await updateCmsRecord<ProjectRecord>('projects', projectId, finalUpdateData);
       
       setMessage('성공적으로 수정되었습니다.');
       setTimeout(onBack, 1000);
@@ -116,7 +106,7 @@ export function EditProjectPage({ projectId, onBack }: EditProjectPageProps) {
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-6">
             <div className="space-y-2"><Label htmlFor="title">프로젝트 제목 (Title)</Label><Input id="title" value={title} onChange={(e) => setTitle(e.target.value)} required /></div>
-            <div className="space-y-2"><Label htmlFor="thumbnail-input">썸네일 이미지</Label>{existingThumbnailUrl && <CmsImage src={existingThumbnailUrl} alt="Current thumbnail" className="rounded-md border max-w-xs my-2" />}<Input id="thumbnail-input" type="file" accept="image/*" onChange={handleThumbnailChange} /></div>
+            <div className="space-y-2"><Label htmlFor="thumbnail-url">썸네일 이미지 URL</Label>{thumbnailUrl && <CmsImage src={thumbnailUrl} alt="Current thumbnail" className="rounded-md border max-w-xs my-2" />}<Input id="thumbnail-url" type="url" value={thumbnailUrl} onChange={(e) => setThumbnailUrl(e.target.value)} placeholder="https://..." /></div>
             <div className="space-y-2"><Label htmlFor="description">요약 설명 (Description)</Label><Textarea id="description" value={description} onChange={(e) => setDescription(e.target.value)} /></div>
             <div className="grid md:grid-cols-2 gap-4">
               <div className="space-y-2"><Label>상태 (Status)</Label><Select value={projectData.status} onValueChange={handleStatusChange}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="Active">Active</SelectItem><SelectItem value="Completed">Completed</SelectItem><SelectItem value="Planning">Planning</SelectItem></SelectContent></Select></div>

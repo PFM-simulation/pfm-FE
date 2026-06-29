@@ -7,7 +7,7 @@ const configPathPattern =
   /^(?:next|tailwind|vitest)\.config\.ts$|^declarations\.d\.ts$|^types\.ts$/;
 
 const approvalGatedExactPaths = new Set([
-  'lib/supabaseClient.ts',
+  'lib/api/cms.ts',
   'components/public-site/ResearchPageTemplate.tsx',
   'components/pages/admin/AdminPage.tsx',
   'components/pages/admin/AdminPage2.tsx',
@@ -52,7 +52,7 @@ const approvalGatedPathPatterns = [
   /^app\/people\/(?:alumni|members|professor)\/page\.tsx$/,
   /^app\/publications\/page\.tsx$/,
   /^app\/research\/(?:biodegradable|films|pfm)\/page\.tsx$/,
-  /^lib\/supabaseClient(\.test)?\.ts$/,
+  /^lib\/api\/cms(\.test)?\.ts$/,
   /^components\/public-site\/ResearchPageTemplate(\.test)?\.(?:ts|tsx)$/,
   /^components\/researchSectionKeys\.ts$/,
   /^components\/pages\/(?:board|cms)\/Edit.+\.(?:ts|tsx)$/,
@@ -66,13 +66,13 @@ const expectedCoveredSamples = [
   'components/pages/admin/AdminPage3.tsx',
   'components/pages/simulation/simulation2/ResultWorkspace.tsx',
   'scripts/check-w12-guards.mjs',
-  'utils/supabase/server.ts',
+  'lib/api/cms.ts',
 ];
 
 const expectedGatedSamples = [
   'components/pages/board/EditNoticePage.tsx',
   'components/public-site/ResearchPageTemplate.tsx',
-  'lib/supabaseClient.ts',
+  'lib/api/cms.ts',
   'app/research/pfm/page.tsx',
 ];
 

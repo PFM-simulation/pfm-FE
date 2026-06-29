@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { supabase } from '@/lib/supabaseClient';
+import { collectAllCmsRecords, deleteCmsRecord, listCmsPages } from '@/lib/api/cms';
 import { EditMemberPage } from '@/components/pages/cms/EditMemberPage';
 import { EditAlumniPage } from '@/components/pages/cms/EditAlumniPage';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
@@ -13,6 +13,7 @@ import { EditHomePageForm } from '@/components/pages/cms/EditHomePageForm';
 import { EditIntroductionPageForm } from '@/components/pages/cms/EditIntroductionPageForm';
 import { EditPopupPage } from '@/components/pages/cms/EditPopupPage';
 import { useRouter } from 'next/navigation';
+import { isCmsRecord } from '@/lib/cmsUtils';
 
 type ContentView = 'members' | 'alumni' | 'pages' | 'popups';
 type EditView =
@@ -56,41 +57,39 @@ export function AdminPage2() {
 
   const fetchMembers = useCallback(async () => {
     setLoading(true);
-    const { data } = await supabase.from('members').select('*').order('display_order');
-    setMembers(data || []);
+    const data = await collectAllCmsRecords<ManagedMember & { display_order?: number }>('members');
+    setMembers(data.sort((a, b) => (a.display_order ?? 99) - (b.display_order ?? 99)));
     setLoading(false);
   }, []);
 
   const fetchAlumni = useCallback(async () => {
     setLoading(true);
-    const { data } = await supabase.from('alumni').select('*').order('created_at', { ascending: false });
-    setAlumni(data || []);
+    const data = await collectAllCmsRecords<ManagedAlumni>('alumni');
+    setAlumni(data.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()));
     setLoading(false);
   }, []);
   
   const fetchPages = useCallback(async () => {
     setLoading(true);
-    const { data } = await supabase.from('pages').select('page_key, title:content->>title');
-    const mappedPages = (data || []).reduce<ManagedPage[]>((acc, page) => {
-        if (typeof page.page_key !== 'string') {
-          return acc;
-        }
+    const data = await listCmsPages();
+    const mappedPages = data.reduce<ManagedPage[]>((acc, page) => {
+      acc.push({
+        page_key: page.pageKey,
+        title: isCmsRecord(page.content) && typeof page.content.title === 'string'
+          ? page.content.title
+          : null,
+      });
 
-        acc.push({
-          page_key: page.page_key,
-          title: typeof page.title === 'string' ? page.title : null,
-        });
-
-        return acc;
-      }, []);
+      return acc;
+    }, []);
     setPages(mappedPages);
     setLoading(false);
   }, []);
 
   const fetchPopups = useCallback(async () => {
     setLoading(true);
-    const { data } = await supabase.from('popups').select('*').order('created_at', { ascending: false });
-    setPopups(data || []);
+    const data = await collectAllCmsRecords<ManagedPopup>('popups');
+    setPopups(data.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()));
     setLoading(false);
   }, []);
 
@@ -103,21 +102,21 @@ export function AdminPage2() {
 
   const handleDeleteMember = async (id: number) => {
     if (window.confirm('정말로 이 멤버를 삭제하시겠습니까?')) {
-      await supabase.from('members').delete().eq('id', id);
+      await deleteCmsRecord('members', id);
       fetchMembers();
     }
   };
 
   const handleDeleteAlumni = async (id: number) => {
     if (window.confirm('정말로 이 졸업생을 삭제하시겠습니까?')) {
-      await supabase.from('alumni').delete().eq('id', id);
+      await deleteCmsRecord('alumni', id);
       fetchAlumni();
     }
   };
 
   const handleDeletePopup = async (id: number) => {
     if (window.confirm('정말로 이 팝업을 삭제하시겠습니까?')) {
-      await supabase.from('popups').delete().eq('id', id);
+      await deleteCmsRecord('popups', id);
       fetchPopups();
     }
   };
@@ -264,15 +263,21 @@ export function AdminPage2() {
               </div>
               <div className="space-y-2">
                 {loading ? <p>Loading popups...</p> : popups.map(popup => (
-                  <div key={popup.id} className="flex items-center justify-between p-2 border rounded-md">
-                    <div>
-                      <p className="font-semibold">{popup.title}
-                        <Badge variant={popup.is_active ? 'default' : 'outline'} className="ml-2">
+                  <div
+                    key={popup.id}
+                    className="grid grid-cols-1 gap-3 rounded-md border p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-start">
+                        <span className="block max-w-full whitespace-normal break-words text-sm font-semibold leading-6 sm:max-w-[28rem] sm:text-base">
+                          {popup.title}
+                        </span>
+                        <Badge variant={popup.is_active ? 'default' : 'outline'} className="shrink-0 sm:mt-1">
                           {popup.is_active ? 'Active' : 'Inactive'}
                         </Badge>
-                      </p>
+                      </div>
                     </div>
-                    <div className="space-x-2">
+                    <div className="flex shrink-0 gap-2 sm:justify-end">
                       <Button variant="outline" size="sm" onClick={() => setEditView({ type: 'popup', id: popup.id })}>Edit</Button>
                       <Button variant="destructive" size="sm" onClick={() => handleDeletePopup(popup.id)}>Delete</Button>
                     </div>

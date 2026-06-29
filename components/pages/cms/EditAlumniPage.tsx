@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { supabase } from '@/lib/supabaseClient';
+import { createCmsRecord, getCmsRecordData, updateCmsRecord } from '@/lib/api/cms';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -11,6 +11,15 @@ import { getErrorMessage } from '@/lib/cmsUtils';
 interface EditAlumniPageProps {
   alumniId?: number;
   onBack: () => void;
+}
+
+interface AlumniRecord {
+  name: string;
+  degree: string;
+  graduation_year: string;
+  thesis: string | null;
+  current_position: string | null;
+  achievements: string[];
 }
 
 export function EditAlumniPage({ alumniId, onBack }: EditAlumniPageProps) {
@@ -32,24 +41,21 @@ export function EditAlumniPage({ alumniId, onBack }: EditAlumniPageProps) {
       if (!alumniId) return;
 
       setLoading(true);
-      const { data, error } = await supabase
-        .from('alumni')
-        .select('*')
-        .eq('id', alumniId)
-        .single();
-
-      if (error) {
+      try {
+        const data = await getCmsRecordData<AlumniRecord>('alumni', alumniId);
+        if (data) {
+          setFormData({
+            name: data.name || '',
+            degree: data.degree || '',
+            graduation_year: data.graduation_year || '',
+            thesis: data.thesis || '',
+            current_position: data.current_position || '',
+            achievements: (data.achievements || []).join('\n')
+          });
+        }
+      } catch (error) {
         console.error("Error fetching alumni detail:", error);
         toast({ variant: "destructive", title: "Error", description: "Failed to load alumni data." });
-      } else if (data) {
-        setFormData({
-          name: data.name || '',
-          degree: data.degree || '',
-          graduation_year: data.graduation_year || '',
-          thesis: data.thesis || '',
-          current_position: data.current_position || '',
-          achievements: (data.achievements || []).join('\n')
-        });
       }
       setLoading(false);
     };
@@ -78,21 +84,11 @@ export function EditAlumniPage({ alumniId, onBack }: EditAlumniPageProps) {
     };
 
     try {
-      let error;
       if (alumniId) {
-        const { error: updateError } = await supabase
-          .from('alumni')
-          .update(payload)
-          .eq('id', alumniId);
-        error = updateError;
+        await updateCmsRecord<AlumniRecord>('alumni', alumniId, payload);
       } else {
-        const { error: insertError } = await supabase
-          .from('alumni')
-          .insert([payload]);
-        error = insertError;
+        await createCmsRecord<AlumniRecord>('alumni', payload);
       }
-
-      if (error) throw error;
 
       toast({ title: "Success", description: "Alumni record saved successfully." });
       onBack();

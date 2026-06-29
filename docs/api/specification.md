@@ -184,6 +184,169 @@
   - `VALIDATION_ERROR`: 이메일 또는 코드 형식 오류.
   - `PASSWORD_RESET_CODE_INVALID`: 계정 정보 불일치, 코드 불일치 또는 만료.
 
+## CMS Backend 계약
+- 설명: CMS public/admin 화면은 API 서버의 MySQL 기반 CMS endpoint를 사용한다.
+- Resource names: `notices`, `gallery`, `publications`, `projects`, `members`, `alumni`, `popups`.
+- `data` payload 안의 CMS 필드는 기존 CMS DB 필드명과 호환되는 `snake_case`를 유지한다.
+- 확인된 파일 업로드 endpoint가 없으므로 프론트는 별도 storage SDK를 사용하지 않는다. API 서버 CMS endpoint에는 관리자 화면에서 입력한 public URL 문자열만 저장한다.
+- 프론트 CMS adapter는 `image_url`, `thumbnail_url`, `attachments[].url`, HTML content 내부 `src`/`href` 값을 제거하지 않고 CMS API 계약 값 그대로 보존한다. 렌더링 경계에서는 backend-relative asset path(`/api`, `/uploads`, `/media`, `/files` 등)를 `NEXT_PUBLIC_PFM_API_URL` origin으로 보정해 MySQL CMS 데이터가 가리키는 backend 파일 URL을 브라우저가 요청하게 한다.
+- Admin endpoint 접근 권한은 `/api/v1/auth/login`과 `/api/v1/auth/me` 응답의 `user.role === "admin"`으로 판단한다.
+
+### GET /api/v1/cms/pages
+- 설명: CMS page 목록을 조회한다.
+- 인증: public
+- Path params: 없음
+- Query params: 없음
+- Request body: 없음
+- Response body:
+  - `items`: array, required, page object 목록.
+  - `items[].pageKey`: string, required.
+  - `items[].content`: object, required, page별 자유 JSON content.
+  - `items[].updatedAt`: string | null, required.
+  - `page`: number, optional.
+  - `size`: number, optional.
+  - `total`: number, optional.
+- Status codes:
+  - `200 OK`: 조회 성공.
+
+### GET /api/v1/cms/pages/{pageKey}
+- 설명: CMS page 단건 content를 조회한다.
+- 인증: public
+- Path params:
+  - `pageKey`: string, required, page 식별자.
+- Query params: 없음
+- Request body: 없음
+- Response body:
+  - `pageKey`: string, required.
+  - `content`: object, required.
+  - `updatedAt`: string | null, required.
+- Status codes:
+  - `200 OK`: 조회 성공.
+  - `404`: page 없음.
+
+### GET /api/v1/cms/{resourceName}
+- 설명: CMS resource 목록을 조회한다.
+- 인증: public
+- Path params:
+  - `resourceName`: string, required, 허용값은 CMS Resource names 목록과 같다.
+- Query params:
+  - `page`: number, optional.
+  - `size`: number, optional.
+  - `active`: boolean, optional, active 상태가 있는 resource에만 의미가 있다.
+- Request body: 없음
+- Response body:
+  - `items`: array, required.
+  - `items[].resource`: string, required.
+  - `items[].id`: number, required.
+  - `items[].data`: object, required, 기존 CMS 필드 payload.
+  - `items[].createdAt`: string | null, required.
+  - `items[].updatedAt`: string | null, optional.
+  - `page`: number, required.
+  - `size`: number, required.
+  - `total`: number, required.
+- Status codes:
+  - `200 OK`: 조회 성공.
+  - `404`: resource 없음.
+  - `422`: query/path 형식 오류.
+
+### GET /api/v1/cms/{resourceName}/{contentId}
+- 설명: CMS resource 단건을 조회한다.
+- 인증: public
+- Path params:
+  - `resourceName`: string, required.
+  - `contentId`: number, required.
+- Query params: 없음
+- Request body: 없음
+- Response body:
+  - `resource`: string, required.
+  - `id`: number, required.
+  - `data`: object, required.
+  - `createdAt`: string | null, required.
+  - `updatedAt`: string | null, optional.
+- Status codes:
+  - `200 OK`: 조회 성공.
+  - `404`: resource 또는 content 없음.
+
+### PATCH /api/v1/admin/cms/pages/{pageKey}
+- 설명: CMS page content를 수정한다.
+- 인증: authenticated admin
+- Path params:
+  - `pageKey`: string, required.
+- Query params: 없음
+- Request body:
+  - `content`: object, required, page 전체 content JSON.
+- Response body:
+  - `pageKey`: string, required.
+  - `content`: object, required.
+  - `updatedAt`: string | null, required.
+- Status codes:
+  - `200 OK`: 수정 성공.
+  - `401`: 인증 실패.
+  - `403`: admin 권한 없음.
+  - `404`: page 없음.
+  - `422`: 요청 형식 오류.
+
+### POST /api/v1/admin/cms/{resourceName}
+- 설명: CMS resource row를 생성한다.
+- 인증: authenticated admin
+- Path params:
+  - `resourceName`: string, required.
+- Query params: 없음
+- Request body:
+  - `data`: object, required, 생성할 CMS 필드 payload.
+- Response body:
+  - `resource`: string, required.
+  - `id`: number, required.
+  - `data`: object, required.
+  - `createdAt`: string | null, required.
+  - `updatedAt`: string | null, optional.
+- Status codes:
+  - `201 Created` 또는 `200 OK`: 생성 성공.
+  - `401`: 인증 실패.
+  - `403`: admin 권한 없음.
+  - `404`: resource 없음.
+  - `422`: 요청 형식 오류.
+
+### PATCH /api/v1/admin/cms/{resourceName}/{contentId}
+- 설명: CMS resource row를 수정한다.
+- 인증: authenticated admin
+- Path params:
+  - `resourceName`: string, required.
+  - `contentId`: number, required.
+- Query params: 없음
+- Request body:
+  - `data`: object, required, 수정할 CMS 필드 payload.
+- Response body:
+  - `resource`: string, required.
+  - `id`: number, required.
+  - `data`: object, required.
+  - `createdAt`: string | null, required.
+  - `updatedAt`: string | null, optional.
+- Status codes:
+  - `200 OK`: 수정 성공.
+  - `401`: 인증 실패.
+  - `403`: admin 권한 없음.
+  - `404`: resource 또는 content 없음.
+  - `422`: 요청 형식 오류.
+
+### DELETE /api/v1/admin/cms/{resourceName}/{contentId}
+- 설명: CMS resource row를 삭제한다.
+- 인증: authenticated admin
+- Path params:
+  - `resourceName`: string, required.
+  - `contentId`: number, required.
+- Query params: 없음
+- Request body: 없음
+- Response body:
+  - `resource`: string, required.
+  - `id`: number, required.
+  - `deleted`: boolean, required.
+- Status codes:
+  - `200 OK` 또는 `204 No Content`: 삭제 성공.
+  - `401`: 인증 실패.
+  - `403`: admin 권한 없음.
+  - `404`: resource 또는 content 없음.
+
 ## PFM Backend Direct VTK 계약
 ### GET /api/v1/results/{resultId}/fields/{fieldName}/timesteps
 - 설명: 인증된 사용자가 접근 가능한 result field의 timestep 총 개수를 조회한다.

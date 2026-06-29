@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { supabase } from '@/lib/supabaseClient';
+import { getCmsPageContent, updateCmsPageContent } from '@/lib/api/cms';
 import { getErrorMessage } from '@/lib/cmsUtils';
 
 interface HomeContentItem {
@@ -47,14 +47,10 @@ export function EditHomePageForm({ onBack }: EditHomePageFormProps) {
   useEffect(() => {
     const fetchContent = async () => {
       setLoading(true);
-      const { data } = await supabase
-        .from('pages')
-        .select('content')
-        .eq('page_key', 'home')
-        .single();
+      const data = await getCmsPageContent<HomePageEditorContent>('home');
       
       // 데이터가 없으면 빈 객체로 초기화하여 오류 방지
-      setContent(data?.content || {});
+      setContent(data || {});
       setLoading(false);
     };
     fetchContent();
@@ -110,12 +106,7 @@ export function EditHomePageForm({ onBack }: EditHomePageFormProps) {
     setLoading(true);
     setMessage('');
     try {
-      const { error } = await supabase
-        .from('pages')
-        .update({ content })
-        .eq('page_key', 'home');
-      
-      if (error) throw error;
+      await updateCmsPageContent('home', content);
       
       setMessage('메인 페이지 콘텐츠가 성공적으로 저장되었습니다.');
       // 저장 후 잠시 대기했다가 뒤로가기 (선택사항)

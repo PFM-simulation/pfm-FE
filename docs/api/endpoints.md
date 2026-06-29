@@ -18,5 +18,13 @@
 | POST | /api/v1/auth/email-verifications/confirm | authenticated | 미인증 로그인 계정의 이메일 인증 코드 확인 |
 | POST | /api/v1/auth/password-reset-codes | public | 인증된 이메일 계정의 비밀번호 재설정 코드 발송 요청 |
 | POST | /api/v1/auth/password-resets | public | 비밀번호 재설정 코드 확인 및 새 비밀번호 저장 |
+| GET | /api/v1/cms/pages | public | CMS page 목록 조회 |
+| GET | /api/v1/cms/pages/{pageKey} | public | CMS page content 조회 |
+| GET | /api/v1/cms/{resourceName} | public | CMS resource 목록 조회 |
+| GET | /api/v1/cms/{resourceName}/{contentId} | public | CMS resource 단건 조회 |
+| PATCH | /api/v1/admin/cms/pages/{pageKey} | authenticated admin | CMS page content 수정 |
+| POST | /api/v1/admin/cms/{resourceName} | authenticated admin | CMS resource 생성 |
+| PATCH | /api/v1/admin/cms/{resourceName}/{contentId} | authenticated admin | CMS resource 수정 |
+| DELETE | /api/v1/admin/cms/{resourceName}/{contentId} | authenticated admin | CMS resource 삭제 |
 | GET | /api/v1/results/{resultId}/fields/{fieldName}/timesteps | authenticated | direct VTK viewer timestep 총 개수(`total_timesteps`) 조회 |
 | GET | /api/v1/results/{resultId}/fields/{fieldName}/timesteps/{timestep}/content | authenticated | direct VTK viewer XML content와 `physical_time` 조회 |

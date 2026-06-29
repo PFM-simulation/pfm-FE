@@ -5,7 +5,6 @@ import { Input } from '@/components/ui/input';
 import { ScrollAnimation } from '@/components/public-site/ScrollAnimation';
 import { Pagination, PaginationContent, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious } from "@/components/ui/pagination";
 import { useLanguage } from '@/components/providers/LanguageProvider'; // 1. 경로 확인 (또는 '@/context/LanguageContext')
-import { Session } from '@supabase/supabase-js';
 import { CmsImage } from '@/components/cms/CmsImage';
 
 interface Post {
@@ -20,7 +19,6 @@ interface GalleryListPageProps {
   posts: Post[];
   loading: boolean;
   error: string | null;
-  session: Session | null;
   currentPage: number;
   totalPosts: number;
   postsPerPage: number;

@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { ScrollAnimation } from '@/components/public-site/ScrollAnimation';
 import { ResearchHighlightsSlider } from '@/components/public-site/ResearchHighlightsSlider';
-import { supabase } from '@/lib/supabaseClient';
+import { getCmsPageContent, listCmsRecords } from '@/lib/api/cms';
 import { motion, AnimatePresence } from 'framer-motion';
 import { CmsImage } from '@/components/cms/CmsImage';
 import { getLocalizedField, isCmsRecord, type LocalizedCmsRecord } from '@/lib/cmsUtils';
@@ -105,41 +105,38 @@ export function HomePage() {
   useEffect(() => {
     const fetchPageData = async () => {
       setLoading(true);
+      try {
+        const [pageData, pubs, projs, news, gallery] = await Promise.all([
+          getCmsPageContent<HomePageContent>('home'),
+          listCmsRecords<HomeAchievement>('publications', { page: 1, size: 4 }),
+          listCmsRecords<HomeAchievement>('projects', { page: 1, size: 4 }),
+          listCmsRecords<LocalizedCmsRecord>('notices', { page: 1, size: 4 }),
+          listCmsRecords<LocalizedCmsRecord>('gallery', { page: 1, size: 4 }),
+        ]);
 
-      const { data: pageData } = await supabase
-        .from('pages')
-        .select('content')
-        .eq('page_key', 'home')
-        .single();
+        if (pageData) {
+          setPageContent(pageData);
+        }
 
-      if (pageData?.content) {
-        setPageContent(pageData.content as HomePageContent);
+        const combinedAchievements = [...pubs.items, ...projs.items]
+          .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+          .slice(0, 4);
+        setAchievements(combinedAchievements);
+
+        const noticeItems = news.items
+          .filter((item) => item.is_pinned !== true)
+          .map((item) => readHomeNewsItem(item, 'notice'))
+          .filter((item): item is HomeNewsItem => item !== null);
+        const galleryItems = gallery.items
+          .map((item) => readHomeNewsItem(item, 'gallery'))
+          .filter((item): item is HomeNewsItem => item !== null);
+
+        const combinedNews = [...noticeItems, ...galleryItems]
+          .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+        setLatestNews(combinedNews);
+      } finally {
+        setLoading(false);
       }
-
-      // Achievements & News 로직 (기존 동일)
-      const { data: pubs } = await supabase.from('publications').select('*, created_at').order('created_at', { ascending: false }).limit(4);
-      const { data: projs } = await supabase.from('projects').select('*, created_at').order('created_at', { ascending: false }).limit(4);
-      const combinedAchievements = [...((pubs || []) as HomeAchievement[]), ...((projs || []) as HomeAchievement[])]
-        .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-        .slice(0, 4);
-      setAchievements(combinedAchievements);
-
-      const { data: news } = await supabase.from('notices').select('id, created_at, title, title_ko, content, content_ko').eq('is_pinned', false).order('created_at', { ascending: false }).limit(4);
-      const { data: gallery } = await supabase.from('gallery').select('id, created_at, title, title_ko, thumbnail_url, content, content_ko').order('created_at', { ascending: false }).limit(4);
-
-      // 뉴스/갤러리 데이터 매핑 시 언어 처리 미리 적용 가능 (여기서는 렌더링 시 처리)
-      const noticeItems = (news || [])
-        .map((item) => readHomeNewsItem(item, 'notice'))
-        .filter((item): item is HomeNewsItem => item !== null);
-      const galleryItems = (gallery || [])
-        .map((item) => readHomeNewsItem(item, 'gallery'))
-        .filter((item): item is HomeNewsItem => item !== null);
-
-      const combinedNews = [...noticeItems, ...galleryItems]
-        .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-      setLatestNews(combinedNews);
-
-      setLoading(false);
     };
     fetchPageData();
   }, []); // language가 바뀌어도 다시 fetch할 필요는 없음 (렌더링 시 처리하므로)

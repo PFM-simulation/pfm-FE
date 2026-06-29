@@ -67,6 +67,7 @@
 - 결과 상태: `completed`, `failed`
 - 결과 파일 타입: `input`, `output`, `log`, `metadata`, `image`, `other`
 - 시각화 상태: `created`, `active`, `closed`, `failed`
+- CMS 리소스 이름: `notices`, `gallery`, `publications`, `projects`, `members`, `alumni`, `popups`
 
 ## POST /api/v1/account-requests
 
@@ -3652,6 +3653,425 @@ Status Code:
 
 Error:
 - 별도 애플리케이션 에러 JSON 응답 없음
+
+## GET /api/v1/cms/pages
+
+설명:
+Supabase `pages` 테이블에서 이관한 홈페이지 문구와 페이지 JSON 콘텐츠 목록을 공개 조회한다. 인증이 없어도 호출할 수 있다.
+
+Request Path:
+- 없음
+
+Request Query:
+- 없음
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+
+```json
+{
+  "items": [
+    {
+      "pageKey": "home",
+      "content": {
+        "title": "PFM Lab"
+      },
+      "updatedAt": "2026-06-29T12:00:00+09:00"
+    }
+  ]
+}
+```
+
+Response Fields:
+- `items[].pageKey`: Supabase 원본 `pages.page_key`
+- `items[].content`: Supabase 원본 `pages.content` JSON
+- `items[].updatedAt`: 페이지 콘텐츠 수정 시각
+
+Status Code:
+- `200`: 조회 성공
+
+Error:
+- 없음
+
+## GET /api/v1/cms/pages/{pageKey}
+
+설명:
+Supabase `pages` 테이블에서 이관한 홈페이지 문구와 페이지 JSON 콘텐츠를 `pageKey` 기준으로 공개 조회한다.
+
+Request Path:
+- `pageKey` (`string`, required): 페이지 키. 예: `home`, `introduction`, `professor`, `research-casting`, `research-films`, `research-biodegradable`
+
+Request Query:
+- 없음
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+
+```json
+{
+  "pageKey": "home",
+  "content": {
+    "title": "PFM Lab"
+  },
+  "updatedAt": "2026-06-29T12:00:00+09:00"
+}
+```
+
+Response Fields:
+- `pageKey`: Supabase 원본 `pages.page_key`
+- `content`: Supabase 원본 `pages.content` JSON
+- `updatedAt`: 페이지 콘텐츠 수정 시각
+
+Status Code:
+- `200`: 조회 성공
+- `404`: pageKey에 해당하는 페이지 없음
+
+Error:
+- `NOT_FOUND`: 페이지 콘텐츠 없음
+
+## PATCH /api/v1/admin/cms/pages/{pageKey}
+
+설명:
+관리자 권한으로 Supabase `pages` 이관 데이터를 수정한다. 기존 `users` 계정 중 `role=admin` 인 사용자만 호출할 수 있다.
+
+Request Header:
+- `Authorization: Bearer {accessToken}` (`string`, required): JWT access token
+
+Request Path:
+- `pageKey` (`string`, required): 수정할 페이지 키
+
+Request Query:
+- 없음
+
+Request Body:
+- `content` (`object`, required): 새 페이지 콘텐츠 JSON 전체
+
+Request Example:
+
+```json
+{
+  "content": {
+    "title": "PFM Lab",
+    "hero": {
+      "headline": "Computational Materials Research"
+    }
+  }
+}
+```
+
+Response `200 OK`:
+
+```json
+{
+  "pageKey": "home",
+  "content": {
+    "title": "PFM Lab"
+  },
+  "updatedAt": "2026-06-29T12:00:00+09:00"
+}
+```
+
+Response Fields:
+- `pageKey`: 수정된 페이지 키
+- `content`: 저장된 페이지 콘텐츠 JSON
+- `updatedAt`: 수정 시각
+
+Status Code:
+- `200`: 수정 성공
+- `401`: 인증 실패
+- `403`: 관리자 권한 없음
+- `404`: 페이지 없음
+- `422`: 요청 본문 형식 오류
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 관리자 권한 없음
+- `NOT_FOUND`: 페이지 콘텐츠 없음
+
+## GET /api/v1/cms/{resourceName}
+
+설명:
+Supabase에서 이관한 게시물성 CMS 리소스 목록을 공개 조회한다. 조회는 일반 사용자와 비로그인 사용자 모두 가능하다.
+
+Request Path:
+- `resourceName` (`string`, required): CMS 리소스 이름. 값: `notices`, `gallery`, `publications`, `projects`, `members`, `alumni`, `popups`
+
+Request Query:
+- `active` (`boolean`, optional, default `false`): `popups`에서 활성 팝업만 조회할 때 사용한다. 다른 리소스에서는 무시된다.
+- `page` (`integer`, optional, default `1`): 페이지 번호
+- `size` (`integer`, optional, default `20`, max `100`): 페이지 크기
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+
+```json
+{
+  "items": [
+    {
+      "resource": "notices",
+      "id": 1,
+      "data": {
+        "title": "Notice",
+        "content": "<p>body</p>",
+        "author": "Administrator",
+        "views": 0,
+        "attachments": [],
+        "is_pinned": false,
+        "title_ko": "공지",
+        "content_ko": "<p>본문</p>"
+      },
+      "createdAt": "2026-06-29T12:00:00+09:00"
+    }
+  ],
+  "page": 1,
+  "size": 20,
+  "total": 1
+}
+```
+
+Response Fields:
+- `items[].resource`: 조회한 CMS 리소스 이름
+- `items[].id`: Supabase 원본 `id`를 보존한 정수 식별자
+- `items[].data`: 리소스별 Supabase 원본 컬럼 데이터. `id`, `created_at`은 바깥 필드로 분리한다.
+- `items[].createdAt`: 원본 `created_at`
+- `page`: 현재 페이지 번호
+- `size`: 페이지 크기
+- `total`: 조건에 맞는 전체 개수
+
+리소스별 `data` 필드:
+- `notices`: `title`, `content`, `author`, `views`, `attachments`, `is_pinned`, `title_ko`, `content_ko`
+- `gallery`: `title`, `content`, `author`, `thumbnail_url`, `title_ko`, `content_ko`
+- `publications`: `image_url`, `year`, `title`, `authors`, `journal`, `abstract`, `doi_link`, `is_featured`
+- `projects`: `title`, `thumbnail_url`, `description`, `status`, `pi`, `funding_agency`, `duration`, `objectives`, `collaborators`, `page_key`
+- `members`: `name`, `position`, `year`, `research_focus`, `email`, `image_url`, `education`, `awards`, `display_order`
+- `alumni`: `name`, `degree`, `thesis`, `current_position`, `achievements`, `graduation_year`
+- `popups`: `title`, `content`, `image_url`, `link_url`, `is_active`, `styles`
+
+Status Code:
+- `200`: 조회 성공
+- `404`: 지원하지 않는 CMS 리소스
+- `422`: 쿼리 파라미터 형식 오류
+
+Error:
+- `NOT_FOUND`: 지원하지 않는 CMS 리소스
+
+## GET /api/v1/cms/{resourceName}/{contentId}
+
+설명:
+Supabase에서 이관한 게시물성 CMS 리소스를 정수 ID 기준으로 공개 조회한다.
+
+Request Path:
+- `resourceName` (`string`, required): CMS 리소스 이름
+- `contentId` (`integer`, required): Supabase 원본 `id`를 보존한 콘텐츠 ID
+
+Request Query:
+- 없음
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+
+```json
+{
+  "resource": "members",
+  "id": 1,
+  "data": {
+    "name": "홍길동",
+    "position": "M.S. Student",
+    "image_url": "https://example.com/member.jpg"
+  },
+  "createdAt": "2026-06-29T12:00:00+09:00"
+}
+```
+
+Response Fields:
+- `resource`: 조회한 CMS 리소스 이름
+- `id`: 콘텐츠 ID
+- `data`: 리소스별 Supabase 원본 컬럼 데이터
+- `createdAt`: 원본 `created_at`
+
+Status Code:
+- `200`: 조회 성공
+- `404`: 지원하지 않는 리소스 또는 콘텐츠 없음
+- `422`: path 파라미터 형식 오류
+
+Error:
+- `NOT_FOUND`: 지원하지 않는 리소스 또는 콘텐츠 없음
+
+## POST /api/v1/admin/cms/{resourceName}
+
+설명:
+관리자 권한으로 Supabase 이관 CMS 게시물성 리소스를 생성한다. 예시 데이터는 자동 seed하지 않으며, 운영 초기 데이터는 별도 이전 가이드에 따라 수동으로 넣는다.
+
+Request Header:
+- `Authorization: Bearer {accessToken}` (`string`, required): JWT access token
+
+Request Path:
+- `resourceName` (`string`, required): CMS 리소스 이름. `pages`는 이 API 대상이 아니며 `PATCH /api/v1/admin/cms/pages/{pageKey}`로 수정한다.
+
+Request Query:
+- 없음
+
+Request Body:
+- `data` (`object`, required): 생성할 컬럼 값. 허용 필드는 공개 목록 조회의 리소스별 `data` 필드와 같다.
+
+Request Example:
+
+```json
+{
+  "data": {
+    "title": "New notice",
+    "content": "<p>body</p>",
+    "author": "Administrator",
+    "attachments": []
+  }
+}
+```
+
+생성 필수 필드:
+- `publications`: `year`, `title`, `authors`
+- `projects`: `title`
+- `members`: `name`
+- `alumni`: `name`
+- `popups`: `title`
+- `notices`, `gallery`: Supabase 원본 스키마 기준 필수 사용자 입력 필드 없음. 단, `data` 객체는 비어 있을 수 없다.
+
+Response `201 Created`:
+
+```json
+{
+  "resource": "notices",
+  "id": 1,
+  "data": {
+    "title": "New notice"
+  },
+  "createdAt": "2026-06-29T12:00:00+09:00"
+}
+```
+
+Response Fields:
+- `resource`: 생성한 CMS 리소스 이름
+- `id`: 생성된 콘텐츠 ID
+- `data`: 저장된 컬럼 데이터
+- `createdAt`: 생성 시각
+
+Status Code:
+- `201`: 생성 성공
+- `400`: 빈 data, 허용되지 않은 필드, 필수 필드 누락
+- `401`: 인증 실패
+- `403`: 관리자 권한 없음
+- `404`: 지원하지 않는 CMS 리소스
+- `422`: 요청 본문 형식 오류
+
+Error:
+- `VALIDATION_ERROR`: 요청 필드 검증 실패
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 관리자 권한 없음
+- `NOT_FOUND`: 지원하지 않는 리소스
+
+## PATCH /api/v1/admin/cms/{resourceName}/{contentId}
+
+설명:
+관리자 권한으로 Supabase 이관 CMS 게시물성 리소스를 부분 수정한다.
+
+Request Header:
+- `Authorization: Bearer {accessToken}` (`string`, required): JWT access token
+
+Request Path:
+- `resourceName` (`string`, required): CMS 리소스 이름
+- `contentId` (`integer`, required): 수정할 콘텐츠 ID
+
+Request Query:
+- 없음
+
+Request Body:
+- `data` (`object`, required): 수정할 컬럼 값. 허용 필드는 공개 목록 조회의 리소스별 `data` 필드와 같다.
+
+Response `200 OK`:
+
+```json
+{
+  "resource": "members",
+  "id": 1,
+  "data": {
+    "name": "홍길동",
+    "image_url": "https://example.com/new.jpg"
+  },
+  "createdAt": "2026-06-29T12:00:00+09:00"
+}
+```
+
+Response Fields:
+- `resource`: 수정한 CMS 리소스 이름
+- `id`: 콘텐츠 ID
+- `data`: 수정 후 전체 컬럼 데이터
+- `createdAt`: 원본 생성 시각
+
+Status Code:
+- `200`: 수정 성공
+- `400`: 빈 data 또는 허용되지 않은 필드
+- `401`: 인증 실패
+- `403`: 관리자 권한 없음
+- `404`: 지원하지 않는 리소스 또는 콘텐츠 없음
+- `422`: 요청 본문 또는 path 파라미터 형식 오류
+
+Error:
+- `VALIDATION_ERROR`: 요청 필드 검증 실패
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 관리자 권한 없음
+- `NOT_FOUND`: 지원하지 않는 리소스 또는 콘텐츠 없음
+
+## DELETE /api/v1/admin/cms/{resourceName}/{contentId}
+
+설명:
+관리자 권한으로 Supabase 이관 CMS 게시물성 리소스를 삭제한다.
+
+Request Header:
+- `Authorization: Bearer {accessToken}` (`string`, required): JWT access token
+
+Request Path:
+- `resourceName` (`string`, required): CMS 리소스 이름
+- `contentId` (`integer`, required): 삭제할 콘텐츠 ID
+
+Request Query:
+- 없음
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+
+```json
+{
+  "resource": "gallery",
+  "id": 1,
+  "deleted": true
+}
+```
+
+Response Fields:
+- `resource`: 삭제한 CMS 리소스 이름
+- `id`: 삭제한 콘텐츠 ID
+- `deleted`: 삭제 여부
+
+Status Code:
+- `200`: 삭제 성공
+- `401`: 인증 실패
+- `403`: 관리자 권한 없음
+- `404`: 지원하지 않는 리소스 또는 콘텐츠 없음
+- `422`: path 파라미터 형식 오류
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 관리자 권한 없음
+- `NOT_FOUND`: 지원하지 않는 리소스 또는 콘텐츠 없음
 
 ## GET /health
 

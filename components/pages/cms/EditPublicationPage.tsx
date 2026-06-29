@@ -5,13 +5,22 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
-import { supabase } from '@/lib/supabaseClient';
+import { getCmsRecordData, updateCmsRecord } from '@/lib/api/cms';
 import { CmsImage } from '@/components/cms/CmsImage';
 import { getErrorMessage } from '@/lib/cmsUtils';
 
-const sanitizeForStorage = (filename: string) => filename.replace(/[^a-zA-Z0-9._-]/g, '');
-
 interface EditPublicationPageProps { publicationId: number; onBack: () => void; }
+
+interface PublicationRecord {
+  title: string;
+  authors: string;
+  journal: string;
+  year: number;
+  doi_link: string;
+  abstract: string;
+  image_url?: string | null;
+  is_featured: boolean;
+}
 
 export function EditPublicationPage({ publicationId, onBack }: EditPublicationPageProps) {
   const [loading, setLoading] = useState(true);
@@ -25,12 +34,11 @@ export function EditPublicationPage({ publicationId, onBack }: EditPublicationPa
     abstract: '',
     is_featured: false,
   });
-  const [newImage, setNewImage] = useState<File | null>(null);
-  const [existingImageUrl, setExistingImageUrl] = useState<string | null>(null);
+  const [imageUrl, setImageUrl] = useState('');
 
   useEffect(() => {
     const fetchPublication = async () => {
-      const { data } = await supabase.from('publications').select('*').eq('id', publicationId).single();
+      const data = await getCmsRecordData<PublicationRecord>('publications', publicationId);
       if (data) {
         setPubData({
           title: data.title || '',
@@ -41,7 +49,7 @@ export function EditPublicationPage({ publicationId, onBack }: EditPublicationPa
           abstract: data.abstract || '',
           is_featured: data.is_featured || false,
         });
-        setExistingImageUrl(data.image_url);
+        setImageUrl(data.image_url || '');
       }
       setLoading(false);
     };
@@ -53,47 +61,12 @@ export function EditPublicationPage({ publicationId, onBack }: EditPublicationPa
     setPubData(prev => ({ ...prev, [name]: type === 'number' ? parseInt(value, 10) || 0 : value }));
   };
 
-  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files?.[0]) setNewImage(e.target.files[0]);
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setMessage('');
     try {
-      let finalImageUrl = existingImageUrl;
-
-      if (newImage) {
-        // 기존 이미지가 있으면 삭제
-        if (existingImageUrl) {
-          try {
-            const oldPath = existingImageUrl.substring(existingImageUrl.indexOf('public/'));
-            await supabase.storage.from('publication-images').remove([oldPath]);
-          } catch (removeError) {
-             console.warn("기존 이미지 삭제 실패(무시하고 진행):", removeError);
-          }
-        }
-        
-        // 새 이미지 업로드
-        const imagePath = `public/publication-images/${Date.now()}_${sanitizeForStorage(newImage.name)}`;
-        const { error: uploadError } = await supabase.storage.from('publication-images').upload(imagePath, newImage);
-        
-        // ⬇️ 주요 변경점: 업로드 오류를 명시적으로 확인 ⬇️
-        if (uploadError) {
-          throw uploadError; // 오류가 있으면 즉시 중단
-        }
-        
-        const { data: urlData } = supabase.storage.from('publication-images').getPublicUrl(imagePath);
-        finalImageUrl = urlData.publicUrl;
-      }
-
-      const { error: updateError } = await supabase.from('publications').update({ ...pubData, image_url: finalImageUrl }).eq('id', publicationId);
-
-      // ⬇️ DB 업데이트 오류 확인 ⬇️
-      if (updateError) {
-        throw updateError;
-      }
+      await updateCmsRecord<PublicationRecord>('publications', publicationId, { ...pubData, image_url: imageUrl.trim() || null });
 
       setMessage('성공적으로 수정되었습니다.');
       setTimeout(onBack, 1000);
@@ -121,9 +94,9 @@ export function EditPublicationPage({ publicationId, onBack }: EditPublicationPa
             </div>
             <div className="space-y-2"><Label>초록 (Abstract)</Label><Textarea name="abstract" value={pubData.abstract} onChange={handleChange} rows={6} /></div>
             <div className="space-y-2">
-              <Label htmlFor="pub-image-input">썸네일 이미지</Label>
-              {existingImageUrl && <CmsImage src={existingImageUrl} alt="Current thumbnail" className="rounded-md border max-w-xs my-2" />}
-              <Input id="pub-image-input" type="file" accept="image/*" onChange={handleImageChange} />
+              <Label htmlFor="pub-image-url">썸네일 이미지 URL</Label>
+              {imageUrl && <CmsImage src={imageUrl} alt="Current thumbnail" className="rounded-md border max-w-xs my-2" />}
+              <Input id="pub-image-url" type="url" value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} placeholder="https://..." />
             </div>
             <div className="flex items-center space-x-2 pt-2"><Checkbox id="is_featured" checked={pubData.is_featured} onCheckedChange={(checked) => setPubData(prev => ({ ...prev, is_featured: !!checked }))} /><Label htmlFor="is_featured">Featured Publication으로 지정</Label></div>
             

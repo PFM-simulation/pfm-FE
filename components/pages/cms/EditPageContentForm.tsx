@@ -4,7 +4,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { supabase } from '@/lib/supabaseClient';
+import {
+  collectAllCmsRecords,
+  getCmsPageContent,
+  updateCmsPageContent,
+} from '@/lib/api/cms';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Trash2, Plus } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -78,14 +82,14 @@ export function EditPageContentForm({ pageKey, onBack }: EditPageContentFormProp
 
       // Fetch publications
       if (pageKey !== 'professor') {
-        const { data: pubData } = await supabase.from('publications').select('id, title, year, journal').order('year', { ascending: false });
-        if (pubData) setAllPublications(pubData);
+        const pubData = await collectAllCmsRecords<PublicationOption>('publications');
+        setAllPublications(pubData.sort((a, b) => b.year - a.year));
       }
 
-      const { data } = await supabase.from('pages').select('content').eq('page_key', pageKey).single();
+      const data = await getCmsPageContent<PageEditorContent>(pageKey);
 
-      if (data?.content) {
-        const processedContent = { ...data.content };
+      if (data) {
+        const processedContent = { ...data };
 
         // 🆕 Research Page: 섹션 배열 초기화 (없으면 빈 배열)
         if (!processedContent.research_sections) {
@@ -102,10 +106,10 @@ export function EditPageContentForm({ pageKey, onBack }: EditPageContentFormProp
         // Professor Page Handling
         if (pageKey === 'professor') {
           setTextBlocks({
-            education: ((data.content.education || []) as TimelineItem[]).map((item) => `${item.period} | ${item.description}`).join('\n'),
-            experience: ((data.content.experience || []) as TimelineItem[]).map((item) => `${item.period} | ${item.description}`).join('\n'),
-            awards_and_honors: ((data.content.awards_and_honors || []) as TimelineItem[]).map((item) => `${item.period} | ${item.description}`).join('\n'),
-            research_interests: (data.content.research_interests || []).join('\n')
+            education: ((data.education || []) as TimelineItem[]).map((item) => `${item.period} | ${item.description}`).join('\n'),
+            experience: ((data.experience || []) as TimelineItem[]).map((item) => `${item.period} | ${item.description}`).join('\n'),
+            awards_and_honors: ((data.awards_and_honors || []) as TimelineItem[]).map((item) => `${item.period} | ${item.description}`).join('\n'),
+            research_interests: (data.research_interests || []).join('\n')
           });
         }
       } else {
@@ -198,8 +202,7 @@ export function EditPageContentForm({ pageKey, onBack }: EditPageContentFormProp
 
       }
 
-      const { error } = await supabase.from('pages').update({ content: finalContent }).eq('page_key', pageKey);
-      if (error) throw error;
+      await updateCmsPageContent(pageKey, finalContent);
       setMessage('페이지가 성공적으로 저장되었습니다.');
       setTimeout(onBack, 1500);
     } catch (err: unknown) {

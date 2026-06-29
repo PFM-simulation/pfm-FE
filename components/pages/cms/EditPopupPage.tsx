@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { supabase } from '@/lib/supabaseClient';
+import { createCmsRecord, getCmsRecordData, updateCmsRecord } from '@/lib/api/cms';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label as CheckboxLabel } from '@/components/ui/label';
 import {
@@ -17,14 +17,20 @@ import {
 } from "@/components/ui/dialog";
 import { TiptapEditor } from '@/components/ui/tiptap-editor';
 import type { Editor } from '@tiptap/react';
-import { getErrorMessage } from '@/lib/cmsUtils';
+import { getErrorMessage, resolveCmsHtmlAssetUrls } from '@/lib/cmsUtils';
 
 interface EditPopupPageProps {
   popupId?: number;
   onBack: () => void;
 }
 
-const sanitizeForStorage = (filename: string) => filename.replace(/[^a-zA-Z0-9._-]/g, '');
+interface PopupRecord {
+  title: string;
+  content: string;
+  link_url: string;
+  is_active: boolean;
+  image_url?: string | null;
+}
 
 export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
   const [formData, setFormData] = useState({
@@ -42,7 +48,7 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
     if (popupId) {
       const fetchPopup = async () => {
         setLoading(true);
-        const { data } = await supabase.from('popups').select('*').eq('id', popupId).single();
+        const data = await getCmsRecordData<PopupRecord>('popups', popupId);
         if (data) {
           setFormData({
             title: data.title,
@@ -65,27 +71,10 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
   };
 
   const handleImageUpload = useCallback(async (editor: Editor) => {
-    const input = document.createElement('input');
-    input.setAttribute('type', 'file');
-    input.setAttribute('accept', 'image/*');
-    input.click();
-
-    input.onchange = async () => {
-      if (input.files && input.files.length > 0) {
-        const file = input.files[0];
-        setMessage('이미지 업로드 중...');
-        const storageFileName = sanitizeForStorage(file.name);
-        const filePath = `public/popups/content-images/${Date.now()}_${storageFileName}`;
-        const { error: uploadError } = await supabase.storage.from('notice-attachments').upload(filePath, file);
-        if (uploadError) {
-          setMessage(`이미지 업로드 오류: ${uploadError.message}`);
-          return;
-        }
-        const { data: urlData } = supabase.storage.from('notice-attachments').getPublicUrl(filePath);
-        editor.chain().focus().setImage({ src: urlData.publicUrl }).run();
-        setMessage('이미지 업로드 완료.');
-      }
-    };
+    const imageUrl = window.prompt('삽입할 이미지 URL을 입력하세요.');
+    const trimmedUrl = imageUrl?.trim();
+    if (!trimmedUrl) return;
+    editor.chain().focus().setImage({ src: trimmedUrl }).run();
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -99,12 +88,10 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
       };
 
       if (popupId) {
-        const { error } = await supabase.from('popups').update(finalData).eq('id', popupId);
-        if (error) throw error;
+        await updateCmsRecord<PopupRecord>('popups', popupId, finalData);
         setMessage('팝업이 성공적으로 수정되었습니다.');
       } else {
-        const { error } = await supabase.from('popups').insert([finalData]);
-        if (error) throw error;
+        await createCmsRecord<PopupRecord>('popups', finalData);
         setMessage('새 팝업이 성공적으로 추가되었습니다.');
       }
       setTimeout(onBack, 1000);
@@ -167,7 +154,7 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
           </DialogHeader>
 
           <div className="py-4 prose prose-sm dark:prose-invert max-w-none">
-            <div dangerouslySetInnerHTML={{ __html: formData.content }} />
+            <div dangerouslySetInnerHTML={{ __html: resolveCmsHtmlAssetUrls(formData.content) }} />
           </div>
 
           <DialogFooter className="sm:justify-between gap-2">

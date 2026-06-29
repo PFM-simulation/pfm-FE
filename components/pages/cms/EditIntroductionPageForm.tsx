@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { supabase } from '@/lib/supabaseClient';
+import { getCmsPageContent, updateCmsPageContent } from '@/lib/api/cms';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Trash2, Plus } from 'lucide-react';
 import { getErrorMessage, isCmsRecord } from '@/lib/cmsUtils';
@@ -44,8 +44,8 @@ export function EditIntroductionPageForm({ onBack }: EditIntroductionPageFormPro
   useEffect(() => {
     const fetchContent = async () => {
       setLoading(true);
-      const { data } = await supabase.from('pages').select('content').eq('page_key', 'introduction').single();
-      setContent(data?.content || {});
+      const data = await getCmsPageContent<IntroductionEditorContent>('introduction');
+      setContent(data || {});
       setLoading(false);
     };
     fetchContent();
@@ -91,8 +91,7 @@ export function EditIntroductionPageForm({ onBack }: EditIntroductionPageFormPro
     setLoading(true);
     setMessage('');
     try {
-      const { error } = await supabase.from('pages').update({ content }).eq('page_key', 'introduction');
-      if (error) throw error;
+      await updateCmsPageContent('introduction', content);
       setMessage('소개 페이지 콘텐츠가 성공적으로 저장되었습니다.');
       setTimeout(onBack, 1500);
     } catch (err: unknown) {

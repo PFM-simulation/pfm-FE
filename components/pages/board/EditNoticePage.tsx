@@ -5,24 +5,24 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
-import { supabase } from '@/lib/supabaseClient';
+import { getCmsRecordData, updateCmsRecord } from '@/lib/api/cms';
 import { X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TiptapEditor } from '@/components/ui/tiptap-editor';
 import type { Editor } from '@tiptap/react';
-import { getErrorMessage, getStoragePathFromPublicUrl } from '@/lib/cmsUtils';
-
-const sanitizeForStorage = (filename: string) => {
-  const cleaned = filename.replace(/[^a-zA-Z0-9._-]/g, '');
-  if (cleaned.indexOf('.') === -1) {
-    const extension = filename.split('.').pop();
-    return `${cleaned}.${extension}`;
-  }
-  return cleaned;
-};
+import { getErrorMessage } from '@/lib/cmsUtils';
 
 interface Attachment { name: string; url: string; }
+
+interface NoticeFormRecord {
+  title: string;
+  title_ko?: string;
+  content: string;
+  content_ko?: string;
+  author: string;
+  attachments?: Attachment[] | null;
+}
 
 interface EditNoticePageProps {
   id: string;
@@ -37,9 +37,9 @@ export function EditNoticePage({ id }: EditNoticePageProps) {
   const [content, setContent] = useState('');
   const [contentKo, setContentKo] = useState('');
   const [author, setAuthor] = useState('');
-  const [newAttachments, setNewAttachments] = useState<File[]>([]);
   const [existingAttachments, setExistingAttachments] = useState<Attachment[]>([]);
-  const [initialAttachments, setInitialAttachments] = useState<Attachment[]>([]);
+  const [newAttachmentName, setNewAttachmentName] = useState('');
+  const [newAttachmentUrl, setNewAttachmentUrl] = useState('');
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
 
@@ -47,7 +47,7 @@ export function EditNoticePage({ id }: EditNoticePageProps) {
     const fetchNotice = async () => {
       if (!noticeId) return;
       setLoading(true);
-      const { data } = await supabase.from('notices').select('*').eq('id', noticeId).single();
+      const data = await getCmsRecordData<NoticeFormRecord>('notices', noticeId);
       if (data) {
         setTitle(data.title);
         setTitleKo(data.title_ko || '');
@@ -55,45 +55,33 @@ export function EditNoticePage({ id }: EditNoticePageProps) {
         setContentKo(data.content_ko || '');
         setAuthor(data.author);
         setExistingAttachments(data.attachments || []);
-        setInitialAttachments(data.attachments || []);
       }
       setLoading(false);
     };
     fetchNotice();
   }, [noticeId]);
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files) setNewAttachments(prev => [...prev, ...Array.from(e.target.files!)]);
-  };
-  const removeNewAttachment = (index: number) => {
-    setNewAttachments(newAttachments.filter((_, i) => i !== index));
-  };
   const removeExistingAttachment = (index: number) => {
     setExistingAttachments(existingAttachments.filter((_, i) => i !== index));
   };
+  const addAttachment = () => {
+    const name = newAttachmentName.trim();
+    const url = newAttachmentUrl.trim();
+    if (!name || !url) {
+      setMessage('첨부파일 이름과 URL을 모두 입력하세요.');
+      return;
+    }
+    setExistingAttachments(prev => [...prev, { name, url }]);
+    setNewAttachmentName('');
+    setNewAttachmentUrl('');
+    setMessage('');
+  };
 
   const handleImageUpload = useCallback(async (editor: Editor) => {
-    const input = document.createElement('input');
-    input.setAttribute('type', 'file');
-    input.setAttribute('accept', 'image/*');
-    input.click();
-
-    input.onchange = async () => {
-      if (input.files && input.files.length > 0) {
-        const file = input.files[0];
-        setMessage('이미지 업로드 중...');
-        const storageFileName = sanitizeForStorage(file.name);
-        const filePath = `public/images/${Date.now()}_${storageFileName}`;
-        const { error: uploadError } = await supabase.storage.from('notice-attachments').upload(filePath, file);
-        if (uploadError) {
-          setMessage(`이미지 업로드 오류: ${uploadError.message}`);
-          return;
-        }
-        const { data: urlData } = supabase.storage.from('notice-attachments').getPublicUrl(filePath);
-        editor.chain().focus().setImage({ src: urlData.publicUrl }).run();
-        setMessage('이미지 업로드 완료.');
-      }
-    };
+    const imageUrl = window.prompt('삽입할 이미지 URL을 입력하세요.');
+    const trimmedUrl = imageUrl?.trim();
+    if (!trimmedUrl) return;
+    editor.chain().focus().setImage({ src: trimmedUrl }).run();
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -106,43 +94,14 @@ export function EditNoticePage({ id }: EditNoticePageProps) {
       const cleanContent = sanitizeContent(content);
       const cleanContentKo = sanitizeContent(contentKo);
 
-      const attachmentsToDelete = initialAttachments.filter(initial => !existingAttachments.some(existing => existing.url === initial.url));
-      const filePathsToDelete = attachmentsToDelete
-        .map(file => getStoragePathFromPublicUrl(file.url))
-        .filter((path): path is string => Boolean(path));
-
-      const uploadedAttachments: Attachment[] = [];
-      const uploadedAttachmentPaths: string[] = [];
-      for (const file of newAttachments) {
-        const filePath = `public/files/${Date.now()}_${sanitizeForStorage(file.name)}`;
-        const { error } = await supabase.storage.from('notice-attachments').upload(filePath, file);
-        if (error) throw error;
-        const { data: urlData } = supabase.storage.from('notice-attachments').getPublicUrl(filePath);
-        uploadedAttachmentPaths.push(filePath);
-        uploadedAttachments.push({ name: file.name, url: urlData.publicUrl });
-      }
-      const finalAttachments = [...existingAttachments, ...uploadedAttachments];
-
-      const { error: updateError } = await supabase
-        .from('notices')
-        .update({
-          title, title_ko: titleKo,
-          content: cleanContent, content_ko: cleanContentKo,
-          author, attachments: finalAttachments
-        })
-        .eq('id', noticeId);
-
-      if (updateError) {
-        if (uploadedAttachmentPaths.length > 0) {
-          await supabase.storage.from('notice-attachments').remove(uploadedAttachmentPaths);
-        }
-        throw updateError;
-      }
-
-      if (filePathsToDelete.length > 0) {
-        const { error: removeError } = await supabase.storage.from('notice-attachments').remove(filePathsToDelete);
-        if (removeError) throw removeError;
-      }
+      await updateCmsRecord<NoticeFormRecord>('notices', noticeId, {
+        title,
+        title_ko: titleKo,
+        content: cleanContent,
+        content_ko: cleanContentKo,
+        author,
+        attachments: existingAttachments,
+      });
 
       setMessage('성공적으로 수정되었습니다.');
       setTimeout(() => router.push(`/board/news/${noticeId}`), 1500);
@@ -199,34 +158,25 @@ export function EditNoticePage({ id }: EditNoticePageProps) {
             </Tabs>
 
             <div className="space-y-2 mt-4">
-              <Label htmlFor="attachment-input">첨부파일</Label>
+              <Label>첨부파일 URL</Label>
               {existingAttachments.length > 0 && (
                 <div className="mt-2 space-y-2">
                   <p className="text-sm font-medium">현재 파일:</p>
                   <ul className="list-disc list-inside text-sm text-muted-foreground">
                     {existingAttachments.map((file, index) => (
-                      <li key={index} className="flex items-center justify-between">
-                        <a href={file.url} target="_blank" rel="noopener noreferrer" className="text-primary underline">{file.name}</a>
-                        <Button type="button" variant="ghost" size="icon" className="h-6 w-6" onClick={() => removeExistingAttachment(index)}><X className="h-4 w-4" /></Button>
+                      <li key={index} className="flex items-center justify-between gap-2">
+                        <a href={file.url} target="_blank" rel="noopener noreferrer" className="truncate text-primary underline">{file.name}</a>
+                        <Button type="button" variant="ghost" size="icon" className="h-6 w-6 shrink-0" onClick={() => removeExistingAttachment(index)}><X className="h-4 w-4" /></Button>
                       </li>
                     ))}
                   </ul>
                 </div>
               )}
-              <Input id="attachment-input" type="file" multiple onChange={handleFileChange} />
-              {newAttachments.length > 0 && (
-                <div className="mt-2 space-y-2">
-                  <p className="text-sm font-medium">새로 추가할 파일:</p>
-                  <ul className="list-disc list-inside text-sm text-muted-foreground">
-                    {newAttachments.map((file, index) => (
-                      <li key={index} className="flex items-center justify-between">
-                        <span>{file.name}</span>
-                        <Button type="button" variant="ghost" size="icon" className="h-6 w-6" onClick={() => removeNewAttachment(index)}><X className="h-4 w-4" /></Button>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
+              <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto]">
+                <Input value={newAttachmentName} onChange={(e) => setNewAttachmentName(e.target.value)} placeholder="파일명" />
+                <Input type="url" value={newAttachmentUrl} onChange={(e) => setNewAttachmentUrl(e.target.value)} placeholder="https://..." />
+                <Button type="button" variant="outline" onClick={addAttachment}>추가</Button>
+              </div>
             </div>
             <div className="flex justify-between items-center mt-8">
               <Button type="submit" disabled={loading}>{loading ? '수정 중...' : '수정 완료'}</Button>

@@ -115,7 +115,7 @@ const groups = [
       'npm.cmd run test:boundaries',
     ],
     patterns: [
-      /^lib\/api\/(admin|chatSessions|errors|http|jobs|results|sharedTypes|simulations|visualizations)(\.test)?\.ts$/,
+      /^lib\/api\/(admin|chatSessions|cms|errors|http|jobs|results|sharedTypes|simulations|visualizations)(\.test)?\.ts$/,
       /^components\/pages\/simulation\/simulation2\/(simulationParameterMappers|workflowHelpers|workflowMappers|workflowTypes)(\.test)?\.tsx?$/,
     ],
   },
@@ -180,7 +180,6 @@ const groups = [
       /^components\/ui\/.+\.(ts|tsx)$/,
       /^hooks\/.+(\.test)?\.tsx?$/,
       /^lib\/utils(\.test)?\.ts$/,
-      /^utils\/supabase\/server\.ts$/,
     ],
   },
   {
@@ -222,6 +221,7 @@ const expectedGroupSamples = [
   ['scripts/check-strict-scope-coverage.mjs', 'w0-w12-verification'],
   ['.codex/ref_docs/refactoring/w12-completion-audit.md', 'refactoring-docs'],
   ['lib/api/admin.ts', 'w2-w3-api-dto-mappers'],
+  ['lib/api/cms.ts', 'w2-w3-api-dto-mappers'],
   ['components/pages/simulation/simulation2/workflowTypes.ts', 'w2-w3-api-dto-mappers'],
   ['lib/apiClient.ts', 's4-api-client-auth'],
   ['app/board/news/page.tsx', 'components-structure-cleanup'],
@@ -237,9 +237,8 @@ const expectedGroupSamples = [
   ['next.config.ts', 'w11-js-route-config-docs'],
 ];
 
-const expectedUnassignedSamples = [
-  'lib/supabaseClient.ts',
-];
+/** @type {string[]} */
+const expectedUnassignedSamples = [];
 
 const allowedOverlaps = [
   {
