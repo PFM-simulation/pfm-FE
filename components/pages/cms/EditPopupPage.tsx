@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/dialog";
 import { TiptapEditor } from '@/components/ui/tiptap-editor';
 import type { Editor } from '@tiptap/react';
+import { CmsImage } from '@/components/cms/CmsImage';
 import { getErrorMessage, resolveCmsHtmlAssetUrls } from '@/lib/cmsUtils';
 
 interface EditPopupPageProps {
@@ -36,6 +37,7 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
   const [formData, setFormData] = useState({
     title: '',
     content: '',
+    image_url: '',
     link_url: '',
     is_active: false
   });
@@ -53,6 +55,7 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
           setFormData({
             title: data.title,
             content: data.content,
+            image_url: data.image_url || '',
             link_url: data.link_url,
             is_active: data.is_active
           });
@@ -84,7 +87,7 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
     try {
       const finalData = {
         ...formData,
-        image_url: null,
+        image_url: formData.image_url || null,
       };
 
       if (popupId) {
@@ -132,6 +135,23 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
               <Input name="link_url" value={formData.link_url || ''} onChange={handleChange} placeholder="https://..." />
             </div>
 
+            <div className="space-y-2">
+              <Label>Popup Image URL</Label>
+              {formData.image_url && (
+                <CmsImage
+                  src={formData.image_url}
+                  alt={formData.title || 'Popup image'}
+                  className="max-w-xs rounded-md border"
+                />
+              )}
+              <Input
+                name="image_url"
+                value={formData.image_url || ''}
+                onChange={handleChange}
+                placeholder="/uploads/popups/image.jpg"
+              />
+            </div>
+
             <div className="flex items-center space-x-2 pt-2">
               <Checkbox id="is_active" checked={formData.is_active} onCheckedChange={(checked) => setFormData(prev => ({ ...prev, is_active: !!checked }))} />
               <CheckboxLabel htmlFor="is_active">이 팝업을 홈페이지에 표시 (Active)</CheckboxLabel>
@@ -154,6 +174,13 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
           </DialogHeader>
 
           <div className="py-4 prose prose-sm dark:prose-invert max-w-none">
+            {formData.image_url && (
+              <CmsImage
+                src={formData.image_url}
+                alt={formData.title || 'Popup image'}
+                className="mb-4 max-h-64 w-full rounded-md object-cover"
+              />
+            )}
             <div dangerouslySetInnerHTML={{ __html: resolveCmsHtmlAssetUrls(formData.content) }} />
           </div>
 

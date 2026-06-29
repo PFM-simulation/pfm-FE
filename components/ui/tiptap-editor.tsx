@@ -174,6 +174,7 @@ interface TiptapEditorProps {
 export function TiptapEditor({ value, onChange, onImageUpload }: TiptapEditorProps) {
   const editorContent = resolveCmsHtmlAssetUrls(value);
   const editor = useEditor({
+    immediatelyRender: false,
     extensions: [
       StarterKit,
       Underline,
@@ -185,7 +186,6 @@ export function TiptapEditor({ value, onChange, onImageUpload }: TiptapEditorPro
     onUpdate: ({ editor }) => {
       onChange(editor.getHTML());
     },
-    immediatelyRender: false,
     editorProps: {
       attributes: {
         class: 'prose prose-sm dark:prose-invert max-w-none min-h-[200px] p-4 focus:outline-none',
