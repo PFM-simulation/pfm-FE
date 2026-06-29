@@ -1,0 +1,119 @@
+import { NextRequest, NextResponse } from 'next/server';
+
+export const dynamic = 'force-dynamic';
+
+const HOP_BY_HOP_HEADERS = new Set([
+  'connection',
+  'content-length',
+  'host',
+  'keep-alive',
+  'proxy-authenticate',
+  'proxy-authorization',
+  'te',
+  'trailer',
+  'transfer-encoding',
+  'upgrade',
+]);
+
+const RESPONSE_HEADERS_TO_DROP = new Set([
+  'content-encoding',
+  'content-length',
+  'transfer-encoding',
+]);
+
+function normalizeApiBaseUrl(value: string): string {
+  return value
+    .replace(/\/+$/, '')
+    .replace(/\/api\/v1$/i, '');
+}
+
+function getBackendBaseUrl(): string {
+  return normalizeApiBaseUrl(
+    process.env.NEXT_PUBLIC_PFM_API_URL ||
+      process.env.NEXT_PUBLIC_PFM_LLM_URL ||
+      '',
+  );
+}
+
+function createProxyRequestHeaders(request: NextRequest): Headers {
+  const headers = new Headers(request.headers);
+
+  HOP_BY_HOP_HEADERS.forEach((headerName) => headers.delete(headerName));
+  return headers;
+}
+
+function createProxyResponseHeaders(response: Response): Headers {
+  const headers = new Headers(response.headers);
+
+  RESPONSE_HEADERS_TO_DROP.forEach((headerName) => headers.delete(headerName));
+  return headers;
+}
+
+async function proxy(request: NextRequest): Promise<NextResponse> {
+  const backendBaseUrl = getBackendBaseUrl();
+  if (!backendBaseUrl) {
+    return NextResponse.json(
+      {
+        error: {
+          code: 'CONFIGURATION_ERROR',
+          message: 'PFM API base URL is not configured. Set NEXT_PUBLIC_PFM_API_URL.',
+        },
+      },
+      { status: 500 },
+    );
+  }
+
+  const targetUrl = `${backendBaseUrl}${request.nextUrl.pathname}${request.nextUrl.search}`;
+  const body = request.method === 'GET' || request.method === 'HEAD'
+    ? undefined
+    : await request.arrayBuffer();
+
+  try {
+    const response = await fetch(targetUrl, {
+      method: request.method,
+      headers: createProxyRequestHeaders(request),
+      body,
+      redirect: 'manual',
+    });
+
+    return new NextResponse(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers: createProxyResponseHeaders(response),
+    });
+  } catch {
+    return NextResponse.json(
+      {
+        error: {
+          code: 'UPSTREAM_FETCH_FAILED',
+          message: 'PFM API request failed.',
+        },
+      },
+      { status: 502 },
+    );
+  }
+}
+
+export function GET(request: NextRequest) {
+  return proxy(request);
+}
+
+export function HEAD(request: NextRequest) {
+  return proxy(request);
+}
+
+export function POST(request: NextRequest) {
+  return proxy(request);
+}
+
+export function PATCH(request: NextRequest) {
+  return proxy(request);
+}
+
+export function PUT(request: NextRequest) {
+  return proxy(request);
+}
+
+export function DELETE(request: NextRequest) {
+  return proxy(request);
+}

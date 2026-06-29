@@ -148,6 +148,20 @@ describe('apiClient auth flow', () => {
     expect(getPfmApiBaseUrl()).toBe('https://legacy-pfm.example.com');
   });
 
+  it('normalizes an accidental /api/v1 suffix from the configured API base URL', () => {
+    vi.stubEnv('NEXT_PUBLIC_PFM_API_URL', 'https://pfm.example.com/api/v1/');
+
+    expect(getPfmApiBaseUrl()).toBe('https://pfm.example.com');
+  });
+
+  it('uses the same-origin proxy for browser CMS requests', async () => {
+    fetchMock().mockResolvedValueOnce(jsonResponse({ items: [] }, { status: 200 }));
+
+    await expect(publicApiRequest('/api/v1/cms/pages')).resolves.toEqual({ items: [] });
+
+    expect(fetchMock().mock.calls[0][0]).toBe('/api/v1/cms/pages');
+  });
+
   it('normalizes FastAPI validation detail responses into API validation errors', async () => {
     fetchMock().mockResolvedValueOnce(
       jsonResponse(
