@@ -6,11 +6,11 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
-import { supabase } from '@/lib/supabaseClient';
+import { clearTokens, login } from '@/lib/auth';
 import Link from 'next/link';
 
 export function LoginPage() {
-  const [email, setEmail] = useState('');
+  const [userId, setUserId] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -21,12 +21,15 @@ export function LoginPage() {
     setError('');
 
     try {
-      const { error } = await supabase.auth.signInWithPassword({
-        email,
-        password,
-      });
+      const response = await login({ userId: userId.trim(), password });
 
-      if (error) throw error;
+      if (response.user.role !== 'admin') {
+        clearTokens();
+        setError('관리자 권한이 없는 계정입니다.');
+        return;
+      }
+
+      window.location.reload();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : '로그인 중 오류가 발생했습니다.');
     } finally {
@@ -44,8 +47,8 @@ export function LoginPage() {
         <CardContent>
           <form onSubmit={handleLogin} className="space-y-6">
             <div className="space-y-2">
-              <Label htmlFor="email">이메일</Label>
-              <Input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+              <Label htmlFor="user-id">로그인 아이디</Label>
+              <Input id="user-id" value={userId} onChange={(e) => setUserId(e.target.value)} required />
             </div>
             <div className="space-y-2">
               <Label htmlFor="password">비밀번호</Label>

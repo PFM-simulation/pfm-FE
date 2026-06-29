@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useState, useEffect } from 'react';
-import { supabase } from '@/lib/supabaseClient';
 import { isCmsRecord } from '@/lib/cmsUtils';
+import { getCmsPageContent } from '@/lib/api/cms';
 
 import { useLanguage } from '@/components/LanguageProvider';
 // Components
@@ -175,13 +175,13 @@ export function IntroductionPage() {
     const fetchPageData = async () => {
       try {
         setLoading(true);
-        const { data } = await supabase.from('pages').select('content').eq('page_key', 'introduction').single();
-        if (isCmsRecord(data?.content)) {
-          if (data.content.research) {
-            setResearchContent(data.content.research);
+        const data = await getCmsPageContent('introduction');
+        if (isCmsRecord(data)) {
+          if (data.research) {
+            setResearchContent(data.research);
           }
-          if (data.content.demo) {
-            setDemoContent(readDemoContent(data.content.demo));
+          if (data.demo) {
+            setDemoContent(readDemoContent(data.demo));
           }
         }
       } catch (e) {

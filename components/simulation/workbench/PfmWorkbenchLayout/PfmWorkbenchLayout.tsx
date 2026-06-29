@@ -11,6 +11,7 @@ import {
   PanelRightOpen,
 } from 'lucide-react';
 
+import { useLanguage } from '@/components/LanguageProvider';
 import { Button } from '@/components/ui/button';
 import { useApplyCssVariables } from '@/hooks/useCssVariables';
 import { cn } from '@/lib/utils';
@@ -79,6 +80,7 @@ export function PfmWorkbenchLayout({
   contextPanel,
   children,
 }: PfmWorkbenchLayoutProps) {
+  const { t } = useLanguage();
   const workbenchGridRef = useRef<HTMLDivElement | null>(null);
   const workbenchSectionRef = useRef<HTMLElement | null>(null);
   const panelResizeDragRef = useRef<{
@@ -276,7 +278,7 @@ export function PfmWorkbenchLayout({
               size="icon"
               className="h-8 w-8 shrink-0 text-slate-600"
               onClick={() => setIsSidebarOpen(open => !open)}
-              title={isSidebarOpen ? '좌측 패널 접기' : '좌측 패널 열기'}
+              title={isSidebarOpen ? t('pfm.layout.collapse_left') : t('pfm.layout.open_left')}
             >
               {isSidebarOpen ? <PanelLeftClose className="h-4 w-4" /> : <PanelLeftOpen className="h-4 w-4" />}
             </Button>
@@ -300,7 +302,7 @@ export function PfmWorkbenchLayout({
               size="icon"
               className="h-8 w-8 shrink-0 text-slate-600"
               onClick={() => setIsContextOpen(open => !open)}
-              title={isContextOpen ? '우측 패널 접기' : '우측 패널 열기'}
+              title={isContextOpen ? t('pfm.layout.collapse_right') : t('pfm.layout.open_right')}
             >
               {isContextOpen ? <PanelRightClose className="h-4 w-4" /> : <PanelRightOpen className="h-4 w-4" />}
             </Button>
@@ -325,8 +327,8 @@ export function PfmWorkbenchLayout({
             <button
               type="button"
               className="relative z-20 hidden h-full w-2 cursor-col-resize touch-none items-center justify-center border-r border-slate-200 bg-slate-50 text-slate-400 transition-colors hover:bg-blue-50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary xl:flex"
-              title="좌측 패널 너비 조절"
-              aria-label="좌측 패널 너비 조절"
+              title={t('pfm.layout.resize_left')}
+              aria-label={t('pfm.layout.resize_left')}
               role="separator"
               aria-orientation="vertical"
               aria-valuemin={MIN_SIDEBAR_WIDTH}
@@ -352,8 +354,8 @@ export function PfmWorkbenchLayout({
             <button
               type="button"
               className="relative z-20 hidden h-full w-2 cursor-col-resize touch-none items-center justify-center border-l border-slate-200 bg-slate-50 text-slate-400 transition-colors hover:bg-blue-50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary xl:flex"
-              title="우측 패널 너비 조절"
-              aria-label="우측 패널 너비 조절"
+              title={t('pfm.layout.resize_right')}
+              aria-label={t('pfm.layout.resize_right')}
               role="separator"
               aria-orientation="vertical"
               aria-valuemin={MIN_CONTEXT_WIDTH}
@@ -381,8 +383,8 @@ export function PfmWorkbenchLayout({
         <button
           type="button"
           className="relative z-30 flex h-5 w-full shrink-0 cursor-row-resize touch-none items-center justify-center rounded-md border border-slate-200 bg-slate-100 text-slate-500 shadow-sm transition-colors hover:bg-blue-50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          title="전체 워크벤치 높이 조절"
-          aria-label="전체 워크벤치 높이 조절"
+          title={t('pfm.layout.resize_height')}
+          aria-label={t('pfm.layout.resize_height')}
           role="separator"
           aria-orientation="horizontal"
           aria-valuemin={MIN_WORKBENCH_HEIGHT}

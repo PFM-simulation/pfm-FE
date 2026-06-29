@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect } from 'react';
 import { ScrollAnimation } from './ScrollAnimation';
-import { supabase } from '@/lib/supabaseClient';
 import merge from 'lodash.merge';
 import { ImageCarousel } from './ImageCarousel';
 import { useLanguage } from '@/components/LanguageProvider';
@@ -11,6 +10,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { CmsImage } from '@/components/CmsImage';
 import { getLocalizedField, type LocalizedCmsRecord } from '@/lib/cmsUtils';
+import { collectAllCmsRecords, getCmsPageContent } from '@/lib/api/cms';
 
 // 🆕 변경된 데이터 구조 인터페이스
 export interface ResearchSection {
@@ -68,13 +68,15 @@ export function ResearchPageTemplate({ pageKey, defaultContent }: ResearchPageTe
     useEffect(() => {
         const fetchData = async () => {
             setLoading(true);
-            const { data: pageData } = await supabase.from('pages').select('content').eq('page_key', pageKey).single();
-            const { data: pubData } = await supabase.from('publications').select('*').order('year', { ascending: false });
+            const [pageData, pubData] = await Promise.all([
+                getCmsPageContent<Partial<ResearchPageContent>>(pageKey),
+                collectAllCmsRecords<Publication>('publications'),
+            ]);
 
             let currentContent: ResearchPageContent;
-            if (pageData?.content) {
+            if (pageData) {
                 // 기존 데이터와의 호환성을 위해 merge 사용 시 주의 필요하지만, 구조가 바뀌었으므로 초기화 로직 강화
-                currentContent = merge({}, defaultContent, pageData.content) as ResearchPageContent;
+                currentContent = merge({}, defaultContent, pageData) as ResearchPageContent;
                 
                 // 구형 데이터 호환성 체크 (혹시 research_sections가 없을 경우 빈 배열 할당)
                 if (!currentContent.research_sections) {
@@ -85,7 +87,7 @@ export function ResearchPageTemplate({ pageKey, defaultContent }: ResearchPageTe
             }
             setContent(currentContent);
 
-            if (pubData && currentContent.related_publication_ids?.length > 0) {
+            if (pubData.length > 0 && currentContent.related_publication_ids?.length > 0) {
                 setPublications(pubData.filter(pub => currentContent.related_publication_ids.includes(pub.id)));
             } else {
                 setPublications([]);

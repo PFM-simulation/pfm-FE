@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import { Eye, Loader2 } from 'lucide-react';
 
+import { useLanguage } from '@/components/LanguageProvider';
 import { Button } from '@/components/ui/button';
 
 interface VisualizationWorkbenchViewProps {
@@ -22,6 +23,8 @@ export function VisualizationWorkbenchView({
   onOpenVisualization,
   children,
 }: VisualizationWorkbenchViewProps) {
+  const { t } = useLanguage();
+
   return (
     <div className="h-full min-h-0 overflow-hidden p-1.5">
       {showVisualization ? (
@@ -35,8 +38,8 @@ export function VisualizationWorkbenchView({
               <Eye className="h-5 w-5" />
             </div>
             <div className="space-y-1">
-              <p className="text-sm font-medium text-slate-950">시각화할 결과가 선택되지 않았습니다.</p>
-              <p className="text-xs text-slate-500">완료된 result를 열면 VTK.js viewer가 표시됩니다.</p>
+              <p className="text-sm font-medium text-slate-950">{t('pfm.visualization.empty_title')}</p>
+              <p className="text-xs text-slate-500">{t('pfm.visualization.empty_desc')}</p>
             </div>
             <Button
               type="button"
@@ -47,7 +50,7 @@ export function VisualizationWorkbenchView({
               onClick={() => void onOpenVisualization()}
             >
               {visualizationPending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Eye className="mr-1.5 h-3.5 w-3.5" />}
-              시각화 열기
+              {t('pfm.action.open_visualization')}
             </Button>
           </div>
         </div>

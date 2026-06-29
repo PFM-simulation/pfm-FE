@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import { Bot, FolderSearch, ScanSearch } from 'lucide-react';
 
+import { useLanguage } from '@/components/LanguageProvider';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { WorkbenchTab } from './types';
 
@@ -21,6 +22,8 @@ export function WorkbenchTabs({
   visualizationView,
   resultExplorerView,
 }: WorkbenchTabsProps) {
+  const { t } = useLanguage();
+
   return (
     <Tabs
       value={activeTab}
@@ -31,15 +34,15 @@ export function WorkbenchTabs({
         <TabsList className="grid h-9 w-full max-w-xl grid-cols-3 bg-slate-100">
           <TabsTrigger value="chat" className="gap-1.5 text-xs">
             <Bot className="h-3.5 w-3.5" />
-            채팅창
+            {t('pfm.tab.chat')}
           </TabsTrigger>
           <TabsTrigger value="visualization" className="gap-1.5 text-xs">
             <ScanSearch className="h-3.5 w-3.5" />
-            시각화
+            {t('pfm.tab.visualization')}
           </TabsTrigger>
           <TabsTrigger value="resultExplorer" className="gap-1.5 text-xs">
             <FolderSearch className="h-3.5 w-3.5" />
-            Result Explorer
+            {t('pfm.tab.result_explorer')}
           </TabsTrigger>
         </TabsList>
       </div>

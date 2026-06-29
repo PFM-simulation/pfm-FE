@@ -7,10 +7,10 @@ import { Button } from '@/components/ui/button';
 import { useLanguage } from '../LanguageProvider';
 import { ScrollAnimation } from '../ScrollAnimation';
 import { ResearchHighlightsSlider } from '../ResearchHighlightsSlider';
-import { supabase } from '@/lib/supabaseClient';
 import { motion, AnimatePresence } from 'framer-motion';
 import { CmsImage } from '@/components/CmsImage';
 import { getLocalizedField, isCmsRecord, type LocalizedCmsRecord } from '@/lib/cmsUtils';
+import { getCmsPageContent, listCmsRecords } from '@/lib/api/cms';
 
 type ResearchHighlight = React.ComponentProps<typeof ResearchHighlightsSlider>['highlights'][number];
 
@@ -106,32 +106,30 @@ export function HomePage() {
     const fetchPageData = async () => {
       setLoading(true);
 
-      const { data: pageData } = await supabase
-        .from('pages')
-        .select('content')
-        .eq('page_key', 'home')
-        .single();
+      const [pageData, pubs, projs, news, gallery] = await Promise.all([
+        getCmsPageContent<HomePageContent>('home'),
+        listCmsRecords<HomeAchievement>('publications', { page: 1, size: 4 }),
+        listCmsRecords<HomeAchievement>('projects', { page: 1, size: 4 }),
+        listCmsRecords<LocalizedCmsRecord>('notices', { page: 1, size: 4 }),
+        listCmsRecords<LocalizedCmsRecord>('gallery', { page: 1, size: 4 }),
+      ]);
 
-      if (pageData?.content) {
-        setPageContent(pageData.content as HomePageContent);
+      if (pageData) {
+        setPageContent(pageData);
       }
 
       // Achievements & News 로직 (기존 동일)
-      const { data: pubs } = await supabase.from('publications').select('*, created_at').order('created_at', { ascending: false }).limit(4);
-      const { data: projs } = await supabase.from('projects').select('*, created_at').order('created_at', { ascending: false }).limit(4);
-      const combinedAchievements = [...((pubs || []) as HomeAchievement[]), ...((projs || []) as HomeAchievement[])]
+      const combinedAchievements = [...pubs.items, ...projs.items]
         .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
         .slice(0, 4);
       setAchievements(combinedAchievements);
 
-      const { data: news } = await supabase.from('notices').select('id, created_at, title, title_ko, content, content_ko').eq('is_pinned', false).order('created_at', { ascending: false }).limit(4);
-      const { data: gallery } = await supabase.from('gallery').select('id, created_at, title, title_ko, thumbnail_url, content, content_ko').order('created_at', { ascending: false }).limit(4);
-
       // 뉴스/갤러리 데이터 매핑 시 언어 처리 미리 적용 가능 (여기서는 렌더링 시 처리)
-      const noticeItems = (news || [])
+      const noticeItems = news.items
+        .filter((item) => item.is_pinned !== true)
         .map((item) => readHomeNewsItem(item, 'notice'))
         .filter((item): item is HomeNewsItem => item !== null);
-      const galleryItems = (gallery || [])
+      const galleryItems = gallery.items
         .map((item) => readHomeNewsItem(item, 'gallery'))
         .filter((item): item is HomeNewsItem => item !== null);
 

@@ -4,6 +4,7 @@ import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader2, Play, RefreshCw } from 'lucide-react';
 import { BugReportButton } from '@/components/simulation/BugReportButton';
+import { useLanguage } from '@/components/LanguageProvider';
 import { JobResultListCard } from '@/components/simulation/JobResultListCard';
 import {
   getPfmChatDraftKey,
@@ -195,18 +196,18 @@ function toEditableString(value: unknown, fallback: string): string {
 
 // ---------- Status labels ----------
 
-const STATUS_LABELS: Record<string, string> = {
-  idle: '대기 중',
-  chatting: 'AI가 요청을 분석 중...',
-  draft: '시뮬레이션 파라미터 설정 중',
-  submitting: '실행 작업 제출 중...',
-  queued: '시뮬레이션 대기 중...',
-  running: '시뮬레이션 실행 중...',
-  completed: '시뮬레이션 완료',
-  visualizing: '시각화 세션 생성 중...',
-  ready: '시각화 준비 완료!',
-  failed: '오류 발생',
-  cancelled: '취소됨',
+const STATUS_LABEL_KEYS: Record<string, string> = {
+  idle: 'pfm.status.idle',
+  chatting: 'pfm.status.chatting',
+  draft: 'pfm.status.draft',
+  submitting: 'pfm.status.submitting',
+  queued: 'pfm.status.queued',
+  running: 'pfm.status.running',
+  completed: 'pfm.status.completed',
+  visualizing: 'pfm.status.visualizing',
+  ready: 'pfm.status.ready',
+  failed: 'pfm.status.failed',
+  cancelled: 'pfm.status.cancelled',
 };
 
 // ---------- API helpers ----------
@@ -303,15 +304,15 @@ function pickDefaultVisualizationField(fields: string[], preferredField?: string
   return fields.find(field => field === 'phase') ?? fields[0] ?? null;
 }
 
-function getStopJobButtonTitle(status: JobStatus | null) {
-  if (status === 'submitted') return '제출된 작업 취소';
-  if (status === 'pending') return '대기 중 작업 취소';
-  if (status === 'running') return '시뮬레이션 중단';
-  return '취소할 수 없는 작업입니다';
+function getStopJobButtonTitle(status: JobStatus | null, t: (key: string) => string) {
+  if (status === 'submitted') return t('pfm.action.cancel_submitted_job');
+  if (status === 'pending') return t('pfm.action.cancel_queued_job');
+  if (status === 'running') return t('pfm.action.stop_running_simulation');
+  return t('pfm.action.job_not_cancellable');
 }
 
-function getStopJobButtonLabel(status: JobStatus | null) {
-  return status === 'running' ? '시뮬레이션 중단' : '작업 취소';
+function getStopJobButtonLabel(status: JobStatus | null, t: (key: string) => string) {
+  return status === 'running' ? t('pfm.action.stop_running_simulation') : t('pfm.action.cancel_job');
 }
 
 // ---------- Component ----------
@@ -323,7 +324,14 @@ interface Simulation2PageProps {
 
 export function Simulation2Page({ initialSessionId = null, nickname = null }: Simulation2PageProps = {}) {
   const router = useRouter();
+  const { t } = useLanguage();
   const { toast } = useToast();
+  const statusLabels = useMemo(
+    () => Object.fromEntries(
+      Object.entries(STATUS_LABEL_KEYS).map(([status, key]) => [status, t(key)]),
+    ) as Record<string, string>,
+    [t],
+  );
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [sessionListRefreshKey, setSessionListRefreshKey] = useState(0);
   // 시뮬레이션 리스트는 새 시뮬 생성 / 잡 제출 / 종료 등에서 갱신.
@@ -423,13 +431,13 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
     setVisualizationPaneFields([null, null, null, null]);
   }, []);
 
-  const examplePrompts = [
-    "Al-Si 7% 합금의 등축정 응고 시뮬레이션",
-    "Al-Mg 5% 고용체 응고 시뮬레이션",
-    "Al-Cu 4% 석출 경화 합금 시뮬레이션",
-    "Fe-Nd-B 자석 합금 시뮬레이션",
-  ];
-  const displayNickname = useMemo(() => nickname?.trim() || '연구원', [nickname]);
+  const examplePrompts = useMemo(() => [
+    t('pfm.example.1'),
+    t('pfm.example.2'),
+    t('pfm.example.3'),
+    t('pfm.example.4'),
+  ], [t]);
+  const displayNickname = useMemo(() => nickname?.trim() || t('pfm.chat.default_nickname'), [nickname, t]);
 
   const displayMissingFields = useMemo(() => getVisibleMissingFields(workflow.missingFields), [workflow.missingFields]);
   const needsLlmValidationReview = useMemo(() => hasLlmValidationField(workflow.missingFields), [workflow.missingFields]);
@@ -494,7 +502,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
     invalidateJobMonitorToken,
   } = useJobMonitorSession({
     jobStatus: workflow.jobStatus,
-    statusLabels: STATUS_LABELS,
+    statusLabels,
     setWorkflow,
     setIsLoading,
     checkVisualizationAvailability,
@@ -539,7 +547,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
             chatSessionId: session.sessionId,
             simulationId: null,
             stage: 'idle',
-            currentStep: STATUS_LABELS.idle,
+            currentStep: statusLabels.idle,
           }));
           return;
         }
@@ -572,7 +580,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
           missingFields: sim.missingFields || [],
           inputFileContent: null, // input-preview useEffect 가 다시 가져옴
           stage: restoredStage,
-          currentStep: STATUS_LABELS[restoredStage] || '',
+          currentStep: statusLabels[restoredStage] || '',
           error: null,
           events: [],
         }));
@@ -623,7 +631,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
             ...prev,
             stage: 'failed',
             error: '이전 시뮬레이션이 실패했습니다.',
-            currentStep: STATUS_LABELS.failed,
+            currentStep: statusLabels.failed,
           }));
         }
         // 'draft' / 'ready' / 'completed' → no further action; user edits or submits
@@ -636,7 +644,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
           ...prev,
           stage: 'failed',
           error: msg,
-          currentStep: STATUS_LABELS.failed,
+          currentStep: statusLabels.failed,
         }));
       } finally {
         if (!cancelled) setIsLoading(false);
@@ -1099,7 +1107,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
 
   // ---------- Open direct VTK visualization ----------
   const openDirectVisualization = useCallback(async (resultId: string, preferredField: string | null = null) => {
-    setWorkflow(prev => ({ ...prev, stage: 'visualizing', currentStep: STATUS_LABELS.visualizing }));
+    setWorkflow(prev => ({ ...prev, stage: 'visualizing', currentStep: statusLabels.visualizing }));
     try {
       const resultDetail = await getResult(resultId);
       const fieldCandidates = getResultFieldCandidates(resultDetail);
@@ -1114,9 +1122,9 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
           visualizationId: null,
           visualizationStatus: null,
           fieldsAvailable: [],
-          error: '시각화 가능한 결과 필드가 없습니다.',
+          error: t('pfm.message.no_visualizable_fields'),
           errorDetails: null,
-          currentStep: '시각화 가능한 결과 필드가 없습니다.',
+          currentStep: t('pfm.message.no_visualizable_fields'),
         }));
         return;
       }
@@ -1134,7 +1142,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
         currentTimestep: 0,
         totalTimesteps: 0,
         stage: 'ready',
-        currentStep: STATUS_LABELS.ready,
+        currentStep: statusLabels.ready,
         error: null,
         errorDetails: null,
       }));
@@ -1144,12 +1152,12 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
       setWorkflow(prev => ({
         ...prev,
         stage: 'completed',
-        error: `시각화 준비 실패: ${normalized.message}`,
+        error: `${t('pfm.message.visualization_prepare_failed')}: ${normalized.message}`,
         errorDetails: toWorkflowErrorDetails(err),
         currentStep: normalized.userTitle,
       }));
     }
-  }, []);
+  }, [statusLabels, t]);
 
 
   // ---------- Mirror startJobMonitoring / direct visualization into refs ----------
@@ -1164,7 +1172,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
     setWorkflow(prev => ({
       ...prev,
       stage: 'submitting',
-      currentStep: STATUS_LABELS.submitting,
+      currentStep: statusLabels.submitting,
       error: null,
       errorDetails: null,
       resultId: null,
@@ -1184,7 +1192,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
         jobId: data.jobId,
         jobStatus: data.status,
         stage: 'queued',
-        currentStep: STATUS_LABELS.queued,
+        currentStep: statusLabels.queued,
         error: null,
         errorDetails: null,
         warnings: newWarnings.length > 0 ? newWarnings : prev.warnings,
@@ -1200,7 +1208,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
         stage: isValidation ? 'draft' : 'failed',
         error: `작업 제출 실패: ${normalized.message}`,
         errorDetails: toWorkflowErrorDetails(err),
-        currentStep: isValidation ? normalized.userTitle : STATUS_LABELS.failed,
+        currentStep: isValidation ? normalized.userTitle : statusLabels.failed,
       }));
       if (isValidation) {
         setIsEditing(true);
@@ -1208,7 +1216,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
       }
       setIsLoading(false);
     }
-  }, [startJobMonitoring, checkVisualizationAvailability]);
+  }, [checkVisualizationAvailability, startJobMonitoring, statusLabels]);
 
   // ---------- Main workflow: send message ----------
   const sendMessage = async (messageContent?: string) => {
@@ -1242,7 +1250,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
         setWorkflow(prev => ({
           ...prev,
           stage: 'chatting',
-          currentStep: '대화 세션 생성 중...',
+          currentStep: t('pfm.message.creating_session'),
           error: null,
           errorDetails: null,
           events: [],
@@ -1261,7 +1269,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
       setWorkflow(prev => ({
         ...prev,
         stage: 'chatting',
-        currentStep: STATUS_LABELS.chatting,
+        currentStep: statusLabels.chatting,
         error: null,
         errorDetails: null,
       }));
@@ -1309,7 +1317,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
           inputFileContent: null,
           stage: simDetail.isExecutable ? 'draft' : 'chatting',
           currentStep: simDetail.isExecutable
-            ? '파라미터가 준비되었습니다. 검토 후 시뮬레이션 시작 버튼을 눌러주세요.'
+            ? t('pfm.message.parameters_ready')
             : formatMissingFieldReviewMessage(simDetail.missingFields || []),
           error: null,
           errorDetails: null,
@@ -1338,7 +1346,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
         stage: 'failed',
         error: errorMsg,
         errorDetails: toWorkflowErrorDetails(err),
-        currentStep: STATUS_LABELS.failed,
+        currentStep: statusLabels.failed,
       }));
       appendAssistantMessage(`요청을 처리하지 못했습니다.\n${errorMsg}`);
       setIsLoading(false);
@@ -1370,11 +1378,11 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
       isExecutable: simDetail.isExecutable,
       missingFields: simDetail.missingFields || [],
       stage: 'draft',
-      currentStep: '수동 시뮬레이션 초안을 생성했습니다.',
+      currentStep: t('pfm.message.manual_draft_created'),
     }));
 
     return simDetail.simulationId as string;
-  }, [workflow.chatSessionId, workflow.simulationId]);
+  }, [t, workflow.chatSessionId, workflow.simulationId]);
 
   const updateSimulationParameters = useCallback(async (params: EditableSimulationParameters) => {
     setIsLoading(true);
@@ -1402,7 +1410,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
         missingFields: simDetail.missingFields || [],
         stage: 'draft',
         currentStep: simDetail.isExecutable
-          ? '파라미터가 저장되었습니다. 검토 후 시뮬레이션 시작 버튼을 눌러주세요.'
+          ? t('pfm.message.parameters_saved')
           : formatMissingFieldReviewMessage(simDetail.missingFields || []),
         error: null,
         errorDetails: null,
@@ -1424,7 +1432,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
         stage: isValidation ? 'draft' : 'failed',
         error: normalized.message,
         errorDetails: toWorkflowErrorDetails(err),
-        currentStep: isValidation ? normalized.userTitle : STATUS_LABELS.failed,
+        currentStep: isValidation ? normalized.userTitle : statusLabels.failed,
       }));
       if (isValidation) {
         setIsEditing(true);
@@ -1437,6 +1445,8 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
     clearParameterDraft,
     clearRecentSimulationFile,
     ensureManualSimulation,
+    statusLabels,
+    t,
   ]);
 
   const startSimulation = useCallback(async () => {
@@ -1639,9 +1649,9 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
   const canRequestStopJob = canStopJob;
   const isStopJobDisabled = isBackendActionPending || !canRequestStopJob;
   const stopJobButtonTitle = isBackendActionPending
-    ? '요청 처리 중'
-    : getStopJobButtonTitle(workflow.jobStatus);
-  const stopJobButtonLabel = getStopJobButtonLabel(workflow.jobStatus);
+    ? t('pfm.action.processing_request')
+    : getStopJobButtonTitle(workflow.jobStatus, t);
+  const stopJobButtonLabel = getStopJobButtonLabel(workflow.jobStatus, t);
   const canCloseViz = showVisualization;
   // viz 가 아직 안 떠 있고 결과가 산출됐을 가능성이 있는 시뮬레이션 (running / completed) 일 때 노출.
   // 잡 polling 이 stage 는 갱신하지만 simulationStatus 는 백엔드 fetch 시점에만 갱신되어 stale 가능.
@@ -1652,12 +1662,12 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
     && workflow.visualizationAvailability === 'available'
     && !!workflow.visualizableResultId;
   const openVizButtonTitle = canOpenViz
-    ? '시각화 열기'
+    ? t('pfm.action.open_visualization')
     : workflow.visualizationAvailability === 'checking'
-      ? '시각화 가능 여부 확인 중'
+      ? t('pfm.action.checking_visualization')
       : workflow.visualizationAvailability === 'error'
-        ? '시각화 가능 여부를 확인하지 못했습니다'
-        : '완료된 결과가 없어 시각화를 열 수 없습니다';
+        ? t('pfm.action.visualization_check_failed')
+        : t('pfm.action.no_completed_result');
 
   // ---------- Action toolbar handlers ----------
   // 활성 VTK viewer 닫기: 서버 세션이 없으므로 로컬 state만 정리한다.
@@ -1744,7 +1754,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
   }, [checkVisualizationAvailability, workflow.simulationId]);
 
   const chatPanelHeightClass = 'h-full min-h-0';
-  const statusLabel = workflow.currentStep || STATUS_LABELS[workflow.stage] || STATUS_LABELS.idle;
+  const statusLabel = workflow.currentStep || statusLabels[workflow.stage] || statusLabels.idle;
 
   const parameterPanelNode = editableParams ? (
     <ParameterPanel
@@ -1874,7 +1884,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
   // ---------- Render ----------
   return (
     <PfmWorkbenchLayout
-      workspaceTitle={workflow.simulationTitle || 'PFM Simulation Workbench'}
+      workspaceTitle={workflow.simulationTitle || t('pfm.workspace.default_title')}
       workspaceSubtitle={statusLabel}
       toolbarActions={(
         <>
@@ -1884,7 +1894,7 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
             size="icon"
             className="h-8 w-8 shrink-0 text-slate-600"
             onClick={refreshWorkbench}
-            title="새로고침"
+            title={t('pfm.action.refresh')}
           >
             <RefreshCw className="h-4 w-4" />
           </Button>
@@ -1895,10 +1905,10 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
             className="h-8 shrink-0 text-xs"
             disabled={isLoading || !canStartSimulation || isEditing}
             onClick={() => void startSimulation()}
-            title={canStartSimulation ? '시뮬레이션 시작' : '파라미터 검토 필요'}
+            title={canStartSimulation ? t('pfm.action.start_simulation') : t('pfm.action.review_parameters')}
           >
             {isLoading ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Play className="mr-1.5 h-3.5 w-3.5" />}
-            실행
+            {t('pfm.action.run')}
           </Button>
         </>
       )}

@@ -3,9 +3,9 @@
 import React, { useState, useEffect } from 'react';
 import { ScrollAnimation } from '../ScrollAnimation';
 import { Mail, Phone, MapPin } from 'lucide-react';
-import { supabase } from '@/lib/supabaseClient';
 import { Badge } from '@/components/ui/badge';
 import { CmsImage } from '@/components/CmsImage';
+import { getCmsPageContent } from '@/lib/api/cms';
 
 // 페이지 콘텐츠 데이터의 새로운 타입을 정의합니다.
 interface ProfessorContent {
@@ -46,8 +46,8 @@ export function ProfessorPage() {
   useEffect(() => {
     const fetchContent = async () => {
       setLoading(true);
-      const { data } = await supabase.from('pages').select('content').eq('page_key', 'professor').single();
-      if (data?.content) setContent(data.content);
+      const data = await getCmsPageContent<ProfessorContent>('professor');
+      if (data) setContent(data);
       setLoading(false);
     };
     fetchContent();

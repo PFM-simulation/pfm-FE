@@ -2,6 +2,7 @@
 
 import { Bug, ExternalLink } from 'lucide-react';
 
+import { useLanguage } from '@/components/LanguageProvider';
 import { Button } from '@/components/ui/button';
 
 const BUG_REPORT_FORM_URL =
@@ -15,16 +16,18 @@ interface BugReportButtonProps {
  * PFM 시뮬레이션 사용자가 버그를 발견했을 때 외부 Google Form으로 이동하는 UI 경계 컴포넌트.
  */
 export function BugReportButton({ className }: BugReportButtonProps) {
+  const { t } = useLanguage();
+
   return (
     <Button asChild variant="outline" size="sm" className={className}>
       <a
         href={BUG_REPORT_FORM_URL}
         target="_blank"
         rel="noopener noreferrer"
-        title="새 탭에서 버그 리포트 Google Form 열기"
+        title={t('pfm.action.open_bug_report_form')}
       >
         <Bug className="h-3.5 w-3.5" />
-        버그 리포트
+        {t('pfm.action.bug_report')}
         <ExternalLink className="h-3 w-3 text-muted-foreground" />
       </a>
     </Button>
