@@ -30,6 +30,7 @@ function normalizeApiBaseUrl(value: string): string {
 function getBackendBaseUrl(): string {
   return normalizeApiBaseUrl(
     process.env.NEXT_PUBLIC_PFM_API_URL ||
+      process.env.NEXT_PUBLIC_PFM_API_BASE_URL ||
       process.env.NEXT_PUBLIC_PFM_LLM_URL ||
       '',
   );
@@ -56,7 +57,8 @@ async function proxy(request: NextRequest): Promise<NextResponse> {
       {
         error: {
           code: 'CONFIGURATION_ERROR',
-          message: 'PFM API base URL is not configured. Set NEXT_PUBLIC_PFM_API_URL.',
+          message:
+            'PFM API base URL is not configured. Set NEXT_PUBLIC_PFM_API_URL or NEXT_PUBLIC_PFM_API_BASE_URL.',
         },
       },
       { status: 500 },

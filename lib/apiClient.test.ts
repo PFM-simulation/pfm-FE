@@ -150,7 +150,14 @@ describe('apiClient auth flow', () => {
     expect(getPfmApiBaseUrl()).toBe('https://legacy-pfm.example.com');
   });
 
-<<<<<<< HEAD
+  it('prefers the canonical PFM API URL over migration and legacy env names', () => {
+    vi.stubEnv('NEXT_PUBLIC_PFM_API_URL', 'https://canonical-pfm.example.com///');
+    vi.stubEnv('NEXT_PUBLIC_PFM_API_BASE_URL', 'https://api-base.example.com///');
+    vi.stubEnv('NEXT_PUBLIC_PFM_LLM_URL', 'https://legacy-pfm.example.com///');
+
+    expect(getPfmApiBaseUrl()).toBe('https://canonical-pfm.example.com');
+  });
+
   it('normalizes an accidental /api/v1 suffix from the configured API base URL', () => {
     vi.stubEnv('NEXT_PUBLIC_PFM_API_URL', 'https://pfm.example.com/api/v1/');
 
@@ -163,14 +170,14 @@ describe('apiClient auth flow', () => {
     await expect(publicApiRequest('/api/v1/cms/pages')).resolves.toEqual({ items: [] });
 
     expect(fetchMock().mock.calls[0][0]).toBe('/api/v1/cms/pages');
-=======
+  });
+
   it('supports the migration guide API base URL env name', () => {
     vi.stubEnv('NEXT_PUBLIC_PFM_API_URL', '');
     vi.stubEnv('NEXT_PUBLIC_PFM_API_BASE_URL', 'https://api-base.example.com///');
     vi.stubEnv('NEXT_PUBLIC_PFM_LLM_URL', '');
 
     expect(getPfmApiBaseUrl()).toBe('https://api-base.example.com');
->>>>>>> 5b9259b4c4bdae14fe6ce8a0c00501618e336363
   });
 
   it('normalizes FastAPI validation detail responses into API validation errors', async () => {

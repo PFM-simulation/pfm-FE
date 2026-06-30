@@ -367,6 +367,7 @@ function isBrowserRuntime(): boolean {
 
 function normalizeApiBaseUrl(value: string): string {
   return value
+    .trim()
     .replace(/\/+$/, '')
     .replace(/\/api\/v1$/i, '');
 }
@@ -407,21 +408,13 @@ export function getAuthHeaders(token: string | null = readAccessToken()): Record
 export function getPfmApiBaseUrl(): string {
   // Support the migration guide's NEXT_PUBLIC_PFM_API_BASE_URL while keeping the
   // existing NEXT_PUBLIC_PFM_API_URL deployment name.
-  return (
-<<<<<<< HEAD
-    normalizeApiBaseUrl(
-      process.env.NEXT_PUBLIC_PFM_API_URL ||
-        process.env.NEXT_PUBLIC_PFM_LLM_URL ||
-        '',
-    )
-  );
-=======
+  const apiBaseUrl =
     process.env.NEXT_PUBLIC_PFM_API_URL ||
     process.env.NEXT_PUBLIC_PFM_API_BASE_URL ||
     process.env.NEXT_PUBLIC_PFM_LLM_URL ||
-    ''
-  ).replace(/\/+$/, '');
->>>>>>> 5b9259b4c4bdae14fe6ce8a0c00501618e336363
+    '';
+
+  return normalizeApiBaseUrl(apiBaseUrl);
 }
 
 export function getRequiredPfmApiBaseUrl(): string {

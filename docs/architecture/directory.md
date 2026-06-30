@@ -16,12 +16,8 @@
 ## 2026-06-29 CMS API Migration Additions
 | Path | Type | Responsibility | Owner | Notes |
 | --- | --- | --- | --- | --- |
-<<<<<<< HEAD
-| `app/api/v1/[...path]/route.ts` | file | Browser-origin `/api/v1/*` requests를 PFM backend API로 전달하는 Next route proxy | Route / External API Boundary | CMS browser fetch가 CORS/network boundary에서 실패하지 않도록 same-origin entry를 제공한다. Backend base URL은 `NEXT_PUBLIC_PFM_API_URL` origin을 사용하며 `/api/v1` suffix는 중복 제거한다. |
-| `lib/api/cms.ts` | file | CMS page/resource public/admin API helper와 wrapper DTO flattening | Client / API Adapter | CMS UI는 이 helper로 `/api/v1/cms`와 `/api/v1/admin/cms`만 사용한다. media 필드는 확인된 업로드 contract 없이 URL 문자열만 전달한다. |
-=======
+| `app/api/v1/[...path]/route.ts` | file | Browser-origin `/api/v1/*` requests를 PFM backend API로 전달하는 Next route proxy | Route / External API Boundary | CMS browser fetch가 CORS/network boundary에서 실패하지 않도록 same-origin entry를 제공한다. Backend base URL은 `NEXT_PUBLIC_PFM_API_URL`, `NEXT_PUBLIC_PFM_API_BASE_URL`, legacy `NEXT_PUBLIC_PFM_LLM_URL` 순으로 사용하며 `/api/v1` suffix는 중복 제거한다. |
 | `lib/api/cms.ts` | file | CMS page/resource public/admin API helper와 wrapper DTO flattening | Client / API Adapter | CMS UI는 이 helper로 `/api/v1/cms`와 `/api/v1/admin/cms`만 사용한다. media asset id와 legacy URL field는 API 응답 `data` 안에 보존한다. |
->>>>>>> 5b9259b4c4bdae14fe6ce8a0c00501618e336363
 | `lib/api/cms.test.ts` | file | CMS API helper URL, query, `{ content }`, `{ data }` payload contract 회귀 테스트 | Test | resource wrapper flattening과 path segment encoding을 검증한다. |
 | `hooks/useCmsAdminUser.ts` | file | CMS admin 화면의 현재 admin 사용자 조회 hook | UI Auth Boundary | `lib/auth.ts`의 token과 `/auth/me` 응답 `role === "admin"`을 사용한다. |
 | `components/pages/public` | directory | CMS public page/resource rendering containers | Presentation / Page Boundary | `getCmsPageContent`, `listCmsRecords`, `collectAllCmsRecords`를 사용하고 endpoint 문자열을 만들지 않는다. |
@@ -88,6 +84,7 @@
 | Path | Type | Responsibility | Owner | Notes |
 | --- | --- | --- | --- | --- |
 | `app` | directory | Next.js App Router 라우트, 레이아웃, 페이지 진입점 | Presentation / Route | `/simulation2` 진입 게이트와 `/pfm_chat/login` 로그인 페이지를 포함한다. |
+| `pages/_document.tsx` | file | Next production build가 요구하는 Pages Router 기본 document 호환 파일 | Build Compatibility / Presentation Shell | 런타임 라우트는 `app`이 소유하며, 이 파일은 `Html`, `Head`, `Main`, `NextScript`만 렌더링한다. |
 | `components` | directory | 재사용 UI 컴포넌트와 페이지 단위 client component | Presentation / UI | `components/pages/simulation/Simulation2Page.tsx`는 PFM simulation 화면 조립과 브라우저 상호작용을 담당한다. |
 | `components/pages/simulation/PFMSimulationPage.tsx` | file | legacy PFM workbench 화면 | Presentation / UI | 현재 App Router 진입점에서는 사용하지 않지만, 남아 있는 PFM backend 호출은 `lib/api/*` helper 경계를 통해 수행한다. |
 | `components/simulation/workbench` | directory | `/simulation2` 워크벤치 레이아웃, 세션 트리, 중앙 탭, 우측 context panel | Presentation / UI | API endpoint 문자열을 직접 조립하지 않고 `Simulation2Page`에서 전달한 상태와 intent callback을 표시한다. |

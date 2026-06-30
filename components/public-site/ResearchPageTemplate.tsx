@@ -29,7 +29,7 @@ export interface ResearchPageContent {
     [key: string]: unknown;
     title: string; title_ko?: string;
     subtitle: string; subtitle_ko?: string;
-    representative_media: { [key: string]: unknown; url: string, type: 'image' | 'video', alt?: string, alt_ko?: string };
+    representative_media?: { [key: string]: unknown; url: string, type: 'image' | 'video', alt?: string, alt_ko?: string } | null;
     
     // 🆕 기존 paragraph_1, 2 대신 섹션 배열 사용
     research_sections: ResearchSection[];
@@ -73,43 +73,55 @@ export function ResearchPageTemplate({ pageKey, defaultContent }: ResearchPageTe
     useEffect(() => {
         const fetchData = async () => {
             setLoading(true);
-            const [pageData, pubData] = await Promise.all([
-                getCmsPageContent<ResearchPageContent>(pageKey),
-                collectAllCmsRecords<Publication>('publications'),
-            ]);
+            try {
+                const [pageData, pubData] = await Promise.all([
+                    getCmsPageContent<ResearchPageContent>(pageKey),
+                    collectAllCmsRecords<Publication>('publications'),
+                ]);
 
-            let currentContent: ResearchPageContent;
-            if (pageData) {
-                // 기존 데이터와의 호환성을 위해 merge 사용 시 주의 필요하지만, 구조가 바뀌었으므로 초기화 로직 강화
-                currentContent = merge({}, defaultContent, pageData) as ResearchPageContent;
-                
-                // 구형 데이터 호환성 체크 (혹시 research_sections가 없을 경우 빈 배열 할당)
-                if (!currentContent.research_sections) {
+                const currentContent = merge({}, defaultContent, pageData ?? {}) as ResearchPageContent;
+
+                // 구형 데이터 호환성 체크
+                if (!Array.isArray(currentContent.research_sections)) {
                     currentContent.research_sections = [];
                 }
-            } else {
-                currentContent = defaultContent as ResearchPageContent;
-            }
-            setContent(currentContent);
+                if (!Array.isArray(currentContent.related_publication_ids)) {
+                    currentContent.related_publication_ids = [];
+                }
 
-            if (pubData.length > 0 && currentContent.related_publication_ids?.length > 0) {
-                setPublications(
-                    pubData
-                        .filter(pub => currentContent.related_publication_ids.includes(pub.id))
-                        .sort((a, b) => b.year - a.year),
-                );
-            } else {
+                setContent(currentContent);
+
+                if (pubData.length > 0 && currentContent.related_publication_ids.length > 0) {
+                    setPublications(
+                        pubData
+                            .filter(pub => currentContent.related_publication_ids.includes(pub.id))
+                            .sort((a, b) => b.year - a.year),
+                    );
+                } else {
+                    setPublications([]);
+                }
+            } catch (error) {
+                console.error('Failed to load research page content', error);
+                const fallbackContent = merge({}, defaultContent) as ResearchPageContent;
+                fallbackContent.research_sections = Array.isArray(fallbackContent.research_sections)
+                    ? fallbackContent.research_sections
+                    : [];
+                fallbackContent.related_publication_ids = Array.isArray(fallbackContent.related_publication_ids)
+                    ? fallbackContent.related_publication_ids
+                    : [];
+                setContent(fallbackContent);
                 setPublications([]);
+            } finally {
+                setLoading(false);
             }
-            setLoading(false);
         };
         fetchData();
     }, [pageKey, defaultContent]);
 
     if (loading) return <div className="min-h-screen flex items-center justify-center"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div></div>;
     if (!content) return <div className="text-center p-20">Failed to load content.</div>;
-    const representativeMediaUrl = resolveCmsAssetUrl(content.representative_media?.url || '');
-    const hasRepresentativeMedia = Boolean(representativeMediaUrl);
+    const representativeMedia = content.representative_media;
+    const representativeMediaUrl = resolveCmsAssetUrl(representativeMedia?.url || '');
 
     return (
         <div className="w-full bg-background animate-in fade-in duration-500">
@@ -136,11 +148,11 @@ export function ResearchPageTemplate({ pageKey, defaultContent }: ResearchPageTe
                 <ScrollAnimation delay={100}>
                     <div className="w-full rounded-2xl overflow-hidden shadow-2xl border border-border/50 bg-card">
                         <div className="aspect-video relative flex items-center justify-center bg-muted/10">
-                            {hasRepresentativeMedia ? (
-                                content.representative_media.type === 'video' ? (
+                            {representativeMedia && representativeMediaUrl ? (
+                                representativeMedia.type === 'video' ? (
                                     <video src={representativeMediaUrl} className="w-full h-full object-contain" autoPlay loop muted playsInline />
                                 ) : (
-                                    <CmsImage src={representativeMediaUrl} alt={getContent(content.representative_media, 'alt')} fill className="object-contain" />
+                                    <CmsImage src={representativeMediaUrl} alt={getContent(representativeMedia, 'alt')} fill className="object-contain" />
                                 )
                             ) : (
                                 <span className="text-muted-foreground">No Representative Media</span>

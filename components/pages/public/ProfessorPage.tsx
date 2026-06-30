@@ -6,13 +6,15 @@ import { Mail, Phone, MapPin } from 'lucide-react';
 import { getCmsPageContent } from '@/lib/api/cms';
 import { Badge } from '@/components/ui/badge';
 import { CmsImage } from '@/components/cms/CmsImage';
+import { getCmsMediaUrl } from '@/lib/cmsUtils';
 
 // 페이지 콘텐츠 데이터의 새로운 타입을 정의합니다.
 interface ProfessorContent {
   name: string;
   title: string;
   department: string;
-  profile_image_url: string;
+  profile_image_url?: string | null;
+  profile_image_asset_id?: number | string | null;
   contact: {
     phone: string;
     email: string;
@@ -55,6 +57,7 @@ export function ProfessorPage() {
 
   if (loading) return <p className="text-center p-20">Loading Professor&apos;s Profile...</p>;
   if (!content) return <p className="text-center p-20">Failed to load content.</p>;
+  const profileImageUrl = getCmsMediaUrl(content, 'profile_image_url', 'profile_image_asset_id');
 
   return (
     // 1. ⬇️ 전체 콘텐츠의 최대 가로 폭을 'max-w-5xl'에서 'max-w-7xl'로 늘립니다. ⬇️
@@ -65,7 +68,7 @@ export function ProfessorPage() {
         <section className="flex flex-col md:flex-row items-start gap-12 md:gap-16">
           {/* 2. ⬇️ 이미지 크기를 'w-56 h-72'에서 'w-64 h-80'로 키웁니다. ⬇️ */}
           <CmsImage
-            src={content.profile_image_url}
+            src={profileImageUrl}
             alt={content.name}
             className="w-96 h-[32rem] object-cover rounded-lg shadow-md flex-shrink-0 border border-border"
             width={384}

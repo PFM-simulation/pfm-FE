@@ -16,14 +16,25 @@ export interface MediaItem {
   alt?: string;
 }
 
+export type ImageCarouselItem = Partial<MediaItem> | null | undefined;
+
 interface ImageCarouselProps {
-  items: MediaItem[];
+  items: ImageCarouselItem[];
+}
+
+function isMediaItemObject(item: ImageCarouselItem): item is Partial<MediaItem> {
+  return !!item && typeof item === 'object';
+}
+
+export function resolveImageCarouselItems(items: ImageCarouselItem[] = []): MediaItem[] {
+  return items
+    .filter(isMediaItemObject)
+    .map(item => ({ ...item, url: resolveCmsAssetUrl(item.url) }))
+    .filter((item): item is MediaItem => Boolean(item.url));
 }
 
 export function ImageCarousel({ items }: ImageCarouselProps) {
-  const resolvedItems = (items || [])
-    .map(item => ({ ...item, url: resolveCmsAssetUrl(item.url) }))
-    .filter(item => item.url);
+  const resolvedItems = resolveImageCarouselItems(items);
 
   if (resolvedItems.length === 0) {
     return (
