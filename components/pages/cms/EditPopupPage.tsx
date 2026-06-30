@@ -127,6 +127,11 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
 
   if (loading) return <p className="text-center p-8">Loading...</p>;
 
+  const popupPreviewImageUrl = getCmsMediaUrl({
+    image_asset_id: formData.image_asset_id,
+    image_url: legacyImageUrl,
+  }, 'image_url', 'image_asset_id');
+
   return (
     <>
       <Card>
@@ -163,7 +168,7 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
               previewAlt={formData.title || 'Popup image'}
               description={
                 legacyImageUrl && !formData.image_asset_id
-                  ? `Legacy image fallback: ${getCmsMediaUrl({ image_url: legacyImageUrl }, 'image_url', 'image_asset_id')}`
+                  ? `Legacy image fallback: ${popupPreviewImageUrl}`
                   : undefined
               }
             />
@@ -190,15 +195,9 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
           </DialogHeader>
 
           <div className="py-4 prose prose-sm dark:prose-invert max-w-none">
-            {getCmsMediaUrl({
-              image_asset_id: formData.image_asset_id,
-              image_url: legacyImageUrl,
-            }, 'image_url', 'image_asset_id') && (
+            {popupPreviewImageUrl && (
               <CmsImage
-                src={getCmsMediaUrl({
-                  image_asset_id: formData.image_asset_id,
-                  image_url: legacyImageUrl,
-                }, 'image_url', 'image_asset_id')}
+                src={popupPreviewImageUrl}
                 alt={formData.title || 'Popup image'}
                 className="mb-4 max-h-64 w-full rounded-md object-cover"
               />

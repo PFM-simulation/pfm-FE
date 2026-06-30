@@ -16,7 +16,6 @@ import {
   getErrorMessage,
   parseCmsAssetIdList,
   resolveCmsAssetContentUrl,
-  resolveCmsAssetContentUrls,
 } from '@/lib/cmsUtils';
 
 interface Attachment { name: string; url: string; }
@@ -110,6 +109,13 @@ export function EditNoticePage({ id }: EditNoticePageProps) {
 
   if (loading) return <p className="text-center p-8">Loading editor...</p>;
 
+  const attachmentAssetLinks = (parseCmsAssetIdList(attachmentAssetIds) ?? [])
+    .map((assetId) => ({
+      assetId,
+      url: resolveCmsAssetContentUrl(assetId),
+    }))
+    .filter((attachment): attachment is { assetId: number; url: string } => Boolean(attachment.url));
+
   return (
     <div className="max-w-4xl mx-auto px-4 py-8">
       <Card>
@@ -155,13 +161,13 @@ export function EditNoticePage({ id }: EditNoticePageProps) {
 
             <div className="space-y-2 mt-4">
               <Label htmlFor="attachment-asset-ids">첨부파일 Asset IDs</Label>
-              {resolveCmsAssetContentUrls(attachmentAssetIds).length > 0 && (
+              {attachmentAssetLinks.length > 0 && (
                 <div className="mt-2 space-y-2">
                   <p className="text-sm font-medium">현재 파일:</p>
                   <ul className="list-disc list-inside text-sm text-muted-foreground">
-                    {resolveCmsAssetContentUrls(attachmentAssetIds).map((url, index) => (
-                      <li key={url} className="flex items-center justify-between gap-2">
-                        <a href={url} target="_blank" rel="noopener noreferrer" className="truncate text-primary underline">Asset #{parseCmsAssetIdList(attachmentAssetIds)?.[index]}</a>
+                    {attachmentAssetLinks.map(({ assetId, url }) => (
+                      <li key={assetId} className="flex items-center justify-between gap-2">
+                        <a href={url} target="_blank" rel="noopener noreferrer" className="truncate text-primary underline">Asset #{assetId}</a>
                       </li>
                     ))}
                   </ul>
