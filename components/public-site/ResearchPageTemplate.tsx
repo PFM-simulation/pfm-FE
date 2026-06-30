@@ -73,35 +73,47 @@ export function ResearchPageTemplate({ pageKey, defaultContent }: ResearchPageTe
     useEffect(() => {
         const fetchData = async () => {
             setLoading(true);
-            const [pageData, pubData] = await Promise.all([
-                getCmsPageContent<ResearchPageContent>(pageKey),
-                collectAllCmsRecords<Publication>('publications'),
-            ]);
+            try {
+                const [pageData, pubData] = await Promise.all([
+                    getCmsPageContent<ResearchPageContent>(pageKey),
+                    collectAllCmsRecords<Publication>('publications'),
+                ]);
 
-            let currentContent: ResearchPageContent;
-            if (pageData) {
-                // 기존 데이터와의 호환성을 위해 merge 사용 시 주의 필요하지만, 구조가 바뀌었으므로 초기화 로직 강화
-                currentContent = merge({}, defaultContent, pageData) as ResearchPageContent;
-                
-                // 구형 데이터 호환성 체크 (혹시 research_sections가 없을 경우 빈 배열 할당)
-                if (!currentContent.research_sections) {
+                const currentContent = merge({}, defaultContent, pageData ?? {}) as ResearchPageContent;
+
+                // 구형 데이터 호환성 체크
+                if (!Array.isArray(currentContent.research_sections)) {
                     currentContent.research_sections = [];
                 }
-            } else {
-                currentContent = defaultContent as ResearchPageContent;
-            }
-            setContent(currentContent);
+                if (!Array.isArray(currentContent.related_publication_ids)) {
+                    currentContent.related_publication_ids = [];
+                }
 
-            if (pubData.length > 0 && currentContent.related_publication_ids?.length > 0) {
-                setPublications(
-                    pubData
-                        .filter(pub => currentContent.related_publication_ids.includes(pub.id))
-                        .sort((a, b) => b.year - a.year),
-                );
-            } else {
+                setContent(currentContent);
+
+                if (pubData.length > 0 && currentContent.related_publication_ids.length > 0) {
+                    setPublications(
+                        pubData
+                            .filter(pub => currentContent.related_publication_ids.includes(pub.id))
+                            .sort((a, b) => b.year - a.year),
+                    );
+                } else {
+                    setPublications([]);
+                }
+            } catch (error) {
+                console.error('Failed to load research page content', error);
+                const fallbackContent = merge({}, defaultContent) as ResearchPageContent;
+                fallbackContent.research_sections = Array.isArray(fallbackContent.research_sections)
+                    ? fallbackContent.research_sections
+                    : [];
+                fallbackContent.related_publication_ids = Array.isArray(fallbackContent.related_publication_ids)
+                    ? fallbackContent.related_publication_ids
+                    : [];
+                setContent(fallbackContent);
                 setPublications([]);
+            } finally {
+                setLoading(false);
             }
-            setLoading(false);
         };
         fetchData();
     }, [pageKey, defaultContent]);

@@ -384,15 +384,20 @@ export function getAuthHeaders(token: string | null = readAccessToken()): Record
     : { 'Content-Type': 'application/json' };
 }
 
+function normalizeApiBaseUrl(value: string): string {
+  return value.trim().replace(/\/+$/, '').replace(/\/api\/v1$/i, '');
+}
+
 export function getPfmApiBaseUrl(): string {
   // Support the migration guide's NEXT_PUBLIC_PFM_API_BASE_URL while keeping the
   // existing NEXT_PUBLIC_PFM_API_URL deployment name.
-  return (
+  const apiBaseUrl =
     process.env.NEXT_PUBLIC_PFM_API_URL ||
     process.env.NEXT_PUBLIC_PFM_API_BASE_URL ||
     process.env.NEXT_PUBLIC_PFM_LLM_URL ||
-    ''
-  ).replace(/\/+$/, '');
+    '';
+
+  return normalizeApiBaseUrl(apiBaseUrl);
 }
 
 export function getRequiredPfmApiBaseUrl(): string {

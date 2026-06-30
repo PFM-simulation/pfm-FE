@@ -4,6 +4,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { Mail, GraduationCap, Building, Award } from 'lucide-react';
 import { Member } from '@/types';
 import { CmsImage } from '@/components/cms/CmsImage';
+import { getCmsMediaUrl } from '@/lib/cmsUtils';
 
 interface MemberDetailModalProps {
   member: Member | null;
@@ -13,6 +14,7 @@ interface MemberDetailModalProps {
 export function MemberDetailModal({ member, onClose }: MemberDetailModalProps) {
   if (!member) return null;
   const researchTopics = member.research_focus.split(' / ').map(t => t.trim());
+  const memberImageUrl = getCmsMediaUrl(member, 'image_url', 'image_asset_id');
     
   return (
     <Dialog open={!!member} onOpenChange={(open) => !open && onClose()}>
@@ -23,7 +25,7 @@ export function MemberDetailModal({ member, onClose }: MemberDetailModalProps) {
         <Card className="w-full elegant-shadow animate-in zoom-in-95">
           <CardHeader className="flex flex-col items-center space-y-4 p-4 text-center sm:flex-row sm:space-y-0 sm:space-x-8 sm:p-8 sm:text-left">
             <CmsImage
-              src={member.image_url}
+              src={memberImageUrl}
               alt={member.name}
               width={160}
               height={208}

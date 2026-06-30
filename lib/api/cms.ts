@@ -116,7 +116,15 @@ export async function collectAllCmsRecords<TData extends object = CmsData>(
     size: DEFAULT_COLLECT_PAGE_SIZE,
   });
   const collected = [...firstPage.items];
-  const totalPages = Math.ceil(firstPage.total / firstPage.size);
+  const pageSize =
+    Number.isFinite(firstPage.size) && firstPage.size > 0
+      ? firstPage.size
+      : DEFAULT_COLLECT_PAGE_SIZE;
+  const totalItems =
+    Number.isFinite(firstPage.total) && firstPage.total > 0
+      ? firstPage.total
+      : collected.length;
+  const totalPages = Math.ceil(totalItems / pageSize);
 
   for (let page = 2; page <= totalPages; page += 1) {
     const response = await listCmsRecords<TData>(resourceName, {

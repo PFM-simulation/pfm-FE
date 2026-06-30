@@ -75,6 +75,29 @@ describe('cms API', () => {
     expect(result.map((item) => item.name)).toEqual(['A', 'B']);
   });
 
+  it('uses the requested page size when the API responds with an invalid size', async () => {
+    vi.mocked(publicApiRequest)
+      .mockResolvedValueOnce({
+        items: [{ resource: 'members', id: 1, data: { name: 'A' }, createdAt: '1' }],
+        page: 1,
+        size: 0,
+        total: 150,
+      })
+      .mockResolvedValueOnce({
+        items: [{ resource: 'members', id: 2, data: { name: 'B' }, createdAt: '2' }],
+        page: 2,
+        size: 0,
+        total: 150,
+      });
+
+    const result = await collectAllCmsRecords('members');
+
+    expect(publicApiRequest).toHaveBeenCalledTimes(2);
+    expect(publicApiRequest).toHaveBeenNthCalledWith(1, '/api/v1/cms/members?page=1&size=100');
+    expect(publicApiRequest).toHaveBeenNthCalledWith(2, '/api/v1/cms/members?page=2&size=100');
+    expect(result.map((item) => item.name)).toEqual(['A', 'B']);
+  });
+
   it('preserves CMS asset URL strings from responses and mutation payloads', async () => {
     const imageUrl = '/uploads/cms/image.png';
     const attachmentUrl = '/files/cms/notice.pdf';

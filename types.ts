@@ -8,7 +8,8 @@ export interface Member {
   research_focus: string;
   research_focus_ko?: string;
   email: string;
-  image_url: string;
+  image_url?: string | null;
+  image_asset_id?: number | string | null;
   education: string[];
   education_ko?: string[];
   awards: string[];

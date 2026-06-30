@@ -9,6 +9,7 @@ import { Mail, GraduationCap, Calendar } from 'lucide-react';
 import { collectAllCmsRecords } from '@/lib/api/cms';
 import { useLanguage } from '@/components/providers/LanguageProvider'; // 1. import 추가
 import { CmsImage } from '@/components/cms/CmsImage';
+import { getCmsMediaUrl } from '@/lib/cmsUtils';
 
 interface Member {
   id: number;
@@ -17,7 +18,8 @@ interface Member {
   year: string;
   research_focus: string;
   email: string;
-  image_url: string;
+  image_url?: string | null;
+  image_asset_id?: number | string | null;
   education: string[];
   awards: string[];
   display_order?: number;
@@ -140,7 +142,7 @@ export function MembersPage() {
                        {/* --- ⬇️ 멤버 카드 내부 레이아웃을 반응형으로 수정 ⬇️ --- */}
                       <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4 sm:gap-6 text-center sm:text-left">
                         <CmsImage
-                          src={member.image_url}
+                          src={getCmsMediaUrl(member, 'image_url', 'image_asset_id')}
                           alt={member.name}
                           className="w-32 h-40 sm:w-36 sm:h-48 rounded-md object-cover border flex-shrink-0"
                           width={144}

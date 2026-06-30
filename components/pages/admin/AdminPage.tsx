@@ -116,14 +116,14 @@ export function AdminPage({
   };
 
   // Image Handler
-  const imageHandler = useCallback(function (this: QuillImageHandlerContext) {
+  const imageHandler = useCallback(function (this: QuillImageHandlerContext | undefined) {
     const assetId = window.prompt('삽입할 CMS 이미지 Asset ID를 입력하세요.');
     const imageUrl = resolveCmsAssetContentUrl(assetId);
     if (!imageUrl) {
       setMessage('이미지 Asset ID는 양의 정수여야 합니다.');
       return;
     }
-    const editor = this.quill ?? quillRef.current?.getEditor();
+    const editor = this?.quill ?? quillRef.current?.getEditor();
     if (editor) {
       const range = editor.getSelection(true);
       editor.insertEmbed(range?.index || 0, 'image', imageUrl);

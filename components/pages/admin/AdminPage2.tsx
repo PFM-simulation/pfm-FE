@@ -63,40 +63,64 @@ export function AdminPage2({
 
   const fetchMembers = useCallback(async () => {
     setLoading(true);
-    const data = await collectAllCmsRecords<ManagedMember & { display_order?: number }>('members');
-    setMembers(data.sort((a, b) => (a.display_order ?? 99) - (b.display_order ?? 99)));
-    setLoading(false);
+    try {
+      const data = await collectAllCmsRecords<ManagedMember & { display_order?: number }>('members');
+      setMembers(data.sort((a, b) => (a.display_order ?? 99) - (b.display_order ?? 99)));
+    } catch (error) {
+      console.error('Failed to load CMS members', error);
+      setMembers([]);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   const fetchAlumni = useCallback(async () => {
     setLoading(true);
-    const data = await collectAllCmsRecords<ManagedAlumni>('alumni');
-    setAlumni(data.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()));
-    setLoading(false);
+    try {
+      const data = await collectAllCmsRecords<ManagedAlumni>('alumni');
+      setAlumni(data.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()));
+    } catch (error) {
+      console.error('Failed to load CMS alumni', error);
+      setAlumni([]);
+    } finally {
+      setLoading(false);
+    }
   }, []);
   
   const fetchPages = useCallback(async () => {
     setLoading(true);
-    const data = await listCmsPages();
-    const mappedPages = data.reduce<ManagedPage[]>((acc, page) => {
-      acc.push({
-        page_key: page.pageKey,
-        title: isCmsRecord(page.content) && typeof page.content.title === 'string'
-          ? page.content.title
-          : null,
-      });
+    try {
+      const data = await listCmsPages();
+      const mappedPages = data.reduce<ManagedPage[]>((acc, page) => {
+        acc.push({
+          page_key: page.pageKey,
+          title: isCmsRecord(page.content) && typeof page.content.title === 'string'
+            ? page.content.title
+            : null,
+        });
 
-      return acc;
-    }, []);
-    setPages(mappedPages);
-    setLoading(false);
+        return acc;
+      }, []);
+      setPages(mappedPages);
+    } catch (error) {
+      console.error('Failed to load CMS pages', error);
+      setPages([]);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   const fetchPopups = useCallback(async () => {
     setLoading(true);
-    const data = await collectAllCmsRecords<ManagedPopup>('popups');
-    setPopups(data.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()));
-    setLoading(false);
+    try {
+      const data = await collectAllCmsRecords<ManagedPopup>('popups');
+      setPopups(data.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()));
+    } catch (error) {
+      console.error('Failed to load CMS popups', error);
+      setPopups([]);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -104,7 +128,7 @@ export function AdminPage2({
     if (contentView === 'alumni') fetchAlumni();
     if (contentView === 'pages') fetchPages();
     if (contentView === 'popups') fetchPopups();
-  }, [contentView, fetchMembers, fetchAlumni, fetchPages,fetchPopups]);
+  }, [contentView, fetchMembers, fetchAlumni, fetchPages, fetchPopups]);
 
   const handleDeleteMember = async (id: number) => {
     if (window.confirm('정말로 이 멤버를 삭제하시겠습니까?')) {

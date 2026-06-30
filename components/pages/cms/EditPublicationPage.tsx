@@ -38,20 +38,27 @@ export function EditPublicationPage({ publicationId, onBack }: EditPublicationPa
 
   useEffect(() => {
     const fetchPublication = async () => {
-      const data = await getCmsRecordData<PublicationRecord>('publications', publicationId);
-      if (data) {
-        setPubData({
-          title: data.title || '',
-          authors: data.authors || '',
-          journal: data.journal || '',
-          year: data.year || 2024,
-          doi_link: data.doi_link || '',
-          abstract: data.abstract || '',
-          is_featured: data.is_featured || false,
-        });
-        setImageUrl(data.image_url || '');
+      setLoading(true);
+      setMessage('');
+      try {
+        const data = await getCmsRecordData<PublicationRecord>('publications', publicationId);
+        if (data) {
+          setPubData({
+            title: data.title || '',
+            authors: data.authors || '',
+            journal: data.journal || '',
+            year: data.year || 2024,
+            doi_link: data.doi_link || '',
+            abstract: data.abstract || '',
+            is_featured: data.is_featured || false,
+          });
+          setImageUrl(data.image_url || '');
+        }
+      } catch (err: unknown) {
+        setMessage(`오류: ${getErrorMessage(err)}`);
+      } finally {
+        setLoading(false);
       }
-      setLoading(false);
     };
     fetchPublication();
   }, [publicationId]);
