@@ -96,12 +96,18 @@ const groups = [
       /^components\/pages\/introduction\/.+\.tsx$/,
       /^components\/pages\/simulation2\/.+\.(ts|tsx)$/,
       /^components\/pages\/admin\/(AdminPage|AdminPage2)\.tsx$/,
+<<<<<<< HEAD
       /^components\/pages\/admin\/AdminPage\/.+\.(ts|tsx|css)$/,
+=======
+>>>>>>> origin/dev
       /^components\/pages\/auth\/(ForgotPasswordPage|LegacyLoginPage)\.tsx$/,
       /^components\/pages\/board\/.+\.tsx$/,
       /^components\/pages\/cms\/.+\.tsx$/,
       /^components\/pages\/public\/(AlumniPage|BiodegradableAlloysPage|CastingAlloysPage|ContactPage|HomePage|IntroductionPage|MembersPage|ProfessorPage|ProjectsPage|PublicationsPage|RealScalePfmResearchPage|ThinFilmsPage)\.tsx$/,
+<<<<<<< HEAD
       /^components\/pages\/public\/ContactPage\/.+\.(ts|tsx|css)$/,
+=======
+>>>>>>> origin/dev
       /^components\/pages\/simulation\/(PFMSimulationPage|SimulationPage)\.tsx$/,
       /^components\/simulation\/[^/]+(\.test)?\.(ts|tsx)$/,
       /^docs\/api\/frontend-backend-api-map\.md$/,
@@ -112,13 +118,13 @@ const groups = [
   {
     id: 'w2-w3-api-dto-mappers',
     checklist: [
-      'npm.cmd run test:run -- lib/api/admin.test.ts lib/api/chatSessions.test.ts lib/api/jobs.test.ts lib/api/results.test.ts lib/api/simulations.test.ts lib/api/visualizations.test.ts components/pages/simulation2/workflowHelpers.test.ts components/pages/simulation2/workflowMappers.test.ts components/pages/simulation2/simulationParameterMappers.test.ts',
+      'npm.cmd run test:run -- lib/api/admin.test.ts lib/api/chatSessions.test.ts lib/api/jobs.test.ts lib/api/results.test.ts lib/api/simulations.test.ts lib/api/visualizations.test.ts components/pages/simulation/simulation2/workflowHelpers.test.ts components/pages/simulation/simulation2/workflowMappers.test.ts components/pages/simulation/simulation2/simulationParameterMappers.test.ts',
       'npx.cmd tsc --noEmit',
       'npm.cmd run test:boundaries',
     ],
     patterns: [
-      /^lib\/api\/(admin|chatSessions|errors|http|jobs|results|sharedTypes|simulations|visualizations)(\.test)?\.ts$/,
-      /^components\/pages\/simulation2\/(simulationParameterMappers|workflowHelpers|workflowMappers|workflowTypes)(\.test)?\.tsx?$/,
+      /^lib\/api\/(admin|chatSessions|cms|errors|http|jobs|results|sharedTypes|simulations|visualizations)(\.test)?\.ts$/,
+      /^components\/pages\/simulation\/simulation2\/(simulationParameterMappers|workflowHelpers|workflowMappers|workflowTypes)(\.test)?\.tsx?$/,
     ],
   },
   {
@@ -135,35 +141,44 @@ const groups = [
   {
     id: 'simulation2-decomposition',
     checklist: [
-      'npm.cmd run test:run -- components/pages/Simulation2Page.test.tsx components/pages/simulation2/jobMonitorSession.test.ts components/pages/simulation2/pfmAuthGate.test.tsx components/simulation/JobResultListCard.test.tsx components/simulation/SessionListCard.test.tsx components/simulation/SimulationListCard.test.tsx components/simulation/ResultExplorerPanel.test.tsx components/simulation/VisualizationControlBar.test.tsx',
+      'npm.cmd run test:run -- components/pages/simulation/Simulation2Page.test.tsx components/pages/simulation/simulation2/jobMonitorSession.test.ts components/pages/simulation/simulation2/pfmAuthGate.test.tsx components/simulation/results/JobResultListCard.test.tsx components/simulation/sessions/SessionListCard.test.tsx components/simulation/sessions/SimulationListCard.test.tsx components/simulation/results/ResultExplorerPanel.test.tsx components/simulation/viewer/VisualizationControlBar.test.tsx',
       'npm.cmd run test:route-smoke',
       'npm.cmd run test:boundaries',
     ],
     patterns: [
       /^app\/(simulation2|pfm_chat\/login)\/page\.tsx$/,
       /^components\/pages\/simulation\/Simulation2Page(\.test)?\.tsx$/,
+<<<<<<< HEAD
       /^components\/pages\/simulation\/simulation2\/.+\.(ts|tsx|css)$/,
       /^components\/simulation\/.+\.(ts|tsx|css)$/,
+=======
+      /^components\/pages\/simulation\/simulation2\/.+\.(ts|tsx)$/,
+      /^components\/simulation\/.+\.(ts|tsx)$/,
+>>>>>>> origin/dev
     ],
   },
   {
     id: 'admin-page3-decomposition',
     checklist: [
-      'npm.cmd run test:run -- components/pages/adminFormatters.test.ts components/pages/adminUrlState.test.tsx components/pages/adminGuardPresenters.test.tsx components/pages/adminPanels.test.tsx components/pages/adminPolling.test.ts lib/api/admin.test.ts',
+      'npm.cmd run test:run -- components/pages/admin/adminFormatters.test.ts components/pages/admin/adminUrlState.test.tsx components/pages/admin/adminGuardPresenters.test.tsx components/pages/admin/adminPanels.test.tsx components/pages/admin/adminPolling.test.ts lib/api/admin.test.ts',
       'npm.cmd run test:route-smoke',
       'npm.cmd run test:boundaries',
     ],
     patterns: [
       /^app\/cmsl20043\/page\.tsx$/,
-      /^components\/pages\/AdminPage3\.tsx$/,
-      /^components\/pages\/admin.+\.(ts|tsx)$/,
+      /^components\/pages\/admin\/AdminPage3\.tsx$/,
+      /^components\/pages\/admin\/admin.+\.(ts|tsx)$/,
       /^lib\/api\/admin(\.test)?\.ts$/,
     ],
   },
   {
     id: 'q-w11-common-ui-hooks',
     checklist: [
+<<<<<<< HEAD
       'npm.cmd run test:run -- hooks/use-mobile.test.tsx hooks/use-toast.test.tsx lib/utils.test.ts components/public-site/MemberDetailModal.test.tsx components/public-site/ImageCarousel.test.ts components/public-site/ResearchHighlightsSlider/ResearchHighlightsSlider.test.tsx',
+=======
+      'npm.cmd run test:run -- hooks/use-mobile.test.tsx hooks/use-toast.test.tsx lib/utils.test.ts components/public-site/MemberDetailModal.test.tsx components/public-site/ImageCarousel.test.ts components/public-site/ResearchHighlightsSlider.test.tsx',
+>>>>>>> origin/dev
       'npm.cmd run test:strict-scope',
       'npm.cmd run test:route-smoke',
     ],
@@ -171,19 +186,27 @@ const groups = [
       /^components\/layout\/(Footer|Header|LanguageSwitcher|LanguageToggle|MobileNavigation|Navigation|ScrollToTop|ScrollToTopButton|SmoothScroll)(\.test)?\.(ts|tsx)$/,
       /^components\/providers\/LanguageProvider(\.test)?\.tsx$/,
       /^components\/public-site\/(ImageCarousel|MemberDetailModal|ProjectCard|ResearchHighlightsSlider|ResearchPageTemplate|ScrollAnimation|ScrollingFocusSection|SvgImageMorph|mediaItemKeys)(\.test)?\.(ts|tsx)$/,
+<<<<<<< HEAD
       /^components\/public-site\/(ResearchHighlightsSlider|ScrollingFocusSection|SvgImageMorph)\/.+\.(ts|tsx|css)$/,
+=======
+>>>>>>> origin/dev
       /^components\/cms\/(CmsImage|SinglePopupDialog|SitePopup)(\.test)?\.tsx$/,
       /^components\/simulation\/sessions\/AIChatAssistant(\.test)?\.tsx$/,
       /^components\/simulation\/viewer\/VtkViewer(\.test)?\.tsx$/,
       /^components\/common\/.+\.(ts|tsx)$/,
       /^components\/pages\/auth\/(LoginPage|ResetPasswordPage)(\.test)?\.tsx$/,
       /^components\/pages\/simulation\/VtiViewerPage(\.test)?\.tsx$/,
+<<<<<<< HEAD
       /^components\/pages\/public\/introduction\/.+\.(ts|tsx|css)$/,
       /^components\/reactbits\/.+\.(ts|tsx|css)$/,
       /^components\/ui\/.+\.(ts|tsx|css)$/,
+=======
+      /^components\/pages\/public\/introduction\/.+\.tsx$/,
+      /^components\/reactbits\/.+\.tsx$/,
+      /^components\/ui\/.+\.(ts|tsx)$/,
+>>>>>>> origin/dev
       /^hooks\/.+(\.test)?\.tsx?$/,
       /^lib\/utils(\.test)?\.ts$/,
-      /^utils\/supabase\/server\.ts$/,
     ],
   },
   {
@@ -225,24 +248,24 @@ const expectedGroupSamples = [
   ['scripts/check-strict-scope-coverage.mjs', 'w0-w12-verification'],
   ['.codex/ref_docs/refactoring/w12-completion-audit.md', 'refactoring-docs'],
   ['lib/api/admin.ts', 'w2-w3-api-dto-mappers'],
-  ['components/pages/simulation2/workflowTypes.ts', 'w2-w3-api-dto-mappers'],
+  ['lib/api/cms.ts', 'w2-w3-api-dto-mappers'],
+  ['components/pages/simulation/simulation2/workflowTypes.ts', 'w2-w3-api-dto-mappers'],
   ['lib/apiClient.ts', 's4-api-client-auth'],
+  ['app/board/news/page.tsx', 'components-structure-cleanup'],
+  ['components/pages/board/EditNoticePage.tsx', 'components-structure-cleanup'],
   ['app/simulation2/page.tsx', 'simulation2-decomposition'],
-  ['components/simulation/SessionListCard.tsx', 'simulation2-decomposition'],
+  ['components/simulation/sessions/SessionListCard.tsx', 'simulation2-decomposition'],
   ['app/cmsl20043/page.tsx', 'admin-page3-decomposition'],
-  ['components/pages/adminUrlState.ts', 'admin-page3-decomposition'],
-  ['components/Header.tsx', 'q-w11-common-ui-hooks'],
+  ['components/pages/admin/adminUrlState.ts', 'admin-page3-decomposition'],
+  ['components/layout/Header.tsx', 'q-w11-common-ui-hooks'],
+  ['components/public-site/ResearchPageTemplate.tsx', 'q-w11-common-ui-hooks'],
   ['components/ui/button.tsx', 'q-w11-common-ui-hooks'],
   ['api/chat.js', 'w11-js-route-config-docs'],
   ['next.config.ts', 'w11-js-route-config-docs'],
 ];
 
-const expectedUnassignedSamples = [
-  'app/board/news/page.tsx',
-  'components/pages/EditNoticePage.tsx',
-  'components/ResearchPageTemplate.tsx',
-  'lib/supabaseClient.ts',
-];
+/** @type {string[]} */
+const expectedUnassignedSamples = [];
 
 const allowedOverlaps = [
   {
@@ -251,8 +274,16 @@ const allowedOverlaps = [
   },
   {
     pattern:
-      /^components\/pages\/simulation2\/(simulationParameterMappers|workflowHelpers|workflowMappers|workflowTypes)(\.test)?\.tsx?$/,
+      /^components\/pages\/simulation\/simulation2\/(simulationParameterMappers|workflowHelpers|workflowMappers|workflowTypes)(\.test)?\.tsx?$/,
     groupIds: ['w2-w3-api-dto-mappers', 'simulation2-decomposition'],
+  },
+  {
+    pattern: /^components\/simulation\/(sessions\/AIChatAssistant|viewer\/VtkViewer)(\.test)?\.tsx$/,
+    groupIds: ['simulation2-decomposition', 'q-w11-common-ui-hooks'],
+  },
+  {
+    pattern: /^components\/simulation\/[^/]+(\.test)?\.(ts|tsx)$/,
+    groupIds: ['components-structure-cleanup', 'simulation2-decomposition'],
   },
 ];
 
@@ -267,11 +298,11 @@ const expectedOverlapSamples = [
     ['w2-w3-api-dto-mappers', 'admin-page3-decomposition'],
   ],
   [
-    'components/pages/simulation2/workflowTypes.ts',
+    'components/pages/simulation/simulation2/workflowTypes.ts',
     ['w2-w3-api-dto-mappers', 'simulation2-decomposition'],
   ],
   [
-    'components/pages/simulation2/workflowHelpers.test.ts',
+    'components/pages/simulation/simulation2/workflowHelpers.test.ts',
     ['w2-w3-api-dto-mappers', 'simulation2-decomposition'],
   ],
 ];

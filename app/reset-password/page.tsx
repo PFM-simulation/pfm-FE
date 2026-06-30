@@ -1,14 +1,5 @@
-import { Suspense } from 'react';
-import { ResetPasswordPage } from '@/components/pages/ResetPasswordPage';
+import { redirect } from 'next/navigation';
 
-function ResetPasswordLoading() {
-  return <p className="text-center p-20">Loading...</p>;
-}
-
-export default function ResetPassword() {
-  return (
-    <Suspense fallback={<ResetPasswordLoading />}>
-      <ResetPasswordPage />
-    </Suspense>
-  );
+export default function ResetPasswordRedirect() {
+  redirect('/pfm_chat/login');
 }

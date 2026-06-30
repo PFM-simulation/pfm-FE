@@ -1,5 +1,26 @@
 # 흐름 문서 - pfm-FE
 
+## 2026-06-29 Admin Console Consolidation Flow
+### 통합 관리자 콘솔 탭 접근
+- Actor: PFM admin user
+- Entry point: `/cmsl20043`, `/cmsl20043?tab=cms-posts`, `/cmsl20043?tab=cms-content`
+- Preconditions: 브라우저에 유효한 PFM access token이 있어야 하며 계정은 `role=admin`, `status=active`여야 한다.
+- Steps:
+  1. `app/cmsl20043/page.tsx`가 `AdminPage3`를 렌더링한다.
+  2. `AdminPage3`는 `getCurrentAccount()`로 `/api/v1/auth/me`를 호출해 관리자 권한을 확인한다.
+  3. URL의 `tab` query를 `adminUrlState`가 정규화한다. 허용 값은 `overview`, `account-requests`, `users`, `simulations`, `cms-posts`, `cms-content`다.
+  4. `cms-posts` 탭은 `AdminPage`를 embedded mode로 렌더링하고 CMS 게시물 생성 form을 표시한다.
+  5. `cms-content` 탭은 `AdminPage2`를 embedded mode로 렌더링하고 CMS 페이지/멤버/졸업생/팝업 관리 화면을 표시한다.
+  6. 기존 `/cmsl2004`와 `/cmsl20042`는 각각 `cms-posts`, `cms-content` 탭 URL로 리다이렉트한다.
+- Validation: 허용되지 않는 tab 값은 `overview`로 정규화한다. CMS mutation request body는 `lib/api/cms.ts`가 `{ data }` 또는 `{ content }` wrapper로 만든다.
+- Empty state: CMS 목록이 비어 있으면 각 embedded 화면의 기존 empty/loading state를 사용한다.
+- Error state: 관리자 인증 실패는 `AdminGuardMessage`에서 `/pfm_chat/login` 이동 액션을 표시한다. CMS API 실패는 기존 form/list 오류 표시를 사용한다.
+- Permission behavior: 최종 권한 검증은 backend admin CMS/admin API가 수행한다. UI guard는 관리자 화면 노출을 제어하는 보조 경계다.
+- Retry or recovery: 사용자는 `AdminPage3`의 탭을 전환하거나 login page에서 다시 로그인한 뒤 관리자 URL을 재방문할 수 있다.
+- Side effects: 기존 독립 admin login page는 없다. `/forgot-password`와 `/reset-password`는 `/pfm_chat/login`으로 리다이렉트하고 `LoginPage` password reset dialog를 사용한다.
+- Related API: `GET /api/v1/auth/me`, `/api/v1/admin/*`, `/api/v1/cms/*`, `/api/v1/admin/cms/*`
+- Related DB tables: backend 인증 및 CMS 테이블
+
 ## 2026-06-22 VTK Custom Field Flow
 ### 사용자 지정 field 수식 시각화
 - Actor: authenticated PFM user

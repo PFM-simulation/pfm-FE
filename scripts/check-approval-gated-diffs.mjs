@@ -2,14 +2,24 @@ import { existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
 const approvalGatedExactPaths = new Set([
+<<<<<<< HEAD
   'lib/supabaseClient.ts',
   'components/public-site/ResearchPageTemplate.tsx',
   'components/pages/admin/AdminPage/AdminPage.tsx',
+=======
+  'lib/api/cms.ts',
+  'components/public-site/ResearchPageTemplate.tsx',
+  'components/pages/admin/AdminPage.tsx',
+>>>>>>> origin/dev
   'components/pages/admin/AdminPage2.tsx',
   'components/pages/public/AlumniPage.tsx',
   'components/pages/public/BiodegradableAlloysPage.tsx',
   'components/pages/public/CastingAlloysPage.tsx',
+<<<<<<< HEAD
   'components/pages/public/ContactPage/ContactPage.tsx',
+=======
+  'components/pages/public/ContactPage.tsx',
+>>>>>>> origin/dev
   'components/pages/cms/EditAlumniPage.tsx',
   'components/pages/board/EditGalleryPage.tsx',
   'components/pages/cms/EditHomePageForm.tsx',
@@ -39,7 +49,7 @@ const approvalGatedExactPaths = new Set([
 
 const disallowedNewPaths = [
   'components/researchSectionKeys.ts',
-  'components/ResearchPageTemplate.test.ts',
+  'components/public-site/ResearchPageTemplate.test.ts',
 ];
 
 const approvalGatedNewPathPatterns = [
@@ -52,13 +62,13 @@ const approvalGatedNewPathPatterns = [
   /^app\/people\/(?:alumni|members|professor)\/page\.tsx$/,
   /^app\/publications\/page\.tsx$/,
   /^app\/research\/(?:biodegradable|films|pfm)\/page\.tsx$/,
-  /^lib\/supabaseClient(\.test)?\.ts$/,
-  /^components\/ResearchPageTemplate(\.test)?\.(ts|tsx)$/,
+  /^lib\/api\/cms(\.test)?\.ts$/,
+  /^components\/public-site\/ResearchPageTemplate(\.test)?\.(ts|tsx)$/,
   /^components\/researchSectionKeys\.ts$/,
-  /^components\/pages\/Edit.+\.(ts|tsx)$/,
-  /^components\/pages\/.*(?:Board|Gallery|Home|Member|Members|News|Notice|Popup|Project|Projects|Publication|Publications|Alumni|Professor|Introduction|Contact).*\.(ts|tsx)$/,
-  /^components\/pages\/(?:AdminPage|AdminPage2|LegacyLoginPage|PFMSimulationPage|SimulationPage)(\.test)?\.tsx?$/,
-  /^components\/pages\/(?:BiodegradableAlloysPage|CastingAlloysPage|RealScalePfmResearchPage|ThinFilmsPage)(\.test)?\.tsx?$/,
+  /^components\/pages\/(?:board|cms)\/Edit.+\.(ts|tsx)$/,
+  /^components\/pages\/(?:board|cms|public)\/.*(?:Board|Gallery|Home|Member|Members|News|Notice|Popup|Project|Projects|Publication|Publications|Alumni|Professor|Introduction|Contact).*\.(ts|tsx)$/,
+  /^components\/pages\/(?:admin\/(?:AdminPage|AdminPage2)|auth\/LegacyLoginPage|simulation\/(?:PFMSimulationPage|SimulationPage))(\.test)?\.tsx?$/,
+  /^components\/pages\/public\/(?:BiodegradableAlloysPage|CastingAlloysPage|RealScalePfmResearchPage|ThinFilmsPage)(\.test)?\.tsx?$/,
 ];
 
 const expectedGatedPathSamples = [
@@ -72,11 +82,11 @@ const expectedGatedPathSamples = [
   'app/people/professor/page.tsx',
   'app/publications/page.tsx',
   'app/research/pfm/page.tsx',
-  'components/pages/EditNoticePage.tsx',
-  'components/pages/HomePage.tsx',
-  'components/pages/PFMSimulationPage.tsx',
-  'components/ResearchPageTemplate.tsx',
-  'lib/supabaseClient.ts',
+  'components/pages/board/EditNoticePage.tsx',
+  'components/pages/public/HomePage.tsx',
+  'components/pages/simulation/PFMSimulationPage.tsx',
+  'components/public-site/ResearchPageTemplate.tsx',
+  'lib/api/cms.ts',
 ];
 
 const expectedNonGatedPathSamples = [
@@ -85,7 +95,11 @@ const expectedNonGatedPathSamples = [
   'app/simulation2/page.tsx',
   'app/viewer/page.tsx',
   'components/pages/admin/AdminPage3.tsx',
+<<<<<<< HEAD
   'components/pages/simulation/simulation2/ResultWorkspace/ResultWorkspace.tsx',
+=======
+  'components/pages/simulation/simulation2/ResultWorkspace.tsx',
+>>>>>>> origin/dev
   'lib/apiClient.ts',
   'scripts/check-w12-guards.mjs',
 ];
@@ -158,7 +172,10 @@ function getChangedApprovalGatedPaths() {
     .filter(Boolean)
     .map(normalizeGitPath)
     .filter(isApprovalGatedPath)
+<<<<<<< HEAD
     .filter((filePath) => !isAllowedRelocatedDeletedPath(filePath))
+=======
+>>>>>>> origin/dev
     .filter((filePath) => !isAllowedComponentImportOnlyDiff(filePath)))];
 }
 
@@ -211,6 +228,43 @@ function getUntrackedPaths() {
     .filter(Boolean);
 }
 
+function getDeletedPaths() {
+  return new Set([
+    execFileSync('git', ['diff', '--name-only', '--diff-filter=D'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }),
+    execFileSync('git', ['diff', '--cached', '--name-only', '--diff-filter=D'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }),
+  ]
+    .join('\n')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map(normalizeGitPath));
+}
+
+/**
+ * @param {string} filePath
+ */
+function getRelocationSourcePath(filePath) {
+  const pageMatch = /^components\/pages\/(?:admin|auth|board|cms|public|simulation)\/([^/]+)$/.exec(
+    filePath,
+  );
+  if (pageMatch) {
+    return `components/pages/${pageMatch[1]}`;
+  }
+
+  const publicSiteMatch = /^components\/public-site\/([^/]+)$/.exec(filePath);
+  if (publicSiteMatch) {
+    return `components/${publicSiteMatch[1]}`;
+  }
+
+  return undefined;
+}
+
 /**
  * @param {string} filePath
  */
@@ -243,9 +297,13 @@ assertApprovalGatePatterns();
 const presentDisallowedNewPaths = disallowedNewPaths.filter((filePath) =>
   existsSync(filePath),
 );
-const untrackedApprovalGatedPaths = getUntrackedPaths().filter((filePath) =>
-  isApprovalGatedNewPath(filePath),
-);
+const deletedPaths = getDeletedPaths();
+const untrackedApprovalGatedPaths = getUntrackedPaths()
+  .filter((filePath) => isApprovalGatedNewPath(filePath))
+  .filter((filePath) => {
+    const sourcePath = getRelocationSourcePath(normalizeGitPath(filePath));
+    return sourcePath === undefined || !deletedPaths.has(sourcePath);
+  });
 
 if (
   changedApprovalGatedPaths.length > 0 ||

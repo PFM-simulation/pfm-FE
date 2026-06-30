@@ -1,5 +1,5 @@
-import { ForgotPasswordPage } from '@/components/pages/ForgotPasswordPage';
+import { redirect } from 'next/navigation';
 
-export default function ForgotPassword() {
-  return <ForgotPasswordPage />;
+export default function ForgotPasswordRedirect() {
+  redirect('/pfm_chat/login');
 }

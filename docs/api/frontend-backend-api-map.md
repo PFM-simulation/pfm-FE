@@ -1,5 +1,40 @@
 # Frontend Backend API Map
 
+## 2026-06-29 Admin Console Consolidation
+
+관리자 콘솔의 단일 진입점은 `/cmsl20043`이며 `AdminPage3`가 tab shell과 admin guard를 소유한다. 기존 `/cmsl2004`와 `/cmsl20042`는 backend 호출을 직접 시작하지 않고 각각 CMS 게시물 탭과 CMS 콘텐츠 탭으로 리다이렉트한다.
+
+- Admin guard: `AdminPage3`가 `getCurrentAccount()`로 `GET /api/v1/auth/me`를 호출하고 `role === "admin"` 및 `status === "active"`를 확인한다.
+- Admin operations: System, Requests, Users, Simulations 탭은 기존 `lib/api/admin.ts` helper family를 그대로 사용한다.
+- CMS Posts tab: embedded `AdminPage`가 `createCmsRecord`로 `POST /api/v1/admin/cms/{resourceName}` family만 호출한다.
+- CMS Content tab: embedded `AdminPage2`와 `components/pages/cms/*` form이 `lib/api/cms.ts` helper로 public/admin CMS endpoint family를 호출한다.
+- Auth page: `/pfm_chat/login`의 `LoginPage`만 로그인, 이메일 인증, 비밀번호 재설정 UI를 소유한다. `/forgot-password`와 `/reset-password`는 이 login page로 리다이렉트하며 별도 auth page component를 유지하지 않는다.
+
+## 2026-06-29 CMS Backend API Migration
+
+CMS public/admin 화면은 API 서버의 MySQL 기반 CMS contract만 사용한다. API 서버 CMS contract는 `lib/api/cms.ts`가 담당하며, 화면 컴포넌트는 `pageKey`, `resourceName`, `contentId`, form data만 넘긴다.
+
+- Public page content: `getCmsPageContent(pageKey)`가 `GET /api/v1/cms/pages/{pageKey}`를 호출한다.
+- Public resource 목록/단건: `listCmsRecords`, `collectAllCmsRecords`, `getCmsRecordData`가 `GET /api/v1/cms/{resourceName}` family를 호출하고 `{ resource, id, data, createdAt }` wrapper를 기존 CMS UI record shape으로 평탄화한다.
+- `collectAllCmsRecords`는 첫 page 응답의 `size`가 `0` 또는 유효하지 않은 값이면 요청 size `100`을 fallback으로 사용하고, 서버가 더 작은 유효 page size를 반환하면 후속 page 요청도 그 page size로 맞춘다.
+- Admin page 수정: `updateCmsPageContent(pageKey, content)`가 `{ content }` body로 `PATCH /api/v1/admin/cms/pages/{pageKey}`를 호출한다.
+- Admin resource 생성/수정/삭제: `createCmsRecord`, `updateCmsRecord`, `deleteCmsRecord`가 `{ data }` body와 encoded path segment를 책임진다.
+- CMS admin 진입과 관리자 버튼 표시는 `useCmsAdminUser`의 `GET /api/v1/auth/me` 결과 `role === "admin"`으로 판단한다.
+- 별도 Supabase SDK는 사용하지 않는다. backend가 MySQL `cms_assets`로 이전한 파일은 `thumbnail_asset_id`, `image_asset_id`, `attachment_asset_ids` 같은 asset id 필드로 내려오며, public binary는 `GET /api/v1/cms/assets/{assetId}/content`로 읽는다.
+- CMS adapter는 `data`와 `content` 내부 값을 제거하지 않는다. 렌더링 경계의 `resolveCmsAssetContentUrl`/`getCmsMediaUrl`은 asset id를 `/api/v1/cms/assets/{assetId}/content` URL로 변환하고, legacy URL 문자열이 남아 있으면 `resolveCmsAssetUrl`/`resolveCmsHtmlAssetUrls`가 backend-relative asset path를 `NEXT_PUBLIC_PFM_API_URL` 또는 `NEXT_PUBLIC_PFM_API_BASE_URL` origin으로 보정한다.
+- Gallery list와 home latest news gallery thumbnail은 `thumbnail_asset_id`를 우선 사용하고, 값이 없을 때만 `thumbnail_url` legacy field를 fallback으로 사용한다.
+- People members public UI는 `image_asset_id`를 우선 사용하고, 값이 없을 때만 `image_url` legacy field를 fallback으로 사용한다. Professor page content는 `profile_image_asset_id`를 우선 사용하고, 값이 없을 때 `profile_image_url`을 fallback으로 사용한다.
+- Gallery create/edit UI는 대표 이미지 입력으로 URL이 아니라 CMS asset ID를 받으며, 저장 payload는 `thumbnail_asset_id`를 보낸다. Editor 본문 이미지 삽입도 asset ID를 `/api/v1/cms/assets/{assetId}/content` URL로 변환해 사용한다.
+- API 서버 origin 환경 변수는 기존 `NEXT_PUBLIC_PFM_API_URL`과 migration guide의 `NEXT_PUBLIC_PFM_API_BASE_URL`을 모두 지원한다. 값 끝에 실수로 `/api/v1`이 포함되어도 `lib/apiClient.ts`가 origin base로 정규화한 뒤 helper별 endpoint path를 붙인다. 둘 중 하나가 없으면 asset content URL이 frontend origin(`/api/v1/...`)으로 떨어져 이미지가 404가 될 수 있다.
+
+관련 helper:
+
+| Frontend helper | Backend endpoint family | Query/body policy | Test |
+| --- | --- | --- | --- |
+| `lib/api/cms.ts` | `/api/v1/cms/pages`, `/api/v1/cms/{resourceName}`, `/api/v1/admin/cms/pages`, `/api/v1/admin/cms/{resourceName}` | list query는 확인된 `page`, `size`, `active`만 사용한다. Admin page body는 `{ content }`, admin resource body는 `{ data }`만 전송한다. | `lib/api/cms.test.ts` |
+| `lib/cmsUtils.ts` | `/api/v1/cms/assets/{assetId}/content` | 렌더링 경계에서 CMS asset id를 public binary content URL로 변환한다. Legacy URL 문자열은 fallback으로만 사용한다. | `lib/cmsUtils.test.ts` |
+| `hooks/useCmsAdminUser.ts` | `/api/v1/auth/me` | 저장된 access token이 있을 때만 현재 사용자를 조회하고 `role === "admin"`만 CMS admin으로 노출한다. | TypeScript check |
+
 ## 2026-06-22 Login Email Verification
 
 이메일 인증이 완료되지 않은 승인 계정은 `/api/v1/auth/login` 성공 후 바로 `/simulation2`로 이동하지 않는다. `LoginPage`는 login 응답의 `user.emailVerified=false`를 확인하면 이메일 인증 모달을 열고, 인증 코드 발송/확인은 `lib/auth.ts` helper만 호출한다.
@@ -16,13 +51,13 @@
 
 | Frontend helper | Backend endpoint family | Query/body policy | Test |
 | --- | --- | --- | --- |
-| `lib/auth.ts` | `/api/v1/auth/login`, `/api/v1/auth/me`, `/api/v1/auth/email-verifications`, `/api/v1/auth/password-reset-codes`, `/api/v1/auth/password-resets` | login 응답의 token pair를 저장하되 `emailVerified=false`면 UI modal 인증 흐름으로 전환한다. Email verification body는 `{ email }`, confirm body는 `{ email, code }`만 전송한다. Password reset body는 `{ userId, email }`와 `{ userId, email, code, newPassword }`만 전송한다. | `lib/auth.test.ts`, `lib/apiClient.test.ts`, `components/pages/LoginPage.test.tsx`, `components/pages/simulation2/pfmAuthGate.test.tsx` |
+| `lib/auth.ts` | `/api/v1/auth/login`, `/api/v1/auth/me`, `/api/v1/auth/email-verifications`, `/api/v1/auth/password-reset-codes`, `/api/v1/auth/password-resets` | login 응답의 token pair를 저장하되 `emailVerified=false`면 UI modal 인증 흐름으로 전환한다. Email verification body는 `{ email }`, confirm body는 `{ email, code }`만 전송한다. Password reset body는 `{ userId, email }`와 `{ userId, email, code, newPassword }`만 전송한다. | `lib/auth.test.ts`, `lib/apiClient.test.ts`, `components/pages/auth/LoginPage.test.tsx`, `components/pages/simulation/simulation2/pfmAuthGate.test.tsx` |
 
 ## 2026-06-22 VTK Custom Field
 
 사용자 지정 VTK field는 frontend view-model 기능이다. 새 backend endpoint를 추가하지 않고, `/simulation2` direct VTK viewer가 이미 사용하는 result field metadata/content helper를 그대로 사용한다.
 
-- 수식 검증과 AST 생성은 `components/simulation/vtkCustomField.ts`에서 수행한다.
+- 수식 검증과 AST 생성은 `components/simulation/viewer/vtkCustomField.ts`에서 수행한다.
 - 선택 가능한 field에 없는 identifier가 수식에 포함되면 `lib/api/*` helper를 호출하지 않고 selector에서 오류를 표시한다.
 - 수식에 포함된 첫 번째 source field는 기존 `useVtkTimestepCache` 기준 field로 metadata와 current/cache window를 로드한다.
 - 두 번째 이후 source field는 `useVtkSupplementalFieldCache`가 같은 cache window 안에서 `getResultFieldTimestepContent`를 호출한다.
@@ -32,7 +67,7 @@
 
 | Frontend helper | Backend endpoint family | Query/body policy | Test |
 | --- | --- | --- | --- |
-| `components/simulation/useVtkSupplementalFieldCache.ts` | `/api/v1/results/{resultId}/fields/{fieldName}/timesteps/{timestep}/content` | 사용자 지정 field 수식에 필요한 추가 source field만 같은 timestep window에서 `includePieces=true`로 로드한다. Endpoint 문자열은 직접 조립하지 않고 `lib/api/results.ts` helper를 호출한다. | `components/simulation/vtkCustomField.test.ts` |
+| `components/simulation/viewer/useVtkSupplementalFieldCache.ts` | `/api/v1/results/{resultId}/fields/{fieldName}/timesteps/{timestep}/content` | 사용자 지정 field 수식에 필요한 추가 source field만 같은 timestep window에서 `includePieces=true`로 로드한다. Endpoint 문자열은 직접 조립하지 않고 `lib/api/results.ts` helper를 호출한다. | `components/simulation/viewer/vtkCustomField.test.ts` |
 
 ## 2026-06-19 Visualization Split View
 
@@ -65,7 +100,7 @@ Phase 7 경계 검증:
 npm run test:boundaries
 ```
 
-`test:boundaries`는 `components/pages/Simulation2Page.tsx`가 job/result/visualization/simulation endpoint를 직접 조립하거나 `apiRequest`/`authFetch`를 직접 호출하는 회귀를 막는다.
+`test:boundaries`는 `components/pages/simulation/Simulation2Page.tsx`가 job/result/visualization/simulation endpoint를 직접 조립하거나 `apiRequest`/`authFetch`를 직접 호출하는 회귀를 막는다.
 
 ## 공통 Helper
 
@@ -88,16 +123,16 @@ npm run test:boundaries
 
 | Frontend helper | Backend endpoint family | Query/body policy | Test |
 | --- | --- | --- | --- |
-| `lib/api/chatSessions.ts` | `/api/v1/chat-sessions` | title/page/size query, create/update title DTO, delete request, message DTO를 helper에서 만든다. LLM 응답 생성을 포함하는 `POST /chat-sessions/{id}/messages` 호출은 10분 transport timeout을 적용한다. | `lib/api/chatSessions.test.ts`, `components/simulation/SessionListCard.test.tsx` |
+| `lib/api/chatSessions.ts` | `/api/v1/chat-sessions` | title/page/size query, create/update title DTO, delete request, message DTO를 helper에서 만든다. LLM 응답 생성을 포함하는 `POST /chat-sessions/{id}/messages` 호출은 10분 transport timeout을 적용한다. | `lib/api/chatSessions.test.ts`, `components/simulation/sessions/SessionListCard.test.tsx` |
 | `lib/api/simulations.ts` | `/api/v1/simulations` | simulation create/update/input-preview DTO를 helper에서 만든다. job/result wrapper는 호환용이며 전용 helper에 위임한다. `composition`은 backend canonical `{ solvent, solutes }`와 flat element map 모두를 normalized UI composition으로 변환할 수 있고, PATCH 응답 `warnings`를 DTO에 보존한다. | `lib/api/simulations.test.ts` |
-| `lib/api/jobs.ts` | `/api/v1/simulations/{simulationId}/jobs`, `/api/v1/jobs/{jobId}` | 자동 job list/detail 호출은 `{ sync: false }`를 명시한다. 현재 실행 중인 사용자 job event polling은 `{ sync: true }`를 명시하고, submit body에는 `autoVisualization`을 명시한다. | `lib/api/jobs.test.ts`, `components/pages/Simulation2Page.test.tsx` |
-| `lib/api/results.ts` | `/api/v1/simulations/{simulationId}/results`, `/api/v1/results/{resultId}` | result list/detail에는 명세 외 `sync` query를 붙이지 않는다. User Result Explorer는 field catalog와 field file lookup/download UI를 제공하지 않고 result detail에 포함된 field 후보만 시각화 field 선택에 사용한다. VTK.js 직접 렌더링은 `GET /fields/{fieldName}/timesteps`, `GET /fields/{fieldName}/timesteps/{timestep}/content?includePieces=true`를 API 서버 proxy helper로만 호출한다. content 응답의 `physical_time`은 현재 timestep의 실제 물리 시간으로 우선 사용하고, 후처리 분석은 이 content cache에서 계산하며 별도 분석 endpoint를 호출하지 않는다. Admin/legacy field catalog helper는 별도 화면 경계에서만 사용한다. | `lib/api/results.test.ts`, `components/simulation/JobResultListCard.test.tsx`, `components/simulation/ResultExplorerPanel.test.tsx`, `components/pages/Simulation2Page.test.tsx`, `components/simulation/vtkAnalysis.test.ts`, `components/simulation/vtkRectilinearPointCloud.test.ts` |
+| `lib/api/jobs.ts` | `/api/v1/simulations/{simulationId}/jobs`, `/api/v1/jobs/{jobId}` | 자동 job list/detail 호출은 `{ sync: false }`를 명시한다. 현재 실행 중인 사용자 job event polling은 `{ sync: true }`를 명시하고, submit body에는 `autoVisualization`을 명시한다. | `lib/api/jobs.test.ts`, `components/pages/simulation/Simulation2Page.test.tsx` |
+| `lib/api/results.ts` | `/api/v1/simulations/{simulationId}/results`, `/api/v1/results/{resultId}` | result list/detail에는 명세 외 `sync` query를 붙이지 않는다. User Result Explorer는 field catalog와 field file lookup/download UI를 제공하지 않고 result detail에 포함된 field 후보만 시각화 field 선택에 사용한다. VTK.js 직접 렌더링은 `GET /fields/{fieldName}/timesteps`, `GET /fields/{fieldName}/timesteps/{timestep}/content?includePieces=true`를 API 서버 proxy helper로만 호출한다. content 응답의 `physical_time`은 현재 timestep의 실제 물리 시간으로 우선 사용하고, 후처리 분석은 이 content cache에서 계산하며 별도 분석 endpoint를 호출하지 않는다. Admin/legacy field catalog helper는 별도 화면 경계에서만 사용한다. | `lib/api/results.test.ts`, `components/simulation/results/JobResultListCard.test.tsx`, `components/simulation/results/ResultExplorerPanel.test.tsx`, `components/pages/simulation/Simulation2Page.test.tsx`, `components/simulation/viewer/vtkAnalysis.test.ts`, `components/simulation/viewer/vtkRectilinearPointCloud.test.ts` |
 | `lib/api/visualizations.ts` | `/api/v1/results/{resultId}/visualizations`, `/api/v1/visualizations/{visualizationId}` | backend visualization session helper는 관리자/legacy 호환 경계로 유지한다. `/simulation2` 기본 사용자 viewer는 이 helper를 호출하지 않으며, 브라우저는 응답의 `viewerUrl`/`websocketUrl`을 iframe, 새 창, WebSocket으로 직접 열지 않는다. | `lib/api/visualizations.test.ts`, admin visualization metadata tests |
 | `lib/api/admin.ts` | admin endpoint family and common visualization/result helpers | 관리자 화면은 공용 result/visualization helper를 재사용하고 admin-specific DTO만 유지한다. | `lib/api/admin.test.ts` |
 
 ## 사용자 화면 경계
 
-`components/pages/Simulation2Page.tsx`는 화면 상태와 사용자 intent orchestration만 담당한다.
+`components/pages/simulation/Simulation2Page.tsx`는 화면 상태와 사용자 intent orchestration만 담당한다.
 
 - job monitor URL: `createJobMonitorWebSocketUrl`
 - job polling fallback: `listJobEvents(jobId, { sync: true })`, `getJob(jobId, { sync: false })`
@@ -128,4 +163,4 @@ Phase 7에서 고정하는 주요 회귀:
 - job list/detail polling은 cache-only 성격의 `sync=false`를 유지하고, 현재 실행 중 job event polling은 Lab 상태 동기화를 위해 `sync=true`를 유지한다.
 - result/visualization 계열에는 job 전용 `sync` query를 붙이지 않는다.
 - UI에서 raw `/api/v1` resource endpoint를 조립하지 않는다.
-- `components/pages/PFMSimulationPage.tsx` legacy workbench도 PFM backend 호출은 `lib/api/*` helper를 사용한다. 화면에 endpoint 문자열을 안내 목적으로 표시할 수는 있지만 raw `fetch`/`apiRequest`로 호출하지 않는다.
+- `components/pages/simulation/PFMSimulationPage.tsx` legacy workbench도 PFM backend 호출은 `lib/api/*` helper를 사용한다. 화면에 endpoint 문자열을 안내 목적으로 표시할 수는 있지만 raw `fetch`/`apiRequest`로 호출하지 않는다.

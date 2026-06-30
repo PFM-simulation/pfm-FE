@@ -5,7 +5,7 @@ const root = process.cwd();
 
 const checks = [
   {
-    file: 'components/pages/Simulation2Page.tsx',
+    file: 'components/pages/simulation/Simulation2Page.tsx',
     rules: [
       {
         label: 'Simulation2Page must not import apiRequest/authFetch directly',
@@ -30,7 +30,7 @@ const checks = [
     ],
   },
   {
-    file: 'components/pages/PFMSimulationPage.tsx',
+    file: 'components/pages/simulation/PFMSimulationPage.tsx',
     rules: [
       {
         label: 'PFMSimulationPage must not import apiRequest/authFetch directly',

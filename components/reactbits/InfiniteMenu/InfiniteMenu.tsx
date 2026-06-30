@@ -1161,9 +1161,9 @@ const InfiniteMenu: FC<InfiniteMenuProps> = ({ items = [] }) => {
 
 
               {/* 설명 텍스트 */}
-              <p className="text-gray-200 text-lg md:text-xl leading-relaxed font-medium mb-6">
+              <div className="text-gray-200 text-lg md:text-xl leading-relaxed font-medium mb-6">
                 {activeItem.description}
-              </p>
+              </div>
 
               {/* 🟢 [수정] 박스 내부로 들어온 '더보기' 버튼 */}
               {getSafeLink(activeItem.link) && (

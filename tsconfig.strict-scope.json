@@ -12,10 +12,12 @@
   },
   "include": [
     "app/cmsl20043/page.tsx",
+    "app/forgot-password/page.tsx",
     "app/layout.tsx",
     "app/not-found.tsx",
     "app/pfm_chat/login/page.tsx",
     "app/providers.tsx",
+    "app/reset-password/page.tsx",
     "app/simulation2/page.tsx",
     "app/viewer/page.tsx",
     "api/chat.js",
@@ -43,9 +45,14 @@
     "components/layout/MobileNavigation.tsx",
     "components/layout/Navigation.tsx",
     "components/public-site/ProjectCard.tsx",
+<<<<<<< HEAD
     "components/public-site/ResearchHighlightsSlider/ResearchHighlightsSlider.tsx",
     "components/public-site/ResearchHighlightsSlider/ResearchHighlightsSlider.test.tsx",
     "components/public-site/ResearchHighlightsSlider/index.ts",
+=======
+    "components/public-site/ResearchHighlightsSlider.tsx",
+    "components/public-site/ResearchHighlightsSlider.test.tsx",
+>>>>>>> origin/dev
     "components/pages/admin/adminConstants.ts",
     "components/pages/admin/adminAccountRequestsPanel.tsx",
     "components/pages/admin/adminFormatters.ts",
@@ -64,7 +71,10 @@
     "components/pages/admin/adminPolling.test.ts",
     "components/pages/admin/adminUrlState.ts",
     "components/pages/admin/adminUrlState.test.tsx",
+<<<<<<< HEAD
     "components/pages/admin/AdminPage/index.ts",
+=======
+>>>>>>> origin/dev
     "components/pages/simulation/Simulation2Page.test.tsx",
     "components/pages/admin/AdminPage3.tsx",
     "components/pages/simulation/Simulation2Page.tsx",
@@ -73,8 +83,12 @@
     "components/pages/public/introduction/ScrollyEvents.tsx",
     "components/pages/public/introduction/Section1_Intro.tsx",
     "components/pages/public/introduction/Section2_CoreCapabilites.tsx",
+<<<<<<< HEAD
     "components/pages/public/introduction/Section3_ResearchAreas/Section3_ResearchAreas.tsx",
     "components/pages/public/introduction/Section3_ResearchAreas/index.ts",
+=======
+    "components/pages/public/introduction/Section3_ResearchAreas.tsx",
+>>>>>>> origin/dev
     "components/pages/public/introduction/Section4_Demo.tsx",
     "components/pages/public/introduction/Section5_Impact.tsx",
     "components/pages/simulation/simulation2/ChatPanel.tsx",
@@ -84,7 +98,11 @@
     "components/pages/simulation/simulation2/ParameterPanel.tsx",
     "components/pages/simulation/simulation2/pfmAuthGate.tsx",
     "components/pages/simulation/simulation2/pfmAuthGate.test.tsx",
+<<<<<<< HEAD
     "components/pages/simulation/simulation2/ResultWorkspace/ResultWorkspace.tsx",
+=======
+    "components/pages/simulation/simulation2/ResultWorkspace.tsx",
+>>>>>>> origin/dev
     "components/pages/simulation/simulation2/simulationParameterMappers.ts",
     "components/pages/simulation/simulation2/simulationParameterMappers.test.ts",
     "components/pages/simulation/simulation2/useJobMonitorSession.ts",
@@ -115,7 +133,11 @@
     "components/simulation/results/useResultExplorerData.ts",
     "components/simulation/sessions/useSimulationJobResults.ts",
     "components/simulation/sessions/useSimulationList.ts",
+<<<<<<< HEAD
     "components/simulation/viewer/VtkResultViewer/VtkResultViewer.tsx",
+=======
+    "components/simulation/viewer/VtkResultViewer.tsx",
+>>>>>>> origin/dev
     "components/simulation/viewer/VisualizationControlBar.tsx",
     "components/simulation/viewer/VisualizationControlBar.test.tsx",
     "components/simulation/viewer/visualizationConstants.ts",
@@ -131,6 +153,7 @@
     "components/simulation/viewer/vtkTimestepInput.test.ts",
     "components/simulation/results/WorkspaceTabsCard.tsx",
     "components/public-site/ScrollAnimation.tsx",
+<<<<<<< HEAD
     "components/public-site/ScrollingFocusSection/ScrollingFocusSection.tsx",
     "components/public-site/ScrollingFocusSection/index.ts",
     "components/simulation/viewer/VtkViewer.tsx",
@@ -145,6 +168,18 @@
     "components/reactbits/TiltedCard/TiltedCard.tsx",
     "components/public-site/SvgImageMorph/SvgImageMorph.tsx",
     "components/public-site/SvgImageMorph/index.ts",
+=======
+    "components/public-site/ScrollingFocusSection.tsx",
+    "components/simulation/viewer/VtkViewer.tsx",
+    "components/reactbits/ColorBends.tsx",
+    "components/reactbits/BlurText.tsx",
+    "components/reactbits/GradientText.tsx",
+    "components/reactbits/InfiniteMenu.tsx",
+    "components/reactbits/LogoLoop.tsx",
+    "components/reactbits/SpotlightCard.tsx",
+    "components/reactbits/TiltedCard.tsx",
+    "components/public-site/SvgImageMorph.tsx",
+>>>>>>> origin/dev
     "components/ui/CipherImage.tsx",
     "components/ui/ScrollyText_UI/ScrollyText_UI.tsx",
     "components/ui/ScrollyText_UI/index.ts",
@@ -207,8 +242,12 @@
     "components/ui/use-toast.ts",
     "hooks/use-mobile.ts",
     "hooks/use-mobile.test.tsx",
+<<<<<<< HEAD
     "hooks/useCssVariables.ts",
     "hooks/useCssVariables.test.tsx",
+=======
+    "hooks/useCmsAdminUser.ts",
+>>>>>>> origin/dev
     "hooks/use-toast.ts",
     "hooks/use-toast.test.tsx",
     "hooks/useIdleTimer.ts",
@@ -216,6 +255,8 @@
     "lib/api/admin.test.ts",
     "lib/api/chatSessions.ts",
     "lib/api/chatSessions.test.ts",
+    "lib/api/cms.ts",
+    "lib/api/cms.test.ts",
     "lib/api/errors.ts",
     "lib/api/errors.test.ts",
     "lib/api/http.ts",
@@ -238,9 +279,10 @@
     "lib/auth.test.ts",
     "lib/authTokenStorage.ts",
     "lib/authTokenStorage.test.ts",
+    "lib/cmsUtils.ts",
+    "lib/cmsUtils.test.ts",
     "lib/utils.ts",
     "lib/utils.test.ts",
-    "utils/supabase/server.ts",
     "declarations.d.ts",
     "next.config.ts",
     "tailwind.config.ts",

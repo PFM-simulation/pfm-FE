@@ -7,14 +7,24 @@ const configPathPattern =
   /^(?:next|tailwind|vitest)\.config\.ts$|^declarations\.d\.ts$|^types\.ts$/;
 
 const approvalGatedExactPaths = new Set([
+<<<<<<< HEAD
   'lib/supabaseClient.ts',
   'components/public-site/ResearchPageTemplate.tsx',
   'components/pages/admin/AdminPage/AdminPage.tsx',
+=======
+  'lib/api/cms.ts',
+  'components/public-site/ResearchPageTemplate.tsx',
+  'components/pages/admin/AdminPage.tsx',
+>>>>>>> origin/dev
   'components/pages/admin/AdminPage2.tsx',
   'components/pages/public/AlumniPage.tsx',
   'components/pages/public/BiodegradableAlloysPage.tsx',
   'components/pages/public/CastingAlloysPage.tsx',
+<<<<<<< HEAD
   'components/pages/public/ContactPage/ContactPage.tsx',
+=======
+  'components/pages/public/ContactPage.tsx',
+>>>>>>> origin/dev
   'components/pages/cms/EditAlumniPage.tsx',
   'components/pages/board/EditGalleryPage.tsx',
   'components/pages/cms/EditHomePageForm.tsx',
@@ -52,27 +62,31 @@ const approvalGatedPathPatterns = [
   /^app\/people\/(?:alumni|members|professor)\/page\.tsx$/,
   /^app\/publications\/page\.tsx$/,
   /^app\/research\/(?:biodegradable|films|pfm)\/page\.tsx$/,
-  /^lib\/supabaseClient(\.test)?\.ts$/,
-  /^components\/ResearchPageTemplate(\.test)?\.(?:ts|tsx)$/,
+  /^lib\/api\/cms(\.test)?\.ts$/,
+  /^components\/public-site\/ResearchPageTemplate(\.test)?\.(?:ts|tsx)$/,
   /^components\/researchSectionKeys\.ts$/,
-  /^components\/pages\/Edit.+\.(?:ts|tsx)$/,
-  /^components\/pages\/.*(?:Board|Gallery|Home|Member|Members|News|Notice|Popup|Project|Projects|Publication|Publications|Alumni|Professor|Introduction|Contact).*\.(?:ts|tsx)$/,
-  /^components\/pages\/(?:AdminPage|AdminPage2|LegacyLoginPage|PFMSimulationPage|SimulationPage)(?:\.test)?\.tsx?$/,
-  /^components\/pages\/(?:BiodegradableAlloysPage|CastingAlloysPage|RealScalePfmResearchPage|ThinFilmsPage)(?:\.test)?\.tsx?$/,
+  /^components\/pages\/(?:board|cms)\/Edit.+\.(?:ts|tsx)$/,
+  /^components\/pages\/(?:board|cms|public)\/.*(?:Board|Gallery|Home|Member|Members|News|Notice|Popup|Project|Projects|Publication|Publications|Alumni|Professor|Introduction|Contact).*\.(?:ts|tsx)$/,
+  /^components\/pages\/(?:admin\/(?:AdminPage|AdminPage2)|auth\/LegacyLoginPage|simulation\/(?:PFMSimulationPage|SimulationPage))(?:\.test)?\.tsx?$/,
+  /^components\/pages\/public\/(?:BiodegradableAlloysPage|CastingAlloysPage|RealScalePfmResearchPage|ThinFilmsPage)(?:\.test)?\.tsx?$/,
 ];
 
 const expectedCoveredSamples = [
   'components/pages/auth/ResetPasswordPage.tsx',
   'components/pages/admin/AdminPage3.tsx',
+<<<<<<< HEAD
   'components/pages/simulation/simulation2/ResultWorkspace/ResultWorkspace.tsx',
+=======
+  'components/pages/simulation/simulation2/ResultWorkspace.tsx',
+>>>>>>> origin/dev
   'scripts/check-w12-guards.mjs',
-  'utils/supabase/server.ts',
+  'lib/api/cms.ts',
 ];
 
 const expectedGatedSamples = [
-  'components/pages/EditNoticePage.tsx',
-  'components/ResearchPageTemplate.tsx',
-  'lib/supabaseClient.ts',
+  'components/pages/board/EditNoticePage.tsx',
+  'components/public-site/ResearchPageTemplate.tsx',
+  'lib/api/cms.ts',
   'app/research/pfm/page.tsx',
 ];
 

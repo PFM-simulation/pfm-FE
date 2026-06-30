@@ -1,4 +1,4 @@
-import { EditGalleryPage } from '@/components/pages/EditGalleryPage';
+import { EditGalleryPage } from '@/components/pages/board/EditGalleryPage';
 
 interface PageProps {
   params: Promise<{ id: string }>;

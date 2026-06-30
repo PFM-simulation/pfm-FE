@@ -1,5 +1,6 @@
-'use client';
+import { redirect } from 'next/navigation';
 
+<<<<<<< HEAD
 import { AdminPage } from '@/components/pages/AdminPage';
 import { LoginPage } from '@/components/pages/LegacyLoginPage';
 import { useCmsAdminUser } from '@/hooks/useCmsAdminUser';
@@ -12,4 +13,8 @@ export default function Admin() {
   }
 
   return adminUser ? <AdminPage /> : <LoginPage />;
+=======
+export default function AdminPostsRedirect() {
+  redirect('/cmsl20043?tab=cms-posts');
+>>>>>>> origin/dev
 }

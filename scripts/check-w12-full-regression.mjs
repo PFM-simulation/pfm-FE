@@ -2,8 +2,7 @@ import { existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 
-const DUMMY_SUPABASE_URL = 'https://example.supabase.co';
-const DUMMY_SUPABASE_ANON_KEY = 'test-anon-key';
+const DUMMY_PFM_API_URL = 'https://example.invalid';
 const DUMMY_EMAILJS_SERVICE_ID = 'test-emailjs-service';
 const DUMMY_EMAILJS_TEMPLATE_ID = 'test-emailjs-template';
 const DUMMY_EMAILJS_PUBLIC_KEY = 'test-emailjs-public-key';
@@ -34,10 +33,10 @@ const fullRegressionChecks = [
     command: process.execPath,
     args: ['node_modules/next/dist/bin/next', 'build'],
     env: {
-      NEXT_PUBLIC_SUPABASE_URL:
-        process.env.NEXT_PUBLIC_SUPABASE_URL || DUMMY_SUPABASE_URL,
-      NEXT_PUBLIC_SUPABASE_ANON_KEY:
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || DUMMY_SUPABASE_ANON_KEY,
+      NEXT_PUBLIC_PFM_API_URL:
+        process.env.NEXT_PUBLIC_PFM_API_URL ||
+        process.env.NEXT_PUBLIC_PFM_LLM_URL ||
+        DUMMY_PFM_API_URL,
       NEXT_PUBLIC_EMAILJS_SERVICE_ID:
         process.env.NEXT_PUBLIC_EMAILJS_SERVICE_ID || DUMMY_EMAILJS_SERVICE_ID,
       NEXT_PUBLIC_EMAILJS_TEMPLATE_ID:

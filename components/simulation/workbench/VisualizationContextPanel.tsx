@@ -15,11 +15,11 @@ import { Button } from '@/components/ui/button';
 import { useLanguage } from '@/components/LanguageProvider';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
-import { CustomFieldSelector } from '@/components/simulation/CustomFieldSelector';
+import { CustomFieldSelector } from '@/components/simulation/viewer/CustomFieldSelector';
 import {
   VISUALIZATION_SPLIT_MODE_OPTIONS,
   type VisualizationSplitMode,
-} from '@/components/simulation/visualizationSplitLayout';
+} from '@/components/simulation/viewer/visualizationSplitLayout';
 
 const SPLIT_MODE_ICONS = {
   single: Square,
