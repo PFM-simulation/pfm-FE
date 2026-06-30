@@ -123,7 +123,7 @@ function getFirstImageSrcFromHtml(html: string): string {
   const imageTagMatch = html.match(/<img\b[^>]*>/i);
   if (!imageTagMatch) return '';
 
-  const srcMatch = imageTagMatch[0].match(/\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>"']+))/i);
+  const srcMatch = imageTagMatch[0].match(/(?:^|\s)src\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>"']+))/i);
   return (srcMatch?.[1] ?? srcMatch?.[2] ?? srcMatch?.[3] ?? '').trim();
 }
 

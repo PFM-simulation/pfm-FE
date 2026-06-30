@@ -15,7 +15,8 @@
 
 ## 2026-06-29 Admin Console Consolidation
 - `AdminPage` Quill image toolbar opens a browser-local image file picker and embeds the selected image in editor state. It does not introduce a CMS binary upload API path; confirmed CMS asset imports remain under `lib/api/cms.ts`.
-- `AdminPage` Quill link toolbar opens a browser-local file picker and embeds the selected file as a downloadable attachment link in editor state. It does not introduce a new CMS binary upload API path without a confirmed backend contract.
+- `AdminPage` Quill local image embeds are capped at 5MB to avoid oversized base64 editor payloads.
+- `AdminPage` Quill link toolbar opens a browser-local file picker and embeds the selected file as a downloadable attachment link in editor state. Embedded attachments are capped at 10MB and attachment href values are sanitized to FileReader `data:` URLs only. It does not introduce a new CMS binary upload API path without a confirmed backend contract.
 - `AdminPage` does not register `quill-image-resize-module-react` because that package bundles a Quill 1-era runtime and can throw opaque browser `Event` errors under `react-quill-new`/Quill 2.
 - `AdminPage3`는 관리자 콘솔의 단일 page shell이다. URL tab state, 관리자 권한 guard, System/Requests/Users/Simulations 탭 orchestration을 소유한다.
 - CMS 게시물 등록은 `AdminPage`를 `cms-posts` 탭에 embedded로 렌더링한다. 이 컴포넌트는 `createCmsRecord` helper 호출과 form state만 담당하며, 통합 shell 안에서는 로그아웃이나 App Router 이동을 직접 수행하지 않는다.

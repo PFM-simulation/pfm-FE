@@ -42,6 +42,30 @@ type QuillConstructorLike = {
   imports?: Record<string, unknown>;
 };
 
+const MAX_EMBEDDED_IMAGE_BYTES = 5 * 1024 * 1024;
+const MAX_EMBEDDED_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+const UNSAFE_ATTACHMENT_URL = 'about:blank';
+
+function sanitizeFileAttachmentUrl(value: unknown): string {
+  if (typeof value !== 'string' || !value.trim()) return UNSAFE_ATTACHMENT_URL;
+  const trimmedValue = value.trim();
+
+  try {
+    const parsedUrl = new URL(trimmedValue);
+    if (parsedUrl.protocol !== 'data:') return UNSAFE_ATTACHMENT_URL;
+  } catch {
+    return UNSAFE_ATTACHMENT_URL;
+  }
+
+  return /^data:[^,]*;base64,/i.test(trimmedValue)
+    ? trimmedValue
+    : UNSAFE_ATTACHMENT_URL;
+}
+
+function formatFileSizeLimit(sizeBytes: number): string {
+  return `${Math.floor(sizeBytes / 1024 / 1024)}MB`;
+}
+
 interface AdminPageProps {
   embedded?: boolean;
   onOpenContentManagement?: () => void;
@@ -63,7 +87,7 @@ function registerFileAttachmentBlot(Quill: QuillConstructorLike) {
     static create(value: FileAttachmentValue) {
       const node = super.create(value);
       const attachmentName = value.name || 'attachment';
-      const attachmentUrl = value.dataUrl || '';
+      const attachmentUrl = sanitizeFileAttachmentUrl(value.dataUrl);
 
       node.setAttribute('contenteditable', 'false');
       node.dataset.fileName = attachmentName;
@@ -85,7 +109,7 @@ function registerFileAttachmentBlot(Quill: QuillConstructorLike) {
       const link = node.querySelector('a');
       return {
         name: node.dataset.fileName || link?.textContent?.replace(/^Attachment:\s*/, '') || 'attachment',
-        dataUrl: node.dataset.fileUrl || link?.getAttribute('href') || '',
+        dataUrl: sanitizeFileAttachmentUrl(link?.getAttribute('href') || ''),
         type: node.dataset.fileType || '',
         size: Number(node.dataset.fileSize || 0),
       };
@@ -181,6 +205,11 @@ export function AdminPage({
       return;
     }
 
+    if (file.size > MAX_EMBEDDED_IMAGE_BYTES) {
+      setMessage(`Image files must be ${formatFileSizeLimit(MAX_EMBEDDED_IMAGE_BYTES)} or smaller.`);
+      return;
+    }
+
     const reader = new FileReader();
     reader.onload = () => {
       const dataUrl = reader.result;
@@ -209,6 +238,11 @@ export function AdminPage({
     pendingAttachmentEditorRef.current = null;
 
     if (!file || !editor) return;
+
+    if (file.size > MAX_EMBEDDED_ATTACHMENT_BYTES) {
+      setMessage(`Attachment files must be ${formatFileSizeLimit(MAX_EMBEDDED_ATTACHMENT_BYTES)} or smaller.`);
+      return;
+    }
 
     const reader = new FileReader();
     reader.onload = () => {
