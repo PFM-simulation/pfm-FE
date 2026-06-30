@@ -24,6 +24,10 @@ interface NoticeDetailPageProps {
   id: string;
 }
 
+function isAttachmentCandidate(value: unknown): value is Partial<Attachment> & { url: string } {
+  return !!value && typeof value === 'object' && typeof (value as Partial<Attachment>).url === 'string';
+}
+
 export function NoticeDetailPage({ id }: NoticeDetailPageProps) {
   const router = useRouter();
   const { language } = useLanguage();
@@ -65,9 +69,13 @@ export function NoticeDetailPage({ id }: NoticeDetailPageProps) {
 
   if (loading) return <p className="text-center p-8">Loading notice...</p>;
   if (!notice) return <p className="text-center p-8">Notice not found.</p>;
-  const attachments = (notice.attachments || [])
-    .map(file => ({ ...file, url: resolveCmsAssetUrl(file.url) }))
-    .filter(file => file.url);
+  const attachments = (Array.isArray(notice.attachments) ? notice.attachments : [])
+    .filter(isAttachmentCandidate)
+    .map(file => ({
+      name: typeof file.name === 'string' && file.name.trim() ? file.name : file.url,
+      url: resolveCmsAssetUrl(file.url),
+    }))
+    .filter(file => Boolean(file.url));
 
   return (
     <div className="container px-4 sm:px-8 py-8 md:py-12">

@@ -130,7 +130,7 @@ export async function collectAllCmsRecords<TData extends object = CmsData>(
     const response = await listCmsRecords<TData>(resourceName, {
       ...params,
       page,
-      size: DEFAULT_COLLECT_PAGE_SIZE,
+      size: pageSize,
     });
     collected.push(...response.items);
   }
