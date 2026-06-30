@@ -6,7 +6,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
 import { getCmsRecordData, updateCmsRecord } from '@/lib/api/cms';
-import { CmsAssetUploadInput } from '@/components/cms/CmsAssetUploadInput';
+import { CmsAssetIdField } from '@/components/pages/cms/CmsAssetIdField';
 import { getCmsMediaUrl, getErrorMessage, parseCmsAssetId } from '@/lib/cmsUtils';
 
 interface EditPublicationPageProps { publicationId: number; onBack: () => void; }
@@ -76,9 +76,16 @@ export function EditPublicationPage({ publicationId, onBack }: EditPublicationPa
     setLoading(true);
     setMessage('');
     try {
+      const parsedImageAssetId = imageAssetId.trim()
+        ? parseCmsAssetId(imageAssetId)
+        : null;
+      if (imageAssetId.trim() && !parsedImageAssetId) {
+        throw new Error('썸네일 이미지 Asset ID는 양의 정수여야 합니다.');
+      }
+
       await updateCmsRecord<PublicationRecord>('publications', publicationId, {
         ...pubData,
-        image_asset_id: parseCmsAssetId(imageAssetId),
+        image_asset_id: parsedImageAssetId,
       });
 
       setMessage('성공적으로 수정되었습니다.');
@@ -106,17 +113,17 @@ export function EditPublicationPage({ publicationId, onBack }: EditPublicationPa
               <div className="space-y-2"><Label htmlFor="doi_link">DOI 링크</Label><Input id="doi_link" name="doi_link" value={pubData.doi_link} onChange={handleChange} /></div>
             </div>
             <div className="space-y-2"><Label>초록 (Abstract)</Label><Textarea name="abstract" value={pubData.abstract} onChange={handleChange} rows={6} /></div>
-            <CmsAssetUploadInput
-              id="publication-image-upload"
-              label="썸네일 이미지 파일"
-              accept="image/*"
-              currentAssetId={imageAssetId}
-              currentUrl={getCmsMediaUrl({
-                image_asset_id: imageAssetId,
-                image_url: legacyImageUrl,
-              }, 'image_url', 'image_asset_id')}
-              previewAlt="Current thumbnail"
-              onUploaded={(asset) => setImageAssetId(String(asset.assetId))}
+            <CmsAssetIdField
+              id="pub-image-asset-id"
+              label="썸네일 이미지 Asset ID"
+              value={imageAssetId}
+              onChange={setImageAssetId}
+              previewAlt={pubData.title || 'Publication thumbnail'}
+              description={
+                legacyImageUrl && !imageAssetId
+                  ? `Legacy image fallback: ${getCmsMediaUrl({ image_url: legacyImageUrl }, 'image_url', 'image_asset_id')}`
+                  : undefined
+              }
             />
             <div className="flex items-center space-x-2 pt-2"><Checkbox id="is_featured" checked={pubData.is_featured} onCheckedChange={(checked) => setPubData(prev => ({ ...prev, is_featured: !!checked }))} /><Label htmlFor="is_featured">Featured Publication으로 지정</Label></div>
             

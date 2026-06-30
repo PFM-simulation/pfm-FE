@@ -17,10 +17,10 @@
 | Path | Type | Responsibility | Owner | Notes |
 | --- | --- | --- | --- | --- |
 | `app/api/v1/[...path]/route.ts` | file | Browser-origin `/api/v1/*` requests를 PFM backend API로 전달하는 Next route proxy | Route / External API Boundary | CMS browser fetch가 CORS/network boundary에서 실패하지 않도록 same-origin entry를 제공한다. Backend base URL은 `NEXT_PUBLIC_PFM_API_URL`, `NEXT_PUBLIC_PFM_API_BASE_URL`, legacy `NEXT_PUBLIC_PFM_LLM_URL` 순으로 사용하며 `/api/v1` suffix는 중복 제거한다. |
-| `lib/api/cms.ts` | file | CMS page/resource/asset public/admin API helper와 wrapper DTO flattening | Client / API Adapter | CMS UI는 이 helper로 `/api/v1/cms`, `/api/v1/admin/cms/assets`, `/api/v1/admin/cms`를 사용한다. media asset id와 legacy URL field는 API 응답 `data` 안에 보존한다. |
-| `lib/api/cms.test.ts` | file | CMS API helper URL, query, asset upload, `{ content }`, `{ data }` payload contract 회귀 테스트 | Test | resource wrapper flattening, multipart asset upload, path segment encoding을 검증한다. |
-| `components/cms/CmsAssetUploadInput.tsx` | file | CMS 관리자 파일 선택과 asset 업로드 UI | Presentation / CMS UI | 브라우저 파일 input으로 선택한 파일을 `uploadCmsAsset` helper에 전달하고, 업로드된 asset id/content URL을 상위 form intent callback으로만 전달한다. |
+| `lib/api/cms.ts` | file | CMS page/resource public/admin API helper와 wrapper DTO flattening | Client / API Adapter | CMS UI는 이 helper로 `/api/v1/cms`와 `/api/v1/admin/cms`만 사용한다. media asset id와 legacy URL field는 API 응답 `data` 안에 보존한다. |
+| `lib/api/cms.test.ts` | file | CMS API helper URL, query, `{ content }`, `{ data }` payload contract 회귀 테스트 | Test | resource wrapper flattening과 path segment encoding을 검증한다. |
 | `hooks/useCmsAdminUser.ts` | file | CMS admin 화면의 현재 admin 사용자 조회 hook | UI Auth Boundary | `lib/auth.ts`의 token과 `/auth/me` 응답 `role === "admin"`을 사용한다. |
+| `components/pages/cms/CmsAssetIdField.tsx` | file | CMS 관리자 폼의 단일 asset id 입력, 참조 스토리지 파일 가져오기, asset content preview | Presentation / CMS Admin Integration | `/api/v1/admin/cms/assets` helper만 호출해 반환된 `assetId`를 폼 state에 반영한다. Resource 저장 payload는 각 admin form이 `createCmsRecord`/`updateCmsRecord`로 수행한다. |
 | `components/pages/public` | directory | CMS public page/resource rendering containers | Presentation / Page Boundary | `getCmsPageContent`, `listCmsRecords`, `collectAllCmsRecords`를 사용하고 endpoint 문자열을 만들지 않는다. |
 | `components/pages/board` | directory | CMS notice/gallery board pages and edit pages | Presentation / Page Boundary | board 조회/수정/삭제는 CMS helper를 사용하고, gallery thumbnail은 `thumbnail_asset_id`를 `/api/v1/cms/assets/{assetId}/content` URL로 변환해 표시한다. |
 | `components/pages/cms` | directory | CMS page/resource edit forms | Presentation / Page Boundary | form state를 CMS helper에 넘기며 admin resource 저장 payload shape은 helper가 담당한다. |

@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import { ChevronLeft, ChevronRight, Pause, Play, ExternalLink } from 'lucide-react';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { motion, AnimatePresence } from 'framer-motion';
+import { getCmsMediaUrl } from '@/lib/cmsUtils';
 
 interface ResearchHighlight {
   title: string;
@@ -14,6 +15,7 @@ interface ResearchHighlight {
   description_ko?: string;
   category: string;
   image?: string;
+  image_asset_id?: number | string | null;
   doi: string;
 }
 
@@ -109,6 +111,7 @@ export function ResearchHighlightsSlider({ highlights }: SliderProps) {
   }
 
   const currentHighlight = highlights[currentIndex];
+  const currentHighlightImageUrl = getCmsMediaUrl(currentHighlight, 'image', 'image_asset_id');
 
   const getDescription = () => {
     if (language === 'ko' && currentHighlight.description_ko) {
@@ -129,7 +132,7 @@ export function ResearchHighlightsSlider({ highlights }: SliderProps) {
             exit={{ opacity: 0 }}
             transition={{ duration: 1 }}
             className="absolute inset-0 bg-cover bg-center blur-3xl opacity-30 transform scale-125"
-            style={{ backgroundImage: `url(${currentHighlight.image})` }}
+            style={{ backgroundImage: currentHighlightImageUrl ? `url(${currentHighlightImageUrl})` : undefined }}
           />
         </AnimatePresence>
         <div className="absolute inset-0 bg-gradient-to-b from-black/20 via-black/40 to-black/80" />
@@ -173,7 +176,7 @@ export function ResearchHighlightsSlider({ highlights }: SliderProps) {
                     {/* Image Section */}
                     <div className="md:w-2/5 relative h-64 md:h-auto overflow-hidden bg-white group cursor-pointer" onClick={handleCardClick}>
                       <motion.img
-                        src={currentHighlight.image}
+                        src={currentHighlightImageUrl}
                         alt={currentHighlight.title}
                         className="w-full h-full object-contain transition-transform duration-700 group-hover:scale-110"
                         initial={{ scale: 1.1 }}

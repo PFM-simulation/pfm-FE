@@ -11,16 +11,14 @@
   3. URL의 `tab` query를 `adminUrlState`가 정규화한다. 허용 값은 `overview`, `account-requests`, `users`, `simulations`, `cms-posts`, `cms-content`다.
   4. `cms-posts` 탭은 `AdminPage`를 embedded mode로 렌더링하고 CMS 게시물 생성 form을 표시한다.
   5. `cms-content` 탭은 `AdminPage2`를 embedded mode로 렌더링하고 CMS 페이지/멤버/졸업생/팝업 관리 화면을 표시한다.
-  6. CMS 게시물/콘텐츠 form에서 이미지 또는 첨부파일을 선택하면 `CmsAssetUploadInput` 또는 editor image handler가 `uploadCmsAsset(file)` helper로 `POST /api/v1/admin/cms/assets`를 호출한다.
-  7. 업로드 성공 후 form은 응답의 `assetId`를 `thumbnail_asset_id`, `image_asset_id`, `attachment_asset_ids` 같은 CMS resource field에 저장하거나 page content JSON의 media URL 필드에 asset content URL을 넣는다.
-  8. 기존 `/cmsl2004`와 `/cmsl20042`는 각각 `cms-posts`, `cms-content` 탭 URL로 리다이렉트한다.
-- Validation: 허용되지 않는 tab 값은 `overview`로 정규화한다. CMS mutation request body는 `lib/api/cms.ts`가 `{ data }` 또는 `{ content }` wrapper로 만든다. 파일 업로드 form body는 `uploadCmsAsset` helper가 `multipart/form-data`의 `file` field로 만든다.
+  6. 기존 `/cmsl2004`와 `/cmsl20042`는 각각 `cms-posts`, `cms-content` 탭 URL로 리다이렉트한다.
+- Validation: 허용되지 않는 tab 값은 `overview`로 정규화한다. CMS mutation request body는 `lib/api/cms.ts`가 `{ data }` 또는 `{ content }` wrapper로 만든다. 새 이미지/첨부 연결은 URL 문자열이 아니라 양의 정수 CMS asset ID로 검증하며, 참조 스토리지 파일 가져오기는 `importCmsAsset` helper 경계를 사용한다.
 - Empty state: CMS 목록이 비어 있으면 각 embedded 화면의 기존 empty/loading state를 사용한다.
 - Error state: 관리자 인증 실패는 `AdminGuardMessage`에서 `/pfm_chat/login` 이동 액션을 표시한다. CMS API 실패는 기존 form/list 오류 표시를 사용한다.
 - Permission behavior: 최종 권한 검증은 backend admin CMS/admin API가 수행한다. UI guard는 관리자 화면 노출을 제어하는 보조 경계다.
 - Retry or recovery: 사용자는 `AdminPage3`의 탭을 전환하거나 login page에서 다시 로그인한 뒤 관리자 URL을 재방문할 수 있다.
 - Side effects: 기존 독립 admin login page는 없다. `/forgot-password`와 `/reset-password`는 `/pfm_chat/login`으로 리다이렉트하고 `LoginPage` password reset dialog를 사용한다.
-- Related API: `GET /api/v1/auth/me`, `/api/v1/admin/*`, `/api/v1/cms/*`, `POST /api/v1/admin/cms/assets`, `/api/v1/admin/cms/*`
+- Related API: `GET /api/v1/auth/me`, `/api/v1/admin/*`, `/api/v1/cms/*`, `/api/v1/admin/cms/*`
 - Related DB tables: backend 인증 및 CMS 테이블
 
 ## 2026-06-22 VTK Custom Field Flow

@@ -7,11 +7,12 @@ import {
   deleteCmsRecord,
   getCmsPage,
   getCmsRecordData,
+  importCmsAsset,
+  importCmsAssetsBatch,
   listCmsPages,
   listCmsRecords,
   updateCmsPageContent,
   updateCmsRecord,
-  uploadCmsAsset,
 } from './cms';
 
 vi.mock('../apiClient', () => ({
@@ -249,25 +250,33 @@ describe('cms API', () => {
     });
   });
 
-  it('uploads CMS assets as multipart form data', async () => {
-    vi.mocked(apiRequest).mockResolvedValue({
-      assetId: 12,
-      assetUuid: 'asset-uuid',
-      fileName: 'image.png',
-      contentType: 'image/png',
-      sizeBytes: 123,
-      contentPath: '/api/v1/cms/assets/12/content',
-      createdAt: '2026-06-30T00:00:00+09:00',
+  it('imports CMS assets through the admin asset endpoints', async () => {
+    vi.mocked(apiRequest).mockResolvedValue({});
+
+    await importCmsAsset({
+      sourceRelativePath: 'member-photos/public/profile.jpg',
+      contentType: 'image/jpeg',
     });
+    await importCmsAssetsBatch([
+      { sourceRelativePath: 'gallery/public/a.png' },
+      { sourceRelativePath: 'gallery/public/b.png', contentType: 'image/png' },
+    ]);
 
-    const file = new File(['image'], 'image.png', { type: 'image/png' });
-    await uploadCmsAsset(file);
-
-    expect(apiRequest).toHaveBeenCalledWith('/api/v1/admin/cms/assets', {
+    expect(apiRequest).toHaveBeenNthCalledWith(1, '/api/v1/admin/cms/assets', {
       method: 'POST',
-      body: expect.any(FormData),
+      body: JSON.stringify({
+        sourceRelativePath: 'member-photos/public/profile.jpg',
+        contentType: 'image/jpeg',
+      }),
     });
-    const formData = vi.mocked(apiRequest).mock.calls[0]?.[1]?.body as FormData;
-    expect(formData.get('file')).toBe(file);
+    expect(apiRequest).toHaveBeenNthCalledWith(2, '/api/v1/admin/cms/assets/batch', {
+      method: 'POST',
+      body: JSON.stringify({
+        items: [
+          { sourceRelativePath: 'gallery/public/a.png' },
+          { sourceRelativePath: 'gallery/public/b.png', contentType: 'image/png' },
+        ],
+      }),
+    });
   });
 });

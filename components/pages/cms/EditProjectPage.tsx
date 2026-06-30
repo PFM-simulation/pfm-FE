@@ -6,7 +6,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { getCmsRecordData, updateCmsRecord } from '@/lib/api/cms';
-import { CmsAssetUploadInput } from '@/components/cms/CmsAssetUploadInput';
+import { CmsAssetIdField } from '@/components/pages/cms/CmsAssetIdField';
 import { getCmsMediaUrl, getErrorMessage, parseCmsAssetId } from '@/lib/cmsUtils';
 
 interface EditProjectPageProps { projectId: number; onBack: () => void; }
@@ -77,10 +77,17 @@ export function EditProjectPage({ projectId, onBack }: EditProjectPageProps) {
     setLoading(true);
     setMessage('');
     try {
+      const parsedThumbnailAssetId = thumbnailAssetId.trim()
+        ? parseCmsAssetId(thumbnailAssetId)
+        : null;
+      if (thumbnailAssetId.trim() && !parsedThumbnailAssetId) {
+        throw new Error('썸네일 이미지 Asset ID는 양의 정수여야 합니다.');
+      }
+
       const finalUpdateData = {
         title,
         description,
-        thumbnail_asset_id: parseCmsAssetId(thumbnailAssetId),
+        thumbnail_asset_id: parsedThumbnailAssetId,
         ...projectData,
         objectives: projectData.objectives.split('\n').filter(line => line.trim() !== ''),
         collaborators: projectData.collaborators.split('\n').filter(line => line.trim() !== ''),
@@ -109,17 +116,17 @@ export function EditProjectPage({ projectId, onBack }: EditProjectPageProps) {
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-6">
             <div className="space-y-2"><Label htmlFor="title">프로젝트 제목 (Title)</Label><Input id="title" value={title} onChange={(e) => setTitle(e.target.value)} required /></div>
-            <CmsAssetUploadInput
-              id="project-thumbnail-upload"
-              label="썸네일 이미지 파일"
-              accept="image/*"
-              currentAssetId={thumbnailAssetId}
-              currentUrl={getCmsMediaUrl({
-                thumbnail_asset_id: thumbnailAssetId,
-                thumbnail_url: legacyThumbnailUrl,
-              }, 'thumbnail_url', 'thumbnail_asset_id')}
-              previewAlt="Current thumbnail"
-              onUploaded={(asset) => setThumbnailAssetId(String(asset.assetId))}
+            <CmsAssetIdField
+              id="project-thumbnail-asset-id"
+              label="썸네일 이미지 Asset ID"
+              value={thumbnailAssetId}
+              onChange={setThumbnailAssetId}
+              previewAlt={title || 'Project thumbnail'}
+              description={
+                legacyThumbnailUrl && !thumbnailAssetId
+                  ? `Legacy thumbnail fallback: ${getCmsMediaUrl({ thumbnail_url: legacyThumbnailUrl }, 'thumbnail_url', 'thumbnail_asset_id')}`
+                  : undefined
+              }
             />
             <div className="space-y-2"><Label htmlFor="description">요약 설명 (Description)</Label><Textarea id="description" value={description} onChange={(e) => setDescription(e.target.value)} /></div>
             <div className="grid md:grid-cols-2 gap-4">

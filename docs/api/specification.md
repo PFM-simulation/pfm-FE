@@ -219,35 +219,70 @@
   - `404 Not Found`: asset 없음.
 
 ### POST /api/v1/admin/cms/assets
-- 설명: 관리자 화면에서 선택한 클라이언트 파일을 CMS asset으로 업로드한다.
-- 인증: authenticated admin
-- Path params: 없음
-- Query params: 없음
+- 설명: 관리자 권한으로 참조 스토리지 루트 하위 파일 1개를 MySQL `cms_assets`로 가져온다.
+- Auth: authenticated admin.
+- Path params: 없음.
+- Query params: 없음.
 - Request body:
-  - Content-Type: `multipart/form-data`
-  - `file`: binary file, required, 업로드할 CMS 파일. 이미지, 문서, 비디오 등 backend가 허용하는 파일 타입을 따른다.
+  - `sourceRelativePath`: string, required, 참조 스토리지 루트 기준 상대 파일 경로. 절대 경로와 `..` 경로는 허용하지 않는다.
+  - `contentType`: string, optional, MIME 타입. 생략 시 backend가 파일 확장자로 추론한다.
 - Response body:
-  - `assetId`: integer, required, CMS 파일 asset ID.
+  - `assetId`: number, required, CMS 파일 asset ID.
   - `assetUuid`: string, required, CMS 파일 asset UUID.
-  - `fileName`: string, required, 원본 파일명.
+  - `sourceRelativePath`: string, required, 가져온 참조 파일 상대 경로.
+  - `fileName`: string, required, 파일명.
   - `contentType`: string, required, 저장된 MIME 타입.
   - `sizeBytes`: number, required, 파일 크기.
-  - `checksumSha256`: string | null, optional, 파일 checksum.
-  - `contentPath`: string, required, public binary 본문 조회 경로.
-  - `createdAt`: string | null, required, 생성 시각.
-  - `updatedAt`: string | null, optional, 수정 시각.
+  - `checksumSha256`: string, required, 파일 checksum.
+  - `contentPath`: string, required, public binary content path.
+  - `createdAt`: string, required, 생성 시각.
+  - `updatedAt`: string, required, 수정 시각.
 - Status codes:
-  - `201 Created`: 업로드 및 asset 생성 성공.
-  - `400`: 파일 형식, 크기, 저장 정책 위반.
+  - `201 Created`: 가져오기 성공.
+  - `400`: 잘못된 상대 경로.
   - `401`: 인증 실패.
   - `403`: admin 권한 없음.
-  - `422`: multipart form 형식 오류.
-  - `5xx`: backend 저장소 처리 실패.
+  - `404`: 참조 파일 없음.
+  - `422`: 요청 본문 형식 오류.
 - Error cases:
-  - `VALIDATION_ERROR`: 파일 형식, 크기, form field 오류.
+  - `VALIDATION_ERROR`: 잘못된 상대 경로.
   - `UNAUTHORIZED`: 인증 실패.
   - `FORBIDDEN`: admin 권한 없음.
-  - `UPSTREAM_REQUEST_ERROR`: 처리되지 않은 저장소 연동 실패.
+  - `NOT_FOUND`: 참조 파일 없음.
+
+### POST /api/v1/admin/cms/assets/batch
+- 설명: 관리자 권한으로 참조 스토리지 루트 하위 파일 여러 개를 MySQL `cms_assets`로 가져온다.
+- Auth: authenticated admin.
+- Path params: 없음.
+- Query params: 없음.
+- Request body:
+  - `items`: array, required, 1~100개 가져오기 요청 목록.
+  - `items[].sourceRelativePath`: string, required, 참조 스토리지 루트 기준 상대 파일 경로.
+  - `items[].contentType`: string, optional, MIME 타입.
+- Response body:
+  - `items`: array, required, 가져온 CMS asset 목록.
+  - `items[].assetId`: number, required.
+  - `items[].assetUuid`: string, required.
+  - `items[].sourceRelativePath`: string, required.
+  - `items[].fileName`: string, required.
+  - `items[].contentType`: string, required.
+  - `items[].sizeBytes`: number, required.
+  - `items[].checksumSha256`: string, required.
+  - `items[].contentPath`: string, required.
+  - `items[].createdAt`: string, required.
+  - `items[].updatedAt`: string, required.
+- Status codes:
+  - `201 Created`: 가져오기 성공.
+  - `400`: 잘못된 상대 경로 또는 `items` 개수 오류.
+  - `401`: 인증 실패.
+  - `403`: admin 권한 없음.
+  - `404`: 참조 파일 없음.
+  - `422`: 요청 본문 형식 오류.
+- Error cases:
+  - `VALIDATION_ERROR`: 잘못된 상대 경로 또는 `items` 개수 오류.
+  - `UNAUTHORIZED`: 인증 실패.
+  - `FORBIDDEN`: admin 권한 없음.
+  - `NOT_FOUND`: 참조 파일 없음.
 
 ### GET /api/v1/cms/pages
 - 설명: CMS page 목록을 조회한다.

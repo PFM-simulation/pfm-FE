@@ -1,20 +1,21 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
-import { CmsAssetUploadInput, getCmsAssetContentUrl } from '@/components/cms/CmsAssetUploadInput';
-import { getCmsRecordData, updateCmsRecord, uploadCmsAsset } from '@/lib/api/cms';
+import { getCmsRecordData, updateCmsRecord } from '@/lib/api/cms';
 import { useRouter } from 'next/navigation';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TiptapEditor } from '@/components/ui/tiptap-editor';
 import type { Editor } from '@tiptap/react';
+import { CmsImage } from '@/components/cms/CmsImage';
 import {
   getCmsMediaUrl,
   getErrorMessage,
   parseCmsAssetId,
+  resolveCmsAssetContentUrl,
 } from '@/lib/cmsUtils';
 
 interface EditGalleryPageProps {
@@ -44,8 +45,6 @@ export function EditGalleryPage({ id }: EditGalleryPageProps) {
   const [legacyThumbnailUrl, setLegacyThumbnailUrl] = useState('');
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
-  const editorImageInputRef = useRef<HTMLInputElement | null>(null);
-  const pendingImageEditorRef = useRef<Editor | null>(null);
 
   useEffect(() => {
     const fetchPost = async () => {
@@ -70,30 +69,11 @@ export function EditGalleryPage({ id }: EditGalleryPageProps) {
     fetchPost();
   }, [postId]);
 
-  const handleImageUpload = useCallback((editor: Editor) => {
-    pendingImageEditorRef.current = editor;
-    editorImageInputRef.current?.click();
-  }, []);
-
-  const handleEditorImageFileChange = useCallback(async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0] ?? null;
-    event.target.value = '';
-    if (!file) return;
-
-    setLoading(true);
-    setMessage('');
-    try {
-      const asset = await uploadCmsAsset(file);
-      const imageUrl = getCmsAssetContentUrl(asset);
-      if (!imageUrl || !pendingImageEditorRef.current) {
-        throw new Error('업로드한 이미지를 에디터에 삽입할 수 없습니다.');
-      }
-      pendingImageEditorRef.current.chain().focus().setImage({ src: imageUrl }).run();
-    } catch (error: unknown) {
-      setMessage(`이미지 업로드 오류: ${getErrorMessage(error)}`);
-    } finally {
-      setLoading(false);
-    }
+  const handleImageUpload = useCallback(async (editor: Editor) => {
+    const assetId = window.prompt('삽입할 CMS 이미지 Asset ID를 입력하세요.');
+    const imageUrl = resolveCmsAssetContentUrl(assetId);
+    if (!imageUrl) return;
+    editor.chain().focus().setImage({ src: imageUrl }).run();
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -109,7 +89,7 @@ export function EditGalleryPage({ id }: EditGalleryPageProps) {
       const parsedThumbnailAssetId = parseCmsAssetId(trimmedThumbnailAssetId);
 
       if (!parsedThumbnailAssetId) {
-        throw new Error('대표 이미지 파일을 업로드해야 합니다.');
+        throw new Error('대표 이미지 Asset ID는 필수이며, 양의 정수여야 합니다.');
       }
 
       const payload: Partial<GalleryFormRecord> = {
@@ -142,13 +122,6 @@ export function EditGalleryPage({ id }: EditGalleryPageProps) {
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-6">
-            <input
-              ref={editorImageInputRef}
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={handleEditorImageFileChange}
-            />
             <div className="space-y-2">
               <Label htmlFor="author">작성자</Label>
               <Input id="author" value={author} onChange={(e) => setAuthor(e.target.value)} required />
@@ -184,18 +157,21 @@ export function EditGalleryPage({ id }: EditGalleryPageProps) {
             </Tabs>
 
             <div className="space-y-2 mt-4">
-              <CmsAssetUploadInput
-                id="thumbnail-asset-upload"
-                label="대표 이미지 파일"
-                accept="image/*"
-                currentAssetId={thumbnailAssetId}
-                currentUrl={getCmsMediaUrl({
-                  thumbnail_asset_id: thumbnailAssetId,
-                  thumbnail_url: legacyThumbnailUrl,
-                }, 'thumbnail_url', 'thumbnail_asset_id')}
-                previewAlt="Current thumbnail"
-                onUploaded={(asset) => setThumbnailAssetId(String(asset.assetId))}
-              />
+              <Label htmlFor="thumbnail-asset-id">대표 이미지 Asset ID</Label>
+              {(thumbnailAssetId || legacyThumbnailUrl) && (
+                <div className="mt-2">
+                  <p className="text-sm font-medium mb-2">현재 이미지:</p>
+                  <CmsImage
+                    src={getCmsMediaUrl({
+                      thumbnail_asset_id: thumbnailAssetId,
+                      thumbnail_url: legacyThumbnailUrl,
+                    }, 'thumbnail_url', 'thumbnail_asset_id')}
+                    alt="Current thumbnail"
+                    className="rounded-md border max-w-xs"
+                  />
+                </div>
+              )}
+              <Input id="thumbnail-asset-id" inputMode="numeric" value={thumbnailAssetId} onChange={(e) => setThumbnailAssetId(e.target.value.replace(/\D/g, ''))} placeholder="예: 12" required />
             </div>
             <div className="flex justify-between items-center mt-8">
               <Button type="submit" disabled={loading}>{loading ? '수정 중...' : '수정 완료'}</Button>

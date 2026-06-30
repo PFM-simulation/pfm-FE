@@ -3848,7 +3848,7 @@ Error:
 ## GET /api/v1/cms/assets/{assetId}/content
 
 설명:
-MySQL `cms_assets.content_data`에 저장된 파일 바이너리 본문을 반환한다. Supabase Storage URL로 리다이렉트하지 않는다.
+MySQL `cms_assets.content_data`에 저장된 파일 바이너리 본문을 반환한다. Supabase Storage URL로 리다이렉트하지 않는다. 이미지 파일도 UTF-8 문자열로 디코딩하지 않고 저장된 bytes를 그대로 반환한다.
 
 Request Path:
 - `assetId` (`integer`, required): CMS 파일 자산 ID
@@ -3900,6 +3900,7 @@ Response `200 OK`:
         "author": "Administrator",
         "views": 0,
         "attachment_asset_ids": [1],
+        "image_asset_ids": [2, 3],
         "is_pinned": false,
         "title_ko": "공지",
         "content_ko": "<p>본문</p>"
@@ -3923,13 +3924,19 @@ Response Fields:
 - `total`: 조건에 맞는 전체 개수
 
 리소스별 `data` 필드:
-- `notices`: `title`, `content`, `author`, `views`, `attachment_asset_ids`, `is_pinned`, `title_ko`, `content_ko`
-- `gallery`: `title`, `content`, `author`, `thumbnail_asset_id`, `title_ko`, `content_ko`
-- `publications`: `image_asset_id`, `year`, `title`, `authors`, `journal`, `abstract`, `doi_link`, `is_featured`
-- `projects`: `title`, `thumbnail_asset_id`, `description`, `status`, `pi`, `funding_agency`, `duration`, `objectives`, `collaborators`, `page_key`
-- `members`: `name`, `position`, `year`, `research_focus`, `email`, `image_asset_id`, `education`, `awards`, `display_order`
-- `alumni`: `name`, `degree`, `thesis`, `current_position`, `achievements`, `graduation_year`
-- `popups`: `title`, `content`, `image_asset_id`, `link_url`, `is_active`, `styles`
+- `notices`: `title`, `content`, `author`, `views`, `attachment_asset_ids`, `image_asset_ids`, `is_pinned`, `title_ko`, `content_ko`
+- `gallery`: `title`, `content`, `author`, `thumbnail_asset_id`, `image_asset_ids`, `title_ko`, `content_ko`
+- `publications`: `image_asset_id`, `image_asset_ids`, `year`, `title`, `authors`, `journal`, `abstract`, `doi_link`, `is_featured`
+- `projects`: `title`, `thumbnail_asset_id`, `image_asset_ids`, `description`, `status`, `pi`, `funding_agency`, `duration`, `objectives`, `collaborators`, `page_key`
+- `members`: `name`, `position`, `year`, `research_focus`, `email`, `image_asset_id`, `image_asset_ids`, `education`, `awards`, `display_order`
+- `alumni`: `name`, `degree`, `thesis`, `current_position`, `achievements`, `graduation_year`, `image_asset_ids`
+- `popups`: `title`, `content`, `image_asset_id`, `image_asset_ids`, `link_url`, `is_active`, `styles`
+
+파일 자산 필드 규칙:
+- `*_asset_id`: 대표 이미지/썸네일처럼 단일 파일을 가리키는 양의 정수 ID 또는 `null`
+- `*_asset_ids`: 여러 이미지/첨부 파일을 가리키는 양의 정수 ID 배열 또는 `null`
+- 배열 내부 값은 모두 양의 정수여야 하며 문자열, 0, 음수, `null` 항목은 `400 VALIDATION_ERROR`
+- JSON 배열 참조는 MySQL FK로 강제되지 않으므로, 클라이언트는 먼저 `/api/v1/admin/cms/assets` 또는 `/api/v1/admin/cms/assets/batch`로 파일 자산을 만든 뒤 반환된 `assetId`를 저장해야 한다.
 
 Status Code:
 - `200`: 조회 성공
@@ -3964,7 +3971,8 @@ Response `200 OK`:
   "data": {
     "name": "홍길동",
     "position": "M.S. Student",
-    "image_asset_id": 1
+    "image_asset_id": 1,
+    "image_asset_ids": [1, 2, 3]
   },
   "createdAt": "2026-06-29T12:00:00+09:00"
 }
@@ -4042,10 +4050,79 @@ Error:
 - `FORBIDDEN`: 관리자 권한 없음
 - `NOT_FOUND`: 참조 파일 없음
 
+## POST /api/v1/admin/cms/assets/batch
+
+설명:
+관리자 권한으로 여러 참조 스토리지 파일을 MySQL `cms_assets`로 가져온다. 각 항목은 단건 가져오기와 동일한 검증을 적용하며, 응답 순서는 요청 `items` 순서를 따른다. 동일 `sourceRelativePath`가 이미 존재하면 기존 `assetId`와 `assetUuid`를 유지하고 본문과 메타데이터를 갱신한다.
+
+Request Header:
+- `Authorization: Bearer {accessToken}` (`string`, required): JWT access token
+
+Request Path:
+- 없음
+
+Request Query:
+- 없음
+
+Request Body:
+- `items` (`array`, required, 1~100개): 가져올 파일 목록
+  - `items[].sourceRelativePath` (`string`, required): 참조 스토리지 루트 기준 상대 파일 경로. 절대 경로와 `..` 경로는 금지된다.
+  - `items[].contentType` (`string`, optional): MIME 타입. 생략하면 파일 확장자로 추론한다.
+
+Request Example:
+
+```json
+{
+  "items": [
+    {
+      "sourceRelativePath": "member-photos/public/member-photos/profile-a.png"
+    },
+    {
+      "sourceRelativePath": "member-photos/public/member-photos/profile-b.jpg"
+    }
+  ]
+}
+```
+
+Response `201 Created`:
+
+```json
+{
+  "items": [
+    {
+      "assetId": 1,
+      "assetUuid": "550e8400-e29b-41d4-a716-446655440000",
+      "sourceRelativePath": "member-photos/public/member-photos/profile-a.png",
+      "fileName": "profile-a.png",
+      "contentType": "image/png",
+      "sizeBytes": 12345,
+      "checksumSha256": "sha256hex",
+      "contentPath": "/api/v1/cms/assets/1/content",
+      "createdAt": "2026-06-29T12:00:00+09:00",
+      "updatedAt": "2026-06-29T12:00:00+09:00"
+    }
+  ]
+}
+```
+
+Status Code:
+- `201`: 가져오기 성공
+- `400`: 잘못된 상대 경로
+- `401`: 인증 실패
+- `403`: 관리자 권한 없음
+- `404`: 참조 파일 없음
+- `422`: 요청 본문 형식 오류
+
+Error:
+- `VALIDATION_ERROR`: 잘못된 상대 경로 또는 `items` 개수 오류
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 관리자 권한 없음
+- `NOT_FOUND`: 참조 파일 없음
+
 ## POST /api/v1/admin/cms/{resourceName}
 
 설명:
-관리자 권한으로 MySQL CMS 게시물성 리소스를 생성한다. 파일은 먼저 `/api/v1/admin/cms/assets`로 가져온 뒤 asset ID로 연결한다.
+관리자 권한으로 MySQL CMS 게시물성 리소스를 생성한다. 파일은 먼저 `/api/v1/admin/cms/assets` 또는 `/api/v1/admin/cms/assets/batch`로 가져온 뒤 asset ID로 연결한다.
 
 Request Header:
 - `Authorization: Bearer {accessToken}` (`string`, required): JWT access token
@@ -4067,7 +4144,8 @@ Request Example:
     "title": "New notice",
     "content": "<p>body</p>",
     "author": "Administrator",
-    "attachment_asset_ids": [1]
+    "attachment_asset_ids": [1],
+    "image_asset_ids": [2, 3]
   }
 }
 ```
@@ -4101,7 +4179,7 @@ Response Fields:
 
 Status Code:
 - `201`: 생성 성공
-- `400`: 빈 data, 허용되지 않은 필드, 필수 필드 누락, Supabase Storage URL 포함
+- `400`: 빈 data, 허용되지 않은 필드, 필수 필드 누락, Supabase Storage URL 포함, asset ID 필드 형식 오류
 - `401`: 인증 실패
 - `403`: 관리자 권한 없음
 - `404`: 지원하지 않는 CMS 리소스
@@ -4140,7 +4218,8 @@ Response `200 OK`:
   "id": 1,
   "data": {
     "name": "홍길동",
-    "image_asset_id": 2
+    "image_asset_id": 2,
+    "image_asset_ids": [2, 3, 4]
   },
   "createdAt": "2026-06-29T12:00:00+09:00"
 }
@@ -4154,7 +4233,7 @@ Response Fields:
 
 Status Code:
 - `200`: 수정 성공
-- `400`: 빈 data, 허용되지 않은 필드, Supabase Storage URL 포함
+- `400`: 빈 data, 허용되지 않은 필드, Supabase Storage URL 포함, asset ID 필드 형식 오류
 - `401`: 인증 실패
 - `403`: 관리자 권한 없음
 - `404`: 지원하지 않는 리소스 또는 콘텐츠 없음

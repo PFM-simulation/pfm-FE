@@ -105,80 +105,76 @@ export function ProjectsPage() {
       )}
 
       <div className="space-y-6 sm:space-y-8">
-        {projects.map((project) => (
-          <Card key={project.id} className="elegant-shadow smooth-transition hover:shadow-lg relative overflow-hidden">
-            <CardContent> {/* 반응형 CardContent의 기본 패딩 사용 */}
-              <div className="flex flex-col h-full">
-                {(() => {
-                  const thumbnailUrl = getCmsMediaUrl(project, 'thumbnail_url', 'thumbnail_asset_id');
+        {projects.map((project) => {
+          const thumbnailUrl = getCmsMediaUrl(project, 'thumbnail_url', 'thumbnail_asset_id');
 
-                  return (
-                    <>
-                
-                <div className="flex flex-col sm:flex-row justify-between sm:items-start gap-2 sm:gap-4 mb-4">
-                  <div className="flex-grow pr-4 order-2 sm:order-1">
-                    <h2 className="text-xl sm:text-2xl font-bold text-primary">{project.title}</h2>
-                    <p className="text-muted-foreground mt-1 text-sm sm:text-base">{project.description}</p>
-                  </div>
-                  <div className="text-left sm:text-right flex-shrink-0 order-1 sm:order-2">
-                    {getStatusBadge(project.status)}
-                    <p className="text-xs sm:text-sm text-muted-foreground mt-1">{project.duration}</p>
-                  </div>
-                </div>
-
-                <div className="border-b"></div>
-
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start mt-4">
-                  {thumbnailUrl && (
-                    <div className="lg:col-span-3">
-                      <CmsImage
-                        src={thumbnailUrl}
-                        alt={project.title}
-                        className="w-full h-auto aspect-video object-cover rounded-md border"
-                      />
-                    </div>
-                  )}
+          return (
+            <Card key={project.id} className="elegant-shadow smooth-transition hover:shadow-lg relative overflow-hidden">
+              <CardContent> {/* 반응형 CardContent의 기본 패딩 사용 */}
+                <div className="flex flex-col h-full">
                   
-                  <div className={`space-y-4 ${thumbnailUrl ? 'lg:col-span-4' : 'lg:col-span-6'}`}>
-                    <div>
-                      <h4 className="font-semibold text-primary flex items-center gap-2"><Building className="h-4 w-4" />Project Info</h4>
-                      <ul className="text-sm text-muted-foreground space-y-1 mt-2">
-                        <li><strong>PI:</strong> {project.pi}</li>
-                        <li><strong>Funding:</strong> {project.funding_agency}</li>
-                      </ul>
+                  <div className="flex flex-col sm:flex-row justify-between sm:items-start gap-2 sm:gap-4 mb-4">
+                    <div className="flex-grow pr-4 order-2 sm:order-1">
+                      <h2 className="text-xl sm:text-2xl font-bold text-primary">{project.title}</h2>
+                      <p className="text-muted-foreground mt-1 text-sm sm:text-base">{project.description}</p>
                     </div>
-                    {project.collaborators && project.collaborators.length > 0 && (
+                    <div className="text-left sm:text-right flex-shrink-0 order-1 sm:order-2">
+                      {getStatusBadge(project.status)}
+                      <p className="text-xs sm:text-sm text-muted-foreground mt-1">{project.duration}</p>
+                    </div>
+                  </div>
+
+                  <div className="border-b"></div>
+
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start mt-4">
+                    {thumbnailUrl && (
+                      <div className="lg:col-span-3">
+                        <CmsImage
+                          src={thumbnailUrl}
+                          alt={project.title}
+                          className="w-full h-auto aspect-video object-cover rounded-md border"
+                        />
+                      </div>
+                    )}
+
+                    <div className={`space-y-4 ${thumbnailUrl ? 'lg:col-span-4' : 'lg:col-span-6'}`}>
                       <div>
-                        <h4 className="font-semibold text-primary flex items-center gap-2"><Users className="h-4 w-4" />Collaborators</h4>
-                        <div className="flex flex-wrap gap-2 mt-2">
-                          {project.collaborators.map((collab, i) => <Badge key={i} variant="secondary">{collab}</Badge>)}
+                        <h4 className="font-semibold text-primary flex items-center gap-2"><Building className="h-4 w-4" />Project Info</h4>
+                        <ul className="text-sm text-muted-foreground space-y-1 mt-2">
+                          <li><strong>PI:</strong> {project.pi}</li>
+                          <li><strong>Funding:</strong> {project.funding_agency}</li>
+                        </ul>
+                      </div>
+                      {project.collaborators && project.collaborators.length > 0 && (
+                        <div>
+                          <h4 className="font-semibold text-primary flex items-center gap-2"><Users className="h-4 w-4" />Collaborators</h4>
+                          <div className="flex flex-wrap gap-2 mt-2">
+                            {project.collaborators.map((collab, i) => <Badge key={i} variant="secondary">{collab}</Badge>)}
+                          </div>
                         </div>
+                      )}
+                    </div>
+
+                    {project.objectives && project.objectives.length > 0 && (
+                      <div className={`${thumbnailUrl ? 'lg:col-span-5' : 'lg:col-span-6'}`}>
+                        <h4 className="font-semibold text-primary flex items-center gap-2"><Target className="h-4 w-4" />Research Objectives</h4>
+                        <ul className="list-disc list-inside text-sm text-muted-foreground space-y-1 mt-2">
+                          {project.objectives.map((obj, i) => <li key={i}>{obj}</li>)}
+                        </ul>
                       </div>
                     )}
                   </div>
-
-                  {project.objectives && project.objectives.length > 0 && (
-                    <div className={`${thumbnailUrl ? 'lg:col-span-5' : 'lg:col-span-6'}`}>
-                      <h4 className="font-semibold text-primary flex items-center gap-2"><Target className="h-4 w-4" />Research Objectives</h4>
-                      <ul className="list-disc list-inside text-sm text-muted-foreground space-y-1 mt-2">
-                        {project.objectives.map((obj, i) => <li key={i}>{obj}</li>)}
-                      </ul>
-                    </div>
-                  )}
                 </div>
-                    </>
-                  );
-                })()}
-              </div>
-            </CardContent>
-            {adminUser && (
-              <div className="absolute top-4 right-4 space-x-2">
-                <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => setView({ mode: 'edit', id: project.id })}><Edit className="h-4 w-4" /></Button>
-                <Button variant="destructive" size="icon" className="h-8 w-8" onClick={() => handleDelete(project.id)}><Trash2 className="h-4 w-4" /></Button>
-              </div>
-            )}
-          </Card>
-        ))}
+              </CardContent>
+              {adminUser && (
+                <div className="absolute top-4 right-4 space-x-2">
+                  <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => setView({ mode: 'edit', id: project.id })}><Edit className="h-4 w-4" /></Button>
+                  <Button variant="destructive" size="icon" className="h-8 w-8" onClick={() => handleDelete(project.id)}><Trash2 className="h-4 w-4" /></Button>
+                </div>
+              )}
+            </Card>
+          );
+        })}
       </div>
     </div>
   );

@@ -9,7 +9,6 @@ import {
   getCmsPageContent,
   updateCmsPageContent,
 } from '@/lib/api/cms';
-import { CmsAssetUploadInput, getCmsAssetContentUrl } from '@/components/cms/CmsAssetUploadInput';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Trash2, Plus } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -258,17 +257,8 @@ export function EditPageContentForm({ pageKey, onBack }: EditPageContentFormProp
                     <Label className="font-bold text-primary">Representative Figure (Top)</Label>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div className="space-y-1">
-                        <CmsAssetUploadInput
-                          label="Media File"
-                          accept="image/*,video/*"
-                          currentUrl={content?.representative_media?.url || ''}
-                          previewAlt={content?.representative_media?.alt || 'Representative media'}
-                          showPreview={(content?.representative_media?.type || 'image') !== 'video'}
-                          onUploaded={(asset) => {
-                            handleRepresentativeChange('url', getCmsAssetContentUrl(asset));
-                            handleRepresentativeChange('type', asset.contentType.startsWith('video/') ? 'video' : 'image');
-                          }}
-                        />
+                        <Label>URL</Label>
+                        <Input value={content?.representative_media?.url || ''} onChange={(e) => handleRepresentativeChange('url', e.target.value)} placeholder="Image/Video URL" />
                       </div>
                       <div className="space-y-1">
                         <Label>Type</Label>
@@ -364,18 +354,14 @@ export function EditPageContentForm({ pageKey, onBack }: EditPageContentFormProp
                                     </Select>
                                 </div>
 
-                                {/* 2. 파일 업로드 */}
+                                {/* 2. URL 입력 */}
                                 <div className="col-span-5 space-y-1">
-                                    <CmsAssetUploadInput
-                                      label="Media File"
-                                      accept="image/*,video/*"
-                                      currentUrl={img.url || ''}
-                                      previewAlt={img.alt || `Section ${idx + 1} media ${imgIdx + 1}`}
-                                      showPreview={(img.type || 'image') !== 'video'}
-                                      onUploaded={(asset) => {
-                                        handleSectionImageChange(idx, imgIdx, 'url', getCmsAssetContentUrl(asset));
-                                        handleSectionImageChange(idx, imgIdx, 'type', asset.contentType.startsWith('video/') ? 'video' : 'image');
-                                      }}
+                                    <span className="text-xs text-muted-foreground">URL</span>
+                                    <Input 
+                                      value={img.url} 
+                                      onChange={(e) => handleSectionImageChange(idx, imgIdx, 'url', e.target.value)} 
+                                      className="h-8 bg-background" 
+                                      placeholder="https://..."
                                     />
                                 </div>
 

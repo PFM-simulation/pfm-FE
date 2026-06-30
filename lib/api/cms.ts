@@ -33,23 +33,29 @@ export interface CmsListDto<TData extends object = CmsData> {
   total: number;
 }
 
-export interface CmsAssetDto {
-  assetId: number;
-  assetUuid: string;
-  fileName: string;
-  contentType: string;
-  sizeBytes: number;
-  checksumSha256?: string | null;
-  contentPath: string;
-  createdAt: string | null;
-  updatedAt?: string | null;
-}
-
 export interface CmsPageListDto<TContent extends object = CmsData> {
   items: Array<CmsPageDto<TContent>>;
   page?: number;
   size?: number;
   total?: number;
+}
+
+export interface CmsAssetDto {
+  assetId: number;
+  assetUuid: string;
+  sourceRelativePath: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  checksumSha256: string;
+  contentPath: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ImportCmsAssetRequestDto {
+  sourceRelativePath: string;
+  contentType?: string;
 }
 
 export type CmsRecord<TData extends object = CmsData> = TData & {
@@ -209,22 +215,6 @@ export function updateCmsPageContent<TContent extends object = CmsData>(
   );
 }
 
-/**
- * Uploads a browser-selected file to the CMS asset store.
- *
- * The UI stores the returned asset id in CMS resource fields such as
- * `thumbnail_asset_id`, `image_asset_id`, or `attachment_asset_ids`.
- */
-export function uploadCmsAsset(file: File): Promise<CmsAssetDto> {
-  const body = new FormData();
-  body.append('file', file);
-
-  return apiRequest<CmsAssetDto>('/api/v1/admin/cms/assets', {
-    method: 'POST',
-    body,
-  });
-}
-
 export function createCmsRecord<TData extends object = CmsData>(
   resourceName: CmsResourceName,
   data: TData,
@@ -260,6 +250,30 @@ export function deleteCmsRecord(
     `/api/v1/admin/cms/${encodePathSegment(resourceName)}/${encodePathSegment(String(contentId))}`,
     {
       method: 'DELETE',
+    },
+  );
+}
+
+export function importCmsAsset(
+  requestDto: ImportCmsAssetRequestDto,
+): Promise<CmsAssetDto> {
+  return apiRequest<CmsAssetDto>(
+    '/api/v1/admin/cms/assets',
+    {
+      method: 'POST',
+      body: JSON.stringify(requestDto),
+    },
+  );
+}
+
+export function importCmsAssetsBatch(
+  items: ImportCmsAssetRequestDto[],
+): Promise<{ items: CmsAssetDto[] }> {
+  return apiRequest<{ items: CmsAssetDto[] }>(
+    '/api/v1/admin/cms/assets/batch',
+    {
+      method: 'POST',
+      body: JSON.stringify({ items }),
     },
   );
 }

@@ -26,12 +26,14 @@ interface HomeHero extends LocalizedCmsRecord {
 interface HomeCapability extends LocalizedCmsRecord {
   id: number;
   bgImage: string;
+  bgImage_asset_id?: number | string | null;
   title: string;
 }
 
 interface HomeTopic extends LocalizedCmsRecord {
   path: string;
   bgImage: string;
+  bgImage_asset_id?: number | string | null;
   title: string;
 }
 
@@ -108,6 +110,10 @@ function getHomeAchievementImageUrl(item: HomeAchievement): string {
 
 function getHomeNewsThumbnailUrl(item: HomeNewsItem): string {
   return getCmsMediaUrl(item, 'thumbnail_url', 'thumbnail_asset_id') || '/images/logo.png';
+}
+
+function getHomeSectionImageUrl(item: object): string {
+  return getCmsMediaUrl(item, 'bgImage', 'bgImage_asset_id') || '/images/logo.png';
 }
 
 export function HomePage() {
@@ -248,7 +254,7 @@ export function HomePage() {
                     >
                       <motion.img
                         layoutId={`capability-img-${cap.id}`}
-                        src={cap.bgImage}
+                        src={getHomeSectionImageUrl(cap)}
                         alt={cap.title}
                         className="absolute inset-0 w-full h-full object-cover grayscale group-hover:grayscale-0 smooth-transition scale-100 group-hover:scale-110"
                       />
@@ -272,7 +278,7 @@ export function HomePage() {
                     >
                       <motion.img
                         layoutId={`capability-img-${selectedCapability.id}`}
-                        src={selectedCapability.bgImage}
+                        src={getHomeSectionImageUrl(selectedCapability)}
                         alt={selectedCapability.title}
                         className="absolute inset-0 w-full h-full object-cover"
                       />
@@ -320,7 +326,7 @@ export function HomePage() {
                   >
                     <div className="absolute inset-0 z-0">
                       <CmsImage
-                        src={topic.bgImage}
+                        src={getHomeSectionImageUrl(topic)}
                         alt={topic.title}
                         fill
                         className="object-cover smooth-transition duration-700 group-hover:scale-105"

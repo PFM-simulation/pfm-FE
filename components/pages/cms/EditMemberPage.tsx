@@ -6,7 +6,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { createCmsRecord, getCmsRecordData, updateCmsRecord } from '@/lib/api/cms';
-import { CmsAssetUploadInput } from '@/components/cms/CmsAssetUploadInput';
+import { CmsAssetIdField } from '@/components/pages/cms/CmsAssetIdField';
 import { getCmsMediaUrl, getErrorMessage, parseCmsAssetId } from '@/lib/cmsUtils';
 
 interface MemberRecord {
@@ -74,9 +74,16 @@ export function EditMemberPage({ memberId, onBack }: EditMemberPageProps) {
     setLoading(true);
     setMessage('');
     try {
+      const parsedImageAssetId = imageAssetId.trim()
+        ? parseCmsAssetId(imageAssetId)
+        : null;
+      if (imageAssetId.trim() && !parsedImageAssetId) {
+        throw new Error('Profile Image Asset ID는 양의 정수여야 합니다.');
+      }
+
       const finalData = {
         ...formData,
-        image_asset_id: parseCmsAssetId(imageAssetId),
+        image_asset_id: parsedImageAssetId,
         education: formData.education.split('\n').filter(line => line.trim() !== ''),
         awards: formData.awards.split('\n').filter(line => line.trim() !== ''),
       };
@@ -117,17 +124,17 @@ export function EditMemberPage({ memberId, onBack }: EditMemberPageProps) {
             <div className="space-y-2"><Label>Display Order (낮을수록 위)</Label><Input name="display_order" type="number" value={formData.display_order} onChange={handleChange} /></div>
             <div className="space-y-2"><Label>Education (한 줄에 하나씩)</Label><Textarea name="education" value={formData.education} onChange={handleChange} rows={3} /></div>
             <div className="space-y-2"><Label>Awards (한 줄에 하나씩)</Label><Textarea name="awards" value={formData.awards} onChange={handleChange} rows={3} /></div>
-            <CmsAssetUploadInput
-              id="member-profile-image-upload"
-              label="Profile Image"
-              accept="image/*"
-              currentAssetId={imageAssetId}
-              currentUrl={getCmsMediaUrl({
-                image_asset_id: imageAssetId,
-                image_url: legacyImageUrl,
-              }, 'image_url', 'image_asset_id')}
-              previewAlt={formData.name || 'Member profile image'}
-              onUploaded={(asset) => setImageAssetId(String(asset.assetId))}
+            <CmsAssetIdField
+              id="member-image-asset-id"
+              label="Profile Image Asset ID"
+              value={imageAssetId}
+              onChange={setImageAssetId}
+              previewAlt={formData.name || 'Member profile'}
+              description={
+                legacyImageUrl && !imageAssetId
+                  ? `Legacy image fallback: ${getCmsMediaUrl({ image_url: legacyImageUrl }, 'image_url', 'image_asset_id')}`
+                  : undefined
+              }
             />
             <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={onBack}>목록으로</Button><Button type="submit" disabled={loading}>{loading ? '저장 중...' : '저장'}</Button></div>
             {message && <p className="text-sm text-center pt-2">{message}</p>}
