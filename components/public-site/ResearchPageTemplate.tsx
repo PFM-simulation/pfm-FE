@@ -29,7 +29,7 @@ export interface ResearchPageContent {
     [key: string]: unknown;
     title: string; title_ko?: string;
     subtitle: string; subtitle_ko?: string;
-    representative_media: { [key: string]: unknown; url: string, type: 'image' | 'video', alt?: string, alt_ko?: string };
+    representative_media?: { [key: string]: unknown; url: string, type: 'image' | 'video', alt?: string, alt_ko?: string } | null;
     
     // 🆕 기존 paragraph_1, 2 대신 섹션 배열 사용
     research_sections: ResearchSection[];
@@ -120,8 +120,8 @@ export function ResearchPageTemplate({ pageKey, defaultContent }: ResearchPageTe
 
     if (loading) return <div className="min-h-screen flex items-center justify-center"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div></div>;
     if (!content) return <div className="text-center p-20">Failed to load content.</div>;
-    const representativeMediaUrl = resolveCmsAssetUrl(content.representative_media?.url || '');
-    const hasRepresentativeMedia = Boolean(representativeMediaUrl);
+    const representativeMedia = content.representative_media;
+    const representativeMediaUrl = resolveCmsAssetUrl(representativeMedia?.url || '');
 
     return (
         <div className="w-full bg-background animate-in fade-in duration-500">
@@ -148,11 +148,11 @@ export function ResearchPageTemplate({ pageKey, defaultContent }: ResearchPageTe
                 <ScrollAnimation delay={100}>
                     <div className="w-full rounded-2xl overflow-hidden shadow-2xl border border-border/50 bg-card">
                         <div className="aspect-video relative flex items-center justify-center bg-muted/10">
-                            {hasRepresentativeMedia ? (
-                                content.representative_media.type === 'video' ? (
+                            {representativeMedia && representativeMediaUrl ? (
+                                representativeMedia.type === 'video' ? (
                                     <video src={representativeMediaUrl} className="w-full h-full object-contain" autoPlay loop muted playsInline />
                                 ) : (
-                                    <CmsImage src={representativeMediaUrl} alt={getContent(content.representative_media, 'alt')} fill className="object-contain" />
+                                    <CmsImage src={representativeMediaUrl} alt={getContent(representativeMedia, 'alt')} fill className="object-contain" />
                                 )
                             ) : (
                                 <span className="text-muted-foreground">No Representative Media</span>

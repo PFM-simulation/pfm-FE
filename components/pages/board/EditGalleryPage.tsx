@@ -86,12 +86,10 @@ export function EditGalleryPage({ id }: EditGalleryPageProps) {
       const cleanContentKo = sanitizeContent(contentKo);
 
       const trimmedThumbnailAssetId = thumbnailAssetId.trim();
-      const parsedThumbnailAssetId = trimmedThumbnailAssetId
-        ? parseCmsAssetId(trimmedThumbnailAssetId)
-        : null;
+      const parsedThumbnailAssetId = parseCmsAssetId(trimmedThumbnailAssetId);
 
-      if (trimmedThumbnailAssetId && !parsedThumbnailAssetId) {
-        throw new Error('대표 이미지 Asset ID는 양의 정수여야 합니다.');
+      if (!parsedThumbnailAssetId) {
+        throw new Error('대표 이미지 Asset ID는 필수이며, 양의 정수여야 합니다.');
       }
 
       const payload: Partial<GalleryFormRecord> = {
@@ -100,11 +98,8 @@ export function EditGalleryPage({ id }: EditGalleryPageProps) {
         content: cleanContent,
         content_ko: cleanContentKo,
         author,
+        thumbnail_asset_id: parsedThumbnailAssetId,
       };
-
-      if (parsedThumbnailAssetId) {
-        payload.thumbnail_asset_id = parsedThumbnailAssetId;
-      }
 
       await updateCmsRecord<GalleryFormRecord>('gallery', postId, payload);
       setMessage('성공적으로 수정되었습니다.');
@@ -176,7 +171,7 @@ export function EditGalleryPage({ id }: EditGalleryPageProps) {
                   />
                 </div>
               )}
-              <Input id="thumbnail-asset-id" inputMode="numeric" value={thumbnailAssetId} onChange={(e) => setThumbnailAssetId(e.target.value.replace(/\D/g, ''))} placeholder="예: 12" />
+              <Input id="thumbnail-asset-id" inputMode="numeric" value={thumbnailAssetId} onChange={(e) => setThumbnailAssetId(e.target.value.replace(/\D/g, ''))} placeholder="예: 12" required />
             </div>
             <div className="flex justify-between items-center mt-8">
               <Button type="submit" disabled={loading}>{loading ? '수정 중...' : '수정 완료'}</Button>
