@@ -5,13 +5,19 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import { getCmsRecordData, updateCmsRecord } from '@/lib/api/cms';
-import { X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TiptapEditor } from '@/components/ui/tiptap-editor';
 import type { Editor } from '@tiptap/react';
-import { getErrorMessage } from '@/lib/cmsUtils';
+import {
+  formatCmsAssetIdList,
+  getErrorMessage,
+  parseCmsAssetIdList,
+  resolveCmsAssetContentUrl,
+  resolveCmsAssetContentUrls,
+} from '@/lib/cmsUtils';
 
 interface Attachment { name: string; url: string; }
 
@@ -22,6 +28,7 @@ interface NoticeFormRecord {
   content_ko?: string;
   author: string;
   attachments?: Attachment[] | null;
+  attachment_asset_ids?: Array<number | string> | null;
 }
 
 interface EditNoticePageProps {
@@ -37,9 +44,7 @@ export function EditNoticePage({ id }: EditNoticePageProps) {
   const [content, setContent] = useState('');
   const [contentKo, setContentKo] = useState('');
   const [author, setAuthor] = useState('');
-  const [existingAttachments, setExistingAttachments] = useState<Attachment[]>([]);
-  const [newAttachmentName, setNewAttachmentName] = useState('');
-  const [newAttachmentUrl, setNewAttachmentUrl] = useState('');
+  const [attachmentAssetIds, setAttachmentAssetIds] = useState('');
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
 
@@ -54,34 +59,21 @@ export function EditNoticePage({ id }: EditNoticePageProps) {
         setContent(data.content);
         setContentKo(data.content_ko || '');
         setAuthor(data.author);
-        setExistingAttachments(data.attachments || []);
+        setAttachmentAssetIds(formatCmsAssetIdList(data.attachment_asset_ids));
       }
       setLoading(false);
     };
     fetchNotice();
   }, [noticeId]);
 
-  const removeExistingAttachment = (index: number) => {
-    setExistingAttachments(existingAttachments.filter((_, i) => i !== index));
-  };
-  const addAttachment = () => {
-    const name = newAttachmentName.trim();
-    const url = newAttachmentUrl.trim();
-    if (!name || !url) {
-      setMessage('첨부파일 이름과 URL을 모두 입력하세요.');
+  const handleImageUpload = useCallback(async (editor: Editor) => {
+    const assetId = window.prompt('삽입할 CMS 이미지 Asset ID를 입력하세요.');
+    const imageUrl = resolveCmsAssetContentUrl(assetId);
+    if (!imageUrl) {
+      setMessage('이미지 Asset ID는 양의 정수여야 합니다.');
       return;
     }
-    setExistingAttachments(prev => [...prev, { name, url }]);
-    setNewAttachmentName('');
-    setNewAttachmentUrl('');
-    setMessage('');
-  };
-
-  const handleImageUpload = useCallback(async (editor: Editor) => {
-    const imageUrl = window.prompt('삽입할 이미지 URL을 입력하세요.');
-    const trimmedUrl = imageUrl?.trim();
-    if (!trimmedUrl) return;
-    editor.chain().focus().setImage({ src: trimmedUrl }).run();
+    editor.chain().focus().setImage({ src: imageUrl }).run();
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -93,6 +85,10 @@ export function EditNoticePage({ id }: EditNoticePageProps) {
       const sanitizeContent = (html: string) => html.replace(/(&nbsp;|&#160;|&#xA0;|\u00A0|&amp;nbsp;)/gi, ' ');
       const cleanContent = sanitizeContent(content);
       const cleanContentKo = sanitizeContent(contentKo);
+      const parsedAttachmentAssetIds = parseCmsAssetIdList(attachmentAssetIds);
+      if (!parsedAttachmentAssetIds) {
+        throw new Error('첨부파일 Asset ID는 쉼표 또는 줄바꿈으로 구분한 양의 정수여야 합니다.');
+      }
 
       await updateCmsRecord<NoticeFormRecord>('notices', noticeId, {
         title,
@@ -100,7 +96,7 @@ export function EditNoticePage({ id }: EditNoticePageProps) {
         content: cleanContent,
         content_ko: cleanContentKo,
         author,
-        attachments: existingAttachments,
+        attachment_asset_ids: parsedAttachmentAssetIds,
       });
 
       setMessage('성공적으로 수정되었습니다.');
@@ -158,25 +154,27 @@ export function EditNoticePage({ id }: EditNoticePageProps) {
             </Tabs>
 
             <div className="space-y-2 mt-4">
-              <Label>첨부파일 URL</Label>
-              {existingAttachments.length > 0 && (
+              <Label htmlFor="attachment-asset-ids">첨부파일 Asset IDs</Label>
+              {resolveCmsAssetContentUrls(attachmentAssetIds).length > 0 && (
                 <div className="mt-2 space-y-2">
                   <p className="text-sm font-medium">현재 파일:</p>
                   <ul className="list-disc list-inside text-sm text-muted-foreground">
-                    {existingAttachments.map((file, index) => (
-                      <li key={index} className="flex items-center justify-between gap-2">
-                        <a href={file.url} target="_blank" rel="noopener noreferrer" className="truncate text-primary underline">{file.name}</a>
-                        <Button type="button" variant="ghost" size="icon" className="h-6 w-6 shrink-0" onClick={() => removeExistingAttachment(index)}><X className="h-4 w-4" /></Button>
+                    {resolveCmsAssetContentUrls(attachmentAssetIds).map((url, index) => (
+                      <li key={url} className="flex items-center justify-between gap-2">
+                        <a href={url} target="_blank" rel="noopener noreferrer" className="truncate text-primary underline">Asset #{parseCmsAssetIdList(attachmentAssetIds)?.[index]}</a>
                       </li>
                     ))}
                   </ul>
                 </div>
               )}
-              <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto]">
-                <Input value={newAttachmentName} onChange={(e) => setNewAttachmentName(e.target.value)} placeholder="파일명" />
-                <Input type="url" value={newAttachmentUrl} onChange={(e) => setNewAttachmentUrl(e.target.value)} placeholder="https://..." />
-                <Button type="button" variant="outline" onClick={addAttachment}>추가</Button>
-              </div>
+              <Textarea
+                id="attachment-asset-ids"
+                value={attachmentAssetIds}
+                onChange={(e) => setAttachmentAssetIds(e.target.value)}
+                placeholder={'예:\n12\n13'}
+                rows={3}
+              />
+              <p className="text-xs text-muted-foreground">참조 스토리지 파일은 CMS asset으로 가져온 뒤 asset ID만 저장합니다.</p>
             </div>
             <div className="flex justify-between items-center mt-8">
               <Button type="submit" disabled={loading}>{loading ? '수정 중...' : '수정 완료'}</Button>

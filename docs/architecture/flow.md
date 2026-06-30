@@ -12,7 +12,7 @@
   4. `cms-posts` 탭은 `AdminPage`를 embedded mode로 렌더링하고 CMS 게시물 생성 form을 표시한다.
   5. `cms-content` 탭은 `AdminPage2`를 embedded mode로 렌더링하고 CMS 페이지/멤버/졸업생/팝업 관리 화면을 표시한다.
   6. 기존 `/cmsl2004`와 `/cmsl20042`는 각각 `cms-posts`, `cms-content` 탭 URL로 리다이렉트한다.
-- Validation: 허용되지 않는 tab 값은 `overview`로 정규화한다. CMS mutation request body는 `lib/api/cms.ts`가 `{ data }` 또는 `{ content }` wrapper로 만든다.
+- Validation: 허용되지 않는 tab 값은 `overview`로 정규화한다. CMS mutation request body는 `lib/api/cms.ts`가 `{ data }` 또는 `{ content }` wrapper로 만든다. 새 이미지/첨부 연결은 URL 문자열이 아니라 양의 정수 CMS asset ID로 검증하며, 참조 스토리지 파일 가져오기는 `importCmsAsset` helper 경계를 사용한다.
 - Empty state: CMS 목록이 비어 있으면 각 embedded 화면의 기존 empty/loading state를 사용한다.
 - Error state: 관리자 인증 실패는 `AdminGuardMessage`에서 `/pfm_chat/login` 이동 액션을 표시한다. CMS API 실패는 기존 form/list 오류 표시를 사용한다.
 - Permission behavior: 최종 권한 검증은 backend admin CMS/admin API가 수행한다. UI guard는 관리자 화면 노출을 제어하는 보조 경계다.

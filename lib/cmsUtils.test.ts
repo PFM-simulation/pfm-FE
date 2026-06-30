@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
+  formatCmsAssetIdList,
   getCmsMediaUrl,
+  parseCmsAssetIdList,
   resolveCmsAssetContentUrl,
+  resolveCmsAssetContentUrls,
   resolveCmsAssetUrl,
   resolveCmsHtmlAssetUrls,
 } from './cmsUtils';
@@ -75,5 +78,18 @@ describe('cmsUtils asset URL resolution', () => {
     expect(getCmsMediaUrl({
       thumbnail_url: '/media/gallery/image.jpg',
     }, 'thumbnail_url', 'thumbnail_asset_id')).toBe('http://localhost:8000/media/gallery/image.jpg');
+  });
+
+  it('parses and resolves CMS asset id lists for attachments', () => {
+    process.env.NEXT_PUBLIC_PFM_API_URL = 'http://localhost:8000';
+
+    expect(parseCmsAssetIdList('12\n13, 14')).toEqual([12, 13, 14]);
+    expect(parseCmsAssetIdList(['15', 16])).toEqual([15, 16]);
+    expect(parseCmsAssetIdList('12\nnot-id')).toBeNull();
+    expect(formatCmsAssetIdList(['15', 16])).toBe('15\n16');
+    expect(resolveCmsAssetContentUrls('12\n13')).toEqual([
+      'http://localhost:8000/api/v1/cms/assets/12/content',
+      'http://localhost:8000/api/v1/cms/assets/13/content',
+    ]);
   });
 });

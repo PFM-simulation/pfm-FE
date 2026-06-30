@@ -25,6 +25,8 @@
 | GET | /api/v1/cms/{resourceName} | public | CMS resource 목록 조회 |
 | GET | /api/v1/cms/{resourceName}/{contentId} | public | CMS resource 단건 조회 |
 | PATCH | /api/v1/admin/cms/pages/{pageKey} | authenticated admin | CMS page content 수정 |
+| POST | /api/v1/admin/cms/assets | authenticated admin | 참조 스토리지 파일 1개를 CMS asset으로 가져오기 |
+| POST | /api/v1/admin/cms/assets/batch | authenticated admin | 참조 스토리지 파일 여러 개를 CMS asset으로 가져오기 |
 | POST | /api/v1/admin/cms/{resourceName} | authenticated admin | CMS resource 생성 |
 | PATCH | /api/v1/admin/cms/{resourceName}/{contentId} | authenticated admin | CMS resource 수정 |
 | DELETE | /api/v1/admin/cms/{resourceName}/{contentId} | authenticated admin | CMS resource 삭제 |

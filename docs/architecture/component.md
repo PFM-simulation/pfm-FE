@@ -2,7 +2,10 @@
 
 ## 2026-06-29 CMS Asset Rendering
 - `lib/cmsUtils.ts`는 CMS media asset id를 `/api/v1/cms/assets/{assetId}/content` URL로 변환하는 렌더링 helper를 제공한다.
+- `CmsAssetIdField`는 관리자 폼에서 단일 CMS asset ID 입력, 참조 스토리지 파일 가져오기, preview 표시만 담당한다. 파일 업로드를 직접 구현하지 않고 `importCmsAsset` helper를 통해 확인된 backend contract만 호출한다.
 - Gallery list와 home latest news gallery thumbnail은 `thumbnail_asset_id`를 우선 사용하고, 값이 없을 때만 legacy `thumbnail_url`을 fallback으로 사용한다.
+- Publication, project, member, popup 관리자 폼은 새 이미지 값을 `image_asset_id` 또는 `thumbnail_asset_id`로 저장하고, notice 첨부는 `attachment_asset_ids`로 저장한다. `image_url`, `thumbnail_url`, `attachments`는 기존 저장 데이터 표시 fallback으로만 사용한다.
+- Home page editor는 capability/topic/highlight 이미지에 asset ID 보조 필드를 제공하며, public home rendering은 asset ID를 URL보다 우선한다.
 - People members page와 member detail modal은 `image_asset_id`를 우선 사용하고, 값이 없을 때만 legacy `image_url`을 fallback으로 사용한다. Professor page content는 `profile_image_asset_id`를 우선 사용하고, 값이 없을 때 `profile_image_url`을 fallback으로 사용한다.
 - Notice detail은 `attachments` 배열에 null 또는 URL 없는 항목이 섞여도 렌더링 전에 제거하고, 유효한 legacy attachment URL만 `resolveCmsAssetUrl`로 보정해 표시한다.
 - Gallery create/edit form은 대표 이미지 URL을 직접 받지 않고 필수 양의 정수 CMS asset ID를 받아 `thumbnail_asset_id` payload로 저장한다.

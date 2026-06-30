@@ -7,6 +7,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { getCmsPageContent, updateCmsPageContent } from '@/lib/api/cms';
 import { getErrorMessage } from '@/lib/cmsUtils';
+import { CmsAssetIdField } from '@/components/pages/cms/CmsAssetIdField';
 
 interface HomeContentItem {
   id?: number | string;
@@ -212,6 +213,13 @@ export function EditHomePageForm({ onBack }: EditHomePageFormProps) {
                   <Label className="text-xs text-muted-foreground">Background Image URL</Label>
                   <Input value={item.bgImage} onChange={(e) => handleInputChange('capabilities', index, 'bgImage', e.target.value)} />
                 </div>
+                <CmsAssetIdField
+                  id={`capability-bg-asset-id-${index}`}
+                  label="Background Image Asset ID"
+                  value={String(item.bgImage_asset_id || '')}
+                  onChange={(value) => handleInputChange('capabilities', index, 'bgImage_asset_id', value)}
+                  previewAlt={item.title || `Capability ${index + 1}`}
+                />
 
                 <Tabs defaultValue="en" className="mt-2">
                   <TabsList><TabsTrigger value="en">English</TabsTrigger><TabsTrigger value="ko">Korean</TabsTrigger></TabsList>
@@ -257,6 +265,13 @@ export function EditHomePageForm({ onBack }: EditHomePageFormProps) {
                   <Label className="text-xs text-muted-foreground">Background Image URL</Label>
                   <Input value={item.bgImage} onChange={(e) => handleInputChange('research_topics', index, 'bgImage', e.target.value)} />
                 </div>
+                <CmsAssetIdField
+                  id={`topic-bg-asset-id-${index}`}
+                  label="Background Image Asset ID"
+                  value={String(item.bgImage_asset_id || '')}
+                  onChange={(value) => handleInputChange('research_topics', index, 'bgImage_asset_id', value)}
+                  previewAlt={item.title || `Topic ${index + 1}`}
+                />
 
                 <Tabs defaultValue="en" className="mt-2">
                   <TabsList><TabsTrigger value="en">English</TabsTrigger><TabsTrigger value="ko">Korean</TabsTrigger></TabsList>
@@ -303,6 +318,13 @@ export function EditHomePageForm({ onBack }: EditHomePageFormProps) {
                       <div className="space-y-1"><Label>Authors</Label><Input value={item.authors} onChange={(e) => handleInputChange('research_highlights', index, 'authors', e.target.value)} /></div>
                       <div className="space-y-1"><Label>Year</Label><Input value={item.year} onChange={(e) => handleInputChange('research_highlights', index, 'year', e.target.value)} /></div>
                       <div className="space-y-1"><Label>Image URL</Label><Input value={item.image} onChange={(e) => handleInputChange('research_highlights', index, 'image', e.target.value)} /></div>
+                      <CmsAssetIdField
+                        id={`highlight-image-asset-id-${index}`}
+                        label="Image Asset ID"
+                        value={String(item.image_asset_id || '')}
+                        onChange={(value) => handleInputChange('research_highlights', index, 'image_asset_id', value)}
+                        previewAlt={item.title || `Highlight ${index + 1}`}
+                      />
                       <div className="space-y-1"><Label>DOI Link</Label><Input value={item.doi} onChange={(e) => handleInputChange('research_highlights', index, 'doi', e.target.value)} /></div>
                     </div>
                     <div className="space-y-1">

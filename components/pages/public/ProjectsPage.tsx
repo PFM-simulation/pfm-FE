@@ -7,12 +7,14 @@ import { Button } from '@/components/ui/button';
 import { Edit, Trash2, CheckCircle, Archive, Clock, ListChecks, Users, Target, Building } from 'lucide-react';
 import { EditProjectPage } from '@/components/pages/cms/EditProjectPage';
 import { CmsImage } from '@/components/cms/CmsImage';
+import { getCmsMediaUrl } from '@/lib/cmsUtils';
 
 interface Project {
   id: number;
   created_at: string;
   title: string;
   thumbnail_url: string | null;
+  thumbnail_asset_id?: number | string | null;
   description: string | null;
   status: string | null;
   pi: string | null;
@@ -122,17 +124,17 @@ export function ProjectsPage() {
                 <div className="border-b"></div>
 
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start mt-4">
-                  {project.thumbnail_url && (
+                  {getCmsMediaUrl(project, 'thumbnail_url', 'thumbnail_asset_id') && (
                     <div className="lg:col-span-3">
                       <CmsImage
-                        src={project.thumbnail_url}
+                        src={getCmsMediaUrl(project, 'thumbnail_url', 'thumbnail_asset_id')}
                         alt={project.title}
                         className="w-full h-auto aspect-video object-cover rounded-md border"
                       />
                     </div>
                   )}
                   
-                  <div className={`space-y-4 ${project.thumbnail_url ? 'lg:col-span-4' : 'lg:col-span-6'}`}>
+                  <div className={`space-y-4 ${getCmsMediaUrl(project, 'thumbnail_url', 'thumbnail_asset_id') ? 'lg:col-span-4' : 'lg:col-span-6'}`}>
                     <div>
                       <h4 className="font-semibold text-primary flex items-center gap-2"><Building className="h-4 w-4" />Project Info</h4>
                       <ul className="text-sm text-muted-foreground space-y-1 mt-2">
@@ -151,7 +153,7 @@ export function ProjectsPage() {
                   </div>
 
                   {project.objectives && project.objectives.length > 0 && (
-                    <div className={`${project.thumbnail_url ? 'lg:col-span-5' : 'lg:col-span-6'}`}>
+                    <div className={`${getCmsMediaUrl(project, 'thumbnail_url', 'thumbnail_asset_id') ? 'lg:col-span-5' : 'lg:col-span-6'}`}>
                       <h4 className="font-semibold text-primary flex items-center gap-2"><Target className="h-4 w-4" />Research Objectives</h4>
                       <ul className="list-disc list-inside text-sm text-muted-foreground space-y-1 mt-2">
                         {project.objectives.map((obj, i) => <li key={i}>{obj}</li>)}

@@ -59,11 +59,41 @@ export function parseCmsAssetId(value: unknown): number | null {
   return Number.isSafeInteger(parsedValue) && parsedValue > 0 ? parsedValue : null;
 }
 
+export function parseCmsAssetIdList(value: unknown): number[] | null {
+  if (Array.isArray(value)) {
+    const parsedValues = value.map(parseCmsAssetId);
+    return parsedValues.every((item): item is number => item !== null) ? parsedValues : null;
+  }
+
+  if (typeof value !== 'string') return null;
+  const tokens = value
+    .split(/[,\n]/)
+    .map(token => token.trim())
+    .filter(Boolean);
+
+  const parsedValues = tokens.map(parseCmsAssetId);
+  return parsedValues.every((item): item is number => item !== null) ? parsedValues : null;
+}
+
+export function formatCmsAssetIdList(value: unknown): string {
+  const parsedValues = parseCmsAssetIdList(value);
+  return parsedValues ? parsedValues.join('\n') : '';
+}
+
 export function resolveCmsAssetContentUrl(assetId: unknown): string {
   const parsedAssetId = parseCmsAssetId(assetId);
   if (!parsedAssetId) return '';
 
   return resolveCmsAssetUrl(`/api/v1/cms/assets/${parsedAssetId}/content`);
+}
+
+export function resolveCmsAssetContentUrls(assetIds: unknown): string[] {
+  const parsedAssetIds = parseCmsAssetIdList(assetIds);
+  if (!parsedAssetIds) return [];
+
+  return parsedAssetIds
+    .map(resolveCmsAssetContentUrl)
+    .filter(Boolean);
 }
 
 export function getCmsMediaUrl(
