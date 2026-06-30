@@ -7,6 +7,8 @@ import {
   deleteCmsRecord,
   getCmsPage,
   getCmsRecordData,
+  importCmsAsset,
+  importCmsAssetsBatch,
   listCmsPages,
   listCmsRecords,
   updateCmsPageContent,
@@ -245,6 +247,36 @@ describe('cms API', () => {
     });
     expect(apiRequest).toHaveBeenNthCalledWith(4, '/api/v1/admin/cms/projects/9', {
       method: 'DELETE',
+    });
+  });
+
+  it('imports CMS assets through the admin asset endpoints', async () => {
+    vi.mocked(apiRequest).mockResolvedValue({});
+
+    await importCmsAsset({
+      sourceRelativePath: 'member-photos/public/profile.jpg',
+      contentType: 'image/jpeg',
+    });
+    await importCmsAssetsBatch([
+      { sourceRelativePath: 'gallery/public/a.png' },
+      { sourceRelativePath: 'gallery/public/b.png', contentType: 'image/png' },
+    ]);
+
+    expect(apiRequest).toHaveBeenNthCalledWith(1, '/api/v1/admin/cms/assets', {
+      method: 'POST',
+      body: JSON.stringify({
+        sourceRelativePath: 'member-photos/public/profile.jpg',
+        contentType: 'image/jpeg',
+      }),
+    });
+    expect(apiRequest).toHaveBeenNthCalledWith(2, '/api/v1/admin/cms/assets/batch', {
+      method: 'POST',
+      body: JSON.stringify({
+        items: [
+          { sourceRelativePath: 'gallery/public/a.png' },
+          { sourceRelativePath: 'gallery/public/b.png', contentType: 'image/png' },
+        ],
+      }),
     });
   });
 });

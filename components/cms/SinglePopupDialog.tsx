@@ -2,7 +2,8 @@ import { useState, useEffect, useRef } from 'react';
 import { Button } from "@/components/ui/button";
 import Draggable from 'react-draggable';
 import { X } from 'lucide-react';
-import { resolveCmsHtmlAssetUrls } from '@/lib/cmsUtils';
+import { CmsImage } from '@/components/cms/CmsImage';
+import { getCmsMediaUrl, resolveCmsHtmlAssetUrls } from '@/lib/cmsUtils';
 
 const POPUP_LOCAL_STORAGE_PREFIX = 'cmsl-popup-seen-';
 
@@ -10,7 +11,8 @@ interface PopupData {
   id: number;
   title: string;
   content: string; 
-  image_url: string;
+  image_url?: string | null;
+  image_asset_id?: number | string | null;
   link_url: string;
   // styles는 이 컴포넌트에서 더 이상 사용되지 않습니다.
 }
@@ -65,6 +67,7 @@ export function SinglePopupDialog({ popup }: SinglePopupDialogProps) {
   if (!isOpen) {
     return null;
   }
+  const popupImageUrl = getCmsMediaUrl(popup, 'image_url', 'image_asset_id');
 
   // Draggable 팝업 UI
   return (
@@ -79,6 +82,13 @@ export function SinglePopupDialog({ popup }: SinglePopupDialogProps) {
         </div>
 
         <div className="p-4">
+          {popupImageUrl && (
+            <CmsImage
+              src={popupImageUrl}
+              alt={popup.title}
+              className="mb-4 max-h-64 w-full rounded-md object-cover"
+            />
+          )}
           <div
             className="prose prose-sm dark:prose-invert max-w-none overflow-x-hidden"
             dangerouslySetInnerHTML={{ __html: resolveCmsHtmlAssetUrls(popup.content) }}

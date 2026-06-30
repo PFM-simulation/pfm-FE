@@ -6,8 +6,8 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { getCmsRecordData, updateCmsRecord } from '@/lib/api/cms';
-import { CmsImage } from '@/components/cms/CmsImage';
-import { getErrorMessage } from '@/lib/cmsUtils';
+import { CmsAssetIdField } from '@/components/pages/cms/CmsAssetIdField';
+import { getCmsMediaUrl, getErrorMessage, parseCmsAssetId } from '@/lib/cmsUtils';
 
 interface EditProjectPageProps { projectId: number; onBack: () => void; }
 
@@ -15,6 +15,7 @@ interface ProjectRecord {
   title: string;
   description: string;
   thumbnail_url?: string | null;
+  thumbnail_asset_id?: number | string | null;
   status: string;
   pi: string;
   funding_agency: string;
@@ -37,7 +38,8 @@ export function EditProjectPage({ projectId, onBack }: EditProjectPageProps) {
     objectives: '',
     collaborators: ''
   });
-  const [thumbnailUrl, setThumbnailUrl] = useState('');
+  const [thumbnailAssetId, setThumbnailAssetId] = useState('');
+  const [legacyThumbnailUrl, setLegacyThumbnailUrl] = useState('');
 
   useEffect(() => {
     const fetchProject = async () => {
@@ -45,7 +47,8 @@ export function EditProjectPage({ projectId, onBack }: EditProjectPageProps) {
       if (data) {
         setTitle(data.title || '');
         setDescription(data.description || '');
-        setThumbnailUrl(data.thumbnail_url || '');
+        setThumbnailAssetId(data.thumbnail_asset_id ? String(data.thumbnail_asset_id) : '');
+        setLegacyThumbnailUrl(data.thumbnail_url || '');
         setProjectData({
           status: data.status || 'Active',
           pi: data.pi || '',
@@ -74,10 +77,17 @@ export function EditProjectPage({ projectId, onBack }: EditProjectPageProps) {
     setLoading(true);
     setMessage('');
     try {
+      const parsedThumbnailAssetId = thumbnailAssetId.trim()
+        ? parseCmsAssetId(thumbnailAssetId)
+        : null;
+      if (thumbnailAssetId.trim() && !parsedThumbnailAssetId) {
+        throw new Error('썸네일 이미지 Asset ID는 양의 정수여야 합니다.');
+      }
+
       const finalUpdateData = {
         title,
         description,
-        thumbnail_url: thumbnailUrl.trim() || null,
+        thumbnail_asset_id: parsedThumbnailAssetId,
         ...projectData,
         objectives: projectData.objectives.split('\n').filter(line => line.trim() !== ''),
         collaborators: projectData.collaborators.split('\n').filter(line => line.trim() !== ''),
@@ -106,7 +116,18 @@ export function EditProjectPage({ projectId, onBack }: EditProjectPageProps) {
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-6">
             <div className="space-y-2"><Label htmlFor="title">프로젝트 제목 (Title)</Label><Input id="title" value={title} onChange={(e) => setTitle(e.target.value)} required /></div>
-            <div className="space-y-2"><Label htmlFor="thumbnail-url">썸네일 이미지 URL</Label>{thumbnailUrl && <CmsImage src={thumbnailUrl} alt="Current thumbnail" className="rounded-md border max-w-xs my-2" />}<Input id="thumbnail-url" type="url" value={thumbnailUrl} onChange={(e) => setThumbnailUrl(e.target.value)} placeholder="https://..." /></div>
+            <CmsAssetIdField
+              id="project-thumbnail-asset-id"
+              label="썸네일 이미지 Asset ID"
+              value={thumbnailAssetId}
+              onChange={setThumbnailAssetId}
+              previewAlt={title || 'Project thumbnail'}
+              description={
+                legacyThumbnailUrl && !thumbnailAssetId
+                  ? `Legacy thumbnail fallback: ${getCmsMediaUrl({ thumbnail_url: legacyThumbnailUrl }, 'thumbnail_url', 'thumbnail_asset_id')}`
+                  : undefined
+              }
+            />
             <div className="space-y-2"><Label htmlFor="description">요약 설명 (Description)</Label><Textarea id="description" value={description} onChange={(e) => setDescription(e.target.value)} /></div>
             <div className="grid md:grid-cols-2 gap-4">
               <div className="space-y-2"><Label>상태 (Status)</Label><Select value={projectData.status} onValueChange={handleStatusChange}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="Active">Active</SelectItem><SelectItem value="Completed">Completed</SelectItem><SelectItem value="Planning">Planning</SelectItem></SelectContent></Select></div>

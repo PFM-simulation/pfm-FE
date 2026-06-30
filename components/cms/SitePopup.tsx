@@ -6,7 +6,8 @@ interface PopupData {
   id: number;
   title: string;
   content: string;
-  image_url: string;
+  image_url?: string | null;
+  image_asset_id?: number | string | null;
   link_url: string;
   styles: { 
     popupSize: 'sm' | 'md' | 'lg';

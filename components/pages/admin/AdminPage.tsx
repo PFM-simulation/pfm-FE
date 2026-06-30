@@ -9,19 +9,19 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
 import { createCmsRecord } from '@/lib/api/cms';
-import { X } from 'lucide-react';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { CmsAssetIdField } from '@/components/pages/cms/CmsAssetIdField';
 import {
   getErrorMessage,
   parseCmsAssetId,
+  parseCmsAssetIdList,
   resolveCmsAssetContentUrl,
 } from '@/lib/cmsUtils';
 
 type ReactQuillComponent = typeof import('react-quill-new').default;
 type ReactQuillInstance = InstanceType<ReactQuillComponent>;
 type ReactQuillProps = React.ComponentProps<ReactQuillComponent>;
-type Attachment = { name: string; url: string };
 type QuillImageHandlerContext = {
   quill?: {
     getSelection: (focus?: boolean) => { index: number } | null;
@@ -81,12 +81,19 @@ export function AdminPage({
   const quillRef = useRef<ReactQuillInstance | null>(null);
   const quillRefKo = useRef<ReactQuillInstance | null>(null);
 
-  const [attachments, setAttachments] = useState<Attachment[]>([]);
-  const [attachmentName, setAttachmentName] = useState('');
-  const [attachmentUrl, setAttachmentUrl] = useState('');
+  const [attachmentAssetIds, setAttachmentAssetIds] = useState('');
   const [thumbnailAssetId, setThumbnailAssetId] = useState('');
   const [pubData, setPubData] = useState({ year: new Date().getFullYear(), authors: '', journal: '', doi_link: '', is_featured: false });
-  const [pubImageUrl, setPubImageUrl] = useState('');
+  const [pubImageAssetId, setPubImageAssetId] = useState('');
+  const [projectData, setProjectData] = useState({
+    status: 'Active',
+    pi: '',
+    funding_agency: '',
+    duration: '',
+    objectives: '',
+    collaborators: '',
+  });
+  const [projectThumbnailAssetId, setProjectThumbnailAssetId] = useState('');
 
   useEffect(() => {
     setMounted(true);
@@ -95,25 +102,15 @@ export function AdminPage({
   const resetForm = () => {
     setTitle(''); setTitleKo('');
     setContent(''); setContentKo('');
-    setAuthor('Administrator'); setThumbnailAssetId(''); setAttachments([]); setAttachmentName(''); setAttachmentUrl(''); setPubImageUrl('');
+    setAuthor('Administrator'); setThumbnailAssetId(''); setAttachmentAssetIds(''); setPubImageAssetId('');
     setPubData({ year: new Date().getFullYear(), authors: '', journal: '', doi_link: '', is_featured: false });
+    setProjectData({ status: 'Active', pi: '', funding_agency: '', duration: '', objectives: '', collaborators: '' });
+    setProjectThumbnailAssetId('');
   };
 
   // Handlers
   const handlePubDataChange = (e: React.ChangeEvent<HTMLInputElement>) => { const { name, value, type } = e.target; setPubData(prev => ({ ...prev, [name]: type === 'number' ? parseInt(value, 10) || 0 : value })); };
-  const removeAttachment = (index: number) => { setAttachments(attachments.filter((_, i) => i !== index)); };
-  const addAttachment = () => {
-    const name = attachmentName.trim();
-    const url = attachmentUrl.trim();
-    if (!name || !url) {
-      setMessage('첨부파일 이름과 URL을 모두 입력하세요.');
-      return;
-    }
-    setAttachments(prev => [...prev, { name, url }]);
-    setAttachmentName('');
-    setAttachmentUrl('');
-    setMessage('');
-  };
+  const handleProjectDataChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => { const { name, value } = e.target; setProjectData(prev => ({ ...prev, [name]: value })); };
 
   // Image Handler
   const imageHandler = useCallback(function (this: QuillImageHandlerContext | undefined) {
@@ -156,10 +153,14 @@ export function AdminPage({
 
     try {
       if (postType === 'notice') {
+        const parsedAttachmentAssetIds = parseCmsAssetIdList(attachmentAssetIds);
+        if (!parsedAttachmentAssetIds) throw new Error('첨부파일 Asset ID는 쉼표 또는 줄바꿈으로 구분한 양의 정수여야 합니다.');
+
         await createCmsRecord('notices', {
           title, title_ko: titleKo,
           content, content_ko: contentKo,
-          author, attachments
+          author,
+          attachment_asset_ids: parsedAttachmentAssetIds,
         });
       } else if (postType === 'gallery') {
         const parsedThumbnailAssetId = parseCmsAssetId(thumbnailAssetId);
@@ -172,8 +173,31 @@ export function AdminPage({
           thumbnail_asset_id: parsedThumbnailAssetId,
         });
       } else if (postType === 'publication') {
-        const imageUrl = pubImageUrl.trim() || null;
-        await createCmsRecord('publications', { title, abstract: content, image_url: imageUrl, ...pubData });
+        const parsedImageAssetId = pubImageAssetId.trim()
+          ? parseCmsAssetId(pubImageAssetId)
+          : null;
+        if (pubImageAssetId.trim() && !parsedImageAssetId) throw new Error('논문 이미지 Asset ID는 양의 정수여야 합니다.');
+
+        await createCmsRecord('publications', {
+          title,
+          abstract: content,
+          image_asset_id: parsedImageAssetId,
+          ...pubData,
+        });
+      } else if (postType === 'project') {
+        const parsedThumbnailAssetId = projectThumbnailAssetId.trim()
+          ? parseCmsAssetId(projectThumbnailAssetId)
+          : null;
+        if (projectThumbnailAssetId.trim() && !parsedThumbnailAssetId) throw new Error('프로젝트 썸네일 Asset ID는 양의 정수여야 합니다.');
+
+        await createCmsRecord('projects', {
+          title,
+          description: content,
+          thumbnail_asset_id: parsedThumbnailAssetId,
+          ...projectData,
+          objectives: projectData.objectives.split('\n').filter(line => line.trim() !== ''),
+          collaborators: projectData.collaborators.split('\n').filter(line => line.trim() !== ''),
+        });
       }
 
       setMessage('게시물이 성공적으로 등록되었습니다!');
@@ -197,11 +221,42 @@ export function AdminPage({
             <div className="space-y-2"><Label htmlFor="doi_link">DOI 링크</Label><Input id="doi_link" name="doi_link" value={pubData.doi_link} onChange={handlePubDataChange} /></div>
           </div>
           <div className="space-y-2"><Label>초록 (Abstract)</Label><Textarea value={content} onChange={(e) => setContent(e.target.value)} rows={6} /></div>
-          <div className="space-y-2"><Label htmlFor="pub-image-url">썸네일 이미지 URL</Label><Input id="pub-image-url" type="url" value={pubImageUrl} onChange={(e) => setPubImageUrl(e.target.value)} placeholder="https://..." /></div>
+          <CmsAssetIdField
+            id="pub-image-asset-id"
+            label="썸네일 이미지 Asset ID"
+            value={pubImageAssetId}
+            onChange={setPubImageAssetId}
+            previewAlt="Publication thumbnail"
+          />
           <div className="flex items-center space-x-2 pt-2"><Checkbox id="is_featured" checked={pubData.is_featured} onCheckedChange={(checked) => setPubData(prev => ({ ...prev, is_featured: !!checked }))} /><Label htmlFor="is_featured">Featured Publication으로 지정</Label></div>
         </div>
       );
     }
+
+    if (postType === 'project') {
+      return (
+        <div className="space-y-4">
+          <div className="space-y-2"><Label htmlFor="project-title">프로젝트 제목</Label><Input id="project-title" value={title} onChange={(e) => setTitle(e.target.value)} required /></div>
+          <div className="space-y-2"><Label htmlFor="project-description">요약 설명</Label><Textarea id="project-description" value={content} onChange={(e) => setContent(e.target.value)} rows={4} /></div>
+          <CmsAssetIdField
+            id="project-thumbnail-asset-id"
+            label="프로젝트 썸네일 Asset ID"
+            value={projectThumbnailAssetId}
+            onChange={setProjectThumbnailAssetId}
+            previewAlt="Project thumbnail"
+          />
+          <div className="grid md:grid-cols-2 gap-4">
+            <div className="space-y-2"><Label htmlFor="project-status">상태</Label><Input id="project-status" name="status" value={projectData.status} onChange={handleProjectDataChange} /></div>
+            <div className="space-y-2"><Label htmlFor="project-duration">기간</Label><Input id="project-duration" name="duration" value={projectData.duration} onChange={handleProjectDataChange} /></div>
+            <div className="space-y-2"><Label htmlFor="project-pi">PI</Label><Input id="project-pi" name="pi" value={projectData.pi} onChange={handleProjectDataChange} /></div>
+            <div className="space-y-2"><Label htmlFor="project-funding-agency">Funding Agency</Label><Input id="project-funding-agency" name="funding_agency" value={projectData.funding_agency} onChange={handleProjectDataChange} /></div>
+          </div>
+          <div className="space-y-2"><Label htmlFor="project-objectives">Research Objectives (한 줄에 하나씩)</Label><Textarea id="project-objectives" name="objectives" value={projectData.objectives} onChange={handleProjectDataChange} rows={4} /></div>
+          <div className="space-y-2"><Label htmlFor="project-collaborators">Collaborators (한 줄에 하나씩)</Label><Textarea id="project-collaborators" name="collaborators" value={projectData.collaborators} onChange={handleProjectDataChange} rows={3} /></div>
+        </div>
+      );
+    }
+
     return (
       <>
         <div className="space-y-2"><Label htmlFor="author">작성자</Label><Input id="author" value={author} onChange={(e) => setAuthor(e.target.value)} required /></div>
@@ -259,13 +314,15 @@ export function AdminPage({
         </Tabs>
 
         {postType === 'gallery' && <div className="space-y-2 mt-4"><Label htmlFor="thumbnail-asset-id">대표 이미지 Asset ID (필수)</Label><Input id="thumbnail-asset-id" inputMode="numeric" value={thumbnailAssetId} onChange={(e) => setThumbnailAssetId(e.target.value.replace(/\D/g, ''))} placeholder="예: 12" required /></div>}
-        {postType === 'notice' && <div className="space-y-2 mt-4"><Label>첨부파일 URL</Label>
-          <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto]">
-            <Input value={attachmentName} onChange={(e) => setAttachmentName(e.target.value)} placeholder="파일명" />
-            <Input type="url" value={attachmentUrl} onChange={(e) => setAttachmentUrl(e.target.value)} placeholder="https://..." />
-            <Button type="button" variant="outline" onClick={addAttachment}>추가</Button>
-          </div>
-          {attachments.length > 0 && <div className="mt-2 space-y-2"><p className="text-sm font-medium">추가된 파일:</p><ul className="list-disc list-inside text-sm text-muted-foreground">{attachments.map((file, index) => (<li key={index} className="flex items-center justify-between gap-2"><a href={file.url} target="_blank" rel="noopener noreferrer" className="truncate text-primary underline">{file.name}</a><Button type="button" variant="ghost" size="icon" className="h-6 w-6 shrink-0" onClick={() => removeAttachment(index)}><X className="h-4 w-4" /></Button></li>))}</ul></div>}
+        {postType === 'notice' && <div className="space-y-2 mt-4"><Label htmlFor="attachment-asset-ids">첨부파일 Asset IDs</Label>
+          <Textarea
+            id="attachment-asset-ids"
+            value={attachmentAssetIds}
+            onChange={(e) => setAttachmentAssetIds(e.target.value)}
+            placeholder={'예:\n12\n13'}
+            rows={3}
+          />
+          <p className="text-xs text-muted-foreground">참조 스토리지 파일은 CMS asset으로 먼저 가져온 뒤 asset ID만 저장합니다.</p>
         </div>}
       </>
     );
@@ -301,6 +358,7 @@ export function AdminPage({
               <ToggleGroupItem value="notice">공지사항</ToggleGroupItem>
               <ToggleGroupItem value="gallery">갤러리</ToggleGroupItem>
               <ToggleGroupItem value="publication">Publication</ToggleGroupItem>
+              <ToggleGroupItem value="project">Project</ToggleGroupItem>
             </ToggleGroup>
           </div>
           <form onSubmit={handleSubmit} className="space-y-6">

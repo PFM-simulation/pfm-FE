@@ -8,7 +8,12 @@ import { useRouter } from 'next/navigation';
 import { deleteCmsRecord, getCmsRecordData } from '@/lib/api/cms';
 import { useCmsAdminUser } from '@/hooks/useCmsAdminUser';
 import { useLanguage } from '@/components/providers/LanguageProvider';
-import { resolveCmsAssetUrl, resolveCmsHtmlAssetUrls } from '@/lib/cmsUtils';
+import {
+  parseCmsAssetIdList,
+  resolveCmsAssetContentUrl,
+  resolveCmsAssetUrl,
+  resolveCmsHtmlAssetUrls,
+} from '@/lib/cmsUtils';
 
 interface Attachment { name: string; url: string; }
 interface NoticeDetail {
@@ -18,6 +23,7 @@ interface NoticeDetail {
   content: string; content_ko?: string;
   author: string;
   attachments: Attachment[] | null;
+  attachment_asset_ids?: Array<number | string> | null;
 }
 
 interface NoticeDetailPageProps {
@@ -69,13 +75,20 @@ export function NoticeDetailPage({ id }: NoticeDetailPageProps) {
 
   if (loading) return <p className="text-center p-8">Loading notice...</p>;
   if (!notice) return <p className="text-center p-8">Notice not found.</p>;
-  const attachments = (Array.isArray(notice.attachments) ? notice.attachments : [])
+  const assetAttachments = (parseCmsAssetIdList(notice.attachment_asset_ids) ?? [])
+    .map(assetId => ({
+      name: `Asset #${assetId}`,
+      url: resolveCmsAssetContentUrl(assetId),
+    }))
+    .filter(file => Boolean(file.url));
+  const legacyAttachments = (Array.isArray(notice.attachments) ? notice.attachments : [])
     .filter(isAttachmentCandidate)
     .map(file => ({
       name: typeof file.name === 'string' && file.name.trim() ? file.name : file.url,
       url: resolveCmsAssetUrl(file.url),
     }))
     .filter(file => Boolean(file.url));
+  const attachments = assetAttachments.length > 0 ? assetAttachments : legacyAttachments;
 
   return (
     <div className="container px-4 sm:px-8 py-8 md:py-12">

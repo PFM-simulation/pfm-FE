@@ -40,6 +40,24 @@ export interface CmsPageListDto<TContent extends object = CmsData> {
   total?: number;
 }
 
+export interface CmsAssetDto {
+  assetId: number;
+  assetUuid: string;
+  sourceRelativePath: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  checksumSha256: string;
+  contentPath: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ImportCmsAssetRequestDto {
+  sourceRelativePath: string;
+  contentType?: string;
+}
+
 export type CmsRecord<TData extends object = CmsData> = TData & {
   id: number;
   resource: CmsResourceName;
@@ -232,6 +250,30 @@ export function deleteCmsRecord(
     `/api/v1/admin/cms/${encodePathSegment(resourceName)}/${encodePathSegment(String(contentId))}`,
     {
       method: 'DELETE',
+    },
+  );
+}
+
+export function importCmsAsset(
+  requestDto: ImportCmsAssetRequestDto,
+): Promise<CmsAssetDto> {
+  return apiRequest<CmsAssetDto>(
+    '/api/v1/admin/cms/assets',
+    {
+      method: 'POST',
+      body: JSON.stringify(requestDto),
+    },
+  );
+}
+
+export function importCmsAssetsBatch(
+  items: ImportCmsAssetRequestDto[],
+): Promise<{ items: CmsAssetDto[] }> {
+  return apiRequest<{ items: CmsAssetDto[] }>(
+    '/api/v1/admin/cms/assets/batch',
+    {
+      method: 'POST',
+      body: JSON.stringify({ items }),
     },
   );
 }

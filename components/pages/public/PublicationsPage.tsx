@@ -15,6 +15,7 @@ import { EditPublicationPage } from '@/components/pages/cms/EditPublicationPage'
 import { Pagination, PaginationContent, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious } from "@/components/ui/pagination";
 import { useLanguage } from '@/components/providers/LanguageProvider'; // 1. import 추가
 import { CmsImage } from '@/components/cms/CmsImage';
+import { getCmsMediaUrl } from '@/lib/cmsUtils';
 
 interface Publication {
   id: number;
@@ -24,6 +25,7 @@ interface Publication {
   year: number;
   doi_link: string | null;
   image_url: string | null;
+  image_asset_id?: number | string | null;
   abstract: string | null;
   is_featured: boolean;
 }
@@ -182,31 +184,35 @@ export function PublicationsPage() {
               <div className="space-y-6">
                 <h2 className="text-2xl sm:text-3xl font-bold text-primary">Featured Publications</h2>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  {publications.filter(p => p.is_featured).map((pub) => (
-                    <Card key={pub.id} className="elegant-shadow smooth-transition hover:shadow-lg group relative flex flex-col">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-0 flex-grow">
-                        {pub.image_url && (
-                          <div className="relative h-48 sm:h-auto overflow-hidden rounded-t-lg sm:rounded-l-lg sm:rounded-r-none">
-                            <CmsImage src={pub.image_url} alt={pub.title} fill className="object-cover group-hover:scale-105 smooth-transition" />
-                            <div className="absolute top-2 left-2"><Badge className="bg-red-500 text-white">Featured</Badge></div>
-                          </div>
-                        )}
-                        <div className={`p-4 sm:p-6 flex flex-col justify-between ${!pub.image_url && 'sm:col-span-2'}`}>
-                          <div className="space-y-2">
-                            <h3 className="font-bold text-base sm:text-lg leading-tight group-hover:text-primary smooth-transition">{pub.title}</h3>
-                            <p className="text-xs sm:text-sm text-muted-foreground">{pub.authors}</p>
-                            <p className="text-xs sm:text-sm font-medium">{pub.journal} ({pub.year})</p>
-                          </div>
-                          <div className="flex items-center justify-end mt-4 pt-4 border-t">
-                            <Button size="sm" variant="outline" className="gap-2" onClick={() => handleViewClick(pub.id)}>
-                              View Details
-                            </Button>
+                  {publications.filter(p => p.is_featured).map((pub) => {
+                    const mediaUrl = getCmsMediaUrl(pub, 'image_url', 'image_asset_id');
+
+                    return (
+                      <Card key={pub.id} className="elegant-shadow smooth-transition hover:shadow-lg group relative flex flex-col">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-0 flex-grow">
+                          {mediaUrl && (
+                            <div className="relative h-48 sm:h-auto overflow-hidden rounded-t-lg sm:rounded-l-lg sm:rounded-r-none">
+                              <CmsImage src={mediaUrl} alt={pub.title} fill className="object-cover group-hover:scale-105 smooth-transition" />
+                              <div className="absolute top-2 left-2"><Badge className="bg-red-500 text-white">Featured</Badge></div>
+                            </div>
+                          )}
+                          <div className={`p-4 sm:p-6 flex flex-col justify-between ${!mediaUrl && 'sm:col-span-2'}`}>
+                            <div className="space-y-2">
+                              <h3 className="font-bold text-base sm:text-lg leading-tight group-hover:text-primary smooth-transition">{pub.title}</h3>
+                              <p className="text-xs sm:text-sm text-muted-foreground">{pub.authors}</p>
+                              <p className="text-xs sm:text-sm font-medium">{pub.journal} ({pub.year})</p>
+                            </div>
+                            <div className="flex items-center justify-end mt-4 pt-4 border-t">
+                              <Button size="sm" variant="outline" className="gap-2" onClick={() => handleViewClick(pub.id)}>
+                                View Details
+                              </Button>
+                            </div>
                           </div>
                         </div>
-                      </div>
-                      {adminUser && <div className="absolute top-2 right-2 sm:top-4 sm:right-4 space-x-2"><Button variant="outline" size="icon" className="h-8 w-8" onClick={() => setView({ mode: 'edit', id: pub.id })}><Edit className="h-4 w-4" /></Button><Button variant="destructive" size="icon" className="h-8 w-8" onClick={() => handleDelete(pub.id)}><Trash2 className="h-4 w-4" /></Button></div>}
-                    </Card>
-                  ))}
+                        {adminUser && <div className="absolute top-2 right-2 sm:top-4 sm:right-4 space-x-2"><Button variant="outline" size="icon" className="h-8 w-8" onClick={() => setView({ mode: 'edit', id: pub.id })}><Edit className="h-4 w-4" /></Button><Button variant="destructive" size="icon" className="h-8 w-8" onClick={() => handleDelete(pub.id)}><Trash2 className="h-4 w-4" /></Button></div>}
+                      </Card>
+                    );
+                  })}
                 </div>
               </div>
             </ScrollAnimation>
