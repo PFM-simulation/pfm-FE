@@ -23,7 +23,6 @@
 
 - Supabase `auth` schema
 - Supabase session 기반 관리자 권한 판단
-- Supabase Storage 파일 자체 이전
 
 기존 Storage public URL은 DB 문자열로 유지된다. 파일 자체를 자체 저장소로 옮기는 작업은 별도 기능이며, 현재 CMS API는 이미지/첨부 URL 문자열을 저장하는 역할만 담당한다.
 
