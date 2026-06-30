@@ -22,33 +22,108 @@ import {
 type ReactQuillComponent = typeof import('react-quill-new').default;
 type ReactQuillInstance = InstanceType<ReactQuillComponent>;
 type ReactQuillProps = React.ComponentProps<ReactQuillComponent>;
-type QuillImageHandlerContext = {
-  quill?: {
-    getSelection: (focus?: boolean) => { index: number } | null;
-    insertEmbed: (index: number, type: string, value: string) => void;
-  };
+type QuillEditorLike = {
+  getSelection: (focus?: boolean) => { index: number } | null;
+  insertEmbed: (index: number, type: string, value: unknown, source?: string) => void;
+  setSelection?: (index: number, length?: number, source?: string) => void;
 };
+type QuillImageHandlerContext = {
+  quill?: QuillEditorLike;
+};
+type FileAttachmentValue = {
+  name: string;
+  dataUrl: string;
+  type: string;
+  size: number;
+};
+type QuillConstructorLike = {
+  import: (path: string) => unknown;
+  register: (definition: unknown, overwrite?: boolean) => void;
+  imports?: Record<string, unknown>;
+};
+
+const MAX_EMBEDDED_IMAGE_BYTES = 5 * 1024 * 1024;
+const MAX_EMBEDDED_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+const UNSAFE_ATTACHMENT_URL = 'about:blank';
+
+function sanitizeFileAttachmentUrl(value: unknown): string {
+  if (typeof value !== 'string' || !value.trim()) return UNSAFE_ATTACHMENT_URL;
+  const trimmedValue = value.trim();
+
+  try {
+    const parsedUrl = new URL(trimmedValue);
+    if (parsedUrl.protocol !== 'data:') return UNSAFE_ATTACHMENT_URL;
+  } catch {
+    return UNSAFE_ATTACHMENT_URL;
+  }
+
+  return /^data:[^,]*;base64,/i.test(trimmedValue)
+    ? trimmedValue
+    : UNSAFE_ATTACHMENT_URL;
+}
+
+function formatFileSizeLimit(sizeBytes: number): string {
+  return `${Math.floor(sizeBytes / 1024 / 1024)}MB`;
+}
 
 interface AdminPageProps {
   embedded?: boolean;
   onOpenContentManagement?: () => void;
 }
 
+function registerFileAttachmentBlot(Quill: QuillConstructorLike) {
+  if (Quill.imports?.['formats/fileAttachment']) return;
+
+  const BlockEmbed = Quill.import('blots/block/embed') as {
+    new(...args: unknown[]): object;
+    create: (value?: unknown) => HTMLElement;
+  };
+
+  class FileAttachmentBlot extends BlockEmbed {
+    static blotName = 'fileAttachment';
+    static tagName = 'DIV';
+    static className = 'ql-file-attachment';
+
+    static create(value: FileAttachmentValue) {
+      const node = super.create(value);
+      const attachmentName = value.name || 'attachment';
+      const attachmentUrl = sanitizeFileAttachmentUrl(value.dataUrl);
+
+      node.setAttribute('contenteditable', 'false');
+      node.dataset.fileName = attachmentName;
+      node.dataset.fileType = value.type || '';
+      node.dataset.fileSize = String(value.size || 0);
+
+      const link = document.createElement('a');
+      link.href = attachmentUrl;
+      link.download = attachmentName;
+      link.rel = 'noopener noreferrer';
+      link.className = 'ql-file-attachment__link';
+      link.textContent = `Attachment: ${attachmentName}`;
+      node.appendChild(link);
+
+      return node;
+    }
+
+    static value(node: HTMLElement): FileAttachmentValue {
+      const link = node.querySelector('a');
+      return {
+        name: node.dataset.fileName || link?.textContent?.replace(/^Attachment:\s*/, '') || 'attachment',
+        dataUrl: sanitizeFileAttachmentUrl(link?.getAttribute('href') || ''),
+        type: node.dataset.fileType || '',
+        size: Number(node.dataset.fileSize || 0),
+      };
+    }
+  }
+
+  Quill.register(FileAttachmentBlot, true);
+}
+
 // 1. Dynamic import for ReactQuill to avoid SSR issues
 const ReactQuill = dynamic<ReactQuillProps>(
   async () => {
-    const { default: RQ } = await import('react-quill-new');
-
-    // Register modules only on client side
-    if (typeof window !== 'undefined') {
-      try {
-        const { default: ImageResize } = await import('quill-image-resize-module-react');
-        RQ.Quill.register('modules/imageResize', ImageResize);
-      } catch (e) {
-        console.error('Failed to load ImageResize module', e);
-      }
-    }
-
+    const { default: RQ, Quill } = await import('react-quill-new');
+    registerFileAttachmentBlot(Quill as unknown as QuillConstructorLike);
     return RQ; // Ensure we return the component itself
   },
   {
@@ -80,6 +155,10 @@ export function AdminPage({
   // Refs
   const quillRef = useRef<ReactQuillInstance | null>(null);
   const quillRefKo = useRef<ReactQuillInstance | null>(null);
+  const imageInputRef = useRef<HTMLInputElement | null>(null);
+  const attachmentInputRef = useRef<HTMLInputElement | null>(null);
+  const pendingImageEditorRef = useRef<QuillEditorLike | null>(null);
+  const pendingAttachmentEditorRef = useRef<QuillEditorLike | null>(null);
 
   const [attachmentAssetIds, setAttachmentAssetIds] = useState('');
   const [thumbnailAssetId, setThumbnailAssetId] = useState('');
@@ -112,8 +191,106 @@ export function AdminPage({
   const handlePubDataChange = (e: React.ChangeEvent<HTMLInputElement>) => { const { name, value, type } = e.target; setPubData(prev => ({ ...prev, [name]: type === 'number' ? parseInt(value, 10) || 0 : value })); };
   const handleProjectDataChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => { const { name, value } = e.target; setProjectData(prev => ({ ...prev, [name]: value })); };
 
+  const handleImageFileChange = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0] ?? null;
+    event.target.value = '';
+
+    const editor = pendingImageEditorRef.current;
+    pendingImageEditorRef.current = null;
+
+    if (!file || !editor) return;
+
+    if (!file.type.startsWith('image/')) {
+      setMessage('Only image files can be attached to the editor.');
+      return;
+    }
+
+    if (file.size > MAX_EMBEDDED_IMAGE_BYTES) {
+      setMessage(`Image files must be ${formatFileSizeLimit(MAX_EMBEDDED_IMAGE_BYTES)} or smaller.`);
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = reader.result;
+      if (typeof dataUrl !== 'string') {
+        setMessage('Could not read the selected image file.');
+        return;
+      }
+
+      const range = editor.getSelection(true);
+      const insertIndex = range?.index ?? 0;
+      editor.insertEmbed(insertIndex, 'image', dataUrl, 'user');
+      editor.setSelection?.(insertIndex + 1, 0, 'user');
+      setMessage('Image attached from local file.');
+    };
+    reader.onerror = () => {
+      setMessage('Could not read the selected image file.');
+    };
+    reader.readAsDataURL(file);
+  }, []);
+
+  const handleAttachmentFileChange = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0] ?? null;
+    event.target.value = '';
+
+    const editor = pendingAttachmentEditorRef.current;
+    pendingAttachmentEditorRef.current = null;
+
+    if (!file || !editor) return;
+
+    if (file.size > MAX_EMBEDDED_ATTACHMENT_BYTES) {
+      setMessage(`Attachment files must be ${formatFileSizeLimit(MAX_EMBEDDED_ATTACHMENT_BYTES)} or smaller.`);
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = reader.result;
+      if (typeof dataUrl !== 'string') {
+        setMessage('Could not read the selected attachment file.');
+        return;
+      }
+
+      const range = editor.getSelection(true);
+      const insertIndex = range?.index ?? 0;
+      editor.insertEmbed(insertIndex, 'fileAttachment', {
+        name: file.name,
+        dataUrl,
+        type: file.type,
+        size: file.size,
+      }, 'user');
+      editor.setSelection?.(insertIndex + 1, 0, 'user');
+      setMessage('File attached to the editor.');
+    };
+    reader.onerror = () => {
+      setMessage('Could not read the selected attachment file.');
+    };
+    reader.readAsDataURL(file);
+  }, []);
+
+  const attachmentHandler = useCallback(function (this: QuillImageHandlerContext | undefined) {
+    const activeEditor = this?.quill ?? (quillRef.current?.getEditor() as QuillEditorLike | undefined);
+    if (!activeEditor || !attachmentInputRef.current) {
+      setMessage('File attachment picker is not ready.');
+      return;
+    }
+
+    pendingAttachmentEditorRef.current = activeEditor;
+    attachmentInputRef.current.value = '';
+    attachmentInputRef.current.click();
+  }, []);
+
   // Image Handler
   const imageHandler = useCallback(function (this: QuillImageHandlerContext | undefined) {
+    const activeEditor = this?.quill ?? (quillRef.current?.getEditor() as QuillEditorLike | undefined);
+    if (activeEditor && imageInputRef.current) {
+      pendingImageEditorRef.current = activeEditor;
+      imageInputRef.current.value = '';
+      imageInputRef.current.click();
+      return;
+    }
+
     const assetId = window.prompt('삽입할 CMS 이미지 Asset ID를 입력하세요.');
     const imageUrl = resolveCmsAssetContentUrl(assetId);
     if (!imageUrl) {
@@ -138,13 +315,9 @@ export function AdminPage({
         ['link', 'image'],
         ['clean']
       ],
-      handlers: { image: imageHandler },
+      handlers: { link: attachmentHandler, image: imageHandler },
     },
-    imageResize: {
-      parchment: null, // Let module handle parchment
-      modules: ['Resize', 'DisplaySize', 'Toolbar']
-    }
-  }), [imageHandler]);
+  }), [attachmentHandler, imageHandler]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -353,6 +526,19 @@ export function AdminPage({
           </div>
         </CardHeader>
         <CardContent>
+          <input
+            ref={imageInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={handleImageFileChange}
+          />
+          <input
+            ref={attachmentInputRef}
+            type="file"
+            className="hidden"
+            onChange={handleAttachmentFileChange}
+          />
           <div className="mb-6">
             <ToggleGroup type="single" value={postType} onValueChange={(value) => { if (value === 'notice' || value === 'gallery' || value === 'publication' || value === 'project') { setPostType(value); resetForm(); } }}>
               <ToggleGroupItem value="notice">공지사항</ToggleGroupItem>

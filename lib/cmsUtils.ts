@@ -110,6 +110,29 @@ export function getCmsMediaUrl(
   return resolveCmsAssetUrl(record[urlField]);
 }
 
+function getFirstImageSrcFromHtml(html: string): string {
+  if (typeof DOMParser !== 'undefined') {
+    try {
+      const document = new DOMParser().parseFromString(html, 'text/html');
+      return document.querySelector('img[src]')?.getAttribute('src')?.trim() ?? '';
+    } catch {
+      return '';
+    }
+  }
+
+  const imageTagMatch = html.match(/<img\b[^>]*>/i);
+  if (!imageTagMatch) return '';
+
+  const srcMatch = imageTagMatch[0].match(/(?:^|\s)src\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>"']+))/i);
+  return (srcMatch?.[1] ?? srcMatch?.[2] ?? srcMatch?.[3] ?? '').trim();
+}
+
+export function getFirstCmsHtmlImageUrl(html: unknown): string {
+  if (typeof html !== 'string' || !html.trim()) return '';
+
+  return resolveCmsAssetUrl(getFirstImageSrcFromHtml(html));
+}
+
 export function resolveCmsAssetUrl(value: unknown): string {
   if (typeof value !== 'string') return '';
   const trimmedValue = value.trim();
