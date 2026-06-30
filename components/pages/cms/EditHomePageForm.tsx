@@ -7,6 +7,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { getCmsPageContent, updateCmsPageContent } from '@/lib/api/cms';
 import { getErrorMessage } from '@/lib/cmsUtils';
+import { CmsAssetUploadInput, getCmsAssetContentUrl } from '@/components/cms/CmsAssetUploadInput';
 
 interface HomeContentItem {
   id?: number | string;
@@ -139,12 +140,20 @@ export function EditHomePageForm({ onBack }: EditHomePageFormProps) {
             
             {/* 공통 요소 */}
             <div className="space-y-2">
-              <Label>배경 비디오/GIF URL (Common)</Label>
-              <Input 
-                name="background_gif_url" 
-                value={content?.hero?.background_gif_url || ''} 
-                onChange={(e) => handleSimpleChange(e, 'hero')} 
-                placeholder="/videos/bg1.mp4"
+              <CmsAssetUploadInput
+                label="배경 비디오/GIF 파일 (Common)"
+                accept="image/gif,video/*"
+                currentUrl={content?.hero?.background_gif_url || ''}
+                showPreview={false}
+                onUploaded={(asset) => {
+                  setContent({
+                    ...(content ?? {}),
+                    hero: {
+                      ...(content?.hero ?? {}),
+                      background_gif_url: getCmsAssetContentUrl(asset),
+                    },
+                  });
+                }}
               />
             </div>
             
@@ -209,8 +218,13 @@ export function EditHomePageForm({ onBack }: EditHomePageFormProps) {
                 
                 {/* 공통 요소 */}
                 <div className="space-y-1">
-                  <Label className="text-xs text-muted-foreground">Background Image URL</Label>
-                  <Input value={item.bgImage} onChange={(e) => handleInputChange('capabilities', index, 'bgImage', e.target.value)} />
+                  <CmsAssetUploadInput
+                    label="Background Image"
+                    accept="image/*"
+                    currentUrl={item.bgImage || ''}
+                    previewAlt={item.title || `Capability ${index + 1}`}
+                    onUploaded={(asset) => handleInputChange('capabilities', index, 'bgImage', getCmsAssetContentUrl(asset))}
+                  />
                 </div>
 
                 <Tabs defaultValue="en" className="mt-2">
@@ -254,8 +268,13 @@ export function EditHomePageForm({ onBack }: EditHomePageFormProps) {
                 
                 {/* 공통 요소 */}
                 <div className="space-y-1">
-                  <Label className="text-xs text-muted-foreground">Background Image URL</Label>
-                  <Input value={item.bgImage} onChange={(e) => handleInputChange('research_topics', index, 'bgImage', e.target.value)} />
+                  <CmsAssetUploadInput
+                    label="Background Image"
+                    accept="image/*"
+                    currentUrl={item.bgImage || ''}
+                    previewAlt={item.title || `Research topic ${index + 1}`}
+                    onUploaded={(asset) => handleInputChange('research_topics', index, 'bgImage', getCmsAssetContentUrl(asset))}
+                  />
                 </div>
 
                 <Tabs defaultValue="en" className="mt-2">
@@ -302,7 +321,15 @@ export function EditHomePageForm({ onBack }: EditHomePageFormProps) {
                       <div className="space-y-1"><Label>Journal</Label><Input value={item.journal} onChange={(e) => handleInputChange('research_highlights', index, 'journal', e.target.value)} /></div>
                       <div className="space-y-1"><Label>Authors</Label><Input value={item.authors} onChange={(e) => handleInputChange('research_highlights', index, 'authors', e.target.value)} /></div>
                       <div className="space-y-1"><Label>Year</Label><Input value={item.year} onChange={(e) => handleInputChange('research_highlights', index, 'year', e.target.value)} /></div>
-                      <div className="space-y-1"><Label>Image URL</Label><Input value={item.image} onChange={(e) => handleInputChange('research_highlights', index, 'image', e.target.value)} /></div>
+                      <div className="space-y-1">
+                        <CmsAssetUploadInput
+                          label="Image File"
+                          accept="image/*"
+                          currentUrl={item.image || ''}
+                          previewAlt={item.title || `Research highlight ${index + 1}`}
+                          onUploaded={(asset) => handleInputChange('research_highlights', index, 'image', getCmsAssetContentUrl(asset))}
+                        />
+                      </div>
                       <div className="space-y-1"><Label>DOI Link</Label><Input value={item.doi} onChange={(e) => handleInputChange('research_highlights', index, 'doi', e.target.value)} /></div>
                     </div>
                     <div className="space-y-1">

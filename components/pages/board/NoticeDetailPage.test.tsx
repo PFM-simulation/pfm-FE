@@ -51,4 +51,24 @@ describe('NoticeDetailPage', () => {
     );
     expect(screen.getAllByRole('link')).toHaveLength(2);
   });
+
+  it('renders uploaded CMS asset attachments from asset ids', async () => {
+    vi.mocked(getCmsRecordData).mockResolvedValueOnce({
+      id: 2,
+      created_at: '2026-06-30T00:00:00+09:00',
+      title: 'Uploaded Notice',
+      content: '<p>Body</p>',
+      author: 'Admin',
+      attachments: [],
+      attachment_asset_ids: [12],
+    } as never);
+
+    render(<NoticeDetailPage id="2" />);
+
+    expect(await screen.findByText('Uploaded Notice')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Asset #12' })).toHaveAttribute(
+      'href',
+      '/api/v1/cms/assets/12/content',
+    );
+  });
 });

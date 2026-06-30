@@ -2,10 +2,13 @@
 
 ## 2026-06-29 CMS Asset Rendering
 - `lib/cmsUtils.ts`는 CMS media asset id를 `/api/v1/cms/assets/{assetId}/content` URL로 변환하는 렌더링 helper를 제공한다.
+- `components/cms/CmsAssetUploadInput.tsx`는 CMS 관리자 화면의 파일 선택과 업로드 상태 표시만 담당한다. 선택 파일 업로드는 `lib/api/cms.ts`의 `uploadCmsAsset` helper에 위임하고, 업로드된 asset id/content URL을 상위 form callback으로 전달한다.
 - Gallery list와 home latest news gallery thumbnail은 `thumbnail_asset_id`를 우선 사용하고, 값이 없을 때만 legacy `thumbnail_url`을 fallback으로 사용한다.
 - People members page와 member detail modal은 `image_asset_id`를 우선 사용하고, 값이 없을 때만 legacy `image_url`을 fallback으로 사용한다. Professor page content는 `profile_image_asset_id`를 우선 사용하고, 값이 없을 때 `profile_image_url`을 fallback으로 사용한다.
-- Notice detail은 `attachments` 배열에 null 또는 URL 없는 항목이 섞여도 렌더링 전에 제거하고, 유효한 legacy attachment URL만 `resolveCmsAssetUrl`로 보정해 표시한다.
-- Gallery create/edit form은 대표 이미지 URL을 직접 받지 않고 필수 양의 정수 CMS asset ID를 받아 `thumbnail_asset_id` payload로 저장한다.
+- Notice detail은 `attachment_asset_ids`를 `/api/v1/cms/assets/{assetId}/content` URL로 변환해 표시하고, legacy `attachments` 배열에 null 또는 URL 없는 항목이 섞여도 렌더링 전에 제거한 뒤 유효한 URL만 fallback으로 표시한다.
+- Gallery create/edit form은 대표 이미지 URL이나 asset ID를 직접 받지 않고 파일 선택으로 CMS asset을 업로드한 뒤 `thumbnail_asset_id` payload로 저장한다.
+- Notice create/edit form은 첨부 URL을 직접 받지 않고 파일 선택으로 CMS asset을 업로드한 뒤 `attachment_asset_ids` payload로 저장한다.
+- Publication, member, project, popup admin form은 이미지 URL을 직접 받지 않고 파일 선택으로 CMS asset을 업로드한 뒤 `image_asset_id` 또는 `thumbnail_asset_id` payload로 저장한다.
 - Research page 대표 미디어는 `representative_media`와 보정된 URL이 모두 있을 때만 이미지/비디오를 렌더링하고, 값이 없으면 placeholder를 표시한다.
 - `CmsImage`는 이미 계산된 URL 문자열을 표시하는 presentation wrapper이며, resource별 field 선택이나 backend contract 판단을 직접 소유하지 않는다.
 - `ImageCarousel`은 CMS section media 배열에 null/undefined 항목이 섞여도 렌더링 전에 제거하며, URL 보정은 `lib/cmsUtils.ts` helper에 위임한다.

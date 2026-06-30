@@ -1051,7 +1051,8 @@ Response Fields:
 - 먼저 사용자 메시지를 저장한 뒤 LLM 응답 생성을 시도한다. assistant 응답 본문이 비어 있거나 응답 저장에 실패한 메시지는 이후 LLM 대화 이력에서 제외한다.
 - 세션에 연결된 시뮬레이션이 없으면 세션 제목 기준 `draft` 시뮬레이션을 생성한다.
 - 연결된 시뮬레이션의 현재 파라미터와 최신 사용자 메시지를 LLM proxy `/llm-api/v1/check-param` 으로 전달한다. API 서버는 pfm-llm-worker 를 직접 호출하지 않는다.
-- 최신 사용자 메시지는 `msg`, 대화 세션은 `sessionId` 로 전달하고, `conversationHistory` 에는 최신 사용자 메시지를 제외한 과거 USER/ASSISTANT 메시지 중 `completed` 상태만 최근 5턴(최대 10개)까지 시간순으로 전달한다.
+- 최신 사용자 메시지는 `msg`, 대화 세션은 `sessionId` 와 `chatSessionUuid` 로 전달하며, 대화 세션 제목은 worker 로깅용 `chatSessionTitle` 로 전달한다. `conversationHistory` 에는 최신 사용자 메시지를 제외한 과거 USER/ASSISTANT 메시지 중 `completed` 상태만 최근 5턴(최대 10개)까지 시간순으로 전달한다.
+- worker 요청 `param` 에는 현재 초안의 `alloy_system` 과 `composition.solvent`/`composition.solutes` 를 함께 전달한다. `Al-Mn-Fe` 같은 다성분 합금과 `MN`, `FE` 등 용질 조성은 binary 합금계로 축약하지 않는다.
 - 세션에 레거시 `DUPLICATE_CONFIRMATION` pending action 이 있으면 저장된 원본 JSON 을 다음 proxy 요청 body 의 `duplicatePendingState` 필드로 첨부할 수 있다. 최신 worker public 응답은 새 duplicate pending state 를 반환하지 않는다.
 - LLM proxy/worker 최신 public 응답은 `canRun`, `parameter`, `missingFields`, `llmResponse` 네 필드로 고정된다.
 - `llmResponse` 는 assistant 메시지 본문으로 저장한다. 신규 외부 응답에서는 `llm_msg`, `message`, `response` 같은 제거된 메시지 필드를 읽지 않는다.
@@ -1059,7 +1060,7 @@ Response Fields:
 - `canRun` 은 시뮬레이션 실행 가능 상태 cache 저장 대상이다. `parameter` 가 저장되면 `canRun=true` 인 경우 `ready`, `false` 인 경우 `draft` 상태로 보정한다.
 - `missingFields` 는 worker validator 보조 정보다. API 서버는 응답 로그와 내부 판단 보조 정보로 보존할 수 있으며, 영구 저장은 필수가 아니다.
 - `PFM_LOCAL_PARAMETER_VALIDATION_ENABLED` 기본값은 `true` 다. `true` 이면 API 서버가 LLM 초안 반영 시 로컬 missing field 계산과 실행 가능성 보조 판단을 수행한다. `false` 이면 API 서버 로컬 검증 결과를 만들지 않고 LLM proxy 의 `parameter` 를 내부 canonical 구조로만 정규화해 저장하며, 실행 가능 상태는 proxy 의 `canRun=true` 일 때만 `ready` 로 둔다.
-- `parameter` payload 가 worker `SimulationParameter` flat shape(`alloy`, `dimension`, `gridSize`, `mpiPartition`, `coolingRate`, `temperatureRange`, `interfaceWidth`, `nucleationInterval`, `phases`)이면 API 서버는 저장 전에 기존 nested canonical shape 로 정규화한다. 매핑은 `alloy -> alloy_system/composition.solvent`, `dimension -> dimension`, `gridSize -> domain.grid`, `mpiPartition -> domain.mpi`, `coolingRate -> process.cooling_rate`, `temperatureRange.initial -> thermodynamics.temp_max`, `temperatureRange.final -> thermodynamics.temp_min`, `interfaceWidth -> phase_field.interface_width`, `nucleationInterval -> nucleation.check_period`, `phases -> phases` 이다. 기존 nested payload 값은 제거하거나 덮어쓰지 않는다.
+- `parameter` payload 가 worker `SimulationParameter` flat shape(`alloy`, `dimension`, `gridSize`, `mpiPartition`, `coolingRate`, `temperatureRange`, `interfaceWidth`, `nucleationInterval`, `phases`)이면 API 서버는 저장 전에 기존 nested canonical shape 로 정규화한다. 매핑은 `alloy -> alloy_system/composition.solvent`, `dimension -> dimension`, `gridSize -> domain.grid`, `mpiPartition -> domain.mpi`, `coolingRate -> process.cooling_rate`, `temperatureRange.initial -> thermodynamics.temp_max`, `temperatureRange.final -> thermodynamics.temp_min`, `interfaceWidth -> phase_field.interface_width`, `nucleationInterval -> nucleation.check_period`, `phases -> phases`, `output.graphic_output_period_steps -> output.graphic_interval` 이다. 기존 nested payload 값은 제거하거나 덮어쓰지 않는다.
 - 최신 worker 응답에서는 `task_type`, `validation_status`, `backend_action`, `duplicate_pending_state` 를 public JSON 으로 받지 않는다. API 서버는 신규 LLM proxy 응답에서 제거된 metadata 를 해석하거나 새 pending action 으로 복원하지 않는다.
 - LLM proxy 호출 실패 시에는 `PFM_LOCAL_PARAMETER_VALIDATION_ENABLED=true` 일 때 로컬 검증 메시지와 로컬 `missingFields` 를 보조 응답으로 만들며 초안 갱신은 수행하지 않는다. `false` 이면 로컬 `canRun` 은 `null`, `missingFields` 는 빈 목록으로 반환하고 요청 파라미터를 그대로 보조 응답에 포함한다.
 
@@ -1556,7 +1557,7 @@ Response `502 Bad Gateway`:
       "cloudflareServiceTokenConfigured": false,
       "browserHeaderBundleConfigured": true,
       "failureCategory": "cloudflare_browser_signature_block",
-      "actionGuide": "https://lab.cmsl-kookmin.com 프록시 호출에 필요한 Cloudflare/브라우저 호환 헤더를 설정하세요."
+      "actionGuide": "https://lab.cmsl-kookmin.com 보호 API 호출에 필요한 Gateway API Key와 필요한 경우 Cloudflare/브라우저 호환 헤더를 설정하세요."
     }
   }
 }
@@ -1568,7 +1569,7 @@ Error Details Fields:
 - `upstreamErrorType`: 내부 업스트림 실패 분류값
 - `retryable`: 재시도 가능 여부
 - `configuredLabServerMode`: 현재 항상 `lab-gateway-proxy`
-- `labApiKeyConfigured`: 랩 API Key 헤더 설정 여부
+- `labApiKeyConfigured`: 랩 Gateway API Key 헤더 설정 여부. `PFM_LAB_SERVER_API_KEY` 를 우선 사용하고, 값이 없으면 `GATEWAY_API_KEY` 를 호환 별칭으로 사용한다.
 - `cloudflareAccessJwtConfigured`: Cloudflare Access JWT 헤더 설정 여부
 - `cloudflareServiceTokenConfigured`: Cloudflare 서비스 토큰 헤더 설정 여부
 - `browserHeaderBundleConfigured`: submit/cancel 공통 브라우저 헤더 JSON 묶음 설정 여부
@@ -1746,7 +1747,7 @@ Response Fields:
 - `completed`, `failed`, `cancelled` 상태는 취소할 수 없다.
 - `labJobId` 가 없으면 취소를 시도하지 않는다.
 - 랩 Gateway의 `POST /api/v1/users/{userUuid}/simulations/{labJobId}/stop` 경로로 취소 요청을 보낸다.
-- 취소 요청도 실행 제출과 동일한 브라우저 헤더, Cloudflare Access 헤더 구성을 사용한다.
+- 취소 요청도 실행 제출과 동일한 Gateway API Key, 브라우저 헤더, Cloudflare Access 헤더 구성을 사용한다.
 - Lab Server 가 `status=cancelled`, `state=stopped` 계열의 종료 완료 응답을 반환하면 로컬 실행 작업을 `CANCELLED` 로 저장하고 `JOB_CANCELLED` 이벤트를 기록한다.
 - 종료 완료 취소가 성공하면 lab 결과 메타데이터를 1회 동기화한다. 취소는 사용자 적극 행동이라 폴링 경로가 아니므로 호출당 1회 sync 비용은 허용한다. 부분 결과(부분 timestep 출력, 로그, BASIC.DAT 등)가 lab 에 이미 존재하는 경우를 정확히 감지하기 위함이다.
 - 부모 시뮬레이션 상태는 결과 동기화 결과로 만들어진 결과 레코드 기준으로 재계산한다. 결과 레코드가 `completed` 면 시뮬레이션을 `completed`, 그 외(레코드 없음 또는 `failed`)이면 `failed` 로 갱신한다. "취소 ≠ 실패" 의미를 정확히 표현하기 위함이다. 시뮬레이션 상태가 이미 `completed` 또는 `failed` 면 덮어쓰지 않는다.
@@ -1786,7 +1787,7 @@ Response `502 Bad Gateway`:
       "cloudflareServiceTokenConfigured": false,
       "browserHeaderBundleConfigured": true,
       "failureCategory": "cloudflare_browser_signature_block",
-      "actionGuide": "https://lab.cmsl-kookmin.com 프록시 호출에 필요한 Cloudflare/브라우저 호환 헤더를 설정하세요."
+      "actionGuide": "https://lab.cmsl-kookmin.com 보호 API 호출에 필요한 Gateway API Key와 필요한 경우 Cloudflare/브라우저 호환 헤더를 설정하세요."
     }
   }
 }
@@ -1817,7 +1818,7 @@ Request Query:
 - 직전 랩서버 상태 상세 동기화에서 `502`, `503`, `504`, `530` 같은 일시 업스트림 실패가 발생한 `jobId` 는 짧은 메모리 쿨다운 동안 연결 전 재동기화를 건너뛸 수 있다.
 - 연결 시 실행 작업 접근 권한과 `labJobId` 존재 여부를 먼저 검증한다.
 - WebSocket은 HTTP 응답 헤더로 access token을 갱신하지 않는다. JWT가 만료되면 클라이언트가 `/auth/refresh` 로 새 access token을 받은 뒤 재연결해야 한다.
-- 업스트림 랩 모니터링 WebSocket에는 실행 제출/취소와 동일한 브라우저 헤더, Cloudflare Access 헤더 구성을 사용한다.
+- 업스트림 랩 모니터링 WebSocket handshake 에는 실행 제출/취소와 동일한 Gateway API Key 헤더 묶음을 전달한다. API Key 는 `X-API-Key: <gateway-api-key>` 와 `Authorization: Bearer <gateway-api-key>` 형식을 함께 지원하며, 필요한 경우 브라우저 호환 헤더와 Cloudflare Access 헤더도 같이 전달한다.
 - 인증과 접근 권한 검증이 끝나면 클라이언트 WebSocket을 먼저 `accept` 한 뒤 업스트림 연결을 시도한다. 업스트림 실패 시 에러 JSON 을 보낸 후 `1013` 으로 닫는다.
 - 업스트림에는 기본 `subscribe` 메시지를 자동 전송하지 않는다. 현재 랩서버는 연결 직후 상태 또는 에러 메시지를 먼저 보내는 동작을 기준으로 프록시한다.
 - 업스트림 초기 메시지가 `NOT_FOUND` 이거나 첫 메시지 전 조기 종료되면 `.env` 의 `PFM_LAB_MONITOR_WS_MAX_RETRIES`, `PFM_LAB_MONITOR_WS_RETRY_BACKOFF_MS` 설정값 기준으로 재시도한다.

@@ -33,6 +33,18 @@ export interface CmsListDto<TData extends object = CmsData> {
   total: number;
 }
 
+export interface CmsAssetDto {
+  assetId: number;
+  assetUuid: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  checksumSha256?: string | null;
+  contentPath: string;
+  createdAt: string | null;
+  updatedAt?: string | null;
+}
+
 export interface CmsPageListDto<TContent extends object = CmsData> {
   items: Array<CmsPageDto<TContent>>;
   page?: number;
@@ -195,6 +207,22 @@ export function updateCmsPageContent<TContent extends object = CmsData>(
       body: JSON.stringify({ content: content ?? {} }),
     },
   );
+}
+
+/**
+ * Uploads a browser-selected file to the CMS asset store.
+ *
+ * The UI stores the returned asset id in CMS resource fields such as
+ * `thumbnail_asset_id`, `image_asset_id`, or `attachment_asset_ids`.
+ */
+export function uploadCmsAsset(file: File): Promise<CmsAssetDto> {
+  const body = new FormData();
+  body.append('file', file);
+
+  return apiRequest<CmsAssetDto>('/api/v1/admin/cms/assets', {
+    method: 'POST',
+    body,
+  });
 }
 
 export function createCmsRecord<TData extends object = CmsData>(

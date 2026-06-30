@@ -6,8 +6,8 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { createCmsRecord, getCmsRecordData, updateCmsRecord } from '@/lib/api/cms';
-import { CmsImage } from '@/components/cms/CmsImage';
-import { getErrorMessage } from '@/lib/cmsUtils';
+import { CmsAssetUploadInput } from '@/components/cms/CmsAssetUploadInput';
+import { getCmsMediaUrl, getErrorMessage, parseCmsAssetId } from '@/lib/cmsUtils';
 
 interface MemberRecord {
   name: string;
@@ -16,6 +16,7 @@ interface MemberRecord {
   research_focus?: string;
   email?: string;
   image_url?: string | null;
+  image_asset_id?: number | string | null;
   education?: string[];
   awards?: string[];
   display_order?: number;
@@ -31,7 +32,8 @@ export function EditMemberPage({ memberId, onBack }: EditMemberPageProps) {
     name: '', position: 'M.S. Student', year: '', research_focus: '', email: '',
     education: '', awards: '', display_order: 99
   });
-  const [imageUrl, setImageUrl] = useState('');
+  const [imageAssetId, setImageAssetId] = useState('');
+  const [legacyImageUrl, setLegacyImageUrl] = useState('');
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
 
@@ -51,7 +53,8 @@ export function EditMemberPage({ memberId, onBack }: EditMemberPageProps) {
             awards: (data.awards || []).join('\n'),
             display_order: data.display_order || 99
           });
-          setImageUrl(data.image_url || '');
+          setImageAssetId(data.image_asset_id ? String(data.image_asset_id) : '');
+          setLegacyImageUrl(data.image_url || '');
         }
         setLoading(false);
       };
@@ -73,7 +76,7 @@ export function EditMemberPage({ memberId, onBack }: EditMemberPageProps) {
     try {
       const finalData = {
         ...formData,
-        image_url: imageUrl.trim() || null,
+        image_asset_id: parseCmsAssetId(imageAssetId),
         education: formData.education.split('\n').filter(line => line.trim() !== ''),
         awards: formData.awards.split('\n').filter(line => line.trim() !== ''),
       };
@@ -114,7 +117,18 @@ export function EditMemberPage({ memberId, onBack }: EditMemberPageProps) {
             <div className="space-y-2"><Label>Display Order (낮을수록 위)</Label><Input name="display_order" type="number" value={formData.display_order} onChange={handleChange} /></div>
             <div className="space-y-2"><Label>Education (한 줄에 하나씩)</Label><Textarea name="education" value={formData.education} onChange={handleChange} rows={3} /></div>
             <div className="space-y-2"><Label>Awards (한 줄에 하나씩)</Label><Textarea name="awards" value={formData.awards} onChange={handleChange} rows={3} /></div>
-            <div className="space-y-2"><Label htmlFor="image-url">Profile Image URL</Label>{imageUrl && <CmsImage src={imageUrl} alt="Current" className="w-24 h-24 object-cover rounded-md border" width={96} height={96} />}<Input id="image-url" type="url" value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} placeholder="https://..." /></div>
+            <CmsAssetUploadInput
+              id="member-profile-image-upload"
+              label="Profile Image"
+              accept="image/*"
+              currentAssetId={imageAssetId}
+              currentUrl={getCmsMediaUrl({
+                image_asset_id: imageAssetId,
+                image_url: legacyImageUrl,
+              }, 'image_url', 'image_asset_id')}
+              previewAlt={formData.name || 'Member profile image'}
+              onUploaded={(asset) => setImageAssetId(String(asset.assetId))}
+            />
             <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={onBack}>목록으로</Button><Button type="submit" disabled={loading}>{loading ? '저장 중...' : '저장'}</Button></div>
             {message && <p className="text-sm text-center pt-2">{message}</p>}
           </form>

@@ -1,11 +1,11 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { createCmsRecord, getCmsRecordData, updateCmsRecord } from '@/lib/api/cms';
+import { createCmsRecord, getCmsRecordData, updateCmsRecord, uploadCmsAsset } from '@/lib/api/cms';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label as CheckboxLabel } from '@/components/ui/label';
 import {
@@ -17,8 +17,9 @@ import {
 } from "@/components/ui/dialog";
 import { TiptapEditor } from '@/components/ui/tiptap-editor';
 import type { Editor } from '@tiptap/react';
+import { CmsAssetUploadInput, getCmsAssetContentUrl } from '@/components/cms/CmsAssetUploadInput';
 import { CmsImage } from '@/components/cms/CmsImage';
-import { getErrorMessage, resolveCmsHtmlAssetUrls } from '@/lib/cmsUtils';
+import { getCmsMediaUrl, getErrorMessage, parseCmsAssetId, resolveCmsHtmlAssetUrls } from '@/lib/cmsUtils';
 
 interface EditPopupPageProps {
   popupId?: number;
@@ -31,20 +32,24 @@ interface PopupRecord {
   link_url: string;
   is_active: boolean;
   image_url?: string | null;
+  image_asset_id?: number | string | null;
 }
 
 export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
   const [formData, setFormData] = useState({
     title: '',
     content: '',
-    image_url: '',
     link_url: '',
     is_active: false
   });
+  const [imageAssetId, setImageAssetId] = useState('');
+  const [legacyImageUrl, setLegacyImageUrl] = useState('');
 
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+  const editorImageInputRef = useRef<HTMLInputElement | null>(null);
+  const pendingImageEditorRef = useRef<Editor | null>(null);
 
   useEffect(() => {
     if (popupId) {
@@ -55,10 +60,11 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
           setFormData({
             title: data.title,
             content: data.content,
-            image_url: data.image_url || '',
             link_url: data.link_url,
             is_active: data.is_active
           });
+          setImageAssetId(data.image_asset_id ? String(data.image_asset_id) : '');
+          setLegacyImageUrl(data.image_url || '');
         }
         setLoading(false);
       };
@@ -73,11 +79,30 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
     setFormData(prev => ({ ...prev, [name]: value }));
   };
 
-  const handleImageUpload = useCallback(async (editor: Editor) => {
-    const imageUrl = window.prompt('삽입할 이미지 URL을 입력하세요.');
-    const trimmedUrl = imageUrl?.trim();
-    if (!trimmedUrl) return;
-    editor.chain().focus().setImage({ src: trimmedUrl }).run();
+  const handleImageUpload = useCallback((editor: Editor) => {
+    pendingImageEditorRef.current = editor;
+    editorImageInputRef.current?.click();
+  }, []);
+
+  const handleEditorImageFileChange = useCallback(async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0] ?? null;
+    event.target.value = '';
+    if (!file) return;
+
+    setLoading(true);
+    setMessage('');
+    try {
+      const asset = await uploadCmsAsset(file);
+      const imageUrl = getCmsAssetContentUrl(asset);
+      if (!imageUrl || !pendingImageEditorRef.current) {
+        throw new Error('업로드한 이미지를 에디터에 삽입할 수 없습니다.');
+      }
+      pendingImageEditorRef.current.chain().focus().setImage({ src: imageUrl }).run();
+    } catch (error: unknown) {
+      setMessage(`이미지 업로드 오류: ${getErrorMessage(error)}`);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -87,7 +112,7 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
     try {
       const finalData = {
         ...formData,
-        image_url: formData.image_url || null,
+        image_asset_id: parseCmsAssetId(imageAssetId),
       };
 
       if (popupId) {
@@ -116,6 +141,13 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">
+            <input
+              ref={editorImageInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={handleEditorImageFileChange}
+            />
             <div className="space-y-2">
               <Label>Title (필수)</Label>
               <Input name="title" value={formData.title} onChange={handleChange} required />
@@ -136,19 +168,17 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
             </div>
 
             <div className="space-y-2">
-              <Label>Popup Image URL</Label>
-              {formData.image_url && (
-                <CmsImage
-                  src={formData.image_url}
-                  alt={formData.title || 'Popup image'}
-                  className="max-w-xs rounded-md border"
-                />
-              )}
-              <Input
-                name="image_url"
-                value={formData.image_url || ''}
-                onChange={handleChange}
-                placeholder="/uploads/popups/image.jpg"
+              <CmsAssetUploadInput
+                id="popup-image-upload"
+                label="Popup Image"
+                accept="image/*"
+                currentAssetId={imageAssetId}
+                currentUrl={getCmsMediaUrl({
+                  image_asset_id: imageAssetId,
+                  image_url: legacyImageUrl,
+                }, 'image_url', 'image_asset_id')}
+                previewAlt={formData.title || 'Popup image'}
+                onUploaded={(asset) => setImageAssetId(String(asset.assetId))}
               />
             </div>
 
@@ -174,9 +204,9 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
           </DialogHeader>
 
           <div className="py-4 prose prose-sm dark:prose-invert max-w-none">
-            {formData.image_url && (
+            {getCmsMediaUrl({ image_asset_id: imageAssetId, image_url: legacyImageUrl }, 'image_url', 'image_asset_id') && (
               <CmsImage
-                src={formData.image_url}
+                src={getCmsMediaUrl({ image_asset_id: imageAssetId, image_url: legacyImageUrl }, 'image_url', 'image_asset_id')}
                 alt={formData.title || 'Popup image'}
                 className="mb-4 max-h-64 w-full rounded-md object-cover"
               />

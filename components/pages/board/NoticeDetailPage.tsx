@@ -8,7 +8,7 @@ import { useRouter } from 'next/navigation';
 import { deleteCmsRecord, getCmsRecordData } from '@/lib/api/cms';
 import { useCmsAdminUser } from '@/hooks/useCmsAdminUser';
 import { useLanguage } from '@/components/providers/LanguageProvider';
-import { resolveCmsAssetUrl, resolveCmsHtmlAssetUrls } from '@/lib/cmsUtils';
+import { resolveCmsAssetContentUrl, resolveCmsAssetUrl, resolveCmsHtmlAssetUrls } from '@/lib/cmsUtils';
 
 interface Attachment { name: string; url: string; }
 interface NoticeDetail {
@@ -18,6 +18,7 @@ interface NoticeDetail {
   content: string; content_ko?: string;
   author: string;
   attachments: Attachment[] | null;
+  attachment_asset_ids?: Array<number | string> | null;
 }
 
 interface NoticeDetailPageProps {
@@ -76,6 +77,13 @@ export function NoticeDetailPage({ id }: NoticeDetailPageProps) {
       url: resolveCmsAssetUrl(file.url),
     }))
     .filter(file => Boolean(file.url));
+  const assetAttachments = (Array.isArray(notice.attachment_asset_ids) ? notice.attachment_asset_ids : [])
+    .map(assetId => ({
+      name: `Asset #${assetId}`,
+      url: resolveCmsAssetContentUrl(assetId),
+    }))
+    .filter(file => Boolean(file.url));
+  const allAttachments = [...attachments, ...assetAttachments];
 
   return (
     <div className="container px-4 sm:px-8 py-8 md:py-12">
@@ -104,11 +112,11 @@ export function NoticeDetailPage({ id }: NoticeDetailPageProps) {
             <div dangerouslySetInnerHTML={{ __html: resolveCmsHtmlAssetUrls(getContent(notice, 'content') || '') }} />
           </div>
 
-          {attachments.length > 0 && (
+          {allAttachments.length > 0 && (
             <div className="border-t pt-6">
               <h4 className="font-semibold text-primary mb-4 flex items-center gap-2"><Paperclip className="h-5 w-5" /> 첨부파일</h4>
               <div className="space-y-2">
-                {attachments.map((file, index) => (
+                {allAttachments.map((file, index) => (
                   <a key={index} href={file.url} target="_blank" rel="noopener noreferrer" className="flex items-center p-2 rounded-md hover:bg-muted/50 break-all">
                     <span className="text-sm text-primary underline">{file.name}</span>
                   </a>

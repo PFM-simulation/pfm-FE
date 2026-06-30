@@ -6,8 +6,8 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
 import { getCmsRecordData, updateCmsRecord } from '@/lib/api/cms';
-import { CmsImage } from '@/components/cms/CmsImage';
-import { getErrorMessage } from '@/lib/cmsUtils';
+import { CmsAssetUploadInput } from '@/components/cms/CmsAssetUploadInput';
+import { getCmsMediaUrl, getErrorMessage, parseCmsAssetId } from '@/lib/cmsUtils';
 
 interface EditPublicationPageProps { publicationId: number; onBack: () => void; }
 
@@ -19,6 +19,7 @@ interface PublicationRecord {
   doi_link: string;
   abstract: string;
   image_url?: string | null;
+  image_asset_id?: number | string | null;
   is_featured: boolean;
 }
 
@@ -34,7 +35,8 @@ export function EditPublicationPage({ publicationId, onBack }: EditPublicationPa
     abstract: '',
     is_featured: false,
   });
-  const [imageUrl, setImageUrl] = useState('');
+  const [imageAssetId, setImageAssetId] = useState('');
+  const [legacyImageUrl, setLegacyImageUrl] = useState('');
 
   useEffect(() => {
     const fetchPublication = async () => {
@@ -52,7 +54,8 @@ export function EditPublicationPage({ publicationId, onBack }: EditPublicationPa
             abstract: data.abstract || '',
             is_featured: data.is_featured || false,
           });
-          setImageUrl(data.image_url || '');
+          setImageAssetId(data.image_asset_id ? String(data.image_asset_id) : '');
+          setLegacyImageUrl(data.image_url || '');
         }
       } catch (err: unknown) {
         setMessage(`오류: ${getErrorMessage(err)}`);
@@ -73,7 +76,10 @@ export function EditPublicationPage({ publicationId, onBack }: EditPublicationPa
     setLoading(true);
     setMessage('');
     try {
-      await updateCmsRecord<PublicationRecord>('publications', publicationId, { ...pubData, image_url: imageUrl.trim() || null });
+      await updateCmsRecord<PublicationRecord>('publications', publicationId, {
+        ...pubData,
+        image_asset_id: parseCmsAssetId(imageAssetId),
+      });
 
       setMessage('성공적으로 수정되었습니다.');
       setTimeout(onBack, 1000);
@@ -100,11 +106,18 @@ export function EditPublicationPage({ publicationId, onBack }: EditPublicationPa
               <div className="space-y-2"><Label htmlFor="doi_link">DOI 링크</Label><Input id="doi_link" name="doi_link" value={pubData.doi_link} onChange={handleChange} /></div>
             </div>
             <div className="space-y-2"><Label>초록 (Abstract)</Label><Textarea name="abstract" value={pubData.abstract} onChange={handleChange} rows={6} /></div>
-            <div className="space-y-2">
-              <Label htmlFor="pub-image-url">썸네일 이미지 URL</Label>
-              {imageUrl && <CmsImage src={imageUrl} alt="Current thumbnail" className="rounded-md border max-w-xs my-2" />}
-              <Input id="pub-image-url" type="url" value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} placeholder="https://..." />
-            </div>
+            <CmsAssetUploadInput
+              id="publication-image-upload"
+              label="썸네일 이미지 파일"
+              accept="image/*"
+              currentAssetId={imageAssetId}
+              currentUrl={getCmsMediaUrl({
+                image_asset_id: imageAssetId,
+                image_url: legacyImageUrl,
+              }, 'image_url', 'image_asset_id')}
+              previewAlt="Current thumbnail"
+              onUploaded={(asset) => setImageAssetId(String(asset.assetId))}
+            />
             <div className="flex items-center space-x-2 pt-2"><Checkbox id="is_featured" checked={pubData.is_featured} onCheckedChange={(checked) => setPubData(prev => ({ ...prev, is_featured: !!checked }))} /><Label htmlFor="is_featured">Featured Publication으로 지정</Label></div>
             
             <div className="flex justify-between items-center mt-8">

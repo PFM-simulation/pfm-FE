@@ -15,6 +15,7 @@ import { EditPublicationPage } from '@/components/pages/cms/EditPublicationPage'
 import { Pagination, PaginationContent, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious } from "@/components/ui/pagination";
 import { useLanguage } from '@/components/providers/LanguageProvider'; // 1. import 추가
 import { CmsImage } from '@/components/cms/CmsImage';
+import { getCmsMediaUrl } from '@/lib/cmsUtils';
 
 interface Publication {
   id: number;
@@ -24,6 +25,7 @@ interface Publication {
   year: number;
   doi_link: string | null;
   image_url: string | null;
+  image_asset_id?: number | string | null;
   abstract: string | null;
   is_featured: boolean;
 }
@@ -185,13 +187,13 @@ export function PublicationsPage() {
                   {publications.filter(p => p.is_featured).map((pub) => (
                     <Card key={pub.id} className="elegant-shadow smooth-transition hover:shadow-lg group relative flex flex-col">
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-0 flex-grow">
-                        {pub.image_url && (
+                        {getCmsMediaUrl(pub, 'image_url', 'image_asset_id') && (
                           <div className="relative h-48 sm:h-auto overflow-hidden rounded-t-lg sm:rounded-l-lg sm:rounded-r-none">
-                            <CmsImage src={pub.image_url} alt={pub.title} fill className="object-cover group-hover:scale-105 smooth-transition" />
+                            <CmsImage src={getCmsMediaUrl(pub, 'image_url', 'image_asset_id')} alt={pub.title} fill className="object-cover group-hover:scale-105 smooth-transition" />
                             <div className="absolute top-2 left-2"><Badge className="bg-red-500 text-white">Featured</Badge></div>
                           </div>
                         )}
-                        <div className={`p-4 sm:p-6 flex flex-col justify-between ${!pub.image_url && 'sm:col-span-2'}`}>
+                        <div className={`p-4 sm:p-6 flex flex-col justify-between ${!getCmsMediaUrl(pub, 'image_url', 'image_asset_id') && 'sm:col-span-2'}`}>
                           <div className="space-y-2">
                             <h3 className="font-bold text-base sm:text-lg leading-tight group-hover:text-primary smooth-transition">{pub.title}</h3>
                             <p className="text-xs sm:text-sm text-muted-foreground">{pub.authors}</p>

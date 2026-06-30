@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
-import { getCmsRecordData, updateCmsRecord } from '@/lib/api/cms';
+import { CmsAssetUploadInput, getCmsAssetContentUrl } from '@/components/cms/CmsAssetUploadInput';
+import { getCmsRecordData, updateCmsRecord, uploadCmsAsset } from '@/lib/api/cms';
 import { X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -22,6 +23,7 @@ interface NoticeFormRecord {
   content_ko?: string;
   author: string;
   attachments?: Attachment[] | null;
+  attachment_asset_ids?: Array<number | string> | null;
 }
 
 interface EditNoticePageProps {
@@ -38,10 +40,11 @@ export function EditNoticePage({ id }: EditNoticePageProps) {
   const [contentKo, setContentKo] = useState('');
   const [author, setAuthor] = useState('');
   const [existingAttachments, setExistingAttachments] = useState<Attachment[]>([]);
-  const [newAttachmentName, setNewAttachmentName] = useState('');
-  const [newAttachmentUrl, setNewAttachmentUrl] = useState('');
+  const [attachmentAssetIds, setAttachmentAssetIds] = useState<number[]>([]);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
+  const editorImageInputRef = useRef<HTMLInputElement | null>(null);
+  const pendingImageEditorRef = useRef<Editor | null>(null);
 
   useEffect(() => {
     const fetchNotice = async () => {
@@ -55,6 +58,11 @@ export function EditNoticePage({ id }: EditNoticePageProps) {
         setContentKo(data.content_ko || '');
         setAuthor(data.author);
         setExistingAttachments(data.attachments || []);
+        setAttachmentAssetIds(
+          (data.attachment_asset_ids || [])
+            .map(assetId => Number(assetId))
+            .filter(assetId => Number.isSafeInteger(assetId) && assetId > 0),
+        );
       }
       setLoading(false);
     };
@@ -64,24 +72,42 @@ export function EditNoticePage({ id }: EditNoticePageProps) {
   const removeExistingAttachment = (index: number) => {
     setExistingAttachments(existingAttachments.filter((_, i) => i !== index));
   };
-  const addAttachment = () => {
-    const name = newAttachmentName.trim();
-    const url = newAttachmentUrl.trim();
-    if (!name || !url) {
-      setMessage('첨부파일 이름과 URL을 모두 입력하세요.');
-      return;
-    }
-    setExistingAttachments(prev => [...prev, { name, url }]);
-    setNewAttachmentName('');
-    setNewAttachmentUrl('');
+
+  const removeAttachmentAsset = (assetId: number) => {
+    setAttachmentAssetIds(prev => prev.filter(currentAssetId => currentAssetId !== assetId));
+  };
+
+  const addAttachmentAsset = (asset: { assetId: number }) => {
+    setAttachmentAssetIds(prev => (
+      prev.includes(asset.assetId) ? prev : [...prev, asset.assetId]
+    ));
     setMessage('');
   };
 
-  const handleImageUpload = useCallback(async (editor: Editor) => {
-    const imageUrl = window.prompt('삽입할 이미지 URL을 입력하세요.');
-    const trimmedUrl = imageUrl?.trim();
-    if (!trimmedUrl) return;
-    editor.chain().focus().setImage({ src: trimmedUrl }).run();
+  const handleImageUpload = useCallback((editor: Editor) => {
+    pendingImageEditorRef.current = editor;
+    editorImageInputRef.current?.click();
+  }, []);
+
+  const handleEditorImageFileChange = useCallback(async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0] ?? null;
+    event.target.value = '';
+    if (!file) return;
+
+    setLoading(true);
+    setMessage('');
+    try {
+      const asset = await uploadCmsAsset(file);
+      const imageUrl = getCmsAssetContentUrl(asset);
+      if (!imageUrl || !pendingImageEditorRef.current) {
+        throw new Error('업로드한 이미지를 에디터에 삽입할 수 없습니다.');
+      }
+      pendingImageEditorRef.current.chain().focus().setImage({ src: imageUrl }).run();
+    } catch (error: unknown) {
+      setMessage(`이미지 업로드 오류: ${getErrorMessage(error)}`);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -100,6 +126,7 @@ export function EditNoticePage({ id }: EditNoticePageProps) {
         content: cleanContent,
         content_ko: cleanContentKo,
         author,
+        attachment_asset_ids: attachmentAssetIds,
         attachments: existingAttachments,
       });
 
@@ -123,6 +150,13 @@ export function EditNoticePage({ id }: EditNoticePageProps) {
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-6">
+            <input
+              ref={editorImageInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={handleEditorImageFileChange}
+            />
             <div className="space-y-2">
               <Label htmlFor="author">작성자</Label>
               <Input id="author" value={author} onChange={(e) => setAuthor(e.target.value)} required />
@@ -158,10 +192,10 @@ export function EditNoticePage({ id }: EditNoticePageProps) {
             </Tabs>
 
             <div className="space-y-2 mt-4">
-              <Label>첨부파일 URL</Label>
+              <Label>첨부파일</Label>
               {existingAttachments.length > 0 && (
                 <div className="mt-2 space-y-2">
-                  <p className="text-sm font-medium">현재 파일:</p>
+                  <p className="text-sm font-medium">기존 URL 파일:</p>
                   <ul className="list-disc list-inside text-sm text-muted-foreground">
                     {existingAttachments.map((file, index) => (
                       <li key={index} className="flex items-center justify-between gap-2">
@@ -172,11 +206,27 @@ export function EditNoticePage({ id }: EditNoticePageProps) {
                   </ul>
                 </div>
               )}
-              <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto]">
-                <Input value={newAttachmentName} onChange={(e) => setNewAttachmentName(e.target.value)} placeholder="파일명" />
-                <Input type="url" value={newAttachmentUrl} onChange={(e) => setNewAttachmentUrl(e.target.value)} placeholder="https://..." />
-                <Button type="button" variant="outline" onClick={addAttachment}>추가</Button>
-              </div>
+              {attachmentAssetIds.length > 0 && (
+                <div className="mt-2 space-y-2">
+                  <p className="text-sm font-medium">업로드된 파일:</p>
+                  <ul className="list-disc list-inside text-sm text-muted-foreground">
+                    {attachmentAssetIds.map(assetId => (
+                      <li key={assetId} className="flex items-center justify-between gap-2">
+                        <a href={getCmsAssetContentUrl({ assetId })} target="_blank" rel="noopener noreferrer" className="truncate text-primary underline">
+                          Asset #{assetId}
+                        </a>
+                        <Button type="button" variant="ghost" size="icon" className="h-6 w-6 shrink-0" onClick={() => removeAttachmentAsset(assetId)}><X className="h-4 w-4" /></Button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              <CmsAssetUploadInput
+                label="새 첨부파일"
+                helperText="파일을 선택하면 CMS asset으로 업로드되고 저장 시 공지사항에 연결됩니다."
+                showPreview={false}
+                onUploaded={addAttachmentAsset}
+              />
             </div>
             <div className="flex justify-between items-center mt-8">
               <Button type="submit" disabled={loading}>{loading ? '수정 중...' : '수정 완료'}</Button>

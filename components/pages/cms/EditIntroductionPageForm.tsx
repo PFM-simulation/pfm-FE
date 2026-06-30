@@ -8,6 +8,7 @@ import { getCmsPageContent, updateCmsPageContent } from '@/lib/api/cms';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Trash2, Plus } from 'lucide-react';
 import { getErrorMessage, isCmsRecord } from '@/lib/cmsUtils';
+import { CmsAssetUploadInput, getCmsAssetContentUrl } from '@/components/cms/CmsAssetUploadInput';
 // Select 등 사용하지 않는 import 제거 가능
 
 interface EditIntroductionPageFormProps { onBack: () => void; }
@@ -168,8 +169,13 @@ export function EditIntroductionPageForm({ onBack }: EditIntroductionPageFormPro
                     </div>
 
                     <div className="space-y-2">
-                      <Label>Image URL (Optional)</Label>
-                      <Input value={item.imageUrl} onChange={(e) => handleArrayItemChange('research', 'items', index, 'imageUrl', e.target.value)} />
+                      <CmsAssetUploadInput
+                        label="Image File (Optional)"
+                        accept="image/*"
+                        currentUrl={item.imageUrl || ''}
+                        previewAlt={item.title || `Research area ${index + 1}`}
+                        onUploaded={(asset) => handleArrayItemChange('research', 'items', index, 'imageUrl', getCmsAssetContentUrl(asset))}
+                      />
                     </div>
 
                     <div className="space-y-2">

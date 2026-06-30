@@ -218,6 +218,37 @@
   - `200 OK`: 조회 성공.
   - `404 Not Found`: asset 없음.
 
+### POST /api/v1/admin/cms/assets
+- 설명: 관리자 화면에서 선택한 클라이언트 파일을 CMS asset으로 업로드한다.
+- 인증: authenticated admin
+- Path params: 없음
+- Query params: 없음
+- Request body:
+  - Content-Type: `multipart/form-data`
+  - `file`: binary file, required, 업로드할 CMS 파일. 이미지, 문서, 비디오 등 backend가 허용하는 파일 타입을 따른다.
+- Response body:
+  - `assetId`: integer, required, CMS 파일 asset ID.
+  - `assetUuid`: string, required, CMS 파일 asset UUID.
+  - `fileName`: string, required, 원본 파일명.
+  - `contentType`: string, required, 저장된 MIME 타입.
+  - `sizeBytes`: number, required, 파일 크기.
+  - `checksumSha256`: string | null, optional, 파일 checksum.
+  - `contentPath`: string, required, public binary 본문 조회 경로.
+  - `createdAt`: string | null, required, 생성 시각.
+  - `updatedAt`: string | null, optional, 수정 시각.
+- Status codes:
+  - `201 Created`: 업로드 및 asset 생성 성공.
+  - `400`: 파일 형식, 크기, 저장 정책 위반.
+  - `401`: 인증 실패.
+  - `403`: admin 권한 없음.
+  - `422`: multipart form 형식 오류.
+  - `5xx`: backend 저장소 처리 실패.
+- Error cases:
+  - `VALIDATION_ERROR`: 파일 형식, 크기, form field 오류.
+  - `UNAUTHORIZED`: 인증 실패.
+  - `FORBIDDEN`: admin 권한 없음.
+  - `UPSTREAM_REQUEST_ERROR`: 처리되지 않은 저장소 연동 실패.
+
 ### GET /api/v1/cms/pages
 - 설명: CMS page 목록을 조회한다.
 - 인증: public
