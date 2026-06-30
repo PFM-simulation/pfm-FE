@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import {
   formatCmsAssetIdList,
+  getFirstCmsHtmlImageUrl,
   getCmsMediaUrl,
   parseCmsAssetIdList,
   resolveCmsAssetContentUrl,
@@ -78,6 +79,18 @@ describe('cmsUtils asset URL resolution', () => {
     expect(getCmsMediaUrl({
       thumbnail_url: '/media/gallery/image.jpg',
     }, 'thumbnail_url', 'thumbnail_asset_id')).toBe('http://localhost:8000/media/gallery/image.jpg');
+  });
+
+  it('extracts the first image from CMS HTML content for preview images', () => {
+    process.env.NEXT_PUBLIC_PFM_API_URL = 'http://localhost:8000';
+    process.env.NEXT_PUBLIC_PFM_API_BASE_URL = '';
+
+    expect(getFirstCmsHtmlImageUrl(
+      '<p>Gallery</p><img alt="first" src="/media/gallery/first.jpg" /><img src="/media/gallery/second.jpg" />',
+    )).toBe('http://localhost:8000/media/gallery/first.jpg');
+    expect(getFirstCmsHtmlImageUrl('<p><img src="data:image/png;base64,abc" /></p>'))
+      .toBe('data:image/png;base64,abc');
+    expect(getFirstCmsHtmlImageUrl('<p>No image</p>')).toBe('');
   });
 
   it('parses and resolves CMS asset id lists for attachments', () => {

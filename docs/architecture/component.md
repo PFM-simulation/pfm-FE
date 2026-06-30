@@ -3,7 +3,7 @@
 ## 2026-06-29 CMS Asset Rendering
 - `lib/cmsUtils.ts`는 CMS media asset id를 `/api/v1/cms/assets/{assetId}/content` URL로 변환하는 렌더링 helper를 제공한다.
 - `CmsAssetIdField`는 관리자 폼에서 단일 CMS asset ID 입력, 참조 스토리지 파일 가져오기, preview 표시만 담당한다. 파일 업로드를 직접 구현하지 않고 `importCmsAsset` helper를 통해 확인된 backend contract만 호출한다.
-- Gallery list와 home latest news gallery thumbnail은 `thumbnail_asset_id`를 우선 사용하고, 값이 없을 때만 legacy `thumbnail_url`을 fallback으로 사용한다.
+- Gallery list previews prefer the first image embedded in the localized gallery content, then fall back to `thumbnail_asset_id` and legacy `thumbnail_url`. Home latest news gallery thumbnails continue to prefer `thumbnail_asset_id`, with legacy `thumbnail_url` as fallback.
 - Publication, project, member, popup 관리자 폼은 새 이미지 값을 `image_asset_id` 또는 `thumbnail_asset_id`로 저장하고, notice 첨부는 `attachment_asset_ids`로 저장한다. `image_url`, `thumbnail_url`, `attachments`는 기존 저장 데이터 표시 fallback으로만 사용한다.
 - Home page editor는 capability/topic/highlight 이미지에 asset ID 보조 필드를 제공하며, public home rendering은 asset ID를 URL보다 우선한다.
 - People members page와 member detail modal은 `image_asset_id`를 우선 사용하고, 값이 없을 때만 legacy `image_url`을 fallback으로 사용한다. Professor page content는 `profile_image_asset_id`를 우선 사용하고, 값이 없을 때 `profile_image_url`을 fallback으로 사용한다.
@@ -14,6 +14,9 @@
 - `ImageCarousel`은 CMS section media 배열에 null/undefined 항목이 섞여도 렌더링 전에 제거하며, URL 보정은 `lib/cmsUtils.ts` helper에 위임한다.
 
 ## 2026-06-29 Admin Console Consolidation
+- `AdminPage` Quill image toolbar opens a browser-local image file picker and embeds the selected image in editor state. It does not introduce a CMS binary upload API path; confirmed CMS asset imports remain under `lib/api/cms.ts`.
+- `AdminPage` Quill link toolbar opens a browser-local file picker and embeds the selected file as a downloadable attachment link in editor state. It does not introduce a new CMS binary upload API path without a confirmed backend contract.
+- `AdminPage` does not register `quill-image-resize-module-react` because that package bundles a Quill 1-era runtime and can throw opaque browser `Event` errors under `react-quill-new`/Quill 2.
 - `AdminPage3`는 관리자 콘솔의 단일 page shell이다. URL tab state, 관리자 권한 guard, System/Requests/Users/Simulations 탭 orchestration을 소유한다.
 - CMS 게시물 등록은 `AdminPage`를 `cms-posts` 탭에 embedded로 렌더링한다. 이 컴포넌트는 `createCmsRecord` helper 호출과 form state만 담당하며, 통합 shell 안에서는 로그아웃이나 App Router 이동을 직접 수행하지 않는다.
 - CMS 콘텐츠 관리는 `AdminPage2`를 `cms-content` 탭에 embedded로 렌더링한다. 이 컴포넌트는 `collectAllCmsRecords`, `listCmsPages`, `deleteCmsRecord` helper와 CMS edit form 전환만 담당하며, 목록 조회 실패 시 loading state를 종료하고 화면 상태만 정리한다.
