@@ -9,12 +9,14 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
 import { createCmsRecord } from '@/lib/api/cms';
-import { clearTokens } from '@/lib/auth';
 import { X } from 'lucide-react';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useRouter } from 'next/navigation';
-import { getErrorMessage } from '@/lib/cmsUtils';
+import {
+  getErrorMessage,
+  parseCmsAssetId,
+  resolveCmsAssetContentUrl,
+} from '@/lib/cmsUtils';
 
 type ReactQuillComponent = typeof import('react-quill-new').default;
 type ReactQuillInstance = InstanceType<ReactQuillComponent>;
@@ -26,6 +28,11 @@ type QuillImageHandlerContext = {
     insertEmbed: (index: number, type: string, value: string) => void;
   };
 };
+
+interface AdminPageProps {
+  embedded?: boolean;
+  onOpenContentManagement?: () => void;
+}
 
 // 1. Dynamic import for ReactQuill to avoid SSR issues
 const ReactQuill = dynamic<ReactQuillProps>(
@@ -53,8 +60,10 @@ const ReactQuill = dynamic<ReactQuillProps>(
 // Import styles (make sure this is compatible with your setup, otherwise might need copy to global)
 import 'react-quill-new/dist/quill.snow.css';
 
-export function AdminPage() {
-  const router = useRouter();
+export function AdminPage({
+  embedded = false,
+  onOpenContentManagement,
+}: AdminPageProps) {
   const [postType, setPostType] = useState<'notice' | 'gallery' | 'publication' | 'project'>('notice');
   const [mounted, setMounted] = useState(false);
 
@@ -75,7 +84,7 @@ export function AdminPage() {
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [attachmentName, setAttachmentName] = useState('');
   const [attachmentUrl, setAttachmentUrl] = useState('');
-  const [thumbnailUrl, setThumbnailUrl] = useState('');
+  const [thumbnailAssetId, setThumbnailAssetId] = useState('');
   const [pubData, setPubData] = useState({ year: new Date().getFullYear(), authors: '', journal: '', doi_link: '', is_featured: false });
   const [pubImageUrl, setPubImageUrl] = useState('');
 
@@ -86,7 +95,7 @@ export function AdminPage() {
   const resetForm = () => {
     setTitle(''); setTitleKo('');
     setContent(''); setContentKo('');
-    setAuthor('Administrator'); setThumbnailUrl(''); setAttachments([]); setAttachmentName(''); setAttachmentUrl(''); setPubImageUrl('');
+    setAuthor('Administrator'); setThumbnailAssetId(''); setAttachments([]); setAttachmentName(''); setAttachmentUrl(''); setPubImageUrl('');
     setPubData({ year: new Date().getFullYear(), authors: '', journal: '', doi_link: '', is_featured: false });
   };
 
@@ -108,13 +117,16 @@ export function AdminPage() {
 
   // Image Handler
   const imageHandler = useCallback(function (this: QuillImageHandlerContext) {
-    const imageUrl = window.prompt('삽입할 이미지 URL을 입력하세요.');
-    const trimmedUrl = imageUrl?.trim();
-    if (!trimmedUrl) return;
+    const assetId = window.prompt('삽입할 CMS 이미지 Asset ID를 입력하세요.');
+    const imageUrl = resolveCmsAssetContentUrl(assetId);
+    if (!imageUrl) {
+      setMessage('이미지 Asset ID는 양의 정수여야 합니다.');
+      return;
+    }
     const editor = this.quill ?? quillRef.current?.getEditor();
     if (editor) {
       const range = editor.getSelection(true);
-      editor.insertEmbed(range?.index || 0, 'image', trimmedUrl);
+      editor.insertEmbed(range?.index || 0, 'image', imageUrl);
     }
   }, []);
 
@@ -150,13 +162,14 @@ export function AdminPage() {
           author, attachments
         });
       } else if (postType === 'gallery') {
-        const trimmedThumbnailUrl = thumbnailUrl.trim();
-        if (!trimmedThumbnailUrl) throw new Error('대표 이미지 URL은 필수입니다.');
+        const parsedThumbnailAssetId = parseCmsAssetId(thumbnailAssetId);
+        if (!parsedThumbnailAssetId) throw new Error('대표 이미지 Asset ID는 양의 정수여야 합니다.');
 
         await createCmsRecord('gallery', {
           title, title_ko: titleKo,
           content, content_ko: contentKo,
-          author, thumbnail_url: trimmedThumbnailUrl
+          author,
+          thumbnail_asset_id: parsedThumbnailAssetId,
         });
       } else if (postType === 'publication') {
         const imageUrl = pubImageUrl.trim() || null;
@@ -170,11 +183,6 @@ export function AdminPage() {
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleLogout = async () => {
-    clearTokens();
-    window.location.reload();
   };
 
   const renderPostForm = () => {
@@ -250,7 +258,7 @@ export function AdminPage() {
           </TabsContent>
         </Tabs>
 
-        {postType === 'gallery' && <div className="space-y-2 mt-4"><Label htmlFor="thumbnail-url">대표 이미지 URL (필수)</Label><Input id="thumbnail-url" type="url" value={thumbnailUrl} onChange={(e) => setThumbnailUrl(e.target.value)} placeholder="https://..." required /></div>}
+        {postType === 'gallery' && <div className="space-y-2 mt-4"><Label htmlFor="thumbnail-asset-id">대표 이미지 Asset ID (필수)</Label><Input id="thumbnail-asset-id" inputMode="numeric" value={thumbnailAssetId} onChange={(e) => setThumbnailAssetId(e.target.value.replace(/\D/g, ''))} placeholder="예: 12" required /></div>}
         {postType === 'notice' && <div className="space-y-2 mt-4"><Label>첨부파일 URL</Label>
           <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto]">
             <Input value={attachmentName} onChange={(e) => setAttachmentName(e.target.value)} placeholder="파일명" />
@@ -267,8 +275,12 @@ export function AdminPage() {
     return <div className="p-8 text-center text-muted-foreground">Loading Editor...</div>;
   }
 
+  const pageClassName = embedded
+    ? 'mx-auto max-w-4xl'
+    : 'max-w-4xl mx-auto px-4 py-8';
+
   return (
-    <div className="max-w-4xl mx-auto px-4 py-8">
+    <div className={pageClassName}>
       <Card>
         <CardHeader>
           <div className="flex justify-between items-start">
@@ -276,10 +288,11 @@ export function AdminPage() {
               <CardTitle>게시물 관리</CardTitle>
               <CardDescription>공지사항, 갤러리, 논문, 프로젝트를 등록합니다.</CardDescription>
             </div>
-            <div className="flex items-center space-x-2">
-              <Button variant="link" onClick={() => router.push('/cmsl20042')}>콘텐츠 관리 페이지로 →</Button>
-              <Button variant="outline" onClick={handleLogout}>로그아웃</Button>
-            </div>
+            {onOpenContentManagement && (
+              <Button variant="link" onClick={onOpenContentManagement}>
+                콘텐츠 관리 탭으로 →
+              </Button>
+            )}
           </div>
         </CardHeader>
         <CardContent>

@@ -20,6 +20,8 @@
 | POST | /api/v1/auth/password-resets | public | 비밀번호 재설정 코드 확인 및 새 비밀번호 저장 |
 | GET | /api/v1/cms/pages | public | CMS page 목록 조회 |
 | GET | /api/v1/cms/pages/{pageKey} | public | CMS page content 조회 |
+| GET | /api/v1/cms/assets/{assetId} | public | CMS 파일 asset 메타데이터 조회 |
+| GET | /api/v1/cms/assets/{assetId}/content | public | CMS 파일 asset 바이너리 본문 조회 |
 | GET | /api/v1/cms/{resourceName} | public | CMS resource 목록 조회 |
 | GET | /api/v1/cms/{resourceName}/{contentId} | public | CMS resource 단건 조회 |
 | PATCH | /api/v1/admin/cms/pages/{pageKey} | authenticated admin | CMS page content 수정 |

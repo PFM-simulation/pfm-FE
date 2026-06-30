@@ -11,7 +11,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TiptapEditor } from '@/components/ui/tiptap-editor';
 import type { Editor } from '@tiptap/react';
 import { CmsImage } from '@/components/cms/CmsImage';
-import { getErrorMessage } from '@/lib/cmsUtils';
+import {
+  getCmsMediaUrl,
+  getErrorMessage,
+  parseCmsAssetId,
+  resolveCmsAssetContentUrl,
+} from '@/lib/cmsUtils';
 
 interface EditGalleryPageProps {
   id: string;
@@ -23,7 +28,8 @@ interface GalleryFormRecord {
   content: string;
   content_ko?: string;
   author: string;
-  thumbnail_url: string | null;
+  thumbnail_url?: string | null;
+  thumbnail_asset_id?: number | string | null;
 }
 
 export function EditGalleryPage({ id }: EditGalleryPageProps) {
@@ -35,7 +41,8 @@ export function EditGalleryPage({ id }: EditGalleryPageProps) {
   const [content, setContent] = useState('');
   const [contentKo, setContentKo] = useState('');
   const [author, setAuthor] = useState('');
-  const [thumbnailUrl, setThumbnailUrl] = useState('');
+  const [thumbnailAssetId, setThumbnailAssetId] = useState('');
+  const [legacyThumbnailUrl, setLegacyThumbnailUrl] = useState('');
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
 
@@ -51,7 +58,8 @@ export function EditGalleryPage({ id }: EditGalleryPageProps) {
           setContent(data.content);
           setContentKo(data.content_ko || '');
           setAuthor(data.author);
-          setThumbnailUrl(data.thumbnail_url || '');
+          setThumbnailAssetId(data.thumbnail_asset_id ? String(data.thumbnail_asset_id) : '');
+          setLegacyThumbnailUrl(data.thumbnail_url || '');
         }
       } catch (error) {
         setMessage(`게시물 로딩 오류: ${getErrorMessage(error)}`);
@@ -62,10 +70,10 @@ export function EditGalleryPage({ id }: EditGalleryPageProps) {
   }, [postId]);
 
   const handleImageUpload = useCallback(async (editor: Editor) => {
-    const imageUrl = window.prompt('삽입할 이미지 URL을 입력하세요.');
-    const trimmedUrl = imageUrl?.trim();
-    if (!trimmedUrl) return;
-    editor.chain().focus().setImage({ src: trimmedUrl }).run();
+    const assetId = window.prompt('삽입할 CMS 이미지 Asset ID를 입력하세요.');
+    const imageUrl = resolveCmsAssetContentUrl(assetId);
+    if (!imageUrl) return;
+    editor.chain().focus().setImage({ src: imageUrl }).run();
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -77,16 +85,28 @@ export function EditGalleryPage({ id }: EditGalleryPageProps) {
       const cleanContent = sanitizeContent(content);
       const cleanContentKo = sanitizeContent(contentKo);
 
-      const finalThumbnailUrl = thumbnailUrl.trim() || null;
+      const trimmedThumbnailAssetId = thumbnailAssetId.trim();
+      const parsedThumbnailAssetId = trimmedThumbnailAssetId
+        ? parseCmsAssetId(trimmedThumbnailAssetId)
+        : null;
 
-      await updateCmsRecord<GalleryFormRecord>('gallery', postId, {
+      if (trimmedThumbnailAssetId && !parsedThumbnailAssetId) {
+        throw new Error('대표 이미지 Asset ID는 양의 정수여야 합니다.');
+      }
+
+      const payload: Partial<GalleryFormRecord> = {
         title,
         title_ko: titleKo,
         content: cleanContent,
         content_ko: cleanContentKo,
         author,
-        thumbnail_url: finalThumbnailUrl,
-      });
+      };
+
+      if (parsedThumbnailAssetId) {
+        payload.thumbnail_asset_id = parsedThumbnailAssetId;
+      }
+
+      await updateCmsRecord<GalleryFormRecord>('gallery', postId, payload);
       setMessage('성공적으로 수정되었습니다.');
       setTimeout(() => router.push(`/board/gallery/${postId}`), 1000);
     } catch (err: unknown) {
@@ -142,14 +162,21 @@ export function EditGalleryPage({ id }: EditGalleryPageProps) {
             </Tabs>
 
             <div className="space-y-2 mt-4">
-              <Label htmlFor="thumbnail-url">대표 이미지 URL</Label>
-              {thumbnailUrl && (
+              <Label htmlFor="thumbnail-asset-id">대표 이미지 Asset ID</Label>
+              {(thumbnailAssetId || legacyThumbnailUrl) && (
                 <div className="mt-2">
                   <p className="text-sm font-medium mb-2">현재 이미지:</p>
-                  <CmsImage src={thumbnailUrl} alt="Current thumbnail" className="rounded-md border max-w-xs" />
+                  <CmsImage
+                    src={getCmsMediaUrl({
+                      thumbnail_asset_id: thumbnailAssetId,
+                      thumbnail_url: legacyThumbnailUrl,
+                    }, 'thumbnail_url', 'thumbnail_asset_id')}
+                    alt="Current thumbnail"
+                    className="rounded-md border max-w-xs"
+                  />
                 </div>
               )}
-              <Input id="thumbnail-url" type="url" value={thumbnailUrl} onChange={(e) => setThumbnailUrl(e.target.value)} placeholder="https://..." />
+              <Input id="thumbnail-asset-id" inputMode="numeric" value={thumbnailAssetId} onChange={(e) => setThumbnailAssetId(e.target.value.replace(/\D/g, ''))} placeholder="예: 12" />
             </div>
             <div className="flex justify-between items-center mt-8">
               <Button type="submit" disabled={loading}>{loading ? '수정 중...' : '수정 완료'}</Button>

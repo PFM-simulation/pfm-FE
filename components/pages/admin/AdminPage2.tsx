@@ -12,7 +12,6 @@ import { EditPageContentForm } from '@/components/pages/cms/EditPageContentForm'
 import { EditHomePageForm } from '@/components/pages/cms/EditHomePageForm';
 import { EditIntroductionPageForm } from '@/components/pages/cms/EditIntroductionPageForm';
 import { EditPopupPage } from '@/components/pages/cms/EditPopupPage';
-import { useRouter } from 'next/navigation';
 import { isCmsRecord } from '@/lib/cmsUtils';
 
 type ContentView = 'members' | 'alumni' | 'pages' | 'popups';
@@ -44,8 +43,15 @@ interface ManagedPopup {
   is_active: boolean;
 }
 
-export function AdminPage2() {
-  const router = useRouter();
+interface AdminPage2Props {
+  embedded?: boolean;
+  onOpenPostManagement?: () => void;
+}
+
+export function AdminPage2({
+  embedded = false,
+  onOpenPostManagement,
+}: AdminPage2Props) {
   const [contentView, setContentView] = useState<ContentView>('members');
   const [editView, setEditView] = useState<EditView>({ type: null });
 
@@ -129,9 +135,14 @@ export function AdminPage2() {
     if (contentView === 'popups') fetchPopups();
   };
 
+  const pageClassName = embedded
+    ? 'mx-auto max-w-4xl'
+    : 'max-w-4xl mx-auto px-4 py-8';
+  const listPageClassName = `${pageClassName} space-y-4`;
+
   if (editView.type === 'page' && editView.key === 'home') {
     return (
-      <div className="max-w-4xl mx-auto px-4 py-8">
+      <div className={pageClassName}>
         <EditHomePageForm onBack={handleBackToList} />
       </div>
     );
@@ -139,7 +150,7 @@ export function AdminPage2() {
 
   if (editView.type === 'page' && editView.key === 'introduction') {
     return (
-      <div className="max-w-4xl mx-auto px-4 py-8">
+      <div className={pageClassName}>
         <EditIntroductionPageForm onBack={handleBackToList} />
       </div>
     );
@@ -147,7 +158,7 @@ export function AdminPage2() {
   
   if (editView.type === 'page') {
     return (
-      <div className="max-w-4xl mx-auto px-4 py-8">
+      <div className={pageClassName}>
          <EditPageContentForm pageKey={editView.key as string} onBack={handleBackToList} />
       </div>
     );
@@ -155,7 +166,7 @@ export function AdminPage2() {
 
   if (editView.type === 'member') {
     return (
-      <div className="max-w-4xl mx-auto px-4 py-8">
+      <div className={pageClassName}>
          <EditMemberPage memberId={editView.id} onBack={handleBackToList} />
       </div>
     );
@@ -163,7 +174,7 @@ export function AdminPage2() {
 
   if (editView.type === 'alumni') {
     return (
-      <div className="max-w-4xl mx-auto px-4 py-8">
+      <div className={pageClassName}>
          <EditAlumniPage alumniId={editView.id} onBack={handleBackToList} />
       </div>
     );
@@ -171,14 +182,14 @@ export function AdminPage2() {
 
   if (editView.type === 'popup') {
     return (
-      <div className="max-w-4xl mx-auto px-4 py-8">
+      <div className={pageClassName}>
          <EditPopupPage popupId={editView.id} onBack={handleBackToList} />
       </div>
     );
   }
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-8 space-y-4">
+    <div className={listPageClassName}>
       <Card>
         <CardHeader>
           <div className="flex justify-between items-start">
@@ -186,7 +197,11 @@ export function AdminPage2() {
               <CardTitle>콘텐츠 관리</CardTitle>
               <CardDescription>홈페이지, 멤버, 졸업생 등 정적 콘텐츠를 관리합니다.</CardDescription>
             </div>
-            <Button variant="link" onClick={() => router.push('/cmsl2004')}>← 게시물 관리 페이지로</Button>
+            {onOpenPostManagement && (
+              <Button variant="link" onClick={onOpenPostManagement}>
+                ← 게시물 관리 탭으로
+              </Button>
+            )}
           </div>
         </CardHeader>
         <CardContent>

@@ -7,7 +7,13 @@ export const ADMIN_DEFAULT_PAGE = 1;
 export const ADMIN_DEFAULT_PAGE_SIZE = 20;
 export const ADMIN_MAX_PAGE_SIZE = 100;
 
-export type AdminTab = 'overview' | 'account-requests' | 'users' | 'simulations';
+export type AdminTab =
+  | 'overview'
+  | 'account-requests'
+  | 'users'
+  | 'simulations'
+  | 'cms-posts'
+  | 'cms-content';
 export type RequestStatusFilter = 'all' | 'pending' | 'approved' | 'rejected';
 export type SimulationStatusFilter =
   | 'all'
@@ -45,6 +51,8 @@ export const VALID_ADMIN_TABS = new Set<AdminTab>([
   'account-requests',
   'users',
   'simulations',
+  'cms-posts',
+  'cms-content',
 ]);
 
 export const VALID_ACCOUNT_STATUSES = new Set<RequestStatusFilter>([

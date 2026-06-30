@@ -188,9 +188,35 @@
 - 설명: CMS public/admin 화면은 API 서버의 MySQL 기반 CMS endpoint를 사용한다.
 - Resource names: `notices`, `gallery`, `publications`, `projects`, `members`, `alumni`, `popups`.
 - `data` payload 안의 CMS 필드는 기존 CMS DB 필드명과 호환되는 `snake_case`를 유지한다.
-- 확인된 파일 업로드 endpoint가 없으므로 프론트는 별도 storage SDK를 사용하지 않는다. API 서버 CMS endpoint에는 관리자 화면에서 입력한 public URL 문자열만 저장한다.
-- 프론트 CMS adapter는 `image_url`, `thumbnail_url`, `attachments[].url`, HTML content 내부 `src`/`href` 값을 제거하지 않고 CMS API 계약 값 그대로 보존한다. 렌더링 경계에서는 backend-relative asset path(`/api`, `/uploads`, `/media`, `/files` 등)를 `NEXT_PUBLIC_PFM_API_URL` origin으로 보정해 MySQL CMS 데이터가 가리키는 backend 파일 URL을 브라우저가 요청하게 한다.
+- 프론트는 Supabase Storage SDK를 사용하지 않는다. API 서버가 MySQL `cms_assets`에 저장한 파일은 `thumbnail_asset_id`, `image_asset_id`, `attachment_asset_ids` 같은 asset id 필드로 참조한다.
+- 프론트 CMS 렌더링 경계는 asset id를 `GET /api/v1/cms/assets/{assetId}/content` URL로 변환한다. Legacy URL 문자열(`image_url`, `thumbnail_url`, `attachments[].url`, HTML content 내부 `src`/`href`)이 남아 있으면 제거하지 않고 fallback으로 사용하며, backend-relative asset path(`/api`, `/uploads`, `/media`, `/files` 등)는 `NEXT_PUBLIC_PFM_API_URL` 또는 `NEXT_PUBLIC_PFM_API_BASE_URL` origin으로 보정한다.
 - Admin endpoint 접근 권한은 `/api/v1/auth/login`과 `/api/v1/auth/me` 응답의 `user.role === "admin"`으로 판단한다.
+
+### GET /api/v1/cms/assets/{assetId}
+- 설명: CMS 파일 asset 메타데이터를 공개 조회한다.
+- Auth: public.
+- Path params:
+  - `assetId`: integer, required, CMS 파일 asset ID.
+- Response:
+  - `assetId`: integer, required, CMS 파일 asset ID.
+  - `contentPath`: string, required, 파일 바이너리 본문 조회 경로.
+  - `contentType`: string, required, 저장된 MIME 타입.
+  - `fileName`: string, required, 원본 파일명.
+- Status:
+  - `200 OK`: 조회 성공.
+  - `404 Not Found`: asset 없음.
+
+### GET /api/v1/cms/assets/{assetId}/content
+- 설명: CMS 파일 asset 바이너리 본문을 공개 조회한다.
+- Auth: public.
+- Path params:
+  - `assetId`: integer, required, CMS 파일 asset ID.
+- Response:
+  - Body: 저장된 파일 바이너리.
+  - `Content-Type`: 저장된 MIME 타입.
+- Status:
+  - `200 OK`: 조회 성공.
+  - `404 Not Found`: asset 없음.
 
 ### GET /api/v1/cms/pages
 - 설명: CMS page 목록을 조회한다.

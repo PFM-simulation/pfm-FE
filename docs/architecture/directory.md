@@ -1,14 +1,31 @@
 # 디렉토리 문서 - pfm-FE
 
+## 2026-06-29 Admin Console Consolidation
+| Path | Type | Responsibility | Owner | Notes |
+| --- | --- | --- | --- | --- |
+| `app/cmsl20043/page.tsx` | file | 통합 관리자 콘솔 진입점 | Presentation / Route | `AdminPage3`를 렌더링하며 관리자 인증/권한 확인은 `lib/api/admin.ts`의 `/api/v1/auth/me` helper 경계를 사용한다. |
+| `app/cmsl2004/page.tsx` | file | 기존 게시물 관리자 URL 호환 리다이렉트 | Presentation / Route | 독립 관리자 로그인/가드를 렌더링하지 않고 `/cmsl20043?tab=cms-posts`로 이동한다. |
+| `app/cmsl20042/page.tsx` | file | 기존 콘텐츠 관리자 URL 호환 리다이렉트 | Presentation / Route | 독립 관리자 로그인/가드를 렌더링하지 않고 `/cmsl20043?tab=cms-content`로 이동한다. |
+| `app/forgot-password/page.tsx` | file | 기존 비밀번호 찾기 URL 호환 리다이렉트 | Presentation / Route | 별도 auth page component를 렌더링하지 않고 `/pfm_chat/login`의 `LoginPage` password reset dialog로 이동한다. |
+| `app/reset-password/page.tsx` | file | 기존 비밀번호 재설정 URL 호환 리다이렉트 | Presentation / Route | 별도 auth page component를 렌더링하지 않고 `/pfm_chat/login`으로 이동한다. |
+| `components/pages/admin/AdminPage3.tsx` | file | System, Requests, Users, Simulations, CMS Posts, CMS Content 탭을 소유하는 단일 관리자 shell | Presentation / Page Boundary | CMS 게시물/콘텐츠 탭은 기존 `AdminPage`와 `AdminPage2`를 embedded mode로 렌더링한다. |
+| `components/pages/admin/AdminPage.tsx` | file | CMS 게시물 생성 탭 | Presentation / Page Boundary | `createCmsRecord`만 호출하며 통합 shell 안에서는 자체 로그아웃/라우트 이동을 소유하지 않는다. |
+| `components/pages/admin/AdminPage2.tsx` | file | CMS 페이지/멤버/졸업생/팝업 관리 탭 | Presentation / Page Boundary | `lib/api/cms.ts` helper만 호출하며 통합 shell 안에서는 탭 이동 callback만 받는다. |
+| `components/pages/auth/LoginPage.tsx` | file | 유일한 인증 화면 component | Presentation / Auth Page Boundary | 로그인, 회원가입 신청, 이메일 인증, 비밀번호 재설정 dialog를 한 화면에서 소유한다. `LegacyLoginPage`, `ForgotPasswordPage`, `ResetPasswordPage`는 유지하지 않는다. |
+
 ## 2026-06-29 CMS API Migration Additions
 | Path | Type | Responsibility | Owner | Notes |
 | --- | --- | --- | --- | --- |
+<<<<<<< HEAD
 | `app/api/v1/[...path]/route.ts` | file | Browser-origin `/api/v1/*` requests를 PFM backend API로 전달하는 Next route proxy | Route / External API Boundary | CMS browser fetch가 CORS/network boundary에서 실패하지 않도록 same-origin entry를 제공한다. Backend base URL은 `NEXT_PUBLIC_PFM_API_URL` origin을 사용하며 `/api/v1` suffix는 중복 제거한다. |
 | `lib/api/cms.ts` | file | CMS page/resource public/admin API helper와 wrapper DTO flattening | Client / API Adapter | CMS UI는 이 helper로 `/api/v1/cms`와 `/api/v1/admin/cms`만 사용한다. media 필드는 확인된 업로드 contract 없이 URL 문자열만 전달한다. |
+=======
+| `lib/api/cms.ts` | file | CMS page/resource public/admin API helper와 wrapper DTO flattening | Client / API Adapter | CMS UI는 이 helper로 `/api/v1/cms`와 `/api/v1/admin/cms`만 사용한다. media asset id와 legacy URL field는 API 응답 `data` 안에 보존한다. |
+>>>>>>> 5b9259b4c4bdae14fe6ce8a0c00501618e336363
 | `lib/api/cms.test.ts` | file | CMS API helper URL, query, `{ content }`, `{ data }` payload contract 회귀 테스트 | Test | resource wrapper flattening과 path segment encoding을 검증한다. |
 | `hooks/useCmsAdminUser.ts` | file | CMS admin 화면의 현재 admin 사용자 조회 hook | UI Auth Boundary | `lib/auth.ts`의 token과 `/auth/me` 응답 `role === "admin"`을 사용한다. |
 | `components/pages/public` | directory | CMS public page/resource rendering containers | Presentation / Page Boundary | `getCmsPageContent`, `listCmsRecords`, `collectAllCmsRecords`를 사용하고 endpoint 문자열을 만들지 않는다. |
-| `components/pages/board` | directory | CMS notice/gallery board pages and edit pages | Presentation / Page Boundary | board 조회/수정/삭제는 CMS helper를 사용하고, 첨부/이미지는 URL 문자열로만 저장한다. |
+| `components/pages/board` | directory | CMS notice/gallery board pages and edit pages | Presentation / Page Boundary | board 조회/수정/삭제는 CMS helper를 사용하고, gallery thumbnail은 `thumbnail_asset_id`를 `/api/v1/cms/assets/{assetId}/content` URL로 변환해 표시한다. |
 | `components/pages/cms` | directory | CMS page/resource edit forms | Presentation / Page Boundary | form state를 CMS helper에 넘기며 admin resource 저장 payload shape은 helper가 담당한다. |
 
 ## 2026-06-28 Components Structure Cleanup
@@ -20,7 +37,7 @@
 | `components/public-site` | directory | reusable public-site presentation components | Presentation / Public UI | Cards, carousels, research page templates, public animations, and media key helpers live here. |
 | `components/cms` | directory | CMS/public rendering helpers and popup components | Presentation / CMS UI | CMS image and popup rendering stay outside page orchestration. |
 | `components/pages/admin` | directory | admin page containers and admin-only helper modules | Presentation / Page Boundary | App Router admin routes import from this folder. |
-| `components/pages/auth` | directory | login, legacy login, forgot password, and reset password pages | Presentation / Page Boundary | Auth API calls remain behind `lib/auth.ts` and API helper boundaries. |
+| `components/pages/auth` | directory | login page component and login tests | Presentation / Page Boundary | Auth API calls remain behind `lib/auth.ts`; standalone legacy/admin/forgot/reset page components are not kept. |
 | `components/pages/board` | directory | notice, gallery, news, and board edit pages | Presentation / Page Boundary | Board pages keep route-facing orchestration separate from CMS edit forms. |
 | `components/pages/cms` | directory | CMS edit page forms | Presentation / Page Boundary | CMS form components are grouped separately from public route pages. |
 | `components/pages/public` | directory | public route page containers and introduction subcomponents | Presentation / Page Boundary | Public App Router pages import from this folder. |
@@ -129,7 +146,7 @@
 | Path | Type | Responsibility | Owner | Notes |
 | --- | --- | --- | --- | --- |
 | `lib/env.ts` | file | Required public env validation helper | Client-safe config utility | Use only for public `NEXT_PUBLIC_*` values; server secrets stay out of client code. |
-| `lib/cmsUtils.ts` | file | CMS/public-page unknown error, record, localized field, and array helpers | UI integration utility | Keeps CMS payload narrowing and common CMS value handling out of ad hoc component code. |
+| `lib/cmsUtils.ts` | file | CMS/public-page unknown error, record, localized field, array, and media asset helpers | UI integration utility | CMS payload narrowing, localized fields, legacy URL 보정, `cms_assets` id -> public content URL 변환을 UI 컴포넌트 밖에서 처리한다. |
 | `components/cms/CmsImage.tsx` | file | CMS/public image rendering wrapper around `next/image` | Presentation / UI utility | Uses `unoptimized` and does not change `next.config` remote image domain policy. |
 | `lib/legacySimulationParams.ts` | file | Legacy simulation parameter and request body boundary | UI adapter utility | Preserves existing legacy backend wire shape while avoiding `any` in `SimulationPage`. |
 | `docs/architecture/refactoring-gate-decisions-2026-06-13.md` | file | Project-level record of user approvals and skipped gates | Documentation | Records notice-only Track C approval, Contact/env approval, legacy keep, lint cleanup, and skipped image/error policy changes. |

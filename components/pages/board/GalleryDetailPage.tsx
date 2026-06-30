@@ -16,7 +16,8 @@ interface GalleryPostDetail {
   title: string; title_ko?: string;
   content: string; content_ko?: string;
   author: string;
-  thumbnail_url: string;
+  thumbnail_url?: string | null;
+  thumbnail_asset_id?: number | string | null;
 }
 
 interface GalleryDetailPageProps {
