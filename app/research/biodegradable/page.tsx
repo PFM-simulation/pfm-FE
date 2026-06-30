@@ -1,4 +1,4 @@
-import { BiodegradableAlloysPage } from '@/components/pages/BiodegradableAlloysPage';
+import { BiodegradableAlloysPage } from '@/components/pages/public/BiodegradableAlloysPage';
 
 export default function BiodegradableAlloys() {
   return <BiodegradableAlloysPage />;

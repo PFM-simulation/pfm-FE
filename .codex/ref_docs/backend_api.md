@@ -67,6 +67,7 @@
 - 결과 상태: `completed`, `failed`
 - 결과 파일 타입: `input`, `output`, `log`, `metadata`, `image`, `other`
 - 시각화 상태: `created`, `active`, `closed`, `failed`
+- CMS 리소스 이름: `notices`, `gallery`, `publications`, `projects`, `members`, `alumni`, `popups`
 
 ## POST /api/v1/account-requests
 
@@ -3652,6 +3653,563 @@ Status Code:
 
 Error:
 - 별도 애플리케이션 에러 JSON 응답 없음
+
+## GET /api/v1/cms/pages
+
+설명:
+MySQL에 저장된 홈페이지 문구와 페이지 JSON 콘텐츠 목록을 공개 조회한다. 인증이 없어도 호출할 수 있다.
+
+Request Path:
+- 없음
+
+Request Query:
+- 없음
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+
+```json
+{
+  "items": [
+    {
+      "pageKey": "home",
+      "content": {
+        "title": "PFM Lab"
+      },
+      "updatedAt": "2026-06-29T12:00:00+09:00"
+    }
+  ]
+}
+```
+
+Response Fields:
+- `items[].pageKey`: 페이지 식별 키
+- `items[].content`: 페이지 콘텐츠 JSON. 파일은 Supabase Storage URL이 아니라 MySQL `cms_assets.id` 값을 참조한다.
+- `items[].updatedAt`: 페이지 콘텐츠 수정 시각
+
+Status Code:
+- `200`: 조회 성공
+
+Error:
+- 없음
+
+## GET /api/v1/cms/pages/{pageKey}
+
+설명:
+MySQL에 저장된 홈페이지 문구와 페이지 JSON 콘텐츠를 `pageKey` 기준으로 공개 조회한다.
+
+Request Path:
+- `pageKey` (`string`, required): 페이지 키. 예: `home`, `introduction`, `professor`, `research-casting`, `research-films`, `research-biodegradable`
+
+Request Query:
+- 없음
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+
+```json
+{
+  "pageKey": "home",
+  "content": {
+    "title": "PFM Lab"
+  },
+  "updatedAt": "2026-06-29T12:00:00+09:00"
+}
+```
+
+Response Fields:
+- `pageKey`: 페이지 식별 키
+- `content`: 페이지 콘텐츠 JSON. 파일은 Supabase Storage URL이 아니라 MySQL `cms_assets.id` 값을 참조한다.
+- `updatedAt`: 페이지 콘텐츠 수정 시각
+
+Status Code:
+- `200`: 조회 성공
+- `404`: pageKey에 해당하는 페이지 없음
+
+Error:
+- `NOT_FOUND`: 페이지 콘텐츠 없음
+
+## PATCH /api/v1/admin/cms/pages/{pageKey}
+
+설명:
+관리자 권한으로 MySQL 페이지 콘텐츠를 수정한다. 기존 `users` 계정 중 `role=admin` 인 사용자만 호출할 수 있다.
+
+Request Header:
+- `Authorization: Bearer {accessToken}` (`string`, required): JWT access token
+
+Request Path:
+- `pageKey` (`string`, required): 수정할 페이지 키
+
+Request Query:
+- 없음
+
+Request Body:
+- `content` (`object`, required): 새 페이지 콘텐츠 JSON 전체. Supabase Storage URL은 금지되며 파일은 `cms_assets.id` 값으로 참조한다.
+
+Request Example:
+
+```json
+{
+  "content": {
+    "title": "PFM Lab",
+    "hero": {
+      "headline": "Computational Materials Research"
+    }
+  }
+}
+```
+
+Response `200 OK`:
+
+```json
+{
+  "pageKey": "home",
+  "content": {
+    "title": "PFM Lab"
+  },
+  "updatedAt": "2026-06-29T12:00:00+09:00"
+}
+```
+
+Response Fields:
+- `pageKey`: 수정된 페이지 키
+- `content`: 저장된 페이지 콘텐츠 JSON
+- `updatedAt`: 수정 시각
+
+Status Code:
+- `200`: 수정 성공
+- `400`: Supabase Storage URL 포함 또는 요청 필드 검증 실패
+- `401`: 인증 실패
+- `403`: 관리자 권한 없음
+- `404`: 페이지 없음
+- `422`: 요청 본문 형식 오류
+
+Error:
+- `SUPABASE_STORAGE_URL_FORBIDDEN`: 페이지 콘텐츠에 Supabase Storage URL 포함
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 관리자 권한 없음
+- `NOT_FOUND`: 페이지 콘텐츠 없음
+
+## GET /api/v1/cms/assets/{assetId}
+
+설명:
+MySQL `cms_assets` 테이블에 저장된 CMS 파일 자산 메타데이터를 공개 조회한다.
+
+Request Path:
+- `assetId` (`integer`, required): CMS 파일 자산 ID
+
+Request Query:
+- 없음
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+
+```json
+{
+  "assetId": 1,
+  "assetUuid": "550e8400-e29b-41d4-a716-446655440000",
+  "sourceRelativePath": "member-photos/public/member-photos/profile.jpg",
+  "fileName": "profile.jpg",
+  "contentType": "image/jpeg",
+  "sizeBytes": 12345,
+  "checksumSha256": "sha256hex",
+  "contentPath": "/api/v1/cms/assets/1/content",
+  "createdAt": "2026-06-29T12:00:00+09:00",
+  "updatedAt": "2026-06-29T12:00:00+09:00"
+}
+```
+
+Response Fields:
+- `assetId`: CMS 파일 자산 ID
+- `assetUuid`: 파일 자산 UUID
+- `sourceRelativePath`: 참조 스토리지 루트 기준 원본 상대 경로
+- `fileName`: 파일명
+- `contentType`: MIME 타입
+- `sizeBytes`: 파일 크기
+- `checksumSha256`: 파일 본문 SHA-256 체크섬
+- `contentPath`: 파일 바이너리 본문 조회 경로
+- `createdAt`: 생성 시각
+- `updatedAt`: 수정 시각
+
+Status Code:
+- `200`: 조회 성공
+- `404`: 파일 자산 없음
+
+Error:
+- `NOT_FOUND`: CMS 파일 자산 없음
+
+## GET /api/v1/cms/assets/{assetId}/content
+
+설명:
+MySQL `cms_assets.content_data`에 저장된 파일 바이너리 본문을 반환한다. Supabase Storage URL로 리다이렉트하지 않는다.
+
+Request Path:
+- `assetId` (`integer`, required): CMS 파일 자산 ID
+
+Request Query:
+- 없음
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+- `Content-Type`: 저장된 `contentType`
+- Body: 저장된 파일 바이너리
+
+Status Code:
+- `200`: 조회 성공
+- `404`: 파일 자산 없음
+
+Error:
+- `NOT_FOUND`: CMS 파일 자산 없음
+
+## GET /api/v1/cms/{resourceName}
+
+설명:
+MySQL CMS 게시물성 리소스 목록을 공개 조회한다. 조회는 일반 사용자와 비로그인 사용자 모두 가능하다.
+
+Request Path:
+- `resourceName` (`string`, required): CMS 리소스 이름. 값: `notices`, `gallery`, `publications`, `projects`, `members`, `alumni`, `popups`
+
+Request Query:
+- `active` (`boolean`, optional, default `false`): `popups`에서 활성 팝업만 조회할 때 사용한다. 다른 리소스에서는 무시된다.
+- `page` (`integer`, optional, default `1`): 페이지 번호
+- `size` (`integer`, optional, default `20`, max `100`): 페이지 크기
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+
+```json
+{
+  "items": [
+    {
+      "resource": "notices",
+      "id": 1,
+      "data": {
+        "title": "Notice",
+        "content": "<p>body</p>",
+        "author": "Administrator",
+        "views": 0,
+        "attachment_asset_ids": [1],
+        "is_pinned": false,
+        "title_ko": "공지",
+        "content_ko": "<p>본문</p>"
+      },
+      "createdAt": "2026-06-29T12:00:00+09:00"
+    }
+  ],
+  "page": 1,
+  "size": 20,
+  "total": 1
+}
+```
+
+Response Fields:
+- `items[].resource`: 조회한 CMS 리소스 이름
+- `items[].id`: 콘텐츠 ID
+- `items[].data`: 리소스별 MySQL CMS 컬럼 데이터. `id`, `created_at`은 바깥 필드로 분리한다.
+- `items[].createdAt`: 원본 `created_at`
+- `page`: 현재 페이지 번호
+- `size`: 페이지 크기
+- `total`: 조건에 맞는 전체 개수
+
+리소스별 `data` 필드:
+- `notices`: `title`, `content`, `author`, `views`, `attachment_asset_ids`, `is_pinned`, `title_ko`, `content_ko`
+- `gallery`: `title`, `content`, `author`, `thumbnail_asset_id`, `title_ko`, `content_ko`
+- `publications`: `image_asset_id`, `year`, `title`, `authors`, `journal`, `abstract`, `doi_link`, `is_featured`
+- `projects`: `title`, `thumbnail_asset_id`, `description`, `status`, `pi`, `funding_agency`, `duration`, `objectives`, `collaborators`, `page_key`
+- `members`: `name`, `position`, `year`, `research_focus`, `email`, `image_asset_id`, `education`, `awards`, `display_order`
+- `alumni`: `name`, `degree`, `thesis`, `current_position`, `achievements`, `graduation_year`
+- `popups`: `title`, `content`, `image_asset_id`, `link_url`, `is_active`, `styles`
+
+Status Code:
+- `200`: 조회 성공
+- `404`: 지원하지 않는 CMS 리소스
+- `422`: 쿼리 파라미터 형식 오류
+
+Error:
+- `NOT_FOUND`: 지원하지 않는 CMS 리소스
+- `SUPABASE_STORAGE_URL_FORBIDDEN`: 저장 데이터에 Supabase Storage URL이 남아 있어 응답 차단
+
+## GET /api/v1/cms/{resourceName}/{contentId}
+
+설명:
+MySQL CMS 게시물성 리소스를 정수 ID 기준으로 공개 조회한다.
+
+Request Path:
+- `resourceName` (`string`, required): CMS 리소스 이름
+- `contentId` (`integer`, required): 콘텐츠 ID
+
+Request Query:
+- 없음
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+
+```json
+{
+  "resource": "members",
+  "id": 1,
+  "data": {
+    "name": "홍길동",
+    "position": "M.S. Student",
+    "image_asset_id": 1
+  },
+  "createdAt": "2026-06-29T12:00:00+09:00"
+}
+```
+
+Response Fields:
+- `resource`: 조회한 CMS 리소스 이름
+- `id`: 콘텐츠 ID
+- `data`: 리소스별 MySQL CMS 컬럼 데이터
+- `createdAt`: 원본 `created_at`
+
+Status Code:
+- `200`: 조회 성공
+- `404`: 지원하지 않는 리소스 또는 콘텐츠 없음
+- `422`: path 파라미터 형식 오류
+
+Error:
+- `NOT_FOUND`: 지원하지 않는 리소스 또는 콘텐츠 없음
+- `SUPABASE_STORAGE_URL_FORBIDDEN`: 저장 데이터에 Supabase Storage URL이 남아 있어 응답 차단
+
+## POST /api/v1/admin/cms/assets
+
+설명:
+관리자 권한으로 참조 스토리지 루트(`PFM_CMS_REFERENCE_STORAGE_ROOT`, 기본 `.codex/ref_docs/수퍼베이스계정통합/supabase-export/storage`) 하위 파일을 MySQL `cms_assets`로 가져온다.
+
+Request Header:
+- `Authorization: Bearer {accessToken}` (`string`, required): JWT access token
+
+Request Path:
+- 없음
+
+Request Query:
+- 없음
+
+Request Body:
+- `sourceRelativePath` (`string`, required): 참조 스토리지 루트 기준 상대 파일 경로. 절대 경로와 `..` 경로는 금지된다.
+- `contentType` (`string`, optional): MIME 타입. 생략하면 파일 확장자로 추론한다.
+
+Request Example:
+
+```json
+{
+  "sourceRelativePath": "member-photos/public/member-photos/profile.jpg"
+}
+```
+
+Response `201 Created`:
+
+```json
+{
+  "assetId": 1,
+  "assetUuid": "550e8400-e29b-41d4-a716-446655440000",
+  "sourceRelativePath": "member-photos/public/member-photos/profile.jpg",
+  "fileName": "profile.jpg",
+  "contentType": "image/jpeg",
+  "sizeBytes": 12345,
+  "checksumSha256": "sha256hex",
+  "contentPath": "/api/v1/cms/assets/1/content",
+  "createdAt": "2026-06-29T12:00:00+09:00",
+  "updatedAt": "2026-06-29T12:00:00+09:00"
+}
+```
+
+Status Code:
+- `201`: 가져오기 성공
+- `400`: 잘못된 상대 경로
+- `401`: 인증 실패
+- `403`: 관리자 권한 없음
+- `404`: 참조 파일 없음
+- `422`: 요청 본문 형식 오류
+
+Error:
+- `VALIDATION_ERROR`: 잘못된 상대 경로
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 관리자 권한 없음
+- `NOT_FOUND`: 참조 파일 없음
+
+## POST /api/v1/admin/cms/{resourceName}
+
+설명:
+관리자 권한으로 MySQL CMS 게시물성 리소스를 생성한다. 파일은 먼저 `/api/v1/admin/cms/assets`로 가져온 뒤 asset ID로 연결한다.
+
+Request Header:
+- `Authorization: Bearer {accessToken}` (`string`, required): JWT access token
+
+Request Path:
+- `resourceName` (`string`, required): CMS 리소스 이름. `pages`는 이 API 대상이 아니며 `PATCH /api/v1/admin/cms/pages/{pageKey}`로 수정한다.
+
+Request Query:
+- 없음
+
+Request Body:
+- `data` (`object`, required): 생성할 컬럼 값. 허용 필드는 공개 목록 조회의 리소스별 `data` 필드와 같다. Supabase Storage URL은 금지된다.
+
+Request Example:
+
+```json
+{
+  "data": {
+    "title": "New notice",
+    "content": "<p>body</p>",
+    "author": "Administrator",
+    "attachment_asset_ids": [1]
+  }
+}
+```
+
+생성 필수 필드:
+- `publications`: `year`, `title`, `authors`
+- `projects`: `title`
+- `members`: `name`
+- `alumni`: `name`
+- `popups`: `title`
+- `notices`, `gallery`: 필수 사용자 입력 필드 없음. 단, `data` 객체는 비어 있을 수 없다.
+
+Response `201 Created`:
+
+```json
+{
+  "resource": "notices",
+  "id": 1,
+  "data": {
+    "title": "New notice"
+  },
+  "createdAt": "2026-06-29T12:00:00+09:00"
+}
+```
+
+Response Fields:
+- `resource`: 생성한 CMS 리소스 이름
+- `id`: 생성된 콘텐츠 ID
+- `data`: 저장된 컬럼 데이터
+- `createdAt`: 생성 시각
+
+Status Code:
+- `201`: 생성 성공
+- `400`: 빈 data, 허용되지 않은 필드, 필수 필드 누락, Supabase Storage URL 포함
+- `401`: 인증 실패
+- `403`: 관리자 권한 없음
+- `404`: 지원하지 않는 CMS 리소스
+- `422`: 요청 본문 형식 오류
+
+Error:
+- `VALIDATION_ERROR`: 요청 필드 검증 실패
+- `SUPABASE_STORAGE_URL_FORBIDDEN`: 요청 데이터에 Supabase Storage URL 포함
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 관리자 권한 없음
+- `NOT_FOUND`: 지원하지 않는 리소스
+
+## PATCH /api/v1/admin/cms/{resourceName}/{contentId}
+
+설명:
+관리자 권한으로 MySQL CMS 게시물성 리소스를 부분 수정한다.
+
+Request Header:
+- `Authorization: Bearer {accessToken}` (`string`, required): JWT access token
+
+Request Path:
+- `resourceName` (`string`, required): CMS 리소스 이름
+- `contentId` (`integer`, required): 수정할 콘텐츠 ID
+
+Request Query:
+- 없음
+
+Request Body:
+- `data` (`object`, required): 수정할 컬럼 값. 허용 필드는 공개 목록 조회의 리소스별 `data` 필드와 같다. Supabase Storage URL은 금지된다.
+
+Response `200 OK`:
+
+```json
+{
+  "resource": "members",
+  "id": 1,
+  "data": {
+    "name": "홍길동",
+    "image_asset_id": 2
+  },
+  "createdAt": "2026-06-29T12:00:00+09:00"
+}
+```
+
+Response Fields:
+- `resource`: 수정한 CMS 리소스 이름
+- `id`: 콘텐츠 ID
+- `data`: 수정 후 전체 컬럼 데이터
+- `createdAt`: 원본 생성 시각
+
+Status Code:
+- `200`: 수정 성공
+- `400`: 빈 data, 허용되지 않은 필드, Supabase Storage URL 포함
+- `401`: 인증 실패
+- `403`: 관리자 권한 없음
+- `404`: 지원하지 않는 리소스 또는 콘텐츠 없음
+- `422`: 요청 본문 또는 path 파라미터 형식 오류
+
+Error:
+- `VALIDATION_ERROR`: 요청 필드 검증 실패
+- `SUPABASE_STORAGE_URL_FORBIDDEN`: 요청 데이터에 Supabase Storage URL 포함
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 관리자 권한 없음
+- `NOT_FOUND`: 지원하지 않는 리소스 또는 콘텐츠 없음
+
+## DELETE /api/v1/admin/cms/{resourceName}/{contentId}
+
+설명:
+관리자 권한으로 MySQL CMS 게시물성 리소스를 삭제한다.
+
+Request Header:
+- `Authorization: Bearer {accessToken}` (`string`, required): JWT access token
+
+Request Path:
+- `resourceName` (`string`, required): CMS 리소스 이름
+- `contentId` (`integer`, required): 삭제할 콘텐츠 ID
+
+Request Query:
+- 없음
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+
+```json
+{
+  "resource": "gallery",
+  "id": 1,
+  "deleted": true
+}
+```
+
+Response Fields:
+- `resource`: 삭제한 CMS 리소스 이름
+- `id`: 삭제한 콘텐츠 ID
+- `deleted`: 삭제 여부
+
+Status Code:
+- `200`: 삭제 성공
+- `401`: 인증 실패
+- `403`: 관리자 권한 없음
+- `404`: 지원하지 않는 리소스 또는 콘텐츠 없음
+- `422`: path 파라미터 형식 오류
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 관리자 권한 없음
+- `NOT_FOUND`: 지원하지 않는 리소스 또는 콘텐츠 없음
 
 ## GET /health
 

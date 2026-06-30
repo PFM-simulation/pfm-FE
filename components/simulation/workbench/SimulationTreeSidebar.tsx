@@ -47,10 +47,10 @@ import {
   type SimulationSummary,
 } from '@/lib/api/simulations';
 import { formatRelativeTime } from '@/lib/utils';
-import { SessionDeleteDialog } from '../SessionListView';
-import { useChatSessions } from '../useChatSessions';
-import { useSimulationJobResults } from '../useSimulationJobResults';
-import { useSimulationList } from '../useSimulationList';
+import { SessionDeleteDialog } from '@/components/simulation/sessions/SessionListView';
+import { useChatSessions } from '@/components/simulation/sessions/useChatSessions';
+import { useSimulationJobResults } from '@/components/simulation/sessions/useSimulationJobResults';
+import { useSimulationList } from '@/components/simulation/sessions/useSimulationList';
 import type { ChatSessionNode, JobNode, SimulationNode } from './types';
 
 const JOB_TREE_PAGE_SIZE = 8;

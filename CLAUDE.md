@@ -23,7 +23,7 @@ npx shadcn@latest add [component-name]
 - **Animation**: Framer Motion, GSAP, @bsmnt/scrollytelling
 - **State**: TanStack Query
 - **Forms**: React Hook Form + Zod
-- **Backend**: Supabase (PostgreSQL + Auth)
+- **Backend**: PFM backend API (MySQL CMS, JWT auth)
 - **3D**: Three.js, @react-three/drei, VTK.js
 - **AI**: Google Generative AI (Gemini)
 - **Deployment**: Vercel
@@ -50,7 +50,8 @@ components/
 └── ...
 
 lib/
-├── supabaseClient.ts   # Supabase client (handles server/client env)
+├── apiClient.ts        # PFM backend request, auth header, token refresh
+├── api/                # resource-specific API helpers
 └── utils.ts            # cn() utility for Tailwind class merging
 
 hooks/
@@ -60,12 +61,12 @@ hooks/
 
 ### Key Patterns
 
-**Client Components**: Mark with `'use client'` directive for hooks, Supabase, animations.
+**Client Components**: Mark with `'use client'` directive for hooks, browser state, and animations.
 
 **Internationalization**: Custom `useLanguage()` hook.
 ```tsx
 const { t, language } = useLanguage();
-// Supabase fields: title (English), title_ko (Korean)
+// CMS fields: title (English), title_ko (Korean)
 ```
 
 **24-Column Grid**: Custom Tailwind grid system.
@@ -74,12 +75,12 @@ className="grid grid-cols-24 gap-4"
 className="col-span-13"
 ```
 
-**Data Fetching**: Supabase queries in useEffect.
+**Data Fetching**: use `lib/api/*` helpers instead of direct endpoint calls in UI components.
 ```tsx
-const { data } = await supabase.from('pages').select('*').eq('page_key', 'home').single();
+const content = await getCmsPageContent('home');
 ```
 
-### Supabase Tables
+### CMS Resources
 
 - `pages` - CMS page content (with `_ko` language variants)
 - `publications` - Research papers
@@ -184,8 +185,7 @@ fix: 로그인 버그 수정 (#40)
 
 Required in `.env.local`:
 ```
-NEXT_PUBLIC_SUPABASE_URL
-NEXT_PUBLIC_SUPABASE_ANON_KEY
+NEXT_PUBLIC_PFM_API_URL
 GOOGLE_GENERATIVE_AI_API_KEY
 NEXT_PUBLIC_EMAILJS_SERVICE_ID
 NEXT_PUBLIC_EMAILJS_TEMPLATE_ID
@@ -279,7 +279,7 @@ Phase 1 자동화 실행
 ## 2️⃣ 코드 탐색 (Task Explore)
 🔍 관련 파일 탐색 완료:
   - components/pages/GalleryPage.tsx
-  - lib/supabaseClient.ts
+  - lib/api/cms.ts
 
 ## 3️⃣ TDD 구현 (Claude)
 📝 __tests__/components/gallery.test.tsx 생성

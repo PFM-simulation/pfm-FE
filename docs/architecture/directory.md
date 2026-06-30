@@ -1,32 +1,75 @@
 # 디렉토리 문서 - pfm-FE
 
+## 2026-06-29 Admin Console Consolidation
+| Path | Type | Responsibility | Owner | Notes |
+| --- | --- | --- | --- | --- |
+| `app/cmsl20043/page.tsx` | file | 통합 관리자 콘솔 진입점 | Presentation / Route | `AdminPage3`를 렌더링하며 관리자 인증/권한 확인은 `lib/api/admin.ts`의 `/api/v1/auth/me` helper 경계를 사용한다. |
+| `app/cmsl2004/page.tsx` | file | 기존 게시물 관리자 URL 호환 리다이렉트 | Presentation / Route | 독립 관리자 로그인/가드를 렌더링하지 않고 `/cmsl20043?tab=cms-posts`로 이동한다. |
+| `app/cmsl20042/page.tsx` | file | 기존 콘텐츠 관리자 URL 호환 리다이렉트 | Presentation / Route | 독립 관리자 로그인/가드를 렌더링하지 않고 `/cmsl20043?tab=cms-content`로 이동한다. |
+| `app/forgot-password/page.tsx` | file | 기존 비밀번호 찾기 URL 호환 리다이렉트 | Presentation / Route | 별도 auth page component를 렌더링하지 않고 `/pfm_chat/login`의 `LoginPage` password reset dialog로 이동한다. |
+| `app/reset-password/page.tsx` | file | 기존 비밀번호 재설정 URL 호환 리다이렉트 | Presentation / Route | 별도 auth page component를 렌더링하지 않고 `/pfm_chat/login`으로 이동한다. |
+| `components/pages/admin/AdminPage3.tsx` | file | System, Requests, Users, Simulations, CMS Posts, CMS Content 탭을 소유하는 단일 관리자 shell | Presentation / Page Boundary | CMS 게시물/콘텐츠 탭은 기존 `AdminPage`와 `AdminPage2`를 embedded mode로 렌더링한다. |
+| `components/pages/admin/AdminPage.tsx` | file | CMS 게시물 생성 탭 | Presentation / Page Boundary | `createCmsRecord`만 호출하며 통합 shell 안에서는 자체 로그아웃/라우트 이동을 소유하지 않는다. |
+| `components/pages/admin/AdminPage2.tsx` | file | CMS 페이지/멤버/졸업생/팝업 관리 탭 | Presentation / Page Boundary | `lib/api/cms.ts` helper만 호출하며 통합 shell 안에서는 탭 이동 callback만 받는다. |
+| `components/pages/auth/LoginPage.tsx` | file | 유일한 인증 화면 component | Presentation / Auth Page Boundary | 로그인, 회원가입 신청, 이메일 인증, 비밀번호 재설정 dialog를 한 화면에서 소유한다. `LegacyLoginPage`, `ForgotPasswordPage`, `ResetPasswordPage`는 유지하지 않는다. |
+
+## 2026-06-29 CMS API Migration Additions
+| Path | Type | Responsibility | Owner | Notes |
+| --- | --- | --- | --- | --- |
+| `app/api/v1/[...path]/route.ts` | file | Browser-origin `/api/v1/*` requests를 PFM backend API로 전달하는 Next route proxy | Route / External API Boundary | CMS browser fetch가 CORS/network boundary에서 실패하지 않도록 same-origin entry를 제공한다. Backend base URL은 `NEXT_PUBLIC_PFM_API_URL`, `NEXT_PUBLIC_PFM_API_BASE_URL`, legacy `NEXT_PUBLIC_PFM_LLM_URL` 순으로 사용하며 `/api/v1` suffix는 중복 제거한다. |
+| `lib/api/cms.ts` | file | CMS page/resource public/admin API helper와 wrapper DTO flattening | Client / API Adapter | CMS UI는 이 helper로 `/api/v1/cms`와 `/api/v1/admin/cms`만 사용한다. media asset id와 legacy URL field는 API 응답 `data` 안에 보존한다. |
+| `lib/api/cms.test.ts` | file | CMS API helper URL, query, `{ content }`, `{ data }` payload contract 회귀 테스트 | Test | resource wrapper flattening과 path segment encoding을 검증한다. |
+| `hooks/useCmsAdminUser.ts` | file | CMS admin 화면의 현재 admin 사용자 조회 hook | UI Auth Boundary | `lib/auth.ts`의 token과 `/auth/me` 응답 `role === "admin"`을 사용한다. |
+| `components/pages/public` | directory | CMS public page/resource rendering containers | Presentation / Page Boundary | `getCmsPageContent`, `listCmsRecords`, `collectAllCmsRecords`를 사용하고 endpoint 문자열을 만들지 않는다. |
+| `components/pages/board` | directory | CMS notice/gallery board pages and edit pages | Presentation / Page Boundary | board 조회/수정/삭제는 CMS helper를 사용하고, gallery thumbnail은 `thumbnail_asset_id`를 `/api/v1/cms/assets/{assetId}/content` URL로 변환해 표시한다. |
+| `components/pages/cms` | directory | CMS page/resource edit forms | Presentation / Page Boundary | form state를 CMS helper에 넘기며 admin resource 저장 payload shape은 helper가 담당한다. |
+
+## 2026-06-28 Components Structure Cleanup
+| Path | Type | Responsibility | Owner | Notes |
+| --- | --- | --- | --- | --- |
+| `components/ui` | directory | shadcn primitives and low-level shared UI | Presentation / UI Primitive | Keep primitive components free of domain workflow logic. |
+| `components/layout` | directory | global header, footer, navigation, scroll, and language toggle components | Presentation / Layout | Used by App Router layout and public navigation entry points. |
+| `components/providers` | directory | client-side app providers | Presentation / Provider Boundary | `LanguageProvider` stays separate from layout and page components. |
+| `components/public-site` | directory | reusable public-site presentation components | Presentation / Public UI | Cards, carousels, research page templates, public animations, and media key helpers live here. |
+| `components/cms` | directory | CMS/public rendering helpers and popup components | Presentation / CMS UI | CMS image and popup rendering stay outside page orchestration. |
+| `components/pages/admin` | directory | admin page containers and admin-only helper modules | Presentation / Page Boundary | App Router admin routes import from this folder. |
+| `components/pages/auth` | directory | login page component and login tests | Presentation / Page Boundary | Auth API calls remain behind `lib/auth.ts`; standalone legacy/admin/forgot/reset page components are not kept. |
+| `components/pages/board` | directory | notice, gallery, news, and board edit pages | Presentation / Page Boundary | Board pages keep route-facing orchestration separate from CMS edit forms. |
+| `components/pages/cms` | directory | CMS edit page forms | Presentation / Page Boundary | CMS form components are grouped separately from public route pages. |
+| `components/pages/public` | directory | public route page containers and introduction subcomponents | Presentation / Page Boundary | Public App Router pages import from this folder. |
+| `components/pages/simulation` | directory | simulation route page containers and Simulation2 page helpers | Presentation / Page Boundary | `simulation2` workflow helpers stay under `components/pages/simulation/simulation2`. |
+| `components/simulation/workbench` | directory | PFM workbench shell, tab layout, context panels, and bug report button | Presentation / UI | Owns layout state only, not API contracts or VTK parsing. |
+| `components/simulation/viewer` | directory | VTK viewer, visualization control, viewer cache, and VTK pure helpers | Presentation / UI Utility | Direct VTK parsing, cache, and viewer-only helpers live here. |
+| `components/simulation/results` | directory | result explorer, job result list, workspace tabs, and result data hook | Presentation / UI | Result display uses `lib/api/results.ts` helpers rather than constructing endpoints. |
+| `components/simulation/sessions` | directory | chat/session/simulation list UI and related hooks/store | Presentation / UI State | Session and simulation list state stays separate from workbench layout and VTK viewer logic. |
+
 ## 2026-06-22 Login Email Verification Additions
 | Path | Type | Responsibility | Owner | Notes |
 | --- | --- | --- | --- | --- |
-| `components/pages/LoginPage.tsx` | file | PFM login form, account request dialog, unverified account email verification modal, password reset dialog | Presentation / UI | Login response `emailVerified=false`이면 email/code modal을 열고 인증 완료 전 `/simulation2` 이동을 막는다. 회원가입 요청 박스 하단에서 `내 비밀번호 찾기` dialog를 제공한다. Endpoint 문자열과 auth header는 직접 만들지 않는다. |
-| `components/pages/simulation2/pfmAuthGate.tsx` | file | PFM protected route and login redirect guard | Presentation / Auth Boundary | `GET /auth/me` 응답의 `emailVerified=true`만 인증 완료 상태로 취급한다. |
+| `components/pages/auth/LoginPage.tsx` | file | PFM login form, account request dialog, unverified account email verification modal, password reset dialog | Presentation / UI | Login response `emailVerified=false`이면 email/code modal을 열고 인증 완료 전 `/simulation2` 이동을 막는다. 회원가입 요청 박스 하단에서 `내 비밀번호 찾기` dialog를 제공한다. Endpoint 문자열과 auth header는 직접 만들지 않는다. |
+| `components/pages/simulation/simulation2/pfmAuthGate.tsx` | file | PFM protected route and login redirect guard | Presentation / Auth Boundary | `GET /auth/me` 응답의 `emailVerified=true`만 인증 완료 상태로 취급한다. |
 | `lib/auth.ts` | file | PFM auth/account request/email verification/password reset API helper | Client / API Adapter | `/auth/email-verifications`, `/auth/email-verifications/confirm`, `/auth/password-reset-codes`, `/auth/password-resets` helper를 제공하고 token storage/public request 경계를 유지한다. |
 | `lib/apiClient.ts` | file | PFM API base URL, authenticated request, public request, token refresh, error normalization | Client / API Adapter | `publicApiRequest`는 password reset처럼 auth header가 없는 public endpoint 호출에 사용한다. |
 
 ## 2026-06-22 VTK Custom Field Additions
 | Path | Type | Responsibility | Owner | Notes |
 | --- | --- | --- | --- | --- |
-| `components/simulation/vtkCustomField.ts` | file | 사용자 지정 VTK field 수식 파싱, 검증, 합성 scalar view model 생성 | UI View Model Utility | 선택 가능한 field만 참조하도록 검증하고, `Mn+2Si` 같은 암시적 곱셈 수식을 브라우저 계산용 AST로 변환한다. Backend endpoint 문자열을 만들지 않는다. |
-| `components/simulation/vtkCustomField.test.ts` | file | 사용자 지정 field parser와 합성 scalar 회귀 테스트 | Test | 없는 field 참조 거부, custom selection encoding, 합성 scalar range를 검증한다. |
-| `components/simulation/CustomFieldSelector.tsx` | file | 기본 field 선택과 사용자 지정 field 수식 입력 UI | Presentation / UI | 수식이 유효할 때만 encoded custom field selection을 상위 intent로 전달한다. |
-| `components/simulation/useVtkSupplementalFieldCache.ts` | file | 사용자 지정 field 수식에 필요한 추가 field timestep content cache | UI State Hook | `lib/api/results.ts`의 direct VTK content helper만 호출하며, 현재 cache window 안에서 source field content를 보조 로드한다. |
+| `components/simulation/viewer/vtkCustomField.ts` | file | 사용자 지정 VTK field 수식 파싱, 검증, 합성 scalar view model 생성 | UI View Model Utility | 선택 가능한 field만 참조하도록 검증하고, `Mn+2Si` 같은 암시적 곱셈 수식을 브라우저 계산용 AST로 변환한다. Backend endpoint 문자열을 만들지 않는다. |
+| `components/simulation/viewer/vtkCustomField.test.ts` | file | 사용자 지정 field parser와 합성 scalar 회귀 테스트 | Test | 없는 field 참조 거부, custom selection encoding, 합성 scalar range를 검증한다. |
+| `components/simulation/viewer/CustomFieldSelector.tsx` | file | 기본 field 선택과 사용자 지정 field 수식 입력 UI | Presentation / UI | 수식이 유효할 때만 encoded custom field selection을 상위 intent로 전달한다. |
+| `components/simulation/viewer/useVtkSupplementalFieldCache.ts` | file | 사용자 지정 field 수식에 필요한 추가 field timestep content cache | UI State Hook | `lib/api/results.ts`의 direct VTK content helper만 호출하며, 현재 cache window 안에서 source field content를 보조 로드한다. |
 
 ## 2026-06-20 PFM Draft Store Additions
 | Path | Type | Responsibility | Owner | Notes |
 | --- | --- | --- | --- | --- |
-| `components/simulation/usePfmDraftStore.ts` | file | Zustand persisted session store for recoverable `/simulation2` UX drafts | UI State Hook | Stores unsent chat input, editable parameter drafts, raw extra parameter input text, and one recent text-based simulation file bundle in `sessionStorage`. It does not own backend workflow state, query cache data, VTK timestep content, binary files, auth tokens, or secrets. |
+| `components/simulation/sessions/usePfmDraftStore.ts` | file | Zustand persisted session store for recoverable `/simulation2` UX drafts | UI State Hook | Stores unsent chat input, editable parameter drafts, raw extra parameter input text, and one recent text-based simulation file bundle in `sessionStorage`. It does not own backend workflow state, query cache data, VTK timestep content, binary files, auth tokens, or secrets. |
 
 ## 2026-06-19 Visualization Split View Additions
 | Path | Type | Responsibility | Owner | Notes |
 | --- | --- | --- | --- | --- |
-| `components/simulation/visualizationSplitLayout.ts` | file | Split view options, pane labels, pane index clamping, and split percentage clamping | UI View Model Utility | Pure helper used by Simulation2 page/workbench components. It does not import React, VTK.js, or API helpers. |
-| `components/simulation/visualizationSplitLayout.test.ts` | file | Split view helper tests | Test | Covers pane counts, visual labels, selected pane clamping, and split handle percentage clamping. |
-| `components/pages/simulation2/ResultWorkspace.tsx` | file | Result explorer and direct VTK viewer workspace layout | Presentation / UI | Now also owns the split pane grid and drag handles while keeping VTK scene/cache logic inside `VtkResultViewer`. |
+| `components/simulation/viewer/visualizationSplitLayout.ts` | file | Split view options, pane labels, pane index clamping, and split percentage clamping | UI View Model Utility | Pure helper used by Simulation2 page/workbench components. It does not import React, VTK.js, or API helpers. |
+| `components/simulation/viewer/visualizationSplitLayout.test.ts` | file | Split view helper tests | Test | Covers pane counts, visual labels, selected pane clamping, and split handle percentage clamping. |
+| `components/pages/simulation/simulation2/ResultWorkspace.tsx` | file | Result explorer and direct VTK viewer workspace layout | Presentation / UI | Now also owns the split pane grid and drag handles while keeping VTK scene/cache logic inside `VtkResultViewer`. |
 
 이 파일은 현재 프로젝트 구조를 설명하는 기준 문서다.
 
@@ -41,8 +84,9 @@
 | Path | Type | Responsibility | Owner | Notes |
 | --- | --- | --- | --- | --- |
 | `app` | directory | Next.js App Router 라우트, 레이아웃, 페이지 진입점 | Presentation / Route | `/simulation2` 진입 게이트와 `/pfm_chat/login` 로그인 페이지를 포함한다. |
-| `components` | directory | 재사용 UI 컴포넌트와 페이지 단위 client component | Presentation / UI | `components/pages/Simulation2Page.tsx`는 PFM simulation 화면 조립과 브라우저 상호작용을 담당한다. |
-| `components/pages/PFMSimulationPage.tsx` | file | legacy PFM workbench 화면 | Presentation / UI | 현재 App Router 진입점에서는 사용하지 않지만, 남아 있는 PFM backend 호출은 `lib/api/*` helper 경계를 통해 수행한다. |
+| `pages/_document.tsx` | file | Next production build가 요구하는 Pages Router 기본 document 호환 파일 | Build Compatibility / Presentation Shell | 런타임 라우트는 `app`이 소유하며, 이 파일은 `Html`, `Head`, `Main`, `NextScript`만 렌더링한다. |
+| `components` | directory | 재사용 UI 컴포넌트와 페이지 단위 client component | Presentation / UI | `components/pages/simulation/Simulation2Page.tsx`는 PFM simulation 화면 조립과 브라우저 상호작용을 담당한다. |
+| `components/pages/simulation/PFMSimulationPage.tsx` | file | legacy PFM workbench 화면 | Presentation / UI | 현재 App Router 진입점에서는 사용하지 않지만, 남아 있는 PFM backend 호출은 `lib/api/*` helper 경계를 통해 수행한다. |
 | `components/simulation/workbench` | directory | `/simulation2` 워크벤치 레이아웃, 세션 트리, 중앙 탭, 우측 context panel | Presentation / UI | API endpoint 문자열을 직접 조립하지 않고 `Simulation2Page`에서 전달한 상태와 intent callback을 표시한다. |
 | `components/simulation/workbench/PfmWorkbenchLayout.tsx` | file | toolbar, 좌측 sidebar, 중앙 workspace, 우측 context panel shell | Presentation / UI | panel collapse, 좌/우 panel 폭, 전체 workbench 높이 조절 상태만 소유한다. |
 | `components/simulation/workbench/SimulationTreeSidebar.tsx` | file | chat session -> linked simulation -> selected simulation jobs 트리 | Presentation / UI | `useChatSessions`, `useSimulationList`, `useSimulationJobResults`를 사용하되 전체 simulation별 job 반복 조회는 하지 않는다. |
@@ -61,19 +105,19 @@
 | `lib/api/jobs.ts` | file | simulation job submit, 목록, 상세, 취소, 이벤트, monitor WebSocket URL helper와 job status utility | Client / API Adapter | job id와 simulation id는 helper 내부에서 path segment encoding 한다. 사용자 job list/detail 자동 조회는 `sync=false`, 현재 실행 중 job event polling은 `sync=true`를 명시한다. |
 | `lib/api/results.ts` | file | simulation result 목록/상세/field/file/download/direct VTK timestep helper | Client / API Adapter | result 목록/상세/field 요약에는 명세 외 query를 붙이지 않고, binary download는 `lib/api/http.ts`의 download helper를 사용한다. VTK content는 API 서버 proxy endpoint만 호출한다. |
 | `lib/api/visualizations.ts` | file | visualization 생성/조회/수정/삭제, screenshot download, WebSocket URL helper | Client / API Adapter | 관리자/legacy backend visualization session helper로 유지한다. `/simulation2` 기본 viewer는 호출하지 않는다. |
-| `components/simulation/ResultExplorerPanel.tsx` | file | 선택 result의 상세, 기본 파일, 로그/BASIC excerpt, 시각화 field 후보 선택 UI | Presentation / UI | Field catalog 조회와 field file/download UI를 제공하지 않는다. API URL을 직접 조립하지 않고 `lib/api/results.ts` helper만 사용한다. visualization 생성은 callback으로만 요청한다. |
-| `components/simulation/ResultExplorerPanel.test.tsx` | file | result explorer의 상세 표시, field catalog/file API 미호출, 기본 파일 다운로드 오류 격리 회귀 테스트 | Test | Result Explorer가 field catalog 또는 field file 조회 API를 호출하지 않고, 기본 파일 download 실패가 panel 전체 실패로 번지지 않음을 검증한다. |
-| `components/simulation/VisualizationControlBar.tsx` | file | backend visualization API 기반 field/colormap/timestep/camera/screenshot control UI | Presentation / UI | legacy callback-only control로 남아 있지만 `/simulation2` direct VTK viewer 경로에서는 사용하지 않는다. Lab Server URL을 만들거나 열지 않는다. |
-| `components/simulation/VisualizationControlBar.test.tsx` | file | visualization control UI intent, validation, disabled/error 상태 회귀 테스트 | Test | control bar가 API를 직접 호출하지 않고 callback만 호출하는 presentation 경계를 고정한다. Lab Server iframe/control 회귀 테스트는 제거되었다. |
-| `components/simulation/VtkResultViewer.tsx` | file | API 서버 VTK XML content를 VTK.js 장면으로 렌더링하고 후처리 분석 UI를 표시 | Presentation / UI | field selector, render mode(points/surface/wireframe), viewer background color, debounced timeline, 현재 timestep 물리 시간 표시, ±1/±5 step control, color map/범례, 사용자 팔레트 stop 의미 이름/위치/적용 scalar 값 표시, scalar range mode, x,z Top View/Fit/Lock 2D, coordinate-based point probe/line profile 표시, profile line overlay color/style, histogram, ROI stats, cached phase fraction/mass check, 분석 그래프 축 의미 표시, 도구별 도움말 dialog, CSV/PNG export를 담당한다. Lab Server URL을 직접 호출하지 않는다. |
-| `components/simulation/useVtkTimestepCache.ts` | file | direct VTK timestep metadata polling과 sliding-window content cache | UI State Hook | viewer open 상태에서 metadata를 주기 polling하고 current timestep 기준 ±5 content만 유지한다. 분석 기능은 추가 API 호출 없이 이 훅의 ready cached content 목록만 사용한다. |
-| `components/simulation/vtkAnalysis.ts` | file | VTK point cloud 기반 후처리 계산과 CSV 직렬화 | UI View Model Utility | scalar range 병합, nearest point probe, histogram, ROI 통계, line profile, cached phase fraction, cached mass check, scalar point CSV 생성을 순수 함수로 처리한다. backend나 VTK.js 런타임을 import하지 않는다. |
-| `components/simulation/vtkAnalysis.test.ts` | file | VTK 후처리 계산 helper 회귀 테스트 | Test | 통계, nearest point, histogram/ROI, line profile, cached time-series 계산을 검증한다. |
-| `components/simulation/vtkRectilinearPointCloud.ts` | file | API 서버 timestep content와 PVTR/VTR XML 문자열을 VTK.js PolyData points/surface cells와 분석용 view model로 변환 | UI View Model Utility | content 응답의 `physical_time`을 우선 물리 시간으로 사용하고, 없으면 DOMParser로 API 서버 응답 XML을 해석해 point 좌표, grid index, surface quad cell, bounds, scalar 배열 목록, FieldData/TimeValue 기반 물리 시간 메타데이터를 UI 컴포넌트 밖에서 만든다. |
-| `components/simulation/vtkRectilinearPointCloud.test.ts` | file | VTR parser의 분석용 view model 회귀 테스트 | Test | scalar 배열 목록, bounds, grid index 보존을 검증한다. |
-| `components/simulation/vtkColorMaps.ts` | file | direct VTK color map template, 사용자 팔레트 stop 검증, scalar legend 계산 | UI View Model Utility | VTK.js lookup table 입력과 화면 legend row를 순수 함수로 만들며 사용자 stop label을 legend 의미로 보존한다. API 서버 호출이나 Lab Server 호출을 수행하지 않는다. |
-| `components/simulation/vtkCameraAxes.ts` | file | VTK camera 기준 X/Y/Z 축 overlay vector 계산 | UI View Model Utility | camera position/focal point/view-up만 입력받아 좌측 상단 SVG overlay가 사용할 화면 방향과 depth 값을 만든다. VTK.js runtime과 backend API를 import하지 않는다. |
-| `components/simulation/vtkTimestepInput.ts` | file | direct VTK viewer의 timestep 직접 입력 검증 helper | UI View Model Utility | 0부터 마지막 timestep 사이의 정수 입력만 허용하고, 실제 이동은 `VtkResultViewer`가 기존 timestep commit/cache 경계로 위임한다. |
+| `components/simulation/results/ResultExplorerPanel.tsx` | file | 선택 result의 상세, 기본 파일, 로그/BASIC excerpt, 시각화 field 후보 선택 UI | Presentation / UI | Field catalog 조회와 field file/download UI를 제공하지 않는다. API URL을 직접 조립하지 않고 `lib/api/results.ts` helper만 사용한다. visualization 생성은 callback으로만 요청한다. |
+| `components/simulation/results/ResultExplorerPanel.test.tsx` | file | result explorer의 상세 표시, field catalog/file API 미호출, 기본 파일 다운로드 오류 격리 회귀 테스트 | Test | Result Explorer가 field catalog 또는 field file 조회 API를 호출하지 않고, 기본 파일 download 실패가 panel 전체 실패로 번지지 않음을 검증한다. |
+| `components/simulation/viewer/VisualizationControlBar.tsx` | file | backend visualization API 기반 field/colormap/timestep/camera/screenshot control UI | Presentation / UI | legacy callback-only control로 남아 있지만 `/simulation2` direct VTK viewer 경로에서는 사용하지 않는다. Lab Server URL을 만들거나 열지 않는다. |
+| `components/simulation/viewer/VisualizationControlBar.test.tsx` | file | visualization control UI intent, validation, disabled/error 상태 회귀 테스트 | Test | control bar가 API를 직접 호출하지 않고 callback만 호출하는 presentation 경계를 고정한다. Lab Server iframe/control 회귀 테스트는 제거되었다. |
+| `components/simulation/viewer/VtkResultViewer.tsx` | file | API 서버 VTK XML content를 VTK.js 장면으로 렌더링하고 후처리 분석 UI를 표시 | Presentation / UI | field selector, render mode(points/surface/wireframe), viewer background color, debounced timeline, 현재 timestep 물리 시간 표시, ±1/±5 step control, color map/범례, 사용자 팔레트 stop 의미 이름/위치/적용 scalar 값 표시, scalar range mode, x,z Top View/Fit/Lock 2D, coordinate-based point probe/line profile 표시, profile line overlay color/style, histogram, ROI stats, cached phase fraction/mass check, 분석 그래프 축 의미 표시, 도구별 도움말 dialog, CSV/PNG export를 담당한다. Lab Server URL을 직접 호출하지 않는다. |
+| `components/simulation/viewer/useVtkTimestepCache.ts` | file | direct VTK timestep metadata polling과 sliding-window content cache | UI State Hook | viewer open 상태에서 metadata를 주기 polling하고 current timestep 기준 ±5 content만 유지한다. 분석 기능은 추가 API 호출 없이 이 훅의 ready cached content 목록만 사용한다. |
+| `components/simulation/viewer/vtkAnalysis.ts` | file | VTK point cloud 기반 후처리 계산과 CSV 직렬화 | UI View Model Utility | scalar range 병합, nearest point probe, histogram, ROI 통계, line profile, cached phase fraction, cached mass check, scalar point CSV 생성을 순수 함수로 처리한다. backend나 VTK.js 런타임을 import하지 않는다. |
+| `components/simulation/viewer/vtkAnalysis.test.ts` | file | VTK 후처리 계산 helper 회귀 테스트 | Test | 통계, nearest point, histogram/ROI, line profile, cached time-series 계산을 검증한다. |
+| `components/simulation/viewer/vtkRectilinearPointCloud.ts` | file | API 서버 timestep content와 PVTR/VTR XML 문자열을 VTK.js PolyData points/surface cells와 분석용 view model로 변환 | UI View Model Utility | content 응답의 `physical_time`을 우선 물리 시간으로 사용하고, 없으면 DOMParser로 API 서버 응답 XML을 해석해 point 좌표, grid index, surface quad cell, bounds, scalar 배열 목록, FieldData/TimeValue 기반 물리 시간 메타데이터를 UI 컴포넌트 밖에서 만든다. |
+| `components/simulation/viewer/vtkRectilinearPointCloud.test.ts` | file | VTR parser의 분석용 view model 회귀 테스트 | Test | scalar 배열 목록, bounds, grid index 보존을 검증한다. |
+| `components/simulation/viewer/vtkColorMaps.ts` | file | direct VTK color map template, 사용자 팔레트 stop 검증, scalar legend 계산 | UI View Model Utility | VTK.js lookup table 입력과 화면 legend row를 순수 함수로 만들며 사용자 stop label을 legend 의미로 보존한다. API 서버 호출이나 Lab Server 호출을 수행하지 않는다. |
+| `components/simulation/viewer/vtkCameraAxes.ts` | file | VTK camera 기준 X/Y/Z 축 overlay vector 계산 | UI View Model Utility | camera position/focal point/view-up만 입력받아 좌측 상단 SVG overlay가 사용할 화면 방향과 depth 값을 만든다. VTK.js runtime과 backend API를 import하지 않는다. |
+| `components/simulation/viewer/vtkTimestepInput.ts` | file | direct VTK viewer의 timestep 직접 입력 검증 helper | UI View Model Utility | 0부터 마지막 timestep 사이의 정수 입력만 허용하고, 실제 이동은 `VtkResultViewer`가 기존 timestep commit/cache 경계로 위임한다. |
 | `scripts/check-pfm-api-boundaries.mjs` | file | PFM page의 직접 API 호출과 resource endpoint 문자열 조립 회귀 점검 | Static Boundary Test | `npm run test:boundaries`로 실행하며 `Simulation2Page`와 legacy `PFMSimulationPage`의 API helper 계층 우회를 막는다. |
 | `scripts/check-circular-imports.mjs` | file | source file import graph를 구성해 circular import 회귀 점검 | Static Architecture Test | `npm run test:circular`로 실행하며 로컬 TypeScript AST parser를 사용해 `app`, `components`, `hooks`, `lib`, `api`, `scripts`의 내부 dependency cycle을 검사한다. |
 | `scripts/check-local-route-smoke.mjs` | file | local Next.js route status/body smoke 검증 | Browser Smoke Test | `npm run test:route-smoke`로 실행하며 `.next` build를 전제로 `next start`를 임시 기동하거나 `ROUTE_SMOKE_BASE_URL`의 기존 서버를 대상으로 핵심 route와 Admin NaN-safe URL을 점검한다. |
@@ -89,8 +133,8 @@
 
 | Path | Type | Responsibility | Owner | Notes |
 | --- | --- | --- | --- | --- |
-| `components/pages/RealScalePfmResearchPage.tsx` | file | `/research/pfm` Real Scale PFM research page content wrapper | Presentation / UI | Route path and navigation label stay as Real Scale PFM while the rendered component name reflects the page purpose. |
-| `components/pages/simulation2` | directory | Simulation2 workflow view-model types and pure mapper helpers | Presentation / UI Utility | `Simulation2Page` uses this boundary for workflow state types and job/simulation status mapping before deeper hook extraction. |
+| `components/pages/public/RealScalePfmResearchPage.tsx` | file | `/research/pfm` Real Scale PFM research page content wrapper | Presentation / UI | Route path and navigation label stay as Real Scale PFM while the rendered component name reflects the page purpose. |
+| `components/pages/simulation/simulation2` | directory | Simulation2 workflow view-model types and pure mapper helpers | Presentation / UI Utility | `Simulation2Page` uses this boundary for workflow state types and job/simulation status mapping before deeper hook extraction. |
 | `lib/api/legacySimulation.ts` | file | Legacy simulation run request and status WebSocket URL adapter | Client / API Adapter | `SimulationPage` no longer constructs legacy backend fetch URLs or status WebSocket URLs inline. |
 | `lib/api/legacyAiChat.ts` | file | Legacy `/api/chat` client wrapper for `AIChatAssistant` | Client / API Adapter | The component calls a typed adapter instead of raw fetch while the serverless Gemini handler remains unchanged. |
 
@@ -99,8 +143,8 @@
 | Path | Type | Responsibility | Owner | Notes |
 | --- | --- | --- | --- | --- |
 | `lib/env.ts` | file | Required public env validation helper | Client-safe config utility | Use only for public `NEXT_PUBLIC_*` values; server secrets stay out of client code. |
-| `lib/cmsUtils.ts` | file | CMS/public-page unknown error, record, localized field, and storage path helpers | UI integration utility | Keeps CMS payload narrowing and Supabase storage path extraction out of ad hoc component code. |
-| `components/CmsImage.tsx` | file | CMS/public image rendering wrapper around `next/image` | Presentation / UI utility | Uses `unoptimized` and does not change `next.config` remote image domain policy. |
+| `lib/cmsUtils.ts` | file | CMS/public-page unknown error, record, localized field, array, and media asset helpers | UI integration utility | CMS payload narrowing, localized fields, legacy URL 보정, `cms_assets` id -> public content URL 변환을 UI 컴포넌트 밖에서 처리한다. |
+| `components/cms/CmsImage.tsx` | file | CMS/public image rendering wrapper around `next/image` | Presentation / UI utility | Uses `unoptimized` and does not change `next.config` remote image domain policy. |
 | `lib/legacySimulationParams.ts` | file | Legacy simulation parameter and request body boundary | UI adapter utility | Preserves existing legacy backend wire shape while avoiding `any` in `SimulationPage`. |
 | `docs/architecture/refactoring-gate-decisions-2026-06-13.md` | file | Project-level record of user approvals and skipped gates | Documentation | Records notice-only Track C approval, Contact/env approval, legacy keep, lint cleanup, and skipped image/error policy changes. |
 | `docs/architecture/refactoring-helper-boundaries.md` | file | Project-level helper boundary notes | Documentation | Documents how the new helpers should and should not be used. |

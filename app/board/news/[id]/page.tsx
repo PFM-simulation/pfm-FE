@@ -1,5 +1,4 @@
-import { NoticeDetailPage } from '@/components/pages/NoticeDetailPage';
-import { createClient } from '@/utils/supabase/server';
+import { NoticeDetailPage } from '@/components/pages/board/NoticeDetailPage';
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -7,8 +6,6 @@ interface PageProps {
 
 export default async function NoticeDetail({ params }: PageProps) {
   const { id } = await params;
-  const supabase = await createClient();
-  const { data: { session } } = await supabase.auth.getSession();
 
-  return <NoticeDetailPage id={id} session={session} />;
+  return <NoticeDetailPage id={id} />;
 }
