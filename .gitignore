@@ -95,6 +95,9 @@ Thumbs.db
 # --- Uploaded Files ---
 uploaded_files/
 
+# --- Repository Codex rules ---
+!.codex/
+!.codex/**
 
 # Windows artifacts
 nul
