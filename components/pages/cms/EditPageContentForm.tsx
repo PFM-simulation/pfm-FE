@@ -164,6 +164,7 @@ export function EditPageContentForm({ pageKey, onBack }: EditPageContentFormProp
   // 4. 섹션 내부 이미지 추가
   const addImageToSection = (sectionIndex: number) => {
     const updatedSections = [...(content?.research_sections || [])];
+    if (!updatedSections[sectionIndex]) return;
     const currentImages = updatedSections[sectionIndex].images || [];
     updatedSections[sectionIndex].images = [...currentImages, { url: '', type: 'image', alt: '' }];
     setContent(prev => ({ ...prev, research_sections: updatedSections }));
@@ -172,7 +173,8 @@ export function EditPageContentForm({ pageKey, onBack }: EditPageContentFormProp
   // 5. 섹션 내부 이미지 수정
   const handleSectionImageChange = (sectionIndex: number, imageIndex: number, field: string, value: string) => {
     const updatedSections = [...(content?.research_sections || [])];
-    const updatedImages = [...updatedSections[sectionIndex].images];
+    if (!updatedSections[sectionIndex]) return;
+    const updatedImages = [...(updatedSections[sectionIndex].images || [])];
     updatedImages[imageIndex] = { ...updatedImages[imageIndex], [field]: value };
     updatedSections[sectionIndex].images = updatedImages;
     setContent(prev => ({ ...prev, research_sections: updatedSections }));
@@ -181,6 +183,7 @@ export function EditPageContentForm({ pageKey, onBack }: EditPageContentFormProp
   // 6. 섹션 내부 이미지 삭제
   const removeImageFromSection = (sectionIndex: number, imageIndex: number) => {
     const updatedSections = [...(content?.research_sections || [])];
+    if (!updatedSections[sectionIndex]) return;
     updatedSections[sectionIndex].images = updatedSections[sectionIndex].images?.filter((_, i) => i !== imageIndex) || [];
     setContent(prev => ({ ...prev, research_sections: updatedSections }));
   };
@@ -426,7 +429,7 @@ export function EditPageContentForm({ pageKey, onBack }: EditPageContentFormProp
                       {content?.related_publication_ids?.map((id: number) => (
                         <div key={id} className="flex justify-between items-center bg-muted px-3 py-2 rounded text-sm">
                            <span>ID: {id}</span>
-                           <Button type="button" variant="ghost" size="sm" onClick={() => setContent(prev => ({ ...prev, related_publication_ids: prev.related_publication_ids.filter((pid: number) => pid !== id) }))}>
+                           <Button type="button" variant="ghost" size="sm" onClick={() => setContent(prev => ({ ...(prev ?? {}), related_publication_ids: (prev?.related_publication_ids || []).filter((pid: number) => pid !== id) }))}>
                              <Trash2 className="w-4 h-4" />
                            </Button>
                         </div>

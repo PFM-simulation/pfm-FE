@@ -18,16 +18,16 @@ CMS public/admin 화면은 API 서버의 MySQL 기반 CMS contract만 사용한�
 - Public resource 목록/단건: `listCmsRecords`, `collectAllCmsRecords`, `getCmsRecordData`가 `GET /api/v1/cms/{resourceName}` family를 호출하고 `{ resource, id, data, createdAt }` wrapper를 기존 CMS UI record shape으로 평탄화한다.
 - `collectAllCmsRecords`는 첫 page 응답의 `size`가 `0` 또는 유효하지 않은 값이면 요청 size `100`을 fallback으로 사용하고, 서버가 더 작은 유효 page size를 반환하면 후속 page 요청도 그 page size로 맞춘다.
 - Admin page 수정: `updateCmsPageContent(pageKey, content)`가 `{ content }` body로 `PATCH /api/v1/admin/cms/pages/{pageKey}`를 호출한다.
-- Admin asset 가져오기: `importCmsAsset`와 `importCmsAssetsBatch`가 참조 스토리지 `sourceRelativePath`를 `/api/v1/admin/cms/assets` family로 전달하고 반환된 `assetId`를 관리자 폼의 `*_asset_id` 또는 `*_asset_ids` 필드에 저장한다.
+- Admin file input: `components/pages/admin/AdminPage.tsx`와 CMS content edit form은 파일 input을 받고 `lib/cmsFilePayload.ts`로 `data:` URL payload를 만든 뒤 `createCmsRecord`/`updateCmsRecord`의 `{ data }` body에 `attachments`, `thumbnail_url`, `image_url` legacy field로 저장한다.
 - Admin resource 생성/수정/삭제: `createCmsRecord`, `updateCmsRecord`, `deleteCmsRecord`가 `{ data }` body와 encoded path segment를 책임진다.
 - CMS admin 진입과 관리자 버튼 표시는 `useCmsAdminUser`의 `GET /api/v1/auth/me` 결과 `role === "admin"`으로 판단한다.
-- 별도 Supabase SDK는 사용하지 않는다. backend가 MySQL `cms_assets`로 이전한 파일은 `thumbnail_asset_id`, `image_asset_id`, `attachment_asset_ids` 같은 asset id 필드로 내려오며, public binary는 `GET /api/v1/cms/assets/{assetId}/content`로 읽는다.
+- 별도 Supabase SDK는 사용하지 않는다. 기존 데이터가 `thumbnail_asset_id`, `image_asset_id`, `attachment_asset_ids` 같은 asset id 필드로 내려오면 public binary는 `GET /api/v1/cms/assets/{assetId}/content`로 읽고, 새 admin 파일 입력은 legacy URL field fallback으로 저장한다.
 - CMS adapter는 `data`와 `content` 내부 값을 제거하지 않는다. 렌더링 경계의 `resolveCmsAssetContentUrl`/`getCmsMediaUrl`은 asset id를 `/api/v1/cms/assets/{assetId}/content` URL로 변환하고, legacy URL 문자열이 남아 있으면 `resolveCmsAssetUrl`/`resolveCmsHtmlAssetUrls`가 backend-relative asset path를 `NEXT_PUBLIC_PFM_API_URL` 또는 `NEXT_PUBLIC_PFM_API_BASE_URL` origin으로 보정한다.
 - Gallery list와 home latest news gallery thumbnail은 `thumbnail_asset_id`를 우선 사용하고, 값이 없을 때만 `thumbnail_url` legacy field를 fallback으로 사용한다.
 - People members public UI는 `image_asset_id`를 우선 사용하고, 값이 없을 때만 `image_url` legacy field를 fallback으로 사용한다. Professor page content는 `profile_image_asset_id`를 우선 사용하고, 값이 없을 때 `profile_image_url`을 fallback으로 사용한다.
-- Gallery create/edit UI는 대표 이미지 입력으로 URL이 아니라 CMS asset ID를 받으며, 저장 payload는 `thumbnail_asset_id`를 보낸다. Editor 본문 이미지 삽입도 asset ID를 `/api/v1/cms/assets/{assetId}/content` URL로 변환해 사용한다.
-- Publication, project, member, popup create/edit UI는 이미지 URL을 새로 저장하지 않고 각각 `image_asset_id` 또는 `thumbnail_asset_id`를 저장한다. Notice 첨부는 URL 배열이 아니라 `attachment_asset_ids`를 저장한다. Legacy URL field는 기존 데이터 표시 fallback으로만 사용한다.
-- Home page editor는 capability/topic/highlight 이미지에 asset ID 보조 필드를 제공하고, public home rendering은 asset ID를 URL보다 우선한다.
+- Gallery create/edit UI는 대표 이미지를 파일 input 또는 URL fallback으로 받고 저장 payload는 `thumbnail_url`을 사용한다. Editor 본문 이미지 삽입은 브라우저 파일 input에서 만든 `data:` URL을 사용한다.
+- Publication, project, member, popup create/edit UI는 새 이미지 파일을 `image_url` 또는 `thumbnail_url`로 저장한다. Notice 첨부는 파일 input에서 만든 `attachments` 배열을 저장한다. 기존 asset id field는 이미 저장된 데이터 표시 fallback으로만 유지한다.
+- Home page editor는 capability/topic/highlight 이미지에 asset ID 보조 필드를 노출하지 않고 URL 입력만 유지한다.
 - API 서버 origin 환경 변수는 기존 `NEXT_PUBLIC_PFM_API_URL`과 migration guide의 `NEXT_PUBLIC_PFM_API_BASE_URL`을 모두 지원한다. 값 끝에 실수로 `/api/v1`이 포함되어도 `lib/apiClient.ts`가 origin base로 정규화한 뒤 helper별 endpoint path를 붙인다. 둘 중 하나가 없으면 asset content URL이 frontend origin(`/api/v1/...`)으로 떨어져 이미지가 404가 될 수 있다.
 
 관련 helper:
@@ -36,7 +36,7 @@ CMS public/admin 화면은 API 서버의 MySQL 기반 CMS contract만 사용한�
 | --- | --- | --- | --- |
 | `lib/api/cms.ts` | `/api/v1/cms/pages`, `/api/v1/cms/{resourceName}`, `/api/v1/admin/cms/pages`, `/api/v1/admin/cms/assets`, `/api/v1/admin/cms/{resourceName}` | list query는 확인된 `page`, `size`, `active`만 사용한다. Admin page body는 `{ content }`, admin asset body는 `{ sourceRelativePath, contentType? }` 또는 `{ items }`, admin resource body는 `{ data }`만 전송한다. | `lib/api/cms.test.ts` |
 | `lib/cmsUtils.ts` | `/api/v1/cms/assets/{assetId}/content` | 렌더링 경계에서 CMS asset id를 public binary content URL로 변환한다. Legacy URL 문자열은 fallback으로만 사용한다. | `lib/cmsUtils.test.ts` |
-| `components/pages/cms/CmsAssetIdField.tsx` | `/api/v1/admin/cms/assets`, `/api/v1/cms/assets/{assetId}/content` | 관리자 폼에서 단일 asset id 입력, 참조 파일 가져오기, public content preview만 담당한다. Resource별 payload 저장은 각 form이 `lib/api/cms.ts` mutation helper로 수행한다. | TypeScript check |
+| `lib/cmsFilePayload.ts` | none | 브라우저 `File`을 검증하고 `data:` URL/첨부 metadata payload로 변환한다. 외부 업로드 endpoint를 직접 호출하지 않는다. | TypeScript check |
 | `hooks/useCmsAdminUser.ts` | `/api/v1/auth/me` | 저장된 access token이 있을 때만 현재 사용자를 조회하고 `role === "admin"`만 CMS admin으로 노출한다. | TypeScript check |
 
 ## 2026-06-22 Login Email Verification

@@ -188,8 +188,8 @@
 - 설명: CMS public/admin 화면은 API 서버의 MySQL 기반 CMS endpoint를 사용한다.
 - Resource names: `notices`, `gallery`, `publications`, `projects`, `members`, `alumni`, `popups`.
 - `data` payload 안의 CMS 필드는 기존 CMS DB 필드명과 호환되는 `snake_case`를 유지한다.
-- 프론트는 Supabase Storage SDK를 사용하지 않는다. API 서버가 MySQL `cms_assets`에 저장한 파일은 `thumbnail_asset_id`, `image_asset_id`, `attachment_asset_ids` 같은 asset id 필드로 참조한다.
-- 프론트 CMS 렌더링 경계는 asset id를 `GET /api/v1/cms/assets/{assetId}/content` URL로 변환한다. Legacy URL 문자열(`image_url`, `thumbnail_url`, `attachments[].url`, HTML content 내부 `src`/`href`)이 남아 있으면 제거하지 않고 fallback으로 사용하며, backend-relative asset path(`/api`, `/uploads`, `/media`, `/files` 등)는 `NEXT_PUBLIC_PFM_API_URL` 또는 `NEXT_PUBLIC_PFM_API_BASE_URL` origin으로 보정한다.
+- 프론트는 Supabase Storage SDK를 사용하지 않는다. 기존 데이터가 MySQL `cms_assets` 기반 `thumbnail_asset_id`, `image_asset_id`, `attachment_asset_ids` 필드를 포함하면 public rendering에서 asset content URL로 변환한다.
+- Admin 파일 입력 UI는 별도 업로드 endpoint를 추가하지 않고 브라우저 파일을 `data:` URL로 변환해 legacy URL field(`image_url`, `thumbnail_url`, `attachments[].url`, HTML content 내부 `src`/`href`)에 저장한다. 프론트 CMS 렌더링 경계는 asset id와 legacy URL 문자열을 모두 보정하며, backend-relative asset path(`/api`, `/uploads`, `/media`, `/files` 등)는 `NEXT_PUBLIC_PFM_API_URL` 또는 `NEXT_PUBLIC_PFM_API_BASE_URL` origin으로 보정한다.
 - Admin endpoint 접근 권한은 `/api/v1/auth/login`과 `/api/v1/auth/me` 응답의 `user.role === "admin"`으로 판단한다.
 
 ### GET /api/v1/cms/assets/{assetId}

@@ -119,7 +119,7 @@ export function NoticeDetailPage({ id }: NoticeDetailPageProps) {
 
           {attachments.length > 0 && (
             <div className="border-t pt-6">
-              <h4 className="font-semibold text-primary mb-4 flex items-center gap-2"><Paperclip className="h-5 w-5" /> 첨부파일</h4>
+              <h4 className="font-semibold text-primary mb-4 flex items-center gap-2"><Paperclip className="h-5 w-5" /></h4>
               <div className="space-y-2">
                 {attachments.map((file, index) => (
                   <a key={index} href={file.url} target="_blank" rel="noopener noreferrer" className="flex items-center p-2 rounded-md hover:bg-muted/50 break-all">

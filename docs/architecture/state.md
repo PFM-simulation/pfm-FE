@@ -4,8 +4,8 @@
 | State | Owner | Source of Truth | Persisted | Notes |
 | --- | --- | --- | --- | --- |
 | admin active tab | `components/pages/admin/adminUrlState.ts` + `AdminPage3` | `tab` query parameter | URL only | 허용 값은 `overview`, `account-requests`, `users`, `simulations`, `cms-posts`, `cms-content`다. 잘못된 값은 `overview`로 정규화한다. |
-| CMS posts tab state | `AdminPage` local state | User form input in `cms-posts` tab | No | 게시물 form state만 소유하고 CMS 생성은 `createCmsRecord` helper로 위임한다. |
-| CMS content tab state | `AdminPage2` local state | User content view/edit selection in `cms-content` tab | No | 멤버/졸업생/페이지/팝업 목록과 edit view 전환만 소유하고 CMS 조회/수정/삭제는 `lib/api/cms.ts` helper로 위임한다. |
+| CMS posts tab state | `AdminPage` local state | User form/file input in `cms-posts` tab | No | 게시물 form과 선택 파일 state만 소유하고 파일 payload 변환은 `lib/cmsFilePayload.ts`, CMS 생성은 `createCmsRecord` helper로 위임한다. |
+| CMS content tab state | `AdminPage2` local state | User content view/edit/file selection in `cms-content` tab | No | 멤버/졸업생/페이지/팝업 목록과 edit view 전환만 소유하고 CMS 조회/수정/삭제는 `lib/api/cms.ts` helper로 위임한다. |
 
 ## 2026-06-22 Login Email Verification State
 | State | Owner | Source of Truth | Persisted | Notes |

@@ -15,8 +15,8 @@ import {
   getCmsMediaUrl,
   getErrorMessage,
   parseCmsAssetId,
-  resolveCmsAssetContentUrl,
 } from '@/lib/cmsUtils';
+import { readCmsImageFileAsDataUrl } from '@/lib/cmsFilePayload';
 
 interface EditGalleryPageProps {
   id: string;
@@ -70,10 +70,23 @@ export function EditGalleryPage({ id }: EditGalleryPageProps) {
   }, [postId]);
 
   const handleImageUpload = useCallback(async (editor: Editor) => {
-    const assetId = window.prompt('삽입할 CMS 이미지 Asset ID를 입력하세요.');
-    const imageUrl = resolveCmsAssetContentUrl(assetId);
-    if (!imageUrl) return;
-    editor.chain().focus().setImage({ src: imageUrl }).run();
+    const input = document.createElement('input');
+    input.setAttribute('type', 'file');
+    input.setAttribute('accept', 'image/*');
+    input.click();
+
+    input.onchange = async () => {
+      const file = input.files?.[0] ?? null;
+      if (!file) return;
+
+      try {
+        const imageUrl = await readCmsImageFileAsDataUrl(file, '본문 이미지');
+        editor.chain().focus().setImage({ src: imageUrl }).run();
+        setMessage('본문 이미지가 추가되었습니다.');
+      } catch (error: unknown) {
+        setMessage(getErrorMessage(error));
+      }
+    };
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {

@@ -9,7 +9,7 @@
 | `app/forgot-password/page.tsx` | file | 기존 비밀번호 찾기 URL 호환 리다이렉트 | Presentation / Route | 별도 auth page component를 렌더링하지 않고 `/pfm_chat/login`의 `LoginPage` password reset dialog로 이동한다. |
 | `app/reset-password/page.tsx` | file | 기존 비밀번호 재설정 URL 호환 리다이렉트 | Presentation / Route | 별도 auth page component를 렌더링하지 않고 `/pfm_chat/login`으로 이동한다. |
 | `components/pages/admin/AdminPage3.tsx` | file | System, Requests, Users, Simulations, CMS Posts, CMS Content 탭을 소유하는 단일 관리자 shell | Presentation / Page Boundary | CMS 게시물/콘텐츠 탭은 기존 `AdminPage`와 `AdminPage2`를 embedded mode로 렌더링한다. |
-| `components/pages/admin/AdminPage.tsx` | file | CMS 게시물 생성 탭 | Presentation / Page Boundary | `createCmsRecord`만 호출하며 통합 shell 안에서는 자체 로그아웃/라우트 이동을 소유하지 않는다. |
+| `components/pages/admin/AdminPage.tsx` | file | CMS 게시물 생성 탭 | Presentation / Page Boundary | main식 파일 입력 UI로 공지 첨부/대표 이미지/논문 이미지를 받고, 파일 변환은 `lib/cmsFilePayload.ts`, 저장은 `createCmsRecord`에 위임한다. |
 | `components/pages/admin/AdminPage2.tsx` | file | CMS 페이지/멤버/졸업생/팝업 관리 탭 | Presentation / Page Boundary | `lib/api/cms.ts` helper만 호출하며 통합 shell 안에서는 탭 이동 callback만 받는다. |
 | `components/pages/auth/LoginPage.tsx` | file | 유일한 인증 화면 component | Presentation / Auth Page Boundary | 로그인, 회원가입 신청, 이메일 인증, 비밀번호 재설정 dialog를 한 화면에서 소유한다. `LegacyLoginPage`, `ForgotPasswordPage`, `ResetPasswordPage`는 유지하지 않는다. |
 
@@ -20,10 +20,10 @@
 | `lib/api/cms.ts` | file | CMS page/resource public/admin API helper와 wrapper DTO flattening | Client / API Adapter | CMS UI는 이 helper로 `/api/v1/cms`와 `/api/v1/admin/cms`만 사용한다. media asset id와 legacy URL field는 API 응답 `data` 안에 보존한다. |
 | `lib/api/cms.test.ts` | file | CMS API helper URL, query, `{ content }`, `{ data }` payload contract 회귀 테스트 | Test | resource wrapper flattening과 path segment encoding을 검증한다. |
 | `hooks/useCmsAdminUser.ts` | file | CMS admin 화면의 현재 admin 사용자 조회 hook | UI Auth Boundary | `lib/auth.ts`의 token과 `/auth/me` 응답 `role === "admin"`을 사용한다. |
-| `components/pages/cms/CmsAssetIdField.tsx` | file | CMS 관리자 폼의 단일 asset id 입력, 참조 스토리지 파일 가져오기, asset content preview | Presentation / CMS Admin Integration | `/api/v1/admin/cms/assets` helper만 호출해 반환된 `assetId`를 폼 state에 반영한다. Resource 저장 payload는 각 admin form이 `createCmsRecord`/`updateCmsRecord`로 수행한다. |
 | `components/pages/public` | directory | CMS public page/resource rendering containers | Presentation / Page Boundary | `getCmsPageContent`, `listCmsRecords`, `collectAllCmsRecords`를 사용하고 endpoint 문자열을 만들지 않는다. |
 | `components/pages/board` | directory | CMS notice/gallery board pages and edit pages | Presentation / Page Boundary | board 조회/수정/삭제는 CMS helper를 사용하고, gallery thumbnail은 `thumbnail_asset_id`를 `/api/v1/cms/assets/{assetId}/content` URL로 변환해 표시한다. |
 | `components/pages/cms` | directory | CMS page/resource edit forms | Presentation / Page Boundary | form state를 CMS helper에 넘기며 admin resource 저장 payload shape은 helper가 담당한다. |
+| `components/pages/cms/FilePickerButton.tsx` | file | CMS 관리자 파일 선택 버튼 | Presentation / UI | 숨김 file input을 shadcn `Button`으로 트리거하며 파일 검증/저장은 상위 form과 helper에 위임한다. |
 
 ## 2026-06-28 Components Structure Cleanup
 | Path | Type | Responsibility | Owner | Notes |
@@ -145,6 +145,7 @@
 | --- | --- | --- | --- | --- |
 | `lib/env.ts` | file | Required public env validation helper | Client-safe config utility | Use only for public `NEXT_PUBLIC_*` values; server secrets stay out of client code. |
 | `lib/cmsUtils.ts` | file | CMS/public-page unknown error, record, localized field, array, and media asset helpers | UI integration utility | CMS payload narrowing, localized fields, legacy URL 보정, `cms_assets` id -> public content URL 변환을 UI 컴포넌트 밖에서 처리한다. |
+| `lib/cmsFilePayload.ts` | file | CMS 관리자 파일 입력 payload 변환 helper | UI integration utility | 브라우저 `File`을 검증한 뒤 `data:` URL과 첨부 metadata로 변환한다. 외부 업로드 API나 Supabase SDK를 직접 호출하지 않는다. |
 | `components/cms/CmsImage.tsx` | file | CMS/public image rendering wrapper around `next/image` | Presentation / UI utility | Uses `unoptimized` and does not change `next.config` remote image domain policy. |
 | `lib/legacySimulationParams.ts` | file | Legacy simulation parameter and request body boundary | UI adapter utility | Preserves existing legacy backend wire shape while avoiding `any` in `SimulationPage`. |
 | `docs/architecture/refactoring-gate-decisions-2026-06-13.md` | file | Project-level record of user approvals and skipped gates | Documentation | Records notice-only Track C approval, Contact/env approval, legacy keep, lint cleanup, and skipped image/error policy changes. |
