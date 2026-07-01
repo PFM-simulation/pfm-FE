@@ -6,8 +6,10 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
 import { getCmsRecordData, updateCmsRecord } from '@/lib/api/cms';
-import { CmsAssetIdField } from '@/components/pages/cms/CmsAssetIdField';
-import { getCmsMediaUrl, getErrorMessage, parseCmsAssetId } from '@/lib/cmsUtils';
+import { CmsImage } from '@/components/cms/CmsImage';
+import { FilePickerButton } from '@/components/pages/cms/FilePickerButton';
+import { getCmsMediaUrl, getErrorMessage } from '@/lib/cmsUtils';
+import { readCmsImageFileAsDataUrl } from '@/lib/cmsFilePayload';
 
 interface EditPublicationPageProps { publicationId: number; onBack: () => void; }
 
@@ -35,8 +37,8 @@ export function EditPublicationPage({ publicationId, onBack }: EditPublicationPa
     abstract: '',
     is_featured: false,
   });
-  const [imageAssetId, setImageAssetId] = useState('');
-  const [legacyImageUrl, setLegacyImageUrl] = useState('');
+  const [newImage, setNewImage] = useState<File | null>(null);
+  const [existingImageUrl, setExistingImageUrl] = useState('');
 
   useEffect(() => {
     const fetchPublication = async () => {
@@ -54,8 +56,7 @@ export function EditPublicationPage({ publicationId, onBack }: EditPublicationPa
             abstract: data.abstract || '',
             is_featured: data.is_featured || false,
           });
-          setImageAssetId(data.image_asset_id ? String(data.image_asset_id) : '');
-          setLegacyImageUrl(data.image_url || '');
+          setExistingImageUrl(getCmsMediaUrl(data, 'image_url', 'image_asset_id'));
         }
       } catch (err: unknown) {
         setMessage(`오류: ${getErrorMessage(err)}`);
@@ -71,21 +72,25 @@ export function EditPublicationPage({ publicationId, onBack }: EditPublicationPa
     setPubData(prev => ({ ...prev, [name]: type === 'number' ? parseInt(value, 10) || 0 : value }));
   };
 
+  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setNewImage(e.target.files?.[0] ?? null);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setMessage('');
     try {
-      const parsedImageAssetId = imageAssetId.trim()
-        ? parseCmsAssetId(imageAssetId)
-        : null;
-      if (imageAssetId.trim() && !parsedImageAssetId) {
-        throw new Error('썸네일 이미지 Asset ID는 양의 정수여야 합니다.');
-      }
+      const imageData = newImage
+        ? {
+            image_url: await readCmsImageFileAsDataUrl(newImage, '썸네일 이미지'),
+            image_asset_id: null,
+          }
+        : {};
 
       await updateCmsRecord<PublicationRecord>('publications', publicationId, {
         ...pubData,
-        image_asset_id: parsedImageAssetId,
+        ...imageData,
       });
 
       setMessage('성공적으로 수정되었습니다.');
@@ -113,18 +118,17 @@ export function EditPublicationPage({ publicationId, onBack }: EditPublicationPa
               <div className="space-y-2"><Label htmlFor="doi_link">DOI 링크</Label><Input id="doi_link" name="doi_link" value={pubData.doi_link} onChange={handleChange} /></div>
             </div>
             <div className="space-y-2"><Label>초록 (Abstract)</Label><Textarea name="abstract" value={pubData.abstract} onChange={handleChange} rows={6} /></div>
-            <CmsAssetIdField
-              id="pub-image-asset-id"
-              label="썸네일 이미지 Asset ID"
-              value={imageAssetId}
-              onChange={setImageAssetId}
-              previewAlt={pubData.title || 'Publication thumbnail'}
-              description={
-                legacyImageUrl && !imageAssetId
-                  ? `Legacy image fallback: ${getCmsMediaUrl({ image_url: legacyImageUrl }, 'image_url', 'image_asset_id')}`
-                  : undefined
-              }
-            />
+            <div className="space-y-2">
+              <Label htmlFor="pub-image-input">썸네일 이미지</Label>
+              {existingImageUrl && <CmsImage src={existingImageUrl} alt="Current thumbnail" className="rounded-md border max-w-xs my-2" />}
+              <FilePickerButton
+                id="pub-image-input"
+                accept="image/*"
+                buttonText="이미지 선택"
+                onChange={handleImageChange}
+              />
+              {newImage && <p className="text-xs text-muted-foreground">선택됨: {newImage.name}</p>}
+            </div>
             <div className="flex items-center space-x-2 pt-2"><Checkbox id="is_featured" checked={pubData.is_featured} onCheckedChange={(checked) => setPubData(prev => ({ ...prev, is_featured: !!checked }))} /><Label htmlFor="is_featured">Featured Publication으로 지정</Label></div>
             
             <div className="flex justify-between items-center mt-8">

@@ -1,20 +1,21 @@
 # 컴포넌트 및 모듈 문서 - pfm-FE
 
-## 2026-06-29 CMS Asset Rendering
-- `lib/cmsUtils.ts`는 CMS media asset id를 `/api/v1/cms/assets/{assetId}/content` URL로 변환하는 렌더링 helper를 제공한다.
-- `CmsAssetIdField`는 관리자 폼에서 단일 CMS asset ID 입력, 참조 스토리지 파일 가져오기, preview 표시만 담당한다. 파일 업로드를 직접 구현하지 않고 `importCmsAsset` helper를 통해 확인된 backend contract만 호출한다.
-- Gallery list previews prefer the first image embedded in the localized gallery content, then fall back to `thumbnail_asset_id` and legacy `thumbnail_url`. Home latest news gallery thumbnails continue to prefer `thumbnail_asset_id`, with legacy `thumbnail_url` as fallback.
-- Publication, project, member, popup 관리자 폼은 새 이미지 값을 `image_asset_id` 또는 `thumbnail_asset_id`로 저장하고, notice 첨부는 `attachment_asset_ids`로 저장한다. `image_url`, `thumbnail_url`, `attachments`는 기존 저장 데이터 표시 fallback으로만 사용한다.
-- Home page editor는 capability/topic/highlight 이미지에 asset ID 보조 필드를 제공하며, public home rendering은 asset ID를 URL보다 우선한다.
-- People members page와 member detail modal은 `image_asset_id`를 우선 사용하고, 값이 없을 때만 legacy `image_url`을 fallback으로 사용한다. Professor page content는 `profile_image_asset_id`를 우선 사용하고, 값이 없을 때 `profile_image_url`을 fallback으로 사용한다.
+## 2026-07-01 CMS File Input Admin Flow
+- `lib/cmsUtils.ts`는 기존 CMS media asset id를 `/api/v1/cms/assets/{assetId}/content` URL로 변환하고, legacy URL 문자열은 public rendering fallback으로 보정한다.
+- `lib/cmsFilePayload.ts`는 관리자 파일 입력에서 선택한 브라우저 `File`을 `data:` URL payload로 변환한다. 이미지 파일은 5MB, 첨부파일은 10MB로 제한한다.
+- `FilePickerButton`은 관리자 파일 선택 input을 숨기고 shadcn `Button`으로 파일 선택 동작을 트리거하는 presentation component다. 파일 검증이나 payload 변환은 소유하지 않는다.
+- CMS Posts의 `AdminPage`는 main 브랜치의 게시물 등록 UI처럼 공지 첨부, 갤러리 대표 이미지, publication 썸네일을 파일 input으로 받는다. 저장은 `createCmsRecord` helper를 통해 `attachments`, `thumbnail_url`, `image_url` legacy payload 필드로 수행한다.
+- CMS Content의 member, publication, project, popup edit form은 Asset ID 입력 컴포넌트를 사용하지 않고 이미지 파일 input을 사용한다. 새 파일이 선택되면 legacy URL field를 저장하고 기존 asset field는 `null`로 보낸다.
+- `TiptapEditor`의 toolbar 첨부 버튼은 브라우저 `prompt()`나 URL 입력을 사용하지 않고 로컬 파일 선택기를 연다. 선택한 파일은 `data:` URL 링크로 본문에 삽입하며, Board notice/gallery edit의 본문 이미지 삽입도 로컬 이미지 파일 선택기를 사용한다.
+- Home page editor는 capability/topic/highlight 이미지에 별도 asset ID 보조 필드를 노출하지 않고 main UI와 같은 URL 입력만 유지한다.
+- 기존 public renderer는 이미 저장된 `thumbnail_asset_id`, `image_asset_id`, `attachment_asset_ids`를 계속 표시할 수 있어야 하며, 신규 admin 파일 입력은 legacy URL field fallback 경로로 표시된다.
 - Notice detail은 `attachments` 배열에 null 또는 URL 없는 항목이 섞여도 렌더링 전에 제거하고, 유효한 legacy attachment URL만 `resolveCmsAssetUrl`로 보정해 표시한다.
-- Gallery create/edit form은 대표 이미지 URL을 직접 받지 않고 필수 양의 정수 CMS asset ID를 받아 `thumbnail_asset_id` payload로 저장한다.
 - Research page 대표 미디어는 `representative_media`와 보정된 URL이 모두 있을 때만 이미지/비디오를 렌더링하고, 값이 없으면 placeholder를 표시한다.
 - `CmsImage`는 이미 계산된 URL 문자열을 표시하는 presentation wrapper이며, resource별 field 선택이나 backend contract 판단을 직접 소유하지 않는다.
 - `ImageCarousel`은 CMS section media 배열에 null/undefined 항목이 섞여도 렌더링 전에 제거하며, URL 보정은 `lib/cmsUtils.ts` helper에 위임한다.
 
 ## 2026-06-29 Admin Console Consolidation
-- `AdminPage` Quill image toolbar opens a browser-local image file picker and embeds the selected image in editor state. It does not introduce a CMS binary upload API path; confirmed CMS asset imports remain under `lib/api/cms.ts`.
+- `AdminPage` Quill image toolbar opens a browser-local image file picker and embeds the selected image in editor state as a `data:` URL. It does not introduce a CMS binary upload API path.
 - `AdminPage` Quill local image embeds are capped at 5MB to avoid oversized base64 editor payloads.
 - `AdminPage` Quill link toolbar opens a browser-local file picker and embeds the selected file as a downloadable attachment link in editor state. Embedded attachments are capped at 10MB and attachment href values are sanitized to FileReader `data:` URLs only. It does not introduce a new CMS binary upload API path without a confirmed backend contract.
 - `AdminPage` does not register `quill-image-resize-module-react` because that package bundles a Quill 1-era runtime and can throw opaque browser `Event` errors under `react-quill-new`/Quill 2.

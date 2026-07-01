@@ -11,13 +11,14 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { createCmsRecord } from '@/lib/api/cms';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { CmsAssetIdField } from '@/components/pages/cms/CmsAssetIdField';
+import { getErrorMessage } from '@/lib/cmsUtils';
+import { FilePickerButton } from '@/components/pages/cms/FilePickerButton';
 import {
-  getErrorMessage,
-  parseCmsAssetId,
-  parseCmsAssetIdList,
-  resolveCmsAssetContentUrl,
-} from '@/lib/cmsUtils';
+  buildCmsAttachmentPayloads,
+  readCmsAttachmentFileAsDataUrl,
+  readCmsImageFileAsDataUrl,
+} from '@/lib/cmsFilePayload';
+import { X } from 'lucide-react';
 
 type ReactQuillComponent = typeof import('react-quill-new').default;
 type ReactQuillInstance = InstanceType<ReactQuillComponent>;
@@ -42,8 +43,6 @@ type QuillConstructorLike = {
   imports?: Record<string, unknown>;
 };
 
-const MAX_EMBEDDED_IMAGE_BYTES = 5 * 1024 * 1024;
-const MAX_EMBEDDED_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 const UNSAFE_ATTACHMENT_URL = 'about:blank';
 
 function sanitizeFileAttachmentUrl(value: unknown): string {
@@ -60,10 +59,6 @@ function sanitizeFileAttachmentUrl(value: unknown): string {
   return /^data:[^,]*;base64,/i.test(trimmedValue)
     ? trimmedValue
     : UNSAFE_ATTACHMENT_URL;
-}
-
-function formatFileSizeLimit(sizeBytes: number): string {
-  return `${Math.floor(sizeBytes / 1024 / 1024)}MB`;
 }
 
 interface AdminPageProps {
@@ -84,15 +79,18 @@ function registerFileAttachmentBlot(Quill: QuillConstructorLike) {
     static tagName = 'DIV';
     static className = 'ql-file-attachment';
 
-    static create(value: FileAttachmentValue) {
+    static create(value?: unknown) {
       const node = super.create(value);
-      const attachmentName = value.name || 'attachment';
-      const attachmentUrl = sanitizeFileAttachmentUrl(value.dataUrl);
+      const attachmentValue = value && typeof value === 'object'
+        ? value as Partial<FileAttachmentValue>
+        : {};
+      const attachmentName = attachmentValue.name || 'attachment';
+      const attachmentUrl = sanitizeFileAttachmentUrl(attachmentValue.dataUrl);
 
       node.setAttribute('contenteditable', 'false');
       node.dataset.fileName = attachmentName;
-      node.dataset.fileType = value.type || '';
-      node.dataset.fileSize = String(value.size || 0);
+      node.dataset.fileType = attachmentValue.type || '';
+      node.dataset.fileSize = String(attachmentValue.size || 0);
 
       const link = document.createElement('a');
       link.href = attachmentUrl;
@@ -119,30 +117,27 @@ function registerFileAttachmentBlot(Quill: QuillConstructorLike) {
   Quill.register(FileAttachmentBlot, true);
 }
 
-// 1. Dynamic import for ReactQuill to avoid SSR issues
 const ReactQuill = dynamic<ReactQuillProps>(
   async () => {
     const { default: RQ, Quill } = await import('react-quill-new');
     registerFileAttachmentBlot(Quill as unknown as QuillConstructorLike);
-    return RQ; // Ensure we return the component itself
+    return RQ;
   },
   {
     ssr: false,
     loading: () => <div className="h-64 w-full bg-muted animate-pulse rounded-md border" />
   }
-) as ReactQuillComponent; // Keep the dynamic component aligned with the package ref type.
+) as ReactQuillComponent;
 
-// Import styles (make sure this is compatible with your setup, otherwise might need copy to global)
 import 'react-quill-new/dist/quill.snow.css';
 
 export function AdminPage({
   embedded = false,
   onOpenContentManagement,
 }: AdminPageProps) {
-  const [postType, setPostType] = useState<'notice' | 'gallery' | 'publication' | 'project'>('notice');
+  const [postType, setPostType] = useState<'notice' | 'gallery' | 'publication'>('notice');
   const [mounted, setMounted] = useState(false);
 
-  // States
   const [title, setTitle] = useState('');
   const [titleKo, setTitleKo] = useState('');
   const [content, setContent] = useState('');
@@ -152,46 +147,61 @@ export function AdminPage({
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
 
-  // Refs
   const quillRef = useRef<ReactQuillInstance | null>(null);
   const quillRefKo = useRef<ReactQuillInstance | null>(null);
-  const imageInputRef = useRef<HTMLInputElement | null>(null);
-  const attachmentInputRef = useRef<HTMLInputElement | null>(null);
+  const editorImageInputRef = useRef<HTMLInputElement | null>(null);
+  const editorAttachmentInputRef = useRef<HTMLInputElement | null>(null);
+  const thumbnailInputRef = useRef<HTMLInputElement | null>(null);
+  const noticeAttachmentInputRef = useRef<HTMLInputElement | null>(null);
+  const pubImageInputRef = useRef<HTMLInputElement | null>(null);
   const pendingImageEditorRef = useRef<QuillEditorLike | null>(null);
   const pendingAttachmentEditorRef = useRef<QuillEditorLike | null>(null);
 
-  const [attachmentAssetIds, setAttachmentAssetIds] = useState('');
-  const [thumbnailAssetId, setThumbnailAssetId] = useState('');
+  const [attachments, setAttachments] = useState<File[]>([]);
+  const [thumbnail, setThumbnail] = useState<File | null>(null);
   const [pubData, setPubData] = useState({ year: new Date().getFullYear(), authors: '', journal: '', doi_link: '', is_featured: false });
-  const [pubImageAssetId, setPubImageAssetId] = useState('');
-  const [projectData, setProjectData] = useState({
-    status: 'Active',
-    pi: '',
-    funding_agency: '',
-    duration: '',
-    objectives: '',
-    collaborators: '',
-  });
-  const [projectThumbnailAssetId, setProjectThumbnailAssetId] = useState('');
+  const [pubImage, setPubImage] = useState<File | null>(null);
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
+  const resetFileInputs = () => {
+    if (thumbnailInputRef.current) thumbnailInputRef.current.value = '';
+    if (noticeAttachmentInputRef.current) noticeAttachmentInputRef.current.value = '';
+    if (pubImageInputRef.current) pubImageInputRef.current.value = '';
+  };
+
   const resetForm = () => {
     setTitle(''); setTitleKo('');
     setContent(''); setContentKo('');
-    setAuthor('Administrator'); setThumbnailAssetId(''); setAttachmentAssetIds(''); setPubImageAssetId('');
+    setAuthor('Administrator'); setThumbnail(null); setAttachments([]); setPubImage(null);
     setPubData({ year: new Date().getFullYear(), authors: '', journal: '', doi_link: '', is_featured: false });
-    setProjectData({ status: 'Active', pi: '', funding_agency: '', duration: '', objectives: '', collaborators: '' });
-    setProjectThumbnailAssetId('');
+    resetFileInputs();
   };
 
-  // Handlers
-  const handlePubDataChange = (e: React.ChangeEvent<HTMLInputElement>) => { const { name, value, type } = e.target; setPubData(prev => ({ ...prev, [name]: type === 'number' ? parseInt(value, 10) || 0 : value })); };
-  const handleProjectDataChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => { const { name, value } = e.target; setProjectData(prev => ({ ...prev, [name]: value })); };
+  const handlePubDataChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const { name, value, type } = e.target;
+    setPubData(prev => ({ ...prev, [name]: type === 'number' ? parseInt(value, 10) || 0 : value }));
+  };
+  const handlePubImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setPubImage(e.target.files?.[0] ?? null);
+  };
+  const handleThumbnailChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setThumbnail(e.target.files?.[0] ?? null);
+  };
+  const handleAttachmentChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const selectedFiles = Array.from(e.target.files ?? []);
+    if (selectedFiles.length > 0) {
+      setAttachments(prev => [...prev, ...selectedFiles]);
+    }
+    e.target.value = '';
+  };
+  const removeAttachment = (index: number) => {
+    setAttachments(prev => prev.filter((_, itemIndex) => itemIndex !== index));
+  };
 
-  const handleImageFileChange = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageFileChange = useCallback(async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0] ?? null;
     event.target.value = '';
 
@@ -200,37 +210,19 @@ export function AdminPage({
 
     if (!file || !editor) return;
 
-    if (!file.type.startsWith('image/')) {
-      setMessage('Only image files can be attached to the editor.');
-      return;
-    }
-
-    if (file.size > MAX_EMBEDDED_IMAGE_BYTES) {
-      setMessage(`Image files must be ${formatFileSizeLimit(MAX_EMBEDDED_IMAGE_BYTES)} or smaller.`);
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = reader.result;
-      if (typeof dataUrl !== 'string') {
-        setMessage('Could not read the selected image file.');
-        return;
-      }
-
+    try {
+      const dataUrl = await readCmsImageFileAsDataUrl(file, '본문 이미지');
       const range = editor.getSelection(true);
       const insertIndex = range?.index ?? 0;
       editor.insertEmbed(insertIndex, 'image', dataUrl, 'user');
       editor.setSelection?.(insertIndex + 1, 0, 'user');
-      setMessage('Image attached from local file.');
-    };
-    reader.onerror = () => {
-      setMessage('Could not read the selected image file.');
-    };
-    reader.readAsDataURL(file);
+      setMessage('본문 이미지가 추가되었습니다.');
+    } catch (error: unknown) {
+      setMessage(getErrorMessage(error));
+    }
   }, []);
 
-  const handleAttachmentFileChange = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleAttachmentFileChange = useCallback(async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0] ?? null;
     event.target.value = '';
 
@@ -239,19 +231,8 @@ export function AdminPage({
 
     if (!file || !editor) return;
 
-    if (file.size > MAX_EMBEDDED_ATTACHMENT_BYTES) {
-      setMessage(`Attachment files must be ${formatFileSizeLimit(MAX_EMBEDDED_ATTACHMENT_BYTES)} or smaller.`);
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = reader.result;
-      if (typeof dataUrl !== 'string') {
-        setMessage('Could not read the selected attachment file.');
-        return;
-      }
-
+    try {
+      const dataUrl = await readCmsAttachmentFileAsDataUrl(file, '본문 첨부파일');
       const range = editor.getSelection(true);
       const insertIndex = range?.index ?? 0;
       editor.insertEmbed(insertIndex, 'fileAttachment', {
@@ -261,50 +242,36 @@ export function AdminPage({
         size: file.size,
       }, 'user');
       editor.setSelection?.(insertIndex + 1, 0, 'user');
-      setMessage('File attached to the editor.');
-    };
-    reader.onerror = () => {
-      setMessage('Could not read the selected attachment file.');
-    };
-    reader.readAsDataURL(file);
+      setMessage('본문 첨부파일이 추가되었습니다.');
+    } catch (error: unknown) {
+      setMessage(getErrorMessage(error));
+    }
   }, []);
 
   const attachmentHandler = useCallback(function (this: QuillImageHandlerContext | undefined) {
     const activeEditor = this?.quill ?? (quillRef.current?.getEditor() as QuillEditorLike | undefined);
-    if (!activeEditor || !attachmentInputRef.current) {
-      setMessage('File attachment picker is not ready.');
+    if (!activeEditor || !editorAttachmentInputRef.current) {
+      setMessage('첨부파일 선택기를 준비하지 못했습니다.');
       return;
     }
 
     pendingAttachmentEditorRef.current = activeEditor;
-    attachmentInputRef.current.value = '';
-    attachmentInputRef.current.click();
+    editorAttachmentInputRef.current.value = '';
+    editorAttachmentInputRef.current.click();
   }, []);
 
-  // Image Handler
   const imageHandler = useCallback(function (this: QuillImageHandlerContext | undefined) {
     const activeEditor = this?.quill ?? (quillRef.current?.getEditor() as QuillEditorLike | undefined);
-    if (activeEditor && imageInputRef.current) {
-      pendingImageEditorRef.current = activeEditor;
-      imageInputRef.current.value = '';
-      imageInputRef.current.click();
+    if (!activeEditor || !editorImageInputRef.current) {
+      setMessage('이미지 선택기를 준비하지 못했습니다.');
       return;
     }
 
-    const assetId = window.prompt('삽입할 CMS 이미지 Asset ID를 입력하세요.');
-    const imageUrl = resolveCmsAssetContentUrl(assetId);
-    if (!imageUrl) {
-      setMessage('이미지 Asset ID는 양의 정수여야 합니다.');
-      return;
-    }
-    const editor = this?.quill ?? quillRef.current?.getEditor();
-    if (editor) {
-      const range = editor.getSelection(true);
-      editor.insertEmbed(range?.index || 0, 'image', imageUrl);
-    }
+    pendingImageEditorRef.current = activeEditor;
+    editorImageInputRef.current.value = '';
+    editorImageInputRef.current.click();
   }, []);
 
-  // Modules Configuration
   const modules = useMemo(() => ({
     toolbar: {
       container: [
@@ -326,50 +293,34 @@ export function AdminPage({
 
     try {
       if (postType === 'notice') {
-        const parsedAttachmentAssetIds = parseCmsAssetIdList(attachmentAssetIds);
-        if (!parsedAttachmentAssetIds) throw new Error('첨부파일 Asset ID는 쉼표 또는 줄바꿈으로 구분한 양의 정수여야 합니다.');
+        const attachmentPayloads = await buildCmsAttachmentPayloads(attachments);
 
         await createCmsRecord('notices', {
           title, title_ko: titleKo,
           content, content_ko: contentKo,
           author,
-          attachment_asset_ids: parsedAttachmentAssetIds,
+          attachments: attachmentPayloads,
         });
       } else if (postType === 'gallery') {
-        const parsedThumbnailAssetId = parseCmsAssetId(thumbnailAssetId);
-        if (!parsedThumbnailAssetId) throw new Error('대표 이미지 Asset ID는 양의 정수여야 합니다.');
+        if (!thumbnail) throw new Error('대표 이미지는 필수입니다.');
+        const thumbnailUrl = await readCmsImageFileAsDataUrl(thumbnail, '대표 이미지');
 
         await createCmsRecord('gallery', {
           title, title_ko: titleKo,
           content, content_ko: contentKo,
           author,
-          thumbnail_asset_id: parsedThumbnailAssetId,
+          thumbnail_url: thumbnailUrl,
         });
       } else if (postType === 'publication') {
-        const parsedImageAssetId = pubImageAssetId.trim()
-          ? parseCmsAssetId(pubImageAssetId)
+        const imageUrl = pubImage
+          ? await readCmsImageFileAsDataUrl(pubImage, '논문 썸네일 이미지')
           : null;
-        if (pubImageAssetId.trim() && !parsedImageAssetId) throw new Error('논문 이미지 Asset ID는 양의 정수여야 합니다.');
 
         await createCmsRecord('publications', {
           title,
           abstract: content,
-          image_asset_id: parsedImageAssetId,
+          image_url: imageUrl,
           ...pubData,
-        });
-      } else if (postType === 'project') {
-        const parsedThumbnailAssetId = projectThumbnailAssetId.trim()
-          ? parseCmsAssetId(projectThumbnailAssetId)
-          : null;
-        if (projectThumbnailAssetId.trim() && !parsedThumbnailAssetId) throw new Error('프로젝트 썸네일 Asset ID는 양의 정수여야 합니다.');
-
-        await createCmsRecord('projects', {
-          title,
-          description: content,
-          thumbnail_asset_id: parsedThumbnailAssetId,
-          ...projectData,
-          objectives: projectData.objectives.split('\n').filter(line => line.trim() !== ''),
-          collaborators: projectData.collaborators.split('\n').filter(line => line.trim() !== ''),
         });
       }
 
@@ -394,47 +345,25 @@ export function AdminPage({
             <div className="space-y-2"><Label htmlFor="doi_link">DOI 링크</Label><Input id="doi_link" name="doi_link" value={pubData.doi_link} onChange={handlePubDataChange} /></div>
           </div>
           <div className="space-y-2"><Label>초록 (Abstract)</Label><Textarea value={content} onChange={(e) => setContent(e.target.value)} rows={6} /></div>
-          <CmsAssetIdField
-            id="pub-image-asset-id"
-            label="썸네일 이미지 Asset ID"
-            value={pubImageAssetId}
-            onChange={setPubImageAssetId}
-            previewAlt="Publication thumbnail"
-          />
+          <div className="space-y-2">
+            <Label htmlFor="pub-image-input"></Label>
+            <FilePickerButton
+              ref={pubImageInputRef}
+              id="pub-image-input"
+              accept="image/*"
+              buttonText="썸네일 이미지 선택"
+              onChange={handlePubImageChange}
+            />
+            {pubImage && <p className="text-xs text-muted-foreground">선택됨: {pubImage.name}</p>}
+          </div>
           <div className="flex items-center space-x-2 pt-2"><Checkbox id="is_featured" checked={pubData.is_featured} onCheckedChange={(checked) => setPubData(prev => ({ ...prev, is_featured: !!checked }))} /><Label htmlFor="is_featured">Featured Publication으로 지정</Label></div>
         </div>
       );
     }
-
-    if (postType === 'project') {
-      return (
-        <div className="space-y-4">
-          <div className="space-y-2"><Label htmlFor="project-title">프로젝트 제목</Label><Input id="project-title" value={title} onChange={(e) => setTitle(e.target.value)} required /></div>
-          <div className="space-y-2"><Label htmlFor="project-description">요약 설명</Label><Textarea id="project-description" value={content} onChange={(e) => setContent(e.target.value)} rows={4} /></div>
-          <CmsAssetIdField
-            id="project-thumbnail-asset-id"
-            label="프로젝트 썸네일 Asset ID"
-            value={projectThumbnailAssetId}
-            onChange={setProjectThumbnailAssetId}
-            previewAlt="Project thumbnail"
-          />
-          <div className="grid md:grid-cols-2 gap-4">
-            <div className="space-y-2"><Label htmlFor="project-status">상태</Label><Input id="project-status" name="status" value={projectData.status} onChange={handleProjectDataChange} /></div>
-            <div className="space-y-2"><Label htmlFor="project-duration">기간</Label><Input id="project-duration" name="duration" value={projectData.duration} onChange={handleProjectDataChange} /></div>
-            <div className="space-y-2"><Label htmlFor="project-pi">PI</Label><Input id="project-pi" name="pi" value={projectData.pi} onChange={handleProjectDataChange} /></div>
-            <div className="space-y-2"><Label htmlFor="project-funding-agency">Funding Agency</Label><Input id="project-funding-agency" name="funding_agency" value={projectData.funding_agency} onChange={handleProjectDataChange} /></div>
-          </div>
-          <div className="space-y-2"><Label htmlFor="project-objectives">Research Objectives (한 줄에 하나씩)</Label><Textarea id="project-objectives" name="objectives" value={projectData.objectives} onChange={handleProjectDataChange} rows={4} /></div>
-          <div className="space-y-2"><Label htmlFor="project-collaborators">Collaborators (한 줄에 하나씩)</Label><Textarea id="project-collaborators" name="collaborators" value={projectData.collaborators} onChange={handleProjectDataChange} rows={3} /></div>
-        </div>
-      );
-    }
-
     return (
       <>
         <div className="space-y-2"><Label htmlFor="author">작성자</Label><Input id="author" value={author} onChange={(e) => setAuthor(e.target.value)} required /></div>
 
-        {/* Tabs for English and Korean */}
         <Tabs defaultValue="en" className="border p-4 rounded-md mt-4">
           <TabsList className="mb-4">
             <TabsTrigger value="en">English (Primary)</TabsTrigger>
@@ -486,16 +415,26 @@ export function AdminPage({
           </TabsContent>
         </Tabs>
 
-        {postType === 'gallery' && <div className="space-y-2 mt-4"><Label htmlFor="thumbnail-asset-id">대표 이미지 Asset ID (필수)</Label><Input id="thumbnail-asset-id" inputMode="numeric" value={thumbnailAssetId} onChange={(e) => setThumbnailAssetId(e.target.value.replace(/\D/g, ''))} placeholder="예: 12" required /></div>}
-        {postType === 'notice' && <div className="space-y-2 mt-4"><Label htmlFor="attachment-asset-ids">첨부파일 Asset IDs</Label>
-          <Textarea
-            id="attachment-asset-ids"
-            value={attachmentAssetIds}
-            onChange={(e) => setAttachmentAssetIds(e.target.value)}
-            placeholder={'예:\n12\n13'}
-            rows={3}
+        {postType === 'gallery' && <div className="space-y-2 mt-4">
+          <Label htmlFor="thumbnail-input"></Label>
+          <FilePickerButton
+            ref={thumbnailInputRef}
+            id="thumbnail-input"
+            accept="image/*"
+            buttonText="대표 이미지 선택"
+            onChange={handleThumbnailChange}
           />
-          <p className="text-xs text-muted-foreground">참조 스토리지 파일은 CMS asset으로 먼저 가져온 뒤 asset ID만 저장합니다.</p>
+          {thumbnail && <p className="text-xs text-muted-foreground">선택됨: {thumbnail.name}</p>}
+        </div>}
+        {postType === 'notice' && <div className="space-y-2 mt-4"><Label htmlFor="attachment-input"></Label>
+          <FilePickerButton
+            ref={noticeAttachmentInputRef}
+            id="attachment-input"
+            multiple
+            buttonText="첨부파일 선택"
+            onChange={handleAttachmentChange}
+          />
+          {attachments.length > 0 && <div className="mt-2 space-y-2"><p className="text-sm font-medium">선택된 파일:</p><ul className="list-disc list-inside text-sm text-muted-foreground">{attachments.map((file, index) => (<li key={`${file.name}-${index}`} className="flex items-center justify-between"><span>{file.name}</span><Button type="button" variant="ghost" size="icon" className="h-6 w-6" onClick={() => removeAttachment(index)}><X className="h-4 w-4" /></Button></li>))}</ul></div>}
         </div>}
       </>
     );
@@ -527,24 +466,23 @@ export function AdminPage({
         </CardHeader>
         <CardContent>
           <input
-            ref={imageInputRef}
+            ref={editorImageInputRef}
             type="file"
             accept="image/*"
             className="hidden"
             onChange={handleImageFileChange}
           />
           <input
-            ref={attachmentInputRef}
+            ref={editorAttachmentInputRef}
             type="file"
             className="hidden"
             onChange={handleAttachmentFileChange}
           />
           <div className="mb-6">
-            <ToggleGroup type="single" value={postType} onValueChange={(value) => { if (value === 'notice' || value === 'gallery' || value === 'publication' || value === 'project') { setPostType(value); resetForm(); } }}>
+            <ToggleGroup type="single" value={postType} onValueChange={(value) => { if (value === 'notice' || value === 'gallery' || value === 'publication') { setPostType(value); resetForm(); } }}>
               <ToggleGroupItem value="notice">공지사항</ToggleGroupItem>
               <ToggleGroupItem value="gallery">갤러리</ToggleGroupItem>
               <ToggleGroupItem value="publication">Publication</ToggleGroupItem>
-              <ToggleGroupItem value="project">Project</ToggleGroupItem>
             </ToggleGroup>
           </div>
           <form onSubmit={handleSubmit} className="space-y-6">
@@ -555,13 +493,24 @@ export function AdminPage({
         </CardContent>
       </Card>
 
-      {/* Scope styles for Quill content output if needed globally, but here just for editor */}
       <style jsx global>{`
         .ql-container {
           font-size: 1rem; 
         }
         .ql-editor {
           min-height: 200px;
+        }
+        .ql-file-attachment {
+          margin: 0.75rem 0;
+          padding: 0.75rem;
+          border: 1px solid hsl(var(--border));
+          border-radius: 0.375rem;
+          background: hsl(var(--muted) / 0.35);
+        }
+        .ql-file-attachment__link {
+          color: hsl(var(--primary));
+          text-decoration: underline;
+          word-break: break-all;
         }
       `}</style>
     </div>

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import type { Editor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
@@ -9,8 +9,9 @@ import Image from '@tiptap/extension-image';
 import TextAlign from '@tiptap/extension-text-align';
 import Underline from '@tiptap/extension-underline';
 import { Button } from '@/components/ui/button';
-import { Bold, Italic, Underline as UnderlineIcon, Strikethrough, List, ListOrdered, Link as LinkIcon, Image as ImageIcon, AlignLeft, AlignCenter, AlignRight, Heading1, Heading2, Heading3 } from 'lucide-react';
-import { resolveCmsHtmlAssetUrls } from '@/lib/cmsUtils';
+import { Bold, Italic, Underline as UnderlineIcon, Strikethrough, List, ListOrdered, Paperclip, Image as ImageIcon, AlignLeft, AlignCenter, AlignRight, Heading1, Heading2, Heading3 } from 'lucide-react';
+import { getErrorMessage, resolveCmsHtmlAssetUrls } from '@/lib/cmsUtils';
+import { readCmsAttachmentFileAsDataUrl } from '@/lib/cmsFilePayload';
 
 interface MenuBarProps {
   editor: Editor | null;
@@ -18,12 +19,48 @@ interface MenuBarProps {
 }
 
 const MenuBar = ({ editor, onImageUpload }: MenuBarProps) => {
+  const attachmentInputRef = useRef<HTMLInputElement | null>(null);
+  const [attachmentMessage, setAttachmentMessage] = useState('');
+
   if (!editor) return null;
 
-  const addLink = () => {
-    const url = window.prompt('URL을 입력하세요:');
-    if (url) {
-      editor.chain().focus().extendMarkRange('link').setLink({ href: url }).run();
+  const openAttachmentPicker = () => {
+    setAttachmentMessage('');
+    if (attachmentInputRef.current) {
+      attachmentInputRef.current.value = '';
+      attachmentInputRef.current.click();
+    }
+  };
+
+  const handleAttachmentChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0] ?? null;
+    event.target.value = '';
+    if (!file) return;
+
+    try {
+      const dataUrl = await readCmsAttachmentFileAsDataUrl(file, '본문 첨부파일');
+      editor
+        .chain()
+        .focus()
+        .insertContent({
+          type: 'paragraph',
+          content: [
+            {
+              type: 'text',
+              text: `Attachment: ${file.name || 'attachment'}`,
+              marks: [
+                {
+                  type: 'link',
+                  attrs: { href: dataUrl },
+                },
+              ],
+            },
+          ],
+        })
+        .run();
+      setAttachmentMessage(`첨부됨: ${file.name}`);
+    } catch (error: unknown) {
+      setAttachmentMessage(getErrorMessage(error));
     }
   };
 
@@ -141,14 +178,21 @@ const MenuBar = ({ editor, onImageUpload }: MenuBarProps) => {
         <ListOrdered className="h-4 w-4" />
       </Button>
       <div className="w-px h-8 bg-border mx-1" />
+      <input
+        ref={attachmentInputRef}
+        type="file"
+        className="hidden"
+        onChange={handleAttachmentChange}
+      />
       <Button
         type="button"
-        variant={editor.isActive('link') ? 'secondary' : 'ghost'}
+        variant="ghost"
         size="icon"
         className="h-8 w-8"
-        onClick={addLink}
+        onClick={openAttachmentPicker}
+        title="첨부파일"
       >
-        <LinkIcon className="h-4 w-4" />
+        <Paperclip className="h-4 w-4" />
       </Button>
       {onImageUpload && (
         <Button
@@ -160,6 +204,11 @@ const MenuBar = ({ editor, onImageUpload }: MenuBarProps) => {
         >
           <ImageIcon className="h-4 w-4" />
         </Button>
+      )}
+      {attachmentMessage && (
+        <span className="ml-2 self-center text-xs text-muted-foreground">
+          {attachmentMessage}
+        </span>
       )}
     </div>
   );

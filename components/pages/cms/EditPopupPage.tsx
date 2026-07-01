@@ -18,14 +18,13 @@ import {
 import { TiptapEditor } from '@/components/ui/tiptap-editor';
 import type { Editor } from '@tiptap/react';
 import { CmsImage } from '@/components/cms/CmsImage';
-import { CmsAssetIdField } from '@/components/pages/cms/CmsAssetIdField';
+import { FilePickerButton } from '@/components/pages/cms/FilePickerButton';
 import {
   getCmsMediaUrl,
   getErrorMessage,
-  parseCmsAssetId,
-  resolveCmsAssetContentUrl,
   resolveCmsHtmlAssetUrls,
 } from '@/lib/cmsUtils';
+import { readCmsImageFileAsDataUrl } from '@/lib/cmsFilePayload';
 
 interface EditPopupPageProps {
   popupId?: number;
@@ -45,11 +44,11 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
   const [formData, setFormData] = useState({
     title: '',
     content: '',
-    image_asset_id: '',
     link_url: '',
     is_active: false
   });
-  const [legacyImageUrl, setLegacyImageUrl] = useState('');
+  const [newImage, setNewImage] = useState<File | null>(null);
+  const [existingImageUrl, setExistingImageUrl] = useState('');
 
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
@@ -64,11 +63,10 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
           setFormData({
             title: data.title,
             content: data.content,
-            image_asset_id: data.image_asset_id ? String(data.image_asset_id) : '',
             link_url: data.link_url,
             is_active: data.is_active
           });
-          setLegacyImageUrl(data.image_url || '');
+          setExistingImageUrl(getCmsMediaUrl(data, 'image_url', 'image_asset_id'));
         }
         setLoading(false);
       };
@@ -84,30 +82,44 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
   };
 
   const handleImageUpload = useCallback(async (editor: Editor) => {
-    const assetId = window.prompt('삽입할 CMS 이미지 Asset ID를 입력하세요.');
-    const imageUrl = resolveCmsAssetContentUrl(assetId);
-    if (!imageUrl) {
-      setMessage('이미지 Asset ID는 양의 정수여야 합니다.');
-      return;
-    }
-    editor.chain().focus().setImage({ src: imageUrl }).run();
+    const input = document.createElement('input');
+    input.setAttribute('type', 'file');
+    input.setAttribute('accept', 'image/*');
+    input.click();
+
+    input.onchange = async () => {
+      const file = input.files?.[0] ?? null;
+      if (!file) return;
+
+      try {
+        const imageUrl = await readCmsImageFileAsDataUrl(file, '팝업 본문 이미지');
+        editor.chain().focus().setImage({ src: imageUrl }).run();
+        setMessage('본문 이미지가 추가되었습니다.');
+      } catch (error: unknown) {
+        setMessage(getErrorMessage(error));
+      }
+    };
   }, []);
+
+  const handlePopupImageChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    setNewImage(event.target.files?.[0] ?? null);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setMessage('');
     try {
-      const parsedImageAssetId = formData.image_asset_id.trim()
-        ? parseCmsAssetId(formData.image_asset_id)
-        : null;
-      if (formData.image_asset_id.trim() && !parsedImageAssetId) {
-        throw new Error('Popup Image Asset ID는 양의 정수여야 합니다.');
-      }
+      const imageData = newImage
+        ? {
+            image_url: await readCmsImageFileAsDataUrl(newImage, 'Popup Image'),
+            image_asset_id: null,
+          }
+        : {};
 
       const finalData = {
         ...formData,
-        image_asset_id: parsedImageAssetId,
+        ...imageData,
       };
 
       if (popupId) {
@@ -127,10 +139,7 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
 
   if (loading) return <p className="text-center p-8">Loading...</p>;
 
-  const popupPreviewImageUrl = getCmsMediaUrl({
-    image_asset_id: formData.image_asset_id,
-    image_url: legacyImageUrl,
-  }, 'image_url', 'image_asset_id');
+  const popupPreviewImageUrl = existingImageUrl;
 
   return (
     <>
@@ -160,18 +169,23 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
               <Input name="link_url" value={formData.link_url || ''} onChange={handleChange} placeholder="https://..." />
             </div>
 
-            <CmsAssetIdField
-              id="popup-image-asset-id"
-              label="Popup Image Asset ID"
-              value={formData.image_asset_id || ''}
-              onChange={(value) => setFormData(prev => ({ ...prev, image_asset_id: value }))}
-              previewAlt={formData.title || 'Popup image'}
-              description={
-                legacyImageUrl && !formData.image_asset_id
-                  ? `Legacy image fallback: ${popupPreviewImageUrl}`
-                  : undefined
-              }
-            />
+            <div className="space-y-2">
+              <Label htmlFor="popup-image-input">Popup Image</Label>
+              {popupPreviewImageUrl && (
+                <CmsImage
+                  src={popupPreviewImageUrl}
+                  alt={formData.title || 'Popup image'}
+                  className="max-h-48 w-auto rounded-md border object-contain"
+                />
+              )}
+              <FilePickerButton
+                id="popup-image-input"
+                accept="image/*"
+                buttonText="이미지 선택"
+                onChange={handlePopupImageChange}
+              />
+              {newImage && <p className="text-xs text-muted-foreground">선택됨: {newImage.name}</p>}
+            </div>
 
             <div className="flex items-center space-x-2 pt-2">
               <Checkbox id="is_active" checked={formData.is_active} onCheckedChange={(checked) => setFormData(prev => ({ ...prev, is_active: !!checked }))} />

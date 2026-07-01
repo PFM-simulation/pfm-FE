@@ -6,8 +6,10 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { createCmsRecord, getCmsRecordData, updateCmsRecord } from '@/lib/api/cms';
-import { CmsAssetIdField } from '@/components/pages/cms/CmsAssetIdField';
-import { getCmsMediaUrl, getErrorMessage, parseCmsAssetId } from '@/lib/cmsUtils';
+import { CmsImage } from '@/components/cms/CmsImage';
+import { FilePickerButton } from '@/components/pages/cms/FilePickerButton';
+import { getCmsMediaUrl, getErrorMessage } from '@/lib/cmsUtils';
+import { readCmsImageFileAsDataUrl } from '@/lib/cmsFilePayload';
 
 interface MemberRecord {
   name: string;
@@ -32,8 +34,8 @@ export function EditMemberPage({ memberId, onBack }: EditMemberPageProps) {
     name: '', position: 'M.S. Student', year: '', research_focus: '', email: '',
     education: '', awards: '', display_order: 99
   });
-  const [imageAssetId, setImageAssetId] = useState('');
-  const [legacyImageUrl, setLegacyImageUrl] = useState('');
+  const [newImage, setNewImage] = useState<File | null>(null);
+  const [existingImageUrl, setExistingImageUrl] = useState('');
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
 
@@ -53,8 +55,7 @@ export function EditMemberPage({ memberId, onBack }: EditMemberPageProps) {
             awards: (data.awards || []).join('\n'),
             display_order: data.display_order || 99
           });
-          setImageAssetId(data.image_asset_id ? String(data.image_asset_id) : '');
-          setLegacyImageUrl(data.image_url || '');
+          setExistingImageUrl(getCmsMediaUrl(data, 'image_url', 'image_asset_id'));
         }
         setLoading(false);
       };
@@ -69,21 +70,25 @@ export function EditMemberPage({ memberId, onBack }: EditMemberPageProps) {
     setFormData(prev => ({ ...prev, [name]: type === 'number' ? parseInt(value, 10) || 0 : value }));
   };
 
+  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setNewImage(e.target.files?.[0] ?? null);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setMessage('');
     try {
-      const parsedImageAssetId = imageAssetId.trim()
-        ? parseCmsAssetId(imageAssetId)
-        : null;
-      if (imageAssetId.trim() && !parsedImageAssetId) {
-        throw new Error('Profile Image Asset ID는 양의 정수여야 합니다.');
-      }
+      const imageData = newImage
+        ? {
+            image_url: await readCmsImageFileAsDataUrl(newImage, 'Profile Image'),
+            image_asset_id: null,
+          }
+        : {};
 
       const finalData = {
         ...formData,
-        image_asset_id: parsedImageAssetId,
+        ...imageData,
         education: formData.education.split('\n').filter(line => line.trim() !== ''),
         awards: formData.awards.split('\n').filter(line => line.trim() !== ''),
       };
@@ -124,18 +129,17 @@ export function EditMemberPage({ memberId, onBack }: EditMemberPageProps) {
             <div className="space-y-2"><Label>Display Order (낮을수록 위)</Label><Input name="display_order" type="number" value={formData.display_order} onChange={handleChange} /></div>
             <div className="space-y-2"><Label>Education (한 줄에 하나씩)</Label><Textarea name="education" value={formData.education} onChange={handleChange} rows={3} /></div>
             <div className="space-y-2"><Label>Awards (한 줄에 하나씩)</Label><Textarea name="awards" value={formData.awards} onChange={handleChange} rows={3} /></div>
-            <CmsAssetIdField
-              id="member-image-asset-id"
-              label="Profile Image Asset ID"
-              value={imageAssetId}
-              onChange={setImageAssetId}
-              previewAlt={formData.name || 'Member profile'}
-              description={
-                legacyImageUrl && !imageAssetId
-                  ? `Legacy image fallback: ${getCmsMediaUrl({ image_url: legacyImageUrl }, 'image_url', 'image_asset_id')}`
-                  : undefined
-              }
-            />
+            <div className="space-y-2">
+              <Label htmlFor="member-image-input"></Label>
+              {existingImageUrl && <CmsImage src={existingImageUrl} alt="Current" className="w-24 h-24 object-cover rounded-md border" width={96} height={96} />}
+              <FilePickerButton
+                id="member-image-input"
+                accept="image/*"
+                buttonText="프로필 이미지 선택"
+                onChange={handleImageChange}
+              />
+              {newImage && <p className="text-xs text-muted-foreground">선택됨: {newImage.name}</p>}
+            </div>
             <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={onBack}>목록으로</Button><Button type="submit" disabled={loading}>{loading ? '저장 중...' : '저장'}</Button></div>
             {message && <p className="text-sm text-center pt-2">{message}</p>}
           </form>
