@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { ChevronLeft, ChevronRight, Pause, Play, ExternalLink } from 'lucide-react';
-import { useLanguage } from '@/components/LanguageProvider';
+import { useLanguage } from '@/components/providers/LanguageProvider';
 import { useApplyCssVariables } from '@/hooks/useCssVariables';
 import { motion, AnimatePresence } from 'framer-motion';
 import styles from './ResearchHighlightsSlider.module.css';

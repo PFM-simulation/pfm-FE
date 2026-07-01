@@ -5,7 +5,8 @@
 - Gallery list와 home latest news gallery thumbnail은 `thumbnail_asset_id`를 우선 사용하고, 값이 없을 때만 legacy `thumbnail_url`을 fallback으로 사용한다.
 - People members page와 member detail modal은 `image_asset_id`를 우선 사용하고, 값이 없을 때만 legacy `image_url`을 fallback으로 사용한다. Professor page content는 `profile_image_asset_id`를 우선 사용하고, 값이 없을 때 `profile_image_url`을 fallback으로 사용한다.
 - Notice detail은 `attachments` 배열에 null 또는 URL 없는 항목이 섞여도 렌더링 전에 제거하고, 유효한 legacy attachment URL만 `resolveCmsAssetUrl`로 보정해 표시한다.
-- Gallery create/edit form은 대표 이미지 URL을 직접 받지 않고 필수 양의 정수 CMS asset ID를 받아 `thumbnail_asset_id` payload로 저장한다.
+- Gallery create/edit form은 대표 이미지를 로컬 파일 업로드로 받고, 업로드 결과 `assetId`를 `thumbnail_asset_id` payload로 저장한다.
+- CMS admin/board edit 화면의 본문 이미지, 대표 이미지, 프로필 이미지, 팝업 이미지, 공지 첨부파일은 URL 문자열을 직접 입력받지 않고 `<input type="file">`로 선택한 파일을 `uploadCmsAsset(file)` adapter를 통해 업로드한다. 업로드 결과 URL 변환은 `lib/cmsAssetUpload.ts`와 `lib/cmsUtils.ts` 경계에서 처리한다.
 - Research page 대표 미디어는 `representative_media`와 보정된 URL이 모두 있을 때만 이미지/비디오를 렌더링하고, 값이 없으면 placeholder를 표시한다.
 - `CmsImage`는 이미 계산된 URL 문자열을 표시하는 presentation wrapper이며, resource별 field 선택이나 backend contract 판단을 직접 소유하지 않는다.
 - `ImageCarousel`은 CMS section media 배열에 null/undefined 항목이 섞여도 렌더링 전에 제거하며, URL 보정은 `lib/cmsUtils.ts` helper에 위임한다.
@@ -16,6 +17,13 @@
 - CMS 콘텐츠 관리는 `AdminPage2`를 `cms-content` 탭에 embedded로 렌더링한다. 이 컴포넌트는 `collectAllCmsRecords`, `listCmsPages`, `deleteCmsRecord` helper와 CMS edit form 전환만 담당하며, 목록 조회 실패 시 loading state를 종료하고 화면 상태만 정리한다.
 - `/cmsl2004`와 `/cmsl20042`는 각각 `/cmsl20043?tab=cms-posts`, `/cmsl20043?tab=cms-content`로 리다이렉트한다. 이전 독립 admin login flow는 유지하지 않는다.
 - 인증 화면 component는 `LoginPage` 하나만 둔다. 기존 legacy admin login, forgot password page, reset password page component는 제거하고, 비밀번호 재설정은 `LoginPage` 내부 dialog가 담당한다.
+
+## 2026-06-30 Adaptive Mobile UI Parity
+- `MobileNavigation`은 desktop `Navigation`과 동일하게 `PFM Simulation` 그룹 아래 `PFM AI Chat`과 `Login` 하위 항목을 제공한다.
+- 모바일 메뉴 버튼은 우측 상단에 있으므로 portal drawer도 우측에서 열리고 우측에 고정된다. 배경 overlay는 닫기만 담당하며 navigation intent나 route state를 소유하지 않는다.
+- `PfmWorkbenchLayout`은 `xl` 미만 compact layout에서 좌측 세션 트리와 우측 context panel을 본문 위에 세로로 쌓지 않고 각각 좌/우 overlay drawer로 표시한다.
+- Compact layout의 좌/우 drawer는 기존 sidebar/contextPanel React node를 재사용하므로 desktop에서 제공하는 session tree, result/visualization tools, run context 기능을 제거하지 않는다.
+- 데스크톱의 좌/우 panel width handle과 하단 workbench height handle은 desktop 전용 조절 UI다. Compact layout에서는 중앙 workspace 높이를 viewport 기준으로 잡고 drawer open state만 UI-local로 관리한다.
 
 ## 2026-06-22 Login Email Verification
 - `LoginPage`는 로그인 성공 응답의 `user.emailVerified`만 확인해 이메일 인증 모달을 표시하고, 이메일/code 입력과 pending/error/success UI 상태만 소유한다.
@@ -58,7 +66,6 @@
 - Simulation UI is grouped by ownership: `components/simulation/workbench/*` for shell/layout, `components/simulation/viewer/*` for VTK rendering/cache/helpers, `components/simulation/results/*` for result exploration and job result UI, and `components/simulation/sessions/*` for chat/session/simulation list state.
 - Cross-folder imports should prefer the `@/...` alias; relative imports are reserved for same small subfolder helpers and tests.
 
-<<<<<<< HEAD
 ## 2026-06-28 Component CSS Modules
 - Components that own extracted static CSS use `Foo/Foo.tsx`, `Foo/Foo.module.css`, and `Foo/index.ts`.
 - Move fixed inline styles such as dimensions, positioning, shadows, static transforms, scrollbar styling, and fixed grid placement into the CSS Module.
@@ -67,8 +74,6 @@
 - Do not move Tailwind utility class names into CSS Modules as part of this convention-only refactor.
 - Allowed inline-style exceptions: `ColorBends`/`LogoLoop`/`sidebar` public style passthrough, `TiltedCard` MotionValue transforms, `chart` Recharts dynamic `<style>` and payload colors, and `VtkResultViewer` analysis tooltip/legend/marker CSS variables.
 
-=======
->>>>>>> origin/dev
 프로젝트 단위를 어떻게 분리하고 재사용하는지 기록한다.
 
 ## 분리 기준
@@ -90,7 +95,7 @@
 - `ResultExplorerPanel`은 선택된 result의 상세, 기본 파일 다운로드, 로그/BASIC excerpt, result detail에 포함된 시각화 field 후보 선택을 담당한다. field catalog 조회와 field file 조회/다운로드 UI는 제공하지 않는다. endpoint/path/query/download 처리는 `lib/api/results.ts` helper에 위임하고, visualization 생성은 직접 수행하지 않고 callback으로 상위 페이지에 전달한다.
 - `ResultWorkspace`는 result explorer와 VTK viewer 배치만 담당한다. viewer URL, iframe, backend visualization session id를 받지 않는다.
 - `ResultWorkspace`는 `mode='explorer' | 'viewer' | 'all'`로 Result Explorer와 direct VTK viewer를 중앙 워크벤치 탭에 분리 렌더링할 수 있다. API helper 호출이나 visualization session 생성 책임을 갖지 않는다. `/simulation2` 워크벤치에서는 `VtkResultViewer`의 컬러맵/range/analysis/export 도구를 우측 context panel host로 portal 렌더링한다.
-- `PfmWorkbenchLayout`은 toolbar, left sidebar, center workspace, right context panel의 구조, panel collapse 상태, 데스크톱 좌/우 패널 폭 조절 handle, 전체 워크벤치 높이 조절 handle만 담당한다. 워크벤치 본문은 VTK.js viewer 표시 공간을 확보하기 위해 조절 가능한 고정 높이 안에 배치하고, 좌측/중앙/우측 패널은 같은 높이 안에서 서로 독립된 내부 스크롤 경계를 가진다. 좌/우 폭 조절 handle과 하단 전체 높이 handle은 VTK canvas보다 높은 stacking layer에 둔다.
+- `PfmWorkbenchLayout`은 toolbar, left sidebar, center workspace, right context panel의 구조, panel collapse 상태, 데스크톱 좌/우 패널 폭 조절 handle, 전체 워크벤치 높이 조절 handle만 담당한다. 워크벤치 본문은 VTK.js viewer 표시 공간을 확보하기 위해 조절 가능한 고정 높이 안에 배치하고, 좌측/중앙/우측 패널은 같은 높이 안에서 서로 독립된 내부 스크롤 경계를 가진다. `xl` 미만 compact layout에서는 좌측 세션 트리와 우측 context panel을 각각 좌/우 overlay drawer로 열어 desktop 기능을 유지한다. 좌/우 폭 조절 handle과 하단 전체 높이 handle은 VTK canvas보다 높은 stacking layer에 두며 compact layout에서는 숨긴다.
 - `SimulationTreeSidebar`는 `useChatSessions`, `useSimulationList`, `useSimulationJobResults`를 사용해 chat session -> linked simulation -> selected simulation jobs 트리를 구성한다. 전체 simulation별 job을 반복 조회하지 않고 현재 선택된 simulation의 job만 채운다. 사용자가 다른 simulation job 패널을 펼치면 해당 simulation 선택 흐름을 트리거해 실제 job 목록을 로드한다. 세션은 좌측 패널 상단에서 backend page/size 응답으로 이동하고, rename/delete는 `useChatSessions`의 `updateChatSession`/`deleteChatSession` helper 경계를 통해 수행한다. 현재 simulation의 job 목록은 로드된 cache-only 응답 안에서 client page를 나눈다.
 - `WorkbenchTabs`는 `chat`, `visualization`, `resultExplorer` 세 중앙 탭의 전환과 고정 높이 탭 content frame만 담당한다. 탭 바깥의 중앙 스크롤을 만들지 않고, 각 탭 view가 필요한 내부 스크롤 경계를 소유한다.
 - `ChatWorkbenchView`, `VisualizationWorkbenchView`, `ResultExplorerWorkbenchView`는 각 중앙 탭의 frame과 empty state만 담당하고 기존 chat/result/viewer 컴포넌트를 재사용한다. 채팅 탭은 별도 simulation/job/input summary 카드를 두지 않고 `ChatPanel`의 compact header가 현재 chat session title, rename, delete intent를 노출한다. 하단 입력 영역은 고정하고 message timeline 영역만 남은 높이에서 스크롤한다. Result Explorer 탭은 자체 result content 스크롤을 가진다.

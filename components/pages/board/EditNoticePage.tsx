@@ -1,16 +1,18 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
-import { getCmsRecordData, updateCmsRecord } from '@/lib/api/cms';
+import { getCmsRecordData, updateCmsRecord, uploadCmsAsset } from '@/lib/api/cms';
 import { X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TiptapEditor } from '@/components/ui/tiptap-editor';
+import { FileUploadDialog } from '@/components/ui/file-upload-dialog';
 import type { Editor } from '@tiptap/react';
+import { getUploadedCmsAssetUrl } from '@/lib/cmsAssetUpload';
 import { getErrorMessage } from '@/lib/cmsUtils';
 
 interface Attachment { name: string; url: string; }
@@ -38,10 +40,13 @@ export function EditNoticePage({ id }: EditNoticePageProps) {
   const [contentKo, setContentKo] = useState('');
   const [author, setAuthor] = useState('');
   const [existingAttachments, setExistingAttachments] = useState<Attachment[]>([]);
-  const [newAttachmentName, setNewAttachmentName] = useState('');
-  const [newAttachmentUrl, setNewAttachmentUrl] = useState('');
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
+  const [isImageUploadDialogOpen, setIsImageUploadDialogOpen] = useState(false);
+  const [imageUploadError, setImageUploadError] = useState('');
+  const [isImageUploading, setIsImageUploading] = useState(false);
+  const [isAttachmentUploading, setIsAttachmentUploading] = useState(false);
+  const pendingImageEditorRef = useRef<Editor | null>(null);
 
   useEffect(() => {
     const fetchNotice = async () => {
@@ -64,25 +69,83 @@ export function EditNoticePage({ id }: EditNoticePageProps) {
   const removeExistingAttachment = (index: number) => {
     setExistingAttachments(existingAttachments.filter((_, i) => i !== index));
   };
-  const addAttachment = () => {
-    const name = newAttachmentName.trim();
-    const url = newAttachmentUrl.trim();
-    if (!name || !url) {
-      setMessage('첨부파일 이름과 URL을 모두 입력하세요.');
+
+  const handleImageUploadDialogOpenChange = useCallback((open: boolean) => {
+    setIsImageUploadDialogOpen(open);
+
+    if (!open) {
+      pendingImageEditorRef.current = null;
+      setImageUploadError('');
+    }
+  }, []);
+
+  const handleImageUpload = useCallback((editor: Editor) => {
+    pendingImageEditorRef.current = editor;
+    setImageUploadError('');
+    setIsImageUploadDialogOpen(true);
+  }, []);
+
+  const handleConfirmImageUpload = useCallback(async (files: File[]) => {
+    const file = files[0];
+    if (!file) {
+      setImageUploadError('업로드할 이미지 파일을 선택하세요.');
       return;
     }
-    setExistingAttachments(prev => [...prev, { name, url }]);
-    setNewAttachmentName('');
-    setNewAttachmentUrl('');
-    setMessage('');
-  };
+    if (!file.type.startsWith('image/')) {
+      setImageUploadError('이미지 파일만 업로드할 수 있습니다.');
+      return;
+    }
 
-  const handleImageUpload = useCallback(async (editor: Editor) => {
-    const imageUrl = window.prompt('삽입할 이미지 URL을 입력하세요.');
-    const trimmedUrl = imageUrl?.trim();
-    if (!trimmedUrl) return;
-    editor.chain().focus().setImage({ src: trimmedUrl }).run();
-  }, []);
+    const pendingImageEditor = pendingImageEditorRef.current;
+    if (!pendingImageEditor) {
+      setImageUploadError('이미지를 삽입할 편집기를 찾을 수 없습니다.');
+      return;
+    }
+
+    setIsImageUploading(true);
+    setImageUploadError('');
+
+    try {
+      const uploadedAsset = await uploadCmsAsset(file);
+      const imageUrl = getUploadedCmsAssetUrl(uploadedAsset);
+      if (!imageUrl) throw new Error('업로드된 이미지 URL을 확인할 수 없습니다.');
+
+      pendingImageEditor.chain().focus().setImage({ src: imageUrl }).run();
+      handleImageUploadDialogOpenChange(false);
+    } catch (error) {
+      setImageUploadError(`이미지 업로드 실패: ${getErrorMessage(error)}`);
+    } finally {
+      setIsImageUploading(false);
+    }
+  }, [handleImageUploadDialogOpenChange]);
+
+  const handleAttachmentFilesChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files ?? []);
+    if (files.length === 0) return;
+
+    setIsAttachmentUploading(true);
+    setMessage('');
+
+    try {
+      const uploadedAssets = await Promise.all(files.map(file => uploadCmsAsset(file)));
+      const uploadedAttachments = uploadedAssets.map((asset) => ({
+        name: asset.fileName,
+        url: getUploadedCmsAssetUrl(asset),
+      }));
+
+      if (uploadedAttachments.some(attachment => !attachment.url)) {
+        throw new Error('업로드된 파일 URL을 확인할 수 없습니다.');
+      }
+
+      setExistingAttachments(prev => [...prev, ...uploadedAttachments]);
+      setMessage(`${uploadedAttachments.length}개 파일을 업로드했습니다.`);
+    } catch (error) {
+      setMessage(`첨부파일 업로드 실패: ${getErrorMessage(error)}`);
+    } finally {
+      setIsAttachmentUploading(false);
+      event.target.value = '';
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -158,7 +221,7 @@ export function EditNoticePage({ id }: EditNoticePageProps) {
             </Tabs>
 
             <div className="space-y-2 mt-4">
-              <Label>첨부파일 URL</Label>
+              <Label htmlFor="notice-edit-attachments">첨부파일 업로드</Label>
               {existingAttachments.length > 0 && (
                 <div className="mt-2 space-y-2">
                   <p className="text-sm font-medium">현재 파일:</p>
@@ -172,11 +235,8 @@ export function EditNoticePage({ id }: EditNoticePageProps) {
                   </ul>
                 </div>
               )}
-              <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto]">
-                <Input value={newAttachmentName} onChange={(e) => setNewAttachmentName(e.target.value)} placeholder="파일명" />
-                <Input type="url" value={newAttachmentUrl} onChange={(e) => setNewAttachmentUrl(e.target.value)} placeholder="https://..." />
-                <Button type="button" variant="outline" onClick={addAttachment}>추가</Button>
-              </div>
+              <Input id="notice-edit-attachments" type="file" multiple disabled={isAttachmentUploading} onChange={handleAttachmentFilesChange} />
+              {isAttachmentUploading && <p className="text-sm text-muted-foreground">첨부파일을 업로드하는 중입니다.</p>}
             </div>
             <div className="flex justify-between items-center mt-8">
               <Button type="submit" disabled={loading}>{loading ? '수정 중...' : '수정 완료'}</Button>
@@ -186,6 +246,18 @@ export function EditNoticePage({ id }: EditNoticePageProps) {
           </form>
         </CardContent>
       </Card>
+      <FileUploadDialog
+        open={isImageUploadDialogOpen}
+        onOpenChange={handleImageUploadDialogOpenChange}
+        title="이미지 업로드"
+        description="로컬 이미지 파일을 업로드한 뒤 현재 편집 위치에 삽입합니다."
+        label="이미지 파일"
+        accept="image/*"
+        onConfirm={handleConfirmImageUpload}
+        isUploading={isImageUploading}
+        error={imageUploadError}
+        confirmLabel="삽입"
+      />
     </div>
   );
 }

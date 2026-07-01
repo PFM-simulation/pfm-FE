@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import { Bot, FolderSearch, ScanSearch } from 'lucide-react';
 
-import { useLanguage } from '@/components/LanguageProvider';
+import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { WorkbenchTab } from './types';
 

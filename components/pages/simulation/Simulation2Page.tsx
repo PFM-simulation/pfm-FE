@@ -3,14 +3,9 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader2, Play, RefreshCw } from 'lucide-react';
-<<<<<<< HEAD:components/pages/Simulation2Page.tsx
-import { BugReportButton } from '@/components/simulation/BugReportButton';
-import { useLanguage } from '@/components/LanguageProvider';
-import { JobResultListCard } from '@/components/simulation/JobResultListCard';
-=======
+import { useLanguage } from '@/components/providers/LanguageProvider';
 import { BugReportButton } from '@/components/simulation/workbench/BugReportButton';
 import { JobResultListCard } from '@/components/simulation/results/JobResultListCard';
->>>>>>> origin/dev:components/pages/simulation/Simulation2Page.tsx
 import {
   getPfmChatDraftKey,
   usePfmDraftStore,

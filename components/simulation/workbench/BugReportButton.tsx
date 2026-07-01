@@ -2,7 +2,7 @@
 
 import { Bug, ExternalLink } from 'lucide-react';
 
-import { useLanguage } from '@/components/LanguageProvider';
+import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
 
 const BUG_REPORT_FORM_URL =

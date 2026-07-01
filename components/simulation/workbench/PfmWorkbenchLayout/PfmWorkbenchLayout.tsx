@@ -11,7 +11,7 @@ import {
   PanelRightOpen,
 } from 'lucide-react';
 
-import { useLanguage } from '@/components/LanguageProvider';
+import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
 import { useApplyCssVariables } from '@/hooks/useCssVariables';
 import { cn } from '@/lib/utils';
@@ -41,6 +41,7 @@ const DEFAULT_WORKBENCH_HEIGHT = 980;
 const MIN_WORKBENCH_HEIGHT = 680;
 const MAX_WORKBENCH_HEIGHT = 1800;
 const WORKBENCH_HEIGHT_KEYBOARD_STEP = 48;
+const COMPACT_WORKBENCH_MEDIA_QUERY = '(max-width: 1279px)';
 
 function clampPanelWidth(width: number, minWidth: number, maxWidth: number): number {
   return Math.min(Math.max(width, minWidth), Math.max(minWidth, maxWidth));
@@ -83,6 +84,7 @@ export function PfmWorkbenchLayout({
   const { t } = useLanguage();
   const workbenchGridRef = useRef<HTMLDivElement | null>(null);
   const workbenchSectionRef = useRef<HTMLElement | null>(null);
+  const previousIsCompactLayoutRef = useRef<boolean | null>(null);
   const panelResizeDragRef = useRef<{
     panel: WorkbenchResizablePanel;
     pointerId: number;
@@ -99,6 +101,7 @@ export function PfmWorkbenchLayout({
   const [sidebarWidth, setSidebarWidth] = useState(DEFAULT_SIDEBAR_WIDTH);
   const [contextWidth, setContextWidth] = useState(DEFAULT_CONTEXT_WIDTH);
   const [workbenchHeight, setWorkbenchHeight] = useState(DEFAULT_WORKBENCH_HEIGHT);
+  const [isCompactLayout, setIsCompactLayout] = useState(false);
 
   const gridTemplateColumns = useMemo(() => (
     getGridTemplateColumns(isSidebarOpen, isContextOpen, sidebarWidth, contextWidth)
@@ -254,8 +257,55 @@ export function PfmWorkbenchLayout({
   }, [updateWorkbenchHeight, workbenchHeight]);
 
   useEffect(() => {
-    updateWorkbenchHeight(Math.max(DEFAULT_WORKBENCH_HEIGHT, window.innerHeight - 24));
+    const mediaQuery = window.matchMedia(COMPACT_WORKBENCH_MEDIA_QUERY);
+    const getAdaptiveHeight = () => (
+      mediaQuery.matches
+        ? Math.max(MIN_WORKBENCH_HEIGHT, window.innerHeight - 88)
+        : Math.max(DEFAULT_WORKBENCH_HEIGHT, window.innerHeight - 24)
+    );
+    const syncLayoutMode = (nextIsCompactLayout: boolean) => {
+      setIsCompactLayout(nextIsCompactLayout);
+
+      if (previousIsCompactLayoutRef.current !== nextIsCompactLayout) {
+        if (nextIsCompactLayout) {
+          setIsSidebarOpen(false);
+          setIsContextOpen(false);
+        } else {
+          setIsSidebarOpen(true);
+          setIsContextOpen(true);
+        }
+        previousIsCompactLayoutRef.current = nextIsCompactLayout;
+      }
+
+      updateWorkbenchHeight(getAdaptiveHeight());
+    };
+    const handleMediaChange = (event: MediaQueryListEvent) => {
+      syncLayoutMode(event.matches);
+    };
+    const handleResize = () => {
+      updateWorkbenchHeight(getAdaptiveHeight());
+    };
+
+    syncLayoutMode(mediaQuery.matches);
+    mediaQuery.addEventListener('change', handleMediaChange);
+    window.addEventListener('resize', handleResize);
+
+    return () => {
+      mediaQuery.removeEventListener('change', handleMediaChange);
+      window.removeEventListener('resize', handleResize);
+    };
   }, [updateWorkbenchHeight]);
+
+  useEffect(() => {
+    if (!isCompactLayout || (!isSidebarOpen && !isContextOpen)) return;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [isCompactLayout, isContextOpen, isSidebarOpen]);
 
   const workbenchVariables = useMemo(() => ({
     '--pfm-workbench-height': `${workbenchHeight}px`,
@@ -318,7 +368,7 @@ export function PfmWorkbenchLayout({
           )}
         >
           {isSidebarOpen && (
-            <aside className="relative z-0 h-full min-h-0 overflow-hidden border-r border-slate-200 bg-white max-xl:h-[calc(100svh-7rem)] max-xl:border-b max-xl:border-r-0">
+            <aside className="relative z-0 h-full min-h-0 overflow-hidden border-r border-slate-200 bg-white max-xl:hidden">
               {sidebar}
             </aside>
           )}
@@ -346,7 +396,7 @@ export function PfmWorkbenchLayout({
             </button>
           )}
 
-          <main className="relative z-0 h-full min-h-0 min-w-0 overflow-hidden bg-[#f7f9fc] max-xl:h-[calc(100svh-7rem)]">
+          <main className="relative z-0 h-full min-h-0 min-w-0 overflow-hidden bg-[#f7f9fc]">
             {children}
           </main>
 
@@ -374,15 +424,53 @@ export function PfmWorkbenchLayout({
           )}
 
           {isContextOpen && (
-            <aside className="relative z-0 h-full min-h-0 overflow-hidden border-l border-slate-200 bg-white max-xl:h-[calc(100svh-7rem)] max-xl:border-l-0 max-xl:border-t">
+            <aside className="relative z-0 h-full min-h-0 overflow-hidden border-l border-slate-200 bg-white max-xl:hidden">
               {contextPanel}
             </aside>
           )}
         </div>
 
+        {isCompactLayout && isSidebarOpen && (
+          <div className="fixed inset-0 z-[10020] xl:hidden">
+            <button
+              type="button"
+              className="absolute inset-0 bg-slate-950/45 backdrop-blur-sm"
+              aria-label={t('pfm.layout.collapse_left')}
+              onClick={() => setIsSidebarOpen(false)}
+            />
+            <aside
+              className="absolute inset-y-0 left-0 flex w-[min(23rem,calc(100vw-2rem))] max-w-full flex-col overflow-hidden bg-white shadow-2xl animate-in slide-in-from-left duration-200"
+              role="dialog"
+              aria-modal="true"
+              aria-label={t('pfm.layout.open_left')}
+            >
+              {sidebar}
+            </aside>
+          </div>
+        )}
+
+        {isCompactLayout && isContextOpen && (
+          <div className="fixed inset-0 z-[10020] xl:hidden">
+            <button
+              type="button"
+              className="absolute inset-0 bg-slate-950/45 backdrop-blur-sm"
+              aria-label={t('pfm.layout.collapse_right')}
+              onClick={() => setIsContextOpen(false)}
+            />
+            <aside
+              className="absolute inset-y-0 right-0 flex w-[min(24rem,calc(100vw-2rem))] max-w-full flex-col overflow-hidden bg-white shadow-2xl animate-in slide-in-from-right duration-200"
+              role="dialog"
+              aria-modal="true"
+              aria-label={t('pfm.layout.open_right')}
+            >
+              {contextPanel}
+            </aside>
+          </div>
+        )}
+
         <button
           type="button"
-          className="relative z-30 flex h-5 w-full shrink-0 cursor-row-resize touch-none items-center justify-center rounded-md border border-slate-200 bg-slate-100 text-slate-500 shadow-sm transition-colors hover:bg-blue-50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          className="relative z-30 hidden h-5 w-full shrink-0 cursor-row-resize touch-none items-center justify-center rounded-md border border-slate-200 bg-slate-100 text-slate-500 shadow-sm transition-colors hover:bg-blue-50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary xl:flex"
           title={t('pfm.layout.resize_height')}
           aria-label={t('pfm.layout.resize_height')}
           role="separator"

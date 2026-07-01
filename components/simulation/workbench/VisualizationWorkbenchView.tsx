@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import { Eye, Loader2 } from 'lucide-react';
 
-import { useLanguage } from '@/components/LanguageProvider';
+import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
 
 interface VisualizationWorkbenchViewProps {

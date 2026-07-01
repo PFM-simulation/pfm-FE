@@ -43,7 +43,7 @@ import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
-import styles from './viewer/VtkResultViewer/VtkResultViewer.module.css';
+import styles from './VtkResultViewer/VtkResultViewer.module.css';
 
 import {
   useVtkTimestepCache,

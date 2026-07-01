@@ -1,7 +1,7 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { LanguageProvider } from '@/components/LanguageProvider';
+import { LanguageProvider } from '@/components/providers/LanguageProvider';
 import { BugReportButton } from '@/components/simulation/BugReportButton';
 
 describe('BugReportButton', () => {

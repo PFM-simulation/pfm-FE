@@ -8,11 +8,14 @@ import {
   collectAllCmsRecords,
   getCmsPageContent,
   updateCmsPageContent,
+  uploadCmsAsset,
 } from '@/lib/api/cms';
+import { CmsImage } from '@/components/cms/CmsImage';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Trash2, Plus } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { getUploadedCmsAssetUrl } from '@/lib/cmsAssetUpload';
 import { getErrorMessage } from '@/lib/cmsUtils';
 
 interface EditPageContentFormProps {
@@ -70,6 +73,7 @@ export function EditPageContentForm({ pageKey, onBack }: EditPageContentFormProp
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
   const [allPublications, setAllPublications] = useState<PublicationOption[]>([]);
+  const [uploadingMediaKey, setUploadingMediaKey] = useState<string | null>(null);
 
   // Professor 전용 상태
   const [textBlocks, setTextBlocks] = useState({
@@ -133,6 +137,29 @@ export function EditPageContentForm({ pageKey, onBack }: EditPageContentFormProp
     }));
   };
 
+  const handleRepresentativeMediaFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    setUploadingMediaKey('representative_media');
+    setMessage('');
+
+    try {
+      const uploadedAsset = await uploadCmsAsset(file);
+      const uploadedMediaUrl = getUploadedCmsAssetUrl(uploadedAsset);
+      if (!uploadedMediaUrl) throw new Error('업로드된 이미지 URL을 확인할 수 없습니다.');
+
+      handleRepresentativeChange('url', uploadedMediaUrl);
+      handleRepresentativeChange('type', 'image');
+      setMessage('대표 이미지를 업로드했습니다.');
+    } catch (err: unknown) {
+      setMessage(`대표 이미지 업로드 실패: ${getErrorMessage(err)}`);
+    } finally {
+      setUploadingMediaKey(null);
+      event.target.value = '';
+    }
+  };
+
   // --- Research Section Handlers (New Structure) ---
   
   // 1. 섹션 추가
@@ -172,10 +199,38 @@ export function EditPageContentForm({ pageKey, onBack }: EditPageContentFormProp
   // 5. 섹션 내부 이미지 수정
   const handleSectionImageChange = (sectionIndex: number, imageIndex: number, field: string, value: string) => {
     const updatedSections = [...(content?.research_sections || [])];
-    const updatedImages = [...updatedSections[sectionIndex].images];
+    const updatedImages = [...(updatedSections[sectionIndex].images || [])];
     updatedImages[imageIndex] = { ...updatedImages[imageIndex], [field]: value };
     updatedSections[sectionIndex].images = updatedImages;
     setContent(prev => ({ ...prev, research_sections: updatedSections }));
+  };
+
+  const handleSectionMediaFileChange = async (
+    event: React.ChangeEvent<HTMLInputElement>,
+    sectionIndex: number,
+    imageIndex: number,
+  ) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    const uploadKey = `section-${sectionIndex}-media-${imageIndex}`;
+    setUploadingMediaKey(uploadKey);
+    setMessage('');
+
+    try {
+      const uploadedAsset = await uploadCmsAsset(file);
+      const uploadedMediaUrl = getUploadedCmsAssetUrl(uploadedAsset);
+      if (!uploadedMediaUrl) throw new Error('업로드된 이미지 URL을 확인할 수 없습니다.');
+
+      handleSectionImageChange(sectionIndex, imageIndex, 'url', uploadedMediaUrl);
+      handleSectionImageChange(sectionIndex, imageIndex, 'type', 'image');
+      setMessage('섹션 이미지를 업로드했습니다.');
+    } catch (err: unknown) {
+      setMessage(`섹션 이미지 업로드 실패: ${getErrorMessage(err)}`);
+    } finally {
+      setUploadingMediaKey(null);
+      event.target.value = '';
+    }
   };
 
   // 6. 섹션 내부 이미지 삭제
@@ -257,16 +312,25 @@ export function EditPageContentForm({ pageKey, onBack }: EditPageContentFormProp
                     <Label className="font-bold text-primary">Representative Figure (Top)</Label>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div className="space-y-1">
-                        <Label>URL</Label>
-                        <Input value={content?.representative_media?.url || ''} onChange={(e) => handleRepresentativeChange('url', e.target.value)} placeholder="Image/Video URL" />
-                      </div>
-                      <div className="space-y-1">
                         <Label>Type</Label>
                         <Select value={content?.representative_media?.type || 'image'} onValueChange={(val) => handleRepresentativeChange('type', val)}>
                           <SelectTrigger><SelectValue /></SelectTrigger>
                           <SelectContent><SelectItem value="image">Image</SelectItem><SelectItem value="video">Video</SelectItem></SelectContent>
                         </Select>
                       </div>
+                      {content?.representative_media?.type === 'video' ? (
+                        <div className="space-y-1">
+                          <Label>Video URL</Label>
+                          <Input value={content?.representative_media?.url || ''} onChange={(e) => handleRepresentativeChange('url', e.target.value)} placeholder="Video URL" />
+                        </div>
+                      ) : (
+                        <div className="space-y-1">
+                          <Label htmlFor="representative-media-file">Image File</Label>
+                          {content?.representative_media?.url && <CmsImage src={content.representative_media.url} alt={content.representative_media.alt || 'Representative media'} className="max-w-xs rounded-md border" />}
+                          <Input id="representative-media-file" type="file" accept="image/*" disabled={uploadingMediaKey === 'representative_media'} onChange={handleRepresentativeMediaFileChange} />
+                          {uploadingMediaKey === 'representative_media' && <p className="text-xs text-muted-foreground">대표 이미지를 업로드하는 중입니다.</p>}
+                        </div>
+                      )}
                     </div>
                   </div>
                 </AccordionContent>
@@ -354,15 +418,33 @@ export function EditPageContentForm({ pageKey, onBack }: EditPageContentFormProp
                                     </Select>
                                 </div>
 
-                                {/* 2. URL 입력 */}
+                                {/* 2. 이미지 업로드 또는 비디오 URL 입력 */}
                                 <div className="col-span-5 space-y-1">
-                                    <span className="text-xs text-muted-foreground">URL</span>
-                                    <Input 
-                                      value={img.url} 
-                                      onChange={(e) => handleSectionImageChange(idx, imgIdx, 'url', e.target.value)} 
-                                      className="h-8 bg-background" 
-                                      placeholder="https://..."
-                                    />
+                                    {img.type === 'video' ? (
+                                      <>
+                                        <span className="text-xs text-muted-foreground">Video URL</span>
+                                        <Input
+                                          value={img.url || ''}
+                                          onChange={(e) => handleSectionImageChange(idx, imgIdx, 'url', e.target.value)}
+                                          className="h-8 bg-background"
+                                          placeholder="https://..."
+                                        />
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Label htmlFor={`section-${idx}-media-${imgIdx}`} className="text-xs text-muted-foreground">Image File</Label>
+                                        {img.url && <CmsImage src={img.url} alt={img.alt || 'Section media'} className="max-w-xs rounded-md border" />}
+                                        <Input
+                                          id={`section-${idx}-media-${imgIdx}`}
+                                          type="file"
+                                          accept="image/*"
+                                          disabled={uploadingMediaKey === `section-${idx}-media-${imgIdx}`}
+                                          onChange={(event) => handleSectionMediaFileChange(event, idx, imgIdx)}
+                                          className="h-8 bg-background"
+                                        />
+                                        {uploadingMediaKey === `section-${idx}-media-${imgIdx}` && <p className="text-xs text-muted-foreground">이미지를 업로드하는 중입니다.</p>}
+                                      </>
+                                    )}
                                 </div>
 
                                 {/* 3. Alt Text 입력 */}
@@ -426,7 +508,7 @@ export function EditPageContentForm({ pageKey, onBack }: EditPageContentFormProp
                       {content?.related_publication_ids?.map((id: number) => (
                         <div key={id} className="flex justify-between items-center bg-muted px-3 py-2 rounded text-sm">
                            <span>ID: {id}</span>
-                           <Button type="button" variant="ghost" size="sm" onClick={() => setContent(prev => ({ ...prev, related_publication_ids: prev.related_publication_ids.filter((pid: number) => pid !== id) }))}>
+                           <Button type="button" variant="ghost" size="sm" onClick={() => setContent(prev => prev ? ({ ...prev, related_publication_ids: (prev.related_publication_ids || []).filter((pid: number) => pid !== id) }) : prev)}>
                              <Trash2 className="w-4 h-4" />
                            </Button>
                         </div>

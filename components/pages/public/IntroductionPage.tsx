@@ -1,10 +1,6 @@
 "use client";
 
 import React, { useState, useEffect } from 'react';
-<<<<<<< HEAD:components/pages/IntroductionPage.tsx
-=======
-import { getCmsPageContent } from '@/lib/api/cms';
->>>>>>> origin/dev:components/pages/public/IntroductionPage.tsx
 import { isCmsRecord } from '@/lib/cmsUtils';
 import { getCmsPageContent } from '@/lib/api/cms';
 

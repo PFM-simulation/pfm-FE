@@ -1,1 +1,1 @@
-export { ResultWorkspace } from './ResultWorkspace';
+export { ResultWorkspace } from '../ResultWorkspace';

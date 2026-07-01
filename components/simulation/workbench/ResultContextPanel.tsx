@@ -2,7 +2,7 @@
 
 import { Eye, Loader2, ScanSearch } from 'lucide-react';
 
-import { useLanguage } from '@/components/LanguageProvider';
+import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import type { ResultSummary } from '@/lib/api/results';

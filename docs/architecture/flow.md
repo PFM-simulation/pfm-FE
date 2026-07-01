@@ -190,6 +190,7 @@
   8. 사용자가 시각화 열기를 명시하면 direct VTK viewer state를 열고 중앙 탭을 `visualization`으로 전환한다.
   9. 우측 context panel은 active tab에 맞는 요약과 intent button을 표시한다. Visualization 탭에서는 `VtkResultViewer`가 소유한 color map, scalar range, probe/profile/stats/time/export 도구가 우측 panel host로 portal 렌더링된다.
   10. 좌측 트리, 중앙 탭 영역, 우측 context panel은 VTK.js viewer를 더 넓게 보여줄 수 있는 같은 workbench 높이 안에 고정되고 각 패널 내부 스크롤로 긴 내용을 탐색한다. 데스크톱 layout에서는 좌측/우측 패널 경계 handle을 drag하거나 키보드로 조작해 각 패널 폭을 UI-local state로 조절할 수 있고, 하단 전체 높이 handle을 drag하면 좌측/중앙/우측 패널의 공통 세로 높이가 함께 늘거나 줄어든다.
+  11. `xl` 미만 compact layout에서는 좌측 트리와 우측 context panel을 중앙 workspace 아래에 세로로 쌓지 않는다. 좌측 toolbar 버튼은 세션 트리 drawer를 좌측에서 열고, 우측 toolbar 버튼은 context/tool drawer를 우측에서 열며, 각 drawer는 desktop에서 쓰는 동일한 sidebar/contextPanel node를 표시한다.
 - Validation: 좌측 트리는 없는 linked simulation이나 job 목록을 안전하게 빈 상태로 표시한다. 전체 simulation별 job 반복 조회는 하지 않는다. active job이 현재 job page 밖에 있으면 해당 job page로 자동 이동한다.
 - Empty state: session이 없으면 좌측 트리에 빈 상태를 표시하고, result가 선택되지 않으면 Result Explorer 탭은 빈 상태를 표시한다.
 - Error state: session/simulation/job-result 목록 조회 오류는 좌측 트리 영역에 표시한다. 기능별 backend 오류는 기존 `ApiErrorNotice` 경계를 유지한다.

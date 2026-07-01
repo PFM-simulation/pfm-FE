@@ -1,11 +1,11 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { createCmsRecord, getCmsRecordData, updateCmsRecord } from '@/lib/api/cms';
+import { createCmsRecord, getCmsRecordData, updateCmsRecord, uploadCmsAsset } from '@/lib/api/cms';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label as CheckboxLabel } from '@/components/ui/label';
 import {
@@ -15,9 +15,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { FileUploadDialog } from '@/components/ui/file-upload-dialog';
 import { TiptapEditor } from '@/components/ui/tiptap-editor';
 import type { Editor } from '@tiptap/react';
 import { CmsImage } from '@/components/cms/CmsImage';
+import { getUploadedCmsAssetUrl } from '@/lib/cmsAssetUpload';
 import { getErrorMessage, resolveCmsHtmlAssetUrls } from '@/lib/cmsUtils';
 
 interface EditPopupPageProps {
@@ -45,6 +47,11 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+  const [isImageUploadDialogOpen, setIsImageUploadDialogOpen] = useState(false);
+  const [imageUploadError, setImageUploadError] = useState('');
+  const [isImageUploading, setIsImageUploading] = useState(false);
+  const [isPopupImageUploading, setIsPopupImageUploading] = useState(false);
+  const pendingImageEditorRef = useRef<Editor | null>(null);
 
   useEffect(() => {
     if (popupId) {
@@ -73,12 +80,76 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
     setFormData(prev => ({ ...prev, [name]: value }));
   };
 
-  const handleImageUpload = useCallback(async (editor: Editor) => {
-    const imageUrl = window.prompt('삽입할 이미지 URL을 입력하세요.');
-    const trimmedUrl = imageUrl?.trim();
-    if (!trimmedUrl) return;
-    editor.chain().focus().setImage({ src: trimmedUrl }).run();
+  const handleImageUploadDialogOpenChange = useCallback((open: boolean) => {
+    setIsImageUploadDialogOpen(open);
+
+    if (!open) {
+      pendingImageEditorRef.current = null;
+      setImageUploadError('');
+    }
   }, []);
+
+  const handleImageUpload = useCallback((editor: Editor) => {
+    pendingImageEditorRef.current = editor;
+    setImageUploadError('');
+    setIsImageUploadDialogOpen(true);
+  }, []);
+
+  const handleConfirmImageUpload = useCallback(async (files: File[]) => {
+    const file = files[0];
+    if (!file) {
+      setImageUploadError('업로드할 이미지 파일을 선택하세요.');
+      return;
+    }
+    if (!file.type.startsWith('image/')) {
+      setImageUploadError('이미지 파일만 업로드할 수 있습니다.');
+      return;
+    }
+
+    const pendingImageEditor = pendingImageEditorRef.current;
+    if (!pendingImageEditor) {
+      setImageUploadError('이미지를 삽입할 편집기를 찾을 수 없습니다.');
+      return;
+    }
+
+    setIsImageUploading(true);
+    setImageUploadError('');
+
+    try {
+      const uploadedAsset = await uploadCmsAsset(file);
+      const imageUrl = getUploadedCmsAssetUrl(uploadedAsset);
+      if (!imageUrl) throw new Error('업로드된 이미지 URL을 확인할 수 없습니다.');
+
+      pendingImageEditor.chain().focus().setImage({ src: imageUrl }).run();
+      handleImageUploadDialogOpenChange(false);
+    } catch (error) {
+      setImageUploadError(`이미지 업로드 실패: ${getErrorMessage(error)}`);
+    } finally {
+      setIsImageUploading(false);
+    }
+  }, [handleImageUploadDialogOpenChange]);
+
+  const handlePopupImageFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    setIsPopupImageUploading(true);
+    setMessage('');
+
+    try {
+      const uploadedAsset = await uploadCmsAsset(file);
+      const imageUrl = getUploadedCmsAssetUrl(uploadedAsset);
+      if (!imageUrl) throw new Error('업로드된 이미지 URL을 확인할 수 없습니다.');
+
+      setFormData(prev => ({ ...prev, image_url: imageUrl }));
+      setMessage('팝업 이미지를 업로드했습니다.');
+    } catch (error) {
+      setMessage(`팝업 이미지 업로드 실패: ${getErrorMessage(error)}`);
+    } finally {
+      setIsPopupImageUploading(false);
+      event.target.value = '';
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -136,7 +207,7 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
             </div>
 
             <div className="space-y-2">
-              <Label>Popup Image URL</Label>
+              <Label htmlFor="popup-image-file">Popup Image File</Label>
               {formData.image_url && (
                 <CmsImage
                   src={formData.image_url}
@@ -145,11 +216,13 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
                 />
               )}
               <Input
-                name="image_url"
-                value={formData.image_url || ''}
-                onChange={handleChange}
-                placeholder="/uploads/popups/image.jpg"
+                id="popup-image-file"
+                type="file"
+                accept="image/*"
+                disabled={isPopupImageUploading}
+                onChange={handlePopupImageFileChange}
               />
+              {isPopupImageUploading && <p className="text-sm text-muted-foreground">팝업 이미지를 업로드하는 중입니다.</p>}
             </div>
 
             <div className="flex items-center space-x-2 pt-2">
@@ -194,6 +267,19 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <FileUploadDialog
+        open={isImageUploadDialogOpen}
+        onOpenChange={handleImageUploadDialogOpenChange}
+        title="이미지 업로드"
+        description="로컬 이미지 파일을 업로드한 뒤 현재 편집 위치에 삽입합니다."
+        label="이미지 파일"
+        accept="image/*"
+        onConfirm={handleConfirmImageUpload}
+        isUploading={isImageUploading}
+        error={imageUploadError}
+        confirmLabel="삽입"
+      />
     </>
   );
 }

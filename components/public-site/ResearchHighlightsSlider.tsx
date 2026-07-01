@@ -2,14 +2,10 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { ChevronLeft, ChevronRight, Pause, Play, ExternalLink } from 'lucide-react';
-<<<<<<< HEAD:components/ResearchHighlightsSlider.tsx
-import { useLanguage } from '@/components/LanguageProvider';
-import { useApplyCssVariables } from '@/hooks/useCssVariables';
-=======
 import { useLanguage } from '@/components/providers/LanguageProvider';
->>>>>>> origin/dev:components/public-site/ResearchHighlightsSlider.tsx
+import { useApplyCssVariables } from '@/hooks/useCssVariables';
 import { motion, AnimatePresence } from 'framer-motion';
-import styles from './public-site/ResearchHighlightsSlider/ResearchHighlightsSlider.module.css';
+import styles from './ResearchHighlightsSlider/ResearchHighlightsSlider.module.css';
 
 interface ResearchHighlight {
   title: string;

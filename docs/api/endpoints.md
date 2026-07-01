@@ -22,6 +22,7 @@
 | GET | /api/v1/cms/pages/{pageKey} | public | CMS page content 조회 |
 | GET | /api/v1/cms/assets/{assetId} | public | CMS 파일 asset 메타데이터 조회 |
 | GET | /api/v1/cms/assets/{assetId}/content | public | CMS 파일 asset 바이너리 본문 조회 |
+| POST | /api/v1/admin/cms/assets | authenticated admin | CMS 파일 asset 업로드 |
 | GET | /api/v1/cms/{resourceName} | public | CMS resource 목록 조회 |
 | GET | /api/v1/cms/{resourceName}/{contentId} | public | CMS resource 단건 조회 |
 | PATCH | /api/v1/admin/cms/pages/{pageKey} | authenticated admin | CMS page content 수정 |

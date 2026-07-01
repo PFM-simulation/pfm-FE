@@ -2,21 +2,13 @@
 
 import React, { useState, useEffect } from 'react';
 import { ScrollAnimation } from './ScrollAnimation';
-<<<<<<< HEAD:components/ResearchPageTemplate.tsx
-=======
 import { collectAllCmsRecords, getCmsPageContent } from '@/lib/api/cms';
->>>>>>> origin/dev:components/public-site/ResearchPageTemplate.tsx
 import merge from 'lodash.merge';
 import { ImageCarousel } from './ImageCarousel';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { ExternalLink } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-<<<<<<< HEAD:components/ResearchPageTemplate.tsx
-import { CmsImage } from '@/components/CmsImage';
-import { getLocalizedField, type LocalizedCmsRecord } from '@/lib/cmsUtils';
-import { collectAllCmsRecords, getCmsPageContent } from '@/lib/api/cms';
-=======
 import { CmsImage } from '@/components/cms/CmsImage';
 import {
     getLocalizedField,
@@ -24,7 +16,6 @@ import {
     resolveCmsHtmlAssetUrls,
     type LocalizedCmsRecord,
 } from '@/lib/cmsUtils';
->>>>>>> origin/dev:components/public-site/ResearchPageTemplate.tsx
 
 // 🆕 변경된 데이터 구조 인터페이스
 export interface ResearchSection {
@@ -82,20 +73,6 @@ export function ResearchPageTemplate({ pageKey, defaultContent }: ResearchPageTe
     useEffect(() => {
         const fetchData = async () => {
             setLoading(true);
-<<<<<<< HEAD:components/ResearchPageTemplate.tsx
-            const [pageData, pubData] = await Promise.all([
-                getCmsPageContent<Partial<ResearchPageContent>>(pageKey),
-                collectAllCmsRecords<Publication>('publications'),
-            ]);
-
-            let currentContent: ResearchPageContent;
-            if (pageData) {
-                // 기존 데이터와의 호환성을 위해 merge 사용 시 주의 필요하지만, 구조가 바뀌었으므로 초기화 로직 강화
-                currentContent = merge({}, defaultContent, pageData) as ResearchPageContent;
-                
-                // 구형 데이터 호환성 체크 (혹시 research_sections가 없을 경우 빈 배열 할당)
-                if (!currentContent.research_sections) {
-=======
             try {
                 const [pageData, pubData] = await Promise.all([
                     getCmsPageContent<ResearchPageContent>(pageKey),
@@ -106,18 +83,12 @@ export function ResearchPageTemplate({ pageKey, defaultContent }: ResearchPageTe
 
                 // 구형 데이터 호환성 체크
                 if (!Array.isArray(currentContent.research_sections)) {
->>>>>>> origin/dev:components/public-site/ResearchPageTemplate.tsx
                     currentContent.research_sections = [];
                 }
                 if (!Array.isArray(currentContent.related_publication_ids)) {
                     currentContent.related_publication_ids = [];
                 }
 
-<<<<<<< HEAD:components/ResearchPageTemplate.tsx
-            if (pubData.length > 0 && currentContent.related_publication_ids?.length > 0) {
-                setPublications(pubData.filter(pub => currentContent.related_publication_ids.includes(pub.id)));
-            } else {
-=======
                 setContent(currentContent);
 
                 if (pubData.length > 0 && currentContent.related_publication_ids.length > 0) {
@@ -139,7 +110,6 @@ export function ResearchPageTemplate({ pageKey, defaultContent }: ResearchPageTe
                     ? fallbackContent.related_publication_ids
                     : [];
                 setContent(fallbackContent);
->>>>>>> origin/dev:components/public-site/ResearchPageTemplate.tsx
                 setPublications([]);
             } finally {
                 setLoading(false);

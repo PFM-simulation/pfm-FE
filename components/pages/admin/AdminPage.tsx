@@ -8,31 +8,34 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
-import { createCmsRecord } from '@/lib/api/cms';
+import { createCmsRecord, uploadCmsAsset } from '@/lib/api/cms';
 import { X } from 'lucide-react';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-<<<<<<< HEAD:components/pages/AdminPage.tsx
-import { useRouter } from 'next/navigation';
-import { getErrorMessage } from '@/lib/cmsUtils';
-import styles from './admin/AdminPage/AdminPage.module.css';
-=======
+import { CmsImage } from '@/components/cms/CmsImage';
+import { FileUploadDialog } from '@/components/ui/file-upload-dialog';
+import { getUploadedCmsAssetUrl } from '@/lib/cmsAssetUpload';
 import {
   getErrorMessage,
   parseCmsAssetId,
   resolveCmsAssetContentUrl,
 } from '@/lib/cmsUtils';
->>>>>>> origin/dev:components/pages/admin/AdminPage.tsx
+import styles from './AdminPage/AdminPage.module.css';
 
 type ReactQuillComponent = typeof import('react-quill-new').default;
 type ReactQuillInstance = InstanceType<ReactQuillComponent>;
 type ReactQuillProps = React.ComponentProps<ReactQuillComponent>;
 type Attachment = { name: string; url: string };
+type QuillImageEditor = {
+  getSelection: (focus?: boolean) => { index: number } | null;
+  insertEmbed: (index: number, type: string, value: string) => void;
+};
 type QuillImageHandlerContext = {
-  quill?: {
-    getSelection: (focus?: boolean) => { index: number } | null;
-    insertEmbed: (index: number, type: string, value: string) => void;
-  };
+  quill?: QuillImageEditor;
+};
+type PendingImageInsert = {
+  editor: QuillImageEditor;
+  index: number;
 };
 
 interface AdminPageProps {
@@ -86,13 +89,18 @@ export function AdminPage({
   // Refs
   const quillRef = useRef<ReactQuillInstance | null>(null);
   const quillRefKo = useRef<ReactQuillInstance | null>(null);
+  const pendingImageInsertRef = useRef<PendingImageInsert | null>(null);
 
   const [attachments, setAttachments] = useState<Attachment[]>([]);
-  const [attachmentName, setAttachmentName] = useState('');
-  const [attachmentUrl, setAttachmentUrl] = useState('');
   const [thumbnailAssetId, setThumbnailAssetId] = useState('');
   const [pubData, setPubData] = useState({ year: new Date().getFullYear(), authors: '', journal: '', doi_link: '', is_featured: false });
   const [pubImageUrl, setPubImageUrl] = useState('');
+  const [isImageUploadDialogOpen, setIsImageUploadDialogOpen] = useState(false);
+  const [imageUploadError, setImageUploadError] = useState('');
+  const [isImageUploading, setIsImageUploading] = useState(false);
+  const [isAttachmentUploading, setIsAttachmentUploading] = useState(false);
+  const [isThumbnailUploading, setIsThumbnailUploading] = useState(false);
+  const [isPublicationImageUploading, setIsPublicationImageUploading] = useState(false);
 
   useEffect(() => {
     setMounted(true);
@@ -101,40 +109,144 @@ export function AdminPage({
   const resetForm = () => {
     setTitle(''); setTitleKo('');
     setContent(''); setContentKo('');
-    setAuthor('Administrator'); setThumbnailAssetId(''); setAttachments([]); setAttachmentName(''); setAttachmentUrl(''); setPubImageUrl('');
+    setAuthor('Administrator'); setThumbnailAssetId(''); setAttachments([]); setPubImageUrl('');
     setPubData({ year: new Date().getFullYear(), authors: '', journal: '', doi_link: '', is_featured: false });
   };
 
   // Handlers
   const handlePubDataChange = (e: React.ChangeEvent<HTMLInputElement>) => { const { name, value, type } = e.target; setPubData(prev => ({ ...prev, [name]: type === 'number' ? parseInt(value, 10) || 0 : value })); };
   const removeAttachment = (index: number) => { setAttachments(attachments.filter((_, i) => i !== index)); };
-  const addAttachment = () => {
-    const name = attachmentName.trim();
-    const url = attachmentUrl.trim();
-    if (!name || !url) {
-      setMessage('첨부파일 이름과 URL을 모두 입력하세요.');
-      return;
-    }
-    setAttachments(prev => [...prev, { name, url }]);
-    setAttachmentName('');
-    setAttachmentUrl('');
-    setMessage('');
-  };
 
   // Image Handler
   const imageHandler = useCallback(function (this: QuillImageHandlerContext | undefined) {
-    const assetId = window.prompt('삽입할 CMS 이미지 Asset ID를 입력하세요.');
-    const imageUrl = resolveCmsAssetContentUrl(assetId);
-    if (!imageUrl) {
-      setMessage('이미지 Asset ID는 양의 정수여야 합니다.');
+    const editor = this?.quill ?? quillRef.current?.getEditor();
+
+    if (!editor) {
+      setMessage('이미지를 삽입할 편집기를 찾을 수 없습니다.');
       return;
     }
-    const editor = this?.quill ?? quillRef.current?.getEditor();
-    if (editor) {
-      const range = editor.getSelection(true);
-      editor.insertEmbed(range?.index || 0, 'image', imageUrl);
+
+    const range = editor.getSelection(true);
+    pendingImageInsertRef.current = {
+      editor,
+      index: range?.index ?? 0,
+    };
+    setImageUploadError('');
+    setIsImageUploadDialogOpen(true);
+  }, []);
+
+  const handleImageUploadDialogOpenChange = useCallback((open: boolean) => {
+    setIsImageUploadDialogOpen(open);
+
+    if (!open) {
+      pendingImageInsertRef.current = null;
+      setImageUploadError('');
     }
   }, []);
+
+  const handleConfirmImageUpload = useCallback(async (files: File[]) => {
+    const file = files[0];
+    if (!file) {
+      setImageUploadError('업로드할 이미지 파일을 선택하세요.');
+      return;
+    }
+    if (!file.type.startsWith('image/')) {
+      setImageUploadError('이미지 파일만 업로드할 수 있습니다.');
+      return;
+    }
+
+    const pendingImageInsert = pendingImageInsertRef.current;
+    if (!pendingImageInsert) {
+      setImageUploadError('이미지를 삽입할 편집기를 찾을 수 없습니다.');
+      return;
+    }
+
+    setIsImageUploading(true);
+    setImageUploadError('');
+
+    try {
+      const uploadedAsset = await uploadCmsAsset(file);
+      const imageUrl = getUploadedCmsAssetUrl(uploadedAsset);
+      if (!imageUrl) throw new Error('업로드된 이미지 URL을 확인할 수 없습니다.');
+
+      pendingImageInsert.editor.insertEmbed(pendingImageInsert.index, 'image', imageUrl);
+      setMessage('');
+      handleImageUploadDialogOpenChange(false);
+    } catch (error) {
+      setImageUploadError(`이미지 업로드 실패: ${getErrorMessage(error)}`);
+    } finally {
+      setIsImageUploading(false);
+    }
+  }, [handleImageUploadDialogOpenChange]);
+
+  const handleAttachmentFilesChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files ?? []);
+    if (files.length === 0) return;
+
+    setIsAttachmentUploading(true);
+    setMessage('');
+
+    try {
+      const uploadedAssets = await Promise.all(files.map(file => uploadCmsAsset(file)));
+      const uploadedAttachments = uploadedAssets.map((asset) => ({
+        name: asset.fileName,
+        url: getUploadedCmsAssetUrl(asset),
+      }));
+
+      if (uploadedAttachments.some(attachment => !attachment.url)) {
+        throw new Error('업로드된 파일 URL을 확인할 수 없습니다.');
+      }
+
+      setAttachments(prev => [...prev, ...uploadedAttachments]);
+      setMessage(`${uploadedAttachments.length}개 파일을 업로드했습니다.`);
+    } catch (error) {
+      setMessage(`첨부파일 업로드 실패: ${getErrorMessage(error)}`);
+    } finally {
+      setIsAttachmentUploading(false);
+      event.target.value = '';
+    }
+  };
+
+  const handleThumbnailFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    setIsThumbnailUploading(true);
+    setMessage('');
+
+    try {
+      const uploadedAsset = await uploadCmsAsset(file);
+      setThumbnailAssetId(String(uploadedAsset.assetId));
+      setMessage('대표 이미지를 업로드했습니다.');
+    } catch (error) {
+      setMessage(`대표 이미지 업로드 실패: ${getErrorMessage(error)}`);
+    } finally {
+      setIsThumbnailUploading(false);
+      event.target.value = '';
+    }
+  };
+
+  const handlePublicationImageFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    setIsPublicationImageUploading(true);
+    setMessage('');
+
+    try {
+      const uploadedAsset = await uploadCmsAsset(file);
+      const imageUrl = getUploadedCmsAssetUrl(uploadedAsset);
+      if (!imageUrl) throw new Error('업로드된 이미지 URL을 확인할 수 없습니다.');
+
+      setPubImageUrl(imageUrl);
+      setMessage('썸네일 이미지를 업로드했습니다.');
+    } catch (error) {
+      setMessage(`썸네일 이미지 업로드 실패: ${getErrorMessage(error)}`);
+    } finally {
+      setIsPublicationImageUploading(false);
+      event.target.value = '';
+    }
+  };
 
   // Modules Configuration
   const modules = useMemo(() => ({
@@ -203,7 +315,12 @@ export function AdminPage({
             <div className="space-y-2"><Label htmlFor="doi_link">DOI 링크</Label><Input id="doi_link" name="doi_link" value={pubData.doi_link} onChange={handlePubDataChange} /></div>
           </div>
           <div className="space-y-2"><Label>초록 (Abstract)</Label><Textarea value={content} onChange={(e) => setContent(e.target.value)} rows={6} /></div>
-          <div className="space-y-2"><Label htmlFor="pub-image-url">썸네일 이미지 URL</Label><Input id="pub-image-url" type="url" value={pubImageUrl} onChange={(e) => setPubImageUrl(e.target.value)} placeholder="https://..." /></div>
+          <div className="space-y-2">
+            <Label htmlFor="pub-image-file">썸네일 이미지 파일</Label>
+            {pubImageUrl && <CmsImage src={pubImageUrl} alt={title || 'Publication thumbnail'} className="max-w-xs rounded-md border" />}
+            <Input id="pub-image-file" type="file" accept="image/*" disabled={isPublicationImageUploading} onChange={handlePublicationImageFileChange} />
+            {isPublicationImageUploading && <p className="text-sm text-muted-foreground">썸네일 이미지를 업로드하는 중입니다.</p>}
+          </div>
           <div className="flex items-center space-x-2 pt-2"><Checkbox id="is_featured" checked={pubData.is_featured} onCheckedChange={(checked) => setPubData(prev => ({ ...prev, is_featured: !!checked }))} /><Label htmlFor="is_featured">Featured Publication으로 지정</Label></div>
         </div>
       );
@@ -264,13 +381,20 @@ export function AdminPage({
           </TabsContent>
         </Tabs>
 
-        {postType === 'gallery' && <div className="space-y-2 mt-4"><Label htmlFor="thumbnail-asset-id">대표 이미지 Asset ID (필수)</Label><Input id="thumbnail-asset-id" inputMode="numeric" value={thumbnailAssetId} onChange={(e) => setThumbnailAssetId(e.target.value.replace(/\D/g, ''))} placeholder="예: 12" required /></div>}
-        {postType === 'notice' && <div className="space-y-2 mt-4"><Label>첨부파일 URL</Label>
-          <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto]">
-            <Input value={attachmentName} onChange={(e) => setAttachmentName(e.target.value)} placeholder="파일명" />
-            <Input type="url" value={attachmentUrl} onChange={(e) => setAttachmentUrl(e.target.value)} placeholder="https://..." />
-            <Button type="button" variant="outline" onClick={addAttachment}>추가</Button>
-          </div>
+        {postType === 'gallery' && <div className="space-y-2 mt-4">
+          <Label htmlFor="thumbnail-file">대표 이미지 파일 (필수)</Label>
+          {thumbnailAssetId && (
+            <div className="space-y-2">
+              <CmsImage src={resolveCmsAssetContentUrl(thumbnailAssetId)} alt={title || 'Gallery thumbnail'} className="max-w-xs rounded-md border" />
+              <p className="text-xs text-muted-foreground">업로드된 Asset ID: {thumbnailAssetId}</p>
+            </div>
+          )}
+          <Input id="thumbnail-file" type="file" accept="image/*" disabled={isThumbnailUploading} onChange={handleThumbnailFileChange} />
+          {isThumbnailUploading && <p className="text-sm text-muted-foreground">대표 이미지를 업로드하는 중입니다.</p>}
+        </div>}
+        {postType === 'notice' && <div className="space-y-2 mt-4"><Label htmlFor="notice-attachments">첨부파일 업로드</Label>
+          <Input id="notice-attachments" type="file" multiple disabled={isAttachmentUploading} onChange={handleAttachmentFilesChange} />
+          {isAttachmentUploading && <p className="text-sm text-muted-foreground">첨부파일을 업로드하는 중입니다.</p>}
           {attachments.length > 0 && <div className="mt-2 space-y-2"><p className="text-sm font-medium">추가된 파일:</p><ul className="list-disc list-inside text-sm text-muted-foreground">{attachments.map((file, index) => (<li key={index} className="flex items-center justify-between gap-2"><a href={file.url} target="_blank" rel="noopener noreferrer" className="truncate text-primary underline">{file.name}</a><Button type="button" variant="ghost" size="icon" className="h-6 w-6 shrink-0" onClick={() => removeAttachment(index)}><X className="h-4 w-4" /></Button></li>))}</ul></div>}
         </div>}
       </>
@@ -286,11 +410,7 @@ export function AdminPage({
     : 'max-w-4xl mx-auto px-4 py-8';
 
   return (
-<<<<<<< HEAD:components/pages/AdminPage.tsx
-    <div className={`max-w-4xl mx-auto px-4 py-8 ${styles.quillScope}`}>
-=======
-    <div className={pageClassName}>
->>>>>>> origin/dev:components/pages/admin/AdminPage.tsx
+    <div className={`${pageClassName} ${styles.quillScope}`}>
       <Card>
         <CardHeader>
           <div className="flex justify-between items-start">
@@ -320,6 +440,18 @@ export function AdminPage({
           </form>
         </CardContent>
       </Card>
+      <FileUploadDialog
+        open={isImageUploadDialogOpen}
+        onOpenChange={handleImageUploadDialogOpenChange}
+        title="CMS 이미지 업로드"
+        description="로컬 이미지 파일을 업로드한 뒤 현재 편집 위치에 삽입합니다."
+        label="이미지 파일"
+        accept="image/*"
+        onConfirm={handleConfirmImageUpload}
+        isUploading={isImageUploading}
+        error={imageUploadError}
+        confirmLabel="삽입"
+      />
     </div>
   );
 }

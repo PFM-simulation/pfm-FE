@@ -218,6 +218,26 @@
   - `200 OK`: 조회 성공.
   - `404 Not Found`: asset 없음.
 
+### POST /api/v1/admin/cms/assets
+- 설명: CMS 편집 화면에서 로컬 파일을 업로드하고 MySQL `cms_assets` asset으로 등록한다.
+- Auth: authenticated admin.
+- Request:
+  - `Content-Type`: `multipart/form-data`.
+  - `file`: binary, required, 업로드할 원본 파일. 이미지 본문 삽입, 대표 이미지, 팝업/멤버/프로젝트/Publication 이미지, 공지 첨부파일 업로드에 사용한다.
+- Response:
+  - `assetId`: integer, required, 생성된 CMS 파일 asset ID.
+  - `contentPath`: string, required, 공개 바이너리 조회 경로. 예상값은 `/api/v1/cms/assets/{assetId}/content`.
+  - `contentType`: string, required, 저장된 MIME 타입.
+  - `fileName`: string, required, 원본 파일명.
+  - `sizeBytes`: number, optional, 저장된 파일 크기.
+- Status:
+  - `201 Created` 또는 `200 OK`: 업로드 성공.
+  - `400`: 파일 누락 또는 지원하지 않는 파일.
+  - `401`: 인증 실패.
+  - `403`: admin 권한 없음.
+  - `413`: 파일 크기 제한 초과.
+  - `422`: 요청 형식 오류.
+
 ### GET /api/v1/cms/pages
 - 설명: CMS page 목록을 조회한다.
 - 인증: public

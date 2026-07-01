@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import { Copy, Download, Eye, FolderSearch, Pencil, Play } from 'lucide-react';
 
-import { useLanguage } from '@/components/LanguageProvider';
+import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 

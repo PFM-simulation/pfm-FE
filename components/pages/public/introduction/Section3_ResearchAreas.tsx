@@ -5,12 +5,8 @@ import React from 'react';
 import GradientText from '@/components/reactbits/GradientText';
 import InfiniteMenu from '@/components/reactbits/InfiniteMenu';
 
-<<<<<<< HEAD:components/pages/introduction/Section3_ResearchAreas.tsx
-import { useLanguage } from '@/components/LanguageProvider';
-import styles from '../public/introduction/Section3_ResearchAreas/Section3_ResearchAreas.module.css';
-=======
 import { useLanguage } from '@/components/providers/LanguageProvider';
->>>>>>> origin/dev:components/pages/public/introduction/Section3_ResearchAreas.tsx
+import styles from './Section3_ResearchAreas/Section3_ResearchAreas.module.css';
 
 interface Section3Props {
   content: unknown;

@@ -5,8 +5,9 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
-import { getCmsRecordData, updateCmsRecord } from '@/lib/api/cms';
+import { getCmsRecordData, updateCmsRecord, uploadCmsAsset } from '@/lib/api/cms';
 import { CmsImage } from '@/components/cms/CmsImage';
+import { getUploadedCmsAssetUrl } from '@/lib/cmsAssetUpload';
 import { getErrorMessage } from '@/lib/cmsUtils';
 
 interface EditPublicationPageProps { publicationId: number; onBack: () => void; }
@@ -35,6 +36,7 @@ export function EditPublicationPage({ publicationId, onBack }: EditPublicationPa
     is_featured: false,
   });
   const [imageUrl, setImageUrl] = useState('');
+  const [isImageUploading, setIsImageUploading] = useState(false);
 
   useEffect(() => {
     const fetchPublication = async () => {
@@ -66,6 +68,28 @@ export function EditPublicationPage({ publicationId, onBack }: EditPublicationPa
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value, type } = e.target;
     setPubData(prev => ({ ...prev, [name]: type === 'number' ? parseInt(value, 10) || 0 : value }));
+  };
+
+  const handleImageFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    setIsImageUploading(true);
+    setMessage('');
+
+    try {
+      const uploadedAsset = await uploadCmsAsset(file);
+      const uploadedImageUrl = getUploadedCmsAssetUrl(uploadedAsset);
+      if (!uploadedImageUrl) throw new Error('업로드된 이미지 URL을 확인할 수 없습니다.');
+
+      setImageUrl(uploadedImageUrl);
+      setMessage('썸네일 이미지를 업로드했습니다.');
+    } catch (err: unknown) {
+      setMessage(`이미지 업로드 실패: ${getErrorMessage(err)}`);
+    } finally {
+      setIsImageUploading(false);
+      event.target.value = '';
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -101,9 +125,10 @@ export function EditPublicationPage({ publicationId, onBack }: EditPublicationPa
             </div>
             <div className="space-y-2"><Label>초록 (Abstract)</Label><Textarea name="abstract" value={pubData.abstract} onChange={handleChange} rows={6} /></div>
             <div className="space-y-2">
-              <Label htmlFor="pub-image-url">썸네일 이미지 URL</Label>
+              <Label htmlFor="pub-image-file">썸네일 이미지 파일</Label>
               {imageUrl && <CmsImage src={imageUrl} alt="Current thumbnail" className="rounded-md border max-w-xs my-2" />}
-              <Input id="pub-image-url" type="url" value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} placeholder="https://..." />
+              <Input id="pub-image-file" type="file" accept="image/*" disabled={isImageUploading} onChange={handleImageFileChange} />
+              {isImageUploading && <p className="text-sm text-muted-foreground">썸네일 이미지를 업로드하는 중입니다.</p>}
             </div>
             <div className="flex items-center space-x-2 pt-2"><Checkbox id="is_featured" checked={pubData.is_featured} onCheckedChange={(checked) => setPubData(prev => ({ ...prev, is_featured: !!checked }))} /><Label htmlFor="is_featured">Featured Publication으로 지정</Label></div>
             

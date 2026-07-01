@@ -7,24 +7,14 @@ const configPathPattern =
   /^(?:next|tailwind|vitest)\.config\.ts$|^declarations\.d\.ts$|^types\.ts$/;
 
 const approvalGatedExactPaths = new Set([
-<<<<<<< HEAD
-  'lib/supabaseClient.ts',
-  'components/public-site/ResearchPageTemplate.tsx',
-  'components/pages/admin/AdminPage/AdminPage.tsx',
-=======
   'lib/api/cms.ts',
   'components/public-site/ResearchPageTemplate.tsx',
   'components/pages/admin/AdminPage.tsx',
->>>>>>> origin/dev
   'components/pages/admin/AdminPage2.tsx',
   'components/pages/public/AlumniPage.tsx',
   'components/pages/public/BiodegradableAlloysPage.tsx',
   'components/pages/public/CastingAlloysPage.tsx',
-<<<<<<< HEAD
-  'components/pages/public/ContactPage/ContactPage.tsx',
-=======
   'components/pages/public/ContactPage.tsx',
->>>>>>> origin/dev
   'components/pages/cms/EditAlumniPage.tsx',
   'components/pages/board/EditGalleryPage.tsx',
   'components/pages/cms/EditHomePageForm.tsx',
@@ -74,11 +64,7 @@ const approvalGatedPathPatterns = [
 const expectedCoveredSamples = [
   'components/pages/auth/ResetPasswordPage.tsx',
   'components/pages/admin/AdminPage3.tsx',
-<<<<<<< HEAD
-  'components/pages/simulation/simulation2/ResultWorkspace/ResultWorkspace.tsx',
-=======
   'components/pages/simulation/simulation2/ResultWorkspace.tsx',
->>>>>>> origin/dev
   'scripts/check-w12-guards.mjs',
   'lib/api/cms.ts',
 ];

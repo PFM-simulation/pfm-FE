@@ -48,8 +48,7 @@ vi.mock('@/components/simulation/workbench/BugReportButton', () => ({
   BugReportButton: () => <button type="button">Bug report</button>,
 }));
 
-<<<<<<< HEAD:components/pages/Simulation2Page.test.tsx
-vi.mock('@/components/LanguageProvider', () => {
+vi.mock('@/components/providers/LanguageProvider', () => {
   const translations: Record<string, string> = {
     'pfm.workspace.default_title': 'PFM 시뮬레이션 워크벤치',
     'pfm.status.idle': '대기 중',
@@ -156,10 +155,7 @@ vi.mock('@/components/LanguageProvider', () => {
   };
 });
 
-vi.mock('@/components/simulation/WorkspaceTabsCard', () => ({
-=======
 vi.mock('@/components/simulation/results/WorkspaceTabsCard', () => ({
->>>>>>> origin/dev:components/pages/simulation/Simulation2Page.test.tsx
   WorkspaceTabsCard: ({
     simulations,
     jobResults,

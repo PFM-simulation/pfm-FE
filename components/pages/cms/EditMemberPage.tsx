@@ -5,8 +5,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { createCmsRecord, getCmsRecordData, updateCmsRecord } from '@/lib/api/cms';
+import { createCmsRecord, getCmsRecordData, updateCmsRecord, uploadCmsAsset } from '@/lib/api/cms';
 import { CmsImage } from '@/components/cms/CmsImage';
+import { getUploadedCmsAssetUrl } from '@/lib/cmsAssetUpload';
 import { getErrorMessage } from '@/lib/cmsUtils';
 
 interface MemberRecord {
@@ -34,6 +35,7 @@ export function EditMemberPage({ memberId, onBack }: EditMemberPageProps) {
   const [imageUrl, setImageUrl] = useState('');
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
+  const [isImageUploading, setIsImageUploading] = useState(false);
 
   useEffect(() => {
     if (memberId) { // 수정 모드일 때만 데이터 로드
@@ -64,6 +66,28 @@ export function EditMemberPage({ memberId, onBack }: EditMemberPageProps) {
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value, type } = e.target;
     setFormData(prev => ({ ...prev, [name]: type === 'number' ? parseInt(value, 10) || 0 : value }));
+  };
+
+  const handleImageFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    setIsImageUploading(true);
+    setMessage('');
+
+    try {
+      const uploadedAsset = await uploadCmsAsset(file);
+      const uploadedImageUrl = getUploadedCmsAssetUrl(uploadedAsset);
+      if (!uploadedImageUrl) throw new Error('업로드된 이미지 URL을 확인할 수 없습니다.');
+
+      setImageUrl(uploadedImageUrl);
+      setMessage('프로필 이미지를 업로드했습니다.');
+    } catch (error: unknown) {
+      setMessage(`프로필 이미지 업로드 실패: ${getErrorMessage(error)}`);
+    } finally {
+      setIsImageUploading(false);
+      event.target.value = '';
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -114,7 +138,7 @@ export function EditMemberPage({ memberId, onBack }: EditMemberPageProps) {
             <div className="space-y-2"><Label>Display Order (낮을수록 위)</Label><Input name="display_order" type="number" value={formData.display_order} onChange={handleChange} /></div>
             <div className="space-y-2"><Label>Education (한 줄에 하나씩)</Label><Textarea name="education" value={formData.education} onChange={handleChange} rows={3} /></div>
             <div className="space-y-2"><Label>Awards (한 줄에 하나씩)</Label><Textarea name="awards" value={formData.awards} onChange={handleChange} rows={3} /></div>
-            <div className="space-y-2"><Label htmlFor="image-url">Profile Image URL</Label>{imageUrl && <CmsImage src={imageUrl} alt="Current" className="w-24 h-24 object-cover rounded-md border" width={96} height={96} />}<Input id="image-url" type="url" value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} placeholder="https://..." /></div>
+            <div className="space-y-2"><Label htmlFor="profile-image-file">Profile Image File</Label>{imageUrl && <CmsImage src={imageUrl} alt="Current" className="w-24 h-24 object-cover rounded-md border" width={96} height={96} />}<Input id="profile-image-file" type="file" accept="image/*" disabled={isImageUploading} onChange={handleImageFileChange} />{isImageUploading && <p className="text-sm text-muted-foreground">프로필 이미지를 업로드하는 중입니다.</p>}</div>
             <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={onBack}>목록으로</Button><Button type="submit" disabled={loading}>{loading ? '저장 중...' : '저장'}</Button></div>
             {message && <p className="text-sm text-center pt-2">{message}</p>}
           </form>

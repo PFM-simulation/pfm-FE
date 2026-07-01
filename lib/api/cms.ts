@@ -18,6 +18,14 @@ export interface CmsPageDto<TContent extends object = CmsData> {
   updatedAt: string | null;
 }
 
+export interface CmsAssetDto {
+  assetId: number;
+  contentPath: string;
+  contentType: string;
+  fileName: string;
+  sizeBytes?: number;
+}
+
 export interface CmsContentDto<TData extends object = CmsData> {
   resource: CmsResourceName;
   id: number;
@@ -33,8 +41,6 @@ export interface CmsListDto<TData extends object = CmsData> {
   total: number;
 }
 
-<<<<<<< HEAD
-=======
 export interface CmsPageListDto<TContent extends object = CmsData> {
   items: Array<CmsPageDto<TContent>>;
   page?: number;
@@ -42,7 +48,6 @@ export interface CmsPageListDto<TContent extends object = CmsData> {
   total?: number;
 }
 
->>>>>>> origin/dev
 export type CmsRecord<TData extends object = CmsData> = TData & {
   id: number;
   resource: CmsResourceName;
@@ -75,13 +80,6 @@ function toCmsRecord<TData extends object>(item: CmsContentDto<TData>): CmsRecor
   };
 }
 
-<<<<<<< HEAD
-export function listCmsResources<TData extends object = CmsData>(
-  resourceName: CmsResourceName,
-  params: ListCmsResourceParams = {},
-): Promise<CmsListDto<TData>> {
-  return publicApiRequest<CmsListDto<TData>>(
-=======
 function normalizeCmsPageList<TContent extends object>(
   response: Array<CmsPageDto<TContent>> | CmsPageListDto<TContent>,
 ): Array<CmsPageDto<TContent>> {
@@ -94,18 +92,14 @@ export async function listCmsResources<TData extends object = CmsData>(
   params: ListCmsResourceParams = {},
 ): Promise<CmsListDto<TData>> {
   const response = await publicApiRequest<CmsListDto<TData>>(
->>>>>>> origin/dev
     withQuery(`/api/v1/cms/${encodePathSegment(resourceName)}`, {
       page: params.page,
       size: params.size,
       active: params.active,
     }),
   );
-<<<<<<< HEAD
-=======
 
   return response;
->>>>>>> origin/dev
 }
 
 export async function listCmsRecords<TData extends object = CmsData>(
@@ -130,9 +124,6 @@ export async function collectAllCmsRecords<TData extends object = CmsData>(
     size: DEFAULT_COLLECT_PAGE_SIZE,
   });
   const collected = [...firstPage.items];
-<<<<<<< HEAD
-  const totalPages = Math.ceil(firstPage.total / firstPage.size);
-=======
   const pageSize =
     Number.isFinite(firstPage.size) && firstPage.size > 0
       ? firstPage.size
@@ -142,17 +133,12 @@ export async function collectAllCmsRecords<TData extends object = CmsData>(
       ? firstPage.total
       : collected.length;
   const totalPages = Math.ceil(totalItems / pageSize);
->>>>>>> origin/dev
 
   for (let page = 2; page <= totalPages; page += 1) {
     const response = await listCmsRecords<TData>(resourceName, {
       ...params,
       page,
-<<<<<<< HEAD
-      size: DEFAULT_COLLECT_PAGE_SIZE,
-=======
       size: pageSize,
->>>>>>> origin/dev
     });
     collected.push(...response.items);
   }
@@ -160,15 +146,6 @@ export async function collectAllCmsRecords<TData extends object = CmsData>(
   return collected;
 }
 
-<<<<<<< HEAD
-export function getCmsRecord<TData extends object = CmsData>(
-  resourceName: CmsResourceName,
-  contentId: number | string,
-): Promise<CmsContentDto<TData>> {
-  return publicApiRequest<CmsContentDto<TData>>(
-    `/api/v1/cms/${encodePathSegment(resourceName)}/${encodePathSegment(String(contentId))}`,
-  );
-=======
 export async function getCmsRecord<TData extends object = CmsData>(
   resourceName: CmsResourceName,
   contentId: number | string,
@@ -178,7 +155,6 @@ export async function getCmsRecord<TData extends object = CmsData>(
   );
 
   return response;
->>>>>>> origin/dev
 }
 
 export async function getCmsRecordData<TData extends object = CmsData>(
@@ -193,17 +169,6 @@ export async function getCmsRecordData<TData extends object = CmsData>(
 export function listCmsPages<TContent extends object = CmsData>(): Promise<
   Array<CmsPageDto<TContent>>
 > {
-<<<<<<< HEAD
-  return publicApiRequest<Array<CmsPageDto<TContent>>>('/api/v1/cms/pages');
-}
-
-export function getCmsPage<TContent extends object = CmsData>(
-  pageKey: string,
-): Promise<CmsPageDto<TContent>> {
-  return publicApiRequest<CmsPageDto<TContent>>(
-    `/api/v1/cms/pages/${encodePathSegment(pageKey)}`,
-  );
-=======
   return publicApiRequest<Array<CmsPageDto<TContent>> | CmsPageListDto<TContent>>(
     '/api/v1/cms/pages',
   ).then(normalizeCmsPageList);
@@ -217,7 +182,6 @@ export async function getCmsPage<TContent extends object = CmsData>(
   );
 
   return response;
->>>>>>> origin/dev
 }
 
 export async function getCmsPageContent<TContent extends object = CmsData>(
@@ -250,6 +214,19 @@ export function createCmsRecord<TData extends object = CmsData>(
     {
       method: 'POST',
       body: JSON.stringify({ data }),
+    },
+  );
+}
+
+export function uploadCmsAsset(file: File): Promise<CmsAssetDto> {
+  const formData = new FormData();
+  formData.append('file', file);
+
+  return apiRequest<CmsAssetDto>(
+    '/api/v1/admin/cms/assets',
+    {
+      method: 'POST',
+      body: formData,
     },
   );
 }

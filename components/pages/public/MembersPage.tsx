@@ -6,16 +6,10 @@ import { Badge } from '@/components/ui/badge';
 import { ScrollAnimation } from '@/components/public-site/ScrollAnimation';
 import { MemberDetailModal } from '@/components/public-site/MemberDetailModal';
 import { Mail, GraduationCap, Calendar } from 'lucide-react';
-<<<<<<< HEAD:components/pages/MembersPage.tsx
-import { useLanguage } from '../LanguageProvider'; // 1. import 추가
-import { CmsImage } from '@/components/CmsImage';
-import { collectAllCmsRecords } from '@/lib/api/cms';
-=======
 import { collectAllCmsRecords } from '@/lib/api/cms';
 import { useLanguage } from '@/components/providers/LanguageProvider'; // 1. import 추가
 import { CmsImage } from '@/components/cms/CmsImage';
 import { getCmsMediaUrl } from '@/lib/cmsUtils';
->>>>>>> origin/dev:components/pages/public/MembersPage.tsx
 
 interface Member {
   id: number;
@@ -56,11 +50,7 @@ export function MembersPage() {
       setLoading(true);
       try {
         const data = await collectAllCmsRecords<Member>('members');
-<<<<<<< HEAD:components/pages/MembersPage.tsx
-        setMembers(data);
-=======
         setMembers(data.sort((a, b) => (a.display_order ?? 99) - (b.display_order ?? 99)));
->>>>>>> origin/dev:components/pages/public/MembersPage.tsx
       } catch (error) {
         console.error("Error fetching members:", error);
       }

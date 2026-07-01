@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
-import { useLanguage } from '@/components/LanguageProvider';
+import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import { CustomFieldSelector } from '@/components/simulation/viewer/CustomFieldSelector';

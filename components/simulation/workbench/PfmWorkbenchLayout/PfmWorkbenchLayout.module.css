@@ -2,6 +2,13 @@
   height: var(--pfm-workbench-height, 760px);
 }
 
+@media (max-width: 1279px) {
+  .workbenchSection {
+    min-height: 680px;
+    height: min(var(--pfm-workbench-height, 760px), calc(100svh - 5.5rem));
+  }
+}
+
 @media (min-width: 1280px) {
   .workbenchGrid {
     grid-template-columns: var(--workbench-grid-columns, 300px minmax(420px, 1fr) 330px);

@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { LanguageProvider } from '@/components/LanguageProvider';
+import { LanguageProvider } from '@/components/providers/LanguageProvider';
 import { MobileNavigation } from '@/components/MobileNavigation';
 
 vi.mock('next/navigation', () => ({

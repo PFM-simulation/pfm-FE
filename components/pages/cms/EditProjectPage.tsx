@@ -5,8 +5,9 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { getCmsRecordData, updateCmsRecord } from '@/lib/api/cms';
+import { getCmsRecordData, updateCmsRecord, uploadCmsAsset } from '@/lib/api/cms';
 import { CmsImage } from '@/components/cms/CmsImage';
+import { getUploadedCmsAssetUrl } from '@/lib/cmsAssetUpload';
 import { getErrorMessage } from '@/lib/cmsUtils';
 
 interface EditProjectPageProps { projectId: number; onBack: () => void; }
@@ -38,6 +39,7 @@ export function EditProjectPage({ projectId, onBack }: EditProjectPageProps) {
     collaborators: ''
   });
   const [thumbnailUrl, setThumbnailUrl] = useState('');
+  const [isThumbnailUploading, setIsThumbnailUploading] = useState(false);
 
   useEffect(() => {
     const fetchProject = async () => {
@@ -67,6 +69,28 @@ export function EditProjectPage({ projectId, onBack }: EditProjectPageProps) {
 
   const handleStatusChange = (value: string) => {
     setProjectData(prev => ({ ...prev, status: value }));
+  };
+
+  const handleThumbnailFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    setIsThumbnailUploading(true);
+    setMessage('');
+
+    try {
+      const uploadedAsset = await uploadCmsAsset(file);
+      const uploadedThumbnailUrl = getUploadedCmsAssetUrl(uploadedAsset);
+      if (!uploadedThumbnailUrl) throw new Error('업로드된 이미지 URL을 확인할 수 없습니다.');
+
+      setThumbnailUrl(uploadedThumbnailUrl);
+      setMessage('썸네일 이미지를 업로드했습니다.');
+    } catch (err: unknown) {
+      setMessage(`썸네일 이미지 업로드 실패: ${getErrorMessage(err)}`);
+    } finally {
+      setIsThumbnailUploading(false);
+      event.target.value = '';
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -106,7 +130,7 @@ export function EditProjectPage({ projectId, onBack }: EditProjectPageProps) {
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-6">
             <div className="space-y-2"><Label htmlFor="title">프로젝트 제목 (Title)</Label><Input id="title" value={title} onChange={(e) => setTitle(e.target.value)} required /></div>
-            <div className="space-y-2"><Label htmlFor="thumbnail-url">썸네일 이미지 URL</Label>{thumbnailUrl && <CmsImage src={thumbnailUrl} alt="Current thumbnail" className="rounded-md border max-w-xs my-2" />}<Input id="thumbnail-url" type="url" value={thumbnailUrl} onChange={(e) => setThumbnailUrl(e.target.value)} placeholder="https://..." /></div>
+            <div className="space-y-2"><Label htmlFor="thumbnail-file">썸네일 이미지 파일</Label>{thumbnailUrl && <CmsImage src={thumbnailUrl} alt="Current thumbnail" className="rounded-md border max-w-xs my-2" />}<Input id="thumbnail-file" type="file" accept="image/*" disabled={isThumbnailUploading} onChange={handleThumbnailFileChange} />{isThumbnailUploading && <p className="text-sm text-muted-foreground">썸네일 이미지를 업로드하는 중입니다.</p>}</div>
             <div className="space-y-2"><Label htmlFor="description">요약 설명 (Description)</Label><Textarea id="description" value={description} onChange={(e) => setDescription(e.target.value)} /></div>
             <div className="grid md:grid-cols-2 gap-4">
               <div className="space-y-2"><Label>상태 (Status)</Label><Select value={projectData.status} onValueChange={handleStatusChange}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="Active">Active</SelectItem><SelectItem value="Completed">Completed</SelectItem><SelectItem value="Planning">Planning</SelectItem></SelectContent></Select></div>

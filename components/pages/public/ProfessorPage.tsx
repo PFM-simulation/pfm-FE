@@ -3,16 +3,10 @@
 import React, { useState, useEffect } from 'react';
 import { ScrollAnimation } from '@/components/public-site/ScrollAnimation';
 import { Mail, Phone, MapPin } from 'lucide-react';
-<<<<<<< HEAD:components/pages/ProfessorPage.tsx
-import { Badge } from '@/components/ui/badge';
-import { CmsImage } from '@/components/CmsImage';
-import { getCmsPageContent } from '@/lib/api/cms';
-=======
 import { getCmsPageContent } from '@/lib/api/cms';
 import { Badge } from '@/components/ui/badge';
 import { CmsImage } from '@/components/cms/CmsImage';
 import { getCmsMediaUrl } from '@/lib/cmsUtils';
->>>>>>> origin/dev:components/pages/public/ProfessorPage.tsx
 
 // 페이지 콘텐츠 데이터의 새로운 타입을 정의합니다.
 interface ProfessorContent {

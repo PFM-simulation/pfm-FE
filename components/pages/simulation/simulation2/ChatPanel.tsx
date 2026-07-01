@@ -20,14 +20,9 @@ import {
 } from 'lucide-react';
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
-<<<<<<< HEAD:components/pages/simulation2/ChatPanel.tsx
-import { useLanguage } from '@/components/LanguageProvider';
-import { MarkdownMessage } from '@/components/simulation/MarkdownMessage';
-import { SessionDeleteDialog } from '@/components/simulation/SessionListView';
-=======
+import { useLanguage } from '@/components/providers/LanguageProvider';
 import { MarkdownMessage } from '@/components/simulation/sessions/MarkdownMessage';
 import { SessionDeleteDialog } from '@/components/simulation/sessions/SessionListView';
->>>>>>> origin/dev:components/pages/simulation/simulation2/ChatPanel.tsx
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';

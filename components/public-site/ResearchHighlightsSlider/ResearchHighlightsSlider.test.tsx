@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ResearchHighlightsSlider } from './ResearchHighlightsSlider';
 
-vi.mock('./LanguageProvider', () => ({
+vi.mock('@/components/providers/LanguageProvider', () => ({
   useLanguage: () => ({ language: 'en' }),
 }));
 

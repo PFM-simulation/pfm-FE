@@ -1,8 +1,4 @@
 import React, { useState, useEffect } from 'react';
-<<<<<<< HEAD:components/SitePopup.tsx
-=======
-import { listCmsRecords } from '@/lib/api/cms';
->>>>>>> origin/dev:components/cms/SitePopup.tsx
 import { SinglePopupDialog } from './SinglePopupDialog'; 
 import { listCmsRecords } from '@/lib/api/cms';
 

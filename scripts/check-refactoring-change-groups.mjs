@@ -96,18 +96,12 @@ const groups = [
       /^components\/pages\/introduction\/.+\.tsx$/,
       /^components\/pages\/simulation2\/.+\.(ts|tsx)$/,
       /^components\/pages\/admin\/(AdminPage|AdminPage2)\.tsx$/,
-<<<<<<< HEAD
       /^components\/pages\/admin\/AdminPage\/.+\.(ts|tsx|css)$/,
-=======
->>>>>>> origin/dev
       /^components\/pages\/auth\/(ForgotPasswordPage|LegacyLoginPage)\.tsx$/,
       /^components\/pages\/board\/.+\.tsx$/,
       /^components\/pages\/cms\/.+\.tsx$/,
       /^components\/pages\/public\/(AlumniPage|BiodegradableAlloysPage|CastingAlloysPage|ContactPage|HomePage|IntroductionPage|MembersPage|ProfessorPage|ProjectsPage|PublicationsPage|RealScalePfmResearchPage|ThinFilmsPage)\.tsx$/,
-<<<<<<< HEAD
       /^components\/pages\/public\/ContactPage\/.+\.(ts|tsx|css)$/,
-=======
->>>>>>> origin/dev
       /^components\/pages\/simulation\/(PFMSimulationPage|SimulationPage)\.tsx$/,
       /^components\/simulation\/[^/]+(\.test)?\.(ts|tsx)$/,
       /^docs\/api\/frontend-backend-api-map\.md$/,
@@ -148,13 +142,8 @@ const groups = [
     patterns: [
       /^app\/(simulation2|pfm_chat\/login)\/page\.tsx$/,
       /^components\/pages\/simulation\/Simulation2Page(\.test)?\.tsx$/,
-<<<<<<< HEAD
       /^components\/pages\/simulation\/simulation2\/.+\.(ts|tsx|css)$/,
       /^components\/simulation\/.+\.(ts|tsx|css)$/,
-=======
-      /^components\/pages\/simulation\/simulation2\/.+\.(ts|tsx)$/,
-      /^components\/simulation\/.+\.(ts|tsx)$/,
->>>>>>> origin/dev
     ],
   },
   {
@@ -174,11 +163,7 @@ const groups = [
   {
     id: 'q-w11-common-ui-hooks',
     checklist: [
-<<<<<<< HEAD
-      'npm.cmd run test:run -- hooks/use-mobile.test.tsx hooks/use-toast.test.tsx lib/utils.test.ts components/public-site/MemberDetailModal.test.tsx components/public-site/ImageCarousel.test.ts components/public-site/ResearchHighlightsSlider/ResearchHighlightsSlider.test.tsx',
-=======
-      'npm.cmd run test:run -- hooks/use-mobile.test.tsx hooks/use-toast.test.tsx lib/utils.test.ts components/public-site/MemberDetailModal.test.tsx components/public-site/ImageCarousel.test.ts components/public-site/ResearchHighlightsSlider.test.tsx',
->>>>>>> origin/dev
+      'npm.cmd run test:run -- hooks/use-mobile.test.tsx hooks/use-toast.test.tsx hooks/useCssVariables.test.tsx lib/utils.test.ts components/public-site/MemberDetailModal.test.tsx components/public-site/ImageCarousel.test.ts components/public-site/ResearchHighlightsSlider.test.tsx components/public-site/ResearchHighlightsSlider/ResearchHighlightsSlider.test.tsx',
       'npm.cmd run test:strict-scope',
       'npm.cmd run test:route-smoke',
     ],
@@ -186,25 +171,16 @@ const groups = [
       /^components\/layout\/(Footer|Header|LanguageSwitcher|LanguageToggle|MobileNavigation|Navigation|ScrollToTop|ScrollToTopButton|SmoothScroll)(\.test)?\.(ts|tsx)$/,
       /^components\/providers\/LanguageProvider(\.test)?\.tsx$/,
       /^components\/public-site\/(ImageCarousel|MemberDetailModal|ProjectCard|ResearchHighlightsSlider|ResearchPageTemplate|ScrollAnimation|ScrollingFocusSection|SvgImageMorph|mediaItemKeys)(\.test)?\.(ts|tsx)$/,
-<<<<<<< HEAD
       /^components\/public-site\/(ResearchHighlightsSlider|ScrollingFocusSection|SvgImageMorph)\/.+\.(ts|tsx|css)$/,
-=======
->>>>>>> origin/dev
       /^components\/cms\/(CmsImage|SinglePopupDialog|SitePopup)(\.test)?\.tsx$/,
       /^components\/simulation\/sessions\/AIChatAssistant(\.test)?\.tsx$/,
       /^components\/simulation\/viewer\/VtkViewer(\.test)?\.tsx$/,
       /^components\/common\/.+\.(ts|tsx)$/,
       /^components\/pages\/auth\/(LoginPage|ResetPasswordPage)(\.test)?\.tsx$/,
       /^components\/pages\/simulation\/VtiViewerPage(\.test)?\.tsx$/,
-<<<<<<< HEAD
       /^components\/pages\/public\/introduction\/.+\.(ts|tsx|css)$/,
       /^components\/reactbits\/.+\.(ts|tsx|css)$/,
       /^components\/ui\/.+\.(ts|tsx|css)$/,
-=======
-      /^components\/pages\/public\/introduction\/.+\.tsx$/,
-      /^components\/reactbits\/.+\.tsx$/,
-      /^components\/ui\/.+\.(ts|tsx)$/,
->>>>>>> origin/dev
       /^hooks\/.+(\.test)?\.tsx?$/,
       /^lib\/utils(\.test)?\.ts$/,
     ],

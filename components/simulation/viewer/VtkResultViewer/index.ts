@@ -1,1 +1,1 @@
-export { VtkResultViewer } from './VtkResultViewer';
+export { VtkResultViewer } from '../VtkResultViewer';
