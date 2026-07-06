@@ -1,12 +1,20 @@
 # 컴포넌트 및 모듈 문서 - pfm-FE
 
+## 2026-07-06 CMS Asset Manager Flow
+- `AdminPage3`는 `cms-assets` 탭을 추가로 소유하며 `AdminCmsAssetsPanel`을 렌더링한다. 탭 URL 값은 `components/pages/admin/adminUrlState.ts`의 허용 목록에 포함된다.
+- `components/pages/cms/CmsAssetBrowser.tsx`는 CMS asset을 접기/펼치기 가능한 폴더 방식으로 탐색하고 선택 파일을 미리보기하는 UI boundary다. 폴더 구조는 backend가 반환한 `sourceRelativePath`에서 계산하며 펼침 상태는 브라우저 UI-local state로만 관리한다.
+- `CmsAssetBrowser`는 `lib/api/cms.ts`의 `collectAllCmsAssets`, `uploadCmsAsset`, `importCmsAsset`, `updateCmsAsset`, `deleteCmsAsset`만 호출한다. 화면에서 `/api/v1/admin/cms/assets*` endpoint 문자열을 직접 조립하지 않는다.
+- `components/pages/cms/CmsAssetPickerDialog.tsx`는 게시글/멤버/프로젝트/논문/팝업 편집 중 파일이 필요한 순간 열리는 공통 자산 선택 팝업이다. 로컬 파일 drag/drop, 붙여넣기 또는 업로드 버튼은 팝업 내부에서만 CMS 업로드를 수행한다.
+- `AdminPage`의 Quill 본문 이미지/첨부 삽입은 로컬 `data:` URL을 만들지 않고 CMS asset content path를 삽입한다. Quill paste/drop 파일 이벤트는 기본 삽입 전에 차단하고 CMS asset picker에 초기 업로드 파일로 전달한다. 저장 전 HTML에서도 `data:`, `blob:`, `file:` 이미지 tag를 제거한다. 공지 첨부는 `attachment_asset_ids`, 갤러리 대표 이미지는 `thumbnail_asset_id`, publication 이미지는 `image_asset_id`를 저장한다.
+- `EditNoticePage`, `EditGalleryPage`, `EditPopupPage`의 Tiptap 파일 버튼과 paste/drop 파일 이벤트는 상위 편집 화면에 CMS asset 선택 intent를 전달한다. 선택된 asset은 HTML 본문에 `/api/v1/cms/assets/{assetId}/content` 링크 또는 이미지로 삽입된다. Tiptap update와 저장 직전 HTML도 같은 규칙으로 unsafe browser-local image를 제거한다.
+- `EditMemberPage`, `EditProjectPage`, `EditPublicationPage`, `EditPopupPage`의 대표 이미지 필드는 CMS asset picker로 선택하며 저장 payload는 legacy URL field 대신 `*_asset_id`를 우선 사용한다.
+- `lib/api/cms.ts`의 `createCmsRecord`와 `updateCmsRecord`는 admin resource mutation payload에서 legacy media field인 `image_url`, `thumbnail_url`, `attachments`를 제거한 뒤 `{ data }` wrapper로 전송한다. legacy URL field는 public rendering fallback으로만 읽는다.
+- 이름 변경과 폴더 이동은 `CmsAssetBrowser`가 편집 입력값을 만들고 `updateCmsAsset()` helper에 `{ fileName }` 또는 `{ sourceRelativePath }` DTO로 전달한다. UI component는 백엔드 HTTP 호출을 직접 만들지 않는다.
+
 ## 2026-07-01 CMS File Input Admin Flow
+- 이 섹션은 2026-07-06 CMS asset manager 도입 전 legacy file input 흐름을 기록한다. 새 관리자 편집 흐름은 `data:` URL 저장 대신 CMS asset upload/picker와 `*_asset_id` 참조를 우선 사용한다.
 - `lib/cmsUtils.ts`는 기존 CMS media asset id를 `/api/v1/cms/assets/{assetId}/content` URL로 변환하고, legacy URL 문자열은 public rendering fallback으로 보정한다.
-- `lib/cmsFilePayload.ts`는 관리자 파일 입력에서 선택한 브라우저 `File`을 `data:` URL payload로 변환한다. 이미지 파일은 5MB, 첨부파일은 10MB로 제한한다.
-- `FilePickerButton`은 관리자 파일 선택 input을 숨기고 shadcn `Button`으로 파일 선택 동작을 트리거하는 presentation component다. 파일 검증이나 payload 변환은 소유하지 않는다.
-- CMS Posts의 `AdminPage`는 main 브랜치의 게시물 등록 UI처럼 공지 첨부, 갤러리 대표 이미지, publication 썸네일을 파일 input으로 받는다. 저장은 `createCmsRecord` helper를 통해 `attachments`, `thumbnail_url`, `image_url` legacy payload 필드로 수행한다.
-- CMS Content의 member, publication, project, popup edit form은 Asset ID 입력 컴포넌트를 사용하지 않고 이미지 파일 input을 사용한다. 새 파일이 선택되면 legacy URL field를 저장하고 기존 asset field는 `null`로 보낸다.
-- `TiptapEditor`의 toolbar 첨부 버튼은 브라우저 `prompt()`나 URL 입력을 사용하지 않고 로컬 파일 선택기를 연다. 선택한 파일은 `data:` URL 링크로 본문에 삽입하며, Board notice/gallery edit의 본문 이미지 삽입도 로컬 이미지 파일 선택기를 사용한다.
+- 로컬 파일을 `data:` URL payload로 변환하던 legacy helper와 file input button 경로는 신규 admin 저장 흐름에서 사용하지 않는다.
 - Home page editor는 capability/topic/highlight 이미지에 별도 asset ID 보조 필드를 노출하지 않고 main UI와 같은 URL 입력만 유지한다.
 - 기존 public renderer는 이미 저장된 `thumbnail_asset_id`, `image_asset_id`, `attachment_asset_ids`를 계속 표시할 수 있어야 하며, 신규 admin 파일 입력은 legacy URL field fallback 경로로 표시된다.
 - Notice detail은 `attachments` 배열에 null 또는 URL 없는 항목이 섞여도 렌더링 전에 제거하고, 유효한 legacy attachment URL만 `resolveCmsAssetUrl`로 보정해 표시한다.
@@ -15,12 +23,10 @@
 - `ImageCarousel`은 CMS section media 배열에 null/undefined 항목이 섞여도 렌더링 전에 제거하며, URL 보정은 `lib/cmsUtils.ts` helper에 위임한다.
 
 ## 2026-06-29 Admin Console Consolidation
-- `AdminPage` Quill image toolbar opens a browser-local image file picker and embeds the selected image in editor state as a `data:` URL. It does not introduce a CMS binary upload API path.
-- `AdminPage` Quill local image embeds are capped at 5MB to avoid oversized base64 editor payloads.
-- `AdminPage` Quill link toolbar opens a browser-local file picker and embeds the selected file as a downloadable attachment link in editor state. Embedded attachments are capped at 10MB and attachment href values are sanitized to FileReader `data:` URLs only. It does not introduce a new CMS binary upload API path without a confirmed backend contract.
+- 2026-07-06 이후 `AdminPage` Quill image/link toolbar는 CMS asset picker를 열고, 선택된 asset content path를 본문에 삽입한다. 브라우저-local `data:` URL embed는 신규 저장 경로로 사용하지 않는다.
 - `AdminPage` does not register `quill-image-resize-module-react` because that package bundles a Quill 1-era runtime and can throw opaque browser `Event` errors under `react-quill-new`/Quill 2.
 - `AdminPage3`는 관리자 콘솔의 단일 page shell이다. URL tab state, 관리자 권한 guard, System/Requests/Users/Simulations 탭 orchestration을 소유한다.
-- CMS 게시물 등록은 `AdminPage`를 `cms-posts` 탭에 embedded로 렌더링한다. 이 컴포넌트는 `createCmsRecord` helper 호출과 form state만 담당하며, 통합 shell 안에서는 로그아웃이나 App Router 이동을 직접 수행하지 않는다.
+- CMS 게시물 등록/관리는 `AdminPage`를 `cms-posts` 탭에 embedded로 렌더링한다. 이 컴포넌트는 `createCmsRecord`, `collectAllCmsRecords`, `deleteCmsRecord` helper 호출과 form/list/edit 전환 state만 담당하며, 통합 shell 안에서는 로그아웃을 직접 수행하지 않는다. Notice/Gallery/Publication 편집은 기존 edit form을 탭 내부에서 재사용하고 저장/취소 후 목록으로 돌아간다.
 - CMS 콘텐츠 관리는 `AdminPage2`를 `cms-content` 탭에 embedded로 렌더링한다. 이 컴포넌트는 `collectAllCmsRecords`, `listCmsPages`, `deleteCmsRecord` helper와 CMS edit form 전환만 담당하며, 목록 조회 실패 시 loading state를 종료하고 화면 상태만 정리한다.
 - `/cmsl2004`와 `/cmsl20042`는 각각 `/cmsl20043?tab=cms-posts`, `/cmsl20043?tab=cms-content`로 리다이렉트한다. 이전 독립 admin login flow는 유지하지 않는다.
 - 인증 화면 component는 `LoginPage` 하나만 둔다. 기존 legacy admin login, forgot password page, reset password page component는 제거하고, 비밀번호 재설정은 `LoginPage` 내부 dialog가 담당한다.

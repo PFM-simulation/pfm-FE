@@ -7,9 +7,9 @@ import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
 import { getCmsRecordData, updateCmsRecord } from '@/lib/api/cms';
 import { CmsImage } from '@/components/cms/CmsImage';
-import { FilePickerButton } from '@/components/pages/cms/FilePickerButton';
-import { getCmsMediaUrl, getErrorMessage } from '@/lib/cmsUtils';
-import { readCmsImageFileAsDataUrl } from '@/lib/cmsFilePayload';
+import { CmsAssetPickerDialog } from '@/components/pages/cms/CmsAssetPickerDialog';
+import type { CmsAssetDto } from '@/lib/api/cms';
+import { getCmsMediaUrl, getErrorMessage, resolveCmsAssetContentUrl } from '@/lib/cmsUtils';
 
 interface EditPublicationPageProps { publicationId: number; onBack: () => void; }
 
@@ -37,8 +37,9 @@ export function EditPublicationPage({ publicationId, onBack }: EditPublicationPa
     abstract: '',
     is_featured: false,
   });
-  const [newImage, setNewImage] = useState<File | null>(null);
+  const [newImageAsset, setNewImageAsset] = useState<CmsAssetDto | null>(null);
   const [existingImageUrl, setExistingImageUrl] = useState('');
+  const [assetPickerOpen, setAssetPickerOpen] = useState(false);
 
   useEffect(() => {
     const fetchPublication = async () => {
@@ -72,19 +73,14 @@ export function EditPublicationPage({ publicationId, onBack }: EditPublicationPa
     setPubData(prev => ({ ...prev, [name]: type === 'number' ? parseInt(value, 10) || 0 : value }));
   };
 
-  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setNewImage(e.target.files?.[0] ?? null);
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setMessage('');
     try {
-      const imageData = newImage
+      const imageData = newImageAsset
         ? {
-            image_url: await readCmsImageFileAsDataUrl(newImage, '썸네일 이미지'),
-            image_asset_id: null,
+            image_asset_id: newImageAsset.assetId,
           }
         : {};
 
@@ -120,14 +116,17 @@ export function EditPublicationPage({ publicationId, onBack }: EditPublicationPa
             <div className="space-y-2"><Label>초록 (Abstract)</Label><Textarea name="abstract" value={pubData.abstract} onChange={handleChange} rows={6} /></div>
             <div className="space-y-2">
               <Label htmlFor="pub-image-input">썸네일 이미지</Label>
-              {existingImageUrl && <CmsImage src={existingImageUrl} alt="Current thumbnail" className="rounded-md border max-w-xs my-2" />}
-              <FilePickerButton
-                id="pub-image-input"
-                accept="image/*"
-                buttonText="이미지 선택"
-                onChange={handleImageChange}
-              />
-              {newImage && <p className="text-xs text-muted-foreground">선택됨: {newImage.name}</p>}
+              {(newImageAsset || existingImageUrl) && (
+                <CmsImage
+                  src={newImageAsset ? resolveCmsAssetContentUrl(newImageAsset.assetId) : existingImageUrl}
+                  alt="Current thumbnail"
+                  className="rounded-md border max-w-xs my-2"
+                />
+              )}
+              <Button type="button" variant="outline" onClick={() => setAssetPickerOpen(true)}>
+                CMS 이미지 선택
+              </Button>
+              {newImageAsset && <p className="text-xs text-muted-foreground">선택됨: {newImageAsset.fileName} (Asset #{newImageAsset.assetId})</p>}
             </div>
             <div className="flex items-center space-x-2 pt-2"><Checkbox id="is_featured" checked={pubData.is_featured} onCheckedChange={(checked) => setPubData(prev => ({ ...prev, is_featured: !!checked }))} /><Label htmlFor="is_featured">Featured Publication으로 지정</Label></div>
             
@@ -139,6 +138,12 @@ export function EditPublicationPage({ publicationId, onBack }: EditPublicationPa
           </form>
         </CardContent>
       </Card>
+      <CmsAssetPickerDialog
+        open={assetPickerOpen}
+        assetKind="image"
+        onOpenChange={setAssetPickerOpen}
+        onSelectAsset={setNewImageAsset}
+      />
     </div>
   );
 }

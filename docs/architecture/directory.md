@@ -1,15 +1,31 @@
 # 디렉토리 문서 - pfm-FE
 
+## 2026-07-06 Node Monitoring Additions
+| Path | Type | Responsibility | Owner | Notes |
+| --- | --- | --- | --- | --- |
+| `lib/api/nodeMonitoring.ts` | file | node count와 node CPU usage backend helper | Client / API Adapter | `/api/v1/admin/nodes/count`, `/api/v1/admin/nodes/cpu-usage`만 호출하고 Lab Gateway URL을 직접 만들지 않는다. |
+| `hooks/useNodeMonitoringQueries.ts` | file | node monitoring React Query hook | UI State Hook | 활성 화면에서만 count와 CPU usage를 조회하고 15초 refetch interval을 적용한다. |
+| `components/node-monitoring/NodeMonitoringPanel.tsx` | file | node monitoring summary card와 CPU usage table | Presentation / UI | API 호출을 직접 수행하지 않고 read state와 refresh intent만 받는다. |
+| `components/node-monitoring/NodeMonitoringQueryPanel.tsx` | file | node monitoring query hook과 panel 연결 | Presentation / Query Boundary | Simulation tab처럼 필요한 화면 안에서만 query hook을 실행한다. |
+
+## 2026-07-06 CMS Asset Manager Additions
+| Path | Type | Responsibility | Owner | Notes |
+| --- | --- | --- | --- | --- |
+| `components/pages/admin/AdminCmsAssetsPanel.tsx` | file | `/cmsl20043?tab=cms-assets` 관리자 CMS 자산 관리 탭 content | Presentation / Admin Page Boundary | `CmsAssetBrowser`를 관리 모드로 렌더링하며 API endpoint 문자열을 직접 만들지 않는다. |
+| `components/pages/cms/CmsAssetBrowser.tsx` | file | CMS asset 폴더 탐색, 업로드, 가져오기, 이름 변경, 폴더 이동, 삭제, 미리보기, 선택 UI | Presentation / CMS Admin UI | `lib/api/cms.ts` asset helper만 호출한다. `sourceRelativePath`에서 폴더 트리를 계산하며 rename/move는 `PATCH /api/v1/admin/cms/assets/{assetId}` helper를 통해 수행한다. |
+| `components/pages/cms/CmsAssetPickerDialog.tsx` | file | 게시글/콘텐츠 편집 중 CMS asset 선택 팝업 | Presentation / CMS UI Boundary | 로컬 파일 drag/drop과 업로드를 팝업 내부로 제한하고 선택된 asset을 상위 편집 화면에 전달한다. |
+| `lib/api/cms.ts` | file | CMS page/resource/asset API helper | Client / API Adapter | `listCmsAssets`, `collectAllCmsAssets`, `uploadCmsAsset`, `deleteCmsAsset`가 추가되어 CMS asset 목록/업로드/삭제 경계를 제공한다. |
+
 ## 2026-06-29 Admin Console Consolidation
 | Path | Type | Responsibility | Owner | Notes |
 | --- | --- | --- | --- | --- |
-| `app/cmsl20043/page.tsx` | file | 통합 관리자 콘솔 진입점 | Presentation / Route | `AdminPage3`를 렌더링하며 관리자 인증/권한 확인은 `lib/api/admin.ts`의 `/api/v1/auth/me` helper 경계를 사용한다. |
+| `app/cmsl20043/page.tsx` | file | 통합 관리자 콘솔 진입점 | Presentation / Route | `AdminPage3`를 렌더링하며 관리자 인증/권한 확인은 `lib/api/admin.ts`의 `/api/v1/auth/me` helper 경계를 사용한다. CMS 자산 관리는 `cms-assets` 탭에서 수행한다. |
 | `app/cmsl2004/page.tsx` | file | 기존 게시물 관리자 URL 호환 리다이렉트 | Presentation / Route | 독립 관리자 로그인/가드를 렌더링하지 않고 `/cmsl20043?tab=cms-posts`로 이동한다. |
 | `app/cmsl20042/page.tsx` | file | 기존 콘텐츠 관리자 URL 호환 리다이렉트 | Presentation / Route | 독립 관리자 로그인/가드를 렌더링하지 않고 `/cmsl20043?tab=cms-content`로 이동한다. |
 | `app/forgot-password/page.tsx` | file | 기존 비밀번호 찾기 URL 호환 리다이렉트 | Presentation / Route | 별도 auth page component를 렌더링하지 않고 `/pfm_chat/login`의 `LoginPage` password reset dialog로 이동한다. |
 | `app/reset-password/page.tsx` | file | 기존 비밀번호 재설정 URL 호환 리다이렉트 | Presentation / Route | 별도 auth page component를 렌더링하지 않고 `/pfm_chat/login`으로 이동한다. |
-| `components/pages/admin/AdminPage3.tsx` | file | System, Requests, Users, Simulations, CMS Posts, CMS Content 탭을 소유하는 단일 관리자 shell | Presentation / Page Boundary | CMS 게시물/콘텐츠 탭은 기존 `AdminPage`와 `AdminPage2`를 embedded mode로 렌더링한다. |
-| `components/pages/admin/AdminPage.tsx` | file | CMS 게시물 생성 탭 | Presentation / Page Boundary | main식 파일 입력 UI로 공지 첨부/대표 이미지/논문 이미지를 받고, 파일 변환은 `lib/cmsFilePayload.ts`, 저장은 `createCmsRecord`에 위임한다. |
+| `components/pages/admin/AdminPage3.tsx` | file | System, Requests, Users, Simulations, CMS Posts, CMS Content, CMS Assets 탭을 소유하는 단일 관리자 shell | Presentation / Page Boundary | System 탭은 node monitoring을 표시한다. CMS 게시물/콘텐츠 탭은 기존 `AdminPage`와 `AdminPage2`를 embedded mode로 렌더링하고, CMS 자산 탭은 `AdminCmsAssetsPanel`을 렌더링한다. |
+| `components/pages/admin/AdminPage.tsx` | file | CMS 게시물 생성/목록/편집/삭제 탭 | Presentation / Page Boundary | 파일 입력 intent는 `CmsAssetPickerDialog`로 열고, 선택된 CMS asset ID를 `attachment_asset_ids`, `thumbnail_asset_id`, `image_asset_id`로 저장한다. 게시물 목록/삭제는 `lib/api/cms.ts` helper를 사용하고 편집은 기존 게시물 edit form을 탭 내부에서 재사용한다. |
 | `components/pages/admin/AdminPage2.tsx` | file | CMS 페이지/멤버/졸업생/팝업 관리 탭 | Presentation / Page Boundary | `lib/api/cms.ts` helper만 호출하며 통합 shell 안에서는 탭 이동 callback만 받는다. |
 | `components/pages/auth/LoginPage.tsx` | file | 유일한 인증 화면 component | Presentation / Auth Page Boundary | 로그인, 회원가입 신청, 이메일 인증, 비밀번호 재설정 dialog를 한 화면에서 소유한다. `LegacyLoginPage`, `ForgotPasswordPage`, `ResetPasswordPage`는 유지하지 않는다. |
 
@@ -23,7 +39,6 @@
 | `components/pages/public` | directory | CMS public page/resource rendering containers | Presentation / Page Boundary | `getCmsPageContent`, `listCmsRecords`, `collectAllCmsRecords`를 사용하고 endpoint 문자열을 만들지 않는다. |
 | `components/pages/board` | directory | CMS notice/gallery board pages and edit pages | Presentation / Page Boundary | board 조회/수정/삭제는 CMS helper를 사용하고, gallery thumbnail은 `thumbnail_asset_id`를 `/api/v1/cms/assets/{assetId}/content` URL로 변환해 표시한다. |
 | `components/pages/cms` | directory | CMS page/resource edit forms | Presentation / Page Boundary | form state를 CMS helper에 넘기며 admin resource 저장 payload shape은 helper가 담당한다. |
-| `components/pages/cms/FilePickerButton.tsx` | file | CMS 관리자 파일 선택 버튼 | Presentation / UI | 숨김 file input을 shadcn `Button`으로 트리거하며 파일 검증/저장은 상위 form과 helper에 위임한다. |
 
 ## 2026-06-28 Components Structure Cleanup
 | Path | Type | Responsibility | Owner | Notes |
@@ -91,8 +106,8 @@
 | `components/simulation/workbench` | directory | `/simulation2` 워크벤치 레이아웃, 세션 트리, 중앙 탭, 우측 context panel | Presentation / UI | API endpoint 문자열을 직접 조립하지 않고 `Simulation2Page`에서 전달한 상태와 intent callback을 표시한다. |
 | `components/simulation/workbench/PfmWorkbenchLayout.tsx` | file | toolbar, 좌측 sidebar, 중앙 workspace, 우측 context panel shell | Presentation / UI | panel collapse, 좌/우 panel 폭, 전체 workbench 높이 조절 상태만 소유한다. |
 | `components/simulation/workbench/SimulationTreeSidebar.tsx` | file | chat session -> linked simulation -> selected simulation jobs 트리 | Presentation / UI | `useChatSessions`, `useSimulationList`, `useSimulationJobResults`를 사용하되 전체 simulation별 job 반복 조회는 하지 않는다. |
-| `components/simulation/workbench/WorkbenchTabs.tsx` | file | 중앙 `chat`, `visualization`, `resultExplorer` 탭 전환 | Presentation / UI | active tab 상태는 `Simulation2Page`가 소유한다. |
-| `components/simulation/workbench/ContextPanel.tsx` | file | active tab에 맞는 우측 context panel 선택 | Presentation / UI | 탭별 panel은 요약과 intent button만 담당한다. |
+| `components/simulation/workbench/WorkbenchTabs.tsx` | file | 중앙 `chat`, `visualization`, `resultExplorer`, 권한형 `nodeMonitoring` 탭 전환 | Presentation / UI | active tab 상태는 `Simulation2Page`가 소유한다. `nodeMonitoring` 탭은 `admin` 또는 `kmu_cmsl` 역할일 때만 렌더링한다. |
+| `components/simulation/workbench/ContextPanel.tsx` | file | active tab에 맞는 우측 context panel 선택 | Presentation / UI | 탭별 panel은 요약과 intent button만 담당하며 node monitoring context는 API 호출을 직접 수행하지 않는다. |
 | `components/common` | directory | 앱 전역에서 재사용하는 조합형 UI 컴포넌트 | Presentation / UI | shadcn primitive보다 높은 수준의 공통 표시 컴포넌트를 둔다. |
 | `components/common/ApiErrorDetailsPanel.tsx` | file | backend error envelope details를 user/admin audience별로 표시 | Presentation / UI | `lib/api/errors.ts`의 normalized view model만 사용하며 raw details는 redaction된 값만 표시한다. |
 | `components/common/ApiErrorNotice.tsx` | file | API 오류를 Alert 형태로 표시하고 필요 시 details panel을 포함 | Presentation / UI | Simulation2 workflow, visualization action, admin mutation/query 오류 표시에서 재사용한다. |
@@ -106,6 +121,7 @@
 | `lib/api/jobs.ts` | file | simulation job submit, 목록, 상세, 취소, 이벤트, monitor WebSocket URL helper와 job status utility | Client / API Adapter | job id와 simulation id는 helper 내부에서 path segment encoding 한다. 사용자 job list/detail 자동 조회는 `sync=false`, 현재 실행 중 job event polling은 `sync=true`를 명시한다. |
 | `lib/api/results.ts` | file | simulation result 목록/상세/field/file/download/direct VTK timestep helper | Client / API Adapter | result 목록/상세/field 요약에는 명세 외 query를 붙이지 않고, binary download는 `lib/api/http.ts`의 download helper를 사용한다. VTK content는 API 서버 proxy endpoint만 호출한다. |
 | `lib/api/visualizations.ts` | file | visualization 생성/조회/수정/삭제, screenshot download, WebSocket URL helper | Client / API Adapter | 관리자/legacy backend visualization session helper로 유지한다. `/simulation2` 기본 viewer는 호출하지 않는다. |
+| `lib/api/nodeMonitoring.ts` | file | node monitoring count/cpu usage helper와 역할 판정 helper | Client / API Adapter | `admin` 또는 `kmu_cmsl` 역할만 node monitoring 탭을 볼 수 있으며 helper는 API 서버 node monitoring proxy만 호출한다. |
 | `components/simulation/results/ResultExplorerPanel.tsx` | file | 선택 result의 상세, 기본 파일, 로그/BASIC excerpt, 시각화 field 후보 선택 UI | Presentation / UI | Field catalog 조회와 field file/download UI를 제공하지 않는다. API URL을 직접 조립하지 않고 `lib/api/results.ts` helper만 사용한다. visualization 생성은 callback으로만 요청한다. |
 | `components/simulation/results/ResultExplorerPanel.test.tsx` | file | result explorer의 상세 표시, field catalog/file API 미호출, 기본 파일 다운로드 오류 격리 회귀 테스트 | Test | Result Explorer가 field catalog 또는 field file 조회 API를 호출하지 않고, 기본 파일 download 실패가 panel 전체 실패로 번지지 않음을 검증한다. |
 | `components/simulation/viewer/VisualizationControlBar.tsx` | file | backend visualization API 기반 field/colormap/timestep/camera/screenshot control UI | Presentation / UI | legacy callback-only control로 남아 있지만 `/simulation2` direct VTK viewer 경로에서는 사용하지 않는다. Lab Server URL을 만들거나 열지 않는다. |
@@ -145,7 +161,6 @@
 | --- | --- | --- | --- | --- |
 | `lib/env.ts` | file | Required public env validation helper | Client-safe config utility | Use only for public `NEXT_PUBLIC_*` values; server secrets stay out of client code. |
 | `lib/cmsUtils.ts` | file | CMS/public-page unknown error, record, localized field, array, and media asset helpers | UI integration utility | CMS payload narrowing, localized fields, legacy URL 보정, `cms_assets` id -> public content URL 변환을 UI 컴포넌트 밖에서 처리한다. |
-| `lib/cmsFilePayload.ts` | file | CMS 관리자 파일 입력 payload 변환 helper | UI integration utility | 브라우저 `File`을 검증한 뒤 `data:` URL과 첨부 metadata로 변환한다. 외부 업로드 API나 Supabase SDK를 직접 호출하지 않는다. |
 | `components/cms/CmsImage.tsx` | file | CMS/public image rendering wrapper around `next/image` | Presentation / UI utility | Uses `unoptimized` and does not change `next.config` remote image domain policy. |
 | `lib/legacySimulationParams.ts` | file | Legacy simulation parameter and request body boundary | UI adapter utility | Preserves existing legacy backend wire shape while avoiding `any` in `SimulationPage`. |
 | `docs/architecture/refactoring-gate-decisions-2026-06-13.md` | file | Project-level record of user approvals and skipped gates | Documentation | Records notice-only Track C approval, Contact/env approval, legacy keep, lint cleanup, and skipped image/error policy changes. |

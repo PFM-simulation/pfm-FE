@@ -7,9 +7,9 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { getCmsRecordData, updateCmsRecord } from '@/lib/api/cms';
 import { CmsImage } from '@/components/cms/CmsImage';
-import { FilePickerButton } from '@/components/pages/cms/FilePickerButton';
-import { getCmsMediaUrl, getErrorMessage } from '@/lib/cmsUtils';
-import { readCmsImageFileAsDataUrl } from '@/lib/cmsFilePayload';
+import { CmsAssetPickerDialog } from '@/components/pages/cms/CmsAssetPickerDialog';
+import type { CmsAssetDto } from '@/lib/api/cms';
+import { getCmsMediaUrl, getErrorMessage, resolveCmsAssetContentUrl } from '@/lib/cmsUtils';
 
 interface EditProjectPageProps { projectId: number; onBack: () => void; }
 
@@ -40,8 +40,9 @@ export function EditProjectPage({ projectId, onBack }: EditProjectPageProps) {
     objectives: '',
     collaborators: ''
   });
-  const [newThumbnail, setNewThumbnail] = useState<File | null>(null);
+  const [newThumbnailAsset, setNewThumbnailAsset] = useState<CmsAssetDto | null>(null);
   const [existingThumbnailUrl, setExistingThumbnailUrl] = useState('');
+  const [assetPickerOpen, setAssetPickerOpen] = useState(false);
 
   useEffect(() => {
     const fetchProject = async () => {
@@ -73,19 +74,14 @@ export function EditProjectPage({ projectId, onBack }: EditProjectPageProps) {
     setProjectData(prev => ({ ...prev, status: value }));
   };
 
-  const handleThumbnailChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setNewThumbnail(e.target.files?.[0] ?? null);
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setMessage('');
     try {
-      const thumbnailData = newThumbnail
+      const thumbnailData = newThumbnailAsset
         ? {
-            thumbnail_url: await readCmsImageFileAsDataUrl(newThumbnail, '썸네일 이미지'),
-            thumbnail_asset_id: null,
+            thumbnail_asset_id: newThumbnailAsset.assetId,
           }
         : {};
 
@@ -123,14 +119,17 @@ export function EditProjectPage({ projectId, onBack }: EditProjectPageProps) {
             <div className="space-y-2"><Label htmlFor="title">프로젝트 제목 (Title)</Label><Input id="title" value={title} onChange={(e) => setTitle(e.target.value)} required /></div>
             <div className="space-y-2">
               <Label htmlFor="thumbnail-input">썸네일 이미지</Label>
-              {existingThumbnailUrl && <CmsImage src={existingThumbnailUrl} alt="Current thumbnail" className="rounded-md border max-w-xs my-2" />}
-              <FilePickerButton
-                id="thumbnail-input"
-                accept="image/*"
-                buttonText="이미지 선택"
-                onChange={handleThumbnailChange}
-              />
-              {newThumbnail && <p className="text-xs text-muted-foreground">선택됨: {newThumbnail.name}</p>}
+              {(newThumbnailAsset || existingThumbnailUrl) && (
+                <CmsImage
+                  src={newThumbnailAsset ? resolveCmsAssetContentUrl(newThumbnailAsset.assetId) : existingThumbnailUrl}
+                  alt="Current thumbnail"
+                  className="rounded-md border max-w-xs my-2"
+                />
+              )}
+              <Button type="button" variant="outline" onClick={() => setAssetPickerOpen(true)}>
+                CMS 이미지 선택
+              </Button>
+              {newThumbnailAsset && <p className="text-xs text-muted-foreground">선택됨: {newThumbnailAsset.fileName} (Asset #{newThumbnailAsset.assetId})</p>}
             </div>
             <div className="space-y-2"><Label htmlFor="description">요약 설명 (Description)</Label><Textarea id="description" value={description} onChange={(e) => setDescription(e.target.value)} /></div>
             <div className="grid md:grid-cols-2 gap-4">
@@ -150,6 +149,12 @@ export function EditProjectPage({ projectId, onBack }: EditProjectPageProps) {
           </form>
         </CardContent>
       </Card>
+      <CmsAssetPickerDialog
+        open={assetPickerOpen}
+        assetKind="image"
+        onOpenChange={setAssetPickerOpen}
+        onSelectAsset={setNewThumbnailAsset}
+      />
     </div>
   );
 }

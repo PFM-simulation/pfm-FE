@@ -7,9 +7,9 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { createCmsRecord, getCmsRecordData, updateCmsRecord } from '@/lib/api/cms';
 import { CmsImage } from '@/components/cms/CmsImage';
-import { FilePickerButton } from '@/components/pages/cms/FilePickerButton';
-import { getCmsMediaUrl, getErrorMessage } from '@/lib/cmsUtils';
-import { readCmsImageFileAsDataUrl } from '@/lib/cmsFilePayload';
+import { CmsAssetPickerDialog } from '@/components/pages/cms/CmsAssetPickerDialog';
+import type { CmsAssetDto } from '@/lib/api/cms';
+import { getCmsMediaUrl, getErrorMessage, resolveCmsAssetContentUrl } from '@/lib/cmsUtils';
 
 interface MemberRecord {
   name: string;
@@ -34,8 +34,9 @@ export function EditMemberPage({ memberId, onBack }: EditMemberPageProps) {
     name: '', position: 'M.S. Student', year: '', research_focus: '', email: '',
     education: '', awards: '', display_order: 99
   });
-  const [newImage, setNewImage] = useState<File | null>(null);
+  const [newImageAsset, setNewImageAsset] = useState<CmsAssetDto | null>(null);
   const [existingImageUrl, setExistingImageUrl] = useState('');
+  const [assetPickerOpen, setAssetPickerOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
 
@@ -70,19 +71,14 @@ export function EditMemberPage({ memberId, onBack }: EditMemberPageProps) {
     setFormData(prev => ({ ...prev, [name]: type === 'number' ? parseInt(value, 10) || 0 : value }));
   };
 
-  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setNewImage(e.target.files?.[0] ?? null);
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setMessage('');
     try {
-      const imageData = newImage
+      const imageData = newImageAsset
         ? {
-            image_url: await readCmsImageFileAsDataUrl(newImage, 'Profile Image'),
-            image_asset_id: null,
+            image_asset_id: newImageAsset.assetId,
           }
         : {};
 
@@ -131,20 +127,31 @@ export function EditMemberPage({ memberId, onBack }: EditMemberPageProps) {
             <div className="space-y-2"><Label>Awards (한 줄에 하나씩)</Label><Textarea name="awards" value={formData.awards} onChange={handleChange} rows={3} /></div>
             <div className="space-y-2">
               <Label htmlFor="member-image-input"></Label>
-              {existingImageUrl && <CmsImage src={existingImageUrl} alt="Current" className="w-24 h-24 object-cover rounded-md border" width={96} height={96} />}
-              <FilePickerButton
-                id="member-image-input"
-                accept="image/*"
-                buttonText="프로필 이미지 선택"
-                onChange={handleImageChange}
-              />
-              {newImage && <p className="text-xs text-muted-foreground">선택됨: {newImage.name}</p>}
+              {(newImageAsset || existingImageUrl) && (
+                <CmsImage
+                  src={newImageAsset ? resolveCmsAssetContentUrl(newImageAsset.assetId) : existingImageUrl}
+                  alt="Current"
+                  className="w-24 h-24 object-cover rounded-md border"
+                  width={96}
+                  height={96}
+                />
+              )}
+              <Button type="button" variant="outline" onClick={() => setAssetPickerOpen(true)}>
+                CMS 이미지 선택
+              </Button>
+              {newImageAsset && <p className="text-xs text-muted-foreground">선택됨: {newImageAsset.fileName} (Asset #{newImageAsset.assetId})</p>}
             </div>
             <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={onBack}>목록으로</Button><Button type="submit" disabled={loading}>{loading ? '저장 중...' : '저장'}</Button></div>
             {message && <p className="text-sm text-center pt-2">{message}</p>}
           </form>
         </CardContent>
       </Card>
+      <CmsAssetPickerDialog
+        open={assetPickerOpen}
+        assetKind="image"
+        onOpenChange={setAssetPickerOpen}
+        onSelectAsset={setNewImageAsset}
+      />
     </div>
   );
 }

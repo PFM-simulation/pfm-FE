@@ -9,17 +9,22 @@ import { getCmsRecordData, updateCmsRecord } from '@/lib/api/cms';
 import { useRouter } from 'next/navigation';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TiptapEditor } from '@/components/ui/tiptap-editor';
+import type { TiptapAssetRequestKind, TiptapAssetRequestOptions } from '@/components/ui/tiptap-editor';
 import type { Editor } from '@tiptap/react';
 import { CmsImage } from '@/components/cms/CmsImage';
+import { CmsAssetPickerDialog } from '@/components/pages/cms/CmsAssetPickerDialog';
+import type { CmsAssetDto } from '@/lib/api/cms';
 import {
   getCmsMediaUrl,
   getErrorMessage,
   parseCmsAssetId,
+  resolveCmsAssetContentUrl,
+  stripUnsafeCmsHtmlImages,
 } from '@/lib/cmsUtils';
-import { readCmsImageFileAsDataUrl } from '@/lib/cmsFilePayload';
 
 interface EditGalleryPageProps {
   id: string;
+  onBack?: () => void;
 }
 
 interface GalleryFormRecord {
@@ -32,7 +37,7 @@ interface GalleryFormRecord {
   thumbnail_asset_id?: number | string | null;
 }
 
-export function EditGalleryPage({ id }: EditGalleryPageProps) {
+export function EditGalleryPage({ id, onBack }: EditGalleryPageProps) {
   const postId = Number(id);
   const router = useRouter();
 
@@ -45,6 +50,12 @@ export function EditGalleryPage({ id }: EditGalleryPageProps) {
   const [legacyThumbnailUrl, setLegacyThumbnailUrl] = useState('');
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
+  const [assetPicker, setAssetPicker] = useState<{
+    target: 'editor' | 'thumbnail';
+    editor?: Editor;
+    kind?: TiptapAssetRequestKind;
+    initialFiles?: File[];
+  } | null>(null);
 
   useEffect(() => {
     const fetchPost = async () => {
@@ -69,32 +80,61 @@ export function EditGalleryPage({ id }: EditGalleryPageProps) {
     fetchPost();
   }, [postId]);
 
-  const handleImageUpload = useCallback(async (editor: Editor) => {
-    const input = document.createElement('input');
-    input.setAttribute('type', 'file');
-    input.setAttribute('accept', 'image/*');
-    input.click();
-
-    input.onchange = async () => {
-      const file = input.files?.[0] ?? null;
-      if (!file) return;
-
-      try {
-        const imageUrl = await readCmsImageFileAsDataUrl(file, '본문 이미지');
-        editor.chain().focus().setImage({ src: imageUrl }).run();
-        setMessage('본문 이미지가 추가되었습니다.');
-      } catch (error: unknown) {
-        setMessage(getErrorMessage(error));
-      }
-    };
+  const handleAssetRequest = useCallback((
+    editor: Editor,
+    kind: TiptapAssetRequestKind,
+    options?: TiptapAssetRequestOptions,
+  ) => {
+    setAssetPicker({ target: 'editor', editor, kind, initialFiles: options?.files });
   }, []);
+
+  const handleSelectCmsAsset = useCallback((asset: CmsAssetDto) => {
+    if (!assetPicker) return;
+    const assetUrl = asset.contentPath || resolveCmsAssetContentUrl(asset.assetId);
+
+    if (assetPicker.target === 'thumbnail') {
+      setThumbnailAssetId(String(asset.assetId));
+      setLegacyThumbnailUrl('');
+      setMessage('대표 CMS 이미지가 선택되었습니다.');
+      return;
+    }
+
+    if (!assetPicker.editor) return;
+    if (assetPicker.kind === 'image') {
+      assetPicker.editor.chain().focus().setImage({
+        src: assetUrl,
+        alt: asset.fileName,
+        title: asset.fileName,
+      }).run();
+      setMessage('CMS 이미지가 본문에 추가되었습니다.');
+      return;
+    }
+
+    assetPicker.editor
+      .chain()
+      .focus()
+      .insertContent({
+        type: 'paragraph',
+        content: [
+          {
+            type: 'text',
+            text: `Attachment: ${asset.fileName}`,
+            marks: [{ type: 'link', attrs: { href: assetUrl } }],
+          },
+        ],
+      })
+      .run();
+    setMessage('CMS 첨부파일이 본문에 추가되었습니다.');
+  }, [assetPicker]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setMessage('');
     try {
-      const sanitizeContent = (html: string) => html.replace(/(&nbsp;|&#160;|&#xA0;|\u00A0|&amp;nbsp;)/gi, ' ');
+      const sanitizeContent = (html: string) => (
+        stripUnsafeCmsHtmlImages(html).replace(/(&nbsp;|&#160;|&#xA0;|\u00A0|&amp;nbsp;)/gi, ' ')
+      );
       const cleanContent = sanitizeContent(content);
       const cleanContentKo = sanitizeContent(contentKo);
 
@@ -116,7 +156,14 @@ export function EditGalleryPage({ id }: EditGalleryPageProps) {
 
       await updateCmsRecord<GalleryFormRecord>('gallery', postId, payload);
       setMessage('성공적으로 수정되었습니다.');
-      setTimeout(() => router.push(`/board/gallery/${postId}`), 1000);
+      setTimeout(() => {
+        if (onBack) {
+          onBack();
+          return;
+        }
+
+        router.push(`/board/gallery/${postId}`);
+      }, 1000);
     } catch (err: unknown) {
       setMessage(`오류 발생: ${getErrorMessage(err)}`);
     } finally {
@@ -153,7 +200,7 @@ export function EditGalleryPage({ id }: EditGalleryPageProps) {
                 </div>
                 <div className="space-y-2">
                   <Label>Content (EN)</Label>
-                  <TiptapEditor value={content} onChange={setContent} onImageUpload={handleImageUpload} />
+                  <TiptapEditor value={content} onChange={setContent} onAssetRequest={handleAssetRequest} />
                 </div>
               </TabsContent>
 
@@ -164,7 +211,7 @@ export function EditGalleryPage({ id }: EditGalleryPageProps) {
                 </div>
                 <div className="space-y-2">
                   <Label>내용 (KO)</Label>
-                  <TiptapEditor value={contentKo} onChange={setContentKo} onImageUpload={handleImageUpload} />
+                  <TiptapEditor value={contentKo} onChange={setContentKo} onAssetRequest={handleAssetRequest} />
                 </div>
               </TabsContent>
             </Tabs>
@@ -184,16 +231,53 @@ export function EditGalleryPage({ id }: EditGalleryPageProps) {
                   />
                 </div>
               )}
-              <Input id="thumbnail-asset-id" inputMode="numeric" value={thumbnailAssetId} onChange={(e) => setThumbnailAssetId(e.target.value.replace(/\D/g, ''))} placeholder="예: 12" required />
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setAssetPicker({ target: 'thumbnail' })}
+                >
+                  CMS 이미지 선택
+                </Button>
+                <Input
+                  id="thumbnail-asset-id"
+                  inputMode="numeric"
+                  value={thumbnailAssetId}
+                  onChange={(e) => setThumbnailAssetId(e.target.value.replace(/\D/g, ''))}
+                  placeholder="예: 12"
+                  required
+                  className="max-w-[180px]"
+                />
+              </div>
             </div>
             <div className="flex justify-between items-center mt-8">
               <Button type="submit" disabled={loading}>{loading ? '수정 중...' : '수정 완료'}</Button>
-              <Button type="button" variant="outline" onClick={() => router.push(`/board/gallery/${postId}`)}>취소</Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  if (onBack) {
+                    onBack();
+                    return;
+                  }
+
+                  router.push(`/board/gallery/${postId}`);
+                }}
+              >
+                취소
+              </Button>
             </div>
             {message && <p className="pt-2 text-sm text-muted-foreground">{message}</p>}
           </form>
         </CardContent>
       </Card>
+      <CmsAssetPickerDialog
+        open={assetPicker !== null}
+        assetKind={assetPicker?.target === 'editor' && assetPicker.kind === 'attachment' ? 'any' : 'image'}
+        initialFiles={assetPicker?.initialFiles}
+        onOpenChange={(open) => !open && setAssetPicker(null)}
+        onSelectAsset={handleSelectCmsAsset}
+      />
     </div>
   );
 }

@@ -16,15 +16,18 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { TiptapEditor } from '@/components/ui/tiptap-editor';
+import type { TiptapAssetRequestKind, TiptapAssetRequestOptions } from '@/components/ui/tiptap-editor';
 import type { Editor } from '@tiptap/react';
 import { CmsImage } from '@/components/cms/CmsImage';
-import { FilePickerButton } from '@/components/pages/cms/FilePickerButton';
+import { CmsAssetPickerDialog } from '@/components/pages/cms/CmsAssetPickerDialog';
+import type { CmsAssetDto } from '@/lib/api/cms';
 import {
   getCmsMediaUrl,
   getErrorMessage,
+  resolveCmsAssetContentUrl,
   resolveCmsHtmlAssetUrls,
+  stripUnsafeCmsHtmlImages,
 } from '@/lib/cmsUtils';
-import { readCmsImageFileAsDataUrl } from '@/lib/cmsFilePayload';
 
 interface EditPopupPageProps {
   popupId?: number;
@@ -47,12 +50,18 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
     link_url: '',
     is_active: false
   });
-  const [newImage, setNewImage] = useState<File | null>(null);
+  const [newImageAsset, setNewImageAsset] = useState<CmsAssetDto | null>(null);
   const [existingImageUrl, setExistingImageUrl] = useState('');
 
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+  const [assetPicker, setAssetPicker] = useState<{
+    target: 'editor' | 'popup-image';
+    editor?: Editor;
+    kind?: TiptapAssetRequestKind;
+    initialFiles?: File[];
+  } | null>(null);
 
   useEffect(() => {
     if (popupId) {
@@ -81,45 +90,67 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
     setFormData(prev => ({ ...prev, [name]: value }));
   };
 
-  const handleImageUpload = useCallback(async (editor: Editor) => {
-    const input = document.createElement('input');
-    input.setAttribute('type', 'file');
-    input.setAttribute('accept', 'image/*');
-    input.click();
-
-    input.onchange = async () => {
-      const file = input.files?.[0] ?? null;
-      if (!file) return;
-
-      try {
-        const imageUrl = await readCmsImageFileAsDataUrl(file, '팝업 본문 이미지');
-        editor.chain().focus().setImage({ src: imageUrl }).run();
-        setMessage('본문 이미지가 추가되었습니다.');
-      } catch (error: unknown) {
-        setMessage(getErrorMessage(error));
-      }
-    };
+  const handleAssetRequest = useCallback((
+    editor: Editor,
+    kind: TiptapAssetRequestKind,
+    options?: TiptapAssetRequestOptions,
+  ) => {
+    setAssetPicker({ target: 'editor', editor, kind, initialFiles: options?.files });
   }, []);
 
-  const handlePopupImageChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    setNewImage(event.target.files?.[0] ?? null);
-  };
+  const handleSelectCmsAsset = useCallback((asset: CmsAssetDto) => {
+    if (!assetPicker) return;
+    const assetUrl = asset.contentPath || resolveCmsAssetContentUrl(asset.assetId);
+
+    if (assetPicker.target === 'popup-image') {
+      setNewImageAsset(asset);
+      setMessage('팝업 CMS 이미지가 선택되었습니다.');
+      return;
+    }
+
+    if (!assetPicker.editor) return;
+    if (assetPicker.kind === 'image') {
+      assetPicker.editor.chain().focus().setImage({
+        src: assetUrl,
+        alt: asset.fileName,
+        title: asset.fileName,
+      }).run();
+      setMessage('CMS 이미지가 본문에 추가되었습니다.');
+      return;
+    }
+
+    assetPicker.editor
+      .chain()
+      .focus()
+      .insertContent({
+        type: 'paragraph',
+        content: [
+          {
+            type: 'text',
+            text: `Attachment: ${asset.fileName}`,
+            marks: [{ type: 'link', attrs: { href: assetUrl } }],
+          },
+        ],
+      })
+      .run();
+    setMessage('CMS 첨부파일이 본문에 추가되었습니다.');
+  }, [assetPicker]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setMessage('');
     try {
-      const imageData = newImage
+      const imageData = newImageAsset
         ? {
-            image_url: await readCmsImageFileAsDataUrl(newImage, 'Popup Image'),
-            image_asset_id: null,
+            image_asset_id: newImageAsset.assetId,
           }
         : {};
 
       const finalData = {
         ...formData,
         ...imageData,
+        content: stripUnsafeCmsHtmlImages(formData.content),
       };
 
       if (popupId) {
@@ -139,7 +170,9 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
 
   if (loading) return <p className="text-center p-8">Loading...</p>;
 
-  const popupPreviewImageUrl = existingImageUrl;
+  const popupPreviewImageUrl = newImageAsset
+    ? resolveCmsAssetContentUrl(newImageAsset.assetId)
+    : existingImageUrl;
 
   return (
     <>
@@ -160,7 +193,7 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
               <TiptapEditor
                 value={formData.content || ''}
                 onChange={(content) => setFormData(prev => ({ ...prev, content }))}
-                onImageUpload={handleImageUpload}
+                onAssetRequest={handleAssetRequest}
               />
             </div>
 
@@ -178,13 +211,14 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
                   className="max-h-48 w-auto rounded-md border object-contain"
                 />
               )}
-              <FilePickerButton
-                id="popup-image-input"
-                accept="image/*"
-                buttonText="이미지 선택"
-                onChange={handlePopupImageChange}
-              />
-              {newImage && <p className="text-xs text-muted-foreground">선택됨: {newImage.name}</p>}
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setAssetPicker({ target: 'popup-image' })}
+              >
+                CMS 이미지 선택
+              </Button>
+              {newImageAsset && <p className="text-xs text-muted-foreground">선택됨: {newImageAsset.fileName} (Asset #{newImageAsset.assetId})</p>}
             </div>
 
             <div className="flex items-center space-x-2 pt-2">
@@ -229,6 +263,13 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <CmsAssetPickerDialog
+        open={assetPicker !== null}
+        assetKind={assetPicker?.target === 'editor' && assetPicker.kind === 'attachment' ? 'any' : 'image'}
+        initialFiles={assetPicker?.initialFiles}
+        onOpenChange={(open) => !open && setAssetPicker(null)}
+        onSelectAsset={handleSelectCmsAsset}
+      />
     </>
   );
 }

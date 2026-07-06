@@ -21,6 +21,7 @@ import { VisualizationContextPanel } from '@/components/simulation/workbench/Vis
 import { VisualizationWorkbenchView } from '@/components/simulation/workbench/VisualizationWorkbenchView';
 import { WorkbenchTabs } from '@/components/simulation/workbench/WorkbenchTabs';
 import type { WorkbenchTab } from '@/components/simulation/workbench/types';
+import { NodeMonitoringQueryPanel } from '@/components/node-monitoring/NodeMonitoringQueryPanel';
 import {
   clampVisualizationPaneIndex,
   getVisualizationPaneLabels,
@@ -60,6 +61,7 @@ import {
   normalizeApiError,
 } from '@/lib/api/errors';
 import { useToast } from '@/hooks/use-toast';
+import { canAccessNodeMonitoring } from '@/lib/api/nodeMonitoring';
 import type {
   BackendAction,
   ChatMessage,
@@ -319,9 +321,14 @@ function getStopJobButtonLabel(status: JobStatus | null) {
 interface Simulation2PageProps {
   initialSessionId?: string | null;
   nickname?: string | null;
+  userRole?: string | null;
 }
 
-export function Simulation2Page({ initialSessionId = null, nickname = null }: Simulation2PageProps = {}) {
+export function Simulation2Page({
+  initialSessionId = null,
+  nickname = null,
+  userRole = null,
+}: Simulation2PageProps = {}) {
   const router = useRouter();
   const { toast } = useToast();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -372,6 +379,13 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
   const [currentChatSession, setCurrentChatSession] = useState<ChatSessionSummary | null>(null);
   const [selectedResultSummary, setSelectedResultSummary] = useState<ResultSummary | null>(null);
   const [selectedResultField, setSelectedResultField] = useState<string | null>(null);
+  const canViewNodeMonitoring = canAccessNodeMonitoring(userRole);
+
+  useEffect(() => {
+    if (!canViewNodeMonitoring && workbenchTab === 'nodeMonitoring') {
+      setWorkbenchTab('chat');
+    }
+  }, [canViewNodeMonitoring, workbenchTab]);
 
   const setInput = useCallback((value: string) => {
     setChatInputDraft(workflow.chatSessionId, value);
@@ -1974,6 +1988,25 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
               onShowVisualizationTab={() => setWorkbenchTab('visualization')}
             />
           )}
+          nodeMonitoringPanel={(
+            <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+              <div>
+                <p className="text-sm font-semibold text-slate-950">Node Monitoring</p>
+                <p className="mt-1 text-xs text-slate-500">
+                  Worker node capacity and CPU usage are available for admin and KMU CMSL accounts.
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 text-xs"
+                onClick={() => setWorkbenchTab('nodeMonitoring')}
+              >
+                노드 탭 열기
+              </Button>
+            </div>
+          )}
         />
       )}
     >
@@ -2020,6 +2053,16 @@ export function Simulation2Page({ initialSessionId = null, nickname = null }: Si
               />
             </div>
           </ResultExplorerWorkbenchView>
+        )}
+        showNodeMonitoringTab={canViewNodeMonitoring}
+        nodeMonitoringView={(
+          <div className="h-full min-h-0 overflow-y-auto p-3">
+            <NodeMonitoringQueryPanel
+              enabled={canViewNodeMonitoring && workbenchTab === 'nodeMonitoring'}
+              title="Node Monitoring"
+              description="Monitor Lab Gateway worker node count and CPU usage."
+            />
+          </div>
         )}
       />
     </PfmWorkbenchLayout>

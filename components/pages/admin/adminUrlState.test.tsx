@@ -83,6 +83,12 @@ describe('admin URL state parsers', () => {
     });
   });
 
+  it('accepts the CMS assets tab as an admin tab', () => {
+    const state = readAdminUrlState(new URLSearchParams('tab=cms-assets'));
+
+    expect(state.activeTab).toBe('cms-assets');
+  });
+
   it('applies query updates while preserving unrelated params', () => {
     expect(applyAdminQueryUpdates(
       'tab=simulations&page=3&status=running&ownerUserId=user-1',

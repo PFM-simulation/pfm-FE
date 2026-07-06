@@ -127,10 +127,55 @@ function getFirstImageSrcFromHtml(html: string): string {
   return (srcMatch?.[1] ?? srcMatch?.[2] ?? srcMatch?.[3] ?? '').trim();
 }
 
+function isUnsafeInlineImageSource(value: string): boolean {
+  return /^(?:data|blob|file|filesystem):/i.test(value.trim());
+}
+
+function srcSetHasUnsafeInlineImageSource(srcSet: string): boolean {
+  return srcSet
+    .split(',')
+    .some((candidate) => isUnsafeInlineImageSource(candidate.trim().split(/\s+/)[0] ?? ''));
+}
+
+function imageTagHasUnsafeInlineSource(imageTag: string): boolean {
+  const srcMatch = imageTag.match(/(?:^|\s)src\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>"']+))/i);
+  const src = (srcMatch?.[1] ?? srcMatch?.[2] ?? srcMatch?.[3] ?? '').trim();
+  if (src && isUnsafeInlineImageSource(src)) return true;
+
+  const srcSetMatch = imageTag.match(/(?:^|\s)srcset\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>"']+))/i);
+  const srcSet = (srcSetMatch?.[1] ?? srcSetMatch?.[2] ?? srcSetMatch?.[3] ?? '').trim();
+  return Boolean(srcSet && srcSetHasUnsafeInlineImageSource(srcSet));
+}
+
 export function getFirstCmsHtmlImageUrl(html: unknown): string {
   if (typeof html !== 'string' || !html.trim()) return '';
 
   return resolveCmsAssetUrl(getFirstImageSrcFromHtml(html));
+}
+
+export function stripUnsafeCmsHtmlImages(html: string): string {
+  if (!html) return html;
+
+  if (typeof DOMParser !== 'undefined') {
+    try {
+      const document = new DOMParser().parseFromString(html, 'text/html');
+      document.querySelectorAll('img').forEach((image) => {
+        const src = image.getAttribute('src') ?? '';
+        const srcSet = image.getAttribute('srcset') ?? '';
+        if (isUnsafeInlineImageSource(src) || srcSetHasUnsafeInlineImageSource(srcSet)) {
+          image.remove();
+        }
+      });
+
+      return document.body.innerHTML;
+    } catch {
+      // Fall back to the regex-based path below.
+    }
+  }
+
+  return html.replace(/<img\b[^>]*>/gi, (imageTag) => (
+    imageTagHasUnsafeInlineSource(imageTag) ? '' : imageTag
+  ));
 }
 
 export function resolveCmsAssetUrl(value: unknown): string {
