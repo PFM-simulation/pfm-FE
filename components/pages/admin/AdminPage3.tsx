@@ -1182,14 +1182,12 @@ export function AdminPage3() {
         <TabsContent value="cms-posts" className="space-y-4">
           <AdminPage
             embedded
-            onOpenContentManagement={() => replaceQuery({ tab: 'cms-content', page: 1 })}
           />
         </TabsContent>
 
         <TabsContent value="cms-content" className="space-y-4">
           <AdminPage2
             embedded
-            onOpenPostManagement={() => replaceQuery({ tab: 'cms-posts', page: 1 })}
           />
         </TabsContent>
 

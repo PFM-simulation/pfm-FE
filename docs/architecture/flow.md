@@ -14,7 +14,7 @@
   6. `cms-content` 탭은 `AdminPage2`를 embedded mode로 렌더링하고 CMS 페이지/멤버/졸업생/팝업 관리 화면을 표시한다.
   7. `cms-assets` 탭은 `AdminCmsAssetsPanel`을 렌더링하고 CMS 자산 브라우저를 표시한다.
   8. 기존 `/cmsl2004`와 `/cmsl20042`는 각각 `cms-posts`, `cms-content` 탭 URL로 리다이렉트한다.
-- Validation: 허용되지 않는 tab 값은 `overview`로 정규화한다. CMS mutation request body는 `lib/api/cms.ts`가 `{ data }` 또는 `{ content }` wrapper로 만들며 admin resource 생성/수정에서 legacy media field(`image_url`, `thumbnail_url`, `attachments`)를 제거한다. CMS admin 파일 입력은 `CmsAssetPickerDialog`에서 `/api/v1/admin/cms/assets/uploads`로 업로드한 뒤 asset ID를 저장한다. 새 게시물/콘텐츠 파일은 `attachment_asset_ids`, `thumbnail_asset_id`, `image_asset_id`를 우선 사용한다.
+- Validation: 허용되지 않는 tab 값은 `overview`로 정규화한다. CMS mutation request body는 `lib/api/cms.ts`가 `{ data }` 또는 `{ content }` wrapper로 만들며 admin resource 생성/수정에서 legacy media field(`image_url`, `thumbnail_url`, `attachments`)를 제거한다. CMS admin 파일 입력은 `CmsAssetPickerDialog`에서 저장 폴더를 선택한 뒤 `/api/v1/admin/cms/assets/uploads`로 업로드하고 asset ID를 저장한다. 새 게시물/콘텐츠 파일은 `attachment_asset_ids`, `thumbnail_asset_id`, `image_asset_id`를 우선 사용한다.
 - Empty state: CMS 목록이 비어 있으면 각 embedded 화면의 기존 empty/loading state를 사용한다.
 - Error state: 관리자 인증 실패는 `AdminGuardMessage`에서 `/pfm_chat/login` 이동 액션을 표시한다. CMS API 실패는 기존 form/list 오류 표시를 사용한다.
 - Permission behavior: 최종 권한 검증은 backend admin CMS/admin API가 수행한다. UI guard는 관리자 화면 노출을 제어하는 보조 경계다.
@@ -55,12 +55,13 @@
   3. 사용자가 폴더 chevron을 누르면 해당 폴더의 자식 표시만 UI-local state에서 접거나 펼친다. 폴더명을 누르면 현재 폴더로 선택하고 필요한 조상 폴더를 자동으로 펼친다.
   4. 사용자가 파일을 선택하면 오른쪽 preview panel이 image, video, PDF를 가능한 범위에서 미리보기한다.
   5. 사용자가 drag/drop, 붙여넣기 또는 업로드 버튼으로 로컬 파일을 지정하면 에디터는 파일의 직접 삽입을 막고 `CmsAssetPickerDialog`를 연다.
-  6. 팝업은 전달받은 로컬 파일을 `uploadCmsAsset()`으로 `POST /api/v1/admin/cms/assets/uploads` multipart 요청에 올린다.
-  7. 게시글/멤버/프로젝트/논문/팝업 편집 중 파일 기능을 누르면 `CmsAssetPickerDialog`가 열린다.
-  8. 팝업에서 업로드 또는 기존 asset 선택을 마치면 상위 편집 화면은 asset ID를 `thumbnail_asset_id`, `image_asset_id`, `attachment_asset_ids`로 저장하거나 HTML 본문에 `/api/v1/cms/assets/{assetId}/content`를 삽입한다.
-  9. 이름 변경은 `updateCmsAsset(assetId, { fileName })`이 `PATCH /api/v1/admin/cms/assets/{assetId}`를 호출하고, 성공 응답의 `fileName`/`sourceRelativePath`로 목록과 미리보기를 갱신한다.
-  10. 폴더 이동은 현재 파일명을 유지한 새 `sourceRelativePath`를 만들어 `updateCmsAsset(assetId, { sourceRelativePath })`로 저장한다.
-  11. 삭제는 `deleteCmsAsset()`이 `DELETE /api/v1/admin/cms/assets/{assetId}`를 호출한다. 참조 중인 asset 삭제는 backend가 `409 CONFLICT`로 차단한다.
+  6. 팝업은 전달받은 로컬 파일을 즉시 업로드하지 않고, 별도 저장 폴더 선택 팝업에서 CMS 폴더 경로를 확정한다.
+  7. 저장 폴더가 확정되면 팝업은 선택 폴더와 파일명을 합친 `sourceRelativePath`로 `uploadCmsAsset()`을 호출하고 `POST /api/v1/admin/cms/assets/uploads` multipart 요청에 올린다.
+  8. 게시글/멤버/프로젝트/논문/팝업 편집 중 파일 기능을 누르면 `CmsAssetPickerDialog`가 열린다.
+  9. 팝업에서 업로드 또는 기존 asset 선택을 마치면 상위 편집 화면은 asset ID를 `thumbnail_asset_id`, `image_asset_id`, `attachment_asset_ids`로 저장하거나 HTML 본문에 `/api/v1/cms/assets/{assetId}/content`를 삽입한다.
+  10. 이름 변경은 `updateCmsAsset(assetId, { fileName })`이 `PATCH /api/v1/admin/cms/assets/{assetId}`를 호출하고, 성공 응답의 `fileName`/`sourceRelativePath`로 목록과 미리보기를 갱신한다.
+  11. 폴더 이동은 현재 파일명을 유지한 새 `sourceRelativePath`를 만들어 `updateCmsAsset(assetId, { sourceRelativePath })`로 저장한다.
+  12. 삭제는 `deleteCmsAsset()`이 `DELETE /api/v1/admin/cms/assets/{assetId}`를 호출한다. 참조 중인 asset 삭제는 backend가 `409 CONFLICT`로 차단한다.
 - Validation: 이미지 전용 필드는 image MIME asset만 선택한다. 저장 payload는 legacy URL field 대신 asset ID field만 보낸다. 최종 파일 크기, 경로, MIME, 참조 중 삭제 가능 여부는 backend가 검증한다.
 - Empty state: 목록 API가 없거나 폴더에 파일이 없으면 빈 상태를 표시한다. 업로드/가져오기 성공 asset은 현재 세션 목록에 즉시 반영한다.
 - Error state: 목록 API가 404/미구현이면 관리자는 업로드/가져온 자산만 선택할 수 있고, 화면에는 `GET /api/v1/admin/cms/assets` 계약 필요 안내를 표시한다. 업로드/삭제 실패는 asset browser 내부 alert로 표시한다.
