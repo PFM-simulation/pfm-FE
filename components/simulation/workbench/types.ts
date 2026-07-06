@@ -1,7 +1,7 @@
 import type { JobStatus } from '@/lib/api/jobs';
 import type { SimulationStatus } from '@/lib/api/simulations';
 
-export type WorkbenchTab = 'chat' | 'visualization' | 'resultExplorer';
+export type WorkbenchTab = 'chat' | 'visualization' | 'resultExplorer' | 'nodeMonitoring';
 
 export interface JobNode {
   id: string;

@@ -1,8 +1,5 @@
-import { NoticeBoardPage } from '@/components/pages/NoticeBoardPage';
-import { createClient } from '@/utils/supabase/server';
+import { NoticeBoardPage } from '@/components/pages/board/NoticeBoardPage';
 
-export default async function NoticeBoard() {
-  const supabase = await createClient();
-  const { data: { session } } = await supabase.auth.getSession();
-  return <NoticeBoardPage session={session} />;
+export default function NoticeBoard() {
+  return <NoticeBoardPage />;
 }

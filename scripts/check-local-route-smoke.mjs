@@ -10,12 +10,13 @@ const DEFAULT_PORT = 3100;
 const SERVER_READY_TIMEOUT_MS = 30_000;
 const PAGE_TIMEOUT_MS = 20_000;
 const QUIET_LOAD_TIMEOUT_MS = 5_000;
-const DUMMY_SUPABASE_URL = 'https://example.supabase.co';
-const DUMMY_SUPABASE_ANON_KEY = 'test-anon-key';
+const DUMMY_PFM_API_URL = 'https://example.invalid';
 const FAIL_ON_CONSOLE_ERROR = process.env.ROUTE_SMOKE_FAIL_ON_CONSOLE_ERROR === '1';
 const FAIL_ON_RESOURCE_ERROR = process.env.ROUTE_SMOKE_FAIL_ON_RESOURCE_ERROR === '1';
-const activeSupabaseUrl =
-  process.env.NEXT_PUBLIC_SUPABASE_URL || DUMMY_SUPABASE_URL;
+const activePfmApiUrl =
+  process.env.NEXT_PUBLIC_PFM_API_URL ||
+  process.env.NEXT_PUBLIC_PFM_LLM_URL ||
+  DUMMY_PFM_API_URL;
 
 const providedBaseUrl = process.env.ROUTE_SMOKE_BASE_URL;
 const baseUrl = normalizeBaseUrl(
@@ -45,7 +46,7 @@ const smokeRoutes = [
 
 /** @typedef {{ kind: 'pageerror' | 'console-error', routeLabel: string, text: string }} BrowserIssue */
 /** @typedef {{ kind: 'request-failed' | 'http-error', routeLabel: string, method: string, url: string, status?: number, errorText?: string }} ResourceIssue */
-/** @typedef {{ activeSupabaseUrl: string, baseOrigin: string }} ExpectedResourceConfig */
+/** @typedef {{ activePfmApiUrl: string, baseOrigin: string }} ExpectedResourceConfig */
 
 /**
  * @param {string} value
@@ -89,10 +90,10 @@ function startLocalServer() {
       cwd: root,
       env: {
         ...process.env,
-        NEXT_PUBLIC_SUPABASE_URL:
-          process.env.NEXT_PUBLIC_SUPABASE_URL || DUMMY_SUPABASE_URL,
-        NEXT_PUBLIC_SUPABASE_ANON_KEY:
-          process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || DUMMY_SUPABASE_ANON_KEY,
+        NEXT_PUBLIC_PFM_API_URL:
+          process.env.NEXT_PUBLIC_PFM_API_URL ||
+          process.env.NEXT_PUBLIC_PFM_LLM_URL ||
+          DUMMY_PFM_API_URL,
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     },
@@ -325,7 +326,7 @@ function isResourceLoadConsoleError(issue) {
  */
 function isExpectedSandboxResourceIssue(
   issue,
-  config = { activeSupabaseUrl, baseOrigin },
+  config = { activePfmApiUrl, baseOrigin },
 ) {
   const url = new URL(issue.url);
 
@@ -338,9 +339,9 @@ function isExpectedSandboxResourceIssue(
   }
 
   if (
-    config.activeSupabaseUrl === DUMMY_SUPABASE_URL &&
-    url.origin === DUMMY_SUPABASE_URL &&
-    url.pathname.startsWith('/rest/v1/') &&
+    config.activePfmApiUrl === DUMMY_PFM_API_URL &&
+    url.origin === DUMMY_PFM_API_URL &&
+    url.pathname.startsWith('/api/v1/') &&
     isNetworkUnavailableRequestFailure(issue)
   ) {
     return true;
@@ -385,11 +386,11 @@ function isNetworkUnavailableRequestFailure(issue) {
 function assertExpectedSandboxResourceClassifier() {
   const localOrigin = 'http://127.0.0.1:3100';
   const dummyConfig = {
-    activeSupabaseUrl: DUMMY_SUPABASE_URL,
+    activePfmApiUrl: DUMMY_PFM_API_URL,
     baseOrigin: localOrigin,
   };
-  const realSupabaseConfig = {
-    activeSupabaseUrl: 'https://real-project.supabase.co',
+  const realPfmApiConfig = {
+    activePfmApiUrl: 'https://api.example.com',
     baseOrigin: localOrigin,
   };
   /** @type {Array<{ label: string, config: ExpectedResourceConfig, expected: boolean, issue: ResourceIssue }>} */
@@ -419,14 +420,14 @@ function assertExpectedSandboxResourceClassifier() {
       },
     },
     {
-      label: 'dummy Supabase REST lookup is expected',
+      label: 'dummy PFM API lookup is expected',
       config: dummyConfig,
       expected: true,
       issue: {
         kind: 'request-failed',
         routeLabel: 'self-test',
         method: 'GET',
-        url: 'https://example.supabase.co/rest/v1/pages?select=content&page_key=eq.home',
+        url: 'https://example.invalid/api/v1/cms/pages/home',
         errorText: 'net::ERR_NAME_NOT_RESOLVED',
       },
     },
@@ -443,26 +444,26 @@ function assertExpectedSandboxResourceClassifier() {
       },
     },
     {
-      label: 'dummy Supabase is not expected when a real Supabase URL is active',
-      config: realSupabaseConfig,
+      label: 'dummy PFM API is not expected when a real PFM API URL is active',
+      config: realPfmApiConfig,
       expected: false,
       issue: {
         kind: 'request-failed',
         routeLabel: 'self-test',
         method: 'GET',
-        url: 'https://example.supabase.co/rest/v1/pages?select=content&page_key=eq.home',
+        url: 'https://example.invalid/api/v1/cms/pages/home',
         errorText: 'net::ERR_NAME_NOT_RESOLVED',
       },
     },
     {
-      label: 'Supabase auth endpoint is not expected',
+      label: 'unexpected external auth endpoint is not expected',
       config: dummyConfig,
       expected: false,
       issue: {
         kind: 'request-failed',
         routeLabel: 'self-test',
         method: 'POST',
-        url: 'https://example.supabase.co/auth/v1/token',
+        url: 'https://auth.example.com/token',
         errorText: 'net::ERR_NAME_NOT_RESOLVED',
       },
     },

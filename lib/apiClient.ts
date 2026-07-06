@@ -361,8 +361,29 @@ export async function refreshAccessToken(): Promise<RefreshResponse> {
 
 // ── core fetch ──
 
+function isBrowserRuntime(): boolean {
+  return typeof window !== 'undefined';
+}
+
+function normalizeApiBaseUrl(value: string): string {
+  return value
+    .trim()
+    .replace(/\/+$/, '')
+    .replace(/\/api\/v1$/i, '');
+}
+
+function shouldUseSameOriginApiProxy(pathOrUrl: string): boolean {
+  if (!isBrowserRuntime() || /^https?:\/\//i.test(pathOrUrl)) return false;
+  const path = pathOrUrl.split('?')[0];
+
+  return path === '/api/v1/cms/pages' ||
+    path.startsWith('/api/v1/cms/') ||
+    path.startsWith('/api/v1/admin/cms/');
+}
+
 function toApiUrl(pathOrUrl: string): string {
   if (/^https?:\/\//i.test(pathOrUrl)) return pathOrUrl;
+  if (shouldUseSameOriginApiProxy(pathOrUrl)) return pathOrUrl;
 
   return `${getRequiredPfmApiBaseUrl()}${pathOrUrl}`;
 }
@@ -385,13 +406,15 @@ export function getAuthHeaders(token: string | null = readAccessToken()): Record
 }
 
 export function getPfmApiBaseUrl(): string {
-  // Canonical env is NEXT_PUBLIC_PFM_API_URL. Keep NEXT_PUBLIC_PFM_LLM_URL as a
-  // legacy fallback until Vercel deployment settings are confirmed.
-  return (
+  // Support the migration guide's NEXT_PUBLIC_PFM_API_BASE_URL while keeping the
+  // existing NEXT_PUBLIC_PFM_API_URL deployment name.
+  const apiBaseUrl =
     process.env.NEXT_PUBLIC_PFM_API_URL ||
+    process.env.NEXT_PUBLIC_PFM_API_BASE_URL ||
     process.env.NEXT_PUBLIC_PFM_LLM_URL ||
-    ''
-  ).replace(/\/+$/, '');
+    '';
+
+  return normalizeApiBaseUrl(apiBaseUrl);
 }
 
 export function getRequiredPfmApiBaseUrl(): string {
@@ -402,7 +425,7 @@ export function getRequiredPfmApiBaseUrl(): string {
     error: {
       code: 'CONFIGURATION_ERROR',
       message:
-        'PFM API base URL is not configured. Set NEXT_PUBLIC_PFM_API_URL for this deployment.',
+        'PFM API base URL is not configured. Set NEXT_PUBLIC_PFM_API_URL or NEXT_PUBLIC_PFM_API_BASE_URL for this deployment.',
     },
   });
 }

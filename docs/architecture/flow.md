@@ -1,5 +1,75 @@
 # 흐름 문서 - pfm-FE
 
+## 2026-06-29 Admin Console Consolidation Flow
+### 통합 관리자 콘솔 탭 접근
+- Actor: PFM admin user
+- Entry point: `/cmsl20043`, `/cmsl20043?tab=cms-posts`, `/cmsl20043?tab=cms-content`
+- Preconditions: 브라우저에 유효한 PFM access token이 있어야 하며 계정은 `role=admin`, `status=active`여야 한다.
+- Steps:
+  1. `app/cmsl20043/page.tsx`가 `AdminPage3`를 렌더링한다.
+  2. `AdminPage3`는 `getCurrentAccount()`로 `/api/v1/auth/me`를 호출해 관리자 권한을 확인한다.
+  3. URL의 `tab` query를 `adminUrlState`가 정규화한다. 허용 값은 `overview`, `account-requests`, `users`, `simulations`, `cms-posts`, `cms-content`, `cms-assets`다.
+  4. `overview` System 탭은 `NodeMonitoringPanel`로 worker node count와 CPU usage를 표시한다.
+  5. `cms-posts` 탭은 `AdminPage`를 embedded mode로 렌더링하고 CMS 게시물 생성 form과 게시물 목록/편집/삭제 화면을 표시한다.
+  6. `cms-content` 탭은 `AdminPage2`를 embedded mode로 렌더링하고 CMS 페이지/멤버/졸업생/팝업 관리 화면을 표시한다.
+  7. `cms-assets` 탭은 `AdminCmsAssetsPanel`을 렌더링하고 CMS 자산 브라우저를 표시한다.
+  8. 기존 `/cmsl2004`와 `/cmsl20042`는 각각 `cms-posts`, `cms-content` 탭 URL로 리다이렉트한다.
+- Validation: 허용되지 않는 tab 값은 `overview`로 정규화한다. CMS mutation request body는 `lib/api/cms.ts`가 `{ data }` 또는 `{ content }` wrapper로 만들며 admin resource 생성/수정에서 legacy media field(`image_url`, `thumbnail_url`, `attachments`)를 제거한다. CMS admin 파일 입력은 `CmsAssetPickerDialog`에서 `/api/v1/admin/cms/assets/uploads`로 업로드한 뒤 asset ID를 저장한다. 새 게시물/콘텐츠 파일은 `attachment_asset_ids`, `thumbnail_asset_id`, `image_asset_id`를 우선 사용한다.
+- Empty state: CMS 목록이 비어 있으면 각 embedded 화면의 기존 empty/loading state를 사용한다.
+- Error state: 관리자 인증 실패는 `AdminGuardMessage`에서 `/pfm_chat/login` 이동 액션을 표시한다. CMS API 실패는 기존 form/list 오류 표시를 사용한다.
+- Permission behavior: 최종 권한 검증은 backend admin CMS/admin API가 수행한다. UI guard는 관리자 화면 노출을 제어하는 보조 경계다.
+- Retry or recovery: 사용자는 `AdminPage3`의 탭을 전환하거나 login page에서 다시 로그인한 뒤 관리자 URL을 재방문할 수 있다.
+- Side effects: 기존 독립 admin login page는 없다. `/forgot-password`와 `/reset-password`는 `/pfm_chat/login`으로 리다이렉트하고 `LoginPage` password reset dialog를 사용한다.
+- Related API: `GET /api/v1/auth/me`, `/api/v1/admin/*`, `/api/v1/admin/nodes/count`, `/api/v1/admin/nodes/cpu-usage`, `/api/v1/cms/*`, `/api/v1/admin/cms/*`
+- Related DB tables: backend 인증 및 CMS 테이블
+
+## 2026-07-06 Node Monitoring Flow
+### Admin System 탭과 Simulation 권한형 Nodes 탭
+- Actor: PFM admin user 또는 `kmu_cmsl` user
+- Entry point: `/cmsl20043?tab=overview`, `/simulation2`의 `Nodes` 탭
+- Preconditions: 브라우저에 유효한 PFM access token이 있고 계정은 `status=active`, `emailVerified=true`여야 한다. Admin 콘솔은 `role=admin`만 접근 가능하다. Simulation `Nodes` 탭은 `role=admin` 또는 `role=kmu_cmsl`일 때만 보인다.
+- Steps:
+  1. Admin System 탭은 `useNodeMonitoringQueries(true)`로 node count와 CPU usage를 조회한다.
+  2. `/simulation2`는 `ProtectedPfmRoute`의 `/auth/me` 응답 role을 `Simulation2Page`에 전달한다.
+  3. `Simulation2Page`는 `canAccessNodeMonitoring(role)`이 true일 때만 `WorkbenchTabs`에 `Nodes` 탭을 렌더링한다.
+  4. 일반 `user` role은 `Nodes` 탭을 볼 수 없고, `nodeMonitoring` tab state가 들어와도 `chat` 탭으로 되돌린다.
+  5. `Nodes` 탭이 활성화되면 `NodeMonitoringQueryPanel`이 `GET /api/v1/admin/nodes/count`와 `GET /api/v1/admin/nodes/cpu-usage`를 호출한다.
+  6. `NodeMonitoringPanel`은 live node count, checkedAt, reserved CPUs per node, node별 CPU/slot/load average table을 표시한다.
+- Validation: frontend role check는 탭 노출 제어용이다. 최종 권한 검증은 backend node monitoring API가 수행한다.
+- Empty state: CPU usage 응답의 `nodes`가 비어 있으면 node metrics empty row를 표시한다.
+- Error state: node count 또는 CPU usage API 실패는 panel alert와 API error details로 표시한다.
+- Permission behavior: `kmu_cmsl`은 Admin 콘솔에 접근할 수 없으며 node monitoring API만 추가로 사용할 수 있다.
+- Retry or recovery: node monitoring query는 활성 화면에서 15초 refetch interval을 사용하며 사용자가 Refresh 버튼으로 즉시 재조회할 수 있다.
+- Side effects: Health check endpoint 호출은 Admin System 탭에서 수행하지 않는다.
+- Related API: `GET /api/v1/auth/me`, `GET /api/v1/admin/nodes/count`, `GET /api/v1/admin/nodes/cpu-usage`
+- Related DB tables: backend users/auth tables
+
+## 2026-07-06 CMS Asset Management Flow
+### CMS 자산 탐색과 콘텐츠 삽입
+- Actor: PFM admin user
+- Entry point: `/cmsl20043?tab=cms-assets`, CMS 게시물/콘텐츠 편집 화면의 파일/이미지 버튼
+- Preconditions: 브라우저에 유효한 PFM access token이 있고 계정은 `role=admin`, `status=active`여야 한다.
+- Steps:
+  1. 관리자가 `cms-assets` 탭을 열면 `CmsAssetBrowser`가 `collectAllCmsAssets()`로 `GET /api/v1/admin/cms/assets` 목록을 조회한다.
+  2. 브라우저는 각 asset의 `sourceRelativePath`를 기준으로 접기/펼치기 가능한 폴더 트리와 현재 폴더 파일 목록을 계산한다.
+  3. 사용자가 폴더 chevron을 누르면 해당 폴더의 자식 표시만 UI-local state에서 접거나 펼친다. 폴더명을 누르면 현재 폴더로 선택하고 필요한 조상 폴더를 자동으로 펼친다.
+  4. 사용자가 파일을 선택하면 오른쪽 preview panel이 image, video, PDF를 가능한 범위에서 미리보기한다.
+  5. 사용자가 drag/drop, 붙여넣기 또는 업로드 버튼으로 로컬 파일을 지정하면 에디터는 파일의 직접 삽입을 막고 `CmsAssetPickerDialog`를 연다.
+  6. 팝업은 전달받은 로컬 파일을 `uploadCmsAsset()`으로 `POST /api/v1/admin/cms/assets/uploads` multipart 요청에 올린다.
+  7. 게시글/멤버/프로젝트/논문/팝업 편집 중 파일 기능을 누르면 `CmsAssetPickerDialog`가 열린다.
+  8. 팝업에서 업로드 또는 기존 asset 선택을 마치면 상위 편집 화면은 asset ID를 `thumbnail_asset_id`, `image_asset_id`, `attachment_asset_ids`로 저장하거나 HTML 본문에 `/api/v1/cms/assets/{assetId}/content`를 삽입한다.
+  9. 이름 변경은 `updateCmsAsset(assetId, { fileName })`이 `PATCH /api/v1/admin/cms/assets/{assetId}`를 호출하고, 성공 응답의 `fileName`/`sourceRelativePath`로 목록과 미리보기를 갱신한다.
+  10. 폴더 이동은 현재 파일명을 유지한 새 `sourceRelativePath`를 만들어 `updateCmsAsset(assetId, { sourceRelativePath })`로 저장한다.
+  11. 삭제는 `deleteCmsAsset()`이 `DELETE /api/v1/admin/cms/assets/{assetId}`를 호출한다. 참조 중인 asset 삭제는 backend가 `409 CONFLICT`로 차단한다.
+- Validation: 이미지 전용 필드는 image MIME asset만 선택한다. 저장 payload는 legacy URL field 대신 asset ID field만 보낸다. 최종 파일 크기, 경로, MIME, 참조 중 삭제 가능 여부는 backend가 검증한다.
+- Empty state: 목록 API가 없거나 폴더에 파일이 없으면 빈 상태를 표시한다. 업로드/가져오기 성공 asset은 현재 세션 목록에 즉시 반영한다.
+- Error state: 목록 API가 404/미구현이면 관리자는 업로드/가져온 자산만 선택할 수 있고, 화면에는 `GET /api/v1/admin/cms/assets` 계약 필요 안내를 표시한다. 업로드/삭제 실패는 asset browser 내부 alert로 표시한다.
+- Permission behavior: CMS asset 목록/업로드/가져오기/삭제 권한은 backend admin API가 검증한다.
+- Retry or recovery: 사용자는 새로고침 버튼으로 목록을 다시 조회하거나 파일을 다시 업로드할 수 있다.
+- Side effects: 콘텐츠 저장 시 legacy URL field 대신 CMS asset ID field를 우선 갱신한다. 에디터 paste/drop 파일은 브라우저 `data:` URL 또는 blob URL로 저장하지 않는다. 이름 변경과 폴더 이동은 asset binary 본문을 바꾸지 않고 metadata만 갱신한다.
+- Related API: `GET /api/v1/admin/cms/assets`, `POST /api/v1/admin/cms/assets/uploads`, `POST /api/v1/admin/cms/assets`, `PATCH /api/v1/admin/cms/assets/{assetId}`, `DELETE /api/v1/admin/cms/assets/{assetId}`, `GET /api/v1/cms/assets/{assetId}/content`
+- Related DB tables: backend CMS asset/content 참조 테이블
+
 ## 2026-06-22 VTK Custom Field Flow
 ### 사용자 지정 field 수식 시각화
 - Actor: authenticated PFM user

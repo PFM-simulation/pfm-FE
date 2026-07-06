@@ -53,7 +53,7 @@ Parameter saves that interrupt an active job must continue only after cancellati
 | Resource | Freshness | Retry | Notes |
 |---|---|---|---|
 | `authMe` | Global default | No retry for auth/permission errors | Used as an authorization gate. Do not hide unauthorized states behind retries. |
-| `systemHealth` / `systemReady` | `15_000` stale time | Retry only if explicitly classified retryable | Existing per-query `staleTime: 15_000` is intentional. |
+| `nodeMonitoring` | `15_000` stale/refetch interval while active | Retry only if explicitly classified retryable | Admin System 탭과 `/simulation2` 권한형 Nodes 탭이 활성일 때만 node count와 CPU usage를 조회한다. Health/ready polling은 Admin System 탭에서 사용하지 않는다. |
 | Account requests/users | Global default, invalidate after review/user mutations | No automatic retry for mutations | Query keys include list params. Review/user mutations invalidate the affected list and current account when needed. |
 | Simulations/jobs/results/visualizations | Active tab and selected IDs gate queries | Read queries may use retryable policy; mutations invalidate exact affected keys | Active job queries use `getAdminActiveJobRefetchInterval`. Keep admin polling interval unchanged unless a dedicated task changes policy. |
 | Result field files | User-triggered or enabled by an explicit selection | Read retry only | Avoid local copies that drift from query cache; future refactor should use enabled queries and helper keys. |
@@ -62,15 +62,15 @@ Admin refactors must introduce `buildAdminQueryKeys` before moving queries/mutat
 
 ### CMS / Board
 
-CMS/board implementation is approval-gated. Before adding React Query or changing Supabase access:
+CMS/board implementation is approval-gated. Before adding React Query or changing CMS API access:
 
 | Requirement | Policy |
 |---|---|
-| RLS/permission | Confirm Supabase RLS and expected client permissions before changing fetch/mutation behavior. |
+| Permission | Confirm CMS API auth requirements and expected admin permissions before changing fetch/mutation behavior. |
 | Service boundary | Define CMS service/hook boundary before adding cache invalidation rules. |
-| Storage mutation | Attachment upload/delete rollback must be verified with storage path, backup/restore path, and test data. |
+| Media URL mutation | Attachment and image URL changes must be verified against the documented CMS API payload and test data. |
 | Query freshness | Public content may use global defaults at first. Admin/editor mutations must invalidate only the affected page/list keys. |
-| Retry | Do not retry non-idempotent storage or DB mutations automatically. |
+| Retry | Do not retry non-idempotent CMS mutations automatically. |
 
 No CMS/board file should be changed under this policy without the explicit approval gate recorded in the refactoring logs.
 
@@ -90,4 +90,4 @@ When a hook is introduced, set policy at the hook boundary:
 - `npm run test:run` must pass after query/hook changes.
 - `npm run test:coverage` must not regress for guard/parser coverage gates.
 - `npm run test:boundaries` must keep UI-to-API boundaries intact.
-- Playwright/browser checks are required for workflows involving polling, WebSocket fallback, admin deep links, or CMS storage mutations.
+- Playwright/browser checks are required for workflows involving polling, WebSocket fallback, admin deep links, or CMS media URL mutations.

@@ -1,4 +1,4 @@
-import { IntroductionPage } from '@/components/pages/IntroductionPage';
+import { IntroductionPage } from '@/components/pages/public/IntroductionPage';
 
 export default function Introduction() {
   return <IntroductionPage />;

@@ -9,6 +9,7 @@ interface ContextPanelProps {
   chatPanel: ReactNode;
   visualizationPanel: ReactNode;
   resultPanel: ReactNode;
+  nodeMonitoringPanel?: ReactNode;
 }
 
 export function ContextPanel({
@@ -16,6 +17,7 @@ export function ContextPanel({
   chatPanel,
   visualizationPanel,
   resultPanel,
+  nodeMonitoringPanel = null,
 }: ContextPanelProps) {
   if (activeTab === 'visualization') {
     return <>{visualizationPanel}</>;
@@ -23,6 +25,10 @@ export function ContextPanel({
 
   if (activeTab === 'resultExplorer') {
     return <>{resultPanel}</>;
+  }
+
+  if (activeTab === 'nodeMonitoring') {
+    return <>{nodeMonitoringPanel}</>;
   }
 
   return <>{chatPanel}</>;
