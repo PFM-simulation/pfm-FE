@@ -126,7 +126,6 @@ function htmlHasUnmanagedImages(dataTransfer: DataTransfer | null): boolean {
 
 interface AdminPageProps {
   embedded?: boolean;
-  onOpenContentManagement?: () => void;
 }
 
 interface ManagedPostData {
@@ -271,7 +270,6 @@ import 'react-quill-new/dist/quill.snow.css';
 
 export function AdminPage({
   embedded = false,
-  onOpenContentManagement,
 }: AdminPageProps) {
   const [postType, setPostType] = useState<AdminPostType>('notice');
   const [mounted, setMounted] = useState(false);
@@ -777,11 +775,6 @@ export function AdminPage({
               <CardTitle>게시물 관리</CardTitle>
               <CardDescription>공지사항, 갤러리, 논문, 프로젝트를 등록합니다.</CardDescription>
             </div>
-            {onOpenContentManagement && (
-              <Button variant="link" onClick={onOpenContentManagement}>
-                콘텐츠 관리 탭으로 →
-              </Button>
-            )}
           </div>
         </CardHeader>
         <CardContent>

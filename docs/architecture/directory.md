@@ -12,8 +12,8 @@
 | Path | Type | Responsibility | Owner | Notes |
 | --- | --- | --- | --- | --- |
 | `components/pages/admin/AdminCmsAssetsPanel.tsx` | file | `/cmsl20043?tab=cms-assets` 관리자 CMS 자산 관리 탭 content | Presentation / Admin Page Boundary | `CmsAssetBrowser`를 관리 모드로 렌더링하며 API endpoint 문자열을 직접 만들지 않는다. |
-| `components/pages/cms/CmsAssetBrowser.tsx` | file | CMS asset 폴더 탐색, 업로드, 가져오기, 이름 변경, 폴더 이동, 삭제, 미리보기, 선택 UI | Presentation / CMS Admin UI | `lib/api/cms.ts` asset helper만 호출한다. `sourceRelativePath`에서 폴더 트리를 계산하며 rename/move는 `PATCH /api/v1/admin/cms/assets/{assetId}` helper를 통해 수행한다. |
-| `components/pages/cms/CmsAssetPickerDialog.tsx` | file | 게시글/콘텐츠 편집 중 CMS asset 선택 팝업 | Presentation / CMS UI Boundary | 로컬 파일 drag/drop과 업로드를 팝업 내부로 제한하고 선택된 asset을 상위 편집 화면에 전달한다. |
+| `components/pages/cms/CmsAssetBrowser.tsx` | file | CMS asset 폴더 탐색, 저장 폴더 선택 후 업로드, 가져오기, 이름 변경, 폴더 이동, 삭제, 미리보기, 선택 UI | Presentation / CMS Admin UI | `lib/api/cms.ts` asset helper만 호출한다. `sourceRelativePath`에서 폴더 트리를 계산하며 upload는 선택 폴더와 파일명으로 만든 `sourceRelativePath`를 사용하고 rename/move는 `PATCH /api/v1/admin/cms/assets/{assetId}` helper를 통해 수행한다. |
+| `components/pages/cms/CmsAssetPickerDialog.tsx` | file | 게시글/콘텐츠 편집 중 CMS asset 선택 팝업 | Presentation / CMS UI Boundary | 로컬 파일 drag/drop과 업로드를 팝업 내부로 제한하고, 업로드 전 저장 폴더를 선택한 뒤 선택된 asset을 상위 편집 화면에 전달한다. |
 | `lib/api/cms.ts` | file | CMS page/resource/asset API helper | Client / API Adapter | `listCmsAssets`, `collectAllCmsAssets`, `uploadCmsAsset`, `deleteCmsAsset`가 추가되어 CMS asset 목록/업로드/삭제 경계를 제공한다. |
 
 ## 2026-06-29 Admin Console Consolidation

@@ -4,7 +4,7 @@
 - `AdminPage3`는 `cms-assets` 탭을 추가로 소유하며 `AdminCmsAssetsPanel`을 렌더링한다. 탭 URL 값은 `components/pages/admin/adminUrlState.ts`의 허용 목록에 포함된다.
 - `components/pages/cms/CmsAssetBrowser.tsx`는 CMS asset을 접기/펼치기 가능한 폴더 방식으로 탐색하고 선택 파일을 미리보기하는 UI boundary다. 폴더 구조는 backend가 반환한 `sourceRelativePath`에서 계산하며 펼침 상태는 브라우저 UI-local state로만 관리한다.
 - `CmsAssetBrowser`는 `lib/api/cms.ts`의 `collectAllCmsAssets`, `uploadCmsAsset`, `importCmsAsset`, `updateCmsAsset`, `deleteCmsAsset`만 호출한다. 화면에서 `/api/v1/admin/cms/assets*` endpoint 문자열을 직접 조립하지 않는다.
-- `components/pages/cms/CmsAssetPickerDialog.tsx`는 게시글/멤버/프로젝트/논문/팝업 편집 중 파일이 필요한 순간 열리는 공통 자산 선택 팝업이다. 로컬 파일 drag/drop, 붙여넣기 또는 업로드 버튼은 팝업 내부에서만 CMS 업로드를 수행한다.
+- `components/pages/cms/CmsAssetPickerDialog.tsx`는 게시글/멤버/프로젝트/논문/팝업 편집 중 파일이 필요한 순간 열리는 공통 자산 선택 팝업이다. 로컬 파일 drag/drop, 붙여넣기 또는 업로드 버튼은 팝업 내부에서만 처리하며, `CmsAssetBrowser`의 저장 폴더 선택 팝업에서 대상 폴더를 확정한 뒤 CMS 업로드를 수행한다.
 - `AdminPage`의 Quill 본문 이미지/첨부 삽입은 로컬 `data:` URL을 만들지 않고 CMS asset content path를 삽입한다. Quill paste/drop 파일 이벤트는 기본 삽입 전에 차단하고 CMS asset picker에 초기 업로드 파일로 전달한다. 저장 전 HTML에서도 `data:`, `blob:`, `file:` 이미지 tag를 제거한다. 공지 첨부는 `attachment_asset_ids`, 갤러리 대표 이미지는 `thumbnail_asset_id`, publication 이미지는 `image_asset_id`를 저장한다.
 - `EditNoticePage`, `EditGalleryPage`, `EditPopupPage`의 Tiptap 파일 버튼과 paste/drop 파일 이벤트는 상위 편집 화면에 CMS asset 선택 intent를 전달한다. 선택된 asset은 HTML 본문에 `/api/v1/cms/assets/{assetId}/content` 링크 또는 이미지로 삽입된다. Tiptap update와 저장 직전 HTML도 같은 규칙으로 unsafe browser-local image를 제거한다.
 - `EditMemberPage`, `EditProjectPage`, `EditPublicationPage`, `EditPopupPage`의 대표 이미지 필드는 CMS asset picker로 선택하며 저장 payload는 legacy URL field 대신 `*_asset_id`를 우선 사용한다.
