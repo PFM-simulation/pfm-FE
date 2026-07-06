@@ -26,44 +26,52 @@ import type {
 } from '@/lib/api/admin';
 
 describe('admin tab presenters', () => {
-  it('renders system health and readiness without owning query logic', () => {
+  it('renders node monitoring without owning query logic', () => {
     render(
       <AdminOverviewPanel
-        health={{
+        count={{
           data: {
-            status: 'up',
-            services: {
-              api: 'up',
-              ai: 'up',
-              lab: 'degraded',
-              storage: 'up',
-            },
-            timestamp: '2026-06-12T00:00:00.000Z',
+            totalNodes: 27,
+            checkedAt: '2026-07-06T00:00:00.000Z',
           },
           error: null,
           isError: false,
           isLoading: false,
+          isFetching: false,
         }}
-        ready={{
+        cpuUsage={{
           data: {
-            ready: false,
-            services: {
-              ai: true,
-              lab: false,
-              storage: true,
-            },
+            totalNodes: 1,
+            checkedAt: '2026-07-06T00:00:00.000Z',
+            reservedCpusPerNode: 2,
+            nodes: [
+              {
+                node: 'i001',
+                totalCpus: 50,
+                reservedCpus: 2,
+                usableCpus: 48,
+                availableCpuSlots: 35,
+                loadAverage1m: 12.5,
+                loadAverage5m: 10,
+                loadAverage15m: 8,
+                cpuUsagePercent: 80,
+              },
+            ],
           },
           error: null,
           isError: false,
           isLoading: false,
+          isFetching: false,
         }}
+        isRefreshing={false}
+        onRefresh={vi.fn()}
       />,
     );
 
-    expect(screen.getByText('Health')).toBeInTheDocument();
-    expect(screen.getByText('Readiness')).toBeInTheDocument();
-    expect(screen.getAllByText('Lab')).toHaveLength(2);
-    expect(screen.getByText('not ready')).toBeInTheDocument();
+    expect(screen.getByText('System Node Monitoring')).toBeInTheDocument();
+    expect(screen.getByText('Node CPU Usage')).toBeInTheDocument();
+    expect(screen.getByText('i001')).toBeInTheDocument();
+    expect(screen.getByText('80.0%')).toBeInTheDocument();
   });
 
   it('emits account request review and pagination intents', () => {

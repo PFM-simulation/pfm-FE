@@ -9,6 +9,7 @@ import {
   resolveCmsAssetContentUrls,
   resolveCmsAssetUrl,
   resolveCmsHtmlAssetUrls,
+  stripUnsafeCmsHtmlImages,
 } from './cmsUtils';
 
 describe('cmsUtils asset URL resolution', () => {
@@ -103,6 +104,24 @@ describe('cmsUtils asset URL resolution', () => {
     expect(getFirstCmsHtmlImageUrl(
       '<p>Gallery</p><img data-src="/media/gallery/lazy.jpg" src="/media/gallery/actual.jpg" />',
     )).toBe('http://localhost:8000/media/gallery/actual.jpg');
+  });
+
+  it('strips browser-local pasted images while preserving CMS asset images', () => {
+    const result = stripUnsafeCmsHtmlImages(
+      [
+        '<p>Before</p>',
+        '<img src="data:image/png;base64,abc" />',
+        '<img src="blob:http://localhost/image" />',
+        '<img src="file:///C:/Users/user/Pictures/a.png" />',
+        '<img src="/api/v1/cms/assets/1/content" />',
+        '<p>After</p>',
+      ].join(''),
+    );
+
+    expect(result).not.toContain('data:image');
+    expect(result).not.toContain('blob:');
+    expect(result).not.toContain('file:///');
+    expect(result).toContain('/api/v1/cms/assets/1/content');
   });
 
   it('parses and resolves CMS asset id lists for attachments', () => {

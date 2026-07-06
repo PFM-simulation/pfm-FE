@@ -8,17 +8,23 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
-import { createCmsRecord } from '@/lib/api/cms';
+import {
+  collectAllCmsRecords,
+  createCmsRecord,
+  deleteCmsRecord,
+  type CmsRecord,
+  type CmsResourceName,
+} from '@/lib/api/cms';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { getErrorMessage } from '@/lib/cmsUtils';
-import { FilePickerButton } from '@/components/pages/cms/FilePickerButton';
-import {
-  buildCmsAttachmentPayloads,
-  readCmsAttachmentFileAsDataUrl,
-  readCmsImageFileAsDataUrl,
-} from '@/lib/cmsFilePayload';
-import { X } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { getErrorMessage, resolveCmsAssetContentUrl, stripUnsafeCmsHtmlImages } from '@/lib/cmsUtils';
+import { CmsAssetPickerDialog } from '@/components/pages/cms/CmsAssetPickerDialog';
+import type { CmsAssetDto } from '@/lib/api/cms';
+import { EditGalleryPage } from '@/components/pages/board/EditGalleryPage';
+import { EditNoticePage } from '@/components/pages/board/EditNoticePage';
+import { EditPublicationPage } from '@/components/pages/cms/EditPublicationPage';
+import { Edit, FileImage, Paperclip, RefreshCw, Trash2, X } from 'lucide-react';
 
 type ReactQuillComponent = typeof import('react-quill-new').default;
 type ReactQuillInstance = InstanceType<ReactQuillComponent>;
@@ -33,10 +39,13 @@ type QuillImageHandlerContext = {
 };
 type FileAttachmentValue = {
   name: string;
-  dataUrl: string;
+  url: string;
   type: string;
   size: number;
 };
+type AdminEditorAssetRequestKind = 'image' | 'attachment';
+type AdminPostType = 'notice' | 'gallery' | 'publication';
+type AdminPostResourceName = Extract<CmsResourceName, 'notices' | 'gallery' | 'publications'>;
 type QuillConstructorLike = {
   import: (path: string) => unknown;
   register: (definition: unknown, overwrite?: boolean) => void;
@@ -49,21 +58,150 @@ function sanitizeFileAttachmentUrl(value: unknown): string {
   if (typeof value !== 'string' || !value.trim()) return UNSAFE_ATTACHMENT_URL;
   const trimmedValue = value.trim();
 
+  if (trimmedValue.startsWith('/api/v1/cms/assets/')) {
+    return trimmedValue;
+  }
+
   try {
     const parsedUrl = new URL(trimmedValue);
-    if (parsedUrl.protocol !== 'data:') return UNSAFE_ATTACHMENT_URL;
+    const isCmsAssetUrl = parsedUrl.pathname.startsWith('/api/v1/cms/assets/');
+    if (!isCmsAssetUrl) return UNSAFE_ATTACHMENT_URL;
   } catch {
     return UNSAFE_ATTACHMENT_URL;
   }
 
-  return /^data:[^,]*;base64,/i.test(trimmedValue)
-    ? trimmedValue
-    : UNSAFE_ATTACHMENT_URL;
+  return trimmedValue.includes('/api/v1/cms/assets/') ? trimmedValue : UNSAFE_ATTACHMENT_URL;
+}
+
+function isEditorImageFile(file: File): boolean {
+  return file.type.toLowerCase().startsWith('image/')
+    || /\.(avif|bmp|gif|heic|jpe?g|png|svg|tiff?|webp)$/i.test(file.name);
+}
+
+function getDataTransferFiles(dataTransfer: DataTransfer | null): File[] {
+  if (!dataTransfer) return [];
+
+  const files = Array.from(dataTransfer.files ?? []);
+  const itemFiles = Array.from(dataTransfer.items ?? [])
+    .filter((item) => item.kind === 'file')
+    .map((item) => item.getAsFile())
+    .filter((file): file is File => Boolean(file));
+  const fileMap = new Map<string, File>();
+
+  [...files, ...itemFiles].forEach((file) => {
+    fileMap.set(`${file.name}:${file.size}:${file.type}:${file.lastModified}`, file);
+  });
+
+  return Array.from(fileMap.values());
+}
+
+function getEditorAssetRequest(files: File[]): {
+  kind: AdminEditorAssetRequestKind;
+  files: File[];
+} | null {
+  if (files.length === 0) return null;
+
+  const imageFiles = files.filter(isEditorImageFile);
+  if (imageFiles.length > 0) {
+    return { kind: 'image', files: imageFiles };
+  }
+
+  return { kind: 'attachment', files };
+}
+
+function htmlHasUnmanagedImages(dataTransfer: DataTransfer | null): boolean {
+  const html = dataTransfer?.getData('text/html') ?? '';
+  if (!html) return false;
+
+  const srcMatches = html.matchAll(/<img\b[^>]*\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>"']+))/gi);
+  for (const match of srcMatches) {
+    const src = match[1] || match[2] || match[3] || '';
+    if (src && !src.includes('/api/v1/cms/assets/')) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 interface AdminPageProps {
   embedded?: boolean;
   onOpenContentManagement?: () => void;
+}
+
+interface ManagedPostData {
+  title?: string | null;
+  title_ko?: string | null;
+  author?: string | null;
+  authors?: string | null;
+  journal?: string | null;
+  year?: number | string | null;
+  is_featured?: boolean | null;
+  is_pinned?: boolean | null;
+}
+
+type ManagedPost = CmsRecord<ManagedPostData>;
+type EditPostView =
+  | { type: null; id?: undefined }
+  | { type: AdminPostType; id: number };
+
+const POST_RESOURCE_BY_TYPE: Record<AdminPostType, AdminPostResourceName> = {
+  notice: 'notices',
+  gallery: 'gallery',
+  publication: 'publications',
+};
+
+const POST_TYPE_BY_RESOURCE: Record<AdminPostResourceName, AdminPostType> = {
+  notices: 'notice',
+  gallery: 'gallery',
+  publications: 'publication',
+};
+
+const POST_TYPE_LABEL: Record<AdminPostType, string> = {
+  notice: 'Notice',
+  gallery: 'Gallery',
+  publication: 'Publication',
+};
+
+function formatPostDate(value: string | null | undefined): string {
+  if (!value) return '-';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+
+  return new Intl.DateTimeFormat('ko-KR', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(date);
+}
+
+function getPostTitle(post: ManagedPost): string {
+  return post.title || post.title_ko || `Untitled #${post.id}`;
+}
+
+function getPostMeta(post: ManagedPost): string {
+  if (post.resource === 'publications') {
+    return [
+      post.authors,
+      post.journal,
+      post.year ? String(post.year) : null,
+    ].filter(Boolean).join(' · ') || 'No publication metadata';
+  }
+
+  return [
+    post.author ? `Author: ${post.author}` : null,
+    `Created: ${formatPostDate(post.created_at)}`,
+  ].filter(Boolean).join(' · ');
+}
+
+function sortManagedPosts(postType: AdminPostType, posts: ManagedPost[]): ManagedPost[] {
+  return [...posts].sort((a, b) => {
+    if (postType === 'publication') {
+      const yearDiff = Number(b.year ?? 0) - Number(a.year ?? 0);
+      if (yearDiff !== 0) return yearDiff;
+    }
+
+    return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+  });
 }
 
 function registerFileAttachmentBlot(Quill: QuillConstructorLike) {
@@ -85,7 +223,7 @@ function registerFileAttachmentBlot(Quill: QuillConstructorLike) {
         ? value as Partial<FileAttachmentValue>
         : {};
       const attachmentName = attachmentValue.name || 'attachment';
-      const attachmentUrl = sanitizeFileAttachmentUrl(attachmentValue.dataUrl);
+      const attachmentUrl = sanitizeFileAttachmentUrl(attachmentValue.url);
 
       node.setAttribute('contenteditable', 'false');
       node.dataset.fileName = attachmentName;
@@ -107,7 +245,7 @@ function registerFileAttachmentBlot(Quill: QuillConstructorLike) {
       const link = node.querySelector('a');
       return {
         name: node.dataset.fileName || link?.textContent?.replace(/^Attachment:\s*/, '') || 'attachment',
-        dataUrl: sanitizeFileAttachmentUrl(link?.getAttribute('href') || ''),
+        url: sanitizeFileAttachmentUrl(link?.getAttribute('href') || ''),
         type: node.dataset.fileType || '',
         size: Number(node.dataset.fileSize || 0),
       };
@@ -125,7 +263,7 @@ const ReactQuill = dynamic<ReactQuillProps>(
   },
   {
     ssr: false,
-    loading: () => <div className="h-64 w-full bg-muted animate-pulse rounded-md border" />
+    loading: () => <div className="h-[420px] w-full bg-muted animate-pulse rounded-md border" />
   }
 ) as ReactQuillComponent;
 
@@ -135,7 +273,7 @@ export function AdminPage({
   embedded = false,
   onOpenContentManagement,
 }: AdminPageProps) {
-  const [postType, setPostType] = useState<'notice' | 'gallery' | 'publication'>('notice');
+  const [postType, setPostType] = useState<AdminPostType>('notice');
   const [mounted, setMounted] = useState(false);
 
   const [title, setTitle] = useState('');
@@ -146,130 +284,181 @@ export function AdminPage({
   const [author, setAuthor] = useState('Administrator');
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
+  const [managedPosts, setManagedPosts] = useState<ManagedPost[]>([]);
+  const [postsLoading, setPostsLoading] = useState(false);
+  const [postsMessage, setPostsMessage] = useState('');
+  const [editPostView, setEditPostView] = useState<EditPostView>({ type: null });
 
   const quillRef = useRef<ReactQuillInstance | null>(null);
   const quillRefKo = useRef<ReactQuillInstance | null>(null);
-  const editorImageInputRef = useRef<HTMLInputElement | null>(null);
-  const editorAttachmentInputRef = useRef<HTMLInputElement | null>(null);
-  const thumbnailInputRef = useRef<HTMLInputElement | null>(null);
-  const noticeAttachmentInputRef = useRef<HTMLInputElement | null>(null);
-  const pubImageInputRef = useRef<HTMLInputElement | null>(null);
   const pendingImageEditorRef = useRef<QuillEditorLike | null>(null);
   const pendingAttachmentEditorRef = useRef<QuillEditorLike | null>(null);
 
-  const [attachments, setAttachments] = useState<File[]>([]);
-  const [thumbnail, setThumbnail] = useState<File | null>(null);
+  const [attachments, setAttachments] = useState<CmsAssetDto[]>([]);
+  const [thumbnail, setThumbnail] = useState<CmsAssetDto | null>(null);
   const [pubData, setPubData] = useState({ year: new Date().getFullYear(), authors: '', journal: '', doi_link: '', is_featured: false });
-  const [pubImage, setPubImage] = useState<File | null>(null);
+  const [pubImage, setPubImage] = useState<CmsAssetDto | null>(null);
+  const [assetPickerTarget, setAssetPickerTarget] = useState<
+    | 'editor-image'
+    | 'editor-attachment'
+    | 'notice-attachments'
+    | 'gallery-thumbnail'
+    | 'publication-image'
+    | null
+  >(null);
+  const [assetPickerInitialFiles, setAssetPickerInitialFiles] = useState<File[] | undefined>();
+  const selectedPostResource = POST_RESOURCE_BY_TYPE[postType];
 
   useEffect(() => {
     setMounted(true);
   }, []);
-
-  const resetFileInputs = () => {
-    if (thumbnailInputRef.current) thumbnailInputRef.current.value = '';
-    if (noticeAttachmentInputRef.current) noticeAttachmentInputRef.current.value = '';
-    if (pubImageInputRef.current) pubImageInputRef.current.value = '';
-  };
 
   const resetForm = () => {
     setTitle(''); setTitleKo('');
     setContent(''); setContentKo('');
     setAuthor('Administrator'); setThumbnail(null); setAttachments([]); setPubImage(null);
     setPubData({ year: new Date().getFullYear(), authors: '', journal: '', doi_link: '', is_featured: false });
-    resetFileInputs();
   };
 
   const handlePubDataChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value, type } = e.target;
     setPubData(prev => ({ ...prev, [name]: type === 'number' ? parseInt(value, 10) || 0 : value }));
   };
-  const handlePubImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setPubImage(e.target.files?.[0] ?? null);
-  };
-  const handleThumbnailChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setThumbnail(e.target.files?.[0] ?? null);
-  };
-  const handleAttachmentChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const selectedFiles = Array.from(e.target.files ?? []);
-    if (selectedFiles.length > 0) {
-      setAttachments(prev => [...prev, ...selectedFiles]);
-    }
-    e.target.value = '';
-  };
   const removeAttachment = (index: number) => {
     setAttachments(prev => prev.filter((_, itemIndex) => itemIndex !== index));
   };
 
-  const handleImageFileChange = useCallback(async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0] ?? null;
-    event.target.value = '';
-
-    const editor = pendingImageEditorRef.current;
-    pendingImageEditorRef.current = null;
-
-    if (!file || !editor) return;
+  const fetchManagedPosts = useCallback(async () => {
+    setPostsLoading(true);
+    setPostsMessage('');
 
     try {
-      const dataUrl = await readCmsImageFileAsDataUrl(file, '본문 이미지');
-      const range = editor.getSelection(true);
-      const insertIndex = range?.index ?? 0;
-      editor.insertEmbed(insertIndex, 'image', dataUrl, 'user');
-      editor.setSelection?.(insertIndex + 1, 0, 'user');
-      setMessage('본문 이미지가 추가되었습니다.');
+      const data = await collectAllCmsRecords<ManagedPostData>(selectedPostResource);
+      setManagedPosts(sortManagedPosts(postType, data));
     } catch (error: unknown) {
-      setMessage(getErrorMessage(error));
+      setManagedPosts([]);
+      setPostsMessage(`게시물 목록을 불러오지 못했습니다: ${getErrorMessage(error)}`);
+    } finally {
+      setPostsLoading(false);
     }
+  }, [postType, selectedPostResource]);
+
+  useEffect(() => {
+    if (!mounted || editPostView.type !== null) return;
+    void fetchManagedPosts();
+  }, [editPostView.type, fetchManagedPosts, mounted]);
+
+  const handleBackToPostList = useCallback(() => {
+    setEditPostView({ type: null });
   }, []);
 
-  const handleAttachmentFileChange = useCallback(async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0] ?? null;
-    event.target.value = '';
+  const handleDeletePost = useCallback(async (post: ManagedPost) => {
+    const confirmed = window.confirm(`${getPostTitle(post)} 게시물을 삭제하시겠습니까?`);
+    if (!confirmed) return;
 
-    const editor = pendingAttachmentEditorRef.current;
-    pendingAttachmentEditorRef.current = null;
-
-    if (!file || !editor) return;
+    setPostsLoading(true);
+    setPostsMessage('');
 
     try {
-      const dataUrl = await readCmsAttachmentFileAsDataUrl(file, '본문 첨부파일');
-      const range = editor.getSelection(true);
-      const insertIndex = range?.index ?? 0;
-      editor.insertEmbed(insertIndex, 'fileAttachment', {
-        name: file.name,
-        dataUrl,
-        type: file.type,
-        size: file.size,
-      }, 'user');
-      editor.setSelection?.(insertIndex + 1, 0, 'user');
-      setMessage('본문 첨부파일이 추가되었습니다.');
+      await deleteCmsRecord(post.resource, post.id);
+      await fetchManagedPosts();
+      setPostsMessage('게시물이 삭제되었습니다.');
     } catch (error: unknown) {
-      setMessage(getErrorMessage(error));
+      setPostsMessage(`게시물 삭제 중 오류가 발생했습니다: ${getErrorMessage(error)}`);
+      setPostsLoading(false);
     }
+  }, [fetchManagedPosts]);
+
+  const openEditorAssetPicker = useCallback((
+    editor: QuillEditorLike,
+    kind: AdminEditorAssetRequestKind,
+    files?: File[],
+  ) => {
+    if (kind === 'image') {
+      pendingImageEditorRef.current = editor;
+      setAssetPickerTarget('editor-image');
+    } else {
+      pendingAttachmentEditorRef.current = editor;
+      setAssetPickerTarget('editor-attachment');
+    }
+    setAssetPickerInitialFiles(files);
   }, []);
 
   const attachmentHandler = useCallback(function (this: QuillImageHandlerContext | undefined) {
     const activeEditor = this?.quill ?? (quillRef.current?.getEditor() as QuillEditorLike | undefined);
-    if (!activeEditor || !editorAttachmentInputRef.current) {
-      setMessage('첨부파일 선택기를 준비하지 못했습니다.');
+    if (!activeEditor) {
+      setMessage('첨부파일을 삽입할 편집기를 준비하지 못했습니다.');
       return;
     }
 
-    pendingAttachmentEditorRef.current = activeEditor;
-    editorAttachmentInputRef.current.value = '';
-    editorAttachmentInputRef.current.click();
-  }, []);
+    openEditorAssetPicker(activeEditor, 'attachment');
+  }, [openEditorAssetPicker]);
 
   const imageHandler = useCallback(function (this: QuillImageHandlerContext | undefined) {
     const activeEditor = this?.quill ?? (quillRef.current?.getEditor() as QuillEditorLike | undefined);
-    if (!activeEditor || !editorImageInputRef.current) {
-      setMessage('이미지 선택기를 준비하지 못했습니다.');
+    if (!activeEditor) {
+      setMessage('이미지를 삽입할 편집기를 준비하지 못했습니다.');
       return;
     }
 
-    pendingImageEditorRef.current = activeEditor;
-    editorImageInputRef.current.value = '';
-    editorImageInputRef.current.click();
+    openEditorAssetPicker(activeEditor, 'image');
+  }, [openEditorAssetPicker]);
+
+  const handleQuillFileIntent = useCallback((
+    files: File[],
+    editorRef: React.RefObject<ReactQuillInstance | null>,
+  ): boolean => {
+    const request = getEditorAssetRequest(files);
+    if (!request) return false;
+
+    const activeEditor = editorRef.current?.getEditor() as QuillEditorLike | undefined;
+    if (!activeEditor) {
+      setMessage('파일을 삽입할 편집기를 준비하지 못했습니다.');
+      return true;
+    }
+
+    openEditorAssetPicker(activeEditor, request.kind, request.files);
+    return true;
+  }, [openEditorAssetPicker]);
+
+  const handleQuillPaste = useCallback((
+    event: React.ClipboardEvent<HTMLDivElement>,
+    editorRef: React.RefObject<ReactQuillInstance | null>,
+  ) => {
+    if (handleQuillFileIntent(getDataTransferFiles(event.clipboardData), editorRef)) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+
+    if (htmlHasUnmanagedImages(event.clipboardData)) {
+      event.preventDefault();
+      event.stopPropagation();
+      const activeEditor = editorRef.current?.getEditor() as QuillEditorLike | undefined;
+      if (!activeEditor) {
+        setMessage('이미지를 삽입할 편집기를 준비하지 못했습니다.');
+        return;
+      }
+      openEditorAssetPicker(activeEditor, 'image');
+    }
+  }, [handleQuillFileIntent, openEditorAssetPicker]);
+
+  const handleQuillDrop = useCallback((
+    event: React.DragEvent<HTMLDivElement>,
+    editorRef: React.RefObject<ReactQuillInstance | null>,
+  ) => {
+    if (handleQuillFileIntent(getDataTransferFiles(event.dataTransfer), editorRef)) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }, [handleQuillFileIntent]);
+
+  const handleContentChange = useCallback((html: string) => {
+    setContent(stripUnsafeCmsHtmlImages(html));
+  }, []);
+
+  const handleContentKoChange = useCallback((html: string) => {
+    setContentKo(stripUnsafeCmsHtmlImages(html));
   }, []);
 
   const modules = useMemo(() => ({
@@ -286,46 +475,95 @@ export function AdminPage({
     },
   }), [attachmentHandler, imageHandler]);
 
+  const handleSelectCmsAsset = useCallback((asset: CmsAssetDto) => {
+    const assetUrl = asset.contentPath || resolveCmsAssetContentUrl(asset.assetId);
+
+    if (assetPickerTarget === 'editor-image') {
+      const editor = pendingImageEditorRef.current;
+      pendingImageEditorRef.current = null;
+      if (!editor) return;
+
+      const range = editor.getSelection(true);
+      const insertIndex = range?.index ?? 0;
+      editor.insertEmbed(insertIndex, 'image', assetUrl, 'user');
+      editor.setSelection?.(insertIndex + 1, 0, 'user');
+      setMessage('CMS 이미지가 본문에 추가되었습니다.');
+      return;
+    }
+
+    if (assetPickerTarget === 'editor-attachment') {
+      const editor = pendingAttachmentEditorRef.current;
+      pendingAttachmentEditorRef.current = null;
+      if (!editor) return;
+
+      const range = editor.getSelection(true);
+      const insertIndex = range?.index ?? 0;
+      editor.insertEmbed(insertIndex, 'fileAttachment', {
+        name: asset.fileName,
+        url: assetUrl,
+        type: asset.contentType,
+        size: asset.sizeBytes,
+      }, 'user');
+      editor.setSelection?.(insertIndex + 1, 0, 'user');
+      setMessage('CMS 첨부파일이 본문에 추가되었습니다.');
+      return;
+    }
+
+    if (assetPickerTarget === 'notice-attachments') {
+      setAttachments((previousAssets) => {
+        if (previousAssets.some((item) => item.assetId === asset.assetId)) return previousAssets;
+        return [...previousAssets, asset];
+      });
+      return;
+    }
+
+    if (assetPickerTarget === 'gallery-thumbnail') {
+      setThumbnail(asset);
+      return;
+    }
+
+    if (assetPickerTarget === 'publication-image') {
+      setPubImage(asset);
+    }
+  }, [assetPickerTarget]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setMessage('');
 
     try {
-      if (postType === 'notice') {
-        const attachmentPayloads = await buildCmsAttachmentPayloads(attachments);
+      const cleanContent = stripUnsafeCmsHtmlImages(content);
+      const cleanContentKo = stripUnsafeCmsHtmlImages(contentKo);
 
+      if (postType === 'notice') {
         await createCmsRecord('notices', {
           title, title_ko: titleKo,
-          content, content_ko: contentKo,
+          content: cleanContent, content_ko: cleanContentKo,
           author,
-          attachments: attachmentPayloads,
+          attachment_asset_ids: attachments.map((asset) => asset.assetId),
         });
       } else if (postType === 'gallery') {
-        if (!thumbnail) throw new Error('대표 이미지는 필수입니다.');
-        const thumbnailUrl = await readCmsImageFileAsDataUrl(thumbnail, '대표 이미지');
+        if (!thumbnail) throw new Error('대표 이미지는 필수입니다. CMS 자산을 선택해 주세요.');
 
         await createCmsRecord('gallery', {
           title, title_ko: titleKo,
-          content, content_ko: contentKo,
+          content: cleanContent, content_ko: cleanContentKo,
           author,
-          thumbnail_url: thumbnailUrl,
+          thumbnail_asset_id: thumbnail.assetId,
         });
       } else if (postType === 'publication') {
-        const imageUrl = pubImage
-          ? await readCmsImageFileAsDataUrl(pubImage, '논문 썸네일 이미지')
-          : null;
-
         await createCmsRecord('publications', {
           title,
-          abstract: content,
-          image_url: imageUrl,
+          abstract: cleanContent,
+          image_asset_id: pubImage?.assetId ?? null,
           ...pubData,
         });
       }
 
       setMessage('게시물이 성공적으로 등록되었습니다!');
       resetForm();
+      await fetchManagedPosts();
     } catch (err: unknown) {
       setMessage(`오류 발생: ${getErrorMessage(err)}`);
     } finally {
@@ -346,15 +584,16 @@ export function AdminPage({
           </div>
           <div className="space-y-2"><Label>초록 (Abstract)</Label><Textarea value={content} onChange={(e) => setContent(e.target.value)} rows={6} /></div>
           <div className="space-y-2">
-            <Label htmlFor="pub-image-input"></Label>
-            <FilePickerButton
-              ref={pubImageInputRef}
-              id="pub-image-input"
-              accept="image/*"
-              buttonText="썸네일 이미지 선택"
-              onChange={handlePubImageChange}
-            />
-            {pubImage && <p className="text-xs text-muted-foreground">선택됨: {pubImage.name}</p>}
+            <Label>썸네일 이미지</Label>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setAssetPickerTarget('publication-image')}
+            >
+              <FileImage className="mr-2 h-4 w-4" />
+              CMS 이미지 선택
+            </Button>
+            {pubImage && <p className="text-xs text-muted-foreground">선택됨: {pubImage.fileName} (Asset #{pubImage.assetId})</p>}
           </div>
           <div className="flex items-center space-x-2 pt-2"><Checkbox id="is_featured" checked={pubData.is_featured} onCheckedChange={(checked) => setPubData(prev => ({ ...prev, is_featured: !!checked }))} /><Label htmlFor="is_featured">Featured Publication으로 지정</Label></div>
         </div>
@@ -378,14 +617,18 @@ export function AdminPage({
             <div className="space-y-2">
               <Label>Content (EN)</Label>
               {mounted && (
-                <div className="bg-background">
+                <div
+                  className="bg-background"
+                  onPasteCapture={(event) => handleQuillPaste(event, quillRef)}
+                  onDropCapture={(event) => handleQuillDrop(event, quillRef)}
+                >
                   <ReactQuill
                     ref={quillRef}
                     theme="snow"
                     value={content}
-                    onChange={setContent}
+                    onChange={handleContentChange}
                     modules={modules}
-                    className="min-h-[200px]"
+                    className="min-h-[420px]"
                   />
                 </div>
               )}
@@ -400,14 +643,18 @@ export function AdminPage({
             <div className="space-y-2">
               <Label>내용 (KO)</Label>
               {mounted && (
-                <div className="bg-background">
+                <div
+                  className="bg-background"
+                  onPasteCapture={(event) => handleQuillPaste(event, quillRefKo)}
+                  onDropCapture={(event) => handleQuillDrop(event, quillRefKo)}
+                >
                   <ReactQuill
                     ref={quillRefKo}
                     theme="snow"
                     value={contentKo}
-                    onChange={setContentKo}
+                    onChange={handleContentKoChange}
                     modules={modules}
-                    className="min-h-[200px]"
+                    className="min-h-[420px]"
                   />
                 </div>
               )}
@@ -416,27 +663,88 @@ export function AdminPage({
         </Tabs>
 
         {postType === 'gallery' && <div className="space-y-2 mt-4">
-          <Label htmlFor="thumbnail-input"></Label>
-          <FilePickerButton
-            ref={thumbnailInputRef}
-            id="thumbnail-input"
-            accept="image/*"
-            buttonText="대표 이미지 선택"
-            onChange={handleThumbnailChange}
-          />
-          {thumbnail && <p className="text-xs text-muted-foreground">선택됨: {thumbnail.name}</p>}
+          <Label>대표 이미지</Label>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setAssetPickerTarget('gallery-thumbnail')}
+          >
+            <FileImage className="mr-2 h-4 w-4" />
+            CMS 이미지 선택
+          </Button>
+          {thumbnail && <p className="text-xs text-muted-foreground">선택됨: {thumbnail.fileName} (Asset #{thumbnail.assetId})</p>}
         </div>}
-        {postType === 'notice' && <div className="space-y-2 mt-4"><Label htmlFor="attachment-input"></Label>
-          <FilePickerButton
-            ref={noticeAttachmentInputRef}
-            id="attachment-input"
-            multiple
-            buttonText="첨부파일 선택"
-            onChange={handleAttachmentChange}
-          />
-          {attachments.length > 0 && <div className="mt-2 space-y-2"><p className="text-sm font-medium">선택된 파일:</p><ul className="list-disc list-inside text-sm text-muted-foreground">{attachments.map((file, index) => (<li key={`${file.name}-${index}`} className="flex items-center justify-between"><span>{file.name}</span><Button type="button" variant="ghost" size="icon" className="h-6 w-6" onClick={() => removeAttachment(index)}><X className="h-4 w-4" /></Button></li>))}</ul></div>}
+        {postType === 'notice' && <div className="space-y-2 mt-4"><Label>첨부파일</Label>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setAssetPickerTarget('notice-attachments')}
+          >
+            <Paperclip className="mr-2 h-4 w-4" />
+            CMS 자산 선택
+          </Button>
+          {attachments.length > 0 && <div className="mt-2 space-y-2"><p className="text-sm font-medium">선택된 파일:</p><ul className="list-disc list-inside text-sm text-muted-foreground">{attachments.map((asset, index) => (<li key={asset.assetId} className="flex items-center justify-between"><span>{asset.fileName} (Asset #{asset.assetId})</span><Button type="button" variant="ghost" size="icon" className="h-6 w-6" onClick={() => removeAttachment(index)}><X className="h-4 w-4" /></Button></li>))}</ul></div>}
         </div>}
       </>
+    );
+  };
+
+  const renderManagedPostList = () => {
+    if (postsLoading) {
+      return <p className="py-6 text-center text-sm text-muted-foreground">게시물 목록을 불러오는 중입니다...</p>;
+    }
+
+    if (managedPosts.length === 0) {
+      return <p className="py-6 text-center text-sm text-muted-foreground">등록된 게시물이 없습니다.</p>;
+    }
+
+    return (
+      <div className="space-y-2">
+        {managedPosts.map((post) => {
+          const editType = POST_TYPE_BY_RESOURCE[post.resource as AdminPostResourceName];
+
+          return (
+            <div
+              key={`${post.resource}-${post.id}`}
+              className="grid gap-3 rounded-md border p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start"
+            >
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="break-words text-sm font-semibold sm:text-base">{getPostTitle(post)}</p>
+                  <Badge variant="outline">#{post.id}</Badge>
+                  {post.resource === 'notices' && post.is_pinned && (
+                    <Badge>Pinned</Badge>
+                  )}
+                  {post.resource === 'publications' && post.is_featured && (
+                    <Badge>Featured</Badge>
+                  )}
+                </div>
+                <p className="text-xs text-muted-foreground">{getPostMeta(post)}</p>
+              </div>
+              <div className="flex shrink-0 gap-2 sm:justify-end">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setEditPostView({ type: editType, id: post.id })}
+                >
+                  <Edit className="mr-2 h-4 w-4" />
+                  Edit
+                </Button>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="sm"
+                  onClick={() => void handleDeletePost(post)}
+                >
+                  <Trash2 className="mr-2 h-4 w-4" />
+                  Delete
+                </Button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
     );
   };
 
@@ -445,8 +753,20 @@ export function AdminPage({
   }
 
   const pageClassName = embedded
-    ? 'mx-auto max-w-4xl'
-    : 'max-w-4xl mx-auto px-4 py-8';
+    ? 'mx-auto max-w-5xl space-y-4'
+    : 'max-w-5xl mx-auto px-4 py-8 space-y-4';
+
+  if (editPostView.type === 'notice') {
+    return <EditNoticePage id={String(editPostView.id)} onBack={handleBackToPostList} />;
+  }
+
+  if (editPostView.type === 'gallery') {
+    return <EditGalleryPage id={String(editPostView.id)} onBack={handleBackToPostList} />;
+  }
+
+  if (editPostView.type === 'publication') {
+    return <EditPublicationPage publicationId={editPostView.id} onBack={handleBackToPostList} />;
+  }
 
   return (
     <div className={pageClassName}>
@@ -465,19 +785,6 @@ export function AdminPage({
           </div>
         </CardHeader>
         <CardContent>
-          <input
-            ref={editorImageInputRef}
-            type="file"
-            accept="image/*"
-            className="hidden"
-            onChange={handleImageFileChange}
-          />
-          <input
-            ref={editorAttachmentInputRef}
-            type="file"
-            className="hidden"
-            onChange={handleAttachmentFileChange}
-          />
           <div className="mb-6">
             <ToggleGroup type="single" value={postType} onValueChange={(value) => { if (value === 'notice' || value === 'gallery' || value === 'publication') { setPostType(value); resetForm(); } }}>
               <ToggleGroupItem value="notice">공지사항</ToggleGroupItem>
@@ -493,12 +800,58 @@ export function AdminPage({
         </CardContent>
       </Card>
 
+      <Card>
+        <CardHeader>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <CardTitle>{POST_TYPE_LABEL[postType]} List</CardTitle>
+              <CardDescription>등록된 게시물을 확인하고 수정하거나 삭제할 수 있습니다.</CardDescription>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void fetchManagedPosts()}
+              disabled={postsLoading}
+            >
+              <RefreshCw className={`mr-2 h-4 w-4 ${postsLoading ? 'animate-spin' : ''}`} />
+              Refresh
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {postsMessage && <p className="text-sm text-muted-foreground">{postsMessage}</p>}
+          {renderManagedPostList()}
+        </CardContent>
+      </Card>
+
+      <CmsAssetPickerDialog
+        open={assetPickerTarget !== null}
+        assetKind={
+          assetPickerTarget === 'editor-image'
+          || assetPickerTarget === 'gallery-thumbnail'
+          || assetPickerTarget === 'publication-image'
+            ? 'image'
+            : 'any'
+        }
+        initialFiles={assetPickerInitialFiles}
+        onOpenChange={(open) => {
+          if (!open) {
+            setAssetPickerTarget(null);
+            setAssetPickerInitialFiles(undefined);
+            pendingImageEditorRef.current = null;
+            pendingAttachmentEditorRef.current = null;
+          }
+        }}
+        onSelectAsset={handleSelectCmsAsset}
+      />
+
       <style jsx global>{`
         .ql-container {
           font-size: 1rem; 
         }
         .ql-editor {
-          min-height: 200px;
+          min-height: 420px;
         }
         .ql-file-attachment {
           margin: 0.75rem 0;

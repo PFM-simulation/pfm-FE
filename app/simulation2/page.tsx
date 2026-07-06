@@ -15,6 +15,7 @@ function Simulation2Inner() {
         <Simulation2Page
           initialSessionId={sessionId}
           nickname={user.name || user.loginId || null}
+          userRole={user.role}
         />
       )}
     </ProtectedPfmRoute>

@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { Bot, FolderSearch, ScanSearch } from 'lucide-react';
+import { Bot, FolderSearch, ScanSearch, ServerCog } from 'lucide-react';
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { WorkbenchTab } from './types';
@@ -12,6 +12,8 @@ interface WorkbenchTabsProps {
   chatView: ReactNode;
   visualizationView: ReactNode;
   resultExplorerView: ReactNode;
+  nodeMonitoringView?: ReactNode;
+  showNodeMonitoringTab?: boolean;
 }
 
 export function WorkbenchTabs({
@@ -20,6 +22,8 @@ export function WorkbenchTabs({
   chatView,
   visualizationView,
   resultExplorerView,
+  nodeMonitoringView = null,
+  showNodeMonitoringTab = false,
 }: WorkbenchTabsProps) {
   return (
     <Tabs
@@ -28,7 +32,7 @@ export function WorkbenchTabs({
       className="flex h-full min-h-0 flex-col"
     >
       <div className="border-b border-slate-200 bg-white px-2 pt-1.5 pb-1.5">
-        <TabsList className="grid h-9 w-full max-w-xl grid-cols-3 bg-slate-100">
+        <TabsList className={`grid h-9 w-full bg-slate-100 ${showNodeMonitoringTab ? 'max-w-2xl grid-cols-4' : 'max-w-xl grid-cols-3'}`}>
           <TabsTrigger value="chat" className="gap-1.5 text-xs">
             <Bot className="h-3.5 w-3.5" />
             채팅창
@@ -41,6 +45,12 @@ export function WorkbenchTabs({
             <FolderSearch className="h-3.5 w-3.5" />
             Result Explorer
           </TabsTrigger>
+          {showNodeMonitoringTab && (
+            <TabsTrigger value="nodeMonitoring" className="gap-1.5 text-xs">
+              <ServerCog className="h-3.5 w-3.5" />
+              Nodes
+            </TabsTrigger>
+          )}
         </TabsList>
       </div>
 
@@ -54,6 +64,11 @@ export function WorkbenchTabs({
         <TabsContent value="resultExplorer" className="m-0 h-full min-h-0">
           {resultExplorerView}
         </TabsContent>
+        {showNodeMonitoringTab && (
+          <TabsContent value="nodeMonitoring" className="m-0 h-full min-h-0">
+            {nodeMonitoringView}
+          </TabsContent>
+        )}
       </div>
     </Tabs>
   );

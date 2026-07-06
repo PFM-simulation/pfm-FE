@@ -3,16 +3,21 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiRequest, publicApiRequest } from '../apiClient';
 import {
   collectAllCmsRecords,
+  collectAllCmsAssets,
   createCmsRecord,
+  deleteCmsAsset,
   deleteCmsRecord,
   getCmsPage,
   getCmsRecordData,
   importCmsAsset,
   importCmsAssetsBatch,
+  listCmsAssets,
   listCmsPages,
   listCmsRecords,
+  updateCmsAsset,
   updateCmsPageContent,
   updateCmsRecord,
+  uploadCmsAsset,
 } from './cms';
 
 vi.mock('../apiClient', () => ({
@@ -129,7 +134,7 @@ describe('cms API', () => {
     expect(result.map((item) => item.name)).toEqual(['A', 'B']);
   });
 
-  it('preserves CMS asset URL strings from responses and mutation payloads', async () => {
+  it('preserves legacy media fallback fields from responses but omits them from mutations', async () => {
     const imageUrl = '/uploads/cms/image.png';
     const attachmentUrl = '/files/cms/notice.pdf';
 
@@ -165,6 +170,7 @@ describe('cms API', () => {
       content: `<img src="${imageUrl}" />`,
       image_url: imageUrl,
       attachments: [{ name: 'old', url: attachmentUrl }],
+      attachment_asset_ids: [3],
     });
 
     expect(apiRequest).toHaveBeenCalledWith('/api/v1/admin/cms/notices', {
@@ -172,8 +178,41 @@ describe('cms API', () => {
       body: JSON.stringify({
         data: {
           content: `<img src="${imageUrl}" />`,
-          image_url: imageUrl,
-          attachments: [{ name: 'old', url: attachmentUrl }],
+          attachment_asset_ids: [3],
+        },
+      }),
+    });
+  });
+
+  it('omits legacy thumbnail and image URL fields from resource update payloads', async () => {
+    vi.mocked(apiRequest).mockResolvedValue({});
+
+    await updateCmsRecord('gallery', 9, {
+      title: 'Updated',
+      thumbnail_url: null,
+      thumbnail_asset_id: 7,
+    });
+    await updateCmsRecord('publications', 10, {
+      title: 'Paper',
+      image_url: null,
+      image_asset_id: 8,
+    });
+
+    expect(apiRequest).toHaveBeenNthCalledWith(1, '/api/v1/admin/cms/gallery/9', {
+      method: 'PATCH',
+      body: JSON.stringify({
+        data: {
+          title: 'Updated',
+          thumbnail_asset_id: 7,
+        },
+      }),
+    });
+    expect(apiRequest).toHaveBeenNthCalledWith(2, '/api/v1/admin/cms/publications/10', {
+      method: 'PATCH',
+      body: JSON.stringify({
+        data: {
+          title: 'Paper',
+          image_asset_id: 8,
         },
       }),
     });
@@ -278,5 +317,97 @@ describe('cms API', () => {
         ],
       }),
     });
+  });
+
+  it('lists, uploads, and deletes CMS assets through admin asset endpoints', async () => {
+    const file = new File(['image'], 'profile.png', { type: 'image/png' });
+
+    vi.mocked(apiRequest)
+      .mockResolvedValueOnce({
+        items: [
+          {
+            assetId: 1,
+            assetUuid: 'asset-uuid',
+            sourceRelativePath: 'members/profile.png',
+            fileName: 'profile.png',
+            contentType: 'image/png',
+            sizeBytes: 5,
+            checksumSha256: 'checksum',
+            contentPath: '/api/v1/cms/assets/1/content',
+            createdAt: '2026-07-06T00:00:00+09:00',
+            updatedAt: '2026-07-06T00:00:00+09:00',
+          },
+        ],
+        page: 1,
+        size: 20,
+        total: 1,
+      })
+      .mockResolvedValueOnce({})
+      .mockResolvedValueOnce({})
+      .mockResolvedValueOnce({});
+
+    await listCmsAssets({
+      page: 1,
+      size: 20,
+      search: 'profile',
+      path: 'members',
+      contentTypePrefix: 'image/',
+    });
+    await uploadCmsAsset(file, {
+      sourceRelativePath: 'members/profile.png',
+      contentType: 'image/png',
+    });
+    await updateCmsAsset(1, {
+      fileName: 'profile-renamed.png',
+      sourceRelativePath: 'members/2026/profile-renamed.png',
+    });
+    await deleteCmsAsset(1);
+
+    expect(apiRequest).toHaveBeenNthCalledWith(
+      1,
+      '/api/v1/admin/cms/assets?page=1&size=20&search=profile&path=members&contentTypePrefix=image%2F',
+    );
+    expect(apiRequest).toHaveBeenNthCalledWith(2, '/api/v1/admin/cms/assets/uploads', {
+      method: 'POST',
+      body: expect.any(FormData),
+    });
+    expect(apiRequest).toHaveBeenNthCalledWith(3, '/api/v1/admin/cms/assets/1', {
+      method: 'PATCH',
+      body: JSON.stringify({
+        fileName: 'profile-renamed.png',
+        sourceRelativePath: 'members/2026/profile-renamed.png',
+      }),
+    });
+    expect(apiRequest).toHaveBeenNthCalledWith(4, '/api/v1/admin/cms/assets/1', {
+      method: 'DELETE',
+    });
+  });
+
+  it('collects all CMS asset pages', async () => {
+    vi.mocked(apiRequest)
+      .mockResolvedValueOnce({
+        items: [{ assetId: 1, sourceRelativePath: 'a.txt' }],
+        page: 1,
+        size: 1,
+        total: 2,
+      })
+      .mockResolvedValueOnce({
+        items: [{ assetId: 2, sourceRelativePath: 'b.txt' }],
+        page: 2,
+        size: 1,
+        total: 2,
+      });
+
+    const result = await collectAllCmsAssets({ contentTypePrefix: 'image/' });
+
+    expect(apiRequest).toHaveBeenNthCalledWith(
+      1,
+      '/api/v1/admin/cms/assets?page=1&size=200&contentTypePrefix=image%2F',
+    );
+    expect(apiRequest).toHaveBeenNthCalledWith(
+      2,
+      '/api/v1/admin/cms/assets?page=2&size=1&contentTypePrefix=image%2F',
+    );
+    expect(result.map((asset) => asset.assetId)).toEqual([1, 2]);
   });
 });

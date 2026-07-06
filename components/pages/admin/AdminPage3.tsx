@@ -65,6 +65,7 @@ import {
   AdminGuardLoading,
   AdminGuardMessage,
 } from '@/components/pages/admin/adminGuardPresenters';
+import { useNodeMonitoringQueries } from '@/hooks/useNodeMonitoringQueries';
 import {
   formatAdminError,
 } from '@/components/pages/admin/adminSharedPresenters';
@@ -76,6 +77,7 @@ import {
 } from '@/components/pages/admin/adminFormatters';
 import { AdminPage } from '@/components/pages/admin/AdminPage';
 import { AdminPage2 } from '@/components/pages/admin/AdminPage2';
+import { AdminCmsAssetsPanel } from '@/components/pages/admin/AdminCmsAssetsPanel';
 import {
   AdminAccountRequest,
   AdminUser,
@@ -92,8 +94,6 @@ import {
   getCurrentAccount,
   getSimulation,
   getSimulationInputPreview,
-  getSystemHealth,
-  getSystemReady,
   getJob,
   getResult,
   getVisualization,
@@ -255,20 +255,7 @@ export function AdminPage3() {
 
   const canUseAdmin =
     meQuery.data?.role === 'admin' && meQuery.data?.status === 'active';
-
-  const healthQuery = useQuery({
-    queryKey: buildAdminQueryKeys.systemHealth(),
-    queryFn: getSystemHealth,
-    enabled: canUseAdmin,
-    staleTime: 15_000,
-  });
-
-  const readyQuery = useQuery({
-    queryKey: buildAdminQueryKeys.systemReady(),
-    queryFn: getSystemReady,
-    enabled: canUseAdmin,
-    staleTime: 15_000,
-  });
+  const nodeMonitoringQueries = useNodeMonitoringQueries(canUseAdmin && activeTab === 'overview');
 
   const accountRequestsQuery = useQuery({
     queryKey: buildAdminQueryKeys.accountRequests(accountQueryParams),
@@ -785,7 +772,10 @@ export function AdminPage3() {
   const visualizationDetail = selectedVisualizationQuery.data;
   const visualizationIsActive =
     visualizationDetail?.status === 'created' || visualizationDetail?.status === 'active';
-  const isCmsTab = activeTab === 'cms-posts' || activeTab === 'cms-content';
+  const isCmsTab =
+    activeTab === 'cms-posts'
+    || activeTab === 'cms-content'
+    || activeTab === 'cms-assets';
   const handleRefreshResults = useCallback(() => {
     void resultsQuery.refetch();
     if (selectedResultId) {
@@ -906,8 +896,7 @@ export function AdminPage3() {
             variant="outline"
             onClick={() => {
               if (activeTab === 'overview') {
-                healthQuery.refetch();
-                readyQuery.refetch();
+                nodeMonitoringQueries.refetchAll();
               }
               if (activeTab === 'account-requests') {
                 accountRequestsQuery.refetch();
@@ -940,29 +929,22 @@ export function AdminPage3() {
         onValueChange={(value) => replaceQuery({ tab: value, page: 1 })}
         className="space-y-4"
       >
-        <TabsList className="grid w-full grid-cols-2 sm:grid-cols-3 lg:max-w-4xl lg:grid-cols-6">
+        <TabsList className="grid w-full grid-cols-2 sm:grid-cols-4 lg:max-w-5xl lg:grid-cols-7">
           <TabsTrigger value="overview">System</TabsTrigger>
           <TabsTrigger value="account-requests">Requests</TabsTrigger>
           <TabsTrigger value="users">Users</TabsTrigger>
           <TabsTrigger value="simulations">Simulations</TabsTrigger>
           <TabsTrigger value="cms-posts">CMS Posts</TabsTrigger>
           <TabsTrigger value="cms-content">CMS Content</TabsTrigger>
+          <TabsTrigger value="cms-assets">CMS Assets</TabsTrigger>
         </TabsList>
 
         <TabsContent value="overview" className="space-y-4">
           <AdminOverviewPanel
-            health={{
-              data: healthQuery.data,
-              error: healthQuery.error,
-              isError: healthQuery.isError,
-              isLoading: healthQuery.isLoading,
-            }}
-            ready={{
-              data: readyQuery.data,
-              error: readyQuery.error,
-              isError: readyQuery.isError,
-              isLoading: readyQuery.isLoading,
-            }}
+            count={nodeMonitoringQueries.count}
+            cpuUsage={nodeMonitoringQueries.cpuUsage}
+            isRefreshing={nodeMonitoringQueries.isRefreshing}
+            onRefresh={nodeMonitoringQueries.refetchAll}
           />
         </TabsContent>
 
@@ -1210,6 +1192,10 @@ export function AdminPage3() {
             onOpenPostManagement={() => replaceQuery({ tab: 'cms-posts', page: 1 })}
           />
         </TabsContent>
+
+        <TabsContent value="cms-assets" className="space-y-4">
+          <AdminCmsAssetsPanel />
+        </TabsContent>
       </Tabs>
 
       <Dialog open={!!reviewDialog} onOpenChange={(open) => !open && setReviewDialog(null)}>
@@ -1232,6 +1218,7 @@ export function AdminPage3() {
                 <SelectContent>
                   <SelectItem value="user">user</SelectItem>
                   <SelectItem value="admin">admin</SelectItem>
+                  <SelectItem value="kmu_cmsl">kmu_cmsl</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -1287,6 +1274,7 @@ export function AdminPage3() {
                   <SelectContent>
                     <SelectItem value="user">user</SelectItem>
                     <SelectItem value="admin">admin</SelectItem>
+                    <SelectItem value="kmu_cmsl">kmu_cmsl</SelectItem>
                   </SelectContent>
                 </Select>
               </div>

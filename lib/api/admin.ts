@@ -78,7 +78,7 @@ export type {
 };
 
 export type AccountRequestStatus = 'pending' | 'approved' | 'rejected';
-export type UserRole = 'user' | 'admin';
+export type UserRole = 'user' | 'admin' | 'kmu_cmsl';
 export type UserStatus = 'active' | 'inactive';
 export type SyncOption = Required<Pick<SharedSyncOption, 'sync'>>;
 
@@ -89,26 +89,6 @@ export interface CurrentAccount {
   organization?: string | null;
   role: UserRole;
   status: UserStatus;
-}
-
-export interface SystemHealth {
-  status: string;
-  services: {
-    api: string;
-    ai: string;
-    lab: string;
-    storage: string;
-  };
-  timestamp: string;
-}
-
-export interface SystemReady {
-  ready: boolean;
-  services: {
-    ai: boolean;
-    lab: boolean;
-    storage: boolean;
-  };
 }
 
 export interface AdminAccountRequest {
@@ -203,8 +183,6 @@ export type VisualizationScreenshotDownload = VisualizationScreenshotDownloadDto
 export const buildAdminQueryKeys = {
   root: ['pfmAdmin'] as const,
   authMe: () => ['pfmAdmin', 'auth', 'me'] as const,
-  systemHealth: () => ['pfmAdmin', 'system', 'health'] as const,
-  systemReady: () => ['pfmAdmin', 'system', 'ready'] as const,
   accountRequestsRoot: () => ['pfmAdmin', 'accountRequests'] as const,
   accountRequests: (params: ListAdminAccountRequestsParams = {}) =>
     ['pfmAdmin', 'accountRequests', 'list', params] as const,
@@ -236,14 +214,6 @@ export const buildAdminQueryKeys = {
 
 export function getCurrentAccount(): Promise<CurrentAccount> {
   return apiRequest<CurrentAccount>('/api/v1/auth/me');
-}
-
-export function getSystemHealth(): Promise<SystemHealth> {
-  return apiRequest<SystemHealth>('/api/v1/system/health');
-}
-
-export function getSystemReady(): Promise<SystemReady> {
-  return apiRequest<SystemReady>('/api/v1/system/ready');
 }
 
 export function listAdminAccountRequests(
