@@ -22,6 +22,14 @@ import {
 import { CmsImage } from '@/components/cms/CmsImage';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -59,6 +67,10 @@ type CmsFileEntry = {
 
 type CmsEntry = CmsFolderEntry | CmsFileEntry;
 type CmsAssetEditMode = 'rename' | 'move' | null;
+type CmsUploadMutationVariables = {
+  files: File[];
+  targetFolderPath: string;
+};
 type CmsFolderTreeNode = {
   path: string;
   name: string;
@@ -347,7 +359,12 @@ export function CmsAssetBrowser({
   const [assetEditMode, setAssetEditMode] = useState<CmsAssetEditMode>(null);
   const [fileNameDraft, setFileNameDraft] = useState('');
   const [folderPathDraft, setFolderPathDraft] = useState('');
+  const [uploadDialogFiles, setUploadDialogFiles] = useState<File[]>([]);
+  const [uploadFolderPathDraft, setUploadFolderPathDraft] = useState(ROOT_FOLDER);
   const [expandedFolderPaths, setExpandedFolderPaths] = useState<Set<string>>(
+    () => new Set([ROOT_FOLDER]),
+  );
+  const [uploadDialogExpandedFolderPaths, setUploadDialogExpandedFolderPaths] = useState<Set<string>>(
     () => new Set([ROOT_FOLDER]),
   );
   const contentTypePrefix = assetKind === 'image' ? 'image/' : undefined;
@@ -362,11 +379,12 @@ export function CmsAssetBrowser({
   });
 
   const uploadMutation = useMutation({
-    mutationFn: async (files: File[]) => {
+    mutationFn: async ({ files, targetFolderPath }: CmsUploadMutationVariables) => {
+      const normalizedTargetFolderPath = normalizeAssetPath(targetFolderPath.trim());
       const uploadedAssets: CmsAssetDto[] = [];
       for (const file of files) {
-        const sourceRelativePath = currentPath
-          ? `${currentPath}/${file.name}`
+        const sourceRelativePath = normalizedTargetFolderPath
+          ? buildAssetPath(normalizedTargetFolderPath, file.name)
           : undefined;
         uploadedAssets.push(await uploadCmsAsset(file, {
           sourceRelativePath,
@@ -378,7 +396,18 @@ export function CmsAssetBrowser({
     },
     onSuccess: (uploadedAssets) => {
       setLocalAssets((previousAssets) => mergeAssets(previousAssets, uploadedAssets));
-      if (uploadedAssets[0]) setSelectedAssetId(uploadedAssets[0].assetId);
+      setUploadDialogFiles([]);
+      setUploadFolderPathDraft(ROOT_FOLDER);
+      if (uploadedAssets[0]) {
+        const uploadedFolderPath = getAssetDirectoryPath(uploadedAssets[0]);
+        setSelectedAssetId(uploadedAssets[0].assetId);
+        setCurrentPath(uploadedFolderPath);
+        setExpandedFolderPaths((previousPaths) => {
+          const nextPaths = new Set(previousPaths);
+          [...getFolderAncestorPaths(uploadedFolderPath), uploadedFolderPath].forEach((path) => nextPaths.add(path));
+          return nextPaths;
+        });
+      }
     },
   });
 
@@ -433,6 +462,10 @@ export function CmsAssetBrowser({
     () => buildFolderTreeNodes(folderPaths, expandedFolderPaths),
     [expandedFolderPaths, folderPaths],
   );
+  const uploadDialogFolderTreeNodes = useMemo(
+    () => buildFolderTreeNodes(folderPaths, uploadDialogExpandedFolderPaths),
+    [folderPaths, uploadDialogExpandedFolderPaths],
+  );
   const entries = useMemo(
     () => buildFolderEntries(visibleAssets, currentPath, searchTerm),
     [currentPath, searchTerm, visibleAssets],
@@ -442,17 +475,25 @@ export function CmsAssetBrowser({
     [selectedAssetId, visibleAssets],
   );
 
-  const handleFiles = useCallback((files: FileList | File[]) => {
+  const openUploadTargetDialog = useCallback((files: FileList | File[]) => {
     const selectedFiles = Array.from(files);
     if (selectedFiles.length === 0) return;
-    uploadMutation.mutate(selectedFiles);
-  }, [uploadMutation]);
+    const normalizedCurrentPath = normalizeAssetPath(currentPath);
+
+    setUploadDialogFiles(selectedFiles);
+    setUploadFolderPathDraft(normalizedCurrentPath);
+    setUploadDialogExpandedFolderPaths((previousPaths) => {
+      const nextPaths = new Set(previousPaths);
+      [...getFolderAncestorPaths(normalizedCurrentPath), normalizedCurrentPath].forEach((path) => nextPaths.add(path));
+      return nextPaths;
+    });
+  }, [currentPath]);
 
   useEffect(() => {
     if (!initialFiles?.length || initialFilesUploadRef.current === initialFiles) return;
     initialFilesUploadRef.current = initialFiles;
-    handleFiles(initialFiles);
-  }, [handleFiles, initialFiles]);
+    openUploadTargetDialog(initialFiles);
+  }, [initialFiles, openUploadTargetDialog]);
 
   const cancelAssetEdit = () => {
     setAssetEditMode(null);
@@ -488,6 +529,45 @@ export function CmsAssetBrowser({
       }
 
       return nextPaths;
+    });
+  };
+
+  const selectUploadTargetFolderPath = (folderPath: string) => {
+    const normalizedFolderPath = normalizeAssetPath(folderPath);
+    setUploadFolderPathDraft(normalizedFolderPath);
+    setUploadDialogExpandedFolderPaths((previousPaths) => {
+      const nextPaths = new Set(previousPaths);
+      [...getFolderAncestorPaths(normalizedFolderPath), normalizedFolderPath].forEach((path) => nextPaths.add(path));
+      return nextPaths;
+    });
+  };
+
+  const toggleUploadTargetFolderExpanded = (folderPath: string) => {
+    setUploadDialogExpandedFolderPaths((previousPaths) => {
+      const nextPaths = new Set(previousPaths);
+      if (nextPaths.has(folderPath)) {
+        nextPaths.delete(folderPath);
+      } else {
+        nextPaths.add(folderPath);
+      }
+
+      return nextPaths;
+    });
+  };
+
+  const closeUploadTargetDialog = () => {
+    if (uploadMutation.isPending) return;
+    setUploadDialogFiles([]);
+    setUploadFolderPathDraft(ROOT_FOLDER);
+  };
+
+  const handleUploadTargetSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (uploadDialogFiles.length === 0 || uploadMutation.isPending) return;
+
+    uploadMutation.mutate({
+      files: uploadDialogFiles,
+      targetFolderPath: uploadFolderPathDraft,
     });
   };
 
@@ -534,6 +614,9 @@ export function CmsAssetBrowser({
   const listError = assetsQuery.error ? getErrorMessage(assetsQuery.error) : '';
   const selectedAssetDirectoryPath = selectedAsset ? getAssetDirectoryPath(selectedAsset) : ROOT_FOLDER;
   const nextMovePath = selectedAsset ? buildAssetPath(folderPathDraft, selectedAsset.fileName) : '';
+  const normalizedUploadFolderPathDraft = normalizeAssetPath(uploadFolderPathDraft.trim());
+  const uploadTargetDisplayPath = normalizedUploadFolderPathDraft || ROOT_LABEL;
+  const uploadPreviewPaths = uploadDialogFiles.slice(0, 4).map((file) => buildAssetPath(normalizedUploadFolderPathDraft, file.name));
   const canSubmitAssetEdit =
     !!selectedAsset
     && (assetEditMode === 'rename'
@@ -571,7 +654,7 @@ export function CmsAssetBrowser({
             className="hidden"
             accept={assetKind === 'image' ? 'image/*' : undefined}
             onChange={(event) => {
-              if (event.target.files) handleFiles(event.target.files);
+              if (event.target.files) openUploadTargetDialog(event.target.files);
               event.target.value = '';
             }}
           />
@@ -602,10 +685,10 @@ export function CmsAssetBrowser({
         onDrop={(event) => {
           event.preventDefault();
           setDropActive(false);
-          handleFiles(event.dataTransfer.files);
+          openUploadTargetDialog(event.dataTransfer.files);
         }}
       >
-        로컬 파일을 여기에 드래그하면 현재 폴더에 CMS 자산으로 업로드합니다.
+        로컬 파일을 여기에 드래그하면 저장 폴더를 선택한 뒤 CMS 자산으로 업로드합니다.
       </div>
 
       {(uploadError || importError || deleteError || updateError) && (
@@ -614,6 +697,126 @@ export function CmsAssetBrowser({
           <AlertDescription>{uploadError || importError || deleteError || updateError}</AlertDescription>
         </Alert>
       )}
+
+      <Dialog
+        open={uploadDialogFiles.length > 0}
+        onOpenChange={(open) => {
+          if (!open) closeUploadTargetDialog();
+        }}
+      >
+        <DialogContent className="max-h-[88vh] max-w-[92vw] overflow-hidden sm:max-w-[720px]">
+          <form className="space-y-4" onSubmit={handleUploadTargetSubmit}>
+            <DialogHeader>
+              <DialogTitle>CMS 저장 폴더 선택</DialogTitle>
+              <DialogDescription>
+                선택한 {uploadDialogFiles.length}개 파일을 저장할 CMS 폴더를 지정합니다.
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+              <div className="space-y-2">
+                <Label htmlFor="cms-upload-target-folder-path">저장 폴더 경로</Label>
+                <Input
+                  id="cms-upload-target-folder-path"
+                  value={uploadFolderPathDraft}
+                  onChange={(event) => setUploadFolderPathDraft(event.target.value)}
+                  placeholder={ROOT_LABEL}
+                  disabled={uploadMutation.isPending}
+                />
+                <p className="break-all text-xs text-muted-foreground">/{uploadTargetDisplayPath}</p>
+                <div className="rounded-md border">
+                  <div className="border-b px-3 py-2 text-sm font-medium">폴더</div>
+                  <ScrollArea className="h-[240px]">
+                    <div className="space-y-1 p-2">
+                      {uploadDialogFolderTreeNodes.map((folderNode) => {
+                        const active = folderNode.path === normalizedUploadFolderPathDraft;
+                        const expanded = uploadDialogExpandedFolderPaths.has(folderNode.path);
+
+                        return (
+                          <div
+                            key={folderNode.path || 'upload-root'}
+                            className={`flex h-8 items-center rounded-md pr-2 ${
+                              active ? 'bg-secondary' : 'hover:bg-muted/50'
+                            }`}
+                            style={{ paddingLeft: `${4 + folderNode.depth * 14}px` }}
+                          >
+                            <button
+                              type="button"
+                              aria-label={`${folderNode.name} 폴더 ${expanded ? '접기' : '펼치기'}`}
+                              className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-background/80 disabled:opacity-30"
+                              disabled={!folderNode.hasChildren || uploadMutation.isPending}
+                              onClick={() => toggleUploadTargetFolderExpanded(folderNode.path)}
+                            >
+                              {folderNode.hasChildren ? (
+                                expanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />
+                              ) : (
+                                <span className="h-4 w-4" />
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              className="flex min-w-0 flex-1 items-center gap-2 rounded px-1 py-1 text-left text-sm disabled:opacity-60"
+                              disabled={uploadMutation.isPending}
+                              onClick={() => selectUploadTargetFolderPath(folderNode.path)}
+                            >
+                              {active ? <FolderOpen className="h-4 w-4 shrink-0" /> : <Folder className="h-4 w-4 shrink-0" />}
+                              <span className="truncate">{folderNode.name}</span>
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </ScrollArea>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label>업로드 파일</Label>
+                <div className="rounded-md border">
+                  <ScrollArea className="h-[305px]">
+                    <div className="divide-y">
+                      {uploadDialogFiles.map((file, index) => (
+                        <div key={`${file.name}-${file.size}-${index}`} className="flex min-w-0 items-center gap-2 px-3 py-2 text-sm">
+                          <File className="h-4 w-4 shrink-0 text-muted-foreground" />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate font-medium">{file.name}</span>
+                            <span className="block text-xs text-muted-foreground">{formatBytes(file.size)}</span>
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </ScrollArea>
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-1 rounded-md bg-muted/40 p-3 text-xs text-muted-foreground">
+              <p className="font-medium text-foreground">저장될 경로</p>
+              {uploadPreviewPaths.map((path) => (
+                <p key={path} className="break-all">/{path}</p>
+              ))}
+              {uploadDialogFiles.length > uploadPreviewPaths.length && (
+                <p>외 {uploadDialogFiles.length - uploadPreviewPaths.length}개 파일</p>
+              )}
+            </div>
+
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={uploadMutation.isPending}
+                onClick={closeUploadTargetDialog}
+              >
+                취소
+              </Button>
+              <Button type="submit" disabled={uploadDialogFiles.length === 0 || uploadMutation.isPending}>
+                {uploadMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                업로드
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <div className="grid min-h-[560px] gap-4 lg:grid-cols-[220px_minmax(0,1fr)_360px]">
         <div className="rounded-md border">
