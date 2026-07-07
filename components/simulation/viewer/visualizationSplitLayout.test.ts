@@ -15,8 +15,16 @@ describe('visualization split layout helpers', () => {
   });
 
   it('returns user-facing pane labels in visual order', () => {
-    expect(getVisualizationPaneLabels('split-2')).toEqual(['좌측', '우측']);
-    expect(getVisualizationPaneLabels('split-4')).toEqual(['좌상단', '우상단', '좌하단', '우하단']);
+    expect(getVisualizationPaneLabels('split-2')).toEqual(['Left', 'Right']);
+    expect(getVisualizationPaneLabels('split-4')).toEqual(['Top left', 'Top right', 'Bottom left', 'Bottom right']);
+  });
+
+  it('translates pane labels when a translation function is provided', () => {
+    const translate = (key: string) => `translated:${key}`;
+
+    expect(getVisualizationPaneLabels('single', translate)).toEqual([
+      'translated:simulation2.visualization.pane.all',
+    ]);
   });
 
   it('clamps selected pane indexes to the active split mode', () => {

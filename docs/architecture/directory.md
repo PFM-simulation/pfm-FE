@@ -45,7 +45,7 @@
 | --- | --- | --- | --- | --- |
 | `components/ui` | directory | shadcn primitives and low-level shared UI | Presentation / UI Primitive | Keep primitive components free of domain workflow logic. |
 | `components/layout` | directory | global header, footer, navigation, scroll, and language toggle components | Presentation / Layout | Used by App Router layout and public navigation entry points. |
-| `components/providers` | directory | client-side app providers | Presentation / Provider Boundary | `LanguageProvider` stays separate from layout and page components. |
+| `components/providers` | directory | client-side app providers | Presentation / Provider Boundary | `LanguageProvider` stays separate from layout and page components and owns only UI language/translation/locale presentation state. |
 | `components/public-site` | directory | reusable public-site presentation components | Presentation / Public UI | Cards, carousels, research page templates, public animations, and media key helpers live here. |
 | `components/cms` | directory | CMS/public rendering helpers and popup components | Presentation / CMS UI | CMS image and popup rendering stay outside page orchestration. |
 | `components/pages/admin` | directory | admin page containers and admin-only helper modules | Presentation / Page Boundary | App Router admin routes import from this folder. |

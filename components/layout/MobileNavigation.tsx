@@ -10,7 +10,7 @@ import { ChevronDown, Menu, X, Globe } from 'lucide-react';
 export function MobileNavigation() {
   const router = useRouter();
   const pathname = usePathname();
-  const { language, toggleLanguage } = useLanguage();
+  const { language, toggleLanguage, t } = useLanguage();
   const [isOpen, setIsOpen] = useState(false);
   const [expandedItems, setExpandedItems] = useState<string[]>([]);
   const [mounted, setMounted] = useState(false); // 서버 사이드 렌더링 방지용
@@ -31,37 +31,37 @@ export function MobileNavigation() {
   }, [isOpen]);
 
   const navItems = [
-    { key: 'home', path: '/', label: 'Home' },
-    { key: 'introduction', path: '/introduction', label: 'Introduction' },
+    { key: 'home', path: '/', label: t('nav.home') },
+    { key: 'introduction', path: '/introduction', label: t('nav.introduction') },
     {
       key: 'people',
-      label: 'People',
+      label: t('nav.people'),
       subItems: [
-        { key: 'professor', path: '/people/professor', label: 'Professor' },
-        { key: 'members', path: '/people/members', label: 'Members' },
-        { key: 'alumni', path: '/people/alumni', label: 'Alumni' }
+        { key: 'professor', path: '/people/professor', label: t('nav.professor') },
+        { key: 'members', path: '/people/members', label: t('nav.members') },
+        { key: 'alumni', path: '/people/alumni', label: t('nav.alumni') }
       ]
     },
     {
       key: 'research',
-      label: 'Research',
+      label: t('nav.research'),
       subItems: [
-        { key: 'pfm', path: '/research/pfm', label: 'Real Scale PFM' },
-        { key: 'films', path: '/research/films', label: 'Ferroelectric Films' },
-        { key: 'biodegradable', path: '/research/biodegradable', label: 'Biodegradable Alloys' }
+        { key: 'pfm', path: '/research/pfm', label: t('nav.research.pfm') },
+        { key: 'films', path: '/research/films', label: t('nav.research.films') },
+        { key: 'biodegradable', path: '/research/biodegradable', label: t('nav.research.biodegradable') }
       ]
     },
-    { key: 'publications', path: '/publications', label: 'Publications' },
+    { key: 'publications', path: '/publications', label: t('nav.publications') },
     {
       key: 'board',
-      label: 'Board',
+      label: t('nav.board'),
       subItems: [
-        { key: 'news', path: '/board/news', label: 'Notices & News' },
-        { key: 'gallery', path: '/board/gallery', label: 'Gallery' }
+        { key: 'news', path: '/board/news', label: t('nav.news') },
+        { key: 'gallery', path: '/board/gallery', label: t('nav.gallery') }
       ]
     },
-    { key: 'contact', path: '/contact', label: 'Contact' },
-    { key: 'simulation2', path: '/simulation2', label: 'PFM AI Chat' },
+    { key: 'contact', path: '/contact', label: t('nav.contact') },
+    { key: 'simulation2', path: '/simulation2', label: t('nav.simulation.tools') },
   ];
 
   const handleItemClick = (path: string) => {
@@ -89,7 +89,7 @@ export function MobileNavigation() {
         <div className="p-5 flex items-center justify-between border-b">
           <div>
             <h2 className="text-xl font-bold text-blue-900 dark:text-blue-400">CMSL</h2>
-            <p className="text-[10px] text-zinc-500 uppercase tracking-widest">Navigation</p>
+            <p className="text-[10px] text-zinc-500 uppercase tracking-widest">{t('nav.mobile.navigation')}</p>
           </div>
           <Button variant="ghost" size="icon" onClick={() => setIsOpen(false)}>
             <X className="h-5 w-5" />
@@ -140,10 +140,10 @@ export function MobileNavigation() {
         <div className="p-5 border-t bg-zinc-50 dark:bg-zinc-900/50">
           <Button variant="outline" className="w-full gap-2" onClick={toggleLanguage}>
             <Globe className="h-4 w-4" />
-            {language === 'en' ? 'Switch to Korean' : 'Switch to English'}
+            {language === 'en' ? t('language.switchToKorean') : t('language.switchToEnglish')}
           </Button>
           <div className="mt-4 text-[10px] text-zinc-400 text-center leading-relaxed">
-            Computational Materials Science Laboratory<br />Kookmin University
+            {t('footer.lab')}<br />{t('footer.univ')}
           </div>
         </div>
       </div>

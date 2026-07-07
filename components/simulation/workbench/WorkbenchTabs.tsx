@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import { Bot, FolderSearch, ScanSearch, ServerCog } from 'lucide-react';
 
+import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { WorkbenchTab } from './types';
 
@@ -25,6 +26,8 @@ export function WorkbenchTabs({
   nodeMonitoringView = null,
   showNodeMonitoringTab = false,
 }: WorkbenchTabsProps) {
+  const { t } = useOptionalLanguage();
+
   return (
     <Tabs
       value={activeTab}
@@ -35,20 +38,20 @@ export function WorkbenchTabs({
         <TabsList className={`grid h-9 w-full bg-slate-100 ${showNodeMonitoringTab ? 'max-w-2xl grid-cols-4' : 'max-w-xl grid-cols-3'}`}>
           <TabsTrigger value="chat" className="gap-1.5 text-xs">
             <Bot className="h-3.5 w-3.5" />
-            채팅창
+            {t('simulation2.tabs.chat')}
           </TabsTrigger>
           <TabsTrigger value="visualization" className="gap-1.5 text-xs">
             <ScanSearch className="h-3.5 w-3.5" />
-            시각화
+            {t('simulation2.tabs.visualization')}
           </TabsTrigger>
           <TabsTrigger value="resultExplorer" className="gap-1.5 text-xs">
             <FolderSearch className="h-3.5 w-3.5" />
-            Result Explorer
+            {t('simulation2.tabs.resultExplorer')}
           </TabsTrigger>
           {showNodeMonitoringTab && (
             <TabsTrigger value="nodeMonitoring" className="gap-1.5 text-xs">
               <ServerCog className="h-3.5 w-3.5" />
-              Nodes
+              {t('simulation2.tabs.nodes')}
             </TabsTrigger>
           )}
         </TabsList>
