@@ -68,6 +68,7 @@
 ## 2026-06-28 Components Folder Boundaries
 - `components/ui/*` remains the shadcn primitive layer and does not own domain workflow behavior.
 - App-wide presentation boundaries are split into `components/layout/*`, `components/providers/*`, `components/public-site/*`, and `components/cms/*`.
+- `LanguageProvider` owns the current UI language, translation lookup, html `lang`, and presentation locale selection only. Admin, simulation workbench, navigation, and node monitoring components may consume it for labels and formatting, but API DTOs, domain models, workflow status values, and backend contracts remain language-neutral.
 - Route-facing page containers are grouped under `components/pages/admin`, `components/pages/auth`, `components/pages/board`, `components/pages/cms`, `components/pages/public`, and `components/pages/simulation`.
 - Simulation UI is grouped by ownership: `components/simulation/workbench/*` for shell/layout, `components/simulation/viewer/*` for VTK rendering/cache/helpers, `components/simulation/results/*` for result exploration and job result UI, and `components/simulation/sessions/*` for chat/session/simulation list state.
 - Cross-folder imports should prefer the `@/...` alias; relative imports are reserved for same small subfolder helpers and tests.

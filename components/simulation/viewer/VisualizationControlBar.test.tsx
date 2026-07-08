@@ -59,14 +59,14 @@ describe('VisualizationControlBar', () => {
     const timestepInput = screen.getByRole('textbox');
     await user.clear(timestepInput);
     await user.type(timestepInput, '20');
-    await user.click(screen.getByRole('button', { name: '적용' }));
+    await user.click(screen.getByRole('button', { name: 'Apply' }));
 
-    expect(screen.getByText('0부터 9 사이의 정수 timestep을 입력하세요.')).toBeInTheDocument();
+    expect(screen.getByText('Enter an integer timestep between 0 and 9 inclusive.')).toBeInTheDocument();
     expect(handlers.onTimestepCommit).not.toHaveBeenCalled();
 
     await user.clear(timestepInput);
     await user.type(timestepInput, '7');
-    await user.click(screen.getByRole('button', { name: '적용' }));
+    await user.click(screen.getByRole('button', { name: 'Apply' }));
 
     expect(handlers.onTimestepCommit).toHaveBeenCalledWith(7);
   });
@@ -75,10 +75,10 @@ describe('VisualizationControlBar', () => {
     const user = userEvent.setup();
     renderControlBar();
 
-    await user.click(screen.getByTitle('카메라 초기화'));
-    await user.click(screen.getByTitle('카메라 왼쪽 회전'));
-    await user.click(screen.getByTitle('확대'));
-    await user.click(screen.getByTitle('PNG 스크린샷 다운로드'));
+    await user.click(screen.getByTitle('Reset camera'));
+    await user.click(screen.getByTitle('Rotate camera left'));
+    await user.click(screen.getByTitle('Zoom in'));
+    await user.click(screen.getByTitle('Download PNG screenshot'));
 
     expect(handlers.onCameraAction).toHaveBeenNthCalledWith(1, 'camera-reset');
     expect(handlers.onCameraAction).toHaveBeenNthCalledWith(2, 'rotate-left');
@@ -100,7 +100,7 @@ describe('VisualizationControlBar', () => {
       expect(combobox).toBeDisabled();
     });
 
-    await user.click(screen.getByTitle('카메라 초기화'));
+    await user.click(screen.getByTitle('Reset camera'));
     expect(handlers.onCameraAction).not.toHaveBeenCalled();
   });
 
@@ -111,6 +111,6 @@ describe('VisualizationControlBar', () => {
     });
 
     expect(screen.getByText('스크린샷 다운로드에 실패했습니다.')).toBeInTheDocument();
-    expect(within(screen.getByTitle('PNG 스크린샷 다운로드')).getByText('PNG')).toBeInTheDocument();
+    expect(within(screen.getByTitle('Download PNG screenshot')).getByText('PNG')).toBeInTheDocument();
   });
 });

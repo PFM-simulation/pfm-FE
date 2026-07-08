@@ -686,11 +686,11 @@ describe('Simulation2Page chat input', () => {
     const workspace = screen.getByTestId('workspace-tabs');
     const refreshKeyBeforeRename = Number(workspace.getAttribute('data-refresh-key') ?? 0);
 
-    await user.click(await screen.findByTitle('세션 제목 편집'));
-    const titleInput = screen.getByLabelText('채팅 세션 제목');
+    await user.click(await screen.findByTitle('Edit session title'));
+    const titleInput = screen.getByLabelText('Chat session title');
     await user.clear(titleInput);
     await user.type(titleInput, 'Renamed Session');
-    await user.click(screen.getByTitle('제목 저장'));
+    await user.click(screen.getByTitle('Save title'));
 
     await waitFor(() => {
       expect(mocks.updateChatSession).toHaveBeenCalledWith('session-1', {
@@ -758,7 +758,7 @@ describe('Simulation2Page chat input', () => {
     });
   });
 
-  it('restores a persisted parameter draft into edit mode and clears it after save succeeds', async () => {
+  it('restores a persisted parameter draft into the parameter editor and clears it after save succeeds', async () => {
     const user = userEvent.setup();
     mockReadyParameterSession();
     mockUpdatedParameterSession();
@@ -770,11 +770,11 @@ describe('Simulation2Page chat input', () => {
 
     render(<Simulation2Page initialSessionId="session-1" />);
 
-    const saveButton = await screen.findByRole('button', { name: /파라미터 저장/ });
+    const saveButton = await screen.findByRole('button', { name: /Save parameters/ });
+    expect(screen.getByText('Parameter Editor')).toBeInTheDocument();
     await waitFor(() => {
       expect(saveButton).toBeEnabled();
     });
-    expect(screen.getByTitle('편집 취소')).toBeInTheDocument();
     expect(screen.getByDisplayValue('99')).toBeInTheDocument();
 
     await user.click(saveButton);
@@ -785,24 +785,24 @@ describe('Simulation2Page chat input', () => {
     expect(usePfmDraftStore.getState().getParameterDraft('sim-1')).toBeNull();
   });
 
-  it('clears a restored parameter draft when parameter editing is cancelled', async () => {
+  it('enables parameter save only after applied parameters are modified', async () => {
     const user = userEvent.setup();
     mockReadyParameterSession();
-    usePfmDraftStore.getState().setParameterDraft(
-      'sim-1',
-      createEditableParameterDraft(),
-      { customNumber: '99' },
-    );
 
     render(<Simulation2Page initialSessionId="session-1" />);
 
-    const cancelEditButton = await screen.findByTitle('편집 취소');
-    await user.click(cancelEditButton);
+    const saveButton = await screen.findByRole('button', { name: /Save parameters/ });
+    await waitFor(() => {
+      expect(saveButton).toBeDisabled();
+    });
+
+    const coolingRateInput = screen.getByDisplayValue('6');
+    await user.clear(coolingRateInput);
+    await user.type(coolingRateInput, '7');
 
     await waitFor(() => {
-      expect(usePfmDraftStore.getState().getParameterDraft('sim-1')).toBeNull();
+      expect(saveButton).toBeEnabled();
     });
-    expect(screen.getByTitle('파라미터 편집')).toBeInTheDocument();
   });
 
   it('restores active jobs with cache-only list query and opens job monitor websocket', async () => {
@@ -998,7 +998,7 @@ describe('Simulation2Page chat input', () => {
 
     render(<Simulation2Page initialSessionId="session-1" />);
 
-    const cancelButton = await screen.findByTitle('대기 중 작업 취소');
+    const cancelButton = await screen.findByTitle('Cancel pending job');
     expect(cancelButton).toBeEnabled();
 
     await user.click(cancelButton);
@@ -1022,7 +1022,7 @@ describe('Simulation2Page chat input', () => {
 
     render(<Simulation2Page initialSessionId="session-1" />);
 
-    const openButton = await screen.findByTitle('시각화 열기');
+    const openButton = await screen.findByTitle('Open visualization');
     await user.click(openButton);
 
     await waitFor(() => {
@@ -1051,12 +1051,12 @@ describe('Simulation2Page chat input', () => {
 
     render(<Simulation2Page initialSessionId="session-1" />);
 
-    await user.click(await screen.findByTitle('시각화 열기'));
+    await user.click(await screen.findByTitle('Open visualization'));
     await waitFor(() => {
       expect(screen.getByTestId('vtk-result-viewer')).toBeInTheDocument();
     });
 
-    await user.click(screen.getByTitle('시각화 종료'));
+    await user.click(screen.getByTitle('Close visualization'));
     await waitFor(() => {
       expect(screen.queryByTestId('vtk-result-viewer')).not.toBeInTheDocument();
     });
@@ -1074,7 +1074,7 @@ describe('Simulation2Page chat input', () => {
 
     render(<Simulation2Page initialSessionId="session-1" />);
 
-    await user.click(await screen.findByTitle('대기 중 작업 취소'));
+    await user.click(await screen.findByTitle('Cancel pending job'));
 
     await waitFor(() => {
       expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({

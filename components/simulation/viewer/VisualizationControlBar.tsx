@@ -25,6 +25,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 
 import { VISUALIZATION_COLORMAPS } from './visualizationConstants';
 
@@ -90,6 +91,7 @@ export function VisualizationControlBar({
   onCameraAction,
   onScreenshotDownload,
 }: VisualizationControlBarProps) {
+  const { t } = useOptionalLanguage();
   const [timestepDraft, setTimestepDraft] = useState('');
   const [timestepError, setTimestepError] = useState<string | null>(null);
 
@@ -115,8 +117,8 @@ export function VisualizationControlBar({
     if (parsed === null) {
       setTimestepError(
         timestepMax === null
-          ? '0 이상의 정수 timestep을 입력하세요.'
-          : `0부터 ${timestepMax} 사이의 정수 timestep을 입력하세요.`,
+          ? t('simulation2.viewerControl.timestepErrorMin')
+          : `${t('simulation2.viewerControl.timestepErrorRangePrefix')} ${timestepMax} ${t('simulation2.viewerControl.timestepErrorRangeSuffix')}`,
       );
       return;
     }
@@ -152,14 +154,14 @@ export function VisualizationControlBar({
 
       <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(220px,0.8fr)]">
         <div className="space-y-1.5">
-          <Label className="text-xs">Field</Label>
+          <Label className="text-xs">{t('simulation2.viewerControl.field')}</Label>
           <Select
             value={fieldValue || undefined}
             disabled={isDisabled || uniqueFields.length === 0}
             onValueChange={onFieldChange}
           >
             <SelectTrigger className="h-9">
-              <SelectValue placeholder="Field" />
+              <SelectValue placeholder={t('simulation2.viewerControl.field')} />
             </SelectTrigger>
             <SelectContent>
               {uniqueFields.map(field => (
@@ -170,7 +172,7 @@ export function VisualizationControlBar({
         </div>
 
         <div className="space-y-1.5">
-          <Label className="text-xs">Colormap</Label>
+          <Label className="text-xs">{t('simulation2.viewerControl.colormap')}</Label>
           <Select
             value={selectedColormap}
             disabled={isDisabled}
@@ -189,7 +191,7 @@ export function VisualizationControlBar({
 
         <div className="space-y-1.5">
           <Label className="text-xs">
-            Timestep{timestepMax !== null ? ` · 0-${timestepMax}` : ''}
+            {t('simulation2.viewerControl.timestep')}{timestepMax !== null ? ` · 0-${timestepMax}` : ''}
           </Label>
           <div className="flex gap-1.5">
             <Input
@@ -209,9 +211,9 @@ export function VisualizationControlBar({
               className="h-9"
               disabled={isDisabled}
               onClick={commitTimestep}
-              title="Timestep 적용"
+              title={t('simulation2.viewerControl.applyTimestep')}
             >
-              {pendingAction === 'timestep' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : '적용'}
+              {pendingAction === 'timestep' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : t('simulation2.viewerControl.apply')}
             </Button>
           </div>
         </div>
@@ -220,15 +222,15 @@ export function VisualizationControlBar({
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="inline-flex items-center gap-1 pr-1 text-xs font-medium text-muted-foreground">
           <Camera className="h-3.5 w-3.5" />
-          Camera
+          {t('simulation2.viewerControl.camera')}
         </span>
-        {renderCameraButton('camera-reset', '카메라 초기화', <RotateCcw className="h-3.5 w-3.5" />)}
-        {renderCameraButton('rotate-left', '카메라 왼쪽 회전', <ArrowLeft className="h-3.5 w-3.5" />)}
-        {renderCameraButton('rotate-right', '카메라 오른쪽 회전', <ArrowRight className="h-3.5 w-3.5" />)}
-        {renderCameraButton('rotate-up', '카메라 위로 회전', <ArrowUp className="h-3.5 w-3.5" />)}
-        {renderCameraButton('rotate-down', '카메라 아래로 회전', <ArrowDown className="h-3.5 w-3.5" />)}
-        {renderCameraButton('zoom-in', '확대', <ZoomIn className="h-3.5 w-3.5" />)}
-        {renderCameraButton('zoom-out', '축소', <ZoomOut className="h-3.5 w-3.5" />)}
+        {renderCameraButton('camera-reset', t('simulation2.viewerControl.cameraReset'), <RotateCcw className="h-3.5 w-3.5" />)}
+        {renderCameraButton('rotate-left', t('simulation2.viewerControl.rotateLeft'), <ArrowLeft className="h-3.5 w-3.5" />)}
+        {renderCameraButton('rotate-right', t('simulation2.viewerControl.rotateRight'), <ArrowRight className="h-3.5 w-3.5" />)}
+        {renderCameraButton('rotate-up', t('simulation2.viewerControl.rotateUp'), <ArrowUp className="h-3.5 w-3.5" />)}
+        {renderCameraButton('rotate-down', t('simulation2.viewerControl.rotateDown'), <ArrowDown className="h-3.5 w-3.5" />)}
+        {renderCameraButton('zoom-in', t('simulation2.viewerControl.zoomIn'), <ZoomIn className="h-3.5 w-3.5" />)}
+        {renderCameraButton('zoom-out', t('simulation2.viewerControl.zoomOut'), <ZoomOut className="h-3.5 w-3.5" />)}
         <Button
           type="button"
           variant="outline"
@@ -236,7 +238,7 @@ export function VisualizationControlBar({
           className="ml-auto h-8 text-xs max-sm:ml-0"
           disabled={isDisabled}
           onClick={onScreenshotDownload}
-          title="PNG 스크린샷 다운로드"
+          title={t('simulation2.viewerControl.downloadPng')}
         >
           {pendingAction === 'screenshot' ? (
             <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />

@@ -5,37 +5,63 @@ export interface VisualizationSplitModeOption {
   label: string;
   shortLabel: string;
   title: string;
+  labelKey: string;
+  titleKey: string;
 }
 
 export const VISUALIZATION_SPLIT_MODE_OPTIONS: VisualizationSplitModeOption[] = [
   {
     value: 'single',
-    label: '1분할',
+    label: '1 split',
     shortLabel: '1',
-    title: '단일 시각화 보기',
+    title: 'Single visualization view',
+    labelKey: 'simulation2.visualization.split.single',
+    titleKey: 'simulation2.visualization.split.singleTitle',
   },
   {
     value: 'split-2',
-    label: '2분할',
+    label: '2 split',
     shortLabel: '2',
-    title: '좌우 2분할 보기',
+    title: 'Side-by-side split view',
+    labelKey: 'simulation2.visualization.split.two',
+    titleKey: 'simulation2.visualization.split.twoTitle',
   },
   {
     value: 'split-4',
-    label: '4분할',
+    label: '4 split',
     shortLabel: '4',
-    title: '2 x 2 4분할 보기',
+    title: '2 x 2 split view',
+    labelKey: 'simulation2.visualization.split.four',
+    titleKey: 'simulation2.visualization.split.fourTitle',
   },
 ];
 
 const VISUALIZATION_SPLIT_PANE_LABELS: Record<VisualizationSplitMode, string[]> = {
-  single: ['전체'],
-  'split-2': ['좌측', '우측'],
-  'split-4': ['좌상단', '우상단', '좌하단', '우하단'],
+  single: ['All'],
+  'split-2': ['Left', 'Right'],
+  'split-4': ['Top left', 'Top right', 'Bottom left', 'Bottom right'],
 };
 
-export function getVisualizationPaneLabels(mode: VisualizationSplitMode): string[] {
-  return VISUALIZATION_SPLIT_PANE_LABELS[mode];
+const VISUALIZATION_SPLIT_PANE_LABEL_KEYS: Record<VisualizationSplitMode, string[]> = {
+  single: ['simulation2.visualization.pane.all'],
+  'split-2': ['simulation2.visualization.pane.left', 'simulation2.visualization.pane.right'],
+  'split-4': [
+    'simulation2.visualization.pane.topLeft',
+    'simulation2.visualization.pane.topRight',
+    'simulation2.visualization.pane.bottomLeft',
+    'simulation2.visualization.pane.bottomRight',
+  ],
+};
+
+export function getVisualizationPaneLabels(
+  mode: VisualizationSplitMode,
+  translate?: (key: string) => string,
+): string[] {
+  if (!translate) {
+    return VISUALIZATION_SPLIT_PANE_LABELS[mode];
+  }
+
+  return VISUALIZATION_SPLIT_PANE_LABEL_KEYS[mode].map(key => translate(key));
 }
 
 export function getVisualizationPaneCount(mode: VisualizationSplitMode): number {

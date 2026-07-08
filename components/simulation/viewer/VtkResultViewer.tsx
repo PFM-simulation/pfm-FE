@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
+import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { CustomFieldSelector } from '@/components/simulation/viewer/CustomFieldSelector';
 import { Button, type ButtonProps } from '@/components/ui/button';
 import {
@@ -129,10 +130,10 @@ type VtkRenderMode = 'points' | 'surface' | 'wireframe';
 type VtkProfileLineStyle = 'solid' | 'dashed' | 'dotted';
 type VtkToolHelpId = 'colorMap' | 'range' | 'probe' | 'profile' | 'stats' | 'time' | 'export';
 
-const VTK_RENDER_MODE_OPTIONS: Array<{ value: VtkRenderMode; label: string }> = [
-  { value: 'points', label: 'Points' },
-  { value: 'surface', label: 'Surface' },
-  { value: 'wireframe', label: 'Wireframe' },
+const VTK_RENDER_MODE_OPTIONS: Array<{ value: VtkRenderMode; label: string; labelKey: string }> = [
+  { value: 'points', label: 'Points', labelKey: 'simulation2.vtk.renderMode.points' },
+  { value: 'surface', label: 'Surface', labelKey: 'simulation2.vtk.renderMode.surface' },
+  { value: 'wireframe', label: 'Wireframe', labelKey: 'simulation2.vtk.renderMode.wireframe' },
 ];
 
 const VTK_PROFILE_LINE_STYLE_OPTIONS: Array<{ value: VtkProfileLineStyle; label: string }> = [
@@ -221,6 +222,85 @@ const VTK_TOOL_HELP_CONTENT: Record<VtkToolHelpId, {
       'Scalar CSV는 현재 timestep point별 scalar 값을 저장합니다.',
       'Probe CSV는 마지막 probe 결과가 있을 때 활성화됩니다.',
       'Line CSV는 line profile 시작점과 끝점이 선택된 뒤 활성화됩니다.',
+    ],
+  },
+};
+
+const VTK_TOOL_HELP_CONTENT_EN: typeof VTK_TOOL_HELP_CONTENT = {
+  colorMap: {
+    title: 'How to use Color Map',
+    description: 'Maps the current scalar values to colors in the viewer.',
+    steps: [
+      'Choose a template to immediately update colors for the active scalar range.',
+      'Choose Custom to edit color stops, meaning labels, colors, and scalar positions together.',
+      'Each color stop shows both the applied scalar value and a position meaning such as low, middle, or high range.',
+      'The legend shows what each color position means within the applied scalar range.',
+    ],
+  },
+  range: {
+    title: 'How to use Range',
+    description: 'Sets the scalar range used by color mapping and the legend.',
+    steps: [
+      'Auto Current uses the scalar minimum and maximum from the current timestep.',
+      'Cached Global combines scalar ranges from the currently cached timestep window.',
+      'Manual applies the range after you enter Min and Max and press Apply.',
+      'Lock 2D View keeps zoom and pan, and limits rotation around the Y-axis on the x-z plane.',
+    ],
+    note: 'Manual range is applied only when Min is less than Max.',
+  },
+  probe: {
+    title: 'How to use Probe',
+    description: 'Inspect the value at the coordinate nearest to the point clicked in the viewer.',
+    steps: [
+      'Click the viewer canvas to find the nearest internal point on the x-z plane.',
+      'The panel shows x/y/z coordinates, i/j/k grid coordinates, and the selected scalar value.',
+      'Values from other scalar arrays at the same point are shown together.',
+      'Use Probe CSV to download the latest probe result.',
+    ],
+  },
+  profile: {
+    title: 'How to use Profile',
+    description: 'Samples scalar changes between two points as a line profile.',
+    steps: [
+      'Enable Line Profile Mode, then click the start and end points in the viewer.',
+      'Changing the line color or style immediately updates the segment shown in the viewer.',
+      'Use samples to choose how many intervals are used between the two points.',
+      'Hover the chart to inspect nearby x/y values, and compare all values in the table below.',
+      'Clear resets the selected start and end points, and Profile CSV downloads the result.',
+    ],
+  },
+  stats: {
+    title: 'How to use Stats',
+    description: 'Calculates distribution and ROI statistics for the current timestep scalar.',
+    steps: [
+      'Histogram bins controls the number of histogram buckets.',
+      'The left area shows an interactive histogram and summary statistics for the current scalar.',
+      'The right ROI inputs limit the analysis range by i/j/k minimum and maximum values.',
+      'The I, J, and K buttons quickly fill the full grid range for that axis.',
+      'Use Histogram CSV and ROI CSV to download calculated results.',
+    ],
+    note: 'NaN or Infinity values are separated as invalid counts in statistics.',
+  },
+  time: {
+    title: 'How to use Time',
+    description: 'Calculates time-direction metrics from the cached timestep window.',
+    steps: [
+      'Phase fraction is shown when the current field appears to be a phase value in the 0 to 1 range.',
+      'Mass check compares point-average changes across cached timesteps.',
+      'The physical time in the viewer header prefers backend physical_time, then VTK FieldData or TimeValue metadata.',
+      'The threshold % value is the tolerance used for Mass check status.',
+      'Use Phase CSV and Mass CSV to download each time-series result.',
+    ],
+    note: 'This tool uses only the current +/-5 timestep cache and does not request every timestep.',
+  },
+  export: {
+    title: 'How to use Export',
+    description: 'Saves the current view and analysis results to files.',
+    steps: [
+      'PNG saves the current camera angle, zoom, color map, range, and background color.',
+      'Scalar CSV saves scalar values for each point in the current timestep.',
+      'Probe CSV is enabled when the latest probe result exists.',
+      'Line CSV is enabled after line profile start and end points are selected.',
     ],
   },
 };
@@ -803,23 +883,30 @@ function getNewStopPosition(stops: EditableVtkColorStop[]): number {
   return Math.round(((largestGapStart + largestGapEnd) / 2) * 100) / 100;
 }
 
-function getColorStopRangeMeaning(position: number): string {
-  if (position <= 0.02) return '최소값 기준';
-  if (position >= 0.98) return '최대값 기준';
-  if (position < 0.33) return '낮은 값 영역';
-  if (position < 0.67) return '중간 값 영역';
-  return '높은 값 영역';
+function getColorStopRangeMeaning(
+  position: number,
+  translate?: (key: string) => string,
+): string {
+  if (position <= 0.02) return translate?.('simulation2.vtk.colorStopMinReference') ?? 'Minimum value reference';
+  if (position >= 0.98) return translate?.('simulation2.vtk.colorStopMaxReference') ?? 'Maximum value reference';
+  if (position < 0.33) return translate?.('simulation2.vtk.colorStopLowRange') ?? 'Low value range';
+  if (position < 0.67) return translate?.('simulation2.vtk.colorStopMidRange') ?? 'Middle value range';
+  return translate?.('simulation2.vtk.colorStopHighRange') ?? 'High value range';
 }
 
-function getColorStopDisplayMeaning(stop: Pick<EditableVtkColorStop, 'label' | 'position'>): string {
-  return stop.label?.trim() || getColorStopRangeMeaning(stop.position);
+function getColorStopDisplayMeaning(
+  stop: Pick<EditableVtkColorStop, 'label' | 'position'>,
+  translate?: (key: string) => string,
+): string {
+  return stop.label?.trim() || getColorStopRangeMeaning(stop.position, translate);
 }
 
 function getColorStopScalarLabel(
   position: number,
   scalarRange: [number, number] | null,
+  translate?: (key: string) => string,
 ): string {
-  if (!scalarRange) return '범위 대기';
+  if (!scalarRange) return translate?.('simulation2.vtk.scalarRangePendingShort') ?? 'Range pending';
   const [min, max] = scalarRange;
   return formatAnalysisNumber(min + (max - min) * position);
 }
@@ -1719,14 +1806,24 @@ function AnalysisMultiSeriesValueTable({
   );
 }
 
-function HistogramValueTable({ histogram }: { histogram: VtkHistogramResult | null }) {
+function HistogramValueTable({
+  histogram,
+  emptyLabel,
+  xAxisLabel,
+  yAxisLabel,
+}: {
+  histogram: VtkHistogramResult | null;
+  emptyLabel: string;
+  xAxisLabel: string;
+  yAxisLabel: string;
+}) {
   if (!histogram) {
     return (
       <AnalysisValueTable
         rows={[]}
-        emptyLabel="scalar 데이터가 로드되면 히스토그램 값 표가 표시됩니다."
-        xAxisLabel="scalar 값 구간"
-        yAxisLabel="point 개수"
+        emptyLabel={emptyLabel}
+        xAxisLabel={xAxisLabel}
+        yAxisLabel={yAxisLabel}
       />
     );
   }
@@ -1744,15 +1841,25 @@ function HistogramValueTable({ histogram }: { histogram: VtkHistogramResult | nu
   return (
     <AnalysisValueTable
       rows={rows}
-      emptyLabel="scalar 데이터가 로드되면 히스토그램 값 표가 표시됩니다."
-      xAxisLabel="scalar 값 구간"
-      yAxisLabel="point 개수"
+      emptyLabel={emptyLabel}
+      xAxisLabel={xAxisLabel}
+      yAxisLabel={yAxisLabel}
       chartKind="bar"
     />
   );
 }
 
-function LineProfileValueTable({ samples }: { samples: VtkLineProfileSample[] }) {
+function LineProfileValueTable({
+  samples,
+  emptyLabel,
+  xAxisLabel,
+  yAxisLabel,
+}: {
+  samples: VtkLineProfileSample[];
+  emptyLabel: string;
+  xAxisLabel: string;
+  yAxisLabel: string;
+}) {
   const validSamples = samples.filter(sample => sample.value !== null);
   const orderedSamples = [...validSamples].sort((left, right) => (
     left.distance - right.distance || left.sampleIndex - right.sampleIndex
@@ -1769,9 +1876,9 @@ function LineProfileValueTable({ samples }: { samples: VtkLineProfileSample[] })
   return (
     <AnalysisValueTable
       rows={rows}
-      emptyLabel="두 점을 선택하면 line profile 값 표가 표시됩니다."
-      xAxisLabel="시작점부터의 거리"
-      yAxisLabel="현재 scalar 값"
+      emptyLabel={emptyLabel}
+      xAxisLabel={xAxisLabel}
+      yAxisLabel={yAxisLabel}
       detailHeader="sample"
       chartKind="line"
     />
@@ -1977,7 +2084,10 @@ function VtkToolHelpDialog({
   helpId: VtkToolHelpId | null;
   onOpenChange: (open: boolean) => void;
 }) {
-  const helpContent = helpId ? VTK_TOOL_HELP_CONTENT[helpId] : null;
+  const { language } = useOptionalLanguage();
+  const helpContent = helpId
+    ? (language === 'en' ? VTK_TOOL_HELP_CONTENT_EN : VTK_TOOL_HELP_CONTENT)[helpId]
+    : null;
 
   return (
     <Dialog open={helpId !== null} onOpenChange={onOpenChange}>
@@ -2016,6 +2126,7 @@ export function VtkResultViewer({
   showViewerChrome = true,
   fillContainer = false,
 }: VtkResultViewerProps) {
+  const { t } = useOptionalLanguage();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<VtkScene | null>(null);
   const activePolyDataRef = useRef<VtkPolyDataInstance | null>(null);
@@ -2112,13 +2223,13 @@ export function VtkResultViewer({
     const supplementalModels = supplementalFieldNames.map(field => {
       const supplementalContent = getSupplementalFieldContent(field, timestep);
       if (!supplementalContent) {
-        throw new Error(`${field} field 데이터 로딩이 끝난 뒤 사용자 지정 field를 계산할 수 있습니다.`);
+        throw new Error(t('simulation2.vtk.customFieldLoading').replace('{field}', field));
       }
       return buildRectilinearPointCloud(supplementalContent);
     });
 
     return buildCustomFieldPointCloud(baseModel, supplementalModels, customFieldSpec);
-  }, [customFieldSpec, getSupplementalFieldContent, supplementalFieldNames]);
+  }, [customFieldSpec, getSupplementalFieldContent, supplementalFieldNames, t]);
 
   const cachedAnalysisModels = useMemo<CachedVtkModel[]>(() => (
     cache.cachedContents
@@ -2135,13 +2246,28 @@ export function VtkResultViewer({
       .filter((entry): entry is CachedVtkModel => entry !== null)
   ), [buildViewerModel, cache.cachedContents]);
   const effectiveRenderMode = getEffectiveRenderMode(selectedRenderMode, renderedModel);
-  const selectedRenderModeLabel = VTK_RENDER_MODE_OPTIONS.find(option => option.value === selectedRenderMode)?.label ?? 'Points';
-  const effectiveRenderModeLabel = VTK_RENDER_MODE_OPTIONS.find(option => option.value === effectiveRenderMode)?.label ?? 'Points';
+  const selectedRenderModeOption = VTK_RENDER_MODE_OPTIONS.find(option => option.value === selectedRenderMode);
+  const effectiveRenderModeOption = VTK_RENDER_MODE_OPTIONS.find(option => option.value === effectiveRenderMode);
+  const selectedRenderModeLabel = selectedRenderModeOption
+    ? t(selectedRenderModeOption.labelKey)
+    : 'Points';
+  const effectiveRenderModeLabel = effectiveRenderModeOption
+    ? t(effectiveRenderModeOption.labelKey)
+    : 'Points';
 
   const currentSliderValue = draftTimestep ?? cache.currentTimestep ?? cache.firstTimestep ?? 0;
   const canUseTimeline = cache.timesteps.length > 0;
   const directTimestepMax = getDirectTimestepMax(cache.lastTimestep);
-  const directTimestepInputHint = getDirectTimestepInputHint(directTimestepMax);
+  const directTimestepInputMessages = useMemo(() => ({
+    min: t('simulation2.viewerControl.timestepErrorMin'),
+    rangePrefix: t('simulation2.viewerControl.timestepErrorRangePrefix'),
+    rangeSuffix: t('simulation2.viewerControl.timestepErrorRangeSuffix'),
+    required: t('simulation2.vtk.timestepInputRequired'),
+  }), [t]);
+  const directTimestepInputHint = getDirectTimestepInputHint(
+    directTimestepMax,
+    directTimestepInputMessages,
+  );
   const sortedCustomColorStops = useMemo(
     () => sortEditableColorStops(customColorStops),
     [customColorStops],
@@ -2209,11 +2335,11 @@ export function VtkResultViewer({
         : activeColorMap.stops.map(stop => ({
             position: stop.position,
             color: stop.color,
-            valueLabel: getColorStopScalarLabel(stop.position, appliedScalarRange),
-            meaning: stop.label ?? getColorStopRangeMeaning(stop.position),
+            valueLabel: getColorStopScalarLabel(stop.position, appliedScalarRange, t),
+            meaning: stop.label ?? getColorStopRangeMeaning(stop.position, t),
           }))
     ),
-    [activeColorMap.stops, appliedScalarRange, colorLegendRows],
+    [activeColorMap.stops, appliedScalarRange, colorLegendRows, t],
   );
   const histogramBinCount = parsePositiveInteger(histogramBinCountDraft, 32, 1, 128);
   const histogram = useMemo(
@@ -2369,8 +2495,8 @@ export function VtkResultViewer({
     `pfm_${safeFilenameSegment(customFieldSpec?.scalarName ?? fieldName)}_timestep_${safeFilenameSegment(cache.currentTimestep)}`
   ), [cache.currentTimestep, customFieldSpec?.scalarName, fieldName]);
   const analysisScopeLabel = renderedModel?.sampled
-    ? `분석은 렌더링 샘플 ${renderedModel.pointCount.toLocaleString()}개 기준입니다.`
-    : '분석은 현재 로드된 point data 기준입니다.';
+    ? `${t('simulation2.vtk.analysisScopeSamplePrefix')} ${renderedModel.pointCount.toLocaleString()} ${t('simulation2.vtk.analysisScopeSampleSuffix')}`
+    : t('simulation2.vtk.analysisScopeLoaded');
   const shouldUseExternalToolLayout = preferExternalTools || !!toolsPortalElement;
   const toolSectionClass = shouldUseExternalToolLayout
     ? 'space-y-3 text-xs'
@@ -2467,18 +2593,21 @@ export function VtkResultViewer({
       setDraftTimestep(fallbackTimestep);
       toast({
         variant: 'destructive',
-        title: '타임스텝 로드 실패',
-        description: `${failedTimestep} 타임스텝을 불러오지 못해 ${fallbackTimestep} 타임스텝으로 돌아갔습니다.`,
+        title: t('simulation2.vtk.timestepLoadFailedTitle'),
+        description: t('simulation2.vtk.timestepLoadFailedRestored')
+          .replace('{failed}', String(failedTimestep))
+          .replace('{fallback}', String(fallbackTimestep)),
       });
       return;
     }
 
     toast({
       variant: 'destructive',
-      title: '타임스텝 로드 실패',
-      description: `${failedTimestep} 타임스텝을 불러오지 못했습니다.`,
+      title: t('simulation2.vtk.timestepLoadFailedTitle'),
+      description: t('simulation2.vtk.timestepLoadFailed')
+        .replace('{failed}', String(failedTimestep)),
     });
-  }, [cache.currentEntry?.status, cache.currentTimestep, setCurrentTimestep, toast]);
+  }, [cache.currentEntry?.status, cache.currentTimestep, setCurrentTimestep, t, toast]);
 
   useEffect(() => {
     setSelectedPointId(null);
@@ -2779,7 +2908,11 @@ export function VtkResultViewer({
   }, [cache.currentTimestep, cache.timesteps, commitTimestep]);
 
   const handleDirectTimestepCommit = useCallback(() => {
-    const result = parseDirectTimestepInput(timestepInputDraft, directTimestepMax);
+    const result = parseDirectTimestepInput(
+      timestepInputDraft,
+      directTimestepMax,
+      directTimestepInputMessages,
+    );
     if (result.error || result.timestep === null) {
       setTimestepInputError(result.error ?? directTimestepInputHint);
       return;
@@ -2788,7 +2921,13 @@ export function VtkResultViewer({
     setTimestepInputError(null);
     setTimestepInputDraft(String(result.timestep));
     commitTimestep(result.timestep);
-  }, [commitTimestep, directTimestepInputHint, directTimestepMax, timestepInputDraft]);
+  }, [
+    commitTimestep,
+    directTimestepInputHint,
+    directTimestepInputMessages,
+    directTimestepMax,
+    timestepInputDraft,
+  ]);
 
   const handleResetCamera = useCallback(() => {
     applyCurrentXzView();
@@ -2810,17 +2949,17 @@ export function VtkResultViewer({
     const min = parseFiniteNumber(manualRangeDraft.min);
     const max = parseFiniteNumber(manualRangeDraft.max);
     if (min === null || max === null) {
-      setRangeValidationError('min/max는 숫자로 입력해야 합니다.');
+      setRangeValidationError(t('simulation2.vtk.rangeNumbersRequired'));
       return;
     }
     if (min >= max) {
-      setRangeValidationError('min은 max보다 작아야 합니다.');
+      setRangeValidationError(t('simulation2.vtk.rangeMinLessThanMax'));
       return;
     }
     setManualScalarRange([min, max]);
     setScalarRangeMode('manual');
     setRangeValidationError(null);
-  }, [manualRangeDraft.max, manualRangeDraft.min]);
+  }, [manualRangeDraft.max, manualRangeDraft.min, t]);
 
   const handleViewerClick = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
     const container = containerRef.current;
@@ -2973,8 +3112,8 @@ export function VtkResultViewer({
           value={selectedRenderMode}
           onValueChange={value => setSelectedRenderMode(value as VtkRenderMode)}
         >
-          <SelectTrigger className="h-8 w-[132px] text-xs max-sm:w-full" title="렌더 방식">
-            <SelectValue placeholder="렌더 방식" />
+          <SelectTrigger className="h-8 w-[132px] text-xs max-sm:w-full" title={t('simulation2.vtk.renderMode')}>
+            <SelectValue placeholder={t('simulation2.vtk.renderMode')} />
           </SelectTrigger>
           <SelectContent>
             {VTK_RENDER_MODE_OPTIONS.map(option => (
@@ -2982,7 +3121,7 @@ export function VtkResultViewer({
                 key={option.value}
                 value={option.value}
               >
-                {option.label}
+                {t(option.labelKey)}
               </SelectItem>
             ))}
           </SelectContent>
@@ -2990,9 +3129,9 @@ export function VtkResultViewer({
 
         <label
           className="flex h-8 items-center gap-2 rounded-md border border-input bg-background px-2 text-xs max-sm:w-full"
-          title="배경색"
+          title={t('simulation2.vtk.background')}
         >
-          <span className="text-muted-foreground">배경</span>
+          <span className="text-muted-foreground">{t('simulation2.vtk.background')}</span>
           <input
             type="color"
             value={viewerBackgroundColor}
@@ -3006,14 +3145,14 @@ export function VtkResultViewer({
           <LabeledToolbarButton
             icon={<ChevronFirst className="h-4 w-4" />}
             label="-5"
-            title="-5 타임스텝"
+            title={`-5 ${t('simulation2.viewerControl.timestep')}`}
             disabled={!canUseTimeline}
             onClick={() => handleTimelineMove(-VTK_TIMESTEP_CACHE_RADIUS)}
           />
           <LabeledToolbarButton
             icon={<SkipBack className="h-4 w-4" />}
-            label="이전"
-            title="-1 타임스텝"
+            label={t('simulation2.vtk.previous')}
+            title={`-1 ${t('simulation2.viewerControl.timestep')}`}
             disabled={!canUseTimeline}
             onClick={() => handleTimelineMove(-1)}
           />
@@ -3030,7 +3169,7 @@ export function VtkResultViewer({
           <div className="flex items-center gap-1">
             <Input
               value={timestepInputDraft}
-              aria-label="Timestep 직접 입력"
+              aria-label={t('simulation2.vtk.directTimestepInput')}
               aria-invalid={timestepInputError ? true : undefined}
               title={directTimestepInputHint}
               inputMode="numeric"
@@ -3052,25 +3191,25 @@ export function VtkResultViewer({
             />
             <LabeledToolbarButton
               icon={<Check className="h-4 w-4" />}
-              label="이동"
+              label={t('simulation2.vtk.move')}
               variant="outline"
               className="w-12"
-              title="입력한 timestep으로 이동"
+              title={t('simulation2.vtk.moveToInputTimestep')}
               disabled={!canUseTimeline}
               onClick={handleDirectTimestepCommit}
             />
           </div>
           <LabeledToolbarButton
             icon={<SkipForward className="h-4 w-4" />}
-            label="다음"
-            title="+1 타임스텝"
+            label={t('simulation2.vtk.next')}
+            title={`+1 ${t('simulation2.viewerControl.timestep')}`}
             disabled={!canUseTimeline}
             onClick={() => handleTimelineMove(1)}
           />
           <LabeledToolbarButton
             icon={<ChevronLast className="h-4 w-4" />}
             label="+5"
-            title="+5 타임스텝"
+            title={`+5 ${t('simulation2.viewerControl.timestep')}`}
             disabled={!canUseTimeline}
             onClick={() => handleTimelineMove(VTK_TIMESTEP_CACHE_RADIUS)}
           />
@@ -3083,71 +3222,71 @@ export function VtkResultViewer({
             ) : (
               <RefreshCcw className="h-4 w-4" />
             )}
-            label="새로고침"
-            title="메타데이터 새로고침"
+            label={t('simulation2.vtk.refresh')}
+            title={t('simulation2.vtk.refreshMetadata')}
             onClick={() => void cache.refreshMetadata()}
             disabled={cache.metadataPending}
           />
           <LabeledToolbarButton
             icon={<Camera className="h-4 w-4" />}
             label="Top"
-            title="Top View (x-z 평면)"
+            title={t('simulation2.vtk.topView')}
             onClick={handleResetCamera}
           />
           <LabeledToolbarButton
             icon={<Maximize className="h-4 w-4" />}
-            label="맞춤"
-            title="화면에 맞춤"
+            label={t('simulation2.vtk.fit')}
+            title={t('simulation2.vtk.fitToScreen')}
             onClick={handleFitCamera}
           />
           <LabeledToolbarButton
             icon={<RotateCcw className="h-4 w-4" />}
-            label="초기화"
-            title="카메라 초기화"
+            label={t('simulation2.vtk.reset')}
+            title={t('simulation2.vtk.resetCamera')}
             onClick={handleResetCamera}
           />
           <LabeledToolbarButton
             icon={lock2dView ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
-            label="2D 고정"
+            label={t('simulation2.vtk.lock2d')}
             variant={lock2dView ? 'default' : 'ghost'}
             className={cn(
               'w-16',
               lock2dView && 'bg-slate-800 text-white hover:bg-slate-900',
             )}
-            title={lock2dView ? '2D 고정 켜짐: 확대/이동 유지, Y축 회전 제한' : '2D 고정 꺼짐'}
+            title={lock2dView ? t('simulation2.vtk.lock2dOnTitle') : t('simulation2.vtk.lock2dOffTitle')}
             ariaPressed={lock2dView}
             onClick={() => handleLock2dViewChange(!lock2dView)}
           />
           <LabeledToolbarButton
             icon={<Download className="h-4 w-4" />}
             label="PNG"
-            title="PNG 저장"
+            title={t('simulation2.vtk.savePng')}
             onClick={handleDownloadPng}
           />
         </div>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2 text-xs text-muted-foreground max-md:px-3">
-        <span>타임스텝 {cache.currentTimestep ?? '-'} / {cache.totalTimesteps || '-'}</span>
+        <span>{t('simulation2.vtk.statusTimestep')} {cache.currentTimestep ?? '-'} / {cache.totalTimesteps || '-'}</span>
         {timestepInputError && (
           <span className="font-medium text-destructive">{timestepInputError}</span>
         )}
         {renderedModel && (
           <span title={formatPhysicalTimeTitle(renderedModel.physicalTime)}>
-            물리 시간 {formatPhysicalTimeLabel(renderedModel.physicalTime)}
+            {t('simulation2.vtk.statusPhysicalTime')} {formatPhysicalTimeLabel(renderedModel.physicalTime)}
           </span>
         )}
-        <span>캐시 {formatTimestepWindow(cache.cacheWindow)} · 로드 {cache.cachedTimesteps.length}/{cache.cacheWindow.length}</span>
+        <span>{t('simulation2.vtk.statusCache')} {formatTimestepWindow(cache.cacheWindow)} · {t('simulation2.vtk.statusLoaded')} {cache.cachedTimesteps.length}/{cache.cacheWindow.length}</span>
         {renderedModel && (
           <span>
-            포인트 {renderedModel.pointCount.toLocaleString()}
-            {renderedModel.sampled ? ` / 원본 ${renderedModel.sourcePointCount.toLocaleString()}` : ''}
+            {t('simulation2.vtk.statusPoints')} {renderedModel.pointCount.toLocaleString()}
+            {renderedModel.sampled ? ` / ${t('simulation2.vtk.statusSource')} ${renderedModel.sourcePointCount.toLocaleString()}` : ''}
           </span>
         )}
         {renderedModel && (
           <span>
-            렌더 {effectiveRenderModeLabel}
-            {selectedRenderMode !== effectiveRenderMode ? ` (${selectedRenderModeLabel} 요청)` : ''}
+            {t('simulation2.vtk.statusRender')} {effectiveRenderModeLabel}
+            {selectedRenderMode !== effectiveRenderMode ? ` (${selectedRenderModeLabel} ${t('simulation2.vtk.statusRequested')})` : ''}
             {renderedModel.surfaceCellCount > 0 ? ` · surface ${renderedModel.surfaceCellCount.toLocaleString()}` : ''}
           </span>
         )}
@@ -3172,13 +3311,13 @@ export function VtkResultViewer({
           <div className="flex items-center justify-between gap-2">
             <Label className="flex items-center gap-1.5 text-xs">
               <Palette className="h-3.5 w-3.5" />
-              컬러맵
+              {t('simulation2.vtk.colorMap')}
             </Label>
-            <ToolHelpButton helpId="colorMap" label="컬러맵" onOpen={setActiveToolHelp} />
+            <ToolHelpButton helpId="colorMap" label={t('simulation2.vtk.colorMap')} onOpen={setActiveToolHelp} />
           </div>
           <Select value={selectedColorMapId} onValueChange={setSelectedColorMapId}>
             <SelectTrigger className="h-8 text-xs">
-              <SelectValue placeholder="컬러맵" />
+              <SelectValue placeholder={t('simulation2.vtk.colorMap')} />
             </SelectTrigger>
             <SelectContent>
               {VTK_COLOR_MAP_TEMPLATES.map(colorMap => (
@@ -3186,7 +3325,7 @@ export function VtkResultViewer({
                   {colorMap.name}
                 </SelectItem>
               ))}
-              <SelectItem value={CUSTOM_VTK_COLOR_MAP_ID}>사용자 지정</SelectItem>
+              <SelectItem value={CUSTOM_VTK_COLOR_MAP_ID}>{t('simulation2.vtk.custom')}</SelectItem>
             </SelectContent>
           </Select>
           <p className="text-[11px] leading-4 text-muted-foreground">{activeColorMap.description}</p>
@@ -3196,14 +3335,14 @@ export function VtkResultViewer({
           {selectedColorMapId === CUSTOM_VTK_COLOR_MAP_ID ? (
             <>
               <div className="flex items-center justify-between gap-2">
-                <Label className="text-xs">사용자 팔레트</Label>
+                <Label className="text-xs">{t('simulation2.vtk.customPalette')}</Label>
                 <div className="flex items-center gap-1">
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon"
                     className="h-7 w-7"
-                    title="색상 스톱 추가"
+                    title={t('simulation2.vtk.addColorStop')}
                     onClick={addCustomColorStop}
                   >
                     <Plus className="h-3.5 w-3.5" />
@@ -3213,7 +3352,7 @@ export function VtkResultViewer({
                     variant="ghost"
                     size="icon"
                     className="h-7 w-7"
-                    title="팔레트 초기화"
+                    title={t('simulation2.vtk.resetPalette')}
                     onClick={resetCustomColorStops}
                   >
                     <RotateCcw className="h-3.5 w-3.5" />
@@ -3223,9 +3362,9 @@ export function VtkResultViewer({
               <div className="max-h-64 space-y-2 overflow-auto pr-1">
                 {sortedCustomColorStops.map((stop, index) => {
                   const percent = Math.round(stop.position * 100);
-                  const rangeMeaning = getColorStopRangeMeaning(stop.position);
-                  const displayMeaning = getColorStopDisplayMeaning(stop);
-                  const scalarLabel = getColorStopScalarLabel(stop.position, appliedScalarRange);
+                  const rangeMeaning = getColorStopRangeMeaning(stop.position, t);
+                  const displayMeaning = getColorStopDisplayMeaning(stop, t);
+                  const scalarLabel = getColorStopScalarLabel(stop.position, appliedScalarRange, t);
 
                   return (
                     <div
@@ -3236,7 +3375,7 @@ export function VtkResultViewer({
                         <input
                           type="color"
                           value={stop.color}
-                          aria-label={`색상 스톱 ${index + 1} 색상`}
+                          aria-label={`${t('simulation2.vtk.colorStopColor')} ${index + 1}`}
                           className="h-8 w-10 shrink-0 cursor-pointer rounded-md border border-input bg-background p-1"
                           onChange={event => updateCustomColorStop(stop.id, { color: event.target.value })}
                         />
@@ -3255,8 +3394,8 @@ export function VtkResultViewer({
                           <Input
                             className="h-7 text-xs"
                             value={stop.label ?? ''}
-                            placeholder={`${displayMeaning} 이름`}
-                            aria-label={`색상 스톱 ${index + 1} 의미`}
+                            placeholder={`${displayMeaning} ${t('simulation2.vtk.colorStopNameSuffix')}`}
+                            aria-label={`${t('simulation2.vtk.colorStopMeaning')} ${index + 1}`}
                             onChange={event => {
                               const label = event.target.value;
                               updateCustomColorStop(stop.id, {
@@ -3270,7 +3409,7 @@ export function VtkResultViewer({
                           variant="ghost"
                           size="icon"
                           className="h-7 w-7 shrink-0"
-                          title="색상 스톱 삭제"
+                          title={t('simulation2.vtk.deleteColorStop')}
                           disabled={customColorStops.length <= 2}
                           onClick={() => removeCustomColorStop(stop.id)}
                         >
@@ -3283,7 +3422,7 @@ export function VtkResultViewer({
                           max={100}
                           step={1}
                           value={[percent]}
-                          aria-label={`색상 스톱 ${index + 1} 위치`}
+                          aria-label={`${t('simulation2.vtk.colorStopPosition')} ${index + 1}`}
                           onValueChange={value => {
                             const nextPercent = value[0] ?? 0;
                             updateCustomColorStop(stop.id, { position: nextPercent / 100 });
@@ -3303,7 +3442,7 @@ export function VtkResultViewer({
             </>
           ) : (
             <div className="flex h-full min-h-[76px] items-center text-[11px] leading-4 text-muted-foreground">
-              템플릿 색상은 현재 scalar 최솟값과 최댓값 사이에 선형으로 매핑됩니다.
+              {t('simulation2.vtk.templateMapping')}
             </div>
           )}
         </div>
@@ -3313,7 +3452,7 @@ export function VtkResultViewer({
             <div
               className="absolute inset-x-0 top-1 h-3 rounded-sm border border-border"
               style={{ background: colorMapGradient }}
-              aria-label="컬러맵 그라데이션"
+              aria-label={t('simulation2.vtk.colorMapGradient')}
             />
             {colorGradientMarkers.map((row, index) => (
               <span
@@ -3332,9 +3471,9 @@ export function VtkResultViewer({
               <table className="w-full border-collapse text-[11px]">
                 <thead className="sticky top-0 bg-background">
                   <tr className="border-b text-muted-foreground">
-                    <th className="w-12 px-2 py-1 text-left font-medium">색상</th>
-                    <th className="px-2 py-1 text-left font-medium">의미</th>
-                    <th className="px-2 py-1 text-left font-medium">수치</th>
+                    <th className="w-12 px-2 py-1 text-left font-medium">{t('simulation2.vtk.color')}</th>
+                    <th className="px-2 py-1 text-left font-medium">{t('simulation2.vtk.meaning')}</th>
+                    <th className="px-2 py-1 text-left font-medium">{t('simulation2.vtk.value')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -3355,7 +3494,7 @@ export function VtkResultViewer({
             </div>
           ) : (
             <p className="rounded-md border px-2 py-2 text-[11px] leading-4 text-muted-foreground">
-              scalar 범위가 로드되면 색상별 수치가 표시됩니다.
+              {t('simulation2.vtk.scalarRangePending')}
             </p>
           )}
         </div>
@@ -3368,14 +3507,14 @@ export function VtkResultViewer({
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 font-medium">
             <Sigma className="h-3.5 w-3.5" />
-            Analysis / Tools
+            {t('simulation2.vtk.analysisTools')}
           </div>
           <span className="text-[11px] text-muted-foreground">{analysisScopeLabel}</span>
         </div>
 
         {hasCustomMultiSeriesAnalysis ? (
           <div className="mb-3 rounded-md border bg-background/70 p-2">
-            <div className="mb-2 text-[11px] font-medium text-muted-foreground">Graph series colors</div>
+            <div className="mb-2 text-[11px] font-medium text-muted-foreground">{t('simulation2.vtk.graphSeriesColors')}</div>
             <div className="grid gap-2">
               {customAnalysisSeries.map(series => (
                 <label key={series.id} className="grid grid-cols-[32px_minmax(0,1fr)] items-center gap-2 text-[11px]">
@@ -3401,13 +3540,13 @@ export function VtkResultViewer({
 
         <Tabs defaultValue="colorMap" className="w-full">
           <TabsList className={analysisTabsListClass}>
-            <TabsTrigger value="colorMap" className="px-2 py-1.5 text-[11px]">Color Map</TabsTrigger>
-            <TabsTrigger value="range" className="px-2 py-1.5 text-[11px]">Range</TabsTrigger>
-            <TabsTrigger value="probe" className="px-2 py-1.5 text-[11px]">Probe</TabsTrigger>
-            <TabsTrigger value="profile" className="px-2 py-1.5 text-[11px]">Profile</TabsTrigger>
-            <TabsTrigger value="stats" className="px-2 py-1.5 text-[11px]">Stats</TabsTrigger>
-            <TabsTrigger value="time" className="px-2 py-1.5 text-[11px]">Time</TabsTrigger>
-            <TabsTrigger value="export" className="px-2 py-1.5 text-[11px]">Export</TabsTrigger>
+            <TabsTrigger value="colorMap" className="px-2 py-1.5 text-[11px]">{t('simulation2.vtk.tabColorMap')}</TabsTrigger>
+            <TabsTrigger value="range" className="px-2 py-1.5 text-[11px]">{t('simulation2.vtk.tabRange')}</TabsTrigger>
+            <TabsTrigger value="probe" className="px-2 py-1.5 text-[11px]">{t('simulation2.vtk.tabProbe')}</TabsTrigger>
+            <TabsTrigger value="profile" className="px-2 py-1.5 text-[11px]">{t('simulation2.vtk.tabProfile')}</TabsTrigger>
+            <TabsTrigger value="stats" className="px-2 py-1.5 text-[11px]">{t('simulation2.vtk.tabStats')}</TabsTrigger>
+            <TabsTrigger value="time" className="px-2 py-1.5 text-[11px]">{t('simulation2.vtk.tabTime')}</TabsTrigger>
+            <TabsTrigger value="export" className="px-2 py-1.5 text-[11px]">{t('simulation2.vtk.tabExport')}</TabsTrigger>
           </TabsList>
 
           <TabsContent value="colorMap" className="mt-3">
@@ -3415,11 +3554,11 @@ export function VtkResultViewer({
           </TabsContent>
 
           <TabsContent value="range" className="mt-3">
-            <AnalysisToolHeader helpId="range" label="Range" onOpen={setActiveToolHelp} />
+            <AnalysisToolHeader helpId="range" label={t('simulation2.vtk.tabRange')} onOpen={setActiveToolHelp} />
             <div className={rangeTabLayoutClass}>
               <div className={rangeInputLayoutClass}>
                 <div className="space-y-1">
-                  <Label className="text-[11px]">Range mode</Label>
+                  <Label className="text-[11px]">{t('simulation2.vtk.rangeMode')}</Label>
                   <Select
                     value={scalarRangeMode}
                     onValueChange={value => {
@@ -3428,12 +3567,12 @@ export function VtkResultViewer({
                     }}
                   >
                     <SelectTrigger className="h-8 text-xs">
-                      <SelectValue placeholder="Range mode" />
+                      <SelectValue placeholder={t('simulation2.vtk.rangeMode')} />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="auto-current">Auto Current</SelectItem>
-                      <SelectItem value="cached-global">Cached Global</SelectItem>
-                      <SelectItem value="manual">Manual</SelectItem>
+                      <SelectItem value="auto-current">{t('simulation2.vtk.rangeAutoCurrent')}</SelectItem>
+                      <SelectItem value="cached-global">{t('simulation2.vtk.rangeCachedGlobal')}</SelectItem>
+                      <SelectItem value="manual">{t('simulation2.vtk.rangeManual')}</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -3459,7 +3598,7 @@ export function VtkResultViewer({
                 </div>
                 <div className="flex items-end">
                   <Button type="button" size="sm" className="h-8 text-xs" onClick={handleApplyManualRange}>
-                    Apply
+                    {t('simulation2.viewerControl.apply')}
                   </Button>
                 </div>
                 {rangeValidationError ? (
@@ -3469,7 +3608,7 @@ export function VtkResultViewer({
 
               <div className="grid gap-1 text-[11px]">
                 <div className="flex items-center justify-between gap-2 rounded border px-2 py-1">
-                  <span className="text-muted-foreground">current</span>
+                  <span className="text-muted-foreground">{t('simulation2.vtk.rangeCurrent')}</span>
                   <span className="font-mono">
                     {formatAnalysisNumber(activeScalarArray?.range?.[0])}
                     {' - '}
@@ -3477,7 +3616,7 @@ export function VtkResultViewer({
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2 rounded border px-2 py-1">
-                  <span className="text-muted-foreground">cached global</span>
+                  <span className="text-muted-foreground">{t('simulation2.vtk.rangeCachedGlobal')}</span>
                   <span className="font-mono">
                     {formatAnalysisNumber(cachedGlobalScalarRange?.[0])}
                     {' - '}
@@ -3485,7 +3624,7 @@ export function VtkResultViewer({
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2 rounded border px-2 py-1">
-                  <span className="text-muted-foreground">applied</span>
+                  <span className="text-muted-foreground">{t('simulation2.vtk.rangeApplied')}</span>
                   <span className="font-mono">
                     {formatAnalysisNumber(appliedScalarRange?.[0])}
                     {' - '}
@@ -3497,12 +3636,12 @@ export function VtkResultViewer({
                   lock2dView ? 'border-slate-700 bg-slate-900 text-white' : 'text-muted-foreground',
                 )}>
                   <span className="flex min-w-0 flex-col">
-                    <span className="text-xs font-medium">2D View 고정</span>
+                    <span className="text-xs font-medium">{t('simulation2.vtk.lock2d')}</span>
                     <span className={cn(
                       'text-[10px]',
                       lock2dView ? 'text-slate-200' : 'text-muted-foreground',
                     )}>
-                      {lock2dView ? '켜짐 · 확대/이동 유지 · Y축 회전' : '꺼짐 · 자유 카메라'}
+                      {lock2dView ? t('simulation2.vtk.lock2dStatusOn') : t('simulation2.vtk.lock2dStatusOff')}
                     </span>
                   </span>
                   <Switch checked={lock2dView} onCheckedChange={handleLock2dViewChange} />
@@ -3512,12 +3651,12 @@ export function VtkResultViewer({
           </TabsContent>
 
           <TabsContent value="probe" className="mt-3">
-            <AnalysisToolHeader helpId="probe" label="Probe" onOpen={setActiveToolHelp} />
+            <AnalysisToolHeader helpId="probe" label={t('simulation2.vtk.tabProbe')} onOpen={setActiveToolHelp} />
             <div className={shouldUseExternalToolLayout ? 'space-y-3' : 'grid gap-3 lg:grid-cols-[minmax(0,1fr)_220px]'}>
               <div className="space-y-2">
                 <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                   <Crosshair className="h-3.5 w-3.5" />
-                  뷰어를 클릭하면 x-z 평면 기준 가장 가까운 좌표의 값을 표시합니다.
+                  {t('simulation2.vtk.probeInstruction')}
                 </div>
                 {pointProbe ? (
                   <div className="grid gap-2 sm:grid-cols-2">
@@ -3550,7 +3689,7 @@ export function VtkResultViewer({
                   </div>
                 ) : (
                   <div className="rounded border px-3 py-6 text-center text-[11px] text-muted-foreground">
-                    뷰어를 클릭하여 값을 확인하세요.
+                    {t('simulation2.vtk.probeEmpty')}
                   </div>
                 )}
               </div>
@@ -3571,7 +3710,7 @@ export function VtkResultViewer({
           </TabsContent>
 
           <TabsContent value="profile" className="mt-3">
-            <AnalysisToolHeader helpId="profile" label="Profile" onOpen={setActiveToolHelp} />
+            <AnalysisToolHeader helpId="profile" label={t('simulation2.vtk.tabProfile')} onOpen={setActiveToolHelp} />
             <div className={shouldUseExternalToolLayout ? 'space-y-3' : 'grid gap-3 lg:grid-cols-[minmax(0,1fr)_260px]'}>
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center gap-3">
@@ -3641,14 +3780,19 @@ export function VtkResultViewer({
                 {hasCustomMultiSeriesAnalysis ? (
                   <AnalysisMultiSeriesValueTable
                     series={lineProfileSeries}
-                    emptyLabel="두 점을 선택하면 line profile 값 표가 표시됩니다."
-                    xAxisLabel="시작점부터의 거리"
-                    yAxisLabel="scalar 값"
+                    emptyLabel={t('simulation2.vtk.profileEmpty')}
+                    xAxisLabel={t('simulation2.vtk.profileXAxis')}
+                    yAxisLabel={t('simulation2.vtk.profileYAxis')}
                     detailHeader="sample"
                     chartKind="line"
                   />
                 ) : (
-                  <LineProfileValueTable samples={lineProfileSamples} />
+                  <LineProfileValueTable
+                    samples={lineProfileSamples}
+                    emptyLabel={t('simulation2.vtk.profileEmpty')}
+                    xAxisLabel={t('simulation2.vtk.profileXAxis')}
+                    yAxisLabel={t('simulation2.vtk.profileYAxis')}
+                  />
                 )}
                 <Button
                   type="button"
@@ -3666,7 +3810,7 @@ export function VtkResultViewer({
           </TabsContent>
 
           <TabsContent value="stats" className="mt-3">
-            <AnalysisToolHeader helpId="stats" label="Stats" onOpen={setActiveToolHelp} />
+            <AnalysisToolHeader helpId="stats" label={t('simulation2.vtk.tabStats')} onOpen={setActiveToolHelp} />
             <div className={twoColumnAnalysisClass}>
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
@@ -3681,13 +3825,18 @@ export function VtkResultViewer({
                 {hasCustomMultiSeriesAnalysis ? (
                   <AnalysisMultiSeriesValueTable
                     series={histogramSeries}
-                    emptyLabel="scalar 데이터가 로드되면 히스토그램 값 표가 표시됩니다."
-                    xAxisLabel="scalar 값 구간"
-                    yAxisLabel="point 개수"
+                    emptyLabel={t('simulation2.vtk.histogramEmpty')}
+                    xAxisLabel={t('simulation2.vtk.histogramXAxis')}
+                    yAxisLabel={t('simulation2.vtk.histogramYAxis')}
                     chartKind="bar"
                   />
                 ) : (
-                  <HistogramValueTable histogram={histogram} />
+                  <HistogramValueTable
+                    histogram={histogram}
+                    emptyLabel={t('simulation2.vtk.histogramEmpty')}
+                    xAxisLabel={t('simulation2.vtk.histogramXAxis')}
+                    yAxisLabel={t('simulation2.vtk.histogramYAxis')}
+                  />
                 )}
                 <StatisticsGrid stats={histogram?.statistics ?? null} />
                 <Button
@@ -3759,7 +3908,7 @@ export function VtkResultViewer({
           </TabsContent>
 
           <TabsContent value="time" className="mt-3">
-            <AnalysisToolHeader helpId="time" label="Time" onOpen={setActiveToolHelp} />
+            <AnalysisToolHeader helpId="time" label={t('simulation2.vtk.tabTime')} onOpen={setActiveToolHelp} />
             <div className={twoColumnAnalysisClass}>
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
@@ -3769,9 +3918,9 @@ export function VtkResultViewer({
                 {hasCustomMultiSeriesAnalysis ? (
                   <AnalysisMultiSeriesValueTable
                     series={phaseFractionSeries}
-                    emptyLabel="캐시된 phase fraction이 부족합니다."
+                    emptyLabel={t('simulation2.vtk.phaseFractionEmpty')}
                     xAxisLabel="cached timestep"
-                    yAxisLabel="phase fraction 평균값"
+                    yAxisLabel={t('simulation2.vtk.phaseFractionYAxis')}
                     chartKind="line"
                     maxHeightClassName="max-h-32"
                   />
@@ -3779,16 +3928,16 @@ export function VtkResultViewer({
                   <TimeSeriesValueTable
                     rows={phaseFraction.rows}
                     getValue={row => row.fraction}
-                    emptyLabel={phaseFraction.reason ?? '캐시된 phase fraction이 부족합니다.'}
+                    emptyLabel={phaseFraction.reason ?? t('simulation2.vtk.phaseFractionEmpty')}
                     xAxisLabel="cached timestep"
-                    yAxisLabel="phase fraction 평균값"
+                    yAxisLabel={t('simulation2.vtk.phaseFractionYAxis')}
                   />
                 )}
                 {phaseFraction.reason ? (
                   <p className="text-[11px] text-muted-foreground">{phaseFraction.reason}</p>
                 ) : (
                   <p className="text-[11px] text-muted-foreground">
-                    {phaseFraction.rows.length}개 cached timestep 평균 fraction
+                    {t('simulation2.vtk.phaseFractionRowsPrefix')}{phaseFraction.rows.length}{t('simulation2.vtk.phaseFractionRowsSuffix')}
                   </p>
                 )}
                 <Button
@@ -3820,9 +3969,9 @@ export function VtkResultViewer({
                 {hasCustomMultiSeriesAnalysis ? (
                   <AnalysisMultiSeriesValueTable
                     series={massCheckSeries}
-                    emptyLabel="캐시된 timestep 평균값이 부족합니다."
+                    emptyLabel={t('simulation2.vtk.massCheckEmpty')}
                     xAxisLabel="cached timestep"
-                    yAxisLabel="point-average scalar 평균값"
+                    yAxisLabel={t('simulation2.vtk.massCheckYAxis')}
                     chartKind="line"
                     maxHeightClassName="max-h-32"
                   />
@@ -3830,9 +3979,9 @@ export function VtkResultViewer({
                   <TimeSeriesValueTable
                     rows={massCheck?.rows ?? []}
                     getValue={row => row.mean}
-                    emptyLabel="캐시된 timestep 평균값이 부족합니다."
+                    emptyLabel={t('simulation2.vtk.massCheckEmpty')}
                     xAxisLabel="cached timestep"
-                    yAxisLabel="point-average scalar 평균값"
+                    yAxisLabel={t('simulation2.vtk.massCheckYAxis')}
                   />
                 )}
                 <div className="grid grid-cols-2 gap-1 text-[11px]">
@@ -3847,7 +3996,7 @@ export function VtkResultViewer({
                     </span>
                   </div>
                 </div>
-                <p className="text-[11px] text-muted-foreground">point-average 기준 cached timestep 비교입니다.</p>
+                <p className="text-[11px] text-muted-foreground">{t('simulation2.vtk.massCheckDescription')}</p>
                 <Button
                   type="button"
                   variant="outline"
@@ -3864,7 +4013,7 @@ export function VtkResultViewer({
           </TabsContent>
 
           <TabsContent value="export" className="mt-3">
-            <AnalysisToolHeader helpId="export" label="Export" onOpen={setActiveToolHelp} />
+            <AnalysisToolHeader helpId="export" label={t('simulation2.vtk.tabExport')} onOpen={setActiveToolHelp} />
             <div className={exportButtonGridClass}>
               <Button type="button" variant="outline" size="sm" className="h-8 text-xs" onClick={handleDownloadPng}>
                 <Download className="mr-1 h-3.5 w-3.5" />
@@ -3961,7 +4110,7 @@ export function VtkResultViewer({
             <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-background/50">
               <div className="flex items-center gap-2 rounded-md border bg-background/90 px-3 py-2 text-xs text-muted-foreground shadow-sm">
                 <Loader2 className="h-4 w-4 animate-spin" />
-                VTK 데이터 로딩 중
+                {t('simulation2.vtk.loadingData')}
               </div>
             </div>
           )}
