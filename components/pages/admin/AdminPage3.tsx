@@ -78,6 +78,7 @@ import {
 import { AdminPage } from '@/components/pages/admin/AdminPage';
 import { AdminPage2 } from '@/components/pages/admin/AdminPage2';
 import { AdminCmsAssetsPanel } from '@/components/pages/admin/AdminCmsAssetsPanel';
+import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import {
   AdminAccountRequest,
   AdminUser,
@@ -195,6 +196,7 @@ export function AdminPage3() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const { t } = useOptionalLanguage();
 
   const {
     rawStatus,
@@ -864,8 +866,8 @@ export function AdminPage3() {
   if (meQuery.data?.status !== 'active') {
     return (
       <AdminGuardMessage
-        title="Inactive PFM account"
-        description="Your account is not active. Contact an administrator before using this console."
+        title={t('admin.guard.inactiveTitle')}
+        description={t('admin.guard.inactiveDescription')}
       />
     );
   }
@@ -873,8 +875,8 @@ export function AdminPage3() {
   if (meQuery.data?.role !== 'admin') {
     return (
       <AdminGuardMessage
-        title="Admin permission required"
-        description="This console requires a PFM account with admin role."
+        title={t('admin.guard.adminRequiredTitle')}
+        description={t('admin.guard.adminRequiredDescription')}
       />
     );
   }
@@ -885,10 +887,10 @@ export function AdminPage3() {
         <div>
           <div className="flex items-center gap-2">
             <Shield className="h-5 w-5 text-primary" />
-            <h1 className="text-2xl font-semibold tracking-tight">PFM Admin Console</h1>
+            <h1 className="text-2xl font-semibold tracking-tight">{t('admin.title')}</h1>
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
-            {meQuery.data.name} ({meQuery.data.loginId}) - {meQuery.data.organization || 'No organization'}
+            {meQuery.data.name} ({meQuery.data.loginId}) - {meQuery.data.organization || t('admin.noOrganization')}
           </p>
         </div>
         {!isCmsTab && (
@@ -919,7 +921,7 @@ export function AdminPage3() {
             }}
           >
             <RefreshCw className="mr-2 h-4 w-4" />
-            Refresh
+            {t('admin.refresh')}
           </Button>
         )}
       </div>
@@ -930,13 +932,13 @@ export function AdminPage3() {
         className="space-y-4"
       >
         <TabsList className="grid w-full grid-cols-2 sm:grid-cols-4 lg:max-w-5xl lg:grid-cols-7">
-          <TabsTrigger value="overview">System</TabsTrigger>
-          <TabsTrigger value="account-requests">Requests</TabsTrigger>
-          <TabsTrigger value="users">Users</TabsTrigger>
-          <TabsTrigger value="simulations">Simulations</TabsTrigger>
-          <TabsTrigger value="cms-posts">CMS Posts</TabsTrigger>
-          <TabsTrigger value="cms-content">CMS Content</TabsTrigger>
-          <TabsTrigger value="cms-assets">CMS Assets</TabsTrigger>
+          <TabsTrigger value="overview">{t('admin.tabs.system')}</TabsTrigger>
+          <TabsTrigger value="account-requests">{t('admin.tabs.requests')}</TabsTrigger>
+          <TabsTrigger value="users">{t('admin.tabs.users')}</TabsTrigger>
+          <TabsTrigger value="simulations">{t('admin.tabs.simulations')}</TabsTrigger>
+          <TabsTrigger value="cms-posts">{t('admin.tabs.cmsPosts')}</TabsTrigger>
+          <TabsTrigger value="cms-content">{t('admin.tabs.cmsContent')}</TabsTrigger>
+          <TabsTrigger value="cms-assets">{t('admin.tabs.cmsAssets')}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="overview" className="space-y-4">
@@ -1200,7 +1202,7 @@ export function AdminPage3() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              {reviewDialog?.action === 'approve' ? 'Approve account request' : 'Reject account request'}
+              {reviewDialog?.action === 'approve' ? t('admin.review.approveTitle') : t('admin.review.rejectTitle')}
             </DialogTitle>
             <DialogDescription>
               {reviewDialog?.request.name} ({reviewDialog?.request.userId})
@@ -1208,7 +1210,7 @@ export function AdminPage3() {
           </DialogHeader>
           {reviewDialog?.action === 'approve' ? (
             <div className="space-y-2">
-              <Label>Role</Label>
+              <Label>{t('admin.review.role')}</Label>
               <Select value={reviewRole} onValueChange={(value) => setReviewRole(value as UserRole)}>
                 <SelectTrigger>
                   <SelectValue />
@@ -1222,18 +1224,18 @@ export function AdminPage3() {
             </div>
           ) : (
             <div className="space-y-2">
-              <Label htmlFor="reject-reason">Reason</Label>
+              <Label htmlFor="reject-reason">{t('admin.review.reason')}</Label>
               <Textarea
                 id="reject-reason"
                 value={rejectReason}
                 onChange={(event) => setRejectReason(event.target.value)}
-                placeholder="Optional rejection reason"
+                placeholder={t('admin.review.optionalRejectReason')}
               />
             </div>
           )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setReviewDialog(null)}>
-              Cancel
+              {t('admin.action.cancel')}
             </Button>
             <Button
               variant={reviewDialog?.action === 'reject' ? 'destructive' : 'default'}
@@ -1241,7 +1243,7 @@ export function AdminPage3() {
               onClick={() => reviewDialog && reviewMutation.mutate(reviewDialog)}
             >
               {reviewMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Confirm
+              {t('admin.action.confirm')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1250,15 +1252,15 @@ export function AdminPage3() {
       <AlertDialog open={!!userDialog} onOpenChange={(open) => !open && setUserDialog(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Update user account</AlertDialogTitle>
+            <AlertDialogTitle>{t('admin.userUpdate.title')}</AlertDialogTitle>
             <AlertDialogDescription>
-              Change role or status for {userDialog?.user.name}. This takes effect for future protected API calls.
+              {t('admin.userUpdate.descriptionPrefix')} {userDialog?.user.name}. {t('admin.userUpdate.descriptionSuffix')}
             </AlertDialogDescription>
           </AlertDialogHeader>
           {userDialog && (
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
-                <Label>Role</Label>
+                <Label>{t('admin.review.role')}</Label>
                 <Select
                   value={userDialog.role}
                   onValueChange={(value) => setUserDialog({
@@ -1277,7 +1279,7 @@ export function AdminPage3() {
                 </Select>
               </div>
               <div className="space-y-2">
-                <Label>Status</Label>
+                <Label>{t('admin.userUpdate.status')}</Label>
                 <Select
                   value={userDialog.status}
                   onValueChange={(value) => setUserDialog({
@@ -1297,7 +1299,7 @@ export function AdminPage3() {
             </div>
           )}
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{t('admin.action.cancel')}</AlertDialogCancel>
             <AlertDialogAction
               disabled={!userDialog || userMutation.isPending}
               onClick={(event) => {
@@ -1306,7 +1308,7 @@ export function AdminPage3() {
               }}
             >
               {userMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Save changes
+              {t('admin.action.saveChanges')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -1315,14 +1317,13 @@ export function AdminPage3() {
       <AlertDialog open={!!cancelJobId} onOpenChange={(open) => !open && setCancelJobId(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Cancel job?</AlertDialogTitle>
+            <AlertDialogTitle>{t('admin.cancelJob.title')}</AlertDialogTitle>
             <AlertDialogDescription>
-              This will request cancellation for job {cancelJobId}. Partial results may still be
-              synchronized by the backend after cancellation.
+              {t('admin.cancelJob.descriptionPrefix')} {cancelJobId}. {t('admin.cancelJob.descriptionSuffix')}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={cancelJobMutation.isPending}>Keep running</AlertDialogCancel>
+            <AlertDialogCancel disabled={cancelJobMutation.isPending}>{t('admin.cancelJob.keepRunning')}</AlertDialogCancel>
             <AlertDialogAction
               disabled={!cancelJobId || cancelJobMutation.isPending}
               onClick={(event) => {
@@ -1331,7 +1332,7 @@ export function AdminPage3() {
               }}
             >
               {cancelJobMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Cancel job
+              {t('admin.cancelJob.confirm')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -1343,15 +1344,14 @@ export function AdminPage3() {
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Close visualization session?</AlertDialogTitle>
+            <AlertDialogTitle>{t('admin.closeVisualization.title')}</AlertDialogTitle>
             <AlertDialogDescription>
-              This will close visualization session {closeVisualizationId}. Use this after the
-              operational review is done so upstream resources are released.
+              {t('admin.closeVisualization.descriptionPrefix')} {closeVisualizationId}. {t('admin.closeVisualization.descriptionSuffix')}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={closeVisualizationMutation.isPending}>
-              Keep session
+              {t('admin.closeVisualization.keepSession')}
             </AlertDialogCancel>
             <AlertDialogAction
               disabled={!closeVisualizationId || closeVisualizationMutation.isPending}
@@ -1361,7 +1361,7 @@ export function AdminPage3() {
               }}
             >
               {closeVisualizationMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Close session
+              {t('admin.closeVisualization.confirm')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

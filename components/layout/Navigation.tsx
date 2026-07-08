@@ -13,47 +13,47 @@ interface NavigationProps {
 
 export function Navigation({ currentPage }: NavigationProps) {
   const router = useRouter();
-  const { language, toggleLanguage } = useLanguage();
+  const { language, toggleLanguage, t } = useLanguage();
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   const navItems = [
-    { key: 'home', path: '/', label: 'Home' },
-    { key: 'introduction', path: '/introduction', label: 'Introduction' },
+    { key: 'home', path: '/', label: t('nav.home') },
+    { key: 'introduction', path: '/introduction', label: t('nav.introduction') },
     {
       key: 'people',
-      label: 'People',
+      label: t('nav.people'),
       subItems: [
-        { key: 'professor', path: '/people/professor', label: 'Professor' },
-        { key: 'members', path: '/people/members', label: 'Members' },
-        { key: 'alumni', path: '/people/alumni', label: 'Alumni' }
+        { key: 'professor', path: '/people/professor', label: t('nav.professor') },
+        { key: 'members', path: '/people/members', label: t('nav.members') },
+        { key: 'alumni', path: '/people/alumni', label: t('nav.alumni') }
       ]
     },
     {
       key: 'research',
-      label: 'Research',
+      label: t('nav.research'),
       subItems: [
-        { key: 'pfm', path: '/research/pfm', label: 'Real Scale PFM' },
-        { key: 'films', path: '/research/films', label: 'Ferroelectric Films' },
-        { key: 'biodegradable', path: '/research/biodegradable', label: 'Biodegradable Alloys' }
+        { key: 'pfm', path: '/research/pfm', label: t('nav.research.pfm') },
+        { key: 'films', path: '/research/films', label: t('nav.research.films') },
+        { key: 'biodegradable', path: '/research/biodegradable', label: t('nav.research.biodegradable') }
       ]
     },
-    { key: 'publications', path: '/publications', label: 'Publications' },
+    { key: 'publications', path: '/publications', label: t('nav.publications') },
     {
       key: 'board',
-      label: 'Board',
+      label: t('nav.board'),
       subItems: [
-        { key: 'news', path: '/board/news', label: 'Notices & News' },
-        { key: 'gallery', path: '/board/gallery', label: 'Gallery' }
+        { key: 'news', path: '/board/news', label: t('nav.news') },
+        { key: 'gallery', path: '/board/gallery', label: t('nav.gallery') }
       ]
     },
-    { key: 'contact', path: '/contact', label: 'Contact' },
+    { key: 'contact', path: '/contact', label: t('nav.contact') },
     {
       key: 'simulation',
-      label: 'PFM Tools',
+      label: t('nav.simulation.tools'),
       subItems: [
-        { key: 'simulation2', path: '/simulation2', label: 'PFM AI Chat' },
-        { key: 'dev-login', path: '/pfm_chat/login', label: 'Login' },
+        { key: 'simulation2', path: '/simulation2', label: t('nav.simulation.chat') },
+        { key: 'dev-login', path: '/pfm_chat/login', label: t('nav.login') },
       ]
     },
   ];
@@ -137,7 +137,7 @@ export function Navigation({ currentPage }: NavigationProps) {
           className="font-semibold text-muted-foreground hover:text-primary gap-1 px-2"
         >
           <Globe className="w-4 h-4" />
-          {language === 'en' ? 'EN' : 'KO'}
+          {language === 'en' ? t('language.current.en') : t('language.current.ko')}
         </Button>
       </div>
     </nav>

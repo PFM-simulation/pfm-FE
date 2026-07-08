@@ -11,6 +11,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { cn } from '@/lib/utils';
 
 import {
@@ -48,6 +49,7 @@ export function CustomFieldSelector({
   inputClassName,
   compact = false,
 }: CustomFieldSelectorProps) {
+  const { t } = useOptionalLanguage();
   const fieldOptions = useMemo(
     () => getUniqueFields(fieldsAvailable, selectedField),
     [fieldsAvailable, selectedField],
@@ -109,7 +111,7 @@ export function CustomFieldSelector({
               {field}
             </SelectItem>
           ))}
-          <SelectItem value={CUSTOM_FIELD_OPTION_VALUE}>사용자 지정 field</SelectItem>
+          <SelectItem value={CUSTOM_FIELD_OPTION_VALUE}>{t('simulation2.customField.option')}</SelectItem>
         </SelectContent>
       </Select>
 
@@ -138,7 +140,7 @@ export function CustomFieldSelector({
               className={compact ? 'h-8 px-2 text-xs' : 'h-8 text-xs'}
               onClick={applyCustomField}
             >
-              적용
+              {t('simulation2.customField.apply')}
             </Button>
           </div>
           {validationError ? (

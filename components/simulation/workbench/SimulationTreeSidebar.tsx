@@ -33,6 +33,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import {
   type ChatSessionSummary,
   type DeleteChatSessionResponse,
@@ -231,6 +232,7 @@ export function SimulationTreeSidebar({
   onDeletedSession,
   onRenamedSession,
 }: SimulationTreeSidebarProps) {
+  const { language, t } = useOptionalLanguage();
   const [expandedSessions, setExpandedSessions] = useState<Set<string>>(() => new Set());
   const [expandedSimulations, setExpandedSimulations] = useState<Set<string>>(() => new Set());
   const [jobPageBySimulationId, setJobPageBySimulationId] = useState<Record<string, number>>({});
@@ -413,8 +415,8 @@ export function SimulationTreeSidebar({
       <div className="border-b border-slate-200 p-3">
         <div className="mb-2 flex items-center justify-between gap-2">
           <div className="min-w-0">
-            <h2 className="truncate text-sm font-semibold text-slate-950">Workspace</h2>
-            <p className="text-[11px] text-slate-500">Chat / Simulation / Jobs</p>
+            <h2 className="truncate text-sm font-semibold text-slate-950">{t('simulation2.sidebar.workspace')}</h2>
+            <p className="text-[11px] text-slate-500">{t('simulation2.sidebar.workspaceDescription')}</p>
           </div>
           <div className="flex items-center gap-1">
             <Button
@@ -424,7 +426,7 @@ export function SimulationTreeSidebar({
               className="h-7 w-7"
               disabled={isLoading || actionsDisabled}
               onClick={refreshAll}
-              title="새로고침"
+              title={t('simulation2.sidebar.refresh')}
             >
               <RotateCcw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />
             </Button>
@@ -435,7 +437,7 @@ export function SimulationTreeSidebar({
               className="h-7 w-7"
               disabled={actionsDisabled}
               onClick={onNewSession}
-              title="새 채팅"
+              title={t('simulation2.sidebar.newChat')}
             >
               <Plus className="h-3.5 w-3.5" />
             </Button>
@@ -444,7 +446,7 @@ export function SimulationTreeSidebar({
 
         <div className="mb-2 flex items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-2 py-1.5 text-[11px] text-slate-500">
           <span className="min-w-0 truncate">
-            세션 {sessionSafePage}/{sessionTotalPages} · {sessionTotal.toLocaleString()}개
+            {t('simulation2.sidebar.sessionsLabel')} {sessionSafePage}/{sessionTotalPages} · {sessionTotal.toLocaleString()}{language === 'ko' ? t('simulation2.sidebar.sessionsUnit') : ` ${t('simulation2.sidebar.sessionsUnit')}`}
           </span>
           <div className="flex items-center gap-1">
             <Button
@@ -454,7 +456,7 @@ export function SimulationTreeSidebar({
               className="h-6 w-6"
               disabled={!showSessionPagination || sessionSafePage <= 1 || sessionsLoading}
               onClick={() => goToSessionPage(sessionSafePage - 1)}
-              title="이전 세션 페이지"
+              title={t('simulation2.sidebar.previousSessionPage')}
             >
               <ChevronLeft className="h-3.5 w-3.5" />
             </Button>
@@ -465,7 +467,7 @@ export function SimulationTreeSidebar({
               className="h-6 w-6"
               disabled={!showSessionPagination || sessionSafePage >= sessionTotalPages || sessionsLoading}
               onClick={() => goToSessionPage(sessionSafePage + 1)}
-              title="다음 세션 페이지"
+              title={t('simulation2.sidebar.nextSessionPage')}
             >
               <ChevronRight className="h-3.5 w-3.5" />
             </Button>
@@ -484,9 +486,9 @@ export function SimulationTreeSidebar({
             type="search"
             value={searchTerm}
             onChange={event => updateSearchTerm(event.target.value)}
-            placeholder="세션 검색"
+            placeholder={t('simulation2.sidebar.search')}
             className="h-8 border-slate-200 bg-slate-50 pl-7 pr-8 text-xs"
-            aria-label="세션 검색"
+            aria-label={t('simulation2.sidebar.search')}
           />
           {searchTerm && (
             <Button
@@ -495,7 +497,7 @@ export function SimulationTreeSidebar({
               size="icon"
               className="absolute right-1 top-1/2 h-6 w-6 -translate-y-1/2"
               onClick={clearSearch}
-              title="검색 초기화"
+              title={t('simulation2.sidebar.clearSearch')}
             >
               <X className="h-3 w-3" />
             </Button>
@@ -512,7 +514,7 @@ export function SimulationTreeSidebar({
         )}
 
         {nodes.length === 0 && !isLoading ? (
-          <p className="px-2 py-4 text-xs text-slate-500">세션이 없습니다.</p>
+          <p className="px-2 py-4 text-xs text-slate-500">{t('simulation2.sidebar.noSessions')}</p>
         ) : (
           <div className="space-y-1">
             {nodes.map(node => {
@@ -540,7 +542,7 @@ export function SimulationTreeSidebar({
                       size="icon"
                       className="h-6 w-6 shrink-0"
                       onClick={() => toggleExpanded(setExpandedSessions, node.id)}
-                      title={isSessionExpanded ? '접기' : '펼치기'}
+                      title={isSessionExpanded ? t('simulation2.sidebar.collapse') : t('simulation2.sidebar.expand')}
                     >
                       {isSessionExpanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
                     </Button>
@@ -563,7 +565,7 @@ export function SimulationTreeSidebar({
                           }}
                           className="h-7 min-w-0 flex-1 border-blue-200 bg-white px-2 text-xs"
                           maxLength={200}
-                          aria-label={`${node.title || 'Untitled session'} 세션 제목 변경`}
+                          aria-label={`${node.title || t('simulation2.sidebar.untitledSession')} ${t('simulation2.sidebar.renameSessionAriaSuffix')}`}
                           disabled={isRenamingSession}
                         />
                         <Button
@@ -573,7 +575,7 @@ export function SimulationTreeSidebar({
                           className="h-6 w-6 shrink-0 text-primary"
                           onClick={() => void saveRename(sessionSummary)}
                           disabled={isRenamingSession || actionsDisabled || isDeletingSession}
-                          title="제목 저장"
+                          title={t('simulation2.sidebar.saveTitle')}
                         >
                           {isRenamingSession ? (
                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -588,7 +590,7 @@ export function SimulationTreeSidebar({
                           className="h-6 w-6 shrink-0 text-slate-500"
                           onClick={cancelRename}
                           disabled={isRenamingSession}
-                          title="제목 변경 취소"
+                          title={t('simulation2.sidebar.cancelTitle')}
                         >
                           <X className="h-3.5 w-3.5" />
                         </Button>
@@ -604,7 +606,7 @@ export function SimulationTreeSidebar({
                           disabled={disableSessionSelect}
                         >
                           <MessageSquare className="h-3.5 w-3.5 shrink-0" />
-                          <span className="min-w-0 flex-1 truncate" title={node.title}>{node.title || 'Untitled session'}</span>
+                          <span className="min-w-0 flex-1 truncate" title={node.title}>{node.title || t('simulation2.sidebar.untitledSession')}</span>
                           <span className="shrink-0 text-[10px] text-slate-400">
                             {node.updatedAt ? formatRelativeTime(node.updatedAt) : '-'}
                           </span>
@@ -617,7 +619,7 @@ export function SimulationTreeSidebar({
                             className="h-6 w-6 text-slate-500 hover:text-primary"
                             onClick={() => sessionSummary && startRename(sessionSummary)}
                             disabled={disableRename}
-                            title="세션 이름 변경"
+                            title={t('simulation2.sidebar.renameSession')}
                           >
                             <Pencil className="h-3.5 w-3.5" />
                           </Button>
@@ -628,7 +630,7 @@ export function SimulationTreeSidebar({
                             className="h-6 w-6 text-slate-500 hover:text-red-500"
                             onClick={() => sessionSummary && setDeleteTarget(sessionSummary)}
                             disabled={disableDelete}
-                            title="세션 삭제"
+                            title={t('simulation2.sidebar.deleteSession')}
                           >
                             {isDeletingSession ? (
                               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -664,7 +666,7 @@ export function SimulationTreeSidebar({
                           onCancelJob={onCancelJob}
                         />
                       ) : (
-                        <p className="px-2 py-1.5 text-[11px] text-slate-400">Simulation 없음</p>
+                        <p className="px-2 py-1.5 text-[11px] text-slate-400">{t('simulation2.sidebar.noSimulation')}</p>
                       )}
                     </div>
                   )}
@@ -714,6 +716,7 @@ function SimulationTreeSimulation({
   onSelectSimulation: (simulation: SimulationSummary) => void;
   onCancelJob: (jobId: string) => void;
 }) {
+  const { language, t } = useOptionalLanguage();
   const meta = SIMULATION_STATUS_META[simulation.status];
   const StatusIcon = meta.Icon;
   const isActive = simulation.id === currentSimulationId;
@@ -733,7 +736,7 @@ function SimulationTreeSimulation({
           size="icon"
           className="h-6 w-6 shrink-0"
           onClick={onToggle}
-          title={expanded ? '접기' : '펼치기'}
+          title={expanded ? t('simulation2.sidebar.collapse') : t('simulation2.sidebar.expand')}
         >
           {expanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
         </Button>
@@ -746,17 +749,17 @@ function SimulationTreeSimulation({
           disabled={!simulationSummary}
         >
           <StatusIcon className={`h-3.5 w-3.5 shrink-0 ${meta.className} ${simulation.status === 'running' ? 'animate-spin' : ''}`} />
-          <span className="min-w-0 flex-1 truncate" title={simulation.title}>{simulation.title || 'Simulation'}</span>
-          <StatusBadge label={meta.label} className={meta.className} />
+          <span className="min-w-0 flex-1 truncate" title={simulation.title}>{simulation.title || t('simulation2.sidebar.simulationFallback')}</span>
+          <StatusBadge label={t(`simulation2.simStatus.${simulation.status}`)} className={meta.className} />
         </button>
       </div>
 
       {expanded && (
         <div className="ml-6 space-y-1 border-l border-slate-200 pl-2">
           {jobsLoading && simulation.jobs.length === 0 ? (
-            <p className="px-2 py-1.5 text-[11px] text-slate-400">Jobs loading</p>
+            <p className="px-2 py-1.5 text-[11px] text-slate-400">{t('simulation2.sidebar.jobsLoading')}</p>
           ) : simulation.jobs.length === 0 ? (
-            <p className="px-2 py-1.5 text-[11px] text-slate-400">Job 없음</p>
+            <p className="px-2 py-1.5 text-[11px] text-slate-400">{t('simulation2.sidebar.noJobs')}</p>
           ) : (
             <>
               {visibleJobs.map(job => (
@@ -771,7 +774,7 @@ function SimulationTreeSimulation({
               {simulation.jobs.length > JOB_TREE_PAGE_SIZE && (
                 <div className="flex items-center justify-between gap-2 px-2 py-1 text-[10px] text-slate-500">
                   <span>
-                    Jobs {safeJobPage}/{totalJobPages} · {simulation.jobs.length.toLocaleString()}개
+                    {t('simulation2.sidebar.jobsLabel')} {safeJobPage}/{totalJobPages} · {simulation.jobs.length.toLocaleString()}{language === 'ko' ? t('simulation2.sidebar.jobsUnit') : ` ${t('simulation2.sidebar.jobsUnit')}`}
                   </span>
                   <div className="flex items-center gap-1">
                     <Button
@@ -781,7 +784,7 @@ function SimulationTreeSimulation({
                       className="h-5 w-5"
                       disabled={safeJobPage <= 1}
                       onClick={() => onJobPageChange(simulation.id, safeJobPage - 1)}
-                      title="이전 job 페이지"
+                      title={t('simulation2.sidebar.previousJobPage')}
                     >
                       <ChevronLeft className="h-3 w-3" />
                     </Button>
@@ -792,7 +795,7 @@ function SimulationTreeSimulation({
                       className="h-5 w-5"
                       disabled={safeJobPage >= totalJobPages}
                       onClick={() => onJobPageChange(simulation.id, safeJobPage + 1)}
-                      title="다음 job 페이지"
+                      title={t('simulation2.sidebar.nextJobPage')}
                     >
                       <ChevronRight className="h-3 w-3" />
                     </Button>
@@ -818,6 +821,7 @@ function SimulationTreeJob({
   actionsDisabled: boolean;
   onCancelJob: (jobId: string) => void;
 }) {
+  const { t } = useOptionalLanguage();
   const meta = JOB_STATUS_META[job.status];
   const StatusIcon = meta.Icon;
   const canCancel = job.status === 'submitted' || job.status === 'pending' || job.status === 'running';
@@ -838,7 +842,7 @@ function SimulationTreeJob({
           size="icon"
           className="h-5 w-5 shrink-0"
           disabled={actionsDisabled}
-          title="작업 취소"
+          title={t('simulation2.sidebar.cancelJob')}
           onClick={() => onCancelJob(job.id)}
         >
           <XCircle className="h-3 w-3 text-red-500" />

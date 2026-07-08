@@ -25,6 +25,7 @@ import { SessionDeleteDialog } from '@/components/simulation/sessions/SessionLis
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import {
   ScrollArea,
   scrollScrollAreaToBottom,
@@ -162,8 +163,8 @@ function getMessageText(message: ChatMessage): string {
       : '';
 }
 
-function getSessionTitle(session: ChatSessionSummary | null) {
-  return session?.title?.trim() || '새 채팅';
+function getSessionTitle(session: ChatSessionSummary | null, t: (key: string) => string) {
+  return session?.title?.trim() || t('simulation2.chat.defaultSessionTitle');
 }
 
 function ChatPanelHeader({
@@ -183,12 +184,13 @@ function ChatPanelHeader({
     updated: UpdateChatSessionResponse,
   ) => void;
 }) {
+  const { t } = useOptionalLanguage();
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [titleInput, setTitleInput] = useState('');
   const [pendingAction, setPendingAction] = useState<'rename' | 'delete' | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ChatSessionSummary | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const sessionTitle = getSessionTitle(currentSession);
+  const sessionTitle = getSessionTitle(currentSession, t);
   const actionsDisabled = isBackendActionPending || pendingAction !== null || !currentSession;
 
   useEffect(() => {
@@ -218,11 +220,11 @@ function ChatPanelHeader({
 
     const nextTitle = titleInput.trim();
     if (!nextTitle) {
-      setErrorMessage('제목을 입력하세요.');
+      setErrorMessage(t('simulation2.chat.titleRequired'));
       return;
     }
     if (nextTitle.length > CHAT_SESSION_TITLE_MAX_LENGTH) {
-      setErrorMessage(`제목은 ${CHAT_SESSION_TITLE_MAX_LENGTH}자 이하로 입력하세요.`);
+      setErrorMessage(`${t('simulation2.chat.titleTooLongPrefix')} ${CHAT_SESSION_TITLE_MAX_LENGTH}${t('simulation2.chat.titleTooLongSuffix')}`);
       return;
     }
     if (nextTitle === currentSession.title) {
@@ -281,7 +283,7 @@ function ChatPanelHeader({
                   }}
                   className="h-8 min-w-0 text-sm max-md:h-7 max-md:text-xs"
                   maxLength={CHAT_SESSION_TITLE_MAX_LENGTH}
-                  aria-label="채팅 세션 제목"
+                  aria-label={t('simulation2.chat.titleAria')}
                   disabled={pendingAction === 'rename'}
                 />
                 <Button
@@ -290,7 +292,7 @@ function ChatPanelHeader({
                   size="icon"
                   className="h-8 w-8 shrink-0"
                   disabled={pendingAction === 'rename'}
-                  title="제목 저장"
+                  title={t('simulation2.chat.saveTitle')}
                 >
                   {pendingAction === 'rename' ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -304,7 +306,7 @@ function ChatPanelHeader({
                   size="icon"
                   className="h-8 w-8 shrink-0"
                   disabled={pendingAction === 'rename'}
-                  title="제목 편집 취소"
+                  title={t('simulation2.chat.cancelTitleEdit')}
                   onClick={cancelTitleEdit}
                 >
                   <X className="h-3.5 w-3.5" />
@@ -322,7 +324,7 @@ function ChatPanelHeader({
                 size="icon"
                 className="h-8 w-8 text-muted-foreground hover:text-primary max-md:h-7 max-md:w-7"
                 disabled={actionsDisabled}
-                title={currentSession ? '세션 제목 편집' : '세션 생성 후 제목을 편집할 수 있습니다'}
+                title={currentSession ? t('simulation2.chat.editSessionTitle') : t('simulation2.chat.editSessionTitleDisabled')}
                 onClick={startTitleEdit}
               >
                 <Pencil className="h-3.5 w-3.5" />
@@ -333,7 +335,7 @@ function ChatPanelHeader({
                 size="icon"
                 className="h-8 w-8 text-muted-foreground hover:text-destructive max-md:h-7 max-md:w-7"
                 disabled={actionsDisabled}
-                title={currentSession ? '세션 삭제' : '삭제할 세션이 없습니다'}
+                title={currentSession ? t('simulation2.chat.deleteSession') : t('simulation2.chat.deleteSessionDisabled')}
                 onClick={() => {
                   if (currentSession) setDeleteTarget(currentSession);
                 }}
@@ -371,6 +373,8 @@ function EmptyChatState({
   isLoading,
   onSendMessage,
 }: Pick<ChatPanelProps, 'displayNickname' | 'examplePrompts' | 'isLoading' | 'onSendMessage'>) {
+  const { t } = useOptionalLanguage();
+
   return (
     <div className="space-y-3 max-md:space-y-2">
       <div className="flex gap-3 justify-start max-md:gap-2">
@@ -379,7 +383,7 @@ function EmptyChatState({
         </div>
         <div className="max-w-[92%] rounded-lg border bg-muted px-4 py-2 max-md:px-3">
           <p className="break-words whitespace-pre-wrap text-sm font-medium text-foreground max-md:text-xs">
-            안녕하세요, {displayNickname}님! 오늘은 어떤 시뮬레이션을 실험하시고 싶으신가요?
+            {t('simulation2.chat.greetingPrefix')} {displayNickname}! {t('simulation2.chat.greetingSuffix')}
           </p>
         </div>
       </div>
@@ -576,6 +580,8 @@ function StartSimulationNotice({
   isEditing,
   onStartSimulation,
 }: Pick<ChatPanelProps, 'canStartSimulation' | 'isLoading' | 'isEditing' | 'onStartSimulation'>) {
+  const { t } = useOptionalLanguage();
+
   if (!canStartSimulation) return null;
 
   return (
@@ -585,10 +591,10 @@ function StartSimulationNotice({
       </div>
       <div className="max-w-[85%] rounded-lg border border-primary/20 bg-primary/5 px-4 py-2.5 max-md:px-3">
         <p className="mb-2 text-xs font-medium text-primary max-md:text-[10px]">
-          시뮬레이션 시작 대기 중
+          {t('simulation2.chat.startNoticeTitle')}
         </p>
         <p className="mb-2 text-xs text-muted-foreground max-md:text-[10px]">
-          파라미터 검토가 끝나면 아래 버튼으로 실행을 시작하세요.
+          {t('simulation2.chat.startNoticeDescription')}
         </p>
         <Button
           size="sm"
@@ -597,7 +603,7 @@ function StartSimulationNotice({
           onClick={() => void onStartSimulation()}
         >
           <Play className="h-3 w-3 mr-1.5" />
-          시뮬레이션 시작
+          {t('simulation2.chat.startSimulation')}
         </Button>
       </div>
     </div>
@@ -605,6 +611,8 @@ function StartSimulationNotice({
 }
 
 function ReadyNotice({ stage }: Pick<ChatWorkflowView, 'stage'>) {
+  const { t } = useOptionalLanguage();
+
   if (stage !== 'ready') return null;
 
   return (
@@ -613,9 +621,9 @@ function ReadyNotice({ stage }: Pick<ChatWorkflowView, 'stage'>) {
         <CheckCircle2 className="h-3.5 w-3.5 text-green-500 max-md:h-3 max-md:w-3" />
       </div>
       <div className="max-w-[85%] rounded-lg border border-green-200 bg-green-50 px-4 py-2 dark:border-green-800 dark:bg-green-950/20 max-md:px-3">
-        <p className="mb-1 text-xs font-medium text-green-700 dark:text-green-400 max-md:text-[10px]">시뮬레이션 완료!</p>
+        <p className="mb-1 text-xs font-medium text-green-700 dark:text-green-400 max-md:text-[10px]">{t('simulation2.chat.simulationCompleted')}!</p>
         <p className="text-xs text-muted-foreground max-md:text-[10px]">
-          위의 3D 뷰어에서 결과를 확인하세요. 필드, 컬러맵, 타임스텝을 변경할 수 있습니다.
+          {t('simulation2.chat.readyNoticeDescription')}
         </p>
       </div>
     </div>
@@ -656,6 +664,8 @@ function ChatActionToolbar({
   | 'isCloseVizPending'
   | 'onCloseCurrentVisualization'
 >) {
+  const { t } = useOptionalLanguage();
+
   if (!canStopJob && !canShowOpenViz && !canCloseViz) return null;
 
   return (
@@ -683,7 +693,7 @@ function ChatActionToolbar({
           disabled={isBackendActionPending || !canOpenViz}
           variant={canOpenViz ? 'default' : 'secondary'}
           size="sm"
-          title={isBackendActionPending ? '요청 처리 중' : openVizButtonTitle}
+          title={isBackendActionPending ? t('simulation2.requestPending') : openVizButtonTitle}
           className={`h-8 text-xs max-md:text-[11px] ${canOpenViz && !isBackendActionPending ? '' : 'cursor-not-allowed opacity-60'}`}
         >
           {isOpenVizPending ? (
@@ -693,7 +703,7 @@ function ChatActionToolbar({
           ) : (
             <EyeOff className="h-3.5 w-3.5 mr-1" />
           )}
-          시각화 열기
+          {t('simulation2.openVisualization')}
         </Button>
       )}
       {canCloseViz && (
@@ -703,14 +713,14 @@ function ChatActionToolbar({
           size="sm"
           className="h-8 text-xs max-md:text-[11px]"
           disabled={isBackendActionPending}
-          title={isBackendActionPending ? '요청 처리 중' : '시각화 종료'}
+          title={isBackendActionPending ? t('simulation2.requestPending') : t('simulation2.closeVisualization')}
         >
           {isCloseVizPending ? (
             <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
           ) : (
             <EyeOff className="h-3.5 w-3.5 mr-1" />
           )}
-          시각화 종료
+          {t('simulation2.closeVisualization')}
         </Button>
       )}
     </div>
@@ -723,6 +733,7 @@ function ChatInput({
   onInputChange,
   onSendMessage,
 }: Pick<ChatPanelProps, 'input' | 'isLoading' | 'onInputChange' | 'onSendMessage'>) {
+  const { t } = useOptionalLanguage();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -744,7 +755,7 @@ function ChatInput({
             void onSendMessage();
           }
         }}
-        placeholder="시뮬레이션할 합금과 조건을 입력하세요 (예: Al-Si 7% 합금 등축정 응고)"
+        placeholder={t('simulation2.chat.inputPlaceholder')}
         className="h-[45px] min-h-[45px] resize-none overflow-hidden text-sm [@media(pointer:coarse)]:text-xs"
         disabled={isLoading}
       />
@@ -753,7 +764,7 @@ function ChatInput({
         disabled={!input.trim() || isLoading}
         size={null}
         className="h-[45px] w-[45px] flex-shrink-0 p-0 [&_svg]:h-5 [&_svg]:w-5 [@media(pointer:coarse)]:h-[80px] [@media(pointer:coarse)]:w-[80px] [@media(pointer:coarse)]:[&_svg]:h-6 [@media(pointer:coarse)]:[&_svg]:w-6"
-        title="메시지 전송"
+        title={t('simulation2.chat.sendMessage')}
       >
         {isLoading
           ? <Loader2 className="animate-spin" />

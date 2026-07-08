@@ -138,10 +138,10 @@ describe('SimulationTreeSidebar session actions', () => {
     renderSidebar({ onRenamedSession });
 
     await screen.findByText('Session A');
-    await user.click(screen.getAllByTitle('세션 이름 변경')[0]);
-    await user.clear(screen.getByLabelText('Session A 세션 제목 변경'));
-    await user.type(screen.getByLabelText('Session A 세션 제목 변경'), 'Renamed Session');
-    await user.click(screen.getByTitle('제목 저장'));
+    await user.click(screen.getAllByTitle('Rename session')[0]);
+    await user.clear(screen.getByLabelText('Session A session title'));
+    await user.type(screen.getByLabelText('Session A session title'), 'Renamed Session');
+    await user.click(screen.getByTitle('Save title'));
 
     await waitFor(() => {
       expect(updateChatSession).toHaveBeenCalledWith('session-a', {
@@ -160,7 +160,7 @@ describe('SimulationTreeSidebar session actions', () => {
     renderSidebar({ onDeletedSession });
 
     await screen.findByText('Session A');
-    await user.click(screen.getAllByTitle('세션 삭제')[0]);
+    await user.click(screen.getAllByTitle('Delete session')[0]);
     await user.click(screen.getByRole('button', { name: '삭제' }));
 
     await waitFor(() => {

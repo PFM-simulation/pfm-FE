@@ -14,10 +14,10 @@ describe('parseDirectTimestepInput', () => {
   });
 
   it('rejects empty, negative, decimal, and out-of-range values', () => {
-    expect(parseDirectTimestepInput('', 20).error).toBe('이동할 timestep 정수를 입력하세요.');
-    expect(parseDirectTimestepInput('-1', 20).error).toBe('0부터 20 사이의 정수 timestep을 입력하세요.');
-    expect(parseDirectTimestepInput('1.5', 20).error).toBe('0부터 20 사이의 정수 timestep을 입력하세요.');
-    expect(parseDirectTimestepInput('21', 20).error).toBe('0부터 20 사이의 정수 timestep을 입력하세요.');
+    expect(parseDirectTimestepInput('', 20).error).toBe('Enter a timestep to move to.');
+    expect(parseDirectTimestepInput('-1', 20).error).toBe('Enter an integer timestep between 0 and 20 inclusive.');
+    expect(parseDirectTimestepInput('1.5', 20).error).toBe('Enter an integer timestep between 0 and 20 inclusive.');
+    expect(parseDirectTimestepInput('21', 20).error).toBe('Enter an integer timestep between 0 and 20 inclusive.');
   });
 
   it('normalizes the inclusive max from the last timestep metadata', () => {
