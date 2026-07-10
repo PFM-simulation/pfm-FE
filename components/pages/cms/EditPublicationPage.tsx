@@ -5,10 +5,11 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
-import { getCmsRecordData, updateCmsRecord, uploadCmsAsset } from '@/lib/api/cms';
+import { getCmsRecordData, updateCmsRecord } from '@/lib/api/cms';
 import { CmsImage } from '@/components/cms/CmsImage';
-import { getUploadedCmsAssetUrl } from '@/lib/cmsAssetUpload';
-import { getErrorMessage } from '@/lib/cmsUtils';
+import { CmsAssetPickerDialog } from '@/components/pages/cms/CmsAssetPickerDialog';
+import type { CmsAssetDto } from '@/lib/api/cms';
+import { getCmsMediaUrl, getErrorMessage, resolveCmsAssetContentUrl } from '@/lib/cmsUtils';
 
 interface EditPublicationPageProps { publicationId: number; onBack: () => void; }
 
@@ -20,6 +21,7 @@ interface PublicationRecord {
   doi_link: string;
   abstract: string;
   image_url?: string | null;
+  image_asset_id?: number | string | null;
   is_featured: boolean;
 }
 
@@ -35,8 +37,9 @@ export function EditPublicationPage({ publicationId, onBack }: EditPublicationPa
     abstract: '',
     is_featured: false,
   });
-  const [imageUrl, setImageUrl] = useState('');
-  const [isImageUploading, setIsImageUploading] = useState(false);
+  const [newImageAsset, setNewImageAsset] = useState<CmsAssetDto | null>(null);
+  const [existingImageUrl, setExistingImageUrl] = useState('');
+  const [assetPickerOpen, setAssetPickerOpen] = useState(false);
 
   useEffect(() => {
     const fetchPublication = async () => {
@@ -54,7 +57,7 @@ export function EditPublicationPage({ publicationId, onBack }: EditPublicationPa
             abstract: data.abstract || '',
             is_featured: data.is_featured || false,
           });
-          setImageUrl(data.image_url || '');
+          setExistingImageUrl(getCmsMediaUrl(data, 'image_url', 'image_asset_id'));
         }
       } catch (err: unknown) {
         setMessage(`오류: ${getErrorMessage(err)}`);
@@ -70,34 +73,21 @@ export function EditPublicationPage({ publicationId, onBack }: EditPublicationPa
     setPubData(prev => ({ ...prev, [name]: type === 'number' ? parseInt(value, 10) || 0 : value }));
   };
 
-  const handleImageFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-
-    setIsImageUploading(true);
-    setMessage('');
-
-    try {
-      const uploadedAsset = await uploadCmsAsset(file);
-      const uploadedImageUrl = getUploadedCmsAssetUrl(uploadedAsset);
-      if (!uploadedImageUrl) throw new Error('업로드된 이미지 URL을 확인할 수 없습니다.');
-
-      setImageUrl(uploadedImageUrl);
-      setMessage('썸네일 이미지를 업로드했습니다.');
-    } catch (err: unknown) {
-      setMessage(`이미지 업로드 실패: ${getErrorMessage(err)}`);
-    } finally {
-      setIsImageUploading(false);
-      event.target.value = '';
-    }
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setMessage('');
     try {
-      await updateCmsRecord<PublicationRecord>('publications', publicationId, { ...pubData, image_url: imageUrl.trim() || null });
+      const imageData = newImageAsset
+        ? {
+            image_asset_id: newImageAsset.assetId,
+          }
+        : {};
+
+      await updateCmsRecord<PublicationRecord>('publications', publicationId, {
+        ...pubData,
+        ...imageData,
+      });
 
       setMessage('성공적으로 수정되었습니다.');
       setTimeout(onBack, 1000);
@@ -125,10 +115,18 @@ export function EditPublicationPage({ publicationId, onBack }: EditPublicationPa
             </div>
             <div className="space-y-2"><Label>초록 (Abstract)</Label><Textarea name="abstract" value={pubData.abstract} onChange={handleChange} rows={6} /></div>
             <div className="space-y-2">
-              <Label htmlFor="pub-image-file">썸네일 이미지 파일</Label>
-              {imageUrl && <CmsImage src={imageUrl} alt="Current thumbnail" className="rounded-md border max-w-xs my-2" />}
-              <Input id="pub-image-file" type="file" accept="image/*" disabled={isImageUploading} onChange={handleImageFileChange} />
-              {isImageUploading && <p className="text-sm text-muted-foreground">썸네일 이미지를 업로드하는 중입니다.</p>}
+              <Label htmlFor="pub-image-input">썸네일 이미지</Label>
+              {(newImageAsset || existingImageUrl) && (
+                <CmsImage
+                  src={newImageAsset ? resolveCmsAssetContentUrl(newImageAsset.assetId) : existingImageUrl}
+                  alt="Current thumbnail"
+                  className="rounded-md border max-w-xs my-2"
+                />
+              )}
+              <Button type="button" variant="outline" onClick={() => setAssetPickerOpen(true)}>
+                CMS 이미지 선택
+              </Button>
+              {newImageAsset && <p className="text-xs text-muted-foreground">선택됨: {newImageAsset.fileName} (Asset #{newImageAsset.assetId})</p>}
             </div>
             <div className="flex items-center space-x-2 pt-2"><Checkbox id="is_featured" checked={pubData.is_featured} onCheckedChange={(checked) => setPubData(prev => ({ ...prev, is_featured: !!checked }))} /><Label htmlFor="is_featured">Featured Publication으로 지정</Label></div>
             
@@ -140,6 +138,12 @@ export function EditPublicationPage({ publicationId, onBack }: EditPublicationPa
           </form>
         </CardContent>
       </Card>
+      <CmsAssetPickerDialog
+        open={assetPickerOpen}
+        assetKind="image"
+        onOpenChange={setAssetPickerOpen}
+        onSelectAsset={setNewImageAsset}
+      />
     </div>
   );
 }

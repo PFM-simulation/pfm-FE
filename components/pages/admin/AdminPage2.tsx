@@ -45,12 +45,10 @@ interface ManagedPopup {
 
 interface AdminPage2Props {
   embedded?: boolean;
-  onOpenPostManagement?: () => void;
 }
 
 export function AdminPage2({
   embedded = false,
-  onOpenPostManagement,
 }: AdminPage2Props) {
   const [contentView, setContentView] = useState<ContentView>('members');
   const [editView, setEditView] = useState<EditView>({ type: null });
@@ -221,11 +219,6 @@ export function AdminPage2({
               <CardTitle>콘텐츠 관리</CardTitle>
               <CardDescription>홈페이지, 멤버, 졸업생 등 정적 콘텐츠를 관리합니다.</CardDescription>
             </div>
-            {onOpenPostManagement && (
-              <Button variant="link" onClick={onOpenPostManagement}>
-                ← 게시물 관리 탭으로
-              </Button>
-            )}
           </div>
         </CardHeader>
         <CardContent>

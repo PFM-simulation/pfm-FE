@@ -12,7 +12,6 @@ import {
 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
-import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import { CustomFieldSelector } from '@/components/simulation/viewer/CustomFieldSelector';
@@ -20,6 +19,7 @@ import {
   VISUALIZATION_SPLIT_MODE_OPTIONS,
   type VisualizationSplitMode,
 } from '@/components/simulation/viewer/visualizationSplitLayout';
+import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 
 const SPLIT_MODE_ICONS = {
   single: Square,
@@ -70,26 +70,26 @@ export function VisualizationContextPanel({
   onShowResultExplorerTab,
   onToolsPortalElementChange,
 }: VisualizationContextPanelProps) {
-  const { t } = useLanguage();
+  const { t } = useOptionalLanguage();
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-auto p-3">
       <div className="space-y-3">
         <div>
-          <h2 className="text-sm font-semibold text-slate-950">{t('pfm.tab.visualization')}</h2>
+          <h2 className="text-sm font-semibold text-slate-950">{t('simulation2.tabs.visualization')}</h2>
           <div className="mt-2 space-y-1.5 text-xs">
             <div className="flex justify-between gap-2">
-              <span className="text-slate-500">{t('pfm.context.result')}</span>
+              <span className="text-slate-500">{t('simulation2.context.result')}</span>
               <span className="min-w-0 truncate text-right font-mono text-slate-900" title={resultId ?? '-'}>
                 {resultId ?? '-'}
               </span>
             </div>
             <div className="flex justify-between gap-2">
-              <span className="text-slate-500">{t('pfm.context.status')}</span>
+              <span className="text-slate-500">{t('simulation2.context.status')}</span>
               <span className="min-w-0 truncate text-right text-slate-900">{visualizationStatus ?? '-'}</span>
             </div>
             <div className="flex justify-between gap-2">
-              <span className="text-slate-500">timestep</span>
+              <span className="text-slate-500">{t('simulation2.visualization.timestep')}</span>
               <span className="font-mono text-slate-900">
                 {currentTimestep || 0} / {totalTimesteps || '-'}
               </span>
@@ -98,7 +98,7 @@ export function VisualizationContextPanel({
         </div>
 
         <div className="space-y-1.5">
-          <Label className="text-[11px] text-slate-500">{t('pfm.visualization.field')}</Label>
+          <Label className="text-[11px] text-slate-500">{t('simulation2.context.field')}</Label>
           {fieldsAvailable.length > 0 || selectedField ? (
             <CustomFieldSelector
               selectedField={selectedField}
@@ -116,7 +116,7 @@ export function VisualizationContextPanel({
         </div>
 
         <div className="space-y-1.5">
-          <Label className="text-[11px] text-slate-500">{t('pfm.visualization.split_screen')}</Label>
+          <Label className="text-[11px] text-slate-500">{t('simulation2.context.splitMode')}</Label>
           <div className="grid grid-cols-3 gap-1">
             {VISUALIZATION_SPLIT_MODE_OPTIONS.map(option => {
               const Icon = SPLIT_MODE_ICONS[option.value];
@@ -129,7 +129,7 @@ export function VisualizationContextPanel({
                   variant={isActive ? 'default' : 'outline'}
                   size="sm"
                   className="h-8 gap-1 px-2 text-xs"
-                  title={option.title}
+                  title={t(option.titleKey)}
                   aria-pressed={isActive}
                   onClick={() => onSplitModeChange(option.value)}
                 >
@@ -140,7 +140,7 @@ export function VisualizationContextPanel({
             })}
           </div>
           <div className="flex items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px]">
-            <span className="text-slate-500">{t('pfm.visualization.controlling')}</span>
+            <span className="text-slate-500">{t('simulation2.context.activePane')}</span>
             <span className="font-medium text-blue-700">{selectedPaneLabel}</span>
           </div>
         </div>
@@ -155,7 +155,7 @@ export function VisualizationContextPanel({
             onClick={() => void onOpenVisualization()}
           >
             {isOpeningVisualization ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Eye className="mr-1.5 h-3.5 w-3.5" />}
-            {t('pfm.action.open')}
+            {t('simulation2.open')}
           </Button>
           <Button
             type="button"
@@ -163,11 +163,11 @@ export function VisualizationContextPanel({
             size="sm"
             className="h-8 text-xs"
             disabled={!canCloseVisualization || isClosingVisualization}
-            title={t('pfm.action.close_visualization')}
+            title={t('simulation2.closeVisualization')}
             onClick={() => void onCloseVisualization()}
           >
             {isClosingVisualization ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <EyeOff className="mr-1.5 h-3.5 w-3.5" />}
-            {t('pfm.action.close')}
+            {t('simulation2.close')}
           </Button>
         </div>
 
@@ -179,7 +179,7 @@ export function VisualizationContextPanel({
           onClick={onShowResultExplorerTab}
         >
           <FolderSearch className="mr-1.5 h-3.5 w-3.5" />
-          Result Explorer
+          {t('simulation2.tabs.resultExplorer')}
         </Button>
 
         <Separator />
@@ -187,7 +187,7 @@ export function VisualizationContextPanel({
         <div className="space-y-2">
           <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase text-slate-500">
             <SlidersHorizontal className="h-3.5 w-3.5" />
-            {t('pfm.visualization.viewer_tools')}
+            {t('simulation2.context.viewerTools')}
           </div>
           <div
             ref={onToolsPortalElementChange}
@@ -195,7 +195,7 @@ export function VisualizationContextPanel({
           >
             {!resultId && (
               <div className="flex min-h-[320px] items-center justify-center rounded border border-dashed border-slate-300 px-3 text-center text-xs text-slate-500">
-                {t('pfm.visualization.tools_placeholder')}
+                {t('simulation2.context.viewerToolsEmpty')}
               </div>
             )}
           </div>

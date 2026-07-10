@@ -18,14 +18,6 @@ export interface CmsPageDto<TContent extends object = CmsData> {
   updatedAt: string | null;
 }
 
-export interface CmsAssetDto {
-  assetId: number;
-  contentPath: string;
-  contentType: string;
-  fileName: string;
-  sizeBytes?: number;
-}
-
 export interface CmsContentDto<TData extends object = CmsData> {
   resource: CmsResourceName;
   id: number;
@@ -46,6 +38,49 @@ export interface CmsPageListDto<TContent extends object = CmsData> {
   page?: number;
   size?: number;
   total?: number;
+}
+
+export interface CmsAssetDto {
+  assetId: number;
+  assetUuid: string;
+  sourceRelativePath: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  checksumSha256: string;
+  contentPath: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CmsAssetListDto {
+  items: CmsAssetDto[];
+  page: number;
+  size: number;
+  total: number;
+}
+
+export interface ImportCmsAssetRequestDto {
+  sourceRelativePath: string;
+  contentType?: string;
+}
+
+export interface ListCmsAssetParams {
+  page?: number;
+  size?: number;
+  search?: string;
+  path?: string;
+  contentTypePrefix?: string;
+}
+
+export interface UploadCmsAssetOptions {
+  sourceRelativePath?: string;
+  contentType?: string;
+}
+
+export interface UpdateCmsAssetRequestDto {
+  fileName?: string;
+  sourceRelativePath?: string;
 }
 
 export type CmsRecord<TData extends object = CmsData> = TData & {
@@ -69,6 +104,8 @@ export interface ListCmsResourceParams {
 }
 
 const DEFAULT_COLLECT_PAGE_SIZE = 100;
+const DEFAULT_ASSET_COLLECT_PAGE_SIZE = 200;
+const LEGACY_CMS_MEDIA_FIELD_NAMES = new Set(['image_url', 'thumbnail_url', 'attachments']);
 
 function toCmsRecord<TData extends object>(item: CmsContentDto<TData>): CmsRecord<TData> {
   return {
@@ -85,6 +122,16 @@ function normalizeCmsPageList<TContent extends object>(
 ): Array<CmsPageDto<TContent>> {
   const items = Array.isArray(response) ? response : response.items;
   return items;
+}
+
+function omitLegacyCmsMediaFields<TData extends object>(data: TData): TData {
+  const sanitizedEntries = Object.entries(data).filter(([fieldName]) => (
+    !LEGACY_CMS_MEDIA_FIELD_NAMES.has(fieldName)
+  ));
+
+  if (sanitizedEntries.length === Object.keys(data).length) return data;
+
+  return Object.fromEntries(sanitizedEntries) as TData;
 }
 
 export async function listCmsResources<TData extends object = CmsData>(
@@ -209,24 +256,13 @@ export function createCmsRecord<TData extends object = CmsData>(
   resourceName: CmsResourceName,
   data: TData,
 ): Promise<CmsContentDto<TData>> {
+  const requestData = omitLegacyCmsMediaFields(data);
+
   return apiRequest<CmsContentDto<TData>>(
     `/api/v1/admin/cms/${encodePathSegment(resourceName)}`,
     {
       method: 'POST',
-      body: JSON.stringify({ data }),
-    },
-  );
-}
-
-export function uploadCmsAsset(file: File): Promise<CmsAssetDto> {
-  const formData = new FormData();
-  formData.append('file', file);
-
-  return apiRequest<CmsAssetDto>(
-    '/api/v1/admin/cms/assets',
-    {
-      method: 'POST',
-      body: formData,
+      body: JSON.stringify({ data: requestData }),
     },
   );
 }
@@ -236,11 +272,13 @@ export function updateCmsRecord<TData extends object = CmsData>(
   contentId: number | string,
   data: Partial<TData>,
 ): Promise<CmsContentDto<TData>> {
+  const requestData = omitLegacyCmsMediaFields(data);
+
   return apiRequest<CmsContentDto<TData>>(
     `/api/v1/admin/cms/${encodePathSegment(resourceName)}/${encodePathSegment(String(contentId))}`,
     {
       method: 'PATCH',
-      body: JSON.stringify({ data }),
+      body: JSON.stringify({ data: requestData }),
     },
   );
 }
@@ -253,6 +291,121 @@ export function deleteCmsRecord(
     `/api/v1/admin/cms/${encodePathSegment(resourceName)}/${encodePathSegment(String(contentId))}`,
     {
       method: 'DELETE',
+    },
+  );
+}
+
+export function listCmsAssets(
+  params: ListCmsAssetParams = {},
+): Promise<CmsAssetListDto> {
+  return apiRequest<CmsAssetListDto>(
+    withQuery('/api/v1/admin/cms/assets', {
+      page: params.page,
+      size: params.size,
+      search: params.search,
+      path: params.path,
+      contentTypePrefix: params.contentTypePrefix,
+    }),
+  );
+}
+
+export async function collectAllCmsAssets(
+  params: Omit<ListCmsAssetParams, 'page' | 'size'> = {},
+): Promise<CmsAssetDto[]> {
+  const firstPage = await listCmsAssets({
+    ...params,
+    page: 1,
+    size: DEFAULT_ASSET_COLLECT_PAGE_SIZE,
+  });
+  const collected = [...firstPage.items];
+  const pageSize =
+    Number.isFinite(firstPage.size) && firstPage.size > 0
+      ? firstPage.size
+      : DEFAULT_ASSET_COLLECT_PAGE_SIZE;
+  const totalItems =
+    Number.isFinite(firstPage.total) && firstPage.total > 0
+      ? firstPage.total
+      : collected.length;
+  const totalPages = Math.ceil(totalItems / pageSize);
+
+  for (let page = 2; page <= totalPages; page += 1) {
+    const response = await listCmsAssets({
+      ...params,
+      page,
+      size: pageSize,
+    });
+    collected.push(...response.items);
+  }
+
+  return collected;
+}
+
+export function uploadCmsAsset(
+  file: File,
+  options: UploadCmsAssetOptions = {},
+): Promise<CmsAssetDto> {
+  const formData = new FormData();
+  formData.append('file', file);
+  if (options.sourceRelativePath) {
+    formData.append('sourceRelativePath', options.sourceRelativePath);
+  }
+  if (options.contentType) {
+    formData.append('contentType', options.contentType);
+  }
+
+  return apiRequest<CmsAssetDto>(
+    '/api/v1/admin/cms/assets/uploads',
+    {
+      method: 'POST',
+      body: formData,
+    },
+  );
+}
+
+export function deleteCmsAsset(
+  assetId: number | string,
+): Promise<{ assetId: number; deleted: boolean }> {
+  return apiRequest<{ assetId: number; deleted: boolean }>(
+    `/api/v1/admin/cms/assets/${encodePathSegment(String(assetId))}`,
+    {
+      method: 'DELETE',
+    },
+  );
+}
+
+export function updateCmsAsset(
+  assetId: number | string,
+  requestDto: UpdateCmsAssetRequestDto,
+): Promise<CmsAssetDto> {
+  return apiRequest<CmsAssetDto>(
+    `/api/v1/admin/cms/assets/${encodePathSegment(String(assetId))}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(requestDto),
+    },
+  );
+}
+
+export function importCmsAsset(
+  requestDto: ImportCmsAssetRequestDto,
+): Promise<CmsAssetDto> {
+  return apiRequest<CmsAssetDto>(
+    '/api/v1/admin/cms/assets',
+    {
+      method: 'POST',
+      body: JSON.stringify(requestDto),
+    },
+  );
+}
+
+export function importCmsAssetsBatch(
+  items: ImportCmsAssetRequestDto[],
+): Promise<{ items: CmsAssetDto[] }> {
+  return apiRequest<{ items: CmsAssetDto[] }>(
+    '/api/v1/admin/cms/assets/batch',
+    {
+      method: 'POST',
+      body: JSON.stringify({ items }),
     },
   );
 }

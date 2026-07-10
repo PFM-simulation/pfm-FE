@@ -6,7 +6,7 @@ import { ScrollAnimation } from '@/components/public-site/ScrollAnimation';
 import { Pagination, PaginationContent, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious } from "@/components/ui/pagination";
 import { useLanguage } from '@/components/providers/LanguageProvider'; // 1. 경로 확인 (또는 '@/context/LanguageContext')
 import { CmsImage } from '@/components/cms/CmsImage';
-import { getCmsMediaUrl } from '@/lib/cmsUtils';
+import { getCmsMediaUrl, getFirstCmsHtmlImageUrl } from '@/lib/cmsUtils';
 
 interface Post {
   id: number;
@@ -14,6 +14,8 @@ interface Post {
   thumbnail_asset_id?: number | string | null;
   title: string;
   title_ko?: string;
+  content?: string | null;
+  content_ko?: string | null;
   created_at: string;
 }
 
@@ -41,6 +43,16 @@ export function GalleryListPage({
   const getTitle = (post: Post) => {
     if (language === 'ko' && post.title_ko) return post.title_ko;
     return post.title;
+  };
+
+  const getPreviewImageUrl = (post: Post) => {
+    const primaryContent = language === 'ko' && post.content_ko ? post.content_ko : post.content;
+    const secondaryContent = primaryContent === post.content ? post.content_ko : post.content;
+
+    return getFirstCmsHtmlImageUrl(primaryContent)
+      || getFirstCmsHtmlImageUrl(secondaryContent)
+      || getCmsMediaUrl(post, 'thumbnail_url', 'thumbnail_asset_id')
+      || '/images/logo.png';
   };
 
   const totalPages = Math.ceil(totalPosts / postsPerPage);
@@ -102,7 +114,7 @@ export function GalleryListPage({
                   <Card key={post.id} className="elegant-shadow smooth-transition hover:shadow-lg cursor-pointer overflow-hidden group" onClick={() => onPostClick(post.id)}>
                     <div className="aspect-video overflow-hidden border-b relative">
                       <CmsImage
-                        src={getCmsMediaUrl(post, 'thumbnail_url', 'thumbnail_asset_id') || '/images/logo.png'}
+                        src={getPreviewImageUrl(post)}
                         alt={getTitle(post)}
                         fill
                         className="object-cover group-hover:scale-105 transition-transform duration-300"

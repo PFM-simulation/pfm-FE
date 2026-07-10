@@ -1,9 +1,9 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { Copy, Download, Eye, FolderSearch, Pencil, Play } from 'lucide-react';
+import { Copy, Download, Eye, FolderSearch, Play } from 'lucide-react';
 
-import { useLanguage } from '@/components/providers/LanguageProvider';
+import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 
@@ -16,7 +16,6 @@ interface ChatContextPanelProps {
   isLoading: boolean;
   isEditing: boolean;
   onStartSimulation: () => void | Promise<void>;
-  onToggleParameterEditing: () => void;
   onShowVisualizationTab: () => void;
   onShowResultExplorerTab: () => void;
   parameterPanel: ReactNode;
@@ -42,32 +41,31 @@ export function ChatContextPanel({
   isLoading,
   isEditing,
   onStartSimulation,
-  onToggleParameterEditing,
   onShowVisualizationTab,
   onShowResultExplorerTab,
   parameterPanel,
   inputFileCard,
 }: ChatContextPanelProps) {
-  const { t } = useLanguage();
+  const { t } = useOptionalLanguage();
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-auto p-3">
       <div className="space-y-3">
         <div>
-          <h2 className="text-sm font-semibold text-slate-950">{t('pfm.context.run')}</h2>
+          <h2 className="text-sm font-semibold text-slate-950">{t('simulation2.context.title')}</h2>
           <div className="mt-2 space-y-1.5 text-xs">
             <div className="flex justify-between gap-2">
-              <span className="text-slate-500">{t('pfm.context.status')}</span>
+              <span className="text-slate-500">{t('simulation2.context.status')}</span>
               <span className="min-w-0 truncate text-right text-slate-900">{statusLabel}</span>
             </div>
             <div className="flex justify-between gap-2">
-              <span className="text-slate-500">{t('pfm.context.simulation')}</span>
+              <span className="text-slate-500">{t('simulation2.context.simulation')}</span>
               <span className="min-w-0 truncate text-right font-mono text-slate-900" title={simulationId ?? '-'}>
                 {simulationId ?? '-'}
               </span>
             </div>
             <div className="flex justify-between gap-2">
-              <span className="text-slate-500">{t('pfm.context.job')}</span>
+              <span className="text-slate-500">{t('simulation2.context.job')}</span>
               <span className="min-w-0 truncate text-right font-mono text-slate-900" title={jobId ?? '-'}>
                 {jobId ?? '-'}
               </span>
@@ -84,17 +82,7 @@ export function ChatContextPanel({
             onClick={() => void onStartSimulation()}
           >
             <Play className="mr-1.5 h-3.5 w-3.5" />
-            {t('pfm.action.run')}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-8 text-xs"
-            onClick={onToggleParameterEditing}
-          >
-            <Pencil className="mr-1.5 h-3.5 w-3.5" />
-            {t('pfm.action.parameters')}
+            {t('simulation2.toolbar.start')}
           </Button>
           <Button
             type="button"
@@ -104,7 +92,7 @@ export function ChatContextPanel({
             onClick={onShowVisualizationTab}
           >
             <Eye className="mr-1.5 h-3.5 w-3.5" />
-            {t('pfm.action.visualization')}
+            {t('simulation2.tabs.visualization')}
           </Button>
           <Button
             type="button"
@@ -114,7 +102,7 @@ export function ChatContextPanel({
             onClick={onShowResultExplorerTab}
           >
             <FolderSearch className="mr-1.5 h-3.5 w-3.5" />
-            {t('pfm.action.result')}
+            {t('simulation2.context.result')}
           </Button>
         </div>
 
@@ -128,7 +116,7 @@ export function ChatContextPanel({
               onClick={() => downloadInputFile(inputFileContent)}
             >
               <Download className="mr-1.5 h-3.5 w-3.5" />
-              {t('pfm.action.input')}
+              {t('simulation2.context.input')}
             </Button>
             <Button
               type="button"
@@ -137,8 +125,8 @@ export function ChatContextPanel({
               className="h-8 text-xs"
               onClick={() => void navigator.clipboard.writeText(inputFileContent)}
             >
-              <Copy className="mr-1.5 h-3.5 w-3.5" />
-              {t('pfm.action.copy')}
+            <Copy className="mr-1.5 h-3.5 w-3.5" />
+              {t('simulation2.context.copy')}
             </Button>
           </div>
         )}

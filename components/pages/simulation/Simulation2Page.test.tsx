@@ -48,113 +48,6 @@ vi.mock('@/components/simulation/workbench/BugReportButton', () => ({
   BugReportButton: () => <button type="button">Bug report</button>,
 }));
 
-vi.mock('@/components/providers/LanguageProvider', () => {
-  const translations: Record<string, string> = {
-    'pfm.workspace.default_title': 'PFM 시뮬레이션 워크벤치',
-    'pfm.status.idle': '대기 중',
-    'pfm.status.chatting': 'AI가 요청을 분석 중...',
-    'pfm.status.draft': '시뮬레이션 파라미터 설정 중',
-    'pfm.status.submitting': '실행 작업 제출 중...',
-    'pfm.status.queued': '시뮬레이션 대기 중...',
-    'pfm.status.running': '시뮬레이션 실행 중...',
-    'pfm.status.completed': '시뮬레이션 완료',
-    'pfm.status.visualizing': '시각화 세션 생성 중...',
-    'pfm.status.ready': '시각화 준비 완료!',
-    'pfm.status.failed': '오류 발생',
-    'pfm.status.cancelled': '취소됨',
-    'pfm.action.refresh': '새로고침',
-    'pfm.action.run': '실행',
-    'pfm.action.start_simulation': '시뮬레이션 시작',
-    'pfm.action.review_parameters': '파라미터 검토 필요',
-    'pfm.action.processing_request': '요청 처리 중',
-    'pfm.action.stop_running_simulation': '시뮬레이션 중단',
-    'pfm.action.cancel_job': '작업 취소',
-    'pfm.action.cancel_submitted_job': '제출된 작업 취소',
-    'pfm.action.cancel_queued_job': '대기 중 작업 취소',
-    'pfm.action.job_not_cancellable': '취소할 수 없는 작업입니다',
-    'pfm.action.open_visualization': '시각화 열기',
-    'pfm.action.close_visualization': '시각화 종료',
-    'pfm.action.checking_visualization': '시각화 가능 여부 확인 중',
-    'pfm.action.visualization_check_failed': '시각화 가능 여부를 확인하지 못했습니다',
-    'pfm.action.no_completed_result': '완료된 결과가 없어 시각화를 열 수 없습니다',
-    'pfm.action.parameters': '파라미터',
-    'pfm.action.visualization': '시각화',
-    'pfm.action.result': 'Result',
-    'pfm.action.copy': '복사',
-    'pfm.action.input': 'Input',
-    'pfm.action.open': '열기',
-    'pfm.action.close': '닫기',
-    'pfm.tab.chat': '채팅창',
-    'pfm.tab.visualization': '시각화',
-    'pfm.tab.result_explorer': 'Result Explorer',
-    'pfm.layout.collapse_left': '좌측 패널 접기',
-    'pfm.layout.open_left': '좌측 패널 열기',
-    'pfm.layout.collapse_right': '우측 패널 접기',
-    'pfm.layout.open_right': '우측 패널 열기',
-    'pfm.layout.resize_left': '좌측 패널 너비 조절',
-    'pfm.layout.resize_right': '우측 패널 너비 조절',
-    'pfm.layout.resize_height': '전체 워크벤치 높이 조절',
-    'pfm.context.run': 'Run Context',
-    'pfm.context.status': 'status',
-    'pfm.context.simulation': 'simulation',
-    'pfm.context.job': 'job',
-    'pfm.context.result': 'result',
-    'pfm.context.created': 'created',
-    'pfm.context.none': 'none',
-    'pfm.visualization.empty_title': '시각화할 결과가 선택되지 않았습니다.',
-    'pfm.visualization.empty_desc': '완료된 result를 열면 VTK.js viewer가 표시됩니다.',
-    'pfm.visualization.field': 'Field',
-    'pfm.visualization.split_screen': '화면 분할',
-    'pfm.visualization.controlling': '제어 중',
-    'pfm.visualization.viewer_tools': 'Viewer tools',
-    'pfm.visualization.tools_placeholder': '완료된 result를 열면 컬러맵, range, probe, profile, stats, export 도구가 여기에 표시됩니다.',
-    'pfm.message.creating_session': '대화 세션 생성 중...',
-    'pfm.message.parameters_ready': '파라미터가 준비되었습니다. 검토 후 시뮬레이션 시작 버튼을 눌러주세요.',
-    'pfm.message.parameters_saved': '파라미터가 저장되었습니다. 검토 후 시뮬레이션 시작 버튼을 눌러주세요.',
-    'pfm.message.manual_draft_created': '수동 시뮬레이션 초안을 생성했습니다.',
-    'pfm.message.no_visualizable_fields': '시각화 가능한 결과 필드가 없습니다.',
-    'pfm.message.visualization_prepare_failed': '시각화 준비 실패',
-    'pfm.chat.new_chat': '새 채팅',
-    'pfm.chat.title_required': '제목을 입력하세요.',
-    'pfm.chat.title_too_long': '제목은 200자 이하로 입력하세요.',
-    'pfm.chat.session_title_label': '채팅 세션 제목',
-    'pfm.chat.save_title': '제목 저장',
-    'pfm.chat.cancel_title_edit': '제목 편집 취소',
-    'pfm.chat.edit_session_title': '세션 제목 편집',
-    'pfm.chat.edit_title_after_session': '세션 생성 후 제목을 편집할 수 있습니다',
-    'pfm.chat.delete_session': '세션 삭제',
-    'pfm.chat.no_session_to_delete': '삭제할 세션이 없습니다',
-    'pfm.chat.greeting_prefix': '안녕하세요,',
-    'pfm.chat.greeting_suffix': '님! 오늘은 어떤 시뮬레이션을 실험하시고 싶으신가요?',
-    'pfm.chat.default_nickname': '연구원',
-    'pfm.chat.assistant_pending': '챗봇이 답변을 생성중입니다.',
-    'pfm.chat.parameter_value_review_needed': '파라미터 값 검토가 필요합니다',
-    'pfm.chat.parameter_review_needed': '파라미터 검토가 필요합니다',
-    'pfm.chat.missing_parameters': '누락된 파라미터',
-    'pfm.chat.llm_review_hint': '필수 항목은 채워졌습니다. 숫자 범위와 파라미터 조합이 물리적으로 타당한지 확인해주세요.',
-    'pfm.chat.parameter_panel_hint': '파라미터 패널에서 값을 직접 입력하거나 기본값을 적용해주세요.',
-    'pfm.chat.start_waiting': '시뮬레이션 시작 대기 중',
-    'pfm.chat.start_hint': '파라미터 검토가 끝나면 아래 버튼으로 실행을 시작하세요.',
-    'pfm.chat.completed_title': '시뮬레이션 완료!',
-    'pfm.chat.completed_hint': '위의 3D 뷰어에서 결과를 확인하세요. 필드, 컬러맵, 타임스텝을 변경할 수 있습니다.',
-    'pfm.chat.send_placeholder': '시뮬레이션할 합금과 조건을 입력하세요 (예: Al-Si 7% 합금 등축정 응고)',
-    'pfm.chat.send_message': '메시지 전송',
-    'pfm.example.1': 'Al-Si 7% 합금의 등축정 응고 시뮬레이션',
-    'pfm.example.2': 'Al-Mg 5% 고용체 응고 시뮬레이션',
-    'pfm.example.3': 'Al-Cu 4% 석출 경화 합금 시뮬레이션',
-    'pfm.example.4': 'Fe-Nd-B 자석 합금 시뮬레이션',
-  };
-
-  return {
-    useLanguage: () => ({
-      language: 'ko',
-      setLanguage: vi.fn(),
-      toggleLanguage: vi.fn(),
-      t: (key: string) => translations[key] ?? key,
-    }),
-  };
-});
-
 vi.mock('@/components/simulation/results/WorkspaceTabsCard', () => ({
   WorkspaceTabsCard: ({
     simulations,
@@ -793,11 +686,11 @@ describe('Simulation2Page chat input', () => {
     const workspace = screen.getByTestId('workspace-tabs');
     const refreshKeyBeforeRename = Number(workspace.getAttribute('data-refresh-key') ?? 0);
 
-    await user.click(await screen.findByTitle('세션 제목 편집'));
-    const titleInput = screen.getByLabelText('채팅 세션 제목');
+    await user.click(await screen.findByTitle('Edit session title'));
+    const titleInput = screen.getByLabelText('Chat session title');
     await user.clear(titleInput);
     await user.type(titleInput, 'Renamed Session');
-    await user.click(screen.getByTitle('제목 저장'));
+    await user.click(screen.getByTitle('Save title'));
 
     await waitFor(() => {
       expect(mocks.updateChatSession).toHaveBeenCalledWith('session-1', {
@@ -865,7 +758,7 @@ describe('Simulation2Page chat input', () => {
     });
   });
 
-  it('restores a persisted parameter draft into edit mode and clears it after save succeeds', async () => {
+  it('restores a persisted parameter draft into the parameter editor and clears it after save succeeds', async () => {
     const user = userEvent.setup();
     mockReadyParameterSession();
     mockUpdatedParameterSession();
@@ -877,11 +770,11 @@ describe('Simulation2Page chat input', () => {
 
     render(<Simulation2Page initialSessionId="session-1" />);
 
-    const saveButton = await screen.findByRole('button', { name: /파라미터 저장/ });
+    const saveButton = await screen.findByRole('button', { name: /Save parameters/ });
+    expect(screen.getByText('Parameter Editor')).toBeInTheDocument();
     await waitFor(() => {
       expect(saveButton).toBeEnabled();
     });
-    expect(screen.getByTitle('편집 취소')).toBeInTheDocument();
     expect(screen.getByDisplayValue('99')).toBeInTheDocument();
 
     await user.click(saveButton);
@@ -892,24 +785,24 @@ describe('Simulation2Page chat input', () => {
     expect(usePfmDraftStore.getState().getParameterDraft('sim-1')).toBeNull();
   });
 
-  it('clears a restored parameter draft when parameter editing is cancelled', async () => {
+  it('enables parameter save only after applied parameters are modified', async () => {
     const user = userEvent.setup();
     mockReadyParameterSession();
-    usePfmDraftStore.getState().setParameterDraft(
-      'sim-1',
-      createEditableParameterDraft(),
-      { customNumber: '99' },
-    );
 
     render(<Simulation2Page initialSessionId="session-1" />);
 
-    const cancelEditButton = await screen.findByTitle('편집 취소');
-    await user.click(cancelEditButton);
+    const saveButton = await screen.findByRole('button', { name: /Save parameters/ });
+    await waitFor(() => {
+      expect(saveButton).toBeDisabled();
+    });
+
+    const coolingRateInput = screen.getByDisplayValue('6');
+    await user.clear(coolingRateInput);
+    await user.type(coolingRateInput, '7');
 
     await waitFor(() => {
-      expect(usePfmDraftStore.getState().getParameterDraft('sim-1')).toBeNull();
+      expect(saveButton).toBeEnabled();
     });
-    expect(screen.getByTitle('파라미터 편집')).toBeInTheDocument();
   });
 
   it('restores active jobs with cache-only list query and opens job monitor websocket', async () => {
@@ -1105,7 +998,7 @@ describe('Simulation2Page chat input', () => {
 
     render(<Simulation2Page initialSessionId="session-1" />);
 
-    const cancelButton = await screen.findByTitle('대기 중 작업 취소');
+    const cancelButton = await screen.findByTitle('Cancel pending job');
     expect(cancelButton).toBeEnabled();
 
     await user.click(cancelButton);
@@ -1129,7 +1022,7 @@ describe('Simulation2Page chat input', () => {
 
     render(<Simulation2Page initialSessionId="session-1" />);
 
-    const openButton = await screen.findByTitle('시각화 열기');
+    const openButton = await screen.findByTitle('Open visualization');
     await user.click(openButton);
 
     await waitFor(() => {
@@ -1158,12 +1051,12 @@ describe('Simulation2Page chat input', () => {
 
     render(<Simulation2Page initialSessionId="session-1" />);
 
-    await user.click(await screen.findByTitle('시각화 열기'));
+    await user.click(await screen.findByTitle('Open visualization'));
     await waitFor(() => {
       expect(screen.getByTestId('vtk-result-viewer')).toBeInTheDocument();
     });
 
-    await user.click(screen.getByTitle('시각화 종료'));
+    await user.click(screen.getByTitle('Close visualization'));
     await waitFor(() => {
       expect(screen.queryByTestId('vtk-result-viewer')).not.toBeInTheDocument();
     });
@@ -1181,7 +1074,7 @@ describe('Simulation2Page chat input', () => {
 
     render(<Simulation2Page initialSessionId="session-1" />);
 
-    await user.click(await screen.findByTitle('대기 중 작업 취소'));
+    await user.click(await screen.findByTitle('Cancel pending job'));
 
     await waitFor(() => {
       expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({

@@ -3,10 +3,27 @@ export interface DirectTimestepInputParseResult {
   error: string | null;
 }
 
-export function getDirectTimestepInputHint(maxTimestep: number | null): string {
+export interface DirectTimestepInputMessages {
+  min: string;
+  rangePrefix: string;
+  rangeSuffix: string;
+  required: string;
+}
+
+const DEFAULT_DIRECT_TIMESTEP_MESSAGES: DirectTimestepInputMessages = {
+  min: 'Enter an integer timestep of 0 or greater.',
+  rangePrefix: 'Enter an integer timestep between 0 and',
+  rangeSuffix: 'inclusive.',
+  required: 'Enter a timestep to move to.',
+};
+
+export function getDirectTimestepInputHint(
+  maxTimestep: number | null,
+  messages: DirectTimestepInputMessages = DEFAULT_DIRECT_TIMESTEP_MESSAGES,
+): string {
   return maxTimestep === null
-    ? '0 이상의 정수 timestep을 입력하세요.'
-    : `0부터 ${maxTimestep} 사이의 정수 timestep을 입력하세요.`;
+    ? messages.min
+    : `${messages.rangePrefix} ${maxTimestep} ${messages.rangeSuffix}`;
 }
 
 export function getDirectTimestepMax(lastTimestep: number | null): number | null {
@@ -18,14 +35,15 @@ export function getDirectTimestepMax(lastTimestep: number | null): number | null
 export function parseDirectTimestepInput(
   value: string,
   maxTimestep: number | null,
+  messages: DirectTimestepInputMessages = DEFAULT_DIRECT_TIMESTEP_MESSAGES,
 ): DirectTimestepInputParseResult {
   const trimmedValue = value.trim();
-  const hint = getDirectTimestepInputHint(maxTimestep);
+  const hint = getDirectTimestepInputHint(maxTimestep, messages);
 
   if (trimmedValue === '') {
     return {
       timestep: null,
-      error: '이동할 timestep 정수를 입력하세요.',
+      error: messages.required,
     };
   }
 

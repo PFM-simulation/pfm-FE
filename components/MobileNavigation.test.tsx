@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { LanguageProvider } from '@/components/providers/LanguageProvider';
-import { MobileNavigation } from '@/components/MobileNavigation';
+import { MobileNavigation } from '@/components/layout/MobileNavigation';
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/simulation2',
@@ -17,7 +17,7 @@ describe('MobileNavigation language switch', () => {
     localStorage.clear();
   });
 
-  it('updates the portal menu labels when the language button is clicked', () => {
+  it('updates the localized portal controls when the language button is clicked', () => {
     render(
       <LanguageProvider>
         <MobileNavigation />
@@ -33,6 +33,6 @@ describe('MobileNavigation language switch', () => {
 
     expect(screen.getByText('내비게이션')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /영어로 전환/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '홈' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Home' })).toBeInTheDocument();
   });
 });

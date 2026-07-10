@@ -48,7 +48,7 @@
   - `user.emailVerifiedAt`: string | null, required, 이메일 인증 완료 시각.
   - `user.name`: string, required, 사용자 이름.
   - `user.organization`: string | null, optional, 소속 기관.
-  - `user.role`: string, required, 사용자 역할.
+  - `user.role`: string, required, 사용자 역할. 값은 `user`, `admin`, `kmu_cmsl` 중 하나다.
   - `user.status`: string, required, 사용자 상태.
 - Status codes:
   - `200 OK`: 로그인 성공.
@@ -74,7 +74,7 @@
   - `emailVerifiedAt`: string | null, required, 이메일 인증 완료 시각.
   - `name`: string, required, 사용자 이름.
   - `organization`: string | null, optional, 소속 기관.
-  - `role`: string, required, 사용자 역할.
+  - `role`: string, required, 사용자 역할. 값은 `user`, `admin`, `kmu_cmsl` 중 하나다.
   - `status`: string, required, 사용자 상태.
 - Status codes:
   - `200 OK`: 조회 성공.
@@ -184,13 +184,67 @@
   - `VALIDATION_ERROR`: 이메일 또는 코드 형식 오류.
   - `PASSWORD_RESET_CODE_INVALID`: 계정 정보 불일치, 코드 불일치 또는 만료.
 
+## Node Monitoring Backend 계약
+- 설명: node monitoring UI는 API 서버가 Lab Gateway node monitoring endpoint를 proxy한 결과만 사용한다.
+- 접근 권한: `admin` 또는 `kmu_cmsl`. `kmu_cmsl`은 관리자 콘솔 접근 권한이 아니며 `/simulation2`의 node monitoring 탭만 사용할 수 있다.
+- 프론트는 Lab Gateway URL을 직접 호출하지 않는다. 모든 호출은 `lib/api/nodeMonitoring.ts` helper를 통해 `/api/v1/admin/nodes/*` endpoint로 수행한다.
+
+### GET /api/v1/admin/nodes/count
+- 설명: live probe에 응답한 worker node 개수를 조회한다.
+- 인증: authenticated admin 또는 kmu_cmsl.
+- Path params: 없음.
+- Query params: 없음.
+- Request body: 없음.
+- Response body:
+  - `totalNodes`: number, required, live probe에 응답한 worker node 수.
+  - `checkedAt`: string, required, Lab Gateway가 node 상태를 확인한 시각.
+- Status codes:
+  - `200 OK`: 조회 성공.
+  - `401`: 인증 실패.
+  - `403`: node 상태 열람 권한 없음.
+  - `502`: Lab Gateway node monitoring upstream 호출 실패 또는 응답 형식 오류.
+- Error cases:
+  - `UNAUTHORIZED`: 인증 실패.
+  - `FORBIDDEN`: node 상태 열람 권한 없음.
+  - `UPSTREAM_REQUEST_ERROR`: Lab Gateway node monitoring 응답 처리 실패.
+
+### GET /api/v1/admin/nodes/cpu-usage
+- 설명: worker node별 CPU 사용량과 사용 가능한 CPU slot 수를 조회한다.
+- 인증: authenticated admin 또는 kmu_cmsl.
+- Path params: 없음.
+- Query params: 없음.
+- Request body: 없음.
+- Response body:
+  - `totalNodes`: number, required, 응답에 포함된 worker node 수.
+  - `checkedAt`: string, required, Lab Gateway가 node 상태를 확인한 시각.
+  - `reservedCpusPerNode`: number, required, 자동 배정에서 node별로 남겨두는 CPU 수.
+  - `nodes`: array, required, node별 CPU 사용량 목록.
+  - `nodes[].node`: string, required, worker node 이름.
+  - `nodes[].totalCpus`: number, required, node의 전체 CPU 수.
+  - `nodes[].reservedCpus`: number, required, 자동 배정에서 제외되는 CPU 수.
+  - `nodes[].usableCpus`: number, required, 자동 배정 가능한 CPU 수.
+  - `nodes[].availableCpuSlots`: number, required, 현재 추정 가능한 CPU slot 수.
+  - `nodes[].loadAverage1m`: number, required, 1분 load average.
+  - `nodes[].loadAverage5m`: number, required, 5분 load average.
+  - `nodes[].loadAverage15m`: number, required, 15분 load average.
+  - `nodes[].cpuUsagePercent`: number | null, required, CPU 사용률. 계산 실패 시 `null`.
+- Status codes:
+  - `200 OK`: 조회 성공.
+  - `401`: 인증 실패.
+  - `403`: node 상태 열람 권한 없음.
+  - `502`: Lab Gateway node monitoring upstream 호출 실패 또는 응답 형식 오류.
+- Error cases:
+  - `UNAUTHORIZED`: 인증 실패.
+  - `FORBIDDEN`: node 상태 열람 권한 없음.
+  - `UPSTREAM_REQUEST_ERROR`: Lab Gateway node monitoring 응답 처리 실패.
+
 ## CMS Backend 계약
 - 설명: CMS public/admin 화면은 API 서버의 MySQL 기반 CMS endpoint를 사용한다.
 - Resource names: `notices`, `gallery`, `publications`, `projects`, `members`, `alumni`, `popups`.
 - `data` payload 안의 CMS 필드는 기존 CMS DB 필드명과 호환되는 `snake_case`를 유지한다.
-- 프론트는 Supabase Storage SDK를 사용하지 않는다. API 서버가 MySQL `cms_assets`에 저장한 파일은 `thumbnail_asset_id`, `image_asset_id`, `attachment_asset_ids` 같은 asset id 필드로 참조한다.
-- 프론트 CMS 렌더링 경계는 asset id를 `GET /api/v1/cms/assets/{assetId}/content` URL로 변환한다. Legacy URL 문자열(`image_url`, `thumbnail_url`, `attachments[].url`, HTML content 내부 `src`/`href`)이 남아 있으면 제거하지 않고 fallback으로 사용하며, backend-relative asset path(`/api`, `/uploads`, `/media`, `/files` 등)는 `NEXT_PUBLIC_PFM_API_URL` 또는 `NEXT_PUBLIC_PFM_API_BASE_URL` origin으로 보정한다.
-- Admin endpoint 접근 권한은 `/api/v1/auth/login`과 `/api/v1/auth/me` 응답의 `user.role === "admin"`으로 판단한다.
+- 프론트는 Supabase Storage SDK를 사용하지 않는다. 기존 데이터가 MySQL `cms_assets` 기반 `thumbnail_asset_id`, `image_asset_id`, `attachment_asset_ids` 필드를 포함하면 public rendering에서 asset content URL로 변환한다.
+- Admin 파일 입력 UI는 CMS 자산 선택 팝업을 열고, 브라우저 파일은 `/api/v1/admin/cms/assets/uploads`로 업로드한 뒤 반환된 `assetId`를 `thumbnail_asset_id`, `image_asset_id`, `attachment_asset_ids` 또는 HTML 본문 내부 `/api/v1/cms/assets/{assetId}/content` 링크로 저장한다. legacy URL field(`image_url`, `thumbnail_url`, `attachments[].url`)는 기존 데이터 표시 fallback으로만 유지한다.
+- Admin endpoint 접근 권한은 `/api/v1/auth/login`과 `/api/v1/auth/me` 응답의 `user.role === "admin"`으로 판단한다. 단, node monitoring endpoint는 `admin` 또는 `kmu_cmsl` role을 허용한다.
 
 ### GET /api/v1/cms/assets/{assetId}
 - 설명: CMS 파일 asset 메타데이터를 공개 조회한다.
@@ -218,25 +272,205 @@
   - `200 OK`: 조회 성공.
   - `404 Not Found`: asset 없음.
 
-### POST /api/v1/admin/cms/assets
-- 설명: CMS 편집 화면에서 로컬 파일을 업로드하고 MySQL `cms_assets` asset으로 등록한다.
+### GET /api/v1/admin/cms/assets
+- 설명: 관리자 권한으로 CMS 파일 asset 목록을 조회한다. 프론트는 `sourceRelativePath`를 기준으로 폴더 트리와 파일 목록을 구성한다.
 - Auth: authenticated admin.
-- Request:
-  - `Content-Type`: `multipart/form-data`.
-  - `file`: binary, required, 업로드할 원본 파일. 이미지 본문 삽입, 대표 이미지, 팝업/멤버/프로젝트/Publication 이미지, 공지 첨부파일 업로드에 사용한다.
-- Response:
-  - `assetId`: integer, required, 생성된 CMS 파일 asset ID.
-  - `contentPath`: string, required, 공개 바이너리 조회 경로. 예상값은 `/api/v1/cms/assets/{assetId}/content`.
-  - `contentType`: string, required, 저장된 MIME 타입.
-  - `fileName`: string, required, 원본 파일명.
-  - `sizeBytes`: number, optional, 저장된 파일 크기.
-- Status:
-  - `201 Created` 또는 `200 OK`: 업로드 성공.
-  - `400`: 파일 누락 또는 지원하지 않는 파일.
+- Path params: 없음.
+- Query params:
+  - `page`: number, optional, 기본값은 backend 정책을 따른다.
+  - `size`: number, optional, 페이지 크기.
+  - `search`: string, optional, 파일명 또는 상대 경로 검색어.
+  - `path`: string, optional, 특정 논리 폴더 하위만 조회할 상대 경로.
+  - `contentTypePrefix`: string, optional, MIME prefix. 예: `image/`, `video/`.
+- Request body: 없음.
+- Response body:
+  - `items`: array, required, CMS asset 목록.
+  - `items[].assetId`: number, required.
+  - `items[].assetUuid`: string, required.
+  - `items[].sourceRelativePath`: string, required, 폴더 트리 구성에 사용하는 논리적 상대 경로.
+  - `items[].fileName`: string, required.
+  - `items[].contentType`: string, required.
+  - `items[].sizeBytes`: number, required.
+  - `items[].checksumSha256`: string, required.
+  - `items[].contentPath`: string, required, public binary content path.
+  - `items[].createdAt`: string, required.
+  - `items[].updatedAt`: string, required.
+  - `page`: number, required.
+  - `size`: number, required.
+  - `total`: number, required.
+- Status codes:
+  - `200 OK`: 조회 성공.
   - `401`: 인증 실패.
   - `403`: admin 권한 없음.
-  - `413`: 파일 크기 제한 초과.
-  - `422`: 요청 형식 오류.
+  - `422`: query/path 형식 오류.
+- Error cases:
+  - `VALIDATION_ERROR`: 잘못된 `path` query.
+  - `UNAUTHORIZED`: 인증 실패.
+  - `FORBIDDEN`: admin 권한 없음.
+
+### POST /api/v1/admin/cms/assets/uploads
+- 설명: 관리자 권한으로 브라우저 multipart 파일을 CMS asset으로 업로드한다.
+- Auth: authenticated admin.
+- Request headers:
+  - `Content-Type`: multipart/form-data.
+- Path params: 없음.
+- Query params: 없음.
+- Request body:
+  - `file`: binary, required, 업로드할 파일.
+  - `sourceRelativePath`: string, optional, 저장할 논리적 상대 경로. 생략 시 backend가 생성한다.
+  - `contentType`: string, optional, MIME 타입 override.
+- Response body:
+  - `assetId`: number, required.
+  - `assetUuid`: string, required.
+  - `sourceRelativePath`: string, required.
+  - `fileName`: string, required.
+  - `contentType`: string, required.
+  - `sizeBytes`: number, required.
+  - `checksumSha256`: string, required.
+  - `contentPath`: string, required.
+  - `createdAt`: string, required.
+  - `updatedAt`: string, required.
+- Status codes:
+  - `201 Created`: 업로드 성공.
+  - `400`: 빈 파일, 잘못된 파일명, 잘못된 상대 경로.
+  - `401`: 인증 실패.
+  - `403`: admin 권한 없음.
+  - `413`: 업로드 파일 크기 초과.
+  - `422`: multipart 요청 형식 오류.
+- Error cases:
+  - `VALIDATION_ERROR`: 빈 파일, 잘못된 파일명 또는 잘못된 상대 경로.
+  - `UNAUTHORIZED`: 인증 실패.
+  - `FORBIDDEN`: admin 권한 없음.
+  - `PAYLOAD_TOO_LARGE`: 업로드 파일 크기 초과.
+
+### POST /api/v1/admin/cms/assets
+- 설명: 관리자 권한으로 참조 스토리지 루트 하위 파일 1개를 MySQL `cms_assets`로 가져온다.
+- Auth: authenticated admin.
+- Path params: 없음.
+- Query params: 없음.
+- Request body:
+  - `sourceRelativePath`: string, required, 참조 스토리지 루트 기준 상대 파일 경로. 절대 경로와 `..` 경로는 허용하지 않는다.
+  - `contentType`: string, optional, MIME 타입. 생략 시 backend가 파일 확장자로 추론한다.
+- Response body:
+  - `assetId`: number, required, CMS 파일 asset ID.
+  - `assetUuid`: string, required, CMS 파일 asset UUID.
+  - `sourceRelativePath`: string, required, 가져온 참조 파일 상대 경로.
+  - `fileName`: string, required, 파일명.
+  - `contentType`: string, required, 저장된 MIME 타입.
+  - `sizeBytes`: number, required, 파일 크기.
+  - `checksumSha256`: string, required, 파일 checksum.
+  - `contentPath`: string, required, public binary content path.
+  - `createdAt`: string, required, 생성 시각.
+  - `updatedAt`: string, required, 수정 시각.
+- Status codes:
+  - `201 Created`: 가져오기 성공.
+  - `400`: 잘못된 상대 경로.
+  - `401`: 인증 실패.
+  - `403`: admin 권한 없음.
+  - `404`: 참조 파일 없음.
+  - `422`: 요청 본문 형식 오류.
+- Error cases:
+  - `VALIDATION_ERROR`: 잘못된 상대 경로.
+  - `UNAUTHORIZED`: 인증 실패.
+  - `FORBIDDEN`: admin 권한 없음.
+  - `NOT_FOUND`: 참조 파일 없음.
+
+### POST /api/v1/admin/cms/assets/batch
+- 설명: 관리자 권한으로 참조 스토리지 루트 하위 파일 여러 개를 MySQL `cms_assets`로 가져온다.
+- Auth: authenticated admin.
+- Path params: 없음.
+- Query params: 없음.
+- Request body:
+  - `items`: array, required, 1~100개 가져오기 요청 목록.
+  - `items[].sourceRelativePath`: string, required, 참조 스토리지 루트 기준 상대 파일 경로.
+  - `items[].contentType`: string, optional, MIME 타입.
+- Response body:
+  - `items`: array, required, 가져온 CMS asset 목록.
+  - `items[].assetId`: number, required.
+  - `items[].assetUuid`: string, required.
+  - `items[].sourceRelativePath`: string, required.
+  - `items[].fileName`: string, required.
+  - `items[].contentType`: string, required.
+  - `items[].sizeBytes`: number, required.
+  - `items[].checksumSha256`: string, required.
+  - `items[].contentPath`: string, required.
+  - `items[].createdAt`: string, required.
+  - `items[].updatedAt`: string, required.
+- Status codes:
+  - `201 Created`: 가져오기 성공.
+  - `400`: 잘못된 상대 경로 또는 `items` 개수 오류.
+  - `401`: 인증 실패.
+  - `403`: admin 권한 없음.
+  - `404`: 참조 파일 없음.
+  - `422`: 요청 본문 형식 오류.
+- Error cases:
+  - `VALIDATION_ERROR`: 잘못된 상대 경로 또는 `items` 개수 오류.
+  - `UNAUTHORIZED`: 인증 실패.
+  - `FORBIDDEN`: admin 권한 없음.
+  - `NOT_FOUND`: 참조 파일 없음.
+
+### PATCH /api/v1/admin/cms/assets/{assetId}
+- 설명: 관리자 권한으로 CMS 파일 asset의 파일명 또는 논리적 원본 상대 경로를 수정한다. 파일 바이너리 본문과 checksum은 변경하지 않는다.
+- Auth: authenticated admin.
+- Path params:
+  - `assetId`: integer, required, 수정할 CMS asset ID.
+- Query params: 없음.
+- Request body:
+  - `fileName`: string, optional, 변경할 파일명. 경로 문자는 제거되며 빈 파일명, `.`, `..`, 255자 초과 파일명은 허용하지 않는다.
+  - `sourceRelativePath`: string, optional, 변경할 논리적 원본 상대 경로. 절대 경로, `..`, 빈 path segment는 허용하지 않는다.
+- Validation:
+  - `fileName` 또는 `sourceRelativePath` 중 하나 이상 필요하다.
+  - `fileName`만 보내면 기존 `sourceRelativePath`의 마지막 파일명 segment도 함께 변경된다.
+  - `sourceRelativePath`만 보내면 `fileName`은 새 `sourceRelativePath`의 마지막 segment로 변경된다.
+  - 다른 asset이 같은 `sourceRelativePath`를 사용 중이면 `409 CONFLICT`가 반환된다.
+- Response body:
+  - `assetId`: number, required.
+  - `assetUuid`: string, required.
+  - `sourceRelativePath`: string, required, 수정 후 논리적 상대 경로.
+  - `fileName`: string, required, 수정 후 파일명.
+  - `contentType`: string, required.
+  - `sizeBytes`: number, required.
+  - `checksumSha256`: string, required.
+  - `contentPath`: string, required.
+  - `createdAt`: string, required.
+  - `updatedAt`: string, required.
+- Status codes:
+  - `200 OK`: 수정 성공.
+  - `400`: 수정 필드 누락, 잘못된 파일명, 잘못된 상대 경로.
+  - `401`: 인증 실패.
+  - `403`: admin 권한 없음.
+  - `404`: asset 없음.
+  - `409`: 동일한 `sourceRelativePath`를 다른 asset이 사용 중.
+  - `422`: 요청 본문 또는 path 파라미터 형식 오류.
+- Error cases:
+  - `VALIDATION_ERROR`: 수정 필드 누락, 잘못된 파일명 또는 잘못된 상대 경로.
+  - `UNAUTHORIZED`: 인증 실패.
+  - `FORBIDDEN`: admin 권한 없음.
+  - `NOT_FOUND`: asset 없음.
+  - `CONFLICT`: 동일한 `sourceRelativePath` 충돌.
+
+### DELETE /api/v1/admin/cms/assets/{assetId}
+- 설명: 관리자 권한으로 참조 중이지 않은 CMS 파일 asset을 삭제한다.
+- Auth: authenticated admin.
+- Path params:
+  - `assetId`: integer, required, 삭제할 CMS asset ID.
+- Query params: 없음.
+- Request body: 없음.
+- Response body:
+  - `assetId`: number, required.
+  - `deleted`: boolean, required.
+- Status codes:
+  - `200 OK`: 삭제 성공.
+  - `401`: 인증 실패.
+  - `403`: admin 권한 없음.
+  - `404`: asset 없음.
+  - `409`: CMS 콘텐츠 또는 page JSON이 asset을 참조 중.
+  - `422`: path 파라미터 형식 오류.
+- Error cases:
+  - `UNAUTHORIZED`: 인증 실패.
+  - `FORBIDDEN`: admin 권한 없음.
+  - `NOT_FOUND`: asset 없음.
+  - `CONFLICT`: 참조 중인 CMS asset 삭제 시도.
 
 ### GET /api/v1/cms/pages
 - 설명: CMS page 목록을 조회한다.

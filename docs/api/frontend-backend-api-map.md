@@ -6,7 +6,7 @@
 
 - Admin guard: `AdminPage3`가 `getCurrentAccount()`로 `GET /api/v1/auth/me`를 호출하고 `role === "admin"` 및 `status === "active"`를 확인한다.
 - Admin operations: System, Requests, Users, Simulations 탭은 기존 `lib/api/admin.ts` helper family를 그대로 사용한다.
-- CMS Posts tab: embedded `AdminPage`가 `createCmsRecord`로 `POST /api/v1/admin/cms/{resourceName}` family만 호출한다.
+- CMS Posts tab: embedded `AdminPage`가 공지/갤러리/논문 게시물을 생성하고, 같은 탭에서 `collectAllCmsRecords`, `deleteCmsRecord`, 기존 edit form의 `updateCmsRecord`를 통해 목록/편집/삭제를 수행한다.
 - CMS Content tab: embedded `AdminPage2`와 `components/pages/cms/*` form이 `lib/api/cms.ts` helper로 public/admin CMS endpoint family를 호출한다.
 - Auth page: `/pfm_chat/login`의 `LoginPage`만 로그인, 이메일 인증, 비밀번호 재설정 UI를 소유한다. `/forgot-password`와 `/reset-password`는 이 login page로 리다이렉트하며 별도 auth page component를 유지하지 않는다.
 
@@ -18,23 +18,37 @@ CMS public/admin 화면은 API 서버의 MySQL 기반 CMS contract만 사용한�
 - Public resource 목록/단건: `listCmsRecords`, `collectAllCmsRecords`, `getCmsRecordData`가 `GET /api/v1/cms/{resourceName}` family를 호출하고 `{ resource, id, data, createdAt }` wrapper를 기존 CMS UI record shape으로 평탄화한다.
 - `collectAllCmsRecords`는 첫 page 응답의 `size`가 `0` 또는 유효하지 않은 값이면 요청 size `100`을 fallback으로 사용하고, 서버가 더 작은 유효 page size를 반환하면 후속 page 요청도 그 page size로 맞춘다.
 - Admin page 수정: `updateCmsPageContent(pageKey, content)`가 `{ content }` body로 `PATCH /api/v1/admin/cms/pages/{pageKey}`를 호출한다.
-- Admin resource 생성/수정/삭제: `createCmsRecord`, `updateCmsRecord`, `deleteCmsRecord`가 `{ data }` body와 encoded path segment를 책임진다.
+- Admin asset manager: `/cmsl20043?tab=cms-assets`의 `AdminCmsAssetsPanel`은 `CmsAssetBrowser`를 렌더링하고 `lib/api/cms.ts`의 asset helper만 사용한다. 폴더 UI는 `sourceRelativePath`에서 계산하고, 이미지 전용 선택 팝업은 `contentTypePrefix=image/` query로 목록을 좁힌다. 파일명 변경은 `updateCmsAsset(assetId, { fileName })`, 폴더 이동은 `updateCmsAsset(assetId, { sourceRelativePath })`로 처리한다.
+- Admin file input: `components/pages/admin/AdminPage.tsx`, board edit page, CMS content edit form은 로컬 file input을 직접 저장하지 않고 `CmsAssetPickerDialog`를 연다. 팝업에서 로컬 파일은 저장 폴더 선택 팝업으로 대상 `sourceRelativePath`를 확정한 뒤 `uploadCmsAsset`으로 `/api/v1/admin/cms/assets/uploads`에 업로드하고, 선택된 asset ID를 `attachment_asset_ids`, `thumbnail_asset_id`, `image_asset_id`로 저장하거나 HTML 본문에 `/api/v1/cms/assets/{assetId}/content`를 삽입한다.
+- Admin resource 생성/수정/삭제: `createCmsRecord`, `updateCmsRecord`, `deleteCmsRecord`가 `{ data }` body와 encoded path segment를 책임진다. 생성/수정 helper는 backend가 허용하지 않는 legacy media field(`image_url`, `thumbnail_url`, `attachments`)를 request body에서 제거한다.
 - CMS admin 진입과 관리자 버튼 표시는 `useCmsAdminUser`의 `GET /api/v1/auth/me` 결과 `role === "admin"`으로 판단한다.
-- 별도 Supabase SDK는 사용하지 않는다. backend가 MySQL `cms_assets`로 이전한 파일은 `thumbnail_asset_id`, `image_asset_id`, `attachment_asset_ids` 같은 asset id 필드로 내려오며, public binary는 `GET /api/v1/cms/assets/{assetId}/content`로 읽는다.
-- CMS adapter는 `data`와 `content` 내부 값을 제거하지 않는다. 렌더링 경계의 `resolveCmsAssetContentUrl`/`getCmsMediaUrl`은 asset id를 `/api/v1/cms/assets/{assetId}/content` URL로 변환하고, legacy URL 문자열이 남아 있으면 `resolveCmsAssetUrl`/`resolveCmsHtmlAssetUrls`가 backend-relative asset path를 `NEXT_PUBLIC_PFM_API_URL` 또는 `NEXT_PUBLIC_PFM_API_BASE_URL` origin으로 보정한다.
-- CMS 편집 화면의 이미지/첨부파일 입력은 로컬 `<input type="file">`에서 선택한 `File`을 `uploadCmsAsset(file)`로 `POST /api/v1/admin/cms/assets`에 업로드한다. 화면 컴포넌트는 raw endpoint를 조립하지 않고, 업로드 결과 `assetId`를 `resolveCmsAssetContentUrl` 경계로 변환해 본문 HTML/legacy URL 필드/첨부파일 URL에 저장한다.
+- 별도 Supabase SDK는 사용하지 않는다. 기존 데이터가 `thumbnail_asset_id`, `image_asset_id`, `attachment_asset_ids` 같은 asset id 필드로 내려오면 public binary는 `GET /api/v1/cms/assets/{assetId}/content`로 읽고, 새 admin 파일 입력도 CMS asset ID field를 우선 저장한다.
+- CMS public adapter는 response `data`와 page `content` 내부 값을 제거하지 않는다. Admin resource mutation helper는 legacy media field를 저장 payload에서 제거한다. 렌더링 경계의 `resolveCmsAssetContentUrl`/`getCmsMediaUrl`은 asset id를 `/api/v1/cms/assets/{assetId}/content` URL로 변환하고, legacy URL 문자열이 남아 있으면 `resolveCmsAssetUrl`/`resolveCmsHtmlAssetUrls`가 backend-relative asset path를 `NEXT_PUBLIC_PFM_API_URL` 또는 `NEXT_PUBLIC_PFM_API_BASE_URL` origin으로 보정한다.
 - Gallery list와 home latest news gallery thumbnail은 `thumbnail_asset_id`를 우선 사용하고, 값이 없을 때만 `thumbnail_url` legacy field를 fallback으로 사용한다.
 - People members public UI는 `image_asset_id`를 우선 사용하고, 값이 없을 때만 `image_url` legacy field를 fallback으로 사용한다. Professor page content는 `profile_image_asset_id`를 우선 사용하고, 값이 없을 때 `profile_image_url`을 fallback으로 사용한다.
-- Gallery create/edit UI는 대표 이미지 입력으로 URL이 아니라 CMS asset ID를 받으며, 저장 payload는 `thumbnail_asset_id`를 보낸다. Editor 본문 이미지 삽입도 asset ID를 `/api/v1/cms/assets/{assetId}/content` URL로 변환해 사용한다.
+- Gallery create/edit UI는 대표 이미지를 CMS asset picker로 받고 저장 payload는 `thumbnail_asset_id`를 우선 사용한다. Editor 본문 이미지/첨부 삽입은 CMS asset content path를 사용한다.
+- Publication, project, member, popup create/edit UI는 새 이미지 파일을 CMS asset picker로 선택하고 `image_asset_id` 또는 `thumbnail_asset_id`를 저장한다. Notice 첨부는 `attachment_asset_ids` 배열을 저장한다. 기존 legacy URL field는 이미 저장된 데이터 표시 fallback으로만 유지한다.
+- Home page editor는 capability/topic/highlight 이미지에 asset ID 보조 필드를 노출하지 않고 URL 입력만 유지한다.
 - API 서버 origin 환경 변수는 기존 `NEXT_PUBLIC_PFM_API_URL`과 migration guide의 `NEXT_PUBLIC_PFM_API_BASE_URL`을 모두 지원한다. 값 끝에 실수로 `/api/v1`이 포함되어도 `lib/apiClient.ts`가 origin base로 정규화한 뒤 helper별 endpoint path를 붙인다. 둘 중 하나가 없으면 asset content URL이 frontend origin(`/api/v1/...`)으로 떨어져 이미지가 404가 될 수 있다.
 
 관련 helper:
 
 | Frontend helper | Backend endpoint family | Query/body policy | Test |
 | --- | --- | --- | --- |
-| `lib/api/cms.ts` | `/api/v1/cms/pages`, `/api/v1/cms/{resourceName}`, `/api/v1/admin/cms/pages`, `/api/v1/admin/cms/{resourceName}`, `/api/v1/admin/cms/assets` | list query는 확인된 `page`, `size`, `active`만 사용한다. Admin page body는 `{ content }`, admin resource body는 `{ data }`만 전송한다. Asset upload body는 multipart `file`만 전송하며 `Content-Type` boundary는 browser fetch가 설정한다. | `lib/api/cms.test.ts` |
+| `lib/api/cms.ts` | `/api/v1/cms/pages`, `/api/v1/cms/{resourceName}`, `/api/v1/admin/cms/pages`, `/api/v1/admin/cms/assets`, `/api/v1/admin/cms/assets/uploads`, `/api/v1/admin/cms/{resourceName}` | resource list query는 확인된 `page`, `size`, `active`만 사용한다. Admin page body는 `{ content }`, admin asset list는 `page`, `size`, `search`, `path`, `contentTypePrefix`, upload는 multipart `file/sourceRelativePath/contentType`, update는 `{ fileName?, sourceRelativePath? }`, import는 `{ sourceRelativePath, contentType? }` 또는 `{ items }`, admin resource body는 legacy media field를 제외한 `{ data }`만 전송한다. | `lib/api/cms.test.ts` |
 | `lib/cmsUtils.ts` | `/api/v1/cms/assets/{assetId}/content` | 렌더링 경계에서 CMS asset id를 public binary content URL로 변환한다. Legacy URL 문자열은 fallback으로만 사용한다. | `lib/cmsUtils.test.ts` |
+| `components/pages/cms/CmsAssetPickerDialog.tsx` | `/api/v1/admin/cms/assets`, `/api/v1/admin/cms/assets/uploads`, `/api/v1/cms/assets/{assetId}/content` | 파일 관련 사용자 intent는 팝업 안에서 CMS upload/select를 거친다. 로컬 파일 업로드는 저장 폴더 선택 팝업에서 확정한 `sourceRelativePath`로만 수행하고, 상위 편집 화면에는 선택된 `CmsAssetDto`만 전달한다. | TypeScript check |
 | `hooks/useCmsAdminUser.ts` | `/api/v1/auth/me` | 저장된 access token이 있을 때만 현재 사용자를 조회하고 `role === "admin"`만 CMS admin으로 노출한다. | TypeScript check |
+
+## 2026-07-06 Node Monitoring
+
+Node monitoring은 API 서버의 node monitoring proxy만 사용한다. Admin 콘솔의 System 탭은 더 이상 `/api/v1/system/health` 또는 `/api/v1/system/ready`를 호출하지 않고 node count와 CPU usage를 표시한다. `/simulation2`는 `/auth/me` 응답의 `role`이 `admin` 또는 `kmu_cmsl`일 때만 `Nodes` 탭을 렌더링한다. 일반 `user`는 해당 탭을 볼 수 없다. `kmu_cmsl`은 관리자 콘솔에 접근할 수 없으며 node monitoring API만 추가로 사용할 수 있다.
+
+| Frontend helper | Backend endpoint family | Query/body policy | Test |
+| --- | --- | --- | --- |
+| `lib/api/nodeMonitoring.ts` | `/api/v1/admin/nodes/count`, `/api/v1/admin/nodes/cpu-usage` | request body와 query를 보내지 않는다. 응답 DTO는 `totalNodes`, `checkedAt`, `reservedCpusPerNode`, `nodes[]` camelCase contract 그대로 사용한다. | `lib/api/nodeMonitoring.test.ts` |
+| `hooks/useNodeMonitoringQueries.ts` | node monitoring helper | 활성화된 화면에서만 15초 stale/refetch interval로 count와 CPU usage를 조회한다. | TypeScript check |
+| `components/node-monitoring/*` | node monitoring helper | endpoint 문자열을 만들지 않고 query hook 결과를 표시한다. | `components/pages/admin/adminPanels.test.tsx` |
 
 ## 2026-06-22 Login Email Verification
 

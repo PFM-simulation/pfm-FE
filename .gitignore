@@ -1,6 +1,7 @@
 # --- Dependencies ---
 node_modules/
 jspm_packages/
+package-lock.json
 
 # --- Package manager caches / debug logs ---
 .npm/
@@ -95,9 +96,6 @@ Thumbs.db
 # --- Uploaded Files ---
 uploaded_files/
 
-# --- Repository Codex rules ---
-!.codex/
-!.codex/**
 
 # Windows artifacts
 nul

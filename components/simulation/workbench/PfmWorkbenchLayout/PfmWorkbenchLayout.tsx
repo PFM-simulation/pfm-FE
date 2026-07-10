@@ -11,7 +11,7 @@ import {
   PanelRightOpen,
 } from 'lucide-react';
 
-import { useLanguage } from '@/components/providers/LanguageProvider';
+import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
 import { useApplyCssVariables } from '@/hooks/useCssVariables';
 import { cn } from '@/lib/utils';
@@ -81,7 +81,7 @@ export function PfmWorkbenchLayout({
   contextPanel,
   children,
 }: PfmWorkbenchLayoutProps) {
-  const { t } = useLanguage();
+  const { t } = useOptionalLanguage();
   const workbenchGridRef = useRef<HTMLDivElement | null>(null);
   const workbenchSectionRef = useRef<HTMLElement | null>(null);
   const previousIsCompactLayoutRef = useRef<boolean | null>(null);
@@ -257,6 +257,13 @@ export function PfmWorkbenchLayout({
   }, [updateWorkbenchHeight, workbenchHeight]);
 
   useEffect(() => {
+    if (typeof window.matchMedia !== 'function') {
+      setIsCompactLayout(false);
+      updateWorkbenchHeight(Math.max(DEFAULT_WORKBENCH_HEIGHT, window.innerHeight - 24));
+
+      return;
+    }
+
     const mediaQuery = window.matchMedia(COMPACT_WORKBENCH_MEDIA_QUERY);
     const getAdaptiveHeight = () => (
       mediaQuery.matches
@@ -328,7 +335,7 @@ export function PfmWorkbenchLayout({
               size="icon"
               className="h-8 w-8 shrink-0 text-slate-600"
               onClick={() => setIsSidebarOpen(open => !open)}
-              title={isSidebarOpen ? t('pfm.layout.collapse_left') : t('pfm.layout.open_left')}
+              title={isSidebarOpen ? t('simulation2.layout.leftClose') : t('simulation2.layout.leftOpen')}
             >
               {isSidebarOpen ? <PanelLeftClose className="h-4 w-4" /> : <PanelLeftOpen className="h-4 w-4" />}
             </Button>
@@ -352,7 +359,7 @@ export function PfmWorkbenchLayout({
               size="icon"
               className="h-8 w-8 shrink-0 text-slate-600"
               onClick={() => setIsContextOpen(open => !open)}
-              title={isContextOpen ? t('pfm.layout.collapse_right') : t('pfm.layout.open_right')}
+              title={isContextOpen ? t('simulation2.layout.rightClose') : t('simulation2.layout.rightOpen')}
             >
               {isContextOpen ? <PanelRightClose className="h-4 w-4" /> : <PanelRightOpen className="h-4 w-4" />}
             </Button>
@@ -377,8 +384,8 @@ export function PfmWorkbenchLayout({
             <button
               type="button"
               className="relative z-20 hidden h-full w-2 cursor-col-resize touch-none items-center justify-center border-r border-slate-200 bg-slate-50 text-slate-400 transition-colors hover:bg-blue-50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary xl:flex"
-              title={t('pfm.layout.resize_left')}
-              aria-label={t('pfm.layout.resize_left')}
+              title={t('simulation2.layout.leftResize')}
+              aria-label={t('simulation2.layout.leftResize')}
               role="separator"
               aria-orientation="vertical"
               aria-valuemin={MIN_SIDEBAR_WIDTH}
@@ -404,8 +411,8 @@ export function PfmWorkbenchLayout({
             <button
               type="button"
               className="relative z-20 hidden h-full w-2 cursor-col-resize touch-none items-center justify-center border-l border-slate-200 bg-slate-50 text-slate-400 transition-colors hover:bg-blue-50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary xl:flex"
-              title={t('pfm.layout.resize_right')}
-              aria-label={t('pfm.layout.resize_right')}
+              title={t('simulation2.layout.rightResize')}
+              aria-label={t('simulation2.layout.rightResize')}
               role="separator"
               aria-orientation="vertical"
               aria-valuemin={MIN_CONTEXT_WIDTH}
@@ -435,14 +442,14 @@ export function PfmWorkbenchLayout({
             <button
               type="button"
               className="absolute inset-0 bg-slate-950/45 backdrop-blur-sm"
-              aria-label={t('pfm.layout.collapse_left')}
+              aria-label={t('simulation2.layout.leftClose')}
               onClick={() => setIsSidebarOpen(false)}
             />
             <aside
               className="absolute inset-y-0 left-0 flex w-[min(23rem,calc(100vw-2rem))] max-w-full flex-col overflow-hidden bg-white shadow-2xl animate-in slide-in-from-left duration-200"
               role="dialog"
               aria-modal="true"
-              aria-label={t('pfm.layout.open_left')}
+              aria-label={t('simulation2.layout.leftOpen')}
             >
               {sidebar}
             </aside>
@@ -454,14 +461,14 @@ export function PfmWorkbenchLayout({
             <button
               type="button"
               className="absolute inset-0 bg-slate-950/45 backdrop-blur-sm"
-              aria-label={t('pfm.layout.collapse_right')}
+              aria-label={t('simulation2.layout.rightClose')}
               onClick={() => setIsContextOpen(false)}
             />
             <aside
               className="absolute inset-y-0 right-0 flex w-[min(24rem,calc(100vw-2rem))] max-w-full flex-col overflow-hidden bg-white shadow-2xl animate-in slide-in-from-right duration-200"
               role="dialog"
               aria-modal="true"
-              aria-label={t('pfm.layout.open_right')}
+              aria-label={t('simulation2.layout.rightOpen')}
             >
               {contextPanel}
             </aside>
@@ -471,8 +478,8 @@ export function PfmWorkbenchLayout({
         <button
           type="button"
           className="relative z-30 hidden h-5 w-full shrink-0 cursor-row-resize touch-none items-center justify-center rounded-md border border-slate-200 bg-slate-100 text-slate-500 shadow-sm transition-colors hover:bg-blue-50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary xl:flex"
-          title={t('pfm.layout.resize_height')}
-          aria-label={t('pfm.layout.resize_height')}
+          title={t('simulation2.layout.heightResize')}
+          aria-label={t('simulation2.layout.heightResize')}
           role="separator"
           aria-orientation="horizontal"
           aria-valuemin={MIN_WORKBENCH_HEIGHT}

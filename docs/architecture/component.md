@@ -1,19 +1,32 @@
 # 컴포넌트 및 모듈 문서 - pfm-FE
 
-## 2026-06-29 CMS Asset Rendering
-- `lib/cmsUtils.ts`는 CMS media asset id를 `/api/v1/cms/assets/{assetId}/content` URL로 변환하는 렌더링 helper를 제공한다.
-- Gallery list와 home latest news gallery thumbnail은 `thumbnail_asset_id`를 우선 사용하고, 값이 없을 때만 legacy `thumbnail_url`을 fallback으로 사용한다.
-- People members page와 member detail modal은 `image_asset_id`를 우선 사용하고, 값이 없을 때만 legacy `image_url`을 fallback으로 사용한다. Professor page content는 `profile_image_asset_id`를 우선 사용하고, 값이 없을 때 `profile_image_url`을 fallback으로 사용한다.
+## 2026-07-06 CMS Asset Manager Flow
+- `AdminPage3`는 `cms-assets` 탭을 추가로 소유하며 `AdminCmsAssetsPanel`을 렌더링한다. 탭 URL 값은 `components/pages/admin/adminUrlState.ts`의 허용 목록에 포함된다.
+- `components/pages/cms/CmsAssetBrowser.tsx`는 CMS asset을 접기/펼치기 가능한 폴더 방식으로 탐색하고 선택 파일을 미리보기하는 UI boundary다. 폴더 구조는 backend가 반환한 `sourceRelativePath`에서 계산하며 펼침 상태는 브라우저 UI-local state로만 관리한다.
+- `CmsAssetBrowser`는 `lib/api/cms.ts`의 `collectAllCmsAssets`, `uploadCmsAsset`, `importCmsAsset`, `updateCmsAsset`, `deleteCmsAsset`만 호출한다. 화면에서 `/api/v1/admin/cms/assets*` endpoint 문자열을 직접 조립하지 않는다.
+- `components/pages/cms/CmsAssetPickerDialog.tsx`는 게시글/멤버/프로젝트/논문/팝업 편집 중 파일이 필요한 순간 열리는 공통 자산 선택 팝업이다. 로컬 파일 drag/drop, 붙여넣기 또는 업로드 버튼은 팝업 내부에서만 처리하며, `CmsAssetBrowser`의 저장 폴더 선택 팝업에서 대상 폴더를 확정한 뒤 CMS 업로드를 수행한다.
+- `AdminPage`의 Quill 본문 이미지/첨부 삽입은 로컬 `data:` URL을 만들지 않고 CMS asset content path를 삽입한다. Quill paste/drop 파일 이벤트는 기본 삽입 전에 차단하고 CMS asset picker에 초기 업로드 파일로 전달한다. 저장 전 HTML에서도 `data:`, `blob:`, `file:` 이미지 tag를 제거한다. 공지 첨부는 `attachment_asset_ids`, 갤러리 대표 이미지는 `thumbnail_asset_id`, publication 이미지는 `image_asset_id`를 저장한다.
+- `EditNoticePage`, `EditGalleryPage`, `EditPopupPage`의 Tiptap 파일 버튼과 paste/drop 파일 이벤트는 상위 편집 화면에 CMS asset 선택 intent를 전달한다. 선택된 asset은 HTML 본문에 `/api/v1/cms/assets/{assetId}/content` 링크 또는 이미지로 삽입된다. Tiptap update와 저장 직전 HTML도 같은 규칙으로 unsafe browser-local image를 제거한다.
+- `EditMemberPage`, `EditProjectPage`, `EditPublicationPage`, `EditPopupPage`의 대표 이미지 필드는 CMS asset picker로 선택하며 저장 payload는 legacy URL field 대신 `*_asset_id`를 우선 사용한다.
+- `lib/api/cms.ts`의 `createCmsRecord`와 `updateCmsRecord`는 admin resource mutation payload에서 legacy media field인 `image_url`, `thumbnail_url`, `attachments`를 제거한 뒤 `{ data }` wrapper로 전송한다. legacy URL field는 public rendering fallback으로만 읽는다.
+- 이름 변경과 폴더 이동은 `CmsAssetBrowser`가 편집 입력값을 만들고 `updateCmsAsset()` helper에 `{ fileName }` 또는 `{ sourceRelativePath }` DTO로 전달한다. UI component는 백엔드 HTTP 호출을 직접 만들지 않는다.
+
+## 2026-07-01 CMS File Input Admin Flow
+- 이 섹션은 2026-07-06 CMS asset manager 도입 전 legacy file input 흐름을 기록한다. 새 관리자 편집 흐름은 `data:` URL 저장 대신 CMS asset upload/picker와 `*_asset_id` 참조를 우선 사용한다.
+- `lib/cmsUtils.ts`는 기존 CMS media asset id를 `/api/v1/cms/assets/{assetId}/content` URL로 변환하고, legacy URL 문자열은 public rendering fallback으로 보정한다.
+- 로컬 파일을 `data:` URL payload로 변환하던 legacy helper와 file input button 경로는 신규 admin 저장 흐름에서 사용하지 않는다.
+- Home page editor는 capability/topic/highlight 이미지에 별도 asset ID 보조 필드를 노출하지 않고 main UI와 같은 URL 입력만 유지한다.
+- 기존 public renderer는 이미 저장된 `thumbnail_asset_id`, `image_asset_id`, `attachment_asset_ids`를 계속 표시할 수 있어야 하며, 신규 admin 파일 입력은 legacy URL field fallback 경로로 표시된다.
 - Notice detail은 `attachments` 배열에 null 또는 URL 없는 항목이 섞여도 렌더링 전에 제거하고, 유효한 legacy attachment URL만 `resolveCmsAssetUrl`로 보정해 표시한다.
-- Gallery create/edit form은 대표 이미지를 로컬 파일 업로드로 받고, 업로드 결과 `assetId`를 `thumbnail_asset_id` payload로 저장한다.
-- CMS admin/board edit 화면의 본문 이미지, 대표 이미지, 프로필 이미지, 팝업 이미지, 공지 첨부파일은 URL 문자열을 직접 입력받지 않고 `<input type="file">`로 선택한 파일을 `uploadCmsAsset(file)` adapter를 통해 업로드한다. 업로드 결과 URL 변환은 `lib/cmsAssetUpload.ts`와 `lib/cmsUtils.ts` 경계에서 처리한다.
 - Research page 대표 미디어는 `representative_media`와 보정된 URL이 모두 있을 때만 이미지/비디오를 렌더링하고, 값이 없으면 placeholder를 표시한다.
 - `CmsImage`는 이미 계산된 URL 문자열을 표시하는 presentation wrapper이며, resource별 field 선택이나 backend contract 판단을 직접 소유하지 않는다.
 - `ImageCarousel`은 CMS section media 배열에 null/undefined 항목이 섞여도 렌더링 전에 제거하며, URL 보정은 `lib/cmsUtils.ts` helper에 위임한다.
 
 ## 2026-06-29 Admin Console Consolidation
+- 2026-07-06 이후 `AdminPage` Quill image/link toolbar는 CMS asset picker를 열고, 선택된 asset content path를 본문에 삽입한다. 브라우저-local `data:` URL embed는 신규 저장 경로로 사용하지 않는다.
+- `AdminPage` does not register `quill-image-resize-module-react` because that package bundles a Quill 1-era runtime and can throw opaque browser `Event` errors under `react-quill-new`/Quill 2.
 - `AdminPage3`는 관리자 콘솔의 단일 page shell이다. URL tab state, 관리자 권한 guard, System/Requests/Users/Simulations 탭 orchestration을 소유한다.
-- CMS 게시물 등록은 `AdminPage`를 `cms-posts` 탭에 embedded로 렌더링한다. 이 컴포넌트는 `createCmsRecord` helper 호출과 form state만 담당하며, 통합 shell 안에서는 로그아웃이나 App Router 이동을 직접 수행하지 않는다.
+- CMS 게시물 등록/관리는 `AdminPage`를 `cms-posts` 탭에 embedded로 렌더링한다. 이 컴포넌트는 `createCmsRecord`, `collectAllCmsRecords`, `deleteCmsRecord` helper 호출과 form/list/edit 전환 state만 담당하며, 통합 shell 안에서는 로그아웃을 직접 수행하지 않는다. Notice/Gallery/Publication 편집은 기존 edit form을 탭 내부에서 재사용하고 저장/취소 후 목록으로 돌아간다.
 - CMS 콘텐츠 관리는 `AdminPage2`를 `cms-content` 탭에 embedded로 렌더링한다. 이 컴포넌트는 `collectAllCmsRecords`, `listCmsPages`, `deleteCmsRecord` helper와 CMS edit form 전환만 담당하며, 목록 조회 실패 시 loading state를 종료하고 화면 상태만 정리한다.
 - `/cmsl2004`와 `/cmsl20042`는 각각 `/cmsl20043?tab=cms-posts`, `/cmsl20043?tab=cms-content`로 리다이렉트한다. 이전 독립 admin login flow는 유지하지 않는다.
 - 인증 화면 component는 `LoginPage` 하나만 둔다. 기존 legacy admin login, forgot password page, reset password page component는 제거하고, 비밀번호 재설정은 `LoginPage` 내부 dialog가 담당한다.
@@ -62,6 +75,7 @@
 ## 2026-06-28 Components Folder Boundaries
 - `components/ui/*` remains the shadcn primitive layer and does not own domain workflow behavior.
 - App-wide presentation boundaries are split into `components/layout/*`, `components/providers/*`, `components/public-site/*`, and `components/cms/*`.
+- `LanguageProvider` owns the current UI language, translation lookup, html `lang`, and presentation locale selection only. Admin, simulation workbench, navigation, and node monitoring components may consume it for labels and formatting, but API DTOs, domain models, workflow status values, and backend contracts remain language-neutral.
 - Route-facing page containers are grouped under `components/pages/admin`, `components/pages/auth`, `components/pages/board`, `components/pages/cms`, `components/pages/public`, and `components/pages/simulation`.
 - Simulation UI is grouped by ownership: `components/simulation/workbench/*` for shell/layout, `components/simulation/viewer/*` for VTK rendering/cache/helpers, `components/simulation/results/*` for result exploration and job result UI, and `components/simulation/sessions/*` for chat/session/simulation list state.
 - Cross-folder imports should prefer the `@/...` alias; relative imports are reserved for same small subfolder helpers and tests.
@@ -79,7 +93,7 @@
 ## 분리 기준
 - 공통 단위: `components/ui/*` shadcn primitives, `hooks/*`, `lib/utils.ts`.
 - 기능 전용 단위: `components/simulation/*`는 `/simulation2` PFM 시뮬레이션 앱 전용 UI를 담당한다.
-- 워크벤치 단위: `components/simulation/workbench/*`는 `/simulation2`의 좌측 세션 트리, 중앙 3탭, 우측 컨텍스트 패널 배치만 담당한다.
+- 워크벤치 단위: `components/simulation/workbench/*`는 `/simulation2`의 좌측 세션 트리, 기본 중앙 3탭과 권한형 Nodes 탭, 우측 컨텍스트 패널 배치만 담당한다.
 - Service/Application 단위: 현재 프론트엔드는 별도 service class보다 `lib/api/*` API wrapper와 페이지 단위 orchestration을 사용한다.
 - Repository/Adapter 단위: `lib/apiClient.ts`, `lib/api/*`, `lib/auth.ts`가 backend/external API 호출 경계를 담당한다.
 - UI 또는 Presentation 단위: `components/pages/simulation/Simulation2Page.tsx`는 workflow 상태, 기존 API helper 호출, 사용자 intent handler 조립만 담당하며, 재사용 가능한 시뮬레이션 UI는 `components/simulation/*`와 `components/simulation/workbench/*`로 분리한다.
@@ -97,8 +111,9 @@
 - `ResultWorkspace`는 `mode='explorer' | 'viewer' | 'all'`로 Result Explorer와 direct VTK viewer를 중앙 워크벤치 탭에 분리 렌더링할 수 있다. API helper 호출이나 visualization session 생성 책임을 갖지 않는다. `/simulation2` 워크벤치에서는 `VtkResultViewer`의 컬러맵/range/analysis/export 도구를 우측 context panel host로 portal 렌더링한다.
 - `PfmWorkbenchLayout`은 toolbar, left sidebar, center workspace, right context panel의 구조, panel collapse 상태, 데스크톱 좌/우 패널 폭 조절 handle, 전체 워크벤치 높이 조절 handle만 담당한다. 워크벤치 본문은 VTK.js viewer 표시 공간을 확보하기 위해 조절 가능한 고정 높이 안에 배치하고, 좌측/중앙/우측 패널은 같은 높이 안에서 서로 독립된 내부 스크롤 경계를 가진다. `xl` 미만 compact layout에서는 좌측 세션 트리와 우측 context panel을 각각 좌/우 overlay drawer로 열어 desktop 기능을 유지한다. 좌/우 폭 조절 handle과 하단 전체 높이 handle은 VTK canvas보다 높은 stacking layer에 두며 compact layout에서는 숨긴다.
 - `SimulationTreeSidebar`는 `useChatSessions`, `useSimulationList`, `useSimulationJobResults`를 사용해 chat session -> linked simulation -> selected simulation jobs 트리를 구성한다. 전체 simulation별 job을 반복 조회하지 않고 현재 선택된 simulation의 job만 채운다. 사용자가 다른 simulation job 패널을 펼치면 해당 simulation 선택 흐름을 트리거해 실제 job 목록을 로드한다. 세션은 좌측 패널 상단에서 backend page/size 응답으로 이동하고, rename/delete는 `useChatSessions`의 `updateChatSession`/`deleteChatSession` helper 경계를 통해 수행한다. 현재 simulation의 job 목록은 로드된 cache-only 응답 안에서 client page를 나눈다.
-- `WorkbenchTabs`는 `chat`, `visualization`, `resultExplorer` 세 중앙 탭의 전환과 고정 높이 탭 content frame만 담당한다. 탭 바깥의 중앙 스크롤을 만들지 않고, 각 탭 view가 필요한 내부 스크롤 경계를 소유한다.
-- `ChatWorkbenchView`, `VisualizationWorkbenchView`, `ResultExplorerWorkbenchView`는 각 중앙 탭의 frame과 empty state만 담당하고 기존 chat/result/viewer 컴포넌트를 재사용한다. 채팅 탭은 별도 simulation/job/input summary 카드를 두지 않고 `ChatPanel`의 compact header가 현재 chat session title, rename, delete intent를 노출한다. 하단 입력 영역은 고정하고 message timeline 영역만 남은 높이에서 스크롤한다. Result Explorer 탭은 자체 result content 스크롤을 가진다.
+- `WorkbenchTabs`는 기본 `chat`, `visualization`, `resultExplorer` 세 중앙 탭과 `admin`/`kmu_cmsl` 역할에만 노출되는 `nodeMonitoring` 네 번째 탭의 전환 및 고정 높이 탭 content frame만 담당한다. 탭 바깥의 중앙 스크롤을 만들지 않고, 각 탭 view가 필요한 내부 스크롤 경계를 소유한다.
+- `ChatWorkbenchView`, `VisualizationWorkbenchView`, `ResultExplorerWorkbenchView`는 각 기본 중앙 탭의 frame과 empty state만 담당하고 기존 chat/result/viewer 컴포넌트를 재사용한다. 채팅 탭은 별도 simulation/job/input summary 카드를 두지 않고 `ChatPanel`의 compact header가 현재 chat session title, rename, delete intent를 노출한다. 하단 입력 영역은 고정하고 message timeline 영역만 남은 높이에서 스크롤한다. Result Explorer 탭은 자체 result content 스크롤을 가진다.
+- `NodeMonitoringQueryPanel`은 권한형 `nodeMonitoring` 탭이 활성화된 동안만 `useNodeMonitoringQueries`를 연결하고, `NodeMonitoringPanel`에 조회 상태와 refresh intent를 전달한다. 역할 판정과 active tab 보정은 `Simulation2Page`가 담당하며 panel은 API endpoint 문자열을 직접 만들지 않는다.
 - `ContextPanel`과 탭별 context panel은 현재 탭에 맞는 요약과 액션을 노출한다. 시각화 context panel은 field/open/close 액션과 `VtkResultViewer` 도구 portal host만 제공하며, API endpoint 문자열, backend DTO parsing, VTK 분석 계산을 직접 구현하지 않는다.
 - `VtkResultViewer`는 API 서버가 반환한 timestep content를 VTK.js 장면으로 렌더링하고, 현재/cached VTK view model 기반 후처리 분석 UI를 표시하는 client component다. field selector, render mode(points/surface/wireframe) selector, viewer background color picker, visible label이 있는 상단 viewer toolbar, 현재 카메라 기준 X/Y/Z 방향을 보여주는 좌측 상단 축 overlay, debounced timeline, 0부터 마지막 timestep 사이의 정수 직접 입력 이동, 현재 timestep 물리 시간 표시, ±1/±5 step control, color map 선택/사용자 팔레트 조작, 사용자 팔레트 stop 의미 이름/위치/적용 scalar 값 표시, scalar 범례, scalar range mode, x,z 평면 기준 Top View/Fit/Reset/Lock 2D, coordinate-based point probe, coordinate-based line profile selection display, profile line overlay color/style, histogram, ROI stats, cached phase fraction/mass check, hover 가능한 분석 그래프와 x/y 값 표 표시, PNG/CSV export, 도구별 도움말 dialog를 담당한다. VTK canvas는 중앙 viewer container의 남은 높이를 채우며, 별도 viewer 내부 높이 handle을 두지 않는다. PNG export는 camera를 reset하지 않고 현재 VTK render window state를 캡처한다.
 - `useVtkTimestepCache`는 viewer가 열린 동안 timestep metadata polling과 ±5 sliding window 중심 content cache를 담당한다. current timestep content를 먼저 요청하고, `VtkResultViewer`가 해당 content를 렌더링한 뒤 같은 window의 주변 buffer timestep content를 요청한다. 사용자가 새 timestep을 선택하면 새 buffer prefetch는 중단하고, 이전 current in-flight request는 buffer 우선순위로 낮춘다. 선택 timestep이 이미 buffer request로 진행 중이면 이를 current request로 승격해 재사용한다. current request를 시작할 in-flight 여유가 없을 때만 필요한 수의 buffer request를 abort하며, 이미 도착한 buffer content는 cache window 또는 retained cache budget 안에서 보관한다. endpoint/path/query/abort signal 처리는 `lib/api/results.ts` helper에 위임한다.

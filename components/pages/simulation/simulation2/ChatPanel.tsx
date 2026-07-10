@@ -20,12 +20,12 @@ import {
 } from 'lucide-react';
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
-import { useLanguage } from '@/components/providers/LanguageProvider';
 import { MarkdownMessage } from '@/components/simulation/sessions/MarkdownMessage';
 import { SessionDeleteDialog } from '@/components/simulation/sessions/SessionListView';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import {
   ScrollArea,
   scrollScrollAreaToBottom,
@@ -164,7 +164,7 @@ function getMessageText(message: ChatMessage): string {
 }
 
 function getSessionTitle(session: ChatSessionSummary | null, t: (key: string) => string) {
-  return session?.title?.trim() || t('pfm.chat.new_chat');
+  return session?.title?.trim() || t('simulation2.chat.defaultSessionTitle');
 }
 
 function ChatPanelHeader({
@@ -184,7 +184,7 @@ function ChatPanelHeader({
     updated: UpdateChatSessionResponse,
   ) => void;
 }) {
-  const { t } = useLanguage();
+  const { t } = useOptionalLanguage();
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [titleInput, setTitleInput] = useState('');
   const [pendingAction, setPendingAction] = useState<'rename' | 'delete' | null>(null);
@@ -220,11 +220,11 @@ function ChatPanelHeader({
 
     const nextTitle = titleInput.trim();
     if (!nextTitle) {
-      setErrorMessage(t('pfm.chat.title_required'));
+      setErrorMessage(t('simulation2.chat.titleRequired'));
       return;
     }
     if (nextTitle.length > CHAT_SESSION_TITLE_MAX_LENGTH) {
-      setErrorMessage(t('pfm.chat.title_too_long'));
+      setErrorMessage(`${t('simulation2.chat.titleTooLongPrefix')} ${CHAT_SESSION_TITLE_MAX_LENGTH}${t('simulation2.chat.titleTooLongSuffix')}`);
       return;
     }
     if (nextTitle === currentSession.title) {
@@ -283,7 +283,7 @@ function ChatPanelHeader({
                   }}
                   className="h-8 min-w-0 text-sm max-md:h-7 max-md:text-xs"
                   maxLength={CHAT_SESSION_TITLE_MAX_LENGTH}
-                  aria-label={t('pfm.chat.session_title_label')}
+                  aria-label={t('simulation2.chat.titleAria')}
                   disabled={pendingAction === 'rename'}
                 />
                 <Button
@@ -292,7 +292,7 @@ function ChatPanelHeader({
                   size="icon"
                   className="h-8 w-8 shrink-0"
                   disabled={pendingAction === 'rename'}
-                  title={t('pfm.chat.save_title')}
+                  title={t('simulation2.chat.saveTitle')}
                 >
                   {pendingAction === 'rename' ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -306,7 +306,7 @@ function ChatPanelHeader({
                   size="icon"
                   className="h-8 w-8 shrink-0"
                   disabled={pendingAction === 'rename'}
-                  title={t('pfm.chat.cancel_title_edit')}
+                  title={t('simulation2.chat.cancelTitleEdit')}
                   onClick={cancelTitleEdit}
                 >
                   <X className="h-3.5 w-3.5" />
@@ -324,7 +324,7 @@ function ChatPanelHeader({
                 size="icon"
                 className="h-8 w-8 text-muted-foreground hover:text-primary max-md:h-7 max-md:w-7"
                 disabled={actionsDisabled}
-                title={currentSession ? t('pfm.chat.edit_session_title') : t('pfm.chat.edit_title_after_session')}
+                title={currentSession ? t('simulation2.chat.editSessionTitle') : t('simulation2.chat.editSessionTitleDisabled')}
                 onClick={startTitleEdit}
               >
                 <Pencil className="h-3.5 w-3.5" />
@@ -335,7 +335,7 @@ function ChatPanelHeader({
                 size="icon"
                 className="h-8 w-8 text-muted-foreground hover:text-destructive max-md:h-7 max-md:w-7"
                 disabled={actionsDisabled}
-                title={currentSession ? t('pfm.chat.delete_session') : t('pfm.chat.no_session_to_delete')}
+                title={currentSession ? t('simulation2.chat.deleteSession') : t('simulation2.chat.deleteSessionDisabled')}
                 onClick={() => {
                   if (currentSession) setDeleteTarget(currentSession);
                 }}
@@ -373,7 +373,7 @@ function EmptyChatState({
   isLoading,
   onSendMessage,
 }: Pick<ChatPanelProps, 'displayNickname' | 'examplePrompts' | 'isLoading' | 'onSendMessage'>) {
-  const { t } = useLanguage();
+  const { t } = useOptionalLanguage();
 
   return (
     <div className="space-y-3 max-md:space-y-2">
@@ -383,7 +383,7 @@ function EmptyChatState({
         </div>
         <div className="max-w-[92%] rounded-lg border bg-muted px-4 py-2 max-md:px-3">
           <p className="break-words whitespace-pre-wrap text-sm font-medium text-foreground max-md:text-xs">
-            {t('pfm.chat.greeting_prefix')} {displayNickname}{t('pfm.chat.greeting_suffix')}
+            {t('simulation2.chat.greetingPrefix')} {displayNickname}! {t('simulation2.chat.greetingSuffix')}
           </p>
         </div>
       </div>
@@ -456,8 +456,6 @@ function ChatMessages({ messages }: { messages: ChatMessage[] }) {
 }
 
 function AssistantPendingMessage() {
-  const { t } = useLanguage();
-
   return (
     <div className="flex gap-3 justify-start max-md:gap-2" role="status" aria-live="polite">
       <div className="h-7 w-7 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0 max-md:h-6 max-md:w-6">
@@ -466,7 +464,7 @@ function AssistantPendingMessage() {
       <div className="max-w-[92%] rounded-lg border border-primary/15 bg-muted px-4 py-2.5 max-md:px-3">
         <div className="flex items-center gap-2 text-sm text-muted-foreground max-md:text-xs">
           <Loader2 className="h-3.5 w-3.5 animate-spin text-primary flex-shrink-0" />
-          <span className="break-words">{t('pfm.chat.assistant_pending')}</span>
+          <span className="break-words">챗봇이 답변을 생성중입니다.</span>
         </div>
       </div>
     </div>
@@ -517,8 +515,6 @@ function MissingFieldsNotice({
   displayMissingFields,
   needsLlmValidationReview,
 }: Pick<ChatWorkflowView, 'missingFields' | 'stage'> & Pick<ChatPanelProps, 'displayMissingFields' | 'needsLlmValidationReview'>) {
-  const { t } = useLanguage();
-
   if (missingFields.length === 0 || stage !== 'draft') return null;
 
   return (
@@ -529,18 +525,18 @@ function MissingFieldsNotice({
       <div className="max-w-[85%] rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 dark:border-amber-800 dark:bg-amber-950/20 max-md:px-3">
         <p className="mb-2 text-xs font-medium text-amber-700 dark:text-amber-400 max-md:text-[10px]">
           {needsLlmValidationReview && displayMissingFields.length === 0
-            ? t('pfm.chat.parameter_value_review_needed')
-            : t('pfm.chat.parameter_review_needed')}
+            ? '파라미터 값 검토가 필요합니다'
+            : '파라미터 검토가 필요합니다'}
         </p>
         {displayMissingFields.length > 0 && (
           <p className="text-xs text-amber-800 dark:text-amber-300 max-md:text-[10px]">
-            {t('pfm.chat.missing_parameters')}: {displayMissingFields.join(', ')}
+            누락된 파라미터: {displayMissingFields.join(', ')}
           </p>
         )}
         <p className="mt-2 text-[10px] text-amber-500 dark:text-amber-600 max-md:text-[9px]">
           {needsLlmValidationReview && displayMissingFields.length === 0
-            ? t('pfm.chat.llm_review_hint')
-            : t('pfm.chat.parameter_panel_hint')}
+            ? '필수 항목은 채워졌습니다. 숫자 범위와 파라미터 조합이 물리적으로 타당한지 확인해주세요.'
+            : '파라미터 패널에서 값을 직접 입력하거나 기본값을 적용해주세요.'}
         </p>
       </div>
     </div>
@@ -584,7 +580,7 @@ function StartSimulationNotice({
   isEditing,
   onStartSimulation,
 }: Pick<ChatPanelProps, 'canStartSimulation' | 'isLoading' | 'isEditing' | 'onStartSimulation'>) {
-  const { t } = useLanguage();
+  const { t } = useOptionalLanguage();
 
   if (!canStartSimulation) return null;
 
@@ -595,10 +591,10 @@ function StartSimulationNotice({
       </div>
       <div className="max-w-[85%] rounded-lg border border-primary/20 bg-primary/5 px-4 py-2.5 max-md:px-3">
         <p className="mb-2 text-xs font-medium text-primary max-md:text-[10px]">
-          {t('pfm.chat.start_waiting')}
+          {t('simulation2.chat.startNoticeTitle')}
         </p>
         <p className="mb-2 text-xs text-muted-foreground max-md:text-[10px]">
-          {t('pfm.chat.start_hint')}
+          {t('simulation2.chat.startNoticeDescription')}
         </p>
         <Button
           size="sm"
@@ -607,7 +603,7 @@ function StartSimulationNotice({
           onClick={() => void onStartSimulation()}
         >
           <Play className="h-3 w-3 mr-1.5" />
-          {t('pfm.action.start_simulation')}
+          {t('simulation2.chat.startSimulation')}
         </Button>
       </div>
     </div>
@@ -615,7 +611,7 @@ function StartSimulationNotice({
 }
 
 function ReadyNotice({ stage }: Pick<ChatWorkflowView, 'stage'>) {
-  const { t } = useLanguage();
+  const { t } = useOptionalLanguage();
 
   if (stage !== 'ready') return null;
 
@@ -625,9 +621,9 @@ function ReadyNotice({ stage }: Pick<ChatWorkflowView, 'stage'>) {
         <CheckCircle2 className="h-3.5 w-3.5 text-green-500 max-md:h-3 max-md:w-3" />
       </div>
       <div className="max-w-[85%] rounded-lg border border-green-200 bg-green-50 px-4 py-2 dark:border-green-800 dark:bg-green-950/20 max-md:px-3">
-        <p className="mb-1 text-xs font-medium text-green-700 dark:text-green-400 max-md:text-[10px]">{t('pfm.chat.completed_title')}</p>
+        <p className="mb-1 text-xs font-medium text-green-700 dark:text-green-400 max-md:text-[10px]">{t('simulation2.chat.simulationCompleted')}!</p>
         <p className="text-xs text-muted-foreground max-md:text-[10px]">
-          {t('pfm.chat.completed_hint')}
+          {t('simulation2.chat.readyNoticeDescription')}
         </p>
       </div>
     </div>
@@ -668,7 +664,7 @@ function ChatActionToolbar({
   | 'isCloseVizPending'
   | 'onCloseCurrentVisualization'
 >) {
-  const { t } = useLanguage();
+  const { t } = useOptionalLanguage();
 
   if (!canStopJob && !canShowOpenViz && !canCloseViz) return null;
 
@@ -697,7 +693,7 @@ function ChatActionToolbar({
           disabled={isBackendActionPending || !canOpenViz}
           variant={canOpenViz ? 'default' : 'secondary'}
           size="sm"
-          title={isBackendActionPending ? t('pfm.action.processing_request') : openVizButtonTitle}
+          title={isBackendActionPending ? t('simulation2.requestPending') : openVizButtonTitle}
           className={`h-8 text-xs max-md:text-[11px] ${canOpenViz && !isBackendActionPending ? '' : 'cursor-not-allowed opacity-60'}`}
         >
           {isOpenVizPending ? (
@@ -707,7 +703,7 @@ function ChatActionToolbar({
           ) : (
             <EyeOff className="h-3.5 w-3.5 mr-1" />
           )}
-          {t('pfm.action.open_visualization')}
+          {t('simulation2.openVisualization')}
         </Button>
       )}
       {canCloseViz && (
@@ -717,14 +713,14 @@ function ChatActionToolbar({
           size="sm"
           className="h-8 text-xs max-md:text-[11px]"
           disabled={isBackendActionPending}
-          title={isBackendActionPending ? t('pfm.action.processing_request') : t('pfm.action.close_visualization')}
+          title={isBackendActionPending ? t('simulation2.requestPending') : t('simulation2.closeVisualization')}
         >
           {isCloseVizPending ? (
             <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
           ) : (
             <EyeOff className="h-3.5 w-3.5 mr-1" />
           )}
-          {t('pfm.action.close_visualization')}
+          {t('simulation2.closeVisualization')}
         </Button>
       )}
     </div>
@@ -737,7 +733,7 @@ function ChatInput({
   onInputChange,
   onSendMessage,
 }: Pick<ChatPanelProps, 'input' | 'isLoading' | 'onInputChange' | 'onSendMessage'>) {
-  const { t } = useLanguage();
+  const { t } = useOptionalLanguage();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -759,7 +755,7 @@ function ChatInput({
             void onSendMessage();
           }
         }}
-        placeholder={t('pfm.chat.send_placeholder')}
+        placeholder={t('simulation2.chat.inputPlaceholder')}
         className="h-[45px] min-h-[45px] resize-none overflow-hidden text-sm [@media(pointer:coarse)]:text-xs"
         disabled={isLoading}
       />
@@ -768,7 +764,7 @@ function ChatInput({
         disabled={!input.trim() || isLoading}
         size={null}
         className="h-[45px] w-[45px] flex-shrink-0 p-0 [&_svg]:h-5 [&_svg]:w-5 [@media(pointer:coarse)]:h-[80px] [@media(pointer:coarse)]:w-[80px] [@media(pointer:coarse)]:[&_svg]:h-6 [@media(pointer:coarse)]:[&_svg]:w-6"
-        title={t('pfm.chat.send_message')}
+        title={t('simulation2.chat.sendMessage')}
       >
         {isLoading
           ? <Loader2 className="animate-spin" />

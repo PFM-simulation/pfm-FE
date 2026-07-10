@@ -10,6 +10,8 @@ interface GalleryPostSummary {
   id: number;
   created_at: string;
   title: string; title_ko?: string;
+  content?: string | null;
+  content_ko?: string | null;
   thumbnail_url?: string | null;
   thumbnail_asset_id?: number | string | null;
 }

@@ -13,7 +13,7 @@ interface NavigationProps {
 
 export function Navigation({ currentPage }: NavigationProps) {
   const router = useRouter();
-  const { language, t, toggleLanguage } = useLanguage();
+  const { language, toggleLanguage, t } = useLanguage();
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -50,9 +50,9 @@ export function Navigation({ currentPage }: NavigationProps) {
     { key: 'contact', path: '/contact', label: t('nav.contact') },
     {
       key: 'simulation',
-      label: t('nav.pfm_tools'),
+      label: t('nav.simulation.tools'),
       subItems: [
-        { key: 'simulation2', path: '/simulation2', label: t('nav.pfm_ai_chat') },
+        { key: 'simulation2', path: '/simulation2', label: t('nav.simulation.chat') },
         { key: 'dev-login', path: '/pfm_chat/login', label: t('nav.login') },
       ]
     },
@@ -135,10 +135,9 @@ export function Navigation({ currentPage }: NavigationProps) {
           size="sm"
           onClick={toggleLanguage}
           className="font-semibold text-muted-foreground hover:text-primary gap-1 px-2"
-          title={language === 'en' ? t('mobile.switch_to_korean') : t('mobile.switch_to_english')}
         >
           <Globe className="w-4 h-4" />
-          {language === 'en' ? 'KO' : 'EN'}
+          {language === 'en' ? t('language.current.en') : t('language.current.ko')}
         </Button>
       </div>
     </nav>

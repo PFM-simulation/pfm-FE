@@ -1,12 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { SinglePopupDialog } from './SinglePopupDialog'; 
 import { listCmsRecords } from '@/lib/api/cms';
+import { SinglePopupDialog } from './SinglePopupDialog';
 
 interface PopupData {
   id: number;
   title: string;
   content: string;
-  image_url: string;
+  image_url?: string | null;
+  image_asset_id?: number | string | null;
   link_url: string;
   styles: { 
     popupSize: 'sm' | 'md' | 'lg';

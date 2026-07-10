@@ -2,7 +2,7 @@
 
 import { Eye, Loader2, ScanSearch } from 'lucide-react';
 
-import { useLanguage } from '@/components/providers/LanguageProvider';
+import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import type { ResultSummary } from '@/lib/api/results';
@@ -25,29 +25,29 @@ export function ResultContextPanel({
   onOpenVisualization,
   onShowVisualizationTab,
 }: ResultContextPanelProps) {
-  const { t } = useLanguage();
+  const { t } = useOptionalLanguage();
   const canOpenVisualization = selectedResult?.status === 'completed';
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-auto p-3">
       <div className="space-y-3">
         <div>
-          <h2 className="text-sm font-semibold text-slate-950">{t('pfm.action.result')}</h2>
+          <h2 className="text-sm font-semibold text-slate-950">{t('simulation2.context.result')}</h2>
           <div className="mt-2 space-y-1.5 text-xs">
             <div className="flex justify-between gap-2">
-              <span className="text-slate-500">{t('pfm.context.result')}</span>
+              <span className="text-slate-500">{t('simulation2.context.result')}</span>
               <span className="min-w-0 truncate text-right font-mono text-slate-900" title={selectedResult?.resultId ?? '-'}>
                 {selectedResult?.resultId ?? '-'}
               </span>
             </div>
             <div className="flex justify-between gap-2">
-              <span className="text-slate-500">{t('pfm.context.job')}</span>
+              <span className="text-slate-500">{t('simulation2.context.job')}</span>
               <span className="min-w-0 truncate text-right font-mono text-slate-900" title={selectedResult?.jobId ?? '-'}>
                 {selectedResult?.jobId ?? '-'}
               </span>
             </div>
             <div className="flex justify-between gap-2">
-              <span className="text-slate-500">{t('pfm.context.created')}</span>
+              <span className="text-slate-500">{t('simulation2.context.created')}</span>
               <span className="min-w-0 truncate text-right text-slate-900">
                 {selectedResult ? formatRelativeTime(selectedResult.createdAt) : '-'}
               </span>
@@ -57,7 +57,7 @@ export function ResultContextPanel({
 
         <div className="flex flex-wrap gap-1.5">
           <Badge variant={selectedResult?.status === 'completed' ? 'default' : 'secondary'} className="text-[10px]">
-            {selectedResult?.status ?? t('pfm.context.none')}
+            {selectedResult?.status ?? 'none'}
           </Badge>
           {selectedField && (
             <Badge variant="outline" className="max-w-full truncate text-[10px]">
@@ -75,7 +75,7 @@ export function ResultContextPanel({
             onClick={() => selectedResult && onOpenVisualization(selectedResult, selectedField)}
           >
             {visualizationPending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Eye className="mr-1.5 h-3.5 w-3.5" />}
-            {t('pfm.action.open')}
+            {t('simulation2.open')}
           </Button>
           <Button
             type="button"
@@ -85,7 +85,7 @@ export function ResultContextPanel({
             onClick={onShowVisualizationTab}
           >
             <ScanSearch className="mr-1.5 h-3.5 w-3.5" />
-            {t('pfm.action.visualization')}
+            {t('simulation2.tabs.visualization')}
           </Button>
         </div>
       </div>

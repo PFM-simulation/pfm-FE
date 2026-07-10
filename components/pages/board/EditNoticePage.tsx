@@ -1,19 +1,26 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
-import { getCmsRecordData, updateCmsRecord, uploadCmsAsset } from '@/lib/api/cms';
-import { X } from 'lucide-react';
+import { Textarea } from '@/components/ui/textarea';
+import { getCmsRecordData, updateCmsRecord } from '@/lib/api/cms';
 import { useRouter } from 'next/navigation';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TiptapEditor } from '@/components/ui/tiptap-editor';
-import { FileUploadDialog } from '@/components/ui/file-upload-dialog';
+import type { TiptapAssetRequestKind, TiptapAssetRequestOptions } from '@/components/ui/tiptap-editor';
 import type { Editor } from '@tiptap/react';
-import { getUploadedCmsAssetUrl } from '@/lib/cmsAssetUpload';
-import { getErrorMessage } from '@/lib/cmsUtils';
+import { CmsAssetPickerDialog } from '@/components/pages/cms/CmsAssetPickerDialog';
+import type { CmsAssetDto } from '@/lib/api/cms';
+import {
+  formatCmsAssetIdList,
+  getErrorMessage,
+  parseCmsAssetIdList,
+  resolveCmsAssetContentUrl,
+  stripUnsafeCmsHtmlImages,
+} from '@/lib/cmsUtils';
 
 interface Attachment { name: string; url: string; }
 
@@ -24,13 +31,15 @@ interface NoticeFormRecord {
   content_ko?: string;
   author: string;
   attachments?: Attachment[] | null;
+  attachment_asset_ids?: Array<number | string> | null;
 }
 
 interface EditNoticePageProps {
   id: string;
+  onBack?: () => void;
 }
 
-export function EditNoticePage({ id }: EditNoticePageProps) {
+export function EditNoticePage({ id, onBack }: EditNoticePageProps) {
   const noticeId = Number(id);
   const router = useRouter();
 
@@ -39,14 +48,15 @@ export function EditNoticePage({ id }: EditNoticePageProps) {
   const [content, setContent] = useState('');
   const [contentKo, setContentKo] = useState('');
   const [author, setAuthor] = useState('');
-  const [existingAttachments, setExistingAttachments] = useState<Attachment[]>([]);
+  const [attachmentAssetIds, setAttachmentAssetIds] = useState('');
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
-  const [isImageUploadDialogOpen, setIsImageUploadDialogOpen] = useState(false);
-  const [imageUploadError, setImageUploadError] = useState('');
-  const [isImageUploading, setIsImageUploading] = useState(false);
-  const [isAttachmentUploading, setIsAttachmentUploading] = useState(false);
-  const pendingImageEditorRef = useRef<Editor | null>(null);
+  const [assetPicker, setAssetPicker] = useState<{
+    editor: Editor;
+    kind: TiptapAssetRequestKind;
+    initialFiles?: File[];
+  } | null>(null);
+  const [attachmentAssetPickerOpen, setAttachmentAssetPickerOpen] = useState(false);
 
   useEffect(() => {
     const fetchNotice = async () => {
@@ -59,93 +69,64 @@ export function EditNoticePage({ id }: EditNoticePageProps) {
         setContent(data.content);
         setContentKo(data.content_ko || '');
         setAuthor(data.author);
-        setExistingAttachments(data.attachments || []);
+        setAttachmentAssetIds(formatCmsAssetIdList(data.attachment_asset_ids));
       }
       setLoading(false);
     };
     fetchNotice();
   }, [noticeId]);
 
-  const removeExistingAttachment = (index: number) => {
-    setExistingAttachments(existingAttachments.filter((_, i) => i !== index));
-  };
-
-  const handleImageUploadDialogOpenChange = useCallback((open: boolean) => {
-    setIsImageUploadDialogOpen(open);
-
-    if (!open) {
-      pendingImageEditorRef.current = null;
-      setImageUploadError('');
-    }
+  const handleAssetRequest = useCallback((
+    editor: Editor,
+    kind: TiptapAssetRequestKind,
+    options?: TiptapAssetRequestOptions,
+  ) => {
+    setAssetPicker({ editor, kind, initialFiles: options?.files });
   }, []);
 
-  const handleImageUpload = useCallback((editor: Editor) => {
-    pendingImageEditorRef.current = editor;
-    setImageUploadError('');
-    setIsImageUploadDialogOpen(true);
-  }, []);
+  const handleSelectCmsAsset = useCallback((asset: CmsAssetDto) => {
+    if (!assetPicker) return;
+    const assetUrl = asset.contentPath || resolveCmsAssetContentUrl(asset.assetId);
 
-  const handleConfirmImageUpload = useCallback(async (files: File[]) => {
-    const file = files[0];
-    if (!file) {
-      setImageUploadError('업로드할 이미지 파일을 선택하세요.');
-      return;
-    }
-    if (!file.type.startsWith('image/')) {
-      setImageUploadError('이미지 파일만 업로드할 수 있습니다.');
+    if (assetPicker.kind === 'image') {
+      assetPicker.editor.chain().focus().setImage({
+        src: assetUrl,
+        alt: asset.fileName,
+        title: asset.fileName,
+      }).run();
+      setMessage('CMS 이미지가 본문에 추가되었습니다.');
       return;
     }
 
-    const pendingImageEditor = pendingImageEditorRef.current;
-    if (!pendingImageEditor) {
-      setImageUploadError('이미지를 삽입할 편집기를 찾을 수 없습니다.');
-      return;
-    }
+    assetPicker.editor
+      .chain()
+      .focus()
+      .insertContent({
+        type: 'paragraph',
+        content: [
+          {
+            type: 'text',
+            text: `Attachment: ${asset.fileName}`,
+            marks: [
+              {
+                type: 'link',
+                attrs: { href: assetUrl },
+              },
+            ],
+          },
+        ],
+      })
+      .run();
+    setMessage('CMS 첨부파일이 본문에 추가되었습니다.');
+  }, [assetPicker]);
 
-    setIsImageUploading(true);
-    setImageUploadError('');
+  const handleSelectAttachmentAsset = useCallback((asset: CmsAssetDto) => {
+    const parsedCurrentIds = parseCmsAssetIdList(attachmentAssetIds) ?? [];
+    if (parsedCurrentIds.includes(asset.assetId)) return;
 
-    try {
-      const uploadedAsset = await uploadCmsAsset(file);
-      const imageUrl = getUploadedCmsAssetUrl(uploadedAsset);
-      if (!imageUrl) throw new Error('업로드된 이미지 URL을 확인할 수 없습니다.');
-
-      pendingImageEditor.chain().focus().setImage({ src: imageUrl }).run();
-      handleImageUploadDialogOpenChange(false);
-    } catch (error) {
-      setImageUploadError(`이미지 업로드 실패: ${getErrorMessage(error)}`);
-    } finally {
-      setIsImageUploading(false);
-    }
-  }, [handleImageUploadDialogOpenChange]);
-
-  const handleAttachmentFilesChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(event.target.files ?? []);
-    if (files.length === 0) return;
-
-    setIsAttachmentUploading(true);
-    setMessage('');
-
-    try {
-      const uploadedAssets = await Promise.all(files.map(file => uploadCmsAsset(file)));
-      const uploadedAttachments = uploadedAssets.map((asset) => ({
-        name: asset.fileName,
-        url: getUploadedCmsAssetUrl(asset),
-      }));
-
-      if (uploadedAttachments.some(attachment => !attachment.url)) {
-        throw new Error('업로드된 파일 URL을 확인할 수 없습니다.');
-      }
-
-      setExistingAttachments(prev => [...prev, ...uploadedAttachments]);
-      setMessage(`${uploadedAttachments.length}개 파일을 업로드했습니다.`);
-    } catch (error) {
-      setMessage(`첨부파일 업로드 실패: ${getErrorMessage(error)}`);
-    } finally {
-      setIsAttachmentUploading(false);
-      event.target.value = '';
-    }
-  };
+    setAttachmentAssetIds([...parsedCurrentIds, asset.assetId].join('\n'));
+    setMessage('CMS 첨부파일이 추가되었습니다.');
+  }, [attachmentAssetIds]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -153,9 +134,15 @@ export function EditNoticePage({ id }: EditNoticePageProps) {
     setMessage('');
     try {
       // Sanitize content before saving
-      const sanitizeContent = (html: string) => html.replace(/(&nbsp;|&#160;|&#xA0;|\u00A0|&amp;nbsp;)/gi, ' ');
+      const sanitizeContent = (html: string) => (
+        stripUnsafeCmsHtmlImages(html).replace(/(&nbsp;|&#160;|&#xA0;|\u00A0|&amp;nbsp;)/gi, ' ')
+      );
       const cleanContent = sanitizeContent(content);
       const cleanContentKo = sanitizeContent(contentKo);
+      const parsedAttachmentAssetIds = parseCmsAssetIdList(attachmentAssetIds);
+      if (!parsedAttachmentAssetIds) {
+        throw new Error('첨부파일 Asset ID는 쉼표 또는 줄바꿈으로 구분한 양의 정수여야 합니다.');
+      }
 
       await updateCmsRecord<NoticeFormRecord>('notices', noticeId, {
         title,
@@ -163,11 +150,18 @@ export function EditNoticePage({ id }: EditNoticePageProps) {
         content: cleanContent,
         content_ko: cleanContentKo,
         author,
-        attachments: existingAttachments,
+        attachment_asset_ids: parsedAttachmentAssetIds,
       });
 
       setMessage('성공적으로 수정되었습니다.');
-      setTimeout(() => router.push(`/board/news/${noticeId}`), 1500);
+      setTimeout(() => {
+        if (onBack) {
+          onBack();
+          return;
+        }
+
+        router.push(`/board/news/${noticeId}`);
+      }, 1500);
     } catch (err: unknown) {
       setMessage(`수정 중 오류 발생: ${getErrorMessage(err)}`);
     } finally {
@@ -176,6 +170,13 @@ export function EditNoticePage({ id }: EditNoticePageProps) {
   };
 
   if (loading) return <p className="text-center p-8">Loading editor...</p>;
+
+  const attachmentAssetLinks = (parseCmsAssetIdList(attachmentAssetIds) ?? [])
+    .map((assetId) => ({
+      assetId,
+      url: resolveCmsAssetContentUrl(assetId),
+    }))
+    .filter((attachment): attachment is { assetId: number; url: string } => Boolean(attachment.url));
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-8">
@@ -204,7 +205,7 @@ export function EditNoticePage({ id }: EditNoticePageProps) {
                 </div>
                 <div className="space-y-2">
                   <Label>Content (EN)</Label>
-                  <TiptapEditor value={content} onChange={setContent} onImageUpload={handleImageUpload} />
+                  <TiptapEditor value={content} onChange={setContent} onAssetRequest={handleAssetRequest} />
                 </div>
               </TabsContent>
 
@@ -215,48 +216,74 @@ export function EditNoticePage({ id }: EditNoticePageProps) {
                 </div>
                 <div className="space-y-2">
                   <Label>내용 (KO)</Label>
-                  <TiptapEditor value={contentKo} onChange={setContentKo} onImageUpload={handleImageUpload} />
+                  <TiptapEditor value={contentKo} onChange={setContentKo} onAssetRequest={handleAssetRequest} />
                 </div>
               </TabsContent>
             </Tabs>
 
             <div className="space-y-2 mt-4">
-              <Label htmlFor="notice-edit-attachments">첨부파일 업로드</Label>
-              {existingAttachments.length > 0 && (
+              <Label htmlFor="attachment-asset-ids">첨부파일 Asset IDs</Label>
+              {attachmentAssetLinks.length > 0 && (
                 <div className="mt-2 space-y-2">
                   <p className="text-sm font-medium">현재 파일:</p>
                   <ul className="list-disc list-inside text-sm text-muted-foreground">
-                    {existingAttachments.map((file, index) => (
-                      <li key={index} className="flex items-center justify-between gap-2">
-                        <a href={file.url} target="_blank" rel="noopener noreferrer" className="truncate text-primary underline">{file.name}</a>
-                        <Button type="button" variant="ghost" size="icon" className="h-6 w-6 shrink-0" onClick={() => removeExistingAttachment(index)}><X className="h-4 w-4" /></Button>
+                    {attachmentAssetLinks.map(({ assetId, url }) => (
+                      <li key={assetId} className="flex items-center justify-between gap-2">
+                        <a href={url} target="_blank" rel="noopener noreferrer" className="truncate text-primary underline">Asset #{assetId}</a>
                       </li>
                     ))}
                   </ul>
                 </div>
               )}
-              <Input id="notice-edit-attachments" type="file" multiple disabled={isAttachmentUploading} onChange={handleAttachmentFilesChange} />
-              {isAttachmentUploading && <p className="text-sm text-muted-foreground">첨부파일을 업로드하는 중입니다.</p>}
+              <Textarea
+                id="attachment-asset-ids"
+                value={attachmentAssetIds}
+                onChange={(e) => setAttachmentAssetIds(e.target.value)}
+                placeholder={'예:\n12\n13'}
+                rows={3}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setAttachmentAssetPickerOpen(true)}
+              >
+                CMS 첨부 자산 선택
+              </Button>
+              <p className="text-xs text-muted-foreground">참조 스토리지 파일은 CMS asset으로 가져온 뒤 asset ID만 저장합니다.</p>
             </div>
             <div className="flex justify-between items-center mt-8">
               <Button type="submit" disabled={loading}>{loading ? '수정 중...' : '수정 완료'}</Button>
-              <Button type="button" variant="outline" onClick={() => router.push(`/board/news/${noticeId}`)}>취소</Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  if (onBack) {
+                    onBack();
+                    return;
+                  }
+
+                  router.push(`/board/news/${noticeId}`);
+                }}
+              >
+                취소
+              </Button>
             </div>
             {message && <p className="pt-2">{message}</p>}
           </form>
         </CardContent>
       </Card>
-      <FileUploadDialog
-        open={isImageUploadDialogOpen}
-        onOpenChange={handleImageUploadDialogOpenChange}
-        title="이미지 업로드"
-        description="로컬 이미지 파일을 업로드한 뒤 현재 편집 위치에 삽입합니다."
-        label="이미지 파일"
-        accept="image/*"
-        onConfirm={handleConfirmImageUpload}
-        isUploading={isImageUploading}
-        error={imageUploadError}
-        confirmLabel="삽입"
+      <CmsAssetPickerDialog
+        open={assetPicker !== null}
+        assetKind={assetPicker?.kind === 'image' ? 'image' : 'any'}
+        initialFiles={assetPicker?.initialFiles}
+        onOpenChange={(open) => !open && setAssetPicker(null)}
+        onSelectAsset={handleSelectCmsAsset}
+      />
+      <CmsAssetPickerDialog
+        open={attachmentAssetPickerOpen}
+        assetKind="any"
+        onOpenChange={setAttachmentAssetPickerOpen}
+        onSelectAsset={handleSelectAttachmentAsset}
       />
     </div>
   );

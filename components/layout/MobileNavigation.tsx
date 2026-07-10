@@ -65,9 +65,9 @@ export function MobileNavigation() {
     { key: 'contact', path: '/contact', label: t('nav.contact') },
     {
       key: 'simulation',
-      label: t('nav.pfm_tools'),
+      label: t('nav.simulation.tools'),
       subItems: [
-        { key: 'simulation2', path: '/simulation2', label: t('nav.pfm_ai_chat') },
+        { key: 'simulation2', path: '/simulation2', label: t('nav.simulation.chat') },
         { key: 'dev-login', path: '/pfm_chat/login', label: t('nav.login') }
       ]
     },
@@ -95,13 +95,13 @@ export function MobileNavigation() {
         <div className="p-5 flex items-center justify-between border-b">
           <div>
             <h2 className="text-xl font-bold text-blue-900 dark:text-blue-400">CMSL</h2>
-            <p className="text-[10px] text-zinc-500 uppercase tracking-widest">{t('mobile.navigation')}</p>
+            <p className="text-[10px] text-zinc-500 uppercase tracking-widest">{t('nav.mobile.navigation')}</p>
           </div>
           <Button
             variant="ghost"
             size="icon"
             onClick={() => setIsOpen(false)}
-            aria-label={t('mobile.navigation')}
+            aria-label={t('nav.mobile.navigation')}
           >
             <X className="h-5 w-5" />
           </Button>
@@ -151,10 +151,10 @@ export function MobileNavigation() {
         <div className="p-5 border-t bg-zinc-50 dark:bg-zinc-900/50">
           <Button variant="outline" className="w-full gap-2" onClick={toggleLanguage}>
             <Globe className="h-4 w-4" />
-            {language === 'en' ? t('mobile.switch_to_korean') : t('mobile.switch_to_english')}
+            {language === 'en' ? t('language.switchToKorean') : t('language.switchToEnglish')}
           </Button>
           <div className="mt-4 text-[10px] text-zinc-400 text-center leading-relaxed">
-            Computational Materials Science Laboratory<br />Kookmin University
+            {t('footer.lab')}<br />{t('footer.univ')}
           </div>
         </div>
       </div>
@@ -168,7 +168,7 @@ export function MobileNavigation() {
         size="icon"
         className="h-10 w-10"
         onClick={() => setIsOpen(true)}
-        aria-label={t('mobile.navigation')}
+        aria-label={t('nav.mobile.navigation')}
       >
         <Menu className="h-6 w-6" />
       </Button>

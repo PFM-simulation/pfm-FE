@@ -15,7 +15,7 @@
 - 이메일 인증이 완료되지 않은 계정은 로그인, refresh, logout, 내 프로필 조회, 이메일 인증 코드 발송/확인 API만 사용할 수 있다. 비밀번호 재설정 API는 인증된 이메일을 가진 계정만 공개 경로에서 사용할 수 있다. 워크벤치, 관리자, 시스템 보호 API와 WebSocket은 `EMAIL_VERIFICATION_REQUIRED` 로 차단된다.
 - `PFM_ADMIN_LOGIN_ID` 환경변수로 생성된 기본 관리자 계정은 이메일 인증 없이 보호 API를 사용할 수 있는 유일한 예외다.
 - 워크벤치 리소스는 본인 소유자 또는 관리자만 접근할 수 있다.
-- 관리자 API와 시스템 API는 인증 후 서비스 계층에서 관리자 권한을 추가 검증한다.
+- 관리자 API와 시스템 API는 인증 후 서비스 계층에서 관리자 권한을 추가 검증한다. 단, 노드 상태 열람 API는 `admin` 또는 `kmu_cmsl` 역할만 허용한다.
 - 본문과 쿼리의 기본 타입 검증은 FastAPI/Pydantic이 수행하며, 형식 오류는 기본적으로 `422 Unprocessable Entity`를 반환한다.
 - 업스트림에서 HTML 오류 페이지를 반환하더라도 API 서버는 그대로 전달하지 않고 항상 JSON 오류 응답으로 변환한다.
 
@@ -45,20 +45,27 @@
 - `EMAIL_ALREADY_USED`: 이미 다른 계정에서 인증한 이메일 사용 시도
 - `EMAIL_VERIFICATION_CODE_INVALID`: 이메일 인증 코드 불일치 또는 만료
 - `PASSWORD_RESET_CODE_INVALID`: 비밀번호 재설정 인증 코드 불일치 또는 만료
+- `EMAIL_VERIFICATION_NOT_REQUIRED`: 환경변수 기반 관리자 계정처럼 이메일 인증이 필요하지 않은 계정의 인증 요청
+- `EMAIL_ALREADY_VERIFIED`: 이미 이메일 인증이 완료된 계정의 인증 요청
 - `EMAIL_SMTP_CONFIGURATION_INVALID`: SMTP 이메일 발송 설정 누락 또는 오류
 - `EMAIL_SMTP_AUTH_FAILED`: SMTP 인증 실패
 - `EMAIL_SMTP_DELIVERY_FAILED`: SMTP 발송 실패
 - `NOT_FOUND`: 조회 대상 리소스 없음
 - `VALIDATION_ERROR`: 서비스 계층 비즈니스 검증 실패
 - `CONFLICT`: 현재 상태에서 허용되지 않는 요청
+- `SUPABASE_STORAGE_URL_FORBIDDEN`: CMS 콘텐츠 또는 페이지 JSON에 Supabase Storage URL 포함
+- `PAYLOAD_TOO_LARGE`: CMS multipart 업로드 파일 크기 초과
+- `LAB_IDENTIFIER_MISSING`: 시각화 연동에 필요한 실행 작업의 `labJobId` 누락
 - `UPSTREAM_LAB_ERROR`: Lab Server 또는 시각화 업스트림 호출 실패
 - `UPSTREAM_REQUEST_ERROR`: 처리되지 않은 업스트림 예외의 공통 JSON 응답
 - `AUTHENTICATED_ACCOUNT_NOT_IN_REQUEST_CONTEXT`: 인증 컨텍스트 누락
+- `INTERNAL_SERVER_ERROR`: 처리되지 않은 서버 내부 예외
 
 ## Enum 값
 
 - 계정 요청 상태: `pending`, `approved`, `rejected`
-- 사용자 역할: `user`, `admin`
+- 사용자 역할: `user`, `admin`, `kmu_cmsl`
+  - `kmu_cmsl`: 일반 사용자 권한에 노드 상태 열람 API 접근만 추가된 특수 역할이며, 사용자/시뮬레이션/CMS/시스템 관리자 권한은 없다.
 - 사용자 상태: `active`, `inactive`
 - 대화 세션 상태: `active`, `closed`
 - 메시지 역할: `user`, `assistant`, `system`
@@ -78,7 +85,7 @@ Request Path:
 - 없음
 
 Request Query:
-- `sync` (`boolean`, optional, default `true`): `true` 이면 응답 전 랩서버 HTTP 상태 상세를 조회해 실행 상태와 MPI 자원 캐시를 갱신한다. `false` 이면 외부 호출 없이 DB 캐시만 반환한다.
+- 없음
 
 Request Body:
 - `name` (`string`, required, 2~100자): 신청자 이름
@@ -175,7 +182,7 @@ Request Path:
 - 없음
 
 Request Query:
-- `sync` (`boolean`, optional, default `true`): `true` 이면 응답 전 랩서버 HTTP 상태 상세를 조회해 상태 변경 이벤트를 생성할 수 있다. `false` 이면 동기화 없이 기존 이벤트만 반환한다.
+- 없음
 
 Request Body:
 - `userId` (`string`, required, 4~50자): 로그인 아이디
@@ -215,7 +222,7 @@ Response Fields:
 - `user.emailVerifiedAt`: 이메일 인증 완료 시각. 이메일 인증 전이면 `null`
 - `user.name`: 사용자 이름
 - `user.organization`: 소속 기관
-- `user.role`: 사용자 역할
+- `user.role`: 사용자 역할. 값은 `user`, `admin`, `kmu_cmsl` 중 하나다.
 - `user.status`: 사용자 상태
 
 Status Code:
@@ -1051,7 +1058,8 @@ Response Fields:
 - 먼저 사용자 메시지를 저장한 뒤 LLM 응답 생성을 시도한다. assistant 응답 본문이 비어 있거나 응답 저장에 실패한 메시지는 이후 LLM 대화 이력에서 제외한다.
 - 세션에 연결된 시뮬레이션이 없으면 세션 제목 기준 `draft` 시뮬레이션을 생성한다.
 - 연결된 시뮬레이션의 현재 파라미터와 최신 사용자 메시지를 LLM proxy `/llm-api/v1/check-param` 으로 전달한다. API 서버는 pfm-llm-worker 를 직접 호출하지 않는다.
-- 최신 사용자 메시지는 `msg`, 대화 세션은 `sessionId` 로 전달하고, `conversationHistory` 에는 최신 사용자 메시지를 제외한 과거 USER/ASSISTANT 메시지 중 `completed` 상태만 최근 5턴(최대 10개)까지 시간순으로 전달한다.
+- 최신 사용자 메시지는 `msg`, 대화 세션은 `sessionId` 와 `chatSessionUuid` 로 전달하며, 대화 세션 제목은 worker 로깅용 `chatSessionTitle` 로 전달한다. `conversationHistory` 에는 최신 사용자 메시지를 제외한 과거 USER/ASSISTANT 메시지 중 `completed` 상태만 최근 5턴(최대 10개)까지 시간순으로 전달한다.
+- worker 요청 `param` 에는 현재 초안의 `alloy_system` 과 `composition.solvent`/`composition.solutes` 를 함께 전달한다. `Al-Mn-Fe` 같은 다성분 합금과 `MN`, `FE` 등 용질 조성은 binary 합금계로 축약하지 않는다.
 - 세션에 레거시 `DUPLICATE_CONFIRMATION` pending action 이 있으면 저장된 원본 JSON 을 다음 proxy 요청 body 의 `duplicatePendingState` 필드로 첨부할 수 있다. 최신 worker public 응답은 새 duplicate pending state 를 반환하지 않는다.
 - LLM proxy/worker 최신 public 응답은 `canRun`, `parameter`, `missingFields`, `llmResponse` 네 필드로 고정된다.
 - `llmResponse` 는 assistant 메시지 본문으로 저장한다. 신규 외부 응답에서는 `llm_msg`, `message`, `response` 같은 제거된 메시지 필드를 읽지 않는다.
@@ -1059,7 +1067,7 @@ Response Fields:
 - `canRun` 은 시뮬레이션 실행 가능 상태 cache 저장 대상이다. `parameter` 가 저장되면 `canRun=true` 인 경우 `ready`, `false` 인 경우 `draft` 상태로 보정한다.
 - `missingFields` 는 worker validator 보조 정보다. API 서버는 응답 로그와 내부 판단 보조 정보로 보존할 수 있으며, 영구 저장은 필수가 아니다.
 - `PFM_LOCAL_PARAMETER_VALIDATION_ENABLED` 기본값은 `true` 다. `true` 이면 API 서버가 LLM 초안 반영 시 로컬 missing field 계산과 실행 가능성 보조 판단을 수행한다. `false` 이면 API 서버 로컬 검증 결과를 만들지 않고 LLM proxy 의 `parameter` 를 내부 canonical 구조로만 정규화해 저장하며, 실행 가능 상태는 proxy 의 `canRun=true` 일 때만 `ready` 로 둔다.
-- `parameter` payload 가 worker `SimulationParameter` flat shape(`alloy`, `dimension`, `gridSize`, `mpiPartition`, `coolingRate`, `temperatureRange`, `interfaceWidth`, `nucleationInterval`, `phases`)이면 API 서버는 저장 전에 기존 nested canonical shape 로 정규화한다. 매핑은 `alloy -> alloy_system/composition.solvent`, `dimension -> dimension`, `gridSize -> domain.grid`, `mpiPartition -> domain.mpi`, `coolingRate -> process.cooling_rate`, `temperatureRange.initial -> thermodynamics.temp_max`, `temperatureRange.final -> thermodynamics.temp_min`, `interfaceWidth -> phase_field.interface_width`, `nucleationInterval -> nucleation.check_period`, `phases -> phases` 이다. 기존 nested payload 값은 제거하거나 덮어쓰지 않는다.
+- `parameter` payload 가 worker `SimulationParameter` flat shape(`alloy`, `dimension`, `gridSize`, `mpiPartition`, `coolingRate`, `temperatureRange`, `interfaceWidth`, `nucleationInterval`, `phases`)이면 API 서버는 저장 전에 기존 nested canonical shape 로 정규화한다. 매핑은 `alloy -> alloy_system/composition.solvent`, `dimension -> dimension`, `gridSize -> domain.grid`, `mpiPartition -> domain.mpi`, `coolingRate -> process.cooling_rate`, `temperatureRange.initial -> thermodynamics.temp_max`, `temperatureRange.final -> thermodynamics.temp_min`, `interfaceWidth -> phase_field.interface_width`, `nucleationInterval -> nucleation.check_period`, `phases -> phases`, `output.graphic_output_period_steps -> output.graphic_interval` 이다. 기존 nested payload 값은 제거하거나 덮어쓰지 않는다.
 - 최신 worker 응답에서는 `task_type`, `validation_status`, `backend_action`, `duplicate_pending_state` 를 public JSON 으로 받지 않는다. API 서버는 신규 LLM proxy 응답에서 제거된 metadata 를 해석하거나 새 pending action 으로 복원하지 않는다.
 - LLM proxy 호출 실패 시에는 `PFM_LOCAL_PARAMETER_VALIDATION_ENABLED=true` 일 때 로컬 검증 메시지와 로컬 `missingFields` 를 보조 응답으로 만들며 초안 갱신은 수행하지 않는다. `false` 이면 로컬 `canRun` 은 `null`, `missingFields` 는 빈 목록으로 반환하고 요청 파라미터를 그대로 보조 응답에 포함한다.
 
@@ -1556,7 +1564,7 @@ Response `502 Bad Gateway`:
       "cloudflareServiceTokenConfigured": false,
       "browserHeaderBundleConfigured": true,
       "failureCategory": "cloudflare_browser_signature_block",
-      "actionGuide": "https://lab.cmsl-kookmin.com 프록시 호출에 필요한 Cloudflare/브라우저 호환 헤더를 설정하세요."
+      "actionGuide": "https://lab.cmsl-kookmin.com 보호 API 호출에 필요한 Gateway API Key와 필요한 경우 Cloudflare/브라우저 호환 헤더를 설정하세요."
     }
   }
 }
@@ -1568,7 +1576,7 @@ Error Details Fields:
 - `upstreamErrorType`: 내부 업스트림 실패 분류값
 - `retryable`: 재시도 가능 여부
 - `configuredLabServerMode`: 현재 항상 `lab-gateway-proxy`
-- `labApiKeyConfigured`: 랩 API Key 헤더 설정 여부
+- `labApiKeyConfigured`: 랩 Gateway API Key 헤더 설정 여부. `PFM_LAB_SERVER_API_KEY` 를 우선 사용하고, 값이 없으면 `GATEWAY_API_KEY` 를 호환 별칭으로 사용한다.
 - `cloudflareAccessJwtConfigured`: Cloudflare Access JWT 헤더 설정 여부
 - `cloudflareServiceTokenConfigured`: Cloudflare 서비스 토큰 헤더 설정 여부
 - `browserHeaderBundleConfigured`: submit/cancel 공통 브라우저 헤더 JSON 묶음 설정 여부
@@ -1746,7 +1754,7 @@ Response Fields:
 - `completed`, `failed`, `cancelled` 상태는 취소할 수 없다.
 - `labJobId` 가 없으면 취소를 시도하지 않는다.
 - 랩 Gateway의 `POST /api/v1/users/{userUuid}/simulations/{labJobId}/stop` 경로로 취소 요청을 보낸다.
-- 취소 요청도 실행 제출과 동일한 브라우저 헤더, Cloudflare Access 헤더 구성을 사용한다.
+- 취소 요청도 실행 제출과 동일한 Gateway API Key, 브라우저 헤더, Cloudflare Access 헤더 구성을 사용한다.
 - Lab Server 가 `status=cancelled`, `state=stopped` 계열의 종료 완료 응답을 반환하면 로컬 실행 작업을 `CANCELLED` 로 저장하고 `JOB_CANCELLED` 이벤트를 기록한다.
 - 종료 완료 취소가 성공하면 lab 결과 메타데이터를 1회 동기화한다. 취소는 사용자 적극 행동이라 폴링 경로가 아니므로 호출당 1회 sync 비용은 허용한다. 부분 결과(부분 timestep 출력, 로그, BASIC.DAT 등)가 lab 에 이미 존재하는 경우를 정확히 감지하기 위함이다.
 - 부모 시뮬레이션 상태는 결과 동기화 결과로 만들어진 결과 레코드 기준으로 재계산한다. 결과 레코드가 `completed` 면 시뮬레이션을 `completed`, 그 외(레코드 없음 또는 `failed`)이면 `failed` 로 갱신한다. "취소 ≠ 실패" 의미를 정확히 표현하기 위함이다. 시뮬레이션 상태가 이미 `completed` 또는 `failed` 면 덮어쓰지 않는다.
@@ -1786,7 +1794,7 @@ Response `502 Bad Gateway`:
       "cloudflareServiceTokenConfigured": false,
       "browserHeaderBundleConfigured": true,
       "failureCategory": "cloudflare_browser_signature_block",
-      "actionGuide": "https://lab.cmsl-kookmin.com 프록시 호출에 필요한 Cloudflare/브라우저 호환 헤더를 설정하세요."
+      "actionGuide": "https://lab.cmsl-kookmin.com 보호 API 호출에 필요한 Gateway API Key와 필요한 경우 Cloudflare/브라우저 호환 헤더를 설정하세요."
     }
   }
 }
@@ -1817,7 +1825,7 @@ Request Query:
 - 직전 랩서버 상태 상세 동기화에서 `502`, `503`, `504`, `530` 같은 일시 업스트림 실패가 발생한 `jobId` 는 짧은 메모리 쿨다운 동안 연결 전 재동기화를 건너뛸 수 있다.
 - 연결 시 실행 작업 접근 권한과 `labJobId` 존재 여부를 먼저 검증한다.
 - WebSocket은 HTTP 응답 헤더로 access token을 갱신하지 않는다. JWT가 만료되면 클라이언트가 `/auth/refresh` 로 새 access token을 받은 뒤 재연결해야 한다.
-- 업스트림 랩 모니터링 WebSocket에는 실행 제출/취소와 동일한 브라우저 헤더, Cloudflare Access 헤더 구성을 사용한다.
+- 업스트림 랩 모니터링 WebSocket handshake 에는 실행 제출/취소와 동일한 Gateway API Key 헤더 묶음을 전달한다. API Key 는 `X-API-Key: <gateway-api-key>` 와 `Authorization: Bearer <gateway-api-key>` 형식을 함께 지원하며, 필요한 경우 브라우저 호환 헤더와 Cloudflare Access 헤더도 같이 전달한다.
 - 인증과 접근 권한 검증이 끝나면 클라이언트 WebSocket을 먼저 `accept` 한 뒤 업스트림 연결을 시도한다. 업스트림 실패 시 에러 JSON 을 보낸 후 `1013` 으로 닫는다.
 - 업스트림에는 기본 `subscribe` 메시지를 자동 전송하지 않는다. 현재 랩서버는 연결 직후 상태 또는 에러 메시지를 먼저 보내는 동작을 기준으로 프록시한다.
 - 업스트림 초기 메시지가 `NOT_FOUND` 이거나 첫 메시지 전 조기 종료되면 `.env` 의 `PFM_LAB_MONITOR_WS_MAX_RETRIES`, `PFM_LAB_MONITOR_WS_RETRY_BACKOFF_MS` 설정값 기준으로 재시도한다.
@@ -2434,6 +2442,7 @@ Response Fields:
 
 현재 구현 규칙:
 - 먼저 결과 접근 권한을 검증한다.
+- 결과에 연결된 실행 작업의 `labJobId` 가 없으면 Trame 세션을 만들 수 없으므로 `409 LAB_IDENTIFIER_MISSING` 을 반환한다.
 - Trame Service 세션 생성 API를 호출할 때 결과 소유자 UUID를 `user_uuid` body 필드로 전달한다.
 - Trame Service 세션 생성 body 의 `simulation_id` 는 API 서버 시뮬레이션 UUID나 `lab_simulation_name` 이 아니라 실행 작업의 `labJobId` 를 전달한다.
 - Trame Service 세션 생성 body 는 `user_uuid`, `simulation_id`, `config.field`, `config.colormap`, `config.view_angle` 만 포함하며, Lab Server 최신 계약에 따라 `live` 필드는 전달하지 않는다.
@@ -2444,6 +2453,7 @@ Status Code:
 - `401`: 인증 실패
 - `403`: 접근 권한 없음
 - `404`: 결과 없음
+- `409`: 결과에 연결된 실행 작업의 `labJobId` 누락
 - `422`: 요청 본문 형식 오류
 - `502`: 업스트림 시각화 생성 실패
 
@@ -2451,6 +2461,7 @@ Error:
 - `UNAUTHORIZED`: 인증 실패
 - `FORBIDDEN`: 접근 권한 없음
 - `NOT_FOUND`: 결과 없음
+- `LAB_IDENTIFIER_MISSING`: 시각화 생성에 필요한 랩서버 시뮬레이션 식별자 없음
 - `UPSTREAM_LAB_ERROR`: 시각화 생성 실패
 
 ## GET /api/v1/visualizations/{visualizationId}
@@ -3782,13 +3793,14 @@ Response Fields:
 
 Status Code:
 - `200`: 수정 성공
-- `400`: Supabase Storage URL 포함 또는 요청 필드 검증 실패
+- `400`: Supabase Storage URL 포함, asset ID 필드 형식 오류, 존재하지 않는 asset ID 또는 요청 필드 검증 실패
 - `401`: 인증 실패
 - `403`: 관리자 권한 없음
 - `404`: 페이지 없음
 - `422`: 요청 본문 형식 오류
 
 Error:
+- `VALIDATION_ERROR`: 요청 필드 검증 실패. 존재하지 않는 asset ID는 `details.missingAssetIds`에 누락 ID 목록을 반환한다.
 - `SUPABASE_STORAGE_URL_FORBIDDEN`: 페이지 콘텐츠에 Supabase Storage URL 포함
 - `UNAUTHORIZED`: 인증 실패
 - `FORBIDDEN`: 관리자 권한 없음
@@ -3847,7 +3859,7 @@ Error:
 ## GET /api/v1/cms/assets/{assetId}/content
 
 설명:
-MySQL `cms_assets.content_data`에 저장된 파일 바이너리 본문을 반환한다. Supabase Storage URL로 리다이렉트하지 않는다.
+MySQL `cms_assets.content_data`에 저장된 파일 바이너리 본문을 반환한다. Supabase Storage URL로 리다이렉트하지 않는다. 이미지 파일도 UTF-8 문자열로 디코딩하지 않고 저장된 bytes를 그대로 반환한다.
 
 Request Path:
 - `assetId` (`integer`, required): CMS 파일 자산 ID
@@ -3860,6 +3872,8 @@ Request Body:
 
 Response `200 OK`:
 - `Content-Type`: 저장된 `contentType`
+- `Content-Disposition`: `inline; filename="{asciiFallback}"; filename*=UTF-8''{percentEncodedUtf8FileName}` 형식. `filename`은 ASCII fallback이고, 원본 파일명은 UTF-8 percent-encoding 된 `filename*`에 포함된다.
+- `X-CMS-Asset-Id`: 조회한 CMS 파일 자산 ID
 - Body: 저장된 파일 바이너리
 
 Status Code:
@@ -3899,6 +3913,7 @@ Response `200 OK`:
         "author": "Administrator",
         "views": 0,
         "attachment_asset_ids": [1],
+        "image_asset_ids": [2, 3],
         "is_pinned": false,
         "title_ko": "공지",
         "content_ko": "<p>본문</p>"
@@ -3922,13 +3937,20 @@ Response Fields:
 - `total`: 조건에 맞는 전체 개수
 
 리소스별 `data` 필드:
-- `notices`: `title`, `content`, `author`, `views`, `attachment_asset_ids`, `is_pinned`, `title_ko`, `content_ko`
-- `gallery`: `title`, `content`, `author`, `thumbnail_asset_id`, `title_ko`, `content_ko`
-- `publications`: `image_asset_id`, `year`, `title`, `authors`, `journal`, `abstract`, `doi_link`, `is_featured`
-- `projects`: `title`, `thumbnail_asset_id`, `description`, `status`, `pi`, `funding_agency`, `duration`, `objectives`, `collaborators`, `page_key`
-- `members`: `name`, `position`, `year`, `research_focus`, `email`, `image_asset_id`, `education`, `awards`, `display_order`
-- `alumni`: `name`, `degree`, `thesis`, `current_position`, `achievements`, `graduation_year`
-- `popups`: `title`, `content`, `image_asset_id`, `link_url`, `is_active`, `styles`
+- `notices`: `title`, `content`, `author`, `views`, `attachment_asset_ids`, `image_asset_ids`, `is_pinned`, `title_ko`, `content_ko`
+- `gallery`: `title`, `content`, `author`, `thumbnail_asset_id`, `image_asset_ids`, `title_ko`, `content_ko`
+- `publications`: `image_asset_id`, `image_asset_ids`, `year`, `title`, `authors`, `journal`, `abstract`, `doi_link`, `is_featured`
+- `projects`: `title`, `thumbnail_asset_id`, `image_asset_ids`, `description`, `status`, `pi`, `funding_agency`, `duration`, `objectives`, `collaborators`, `page_key`
+- `members`: `name`, `position`, `year`, `research_focus`, `email`, `image_asset_id`, `image_asset_ids`, `education`, `awards`, `display_order`
+- `alumni`: `name`, `degree`, `thesis`, `current_position`, `achievements`, `graduation_year`, `image_asset_ids`
+- `popups`: `title`, `content`, `image_asset_id`, `image_asset_ids`, `link_url`, `is_active`, `styles`
+
+파일 자산 필드 규칙:
+- `*_asset_id`: 대표 이미지/썸네일처럼 단일 파일을 가리키는 양의 정수 ID 또는 `null`
+- `*_asset_ids`: 여러 이미지/첨부 파일을 가리키는 양의 정수 ID 배열 또는 `null`
+- 배열 내부 값은 모두 양의 정수여야 하며 문자열, 0, 음수, `null` 항목은 `400 VALIDATION_ERROR`
+- 저장 요청에 포함된 asset ID는 실제 `cms_assets.id`로 존재해야 한다. 존재하지 않는 asset ID는 `400 VALIDATION_ERROR`이며 `details.missingAssetIds`에 누락 ID 목록을 담는다.
+- JSON 배열 참조는 MySQL FK로 강제되지 않으므로, API 서버가 저장 전 애플리케이션 검증으로 존재 여부를 확인한다. 클라이언트는 먼저 `/api/v1/admin/cms/assets/uploads`, `/api/v1/admin/cms/assets` 또는 `/api/v1/admin/cms/assets/batch`로 파일 자산을 만든 뒤 반환된 `assetId`를 저장해야 한다.
 
 Status Code:
 - `200`: 조회 성공
@@ -3963,7 +3985,8 @@ Response `200 OK`:
   "data": {
     "name": "홍길동",
     "position": "M.S. Student",
-    "image_asset_id": 1
+    "image_asset_id": 1,
+    "image_asset_ids": [1, 2, 3]
   },
   "createdAt": "2026-06-29T12:00:00+09:00"
 }
@@ -3983,6 +4006,158 @@ Status Code:
 Error:
 - `NOT_FOUND`: 지원하지 않는 리소스 또는 콘텐츠 없음
 - `SUPABASE_STORAGE_URL_FORBIDDEN`: 저장 데이터에 Supabase Storage URL이 남아 있어 응답 차단
+
+## GET /api/v1/admin/cms/assets
+
+설명:
+관리자 권한으로 MySQL `cms_assets` 테이블에 저장된 CMS 파일 자산 목록을 조회한다. 응답은 `sourceRelativePath`를 포함하므로 프론트엔드는 이 값을 기준으로 폴더 트리와 파일 목록을 구성한다. 목록 조회는 파일 바이너리 본문(`content_data`)을 반환하지 않는다.
+
+Request Header:
+- `Authorization: Bearer {accessToken}` (`string`, required): JWT access token
+
+Request Path:
+- 없음
+
+Request Query:
+- `page` (`integer`, optional, default `1`): 페이지 번호. 1 이상이어야 한다.
+- `size` (`integer`, optional, default `100`): 페이지 크기. 1 이상 500 이하이어야 한다.
+- `search` (`string`, optional): 파일명 또는 원본 상대 경로 검색어
+- `path` (`string`, optional): 특정 논리 폴더 하위만 조회할 상대 경로. 절대 경로, `..`, 빈 path segment는 금지된다.
+- `contentTypePrefix` (`string`, optional): MIME prefix. 예: `image/`, `video/`
+
+Request Example:
+
+```http
+GET /api/v1/admin/cms/assets?page=1&size=100&path=members&contentTypePrefix=image/
+Authorization: Bearer {accessToken}
+```
+
+Response `200 OK`:
+
+```json
+{
+  "items": [
+    {
+      "assetId": 1,
+      "assetUuid": "550e8400-e29b-41d4-a716-446655440000",
+      "sourceRelativePath": "members/profile.png",
+      "fileName": "profile.png",
+      "contentType": "image/png",
+      "sizeBytes": 12345,
+      "checksumSha256": "sha256hex",
+      "contentPath": "/api/v1/cms/assets/1/content",
+      "createdAt": "2026-07-06T12:00:00+09:00",
+      "updatedAt": "2026-07-06T12:00:00+09:00"
+    }
+  ],
+  "page": 1,
+  "size": 100,
+  "total": 1
+}
+```
+
+Response Fields:
+- `items`: CMS 파일 자산 목록
+- `items[].assetId`: CMS 파일 자산 ID
+- `items[].assetUuid`: 파일 자산 UUID
+- `items[].sourceRelativePath`: 논리적 원본 상대 경로
+- `items[].fileName`: 파일명
+- `items[].contentType`: MIME 타입
+- `items[].sizeBytes`: 파일 크기
+- `items[].checksumSha256`: 파일 본문 SHA-256 체크섬
+- `items[].contentPath`: 파일 바이너리 본문 조회 경로
+- `items[].createdAt`: 생성 시각
+- `items[].updatedAt`: 수정 시각
+- `page`: 현재 페이지 번호
+- `size`: 요청 페이지 크기
+- `total`: 조건에 맞는 전체 파일 자산 수
+
+Status Code:
+- `200`: 조회 성공
+- `400`: 잘못된 `path` query
+- `401`: 인증 실패
+- `403`: 관리자 권한 없음
+- `422`: query 파라미터 형식 오류
+
+Error:
+- `VALIDATION_ERROR`: 잘못된 `path` query
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 관리자 권한 없음
+
+## POST /api/v1/admin/cms/assets/uploads
+
+설명:
+관리자 권한으로 브라우저 multipart 파일을 업로드해 MySQL `cms_assets`로 저장한다. 업로드 파일 본문은 UTF-8 문자열로 변환하지 않고 bytes 그대로 저장한다. `sourceRelativePath`를 생략하면 서버가 `uploads/{assetUuid}/{fileName}` 형식의 논리적 원본 상대 경로를 생성한다. 동일 `sourceRelativePath`가 이미 존재하면 기존 `assetId`와 `assetUuid`를 유지하고 본문과 메타데이터를 갱신한다.
+
+Request Header:
+- `Authorization: Bearer {accessToken}` (`string`, required): JWT access token
+- `Content-Type: multipart/form-data` (`string`, required): multipart 업로드 요청
+
+Request Path:
+- 없음
+
+Request Query:
+- 없음
+
+Request Body:
+- `file` (`binary`, required): 업로드할 이미지 또는 첨부 파일. 빈 파일은 허용하지 않는다.
+- `sourceRelativePath` (`string`, optional): 업로드 파일의 논리적 원본 상대 경로. 절대 경로와 `..` 경로는 금지된다. 생략하면 자동 생성된다.
+- `contentType` (`string`, optional): MIME 타입 override. 생략하면 multipart 파일의 content type 또는 파일명 확장자로 추론한다.
+
+Request Example:
+
+```http
+POST /api/v1/admin/cms/assets/uploads
+Authorization: Bearer {accessToken}
+Content-Type: multipart/form-data
+
+file=@profile.jpg
+sourceRelativePath=member-photos/profile.jpg
+contentType=image/jpeg
+```
+
+Response `201 Created`:
+
+```json
+{
+  "assetId": 1,
+  "assetUuid": "550e8400-e29b-41d4-a716-446655440000",
+  "sourceRelativePath": "member-photos/profile.jpg",
+  "fileName": "profile.jpg",
+  "contentType": "image/jpeg",
+  "sizeBytes": 12345,
+  "checksumSha256": "sha256hex",
+  "contentPath": "/api/v1/cms/assets/1/content",
+  "createdAt": "2026-06-29T12:00:00+09:00",
+  "updatedAt": "2026-06-29T12:00:00+09:00"
+}
+```
+
+Response Fields:
+- `assetId`: CMS 파일 자산 ID
+- `assetUuid`: 파일 자산 UUID
+- `sourceRelativePath`: 논리적 원본 상대 경로
+- `fileName`: 경로 정보가 제거된 업로드 파일명
+- `contentType`: MIME 타입
+- `sizeBytes`: 파일 크기
+- `checksumSha256`: 파일 본문 SHA-256 체크섬
+- `contentPath`: 파일 바이너리 본문 조회 경로
+- `createdAt`: 생성 시각
+- `updatedAt`: 수정 시각
+
+Status Code:
+- `201`: 업로드 성공
+- `400`: 빈 파일, 잘못된 파일명, 잘못된 상대 경로
+- `401`: 인증 실패
+- `403`: 관리자 권한 없음
+- `413`: 업로드 파일 크기 초과. 기본 제한은 `PFM_CMS_UPLOAD_MAX_SIZE_BYTES` 또는 10MB다.
+- `422`: multipart 요청 형식 오류
+
+Error:
+- `VALIDATION_ERROR`: 빈 파일, 잘못된 파일명 또는 잘못된 상대 경로
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 관리자 권한 없음
+- `PAYLOAD_TOO_LARGE`: 업로드 파일 크기 초과
 
 ## POST /api/v1/admin/cms/assets
 
@@ -4041,10 +4216,189 @@ Error:
 - `FORBIDDEN`: 관리자 권한 없음
 - `NOT_FOUND`: 참조 파일 없음
 
+## POST /api/v1/admin/cms/assets/batch
+
+설명:
+관리자 권한으로 여러 참조 스토리지 파일을 MySQL `cms_assets`로 가져온다. 각 항목은 단건 가져오기와 동일한 검증을 적용하며, 응답 순서는 요청 `items` 순서를 따른다. 동일 `sourceRelativePath`가 이미 존재하면 기존 `assetId`와 `assetUuid`를 유지하고 본문과 메타데이터를 갱신한다.
+
+Request Header:
+- `Authorization: Bearer {accessToken}` (`string`, required): JWT access token
+
+Request Path:
+- 없음
+
+Request Query:
+- 없음
+
+Request Body:
+- `items` (`array`, required, 1~100개): 가져올 파일 목록
+  - `items[].sourceRelativePath` (`string`, required): 참조 스토리지 루트 기준 상대 파일 경로. 절대 경로와 `..` 경로는 금지된다.
+  - `items[].contentType` (`string`, optional): MIME 타입. 생략하면 파일 확장자로 추론한다.
+
+Request Example:
+
+```json
+{
+  "items": [
+    {
+      "sourceRelativePath": "member-photos/public/member-photos/profile-a.png"
+    },
+    {
+      "sourceRelativePath": "member-photos/public/member-photos/profile-b.jpg"
+    }
+  ]
+}
+```
+
+Response `201 Created`:
+
+```json
+{
+  "items": [
+    {
+      "assetId": 1,
+      "assetUuid": "550e8400-e29b-41d4-a716-446655440000",
+      "sourceRelativePath": "member-photos/public/member-photos/profile-a.png",
+      "fileName": "profile-a.png",
+      "contentType": "image/png",
+      "sizeBytes": 12345,
+      "checksumSha256": "sha256hex",
+      "contentPath": "/api/v1/cms/assets/1/content",
+      "createdAt": "2026-06-29T12:00:00+09:00",
+      "updatedAt": "2026-06-29T12:00:00+09:00"
+    }
+  ]
+}
+```
+
+Status Code:
+- `201`: 가져오기 성공
+- `400`: 잘못된 상대 경로
+- `401`: 인증 실패
+- `403`: 관리자 권한 없음
+- `404`: 참조 파일 없음
+- `422`: 요청 본문 형식 오류
+
+Error:
+- `VALIDATION_ERROR`: 잘못된 상대 경로 또는 `items` 개수 오류
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 관리자 권한 없음
+- `NOT_FOUND`: 참조 파일 없음
+
+## PATCH /api/v1/admin/cms/assets/{assetId}
+
+설명:
+관리자 권한으로 CMS 파일 자산의 파일명 또는 논리적 원본 상대 경로를 수정한다. 파일 바이너리 본문과 체크섬은 변경하지 않는다. DB 테이블 변경 없이 기존 `cms_assets.file_name`, `cms_assets.source_relative_path`, `cms_assets.updated_at`만 갱신한다.
+
+Request Header:
+- `Authorization: Bearer {accessToken}` (`string`, required): JWT access token
+
+Request Path:
+- `assetId` (`integer`, required): 수정할 CMS 파일 자산 ID
+
+Request Query:
+- 없음
+
+Request Body:
+- `fileName` (`string`, optional): 변경할 파일명. 경로 문자는 제거되며 빈 파일명, `.`, `..`, 255자 초과 파일명은 거부된다.
+- `sourceRelativePath` (`string`, optional): 변경할 논리적 원본 상대 경로. 절대 경로, `..`, 빈 path segment는 금지된다.
+
+검증:
+- `fileName` 또는 `sourceRelativePath` 중 하나 이상 필요하다.
+- `fileName`만 보내면 기존 `sourceRelativePath`의 마지막 파일명 segment도 함께 변경한다.
+- `sourceRelativePath`만 보내면 `fileName`은 새 `sourceRelativePath`의 마지막 segment로 변경한다.
+- 다른 asset이 같은 `sourceRelativePath`를 사용 중이면 `409 CONFLICT`를 반환한다.
+
+Request Example:
+
+```json
+{
+  "fileName": "profile-renamed.png",
+  "sourceRelativePath": "members/2026/profile-renamed.png"
+}
+```
+
+Response `200 OK`:
+
+```json
+{
+  "assetId": 1,
+  "assetUuid": "550e8400-e29b-41d4-a716-446655440000",
+  "sourceRelativePath": "members/2026/profile-renamed.png",
+  "fileName": "profile-renamed.png",
+  "contentType": "image/png",
+  "sizeBytes": 12345,
+  "checksumSha256": "sha256hex",
+  "contentPath": "/api/v1/cms/assets/1/content",
+  "createdAt": "2026-07-06T12:00:00+09:00",
+  "updatedAt": "2026-07-06T12:05:00+09:00"
+}
+```
+
+Status Code:
+- `200`: 수정 성공
+- `400`: 수정 필드 누락, 잘못된 파일명, 잘못된 상대 경로
+- `401`: 인증 실패
+- `403`: 관리자 권한 없음
+- `404`: CMS 파일 자산 없음
+- `409`: 동일한 `sourceRelativePath`를 다른 asset이 사용 중
+- `422`: 요청 본문 또는 path 파라미터 형식 오류
+
+Error:
+- `VALIDATION_ERROR`: 수정 필드 누락, 잘못된 파일명 또는 잘못된 상대 경로
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 관리자 권한 없음
+- `NOT_FOUND`: CMS 파일 자산 없음
+- `CONFLICT`: 동일한 `sourceRelativePath` 충돌
+
+## DELETE /api/v1/admin/cms/assets/{assetId}
+
+설명:
+관리자 권한으로 CMS 파일 자산을 삭제한다. CMS 콘텐츠 또는 페이지가 해당 `assetId`를 참조 중이면 삭제하지 않고 `409 CONFLICT`를 반환한다. 삭제는 soft delete가 아니라 `cms_assets` 행과 저장된 바이너리 본문을 제거하는 hard delete다.
+
+Request Header:
+- `Authorization: Bearer {accessToken}` (`string`, required): JWT access token
+
+Request Path:
+- `assetId` (`integer`, required): 삭제할 CMS 파일 자산 ID
+
+Request Query:
+- 없음
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+
+```json
+{
+  "assetId": 1,
+  "deleted": true
+}
+```
+
+Response Fields:
+- `assetId`: 삭제 요청한 CMS 파일 자산 ID
+- `deleted`: 삭제 여부
+
+Status Code:
+- `200`: 삭제 성공
+- `401`: 인증 실패
+- `403`: 관리자 권한 없음
+- `404`: CMS 파일 자산 없음
+- `409`: CMS 콘텐츠 또는 페이지에서 해당 파일 자산을 참조 중
+- `422`: path 파라미터 형식 오류
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 관리자 권한 없음
+- `NOT_FOUND`: CMS 파일 자산 없음
+- `CONFLICT`: 참조 중인 CMS 파일 자산 삭제 시도
+
 ## POST /api/v1/admin/cms/{resourceName}
 
 설명:
-관리자 권한으로 MySQL CMS 게시물성 리소스를 생성한다. 파일은 먼저 `/api/v1/admin/cms/assets`로 가져온 뒤 asset ID로 연결한다.
+관리자 권한으로 MySQL CMS 게시물성 리소스를 생성한다. 파일은 먼저 `/api/v1/admin/cms/assets/uploads`, `/api/v1/admin/cms/assets` 또는 `/api/v1/admin/cms/assets/batch`로 만든 뒤 asset ID로 연결한다.
 
 Request Header:
 - `Authorization: Bearer {accessToken}` (`string`, required): JWT access token
@@ -4066,7 +4420,8 @@ Request Example:
     "title": "New notice",
     "content": "<p>body</p>",
     "author": "Administrator",
-    "attachment_asset_ids": [1]
+    "attachment_asset_ids": [1],
+    "image_asset_ids": [2, 3]
   }
 }
 ```
@@ -4100,14 +4455,14 @@ Response Fields:
 
 Status Code:
 - `201`: 생성 성공
-- `400`: 빈 data, 허용되지 않은 필드, 필수 필드 누락, Supabase Storage URL 포함
+- `400`: 빈 data, 허용되지 않은 필드, 필수 필드 누락, Supabase Storage URL 포함, asset ID 필드 형식 오류, 존재하지 않는 asset ID
 - `401`: 인증 실패
 - `403`: 관리자 권한 없음
 - `404`: 지원하지 않는 CMS 리소스
 - `422`: 요청 본문 형식 오류
 
 Error:
-- `VALIDATION_ERROR`: 요청 필드 검증 실패
+- `VALIDATION_ERROR`: 요청 필드 검증 실패. 존재하지 않는 asset ID는 `details.missingAssetIds`에 누락 ID 목록을 반환한다.
 - `SUPABASE_STORAGE_URL_FORBIDDEN`: 요청 데이터에 Supabase Storage URL 포함
 - `UNAUTHORIZED`: 인증 실패
 - `FORBIDDEN`: 관리자 권한 없음
@@ -4139,7 +4494,8 @@ Response `200 OK`:
   "id": 1,
   "data": {
     "name": "홍길동",
-    "image_asset_id": 2
+    "image_asset_id": 2,
+    "image_asset_ids": [2, 3, 4]
   },
   "createdAt": "2026-06-29T12:00:00+09:00"
 }
@@ -4153,14 +4509,14 @@ Response Fields:
 
 Status Code:
 - `200`: 수정 성공
-- `400`: 빈 data, 허용되지 않은 필드, Supabase Storage URL 포함
+- `400`: 빈 data, 허용되지 않은 필드, Supabase Storage URL 포함, asset ID 필드 형식 오류, 존재하지 않는 asset ID
 - `401`: 인증 실패
 - `403`: 관리자 권한 없음
 - `404`: 지원하지 않는 리소스 또는 콘텐츠 없음
 - `422`: 요청 본문 또는 path 파라미터 형식 오류
 
 Error:
-- `VALIDATION_ERROR`: 요청 필드 검증 실패
+- `VALIDATION_ERROR`: 요청 필드 검증 실패. 존재하지 않는 asset ID는 `details.missingAssetIds`에 누락 ID 목록을 반환한다.
 - `SUPABASE_STORAGE_URL_FORBIDDEN`: 요청 데이터에 Supabase Storage URL 포함
 - `UNAUTHORIZED`: 인증 실패
 - `FORBIDDEN`: 관리자 권한 없음
@@ -4349,7 +4705,7 @@ Request Query:
 
 Request Body:
 - `action` (`string`, required): `approve` 또는 `reject`
-- `role` (`string`, optional): 승인 시 생성할 역할, `user` 또는 `admin`, 비어 있으면 `user`
+- `role` (`string`, optional): 승인 시 생성할 역할, `user`, `admin`, `kmu_cmsl` 중 하나, 비어 있으면 `user`
 - `reason` (`string`, optional): 거절 사유
 
 Response `200 OK`:
@@ -4428,7 +4784,7 @@ Response Fields:
 - `items[].emailVerifiedAt`: 이메일 인증 완료 시각. 이메일 인증 전이면 `null`
 - `items[].name`: 사용자 이름
 - `items[].organization`: 소속 기관
-- `items[].role`: 사용자 역할
+- `items[].role`: 사용자 역할. 값은 `user`, `admin`, `kmu_cmsl` 중 하나다.
 - `items[].status`: 사용자 상태
 - `items[].createdAt`: 계정 생성 시각
 
@@ -4454,7 +4810,7 @@ Request Query:
 
 Request Body:
 - `status` (`string`, optional): `active` 또는 `inactive`
-- `role` (`string`, optional): `user` 또는 `admin`
+- `role` (`string`, optional): `user`, `admin`, `kmu_cmsl` 중 하나
 
 현재 구현 규칙:
 - `status` 와 `role` 중 하나 이상은 반드시 필요하다.
@@ -4472,7 +4828,7 @@ Response `200 OK`:
 
 Response Fields:
 - `userId`: 사용자 계정 UUID
-- `role`: 수정 후 역할
+- `role`: 수정 후 역할. 값은 `user`, `admin`, `kmu_cmsl` 중 하나다.
 - `status`: 수정 후 상태
 - `updatedAt`: 수정 시각
 
@@ -4547,3 +4903,115 @@ Status Code:
 Error:
 - `UNAUTHORIZED`: 인증 실패
 - `FORBIDDEN`: 관리자 권한 없음
+
+## GET /api/v1/admin/nodes/count
+
+설명:
+관리자 또는 KMU_CMSL 사용자가 랩서버 Gateway의 워커 노드 개수 모니터링 응답을 조회한다. API 서버는 랩서버 `GET /api/v1/nodes/count` 보호 엔드포인트로 프록시하며, 일반 사용자는 사용할 수 없다.
+
+Request Path:
+- 없음
+
+Request Query:
+- 없음
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+
+```json
+{
+  "totalNodes": 27,
+  "checkedAt": "2026-07-06T00:00:00Z"
+}
+```
+
+Response Fields:
+- `totalNodes`: live probe에 응답한 워커 노드 수
+- `checkedAt`: 랩서버가 노드 상태를 확인한 시각
+
+Status Code:
+- `200`: 조회 성공
+- `401`: 인증 실패
+- `403`: 노드 상태 열람 권한 없음
+- `502`: 랩서버 노드 모니터링 upstream 호출 실패 또는 응답 형식 오류
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 노드 상태 열람 권한 없음
+- `UPSTREAM_REQUEST_ERROR`: 랩서버 노드 모니터링 응답 처리 실패
+
+구현 규칙:
+- Controller는 인증 계정을 Service로 전달만 한다.
+- Service는 `admin` 또는 `kmu_cmsl` 역할인지 검증한 뒤 Lab Gateway facade를 호출한다.
+- `kmu_cmsl` 역할은 이 노드 상태 열람 API만 추가로 사용할 수 있으며, 사용자 목록/시뮬레이션 목록/CMS 편집 같은 관리자 기능은 사용할 수 없다.
+- API 서버는 lab 서버의 `total_nodes`, `checked_at` 응답을 DTO로 변환해 `totalNodes`, `checkedAt`으로 반환한다.
+
+## GET /api/v1/admin/nodes/cpu-usage
+
+설명:
+관리자 또는 KMU_CMSL 사용자가 랩서버 Gateway의 워커 노드별 CPU 사용량 모니터링 응답을 조회한다. API 서버는 랩서버 `GET /api/v1/nodes/cpu-usage` 보호 엔드포인트로 프록시하며, 일반 사용자는 사용할 수 없다.
+
+Request Path:
+- 없음
+
+Request Query:
+- 없음
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+
+```json
+{
+  "totalNodes": 1,
+  "checkedAt": "2026-07-06T00:00:00Z",
+  "reservedCpusPerNode": 2,
+  "nodes": [
+    {
+      "node": "i001",
+      "totalCpus": 50,
+      "reservedCpus": 2,
+      "usableCpus": 48,
+      "availableCpuSlots": 35,
+      "loadAverage1m": 12.5,
+      "loadAverage5m": 10.0,
+      "loadAverage15m": 8.0,
+      "cpuUsagePercent": 80.0
+    }
+  ]
+}
+```
+
+Response Fields:
+- `totalNodes`: 응답에 포함된 워커 노드 수
+- `checkedAt`: 랩서버가 노드 상태를 확인한 시각
+- `reservedCpusPerNode`: 랩서버 자동 배정에서 노드별로 남겨두는 CPU 수
+- `nodes[].node`: 워커 노드 이름
+- `nodes[].totalCpus`: 노드의 전체 CPU 수
+- `nodes[].reservedCpus`: 자동 배정에서 제외되는 CPU 수
+- `nodes[].usableCpus`: 자동 배정 가능한 CPU 수
+- `nodes[].availableCpuSlots`: 현재 추정 가능한 CPU slot 수
+- `nodes[].loadAverage1m`: 1분 load average
+- `nodes[].loadAverage5m`: 5분 load average
+- `nodes[].loadAverage15m`: 15분 load average
+- `nodes[].cpuUsagePercent`: CPU 사용률, 계산 실패 시 `null`
+
+Status Code:
+- `200`: 조회 성공
+- `401`: 인증 실패
+- `403`: 노드 상태 열람 권한 없음
+- `502`: 랩서버 노드 모니터링 upstream 호출 실패 또는 응답 형식 오류
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 노드 상태 열람 권한 없음
+- `UPSTREAM_REQUEST_ERROR`: 랩서버 노드 모니터링 응답 처리 실패
+
+구현 규칙:
+- Controller는 인증 계정을 Service로 전달만 한다.
+- Service는 `admin` 또는 `kmu_cmsl` 역할인지 검증한 뒤 Lab Gateway facade를 호출한다.
+- `kmu_cmsl` 역할은 이 노드 상태 열람 API만 추가로 사용할 수 있으며, 사용자 목록/시뮬레이션 목록/CMS 편집 같은 관리자 기능은 사용할 수 없다.
+- API 서버는 lab 서버의 snake_case 응답을 API 서버 DTO 규칙에 맞춰 camelCase로 반환한다.

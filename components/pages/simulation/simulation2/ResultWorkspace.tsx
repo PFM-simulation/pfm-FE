@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ResultExplorerPanel } from '@/components/simulation/results/ResultExplorerPanel';
 import { VtkResultViewer } from '@/components/simulation/viewer/VtkResultViewer';
+import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import {
   clampSplitPercent,
   clampVisualizationPaneIndex,
@@ -14,9 +15,7 @@ import {
   type VisualizationSplitMode,
 } from '@/components/simulation/viewer/visualizationSplitLayout';
 import type { ResultSummary } from '@/lib/api/results';
-import { useApplyCssVariables } from '@/hooks/useCssVariables';
 import { cn } from '@/lib/utils';
-import styles from './ResultWorkspace/ResultWorkspace.module.css';
 
 const SPLIT_HANDLE_SIZE_PX = 10;
 
@@ -59,12 +58,14 @@ function ResultWorkspaceHeader({
   | 'isCancelJobPending'
   | 'onStopWorkflow'
 >) {
+  const { t } = useOptionalLanguage();
+
   return (
     <div className="flex items-center justify-between gap-2 border-b px-3 py-1.5 max-sm:flex-col max-sm:items-start max-md:px-2 max-md:py-1">
       <CardTitle className="flex min-w-0 items-center gap-2 text-sm max-md:text-xs">
         <Eye className="h-4 w-4 text-primary max-md:h-3 max-md:w-3" />
-        <span className="inline max-sm:hidden">PFM 시뮬레이션 결과</span>
-        <span className="hidden max-sm:inline">시뮬레이션 결과</span>
+        <span className="inline max-sm:hidden">{t('simulation2.resultWorkspace.title')}</span>
+        <span className="hidden max-sm:inline">{t('simulation2.resultWorkspace.shortTitle')}</span>
       </CardTitle>
       <div className="flex w-auto items-center gap-2 max-sm:w-full max-md:gap-1.5">
         {canStopJob && (
@@ -81,7 +82,7 @@ function ResultWorkspaceHeader({
             ) : (
               <StopCircle className="mr-1 h-4 w-4 max-md:h-3 max-md:w-3" />
             )}
-            <span className="text-xs max-md:text-[10px]">중단</span>
+            <span className="text-xs max-md:text-[10px]">{t('simulation2.resultWorkspace.stop')}</span>
           </Button>
         )}
       </div>
@@ -110,13 +111,15 @@ function ViewerBody({
   showViewerChrome?: boolean;
   fillContainer?: boolean;
 }) {
+  const { t } = useOptionalLanguage();
+
   if (!resultId || !fieldName) {
     return (
       <div className={cn(
         'flex w-full items-center justify-center bg-muted/20 text-xs text-muted-foreground',
         fillContainer ? 'h-full min-h-0' : 'h-[420px]',
       )}>
-        시각화 가능한 필드를 선택하세요.
+        {t('simulation2.resultWorkspace.selectVisualizableField')}
       </div>
     );
   }
@@ -171,6 +174,7 @@ export function ResultWorkspace({
   selectedVisualizationPane = 0,
   onSelectedVisualizationPaneChange,
 }: ResultWorkspaceProps) {
+  const { t } = useOptionalLanguage();
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
   const stopResizeRef = useRef<(() => void) | null>(null);
   const [splitColumnPercent, setSplitColumnPercent] = useState(50);
@@ -186,7 +190,7 @@ export function ResultWorkspace({
 
   const shouldShowExplorer = mode !== 'viewer';
   const shouldShowViewer = mode !== 'explorer';
-  const paneLabels = getVisualizationPaneLabels(visualizationSplitMode);
+  const paneLabels = getVisualizationPaneLabels(visualizationSplitMode, t);
   const selectedPaneIndex = clampVisualizationPaneIndex(
     visualizationSplitMode,
     selectedVisualizationPane,
@@ -321,7 +325,7 @@ export function ResultWorkspace({
       <div
         key={paneIndex}
         role="group"
-        aria-label={`${paneLabel} 시각화`}
+        aria-label={`${paneLabel} ${t('simulation2.resultWorkspace.visualizationPane')}`}
         aria-current={isSelected ? 'true' : undefined}
         className={cn(
           'relative h-full min-h-0 overflow-hidden border border-transparent bg-background',
@@ -355,14 +359,6 @@ export function ResultWorkspace({
   };
 
   const splitHandleClass = 'relative z-20 rounded-none border-0 bg-slate-200/80 p-0 outline-none transition-colors hover:bg-yellow-200 focus-visible:bg-yellow-200 focus-visible:ring-2 focus-visible:ring-yellow-300';
-  const splitColumnTemplate = `${splitColumnPercent}% ${SPLIT_HANDLE_SIZE_PX}px minmax(0, 1fr)`;
-  const splitRowTemplate = `${splitRowPercent}% ${SPLIT_HANDLE_SIZE_PX}px minmax(0, 1fr)`;
-  const splitLayoutVariables = React.useMemo(() => ({
-    '--result-workspace-split-columns': splitColumnTemplate,
-    '--result-workspace-split-rows': splitRowTemplate,
-  }), [splitColumnTemplate, splitRowTemplate]);
-
-  useApplyCssVariables(splitContainerRef, splitLayoutVariables);
 
   const viewerContent = (() => {
     if (visualizationSplitMode === 'single') {
@@ -377,13 +373,16 @@ export function ResultWorkspace({
       return (
         <div
           ref={splitContainerRef}
-          className={`grid h-full min-h-0 w-full overflow-hidden ${styles.splitGridTwo}`}
+          className="grid h-full min-h-0 w-full overflow-hidden"
+          style={{
+            gridTemplateColumns: `${splitColumnPercent}% ${SPLIT_HANDLE_SIZE_PX}px minmax(0, 1fr)`,
+          }}
         >
           <div className="min-h-0 overflow-hidden">{renderViewerPane(0)}</div>
           <button
             type="button"
             className={cn(splitHandleClass, 'cursor-col-resize')}
-            aria-label="2분할 너비 조절"
+            aria-label={t('simulation2.resultWorkspace.resizeSplitTwo')}
             aria-orientation="vertical"
             role="separator"
             onPointerDown={beginColumnResize}
@@ -397,36 +396,42 @@ export function ResultWorkspace({
     return (
       <div
         ref={splitContainerRef}
-        className={`grid h-full min-h-0 w-full overflow-hidden ${styles.splitGridFour}`}
+        className="grid h-full min-h-0 w-full overflow-hidden"
+        style={{
+          gridTemplateColumns: `${splitColumnPercent}% ${SPLIT_HANDLE_SIZE_PX}px minmax(0, 1fr)`,
+          gridTemplateRows: `${splitRowPercent}% ${SPLIT_HANDLE_SIZE_PX}px minmax(0, 1fr)`,
+        }}
       >
-        <div className={`min-h-0 overflow-hidden ${styles.paneTopLeft}`}>
+        <div className="min-h-0 overflow-hidden" style={{ gridColumn: 1, gridRow: 1 }}>
           {renderViewerPane(0)}
         </div>
         <button
           type="button"
-          className={cn(splitHandleClass, 'cursor-col-resize', styles.verticalHandle)}
-          aria-label="4분할 좌우 너비 조절"
+          className={cn(splitHandleClass, 'cursor-col-resize')}
+          style={{ gridColumn: 2, gridRow: '1 / 4' }}
+          aria-label={t('simulation2.resultWorkspace.resizeSplitFourColumns')}
           aria-orientation="vertical"
           role="separator"
           onPointerDown={beginColumnResize}
           onKeyDown={handleColumnHandleKeyDown}
         />
-        <div className={`min-h-0 overflow-hidden ${styles.paneTopRight}`}>
+        <div className="min-h-0 overflow-hidden" style={{ gridColumn: 3, gridRow: 1 }}>
           {renderViewerPane(1)}
         </div>
         <button
           type="button"
-          className={cn(splitHandleClass, 'cursor-row-resize', styles.horizontalHandle)}
-          aria-label="4분할 상하 높이 조절"
+          className={cn(splitHandleClass, 'cursor-row-resize')}
+          style={{ gridColumn: '1 / 4', gridRow: 2 }}
+          aria-label={t('simulation2.resultWorkspace.resizeSplitFourRows')}
           aria-orientation="horizontal"
           role="separator"
           onPointerDown={beginRowResize}
           onKeyDown={handleRowHandleKeyDown}
         />
-        <div className={`min-h-0 overflow-hidden ${styles.paneBottomLeft}`}>
+        <div className="min-h-0 overflow-hidden" style={{ gridColumn: 1, gridRow: 3 }}>
           {renderViewerPane(2)}
         </div>
-        <div className={`min-h-0 overflow-hidden ${styles.paneBottomRight}`}>
+        <div className="min-h-0 overflow-hidden" style={{ gridColumn: 3, gridRow: 3 }}>
           {renderViewerPane(3)}
         </div>
       </div>

@@ -13,7 +13,8 @@ export type AdminTab =
   | 'users'
   | 'simulations'
   | 'cms-posts'
-  | 'cms-content';
+  | 'cms-content'
+  | 'cms-assets';
 export type RequestStatusFilter = 'all' | 'pending' | 'approved' | 'rejected';
 export type SimulationStatusFilter =
   | 'all'
@@ -53,6 +54,7 @@ export const VALID_ADMIN_TABS = new Set<AdminTab>([
   'simulations',
   'cms-posts',
   'cms-content',
+  'cms-assets',
 ]);
 
 export const VALID_ACCOUNT_STATUSES = new Set<RequestStatusFilter>([
