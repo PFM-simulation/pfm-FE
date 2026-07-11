@@ -1,8 +1,10 @@
 'use client';
 
+import { useId } from 'react';
 import {
   Activity,
   AlertCircle,
+  ArrowLeftRight,
   Cpu,
   Loader2,
   RefreshCw,
@@ -98,7 +100,12 @@ function NodeUsageRow({ node, locale }: { node: NodeCpuUsageItem; locale: string
 
   return (
     <TableRow>
-      <TableCell className="font-mono text-xs">{node.node}</TableCell>
+      <TableCell
+        className="sticky left-0 z-10 w-28 max-w-28 truncate whitespace-nowrap bg-background font-mono text-xs max-sm:border-r sm:w-48 sm:max-w-48"
+        title={node.node}
+      >
+        {node.node}
+      </TableCell>
       <TableCell className="text-right">{formatInteger(node.totalCpus, locale)}</TableCell>
       <TableCell className="text-right">{formatInteger(node.reservedCpus, locale)}</TableCell>
       <TableCell className="text-right">{formatInteger(node.usableCpus, locale)}</TableCell>
@@ -130,6 +137,9 @@ export function NodeMonitoringPanel({
   const locale = language === 'ko' ? 'ko-KR' : 'en-US';
   const cpuUsageData = cpuUsage.data;
   const nodeRows = cpuUsageData?.nodes ?? [];
+  const hasNodeRows = !cpuUsage.isLoading && nodeRows.length > 0;
+  const tableScrollHintId = useId();
+  const tableScrollHint = t('nodeMonitoring.horizontalScrollHint');
 
   return (
     <div className="space-y-4">
@@ -209,47 +219,61 @@ export function NodeMonitoringPanel({
       </div>
 
       <Card>
-        <CardHeader>
+        <CardHeader className="px-4 sm:px-6">
           <CardTitle>{t('nodeMonitoring.cpuUsageTitle')}</CardTitle>
           <CardDescription>{t('nodeMonitoring.cpuUsageDescription')}</CardDescription>
         </CardHeader>
-        <CardContent>
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
+        <CardContent className="px-0 pb-4 sm:px-6 sm:pb-6">
+          {hasNodeRows && (
+            <p
+              id={tableScrollHintId}
+              role="note"
+              className="flex items-center gap-2 px-4 pb-3 text-xs text-muted-foreground sm:hidden"
+            >
+              <ArrowLeftRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{tableScrollHint}</span>
+            </p>
+          )}
+          <Table
+            aria-describedby={hasNodeRows ? tableScrollHintId : undefined}
+            className="min-w-[760px]"
+            tabIndex={hasNodeRows ? 0 : undefined}
+          >
+            <TableHeader>
+              <TableRow>
+                <TableHead className="sticky left-0 z-10 w-28 max-w-28 bg-background max-sm:border-r sm:w-48 sm:max-w-48">
+                  {t('nodeMonitoring.node')}
+                </TableHead>
+                <TableHead className="text-right">{t('nodeMonitoring.total')}</TableHead>
+                <TableHead className="text-right">{t('nodeMonitoring.reserved')}</TableHead>
+                <TableHead className="text-right">{t('nodeMonitoring.usable')}</TableHead>
+                <TableHead className="text-right">{t('nodeMonitoring.available')}</TableHead>
+                <TableHead>{t('nodeMonitoring.cpuUsage')}</TableHead>
+                <TableHead className="text-right">{t('nodeMonitoring.load1m')}</TableHead>
+                <TableHead className="text-right">{t('nodeMonitoring.load5m')}</TableHead>
+                <TableHead className="text-right">{t('nodeMonitoring.load15m')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {cpuUsage.isLoading ? (
                 <TableRow>
-                  <TableHead>{t('nodeMonitoring.node')}</TableHead>
-                  <TableHead className="text-right">{t('nodeMonitoring.total')}</TableHead>
-                  <TableHead className="text-right">{t('nodeMonitoring.reserved')}</TableHead>
-                  <TableHead className="text-right">{t('nodeMonitoring.usable')}</TableHead>
-                  <TableHead className="text-right">{t('nodeMonitoring.available')}</TableHead>
-                  <TableHead>{t('nodeMonitoring.cpuUsage')}</TableHead>
-                  <TableHead className="text-right">{t('nodeMonitoring.load1m')}</TableHead>
-                  <TableHead className="text-right">{t('nodeMonitoring.load5m')}</TableHead>
-                  <TableHead className="text-right">{t('nodeMonitoring.load15m')}</TableHead>
+                  <TableCell colSpan={9} className="h-24 text-center text-muted-foreground">
+                    {t('nodeMonitoring.loading')}
+                  </TableCell>
                 </TableRow>
-              </TableHeader>
-              <TableBody>
-                {cpuUsage.isLoading ? (
-                  <TableRow>
-                    <TableCell colSpan={9} className="h-24 text-center text-muted-foreground">
-                      {t('nodeMonitoring.loading')}
-                    </TableCell>
-                  </TableRow>
-                ) : nodeRows.length ? (
-                  nodeRows.map((node) => (
-                    <NodeUsageRow key={node.node} node={node} locale={locale} />
-                  ))
-                ) : (
-                  <TableRow>
-                    <TableCell colSpan={9} className="h-24 text-center text-muted-foreground">
-                      {t('nodeMonitoring.empty')}
-                    </TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          </div>
+              ) : nodeRows.length ? (
+                nodeRows.map((node) => (
+                  <NodeUsageRow key={node.node} node={node} locale={locale} />
+                ))
+              ) : (
+                <TableRow>
+                  <TableCell colSpan={9} className="h-24 text-center text-muted-foreground">
+                    {t('nodeMonitoring.empty')}
+                  </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
         </CardContent>
       </Card>
     </div>

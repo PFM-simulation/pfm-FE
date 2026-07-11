@@ -62,6 +62,9 @@ const RESULT_STATUS_META: Record<'completed' | 'failed', { label: string; tone: 
   failed:    { label: '실패', tone: 'text-red-600 dark:text-red-400',     Icon: XCircle },
 };
 
+const MOBILE_TABLE_CELL_CLASS =
+  "max-sm:grid max-sm:min-w-0 max-sm:grid-cols-[5.5rem_minmax(0,1fr)] max-sm:items-start max-sm:gap-2 max-sm:px-0 max-sm:py-1.5 max-sm:before:pt-0.5 max-sm:before:text-[10px] max-sm:before:font-semibold max-sm:before:uppercase max-sm:before:tracking-wide max-sm:before:text-muted-foreground max-sm:before:content-[attr(data-label)]";
+
 function getNoResultReason(status: JobStatus) {
   if (status === 'failed') return '시뮬레이션 실패로 산출물이 없습니다.';
   if (status === 'cancelled') return '작업 취소로 결과가 없습니다.';
@@ -118,7 +121,7 @@ export function JobResultListCard({
     <Button
       variant="ghost"
       size="icon"
-      className="h-6 w-6 flex-shrink-0"
+      className="h-6 w-6 flex-shrink-0 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
       onClick={refresh}
       disabled={loading || !simulationId}
       title="새로고침"
@@ -184,9 +187,9 @@ export function JobResultListCard({
             <p className="text-xs text-muted-foreground">아직 Task가 없습니다.</p>
           )}
           {jobs && jobs.length > 0 && (
-            <div className="overflow-x-auto rounded-md border bg-background">
-              <table className="min-w-[720px] w-full text-left text-xs">
-                <thead className="border-b bg-muted/30 text-[10px] uppercase tracking-wide text-muted-foreground">
+            <div className="overflow-x-auto rounded-md border bg-background max-sm:overflow-visible max-sm:rounded-none max-sm:border-0 max-sm:bg-transparent">
+              <table className="w-full min-w-[720px] text-left text-xs max-sm:block max-sm:min-w-0">
+                <thead className="border-b bg-muted/30 text-[10px] uppercase tracking-wide text-muted-foreground max-sm:sr-only">
                   <tr>
                     <th className="px-2.5 py-2 font-semibold">Task</th>
                     <th className="px-2.5 py-2 font-semibold">Job status</th>
@@ -196,7 +199,7 @@ export function JobResultListCard({
                     <th className="px-2.5 py-2 text-right font-semibold">Action</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="max-sm:block max-sm:space-y-3">
                   {jobs.map((job) => {
                     const jobMeta = JOB_STATUS_META[job.status];
                     const JobStatusIcon = jobMeta.Icon;
@@ -212,29 +215,29 @@ export function JobResultListCard({
                     return (
                       <tr
                         key={job.jobId}
-                        className={`border-b last:border-b-0 ${
+                        className={`border-b sm:last:border-b-0 max-sm:block max-sm:rounded-lg max-sm:border max-sm:p-3 max-sm:shadow-sm ${
                           isSelected ? 'bg-primary/10' : 'bg-background'
                         }`}
                       >
-                        <td className="px-2.5 py-2 align-top">
+                        <td data-label="Task" className={`${MOBILE_TABLE_CELL_CLASS} px-2.5 py-2 align-top`}>
                           <span className="block truncate font-mono text-[11px] text-foreground" title={job.jobId}>
                             {job.jobId.slice(0, 12)}
                           </span>
                         </td>
-                        <td className="px-2.5 py-2 align-top">
+                        <td data-label="Job status" className={`${MOBILE_TABLE_CELL_CLASS} px-2.5 py-2 align-top`}>
                           <span className={`inline-flex items-center gap-1 text-[11px] font-medium ${jobMeta.tone}`}>
                             <JobStatusIcon className={`h-3 w-3 ${animateJobIcon ? 'animate-spin' : ''}`} />
                             {jobMeta.label}
                           </span>
                         </td>
-                        <td className="px-2.5 py-2 align-top">
+                        <td data-label="Result" className={`${MOBILE_TABLE_CELL_CLASS} px-2.5 py-2 align-top`}>
                           {result && resultMeta && ResultStatusIcon ? (
                             <button
                               type="button"
                               disabled={!canSelectResult}
                               onClick={() => onSelectResult?.(result)}
                               title={canSelectResult ? '결과 상세 선택' : undefined}
-                              className={`group flex min-w-0 flex-col items-start gap-0.5 text-left ${
+                              className={`group flex min-w-0 flex-col items-start justify-center gap-0.5 text-left [@media(pointer:coarse)]:min-h-11 ${
                                 canSelectResult ? 'hover:text-primary' : 'cursor-default'
                               }`}
                             >
@@ -258,21 +261,27 @@ export function JobResultListCard({
                             </span>
                           )}
                         </td>
-                        <td className="px-2.5 py-2 align-top text-[11px] text-muted-foreground whitespace-nowrap">
+                        <td
+                          data-label="Submitted"
+                          className={`${MOBILE_TABLE_CELL_CLASS} whitespace-nowrap px-2.5 py-2 align-top text-[11px] text-muted-foreground`}
+                        >
                           {formatRelativeTime(job.submittedAt)}
                         </td>
-                        <td className="px-2.5 py-2 align-top text-[11px] text-muted-foreground">
+                        <td
+                          data-label="MPI"
+                          className={`${MOBILE_TABLE_CELL_CLASS} px-2.5 py-2 align-top text-[11px] text-muted-foreground`}
+                        >
                           <span className="block max-w-[130px] truncate" title={mpiSummary ?? '-'}>
                             {mpiSummary ?? '-'}
                           </span>
                         </td>
-                        <td className="px-2.5 py-2 align-top">
-                          <div className="flex justify-end gap-1">
+                        <td data-label="Action" className={`${MOBILE_TABLE_CELL_CLASS} px-2.5 py-2 align-top`}>
+                          <div className="flex justify-end gap-1 max-sm:justify-start">
                             {isCancellableJobStatus(job.status) && onCancelJob && (
                               <Button
                                 variant="ghost"
                                 size="icon"
-                                className="h-6 w-6"
+                                className="h-6 w-6 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
                                 onClick={() => onCancelJob(job.jobId)}
                                 disabled={actionsDisabled}
                                 title={actionsDisabled ? '요청 처리 중' : '작업 취소'}
@@ -284,7 +293,7 @@ export function JobResultListCard({
                               <Button
                                 variant="ghost"
                                 size="icon"
-                                className="h-6 w-6 flex-shrink-0"
+                                className="h-6 w-6 flex-shrink-0 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
                                 onClick={() => result && canOpenVisualization && onOpenResultVisualization(result)}
                                 disabled={actionsDisabled || !canOpenVisualization}
                                 title={
@@ -322,7 +331,7 @@ export function JobResultListCard({
   }
 
   return (
-    <Card>
+    <Card className="min-w-0">
       <CardHeader>
         <div className="flex items-center justify-between gap-2">
           <CardTitle className="text-sm flex items-center gap-2">
@@ -332,7 +341,7 @@ export function JobResultListCard({
           {refreshButton}
         </div>
       </CardHeader>
-      <CardContent>{body}</CardContent>
+      <CardContent className="min-w-0">{body}</CardContent>
     </Card>
   );
 }

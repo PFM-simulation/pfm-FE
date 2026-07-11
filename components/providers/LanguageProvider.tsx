@@ -111,6 +111,7 @@ const translations: Record<Language, Record<string, string>> = {
     'nodeMonitoring.load15m': 'Load 15m',
     'nodeMonitoring.loading': 'Loading node metrics...',
     'nodeMonitoring.empty': 'No node metrics returned.',
+    'nodeMonitoring.horizontalScrollHint': 'Swipe horizontally or use the arrow keys to view all node metrics.',
 
     // Simulation workbench
     'simulation2.title': 'PFM Simulation Workbench',
@@ -156,6 +157,7 @@ const translations: Record<Language, Record<string, string>> = {
     'simulation2.context.copy': 'Copy',
     'simulation2.context.field': 'Field',
     'simulation2.context.splitMode': 'Split mode',
+    'simulation2.context.splitUnavailable': 'Increase the viewer size to use this split layout.',
     'simulation2.context.activePane': 'Active pane',
     'simulation2.context.viewerTools': 'Viewer tools',
     'simulation2.context.viewerToolsEmpty': 'Open a completed result to show color map, range, probe, profile, stats, and export tools.',
@@ -578,6 +580,7 @@ const translations: Record<Language, Record<string, string>> = {
     'nodeMonitoring.load15m': 'Load 15분',
     'nodeMonitoring.loading': '노드 지표를 불러오는 중...',
     'nodeMonitoring.empty': '반환된 노드 지표가 없습니다.',
+    'nodeMonitoring.horizontalScrollHint': '좌우로 스와이프하거나 방향키를 사용해 모든 노드 지표를 확인하세요.',
 
     // Simulation workbench
     'simulation2.title': 'PFM 시뮬레이션 워크벤치',
@@ -623,6 +626,7 @@ const translations: Record<Language, Record<string, string>> = {
     'simulation2.context.copy': '복사',
     'simulation2.context.field': '필드',
     'simulation2.context.splitMode': '화면 분할',
+    'simulation2.context.splitUnavailable': '이 분할 화면을 사용하려면 뷰어 영역을 더 크게 확보하세요.',
     'simulation2.context.activePane': '제어 중',
     'simulation2.context.viewerTools': '뷰어 도구',
     'simulation2.context.viewerToolsEmpty': '완료된 결과를 열면 컬러맵, range, probe, profile, stats, export 도구가 여기에 표시됩니다.',
@@ -962,7 +966,7 @@ const defaultLanguageContext: LanguageContextType = {
   language: 'en',
   toggleLanguage: () => undefined,
   setLanguage: () => undefined,
-  t: (key: string) => translations.en[key] || key,
+  t: (key: string) => translations.en[key] ?? key,
 };
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
@@ -991,7 +995,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   }, [language, setLanguageValue]);
 
   const t = useCallback((key: string): string => {
-    return translations[language][key] || key;
+    return translations[language][key] ?? key;
   }, [language]);
 
   const value = useMemo(() => ({

@@ -35,10 +35,11 @@
 ## 2026-06-19 Visualization Split View State
 | State | Owner | Source of Truth | Persisted | Notes |
 | --- | --- | --- | --- | --- |
-| visualization split mode | `Simulation2Page` local state | User selection in `VisualizationContextPanel` layout buttons | No | Values are single, 2-way split, and 4-way split. Mode changes clamp the active pane index and do not create or close backend visualization sessions. |
+| visualization split mode | `Simulation2Page` local state | User selection in enabled `VisualizationContextPanel` layout buttons | No | Values are single, 2-way split, and 4-way split. Mode changes clamp the active pane index. If the viewer surface shrinks below the active mode capability, the page uses the same handler to downgrade to the largest supported mode without creating or closing backend visualization sessions. |
+| visualization split capabilities | `ResultWorkspace` measurement + `Simulation2Page` local state | Actual viewer surface `ResizeObserver` measurement | No | Single is always supported. Split-2 and split-4 are supported only when every pane can remain at least `240x160px`; the context panel disables unsupported choices and explains the size requirement. |
 | selected visualization pane | `Simulation2Page` + `ResultWorkspace` | User click/focus on a VTK pane | No | The selected pane receives a 5px blue inset frame. In split mode, that pane owns the fixed top viewer toolbar/status portal and the right-side VTK tools portal. Unselected panes keep their own VTK scene state but hide controls. |
 | visualization pane field state | `Simulation2Page` local state | Field changes from the selected pane toolbar or right context panel | No | Each split pane can keep its own selected result field. The right field control updates only the currently selected pane. |
-| visualization split size state | `ResultWorkspace` local state | User drag or keyboard adjustment on split handles | No | 2-way split stores a column percentage. 4-way split stores column and row percentages. Values are clamped to keep panes usable. |
+| visualization split size state | `ResultWorkspace` local state | User drag or keyboard adjustment on split handles | No | 2-way split stores a column percentage. 4-way split stores column and row percentages. Percent bounds are recalculated from the measured surface so both sides keep the `240x160px` pane minimum. |
 
 ## 2026-06-20 PFM Draft Session Store
 | State | Owner | Source of Truth | Persisted | Notes |

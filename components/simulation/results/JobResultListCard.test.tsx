@@ -101,6 +101,49 @@ describe('JobResultListCard', () => {
     expect(onOpenResultVisualization).toHaveBeenCalledWith(completedResult);
   });
 
+  it('reflows the semantic task table into labelled phone cards without duplicating rows', async () => {
+    render(
+      <JobResultListCard
+        simulationId="sim-123"
+        onCancelJob={vi.fn()}
+        onSelectResult={vi.fn()}
+        onOpenResultVisualization={vi.fn()}
+      />,
+    );
+
+    const table = await screen.findByRole('table');
+    const tableScroller = table.parentElement as HTMLElement;
+    const rows = screen.getAllByRole('row');
+    const taskCells = Array.from(rows[1].querySelectorAll<HTMLTableCellElement>('td'));
+
+    expect(table).toHaveClass('min-w-[720px]', 'max-sm:block', 'max-sm:min-w-0');
+    expect(tableScroller).toHaveClass('overflow-x-auto', 'max-sm:overflow-visible');
+    expect(rows).toHaveLength(2);
+    expect(taskCells.map((cell) => cell.dataset.label)).toEqual([
+      'Task',
+      'Job status',
+      'Result',
+      'Submitted',
+      'MPI',
+      'Action',
+    ]);
+    taskCells.forEach((cell) => {
+      expect(cell).toHaveClass('max-sm:grid', 'max-sm:before:content-[attr(data-label)]');
+    });
+
+    const resultButton = taskCells[2].querySelector('button');
+    const actionButtons = Array.from(taskCells[5].querySelectorAll('button'));
+
+    expect(resultButton).toHaveClass('[@media(pointer:coarse)]:min-h-11');
+    expect(actionButtons).toHaveLength(2);
+    actionButtons.forEach((button) => {
+      expect(button).toHaveClass(
+        '[@media(pointer:coarse)]:h-11',
+        '[@media(pointer:coarse)]:w-11',
+      );
+    });
+  });
+
   it('blocks job cancel and visualization action while a backend action is pending', async () => {
     const user = userEvent.setup();
     const onCancelJob = vi.fn();

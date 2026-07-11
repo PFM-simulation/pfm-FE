@@ -119,14 +119,15 @@
 - Entry point: `/simulation2` Visualization tab right context panel layout buttons
 - Preconditions: a direct VTK result viewer is open.
 - Steps:
-  1. The user chooses single, 2-way, or 4-way layout from `VisualizationContextPanel`.
-  2. `Simulation2Page` updates the split mode and clamps the selected pane index.
-  3. `ResultWorkspace` renders one, two, or four independent `VtkResultViewer` panes for the same result.
-  4. Clicking or focusing a pane selects it. The selected pane receives a 5px blue inset frame.
-  5. In split mode, the selected pane portals its viewer toolbar/status into the fixed top toolbar host above the split grid and mounts its VTK tools into the right context panel portal.
-  6. The top toolbar and right field selector read and update the selected pane only. Other panes keep their own field/timestep/camera state.
-  7. Dragging the split handle adjusts the local column or row ratio; keyboard arrows on the separator adjust the same ratio.
-- Validation: split percentages are clamped to usable bounds, and pane indexes are clamped when the split mode changes.
+  1. `ResultWorkspace` measures the actual viewer surface with `ResizeObserver` and reports whether 2-way and 4-way layouts can keep every pane at least `240x160px`.
+  2. The user chooses an available single, 2-way, or 4-way layout from `VisualizationContextPanel`; unavailable buttons remain disabled with a visible reason.
+  3. `Simulation2Page` updates the split mode and clamps the selected pane index. If rotation or resize removes support for the active mode, it downgrades split-4 → split-2 → single through the same handler while preserving the four pane-field slots.
+  4. `ResultWorkspace` renders one, two, or four independent `VtkResultViewer` panes for the same result.
+  5. Clicking or focusing a pane selects it. The selected pane receives a 5px blue inset frame.
+  6. In split mode, the selected pane portals its viewer toolbar/status into the fixed top toolbar host above the split grid and mounts its VTK tools into the right context panel portal.
+  7. The top toolbar and right field selector read and update the selected pane only. Other panes keep their own field/timestep/camera state.
+  8. Dragging the split handle adjusts the local column or row ratio; keyboard arrows on the separator adjust the same ratio.
+- Validation: mode capability, drag, Home/End, and arrow-key resizing all use the same `240x160px` pane minimum. Pane indexes are clamped when the split mode changes.
 - Error state: VTK metadata/content/render errors remain isolated to the affected `VtkResultViewer` pane.
 - Side effects: no new backend endpoint or visualization session is created; each visible pane uses the existing direct VTK result metadata/content helpers through its own cache.
 
@@ -255,7 +256,8 @@
   8. 사용자가 시각화 열기를 명시하면 direct VTK viewer state를 열고 중앙 탭을 `visualization`으로 전환한다.
   9. 우측 context panel은 active tab에 맞는 요약과 intent button을 표시한다. Visualization 탭에서는 `VtkResultViewer`가 소유한 color map, scalar range, probe/profile/stats/time/export 도구가 우측 panel host로 portal 렌더링된다.
   10. 좌측 트리, 중앙 탭 영역, 우측 context panel은 VTK.js viewer를 더 넓게 보여줄 수 있는 같은 workbench 높이 안에 고정되고 각 패널 내부 스크롤로 긴 내용을 탐색한다. 데스크톱 layout에서는 좌측/우측 패널 경계 handle을 drag하거나 키보드로 조작해 각 패널 폭을 UI-local state로 조절할 수 있고, 하단 전체 높이 handle을 drag하면 좌측/중앙/우측 패널의 공통 세로 높이가 함께 늘거나 줄어든다.
-  11. `xl` 미만 compact layout에서는 좌측 트리와 우측 context panel을 중앙 workspace 아래에 세로로 쌓지 않는다. 좌측 toolbar 버튼은 세션 트리 drawer를 좌측에서 열고, 우측 toolbar 버튼은 context/tool drawer를 우측에서 열며, 각 drawer는 desktop에서 쓰는 동일한 sidebar/contextPanel node를 표시한다. Compact drawer가 열려 있는 동안 body scroll을 잠그고, viewport 기준 workbench 높이를 적용하며, 데스크톱 전용 좌우 폭·하단 높이 handle은 숨긴다.
+  11. `xl` 미만 compact layout에서는 좌측 트리와 우측 context panel을 중앙 workspace 아래에 세로로 쌓지 않는다. 좌측 toolbar 버튼은 세션 트리 `Sheet`를 좌측에서 열고, 우측 toolbar 버튼은 context/tool `Sheet`를 우측에서 열며, 각 drawer는 desktop에서 쓰는 동일한 sidebar/contextPanel node를 표시한다. Drawer는 backdrop, Escape, 내부 44px close로 닫을 수 있고 focus를 가둔 뒤 닫힐 때 해당 toolbar trigger로 돌려준다. Radix가 body scroll을 잠그며, viewport 기준 workbench 높이를 적용하고 데스크톱 전용 좌우 폭·하단 높이 handle은 숨긴다.
+  12. 높이 536px 이하 compact landscape에서는 workbench를 448px로 제한하고 `/simulation2` header를 문서와 함께 스크롤한다. 경계 바로 위에서는 `100svh - 5.5rem` 계산을 이어 사용해 높이 역전을 피한다. 사용자가 짧게 문서를 이동하면 header가 toolbar/tab을 덮지 않은 상태로 chat composer 또는 VTK canvas 전체에 도달할 수 있다.
 - Validation: 좌측 트리는 없는 linked simulation이나 job 목록을 안전하게 빈 상태로 표시한다. 전체 simulation별 job 반복 조회는 하지 않는다. active job이 현재 job page 밖에 있으면 해당 job page로 자동 이동한다.
 - Empty state: session이 없으면 좌측 트리에 빈 상태를 표시하고, result가 선택되지 않으면 Result Explorer 탭은 빈 상태를 표시한다.
 - Error state: session/simulation/job-result 목록 조회 오류는 좌측 트리 영역에 표시한다. 기능별 backend 오류는 기존 `ApiErrorNotice` 경계를 유지한다.
@@ -358,8 +360,8 @@
 - Preconditions: 현재 workflow에 simulation id가 있고, backend가 result 목록을 반환할 수 있어야 한다.
 - Steps:
   1. `JobResultListCard`는 `listSimulationJobs(simulationId, { sync: false })`와 `listSimulationResults(simulationId)`를 조회한다. result 목록 API에는 `sync` 같은 명세 외 query를 붙이지 않는다.
-  2. `JobResultListCard`는 실행 작업을 기준으로 Task 표 행을 만들고, 같은 `jobId`를 가진 result가 있으면 해당 행의 Result 컬럼에 연결한다. Job 상태와 Result 상태는 별도 badge로 표시하며, result가 없으면 Result 상태를 Job 상태로 대체하지 않고 `결과 없음`으로 표시한다.
-  3. 사용자가 Task 표의 result 셀을 클릭하면 `Simulation2Page`의 selected result state만 갱신하고, main area의 `ResultExplorerPanel`이 `getResult(resultId)`로 상세, 기본 파일, 로그/BASIC excerpt, field 후보를 불러온다.
+  2. `JobResultListCard`는 실행 작업을 기준으로 하나의 semantic Task table을 만들고, 같은 `jobId`를 가진 result가 있으면 해당 행의 Result 컬럼에 연결한다. `sm` 미만에서는 같은 DOM을 label이 있는 card/list로 reflow하고 `sm` 이상에서는 table로 표시한다. Job 상태와 Result 상태는 별도 badge로 표시하며, result가 없으면 Result 상태를 Job 상태로 대체하지 않고 `결과 없음`으로 표시한다.
+  3. 사용자가 Task table/card의 result control을 클릭하면 `Simulation2Page`의 selected result state만 갱신하고, main area의 `ResultExplorerPanel`이 `getResult(resultId)`로 상세, 기본 파일, 로그/BASIC excerpt, field 후보를 불러온다.
   4. row 선택만으로 visualization session 생성 API 또는 VTK content API를 호출하지 않는다.
   5. `ResultExplorerPanel`은 field catalog 조회와 field file 조회/다운로드 UI를 제공하지 않는다. 기본 result file 다운로드만 `downloadResultFile` helper로 수행한다.
   6. 사용자가 별도 `시각화 열기` 액션을 누르면 `getResult(resultId)`로 lightweight detail과 field 후보를 다시 확인한다.

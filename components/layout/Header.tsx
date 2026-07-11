@@ -8,6 +8,7 @@ import { MobileNavigation } from '@/components/layout/MobileNavigation';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
 import { logout } from '@/lib/auth';
+import { cn } from '@/lib/utils';
 import { LogOut } from 'lucide-react';
 
 export function Header() {
@@ -17,7 +18,10 @@ export function Header() {
   const showPfmLogout = pathname === '/simulation2' || pathname.startsWith('/simulation2/');
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b bg-background/80 backdrop-blur-xl supports-[backdrop-filter]:bg-background/80 transition-all duration-200">
+    <header className={cn(
+      'sticky top-0 z-50 w-full border-b bg-background/80 backdrop-blur-xl supports-[backdrop-filter]:bg-background/80 transition-all duration-200',
+      showPfmLogout && 'pfm-workbench-header',
+    )}>
       <div className="container flex items-center justify-between h-16 sm:h-20 px-4 xl:px-8">
         <div className="flex items-center gap-4 sm:gap-8">
           <Link href="/" className="flex-shrink-0 group">
@@ -59,7 +63,10 @@ export function Header() {
         </div>
       </div>
 
-      <div className="fixed top-4 right-4 min-[1280px]:hidden z-50 flex items-center gap-2">
+      <div className={cn(
+        'fixed top-4 right-4 z-50 flex items-center gap-2 min-[1280px]:hidden',
+        showPfmLogout && 'pfm-workbench-mobile-actions',
+      )}>
         {showPfmLogout && (
           <Button
             type="button"

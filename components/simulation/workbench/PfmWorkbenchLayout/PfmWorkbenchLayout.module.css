@@ -4,8 +4,14 @@
 
 @media (max-width: 1279px) {
   .workbenchSection {
-    min-height: 680px;
-    height: min(var(--pfm-workbench-height, 760px), calc(100svh - 5.5rem));
+    min-height: 0;
+    height: clamp(18rem, calc(100svh - 5.5rem), var(--pfm-workbench-height, 760px));
+  }
+}
+
+@media (max-width: 1279px) and (max-height: 536px) {
+  .workbenchSection {
+    height: min(28rem, var(--pfm-workbench-height, 760px));
   }
 }
 

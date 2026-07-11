@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Camera,
@@ -2127,6 +2127,7 @@ export function VtkResultViewer({
   fillContainer = false,
 }: VtkResultViewerProps) {
   const { t } = useOptionalLanguage();
+  const formControlIdPrefix = useId();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<VtkScene | null>(null);
   const activePolyDataRef = useRef<VtkPolyDataInstance | null>(null);
@@ -3096,23 +3097,30 @@ export function VtkResultViewer({
 
   const viewerChromeNode = showViewerChrome ? (
     <>
-      <div className="flex flex-wrap items-center gap-1.5 border-b px-3 py-1.5 max-md:px-2 max-md:py-1">
+      <div className="flex flex-wrap items-center gap-1.5 border-b px-3 py-1.5 max-xl:flex-nowrap max-xl:overflow-x-auto max-xl:overscroll-x-contain max-xl:pb-2 max-md:px-2 max-md:py-1 max-md:pb-2 [@media(max-width:1279px)_and_(max-height:536px)]:py-0.5">
         {!shouldUseExternalToolLayout && (
           <CustomFieldSelector
             selectedField={fieldName}
             fieldsAvailable={fieldsAvailable}
-            triggerClassName="h-8 w-[180px] text-xs max-sm:w-full"
-            inputClassName="h-8"
+            className="max-xl:shrink-0"
+            triggerClassName="h-8 w-[180px] text-xs max-xl:h-11 max-xl:shrink-0"
+            inputClassName="h-8 max-xl:h-11"
             compact
             onFieldChange={onFieldChange}
           />
         )}
 
         <Select
+          name="renderMode"
           value={selectedRenderMode}
           onValueChange={value => setSelectedRenderMode(value as VtkRenderMode)}
         >
-          <SelectTrigger className="h-8 w-[132px] text-xs max-sm:w-full" title={t('simulation2.vtk.renderMode')}>
+          <SelectTrigger
+            id={`${formControlIdPrefix}-render-mode`}
+            className="h-8 w-[132px] text-xs max-xl:h-11 max-xl:shrink-0"
+            title={t('simulation2.vtk.renderMode')}
+            aria-label={t('simulation2.vtk.renderMode')}
+          >
             <SelectValue placeholder={t('simulation2.vtk.renderMode')} />
           </SelectTrigger>
           <SelectContent>
@@ -3128,11 +3136,14 @@ export function VtkResultViewer({
         </Select>
 
         <label
-          className="flex h-8 items-center gap-2 rounded-md border border-input bg-background px-2 text-xs max-sm:w-full"
+          htmlFor={`${formControlIdPrefix}-background-color`}
+          className="flex h-8 shrink-0 items-center gap-2 rounded-md border border-input bg-background px-2 text-xs max-xl:h-11"
           title={t('simulation2.vtk.background')}
         >
           <span className="text-muted-foreground">{t('simulation2.vtk.background')}</span>
           <input
+            id={`${formControlIdPrefix}-background-color`}
+            name="viewerBackgroundColor"
             type="color"
             value={viewerBackgroundColor}
             aria-label="VTK viewer background color"
@@ -3141,7 +3152,7 @@ export function VtkResultViewer({
           />
         </label>
 
-        <div className="flex min-w-[320px] flex-1 flex-wrap items-center gap-1.5 max-sm:min-w-full">
+        <div className="flex min-w-[320px] flex-1 flex-wrap items-center gap-1.5 max-xl:min-w-[640px] max-xl:flex-none max-xl:flex-nowrap">
           <LabeledToolbarButton
             icon={<ChevronFirst className="h-4 w-4" />}
             label="-5"
@@ -3157,7 +3168,10 @@ export function VtkResultViewer({
             onClick={() => handleTimelineMove(-1)}
           />
           <Slider
-            className="min-w-[140px] flex-1 basis-[160px]"
+            id={`${formControlIdPrefix}-timestep`}
+            name="timestep"
+            aria-label={t('simulation2.viewerControl.timestep')}
+            className="min-w-[140px] flex-1 basis-[160px] max-xl:h-11"
             min={cache.firstTimestep ?? 0}
             max={cache.lastTimestep ?? 0}
             step={1}
@@ -3168,6 +3182,8 @@ export function VtkResultViewer({
           />
           <div className="flex items-center gap-1">
             <Input
+              id={`${formControlIdPrefix}-timestep-input`}
+              name="timestepInput"
               value={timestepInputDraft}
               aria-label={t('simulation2.vtk.directTimestepInput')}
               aria-invalid={timestepInputError ? true : undefined}
@@ -3176,7 +3192,7 @@ export function VtkResultViewer({
               min={0}
               max={directTimestepMax ?? undefined}
               placeholder={directTimestepMax === null ? '0' : `0-${directTimestepMax}`}
-              className="h-8 w-24 px-2 text-xs font-mono"
+              className="h-8 w-24 px-2 text-xs font-mono max-xl:h-11"
               disabled={!canUseTimeline}
               onChange={event => {
                 setTimestepInputDraft(event.target.value);
@@ -3215,7 +3231,7 @@ export function VtkResultViewer({
           />
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5 max-xl:flex-nowrap">
           <LabeledToolbarButton
             icon={cache.metadataPending ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -3266,7 +3282,7 @@ export function VtkResultViewer({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2 text-xs text-muted-foreground max-md:px-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2 text-xs text-muted-foreground max-xl:flex-nowrap max-xl:justify-start max-xl:gap-4 max-xl:overflow-x-auto max-xl:overscroll-x-contain max-xl:whitespace-nowrap max-md:px-3 [@media(max-width:1279px)_and_(max-height:536px)]:py-1">
         <span>{t('simulation2.vtk.statusTimestep')} {cache.currentTimestep ?? '-'} / {cache.totalTimesteps || '-'}</span>
         {timestepInputError && (
           <span className="font-medium text-destructive">{timestepInputError}</span>
@@ -3309,14 +3325,14 @@ export function VtkResultViewer({
       <div className={toolSectionClass}>
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2">
-            <Label className="flex items-center gap-1.5 text-xs">
+            <Label htmlFor={`${formControlIdPrefix}-color-map`} className="flex items-center gap-1.5 text-xs">
               <Palette className="h-3.5 w-3.5" />
               {t('simulation2.vtk.colorMap')}
             </Label>
             <ToolHelpButton helpId="colorMap" label={t('simulation2.vtk.colorMap')} onOpen={setActiveToolHelp} />
           </div>
-          <Select value={selectedColorMapId} onValueChange={setSelectedColorMapId}>
-            <SelectTrigger className="h-8 text-xs">
+          <Select name="colorMap" value={selectedColorMapId} onValueChange={setSelectedColorMapId}>
+            <SelectTrigger id={`${formControlIdPrefix}-color-map`} className="h-8 text-xs">
               <SelectValue placeholder={t('simulation2.vtk.colorMap')} />
             </SelectTrigger>
             <SelectContent>
@@ -3335,7 +3351,7 @@ export function VtkResultViewer({
           {selectedColorMapId === CUSTOM_VTK_COLOR_MAP_ID ? (
             <>
               <div className="flex items-center justify-between gap-2">
-                <Label className="text-xs">{t('simulation2.vtk.customPalette')}</Label>
+                <span className="text-xs font-medium">{t('simulation2.vtk.customPalette')}</span>
                 <div className="flex items-center gap-1">
                   <Button
                     type="button"
@@ -3373,6 +3389,8 @@ export function VtkResultViewer({
                     >
                       <div className="flex min-w-0 items-start gap-2">
                         <input
+                          id={`${formControlIdPrefix}-color-stop-${stop.id}-color`}
+                          name={`colorMapStops.${index}.color`}
                           type="color"
                           value={stop.color}
                           aria-label={`${t('simulation2.vtk.colorStopColor')} ${index + 1}`}
@@ -3392,6 +3410,8 @@ export function VtkResultViewer({
                             </span>
                           </div>
                           <Input
+                            id={`${formControlIdPrefix}-color-stop-${stop.id}-label`}
+                            name={`colorMapStops.${index}.label`}
                             className="h-7 text-xs"
                             value={stop.label ?? ''}
                             placeholder={`${displayMeaning} ${t('simulation2.vtk.colorStopNameSuffix')}`}
@@ -3418,6 +3438,8 @@ export function VtkResultViewer({
                       </div>
                       <div className="grid grid-cols-[minmax(0,1fr)_42px] items-center gap-2">
                         <Slider
+                          id={`${formControlIdPrefix}-color-stop-${stop.id}-position`}
+                          name={`colorMapStops.${index}.position`}
                           min={0}
                           max={100}
                           step={1}
@@ -3517,8 +3539,14 @@ export function VtkResultViewer({
             <div className="mb-2 text-[11px] font-medium text-muted-foreground">{t('simulation2.vtk.graphSeriesColors')}</div>
             <div className="grid gap-2">
               {customAnalysisSeries.map(series => (
-                <label key={series.id} className="grid grid-cols-[32px_minmax(0,1fr)] items-center gap-2 text-[11px]">
+                <label
+                  key={series.id}
+                  htmlFor={`${formControlIdPrefix}-analysis-series-${series.id}`}
+                  className="grid grid-cols-[32px_minmax(0,1fr)] items-center gap-2 text-[11px]"
+                >
                   <input
+                    id={`${formControlIdPrefix}-analysis-series-${series.id}`}
+                    name={`analysisSeriesColors.${series.id}`}
                     type="color"
                     value={series.color}
                     aria-label={`${series.label} graph color`}
@@ -3558,15 +3586,18 @@ export function VtkResultViewer({
             <div className={rangeTabLayoutClass}>
               <div className={rangeInputLayoutClass}>
                 <div className="space-y-1">
-                  <Label className="text-[11px]">{t('simulation2.vtk.rangeMode')}</Label>
+                  <Label htmlFor={`${formControlIdPrefix}-range-mode`} className="text-[11px]">
+                    {t('simulation2.vtk.rangeMode')}
+                  </Label>
                   <Select
+                    name="scalarRangeMode"
                     value={scalarRangeMode}
                     onValueChange={value => {
                       setScalarRangeMode(value as ScalarRangeMode);
                       setRangeValidationError(null);
                     }}
                   >
-                    <SelectTrigger className="h-8 text-xs">
+                    <SelectTrigger id={`${formControlIdPrefix}-range-mode`} className="h-8 text-xs">
                       <SelectValue placeholder={t('simulation2.vtk.rangeMode')} />
                     </SelectTrigger>
                     <SelectContent>
@@ -3578,8 +3609,10 @@ export function VtkResultViewer({
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
-                    <Label className="text-[11px]">Min</Label>
+                    <Label htmlFor={`${formControlIdPrefix}-range-min`} className="text-[11px]">Min</Label>
                     <Input
+                      id={`${formControlIdPrefix}-range-min`}
+                      name="scalarRangeMin"
                       className="h-8 text-xs"
                       inputMode="decimal"
                       value={manualRangeDraft.min}
@@ -3587,8 +3620,10 @@ export function VtkResultViewer({
                     />
                   </div>
                   <div className="space-y-1">
-                    <Label className="text-[11px]">Max</Label>
+                    <Label htmlFor={`${formControlIdPrefix}-range-max`} className="text-[11px]">Max</Label>
                     <Input
+                      id={`${formControlIdPrefix}-range-max`}
+                      name="scalarRangeMax"
                       className="h-8 text-xs"
                       inputMode="decimal"
                       value={manualRangeDraft.max}
@@ -3631,7 +3666,7 @@ export function VtkResultViewer({
                     {formatAnalysisNumber(appliedScalarRange?.[1])}
                   </span>
                 </div>
-                <label className={cn(
+                <label htmlFor={`${formControlIdPrefix}-lock-2d`} className={cn(
                   'flex items-center justify-between gap-3 rounded border px-2 py-1.5 transition-colors',
                   lock2dView ? 'border-slate-700 bg-slate-900 text-white' : 'text-muted-foreground',
                 )}>
@@ -3644,7 +3679,12 @@ export function VtkResultViewer({
                       {lock2dView ? t('simulation2.vtk.lock2dStatusOn') : t('simulation2.vtk.lock2dStatusOff')}
                     </span>
                   </span>
-                  <Switch checked={lock2dView} onCheckedChange={handleLock2dViewChange} />
+                  <Switch
+                    id={`${formControlIdPrefix}-lock-2d`}
+                    name="lock2dView"
+                    checked={lock2dView}
+                    onCheckedChange={handleLock2dViewChange}
+                  />
                 </label>
               </div>
             </div>
@@ -3714,22 +3754,31 @@ export function VtkResultViewer({
             <div className={shouldUseExternalToolLayout ? 'space-y-3' : 'grid gap-3 lg:grid-cols-[minmax(0,1fr)_260px]'}>
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center gap-3">
-                  <label className="flex items-center gap-2">
-                    <Switch checked={lineProfileMode} onCheckedChange={setLineProfileMode} />
+                  <label htmlFor={`${formControlIdPrefix}-line-profile-mode`} className="flex items-center gap-2">
+                    <Switch
+                      id={`${formControlIdPrefix}-line-profile-mode`}
+                      name="lineProfileMode"
+                      checked={lineProfileMode}
+                      onCheckedChange={setLineProfileMode}
+                    />
                     <span>Line Profile Mode</span>
                   </label>
                   <div className="flex items-center gap-2">
-                    <Label className="text-[11px]">samples</Label>
+                    <Label htmlFor={`${formControlIdPrefix}-line-samples`} className="text-[11px]">samples</Label>
                     <Input
+                      id={`${formControlIdPrefix}-line-samples`}
+                      name="lineSampleCount"
                       className="h-7 w-20 text-xs"
                       inputMode="numeric"
                       value={lineSampleCountDraft}
                       onChange={event => setLineSampleCountDraft(event.target.value)}
                     />
                   </div>
-                  <label className="flex items-center gap-2">
+                  <label htmlFor={`${formControlIdPrefix}-profile-line-color`} className="flex items-center gap-2">
                     <span className="text-[11px] text-muted-foreground">line</span>
                     <input
+                      id={`${formControlIdPrefix}-profile-line-color`}
+                      name="profileLineColor"
                       type="color"
                       value={profileLineColor}
                       aria-label="Profile line color"
@@ -3738,10 +3787,16 @@ export function VtkResultViewer({
                     />
                   </label>
                   <Select
+                    name="profileLineStyle"
                     value={profileLineStyle}
                     onValueChange={value => setProfileLineStyle(value as VtkProfileLineStyle)}
                   >
-                    <SelectTrigger className="h-7 w-[104px] text-xs" title="Profile line style">
+                    <SelectTrigger
+                      id={`${formControlIdPrefix}-profile-line-style`}
+                      className="h-7 w-[104px] text-xs"
+                      title="Profile line style"
+                      aria-label="Profile line style"
+                    >
                       <SelectValue placeholder="Line style" />
                     </SelectTrigger>
                     <SelectContent>
@@ -3814,8 +3869,12 @@ export function VtkResultViewer({
             <div className={twoColumnAnalysisClass}>
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <Label className="text-[11px]">Histogram bins</Label>
+                  <Label htmlFor={`${formControlIdPrefix}-histogram-bins`} className="text-[11px]">
+                    Histogram bins
+                  </Label>
                   <Input
+                    id={`${formControlIdPrefix}-histogram-bins`}
+                    name="histogramBinCount"
                     className="h-7 w-20 text-xs"
                     inputMode="numeric"
                     value={histogramBinCountDraft}
@@ -3857,6 +3916,8 @@ export function VtkResultViewer({
                   {(['i', 'j', 'k'] as const).map(axis => (
                     <React.Fragment key={axis}>
                       <Input
+                        id={`${formControlIdPrefix}-roi-${axis}-min`}
+                        name={`roi.${axis}Min`}
                         className="h-7 text-xs"
                         aria-label={`${axis} min`}
                         inputMode="numeric"
@@ -3867,6 +3928,8 @@ export function VtkResultViewer({
                         }))}
                       />
                       <Input
+                        id={`${formControlIdPrefix}-roi-${axis}-max`}
+                        name={`roi.${axis}Max`}
                         className="h-7 text-xs"
                         aria-label={`${axis} max`}
                         inputMode="numeric"
@@ -3957,8 +4020,10 @@ export function VtkResultViewer({
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-medium">Mass check</span>
                   <div className="flex items-center gap-1">
-                    <Label className="text-[11px]">%</Label>
+                    <Label htmlFor={`${formControlIdPrefix}-mass-threshold`} className="text-[11px]">%</Label>
                     <Input
+                      id={`${formControlIdPrefix}-mass-threshold`}
+                      name="massThresholdPercent"
                       className="h-7 w-16 text-xs"
                       inputMode="decimal"
                       value={massThresholdDraft}

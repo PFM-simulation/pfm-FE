@@ -9,15 +9,17 @@ import { ResultExplorerPanel } from '@/components/simulation/results/ResultExplo
 import { VtkResultViewer } from '@/components/simulation/viewer/VtkResultViewer';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import {
-  clampSplitPercent,
+  clampVisualizationColumnSplitPercent,
   clampVisualizationPaneIndex,
+  clampVisualizationRowSplitPercent,
+  getVisualizationSplitCapabilities,
   getVisualizationPaneLabels,
+  VISUALIZATION_SPLIT_HANDLE_SIZE_PX,
+  type VisualizationSplitCapabilities,
   type VisualizationSplitMode,
 } from '@/components/simulation/viewer/visualizationSplitLayout';
 import type { ResultSummary } from '@/lib/api/results';
 import { cn } from '@/lib/utils';
-
-const SPLIT_HANDLE_SIZE_PX = 10;
 
 interface ResultWorkspaceProps {
   mode?: 'all' | 'explorer' | 'viewer';
@@ -42,6 +44,7 @@ interface ResultWorkspaceProps {
   visualizationPaneFields?: Array<string | null>;
   selectedVisualizationPane?: number;
   onSelectedVisualizationPaneChange?: (paneIndex: number) => void;
+  onVisualizationSplitCapabilitiesChange?: (capabilities: VisualizationSplitCapabilities) => void;
 }
 
 function ResultWorkspaceHeader({
@@ -173,10 +176,13 @@ export function ResultWorkspace({
   visualizationPaneFields = [],
   selectedVisualizationPane = 0,
   onSelectedVisualizationPaneChange,
+  onVisualizationSplitCapabilitiesChange,
 }: ResultWorkspaceProps) {
   const { t } = useOptionalLanguage();
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
+  const viewerSurfaceRef = useRef<HTMLDivElement | null>(null);
   const stopResizeRef = useRef<(() => void) | null>(null);
+  const lastReportedSplitCapabilitiesRef = useRef<VisualizationSplitCapabilities | null>(null);
   const [splitColumnPercent, setSplitColumnPercent] = useState(50);
   const [splitRowPercent, setSplitRowPercent] = useState(50);
   const [visualizationChromePortalElement, setVisualizationChromePortalElement] = useState<HTMLDivElement | null>(null);
@@ -216,6 +222,56 @@ export function ResultWorkspace({
     stopResizeRef.current?.();
   }, []);
 
+  useEffect(() => {
+    const surface = viewerSurfaceRef.current;
+    if (!shouldShowViewer || !showVisualization || !surface || !onVisualizationSplitCapabilitiesChange) {
+      return undefined;
+    }
+
+    const reportCapabilities = (width: number, height: number) => {
+      if (width <= 0 || height <= 0) return;
+
+      setSplitColumnPercent(percent => clampVisualizationColumnSplitPercent(percent, width));
+      setSplitRowPercent(percent => clampVisualizationRowSplitPercent(percent, height));
+      const nextCapabilities = getVisualizationSplitCapabilities(width, height);
+      const previousCapabilities = lastReportedSplitCapabilitiesRef.current;
+      if (
+        previousCapabilities
+        && previousCapabilities['split-2'] === nextCapabilities['split-2']
+        && previousCapabilities['split-4'] === nextCapabilities['split-4']
+      ) {
+        return;
+      }
+
+      lastReportedSplitCapabilitiesRef.current = nextCapabilities;
+      onVisualizationSplitCapabilitiesChange(nextCapabilities);
+    };
+    const reportSurfaceRect = () => {
+      const rect = surface.getBoundingClientRect();
+      reportCapabilities(rect.width, rect.height);
+    };
+
+    reportSurfaceRect();
+
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', reportSurfaceRect);
+      return () => window.removeEventListener('resize', reportSurfaceRect);
+    }
+
+    const observer = new ResizeObserver(entries => {
+      const entry = entries[0];
+      if (!entry) return;
+      reportCapabilities(entry.contentRect.width, entry.contentRect.height);
+    });
+    observer.observe(surface);
+
+    return () => observer.disconnect();
+  }, [
+    onVisualizationSplitCapabilitiesChange,
+    shouldShowViewer,
+    showVisualization,
+  ]);
+
   const beginColumnResize = useCallback((event: React.PointerEvent<HTMLButtonElement>) => {
     event.preventDefault();
     const container = splitContainerRef.current;
@@ -227,13 +283,15 @@ export function ResultWorkspace({
       const rect = container.getBoundingClientRect();
       if (rect.width <= 0) return;
       const nextPercent = ((moveEvent.clientX - rect.left) / rect.width) * 100;
-      setSplitColumnPercent(clampSplitPercent(nextPercent));
+      setSplitColumnPercent(clampVisualizationColumnSplitPercent(nextPercent, rect.width));
     };
     const stopResize = () => {
       if (!isResizing) return;
       isResizing = false;
       document.removeEventListener('pointermove', handleMove);
       document.removeEventListener('pointerup', stopResize);
+      document.removeEventListener('pointercancel', stopResize);
+      window.removeEventListener('blur', stopResize);
       document.body.style.cursor = '';
       document.body.style.userSelect = '';
       if (stopResizeRef.current === stopResize) {
@@ -246,6 +304,8 @@ export function ResultWorkspace({
     document.body.style.userSelect = 'none';
     document.addEventListener('pointermove', handleMove);
     document.addEventListener('pointerup', stopResize, { once: true });
+    document.addEventListener('pointercancel', stopResize, { once: true });
+    window.addEventListener('blur', stopResize, { once: true });
     handleMove(event.nativeEvent);
   }, []);
 
@@ -260,13 +320,15 @@ export function ResultWorkspace({
       const rect = container.getBoundingClientRect();
       if (rect.height <= 0) return;
       const nextPercent = ((moveEvent.clientY - rect.top) / rect.height) * 100;
-      setSplitRowPercent(clampSplitPercent(nextPercent));
+      setSplitRowPercent(clampVisualizationRowSplitPercent(nextPercent, rect.height));
     };
     const stopResize = () => {
       if (!isResizing) return;
       isResizing = false;
       document.removeEventListener('pointermove', handleMove);
       document.removeEventListener('pointerup', stopResize);
+      document.removeEventListener('pointercancel', stopResize);
+      window.removeEventListener('blur', stopResize);
       document.body.style.cursor = '';
       document.body.style.userSelect = '';
       if (stopResizeRef.current === stopResize) {
@@ -279,40 +341,48 @@ export function ResultWorkspace({
     document.body.style.userSelect = 'none';
     document.addEventListener('pointermove', handleMove);
     document.addEventListener('pointerup', stopResize, { once: true });
+    document.addEventListener('pointercancel', stopResize, { once: true });
+    window.addEventListener('blur', stopResize, { once: true });
     handleMove(event.nativeEvent);
   }, []);
 
   const handleColumnHandleKeyDown = useCallback((event: React.KeyboardEvent<HTMLButtonElement>) => {
     if (!isHandledSplitKey(event)) return;
     event.preventDefault();
+    const containerWidth = splitContainerRef.current?.getBoundingClientRect().width ?? 0;
     if (event.key === 'Home') {
-      setSplitColumnPercent(20);
+      setSplitColumnPercent(clampVisualizationColumnSplitPercent(0, containerWidth));
       return;
     }
     if (event.key === 'End') {
-      setSplitColumnPercent(80);
+      setSplitColumnPercent(clampVisualizationColumnSplitPercent(100, containerWidth));
       return;
     }
     const delta = event.key === 'ArrowLeft' ? -5 : event.key === 'ArrowRight' ? 5 : 0;
     if (delta !== 0) {
-      setSplitColumnPercent(percent => clampSplitPercent(percent + delta));
+      setSplitColumnPercent(percent => (
+        clampVisualizationColumnSplitPercent(percent + delta, containerWidth)
+      ));
     }
   }, []);
 
   const handleRowHandleKeyDown = useCallback((event: React.KeyboardEvent<HTMLButtonElement>) => {
     if (!isHandledSplitKey(event)) return;
     event.preventDefault();
+    const containerHeight = splitContainerRef.current?.getBoundingClientRect().height ?? 0;
     if (event.key === 'Home') {
-      setSplitRowPercent(20);
+      setSplitRowPercent(clampVisualizationRowSplitPercent(0, containerHeight));
       return;
     }
     if (event.key === 'End') {
-      setSplitRowPercent(80);
+      setSplitRowPercent(clampVisualizationRowSplitPercent(100, containerHeight));
       return;
     }
     const delta = event.key === 'ArrowUp' ? -5 : event.key === 'ArrowDown' ? 5 : 0;
     if (delta !== 0) {
-      setSplitRowPercent(percent => clampSplitPercent(percent + delta));
+      setSplitRowPercent(percent => (
+        clampVisualizationRowSplitPercent(percent + delta, containerHeight)
+      ));
     }
   }, []);
 
@@ -346,7 +416,7 @@ export function ResultWorkspace({
           toolsPortalElement={isSelected ? visualizationToolsPortalElement : null}
           viewerChromePortalElement={isSelected && isSplitMode ? visualizationChromePortalElement : undefined}
           showViewerChrome={!isSplitMode || isSelected}
-          fillContainer={isSplitMode}
+          fillContainer
         />
         {isSplitMode && isSelected && (
           <div
@@ -358,7 +428,7 @@ export function ResultWorkspace({
     );
   };
 
-  const splitHandleClass = 'relative z-20 rounded-none border-0 bg-slate-200/80 p-0 outline-none transition-colors hover:bg-yellow-200 focus-visible:bg-yellow-200 focus-visible:ring-2 focus-visible:ring-yellow-300';
+  const splitHandleClass = 'relative z-20 touch-none rounded-none border-0 bg-slate-200/80 p-0 outline-none transition-colors hover:bg-yellow-200 focus-visible:bg-yellow-200 focus-visible:ring-2 focus-visible:ring-yellow-300';
 
   const viewerContent = (() => {
     if (visualizationSplitMode === 'single') {
@@ -375,13 +445,13 @@ export function ResultWorkspace({
           ref={splitContainerRef}
           className="grid h-full min-h-0 w-full overflow-hidden"
           style={{
-            gridTemplateColumns: `${splitColumnPercent}% ${SPLIT_HANDLE_SIZE_PX}px minmax(0, 1fr)`,
+            gridTemplateColumns: `${splitColumnPercent}% ${VISUALIZATION_SPLIT_HANDLE_SIZE_PX}px minmax(0, 1fr)`,
           }}
         >
           <div className="min-h-0 overflow-hidden">{renderViewerPane(0)}</div>
           <button
             type="button"
-            className={cn(splitHandleClass, 'cursor-col-resize')}
+            className={cn(splitHandleClass, "cursor-col-resize after:absolute after:-inset-x-4 after:inset-y-0 after:content-['']")}
             aria-label={t('simulation2.resultWorkspace.resizeSplitTwo')}
             aria-orientation="vertical"
             role="separator"
@@ -398,8 +468,8 @@ export function ResultWorkspace({
         ref={splitContainerRef}
         className="grid h-full min-h-0 w-full overflow-hidden"
         style={{
-          gridTemplateColumns: `${splitColumnPercent}% ${SPLIT_HANDLE_SIZE_PX}px minmax(0, 1fr)`,
-          gridTemplateRows: `${splitRowPercent}% ${SPLIT_HANDLE_SIZE_PX}px minmax(0, 1fr)`,
+          gridTemplateColumns: `${splitColumnPercent}% ${VISUALIZATION_SPLIT_HANDLE_SIZE_PX}px minmax(0, 1fr)`,
+          gridTemplateRows: `${splitRowPercent}% ${VISUALIZATION_SPLIT_HANDLE_SIZE_PX}px minmax(0, 1fr)`,
         }}
       >
         <div className="min-h-0 overflow-hidden" style={{ gridColumn: 1, gridRow: 1 }}>
@@ -407,7 +477,7 @@ export function ResultWorkspace({
         </div>
         <button
           type="button"
-          className={cn(splitHandleClass, 'cursor-col-resize')}
+          className={cn(splitHandleClass, "cursor-col-resize after:absolute after:-inset-x-4 after:inset-y-0 after:content-['']")}
           style={{ gridColumn: 2, gridRow: '1 / 4' }}
           aria-label={t('simulation2.resultWorkspace.resizeSplitFourColumns')}
           aria-orientation="vertical"
@@ -420,7 +490,7 @@ export function ResultWorkspace({
         </div>
         <button
           type="button"
-          className={cn(splitHandleClass, 'cursor-row-resize')}
+          className={cn(splitHandleClass, "cursor-row-resize after:absolute after:inset-x-0 after:-inset-y-4 after:content-['']")}
           style={{ gridColumn: '1 / 4', gridRow: 2 }}
           aria-label={t('simulation2.resultWorkspace.resizeSplitFourRows')}
           aria-orientation="horizontal"
@@ -439,7 +509,7 @@ export function ResultWorkspace({
   })();
 
   return (
-    <div className={className}>
+    <div className={cn('min-w-0', className)}>
       {shouldShowExplorer && (
         <ResultExplorerPanel
           resultId={selectedResultSummary?.resultId ?? null}
@@ -454,17 +524,17 @@ export function ResultWorkspace({
 
       {shouldShowViewer && showVisualization && (
         <Card className="flex h-full min-h-0 flex-col overflow-hidden">
-          <CardHeader className="p-0">
+          <CardHeader className="p-0 md:p-0">
             <ResultWorkspaceHeader {...headerProps} />
           </CardHeader>
-          <CardContent className="flex min-h-0 flex-1 flex-col p-0">
+          <CardContent className="flex min-h-0 flex-1 flex-col p-0 md:p-0">
             {isSplitMode && (
               <div
                 ref={setVisualizationChromePortalElement}
                 className="sticky top-0 z-30 shrink-0 bg-background"
               />
             )}
-            <div className="min-h-0 flex-1">
+            <div ref={viewerSurfaceRef} className="min-h-0 flex-1">
               {viewerContent}
             </div>
           </CardContent>

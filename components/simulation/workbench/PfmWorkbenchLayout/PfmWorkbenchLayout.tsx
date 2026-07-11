@@ -13,6 +13,7 @@ import {
 
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
+import { Sheet, SheetClose, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { useApplyCssVariables } from '@/hooks/useCssVariables';
 import { cn } from '@/lib/utils';
 import styles from './PfmWorkbenchLayout.module.css';
@@ -84,6 +85,8 @@ export function PfmWorkbenchLayout({
   const { t } = useOptionalLanguage();
   const workbenchGridRef = useRef<HTMLDivElement | null>(null);
   const workbenchSectionRef = useRef<HTMLElement | null>(null);
+  const sidebarTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const contextTriggerRef = useRef<HTMLButtonElement | null>(null);
   const previousIsCompactLayoutRef = useRef<boolean | null>(null);
   const panelResizeDragRef = useRef<{
     panel: WorkbenchResizablePanel;
@@ -303,17 +306,6 @@ export function PfmWorkbenchLayout({
     };
   }, [updateWorkbenchHeight]);
 
-  useEffect(() => {
-    if (!isCompactLayout || (!isSidebarOpen && !isContextOpen)) return;
-
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
-    return () => {
-      document.body.style.overflow = previousOverflow;
-    };
-  }, [isCompactLayout, isContextOpen, isSidebarOpen]);
-
   const workbenchVariables = useMemo(() => ({
     '--pfm-workbench-height': `${workbenchHeight}px`,
     '--workbench-grid-columns': gridTemplateColumns,
@@ -327,15 +319,17 @@ export function PfmWorkbenchLayout({
       className={cn('overflow-visible bg-[#f7f9fc] px-3 py-3 text-slate-900 sm:px-4 lg:px-5', styles.workbenchSection)}
     >
       <div className="mx-auto flex h-full w-full max-w-[min(118rem,calc(100vw-1rem))] flex-col gap-1.5">
-        <div className="flex min-h-12 shrink-0 items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-3 py-1.5 shadow-sm md:px-4">
+        <div className="grid min-h-12 shrink-0 grid-cols-1 gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 shadow-sm sm:flex sm:items-center sm:justify-between sm:gap-3 md:px-4">
           <div className="flex min-w-0 items-center gap-2">
             <Button
+              ref={sidebarTriggerRef}
               type="button"
               variant="ghost"
               size="icon"
-              className="h-8 w-8 shrink-0 text-slate-600"
+              className="h-8 w-8 shrink-0 text-slate-600 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
               onClick={() => setIsSidebarOpen(open => !open)}
               title={isSidebarOpen ? t('simulation2.layout.leftClose') : t('simulation2.layout.leftOpen')}
+              aria-label={isSidebarOpen ? t('simulation2.layout.leftClose') : t('simulation2.layout.leftOpen')}
             >
               {isSidebarOpen ? <PanelLeftClose className="h-4 w-4" /> : <PanelLeftOpen className="h-4 w-4" />}
             </Button>
@@ -351,15 +345,17 @@ export function PfmWorkbenchLayout({
             </div>
           </div>
 
-          <div className="flex min-w-0 shrink-0 items-center gap-1.5">
+          <div className="flex min-w-0 items-center justify-end gap-1.5 overflow-x-auto sm:w-auto sm:shrink-0 sm:overflow-visible">
             {toolbarActions}
             <Button
+              ref={contextTriggerRef}
               type="button"
               variant="ghost"
               size="icon"
-              className="h-8 w-8 shrink-0 text-slate-600"
+              className="h-8 w-8 shrink-0 text-slate-600 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
               onClick={() => setIsContextOpen(open => !open)}
               title={isContextOpen ? t('simulation2.layout.rightClose') : t('simulation2.layout.rightOpen')}
+              aria-label={isContextOpen ? t('simulation2.layout.rightClose') : t('simulation2.layout.rightOpen')}
             >
               {isContextOpen ? <PanelRightClose className="h-4 w-4" /> : <PanelRightOpen className="h-4 w-4" />}
             </Button>
@@ -374,13 +370,13 @@ export function PfmWorkbenchLayout({
             styles.workbenchGrid,
           )}
         >
-          {isSidebarOpen && (
+          {isSidebarOpen && !isCompactLayout && (
             <aside className="relative z-0 h-full min-h-0 overflow-hidden border-r border-slate-200 bg-white max-xl:hidden">
               {sidebar}
             </aside>
           )}
 
-          {isSidebarOpen && (
+          {isSidebarOpen && !isCompactLayout && (
             <button
               type="button"
               className="relative z-20 hidden h-full w-2 cursor-col-resize touch-none items-center justify-center border-r border-slate-200 bg-slate-50 text-slate-400 transition-colors hover:bg-blue-50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary xl:flex"
@@ -407,7 +403,7 @@ export function PfmWorkbenchLayout({
             {children}
           </main>
 
-          {isContextOpen && (
+          {isContextOpen && !isCompactLayout && (
             <button
               type="button"
               className="relative z-20 hidden h-full w-2 cursor-col-resize touch-none items-center justify-center border-l border-slate-200 bg-slate-50 text-slate-400 transition-colors hover:bg-blue-50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary xl:flex"
@@ -430,49 +426,83 @@ export function PfmWorkbenchLayout({
             </button>
           )}
 
-          {isContextOpen && (
+          {isContextOpen && !isCompactLayout && (
             <aside className="relative z-0 h-full min-h-0 overflow-hidden border-l border-slate-200 bg-white max-xl:hidden">
               {contextPanel}
             </aside>
           )}
         </div>
 
-        {isCompactLayout && isSidebarOpen && (
-          <div className="fixed inset-0 z-[10020] xl:hidden">
-            <button
-              type="button"
-              className="absolute inset-0 bg-slate-950/45 backdrop-blur-sm"
-              aria-label={t('simulation2.layout.leftClose')}
-              onClick={() => setIsSidebarOpen(false)}
-            />
-            <aside
-              className="absolute inset-y-0 left-0 flex w-[min(23rem,calc(100vw-2rem))] max-w-full flex-col overflow-hidden bg-white shadow-2xl animate-in slide-in-from-left duration-200"
-              role="dialog"
-              aria-modal="true"
-              aria-label={t('simulation2.layout.leftOpen')}
-            >
-              {sidebar}
-            </aside>
-          </div>
-        )}
+        {isCompactLayout && (
+          <>
+            <Sheet open={isSidebarOpen} onOpenChange={setIsSidebarOpen}>
+              <SheetContent
+                side="left"
+                aria-describedby={undefined}
+                className="flex w-[calc(100vw-2rem)] max-w-full flex-col gap-0 overflow-hidden p-0 sm:w-[23rem] sm:max-w-none md:w-[28rem] [&>button]:hidden"
+                overlayClassName="bg-slate-950/45"
+                onCloseAutoFocus={(event) => {
+                  event.preventDefault();
+                  sidebarTriggerRef.current?.focus();
+                }}
+              >
+                <div className="flex h-12 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-2">
+                  <SheetTitle className="truncate px-2 text-sm font-semibold text-slate-950">
+                    {t('simulation2.sidebar.workspace')}
+                  </SheetTitle>
+                  <SheetClose asChild>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="h-11 w-11 shrink-0 text-slate-600 md:h-11 md:w-11"
+                      title={t('simulation2.layout.leftClose')}
+                      aria-label={t('simulation2.layout.leftClose')}
+                    >
+                      <PanelLeftClose className="h-4 w-4" />
+                    </Button>
+                  </SheetClose>
+                </div>
+                <div className="min-h-0 flex-1 overflow-hidden">
+                  {sidebar}
+                </div>
+              </SheetContent>
+            </Sheet>
 
-        {isCompactLayout && isContextOpen && (
-          <div className="fixed inset-0 z-[10020] xl:hidden">
-            <button
-              type="button"
-              className="absolute inset-0 bg-slate-950/45 backdrop-blur-sm"
-              aria-label={t('simulation2.layout.rightClose')}
-              onClick={() => setIsContextOpen(false)}
-            />
-            <aside
-              className="absolute inset-y-0 right-0 flex w-[min(24rem,calc(100vw-2rem))] max-w-full flex-col overflow-hidden bg-white shadow-2xl animate-in slide-in-from-right duration-200"
-              role="dialog"
-              aria-modal="true"
-              aria-label={t('simulation2.layout.rightOpen')}
-            >
-              {contextPanel}
-            </aside>
-          </div>
+            <Sheet open={isContextOpen} onOpenChange={setIsContextOpen}>
+              <SheetContent
+                side="right"
+                aria-describedby={undefined}
+                className="flex w-[calc(100vw-2rem)] max-w-full flex-col gap-0 overflow-hidden p-0 sm:w-[24rem] sm:max-w-none md:w-[32rem] [&>button]:hidden"
+                overlayClassName="bg-slate-950/45"
+                onCloseAutoFocus={(event) => {
+                  event.preventDefault();
+                  contextTriggerRef.current?.focus();
+                }}
+              >
+                <div className="flex h-12 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-2">
+                  <SheetTitle className="truncate px-2 text-sm font-semibold text-slate-950">
+                    {t('simulation2.context.title')}
+                  </SheetTitle>
+                  <SheetClose asChild>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="h-11 w-11 shrink-0 text-slate-600 md:h-11 md:w-11"
+                      title={t('simulation2.layout.rightClose')}
+                      aria-label={t('simulation2.layout.rightClose')}
+                    >
+                      <PanelRightClose className="h-4 w-4" />
+                    </Button>
+                  </SheetClose>
+                </div>
+                <div className="min-h-0 flex-1 overflow-hidden">
+                  {contextPanel}
+                </div>
+              </SheetContent>
+            </Sheet>
+          </>
         )}
 
         <button

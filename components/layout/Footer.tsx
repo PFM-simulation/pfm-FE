@@ -24,8 +24,8 @@ export function Footer() {
               <Image
                 src="/images/kmu-logo.png"
                 alt="Kookmin University Logo"
-                width={64}
-                height={64}
+                width={694}
+                height={241}
                 className="h-14 sm:h-16 w-auto opacity-80"
               />
             </a>

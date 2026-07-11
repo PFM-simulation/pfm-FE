@@ -393,7 +393,7 @@ function EmptyChatState({
             key={index}
             variant="outline"
             size="sm"
-            className="h-auto justify-start whitespace-normal px-3 py-2 text-left text-xs leading-relaxed"
+            className="h-auto min-h-11 justify-start whitespace-normal px-3 py-2 text-left text-xs leading-relaxed"
             onClick={() => void onSendMessage(prompt)}
             disabled={isLoading}
           >
@@ -746,6 +746,8 @@ function ChatInput({
     <div className="flex gap-2 items-end">
       <Textarea
         ref={textareaRef}
+        id="simulation-chat-message"
+        name="message"
         rows={1}
         value={input}
         onChange={(event) => onInputChange(event.target.value)}
@@ -756,14 +758,14 @@ function ChatInput({
           }
         }}
         placeholder={t('simulation2.chat.inputPlaceholder')}
-        className="h-[45px] min-h-[45px] resize-none overflow-hidden text-sm [@media(pointer:coarse)]:text-xs"
+        className="h-[45px] min-h-[45px] resize-none overflow-hidden text-sm [@media(pointer:coarse)]:h-12 [@media(pointer:coarse)]:min-h-12 [@media(pointer:coarse)]:text-xs"
         disabled={isLoading}
       />
       <Button
         onClick={() => void onSendMessage()}
         disabled={!input.trim() || isLoading}
         size={null}
-        className="h-[45px] w-[45px] flex-shrink-0 p-0 [&_svg]:h-5 [&_svg]:w-5 [@media(pointer:coarse)]:h-[80px] [@media(pointer:coarse)]:w-[80px] [@media(pointer:coarse)]:[&_svg]:h-6 [@media(pointer:coarse)]:[&_svg]:w-6"
+        className="h-[45px] w-[45px] flex-shrink-0 p-0 [&_svg]:h-5 [&_svg]:w-5 [@media(pointer:coarse)]:h-12 [@media(pointer:coarse)]:w-12"
         title={t('simulation2.chat.sendMessage')}
       >
         {isLoading

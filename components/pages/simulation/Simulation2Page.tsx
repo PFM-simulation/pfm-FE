@@ -25,7 +25,10 @@ import type { WorkbenchTab } from '@/components/simulation/workbench/types';
 import { NodeMonitoringQueryPanel } from '@/components/node-monitoring/NodeMonitoringQueryPanel';
 import {
   clampVisualizationPaneIndex,
+  DEFAULT_VISUALIZATION_SPLIT_CAPABILITIES,
+  getSupportedVisualizationSplitMode,
   getVisualizationPaneLabels,
+  type VisualizationSplitCapabilities,
   type VisualizationSplitMode,
 } from '@/components/simulation/viewer/visualizationSplitLayout';
 import {
@@ -377,6 +380,9 @@ export function Simulation2Page({
   const [workbenchTab, setWorkbenchTab] = useState<WorkbenchTab>('chat');
   const [visualizationToolsPortalElement, setVisualizationToolsPortalElement] = useState<HTMLDivElement | null>(null);
   const [visualizationSplitMode, setVisualizationSplitMode] = useState<VisualizationSplitMode>('single');
+  const [visualizationSplitCapabilities, setVisualizationSplitCapabilities] = useState<VisualizationSplitCapabilities>(
+    DEFAULT_VISUALIZATION_SPLIT_CAPABILITIES,
+  );
   const [selectedVisualizationPane, setSelectedVisualizationPane] = useState(0);
   const [visualizationPaneFields, setVisualizationPaneFields] = useState<Array<string | null>>([
     null,
@@ -1876,6 +1882,31 @@ export function Simulation2Page({
     setSelectedResultField(currentField => visualizationPaneFields[nextPaneIndex] ?? currentField);
   }, [selectedVisualizationPane, visualizationPaneFields]);
 
+  const handleVisualizationSplitCapabilitiesChange = useCallback((
+    capabilities: VisualizationSplitCapabilities,
+  ) => {
+    setVisualizationSplitCapabilities(currentCapabilities => (
+      currentCapabilities['split-2'] === capabilities['split-2']
+      && currentCapabilities['split-4'] === capabilities['split-4']
+        ? currentCapabilities
+        : capabilities
+    ));
+  }, []);
+
+  useEffect(() => {
+    const supportedMode = getSupportedVisualizationSplitMode(
+      visualizationSplitMode,
+      visualizationSplitCapabilities,
+    );
+    if (supportedMode !== visualizationSplitMode) {
+      handleVisualizationSplitModeChange(supportedMode);
+    }
+  }, [
+    handleVisualizationSplitModeChange,
+    visualizationSplitCapabilities,
+    visualizationSplitMode,
+  ]);
+
   const resultWorkspaceProps = {
     selectedResultSummary,
     actionsDisabled: isBackendActionPending,
@@ -1896,6 +1927,7 @@ export function Simulation2Page({
     visualizationPaneFields,
     selectedVisualizationPane: activeVisualizationPaneIndex,
     onSelectedVisualizationPaneChange: handleSelectedVisualizationPaneChange,
+    onVisualizationSplitCapabilitiesChange: handleVisualizationSplitCapabilitiesChange,
     fieldsAvailable: workflow.fieldsAvailable,
   };
 
@@ -1910,17 +1942,17 @@ export function Simulation2Page({
             type="button"
             variant="ghost"
             size="icon"
-            className="h-8 w-8 shrink-0 text-slate-600"
+            className="h-8 w-8 shrink-0 text-slate-600 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
             onClick={refreshWorkbench}
             title={t('simulation2.toolbar.refresh')}
           >
             <RefreshCw className="h-4 w-4" />
           </Button>
-          <BugReportButton className="h-8 shrink-0 px-2 text-xs" />
+          <BugReportButton className="h-8 shrink-0 px-2 text-xs [@media(pointer:coarse)]:h-11" />
           <Button
             type="button"
             size="sm"
-            className="h-8 shrink-0 text-xs"
+            className="h-8 shrink-0 text-xs [@media(pointer:coarse)]:h-11"
             disabled={isLoading || !canStartSimulation || isEditing}
             onClick={() => void startSimulation()}
             title={canStartSimulation ? t('simulation2.toolbar.startReadyTitle') : t('simulation2.toolbar.startNeedsParametersTitle')}
@@ -1982,6 +2014,7 @@ export function Simulation2Page({
               isOpeningVisualization={pendingAction === 'open-viz'}
               isClosingVisualization={pendingAction === 'close-viz'}
               splitMode={visualizationSplitMode}
+              splitCapabilities={visualizationSplitCapabilities}
               selectedPaneLabel={selectedVisualizationPaneLabel}
               onFieldChange={handleSelectedResultFieldChange}
               onOpenVisualization={openLatestResultVisualization}
@@ -2048,7 +2081,7 @@ export function Simulation2Page({
         )}
         resultExplorerView={(
           <ResultExplorerWorkbenchView hasSelectedResult={!!selectedResultSummary}>
-            <div className="grid gap-3">
+            <div className="grid min-w-0 gap-3">
               <JobResultListCard
                 simulationId={workflow.simulationId}
                 simulationTitle={workflow.simulationTitle}
@@ -2069,7 +2102,7 @@ export function Simulation2Page({
         )}
         showNodeMonitoringTab={canViewNodeMonitoring}
         nodeMonitoringView={(
-          <div className="h-full min-h-0 overflow-y-auto p-3">
+          <div className="h-full min-h-0 overflow-x-hidden overflow-y-auto overscroll-y-contain p-3">
             <NodeMonitoringQueryPanel
               enabled={canViewNodeMonitoring && workbenchTab === 'nodeMonitoring'}
               title={t('simulation2.node.queryTitle')}

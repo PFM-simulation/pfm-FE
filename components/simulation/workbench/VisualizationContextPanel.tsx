@@ -1,5 +1,6 @@
 'use client';
 
+import { useId } from 'react';
 import {
   Columns2,
   Eye,
@@ -12,11 +13,11 @@ import {
 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import { CustomFieldSelector } from '@/components/simulation/viewer/CustomFieldSelector';
 import {
   VISUALIZATION_SPLIT_MODE_OPTIONS,
+  type VisualizationSplitCapabilities,
   type VisualizationSplitMode,
 } from '@/components/simulation/viewer/visualizationSplitLayout';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
@@ -40,6 +41,7 @@ interface VisualizationContextPanelProps {
   isOpeningVisualization: boolean;
   isClosingVisualization: boolean;
   splitMode: VisualizationSplitMode;
+  splitCapabilities: VisualizationSplitCapabilities;
   selectedPaneLabel: string;
   onFieldChange: (field: string | null) => void;
   onOpenVisualization: () => void | Promise<void>;
@@ -62,6 +64,7 @@ export function VisualizationContextPanel({
   isOpeningVisualization,
   isClosingVisualization,
   splitMode,
+  splitCapabilities,
   selectedPaneLabel,
   onFieldChange,
   onOpenVisualization,
@@ -71,6 +74,8 @@ export function VisualizationContextPanel({
   onToolsPortalElementChange,
 }: VisualizationContextPanelProps) {
   const { t } = useOptionalLanguage();
+  const splitCapabilityHintId = useId();
+  const hasUnavailableSplitMode = !splitCapabilities['split-2'] || !splitCapabilities['split-4'];
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-auto p-3">
@@ -98,13 +103,13 @@ export function VisualizationContextPanel({
         </div>
 
         <div className="space-y-1.5">
-          <Label className="text-[11px] text-slate-500">{t('simulation2.context.field')}</Label>
+          <p className="text-[11px] text-slate-500">{t('simulation2.context.field')}</p>
           {fieldsAvailable.length > 0 || selectedField ? (
             <CustomFieldSelector
               selectedField={selectedField}
               fieldsAvailable={fieldsAvailable}
-              triggerClassName="h-8 text-xs"
-              inputClassName="h-8"
+              triggerClassName="h-8 text-xs [@media(pointer:coarse)]:h-11"
+              inputClassName="h-8 [@media(pointer:coarse)]:h-11"
               compact
               onFieldChange={value => onFieldChange(value)}
             />
@@ -116,11 +121,17 @@ export function VisualizationContextPanel({
         </div>
 
         <div className="space-y-1.5">
-          <Label className="text-[11px] text-slate-500">{t('simulation2.context.splitMode')}</Label>
+          <p className="text-[11px] text-slate-500">{t('simulation2.context.splitMode')}</p>
           <div className="grid grid-cols-3 gap-1">
             {VISUALIZATION_SPLIT_MODE_OPTIONS.map(option => {
               const Icon = SPLIT_MODE_ICONS[option.value];
               const isActive = splitMode === option.value;
+              const isAvailable = splitCapabilities[option.value];
+              const optionTitle = t(option.titleKey);
+              const unavailableReason = t('simulation2.context.splitUnavailable');
+              const buttonTitle = isAvailable
+                ? optionTitle
+                : `${optionTitle}. ${unavailableReason}`;
 
               return (
                 <Button
@@ -128,8 +139,11 @@ export function VisualizationContextPanel({
                   type="button"
                   variant={isActive ? 'default' : 'outline'}
                   size="sm"
-                  className="h-8 gap-1 px-2 text-xs"
-                  title={t(option.titleKey)}
+                  className="h-8 gap-1 px-2 text-xs [@media(pointer:coarse)]:h-11"
+                  disabled={!isAvailable}
+                  title={buttonTitle}
+                  aria-label={buttonTitle}
+                  aria-describedby={!isAvailable ? splitCapabilityHintId : undefined}
                   aria-pressed={isActive}
                   onClick={() => onSplitModeChange(option.value)}
                 >
@@ -139,6 +153,11 @@ export function VisualizationContextPanel({
               );
             })}
           </div>
+          {hasUnavailableSplitMode && (
+            <p id={splitCapabilityHintId} className="text-[10px] leading-4 text-amber-700">
+              {t('simulation2.context.splitUnavailable')}
+            </p>
+          )}
           <div className="flex items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px]">
             <span className="text-slate-500">{t('simulation2.context.activePane')}</span>
             <span className="font-medium text-blue-700">{selectedPaneLabel}</span>
@@ -149,7 +168,7 @@ export function VisualizationContextPanel({
           <Button
             type="button"
             size="sm"
-            className="h-8 text-xs"
+            className="h-8 text-xs [@media(pointer:coarse)]:h-11"
             disabled={!canOpenVisualization || isOpeningVisualization}
             title={openVisualizationTitle}
             onClick={() => void onOpenVisualization()}
@@ -161,7 +180,7 @@ export function VisualizationContextPanel({
             type="button"
             variant="outline"
             size="sm"
-            className="h-8 text-xs"
+            className="h-8 text-xs [@media(pointer:coarse)]:h-11"
             disabled={!canCloseVisualization || isClosingVisualization}
             title={t('simulation2.closeVisualization')}
             onClick={() => void onCloseVisualization()}
@@ -175,7 +194,7 @@ export function VisualizationContextPanel({
           type="button"
           variant="outline"
           size="sm"
-          className="h-8 w-full text-xs"
+          className="h-8 w-full text-xs [@media(pointer:coarse)]:h-11"
           onClick={onShowResultExplorerTab}
         >
           <FolderSearch className="mr-1.5 h-3.5 w-3.5" />
