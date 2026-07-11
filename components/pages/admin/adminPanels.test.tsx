@@ -68,10 +68,10 @@ describe('admin tab presenters', () => {
       />,
     );
 
-    expect(screen.getByText('System Node Monitoring')).toBeInTheDocument();
-    expect(screen.getByText('Node CPU Usage')).toBeInTheDocument();
-    expect(screen.getAllByText('i001').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('80.0%').length).toBeGreaterThan(0);
+      expect(screen.getByText('System Node Monitoring')).toBeInTheDocument();
+      expect(screen.getByText('Node CPU Usage')).toBeInTheDocument();
+      expect(screen.getAllByText('i001').length).toBeGreaterThan(0);
+      expect(screen.getAllByText('80.0%').length).toBeGreaterThan(0);
   });
 
   it('emits account request review and pagination intents', () => {

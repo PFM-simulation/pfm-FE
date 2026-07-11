@@ -14,6 +14,8 @@ import {
   Play,
   Send,
   StopCircle,
+  ThumbsDown,
+  ThumbsUp,
   Trash2,
   User,
   X,
@@ -33,7 +35,9 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import {
   deleteChatSession,
+  saveChatMessageFeedback,
   updateChatSession,
+  type ChatMessageFeedbackType,
   type ChatSessionSummary,
   type DeleteChatSessionResponse,
   type UpdateChatSessionResponse,
@@ -99,6 +103,7 @@ interface ChatPanelProps {
   canCloseViz: boolean;
   isCloseVizPending: boolean;
   onCloseCurrentVisualization: () => void | Promise<void>;
+  canRateAssistantMessages: boolean;
 }
 
 function getCssPixelValue(value: string): number {
@@ -407,12 +412,98 @@ function EmptyChatState({
   );
 }
 
-function ChatMessages({ messages }: { messages: ChatMessage[] }) {
+function AssistantMessageFeedbackControls({
+  sessionId,
+  messageId,
+}: {
+  sessionId: string;
+  messageId: string;
+}) {
+  const [selectedFeedback, setSelectedFeedback] = useState<ChatMessageFeedbackType | null>(null);
+  const [pendingFeedback, setPendingFeedback] = useState<ChatMessageFeedbackType | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const saveFeedback = async (feedbackType: ChatMessageFeedbackType) => {
+    if (pendingFeedback) return;
+
+    setPendingFeedback(feedbackType);
+    setErrorMessage(null);
+    try {
+      const response = await saveChatMessageFeedback(sessionId, messageId, { feedbackType });
+      setSelectedFeedback(response.feedbackType);
+    } catch (error) {
+      setErrorMessage(toDisplayError(error).message);
+    } finally {
+      setPendingFeedback(null);
+    }
+  };
+
+  return (
+    <div className="mt-2 space-y-1">
+      <div className="flex items-center gap-1">
+        <Button
+          type="button"
+          variant={selectedFeedback === 'LIKE' ? 'secondary' : 'ghost'}
+          size="sm"
+          className="h-8 px-2 text-[11px] [@media(pointer:coarse)]:h-11"
+          disabled={pendingFeedback !== null}
+          aria-pressed={selectedFeedback === 'LIKE'}
+          title="AI 응답 좋아요"
+          onClick={() => void saveFeedback('LIKE')}
+        >
+          {pendingFeedback === 'LIKE' ? (
+            <Loader2 className="h-3 w-3 animate-spin" />
+          ) : (
+            <ThumbsUp className="h-3 w-3" />
+          )}
+          좋아요
+        </Button>
+        <Button
+          type="button"
+          variant={selectedFeedback === 'DISLIKE' ? 'secondary' : 'ghost'}
+          size="sm"
+          className="h-8 px-2 text-[11px] [@media(pointer:coarse)]:h-11"
+          disabled={pendingFeedback !== null}
+          aria-pressed={selectedFeedback === 'DISLIKE'}
+          title="AI 응답 싫어요"
+          onClick={() => void saveFeedback('DISLIKE')}
+        >
+          {pendingFeedback === 'DISLIKE' ? (
+            <Loader2 className="h-3 w-3 animate-spin" />
+          ) : (
+            <ThumbsDown className="h-3 w-3" />
+          )}
+          싫어요
+        </Button>
+      </div>
+      {errorMessage && (
+        <p role="alert" className="text-[10px] text-destructive">
+          {errorMessage}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function ChatMessages({
+  messages,
+  sessionId,
+  canRateAssistantMessages,
+}: {
+  messages: ChatMessage[];
+  sessionId: string | null;
+  canRateAssistantMessages: boolean;
+}) {
   return (
     <>
       {messages.map((message) => {
         const messageKey = getChatMessageKey(message);
         const messageText = getMessageText(message);
+        const canShowFeedback = canRateAssistantMessages
+          && message.role === 'assistant'
+          && !!sessionId
+          && !!message.id;
+
         if (message.role === 'system') {
           return (
             <div
@@ -440,6 +531,12 @@ function ChatMessages({ messages }: { messages: ChatMessage[] }) {
                 <MarkdownMessage content={messageText} className="max-md:text-[13px]" />
               ) : (
                 <p className="break-words whitespace-pre-wrap text-sm">{messageText}</p>
+              )}
+              {canShowFeedback && (
+                <AssistantMessageFeedbackControls
+                  sessionId={sessionId}
+                  messageId={message.id as string}
+                />
               )}
               <span className="mt-1.5 block text-xs opacity-60">
                 {message.timestamp.toLocaleTimeString()}
@@ -809,6 +906,7 @@ export function ChatPanel({
   canCloseViz,
   isCloseVizPending,
   onCloseCurrentVisualization,
+  canRateAssistantMessages,
 }: ChatPanelProps) {
   const chatScrollRef = useRef<HTMLDivElement>(null);
 
@@ -840,7 +938,11 @@ export function ChatPanel({
               />
             ) : (
               <div className="space-y-4">
-              <ChatMessages messages={messages} />
+                <ChatMessages
+                  messages={messages}
+                  sessionId={workflow.chatSessionId}
+                  canRateAssistantMessages={canRateAssistantMessages}
+                />
               {isAwaitingAssistantResponse && <AssistantPendingMessage />}
               <JobEventLog
                 events={workflow.events}

@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Simulation2Page } from './Simulation2Page';
@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   createChatSession: vi.fn(),
   updateChatSession: vi.fn(),
   deleteChatSession: vi.fn(),
+  saveChatMessageFeedback: vi.fn(),
   sendChatSessionMessage: vi.fn(),
   getChatSession: vi.fn(),
   getChatSessionMessages: vi.fn(),
@@ -113,9 +114,14 @@ vi.mock('@/lib/api/chatSessions', () => ({
   createChatSession: mocks.createChatSession,
   updateChatSession: mocks.updateChatSession,
   deleteChatSession: mocks.deleteChatSession,
+  saveChatMessageFeedback: mocks.saveChatMessageFeedback,
   getChatSession: mocks.getChatSession,
   getChatSessionMessages: mocks.getChatSessionMessages,
   sendChatSessionMessage: mocks.sendChatSessionMessage,
+}));
+
+vi.mock('@/lib/api/feedbackForms', () => ({
+  canUseFeedbackFeature: (role: string | null | undefined) => role === 'admin' || role === 'kmu_cmsl',
 }));
 
 vi.mock('@/lib/api/simulations', () => ({
@@ -227,7 +233,12 @@ function mockSuccessfulChatSend() {
       content: 'Al-Si alloy',
       createdAt: '2026-05-15T00:00:00.000Z',
     },
-    assistantMessage: { content: 'Assistant response' },
+    assistantMessage: {
+      messageId: 'assistant-message-1',
+      role: 'assistant',
+      content: 'Assistant response',
+      createdAt: '2026-05-15T00:00:01.000Z',
+    },
     simulationDraft: null,
   });
 }
@@ -284,8 +295,8 @@ function mockRestoredSession(overrides: Record<string, unknown> = {}) {
   });
 }
 
-function renderPage() {
-  render(<Simulation2Page />);
+function renderPage(props: Partial<ComponentProps<typeof Simulation2Page>> = {}) {
+  render(<Simulation2Page {...props} />);
   return screen.getByRole('textbox') as HTMLTextAreaElement;
 }
 
@@ -418,6 +429,14 @@ describe('Simulation2Page chat input', () => {
       deletedVisualizationCount: 0,
       labResultDeletions: [],
     });
+    mocks.saveChatMessageFeedback.mockResolvedValue({
+      feedbackId: 'feedback-1',
+      messageId: 'assistant-message-1',
+      raterAccountId: 'account-1',
+      feedbackType: 'LIKE',
+      createdAt: '2026-05-15T00:00:02.000Z',
+      updatedAt: '2026-05-15T00:00:02.000Z',
+    });
     mocks.listSimulationResults.mockResolvedValue({ items: [] });
     mocks.getResult.mockResolvedValue({
       resultId: 'result-1',
@@ -519,6 +538,30 @@ describe('Simulation2Page chat input', () => {
     });
     expect(mocks.sendChatSessionMessage).toHaveBeenCalledWith('session-1', { content: 'Al-Si alloy' });
     expect(textarea).toHaveValue('');
+  });
+
+  it('allows ADMIN users to rate assistant chat responses', async () => {
+    const user = userEvent.setup();
+    const textarea = renderPage({ userRole: 'admin' });
+
+    await user.type(textarea, 'Al-Si alloy{enter}');
+
+    expect(await screen.findByText('Assistant response')).toBeInTheDocument();
+    await user.click(await screen.findByTitle('AI 응답 좋아요'));
+
+    await waitFor(() => {
+      expect(mocks.saveChatMessageFeedback).toHaveBeenCalledWith(
+        'session-1',
+        'assistant-message-1',
+        { feedbackType: 'LIKE' },
+      );
+    });
+  });
+
+  it('shows a direct feedback sheet entry for KMU_CMSL users', () => {
+    renderPage({ userRole: 'kmu_cmsl' });
+
+    expect(screen.getByRole('button', { name: /Sheet/ })).toBeInTheDocument();
   });
 
   it('restores the new-session chat draft when session creation fails before message send', async () => {
@@ -1052,7 +1095,7 @@ describe('Simulation2Page chat input', () => {
       items: [{ ...runningJob, status: 'pending' }],
     });
 
-    render(<Simulation2Page initialSessionId="session-1" />);
+    render(<Simulation2Page initialSessionId="session-1" userRole="admin" />);
 
     const cancelButton = await screen.findByTitle('Cancel pending job');
     expect(cancelButton).toBeEnabled();
@@ -1070,6 +1113,7 @@ describe('Simulation2Page chat input', () => {
       expect(websocketInstances[0].readyState).toBe(MockWebSocket.CLOSED);
       expect(screen.queryByTitle('Cancel pending job')).not.toBeInTheDocument();
     });
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
   });
 
   it('keeps the active monitor when a list cancellation is stop_pending', async () => {
@@ -1082,7 +1126,7 @@ describe('Simulation2Page chat input', () => {
       cancelledAt: null,
     });
 
-    render(<Simulation2Page initialSessionId="session-1" />);
+    render(<Simulation2Page initialSessionId="session-1" userRole="admin" />);
 
     await waitFor(() => {
       expect(websocketInstances).toHaveLength(1);
@@ -1097,6 +1141,7 @@ describe('Simulation2Page chat input', () => {
     expect(websocketInstances[0].readyState).toBe(MockWebSocket.OPEN);
     await user.click(screen.getByRole('tab', { name: 'Chat' }));
     expect(screen.getByTitle('Stop simulation')).toBeInTheDocument();
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
   });
 
   it('opens the direct VTK viewer with an actual result field when the user explicitly opens visualization', async () => {

@@ -15,6 +15,8 @@ import {
 vi.mock('@/lib/api/jobs', () => ({
   isCancellableJobStatus: (status: string | null | undefined) =>
     status === 'submitted' || status === 'pending' || status === 'running',
+  isTerminalJobStatus: (status: string | null | undefined) =>
+    status === 'completed' || status === 'failed' || status === 'cancelled',
   listSimulationJobs: vi.fn(),
 }));
 
@@ -221,6 +223,47 @@ describe('JobResultListCard', () => {
       expect(onCancelJob).not.toHaveBeenCalled();
     },
   );
+
+  it.each(['completed', 'failed', 'cancelled'] as const)(
+    'opens feedback sheet from a terminal %s job row',
+    async (status) => {
+      const user = userEvent.setup();
+      const onOpenFeedbackSheet = vi.fn();
+      vi.mocked(listSimulationJobs).mockResolvedValue({
+        items: [{ ...activeJob, status }],
+      });
+
+      render(
+        <JobResultListCard
+          simulationId="sim-123"
+          canOpenFeedbackSheet
+          onOpenFeedbackSheet={onOpenFeedbackSheet}
+        />,
+      );
+
+      const feedbackButton = await screen.findByTitle('피드백 Sheet 열기');
+
+      expect(feedbackButton).toBeEnabled();
+      await user.click(feedbackButton);
+      expect(onOpenFeedbackSheet).toHaveBeenCalledWith(activeJob.jobId);
+    },
+  );
+
+  it('hides feedback sheet entry for active jobs', async () => {
+    render(
+      <JobResultListCard
+        simulationId="sim-123"
+        canOpenFeedbackSheet
+        onOpenFeedbackSheet={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(listSimulationJobs).toHaveBeenCalled();
+    });
+
+    expect(screen.queryByTitle('피드백 Sheet 열기')).not.toBeInTheDocument();
+  });
 
   it('keeps failed results selectable but disables visualization action', async () => {
     const user = userEvent.setup();

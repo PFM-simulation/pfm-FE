@@ -55,6 +55,7 @@ describe('cms API', () => {
         title: 'Notice',
         is_pinned: true,
         created_at: '2026-06-29T09:00:00+09:00',
+        updated_at: undefined,
       },
     ]);
   });
@@ -221,20 +222,23 @@ describe('cms API', () => {
     vi.mocked(publicApiRequest).mockResolvedValueOnce({
       pageKey: 'research/a',
       content: {},
-      updatedAt: '2026-07-11T12:00:00+09:00',
+      updatedAt: null,
     });
     vi.mocked(publicApiRequest).mockResolvedValueOnce({
       resource: 'gallery',
       id: 34,
       data: { title: 'Gallery' },
-      createdAt: '2026-07-11T12:00:00+09:00',
+      createdAt: null,
     });
 
-    await getCmsPage('research/a');
-    await getCmsRecordData('gallery', '34');
+    const page = await getCmsPage('research/a');
+    const record = await getCmsRecordData('gallery', '34');
 
     expect(publicApiRequest).toHaveBeenNthCalledWith(1, '/api/v1/cms/pages/research%2Fa');
     expect(publicApiRequest).toHaveBeenNthCalledWith(2, '/api/v1/cms/gallery/34');
+    expect(page.updatedAt).toBeNull();
+    expect(record.created_at).toBe('');
+    expect(record.updated_at).toBeUndefined();
   });
 
   it('rejects non-integer CMS ids before making a request', async () => {

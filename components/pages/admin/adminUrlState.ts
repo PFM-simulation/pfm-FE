@@ -12,6 +12,7 @@ export type AdminTab =
   | 'account-requests'
   | 'users'
   | 'simulations'
+  | 'feedback-sheets'
   | 'cms-posts'
   | 'cms-content'
   | 'cms-assets';
@@ -52,6 +53,7 @@ export const VALID_ADMIN_TABS = new Set<AdminTab>([
   'account-requests',
   'users',
   'simulations',
+  'feedback-sheets',
   'cms-posts',
   'cms-content',
   'cms-assets',

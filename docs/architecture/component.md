@@ -15,7 +15,7 @@
 - 위 변경은 Presentation/UI-local state 경계에만 해당하며 simulation/job/result API 계약, backend workflow, VTK timestep 의미를 변경하지 않는다.
 
 ## 2026-07-06 CMS Asset Manager Flow
-- `AdminPage3`는 `cms-assets` 탭을 추가로 소유하며 `AdminCmsAssetsPanel`을 렌더링한다. 탭 URL 값은 `components/pages/admin/adminUrlState.ts`의 허용 목록에 포함된다.
+- `AdminPage3`는 `cms-assets`와 `feedback-sheets` 탭을 추가로 소유한다. `cms-assets`는 `AdminCmsAssetsPanel`을 렌더링하고, `feedback-sheets`는 `FeedbackSheetPage`를 embedded mode로 렌더링한다. 탭 URL 값은 `components/pages/admin/adminUrlState.ts`의 허용 목록에 포함된다.
 - `components/pages/cms/CmsAssetBrowser.tsx`는 CMS asset을 접기/펼치기 가능한 폴더 방식으로 탐색하고 선택 파일을 미리보기하는 UI boundary다. 폴더 구조는 backend가 반환한 `sourceRelativePath`에서 계산하며 펼침 상태는 브라우저 UI-local state로만 관리한다.
 - `CmsAssetBrowser`는 `lib/api/cms.ts`의 `collectAllCmsAssets`, `uploadCmsAsset`, `importCmsAsset`, `updateCmsAsset`, `deleteCmsAsset`만 호출한다. 화면에서 `/api/v1/admin/cms/assets*` endpoint 문자열을 직접 조립하지 않는다.
 - `components/pages/cms/CmsAssetPickerDialog.tsx`는 게시글/멤버/프로젝트/논문/팝업 편집 중 파일이 필요한 순간 열리는 공통 자산 선택 팝업이다. 로컬 파일 drag/drop, 붙여넣기 또는 업로드 버튼은 팝업 내부에서만 처리하며, `CmsAssetBrowser`의 저장 폴더 선택 팝업에서 대상 폴더를 확정한 뒤 CMS 업로드를 수행한다.
@@ -30,7 +30,7 @@
 - `lib/cmsUtils.ts`는 기존 CMS media asset id를 `/api/v1/cms/assets/{assetId}/content` URL로 변환하고, legacy URL 문자열은 public rendering fallback으로 보정한다.
 - 로컬 파일을 `data:` URL payload로 변환하던 legacy helper와 file input button 경로는 신규 admin 저장 흐름에서 사용하지 않는다.
 - Home page editor는 capability/topic/highlight 이미지에 별도 asset ID 보조 필드를 노출하지 않고 main UI와 같은 URL 입력만 유지한다.
-- 기존 public renderer는 이미 저장된 `thumbnail_asset_id`, `image_asset_id`, `attachment_asset_ids`를 계속 표시할 수 있어야 하며, 신규 admin 파일 입력은 legacy URL field fallback 경로로 표시된다.
+- 기존 public renderer는 이미 저장된 `thumbnail_asset_id`, `image_asset_id`, `attachment_asset_ids`를 계속 표시할 수 있어야 한다. 신규 admin 파일 입력은 asset ID/content path를 저장하고, legacy URL field는 과거 데이터 읽기 fallback으로만 유지한다.
 - Notice detail은 `attachments` 배열에 null 또는 URL 없는 항목이 섞여도 렌더링 전에 제거하고, 유효한 legacy attachment URL만 `resolveCmsAssetUrl`로 보정해 표시한다.
 - Research page 대표 미디어는 `representative_media`와 보정된 URL이 모두 있을 때만 이미지/비디오를 렌더링하고, 값이 없으면 placeholder를 표시한다.
 - `CmsImage`는 이미 계산된 URL 문자열을 표시하는 presentation wrapper이며, resource별 field 선택이나 backend contract 판단을 직접 소유하지 않는다.
@@ -101,6 +101,17 @@
 - Keep runtime-only JSX style only when it depends on Motion values, Recharts theme injection, VTK/chart point coordinates, viewer-local colors, or pass-through `style` props.
 - Do not move Tailwind utility class names into CSS Modules as part of this convention-only refactor.
 - Allowed inline-style exceptions: `ColorBends`/`LogoLoop`/`sidebar` public style passthrough, `TiltedCard` MotionValue transforms, `chart` Recharts dynamic `<style>` and payload colors, and `VtkResultViewer` analysis tooltip/legend/marker CSS variables.
+
+## 2026-07-11 Feedback Components
+- `ChatPanel` may render assistant message feedback controls, but it does not decide role policy itself. The page passes `canRateAssistantMessages`, and the control calls `saveChatMessageFeedback` with the current session id and assistant backend message id.
+- Assistant feedback controls keep only local selected/pending/error UI state. They do not mutate chat message DTOs or infer feedback from message content.
+- `Simulation2Page` owns the terminal job feedback prompt because it already owns `workflow.jobId` and `workflow.jobStatus`. It opens the prompt once per terminal job id for `admin` and `kmu_cmsl`, then routes to `/simulation2/feedback-sheet?jobId=...`.
+- `Simulation2Page` also renders a direct `Sheet` toolbar button for `admin` and `kmu_cmsl` users. The button only performs route navigation and passes the current workflow job id when available.
+- `JobResultListCard` may render a row-level feedback sheet action for terminal jobs when the parent passes `canOpenFeedbackSheet` and `onOpenFeedbackSheet`. It checks only job status and delegates routing to the parent, keeping role policy and navigation orchestration out of the reusable list component.
+- `AdminPage3` owns only the admin tab placement for feedback sheets. The sheet UI and API calls remain inside `FeedbackSheetPage` and `lib/api/feedbackForms.ts`.
+- `FeedbackSheetPage` owns feedback sheet presentation state: selected form, editable form draft, column drafts, row value drafts, active cell, active job id, loading flags, and pending action markers. It does not build endpoint strings and does not expose controls to roles outside `admin` and `kmu_cmsl`.
+- `FeedbackSheetPage` presents feedback rows as a spreadsheet-style grid. Users edit permitted cells inline, create a new row from the bottom draft row, and manage sheet/column metadata through sheet-like tables while all row values remain string-valued drafts.
+- Feedback row edit/delete UI is scoped to the current user's own rows. Backend authorization is still the final enforcement point.
 
 프로젝트 단위를 어떻게 분리하고 재사용하는지 기록한다.
 

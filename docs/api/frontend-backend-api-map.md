@@ -2,6 +2,26 @@
 
 > 전체 backend 참고 계약과 현재 frontend 소비·도달성의 2026-07-11 대조 결과는 [Backend Contract Coverage Audit](./backend-contract-coverage-audit-2026-07-11.md)에 있다. 해당 문서는 비규범 감사 스냅샷이며, 이 문서의 실제 frontend helper map이나 canonical API 계약을 대신하지 않는다.
 
+## 2026-07-11 Feedback Features
+
+Feedback features are exposed only to authenticated users whose role is `admin` or `kmu_cmsl`. The role check is centralized in `lib/api/feedbackForms.ts` via `canUseFeedbackFeature(role)`, and UI controls are hidden for all other roles.
+
+- AI response feedback: `components/pages/simulation/simulation2/ChatPanel.tsx` renders Like/Dislike controls under assistant messages only when the current chat session id exists, the assistant message has a backend `messageId`, and `canUseFeedbackFeature(userRole)` is true. The controls call `saveChatMessageFeedback(sessionId, messageId, { feedbackType })`; the component does not construct endpoint strings.
+- Terminal job sheet prompt: `components/pages/simulation/Simulation2Page.tsx` watches `workflow.jobId` and terminal `workflow.jobStatus` values (`completed`, `failed`, `cancelled`). For eligible roles it opens the "피드백을 남기겠습니까?" prompt once per job id and routes accepted prompts to `/simulation2/feedback-sheet?jobId={jobId}`.
+- Direct sheet entry: `components/pages/simulation/Simulation2Page.tsx` also renders a toolbar `Sheet` button for `admin` and `kmu_cmsl` users so KMU_CMSL users can open the sheet without waiting for the terminal-job prompt. When the current workflow has a job id, it routes to `/simulation2/feedback-sheet?jobId={jobId}`; otherwise it opens `/simulation2/feedback-sheet`.
+- Job Explorer sheet entry: `components/simulation/results/JobResultListCard.tsx` renders a row-level feedback sheet action only when `Simulation2Page` passes an eligible role flag and the job status is terminal (`completed`, `failed`, `cancelled`). The row action routes through the parent callback to `/simulation2/feedback-sheet?jobId={jobId}`, so users can answer feedback for already finished experiments from the job list.
+- Admin feedback sheets tab: `components/pages/admin/AdminPage3.tsx` exposes `/cmsl20043?tab=feedback-sheets` for admins and embeds `FeedbackSheetPage` to manage sheet/form metadata, columns, and row formats through the same API helper boundary.
+- Feedback sheet page: `app/simulation2/feedback-sheet/page.tsx` uses `ProtectedPfmRoute` and passes the URL `jobId` to `FeedbackSheetPage`. The page component also supports embedded admin rendering, has its own role guard, and does not allow general users to call feedback endpoints.
+- Sheet API helper: `lib/api/feedbackForms.ts` owns the `/api/v1/feedback-forms` form, column, and row endpoint family. Path segments are encoded through `encodePathSegment`; list calls use `withQuery`; row values are sent as `Record<string, string>`.
+- Row ownership: `FeedbackSheetPage` renders edit/delete controls only for rows whose `authorUserId` matches the current authenticated user id. Backend authorization still remains authoritative.
+
+Related tests:
+
+| Frontend helper/component | Backend endpoint family | Query/body policy | Test |
+| --- | --- | --- | --- |
+| `saveChatMessageFeedback` in `lib/api/chatSessions.ts` | `/api/v1/chat-sessions/{sessionId}/messages/{messageId}/feedback` | `PUT` body is `{ feedbackType: "LIKE" | "DISLIKE" }`; session and message ids are path-encoded. | `lib/api/chatSessions.test.ts`, `components/pages/simulation/Simulation2Page.test.tsx` |
+| `lib/api/feedbackForms.ts` | `/api/v1/feedback-forms`, `/columns`, `/rows` | form/column/row DTOs stay in API helper types; row list uses `page`, `size`, optional `jobId`, optional `authorUserId`; row values are string records. | `lib/api/feedbackForms.test.ts` |
+
 ## 2026-06-29 Admin Console Consolidation
 
 관리자 콘솔의 단일 진입점은 `/cmsl20043`이며 `AdminPage3`가 tab shell과 admin guard를 소유한다. 기존 `/cmsl2004`와 `/cmsl20042`는 backend 호출을 직접 시작하지 않고 각각 CMS 게시물 탭과 CMS 콘텐츠 탭으로 리다이렉트한다.
@@ -18,7 +38,7 @@ CMS public/admin 화면은 API 서버의 MySQL 기반 CMS contract만 사용한�
 
 - Public page content: `getCmsPageContent(pageKey)`가 `GET /api/v1/cms/pages/{pageKey}`를 호출한다.
 - Public resource 목록/단건: `listCmsRecords`, `collectAllCmsRecords`, `getCmsRecordData`가 `GET /api/v1/cms/{resourceName}` family를 호출하고 `{ resource, id, data, createdAt }` wrapper를 기존 CMS UI record shape으로 평탄화한다.
-- Page list는 명세의 `{ items: [{ pageKey, content, updatedAt }] }` wrapper만 수용하고 timestamp는 필수 string으로 다룬다. CMS `contentId`와 `assetId` path는 route에서 넘어오는 숫자 문자열을 허용하되 adapter에서 양의 정수 형식을 검증한 뒤 요청한다.
+- Page list는 backend 배포 차이를 고려해 `[{ pageKey, content, updatedAt }]` 배열과 `{ items: [...] }` wrapper를 모두 정규화하고, `updatedAt`과 resource의 `createdAt`/`updatedAt`은 nullable 계약으로 다룬다. CMS `contentId`와 `assetId` path는 route에서 넘어오는 숫자 문자열을 허용하되 adapter에서 양의 정수 형식을 검증한 뒤 요청한다.
 - `collectAllCmsRecords`는 첫 page 응답의 `size`가 `0` 또는 유효하지 않은 값이면 요청 size `100`을 fallback으로 사용하고, 서버가 더 작은 유효 page size를 반환하면 후속 page 요청도 그 page size로 맞춘다.
 - Admin page 수정: `updateCmsPageContent(pageKey, content)`가 `{ content }` body로 `PATCH /api/v1/admin/cms/pages/{pageKey}`를 호출한다.
 - Admin asset manager: `/cmsl20043?tab=cms-assets`의 `AdminCmsAssetsPanel`은 `CmsAssetBrowser`를 렌더링하고 `lib/api/cms.ts`의 asset helper만 사용한다. 폴더 UI는 `sourceRelativePath`에서 계산하고, 이미지 전용 선택 팝업은 `contentTypePrefix=image/` query로 목록을 좁힌다. 파일명 변경은 `updateCmsAsset(assetId, { fileName })`, 폴더 이동은 `updateCmsAsset(assetId, { sourceRelativePath })`로 처리한다.
@@ -36,7 +56,7 @@ CMS public/admin 화면은 API 서버의 MySQL 기반 CMS contract만 사용한�
 - Browser CMS 요청은 same-origin `app/api/v1/[...path]/route.ts`를 거친다. Proxy가 backend에 도달하지 못하면 `502 UPSTREAM_REQUEST_ERROR`와 `details.retryable=true`를 반환하며 upstream URL/원본 예외는 노출하지 않는다.
 - Home의 기존 5개 public CMS read는 하나라도 실패하면 명시적 error/retry 상태로 종료한다. API 실패를 uncaught rejection이나 `pageContent=null` 영구 loading으로 남기지 않는다.
 - Backend가 없는 local route smoke는 명세 형태의 public CMS page/list fixture를 사용한다. `NEXT_PUBLIC_PFM_API_URL`, `NEXT_PUBLIC_PFM_API_BASE_URL`, legacy `NEXT_PUBLIC_PFM_LLM_URL` 중 실제 값이 있으면 fixture를 사용하지 않는다.
-- 최신 사용자 제공 명세의 Feedback Form 12개는 현재 helper/UI 소비가 없으므로 canonical endpoint 집합에 추가하지 않고 비규범 coverage audit에 reference-only로 기록한다.
+- Feedback Form endpoint family와 assistant message feedback endpoint는 `lib/api/feedbackForms.ts`와 `lib/api/chatSessions.ts`를 통해 실제 소비하므로 canonical endpoint 집합에 포함한다. 2026-07-11 coverage audit의 당시 reference-only 판정은 역사적 감사 스냅샷으로만 유지한다.
 
 관련 helper:
 
@@ -49,7 +69,7 @@ CMS public/admin 화면은 API 서버의 MySQL 기반 CMS contract만 사용한�
 
 ## 2026-07-06 Node Monitoring
 
-Node monitoring은 API 서버의 node monitoring proxy만 사용한다. Admin 콘솔의 System 탭은 더 이상 `/api/v1/system/health` 또는 `/api/v1/system/ready`를 호출하지 않고 node count와 CPU usage를 표시한다. `/simulation2`는 `/auth/me` 응답의 `role`이 `admin` 또는 `kmu_cmsl`일 때만 `Nodes` 탭을 렌더링한다. 일반 `user`는 해당 탭을 볼 수 없다. `kmu_cmsl`은 관리자 콘솔/CMS에 접근할 수 없고, backend 계약상 node monitoring과 Feedback Form 작성·관리 API를 사용할 수 있다. 현재 pfm-FE에는 Feedback Form UI/helper가 없으므로 node monitoring만 도달 가능하다.
+Node monitoring은 API 서버의 node monitoring proxy만 사용한다. Admin 콘솔의 System 탭은 더 이상 `/api/v1/system/health` 또는 `/api/v1/system/ready`를 호출하지 않고 node count와 CPU usage를 표시한다. `/simulation2`는 `/auth/me` 응답의 `role`이 `admin` 또는 `kmu_cmsl`일 때만 `Nodes` 탭을 렌더링한다. 일반 `user`는 해당 탭을 볼 수 없다. `kmu_cmsl`은 관리자 콘솔/CMS에 접근할 수 없지만 node monitoring과 role-gated Feedback Form 화면을 사용할 수 있다.
 
 | Frontend helper | Backend endpoint family | Query/body policy | Test |
 | --- | --- | --- | --- |

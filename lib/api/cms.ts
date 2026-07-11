@@ -15,14 +15,15 @@ export type CmsData = Record<string, unknown>;
 export interface CmsPageDto<TContent extends object = CmsData> {
   pageKey: string;
   content: TContent;
-  updatedAt: string;
+  updatedAt: string | null;
 }
 
 export interface CmsContentDto<TData extends object = CmsData> {
   resource: CmsResourceName;
   id: number;
   data: TData;
-  createdAt: string;
+  createdAt: string | null;
+  updatedAt?: string | null;
 }
 
 export interface CmsListDto<TData extends object = CmsData> {
@@ -34,6 +35,9 @@ export interface CmsListDto<TData extends object = CmsData> {
 
 export interface CmsPageListDto<TContent extends object = CmsData> {
   items: Array<CmsPageDto<TContent>>;
+  page?: number;
+  size?: number;
+  total?: number;
 }
 
 export interface CmsAssetDto {
@@ -83,6 +87,7 @@ export type CmsRecord<TData extends object = CmsData> = TData & {
   id: number;
   resource: CmsResourceName;
   created_at: string;
+  updated_at?: string | null;
 };
 
 export interface CmsRecordList<TData extends object = CmsData> {
@@ -107,8 +112,15 @@ function toCmsRecord<TData extends object>(item: CmsContentDto<TData>): CmsRecor
     ...item.data,
     id: item.id,
     resource: item.resource,
-    created_at: item.createdAt,
+    created_at: item.createdAt ?? '',
+    updated_at: item.updatedAt,
   };
+}
+
+function normalizeCmsPageList<TContent extends object>(
+  response: Array<CmsPageDto<TContent>> | CmsPageListDto<TContent>,
+): Array<CmsPageDto<TContent>> {
+  return Array.isArray(response) ? response : response.items;
 }
 
 function encodeCmsIntegerId(value: number | string, fieldName: string): string {
@@ -212,9 +224,9 @@ export async function getCmsRecordData<TData extends object = CmsData>(
 export function listCmsPages<TContent extends object = CmsData>(): Promise<
   Array<CmsPageDto<TContent>>
 > {
-  return publicApiRequest<CmsPageListDto<TContent>>(
+  return publicApiRequest<Array<CmsPageDto<TContent>> | CmsPageListDto<TContent>>(
     '/api/v1/cms/pages',
-  ).then(response => response.items);
+  ).then(normalizeCmsPageList);
 }
 
 export async function getCmsPage<TContent extends object = CmsData>(

@@ -78,6 +78,7 @@ import {
 import { AdminPage } from '@/components/pages/admin/AdminPage';
 import { AdminPage2 } from '@/components/pages/admin/AdminPage2';
 import { AdminCmsAssetsPanel } from '@/components/pages/admin/AdminCmsAssetsPanel';
+import { FeedbackSheetPage } from '@/components/pages/simulation/feedback/FeedbackSheetPage';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import {
   AdminAccountRequest,
@@ -777,7 +778,8 @@ export function AdminPage3() {
   const isCmsTab =
     activeTab === 'cms-posts'
     || activeTab === 'cms-content'
-    || activeTab === 'cms-assets';
+    || activeTab === 'cms-assets'
+    || activeTab === 'feedback-sheets';
   const handleRefreshResults = useCallback(() => {
     void resultsQuery.refetch();
     if (selectedResultId) {
@@ -931,7 +933,7 @@ export function AdminPage3() {
         onValueChange={(value) => replaceQuery({ tab: value, page: 1 })}
         className="space-y-4"
       >
-        <TabsList className="grid w-full grid-cols-2 sm:grid-cols-4 lg:max-w-5xl lg:grid-cols-7">
+        <TabsList className="grid w-full grid-cols-2 sm:grid-cols-4 xl:max-w-6xl xl:grid-cols-8">
           <TabsTrigger value="overview">{t('admin.tabs.system')}</TabsTrigger>
           <TabsTrigger value="account-requests">{t('admin.tabs.requests')}</TabsTrigger>
           <TabsTrigger value="users">{t('admin.tabs.users')}</TabsTrigger>
@@ -939,6 +941,7 @@ export function AdminPage3() {
           <TabsTrigger value="cms-posts">{t('admin.tabs.cmsPosts')}</TabsTrigger>
           <TabsTrigger value="cms-content">{t('admin.tabs.cmsContent')}</TabsTrigger>
           <TabsTrigger value="cms-assets">{t('admin.tabs.cmsAssets')}</TabsTrigger>
+          <TabsTrigger value="feedback-sheets">{t('admin.tabs.feedbackSheets')}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="overview" className="space-y-4">
@@ -1183,6 +1186,14 @@ export function AdminPage3() {
 
         <TabsContent value="cms-posts" className="space-y-4">
           <AdminPage
+            embedded
+          />
+        </TabsContent>
+
+        <TabsContent value="feedback-sheets" className="space-y-4">
+          <FeedbackSheetPage
+            user={meQuery.data}
+            initialJobId={selectedJobId || null}
             embedded
           />
         </TabsContent>

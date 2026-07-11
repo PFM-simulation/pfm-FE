@@ -48,7 +48,7 @@
 | `app/cmsl20042/page.tsx` | file | 기존 콘텐츠 관리자 URL 호환 리다이렉트 | Presentation / Route | 독립 관리자 로그인/가드를 렌더링하지 않고 `/cmsl20043?tab=cms-content`로 이동한다. |
 | `app/forgot-password/page.tsx` | file | 기존 비밀번호 찾기 URL 호환 리다이렉트 | Presentation / Route | 별도 auth page component를 렌더링하지 않고 `/pfm_chat/login`의 `LoginPage` password reset dialog로 이동한다. |
 | `app/reset-password/page.tsx` | file | 기존 비밀번호 재설정 URL 호환 리다이렉트 | Presentation / Route | 별도 auth page component를 렌더링하지 않고 `/pfm_chat/login`으로 이동한다. |
-| `components/pages/admin/AdminPage3.tsx` | file | System, Requests, Users, Simulations, CMS Posts, CMS Content, CMS Assets 탭을 소유하는 단일 관리자 shell | Presentation / Page Boundary | System 탭은 node monitoring을 표시한다. CMS 게시물/콘텐츠 탭은 기존 `AdminPage`와 `AdminPage2`를 embedded mode로 렌더링하고, CMS 자산 탭은 `AdminCmsAssetsPanel`을 렌더링한다. |
+| `components/pages/admin/AdminPage3.tsx` | file | System, Requests, Users, Simulations, CMS Posts, CMS Content, CMS Assets, Feedback Sheets 탭을 소유하는 단일 관리자 shell | Presentation / Page Boundary | System 탭은 node monitoring을 표시한다. CMS 게시물/콘텐츠 탭은 기존 `AdminPage`와 `AdminPage2`를 embedded mode로 렌더링하고, CMS 자산 탭은 `AdminCmsAssetsPanel`을 렌더링한다. Feedback Sheets 탭은 `FeedbackSheetPage`를 embedded mode로 렌더링한다. |
 | `components/pages/admin/AdminPage.tsx` | file | CMS 게시물 생성/목록/편집/삭제 탭 | Presentation / Page Boundary | 파일 입력 intent는 `CmsAssetPickerDialog`로 열고, 선택된 CMS asset ID를 `attachment_asset_ids`, `thumbnail_asset_id`, `image_asset_id`로 저장한다. 게시물 목록/삭제는 `lib/api/cms.ts` helper를 사용하고 편집은 기존 게시물 edit form을 탭 내부에서 재사용한다. |
 | `components/pages/admin/AdminPage2.tsx` | file | CMS 페이지/멤버/졸업생/팝업 관리 탭 | Presentation / Page Boundary | `lib/api/cms.ts` helper만 호출하며 통합 shell 안에서는 탭 이동 callback만 받는다. |
 | `components/pages/auth/LoginPage.tsx` | file | 유일한 인증 화면 component | Presentation / Auth Page Boundary | 로그인, 회원가입 신청, 이메일 인증, 비밀번호 재설정 dialog를 한 화면에서 소유한다. `LegacyLoginPage`, `ForgotPasswordPage`, `ResetPasswordPage`는 유지하지 않는다. |
@@ -179,6 +179,19 @@
 | `public` | directory | 정적 asset | Static Assets | Next.js public asset 경로로 노출된다. |
 | `hooks` | directory | React hook 공통 모듈 | UI Utility | toast 등 client component 보조 hook을 둔다. |
 | `utils` | directory | standalone script 또는 보조 utility | Utility | 앱 계층에 직접 묶이지 않는 보조 코드가 위치한다. |
+## 2026-07-11 Feedback Feature Additions
+
+| Path | Type | Responsibility | Owner | Notes |
+| --- | --- | --- | --- | --- |
+| `app/simulation2/feedback-sheet/page.tsx` | route | Feedback sheet entry for terminal simulation jobs | Presentation / Route | Reads `jobId` from the URL, uses `ProtectedPfmRoute`, and delegates all sheet behavior to the page component. |
+| `components/pages/simulation/feedback/FeedbackSheetPage.tsx` | file | Role-gated feedback sheet UI for forms, columns, and rows | Presentation / UI | Owns only view/input/pending state. All backend calls go through `lib/api/feedbackForms.ts`. Edit/delete controls for rows are shown only for rows authored by the current user. |
+| `components/pages/admin/AdminPage3.tsx` | file | Admin feedback sheet tab host | Presentation / Page Boundary | Adds the `feedback-sheets` tab and embeds `FeedbackSheetPage` so admins can create sheets and configure form/column format from `/cmsl20043`. |
+| `components/pages/admin/adminUrlState.ts` | file | Admin tab URL state | UI View Model Utility | Accepts `feedback-sheets` as a valid tab query value. Invalid values still normalize to `overview`. |
+| `components/simulation/results/JobResultListCard.tsx` | file | Job Explorer list, result actions, and terminal job sheet entry | Presentation / UI | Lists jobs and results, delegates cancel/result/visualization/sheet intents to parent callbacks, and renders sheet navigation only when a terminal job and eligible role flag are present. |
+| `lib/api/feedbackForms.ts` | file | Feedback sheet form, column, and row API helper family | Client / API Adapter | Encodes path segments, builds query strings, exports feedback DTO types, and owns `canUseFeedbackFeature(role)`. |
+| `lib/api/feedbackForms.test.ts` | file | Feedback sheet API helper contract tests | Test | Verifies role gate helper, path encoding, query construction, and row value body shape. |
+| `components/pages/simulation/simulation2/ChatPanel.tsx` | file | Chat timeline and assistant message feedback controls | Presentation / UI | Renders Like/Dislike under assistant messages only when a backend message id and eligible role are available; calls `saveChatMessageFeedback` instead of constructing URLs. |
+
 ## 2026-06-11 Structure Additions
 
 | Path | Type | Responsibility | Owner | Notes |

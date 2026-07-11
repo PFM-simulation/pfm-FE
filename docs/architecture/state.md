@@ -4,7 +4,7 @@
 | State | Owner | Source of Truth | Persisted | Notes |
 | --- | --- | --- | --- | --- |
 | language preference | `components/providers/LanguageProvider.tsx` | `app-language` localStorage value and provider state | localStorage | Presentation-only text and locale formatting state. Layout navigation, `AdminPage3`, `/simulation2` workbench shell, node monitoring, and related workbench panels consume the provider through language hooks. API DTOs and domain state stay language-neutral. |
-| admin active tab | `components/pages/admin/adminUrlState.ts` + `AdminPage3` | `tab` query parameter | URL only | 허용 값은 `overview`, `account-requests`, `users`, `simulations`, `cms-posts`, `cms-content`, `cms-assets`다. 잘못된 값은 `overview`로 정규화한다. |
+| admin active tab | `components/pages/admin/adminUrlState.ts` + `AdminPage3` | `tab` query parameter | URL only | 허용 값은 `overview`, `account-requests`, `users`, `simulations`, `cms-posts`, `cms-content`, `cms-assets`, `feedback-sheets`다. 잘못된 값은 `overview`로 정규화한다. |
 | admin node monitoring query | `AdminPage3` + `useNodeMonitoringQueries` | `/api/v1/admin/nodes/count`, `/api/v1/admin/nodes/cpu-usage` | React Query cache only | System 탭이 활성이고 admin 계정일 때만 조회한다. Health/ready query는 Admin System 탭에서 사용하지 않는다. |
 | CMS posts tab state | `AdminPage` local state | User form, selected CMS asset IDs, selected post type, managed post list, edit target in `cms-posts` tab | No | 게시물 form과 선택된 CMS asset state, 목록 조회/삭제/편집 전환 state를 소유한다. CMS 생성/목록/삭제는 `createCmsRecord`, `collectAllCmsRecords`, `deleteCmsRecord` helper로 위임하고 편집 저장은 기존 edit form의 `updateCmsRecord` helper를 재사용한다. 로컬 파일은 `CmsAssetPickerDialog` 안에서 업로드한다. |
 | CMS content tab state | `AdminPage2` local state | User content view/edit/selected CMS asset in `cms-content` tab | No | 멤버/졸업생/페이지/팝업 목록과 edit view 전환만 소유하고 CMS 조회/수정/삭제는 `lib/api/cms.ts` helper로 위임한다. 이미지 파일 선택은 CMS asset picker로 수행한다. |
@@ -88,6 +88,15 @@
 | simulation tree expansion state | `components/simulation/workbench/SimulationTreeSidebar.tsx` | 사용자 tree row toggle, 현재 session/simulation 자동 expansion | No | chat session -> linked simulation -> selected simulation jobs 구조를 표시한다. simulation job 패널을 펼치면 해당 simulation을 선택해 cache-only job query가 실제 목록을 다시 읽도록 한다. |
 | simulation tree pagination state | `components/simulation/workbench/SimulationTreeSidebar.tsx` + `useChatSessions` | backend chat session page/total response, user previous/next intent, current simulation job page | No | 세션 목록은 좌측 패널 상단 컨트롤에서 `GET /api/v1/chat-sessions?page&size` 응답의 page/total로 이동한다. 현재 simulation의 job 목록은 이미 로드된 cache-only jobs 배열을 8개 단위로 나눠 표시하고, active job이 있으면 해당 job page로 자동 보정한다. |
 | chat session mutation state | `useChatSessions` + `SimulationTreeSidebar`/`ChatPanel` + `Simulation2Page` | 사용자 rename/delete intent, `PATCH/DELETE /api/v1/chat-sessions/{sessionId}` response | No | 좌측 트리는 row-level editing/deleting pending state와 rename validation error를 관리하고, 채팅 header는 현재 session title edit/delete pending state를 관리한다. rename 성공은 session/simulation 목록을 다시 읽고 현재 session이면 current chat session summary와 workflow title을 갱신한다. delete 성공은 목록을 다시 읽고 현재 session이면 workflow와 visualization state를 초기화한다. |
+
+## 2026-07-11 Feedback State
+
+| State | Owner | Source of Truth | Persisted | Notes |
+| --- | --- | --- | --- | --- |
+| `feedbackPromptJob` | `components/pages/simulation/Simulation2Page.tsx` | `workflow.jobId` plus terminal `workflow.jobStatus` | No | Opens the feedback prompt once per terminal job id for `admin` or `kmu_cmsl`. It stores only `{ jobId, status }` and is cleared when the dialog closes or the sheet route opens. |
+| `promptedFeedbackJobIdsRef` | `Simulation2Page` ref | Job ids already prompted in the current page lifetime | No | Prevents duplicate feedback prompts for the same terminal job while the user remains on the page. |
+| assistant message feedback selected/pending/error state | `components/pages/simulation/simulation2/ChatPanel.tsx` | `saveChatMessageFeedback` response and current button intent | No | Local UI state only. It does not mutate chat message DTOs and is rendered only for assistant messages with backend ids. |
+| feedback sheet form/column/row state | `components/pages/simulation/feedback/FeedbackSheetPage.tsx` | `lib/api/feedbackForms.ts` responses and user drafts | No | Holds selected form id/detail, form draft, column drafts, per-row cell drafts, new-row draft, active cell, active job id, loading flags, pending action key, and API error. The same component owns this state in standalone `/simulation2/feedback-sheet` and embedded `/cmsl20043?tab=feedback-sheets` modes. API DTO boundaries remain in `lib/api/feedbackForms.ts`. |
 
 ## Enum 값
 | Enum | Value | Meaning | Terminal | Notes |

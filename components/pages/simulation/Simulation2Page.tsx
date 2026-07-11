@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader2, Play } from 'lucide-react';
+
 import { WorkbenchSecondaryActions } from '@/components/simulation/workbench/WorkbenchSecondaryActions';
 import { JobResultListCard } from '@/components/simulation/results/JobResultListCard';
 import {
@@ -10,6 +11,16 @@ import {
   usePfmDraftStore,
 } from '@/components/simulation/sessions/usePfmDraftStore';
 import { Button } from '@/components/ui/button';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { ChatContextPanel } from '@/components/simulation/workbench/ChatContextPanel';
 import { ChatWorkbenchView } from '@/components/simulation/workbench/ChatWorkbenchView';
@@ -49,6 +60,7 @@ import {
   cancelJob,
   isActiveJobStatus,
   isCancellableJobStatus,
+  isTerminalJobStatus,
   listSimulationJobs,
   submitSimulationJob,
   type JobStatus,
@@ -66,6 +78,7 @@ import {
 } from '@/lib/api/errors';
 import { useToast } from '@/hooks/use-toast';
 import { canAccessNodeMonitoring } from '@/lib/api/nodeMonitoring';
+import { canUseFeedbackFeature } from '@/lib/api/feedbackForms';
 import type {
   BackendAction,
   ChatMessage,
@@ -330,6 +343,11 @@ interface Simulation2PageProps {
   userRole?: string | null;
 }
 
+interface FeedbackPromptJob {
+  jobId: string;
+  status: JobStatus;
+}
+
 export function Simulation2Page({
   initialSessionId = null,
   nickname = null,
@@ -394,12 +412,59 @@ export function Simulation2Page({
   const [selectedResultSummary, setSelectedResultSummary] = useState<ResultSummary | null>(null);
   const [selectedResultField, setSelectedResultField] = useState<string | null>(null);
   const canViewNodeMonitoring = canAccessNodeMonitoring(userRole);
+  const canUseFeedback = canUseFeedbackFeature(userRole);
+  const [feedbackPromptJob, setFeedbackPromptJob] = useState<FeedbackPromptJob | null>(null);
+  const promptedFeedbackJobIdsRef = useRef<Set<string>>(new Set());
+  const previousJobStatusRef = useRef<{ jobId: string | null; status: JobStatus | null }>({
+    jobId: null,
+    status: null,
+  });
 
   useEffect(() => {
     if (!canViewNodeMonitoring && workbenchTab === 'nodeMonitoring') {
       setWorkbenchTab('chat');
     }
   }, [canViewNodeMonitoring, workbenchTab]);
+
+  const requestFeedbackForTerminalJob = useCallback((jobId: string | null, status: JobStatus | null) => {
+    if (!canUseFeedback || !jobId || !status || !isTerminalJobStatus(status)) return;
+    if (promptedFeedbackJobIdsRef.current.has(jobId)) return;
+
+    promptedFeedbackJobIdsRef.current.add(jobId);
+    setFeedbackPromptJob({ jobId, status });
+  }, [canUseFeedback]);
+
+  const openFeedbackSheet = useCallback((jobId: string | null = null) => {
+    setFeedbackPromptJob(null);
+    const query = jobId ? `?jobId=${encodeURIComponent(jobId)}` : '';
+    router.push(`/simulation2/feedback-sheet${query}`);
+  }, [router]);
+
+  useEffect(() => {
+    const previous = previousJobStatusRef.current;
+    const currentJobId = workflow.jobId;
+    const currentStatus = workflow.jobStatus;
+    const reachedTerminalStatus = !!currentJobId
+      && !!currentStatus
+      && isTerminalJobStatus(currentStatus)
+      && (
+        previous.jobId !== currentJobId
+        || !isTerminalJobStatus(previous.status)
+      );
+
+    if (reachedTerminalStatus) {
+      requestFeedbackForTerminalJob(currentJobId, currentStatus);
+    }
+
+    previousJobStatusRef.current = {
+      jobId: currentJobId,
+      status: currentStatus,
+    };
+  }, [
+    requestFeedbackForTerminalJob,
+    workflow.jobId,
+    workflow.jobStatus,
+  ]);
 
   const setInput = useCallback((value: string) => {
     setChatInputDraft(workflow.chatSessionId, value);
@@ -803,25 +868,26 @@ export function Simulation2Page({
     if (!beginBackendAction('cancel-job')) return;
     try {
       const cancelResponse = await cancelJob(jobId);
-      if (
-        cancelResponse.status === 'cancelled'
-        && jobId === workflow.jobId
-        && isCancellableJobStatus(workflow.jobStatus)
-      ) {
-        stopJobPollingFallback();
-        closeJobMonitorWS();
-        invalidateJobMonitorToken();
-        setWorkflow(prev => ({
-          ...prev,
-          stage: 'cancelled',
-          jobStatus: 'cancelled',
-          currentStep: t('simulation2.status.cancelledByUser'),
-          error: null,
-          errorDetails: null,
-        }));
-        setIsLoading(false);
-        if (workflow.simulationId) {
-          void checkVisualizationAvailability(workflow.simulationId, { markChecking: false });
+
+      if (cancelResponse.status === 'cancelled') {
+        requestFeedbackForTerminalJob(jobId, 'cancelled');
+
+        if (jobId === workflow.jobId && isCancellableJobStatus(workflow.jobStatus)) {
+          stopJobPollingFallback();
+          closeJobMonitorWS();
+          invalidateJobMonitorToken();
+          setWorkflow(prev => ({
+            ...prev,
+            stage: 'cancelled',
+            jobStatus: 'cancelled',
+            currentStep: t('simulation2.status.cancelledByUser'),
+            error: null,
+            errorDetails: null,
+          }));
+          setIsLoading(false);
+          if (workflow.simulationId) {
+            void checkVisualizationAvailability(workflow.simulationId, { markChecking: false });
+          }
         }
       }
     } catch (err) {
@@ -850,6 +916,7 @@ export function Simulation2Page({
     closeJobMonitorWS,
     endBackendAction,
     invalidateJobMonitorToken,
+    requestFeedbackForTerminalJob,
     stopJobPollingFallback,
     t,
     toast,
@@ -1110,6 +1177,7 @@ export function Simulation2Page({
         jobStatus: 'cancelled',
         currentStep: t('simulation2.status.cancelledByUser'),
       }));
+      requestFeedbackForTerminalJob(workflow.jobId, 'cancelled');
       if (workflow.simulationId) {
         void checkVisualizationAvailability(workflow.simulationId, { markChecking: false });
       }
@@ -1126,6 +1194,7 @@ export function Simulation2Page({
     closeJobMonitorWS,
     endBackendAction,
     invalidateJobMonitorToken,
+    requestFeedbackForTerminalJob,
     stopJobPollingFallback,
     t,
     toast,
@@ -1856,6 +1925,7 @@ export function Simulation2Page({
       canCloseViz={canCloseViz}
       isCloseVizPending={pendingAction === 'close-viz'}
       onCloseCurrentVisualization={closeCurrentVisualization}
+      canRateAssistantMessages={canUseFeedback}
     />
   );
 
@@ -1933,12 +2003,18 @@ export function Simulation2Page({
 
   // ---------- Render ----------
   return (
+    <>
     <PfmWorkbenchLayout
       workspaceTitle={workflow.simulationTitle || t('simulation2.title')}
       workspaceSubtitle={statusLabel}
       toolbarActions={(
         <>
-          <WorkbenchSecondaryActions onRefresh={refreshWorkbench} />
+          <WorkbenchSecondaryActions
+            onRefresh={refreshWorkbench}
+            onOpenFeedbackSheet={canUseFeedback
+              ? () => openFeedbackSheet(workflow.jobId)
+              : undefined}
+          />
           <Button
             type="button"
             size="sm"
@@ -2080,6 +2156,8 @@ export function Simulation2Page({
                 onCancelJob={cancelJobById}
                 onSelectResult={handleSelectResult}
                 onOpenResultVisualization={handleOpenResultVisualization}
+                canOpenFeedbackSheet={canUseFeedback}
+                onOpenFeedbackSheet={openFeedbackSheet}
                 selectedResultId={selectedResultSummary?.resultId ?? null}
               />
               <ResultWorkspace
@@ -2102,5 +2180,31 @@ export function Simulation2Page({
         )}
       />
     </PfmWorkbenchLayout>
+    <AlertDialog
+      open={!!feedbackPromptJob}
+      onOpenChange={(open) => {
+        if (!open) setFeedbackPromptJob(null);
+      }}
+    >
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>피드백을 남기겠습니까?</AlertDialogTitle>
+          <AlertDialogDescription>
+            종료된 job {feedbackPromptJob?.jobId}에 대한 sheet를 열어 실행 결과 피드백을 기록할 수 있습니다.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>나중에</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={() => {
+              if (feedbackPromptJob) openFeedbackSheet(feedbackPromptJob.jobId);
+            }}
+          >
+            Sheet 열기
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+    </>
   );
 }

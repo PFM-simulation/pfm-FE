@@ -196,7 +196,7 @@
 
 ## Node Monitoring Backend 계약
 - 설명: node monitoring UI는 API 서버가 Lab Gateway node monitoring endpoint를 proxy한 결과만 사용한다.
-- 접근 권한: `admin` 또는 `kmu_cmsl`. `kmu_cmsl`은 관리자 콘솔/CMS 권한이 아니며, backend 계약상 node monitoring과 Feedback Form 작성·관리 API만 추가로 사용할 수 있다. 현재 pfm-FE에는 Feedback Form 기능이 없어 `/simulation2`의 node monitoring 탭만 노출한다.
+- 접근 권한: `admin` 또는 `kmu_cmsl`. `kmu_cmsl`은 관리자 콘솔/CMS 권한이 아니며, node monitoring과 Feedback Form 작성·관리 기능만 추가로 사용할 수 있다. 현재 pfm-FE는 `/simulation2`의 `Nodes` 탭과 role-gated feedback 화면에서 이 권한을 적용한다.
 - 프론트는 Lab Gateway URL을 직접 호출하지 않는다. 모든 호출은 `lib/api/nodeMonitoring.ts` helper를 통해 `/api/v1/admin/nodes/*` endpoint로 수행한다.
 
 ### GET /api/v1/admin/nodes/count
@@ -282,7 +282,7 @@
 - 설명: CMS public/admin 화면은 API 서버의 MySQL 기반 CMS endpoint를 사용한다.
 - Resource names: `notices`, `gallery`, `publications`, `projects`, `members`, `alumni`, `popups`.
 - CMS `contentId`와 `assetId`는 endpoint별 계약을 따라 양의 정수다. 전역 UUID 식별자 규칙의 명시적 예외로 취급한다.
-- CMS `createdAt`과 `updatedAt`은 필수 datetime 문자열이며 현재 계약 예시처럼 KST `+09:00` offset을 포함한다.
+- CMS resource의 `createdAt`/`updatedAt`과 page의 `updatedAt`은 migration 이전 데이터에서 `null`일 수 있다. 값이 있으면 ISO datetime 문자열이며 UTC `Z` 또는 명시적 offset을 허용한다.
 - `data` payload 안의 CMS 필드는 기존 CMS DB 필드명과 호환되는 `snake_case`를 유지한다.
 - 프론트는 Supabase Storage SDK를 사용하지 않는다. 기존 데이터가 MySQL `cms_assets` 기반 `thumbnail_asset_id`, `image_asset_id`, `attachment_asset_ids` 필드를 포함하면 public rendering에서 asset content URL로 변환한다.
 - Admin 파일 입력 UI는 CMS 자산 선택 팝업을 열고, 브라우저 파일은 `/api/v1/admin/cms/assets/uploads`로 업로드한 뒤 반환된 `assetId`를 `thumbnail_asset_id`, `image_asset_id`, `attachment_asset_ids` 또는 HTML 본문 내부 `/api/v1/cms/assets/{assetId}/content` 링크로 저장한다. legacy URL field(`image_url`, `thumbnail_url`, `attachments[].url`)는 기존 데이터 표시 fallback으로만 유지한다.
@@ -731,3 +731,103 @@
   - `FORBIDDEN`: 접근 권한 없음.
   - `NOT_FOUND`: 조회 대상 없음.
   - `UPSTREAM_REQUEST_ERROR`: 처리되지 않은 Lab 연동 실패.
+
+## 2026-07-11 PFM Feedback Contracts
+
+### PUT /api/v1/chat-sessions/{sessionId}/messages/{messageId}/feedback
+- Description: stores a single feedback value for an AI assistant chat message.
+- Frontend access policy: only `admin` and `kmu_cmsl` users can see or call this feature.
+- Path params:
+  - `sessionId`: string, required, chat session UUID/path segment.
+  - `messageId`: string, required, assistant message UUID/path segment.
+- Request body:
+  - `feedbackType`: string, required, one of `LIKE`, `DISLIKE`.
+- Response body:
+  - `feedbackId`: string, required.
+  - `messageId`: string, required.
+  - `raterAccountId`: string, required.
+  - `feedbackType`: string, required, one of `LIKE`, `DISLIKE`.
+  - `createdAt`: string, required, ISO datetime.
+  - `updatedAt`: string, required, ISO datetime.
+- Status codes:
+  - `200 OK`: feedback saved or replaced.
+  - `401`: unauthenticated.
+  - `403`: role is not `admin` or `kmu_cmsl`, or message cannot be rated.
+  - `404`: chat session or message not found.
+  - `422`: invalid feedback type or request body.
+
+### Feedback Sheet Form Family
+- Description: manages feedback sheet definitions, columns, and job feedback rows.
+- Frontend access policy: feedback sheet surfaces are rendered only for `admin` and `kmu_cmsl`. Direct navigation uses `/simulation2/feedback-sheet`, while the admin console embeds the same sheet surface at `/cmsl20043?tab=feedback-sheets`. General users must not receive controls that call this endpoint family.
+- Form DTO:
+  - `formId`: string, required.
+  - `name`: string, required.
+  - `description`: string | null, required.
+  - `createdBy`: string, required.
+  - `updatedBy`: string, required.
+  - `columns`: `FeedbackFormColumn[]`, required.
+  - `createdAt`: string, required.
+  - `updatedAt`: string, required.
+- Column DTO:
+  - `columnId`: string, required.
+  - `name`: string, required.
+  - `dataType`: string, required, one of `text`, `number`, `boolean`, `datetime`, `json`.
+  - `description`: string | null, required.
+  - `isRequired`: boolean, required.
+  - `displayOrder`: number, required.
+  - `createdAt`: string, required.
+  - `updatedAt`: string, required.
+- Row DTO:
+  - `rowId`: string, required.
+  - `formId`: string, required.
+  - `authorUserId`: string, required.
+  - `jobId`: string, required.
+  - `values`: object, required, keyed by `columnId`; values are sent as strings by the frontend.
+  - `createdAt`: string, required.
+  - `updatedAt`: string, required.
+
+#### GET /api/v1/feedback-forms
+- Query params: `page`, `size`.
+- Response body: `{ items, page, size, total }` where `items` is `FeedbackForm[]`.
+
+#### POST /api/v1/feedback-forms
+- Request body: `{ name: string, description?: string | null }`.
+- Response body: `FeedbackForm`.
+
+#### GET /api/v1/feedback-forms/{formId}
+- Response body: `FeedbackForm` with columns.
+
+#### PATCH /api/v1/feedback-forms/{formId}
+- Request body: `{ name?: string, description?: string | null }`.
+- Response body: `FeedbackForm`.
+
+#### DELETE /api/v1/feedback-forms/{formId}
+- Response body: `{ formId: string, deleted: boolean }`.
+
+#### POST /api/v1/feedback-forms/{formId}/columns
+- Request body: `{ name: string, dataType?: FeedbackColumnDataType, description?: string | null, isRequired?: boolean, displayOrder?: number }`.
+- Response body: `FeedbackForm`.
+
+#### PATCH /api/v1/feedback-forms/{formId}/columns/{columnId}
+- Request body: `{ name?: string, dataType?: FeedbackColumnDataType, description?: string | null, isRequired?: boolean, displayOrder?: number }`.
+- Response body: `FeedbackForm`.
+
+#### DELETE /api/v1/feedback-forms/{formId}/columns/{columnId}
+- Response body: `{ formId: string, columnId: string, deleted: boolean }`.
+
+#### GET /api/v1/feedback-forms/{formId}/rows
+- Query params: `page`, `size`, optional `jobId`, optional `authorUserId`.
+- Response body: `{ items, page, size, total }` where `items` is `FeedbackFormRow[]`.
+
+#### POST /api/v1/feedback-forms/{formId}/rows
+- Request body: `{ jobId: string, values: Record<string, string> }`.
+- Response body: `FeedbackFormRow`.
+
+#### PATCH /api/v1/feedback-forms/{formId}/rows/{rowId}
+- Frontend rule: show edit controls only for rows whose `authorUserId` equals the current authenticated user id.
+- Request body: `{ values: Record<string, string> }`.
+- Response body: `FeedbackFormRow`.
+
+#### DELETE /api/v1/feedback-forms/{formId}/rows/{rowId}
+- Frontend rule: show delete controls only for rows whose `authorUserId` equals the current authenticated user id.
+- Response body: `{ formId: string, rowId: string, deleted: boolean }`.

@@ -63,14 +63,7 @@ export function MobileNavigation() {
       ]
     },
     { key: 'contact', path: '/contact', label: t('nav.contact') },
-    {
-      key: 'simulation',
-      label: t('nav.simulation.tools'),
-      subItems: [
-        { key: 'simulation2', path: '/simulation2', label: t('nav.simulation.chat') },
-        { key: 'dev-login', path: '/pfm_chat/login', label: t('nav.login') }
-      ]
-    },
+    { key: 'simulation2', path: '/simulation2', label: t('nav.simulation.tools') },
   ];
 
   const handleItemClick = (path: string) => {

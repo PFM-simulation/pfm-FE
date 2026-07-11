@@ -18,17 +18,18 @@
 ## 2026-06-29 Admin Console Consolidation Flow
 ### 통합 관리자 콘솔 탭 접근
 - Actor: PFM admin user
-- Entry point: `/cmsl20043`, `/cmsl20043?tab=cms-posts`, `/cmsl20043?tab=cms-content`
+- Entry point: `/cmsl20043`, `/cmsl20043?tab=cms-posts`, `/cmsl20043?tab=cms-content`, `/cmsl20043?tab=feedback-sheets`
 - Preconditions: 브라우저에 유효한 PFM access token이 있어야 하며 계정은 `role=admin`, `status=active`여야 한다.
 - Steps:
   1. `app/cmsl20043/page.tsx`가 `AdminPage3`를 렌더링한다.
   2. `AdminPage3`는 `getCurrentAccount()`로 `/api/v1/auth/me`를 호출해 관리자 권한을 확인한다.
-  3. URL의 `tab` query를 `adminUrlState`가 정규화한다. 허용 값은 `overview`, `account-requests`, `users`, `simulations`, `cms-posts`, `cms-content`, `cms-assets`다.
+  3. URL의 `tab` query를 `adminUrlState`가 정규화한다. 허용 값은 `overview`, `account-requests`, `users`, `simulations`, `cms-posts`, `cms-content`, `cms-assets`, `feedback-sheets`다.
   4. `overview` System 탭은 `NodeMonitoringPanel`로 worker node count와 CPU usage를 표시한다.
   5. `cms-posts` 탭은 `AdminPage`를 embedded mode로 렌더링하고 CMS 게시물 생성 form과 게시물 목록/편집/삭제 화면을 표시한다.
   6. `cms-content` 탭은 `AdminPage2`를 embedded mode로 렌더링하고 CMS 페이지/멤버/졸업생/팝업 관리 화면을 표시한다.
   7. `cms-assets` 탭은 `AdminCmsAssetsPanel`을 렌더링하고 CMS 자산 브라우저를 표시한다.
-  8. 기존 `/cmsl2004`와 `/cmsl20042`는 각각 `cms-posts`, `cms-content` 탭 URL로 리다이렉트한다.
+  8. `feedback-sheets` 탭은 `FeedbackSheetPage`를 embedded mode로 렌더링해 form, column, row 형식을 관리한다.
+  9. 기존 `/cmsl2004`와 `/cmsl20042`는 각각 `cms-posts`, `cms-content` 탭 URL로 리다이렉트한다.
 - Validation: 허용되지 않는 tab 값은 `overview`로 정규화한다. CMS mutation request body는 `lib/api/cms.ts`가 `{ data }` 또는 `{ content }` wrapper로 만들며 admin resource 생성/수정에서 legacy media field(`image_url`, `thumbnail_url`, `attachments`)를 제거한다. CMS admin 파일 입력은 `CmsAssetPickerDialog`에서 저장 폴더를 선택한 뒤 `/api/v1/admin/cms/assets/uploads`로 업로드하고 asset ID를 저장한다. 새 게시물/콘텐츠 파일은 `attachment_asset_ids`, `thumbnail_asset_id`, `image_asset_id`를 우선 사용한다.
 - Empty state: CMS 목록이 비어 있으면 각 embedded 화면의 기존 empty/loading state를 사용한다.
 - Error state: 관리자 인증 실패는 `AdminGuardMessage`에서 `/pfm_chat/login` 이동 액션을 표시한다. CMS API 실패는 기존 form/list 오류 표시를 사용한다.
@@ -53,7 +54,7 @@
 - Validation: frontend role check는 탭 노출 제어용이다. 최종 권한 검증은 backend node monitoring API가 수행한다.
 - Empty state: CPU usage 응답의 `nodes`가 비어 있으면 node metrics empty row를 표시한다.
 - Error state: node count 또는 CPU usage API 실패는 panel alert와 API error details로 표시한다.
-- Permission behavior: `kmu_cmsl`은 Admin 콘솔/CMS에 접근할 수 없다. Backend 계약상 node monitoring과 Feedback Form 작성·관리 API를 사용할 수 있지만, 현재 pfm-FE에는 Feedback Form UI/helper가 없어 node monitoring 탭만 노출한다.
+- Permission behavior: `kmu_cmsl`은 Admin 콘솔/CMS에 접근할 수 없지만, backend 계약과 frontend role gate에 따라 node monitoring과 Feedback Form 작성·관리 화면을 사용할 수 있다.
 - Retry or recovery: node monitoring query는 활성 화면에서 15초 refetch interval을 사용하며 사용자가 Refresh 버튼으로 즉시 재조회할 수 있다.
 - Side effects: Health check endpoint 호출은 Admin System 탭에서 수행하지 않는다.
 - Related API: `GET /api/v1/auth/me`, `GET /api/v1/admin/nodes/count`, `GET /api/v1/admin/nodes/cpu-usage`
@@ -398,6 +399,38 @@
 - Side effects: direct VTK viewer는 backend visualization session을 생성하지 않으므로 unload cleanup용 DELETE/keepalive 요청이 없다. result/job/session 목록 refresh key는 기존 workflow 전이에 따라 유지된다.
 - Related API: `GET /api/v1/simulations/{simulationId}/jobs?sync=false`, `GET /api/v1/simulations/{simulationId}/results`, `GET /api/v1/results/{resultId}`, `GET /api/v1/results/{resultId}/files/{fileId}/download`, `GET /api/v1/results/{resultId}/fields/{fieldName}/timesteps`, `GET /api/v1/results/{resultId}/fields/{fieldName}/timesteps/{timestep}/content?includePieces=true`
 - Related DB tables: backend 관리 테이블(`simulation_results`). VTK XML content는 API 서버가 권한 검증 후 내부 upstream에서 읽어 프론트에 전달한다.
+
+## 2026-07-11 Feedback 흐름
+
+### AI 응답 말풍선 피드백
+- Actor: `admin` 또는 `kmu_cmsl` 권한을 가진 인증 사용자.
+- Entry point: `/simulation2` 채팅 타임라인의 AI assistant 응답 말풍선.
+- Preconditions: 현재 chat session id가 있고, assistant message에 backend `messageId`가 있어야 한다.
+- Steps:
+  1. `Simulation2Page`가 `canUseFeedbackFeature(userRole)` 결과를 `ChatPanel`에 전달한다.
+  2. `ChatPanel`은 assistant message 하단에만 `좋아요`/`싫어요` 버튼을 렌더링한다.
+  3. 사용자가 버튼을 누르면 `saveChatMessageFeedback(sessionId, messageId, { feedbackType })`를 호출한다.
+  4. 성공 응답의 `feedbackType`을 local selected state로 반영한다.
+- Validation: role이 `admin` 또는 `kmu_cmsl`이 아니거나 message id가 없으면 버튼을 렌더링하지 않는다.
+- Error state: 저장 실패는 말풍선 하단 inline error text로 표시하고 chat/session workflow 상태를 변경하지 않는다.
+- Related API: `PUT /api/v1/chat-sessions/{sessionId}/messages/{messageId}/feedback`.
+
+### 종료 job Feedback Sheet
+- Actor: `admin` 또는 `kmu_cmsl` 권한을 가진 인증 사용자.
+- Entry point: `/simulation2`에서 job이 `completed`, `failed`, `cancelled` 중 하나로 종료되는 순간, 또는 Job Explorer의 terminal job 행.
+- Preconditions: `workflow.jobId`가 있고 terminal job status가 확인되어야 한다.
+- Steps:
+  1. `Simulation2Page`가 `workflow.jobId`와 `workflow.jobStatus` 변화를 감시한다.
+  2. terminal status에 처음 도달한 job id이면 "피드백을 남기겠습니까?" dialog를 연다.
+  3. 사용자가 `Sheet 열기`를 누르면 `/simulation2/feedback-sheet?jobId={jobId}`로 이동한다.
+  4. 이미 종료된 실험을 나중에 피드백하려는 경우, Job Explorer의 job list에서 terminal job 행의 sheet action을 누르면 같은 route로 이동한다.
+  5. feedback sheet route가 `ProtectedPfmRoute`로 인증 사용자를 확인하고 `FeedbackSheetPage`에 `initialJobId`를 전달한다.
+  6. `FeedbackSheetPage`는 form 목록을 조회하고, 선택된 form의 column과 `jobId`로 필터링된 row 목록을 조회한다.
+  7. 사용자는 sheet/form metadata, columns, 그리고 active job row 값을 작성하거나 자신의 row만 수정/삭제한다.
+- Validation: role이 `admin` 또는 `kmu_cmsl`이 아니면 prompt를 열지 않고 sheet page에서도 접근 제한 안내만 표시한다. 같은 job id에 대해서는 prompt를 한 번만 연다.
+- Error state: sheet API 오류는 `ApiErrorNotice`로 표시하고 입력 draft는 보존한다.
+- Related API: `/api/v1/feedback-forms`, `/api/v1/feedback-forms/{formId}/columns`, `/api/v1/feedback-forms/{formId}/rows`.
+- Additional entry points: `Simulation2Page` exposes a direct `Sheet` button for `admin` and `kmu_cmsl` users, `JobResultListCard` exposes row-level sheet navigation for terminal jobs in Job Explorer, and `AdminPage3` embeds the same sheet surface at `/cmsl20043?tab=feedback-sheets` for admin sheet creation and format configuration.
 
 ## Phase 7 회귀 검증 흐름
 ### API helper와 UI 경계 검증
