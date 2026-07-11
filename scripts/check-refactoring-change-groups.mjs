@@ -50,6 +50,8 @@ const groups = [
   {
     id: 'w0-w12-verification',
     checklist: [
+      'npm.cmd run test:secrets',
+      'npm.cmd run test:api-docs',
       'npm.cmd run test:circular',
       'npm.cmd run test:route-smoke',
       'npm.cmd run test:approval-gates',
@@ -58,12 +60,14 @@ const groups = [
     ],
     patterns: [
       /^scripts\/check-(approval-gated-diffs|circular-imports|local-route-smoke|pfm-api-boundaries)\.mjs$/,
+      /^scripts\/check-(api-docs-consistency|plaintext-credentials)\.mjs$/,
       /^scripts\/check-lint-carry-forward\.mjs$/,
       /^scripts\/check-refactoring-change-groups\.mjs$/,
       /^scripts\/check-strict-scope-coverage\.mjs$/,
       /^scripts\/check-w12-guards\.mjs$/,
       /^scripts\/check-w12-full-regression\.mjs$/,
       /^package(-lock)?\.json$/,
+      /^testcode\/.+\.py$/,
       /^tsconfig\.strict-scope\.json$/,
     ],
   },
@@ -100,12 +104,15 @@ const groups = [
       /^components\/pages\/auth\/(ForgotPasswordPage|LegacyLoginPage)\.tsx$/,
       /^components\/pages\/board\/.+\.tsx$/,
       /^components\/pages\/cms\/.+\.tsx$/,
-      /^components\/pages\/public\/(AlumniPage|BiodegradableAlloysPage|CastingAlloysPage|ContactPage|HomePage|IntroductionPage|MembersPage|ProfessorPage|ProjectsPage|PublicationsPage|RealScalePfmResearchPage|ThinFilmsPage)\.tsx$/,
+      /^components\/pages\/public\/(AlumniPage|BiodegradableAlloysPage|CastingAlloysPage|ContactPage|HomePage|IntroductionPage|MembersPage|ProfessorPage|ProjectsPage|PublicationsPage|RealScalePfmResearchPage|ThinFilmsPage)(\.test)?\.tsx$/,
       /^components\/pages\/public\/ContactPage\/.+\.(ts|tsx|css)$/,
       /^components\/pages\/simulation\/(PFMSimulationPage|SimulationPage)\.tsx$/,
       /^components\/simulation\/[^/]+(\.test)?\.(ts|tsx)$/,
       /^docs\/api\/frontend-backend-api-map\.md$/,
-      /^docs\/architecture\/(architecture|component|refactoring-gate-decisions-2026-06-13|refactoring-helper-boundaries|state)\.md$/,
+      /^docs\/api\/(backend-contract-coverage-audit-2026-07-11|endpoints|specification)\.md$/,
+      /^docs\/architecture\/(architecture|component|flow|refactoring-gate-decisions-2026-06-13|refactoring-helper-boundaries|state)\.md$/,
+      /^docs\/database\/schema\.md$/,
+      /^docs\/performance-improvement-candidates-before-after-2026-06-16\.md$/,
       /^docs\/refactoring-improvement-analysis-2026-06-15\.md$/,
     ],
   },
@@ -193,6 +200,7 @@ const groups = [
       'npm.cmd run test:strict-scope',
     ],
     patterns: [
+      /^app\/api\/v1\/\[\.\.\.path\]\/route(\.test)?\.ts$/,
       /^api\/chat(\.test)?\.(js|ts)$/,
       /^lib\/api\/legacy(AiChat|Adapters|Simulation)(\.test)?\.ts$/,
       /^declarations\.d\.ts$/,
@@ -220,6 +228,8 @@ const finalChecklist = [
 /** @type {Array<[string, string]>} */
 const expectedGroupSamples = [
   ['package.json', 'w0-w12-verification'],
+  ['scripts/check-plaintext-credentials.mjs', 'w0-w12-verification'],
+  ['testcode/patch_backend.py', 'w0-w12-verification'],
   ['scripts/check-approval-gated-diffs.mjs', 'w0-w12-verification'],
   ['scripts/check-strict-scope-coverage.mjs', 'w0-w12-verification'],
   ['.codex/ref_docs/refactoring/w12-completion-audit.md', 'refactoring-docs'],
@@ -229,6 +239,8 @@ const expectedGroupSamples = [
   ['lib/apiClient.ts', 's4-api-client-auth'],
   ['app/board/news/page.tsx', 'components-structure-cleanup'],
   ['components/pages/board/EditNoticePage.tsx', 'components-structure-cleanup'],
+  ['docs/api/endpoints.md', 'components-structure-cleanup'],
+  ['docs/database/schema.md', 'components-structure-cleanup'],
   ['app/simulation2/page.tsx', 'simulation2-decomposition'],
   ['components/simulation/sessions/SessionListCard.tsx', 'simulation2-decomposition'],
   ['app/cmsl20043/page.tsx', 'admin-page3-decomposition'],
@@ -237,6 +249,8 @@ const expectedGroupSamples = [
   ['components/public-site/ResearchPageTemplate.tsx', 'q-w11-common-ui-hooks'],
   ['components/ui/button.tsx', 'q-w11-common-ui-hooks'],
   ['api/chat.js', 'w11-js-route-config-docs'],
+  ['app/api/v1/[...path]/route.test.ts', 'w11-js-route-config-docs'],
+  ['components/pages/public/HomePage.test.tsx', 'components-structure-cleanup'],
   ['next.config.ts', 'w11-js-route-config-docs'],
 ];
 

@@ -1,5 +1,7 @@
 # Refactoring Gate Decisions (2026-06-13)
 
+> Document status: Historical W12 decision record. CMS/board 순증 변경 gate는 별도의 superseding approval이 기록되기 전까지 현재 정책과 정적 guard에서 계속 적용된다.
+
 This note records project-level decisions and implementation boundaries from the W12 refactoring follow-up.
 
 ## User Decisions
@@ -22,6 +24,12 @@ This note records project-level decisions and implementation boundaries from the
 - `components/cms/CmsImage.tsx` wraps `next/image` with `unoptimized` for existing CMS/public image URLs without changing remote domain policy.
 - `lib/legacySimulationParams.ts` defines legacy simulation view/request parameter parsing so `SimulationPage` does not spread `any` payloads.
 - `EditNoticePage` now updates attachment metadata only through the documented CMS API payload; file transfer remains outside the frontend contract until an upload endpoint is documented.
+
+## Narrow Maintenance Decision (2026-07-11)
+
+- 현재 사용자의 API 명세 기반 실패 수정 요청은 기존 Home public CMS read의 rejection을 화면 error/retry 상태로 종료하고, backend가 없는 local route smoke에서 명세 형태의 read-only fixture를 사용하며, 기존 CMS adapter의 timestamp 필수성과 양의 정수 ID path 검증을 확정 계약대로 좁히는 범위로 승인한다.
+- 이 결정은 2026-06-13 CMS/board 순증 gate를 supersede하지 않는다. Feedback Form UI, 새 CMS endpoint/helper/query/mutation, request payload, media 저장 정책 변경은 승인 범위 밖이다.
+- `scripts/check-approval-gated-diffs.mjs`는 승인된 `HomePage.tsx`, `HomePage.test.tsx`, `lib/api/cms.ts`, `lib/api/cms.test.ts`의 SHA-256만 일회성으로 허용한다. 해당 변경이 commit되면 후속 Home/CMS 변경은 기존 gate에 다시 걸린다.
 
 ## Verification Baseline
 

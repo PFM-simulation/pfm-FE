@@ -1,0 +1,80 @@
+{
+  "metadata": {
+    "startedAt": "2026-07-10T15:53:16.758662+00:00",
+    "baseUrl": "https://cmsl.kookmin.ac.kr",
+    "finishedAt": "2026-07-10T15:53:36.228274+00:00"
+  },
+  "results": {
+    "homeLatestNews": {
+      "url": "https://cmsl.kookmin.ac.kr/",
+      "innerWidth": 616,
+      "rootWidth": 360,
+      "documentWidth": 616,
+      "heading": {
+        "left": 32,
+        "right": 182.046875,
+        "width": 150.046875,
+        "top": 456,
+        "bottom": 536,
+        "scrollWidth": 150,
+        "clientWidth": 150
+      },
+      "rows": [
+        {
+          "left": 32,
+          "right": 328,
+          "width": 296,
+          "top": 1041,
+          "bottom": 1496.5,
+          "scrollWidth": 584,
+          "clientWidth": 296
+        },
+        {
+          "left": 32,
+          "right": 328,
+          "width": 296,
+          "top": 1041,
+          "bottom": 1171,
+          "scrollWidth": 580,
+          "clientWidth": 294
+        },
+        {
+          "left": 32,
+          "right": 328,
+          "width": 296,
+          "top": 1195,
+          "bottom": 1325,
+          "scrollWidth": 583,
+          "clientWidth": 294
+        },
+        {
+          "left": 32,
+          "right": 328,
+          "width": 296,
+          "top": 1349,
+          "bottom": 1496.5,
+          "scrollWidth": 294,
+          "clientWidth": 294
+        }
+      ],
+      "screenshot": {
+        "path": "artifacts/adaptive-ui-devtools-2026-07-11/targeted__home-latest-news-360x640.webp",
+        "isError": false
+      }
+    },
+    "publicationsPagination": {
+      "url": "https://cmsl.kookmin.ac.kr/publications",
+      "innerWidth": 360,
+      "rootWidth": 360,
+      "documentWidth": 360,
+      "pagination": null,
+      "list": null,
+      "links": [],
+      "screenshot": {
+        "path": "artifacts/adaptive-ui-devtools-2026-07-11/targeted__publications-pagination-360x640.webp",
+        "isError": false
+      }
+    }
+  },
+  "errors": []
+}

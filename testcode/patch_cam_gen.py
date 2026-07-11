@@ -6,10 +6,13 @@ lines = []
 A = lines.append
 
 # SSH CONNECTION
-A('import paramiko, io, time, sys, re')
+A('import paramiko, io, time, sys, re, os')
+A("TEST_PASSWORD = os.environ.get('PFM_TEST_PASSWORD')")
+A("if not TEST_PASSWORD:")
+A("    raise RuntimeError('PFM_TEST_PASSWORD must be set before running this script.')")
 A('spark = paramiko.SSHClient()')
 A('spark.set_missing_host_key_policy(paramiko.AutoAddPolicy())')
-A("spark.connect('210.121.155.249', username='intelligent04', password='h81h81h81', timeout=15, look_for_keys=False, allow_agent=False)")
+A("spark.connect('210.121.155.249', username='intelligent04', password=TEST_PASSWORD, timeout=15, look_for_keys=False, allow_agent=False)")
 A('sftp_spark = spark.open_sftp()')
 A("with sftp_spark.open('/home/intelligent04/.ssh/id_ed25519','r') as fh: key_data=fh.read().decode()")
 A('sftp_spark.close()')

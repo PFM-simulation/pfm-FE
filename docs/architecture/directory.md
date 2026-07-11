@@ -1,5 +1,19 @@
 # 디렉토리 문서 - pfm-FE
 
+## 2026-07-11 Security / API Contract Governance Additions
+| Path | Type | Responsibility | Owner | Notes |
+| --- | --- | --- | --- | --- |
+| `scripts/check-plaintext-credentials.mjs` | file | tracked repository text의 private key, known token, credential literal 재유입 검사 | Security Verification | 값은 출력하지 않고 `file:line:rule`만 보고한다. `--include-untracked`는 로컬 산출물까지 포함한 별도 감사 모드다. |
+| `scripts/check-api-docs-consistency.mjs` | file | `docs/api/endpoints.md`와 `docs/api/specification.md`의 method/path 집합·중복·양방향 누락 검사 | API Documentation Verification | `npm run test:api-docs`로 실행하며 두 canonical 문서의 endpoint set을 동일하게 유지한다. |
+| `docs/api/backend-contract-coverage-audit-2026-07-11.md` | file | 기존 backend 참고 계약 86개와 사용자 제공 Feedback Form 12개를 합친 98개 계약의 frontend 구현·도달성·canonical coverage 대조 | Non-normative API Audit | 프로젝트 계약을 정의하지 않으며 확정 계약은 `endpoints.md`와 `specification.md`를 따른다. |
+| `components/pages/public/HomePage.test.tsx` | file | Home public CMS read 실패의 error/retry 종료 회귀 테스트 | Presentation Contract Test | API rejection이 uncaught page error나 영구 loading으로 남지 않고 사용자 retry intent로 재호출되는지 검증한다. |
+
+## 2026-07-10 Frontend MCP / Serena Additions
+| Path | Type | Responsibility | Owner | Notes |
+| --- | --- | --- | --- | --- |
+| `.serena/project.yml` | file | pfm-FE TypeScript symbol 분석과 Serena project activation 설정 | Development Tooling | LSP backend를 사용하며 프로젝트 활성화 시 `.codex` 규칙과 `docs/` 명세를 먼저 따르도록 안내한다. |
+| `.serena/.gitignore` | file | Serena local cache와 machine-local override 제외 | Development Tooling | `/cache`, `/project.local.yml`을 버전 관리에서 제외한다. |
+
 ## 2026-07-06 Node Monitoring Additions
 | Path | Type | Responsibility | Owner | Notes |
 | --- | --- | --- | --- | --- |
@@ -32,7 +46,8 @@
 ## 2026-06-29 CMS API Migration Additions
 | Path | Type | Responsibility | Owner | Notes |
 | --- | --- | --- | --- | --- |
-| `app/api/v1/[...path]/route.ts` | file | Browser-origin `/api/v1/*` requests를 PFM backend API로 전달하는 Next route proxy | Route / External API Boundary | CMS browser fetch가 CORS/network boundary에서 실패하지 않도록 same-origin entry를 제공한다. Backend base URL은 `NEXT_PUBLIC_PFM_API_URL`, `NEXT_PUBLIC_PFM_API_BASE_URL`, legacy `NEXT_PUBLIC_PFM_LLM_URL` 순으로 사용하며 `/api/v1` suffix는 중복 제거한다. |
+| `app/api/v1/[...path]/route.ts` | file | Browser-origin `/api/v1/*` requests를 PFM backend API로 전달하는 Next route proxy | Route / External API Boundary | CMS browser fetch가 CORS/network boundary에서 실패하지 않도록 same-origin entry를 제공한다. Backend base URL은 `NEXT_PUBLIC_PFM_API_URL`, `NEXT_PUBLIC_PFM_API_BASE_URL`, legacy `NEXT_PUBLIC_PFM_LLM_URL` 순으로 사용하며 `/api/v1` suffix는 중복 제거한다. Upstream network failure는 URL/원본 예외를 노출하지 않는 retryable `UPSTREAM_REQUEST_ERROR`로 변환한다. |
+| `app/api/v1/[...path]/route.test.ts` | file | same-origin proxy의 upstream network failure envelope 회귀 테스트 | Route Contract Test | `502`, `UPSTREAM_REQUEST_ERROR`, `details.retryable=true`를 검증한다. |
 | `lib/api/cms.ts` | file | CMS page/resource public/admin API helper와 wrapper DTO flattening | Client / API Adapter | CMS UI는 이 helper로 `/api/v1/cms`와 `/api/v1/admin/cms`만 사용한다. media asset id와 legacy URL field는 API 응답 `data` 안에 보존한다. |
 | `lib/api/cms.test.ts` | file | CMS API helper URL, query, `{ content }`, `{ data }` payload contract 회귀 테스트 | Test | resource wrapper flattening과 path segment encoding을 검증한다. |
 | `hooks/useCmsAdminUser.ts` | file | CMS admin 화면의 현재 admin 사용자 조회 hook | UI Auth Boundary | `lib/auth.ts`의 token과 `/auth/me` 응답 `role === "admin"`을 사용한다. |
@@ -145,7 +160,7 @@
 | `components/simulation/viewer/vtkTimestepInput.ts` | file | direct VTK viewer의 timestep 직접 입력 검증 helper | UI View Model Utility | 0부터 마지막 timestep 사이의 정수 입력만 허용하고, 실제 이동은 `VtkResultViewer`가 기존 timestep commit/cache 경계로 위임한다. |
 | `scripts/check-pfm-api-boundaries.mjs` | file | PFM page의 직접 API 호출과 resource endpoint 문자열 조립 회귀 점검 | Static Boundary Test | `npm run test:boundaries`로 실행하며 `Simulation2Page`와 legacy `PFMSimulationPage`의 API helper 계층 우회를 막는다. |
 | `scripts/check-circular-imports.mjs` | file | source file import graph를 구성해 circular import 회귀 점검 | Static Architecture Test | `npm run test:circular`로 실행하며 로컬 TypeScript AST parser를 사용해 `app`, `components`, `hooks`, `lib`, `api`, `scripts`의 내부 dependency cycle을 검사한다. |
-| `scripts/check-local-route-smoke.mjs` | file | local Next.js route status/body smoke 검증 | Browser Smoke Test | `npm run test:route-smoke`로 실행하며 `.next` build를 전제로 `next start`를 임시 기동하거나 `ROUTE_SMOKE_BASE_URL`의 기존 서버를 대상으로 핵심 route와 Admin NaN-safe URL을 점검한다. |
+| `scripts/check-local-route-smoke.mjs` | file | local Next.js route status/body와 public CMS read 오류 경계 smoke 검증 | Browser Smoke Test | `npm run test:route-smoke`로 실행한다. 실제 API URL이 없을 때는 명세 형태의 CMS page/list read fixture를 사용하고, 실제 URL이 있으면 proxy/backend 경로를 그대로 검증한다. |
 | `tsconfig.strict-scope.json` | file | selected refactored helpers/scripts에 strict + unused TypeScript checks 적용 | Static Type Safety Test | `npm run test:strict-scope`로 실행한다. 전역 strict 전환 전 단계 검증이며, CMS/legacy/gated 파일은 포함하지 않는다. |
 | `api` | directory | Vercel/legacy API 함수 | API Boundary | `api/chat.js`가 legacy chat endpoint 역할을 담당한다. |
 | `docs` | directory | 프로젝트 아키텍처, API, DB, phase 명세 | Documentation | 프로젝트 명세는 이 디렉토리 아래에 유지한다. |

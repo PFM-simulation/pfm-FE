@@ -792,12 +792,16 @@ export function Simulation2Page({
 
   // ---------- Cancel job from list ----------
   // 잡 취소 요청 후 리스트 갱신.
-  // 활성 워크플로우 잡이라도 폴링 루프가 다음 틱에 cancelled 상태를 감지해 폴링/WS 자체 정리한다.
+  // stop_pending 은 취소 완료 상태가 아니므로 기존 monitor가 terminal 상태를 확인하도록 유지한다.
   const cancelJobById = useCallback(async (jobId: string) => {
     if (!beginBackendAction('cancel-job')) return;
     try {
-      await cancelJob(jobId);
-      if (jobId === workflow.jobId && isCancellableJobStatus(workflow.jobStatus)) {
+      const cancelResponse = await cancelJob(jobId);
+      if (
+        cancelResponse.status === 'cancelled'
+        && jobId === workflow.jobId
+        && isCancellableJobStatus(workflow.jobStatus)
+      ) {
         stopJobPollingFallback();
         closeJobMonitorWS();
         invalidateJobMonitorToken();
@@ -1062,7 +1066,10 @@ export function Simulation2Page({
 
     try {
       try {
-        await cancelJob(workflow.jobId);
+        const cancelResponse = await cancelJob(workflow.jobId);
+        if (cancelResponse.status === 'stop_pending') {
+          return false;
+        }
       } catch (err) {
         // Cancel 이 백엔드까지 도달하지 못했거나 처리되지 않았다.
         // 로컬 cleanup 을 진행하면 UI 는 cancelled 인데 실제 잡은 살아있게 되어 사용자가 속는다.
@@ -1616,13 +1623,19 @@ export function Simulation2Page({
   const handleSaveParameters = useCallback(async () => {
     if (!editableParams) return;
 
-    if (isLoading) {
+    if (workflow.jobId && isCancellableJobStatus(workflow.jobStatus)) {
       const didStopWorkflow = await stopWorkflow();
       if (!didStopWorkflow) return;
     }
     lastAssistantNoteRef.current = null;
     await updateSimulationParameters(editableParams);
-  }, [editableParams, isLoading, stopWorkflow, updateSimulationParameters]);
+  }, [
+    editableParams,
+    stopWorkflow,
+    updateSimulationParameters,
+    workflow.jobId,
+    workflow.jobStatus,
+  ]);
 
   // ---------- Derived state ----------
   const isWorkflowActive = workflow.stage !== 'idle';

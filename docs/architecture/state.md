@@ -53,7 +53,8 @@
 ## 상태 종류
 | State | Owner | Source of Truth | Persisted | Notes |
 | --- | --- | --- | --- | --- |
-| `workflow.jobStatus` | `components/pages/simulation/Simulation2Page.tsx` | `GET /api/v1/jobs/{jobId}/events?sync=true` 후 `GET /api/v1/jobs/{jobId}?sync=false` cache-only response, submit/cancel response, WS status hint | No | UI-local workflow state. WS message는 hint이며, 실행 중 job은 event sync로 backend cache를 갱신한 뒤 `getJob(jobId, { sync: false })`를 확정 source로 읽는다. |
+| `workflow.jobStatus` | `components/pages/simulation/Simulation2Page.tsx` | `GET /api/v1/jobs/{jobId}/events?sync=true` 후 `GET /api/v1/jobs/{jobId}?sync=false` cache-only response, submit response, 종료 확정 cancel response, WS status hint | No | UI-local workflow state. WS message는 hint이며, 실행 중 job은 event sync로 backend cache를 갱신한 뒤 `getJob(jobId, { sync: false })`를 확정 source로 읽는다. `stop_pending` cancel response는 persisted `JobStatus`가 아니므로 이 값을 변경하지 않는다. |
+| cancel request response state | `lib/api/jobs.ts` + `Simulation2Page` | `POST /api/v1/jobs/{jobId}/cancel` response | No | `cancelled`는 종료 확정 응답이고 `stop_pending`은 취소 요청 접수 후 종료 확인 대기 응답이다. `stop_pending`에서는 monitoring과 현재 `workflow.jobStatus`를 유지한다. |
 | job monitor connection | `Simulation2Page` refs | Browser WebSocket lifecycle | No | job monitor WS는 실행 중 job 상태 힌트를 받으며, 실패 시 polling fallback으로 전환한다. |
 | job/result list state | `components/simulation/results/JobResultListCard.tsx` | `listSimulationJobs(simulationId, { sync: false })`, `listSimulationResults(simulationId)` | No | 사용자 자동 목록 조회는 Lab sync 비용을 피하기 위해 cache-only job query를 사용한다. 화면은 job을 기준으로 Task 표 행을 만들고, `result.jobId`가 같은 result만 별도 Result 상태로 연결한다. |
 | selected result state | `Simulation2Page` local state | 사용자가 `JobResultListCard` Task 표의 result 셀을 선택한 값 | No | result 선택은 `selectedResultSummary`만 갱신하며 visualization 생성 API를 호출하지 않는다. result가 없는 Task는 선택할 result가 없으며 Result Explorer 빈 안내를 유지한다. |
@@ -96,6 +97,8 @@
 | `JobStatus` | `completed` | 실행 완료 | Yes | polling/WS를 종료하고 result availability를 확인한다. |
 | `JobStatus` | `failed` | 실행 실패 | Yes | polling/WS를 종료하고 `errorMessage`를 표시한다. |
 | `JobStatus` | `cancelled` | 사용자 또는 backend에 의해 취소됨 | Yes | polling/WS를 종료하되 partial result 가능성 때문에 result availability를 제한적으로 확인한다. |
+| `CancelJobResponse.status` | `cancelled` | 취소 완료가 확인됨 | Yes | `cancelledAt`은 완료 시각 문자열이며 local workflow와 monitor를 정리할 수 있다. |
+| `CancelJobResponse.status` | `stop_pending` | upstream 종료 확인 대기 | No | `cancelledAt`은 `null`이며 persisted `JobStatus`로 저장하거나 terminal로 처리하지 않는다. |
 
 ## 상태 전이 규칙
 | From | To | Trigger | Validator | Side Effects |
@@ -103,7 +106,8 @@
 | `draft` | `queued` | `submitSimulationJob(..., { autoVisualization: false })` 성공 | backend submit API | `jobId`, `jobStatus` 반영 후 job monitor WS와 polling fallback 시작 |
 | any workflow error state | request/action in progress or success state | 채팅 요청 재시도, job cancel 성공, direct VTK viewer 열기/닫기 성공 | latest user intent or backend success response | 이전 `workflow.error`와 `workflow.errorDetails`를 비워 성공한 요청 뒤 과거 `ApiErrorNotice`가 남지 않게 한다. |
 | `draft` | `draft` | simulation patch 또는 job submit `VALIDATION_ERROR` | backend 422 details | `workflow.errorDetails`를 저장하고 파라미터 편집기의 unsaved context를 유지한다. invalid field는 입력 border와 details panel에 표시된다. |
-| `submitted` / `pending` / `running` | `cancelled` | `cancelJob(jobId)` 성공 | `isCancellableJobStatus` | local workflow를 즉시 cancelled로 반영하고 job/result/simulation list refresh |
+| `submitted` / `pending` / `running` | `cancelled` | `cancelJob(jobId)`가 `status=cancelled` 반환 | `isCancellableJobStatus` | local workflow를 cancelled로 반영하고 polling/WS 정리 및 job/result/simulation list refresh |
+| `submitted` / `pending` / `running` | current job state 유지 | `cancelJob(jobId)`가 `status=stop_pending` 반환 | `isCancellableJobStatus` | polling/WS 유지, terminal 확인 전 active job 종료를 전제로 한 parameter mutation 차단 |
 | `submitted` / `pending` / `running` | current job state 유지 | `cancelJob(jobId)` 실패 | backend error envelope | local workflow를 거짓 cancelled로 바꾸지 않고 `workflow.errorDetails`를 표시하며 polling/WS를 유지한다. |
 | `submitted` / `pending` / `running` | `completed` / `failed` / `cancelled` | `listJobEvents(jobId, { sync: true })` 후 `getJob(jobId, { sync: false })` terminal 응답 | `isTerminalJobStatus` | polling/WS 정리, result availability 확인 |
 | job monitor WS active | polling fallback active | WS close/error 또는 reconnect 실패 | active job status | `listJobEvents`는 `{ sync: true }`, `getJob`은 `{ sync: false }`로 호출 |

@@ -77,9 +77,14 @@ storybook-static/
 # --- E2E / testing artifacts ---
 playwright-report/
 test-results/
+*.webp
 cypress/videos/
 cypress/screenshots/
 cypress/downloads/
+
+# --- MCP local artifacts ---
+.mcp/
+.*-mcp/
 
 # --- Editors & OS junk ---
 .vscode/*

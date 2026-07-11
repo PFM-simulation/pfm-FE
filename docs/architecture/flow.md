@@ -1,5 +1,20 @@
 # 흐름 문서 - pfm-FE
 
+## 2026-07-11 Public Home CMS Read Failure Flow
+### Home 초기 콘텐츠 조회와 복구
+- Actor: public visitor
+- Entry point: `/`
+- Preconditions: 없음. Home은 public CMS page/resource read만 호출한다.
+- Steps:
+  1. `HomePage`는 `getCmsPageContent('home')`과 publications/projects/notices/gallery 첫 page를 기존 `lib/api/cms.ts` helper로 병렬 조회한다.
+  2. 모든 응답이 성공하고 Home `content`가 있으면 page content, achievement, latest news view state를 갱신한다.
+  3. 하나라도 실패하거나 Home `content`가 없으면 rejection을 effect 내부에서 처리하고 stale content/list를 비운 뒤 error/retry 상태로 전환한다.
+  4. 사용자가 `다시 시도`를 누르면 같은 기존 read 집합을 다시 요청한다.
+- Error state: API 오류를 uncaught promise rejection이나 영구 loading으로 남기지 않는다. Backend 오류 세부 정보는 public 화면에 노출하지 않는다.
+- Retry or recovery: 사용자 명시 retry만 수행하며 mutation이나 자동 무한 retry는 없다.
+- Browser verification: 실제 backend URL이 없을 때 local route smoke는 API 명세의 `{ pageKey, content, updatedAt }` page DTO와 `{ items, page, size, total }` resource list DTO를 read-only fixture로 제공한다. 실제 API 환경 변수가 있으면 fixture를 사용하지 않는다.
+- Related API: `GET /api/v1/cms/pages/home`, `GET /api/v1/cms/{resourceName}`
+
 ## 2026-06-29 Admin Console Consolidation Flow
 ### 통합 관리자 콘솔 탭 접근
 - Actor: PFM admin user
@@ -38,7 +53,7 @@
 - Validation: frontend role check는 탭 노출 제어용이다. 최종 권한 검증은 backend node monitoring API가 수행한다.
 - Empty state: CPU usage 응답의 `nodes`가 비어 있으면 node metrics empty row를 표시한다.
 - Error state: node count 또는 CPU usage API 실패는 panel alert와 API error details로 표시한다.
-- Permission behavior: `kmu_cmsl`은 Admin 콘솔에 접근할 수 없으며 node monitoring API만 추가로 사용할 수 있다.
+- Permission behavior: `kmu_cmsl`은 Admin 콘솔/CMS에 접근할 수 없다. Backend 계약상 node monitoring과 Feedback Form 작성·관리 API를 사용할 수 있지만, 현재 pfm-FE에는 Feedback Form UI/helper가 없어 node monitoring 탭만 노출한다.
 - Retry or recovery: node monitoring query는 활성 화면에서 15초 refetch interval을 사용하며 사용자가 Refresh 버튼으로 즉시 재조회할 수 있다.
 - Side effects: Health check endpoint 호출은 Admin System 탭에서 수행하지 않는다.
 - Related API: `GET /api/v1/auth/me`, `GET /api/v1/admin/nodes/count`, `GET /api/v1/admin/nodes/cpu-usage`
@@ -179,7 +194,7 @@
   8. 사용자가 모달을 닫거나 `다시 로그인`을 누르면 임시 저장한 token pair를 삭제하고 로그인 화면에 남는다.
 - Validation: 이메일 주소는 browser email input과 backend 검증을 함께 사용한다. 인증 코드는 프론트에서 6자리 숫자만 전송하고 최종 유효성은 backend가 판단한다.
 - Empty state: login 응답에 기존 이메일이 없으면 이메일 input은 빈 값으로 시작한다.
-- Error state: code mismatch, expired code, already used email, SMTP failure, auth failure는 modal 내부 오류 메시지로 표시한다.
+- Error state: `EMAIL_VERIFICATION_CODE_INVALID`, `EMAIL_ALREADY_USED`, `EMAIL_VERIFICATION_NOT_REQUIRED`, `EMAIL_ALREADY_VERIFIED`와 SMTP/auth 오류는 error code를 우선해 modal 내부 메시지로 표시한다. 식별되지 않은 409/400/422에만 status 기반 일반 메시지를 사용한다.
 - Permission behavior: 이메일 인증 코드 발송/확인은 login 직후 저장한 access token으로 호출한다. 이메일 인증 전에는 워크벤치 보호 API를 사용할 수 없다.
 - Retry or recovery: 사용자는 이메일 주소를 수정해 코드를 다시 발송하거나 로그인부터 다시 시작할 수 있다.
 - Side effects: 이메일 인증 성공 전에는 PFM workflow, simulation, job, result 상태를 변경하지 않는다.
@@ -325,9 +340,11 @@
   6. WS message는 raw upstream relay이므로 status/progress/message 후보만 힌트로 반영하고, 확정 상태는 event sync 이후 cache-only job detail 응답으로 갱신한다.
   7. `completed`, `failed`, `cancelled` terminal 상태를 감지하면 job monitor WS와 polling fallback을 정리한다.
   8. `completed` 또는 `cancelled`에서 result가 아직 없으면 partial/result 지연 가능성을 고려해 제한된 횟수로 availability를 다시 확인한다.
+  9. 취소 응답이 `cancelled`이면 종료가 확정된 것으로 보고 local workflow와 monitor를 정리한다.
+  10. 취소 응답이 `stop_pending`이면 persisted job status를 유지하고 WS/polling으로 terminal 상태를 계속 확인한다. 이 상태에서는 active job 종료를 전제로 한 parameter 저장을 진행하지 않는다.
 - Validation: `submitted`, `pending`, `running` job만 취소 요청을 허용한다. `completed`, `failed`, `cancelled`는 terminal로 보고 취소 버튼을 노출하지 않는다.
 - Empty state: job이 없으면 `JobResultListCard`는 “아직 실행 작업이 없습니다.”를 표시한다.
-- Error state: cancel 실패 시 local workflow를 `cancelled`로 바꾸지 않고 `workflow.errorDetails`를 `ApiErrorNotice`로 표시하며 monitoring은 유지한다. 이후 cancel, submit, 채팅 재시도, direct VTK viewer action이 성공하면 이전 `workflow.errorDetails`를 지워 과거 실패 안내를 유지하지 않는다. submit `VALIDATION_ERROR`는 failed가 아니라 draft/editing context로 돌아가고 invalid field/details를 파라미터 패널에 표시한다. WS `1013` 또는 browser error는 polling fallback으로 복구한다.
+- Error state: cancel 실패 또는 `stop_pending` 응답에서는 local workflow를 `cancelled`로 바꾸지 않고 monitoring을 유지한다. 실패 응답은 `workflow.errorDetails`를 `ApiErrorNotice`로 표시한다. 이후 cancel, submit, 채팅 재시도, direct VTK viewer action이 성공하면 이전 `workflow.errorDetails`를 지워 과거 실패 안내를 유지하지 않는다. submit `VALIDATION_ERROR`는 failed가 아니라 draft/editing context로 돌아가고 invalid field/details를 파라미터 패널에 표시한다. WS `1013` 또는 browser error는 polling fallback으로 복구한다.
 - Permission behavior: job submit/detail/events/cancel 권한은 backend가 검증한다. WS 인증은 browser header 제약 때문에 access token query를 사용하며 URL 전체를 log/toast에 노출하지 않는다.
 - Retry or recovery: WS `1008` close는 access token refresh 후 제한 횟수 재연결을 시도하고, 실패하면 polling fallback으로 전환한다. 사용자 수동 새로고침은 현재 사용자 화면에서는 cache-only refresh로 유지한다.
 - Side effects: job 상태 전이에 따라 simulation/job/result 목록 refresh key가 증가한다. job monitor WS lifecycle은 direct VTK viewer cache lifecycle과 분리된다.

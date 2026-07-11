@@ -37,7 +37,7 @@ describe('cms API', () => {
           resource: 'notices',
           id: 7,
           data: { title: 'Notice', is_pinned: true },
-          createdAt: '2026-06-29T00:00:00Z',
+          createdAt: '2026-06-29T09:00:00+09:00',
         },
       ],
       page: 1,
@@ -54,8 +54,7 @@ describe('cms API', () => {
         resource: 'notices',
         title: 'Notice',
         is_pinned: true,
-        created_at: '2026-06-29T00:00:00Z',
-        updated_at: undefined,
+        created_at: '2026-06-29T09:00:00+09:00',
       },
     ]);
   });
@@ -151,7 +150,7 @@ describe('cms API', () => {
               { name: 'old', url: attachmentUrl },
             ],
           },
-          createdAt: '2026-06-29T00:00:00Z',
+          createdAt: '2026-06-29T09:00:00+09:00',
         },
       ],
       page: 1,
@@ -218,24 +217,33 @@ describe('cms API', () => {
     });
   });
 
-  it('encodes page keys and resource ids', async () => {
+  it('encodes page keys and accepts integer-string resource ids', async () => {
     vi.mocked(publicApiRequest).mockResolvedValueOnce({
       pageKey: 'research/a',
       content: {},
-      updatedAt: null,
+      updatedAt: '2026-07-11T12:00:00+09:00',
     });
     vi.mocked(publicApiRequest).mockResolvedValueOnce({
       resource: 'gallery',
-      id: 3,
+      id: 34,
       data: { title: 'Gallery' },
-      createdAt: null,
+      createdAt: '2026-07-11T12:00:00+09:00',
     });
 
     await getCmsPage('research/a');
-    await getCmsRecordData('gallery', '3/4');
+    await getCmsRecordData('gallery', '34');
 
     expect(publicApiRequest).toHaveBeenNthCalledWith(1, '/api/v1/cms/pages/research%2Fa');
-    expect(publicApiRequest).toHaveBeenNthCalledWith(2, '/api/v1/cms/gallery/3%2F4');
+    expect(publicApiRequest).toHaveBeenNthCalledWith(2, '/api/v1/cms/gallery/34');
+  });
+
+  it('rejects non-integer CMS ids before making a request', async () => {
+    await expect(getCmsRecordData('gallery', '3/4')).rejects.toThrow(
+      'contentId must be a positive integer.',
+    );
+    expect(() => deleteCmsAsset(0)).toThrow('assetId must be a positive integer.');
+    expect(publicApiRequest).not.toHaveBeenCalled();
+    expect(apiRequest).not.toHaveBeenCalled();
   });
 
   it('normalizes wrapped CMS page list responses', async () => {
@@ -247,9 +255,6 @@ describe('cms API', () => {
           updatedAt: '2026-06-29T00:00:00+09:00',
         },
       ],
-      page: 1,
-      size: 20,
-      total: 1,
     });
 
     const result = await listCmsPages();

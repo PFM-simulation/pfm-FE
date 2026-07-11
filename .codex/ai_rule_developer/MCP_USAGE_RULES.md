@@ -3,12 +3,14 @@
 MCP는 Codex가 개발 중 참고 문서, 브라우저, GitHub, Sentry 같은 외부 개발 도구에 접근하기 위한 작업 보조 도구다.
 애플리케이션 런타임 의존성이나 제품 기능 구현 경계로 취급하지 않는다.
 
-[설치된 MCP]
+[MCP 및 연결 도구]
 - `context7`: 최신 라이브러리/API 문서 확인.
 - `playwright`: 로컬 화면 흐름, 상호작용, 반응형 UI, 스크린샷 검증.
 - `chrome-devtools`: 브라우저 콘솔, 네트워크, DOM/CSS, 성능 디버깅.
+- `serena`: TypeScript/React symbol 탐색, reference 조회, 범위가 큰 리팩토링 보조.
+- `figma`: Figma design file, node, component, asset 확인을 위한 Codex connector plugin.
 - `github`: GitHub 이슈, PR, 리뷰 코멘트, Actions/CI 상태 확인.
-- `sentry`: Sentry 이슈, 이벤트, 스택트레이스, 운영 런타임 오류 확인.
+- `sentry` (선택): 프로젝트/조직과 인증이 확인된 세션에서 Sentry 이슈, 이벤트, 스택트레이스, 운영 런타임 오류 확인.
 
 [공통 원칙]
 - 작업에 필요한 MCP만 사용한다.
@@ -35,6 +37,20 @@ MCP는 Codex가 개발 중 참고 문서, 브라우저, GitHub, Sentry 같은 �
 - Playwright 검증 중 콘솔 오류, 네트워크 실패, DOM/CSS 문제, hydration 문제, 성능 문제가 보이면 Chrome DevTools MCP로 원인을 좁힌다.
 - 네트워크 요청을 확인할 때 Authorization, Cookie, Set-Cookie, token 값을 응답에 그대로 쓰지 않는다.
 - 일반적인 화면 smoke test는 Playwright를 우선하고, Chrome DevTools는 디버깅과 세부 검사가 필요할 때 사용한다.
+
+[Serena 사용]
+- 여러 파일에 걸친 symbol 탐색, reference 조회, rename, 구조적 리팩토링처럼 의미 기반 분석이 필요한 작업에 사용한다.
+- 단순 파일 검색이나 작은 문자열 수정에는 Serena를 강제하지 않고 로컬 검색과 기존 편집 도구를 우선할 수 있다.
+- Serena가 세션에 노출되면 현재 저장소를 `pfm-FE` project로 활성화하고 `initial_instructions`를 먼저 확인한다.
+- Serena memory와 cache는 보조 정보이며 `.codex`, `docs/`, 현재 소스 코드를 프로젝트 사실의 기준으로 삼는다.
+- `.serena/cache`와 `.serena/project.local.yml`은 로컬 생성물로 유지하고 버전 관리하지 않는다.
+
+[Figma 사용]
+- 사용자가 Figma file/node URL을 제공하거나 디자인 기준 구현·비교를 요청한 경우에 사용한다.
+- Figma 결과를 현재 component architecture, design token, responsive rule과 대조한 뒤 요청 범위 안에서만 반영한다.
+- private design content, access token, 사용자 정보를 응답이나 저장소 문서에 노출하지 않는다.
+- comment 작성, design 수정, asset 교체 같은 쓰기 작업은 사용자가 명시적으로 요청한 경우에만 수행한다.
+- connector가 새로 설치되어 현재 세션에 노출되지 않으면 Codex 재시작 또는 새 세션 필요 사실을 보고한다.
 
 [GitHub 사용]
 - PR 리뷰 반영, unresolved review thread 확인, GitHub Actions 실패 원인 확인, 이슈 맥락 확인이 필요한 작업에서 사용한다.
