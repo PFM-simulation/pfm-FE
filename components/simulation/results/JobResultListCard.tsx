@@ -17,9 +17,11 @@ import {
   FlaskConical,
   Eye,
   MinusCircle,
+  FileSpreadsheet,
 } from 'lucide-react';
 import {
   isCancellableJobStatus,
+  isTerminalJobStatus,
   type JobStatus,
   type JobSummary,
 } from '@/lib/api/jobs';
@@ -42,6 +44,9 @@ interface JobResultListCardProps {
   onSelectResult?: (result: ResultSummary) => void;
   // 사용자가 별도 시각화 액션을 눌렀을 때만 호출한다.
   onOpenResultVisualization?: (result: ResultSummary) => void;
+  // 권한이 확인된 사용자에게 종료된 job의 feedback sheet 진입점을 보여준다.
+  canOpenFeedbackSheet?: boolean;
+  onOpenFeedbackSheet?: (jobId: string) => void;
   selectedResultId?: string | null;
   // true 면 Card / CardHeader / CardContent 래퍼 없이 본문만 렌더한다.
   // 통합 탭 카드 (WorkspaceTabsCard) 안에서 사용한다.
@@ -93,6 +98,8 @@ export function JobResultListCard({
   onCancelJob,
   onSelectResult,
   onOpenResultVisualization,
+  canOpenFeedbackSheet = false,
+  onOpenFeedbackSheet,
   selectedResultId = null,
   bare = false,
 }: JobResultListCardProps) {
@@ -208,6 +215,9 @@ export function JobResultListCard({
                     const isSelected = !!result && selectedResultId === result.resultId;
                     const canSelectResult = !!result && !!onSelectResult;
                     const canOpenVisualization = !!result && !!onOpenResultVisualization && result.status === 'completed';
+                    const canOpenFeedbackForJob = canOpenFeedbackSheet
+                      && !!onOpenFeedbackSheet
+                      && isTerminalJobStatus(job.status);
 
                     return (
                       <tr
@@ -268,6 +278,17 @@ export function JobResultListCard({
                         </td>
                         <td className="px-2.5 py-2 align-top">
                           <div className="flex justify-end gap-1">
+                            {canOpenFeedbackForJob && (
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-6 w-6"
+                                onClick={() => onOpenFeedbackSheet?.(job.jobId)}
+                                title="피드백 Sheet 열기"
+                              >
+                                <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600" />
+                              </Button>
+                            )}
                             {isCancellableJobStatus(job.status) && onCancelJob && (
                               <Button
                                 variant="ghost"

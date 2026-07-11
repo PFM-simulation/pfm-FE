@@ -15,7 +15,7 @@
 - 이메일 인증이 완료되지 않은 계정은 로그인, refresh, logout, 내 프로필 조회, 이메일 인증 코드 발송/확인 API만 사용할 수 있다. 비밀번호 재설정 API는 인증된 이메일을 가진 계정만 공개 경로에서 사용할 수 있다. 워크벤치, 관리자, 시스템 보호 API와 WebSocket은 `EMAIL_VERIFICATION_REQUIRED` 로 차단된다.
 - `PFM_ADMIN_LOGIN_ID` 환경변수로 생성된 기본 관리자 계정은 이메일 인증 없이 보호 API를 사용할 수 있는 유일한 예외다.
 - 워크벤치 리소스는 본인 소유자 또는 관리자만 접근할 수 있다.
-- 관리자 API와 시스템 API는 인증 후 서비스 계층에서 관리자 권한을 추가 검증한다. 단, 노드 상태 열람 API는 `admin` 또는 `kmu_cmsl` 역할만 허용한다.
+- 관리자 API와 시스템 API는 인증 후 서비스 계층에서 관리자 권한을 추가 검증한다. 단, 노드 상태 열람 API와 피드백 form 작성/관리 API는 `admin` 또는 `kmu_cmsl` 역할만 허용한다.
 - 본문과 쿼리의 기본 타입 검증은 FastAPI/Pydantic이 수행하며, 형식 오류는 기본적으로 `422 Unprocessable Entity`를 반환한다.
 - 업스트림에서 HTML 오류 페이지를 반환하더라도 API 서버는 그대로 전달하지 않고 항상 JSON 오류 응답으로 변환한다.
 
@@ -65,7 +65,7 @@
 
 - 계정 요청 상태: `pending`, `approved`, `rejected`
 - 사용자 역할: `user`, `admin`, `kmu_cmsl`
-  - `kmu_cmsl`: 일반 사용자 권한에 노드 상태 열람 API 접근만 추가된 특수 역할이며, 사용자/시뮬레이션/CMS/시스템 관리자 권한은 없다.
+  - `kmu_cmsl`: 일반 사용자 권한에 노드 상태 열람 API와 피드백 form 작성/관리 권한이 추가된 특수 역할이며, 사용자/시뮬레이션/CMS/시스템 관리자 권한은 없다.
 - 사용자 상태: `active`, `inactive`
 - 대화 세션 상태: `active`, `closed`
 - 메시지 역할: `user`, `assistant`, `system`
@@ -75,6 +75,7 @@
 - 결과 파일 타입: `input`, `output`, `log`, `metadata`, `image`, `other`
 - 시각화 상태: `created`, `active`, `closed`, `failed`
 - CMS 리소스 이름: `notices`, `gallery`, `publications`, `projects`, `members`, `alumni`, `popups`
+- 피드백 form 질문 컬럼 데이터 타입: `text`, `number`, `boolean`, `datetime`, `json`
 
 ## POST /api/v1/account-requests
 
@@ -873,6 +874,7 @@ Response `200 OK`:
   "status": "deleted",
   "deletedSessionCount": 1,
   "deletedMessageCount": 4,
+  "deletedMessageFeedbackCount": 2,
   "deletedSimulationCount": 1,
   "deletedJobCount": 1,
   "deletedJobEventCount": 2,
@@ -900,6 +902,7 @@ Response Fields:
 - `status`: 삭제 처리 상태, 현재 값 `deleted`
 - `deletedSessionCount`: 삭제된 `chat_sessions` 건수
 - `deletedMessageCount`: 삭제된 `chat_messages` 건수
+- `deletedMessageFeedbackCount`: 삭제된 `chat_message_feedbacks` 건수
 - `deletedSimulationCount`: 삭제된 `simulations` 건수
 - `deletedJobCount`: 삭제된 `simulation_jobs` 건수
 - `deletedJobEventCount`: 삭제된 `simulation_job_events` 건수
@@ -921,7 +924,7 @@ Response Fields:
 - 랩서버 결과 삭제 경로는 최신 Lab Server 계약에 따라 `DELETE /api/v1/users/{userUuid}/simulations/{labJobId}/outputs` 를 우선 사용한다. 배포 차이가 있으면 `DELETE /api/v1/users/{userUuid}/simulations/{labJobId}/results`, `DELETE /api/v1/pfm/users/{userUuid}/simulations/{labJobId}/outputs`, `DELETE /api/v1/pfm/users/{userUuid}/simulations/{labJobId}/results` 를 순서대로 후보로 사용한다.
 - 랩서버 작업이 이미 없어서 `404` 를 반환하면 삭제할 원격 결과가 없는 것으로 보고 로컬 삭제를 계속한다.
 - 랩서버가 `409` 를 반환하면 로컬 삭제를 수행하지 않고 `409` 를 반환한다.
-- 로컬 DB 삭제는 `visualizations -> simulation_results -> simulation_job_events -> simulation_jobs -> simulations -> chat_messages -> chat_sessions` 순서로 한 트랜잭션에서 수행한다.
+- 로컬 DB 삭제는 `visualizations -> simulation_results -> simulation_job_events -> simulation_jobs -> simulations -> chat_message_feedbacks -> chat_messages -> chat_sessions` 순서로 한 트랜잭션에서 수행한다.
 - 삭제 범위는 `simulations.chat_session_id` 로 대상 세션에 종속된 시뮬레이션이며, 다른 세션이 소유한 재사용 시뮬레이션은 삭제하지 않는다.
 
 Status Code:
@@ -1084,6 +1087,63 @@ Error:
 - `FORBIDDEN`: 접근 권한 없음
 - `NOT_FOUND`: 세션 없음
 - `CONFLICT`: 이전 사용자 메시지의 LLM 응답 처리가 아직 진행 중임
+
+## PUT /api/v1/chat-sessions/{sessionId}/messages/{messageId}/feedback
+
+설명:
+ADMIN 또는 KMU_CMSL 사용자가 AI assistant 메시지에 좋아요/싫어요 피드백을 저장한다. 사용자가 피드백을 누르지 않는 경우에는 DB row를 만들지 않으며, 같은 사용자가 같은 메시지에 다시 피드백을 보내면 기존 row를 갱신한다.
+
+Request Path:
+- `sessionId` (`string`, required): 대화 세션 UUID
+- `messageId` (`string`, required): AI assistant 메시지 UUID
+
+Request Query:
+- 없음
+
+Request Body:
+- `feedbackType` (`string`, required): 피드백 유형. 값은 `LIKE`, `DISLIKE`
+
+Response `200 OK`:
+
+```json
+{
+  "feedbackId": "feedback-uuid",
+  "messageId": "assistant-message-uuid",
+  "raterAccountId": "account-uuid",
+  "feedbackType": "LIKE",
+  "createdAt": "2026-07-11T12:30:00Z",
+  "updatedAt": "2026-07-11T12:30:00Z"
+}
+```
+
+Response Fields:
+- `feedbackId`: AI 채팅 메시지 피드백 UUID
+- `messageId`: 평가 대상 assistant 메시지 UUID
+- `raterAccountId`: 피드백을 남긴 사용자 UUID
+- `feedbackType`: 저장된 피드백 유형
+- `createdAt`: 피드백 최초 생성 시각
+- `updatedAt`: 피드백 최종 갱신 시각
+
+현재 구현 규칙:
+- 이 API는 AI 학습용 원천 데이터를 DB에 남기기 위한 기능이며, 현재 사용자 화면용 집계 응답은 제공하지 않는다.
+- 피드백은 assistant 메시지에만 남길 수 있다. user 또는 system 메시지에 대한 요청은 `400 VALIDATION_ERROR`로 거부한다.
+- 기능 사용 권한은 `ADMIN`, `KMU_CMSL` 역할에만 있다.
+- 대화 세션 접근 권한은 기존 워크벤치 접근 규칙을 따른다. ADMIN은 전체 세션에 접근할 수 있고, KMU_CMSL 사용자는 본인이 접근 가능한 세션에 대해서만 피드백을 남길 수 있다.
+- 같은 사용자와 같은 assistant 메시지 조합은 하나의 피드백 row만 유지한다.
+
+Status Code:
+- `200`: 피드백 저장 또는 갱신 성공
+- `400`: assistant 메시지가 아닌 대상에 피드백 요청
+- `401`: 인증 실패
+- `403`: 기능 사용 권한 없음 또는 세션 접근 권한 없음
+- `404`: 세션 또는 메시지 없음
+- `422`: 요청 본문 검증 실패
+
+Error:
+- `VALIDATION_ERROR`: assistant 메시지가 아닌 대상 또는 요청 본문 검증 실패
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 기능 사용 권한 없음 또는 세션 접근 권한 없음
+- `NOT_FOUND`: 세션 또는 메시지 없음
 
 ## POST /api/v1/simulations
 
@@ -1670,6 +1730,21 @@ Response `200 OK`:
   "currentStep": "meshing",
   "mpiNodes": ["i003:5"],
   "mpiProcesses": 5,
+  "parameterSnapshot": {
+    "gridSize": [100, 1, 100],
+    "coolingRate": -10.0
+  },
+  "finalParameterSnapshot": {
+    "gridSize": [100, 1, 100],
+    "mpiPartition": [1, 1, 5],
+    "coolingRate": -10.0
+  },
+  "inputFile": {
+    "filename": "AA_PFM_input.TXT",
+    "path": "/data/jobs/LAB-001/AA_PFM_input.TXT",
+    "content": "input file content",
+    "summary": "input file summary"
+  },
   "submittedAt": "2026-04-01T00:20:00Z",
   "startedAt": "2026-04-01T00:21:00Z",
   "finishedAt": null,
@@ -1687,6 +1762,13 @@ Response Fields:
 - `currentStep`: 현재 단계 설명, 없으면 `null`
 - `mpiNodes`: 랩서버 MPI 노드 배정 목록. 예: `["i003:5"]` 는 `i003` 노드에서 MPI 프로세스/CPU 슬롯 5개 사용
 - `mpiProcesses`: 랩서버 MPI 프로세스/CPU 슬롯 총 개수, 없으면 `null`
+- `parameterSnapshot`: job 제출 시점 시뮬레이션 파라미터 snapshot, 기존 데이터나 저장값이 없으면 `null`
+- `finalParameterSnapshot`: job 제출 직전 전처리/정규화까지 반영된 최종 파라미터 snapshot, 기존 데이터나 저장값이 없으면 `null`
+- `inputFile`: job 제출 시점 입력 파일 snapshot, 기존 데이터나 저장값이 없으면 `null`
+- `inputFile.filename`: 입력 파일명 snapshot
+- `inputFile.path`: 입력 파일 경로 snapshot, 없으면 `null`
+- `inputFile.content`: 입력 파일 본문 snapshot, 없으면 `null`
+- `inputFile.summary`: 입력 파일 요약 snapshot, 없으면 `null`
 - `submittedAt`: 제출 시각
 - `startedAt`: 시작 시각, 없으면 `null`
 - `finishedAt`: 종료 시각, 없으면 `null`
@@ -1695,6 +1777,7 @@ Response Fields:
 현재 구현 규칙:
 - `sync=true` 이면 대상 `labJobId` 기준으로 랩서버 HTTP 상태 상세(Gateway `GET /api/v1/users/{userUuid}/simulations/{labJobId}`)를 조회해 실행 상태와 MPI 자원 정보를 동기화한다. 랩서버 응답이 `response`/`data` 로 감싸진 경우 상위 `status` 보다 내부 `state` 를 실제 실행 상태로 우선한다.
 - `sync=false` 이면 랩서버를 호출하지 않고 `simulation_jobs` 캐시만 반환한다.
+- `parameterSnapshot`, `finalParameterSnapshot`, `inputFile` 은 `simulation_jobs` 에 저장된 제출 시점 snapshot 을 반환한다. 마이그레이션 이전 job 은 snapshot 컬럼이 `NULL` 일 수 있으므로 해당 필드는 `null` 일 수 있다.
 - 직전 랩서버 상태 상세 동기화에서 `502`, `503`, `504`, `530` 같은 일시 업스트림 실패가 발생한 `jobId` 는 짧은 메모리 쿨다운 동안 재동기화를 건너뛰고 DB 캐시를 반환할 수 있다.
 - 결과 메타데이터(output summary/fields/log/basic) 동기화는 본 엔드포인트에서 수행하지 않는다. 결과는 사용자가 결과 도메인 엔드포인트(`GET /results/{resultId}` 등)를 조회할 때 동기화된다.
 - `resultId` 는 응답 시점에 `simulation_results` 테이블에서 `job_id` 로 조회한 값이다. 결과 레코드가 아직 만들어지지 않았으면 `null` 이며, 이 경우 클라이언트는 `GET /api/v1/simulations/{simulationId}/results` 또는 `GET /api/v1/results/{resultId}` 호출로 결과 생성을 트리거하고 후속 폴링으로 기다린다.
@@ -2063,6 +2146,7 @@ Response Fields:
 - 응답 전에 대상 결과에 연결된 `labJobId` 기준으로 랩서버 상태, 출력 요약, 출력 필드, 로그/BASIC 요약만 다시 읽어 `simulation_results` 를 갱신한다. Lab Gateway 가 일시 장애를 반환하면 기존 결과 캐시를 보존하고 캐시 기준 상세를 반환할 수 있다.
 - 기본 상세 조회는 `/outputs/{field}` 를 호출하지 않으며 전체 output 파일 카탈로그를 동기화하지 않는다.
 - `files` 배열에는 전체 output 파일 목록을 포함하지 않는다. output 파일 목록은 `GET /api/v1/results/{resultId}/fields/{fieldName}/files` 에서 lazy 조회한다.
+- `files` 배열의 input 항목은 연결된 `simulation_jobs` 의 제출 시점 입력 파일 snapshot 을 우선 사용한다. 마이그레이션 이전 job 처럼 snapshot 이 없으면 `simulations.latest_input_*` 값을 legacy fallback 으로 사용한다.
 - 로컬 DB에 이미 캐시된 output 파일이 있으면 `summary.fieldSummaries` 에 캐시된 개수와 first/last timestep 만 집계해서 포함한다.
 
 Status Code:
@@ -2384,7 +2468,7 @@ Response `200 OK`:
 현재 구현 규칙:
 - 먼저 결과 리소스 접근 권한을 검증한다.
 - `fileId` 를 디코딩해 (`INPUT`/`OUTPUT`/`LOG`/`METADATA`, 필드명, 타임스텝, 파일명) 을 복원한다. 디코딩에 실패하면 404 를 반환한다.
-- INPUT 파일은 시뮬레이션 엔터티의 `latest_input_content` 또는 `latest_input_path` 를 그대로 응답한다.
+- INPUT 파일은 연결된 `simulation_jobs` 의 제출 시점 입력 파일 snapshot(`input_content` 또는 `input_path`)을 우선 응답한다. 마이그레이션 이전 job 처럼 snapshot 이 없으면 시뮬레이션 엔터티의 `latest_input_content` 또는 `latest_input_path` 를 legacy fallback 으로 응답한다.
 - OUTPUT 파일은 lab 서버의 download 엔드포인트를 프록시해 응답한다.
 - LOG 파일은 lab 서버 텍스트 엔드포인트(`/log`) 를 프록시한다.
 - BASIC.DAT 는 lab 서버 텍스트 엔드포인트(`/basic`) 를 프록시한다.
@@ -4945,7 +5029,7 @@ Error:
 구현 규칙:
 - Controller는 인증 계정을 Service로 전달만 한다.
 - Service는 `admin` 또는 `kmu_cmsl` 역할인지 검증한 뒤 Lab Gateway facade를 호출한다.
-- `kmu_cmsl` 역할은 이 노드 상태 열람 API만 추가로 사용할 수 있으며, 사용자 목록/시뮬레이션 목록/CMS 편집 같은 관리자 기능은 사용할 수 없다.
+- `kmu_cmsl` 역할은 노드 상태 열람 API와 피드백 form 작성/관리 API만 추가로 사용할 수 있으며, 사용자 목록/시뮬레이션 목록/CMS 편집 같은 관리자 기능은 사용할 수 없다.
 - API 서버는 lab 서버의 `total_nodes`, `checked_at` 응답을 DTO로 변환해 `totalNodes`, `checkedAt`으로 반환한다.
 
 ## GET /api/v1/admin/nodes/cpu-usage
@@ -5013,5 +5097,480 @@ Error:
 구현 규칙:
 - Controller는 인증 계정을 Service로 전달만 한다.
 - Service는 `admin` 또는 `kmu_cmsl` 역할인지 검증한 뒤 Lab Gateway facade를 호출한다.
-- `kmu_cmsl` 역할은 이 노드 상태 열람 API만 추가로 사용할 수 있으며, 사용자 목록/시뮬레이션 목록/CMS 편집 같은 관리자 기능은 사용할 수 없다.
+- `kmu_cmsl` 역할은 노드 상태 열람 API와 피드백 form 작성/관리 API만 추가로 사용할 수 있으며, 사용자 목록/시뮬레이션 목록/CMS 편집 같은 관리자 기능은 사용할 수 없다.
 - API 서버는 lab 서버의 snake_case 응답을 API 서버 DTO 규칙에 맞춰 camelCase로 반환한다.
+
+## Feedback Form 공통 모델
+
+### FeedbackForm
+
+- `formId` (`string`, required): 피드백 form UUID
+- `name` (`string`, required): sheet/form 이름
+- `description` (`string|null`, required): form 설명
+- `createdBy` (`string`, required): 생성자 사용자 UUID
+- `updatedBy` (`string`, required): 마지막 수정자 사용자 UUID
+- `columns` (`FeedbackFormColumn[]`, required): 삭제되지 않은 질문 컬럼 목록
+- `createdAt` (`datetime`, required): 생성 시각
+- `updatedAt` (`datetime`, required): 수정 시각
+
+### FeedbackFormColumn
+
+- `columnId` (`string`, required): 질문 컬럼 UUID
+- `name` (`string`, required): 질문 이름
+- `dataType` (`string`, required): 표시용 데이터 타입. 값 `text`, `number`, `boolean`, `datetime`, `json`
+- `description` (`string|null`, required): 질문 설명
+- `isRequired` (`boolean`, required): row 생성 시 필수 입력 여부
+- `displayOrder` (`integer`, required): sheet 화면 표시 순서
+- `createdAt` (`datetime`, required): 생성 시각
+- `updatedAt` (`datetime`, required): 수정 시각
+
+### FeedbackFormRow
+
+- `rowId` (`string`, required): sheet row UUID
+- `formId` (`string`, required): 피드백 form UUID
+- `authorUserId` (`string`, required): row 작성자 사용자 UUID
+- `jobId` (`string`, required): row 가 연결된 시뮬레이션 job UUID
+- `values` (`object`, required): `columnId -> string value` 맵. 모든 값은 내부적으로 문자열로 저장된다.
+- `createdAt` (`datetime`, required): row 최초 생성 시각
+- `updatedAt` (`datetime`, required): row 마지막 수정 시각
+
+## GET /api/v1/feedback-forms
+
+설명:
+인증된 사용자가 삭제되지 않은 피드백 form 목록을 조회한다. 타인이 만든 form도 읽을 수 있다.
+
+Request Query:
+- `page` (`integer`, optional, 기본값 `1`): 페이지 번호
+- `size` (`integer`, optional, 기본값 `20`, 최대 `100`): 페이지 크기
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+
+```json
+{
+  "items": [
+    {
+      "formId": "form-uuid",
+      "name": "Al-Si feedback",
+      "description": "Al-Si 합금 실험 피드백 sheet",
+      "createdBy": "user-uuid",
+      "updatedBy": "user-uuid",
+      "columns": [],
+      "createdAt": "2026-07-09T00:00:00+09:00",
+      "updatedAt": "2026-07-09T00:00:00+09:00"
+    }
+  ],
+  "page": 1,
+  "size": 20,
+  "total": 1
+}
+```
+
+Status Code:
+- `200`: 조회 성공
+- `401`: 인증 실패
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+
+## POST /api/v1/feedback-forms
+
+설명:
+관리자 또는 KMU_CMSL 사용자가 피드백 form 최상위 sheet를 생성한다.
+
+Request Body:
+
+```json
+{
+  "name": "Al-Si feedback",
+  "description": "Al-Si 합금 실험 피드백 sheet"
+}
+```
+
+Request Fields:
+- `name` (`string`, required, 1~200자): form 이름
+- `description` (`string|null`, optional, 최대 2000자): form 설명
+
+Response:
+- `201 Created`
+- Body: `FeedbackForm`
+
+Status Code:
+- `201`: 생성 성공
+- `400`: 요청 값 검증 실패
+- `401`: 인증 실패
+- `403`: 피드백 form 관리 권한 없음
+
+Error:
+- `VALIDATION_ERROR`: 요청 body 검증 실패
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: `admin`, `kmu_cmsl` 이 아닌 사용자의 생성 요청
+
+## GET /api/v1/feedback-forms/{formId}
+
+설명:
+인증된 사용자가 피드백 form 상세와 삭제되지 않은 질문 컬럼 목록을 조회한다.
+
+Request Path:
+- `formId` (`string`, required): 피드백 form UUID
+
+Request Body:
+- 없음
+
+Response:
+- `200 OK`
+- Body: `FeedbackForm`
+
+Status Code:
+- `200`: 조회 성공
+- `401`: 인증 실패
+- `404`: form 없음 또는 soft delete 됨
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `NOT_FOUND`: 피드백 form 없음
+
+## PATCH /api/v1/feedback-forms/{formId}
+
+설명:
+관리자 또는 KMU_CMSL 사용자가 피드백 form 기본 정보를 수정한다.
+
+Request Path:
+- `formId` (`string`, required): 피드백 form UUID
+
+Request Body:
+
+```json
+{
+  "name": "Al-Si revised feedback",
+  "description": "수정된 설명"
+}
+```
+
+Request Fields:
+- `name` (`string`, optional, 1~200자): form 이름. `null` 불가
+- `description` (`string|null`, optional, 최대 2000자): form 설명
+
+Response:
+- `200 OK`
+- Body: `FeedbackForm`
+
+Status Code:
+- `200`: 수정 성공
+- `400`: 수정할 필드 없음 또는 필드 검증 실패
+- `401`: 인증 실패
+- `403`: 피드백 form 관리 권한 없음
+- `404`: form 없음 또는 soft delete 됨
+
+Error:
+- `VALIDATION_ERROR`: 수정 필드 없음 또는 잘못된 값
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 권한 없음
+- `NOT_FOUND`: 피드백 form 없음
+
+## DELETE /api/v1/feedback-forms/{formId}
+
+설명:
+관리자 또는 KMU_CMSL 사용자가 피드백 form을 soft delete 처리한다. 하위 column과 cell 값은 물리 삭제하지 않으며, 삭제된 form은 조회 API에서 제외된다.
+
+Request Path:
+- `formId` (`string`, required): 피드백 form UUID
+
+Response `200 OK`:
+
+```json
+{
+  "formId": "form-uuid",
+  "deleted": true
+}
+```
+
+Status Code:
+- `200`: 삭제 성공
+- `401`: 인증 실패
+- `403`: 피드백 form 관리 권한 없음
+- `404`: form 없음 또는 이미 soft delete 됨
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 권한 없음
+- `NOT_FOUND`: 피드백 form 없음
+
+## POST /api/v1/feedback-forms/{formId}/columns
+
+설명:
+관리자 또는 KMU_CMSL 사용자가 피드백 form 질문 컬럼을 추가한다. `dataType`은 표시와 해석을 위한 metadata이며, 실제 row 값은 모두 문자열로 저장된다.
+
+Request Path:
+- `formId` (`string`, required): 피드백 form UUID
+
+Request Body:
+
+```json
+{
+  "name": "cooling_rate",
+  "dataType": "number",
+  "description": "냉각 속도",
+  "isRequired": true,
+  "displayOrder": 10
+}
+```
+
+Request Fields:
+- `name` (`string`, required, 1~200자): 질문 컬럼 이름
+- `dataType` (`string`, optional, 기본값 `text`): `text`, `number`, `boolean`, `datetime`, `json`
+- `description` (`string|null`, optional, 최대 2000자): 질문 설명
+- `isRequired` (`boolean`, optional, 기본값 `false`): row 생성 시 필수 여부
+- `displayOrder` (`integer`, optional, 기본값 `0`): 표시 순서
+
+Response:
+- `201 Created`
+- Body: 추가 후 `FeedbackForm`
+
+Status Code:
+- `201`: 생성 성공
+- `400`: 요청 값 검증 실패
+- `401`: 인증 실패
+- `403`: 피드백 form 관리 권한 없음
+- `404`: form 없음
+
+Error:
+- `VALIDATION_ERROR`: 요청 body 검증 실패
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 권한 없음
+- `NOT_FOUND`: 피드백 form 없음
+
+## PATCH /api/v1/feedback-forms/{formId}/columns/{columnId}
+
+설명:
+관리자 또는 KMU_CMSL 사용자가 피드백 form 질문 컬럼을 수정한다. `dataType`을 변경해도 기존 cell 값은 문자열 그대로 유지된다.
+
+Request Path:
+- `formId` (`string`, required): 피드백 form UUID
+- `columnId` (`string`, required): 질문 컬럼 UUID
+
+Request Body:
+
+```json
+{
+  "name": "cooling_rate_k_per_s",
+  "dataType": "number",
+  "description": "K/s 단위 냉각 속도",
+  "isRequired": true,
+  "displayOrder": 20
+}
+```
+
+Request Fields:
+- `name` (`string`, optional): 질문 컬럼 이름. `null` 불가
+- `dataType` (`string`, optional): `text`, `number`, `boolean`, `datetime`, `json`. `null` 불가
+- `description` (`string|null`, optional): 질문 설명
+- `isRequired` (`boolean`, optional): 필수 여부. `null` 불가
+- `displayOrder` (`integer`, optional): 표시 순서. `null` 불가
+
+Response:
+- `200 OK`
+- Body: 수정 후 `FeedbackForm`
+
+Status Code:
+- `200`: 수정 성공
+- `400`: 수정할 필드 없음 또는 요청 값 검증 실패
+- `401`: 인증 실패
+- `403`: 피드백 form 관리 권한 없음
+- `404`: form 또는 column 없음
+
+Error:
+- `VALIDATION_ERROR`: 수정 필드 없음 또는 잘못된 값
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 권한 없음
+- `NOT_FOUND`: 피드백 form 또는 질문 컬럼 없음
+
+## DELETE /api/v1/feedback-forms/{formId}/columns/{columnId}
+
+설명:
+관리자 또는 KMU_CMSL 사용자가 피드백 form 질문 컬럼을 soft delete 처리한다. 기존 cell 값은 물리 삭제하지 않으며, 삭제된 column은 form 상세와 row 값 검증에서 제외된다.
+
+Request Path:
+- `formId` (`string`, required): 피드백 form UUID
+- `columnId` (`string`, required): 질문 컬럼 UUID
+
+Response `200 OK`:
+
+```json
+{
+  "formId": "form-uuid",
+  "columnId": "column-uuid",
+  "deleted": true
+}
+```
+
+Status Code:
+- `200`: 삭제 성공
+- `401`: 인증 실패
+- `403`: 피드백 form 관리 권한 없음
+- `404`: form 또는 column 없음
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 권한 없음
+- `NOT_FOUND`: 피드백 form 또는 질문 컬럼 없음
+
+## GET /api/v1/feedback-forms/{formId}/rows
+
+설명:
+인증된 사용자가 피드백 form row 목록을 조회한다. 기본적으로 타인이 작성한 row도 읽을 수 있다.
+
+Request Path:
+- `formId` (`string`, required): 피드백 form UUID
+
+Request Query:
+- `page` (`integer`, optional, 기본값 `1`): 페이지 번호
+- `size` (`integer`, optional, 기본값 `20`, 최대 `100`): 페이지 크기
+- `jobId` (`string`, optional): 특정 시뮬레이션 job UUID 필터
+- `authorUserId` (`string`, optional): 특정 작성자 사용자 UUID 필터
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+
+```json
+{
+  "items": [
+    {
+      "rowId": "row-uuid",
+      "formId": "form-uuid",
+      "authorUserId": "user-uuid",
+      "jobId": "job-uuid",
+      "values": {
+        "column-uuid": "-10.0"
+      },
+      "createdAt": "2026-07-09T00:00:00+09:00",
+      "updatedAt": "2026-07-09T00:00:00+09:00"
+    }
+  ],
+  "page": 1,
+  "size": 20,
+  "total": 1
+}
+```
+
+Status Code:
+- `200`: 조회 성공
+- `401`: 인증 실패
+- `404`: form 없음
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `NOT_FOUND`: 피드백 form 없음
+
+## POST /api/v1/feedback-forms/{formId}/rows
+
+설명:
+관리자 또는 KMU_CMSL 사용자가 특정 시뮬레이션 job UUID를 함께 남기며 피드백 row를 작성한다. 시스템은 row 값이 job의 실제 합금/조성/파라미터와 일치하는지 판별하지 않는다.
+
+Request Path:
+- `formId` (`string`, required): 피드백 form UUID
+
+Request Body:
+
+```json
+{
+  "jobId": "job-uuid",
+  "values": {
+    "column-uuid": "-10.0"
+  }
+}
+```
+
+Request Fields:
+- `jobId` (`string`, required): 연결할 시뮬레이션 job UUID
+- `values` (`object`, required): `columnId -> string value` 맵. 최소 1개 필요
+
+Response:
+- `201 Created`
+- Body: `FeedbackFormRow`
+
+Status Code:
+- `201`: 생성 성공
+- `400`: 존재하지 않는 column 값, 필수 column 누락, 요청 body 검증 실패
+- `401`: 인증 실패
+- `403`: 피드백 form 작성 권한 없음
+- `404`: form 또는 simulation job 없음
+
+Error:
+- `VALIDATION_ERROR`: 요청 값 검증 실패
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 권한 없음
+- `NOT_FOUND`: 피드백 form 또는 simulation job 없음
+
+## PATCH /api/v1/feedback-forms/{formId}/rows/{rowId}
+
+설명:
+작성자 본인이 피드백 row 값을 수정한다. 관리자 또는 KMU_CMSL 권한이 있더라도 타인이 작성한 row는 수정할 수 없다.
+
+Request Path:
+- `formId` (`string`, required): 피드백 form UUID
+- `rowId` (`string`, required): row UUID
+
+Request Body:
+
+```json
+{
+  "values": {
+    "column-uuid": "-12.0"
+  }
+}
+```
+
+Request Fields:
+- `values` (`object`, required): 수정할 `columnId -> string value` 맵. 최소 1개 필요
+
+Response:
+- `200 OK`
+- Body: `FeedbackFormRow`
+
+Status Code:
+- `200`: 수정 성공
+- `400`: 존재하지 않는 column 값 또는 요청 body 검증 실패
+- `401`: 인증 실패
+- `403`: 피드백 form 작성 권한 없음 또는 타인 row 수정 시도
+- `404`: form 또는 row 없음
+
+Error:
+- `VALIDATION_ERROR`: 요청 값 검증 실패
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 권한 없음 또는 타인 row 수정 시도
+- `NOT_FOUND`: 피드백 form 또는 row 없음
+
+## DELETE /api/v1/feedback-forms/{formId}/rows/{rowId}
+
+설명:
+작성자 본인이 피드백 row 값을 soft delete 처리한다. 관리자 또는 KMU_CMSL 권한이 있더라도 타인이 작성한 row는 삭제할 수 없다.
+
+Request Path:
+- `formId` (`string`, required): 피드백 form UUID
+- `rowId` (`string`, required): row UUID
+
+Response `200 OK`:
+
+```json
+{
+  "formId": "form-uuid",
+  "rowId": "row-uuid",
+  "deleted": true
+}
+```
+
+Status Code:
+- `200`: 삭제 성공
+- `401`: 인증 실패
+- `403`: 피드백 form 작성 권한 없음 또는 타인 row 삭제 시도
+- `404`: form 또는 row 없음
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 권한 없음 또는 타인 row 삭제 시도
+- `NOT_FOUND`: 피드백 form 또는 row 없음

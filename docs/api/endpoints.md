@@ -38,3 +38,21 @@
 | GET | /api/v1/admin/nodes/cpu-usage | authenticated admin 또는 kmu_cmsl | Lab Gateway worker node별 CPU 사용량 조회 |
 | GET | /api/v1/results/{resultId}/fields/{fieldName}/timesteps | authenticated | direct VTK viewer timestep 총 개수(`total_timesteps`) 조회 |
 | GET | /api/v1/results/{resultId}/fields/{fieldName}/timesteps/{timestep}/content | authenticated | direct VTK viewer XML content와 `physical_time` 조회 |
+
+## 2026-07-11 Feedback Endpoints
+
+| Method | URL | Auth | Description |
+| --- | --- | --- | --- |
+| PUT | /api/v1/chat-sessions/{sessionId}/messages/{messageId}/feedback | authenticated admin or kmu_cmsl | Save LIKE/DISLIKE feedback for an AI assistant chat message |
+| GET | /api/v1/feedback-forms | authenticated admin or kmu_cmsl | Feedback sheet form list |
+| POST | /api/v1/feedback-forms | authenticated admin or kmu_cmsl | Create feedback sheet form |
+| GET | /api/v1/feedback-forms/{formId} | authenticated admin or kmu_cmsl | Feedback sheet form detail with columns |
+| PATCH | /api/v1/feedback-forms/{formId} | authenticated admin or kmu_cmsl | Update feedback sheet form metadata |
+| DELETE | /api/v1/feedback-forms/{formId} | authenticated admin or kmu_cmsl | Delete feedback sheet form |
+| POST | /api/v1/feedback-forms/{formId}/columns | authenticated admin or kmu_cmsl | Create feedback sheet column |
+| PATCH | /api/v1/feedback-forms/{formId}/columns/{columnId} | authenticated admin or kmu_cmsl | Update feedback sheet column |
+| DELETE | /api/v1/feedback-forms/{formId}/columns/{columnId} | authenticated admin or kmu_cmsl | Delete feedback sheet column |
+| GET | /api/v1/feedback-forms/{formId}/rows | authenticated admin or kmu_cmsl | Feedback sheet row list, optionally filtered by jobId or authorUserId |
+| POST | /api/v1/feedback-forms/{formId}/rows | authenticated admin or kmu_cmsl | Create feedback row for a job |
+| PATCH | /api/v1/feedback-forms/{formId}/rows/{rowId} | authenticated admin or kmu_cmsl | Update own feedback row values |
+| DELETE | /api/v1/feedback-forms/{formId}/rows/{rowId} | authenticated admin or kmu_cmsl | Delete own feedback row |
