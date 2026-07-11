@@ -78,7 +78,6 @@ import {
 import { AdminPage } from '@/components/pages/admin/AdminPage';
 import { AdminPage2 } from '@/components/pages/admin/AdminPage2';
 import { AdminCmsAssetsPanel } from '@/components/pages/admin/AdminCmsAssetsPanel';
-import { FeedbackSheetPage } from '@/components/pages/simulation/feedback/FeedbackSheetPage';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import {
   AdminAccountRequest,
@@ -933,12 +932,11 @@ export function AdminPage3() {
         onValueChange={(value) => replaceQuery({ tab: value, page: 1 })}
         className="space-y-4"
       >
-        <TabsList className="grid w-full grid-cols-2 sm:grid-cols-4 lg:max-w-6xl lg:grid-cols-8">
+        <TabsList className="grid w-full grid-cols-2 sm:grid-cols-4 lg:max-w-5xl lg:grid-cols-7">
           <TabsTrigger value="overview">{t('admin.tabs.system')}</TabsTrigger>
           <TabsTrigger value="account-requests">{t('admin.tabs.requests')}</TabsTrigger>
           <TabsTrigger value="users">{t('admin.tabs.users')}</TabsTrigger>
           <TabsTrigger value="simulations">{t('admin.tabs.simulations')}</TabsTrigger>
-          <TabsTrigger value="feedback-sheets">{t('admin.tabs.feedbackSheets')}</TabsTrigger>
           <TabsTrigger value="cms-posts">{t('admin.tabs.cmsPosts')}</TabsTrigger>
           <TabsTrigger value="cms-content">{t('admin.tabs.cmsContent')}</TabsTrigger>
           <TabsTrigger value="cms-assets">{t('admin.tabs.cmsAssets')}</TabsTrigger>
