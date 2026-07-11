@@ -31,6 +31,21 @@ export interface ChatMessage {
   createdAt: string;
 }
 
+export type ChatMessageFeedbackType = 'LIKE' | 'DISLIKE';
+
+export interface ChatMessageFeedback {
+  feedbackId: string;
+  messageId: string;
+  raterAccountId: string;
+  feedbackType: ChatMessageFeedbackType;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SaveChatMessageFeedbackBody {
+  feedbackType: ChatMessageFeedbackType;
+}
+
 export interface CreateChatSessionBody {
   title: string;
 }
@@ -169,6 +184,20 @@ export function sendChatSessionMessage(
   return apiRequest<SendChatSessionMessageResponse>(
     `/api/v1/chat-sessions/${encodePathSegment(sessionId)}/messages`,
     requestOptions,
+  );
+}
+
+export function saveChatMessageFeedback(
+  sessionId: string,
+  messageId: string,
+  body: SaveChatMessageFeedbackBody,
+): Promise<ChatMessageFeedback> {
+  return apiRequest<ChatMessageFeedback>(
+    `/api/v1/chat-sessions/${encodePathSegment(sessionId)}/messages/${encodePathSegment(messageId)}/feedback`,
+    {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    },
   );
 }
 

@@ -1,5 +1,25 @@
 # Frontend Backend API Map
 
+## 2026-07-11 Feedback Features
+
+Feedback features are exposed only to authenticated users whose role is `admin` or `kmu_cmsl`. The role check is centralized in `lib/api/feedbackForms.ts` via `canUseFeedbackFeature(role)`, and UI controls are hidden for all other roles.
+
+- AI response feedback: `components/pages/simulation/simulation2/ChatPanel.tsx` renders Like/Dislike controls under assistant messages only when the current chat session id exists, the assistant message has a backend `messageId`, and `canUseFeedbackFeature(userRole)` is true. The controls call `saveChatMessageFeedback(sessionId, messageId, { feedbackType })`; the component does not construct endpoint strings.
+- Terminal job sheet prompt: `components/pages/simulation/Simulation2Page.tsx` watches `workflow.jobId` and terminal `workflow.jobStatus` values (`completed`, `failed`, `cancelled`). For eligible roles it opens the "피드백을 남기겠습니까?" prompt once per job id and routes accepted prompts to `/simulation2/feedback-sheet?jobId={jobId}`.
+- Direct sheet entry: `components/pages/simulation/Simulation2Page.tsx` also renders a toolbar `Sheet` button for `admin` and `kmu_cmsl` users so KMU_CMSL users can open the sheet without waiting for the terminal-job prompt. When the current workflow has a job id, it routes to `/simulation2/feedback-sheet?jobId={jobId}`; otherwise it opens `/simulation2/feedback-sheet`.
+- Job Explorer sheet entry: `components/simulation/results/JobResultListCard.tsx` renders a row-level feedback sheet action only when `Simulation2Page` passes an eligible role flag and the job status is terminal (`completed`, `failed`, `cancelled`). The row action routes through the parent callback to `/simulation2/feedback-sheet?jobId={jobId}`, so users can answer feedback for already finished experiments from the job list.
+- Admin feedback sheets tab: `components/pages/admin/AdminPage3.tsx` exposes `/cmsl20043?tab=feedback-sheets` for admins and embeds `FeedbackSheetPage` to manage sheet/form metadata, columns, and row formats through the same API helper boundary.
+- Feedback sheet page: `app/simulation2/feedback-sheet/page.tsx` uses `ProtectedPfmRoute` and passes the URL `jobId` to `FeedbackSheetPage`. The page component also supports embedded admin rendering, has its own role guard, and does not allow general users to call feedback endpoints.
+- Sheet API helper: `lib/api/feedbackForms.ts` owns the `/api/v1/feedback-forms` form, column, and row endpoint family. Path segments are encoded through `encodePathSegment`; list calls use `withQuery`; row values are sent as `Record<string, string>`.
+- Row ownership: `FeedbackSheetPage` renders edit/delete controls only for rows whose `authorUserId` matches the current authenticated user id. Backend authorization still remains authoritative.
+
+Related tests:
+
+| Frontend helper/component | Backend endpoint family | Query/body policy | Test |
+| --- | --- | --- | --- |
+| `saveChatMessageFeedback` in `lib/api/chatSessions.ts` | `/api/v1/chat-sessions/{sessionId}/messages/{messageId}/feedback` | `PUT` body is `{ feedbackType: "LIKE" | "DISLIKE" }`; session and message ids are path-encoded. | `lib/api/chatSessions.test.ts`, `components/pages/simulation/Simulation2Page.test.tsx` |
+| `lib/api/feedbackForms.ts` | `/api/v1/feedback-forms`, `/columns`, `/rows` | form/column/row DTOs stay in API helper types; row list uses `page`, `size`, optional `jobId`, optional `authorUserId`; row values are string records. | `lib/api/feedbackForms.test.ts` |
+
 ## 2026-06-29 Admin Console Consolidation
 
 관리자 콘솔의 단일 진입점은 `/cmsl20043`이며 `AdminPage3`가 tab shell과 admin guard를 소유한다. 기존 `/cmsl2004`와 `/cmsl20042`는 backend 호출을 직접 시작하지 않고 각각 CMS 게시물 탭과 CMS 콘텐츠 탭으로 리다이렉트한다.

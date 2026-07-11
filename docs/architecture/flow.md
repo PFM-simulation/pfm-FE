@@ -8,7 +8,7 @@
 - Steps:
   1. `app/cmsl20043/page.tsx`가 `AdminPage3`를 렌더링한다.
   2. `AdminPage3`는 `getCurrentAccount()`로 `/api/v1/auth/me`를 호출해 관리자 권한을 확인한다.
-  3. URL의 `tab` query를 `adminUrlState`가 정규화한다. 허용 값은 `overview`, `account-requests`, `users`, `simulations`, `cms-posts`, `cms-content`, `cms-assets`다.
+  3. URL의 `tab` query를 `adminUrlState`가 정규화한다. 허용 값은 `overview`, `account-requests`, `users`, `simulations`, `cms-posts`, `cms-content`, `cms-assets`, `feedback-sheets`다.
   4. `overview` System 탭은 `NodeMonitoringPanel`로 worker node count와 CPU usage를 표시한다.
   5. `cms-posts` 탭은 `AdminPage`를 embedded mode로 렌더링하고 CMS 게시물 생성 form과 게시물 목록/편집/삭제 화면을 표시한다.
   6. `cms-content` 탭은 `AdminPage2`를 embedded mode로 렌더링하고 CMS 페이지/멤버/졸업생/팝업 관리 화면을 표시한다.
@@ -377,6 +377,38 @@
 - Side effects: direct VTK viewer는 backend visualization session을 생성하지 않으므로 unload cleanup용 DELETE/keepalive 요청이 없다. result/job/session 목록 refresh key는 기존 workflow 전이에 따라 유지된다.
 - Related API: `GET /api/v1/simulations/{simulationId}/jobs?sync=false`, `GET /api/v1/simulations/{simulationId}/results`, `GET /api/v1/results/{resultId}`, `GET /api/v1/results/{resultId}/files/{fileId}/download`, `GET /api/v1/results/{resultId}/fields/{fieldName}/timesteps`, `GET /api/v1/results/{resultId}/fields/{fieldName}/timesteps/{timestep}/content?includePieces=true`
 - Related DB tables: backend 관리 테이블(`simulation_results`). VTK XML content는 API 서버가 권한 검증 후 내부 upstream에서 읽어 프론트에 전달한다.
+
+## 2026-07-11 Feedback 흐름
+
+### AI 응답 말풍선 피드백
+- Actor: `admin` 또는 `kmu_cmsl` 권한을 가진 인증 사용자.
+- Entry point: `/simulation2` 채팅 타임라인의 AI assistant 응답 말풍선.
+- Preconditions: 현재 chat session id가 있고, assistant message에 backend `messageId`가 있어야 한다.
+- Steps:
+  1. `Simulation2Page`가 `canUseFeedbackFeature(userRole)` 결과를 `ChatPanel`에 전달한다.
+  2. `ChatPanel`은 assistant message 하단에만 `좋아요`/`싫어요` 버튼을 렌더링한다.
+  3. 사용자가 버튼을 누르면 `saveChatMessageFeedback(sessionId, messageId, { feedbackType })`를 호출한다.
+  4. 성공 응답의 `feedbackType`을 local selected state로 반영한다.
+- Validation: role이 `admin` 또는 `kmu_cmsl`이 아니거나 message id가 없으면 버튼을 렌더링하지 않는다.
+- Error state: 저장 실패는 말풍선 하단 inline error text로 표시하고 chat/session workflow 상태를 변경하지 않는다.
+- Related API: `PUT /api/v1/chat-sessions/{sessionId}/messages/{messageId}/feedback`.
+
+### 종료 job Feedback Sheet
+- Actor: `admin` 또는 `kmu_cmsl` 권한을 가진 인증 사용자.
+- Entry point: `/simulation2`에서 job이 `completed`, `failed`, `cancelled` 중 하나로 종료되는 순간, 또는 Job Explorer의 terminal job 행.
+- Preconditions: `workflow.jobId`가 있고 terminal job status가 확인되어야 한다.
+- Steps:
+  1. `Simulation2Page`가 `workflow.jobId`와 `workflow.jobStatus` 변화를 감시한다.
+  2. terminal status에 처음 도달한 job id이면 "피드백을 남기겠습니까?" dialog를 연다.
+  3. 사용자가 `Sheet 열기`를 누르면 `/simulation2/feedback-sheet?jobId={jobId}`로 이동한다.
+  4. 이미 종료된 실험을 나중에 피드백하려는 경우, Job Explorer의 job list에서 terminal job 행의 sheet action을 누르면 같은 route로 이동한다.
+  5. feedback sheet route가 `ProtectedPfmRoute`로 인증 사용자를 확인하고 `FeedbackSheetPage`에 `initialJobId`를 전달한다.
+  6. `FeedbackSheetPage`는 form 목록을 조회하고, 선택된 form의 column과 `jobId`로 필터링된 row 목록을 조회한다.
+  7. 사용자는 sheet/form metadata, columns, 그리고 active job row 값을 작성하거나 자신의 row만 수정/삭제한다.
+- Validation: role이 `admin` 또는 `kmu_cmsl`이 아니면 prompt를 열지 않고 sheet page에서도 접근 제한 안내만 표시한다. 같은 job id에 대해서는 prompt를 한 번만 연다.
+- Error state: sheet API 오류는 `ApiErrorNotice`로 표시하고 입력 draft는 보존한다.
+- Related API: `/api/v1/feedback-forms`, `/api/v1/feedback-forms/{formId}/columns`, `/api/v1/feedback-forms/{formId}/rows`.
+- Additional entry points: `Simulation2Page` exposes a direct `Sheet` button for `admin` and `kmu_cmsl` users, `JobResultListCard` exposes row-level sheet navigation for terminal jobs in Job Explorer, and `AdminPage3` embeds the same sheet surface at `/cmsl20043?tab=feedback-sheets` for admin sheet creation and format configuration.
 
 ## Phase 7 회귀 검증 흐름
 ### API helper와 UI 경계 검증

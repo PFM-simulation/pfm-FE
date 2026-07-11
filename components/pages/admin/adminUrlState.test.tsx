@@ -89,6 +89,12 @@ describe('admin URL state parsers', () => {
     expect(state.activeTab).toBe('cms-assets');
   });
 
+  it('accepts the feedback sheets tab as an admin tab', () => {
+    const state = readAdminUrlState(new URLSearchParams('tab=feedback-sheets'));
+
+    expect(state.activeTab).toBe('feedback-sheets');
+  });
+
   it('applies query updates while preserving unrelated params', () => {
     expect(applyAdminQueryUpdates(
       'tab=simulations&page=3&status=running&ownerUserId=user-1',

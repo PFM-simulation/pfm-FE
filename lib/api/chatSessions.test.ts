@@ -8,6 +8,7 @@ import {
   getChatSession,
   getChatSessionMessages,
   listChatSessions,
+  saveChatMessageFeedback,
   sendChatSessionMessage,
   updateChatSession,
 } from './chatSessions';
@@ -71,6 +72,27 @@ describe('chatSessions API', () => {
       body: JSON.stringify({ content: 'hello' }),
       timeoutMs: LLM_MESSAGE_REQUEST_TIMEOUT_MS,
     });
+  });
+
+  it('saves assistant message feedback with encoded session and message ids', async () => {
+    vi.mocked(apiRequest).mockResolvedValue({
+      feedbackId: 'feedback-1',
+      messageId: 'message 1',
+      raterAccountId: 'account-1',
+      feedbackType: 'LIKE',
+      createdAt: '2026-07-11T12:30:00Z',
+      updatedAt: '2026-07-11T12:30:00Z',
+    });
+
+    await saveChatMessageFeedback('session/1', 'message 1', { feedbackType: 'LIKE' });
+
+    expect(apiRequest).toHaveBeenCalledWith(
+      '/api/v1/chat-sessions/session%2F1/messages/message%201/feedback',
+      {
+        method: 'PUT',
+        body: JSON.stringify({ feedbackType: 'LIKE' }),
+      },
+    );
   });
 
   it('allows the LLM message timeout to be overridden by callers that own cancellation', async () => {
