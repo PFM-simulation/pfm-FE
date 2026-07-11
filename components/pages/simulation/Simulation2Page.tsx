@@ -10,6 +10,16 @@ import {
   usePfmDraftStore,
 } from '@/components/simulation/sessions/usePfmDraftStore';
 import { Button } from '@/components/ui/button';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { ChatContextPanel } from '@/components/simulation/workbench/ChatContextPanel';
 import { ChatWorkbenchView } from '@/components/simulation/workbench/ChatWorkbenchView';
