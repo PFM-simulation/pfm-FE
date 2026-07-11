@@ -2,10 +2,15 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 
 export function Footer() {
+  const pathname = usePathname();
   const { t } = useLanguage();
+  const isPfmWorkbench = pathname === '/simulation2' || pathname.startsWith('/simulation2/');
+
+  if (isPfmWorkbench) return null;
 
   return (
     <footer className="border-t bg-muted/50 mt-16">

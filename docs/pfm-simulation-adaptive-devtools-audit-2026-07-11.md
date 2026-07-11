@@ -1,5 +1,7 @@
 # PFM Simulation 적응형 UI DevTools 가시성 감사
 
+> Historical snapshot — 이 문서는 2026-07-11 리디자인 전/중간 상태의 결함과 당시 측정값을 보존한다. 현재 정책과 최종 검증은 `pfm-simulation-adaptive-redesign-implementation-2026-07-11.md`가 대체(supersede)한다. 아래의 448px landscape, 42px separator, phone Node table 설명은 현재 구현 기준이 아니다.
+
 - 감사일: 2026-07-11
 - 대상 경로: `/simulation2`
 - 작업 유형: MCP 기반 브라우저 검증 / UI 경계 가시성 감사

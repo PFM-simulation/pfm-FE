@@ -2,8 +2,8 @@
 
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { Loader2, Play, RefreshCw } from 'lucide-react';
-import { BugReportButton } from '@/components/simulation/workbench/BugReportButton';
+import { Loader2, Play } from 'lucide-react';
+import { WorkbenchSecondaryActions } from '@/components/simulation/workbench/WorkbenchSecondaryActions';
 import { JobResultListCard } from '@/components/simulation/results/JobResultListCard';
 import {
   getPfmChatDraftKey,
@@ -1938,21 +1938,11 @@ export function Simulation2Page({
       workspaceSubtitle={statusLabel}
       toolbarActions={(
         <>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 shrink-0 text-slate-600 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
-            onClick={refreshWorkbench}
-            title={t('simulation2.toolbar.refresh')}
-          >
-            <RefreshCw className="h-4 w-4" />
-          </Button>
-          <BugReportButton className="h-8 shrink-0 px-2 text-xs [@media(pointer:coarse)]:h-11" />
+          <WorkbenchSecondaryActions onRefresh={refreshWorkbench} />
           <Button
             type="button"
             size="sm"
-            className="h-8 shrink-0 text-xs [@media(pointer:coarse)]:h-11"
+            className="h-9 shrink-0 rounded-[var(--pfm-radius-control,8px)] bg-[var(--pfm-primary,#07539a)] px-3 text-xs font-semibold text-white shadow-none hover:brightness-95 disabled:bg-[var(--pfm-surface-inset,#eef3f8)] disabled:text-[var(--pfm-text-muted,#5d6b7c)] disabled:opacity-100 [@media(pointer:coarse)]:h-12"
             disabled={isLoading || !canStartSimulation || isEditing}
             onClick={() => void startSimulation()}
             title={canStartSimulation ? t('simulation2.toolbar.startReadyTitle') : t('simulation2.toolbar.startNeedsParametersTitle')}
@@ -2035,10 +2025,10 @@ export function Simulation2Page({
             />
           )}
           nodeMonitoringPanel={(
-            <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="space-y-4 rounded-[var(--pfm-radius-panel,12px)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] p-4">
               <div>
-                <p className="text-sm font-semibold text-slate-950">{t('simulation2.node.title')}</p>
-                <p className="mt-1 text-xs text-slate-500">
+                <p className="text-sm font-semibold text-[var(--pfm-text,#132238)]">{t('simulation2.node.title')}</p>
+                <p className="mt-1 text-xs leading-5 text-[var(--pfm-text-muted,#5d6b7c)]">
                   {t('simulation2.node.description')}
                 </p>
               </div>
@@ -2046,7 +2036,7 @@ export function Simulation2Page({
                 type="button"
                 variant="outline"
                 size="sm"
-                className="h-8 text-xs"
+                className="h-9 rounded-[var(--pfm-radius-control,8px)] border-[var(--pfm-border,#d9e2ec)] text-xs [@media(pointer:coarse)]:h-11"
                 onClick={() => setWorkbenchTab('nodeMonitoring')}
               >
                 {t('simulation2.node.open')}

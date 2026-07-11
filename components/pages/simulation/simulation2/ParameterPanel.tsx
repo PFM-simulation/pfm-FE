@@ -4,7 +4,6 @@ import { CheckCircle2, Plus, Trash2 } from 'lucide-react';
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -80,18 +79,18 @@ function EditableParameterFields({
 
   return (
     <div className="space-y-4 text-sm">
-      <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+      <div className="rounded-[var(--pfm-radius-control,0.5rem)] bg-[var(--pfm-surface-subtle,#f8fafc)] px-3 py-2 text-xs text-[var(--pfm-text-muted,#64748b)]">
         {t('simulation2.parameters.appliedHint')}
       </div>
 
       {displayMissingFields.length > 0 && (
-        <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+        <div className="rounded-[var(--pfm-radius-control,0.5rem)] border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
           {t('simulation2.parameters.requiredPrefix')} {displayMissingFields.join(', ')}
         </div>
       )}
 
       {mpiPartition && (
-        <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+        <div className="rounded-[var(--pfm-radius-control,0.5rem)] border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
           {t('simulation2.parameters.mpiDetected')} {mpiPartition.length}
           {t('simulation2.parameters.mpiNodesSuffix')}
           {typeof expectedProcessCount === 'number'
@@ -101,9 +100,9 @@ function EditableParameterFields({
         </div>
       )}
 
-      <div className="grid gap-3 md:grid-cols-2">
-        <div className="space-y-1">
-          <Label htmlFor={getFieldId('alloy-system')} className="text-xs text-slate-500">
+      <div className="grid gap-3 @xl/parameters:grid-cols-2">
+        <div className="space-y-1.5">
+          <Label htmlFor={getFieldId('alloy-system')} className="text-xs text-[var(--pfm-text-muted,#64748b)]">
             {t('simulation2.parameters.alloySystem')}
           </Label>
           <Input
@@ -111,12 +110,12 @@ function EditableParameterFields({
             name="alloySystem"
             value={editableParams.alloySystem}
             onChange={(event) => onAlloySystemChange(event.target.value)}
-            className={getParameterInputClass('alloy_system')}
+            className={getParameterInputClass('alloy_system', 'h-9 text-sm [@media(pointer:coarse)]:h-11')}
             placeholder={t('simulation2.parameters.alloyPlaceholder')}
           />
         </div>
-        <div className="space-y-1">
-          <Label htmlFor={getFieldId('solvent')} className="text-xs text-slate-500">
+        <div className="space-y-1.5">
+          <Label htmlFor={getFieldId('solvent')} className="text-xs text-[var(--pfm-text-muted,#64748b)]">
             {t('simulation2.parameters.solvent')}
           </Label>
           <Input
@@ -124,18 +123,18 @@ function EditableParameterFields({
             name="composition.solvent"
             value={editableParams.composition.solvent}
             onChange={(event) => onSolventChange(event.target.value)}
-            className={getParameterInputClass('composition')}
+            className={getParameterInputClass('composition', 'h-9 text-sm [@media(pointer:coarse)]:h-11')}
             placeholder={t('simulation2.parameters.solventPlaceholder')}
           />
         </div>
       </div>
 
-      <div className="space-y-2 rounded-md border border-slate-200 p-3">
+      <section className="space-y-3 rounded-[var(--pfm-radius-panel,0.75rem)] bg-[var(--pfm-surface-subtle,#f8fafc)] p-3" aria-label={t('simulation2.parameters.composition')}>
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-medium text-slate-500">
+          <span className="text-xs font-semibold text-[var(--pfm-text-muted,#64748b)]">
             {t('simulation2.parameters.composition')}
           </span>
-          <Button type="button" variant="outline" size="sm" onClick={onAddSolute} disabled={isLoading}>
+          <Button type="button" variant="outline" size="sm" className="h-9 border-[var(--pfm-border,#e2e8f0)] text-xs [@media(pointer:coarse)]:h-11" onClick={onAddSolute} disabled={isLoading}>
             <Plus className="mr-1 h-3.5 w-3.5" /> {t('simulation2.parameters.addElement')}
           </Button>
         </div>
@@ -148,7 +147,7 @@ function EditableParameterFields({
             const removeElementLabel = `${t('simulation2.parameters.delete')} ${element}`;
 
             return (
-              <div key={element} className="grid grid-cols-[minmax(0,1fr)_120px_36px] items-center gap-2">
+              <div key={element} className="grid grid-cols-[minmax(0,1fr)_minmax(4rem,6rem)_2.75rem] items-center gap-2">
                 <Label htmlFor={elementInputId} className="sr-only">
                   {elementInputLabel}
                 </Label>
@@ -157,7 +156,7 @@ function EditableParameterFields({
                   name={`composition.solutes.${index}.element`}
                   value={element}
                   onChange={(event) => onSoluteElementChange(element, event.target.value)}
-                  className={cn(getParameterInputClass('composition'), 'text-xs')}
+                  className={cn(getParameterInputClass('composition'), 'h-9 min-w-0 text-sm [@media(pointer:coarse)]:h-11')}
                 />
                 <Label htmlFor={ratioInputId} className="sr-only">
                   {ratioInputLabel}
@@ -171,12 +170,13 @@ function EditableParameterFields({
                   step="0.01"
                   value={ratio}
                   onChange={(event) => onSoluteWeightChange(element, event.target.value)}
-                  className={cn(getParameterInputClass('composition'), 'text-right text-xs')}
+                  className={cn(getParameterInputClass('composition'), 'h-9 min-w-0 text-right text-sm [@media(pointer:coarse)]:h-11')}
                 />
                 <Button
                   type="button"
                   variant="ghost"
                   size="icon"
+                  className="h-9 w-9 text-[var(--pfm-text-muted,#64748b)] hover:text-destructive [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
                   disabled={isLoading}
                   onClick={() => onRemoveSolute(element)}
                   title={removeElementLabel}
@@ -188,11 +188,11 @@ function EditableParameterFields({
             );
           })}
         </div>
-      </div>
+      </section>
 
-      <div className="grid gap-3 md:grid-cols-2">
-        <div className="space-y-1">
-          <Label htmlFor={getFieldId('cooling-rate')} className="text-xs text-slate-500">
+      <div className="grid gap-3 @xl/parameters:grid-cols-2">
+        <div className="space-y-1.5">
+          <Label htmlFor={getFieldId('cooling-rate')} className="text-xs text-[var(--pfm-text-muted,#64748b)]">
             {t('simulation2.parameters.coolingRate')}
           </Label>
           <Input
@@ -202,11 +202,11 @@ function EditableParameterFields({
             step="0.01"
             value={editableParams.coolingRate}
             onChange={(event) => onCoolingRateChange(event.target.value)}
-            className={getParameterInputClass('cooling_rate')}
+            className={getParameterInputClass('cooling_rate', 'h-9 text-sm [@media(pointer:coarse)]:h-11')}
           />
         </div>
-        <div className="space-y-1">
-          <Label htmlFor={getFieldId('dimension')} className="text-xs text-slate-500">
+        <div className="space-y-1.5">
+          <Label htmlFor={getFieldId('dimension')} className="text-xs text-[var(--pfm-text-muted,#64748b)]">
             {t('simulation2.parameters.dimension')}
           </Label>
           <Input
@@ -214,11 +214,11 @@ function EditableParameterFields({
             name="dimension"
             value={editableParams.dimension}
             onChange={(event) => onDimensionChange(event.target.value)}
-            className={getParameterInputClass('dimension')}
+            className={getParameterInputClass('dimension', 'h-9 text-sm [@media(pointer:coarse)]:h-11')}
           />
         </div>
-        <fieldset className="min-w-0 space-y-1">
-          <legend className="text-xs text-slate-500">{t('simulation2.parameters.gridSize')}</legend>
+        <fieldset className="min-w-0 space-y-1.5">
+          <legend className="text-xs text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.parameters.gridSize')}</legend>
           <div className="grid grid-cols-3 gap-2">
             {editableParams.gridSize.map((value, index) => (
               <Input
@@ -228,14 +228,14 @@ function EditableParameterFields({
                 type="number"
                 value={value}
                 onChange={(event) => onGridSizeChange(index, event.target.value)}
-                className={getParameterInputClass('grid_size')}
+                className={getParameterInputClass('grid_size', 'h-9 min-w-0 text-sm [@media(pointer:coarse)]:h-11')}
                 aria-label={`${t('simulation2.parameters.gridSize')} ${index + 1}`}
               />
             ))}
           </div>
         </fieldset>
-        <div className="space-y-1">
-          <Label htmlFor={getFieldId('simulation-type')} className="text-xs text-slate-500">
+        <div className="space-y-1.5">
+          <Label htmlFor={getFieldId('simulation-type')} className="text-xs text-[var(--pfm-text-muted,#64748b)]">
             {t('simulation2.parameters.simulationType')}
           </Label>
           <Select
@@ -243,7 +243,7 @@ function EditableParameterFields({
             value={editableParams.simulationType}
             onValueChange={(value) => onSimulationTypeChange(value as EditableSimulationParameters['simulationType'])}
           >
-            <SelectTrigger id={getFieldId('simulation-type')} className="text-xs">
+            <SelectTrigger id={getFieldId('simulation-type')} className="h-9 border-[var(--pfm-border,#e2e8f0)] text-sm [@media(pointer:coarse)]:h-11">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -255,8 +255,8 @@ function EditableParameterFields({
         </div>
       </div>
 
-      <fieldset className="min-w-0 space-y-2 rounded-md border border-slate-200 p-3">
-        <legend className="text-xs font-medium text-slate-500">
+      <fieldset className="min-w-0 space-y-3 rounded-[var(--pfm-radius-panel,0.75rem)] bg-[var(--pfm-surface-subtle,#f8fafc)] p-3">
+        <legend className="px-1 text-xs font-semibold text-[var(--pfm-text-muted,#64748b)]">
           {t('simulation2.parameters.extraParameters')}
         </legend>
         {extraParameterEntries.length > 0 ? (
@@ -269,7 +269,7 @@ function EditableParameterFields({
               const removeParameterLabel = `${t('simulation2.parameters.delete')} ${key}`;
 
               return (
-                <div key={key} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_36px] items-center gap-2">
+                <div key={key} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_2.75rem] items-center gap-2">
                   <Label htmlFor={keyInputId} className="sr-only">
                     {keyInputLabel}
                   </Label>
@@ -278,7 +278,7 @@ function EditableParameterFields({
                     name={`extraParameters.${index}.key`}
                     value={key}
                     disabled
-                    className="bg-slate-50 text-xs"
+                    className="h-9 min-w-0 bg-[var(--pfm-surface-inset,#f1f5f9)] text-sm [@media(pointer:coarse)]:h-11"
                   />
                   <Label htmlFor={valueInputId} className="sr-only">
                     {valueInputLabel}
@@ -288,12 +288,13 @@ function EditableParameterFields({
                     name={`extraParameters.${index}.value`}
                     value={manualParameterInputs[key] ?? String(value ?? '')}
                     onChange={(event) => onExtraParameterChange(key, event.target.value)}
-                    className="text-xs"
+                    className="h-9 min-w-0 text-sm [@media(pointer:coarse)]:h-11"
                   />
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon"
+                    className="h-9 w-9 text-[var(--pfm-text-muted,#64748b)] hover:text-destructive [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
                     onClick={() => onExtraParameterRemove(key)}
                     disabled={isLoading}
                     title={removeParameterLabel}
@@ -306,9 +307,9 @@ function EditableParameterFields({
             })}
           </div>
         ) : (
-          <p className="text-xs text-slate-500">{t('simulation2.parameters.noExtraParameters')}</p>
+          <p className="text-xs text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.parameters.noExtraParameters')}</p>
         )}
-        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-2">
+        <div className="grid items-center gap-2 @sm/parameters:grid-cols-2 @xl/parameters:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
           <Label htmlFor={getFieldId('new-extra-key')} className="sr-only">
             {t('simulation2.parameters.parameterNamePlaceholder')}
           </Label>
@@ -317,7 +318,7 @@ function EditableParameterFields({
             name="newExtraParameter.key"
             value={extraParameterKey}
             onChange={(event) => setExtraParameterKey(event.target.value)}
-            className="text-xs"
+            className="h-9 min-w-0 text-sm [@media(pointer:coarse)]:h-11"
             placeholder={t('simulation2.parameters.parameterNamePlaceholder')}
           />
           <Label htmlFor={getFieldId('new-extra-value')} className="sr-only">
@@ -328,13 +329,14 @@ function EditableParameterFields({
             name="newExtraParameter.value"
             value={extraParameterValue}
             onChange={(event) => setExtraParameterValue(event.target.value)}
-            className="text-xs"
+            className="h-9 min-w-0 text-sm [@media(pointer:coarse)]:h-11"
             placeholder={t('simulation2.parameters.valuePlaceholder')}
           />
           <Button
             type="button"
             variant="outline"
             size="sm"
+            className="h-9 border-[var(--pfm-border,#e2e8f0)] text-xs @sm/parameters:col-span-2 @xl/parameters:col-span-1 [@media(pointer:coarse)]:h-11"
             onClick={handleAddExtraParameter}
             disabled={isLoading || !extraParameterKey.trim()}
           >
@@ -343,8 +345,8 @@ function EditableParameterFields({
         </div>
       </fieldset>
 
-      <div className="flex justify-end">
-        <Button disabled={isLoading || !hasUnsavedChanges} onClick={() => void onSaveParameters()}>
+      <div className="flex justify-end border-t border-[var(--pfm-border,#e2e8f0)] pt-4">
+        <Button className="h-10 min-w-28 text-sm [@media(pointer:coarse)]:h-12" disabled={isLoading || !hasUnsavedChanges} onClick={() => void onSaveParameters()}>
           {isLoading ? t('simulation2.parameters.saving') : t('simulation2.parameters.save')}
         </Button>
       </div>
@@ -404,16 +406,14 @@ export function ParameterPanel({
   const { t } = useOptionalLanguage();
 
   return (
-    <Card className="border-slate-200 bg-white">
-      <CardHeader className="pb-2">
-        <div className="flex items-start justify-between gap-3">
-          <CardTitle className="text-sm">{t('simulation2.parameters.editorTitle')}</CardTitle>
-          <div className="flex items-center gap-2 text-xs text-emerald-700">
-            <CheckCircle2 className="h-4 w-4" /> {t('simulation2.parameters.appliedParameters')}
-          </div>
+    <section className="@container/parameters overflow-hidden rounded-[var(--pfm-radius-panel,0.75rem)] bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#0f172a)]">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--pfm-border,#e2e8f0)] pb-3">
+        <h3 className="text-sm font-semibold tracking-tight">{t('simulation2.parameters.editorTitle')}</h3>
+        <div className="inline-flex min-h-6 items-center gap-1.5 rounded-full bg-emerald-50 px-2 text-xs font-medium text-emerald-700">
+          <CheckCircle2 className="h-3.5 w-3.5" /> {t('simulation2.parameters.appliedParameters')}
         </div>
-      </CardHeader>
-      <CardContent className="space-y-3 pt-0">
+      </div>
+      <div className="space-y-3 pt-4">
         {validationErrorDetails && <ApiErrorNotice error={validationErrorDetails} showDetails compact />}
         <EditableParameterFields
           editableParams={editableParams}
@@ -438,7 +438,7 @@ export function ParameterPanel({
           onExtraParameterRemove={onExtraParameterRemove}
           onSaveParameters={onSaveParameters}
         />
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }

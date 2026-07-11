@@ -49,35 +49,43 @@ export function ChatContextPanel({
   const { t } = useOptionalLanguage();
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-auto p-3">
-      <div className="space-y-3">
-        <div>
-          <h2 className="text-sm font-semibold text-slate-950">{t('simulation2.context.title')}</h2>
-          <div className="mt-2 space-y-1.5 text-xs">
-            <div className="flex justify-between gap-2">
-              <span className="text-slate-500">{t('simulation2.context.status')}</span>
-              <span className="min-w-0 truncate text-right text-slate-900">{statusLabel}</span>
+    <div className="flex h-full min-h-0 flex-col overflow-auto bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#0f172a)]">
+      <div className="border-b border-[var(--pfm-border,#e2e8f0)] px-4 py-3">
+        <h2 className="text-base font-semibold tracking-tight">{t('simulation2.context.title')}</h2>
+        <p className="mt-0.5 text-xs text-[var(--pfm-text-muted,#64748b)]">
+          {t('simulation2.context.simulation')}
+        </p>
+      </div>
+
+      <div className="space-y-4 p-4">
+        <section className="space-y-2" aria-label={t('simulation2.context.title')}>
+          <div className="rounded-[var(--pfm-radius-panel,0.75rem)] bg-[var(--pfm-surface-subtle,#f8fafc)] p-3 text-xs">
+            <div className="flex min-h-7 items-center justify-between gap-3">
+              <span className="text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.context.status')}</span>
+              <span className="min-w-0 truncate rounded-full bg-[var(--pfm-primary-soft,#eff6ff)] px-2 py-1 text-right font-medium text-[var(--pfm-primary,#1d4ed8)]">
+                {statusLabel}
+              </span>
             </div>
-            <div className="flex justify-between gap-2">
-              <span className="text-slate-500">{t('simulation2.context.simulation')}</span>
-              <span className="min-w-0 truncate text-right font-mono text-slate-900" title={simulationId ?? '-'}>
+            <div className="flex min-h-7 items-center justify-between gap-3">
+              <span className="text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.context.simulation')}</span>
+              <span className="min-w-0 truncate text-right font-mono" title={simulationId ?? '-'}>
                 {simulationId ?? '-'}
               </span>
             </div>
-            <div className="flex justify-between gap-2">
-              <span className="text-slate-500">{t('simulation2.context.job')}</span>
-              <span className="min-w-0 truncate text-right font-mono text-slate-900" title={jobId ?? '-'}>
+            <div className="flex min-h-7 items-center justify-between gap-3">
+              <span className="text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.context.job')}</span>
+              <span className="min-w-0 truncate text-right font-mono" title={jobId ?? '-'}>
                 {jobId ?? '-'}
               </span>
             </div>
           </div>
-        </div>
+        </section>
 
-        <div className="grid grid-cols-2 gap-2">
+        <section className="grid grid-cols-2 gap-2" aria-label={t('simulation2.context.title')}>
           <Button
             type="button"
             size="sm"
-            className="h-8 text-xs"
+            className="h-9 text-xs [@media(pointer:coarse)]:h-11"
             disabled={isLoading || !canStartSimulation || isEditing}
             onClick={() => void onStartSimulation()}
           >
@@ -88,7 +96,7 @@ export function ChatContextPanel({
             type="button"
             variant="outline"
             size="sm"
-            className="h-8 text-xs"
+            className="h-9 border-[var(--pfm-border,#e2e8f0)] text-xs [@media(pointer:coarse)]:h-11"
             onClick={onShowVisualizationTab}
           >
             <Eye className="mr-1.5 h-3.5 w-3.5" />
@@ -98,21 +106,21 @@ export function ChatContextPanel({
             type="button"
             variant="outline"
             size="sm"
-            className="h-8 text-xs"
+            className="h-9 border-[var(--pfm-border,#e2e8f0)] text-xs [@media(pointer:coarse)]:h-11"
             onClick={onShowResultExplorerTab}
           >
             <FolderSearch className="mr-1.5 h-3.5 w-3.5" />
             {t('simulation2.context.result')}
           </Button>
-        </div>
+        </section>
 
         {inputFileContent && (
-          <div className="grid grid-cols-2 gap-2">
+          <section className="grid grid-cols-2 gap-2 border-t border-[var(--pfm-border,#e2e8f0)] pt-4" aria-label={t('simulation2.context.input')}>
             <Button
               type="button"
               variant="outline"
               size="sm"
-              className="h-8 text-xs"
+              className="h-9 border-[var(--pfm-border,#e2e8f0)] text-xs [@media(pointer:coarse)]:h-11"
               onClick={() => downloadInputFile(inputFileContent)}
             >
               <Download className="mr-1.5 h-3.5 w-3.5" />
@@ -122,19 +130,21 @@ export function ChatContextPanel({
               type="button"
               variant="outline"
               size="sm"
-              className="h-8 text-xs"
+              className="h-9 border-[var(--pfm-border,#e2e8f0)] text-xs [@media(pointer:coarse)]:h-11"
               onClick={() => void navigator.clipboard.writeText(inputFileContent)}
             >
-            <Copy className="mr-1.5 h-3.5 w-3.5" />
+              <Copy className="mr-1.5 h-3.5 w-3.5" />
               {t('simulation2.context.copy')}
             </Button>
-          </div>
+          </section>
         )}
 
-        <Separator />
+        <Separator className="bg-[var(--pfm-border,#e2e8f0)]" />
 
-        {parameterPanel}
-        {inputFileCard}
+        <section className="space-y-4">
+          {parameterPanel}
+          {inputFileCard}
+        </section>
       </div>
     </div>
   );

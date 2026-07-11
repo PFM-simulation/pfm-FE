@@ -89,7 +89,7 @@ describe('JobResultListCard', () => {
     expect(cancelButton).toBeEnabled();
     expect(resultButton).toBeEnabled();
     expect(visualizationButton).toBeEnabled();
-    expect(await screen.findByText('MPI 5 · i003:5')).toBeInTheDocument();
+    expect((await screen.findAllByText('MPI 5 · i003:5')).length).toBeGreaterThan(0);
     expect(listSimulationJobs).toHaveBeenCalledWith('sim-123', { sync: false });
 
     await user.click(cancelButton);
@@ -101,7 +101,9 @@ describe('JobResultListCard', () => {
     expect(onOpenResultVisualization).toHaveBeenCalledWith(completedResult);
   });
 
-  it('reflows the semantic task table into labelled phone cards without duplicating rows', async () => {
+  it('keeps one semantic task row and exposes technical details progressively on phones', async () => {
+    const user = userEvent.setup();
+
     render(
       <JobResultListCard
         simulationId="sim-123"
@@ -111,37 +113,32 @@ describe('JobResultListCard', () => {
       />,
     );
 
-    const table = await screen.findByRole('table');
-    const tableScroller = table.parentElement as HTMLElement;
+    await screen.findByRole('table');
     const rows = screen.getAllByRole('row');
     const taskCells = Array.from(rows[1].querySelectorAll<HTMLTableCellElement>('td'));
 
-    expect(table).toHaveClass('min-w-[720px]', 'max-sm:block', 'max-sm:min-w-0');
-    expect(tableScroller).toHaveClass('overflow-x-auto', 'max-sm:overflow-visible');
     expect(rows).toHaveLength(2);
-    expect(taskCells.map((cell) => cell.dataset.label)).toEqual([
-      'Task',
-      'Job status',
-      'Result',
-      'Submitted',
-      'MPI',
-      'Action',
+    expect(screen.getAllByRole('columnheader').map(header => header.textContent)).toEqual([
+      'Task', 'Job status', 'Result', 'Submitted', 'MPI', 'Action', 'Details',
     ]);
-    taskCells.forEach((cell) => {
-      expect(cell).toHaveClass('max-sm:grid', 'max-sm:before:content-[attr(data-label)]');
-    });
+    expect(taskCells).toHaveLength(7);
 
     const resultButton = taskCells[2].querySelector('button');
     const actionButtons = Array.from(taskCells[5].querySelectorAll('button'));
+    const details = taskCells[6].querySelector('details');
+    const detailsSummary = taskCells[6].querySelector('summary');
 
-    expect(resultButton).toHaveClass('[@media(pointer:coarse)]:min-h-11');
+    expect(resultButton).toBeEnabled();
     expect(actionButtons).toHaveLength(2);
-    actionButtons.forEach((button) => {
-      expect(button).toHaveClass(
-        '[@media(pointer:coarse)]:h-11',
-        '[@media(pointer:coarse)]:w-11',
-      );
-    });
+    expect(details).not.toHaveAttribute('open');
+    expect(detailsSummary).toHaveTextContent('Technical details');
+
+    await user.click(detailsSummary as HTMLElement);
+
+    expect(details).toHaveAttribute('open');
+    expect(taskCells[6]).toHaveTextContent(activeJob.jobId);
+    expect(taskCells[6]).toHaveTextContent(completedResult.resultId);
+    expect(taskCells[6]).toHaveTextContent('MPI 5 · i003:5');
   });
 
   it('blocks job cancel and visualization action while a backend action is pending', async () => {

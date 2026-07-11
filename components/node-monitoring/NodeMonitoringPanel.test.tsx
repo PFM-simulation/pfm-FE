@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import { NodeMonitoringPanel } from './NodeMonitoringPanel';
@@ -60,32 +61,38 @@ function renderPanel(
 }
 
 describe('NodeMonitoringPanel responsive node table', () => {
-  it('keeps one table scroller and exposes the mobile horizontal-scroll guidance', () => {
+  it('exposes every node metric through a compact phone disclosure and a semantic tablet table', async () => {
+    const user = userEvent.setup();
     renderPanel();
 
-    const hint = screen.getByRole('note');
-    const table = screen.getByRole('table');
-    const nodeHeader = screen.getByRole('columnheader', { name: 'Node' });
-    const nodeCell = screen.getByText('worker-node-with-a-long-name');
+    const mobileSummary = screen.getByRole('region', { name: 'Node CPU Usage' });
+    const table = screen.getByRole('table', { name: 'Node CPU Usage' });
+    const details = mobileSummary.querySelector('details');
+    const summary = mobileSummary.querySelector('summary');
 
-    expect(hint).toHaveTextContent('Swipe horizontally or use the arrow keys');
-    expect(hint).toHaveClass('sm:hidden');
-    expect(table).toHaveAttribute('aria-describedby', hint.id);
-    expect(table).toHaveAttribute('tabindex', '0');
-    expect(table.parentElement).toHaveClass('overflow-auto');
-    expect(table.parentElement?.parentElement).not.toHaveClass('overflow-auto');
-    expect(nodeHeader).toHaveClass('w-28', 'max-w-28', 'sm:w-48', 'sm:max-w-48');
-    expect(nodeCell).toHaveClass('w-28', 'max-w-28', 'sm:w-48', 'sm:max-w-48');
-    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '80');
-    expect(screen.getByText('80.0%')).toBeInTheDocument();
+    expect(within(mobileSummary).getByRole('article')).toHaveTextContent('worker-node-with-a-long-name');
+    expect(details).not.toHaveAttribute('open');
+    expect(summary).toHaveTextContent('CPU usage');
+
+    await user.click(summary as HTMLElement);
+
+    expect(details).toHaveAttribute('open');
+    ['50', '2', '48', '35', '80.0%', '12.5', '10.0', '8.0'].forEach(value => {
+      expect(details).toHaveTextContent(value);
+    });
+    expect(within(table).getAllByRole('columnheader')).toHaveLength(9);
+    expect(within(table).getByRole('columnheader', { name: 'Node' })).toBeInTheDocument();
+    expect(within(table).getByRole('cell', { name: 'worker-node-with-a-long-name' })).toBeInTheDocument();
+    screen.getAllByRole('progressbar').forEach(progress => {
+      expect(progress).toHaveAttribute('aria-valuenow', '80');
+    });
   });
 
-  it('retains loading and empty table states without offering unavailable scrolling', () => {
+  it('retains loading and empty states in both adaptive presentations', () => {
     const { rerender } = renderPanel(readState(undefined, { isLoading: true }));
 
-    expect(screen.getByText('Loading node metrics...')).toBeInTheDocument();
-    expect(screen.queryByRole('note')).not.toBeInTheDocument();
-    expect(screen.getByRole('table')).not.toHaveAttribute('aria-describedby');
+    expect(screen.getAllByText('Loading node metrics...')).toHaveLength(2);
+    expect(screen.queryByRole('article')).not.toBeInTheDocument();
 
     rerender(
       <NodeMonitoringPanel
@@ -96,8 +103,8 @@ describe('NodeMonitoringPanel responsive node table', () => {
       />,
     );
 
-    expect(screen.getByText('No node metrics returned.')).toBeInTheDocument();
-    expect(screen.queryByRole('note')).not.toBeInTheDocument();
+    expect(screen.getAllByText('No node metrics returned.')).toHaveLength(2);
+    expect(screen.queryByRole('article')).not.toBeInTheDocument();
   });
 
   it('retains the CPU request error alert', () => {
@@ -108,6 +115,5 @@ describe('NodeMonitoringPanel responsive node table', () => {
 
     expect(screen.getByRole('alert')).toHaveTextContent('Node CPU usage request failed');
     expect(screen.getByRole('alert')).toHaveTextContent('gateway unavailable');
-    expect(screen.queryByRole('note')).not.toBeInTheDocument();
   });
 });

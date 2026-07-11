@@ -49,7 +49,7 @@
   3. `Simulation2Page`는 `canAccessNodeMonitoring(role)`이 true일 때만 `WorkbenchTabs`에 `Nodes` 탭을 렌더링한다.
   4. 일반 `user` role은 `Nodes` 탭을 볼 수 없고, `nodeMonitoring` tab state가 들어와도 `chat` 탭으로 되돌린다.
   5. `Nodes` 탭이 활성화되면 `NodeMonitoringQueryPanel`이 `GET /api/v1/admin/nodes/count`와 `GET /api/v1/admin/nodes/cpu-usage`를 호출한다.
-  6. `NodeMonitoringPanel`은 live node count, checkedAt, reserved CPUs per node, node별 CPU/slot/load average table을 표시한다.
+  6. `NodeMonitoringPanel`은 live node count, checkedAt, reserved CPUs per node와 node별 CPU/slot/load average를 표시한다. Phone에서는 KPI/요약 card와 펼침 상세를 사용하고 실제 table은 숨기며, tablet 이상에서는 비교용 semantic table을 사용한다.
 - Validation: frontend role check는 탭 노출 제어용이다. 최종 권한 검증은 backend node monitoring API가 수행한다.
 - Empty state: CPU usage 응답의 `nodes`가 비어 있으면 node metrics empty row를 표시한다.
 - Error state: node count 또는 CPU usage API 실패는 panel alert와 API error details로 표시한다.
@@ -123,7 +123,7 @@
   2. The user chooses an available single, 2-way, or 4-way layout from `VisualizationContextPanel`; unavailable buttons remain disabled with a visible reason.
   3. `Simulation2Page` updates the split mode and clamps the selected pane index. If rotation or resize removes support for the active mode, it downgrades split-4 → split-2 → single through the same handler while preserving the four pane-field slots.
   4. `ResultWorkspace` renders one, two, or four independent `VtkResultViewer` panes for the same result.
-  5. Clicking or focusing a pane selects it. The selected pane receives a 5px blue inset frame.
+  5. Clicking or focusing a pane selects it. The selected pane receives a 2px inner primary ring and a top-right pane label so it does not overlap the camera-axis overlay.
   6. In split mode, the selected pane portals its viewer toolbar/status into the fixed top toolbar host above the split grid and mounts its VTK tools into the right context panel portal.
   7. The top toolbar and right field selector read and update the selected pane only. Other panes keep their own field/timestep/camera state.
   8. Dragging the split handle adjusts the local column or row ratio; keyboard arrows on the separator adjust the same ratio.
@@ -257,7 +257,8 @@
   9. 우측 context panel은 active tab에 맞는 요약과 intent button을 표시한다. Visualization 탭에서는 `VtkResultViewer`가 소유한 color map, scalar range, probe/profile/stats/time/export 도구가 우측 panel host로 portal 렌더링된다.
   10. 좌측 트리, 중앙 탭 영역, 우측 context panel은 VTK.js viewer를 더 넓게 보여줄 수 있는 같은 workbench 높이 안에 고정되고 각 패널 내부 스크롤로 긴 내용을 탐색한다. 데스크톱 layout에서는 좌측/우측 패널 경계 handle을 drag하거나 키보드로 조작해 각 패널 폭을 UI-local state로 조절할 수 있고, 하단 전체 높이 handle을 drag하면 좌측/중앙/우측 패널의 공통 세로 높이가 함께 늘거나 줄어든다.
   11. `xl` 미만 compact layout에서는 좌측 트리와 우측 context panel을 중앙 workspace 아래에 세로로 쌓지 않는다. 좌측 toolbar 버튼은 세션 트리 `Sheet`를 좌측에서 열고, 우측 toolbar 버튼은 context/tool `Sheet`를 우측에서 열며, 각 drawer는 desktop에서 쓰는 동일한 sidebar/contextPanel node를 표시한다. Drawer는 backdrop, Escape, 내부 44px close로 닫을 수 있고 focus를 가둔 뒤 닫힐 때 해당 toolbar trigger로 돌려준다. Radix가 body scroll을 잠그며, viewport 기준 workbench 높이를 적용하고 데스크톱 전용 좌우 폭·하단 높이 handle은 숨긴다.
-  12. 높이 536px 이하 compact landscape에서는 workbench를 448px로 제한하고 `/simulation2` header를 문서와 함께 스크롤한다. 경계 바로 위에서는 `100svh - 5.5rem` 계산을 이어 사용해 높이 역전을 피한다. 사용자가 짧게 문서를 이동하면 header가 toolbar/tab을 덮지 않은 상태로 chat composer 또는 VTK canvas 전체에 도달할 수 있다.
+  12. Workspace navigation은 화면 비율에 따라 위치만 바뀐다. 390x844 phone portrait에서는 52px 하단 tab bar, 높이 536px 이하의 짧은 landscape에서는 52px 좌측 icon rail, tablet에서는 상단 segmented tab bar를 사용한다. active tab state와 tabpanel ownership은 동일하다.
+  13. 짧은 landscape의 command bar는 48px 주요 `Run` intent와 44px secondary-action overflow를 유지해 좌우 panel trigger 또는 composer를 가리지 않는다. `/simulation2`의 compact header는 footer/scroll-to-top 없이 workbench가 viewport 안에서 독립적으로 scroll되도록 한다.
 - Validation: 좌측 트리는 없는 linked simulation이나 job 목록을 안전하게 빈 상태로 표시한다. 전체 simulation별 job 반복 조회는 하지 않는다. active job이 현재 job page 밖에 있으면 해당 job page로 자동 이동한다.
 - Empty state: session이 없으면 좌측 트리에 빈 상태를 표시하고, result가 선택되지 않으면 Result Explorer 탭은 빈 상태를 표시한다.
 - Error state: session/simulation/job-result 목록 조회 오류는 좌측 트리 영역에 표시한다. 기능별 backend 오류는 기존 `ApiErrorNotice` 경계를 유지한다.

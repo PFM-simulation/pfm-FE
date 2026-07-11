@@ -4,9 +4,7 @@ import { Bug, ExternalLink } from 'lucide-react';
 
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
-
-const BUG_REPORT_FORM_URL =
-  'https://docs.google.com/forms/d/e/1FAIpQLSfq8A5N4OiazD8WgRkgotzd8MEpmveOCr7OzDZNutBU9764Hw/viewform';
+import { BUG_REPORT_FORM_URL } from './bugReportLink';
 
 interface BugReportButtonProps {
   className?: string;
@@ -26,9 +24,9 @@ export function BugReportButton({ className }: BugReportButtonProps) {
         rel="noopener noreferrer"
         title={t('pfm.action.open_bug_report_form')}
       >
-        <Bug className="h-3.5 w-3.5" />
-        {t('pfm.action.bug_report')}
-        <ExternalLink className="h-3 w-3 text-muted-foreground" />
+        <Bug className="h-4 w-4" />
+        <span className="hidden sm:inline">{t('pfm.action.bug_report')}</span>
+        <ExternalLink className="hidden h-3 w-3 text-muted-foreground md:block" />
       </a>
     </Button>
   );

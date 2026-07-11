@@ -166,7 +166,7 @@ export function MobileNavigation() {
       <Button
         variant="ghost"
         size="icon"
-        className="h-10 w-10"
+        className="h-10 w-10 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
         onClick={() => setIsOpen(true)}
         aria-label={t('nav.mobile.navigation')}
       >

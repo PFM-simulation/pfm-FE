@@ -1,5 +1,15 @@
 # 디렉토리 문서 - pfm-FE
 
+## 2026-07-11 PFM Simulation Adaptive Redesign Additions
+| Path | Type | Responsibility | Owner | Notes |
+| --- | --- | --- | --- | --- |
+| `components/simulation/results/ResultPresentation.tsx` | file | Result/Node presentation에서 공유하는 status pill, metric tile, semantic surface primitive | Presentation / UI | API DTO를 생성하거나 상태 임계값을 추론하지 않는다. |
+| `components/simulation/workbench/WorkbenchSecondaryActions.tsx` | file | compact 화면에서 refresh와 bug report를 하나의 44px overflow menu로 표현 | Presentation / UI | 기존 callback과 외부 link intent만 전달한다. |
+| `components/simulation/workbench/WorkbenchTabs.module.css` | file | phone portrait 하단 tabs, 짧은 landscape 좌측 rail, tablet 상단 segmented tabs 배치 | Presentation CSS | active tab state와 role gate는 소유하지 않는다. |
+| `components/simulation/workbench/WorkbenchView.module.css` | file | Chat/Visualization/Result 중앙 view의 공통 surface와 scroll frame | Presentation CSS | API 또는 workflow 상태를 소유하지 않는다. |
+| `components/simulation/workbench/bugReportLink.ts` | file | 기존 승인된 bug report form URL 상수 | Presentation Link Boundary | backend API나 인증 값을 포함하지 않는다. |
+| `docs/pfm-simulation-adaptive-redesign-implementation-2026-07-11.md` | file | Calm Scientific Workbench 구현 범위, viewport 측정, 검증 결과, 의도적 제약 기록 | Project Specification / Verification | 이전 DevTools 감사 문서의 중간 정책을 supersede한다. |
+
 ## 2026-07-11 Security / API Contract Governance Additions
 | Path | Type | Responsibility | Owner | Notes |
 | --- | --- | --- | --- | --- |

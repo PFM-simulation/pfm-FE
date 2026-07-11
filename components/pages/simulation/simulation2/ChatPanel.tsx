@@ -42,8 +42,8 @@ import {
 import { toDisplayError } from './workflowHelpers';
 import type { ChatMessage, WorkflowState } from './workflowTypes';
 
-const CHAT_TEXTAREA_MIN_HEIGHT = 45;
-const CHAT_TEXTAREA_MAX_ROWS = 8;
+const CHAT_TEXTAREA_MIN_HEIGHT = 52;
+const CHAT_TEXTAREA_MAX_HEIGHT = 132;
 const CHAT_SESSION_TITLE_MAX_LENGTH = 200;
 
 type ChatWorkflowView = Pick<
@@ -113,7 +113,7 @@ function resizeChatTextarea(textarea: HTMLTextAreaElement) {
   const lineHeight = getCssPixelValue(style.lineHeight) || 20;
   const verticalPadding = getCssPixelValue(style.paddingTop) + getCssPixelValue(style.paddingBottom);
   const verticalBorder = getCssPixelValue(style.borderTopWidth) + getCssPixelValue(style.borderBottomWidth);
-  const maxHeight = (lineHeight * CHAT_TEXTAREA_MAX_ROWS) + verticalPadding + verticalBorder;
+  const maxHeight = Math.max(CHAT_TEXTAREA_MAX_HEIGHT, lineHeight + verticalPadding + verticalBorder);
   const nextHeight = Math.min(Math.max(textarea.scrollHeight, CHAT_TEXTAREA_MIN_HEIGHT), maxHeight);
 
   textarea.style.height = `${nextHeight}px`;
@@ -264,11 +264,13 @@ function ChatPanelHeader({
   };
 
   return (
-    <CardHeader className="shrink-0 border-b px-3 py-2 max-md:px-2 max-md:py-1.5">
+    <CardHeader className="shrink-0 border-b border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface,#fff)] px-4 py-3">
       <div className="space-y-1">
         <div className="flex min-w-0 items-center justify-between gap-2">
-          <CardTitle className="flex min-w-0 flex-1 items-center gap-2 text-sm max-md:text-xs">
-            <Bot className="h-5 w-5 shrink-0 text-primary max-md:h-4 max-md:w-4" />
+          <CardTitle className="flex min-w-0 flex-1 items-center gap-2 text-sm">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--pfm-primary-soft,#eff6ff)]">
+              <Bot className="h-4 w-4 text-[var(--pfm-primary,#1d4ed8)]" />
+            </span>
             {isEditingTitle ? (
               <form className="flex min-w-0 flex-1 items-center gap-1.5" onSubmit={(event) => void saveTitleEdit(event)}>
                 <Input
@@ -281,7 +283,7 @@ function ChatPanelHeader({
                       cancelTitleEdit();
                     }
                   }}
-                  className="h-8 min-w-0 text-sm max-md:h-7 max-md:text-xs"
+                  className="h-9 min-w-0 border-[var(--pfm-border,#e2e8f0)] text-sm [@media(pointer:coarse)]:h-11"
                   maxLength={CHAT_SESSION_TITLE_MAX_LENGTH}
                   aria-label={t('simulation2.chat.titleAria')}
                   disabled={pendingAction === 'rename'}
@@ -290,7 +292,7 @@ function ChatPanelHeader({
                   type="submit"
                   variant="ghost"
                   size="icon"
-                  className="h-8 w-8 shrink-0"
+                  className="h-9 w-9 shrink-0 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
                   disabled={pendingAction === 'rename'}
                   title={t('simulation2.chat.saveTitle')}
                 >
@@ -304,7 +306,7 @@ function ChatPanelHeader({
                   type="button"
                   variant="ghost"
                   size="icon"
-                  className="h-8 w-8 shrink-0"
+                  className="h-9 w-9 shrink-0 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
                   disabled={pendingAction === 'rename'}
                   title={t('simulation2.chat.cancelTitleEdit')}
                   onClick={cancelTitleEdit}
@@ -322,7 +324,7 @@ function ChatPanelHeader({
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="h-8 w-8 text-muted-foreground hover:text-primary max-md:h-7 max-md:w-7"
+                className="h-9 w-9 text-[var(--pfm-text-muted,#64748b)] hover:text-[var(--pfm-primary,#1d4ed8)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
                 disabled={actionsDisabled}
                 title={currentSession ? t('simulation2.chat.editSessionTitle') : t('simulation2.chat.editSessionTitleDisabled')}
                 onClick={startTitleEdit}
@@ -333,7 +335,7 @@ function ChatPanelHeader({
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="h-8 w-8 text-muted-foreground hover:text-destructive max-md:h-7 max-md:w-7"
+                className="h-9 w-9 text-[var(--pfm-text-muted,#64748b)] hover:text-destructive [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
                 disabled={actionsDisabled}
                 title={currentSession ? t('simulation2.chat.deleteSession') : t('simulation2.chat.deleteSessionDisabled')}
                 onClick={() => {
@@ -350,7 +352,7 @@ function ChatPanelHeader({
           )}
         </div>
         {errorMessage && (
-          <p role="alert" className="pl-7 text-[11px] text-destructive">
+          <p role="alert" className="pl-10 text-xs text-destructive">
             {errorMessage}
           </p>
         )}
@@ -376,24 +378,24 @@ function EmptyChatState({
   const { t } = useOptionalLanguage();
 
   return (
-    <div className="space-y-3 max-md:space-y-2">
-      <div className="flex gap-3 justify-start max-md:gap-2">
-        <div className="h-7 w-7 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0 max-md:h-6 max-md:w-6">
-          <Bot className="h-3.5 w-3.5 text-primary max-md:h-3 max-md:w-3" />
+    <div className="space-y-4">
+      <div className="flex justify-start gap-3">
+        <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-[var(--pfm-primary-soft,#eff6ff)]">
+          <Bot className="h-4 w-4 text-[var(--pfm-primary,#1d4ed8)]" />
         </div>
-        <div className="max-w-[92%] rounded-lg border bg-muted px-4 py-2 max-md:px-3">
-          <p className="break-words whitespace-pre-wrap text-sm font-medium text-foreground max-md:text-xs">
+        <div className="max-w-[min(42rem,88%)] rounded-[var(--pfm-radius-panel,0.75rem)] bg-[var(--pfm-surface-subtle,#f8fafc)] px-4 py-3">
+          <p className="break-words whitespace-pre-wrap text-sm font-medium text-[var(--pfm-text,#0f172a)]">
             {t('simulation2.chat.greetingPrefix')} {displayNickname}! {t('simulation2.chat.greetingSuffix')}
           </p>
         </div>
       </div>
-      <div className="grid max-w-[560px] gap-2 pl-10 max-md:pl-8 max-sm:pl-0">
+      <div className="grid max-w-[36rem] gap-2 pl-11 max-sm:pl-0">
         {examplePrompts.map((prompt, index) => (
           <Button
             key={index}
             variant="outline"
             size="sm"
-            className="h-auto min-h-11 justify-start whitespace-normal px-3 py-2 text-left text-xs leading-relaxed"
+            className="h-auto min-h-11 justify-start whitespace-normal rounded-[var(--pfm-radius-control,0.5rem)] border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface,#fff)] px-3 py-2 text-left text-[13px] leading-relaxed hover:bg-[var(--pfm-primary-soft,#eff6ff)]"
             onClick={() => void onSendMessage(prompt)}
             disabled={isLoading}
           >
@@ -415,7 +417,7 @@ function ChatMessages({ messages }: { messages: ChatMessage[] }) {
           return (
             <div
               key={messageKey}
-              className="text-[11px] text-muted-foreground italic text-center py-1.5 px-3"
+              className="px-3 py-2 text-center text-xs italic text-[var(--pfm-text-muted,#64748b)]"
             >
               {messageText}
             </div>
@@ -423,29 +425,29 @@ function ChatMessages({ messages }: { messages: ChatMessage[] }) {
         }
 
         return (
-          <div key={messageKey} className={`flex gap-3 max-md:gap-2 ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+          <div key={messageKey} className={`flex gap-3 ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}>
             {message.role === 'assistant' && (
-              <div className="h-7 w-7 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0 max-md:h-6 max-md:w-6">
-                <Bot className="h-3.5 w-3.5 text-primary max-md:h-3 max-md:w-3" />
+              <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-[var(--pfm-primary-soft,#eff6ff)]">
+                <Bot className="h-4 w-4 text-[var(--pfm-primary,#1d4ed8)]" />
               </div>
             )}
-            <div className={`rounded-lg px-4 py-2 max-md:px-3 ${
+            <div className={`rounded-[var(--pfm-radius-panel,0.75rem)] px-4 py-3 ${
               message.role === 'user'
-                ? 'max-w-[85%] bg-primary text-primary-foreground'
-                : 'max-w-[92%] border bg-muted'
+                ? 'max-w-[80%] bg-[var(--pfm-primary,#1d4ed8)] text-white'
+                : 'max-w-[min(42rem,88%)] bg-[var(--pfm-surface-subtle,#f8fafc)] text-[var(--pfm-text,#0f172a)]'
             }`}>
               {message.role === 'assistant' ? (
-                <MarkdownMessage content={messageText} />
+                <MarkdownMessage content={messageText} className="max-md:text-[13px]" />
               ) : (
-                <p className="break-words whitespace-pre-wrap text-sm max-md:text-xs">{messageText}</p>
+                <p className="break-words whitespace-pre-wrap text-sm">{messageText}</p>
               )}
-              <span className="mt-1 block text-[10px] opacity-60 max-md:text-[9px]">
+              <span className="mt-1.5 block text-xs opacity-60">
                 {message.timestamp.toLocaleTimeString()}
               </span>
             </div>
             {message.role === 'user' && (
-              <div className="h-7 w-7 rounded-full bg-primary flex items-center justify-center flex-shrink-0 max-md:h-6 max-md:w-6">
-                <User className="h-3.5 w-3.5 text-primary-foreground max-md:h-3 max-md:w-3" />
+              <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-[var(--pfm-primary,#1d4ed8)]">
+                <User className="h-4 w-4 text-white" />
               </div>
             )}
           </div>
@@ -457,13 +459,13 @@ function ChatMessages({ messages }: { messages: ChatMessage[] }) {
 
 function AssistantPendingMessage() {
   return (
-    <div className="flex gap-3 justify-start max-md:gap-2" role="status" aria-live="polite">
-      <div className="h-7 w-7 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0 max-md:h-6 max-md:w-6">
-        <Bot className="h-3.5 w-3.5 text-primary max-md:h-3 max-md:w-3" />
+    <div className="flex justify-start gap-3" role="status" aria-live="polite">
+      <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-[var(--pfm-primary-soft,#eff6ff)]">
+        <Bot className="h-4 w-4 text-[var(--pfm-primary,#1d4ed8)]" />
       </div>
-      <div className="max-w-[92%] rounded-lg border border-primary/15 bg-muted px-4 py-2.5 max-md:px-3">
-        <div className="flex items-center gap-2 text-sm text-muted-foreground max-md:text-xs">
-          <Loader2 className="h-3.5 w-3.5 animate-spin text-primary flex-shrink-0" />
+      <div className="max-w-[min(42rem,88%)] rounded-[var(--pfm-radius-panel,0.75rem)] bg-[var(--pfm-surface-subtle,#f8fafc)] px-4 py-3">
+        <div className="flex items-center gap-2 text-[13px] text-[var(--pfm-text-muted,#64748b)]">
+          <Loader2 className="h-3.5 w-3.5 flex-shrink-0 animate-spin text-[var(--pfm-primary,#1d4ed8)]" />
           <span className="break-words">챗봇이 답변을 생성중입니다.</span>
         </div>
       </div>
@@ -479,32 +481,27 @@ function JobEventLog({
   if (events.length === 0) return null;
 
   return (
-    <div className="flex gap-3 justify-start max-md:gap-2">
-      <div className="h-7 w-7 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0 max-md:h-6 max-md:w-6">
-        <Bot className="h-3.5 w-3.5 text-primary max-md:h-3 max-md:w-3" />
-      </div>
-      <div className="max-w-[85%] rounded-lg bg-muted px-4 py-2 max-md:px-3">
-        <div className="space-y-1">
+    <div className="ml-11 max-w-[42rem] rounded-[var(--pfm-radius-panel,0.75rem)] bg-[var(--pfm-surface-inset,#f1f5f9)] px-3 py-2.5 max-sm:ml-0">
+        <div className="space-y-1.5">
           {events.slice(-5).map((event) => {
             const isFailed = event.type?.toLowerCase().includes('fail');
             return (
-              <div key={getJobEventKey(event)} className="flex items-center gap-2 text-xs text-muted-foreground max-md:gap-1.5 max-md:text-[10px]">
+              <div key={getJobEventKey(event)} className="flex items-start gap-2 text-[13px] text-[var(--pfm-text-muted,#64748b)]">
                 {isFailed
-                  ? <AlertCircle className="h-3 w-3 text-red-500 flex-shrink-0 max-md:h-2.5 max-md:w-2.5" />
-                  : <CheckCircle2 className="h-3 w-3 text-green-500 flex-shrink-0 max-md:h-2.5 max-md:w-2.5" />
+                  ? <AlertCircle className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-red-500" />
+                  : <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-green-600" />
                 }
                 <span className={`break-words ${isFailed ? 'text-red-500' : ''}`}>{typeof event.message === 'string' ? event.message : JSON.stringify(event.message)}</span>
               </div>
             );
           })}
           {isLoading && (
-            <div className="flex items-center gap-2 text-xs text-primary max-md:gap-1.5 max-md:text-[10px]">
-              <Loader2 className="h-3 w-3 animate-spin flex-shrink-0 max-md:h-2.5 max-md:w-2.5" />
+            <div className="flex items-start gap-2 text-[13px] text-[var(--pfm-primary,#1d4ed8)]">
+              <Loader2 className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 animate-spin" />
               <span className="break-words">{currentStep}</span>
             </div>
           )}
         </div>
-      </div>
     </div>
   );
 }
@@ -518,22 +515,22 @@ function MissingFieldsNotice({
   if (missingFields.length === 0 || stage !== 'draft') return null;
 
   return (
-    <div className="flex gap-3 justify-start max-md:gap-2">
-      <div className="h-7 w-7 rounded-full bg-amber-500/10 flex items-center justify-center flex-shrink-0 max-md:h-6 max-md:w-6">
-        <HelpCircle className="h-3.5 w-3.5 text-amber-500 max-md:h-3 max-md:w-3" />
+    <div className="flex justify-start gap-3">
+      <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-amber-500/10">
+        <HelpCircle className="h-4 w-4 text-amber-600" />
       </div>
-      <div className="max-w-[85%] rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 dark:border-amber-800 dark:bg-amber-950/20 max-md:px-3">
-        <p className="mb-2 text-xs font-medium text-amber-700 dark:text-amber-400 max-md:text-[10px]">
+      <div className="max-w-[min(42rem,88%)] rounded-[var(--pfm-radius-panel,0.75rem)] border-l-2 border-amber-400 bg-amber-50 px-4 py-3 dark:bg-amber-950/20">
+        <p className="mb-2 text-[13px] font-medium text-amber-800 dark:text-amber-300">
           {needsLlmValidationReview && displayMissingFields.length === 0
             ? '파라미터 값 검토가 필요합니다'
             : '파라미터 검토가 필요합니다'}
         </p>
         {displayMissingFields.length > 0 && (
-          <p className="text-xs text-amber-800 dark:text-amber-300 max-md:text-[10px]">
+          <p className="text-[13px] text-amber-800 dark:text-amber-300">
             누락된 파라미터: {displayMissingFields.join(', ')}
           </p>
         )}
-        <p className="mt-2 text-[10px] text-amber-500 dark:text-amber-600 max-md:text-[9px]">
+        <p className="mt-2 text-xs leading-5 text-amber-700 dark:text-amber-400">
           {needsLlmValidationReview && displayMissingFields.length === 0
             ? '필수 항목은 채워졌습니다. 숫자 범위와 파라미터 조합이 물리적으로 타당한지 확인해주세요.'
             : '파라미터 패널에서 값을 직접 입력하거나 기본값을 적용해주세요.'}
@@ -549,9 +546,9 @@ function WorkflowErrorNotice({
 }: Pick<ChatWorkflowView, 'error' | 'errorDetails'>) {
   if (errorDetails) {
     return (
-      <div className="flex gap-3 justify-start max-md:gap-2">
-        <div className="h-7 w-7 rounded-full bg-destructive/10 flex items-center justify-center flex-shrink-0 max-md:h-6 max-md:w-6">
-          <AlertCircle className="h-3.5 w-3.5 text-destructive max-md:h-3 max-md:w-3" />
+      <div className="flex justify-start gap-3">
+        <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-destructive/10">
+          <AlertCircle className="h-4 w-4 text-destructive" />
         </div>
         <div className="max-w-[92%] flex-1">
           <ApiErrorNotice error={errorDetails} showDetails compact />
@@ -563,9 +560,9 @@ function WorkflowErrorNotice({
   if (!error) return null;
 
   return (
-    <div className="flex gap-3 justify-start max-md:gap-2">
-      <div className="h-7 w-7 rounded-full bg-destructive/10 flex items-center justify-center flex-shrink-0 max-md:h-6 max-md:w-6">
-        <AlertCircle className="h-3.5 w-3.5 text-destructive max-md:h-3 max-md:w-3" />
+    <div className="flex justify-start gap-3">
+      <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-destructive/10">
+        <AlertCircle className="h-4 w-4 text-destructive" />
       </div>
       <div className="max-w-[92%] flex-1">
         <ApiErrorNotice error={toDisplayError(error)} compact />
@@ -585,20 +582,20 @@ function StartSimulationNotice({
   if (!canStartSimulation) return null;
 
   return (
-    <div className="flex gap-3 justify-start max-md:gap-2">
-      <div className="h-7 w-7 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0 max-md:h-6 max-md:w-6">
-        <Play className="h-3.5 w-3.5 text-primary max-md:h-3 max-md:w-3" />
+    <div className="flex justify-start gap-3">
+      <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-[var(--pfm-primary-soft,#eff6ff)]">
+        <Play className="h-4 w-4 text-[var(--pfm-primary,#1d4ed8)]" />
       </div>
-      <div className="max-w-[85%] rounded-lg border border-primary/20 bg-primary/5 px-4 py-2.5 max-md:px-3">
-        <p className="mb-2 text-xs font-medium text-primary max-md:text-[10px]">
+      <div className="max-w-[min(42rem,88%)] rounded-[var(--pfm-radius-panel,0.75rem)] border-l-2 border-[var(--pfm-primary,#1d4ed8)] bg-[var(--pfm-primary-soft,#eff6ff)] px-4 py-3">
+        <p className="mb-2 text-[13px] font-medium text-[var(--pfm-primary,#1d4ed8)]">
           {t('simulation2.chat.startNoticeTitle')}
         </p>
-        <p className="mb-2 text-xs text-muted-foreground max-md:text-[10px]">
+        <p className="mb-3 text-[13px] text-[var(--pfm-text-muted,#64748b)]">
           {t('simulation2.chat.startNoticeDescription')}
         </p>
         <Button
           size="sm"
-          className="h-8 text-xs"
+          className="h-9 text-xs [@media(pointer:coarse)]:h-11"
           disabled={isLoading || isEditing}
           onClick={() => void onStartSimulation()}
         >
@@ -616,13 +613,13 @@ function ReadyNotice({ stage }: Pick<ChatWorkflowView, 'stage'>) {
   if (stage !== 'ready') return null;
 
   return (
-    <div className="flex gap-3 justify-start max-md:gap-2">
-      <div className="h-7 w-7 rounded-full bg-green-500/10 flex items-center justify-center flex-shrink-0 max-md:h-6 max-md:w-6">
-        <CheckCircle2 className="h-3.5 w-3.5 text-green-500 max-md:h-3 max-md:w-3" />
+    <div className="flex justify-start gap-3">
+      <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-green-500/10">
+        <CheckCircle2 className="h-4 w-4 text-green-600" />
       </div>
-      <div className="max-w-[85%] rounded-lg border border-green-200 bg-green-50 px-4 py-2 dark:border-green-800 dark:bg-green-950/20 max-md:px-3">
-        <p className="mb-1 text-xs font-medium text-green-700 dark:text-green-400 max-md:text-[10px]">{t('simulation2.chat.simulationCompleted')}!</p>
-        <p className="text-xs text-muted-foreground max-md:text-[10px]">
+      <div className="max-w-[min(42rem,88%)] rounded-[var(--pfm-radius-panel,0.75rem)] border-l-2 border-green-500 bg-green-50 px-4 py-3 dark:bg-green-950/20">
+        <p className="mb-1 text-[13px] font-medium text-green-700 dark:text-green-400">{t('simulation2.chat.simulationCompleted')}!</p>
+        <p className="text-[13px] text-[var(--pfm-text-muted,#64748b)]">
           {t('simulation2.chat.readyNoticeDescription')}
         </p>
       </div>
@@ -669,13 +666,13 @@ function ChatActionToolbar({
   if (!canStopJob && !canShowOpenViz && !canCloseViz) return null;
 
   return (
-    <div className="flex flex-wrap gap-1.5 mb-2">
+    <div className="mb-2 flex flex-wrap gap-2">
       {canStopJob && (
         <Button
           onClick={() => void onStopWorkflow()}
           variant="destructive"
           size="sm"
-          className="h-8 text-xs max-md:text-[11px]"
+          className="h-9 text-xs [@media(pointer:coarse)]:h-11"
           disabled={isStopJobDisabled}
           title={stopJobButtonTitle}
         >
@@ -694,7 +691,7 @@ function ChatActionToolbar({
           variant={canOpenViz ? 'default' : 'secondary'}
           size="sm"
           title={isBackendActionPending ? t('simulation2.requestPending') : openVizButtonTitle}
-          className={`h-8 text-xs max-md:text-[11px] ${canOpenViz && !isBackendActionPending ? '' : 'cursor-not-allowed opacity-60'}`}
+          className={`h-9 text-xs [@media(pointer:coarse)]:h-11 ${canOpenViz && !isBackendActionPending ? '' : 'cursor-not-allowed opacity-60'}`}
         >
           {isOpenVizPending ? (
             <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
@@ -711,7 +708,7 @@ function ChatActionToolbar({
           onClick={() => void onCloseCurrentVisualization()}
           variant="outline"
           size="sm"
-          className="h-8 text-xs max-md:text-[11px]"
+          className="h-9 border-[var(--pfm-border,#e2e8f0)] text-xs [@media(pointer:coarse)]:h-11"
           disabled={isBackendActionPending}
           title={isBackendActionPending ? t('simulation2.requestPending') : t('simulation2.closeVisualization')}
         >
@@ -743,7 +740,7 @@ function ChatInput({
   }, [input]);
 
   return (
-    <div className="flex gap-2 items-end">
+    <div className="flex items-end gap-2">
       <Textarea
         ref={textareaRef}
         id="simulation-chat-message"
@@ -758,14 +755,14 @@ function ChatInput({
           }
         }}
         placeholder={t('simulation2.chat.inputPlaceholder')}
-        className="h-[45px] min-h-[45px] resize-none overflow-hidden text-sm [@media(pointer:coarse)]:h-12 [@media(pointer:coarse)]:min-h-12 [@media(pointer:coarse)]:text-xs"
+        className="h-[52px] min-h-[52px] resize-none overflow-hidden rounded-[var(--pfm-radius-control,0.5rem)] border-[var(--pfm-border-strong,#cbd5e1)] bg-[var(--pfm-surface,#fff)] px-4 py-3 text-sm leading-5 focus-visible:ring-[var(--pfm-primary,#1d4ed8)]"
         disabled={isLoading}
       />
       <Button
         onClick={() => void onSendMessage()}
         disabled={!input.trim() || isLoading}
         size={null}
-        className="h-[45px] w-[45px] flex-shrink-0 p-0 [&_svg]:h-5 [&_svg]:w-5 [@media(pointer:coarse)]:h-12 [@media(pointer:coarse)]:w-12"
+        className="h-[52px] w-[52px] flex-shrink-0 rounded-[var(--pfm-radius-control,0.5rem)] p-0 [&_svg]:h-5 [&_svg]:w-5"
         title={t('simulation2.chat.sendMessage')}
       >
         {isLoading
@@ -820,7 +817,7 @@ export function ChatPanel({
   }, [messages, isAwaitingAssistantResponse, workflow.events, workflow.stage]);
 
   return (
-    <Card className={`flex min-h-0 flex-col overflow-hidden ${className}`}>
+    <Card className={`flex min-h-0 flex-col overflow-hidden rounded-none border-0 bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#0f172a)] shadow-none ${className}`}>
       <ChatPanelHeader
         currentSession={currentSession}
         onDeletedSession={onDeletedSession}
@@ -831,17 +828,18 @@ export function ChatPanel({
       <CardContent className="flex min-h-0 flex-1 flex-col p-0">
         <ScrollArea
           ref={chatScrollRef}
-          className="min-h-0 flex-1 p-4 max-md:p-3"
+          className="min-h-0 flex-1"
         >
-          {messages.length === 0 && !isWorkflowActive ? (
-            <EmptyChatState
-              displayNickname={displayNickname}
-              examplePrompts={examplePrompts}
-              isLoading={isLoading}
-              onSendMessage={onSendMessage}
-            />
-          ) : (
-            <div className="space-y-3 max-md:space-y-2">
+          <div className="mx-auto w-full max-w-[720px] px-4 py-5 max-sm:px-3 max-sm:py-4">
+            {messages.length === 0 && !isWorkflowActive ? (
+              <EmptyChatState
+                displayNickname={displayNickname}
+                examplePrompts={examplePrompts}
+                isLoading={isLoading}
+                onSendMessage={onSendMessage}
+              />
+            ) : (
+              <div className="space-y-4">
               <ChatMessages messages={messages} />
               {isAwaitingAssistantResponse && <AssistantPendingMessage />}
               <JobEventLog
@@ -866,11 +864,13 @@ export function ChatPanel({
                 onStartSimulation={onStartSimulation}
               />
               <ReadyNotice stage={workflow.stage} />
-            </div>
-          )}
+              </div>
+            )}
+          </div>
         </ScrollArea>
 
-        <div className="shrink-0 border-t border-slate-200 px-3 pb-1 pt-3 max-md:px-2 max-md:pt-2">
+        <div className="shrink-0 border-t border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface,#fff)] px-4 py-3 max-sm:px-3">
+          <div className="mx-auto w-full max-w-[720px]">
           {globalError && !workflow.error && (
             <div className="pb-2">
               <ApiErrorNotice error={globalError} compact />
@@ -899,6 +899,7 @@ export function ChatPanel({
             onInputChange={onInputChange}
             onSendMessage={onSendMessage}
           />
+          </div>
         </div>
       </CardContent>
     </Card>

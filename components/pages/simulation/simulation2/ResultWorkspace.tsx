@@ -4,7 +4,6 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Eye, Loader2, StopCircle } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ResultExplorerPanel } from '@/components/simulation/results/ResultExplorerPanel';
 import { VtkResultViewer } from '@/components/simulation/viewer/VtkResultViewer';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
@@ -64,18 +63,18 @@ function ResultWorkspaceHeader({
   const { t } = useOptionalLanguage();
 
   return (
-    <div className="flex items-center justify-between gap-2 border-b px-3 py-1.5 max-sm:flex-col max-sm:items-start max-md:px-2 max-md:py-1">
-      <CardTitle className="flex min-w-0 items-center gap-2 text-sm max-md:text-xs">
-        <Eye className="h-4 w-4 text-primary max-md:h-3 max-md:w-3" />
+    <div className="flex min-h-11 items-center justify-between gap-2 border-b border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] px-3 py-1.5 max-sm:flex-col max-sm:items-start max-sm:py-2 md:px-4">
+      <h2 className="flex min-w-0 items-center gap-2 text-sm font-semibold text-[var(--pfm-text,#132238)]">
+        <Eye className="h-4 w-4 text-[var(--pfm-primary,#07539a)]" />
         <span className="inline max-sm:hidden">{t('simulation2.resultWorkspace.title')}</span>
         <span className="hidden max-sm:inline">{t('simulation2.resultWorkspace.shortTitle')}</span>
-      </CardTitle>
+      </h2>
       <div className="flex w-auto items-center gap-2 max-sm:w-full max-md:gap-1.5">
         {canStopJob && (
           <Button
             variant="ghost"
             size="sm"
-            className="h-7 flex-shrink-0 px-2 text-red-500 hover:bg-red-500/10 hover:text-red-600 max-md:h-8"
+            className="h-9 flex-shrink-0 rounded-[var(--pfm-radius-control,8px)] px-2.5 text-xs text-red-600 hover:bg-red-50 hover:text-red-700 [@media(pointer:coarse)]:h-11"
             onClick={onStopWorkflow}
             disabled={isStopJobDisabled}
             title={stopJobButtonTitle}
@@ -85,7 +84,7 @@ function ResultWorkspaceHeader({
             ) : (
               <StopCircle className="mr-1 h-4 w-4 max-md:h-3 max-md:w-3" />
             )}
-            <span className="text-xs max-md:text-[10px]">{t('simulation2.resultWorkspace.stop')}</span>
+            <span className="text-xs">{t('simulation2.resultWorkspace.stop')}</span>
           </Button>
         )}
       </div>
@@ -119,7 +118,7 @@ function ViewerBody({
   if (!resultId || !fieldName) {
     return (
       <div className={cn(
-        'flex w-full items-center justify-center bg-muted/20 text-xs text-muted-foreground',
+        'flex w-full items-center justify-center bg-[var(--pfm-surface-inset,#eef3f8)] px-4 text-center text-xs text-[var(--pfm-text-muted,#5d6b7c)]',
         fillContainer ? 'h-full min-h-0' : 'h-[420px]',
       )}>
         {t('simulation2.resultWorkspace.selectVisualizableField')}
@@ -397,8 +396,9 @@ export function ResultWorkspace({
         role="group"
         aria-label={`${paneLabel} ${t('simulation2.resultWorkspace.visualizationPane')}`}
         aria-current={isSelected ? 'true' : undefined}
+        tabIndex={isSplitMode ? 0 : -1}
         className={cn(
-          'relative h-full min-h-0 overflow-hidden border border-transparent bg-background',
+          'relative h-full min-h-0 overflow-hidden bg-[#060709]',
           isSplitMode && isSelected && 'z-10',
         )}
         onPointerDownCapture={() => selectVisualizationPane(paneIndex)}
@@ -418,17 +418,22 @@ export function ResultWorkspace({
           showViewerChrome={!isSplitMode || isSelected}
           fillContainer
         />
+        {isSplitMode && (
+          <span className="pointer-events-none absolute right-2 top-2 z-30 max-w-[calc(100%-1rem)] truncate rounded-full border border-white/15 bg-slate-950/70 px-2.5 py-1 text-xs font-medium text-white/90 shadow-sm backdrop-blur">
+            {paneLabel}
+          </span>
+        )}
         {isSplitMode && isSelected && (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 z-30 border-[5px] border-blue-500"
+            className="pointer-events-none absolute inset-0 z-20 ring-2 ring-inset ring-[var(--pfm-primary,#07539a)]"
           />
         )}
       </div>
     );
   };
 
-  const splitHandleClass = 'relative z-20 touch-none rounded-none border-0 bg-slate-200/80 p-0 outline-none transition-colors hover:bg-yellow-200 focus-visible:bg-yellow-200 focus-visible:ring-2 focus-visible:ring-yellow-300';
+  const splitHandleClass = 'relative z-20 touch-none rounded-none border-0 bg-[var(--pfm-border-strong,#becbda)] p-0 outline-none transition-colors hover:bg-[var(--pfm-primary,#07539a)] focus-visible:bg-[var(--pfm-primary,#07539a)] focus-visible:ring-2 focus-visible:ring-[var(--pfm-primary,#07539a)]';
 
   const viewerContent = (() => {
     if (visualizationSplitMode === 'single') {
@@ -451,7 +456,7 @@ export function ResultWorkspace({
           <div className="min-h-0 overflow-hidden">{renderViewerPane(0)}</div>
           <button
             type="button"
-            className={cn(splitHandleClass, "cursor-col-resize after:absolute after:-inset-x-4 after:inset-y-0 after:content-['']")}
+            className={cn(splitHandleClass, "cursor-col-resize after:absolute after:-inset-x-[17px] after:inset-y-0 after:content-['']")}
             aria-label={t('simulation2.resultWorkspace.resizeSplitTwo')}
             aria-orientation="vertical"
             role="separator"
@@ -477,7 +482,7 @@ export function ResultWorkspace({
         </div>
         <button
           type="button"
-          className={cn(splitHandleClass, "cursor-col-resize after:absolute after:-inset-x-4 after:inset-y-0 after:content-['']")}
+          className={cn(splitHandleClass, "cursor-col-resize after:absolute after:-inset-x-[17px] after:inset-y-0 after:content-['']")}
           style={{ gridColumn: 2, gridRow: '1 / 4' }}
           aria-label={t('simulation2.resultWorkspace.resizeSplitFourColumns')}
           aria-orientation="vertical"
@@ -490,7 +495,7 @@ export function ResultWorkspace({
         </div>
         <button
           type="button"
-          className={cn(splitHandleClass, "cursor-row-resize after:absolute after:inset-x-0 after:-inset-y-4 after:content-['']")}
+          className={cn(splitHandleClass, "cursor-row-resize after:absolute after:inset-x-0 after:-inset-y-[17px] after:content-['']")}
           style={{ gridColumn: '1 / 4', gridRow: 2 }}
           aria-label={t('simulation2.resultWorkspace.resizeSplitFourRows')}
           aria-orientation="horizontal"
@@ -523,22 +528,20 @@ export function ResultWorkspace({
       )}
 
       {shouldShowViewer && showVisualization && (
-        <Card className="flex h-full min-h-0 flex-col overflow-hidden">
-          <CardHeader className="p-0 md:p-0">
-            <ResultWorkspaceHeader {...headerProps} />
-          </CardHeader>
-          <CardContent className="flex min-h-0 flex-1 flex-col p-0 md:p-0">
+        <section className="flex h-full min-h-0 flex-col overflow-hidden rounded-[var(--pfm-radius-panel,12px)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)]">
+          <ResultWorkspaceHeader {...headerProps} />
+          <div className="flex min-h-0 flex-1 flex-col">
             {isSplitMode && (
               <div
                 ref={setVisualizationChromePortalElement}
-                className="sticky top-0 z-30 shrink-0 bg-background"
+                className="sticky top-0 z-30 shrink-0 bg-[var(--pfm-surface,#fff)]"
               />
             )}
             <div ref={viewerSurfaceRef} className="min-h-0 flex-1">
               {viewerContent}
             </div>
-          </CardContent>
-        </Card>
+          </div>
+        </section>
       )}
     </div>
   );
