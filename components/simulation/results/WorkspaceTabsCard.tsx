@@ -24,6 +24,8 @@ interface WorkspaceJobResultsProps {
   onCancelJob?: (jobId: string) => void;
   onSelectResult?: (result: ResultSummary) => void;
   onOpenResultVisualization?: (result: ResultSummary) => void;
+  canOpenFeedbackSheet?: boolean;
+  onOpenFeedbackSheet?: (jobId: string) => void;
   selectedResultId?: string | null;
 }
 
@@ -77,6 +79,8 @@ export function WorkspaceTabsCard({
               onCancelJob={jobResults.onCancelJob}
               onSelectResult={jobResults.onSelectResult}
               onOpenResultVisualization={jobResults.onOpenResultVisualization}
+              canOpenFeedbackSheet={jobResults.canOpenFeedbackSheet ?? false}
+              onOpenFeedbackSheet={jobResults.onOpenFeedbackSheet}
               selectedResultId={jobResults.selectedResultId ?? null}
             />
           </TabsContent>

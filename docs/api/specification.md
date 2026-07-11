@@ -695,3 +695,103 @@
   - `FORBIDDEN`: 접근 권한 없음.
   - `NOT_FOUND`: 조회 대상 없음.
   - `UPSTREAM_REQUEST_ERROR`: 처리되지 않은 Lab 연동 실패.
+
+## 2026-07-11 PFM Feedback Contracts
+
+### PUT /api/v1/chat-sessions/{sessionId}/messages/{messageId}/feedback
+- Description: stores a single feedback value for an AI assistant chat message.
+- Frontend access policy: only `admin` and `kmu_cmsl` users can see or call this feature.
+- Path params:
+  - `sessionId`: string, required, chat session UUID/path segment.
+  - `messageId`: string, required, assistant message UUID/path segment.
+- Request body:
+  - `feedbackType`: string, required, one of `LIKE`, `DISLIKE`.
+- Response body:
+  - `feedbackId`: string, required.
+  - `messageId`: string, required.
+  - `raterAccountId`: string, required.
+  - `feedbackType`: string, required, one of `LIKE`, `DISLIKE`.
+  - `createdAt`: string, required, ISO datetime.
+  - `updatedAt`: string, required, ISO datetime.
+- Status codes:
+  - `200 OK`: feedback saved or replaced.
+  - `401`: unauthenticated.
+  - `403`: role is not `admin` or `kmu_cmsl`, or message cannot be rated.
+  - `404`: chat session or message not found.
+  - `422`: invalid feedback type or request body.
+
+### Feedback Sheet Form Family
+- Description: manages feedback sheet definitions, columns, and job feedback rows.
+- Frontend access policy: feedback sheet surfaces are rendered only for `admin` and `kmu_cmsl`. Direct navigation uses `/simulation2/feedback-sheet`, while the admin console embeds the same sheet surface at `/cmsl20043?tab=feedback-sheets`. General users must not receive controls that call this endpoint family.
+- Form DTO:
+  - `formId`: string, required.
+  - `name`: string, required.
+  - `description`: string | null, required.
+  - `createdBy`: string, required.
+  - `updatedBy`: string, required.
+  - `columns`: `FeedbackFormColumn[]`, required.
+  - `createdAt`: string, required.
+  - `updatedAt`: string, required.
+- Column DTO:
+  - `columnId`: string, required.
+  - `name`: string, required.
+  - `dataType`: string, required, one of `text`, `number`, `boolean`, `datetime`, `json`.
+  - `description`: string | null, required.
+  - `isRequired`: boolean, required.
+  - `displayOrder`: number, required.
+  - `createdAt`: string, required.
+  - `updatedAt`: string, required.
+- Row DTO:
+  - `rowId`: string, required.
+  - `formId`: string, required.
+  - `authorUserId`: string, required.
+  - `jobId`: string, required.
+  - `values`: object, required, keyed by `columnId`; values are sent as strings by the frontend.
+  - `createdAt`: string, required.
+  - `updatedAt`: string, required.
+
+#### GET /api/v1/feedback-forms
+- Query params: `page`, `size`.
+- Response body: `{ items, page, size, total }` where `items` is `FeedbackForm[]`.
+
+#### POST /api/v1/feedback-forms
+- Request body: `{ name: string, description?: string | null }`.
+- Response body: `FeedbackForm`.
+
+#### GET /api/v1/feedback-forms/{formId}
+- Response body: `FeedbackForm` with columns.
+
+#### PATCH /api/v1/feedback-forms/{formId}
+- Request body: `{ name?: string, description?: string | null }`.
+- Response body: `FeedbackForm`.
+
+#### DELETE /api/v1/feedback-forms/{formId}
+- Response body: `{ formId: string, deleted: boolean }`.
+
+#### POST /api/v1/feedback-forms/{formId}/columns
+- Request body: `{ name: string, dataType?: FeedbackColumnDataType, description?: string | null, isRequired?: boolean, displayOrder?: number }`.
+- Response body: `FeedbackForm`.
+
+#### PATCH /api/v1/feedback-forms/{formId}/columns/{columnId}
+- Request body: `{ name?: string, dataType?: FeedbackColumnDataType, description?: string | null, isRequired?: boolean, displayOrder?: number }`.
+- Response body: `FeedbackForm`.
+
+#### DELETE /api/v1/feedback-forms/{formId}/columns/{columnId}
+- Response body: `{ formId: string, columnId: string, deleted: boolean }`.
+
+#### GET /api/v1/feedback-forms/{formId}/rows
+- Query params: `page`, `size`, optional `jobId`, optional `authorUserId`.
+- Response body: `{ items, page, size, total }` where `items` is `FeedbackFormRow[]`.
+
+#### POST /api/v1/feedback-forms/{formId}/rows
+- Request body: `{ jobId: string, values: Record<string, string> }`.
+- Response body: `FeedbackFormRow`.
+
+#### PATCH /api/v1/feedback-forms/{formId}/rows/{rowId}
+- Frontend rule: show edit controls only for rows whose `authorUserId` equals the current authenticated user id.
+- Request body: `{ values: Record<string, string> }`.
+- Response body: `FeedbackFormRow`.
+
+#### DELETE /api/v1/feedback-forms/{formId}/rows/{rowId}
+- Frontend rule: show delete controls only for rows whose `authorUserId` equals the current authenticated user id.
+- Response body: `{ formId: string, rowId: string, deleted: boolean }`.

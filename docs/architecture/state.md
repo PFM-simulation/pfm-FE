@@ -86,6 +86,15 @@
 | simulation tree pagination state | `components/simulation/workbench/SimulationTreeSidebar.tsx` + `useChatSessions` | backend chat session page/total response, user previous/next intent, current simulation job page | No | 세션 목록은 좌측 패널 상단 컨트롤에서 `GET /api/v1/chat-sessions?page&size` 응답의 page/total로 이동한다. 현재 simulation의 job 목록은 이미 로드된 cache-only jobs 배열을 8개 단위로 나눠 표시하고, active job이 있으면 해당 job page로 자동 보정한다. |
 | chat session mutation state | `useChatSessions` + `SimulationTreeSidebar`/`ChatPanel` + `Simulation2Page` | 사용자 rename/delete intent, `PATCH/DELETE /api/v1/chat-sessions/{sessionId}` response | No | 좌측 트리는 row-level editing/deleting pending state와 rename validation error를 관리하고, 채팅 header는 현재 session title edit/delete pending state를 관리한다. rename 성공은 session/simulation 목록을 다시 읽고 현재 session이면 current chat session summary와 workflow title을 갱신한다. delete 성공은 목록을 다시 읽고 현재 session이면 workflow와 visualization state를 초기화한다. |
 
+## 2026-07-11 Feedback State
+
+| State | Owner | Source of Truth | Persisted | Notes |
+| --- | --- | --- | --- | --- |
+| `feedbackPromptJob` | `components/pages/simulation/Simulation2Page.tsx` | `workflow.jobId` plus terminal `workflow.jobStatus` | No | Opens the feedback prompt once per terminal job id for `admin` or `kmu_cmsl`. It stores only `{ jobId, status }` and is cleared when the dialog closes or the sheet route opens. |
+| `promptedFeedbackJobIdsRef` | `Simulation2Page` ref | Job ids already prompted in the current page lifetime | No | Prevents duplicate feedback prompts for the same terminal job while the user remains on the page. |
+| assistant message feedback selected/pending/error state | `components/pages/simulation/simulation2/ChatPanel.tsx` | `saveChatMessageFeedback` response and current button intent | No | Local UI state only. It does not mutate chat message DTOs and is rendered only for assistant messages with backend ids. |
+| feedback sheet form/column/row state | `components/pages/simulation/feedback/FeedbackSheetPage.tsx` | `lib/api/feedbackForms.ts` responses and user drafts | No | Holds selected form id/detail, form draft, column drafts, per-row cell drafts, new-row draft, active cell, active job id, loading flags, pending action key, and API error. The same component owns this state in standalone `/simulation2/feedback-sheet` and embedded `/cmsl20043?tab=feedback-sheets` modes. API DTO boundaries remain in `lib/api/feedbackForms.ts`. |
+
 ## Enum 값
 | Enum | Value | Meaning | Terminal | Notes |
 | --- | --- | --- | --- | --- |

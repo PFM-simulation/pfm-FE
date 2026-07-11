@@ -777,7 +777,8 @@ export function AdminPage3() {
   const isCmsTab =
     activeTab === 'cms-posts'
     || activeTab === 'cms-content'
-    || activeTab === 'cms-assets';
+    || activeTab === 'cms-assets'
+    || activeTab === 'feedback-sheets';
   const handleRefreshResults = useCallback(() => {
     void resultsQuery.refetch();
     if (selectedResultId) {
@@ -1183,6 +1184,14 @@ export function AdminPage3() {
 
         <TabsContent value="cms-posts" className="space-y-4">
           <AdminPage
+            embedded
+          />
+        </TabsContent>
+
+        <TabsContent value="feedback-sheets" className="space-y-4">
+          <FeedbackSheetPage
+            user={meQuery.data}
+            initialJobId={selectedJobId || null}
             embedded
           />
         </TabsContent>
