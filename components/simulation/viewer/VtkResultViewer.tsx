@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Camera,
@@ -1129,7 +1129,7 @@ function StatisticsGrid({ stats }: { stats: VtkSummaryStatistics | null }) {
   ];
 
   return (
-    <div className="grid grid-cols-2 gap-1 text-[11px]">
+    <div className="grid grid-cols-2 gap-1 text-xs">
       {rows.map(([label, value]) => (
         <div key={label} className="flex items-center justify-between gap-2 rounded border px-2 py-1">
           <span className="text-muted-foreground">{label}</span>
@@ -1414,7 +1414,7 @@ function AnalysisHoverChart({
       </svg>
       {hoveredRow ? (
         <div
-          className="pointer-events-none absolute z-10 max-w-[220px] -translate-x-1/2 rounded border bg-background/95 px-2 py-1 text-[11px] shadow-sm"
+          className="pointer-events-none absolute z-10 max-w-[220px] -translate-x-1/2 rounded border bg-background/95 px-2 py-1 text-xs shadow-sm"
           style={{
             left: `${(hoveredRow.plotX / ANALYSIS_CHART_WIDTH) * 100}%`,
             top: `${Math.max(0, ((hoveredRow.plotY / ANALYSIS_CHART_HEIGHT) * 100) - 4)}%`,
@@ -1427,7 +1427,7 @@ function AnalysisHoverChart({
           ) : null}
         </div>
       ) : null}
-      <div className="mt-1 grid grid-cols-1 gap-1 text-[10px] leading-4 text-muted-foreground sm:grid-cols-2">
+      <div className="mt-1 grid grid-cols-1 gap-1 text-xs leading-4 text-muted-foreground sm:grid-cols-2">
         <span>x: {xAxisLabel}</span>
         <span className="sm:text-right">y: {yAxisLabel}</span>
       </div>
@@ -1642,7 +1642,7 @@ function AnalysisMultiSeriesHoverChart({
       </svg>
       {hoveredRow ? (
         <div
-          className="pointer-events-none absolute z-10 max-w-[240px] -translate-x-1/2 rounded border bg-background/95 px-2 py-1 text-[11px] shadow-sm"
+          className="pointer-events-none absolute z-10 max-w-[240px] -translate-x-1/2 rounded border bg-background/95 px-2 py-1 text-xs shadow-sm"
           style={{
             left: `${(hoveredRow.plotX / ANALYSIS_CHART_WIDTH) * 100}%`,
             top: `${Math.max(0, ((hoveredRow.plotY / ANALYSIS_CHART_HEIGHT) * 100) - 4)}%`,
@@ -1656,7 +1656,7 @@ function AnalysisMultiSeriesHoverChart({
           ) : null}
         </div>
       ) : null}
-      <div className="mt-2 flex flex-wrap gap-2 text-[10px] text-muted-foreground">
+      <div className="mt-2 flex flex-wrap gap-2 text-xs text-muted-foreground">
         {series.map(item => (
           <span key={item.id} className="inline-flex items-center gap-1">
             <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: item.color }} />
@@ -1664,7 +1664,7 @@ function AnalysisMultiSeriesHoverChart({
           </span>
         ))}
       </div>
-      <div className="mt-1 grid grid-cols-1 gap-1 text-[10px] leading-4 text-muted-foreground sm:grid-cols-2">
+      <div className="mt-1 grid grid-cols-1 gap-1 text-xs leading-4 text-muted-foreground sm:grid-cols-2">
         <span>x: {xAxisLabel}</span>
         <span className="sm:text-right">y: {yAxisLabel}</span>
       </div>
@@ -1691,7 +1691,7 @@ function AnalysisValueTable({
 }) {
   if (rows.length === 0) {
     return (
-      <div className="flex h-20 items-center justify-center rounded border text-center text-[11px] text-muted-foreground">
+      <div className="flex h-20 items-center justify-center rounded border text-center text-xs text-muted-foreground">
         {emptyLabel}
       </div>
     );
@@ -1708,7 +1708,7 @@ function AnalysisValueTable({
         />
       ) : null}
       <div className={`${maxHeightClassName} overflow-auto rounded border`}>
-        <table className="w-full min-w-[340px] text-[11px]">
+        <table className="w-full min-w-[340px] text-xs">
           <thead className="sticky top-0 bg-background text-muted-foreground">
             <tr className="border-b">
               <th className="px-2 py-1 text-left font-medium">x: {xAxisLabel}</th>
@@ -1755,7 +1755,7 @@ function AnalysisMultiSeriesValueTable({
   const visibleSeries = series.filter(item => item.rows.length > 0);
   if (visibleSeries.length === 0) {
     return (
-      <div className="flex h-20 items-center justify-center rounded border text-center text-[11px] text-muted-foreground">
+      <div className="flex h-20 items-center justify-center rounded border text-center text-xs text-muted-foreground">
         {emptyLabel}
       </div>
     );
@@ -1772,7 +1772,7 @@ function AnalysisMultiSeriesValueTable({
         />
       ) : null}
       <div className={`${maxHeightClassName} overflow-auto rounded border`}>
-        <table className="w-full min-w-[420px] text-[11px]">
+        <table className="w-full min-w-[420px] text-xs">
           <thead className="sticky top-0 bg-background text-muted-foreground">
             <tr className="border-b">
               <th className="px-2 py-1 text-left font-medium">series</th>
@@ -1935,7 +1935,7 @@ function ToolHelpButton({
       type="button"
       variant="ghost"
       size="icon"
-      className="h-7 w-7 text-muted-foreground hover:text-foreground"
+      className="h-8 w-8 rounded-[var(--pfm-radius-control,8px)] text-[var(--pfm-text-muted,#5d6b7c)] hover:bg-[var(--pfm-primary-soft,#e7f1fb)] hover:text-[var(--pfm-primary,#07539a)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
       title={`${label} 도움말`}
       aria-label={`${label} 도움말`}
       onClick={() => onOpen(helpId)}
@@ -1955,8 +1955,8 @@ function AnalysisToolHeader({
   onOpen: (helpId: VtkToolHelpId) => void;
 }) {
   return (
-    <div className="mb-2 flex items-center justify-between gap-2">
-      <span className="text-xs font-medium">{label}</span>
+    <div className="mb-3 flex items-center justify-between gap-2 border-b border-[var(--pfm-border,#d9e2ec)] pb-2">
+      <span className="text-sm font-semibold text-[var(--pfm-text,#132238)]">{label}</span>
       <ToolHelpButton helpId={helpId} label={label} onOpen={onOpen} />
     </div>
   );
@@ -1986,15 +1986,18 @@ function LabeledToolbarButton({
       type="button"
       variant={variant}
       size="sm"
-      className={cn('h-12 w-14 flex-col gap-0.5 px-1 py-1 text-[10px] leading-none', className)}
+      className={cn(
+        'h-9 min-w-9 gap-1.5 rounded-[var(--pfm-radius-control,8px)] px-2 text-xs leading-none [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11',
+        className,
+      )}
       title={title}
       aria-label={title}
       aria-pressed={ariaPressed}
       disabled={disabled}
       onClick={onClick}
     >
-      <span className="flex h-5 items-center justify-center">{icon}</span>
-      <span className="max-w-full truncate">{label}</span>
+      <span className="flex h-5 shrink-0 items-center justify-center">{icon}</span>
+      <span className="hidden max-w-20 truncate min-[1100px]:inline">{label}</span>
     </Button>
   );
 }
@@ -2007,7 +2010,7 @@ function CameraAxisOverlay({ axes }: { axes: VtkCameraAxisOverlayVector[] }) {
 
   return (
     <div
-      className="pointer-events-none absolute left-3 top-3 z-20 rounded-md border border-slate-200/80 bg-white/90 p-1.5 shadow-sm backdrop-blur"
+      className="pointer-events-none absolute left-2 top-2 z-20 rounded-[var(--pfm-radius-control,8px)] border border-white/15 bg-slate-950/70 p-1 text-white/90 shadow-sm backdrop-blur"
       aria-hidden="true"
       title="현재 카메라 기준 X/Y/Z 축 방향"
     >
@@ -2127,6 +2130,7 @@ export function VtkResultViewer({
   fillContainer = false,
 }: VtkResultViewerProps) {
   const { t } = useOptionalLanguage();
+  const formControlIdPrefix = useId();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<VtkScene | null>(null);
   const activePolyDataRef = useRef<VtkPolyDataInstance | null>(null);
@@ -2499,12 +2503,12 @@ export function VtkResultViewer({
     : t('simulation2.vtk.analysisScopeLoaded');
   const shouldUseExternalToolLayout = preferExternalTools || !!toolsPortalElement;
   const toolSectionClass = shouldUseExternalToolLayout
-    ? 'space-y-3 text-xs'
-    : 'grid gap-3 border-b px-4 py-3 text-xs max-md:px-3 lg:grid-cols-[220px_minmax(0,1fr)_320px]';
-  const customColorStopClass = 'space-y-2 rounded-md border bg-background/70 p-2';
+    ? 'pfm-vtk-tool-surface space-y-4 text-xs text-[var(--pfm-text,#132238)]'
+    : 'pfm-vtk-tool-surface grid gap-4 border-b border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] px-4 py-4 text-xs text-[var(--pfm-text,#132238)] max-md:px-3 lg:grid-cols-[220px_minmax(0,1fr)_320px]';
+  const customColorStopClass = 'space-y-2 rounded-[var(--pfm-radius-control,8px)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] p-2.5';
   const analysisSectionClass = shouldUseExternalToolLayout
-    ? 'space-y-3 text-xs'
-    : 'border-b px-4 py-3 text-xs max-md:px-3';
+    ? 'pfm-vtk-tool-surface space-y-4 text-xs text-[var(--pfm-text,#132238)]'
+    : 'pfm-vtk-tool-surface border-b border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] px-4 py-4 text-xs text-[var(--pfm-text,#132238)] max-md:px-3';
   const analysisTabsListClass = shouldUseExternalToolLayout
     ? 'grid h-auto w-full grid-cols-3'
     : 'grid h-auto w-full grid-cols-3 lg:grid-cols-7';
@@ -3096,23 +3100,30 @@ export function VtkResultViewer({
 
   const viewerChromeNode = showViewerChrome ? (
     <>
-      <div className="flex flex-wrap items-center gap-1.5 border-b px-3 py-1.5 max-md:px-2 max-md:py-1">
+      <div className="flex min-h-11 flex-nowrap items-center gap-2 overflow-x-auto overscroll-x-contain border-b border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] px-2.5 py-1.5 [scrollbar-width:thin] md:px-3">
         {!shouldUseExternalToolLayout && (
           <CustomFieldSelector
             selectedField={fieldName}
             fieldsAvailable={fieldsAvailable}
-            triggerClassName="h-8 w-[180px] text-xs max-sm:w-full"
-            inputClassName="h-8"
+            className="max-xl:shrink-0"
+            triggerClassName="h-9 w-[168px] shrink-0 rounded-[var(--pfm-radius-control,8px)] text-xs [@media(pointer:coarse)]:h-11"
+            inputClassName="h-9 [@media(pointer:coarse)]:h-11"
             compact
             onFieldChange={onFieldChange}
           />
         )}
 
         <Select
+          name="renderMode"
           value={selectedRenderMode}
           onValueChange={value => setSelectedRenderMode(value as VtkRenderMode)}
         >
-          <SelectTrigger className="h-8 w-[132px] text-xs max-sm:w-full" title={t('simulation2.vtk.renderMode')}>
+          <SelectTrigger
+            id={`${formControlIdPrefix}-render-mode`}
+            className="h-9 w-[124px] shrink-0 rounded-[var(--pfm-radius-control,8px)] text-xs [@media(pointer:coarse)]:h-11"
+            title={t('simulation2.vtk.renderMode')}
+            aria-label={t('simulation2.vtk.renderMode')}
+          >
             <SelectValue placeholder={t('simulation2.vtk.renderMode')} />
           </SelectTrigger>
           <SelectContent>
@@ -3128,11 +3139,14 @@ export function VtkResultViewer({
         </Select>
 
         <label
-          className="flex h-8 items-center gap-2 rounded-md border border-input bg-background px-2 text-xs max-sm:w-full"
+          htmlFor={`${formControlIdPrefix}-background-color`}
+          className="flex h-9 shrink-0 items-center gap-2 rounded-[var(--pfm-radius-control,8px)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] px-2 text-xs [@media(pointer:coarse)]:h-11"
           title={t('simulation2.vtk.background')}
         >
-          <span className="text-muted-foreground">{t('simulation2.vtk.background')}</span>
+          <span className="hidden text-[var(--pfm-text-muted,#5d6b7c)] min-[1100px]:inline">{t('simulation2.vtk.background')}</span>
           <input
+            id={`${formControlIdPrefix}-background-color`}
+            name="viewerBackgroundColor"
             type="color"
             value={viewerBackgroundColor}
             aria-label="VTK viewer background color"
@@ -3141,7 +3155,7 @@ export function VtkResultViewer({
           />
         </label>
 
-        <div className="flex min-w-[320px] flex-1 flex-wrap items-center gap-1.5 max-sm:min-w-full">
+        <div className="flex min-w-[300px] flex-1 flex-nowrap items-center gap-1.5 rounded-[var(--pfm-radius-control,8px)] bg-[var(--pfm-surface-subtle,#f7f9fc)] p-1">
           <LabeledToolbarButton
             icon={<ChevronFirst className="h-4 w-4" />}
             label="-5"
@@ -3157,7 +3171,10 @@ export function VtkResultViewer({
             onClick={() => handleTimelineMove(-1)}
           />
           <Slider
-            className="min-w-[140px] flex-1 basis-[160px]"
+            id={`${formControlIdPrefix}-timestep`}
+            name="timestep"
+            aria-label={t('simulation2.viewerControl.timestep')}
+            className="pfm-touch-slider min-w-[96px] flex-1 basis-[140px] [@media(pointer:coarse)]:h-11"
             min={cache.firstTimestep ?? 0}
             max={cache.lastTimestep ?? 0}
             step={1}
@@ -3168,6 +3185,8 @@ export function VtkResultViewer({
           />
           <div className="flex items-center gap-1">
             <Input
+              id={`${formControlIdPrefix}-timestep-input`}
+              name="timestepInput"
               value={timestepInputDraft}
               aria-label={t('simulation2.vtk.directTimestepInput')}
               aria-invalid={timestepInputError ? true : undefined}
@@ -3176,7 +3195,7 @@ export function VtkResultViewer({
               min={0}
               max={directTimestepMax ?? undefined}
               placeholder={directTimestepMax === null ? '0' : `0-${directTimestepMax}`}
-              className="h-8 w-24 px-2 text-xs font-mono"
+              className="h-9 w-20 rounded-[var(--pfm-radius-control,8px)] px-2 text-xs font-mono [@media(pointer:coarse)]:h-11"
               disabled={!canUseTimeline}
               onChange={event => {
                 setTimestepInputDraft(event.target.value);
@@ -3215,7 +3234,7 @@ export function VtkResultViewer({
           />
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex shrink-0 flex-nowrap items-center gap-1 rounded-[var(--pfm-radius-control,8px)] bg-[var(--pfm-surface-subtle,#f7f9fc)] p-1">
           <LabeledToolbarButton
             icon={cache.metadataPending ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -3251,7 +3270,7 @@ export function VtkResultViewer({
             variant={lock2dView ? 'default' : 'ghost'}
             className={cn(
               'w-16',
-              lock2dView && 'bg-slate-800 text-white hover:bg-slate-900',
+              lock2dView && 'bg-[var(--pfm-primary,#07539a)] text-white hover:bg-[var(--pfm-primary,#07539a)]/90',
             )}
             title={lock2dView ? t('simulation2.vtk.lock2dOnTitle') : t('simulation2.vtk.lock2dOffTitle')}
             ariaPressed={lock2dView}
@@ -3266,7 +3285,7 @@ export function VtkResultViewer({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2 text-xs text-muted-foreground max-md:px-3">
+      <div className="flex min-h-8 flex-nowrap items-center gap-4 overflow-x-auto overscroll-x-contain border-b border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] px-3 py-1.5 text-xs text-[var(--pfm-text-muted,#5d6b7c)] [scrollbar-width:thin]">
         <span>{t('simulation2.vtk.statusTimestep')} {cache.currentTimestep ?? '-'} / {cache.totalTimesteps || '-'}</span>
         {timestepInputError && (
           <span className="font-medium text-destructive">{timestepInputError}</span>
@@ -3295,7 +3314,7 @@ export function VtkResultViewer({
   ) : null;
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-background">
+    <div className="flex h-full min-h-0 flex-col bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#132238)]">
       {viewerChromeNode
         ? viewerChromePortalElement
           ? createPortal(viewerChromeNode, viewerChromePortalElement)
@@ -3309,14 +3328,14 @@ export function VtkResultViewer({
       <div className={toolSectionClass}>
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2">
-            <Label className="flex items-center gap-1.5 text-xs">
+            <Label htmlFor={`${formControlIdPrefix}-color-map`} className="flex items-center gap-1.5 text-xs">
               <Palette className="h-3.5 w-3.5" />
               {t('simulation2.vtk.colorMap')}
             </Label>
             <ToolHelpButton helpId="colorMap" label={t('simulation2.vtk.colorMap')} onOpen={setActiveToolHelp} />
           </div>
-          <Select value={selectedColorMapId} onValueChange={setSelectedColorMapId}>
-            <SelectTrigger className="h-8 text-xs">
+          <Select name="colorMap" value={selectedColorMapId} onValueChange={setSelectedColorMapId}>
+            <SelectTrigger id={`${formControlIdPrefix}-color-map`} className="h-8 text-xs">
               <SelectValue placeholder={t('simulation2.vtk.colorMap')} />
             </SelectTrigger>
             <SelectContent>
@@ -3328,14 +3347,14 @@ export function VtkResultViewer({
               <SelectItem value={CUSTOM_VTK_COLOR_MAP_ID}>{t('simulation2.vtk.custom')}</SelectItem>
             </SelectContent>
           </Select>
-          <p className="text-[11px] leading-4 text-muted-foreground">{activeColorMap.description}</p>
+          <p className="text-xs leading-4 text-muted-foreground">{activeColorMap.description}</p>
         </div>
 
         <div className="min-w-0 space-y-1.5">
           {selectedColorMapId === CUSTOM_VTK_COLOR_MAP_ID ? (
             <>
               <div className="flex items-center justify-between gap-2">
-                <Label className="text-xs">{t('simulation2.vtk.customPalette')}</Label>
+                <span className="text-xs font-medium">{t('simulation2.vtk.customPalette')}</span>
                 <div className="flex items-center gap-1">
                   <Button
                     type="button"
@@ -3373,6 +3392,8 @@ export function VtkResultViewer({
                     >
                       <div className="flex min-w-0 items-start gap-2">
                         <input
+                          id={`${formControlIdPrefix}-color-stop-${stop.id}-color`}
+                          name={`colorMapStops.${index}.color`}
                           type="color"
                           value={stop.color}
                           aria-label={`${t('simulation2.vtk.colorStopColor')} ${index + 1}`}
@@ -3381,17 +3402,19 @@ export function VtkResultViewer({
                         />
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium">
+                            <span className="rounded bg-muted px-1.5 py-0.5 text-xs font-medium">
                               {rangeMeaning}
                             </span>
-                            <span className="rounded border px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                            <span className="rounded border px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
                               {percent}%
                             </span>
-                            <span className="rounded border px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                            <span className="rounded border px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
                               scalar {scalarLabel}
                             </span>
                           </div>
                           <Input
+                            id={`${formControlIdPrefix}-color-stop-${stop.id}-label`}
+                            name={`colorMapStops.${index}.label`}
                             className="h-7 text-xs"
                             value={stop.label ?? ''}
                             placeholder={`${displayMeaning} ${t('simulation2.vtk.colorStopNameSuffix')}`}
@@ -3418,6 +3441,8 @@ export function VtkResultViewer({
                       </div>
                       <div className="grid grid-cols-[minmax(0,1fr)_42px] items-center gap-2">
                         <Slider
+                          id={`${formControlIdPrefix}-color-stop-${stop.id}-position`}
+                          name={`colorMapStops.${index}.position`}
                           min={0}
                           max={100}
                           step={1}
@@ -3428,7 +3453,7 @@ export function VtkResultViewer({
                             updateCustomColorStop(stop.id, { position: nextPercent / 100 });
                           }}
                         />
-                        <span className="text-right font-mono text-[11px] text-muted-foreground">
+                        <span className="text-right font-mono text-xs text-muted-foreground">
                           {percent}%
                         </span>
                       </div>
@@ -3437,11 +3462,11 @@ export function VtkResultViewer({
                 })}
               </div>
               {colorMapError ? (
-                <p className="text-[11px] leading-4 text-destructive">{colorMapError}</p>
+                <p className="text-xs leading-4 text-destructive">{colorMapError}</p>
               ) : null}
             </>
           ) : (
-            <div className="flex h-full min-h-[76px] items-center text-[11px] leading-4 text-muted-foreground">
+            <div className="flex h-full min-h-[76px] items-center text-xs leading-4 text-muted-foreground">
               {t('simulation2.vtk.templateMapping')}
             </div>
           )}
@@ -3468,7 +3493,7 @@ export function VtkResultViewer({
           </div>
           {colorLegendRows.length > 0 ? (
             <div className="max-h-32 overflow-auto rounded-md border">
-              <table className="w-full border-collapse text-[11px]">
+              <table className="w-full border-collapse text-xs">
                 <thead className="sticky top-0 bg-background">
                   <tr className="border-b text-muted-foreground">
                     <th className="w-12 px-2 py-1 text-left font-medium">{t('simulation2.vtk.color')}</th>
@@ -3493,7 +3518,7 @@ export function VtkResultViewer({
               </table>
             </div>
           ) : (
-            <p className="rounded-md border px-2 py-2 text-[11px] leading-4 text-muted-foreground">
+            <p className="rounded-md border px-2 py-2 text-xs leading-4 text-muted-foreground">
               {t('simulation2.vtk.scalarRangePending')}
             </p>
           )}
@@ -3509,16 +3534,22 @@ export function VtkResultViewer({
             <Sigma className="h-3.5 w-3.5" />
             {t('simulation2.vtk.analysisTools')}
           </div>
-          <span className="text-[11px] text-muted-foreground">{analysisScopeLabel}</span>
+          <span className="text-xs text-muted-foreground">{analysisScopeLabel}</span>
         </div>
 
         {hasCustomMultiSeriesAnalysis ? (
           <div className="mb-3 rounded-md border bg-background/70 p-2">
-            <div className="mb-2 text-[11px] font-medium text-muted-foreground">{t('simulation2.vtk.graphSeriesColors')}</div>
+            <div className="mb-2 text-xs font-medium text-muted-foreground">{t('simulation2.vtk.graphSeriesColors')}</div>
             <div className="grid gap-2">
               {customAnalysisSeries.map(series => (
-                <label key={series.id} className="grid grid-cols-[32px_minmax(0,1fr)] items-center gap-2 text-[11px]">
+                <label
+                  key={series.id}
+                  htmlFor={`${formControlIdPrefix}-analysis-series-${series.id}`}
+                  className="grid grid-cols-[32px_minmax(0,1fr)] items-center gap-2 text-xs"
+                >
                   <input
+                    id={`${formControlIdPrefix}-analysis-series-${series.id}`}
+                    name={`analysisSeriesColors.${series.id}`}
                     type="color"
                     value={series.color}
                     aria-label={`${series.label} graph color`}
@@ -3540,13 +3571,13 @@ export function VtkResultViewer({
 
         <Tabs defaultValue="colorMap" className="w-full">
           <TabsList className={analysisTabsListClass}>
-            <TabsTrigger value="colorMap" className="px-2 py-1.5 text-[11px]">{t('simulation2.vtk.tabColorMap')}</TabsTrigger>
-            <TabsTrigger value="range" className="px-2 py-1.5 text-[11px]">{t('simulation2.vtk.tabRange')}</TabsTrigger>
-            <TabsTrigger value="probe" className="px-2 py-1.5 text-[11px]">{t('simulation2.vtk.tabProbe')}</TabsTrigger>
-            <TabsTrigger value="profile" className="px-2 py-1.5 text-[11px]">{t('simulation2.vtk.tabProfile')}</TabsTrigger>
-            <TabsTrigger value="stats" className="px-2 py-1.5 text-[11px]">{t('simulation2.vtk.tabStats')}</TabsTrigger>
-            <TabsTrigger value="time" className="px-2 py-1.5 text-[11px]">{t('simulation2.vtk.tabTime')}</TabsTrigger>
-            <TabsTrigger value="export" className="px-2 py-1.5 text-[11px]">{t('simulation2.vtk.tabExport')}</TabsTrigger>
+            <TabsTrigger value="colorMap" className="min-h-9 px-2 py-1.5 text-xs">{t('simulation2.vtk.tabColorMap')}</TabsTrigger>
+            <TabsTrigger value="range" className="min-h-9 px-2 py-1.5 text-xs">{t('simulation2.vtk.tabRange')}</TabsTrigger>
+            <TabsTrigger value="probe" className="min-h-9 px-2 py-1.5 text-xs">{t('simulation2.vtk.tabProbe')}</TabsTrigger>
+            <TabsTrigger value="profile" className="min-h-9 px-2 py-1.5 text-xs">{t('simulation2.vtk.tabProfile')}</TabsTrigger>
+            <TabsTrigger value="stats" className="min-h-9 px-2 py-1.5 text-xs">{t('simulation2.vtk.tabStats')}</TabsTrigger>
+            <TabsTrigger value="time" className="min-h-9 px-2 py-1.5 text-xs">{t('simulation2.vtk.tabTime')}</TabsTrigger>
+            <TabsTrigger value="export" className="min-h-9 px-2 py-1.5 text-xs">{t('simulation2.vtk.tabExport')}</TabsTrigger>
           </TabsList>
 
           <TabsContent value="colorMap" className="mt-3">
@@ -3558,15 +3589,18 @@ export function VtkResultViewer({
             <div className={rangeTabLayoutClass}>
               <div className={rangeInputLayoutClass}>
                 <div className="space-y-1">
-                  <Label className="text-[11px]">{t('simulation2.vtk.rangeMode')}</Label>
+                  <Label htmlFor={`${formControlIdPrefix}-range-mode`} className="text-xs">
+                    {t('simulation2.vtk.rangeMode')}
+                  </Label>
                   <Select
+                    name="scalarRangeMode"
                     value={scalarRangeMode}
                     onValueChange={value => {
                       setScalarRangeMode(value as ScalarRangeMode);
                       setRangeValidationError(null);
                     }}
                   >
-                    <SelectTrigger className="h-8 text-xs">
+                    <SelectTrigger id={`${formControlIdPrefix}-range-mode`} className="h-8 text-xs">
                       <SelectValue placeholder={t('simulation2.vtk.rangeMode')} />
                     </SelectTrigger>
                     <SelectContent>
@@ -3578,8 +3612,10 @@ export function VtkResultViewer({
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
-                    <Label className="text-[11px]">Min</Label>
+                    <Label htmlFor={`${formControlIdPrefix}-range-min`} className="text-xs">Min</Label>
                     <Input
+                      id={`${formControlIdPrefix}-range-min`}
+                      name="scalarRangeMin"
                       className="h-8 text-xs"
                       inputMode="decimal"
                       value={manualRangeDraft.min}
@@ -3587,8 +3623,10 @@ export function VtkResultViewer({
                     />
                   </div>
                   <div className="space-y-1">
-                    <Label className="text-[11px]">Max</Label>
+                    <Label htmlFor={`${formControlIdPrefix}-range-max`} className="text-xs">Max</Label>
                     <Input
+                      id={`${formControlIdPrefix}-range-max`}
+                      name="scalarRangeMax"
                       className="h-8 text-xs"
                       inputMode="decimal"
                       value={manualRangeDraft.max}
@@ -3602,11 +3640,11 @@ export function VtkResultViewer({
                   </Button>
                 </div>
                 {rangeValidationError ? (
-                  <p className="sm:col-span-3 text-[11px] text-destructive">{rangeValidationError}</p>
+                  <p className="sm:col-span-3 text-xs text-destructive">{rangeValidationError}</p>
                 ) : null}
               </div>
 
-              <div className="grid gap-1 text-[11px]">
+              <div className="grid gap-1 text-xs">
                 <div className="flex items-center justify-between gap-2 rounded border px-2 py-1">
                   <span className="text-muted-foreground">{t('simulation2.vtk.rangeCurrent')}</span>
                   <span className="font-mono">
@@ -3631,20 +3669,25 @@ export function VtkResultViewer({
                     {formatAnalysisNumber(appliedScalarRange?.[1])}
                   </span>
                 </div>
-                <label className={cn(
+                <label htmlFor={`${formControlIdPrefix}-lock-2d`} className={cn(
                   'flex items-center justify-between gap-3 rounded border px-2 py-1.5 transition-colors',
                   lock2dView ? 'border-slate-700 bg-slate-900 text-white' : 'text-muted-foreground',
                 )}>
                   <span className="flex min-w-0 flex-col">
                     <span className="text-xs font-medium">{t('simulation2.vtk.lock2d')}</span>
                     <span className={cn(
-                      'text-[10px]',
+                      'text-xs',
                       lock2dView ? 'text-slate-200' : 'text-muted-foreground',
                     )}>
                       {lock2dView ? t('simulation2.vtk.lock2dStatusOn') : t('simulation2.vtk.lock2dStatusOff')}
                     </span>
                   </span>
-                  <Switch checked={lock2dView} onCheckedChange={handleLock2dViewChange} />
+                  <Switch
+                    id={`${formControlIdPrefix}-lock-2d`}
+                    name="lock2dView"
+                    checked={lock2dView}
+                    onCheckedChange={handleLock2dViewChange}
+                  />
                 </label>
               </div>
             </div>
@@ -3654,7 +3697,7 @@ export function VtkResultViewer({
             <AnalysisToolHeader helpId="probe" label={t('simulation2.vtk.tabProbe')} onOpen={setActiveToolHelp} />
             <div className={shouldUseExternalToolLayout ? 'space-y-3' : 'grid gap-3 lg:grid-cols-[minmax(0,1fr)_220px]'}>
               <div className="space-y-2">
-                <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                   <Crosshair className="h-3.5 w-3.5" />
                   {t('simulation2.vtk.probeInstruction')}
                 </div>
@@ -3675,7 +3718,7 @@ export function VtkResultViewer({
                       </div>
                     </div>
                     <div className="max-h-32 overflow-auto rounded border">
-                      <table className="w-full text-[11px]">
+                      <table className="w-full text-xs">
                         <tbody>
                           {pointProbe.values.map(value => (
                             <tr key={value.name} className="border-b last:border-0">
@@ -3688,7 +3731,7 @@ export function VtkResultViewer({
                     </div>
                   </div>
                 ) : (
-                  <div className="rounded border px-3 py-6 text-center text-[11px] text-muted-foreground">
+                  <div className="rounded border px-3 py-6 text-center text-xs text-muted-foreground">
                     {t('simulation2.vtk.probeEmpty')}
                   </div>
                 )}
@@ -3714,22 +3757,31 @@ export function VtkResultViewer({
             <div className={shouldUseExternalToolLayout ? 'space-y-3' : 'grid gap-3 lg:grid-cols-[minmax(0,1fr)_260px]'}>
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center gap-3">
-                  <label className="flex items-center gap-2">
-                    <Switch checked={lineProfileMode} onCheckedChange={setLineProfileMode} />
+                  <label htmlFor={`${formControlIdPrefix}-line-profile-mode`} className="flex items-center gap-2">
+                    <Switch
+                      id={`${formControlIdPrefix}-line-profile-mode`}
+                      name="lineProfileMode"
+                      checked={lineProfileMode}
+                      onCheckedChange={setLineProfileMode}
+                    />
                     <span>Line Profile Mode</span>
                   </label>
                   <div className="flex items-center gap-2">
-                    <Label className="text-[11px]">samples</Label>
+                    <Label htmlFor={`${formControlIdPrefix}-line-samples`} className="text-xs">samples</Label>
                     <Input
+                      id={`${formControlIdPrefix}-line-samples`}
+                      name="lineSampleCount"
                       className="h-7 w-20 text-xs"
                       inputMode="numeric"
                       value={lineSampleCountDraft}
                       onChange={event => setLineSampleCountDraft(event.target.value)}
                     />
                   </div>
-                  <label className="flex items-center gap-2">
-                    <span className="text-[11px] text-muted-foreground">line</span>
+                  <label htmlFor={`${formControlIdPrefix}-profile-line-color`} className="flex items-center gap-2">
+                    <span className="text-xs text-muted-foreground">line</span>
                     <input
+                      id={`${formControlIdPrefix}-profile-line-color`}
+                      name="profileLineColor"
                       type="color"
                       value={profileLineColor}
                       aria-label="Profile line color"
@@ -3738,10 +3790,16 @@ export function VtkResultViewer({
                     />
                   </label>
                   <Select
+                    name="profileLineStyle"
                     value={profileLineStyle}
                     onValueChange={value => setProfileLineStyle(value as VtkProfileLineStyle)}
                   >
-                    <SelectTrigger className="h-7 w-[104px] text-xs" title="Profile line style">
+                    <SelectTrigger
+                      id={`${formControlIdPrefix}-profile-line-style`}
+                      className="h-7 w-[104px] text-xs"
+                      title="Profile line style"
+                      aria-label="Profile line style"
+                    >
                       <SelectValue placeholder="Line style" />
                     </SelectTrigger>
                     <SelectContent>
@@ -3814,8 +3872,12 @@ export function VtkResultViewer({
             <div className={twoColumnAnalysisClass}>
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <Label className="text-[11px]">Histogram bins</Label>
+                  <Label htmlFor={`${formControlIdPrefix}-histogram-bins`} className="text-xs">
+                    Histogram bins
+                  </Label>
                   <Input
+                    id={`${formControlIdPrefix}-histogram-bins`}
+                    name="histogramBinCount"
                     className="h-7 w-20 text-xs"
                     inputMode="numeric"
                     value={histogramBinCountDraft}
@@ -3857,6 +3919,8 @@ export function VtkResultViewer({
                   {(['i', 'j', 'k'] as const).map(axis => (
                     <React.Fragment key={axis}>
                       <Input
+                        id={`${formControlIdPrefix}-roi-${axis}-min`}
+                        name={`roi.${axis}Min`}
                         className="h-7 text-xs"
                         aria-label={`${axis} min`}
                         inputMode="numeric"
@@ -3867,6 +3931,8 @@ export function VtkResultViewer({
                         }))}
                       />
                       <Input
+                        id={`${formControlIdPrefix}-roi-${axis}-max`}
+                        name={`roi.${axis}Max`}
                         className="h-7 text-xs"
                         aria-label={`${axis} max`}
                         inputMode="numeric"
@@ -3880,7 +3946,7 @@ export function VtkResultViewer({
                         type="button"
                         variant="ghost"
                         size="sm"
-                        className="h-7 px-2 text-[11px]"
+                        className="h-8 px-2 text-xs"
                         disabled={!gridIndexBounds}
                         onClick={() => {
                           if (gridIndexBounds) setRoiDraft(rangeToDraft(gridIndexBounds));
@@ -3913,7 +3979,7 @@ export function VtkResultViewer({
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-medium">Phase fraction</span>
-                  <span className="text-[11px] text-muted-foreground">cached only</span>
+                  <span className="text-xs text-muted-foreground">cached only</span>
                 </div>
                 {hasCustomMultiSeriesAnalysis ? (
                   <AnalysisMultiSeriesValueTable
@@ -3934,9 +4000,9 @@ export function VtkResultViewer({
                   />
                 )}
                 {phaseFraction.reason ? (
-                  <p className="text-[11px] text-muted-foreground">{phaseFraction.reason}</p>
+                  <p className="text-xs text-muted-foreground">{phaseFraction.reason}</p>
                 ) : (
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-xs text-muted-foreground">
                     {t('simulation2.vtk.phaseFractionRowsPrefix')}{phaseFraction.rows.length}{t('simulation2.vtk.phaseFractionRowsSuffix')}
                   </p>
                 )}
@@ -3957,8 +4023,10 @@ export function VtkResultViewer({
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-medium">Mass check</span>
                   <div className="flex items-center gap-1">
-                    <Label className="text-[11px]">%</Label>
+                    <Label htmlFor={`${formControlIdPrefix}-mass-threshold`} className="text-xs">%</Label>
                     <Input
+                      id={`${formControlIdPrefix}-mass-threshold`}
+                      name="massThresholdPercent"
                       className="h-7 w-16 text-xs"
                       inputMode="decimal"
                       value={massThresholdDraft}
@@ -3984,7 +4052,7 @@ export function VtkResultViewer({
                     yAxisLabel={t('simulation2.vtk.massCheckYAxis')}
                   />
                 )}
-                <div className="grid grid-cols-2 gap-1 text-[11px]">
+                <div className="grid grid-cols-2 gap-1 text-xs">
                   <div className="rounded border px-2 py-1">
                     <span className="text-muted-foreground">status</span>
                     <span className="float-right font-medium">{massCheck?.status ?? 'unavailable'}</span>
@@ -3996,7 +4064,7 @@ export function VtkResultViewer({
                     </span>
                   </div>
                 </div>
-                <p className="text-[11px] text-muted-foreground">{t('simulation2.vtk.massCheckDescription')}</p>
+                <p className="text-xs text-muted-foreground">{t('simulation2.vtk.massCheckDescription')}</p>
                 <Button
                   type="button"
                   variant="outline"
@@ -4107,8 +4175,8 @@ export function VtkResultViewer({
             <CameraAxisOverlay axes={cameraAxes} />
           )}
           {(cache.metadataPending || cache.currentEntry?.status === 'loading' || isCustomCurrentContentPending) && (
-            <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-background/50">
-              <div className="flex items-center gap-2 rounded-md border bg-background/90 px-3 py-2 text-xs text-muted-foreground shadow-sm">
+            <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-slate-950/35 backdrop-blur-[1px]">
+              <div className="flex items-center gap-2 rounded-[var(--pfm-radius-control,8px)] border border-white/15 bg-slate-950/80 px-3 py-2 text-xs text-white/85 shadow-sm">
                 <Loader2 className="h-4 w-4 animate-spin" />
                 {t('simulation2.vtk.loadingData')}
               </div>

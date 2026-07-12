@@ -933,7 +933,7 @@ export function AdminPage3() {
         onValueChange={(value) => replaceQuery({ tab: value, page: 1 })}
         className="space-y-4"
       >
-        <TabsList className="grid w-full grid-cols-2 sm:grid-cols-4 lg:max-w-5xl lg:grid-cols-7">
+        <TabsList className="grid w-full grid-cols-2 sm:grid-cols-4 xl:max-w-6xl xl:grid-cols-8">
           <TabsTrigger value="overview">{t('admin.tabs.system')}</TabsTrigger>
           <TabsTrigger value="account-requests">{t('admin.tabs.requests')}</TabsTrigger>
           <TabsTrigger value="users">{t('admin.tabs.users')}</TabsTrigger>
@@ -941,6 +941,7 @@ export function AdminPage3() {
           <TabsTrigger value="cms-posts">{t('admin.tabs.cmsPosts')}</TabsTrigger>
           <TabsTrigger value="cms-content">{t('admin.tabs.cmsContent')}</TabsTrigger>
           <TabsTrigger value="cms-assets">{t('admin.tabs.cmsAssets')}</TabsTrigger>
+          <TabsTrigger value="feedback-sheets">{t('admin.tabs.feedbackSheets')}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="overview" className="space-y-4">

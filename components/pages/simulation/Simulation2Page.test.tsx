@@ -344,6 +344,27 @@ function mockReadyParameterSession() {
   });
 }
 
+function mockRunningParameterSession() {
+  mockRestoredSession({
+    status: 'running',
+    simulationType: 'solidification',
+    alloySystem: 'Al-Si',
+    composition: {
+      solvent: 'Al',
+      solutes: {
+        Si: 7,
+      },
+    },
+    parameters: {
+      gridSize: [32, 16, 1],
+      coolingRate: 6,
+      dimension: '2D',
+      customNumber: 12,
+    },
+    isExecutable: true,
+  });
+}
+
 function mockUpdatedParameterSession() {
   mocks.updateSimulation.mockResolvedValue({
     simulationId: 'sim-1',
@@ -848,6 +869,98 @@ describe('Simulation2Page chat input', () => {
     });
   });
 
+  it('preserves the edited solute row position and duplicate or empty key semantics', async () => {
+    mockRestoredSession({
+      status: 'ready',
+      simulationType: 'solidification',
+      alloySystem: 'Al-Si-Mg',
+      composition: {
+        solvent: 'Al',
+        solutes: {
+          Si: 7,
+          Mg: 2,
+        },
+      },
+      parameters: {
+        gridSize: [32, 16, 1],
+        coolingRate: 6,
+        dimension: '2D',
+      },
+      isExecutable: true,
+    });
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+
+    const elementInputLabel = /Composition \d+ Parameter name/;
+    const firstElementInput = await screen.findByLabelText('Composition 1 Parameter name');
+    expect(screen.getAllByLabelText(elementInputLabel).map(input => (input as HTMLInputElement).value))
+      .toEqual(['Si', 'Mg']);
+
+    fireEvent.change(firstElementInput, { target: { value: 'Cu' } });
+
+    await waitFor(() => {
+      expect(screen.getAllByLabelText(elementInputLabel).map(input => (input as HTMLInputElement).value))
+        .toEqual(['Cu', 'Mg']);
+    });
+
+    fireEvent.change(screen.getByLabelText('Composition 1 Parameter name'), { target: { value: 'Mg' } });
+
+    await waitFor(() => {
+      expect(screen.getAllByLabelText(elementInputLabel).map(input => (input as HTMLInputElement).value))
+        .toEqual(['Mg']);
+      expect(document.querySelector<HTMLInputElement>('input[name="composition.solutes.0.ratio"]'))
+        .toHaveValue(7);
+    });
+
+    fireEvent.change(screen.getByLabelText('Composition 1 Parameter name'), { target: { value: '' } });
+
+    await waitFor(() => {
+      expect(screen.getAllByLabelText(elementInputLabel).map(input => (input as HTMLInputElement).value))
+        .toEqual(['']);
+      expect(document.querySelector<HTMLInputElement>('input[name="composition.solutes.0.ratio"]'))
+        .toHaveValue(7);
+    });
+  });
+
+  it('blocks parameter mutation and keeps the job monitor when cancellation is stop_pending', async () => {
+    const user = userEvent.setup();
+    mockRunningParameterSession();
+    mocks.listSimulationJobs.mockResolvedValue({ items: [runningJob] });
+    mocks.cancelJob.mockResolvedValue({
+      jobId: 'job-1',
+      status: 'stop_pending',
+      cancelledAt: null,
+    });
+    usePfmDraftStore.getState().setParameterDraft(
+      'sim-1',
+      createEditableParameterDraft(),
+      { customNumber: '99' },
+    );
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+
+    const saveButton = await screen.findByRole('button', { name: /Save parameters/ });
+    await screen.findByTitle('Stop simulation');
+    await waitFor(() => {
+      expect(websocketInstances).toHaveLength(1);
+      expect(saveButton).toBeEnabled();
+    });
+    websocketInstances[0].open();
+
+    await user.click(saveButton);
+
+    await waitFor(() => {
+      expect(mocks.cancelJob).toHaveBeenCalledWith('job-1');
+    });
+    expect(mocks.updateSimulation).not.toHaveBeenCalled();
+    expect(websocketInstances[0].readyState).toBe(MockWebSocket.OPEN);
+    expect(screen.getByTitle('Stop simulation')).toBeInTheDocument();
+    expect(mocks.toast).toHaveBeenCalledWith({
+      title: 'Cancellation is still pending',
+      description: 'The backend has not confirmed cancellation yet. Monitoring will continue until the job reaches a terminal status.',
+    });
+  });
+
   it('restores active jobs with cache-only list query and opens job monitor websocket', async () => {
     mockRestoredSession({ status: 'running' });
     mocks.listSimulationJobs.mockResolvedValue({ items: [runningJob] });
@@ -1039,15 +1152,56 @@ describe('Simulation2Page chat input', () => {
       items: [{ ...runningJob, status: 'pending' }],
     });
 
-    render(<Simulation2Page initialSessionId="session-1" />);
+    render(<Simulation2Page initialSessionId="session-1" userRole="admin" />);
 
     const cancelButton = await screen.findByTitle('Cancel pending job');
     expect(cancelButton).toBeEnabled();
+    await waitFor(() => {
+      expect(websocketInstances).toHaveLength(1);
+    });
+    websocketInstances[0].open();
 
     await user.click(cancelButton);
 
     await waitFor(() => {
       expect(mocks.cancelJob).toHaveBeenCalledWith('job-1');
+    });
+    await waitFor(() => {
+      expect(websocketInstances[0].readyState).toBe(MockWebSocket.CLOSED);
+      expect(screen.queryByTitle('Cancel pending job')).not.toBeInTheDocument();
+    });
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
+  });
+
+  it('keeps the active monitor when a list cancellation is stop_pending', async () => {
+    const user = userEvent.setup();
+    mockRestoredSession({ status: 'running' });
+    mocks.listSimulationJobs.mockResolvedValue({ items: [runningJob] });
+    mocks.cancelJob.mockResolvedValue({
+      jobId: 'job-1',
+      status: 'stop_pending',
+      cancelledAt: null,
+    });
+
+    render(<Simulation2Page initialSessionId="session-1" userRole="admin" />);
+
+    await waitFor(() => {
+      expect(websocketInstances).toHaveLength(1);
+    });
+    websocketInstances[0].open();
+    await user.click(screen.getByRole('tab', { name: 'Result Explorer' }));
+    await user.click(await screen.findByTitle('작업 취소'));
+
+    await waitFor(() => {
+      expect(mocks.cancelJob).toHaveBeenCalledWith('job-1');
+    });
+    expect(websocketInstances[0].readyState).toBe(MockWebSocket.OPEN);
+    await user.click(screen.getByRole('tab', { name: 'Chat' }));
+    expect(screen.getByTitle('Stop simulation')).toBeInTheDocument();
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(mocks.toast).toHaveBeenCalledWith({
+      title: 'Cancellation is still pending',
+      description: 'The backend has not confirmed cancellation yet. Monitoring will continue until the job reaches a terminal status.',
     });
   });
 

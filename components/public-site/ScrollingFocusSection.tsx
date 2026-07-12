@@ -7,6 +7,8 @@ import SplitType from 'split-type';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { LucideProps } from 'lucide-react';
 
+import styles from './public-site/ScrollingFocusSection/ScrollingFocusSection.module.css';
+
 gsap.registerPlugin(ScrollTrigger);
 
 interface FocusItem {
@@ -120,7 +122,7 @@ export const ScrollingFocusSection: React.FC<ScrollingFocusSectionProps> = ({
       className={`relative min-h-screen w-screen pt-24 pb-16 md:pt-40 md:pb-32 ${backgroundColor} ${textColor}`}
     >
       <div className="container mx-auto h-full flex flex-col">
-        <h2 className="text-3xl md:text-5xl font-bold text-center text-primary mb-8 md:mb-16 opacity-0" style={{transform: 'translateY(50px)'}}>{sectionTitle}</h2>
+        <h2 className={`text-3xl md:text-5xl font-bold text-center text-primary mb-8 md:mb-16 opacity-0 ${styles.headingInitial}`}>{sectionTitle}</h2>
         
         <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-8 md:gap-16 items-center">
           <div className="h-[25vh] md:h-[50vh] flex items-center justify-center">

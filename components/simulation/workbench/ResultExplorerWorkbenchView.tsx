@@ -2,6 +2,8 @@
 
 import type { ReactNode } from 'react';
 
+import styles from './WorkbenchView.module.css';
+
 interface ResultExplorerWorkbenchViewProps {
   hasSelectedResult: boolean;
   children: ReactNode;
@@ -13,10 +15,10 @@ export function ResultExplorerWorkbenchView({
 }: ResultExplorerWorkbenchViewProps) {
   return (
     <div
-      className="h-full min-h-0 overflow-y-auto p-3"
+      className={styles.resultView}
       data-has-selected-result={hasSelectedResult}
     >
-      <div className="min-h-full">
+      <div className={styles.resultContent}>
         {children}
       </div>
     </div>

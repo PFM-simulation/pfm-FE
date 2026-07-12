@@ -71,28 +71,48 @@ describe('jobs API', () => {
   });
 
   it('cancels a job through the cancel endpoint', async () => {
-    vi.mocked(apiRequest).mockResolvedValue({ jobId: 'job 1', status: 'cancelled' });
+    const response = {
+      jobId: 'job 1',
+      status: 'cancelled' as const,
+      cancelledAt: '2026-05-15T00:21:00.000Z',
+    };
+    vi.mocked(apiRequest).mockResolvedValue(response);
 
-    await cancelJob('job 1');
+    await expect(cancelJob('job 1')).resolves.toEqual(response);
 
     expect(apiRequest).toHaveBeenCalledWith('/api/v1/jobs/job%201/cancel', {
       method: 'POST',
     });
   });
 
+  it('preserves stop_pending as a non-terminal cancel response', async () => {
+    const response = {
+      jobId: 'job-1',
+      status: 'stop_pending' as const,
+      cancelledAt: null,
+    };
+    vi.mocked(apiRequest).mockResolvedValue(response);
+
+    await expect(cancelJob('job-1')).resolves.toEqual(response);
+  });
+
   it('builds job monitor websocket url', () => {
     expect(createJobMonitorWebSocketUrl('job 1', {
-      accessToken: 'token value',
+      accessToken: 'unit-test-access-token-not-a-credential',
       sync: false,
-    })).toBe('ws://pfm.test/api/v1/jobs/job%201/monitor/ws?accessToken=token+value&sync=false');
+    })).toBe(
+      'ws://pfm.test/api/v1/jobs/job%201/monitor/ws?accessToken=unit-test-access-token-not-a-credential&sync=false',
+    );
   });
 
   it('uses wss for https API bases when building job monitor websocket urls', () => {
     vi.mocked(getRequiredPfmApiBaseUrl).mockReturnValue('https://pfm.test');
 
     expect(createJobMonitorWebSocketUrl('job/1', {
-      accessToken: 'token/1',
+      accessToken: 'unit-test-access-token-not-a-credential',
       sync: true,
-    })).toBe('wss://pfm.test/api/v1/jobs/job%2F1/monitor/ws?accessToken=token%2F1&sync=true');
+    })).toBe(
+      'wss://pfm.test/api/v1/jobs/job%2F1/monitor/ws?accessToken=unit-test-access-token-not-a-credential&sync=true',
+    );
   });
 });

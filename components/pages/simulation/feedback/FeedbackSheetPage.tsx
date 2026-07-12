@@ -608,7 +608,7 @@ export function FeedbackSheetPage({ user, initialJobId, embedded = false }: Feed
           </div>
         </header>
 
-        {error && (
+        {error !== null && (
           <ApiErrorNotice error={error} showDetails audience="admin" />
         )}
 

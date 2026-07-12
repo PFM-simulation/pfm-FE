@@ -452,11 +452,11 @@ export function AdminPage({
   }, [handleQuillFileIntent]);
 
   const handleContentChange = useCallback((html: string) => {
-    setContent(stripUnsafeCmsHtmlImages(html));
+    setContent(html);
   }, []);
 
   const handleContentKoChange = useCallback((html: string) => {
-    setContentKo(stripUnsafeCmsHtmlImages(html));
+    setContentKo(html);
   }, []);
 
   const modules = useMemo(() => ({
@@ -841,7 +841,7 @@ export function AdminPage({
 
       <style jsx global>{`
         .ql-container {
-          font-size: 1rem; 
+          font-size: 1rem;
         }
         .ql-editor {
           min-height: 420px;

@@ -45,6 +45,43 @@ async function openPasswordResetDialog() {
   };
 }
 
+async function openEmailVerificationDialog() {
+  fetchMock().mockResolvedValueOnce(
+    jsonResponse(
+      {
+        accessToken: 'access-token',
+        refreshToken: 'refresh-token',
+        tokenType: 'Bearer',
+        expiresIn: 3600,
+        user: {
+          userId: 'user-uuid',
+          loginId: 'hong-user',
+          email: 'researcher@example.com',
+          emailVerified: false,
+          emailVerifiedAt: null,
+          name: '홍길동',
+          organization: 'Kookmin University',
+          role: 'user',
+          status: 'active',
+        },
+      },
+      { status: 200 },
+    ),
+  );
+
+  const user = userEvent.setup();
+  render(<LoginPage />);
+
+  await user.type(screen.getByLabelText('아이디'), 'hong-user');
+  await user.type(screen.getByLabelText('비밀번호'), 'password123');
+  await user.click(screen.getByRole('button', { name: '로그인' }));
+
+  return {
+    user,
+    dialog: await screen.findByRole('dialog', { name: '이메일 인증이 필요합니다' }),
+  };
+}
+
 async function fillSignupForm(user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement) {
   await user.type(within(dialog).getByLabelText('이름'), '홍길동');
   await user.type(within(dialog).getByLabelText('로그인 아이디'), 'hong-user');
@@ -283,6 +320,51 @@ describe('PFM LoginPage', () => {
 
     expect(sessionStorage.getItem('access_token')).toBeNull();
     expect(sessionStorage.getItem('refresh_token')).toBeNull();
+  });
+
+  it('classifies EMAIL_VERIFICATION_NOT_REQUIRED before the generic 409 fallback', async () => {
+    const { user, dialog } = await openEmailVerificationDialog();
+    fetchMock().mockResolvedValueOnce(
+      jsonResponse(
+        {
+          error: {
+            code: 'EMAIL_VERIFICATION_NOT_REQUIRED',
+            message: 'email verification is not required',
+            details: {},
+          },
+        },
+        { status: 409 },
+      ),
+    );
+
+    await user.click(within(dialog).getByRole('button', { name: '인증 코드 발송' }));
+
+    expect(
+      await within(dialog).findByText('이 계정은 이메일 인증이 필요하지 않습니다. 다시 로그인해 주세요.'),
+    ).toBeInTheDocument();
+  });
+
+  it('classifies an invalid verification code before the generic 400 fallback', async () => {
+    const { user, dialog } = await openEmailVerificationDialog();
+    fetchMock().mockResolvedValueOnce(
+      jsonResponse(
+        {
+          error: {
+            code: 'EMAIL_VERIFICATION_CODE_INVALID',
+            message: 'verification code expired',
+            details: {},
+          },
+        },
+        { status: 400 },
+      ),
+    );
+
+    await user.type(within(dialog).getByLabelText('인증 코드'), '123456');
+    await user.click(within(dialog).getByRole('button', { name: '인증 완료 후 로그인' }));
+
+    expect(
+      await within(dialog).findByText('인증 코드가 올바르지 않거나 만료되었습니다.'),
+    ).toBeInTheDocument();
   });
 
   it('requests a password reset code and submits a matching new password', async () => {

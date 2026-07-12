@@ -1,0 +1,15 @@
+.activePanel {
+  transition-timing-function: cubic-bezier(0.25, 0.1, 0.25, 1);
+}
+
+.activePanelMoving {
+  transition-duration: 100ms;
+}
+
+.activePanelIdle {
+  transition-duration: 500ms;
+}
+
+.title {
+  text-shadow: 0 4px 30px rgba(0, 0, 0, 0.8);
+}

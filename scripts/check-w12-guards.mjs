@@ -2,6 +2,16 @@ import { spawnSync } from 'node:child_process';
 
 const guardScripts = [
   {
+    label: 'test:secrets',
+    command: process.execPath,
+    args: ['scripts/check-plaintext-credentials.mjs'],
+  },
+  {
+    label: 'test:api-docs',
+    command: process.execPath,
+    args: ['scripts/check-api-docs-consistency.mjs'],
+  },
+  {
     label: 'test:approval-gates',
     command: process.execPath,
     args: ['scripts/check-approval-gated-diffs.mjs'],

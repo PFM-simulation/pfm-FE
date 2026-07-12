@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useState, useEffect } from 'react';
-import { getCmsPageContent } from '@/lib/api/cms';
 import { isCmsRecord } from '@/lib/cmsUtils';
+import { getCmsPageContent } from '@/lib/api/cms';
 
 import { useLanguage } from '@/components/providers/LanguageProvider';
 // Components

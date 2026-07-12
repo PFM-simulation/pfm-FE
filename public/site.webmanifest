@@ -3,9 +3,9 @@
   "short_name": "CMSL",
   "icons": [
     {
-      "src": "/favicon.png",
+      "src": "/favicon.svg",
       "sizes": "any",
-      "type": "image/png"
+      "type": "image/svg+xml"
     }
   ],
   "theme_color": "#ffffff",

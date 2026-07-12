@@ -8,6 +8,11 @@
 - Third-party HTTP API 또는 SDK
 - 현재 저장소 프로세스 밖의 모든 시스템
 
+[MCP와의 구분]
+- Context7, Playwright, Chrome DevTools, GitHub, Sentry MCP는 Codex 개발 작업 중 사용하는 도구이며 제품 코드의 외부 연동 구현이 아니다.
+- MCP로 확인한 외부 API/SDK 계약은 구현 참고자료로만 사용하고, 제품 코드에서 upstream을 호출할 때는 이 문서의 client/adapter 경계를 반드시 따른다.
+- Sentry/GitHub MCP에서 확인한 운영/PR 정보는 작업 맥락으로 사용하되, 애플리케이션 코드에 해당 도구의 인증 정보나 내부 URL을 하드코딩하지 않는다.
+
 [규칙]
 - 인증 정보, 계약, timeout, 실패 매핑이 확인되지 않은 연동은 완성 구현으로 작성하지 않는다.
 - 계약이 없으면 class/method 경계만 작성하고 본문은 해당 언어의 미구현 표현으로 둔다.

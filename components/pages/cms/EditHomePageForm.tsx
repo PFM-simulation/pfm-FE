@@ -5,7 +5,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { getCmsPageContent, updateCmsPageContent } from '@/lib/api/cms';
+import { getCmsPageContent, updateCmsPageContent, uploadCmsAsset } from '@/lib/api/cms';
+import { CmsImage } from '@/components/cms/CmsImage';
+import { getUploadedCmsAssetUrl } from '@/lib/cmsAssetUpload';
 import { getErrorMessage } from '@/lib/cmsUtils';
 
 interface HomeContentItem {
@@ -42,6 +44,7 @@ export function EditHomePageForm({ onBack }: EditHomePageFormProps) {
   const [content, setContent] = useState<HomePageEditorContent | null>(null);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
+  const [uploadingImageKey, setUploadingImageKey] = useState<string | null>(null);
 
   // 초기 데이터 로드
   useEffect(() => {
@@ -63,6 +66,34 @@ export function EditHomePageForm({ onBack }: EditHomePageFormProps) {
     const updatedSection = [...currentSection] as HomeContentItem[];
     updatedSection[index] = { ...updatedSection[index], [field]: value };
     setContent({ ...(content ?? {}), [section]: updatedSection });
+  };
+
+  const handleArrayImageFileChange = async (
+    event: React.ChangeEvent<HTMLInputElement>,
+    section: string,
+    index: number,
+    field: string,
+  ) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    const uploadKey = `${section}-${index}-${field}`;
+    setUploadingImageKey(uploadKey);
+    setMessage('');
+
+    try {
+      const uploadedAsset = await uploadCmsAsset(file);
+      const uploadedImageUrl = getUploadedCmsAssetUrl(uploadedAsset);
+      if (!uploadedImageUrl) throw new Error('업로드된 이미지 URL을 확인할 수 없습니다.');
+
+      handleInputChange(section, index, field, uploadedImageUrl);
+      setMessage('이미지를 업로드했습니다.');
+    } catch (err: unknown) {
+      setMessage(`이미지 업로드 실패: ${getErrorMessage(err)}`);
+    } finally {
+      setUploadingImageKey(null);
+      event.target.value = '';
+    }
   };
 
   // 단순 필드 수정 핸들러 (Hero, Video 등)
@@ -209,8 +240,10 @@ export function EditHomePageForm({ onBack }: EditHomePageFormProps) {
                 
                 {/* 공통 요소 */}
                 <div className="space-y-1">
-                  <Label className="text-xs text-muted-foreground">Background Image URL</Label>
-                  <Input value={item.bgImage} onChange={(e) => handleInputChange('capabilities', index, 'bgImage', e.target.value)} />
+                  <Label className="text-xs text-muted-foreground" htmlFor={`capability-bg-${index}`}>Background Image File</Label>
+                  {item.bgImage && <CmsImage src={item.bgImage} alt={item.title || 'Capability background'} className="max-w-xs rounded-md border" />}
+                  <Input id={`capability-bg-${index}`} type="file" accept="image/*" disabled={uploadingImageKey === `capabilities-${index}-bgImage`} onChange={(e) => handleArrayImageFileChange(e, 'capabilities', index, 'bgImage')} />
+                  {uploadingImageKey === `capabilities-${index}-bgImage` && <p className="text-xs text-muted-foreground">이미지를 업로드하는 중입니다.</p>}
                 </div>
 
                 <Tabs defaultValue="en" className="mt-2">
@@ -254,8 +287,10 @@ export function EditHomePageForm({ onBack }: EditHomePageFormProps) {
                 
                 {/* 공통 요소 */}
                 <div className="space-y-1">
-                  <Label className="text-xs text-muted-foreground">Background Image URL</Label>
-                  <Input value={item.bgImage} onChange={(e) => handleInputChange('research_topics', index, 'bgImage', e.target.value)} />
+                  <Label className="text-xs text-muted-foreground" htmlFor={`topic-bg-${index}`}>Background Image File</Label>
+                  {item.bgImage && <CmsImage src={item.bgImage} alt={item.title || 'Research topic background'} className="max-w-xs rounded-md border" />}
+                  <Input id={`topic-bg-${index}`} type="file" accept="image/*" disabled={uploadingImageKey === `research_topics-${index}-bgImage`} onChange={(e) => handleArrayImageFileChange(e, 'research_topics', index, 'bgImage')} />
+                  {uploadingImageKey === `research_topics-${index}-bgImage` && <p className="text-xs text-muted-foreground">이미지를 업로드하는 중입니다.</p>}
                 </div>
 
                 <Tabs defaultValue="en" className="mt-2">
@@ -302,7 +337,7 @@ export function EditHomePageForm({ onBack }: EditHomePageFormProps) {
                       <div className="space-y-1"><Label>Journal</Label><Input value={item.journal} onChange={(e) => handleInputChange('research_highlights', index, 'journal', e.target.value)} /></div>
                       <div className="space-y-1"><Label>Authors</Label><Input value={item.authors} onChange={(e) => handleInputChange('research_highlights', index, 'authors', e.target.value)} /></div>
                       <div className="space-y-1"><Label>Year</Label><Input value={item.year} onChange={(e) => handleInputChange('research_highlights', index, 'year', e.target.value)} /></div>
-                      <div className="space-y-1"><Label>Image URL</Label><Input value={item.image} onChange={(e) => handleInputChange('research_highlights', index, 'image', e.target.value)} /></div>
+                      <div className="space-y-1"><Label htmlFor={`highlight-image-${index}`}>Image File</Label>{item.image && <CmsImage src={item.image} alt={item.title || 'Research highlight'} className="max-w-xs rounded-md border" />}<Input id={`highlight-image-${index}`} type="file" accept="image/*" disabled={uploadingImageKey === `research_highlights-${index}-image`} onChange={(e) => handleArrayImageFileChange(e, 'research_highlights', index, 'image')} />{uploadingImageKey === `research_highlights-${index}-image` && <p className="text-xs text-muted-foreground">이미지를 업로드하는 중입니다.</p>}</div>
                       <div className="space-y-1"><Label>DOI Link</Label><Input value={item.doi} onChange={(e) => handleInputChange('research_highlights', index, 'doi', e.target.value)} /></div>
                     </div>
                     <div className="space-y-1">

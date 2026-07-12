@@ -5,6 +5,7 @@ import { Eye, Loader2 } from 'lucide-react';
 
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
+import styles from './WorkbenchView.module.css';
 
 interface VisualizationWorkbenchViewProps {
   showVisualization: boolean;
@@ -26,25 +27,23 @@ export function VisualizationWorkbenchView({
   const { t } = useOptionalLanguage();
 
   return (
-    <div className="h-full min-h-0 overflow-hidden p-1.5">
+    <div className={styles.visualizationView}>
       {showVisualization ? (
-        <div className="h-full min-h-0 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+        <div className={styles.visualizationCanvas}>
           {children}
         </div>
       ) : (
-        <div className="flex h-full min-h-0 items-center justify-center rounded-lg border border-dashed border-slate-300 bg-white px-4 text-center">
-          <div className="space-y-3">
-            <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-blue-50 text-primary">
+        <div className={styles.emptyVisualization}>
+          <div className={styles.emptyContent}>
+            <div className={styles.emptyIcon}>
               <Eye className="h-5 w-5" />
             </div>
-            <div className="space-y-1">
-              <p className="text-sm font-medium text-slate-950">{t('simulation2.visualization.emptyTitle')}</p>
-              <p className="text-xs text-slate-500">{t('simulation2.visualization.emptyDescription')}</p>
-            </div>
+            <p className={styles.emptyTitle}>{t('simulation2.visualization.emptyTitle')}</p>
+            <p className={styles.emptyDescription}>{t('simulation2.visualization.emptyDescription')}</p>
             <Button
               type="button"
               size="sm"
-              className="h-8 text-xs"
+              className={styles.emptyAction}
               disabled={!canOpenVisualization || visualizationPending}
               title={openVisualizationTitle}
               onClick={() => void onOpenVisualization()}

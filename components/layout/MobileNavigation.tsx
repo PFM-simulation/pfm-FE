@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { createPortal } from 'react-dom'; // Portal 기능 추가
+import { createPortal } from 'react-dom';
 import { useRouter, usePathname } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { useLanguage } from '@/components/providers/LanguageProvider';
@@ -10,17 +10,15 @@ import { ChevronDown, Menu, X, Globe } from 'lucide-react';
 export function MobileNavigation() {
   const router = useRouter();
   const pathname = usePathname();
-  const { language, toggleLanguage, t } = useLanguage();
+  const { language, t, toggleLanguage } = useLanguage();
   const [isOpen, setIsOpen] = useState(false);
   const [expandedItems, setExpandedItems] = useState<string[]>([]);
-  const [mounted, setMounted] = useState(false); // 서버 사이드 렌더링 방지용
+  const [mounted, setMounted] = useState(false);
 
-  // 1. 마운트 확인 (Next.js Hydration 오류 방지)
   useEffect(() => {
     setMounted(true);
   }, []);
 
-  // 2. 메뉴 열림 시 스크롤 방지
   useEffect(() => {
     if (isOpen) {
       document.body.style.overflow = 'hidden';
@@ -29,6 +27,10 @@ export function MobileNavigation() {
     }
     return () => { document.body.style.overflow = 'unset'; };
   }, [isOpen]);
+
+  useEffect(() => {
+    setIsOpen(false);
+  }, [pathname]);
 
   const navItems = [
     { key: 'home', path: '/', label: t('nav.home') },
@@ -75,23 +77,25 @@ export function MobileNavigation() {
     );
   };
 
-  // 3. Portal에 렌더링될 실제 메뉴 컴포넌트
   const menuContent = (
-    <div className="fixed inset-0 z-[10000] flex"> {/* 최상단 고정 */}
-      {/* 배경 오버레이 */}
+    <div className="fixed inset-0 z-[10000] flex justify-end">
       <div
         className="absolute inset-0 bg-black/60 backdrop-blur-sm animate-in fade-in duration-300"
         onClick={() => setIsOpen(false)}
       />
 
-      {/* 사이드바 본체 */}
-      <div className="relative w-[300px] h-full bg-white dark:bg-zinc-950 shadow-2xl flex flex-col animate-in slide-in-from-left duration-300">
+      <div className="relative h-full w-[min(22rem,calc(100vw-2rem))] bg-white dark:bg-zinc-950 shadow-2xl flex flex-col animate-in slide-in-from-right duration-300">
         <div className="p-5 flex items-center justify-between border-b">
           <div>
             <h2 className="text-xl font-bold text-blue-900 dark:text-blue-400">CMSL</h2>
             <p className="text-[10px] text-zinc-500 uppercase tracking-widest">{t('nav.mobile.navigation')}</p>
           </div>
-          <Button variant="ghost" size="icon" onClick={() => setIsOpen(false)}>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => setIsOpen(false)}
+            aria-label={t('nav.mobile.navigation')}
+          >
             <X className="h-5 w-5" />
           </Button>
         </div>
@@ -150,10 +154,15 @@ export function MobileNavigation() {
     </div>
   );
 
-  // 버튼은 원래 위치에, 메뉴는 body 바로 아래에 렌더링
   return (
     <>
-      <Button variant="ghost" size="icon" className="h-10 w-10" onClick={() => setIsOpen(true)}>
+      <Button
+        variant="ghost"
+        size="icon"
+        className="h-10 w-10 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+        onClick={() => setIsOpen(true)}
+        aria-label={t('nav.mobile.navigation')}
+      >
         <Menu className="h-6 w-6" />
       </Button>
 

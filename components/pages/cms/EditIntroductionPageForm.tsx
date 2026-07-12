@@ -4,9 +4,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { getCmsPageContent, updateCmsPageContent } from '@/lib/api/cms';
+import { getCmsPageContent, updateCmsPageContent, uploadCmsAsset } from '@/lib/api/cms';
+import { CmsImage } from '@/components/cms/CmsImage';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Trash2, Plus } from 'lucide-react';
+import { getUploadedCmsAssetUrl } from '@/lib/cmsAssetUpload';
 import { getErrorMessage, isCmsRecord } from '@/lib/cmsUtils';
 // Select 등 사용하지 않는 import 제거 가능
 
@@ -40,6 +42,7 @@ export function EditIntroductionPageForm({ onBack }: EditIntroductionPageFormPro
   const [content, setContent] = useState<IntroductionEditorContent | null>(null);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
+  const [uploadingImageKey, setUploadingImageKey] = useState<string | null>(null);
 
   useEffect(() => {
     const fetchContent = async () => {
@@ -75,6 +78,35 @@ export function EditIntroductionPageForm({ onBack }: EditIntroductionPageFormPro
       : [];
     const updatedItems = [...currentItems, newItem];
     handleSectionChange(section, arrayName, updatedItems);
+  };
+
+  const handleArrayImageFileChange = async (
+    event: React.ChangeEvent<HTMLInputElement>,
+    section: string,
+    arrayName: string,
+    index: number,
+    field: string,
+  ) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    const uploadKey = `${section}-${arrayName}-${index}-${field}`;
+    setUploadingImageKey(uploadKey);
+    setMessage('');
+
+    try {
+      const uploadedAsset = await uploadCmsAsset(file);
+      const uploadedImageUrl = getUploadedCmsAssetUrl(uploadedAsset);
+      if (!uploadedImageUrl) throw new Error('업로드된 이미지 URL을 확인할 수 없습니다.');
+
+      handleArrayItemChange(section, arrayName, index, field, uploadedImageUrl);
+      setMessage('이미지를 업로드했습니다.');
+    } catch (err: unknown) {
+      setMessage(`이미지 업로드 실패: ${getErrorMessage(err)}`);
+    } finally {
+      setUploadingImageKey(null);
+      event.target.value = '';
+    }
   };
 
   const removeItemFromArray = (section: string, arrayName: string, indexToRemove: number) => {
@@ -168,8 +200,10 @@ export function EditIntroductionPageForm({ onBack }: EditIntroductionPageFormPro
                     </div>
 
                     <div className="space-y-2">
-                      <Label>Image URL (Optional)</Label>
-                      <Input value={item.imageUrl} onChange={(e) => handleArrayItemChange('research', 'items', index, 'imageUrl', e.target.value)} />
+                      <Label htmlFor={`research-image-${index}`}>Image File (Optional)</Label>
+                      {item.imageUrl && <CmsImage src={item.imageUrl} alt={item.title || 'Research area'} className="max-w-xs rounded-md border" />}
+                      <Input id={`research-image-${index}`} type="file" accept="image/*" disabled={uploadingImageKey === `research-items-${index}-imageUrl`} onChange={(e) => handleArrayImageFileChange(e, 'research', 'items', index, 'imageUrl')} />
+                      {uploadingImageKey === `research-items-${index}-imageUrl` && <p className="text-xs text-muted-foreground">이미지를 업로드하는 중입니다.</p>}
                     </div>
 
                     <div className="space-y-2">

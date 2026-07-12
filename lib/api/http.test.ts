@@ -54,8 +54,8 @@ describe('api http helpers', () => {
 
   it('builds websocket urls from backend base url', () => {
     expect(createBackendWebSocketUrl('/api/v1/visualizations/viz%201/ws', {
-      accessToken: 'token 1',
-    })).toBe('wss://pfm.test/api/v1/visualizations/viz%201/ws?accessToken=token+1');
+      accessToken: 'unit-test-access-token-not-a-credential',
+    })).toBe('wss://pfm.test/api/v1/visualizations/viz%201/ws?accessToken=unit-test-access-token-not-a-credential');
   });
 
   it('downloads binary payloads with filename and content type metadata', async () => {

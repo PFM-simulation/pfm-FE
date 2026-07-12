@@ -18,7 +18,7 @@ describe('ApiErrorDetailsPanel', () => {
               message: 'Cooling rate is too high.',
             },
           ],
-          accessToken: 'should-not-render',
+          accessToken: 'unit-test-access-token-not-a-credential',
         },
       },
     });
@@ -41,7 +41,7 @@ describe('ApiErrorDetailsPanel', () => {
           operation: 'cancelJob',
           retryable: false,
           actionGuide: 'Check lab server configuration.',
-          accessToken: 'plain-token',
+          accessToken: 'unit-test-access-token-not-a-credential',
         },
       },
     });

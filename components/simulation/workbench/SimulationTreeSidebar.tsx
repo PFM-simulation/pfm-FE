@@ -87,7 +87,7 @@ const SIMULATION_STATUS_META: Record<
   draft: { label: '초안', className: 'text-slate-500', Icon: Circle },
   ready: { label: '준비', className: 'text-blue-600', Icon: Circle },
   queued: { label: '대기', className: 'text-amber-600', Icon: Clock },
-  running: { label: '실행', className: 'text-amber-600', Icon: Loader },
+  running: { label: '실행', className: 'text-blue-600', Icon: Loader },
   completed: { label: '완료', className: 'text-green-600', Icon: CheckCircle2 },
   failed: { label: '실패', className: 'text-red-600', Icon: XCircle },
 };
@@ -98,7 +98,7 @@ const JOB_STATUS_META: Record<
 > = {
   submitted: { label: 'submitted', className: 'text-amber-600', Icon: Clock },
   pending: { label: 'pending', className: 'text-amber-600', Icon: Clock },
-  running: { label: 'running', className: 'text-amber-600', Icon: Loader },
+  running: { label: 'running', className: 'text-blue-600', Icon: Loader },
   completed: { label: 'done', className: 'text-green-600', Icon: CheckCircle2 },
   failed: { label: 'failed', className: 'text-red-600', Icon: XCircle },
   cancelled: { label: 'cancelled', className: 'text-slate-500', Icon: XCircle },
@@ -209,7 +209,7 @@ function StatusBadge({
   className: string;
 }) {
   return (
-    <Badge variant="secondary" className={`h-5 rounded px-1.5 text-[10px] ${className}`}>
+    <Badge variant="secondary" className={`h-6 rounded-full px-2 text-xs ${className}`}>
       {label}
     </Badge>
   );
@@ -408,22 +408,22 @@ export function SimulationTreeSidebar({
   return (
     <>
       <div
-        className="flex h-full min-h-0 flex-col"
+        className="flex h-full min-h-0 flex-col bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#0f172a)]"
         data-testid="workspace-tabs"
         data-refresh-key={simulationRefreshKey ?? 0}
       >
-      <div className="border-b border-slate-200 p-3">
-        <div className="mb-2 flex items-center justify-between gap-2">
+      <div className="border-b border-[var(--pfm-border,#e2e8f0)] p-4">
+        <div className="mb-3 flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="truncate text-sm font-semibold text-slate-950">{t('simulation2.sidebar.workspace')}</h2>
-            <p className="text-[11px] text-slate-500">{t('simulation2.sidebar.workspaceDescription')}</p>
+            <h2 className="truncate text-base font-semibold tracking-tight">{t('simulation2.sidebar.workspace')}</h2>
+            <p className="mt-0.5 text-xs text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.sidebar.workspaceDescription')}</p>
           </div>
           <div className="flex items-center gap-1">
             <Button
               type="button"
               variant="ghost"
               size="icon"
-              className="h-7 w-7"
+              className="h-9 w-9 text-[var(--pfm-text-muted,#64748b)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
               disabled={isLoading || actionsDisabled}
               onClick={refreshAll}
               title={t('simulation2.sidebar.refresh')}
@@ -434,7 +434,7 @@ export function SimulationTreeSidebar({
               type="button"
               variant="ghost"
               size="icon"
-              className="h-7 w-7"
+              className="h-9 w-9 text-[var(--pfm-text-muted,#64748b)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
               disabled={actionsDisabled}
               onClick={onNewSession}
               title={t('simulation2.sidebar.newChat')}
@@ -444,7 +444,7 @@ export function SimulationTreeSidebar({
           </div>
         </div>
 
-        <div className="mb-2 flex items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-2 py-1.5 text-[11px] text-slate-500">
+        <div className="mb-3 flex min-h-10 items-center justify-between gap-2 rounded-[var(--pfm-radius-control,0.5rem)] bg-[var(--pfm-surface-subtle,#f8fafc)] px-3 py-1.5 text-xs text-[var(--pfm-text-muted,#64748b)]">
           <span className="min-w-0 truncate">
             {t('simulation2.sidebar.sessionsLabel')} {sessionSafePage}/{sessionTotalPages} · {sessionTotal.toLocaleString()}{language === 'ko' ? t('simulation2.sidebar.sessionsUnit') : ` ${t('simulation2.sidebar.sessionsUnit')}`}
           </span>
@@ -453,7 +453,7 @@ export function SimulationTreeSidebar({
               type="button"
               variant="ghost"
               size="icon"
-              className="h-6 w-6"
+              className="h-8 w-8 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
               disabled={!showSessionPagination || sessionSafePage <= 1 || sessionsLoading}
               onClick={() => goToSessionPage(sessionSafePage - 1)}
               title={t('simulation2.sidebar.previousSessionPage')}
@@ -464,7 +464,7 @@ export function SimulationTreeSidebar({
               type="button"
               variant="ghost"
               size="icon"
-              className="h-6 w-6"
+              className="h-8 w-8 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
               disabled={!showSessionPagination || sessionSafePage >= sessionTotalPages || sessionsLoading}
               onClick={() => goToSessionPage(sessionSafePage + 1)}
               title={t('simulation2.sidebar.nextSessionPage')}
@@ -481,13 +481,13 @@ export function SimulationTreeSidebar({
             submitSearch();
           }}
         >
-          <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--pfm-text-muted,#64748b)]" />
           <Input
             type="search"
             value={searchTerm}
             onChange={event => updateSearchTerm(event.target.value)}
             placeholder={t('simulation2.sidebar.search')}
-            className="h-8 border-slate-200 bg-slate-50 pl-7 pr-8 text-xs"
+            className="h-10 rounded-[var(--pfm-radius-control,0.5rem)] border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface-subtle,#f8fafc)] pl-9 pr-10 text-[13px] [@media(pointer:coarse)]:h-11"
             aria-label={t('simulation2.sidebar.search')}
           />
           {searchTerm && (
@@ -495,7 +495,7 @@ export function SimulationTreeSidebar({
               type="button"
               variant="ghost"
               size="icon"
-              className="absolute right-1 top-1/2 h-6 w-6 -translate-y-1/2"
+              className="absolute right-1 top-1/2 h-8 w-8 -translate-y-1/2 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
               onClick={clearSearch}
               title={t('simulation2.sidebar.clearSearch')}
             >
@@ -505,16 +505,16 @@ export function SimulationTreeSidebar({
         </form>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-auto p-2">
+      <div className="min-h-0 flex-1 overflow-auto p-3">
         {firstError && (
           <Alert variant="destructive" className="mb-2 py-2">
             <AlertCircle className="h-4 w-4" />
-            <AlertDescription className="text-xs">{firstError}</AlertDescription>
+            <AlertDescription className="text-[13px]">{firstError}</AlertDescription>
           </Alert>
         )}
 
         {nodes.length === 0 && !isLoading ? (
-          <p className="px-2 py-4 text-xs text-slate-500">{t('simulation2.sidebar.noSessions')}</p>
+          <p className="px-2 py-4 text-[13px] text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.sidebar.noSessions')}</p>
         ) : (
           <div className="space-y-1">
             {nodes.map(node => {
@@ -540,14 +540,14 @@ export function SimulationTreeSidebar({
                       type="button"
                       variant="ghost"
                       size="icon"
-                      className="h-6 w-6 shrink-0"
+                      className="h-9 w-9 shrink-0 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
                       onClick={() => toggleExpanded(setExpandedSessions, node.id)}
                       title={isSessionExpanded ? t('simulation2.sidebar.collapse') : t('simulation2.sidebar.expand')}
                     >
                       {isSessionExpanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
                     </Button>
                     {isEditingSession && sessionSummary ? (
-                      <div className="flex min-w-0 flex-1 items-center gap-1 rounded-md bg-blue-50 px-1 py-1">
+                      <div className="flex min-w-0 flex-1 items-center gap-1 rounded-[var(--pfm-radius-control,0.5rem)] bg-[var(--pfm-primary-soft,#eff6ff)] px-1 py-1">
                         <MessageSquare className="h-3.5 w-3.5 shrink-0 text-primary" />
                         <Input
                           autoFocus
@@ -563,7 +563,7 @@ export function SimulationTreeSidebar({
                               cancelRename();
                             }
                           }}
-                          className="h-7 min-w-0 flex-1 border-blue-200 bg-white px-2 text-xs"
+                          className="h-9 min-w-0 flex-1 border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface,#fff)] px-2 text-[13px] [@media(pointer:coarse)]:h-11"
                           maxLength={200}
                           aria-label={`${node.title || t('simulation2.sidebar.untitledSession')} ${t('simulation2.sidebar.renameSessionAriaSuffix')}`}
                           disabled={isRenamingSession}
@@ -572,7 +572,7 @@ export function SimulationTreeSidebar({
                           type="button"
                           variant="ghost"
                           size="icon"
-                          className="h-6 w-6 shrink-0 text-primary"
+                          className="h-9 w-9 shrink-0 text-[var(--pfm-primary,#1d4ed8)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
                           onClick={() => void saveRename(sessionSummary)}
                           disabled={isRenamingSession || actionsDisabled || isDeletingSession}
                           title={t('simulation2.sidebar.saveTitle')}
@@ -587,7 +587,7 @@ export function SimulationTreeSidebar({
                           type="button"
                           variant="ghost"
                           size="icon"
-                          className="h-6 w-6 shrink-0 text-slate-500"
+                          className="h-9 w-9 shrink-0 text-[var(--pfm-text-muted,#64748b)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
                           onClick={cancelRename}
                           disabled={isRenamingSession}
                           title={t('simulation2.sidebar.cancelTitle')}
@@ -599,15 +599,15 @@ export function SimulationTreeSidebar({
                       <>
                         <button
                           type="button"
-                          className={`flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors disabled:pointer-events-none ${
-                            isActiveSession ? 'bg-blue-50 text-primary' : 'text-slate-700 hover:bg-slate-50'
+                          className={`flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-[var(--pfm-radius-control,0.5rem)] px-2 py-2 text-left text-[13px] transition-colors disabled:pointer-events-none ${
+                            isActiveSession ? 'bg-[var(--pfm-primary-soft,#eff6ff)] text-[var(--pfm-primary,#1d4ed8)]' : 'text-[var(--pfm-text,#0f172a)] hover:bg-[var(--pfm-surface-subtle,#f8fafc)]'
                           }`}
                           onClick={() => onSelectSession(node.id)}
                           disabled={disableSessionSelect}
                         >
                           <MessageSquare className="h-3.5 w-3.5 shrink-0" />
                           <span className="min-w-0 flex-1 truncate" title={node.title}>{node.title || t('simulation2.sidebar.untitledSession')}</span>
-                          <span className="shrink-0 text-[10px] text-slate-400">
+                          <span className="shrink-0 text-xs text-[var(--pfm-text-muted,#64748b)]">
                             {node.updatedAt ? formatRelativeTime(node.updatedAt) : '-'}
                           </span>
                         </button>
@@ -616,7 +616,7 @@ export function SimulationTreeSidebar({
                             type="button"
                             variant="ghost"
                             size="icon"
-                            className="h-6 w-6 text-slate-500 hover:text-primary"
+                            className="h-9 w-9 text-[var(--pfm-text-muted,#64748b)] hover:text-[var(--pfm-primary,#1d4ed8)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
                             onClick={() => sessionSummary && startRename(sessionSummary)}
                             disabled={disableRename}
                             title={t('simulation2.sidebar.renameSession')}
@@ -627,7 +627,7 @@ export function SimulationTreeSidebar({
                             type="button"
                             variant="ghost"
                             size="icon"
-                            className="h-6 w-6 text-slate-500 hover:text-red-500"
+                            className="h-9 w-9 text-[var(--pfm-text-muted,#64748b)] hover:text-red-500 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
                             onClick={() => sessionSummary && setDeleteTarget(sessionSummary)}
                             disabled={disableDelete}
                             title={t('simulation2.sidebar.deleteSession')}
@@ -643,13 +643,13 @@ export function SimulationTreeSidebar({
                     )}
                   </div>
                   {rowRenameError && (
-                    <p role="alert" className="ml-7 px-2 text-[10px] text-red-500">
+                    <p role="alert" className="ml-10 px-2 text-xs text-red-500">
                       {rowRenameError}
                     </p>
                   )}
 
                   {isSessionExpanded && (
-                    <div className="ml-6 space-y-1 border-l border-slate-200 pl-2">
+                    <div className="ml-9 space-y-1 border-l border-[var(--pfm-border,#e2e8f0)] pl-2">
                       {node.simulation ? (
                         <SimulationTreeSimulation
                           simulation={node.simulation}
@@ -666,7 +666,7 @@ export function SimulationTreeSidebar({
                           onCancelJob={onCancelJob}
                         />
                       ) : (
-                        <p className="px-2 py-1.5 text-[11px] text-slate-400">{t('simulation2.sidebar.noSimulation')}</p>
+                        <p className="px-2 py-2 text-xs text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.sidebar.noSimulation')}</p>
                       )}
                     </div>
                   )}
@@ -734,7 +734,7 @@ function SimulationTreeSimulation({
           type="button"
           variant="ghost"
           size="icon"
-          className="h-6 w-6 shrink-0"
+          className="h-9 w-9 shrink-0 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
           onClick={onToggle}
           title={expanded ? t('simulation2.sidebar.collapse') : t('simulation2.sidebar.expand')}
         >
@@ -742,8 +742,8 @@ function SimulationTreeSimulation({
         </Button>
         <button
           type="button"
-          className={`flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors ${
-            isActive ? 'bg-blue-50 text-primary' : 'text-slate-700 hover:bg-slate-50'
+          className={`flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-[var(--pfm-radius-control,0.5rem)] px-2 py-2 text-left text-[13px] transition-colors ${
+            isActive ? 'bg-[var(--pfm-primary-soft,#eff6ff)] text-[var(--pfm-primary,#1d4ed8)]' : 'text-[var(--pfm-text,#0f172a)] hover:bg-[var(--pfm-surface-subtle,#f8fafc)]'
           }`}
           onClick={() => simulationSummary && onSelectSimulation(simulationSummary)}
           disabled={!simulationSummary}
@@ -755,11 +755,11 @@ function SimulationTreeSimulation({
       </div>
 
       {expanded && (
-        <div className="ml-6 space-y-1 border-l border-slate-200 pl-2">
+        <div className="ml-9 space-y-1 border-l border-[var(--pfm-border,#e2e8f0)] pl-2">
           {jobsLoading && simulation.jobs.length === 0 ? (
-            <p className="px-2 py-1.5 text-[11px] text-slate-400">{t('simulation2.sidebar.jobsLoading')}</p>
+            <p className="px-2 py-2 text-xs text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.sidebar.jobsLoading')}</p>
           ) : simulation.jobs.length === 0 ? (
-            <p className="px-2 py-1.5 text-[11px] text-slate-400">{t('simulation2.sidebar.noJobs')}</p>
+            <p className="px-2 py-2 text-xs text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.sidebar.noJobs')}</p>
           ) : (
             <>
               {visibleJobs.map(job => (
@@ -772,7 +772,7 @@ function SimulationTreeSimulation({
                 />
               ))}
               {simulation.jobs.length > JOB_TREE_PAGE_SIZE && (
-                <div className="flex items-center justify-between gap-2 px-2 py-1 text-[10px] text-slate-500">
+                <div className="flex items-center justify-between gap-2 px-2 py-1 text-xs text-[var(--pfm-text-muted,#64748b)]">
                   <span>
                     {t('simulation2.sidebar.jobsLabel')} {safeJobPage}/{totalJobPages} · {simulation.jobs.length.toLocaleString()}{language === 'ko' ? t('simulation2.sidebar.jobsUnit') : ` ${t('simulation2.sidebar.jobsUnit')}`}
                   </span>
@@ -781,7 +781,7 @@ function SimulationTreeSimulation({
                       type="button"
                       variant="ghost"
                       size="icon"
-                      className="h-5 w-5"
+                      className="h-9 w-9 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
                       disabled={safeJobPage <= 1}
                       onClick={() => onJobPageChange(simulation.id, safeJobPage - 1)}
                       title={t('simulation2.sidebar.previousJobPage')}
@@ -792,7 +792,7 @@ function SimulationTreeSimulation({
                       type="button"
                       variant="ghost"
                       size="icon"
-                      className="h-5 w-5"
+                      className="h-9 w-9 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
                       disabled={safeJobPage >= totalJobPages}
                       onClick={() => onJobPageChange(simulation.id, safeJobPage + 1)}
                       title={t('simulation2.sidebar.nextJobPage')}
@@ -828,8 +828,8 @@ function SimulationTreeJob({
 
   return (
     <div
-      className={`flex min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-xs ${
-        active ? 'bg-blue-50 text-primary' : 'text-slate-700'
+      className={`flex min-h-11 min-w-0 items-center gap-2 rounded-[var(--pfm-radius-control,0.5rem)] px-2 py-2 text-[13px] ${
+        active ? 'bg-[var(--pfm-primary-soft,#eff6ff)] text-[var(--pfm-primary,#1d4ed8)]' : 'text-[var(--pfm-text,#0f172a)]'
       }`}
     >
       <StatusIcon className={`h-3.5 w-3.5 shrink-0 ${meta.className} ${job.status === 'running' ? 'animate-spin' : ''}`} />
@@ -840,7 +840,7 @@ function SimulationTreeJob({
           type="button"
           variant="ghost"
           size="icon"
-          className="h-5 w-5 shrink-0"
+          className="h-9 w-9 shrink-0 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
           disabled={actionsDisabled}
           title={t('simulation2.sidebar.cancelJob')}
           onClick={() => onCancelJob(job.id)}

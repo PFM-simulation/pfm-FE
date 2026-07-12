@@ -1,5 +1,7 @@
 # Frontend Backend API Map
 
+> 전체 backend 참고 계약과 현재 frontend 소비·도달성의 2026-07-11 대조 결과는 [Backend Contract Coverage Audit](./backend-contract-coverage-audit-2026-07-11.md)에 있다. 해당 문서는 비규범 감사 스냅샷이며, 이 문서의 실제 frontend helper map이나 canonical API 계약을 대신하지 않는다.
+
 ## 2026-07-11 Feedback Features
 
 Feedback features are exposed only to authenticated users whose role is `admin` or `kmu_cmsl`. The role check is centralized in `lib/api/feedbackForms.ts` via `canUseFeedbackFeature(role)`, and UI controls are hidden for all other roles.
@@ -36,6 +38,7 @@ CMS public/admin 화면은 API 서버의 MySQL 기반 CMS contract만 사용한�
 
 - Public page content: `getCmsPageContent(pageKey)`가 `GET /api/v1/cms/pages/{pageKey}`를 호출한다.
 - Public resource 목록/단건: `listCmsRecords`, `collectAllCmsRecords`, `getCmsRecordData`가 `GET /api/v1/cms/{resourceName}` family를 호출하고 `{ resource, id, data, createdAt }` wrapper를 기존 CMS UI record shape으로 평탄화한다.
+- Page list는 backend 배포 차이를 고려해 `[{ pageKey, content, updatedAt }]` 배열과 `{ items: [...] }` wrapper를 모두 정규화하고, `updatedAt`과 resource의 `createdAt`/`updatedAt`은 nullable 계약으로 다룬다. CMS `contentId`와 `assetId` path는 route에서 넘어오는 숫자 문자열을 허용하되 adapter에서 양의 정수 형식을 검증한 뒤 요청한다.
 - `collectAllCmsRecords`는 첫 page 응답의 `size`가 `0` 또는 유효하지 않은 값이면 요청 size `100`을 fallback으로 사용하고, 서버가 더 작은 유효 page size를 반환하면 후속 page 요청도 그 page size로 맞춘다.
 - Admin page 수정: `updateCmsPageContent(pageKey, content)`가 `{ content }` body로 `PATCH /api/v1/admin/cms/pages/{pageKey}`를 호출한다.
 - Admin asset manager: `/cmsl20043?tab=cms-assets`의 `AdminCmsAssetsPanel`은 `CmsAssetBrowser`를 렌더링하고 `lib/api/cms.ts`의 asset helper만 사용한다. 폴더 UI는 `sourceRelativePath`에서 계산하고, 이미지 전용 선택 팝업은 `contentTypePrefix=image/` query로 목록을 좁힌다. 파일명 변경은 `updateCmsAsset(assetId, { fileName })`, 폴더 이동은 `updateCmsAsset(assetId, { sourceRelativePath })`로 처리한다.
@@ -50,6 +53,10 @@ CMS public/admin 화면은 API 서버의 MySQL 기반 CMS contract만 사용한�
 - Publication, project, member, popup create/edit UI는 새 이미지 파일을 CMS asset picker로 선택하고 `image_asset_id` 또는 `thumbnail_asset_id`를 저장한다. Notice 첨부는 `attachment_asset_ids` 배열을 저장한다. 기존 legacy URL field는 이미 저장된 데이터 표시 fallback으로만 유지한다.
 - Home page editor는 capability/topic/highlight 이미지에 asset ID 보조 필드를 노출하지 않고 URL 입력만 유지한다.
 - API 서버 origin 환경 변수는 기존 `NEXT_PUBLIC_PFM_API_URL`과 migration guide의 `NEXT_PUBLIC_PFM_API_BASE_URL`을 모두 지원한다. 값 끝에 실수로 `/api/v1`이 포함되어도 `lib/apiClient.ts`가 origin base로 정규화한 뒤 helper별 endpoint path를 붙인다. 둘 중 하나가 없으면 asset content URL이 frontend origin(`/api/v1/...`)으로 떨어져 이미지가 404가 될 수 있다.
+- Browser CMS 요청은 same-origin `app/api/v1/[...path]/route.ts`를 거친다. Proxy가 backend에 도달하지 못하면 `502 UPSTREAM_REQUEST_ERROR`와 `details.retryable=true`를 반환하며 upstream URL/원본 예외는 노출하지 않는다.
+- Home의 기존 5개 public CMS read는 하나라도 실패하면 명시적 error/retry 상태로 종료한다. API 실패를 uncaught rejection이나 `pageContent=null` 영구 loading으로 남기지 않는다.
+- Backend가 없는 local route smoke는 명세 형태의 public CMS page/list fixture를 사용한다. `NEXT_PUBLIC_PFM_API_URL`, `NEXT_PUBLIC_PFM_API_BASE_URL`, legacy `NEXT_PUBLIC_PFM_LLM_URL` 중 실제 값이 있으면 fixture를 사용하지 않는다.
+- Feedback Form endpoint family와 assistant message feedback endpoint는 `lib/api/feedbackForms.ts`와 `lib/api/chatSessions.ts`를 통해 실제 소비하므로 canonical endpoint 집합에 포함한다. 2026-07-11 coverage audit의 당시 reference-only 판정은 역사적 감사 스냅샷으로만 유지한다.
 
 관련 helper:
 
@@ -62,7 +69,7 @@ CMS public/admin 화면은 API 서버의 MySQL 기반 CMS contract만 사용한�
 
 ## 2026-07-06 Node Monitoring
 
-Node monitoring은 API 서버의 node monitoring proxy만 사용한다. Admin 콘솔의 System 탭은 더 이상 `/api/v1/system/health` 또는 `/api/v1/system/ready`를 호출하지 않고 node count와 CPU usage를 표시한다. `/simulation2`는 `/auth/me` 응답의 `role`이 `admin` 또는 `kmu_cmsl`일 때만 `Nodes` 탭을 렌더링한다. 일반 `user`는 해당 탭을 볼 수 없다. `kmu_cmsl`은 관리자 콘솔에 접근할 수 없으며 node monitoring API만 추가로 사용할 수 있다.
+Node monitoring은 API 서버의 node monitoring proxy만 사용한다. Admin 콘솔의 System 탭은 더 이상 `/api/v1/system/health` 또는 `/api/v1/system/ready`를 호출하지 않고 node count와 CPU usage를 표시한다. `/simulation2`는 `/auth/me` 응답의 `role`이 `admin` 또는 `kmu_cmsl`일 때만 `Nodes` 탭을 렌더링한다. 일반 `user`는 해당 탭을 볼 수 없다. `kmu_cmsl`은 관리자 콘솔/CMS에 접근할 수 없지만 node monitoring과 role-gated Feedback Form 화면을 사용할 수 있다.
 
 | Frontend helper | Backend endpoint family | Query/body policy | Test |
 | --- | --- | --- | --- |
@@ -81,6 +88,7 @@ Node monitoring은 API 서버의 node monitoring proxy만 사용한다. Admin �
 - `ProtectedPfmRoute`와 login-page redirect guard는 `GET /api/v1/auth/me` 결과의 `emailVerified`가 `true`인 경우에만 PFM 워크벤치를 인증 완료 상태로 본다.
 - `requestPasswordResetCode`와 `resetPassword`는 명세상 public endpoint이므로 `publicApiRequest`를 사용해 저장된 access token을 header로 보내지 않는다.
 - 비밀번호 재설정 코드 전용 검증 endpoint는 없으므로, `LoginPage`는 코드 발송 요청이 수락되면 재설정 form을 노출하고 `POST /api/v1/auth/password-resets`에서 코드 유효성과 새 비밀번호 저장을 함께 검증한다.
+- 이메일 인증 오류는 backend error code를 먼저 분류한다. `EMAIL_VERIFICATION_NOT_REQUIRED`, `EMAIL_ALREADY_VERIFIED`, `EMAIL_ALREADY_USED`, `EMAIL_VERIFICATION_CODE_INVALID`를 사용자 메시지로 변환하고, 식별되지 않은 409/400/422에만 status fallback을 적용한다.
 
 관련 helper:
 
@@ -164,6 +172,8 @@ npm run test:boundaries
 | `lib/api/results.ts` | `/api/v1/simulations/{simulationId}/results`, `/api/v1/results/{resultId}` | result list/detail에는 명세 외 `sync` query를 붙이지 않는다. User Result Explorer는 field catalog와 field file lookup/download UI를 제공하지 않고 result detail에 포함된 field 후보만 시각화 field 선택에 사용한다. VTK.js 직접 렌더링은 `GET /fields/{fieldName}/timesteps`, `GET /fields/{fieldName}/timesteps/{timestep}/content?includePieces=true`를 API 서버 proxy helper로만 호출한다. content 응답의 `physical_time`은 현재 timestep의 실제 물리 시간으로 우선 사용하고, 후처리 분석은 이 content cache에서 계산하며 별도 분석 endpoint를 호출하지 않는다. Admin/legacy field catalog helper는 별도 화면 경계에서만 사용한다. | `lib/api/results.test.ts`, `components/simulation/results/JobResultListCard.test.tsx`, `components/simulation/results/ResultExplorerPanel.test.tsx`, `components/pages/simulation/Simulation2Page.test.tsx`, `components/simulation/viewer/vtkAnalysis.test.ts`, `components/simulation/viewer/vtkRectilinearPointCloud.test.ts` |
 | `lib/api/visualizations.ts` | `/api/v1/results/{resultId}/visualizations`, `/api/v1/visualizations/{visualizationId}` | backend visualization session helper는 관리자/legacy 호환 경계로 유지한다. `/simulation2` 기본 사용자 viewer는 이 helper를 호출하지 않으며, 브라우저는 응답의 `viewerUrl`/`websocketUrl`을 iframe, 새 창, WebSocket으로 직접 열지 않는다. | `lib/api/visualizations.test.ts`, admin visualization metadata tests |
 | `lib/api/admin.ts` | admin endpoint family and common visualization/result helpers | 관리자 화면은 공용 result/visualization helper를 재사용하고 admin-specific DTO만 유지한다. | `lib/api/admin.test.ts` |
+
+Job cancel response는 공용 `lib/api/jobs.ts` transport와 DTO를 사용한다. `cancelled`와 non-terminal `stop_pending`을 구분하며, `stop_pending`이면 polling/WS를 유지하고 local job status를 `cancelled`로 바꾸거나 active job 종료를 전제로 한 후속 parameter mutation을 실행하지 않는다.
 
 ## 사용자 화면 경계
 

@@ -1,0 +1,25 @@
+.hoverTooltip {
+  left: var(--vtk-hover-left);
+  top: var(--vtk-hover-top);
+}
+
+.seriesColor {
+  color: var(--vtk-series-color);
+}
+
+.seriesSwatch {
+  background-color: var(--vtk-series-color);
+}
+
+.colorMapGradient {
+  background: var(--vtk-color-map-gradient);
+}
+
+.colorMarker {
+  left: var(--vtk-marker-left);
+  background-color: var(--vtk-marker-color);
+}
+
+.legendSwatch {
+  background-color: var(--vtk-legend-color);
+}

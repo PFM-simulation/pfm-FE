@@ -1,9 +1,24 @@
 # 흐름 문서 - pfm-FE
 
+## 2026-07-11 Public Home CMS Read Failure Flow
+### Home 초기 콘텐츠 조회와 복구
+- Actor: public visitor
+- Entry point: `/`
+- Preconditions: 없음. Home은 public CMS page/resource read만 호출한다.
+- Steps:
+  1. `HomePage`는 `getCmsPageContent('home')`과 publications/projects/notices/gallery 첫 page를 기존 `lib/api/cms.ts` helper로 병렬 조회한다.
+  2. 모든 응답이 성공하고 Home `content`가 있으면 page content, achievement, latest news view state를 갱신한다.
+  3. 하나라도 실패하거나 Home `content`가 없으면 rejection을 effect 내부에서 처리하고 stale content/list를 비운 뒤 error/retry 상태로 전환한다.
+  4. 사용자가 `다시 시도`를 누르면 같은 기존 read 집합을 다시 요청한다.
+- Error state: API 오류를 uncaught promise rejection이나 영구 loading으로 남기지 않는다. Backend 오류 세부 정보는 public 화면에 노출하지 않는다.
+- Retry or recovery: 사용자 명시 retry만 수행하며 mutation이나 자동 무한 retry는 없다.
+- Browser verification: 실제 backend URL이 없을 때 local route smoke는 API 명세의 `{ pageKey, content, updatedAt }` page DTO와 `{ items, page, size, total }` resource list DTO를 read-only fixture로 제공한다. 실제 API 환경 변수가 있으면 fixture를 사용하지 않는다.
+- Related API: `GET /api/v1/cms/pages/home`, `GET /api/v1/cms/{resourceName}`
+
 ## 2026-06-29 Admin Console Consolidation Flow
 ### 통합 관리자 콘솔 탭 접근
 - Actor: PFM admin user
-- Entry point: `/cmsl20043`, `/cmsl20043?tab=cms-posts`, `/cmsl20043?tab=cms-content`
+- Entry point: `/cmsl20043`, `/cmsl20043?tab=cms-posts`, `/cmsl20043?tab=cms-content`, `/cmsl20043?tab=feedback-sheets`
 - Preconditions: 브라우저에 유효한 PFM access token이 있어야 하며 계정은 `role=admin`, `status=active`여야 한다.
 - Steps:
   1. `app/cmsl20043/page.tsx`가 `AdminPage3`를 렌더링한다.
@@ -13,7 +28,8 @@
   5. `cms-posts` 탭은 `AdminPage`를 embedded mode로 렌더링하고 CMS 게시물 생성 form과 게시물 목록/편집/삭제 화면을 표시한다.
   6. `cms-content` 탭은 `AdminPage2`를 embedded mode로 렌더링하고 CMS 페이지/멤버/졸업생/팝업 관리 화면을 표시한다.
   7. `cms-assets` 탭은 `AdminCmsAssetsPanel`을 렌더링하고 CMS 자산 브라우저를 표시한다.
-  8. 기존 `/cmsl2004`와 `/cmsl20042`는 각각 `cms-posts`, `cms-content` 탭 URL로 리다이렉트한다.
+  8. `feedback-sheets` 탭은 `FeedbackSheetPage`를 embedded mode로 렌더링해 form, column, row 형식을 관리한다.
+  9. 기존 `/cmsl2004`와 `/cmsl20042`는 각각 `cms-posts`, `cms-content` 탭 URL로 리다이렉트한다.
 - Validation: 허용되지 않는 tab 값은 `overview`로 정규화한다. CMS mutation request body는 `lib/api/cms.ts`가 `{ data }` 또는 `{ content }` wrapper로 만들며 admin resource 생성/수정에서 legacy media field(`image_url`, `thumbnail_url`, `attachments`)를 제거한다. CMS admin 파일 입력은 `CmsAssetPickerDialog`에서 저장 폴더를 선택한 뒤 `/api/v1/admin/cms/assets/uploads`로 업로드하고 asset ID를 저장한다. 새 게시물/콘텐츠 파일은 `attachment_asset_ids`, `thumbnail_asset_id`, `image_asset_id`를 우선 사용한다.
 - Empty state: CMS 목록이 비어 있으면 각 embedded 화면의 기존 empty/loading state를 사용한다.
 - Error state: 관리자 인증 실패는 `AdminGuardMessage`에서 `/pfm_chat/login` 이동 액션을 표시한다. CMS API 실패는 기존 form/list 오류 표시를 사용한다.
@@ -34,11 +50,11 @@
   3. `Simulation2Page`는 `canAccessNodeMonitoring(role)`이 true일 때만 `WorkbenchTabs`에 `Nodes` 탭을 렌더링한다.
   4. 일반 `user` role은 `Nodes` 탭을 볼 수 없고, `nodeMonitoring` tab state가 들어와도 `chat` 탭으로 되돌린다.
   5. `Nodes` 탭이 활성화되면 `NodeMonitoringQueryPanel`이 `GET /api/v1/admin/nodes/count`와 `GET /api/v1/admin/nodes/cpu-usage`를 호출한다.
-  6. `NodeMonitoringPanel`은 live node count, checkedAt, reserved CPUs per node, node별 CPU/slot/load average table을 표시한다.
+  6. `NodeMonitoringPanel`은 live node count, checkedAt, reserved CPUs per node와 node별 CPU/slot/load average를 표시한다. Phone에서는 KPI/요약 card와 펼침 상세를 사용하고 실제 table은 숨기며, tablet 이상에서는 비교용 semantic table을 사용한다.
 - Validation: frontend role check는 탭 노출 제어용이다. 최종 권한 검증은 backend node monitoring API가 수행한다.
 - Empty state: CPU usage 응답의 `nodes`가 비어 있으면 node metrics empty row를 표시한다.
 - Error state: node count 또는 CPU usage API 실패는 panel alert와 API error details로 표시한다.
-- Permission behavior: `kmu_cmsl`은 Admin 콘솔에 접근할 수 없으며 node monitoring API만 추가로 사용할 수 있다.
+- Permission behavior: `kmu_cmsl`은 Admin 콘솔/CMS에 접근할 수 없지만, backend 계약과 frontend role gate에 따라 node monitoring과 Feedback Form 작성·관리 화면을 사용할 수 있다.
 - Retry or recovery: node monitoring query는 활성 화면에서 15초 refetch interval을 사용하며 사용자가 Refresh 버튼으로 즉시 재조회할 수 있다.
 - Side effects: Health check endpoint 호출은 Admin System 탭에서 수행하지 않는다.
 - Related API: `GET /api/v1/auth/me`, `GET /api/v1/admin/nodes/count`, `GET /api/v1/admin/nodes/cpu-usage`
@@ -58,11 +74,11 @@
   6. 팝업은 전달받은 로컬 파일을 즉시 업로드하지 않고, 별도 저장 폴더 선택 팝업에서 CMS 폴더 경로를 확정한다.
   7. 저장 폴더가 확정되면 팝업은 선택 폴더와 파일명을 합친 `sourceRelativePath`로 `uploadCmsAsset()`을 호출하고 `POST /api/v1/admin/cms/assets/uploads` multipart 요청에 올린다.
   8. 게시글/멤버/프로젝트/논문/팝업 편집 중 파일 기능을 누르면 `CmsAssetPickerDialog`가 열린다.
-  9. 팝업에서 업로드 또는 기존 asset 선택을 마치면 상위 편집 화면은 asset ID를 `thumbnail_asset_id`, `image_asset_id`, `attachment_asset_ids`로 저장하거나 HTML 본문에 `/api/v1/cms/assets/{assetId}/content`를 삽입한다.
+  9. 팝업에서 업로드 또는 기존 asset 선택을 마치면 상위 편집 화면은 asset ID를 `thumbnail_asset_id`, `image_asset_id`, `attachment_asset_ids`로 저장하거나 HTML 본문에 `/api/v1/cms/assets/{assetId}/content`를 삽입한다. `AdminPage`의 Quill `onChange`는 편집 중 원문 HTML을 local state에 유지하고, 게시물 제출 직전에만 `stripUnsafeCmsHtmlImages()`로 browser-local image를 제거한다.
   10. 이름 변경은 `updateCmsAsset(assetId, { fileName })`이 `PATCH /api/v1/admin/cms/assets/{assetId}`를 호출하고, 성공 응답의 `fileName`/`sourceRelativePath`로 목록과 미리보기를 갱신한다.
   11. 폴더 이동은 현재 파일명을 유지한 새 `sourceRelativePath`를 만들어 `updateCmsAsset(assetId, { sourceRelativePath })`로 저장한다.
   12. 삭제는 `deleteCmsAsset()`이 `DELETE /api/v1/admin/cms/assets/{assetId}`를 호출한다. 참조 중인 asset 삭제는 backend가 `409 CONFLICT`로 차단한다.
-- Validation: 이미지 전용 필드는 image MIME asset만 선택한다. 저장 payload는 legacy URL field 대신 asset ID field만 보낸다. 최종 파일 크기, 경로, MIME, 참조 중 삭제 가능 여부는 backend가 검증한다.
+- Validation: 이미지 전용 필드는 image MIME asset만 선택한다. Quill 입력 정규화는 매 입력이 아니라 submit boundary에서 수행해 편집 중 selection/DOM 정합성을 유지한다. 저장 payload는 legacy URL field 대신 asset ID field만 보낸다. 최종 파일 크기, 경로, MIME, 참조 중 삭제 가능 여부는 backend가 검증한다.
 - Empty state: 목록 API가 없거나 폴더에 파일이 없으면 빈 상태를 표시한다. 업로드/가져오기 성공 asset은 현재 세션 목록에 즉시 반영한다.
 - Error state: 목록 API가 404/미구현이면 관리자는 업로드/가져온 자산만 선택할 수 있고, 화면에는 `GET /api/v1/admin/cms/assets` 계약 필요 안내를 표시한다. 업로드/삭제 실패는 asset browser 내부 alert로 표시한다.
 - Permission behavior: CMS asset 목록/업로드/가져오기/삭제 권한은 backend admin API가 검증한다.
@@ -104,14 +120,15 @@
 - Entry point: `/simulation2` Visualization tab right context panel layout buttons
 - Preconditions: a direct VTK result viewer is open.
 - Steps:
-  1. The user chooses single, 2-way, or 4-way layout from `VisualizationContextPanel`.
-  2. `Simulation2Page` updates the split mode and clamps the selected pane index.
-  3. `ResultWorkspace` renders one, two, or four independent `VtkResultViewer` panes for the same result.
-  4. Clicking or focusing a pane selects it. The selected pane receives a 5px blue inset frame.
-  5. In split mode, the selected pane portals its viewer toolbar/status into the fixed top toolbar host above the split grid and mounts its VTK tools into the right context panel portal.
-  6. The top toolbar and right field selector read and update the selected pane only. Other panes keep their own field/timestep/camera state.
-  7. Dragging the split handle adjusts the local column or row ratio; keyboard arrows on the separator adjust the same ratio.
-- Validation: split percentages are clamped to usable bounds, and pane indexes are clamped when the split mode changes.
+  1. `ResultWorkspace` measures the actual viewer surface with `ResizeObserver` and reports whether 2-way and 4-way layouts can keep every pane at least `240x160px`.
+  2. The user chooses an available single, 2-way, or 4-way layout from `VisualizationContextPanel`; unavailable buttons remain disabled with a visible reason.
+  3. `Simulation2Page` updates the split mode and clamps the selected pane index. If rotation or resize removes support for the active mode, it downgrades split-4 → split-2 → single through the same handler while preserving the four pane-field slots.
+  4. `ResultWorkspace` renders one, two, or four independent `VtkResultViewer` panes for the same result.
+  5. Clicking or focusing a pane selects it. The selected pane receives a 2px inner primary ring and a top-right pane label so it does not overlap the camera-axis overlay.
+  6. In split mode, the selected pane portals its viewer toolbar/status into the fixed top toolbar host above the split grid and mounts its VTK tools into the right context panel portal.
+  7. The top toolbar and right field selector read and update the selected pane only. Other panes keep their own field/timestep/camera state.
+  8. Dragging the split handle adjusts the local column or row ratio; keyboard arrows on the separator adjust the same ratio.
+- Validation: mode capability, drag, Home/End, and arrow-key resizing all use the same `240x160px` pane minimum. Pane indexes are clamped when the split mode changes.
 - Error state: VTK metadata/content/render errors remain isolated to the affected `VtkResultViewer` pane.
 - Side effects: no new backend endpoint or visualization session is created; each visible pane uses the existing direct VTK result metadata/content helpers through its own cache.
 
@@ -179,7 +196,7 @@
   8. 사용자가 모달을 닫거나 `다시 로그인`을 누르면 임시 저장한 token pair를 삭제하고 로그인 화면에 남는다.
 - Validation: 이메일 주소는 browser email input과 backend 검증을 함께 사용한다. 인증 코드는 프론트에서 6자리 숫자만 전송하고 최종 유효성은 backend가 판단한다.
 - Empty state: login 응답에 기존 이메일이 없으면 이메일 input은 빈 값으로 시작한다.
-- Error state: code mismatch, expired code, already used email, SMTP failure, auth failure는 modal 내부 오류 메시지로 표시한다.
+- Error state: `EMAIL_VERIFICATION_CODE_INVALID`, `EMAIL_ALREADY_USED`, `EMAIL_VERIFICATION_NOT_REQUIRED`, `EMAIL_ALREADY_VERIFIED`와 SMTP/auth 오류는 error code를 우선해 modal 내부 메시지로 표시한다. 식별되지 않은 409/400/422에만 status 기반 일반 메시지를 사용한다.
 - Permission behavior: 이메일 인증 코드 발송/확인은 login 직후 저장한 access token으로 호출한다. 이메일 인증 전에는 워크벤치 보호 API를 사용할 수 없다.
 - Retry or recovery: 사용자는 이메일 주소를 수정해 코드를 다시 발송하거나 로그인부터 다시 시작할 수 있다.
 - Side effects: 이메일 인증 성공 전에는 PFM workflow, simulation, job, result 상태를 변경하지 않는다.
@@ -235,11 +252,14 @@
   3. 현재 선택된 simulation에 대해서만 `useSimulationJobResults`가 `listSimulationJobs(simulationId, { sync: false })`와 `listSimulationResults(simulationId)`를 호출한다. 사용자가 다른 simulation job 패널을 펼치면 해당 simulation을 선택해 실제 job 목록을 로드한다. 로드된 job 배열이 많으면 트리 내부 job page로 나눠 표시한다.
   4. 사용자가 session row를 선택하면 `Simulation2Page`가 기존 session restore 흐름으로 `/simulation2?session={sessionId}`를 연다.
   5. 사용자가 simulation row를 선택하면 기존 `getSimulation` detail 확인 뒤 연결된 `chatSessionId`로 이동한다.
-  6. 중앙 탭은 `chat`, `visualization`, `resultExplorer` 세 개만 사용한다.
+  6. 중앙 탭은 기본적으로 `chat`, `visualization`, `resultExplorer` 세 개를 사용한다. `admin` 또는 `kmu_cmsl` 역할이면 권한형 `nodeMonitoring` 탭이 추가되어 네 개가 된다.
   7. result row 선택은 `selectedResultSummary`만 갱신하고 중앙 탭을 `resultExplorer`로 전환한다.
   8. 사용자가 시각화 열기를 명시하면 direct VTK viewer state를 열고 중앙 탭을 `visualization`으로 전환한다.
   9. 우측 context panel은 active tab에 맞는 요약과 intent button을 표시한다. Visualization 탭에서는 `VtkResultViewer`가 소유한 color map, scalar range, probe/profile/stats/time/export 도구가 우측 panel host로 portal 렌더링된다.
   10. 좌측 트리, 중앙 탭 영역, 우측 context panel은 VTK.js viewer를 더 넓게 보여줄 수 있는 같은 workbench 높이 안에 고정되고 각 패널 내부 스크롤로 긴 내용을 탐색한다. 데스크톱 layout에서는 좌측/우측 패널 경계 handle을 drag하거나 키보드로 조작해 각 패널 폭을 UI-local state로 조절할 수 있고, 하단 전체 높이 handle을 drag하면 좌측/중앙/우측 패널의 공통 세로 높이가 함께 늘거나 줄어든다.
+  11. `xl` 미만 compact layout에서는 좌측 트리와 우측 context panel을 중앙 workspace 아래에 세로로 쌓지 않는다. 좌측 toolbar 버튼은 세션 트리 `Sheet`를 좌측에서 열고, 우측 toolbar 버튼은 context/tool `Sheet`를 우측에서 열며, 각 drawer는 desktop에서 쓰는 동일한 sidebar/contextPanel node를 표시한다. Drawer는 backdrop, Escape, 내부 44px close로 닫을 수 있고 focus를 가둔 뒤 닫힐 때 해당 toolbar trigger로 돌려준다. Radix가 body scroll을 잠그며, viewport 기준 workbench 높이를 적용하고 데스크톱 전용 좌우 폭·하단 높이 handle은 숨긴다.
+  12. Workspace navigation은 화면 비율에 따라 위치만 바뀐다. 390x844 phone portrait에서는 52px 하단 tab bar, 높이 536px 이하의 짧은 landscape에서는 52px 좌측 icon rail, tablet에서는 상단 segmented tab bar를 사용한다. active tab state와 tabpanel ownership은 동일하다.
+  13. 짧은 landscape의 command bar는 48px 주요 `Run` intent와 44px secondary-action overflow를 유지해 좌우 panel trigger 또는 composer를 가리지 않는다. `/simulation2`의 compact header는 footer/scroll-to-top 없이 workbench가 viewport 안에서 독립적으로 scroll되도록 한다.
 - Validation: 좌측 트리는 없는 linked simulation이나 job 목록을 안전하게 빈 상태로 표시한다. 전체 simulation별 job 반복 조회는 하지 않는다. active job이 현재 job page 밖에 있으면 해당 job page로 자동 이동한다.
 - Empty state: session이 없으면 좌측 트리에 빈 상태를 표시하고, result가 선택되지 않으면 Result Explorer 탭은 빈 상태를 표시한다.
 - Error state: session/simulation/job-result 목록 조회 오류는 좌측 트리 영역에 표시한다. 기능별 backend 오류는 기존 `ApiErrorNotice` 경계를 유지한다.
@@ -324,9 +344,11 @@
   6. WS message는 raw upstream relay이므로 status/progress/message 후보만 힌트로 반영하고, 확정 상태는 event sync 이후 cache-only job detail 응답으로 갱신한다.
   7. `completed`, `failed`, `cancelled` terminal 상태를 감지하면 job monitor WS와 polling fallback을 정리한다.
   8. `completed` 또는 `cancelled`에서 result가 아직 없으면 partial/result 지연 가능성을 고려해 제한된 횟수로 availability를 다시 확인한다.
+  9. 취소 응답이 `cancelled`이면 종료가 확정된 것으로 보고 local workflow와 monitor를 정리한다.
+  10. 취소 응답이 `stop_pending`이면 번역된 title/description의 안내 toast를 표시하고 persisted job status를 유지한 채 WS/polling으로 terminal 상태를 계속 확인한다. 이 상태에서는 active job 종료를 전제로 한 parameter 저장을 진행하지 않는다.
 - Validation: `submitted`, `pending`, `running` job만 취소 요청을 허용한다. `completed`, `failed`, `cancelled`는 terminal로 보고 취소 버튼을 노출하지 않는다.
 - Empty state: job이 없으면 `JobResultListCard`는 “아직 실행 작업이 없습니다.”를 표시한다.
-- Error state: cancel 실패 시 local workflow를 `cancelled`로 바꾸지 않고 `workflow.errorDetails`를 `ApiErrorNotice`로 표시하며 monitoring은 유지한다. 이후 cancel, submit, 채팅 재시도, direct VTK viewer action이 성공하면 이전 `workflow.errorDetails`를 지워 과거 실패 안내를 유지하지 않는다. submit `VALIDATION_ERROR`는 failed가 아니라 draft/editing context로 돌아가고 invalid field/details를 파라미터 패널에 표시한다. WS `1013` 또는 browser error는 polling fallback으로 복구한다.
+- Error state: cancel 실패 또는 `stop_pending` 응답에서는 local workflow를 `cancelled`로 바꾸지 않고 monitoring을 유지한다. 실패 응답은 `workflow.errorDetails`를 `ApiErrorNotice`로 표시한다. 이후 cancel, submit, 채팅 재시도, direct VTK viewer action이 성공하면 이전 `workflow.errorDetails`를 지워 과거 실패 안내를 유지하지 않는다. submit `VALIDATION_ERROR`는 failed가 아니라 draft/editing context로 돌아가고 invalid field/details를 파라미터 패널에 표시한다. WS `1013` 또는 browser error는 polling fallback으로 복구한다.
 - Permission behavior: job submit/detail/events/cancel 권한은 backend가 검증한다. WS 인증은 browser header 제약 때문에 access token query를 사용하며 URL 전체를 log/toast에 노출하지 않는다.
 - Retry or recovery: WS `1008` close는 access token refresh 후 제한 횟수 재연결을 시도하고, 실패하면 polling fallback으로 전환한다. 사용자 수동 새로고침은 현재 사용자 화면에서는 cache-only refresh로 유지한다.
 - Side effects: job 상태 전이에 따라 simulation/job/result 목록 refresh key가 증가한다. job monitor WS lifecycle은 direct VTK viewer cache lifecycle과 분리된다.
@@ -340,8 +362,8 @@
 - Preconditions: 현재 workflow에 simulation id가 있고, backend가 result 목록을 반환할 수 있어야 한다.
 - Steps:
   1. `JobResultListCard`는 `listSimulationJobs(simulationId, { sync: false })`와 `listSimulationResults(simulationId)`를 조회한다. result 목록 API에는 `sync` 같은 명세 외 query를 붙이지 않는다.
-  2. `JobResultListCard`는 실행 작업을 기준으로 Task 표 행을 만들고, 같은 `jobId`를 가진 result가 있으면 해당 행의 Result 컬럼에 연결한다. Job 상태와 Result 상태는 별도 badge로 표시하며, result가 없으면 Result 상태를 Job 상태로 대체하지 않고 `결과 없음`으로 표시한다.
-  3. 사용자가 Task 표의 result 셀을 클릭하면 `Simulation2Page`의 selected result state만 갱신하고, main area의 `ResultExplorerPanel`이 `getResult(resultId)`로 상세, 기본 파일, 로그/BASIC excerpt, field 후보를 불러온다.
+  2. `JobResultListCard`는 실행 작업을 기준으로 하나의 semantic Task table을 만들고, 같은 `jobId`를 가진 result가 있으면 해당 행의 Result 컬럼에 연결한다. `sm` 미만에서는 같은 DOM을 label이 있는 card/list로 reflow하고 `sm` 이상에서는 table로 표시한다. Job 상태와 Result 상태는 별도 badge로 표시하며, result가 없으면 Result 상태를 Job 상태로 대체하지 않고 `결과 없음`으로 표시한다.
+  3. 사용자가 Task table/card의 result control을 클릭하면 `Simulation2Page`의 selected result state만 갱신하고, main area의 `ResultExplorerPanel`이 `getResult(resultId)`로 상세, 기본 파일, 로그/BASIC excerpt, field 후보를 불러온다.
   4. row 선택만으로 visualization session 생성 API 또는 VTK content API를 호출하지 않는다.
   5. `ResultExplorerPanel`은 field catalog 조회와 field file 조회/다운로드 UI를 제공하지 않는다. 기본 result file 다운로드만 `downloadResultFile` helper로 수행한다.
   6. 사용자가 별도 `시각화 열기` 액션을 누르면 `getResult(resultId)`로 lightweight detail과 field 후보를 다시 확인한다.
@@ -359,7 +381,7 @@
   17. API 서버가 반환한 PVTR root XML과 VTR piece XML은 브라우저에서 `DOMParser`로 해석하고, VTK.js `PolyData` points와 가능한 surface quad cells로 변환해 `vtkMapper`/`vtkActor`/`vtkGenericRenderWindow`로 렌더링한다. timestep content 응답에 `physical_time`이 있으면 이를 현재 timestep의 실제 물리 시간으로 view model에 우선 보관하고, 없으면 VTK FieldData 또는 TimeValue 계열 메타데이터를 fallback으로 사용한다. 둘 다 없으면 timestep index를 시간으로 추정하지 않는다.
   18. 사용자가 render mode를 바꾸면 `VtkResultViewer`는 `points`, `surface`, `wireframe` 선택값을 유지하고 VTK actor representation을 전환한다. Surface topology가 없는 데이터는 실제 적용 representation만 points mode로 보정하고, toolbar status에 요청한 mode와 적용 mode 차이를 표시한다. 사용자가 viewer background color를 바꾸면 VTK renderer background만 갱신하고 API 서버 content/cache는 다시 요청하지 않는다.
   19. `/simulation2` 워크벤치에서 color map, scalar range, probe/profile/stats/time/export 도구 UI는 `VisualizationContextPanel`의 host로 portal 렌더링된다. 각 도구의 도움말 버튼은 정적 사용법 dialog를 열며, `VtkResultViewer`는 계산 상태와 handler를 계속 소유하되 중앙 viewer 안에는 field/range/analysis 도구를 중복 표시하지 않는다.
-  20. 사용자가 워크벤치 하단 전체 높이 handle을 drag하면 `PfmWorkbenchLayout`이 좌측/중앙/우측 패널의 공통 높이를 UI-local 상태로 조절한다. `VtkResultViewer`는 별도 내부 높이 handle을 두지 않고 중앙 viewer container의 남은 높이를 채우며, ResizeObserver를 통해 VTK render window를 resize한다.
+  20. 데스크톱에서 사용자가 워크벤치 하단 전체 높이 handle을 drag하면 `PfmWorkbenchLayout`이 좌측/중앙/우측 패널의 공통 높이를 UI-local 상태로 조절한다. Compact layout에서는 이 handle을 숨기고 viewport 기준 높이를 사용한다. `VtkResultViewer`는 별도 내부 높이 handle을 두지 않고 중앙 viewer container의 남은 높이를 채우며, ResizeObserver를 통해 VTK render window를 resize한다.
   21. 사용자가 color map template을 선택하거나 사용자 팔레트에서 색상 stop을 추가/삭제/조정하면 `VtkResultViewer`가 VTK.js `ColorTransferFunction` lookup table을 갱신하고, 현재 적용 scalar range 기준으로 색상별 수치 표를 다시 계산한다. 사용자 지정 팔레트에서는 각 stop 행에 사용자가 지정한 의미 이름, 낮은 값/중간 값/높은 값 같은 위치 의미, 적용 scalar 값, gradient 위치 marker를 함께 표시한다. 이 동작은 브라우저 렌더링 상태만 변경하며 backend API를 추가 호출하지 않는다.
   22. 사용자가 scalar range mode를 바꾸면 `VtkResultViewer`는 현재 timestep range, cached timestep range, manual range 중 하나를 lookup table과 legend 기준으로 적용한다. Cached Global은 이미 `useVtkTimestepCache`가 받아 둔 ±5 window content만 사용하고 전체 timestep을 새로 호출하지 않는다.
   23. 초기 camera, Top View, Reset Camera는 2D PFM grid가 `x,1,z` 평면이라는 전제를 사용해 y축 방향에서 x,z 평면을 바라보도록 맞춘다. Fit to Screen은 현재 visible bounds 기준으로 camera를 맞추되, Lock 2D View가 켜져 있으면 x-z top view 기준 fit을 유지한다. Lock 2D View가 켜져 있을 때 일반 viewer interaction은 확대/축소와 이동 상태를 유지하고, 회전은 y축 시선 방향을 유지하는 x-z 평면 내 회전으로만 제한한다.

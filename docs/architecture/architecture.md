@@ -5,9 +5,10 @@ cmsl 웹사이트의 pfm simulation page의 프론트엔드
 
 ## 기본 정보
 - 스택: Next.js
-- 데이터베이스: 미지정
+- 데이터베이스: frontend 소유 DB/migration 없음. 확인된 CMS persistence는 backend 소유 MySQL이며, 그 외 backend 저장 엔진은 frontend 명세 범위 밖이다.
 - 인증 사용: 사용
 - 외부 API 연동: 사용
+- 흐름 문서에 언급된 backend table 이름은 구현 설명을 위한 비규범 참고이며, frontend가 소유하는 계약은 확인된 API DTO와 endpoint다.
 
 ## 계층 방향
 - 이 프로젝트가 실제로 사용하는 의존성 방향을 기록한다.
@@ -27,13 +28,15 @@ cmsl 웹사이트의 pfm simulation page의 프론트엔드
 - 인증 흐름:
 - API 흐름: UI client component는 backend endpoint 문자열을 직접 조립하지 않고 `lib/api/*` 리소스 helper를 호출한다. JSON 요청은 `lib/apiClient.ts`의 `apiRequest`, binary 다운로드와 WebSocket URL/keepalive 보조 처리는 `lib/api/http.ts`를 경유한다. CMS public/admin 화면은 `lib/api/cms.ts`를 통해 `/api/v1/cms`와 `/api/v1/admin/cms`만 호출한다.
 - 저장 흐름:
-- 외부 연동 흐름: `lib/apiClient.ts`는 PFM backend base URL, 인증 header, access token refresh, JSON error normalization을 담당한다. `lib/api/chatSessions.ts`, `simulations.ts`, `jobs.ts`, `results.ts`, `visualizations.ts`, `admin.ts`, `cms.ts`, `nodeMonitoring.ts`는 각 backend contract에 맞는 DTO와 호출 함수만 제공한다. LLM 응답 생성을 포함하는 chat message 요청은 backend 처리 시간을 고려해 helper 경계에서 10분 transport timeout을 적용한다. CMS 화면은 API 서버의 MySQL 기반 CMS contract만 사용한다. CMS 렌더링 경계는 기존 `thumbnail_asset_id`, `image_asset_id` 같은 `cms_assets` id를 `/api/v1/cms/assets/{assetId}/content` URL로 변환하고, 신규 admin 파일 입력이 저장한 legacy URL/data URL payload는 fallback URL로 보정한다. Node monitoring 화면은 Lab Gateway를 직접 호출하지 않고 API 서버의 `/api/v1/admin/nodes/*` proxy helper만 사용한다.
+- 외부 연동 흐름: `lib/apiClient.ts`는 PFM backend base URL, 인증 header, access token refresh, JSON error normalization을 담당한다. `lib/api/chatSessions.ts`, `simulations.ts`, `jobs.ts`, `results.ts`, `visualizations.ts`, `admin.ts`, `cms.ts`, `nodeMonitoring.ts`, `feedbackForms.ts`는 각 backend contract에 맞는 DTO와 호출 함수만 제공한다. LLM 응답 생성을 포함하는 chat message 요청은 backend 처리 시간을 고려해 helper 경계에서 10분 transport timeout을 적용한다. CMS 화면은 API 서버의 MySQL 기반 CMS contract만 사용한다. 새 파일은 CMS asset upload/select를 거치며 구조화된 media field는 asset ID를 저장한다. Rich text와 page JSON은 확인된 CMS asset content path를 저장할 수 있고, 기존 외부 URL 문자열은 읽기 fallback으로만 유지한다. `data:`/`blob:`/외부 storage URL은 신규 파일 저장 경로로 사용하지 않는다. Node monitoring과 feedback 화면은 각각 전용 API helper를 사용하고 UI에서 endpoint를 조립하지 않는다.
 - job monitoring 흐름: `Simulation2Page`는 job monitor WebSocket과 polling fallback을 orchestration하지만, URL 생성과 DTO는 `lib/api/jobs.ts`에 둔다. 자동 job detail/list 조회는 Lab sync 비용을 피하기 위해 `sync=false`를 명시한다. 현재 실행 중인 job의 event polling은 사용자 실시간 상태 표시를 위해 `sync=true`로 호출하고, WebSocket message는 상태 변경 힌트로만 처리한다.
 - result/visualization 흐름: result 목록/상세/field/file/download/direct VTK timestep/content API는 `lib/api/results.ts`를 경유한다. `/simulation2` 기본 viewer는 backend visualization session을 생성하지 않고 API 서버 proxy가 반환한 VTK XML content를 VTK.js로 직접 렌더링한다. render mode(points/surface/wireframe), viewer background color, 현재 timestep 물리 시간 표시, color map template, 의미 이름/위치/적용 scalar 값을 함께 보여주는 사용자 팔레트 stop, scalar legend, scalar range, coordinate-based point probe display, coordinate-based line profile selection display, profile line overlay color/style, histogram, ROI 통계, cached phase fraction/mass check, hover 가능한 분석 그래프와 x/y 값 표 표시, 도구별 도움말 dialog는 브라우저 VTK view model 상태로만 관리한다. 브라우저에서 Lab Server/Gateway URL을 생성하거나 iframe/open으로 여는 코드는 두지 않는다.
 
 ## 아키텍처 결정
 | Date | Decision | Reason | Impact |
 | --- | --- | --- | --- |
+| 2026-07-11 | `/simulation2`의 Presentation을 `Calm Scientific Workbench` semantic token과 화면 비율별 navigation으로 통일한다. | 동일 기능을 단순 축소하면 phone portrait의 세로 공간, 짧은 landscape의 명령 가시성, tablet의 비교 밀도가 서로 충돌했다. | PFM route에만 `--pfm-*` token과 compact header를 적용한다. Phone portrait는 하단 tab bar, 짧은 landscape는 좌측 rail, tablet/desktop은 상단 segmented tabs를 사용한다. Result/Node는 phone card와 tablet table을 분리하지만 API DTO, callback, workflow 및 VTK cache 계약은 그대로 유지한다. |
+| 2026-07-11 | `admin`과 `kmu_cmsl` 역할에 assistant message feedback과 job Feedback Sheet 화면을 제공한다. | Backend가 message feedback 및 form/column/row 계약을 확정했고 종료 job과 기존 job에서 동일한 sheet 진입이 필요하다. | `lib/api/chatSessions.ts`와 `lib/api/feedbackForms.ts`가 계약을 소유한다. `/simulation2`는 role-gated chat/job 진입점을 제공하고, `/simulation2/feedback-sheet`와 Admin의 `feedback-sheets` 탭이 같은 `FeedbackSheetPage`를 재사용한다. 일반 사용자는 관련 control을 보지 못하며 backend 권한 검증이 최종 경계다. |
 | 2026-06-29 | 관리자 화면을 `/cmsl20043`의 `AdminPage3` tab shell로 통합한다. | `adminpage`, `adminpage2`, `adminpage3`가 별도 라우트와 로그인 흐름을 유지하면 인증 UI와 CMS 관리 경계가 중복된다. | `/cmsl2004`와 `/cmsl20042`는 새 tab URL로 리다이렉트하고, CMS 게시물/콘텐츠 화면은 `AdminPage3` 안에서 embedded component로 재사용한다. 인증 화면은 `LoginPage.tsx` 하나만 유지한다. |
 | 2026-07-06 | System 탭과 권한형 Simulation node 탭은 node monitoring 전용으로 사용한다. | Backend가 Lab Gateway node monitoring proxy를 제공하고 health check 화면은 더 이상 운영 요구사항이 아니다. `kmu_cmsl`은 관리자 권한 없이 node 상태만 볼 수 있어야 한다. | Admin System 탭은 `/api/v1/system/health`/`ready`를 호출하지 않고 node count/cpu usage만 표시한다. `/simulation2`는 `admin` 또는 `kmu_cmsl` 역할일 때만 `Nodes` 탭을 보여준다. |
 | 2026-06-29 | `pages/_document.tsx`를 Next production build 호환용 기본 document로 둔다. | App Router가 런타임 라우트를 소유하더라도 Next production build의 page data 수집 단계가 Pages Router `/_document` 모듈을 로드할 수 있다. | 실제 화면 라우팅과 `/simulation2` 워크벤치 구조는 `app` 디렉토리에 유지하고, `pages/_document.tsx`는 기본 `Html`, `Head`, `Main`, `NextScript`만 렌더링한다. |

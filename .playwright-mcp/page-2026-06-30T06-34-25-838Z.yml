@@ -1,0 +1,109 @@
+- generic:
+  - generic [active]:
+    - generic [ref=e3]:
+      - generic [ref=e4]:
+        - generic [ref=e5]:
+          - navigation [ref=e6]:
+            - button "previous" [disabled] [ref=e7]:
+              - img "previous" [ref=e8]
+            - generic [ref=e10]:
+              - generic [ref=e11]: 1/
+              - text: "1"
+            - button "next" [disabled] [ref=e12]:
+              - img "next" [ref=e13]
+          - img
+        - generic [ref=e15]:
+          - link "Next.js 15.5.19 (outdated) Webpack" [ref=e16] [cursor=pointer]:
+            - /url: https://nextjs.org/docs/messages/version-staleness
+            - img [ref=e17]
+            - generic "An outdated version detected (latest is 16.2.9), upgrade is highly recommended!" [ref=e19]: Next.js 15.5.19 (outdated)
+            - generic [ref=e20]: Webpack
+          - img
+      - dialog "Build Error" [ref=e22]:
+        - generic [ref=e25]:
+          - generic [ref=e26]:
+            - generic [ref=e27]:
+              - generic [ref=e29]: Build Error
+              - generic [ref=e30]:
+                - button "Copy Error Info" [ref=e31] [cursor=pointer]:
+                  - img [ref=e32]
+                - button "No related documentation found" [disabled] [ref=e34]:
+                  - img [ref=e35]
+                - link "Learn more about enabling Node.js inspector for server code with Chrome DevTools" [ref=e37] [cursor=pointer]:
+                  - /url: https://nextjs.org/docs/app/building-your-application/configuring/debugging#server-side-code
+                  - img [ref=e38]
+            - paragraph [ref=e47]: × Merge conflict marker encountered.
+          - generic [ref=e49]:
+            - generic [ref=e51]:
+              - img [ref=e53]
+              - generic [ref=e56]: ./components/pages/simulation/Simulation2Page.tsx
+              - button "Open in editor" [ref=e57] [cursor=pointer]:
+                - img [ref=e59]
+            - generic [ref=e62]:
+              - generic [ref=e63]: "Error:"
+              - text: ×
+              - generic [ref=e64]: Merge conflict marker encountered. ╭─[
+              - text: C:\Users\이총명\Documents\GitHub\pfm-FE2\components\pages\simulation\Simulation2Page.tsx
+              - generic [ref=e65]: :6:1]
+              - text: "3"
+              - generic [ref=e66]: "│ import { useState, useRef, useEffect, useCallback, useMemo } from 'react';"
+              - text: "4"
+              - generic [ref=e67]: "│ import { useRouter } from 'next/navigation';"
+              - text: "5"
+              - generic [ref=e68]: "│ import { Loader2, Play, RefreshCw } from 'lucide-react';"
+              - text: "6"
+              - generic [ref=e69]: │ <<<<<<< HEAD:components/pages/Simulation2Page.tsx ·
+              - text: ─────── 7
+              - generic [ref=e70]: "│ import { BugReportButton } from '@/components/simulation/BugReportButton';"
+              - text: "8"
+              - generic [ref=e71]: "│ import { useLanguage } from '@/components/LanguageProvider';"
+              - text: "8"
+              - generic [ref=e72]: "│ import { JobResultListCard } from '@/components/simulation/JobResultListCard'; ╰────"
+              - text: ×
+              - generic [ref=e73]: Merge conflict marker encountered. ╭─[
+              - text: C:\Users\이총명\Documents\GitHub\pfm-FE2\components\pages\simulation\Simulation2Page.tsx
+              - generic [ref=e74]: :10:1]
+              - generic [ref=e75]: "7"
+              - generic [ref=e76]: "│ import { BugReportButton } from '@/components/simulation/BugReportButton';"
+              - generic [ref=e77]: "8"
+              - generic [ref=e78]: "│ import { useLanguage } from '@/components/LanguageProvider';"
+              - generic [ref=e79]: "9"
+              - generic [ref=e80]: "│ import { JobResultListCard } from '@/components/simulation/JobResultListCard';"
+              - text: "10"
+              - generic [ref=e81]: │ ======= ·
+              - text: ─────── 11
+              - generic [ref=e82]: "│ import { BugReportButton } from '@/components/simulation/workbench/BugReportButton';"
+              - text: "12"
+              - generic [ref=e83]: "│ import { JobResultListCard } from '@/components/simulation/results/JobResultListCard';"
+              - text: "12"
+              - generic [ref=e84]: │ >>>>>>> origin/dev:components/pages/simulation/Simulation2Page.tsx ╰────
+              - text: ×
+              - generic [ref=e85]: Merge conflict marker encountered. ╭─[
+              - text: C:\Users\이총명\Documents\GitHub\pfm-FE2\components\pages\simulation\Simulation2Page.tsx
+              - generic [ref=e86]: :13:1]
+              - text: "10"
+              - generic [ref=e87]: │ =======
+              - text: "11"
+              - generic [ref=e88]: "│ import { BugReportButton } from '@/components/simulation/workbench/BugReportButton';"
+              - text: "12"
+              - generic [ref=e89]: "│ import { JobResultListCard } from '@/components/simulation/results/JobResultListCard';"
+              - text: "13"
+              - generic [ref=e90]: │ >>>>>>> origin/dev:components/pages/simulation/Simulation2Page.tsx ·
+              - text: ─────── 14
+              - generic [ref=e91]: "│ import {"
+              - text: "15"
+              - generic [ref=e92]: │ getPfmChatDraftKey,
+              - text: "15"
+              - generic [ref=e93]: "│ usePfmDraftStore, ╰──── Caused by: Syntax Error"
+        - generic [ref=e94]:
+          - generic [ref=e95]: "1"
+          - generic [ref=e96]: "2"
+    - generic [ref=e101] [cursor=pointer]:
+      - button "Open Next.js Dev Tools" [ref=e102]:
+        - img [ref=e103]
+      - button "Open issues overlay" [ref=e107]:
+        - generic [ref=e108]:
+          - generic [ref=e109]: "0"
+          - generic [ref=e110]: "1"
+        - generic [ref=e111]: Issue
+  - alert [ref=e112]

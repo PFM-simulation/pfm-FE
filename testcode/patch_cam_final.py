@@ -1,7 +1,10 @@
 import paramiko, io, time, sys, re, os
+TEST_PASSWORD = os.environ.get('PFM_TEST_PASSWORD')
+if not TEST_PASSWORD:
+    raise RuntimeError('PFM_TEST_PASSWORD must be set before running this script.')
 spark = paramiko.SSHClient()
 spark.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-spark.connect('210.121.155.249', username='intelligent04', password='h81h81h81', timeout=15, look_for_keys=False, allow_agent=False)
+spark.connect('210.121.155.249', username='intelligent04', password=TEST_PASSWORD, timeout=15, look_for_keys=False, allow_agent=False)
 sftp_spark = spark.open_sftp()
 with sftp_spark.open('/home/intelligent04/.ssh/id_ed25519','r') as fh: key_data=fh.read().decode()
 sftp_spark.close()

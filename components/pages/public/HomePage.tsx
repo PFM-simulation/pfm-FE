@@ -122,6 +122,8 @@ export function HomePage() {
   const { t, language } = useLanguage(); // language 상태 가져오기
   const [pageContent, setPageContent] = useState<HomePageContent | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
 
   const [achievements, setAchievements] = useState<HomeAchievement[]>([]);
   const [latestNews, setLatestNews] = useState<HomeNewsItem[]>([]);
@@ -132,8 +134,11 @@ export function HomePage() {
     getLocalizedField(data, field, language);
 
   useEffect(() => {
+    let cancelled = false;
+
     const fetchPageData = async () => {
       setLoading(true);
+      setLoadFailed(false);
       try {
         const [pageData, pubs, projs, news, gallery] = await Promise.all([
           getCmsPageContent<HomePageContent>('home'),
@@ -143,9 +148,14 @@ export function HomePage() {
           listCmsRecords<LocalizedCmsRecord>('gallery', { page: 1, size: 4 }),
         ]);
 
-        if (pageData) {
-          setPageContent(pageData);
+        if (!pageData) {
+          throw new Error('The home CMS page did not include content.');
         }
+        if (cancelled) {
+          return;
+        }
+
+        setPageContent(pageData);
 
         const combinedAchievements = [...pubs.items, ...projs.items]
           .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
@@ -163,12 +173,25 @@ export function HomePage() {
         const combinedNews = [...noticeItems, ...galleryItems]
           .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
         setLatestNews(combinedNews);
+      } catch {
+        if (!cancelled) {
+          setPageContent(null);
+          setAchievements([]);
+          setLatestNews([]);
+          setLoadFailed(true);
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     };
-    fetchPageData();
-  }, []); // language가 바뀌어도 다시 fetch할 필요는 없음 (렌더링 시 처리하므로)
+    void fetchPageData();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [loadAttempt]); // language가 바뀌어도 다시 fetch할 필요는 없음 (렌더링 시 처리하므로)
 
   const selectedCapability = pageContent?.capabilities?.find((c) => c.id === selectedCapabilityId);
 
@@ -180,8 +203,19 @@ export function HomePage() {
     return text.substring(0, length);
   };
 
-  if (loading || !pageContent) {
+  if (loading) {
     return <div className="text-center p-20">{t('common.loading')}</div>;
+  }
+
+  if (loadFailed || !pageContent) {
+    return (
+      <div className="flex flex-col items-center gap-4 p-20 text-center" role="alert">
+        <p>홈 콘텐츠를 불러오지 못했습니다.</p>
+        <Button type="button" onClick={() => setLoadAttempt(attempt => attempt + 1)}>
+          다시 시도
+        </Button>
+      </div>
+    );
   }
 
   return (

@@ -64,6 +64,7 @@ const translations: Record<Language, Record<string, string>> = {
     'admin.tabs.cmsPosts': 'CMS Posts',
     'admin.tabs.cmsContent': 'CMS Content',
     'admin.tabs.cmsAssets': 'CMS Assets',
+    'admin.tabs.feedbackSheets': 'Feedback Sheets',
     'admin.review.approveTitle': 'Approve account request',
     'admin.review.rejectTitle': 'Reject account request',
     'admin.review.role': 'Role',
@@ -111,6 +112,7 @@ const translations: Record<Language, Record<string, string>> = {
     'nodeMonitoring.load15m': 'Load 15m',
     'nodeMonitoring.loading': 'Loading node metrics...',
     'nodeMonitoring.empty': 'No node metrics returned.',
+    'nodeMonitoring.horizontalScrollHint': 'Swipe horizontally or use the arrow keys to view all node metrics.',
 
     // Simulation workbench
     'simulation2.title': 'PFM Simulation Workbench',
@@ -156,6 +158,7 @@ const translations: Record<Language, Record<string, string>> = {
     'simulation2.context.copy': 'Copy',
     'simulation2.context.field': 'Field',
     'simulation2.context.splitMode': 'Split mode',
+    'simulation2.context.splitUnavailable': 'Increase the viewer size to use this split layout.',
     'simulation2.context.activePane': 'Active pane',
     'simulation2.context.viewerTools': 'Viewer tools',
     'simulation2.context.viewerToolsEmpty': 'Open a completed result to show color map, range, probe, profile, stats, and export tools.',
@@ -331,6 +334,8 @@ const translations: Record<Language, Record<string, string>> = {
     'simulation2.stopJob.unavailableTitle': 'This job cannot be cancelled',
     'simulation2.stopJob.runningLabel': 'Stop simulation',
     'simulation2.stopJob.cancelLabel': 'Cancel job',
+    'simulation2.stopJob.stopPendingTitle': 'Cancellation is still pending',
+    'simulation2.stopJob.stopPendingDescription': 'The backend has not confirmed cancellation yet. Monitoring will continue until the job reaches a terminal status.',
     'simulation2.visualization.checkingAvailability': 'Checking visualization availability',
     'simulation2.visualization.availabilityError': 'Could not check visualization availability',
     'simulation2.visualization.noCompletedResult': 'No completed result is available to open visualization',
@@ -397,6 +402,8 @@ const translations: Record<Language, Record<string, string>> = {
     'simulation2.chat.readyNoticeDescription': 'Check the result in the 3D viewer above. You can change fields, color maps, and time steps.',
     'simulation2.chat.inputPlaceholder': 'Enter the alloy and conditions to simulate (e.g. equiaxed solidification of Al-Si 7% alloy)',
     'simulation2.chat.sendMessage': 'Send message',
+    'pfm.action.bug_report': 'Bug report',
+    'pfm.action.open_bug_report_form': 'Open bug report Google Form in a new tab',
 
     'members.header.title': 'Our Team',
     'members.header.desc': 'Meet the talented researchers advancing computational materials science',
@@ -529,6 +536,7 @@ const translations: Record<Language, Record<string, string>> = {
     'admin.tabs.cmsPosts': 'CMS 게시물',
     'admin.tabs.cmsContent': 'CMS 콘텐츠',
     'admin.tabs.cmsAssets': 'CMS 자산',
+    'admin.tabs.feedbackSheets': '피드백 시트',
     'admin.review.approveTitle': '계정 요청 승인',
     'admin.review.rejectTitle': '계정 요청 거절',
     'admin.review.role': '권한',
@@ -576,6 +584,7 @@ const translations: Record<Language, Record<string, string>> = {
     'nodeMonitoring.load15m': 'Load 15분',
     'nodeMonitoring.loading': '노드 지표를 불러오는 중...',
     'nodeMonitoring.empty': '반환된 노드 지표가 없습니다.',
+    'nodeMonitoring.horizontalScrollHint': '좌우로 스와이프하거나 방향키를 사용해 모든 노드 지표를 확인하세요.',
 
     // Simulation workbench
     'simulation2.title': 'PFM 시뮬레이션 워크벤치',
@@ -621,6 +630,7 @@ const translations: Record<Language, Record<string, string>> = {
     'simulation2.context.copy': '복사',
     'simulation2.context.field': '필드',
     'simulation2.context.splitMode': '화면 분할',
+    'simulation2.context.splitUnavailable': '이 분할 화면을 사용하려면 뷰어 영역을 더 크게 확보하세요.',
     'simulation2.context.activePane': '제어 중',
     'simulation2.context.viewerTools': '뷰어 도구',
     'simulation2.context.viewerToolsEmpty': '완료된 결과를 열면 컬러맵, range, probe, profile, stats, export 도구가 여기에 표시됩니다.',
@@ -796,6 +806,8 @@ const translations: Record<Language, Record<string, string>> = {
     'simulation2.stopJob.unavailableTitle': '취소할 수 없는 작업입니다',
     'simulation2.stopJob.runningLabel': '시뮬레이션 중단',
     'simulation2.stopJob.cancelLabel': '작업 취소',
+    'simulation2.stopJob.stopPendingTitle': '취소 요청 처리 중',
+    'simulation2.stopJob.stopPendingDescription': '백엔드가 취소 완료를 아직 확인하지 않았습니다. 작업이 종료 상태에 도달할 때까지 모니터링을 계속합니다.',
     'simulation2.visualization.checkingAvailability': '시각화 가능 여부 확인 중',
     'simulation2.visualization.availabilityError': '시각화 가능 여부를 확인하지 못했습니다',
     'simulation2.visualization.noCompletedResult': '완료된 결과가 없어 시각화를 열 수 없습니다',
@@ -862,6 +874,8 @@ const translations: Record<Language, Record<string, string>> = {
     'simulation2.chat.readyNoticeDescription': '위의 3D 뷰어에서 결과를 확인하세요. 필드, 컬러맵, 타임스텝을 변경할 수 있습니다.',
     'simulation2.chat.inputPlaceholder': '시뮬레이션할 합금과 조건을 입력하세요 (예: Al-Si 7% 합금 등축정 응고)',
     'simulation2.chat.sendMessage': '메시지 전송',
+    'pfm.action.bug_report': '버그 리포트',
+    'pfm.action.open_bug_report_form': '새 탭에서 버그 리포트 Google Form 열기',
 
     'members.header.title': '연구원 소개',
     'members.header.desc': '계산 재료 과학 연구를 선도하는 연구원들을 소개합니다.',
@@ -958,7 +972,7 @@ const defaultLanguageContext: LanguageContextType = {
   language: 'en',
   toggleLanguage: () => undefined,
   setLanguage: () => undefined,
-  t: (key: string) => translations.en[key] || key,
+  t: (key: string) => translations.en[key] ?? key,
 };
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
@@ -987,7 +1001,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   }, [language, setLanguageValue]);
 
   const t = useCallback((key: string): string => {
-    return translations[language][key] || key;
+    return translations[language][key] ?? key;
   }, [language]);
 
   const value = useMemo(() => ({
