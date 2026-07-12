@@ -869,6 +869,59 @@ describe('Simulation2Page chat input', () => {
     });
   });
 
+  it('preserves the edited solute row position and duplicate or empty key semantics', async () => {
+    mockRestoredSession({
+      status: 'ready',
+      simulationType: 'solidification',
+      alloySystem: 'Al-Si-Mg',
+      composition: {
+        solvent: 'Al',
+        solutes: {
+          Si: 7,
+          Mg: 2,
+        },
+      },
+      parameters: {
+        gridSize: [32, 16, 1],
+        coolingRate: 6,
+        dimension: '2D',
+      },
+      isExecutable: true,
+    });
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+
+    const elementInputLabel = /Composition \d+ Parameter name/;
+    const firstElementInput = await screen.findByLabelText('Composition 1 Parameter name');
+    expect(screen.getAllByLabelText(elementInputLabel).map(input => (input as HTMLInputElement).value))
+      .toEqual(['Si', 'Mg']);
+
+    fireEvent.change(firstElementInput, { target: { value: 'Cu' } });
+
+    await waitFor(() => {
+      expect(screen.getAllByLabelText(elementInputLabel).map(input => (input as HTMLInputElement).value))
+        .toEqual(['Cu', 'Mg']);
+    });
+
+    fireEvent.change(screen.getByLabelText('Composition 1 Parameter name'), { target: { value: 'Mg' } });
+
+    await waitFor(() => {
+      expect(screen.getAllByLabelText(elementInputLabel).map(input => (input as HTMLInputElement).value))
+        .toEqual(['Mg']);
+      expect(document.querySelector<HTMLInputElement>('input[name="composition.solutes.0.ratio"]'))
+        .toHaveValue(7);
+    });
+
+    fireEvent.change(screen.getByLabelText('Composition 1 Parameter name'), { target: { value: '' } });
+
+    await waitFor(() => {
+      expect(screen.getAllByLabelText(elementInputLabel).map(input => (input as HTMLInputElement).value))
+        .toEqual(['']);
+      expect(document.querySelector<HTMLInputElement>('input[name="composition.solutes.0.ratio"]'))
+        .toHaveValue(7);
+    });
+  });
+
   it('blocks parameter mutation and keeps the job monitor when cancellation is stop_pending', async () => {
     const user = userEvent.setup();
     mockRunningParameterSession();
@@ -902,6 +955,10 @@ describe('Simulation2Page chat input', () => {
     expect(mocks.updateSimulation).not.toHaveBeenCalled();
     expect(websocketInstances[0].readyState).toBe(MockWebSocket.OPEN);
     expect(screen.getByTitle('Stop simulation')).toBeInTheDocument();
+    expect(mocks.toast).toHaveBeenCalledWith({
+      title: 'Cancellation is still pending',
+      description: 'The backend has not confirmed cancellation yet. Monitoring will continue until the job reaches a terminal status.',
+    });
   });
 
   it('restores active jobs with cache-only list query and opens job monitor websocket', async () => {
@@ -1142,6 +1199,10 @@ describe('Simulation2Page chat input', () => {
     await user.click(screen.getByRole('tab', { name: 'Chat' }));
     expect(screen.getByTitle('Stop simulation')).toBeInTheDocument();
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(mocks.toast).toHaveBeenCalledWith({
+      title: 'Cancellation is still pending',
+      description: 'The backend has not confirmed cancellation yet. Monitoring will continue until the job reaches a terminal status.',
+    });
   });
 
   it('opens the direct VTK viewer with an actual result field when the user explicitly opens visualization', async () => {

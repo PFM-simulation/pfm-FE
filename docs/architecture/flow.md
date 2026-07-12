@@ -74,11 +74,11 @@
   6. 팝업은 전달받은 로컬 파일을 즉시 업로드하지 않고, 별도 저장 폴더 선택 팝업에서 CMS 폴더 경로를 확정한다.
   7. 저장 폴더가 확정되면 팝업은 선택 폴더와 파일명을 합친 `sourceRelativePath`로 `uploadCmsAsset()`을 호출하고 `POST /api/v1/admin/cms/assets/uploads` multipart 요청에 올린다.
   8. 게시글/멤버/프로젝트/논문/팝업 편집 중 파일 기능을 누르면 `CmsAssetPickerDialog`가 열린다.
-  9. 팝업에서 업로드 또는 기존 asset 선택을 마치면 상위 편집 화면은 asset ID를 `thumbnail_asset_id`, `image_asset_id`, `attachment_asset_ids`로 저장하거나 HTML 본문에 `/api/v1/cms/assets/{assetId}/content`를 삽입한다.
+  9. 팝업에서 업로드 또는 기존 asset 선택을 마치면 상위 편집 화면은 asset ID를 `thumbnail_asset_id`, `image_asset_id`, `attachment_asset_ids`로 저장하거나 HTML 본문에 `/api/v1/cms/assets/{assetId}/content`를 삽입한다. `AdminPage`의 Quill `onChange`는 편집 중 원문 HTML을 local state에 유지하고, 게시물 제출 직전에만 `stripUnsafeCmsHtmlImages()`로 browser-local image를 제거한다.
   10. 이름 변경은 `updateCmsAsset(assetId, { fileName })`이 `PATCH /api/v1/admin/cms/assets/{assetId}`를 호출하고, 성공 응답의 `fileName`/`sourceRelativePath`로 목록과 미리보기를 갱신한다.
   11. 폴더 이동은 현재 파일명을 유지한 새 `sourceRelativePath`를 만들어 `updateCmsAsset(assetId, { sourceRelativePath })`로 저장한다.
   12. 삭제는 `deleteCmsAsset()`이 `DELETE /api/v1/admin/cms/assets/{assetId}`를 호출한다. 참조 중인 asset 삭제는 backend가 `409 CONFLICT`로 차단한다.
-- Validation: 이미지 전용 필드는 image MIME asset만 선택한다. 저장 payload는 legacy URL field 대신 asset ID field만 보낸다. 최종 파일 크기, 경로, MIME, 참조 중 삭제 가능 여부는 backend가 검증한다.
+- Validation: 이미지 전용 필드는 image MIME asset만 선택한다. Quill 입력 정규화는 매 입력이 아니라 submit boundary에서 수행해 편집 중 selection/DOM 정합성을 유지한다. 저장 payload는 legacy URL field 대신 asset ID field만 보낸다. 최종 파일 크기, 경로, MIME, 참조 중 삭제 가능 여부는 backend가 검증한다.
 - Empty state: 목록 API가 없거나 폴더에 파일이 없으면 빈 상태를 표시한다. 업로드/가져오기 성공 asset은 현재 세션 목록에 즉시 반영한다.
 - Error state: 목록 API가 404/미구현이면 관리자는 업로드/가져온 자산만 선택할 수 있고, 화면에는 `GET /api/v1/admin/cms/assets` 계약 필요 안내를 표시한다. 업로드/삭제 실패는 asset browser 내부 alert로 표시한다.
 - Permission behavior: CMS asset 목록/업로드/가져오기/삭제 권한은 backend admin API가 검증한다.
@@ -345,7 +345,7 @@
   7. `completed`, `failed`, `cancelled` terminal 상태를 감지하면 job monitor WS와 polling fallback을 정리한다.
   8. `completed` 또는 `cancelled`에서 result가 아직 없으면 partial/result 지연 가능성을 고려해 제한된 횟수로 availability를 다시 확인한다.
   9. 취소 응답이 `cancelled`이면 종료가 확정된 것으로 보고 local workflow와 monitor를 정리한다.
-  10. 취소 응답이 `stop_pending`이면 persisted job status를 유지하고 WS/polling으로 terminal 상태를 계속 확인한다. 이 상태에서는 active job 종료를 전제로 한 parameter 저장을 진행하지 않는다.
+  10. 취소 응답이 `stop_pending`이면 번역된 title/description의 안내 toast를 표시하고 persisted job status를 유지한 채 WS/polling으로 terminal 상태를 계속 확인한다. 이 상태에서는 active job 종료를 전제로 한 parameter 저장을 진행하지 않는다.
 - Validation: `submitted`, `pending`, `running` job만 취소 요청을 허용한다. `completed`, `failed`, `cancelled`는 terminal로 보고 취소 버튼을 노출하지 않는다.
 - Empty state: job이 없으면 `JobResultListCard`는 “아직 실행 작업이 없습니다.”를 표시한다.
 - Error state: cancel 실패 또는 `stop_pending` 응답에서는 local workflow를 `cancelled`로 바꾸지 않고 monitoring을 유지한다. 실패 응답은 `workflow.errorDetails`를 `ApiErrorNotice`로 표시한다. 이후 cancel, submit, 채팅 재시도, direct VTK viewer action이 성공하면 이전 `workflow.errorDetails`를 지워 과거 실패 안내를 유지하지 않는다. submit `VALIDATION_ERROR`는 failed가 아니라 draft/editing context로 돌아가고 invalid field/details를 파라미터 패널에 표시한다. WS `1013` 또는 browser error는 polling fallback으로 복구한다.

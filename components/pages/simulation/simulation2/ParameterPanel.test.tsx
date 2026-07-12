@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react';
+import { useState } from 'react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ParameterPanel } from './ParameterPanel';
@@ -87,5 +88,47 @@ describe('ParameterPanel', () => {
         (input) => input.id,
       ),
     ).toEqual(initialIds);
+  });
+
+  it('keeps the focused solute input mounted when its element value changes in place', () => {
+    function ControlledParameterPanel() {
+      const [params, setParams] = useState(editableParams);
+
+      const handleSoluteElementChange = (previousElement: string, nextElement: string) => {
+        setParams((currentParams) => ({
+          ...currentParams,
+          composition: {
+            ...currentParams.composition,
+            solutes: Object.fromEntries(
+              Object.entries(currentParams.composition.solutes).map(([element, ratio]) => [
+                element === previousElement ? nextElement : element,
+                ratio,
+              ]),
+            ),
+          },
+        }));
+      };
+
+      return (
+        <ParameterPanel
+          {...parameterPanelProps}
+          editableParams={params}
+          onSoluteElementChange={handleSoluteElementChange}
+        />
+      );
+    }
+
+    render(<ControlledParameterPanel />);
+
+    const elementInput = screen.getByRole('textbox', {
+      name: 'Composition 1 Parameter name',
+    });
+    elementInput.focus();
+
+    fireEvent.change(elementInput, { target: { value: 'Zn' } });
+
+    expect(screen.getByRole('textbox', { name: 'Composition 1 Parameter name' })).toBe(elementInput);
+    expect(elementInput).toHaveValue('Zn');
+    expect(elementInput).toHaveFocus();
   });
 });

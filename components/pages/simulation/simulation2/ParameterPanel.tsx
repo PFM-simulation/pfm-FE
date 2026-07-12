@@ -147,7 +147,7 @@ function EditableParameterFields({
             const removeElementLabel = `${t('simulation2.parameters.delete')} ${element}`;
 
             return (
-              <div key={element} className="grid grid-cols-[minmax(0,1fr)_minmax(4rem,6rem)_2.75rem] items-center gap-2">
+              <div key={`solute-${index}`} className="grid grid-cols-[minmax(0,1fr)_minmax(4rem,6rem)_2.75rem] items-center gap-2">
                 <Label htmlFor={elementInputId} className="sr-only">
                   {elementInputLabel}
                 </Label>

@@ -861,6 +861,13 @@ export function Simulation2Page({
     }
   }, [router, workflow.chatSessionId, resetSessionState]);
 
+  const notifyStopPending = useCallback(() => {
+    toast({
+      title: t('simulation2.stopJob.stopPendingTitle'),
+      description: t('simulation2.stopJob.stopPendingDescription'),
+    });
+  }, [t, toast]);
+
   // ---------- Cancel job from list ----------
   // 잡 취소 요청 후 리스트 갱신.
   // stop_pending 은 취소 완료 상태가 아니므로 기존 monitor가 terminal 상태를 확인하도록 유지한다.
@@ -869,25 +876,28 @@ export function Simulation2Page({
     try {
       const cancelResponse = await cancelJob(jobId);
 
-      if (cancelResponse.status === 'cancelled') {
-        requestFeedbackForTerminalJob(jobId, 'cancelled');
+      if (cancelResponse.status === 'stop_pending') {
+        notifyStopPending();
+        return;
+      }
 
-        if (jobId === workflow.jobId && isCancellableJobStatus(workflow.jobStatus)) {
-          stopJobPollingFallback();
-          closeJobMonitorWS();
-          invalidateJobMonitorToken();
-          setWorkflow(prev => ({
-            ...prev,
-            stage: 'cancelled',
-            jobStatus: 'cancelled',
-            currentStep: t('simulation2.status.cancelledByUser'),
-            error: null,
-            errorDetails: null,
-          }));
-          setIsLoading(false);
-          if (workflow.simulationId) {
-            void checkVisualizationAvailability(workflow.simulationId, { markChecking: false });
-          }
+      requestFeedbackForTerminalJob(jobId, 'cancelled');
+
+      if (jobId === workflow.jobId && isCancellableJobStatus(workflow.jobStatus)) {
+        stopJobPollingFallback();
+        closeJobMonitorWS();
+        invalidateJobMonitorToken();
+        setWorkflow(prev => ({
+          ...prev,
+          stage: 'cancelled',
+          jobStatus: 'cancelled',
+          currentStep: t('simulation2.status.cancelledByUser'),
+          error: null,
+          errorDetails: null,
+        }));
+        setIsLoading(false);
+        if (workflow.simulationId) {
+          void checkVisualizationAvailability(workflow.simulationId, { markChecking: false });
         }
       }
     } catch (err) {
@@ -916,6 +926,7 @@ export function Simulation2Page({
     closeJobMonitorWS,
     endBackendAction,
     invalidateJobMonitorToken,
+    notifyStopPending,
     requestFeedbackForTerminalJob,
     stopJobPollingFallback,
     t,
@@ -1141,6 +1152,7 @@ export function Simulation2Page({
       try {
         const cancelResponse = await cancelJob(workflow.jobId);
         if (cancelResponse.status === 'stop_pending') {
+          notifyStopPending();
           return false;
         }
       } catch (err) {
@@ -1194,6 +1206,7 @@ export function Simulation2Page({
     closeJobMonitorWS,
     endBackendAction,
     invalidateJobMonitorToken,
+    notifyStopPending,
     requestFeedbackForTerminalJob,
     stopJobPollingFallback,
     t,
@@ -1582,15 +1595,25 @@ export function Simulation2Page({
 
   const handleSoluteElementChange = useCallback((previousElement: string, nextElement: string) => {
     updateEditableParams(params => {
-      const nextSolutes = { ...params.composition.solutes };
-      const currentValue = nextSolutes[previousElement];
-      delete nextSolutes[previousElement];
-      nextSolutes[formatElementSymbol(nextElement)] = currentValue;
+      const currentSolutes = params.composition.solutes;
+      const formattedNextElement = formatElementSymbol(nextElement);
+      const hasPreviousElement = Object.prototype.hasOwnProperty.call(currentSolutes, previousElement);
+      if (!hasPreviousElement) return params;
+
+      const nextSoluteEntries = Object.entries(currentSolutes).reduce<Array<[string, number]>>((entries, [element, value]) => {
+        if (element === previousElement) {
+          entries.push([formattedNextElement, value]);
+        } else if (element !== formattedNextElement) {
+          entries.push([element, value]);
+        }
+        return entries;
+      }, []);
+
       return {
         ...params,
         composition: {
           ...params.composition,
-          solutes: nextSolutes,
+          solutes: Object.fromEntries(nextSoluteEntries),
         },
       };
     });
