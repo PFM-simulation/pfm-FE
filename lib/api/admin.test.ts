@@ -129,14 +129,9 @@ describe('PFM admin API helpers', () => {
   });
 
   it('encodes cancel job paths', async () => {
-    const response = {
-      jobId: 'job/1',
-      status: 'stop_pending',
-      cancelledAt: null,
-    };
-    fetchMock().mockResolvedValueOnce(jsonResponse(response));
+    fetchMock().mockResolvedValueOnce(jsonResponse({ jobId: 'job/1', status: 'cancelled' }));
 
-    await expect(cancelJob('job/1')).resolves.toEqual(response);
+    await cancelJob('job/1');
 
     expect(fetchMock().mock.calls[0][0]).toBe(apiUrl('/api/v1/jobs/job%2F1/cancel'));
     expect(fetchMock().mock.calls[0][1]?.method).toBe('POST');

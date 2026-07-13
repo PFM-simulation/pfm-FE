@@ -6,15 +6,12 @@ which means visualization is only created after simulation is 100% done.
 
 Fix: Create visualization session during the monitoring loop when simulation starts running.
 """
-import os
 import paramiko
 import sys
 
 HOSTNAME = "210.121.155.249"
 USERNAME = "intelligent04"
-PASSWORD = os.environ.get("PFM_TEST_PASSWORD")
-if not PASSWORD:
-    raise RuntimeError("PFM_TEST_PASSWORD must be set before running this script.")
+PASSWORD = "h81h81h81"
 FILEPATH = "/home/intelligent04/server/PFMSimulationLLMServer/src/tools/pipeline_orchestrator.py"
 
 def connect():

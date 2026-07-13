@@ -1,14 +1,11 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { usePathname } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { ChevronUp } from 'lucide-react';
 
 export function ScrollToTopButton() {
-  const pathname = usePathname();
   const [isVisible, setIsVisible] = useState(false);
-  const isPfmWorkbench = pathname === '/simulation2' || pathname.startsWith('/simulation2/');
 
   useEffect(() => {
     const toggleVisibility = () => {
@@ -29,8 +26,6 @@ export function ScrollToTopButton() {
       behavior: 'smooth',
     });
   };
-
-  if (isPfmWorkbench) return null;
 
   return (
     <>

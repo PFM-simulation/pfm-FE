@@ -129,16 +129,16 @@ function getStatusLookupErrorMessage(error: unknown) {
 
 function getEmailVerificationErrorMessage(error: unknown) {
   if (error instanceof ApiError) {
+    if (error.code === 'VALIDATION_ERROR' || error.status === 400 || error.status === 422) {
+      return '이메일 주소 또는 인증 코드를 확인해 주세요.';
+    }
     if (error.code === 'EMAIL_VERIFICATION_CODE_INVALID') {
       return '인증 코드가 올바르지 않거나 만료되었습니다.';
     }
     if (error.code === 'EMAIL_ALREADY_USED') {
       return '이미 다른 계정에서 인증한 이메일입니다.';
     }
-    if (error.code === 'EMAIL_VERIFICATION_NOT_REQUIRED') {
-      return '이 계정은 이메일 인증이 필요하지 않습니다. 다시 로그인해 주세요.';
-    }
-    if (error.code === 'EMAIL_ALREADY_VERIFIED') {
+    if (error.code === 'EMAIL_ALREADY_VERIFIED' || error.status === 409) {
       return '이미 이메일 인증이 완료된 계정입니다. 다시 로그인해 주세요.';
     }
     if (
@@ -153,12 +153,6 @@ function getEmailVerificationErrorMessage(error: unknown) {
     }
     if (error.code === 'FORBIDDEN') {
       return '현재 계정 상태로 이메일 인증을 진행할 수 없습니다.';
-    }
-    if (error.code === 'VALIDATION_ERROR' || error.status === 400 || error.status === 422) {
-      return '이메일 주소 또는 인증 코드를 확인해 주세요.';
-    }
-    if (error.status === 409) {
-      return '현재 이메일 인증 요청을 처리할 수 없습니다. 다시 로그인해 주세요.';
     }
     return error.message;
   }

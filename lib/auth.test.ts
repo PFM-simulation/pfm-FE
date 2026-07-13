@@ -52,7 +52,7 @@ describe('PFM auth helpers', () => {
       ),
     );
 
-    await expect(login({ userId: 'test', password: 'unit-test-password-not-a-credential' })).resolves.toMatchObject({
+    await expect(login({ userId: 'test', password: 'testtest' })).resolves.toMatchObject({
       user: { loginId: 'test' },
     });
 
@@ -60,7 +60,7 @@ describe('PFM auth helpers', () => {
     expect(vi.mocked(global.fetch).mock.calls[0][0]).toBe('https://pfm.example.com/api/v1/auth/login');
     expect(JSON.parse(requestInit.body as string)).toEqual({
       userId: 'test',
-      password: 'unit-test-password-not-a-credential',
+      password: 'testtest',
     });
     expect(sessionStorage.getItem('access_token')).toBe('access-token');
     expect(sessionStorage.getItem('refresh_token')).toBe('refresh-token');

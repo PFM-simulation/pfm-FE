@@ -1,3 +1,0 @@
-.indicator {
-  transform: translateX(var(--progress-offset, -100%));
-}

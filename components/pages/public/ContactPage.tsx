@@ -10,7 +10,6 @@ import { MapPin, Mail, Phone } from 'lucide-react';
 import emailjs from '@emailjs/browser';
 import { useLanguage } from '@/components/providers/LanguageProvider'; // 1. Import
 import { getRequiredPublicEnv } from '@/lib/env';
-import styles from './ContactPage/ContactPage.module.css';
 
 const emailJsServiceId = getRequiredPublicEnv(
   'NEXT_PUBLIC_EMAILJS_SERVICE_ID',
@@ -112,7 +111,7 @@ export function ContactPage() {
                   src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3160.592360130202!2d126.9939111!3d37.611751800000015!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x357cbd1c2ede1e69%3A0xda831f42abef2d30!2z6rWt66-864yA7ZWZ6rWQIOqzte2Vmeq0gA!5e0!3m2!1sko!2skr!4v1758171361647!5m2!1sko!2skr" 
                   width="100%"
                   height="100%"
-                  className={styles.mapFrame}
+                  style={{ border: 0 }}
                   allowFullScreen={true}
                   loading="lazy"
                   referrerPolicy="no-referrer-when-downgrade"

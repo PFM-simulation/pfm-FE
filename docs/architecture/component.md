@@ -1,19 +1,5 @@
 # 컴포넌트 및 모듈 문서 - pfm-FE
 
-## 2026-07-11 PFM Simulation Adaptive UI
-- `/simulation2`는 `Calm Scientific Workbench` 프레젠테이션 계약을 사용한다. `app/globals.css`에 전역 선언된 namespaced `--pfm-*` semantic token은 이를 참조하는 PFM workbench와 공유 Node presentation에서만 surface, border, primary, status, radius, shadow를 통일하며 API/도메인 상태에는 영향을 주지 않는다. Pretendard font-family 적용은 workbench shell에 scoped된다.
-- route header는 compact CMSL chrome을 사용하고 footer와 scroll-to-top button을 렌더링하지 않는다. command bar는 주요 `Run` intent를 유지하고, phone portrait와 짧은 landscape에서는 refresh와 bug report를 44px overflow menu로 합친다.
-- `PfmWorkbenchLayout`의 `xl` 미만 좌·우 panel은 수동 fixed layer가 아니라 공통 Radix `Sheet`를 controlled 상태로 사용한다. 각 drawer는 44px 명시적 닫기 버튼, backdrop 닫기, Escape 닫기, focus trap, 닫힌 뒤 toolbar trigger로 focus 복원을 제공한다. drawer 안 `Select`, `Dialog`, `AlertDialog`는 같은 portal layer에서 나중에 mount되어 drawer 위에 표시된다.
-- Compact workbench는 portrait/tablet에서 `100svh - 5.5rem`을 기준으로 한다. phone portrait에서는 네 workspace tab을 52px 하단 navigation으로 고정하고, 높이 536px 이하의 짧은 landscape에서는 52px 좌측 icon rail과 48px command bar를 사용한다. tablet은 상단 segmented navigation을 유지한다.
-- `WorkbenchTabs`의 실제 trigger는 coarse pointer에서 최소 44px이다. 390px portrait의 하단 navigation은 icon과 label을 함께 표시하고, 844x390 landscape rail은 icon과 accessible name을 제공한다. Workbench toolbar, context split control, chat action, VTK tool form control도 같은 최소 hit target을 따른다.
-- `ChatPanel`은 최대 720px readable message width와 52~132px composer를 사용한다. `ParameterPanel`은 viewport가 아니라 실제 panel 폭을 기준으로 container query reflow를 수행한다. 좌측 session tree와 우측 context sheet는 같은 surface/section 리듬을 공유한다.
-- `ResultWorkspace`는 single/split 모두 `VtkResultViewer`에 남은 container 높이를 전달한다. Compact VTK toolbar와 status는 줄바꿈으로 canvas 높이를 잠식하지 않고 독립된 가로 scroll rail을 사용하며, `md` Card 기본 padding은 viewer mode에서 다시 적용하지 않는다.
-- `ResultWorkspace`는 실제 viewer surface를 `ResizeObserver`로 측정하고 pane당 최소 `240x160px`를 확보할 수 있는 split mode만 상위에 보고한다. `Simulation2Page`는 현재 mode가 더 이상 지원되지 않으면 기존 pane/field clamp handler를 통해 split-4 → split-2 → single 순으로 낮춘다. `VisualizationContextPanel`은 지원되지 않는 layout button을 비활성화하고 이유를 표시한다.
-- Split resize separator의 보이는 폭은 10px로 유지하되 pseudo-element hit area를 좌우 또는 상하 17px씩 확장해 총 44px pointer target을 제공한다. 선택 pane은 canvas 안쪽 2px primary ring과 우측 상단 label로 식별해 좌측 상단 camera axis와 겹치지 않는다. Drag와 keyboard resize는 현재 surface 크기에서 양쪽 pane의 `240x160px` 하한을 보장한다.
-- `ResultExplorerWorkbenchView`는 세로 scroll만 소유한다. Result 목록과 detail은 phone에서 요약 card와 기술 상세 disclosure로 reflow하고 tablet 이상에서는 semantic table을 유지한다. `NodeMonitoringPanel`은 phone에서 2열 KPI 요약과 node별 detail card를 렌더링하고 실제 9열 table은 숨기며, tablet 이상에서 비교용 semantic table을 표시한다. CPU 사용량에 계약되지 않은 정상/경고 임계값 색을 추론하지 않는다.
-- `ParameterPanel`, chat composer, `CustomFieldSelector`, VTK toolbar/tool form control은 고유 `id`/`name`과 실제 label 또는 accessible name을 제공한다. 반복 parameter와 split viewer instance의 id는 React `useId` prefix로 충돌하지 않게 만든다.
-- 위 변경은 Presentation/UI-local state 경계에만 해당하며 simulation/job/result API 계약, backend workflow, VTK timestep 의미를 변경하지 않는다.
-
 ## 2026-07-06 CMS Asset Manager Flow
 - `AdminPage3`는 `cms-assets`와 `feedback-sheets` 탭을 추가로 소유한다. `cms-assets`는 `AdminCmsAssetsPanel`을 렌더링하고, `feedback-sheets`는 `FeedbackSheetPage`를 embedded mode로 렌더링한다. 탭 URL 값은 `components/pages/admin/adminUrlState.ts`의 허용 목록에 포함된다.
 - `components/pages/cms/CmsAssetBrowser.tsx`는 CMS asset을 접기/펼치기 가능한 폴더 방식으로 탐색하고 선택 파일을 미리보기하는 UI boundary다. 폴더 구조는 backend가 반환한 `sourceRelativePath`에서 계산하며 펼침 상태는 브라우저 UI-local state로만 관리한다.
@@ -30,7 +16,7 @@
 - `lib/cmsUtils.ts`는 기존 CMS media asset id를 `/api/v1/cms/assets/{assetId}/content` URL로 변환하고, legacy URL 문자열은 public rendering fallback으로 보정한다.
 - 로컬 파일을 `data:` URL payload로 변환하던 legacy helper와 file input button 경로는 신규 admin 저장 흐름에서 사용하지 않는다.
 - Home page editor는 capability/topic/highlight 이미지에 별도 asset ID 보조 필드를 노출하지 않고 main UI와 같은 URL 입력만 유지한다.
-- 기존 public renderer는 이미 저장된 `thumbnail_asset_id`, `image_asset_id`, `attachment_asset_ids`를 계속 표시할 수 있어야 한다. 신규 admin 파일 입력은 asset ID/content path를 저장하고, legacy URL field는 과거 데이터 읽기 fallback으로만 유지한다.
+- 기존 public renderer는 이미 저장된 `thumbnail_asset_id`, `image_asset_id`, `attachment_asset_ids`를 계속 표시할 수 있어야 하며, 신규 admin 파일 입력은 legacy URL field fallback 경로로 표시된다.
 - Notice detail은 `attachments` 배열에 null 또는 URL 없는 항목이 섞여도 렌더링 전에 제거하고, 유효한 legacy attachment URL만 `resolveCmsAssetUrl`로 보정해 표시한다.
 - Research page 대표 미디어는 `representative_media`와 보정된 URL이 모두 있을 때만 이미지/비디오를 렌더링하고, 값이 없으면 placeholder를 표시한다.
 - `CmsImage`는 이미 계산된 URL 문자열을 표시하는 presentation wrapper이며, resource별 field 선택이나 backend contract 판단을 직접 소유하지 않는다.
@@ -44,13 +30,6 @@
 - CMS 콘텐츠 관리는 `AdminPage2`를 `cms-content` 탭에 embedded로 렌더링한다. 이 컴포넌트는 `collectAllCmsRecords`, `listCmsPages`, `deleteCmsRecord` helper와 CMS edit form 전환만 담당하며, 목록 조회 실패 시 loading state를 종료하고 화면 상태만 정리한다.
 - `/cmsl2004`와 `/cmsl20042`는 각각 `/cmsl20043?tab=cms-posts`, `/cmsl20043?tab=cms-content`로 리다이렉트한다. 이전 독립 admin login flow는 유지하지 않는다.
 - 인증 화면 component는 `LoginPage` 하나만 둔다. 기존 legacy admin login, forgot password page, reset password page component는 제거하고, 비밀번호 재설정은 `LoginPage` 내부 dialog가 담당한다.
-
-## 2026-06-30 Adaptive Mobile UI Parity
-- `MobileNavigation`은 desktop `Navigation`과 동일하게 `PFM Simulation` 그룹 아래 `PFM AI Chat`과 `Login` 하위 항목을 제공한다.
-- 모바일 메뉴 버튼은 우측 상단에 있으므로 portal drawer도 우측에서 열리고 우측에 고정된다. 배경 overlay는 닫기만 담당하며 navigation intent나 route state를 소유하지 않는다.
-- `PfmWorkbenchLayout`은 `xl` 미만 compact layout에서 좌측 세션 트리와 우측 context panel을 본문 위에 세로로 쌓지 않고 각각 좌/우 overlay drawer로 표시한다.
-- Compact layout의 좌/우 drawer는 기존 sidebar/contextPanel React node를 재사용하므로 desktop에서 제공하는 session tree, result/visualization tools, run context 기능을 제거하지 않는다.
-- 데스크톱의 좌/우 panel width handle과 하단 workbench height handle은 desktop 전용 조절 UI다. Compact layout에서는 중앙 workspace 높이를 viewport 기준으로 잡고 drawer open state만 UI-local로 관리한다.
 
 ## 2026-06-22 Login Email Verification
 - `LoginPage`는 로그인 성공 응답의 `user.emailVerified`만 확인해 이메일 인증 모달을 표시하고, 이메일/code 입력과 pending/error/success UI 상태만 소유한다.
@@ -72,7 +51,7 @@
 - `Simulation2Page` owns the active visualization split mode, selected pane index, and per-pane selected field state. It still orchestrates user intent only and does not parse VTK content or build backend endpoint strings.
 - `VisualizationContextPanel` exposes the 1/2/4 layout controls and displays the pane currently controlled by the shared toolbar/tool panel.
 - `ResultWorkspace` lays out one, two, or four independent `VtkResultViewer` panes. In split mode, only the selected pane portals its viewer chrome to the fixed top toolbar host and its tools to the right-side tools portal, and split handles resize the column/row ratios locally.
-- `VtkResultViewer` remains responsible for one VTK scene, timestep cache, camera, analysis tools, and export state. In split mode, each pane is keyboard-focusable, unselected instances hide their control chrome while preserving their own camera/timestep/tool state, and the selected pane is marked with a 2px inner primary ring plus a top-right label.
+- `VtkResultViewer` remains responsible for one VTK scene, timestep cache, camera, analysis tools, and export state. In split mode, unselected instances hide their control chrome while preserving their own camera/timestep/tool state, and the selected pane is marked with a 5px blue inset frame.
 - `visualizationSplitLayout.ts` is a pure UI helper for split mode options, pane labels, selected pane clamping, and split percent clamping.
 
 ## 2026-06-19 Color Map Tool Tab
@@ -94,14 +73,6 @@
 - Simulation UI is grouped by ownership: `components/simulation/workbench/*` for shell/layout, `components/simulation/viewer/*` for VTK rendering/cache/helpers, `components/simulation/results/*` for result exploration and job result UI, and `components/simulation/sessions/*` for chat/session/simulation list state.
 - Cross-folder imports should prefer the `@/...` alias; relative imports are reserved for same small subfolder helpers and tests.
 
-## 2026-06-28 Component CSS Modules
-- Components that own extracted static CSS use `Foo/Foo.tsx`, `Foo/Foo.module.css`, and `Foo/index.ts`.
-- Move fixed inline styles such as dimensions, positioning, shadows, static transforms, scrollbar styling, and fixed grid placement into the CSS Module.
-- Use `useApplyCssVariables` for mixed static/dynamic cases when JSX `style=` is not part of a public passthrough or framework contract.
-- Keep runtime-only JSX style only when it depends on Motion values, Recharts theme injection, VTK/chart point coordinates, viewer-local colors, or pass-through `style` props.
-- Do not move Tailwind utility class names into CSS Modules as part of this convention-only refactor.
-- Allowed inline-style exceptions: `ColorBends`/`LogoLoop`/`sidebar` public style passthrough, `TiltedCard` MotionValue transforms, `chart` Recharts dynamic `<style>` and payload colors, and `VtkResultViewer` analysis tooltip/legend/marker CSS variables.
-
 ## 2026-07-11 Feedback Components
 - `ChatPanel` may render assistant message feedback controls, but it does not decide role policy itself. The page passes `canRateAssistantMessages`, and the control calls `saveChatMessageFeedback` with the current session id and assistant backend message id.
 - Assistant feedback controls keep only local selected/pending/error UI state. They do not mutate chat message DTOs or infer feedback from message content.
@@ -118,7 +89,7 @@
 ## 분리 기준
 - 공통 단위: `components/ui/*` shadcn primitives, `hooks/*`, `lib/utils.ts`.
 - 기능 전용 단위: `components/simulation/*`는 `/simulation2` PFM 시뮬레이션 앱 전용 UI를 담당한다.
-- 워크벤치 단위: `components/simulation/workbench/*`는 `/simulation2`의 좌측 세션 트리, 기본 중앙 3탭과 권한형 Nodes 탭, 우측 컨텍스트 패널 배치만 담당한다.
+- 워크벤치 단위: `components/simulation/workbench/*`는 `/simulation2`의 좌측 세션 트리, 중앙 3탭, 우측 컨텍스트 패널 배치만 담당한다.
 - Service/Application 단위: 현재 프론트엔드는 별도 service class보다 `lib/api/*` API wrapper와 페이지 단위 orchestration을 사용한다.
 - Repository/Adapter 단위: `lib/apiClient.ts`, `lib/api/*`, `lib/auth.ts`가 backend/external API 호출 경계를 담당한다.
 - UI 또는 Presentation 단위: `components/pages/simulation/Simulation2Page.tsx`는 workflow 상태, 기존 API helper 호출, 사용자 intent handler 조립만 담당하며, 재사용 가능한 시뮬레이션 UI는 `components/simulation/*`와 `components/simulation/workbench/*`로 분리한다.
@@ -130,15 +101,14 @@
 - 소유 경계: `BugReportButton`은 Google Form 새 탭 이동만 담당하는 UI 경계 컴포넌트이며 내부 API, 인증, DB 상태를 변경하지 않는다.
 - `ApiErrorDetailsPanel`과 `ApiErrorNotice`는 `lib/api/errors.ts`에서 만든 normalized error view model만 표시한다. error code/details 파싱, secret redaction, category 판정은 UI 컴포넌트 안에서 새로 구현하지 않는다.
 - `ApiErrorDetailsPanel`은 `audience='user'`에서 수정 가능 필드, validation message, retry/action guide 중심으로 표시하고 raw details는 기본 숨김이다. `audience='admin'`에서는 diagnostics와 redacted raw details를 표시한다.
-- `JobResultListCard`는 Result Explorer 탭의 Task 목록을 하나의 semantic table로 만들고 `sm` 미만에서는 label이 있는 card/list로 reflow한다. 각 행은 실행 작업을 기준으로 만들고, 같은 `jobId`를 가진 result가 있으면 별도 Result 상태 컬럼에 연결한다. Job 상태와 Result 상태는 서로 다른 badge로 표시하며 한쪽 상태를 다른 쪽 상태로 대체하지 않는다.
+- `JobResultListCard`는 Result Explorer 탭의 Task 목록을 표 형식으로 표시한다. 각 행은 실행 작업을 기준으로 만들고, 같은 `jobId`를 가진 result가 있으면 별도 Result 상태 컬럼에 연결한다. Job 상태와 Result 상태는 서로 다른 badge로 표시하며 한쪽 상태를 다른 쪽 상태로 대체하지 않는다.
 - `ResultExplorerPanel`은 선택된 result의 상세, 기본 파일 다운로드, 로그/BASIC excerpt, result detail에 포함된 시각화 field 후보 선택을 담당한다. field catalog 조회와 field file 조회/다운로드 UI는 제공하지 않는다. endpoint/path/query/download 처리는 `lib/api/results.ts` helper에 위임하고, visualization 생성은 직접 수행하지 않고 callback으로 상위 페이지에 전달한다.
 - `ResultWorkspace`는 result explorer와 VTK viewer 배치만 담당한다. viewer URL, iframe, backend visualization session id를 받지 않는다.
 - `ResultWorkspace`는 `mode='explorer' | 'viewer' | 'all'`로 Result Explorer와 direct VTK viewer를 중앙 워크벤치 탭에 분리 렌더링할 수 있다. API helper 호출이나 visualization session 생성 책임을 갖지 않는다. `/simulation2` 워크벤치에서는 `VtkResultViewer`의 컬러맵/range/analysis/export 도구를 우측 context panel host로 portal 렌더링한다.
-- `PfmWorkbenchLayout`은 toolbar, left sidebar, center workspace, right context panel의 구조, panel collapse 상태, 데스크톱 좌/우 패널 폭 조절 handle, 전체 워크벤치 높이 조절 handle만 담당한다. 워크벤치 본문은 VTK.js viewer 표시 공간을 확보하기 위해 조절 가능한 고정 높이 안에 배치하고, 좌측/중앙/우측 패널은 같은 높이 안에서 서로 독립된 내부 스크롤 경계를 가진다. `xl` 미만 compact layout에서는 좌측 세션 트리와 우측 context panel을 각각 공통 Radix `Sheet` 기반 좌/우 overlay drawer로 열어 desktop 기능을 유지한다. drawer는 명시적 close, backdrop/Escape 닫기, focus trap과 trigger focus 복원을 제공한다. 좌/우 폭 조절 handle과 하단 전체 높이 handle은 VTK canvas보다 높은 stacking layer에 두며 compact layout에서는 숨긴다.
+- `PfmWorkbenchLayout`은 toolbar, left sidebar, center workspace, right context panel의 구조, panel collapse 상태, 데스크톱 좌/우 패널 폭 조절 handle, 전체 워크벤치 높이 조절 handle만 담당한다. 워크벤치 본문은 VTK.js viewer 표시 공간을 확보하기 위해 조절 가능한 고정 높이 안에 배치하고, 좌측/중앙/우측 패널은 같은 높이 안에서 서로 독립된 내부 스크롤 경계를 가진다. 좌/우 폭 조절 handle과 하단 전체 높이 handle은 VTK canvas보다 높은 stacking layer에 둔다.
 - `SimulationTreeSidebar`는 `useChatSessions`, `useSimulationList`, `useSimulationJobResults`를 사용해 chat session -> linked simulation -> selected simulation jobs 트리를 구성한다. 전체 simulation별 job을 반복 조회하지 않고 현재 선택된 simulation의 job만 채운다. 사용자가 다른 simulation job 패널을 펼치면 해당 simulation 선택 흐름을 트리거해 실제 job 목록을 로드한다. 세션은 좌측 패널 상단에서 backend page/size 응답으로 이동하고, rename/delete는 `useChatSessions`의 `updateChatSession`/`deleteChatSession` helper 경계를 통해 수행한다. 현재 simulation의 job 목록은 로드된 cache-only 응답 안에서 client page를 나눈다.
-- `WorkbenchTabs`는 기본 `chat`, `visualization`, `resultExplorer` 세 중앙 탭과 `admin`/`kmu_cmsl` 역할에만 노출되는 `nodeMonitoring` 네 번째 탭의 전환 및 고정 높이 탭 content frame만 담당한다. 실제 tab trigger는 44px touch target을 유지한다. 390px portrait에서는 하단 navigation에 icon과 label을 함께 표시하고, 짧은 landscape에서는 icon rail과 accessible name을 제공하며, tablet 이상에서는 상단 segmented label을 표시한다. 탭 바깥의 중앙 스크롤을 만들지 않고 각 탭 view가 필요한 내부 스크롤 경계를 소유한다.
-- `ChatWorkbenchView`, `VisualizationWorkbenchView`, `ResultExplorerWorkbenchView`는 각 기본 중앙 탭의 frame과 empty state만 담당하고 기존 chat/result/viewer 컴포넌트를 재사용한다. 채팅 탭은 별도 simulation/job/input summary 카드를 두지 않고 `ChatPanel`의 compact header가 현재 chat session title, rename, delete intent를 노출한다. 하단 입력 영역은 고정하고 message timeline 영역만 남은 높이에서 스크롤한다. Result Explorer 탭은 자체 result content 스크롤을 가진다.
-- `NodeMonitoringQueryPanel`은 권한형 `nodeMonitoring` 탭이 활성화된 동안만 `useNodeMonitoringQueries`를 연결하고, `NodeMonitoringPanel`에 조회 상태와 refresh intent를 전달한다. 역할 판정과 active tab 보정은 `Simulation2Page`가 담당하며 panel은 API endpoint 문자열을 직접 만들지 않는다.
+- `WorkbenchTabs`는 `chat`, `visualization`, `resultExplorer` 세 중앙 탭의 전환과 고정 높이 탭 content frame만 담당한다. 탭 바깥의 중앙 스크롤을 만들지 않고, 각 탭 view가 필요한 내부 스크롤 경계를 소유한다.
+- `ChatWorkbenchView`, `VisualizationWorkbenchView`, `ResultExplorerWorkbenchView`는 각 중앙 탭의 frame과 empty state만 담당하고 기존 chat/result/viewer 컴포넌트를 재사용한다. 채팅 탭은 별도 simulation/job/input summary 카드를 두지 않고 `ChatPanel`의 compact header가 현재 chat session title, rename, delete intent를 노출한다. 하단 입력 영역은 고정하고 message timeline 영역만 남은 높이에서 스크롤한다. Result Explorer 탭은 자체 result content 스크롤을 가진다.
 - `ContextPanel`과 탭별 context panel은 현재 탭에 맞는 요약과 액션을 노출한다. 시각화 context panel은 field/open/close 액션과 `VtkResultViewer` 도구 portal host만 제공하며, API endpoint 문자열, backend DTO parsing, VTK 분석 계산을 직접 구현하지 않는다.
 - `VtkResultViewer`는 API 서버가 반환한 timestep content를 VTK.js 장면으로 렌더링하고, 현재/cached VTK view model 기반 후처리 분석 UI를 표시하는 client component다. field selector, render mode(points/surface/wireframe) selector, viewer background color picker, visible label이 있는 상단 viewer toolbar, 현재 카메라 기준 X/Y/Z 방향을 보여주는 좌측 상단 축 overlay, debounced timeline, 0부터 마지막 timestep 사이의 정수 직접 입력 이동, 현재 timestep 물리 시간 표시, ±1/±5 step control, color map 선택/사용자 팔레트 조작, 사용자 팔레트 stop 의미 이름/위치/적용 scalar 값 표시, scalar 범례, scalar range mode, x,z 평면 기준 Top View/Fit/Reset/Lock 2D, coordinate-based point probe, coordinate-based line profile selection display, profile line overlay color/style, histogram, ROI stats, cached phase fraction/mass check, hover 가능한 분석 그래프와 x/y 값 표 표시, PNG/CSV export, 도구별 도움말 dialog를 담당한다. VTK canvas는 중앙 viewer container의 남은 높이를 채우며, 별도 viewer 내부 높이 handle을 두지 않는다. PNG export는 camera를 reset하지 않고 현재 VTK render window state를 캡처한다.
 - `useVtkTimestepCache`는 viewer가 열린 동안 timestep metadata polling과 ±5 sliding window 중심 content cache를 담당한다. current timestep content를 먼저 요청하고, `VtkResultViewer`가 해당 content를 렌더링한 뒤 같은 window의 주변 buffer timestep content를 요청한다. 사용자가 새 timestep을 선택하면 새 buffer prefetch는 중단하고, 이전 current in-flight request는 buffer 우선순위로 낮춘다. 선택 timestep이 이미 buffer request로 진행 중이면 이를 current request로 승격해 재사용한다. current request를 시작할 in-flight 여유가 없을 때만 필요한 수의 buffer request를 abort하며, 이미 도착한 buffer content는 cache window 또는 retained cache budget 안에서 보관한다. endpoint/path/query/abort signal 처리는 `lib/api/results.ts` helper에 위임한다.

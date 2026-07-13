@@ -6,7 +6,6 @@
 
 [문서 위치]
 - `.codex/ai_rule_developer`: 코딩할 때 지켜야 하는 규칙.
-- `.codex/ai_rule_developer/MCP_USAGE_RULES.md`: Codex가 Context7, Playwright, Chrome DevTools, GitHub, Sentry MCP를 사용할 때의 규칙.
 - `.codex/ref_docs`: 외부/사용자 추가 참고자료 전용. 디렉토리만 생성하고 프로젝트 명세 파일은 생성하지 않는다.
 - `docs/architecture`: 프로젝트 아키텍처와 흐름 문서.
 - `docs/api`: 엔드포인트 목록과 API 계약 문서.
@@ -14,18 +13,10 @@
 
 [문서화 수준: strict]
 - 코드 변경이 동작, API 계약, DB schema, architecture, auth, external integration에 영향을 주면 문서 업데이트가 필수다.
-- 외부 라이브러리 문서, 브라우저 검증, GitHub/Sentry 현재 상태가 문서 내용에 영향을 주면 관련 MCP 확인 결과와 로컬 구현 사실을 구분해 반영한다.
 - API 변경 시 endpoint index와 API specification을 함께 수정한다.
 - DB 변경 시 database schema 문서를 반드시 수정한다.
 - Architecture 변경 시 architecture 문서와 directory 문서를 함께 검토한다.
 - 필요한 문서 업데이트를 생략한 작업은 완료로 보지 않는다.
-
-[문서 preflight]
-- 작업 전에 관련 `.codex`, `docs`, `.codex/ref_docs` 문서에 merge conflict marker(`<<<<<<<`, `=======`, `>>>>>>>`)가 있는지 확인한다.
-- conflict marker가 발견된 문서는 참고 기준으로 사용하지 말고, 먼저 사용자의 현재 요청과 최신 구현 기준으로 충돌을 해소한다.
-- 문서가 특정 파일, 디렉토리, endpoint, table을 언급하면 실제 저장소에 존재하는지 확인한다.
-- `.codex/ref_docs`는 사용자 관리 참고자료이므로, 충돌 해소 외의 새 프로젝트 명세는 이 위치에 만들지 않는다.
-- 문서에 Supabase, MySQL, 외부 벤더처럼 이전/현재 시스템 표현이 함께 나오면 현재 프로젝트 계약이 무엇인지 확인하고 용어를 일관되게 맞춘다.
 
 [docs/architecture/directory.md]
 - 전체 주요 디렉토리 구조를 최신 상태로 유지한다.

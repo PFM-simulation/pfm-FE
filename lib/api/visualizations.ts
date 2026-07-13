@@ -69,7 +69,7 @@ export interface VisualizationScreenshotParams {
 }
 
 export interface VisualizationWebSocketParams {
-  accessToken: string;
+  accessToken?: string | null;
 }
 
 export type VisualizationScreenshotDownload = BinaryDownload;
@@ -143,7 +143,7 @@ export function downloadVisualizationScreenshot(
 
 export function createVisualizationWebSocketUrl(
   visualizationId: string,
-  params: VisualizationWebSocketParams,
+  params: VisualizationWebSocketParams = {},
 ) {
   return createBackendWebSocketUrl(
     `/api/v1/visualizations/${encodePathSegment(visualizationId)}/ws`,

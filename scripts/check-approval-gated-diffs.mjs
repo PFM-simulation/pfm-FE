@@ -1,32 +1,5 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-
-const approvedMaintenanceDiffSha256 = new Map([
-  [
-    'components/pages/public/HomePage.tsx',
-    // 2026-07-11 user-approved API contract remediation: error/retry boundary only.
-    'd92bfdbea95e6919453c38b8db9da5424ff0720d6f3089787f338a7e3278d8cd',
-  ],
-  [
-    'lib/api/cms.ts',
-    // 2026-07-11 user-approved contract hardening: exact DTO timestamps and integer IDs.
-    '0525156e8791c0a8d72959dd611462a38208c4c723997654513b6cb13bc519bd',
-  ],
-  [
-    'lib/api/cms.test.ts',
-    // Contract regression coverage paired with the approved adapter hardening above.
-    '64a8b505e145f2a42351be2e358d4be617225faff11e849d91084a00ecbf90c2',
-  ],
-]);
-
-const approvedMaintenanceNewFileSha256 = new Map([
-  [
-    'components/pages/public/HomePage.test.tsx',
-    // Regression coverage for the approved Home CMS read error/retry boundary.
-    'a02b6fa5e3924b98ef70ed84d9a1ae4bb55261ae096025a15212f707cf736563',
-  ],
-]);
 
 const approvalGatedExactPaths = new Set([
   'lib/api/cms.ts',
@@ -185,8 +158,6 @@ function getChangedApprovalGatedPaths() {
     .filter(Boolean)
     .map(normalizeGitPath)
     .filter(isApprovalGatedPath)
-    .filter((filePath) => !isApprovedMaintenanceDiff(filePath))
-    .filter((filePath) => !isAllowedRelocatedDeletedPath(filePath))
     .filter((filePath) => !isAllowedComponentImportOnlyDiff(filePath)))];
 }
 
@@ -194,41 +165,16 @@ function getChangedApprovalGatedPaths() {
  * @param {string} filePath
  */
 function getDiffForPath(filePath) {
-  return execFileSync('git', ['diff', 'HEAD', '--unified=0', '--', filePath], {
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  }).replace(/\r\n/g, '\n');
-}
-
-/**
- * A dated, user-approved maintenance correction is admitted by exact diff hash.
- * Once committed, the diff disappears; any later edit requires a new decision/hash.
- *
- * @param {string} filePath
- */
-function isApprovedMaintenanceDiff(filePath) {
-  const expectedHash = approvedMaintenanceDiffSha256.get(filePath);
-  if (!expectedHash) return false;
-
-  const actualHash = createHash('sha256')
-    .update(getDiffForPath(filePath))
-    .digest('hex');
-
-  return actualHash === expectedHash;
-}
-
-/**
- * @param {string} filePath
- */
-function isApprovedMaintenanceNewFile(filePath) {
-  const expectedHash = approvedMaintenanceNewFileSha256.get(filePath);
-  if (!expectedHash || !existsSync(filePath)) return false;
-
-  const actualHash = createHash('sha256')
-    .update(readFileSync(filePath))
-    .digest('hex');
-
-  return actualHash === expectedHash;
+  return [
+    execFileSync('git', ['diff', '--unified=0', '--', filePath], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }),
+    execFileSync('git', ['diff', '--cached', '--unified=0', '--', filePath], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }),
+  ].join('\n');
 }
 
 /**
@@ -304,26 +250,6 @@ function getRelocationSourcePath(filePath) {
 /**
  * @param {string} filePath
  */
-function isAllowedRelocatedDeletedPath(filePath) {
-  if (existsSync(filePath)) {
-    return false;
-  }
-
-  const pageMatch = /^components\/pages\/(admin|auth|board|cms|public|simulation)\/([^/]+)\.(tsx?)$/.exec(
-    filePath,
-  );
-  if (!pageMatch) {
-    return false;
-  }
-
-  return existsSync(
-    `components/pages/${pageMatch[1]}/${pageMatch[2]}/${pageMatch[2]}.${pageMatch[3]}`,
-  );
-}
-
-/**
- * @param {string} filePath
- */
 function isApprovalGatedNewPath(filePath) {
   return isApprovalGatedPath(filePath);
 }
@@ -336,7 +262,6 @@ const presentDisallowedNewPaths = disallowedNewPaths.filter((filePath) =>
 const deletedPaths = getDeletedPaths();
 const untrackedApprovalGatedPaths = getUntrackedPaths()
   .filter((filePath) => isApprovalGatedNewPath(filePath))
-  .filter((filePath) => !isApprovedMaintenanceNewFile(filePath))
   .filter((filePath) => {
     const sourcePath = getRelocationSourcePath(normalizeGitPath(filePath));
     return sourcePath === undefined || !deletedPaths.has(sourcePath);

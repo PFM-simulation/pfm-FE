@@ -8,7 +8,6 @@ import { MobileNavigation } from '@/components/layout/MobileNavigation';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
 import { logout } from '@/lib/auth';
-import { cn } from '@/lib/utils';
 import { LogOut } from 'lucide-react';
 
 export function Header() {
@@ -18,48 +17,24 @@ export function Header() {
   const showPfmLogout = pathname === '/simulation2' || pathname.startsWith('/simulation2/');
 
   return (
-    <header className={cn(
-      'sticky top-0 z-50 w-full border-b bg-background/80 backdrop-blur-xl supports-[backdrop-filter]:bg-background/80 transition-all duration-200',
-      showPfmLogout && 'pfm-workbench-header border-slate-200/80 bg-white/95 supports-[backdrop-filter]:bg-white/90',
-    )}>
-      <div className={cn(
-        'container flex h-16 items-center justify-between px-4 sm:h-20 xl:px-8',
-        showPfmLogout && 'h-12 sm:h-14',
-      )}>
-        <div className={cn('flex items-center gap-4 sm:gap-8', showPfmLogout && 'gap-3 sm:gap-4')}>
-          <Link
-            href="/"
-            className={cn(
-              'group flex flex-shrink-0 items-center justify-center',
-              showPfmLogout && 'min-h-11 min-w-11',
-            )}
-          >
+    <header className="sticky top-0 z-50 w-full border-b bg-background/80 backdrop-blur-xl supports-[backdrop-filter]:bg-background/80 transition-all duration-200">
+      <div className="container flex items-center justify-between h-16 sm:h-20 px-4 xl:px-8">
+        <div className="flex items-center gap-4 sm:gap-8">
+          <Link href="/" className="flex-shrink-0 group">
             <Image
-              src="/cmsl_logo.svg"
+              src="/images/logo1.png"
               alt="CMSL Logo"
               width={48}
               height={48}
-              className={cn(
-                'h-10 w-auto transition-transform group-hover:scale-105 sm:h-12',
-                showPfmLogout && 'h-8 sm:h-9',
-              )}
+              className="h-10 sm:h-12 w-auto transition-transform group-hover:scale-105"
               priority
             />
           </Link>
-          <div className={cn(
-            'hidden flex-col items-start leading-tight sm:flex',
-            showPfmLogout && 'max-md:hidden',
-          )}>
-            <span className={cn(
-              'text-sm font-semibold tracking-tight text-foreground/80 lg:text-[15px]',
-              showPfmLogout && 'text-xs lg:text-sm',
-            )}>
+          <div className="hidden sm:flex flex-col items-start leading-tight">
+            <span className="font-semibold text-sm lg:text-[15px] text-foreground/80 tracking-tight">
               {t('header.line1')}
             </span>
-            <span className={cn(
-              'text-sm font-semibold tracking-tight text-foreground/80 lg:text-[15px]',
-              showPfmLogout && 'text-xs text-muted-foreground lg:text-sm',
-            )}>
+            <span className="font-semibold text-sm lg:text-[15px] text-foreground/80 tracking-tight">
               {t('header.line2')}
             </span>
           </div>
@@ -84,16 +59,13 @@ export function Header() {
         </div>
       </div>
 
-      <div className={cn(
-        'fixed top-4 right-4 z-50 flex items-center gap-2 min-[1280px]:hidden',
-        showPfmLogout && 'pfm-workbench-mobile-actions absolute right-2 top-0.5 flex h-11 items-center sm:right-3 sm:top-1.5',
-      )}>
+      <div className="fixed top-4 right-4 min-[1280px]:hidden z-50 flex items-center gap-2">
         {showPfmLogout && (
           <Button
             type="button"
-            variant="ghost"
+            variant="outline"
             size="sm"
-            className="h-10 min-h-11 min-w-11 gap-1.5 px-2 text-xs font-medium text-muted-foreground hover:text-primary"
+            className="h-10 gap-1.5 bg-background/90 px-3 text-xs font-medium shadow-sm backdrop-blur"
             onClick={() => void logout()}
           >
             <LogOut className="h-3.5 w-3.5" />

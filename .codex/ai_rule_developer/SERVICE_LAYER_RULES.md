@@ -8,8 +8,7 @@ Service/Application 계층은 비즈니스 로직의 중심이다.
 - Repository, client, adapter, store는 constructor, factory, 좁은 module boundary를 통해 명시적으로 주입한다.
 
 [메서드 규칙]
-- TypeScript 내부 메서드는 `createSimulation`, `updateProfile`, `requestJob`처럼 camelCase의 use-case 기반 네이밍을 사용한다.
-- API field, DB column, upstream DTO처럼 외부 계약이 snake_case를 요구하는 경우에만 해당 계약명을 유지한다.
+- `create_simulation`, `update_profile`, `request_job`처럼 use-case 기반 네이밍을 사용한다.
 - 하나의 메서드는 하나의 책임만 가진다.
 - 의미 있는 로직이 10줄 이상 길어지면 가독성이 좋아지는 경우 private helper로 분리한다.
 

@@ -156,126 +156,36 @@ export function EditPageContentForm({ pageKey, onBack }: EditPageContentFormProp
 
   // 3. 섹션 내용 수정 (제목, 본문)
   const handleSectionChange = (index: number, field: string, value: string) => {
-    setContent(prev => {
-      const sections = prev?.research_sections;
-      if (
-        !sections
-        || !Number.isInteger(index)
-        || index < 0
-        || index >= sections.length
-        || !sections[index]
-      ) {
-        return prev;
-      }
-
-      return {
-        ...prev,
-        research_sections: sections.map((section, sectionIndex) => (
-          sectionIndex === index
-            ? { ...section, [field]: value }
-            : section
-        )),
-      };
-    });
+    const updatedSections = [...(content?.research_sections || [])];
+    updatedSections[index] = { ...updatedSections[index], [field]: value };
+    setContent(prev => ({ ...prev, research_sections: updatedSections }));
   };
 
   // 4. 섹션 내부 이미지 추가
   const addImageToSection = (sectionIndex: number) => {
-    setContent(prev => {
-      const sections = prev?.research_sections;
-      if (
-        !sections
-        || !Number.isInteger(sectionIndex)
-        || sectionIndex < 0
-        || sectionIndex >= sections.length
-        || !sections[sectionIndex]
-      ) {
-        return prev;
-      }
-
-      return {
-        ...prev,
-        research_sections: sections.map((section, index) => (
-          index === sectionIndex
-            ? {
-                ...section,
-                images: [
-                  ...(section.images || []),
-                  { url: '', type: 'image', alt: '' },
-                ],
-              }
-            : section
-        )),
-      };
-    });
+    const updatedSections = [...(content?.research_sections || [])];
+    if (!updatedSections[sectionIndex]) return;
+    const currentImages = updatedSections[sectionIndex].images || [];
+    updatedSections[sectionIndex].images = [...currentImages, { url: '', type: 'image', alt: '' }];
+    setContent(prev => ({ ...prev, research_sections: updatedSections }));
   };
 
   // 5. 섹션 내부 이미지 수정
   const handleSectionImageChange = (sectionIndex: number, imageIndex: number, field: string, value: string) => {
-    setContent(prev => {
-      const sections = prev?.research_sections;
-      const images = sections?.[sectionIndex]?.images;
-      if (
-        !sections
-        || !images
-        || !Number.isInteger(sectionIndex)
-        || !Number.isInteger(imageIndex)
-        || sectionIndex < 0
-        || sectionIndex >= sections.length
-        || imageIndex < 0
-        || imageIndex >= images.length
-      ) {
-        return prev;
-      }
-
-      return {
-        ...prev,
-        research_sections: sections.map((section, index) => (
-          index === sectionIndex
-            ? {
-                ...section,
-                images: images.map((image, currentImageIndex) => (
-                  currentImageIndex === imageIndex
-                    ? { ...image, [field]: value }
-                    : image
-                )),
-              }
-            : section
-        )),
-      };
-    });
+    const updatedSections = [...(content?.research_sections || [])];
+    if (!updatedSections[sectionIndex]) return;
+    const updatedImages = [...(updatedSections[sectionIndex].images || [])];
+    updatedImages[imageIndex] = { ...updatedImages[imageIndex], [field]: value };
+    updatedSections[sectionIndex].images = updatedImages;
+    setContent(prev => ({ ...prev, research_sections: updatedSections }));
   };
 
   // 6. 섹션 내부 이미지 삭제
   const removeImageFromSection = (sectionIndex: number, imageIndex: number) => {
-    setContent(prev => {
-      const sections = prev?.research_sections;
-      const images = sections?.[sectionIndex]?.images;
-      if (
-        !sections
-        || !images
-        || !Number.isInteger(sectionIndex)
-        || !Number.isInteger(imageIndex)
-        || sectionIndex < 0
-        || sectionIndex >= sections.length
-        || imageIndex < 0
-        || imageIndex >= images.length
-      ) {
-        return prev;
-      }
-
-      return {
-        ...prev,
-        research_sections: sections.map((section, index) => (
-          index === sectionIndex
-            ? {
-                ...section,
-                images: images.filter((_, currentImageIndex) => currentImageIndex !== imageIndex),
-              }
-            : section
-        )),
-      };
-    });
+    const updatedSections = [...(content?.research_sections || [])];
+    if (!updatedSections[sectionIndex]) return;
+    updatedSections[sectionIndex].images = updatedSections[sectionIndex].images?.filter((_, i) => i !== imageIndex) || [];
+    setContent(prev => ({ ...prev, research_sections: updatedSections }));
   };
 
   // --- Professor & Submit Handlers ---
@@ -450,10 +360,10 @@ export function EditPageContentForm({ pageKey, onBack }: EditPageContentFormProp
                                 {/* 2. URL 입력 */}
                                 <div className="col-span-5 space-y-1">
                                     <span className="text-xs text-muted-foreground">URL</span>
-                                    <Input
-                                      value={img.url}
-                                      onChange={(e) => handleSectionImageChange(idx, imgIdx, 'url', e.target.value)}
-                                      className="h-8 bg-background"
+                                    <Input 
+                                      value={img.url} 
+                                      onChange={(e) => handleSectionImageChange(idx, imgIdx, 'url', e.target.value)} 
+                                      className="h-8 bg-background" 
                                       placeholder="https://..."
                                     />
                                 </div>
@@ -471,14 +381,7 @@ export function EditPageContentForm({ pageKey, onBack }: EditPageContentFormProp
                               </div>
 
                               {/* 삭제 버튼 */}
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                className="text-destructive h-8 w-8 mb-0.5"
-                                aria-label={`Remove media item ${imgIdx + 1}`}
-                                onClick={() => removeImageFromSection(idx, imgIdx)}
-                              >
+                              <Button type="button" variant="ghost" size="icon" className="text-destructive h-8 w-8 mb-0.5" onClick={() => removeImageFromSection(idx, imgIdx)}>
                                 <Trash2 className="w-4 h-4"/>
                               </Button>
                           </div>

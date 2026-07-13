@@ -29,54 +29,48 @@ export function ResultContextPanel({
   const canOpenVisualization = selectedResult?.status === 'completed';
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-auto bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#0f172a)]">
-      <div className="border-b border-[var(--pfm-border,#e2e8f0)] px-4 py-3">
-        <h2 className="text-base font-semibold tracking-tight">{t('simulation2.context.result')}</h2>
-        <p className="mt-0.5 text-xs text-[var(--pfm-text-muted,#64748b)]">
-          {selectedResult?.resultId ?? '-'}
-        </p>
-      </div>
-
-      <div className="space-y-4 p-4">
-        <section className="space-y-3" aria-label={t('simulation2.context.result')}>
-          <div className="rounded-[var(--pfm-radius-panel,0.75rem)] bg-[var(--pfm-surface-subtle,#f8fafc)] p-3 text-xs">
-            <div className="flex min-h-7 justify-between gap-3">
-              <span className="text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.context.result')}</span>
-              <span className="min-w-0 truncate text-right font-mono" title={selectedResult?.resultId ?? '-'}>
+    <div className="flex h-full min-h-0 flex-col overflow-auto p-3">
+      <div className="space-y-3">
+        <div>
+          <h2 className="text-sm font-semibold text-slate-950">{t('simulation2.context.result')}</h2>
+          <div className="mt-2 space-y-1.5 text-xs">
+            <div className="flex justify-between gap-2">
+              <span className="text-slate-500">{t('simulation2.context.result')}</span>
+              <span className="min-w-0 truncate text-right font-mono text-slate-900" title={selectedResult?.resultId ?? '-'}>
                 {selectedResult?.resultId ?? '-'}
               </span>
             </div>
-            <div className="flex min-h-7 justify-between gap-3">
-              <span className="text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.context.job')}</span>
-              <span className="min-w-0 truncate text-right font-mono" title={selectedResult?.jobId ?? '-'}>
+            <div className="flex justify-between gap-2">
+              <span className="text-slate-500">{t('simulation2.context.job')}</span>
+              <span className="min-w-0 truncate text-right font-mono text-slate-900" title={selectedResult?.jobId ?? '-'}>
                 {selectedResult?.jobId ?? '-'}
               </span>
             </div>
-            <div className="flex min-h-7 justify-between gap-3">
-              <span className="text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.context.created')}</span>
-              <span className="min-w-0 truncate text-right">
+            <div className="flex justify-between gap-2">
+              <span className="text-slate-500">{t('simulation2.context.created')}</span>
+              <span className="min-w-0 truncate text-right text-slate-900">
                 {selectedResult ? formatRelativeTime(selectedResult.createdAt) : '-'}
               </span>
             </div>
           </div>
+        </div>
 
-          <div className="flex flex-wrap gap-2">
-            <Badge variant={selectedResult?.status === 'completed' ? 'default' : 'secondary'} className="min-h-6 rounded-full px-2 text-xs">
-              {selectedResult?.status ?? 'none'}
+        <div className="flex flex-wrap gap-1.5">
+          <Badge variant={selectedResult?.status === 'completed' ? 'default' : 'secondary'} className="text-[10px]">
+            {selectedResult?.status ?? 'none'}
+          </Badge>
+          {selectedField && (
+            <Badge variant="outline" className="max-w-full truncate text-[10px]">
+              {selectedField}
             </Badge>
-            {selectedField && (
-              <Badge variant="outline" className="min-h-6 max-w-full truncate rounded-full border-[var(--pfm-border,#e2e8f0)] px-2 text-xs">
-                {selectedField}
-              </Badge>
-            )}
-          </div>
-        </section>
+          )}
+        </div>
 
-        <section className="grid grid-cols-2 gap-2 border-t border-[var(--pfm-border,#e2e8f0)] pt-4" aria-label={t('simulation2.context.result')}>
+        <div className="grid grid-cols-2 gap-2">
           <Button
             type="button"
             size="sm"
-            className="h-9 text-xs [@media(pointer:coarse)]:h-11"
+            className="h-8 text-xs"
             disabled={!selectedResult || !canOpenVisualization || visualizationPending || actionsDisabled}
             onClick={() => selectedResult && onOpenVisualization(selectedResult, selectedField)}
           >
@@ -87,13 +81,13 @@ export function ResultContextPanel({
             type="button"
             variant="outline"
             size="sm"
-            className="h-9 border-[var(--pfm-border,#e2e8f0)] text-xs [@media(pointer:coarse)]:h-11"
+            className="h-8 text-xs"
             onClick={onShowVisualizationTab}
           >
             <ScanSearch className="mr-1.5 h-3.5 w-3.5" />
             {t('simulation2.tabs.visualization')}
           </Button>
-        </section>
+        </div>
       </div>
     </div>
   );

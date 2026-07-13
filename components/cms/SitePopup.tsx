@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { listCmsRecords } from '@/lib/api/cms';
-import { SinglePopupDialog } from './SinglePopupDialog';
+import { SinglePopupDialog } from './SinglePopupDialog'; 
 
 interface PopupData {
   id: number;

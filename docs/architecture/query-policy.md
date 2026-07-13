@@ -1,8 +1,6 @@
 # Query Policy - pfm-FE
 
-> Established: 2026-06-13
-> Last reviewed: 2026-07-11
-> Status: Current. CMS/board 순증 변경 gate는 명시적 superseding approval과 정적 guard 갱신 전까지 유지한다.
+> Date: 2026-06-13
 > Scope: React Query and server-state policy for PFM simulation, Admin, and CMS/board areas.
 
 ## Baseline
@@ -48,7 +46,7 @@ Global defaults must not be changed as a side effect of a feature refactor. Any 
 
 PFM hook extraction must preserve stale response guards, `sync: false` job detail/list behavior, `sync: true` active event polling behavior, and direct VTK sliding-window cache semantics.
 
-Parameter saves that interrupt an active job must continue only after cancellation is confirmed with `status=cancelled`. A `stop_pending` response keeps monitoring active and blocks the parameter mutation until a terminal job state is observed. Do not use fixed sleeps to bridge cancel/update sequencing; propagate cancellation failure and keep the existing workflow state visible.
+Parameter saves that interrupt an active job must continue only after cancellation succeeds. Do not use fixed sleeps to bridge cancel/update sequencing; propagate cancellation failure and keep the existing workflow state visible.
 
 ### Admin
 
@@ -64,11 +62,7 @@ Admin refactors must introduce `buildAdminQueryKeys` before moving queries/mutat
 
 ### CMS / Board
 
-CMS/board implementation expansion is approval-gated. Before adding React Query, adding an endpoint/helper, changing request payloads, or changing CMS cache/mutation behavior:
-
-이 gate는 기존에 구현된 CMS 동작을 소급해 제거하기 위한 규칙이 아니라 새로운 CMS/board 변경을 통제하기 위한 규칙이다. 이후 확장 구현이 공식 승인된 것으로 확인되면 새 날짜의 결정 기록, 이 문서, `scripts/check-approval-gated-diffs.mjs`를 같은 변경에서 갱신한다.
-
-2026-07-11 사용자의 API 명세 기반 실패 수정 요청은 `HomePage`의 기존 public CMS read에 오류/재시도 상태와 회귀 테스트를 추가하고, local route smoke에 contract-shaped read fixture를 두며, 기존 `lib/api/cms.ts` DTO의 timestamp 필수성과 CMS 양의 정수 ID 검증을 명세대로 좁히는 유지보수 범위로 승인되었다. 새 CMS endpoint, query, mutation, payload field, 저장 정책은 추가하지 않는다. 정적 guard는 승인된 `HomePage`, Home 회귀 테스트, CMS adapter, CMS contract test만 SHA-256 fingerprint로 일회성 허용하며 commit 뒤의 후속 변경은 다시 차단한다.
+CMS/board implementation is approval-gated. Before adding React Query or changing CMS API access:
 
 | Requirement | Policy |
 |---|---|
@@ -78,7 +72,7 @@ CMS/board implementation expansion is approval-gated. Before adding React Query,
 | Query freshness | Public content may use global defaults at first. Admin/editor mutations must invalidate only the affected page/list keys. |
 | Retry | Do not retry non-idempotent CMS mutations automatically. |
 
-CMS/board 순증 또는 API 접근 변경은 refactoring log에 명시적 승인이 기록되지 않으면 수행하지 않는다. 기존 접근의 오류 경계·테스트 fixture 같은 유지보수 예외도 날짜, 범위, 정적 guard의 일회성 허용 근거를 함께 기록해야 한다.
+No CMS/board file should be changed under this policy without the explicit approval gate recorded in the refactoring logs.
 
 ## Future Hook Defaults
 

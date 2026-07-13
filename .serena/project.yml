@@ -112,7 +112,7 @@ added_modes:
 
 # initial prompt for the project. It will always be given to the LLM upon activating the project
 # (contrary to the memories, which are loaded on demand).
-initial_prompt: "Before changing code, read and follow .codex/codex_start_prompt.txt and the relevant .codex/ai_rule_developer rules. Treat docs/ as project specifications and .codex/ref_docs as user-managed reference material."
+initial_prompt: ""
 
 # time budget (seconds) per tool call for the retrieval of additional symbol information
 # such as docstrings or parameter information.

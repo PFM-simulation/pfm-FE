@@ -36,7 +36,6 @@
 | DELETE | /api/v1/admin/cms/{resourceName}/{contentId} | authenticated admin | CMS resource 삭제 |
 | GET | /api/v1/admin/nodes/count | authenticated admin 또는 kmu_cmsl | Lab Gateway worker node 개수 조회 |
 | GET | /api/v1/admin/nodes/cpu-usage | authenticated admin 또는 kmu_cmsl | Lab Gateway worker node별 CPU 사용량 조회 |
-| POST | /api/v1/jobs/{jobId}/cancel | authenticated owner 또는 admin | 실행 작업 취소 요청 및 즉시 종료/종료 대기 상태 확인 |
 | GET | /api/v1/results/{resultId}/fields/{fieldName}/timesteps | authenticated | direct VTK viewer timestep 총 개수(`total_timesteps`) 조회 |
 | GET | /api/v1/results/{resultId}/fields/{fieldName}/timesteps/{timestep}/content | authenticated | direct VTK viewer XML content와 `physical_time` 조회 |
 

@@ -120,16 +120,8 @@ function toCmsRecord<TData extends object>(item: CmsContentDto<TData>): CmsRecor
 function normalizeCmsPageList<TContent extends object>(
   response: Array<CmsPageDto<TContent>> | CmsPageListDto<TContent>,
 ): Array<CmsPageDto<TContent>> {
-  return Array.isArray(response) ? response : response.items;
-}
-
-function encodeCmsIntegerId(value: number | string, fieldName: string): string {
-  const normalizedValue = String(value).trim();
-  if (!/^[1-9]\d*$/.test(normalizedValue)) {
-    throw new RangeError(`${fieldName} must be a positive integer.`);
-  }
-
-  return encodePathSegment(normalizedValue);
+  const items = Array.isArray(response) ? response : response.items;
+  return items;
 }
 
 function omitLegacyCmsMediaFields<TData extends object>(data: TData): TData {
@@ -206,7 +198,7 @@ export async function getCmsRecord<TData extends object = CmsData>(
   contentId: number | string,
 ): Promise<CmsContentDto<TData>> {
   const response = await publicApiRequest<CmsContentDto<TData>>(
-    `/api/v1/cms/${encodePathSegment(resourceName)}/${encodeCmsIntegerId(contentId, 'contentId')}`,
+    `/api/v1/cms/${encodePathSegment(resourceName)}/${encodePathSegment(String(contentId))}`,
   );
 
   return response;
@@ -283,7 +275,7 @@ export function updateCmsRecord<TData extends object = CmsData>(
   const requestData = omitLegacyCmsMediaFields(data);
 
   return apiRequest<CmsContentDto<TData>>(
-    `/api/v1/admin/cms/${encodePathSegment(resourceName)}/${encodeCmsIntegerId(contentId, 'contentId')}`,
+    `/api/v1/admin/cms/${encodePathSegment(resourceName)}/${encodePathSegment(String(contentId))}`,
     {
       method: 'PATCH',
       body: JSON.stringify({ data: requestData }),
@@ -296,7 +288,7 @@ export function deleteCmsRecord(
   contentId: number | string,
 ): Promise<{ resource: CmsResourceName; id: number; deleted: boolean }> {
   return apiRequest<{ resource: CmsResourceName; id: number; deleted: boolean }>(
-    `/api/v1/admin/cms/${encodePathSegment(resourceName)}/${encodeCmsIntegerId(contentId, 'contentId')}`,
+    `/api/v1/admin/cms/${encodePathSegment(resourceName)}/${encodePathSegment(String(contentId))}`,
     {
       method: 'DELETE',
     },
@@ -374,7 +366,7 @@ export function deleteCmsAsset(
   assetId: number | string,
 ): Promise<{ assetId: number; deleted: boolean }> {
   return apiRequest<{ assetId: number; deleted: boolean }>(
-    `/api/v1/admin/cms/assets/${encodeCmsIntegerId(assetId, 'assetId')}`,
+    `/api/v1/admin/cms/assets/${encodePathSegment(String(assetId))}`,
     {
       method: 'DELETE',
     },
@@ -386,7 +378,7 @@ export function updateCmsAsset(
   requestDto: UpdateCmsAssetRequestDto,
 ): Promise<CmsAssetDto> {
   return apiRequest<CmsAssetDto>(
-    `/api/v1/admin/cms/assets/${encodeCmsIntegerId(assetId, 'assetId')}`,
+    `/api/v1/admin/cms/assets/${encodePathSegment(String(assetId))}`,
     {
       method: 'PATCH',
       body: JSON.stringify(requestDto),

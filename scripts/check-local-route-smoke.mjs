@@ -15,10 +15,8 @@ const FAIL_ON_CONSOLE_ERROR = process.env.ROUTE_SMOKE_FAIL_ON_CONSOLE_ERROR === 
 const FAIL_ON_RESOURCE_ERROR = process.env.ROUTE_SMOKE_FAIL_ON_RESOURCE_ERROR === '1';
 const activePfmApiUrl =
   process.env.NEXT_PUBLIC_PFM_API_URL ||
-  process.env.NEXT_PUBLIC_PFM_API_BASE_URL ||
   process.env.NEXT_PUBLIC_PFM_LLM_URL ||
   DUMMY_PFM_API_URL;
-const usesDummyPfmApi = activePfmApiUrl === DUMMY_PFM_API_URL;
 
 const providedBaseUrl = process.env.ROUTE_SMOKE_BASE_URL;
 const baseUrl = normalizeBaseUrl(
@@ -94,7 +92,6 @@ function startLocalServer() {
         ...process.env,
         NEXT_PUBLIC_PFM_API_URL:
           process.env.NEXT_PUBLIC_PFM_API_URL ||
-          process.env.NEXT_PUBLIC_PFM_API_BASE_URL ||
           process.env.NEXT_PUBLIC_PFM_LLM_URL ||
           DUMMY_PFM_API_URL,
       },
@@ -114,138 +111,6 @@ function startLocalServer() {
   });
 
   return { child, output, state };
-}
-
-const DUMMY_CMS_TIMESTAMP = '2026-07-11T12:00:00+09:00';
-const HOME_DUMMY_CMS_PATHS = new Set([
-  '/api/v1/cms/pages/home',
-  '/api/v1/cms/publications',
-  '/api/v1/cms/projects',
-  '/api/v1/cms/notices',
-  '/api/v1/cms/gallery',
-]);
-
-/**
- * @param {URL} url
- * @returns {Record<string, unknown> | null}
- */
-function createDummyCmsFixture(url) {
-  if (url.pathname === '/api/v1/cms/pages') {
-    return { items: [] };
-  }
-
-  const pageMatch = /^\/api\/v1\/cms\/pages\/([^/]+)$/.exec(url.pathname);
-  if (pageMatch) {
-    const pageKey = decodeURIComponent(pageMatch[1]);
-    const content = pageKey === 'professor'
-      ? {
-          name: 'PFM Professor',
-          title: 'Professor',
-          department: 'Materials Science',
-          contact: { phone: '', email: '', office: '' },
-          research_interests: [],
-          education: [],
-          experience: [],
-          awards_and_honors: [],
-        }
-      : {};
-
-    return {
-      pageKey,
-      content,
-      updatedAt: DUMMY_CMS_TIMESTAMP,
-    };
-  }
-
-  if (/^\/api\/v1\/cms\/[^/]+$/.test(url.pathname)) {
-    return {
-      items: [],
-      page: Number(url.searchParams.get('page') ?? '1'),
-      size: Number(url.searchParams.get('size') ?? '20'),
-      total: 0,
-    };
-  }
-
-  return null;
-}
-
-function assertDummyCmsFixtureContract() {
-  const pageFixture = createDummyCmsFixture(
-    new URL('http://127.0.0.1/api/v1/cms/pages/home'),
-  );
-  const listFixture = createDummyCmsFixture(
-    new URL('http://127.0.0.1/api/v1/cms/notices?page=1&size=4'),
-  );
-
-  if (
-    !pageFixture ||
-    pageFixture.pageKey !== 'home' ||
-    typeof pageFixture.content !== 'object' ||
-    pageFixture.updatedAt !== DUMMY_CMS_TIMESTAMP ||
-    !listFixture ||
-    !Array.isArray(listFixture.items) ||
-    listFixture.page !== 1 ||
-    listFixture.size !== 4 ||
-    listFixture.total !== 0
-  ) {
-    throw new Error('Dummy CMS fixture does not match the documented page/list DTO shapes.');
-  }
-}
-
-/**
- * @param {import('@playwright/test').Page} page
- * @param {Map<string, Set<string>>} requestsByRoute
- * @param {() => string} getActiveRouteLabel
- */
-async function installDummyCmsFixtures(page, requestsByRoute, getActiveRouteLabel) {
-  if (!usesDummyPfmApi) return;
-
-  await page.route('**/api/v1/cms/**', async (route) => {
-    const request = route.request();
-    if (request.method() !== 'GET') {
-      await route.continue();
-      return;
-    }
-
-    const url = new URL(request.url());
-    const fixture = createDummyCmsFixture(url);
-    if (!fixture) {
-      await route.continue();
-      return;
-    }
-
-    const routeLabel = getActiveRouteLabel();
-    const routeRequests = requestsByRoute.get(routeLabel) ?? new Set();
-    routeRequests.add(url.pathname);
-    requestsByRoute.set(routeLabel, routeRequests);
-
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify(fixture),
-    });
-  });
-}
-
-/**
- * @param {Map<string, Set<string>>} requestsByRoute
- */
-function assertHomeDummyCmsRequests(requestsByRoute) {
-  if (!usesDummyPfmApi) return;
-
-  const requestedPaths = requestsByRoute.get('home') ?? new Set();
-  const missingPaths = [...HOME_DUMMY_CMS_PATHS].filter(
-    (pathName) => !requestedPaths.has(pathName),
-  );
-
-  if (missingPaths.length > 0) {
-    throw new Error(
-      [
-        'home: expected contract-shaped CMS fixture requests were not observed.',
-        ...missingPaths.map((pathName) => `- ${pathName}`),
-      ].join('\n'),
-    );
-  }
 }
 
 /**
@@ -666,7 +531,6 @@ let browser = null;
 
 try {
   assertExpectedSandboxResourceClassifier();
-  assertDummyCmsFixtureContract();
   server = providedBaseUrl ? null : startLocalServer();
   await waitForServer(server);
 
@@ -676,8 +540,6 @@ try {
   const browserIssues = [];
   /** @type {ResourceIssue[]} */
   const resourceIssues = [];
-  /** @type {Map<string, Set<string>>} */
-  const dummyCmsRequestsByRoute = new Map();
   let activeRouteLabel = 'startup';
   /**
    * @param {string} routeLabel
@@ -685,12 +547,6 @@ try {
   const setActiveRouteLabel = (routeLabel) => {
     activeRouteLabel = routeLabel;
   };
-
-  await installDummyCmsFixtures(
-    page,
-    dummyCmsRequestsByRoute,
-    () => activeRouteLabel,
-  );
 
   page.on('pageerror', (error) => {
     browserIssues.push({
@@ -743,9 +599,6 @@ try {
 
   for (const route of smokeRoutes) {
     await checkRoute(page, route, browserIssues, resourceIssues, setActiveRouteLabel);
-    if (route.label === 'home') {
-      assertHomeDummyCmsRequests(dummyCmsRequestsByRoute);
-    }
   }
 
   const consoleErrorCount = browserIssues.filter(

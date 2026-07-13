@@ -4,19 +4,18 @@
 
 ## 엔드포인트
 ### GET /health
-- 설명: 인증 없이 컨테이너 liveness 확인에 사용할 API 서버 최소 상태를 조회한다. 의존 서비스 상태를 확인하는 readiness/dependency health endpoint가 아니다.
+- 설명: 서비스 상태를 확인한다.
 - 인증: public
 - Path params: 없음
 - Query params: 없음
 - Request body: 없음
 - Response body:
-  - `status`: string, required, 정상 응답 고정값 `ok`.
-  - `services`: object, required, liveness 대상 서비스 상태.
-  - `services.api`: string, required, 정상 응답 고정값 `up`.
-  - `timestamp`: string, required, 응답 생성 시각.
+  - `status`: string, required, 서비스 상태. 정상 응답에서는 `healthy` 또는 이에 준하는 상태 문자열을 반환한다.
 - Status codes:
-  - `200 OK`: API 서버 프로세스가 liveness 응답을 생성했다.
-- Error cases: 없음.
+  - `200 OK`: 서비스가 요청을 처리할 수 있다.
+  - `5xx`: 서비스 또는 upstream 의존성이 요청을 처리할 수 없다.
+- Error cases:
+  - 장애 세부 형식은 health endpoint 구현체의 operational response를 따른다.
 
 ## 인증 계약
 - 보호 API는 `Authorization: Bearer {accessToken}` header를 사용한다.
@@ -26,11 +25,6 @@
 
 ## 외부 API 매핑
 - upstream 계약이 확인된 경우에만 내부 endpoint와 upstream 호출 관계를 기록한다.
-
-## 오류 응답 계약
-- 애플리케이션 오류는 `{ "error": { "code": string, "message": string, "details": object } }` envelope를 사용한다.
-- FastAPI/Pydantic의 request path/query/body 형식 검증 실패는 원본 `422 { "detail": [...] }` 형식일 수 있다. `lib/apiClient.ts`는 이를 frontend 내부 `VALIDATION_ERROR`로 정규화하면서 `invalidFields`와 validation 항목을 보존한다.
-- same-origin PFM proxy가 backend에 도달하지 못하면 `502 UPSTREAM_REQUEST_ERROR`와 `details.retryable=true`를 반환하며, upstream URL이나 원본 예외 문자열은 노출하지 않는다.
 
 ## PFM Backend Auth 계약
 ### POST /api/v1/auth/login
@@ -114,8 +108,6 @@
   - `VALIDATION_ERROR`: 이메일 형식 오류.
   - `UNAUTHORIZED`: 인증 실패.
   - `FORBIDDEN`: 비활성 또는 승인되지 않은 계정.
-  - `EMAIL_VERIFICATION_NOT_REQUIRED`: 기본 관리자처럼 이메일 인증 대상이 아닌 계정.
-  - `EMAIL_ALREADY_VERIFIED`: 이미 이메일 인증이 완료된 계정.
   - `EMAIL_ALREADY_USED`: 이미 다른 계정에서 인증한 이메일.
   - `EMAIL_SMTP_CONFIGURATION_INVALID`: SMTP 설정 누락 또는 오류.
   - `EMAIL_SMTP_AUTH_FAILED`: SMTP 인증 실패.
@@ -146,8 +138,6 @@
   - `EMAIL_VERIFICATION_CODE_INVALID`: 코드 불일치 또는 만료.
   - `UNAUTHORIZED`: 인증 실패.
   - `FORBIDDEN`: 비활성 또는 승인되지 않은 계정.
-  - `EMAIL_VERIFICATION_NOT_REQUIRED`: 기본 관리자처럼 이메일 인증 대상이 아닌 계정.
-  - `EMAIL_ALREADY_VERIFIED`: 이미 이메일 인증이 완료된 계정.
   - `EMAIL_ALREADY_USED`: 이미 다른 계정에서 인증한 이메일.
 
 ### POST /api/v1/auth/password-reset-codes
@@ -196,7 +186,7 @@
 
 ## Node Monitoring Backend 계약
 - 설명: node monitoring UI는 API 서버가 Lab Gateway node monitoring endpoint를 proxy한 결과만 사용한다.
-- 접근 권한: `admin` 또는 `kmu_cmsl`. `kmu_cmsl`은 관리자 콘솔/CMS 권한이 아니며, node monitoring과 Feedback Form 작성·관리 기능만 추가로 사용할 수 있다. 현재 pfm-FE는 `/simulation2`의 `Nodes` 탭과 role-gated feedback 화면에서 이 권한을 적용한다.
+- 접근 권한: `admin` 또는 `kmu_cmsl`. `kmu_cmsl`은 관리자 콘솔 접근 권한이 아니며 `/simulation2`의 node monitoring 탭만 사용할 수 있다.
 - 프론트는 Lab Gateway URL을 직접 호출하지 않는다. 모든 호출은 `lib/api/nodeMonitoring.ts` helper를 통해 `/api/v1/admin/nodes/*` endpoint로 수행한다.
 
 ### GET /api/v1/admin/nodes/count
@@ -248,41 +238,9 @@
   - `FORBIDDEN`: node 상태 열람 권한 없음.
   - `UPSTREAM_REQUEST_ERROR`: Lab Gateway node monitoring 응답 처리 실패.
 
-## Job Cancellation 계약
-
-### POST /api/v1/jobs/{jobId}/cancel
-- 설명: 실행 작업의 취소를 요청하고, 종료가 확정되었는지 또는 upstream 종료 확인을 기다리는지 반환한다.
-- 인증: authenticated owner 또는 admin.
-- Path params:
-  - `jobId`: string, required, 취소할 실행 작업 UUID.
-- Query params: 없음.
-- Request body: 없음.
-- Response body:
-  - `jobId`: string, required, 취소를 요청한 실행 작업 UUID.
-  - `status`: string enum, required, `cancelled` 또는 `stop_pending`.
-  - `cancelledAt`: string | null, required. `status=cancelled`이면 취소 완료 시각, `status=stop_pending`이면 `null`.
-- 동작:
-  - `cancelled`는 종료 확정 상태이며 frontend가 해당 작업의 monitoring을 정리할 수 있다.
-  - `stop_pending`은 취소 요청이 접수됐지만 종료가 확정되지 않은 상태다. persisted job status를 임의로 `cancelled`로 바꾸거나 monitoring을 중단하지 않는다.
-- Status codes:
-  - `200 OK`: 취소 요청 처리. 종료 확정 여부는 response `status`로 구분.
-  - `401`: 인증 실패.
-  - `403`: 작업 취소 권한 없음.
-  - `404`: 실행 작업 없음.
-  - `409`: 이미 종료된 작업 또는 upstream 작업 식별자 없음.
-  - `502`: upstream Lab 취소 요청 실패.
-- Error cases:
-  - `UNAUTHORIZED`: 인증 실패.
-  - `FORBIDDEN`: 작업 취소 권한 없음.
-  - `NOT_FOUND`: 실행 작업 없음.
-  - `CONFLICT`: 이미 종료된 작업 또는 upstream 작업 식별자 없음.
-  - `UPSTREAM_LAB_ERROR`: upstream Lab 취소 요청 실패.
-
 ## CMS Backend 계약
 - 설명: CMS public/admin 화면은 API 서버의 MySQL 기반 CMS endpoint를 사용한다.
 - Resource names: `notices`, `gallery`, `publications`, `projects`, `members`, `alumni`, `popups`.
-- CMS `contentId`와 `assetId`는 endpoint별 계약을 따라 양의 정수다. 전역 UUID 식별자 규칙의 명시적 예외로 취급한다.
-- CMS resource의 `createdAt`/`updatedAt`과 page의 `updatedAt`은 migration 이전 데이터에서 `null`일 수 있다. 값이 있으면 ISO datetime 문자열이며 UTC `Z` 또는 명시적 offset을 허용한다.
 - `data` payload 안의 CMS 필드는 기존 CMS DB 필드명과 호환되는 `snake_case`를 유지한다.
 - 프론트는 Supabase Storage SDK를 사용하지 않는다. 기존 데이터가 MySQL `cms_assets` 기반 `thumbnail_asset_id`, `image_asset_id`, `attachment_asset_ids` 필드를 포함하면 public rendering에서 asset content URL로 변환한다.
 - Admin 파일 입력 UI는 CMS 자산 선택 팝업을 열고, 브라우저 파일은 `/api/v1/admin/cms/assets/uploads`로 업로드한 뒤 반환된 `assetId`를 `thumbnail_asset_id`, `image_asset_id`, `attachment_asset_ids` 또는 HTML 본문 내부 `/api/v1/cms/assets/{assetId}/content` 링크로 저장한다. legacy URL field(`image_url`, `thumbnail_url`, `attachments[].url`)는 기존 데이터 표시 fallback으로만 유지한다.
@@ -319,8 +277,8 @@
 - Auth: authenticated admin.
 - Path params: 없음.
 - Query params:
-  - `page`: number, optional, 기본값 `1`, 최소 `1`.
-  - `size`: number, optional, 기본값 `100`, 범위 `1..500`.
+  - `page`: number, optional, 기본값은 backend 정책을 따른다.
+  - `size`: number, optional, 페이지 크기.
   - `search`: string, optional, 파일명 또는 상대 경로 검색어.
   - `path`: string, optional, 특정 논리 폴더 하위만 조회할 상대 경로.
   - `contentTypePrefix`: string, optional, MIME prefix. 예: `image/`, `video/`.
@@ -342,7 +300,6 @@
   - `total`: number, required.
 - Status codes:
   - `200 OK`: 조회 성공.
-  - `400`: 잘못된 `path` query.
   - `401`: 인증 실패.
   - `403`: admin 권한 없음.
   - `422`: query/path 형식 오류.
@@ -525,7 +482,10 @@
   - `items`: array, required, page object 목록.
   - `items[].pageKey`: string, required.
   - `items[].content`: object, required, page별 자유 JSON content.
-  - `items[].updatedAt`: string, required.
+  - `items[].updatedAt`: string | null, required.
+  - `page`: number, optional.
+  - `size`: number, optional.
+  - `total`: number, optional.
 - Status codes:
   - `200 OK`: 조회 성공.
 
@@ -539,7 +499,7 @@
 - Response body:
   - `pageKey`: string, required.
   - `content`: object, required.
-  - `updatedAt`: string, required.
+  - `updatedAt`: string | null, required.
 - Status codes:
   - `200 OK`: 조회 성공.
   - `404`: page 없음.
@@ -550,16 +510,17 @@
 - Path params:
   - `resourceName`: string, required, 허용값은 CMS Resource names 목록과 같다.
 - Query params:
-  - `page`: number, optional, 기본값 `1`.
-  - `size`: number, optional, 기본값 `20`, 최대 `100`.
-  - `active`: boolean, optional, 기본값 `false`. `popups`에서만 활성 popup 필터로 사용하고 다른 resource에서는 무시한다.
+  - `page`: number, optional.
+  - `size`: number, optional.
+  - `active`: boolean, optional, active 상태가 있는 resource에만 의미가 있다.
 - Request body: 없음
 - Response body:
   - `items`: array, required.
   - `items[].resource`: string, required.
   - `items[].id`: number, required.
   - `items[].data`: object, required, 기존 CMS 필드 payload.
-  - `items[].createdAt`: string, required.
+  - `items[].createdAt`: string | null, required.
+  - `items[].updatedAt`: string | null, optional.
   - `page`: number, required.
   - `size`: number, required.
   - `total`: number, required.
@@ -580,7 +541,8 @@
   - `resource`: string, required.
   - `id`: number, required.
   - `data`: object, required.
-  - `createdAt`: string, required.
+  - `createdAt`: string | null, required.
+  - `updatedAt`: string | null, optional.
 - Status codes:
   - `200 OK`: 조회 성공.
   - `404`: resource 또는 content 없음.
@@ -596,7 +558,7 @@
 - Response body:
   - `pageKey`: string, required.
   - `content`: object, required.
-  - `updatedAt`: string, required.
+  - `updatedAt`: string | null, required.
 - Status codes:
   - `200 OK`: 수정 성공.
   - `401`: 인증 실패.
@@ -616,9 +578,10 @@
   - `resource`: string, required.
   - `id`: number, required.
   - `data`: object, required.
-  - `createdAt`: string, required.
+  - `createdAt`: string | null, required.
+  - `updatedAt`: string | null, optional.
 - Status codes:
-  - `201 Created`: 생성 성공.
+  - `201 Created` 또는 `200 OK`: 생성 성공.
   - `401`: 인증 실패.
   - `403`: admin 권한 없음.
   - `404`: resource 없음.
@@ -637,7 +600,8 @@
   - `resource`: string, required.
   - `id`: number, required.
   - `data`: object, required.
-  - `createdAt`: string, required.
+  - `createdAt`: string | null, required.
+  - `updatedAt`: string | null, optional.
 - Status codes:
   - `200 OK`: 수정 성공.
   - `401`: 인증 실패.
@@ -658,7 +622,7 @@
   - `id`: number, required.
   - `deleted`: boolean, required.
 - Status codes:
-  - `200 OK`: JSON 삭제 결과 반환.
+  - `200 OK` 또는 `204 No Content`: 삭제 성공.
   - `401`: 인증 실패.
   - `403`: admin 권한 없음.
   - `404`: resource 또는 content 없음.

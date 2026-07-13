@@ -6,7 +6,6 @@ import GradientText from '@/components/reactbits/GradientText';
 import InfiniteMenu from '@/components/reactbits/InfiniteMenu';
 
 import { useLanguage } from '@/components/providers/LanguageProvider';
-import styles from './Section3_ResearchAreas/Section3_ResearchAreas.module.css';
 
 interface Section3Props {
   content: unknown;
@@ -47,7 +46,7 @@ export function Section3_ResearchAreas({ content, loading }: Section3Props) {
       // ✅ [수정] 스크롤바 및 높이 제한 로직 변경
       description: (
         <div
-          className={`
+          className="
             block text-xs sm:text-sm md:text-base leading-relaxed text-gray-400
             max-w-[95%] mx-auto
 
@@ -60,8 +59,8 @@ export function Section3_ResearchAreas({ content, loading }: Section3Props) {
             md:overflow-visible
 
             pr-2 /* 스크롤바와 텍스트 간격 */
-            ${styles.description}
-          `}
+          "
+          style={{ scrollbarWidth: 'thin', scrollbarColor: '#4b5563 transparent' }}
         >
           {descriptionText}
         </div>
@@ -99,7 +98,7 @@ export function Section3_ResearchAreas({ content, loading }: Section3Props) {
         </div>
 
         {/* --- 무한 메뉴 영역 --- */}
-        <div className={`w-full bg-zinc-900/20 rounded-2xl border border-white/5 overflow-hidden ${styles.menuFrame}`}>
+        <div style={{ height: '600px', position: 'relative' }} className="w-full bg-zinc-900/20 rounded-2xl border border-white/5 overflow-hidden">
            {menuItems.length > 0 ? (
              <InfiniteMenu items={menuItems} />
            ) : (

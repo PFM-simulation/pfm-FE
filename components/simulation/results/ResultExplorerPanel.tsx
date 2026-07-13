@@ -3,7 +3,6 @@
 import React, { useCallback, useEffect, useMemo } from 'react';
 import {
   CheckCircle2,
-  ChevronDown,
   Download,
   Eye,
   FileArchive,
@@ -29,13 +28,6 @@ import {
   useResultDownload,
 } from '@/components/simulation/results/useResultExplorerData';
 import { usePfmDraftStore } from '@/components/simulation/sessions/usePfmDraftStore';
-import {
-  PfmMetricTile,
-  PfmStatusPill,
-  RESULT_SUBTLE_SURFACE_STYLE,
-  RESULT_SURFACE_STYLE,
-  type StatusTone,
-} from '@/components/simulation/results/ResultPresentation';
 
 interface ResultExplorerPanelProps {
   resultId: string | null;
@@ -81,12 +73,14 @@ function toDisplayValue(value: unknown) {
 }
 
 function SummaryItem({ label, value }: { label: string; value: unknown }) {
-  const displayValue = toDisplayValue(value);
-  return <PfmMetricTile label={label} value={displayValue} title={displayValue} />;
-}
-
-function getResultStatusTone(status: ResultSummary['status']): StatusTone {
-  return status === 'completed' ? 'success' : 'danger';
+  return (
+    <div className="min-w-0 rounded-md bg-muted/30 px-2.5 py-2">
+      <span className="block text-[10px] font-medium uppercase text-muted-foreground/80">{label}</span>
+      <span className="block truncate text-xs text-foreground" title={toDisplayValue(value)}>
+        {toDisplayValue(value)}
+      </span>
+    </div>
+  );
 }
 
 function ExcerptBlock({ label, text, totalLines }: { label: string; text: unknown; totalLines: unknown }) {
@@ -96,10 +90,10 @@ function ExcerptBlock({ label, text, totalLines }: { label: string; text: unknow
       <div className="flex items-center justify-between gap-2">
         <h4 className="text-xs font-semibold">{label}</h4>
         {totalLines !== undefined && totalLines !== null && (
-          <span className="text-xs text-[var(--pfm-text-muted,#64748b)]">total {toDisplayValue(totalLines)} lines</span>
+          <span className="text-[10px] text-muted-foreground">total {toDisplayValue(totalLines)} lines</span>
         )}
       </div>
-      <pre className="max-h-36 overflow-auto rounded-[var(--pfm-radius-control,8px)] border p-3 text-xs leading-relaxed text-[var(--pfm-text-muted,#64748b)]" style={RESULT_SUBTLE_SURFACE_STYLE}>
+      <pre className="max-h-36 overflow-auto rounded-md bg-muted/40 p-2 text-[11px] leading-relaxed text-muted-foreground">
         {text}
       </pre>
     </div>
@@ -116,10 +110,7 @@ function FileRow({
   onDownload: () => void;
 }) {
   return (
-    <div
-      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-[var(--pfm-radius-control,8px)] border px-3 py-2.5 text-[13px]"
-      style={RESULT_SURFACE_STYLE}
-    >
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-md border bg-background px-2.5 py-2 text-xs">
       <div className="min-w-0">
         <div className="flex min-w-0 items-center gap-1.5">
           <FileArchive className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" />
@@ -127,7 +118,7 @@ function FileRow({
             {file.name || file.fileId || 'download'}
           </span>
         </div>
-        <div className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-[var(--pfm-text-muted,#64748b)]">
+        <div className="mt-0.5 flex flex-wrap gap-x-2 gap-y-0.5 text-[10px] text-muted-foreground">
           <span>{file.type}</span>
           {file.fieldName && <span>{file.fieldName}</span>}
           {file.timestep !== undefined && file.timestep !== null && <span>timestep {file.timestep}</span>}
@@ -138,7 +129,7 @@ function FileRow({
         type="button"
         variant="outline"
         size="sm"
-        className="min-h-9 rounded-[var(--pfm-radius-control,8px)] text-[13px] [@media(pointer:coarse)]:min-h-11"
+        className="h-7 text-xs"
         disabled={downloading || !file.fileId}
         onClick={onDownload}
         title="파일 다운로드"
@@ -213,15 +204,15 @@ export function ResultExplorerPanel({
 
   if (!resultId) {
     return (
-      <Card className="shadow-none" style={RESULT_SURFACE_STYLE}>
-        <CardHeader className="p-4 md:p-5">
-          <CardTitle className="flex min-w-0 items-center gap-2 text-base">
-            <FolderSearch className="h-4 w-4 text-[var(--pfm-primary,#1e3a5f)]" />
+      <Card>
+        <CardHeader className="py-3">
+          <CardTitle className="flex min-w-0 items-center gap-2 text-sm">
+            <FolderSearch className="h-4 w-4 text-primary" />
             <span className="truncate">Result Explorer</span>
           </CardTitle>
         </CardHeader>
-        <CardContent className="space-y-2 p-4 pt-0 text-[13px] leading-5 text-[var(--pfm-text-muted,#64748b)] md:p-5 md:pt-0">
-          <p className="font-medium text-[var(--pfm-text,#0f172a)]">선택 가능한 결과가 없습니다.</p>
+        <CardContent className="space-y-2 pt-0 text-xs text-muted-foreground">
+          <p className="font-medium text-slate-700">선택 가능한 결과가 없습니다.</p>
           <p>
             시뮬레이션이 실패한 Task는 결과물이 생성되지 않아 이 영역에 열람할 Result가 없습니다.
             Task 표의 Result 열에서 결과 생성 여부를 확인하세요.
@@ -234,21 +225,12 @@ export function ResultExplorerPanel({
   const files = detail?.files ?? [];
   const summary = detail?.summary ?? {};
   const canOpenVisualization = !!resultSummary && resultSummary.status === 'completed' && !!onOpenVisualization;
-  const technicalMetrics = [
-    { label: 'Job Status', value: summary.jobStatus },
-    { label: 'Simulation', value: summary.simulationStatus },
-    { label: 'Total Size', value: formatBytes(summary.totalSizeBytes as number | null | undefined) },
-    { label: 'Current Timestep', value: summary.currentTimestep ?? summary.timestep },
-    { label: 'Temperature', value: summary.currentTemperature ?? summary.temperature },
-    { label: 'Solid Fraction', value: summary.solidFraction },
-    { label: 'Walltime', value: summary.walltime ?? summary.wallTimeSeconds },
-  ];
 
   return (
-    <Card className="shadow-none" style={RESULT_SURFACE_STYLE}>
-      <CardHeader className="flex flex-row items-center justify-between gap-3 p-4 md:p-5">
-        <CardTitle className="flex min-w-0 items-center gap-2 text-base">
-          <FolderSearch className="h-4 w-4 text-[var(--pfm-primary,#1e3a5f)]" />
+    <Card>
+      <CardHeader className="flex flex-row items-center justify-between gap-2 py-3 max-md:py-2">
+        <CardTitle className="flex min-w-0 items-center gap-2 text-sm max-md:text-xs">
+          <FolderSearch className="h-4 w-4 text-primary max-md:h-3 max-md:w-3" />
           <span className="truncate">Result Explorer</span>
         </CardTitle>
         <div className="flex flex-shrink-0 items-center gap-1.5">
@@ -256,7 +238,7 @@ export function ResultExplorerPanel({
             type="button"
             variant="outline"
             size="icon"
-            className="h-9 w-9 rounded-[var(--pfm-radius-control,8px)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+            className="h-8 w-8"
             disabled={detailLoading}
             onClick={() => void loadDetail()}
             title="결과 상세 새로고침"
@@ -268,7 +250,7 @@ export function ResultExplorerPanel({
               type="button"
               variant="outline"
               size="sm"
-              className="min-h-9 rounded-[var(--pfm-radius-control,8px)] text-[13px] [@media(pointer:coarse)]:min-h-11"
+              className="h-8 text-xs"
               disabled={actionsDisabled || !canOpenVisualization || visualizationPending}
               onClick={() => onOpenVisualization?.(resultSummary, selectedField)}
               title={
@@ -285,7 +267,7 @@ export function ResultExplorerPanel({
           )}
         </div>
       </CardHeader>
-      <CardContent className="space-y-5 p-4 pt-0 md:p-5 md:pt-0">
+      <CardContent className="space-y-4 pt-0">
         {detailError != null && <ApiErrorNotice error={detailError} compact showDetails />}
         {detailLoading && !detail && (
           <div className="flex items-center justify-center py-6">
@@ -293,58 +275,43 @@ export function ResultExplorerPanel({
           </div>
         )}
 
-        <section className="space-y-3" aria-label="Result summary">
-          <dl className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        <section className="space-y-2">
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             <SummaryItem label="Result ID" value={resultId} />
-            <PfmMetricTile
-              label="Status"
-              value={resultSummary && resultStatusMeta && ResultStatusIcon
-                ? (
-                    <PfmStatusPill
-                      label={resultStatusMeta.label}
-                      tone={getResultStatusTone(resultSummary.status)}
-                      icon={ResultStatusIcon}
-                    />
-                  )
-                : '-'}
-            />
+            <div className="rounded-md bg-muted/30 px-2.5 py-2">
+              <span className="block text-[10px] font-medium uppercase text-muted-foreground/80">Status</span>
+              {resultStatusMeta && ResultStatusIcon ? (
+                <span className={`inline-flex items-center gap-1 text-xs font-medium ${resultStatusMeta.className}`}>
+                  <ResultStatusIcon className="h-3 w-3" />
+                  {resultStatusMeta.label}
+                </span>
+              ) : (
+                <span className="text-xs text-muted-foreground">-</span>
+              )}
+            </div>
+            <SummaryItem label="Job Status" value={summary.jobStatus} />
+            <SummaryItem label="Simulation" value={summary.simulationStatus} />
             <SummaryItem label="Completed" value={formatDateTime(detail?.completedAt ?? resultSummary?.createdAt)} />
             <SummaryItem label="Files" value={files.length} />
-          </dl>
-
-          <details
-            className="group overflow-hidden rounded-[var(--pfm-radius-control,8px)] border sm:hidden"
-            style={RESULT_SUBTLE_SURFACE_STYLE}
-          >
-            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-3 text-[13px] font-semibold text-[var(--pfm-primary,#1e3a5f)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--pfm-primary,#1e3a5f)] [&::-webkit-details-marker]:hidden">
-              Technical details
-              <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" aria-hidden="true" />
-            </summary>
-            <dl className="grid grid-cols-2 gap-2 border-t p-3">
-              {technicalMetrics.map(metric => (
-                <SummaryItem key={metric.label} label={metric.label} value={metric.value} />
-              ))}
-            </dl>
-          </details>
-
-          <dl className="hidden gap-2 sm:grid sm:grid-cols-2 lg:grid-cols-4">
-            {technicalMetrics.map(metric => (
-              <SummaryItem key={metric.label} label={metric.label} value={metric.value} />
-            ))}
-          </dl>
+            <SummaryItem label="Total Size" value={formatBytes(summary.totalSizeBytes as number | null | undefined)} />
+            <SummaryItem label="Current Timestep" value={summary.currentTimestep ?? summary.timestep} />
+            <SummaryItem label="Temperature" value={summary.currentTemperature ?? summary.temperature} />
+            <SummaryItem label="Solid Fraction" value={summary.solidFraction} />
+            <SummaryItem label="Walltime" value={summary.walltime ?? summary.wallTimeSeconds} />
+          </div>
           {detailFieldNames.length > 0 && (
-            <section className="space-y-2">
-              <h4 className="text-[13px] font-semibold">시각화 필드</h4>
-              <div className="flex flex-wrap gap-2">
+            <section className="space-y-1.5">
+              <h4 className="text-xs font-semibold">시각화 필드</h4>
+              <div className="flex flex-wrap gap-1.5">
                 {detailFieldNames.map(field => (
                   <button
                     key={field}
                     type="button"
-                    className="min-h-9 max-w-full rounded-[var(--pfm-radius-control,8px)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pfm-primary,#1e3a5f)] [@media(pointer:coarse)]:min-h-11"
+                    className="max-w-full"
                     onClick={() => setPreferredField(field)}
                     title={`${field} 필드 선택`}
                   >
-                    <Badge variant={field === selectedField ? 'default' : 'secondary'} className="max-w-full cursor-pointer truncate text-xs">
+                    <Badge variant={field === selectedField ? 'default' : 'secondary'} className="max-w-full cursor-pointer truncate">
                       {field}
                     </Badge>
                   </button>
@@ -354,13 +321,13 @@ export function ResultExplorerPanel({
           )}
         </section>
 
-        <section className="space-y-2.5">
-          <h4 className="flex items-center gap-1.5 text-[13px] font-semibold">
+        <section className="space-y-2">
+          <h4 className="flex items-center gap-1.5 text-xs font-semibold">
             <FileText className="h-3.5 w-3.5 text-muted-foreground" />
             기본 파일
           </h4>
           {files.length === 0 ? (
-            <p className="text-[13px] text-[var(--pfm-text-muted,#64748b)]">상세 응답에 포함된 파일이 없습니다.</p>
+            <p className="text-xs text-muted-foreground">상세 응답에 포함된 파일이 없습니다.</p>
           ) : (
             <div className="space-y-1.5">
               {files.map((file) => (

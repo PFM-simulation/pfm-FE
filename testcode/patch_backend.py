@@ -10,14 +10,11 @@ Problems found:
 Fix: Use _create_visualization() which works correctly, and include
 viewer_url in every SSE progress update.
 """
-import os
 import paramiko
 
 HOSTNAME = "210.121.155.249"
 USERNAME = "intelligent04"
-PASSWORD = os.environ.get("PFM_TEST_PASSWORD")
-if not PASSWORD:
-    raise RuntimeError("PFM_TEST_PASSWORD must be set before running this script.")
+PASSWORD = "h81h81h81"
 FILEPATH = "/home/intelligent04/server/PFMSimulationLLMServer/src/tools/pipeline_orchestrator.py"
 
 def main():

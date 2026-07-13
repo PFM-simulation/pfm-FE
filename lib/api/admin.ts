@@ -5,10 +5,6 @@ import {
   type BinaryDownload,
 } from './http';
 import {
-  cancelJob as cancelJobApi,
-  type CancelJobResponse,
-} from './jobs';
-import {
   downloadResultFile as downloadResultFileApi,
   getResult as getResultApi,
   type ListResultFieldFilesParams,
@@ -290,8 +286,18 @@ export function listJobEvents(
   );
 }
 
-export function cancelJob(jobId: string): Promise<CancelJobResponse> {
-  return cancelJobApi(jobId);
+export function cancelJob(jobId: string): Promise<{
+  jobId: string;
+  status: 'cancelled';
+  cancelledAt: string;
+}> {
+  return apiRequest<{
+    jobId: string;
+    status: 'cancelled';
+    cancelledAt: string;
+  }>(`/api/v1/jobs/${encodePathSegment(jobId)}/cancel`, {
+    method: 'POST',
+  });
 }
 
 export function listSimulationResults(

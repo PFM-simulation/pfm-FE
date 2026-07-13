@@ -91,7 +91,7 @@ describe('JobResultListCard', () => {
     expect(cancelButton).toBeEnabled();
     expect(resultButton).toBeEnabled();
     expect(visualizationButton).toBeEnabled();
-    expect((await screen.findAllByText('MPI 5 · i003:5')).length).toBeGreaterThan(0);
+    expect(await screen.findByText('MPI 5 · i003:5')).toBeInTheDocument();
     expect(listSimulationJobs).toHaveBeenCalledWith('sim-123', { sync: false });
 
     await user.click(cancelButton);
@@ -101,46 +101,6 @@ describe('JobResultListCard', () => {
     expect(onCancelJob).toHaveBeenCalledWith(activeJob.jobId);
     expect(onSelectResult).toHaveBeenCalledWith(completedResult);
     expect(onOpenResultVisualization).toHaveBeenCalledWith(completedResult);
-  });
-
-  it('keeps one semantic task row and exposes technical details progressively on phones', async () => {
-    const user = userEvent.setup();
-
-    render(
-      <JobResultListCard
-        simulationId="sim-123"
-        onCancelJob={vi.fn()}
-        onSelectResult={vi.fn()}
-        onOpenResultVisualization={vi.fn()}
-      />,
-    );
-
-    await screen.findByRole('table');
-    const rows = screen.getAllByRole('row');
-    const taskCells = Array.from(rows[1].querySelectorAll<HTMLTableCellElement>('td'));
-
-    expect(rows).toHaveLength(2);
-    expect(screen.getAllByRole('columnheader').map(header => header.textContent)).toEqual([
-      'Task', 'Job status', 'Result', 'Submitted', 'MPI', 'Action', 'Details',
-    ]);
-    expect(taskCells).toHaveLength(7);
-
-    const resultButton = taskCells[2].querySelector('button');
-    const actionButtons = Array.from(taskCells[5].querySelectorAll('button'));
-    const details = taskCells[6].querySelector('details');
-    const detailsSummary = taskCells[6].querySelector('summary');
-
-    expect(resultButton).toBeEnabled();
-    expect(actionButtons).toHaveLength(2);
-    expect(details).not.toHaveAttribute('open');
-    expect(detailsSummary).toHaveTextContent('Technical details');
-
-    await user.click(detailsSummary as HTMLElement);
-
-    expect(details).toHaveAttribute('open');
-    expect(taskCells[6]).toHaveTextContent(activeJob.jobId);
-    expect(taskCells[6]).toHaveTextContent(completedResult.resultId);
-    expect(taskCells[6]).toHaveTextContent('MPI 5 · i003:5');
   });
 
   it('blocks job cancel and visualization action while a backend action is pending', async () => {

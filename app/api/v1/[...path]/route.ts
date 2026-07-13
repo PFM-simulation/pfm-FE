@@ -87,11 +87,8 @@ async function proxy(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json(
       {
         error: {
-          code: 'UPSTREAM_REQUEST_ERROR',
+          code: 'UPSTREAM_FETCH_FAILED',
           message: 'PFM API request failed.',
-          details: {
-            retryable: true,
-          },
         },
       },
       { status: 502 },

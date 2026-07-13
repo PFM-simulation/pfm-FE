@@ -2,9 +2,8 @@
 
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { Loader2, Play } from 'lucide-react';
-
-import { WorkbenchSecondaryActions } from '@/components/simulation/workbench/WorkbenchSecondaryActions';
+import { FileSpreadsheet, Loader2, Play, RefreshCw } from 'lucide-react';
+import { BugReportButton } from '@/components/simulation/workbench/BugReportButton';
 import { JobResultListCard } from '@/components/simulation/results/JobResultListCard';
 import {
   getPfmChatDraftKey,
@@ -36,10 +35,7 @@ import type { WorkbenchTab } from '@/components/simulation/workbench/types';
 import { NodeMonitoringQueryPanel } from '@/components/node-monitoring/NodeMonitoringQueryPanel';
 import {
   clampVisualizationPaneIndex,
-  DEFAULT_VISUALIZATION_SPLIT_CAPABILITIES,
-  getSupportedVisualizationSplitMode,
   getVisualizationPaneLabels,
-  type VisualizationSplitCapabilities,
   type VisualizationSplitMode,
 } from '@/components/simulation/viewer/visualizationSplitLayout';
 import {
@@ -398,9 +394,6 @@ export function Simulation2Page({
   const [workbenchTab, setWorkbenchTab] = useState<WorkbenchTab>('chat');
   const [visualizationToolsPortalElement, setVisualizationToolsPortalElement] = useState<HTMLDivElement | null>(null);
   const [visualizationSplitMode, setVisualizationSplitMode] = useState<VisualizationSplitMode>('single');
-  const [visualizationSplitCapabilities, setVisualizationSplitCapabilities] = useState<VisualizationSplitCapabilities>(
-    DEFAULT_VISUALIZATION_SPLIT_CAPABILITIES,
-  );
   const [selectedVisualizationPane, setSelectedVisualizationPane] = useState(0);
   const [visualizationPaneFields, setVisualizationPaneFields] = useState<Array<string | null>>([
     null,
@@ -861,28 +854,14 @@ export function Simulation2Page({
     }
   }, [router, workflow.chatSessionId, resetSessionState]);
 
-  const notifyStopPending = useCallback(() => {
-    toast({
-      title: t('simulation2.stopJob.stopPendingTitle'),
-      description: t('simulation2.stopJob.stopPendingDescription'),
-    });
-  }, [t, toast]);
-
   // ---------- Cancel job from list ----------
   // 잡 취소 요청 후 리스트 갱신.
-  // stop_pending 은 취소 완료 상태가 아니므로 기존 monitor가 terminal 상태를 확인하도록 유지한다.
+  // 활성 워크플로우 잡이라도 폴링 루프가 다음 틱에 cancelled 상태를 감지해 폴링/WS 자체 정리한다.
   const cancelJobById = useCallback(async (jobId: string) => {
     if (!beginBackendAction('cancel-job')) return;
     try {
-      const cancelResponse = await cancelJob(jobId);
-
-      if (cancelResponse.status === 'stop_pending') {
-        notifyStopPending();
-        return;
-      }
-
+      await cancelJob(jobId);
       requestFeedbackForTerminalJob(jobId, 'cancelled');
-
       if (jobId === workflow.jobId && isCancellableJobStatus(workflow.jobStatus)) {
         stopJobPollingFallback();
         closeJobMonitorWS();
@@ -926,7 +905,6 @@ export function Simulation2Page({
     closeJobMonitorWS,
     endBackendAction,
     invalidateJobMonitorToken,
-    notifyStopPending,
     requestFeedbackForTerminalJob,
     stopJobPollingFallback,
     t,
@@ -1150,11 +1128,7 @@ export function Simulation2Page({
 
     try {
       try {
-        const cancelResponse = await cancelJob(workflow.jobId);
-        if (cancelResponse.status === 'stop_pending') {
-          notifyStopPending();
-          return false;
-        }
+        await cancelJob(workflow.jobId);
       } catch (err) {
         // Cancel 이 백엔드까지 도달하지 못했거나 처리되지 않았다.
         // 로컬 cleanup 을 진행하면 UI 는 cancelled 인데 실제 잡은 살아있게 되어 사용자가 속는다.
@@ -1206,7 +1180,6 @@ export function Simulation2Page({
     closeJobMonitorWS,
     endBackendAction,
     invalidateJobMonitorToken,
-    notifyStopPending,
     requestFeedbackForTerminalJob,
     stopJobPollingFallback,
     t,
@@ -1595,25 +1568,15 @@ export function Simulation2Page({
 
   const handleSoluteElementChange = useCallback((previousElement: string, nextElement: string) => {
     updateEditableParams(params => {
-      const currentSolutes = params.composition.solutes;
-      const formattedNextElement = formatElementSymbol(nextElement);
-      const hasPreviousElement = Object.prototype.hasOwnProperty.call(currentSolutes, previousElement);
-      if (!hasPreviousElement) return params;
-
-      const nextSoluteEntries = Object.entries(currentSolutes).reduce<Array<[string, number]>>((entries, [element, value]) => {
-        if (element === previousElement) {
-          entries.push([formattedNextElement, value]);
-        } else if (element !== formattedNextElement) {
-          entries.push([element, value]);
-        }
-        return entries;
-      }, []);
-
+      const nextSolutes = { ...params.composition.solutes };
+      const currentValue = nextSolutes[previousElement];
+      delete nextSolutes[previousElement];
+      nextSolutes[formatElementSymbol(nextElement)] = currentValue;
       return {
         ...params,
         composition: {
           ...params.composition,
-          solutes: Object.fromEntries(nextSoluteEntries),
+          solutes: nextSolutes,
         },
       };
     });
@@ -1721,19 +1684,13 @@ export function Simulation2Page({
   const handleSaveParameters = useCallback(async () => {
     if (!editableParams) return;
 
-    if (workflow.jobId && isCancellableJobStatus(workflow.jobStatus)) {
+    if (isLoading) {
       const didStopWorkflow = await stopWorkflow();
       if (!didStopWorkflow) return;
     }
     lastAssistantNoteRef.current = null;
     await updateSimulationParameters(editableParams);
-  }, [
-    editableParams,
-    stopWorkflow,
-    updateSimulationParameters,
-    workflow.jobId,
-    workflow.jobStatus,
-  ]);
+  }, [editableParams, isLoading, stopWorkflow, updateSimulationParameters]);
 
   // ---------- Derived state ----------
   const isWorkflowActive = workflow.stage !== 'idle';
@@ -1975,31 +1932,6 @@ export function Simulation2Page({
     setSelectedResultField(currentField => visualizationPaneFields[nextPaneIndex] ?? currentField);
   }, [selectedVisualizationPane, visualizationPaneFields]);
 
-  const handleVisualizationSplitCapabilitiesChange = useCallback((
-    capabilities: VisualizationSplitCapabilities,
-  ) => {
-    setVisualizationSplitCapabilities(currentCapabilities => (
-      currentCapabilities['split-2'] === capabilities['split-2']
-      && currentCapabilities['split-4'] === capabilities['split-4']
-        ? currentCapabilities
-        : capabilities
-    ));
-  }, []);
-
-  useEffect(() => {
-    const supportedMode = getSupportedVisualizationSplitMode(
-      visualizationSplitMode,
-      visualizationSplitCapabilities,
-    );
-    if (supportedMode !== visualizationSplitMode) {
-      handleVisualizationSplitModeChange(supportedMode);
-    }
-  }, [
-    handleVisualizationSplitModeChange,
-    visualizationSplitCapabilities,
-    visualizationSplitMode,
-  ]);
-
   const resultWorkspaceProps = {
     selectedResultSummary,
     actionsDisabled: isBackendActionPending,
@@ -2020,7 +1952,6 @@ export function Simulation2Page({
     visualizationPaneFields,
     selectedVisualizationPane: activeVisualizationPaneIndex,
     onSelectedVisualizationPaneChange: handleSelectedVisualizationPaneChange,
-    onVisualizationSplitCapabilitiesChange: handleVisualizationSplitCapabilitiesChange,
     fieldsAvailable: workflow.fieldsAvailable,
   };
 
@@ -2032,16 +1963,34 @@ export function Simulation2Page({
       workspaceSubtitle={statusLabel}
       toolbarActions={(
         <>
-          <WorkbenchSecondaryActions
-            onRefresh={refreshWorkbench}
-            onOpenFeedbackSheet={canUseFeedback
-              ? () => openFeedbackSheet(workflow.jobId)
-              : undefined}
-          />
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8 shrink-0 text-slate-600"
+            onClick={refreshWorkbench}
+            title={t('simulation2.toolbar.refresh')}
+          >
+            <RefreshCw className="h-4 w-4" />
+          </Button>
+          {canUseFeedback && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8 shrink-0 px-2 text-xs"
+              onClick={() => openFeedbackSheet(workflow.jobId)}
+              title="Feedback sheet 열기"
+            >
+              <FileSpreadsheet className="mr-1.5 h-3.5 w-3.5" />
+              Sheet
+            </Button>
+          )}
+          <BugReportButton className="h-8 shrink-0 px-2 text-xs" />
           <Button
             type="button"
             size="sm"
-            className="h-9 shrink-0 rounded-[var(--pfm-radius-control,8px)] bg-[var(--pfm-primary,#07539a)] px-3 text-xs font-semibold text-white shadow-none hover:brightness-95 disabled:bg-[var(--pfm-surface-inset,#eef3f8)] disabled:text-[var(--pfm-text-muted,#5d6b7c)] disabled:opacity-100 [@media(pointer:coarse)]:h-12"
+            className="h-8 shrink-0 text-xs"
             disabled={isLoading || !canStartSimulation || isEditing}
             onClick={() => void startSimulation()}
             title={canStartSimulation ? t('simulation2.toolbar.startReadyTitle') : t('simulation2.toolbar.startNeedsParametersTitle')}
@@ -2103,7 +2052,6 @@ export function Simulation2Page({
               isOpeningVisualization={pendingAction === 'open-viz'}
               isClosingVisualization={pendingAction === 'close-viz'}
               splitMode={visualizationSplitMode}
-              splitCapabilities={visualizationSplitCapabilities}
               selectedPaneLabel={selectedVisualizationPaneLabel}
               onFieldChange={handleSelectedResultFieldChange}
               onOpenVisualization={openLatestResultVisualization}
@@ -2124,10 +2072,10 @@ export function Simulation2Page({
             />
           )}
           nodeMonitoringPanel={(
-            <div className="space-y-4 rounded-[var(--pfm-radius-panel,12px)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] p-4">
+            <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
               <div>
-                <p className="text-sm font-semibold text-[var(--pfm-text,#132238)]">{t('simulation2.node.title')}</p>
-                <p className="mt-1 text-xs leading-5 text-[var(--pfm-text-muted,#5d6b7c)]">
+                <p className="text-sm font-semibold text-slate-950">{t('simulation2.node.title')}</p>
+                <p className="mt-1 text-xs text-slate-500">
                   {t('simulation2.node.description')}
                 </p>
               </div>
@@ -2135,7 +2083,7 @@ export function Simulation2Page({
                 type="button"
                 variant="outline"
                 size="sm"
-                className="h-9 rounded-[var(--pfm-radius-control,8px)] border-[var(--pfm-border,#d9e2ec)] text-xs [@media(pointer:coarse)]:h-11"
+                className="h-8 text-xs"
                 onClick={() => setWorkbenchTab('nodeMonitoring')}
               >
                 {t('simulation2.node.open')}
@@ -2170,7 +2118,7 @@ export function Simulation2Page({
         )}
         resultExplorerView={(
           <ResultExplorerWorkbenchView hasSelectedResult={!!selectedResultSummary}>
-            <div className="grid min-w-0 gap-3">
+            <div className="grid gap-3">
               <JobResultListCard
                 simulationId={workflow.simulationId}
                 simulationTitle={workflow.simulationTitle}
@@ -2193,7 +2141,7 @@ export function Simulation2Page({
         )}
         showNodeMonitoringTab={canViewNodeMonitoring}
         nodeMonitoringView={(
-          <div className="h-full min-h-0 overflow-x-hidden overflow-y-auto overscroll-y-contain p-3">
+          <div className="h-full min-h-0 overflow-y-auto p-3">
             <NodeMonitoringQueryPanel
               enabled={canViewNodeMonitoring && workbenchTab === 'nodeMonitoring'}
               title={t('simulation2.node.queryTitle')}

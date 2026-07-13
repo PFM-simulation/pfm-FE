@@ -1,7 +1,0 @@
-.quillScope :global(.ql-container) {
-  font-size: 1rem;
-}
-
-.quillScope :global(.ql-editor) {
-  min-height: 200px;
-}
