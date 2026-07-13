@@ -128,7 +128,6 @@ function EditableParameterFields({
           </Button>
         </div>
         <div className="space-y-2">
-<<<<<<< HEAD
           {soluteEntries.map(([element, ratio]) => (
             <div key={element} className="grid grid-cols-[minmax(0,1fr)_120px_36px] items-center gap-2">
               <Input
@@ -157,56 +156,6 @@ function EditableParameterFields({
               </Button>
             </div>
           ))}
-=======
-          {soluteEntries.map(([element, ratio], index) => {
-            const elementInputId = getFieldId(`solute-${index}-element`);
-            const ratioInputId = getFieldId(`solute-${index}-ratio`);
-            const elementInputLabel = `${t('simulation2.parameters.composition')} ${index + 1} ${t('simulation2.parameters.parameterNamePlaceholder')}`;
-            const ratioInputLabel = `${t('simulation2.parameters.composition')} ${element} ${t('simulation2.parameters.valuePlaceholder')}`;
-            const removeElementLabel = `${t('simulation2.parameters.delete')} ${element}`;
-
-            return (
-              <div key={element} className="grid grid-cols-[minmax(0,1fr)_minmax(4rem,6rem)_2.75rem] items-center gap-2">
-                <Label htmlFor={elementInputId} className="sr-only">
-                  {elementInputLabel}
-                </Label>
-                <Input
-                  id={elementInputId}
-                  name={`composition.solutes.${index}.element`}
-                  value={element}
-                  onChange={(event) => onSoluteElementChange(element, event.target.value)}
-                  className={cn(getParameterInputClass('composition'), 'h-9 min-w-0 text-sm [@media(pointer:coarse)]:h-11')}
-                />
-                <Label htmlFor={ratioInputId} className="sr-only">
-                  {ratioInputLabel}
-                </Label>
-                <Input
-                  id={ratioInputId}
-                  name={`composition.solutes.${index}.ratio`}
-                  type="number"
-                  min={0}
-                  max={100}
-                  step="0.01"
-                  value={ratio}
-                  onChange={(event) => onSoluteWeightChange(element, event.target.value)}
-                  className={cn(getParameterInputClass('composition'), 'h-9 min-w-0 text-right text-sm [@media(pointer:coarse)]:h-11')}
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="h-9 w-9 text-[var(--pfm-text-muted,#64748b)] hover:text-destructive [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
-                  disabled={isLoading}
-                  onClick={() => onRemoveSolute(element)}
-                  title={removeElementLabel}
-                  aria-label={removeElementLabel}
-                >
-                  <Trash2 className="h-4 w-4" />
-                </Button>
-              </div>
-            );
-          })}
->>>>>>> parent of 24ba358 (fix: address PR review feedback)
         </div>
       </div>
 
