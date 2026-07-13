@@ -860,6 +860,7 @@ export function Simulation2Page({
   const cancelJobById = useCallback(async (jobId: string) => {
     if (!beginBackendAction('cancel-job')) return;
     try {
+<<<<<<< HEAD
       await cancelJob(jobId);
       requestFeedbackForTerminalJob(jobId, 'cancelled');
       if (jobId === workflow.jobId && isCancellableJobStatus(workflow.jobStatus)) {
@@ -877,6 +878,29 @@ export function Simulation2Page({
         setIsLoading(false);
         if (workflow.simulationId) {
           void checkVisualizationAvailability(workflow.simulationId, { markChecking: false });
+=======
+      const cancelResponse = await cancelJob(jobId);
+
+      if (cancelResponse.status === 'cancelled') {
+        requestFeedbackForTerminalJob(jobId, 'cancelled');
+
+        if (jobId === workflow.jobId && isCancellableJobStatus(workflow.jobStatus)) {
+          stopJobPollingFallback();
+          closeJobMonitorWS();
+          invalidateJobMonitorToken();
+          setWorkflow(prev => ({
+            ...prev,
+            stage: 'cancelled',
+            jobStatus: 'cancelled',
+            currentStep: t('simulation2.status.cancelledByUser'),
+            error: null,
+            errorDetails: null,
+          }));
+          setIsLoading(false);
+          if (workflow.simulationId) {
+            void checkVisualizationAvailability(workflow.simulationId, { markChecking: false });
+          }
+>>>>>>> parent of 24ba358 (fix: address PR review feedback)
         }
       }
     } catch (err) {
@@ -1128,7 +1152,14 @@ export function Simulation2Page({
 
     try {
       try {
+<<<<<<< HEAD
         await cancelJob(workflow.jobId);
+=======
+        const cancelResponse = await cancelJob(workflow.jobId);
+        if (cancelResponse.status === 'stop_pending') {
+          return false;
+        }
+>>>>>>> parent of 24ba358 (fix: address PR review feedback)
       } catch (err) {
         // Cancel 이 백엔드까지 도달하지 못했거나 처리되지 않았다.
         // 로컬 cleanup 을 진행하면 UI 는 cancelled 인데 실제 잡은 살아있게 되어 사용자가 속는다.

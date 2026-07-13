@@ -848,6 +848,44 @@ describe('Simulation2Page chat input', () => {
     });
   });
 
+<<<<<<< HEAD
+=======
+  it('blocks parameter mutation and keeps the job monitor when cancellation is stop_pending', async () => {
+    const user = userEvent.setup();
+    mockRunningParameterSession();
+    mocks.listSimulationJobs.mockResolvedValue({ items: [runningJob] });
+    mocks.cancelJob.mockResolvedValue({
+      jobId: 'job-1',
+      status: 'stop_pending',
+      cancelledAt: null,
+    });
+    usePfmDraftStore.getState().setParameterDraft(
+      'sim-1',
+      createEditableParameterDraft(),
+      { customNumber: '99' },
+    );
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+
+    const saveButton = await screen.findByRole('button', { name: /Save parameters/ });
+    await screen.findByTitle('Stop simulation');
+    await waitFor(() => {
+      expect(websocketInstances).toHaveLength(1);
+      expect(saveButton).toBeEnabled();
+    });
+    websocketInstances[0].open();
+
+    await user.click(saveButton);
+
+    await waitFor(() => {
+      expect(mocks.cancelJob).toHaveBeenCalledWith('job-1');
+    });
+    expect(mocks.updateSimulation).not.toHaveBeenCalled();
+    expect(websocketInstances[0].readyState).toBe(MockWebSocket.OPEN);
+    expect(screen.getByTitle('Stop simulation')).toBeInTheDocument();
+  });
+
+>>>>>>> parent of 24ba358 (fix: address PR review feedback)
   it('restores active jobs with cache-only list query and opens job monitor websocket', async () => {
     mockRestoredSession({ status: 'running' });
     mocks.listSimulationJobs.mockResolvedValue({ items: [runningJob] });
@@ -1049,6 +1087,42 @@ describe('Simulation2Page chat input', () => {
     await waitFor(() => {
       expect(mocks.cancelJob).toHaveBeenCalledWith('job-1');
     });
+<<<<<<< HEAD
+=======
+    await waitFor(() => {
+      expect(websocketInstances[0].readyState).toBe(MockWebSocket.CLOSED);
+      expect(screen.queryByTitle('Cancel pending job')).not.toBeInTheDocument();
+    });
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
+  });
+
+  it('keeps the active monitor when a list cancellation is stop_pending', async () => {
+    const user = userEvent.setup();
+    mockRestoredSession({ status: 'running' });
+    mocks.listSimulationJobs.mockResolvedValue({ items: [runningJob] });
+    mocks.cancelJob.mockResolvedValue({
+      jobId: 'job-1',
+      status: 'stop_pending',
+      cancelledAt: null,
+    });
+
+    render(<Simulation2Page initialSessionId="session-1" userRole="admin" />);
+
+    await waitFor(() => {
+      expect(websocketInstances).toHaveLength(1);
+    });
+    websocketInstances[0].open();
+    await user.click(screen.getByRole('tab', { name: 'Result Explorer' }));
+    await user.click(await screen.findByTitle('작업 취소'));
+
+    await waitFor(() => {
+      expect(mocks.cancelJob).toHaveBeenCalledWith('job-1');
+    });
+    expect(websocketInstances[0].readyState).toBe(MockWebSocket.OPEN);
+    await user.click(screen.getByRole('tab', { name: 'Chat' }));
+    expect(screen.getByTitle('Stop simulation')).toBeInTheDocument();
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+>>>>>>> parent of 24ba358 (fix: address PR review feedback)
   });
 
   it('opens the direct VTK viewer with an actual result field when the user explicitly opens visualization', async () => {

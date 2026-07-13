@@ -324,6 +324,11 @@
   6. WS message는 raw upstream relay이므로 status/progress/message 후보만 힌트로 반영하고, 확정 상태는 event sync 이후 cache-only job detail 응답으로 갱신한다.
   7. `completed`, `failed`, `cancelled` terminal 상태를 감지하면 job monitor WS와 polling fallback을 정리한다.
   8. `completed` 또는 `cancelled`에서 result가 아직 없으면 partial/result 지연 가능성을 고려해 제한된 횟수로 availability를 다시 확인한다.
+<<<<<<< HEAD
+=======
+  9. 취소 응답이 `cancelled`이면 종료가 확정된 것으로 보고 local workflow와 monitor를 정리한다.
+  10. 취소 응답이 `stop_pending`이면 persisted job status를 유지하고 WS/polling으로 terminal 상태를 계속 확인한다. 이 상태에서는 active job 종료를 전제로 한 parameter 저장을 진행하지 않는다.
+>>>>>>> parent of 24ba358 (fix: address PR review feedback)
 - Validation: `submitted`, `pending`, `running` job만 취소 요청을 허용한다. `completed`, `failed`, `cancelled`는 terminal로 보고 취소 버튼을 노출하지 않는다.
 - Empty state: job이 없으면 `JobResultListCard`는 “아직 실행 작업이 없습니다.”를 표시한다.
 - Error state: cancel 실패 시 local workflow를 `cancelled`로 바꾸지 않고 `workflow.errorDetails`를 `ApiErrorNotice`로 표시하며 monitoring은 유지한다. 이후 cancel, submit, 채팅 재시도, direct VTK viewer action이 성공하면 이전 `workflow.errorDetails`를 지워 과거 실패 안내를 유지하지 않는다. submit `VALIDATION_ERROR`는 failed가 아니라 draft/editing context로 돌아가고 invalid field/details를 파라미터 패널에 표시한다. WS `1013` 또는 browser error는 polling fallback으로 복구한다.
