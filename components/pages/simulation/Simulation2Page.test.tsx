@@ -850,7 +850,10 @@ describe('Simulation2Page chat input', () => {
 
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
 =======
+=======
+>>>>>>> parent of 24ba358 (fix: address PR review feedback)
 =======
 >>>>>>> parent of 24ba358 (fix: address PR review feedback)
   it('blocks parameter mutation and keeps the job monitor when cancellation is stop_pending', async () => {
@@ -1126,6 +1129,9 @@ describe('Simulation2Page chat input', () => {
     expect(screen.getByTitle('Stop simulation')).toBeInTheDocument();
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
 <<<<<<< HEAD
+<<<<<<< HEAD
+>>>>>>> parent of 24ba358 (fix: address PR review feedback)
+=======
 >>>>>>> parent of 24ba358 (fix: address PR review feedback)
 =======
 >>>>>>> parent of 24ba358 (fix: address PR review feedback)
