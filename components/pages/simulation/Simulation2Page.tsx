@@ -861,6 +861,7 @@ export function Simulation2Page({
     if (!beginBackendAction('cancel-job')) return;
     try {
 <<<<<<< HEAD
+<<<<<<< HEAD
       await cancelJob(jobId);
       requestFeedbackForTerminalJob(jobId, 'cancelled');
       if (jobId === workflow.jobId && isCancellableJobStatus(workflow.jobStatus)) {
@@ -879,6 +880,8 @@ export function Simulation2Page({
         if (workflow.simulationId) {
           void checkVisualizationAvailability(workflow.simulationId, { markChecking: false });
 =======
+=======
+>>>>>>> parent of 24ba358 (fix: address PR review feedback)
       const cancelResponse = await cancelJob(jobId);
 
       if (cancelResponse.status === 'cancelled') {
@@ -900,6 +903,9 @@ export function Simulation2Page({
           if (workflow.simulationId) {
             void checkVisualizationAvailability(workflow.simulationId, { markChecking: false });
           }
+<<<<<<< HEAD
+>>>>>>> parent of 24ba358 (fix: address PR review feedback)
+=======
 >>>>>>> parent of 24ba358 (fix: address PR review feedback)
         }
       }
