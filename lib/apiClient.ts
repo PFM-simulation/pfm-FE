@@ -376,6 +376,13 @@ function shouldUseSameOriginApiProxy(pathOrUrl: string): boolean {
   if (!isBrowserRuntime() || /^https?:\/\//i.test(pathOrUrl)) return false;
   const path = pathOrUrl.split('?')[0];
 
+  if (
+    process.env.NEXT_PUBLIC_PFM_USE_API_PROXY === 'true'
+    && path.startsWith('/api/v1/')
+  ) {
+    return true;
+  }
+
   return path === '/api/v1/cms/pages' ||
     path.startsWith('/api/v1/cms/') ||
     path.startsWith('/api/v1/admin/cms/');

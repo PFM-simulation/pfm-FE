@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { FileSpreadsheet, Loader2, Play, RefreshCw } from 'lucide-react';
+import { FileSpreadsheet, FlaskConical, Loader2, Play, RefreshCw } from 'lucide-react';
 import { BugReportButton } from '@/components/simulation/workbench/BugReportButton';
 import { JobResultListCard } from '@/components/simulation/results/JobResultListCard';
 import {
@@ -1984,6 +1984,19 @@ export function Simulation2Page({
             >
               <FileSpreadsheet className="mr-1.5 h-3.5 w-3.5" />
               Sheet
+            </Button>
+          )}
+          {userRole === 'admin' && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8 shrink-0 px-2 text-xs"
+              onClick={() => router.push('/simulation2/experiments')}
+              title="전체 사용자 PFM 실험 대시보드 열기"
+            >
+              <FlaskConical className="mr-1.5 h-3.5 w-3.5" />
+              실험 대시보드
             </Button>
           )}
           <BugReportButton className="h-8 shrink-0 px-2 text-xs" />
