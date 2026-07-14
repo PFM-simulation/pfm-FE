@@ -110,6 +110,29 @@ export interface PasswordResetResponse {
   message: string;
 }
 
+const DEV_SIMPLE_ADMIN_LOGIN_ID = 'admin';
+const DEV_SIMPLE_ADMIN_PASSWORD = '1234';
+const DEV_SIMPLE_ADMIN_UPSTREAM_PASSWORD = '12341234';
+
+export function resolveLoginRequest(data: LoginRequest): LoginRequest {
+  const canUseSimpleAdminLogin =
+    process.env.NODE_ENV !== 'production'
+    && process.env.NEXT_PUBLIC_PFM_DEV_SIMPLE_ADMIN_LOGIN === 'true';
+
+  if (
+    canUseSimpleAdminLogin
+    && data.userId === DEV_SIMPLE_ADMIN_LOGIN_ID
+    && data.password === DEV_SIMPLE_ADMIN_PASSWORD
+  ) {
+    return {
+      userId: DEV_SIMPLE_ADMIN_LOGIN_ID,
+      password: DEV_SIMPLE_ADMIN_UPSTREAM_PASSWORD,
+    };
+  }
+
+  return data;
+}
+
 // ── Token helpers ──
 
 export function saveTokens(accessToken: string, refreshToken: string) {
@@ -134,9 +157,10 @@ export function getRefreshToken(): string | null {
 // ── API calls ──
 
 export async function login(data: LoginRequest): Promise<LoginResponse> {
+  const requestData = resolveLoginRequest(data);
   const res = await apiRequest<LoginResponse>('/api/v1/auth/login', {
     method: 'POST',
-    body: JSON.stringify(data),
+    body: JSON.stringify(requestData),
   });
   saveTokens(res.accessToken, res.refreshToken);
   return res;
