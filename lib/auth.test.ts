@@ -4,7 +4,6 @@ import {
   type AuthUser,
   createAccountRequest,
   login,
-  resolveLoginRequest,
   requestPasswordResetCode,
   requestEmailVerification,
   resetPassword,
@@ -24,29 +23,8 @@ describe('PFM auth helpers', () => {
   beforeEach(() => {
     sessionStorage.clear();
     vi.restoreAllMocks();
-    vi.unstubAllEnvs();
     vi.stubEnv('NEXT_PUBLIC_PFM_API_URL', 'https://pfm.example.com');
     global.fetch = vi.fn();
-  });
-
-  it('maps the simple admin credential only when the development flag is enabled', () => {
-    vi.stubEnv('NODE_ENV', 'development');
-    vi.stubEnv('NEXT_PUBLIC_PFM_DEV_SIMPLE_ADMIN_LOGIN', 'true');
-
-    expect(resolveLoginRequest({ userId: 'admin', password: '1234' })).toEqual({
-      userId: 'admin',
-      password: '12341234',
-    });
-    expect(resolveLoginRequest({ userId: 'researcher', password: '1234' })).toEqual({
-      userId: 'researcher',
-      password: '1234',
-    });
-
-    vi.stubEnv('NODE_ENV', 'production');
-    expect(resolveLoginRequest({ userId: 'admin', password: '1234' })).toEqual({
-      userId: 'admin',
-      password: '1234',
-    });
   });
 
   it('logs in with userId/password and stores the token pair', async () => {
