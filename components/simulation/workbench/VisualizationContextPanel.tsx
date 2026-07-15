@@ -173,7 +173,7 @@ export function VisualizationContextPanel({
             title={openVisualizationTitle}
             onClick={() => void onOpenVisualization()}
           >
-            {isOpeningVisualization ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Eye className="mr-1.5 h-3.5 w-3.5" />}
+            {isOpeningVisualization ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Eye className="mr-1.5 h-3.5 w-3.5" />}
             {t('simulation2.open')}
           </Button>
           <Button
@@ -185,7 +185,7 @@ export function VisualizationContextPanel({
             title={t('simulation2.closeVisualization')}
             onClick={() => void onCloseVisualization()}
           >
-            {isClosingVisualization ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <EyeOff className="mr-1.5 h-3.5 w-3.5" />}
+            {isClosingVisualization ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <EyeOff className="mr-1.5 h-3.5 w-3.5" />}
             {t('simulation2.close')}
           </Button>
         </section>

@@ -103,6 +103,33 @@ describe('JobResultListCard', () => {
     expect(onOpenResultVisualization).toHaveBeenCalledWith(completedResult);
   });
 
+  it('uses caller-owned job results without starting another request', async () => {
+    const user = userEvent.setup();
+    const refresh = vi.fn().mockResolvedValue(undefined);
+
+    render(
+      <JobResultListCard
+        simulationId="sim-123"
+        jobResults={{
+          jobs: [activeJob],
+          results: [completedResult],
+          error: null,
+          loading: false,
+          refresh,
+        }}
+      />,
+    );
+
+    expect(await screen.findByTitle(activeJob.jobId)).toBeInTheDocument();
+    expect(screen.getByTitle(completedResult.resultId)).toBeInTheDocument();
+    expect(listSimulationJobs).not.toHaveBeenCalled();
+    expect(listSimulationResults).not.toHaveBeenCalled();
+
+    await user.click(screen.getByTitle('새로고침'));
+
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps one semantic task row and exposes technical details progressively on phones', async () => {
     const user = userEvent.setup();
 
@@ -141,6 +168,26 @@ describe('JobResultListCard', () => {
     expect(taskCells[6]).toHaveTextContent(activeJob.jobId);
     expect(taskCells[6]).toHaveTextContent(completedResult.resultId);
     expect(taskCells[6]).toHaveTextContent('MPI 5 · i003:5');
+  });
+
+  it('exposes the selected result as a pressed toggle button', async () => {
+    const props = {
+      simulationId: 'sim-123',
+      onSelectResult: vi.fn(),
+    };
+    const { rerender } = render(<JobResultListCard {...props} />);
+    const resultButton = await screen.findByTitle('결과 상세 선택');
+
+    expect(resultButton).toHaveAttribute('aria-pressed', 'false');
+
+    rerender(
+      <JobResultListCard
+        {...props}
+        selectedResultId={completedResult.resultId}
+      />,
+    );
+
+    expect(screen.getByTitle('결과 상세 선택')).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('blocks job cancel and visualization action while a backend action is pending', async () => {

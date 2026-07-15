@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
-  getResultFieldTimestepContent,
   type ResultFieldTimestepContentResponse,
 } from '@/lib/api/results';
+
+import { useVtkRequestCache } from './VtkRequestCache';
 
 export const VTK_SUPPLEMENTAL_FIELD_MAX_IN_FLIGHT_REQUESTS = 6;
 
@@ -74,6 +75,7 @@ export function useVtkSupplementalFieldCache({
   enabled = true,
   maxInFlightRequests = VTK_SUPPLEMENTAL_FIELD_MAX_IN_FLIGHT_REQUESTS,
 }: UseVtkSupplementalFieldCacheParams): UseVtkSupplementalFieldCacheResult {
+  const requestCache = useVtkRequestCache();
   const normalizedFieldNames = useMemo(() => uniqueFieldNames(fieldNames), [fieldNames]);
   const normalizedTimesteps = useMemo(() => uniqueSortedTimesteps(timesteps), [timesteps]);
   const [cache, setCache] = useState<Record<string, VtkSupplementalFieldCacheEntry>>({});
@@ -132,7 +134,7 @@ export function useVtkSupplementalFieldCache({
     orderedTimesteps.forEach(timestep => {
       normalizedFieldNames.forEach(fieldName => {
         const key = cacheKey(fieldName, timestep);
-        if (cache[key]?.status === 'ready') return;
+        if (cache[key]) return;
         if (inFlightRequestsRef.current.has(key)) return;
         missingKeys.push(key);
       });
@@ -159,7 +161,7 @@ export function useVtkSupplementalFieldCache({
       const resourceVersion = resourceVersionRef.current;
       inFlightRequestsRef.current.set(key, { controller, resourceVersion });
 
-      void getResultFieldTimestepContent(resultId, fieldName, timestep, {
+      void requestCache.getContent(resultId, fieldName, timestep, {
         includePieces: true,
         signal: controller.signal,
       })
@@ -195,6 +197,7 @@ export function useVtkSupplementalFieldCache({
     normalizedFieldNames,
     normalizedTimesteps,
     resetCache,
+    requestCache,
     resultId,
     timestepsKey,
   ]);

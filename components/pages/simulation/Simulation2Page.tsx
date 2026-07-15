@@ -10,6 +10,7 @@ import {
   getPfmChatDraftKey,
   usePfmDraftStore,
 } from '@/components/simulation/sessions/usePfmDraftStore';
+import { useSimulationJobResults } from '@/components/simulation/sessions/useSimulationJobResults';
 import { Button } from '@/components/ui/button';
 import {
   AlertDialog,
@@ -26,13 +27,14 @@ import { ChatContextPanel } from '@/components/simulation/workbench/ChatContextP
 import { ChatWorkbenchView } from '@/components/simulation/workbench/ChatWorkbenchView';
 import { ContextPanel } from '@/components/simulation/workbench/ContextPanel';
 import { PfmWorkbenchLayout } from '@/components/simulation/workbench/PfmWorkbenchLayout';
+import { ParametersWorkbenchView } from '@/components/simulation/workbench/ParametersWorkbenchView';
 import { ResultContextPanel } from '@/components/simulation/workbench/ResultContextPanel';
 import { ResultExplorerWorkbenchView } from '@/components/simulation/workbench/ResultExplorerWorkbenchView';
 import { SimulationTreeSidebar } from '@/components/simulation/workbench/SimulationTreeSidebar';
 import { VisualizationContextPanel } from '@/components/simulation/workbench/VisualizationContextPanel';
 import { VisualizationWorkbenchView } from '@/components/simulation/workbench/VisualizationWorkbenchView';
 import { WorkbenchTabs } from '@/components/simulation/workbench/WorkbenchTabs';
-import type { WorkbenchTab } from '@/components/simulation/workbench/types';
+import type { WorkbenchResultMode, WorkbenchTab } from '@/components/simulation/workbench/types';
 import { NodeMonitoringQueryPanel } from '@/components/node-monitoring/NodeMonitoringQueryPanel';
 import {
   clampVisualizationPaneIndex,
@@ -93,6 +95,12 @@ import {
 import { ChatPanel } from './simulation2/ChatPanel';
 import { GeneratedInputFileCard } from './simulation2/GeneratedInputFileCard';
 import { ParameterPanel } from './simulation2/ParameterPanel';
+import {
+  CORE_NUMERIC_DRAFT_PREFIX,
+  getCoreNumericDraftKey,
+  isInvalidCoreNumericDraft,
+  parseCompleteNumericDraft,
+} from './simulation2/parameterNumericDraft';
 import { buildUpdateSimulationBody } from './simulation2/simulationParameterMappers';
 import { ResultWorkspace } from './simulation2/ResultWorkspace';
 import { useJobMonitorSession } from './simulation2/useJobMonitorSession';
@@ -124,8 +132,22 @@ const EXTRA_PARAMETER_DEFAULTS = {
   outputInterval: 1000,
 } satisfies Record<string, ManualParameterValue>;
 
+const INTEGER_EXTRA_PARAMETER_KEYS = new Set([
+  'nucleationCheckInterval',
+  'thermoCalcInterval',
+  'outputInterval',
+]);
+
 function cloneManualParameterValue(value: ManualParameterValue): ManualParameterValue {
-  return Array.isArray(value) ? value.slice() as ManualParameterValue : value;
+  if (Array.isArray(value)) {
+    return value.map(cloneManualParameterValue);
+  }
+  if (value !== null && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, nestedValue]) => [key, cloneManualParameterValue(nestedValue)]),
+    );
+  }
+  return value;
 }
 
 function formatElementSymbol(value: string): string {
@@ -140,11 +162,11 @@ function normalizeAlloySystem(value: string | null | undefined): string | null {
 }
 
 function isManualParameterValue(value: unknown): value is ManualParameterValue {
-  return (
-    typeof value === 'string'
-    || typeof value === 'number'
-    || (Array.isArray(value) && value.every(item => typeof item === 'string' || typeof item === 'number'))
-  );
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return true;
+  if (typeof value === 'number') return Number.isFinite(value);
+  if (Array.isArray(value)) return value.every(isManualParameterValue);
+  if (typeof value === 'object') return Object.values(value).every(isManualParameterValue);
+  return false;
 }
 
 function cloneEditableParams(params: EditableSimulationParameters): EditableSimulationParameters {
@@ -175,24 +197,57 @@ function getExtraParameterDefault(key: string): ManualParameterValue | undefined
   return EXTRA_PARAMETER_DEFAULTS[key as keyof typeof EXTRA_PARAMETER_DEFAULTS];
 }
 
-function parseManualParameterValue(key: string, value: string): ManualParameterValue {
+interface ManualParameterParseResult {
+  valid: boolean;
+  value: ManualParameterValue;
+}
+
+function parseManualParameterValue(
+  key: string,
+  value: string,
+  currentValue?: ManualParameterValue,
+): ManualParameterParseResult {
   if (key === 'phases') {
-    if (!value.trim()) return [];
-    return value.split(',').map(item => item.trim().toUpperCase()).filter(Boolean);
+    if (!value.trim()) return { valid: true, value: [] };
+    return {
+      valid: true,
+      value: value.split(',').map(item => item.trim().toUpperCase()).filter(Boolean),
+    };
   }
   if (key === 'mpiPartition') {
-    if (!value.trim()) return [];
-    return value
-      .split(',')
-      .map(item => parseInt(item.trim(), 10))
-      .filter(Number.isFinite);
+    if (!value.trim()) return { valid: true, value: [] };
+    const parts = value.split(',').map(item => item.trim());
+    const parsed = parts.map(item => Number(item));
+    return parts.every(Boolean) && parsed.every(item => Number.isInteger(item))
+      ? { valid: true, value: parsed }
+      : { valid: false, value: currentValue ?? [] };
   }
   const defaultValue = getExtraParameterDefault(key);
-  if (typeof defaultValue === 'number') {
-    const parsed = Number(value);
-    return value.trim() !== '' && Number.isFinite(parsed) ? parsed : NaN;
+  const referenceValue = defaultValue ?? currentValue;
+  if (typeof referenceValue === 'number') {
+    const parsed = parseCompleteNumericDraft(value, INTEGER_EXTRA_PARAMETER_KEYS.has(key));
+    return parsed === null
+      ? { valid: false, value: currentValue ?? value }
+      : { valid: true, value: parsed };
   }
-  return value;
+  const trimmed = value.trim();
+  const expectsStructuredValue = referenceValue === null
+    || typeof referenceValue === 'boolean'
+    || Array.isArray(referenceValue)
+    || (typeof referenceValue === 'object' && referenceValue !== null)
+    || trimmed.startsWith('[')
+    || trimmed.startsWith('{');
+  if (expectsStructuredValue) {
+    try {
+      const parsed = JSON.parse(trimmed) as unknown;
+      return isManualParameterValue(parsed)
+        ? { valid: true, value: parsed }
+        : { valid: false, value: currentValue ?? value };
+    } catch {
+      return { valid: false, value: currentValue ?? value };
+    }
+  }
+  return { valid: true, value };
 }
 
 function toEditableGridSize(value: WorkflowParameters['gridSize']): [number, number, number] {
@@ -233,7 +288,7 @@ const STATUS_LABEL_STAGES = [
 function sanitizeSimulationTitle(title: string): string {
   const sanitized = title
     .normalize('NFKC')
-    .replace(/[^\p{L}\p{N}\s._-]/gu, '')
+    .replace(/[^\p{L}\p{N}\s.%_-]/gu, '')
     .replace(/\s+/g, ' ')
     .trim();
 
@@ -368,6 +423,10 @@ export function Simulation2Page({
   // 잡/결과 리스트는 잡 폴링 진행 중 주기적으로 갱신.
   const [jobResultRefreshKey, setJobResultRefreshKey] = useState(0);
   const [workflow, setWorkflow] = useState<WorkflowState>(INITIAL_WORKFLOW);
+  const jobResults = useSimulationJobResults({
+    simulationId: workflow.simulationId,
+    refreshKey: jobResultRefreshKey,
+  });
   const chatDraftKey = getPfmChatDraftKey(workflow.chatSessionId);
   const input = usePfmDraftStore(state => state.chatInputs[chatDraftKey]?.value ?? '');
   const setChatInputDraft = usePfmDraftStore(state => state.setChatInput);
@@ -395,11 +454,30 @@ export function Simulation2Page({
   const [editableParams, setEditableParams] = useState<EditableSimulationParameters | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [manualParameterInputs, setManualParameterInputs] = useState<Record<string, string>>({});
+  const hasInvalidCoreNumericDraft = useMemo(() => (
+    Object.entries(manualParameterInputs).some(([key, value]) => (
+      key.startsWith(CORE_NUMERIC_DRAFT_PREFIX) && isInvalidCoreNumericDraft(key, value)
+    ))
+  ), [manualParameterInputs]);
+  const invalidExtraParameterKeys = useMemo(() => (
+    Object.entries(manualParameterInputs)
+      .filter(([key, value]) => (
+        !key.startsWith(CORE_NUMERIC_DRAFT_PREFIX)
+        && !parseManualParameterValue(key, value, editableParams?.extraParameters[key]).valid
+      ))
+      .map(([key]) => key)
+  ), [editableParams?.extraParameters, manualParameterInputs]);
+  const hasInvalidParameterDraft = hasInvalidCoreNumericDraft || invalidExtraParameterKeys.length > 0;
   const [workbenchTab, setWorkbenchTab] = useState<WorkbenchTab>('chat');
+  const [workbenchResultMode, setWorkbenchResultMode] = useState<WorkbenchResultMode>('explorer');
   const [visualizationToolsPortalElement, setVisualizationToolsPortalElement] = useState<HTMLDivElement | null>(null);
-  const [visualizationSplitMode, setVisualizationSplitMode] = useState<VisualizationSplitMode>('single');
+  const [requestedVisualizationSplitMode, setRequestedVisualizationSplitMode] = useState<VisualizationSplitMode>('single');
   const [visualizationSplitCapabilities, setVisualizationSplitCapabilities] = useState<VisualizationSplitCapabilities>(
     DEFAULT_VISUALIZATION_SPLIT_CAPABILITIES,
+  );
+  const effectiveVisualizationSplitMode = getSupportedVisualizationSplitMode(
+    requestedVisualizationSplitMode,
+    visualizationSplitCapabilities,
   );
   const [selectedVisualizationPane, setSelectedVisualizationPane] = useState(0);
   const [visualizationPaneFields, setVisualizationPaneFields] = useState<Array<string | null>>([
@@ -415,9 +493,16 @@ export function Simulation2Page({
   const canUseFeedback = canUseFeedbackFeature(userRole);
   const [feedbackPromptJob, setFeedbackPromptJob] = useState<FeedbackPromptJob | null>(null);
   const promptedFeedbackJobIdsRef = useRef<Set<string>>(new Set());
+  const feedbackPromptReturnFocusRef = useRef<HTMLElement | null>(null);
   const previousJobStatusRef = useRef<{ jobId: string | null; status: JobStatus | null }>({
     jobId: null,
     status: null,
+  });
+  const previousJobResultRefreshStateRef = useRef({
+    simulationId: workflow.simulationId,
+    jobId: workflow.jobId,
+    jobStatus: workflow.jobStatus,
+    visualizationId: workflow.visualizationId,
   });
 
   useEffect(() => {
@@ -431,6 +516,10 @@ export function Simulation2Page({
     if (promptedFeedbackJobIdsRef.current.has(jobId)) return;
 
     promptedFeedbackJobIdsRef.current.add(jobId);
+    feedbackPromptReturnFocusRef.current = document.activeElement instanceof HTMLElement
+      && document.activeElement !== document.body
+      ? document.activeElement
+      : null;
     setFeedbackPromptJob({ jobId, status });
   }, [canUseFeedback]);
 
@@ -511,7 +600,7 @@ export function Simulation2Page({
 
   const resetVisualizationViewState = useCallback(() => {
     setSelectedResultField(null);
-    setVisualizationSplitMode('single');
+    setRequestedVisualizationSplitMode('single');
     setSelectedVisualizationPane(0);
     setVisualizationPaneFields([null, null, null, null]);
   }, []);
@@ -633,6 +722,7 @@ export function Simulation2Page({
             simulationId: null,
             stage: 'idle',
             currentStep: statusLabels.idle,
+            warnings: [],
           }));
           return;
         }
@@ -643,6 +733,7 @@ export function Simulation2Page({
 
         // 4) Apply simulation fields to workflow
         const restoredStage = mapSimulationStageToWorkflowStage(sim.status);
+        const restoredWarnings = extractWarnings(sim);
         setSelectedResultSummary(null);
         setSelectedResultField(null);
         resetVisualizationViewState();
@@ -663,6 +754,7 @@ export function Simulation2Page({
           parameters: (sim.parameters as Record<string, unknown>) || {},
           isExecutable: sim.isExecutable,
           missingFields: sim.missingFields || [],
+          warnings: restoredWarnings,
           inputFileContent: null, // input-preview useEffect 가 다시 가져옴
           stage: restoredStage,
           currentStep: statusLabels[restoredStage] || '',
@@ -939,7 +1031,8 @@ export function Simulation2Page({
   const handleSelectResult = useCallback((result: ResultSummary) => {
     setSelectedResultSummary(result);
     setSelectedResultField(null);
-    setWorkbenchTab('resultExplorer');
+    setWorkbenchResultMode('explorer');
+    setWorkbenchTab('results');
   }, []);
 
   // ---------- Open visualization for a completed result ----------
@@ -965,7 +1058,8 @@ export function Simulation2Page({
           : null
       );
       await openDirectVisualizationRef.current?.(result.resultId, preferredField);
-      setWorkbenchTab('visualization');
+      setWorkbenchResultMode('visualization');
+      setWorkbenchTab('results');
     } finally {
       endBackendAction();
     }
@@ -983,36 +1077,34 @@ export function Simulation2Page({
   // ---------- Sync editable params from workflow ----------
   useEffect(() => {
     if (workflow.simulationId && !isEditing) {
-      if (workflow.alloySystem || workflow.composition) {
-        const coreParameterKeys = new Set(['simulationType', 'alloySystem', 'composition', 'coolingRate', 'dimension', 'gridSize']);
-        const extraParameters = Object.entries(workflow.parameters).reduce<Record<string, ManualParameterValue>>((acc, [key, value]) => {
-          if (!coreParameterKeys.has(key) && isManualParameterValue(value)) {
-            acc[key] = value;
-          }
-          return acc;
-        }, {});
-
-        const nextEditableParams: EditableSimulationParameters = {
-          alloySystem: normalizeAlloySystem(workflow.alloySystem) || '',
-          composition: normalizeComposition(workflow.composition) || { solutes: {}, solvent: '' },
-          gridSize: toEditableGridSize(workflow.parameters.gridSize),
-          coolingRate: toEditableNumber(workflow.parameters.coolingRate, 5.0),
-          dimension: toEditableString(workflow.parameters.dimension, '2D'),
-          simulationType: workflow.simulationType || '',
-          extraParameters,
-        };
-        const persistedDraft = getParameterDraft(workflow.simulationId);
-        if (persistedDraft) {
-          setEditableParams(cloneEditableParams(persistedDraft.params));
-          setManualParameterInputs(persistedDraft.manualParameterInputs);
-          setIsEditing(true);
-          return;
+      const coreParameterKeys = new Set(['simulationType', 'alloySystem', 'composition', 'coolingRate', 'dimension', 'gridSize']);
+      const extraParameters = Object.entries(workflow.parameters).reduce<Record<string, ManualParameterValue>>((acc, [key, value]) => {
+        if (!coreParameterKeys.has(key) && isManualParameterValue(value)) {
+          acc[key] = cloneManualParameterValue(value);
         }
+        return acc;
+      }, {});
 
-        setEditableParams(nextEditableParams);
-        setManualParameterInputs({});
-        setIsEditing(false);
+      const nextEditableParams: EditableSimulationParameters = {
+        alloySystem: normalizeAlloySystem(workflow.alloySystem) || '',
+        composition: normalizeComposition(workflow.composition) || { solutes: {}, solvent: '' },
+        gridSize: toEditableGridSize(workflow.parameters.gridSize),
+        coolingRate: toEditableNumber(workflow.parameters.coolingRate, 5.0),
+        dimension: toEditableString(workflow.parameters.dimension, '2D'),
+        simulationType: workflow.simulationType || '',
+        extraParameters,
+      };
+      const persistedDraft = getParameterDraft(workflow.simulationId);
+      if (persistedDraft) {
+        setEditableParams(cloneEditableParams(persistedDraft.params));
+        setManualParameterInputs(persistedDraft.manualParameterInputs);
+        setIsEditing(true);
+        return;
       }
+
+      setEditableParams(nextEditableParams);
+      setManualParameterInputs({});
+      setIsEditing(false);
     }
   }, [
     getParameterDraft,
@@ -1133,7 +1225,23 @@ export function Simulation2Page({
     setSimulationListRefreshKey(k => k + 1);
   }, [workflow.simulationId, workflow.simulationStatus]);
   useEffect(() => {
-    setJobResultRefreshKey(k => k + 1);
+    const previous = previousJobResultRefreshStateRef.current;
+    const current = {
+      simulationId: workflow.simulationId,
+      jobId: workflow.jobId,
+      jobStatus: workflow.jobStatus,
+      visualizationId: workflow.visualizationId,
+    };
+    previousJobResultRefreshStateRef.current = current;
+
+    if (previous.simulationId !== current.simulationId) return;
+    if (
+      previous.jobId === current.jobId
+      && previous.jobStatus === current.jobStatus
+      && previous.visualizationId === current.visualizationId
+    ) return;
+
+    setJobResultRefreshKey(key => key + 1);
   }, [workflow.simulationId, workflow.jobId, workflow.jobStatus, workflow.visualizationId]);
 
   // ---------- Cleanup ----------
@@ -1257,7 +1365,8 @@ export function Simulation2Page({
         error: null,
         errorDetails: null,
       }));
-      setWorkbenchTab('visualization');
+      setWorkbenchResultMode('visualization');
+      setWorkbenchTab('results');
     } catch (err: unknown) {
       const normalized = normalizeApiError(err);
       setWorkflow(prev => ({
@@ -1306,7 +1415,7 @@ export function Simulation2Page({
         currentStep: statusLabels.queued,
         error: null,
         errorDetails: null,
-        warnings: newWarnings.length > 0 ? newWarnings : prev.warnings,
+        warnings: newWarnings,
       }));
 
       void checkVisualizationAvailability(simulationId);
@@ -1406,6 +1515,7 @@ export function Simulation2Page({
           resultId: null,
           visualizableResultId: null,
           visualizationAvailability: 'checking',
+          warnings: [],
         }));
 
         // Step 3: Fetch simulation details to check if executable
@@ -1422,7 +1532,7 @@ export function Simulation2Page({
           parameters: simDetail.parameters || {},
           isExecutable: simDetail.isExecutable,
           missingFields: simDetail.missingFields || [],
-          warnings: simWarnings.length > 0 ? simWarnings : prev.warnings,
+          warnings: simWarnings,
           // 채팅으로 파라미터가 바뀌면 input preview 캐시 무효화 → useEffect 가 재 fetch
           inputFileContent: null,
           stage: simDetail.isExecutable ? 'draft' : 'chatting',
@@ -1472,6 +1582,7 @@ export function Simulation2Page({
       title,
       chatSessionId: workflow.chatSessionId || undefined,
     });
+    const createdWarnings = extractWarnings(simDetail);
 
     setWorkflow(prev => ({
       ...prev,
@@ -1487,6 +1598,7 @@ export function Simulation2Page({
       parameters: simDetail.parameters || {},
       isExecutable: simDetail.isExecutable,
       missingFields: simDetail.missingFields || [],
+      warnings: createdWarnings,
       stage: 'draft',
       currentStep: t('simulation2.status.manualDraftCreated'),
     }));
@@ -1525,7 +1637,7 @@ export function Simulation2Page({
         error: null,
         errorDetails: null,
         inputFileContent: null,
-        warnings: patchWarnings.length > 0 ? patchWarnings : prev.warnings,
+        warnings: patchWarnings,
       }));
 
       if (!simDetail.isExecutable) {
@@ -1560,14 +1672,30 @@ export function Simulation2Page({
     const hasOnlyValidationReview = hasLlmValidationField(workflow.missingFields)
       && getVisibleMissingFields(workflow.missingFields).length === 0;
 
-    if (!workflow.simulationId || isLoading || (!workflow.isExecutable && !hasOnlyValidationReview)) return;
+    if (
+      !workflow.simulationId
+      || workflow.stage !== 'draft'
+      || isLoading
+      || isEditing
+      || hasInvalidParameterDraft
+      || (!workflow.isExecutable && !hasOnlyValidationReview)
+    ) return;
 
     setIsEditing(false);
     setIsLoading(true);
     setError(null);
     lastAssistantNoteRef.current = null;
     await submitJob(workflow.simulationId);
-  }, [isLoading, submitJob, workflow.isExecutable, workflow.missingFields, workflow.simulationId]);
+  }, [
+    hasInvalidParameterDraft,
+    isEditing,
+    isLoading,
+    submitJob,
+    workflow.isExecutable,
+    workflow.missingFields,
+    workflow.simulationId,
+    workflow.stage,
+  ]);
 
   const updateEditableParams = useCallback((
     updater: (params: EditableSimulationParameters) => EditableSimulationParameters,
@@ -1594,9 +1722,18 @@ export function Simulation2Page({
   }, [updateEditableParams]);
 
   const handleSoluteElementChange = useCallback((previousElement: string, nextElement: string) => {
+    const formattedNextElement = formatElementSymbol(nextElement);
+    setManualParameterInputs(prev => {
+      const previousKey = getCoreNumericDraftKey(`composition.solutes.${previousElement}`);
+      if (!(previousKey in prev) || formattedNextElement === previousElement) return prev;
+      const next = { ...prev };
+      const rawValue = next[previousKey];
+      delete next[previousKey];
+      next[getCoreNumericDraftKey(`composition.solutes.${formattedNextElement}`)] = rawValue;
+      return next;
+    });
     updateEditableParams(params => {
       const currentSolutes = params.composition.solutes;
-      const formattedNextElement = formatElementSymbol(nextElement);
       const hasPreviousElement = Object.prototype.hasOwnProperty.call(currentSolutes, previousElement);
       if (!hasPreviousElement) return params;
 
@@ -1620,19 +1757,33 @@ export function Simulation2Page({
   }, [updateEditableParams]);
 
   const handleSoluteWeightChange = useCallback((element: string, value: string) => {
+    const draftKey = getCoreNumericDraftKey(`composition.solutes.${element}`);
+    setManualParameterInputs(prev => ({ ...prev, [draftKey]: value }));
+    const parsedValue = parseCompleteNumericDraft(value);
+    if (parsedValue === null) {
+      setIsEditing(true);
+      return;
+    }
     updateEditableParams(params => ({
       ...params,
       composition: {
         ...params.composition,
         solutes: {
           ...params.composition.solutes,
-          [element]: parseFloat(value) || 0,
+          [element]: parsedValue,
         },
       },
     }));
   }, [updateEditableParams]);
 
   const handleRemoveSolute = useCallback((element: string) => {
+    setManualParameterInputs(prev => {
+      const draftKey = getCoreNumericDraftKey(`composition.solutes.${element}`);
+      if (!(draftKey in prev)) return prev;
+      const next = { ...prev };
+      delete next[draftKey];
+      return next;
+    });
     updateEditableParams(params => {
       const nextSolutes = { ...params.composition.solutes };
       delete nextSolutes[element];
@@ -1660,9 +1811,16 @@ export function Simulation2Page({
   }, [updateEditableParams]);
 
   const handleCoolingRateChange = useCallback((value: string) => {
+    const draftKey = getCoreNumericDraftKey('coolingRate');
+    setManualParameterInputs(prev => ({ ...prev, [draftKey]: value }));
+    const parsedValue = parseCompleteNumericDraft(value);
+    if (parsedValue === null) {
+      setIsEditing(true);
+      return;
+    }
     updateEditableParams(params => ({
       ...params,
-      coolingRate: parseFloat(value) || 0,
+      coolingRate: parsedValue,
     }));
   }, [updateEditableParams]);
 
@@ -1674,9 +1832,16 @@ export function Simulation2Page({
   }, [updateEditableParams]);
 
   const handleGridSizeChange = useCallback((index: number, value: string) => {
+    const draftKey = getCoreNumericDraftKey(`gridSize.${index}`);
+    setManualParameterInputs(prev => ({ ...prev, [draftKey]: value }));
+    const parsedValue = parseCompleteNumericDraft(value, true);
+    if (parsedValue === null) {
+      setIsEditing(true);
+      return;
+    }
     updateEditableParams(params => {
       const nextGrid = [...params.gridSize] as [number, number, number];
-      nextGrid[index] = parseInt(value, 10) || 0;
+      nextGrid[index] = parsedValue;
       return {
         ...params,
         gridSize: nextGrid,
@@ -1693,13 +1858,17 @@ export function Simulation2Page({
 
   const handleExtraParameterChange = useCallback((key: string, rawValue: string) => {
     setManualParameterInputs(prev => ({ ...prev, [key]: rawValue }));
-    updateEditableParams(params => ({
-      ...params,
-      extraParameters: {
-        ...params.extraParameters,
-        [key]: parseManualParameterValue(key, rawValue),
-      },
-    }));
+    updateEditableParams(params => {
+      const currentValue = params.extraParameters[key];
+      const parsed = parseManualParameterValue(key, rawValue, currentValue);
+      return {
+        ...params,
+        extraParameters: {
+          ...params.extraParameters,
+          [key]: parsed.valid ? parsed.value : currentValue ?? rawValue,
+        },
+      };
+    });
   }, [updateEditableParams]);
 
   const handleRemoveExtraParameter = useCallback((key: string) => {
@@ -1719,7 +1888,7 @@ export function Simulation2Page({
   }, [updateEditableParams]);
 
   const handleSaveParameters = useCallback(async () => {
-    if (!editableParams) return;
+    if (!editableParams || hasInvalidParameterDraft) return;
 
     if (workflow.jobId && isCancellableJobStatus(workflow.jobStatus)) {
       const didStopWorkflow = await stopWorkflow();
@@ -1729,6 +1898,7 @@ export function Simulation2Page({
     await updateSimulationParameters(editableParams);
   }, [
     editableParams,
+    hasInvalidParameterDraft,
     stopWorkflow,
     updateSimulationParameters,
     workflow.jobId,
@@ -1742,17 +1912,62 @@ export function Simulation2Page({
     && !!selectedResultField
     && workflow.visualizationStatus === 'active';
   const activeVisualizationPaneIndex = clampVisualizationPaneIndex(
-    visualizationSplitMode,
+    effectiveVisualizationSplitMode,
     selectedVisualizationPane,
   );
   const selectedVisualizationPaneLabel = getVisualizationPaneLabels(
-    visualizationSplitMode,
+    effectiveVisualizationSplitMode,
     t,
   )[activeVisualizationPaneIndex] ?? '-';
 
   const canStartSimulation = !!workflow.simulationId
     && workflow.stage === 'draft'
+    && !isEditing
+    && !hasInvalidParameterDraft
     && (workflow.isExecutable || (needsLlmValidationReview && displayMissingFields.length === 0));
+  const parameterRunBlockedReason = useMemo(() => {
+    if (canStartSimulation) return '';
+    if (
+      isLoading
+      || isBackendActionPending
+      || workflow.stage === 'chatting'
+      || workflow.stage === 'submitting'
+      || workflow.stage === 'visualizing'
+    ) {
+      return workflow.currentStep || t('simulation2.parameters.runBlockedPending');
+    }
+    if (!workflow.simulationId) return t('simulation2.parameters.runBlockedEmpty');
+    if (workflow.stage === 'queued' || workflow.stage === 'running') {
+      return t('simulation2.parameters.runBlockedActive');
+    }
+    if (workflow.stage === 'completed' || workflow.stage === 'ready') {
+      return t('simulation2.parameters.runBlockedCompleted');
+    }
+    if (workflow.stage === 'failed') {
+      return workflow.error || t('simulation2.parameters.runBlockedFailed');
+    }
+    if (workflow.stage === 'cancelled') {
+      return t('simulation2.parameters.runBlockedCancelled');
+    }
+    if (isEditing) return t('simulation2.parameters.runBlockedUnsaved');
+    if (displayMissingFields.length > 0) return t('simulation2.parameters.runBlockedMissing');
+    if (workflowErrorCategory === 'validation' || workflow.stage === 'draft') {
+      return t('simulation2.parameters.runBlockedValidation');
+    }
+    return workflow.currentStep || t('simulation2.toolbar.startNeedsParametersTitle');
+  }, [
+    canStartSimulation,
+    displayMissingFields.length,
+    isBackendActionPending,
+    isEditing,
+    isLoading,
+    t,
+    workflow.currentStep,
+    workflow.error,
+    workflow.simulationId,
+    workflow.stage,
+    workflowErrorCategory,
+  ]);
   const parameterPanelMpiPartition = Array.isArray(workflow.parameters.mpiPartition)
     ? workflow.parameters.mpiPartition as unknown[]
     : null;
@@ -1884,10 +2099,14 @@ export function Simulation2Page({
       validationErrorDetails={parameterPanelValidationError}
       displayMissingFields={displayMissingFields}
       getParameterInputClass={getParameterInputClass}
+      isParameterFieldInvalid={isInvalidParameterField}
       manualParameterInputs={manualParameterInputs}
+      hasInvalidNumericDraft={hasInvalidParameterDraft}
+      invalidExtraParameterKeys={invalidExtraParameterKeys}
       isLoading={isLoading}
       mpiPartition={parameterPanelMpiPartition}
       expectedProcessCount={parameterPanelExpectedProcessCount}
+      warnings={workflow.warnings}
       onAlloySystemChange={handleAlloySystemChange}
       onSolventChange={handleSolventChange}
       onSoluteElementChange={handleSoluteElementChange}
@@ -1914,6 +2133,7 @@ export function Simulation2Page({
   const chatPanelNode = (
     <ChatPanel
       className={chatPanelHeightClass}
+      isActive={workbenchTab === 'chat'}
       messages={messages}
       isWorkflowActive={isWorkflowActive}
       displayNickname={displayNickname}
@@ -1928,6 +2148,7 @@ export function Simulation2Page({
       onInputChange={setInput}
       currentSession={currentChatSession}
       isBackendActionPending={isBackendActionPending}
+      onShowParameters={() => setWorkbenchTab('parameters')}
       onDeletedSession={handleDeletedSession}
       onRenamedSession={handleRenamedSession}
       onSendMessage={sendMessage}
@@ -1963,17 +2184,18 @@ export function Simulation2Page({
   }, [activeVisualizationPaneIndex]);
 
   const handleSelectedVisualizationPaneChange = useCallback((paneIndex: number) => {
-    const nextPaneIndex = clampVisualizationPaneIndex(visualizationSplitMode, paneIndex);
+    const nextPaneIndex = clampVisualizationPaneIndex(effectiveVisualizationSplitMode, paneIndex);
     setSelectedVisualizationPane(nextPaneIndex);
     setSelectedResultField(currentField => visualizationPaneFields[nextPaneIndex] ?? currentField);
-  }, [visualizationPaneFields, visualizationSplitMode]);
+  }, [effectiveVisualizationSplitMode, visualizationPaneFields]);
 
   const handleVisualizationSplitModeChange = useCallback((mode: VisualizationSplitMode) => {
-    const nextPaneIndex = clampVisualizationPaneIndex(mode, selectedVisualizationPane);
-    setVisualizationSplitMode(mode);
+    const nextEffectiveMode = getSupportedVisualizationSplitMode(mode, visualizationSplitCapabilities);
+    const nextPaneIndex = clampVisualizationPaneIndex(nextEffectiveMode, selectedVisualizationPane);
+    setRequestedVisualizationSplitMode(mode);
     setSelectedVisualizationPane(nextPaneIndex);
     setSelectedResultField(currentField => visualizationPaneFields[nextPaneIndex] ?? currentField);
-  }, [selectedVisualizationPane, visualizationPaneFields]);
+  }, [selectedVisualizationPane, visualizationPaneFields, visualizationSplitCapabilities]);
 
   const handleVisualizationSplitCapabilitiesChange = useCallback((
     capabilities: VisualizationSplitCapabilities,
@@ -1987,18 +2209,12 @@ export function Simulation2Page({
   }, []);
 
   useEffect(() => {
-    const supportedMode = getSupportedVisualizationSplitMode(
-      visualizationSplitMode,
-      visualizationSplitCapabilities,
+    const nextPaneIndex = clampVisualizationPaneIndex(
+      effectiveVisualizationSplitMode,
+      selectedVisualizationPane,
     );
-    if (supportedMode !== visualizationSplitMode) {
-      handleVisualizationSplitModeChange(supportedMode);
-    }
-  }, [
-    handleVisualizationSplitModeChange,
-    visualizationSplitCapabilities,
-    visualizationSplitMode,
-  ]);
+    setSelectedResultField(currentField => visualizationPaneFields[nextPaneIndex] ?? currentField);
+  }, [effectiveVisualizationSplitMode, selectedVisualizationPane, visualizationPaneFields]);
 
   const resultWorkspaceProps = {
     selectedResultSummary,
@@ -2016,7 +2232,7 @@ export function Simulation2Page({
     visualizationResultId: workflow.resultId,
     preferExternalVisualizationTools: true,
     visualizationToolsPortalElement,
-    visualizationSplitMode,
+    visualizationSplitMode: effectiveVisualizationSplitMode,
     visualizationPaneFields,
     selectedVisualizationPane: activeVisualizationPaneIndex,
     onSelectedVisualizationPaneChange: handleSelectedVisualizationPaneChange,
@@ -2032,12 +2248,6 @@ export function Simulation2Page({
       workspaceSubtitle={statusLabel}
       toolbarActions={(
         <>
-          <WorkbenchSecondaryActions
-            onRefresh={refreshWorkbench}
-            onOpenFeedbackSheet={canUseFeedback
-              ? () => openFeedbackSheet(workflow.jobId)
-              : undefined}
-          />
           <Button
             type="button"
             size="sm"
@@ -2046,9 +2256,15 @@ export function Simulation2Page({
             onClick={() => void startSimulation()}
             title={canStartSimulation ? t('simulation2.toolbar.startReadyTitle') : t('simulation2.toolbar.startNeedsParametersTitle')}
           >
-            {isLoading ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Play className="mr-1.5 h-3.5 w-3.5" />}
+            {isLoading ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Play className="mr-1.5 h-3.5 w-3.5" />}
             {t('simulation2.toolbar.start')}
           </Button>
+          <WorkbenchSecondaryActions
+            onRefresh={refreshWorkbench}
+            onOpenFeedbackSheet={canUseFeedback
+              ? () => openFeedbackSheet(workflow.jobId)
+              : undefined}
+          />
         </>
       )}
       sidebar={(
@@ -2058,6 +2274,7 @@ export function Simulation2Page({
           currentSimulationTitle={workflow.simulationTitle}
           currentSimulationStatus={workflow.simulationStatus}
           currentJobId={workflow.jobId}
+          jobResults={jobResults}
           refreshKey={sessionListRefreshKey}
           simulationRefreshKey={simulationListRefreshKey}
           jobResultRefreshKey={jobResultRefreshKey}
@@ -2073,6 +2290,7 @@ export function Simulation2Page({
       contextPanel={(
         <ContextPanel
           activeTab={workbenchTab}
+          resultMode={workbenchResultMode}
           chatPanel={(
             <ChatContextPanel
               simulationId={workflow.simulationId}
@@ -2083,10 +2301,14 @@ export function Simulation2Page({
               isLoading={isLoading}
               isEditing={isEditing}
               onStartSimulation={startSimulation}
-              onShowVisualizationTab={() => setWorkbenchTab('visualization')}
-              onShowResultExplorerTab={() => setWorkbenchTab('resultExplorer')}
-              parameterPanel={parameterPanelNode}
-              inputFileCard={inputFileCardNode}
+              onShowVisualizationTab={() => {
+                setWorkbenchResultMode('visualization');
+                setWorkbenchTab('results');
+              }}
+              onShowResultExplorerTab={() => {
+                setWorkbenchResultMode('explorer');
+                setWorkbenchTab('results');
+              }}
             />
           )}
           visualizationPanel={(
@@ -2102,14 +2324,17 @@ export function Simulation2Page({
               openVisualizationTitle={openVizButtonTitle}
               isOpeningVisualization={pendingAction === 'open-viz'}
               isClosingVisualization={pendingAction === 'close-viz'}
-              splitMode={visualizationSplitMode}
+              splitMode={effectiveVisualizationSplitMode}
               splitCapabilities={visualizationSplitCapabilities}
               selectedPaneLabel={selectedVisualizationPaneLabel}
               onFieldChange={handleSelectedResultFieldChange}
               onOpenVisualization={openLatestResultVisualization}
               onCloseVisualization={closeCurrentVisualization}
               onSplitModeChange={handleVisualizationSplitModeChange}
-              onShowResultExplorerTab={() => setWorkbenchTab('resultExplorer')}
+              onShowResultExplorerTab={() => {
+                setWorkbenchResultMode('explorer');
+                setWorkbenchTab('results');
+              }}
               onToolsPortalElementChange={setVisualizationToolsPortalElement}
             />
           )}
@@ -2120,7 +2345,10 @@ export function Simulation2Page({
               visualizationPending={pendingAction === 'open-viz'}
               actionsDisabled={isBackendActionPending}
               onOpenVisualization={handleOpenResultVisualization}
-              onShowVisualizationTab={() => setWorkbenchTab('visualization')}
+              onShowVisualizationTab={() => {
+                setWorkbenchResultMode('visualization');
+                setWorkbenchTab('results');
+              }}
             />
           )}
           nodeMonitoringPanel={(
@@ -2147,11 +2375,27 @@ export function Simulation2Page({
     >
       <WorkbenchTabs
         activeTab={workbenchTab}
+        resultMode={workbenchResultMode}
         onTabChange={setWorkbenchTab}
+        onResultModeChange={setWorkbenchResultMode}
         chatView={(
           <ChatWorkbenchView>
             {chatPanelNode}
           </ChatWorkbenchView>
+        )}
+        parameterView={(
+          <ParametersWorkbenchView
+            parameterPanel={parameterPanelNode}
+            inputFileCard={inputFileCardNode}
+            hasParameters={!!editableParams}
+            canStartSimulation={canStartSimulation}
+            isLoading={isLoading}
+            isEditing={isEditing}
+            missingFields={displayMissingFields}
+            runBlockedReason={parameterRunBlockedReason}
+            onStartSimulation={startSimulation}
+            onShowChat={() => setWorkbenchTab('chat')}
+          />
         )}
         visualizationView={(
           <VisualizationWorkbenchView
@@ -2173,6 +2417,7 @@ export function Simulation2Page({
             <div className="grid min-w-0 gap-3">
               <JobResultListCard
                 simulationId={workflow.simulationId}
+                jobResults={jobResults}
                 simulationTitle={workflow.simulationTitle}
                 refreshKey={jobResultRefreshKey}
                 actionsDisabled={isBackendActionPending}
@@ -2209,7 +2454,18 @@ export function Simulation2Page({
         if (!open) setFeedbackPromptJob(null);
       }}
     >
-      <AlertDialogContent>
+      <AlertDialogContent
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          const returnTarget = feedbackPromptReturnFocusRef.current;
+          feedbackPromptReturnFocusRef.current = null;
+          if (returnTarget?.isConnected && !returnTarget.matches(':disabled')) {
+            returnTarget.focus();
+            return;
+          }
+          document.querySelector<HTMLElement>('[role="tab"][data-state="active"]')?.focus();
+        }}
+      >
         <AlertDialogHeader>
           <AlertDialogTitle>피드백을 남기겠습니까?</AlertDialogTitle>
           <AlertDialogDescription>
@@ -2217,8 +2473,9 @@ export function Simulation2Page({
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>나중에</AlertDialogCancel>
+          <AlertDialogCancel className="[@media(pointer:coarse)]:min-h-11">나중에</AlertDialogCancel>
           <AlertDialogAction
+            className="[@media(pointer:coarse)]:min-h-11"
             onClick={() => {
               if (feedbackPromptJob) openFeedbackSheet(feedbackPromptJob.jobId);
             }}

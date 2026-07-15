@@ -56,7 +56,7 @@ describe('SimulationListCard', () => {
 
   it('loads simulations, paginates locally, and emits selection intents', async () => {
     const user = userEvent.setup();
-    const simulations = Array.from({ length: 6 }, (_, index) => makeSimulation(index + 1));
+    const simulations = Array.from({ length: 11 }, (_, index) => makeSimulation(index + 1));
     const onSelect = vi.fn();
     mockList(simulations);
 
@@ -68,14 +68,14 @@ describe('SimulationListCard', () => {
     );
 
     expect(await screen.findByText('Simulation 1')).toBeInTheDocument();
-    expect(screen.queryByText('Simulation 6')).not.toBeInTheDocument();
+    expect(screen.queryByText('Simulation 11')).not.toBeInTheDocument();
     expect(listSimulations).toHaveBeenCalledWith({ size: 100 });
 
     await user.click(screen.getByTitle('다음'));
-    expect(await screen.findByText('Simulation 6')).toBeInTheDocument();
+    expect(await screen.findByText('Simulation 11')).toBeInTheDocument();
 
-    await user.click(screen.getByText('Simulation 6'));
-    expect(onSelect).toHaveBeenCalledWith(simulations[5]);
+    await user.click(screen.getByText('Simulation 11'));
+    expect(onSelect).toHaveBeenCalledWith(simulations[10]);
   });
 
   it('ignores stale list responses after refreshKey changes', async () => {

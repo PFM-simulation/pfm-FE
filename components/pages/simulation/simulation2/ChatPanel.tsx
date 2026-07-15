@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState, type FormEvent } from 'react';
+import React, { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import {
   AlertCircle,
   Bot,
@@ -13,6 +13,7 @@ import {
   Pencil,
   Play,
   Send,
+  SlidersHorizontal,
   StopCircle,
   ThumbsDown,
   ThumbsUp,
@@ -49,6 +50,7 @@ import type { ChatMessage, WorkflowState } from './workflowTypes';
 const CHAT_TEXTAREA_MIN_HEIGHT = 52;
 const CHAT_TEXTAREA_MAX_HEIGHT = 132;
 const CHAT_SESSION_TITLE_MAX_LENGTH = 200;
+const CHAT_AUTO_SCROLL_THRESHOLD = 96;
 
 type ChatWorkflowView = Pick<
   WorkflowState,
@@ -63,6 +65,7 @@ type ChatWorkflowView = Pick<
 
 interface ChatPanelProps {
   className: string;
+  isActive: boolean;
   messages: ChatMessage[];
   isWorkflowActive: boolean;
   displayNickname: string;
@@ -72,6 +75,7 @@ interface ChatPanelProps {
   workflow: ChatWorkflowView;
   displayMissingFields: string[];
   needsLlmValidationReview: boolean;
+  onShowParameters: () => void;
   globalError: string | null;
   input: string;
   onInputChange: (value: string) => void;
@@ -195,6 +199,9 @@ function ChatPanelHeader({
   const [pendingAction, setPendingAction] = useState<'rename' | 'delete' | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ChatSessionSummary | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const titleErrorId = useId();
+  const editTitleButtonRef = useRef<HTMLButtonElement | null>(null);
+  const deleteSessionButtonRef = useRef<HTMLButtonElement | null>(null);
   const sessionTitle = getSessionTitle(currentSession, t);
   const actionsDisabled = isBackendActionPending || pendingAction !== null || !currentSession;
 
@@ -212,9 +219,14 @@ function ChatPanelHeader({
     setIsEditingTitle(true);
   };
 
+  const closeTitleEdit = () => {
+    setIsEditingTitle(false);
+    requestAnimationFrame(() => editTitleButtonRef.current?.focus());
+  };
+
   const cancelTitleEdit = () => {
     if (pendingAction === 'rename') return;
-    setIsEditingTitle(false);
+    closeTitleEdit();
     setTitleInput(currentSession?.title ?? '');
     setErrorMessage(null);
   };
@@ -233,7 +245,7 @@ function ChatPanelHeader({
       return;
     }
     if (nextTitle === currentSession.title) {
-      setIsEditingTitle(false);
+      closeTitleEdit();
       setErrorMessage(null);
       return;
     }
@@ -243,7 +255,7 @@ function ChatPanelHeader({
     try {
       const updated = await updateChatSession(currentSession.sessionId, { title: nextTitle });
       onRenamedSession(currentSession, updated);
-      setIsEditingTitle(false);
+      closeTitleEdit();
     } catch (error) {
       setErrorMessage(toDisplayError(error).message);
     } finally {
@@ -291,6 +303,8 @@ function ChatPanelHeader({
                   className="h-9 min-w-0 border-[var(--pfm-border,#e2e8f0)] text-sm [@media(pointer:coarse)]:h-11"
                   maxLength={CHAT_SESSION_TITLE_MAX_LENGTH}
                   aria-label={t('simulation2.chat.titleAria')}
+                  aria-invalid={errorMessage ? true : undefined}
+                  aria-describedby={errorMessage ? titleErrorId : undefined}
                   disabled={pendingAction === 'rename'}
                 />
                 <Button
@@ -302,7 +316,7 @@ function ChatPanelHeader({
                   title={t('simulation2.chat.saveTitle')}
                 >
                   {pendingAction === 'rename' ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
                   ) : (
                     <Check className="h-3.5 w-3.5" />
                   )}
@@ -326,6 +340,7 @@ function ChatPanelHeader({
           {!isEditingTitle && (
             <div className="flex shrink-0 items-center gap-0.5">
               <Button
+                ref={editTitleButtonRef}
                 type="button"
                 variant="ghost"
                 size="icon"
@@ -337,6 +352,7 @@ function ChatPanelHeader({
                 <Pencil className="h-3.5 w-3.5" />
               </Button>
               <Button
+                ref={deleteSessionButtonRef}
                 type="button"
                 variant="ghost"
                 size="icon"
@@ -348,7 +364,7 @@ function ChatPanelHeader({
                 }}
               >
                 {pendingAction === 'delete' ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
                 ) : (
                   <Trash2 className="h-3.5 w-3.5" />
                 )}
@@ -357,7 +373,7 @@ function ChatPanelHeader({
           )}
         </div>
         {errorMessage && (
-          <p role="alert" className="pl-10 text-xs text-destructive">
+          <p id={titleErrorId} role="alert" className="pl-10 text-xs text-destructive">
             {errorMessage}
           </p>
         )}
@@ -367,6 +383,12 @@ function ChatPanelHeader({
         deleting={pendingAction === 'delete'}
         onOpenChange={(open) => {
           if (!open && pendingAction !== 'delete') setDeleteTarget(null);
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          const returnTarget = deleteSessionButtonRef.current;
+          if (returnTarget && !returnTarget.disabled) returnTarget.focus();
+          else document.getElementById('simulation-chat-message')?.focus();
         }}
         onConfirm={() => void confirmDeleteSession()}
       />
@@ -452,7 +474,7 @@ function AssistantMessageFeedbackControls({
           onClick={() => void saveFeedback('LIKE')}
         >
           {pendingFeedback === 'LIKE' ? (
-            <Loader2 className="h-3 w-3 animate-spin" />
+            <Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none" />
           ) : (
             <ThumbsUp className="h-3 w-3" />
           )}
@@ -469,7 +491,7 @@ function AssistantMessageFeedbackControls({
           onClick={() => void saveFeedback('DISLIKE')}
         >
           {pendingFeedback === 'DISLIKE' ? (
-            <Loader2 className="h-3 w-3 animate-spin" />
+            <Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none" />
           ) : (
             <ThumbsDown className="h-3 w-3" />
           )}
@@ -494,8 +516,17 @@ function ChatMessages({
   sessionId: string | null;
   canRateAssistantMessages: boolean;
 }) {
+  const { t } = useOptionalLanguage();
+
   return (
-    <>
+    <div
+      className="space-y-4"
+      role="log"
+      aria-label={t('simulation2.chat.messageLog')}
+      aria-live="polite"
+      aria-relevant="additions"
+      aria-atomic="false"
+    >
       {messages.map((message) => {
         const messageKey = getChatMessageKey(message);
         const messageText = getMessageText(message);
@@ -508,7 +539,7 @@ function ChatMessages({
           return (
             <div
               key={messageKey}
-              className="px-3 py-2 text-center text-xs italic text-[var(--pfm-text-muted,#64748b)]"
+              className="px-3 py-2 text-center text-xs italic text-[var(--pfm-text-muted,#64748b)] [overflow-wrap:anywhere]"
             >
               {messageText}
             </div>
@@ -522,15 +553,15 @@ function ChatMessages({
                 <Bot className="h-4 w-4 text-[var(--pfm-primary,#1d4ed8)]" />
               </div>
             )}
-            <div className={`rounded-[var(--pfm-radius-panel,0.75rem)] px-4 py-3 ${
+            <div className={`min-w-0 rounded-[var(--pfm-radius-panel,0.75rem)] px-4 py-3 ${
               message.role === 'user'
                 ? 'max-w-[80%] bg-[var(--pfm-primary,#1d4ed8)] text-white'
                 : 'max-w-[min(42rem,88%)] bg-[var(--pfm-surface-subtle,#f8fafc)] text-[var(--pfm-text,#0f172a)]'
             }`}>
               {message.role === 'assistant' ? (
-                <MarkdownMessage content={messageText} className="max-md:text-[13px]" />
+                <MarkdownMessage content={messageText} className="max-md:text-[13px] [overflow-wrap:anywhere]" />
               ) : (
-                <p className="break-words whitespace-pre-wrap text-sm">{messageText}</p>
+                <p className="break-words whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{messageText}</p>
               )}
               {canShowFeedback && (
                 <AssistantMessageFeedbackControls
@@ -550,7 +581,7 @@ function ChatMessages({
           </div>
         );
       })}
-    </>
+    </div>
   );
 }
 
@@ -562,7 +593,7 @@ function AssistantPendingMessage() {
       </div>
       <div className="max-w-[min(42rem,88%)] rounded-[var(--pfm-radius-panel,0.75rem)] bg-[var(--pfm-surface-subtle,#f8fafc)] px-4 py-3">
         <div className="flex items-center gap-2 text-[13px] text-[var(--pfm-text-muted,#64748b)]">
-          <Loader2 className="h-3.5 w-3.5 flex-shrink-0 animate-spin text-[var(--pfm-primary,#1d4ed8)]" />
+          <Loader2 className="h-3.5 w-3.5 flex-shrink-0 animate-spin text-[var(--pfm-primary,#1d4ed8)] motion-reduce:animate-none" />
           <span className="break-words">챗봇이 답변을 생성중입니다.</span>
         </div>
       </div>
@@ -575,30 +606,43 @@ function JobEventLog({
   currentStep,
   isLoading,
 }: Pick<ChatWorkflowView, 'events' | 'currentStep'> & { isLoading: boolean }) {
-  if (events.length === 0) return null;
+  const { t } = useOptionalLanguage();
+  const isVisible = events.length > 0 || isLoading;
 
   return (
-    <div className="ml-11 max-w-[42rem] rounded-[var(--pfm-radius-panel,0.75rem)] bg-[var(--pfm-surface-inset,#f1f5f9)] px-3 py-2.5 max-sm:ml-0">
-        <div className="space-y-1.5">
+    <div className={isVisible ? 'ml-11 max-w-[42rem] rounded-[var(--pfm-radius-panel,0.75rem)] bg-[var(--pfm-surface-inset,#f1f5f9)] px-3 py-2.5 max-sm:ml-0' : 'sr-only'}>
+        <div
+          className="space-y-1.5"
+          role="log"
+          aria-label={t('simulation2.chat.jobEventLog')}
+          aria-live="polite"
+          aria-relevant="additions"
+          aria-atomic="false"
+        >
           {events.slice(-5).map((event) => {
             const isFailed = event.type?.toLowerCase().includes('fail');
             return (
-              <div key={getJobEventKey(event)} className="flex items-start gap-2 text-[13px] text-[var(--pfm-text-muted,#64748b)]">
+              <div key={getJobEventKey(event)} className="flex min-w-0 items-start gap-2 text-[13px] text-[var(--pfm-text-muted,#64748b)]">
                 {isFailed
-                  ? <AlertCircle className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-red-500" />
+                  ? <AlertCircle className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-red-700 dark:text-red-300" />
                   : <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-green-600" />
                 }
-                <span className={`break-words ${isFailed ? 'text-red-500' : ''}`}>{typeof event.message === 'string' ? event.message : JSON.stringify(event.message)}</span>
+                <span className={`min-w-0 break-words [overflow-wrap:anywhere] ${isFailed ? 'text-red-700 dark:text-red-300' : ''}`}>{typeof event.message === 'string' ? event.message : JSON.stringify(event.message)}</span>
               </div>
             );
           })}
-          {isLoading && (
-            <div className="flex items-start gap-2 text-[13px] text-[var(--pfm-primary,#1d4ed8)]">
-              <Loader2 className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 animate-spin" />
-              <span className="break-words">{currentStep}</span>
-            </div>
-          )}
         </div>
+        {isLoading && (
+          <div
+            className="mt-1.5 flex items-start gap-2 text-[13px] text-[var(--pfm-primary,#1d4ed8)]"
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+          >
+            <Loader2 className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 animate-spin motion-reduce:animate-none" />
+            <span className="break-words">{currentStep}</span>
+          </div>
+        )}
     </div>
   );
 }
@@ -608,8 +652,12 @@ function MissingFieldsNotice({
   stage,
   displayMissingFields,
   needsLlmValidationReview,
-}: Pick<ChatWorkflowView, 'missingFields' | 'stage'> & Pick<ChatPanelProps, 'displayMissingFields' | 'needsLlmValidationReview'>) {
-  if (missingFields.length === 0 || stage !== 'draft') return null;
+  onShowParameters,
+}: Pick<ChatWorkflowView, 'missingFields' | 'stage'> & Pick<ChatPanelProps, 'displayMissingFields' | 'needsLlmValidationReview' | 'onShowParameters'>) {
+  if (missingFields.length === 0 || (stage !== 'draft' && stage !== 'chatting')) return null;
+
+  const visibleMissingFields = displayMissingFields.slice(0, 3);
+  const remainingMissingFieldCount = Math.max(0, displayMissingFields.length - visibleMissingFields.length);
 
   return (
     <div className="flex justify-start gap-3">
@@ -623,8 +671,9 @@ function MissingFieldsNotice({
             : '파라미터 검토가 필요합니다'}
         </p>
         {displayMissingFields.length > 0 && (
-          <p className="text-[13px] text-amber-800 dark:text-amber-300">
-            누락된 파라미터: {displayMissingFields.join(', ')}
+          <p className="break-words text-[13px] text-amber-800 dark:text-amber-300 [overflow-wrap:anywhere]">
+            누락된 파라미터: {visibleMissingFields.join(', ')}
+            {remainingMissingFieldCount > 0 ? ` 외 ${remainingMissingFieldCount}개` : ''}
           </p>
         )}
         <p className="mt-2 text-xs leading-5 text-amber-700 dark:text-amber-400">
@@ -632,6 +681,16 @@ function MissingFieldsNotice({
             ? '필수 항목은 채워졌습니다. 숫자 범위와 파라미터 조합이 물리적으로 타당한지 확인해주세요.'
             : '파라미터 패널에서 값을 직접 입력하거나 기본값을 적용해주세요.'}
         </p>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="mt-3 min-h-11 border-amber-500/70 bg-white px-3 text-xs font-semibold text-amber-900 hover:bg-amber-100 hover:text-amber-950 dark:bg-amber-950/30 dark:text-amber-100 dark:hover:bg-amber-900/50"
+          onClick={onShowParameters}
+        >
+          <SlidersHorizontal className="h-4 w-4" />
+          Parameters 열기
+        </Button>
       </div>
     </div>
   );
@@ -647,7 +706,7 @@ function WorkflowErrorNotice({
         <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-destructive/10">
           <AlertCircle className="h-4 w-4 text-destructive" />
         </div>
-        <div className="max-w-[92%] flex-1">
+        <div className="min-w-0 max-w-[92%] flex-1 [overflow-wrap:anywhere]">
           <ApiErrorNotice error={errorDetails} showDetails compact />
         </div>
       </div>
@@ -661,7 +720,7 @@ function WorkflowErrorNotice({
       <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-destructive/10">
         <AlertCircle className="h-4 w-4 text-destructive" />
       </div>
-      <div className="max-w-[92%] flex-1">
+      <div className="min-w-0 max-w-[92%] flex-1 [overflow-wrap:anywhere]">
         <ApiErrorNotice error={toDisplayError(error)} compact />
       </div>
     </div>
@@ -774,7 +833,7 @@ function ChatActionToolbar({
           title={stopJobButtonTitle}
         >
           {isCancelJobPending ? (
-            <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
+            <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin motion-reduce:animate-none" />
           ) : (
             <StopCircle className="h-3.5 w-3.5 mr-1" />
           )}
@@ -791,7 +850,7 @@ function ChatActionToolbar({
           className={`h-9 text-xs [@media(pointer:coarse)]:h-11 ${canOpenViz && !isBackendActionPending ? '' : 'cursor-not-allowed opacity-60'}`}
         >
           {isOpenVizPending ? (
-            <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
+            <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin motion-reduce:animate-none" />
           ) : canOpenViz ? (
             <Eye className="h-3.5 w-3.5 mr-1" />
           ) : (
@@ -810,7 +869,7 @@ function ChatActionToolbar({
           title={isBackendActionPending ? t('simulation2.requestPending') : t('simulation2.closeVisualization')}
         >
           {isCloseVizPending ? (
-            <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
+            <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin motion-reduce:animate-none" />
           ) : (
             <EyeOff className="h-3.5 w-3.5 mr-1" />
           )}
@@ -822,19 +881,20 @@ function ChatActionToolbar({
 }
 
 function ChatInput({
+  isActive,
   input,
   isLoading,
   onInputChange,
   onSendMessage,
-}: Pick<ChatPanelProps, 'input' | 'isLoading' | 'onInputChange' | 'onSendMessage'>) {
+}: Pick<ChatPanelProps, 'isActive' | 'input' | 'isLoading' | 'onInputChange' | 'onSendMessage'>) {
   const { t } = useOptionalLanguage();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
-    if (textareaRef.current) {
+    if (isActive && textareaRef.current) {
       resizeChatTextarea(textareaRef.current);
     }
-  }, [input]);
+  }, [input, isActive]);
 
   return (
     <div className="flex items-end gap-2">
@@ -851,6 +911,7 @@ function ChatInput({
             void onSendMessage();
           }
         }}
+        aria-label={t('simulation2.chat.messageInputLabel')}
         placeholder={t('simulation2.chat.inputPlaceholder')}
         className="h-[52px] min-h-[52px] resize-none overflow-hidden rounded-[var(--pfm-radius-control,0.5rem)] border-[var(--pfm-border-strong,#cbd5e1)] bg-[var(--pfm-surface,#fff)] px-4 py-3 text-sm leading-5 focus-visible:ring-[var(--pfm-primary,#1d4ed8)]"
         disabled={isLoading}
@@ -863,7 +924,7 @@ function ChatInput({
         title={t('simulation2.chat.sendMessage')}
       >
         {isLoading
-          ? <Loader2 className="animate-spin" />
+          ? <Loader2 className="animate-spin motion-reduce:animate-none" />
           : <Send />}
       </Button>
     </div>
@@ -872,6 +933,7 @@ function ChatInput({
 
 export function ChatPanel({
   className,
+  isActive,
   messages,
   isWorkflowActive,
   displayNickname,
@@ -881,6 +943,7 @@ export function ChatPanel({
   workflow,
   displayMissingFields,
   needsLlmValidationReview,
+  onShowParameters,
   globalError,
   input,
   onInputChange,
@@ -909,10 +972,44 @@ export function ChatPanel({
   canRateAssistantMessages,
 }: ChatPanelProps) {
   const chatScrollRef = useRef<HTMLDivElement>(null);
+  const shouldAutoScrollRef = useRef(true);
 
   useEffect(() => {
-    scrollScrollAreaToBottom(chatScrollRef.current);
-  }, [messages, isAwaitingAssistantResponse, workflow.events, workflow.stage]);
+    const viewport = chatScrollRef.current?.querySelector<HTMLDivElement>('[data-radix-scroll-area-viewport]');
+    if (!viewport) return;
+
+    const updateAutoScrollPreference = () => {
+      const distanceFromBottom = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight;
+      shouldAutoScrollRef.current = distanceFromBottom <= CHAT_AUTO_SCROLL_THRESHOLD;
+    };
+
+    viewport.addEventListener('scroll', updateAutoScrollPreference, { passive: true });
+
+    return () => viewport.removeEventListener('scroll', updateAutoScrollPreference);
+  }, []);
+
+  useEffect(() => {
+    if (isActive && shouldAutoScrollRef.current) {
+      const scrollBehavior = typeof window.matchMedia === 'function'
+        && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        ? 'auto'
+        : 'smooth';
+      scrollScrollAreaToBottom(chatScrollRef.current, scrollBehavior);
+    }
+  }, [
+    canStartSimulation,
+    globalError,
+    isAwaitingAssistantResponse,
+    isLoading,
+    messages,
+    workflow.currentStep,
+    workflow.error,
+    workflow.errorDetails,
+    workflow.events,
+    workflow.missingFields,
+    workflow.stage,
+    isActive,
+  ]);
 
   return (
     <Card className={`flex min-h-0 flex-col overflow-hidden rounded-none border-0 bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#0f172a)] shadow-none ${className}`}>
@@ -954,6 +1051,7 @@ export function ChatPanel({
                 stage={workflow.stage}
                 displayMissingFields={displayMissingFields}
                 needsLlmValidationReview={needsLlmValidationReview}
+                onShowParameters={onShowParameters}
               />
               <WorkflowErrorNotice
                 error={workflow.error}
@@ -996,6 +1094,7 @@ export function ChatPanel({
             onCloseCurrentVisualization={onCloseCurrentVisualization}
           />
           <ChatInput
+            isActive={isActive}
             input={input}
             isLoading={isLoading}
             onInputChange={onInputChange}

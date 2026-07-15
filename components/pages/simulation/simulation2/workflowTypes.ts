@@ -43,7 +43,13 @@ export interface WorkflowParameters extends SimulationParametersDto {
   mpiPartition?: unknown[];
 }
 
-export type ManualParameterValue = string | number | string[] | number[];
+export type ManualParameterValue =
+  | string
+  | number
+  | boolean
+  | null
+  | ManualParameterValue[]
+  | { [key: string]: ManualParameterValue };
 
 export interface EditableSimulationParameters {
   alloySystem: string;

@@ -22,7 +22,7 @@ interface UseSimulationJobResultsOptions {
   refreshKey?: number;
 }
 
-interface UseSimulationJobResultsResult {
+export interface SimulationJobResultsState {
   jobs: JobSummary[] | null;
   results: ResultSummary[] | null;
   error: string | null;
@@ -33,7 +33,7 @@ interface UseSimulationJobResultsResult {
 export function useSimulationJobResults({
   simulationId,
   refreshKey,
-}: UseSimulationJobResultsOptions): UseSimulationJobResultsResult {
+}: UseSimulationJobResultsOptions): SimulationJobResultsState {
   const [jobs, setJobs] = useState<JobSummary[] | null>(null);
   const [results, setResults] = useState<ResultSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);

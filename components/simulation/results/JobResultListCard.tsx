@@ -30,7 +30,10 @@ import {
   type ResultSummary,
 } from '@/lib/api/results';
 import { formatRelativeTime } from '@/lib/utils';
-import { useSimulationJobResults } from '@/components/simulation/sessions/useSimulationJobResults';
+import {
+  useSimulationJobResults,
+  type SimulationJobResultsState,
+} from '@/components/simulation/sessions/useSimulationJobResults';
 import {
   PfmStatusPill,
   RESULT_SUBTLE_SURFACE_STYLE,
@@ -40,6 +43,7 @@ import {
 
 interface JobResultListCardProps {
   simulationId: string | null;
+  jobResults?: SimulationJobResultsState;
   // 어떤 시뮬레이션의 잡/결과인지 사용자에게 보여주기 위한 제목.
   simulationTitle?: string | null;
   // 폴링/현재 워크플로우 진행으로 갱신이 필요할 때 부모가 키를 증가시킨다.
@@ -109,10 +113,10 @@ function formatMpiSummary(job: JobSummary) {
     : `MPI ${processes}`;
 }
 
-export function JobResultListCard({
+function JobResultListCardContent({
   simulationId,
+  jobResults,
   simulationTitle,
-  refreshKey,
   actionsDisabled = false,
   onCancelJob,
   onSelectResult,
@@ -121,14 +125,14 @@ export function JobResultListCard({
   onOpenFeedbackSheet,
   selectedResultId = null,
   bare = false,
-}: JobResultListCardProps) {
+}: JobResultListCardProps & { jobResults: SimulationJobResultsState }) {
   const {
     jobs,
     results,
     error,
     loading,
     refresh,
-  } = useSimulationJobResults({ simulationId, refreshKey });
+  } = jobResults;
 
   const resultsByJobId = React.useMemo(() => {
     const resultMap = new Map<string, ResultSummary>();
@@ -149,7 +153,7 @@ export function JobResultListCard({
       disabled={loading || !simulationId}
       title="새로고침"
     >
-      <RotateCcw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+      <RotateCcw className={`h-4 w-4 ${loading ? 'animate-spin motion-reduce:animate-none' : ''}`} />
     </Button>
   );
 
@@ -204,7 +208,7 @@ export function JobResultListCard({
 
         {loading && !jobs && !results && (
           <div className="flex items-center justify-center py-4">
-            <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+            <Loader2 className="h-4 w-4 animate-spin text-muted-foreground motion-reduce:animate-none" />
           </div>
         )}
 
@@ -274,6 +278,7 @@ export function JobResultListCard({
                             <button
                               type="button"
                               disabled={!canSelectResult}
+                              aria-pressed={isSelected}
                               onClick={() => onSelectResult?.(result)}
                               title={canSelectResult ? '결과 상세 선택' : undefined}
                               className={`group flex min-h-9 min-w-0 items-center gap-2 text-left [@media(pointer:coarse)]:min-h-11 ${
@@ -364,7 +369,7 @@ export function JobResultListCard({
                           <details className="group" style={RESULT_SUBTLE_SURFACE_STYLE}>
                             <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-3 text-[13px] font-semibold text-[var(--pfm-primary,#1e3a5f)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--pfm-primary,#1e3a5f)] [&::-webkit-details-marker]:hidden">
                               Technical details
-                              <ChevronDown aria-hidden="true" className="h-4 w-4 transition-transform group-open:rotate-180" />
+                              <ChevronDown aria-hidden="true" className="h-4 w-4 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
                             </summary>
                             <dl className="space-y-2 border-t px-3 py-3 text-xs">
                               <div className="grid grid-cols-[5rem_minmax(0,1fr)] gap-2">
@@ -415,4 +420,21 @@ export function JobResultListCard({
       <CardContent className="min-w-0 p-4 pt-0 md:p-5 md:pt-0">{body}</CardContent>
     </Card>
   );
+}
+
+function JobResultListCardWithLocalData(props: JobResultListCardProps) {
+  const jobResults = useSimulationJobResults({
+    simulationId: props.simulationId,
+    refreshKey: props.refreshKey,
+  });
+
+  return <JobResultListCardContent {...props} jobResults={jobResults} />;
+}
+
+export function JobResultListCard(props: JobResultListCardProps) {
+  if (props.jobResults) {
+    return <JobResultListCardContent {...props} jobResults={props.jobResults} />;
+  }
+
+  return <JobResultListCardWithLocalData {...props} />;
 }

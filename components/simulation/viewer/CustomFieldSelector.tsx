@@ -51,6 +51,7 @@ export function CustomFieldSelector({
 }: CustomFieldSelectorProps) {
   const { t } = useOptionalLanguage();
   const fieldControlId = useId();
+  const validationErrorId = `${fieldControlId}-expression-error`;
   const fieldOptions = useMemo(
     () => getUniqueFields(fieldsAvailable, selectedField),
     [fieldsAvailable, selectedField],
@@ -127,10 +128,11 @@ export function CustomFieldSelector({
             <Input
               id={`${fieldControlId}-expression`}
               name="visualizationFieldExpression"
-              className={cn('font-mono text-xs', inputClassName)}
+              className={cn('font-mono text-xs [@media(pointer:coarse)]:h-11', inputClassName)}
               value={expressionDraft}
               aria-label={t('simulation2.customField.option')}
               aria-invalid={validationError ? true : undefined}
+              aria-describedby={validationError ? validationErrorId : undefined}
               placeholder="Mn+2Si"
               onChange={event => {
                 setExpressionDraft(event.target.value);
@@ -146,14 +148,16 @@ export function CustomFieldSelector({
             <Button
               type="button"
               size="sm"
-              className={compact ? 'h-8 px-2 text-xs' : 'h-8 text-xs'}
+              className={compact
+                ? 'h-8 px-2 text-xs [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11'
+                : 'h-8 text-xs [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11'}
               onClick={applyCustomField}
             >
               {t('simulation2.customField.apply')}
             </Button>
           </div>
           {validationError ? (
-            <p className="text-[11px] leading-4 text-destructive">{validationError}</p>
+            <p id={validationErrorId} role="alert" className="text-[11px] leading-4 text-destructive">{validationError}</p>
           ) : null}
         </div>
       ) : null}

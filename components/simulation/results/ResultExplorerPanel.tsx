@@ -143,7 +143,7 @@ function FileRow({
         onClick={onDownload}
         title="파일 다운로드"
       >
-        {downloading ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : <Download className="mr-1 h-3 w-3" />}
+        {downloading ? <Loader2 className="mr-1 h-3 w-3 animate-spin motion-reduce:animate-none" /> : <Download className="mr-1 h-3 w-3" />}
         받기
       </Button>
     </div>
@@ -246,12 +246,12 @@ export function ResultExplorerPanel({
 
   return (
     <Card className="shadow-none" style={RESULT_SURFACE_STYLE}>
-      <CardHeader className="flex flex-row items-center justify-between gap-3 p-4 md:p-5">
+      <CardHeader className="flex flex-col items-stretch gap-3 p-4 sm:flex-row sm:items-center sm:justify-between md:p-5">
         <CardTitle className="flex min-w-0 items-center gap-2 text-base">
-          <FolderSearch className="h-4 w-4 text-[var(--pfm-primary,#1e3a5f)]" />
-          <span className="truncate">Result Explorer</span>
+          <FolderSearch className="h-4 w-4 shrink-0 text-[var(--pfm-primary,#1e3a5f)]" />
+          <span className="break-words leading-tight">Result Explorer</span>
         </CardTitle>
-        <div className="flex flex-shrink-0 items-center gap-1.5">
+        <div className="flex flex-shrink-0 items-center self-end gap-1.5 sm:self-auto">
           <Button
             type="button"
             variant="outline"
@@ -261,7 +261,7 @@ export function ResultExplorerPanel({
             onClick={() => void loadDetail()}
             title="결과 상세 새로고침"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${detailLoading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`h-3.5 w-3.5 ${detailLoading ? 'animate-spin motion-reduce:animate-none' : ''}`} />
           </Button>
           {resultSummary && (
             <Button
@@ -279,7 +279,7 @@ export function ResultExplorerPanel({
                     : '완료된 결과만 시각화할 수 있습니다'
               }
             >
-              {visualizationPending ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <Eye className="mr-1 h-3.5 w-3.5" />}
+              {visualizationPending ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Eye className="mr-1 h-3.5 w-3.5" />}
               시각화 열기
             </Button>
           )}
@@ -289,7 +289,7 @@ export function ResultExplorerPanel({
         {detailError != null && <ApiErrorNotice error={detailError} compact showDetails />}
         {detailLoading && !detail && (
           <div className="flex items-center justify-center py-6">
-            <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+            <Loader2 className="h-4 w-4 animate-spin text-muted-foreground motion-reduce:animate-none" />
           </div>
         )}
 
@@ -318,7 +318,7 @@ export function ResultExplorerPanel({
           >
             <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-3 text-[13px] font-semibold text-[var(--pfm-primary,#1e3a5f)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--pfm-primary,#1e3a5f)] [&::-webkit-details-marker]:hidden">
               Technical details
-              <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" aria-hidden="true" />
+              <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
             </summary>
             <dl className="grid grid-cols-2 gap-2 border-t p-3">
               {technicalMetrics.map(metric => (
@@ -342,6 +342,7 @@ export function ResultExplorerPanel({
                     type="button"
                     className="min-h-9 max-w-full rounded-[var(--pfm-radius-control,8px)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pfm-primary,#1e3a5f)] [@media(pointer:coarse)]:min-h-11"
                     onClick={() => setPreferredField(field)}
+                    aria-pressed={field === selectedField}
                     title={`${field} 필드 선택`}
                   >
                     <Badge variant={field === selectedField ? 'default' : 'secondary'} className="max-w-full cursor-pointer truncate text-xs">

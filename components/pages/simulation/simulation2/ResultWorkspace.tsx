@@ -6,6 +6,7 @@ import { Eye, Loader2, StopCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ResultExplorerPanel } from '@/components/simulation/results/ResultExplorerPanel';
 import { VtkResultViewer } from '@/components/simulation/viewer/VtkResultViewer';
+import { VtkRequestCacheProvider } from '@/components/simulation/viewer/VtkRequestCache';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import {
   clampVisualizationColumnSplitPercent,
@@ -63,8 +64,15 @@ function ResultWorkspaceHeader({
   const { t } = useOptionalLanguage();
 
   return (
-    <div className="flex min-h-11 items-center justify-between gap-2 border-b border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] px-3 py-1.5 max-sm:flex-col max-sm:items-start max-sm:py-2 md:px-4">
-      <h2 className="flex min-w-0 items-center gap-2 text-sm font-semibold text-[var(--pfm-text,#132238)]">
+    <div
+      className={cn(
+        'flex min-h-11 items-center justify-between gap-2 border-b border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] px-3 py-1.5 max-sm:flex-col max-sm:items-start max-sm:py-2 md:px-4',
+        canStopJob
+          ? '[@media(max-height:536px)]:min-h-0 [@media(max-height:536px)]:py-0.5'
+          : '[@media(max-height:536px)]:hidden',
+      )}
+    >
+      <h2 className="flex min-w-0 items-center gap-2 text-sm font-semibold text-[var(--pfm-text,#132238)] [@media(max-height:536px)]:hidden">
         <Eye className="h-4 w-4 text-[var(--pfm-primary,#07539a)]" />
         <span className="inline max-sm:hidden">{t('simulation2.resultWorkspace.title')}</span>
         <span className="hidden max-sm:inline">{t('simulation2.resultWorkspace.shortTitle')}</span>
@@ -80,7 +88,7 @@ function ResultWorkspaceHeader({
             title={stopJobButtonTitle}
           >
             {isCancelJobPending ? (
-              <Loader2 className="mr-1 h-4 w-4 animate-spin max-md:h-3 max-md:w-3" />
+              <Loader2 className="mr-1 h-4 w-4 animate-spin max-md:h-3 max-md:w-3 motion-reduce:animate-none" />
             ) : (
               <StopCircle className="mr-1 h-4 w-4 max-md:h-3 max-md:w-3" />
             )}
@@ -184,6 +192,7 @@ export function ResultWorkspace({
   const lastReportedSplitCapabilitiesRef = useRef<VisualizationSplitCapabilities | null>(null);
   const [splitColumnPercent, setSplitColumnPercent] = useState(50);
   const [splitRowPercent, setSplitRowPercent] = useState(50);
+  const [splitSurfaceSize, setSplitSurfaceSize] = useState({ width: 0, height: 0 });
   const [visualizationChromePortalElement, setVisualizationChromePortalElement] = useState<HTMLDivElement | null>(null);
   const headerProps = {
     canStopJob,
@@ -223,15 +232,21 @@ export function ResultWorkspace({
 
   useEffect(() => {
     const surface = viewerSurfaceRef.current;
-    if (!shouldShowViewer || !showVisualization || !surface || !onVisualizationSplitCapabilitiesChange) {
+    if (!shouldShowViewer || !showVisualization || !surface) {
       return undefined;
     }
 
     const reportCapabilities = (width: number, height: number) => {
       if (width <= 0 || height <= 0) return;
 
+      setSplitSurfaceSize(current => (
+        current.width === width && current.height === height
+          ? current
+          : { width, height }
+      ));
       setSplitColumnPercent(percent => clampVisualizationColumnSplitPercent(percent, width));
       setSplitRowPercent(percent => clampVisualizationRowSplitPercent(percent, height));
+      if (!onVisualizationSplitCapabilitiesChange) return;
       const nextCapabilities = getVisualizationSplitCapabilities(width, height);
       const previousCapabilities = lastReportedSplitCapabilitiesRef.current;
       if (
@@ -433,7 +448,11 @@ export function ResultWorkspace({
     );
   };
 
-  const splitHandleClass = 'relative z-20 touch-none rounded-none border-0 bg-[var(--pfm-border-strong,#becbda)] p-0 outline-none transition-colors hover:bg-[var(--pfm-primary,#07539a)] focus-visible:bg-[var(--pfm-primary,#07539a)] focus-visible:ring-2 focus-visible:ring-[var(--pfm-primary,#07539a)]';
+  const splitHandleClass = 'relative z-20 touch-none rounded-none border-0 bg-[var(--pfm-border-strong,#becbda)] p-0 outline-none transition-colors motion-reduce:transition-none hover:bg-[var(--pfm-primary,#07539a)] focus-visible:bg-[var(--pfm-primary,#07539a)] focus-visible:ring-2 focus-visible:ring-[var(--pfm-primary,#07539a)]';
+  const splitColumnMin = Math.round(clampVisualizationColumnSplitPercent(0, splitSurfaceSize.width));
+  const splitColumnMax = Math.round(clampVisualizationColumnSplitPercent(100, splitSurfaceSize.width));
+  const splitRowMin = Math.round(clampVisualizationRowSplitPercent(0, splitSurfaceSize.height));
+  const splitRowMax = Math.round(clampVisualizationRowSplitPercent(100, splitSurfaceSize.height));
 
   const viewerContent = (() => {
     if (visualizationSplitMode === 'single') {
@@ -459,6 +478,9 @@ export function ResultWorkspace({
             className={cn(splitHandleClass, "cursor-col-resize after:absolute after:-inset-x-[17px] after:inset-y-0 after:content-['']")}
             aria-label={t('simulation2.resultWorkspace.resizeSplitTwo')}
             aria-orientation="vertical"
+            aria-valuemin={splitColumnMin}
+            aria-valuemax={splitColumnMax}
+            aria-valuenow={Math.round(splitColumnPercent)}
             role="separator"
             onPointerDown={beginColumnResize}
             onKeyDown={handleColumnHandleKeyDown}
@@ -486,6 +508,9 @@ export function ResultWorkspace({
           style={{ gridColumn: 2, gridRow: '1 / 4' }}
           aria-label={t('simulation2.resultWorkspace.resizeSplitFourColumns')}
           aria-orientation="vertical"
+          aria-valuemin={splitColumnMin}
+          aria-valuemax={splitColumnMax}
+          aria-valuenow={Math.round(splitColumnPercent)}
           role="separator"
           onPointerDown={beginColumnResize}
           onKeyDown={handleColumnHandleKeyDown}
@@ -499,6 +524,9 @@ export function ResultWorkspace({
           style={{ gridColumn: '1 / 4', gridRow: 2 }}
           aria-label={t('simulation2.resultWorkspace.resizeSplitFourRows')}
           aria-orientation="horizontal"
+          aria-valuemin={splitRowMin}
+          aria-valuemax={splitRowMax}
+          aria-valuenow={Math.round(splitRowPercent)}
           role="separator"
           onPointerDown={beginRowResize}
           onKeyDown={handleRowHandleKeyDown}
@@ -538,7 +566,9 @@ export function ResultWorkspace({
               />
             )}
             <div ref={viewerSurfaceRef} className="min-h-0 flex-1">
-              {viewerContent}
+              <VtkRequestCacheProvider>
+                {viewerContent}
+              </VtkRequestCacheProvider>
             </div>
           </div>
         </section>

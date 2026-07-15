@@ -45,6 +45,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 
+import { VtkViewerToolbar } from './VtkViewerToolbar';
 import {
   useVtkTimestepCache,
   VTK_TIMESTEP_CACHE_RADIUS,
@@ -1355,7 +1356,7 @@ function AnalysisHoverChart({
                 height={height}
                 rx="1"
                 className={cn(
-                  'fill-primary/60 transition-colors',
+                  'fill-primary/60 transition-colors motion-reduce:transition-none',
                   hoveredRow?.id === row.id && 'fill-primary',
                 )}
               />
@@ -1381,7 +1382,7 @@ function AnalysisHoverChart({
                 r={hoveredRow?.id === row.id ? 3.4 : 2.4}
                 vectorEffect="non-scaling-stroke"
                 className={cn(
-                  'fill-background stroke-primary transition-all',
+                  'fill-background stroke-primary transition-all motion-reduce:transition-none',
                   hoveredRow?.id === row.id && 'fill-primary',
                 )}
                 strokeWidth="1.4"
@@ -1963,6 +1964,7 @@ function AnalysisToolHeader({
 }
 
 function LabeledToolbarButton({
+  id,
   icon,
   label,
   title,
@@ -1972,6 +1974,7 @@ function LabeledToolbarButton({
   ariaPressed,
   onClick,
 }: {
+  id?: string;
   icon: React.ReactNode;
   label: string;
   title: string;
@@ -1983,11 +1986,12 @@ function LabeledToolbarButton({
 }) {
   return (
     <Button
+      id={id}
       type="button"
       variant={variant}
       size="sm"
       className={cn(
-        'h-9 min-w-9 gap-1.5 rounded-[var(--pfm-radius-control,8px)] px-2 text-xs leading-none [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11',
+        'h-9 min-w-9 gap-1.5 rounded-[var(--pfm-radius-control,8px)] px-2 text-xs leading-none max-sm:h-11 max-sm:min-w-11 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11',
         className,
       )}
       title={title}
@@ -3100,195 +3104,243 @@ export function VtkResultViewer({
 
   const viewerChromeNode = showViewerChrome ? (
     <>
-      <div className="flex min-h-11 flex-nowrap items-center gap-2 overflow-x-auto overscroll-x-contain border-b border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] px-2.5 py-1.5 [scrollbar-width:thin] md:px-3">
-        {!shouldUseExternalToolLayout && (
-          <CustomFieldSelector
-            selectedField={fieldName}
-            fieldsAvailable={fieldsAvailable}
-            className="max-xl:shrink-0"
-            triggerClassName="h-9 w-[168px] shrink-0 rounded-[var(--pfm-radius-control,8px)] text-xs [@media(pointer:coarse)]:h-11"
-            inputClassName="h-9 [@media(pointer:coarse)]:h-11"
-            compact
-            onFieldChange={onFieldChange}
-          />
-        )}
+      <VtkViewerToolbar
+        ariaLabel={t('simulation2.vtk.viewerControls')}
+        showAdvancedLabel={t('simulation2.vtk.showAdvancedControls')}
+        hideAdvancedLabel={t('simulation2.vtk.hideAdvancedControls')}
+      >
+        {({ advancedControlClassName, controlIds, mobileAdvancedExpanded, mobileDisclosure }) => (
+          <>
+            {!shouldUseExternalToolLayout && (
+              <CustomFieldSelector
+                selectedField={fieldName}
+                fieldsAvailable={fieldsAvailable}
+                className="max-xl:shrink-0"
+                triggerClassName="h-9 w-[168px] shrink-0 rounded-[var(--pfm-radius-control,8px)] text-xs max-sm:h-11 [@media(pointer:coarse)]:h-11"
+                inputClassName="h-9 max-sm:h-11 [@media(pointer:coarse)]:h-11"
+                compact
+                onFieldChange={onFieldChange}
+              />
+            )}
 
-        <Select
-          name="renderMode"
-          value={selectedRenderMode}
-          onValueChange={value => setSelectedRenderMode(value as VtkRenderMode)}
-        >
-          <SelectTrigger
-            id={`${formControlIdPrefix}-render-mode`}
-            className="h-9 w-[124px] shrink-0 rounded-[var(--pfm-radius-control,8px)] text-xs [@media(pointer:coarse)]:h-11"
-            title={t('simulation2.vtk.renderMode')}
-            aria-label={t('simulation2.vtk.renderMode')}
-          >
-            <SelectValue placeholder={t('simulation2.vtk.renderMode')} />
-          </SelectTrigger>
-          <SelectContent>
-            {VTK_RENDER_MODE_OPTIONS.map(option => (
-              <SelectItem
-                key={option.value}
-                value={option.value}
+            {mobileDisclosure}
+
+            <div
+              id={controlIds.settings}
+              className={cn(
+                'max-sm:flex max-sm:w-full max-sm:flex-wrap max-sm:items-center max-sm:gap-2 sm:contents',
+                advancedControlClassName,
+              )}
+            >
+              <Select
+                name="renderMode"
+                value={selectedRenderMode}
+                onValueChange={value => setSelectedRenderMode(value as VtkRenderMode)}
               >
-                {t(option.labelKey)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+                <SelectTrigger
+                  id={`${formControlIdPrefix}-render-mode`}
+                  className="h-9 w-[124px] shrink-0 rounded-[var(--pfm-radius-control,8px)] text-xs max-sm:h-11 [@media(pointer:coarse)]:h-11"
+                  title={t('simulation2.vtk.renderMode')}
+                  aria-label={t('simulation2.vtk.renderMode')}
+                >
+                  <SelectValue placeholder={t('simulation2.vtk.renderMode')} />
+                </SelectTrigger>
+                <SelectContent>
+                  {VTK_RENDER_MODE_OPTIONS.map(option => (
+                    <SelectItem
+                      key={option.value}
+                      value={option.value}
+                    >
+                      {t(option.labelKey)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
 
-        <label
-          htmlFor={`${formControlIdPrefix}-background-color`}
-          className="flex h-9 shrink-0 items-center gap-2 rounded-[var(--pfm-radius-control,8px)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] px-2 text-xs [@media(pointer:coarse)]:h-11"
-          title={t('simulation2.vtk.background')}
-        >
-          <span className="hidden text-[var(--pfm-text-muted,#5d6b7c)] min-[1100px]:inline">{t('simulation2.vtk.background')}</span>
-          <input
-            id={`${formControlIdPrefix}-background-color`}
-            name="viewerBackgroundColor"
-            type="color"
-            value={viewerBackgroundColor}
-            aria-label="VTK viewer background color"
-            className="h-5 w-8 cursor-pointer rounded border border-input bg-transparent p-0"
-            onChange={event => setViewerBackgroundColor(event.target.value)}
-          />
-        </label>
+              <label
+                htmlFor={`${formControlIdPrefix}-background-color`}
+                className="flex h-9 shrink-0 items-center gap-2 rounded-[var(--pfm-radius-control,8px)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] px-2 text-xs max-sm:h-11 [@media(pointer:coarse)]:h-11"
+                title={t('simulation2.vtk.background')}
+              >
+                <span className="hidden text-[var(--pfm-text-muted,#5d6b7c)] min-[1100px]:inline">{t('simulation2.vtk.background')}</span>
+                <input
+                  id={`${formControlIdPrefix}-background-color`}
+                  name="viewerBackgroundColor"
+                  type="color"
+                  value={viewerBackgroundColor}
+                  aria-label="VTK viewer background color"
+                  className="h-5 w-8 cursor-pointer rounded border border-input bg-transparent p-0"
+                  onChange={event => setViewerBackgroundColor(event.target.value)}
+                />
+              </label>
+            </div>
 
-        <div className="flex min-w-[300px] flex-1 flex-nowrap items-center gap-1.5 rounded-[var(--pfm-radius-control,8px)] bg-[var(--pfm-surface-subtle,#f7f9fc)] p-1">
-          <LabeledToolbarButton
-            icon={<ChevronFirst className="h-4 w-4" />}
-            label="-5"
-            title={`-5 ${t('simulation2.viewerControl.timestep')}`}
-            disabled={!canUseTimeline}
-            onClick={() => handleTimelineMove(-VTK_TIMESTEP_CACHE_RADIUS)}
-          />
-          <LabeledToolbarButton
-            icon={<SkipBack className="h-4 w-4" />}
-            label={t('simulation2.vtk.previous')}
-            title={`-1 ${t('simulation2.viewerControl.timestep')}`}
-            disabled={!canUseTimeline}
-            onClick={() => handleTimelineMove(-1)}
-          />
-          <Slider
-            id={`${formControlIdPrefix}-timestep`}
-            name="timestep"
-            aria-label={t('simulation2.viewerControl.timestep')}
-            className="pfm-touch-slider min-w-[96px] flex-1 basis-[140px] [@media(pointer:coarse)]:h-11"
-            min={cache.firstTimestep ?? 0}
-            max={cache.lastTimestep ?? 0}
-            step={1}
-            value={[currentSliderValue]}
-            disabled={!canUseTimeline}
-            onValueChange={value => setDraftTimestep(value[0] ?? null)}
-            onValueCommit={value => commitTimestep(value[0] ?? null)}
-          />
-          <div className="flex items-center gap-1">
-            <Input
-              id={`${formControlIdPrefix}-timestep-input`}
-              name="timestepInput"
-              value={timestepInputDraft}
-              aria-label={t('simulation2.vtk.directTimestepInput')}
-              aria-invalid={timestepInputError ? true : undefined}
-              title={directTimestepInputHint}
-              inputMode="numeric"
-              min={0}
-              max={directTimestepMax ?? undefined}
-              placeholder={directTimestepMax === null ? '0' : `0-${directTimestepMax}`}
-              className="h-9 w-20 rounded-[var(--pfm-radius-control,8px)] px-2 text-xs font-mono [@media(pointer:coarse)]:h-11"
-              disabled={!canUseTimeline}
-              onChange={event => {
-                setTimestepInputDraft(event.target.value);
-                if (timestepInputError) setTimestepInputError(null);
-              }}
-              onKeyDown={event => {
-                if (event.key === 'Enter') {
-                  event.preventDefault();
-                  handleDirectTimestepCommit();
-                }
-              }}
-            />
-            <LabeledToolbarButton
-              icon={<Check className="h-4 w-4" />}
-              label={t('simulation2.vtk.move')}
-              variant="outline"
-              className="w-12"
-              title={t('simulation2.vtk.moveToInputTimestep')}
-              disabled={!canUseTimeline}
-              onClick={handleDirectTimestepCommit}
-            />
-          </div>
-          <LabeledToolbarButton
-            icon={<SkipForward className="h-4 w-4" />}
-            label={t('simulation2.vtk.next')}
-            title={`+1 ${t('simulation2.viewerControl.timestep')}`}
-            disabled={!canUseTimeline}
-            onClick={() => handleTimelineMove(1)}
-          />
-          <LabeledToolbarButton
-            icon={<ChevronLast className="h-4 w-4" />}
-            label="+5"
-            title={`+5 ${t('simulation2.viewerControl.timestep')}`}
-            disabled={!canUseTimeline}
-            onClick={() => handleTimelineMove(VTK_TIMESTEP_CACHE_RADIUS)}
-          />
-        </div>
+            <div
+              className={cn(
+                'flex min-w-[420px] flex-1 flex-nowrap items-center gap-1.5 rounded-[var(--pfm-radius-control,8px)] bg-[var(--pfm-surface-subtle,#f7f9fc)] p-1',
+                mobileAdvancedExpanded
+                  ? 'max-sm:w-full max-sm:basis-full max-sm:min-w-0 max-sm:flex-wrap [@media(max-height:600px)_and_(orientation:landscape)]:w-full [@media(max-height:600px)_and_(orientation:landscape)]:basis-full [@media(max-height:600px)_and_(orientation:landscape)]:!min-w-0 [@media(max-height:600px)_and_(orientation:landscape)]:flex-wrap'
+                  : 'max-sm:min-w-0 max-sm:flex-1 max-sm:flex-nowrap [@media(max-height:600px)_and_(orientation:landscape)]:!min-w-0 [@media(max-height:600px)_and_(orientation:landscape)]:flex-1 [@media(max-height:600px)_and_(orientation:landscape)]:flex-nowrap',
+              )}
+            >
+              <LabeledToolbarButton
+                id={controlIds.jumpBackward}
+                icon={<ChevronFirst className="h-4 w-4" />}
+                label="-5"
+                className={advancedControlClassName}
+                title={`-5 ${t('simulation2.viewerControl.timestep')}`}
+                disabled={!canUseTimeline}
+                onClick={() => handleTimelineMove(-VTK_TIMESTEP_CACHE_RADIUS)}
+              />
+              <LabeledToolbarButton
+                icon={<SkipBack className="h-4 w-4" />}
+                label={t('simulation2.vtk.previous')}
+                title={`-1 ${t('simulation2.viewerControl.timestep')}`}
+                disabled={!canUseTimeline}
+                onClick={() => handleTimelineMove(-1)}
+              />
+              <Slider
+                id={`${formControlIdPrefix}-timestep`}
+                name="timestep"
+                aria-label={t('simulation2.viewerControl.timestep')}
+                className="pfm-touch-slider min-w-[96px] flex-1 basis-[140px] max-sm:h-11 max-sm:min-w-0 max-sm:basis-0 [@media(pointer:coarse)]:h-11 [@media(max-height:600px)_and_(orientation:landscape)]:h-11 [@media(max-height:600px)_and_(orientation:landscape)]:!min-w-0 [@media(max-height:600px)_and_(orientation:landscape)]:basis-0"
+                min={cache.firstTimestep ?? 0}
+                max={cache.lastTimestep ?? 0}
+                step={1}
+                value={[currentSliderValue]}
+                disabled={!canUseTimeline}
+                onValueChange={value => setDraftTimestep(value[0] ?? null)}
+                onValueCommit={value => commitTimestep(value[0] ?? null)}
+              />
+              <div
+                id={controlIds.directTimestep}
+                className={cn('flex items-center gap-1', advancedControlClassName)}
+              >
+                <Input
+                  id={`${formControlIdPrefix}-timestep-input`}
+                  name="timestepInput"
+                  value={timestepInputDraft}
+                  aria-label={t('simulation2.vtk.directTimestepInput')}
+                  aria-invalid={timestepInputError ? true : undefined}
+                  aria-describedby={timestepInputError ? `${formControlIdPrefix}-timestep-input-error` : undefined}
+                  title={directTimestepInputHint}
+                  inputMode="numeric"
+                  min={0}
+                  max={directTimestepMax ?? undefined}
+                  placeholder={directTimestepMax === null ? '0' : `0-${directTimestepMax}`}
+                  className="h-9 w-20 rounded-[var(--pfm-radius-control,8px)] px-2 text-xs font-mono max-sm:h-11 [@media(pointer:coarse)]:h-11"
+                  disabled={!canUseTimeline}
+                  onChange={event => {
+                    setTimestepInputDraft(event.target.value);
+                    if (timestepInputError) setTimestepInputError(null);
+                  }}
+                  onKeyDown={event => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault();
+                      handleDirectTimestepCommit();
+                    }
+                  }}
+                />
+                <LabeledToolbarButton
+                  icon={<Check className="h-4 w-4" />}
+                  label={t('simulation2.vtk.move')}
+                  variant="outline"
+                  className="w-12"
+                  title={t('simulation2.vtk.moveToInputTimestep')}
+                  disabled={!canUseTimeline}
+                  onClick={handleDirectTimestepCommit}
+                />
+              </div>
+              <LabeledToolbarButton
+                icon={<SkipForward className="h-4 w-4" />}
+                label={t('simulation2.vtk.next')}
+                title={`+1 ${t('simulation2.viewerControl.timestep')}`}
+                disabled={!canUseTimeline}
+                onClick={() => handleTimelineMove(1)}
+              />
+              <LabeledToolbarButton
+                id={controlIds.jumpForward}
+                icon={<ChevronLast className="h-4 w-4" />}
+                label="+5"
+                className={advancedControlClassName}
+                title={`+5 ${t('simulation2.viewerControl.timestep')}`}
+                disabled={!canUseTimeline}
+                onClick={() => handleTimelineMove(VTK_TIMESTEP_CACHE_RADIUS)}
+              />
+            </div>
 
-        <div className="flex shrink-0 flex-nowrap items-center gap-1 rounded-[var(--pfm-radius-control,8px)] bg-[var(--pfm-surface-subtle,#f7f9fc)] p-1">
-          <LabeledToolbarButton
-            icon={cache.metadataPending ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <RefreshCcw className="h-4 w-4" />
-            )}
-            label={t('simulation2.vtk.refresh')}
-            title={t('simulation2.vtk.refreshMetadata')}
-            onClick={() => void cache.refreshMetadata()}
-            disabled={cache.metadataPending}
-          />
-          <LabeledToolbarButton
-            icon={<Camera className="h-4 w-4" />}
-            label="Top"
-            title={t('simulation2.vtk.topView')}
-            onClick={handleResetCamera}
-          />
-          <LabeledToolbarButton
-            icon={<Maximize className="h-4 w-4" />}
-            label={t('simulation2.vtk.fit')}
-            title={t('simulation2.vtk.fitToScreen')}
-            onClick={handleFitCamera}
-          />
-          <LabeledToolbarButton
-            icon={<RotateCcw className="h-4 w-4" />}
-            label={t('simulation2.vtk.reset')}
-            title={t('simulation2.vtk.resetCamera')}
-            onClick={handleResetCamera}
-          />
-          <LabeledToolbarButton
-            icon={lock2dView ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
-            label={t('simulation2.vtk.lock2d')}
-            variant={lock2dView ? 'default' : 'ghost'}
-            className={cn(
-              'w-16',
-              lock2dView && 'bg-[var(--pfm-primary,#07539a)] text-white hover:bg-[var(--pfm-primary,#07539a)]/90',
-            )}
-            title={lock2dView ? t('simulation2.vtk.lock2dOnTitle') : t('simulation2.vtk.lock2dOffTitle')}
-            ariaPressed={lock2dView}
-            onClick={() => handleLock2dViewChange(!lock2dView)}
-          />
-          <LabeledToolbarButton
-            icon={<Download className="h-4 w-4" />}
-            label="PNG"
-            title={t('simulation2.vtk.savePng')}
-            onClick={handleDownloadPng}
-          />
-        </div>
-      </div>
+            <div
+              id={controlIds.camera}
+              className={cn(
+                'flex shrink-0 flex-nowrap items-center gap-1 rounded-[var(--pfm-radius-control,8px)] bg-[var(--pfm-surface-subtle,#f7f9fc)] p-1 max-sm:w-full max-sm:flex-wrap',
+                advancedControlClassName,
+              )}
+            >
+              <LabeledToolbarButton
+                icon={cache.metadataPending ? (
+                  <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />
+                ) : (
+                  <RefreshCcw className="h-4 w-4" />
+                )}
+                label={t('simulation2.vtk.refresh')}
+                title={t('simulation2.vtk.refreshMetadata')}
+                onClick={() => {
+                  supplementalFieldCache.resetCache();
+                  void cache.refreshMetadata();
+                }}
+                disabled={cache.metadataPending}
+              />
+              <LabeledToolbarButton
+                icon={<Camera className="h-4 w-4" />}
+                label="Top"
+                title={t('simulation2.vtk.topView')}
+                onClick={handleResetCamera}
+              />
+              <LabeledToolbarButton
+                icon={<Maximize className="h-4 w-4" />}
+                label={t('simulation2.vtk.fit')}
+                title={t('simulation2.vtk.fitToScreen')}
+                onClick={handleFitCamera}
+              />
+              <LabeledToolbarButton
+                icon={<RotateCcw className="h-4 w-4" />}
+                label={t('simulation2.vtk.reset')}
+                title={t('simulation2.vtk.resetCamera')}
+                onClick={handleResetCamera}
+              />
+              <LabeledToolbarButton
+                icon={lock2dView ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
+                label={t('simulation2.vtk.lock2d')}
+                variant={lock2dView ? 'default' : 'ghost'}
+                className={cn(
+                  'w-16',
+                  lock2dView && 'bg-[var(--pfm-primary,#07539a)] text-white hover:bg-[var(--pfm-primary,#07539a)]/90',
+                )}
+                title={lock2dView ? t('simulation2.vtk.lock2dOnTitle') : t('simulation2.vtk.lock2dOffTitle')}
+                ariaPressed={lock2dView}
+                onClick={() => handleLock2dViewChange(!lock2dView)}
+              />
+              <LabeledToolbarButton
+                icon={<Download className="h-4 w-4" />}
+                label="PNG"
+                title={t('simulation2.vtk.savePng')}
+                onClick={handleDownloadPng}
+              />
+            </div>
+          </>
+        )}
+      </VtkViewerToolbar>
 
-      <div className="flex min-h-8 flex-nowrap items-center gap-4 overflow-x-auto overscroll-x-contain border-b border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] px-3 py-1.5 text-xs text-[var(--pfm-text-muted,#5d6b7c)] [scrollbar-width:thin]">
+      <div className="flex min-h-8 flex-nowrap items-center gap-4 overflow-x-auto overscroll-x-contain border-b border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] px-3 py-1.5 text-xs text-[var(--pfm-text-muted,#5d6b7c)] [scrollbar-width:thin] max-sm:flex-wrap max-sm:gap-x-3 max-sm:gap-y-1 max-sm:overflow-x-hidden [@media(max-height:536px)]:hidden">
         <span>{t('simulation2.vtk.statusTimestep')} {cache.currentTimestep ?? '-'} / {cache.totalTimesteps || '-'}</span>
         {timestepInputError && (
-          <span className="font-medium text-destructive">{timestepInputError}</span>
+          <span
+            id={`${formControlIdPrefix}-timestep-input-error`}
+            role="alert"
+            className="font-medium text-destructive"
+          >
+            {timestepInputError}
+          </span>
         )}
         {renderedModel && (
           <span title={formatPhysicalTimeTitle(renderedModel.physicalTime)}>
@@ -3462,7 +3514,7 @@ export function VtkResultViewer({
                 })}
               </div>
               {colorMapError ? (
-                <p className="text-xs leading-4 text-destructive">{colorMapError}</p>
+                <p role="alert" className="text-xs leading-4 text-destructive">{colorMapError}</p>
               ) : null}
             </>
           ) : (
@@ -3619,7 +3671,12 @@ export function VtkResultViewer({
                       className="h-8 text-xs"
                       inputMode="decimal"
                       value={manualRangeDraft.min}
-                      onChange={event => setManualRangeDraft(prev => ({ ...prev, min: event.target.value }))}
+                      aria-invalid={rangeValidationError ? true : undefined}
+                      aria-describedby={rangeValidationError ? `${formControlIdPrefix}-range-error` : undefined}
+                      onChange={event => {
+                        setManualRangeDraft(prev => ({ ...prev, min: event.target.value }));
+                        if (rangeValidationError) setRangeValidationError(null);
+                      }}
                     />
                   </div>
                   <div className="space-y-1">
@@ -3630,7 +3687,12 @@ export function VtkResultViewer({
                       className="h-8 text-xs"
                       inputMode="decimal"
                       value={manualRangeDraft.max}
-                      onChange={event => setManualRangeDraft(prev => ({ ...prev, max: event.target.value }))}
+                      aria-invalid={rangeValidationError ? true : undefined}
+                      aria-describedby={rangeValidationError ? `${formControlIdPrefix}-range-error` : undefined}
+                      onChange={event => {
+                        setManualRangeDraft(prev => ({ ...prev, max: event.target.value }));
+                        if (rangeValidationError) setRangeValidationError(null);
+                      }}
                     />
                   </div>
                 </div>
@@ -3640,7 +3702,7 @@ export function VtkResultViewer({
                   </Button>
                 </div>
                 {rangeValidationError ? (
-                  <p className="sm:col-span-3 text-xs text-destructive">{rangeValidationError}</p>
+                  <p id={`${formControlIdPrefix}-range-error`} role="alert" className="sm:col-span-3 text-xs text-destructive">{rangeValidationError}</p>
                 ) : null}
               </div>
 
@@ -3670,7 +3732,7 @@ export function VtkResultViewer({
                   </span>
                 </div>
                 <label htmlFor={`${formControlIdPrefix}-lock-2d`} className={cn(
-                  'flex items-center justify-between gap-3 rounded border px-2 py-1.5 transition-colors',
+                  'flex items-center justify-between gap-3 rounded border px-2 py-1.5 transition-colors motion-reduce:transition-none',
                   lock2dView ? 'border-slate-700 bg-slate-900 text-white' : 'text-muted-foreground',
                 )}>
                   <span className="flex min-w-0 flex-col">
@@ -4144,13 +4206,13 @@ export function VtkResultViewer({
       {(customFieldError || cache.metadataError || supplementalFieldContentError || renderError) && (
         <div className="border-b p-3">
           {customFieldError ? (
-            <p className="text-xs text-destructive">{customFieldError}</p>
+            <p role="alert" className="text-xs text-destructive">{customFieldError}</p>
           ) : cache.metadataError ? (
             <ApiErrorNotice error={cache.metadataError} showDetails compact />
           ) : supplementalFieldContentError ? (
             <ApiErrorNotice error={supplementalFieldContentError} showDetails compact />
           ) : (
-            <p className="text-xs text-destructive">{renderError}</p>
+            <p role="alert" className="text-xs text-destructive">{renderError}</p>
           )}
         </div>
       )}
@@ -4159,6 +4221,8 @@ export function VtkResultViewer({
         <div className="relative isolate h-full min-h-0 overflow-hidden">
           <div
             ref={containerRef}
+            role="img"
+            aria-label={`${t('simulation2.vtk.viewerLabel')}: ${fieldName}`}
             className={cn(
               'relative z-0 h-full w-full overflow-hidden',
               fillContainer ? 'min-h-0' : 'min-h-[420px]',
@@ -4175,9 +4239,9 @@ export function VtkResultViewer({
             <CameraAxisOverlay axes={cameraAxes} />
           )}
           {(cache.metadataPending || cache.currentEntry?.status === 'loading' || isCustomCurrentContentPending) && (
-            <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-slate-950/35 backdrop-blur-[1px]">
+            <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-slate-950/35 backdrop-blur-[1px]" role="status" aria-live="polite">
               <div className="flex items-center gap-2 rounded-[var(--pfm-radius-control,8px)] border border-white/15 bg-slate-950/80 px-3 py-2 text-xs text-white/85 shadow-sm">
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />
                 {t('simulation2.vtk.loadingData')}
               </div>
             </div>

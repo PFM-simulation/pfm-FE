@@ -19,6 +19,18 @@
   }
 }
 
+.pfm-workbench-header[data-pfm-drawer-inert='true'] {
+  pointer-events: none;
+}
+
+.pfm-workbench-header[data-pfm-drawer-inert='true']::after {
+  position: absolute;
+  z-index: 100;
+  inset: 0;
+  background: rgb(2 6 23 / 45%);
+  content: '';
+}
+
 @media (pointer: coarse) {
   .pfm-vtk-tool-surface button,
   .pfm-vtk-tool-surface [role='tab'],

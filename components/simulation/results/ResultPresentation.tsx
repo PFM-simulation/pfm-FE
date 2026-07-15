@@ -32,7 +32,7 @@ export function PfmStatusPill({ label, tone, icon: Icon, animated = false }: Pfm
     <span
       className={`inline-flex min-h-6 items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-semibold ${STATUS_TONE_CLASS[tone]}`}
     >
-      <Icon className={`h-3.5 w-3.5 ${animated ? 'animate-spin' : ''}`} aria-hidden="true" />
+      <Icon className={`h-3.5 w-3.5 ${animated ? 'animate-spin motion-reduce:animate-none' : ''}`} aria-hidden="true" />
       {label}
     </span>
   );

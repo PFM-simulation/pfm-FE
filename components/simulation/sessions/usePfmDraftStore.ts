@@ -39,7 +39,13 @@ interface PfmParameterDraft {
   updatedAt: number;
 }
 
-type PfmManualParameterValue = string | number | string[] | number[];
+type PfmManualParameterValue =
+  | string
+  | number
+  | boolean
+  | null
+  | PfmManualParameterValue[]
+  | { [key: string]: PfmManualParameterValue };
 
 interface PfmEditableSimulationParameters {
   alloySystem: string;

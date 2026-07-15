@@ -1,11 +1,9 @@
 'use client';
 
-import type { ReactNode } from 'react';
-import { Copy, Download, Eye, FolderSearch, Play } from 'lucide-react';
+import { Download, Eye, FolderSearch, Play } from 'lucide-react';
 
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
-import { Separator } from '@/components/ui/separator';
 
 interface ChatContextPanelProps {
   simulationId: string | null;
@@ -18,8 +16,6 @@ interface ChatContextPanelProps {
   onStartSimulation: () => void | Promise<void>;
   onShowVisualizationTab: () => void;
   onShowResultExplorerTab: () => void;
-  parameterPanel: ReactNode;
-  inputFileCard: ReactNode;
 }
 
 function downloadInputFile(content: string) {
@@ -43,8 +39,6 @@ export function ChatContextPanel({
   onStartSimulation,
   onShowVisualizationTab,
   onShowResultExplorerTab,
-  parameterPanel,
-  inputFileCard,
 }: ChatContextPanelProps) {
   const { t } = useOptionalLanguage();
 
@@ -112,38 +106,19 @@ export function ChatContextPanel({
             <FolderSearch className="mr-1.5 h-3.5 w-3.5" />
             {t('simulation2.context.result')}
           </Button>
-        </section>
-
-        {inputFileContent && (
-          <section className="grid grid-cols-2 gap-2 border-t border-[var(--pfm-border,#e2e8f0)] pt-4" aria-label={t('simulation2.context.input')}>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-9 border-[var(--pfm-border,#e2e8f0)] text-xs [@media(pointer:coarse)]:h-11"
-              onClick={() => downloadInputFile(inputFileContent)}
-            >
-              <Download className="mr-1.5 h-3.5 w-3.5" />
-              {t('simulation2.context.input')}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-9 border-[var(--pfm-border,#e2e8f0)] text-xs [@media(pointer:coarse)]:h-11"
-              onClick={() => void navigator.clipboard.writeText(inputFileContent)}
-            >
-              <Copy className="mr-1.5 h-3.5 w-3.5" />
-              {t('simulation2.context.copy')}
-            </Button>
-          </section>
-        )}
-
-        <Separator className="bg-[var(--pfm-border,#e2e8f0)]" />
-
-        <section className="space-y-4">
-          {parameterPanel}
-          {inputFileCard}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-9 border-[var(--pfm-border,#e2e8f0)] text-xs [@media(pointer:coarse)]:h-11"
+            disabled={!inputFileContent}
+            onClick={() => {
+              if (inputFileContent) downloadInputFile(inputFileContent);
+            }}
+          >
+            <Download className="mr-1.5 h-3.5 w-3.5" />
+            {t('simulation2.context.input')}
+          </Button>
         </section>
       </div>
     </div>

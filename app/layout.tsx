@@ -88,7 +88,7 @@ export default function RootLayout({
           <Footer />
           <ScrollToTopButton />
         </Providers>
-        <Analytics />
+        {process.env.VERCEL ? <Analytics /> : null}
       </body>
     </html>
   );

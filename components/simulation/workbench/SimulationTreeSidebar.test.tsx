@@ -11,7 +11,7 @@ import {
   type DeleteChatSessionResponse,
   type ListChatSessionsResponse,
 } from '@/lib/api/chatSessions';
-import { listSimulationJobs } from '@/lib/api/jobs';
+import { listSimulationJobs, type JobSummary } from '@/lib/api/jobs';
 import { listSimulationResults } from '@/lib/api/results';
 import { listSimulations, type SimulationSummary } from '@/lib/api/simulations';
 import { SimulationTreeSidebar } from './SimulationTreeSidebar';
@@ -64,6 +64,16 @@ const simulations: SimulationSummary[] = [
   },
 ];
 
+const sharedJob: JobSummary = {
+  jobId: 'job-shared-1234',
+  status: 'completed',
+  mpiNodes: ['i003:5'],
+  mpiProcesses: 5,
+  submittedAt: '2026-05-15T00:00:00.000Z',
+  startedAt: '2026-05-15T00:00:01.000Z',
+  finishedAt: '2026-05-15T00:02:00.000Z',
+};
+
 const renamedSession: ChatSessionSummary = {
   ...sessions[0],
   title: 'Renamed Session',
@@ -90,7 +100,7 @@ function makeSessionListResponse(
   return {
     items,
     page: overrides.page ?? 1,
-    size: overrides.size ?? 5,
+    size: overrides.size ?? 10,
     total: overrides.total ?? items.length,
   };
 }
@@ -131,6 +141,54 @@ describe('SimulationTreeSidebar session actions', () => {
     vi.mocked(deleteChatSession).mockResolvedValue(deleteResponse);
   });
 
+  it('loads ten sessions per page without redundant row icons', async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <SimulationTreeSidebar
+        currentSessionId={null}
+        currentSimulationId={null}
+        currentSimulationTitle={null}
+        currentSimulationStatus={null}
+        currentJobId={null}
+        onSelectSession={vi.fn()}
+        onNewSession={vi.fn()}
+        onSelectSimulation={vi.fn()}
+        onCancelJob={vi.fn()}
+      />,
+    );
+
+    await screen.findByText('Session A');
+
+    expect(listChatSessions).toHaveBeenCalledWith({ page: 1, size: 10 });
+    expect(container.querySelector('.lucide-message-square')).not.toBeInTheDocument();
+
+    await user.click(screen.getAllByTitle('Rename session')[0]);
+
+    expect(screen.getByLabelText('Session A session title')).toBeInTheDocument();
+    expect(container.querySelector('.lucide-message-square')).not.toBeInTheDocument();
+  });
+
+  it('uses caller-owned job results without starting another request', async () => {
+    renderSidebar({
+      currentSessionId: 'session-a',
+      currentSimulationId: 'sim-a',
+      currentSimulationTitle: 'Session A',
+      currentSimulationStatus: 'completed',
+      currentJobId: sharedJob.jobId,
+      jobResults: {
+        jobs: [sharedJob],
+        results: [],
+        error: null,
+        loading: false,
+        refresh: vi.fn().mockResolvedValue(undefined),
+      },
+    });
+
+    expect(await screen.findByTitle(sharedJob.jobId)).toBeInTheDocument();
+    expect(listSimulationJobs).not.toHaveBeenCalled();
+    expect(listSimulationResults).not.toHaveBeenCalled();
+  });
+
   it('renames a chat session through the chat session helper', async () => {
     const user = userEvent.setup();
     const onRenamedSession = vi.fn();
@@ -138,7 +196,8 @@ describe('SimulationTreeSidebar session actions', () => {
     renderSidebar({ onRenamedSession });
 
     await screen.findByText('Session A');
-    await user.click(screen.getAllByTitle('Rename session')[0]);
+    const renameButton = screen.getAllByTitle('Rename session')[0];
+    await user.click(renameButton);
     await user.clear(screen.getByLabelText('Session A session title'));
     await user.type(screen.getByLabelText('Session A session title'), 'Renamed Session');
     await user.click(screen.getByTitle('Save title'));
@@ -151,6 +210,26 @@ describe('SimulationTreeSidebar session actions', () => {
     await waitFor(() => {
       expect(onRenamedSession).toHaveBeenCalledWith(sessions[0], renamedSession);
     });
+    expect(screen.getAllByTitle('Rename session')[0]).toHaveFocus();
+  });
+
+  it('associates rename validation with the editor and restores focus on cancel', async () => {
+    const user = userEvent.setup();
+    renderSidebar();
+
+    await screen.findByText('Session A');
+    const renameButton = screen.getAllByTitle('Rename session')[0];
+    await user.click(renameButton);
+    const input = screen.getByLabelText('Session A session title');
+    await user.clear(input);
+    await user.click(screen.getByTitle('Save title'));
+
+    const error = screen.getByRole('alert');
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input).toHaveAttribute('aria-describedby', error.id);
+
+    await user.click(screen.getByTitle('Cancel title edit'));
+    expect(screen.getAllByTitle('Rename session')[0]).toHaveFocus();
   });
 
   it('deletes a chat session through the chat session helper', async () => {
@@ -169,5 +248,17 @@ describe('SimulationTreeSidebar session actions', () => {
     await waitFor(() => {
       expect(onDeletedSession).toHaveBeenCalledWith(sessions[0], deleteResponse);
     });
+  });
+
+  it('restores focus to the delete opener when the controlled dialog is cancelled', async () => {
+    const user = userEvent.setup();
+    renderSidebar();
+
+    await screen.findByText('Session A');
+    const deleteButton = screen.getAllByTitle('Delete session')[0];
+    await user.click(deleteButton);
+    await user.click(screen.getByRole('button', { name: '취소' }));
+
+    expect(deleteButton).toHaveFocus();
   });
 });

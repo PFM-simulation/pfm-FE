@@ -148,7 +148,7 @@ export function SessionListCard({
         disabled={loading || actionsDisabled}
         title="새로고침"
       >
-        <RotateCcw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+        <RotateCcw className={`h-3.5 w-3.5 ${loading ? 'animate-spin motion-reduce:animate-none' : ''}`} />
       </Button>
       <Button
         variant="ghost"

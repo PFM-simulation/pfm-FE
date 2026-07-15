@@ -1,9 +1,17 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { Button } from '@/components/ui/button';
+import {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from '@/components/ui/sheet';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { ChevronDown, Menu, X, Globe } from 'lucide-react';
 
@@ -13,24 +21,25 @@ export function MobileNavigation() {
   const { language, t, toggleLanguage } = useLanguage();
   const [isOpen, setIsOpen] = useState(false);
   const [expandedItems, setExpandedItems] = useState<string[]>([]);
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = 'unset';
-    }
-    return () => { document.body.style.overflow = 'unset'; };
-  }, [isOpen]);
+  const desktopNavigationMediaQuery = pathname === '/simulation2' || pathname.startsWith('/simulation2/')
+    ? '(min-width: 1366px)'
+    : '(min-width: 1280px)';
 
   useEffect(() => {
     setIsOpen(false);
   }, [pathname]);
+
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return undefined;
+    const mediaQuery = window.matchMedia(desktopNavigationMediaQuery);
+    const closeAtDesktopNavigation = (matches: boolean) => {
+      if (matches) setIsOpen(false);
+    };
+    const handleMediaChange = (event: MediaQueryListEvent) => closeAtDesktopNavigation(event.matches);
+    closeAtDesktopNavigation(mediaQuery.matches);
+    mediaQuery.addEventListener('change', handleMediaChange);
+    return () => mediaQuery.removeEventListener('change', handleMediaChange);
+  }, [desktopNavigationMediaQuery]);
 
   const navItems = [
     { key: 'home', path: '/', label: t('nav.home') },
@@ -77,30 +86,49 @@ export function MobileNavigation() {
     );
   };
 
-  const menuContent = (
-    <div className="fixed inset-0 z-[10000] flex justify-end">
-      <div
-        className="absolute inset-0 bg-black/60 backdrop-blur-sm animate-in fade-in duration-300"
-        onClick={() => setIsOpen(false)}
-      />
+  return (
+    <Sheet open={isOpen} onOpenChange={setIsOpen}>
+      <SheetTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-10 w-10 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+          aria-label={t('nav.mobile.navigation')}
+        >
+          <Menu className="h-6 w-6" />
+        </Button>
+      </SheetTrigger>
 
-      <div className="relative h-full w-[min(22rem,calc(100vw-2rem))] bg-white dark:bg-zinc-950 shadow-2xl flex flex-col animate-in slide-in-from-right duration-300">
-        <div className="p-5 flex items-center justify-between border-b">
+      <SheetContent
+        side="right"
+        className="z-[10000] flex h-full w-[min(22rem,calc(100vw-2rem))] max-w-none flex-col gap-0 border-l-0 bg-white p-0 shadow-2xl motion-reduce:transition-none motion-reduce:data-[state=closed]:animate-none motion-reduce:data-[state=open]:animate-none dark:bg-zinc-950 [&>button:last-child]:hidden"
+        overlayClassName="z-[9999] bg-black/60 backdrop-blur-sm motion-reduce:animate-none"
+        onCloseAutoFocus={(event) => {
+          if (typeof window.matchMedia !== 'function' || !window.matchMedia(desktopNavigationMediaQuery).matches) return;
+          event.preventDefault();
+          requestAnimationFrame(() => document.querySelector<HTMLElement>('header a[href="/"]')?.focus());
+        }}
+      >
+        <SheetHeader className="flex-row items-center justify-between space-y-0 border-b p-5 text-left">
           <div>
-            <h2 className="text-xl font-bold text-blue-900 dark:text-blue-400">CMSL</h2>
-            <p className="text-[10px] text-zinc-500 uppercase tracking-widest">{t('nav.mobile.navigation')}</p>
+            <SheetTitle className="text-xl font-bold text-blue-900 dark:text-blue-400">CMSL</SheetTitle>
+            <SheetDescription className="text-[10px] uppercase tracking-widest text-zinc-500">
+              {t('nav.mobile.navigation')}
+            </SheetDescription>
           </div>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => setIsOpen(false)}
-            aria-label={t('nav.mobile.navigation')}
-          >
-            <X className="h-5 w-5" />
-          </Button>
-        </div>
+          <SheetClose asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-10 w-10 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+              aria-label={t('simulation2.close')}
+            >
+              <X className="h-5 w-5" />
+            </Button>
+          </SheetClose>
+        </SheetHeader>
 
-        <nav className="flex-1 overflow-y-auto p-4 space-y-1">
+        <nav className="flex-1 space-y-1 overflow-y-auto p-4" aria-label={t('nav.mobile.navigation')}>
           {navItems.map((item) => (
             <div key={item.key}>
               {item.subItems ? (
@@ -109,18 +137,21 @@ export function MobileNavigation() {
                     variant="ghost"
                     onClick={() => toggleExpanded(item.key)}
                     className="w-full justify-between text-base font-semibold h-12 px-3"
+                    aria-expanded={expandedItems.includes(item.key)}
+                    aria-controls={`mobile-navigation-${item.key}`}
                   >
                     {item.label}
-                    <ChevronDown className={`h-4 w-4 transition-transform ${expandedItems.includes(item.key) ? 'rotate-180' : ''}`} />
+                    <ChevronDown className={`h-4 w-4 transition-transform motion-reduce:transition-none ${expandedItems.includes(item.key) ? 'rotate-180' : ''}`} />
                   </Button>
                   {expandedItems.includes(item.key) && (
-                    <div className="ml-4 mt-1 border-l-2 border-zinc-100 space-y-1">
+                    <div id={`mobile-navigation-${item.key}`} className="ml-4 mt-1 space-y-1 border-l-2 border-zinc-100">
                       {item.subItems.map((sub) => (
                         <Button
                           key={sub.key}
                           variant="ghost"
                           onClick={() => handleItemClick(sub.path)}
-                          className={`w-full justify-start text-sm h-10 px-4 ${pathname === sub.path ? 'text-blue-600 bg-blue-50' : 'text-zinc-600'}`}
+                          className={`min-h-11 w-full justify-start px-4 text-sm ${pathname === sub.path ? 'text-blue-600 bg-blue-50' : 'text-zinc-600'}`}
+                          aria-current={pathname === sub.path ? 'page' : undefined}
                         >
                           {sub.label}
                         </Button>
@@ -133,6 +164,7 @@ export function MobileNavigation() {
                   variant="ghost"
                   onClick={() => handleItemClick(item.path)}
                   className={`w-full justify-start text-base font-semibold h-12 px-3 mb-1 ${pathname === item.path ? 'bg-blue-50 text-blue-700' : 'text-zinc-800'}`}
+                  aria-current={pathname === item.path ? 'page' : undefined}
                 >
                   {item.label}
                 </Button>
@@ -141,32 +173,16 @@ export function MobileNavigation() {
           ))}
         </nav>
 
-        <div className="p-5 border-t bg-zinc-50 dark:bg-zinc-900/50">
-          <Button variant="outline" className="w-full gap-2" onClick={toggleLanguage}>
+        <div className="border-t bg-zinc-50 p-5 dark:bg-zinc-900/50">
+          <Button variant="outline" className="min-h-11 w-full gap-2" onClick={toggleLanguage}>
             <Globe className="h-4 w-4" />
             {language === 'en' ? t('language.switchToKorean') : t('language.switchToEnglish')}
           </Button>
-          <div className="mt-4 text-[10px] text-zinc-400 text-center leading-relaxed">
+          <div className="mt-4 text-center text-[10px] leading-relaxed text-zinc-400">
             {t('footer.lab')}<br />{t('footer.univ')}
           </div>
         </div>
-      </div>
-    </div>
-  );
-
-  return (
-    <>
-      <Button
-        variant="ghost"
-        size="icon"
-        className="h-10 w-10 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
-        onClick={() => setIsOpen(true)}
-        aria-label={t('nav.mobile.navigation')}
-      >
-        <Menu className="h-6 w-6" />
-      </Button>
-
-      {isOpen && mounted && createPortal(menuContent, document.body)}
-    </>
+      </SheetContent>
+    </Sheet>
   );
 }

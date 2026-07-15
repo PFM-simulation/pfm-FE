@@ -65,7 +65,10 @@ export function Header() {
           </div>
         </div>
 
-        <div className="hidden min-[1280px]:flex items-center">
+        <div className={cn(
+          'hidden items-center',
+          showPfmLogout ? 'min-[1366px]:flex' : 'min-[1280px]:flex',
+        )}>
           <Navigation currentPage={currentPage} />
           {showPfmLogout && (
             <div className="ml-3 pl-3 border-l h-6 flex items-center">
@@ -85,8 +88,10 @@ export function Header() {
       </div>
 
       <div className={cn(
-        'fixed top-4 right-4 z-50 flex items-center gap-2 min-[1280px]:hidden',
-        showPfmLogout && 'pfm-workbench-mobile-actions absolute right-2 top-0.5 flex h-11 items-center sm:right-3 sm:top-1.5',
+        'fixed top-4 right-4 z-50 flex items-center gap-2',
+        showPfmLogout
+          ? 'pfm-workbench-mobile-actions absolute right-2 top-0.5 flex h-11 items-center sm:right-3 sm:top-1.5 min-[1366px]:hidden'
+          : 'min-[1280px]:hidden',
       )}>
         {showPfmLogout && (
           <Button

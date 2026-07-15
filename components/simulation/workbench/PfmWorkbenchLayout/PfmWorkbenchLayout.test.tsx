@@ -1,4 +1,5 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { useEffect, useState } from 'react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -17,6 +18,10 @@ import { Button } from '@/components/ui/button';
 import { PfmWorkbenchLayout } from './PfmWorkbenchLayout';
 
 function mockCompactViewport() {
+  Object.defineProperty(window, 'innerWidth', {
+    configurable: true,
+    value: 390,
+  });
   Object.defineProperty(window, 'innerHeight', {
     configurable: true,
     value: 844,
@@ -36,8 +41,40 @@ function mockCompactViewport() {
   });
 }
 
+function mockControllableViewport(initiallyCompact: boolean) {
+  let matches = initiallyCompact;
+  const listeners = new Set<(event: MediaQueryListEvent) => void>();
+  const mediaQuery = {
+    get matches() {
+      return matches;
+    },
+    media: '(max-width: 1279px)',
+    onchange: null,
+    addEventListener: vi.fn((_type: string, listener: (event: MediaQueryListEvent) => void) => {
+      listeners.add(listener);
+    }),
+    removeEventListener: vi.fn((_type: string, listener: (event: MediaQueryListEvent) => void) => {
+      listeners.delete(listener);
+    }),
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  } as unknown as MediaQueryList;
+
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    value: vi.fn().mockReturnValue(mediaQuery),
+  });
+
+  return (nextMatches: boolean) => {
+    matches = nextMatches;
+    const event = { matches, media: mediaQuery.media } as MediaQueryListEvent;
+    act(() => listeners.forEach(listener => listener(event)));
+  };
+}
+
 function renderWorkbench() {
-  render(
+  return render(
     <PfmWorkbenchLayout
       workspaceTitle="PFM Simulation"
       workspaceSubtitle="Ready"
@@ -116,5 +153,245 @@ describe('PfmWorkbenchLayout compact drawers', () => {
       expect(screen.queryByRole('alertdialog', { name: 'Delete this session?' })).not.toBeInTheDocument();
     });
     expect(screen.getByRole('dialog', { name: 'Workspace' })).toBeInTheDocument();
+  });
+
+  it('keeps compact focus trapping out of persisted hidden panels', async () => {
+    const user = userEvent.setup();
+    render(
+      <PfmWorkbenchLayout
+        workspaceTitle="PFM Simulation"
+        toolbarActions={null}
+        sidebar={<div>Sidebar</div>}
+        contextPanel={(
+          <div>
+            <Button type="button">Visible context action</Button>
+            <div hidden>
+              <Button type="button">Persisted hidden action</Button>
+            </div>
+          </div>
+        )}
+      >
+        <div>Workbench content</div>
+      </PfmWorkbenchLayout>,
+    );
+
+    await user.click(await screen.findByRole('button', { name: 'Open right panel' }));
+    const closeButton = screen.getByRole('button', { name: 'Collapse right panel' });
+    const visibleAction = screen.getByRole('button', { name: 'Visible context action' });
+
+    expect(closeButton).toHaveFocus();
+    await user.tab();
+    expect(visibleAction).toHaveFocus();
+    await user.tab();
+    expect(closeButton).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(visibleAction).toHaveFocus();
+  });
+
+  it('makes the complete drawer background inert while keeping the dialog interactive', async () => {
+    const user = userEvent.setup();
+    const { container } = renderWorkbench();
+
+    await user.click(await screen.findByRole('button', { name: 'Open left panel' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Workspace' });
+    const main = container.querySelector('main');
+    const hiddenContext = container.querySelector('#pfm-workbench-context');
+    expect(dialog).not.toHaveAttribute('inert');
+    expect(main).toHaveAttribute('inert');
+    expect(hiddenContext).toHaveAttribute('inert');
+    expect(document.body.style.overflow).toBe('hidden');
+
+    await user.click(screen.getByRole('button', { name: 'Collapse left panel' }));
+    expect(main).not.toHaveAttribute('inert');
+    expect(document.body.style.overflow).toBe('');
+  });
+
+  it('preserves the same sidebar instance and its draft across the compact boundary', async () => {
+    const user = userEvent.setup();
+    const setCompactViewport = mockControllableViewport(false);
+    const mounted = vi.fn();
+    const unmounted = vi.fn();
+
+    function StatefulSidebar() {
+      const [search, setSearch] = useState('');
+
+      useEffect(() => {
+        mounted();
+        return unmounted;
+      }, []);
+
+      return (
+        <input
+          aria-label="Search sessions"
+          value={search}
+          onChange={event => setSearch(event.target.value)}
+        />
+      );
+    }
+
+    render(
+      <PfmWorkbenchLayout
+        workspaceTitle="PFM Simulation"
+        toolbarActions={null}
+        sidebar={<StatefulSidebar />}
+        contextPanel={<div>Context</div>}
+      >
+        <div>Workbench content</div>
+      </PfmWorkbenchLayout>,
+    );
+
+    const desktopSearch = await screen.findByRole('textbox', { name: 'Search sessions' });
+    await user.type(desktopSearch, 'adaptive-boundary-draft');
+
+    setCompactViewport(true);
+    await user.click(screen.getByRole('button', { name: 'Open left panel' }));
+
+    const compactSearch = screen.getByRole('textbox', { name: 'Search sessions' });
+    expect(compactSearch).toBe(desktopSearch);
+    expect(compactSearch).toHaveValue('adaptive-boundary-draft');
+
+    setCompactViewport(false);
+
+    expect(screen.getByRole('textbox', { name: 'Search sessions' })).toBe(desktopSearch);
+    expect(mounted).toHaveBeenCalledTimes(1);
+    expect(unmounted).not.toHaveBeenCalled();
+  });
+
+  it('restores focus when an open compact drawer expands into the desktop panel', async () => {
+    const user = userEvent.setup();
+    const setCompactViewport = mockControllableViewport(true);
+    renderWorkbench();
+
+    await user.click(await screen.findByRole('button', { name: 'Open left panel' }));
+    expect(screen.getByRole('button', { name: 'Collapse left panel' })).toHaveFocus();
+
+    setCompactViewport(false);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Collapse left panel' })).toHaveFocus();
+    });
+    expect(screen.queryByRole('dialog', { name: 'Workspace' })).not.toBeInTheDocument();
+  });
+
+  it('does not steal main-stage focus after a compact desktop compact roundtrip', async () => {
+    const user = userEvent.setup();
+    const setCompactViewport = mockControllableViewport(true);
+    render(
+      <PfmWorkbenchLayout
+        workspaceTitle="PFM Simulation"
+        toolbarActions={null}
+        sidebar={<div>Sidebar</div>}
+        contextPanel={<div>Context</div>}
+      >
+        <Button type="button">Main action</Button>
+      </PfmWorkbenchLayout>,
+    );
+
+    await user.click(await screen.findByRole('button', { name: 'Open left panel' }));
+    setCompactViewport(false);
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Workspace' })).not.toBeInTheDocument();
+    });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Collapse left panel' })).toHaveFocus());
+
+    const mainAction = screen.getByRole('button', { name: 'Main action' });
+    mainAction.focus();
+    expect(mainAction).toHaveFocus();
+
+    setCompactViewport(true);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Open left panel' })).toBeInTheDocument());
+    expect(mainAction).toHaveFocus();
+  });
+
+  it('leaves the default workbench height to viewport-aware CSS', async () => {
+    mockControllableViewport(false);
+    const { container } = render(
+      <PfmWorkbenchLayout
+        workspaceTitle="PFM Simulation"
+        toolbarActions={null}
+        sidebar={<div>Sidebar</div>}
+        contextPanel={<div>Context</div>}
+      >
+        <div>Workbench content</div>
+      </PfmWorkbenchLayout>,
+    );
+
+    await waitFor(() => expect(window.matchMedia).toHaveBeenCalled());
+
+    expect(container.querySelector('section')?.style.getPropertyValue('--pfm-workbench-height')).toBe('');
+  });
+
+  it.each([
+    ['320px portrait', 320, 568],
+    ['568px short landscape', 568, 320],
+    ['200% desktop zoom equivalent', 640, 400],
+  ])('keeps a long workspace title accessible without duplicating the compact layout at %s', async (_label, width, height) => {
+    Object.defineProperty(window, 'innerWidth', {
+      configurable: true,
+      value: width,
+    });
+    Object.defineProperty(window, 'innerHeight', {
+      configurable: true,
+      value: height,
+    });
+    const longTitle = `PFM ${'adaptive-workspace-title-'.repeat(12)}`;
+
+    render(
+      <PfmWorkbenchLayout
+        workspaceTitle={longTitle}
+        toolbarActions={<Button type="button">Run simulation</Button>}
+        sidebar={<div>Sidebar</div>}
+        contextPanel={<div>Context</div>}
+      >
+        <Button type="button">Primary workspace action</Button>
+      </PfmWorkbenchLayout>,
+    );
+
+    const heading = await screen.findByRole('heading', { level: 1, name: longTitle });
+    expect(heading).toHaveAttribute('title', longTitle);
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Primary workspace action' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Run simulation' })).toBeInTheDocument();
+  });
+
+  it('reclamps stored desktop panel widths so the main stage keeps its minimum width', async () => {
+    mockControllableViewport(false);
+    const rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      width: 1000,
+      height: 700,
+      top: 0,
+      right: 1000,
+      bottom: 700,
+      left: 0,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    try {
+      const { container } = render(
+        <PfmWorkbenchLayout
+          workspaceTitle="PFM Simulation"
+          toolbarActions={null}
+          sidebar={<div>Sidebar</div>}
+          contextPanel={<div>Context</div>}
+        >
+          <div>Workbench content</div>
+        </PfmWorkbenchLayout>,
+      );
+
+      await waitFor(() => {
+        expect(container.querySelector('section')?.style.getPropertyValue('--workbench-grid-columns'))
+          .toBe('300px 8px minmax(0,1fr) 8px 264px');
+      });
+      const separators = screen.getAllByRole('separator');
+      expect(separators[0]).toHaveAttribute('aria-valuemax', '300');
+      expect(separators[1]).toHaveAttribute('aria-valuemax', '264');
+      expect(separators[2]).toHaveAttribute('aria-valuemax', '788');
+      expect(separators[2]).toHaveAttribute('aria-valuenow', '700');
+    } finally {
+      rectSpy.mockRestore();
+    }
   });
 });

@@ -1,6 +1,7 @@
 'use client';
 
 import { AlertCircle, Check, ChevronLeft, ChevronRight, Loader2, Pencil, Trash2, X } from 'lucide-react';
+import type { ComponentProps } from 'react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import {
@@ -65,6 +66,7 @@ interface DeleteSessionDialogProps {
   deleting: boolean;
   onOpenChange: (open: boolean) => void;
   onConfirm: () => void;
+  onCloseAutoFocus?: ComponentProps<typeof AlertDialogContent>['onCloseAutoFocus'];
 }
 
 function getSessionTitle(session: ChatSessionSummary) {
@@ -122,12 +124,13 @@ export function SessionDeleteDialog({
   deleting,
   onOpenChange,
   onConfirm,
+  onCloseAutoFocus,
 }: DeleteSessionDialogProps) {
   const title = session?.title || '제목 없음';
 
   return (
     <AlertDialog open={!!session} onOpenChange={onOpenChange}>
-      <AlertDialogContent>
+      <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus}>
         <AlertDialogHeader>
           <AlertDialogTitle>세션을 삭제할까요?</AlertDialogTitle>
           <AlertDialogDescription>
@@ -136,10 +139,10 @@ export function SessionDeleteDialog({
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={deleting}>취소</AlertDialogCancel>
+          <AlertDialogCancel className="[@media(pointer:coarse)]:min-h-11" disabled={deleting}>취소</AlertDialogCancel>
           <AlertDialogAction
             disabled={deleting}
-            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            className="bg-destructive text-destructive-foreground hover:bg-destructive/90 [@media(pointer:coarse)]:min-h-11"
             onClick={(event) => {
               event.preventDefault();
               onConfirm();
@@ -190,7 +193,7 @@ export function SessionListView({
 
       {loading && !sessions && (
         <div className="flex items-center justify-center py-4">
-          <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+          <Loader2 className="h-4 w-4 animate-spin text-muted-foreground motion-reduce:animate-none" />
         </div>
       )}
 
@@ -273,7 +276,7 @@ export function SessionListView({
                       aria-label={`${title} 제목 저장`}
                     >
                       {isRenaming ? (
-                        <Loader2 className="h-3 w-3 animate-spin" />
+                        <Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none" />
                       ) : (
                         <Check className="h-3 w-3" />
                       )}
@@ -319,7 +322,7 @@ export function SessionListView({
                   aria-label={`${title} 세션 삭제`}
                 >
                   {isDeleting ? (
-                    <Loader2 className="h-3 w-3 animate-spin" />
+                    <Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none" />
                   ) : (
                     <Trash2 className="h-3 w-3" />
                   )}

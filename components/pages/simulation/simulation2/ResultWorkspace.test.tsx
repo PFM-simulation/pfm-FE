@@ -40,6 +40,45 @@ describe('ResultWorkspace', () => {
       'data-fill-container',
       'true',
     );
+    expect(screen.getByRole('heading', { level: 2 }).parentElement).toHaveClass(
+      '[@media(max-height:536px)]:hidden',
+    );
+  });
+
+  it('keeps the stop action available in short landscape layouts', () => {
+    const onStopWorkflow = vi.fn();
+
+    render(
+      <ResultWorkspace
+        mode="viewer"
+        selectedResultSummary={null}
+        actionsDisabled={false}
+        selectedResultField="phase"
+        visualizationPending={false}
+        onSelectedResultFieldChange={vi.fn()}
+        onOpenResultVisualization={vi.fn()}
+        showVisualization
+        visualizationResultId="result-1"
+        canStopJob
+        isStopJobDisabled={false}
+        stopJobButtonTitle="Stop active job"
+        isCancelJobPending={false}
+        onStopWorkflow={onStopWorkflow}
+        fieldsAvailable={['phase']}
+        visualizationSplitMode="single"
+      />,
+    );
+
+    const stopButton = screen.getByRole('button', { name: /stop/i });
+    expect(stopButton.closest('div[class*="min-h-11"]')).not.toHaveClass(
+      '[@media(max-height:536px)]:hidden',
+    );
+    expect(screen.getByRole('heading', { level: 2 })).toHaveClass(
+      '[@media(max-height:536px)]:hidden',
+    );
+
+    fireEvent.click(stopButton);
+    expect(onStopWorkflow).toHaveBeenCalledOnce();
   });
 
   it('releases split resize document styles on pointer cancellation and window blur', () => {
@@ -164,5 +203,55 @@ describe('ResultWorkspace', () => {
       'split-2': false,
       'split-4': false,
     });
+  });
+
+  it('announces the split range that the current container can actually reach', () => {
+    let resizeCallback: ResizeObserverCallback | null = null;
+
+    class ResizeObserverMock {
+      constructor(callback: ResizeObserverCallback) {
+        resizeCallback = callback;
+      }
+
+      observe() {}
+      disconnect() {}
+      unobserve() {}
+    }
+
+    vi.stubGlobal('ResizeObserver', ResizeObserverMock);
+
+    render(
+      <ResultWorkspace
+        mode="viewer"
+        selectedResultSummary={null}
+        actionsDisabled={false}
+        selectedResultField="phase"
+        visualizationPending={false}
+        onSelectedResultFieldChange={vi.fn()}
+        onOpenResultVisualization={vi.fn()}
+        showVisualization
+        visualizationResultId="result-1"
+        canStopJob={false}
+        isStopJobDisabled={false}
+        stopJobButtonTitle="Stop"
+        isCancelJobPending={false}
+        onStopWorkflow={vi.fn()}
+        fieldsAvailable={['phase']}
+        visualizationSplitMode="split-4"
+      />,
+    );
+
+    act(() => {
+      resizeCallback?.([
+        { contentRect: { width: 1000, height: 810 } } as ResizeObserverEntry,
+      ], {} as ResizeObserver);
+    });
+
+    const columnSeparator = screen.getByRole('separator', { name: 'Resize 4 split column width' });
+    const rowSeparator = screen.getByRole('separator', { name: 'Resize 4 split row height' });
+    expect(columnSeparator).toHaveAttribute('aria-valuemin', '24');
+    expect(columnSeparator).toHaveAttribute('aria-valuemax', '75');
+    expect(rowSeparator).toHaveAttribute('aria-valuemin', '20');
+    expect(rowSeparator).toHaveAttribute('aria-valuemax', '79');
   });
 });

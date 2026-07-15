@@ -71,7 +71,7 @@ export function SimulationListCard({
       disabled={loading}
       title="새로고침"
     >
-      <RotateCcw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+      <RotateCcw className={`h-3.5 w-3.5 ${loading ? 'animate-spin motion-reduce:animate-none' : ''}`} />
     </Button>
   );
 
@@ -86,7 +86,7 @@ export function SimulationListCard({
 
       {loading && !items && (
         <div className="flex items-center justify-center py-4">
-          <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+          <Loader2 className="h-4 w-4 animate-spin text-muted-foreground motion-reduce:animate-none" />
         </div>
       )}
 
@@ -125,7 +125,7 @@ export function SimulationListCard({
                 </div>
                 <div className="mt-1 flex items-center gap-2 text-xs text-[var(--pfm-text-muted,#64748b)]">
                   <span className={`inline-flex items-center gap-1 ${meta.tone}`}>
-                    <StatusIcon className={`h-2.5 w-2.5 ${animateIcon ? 'animate-spin' : ''}`} />
+                    <StatusIcon className={`h-2.5 w-2.5 ${animateIcon ? 'animate-spin motion-reduce:animate-none' : ''}`} />
                     {meta.label}
                   </span>
                   <span className="truncate">
