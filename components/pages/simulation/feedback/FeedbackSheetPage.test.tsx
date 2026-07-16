@@ -176,14 +176,17 @@ describe('FeedbackSheetPage unsaved row protection', () => {
       '버그 리포트',
       '실패 예상 원인',
     ]);
-    expect(await screen.findByRole('textbox', { name: 'C2 합금 새 row' })).toBeInTheDocument();
+    expect(await screen.findByRole('textbox', { name: 'A2 합금 새 row' })).toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Row' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Author' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Action' })).not.toBeInTheDocument();
   });
 
   it('keeps the active cell and draft when a sheet switch is cancelled', async () => {
     const user = userEvent.setup();
     render(<FeedbackSheetPage user={{ userId: 'admin-1', role: 'admin' }} initialJobId="job-1" />);
 
-    const firstCell = await screen.findByRole('textbox', { name: 'C2 합금' });
+    const firstCell = await screen.findByRole('textbox', { name: 'A2 합금' });
     await user.clear(firstCell);
     await user.type(firstCell, 'Unsaved edit');
     expect(screen.getByText('1 unsaved')).toHaveAttribute('role', 'status');
@@ -193,7 +196,7 @@ describe('FeedbackSheetPage unsaved row protection', () => {
     const dialog = await screen.findByRole('alertdialog', { name: '저장하지 않은 row 편집이 있습니다' });
     await user.click(within(dialog).getByRole('button', { name: '계속 편집' }));
 
-    expect(screen.getByRole('textbox', { name: 'C2 합금' })).toHaveValue('Unsaved edit');
+    expect(screen.getByRole('textbox', { name: 'A2 합금' })).toHaveValue('Unsaved edit');
     expect(screen.getByRole('heading', { name: 'First sheet' })).toBeInTheDocument();
     expect(mocks.getFeedbackForm).not.toHaveBeenCalledWith('form-2');
     await waitFor(() => expect(switchButton).toHaveFocus());
@@ -203,8 +206,8 @@ describe('FeedbackSheetPage unsaved row protection', () => {
     const user = userEvent.setup();
     render(<FeedbackSheetPage user={{ userId: 'admin-1', role: 'admin' }} initialJobId="job-1" />);
 
-    const firstCell = await screen.findByRole('textbox', { name: 'C2 합금' });
-    const secondCell = screen.getByRole('textbox', { name: 'C3 합금' });
+    const firstCell = await screen.findByRole('textbox', { name: 'A2 합금' });
+    const secondCell = screen.getByRole('textbox', { name: 'A3 합금' });
     await user.clear(firstCell);
     await user.type(firstCell, 'Saved edit');
     await user.clear(secondCell);
@@ -219,7 +222,7 @@ describe('FeedbackSheetPage unsaved row protection', () => {
       'row-1',
       { values: allValues('Saved edit') },
     ));
-    expect(screen.getByRole('textbox', { name: 'C3 합금' })).toHaveValue('Still dirty');
+    expect(screen.getByRole('textbox', { name: 'A3 합금' })).toHaveValue('Still dirty');
     expect(screen.getByText('1 unsaved')).toBeInTheDocument();
   });
 
@@ -228,8 +231,8 @@ describe('FeedbackSheetPage unsaved row protection', () => {
     mocks.updateFeedbackFormRow.mockRejectedValueOnce(new Error('Network save failed'));
     render(<FeedbackSheetPage user={{ userId: 'admin-1', role: 'admin' }} initialJobId="job-1" />);
 
-    const firstCell = await screen.findByRole('textbox', { name: 'C2 합금' });
-    const secondCell = screen.getByRole('textbox', { name: 'C3 합금' });
+    const firstCell = await screen.findByRole('textbox', { name: 'A2 합금' });
+    const secondCell = screen.getByRole('textbox', { name: 'A3 합금' });
     await user.clear(firstCell);
     await user.type(firstCell, 'Will fail');
 

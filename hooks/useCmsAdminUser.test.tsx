@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError, type AuthUser } from '@/lib/auth';
@@ -85,5 +85,25 @@ describe('useCmsAdminUser', () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.accessState).toBe('anonymous');
     expect(result.current.adminUser).toBeNull();
+  });
+
+  it('fails closed when the authorization request does not settle', async () => {
+    vi.useFakeTimers();
+    mocks.getAccessToken.mockReturnValue('pfm-access-token');
+    mocks.getMe.mockReturnValue(new Promise(() => {}));
+
+    const { result, unmount } = renderHook(() => useCmsAdminUser());
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(8_000);
+    });
+
+    expect(result.current).toEqual({
+      adminUser: null,
+      loading: false,
+      accessState: 'error',
+    });
+    unmount();
+    vi.useRealTimers();
   });
 });

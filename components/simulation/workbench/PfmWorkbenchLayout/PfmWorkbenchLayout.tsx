@@ -535,7 +535,12 @@ export function PfmWorkbenchLayout({
   useEffect(() => {
     if (!isCompactLayout || !isLayoutReady) return;
 
-    if (!isSidebarOpen && previousSidebarOpenRef.current) {
+    let focusTimer: number | null = null;
+    if (isSidebarOpen && !previousSidebarOpenRef.current) {
+      focusTimer = window.setTimeout(() => {
+        if (sidebarPanelRef.current?.dataset.open === 'true') sidebarCloseRef.current?.focus();
+      }, 220);
+    } else if (!isSidebarOpen && previousSidebarOpenRef.current) {
       if (focusWorkspaceAfterSidebarSelectionRef.current) {
         focusWorkspaceAfterSidebarSelectionRef.current = false;
         workspaceTitleRef.current?.focus();
@@ -544,6 +549,10 @@ export function PfmWorkbenchLayout({
       }
     }
     previousSidebarOpenRef.current = isSidebarOpen;
+
+    return () => {
+      if (focusTimer !== null) window.clearTimeout(focusTimer);
+    };
   }, [isCompactLayout, isLayoutReady, isSidebarOpen]);
 
   useEffect(() => {
@@ -558,10 +567,19 @@ export function PfmWorkbenchLayout({
   useEffect(() => {
     if (!isCompactLayout || !isLayoutReady) return;
 
-    if (!isContextOpen && previousContextOpenRef.current) {
+    let focusTimer: number | null = null;
+    if (isContextOpen && !previousContextOpenRef.current) {
+      focusTimer = window.setTimeout(() => {
+        if (contextPanelRef.current?.dataset.open === 'true') contextCloseRef.current?.focus();
+      }, 220);
+    } else if (!isContextOpen && previousContextOpenRef.current) {
       contextTriggerRef.current?.focus();
     }
     previousContextOpenRef.current = isContextOpen;
+
+    return () => {
+      if (focusTimer !== null) window.clearTimeout(focusTimer);
+    };
   }, [isCompactLayout, isContextOpen, isLayoutReady]);
 
   const toggleSidebar = useCallback(() => {
@@ -717,6 +735,14 @@ export function PfmWorkbenchLayout({
               aria-hidden={isCompactLayout && !isSidebarOpen ? true : undefined}
               tabIndex={-1}
               onKeyDown={event => handleCompactPanelKeyDown('sidebar', event)}
+              onTransitionEnd={event => {
+                if (
+                  event.target === event.currentTarget
+                  && event.propertyName === 'transform'
+                  && isCompactLayout
+                  && isSidebarOpen
+                ) sidebarCloseRef.current?.focus();
+              }}
             >
               <div className={styles.compactPanelHeader} aria-hidden={!isCompactLayout ? true : undefined}>
                 <h2 className={styles.compactPanelTitle}>{t('simulation2.sidebar.workspace')}</h2>
@@ -803,6 +829,14 @@ export function PfmWorkbenchLayout({
               aria-hidden={isCompactLayout && !isContextOpen ? true : undefined}
               tabIndex={-1}
               onKeyDown={event => handleCompactPanelKeyDown('context', event)}
+              onTransitionEnd={event => {
+                if (
+                  event.target === event.currentTarget
+                  && event.propertyName === 'transform'
+                  && isCompactLayout
+                  && isContextOpen
+                ) contextCloseRef.current?.focus();
+              }}
             >
               <div className={styles.compactPanelHeader} aria-hidden={!isCompactLayout ? true : undefined}>
                 <h2 className={styles.compactPanelTitle}>{t('simulation2.context.title')}</h2>

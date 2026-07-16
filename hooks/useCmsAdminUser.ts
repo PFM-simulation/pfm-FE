@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 
 import { ApiError, getAccessToken, getMe, type AuthUser } from '@/lib/auth';
 
+const CMS_ADMIN_AUTH_TIMEOUT_MS = 8_000;
+
 export type CmsAdminAccessState =
   | 'loading'
   | 'anonymous'
@@ -24,6 +26,7 @@ export function useCmsAdminUser(): CmsAdminUserState {
 
   useEffect(() => {
     let isMounted = true;
+    let authTimeoutId: number | null = null;
 
     async function loadAdminUser() {
       if (!getAccessToken()) {
@@ -36,7 +39,15 @@ export function useCmsAdminUser(): CmsAdminUserState {
       }
 
       try {
-        const user = await getMe();
+        const user = await Promise.race([
+          getMe(),
+          new Promise<never>((_, reject) => {
+            authTimeoutId = window.setTimeout(
+              () => reject(new Error('CMS admin authorization timed out')),
+              CMS_ADMIN_AUTH_TIMEOUT_MS,
+            );
+          }),
+        ]);
         if (isMounted) {
           const isAdmin = user.role === 'admin';
           setAdminUser(isAdmin ? user : null);
@@ -50,6 +61,7 @@ export function useCmsAdminUser(): CmsAdminUserState {
           );
         }
       } finally {
+        if (authTimeoutId !== null) window.clearTimeout(authTimeoutId);
         if (isMounted) {
           setLoading(false);
         }
@@ -60,6 +72,7 @@ export function useCmsAdminUser(): CmsAdminUserState {
 
     return () => {
       isMounted = false;
+      if (authTimeoutId !== null) window.clearTimeout(authTimeoutId);
     };
   }, []);
 

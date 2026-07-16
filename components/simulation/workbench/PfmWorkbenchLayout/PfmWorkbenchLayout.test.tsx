@@ -121,6 +121,9 @@ describe('PfmWorkbenchLayout compact drawers', () => {
     expect(screen.getByRole('dialog', { name: 'Workspace' })).toBeInTheDocument();
     const closeButton = screen.getByRole('button', { name: 'Collapse left panel' });
     expect(closeButton).toHaveClass('h-11', 'w-11');
+    leftTrigger.focus();
+    fireEvent.transitionEnd(screen.getByRole('dialog', { name: 'Workspace' }), { propertyName: 'transform' });
+    expect(closeButton).toHaveFocus();
 
     await user.click(closeButton);
     await waitFor(() => {

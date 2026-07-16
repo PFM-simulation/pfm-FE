@@ -174,13 +174,6 @@ function createFormDraft(form: FeedbackForm | null): FeedbackFormDraft {
   };
 }
 
-function formatDateTime(value: string | null | undefined): string {
-  if (!value) return '-';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString();
-}
-
 function getSpreadsheetColumnLabel(index: number): string {
   let value = index + 1;
   let label = '';
@@ -255,11 +248,6 @@ export function FeedbackSheetPage({ user, initialJobId, embedded = false }: Feed
   const sheetLoadRequestRef = useRef(0);
 
   const orderedColumns = useMemo(() => getFixedFeedbackColumns(selectedForm), [selectedForm]);
-  const sheetGridHeaders = useMemo(() => [
-    'Row',
-    'Author',
-    ...orderedColumns.map(column => column.name),
-  ], [orderedColumns]);
   const hasNewRowDraft = useMemo(
     () => Object.values(newRowDraft).some(value => value.trim().length > 0),
     [newRowDraft],
@@ -937,7 +925,7 @@ export function FeedbackSheetPage({ user, initialJobId, embedded = false }: Feed
             ) : selectedForm ? (
               <>
                 <p className="border-b border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600 lg:hidden">
-                  표 영역을 좌우로 스크롤해 모든 column과 저장 작업을 확인할 수 있습니다.
+                  표 영역을 좌우로 스크롤해 고정 feedback column을 확인할 수 있습니다.
                 </p>
                 <div
                   aria-label="Feedback rows spreadsheet"
@@ -945,26 +933,23 @@ export function FeedbackSheetPage({ user, initialJobId, embedded = false }: Feed
                   role="region"
                   tabIndex={0}
                 >
-                  <Table className="min-w-[980px] border-collapse text-xs">
+                  <Table className="min-w-[860px] border-collapse text-xs">
                     <TableHeader className="[&_tr]:border-0">
                       <TableRow className="border-0 bg-slate-100 hover:bg-slate-100">
-                        <TableHead className="sticky left-0 z-20 h-7 w-12 border border-slate-300 bg-slate-200 p-1 text-center text-[11px] font-medium text-slate-500" />
-                        {sheetGridHeaders.map((header, index) => (
+                        <TableHead className="sticky left-0 z-20 h-7 w-24 border border-slate-300 bg-slate-200 p-1 text-center text-[11px] font-medium text-slate-500" />
+                        {orderedColumns.map((column, index) => (
                           <TableHead
-                            key={`${header}-${index}`}
+                            key={column.columnId}
                             className="h-7 min-w-36 border border-slate-300 bg-slate-100 p-1 text-center font-mono text-[11px] font-medium text-slate-500"
                           >
                             {getSpreadsheetColumnLabel(index)}
                           </TableHead>
                         ))}
-                        <TableHead className="h-7 w-28 border border-slate-300 bg-slate-100 p-1 text-center text-[11px] font-medium text-slate-500" />
                       </TableRow>
                       <TableRow className="border-0 bg-slate-50 hover:bg-slate-50">
-                        <TableHead className="sticky left-0 z-20 h-9 w-12 border border-slate-300 bg-slate-200 p-1 text-center font-mono text-[11px] font-medium text-slate-600">
+                        <TableHead className="sticky left-0 z-20 h-9 w-24 border border-slate-300 bg-slate-200 p-1 text-center font-mono text-[11px] font-medium text-slate-600">
                           1
                         </TableHead>
-                        <TableHead className="h-9 w-36 border border-slate-300 bg-slate-50 px-2 py-1 font-medium text-slate-700">Row</TableHead>
-                        <TableHead className="h-9 w-36 border border-slate-300 bg-slate-50 px-2 py-1 font-medium text-slate-700">Author</TableHead>
                         {orderedColumns.map(column => (
                           <TableHead key={column.columnId} className="h-9 min-w-40 border border-slate-300 bg-slate-50 px-2 py-1 font-medium text-slate-700">
                             <span className="flex min-w-0 items-center gap-1">
@@ -973,7 +958,6 @@ export function FeedbackSheetPage({ user, initialJobId, embedded = false }: Feed
                             </span>
                           </TableHead>
                         ))}
-                        <TableHead className="h-9 w-28 border border-slate-300 bg-slate-50 px-2 py-1 text-right font-medium text-slate-700">Action</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -986,32 +970,45 @@ export function FeedbackSheetPage({ user, initialJobId, embedded = false }: Feed
 
                         return (
                           <TableRow key={row.rowId} className="border-0 hover:bg-blue-50/70">
-                            <TableCell className="sticky left-0 z-10 h-9 w-12 border border-slate-300 bg-slate-100 p-1 text-center font-mono text-[11px] text-slate-600">
-                              {rowIndex + 2}
-                            </TableCell>
-                            <TableCell
-                              className="h-9 max-w-40 cursor-cell border border-slate-300 px-2 py-1 font-mono text-xs"
-                              onClick={() => setActiveCell({
-                                label: `A${rowIndex + 2}`,
-                                value: row.rowId,
-                                editable: false,
-                              })}
-                            >
-                              <div className="truncate" title={row.rowId}>{row.rowId.slice(0, 12)}</div>
-                              <div className="mt-0.5 text-[10px] text-muted-foreground">{formatDateTime(row.updatedAt)}</div>
-                            </TableCell>
-                            <TableCell
-                              className="h-9 max-w-40 cursor-cell border border-slate-300 px-2 py-1 font-mono text-xs"
-                              onClick={() => setActiveCell({
-                                label: `B${rowIndex + 2}`,
-                                value: row.authorUserId,
-                                editable: false,
-                              })}
-                            >
-                              {row.authorUserId.slice(0, 12)}
+                            <TableCell className="sticky left-0 z-10 h-9 w-24 border border-slate-300 bg-slate-100 p-1 text-center font-mono text-[11px] text-slate-600">
+                              <div className="flex min-h-8 items-center justify-center gap-1">
+                                <span className="min-w-5">{rowIndex + 2}</span>
+                                {canEditRow && (
+                                  <div className="flex items-center justify-center gap-1">
+                                    <Button
+                                      type="button"
+                                      variant={rowIsDirty ? 'default' : 'outline'}
+                                      size="sm"
+                                      className="h-7 px-2 text-xs"
+                                      disabled={!rowIsDirty || pendingAction === `save-row:${row.rowId}`}
+                                      onClick={() => void saveExistingRow(row)}
+                                    >
+                                      {pendingAction === `save-row:${row.rowId}` ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+                                      저장
+                                    </Button>
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="icon"
+                                      className="h-7 w-7 text-destructive"
+                                      aria-label={`행 ${rowIndex + 2} 삭제`}
+                                      title="행 삭제"
+                                      disabled={pendingAction === `delete-row:${row.rowId}`}
+                                      onClick={() => void removeRow(row)}
+                                    >
+                                      {pendingAction === `delete-row:${row.rowId}` ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                                    </Button>
+                                  </div>
+                                )}
+                              </div>
+                              {rowSaveError && (
+                                <p id={rowSaveErrorId} className="mt-1 text-left text-[11px] text-destructive" role="alert">
+                                  {rowSaveError}
+                                </p>
+                              )}
                             </TableCell>
                             {orderedColumns.map((column, columnIndex) => {
-                              const cellLabel = `${getSpreadsheetColumnLabel(columnIndex + 2)}${rowIndex + 2}`;
+                              const cellLabel = `${getSpreadsheetColumnLabel(columnIndex)}${rowIndex + 2}`;
                               const cellValue = draft[column.columnId] ?? '';
 
                               return (
@@ -1040,57 +1037,28 @@ export function FeedbackSheetPage({ user, initialJobId, embedded = false }: Feed
                                 </TableCell>
                               );
                             })}
-                            <TableCell className="h-9 border border-slate-300 px-2 py-1 text-right">
-                              {canEditRow && (
-                                <div className="flex flex-col items-end gap-1">
-                                  <div className="flex justify-end gap-1">
-                                    <Button
-                                    type="button"
-                                    variant={rowIsDirty ? 'default' : 'outline'}
-                                    size="sm"
-                                    className="h-7 px-2 text-xs"
-                                    disabled={!rowIsDirty || pendingAction === `save-row:${row.rowId}`}
-                                    onClick={() => void saveExistingRow(row)}
-                                  >
-                                    {pendingAction === `save-row:${row.rowId}` ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
-                                    저장
-                                    </Button>
-                                    <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="icon"
-                                    className="h-7 w-7 text-destructive"
-                                    title="Row 삭제"
-                                    disabled={pendingAction === `delete-row:${row.rowId}`}
-                                    onClick={() => void removeRow(row)}
-                                  >
-                                    {pendingAction === `delete-row:${row.rowId}` ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
-                                    </Button>
-                                  </div>
-                                  {rowSaveError && (
-                                    <p id={rowSaveErrorId} className="max-w-48 text-left text-[11px] text-destructive" role="alert">
-                                      {rowSaveError}
-                                    </p>
-                                  )}
-                                </div>
-                              )}
-                            </TableCell>
                           </TableRow>
                         );
                       })}
 
                       <TableRow className="border-0 bg-emerald-50/40 hover:bg-emerald-50/60">
-                        <TableCell className="sticky left-0 z-10 h-9 w-12 border border-slate-300 bg-slate-100 p-1 text-center font-mono text-[11px] text-slate-600">
-                          {rows.length + 2}
-                        </TableCell>
-                        <TableCell className="h-9 border border-slate-300 px-2 py-1 font-mono text-xs text-slate-500">
-                          new
-                        </TableCell>
-                        <TableCell className="h-9 border border-slate-300 px-2 py-1 font-mono text-xs text-slate-500">
-                          me
+                        <TableCell className="sticky left-0 z-10 h-9 w-24 border border-slate-300 bg-slate-100 p-1 text-center font-mono text-[11px] text-slate-600">
+                          <div className="flex min-h-8 items-center justify-center gap-1">
+                            <span className="min-w-5">{rows.length + 2}</span>
+                            <Button
+                              type="button"
+                              size="sm"
+                              className="h-7 px-2 text-xs"
+                              disabled={pendingAction === 'save-row' || !activeJobId || orderedColumns.length !== FIXED_FEEDBACK_COLUMNS.length}
+                              onClick={() => void saveNewRow()}
+                            >
+                              {pendingAction === 'save-row' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+                              추가
+                            </Button>
+                          </div>
                         </TableCell>
                         {orderedColumns.map((column, columnIndex) => {
-                          const cellLabel = `${getSpreadsheetColumnLabel(columnIndex + 2)}${rows.length + 2}`;
+                          const cellLabel = `${getSpreadsheetColumnLabel(columnIndex)}${rows.length + 2}`;
                           const cellValue = newRowDraft[column.columnId] ?? '';
 
                           return (
@@ -1109,18 +1077,6 @@ export function FeedbackSheetPage({ user, initialJobId, embedded = false }: Feed
                             </TableCell>
                           );
                         })}
-                        <TableCell className="h-9 border border-slate-300 px-2 py-1 text-right">
-                          <Button
-                            type="button"
-                            size="sm"
-                            className="h-7 px-2 text-xs"
-                            disabled={pendingAction === 'save-row' || !activeJobId || orderedColumns.length !== FIXED_FEEDBACK_COLUMNS.length}
-                            onClick={() => void saveNewRow()}
-                          >
-                            {pendingAction === 'save-row' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
-                            추가
-                          </Button>
-                        </TableCell>
                       </TableRow>
                     </TableBody>
                   </Table>
