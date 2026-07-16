@@ -2,6 +2,7 @@
 
 import type { KeyboardEvent, PointerEvent, ReactNode } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   GripHorizontal,
   GripVertical,
@@ -28,7 +29,7 @@ interface PfmWorkbenchLayoutProps {
 
 type WorkbenchResizablePanel = 'sidebar' | 'context';
 
-const DEFAULT_SIDEBAR_WIDTH = 300;
+const DEFAULT_SIDEBAR_WIDTH = 336;
 const MIN_SIDEBAR_WIDTH = 240;
 const MAX_SIDEBAR_WIDTH = 520;
 const DEFAULT_CONTEXT_WIDTH = 330;
@@ -536,6 +537,11 @@ export function PfmWorkbenchLayout({
     setIsContextOpen(open => !open);
   }, [isCompactLayout]);
 
+  const closeCompactDrawers = useCallback(() => {
+    setIsSidebarOpen(false);
+    setIsContextOpen(false);
+  }, []);
+
   const handleCompactPanelKeyDown = useCallback((
     panel: 'sidebar' | 'context',
     event: KeyboardEvent<HTMLElement>,
@@ -586,6 +592,17 @@ export function PfmWorkbenchLayout({
       data-layout-ready={isLayoutReady ? 'true' : 'false'}
       data-compact={isCompactLayout ? 'true' : 'false'}
     >
+      {isCompactDrawerOpen && isLayoutReady && typeof document !== 'undefined'
+        ? createPortal(
+          <div
+            aria-hidden="true"
+            className={styles.drawerBackdrop}
+            data-pfm-drawer-backdrop="true"
+            onPointerDown={closeCompactDrawers}
+          />,
+          document.body,
+        )
+        : null}
       <div className={styles.workbenchFrame}>
         <div className={styles.workbenchShell}>
           <div
@@ -646,17 +663,6 @@ export function PfmWorkbenchLayout({
             className={styles.workbenchGrid}
             data-drawer-open={isCompactDrawerOpen ? 'true' : 'false'}
           >
-            {isCompactLayout && isLayoutReady && (isSidebarOpen || isContextOpen) && (
-              <div
-                aria-hidden="true"
-                className={styles.drawerBackdrop}
-                onPointerDown={() => {
-                  setIsSidebarOpen(false);
-                  setIsContextOpen(false);
-                }}
-              />
-            )}
-
             <aside
               id="pfm-workbench-sidebar"
               ref={sidebarPanelRef}

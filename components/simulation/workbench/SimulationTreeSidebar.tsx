@@ -3,7 +3,6 @@
 import {
   AlertCircle,
   CheckCircle2,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Circle,
@@ -560,7 +559,10 @@ function SimulationTreeSidebarContent({
                       aria-label={`${node.title || t('simulation2.sidebar.untitledSession')}: ${isSessionExpanded ? t('simulation2.sidebar.collapse') : t('simulation2.sidebar.expand')}`}
                       aria-expanded={isSessionExpanded}
                     >
-                      {isSessionExpanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                      <ChevronRight
+                        className={`h-3.5 w-3.5 transition-transform duration-200 motion-reduce:transition-none ${isSessionExpanded ? 'rotate-90' : ''}`}
+                        aria-hidden="true"
+                      />
                     </Button>
                     {isEditingSession && sessionSummary ? (
                       <div className="flex min-w-0 flex-1 items-center gap-1 rounded-[var(--pfm-radius-control,0.5rem)] bg-[var(--pfm-primary-soft,#eff6ff)] px-1 py-1">
@@ -616,8 +618,8 @@ function SimulationTreeSidebarContent({
                       <>
                         <button
                           type="button"
-                          className={`flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-[var(--pfm-radius-control,0.5rem)] px-2 py-2 text-left text-[13px] transition-colors motion-reduce:transition-none disabled:pointer-events-none ${
-                            isActiveSession ? 'bg-[var(--pfm-primary-soft,#eff6ff)] text-[var(--pfm-primary,#1d4ed8)]' : 'text-[var(--pfm-text,#0f172a)] hover:bg-[var(--pfm-surface-subtle,#f8fafc)]'
+                          className={`relative isolate flex min-h-11 min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-[var(--pfm-radius-control,0.5rem)] px-2 py-2 text-left text-[13px] transition-colors before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:origin-center before:rounded-r-full before:bg-[var(--pfm-primary,#07539a)] before:transition-transform before:duration-200 before:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--pfm-primary,#07539a)] motion-reduce:transition-none motion-reduce:before:transition-none disabled:pointer-events-none ${
+                            isActiveSession ? 'bg-[var(--pfm-primary-soft,#eff6ff)] text-[var(--pfm-primary,#1d4ed8)] before:scale-y-100' : 'text-[var(--pfm-text,#0f172a)] before:scale-y-0 hover:bg-[var(--pfm-surface-subtle,#f8fafc)]'
                           }`}
                           onClick={() => onSelectSession(node.id)}
                           disabled={disableSessionSelect}
@@ -794,12 +796,15 @@ function SimulationTreeSimulation({
           aria-label={`${simulation.title || t('simulation2.sidebar.simulationFallback')}: ${expanded ? t('simulation2.sidebar.collapse') : t('simulation2.sidebar.expand')}`}
           aria-expanded={expanded}
         >
-          {expanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+          <ChevronRight
+            className={`h-3.5 w-3.5 transition-transform duration-200 motion-reduce:transition-none ${expanded ? 'rotate-90' : ''}`}
+            aria-hidden="true"
+          />
         </Button>
         <button
           type="button"
-          className={`flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-[var(--pfm-radius-control,0.5rem)] px-2 py-2 text-left text-[13px] transition-colors motion-reduce:transition-none ${
-            isActive ? 'bg-[var(--pfm-primary-soft,#eff6ff)] text-[var(--pfm-primary,#1d4ed8)]' : 'text-[var(--pfm-text,#0f172a)] hover:bg-[var(--pfm-surface-subtle,#f8fafc)]'
+          className={`relative isolate flex min-h-11 min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-[var(--pfm-radius-control,0.5rem)] px-2 py-2 text-left text-[13px] transition-colors before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:origin-center before:rounded-r-full before:bg-[var(--pfm-primary,#07539a)] before:transition-transform before:duration-200 before:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--pfm-primary,#07539a)] motion-reduce:transition-none motion-reduce:before:transition-none ${
+            isActive ? 'bg-[var(--pfm-primary-soft,#eff6ff)] text-[var(--pfm-primary,#1d4ed8)] before:scale-y-100' : 'text-[var(--pfm-text,#0f172a)] before:scale-y-0 hover:bg-[var(--pfm-surface-subtle,#f8fafc)]'
           }`}
           onClick={() => simulationSummary && onSelectSimulation(simulationSummary)}
           disabled={!simulationSummary}
@@ -886,8 +891,8 @@ function SimulationTreeJob({
   return (
     <div
       aria-current={active ? 'true' : undefined}
-      className={`flex min-h-11 min-w-0 items-center gap-2 rounded-[var(--pfm-radius-control,0.5rem)] px-2 py-2 text-[13px] ${
-        active ? 'bg-[var(--pfm-primary-soft,#eff6ff)] text-[var(--pfm-primary,#1d4ed8)]' : 'text-[var(--pfm-text,#0f172a)]'
+      className={`relative isolate flex min-h-11 min-w-0 items-center gap-2 overflow-hidden rounded-[var(--pfm-radius-control,0.5rem)] px-2 py-2 text-[13px] transition-colors before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:origin-center before:rounded-r-full before:bg-[var(--pfm-primary,#07539a)] before:transition-transform before:duration-200 before:content-[''] motion-reduce:transition-none motion-reduce:before:transition-none ${
+        active ? 'bg-[var(--pfm-primary-soft,#eff6ff)] text-[var(--pfm-primary,#1d4ed8)] before:scale-y-100' : 'text-[var(--pfm-text,#0f172a)] before:scale-y-0'
       }`}
     >
       <StatusIcon className={`h-3.5 w-3.5 shrink-0 ${meta.className} ${job.status === 'running' ? 'animate-spin motion-reduce:animate-none' : ''}`} />

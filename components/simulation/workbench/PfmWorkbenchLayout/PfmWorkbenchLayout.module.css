@@ -55,14 +55,6 @@
   pointer-events: none;
 }
 
-.commandBar[data-drawer-open='true']::after {
-  position: absolute;
-  z-index: 100;
-  inset: 0;
-  background: rgb(2 6 23 / 45%);
-  content: '';
-}
-
 .workspaceIdentity {
   display: flex;
   min-width: 0;
@@ -199,10 +191,21 @@
 }
 
 .drawerBackdrop {
-  position: absolute;
+  position: fixed;
   z-index: 40;
   inset: 0;
   background: rgb(2 6 23 / 45%);
+  animation: drawerBackdropIn var(--pfm-transition, 180ms ease) both;
+}
+
+@keyframes drawerBackdropIn {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
 }
 
 .columnResizeHandle {
@@ -226,6 +229,28 @@
 .columnResizeHandle:hover {
   color: var(--pfm-primary, #07539a);
   background: var(--pfm-primary-soft, #e7f1fb);
+}
+
+.columnResizeHandle svg,
+.heightResizeHandle svg {
+  opacity: 0.5;
+  transition:
+    opacity var(--pfm-transition, 180ms ease),
+    transform var(--pfm-transition, 180ms ease);
+}
+
+.columnResizeHandle:hover svg,
+.columnResizeHandle:focus-visible svg,
+.columnResizeHandle:active svg {
+  opacity: 1;
+  transform: scaleY(1.18);
+}
+
+.heightResizeHandle:hover svg,
+.heightResizeHandle:focus-visible svg,
+.heightResizeHandle:active svg {
+  opacity: 1;
+  transform: scaleX(1.18);
 }
 
 .columnResizeHandle:focus-visible,
@@ -294,13 +319,17 @@
     display: none;
   }
 
+  .workbenchGrid[data-drawer-open='true'] {
+    isolation: auto;
+  }
+
   .sidePanel,
   .sidePanel[data-open='false'] {
     position: absolute;
-    z-index: 50;
+    z-index: 45;
     inset-block: 0;
     display: flex;
-    width: calc(100% - 1rem);
+    width: min(32rem, calc(100% - var(--pfm-touch-target, 44px)));
     max-width: 32rem;
     border: 0;
     visibility: hidden;
@@ -313,13 +342,13 @@
 
   .leftPanel {
     left: 0;
-    border-right: 1px solid var(--pfm-border, #d9e2ec);
+    border-right: 0;
     transform: translateX(-102%);
   }
 
   .rightPanel {
     right: 0;
-    border-left: 1px solid var(--pfm-border, #d9e2ec);
+    border-left: 0;
     transform: translateX(102%);
   }
 
@@ -510,7 +539,7 @@
   }
 
   .workbenchGrid {
-    grid-template-columns: var(--workbench-grid-columns, 300px minmax(420px, 1fr) 330px);
+    grid-template-columns: var(--workbench-grid-columns, 336px minmax(420px, 1fr) 330px);
   }
 
   .columnResizeHandle,
@@ -522,7 +551,13 @@
 @media (prefers-reduced-motion: reduce) {
   .columnResizeHandle,
   .heightResizeHandle,
-  .sidePanel {
+  .sidePanel,
+  .columnResizeHandle svg,
+  .heightResizeHandle svg {
     transition: none;
+  }
+
+  .drawerBackdrop {
+    animation: none;
   }
 }

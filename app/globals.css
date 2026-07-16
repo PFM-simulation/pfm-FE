@@ -20,15 +20,8 @@
 }
 
 .pfm-workbench-header[data-pfm-drawer-inert='true'] {
+  z-index: 30;
   pointer-events: none;
-}
-
-.pfm-workbench-header[data-pfm-drawer-inert='true']::after {
-  position: absolute;
-  z-index: 100;
-  inset: 0;
-  background: rgb(2 6 23 / 45%);
-  content: '';
 }
 
 @media (pointer: coarse) {

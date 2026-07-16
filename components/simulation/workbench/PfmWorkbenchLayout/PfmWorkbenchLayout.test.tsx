@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -133,6 +133,43 @@ describe('PfmWorkbenchLayout compact drawers', () => {
     expect(screen.getByRole('dialog', { name: 'Run Context' })).toBeInTheDocument();
 
     await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Run Context' })).not.toBeInTheDocument();
+    });
+    expect(rightTrigger).toHaveFocus();
+  });
+
+  it('portals a viewport backdrop that closes either drawer without catching panel input', async () => {
+    const user = userEvent.setup();
+    const { container } = renderWorkbench();
+
+    const leftTrigger = await screen.findByRole('button', { name: 'Open left panel' });
+    await user.click(leftTrigger);
+
+    const leftDialog = screen.getByRole('dialog', { name: 'Workspace' });
+    const leftBackdrop = document.querySelector<HTMLElement>('[data-pfm-drawer-backdrop="true"]');
+    expect(leftBackdrop).toBeInTheDocument();
+    expect(document.body).toContainElement(leftBackdrop);
+    expect(container).not.toContainElement(leftBackdrop);
+
+    fireEvent.pointerDown(leftDialog);
+    expect(leftDialog).toBeInTheDocument();
+
+    fireEvent.pointerDown(leftBackdrop!);
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Workspace' })).not.toBeInTheDocument();
+    });
+    expect(leftTrigger).toHaveFocus();
+    expect(document.body.style.overflow).toBe('');
+
+    const rightTrigger = screen.getByRole('button', { name: 'Open right panel' });
+    await user.click(rightTrigger);
+    expect(screen.getByRole('dialog', { name: 'Run Context' })).toBeInTheDocument();
+
+    const rightBackdrop = document.querySelector<HTMLElement>('[data-pfm-drawer-backdrop="true"]');
+    expect(rightBackdrop).toBeInTheDocument();
+    fireEvent.pointerDown(rightBackdrop!);
+
     await waitFor(() => {
       expect(screen.queryByRole('dialog', { name: 'Run Context' })).not.toBeInTheDocument();
     });
@@ -355,6 +392,35 @@ describe('PfmWorkbenchLayout compact drawers', () => {
     expect(screen.getByRole('button', { name: 'Run simulation' })).toBeInTheDocument();
   });
 
+  it('starts a roomy desktop at the wider sidebar default', async () => {
+    mockControllableViewport(false);
+    const rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      width: 1400,
+      height: 800,
+      top: 0,
+      right: 1400,
+      bottom: 800,
+      left: 0,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    try {
+      const { container } = renderWorkbench();
+
+      await waitFor(() => {
+        expect(container.querySelector('section')?.style.getPropertyValue('--workbench-grid-columns'))
+          .toBe('336px 8px minmax(0,1fr) 8px 330px');
+      });
+      const separators = screen.getAllByRole('separator');
+      expect(separators[0]).toHaveAttribute('aria-valuenow', '336');
+      expect(separators[1]).toHaveAttribute('aria-valuenow', '330');
+    } finally {
+      rectSpy.mockRestore();
+    }
+  });
+
   it('reclamps stored desktop panel widths so the main stage keeps its minimum width', async () => {
     mockControllableViewport(false);
     const rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
@@ -383,11 +449,11 @@ describe('PfmWorkbenchLayout compact drawers', () => {
 
       await waitFor(() => {
         expect(container.querySelector('section')?.style.getPropertyValue('--workbench-grid-columns'))
-          .toBe('300px 8px minmax(0,1fr) 8px 264px');
+          .toBe('304px 8px minmax(0,1fr) 8px 260px');
       });
       const separators = screen.getAllByRole('separator');
-      expect(separators[0]).toHaveAttribute('aria-valuemax', '300');
-      expect(separators[1]).toHaveAttribute('aria-valuemax', '264');
+      expect(separators[0]).toHaveAttribute('aria-valuemax', '304');
+      expect(separators[1]).toHaveAttribute('aria-valuemax', '260');
       expect(separators[2]).toHaveAttribute('aria-valuemax', '788');
       expect(separators[2]).toHaveAttribute('aria-valuenow', '700');
     } finally {
