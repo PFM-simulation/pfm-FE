@@ -25,7 +25,7 @@ export function Header() {
       <div className={cn(
         'container flex h-16 items-center justify-between px-4 sm:h-20 xl:px-8',
         showPfmLogout && 'h-12 sm:h-14',
-      )}>
+      )} data-pfm-global-header-primary="true">
         <div className={cn('flex items-center gap-4 sm:gap-8', showPfmLogout && 'gap-3 sm:gap-4')}>
           <Link
             href="/"

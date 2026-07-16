@@ -179,6 +179,44 @@ describe('PfmWorkbenchLayout compact drawers', () => {
     expect(rightTrigger).toHaveFocus();
   });
 
+  it('anchors the compact overlay below the primary app header and across the command bar', async () => {
+    const user = userEvent.setup();
+    const appHeader = document.createElement('header');
+    const primaryHeader = document.createElement('div');
+    primaryHeader.dataset.pfmGlobalHeaderPrimary = 'true';
+    appHeader.append(primaryHeader);
+    document.body.prepend(appHeader);
+    const headerRectSpy = vi.spyOn(primaryHeader, 'getBoundingClientRect').mockReturnValue({
+      width: 390,
+      height: 48,
+      top: 0,
+      right: 390,
+      bottom: 48,
+      left: 0,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    try {
+      const { container } = renderWorkbench();
+      await user.click(await screen.findByRole('button', { name: 'Open left panel' }));
+
+      expect(document.documentElement.style.getPropertyValue('--pfm-drawer-viewport-top')).toBe('48px');
+      expect(document.querySelector('[data-pfm-drawer-backdrop="true"]')).toBeInTheDocument();
+      expect(container.querySelector('[data-pfm-command-bar="true"]')).toHaveAttribute('inert');
+
+      await user.click(screen.getByRole('button', { name: 'Collapse left panel' }));
+      await waitFor(() => {
+        expect(document.documentElement.style.getPropertyValue('--pfm-drawer-viewport-top')).toBe('');
+      });
+    } finally {
+      headerRectSpy.mockRestore();
+      appHeader.remove();
+      document.documentElement.style.removeProperty('--pfm-drawer-viewport-top');
+    }
+  });
+
   it('keeps a nested confirmation dialog operable above the drawer', async () => {
     const user = userEvent.setup();
     renderWorkbench();

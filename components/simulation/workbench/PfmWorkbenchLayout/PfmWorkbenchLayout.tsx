@@ -361,6 +361,57 @@ export function PfmWorkbenchLayout({
   }, []);
 
   useEffect(() => {
+    if (!isCompactDrawerOpen || !isLayoutReady) return undefined;
+
+    const primaryHeader = document.querySelector<HTMLElement>('[data-pfm-global-header-primary="true"]')
+      ?? document.querySelector<HTMLElement>('body > header > div:first-child');
+    if (!primaryHeader) return undefined;
+
+    const root = document.documentElement;
+    const propertyName = '--pfm-drawer-viewport-top';
+    const previousValue = root.style.getPropertyValue(propertyName);
+    const previousPriority = root.style.getPropertyPriority(propertyName);
+    let animationFrame: number | null = null;
+
+    const syncDrawerBoundary = () => {
+      const headerBottom = primaryHeader.getBoundingClientRect().bottom;
+      const viewportTop = Math.max(0, Math.min(window.innerHeight, Math.ceil(headerBottom)));
+      root.style.setProperty(propertyName, `${viewportTop}px`);
+    };
+    const scheduleDrawerBoundarySync = () => {
+      if (animationFrame !== null) window.cancelAnimationFrame(animationFrame);
+      animationFrame = window.requestAnimationFrame(() => {
+        animationFrame = null;
+        syncDrawerBoundary();
+      });
+    };
+
+    syncDrawerBoundary();
+    const resizeObserver = typeof ResizeObserver === 'undefined'
+      ? null
+      : new ResizeObserver(scheduleDrawerBoundarySync);
+    resizeObserver?.observe(primaryHeader);
+    window.addEventListener('resize', scheduleDrawerBoundarySync);
+    window.addEventListener('scroll', scheduleDrawerBoundarySync, { passive: true });
+    window.visualViewport?.addEventListener('resize', scheduleDrawerBoundarySync);
+    window.visualViewport?.addEventListener('scroll', scheduleDrawerBoundarySync);
+
+    return () => {
+      if (animationFrame !== null) window.cancelAnimationFrame(animationFrame);
+      resizeObserver?.disconnect();
+      window.removeEventListener('resize', scheduleDrawerBoundarySync);
+      window.removeEventListener('scroll', scheduleDrawerBoundarySync);
+      window.visualViewport?.removeEventListener('resize', scheduleDrawerBoundarySync);
+      window.visualViewport?.removeEventListener('scroll', scheduleDrawerBoundarySync);
+      if (previousValue) {
+        root.style.setProperty(propertyName, previousValue, previousPriority);
+      } else {
+        root.style.removeProperty(propertyName);
+      }
+    };
+  }, [isCompactDrawerOpen, isLayoutReady]);
+
+  useEffect(() => {
     const commandBar = commandBarRef.current;
     if (!commandBar) return;
 
@@ -663,6 +714,7 @@ export function PfmWorkbenchLayout({
           <div
             ref={commandBarRef}
             className={styles.commandBar}
+            data-pfm-command-bar="true"
             data-drawer-open={isCompactDrawerOpen ? 'true' : 'false'}
           >
             <div className={styles.workspaceIdentity}>
