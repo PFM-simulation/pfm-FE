@@ -418,6 +418,7 @@ export function Simulation2Page({
   ), [t]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [sessionListRefreshKey, setSessionListRefreshKey] = useState(0);
+  const [sidebarSelectionSignal, setSidebarSelectionSignal] = useState(0);
   // 시뮬레이션 리스트는 새 시뮬 생성 / 잡 제출 / 종료 등에서 갱신.
   const [simulationListRefreshKey, setSimulationListRefreshKey] = useState(0);
   // 잡/결과 리스트는 잡 폴링 진행 중 주기적으로 갱신.
@@ -864,6 +865,7 @@ export function Simulation2Page({
 
   // ---------- Session selection ----------
   const handleSelectSession = useCallback((sid: string) => {
+    setSidebarSelectionSignal(signal => signal + 1);
     if (sid === workflow.chatSessionId) return;
     resetSessionState();
     router.replace(`/simulation2?session=${sid}`);
@@ -941,6 +943,7 @@ export function Simulation2Page({
     try {
       const detail = await getSimulation(sim.simulationId);
       if (detail.chatSessionId) {
+        setSidebarSelectionSignal(signal => signal + 1);
         if (detail.chatSessionId === workflow.chatSessionId) return;
         resetSessionState();
         router.replace(`/simulation2?session=${detail.chatSessionId}`);
@@ -2246,6 +2249,7 @@ export function Simulation2Page({
     <PfmWorkbenchLayout
       workspaceTitle={workflow.simulationTitle || t('simulation2.title')}
       workspaceSubtitle={statusLabel}
+      sidebarSelectionSignal={sidebarSelectionSignal}
       toolbarActions={(
         <>
           <Button

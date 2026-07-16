@@ -353,16 +353,11 @@ function SimulationTreeSidebarContent({
   };
   const toggleSimulationExpansion = (
     simulation: SimulationNode,
-    simulationSummary: SimulationSummary | null,
   ) => {
     const willExpand = !expandedSimulations.has(simulation.id);
     toggleExpanded(setExpandedSimulations, simulation.id);
 
     if (!willExpand) return;
-    if (simulationSummary && simulation.id !== currentSimulationId) {
-      onSelectSimulation(simulationSummary);
-      return;
-    }
     if (simulation.id === currentSimulationId) {
       void refreshJobs();
     }
@@ -693,7 +688,7 @@ function SimulationTreeSidebarContent({
                           jobsLoading={jobsLoading && node.simulation.id === currentSimulationId}
                           actionsDisabled={actionsDisabled}
                           simulationSummary={simulationSummary}
-                          onToggle={() => toggleSimulationExpansion(node.simulation!, simulationSummary)}
+                          onToggle={() => toggleSimulationExpansion(node.simulation!)}
                           onJobPageChange={setJobPage}
                           onSelectSimulation={onSelectSimulation}
                           onCancelJob={onCancelJob}

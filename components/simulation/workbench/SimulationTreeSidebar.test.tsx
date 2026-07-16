@@ -236,6 +236,7 @@ describe('SimulationTreeSidebar session actions', () => {
 
   it('ties decorative chevron motion to the expanded state', async () => {
     const user = userEvent.setup();
+    const onSelectSimulation = vi.fn();
     vi.mocked(listSimulations).mockResolvedValue({
       items: [{ ...simulations[0], title: 'Simulation A' }],
       page: 1,
@@ -254,6 +255,7 @@ describe('SimulationTreeSidebar session actions', () => {
         loading: false,
         refresh: vi.fn().mockResolvedValue(undefined),
       },
+      onSelectSimulation,
     });
 
     const sessionToggle = await screen.findByRole('button', {
@@ -280,6 +282,10 @@ describe('SimulationTreeSidebar session actions', () => {
     await user.click(simulationToggle);
     expect(simulationToggle).toHaveAttribute('aria-expanded', 'false');
     expect(simulationChevron).not.toHaveClass('rotate-90');
+    expect(onSelectSimulation).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: /Simulation A/, current: true }));
+    expect(onSelectSimulation).toHaveBeenCalledTimes(1);
   });
 
   it('renames a chat session through the chat session helper', async () => {

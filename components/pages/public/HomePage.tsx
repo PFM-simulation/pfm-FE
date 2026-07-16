@@ -221,8 +221,7 @@ export function HomePage() {
   return (
     <div className="w-full">
       {/* Hero Section */}
-      {/* Hero Section */}
-      <section className="relative h-[90vh] flex items-center justify-center overflow-hidden">
+      <section className="relative h-[90svh] flex items-center justify-center overflow-hidden [@media(max-height:500px)_and_(orientation:landscape)]:h-[calc(100svh-4rem)] [@media(max-height:500px)_and_(orientation:landscape)]:min-h-[19rem]">
         <div className="absolute inset-0 z-0 select-none">
           <video
             src={pageContent.hero?.background_gif_url}
@@ -238,24 +237,26 @@ export function HomePage() {
 
         <div className="relative z-10 max-w-7xl mx-auto px-6 lg:px-12 text-center text-white">
           <ScrollAnimation>
-            <div className="space-y-8 py-10">
+            <div className="space-y-8 py-10 [@media(max-height:500px)_and_(orientation:landscape)]:space-y-3 [@media(max-height:500px)_and_(orientation:landscape)]:py-4">
               {/* 🌍 getContent 적용 */}
-              <h1 className="text-5xl md:text-7xl lg:text-8xl font-bold leading-tight tracking-tight text-center whitespace-pre-line drop-shadow-xl">
+              <h1 className="text-5xl md:text-7xl lg:text-8xl font-bold leading-tight tracking-tight text-center whitespace-pre-line drop-shadow-xl [@media(max-height:500px)_and_(orientation:landscape)]:text-3xl">
                 {getContent(pageContent.hero, 'title')}
               </h1>
-              <p className="text-xl md:text-2xl lg:text-3xl font-light opacity-90 leading-relaxed max-w-4xl mx-auto whitespace-pre-line drop-shadow-md">
+              <p className="text-xl md:text-2xl lg:text-3xl font-light opacity-90 leading-relaxed max-w-4xl mx-auto whitespace-pre-line drop-shadow-md [@media(max-height:500px)_and_(orientation:landscape)]:max-w-2xl [@media(max-height:500px)_and_(orientation:landscape)]:text-sm [@media(max-height:500px)_and_(orientation:landscape)]:leading-snug">
                 {getContent(pageContent.hero, 'subtitle')}
               </p>
-              <div className="pt-10 flex flex-col sm:flex-row items-center justify-center gap-4">
+              <div className="pt-10 flex flex-col sm:flex-row items-center justify-center gap-4 [@media(max-height:500px)_and_(orientation:landscape)]:pt-2 [@media(max-height:500px)_and_(orientation:landscape)]:gap-3">
                 <button
+                  type="button"
                   onClick={() => handlePageChange('/contact')}
-                  className="px-10 py-4 bg-white text-black text-lg font-semibold rounded-full hover:bg-gray-100 transition-all duration-300 shadow-lg hover:shadow-xl hover:-translate-y-1 active:scale-95"
+                  className="min-h-11 px-10 py-3 bg-white text-black text-lg font-semibold rounded-full hover:bg-gray-100 transition-all duration-300 shadow-lg hover:shadow-xl hover:-translate-y-1 active:scale-95 [@media(max-height:500px)_and_(orientation:landscape)]:px-6 [@media(max-height:500px)_and_(orientation:landscape)]:py-2 [@media(max-height:500px)_and_(orientation:landscape)]:text-base"
                 >
                   {getContent(pageContent.hero, 'recruitment_text')}
                 </button>
                 <button
+                  type="button"
                   onClick={() => window.scrollTo({ top: window.innerHeight, behavior: 'smooth' })}
-                  className="px-10 py-4 bg-white/10 backdrop-blur-md text-white border border-white/20 text-lg font-medium rounded-full hover:bg-white/20 transition-all duration-300"
+                  className="min-h-11 px-10 py-3 bg-white/10 backdrop-blur-md text-white border border-white/20 text-lg font-medium rounded-full hover:bg-white/20 transition-all duration-300 [@media(max-height:500px)_and_(orientation:landscape)]:px-6 [@media(max-height:500px)_and_(orientation:landscape)]:py-2 [@media(max-height:500px)_and_(orientation:landscape)]:text-base"
                 >
                   Explore More
                 </button>

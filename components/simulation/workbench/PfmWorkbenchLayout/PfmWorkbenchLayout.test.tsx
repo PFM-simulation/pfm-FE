@@ -237,11 +237,48 @@ describe('PfmWorkbenchLayout compact drawers', () => {
     expect(dialog).not.toHaveAttribute('inert');
     expect(main).toHaveAttribute('inert');
     expect(hiddenContext).toHaveAttribute('inert');
+    expect(document.documentElement.style.overflow).toBe('hidden');
     expect(document.body.style.overflow).toBe('hidden');
 
     await user.click(screen.getByRole('button', { name: 'Collapse left panel' }));
     expect(main).not.toHaveAttribute('inert');
+    expect(document.documentElement.style.overflow).toBe('');
     expect(document.body.style.overflow).toBe('');
+  });
+
+  it('closes the compact workspace after a leaf selection and moves focus to the workspace heading', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <PfmWorkbenchLayout
+        workspaceTitle="Selected simulation"
+        sidebarSelectionSignal={0}
+        toolbarActions={null}
+        sidebar={<Button type="button">Choose simulation</Button>}
+        contextPanel={<div>Context</div>}
+      >
+        <div>Workbench content</div>
+      </PfmWorkbenchLayout>,
+    );
+
+    await user.click(await screen.findByRole('button', { name: 'Open left panel' }));
+    expect(screen.getByRole('dialog', { name: 'Workspace' })).toBeInTheDocument();
+
+    rerender(
+      <PfmWorkbenchLayout
+        workspaceTitle="Selected simulation"
+        sidebarSelectionSignal={1}
+        toolbarActions={null}
+        sidebar={<Button type="button">Choose simulation</Button>}
+        contextPanel={<div>Context</div>}
+      >
+        <div>Workbench content</div>
+      </PfmWorkbenchLayout>,
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Workspace' })).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole('heading', { level: 1, name: 'Selected simulation' })).toHaveFocus();
   });
 
   it('preserves the same sidebar instance and its draft across the compact boundary', async () => {

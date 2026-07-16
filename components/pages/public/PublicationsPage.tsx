@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ScrollAnimation } from '@/components/public-site/ScrollAnimation';
 import { Search, ExternalLink, Users, BookOpen, Edit, Trash2 } from 'lucide-react';
@@ -100,6 +101,25 @@ export function PublicationsPage() {
   const toggleAbstract = (id: number) => {
     setAbstractExpanded(prev => (prev === id ? null : id));
   };
+
+  const handleSearchChange = (value: string) => {
+    setSearchTerm(value);
+    setCurrentPage(1);
+    setHighlightedPubId(null);
+  };
+
+  const handleYearChange = (value: string) => {
+    setSelectedYear(value);
+    setCurrentPage(1);
+    setHighlightedPubId(null);
+  };
+
+  const resetFilters = () => {
+    setSearchTerm('');
+    setSelectedYear('all');
+    setCurrentPage(1);
+    setHighlightedPubId(null);
+  };
   
   const years = ['all', ...Array.from(new Set(publications.map(p => p.year.toString()))).sort((a, b) => parseInt(b) - parseInt(a))];
 
@@ -118,21 +138,37 @@ export function PublicationsPage() {
   const indexOfLastPost = currentPage * postsPerPage;
   const indexOfFirstPost = indexOfLastPost - postsPerPage;
   const currentPosts = filteredPublications.slice(indexOfFirstPost, indexOfLastPost);
+  const filteredFeaturedPublications = filteredPublications.filter(publication => publication.is_featured);
+  const hasActiveFilters = searchTerm.trim().length > 0 || selectedYear !== 'all';
+
+  useEffect(() => {
+    if (totalPages > 0 && currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
 
   const renderPageNumbers = () => {
     if (totalPages <= 1) return null;
     const pageNumbers = [];
-    let startPage = Math.max(1, currentPage - 2);
-    let endPage = Math.min(totalPages, currentPage + 2);
+    let startPage = Math.max(1, currentPage - 1);
+    let endPage = Math.min(totalPages, currentPage + 1);
 
-    if (totalPages > 5 && endPage - startPage < 4) {
-      if (currentPage < 3) endPage = 5;
-      else startPage = totalPages - 4;
+    if (totalPages > 3 && endPage - startPage < 2) {
+      if (currentPage === 1) endPage = 3;
+      else startPage = totalPages - 2;
     }
     for (let i = startPage; i <= endPage; i++) {
       pageNumbers.push(
         <PaginationItem key={i}>
-          <PaginationLink href="#" onClick={(e) => { e.preventDefault(); setCurrentPage(i); }} isActive={currentPage === i}>
+          <PaginationLink
+            href="#"
+            aria-label={`Go to page ${i}`}
+            onClick={(event) => {
+              event.preventDefault();
+              setCurrentPage(i);
+            }}
+            isActive={currentPage === i}
+          >
             {i}
           </PaginationLink>
         </PaginationItem>
@@ -162,14 +198,41 @@ export function PublicationsPage() {
           <CardHeader><CardTitle className="flex items-center gap-2 text-xl sm:text-2xl"><Search className="h-5 w-5" /> Search & Filter</CardTitle></CardHeader>
           <CardContent>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="relative col-span-1">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground h-4 w-4" />
-                <Input placeholder="Search by title, author, journal..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="pl-10"/>
+              <div className="col-span-1 space-y-2">
+                <Label htmlFor="publication-search">Title, author, or journal</Label>
+                <div className="relative">
+                  <Search aria-hidden="true" className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground h-4 w-4" />
+                  <Input
+                    id="publication-search"
+                    name="publication-search"
+                    type="search"
+                    placeholder="Search publications"
+                    value={searchTerm}
+                    onChange={(event) => handleSearchChange(event.target.value)}
+                    aria-describedby="publication-results-status"
+                    className="pl-10"
+                  />
+                </div>
               </div>
-              <Select value={selectedYear} onValueChange={setSelectedYear}>
-                <SelectTrigger><SelectValue placeholder="Select year" /></SelectTrigger>
-                <SelectContent>{years.map(year => <SelectItem key={year} value={year}>{year === 'all' ? 'All Years' : year}</SelectItem>)}</SelectContent>
-              </Select>
+              <div className="space-y-2">
+                <Label htmlFor="publication-year">Publication year</Label>
+                <Select value={selectedYear} onValueChange={handleYearChange}>
+                  <SelectTrigger id="publication-year" aria-describedby="publication-results-status">
+                    <SelectValue placeholder="Select year" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {years.map(year => <SelectItem key={year} value={year}>{year === 'all' ? 'All Years' : year}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+                <p id="publication-results-status" role="status" aria-live="polite" className="text-sm text-muted-foreground">
+                  {filteredPublications.length} {filteredPublications.length === 1 ? 'publication' : 'publications'} found
+                </p>
+                <Button type="button" variant="ghost" size="sm" onClick={resetFilters} disabled={!hasActiveFilters}>
+                  Clear filters
+                </Button>
+              </div>
             </div>
           </CardContent>
         </Card>
@@ -179,12 +242,12 @@ export function PublicationsPage() {
       {error && <p className="text-center text-red-500 p-8">Error: {error}</p>}
       {!loading && !error && (
         <>
-          {publications.filter(p => p.is_featured).length > 0 && (
+          {filteredFeaturedPublications.length > 0 && (
             <ScrollAnimation delay={300}>
               <div className="space-y-6">
                 <h2 className="text-2xl sm:text-3xl font-bold text-primary">Featured Publications</h2>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  {publications.filter(p => p.is_featured).map((pub) => {
+                  {filteredFeaturedPublications.map((pub) => {
                     const mediaUrl = getCmsMediaUrl(pub, 'image_url', 'image_asset_id');
 
                     return (
@@ -203,7 +266,13 @@ export function PublicationsPage() {
                               <p className="text-xs sm:text-sm font-medium">{pub.journal} ({pub.year})</p>
                             </div>
                             <div className="flex items-center justify-end mt-4 pt-4 border-t">
-                              <Button size="sm" variant="outline" className="gap-2" onClick={() => handleViewClick(pub.id)}>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="gap-2"
+                                aria-label={`View details for ${pub.title}`}
+                                onClick={() => handleViewClick(pub.id)}
+                              >
                                 View Details
                               </Button>
                             </div>

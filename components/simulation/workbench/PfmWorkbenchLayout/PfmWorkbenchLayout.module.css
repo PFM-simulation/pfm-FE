@@ -194,8 +194,17 @@
   position: fixed;
   z-index: 40;
   inset: 0;
+  width: 100vw;
+  height: 100vh;
   background: rgb(2 6 23 / 45%);
   animation: drawerBackdropIn var(--pfm-transition, 180ms ease) both;
+}
+
+@supports (width: 100dvw) {
+  .drawerBackdrop {
+    width: 100dvw;
+    height: 100dvh;
+  }
 }
 
 @keyframes drawerBackdropIn {

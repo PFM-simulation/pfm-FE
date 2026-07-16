@@ -21,6 +21,7 @@ import styles from './PfmWorkbenchLayout.module.css';
 interface PfmWorkbenchLayoutProps {
   workspaceTitle: string;
   workspaceSubtitle?: string | null;
+  sidebarSelectionSignal?: number;
   toolbarActions: ReactNode;
   sidebar: ReactNode;
   contextPanel: ReactNode;
@@ -94,6 +95,7 @@ function getGridTemplateColumns(
 export function PfmWorkbenchLayout({
   workspaceTitle,
   workspaceSubtitle,
+  sidebarSelectionSignal = 0,
   toolbarActions,
   sidebar,
   contextPanel,
@@ -104,6 +106,7 @@ export function PfmWorkbenchLayout({
   const workbenchSectionRef = useRef<HTMLElement | null>(null);
   const commandBarRef = useRef<HTMLDivElement | null>(null);
   const mainStageRef = useRef<HTMLElement | null>(null);
+  const workspaceTitleRef = useRef<HTMLHeadingElement | null>(null);
   const sidebarTriggerRef = useRef<HTMLButtonElement | null>(null);
   const contextTriggerRef = useRef<HTMLButtonElement | null>(null);
   const sidebarPanelRef = useRef<HTMLElement | null>(null);
@@ -113,6 +116,8 @@ export function PfmWorkbenchLayout({
   const previousIsCompactLayoutRef = useRef<boolean | null>(null);
   const previousSidebarOpenRef = useRef(false);
   const previousContextOpenRef = useRef(false);
+  const previousSidebarSelectionSignalRef = useRef(sidebarSelectionSignal);
+  const focusWorkspaceAfterSidebarSelectionRef = useRef(false);
   const panelResizeDragRef = useRef<{
     panel: WorkbenchResizablePanel;
     pointerId: number;
@@ -372,11 +377,22 @@ export function PfmWorkbenchLayout({
       element.toggleAttribute('inert', isCompactDrawerOpen);
     });
 
+    const root = document.documentElement;
+    const previousRootOverflow = root.style.overflow;
+    const previousRootOverscrollBehavior = root.style.overscrollBehavior;
     const previousBodyOverflow = document.body.style.overflow;
     const previousBodyOverscrollBehavior = document.body.style.overscrollBehavior;
+    const previousBodyPaddingRight = document.body.style.paddingRight;
     if (isCompactDrawerOpen) {
+      const scrollbarCompensation = Math.max(0, window.innerWidth - root.clientWidth);
+      const computedBodyPaddingRight = Number.parseFloat(window.getComputedStyle(document.body).paddingRight) || 0;
+      root.style.overflow = 'hidden';
+      root.style.overscrollBehavior = 'none';
       document.body.style.overflow = 'hidden';
       document.body.style.overscrollBehavior = 'none';
+      if (scrollbarCompensation > 0) {
+        document.body.style.paddingRight = `${computedBodyPaddingRight + scrollbarCompensation}px`;
+      }
     }
 
     return () => {
@@ -386,8 +402,11 @@ export function PfmWorkbenchLayout({
         element.removeAttribute('data-pfm-drawer-inert');
       });
       inactiveDrawerPanels.forEach(element => element.removeAttribute('inert'));
+      root.style.overflow = previousRootOverflow;
+      root.style.overscrollBehavior = previousRootOverscrollBehavior;
       document.body.style.overflow = previousBodyOverflow;
       document.body.style.overscrollBehavior = previousBodyOverscrollBehavior;
+      document.body.style.paddingRight = previousBodyPaddingRight;
     };
   }, [isCompactDrawerOpen, isContextOpen, isSidebarOpen]);
 
@@ -511,10 +530,24 @@ export function PfmWorkbenchLayout({
     if (isSidebarOpen && !previousSidebarOpenRef.current) {
       sidebarCloseRef.current?.focus();
     } else if (!isSidebarOpen && previousSidebarOpenRef.current) {
-      sidebarTriggerRef.current?.focus();
+      if (focusWorkspaceAfterSidebarSelectionRef.current) {
+        focusWorkspaceAfterSidebarSelectionRef.current = false;
+        workspaceTitleRef.current?.focus();
+      } else {
+        sidebarTriggerRef.current?.focus();
+      }
     }
     previousSidebarOpenRef.current = isSidebarOpen;
   }, [isCompactLayout, isLayoutReady, isSidebarOpen]);
+
+  useEffect(() => {
+    if (previousSidebarSelectionSignalRef.current === sidebarSelectionSignal) return;
+    previousSidebarSelectionSignalRef.current = sidebarSelectionSignal;
+    if (!isCompactLayout || !isLayoutReady || !isSidebarOpen) return;
+
+    focusWorkspaceAfterSidebarSelectionRef.current = true;
+    setIsSidebarOpen(false);
+  }, [isCompactLayout, isLayoutReady, isSidebarOpen, sidebarSelectionSignal]);
 
   useEffect(() => {
     if (!isCompactLayout || !isLayoutReady) return;
@@ -626,7 +659,12 @@ export function PfmWorkbenchLayout({
                 {isSidebarOpen ? <PanelLeftClose className="h-4 w-4" /> : <PanelLeftOpen className="h-4 w-4" />}
               </Button>
               <div className={styles.workspaceHeading}>
-                <h1 className={styles.workspaceTitle} title={workspaceTitle}>
+                <h1
+                  ref={workspaceTitleRef}
+                  className={styles.workspaceTitle}
+                  title={workspaceTitle}
+                  tabIndex={-1}
+                >
                   {workspaceTitle}
                 </h1>
                 {workspaceSubtitle && (
