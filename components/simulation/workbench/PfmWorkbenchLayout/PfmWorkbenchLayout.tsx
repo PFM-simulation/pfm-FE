@@ -366,6 +366,7 @@ export function PfmWorkbenchLayout({
     const primaryHeader = document.querySelector<HTMLElement>('[data-pfm-global-header-primary="true"]')
       ?? document.querySelector<HTMLElement>('body > header > div:first-child');
     if (!primaryHeader) return undefined;
+    const headerBoundary = primaryHeader.closest<HTMLElement>('header') ?? primaryHeader;
 
     const root = document.documentElement;
     const propertyName = '--pfm-drawer-viewport-top';
@@ -374,7 +375,7 @@ export function PfmWorkbenchLayout({
     let animationFrame: number | null = null;
 
     const syncDrawerBoundary = () => {
-      const headerBottom = primaryHeader.getBoundingClientRect().bottom;
+      const headerBottom = headerBoundary.getBoundingClientRect().bottom;
       const viewportTop = Math.max(0, Math.min(window.innerHeight, Math.ceil(headerBottom)));
       root.style.setProperty(propertyName, `${viewportTop}px`);
     };
@@ -390,7 +391,7 @@ export function PfmWorkbenchLayout({
     const resizeObserver = typeof ResizeObserver === 'undefined'
       ? null
       : new ResizeObserver(scheduleDrawerBoundarySync);
-    resizeObserver?.observe(primaryHeader);
+    resizeObserver?.observe(headerBoundary);
     window.addEventListener('resize', scheduleDrawerBoundarySync);
     window.addEventListener('scroll', scheduleDrawerBoundarySync, { passive: true });
     window.visualViewport?.addEventListener('resize', scheduleDrawerBoundarySync);

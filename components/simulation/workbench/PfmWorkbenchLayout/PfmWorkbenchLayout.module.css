@@ -193,7 +193,7 @@
 .drawerBackdrop {
   position: fixed;
   z-index: 40;
-  inset: var(--pfm-drawer-viewport-top, 3rem) 0 0;
+  inset: var(--pfm-drawer-viewport-top, calc(3rem + 1px)) 0 0;
   background: rgb(2 6 23 / 45%);
   animation: drawerBackdropIn var(--pfm-transition, 180ms ease) both;
 }
@@ -327,7 +327,7 @@
   .sidePanel[data-open='false'] {
     position: fixed;
     z-index: 45;
-    inset-block: var(--pfm-drawer-viewport-top, 3rem) 0;
+    inset-block: var(--pfm-drawer-viewport-top, calc(3rem + 1px)) 0;
     display: flex;
     width: min(32rem, calc(100% - var(--pfm-touch-target, 44px)));
     height: auto;
@@ -524,7 +524,7 @@
 
 @media (min-width: 640px) and (max-width: 1279px) {
   .drawerBackdrop {
-    inset-block-start: var(--pfm-drawer-viewport-top, 3.5rem);
+    inset-block-start: var(--pfm-drawer-viewport-top, calc(3.5rem + 1px));
   }
 
   .commandBar {
@@ -534,7 +534,7 @@
 
   .sidePanel,
   .sidePanel[data-open='false'] {
-    inset-block-start: var(--pfm-drawer-viewport-top, 3.5rem);
+    inset-block-start: var(--pfm-drawer-viewport-top, calc(3.5rem + 1px));
     width: min(52vw, 32rem);
   }
 }
