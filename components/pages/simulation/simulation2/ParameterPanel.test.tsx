@@ -236,4 +236,22 @@ describe('ParameterPanel', () => {
     expect(container.querySelector('input[name^="extraParameters."][name$=".key"]')).not.toBeInTheDocument();
     expect(valueInput).toHaveAttribute('name', 'extraParameters.0.value');
   });
+
+  it('announces modified parameters and renders an absent optional value as blank', () => {
+    render(
+      <ParameterPanel
+        {...parameterPanelProps}
+        hasUnsavedChanges
+        editableParams={{
+          ...editableParams,
+          extraParameters: { optionalValue: null },
+        }}
+        manualParameterInputs={{}}
+      />,
+    );
+
+    expect(screen.getByRole('status')).toHaveTextContent('Unsaved changes');
+    expect(screen.getByText(/differ from the saved server parameters/i)).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Extra parameters optionalValue Value' })).toHaveValue('');
+  });
 });

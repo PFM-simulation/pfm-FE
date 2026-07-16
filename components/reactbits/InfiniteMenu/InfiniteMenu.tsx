@@ -700,6 +700,8 @@ class InfiniteGridMenu {
   private _deltaTime = 0;
   private _deltaFrames = 0;
   private _frames = 0;
+  private animationFrameId: number | null = null;
+  private isRunning = false;
 
   private movementActive = false;
 
@@ -743,7 +745,23 @@ class InfiniteGridMenu {
     this.updateProjectionMatrix();
   }
 
-  public run(time = 0): void {
+  public start(): void {
+    if (this.isRunning) return;
+    this.isRunning = true;
+    this.run();
+  }
+
+  public stop(): void {
+    this.isRunning = false;
+    if (this.animationFrameId !== null) {
+      cancelAnimationFrame(this.animationFrameId);
+      this.animationFrameId = null;
+    }
+  }
+
+  private run(time = 0): void {
+    if (!this.isRunning) return;
+
     this._deltaTime = Math.min(32, time - this._time);
     this._time = time;
     this._deltaFrames = this._deltaTime / this.TARGET_FRAME_DURATION;
@@ -752,7 +770,7 @@ class InfiniteGridMenu {
     this.animate(this._deltaTime);
     this.render();
 
-    requestAnimationFrame(t => this.run(t));
+    this.animationFrameId = requestAnimationFrame(t => this.run(t));
   }
 
   private init(onInit?: InitCallback): void {
@@ -1081,7 +1099,7 @@ const InfiniteMenu: FC<InfiniteMenuProps> = ({ items = [] }) => {
 
     if (canvas) {
       sketch = new InfiniteGridMenu(canvas, items.length ? items : defaultItems, handleActiveItem, setIsMoving, sk =>
-        sk.run()
+        sk.start()
       );
     }
 
@@ -1096,6 +1114,7 @@ const InfiniteMenu: FC<InfiniteMenuProps> = ({ items = [] }) => {
 
     return () => {
       window.removeEventListener('resize', handleResize);
+      sketch?.stop();
     };
   }, [items]);
 

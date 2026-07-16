@@ -216,7 +216,7 @@ describe('PfmWorkbenchLayout compact drawers', () => {
     const closeButton = screen.getByRole('button', { name: 'Collapse right panel' });
     const visibleAction = screen.getByRole('button', { name: 'Visible context action' });
 
-    expect(closeButton).toHaveFocus();
+    await waitFor(() => expect(closeButton).toHaveFocus());
     await user.tab();
     expect(visibleAction).toHaveFocus();
     await user.tab();
@@ -338,7 +338,7 @@ describe('PfmWorkbenchLayout compact drawers', () => {
     renderWorkbench();
 
     await user.click(await screen.findByRole('button', { name: 'Open left panel' }));
-    expect(screen.getByRole('button', { name: 'Collapse left panel' })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Collapse left panel' })).toHaveFocus());
 
     setCompactViewport(false);
 

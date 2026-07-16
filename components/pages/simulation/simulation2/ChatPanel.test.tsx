@@ -13,6 +13,7 @@ const baseWorkflow: ChatPanelProps['workflow'] = {
   errorDetails: null,
   events: [],
   missingFields: [],
+  progress: 0,
   stage: 'idle',
 };
 
@@ -44,6 +45,7 @@ function createProps(overrides: Partial<ChatPanelProps> = {}): ChatPanelProps {
     onDeletedSession: vi.fn(),
     onRenamedSession: vi.fn(),
     onSendMessage: vi.fn(),
+    onRestoreFailedMessage: vi.fn(),
     canStartSimulation: false,
     isEditing: false,
     onStartSimulation: vi.fn(),
@@ -138,6 +140,54 @@ describe('ChatPanel', () => {
     );
   });
 
+  it('shows explicit outgoing delivery states and restores an unconfirmed message as a draft', () => {
+    const onRestoreFailedMessage = vi.fn();
+    const failedMessage = {
+      clientId: 'local-failed',
+      role: 'user' as const,
+      content: 'Unconfirmed simulation request',
+      timestamp: new Date('2026-07-15T00:02:00.000Z'),
+      deliveryStatus: 'failed' as const,
+      deliveryError: 'network timeout',
+    };
+
+    render(
+      <ChatPanel
+        {...createProps({
+          messages: [
+            {
+              clientId: 'local-sending',
+              role: 'user',
+              content: 'Sending request',
+              timestamp: new Date('2026-07-15T00:00:00.000Z'),
+              deliveryStatus: 'sending',
+            },
+            {
+              id: 'message-sent',
+              clientId: 'local-sent',
+              role: 'user',
+              content: 'Accepted request',
+              timestamp: new Date('2026-07-15T00:01:00.000Z'),
+              deliveryStatus: 'sent',
+            },
+            failedMessage,
+          ],
+          onRestoreFailedMessage,
+        })}
+      />,
+    );
+
+    expect(screen.getByText('Sending…')).toBeInTheDocument();
+    expect(screen.getByText('Sent')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Delivery could not be confirmed.');
+    expect(screen.getByText(/check the session history/i)).toBeInTheDocument();
+
+    const restoreButton = screen.getByRole('button', { name: 'Restore draft' });
+    expect(restoreButton).toHaveClass('[@media(pointer:coarse)]:min-h-11');
+    fireEvent.click(restoreButton);
+    expect(onRestoreFailedMessage).toHaveBeenCalledWith(failedMessage);
+  });
+
   it('keeps message and event live logs stable and announces additions separately from progress', () => {
     const initialProps = createProps({
       workflow: {
@@ -178,6 +228,8 @@ describe('ChatPanel', () => {
         workflow={{
           ...initialProps.workflow,
           currentStep: 'Solving timestep 1',
+          progress: 42,
+          stage: 'running',
           events: [
             ...initialProps.workflow.events,
             {
@@ -197,6 +249,11 @@ describe('ChatPanel', () => {
     expect(screen.getAllByText('Job queued')).toHaveLength(1);
     expect(screen.getByRole('status')).toHaveTextContent('Solving timestep 1');
     expect(screen.getByRole('status')).toHaveAttribute('aria-atomic', 'true');
+    expect(screen.getByRole('progressbar', { name: 'Job progress' })).toHaveAttribute('aria-valuenow', '42');
+    expect(screen.getByRole('progressbar', { name: 'Job progress' })).toHaveAttribute(
+      'aria-valuetext',
+      '42% · Solving timestep 1',
+    );
   });
 
   it('auto-scrolls only while the reader remains near the bottom', () => {

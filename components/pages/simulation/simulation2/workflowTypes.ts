@@ -18,9 +18,12 @@ export type BackendAction = 'cancel-job' | 'open-viz' | 'close-viz' | 'resync-vi
 
 export interface ChatMessage {
   id?: string;
+  clientId?: string;
   role: 'user' | 'assistant' | 'system';
   content: string;
   timestamp: Date;
+  deliveryStatus?: 'sending' | 'sent' | 'failed';
+  deliveryError?: string;
 }
 
 export type WorkflowStage =

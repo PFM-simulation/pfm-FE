@@ -109,8 +109,9 @@
 - `Simulation2Page` also renders a direct `Sheet` toolbar button for `admin` and `kmu_cmsl` users. The button only performs route navigation and passes the current workflow job id when available.
 - `JobResultListCard` may render a row-level feedback sheet action for terminal jobs when the parent passes `canOpenFeedbackSheet` and `onOpenFeedbackSheet`. It checks only job status and delegates routing to the parent, keeping role policy and navigation orchestration out of the reusable list component.
 - `AdminPage3` owns only the admin tab placement for feedback sheets. The sheet UI and API calls remain inside `FeedbackSheetPage` and `lib/api/feedbackForms.ts`.
-- `FeedbackSheetPage` owns feedback sheet presentation state: selected form, editable form draft, column drafts, row value drafts, active cell, active job id, loading flags, and pending action markers. It does not build endpoint strings and does not expose controls to roles outside `admin` and `kmu_cmsl`.
-- `FeedbackSheetPage` presents feedback rows as a spreadsheet-style grid. Users edit permitted cells inline, create a new row from the bottom draft row, and manage sheet/column metadata through sheet-like tables while all row values remain string-valued drafts.
+- `FeedbackSheetPage` owns feedback sheet presentation state: selected form, editable form draft, fixed column readiness, row value drafts, active cell, active job id, loading flags, and pending action markers. It does not build endpoint strings and does not expose controls to roles outside `admin` and `kmu_cmsl`.
+- `FeedbackSheetPage` presents feedback rows as a spreadsheet-style grid with exactly five standard columns: `합금`, `조성`, `테스트 목적`, `버그 리포트`, `실패 예상 원인`. When a selected form is missing any standard column, the page creates the missing columns through `lib/api/feedbackForms.ts` before rendering rows; arbitrary column add/edit/delete controls are not exposed.
+- Users edit permitted cells inline and create a new row from the bottom draft row while all row values remain string-valued drafts.
 - Feedback row edit/delete UI is scoped to the current user's own rows. Backend authorization is still the final enforcement point.
 
 프로젝트 단위를 어떻게 분리하고 재사용하는지 기록한다.

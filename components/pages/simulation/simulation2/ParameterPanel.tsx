@@ -16,6 +16,7 @@ import styles from './ParameterPanel.module.css';
 
 function formatManualParameterValue(key: string, value: ManualParameterValue): string {
   if (typeof value === 'string') return value;
+  if (value === null) return '';
   if (key === 'phases' || key === 'mpiPartition') {
     return Array.isArray(value) ? value.join(', ') : String(value ?? '');
   }
@@ -171,7 +172,9 @@ function EditableParameterFields({
   return (
     <div className="space-y-4 text-sm">
       <div className="rounded-[var(--pfm-radius-control,0.5rem)] bg-[var(--pfm-surface-subtle,#f8fafc)] px-3 py-2 text-xs text-[var(--pfm-text-muted,#64748b)]">
-        {t('simulation2.parameters.appliedHint')}
+        {hasUnsavedChanges
+          ? t('simulation2.parameters.modifiedHint')
+          : t('simulation2.parameters.appliedHint')}
       </div>
 
       {uniqueMissingFields.length > 0 && (
@@ -561,8 +564,24 @@ export function ParameterPanel({
     <section className={cn(styles.parameterContainer, 'min-w-0 w-full overflow-hidden rounded-[var(--pfm-radius-panel,0.75rem)] bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#0f172a)]')}>
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--pfm-border,#e2e8f0)] pb-3">
         <h3 className="text-sm font-semibold tracking-tight">{t('simulation2.parameters.editorTitle')}</h3>
-        <div className="inline-flex min-h-6 items-center gap-1.5 rounded-full bg-emerald-50 px-2 text-xs font-medium text-emerald-700">
-          <CheckCircle2 className="h-3.5 w-3.5" /> {t('simulation2.parameters.appliedParameters')}
+        <div
+          className={cn(
+            'inline-flex min-h-6 items-center gap-1.5 rounded-full px-2 text-xs font-medium',
+            hasUnsavedChanges
+              ? 'bg-amber-50 text-amber-800'
+              : 'bg-emerald-50 text-emerald-700',
+          )}
+          role="status"
+          aria-live="polite"
+        >
+          {hasUnsavedChanges ? (
+            <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+          ) : (
+            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+          )}
+          {hasUnsavedChanges
+            ? t('simulation2.parameters.modifiedParameters')
+            : t('simulation2.parameters.appliedParameters')}
         </div>
       </div>
       <div className="space-y-3 pt-4">

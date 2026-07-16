@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Mail, GraduationCap, Building, Award } from 'lucide-react';
@@ -12,15 +12,42 @@ interface MemberDetailModalProps {
 }
 
 export function MemberDetailModal({ member, onClose }: MemberDetailModalProps) {
+  const openerRef = useRef<HTMLElement | null>(null);
+
   if (!member) return null;
   const researchTopics = member.research_focus.split(' / ').map(t => t.trim());
   const memberImageUrl = getCmsMediaUrl(member, 'image_url', 'image_asset_id');
+
+  const restoreOpenerFocus = () => {
+    const opener = openerRef.current;
+    openerRef.current = null;
+    queueMicrotask(() => {
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
+    });
+  };
     
   return (
-    <Dialog open={!!member} onOpenChange={(open) => !open && onClose()}>
+    <Dialog
+      open={!!member}
+      onOpenChange={(open) => {
+        if (!open) {
+          onClose();
+          restoreOpenerFocus();
+        }
+      }}
+    >
       <DialogContent
         aria-modal="true"
         className="max-h-[90vh] w-[90vw] max-w-2xl overflow-y-auto border-0 bg-transparent p-0 shadow-none"
+        onOpenAutoFocus={() => {
+          if (document.activeElement instanceof HTMLElement) {
+            openerRef.current = document.activeElement;
+          }
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          restoreOpenerFocus();
+        }}
       >
         <Card className="w-full elegant-shadow animate-in zoom-in-95">
           <CardHeader className="flex flex-col items-center space-y-4 p-4 text-center sm:flex-row sm:space-y-0 sm:space-x-8 sm:p-8 sm:text-left">

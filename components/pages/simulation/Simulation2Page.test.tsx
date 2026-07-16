@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ComponentProps, ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -289,8 +289,8 @@ function mockRestoredSession(overrides: Record<string, unknown> = {}) {
   mocks.getSimulationInputPreview.mockResolvedValue({
     simulationId: 'sim-1',
     filename: 'input.txt',
-    content: '',
-    summary: '',
+    content: 'server-input',
+    summary: 'Server generated input',
     generatedAt: '2026-05-15T00:00:00.000Z',
   });
 }
@@ -898,6 +898,10 @@ describe('Simulation2Page chat input', () => {
 
     await user.click(screen.getByTitle('Start simulation'));
 
+    expect(await screen.findByRole('dialog', { name: 'Review simulation run' })).toBeInTheDocument();
+    expect(mocks.submitSimulationJob).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Verify and run' }));
+
     await waitFor(() => {
       expect(mocks.submitSimulationJob).toHaveBeenCalledWith('sim-1', {
         autoVisualization: false,
@@ -924,7 +928,35 @@ describe('Simulation2Page chat input', () => {
 
     await waitFor(() => {
       expect(saveButton).toBeEnabled();
+      expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
     });
+
+    await user.clear(coolingRateInput);
+    await user.type(coolingRateInput, '6');
+
+    await waitFor(() => {
+      expect(saveButton).toBeDisabled();
+      expect(screen.getByText('Applied parameters')).toBeInTheDocument();
+    });
+  });
+
+  it('cancels the common run review without submitting and restores the opener focus', async () => {
+    const user = userEvent.setup();
+    mockReadyParameterSession();
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+
+    const runButton = await screen.findByTitle('Start simulation');
+    await user.click(runButton);
+    expect(await screen.findByRole('dialog', { name: 'Review simulation run' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Review simulation run' })).not.toBeInTheDocument();
+    });
+    expect(mocks.submitSimulationJob).not.toHaveBeenCalled();
+    expect(runButton).toHaveFocus();
   });
 
   it('reports executable parameters as blocked while an unsaved edit exists', async () => {
@@ -1254,6 +1286,12 @@ describe('Simulation2Page chat input', () => {
 
     await user.click(saveButton);
 
+    const cancellationDialog = await screen.findByRole('alertdialog', {
+      name: 'Cancel this simulation job?',
+    });
+    expect(mocks.cancelJob).not.toHaveBeenCalled();
+    await user.click(within(cancellationDialog).getByRole('button', { name: 'Cancel job' }));
+
     await waitFor(() => {
       expect(mocks.cancelJob).toHaveBeenCalledWith('job-1');
     });
@@ -1486,6 +1524,12 @@ describe('Simulation2Page chat input', () => {
 
     await user.click(cancelButton);
 
+    const cancellationDialog = await screen.findByRole('alertdialog', {
+      name: 'Cancel this simulation job?',
+    });
+    expect(mocks.cancelJob).not.toHaveBeenCalled();
+    await user.click(within(cancellationDialog).getByRole('button', { name: 'Cancel job' }));
+
     await waitFor(() => {
       expect(mocks.cancelJob).toHaveBeenCalledWith('job-1');
     });
@@ -1513,7 +1557,13 @@ describe('Simulation2Page chat input', () => {
     });
     websocketInstances[0].open();
     await user.click(screen.getByRole('tab', { name: 'Results' }));
-    await user.click(await screen.findByTitle('작업 취소'));
+    const listCancelButton = await screen.findByTitle('작업 취소');
+    await user.click(listCancelButton);
+    const cancellationDialog = await screen.findByRole('alertdialog', {
+      name: 'Cancel this simulation job?',
+    });
+    expect(mocks.cancelJob).not.toHaveBeenCalled();
+    await user.click(within(cancellationDialog).getByRole('button', { name: 'Cancel job' }));
 
     await waitFor(() => {
       expect(mocks.cancelJob).toHaveBeenCalledWith('job-1');
@@ -1664,7 +1714,13 @@ describe('Simulation2Page chat input', () => {
 
     render(<Simulation2Page initialSessionId="session-1" />);
 
-    await user.click(await screen.findByTitle('Cancel pending job'));
+    const cancelButton = await screen.findByTitle('Cancel pending job');
+    await user.click(cancelButton);
+    const cancellationDialog = await screen.findByRole('alertdialog', {
+      name: 'Cancel this simulation job?',
+    });
+    expect(mocks.cancelJob).not.toHaveBeenCalled();
+    await user.click(within(cancellationDialog).getByRole('button', { name: 'Cancel job' }));
 
     await waitFor(() => {
       expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({
@@ -1672,5 +1728,28 @@ describe('Simulation2Page chat input', () => {
         variant: 'destructive',
       }));
     });
+  });
+
+  it('keeps the job running and restores focus when cancellation review is dismissed', async () => {
+    const user = userEvent.setup();
+    mockRestoredSession({ status: 'queued' });
+    mocks.listSimulationJobs.mockResolvedValue({
+      items: [{ ...runningJob, status: 'pending' }],
+    });
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+
+    const cancelButton = await screen.findByTitle('Cancel pending job');
+    await user.click(cancelButton);
+    const cancellationDialog = await screen.findByRole('alertdialog', {
+      name: 'Cancel this simulation job?',
+    });
+    await user.click(within(cancellationDialog).getByRole('button', { name: 'Keep running' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog', { name: 'Cancel this simulation job?' })).not.toBeInTheDocument();
+    });
+    expect(mocks.cancelJob).not.toHaveBeenCalled();
+    expect(cancelButton).toHaveFocus();
   });
 });

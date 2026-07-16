@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { ScrollAnimation } from './ScrollAnimation';
 import { collectAllCmsRecords, getCmsPageContent } from '@/lib/api/cms';
 import merge from 'lodash.merge';
@@ -10,6 +10,7 @@ import { ExternalLink } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { CmsImage } from '@/components/cms/CmsImage';
+import { usePrefersReducedMotion } from '@/hooks/use-prefers-reduced-motion';
 import {
     getLocalizedField,
     resolveCmsAssetUrl,
@@ -55,6 +56,8 @@ interface ResearchPageTemplateProps {
 
 export function ResearchPageTemplate({ pageKey, defaultContent }: ResearchPageTemplateProps) {
     const { language } = useLanguage();
+    const prefersReducedMotion = usePrefersReducedMotion();
+    const representativeVideoRef = useRef<HTMLVideoElement>(null);
     const [content, setContent] = useState<ResearchPageContent | null>(null);
     const [publications, setPublications] = useState<Publication[]>([]);
     const [loading, setLoading] = useState(true);
@@ -118,6 +121,18 @@ export function ResearchPageTemplate({ pageKey, defaultContent }: ResearchPageTe
         fetchData();
     }, [pageKey, defaultContent]);
 
+    useEffect(() => {
+        const video = representativeVideoRef.current;
+        if (!video) return;
+
+        if (prefersReducedMotion) {
+            video.pause();
+            return;
+        }
+
+        void video.play().catch(() => undefined);
+    }, [content, prefersReducedMotion]);
+
     if (loading) return <div className="min-h-screen flex items-center justify-center"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div></div>;
     if (!content) return <div className="text-center p-20">Failed to load content.</div>;
     const representativeMedia = content.representative_media;
@@ -150,7 +165,18 @@ export function ResearchPageTemplate({ pageKey, defaultContent }: ResearchPageTe
                         <div className="aspect-video relative flex items-center justify-center bg-muted/10">
                             {representativeMedia && representativeMediaUrl ? (
                                 representativeMedia.type === 'video' ? (
-                                    <video src={representativeMediaUrl} className="w-full h-full object-contain" autoPlay loop muted playsInline />
+                                    <video
+                                        ref={representativeVideoRef}
+                                        src={representativeMediaUrl}
+                                        className="w-full h-full object-contain"
+                                        autoPlay={!prefersReducedMotion}
+                                        loop={!prefersReducedMotion}
+                                        muted
+                                        playsInline
+                                        controls={prefersReducedMotion}
+                                        preload={prefersReducedMotion ? 'metadata' : 'auto'}
+                                        aria-label={getContent(representativeMedia, 'alt') || `${getContent(content, 'title')} representative media`}
+                                    />
                                 ) : (
                                     <CmsImage src={representativeMediaUrl} alt={getContent(representativeMedia, 'alt')} fill className="object-contain" />
                                 )

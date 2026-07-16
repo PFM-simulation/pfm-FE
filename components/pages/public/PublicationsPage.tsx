@@ -291,7 +291,19 @@ export function PublicationsPage() {
             <div className="space-y-6">
               <h2 className="text-2xl sm:text-3xl font-bold text-primary">All Publications ({filteredPublications.length})</h2>
               <div className="space-y-4">
-                {/* 4. publications 대신 currentPosts를 렌더링합니다. */}
+                {filteredPublications.length === 0 && (
+                  <div className="rounded-xl border border-dashed bg-muted/20 px-5 py-10 text-center" role="status">
+                    <h3 className="text-lg font-semibold">No publications match these filters</h3>
+                    <p className="mt-2 text-sm text-muted-foreground">
+                      Clear the search and year filter to return to the complete publication list.
+                    </p>
+                    {hasActiveFilters && (
+                      <Button type="button" variant="outline" className="mt-5" onClick={resetFilters}>
+                        Show all publications
+                      </Button>
+                    )}
+                  </div>
+                )}
                 {currentPosts.map((pub) => (
                   <Card 
                     key={pub.id}
@@ -312,11 +324,23 @@ export function PublicationsPage() {
                           </div>
                           {pub.abstract && (
                             <div className="pt-2 mt-2">
-                              <p className={`text-sm text-muted-foreground leading-relaxed transition-all duration-300 ${abstractExpanded === pub.id ? 'max-h-screen' : 'max-h-12 overflow-hidden'}`}>
+                              <p
+                                id={`publication-abstract-${pub.id}`}
+                                className={`text-sm text-muted-foreground leading-relaxed transition-all duration-300 ${abstractExpanded === pub.id ? 'max-h-screen' : 'max-h-12 overflow-hidden'}`}
+                              >
                                 {pub.abstract}
                               </p>
-                              <Button variant="link" size="sm" onClick={() => toggleAbstract(pub.id)} className="text-primary h-auto p-0 mt-1">
-                                {abstractExpanded === pub.id ? 'Show Less' : 'Show More...'}
+                              <Button
+                                type="button"
+                                variant="link"
+                                size="sm"
+                                aria-expanded={abstractExpanded === pub.id}
+                                aria-controls={`publication-abstract-${pub.id}`}
+                                aria-label={`${abstractExpanded === pub.id ? 'Hide' : 'Show'} abstract for ${pub.title}`}
+                                onClick={() => toggleAbstract(pub.id)}
+                                className="text-primary h-auto p-0 mt-1"
+                              >
+                                {abstractExpanded === pub.id ? 'Hide abstract' : 'Show abstract'}
                               </Button>
                             </div>
                           )}
@@ -339,14 +363,32 @@ export function PublicationsPage() {
               {/* 5. 페이지네이션 UI를 추가합니다. */}
               {totalPages > 1 && (
                 <div className="mt-8">
-                  <Pagination>
-                    <PaginationContent>
+                  <Pagination aria-label="Publication pages">
+                    <PaginationContent className="max-w-full gap-0.5">
                       <PaginationItem>
-                        <PaginationPrevious href="#" onClick={(e) => { e.preventDefault(); if (currentPage > 1) setCurrentPage(currentPage - 1); }} />
+                        <PaginationPrevious
+                          href="#"
+                          aria-disabled={currentPage === 1}
+                          tabIndex={currentPage === 1 ? -1 : undefined}
+                          className="h-10 w-10 p-0 [&>span]:sr-only sm:w-auto sm:px-3 sm:[&>span]:not-sr-only"
+                          onClick={(event) => {
+                            event.preventDefault();
+                            if (currentPage > 1) setCurrentPage(currentPage - 1);
+                          }}
+                        />
                       </PaginationItem>
                       {renderPageNumbers()}
                       <PaginationItem>
-                        <PaginationNext href="#" onClick={(e) => { e.preventDefault(); if (currentPage < totalPages) setCurrentPage(currentPage + 1); }} />
+                        <PaginationNext
+                          href="#"
+                          aria-disabled={currentPage === totalPages}
+                          tabIndex={currentPage === totalPages ? -1 : undefined}
+                          className="h-10 w-10 p-0 [&>span]:sr-only sm:w-auto sm:px-3 sm:[&>span]:not-sr-only"
+                          onClick={(event) => {
+                            event.preventDefault();
+                            if (currentPage < totalPages) setCurrentPage(currentPage + 1);
+                          }}
+                        />
                       </PaginationItem>
                     </PaginationContent>
                   </Pagination>

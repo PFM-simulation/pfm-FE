@@ -100,16 +100,20 @@ export function AlumniPage() {
       <ScrollAnimation delay={100}>
         <div className="grid grid-cols-2 max-w-2xl mx-auto gap-4 sm:gap-6">
           {alumniGroups.map((group) => group.members.length > 0 && (
-            <Card 
-              key={group.key} 
-              className={`elegant-shadow text-center cursor-pointer transition-all duration-300 ${activeFilter === group.key ? 'ring-2 ring-primary bg-primary/5' : 'hover:bg-muted/50'}`}
+            <button
+              key={group.key}
+              type="button"
+              aria-pressed={activeFilter === group.key}
+              className="min-h-11 rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
               onClick={() => handleFilterClick(group.key)}
             >
-              <CardContent className="pt-6">
-                <div className="text-3xl font-bold text-primary mb-1">{group.members.length}</div>
-                <p className="text-sm font-medium text-muted-foreground">{group.key} Alumni</p>
-              </CardContent>
-            </Card>
+              <Card className={`h-full elegant-shadow text-center transition-all duration-300 motion-reduce:transition-none ${activeFilter === group.key ? 'ring-2 ring-primary bg-primary/5' : 'hover:bg-muted/50'}`}>
+                <CardContent className="pt-6">
+                  <div className="text-3xl font-bold text-primary mb-1">{group.members.length}</div>
+                  <p className="text-sm font-medium text-muted-foreground">{group.key} Alumni</p>
+                </CardContent>
+              </Card>
+            </button>
           ))}
         </div>
       </ScrollAnimation>

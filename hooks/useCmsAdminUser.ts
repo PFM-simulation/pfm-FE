@@ -2,16 +2,25 @@
 
 import { useEffect, useState } from 'react';
 
-import { getAccessToken, getMe, type AuthUser } from '@/lib/auth';
+import { ApiError, getAccessToken, getMe, type AuthUser } from '@/lib/auth';
+
+export type CmsAdminAccessState =
+  | 'loading'
+  | 'anonymous'
+  | 'forbidden'
+  | 'authorized'
+  | 'error';
 
 export interface CmsAdminUserState {
   adminUser: AuthUser | null;
   loading: boolean;
+  accessState: CmsAdminAccessState;
 }
 
 export function useCmsAdminUser(): CmsAdminUserState {
   const [adminUser, setAdminUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [accessState, setAccessState] = useState<CmsAdminAccessState>('loading');
 
   useEffect(() => {
     let isMounted = true;
@@ -20,6 +29,7 @@ export function useCmsAdminUser(): CmsAdminUserState {
       if (!getAccessToken()) {
         if (isMounted) {
           setAdminUser(null);
+          setAccessState('anonymous');
           setLoading(false);
         }
         return;
@@ -28,11 +38,16 @@ export function useCmsAdminUser(): CmsAdminUserState {
       try {
         const user = await getMe();
         if (isMounted) {
-          setAdminUser(user.role === 'admin' ? user : null);
+          const isAdmin = user.role === 'admin';
+          setAdminUser(isAdmin ? user : null);
+          setAccessState(isAdmin ? 'authorized' : 'forbidden');
         }
-      } catch {
+      } catch (error) {
         if (isMounted) {
           setAdminUser(null);
+          setAccessState(
+            error instanceof ApiError && error.status === 401 ? 'anonymous' : 'error',
+          );
         }
       } finally {
         if (isMounted) {
@@ -48,5 +63,5 @@ export function useCmsAdminUser(): CmsAdminUserState {
     };
   }, []);
 
-  return { adminUser, loading };
+  return { adminUser, loading, accessState };
 }

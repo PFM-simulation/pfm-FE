@@ -3,7 +3,7 @@ import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { ChevronLeft, ChevronRight, Pause, Play, ExternalLink } from 'lucide-react';
 import { useLanguage } from '@/components/providers/LanguageProvider';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { getCmsMediaUrl } from '@/lib/cmsUtils';
 
 interface ResearchHighlight {
@@ -62,10 +62,17 @@ const contentVariants = {
   }
 };
 
+const reducedSlideVariants = {
+  enter: { opacity: 1 },
+  center: { opacity: 1 },
+  exit: { opacity: 1 },
+};
+
 export function ResearchHighlightsSlider({ highlights }: SliderProps) {
   const { language } = useLanguage();
+  const prefersReducedMotion = useReducedMotion();
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [isAutoPlaying, setIsAutoPlaying] = useState(true);
+  const [isAutoPlaying, setIsAutoPlaying] = useState(() => !prefersReducedMotion);
   const [direction, setDirection] = useState(0); // -1 for left, 1 for right
   const hasHighlights = highlights.length > 0;
 
@@ -83,12 +90,16 @@ export function ResearchHighlightsSlider({ highlights }: SliderProps) {
 
   // Auto-play logic
   useEffect(() => {
+    if (prefersReducedMotion) {
+      setIsAutoPlaying(false);
+      return;
+    }
     if (!isAutoPlaying || !hasHighlights) return;
     const interval = setInterval(() => {
       handleNext();
     }, 6000); // Slightly longer duration for better readability
     return () => clearInterval(interval);
-  }, [handleNext, hasHighlights, isAutoPlaying]);
+  }, [handleNext, hasHighlights, isAutoPlaying, prefersReducedMotion]);
 
   const handleDotClick = (index: number) => {
     setDirection(index > currentIndex ? 1 : -1);
@@ -121,16 +132,26 @@ export function ResearchHighlightsSlider({ highlights }: SliderProps) {
   };
 
   return (
-    <div className="relative w-full max-w-6xl mx-auto py-8">
+    <div
+      aria-label="Research highlights"
+      aria-roledescription="carousel"
+      className="relative mx-auto w-full max-w-6xl py-8"
+      onFocusCapture={() => setIsAutoPlaying(false)}
+      onMouseEnter={() => setIsAutoPlaying(false)}
+      role="region"
+    >
+      <p aria-atomic="true" aria-live="polite" className="sr-only">
+        Slide {currentIndex + 1} of {highlights.length}: {currentHighlight.title}. Automatic rotation {isAutoPlaying ? 'playing' : 'paused'}.
+      </p>
       {/* Background Ambience */}
       <div className="absolute inset-0 overflow-hidden rounded-3xl -z-10">
         <AnimatePresence mode='wait'>
           <motion.div
             key={currentIndex}
-            initial={{ opacity: 0 }}
+            initial={prefersReducedMotion ? false : { opacity: 0 }}
             animate={{ opacity: 0.4 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 1 }}
+            transition={{ duration: prefersReducedMotion ? 0 : 1 }}
             className="absolute inset-0 bg-cover bg-center blur-3xl opacity-30 transform scale-125"
             style={{ backgroundImage: currentHighlightImageUrl ? `url(${currentHighlightImageUrl})` : undefined }}
           />
@@ -164,8 +185,8 @@ export function ResearchHighlightsSlider({ highlights }: SliderProps) {
               <motion.div
                 key={currentIndex}
                 custom={direction}
-                variants={slideVariants}
-                initial="enter"
+                variants={prefersReducedMotion ? reducedSlideVariants : slideVariants}
+                initial={prefersReducedMotion ? false : 'enter'}
                 animate="center"
                 exit="exit"
                 className="w-full"
@@ -179,9 +200,9 @@ export function ResearchHighlightsSlider({ highlights }: SliderProps) {
                         src={currentHighlightImageUrl}
                         alt={currentHighlight.title}
                         className="w-full h-full object-contain transition-transform duration-700 group-hover:scale-110"
-                        initial={{ scale: 1.1 }}
+                        initial={prefersReducedMotion ? false : { scale: 1.1 }}
                         animate={{ scale: 1 }}
-                        transition={{ duration: 5 }}
+                        transition={{ duration: prefersReducedMotion ? 0 : 5 }}
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center justify-center">
                         <span className="text-white flex items-center gap-2 font-medium px-4 py-2 rounded-full bg-white/20 backdrop-blur-sm">
@@ -193,8 +214,8 @@ export function ResearchHighlightsSlider({ highlights }: SliderProps) {
                     {/* Content Section */}
                     <div className="md:w-3/5 p-6 md:p-10 flex flex-col justify-center text-white relative">
                       <motion.div
-                        variants={contentVariants}
-                        initial="hidden"
+                        variants={prefersReducedMotion ? undefined : contentVariants}
+                        initial={prefersReducedMotion ? false : 'hidden'}
                         animate="visible"
                         className="space-y-6"
                       >
@@ -240,27 +261,36 @@ export function ResearchHighlightsSlider({ highlights }: SliderProps) {
         <div className="mt-8 flex items-center justify-between px-4">
           {/* Autoplay Toggle */}
           <button
-            onClick={() => setIsAutoPlaying(!isAutoPlaying)}
-            className="flex items-center gap-2 text-white/60 hover:text-white transition-colors text-xs font-medium uppercase tracking-wider"
+            aria-label={isAutoPlaying ? 'Pause automatic slide rotation' : 'Start automatic slide rotation'}
+            aria-pressed={isAutoPlaying}
+            onClick={() => setIsAutoPlaying(previous => !previous)}
+            className="flex min-h-11 items-center gap-2 rounded-md px-2 text-xs font-medium uppercase tracking-wider text-white/60 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white motion-reduce:transition-none"
           >
             {isAutoPlaying ? <Pause size={14} /> : <Play size={14} />}
             {isAutoPlaying ? 'Pause' : 'Play'}
           </button>
 
           {/* Dots */}
-          <div className="flex space-x-3">
+          <div className="flex max-w-[70%] space-x-1 overflow-x-auto">
             {highlights.map((_, index) => (
               <button
                 key={index}
                 onClick={() => handleDotClick(index)}
-                className={`h-1.5 rounded-full transition-all duration-300 ${index === currentIndex ? 'w-8 bg-primary shadow-[0_0_10px_rgba(255,255,255,0.5)]' : 'w-2 bg-white/20 hover:bg-white/40'
-                  }`}
-                aria-label={`Go to slide ${index + 1}`}
-              />
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                aria-current={index === currentIndex ? 'true' : undefined}
+                aria-label={`Go to slide ${index + 1} of ${highlights.length}: ${highlights[index].title}`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`h-1.5 rounded-full transition-[width,background-color] duration-300 motion-reduce:transition-none ${index === currentIndex ? 'w-8 bg-primary shadow-[0_0_10px_rgba(255,255,255,0.5)]' : 'w-2 bg-white/20 hover:bg-white/40'}`}
+                />
+              </button>
             ))}
           </div>
 
-          <div className="w-16"></div> {/* Spacer for balance */}
+          <div className="w-16 text-right text-xs tabular-nums text-white/70">
+            {currentIndex + 1}/{highlights.length}
+          </div>
         </div>
       </div>
     </div>

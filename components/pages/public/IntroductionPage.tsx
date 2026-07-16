@@ -195,7 +195,7 @@ export function IntroductionPage() {
 
   return (
     <SmoothScroll>
-      <main className="bg-black min-h-screen text-white selection:bg-cyan-500 selection:text-black">
+      <div className="bg-black min-h-screen text-white selection:bg-cyan-500 selection:text-black">
 
         {/* Section 1: Mission */}
         <Section1_Intro
@@ -230,7 +230,7 @@ export function IntroductionPage() {
           }))}
           logos={STATIC_CONTENT.impact.logos}
         />
-      </main>
+      </div>
     </SmoothScroll>
   );
 }

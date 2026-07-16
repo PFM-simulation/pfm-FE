@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 
+import { usePrefersReducedMotion } from '@/hooks/use-prefers-reduced-motion';
 import styles from './ColorBends.module.css';
 
 type ColorBendsProps = {
@@ -139,6 +140,7 @@ export default function ColorBends({
   parallax = 0.5,
   noise = 0.1
 }: ColorBendsProps) {
+  const prefersReducedMotion = usePrefersReducedMotion();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const rafRef = useRef<number | null>(null);
@@ -236,7 +238,17 @@ export default function ColorBends({
       renderer.render(scene, camera);
       rafRef.current = requestAnimationFrame(loop);
     };
-    rafRef.current = requestAnimationFrame(loop);
+    if (prefersReducedMotion) {
+      rafRef.current = requestAnimationFrame(() => {
+        const rad = ((rotationRef.current % 360) * Math.PI) / 180;
+        (material.uniforms.uRot.value as THREE.Vector2).set(Math.cos(rad), Math.sin(rad));
+        material.uniforms.uTime.value = 0;
+        renderer.render(scene, camera);
+        rafRef.current = null;
+      });
+    } else {
+      rafRef.current = requestAnimationFrame(loop);
+    }
 
     return () => {
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
@@ -249,7 +261,7 @@ export default function ColorBends({
         container.removeChild(renderer.domElement);
       }
     };
-  }, []);
+  }, [prefersReducedMotion]);
 
   useEffect(() => {
     const material = materialRef.current;
@@ -296,10 +308,13 @@ export default function ColorBends({
     parallax,
     noise,
     colors,
-    transparent
+    transparent,
+    prefersReducedMotion,
   ]);
 
   useEffect(() => {
+    if (prefersReducedMotion) return undefined;
+
     const material = materialRef.current;
     const container = containerRef.current;
     if (!material || !container) return;
@@ -315,7 +330,7 @@ export default function ColorBends({
     return () => {
       container.removeEventListener('pointermove', handlePointerMove);
     };
-  }, []);
+  }, [prefersReducedMotion]);
 
   return (
     <div

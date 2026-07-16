@@ -95,6 +95,7 @@ import {
 import { ChatPanel } from './simulation2/ChatPanel';
 import { GeneratedInputFileCard } from './simulation2/GeneratedInputFileCard';
 import { ParameterPanel } from './simulation2/ParameterPanel';
+import { PreRunReviewDialog } from './simulation2/PreRunReviewDialog';
 import {
   CORE_NUMERIC_DRAFT_PREFIX,
   getCoreNumericDraftKey,
@@ -187,6 +188,30 @@ function cloneEditableParams(params: EditableSimulationParameters): EditableSimu
       ]),
     ),
   };
+}
+
+function canonicalizeSnapshotValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonicalizeSnapshotValue);
+  if (value !== null && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>)
+        .sort(([left], [right]) => left.localeCompare(right))
+        .map(([key, nestedValue]) => [key, canonicalizeSnapshotValue(nestedValue)]),
+    );
+  }
+  return value;
+}
+
+function serializeSnapshot(value: unknown): string {
+  return JSON.stringify(canonicalizeSnapshotValue(value));
+}
+
+function areEditableParamsEqual(
+  left: EditableSimulationParameters | null,
+  right: EditableSimulationParameters | null,
+): boolean {
+  if (!left || !right) return left === right;
+  return serializeSnapshot(cloneEditableParams(left)) === serializeSnapshot(cloneEditableParams(right));
 }
 
 function getExtraParameterDefault(key: string): ManualParameterValue | undefined {
@@ -403,6 +428,11 @@ interface FeedbackPromptJob {
   status: JobStatus;
 }
 
+interface CancelConfirmationRequest {
+  jobId: string;
+  resolve: (confirmed: boolean) => void;
+}
+
 export function Simulation2Page({
   initialSessionId = null,
   nickname = null,
@@ -435,7 +465,6 @@ export function Simulation2Page({
   const setParameterDraft = usePfmDraftStore(state => state.setParameterDraft);
   const getParameterDraft = usePfmDraftStore(state => state.getParameterDraft);
   const clearParameterDraft = usePfmDraftStore(state => state.clearParameterDraft);
-  const recentSimulationFile = usePfmDraftStore(state => state.recentSimulationFile);
   const setRecentSimulationFile = usePfmDraftStore(state => state.setRecentSimulationFile);
   const clearRecentSimulationFile = usePfmDraftStore(state => state.clearRecentSimulationFile);
   const cleanupExpiredDrafts = usePfmDraftStore(state => state.cleanupExpiredDrafts);
@@ -447,14 +476,22 @@ export function Simulation2Page({
   const reportedReadyRef = useRef<string | null>(null);
   const availabilityCheckSeqRef = useRef(0);
   const pendingActionRef = useRef<BackendAction | null>(null);
+  const outgoingMessageSequenceRef = useRef(0);
   // restore useEffect 가 startJobMonitoring 을 호출하기 위한 ref.
   // 함수 자체는 후술이라 초기값은 임시 noop, 후속 useEffect 가 실제 함수로 mirror.
   const startJobMonitoringRef = useRef<((jobId: string, simulationId: string) => void) | null>(null);
   // 결과 리스트에서 직접 VTK 뷰어를 열기 위한 핸들러 mirror.
   const openDirectVisualizationRef = useRef<((resultId: string, preferredField?: string | null) => Promise<void>) | null>(null);
   const [editableParams, setEditableParams] = useState<EditableSimulationParameters | null>(null);
+  const appliedEditableParamsRef = useRef<EditableSimulationParameters | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [manualParameterInputs, setManualParameterInputs] = useState<Record<string, string>>({});
+  const [isRunReviewOpen, setIsRunReviewOpen] = useState(false);
+  const [isRunReviewVerifying, setIsRunReviewVerifying] = useState(false);
+  const [runReviewError, setRunReviewError] = useState<string | null>(null);
+  const runReviewSnapshotRef = useRef<string | null>(null);
+  const runReviewOpenerRef = useRef<HTMLElement | null>(null);
+  const runSubmissionLockRef = useRef(false);
   const hasInvalidCoreNumericDraft = useMemo(() => (
     Object.entries(manualParameterInputs).some(([key, value]) => (
       key.startsWith(CORE_NUMERIC_DRAFT_PREFIX) && isInvalidCoreNumericDraft(key, value)
@@ -469,6 +506,9 @@ export function Simulation2Page({
       .map(([key]) => key)
   ), [editableParams?.extraParameters, manualParameterInputs]);
   const hasInvalidParameterDraft = hasInvalidCoreNumericDraft || invalidExtraParameterKeys.length > 0;
+  useEffect(() => {
+    if (hasInvalidParameterDraft) setIsEditing(true);
+  }, [hasInvalidParameterDraft]);
   const [workbenchTab, setWorkbenchTab] = useState<WorkbenchTab>('chat');
   const [workbenchResultMode, setWorkbenchResultMode] = useState<WorkbenchResultMode>('explorer');
   const [visualizationToolsPortalElement, setVisualizationToolsPortalElement] = useState<HTMLDivElement | null>(null);
@@ -492,6 +532,9 @@ export function Simulation2Page({
   const [selectedResultField, setSelectedResultField] = useState<string | null>(null);
   const canViewNodeMonitoring = canAccessNodeMonitoring(userRole);
   const canUseFeedback = canUseFeedbackFeature(userRole);
+  const [cancelConfirmation, setCancelConfirmation] = useState<CancelConfirmationRequest | null>(null);
+  const cancelConfirmationRef = useRef<CancelConfirmationRequest | null>(null);
+  const cancelConfirmationReturnFocusRef = useRef<HTMLElement | null>(null);
   const [feedbackPromptJob, setFeedbackPromptJob] = useState<FeedbackPromptJob | null>(null);
   const promptedFeedbackJobIdsRef = useRef<Set<string>>(new Set());
   const feedbackPromptReturnFocusRef = useRef<HTMLElement | null>(null);
@@ -709,6 +752,7 @@ export function Simulation2Page({
           role: m.role,
           content: m.content,
           timestamp: new Date(m.createdAt),
+          deliveryStatus: m.role === 'user' ? 'sent' : undefined,
         }));
         setCurrentChatSession(session);
         setMessages(restoredMessages);
@@ -963,10 +1007,39 @@ export function Simulation2Page({
     });
   }, [t, toast]);
 
+  const resolveCancelConfirmation = useCallback((confirmed: boolean) => {
+    const pendingRequest = cancelConfirmationRef.current;
+    cancelConfirmationRef.current = null;
+    setCancelConfirmation(null);
+    pendingRequest?.resolve(confirmed);
+  }, []);
+
+  const requestJobCancellation = useCallback((jobId: string) => {
+    if (cancelConfirmationRef.current) return Promise.resolve(false);
+
+    cancelConfirmationReturnFocusRef.current = document.activeElement instanceof HTMLElement
+      && document.activeElement !== document.body
+      ? document.activeElement
+      : null;
+
+    return new Promise<boolean>((resolve) => {
+      const request = { jobId, resolve };
+      cancelConfirmationRef.current = request;
+      setCancelConfirmation(request);
+    });
+  }, []);
+
+  useEffect(() => () => {
+    cancelConfirmationRef.current?.resolve(false);
+    cancelConfirmationRef.current = null;
+  }, []);
+
   // ---------- Cancel job from list ----------
   // 잡 취소 요청 후 리스트 갱신.
   // stop_pending 은 취소 완료 상태가 아니므로 기존 monitor가 terminal 상태를 확인하도록 유지한다.
   const cancelJobById = useCallback(async (jobId: string) => {
+    const confirmed = await requestJobCancellation(jobId);
+    if (!confirmed) return;
     if (!beginBackendAction('cancel-job')) return;
     try {
       const cancelResponse = await cancelJob(jobId);
@@ -1022,6 +1095,7 @@ export function Simulation2Page({
     endBackendAction,
     invalidateJobMonitorToken,
     notifyStopPending,
+    requestJobCancellation,
     requestFeedbackForTerminalJob,
     stopJobPollingFallback,
     t,
@@ -1097,11 +1171,20 @@ export function Simulation2Page({
         simulationType: workflow.simulationType || '',
         extraParameters,
       };
+      appliedEditableParamsRef.current = cloneEditableParams(nextEditableParams);
       const persistedDraft = getParameterDraft(workflow.simulationId);
       if (persistedDraft) {
-        setEditableParams(cloneEditableParams(persistedDraft.params));
+        const restoredParams = cloneEditableParams(persistedDraft.params);
+        const restoredIsDirty = !areEditableParamsEqual(restoredParams, nextEditableParams)
+          || Object.entries(persistedDraft.manualParameterInputs).some(([key, rawValue]) => (
+            key.startsWith(CORE_NUMERIC_DRAFT_PREFIX)
+              ? isInvalidCoreNumericDraft(key, rawValue)
+              : !parseManualParameterValue(key, rawValue, restoredParams.extraParameters[key]).valid
+          ));
+        setEditableParams(restoredParams);
         setManualParameterInputs(persistedDraft.manualParameterInputs);
-        setIsEditing(true);
+        setIsEditing(restoredIsDirty);
+        if (!restoredIsDirty) clearParameterDraft(workflow.simulationId);
         return;
       }
 
@@ -1111,6 +1194,7 @@ export function Simulation2Page({
     }
   }, [
     getParameterDraft,
+    clearParameterDraft,
     workflow.simulationId,
     workflow.alloySystem,
     workflow.composition,
@@ -1132,28 +1216,6 @@ export function Simulation2Page({
     isEditing,
     manualParameterInputs,
     setParameterDraft,
-    workflow.simulationId,
-  ]);
-
-  useEffect(() => {
-    const simulationId = workflow.simulationId;
-    if (!simulationId || workflow.inputFileContent) return;
-    if (
-      recentSimulationFile?.simulationId !== simulationId
-      || recentSimulationFile.source !== 'generated-input'
-      || !recentSimulationFile.content
-    ) {
-      return;
-    }
-
-    setWorkflow(prev => (
-      prev.simulationId === simulationId && !prev.inputFileContent
-        ? { ...prev, inputFileContent: recentSimulationFile.content }
-        : prev
-    ));
-  }, [
-    recentSimulationFile,
-    workflow.inputFileContent,
     workflow.simulationId,
   ]);
 
@@ -1257,6 +1319,8 @@ export function Simulation2Page({
   // ---------- Stop / Cancel ----------
   const stopWorkflow = useCallback(async () => {
     if (!workflow.jobId || !isCancellableJobStatus(workflow.jobStatus)) return true;
+    const confirmed = await requestJobCancellation(workflow.jobId);
+    if (!confirmed) return false;
     if (!beginBackendAction('cancel-job')) return false;
 
     try {
@@ -1318,6 +1382,7 @@ export function Simulation2Page({
     endBackendAction,
     invalidateJobMonitorToken,
     notifyStopPending,
+    requestJobCancellation,
     requestFeedbackForTerminalJob,
     stopJobPollingFallback,
     t,
@@ -1447,9 +1512,17 @@ export function Simulation2Page({
     const initialChatSessionId = workflow.chatSessionId;
     let activeChatSessionId = workflow.chatSessionId;
     let hasMessageReachedBackend = false;
+    outgoingMessageSequenceRef.current += 1;
+    const clientMessageId = `outgoing-${Date.now()}-${outgoingMessageSequenceRef.current}`;
 
     lastAssistantNoteRef.current = null;
-    setMessages(prev => [...prev, { role: 'user', content, timestamp: new Date() }]);
+    setMessages(prev => [...prev, {
+      clientId: clientMessageId,
+      role: 'user',
+      content,
+      timestamp: new Date(),
+      deliveryStatus: 'sending',
+    }]);
     setInput('');
     setIsLoading(true);
     setIsAwaitingAssistantResponse(true);
@@ -1498,6 +1571,16 @@ export function Simulation2Page({
 
       const msgData = await sendChatSessionMessage(sessionId, { content });
       hasMessageReachedBackend = true;
+      setMessages(prev => prev.map(message => (
+        message.clientId === clientMessageId
+          ? {
+              ...message,
+              id: msgData.userMessage.messageId,
+              deliveryStatus: 'sent',
+              deliveryError: undefined,
+            }
+          : message
+      )));
       setIsAwaitingAssistantResponse(false);
 
       // Show assistant response
@@ -1561,6 +1644,11 @@ export function Simulation2Page({
         clearChatInputDraft(activeChatSessionId);
       } else {
         setChatInputDraft(activeChatSessionId, content);
+        setMessages(prev => prev.map(message => (
+          message.clientId === clientMessageId
+            ? { ...message, deliveryStatus: 'failed', deliveryError: errorMsg }
+            : message
+        )));
       }
       setError(errorMsg);
       setIsAwaitingAssistantResponse(false);
@@ -1575,6 +1663,13 @@ export function Simulation2Page({
       setIsLoading(false);
     }
   };
+
+  const restoreFailedMessageDraft = useCallback((message: ChatMessage) => {
+    setInput(message.content);
+    setChatInputDraft(workflow.chatSessionId, message.content);
+    setMessages(previous => previous.filter(item => item.clientId !== message.clientId));
+    document.getElementById('simulation-chat-message')?.focus();
+  }, [setChatInputDraft, setInput, workflow.chatSessionId]);
 
   // ---------- Update simulation parameters ----------
   const ensureManualSimulation = useCallback(async (params: EditableSimulationParameters) => {
@@ -1671,7 +1766,27 @@ export function Simulation2Page({
     statusLabels,
   ]);
 
-  const startSimulation = useCallback(async () => {
+  const getCurrentRunReviewSnapshot = useCallback(() => serializeSnapshot({
+    simulationId: workflow.simulationId,
+    simulationType: workflow.simulationType,
+    alloySystem: normalizeAlloySystem(workflow.alloySystem),
+    composition: normalizeComposition(workflow.composition),
+    parameters: workflow.parameters,
+    isExecutable: workflow.isExecutable,
+    missingFields: workflow.missingFields,
+    inputFileContent: workflow.inputFileContent,
+  }), [
+    workflow.alloySystem,
+    workflow.composition,
+    workflow.inputFileContent,
+    workflow.isExecutable,
+    workflow.missingFields,
+    workflow.parameters,
+    workflow.simulationId,
+    workflow.simulationType,
+  ]);
+
+  const requestSimulationRun = useCallback(() => {
     const hasOnlyValidationReview = hasLlmValidationField(workflow.missingFields)
       && getVisibleMissingFields(workflow.missingFields).length === 0;
 
@@ -1684,28 +1799,137 @@ export function Simulation2Page({
       || (!workflow.isExecutable && !hasOnlyValidationReview)
     ) return;
 
-    setIsEditing(false);
-    setIsLoading(true);
-    setError(null);
-    lastAssistantNoteRef.current = null;
-    await submitJob(workflow.simulationId);
+    runReviewOpenerRef.current = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
+    runReviewSnapshotRef.current = getCurrentRunReviewSnapshot();
+    setRunReviewError(null);
+    setIsRunReviewOpen(true);
   }, [
+    getCurrentRunReviewSnapshot,
     hasInvalidParameterDraft,
     isEditing,
     isLoading,
-    submitJob,
     workflow.isExecutable,
     workflow.missingFields,
     workflow.simulationId,
     workflow.stage,
   ]);
 
+  const handleRunReviewOpenChange = useCallback((open: boolean) => {
+    if (isRunReviewVerifying) return;
+    setIsRunReviewOpen(open);
+    if (!open) {
+      runReviewSnapshotRef.current = null;
+      setRunReviewError(null);
+    }
+  }, [isRunReviewVerifying]);
+
+  const confirmSimulationRun = useCallback(async () => {
+    const simulationId = workflow.simulationId;
+    const reviewedSnapshot = runReviewSnapshotRef.current;
+    if (!simulationId || !reviewedSnapshot || runSubmissionLockRef.current) return;
+    if (reviewedSnapshot !== getCurrentRunReviewSnapshot()) {
+      setRunReviewError(t('simulation2.runReview.changed'));
+      return;
+    }
+
+    runSubmissionLockRef.current = true;
+    setIsRunReviewVerifying(true);
+    setRunReviewError(null);
+
+    try {
+      const [simulationDetail, inputPreview] = await Promise.all([
+        getSimulation(simulationId),
+        getSimulationInputPreview(simulationId),
+      ]);
+      const serverSnapshot = serializeSnapshot({
+        simulationId: simulationDetail.simulationId,
+        simulationType: simulationDetail.simulationType,
+        alloySystem: normalizeAlloySystem(simulationDetail.alloySystem),
+        composition: normalizeComposition(simulationDetail.composition, simulationDetail.alloySystem),
+        parameters: simulationDetail.parameters,
+        isExecutable: simulationDetail.isExecutable,
+        missingFields: simulationDetail.missingFields,
+        inputFileContent: inputPreview.content,
+      });
+
+      if (serverSnapshot !== reviewedSnapshot) {
+        setWorkflow(prev => prev.simulationId === simulationId ? {
+          ...prev,
+          simulationTitle: simulationDetail.title,
+          simulationStatus: simulationDetail.status,
+          simulationType: simulationDetail.simulationType,
+          alloySystem: normalizeAlloySystem(simulationDetail.alloySystem),
+          composition: normalizeComposition(simulationDetail.composition, simulationDetail.alloySystem),
+          parameters: simulationDetail.parameters || {},
+          isExecutable: simulationDetail.isExecutable,
+          missingFields: simulationDetail.missingFields || [],
+          warnings: extractWarnings(simulationDetail),
+          inputFileContent: inputPreview.content,
+        } : prev);
+        clearParameterDraft(simulationId);
+        setIsEditing(false);
+        setRecentSimulationFile({
+          simulationId,
+          fileId: inputPreview.filename,
+          name: inputPreview.filename,
+          source: 'generated-input',
+          content: inputPreview.content,
+          metadata: {
+            generatedAt: inputPreview.generatedAt,
+            summary: inputPreview.summary,
+            simulationStatus: simulationDetail.status,
+            isExecutable: simulationDetail.isExecutable,
+          },
+        });
+        setRunReviewError(t('simulation2.runReview.changed'));
+        return;
+      }
+
+      setIsRunReviewOpen(false);
+      runReviewSnapshotRef.current = null;
+      setIsEditing(false);
+      setIsLoading(true);
+      setError(null);
+      lastAssistantNoteRef.current = null;
+      await submitJob(simulationId);
+    } catch {
+      setRunReviewError(t('simulation2.runReview.verifyFailed'));
+    } finally {
+      setIsRunReviewVerifying(false);
+      runSubmissionLockRef.current = false;
+    }
+  }, [
+    clearParameterDraft,
+    getCurrentRunReviewSnapshot,
+    setRecentSimulationFile,
+    submitJob,
+    t,
+    workflow.simulationId,
+  ]);
+
   const updateEditableParams = useCallback((
     updater: (params: EditableSimulationParameters) => EditableSimulationParameters,
   ) => {
-    setIsEditing(true);
-    setEditableParams(prev => (prev ? updater(prev) : prev));
+    setEditableParams(prev => {
+      if (!prev) return prev;
+      return updater(prev);
+    });
   }, []);
+
+  useEffect(() => {
+    if (!editableParams) {
+      setIsEditing(false);
+      return;
+    }
+
+    const nextIsDirty = !areEditableParamsEqual(editableParams, appliedEditableParamsRef.current);
+    setIsEditing(nextIsDirty);
+    if (!nextIsDirty && workflow.simulationId) {
+      clearParameterDraft(workflow.simulationId);
+    }
+  }, [clearParameterDraft, editableParams, workflow.simulationId]);
 
   const handleAlloySystemChange = useCallback((value: string) => {
     updateEditableParams(params => ({
@@ -2062,27 +2286,6 @@ export function Simulation2Page({
     endBackendAction,
   ]);
 
-  const handleInputFileContentSave = useCallback((content: string) => {
-    setWorkflow(prev => ({ ...prev, inputFileContent: content }));
-    if (!workflow.simulationId) return;
-
-    setRecentSimulationFile({
-      simulationId: workflow.simulationId,
-      fileId: 'AA_PFM_input.TXT',
-      name: 'AA_PFM_input.TXT',
-      source: 'generated-input',
-      content,
-      metadata: {
-        editedLocally: true,
-        simulationStatus: workflow.simulationStatus,
-      },
-    });
-  }, [
-    setRecentSimulationFile,
-    workflow.simulationId,
-    workflow.simulationStatus,
-  ]);
-
   const refreshWorkbench = useCallback(() => {
     setSessionListRefreshKey(key => key + 1);
     setSimulationListRefreshKey(key => key + 1);
@@ -2127,10 +2330,7 @@ export function Simulation2Page({
   ) : null;
 
   const inputFileCardNode = workflow.inputFileContent ? (
-    <GeneratedInputFileCard
-      content={workflow.inputFileContent}
-      onSaveContent={handleInputFileContentSave}
-    />
+    <GeneratedInputFileCard content={workflow.inputFileContent} />
   ) : null;
 
   const chatPanelNode = (
@@ -2155,9 +2355,10 @@ export function Simulation2Page({
       onDeletedSession={handleDeletedSession}
       onRenamedSession={handleRenamedSession}
       onSendMessage={sendMessage}
+      onRestoreFailedMessage={restoreFailedMessageDraft}
       canStartSimulation={canStartSimulation}
       isEditing={isEditing}
-      onStartSimulation={startSimulation}
+      onStartSimulation={requestSimulationRun}
       canStopJob={canStopJob}
       isStopJobDisabled={isStopJobDisabled}
       stopJobButtonTitle={stopJobButtonTitle}
@@ -2246,6 +2447,24 @@ export function Simulation2Page({
   // ---------- Render ----------
   return (
     <>
+    <PreRunReviewDialog
+      open={isRunReviewOpen}
+      simulationTitle={workflow.simulationTitle || t('simulation2.title')}
+      simulationId={workflow.simulationId}
+      parameterCount={Object.keys(workflow.parameters).length}
+      hasInputPreview={!!workflow.inputFileContent}
+      warningCount={workflow.warnings.length}
+      isVerifying={isRunReviewVerifying}
+      error={runReviewError}
+      onOpenChange={handleRunReviewOpenChange}
+      onConfirm={confirmSimulationRun}
+      onCloseAutoFocus={(event) => {
+        event.preventDefault();
+        const returnTarget = runReviewOpenerRef.current;
+        runReviewOpenerRef.current = null;
+        returnTarget?.focus();
+      }}
+    />
     <PfmWorkbenchLayout
       workspaceTitle={workflow.simulationTitle || t('simulation2.title')}
       workspaceSubtitle={statusLabel}
@@ -2257,7 +2476,7 @@ export function Simulation2Page({
             size="sm"
             className="h-9 shrink-0 rounded-[var(--pfm-radius-control,8px)] bg-[var(--pfm-primary,#07539a)] px-3 text-xs font-semibold text-white shadow-none hover:brightness-95 disabled:bg-[var(--pfm-surface-inset,#eef3f8)] disabled:text-[var(--pfm-text-muted,#5d6b7c)] disabled:opacity-100 [@media(pointer:coarse)]:h-12"
             disabled={isLoading || !canStartSimulation || isEditing}
-            onClick={() => void startSimulation()}
+            onClick={requestSimulationRun}
             title={canStartSimulation ? t('simulation2.toolbar.startReadyTitle') : t('simulation2.toolbar.startNeedsParametersTitle')}
           >
             {isLoading ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Play className="mr-1.5 h-3.5 w-3.5" />}
@@ -2304,7 +2523,7 @@ export function Simulation2Page({
               canStartSimulation={canStartSimulation}
               isLoading={isLoading}
               isEditing={isEditing}
-              onStartSimulation={startSimulation}
+              onStartSimulation={requestSimulationRun}
               onShowVisualizationTab={() => {
                 setWorkbenchResultMode('visualization');
                 setWorkbenchTab('results');
@@ -2397,7 +2616,7 @@ export function Simulation2Page({
             isEditing={isEditing}
             missingFields={displayMissingFields}
             runBlockedReason={parameterRunBlockedReason}
-            onStartSimulation={startSimulation}
+            onStartSimulation={requestSimulationRun}
             onShowChat={() => setWorkbenchTab('chat')}
           />
         )}
@@ -2452,6 +2671,46 @@ export function Simulation2Page({
         )}
       />
     </PfmWorkbenchLayout>
+    <AlertDialog
+      open={!!cancelConfirmation}
+      onOpenChange={(open) => {
+        if (!open && cancelConfirmationRef.current) resolveCancelConfirmation(false);
+      }}
+    >
+      <AlertDialogContent
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          const returnTarget = cancelConfirmationReturnFocusRef.current;
+          cancelConfirmationReturnFocusRef.current = null;
+          if (returnTarget?.isConnected && !returnTarget.matches(':disabled')) {
+            returnTarget.focus();
+            return;
+          }
+          document.querySelector<HTMLElement>('[role="tab"][data-state="active"]')?.focus();
+        }}
+      >
+        <AlertDialogHeader>
+          <AlertDialogTitle>{t('simulation2.cancelReview.title')}</AlertDialogTitle>
+          <AlertDialogDescription>
+            {t('simulation2.cancelReview.description')} {cancelConfirmation?.jobId}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+          {t('simulation2.cancelReview.warning')}
+        </div>
+        <AlertDialogFooter>
+          <AlertDialogCancel className="[@media(pointer:coarse)]:min-h-11">
+            {t('simulation2.cancelReview.keepRunning')}
+          </AlertDialogCancel>
+          <AlertDialogAction
+            className="bg-destructive text-destructive-foreground hover:bg-destructive/90 [@media(pointer:coarse)]:min-h-11"
+            onClick={() => resolveCancelConfirmation(true)}
+          >
+            {t('simulation2.cancelReview.confirm')}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
     <AlertDialog
       open={!!feedbackPromptJob}
       onOpenChange={(open) => {

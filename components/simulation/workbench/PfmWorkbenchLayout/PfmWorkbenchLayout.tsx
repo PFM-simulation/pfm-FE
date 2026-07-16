@@ -140,6 +140,14 @@ export function PfmWorkbenchLayout({
   const [isCompactLayout, setIsCompactLayout] = useState(false);
   const [isLayoutReady, setIsLayoutReady] = useState(false);
   const isCompactDrawerOpen = isCompactLayout && (isSidebarOpen || isContextOpen);
+  const assignSidebarCloseRef = useCallback((node: HTMLButtonElement | null) => {
+    sidebarCloseRef.current = node;
+    if (node && isCompactLayout && isLayoutReady && isSidebarOpen) node.focus();
+  }, [isCompactLayout, isLayoutReady, isSidebarOpen]);
+  const assignContextCloseRef = useCallback((node: HTMLButtonElement | null) => {
+    contextCloseRef.current = node;
+    if (node && isCompactLayout && isLayoutReady && isContextOpen) node.focus();
+  }, [isCompactLayout, isContextOpen, isLayoutReady]);
 
   const gridTemplateColumns = useMemo(() => (
     getGridTemplateColumns(isSidebarOpen, isContextOpen, sidebarWidth, contextWidth)
@@ -527,9 +535,7 @@ export function PfmWorkbenchLayout({
   useEffect(() => {
     if (!isCompactLayout || !isLayoutReady) return;
 
-    if (isSidebarOpen && !previousSidebarOpenRef.current) {
-      sidebarCloseRef.current?.focus();
-    } else if (!isSidebarOpen && previousSidebarOpenRef.current) {
+    if (!isSidebarOpen && previousSidebarOpenRef.current) {
       if (focusWorkspaceAfterSidebarSelectionRef.current) {
         focusWorkspaceAfterSidebarSelectionRef.current = false;
         workspaceTitleRef.current?.focus();
@@ -552,9 +558,7 @@ export function PfmWorkbenchLayout({
   useEffect(() => {
     if (!isCompactLayout || !isLayoutReady) return;
 
-    if (isContextOpen && !previousContextOpenRef.current) {
-      contextCloseRef.current?.focus();
-    } else if (!isContextOpen && previousContextOpenRef.current) {
+    if (!isContextOpen && previousContextOpenRef.current) {
       contextTriggerRef.current?.focus();
     }
     previousContextOpenRef.current = isContextOpen;
@@ -717,7 +721,7 @@ export function PfmWorkbenchLayout({
               <div className={styles.compactPanelHeader} aria-hidden={!isCompactLayout ? true : undefined}>
                 <h2 className={styles.compactPanelTitle}>{t('simulation2.sidebar.workspace')}</h2>
                 <Button
-                  ref={sidebarCloseRef}
+                  ref={assignSidebarCloseRef}
                   type="button"
                   variant="ghost"
                   size="icon"
@@ -803,7 +807,7 @@ export function PfmWorkbenchLayout({
               <div className={styles.compactPanelHeader} aria-hidden={!isCompactLayout ? true : undefined}>
                 <h2 className={styles.compactPanelTitle}>{t('simulation2.context.title')}</h2>
                 <Button
-                  ref={contextCloseRef}
+                  ref={assignContextCloseRef}
                   type="button"
                   variant="ghost"
                   size="icon"
