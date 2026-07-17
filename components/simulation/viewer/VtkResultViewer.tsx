@@ -1968,6 +1968,7 @@ function LabeledToolbarButton({
   icon,
   label,
   title,
+  iconOnly = false,
   disabled,
   variant = 'ghost',
   className,
@@ -1978,6 +1979,7 @@ function LabeledToolbarButton({
   icon: React.ReactNode;
   label: string;
   title: string;
+  iconOnly?: boolean;
   disabled?: boolean;
   variant?: ButtonProps['variant'];
   className?: string;
@@ -1995,13 +1997,13 @@ function LabeledToolbarButton({
         className,
       )}
       title={title}
-      aria-label={title}
+      aria-label={iconOnly ? `${label}: ${title}` : title}
       aria-pressed={ariaPressed}
       disabled={disabled}
       onClick={onClick}
     >
       <span className="flex h-5 shrink-0 items-center justify-center">{icon}</span>
-      <span className="hidden max-w-20 truncate min-[1100px]:inline">{label}</span>
+      {!iconOnly && <span className="hidden max-w-20 truncate min-[1100px]:inline">{label}</span>}
     </Button>
   );
 }
@@ -3195,6 +3197,7 @@ export function VtkResultViewer({
               <LabeledToolbarButton
                 icon={<SkipBack className="h-4 w-4" />}
                 label={t('simulation2.vtk.previous')}
+                iconOnly
                 title={`-1 ${t('simulation2.viewerControl.timestep')}`}
                 disabled={!canUseTimeline}
                 onClick={() => handleTimelineMove(-1)}
@@ -3254,6 +3257,7 @@ export function VtkResultViewer({
               <LabeledToolbarButton
                 icon={<SkipForward className="h-4 w-4" />}
                 label={t('simulation2.vtk.next')}
+                iconOnly
                 title={`+1 ${t('simulation2.viewerControl.timestep')}`}
                 disabled={!canUseTimeline}
                 onClick={() => handleTimelineMove(1)}
