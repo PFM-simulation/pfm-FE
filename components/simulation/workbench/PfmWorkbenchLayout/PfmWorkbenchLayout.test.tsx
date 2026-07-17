@@ -113,33 +113,76 @@ describe('PfmWorkbenchLayout compact drawers', () => {
 
   it('provides explicit drawer close controls and restores focus', async () => {
     const user = userEvent.setup();
+    const appHeader = document.createElement('header');
+    const primaryHeader = document.createElement('div');
+    primaryHeader.dataset.pfmGlobalHeaderPrimary = 'true';
+    appHeader.append(primaryHeader);
+    document.body.prepend(appHeader);
+    const headerRectSpy = vi.spyOn(appHeader, 'getBoundingClientRect').mockReturnValue({
+      width: 390,
+      height: 49,
+      top: 0,
+      right: 390,
+      bottom: 49,
+      left: 0,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
     renderWorkbench();
 
     const leftTrigger = await screen.findByRole('button', { name: 'Open left panel' });
-    await user.click(leftTrigger);
-
-    expect(screen.getByRole('dialog', { name: 'Workspace' })).toBeInTheDocument();
-    const closeButton = screen.getByRole('button', { name: 'Collapse left panel' });
-    expect(closeButton).toHaveClass('h-11', 'w-11');
-    leftTrigger.focus();
-    fireEvent.transitionEnd(screen.getByRole('dialog', { name: 'Workspace' }), { propertyName: 'transform' });
-    expect(closeButton).toHaveFocus();
-
-    await user.click(closeButton);
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog', { name: 'Workspace' })).not.toBeInTheDocument();
+    const triggerRectSpy = vi.spyOn(leftTrigger, 'getBoundingClientRect').mockReturnValue({
+      width: 36,
+      height: 36,
+      top: 56,
+      right: 44,
+      bottom: 92,
+      left: 8,
+      x: 8,
+      y: 56,
+      toJSON: () => ({}),
     });
-    expect(leftTrigger).toHaveFocus();
 
-    const rightTrigger = screen.getByRole('button', { name: 'Open right panel' });
-    await user.click(rightTrigger);
-    expect(screen.getByRole('dialog', { name: 'Run Context' })).toBeInTheDocument();
+    try {
+      await user.click(leftTrigger);
 
-    await user.keyboard('{Escape}');
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog', { name: 'Run Context' })).not.toBeInTheDocument();
-    });
-    expect(rightTrigger).toHaveFocus();
+      const leftDialog = screen.getByRole('dialog', { name: 'Workspace' });
+      expect(leftDialog).toBeInTheDocument();
+      const closeButton = screen.getByRole('button', { name: 'Collapse left panel' });
+      expect(closeButton).toHaveClass('h-11', 'w-11');
+      expect(closeButton.parentElement?.querySelector('h2')).not.toBeInTheDocument();
+      expect(closeButton.parentElement?.firstElementChild).toBe(closeButton);
+      expect(closeButton).toHaveStyle({
+        insetInlineStart: '8px',
+        insetBlockStart: '7px',
+        width: '36px',
+        height: '36px',
+      });
+      leftTrigger.focus();
+      fireEvent.transitionEnd(leftDialog, { propertyName: 'transform' });
+      expect(closeButton).toHaveFocus();
+
+      await user.click(closeButton);
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog', { name: 'Workspace' })).not.toBeInTheDocument();
+      });
+      expect(leftTrigger).toHaveFocus();
+
+      const rightTrigger = screen.getByRole('button', { name: 'Open right panel' });
+      await user.click(rightTrigger);
+      expect(screen.getByRole('dialog', { name: 'Run Context' })).toBeInTheDocument();
+
+      await user.keyboard('{Escape}');
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog', { name: 'Run Context' })).not.toBeInTheDocument();
+      });
+      expect(rightTrigger).toHaveFocus();
+    } finally {
+      triggerRectSpy.mockRestore();
+      headerRectSpy.mockRestore();
+      appHeader.remove();
+    }
   });
 
   it('portals a viewport backdrop that closes either drawer without catching panel input', async () => {
@@ -262,7 +305,7 @@ describe('PfmWorkbenchLayout compact drawers', () => {
     expect(visibleAction).toHaveFocus();
     await user.tab();
     expect(closeButton).toHaveFocus();
-    await user.tab({ shift: true });
+    fireEvent.keyDown(closeButton, { key: 'Tab', shiftKey: true });
     expect(visibleAction).toHaveFocus();
   });
 

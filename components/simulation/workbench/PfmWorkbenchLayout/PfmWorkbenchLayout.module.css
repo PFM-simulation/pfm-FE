@@ -370,6 +370,12 @@
     border-bottom: 1px solid var(--pfm-border, #d9e2ec);
     background: var(--pfm-surface, #fff);
   }
+
+  .leftCompactPanelHeader {
+    position: relative;
+    justify-content: flex-start;
+    padding: 0;
+  }
 }
 
 @media (max-width: 639px) {

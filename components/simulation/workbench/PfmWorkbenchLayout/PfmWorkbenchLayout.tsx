@@ -1,6 +1,6 @@
 'use client';
 
-import type { KeyboardEvent, PointerEvent, ReactNode } from 'react';
+import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -30,6 +30,13 @@ interface PfmWorkbenchLayoutProps {
 
 type WorkbenchResizablePanel = 'sidebar' | 'context';
 
+interface CompactSidebarToggleAnchor {
+  insetInlineStart: number;
+  insetBlockStart: number;
+  width: number;
+  height: number;
+}
+
 const DEFAULT_SIDEBAR_WIDTH = 336;
 const MIN_SIDEBAR_WIDTH = 240;
 const MAX_SIDEBAR_WIDTH = 520;
@@ -44,6 +51,16 @@ const MAX_WORKBENCH_HEIGHT = 1800;
 const WORKBENCH_HEIGHT_KEYBOARD_STEP = 48;
 const DESKTOP_WORKBENCH_HEADER_OFFSET = 56;
 const COMPACT_WORKBENCH_MEDIA_QUERY = '(max-width: 1279px)';
+
+function getGlobalHeaderBoundary(): HTMLElement | null {
+  const primaryHeader = document.querySelector<HTMLElement>('[data-pfm-global-header-primary="true"]')
+    ?? document.querySelector<HTMLElement>('body > header > div:first-child');
+  return primaryHeader?.closest<HTMLElement>('header') ?? primaryHeader;
+}
+
+function getDrawerViewportTop(headerBoundary: HTMLElement): number {
+  return Math.max(0, Math.min(window.innerHeight, Math.ceil(headerBoundary.getBoundingClientRect().bottom)));
+}
 
 function clampPanelWidth(width: number, minWidth: number, maxWidth: number): number {
   return Math.min(Math.max(width, minWidth), Math.max(minWidth, maxWidth));
@@ -139,6 +156,7 @@ export function PfmWorkbenchLayout({
   const [renderedGridWidth, setRenderedGridWidth] = useState(0);
   const [isCompactLayout, setIsCompactLayout] = useState(false);
   const [isLayoutReady, setIsLayoutReady] = useState(false);
+  const [compactSidebarToggleAnchor, setCompactSidebarToggleAnchor] = useState<CompactSidebarToggleAnchor | null>(null);
   const isCompactDrawerOpen = isCompactLayout && (isSidebarOpen || isContextOpen);
   const assignSidebarCloseRef = useCallback((node: HTMLButtonElement | null) => {
     sidebarCloseRef.current = node;
@@ -148,6 +166,29 @@ export function PfmWorkbenchLayout({
     contextCloseRef.current = node;
     if (node && isCompactLayout && isLayoutReady && isContextOpen) node.focus();
   }, [isCompactLayout, isContextOpen, isLayoutReady]);
+
+  const captureCompactSidebarToggleAnchor = useCallback(() => {
+    const trigger = sidebarTriggerRef.current;
+    if (!trigger) return;
+
+    const triggerRect = trigger.getBoundingClientRect();
+    const headerBoundary = getGlobalHeaderBoundary();
+    const drawerTop = headerBoundary ? getDrawerViewportTop(headerBoundary) : 0;
+    const nextAnchor = {
+      insetInlineStart: Math.max(0, triggerRect.left),
+      insetBlockStart: Math.max(0, triggerRect.top - drawerTop),
+      width: triggerRect.width,
+      height: triggerRect.height,
+    };
+    setCompactSidebarToggleAnchor(current => (
+      current?.insetInlineStart === nextAnchor.insetInlineStart
+      && current.insetBlockStart === nextAnchor.insetBlockStart
+      && current.width === nextAnchor.width
+      && current.height === nextAnchor.height
+        ? current
+        : nextAnchor
+    ));
+  }, []);
 
   const gridTemplateColumns = useMemo(() => (
     getGridTemplateColumns(isSidebarOpen, isContextOpen, sidebarWidth, contextWidth)
@@ -363,10 +404,8 @@ export function PfmWorkbenchLayout({
   useEffect(() => {
     if (!isCompactDrawerOpen || !isLayoutReady) return undefined;
 
-    const primaryHeader = document.querySelector<HTMLElement>('[data-pfm-global-header-primary="true"]')
-      ?? document.querySelector<HTMLElement>('body > header > div:first-child');
-    if (!primaryHeader) return undefined;
-    const headerBoundary = primaryHeader.closest<HTMLElement>('header') ?? primaryHeader;
+    const headerBoundary = getGlobalHeaderBoundary();
+    if (!headerBoundary) return undefined;
 
     const root = document.documentElement;
     const propertyName = '--pfm-drawer-viewport-top';
@@ -375,8 +414,7 @@ export function PfmWorkbenchLayout({
     let animationFrame: number | null = null;
 
     const syncDrawerBoundary = () => {
-      const headerBottom = headerBoundary.getBoundingClientRect().bottom;
-      const viewportTop = Math.max(0, Math.min(window.innerHeight, Math.ceil(headerBottom)));
+      const viewportTop = getDrawerViewportTop(headerBoundary);
       root.style.setProperty(propertyName, `${viewportTop}px`);
     };
     const scheduleDrawerBoundarySync = () => {
@@ -411,6 +449,29 @@ export function PfmWorkbenchLayout({
       }
     };
   }, [isCompactDrawerOpen, isLayoutReady]);
+
+  useEffect(() => {
+    if (!isCompactLayout || !isLayoutReady || !isSidebarOpen) return undefined;
+
+    let animationFrame: number | null = null;
+    const scheduleAnchorSync = () => {
+      if (animationFrame !== null) window.cancelAnimationFrame(animationFrame);
+      animationFrame = window.requestAnimationFrame(() => {
+        animationFrame = null;
+        captureCompactSidebarToggleAnchor();
+      });
+    };
+
+    captureCompactSidebarToggleAnchor();
+    window.addEventListener('resize', scheduleAnchorSync);
+    window.visualViewport?.addEventListener('resize', scheduleAnchorSync);
+
+    return () => {
+      if (animationFrame !== null) window.cancelAnimationFrame(animationFrame);
+      window.removeEventListener('resize', scheduleAnchorSync);
+      window.visualViewport?.removeEventListener('resize', scheduleAnchorSync);
+    };
+  }, [captureCompactSidebarToggleAnchor, isCompactLayout, isLayoutReady, isSidebarOpen]);
 
   useEffect(() => {
     const commandBar = commandBarRef.current;
@@ -635,9 +696,12 @@ export function PfmWorkbenchLayout({
   }, [isCompactLayout, isContextOpen, isLayoutReady]);
 
   const toggleSidebar = useCallback(() => {
-    if (isCompactLayout) setIsContextOpen(false);
+    if (isCompactLayout) {
+      setIsContextOpen(false);
+      if (!isSidebarOpen) captureCompactSidebarToggleAnchor();
+    }
     setIsSidebarOpen(open => !open);
-  }, [isCompactLayout]);
+  }, [captureCompactSidebarToggleAnchor, isCompactLayout, isSidebarOpen]);
 
   const toggleContextPanel = useCallback(() => {
     if (isCompactLayout) setIsSidebarOpen(false);
@@ -692,6 +756,26 @@ export function PfmWorkbenchLayout({
 
   useApplyCssVariables(workbenchSectionRef, workbenchVariables);
 
+  const compactSidebarHeaderStyle = useMemo<CSSProperties | undefined>(() => {
+    if (!isCompactLayout || !compactSidebarToggleAnchor) return undefined;
+    return {
+      minHeight: Math.max(
+        52,
+        compactSidebarToggleAnchor.insetBlockStart + compactSidebarToggleAnchor.height + 8,
+      ),
+    };
+  }, [compactSidebarToggleAnchor, isCompactLayout]);
+  const compactSidebarToggleStyle = useMemo<CSSProperties | undefined>(() => {
+    if (!isCompactLayout || !compactSidebarToggleAnchor) return undefined;
+    return {
+      position: 'absolute',
+      insetInlineStart: compactSidebarToggleAnchor.insetInlineStart,
+      insetBlockStart: compactSidebarToggleAnchor.insetBlockStart,
+      width: compactSidebarToggleAnchor.width,
+      height: compactSidebarToggleAnchor.height,
+    };
+  }, [compactSidebarToggleAnchor, isCompactLayout]);
+
   return (
     <section
       ref={workbenchSectionRef}
@@ -725,6 +809,7 @@ export function PfmWorkbenchLayout({
                 variant="ghost"
                 size="icon"
                 className={styles.panelToggle}
+                data-pfm-sidebar-toggle="command"
                 onClick={toggleSidebar}
                 title={isSidebarOpen ? t('simulation2.layout.leftClose') : t('simulation2.layout.leftOpen')}
                 aria-label={isSidebarOpen ? t('simulation2.layout.leftClose') : t('simulation2.layout.leftOpen')}
@@ -797,14 +882,19 @@ export function PfmWorkbenchLayout({
                 ) sidebarCloseRef.current?.focus();
               }}
             >
-              <div className={styles.compactPanelHeader} aria-hidden={!isCompactLayout ? true : undefined}>
-                <h2 className={styles.compactPanelTitle}>{t('simulation2.sidebar.workspace')}</h2>
+              <div
+                className={cn(styles.compactPanelHeader, styles.leftCompactPanelHeader)}
+                style={compactSidebarHeaderStyle}
+                aria-hidden={!isCompactLayout ? true : undefined}
+              >
                 <Button
                   ref={assignSidebarCloseRef}
                   type="button"
                   variant="ghost"
                   size="icon"
                   className={cn('h-11 w-11 shrink-0', styles.panelToggle)}
+                  data-pfm-sidebar-toggle="drawer"
+                  style={compactSidebarToggleStyle}
                   onClick={() => setIsSidebarOpen(false)}
                   title={t('simulation2.layout.leftClose')}
                   aria-label={t('simulation2.layout.leftClose')}
