@@ -291,4 +291,64 @@ describe('FeedbackSheetPage unsaved row protection', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Second sheet' })).toBeInTheDocument());
     expect(screen.queryByRole('heading', { name: 'First sheet' })).not.toBeInTheDocument();
   });
+
+  it('lets an experimenter choose an admin sheet and saves the carried job UUID', async () => {
+    const user = userEvent.setup();
+    mocks.createFeedbackFormRow.mockResolvedValue({
+      ...rows[0],
+      rowId: 'row-3',
+      values: { comment: 'Al-Si' },
+    });
+
+    render(
+      <FeedbackSheetPage
+        user={{ userId: 'admin-1', role: 'admin' }}
+        initialJobId="job-1"
+        mode="experimenter"
+      />,
+    );
+
+    await waitFor(() => expect(mocks.listFeedbackForms).toHaveBeenCalled());
+    expect(screen.getByText('왼쪽 목록에서 이번 실험에 맞는 피드백 시트를 선택하세요.')).toBeInTheDocument();
+    expect(mocks.getFeedbackForm).not.toHaveBeenCalled();
+    expect(screen.queryByRole('textbox', { name: 'New sheet' })).not.toBeInTheDocument();
+    expect(screen.queryByTitle('Sheet 삭제')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /First sheet/ }));
+
+    const newRowCell = await screen.findByRole('textbox', { name: 'A4 합금 새 row' });
+    expect(mocks.createFeedbackFormColumn).not.toHaveBeenCalled();
+    expect(mocks.listFeedbackFormRows).toHaveBeenCalledWith('form-1', {
+      page: 1,
+      size: 50,
+      jobId: 'job-1',
+    });
+    expect(screen.getAllByText('job-1').length).toBeGreaterThan(0);
+
+    await user.type(newRowCell, 'Al-Si');
+    await user.click(screen.getByRole('button', { name: '추가' }));
+
+    await waitFor(() => expect(mocks.createFeedbackFormRow).toHaveBeenCalledWith('form-1', {
+      jobId: 'job-1',
+      values: { comment: 'Al-Si' },
+    }));
+  });
+
+  it('blocks experimenter row creation when no job UUID was carried', async () => {
+    const user = userEvent.setup();
+
+    render(
+      <FeedbackSheetPage
+        user={{ userId: 'admin-1', role: 'admin' }}
+        initialJobId={null}
+        mode="experimenter"
+      />,
+    );
+
+    expect(await screen.findByText('연결된 작업이 없습니다')).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: /First sheet/ }));
+
+    expect(await screen.findByRole('button', { name: '추가' })).toBeDisabled();
+    expect(mocks.createFeedbackFormRow).not.toHaveBeenCalled();
+  });
 });

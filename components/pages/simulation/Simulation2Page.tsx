@@ -2732,7 +2732,9 @@ export function Simulation2Page({
         <AlertDialogHeader>
           <AlertDialogTitle>피드백을 남기겠습니까?</AlertDialogTitle>
           <AlertDialogDescription>
-            종료된 job {feedbackPromptJob?.jobId}에 대한 sheet를 열어 실행 결과 피드백을 기록할 수 있습니다.
+            {feedbackPromptJob
+              ? `작업 ${feedbackPromptJob.jobId}이 ${statusLabels[feedbackPromptJob.status]} 상태로 종료되었습니다. 피드백 시트를 열어 실행 결과를 기록할 수 있습니다.`
+              : ''}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

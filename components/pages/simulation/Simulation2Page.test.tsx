@@ -43,6 +43,15 @@ const mocks = vi.hoisted(() => ({
   getVisualization: vi.fn(),
   updateVisualization: vi.fn(),
   toast: vi.fn(),
+  routerPush: vi.fn(),
+  routerReplace: vi.fn(),
+}));
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({
+    push: mocks.routerPush,
+    replace: mocks.routerReplace,
+  }),
 }));
 
 vi.mock('@/components/simulation/workbench/BugReportButton', () => ({
@@ -564,6 +573,40 @@ describe('Simulation2Page chat input', () => {
 
     expect(screen.getByRole('button', { name: /Sheet/ })).toBeInTheDocument();
   });
+
+  it.each(['completed', 'failed'] as const)(
+    'opens the feedback prompt when the monitored job becomes %s',
+    async (terminalStatus) => {
+      mockRunningParameterSession();
+      mocks.listSimulationJobs.mockResolvedValue({ items: [runningJob] });
+
+      render(<Simulation2Page initialSessionId="session-1" userRole="kmu_cmsl" />);
+
+      await waitFor(() => expect(websocketInstances).toHaveLength(1));
+      websocketInstances[0].open();
+      await waitFor(() => expect(mocks.getJob).toHaveBeenCalled());
+
+      mocks.getJob.mockResolvedValue({
+        ...runningJob,
+        status: terminalStatus,
+        finishedAt: '2026-05-15T00:30:00.000Z',
+        resultId: terminalStatus === 'completed' ? 'result-1' : null,
+        errorMessage: terminalStatus === 'failed' ? 'Simulation failed' : null,
+      });
+
+      await act(async () => {
+        websocketInstances[0].onmessage?.({
+          data: JSON.stringify({ status: terminalStatus }),
+        });
+        await Promise.resolve();
+      });
+
+      const feedbackDialog = await screen.findByRole('alertdialog', {
+        name: '피드백을 남기겠습니까?',
+      });
+      expect(within(feedbackDialog).getByText(/job-1/)).toBeInTheDocument();
+    },
+  );
 
   it('restores the new-session chat draft when session creation fails before message send', async () => {
     const user = userEvent.setup();
@@ -1506,7 +1549,7 @@ describe('Simulation2Page chat input', () => {
     vi.useRealTimers();
   });
 
-  it('allows pending jobs to be cancelled from the main action toolbar', async () => {
+  it('opens the feedback sheet with the cancelled job UUID from the main action toolbar', async () => {
     const user = userEvent.setup();
     mockRestoredSession({ status: 'queued' });
     mocks.listSimulationJobs.mockResolvedValue({
@@ -1537,7 +1580,13 @@ describe('Simulation2Page chat input', () => {
       expect(websocketInstances[0].readyState).toBe(MockWebSocket.CLOSED);
       expect(screen.queryByTitle('Cancel pending job')).not.toBeInTheDocument();
     });
-    expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
+    const feedbackDialog = await screen.findByRole('alertdialog', {
+      name: '피드백을 남기겠습니까?',
+    });
+    expect(within(feedbackDialog).getByText(/job-1/)).toBeInTheDocument();
+
+    await user.click(within(feedbackDialog).getByRole('button', { name: 'Sheet 열기' }));
+    expect(mocks.routerPush).toHaveBeenCalledWith('/simulation2/feedback-sheet?jobId=job-1');
   });
 
   it('keeps the active monitor when a list cancellation is stop_pending', async () => {

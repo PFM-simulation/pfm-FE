@@ -68,10 +68,13 @@ interface FeedbackSheetUser {
   role: string;
 }
 
+type FeedbackSheetMode = 'experimenter' | 'manager';
+
 interface FeedbackSheetPageProps {
   user: FeedbackSheetUser;
   initialJobId: string | null;
   embedded?: boolean;
+  mode?: FeedbackSheetMode;
 }
 
 interface FeedbackFormDraft {
@@ -218,9 +221,15 @@ function canEditFeedbackRow(row: FeedbackFormRow, user: FeedbackSheetUser): bool
 /**
  * FeedbackSheetPage renders feedback forms as a spreadsheet-like grid.
  */
-export function FeedbackSheetPage({ user, initialJobId, embedded = false }: FeedbackSheetPageProps) {
+export function FeedbackSheetPage({
+  user,
+  initialJobId,
+  embedded = false,
+  mode = 'manager',
+}: FeedbackSheetPageProps) {
   const router = useRouter();
   const canUseFeedback = canUseFeedbackFeature(user.role);
+  const isExperimenterMode = mode === 'experimenter';
 
   const [forms, setForms] = useState<FeedbackForm[]>([]);
   const [selectedFormId, setSelectedFormId] = useState<string | null>(null);
@@ -273,14 +282,14 @@ export function FeedbackSheetPage({ user, initialJobId, embedded = false }: Feed
       setForms(response.items);
       setSelectedFormId(current => {
         if (current && response.items.some(form => form.formId === current)) return current;
-        return response.items[0]?.formId ?? null;
+        return isExperimenterMode ? null : response.items[0]?.formId ?? null;
       });
     } catch (loadError) {
       setError(loadError);
     } finally {
       setLoadingForms(false);
     }
-  }, []);
+  }, [isExperimenterMode]);
 
   const loadSelectedSheet = useCallback(async () => {
     const requestId = ++sheetLoadRequestRef.current;
@@ -295,7 +304,9 @@ export function FeedbackSheetPage({ user, initialJobId, embedded = false }: Feed
     setError(null);
     try {
       const loadedForm = await getFeedbackForm(selectedFormId);
-      const form = await ensureFixedFeedbackColumns(loadedForm);
+      const form = isExperimenterMode
+        ? loadedForm
+        : await ensureFixedFeedbackColumns(loadedForm);
       const rowResponse = await listFeedbackFormRows(selectedFormId, {
         page: 1,
         size: FEEDBACK_FORM_ROW_PAGE_SIZE,
@@ -311,7 +322,7 @@ export function FeedbackSheetPage({ user, initialJobId, embedded = false }: Feed
     } finally {
       if (requestId === sheetLoadRequestRef.current) setLoadingSheet(false);
     }
-  }, [activeJobId, selectedFormId]);
+  }, [activeJobId, isExperimenterMode, selectedFormId]);
 
   useEffect(() => {
     if (!canUseFeedback) return;
@@ -328,7 +339,8 @@ export function FeedbackSheetPage({ user, initialJobId, embedded = false }: Feed
     setActiveJobId(nextJobId);
     setJobIdInput(nextJobId);
     setActiveCell(null);
-  }, [initialJobId]);
+    if (isExperimenterMode) setSelectedFormId(null);
+  }, [initialJobId, isExperimenterMode]);
 
   useEffect(() => {
     const nextContext = `${selectedForm?.formId ?? 'none'}:${orderedColumns.map(column => column.columnId).join(',')}`;
@@ -711,11 +723,17 @@ export function FeedbackSheetPage({ user, initialJobId, embedded = false }: Feed
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <FileSpreadsheet className="h-5 w-5 text-emerald-700" />
-              <h1 className="text-lg font-semibold text-slate-950">Feedback Sheet</h1>
+              <h1 className="text-lg font-semibold text-slate-950">
+                {isExperimenterMode ? '실험 피드백' : 'Feedback Sheet'}
+              </h1>
               <Badge variant="outline">{user.role}</Badge>
             </div>
             <p className="mt-1 truncate text-xs text-slate-500">
-              {activeJobId ? `Job ${activeJobId}` : 'Job ID를 입력하면 row 조회와 작성이 가능합니다.'}
+              {activeJobId
+                ? `작업 UUID · ${activeJobId}`
+                : isExperimenterMode
+                  ? '종료된 작업에서 피드백 시트를 열어주세요.'
+                  : 'Job ID를 입력하면 row 조회와 작성이 가능합니다.'}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -746,12 +764,24 @@ export function FeedbackSheetPage({ user, initialJobId, embedded = false }: Feed
           <ApiErrorNotice error={error} showDetails audience="admin" />
         )}
 
+        {isExperimenterMode && !activeJobId && (
+          <Alert>
+            <AlertCircle className="h-4 w-4" />
+            <AlertTitle>연결된 작업이 없습니다</AlertTitle>
+            <AlertDescription>
+              워크벤치에서 종료된 작업의 피드백 시트를 열면 작업 UUID가 자동으로 연결됩니다.
+            </AlertDescription>
+          </Alert>
+        )}
+
         <div className="grid gap-4 xl:grid-cols-[260px_minmax(0,1fr)]">
           <section className="overflow-hidden rounded-lg border border-slate-300 bg-white shadow-sm">
             <div className="flex items-center justify-between gap-2 border-b border-slate-300 bg-slate-100 px-3 py-2">
               <div className="flex items-center gap-2">
                 <FileSpreadsheet className="h-4 w-4 text-emerald-700" />
-                <h2 className="text-sm font-semibold text-slate-800">Sheets</h2>
+                <h2 className="text-sm font-semibold text-slate-800">
+                  {isExperimenterMode ? '피드백 시트 선택' : 'Sheets'}
+                </h2>
               </div>
               {loadingForms && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
             </div>
@@ -787,8 +817,9 @@ export function FeedbackSheetPage({ user, initialJobId, embedded = false }: Feed
                 ))
               )}
             </div>
-            <div className="border-t border-slate-300 bg-slate-50 px-3 py-3">
-              <div className="grid gap-2">
+            {!isExperimenterMode && (
+              <div className="border-t border-slate-300 bg-slate-50 px-3 py-3">
+                <div className="grid gap-2">
                 <Label htmlFor="new-feedback-form-name" className="text-xs">New sheet</Label>
                 <Input
                   id="new-feedback-form-name"
@@ -813,8 +844,9 @@ export function FeedbackSheetPage({ user, initialJobId, embedded = false }: Feed
                   {pendingAction === 'create-form' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
                   Sheet 생성
                 </Button>
+                </div>
               </div>
-            </div>
+            )}
           </section>
 
           <section className="min-w-0 overflow-hidden rounded-lg border border-slate-300 bg-white shadow-sm">
@@ -834,32 +866,42 @@ export function FeedbackSheetPage({ user, initialJobId, embedded = false }: Feed
                   </>
                 )}
               </div>
-              <div className="flex min-w-[300px] items-center gap-2">
-                <Label htmlFor="feedback-job-id" className="text-xs text-slate-600">Job ID</Label>
-                <Input
-                  id="feedback-job-id"
-                  value={jobIdInput}
-                  onChange={(event) => setJobIdInput(event.target.value)}
-                  className="h-8 min-w-0 flex-1 rounded-sm border-slate-300 bg-white font-mono text-xs"
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-8 text-xs"
-                  onClick={() => requestGuardedAction('Job 필터 변경', () => {
-                    setActiveJobId(jobIdInput.trim());
-                    setActiveCell(null);
-                  })}
-                >
-                  조회
-                </Button>
-              </div>
+              {isExperimenterMode ? (
+                <div className="flex min-w-0 max-w-full items-center gap-2 rounded-sm border border-slate-300 bg-white px-2 py-1.5">
+                  <span className="shrink-0 text-xs font-medium text-slate-600">작업 UUID</span>
+                  <code className="min-w-0 truncate text-xs text-slate-800" title={activeJobId || undefined}>
+                    {activeJobId || '연결되지 않음'}
+                  </code>
+                </div>
+              ) : (
+                <div className="flex min-w-[300px] items-center gap-2">
+                  <Label htmlFor="feedback-job-id" className="text-xs text-slate-600">Job ID</Label>
+                  <Input
+                    id="feedback-job-id"
+                    value={jobIdInput}
+                    onChange={(event) => setJobIdInput(event.target.value)}
+                    className="h-8 min-w-0 flex-1 rounded-sm border-slate-300 bg-white font-mono text-xs"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-8 text-xs"
+                    onClick={() => requestGuardedAction('Job 필터 변경', () => {
+                      setActiveJobId(jobIdInput.trim());
+                      setActiveCell(null);
+                    })}
+                  >
+                    조회
+                  </Button>
+                </div>
+              )}
             </div>
 
             {selectedForm && (
               <>
-                <div className="grid gap-2 border-b border-slate-300 bg-white px-3 py-2 lg:grid-cols-[minmax(160px,1fr)_minmax(220px,2fr)_auto]">
+                {!isExperimenterMode && (
+                  <div className="grid gap-2 border-b border-slate-300 bg-white px-3 py-2 lg:grid-cols-[minmax(160px,1fr)_minmax(220px,2fr)_auto]">
                   <div>
                     <Label htmlFor="selected-feedback-form-name" className="text-[11px] text-slate-500">Sheet name</Label>
                     <Input
@@ -902,7 +944,8 @@ export function FeedbackSheetPage({ user, initialJobId, embedded = false }: Feed
                       {pendingAction === 'delete-form' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
                     </Button>
                   </div>
-                </div>
+                  </div>
+                )}
 
                 <div className="grid grid-cols-[88px_minmax(0,1fr)] border-b border-slate-300 bg-white">
                   <div className="border-r border-slate-300 px-3 py-2 font-mono text-xs text-slate-600">
@@ -1082,37 +1125,43 @@ export function FeedbackSheetPage({ user, initialJobId, embedded = false }: Feed
                   </Table>
                 </div>
 
-                <div className="border-t border-slate-300 bg-slate-50">
-                  <div className="flex items-center gap-2 border-b border-slate-300 px-3 py-2">
-                    <Columns3 className="h-4 w-4 text-slate-600" />
-                    <h3 className="text-sm font-semibold text-slate-800">고정 feedback columns</h3>
-                  </div>
-                  <div className="overflow-x-auto">
-                    <Table className="min-w-[640px] border-collapse text-xs">
-                      <TableHeader className="[&_tr]:border-0">
-                        <TableRow className="border-0 bg-slate-100 hover:bg-slate-100">
-                          <TableHead className="w-20 border border-slate-300 px-2 py-1 text-slate-600">Order</TableHead>
-                          <TableHead className="min-w-40 border border-slate-300 px-2 py-1 text-slate-600">Name</TableHead>
-                          <TableHead className="w-28 border border-slate-300 px-2 py-1 text-slate-600">Type</TableHead>
-                          <TableHead className="min-w-72 border border-slate-300 px-2 py-1 text-slate-600">Description</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {FIXED_FEEDBACK_COLUMNS.map(column => (
-                          <TableRow key={column.name} className="border-0 hover:bg-white">
-                            <TableCell className="border border-slate-300 bg-white px-2 py-1 font-mono">{column.displayOrder}</TableCell>
-                            <TableCell className="border border-slate-300 bg-white px-2 py-1 font-medium">{column.name}</TableCell>
-                            <TableCell className="border border-slate-300 bg-white px-2 py-1">{column.dataType}</TableCell>
-                            <TableCell className="border border-slate-300 bg-white px-2 py-1 text-slate-600">{column.description}</TableCell>
+                {!isExperimenterMode && (
+                  <div className="border-t border-slate-300 bg-slate-50">
+                    <div className="flex items-center gap-2 border-b border-slate-300 px-3 py-2">
+                      <Columns3 className="h-4 w-4 text-slate-600" />
+                      <h3 className="text-sm font-semibold text-slate-800">고정 feedback columns</h3>
+                    </div>
+                    <div className="overflow-x-auto">
+                      <Table className="min-w-[640px] border-collapse text-xs">
+                        <TableHeader className="[&_tr]:border-0">
+                          <TableRow className="border-0 bg-slate-100 hover:bg-slate-100">
+                            <TableHead className="w-20 border border-slate-300 px-2 py-1 text-slate-600">Order</TableHead>
+                            <TableHead className="min-w-40 border border-slate-300 px-2 py-1 text-slate-600">Name</TableHead>
+                            <TableHead className="w-28 border border-slate-300 px-2 py-1 text-slate-600">Type</TableHead>
+                            <TableHead className="min-w-72 border border-slate-300 px-2 py-1 text-slate-600">Description</TableHead>
                           </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
+                        </TableHeader>
+                        <TableBody>
+                          {FIXED_FEEDBACK_COLUMNS.map(column => (
+                            <TableRow key={column.name} className="border-0 hover:bg-white">
+                              <TableCell className="border border-slate-300 bg-white px-2 py-1 font-mono">{column.displayOrder}</TableCell>
+                              <TableCell className="border border-slate-300 bg-white px-2 py-1 font-medium">{column.name}</TableCell>
+                              <TableCell className="border border-slate-300 bg-white px-2 py-1">{column.dataType}</TableCell>
+                              <TableCell className="border border-slate-300 bg-white px-2 py-1 text-slate-600">{column.description}</TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </div>
                   </div>
-                </div>
+                )}
               </>
             ) : (
-              <p className="p-4 text-sm text-muted-foreground">Sheet를 선택하세요.</p>
+              <p className="p-4 text-sm text-muted-foreground">
+                {isExperimenterMode
+                  ? '왼쪽 목록에서 이번 실험에 맞는 피드백 시트를 선택하세요.'
+                  : 'Sheet를 선택하세요.'}
+              </p>
             )}
           </section>
         </div>

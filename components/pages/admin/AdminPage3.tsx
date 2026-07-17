@@ -1195,6 +1195,7 @@ export function AdminPage3() {
             user={meQuery.data}
             initialJobId={selectedJobId || null}
             embedded
+            mode="manager"
           />
         </TabsContent>
 

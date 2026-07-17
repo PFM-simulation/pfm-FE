@@ -424,14 +424,15 @@
   2. terminal status에 처음 도달한 job id이면 "피드백을 남기겠습니까?" dialog를 연다.
   3. 사용자가 `Sheet 열기`를 누르면 `/simulation2/feedback-sheet?jobId={jobId}`로 이동한다.
   4. 이미 종료된 실험을 나중에 피드백하려는 경우, Job Explorer의 job list에서 terminal job 행의 sheet action을 누르면 같은 route로 이동한다.
-  5. feedback sheet route가 `ProtectedPfmRoute`로 인증 사용자를 확인하고 `FeedbackSheetPage`에 `initialJobId`를 전달한다.
-  6. `FeedbackSheetPage`는 form 목록을 조회하고, 선택된 form의 표준 column(`합금`, `조성`, `테스트 목적`, `버그 리포트`, `실패 예상 원인`)이 누락되어 있으면 `lib/api/feedbackForms.ts`의 column helper로 생성한다.
-  7. column 보정이 끝난 뒤 `FeedbackSheetPage`는 `jobId`로 필터링된 row 목록을 조회한다.
-  8. 사용자는 sheet/form metadata와 active job row 값을 작성하거나 자신의 row만 수정/삭제한다.
-- Validation: role이 `admin` 또는 `kmu_cmsl`이 아니면 prompt를 열지 않고 sheet page에서도 접근 제한 안내만 표시한다. 같은 job id에 대해서는 prompt를 한 번만 연다. Sheet UI는 표준 5개 column만 렌더링하고 임의 column 추가/수정/삭제 control을 제공하지 않는다.
+  5. feedback sheet route가 `ProtectedPfmRoute`로 인증 사용자를 확인하고 `FeedbackSheetPage`를 `experimenter` mode로 렌더링하며 URL의 `jobId`를 전달한다.
+  6. 실험자 화면은 form 목록을 먼저 표시하고 자동 선택하지 않는다. 사용자는 관리자가 만든 form 중 방금 종료한 실험과 일치하는 form을 직접 선택한다.
+  7. 선택 후 form 상세와 URL `jobId`로 필터링된 row 목록을 조회한다. 실험자 화면은 form metadata 또는 column을 생성·수정·삭제하지 않는다.
+  8. 사용자가 새 row를 저장하면 `FeedbackSheetPage`는 URL에서 전달된 동일한 `jobId`와 문자열 cell 값을 `createFeedbackFormRow`에 전달한다.
+  9. 기존 row는 작성자 본인인 경우에만 수정하거나 삭제할 수 있다.
+- Validation: role이 `admin` 또는 `kmu_cmsl`이 아니면 prompt를 열지 않고 sheet page에서도 접근 제한 안내만 표시한다. 같은 job id에 대해서는 prompt를 한 번만 연다. 실험자 화면의 job UUID는 읽기 전용이며 누락되면 row 추가를 비활성화한다. Sheet UI는 표준 5개 column만 렌더링한다. `/cmsl20043?tab=feedback-sheets`의 `manager` mode만 form metadata를 관리하고 누락된 표준 column을 생성한다.
 - Error state: sheet API 오류는 `ApiErrorNotice`로 표시하고 입력 draft는 보존한다.
 - Related API: `/api/v1/feedback-forms`, `/api/v1/feedback-forms/{formId}/columns`, `/api/v1/feedback-forms/{formId}/rows`.
-- Additional entry points: `Simulation2Page` exposes a direct `Sheet` button for `admin` and `kmu_cmsl` users, `JobResultListCard` exposes row-level sheet navigation for terminal jobs in Job Explorer, and `AdminPage3` embeds the same sheet surface at `/cmsl20043?tab=feedback-sheets` for admin sheet creation and format configuration.
+- Additional entry points: `Simulation2Page` exposes a direct `Sheet` button for `admin` and `kmu_cmsl` users, `JobResultListCard` exposes row-level sheet navigation for terminal jobs in Job Explorer, and `AdminPage3` embeds the `manager` mode at `/cmsl20043?tab=feedback-sheets` for admin sheet creation and format configuration.
 
 ## Phase 7 회귀 검증 흐름
 ### API helper와 UI 경계 검증
