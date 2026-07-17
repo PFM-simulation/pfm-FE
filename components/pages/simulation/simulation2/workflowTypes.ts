@@ -18,9 +18,12 @@ export type BackendAction = 'cancel-job' | 'open-viz' | 'close-viz' | 'resync-vi
 
 export interface ChatMessage {
   id?: string;
+  clientId?: string;
   role: 'user' | 'assistant' | 'system';
   content: string;
   timestamp: Date;
+  deliveryStatus?: 'sending' | 'sent' | 'failed';
+  deliveryError?: string;
 }
 
 export type WorkflowStage =
@@ -43,7 +46,13 @@ export interface WorkflowParameters extends SimulationParametersDto {
   mpiPartition?: unknown[];
 }
 
-export type ManualParameterValue = string | number | string[] | number[];
+export type ManualParameterValue =
+  | string
+  | number
+  | boolean
+  | null
+  | ManualParameterValue[]
+  | { [key: string]: ManualParameterValue };
 
 export interface EditableSimulationParameters {
   alloySystem: string;

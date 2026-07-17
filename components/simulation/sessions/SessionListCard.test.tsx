@@ -65,7 +65,7 @@ function makeSessionListResponse(
   return {
     items,
     page: overrides.page ?? 1,
-    size: overrides.size ?? 5,
+    size: overrides.size ?? 10,
     total: overrides.total ?? items.length,
   };
 }
@@ -114,7 +114,7 @@ describe('SessionListCard', () => {
 
     await screen.findByText('Session A');
 
-    expect(listChatSessions).toHaveBeenCalledWith({ page: 1, size: 5 });
+    expect(listChatSessions).toHaveBeenCalledWith({ page: 1, size: 10 });
   });
 
   it('ignores stale session list responses after refreshKey changes', async () => {
@@ -172,7 +172,7 @@ describe('SessionListCard', () => {
       expect(listChatSessions).toHaveBeenLastCalledWith({
         title: 'Session A',
         page: 1,
-        size: 5,
+        size: 10,
       });
     });
   });
@@ -206,14 +206,14 @@ describe('SessionListCard', () => {
 
     vi.mocked(listChatSessions)
       .mockResolvedValueOnce(makeSessionListResponse(sessions, {
-        total: 7,
+        total: 12,
       }))
       .mockResolvedValueOnce(makeSessionListResponse(sessions, {
-        total: 7,
+        total: 12,
       }))
       .mockResolvedValueOnce(makeSessionListResponse([pageTwoSession], {
         page: 2,
-        total: 7,
+        total: 12,
       }));
 
     renderCard();
@@ -224,7 +224,7 @@ describe('SessionListCard', () => {
       expect(listChatSessions).toHaveBeenLastCalledWith({
         title: 'Session',
         page: 1,
-        size: 5,
+        size: 10,
       });
     });
 
@@ -234,7 +234,7 @@ describe('SessionListCard', () => {
       expect(listChatSessions).toHaveBeenLastCalledWith({
         title: 'Session',
         page: 2,
-        size: 5,
+        size: 10,
       });
     });
     expect(await screen.findByText('Session C')).toBeInTheDocument();
@@ -288,7 +288,7 @@ describe('SessionListCard', () => {
     });
 
     expect(screen.getByText('Session B')).toBeInTheDocument();
-    expect(listChatSessions).toHaveBeenLastCalledWith({ page: 1, size: 5 });
+    expect(listChatSessions).toHaveBeenLastCalledWith({ page: 1, size: 10 });
     expect(onDeleted).toHaveBeenCalledWith(sessions[0], deleteResponse);
   });
 
@@ -312,7 +312,7 @@ describe('SessionListCard', () => {
       expect(listChatSessions).toHaveBeenLastCalledWith({
         title: 'Session',
         page: 1,
-        size: 5,
+        size: 10,
       });
     });
 
@@ -326,7 +326,7 @@ describe('SessionListCard', () => {
       expect(listChatSessions).toHaveBeenLastCalledWith({
         title: 'Session',
         page: 1,
-        size: 5,
+        size: 10,
       });
     });
 
@@ -429,7 +429,7 @@ describe('SessionListCard', () => {
       expect(screen.getByText('Renamed Session')).toBeInTheDocument();
     });
 
-    expect(listChatSessions).toHaveBeenLastCalledWith({ page: 1, size: 5 });
+    expect(listChatSessions).toHaveBeenLastCalledWith({ page: 1, size: 10 });
     expect(onRenamed).toHaveBeenCalledWith(sessions[0], renamedSession);
   });
 
@@ -452,7 +452,7 @@ describe('SessionListCard', () => {
       expect(listChatSessions).toHaveBeenLastCalledWith({
         title: 'Session',
         page: 1,
-        size: 5,
+        size: 10,
       });
     });
 
@@ -466,7 +466,7 @@ describe('SessionListCard', () => {
       expect(listChatSessions).toHaveBeenLastCalledWith({
         title: 'Session',
         page: 1,
-        size: 5,
+        size: 10,
       });
     });
   });

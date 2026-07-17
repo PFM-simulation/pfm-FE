@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { usePrefersReducedMotion } from '@/hooks/use-prefers-reduced-motion';
 
 interface ScrollAnimationProps {
   children: React.ReactNode;
@@ -9,12 +10,19 @@ interface ScrollAnimationProps {
 export function ScrollAnimation({ children, className = '', delay = 0 }: ScrollAnimationProps) {
   const [isVisible, setIsVisible] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const prefersReducedMotion = usePrefersReducedMotion();
 
   useEffect(() => {
+    if (prefersReducedMotion) {
+      setIsVisible(true);
+      return undefined;
+    }
+
+    let revealTimer: ReturnType<typeof setTimeout> | undefined;
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) {
-          setTimeout(() => {
+          revealTimer = setTimeout(() => {
             setIsVisible(true);
           }, delay);
         }
@@ -32,17 +40,18 @@ export function ScrollAnimation({ children, className = '', delay = 0 }: ScrollA
     }
 
     return () => {
+      if (revealTimer) clearTimeout(revealTimer);
       if (element) {
         observer.unobserve(element);
       }
     };
-  }, [delay]);
+  }, [delay, prefersReducedMotion]);
 
   return (
     <div
       ref={ref}
-      className={`transition-all duration-700 ease-out ${
-        isVisible
+      className={`transition-all duration-700 ease-out motion-reduce:transition-none ${
+        isVisible || prefersReducedMotion
           ? 'opacity-100 transform translate-y-0'
           : 'opacity-0 transform translate-y-8'
       } ${className}`}

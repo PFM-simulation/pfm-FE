@@ -3,10 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
-  getResultFieldTimestepContent,
-  listResultFieldTimesteps,
   type ResultFieldTimestepContentResponse,
 } from '@/lib/api/results';
+
+import { useVtkRequestCache } from './VtkRequestCache';
 
 export const VTK_TIMESTEP_CACHE_RADIUS = 5;
 export const VTK_TIMESTEP_METADATA_POLL_MS = 10_000;
@@ -36,6 +36,7 @@ interface UseVtkTimestepCacheParams {
 
 interface RefreshMetadataOptions {
   silent?: boolean;
+  refresh?: boolean;
 }
 
 export interface UseVtkTimestepCacheResult {
@@ -173,6 +174,7 @@ export function useVtkTimestepCache({
   metadataPollMs = VTK_TIMESTEP_METADATA_POLL_MS,
   retainedCacheExtra = VTK_TIMESTEP_RETAINED_CACHE_EXTRA,
 }: UseVtkTimestepCacheParams): UseVtkTimestepCacheResult {
+  const requestCache = useVtkRequestCache();
   const [currentTimestep, setCurrentTimestepState] = useState<number | null>(null);
   const [timesteps, setTimesteps] = useState<number[]>([]);
   const [totalTimesteps, setTotalTimesteps] = useState(0);
@@ -312,7 +314,9 @@ export function useVtkTimestepCache({
       setMetadataError(null);
     }
     try {
-      const response = await listResultFieldTimesteps(resultId, fieldName);
+      const response = await requestCache.getTimesteps(resultId, fieldName, {
+        refresh: options.refresh !== false,
+      });
       if (!isLatestRequest()) return;
 
       const nextTotalTimesteps = normalizeTotalTimesteps(response.total_timesteps);
@@ -340,12 +344,12 @@ export function useVtkTimestepCache({
         setMetadataPending(false);
       }
     }
-  }, [canLoad, fieldName, resultId]);
+  }, [canLoad, fieldName, requestCache, resultId]);
 
   useEffect(() => {
     if (!canLoad) return;
 
-    void refreshMetadata();
+    void refreshMetadata({ refresh: false });
     const interval = window.setInterval(() => {
       void refreshMetadata({ silent: true });
     }, metadataPollMs);
@@ -477,10 +481,10 @@ export function useVtkTimestepCache({
         kind: requestKind,
       });
 
-      void getResultFieldTimestepContent(resultId, fieldName, timestep, {
+      void requestCache.getContent(resultId, fieldName, timestep, {
         includePieces: true,
         signal: controller.signal,
-        })
+      })
         .then(data => {
           if (requestResourceVersion !== resourceVersionRef.current) return;
           if (latestCacheWindowRef.current.length === 0) return;
@@ -530,6 +534,7 @@ export function useVtkTimestepCache({
     resetCache,
     resultId,
     retainedCacheExtra,
+    requestCache,
   ]);
 
   const currentEntry = currentTimestep === null ? null : cache[currentTimestep] ?? null;

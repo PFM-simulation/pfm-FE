@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -50,6 +50,8 @@ export function CustomFieldSelector({
   compact = false,
 }: CustomFieldSelectorProps) {
   const { t } = useOptionalLanguage();
+  const fieldControlId = useId();
+  const validationErrorId = `${fieldControlId}-expression-error`;
   const fieldOptions = useMemo(
     () => getUniqueFields(fieldsAvailable, selectedField),
     [fieldsAvailable, selectedField],
@@ -90,6 +92,7 @@ export function CustomFieldSelector({
   return (
     <div className={cn('space-y-1.5', className)}>
       <Select
+        name="visualizationField"
         value={selectValue}
         onValueChange={value => {
           if (value === CUSTOM_FIELD_OPTION_VALUE) {
@@ -102,7 +105,11 @@ export function CustomFieldSelector({
           onFieldChange(value);
         }}
       >
-        <SelectTrigger className={triggerClassName}>
+        <SelectTrigger
+          id={`${fieldControlId}-select`}
+          className={triggerClassName}
+          aria-label={t('simulation2.context.field')}
+        >
           <SelectValue placeholder="field" />
         </SelectTrigger>
         <SelectContent>
@@ -119,9 +126,13 @@ export function CustomFieldSelector({
         <div className={compact ? 'space-y-1' : 'grid gap-1.5'}>
           <div className={compact ? 'grid grid-cols-[minmax(0,1fr)_48px] gap-1' : 'grid grid-cols-[minmax(0,1fr)_56px] gap-1.5'}>
             <Input
-              className={cn('font-mono text-xs', inputClassName)}
+              id={`${fieldControlId}-expression`}
+              name="visualizationFieldExpression"
+              className={cn('font-mono text-xs [@media(pointer:coarse)]:h-11', inputClassName)}
               value={expressionDraft}
+              aria-label={t('simulation2.customField.option')}
               aria-invalid={validationError ? true : undefined}
+              aria-describedby={validationError ? validationErrorId : undefined}
               placeholder="Mn+2Si"
               onChange={event => {
                 setExpressionDraft(event.target.value);
@@ -137,14 +148,16 @@ export function CustomFieldSelector({
             <Button
               type="button"
               size="sm"
-              className={compact ? 'h-8 px-2 text-xs' : 'h-8 text-xs'}
+              className={compact
+                ? 'h-8 px-2 text-xs [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11'
+                : 'h-8 text-xs [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11'}
               onClick={applyCustomField}
             >
               {t('simulation2.customField.apply')}
             </Button>
           </div>
           {validationError ? (
-            <p className="text-[11px] leading-4 text-destructive">{validationError}</p>
+            <p id={validationErrorId} role="alert" className="text-[11px] leading-4 text-destructive">{validationError}</p>
           ) : null}
         </div>
       ) : null}

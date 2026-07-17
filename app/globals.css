@@ -9,6 +9,63 @@
 @tailwind components;
 @tailwind utilities;
 
+@media (max-width: 1279px) and (max-height: 536px) {
+  .pfm-workbench-header {
+    position: relative;
+  }
+
+  .pfm-workbench-mobile-actions {
+    position: absolute;
+  }
+}
+
+.pfm-workbench-header[data-pfm-drawer-inert='true'] {
+  z-index: 30;
+  pointer-events: none;
+}
+
+@media (pointer: coarse) {
+  .pfm-vtk-tool-surface button,
+  .pfm-vtk-tool-surface [role='tab'],
+  .pfm-vtk-tool-surface [role='combobox'],
+  .pfm-vtk-tool-surface input:not([type='color']) {
+    min-height: var(--pfm-touch-target, 44px);
+  }
+
+  .pfm-vtk-tool-surface button,
+  .pfm-vtk-tool-surface [role='tab'],
+  .pfm-vtk-tool-surface input[type='color'] {
+    min-width: var(--pfm-touch-target, 44px);
+  }
+
+  .pfm-vtk-tool-surface input[type='color'] {
+    min-height: var(--pfm-touch-target, 44px);
+  }
+
+  .pfm-vtk-tool-surface [role='slider'],
+  .pfm-touch-slider [role='slider'] {
+    position: relative;
+    min-width: var(--pfm-touch-target, 44px);
+    min-height: var(--pfm-touch-target, 44px);
+    border-color: transparent;
+    background: transparent;
+  }
+
+  .pfm-vtk-tool-surface [role='slider']::after,
+  .pfm-touch-slider [role='slider']::after {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 20px;
+    height: 20px;
+    transform: translate(-50%, -50%);
+    border: 2px solid hsl(var(--primary));
+    border-radius: 9999px;
+    background: hsl(var(--background));
+    content: '';
+  }
+}
+
 html, body {
   overflow-x: hidden;
 }
@@ -321,4 +378,48 @@ img:error {
   text-indent: -9999px;
   color: transparent;
   font-size: 0;
+}
+
+:root {
+  --pfm-canvas: hsl(210 38% 95%);
+  --pfm-surface: hsl(0 0% 100%);
+  --pfm-surface-subtle: hsl(216 45% 98%);
+  --pfm-surface-inset: hsl(210 42% 95%);
+  --pfm-border: hsl(211 30% 89%);
+  --pfm-border-strong: hsl(212 26% 80%);
+  --pfm-text: hsl(216 49% 15%);
+  --pfm-text-muted: hsl(212 14% 43%);
+  --pfm-primary: hsl(209 91% 32%);
+  --pfm-primary-strong: hsl(209 92% 24%);
+  --pfm-primary-soft: hsl(210 71% 95%);
+  --pfm-status-success: hsl(160 67% 26%);
+  --pfm-status-success-soft: hsl(154 44% 94%);
+  --pfm-status-warning: hsl(36 87% 32%);
+  --pfm-status-warning-soft: hsl(43 100% 93%);
+  --pfm-status-danger: hsl(355 51% 47%);
+  --pfm-status-danger-soft: hsl(356 100% 97%);
+  --pfm-radius-shell: 16px;
+  --pfm-radius-panel: 12px;
+  --pfm-radius-control: 8px;
+  --pfm-shadow-shell: 0 18px 48px -32px rgb(21 42 68 / 32%);
+  --pfm-shadow-overlay: 0 20px 56px -24px rgb(15 31 51 / 42%);
+  --pfm-control-height: 36px;
+  --pfm-touch-target: 44px;
+  --pfm-transition: 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --pfm-font-sans: Pretendard, Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
 }

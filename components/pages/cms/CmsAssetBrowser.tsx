@@ -295,7 +295,7 @@ function CmsAssetPreview({ asset }: { asset: CmsAssetDto | null }) {
   const contentUrl = getAssetContentUrl(asset);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 pb-1 [@media(pointer:coarse)]:[&_button]:min-h-11 [@media(pointer:coarse)]:[&_input]:min-h-11">
       <div className="flex min-h-[280px] items-center justify-center overflow-hidden rounded-md border bg-muted/20">
         {isImageAsset(asset) ? (
           <CmsImage
@@ -818,10 +818,10 @@ export function CmsAssetBrowser({
         </DialogContent>
       </Dialog>
 
-      <div className="grid min-h-[560px] gap-4 lg:grid-cols-[220px_minmax(0,1fr)_360px]">
+      <div className="grid gap-4 lg:min-h-[560px] lg:grid-cols-[220px_minmax(0,1fr)_360px]">
         <div className="rounded-md border">
           <div className="border-b px-3 py-2 text-sm font-medium">폴더</div>
-          <ScrollArea className="h-[520px]">
+          <ScrollArea className="h-[min(52dvh,520px)] min-h-[220px]">
             <div className="space-y-1 p-2">
               {folderTreeNodes.map((folderNode) => {
                 const active = folderNode.path === currentPath;
@@ -872,7 +872,7 @@ export function CmsAssetBrowser({
               <p className="text-xs text-muted-foreground">{entries.length}개 항목</p>
             </div>
           </div>
-          <ScrollArea className="h-[520px]">
+          <ScrollArea className="h-[min(52dvh,520px)] min-h-[220px]">
             <div className="divide-y">
               {assetsQuery.isLoading && allAssets.length === 0 && (
                 <div className="flex items-center justify-center gap-2 p-8 text-sm text-muted-foreground">
@@ -938,11 +938,11 @@ export function CmsAssetBrowser({
             <p className="text-sm font-medium">미리보기</p>
             <p className="text-xs text-muted-foreground">선택 자산을 확인하고 콘텐츠에 연결합니다.</p>
           </div>
-          <ScrollArea className="h-[520px]">
+          <ScrollArea className="h-[min(52dvh,520px)] min-h-[220px]">
             <div className="space-y-4 p-3">
               <CmsAssetPreview asset={selectedAsset} />
 
-              <div className="flex flex-wrap gap-2">
+              <div className="sticky bottom-0 z-10 -mx-3 flex flex-wrap gap-2 border-y bg-background/95 px-3 py-3 shadow-[0_-8px_16px_-16px_rgba(15,23,42,0.6)] backdrop-blur supports-[backdrop-filter]:bg-background/85">
                 {mode === 'select' && (
                   <Button
                     type="button"

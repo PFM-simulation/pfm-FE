@@ -841,7 +841,7 @@ export function AdminPage({
 
       <style jsx global>{`
         .ql-container {
-          font-size: 1rem; 
+          font-size: 1rem;
         }
         .ql-editor {
           min-height: 420px;

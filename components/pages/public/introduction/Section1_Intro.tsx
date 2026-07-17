@@ -46,10 +46,11 @@ export function Section1_Intro({ missionKor, missionEng }: { missionKor: string,
 
       {/* 텍스트 영역 (좌측 정렬 유지) */}
       <div className="relative z-10 px-6 max-w-7xl w-full text-left">
+        <h1 className="sr-only">{mainText.replace(/\n/g, ' ')}</h1>
 
         {/* --- 1. 메인 텍스트 (상단, 큼, 흰색) --- */}
         {/* 언어가 바뀌면 key가 바뀌어 애니메이션이 다시 실행되도록 설정 */}
-        <div key={language} className="mb-8 mix-blend-screen flex flex-col items-start gap-2 md:gap-4">
+        <div key={language} aria-hidden="true" className="mb-8 mix-blend-screen flex flex-col items-start gap-2 md:gap-4">
            {mainLines.map((line, index) => (
              <BlurText
                key={index}

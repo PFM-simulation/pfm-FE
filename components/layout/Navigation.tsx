@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef, useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useLanguage } from '@/components/providers/LanguageProvider';
@@ -16,6 +16,8 @@ export function Navigation({ currentPage }: NavigationProps) {
   const { language, toggleLanguage, t } = useLanguage();
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const triggerRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const firstSubItemRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   const navItems = [
     { key: 'home', path: '/', label: t('nav.home') },
@@ -72,6 +74,11 @@ export function Navigation({ currentPage }: NavigationProps) {
     setOpenDropdown(null);
   };
 
+  const closeDropdownAndRestoreFocus = (key: string) => {
+    setOpenDropdown(null);
+    triggerRefs.current[key]?.focus();
+  };
+
   useEffect(() => {
     return () => {
       if (timeoutRef.current) clearTimeout(timeoutRef.current);
@@ -86,27 +93,65 @@ export function Navigation({ currentPage }: NavigationProps) {
           className="relative"
           onMouseEnter={() => item.subItems && handleMouseEnter(item.key)}
           onMouseLeave={handleMouseLeave}
+          onFocusCapture={() => {
+            if (timeoutRef.current) clearTimeout(timeoutRef.current);
+          }}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+              setOpenDropdown(null);
+            }
+          }}
+          onKeyDownCapture={(event) => {
+            if (item.subItems && event.key === 'Escape' && openDropdown === item.key) {
+              event.preventDefault();
+              closeDropdownAndRestoreFocus(item.key);
+            }
+          }}
         >
           {item.subItems ? (
             <div className="relative">
-              <div
-                className={`px-4 py-4 text-lg font-medium cursor-pointer transition-all duration-200 flex items-center gap-1 ${
+              <button
+                ref={(element) => {
+                  triggerRefs.current[item.key] = element;
+                }}
+                id={`navigation-${item.key}-trigger`}
+                type="button"
+                className={`flex min-h-11 items-center gap-1 px-4 py-4 text-lg font-medium transition-all duration-200 motion-reduce:transition-none ${
                   currentPage === item.key
                     ? 'text-primary bg-primary/5 border-b-2 border-primary'
                     : 'text-foreground hover:text-primary hover:bg-primary/5'
                 }`}
+                aria-expanded={openDropdown === item.key}
+                aria-controls={`navigation-${item.key}-submenu`}
+                onClick={() => setOpenDropdown(open => open === item.key ? null : item.key)}
+                onKeyDown={(event) => {
+                  if (event.key === 'ArrowDown') {
+                    event.preventDefault();
+                    setOpenDropdown(item.key);
+                    requestAnimationFrame(() => firstSubItemRefs.current[item.key]?.focus());
+                  }
+                }}
               >
                 {item.label}
-                <ChevronDown className={`h-4 w-4 transition-transform duration-200 ${openDropdown === item.key ? 'rotate-180' : ''}`} />
-              </div>
+                <ChevronDown className={`h-4 w-4 transition-transform duration-200 motion-reduce:transition-none ${openDropdown === item.key ? 'rotate-180' : ''}`} />
+              </button>
 
               {openDropdown === item.key && (
-                <div className="absolute top-full left-0 min-w-48 bg-background border border-border rounded-lg shadow-lg z-50 py-2 animate-in slide-in-from-top-2 duration-200">
-                  {item.subItems.map((subItem) => (
+                <div
+                  id={`navigation-${item.key}-submenu`}
+                  role="group"
+                  aria-labelledby={`navigation-${item.key}-trigger`}
+                  className="absolute left-0 top-full z-50 min-w-48 rounded-lg border border-border bg-background py-2 shadow-lg animate-in slide-in-from-top-2 duration-200 motion-reduce:animate-none"
+                >
+                  {item.subItems.map((subItem, index) => (
                     <button
                       key={subItem.key}
+                      ref={index === 0 ? (element) => {
+                        firstSubItemRefs.current[item.key] = element;
+                      } : undefined}
+                      type="button"
                       onClick={() => handleSubItemClick(subItem.path)}
-                      className="w-full text-left px-4 py-3 text-sm font-medium hover:bg-primary/5 hover:text-primary transition-colors duration-150"
+                      className="min-h-11 w-full px-4 py-3 text-left text-sm font-medium transition-colors duration-150 hover:bg-primary/5 hover:text-primary motion-reduce:transition-none"
                     >
                       {subItem.label}
                     </button>
@@ -117,7 +162,7 @@ export function Navigation({ currentPage }: NavigationProps) {
           ) : (
             <Link
               href={item.path}
-              className={`px-4 py-4 text-lg font-medium cursor-pointer transition-all duration-200 block ${
+              className={`block min-h-11 px-4 py-4 text-lg font-medium transition-all duration-200 motion-reduce:transition-none ${
                 (currentPage === item.key || (item.key === 'home' && currentPage === ''))
                   ? 'text-primary bg-primary/5 border-b-2 border-primary'
                   : 'text-foreground hover:text-primary hover:bg-primary/5'
@@ -134,7 +179,7 @@ export function Navigation({ currentPage }: NavigationProps) {
           variant="ghost"
           size="sm"
           onClick={toggleLanguage}
-          className="font-semibold text-muted-foreground hover:text-primary gap-1 px-2"
+          className="min-h-11 gap-1 px-2 font-semibold text-muted-foreground hover:text-primary"
         >
           <Globe className="w-4 h-4" />
           {language === 'en' ? t('language.current.en') : t('language.current.ko')}

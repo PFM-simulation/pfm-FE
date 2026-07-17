@@ -17,6 +17,7 @@ import {
   FlaskConical,
   Eye,
   MinusCircle,
+  ChevronDown,
   FileSpreadsheet,
 } from 'lucide-react';
 import {
@@ -29,10 +30,20 @@ import {
   type ResultSummary,
 } from '@/lib/api/results';
 import { formatRelativeTime } from '@/lib/utils';
-import { useSimulationJobResults } from '@/components/simulation/sessions/useSimulationJobResults';
+import {
+  useSimulationJobResults,
+  type SimulationJobResultsState,
+} from '@/components/simulation/sessions/useSimulationJobResults';
+import {
+  PfmStatusPill,
+  RESULT_SUBTLE_SURFACE_STYLE,
+  RESULT_SURFACE_STYLE,
+  type StatusTone,
+} from '@/components/simulation/results/ResultPresentation';
 
 interface JobResultListCardProps {
   simulationId: string | null;
+  jobResults?: SimulationJobResultsState;
   // 어떤 시뮬레이션의 잡/결과인지 사용자에게 보여주기 위한 제목.
   simulationTitle?: string | null;
   // 폴링/현재 워크플로우 진행으로 갱신이 필요할 때 부모가 키를 증가시킨다.
@@ -74,6 +85,18 @@ function getNoResultReason(status: JobStatus) {
   return '작업 완료 후 결과가 연결됩니다.';
 }
 
+function getJobStatusTone(status: JobStatus): StatusTone {
+  if (status === 'running') return 'running';
+  if (status === 'submitted' || status === 'pending') return 'queued';
+  if (status === 'completed') return 'success';
+  if (status === 'failed') return 'danger';
+  return 'neutral';
+}
+
+function getResultStatusTone(status: ResultSummary['status']): StatusTone {
+  return status === 'completed' ? 'success' : 'danger';
+}
+
 function formatMpiSummary(job: JobSummary) {
   const processes = job.mpiProcesses;
   const nodes = job.mpiNodes || [];
@@ -90,10 +113,10 @@ function formatMpiSummary(job: JobSummary) {
     : `MPI ${processes}`;
 }
 
-export function JobResultListCard({
+function JobResultListCardContent({
   simulationId,
+  jobResults,
   simulationTitle,
-  refreshKey,
   actionsDisabled = false,
   onCancelJob,
   onSelectResult,
@@ -102,14 +125,14 @@ export function JobResultListCard({
   onOpenFeedbackSheet,
   selectedResultId = null,
   bare = false,
-}: JobResultListCardProps) {
+}: JobResultListCardProps & { jobResults: SimulationJobResultsState }) {
   const {
     jobs,
     results,
     error,
     loading,
     refresh,
-  } = useSimulationJobResults({ simulationId, refreshKey });
+  } = jobResults;
 
   const resultsByJobId = React.useMemo(() => {
     const resultMap = new Map<string, ResultSummary>();
@@ -125,20 +148,23 @@ export function JobResultListCard({
     <Button
       variant="ghost"
       size="icon"
-      className="h-6 w-6 flex-shrink-0"
+      className="h-9 w-9 flex-shrink-0 rounded-[var(--pfm-radius-control,8px)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
       onClick={refresh}
       disabled={loading || !simulationId}
       title="새로고침"
     >
-      <RotateCcw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} />
+      <RotateCcw className={`h-4 w-4 ${loading ? 'animate-spin motion-reduce:animate-none' : ''}`} />
     </Button>
   );
 
   // 어떤 시뮬레이션의 잡/결과를 보여주는지 명시. 길면 truncate.
   const simulationTitleRow = simulationId ? (
-    <div className="flex items-center gap-2 rounded-md bg-muted/40 px-2.5 py-1.5">
-      <FlaskConical className="h-3 w-3 text-muted-foreground flex-shrink-0" />
-      <span className="text-[11px] font-medium text-foreground truncate" title={simulationTitle ?? simulationId}>
+    <div
+      className="flex items-center gap-2 rounded-[var(--pfm-radius-control,8px)] border px-3 py-2"
+      style={RESULT_SUBTLE_SURFACE_STYLE}
+    >
+      <FlaskConical className="h-4 w-4 flex-shrink-0 text-[var(--pfm-primary,#1e3a5f)]" />
+      <span className="truncate text-[13px] font-medium text-[var(--pfm-text,#0f172a)]" title={simulationTitle ?? simulationId}>
         {simulationTitle || '시뮬레이션 (제목 없음)'}
       </span>
     </div>
@@ -146,7 +172,7 @@ export function JobResultListCard({
 
   if (!simulationId) {
     const emptyBody = (
-      <p className="text-xs text-muted-foreground">
+      <p className="text-[13px] leading-5 text-[var(--pfm-text-muted,#64748b)]">
         시뮬레이션을 선택하면 실행 작업과 결과가 표시됩니다.
       </p>
     );
@@ -158,9 +184,9 @@ export function JobResultListCard({
       );
     }
     return (
-      <Card>
+      <Card className="shadow-none" style={RESULT_SURFACE_STYLE}>
         <CardHeader>
-          <CardTitle className="text-sm flex items-center gap-2">
+          <CardTitle className="flex items-center gap-2 text-base">
             <PlayCircle className="h-4 w-4" />
             Task
           </CardTitle>
@@ -171,29 +197,32 @@ export function JobResultListCard({
   }
 
   const body = (
-    <div className="space-y-3">
+    <div className="space-y-3 text-[var(--pfm-text,#0f172a)]">
         {simulationTitleRow}
         {error && (
           <Alert variant="destructive" className="py-2">
             <AlertCircle className="h-4 w-4" />
-            <AlertDescription className="text-xs">{error}</AlertDescription>
+            <AlertDescription className="text-[13px]">{error}</AlertDescription>
           </Alert>
         )}
 
         {loading && !jobs && !results && (
           <div className="flex items-center justify-center py-4">
-            <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+            <Loader2 className="h-4 w-4 animate-spin text-muted-foreground motion-reduce:animate-none" />
           </div>
         )}
 
         <section>
           {jobs && jobs.length === 0 && (
-            <p className="text-xs text-muted-foreground">아직 Task가 없습니다.</p>
+            <p className="text-[13px] text-[var(--pfm-text-muted,#64748b)]">아직 Task가 없습니다.</p>
           )}
           {jobs && jobs.length > 0 && (
-            <div className="overflow-x-auto rounded-md border bg-background">
-              <table className="min-w-[720px] w-full text-left text-xs">
-                <thead className="border-b bg-muted/30 text-[10px] uppercase tracking-wide text-muted-foreground">
+            <div
+              className="overflow-x-auto rounded-[var(--pfm-radius-panel,12px)] border max-sm:overflow-visible max-sm:border-0"
+              style={RESULT_SURFACE_STYLE}
+            >
+              <table className="w-full min-w-[760px] text-left text-[13px] max-sm:block max-sm:min-w-0">
+                <thead className="border-b bg-[var(--pfm-surface-subtle,#f8fafc)] text-xs uppercase tracking-[0.08em] text-[var(--pfm-text-muted,#64748b)] max-sm:sr-only">
                   <tr>
                     <th className="px-2.5 py-2 font-semibold">Task</th>
                     <th className="px-2.5 py-2 font-semibold">Job status</th>
@@ -201,9 +230,10 @@ export function JobResultListCard({
                     <th className="px-2.5 py-2 font-semibold">Submitted</th>
                     <th className="px-2.5 py-2 font-semibold">MPI</th>
                     <th className="px-2.5 py-2 text-right font-semibold">Action</th>
+                    <th className="px-2.5 py-2 font-semibold sm:hidden">Details</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="max-sm:block max-sm:space-y-3">
                   {jobs.map((job) => {
                     const jobMeta = JOB_STATUS_META[job.status];
                     const JobStatusIcon = jobMeta.Icon;
@@ -222,67 +252,79 @@ export function JobResultListCard({
                     return (
                       <tr
                         key={job.jobId}
-                        className={`border-b last:border-b-0 ${
-                          isSelected ? 'bg-primary/10' : 'bg-background'
-                        }`}
+                        className="border-b last:border-b-0 max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:overflow-hidden max-sm:rounded-[var(--pfm-radius-panel,12px)] max-sm:border max-sm:last:border-b"
+                        style={isSelected
+                          ? {
+                              ...RESULT_SURFACE_STYLE,
+                              backgroundColor: 'var(--pfm-primary-soft, #e0e7ff)',
+                            }
+                          : RESULT_SURFACE_STYLE}
                       >
-                        <td className="px-2.5 py-2 align-top">
-                          <span className="block truncate font-mono text-[11px] text-foreground" title={job.jobId}>
+                        <td className="px-3 py-3 align-middle max-sm:min-w-0 max-sm:pb-2">
+                          <span className="block truncate font-mono text-[13px] font-semibold text-[var(--pfm-text,#0f172a)]" title={job.jobId}>
                             {job.jobId.slice(0, 12)}
                           </span>
                         </td>
-                        <td className="px-2.5 py-2 align-top">
-                          <span className={`inline-flex items-center gap-1 text-[11px] font-medium ${jobMeta.tone}`}>
-                            <JobStatusIcon className={`h-3 w-3 ${animateJobIcon ? 'animate-spin' : ''}`} />
-                            {jobMeta.label}
-                          </span>
+                        <td className="px-3 py-3 align-middle max-sm:pl-0 max-sm:pb-2">
+                          <PfmStatusPill
+                            label={jobMeta.label}
+                            tone={getJobStatusTone(job.status)}
+                            icon={JobStatusIcon}
+                            animated={animateJobIcon}
+                          />
                         </td>
-                        <td className="px-2.5 py-2 align-top">
+                        <td className="px-3 py-3 align-middle max-sm:col-span-2 max-sm:border-t max-sm:py-2.5">
                           {result && resultMeta && ResultStatusIcon ? (
                             <button
                               type="button"
                               disabled={!canSelectResult}
+                              aria-pressed={isSelected}
                               onClick={() => onSelectResult?.(result)}
                               title={canSelectResult ? '결과 상세 선택' : undefined}
-                              className={`group flex min-w-0 flex-col items-start gap-0.5 text-left ${
-                                canSelectResult ? 'hover:text-primary' : 'cursor-default'
+                              className={`group flex min-h-9 min-w-0 items-center gap-2 text-left [@media(pointer:coarse)]:min-h-11 ${
+                                canSelectResult ? 'hover:text-[var(--pfm-primary,#1e3a5f)]' : 'cursor-default'
                               }`}
                             >
-                              <span className={`inline-flex items-center gap-1 text-[11px] font-medium ${resultMeta.tone}`}>
-                                <ResultStatusIcon className="h-3 w-3" />
-                                {resultMeta.label}
-                              </span>
-                              <span className="block max-w-[160px] truncate font-mono text-[10px] text-muted-foreground group-hover:text-primary" title={result.resultId}>
+                              <PfmStatusPill
+                                label={resultMeta.label}
+                                tone={getResultStatusTone(result.status)}
+                                icon={ResultStatusIcon}
+                              />
+                              <span className="block max-w-[160px] truncate font-mono text-xs text-[var(--pfm-text-muted,#64748b)] group-hover:text-[var(--pfm-primary,#1e3a5f)]" title={result.resultId}>
                                 {result.resultId.slice(0, 12)}
                               </span>
                             </button>
                           ) : (
-                            <span className="flex min-w-0 flex-col gap-0.5">
-                              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500">
-                                <MinusCircle className="h-3 w-3" />
+                            <span className="flex min-w-0 flex-col gap-1">
+                              <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--pfm-text-muted,#64748b)]">
+                                <MinusCircle className="h-3.5 w-3.5" />
                                 결과 없음
                               </span>
-                              <span className="max-w-[180px] truncate text-[10px] text-muted-foreground" title={getNoResultReason(job.status)}>
+                              <span className="max-w-[240px] truncate text-xs text-[var(--pfm-text-muted,#64748b)]" title={getNoResultReason(job.status)}>
                                 {getNoResultReason(job.status)}
                               </span>
                             </span>
                           )}
                         </td>
-                        <td className="px-2.5 py-2 align-top text-[11px] text-muted-foreground whitespace-nowrap">
+                        <td
+                          className="whitespace-nowrap px-3 py-3 align-middle text-xs text-[var(--pfm-text-muted,#64748b)] max-sm:py-2.5"
+                        >
                           {formatRelativeTime(job.submittedAt)}
                         </td>
-                        <td className="px-2.5 py-2 align-top text-[11px] text-muted-foreground">
+                        <td
+                          className="px-3 py-3 align-middle text-xs text-[var(--pfm-text-muted,#64748b)] max-sm:hidden"
+                        >
                           <span className="block max-w-[130px] truncate" title={mpiSummary ?? '-'}>
                             {mpiSummary ?? '-'}
                           </span>
                         </td>
-                        <td className="px-2.5 py-2 align-top">
+                        <td className="px-3 py-3 align-middle max-sm:py-2.5 max-sm:pl-0">
                           <div className="flex justify-end gap-1">
                             {canOpenFeedbackForJob && (
                               <Button
                                 variant="ghost"
                                 size="icon"
-                                className="h-6 w-6"
+                                className="h-9 w-9 rounded-[var(--pfm-radius-control,8px)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
                                 onClick={() => onOpenFeedbackSheet?.(job.jobId)}
                                 title="피드백 Sheet 열기"
                               >
@@ -293,7 +335,7 @@ export function JobResultListCard({
                               <Button
                                 variant="ghost"
                                 size="icon"
-                                className="h-6 w-6"
+                                className="h-9 w-9 rounded-[var(--pfm-radius-control,8px)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
                                 onClick={() => onCancelJob(job.jobId)}
                                 disabled={actionsDisabled}
                                 title={actionsDisabled ? '요청 처리 중' : '작업 취소'}
@@ -305,7 +347,7 @@ export function JobResultListCard({
                               <Button
                                 variant="ghost"
                                 size="icon"
-                                className="h-6 w-6 flex-shrink-0"
+                                className="h-9 w-9 flex-shrink-0 rounded-[var(--pfm-radius-control,8px)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
                                 onClick={() => result && canOpenVisualization && onOpenResultVisualization(result)}
                                 disabled={actionsDisabled || !canOpenVisualization}
                                 title={
@@ -322,6 +364,28 @@ export function JobResultListCard({
                               </Button>
                             )}
                           </div>
+                        </td>
+                        <td className="col-span-2 border-t p-0 sm:hidden">
+                          <details className="group" style={RESULT_SUBTLE_SURFACE_STYLE}>
+                            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-3 text-[13px] font-semibold text-[var(--pfm-primary,#1e3a5f)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--pfm-primary,#1e3a5f)] [&::-webkit-details-marker]:hidden">
+                              Technical details
+                              <ChevronDown aria-hidden="true" className="h-4 w-4 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
+                            </summary>
+                            <dl className="space-y-2 border-t px-3 py-3 text-xs">
+                              <div className="grid grid-cols-[5rem_minmax(0,1fr)] gap-2">
+                                <dt className="text-[var(--pfm-text-muted,#64748b)]">Task ID</dt>
+                                <dd className="truncate font-mono text-[var(--pfm-text,#0f172a)]">{job.jobId}</dd>
+                              </div>
+                              <div className="grid grid-cols-[5rem_minmax(0,1fr)] gap-2">
+                                <dt className="text-[var(--pfm-text-muted,#64748b)]">Result ID</dt>
+                                <dd className="truncate font-mono text-[var(--pfm-text,#0f172a)]">{result?.resultId ?? '-'}</dd>
+                              </div>
+                              <div className="grid grid-cols-[5rem_minmax(0,1fr)] gap-2">
+                                <dt className="text-[var(--pfm-text-muted,#64748b)]">MPI</dt>
+                                <dd className="truncate text-[var(--pfm-text,#0f172a)]" title={mpiSummary ?? '-'}>{mpiSummary ?? '-'}</dd>
+                              </div>
+                            </dl>
+                          </details>
                         </td>
                       </tr>
                     );
@@ -343,17 +407,34 @@ export function JobResultListCard({
   }
 
   return (
-    <Card>
-      <CardHeader>
+    <Card className="min-w-0 shadow-none" style={RESULT_SURFACE_STYLE}>
+      <CardHeader className="p-4 md:p-5">
         <div className="flex items-center justify-between gap-2">
-          <CardTitle className="text-sm flex items-center gap-2">
+          <CardTitle className="flex items-center gap-2 text-base">
             <PlayCircle className="h-4 w-4" />
             Task
           </CardTitle>
           {refreshButton}
         </div>
       </CardHeader>
-      <CardContent>{body}</CardContent>
+      <CardContent className="min-w-0 p-4 pt-0 md:p-5 md:pt-0">{body}</CardContent>
     </Card>
   );
+}
+
+function JobResultListCardWithLocalData(props: JobResultListCardProps) {
+  const jobResults = useSimulationJobResults({
+    simulationId: props.simulationId,
+    refreshKey: props.refreshKey,
+  });
+
+  return <JobResultListCardContent {...props} jobResults={jobResults} />;
+}
+
+export function JobResultListCard(props: JobResultListCardProps) {
+  if (props.jobResults) {
+    return <JobResultListCardContent {...props} jobResults={props.jobResults} />;
+  }
+
+  return <JobResultListCardWithLocalData {...props} />;
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   AlertCircle,
@@ -18,18 +18,20 @@ import {
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import {
   Table,
   TableBody,
@@ -47,19 +49,18 @@ import {
   createFeedbackFormColumn,
   createFeedbackFormRow,
   deleteFeedbackForm,
-  deleteFeedbackFormColumn,
   deleteFeedbackFormRow,
   getFeedbackForm,
   listFeedbackFormRows,
   listFeedbackForms,
   updateFeedbackForm,
-  updateFeedbackFormColumn,
   updateFeedbackFormRow,
   type FeedbackColumnDataType,
   type FeedbackForm,
   type FeedbackFormColumn,
   type FeedbackFormRow,
 } from '@/lib/api/feedbackForms';
+import { getErrorMessage } from '@/lib/cmsUtils';
 import { cn } from '@/lib/utils';
 
 interface FeedbackSheetUser {
@@ -67,23 +68,18 @@ interface FeedbackSheetUser {
   role: string;
 }
 
+type FeedbackSheetMode = 'experimenter' | 'manager';
+
 interface FeedbackSheetPageProps {
   user: FeedbackSheetUser;
   initialJobId: string | null;
   embedded?: boolean;
+  mode?: FeedbackSheetMode;
 }
 
 interface FeedbackFormDraft {
   name: string;
   description: string;
-}
-
-interface FeedbackColumnDraft {
-  name: string;
-  dataType: FeedbackColumnDataType;
-  description: string;
-  isRequired: boolean;
-  displayOrder: string;
 }
 
 interface ActiveSheetCell {
@@ -92,32 +88,86 @@ interface ActiveSheetCell {
   editable: boolean;
 }
 
-const DATA_TYPE_OPTIONS: Array<{ value: FeedbackColumnDataType; label: string }> = [
-  { value: 'text', label: 'Text' },
-  { value: 'number', label: 'Number' },
-  { value: 'boolean', label: 'Boolean' },
-  { value: 'datetime', label: 'Datetime' },
-  { value: 'json', label: 'JSON' },
-];
-
-function createEmptyColumnDraft(): FeedbackColumnDraft {
-  return {
-    name: '',
-    dataType: 'text',
-    description: '',
-    isRequired: false,
-    displayOrder: '0',
-  };
+interface FixedFeedbackColumnSpec {
+  name: string;
+  dataType: FeedbackColumnDataType;
+  description: string;
+  isRequired: boolean;
+  displayOrder: number;
 }
 
-function createColumnDraft(column: FeedbackFormColumn): FeedbackColumnDraft {
-  return {
-    name: column.name,
-    dataType: column.dataType,
-    description: column.description ?? '',
-    isRequired: column.isRequired,
-    displayOrder: String(column.displayOrder),
-  };
+const FIXED_FEEDBACK_COLUMNS: FixedFeedbackColumnSpec[] = [
+  {
+    name: '합금',
+    dataType: 'text',
+    description: '시뮬레이션 대상 합금 이름',
+    isRequired: false,
+    displayOrder: 10,
+  },
+  {
+    name: '조성',
+    dataType: 'text',
+    description: '합금 조성 또는 주요 구성 정보',
+    isRequired: false,
+    displayOrder: 20,
+  },
+  {
+    name: '테스트 목적',
+    dataType: 'text',
+    description: '이번 job으로 확인하려는 테스트 목적',
+    isRequired: false,
+    displayOrder: 30,
+  },
+  {
+    name: '버그 리포트',
+    dataType: 'text',
+    description: '실행 중 발견한 문제나 재현 정보',
+    isRequired: false,
+    displayOrder: 40,
+  },
+  {
+    name: '실패 예상 원인',
+    dataType: 'text',
+    description: '실패했거나 실패할 것으로 예상되는 원인',
+    isRequired: false,
+    displayOrder: 50,
+  },
+];
+
+function getColumnNameKey(value: string): string {
+  return value.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+}
+
+function getFixedFeedbackColumns(form: FeedbackForm | null): FeedbackFormColumn[] {
+  const columnsByName = new Map(
+    (form?.columns ?? []).map(column => [getColumnNameKey(column.name), column]),
+  );
+
+  return FIXED_FEEDBACK_COLUMNS.flatMap(spec => {
+    const column = columnsByName.get(getColumnNameKey(spec.name));
+    return column ? [column] : [];
+  });
+}
+
+async function ensureFixedFeedbackColumns(form: FeedbackForm): Promise<FeedbackForm> {
+  let currentForm = form;
+
+  for (const spec of FIXED_FEEDBACK_COLUMNS) {
+    const hasColumn = currentForm.columns.some(column => (
+      getColumnNameKey(column.name) === getColumnNameKey(spec.name)
+    ));
+    if (hasColumn) continue;
+
+    currentForm = await createFeedbackFormColumn(currentForm.formId, {
+      name: spec.name,
+      dataType: spec.dataType,
+      description: spec.description,
+      isRequired: spec.isRequired,
+      displayOrder: spec.displayOrder,
+    });
+  }
+
+  return currentForm;
 }
 
 function createFormDraft(form: FeedbackForm | null): FeedbackFormDraft {
@@ -125,13 +175,6 @@ function createFormDraft(form: FeedbackForm | null): FeedbackFormDraft {
     name: form?.name ?? '',
     description: form?.description ?? '',
   };
-}
-
-function formatDateTime(value: string | null | undefined): string {
-  if (!value) return '-';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString();
 }
 
 function getSpreadsheetColumnLabel(index: number): string {
@@ -145,18 +188,6 @@ function getSpreadsheetColumnLabel(index: number): string {
   }
 
   return label;
-}
-
-function getColumnDisplayOrder(value: string): number {
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : 0;
-}
-
-function getOrderedColumns(form: FeedbackForm | null): FeedbackFormColumn[] {
-  return [...(form?.columns ?? [])].sort((a, b) => (
-    a.displayOrder - b.displayOrder
-    || new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
-  ));
 }
 
 function createRowDraft(columns: FeedbackFormColumn[], row: FeedbackFormRow | null): Record<string, string> {
@@ -190,9 +221,15 @@ function canEditFeedbackRow(row: FeedbackFormRow, user: FeedbackSheetUser): bool
 /**
  * FeedbackSheetPage renders feedback forms as a spreadsheet-like grid.
  */
-export function FeedbackSheetPage({ user, initialJobId, embedded = false }: FeedbackSheetPageProps) {
+export function FeedbackSheetPage({
+  user,
+  initialJobId,
+  embedded = false,
+  mode = 'manager',
+}: FeedbackSheetPageProps) {
   const router = useRouter();
   const canUseFeedback = canUseFeedbackFeature(user.role);
+  const isExperimenterMode = mode === 'experimenter';
 
   const [forms, setForms] = useState<FeedbackForm[]>([]);
   const [selectedFormId, setSelectedFormId] = useState<string | null>(null);
@@ -202,23 +239,40 @@ export function FeedbackSheetPage({ user, initialJobId, embedded = false }: Feed
   const [jobIdInput, setJobIdInput] = useState(initialJobId?.trim() ?? '');
   const [newFormDraft, setNewFormDraft] = useState<FeedbackFormDraft>(() => createFormDraft(null));
   const [formDraft, setFormDraft] = useState<FeedbackFormDraft>(() => createFormDraft(null));
-  const [newColumnDraft, setNewColumnDraft] = useState<FeedbackColumnDraft>(() => createEmptyColumnDraft());
-  const [columnDrafts, setColumnDrafts] = useState<Record<string, FeedbackColumnDraft>>({});
   const [newRowDraft, setNewRowDraft] = useState<Record<string, string>>({});
   const [rowValueDrafts, setRowValueDrafts] = useState<Record<string, Record<string, string>>>({});
   const [dirtyRowIds, setDirtyRowIds] = useState<Set<string>>(() => new Set());
+  const [rowSaveErrors, setRowSaveErrors] = useState<Record<string, string>>({});
+  const dirtyRowIdsRef = useRef(dirtyRowIds);
+  dirtyRowIdsRef.current = dirtyRowIds;
+  const rowDraftContextRef = useRef('');
   const [activeCell, setActiveCell] = useState<ActiveSheetCell | null>(null);
   const [loadingForms, setLoadingForms] = useState(false);
   const [loadingSheet, setLoadingSheet] = useState(false);
   const [pendingAction, setPendingAction] = useState<string | null>(null);
   const [error, setError] = useState<unknown | null>(null);
+  const [guardedActionLabel, setGuardedActionLabel] = useState<string | null>(null);
+  const guardedActionRef = useRef<(() => void | Promise<void>) | null>(null);
+  const guardedActionOpenerRef = useRef<HTMLElement | null>(null);
+  const sheetLoadRequestRef = useRef(0);
 
-  const orderedColumns = useMemo(() => getOrderedColumns(selectedForm), [selectedForm]);
-  const sheetGridHeaders = useMemo(() => [
-    'Row',
-    'Author',
-    ...orderedColumns.map(column => column.name),
-  ], [orderedColumns]);
+  const orderedColumns = useMemo(() => getFixedFeedbackColumns(selectedForm), [selectedForm]);
+  const hasNewRowDraft = useMemo(
+    () => Object.values(newRowDraft).some(value => value.trim().length > 0),
+    [newRowDraft],
+  );
+  const hasUnsavedRowChanges = dirtyRowIds.size > 0 || hasNewRowDraft;
+
+  useEffect(() => {
+    if (!hasUnsavedRowChanges) return;
+
+    const warnBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warnBeforeUnload);
+    return () => window.removeEventListener('beforeunload', warnBeforeUnload);
+  }, [hasUnsavedRowChanges]);
 
   const loadForms = useCallback(async () => {
     setLoadingForms(true);
@@ -228,45 +282,47 @@ export function FeedbackSheetPage({ user, initialJobId, embedded = false }: Feed
       setForms(response.items);
       setSelectedFormId(current => {
         if (current && response.items.some(form => form.formId === current)) return current;
-        return response.items[0]?.formId ?? null;
+        return isExperimenterMode ? null : response.items[0]?.formId ?? null;
       });
     } catch (loadError) {
       setError(loadError);
     } finally {
       setLoadingForms(false);
     }
-  }, []);
+  }, [isExperimenterMode]);
 
   const loadSelectedSheet = useCallback(async () => {
+    const requestId = ++sheetLoadRequestRef.current;
     if (!selectedFormId) {
       setSelectedForm(null);
       setRows([]);
+      setLoadingSheet(false);
       return;
     }
 
     setLoadingSheet(true);
     setError(null);
     try {
-      const [form, rowResponse] = await Promise.all([
-        getFeedbackForm(selectedFormId),
-        listFeedbackFormRows(selectedFormId, {
-          page: 1,
-          size: FEEDBACK_FORM_ROW_PAGE_SIZE,
-          jobId: activeJobId || undefined,
-        }),
-      ]);
+      const loadedForm = await getFeedbackForm(selectedFormId);
+      const form = isExperimenterMode
+        ? loadedForm
+        : await ensureFixedFeedbackColumns(loadedForm);
+      const rowResponse = await listFeedbackFormRows(selectedFormId, {
+        page: 1,
+        size: FEEDBACK_FORM_ROW_PAGE_SIZE,
+        jobId: activeJobId || undefined,
+      });
+      if (requestId !== sheetLoadRequestRef.current) return;
       setSelectedForm(form);
       setRows(rowResponse.items);
+      setRowSaveErrors({});
       setFormDraft(createFormDraft(form));
-      setColumnDrafts(Object.fromEntries(
-        form.columns.map(column => [column.columnId, createColumnDraft(column)]),
-      ));
     } catch (loadError) {
-      setError(loadError);
+      if (requestId === sheetLoadRequestRef.current) setError(loadError);
     } finally {
-      setLoadingSheet(false);
+      if (requestId === sheetLoadRequestRef.current) setLoadingSheet(false);
     }
-  }, [activeJobId, selectedFormId]);
+  }, [activeJobId, isExperimenterMode, selectedFormId]);
 
   useEffect(() => {
     if (!canUseFeedback) return;
@@ -283,15 +339,29 @@ export function FeedbackSheetPage({ user, initialJobId, embedded = false }: Feed
     setActiveJobId(nextJobId);
     setJobIdInput(nextJobId);
     setActiveCell(null);
-  }, [initialJobId]);
+    if (isExperimenterMode) setSelectedFormId(null);
+  }, [initialJobId, isExperimenterMode]);
 
   useEffect(() => {
-    setRowValueDrafts(Object.fromEntries(
-      rows.map(row => [row.rowId, createRowDraft(orderedColumns, row)]),
+    const nextContext = `${selectedForm?.formId ?? 'none'}:${orderedColumns.map(column => column.columnId).join(',')}`;
+    const contextChanged = rowDraftContextRef.current !== nextContext;
+    rowDraftContextRef.current = nextContext;
+
+    setRowValueDrafts(previous => Object.fromEntries(
+      rows.map(row => [
+        row.rowId,
+        !contextChanged && dirtyRowIdsRef.current.has(row.rowId) && previous[row.rowId]
+          ? previous[row.rowId]
+          : createRowDraft(orderedColumns, row),
+      ]),
     ));
-    setDirtyRowIds(new Set());
-    setNewRowDraft(createRowDraft(orderedColumns, null));
-    setActiveCell(null);
+    setDirtyRowIds(previous => contextChanged
+      ? new Set()
+      : new Set([...previous].filter(rowId => rows.some(row => row.rowId === rowId))));
+    if (contextChanged) {
+      setNewRowDraft(createRowDraft(orderedColumns, null));
+      setActiveCell(null);
+    }
   }, [orderedColumns, rows, selectedForm?.formId]);
 
   const refreshAll = useCallback(async () => {
@@ -324,6 +394,12 @@ export function FeedbackSheetPage({ user, initialJobId, embedded = false }: Feed
       next.add(row.rowId);
       return next;
     });
+    setRowSaveErrors(prev => {
+      if (!prev[row.rowId]) return prev;
+      const next = { ...prev };
+      delete next[row.rowId];
+      return next;
+    });
     setActiveCell({ label: cellLabel, value, editable: true });
   }, [orderedColumns]);
 
@@ -337,10 +413,11 @@ export function FeedbackSheetPage({ user, initialJobId, embedded = false }: Feed
     setPendingAction('create-form');
     setError(null);
     try {
-      const form = await createFeedbackForm({
+      const createdForm = await createFeedbackForm({
         name,
         description: newFormDraft.description.trim() || null,
       });
+      const form = await ensureFixedFeedbackColumns(createdForm);
       setSelectedFormId(form.formId);
       setSelectedForm(form);
       setFormDraft(createFormDraft(form));
@@ -364,10 +441,11 @@ export function FeedbackSheetPage({ user, initialJobId, embedded = false }: Feed
     setPendingAction('save-form');
     setError(null);
     try {
-      const form = await updateFeedbackForm(selectedForm.formId, {
+      const updatedForm = await updateFeedbackForm(selectedForm.formId, {
         name,
         description: formDraft.description.trim() || null,
       });
+      const form = await ensureFixedFeedbackColumns(updatedForm);
       setSelectedForm(form);
       setFormDraft(createFormDraft(form));
       await loadForms();
@@ -397,83 +475,6 @@ export function FeedbackSheetPage({ user, initialJobId, embedded = false }: Feed
     }
   };
 
-  const addColumn = async () => {
-    if (!selectedForm) return;
-    const name = newColumnDraft.name.trim();
-    if (!name) {
-      setError(new Error('Column 이름을 입력하세요.'));
-      return;
-    }
-
-    setPendingAction('create-column');
-    setError(null);
-    try {
-      const form = await createFeedbackFormColumn(selectedForm.formId, {
-        name,
-        dataType: newColumnDraft.dataType,
-        description: newColumnDraft.description.trim() || null,
-        isRequired: newColumnDraft.isRequired,
-        displayOrder: getColumnDisplayOrder(newColumnDraft.displayOrder),
-      });
-      setSelectedForm(form);
-      setColumnDrafts(Object.fromEntries(
-        form.columns.map(column => [column.columnId, createColumnDraft(column)]),
-      ));
-      setNewColumnDraft(createEmptyColumnDraft());
-      await loadSelectedSheet();
-    } catch (actionError) {
-      setError(actionError);
-    } finally {
-      setPendingAction(null);
-    }
-  };
-
-  const saveColumn = async (column: FeedbackFormColumn) => {
-    if (!selectedForm) return;
-    const draft = columnDrafts[column.columnId];
-    if (!draft?.name.trim()) {
-      setError(new Error('Column 이름을 입력하세요.'));
-      return;
-    }
-
-    setPendingAction(`save-column:${column.columnId}`);
-    setError(null);
-    try {
-      const form = await updateFeedbackFormColumn(selectedForm.formId, column.columnId, {
-        name: draft.name.trim(),
-        dataType: draft.dataType,
-        description: draft.description.trim() || null,
-        isRequired: draft.isRequired,
-        displayOrder: getColumnDisplayOrder(draft.displayOrder),
-      });
-      setSelectedForm(form);
-      setColumnDrafts(Object.fromEntries(
-        form.columns.map(item => [item.columnId, createColumnDraft(item)]),
-      ));
-      await loadSelectedSheet();
-    } catch (actionError) {
-      setError(actionError);
-    } finally {
-      setPendingAction(null);
-    }
-  };
-
-  const removeColumn = async (column: FeedbackFormColumn) => {
-    if (!selectedForm) return;
-    if (!window.confirm(`Delete column "${column.name}"?`)) return;
-
-    setPendingAction(`delete-column:${column.columnId}`);
-    setError(null);
-    try {
-      await deleteFeedbackFormColumn(selectedForm.formId, column.columnId);
-      await loadSelectedSheet();
-    } catch (actionError) {
-      setError(actionError);
-    } finally {
-      setPendingAction(null);
-    }
-  };
-
   const saveNewRow = async () => {
     if (!selectedForm) return;
     const jobId = activeJobId.trim();
@@ -495,9 +496,9 @@ export function FeedbackSheetPage({ user, initialJobId, embedded = false }: Feed
     setPendingAction('save-row');
     setError(null);
     try {
-      await createFeedbackFormRow(selectedForm.formId, { jobId, values });
+      const createdRow = await createFeedbackFormRow(selectedForm.formId, { jobId, values });
+      setRows(previous => [...previous, createdRow]);
       setNewRowDraft(createRowDraft(orderedColumns, null));
-      await loadSelectedSheet();
     } catch (actionError) {
       setError(actionError);
     } finally {
@@ -510,32 +511,162 @@ export function FeedbackSheetPage({ user, initialJobId, embedded = false }: Feed
 
     const draft = rowValueDrafts[row.rowId] ?? createRowDraft(orderedColumns, row);
     if (!hasRequiredRowValues(orderedColumns, draft)) {
-      setError(new Error('필수 column 값을 입력하세요.'));
+      const message = '필수 column 값을 입력하세요.';
+      setRowSaveErrors(prev => ({ ...prev, [row.rowId]: message }));
+      setError(new Error(message));
       return;
     }
 
     const values = getAllRowValues(orderedColumns, draft);
     if (Object.keys(getNonEmptyRowValues(orderedColumns, values)).length === 0) {
-      setError(new Error('저장할 값을 하나 이상 입력하세요.'));
+      const message = '저장할 값을 하나 이상 입력하세요.';
+      setRowSaveErrors(prev => ({ ...prev, [row.rowId]: message }));
+      setError(new Error(message));
       return;
     }
 
     setPendingAction(`save-row:${row.rowId}`);
     setError(null);
     try {
-      await updateFeedbackFormRow(selectedForm.formId, row.rowId, { values });
+      const savedRow = await updateFeedbackFormRow(selectedForm.formId, row.rowId, { values });
+      setRows(previous => previous.map(item => item.rowId === savedRow.rowId ? savedRow : item));
+      setRowValueDrafts(previous => ({
+        ...previous,
+        [savedRow.rowId]: createRowDraft(orderedColumns, savedRow),
+      }));
       setDirtyRowIds(prev => {
         const next = new Set(prev);
         next.delete(row.rowId);
         return next;
       });
-      await loadSelectedSheet();
+      setRowSaveErrors(prev => {
+        if (!prev[row.rowId]) return prev;
+        const next = { ...prev };
+        delete next[row.rowId];
+        return next;
+      });
     } catch (actionError) {
+      setRowSaveErrors(prev => ({
+        ...prev,
+        [row.rowId]: getErrorMessage(actionError, '이 row를 저장하지 못했습니다.'),
+      }));
       setError(actionError);
     } finally {
       setPendingAction(null);
     }
   };
+
+  const restoreGuardedActionFocus = useCallback(() => {
+    const opener = guardedActionOpenerRef.current;
+    guardedActionOpenerRef.current = null;
+    queueMicrotask(() => {
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
+    });
+  }, []);
+
+  const closeGuardedAction = useCallback((restoreFocus = true) => {
+    guardedActionRef.current = null;
+    setGuardedActionLabel(null);
+    if (restoreFocus) restoreGuardedActionFocus();
+    else guardedActionOpenerRef.current = null;
+  }, [restoreGuardedActionFocus]);
+
+  const requestGuardedAction = useCallback((label: string, action: () => void | Promise<void>) => {
+    if (!hasUnsavedRowChanges) {
+      void action();
+      return;
+    }
+
+    guardedActionOpenerRef.current = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
+    guardedActionRef.current = action;
+    setGuardedActionLabel(label);
+  }, [hasUnsavedRowChanges]);
+
+  const continueGuardedAction = useCallback(async () => {
+    const action = guardedActionRef.current;
+    closeGuardedAction(false);
+    await action?.();
+  }, [closeGuardedAction]);
+
+  const discardUnsavedRowsAndContinue = useCallback(async () => {
+    setRowValueDrafts(Object.fromEntries(
+      rows.map(row => [row.rowId, createRowDraft(orderedColumns, row)]),
+    ));
+    setDirtyRowIds(new Set());
+    setNewRowDraft(createRowDraft(orderedColumns, null));
+    setActiveCell(null);
+    await continueGuardedAction();
+  }, [continueGuardedAction, orderedColumns, rows]);
+
+  const saveUnsavedRowsAndContinue = useCallback(async () => {
+    if (!selectedForm) return;
+
+    const dirtyRows = rows.filter(row => dirtyRowIds.has(row.rowId) && canEditFeedbackRow(row, user));
+    const invalidDirtyRow = dirtyRows.find(row => {
+      const draft = rowValueDrafts[row.rowId] ?? createRowDraft(orderedColumns, row);
+      return !hasRequiredRowValues(orderedColumns, draft)
+        || Object.keys(getNonEmptyRowValues(orderedColumns, draft)).length === 0;
+    });
+    if (invalidDirtyRow) {
+      const message = `Row ${invalidDirtyRow.rowId}의 필수 값을 확인하세요.`;
+      setRowSaveErrors(prev => ({ ...prev, [invalidDirtyRow.rowId]: message }));
+      setError(new Error(message));
+      closeGuardedAction();
+      return;
+    }
+    if (hasNewRowDraft && (!activeJobId || !hasRequiredRowValues(orderedColumns, newRowDraft))) {
+      setError(new Error('새 row의 Job ID와 필수 값을 확인하세요.'));
+      closeGuardedAction();
+      return;
+    }
+
+    setPendingAction('save-dirty-rows');
+    setError(null);
+    try {
+      for (const row of dirtyRows) {
+        const draft = rowValueDrafts[row.rowId] ?? createRowDraft(orderedColumns, row);
+        try {
+          await updateFeedbackFormRow(selectedForm.formId, row.rowId, {
+            values: getAllRowValues(orderedColumns, draft),
+          });
+        } catch (rowError) {
+          setRowSaveErrors(prev => ({
+            ...prev,
+            [row.rowId]: getErrorMessage(rowError, '이 row를 저장하지 못했습니다.'),
+          }));
+          throw rowError;
+        }
+      }
+      if (hasNewRowDraft) {
+        await createFeedbackFormRow(selectedForm.formId, {
+          jobId: activeJobId,
+          values: getAllRowValues(orderedColumns, newRowDraft),
+        });
+      }
+      setDirtyRowIds(new Set());
+      setNewRowDraft(createRowDraft(orderedColumns, null));
+      await continueGuardedAction();
+    } catch (actionError) {
+      setError(actionError);
+      closeGuardedAction();
+    } finally {
+      setPendingAction(null);
+    }
+  }, [
+    activeJobId,
+    closeGuardedAction,
+    continueGuardedAction,
+    dirtyRowIds,
+    hasNewRowDraft,
+    newRowDraft,
+    orderedColumns,
+    rowValueDrafts,
+    rows,
+    selectedForm,
+    user,
+  ]);
 
   const removeRow = async (row: FeedbackFormRow) => {
     if (!selectedForm || !canEditFeedbackRow(row, user)) return;
@@ -545,12 +676,17 @@ export function FeedbackSheetPage({ user, initialJobId, embedded = false }: Feed
     setError(null);
     try {
       await deleteFeedbackFormRow(selectedForm.formId, row.rowId);
+      setRows(previous => previous.filter(item => item.rowId !== row.rowId));
+      setRowValueDrafts(previous => {
+        const next = { ...previous };
+        delete next[row.rowId];
+        return next;
+      });
       setDirtyRowIds(prev => {
         const next = new Set(prev);
         next.delete(row.rowId);
         return next;
       });
-      await loadSelectedSheet();
     } catch (actionError) {
       setError(actionError);
     } finally {
@@ -587,29 +723,55 @@ export function FeedbackSheetPage({ user, initialJobId, embedded = false }: Feed
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <FileSpreadsheet className="h-5 w-5 text-emerald-700" />
-              <h1 className="text-lg font-semibold text-slate-950">Feedback Sheet</h1>
+              <h1 className="text-lg font-semibold text-slate-950">
+                {isExperimenterMode ? '실험 피드백' : 'Feedback Sheet'}
+              </h1>
               <Badge variant="outline">{user.role}</Badge>
             </div>
             <p className="mt-1 truncate text-xs text-slate-500">
-              {activeJobId ? `Job ${activeJobId}` : 'Job ID를 입력하면 row 조회와 작성이 가능합니다.'}
+              {activeJobId
+                ? `작업 UUID · ${activeJobId}`
+                : isExperimenterMode
+                  ? '종료된 작업에서 피드백 시트를 열어주세요.'
+                  : 'Job ID를 입력하면 row 조회와 작성이 가능합니다.'}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
             {!embedded && (
-              <Button type="button" variant="outline" size="sm" onClick={() => router.push('/simulation2')}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => requestGuardedAction('워크벤치로 이동', () => router.push('/simulation2'))}
+              >
                 <ArrowLeft className="h-4 w-4" />
                 워크벤치
               </Button>
             )}
-            <Button type="button" variant="outline" size="sm" onClick={() => void refreshAll()}>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => requestGuardedAction('시트 새로고침', refreshAll)}
+            >
               {loadingForms || loadingSheet ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
               새로고침
             </Button>
           </div>
         </header>
 
-        {error && (
+        {error !== null && (
           <ApiErrorNotice error={error} showDetails audience="admin" />
+        )}
+
+        {isExperimenterMode && !activeJobId && (
+          <Alert>
+            <AlertCircle className="h-4 w-4" />
+            <AlertTitle>연결된 작업이 없습니다</AlertTitle>
+            <AlertDescription>
+              워크벤치에서 종료된 작업의 피드백 시트를 열면 작업 UUID가 자동으로 연결됩니다.
+            </AlertDescription>
+          </Alert>
         )}
 
         <div className="grid gap-4 xl:grid-cols-[260px_minmax(0,1fr)]">
@@ -617,7 +779,9 @@ export function FeedbackSheetPage({ user, initialJobId, embedded = false }: Feed
             <div className="flex items-center justify-between gap-2 border-b border-slate-300 bg-slate-100 px-3 py-2">
               <div className="flex items-center gap-2">
                 <FileSpreadsheet className="h-4 w-4 text-emerald-700" />
-                <h2 className="text-sm font-semibold text-slate-800">Sheets</h2>
+                <h2 className="text-sm font-semibold text-slate-800">
+                  {isExperimenterMode ? '피드백 시트 선택' : 'Sheets'}
+                </h2>
               </div>
               {loadingForms && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
             </div>
@@ -635,7 +799,10 @@ export function FeedbackSheetPage({ user, initialJobId, embedded = false }: Feed
                         ? 'bg-emerald-50 text-emerald-900'
                         : 'bg-white text-slate-700 hover:bg-slate-50',
                     )}
-                    onClick={() => setSelectedFormId(form.formId)}
+                    onClick={() => requestGuardedAction(
+                      `"${form.name}" 시트로 전환`,
+                      () => setSelectedFormId(form.formId),
+                    )}
                   >
                     <span className="flex items-center justify-center border-r border-slate-200 bg-slate-50 font-mono text-[11px] text-slate-500">
                       {index + 1}
@@ -650,8 +817,9 @@ export function FeedbackSheetPage({ user, initialJobId, embedded = false }: Feed
                 ))
               )}
             </div>
-            <div className="border-t border-slate-300 bg-slate-50 px-3 py-3">
-              <div className="grid gap-2">
+            {!isExperimenterMode && (
+              <div className="border-t border-slate-300 bg-slate-50 px-3 py-3">
+                <div className="grid gap-2">
                 <Label htmlFor="new-feedback-form-name" className="text-xs">New sheet</Label>
                 <Input
                   id="new-feedback-form-name"
@@ -671,13 +839,14 @@ export function FeedbackSheetPage({ user, initialJobId, embedded = false }: Feed
                   size="sm"
                   className="h-8 w-full text-xs"
                   disabled={pendingAction === 'create-form'}
-                  onClick={() => void createForm()}
+                  onClick={() => requestGuardedAction('새 시트 생성', createForm)}
                 >
                   {pendingAction === 'create-form' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
                   Sheet 생성
                 </Button>
+                </div>
               </div>
-            </div>
+            )}
           </section>
 
           <section className="min-w-0 overflow-hidden rounded-lg border border-slate-300 bg-white shadow-sm">
@@ -689,35 +858,50 @@ export function FeedbackSheetPage({ user, initialJobId, embedded = false }: Feed
                   <>
                     <Badge variant="outline" className="bg-white">{rows.length} rows</Badge>
                     <Badge variant="outline" className="bg-white">{orderedColumns.length} cols</Badge>
+                    {hasUnsavedRowChanges && (
+                      <Badge className="bg-amber-100 text-amber-900 hover:bg-amber-100" role="status">
+                        {dirtyRowIds.size + (hasNewRowDraft ? 1 : 0)} unsaved
+                      </Badge>
+                    )}
                   </>
                 )}
               </div>
-              <div className="flex min-w-[300px] items-center gap-2">
-                <Label htmlFor="feedback-job-id" className="text-xs text-slate-600">Job ID</Label>
-                <Input
-                  id="feedback-job-id"
-                  value={jobIdInput}
-                  onChange={(event) => setJobIdInput(event.target.value)}
-                  className="h-8 min-w-0 flex-1 rounded-sm border-slate-300 bg-white font-mono text-xs"
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-8 text-xs"
-                  onClick={() => {
-                    setActiveJobId(jobIdInput.trim());
-                    setActiveCell(null);
-                  }}
-                >
-                  조회
-                </Button>
-              </div>
+              {isExperimenterMode ? (
+                <div className="flex min-w-0 max-w-full items-center gap-2 rounded-sm border border-slate-300 bg-white px-2 py-1.5">
+                  <span className="shrink-0 text-xs font-medium text-slate-600">작업 UUID</span>
+                  <code className="min-w-0 truncate text-xs text-slate-800" title={activeJobId || undefined}>
+                    {activeJobId || '연결되지 않음'}
+                  </code>
+                </div>
+              ) : (
+                <div className="flex min-w-[300px] items-center gap-2">
+                  <Label htmlFor="feedback-job-id" className="text-xs text-slate-600">Job ID</Label>
+                  <Input
+                    id="feedback-job-id"
+                    value={jobIdInput}
+                    onChange={(event) => setJobIdInput(event.target.value)}
+                    className="h-8 min-w-0 flex-1 rounded-sm border-slate-300 bg-white font-mono text-xs"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-8 text-xs"
+                    onClick={() => requestGuardedAction('Job 필터 변경', () => {
+                      setActiveJobId(jobIdInput.trim());
+                      setActiveCell(null);
+                    })}
+                  >
+                    조회
+                  </Button>
+                </div>
+              )}
             </div>
 
             {selectedForm && (
               <>
-                <div className="grid gap-2 border-b border-slate-300 bg-white px-3 py-2 lg:grid-cols-[minmax(160px,1fr)_minmax(220px,2fr)_auto]">
+                {!isExperimenterMode && (
+                  <div className="grid gap-2 border-b border-slate-300 bg-white px-3 py-2 lg:grid-cols-[minmax(160px,1fr)_minmax(220px,2fr)_auto]">
                   <div>
                     <Label htmlFor="selected-feedback-form-name" className="text-[11px] text-slate-500">Sheet name</Label>
                     <Input
@@ -755,12 +939,13 @@ export function FeedbackSheetPage({ user, initialJobId, embedded = false }: Feed
                       className="h-8 w-8 text-destructive"
                       disabled={pendingAction === 'delete-form'}
                       title="Sheet 삭제"
-                      onClick={() => void removeForm()}
+                      onClick={() => requestGuardedAction('현재 시트 삭제', removeForm)}
                     >
                       {pendingAction === 'delete-form' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
                     </Button>
                   </div>
-                </div>
+                  </div>
+                )}
 
                 <div className="grid grid-cols-[88px_minmax(0,1fr)] border-b border-slate-300 bg-white">
                   <div className="border-r border-slate-300 px-3 py-2 font-mono text-xs text-slate-600">
@@ -782,27 +967,32 @@ export function FeedbackSheetPage({ user, initialJobId, embedded = false }: Feed
               </div>
             ) : selectedForm ? (
               <>
-                <div className="overflow-auto">
-                  <Table className="min-w-[980px] border-collapse text-xs">
+                <p className="border-b border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600 lg:hidden">
+                  표 영역을 좌우로 스크롤해 고정 feedback column을 확인할 수 있습니다.
+                </p>
+                <div
+                  aria-label="Feedback rows spreadsheet"
+                  className="overflow-auto overscroll-contain [scrollbar-gutter:stable] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600"
+                  role="region"
+                  tabIndex={0}
+                >
+                  <Table className="min-w-[860px] border-collapse text-xs">
                     <TableHeader className="[&_tr]:border-0">
                       <TableRow className="border-0 bg-slate-100 hover:bg-slate-100">
-                        <TableHead className="sticky left-0 z-20 h-7 w-12 border border-slate-300 bg-slate-200 p-1 text-center text-[11px] font-medium text-slate-500" />
-                        {sheetGridHeaders.map((header, index) => (
+                        <TableHead className="sticky left-0 z-20 h-7 w-24 border border-slate-300 bg-slate-200 p-1 text-center text-[11px] font-medium text-slate-500" />
+                        {orderedColumns.map((column, index) => (
                           <TableHead
-                            key={`${header}-${index}`}
+                            key={column.columnId}
                             className="h-7 min-w-36 border border-slate-300 bg-slate-100 p-1 text-center font-mono text-[11px] font-medium text-slate-500"
                           >
                             {getSpreadsheetColumnLabel(index)}
                           </TableHead>
                         ))}
-                        <TableHead className="h-7 w-28 border border-slate-300 bg-slate-100 p-1 text-center text-[11px] font-medium text-slate-500" />
                       </TableRow>
                       <TableRow className="border-0 bg-slate-50 hover:bg-slate-50">
-                        <TableHead className="sticky left-0 z-20 h-9 w-12 border border-slate-300 bg-slate-200 p-1 text-center font-mono text-[11px] font-medium text-slate-600">
+                        <TableHead className="sticky left-0 z-20 h-9 w-24 border border-slate-300 bg-slate-200 p-1 text-center font-mono text-[11px] font-medium text-slate-600">
                           1
                         </TableHead>
-                        <TableHead className="h-9 w-36 border border-slate-300 bg-slate-50 px-2 py-1 font-medium text-slate-700">Row</TableHead>
-                        <TableHead className="h-9 w-36 border border-slate-300 bg-slate-50 px-2 py-1 font-medium text-slate-700">Author</TableHead>
                         {orderedColumns.map(column => (
                           <TableHead key={column.columnId} className="h-9 min-w-40 border border-slate-300 bg-slate-50 px-2 py-1 font-medium text-slate-700">
                             <span className="flex min-w-0 items-center gap-1">
@@ -811,7 +1001,6 @@ export function FeedbackSheetPage({ user, initialJobId, embedded = false }: Feed
                             </span>
                           </TableHead>
                         ))}
-                        <TableHead className="h-9 w-28 border border-slate-300 bg-slate-50 px-2 py-1 text-right font-medium text-slate-700">Action</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -819,45 +1008,64 @@ export function FeedbackSheetPage({ user, initialJobId, embedded = false }: Feed
                         const canEditRow = canEditFeedbackRow(row, user);
                         const draft = rowValueDrafts[row.rowId] ?? createRowDraft(orderedColumns, row);
                         const rowIsDirty = dirtyRowIds.has(row.rowId);
+                        const rowSaveError = rowSaveErrors[row.rowId];
+                        const rowSaveErrorId = `feedback-row-${row.rowId}-save-error`;
 
                         return (
                           <TableRow key={row.rowId} className="border-0 hover:bg-blue-50/70">
-                            <TableCell className="sticky left-0 z-10 h-9 w-12 border border-slate-300 bg-slate-100 p-1 text-center font-mono text-[11px] text-slate-600">
-                              {rowIndex + 2}
-                            </TableCell>
-                            <TableCell
-                              className="h-9 max-w-40 cursor-cell border border-slate-300 px-2 py-1 font-mono text-xs"
-                              onClick={() => setActiveCell({
-                                label: `A${rowIndex + 2}`,
-                                value: row.rowId,
-                                editable: false,
-                              })}
-                            >
-                              <div className="truncate" title={row.rowId}>{row.rowId.slice(0, 12)}</div>
-                              <div className="mt-0.5 text-[10px] text-muted-foreground">{formatDateTime(row.updatedAt)}</div>
-                            </TableCell>
-                            <TableCell
-                              className="h-9 max-w-40 cursor-cell border border-slate-300 px-2 py-1 font-mono text-xs"
-                              onClick={() => setActiveCell({
-                                label: `B${rowIndex + 2}`,
-                                value: row.authorUserId,
-                                editable: false,
-                              })}
-                            >
-                              {row.authorUserId.slice(0, 12)}
+                            <TableCell className="sticky left-0 z-10 h-9 w-24 border border-slate-300 bg-slate-100 p-1 text-center font-mono text-[11px] text-slate-600">
+                              <div className="flex min-h-8 items-center justify-center gap-1">
+                                <span className="min-w-5">{rowIndex + 2}</span>
+                                {canEditRow && (
+                                  <div className="flex items-center justify-center gap-1">
+                                    <Button
+                                      type="button"
+                                      variant={rowIsDirty ? 'default' : 'outline'}
+                                      size="sm"
+                                      className="h-7 px-2 text-xs"
+                                      disabled={!rowIsDirty || pendingAction === `save-row:${row.rowId}`}
+                                      onClick={() => void saveExistingRow(row)}
+                                    >
+                                      {pendingAction === `save-row:${row.rowId}` ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+                                      저장
+                                    </Button>
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="icon"
+                                      className="h-7 w-7 text-destructive"
+                                      aria-label={`행 ${rowIndex + 2} 삭제`}
+                                      title="행 삭제"
+                                      disabled={pendingAction === `delete-row:${row.rowId}`}
+                                      onClick={() => void removeRow(row)}
+                                    >
+                                      {pendingAction === `delete-row:${row.rowId}` ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                                    </Button>
+                                  </div>
+                                )}
+                              </div>
+                              {rowSaveError && (
+                                <p id={rowSaveErrorId} className="mt-1 text-left text-[11px] text-destructive" role="alert">
+                                  {rowSaveError}
+                                </p>
+                              )}
                             </TableCell>
                             {orderedColumns.map((column, columnIndex) => {
-                              const cellLabel = `${getSpreadsheetColumnLabel(columnIndex + 2)}${rowIndex + 2}`;
+                              const cellLabel = `${getSpreadsheetColumnLabel(columnIndex)}${rowIndex + 2}`;
                               const cellValue = draft[column.columnId] ?? '';
 
                               return (
                                 <TableCell key={column.columnId} className="h-9 min-w-40 border border-slate-300 p-0">
                                   {canEditRow ? (
                                     <Input
+                                      aria-label={`${cellLabel} ${column.name}`}
+                                      aria-describedby={rowSaveError ? rowSaveErrorId : undefined}
+                                      aria-invalid={rowSaveError ? true : undefined}
+                                      name={`feedback-row-${row.rowId}-${column.columnId}`}
                                       value={cellValue}
                                       onFocus={() => setActiveCell({ label: cellLabel, value: cellValue, editable: true })}
                                       onChange={(event) => updateExistingRowDraftValue(row, column, event.target.value, cellLabel)}
-                                      className="h-9 rounded-none border-0 bg-transparent px-2 text-xs shadow-none focus-visible:bg-white focus-visible:ring-1 focus-visible:ring-emerald-600"
+                                      className="h-9 rounded-none border-0 bg-transparent px-2 text-xs shadow-none focus-visible:bg-white focus-visible:ring-1 focus-visible:ring-emerald-600 [@media(pointer:coarse)]:h-11"
                                     />
                                   ) : (
                                     <button
@@ -872,275 +1080,140 @@ export function FeedbackSheetPage({ user, initialJobId, embedded = false }: Feed
                                 </TableCell>
                               );
                             })}
-                            <TableCell className="h-9 border border-slate-300 px-2 py-1 text-right">
-                              {canEditRow && (
-                                <div className="flex justify-end gap-1">
-                                  <Button
-                                    type="button"
-                                    variant={rowIsDirty ? 'default' : 'outline'}
-                                    size="sm"
-                                    className="h-7 px-2 text-xs"
-                                    disabled={!rowIsDirty || pendingAction === `save-row:${row.rowId}`}
-                                    onClick={() => void saveExistingRow(row)}
-                                  >
-                                    {pendingAction === `save-row:${row.rowId}` ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
-                                    저장
-                                  </Button>
-                                  <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="icon"
-                                    className="h-7 w-7 text-destructive"
-                                    title="Row 삭제"
-                                    disabled={pendingAction === `delete-row:${row.rowId}`}
-                                    onClick={() => void removeRow(row)}
-                                  >
-                                    {pendingAction === `delete-row:${row.rowId}` ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
-                                  </Button>
-                                </div>
-                              )}
-                            </TableCell>
                           </TableRow>
                         );
                       })}
 
                       <TableRow className="border-0 bg-emerald-50/40 hover:bg-emerald-50/60">
-                        <TableCell className="sticky left-0 z-10 h-9 w-12 border border-slate-300 bg-slate-100 p-1 text-center font-mono text-[11px] text-slate-600">
-                          {rows.length + 2}
-                        </TableCell>
-                        <TableCell className="h-9 border border-slate-300 px-2 py-1 font-mono text-xs text-slate-500">
-                          new
-                        </TableCell>
-                        <TableCell className="h-9 border border-slate-300 px-2 py-1 font-mono text-xs text-slate-500">
-                          me
+                        <TableCell className="sticky left-0 z-10 h-9 w-24 border border-slate-300 bg-slate-100 p-1 text-center font-mono text-[11px] text-slate-600">
+                          <div className="flex min-h-8 items-center justify-center gap-1">
+                            <span className="min-w-5">{rows.length + 2}</span>
+                            <Button
+                              type="button"
+                              size="sm"
+                              className="h-7 px-2 text-xs"
+                              disabled={pendingAction === 'save-row' || !activeJobId || orderedColumns.length !== FIXED_FEEDBACK_COLUMNS.length}
+                              onClick={() => void saveNewRow()}
+                            >
+                              {pendingAction === 'save-row' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+                              추가
+                            </Button>
+                          </div>
                         </TableCell>
                         {orderedColumns.map((column, columnIndex) => {
-                          const cellLabel = `${getSpreadsheetColumnLabel(columnIndex + 2)}${rows.length + 2}`;
+                          const cellLabel = `${getSpreadsheetColumnLabel(columnIndex)}${rows.length + 2}`;
                           const cellValue = newRowDraft[column.columnId] ?? '';
 
                           return (
                             <TableCell key={column.columnId} className="h-9 min-w-40 border border-slate-300 p-0">
                               <Input
+                                aria-label={`${cellLabel} ${column.name} 새 row`}
+                                name={`feedback-new-row-${column.columnId}`}
                                 value={cellValue}
                                 onFocus={() => setActiveCell({ label: cellLabel, value: cellValue, editable: true })}
                                 onChange={(event) => {
                                   updateNewRowDraftValue(column.columnId, event.target.value);
                                   setActiveCell({ label: cellLabel, value: event.target.value, editable: true });
                                 }}
-                                className="h-9 rounded-none border-0 bg-transparent px-2 text-xs shadow-none focus-visible:bg-white focus-visible:ring-1 focus-visible:ring-emerald-600"
+                                className="h-9 rounded-none border-0 bg-transparent px-2 text-xs shadow-none focus-visible:bg-white focus-visible:ring-1 focus-visible:ring-emerald-600 [@media(pointer:coarse)]:h-11"
                               />
                             </TableCell>
                           );
                         })}
-                        <TableCell className="h-9 border border-slate-300 px-2 py-1 text-right">
-                          <Button
-                            type="button"
-                            size="sm"
-                            className="h-7 px-2 text-xs"
-                            disabled={pendingAction === 'save-row' || !activeJobId || orderedColumns.length === 0}
-                            onClick={() => void saveNewRow()}
-                          >
-                            {pendingAction === 'save-row' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
-                            추가
-                          </Button>
-                        </TableCell>
                       </TableRow>
                     </TableBody>
                   </Table>
                 </div>
 
-                <div className="border-t border-slate-300 bg-slate-50">
-                  <div className="flex items-center gap-2 border-b border-slate-300 px-3 py-2">
-                    <Columns3 className="h-4 w-4 text-slate-600" />
-                    <h3 className="text-sm font-semibold text-slate-800">Column formats</h3>
-                  </div>
-                  <div className="overflow-x-auto">
-                    <Table className="min-w-[860px] border-collapse text-xs">
-                      <TableHeader className="[&_tr]:border-0">
-                        <TableRow className="border-0 bg-slate-100 hover:bg-slate-100">
-                          <TableHead className="w-24 border border-slate-300 px-2 py-1 text-slate-600">Order</TableHead>
-                          <TableHead className="min-w-44 border border-slate-300 px-2 py-1 text-slate-600">Name</TableHead>
-                          <TableHead className="w-36 border border-slate-300 px-2 py-1 text-slate-600">Type</TableHead>
-                          <TableHead className="w-28 border border-slate-300 px-2 py-1 text-slate-600">Required</TableHead>
-                          <TableHead className="min-w-52 border border-slate-300 px-2 py-1 text-slate-600">Description</TableHead>
-                          <TableHead className="w-24 border border-slate-300 px-2 py-1 text-right text-slate-600">Action</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {orderedColumns.map(column => {
-                          const draft = columnDrafts[column.columnId] ?? createColumnDraft(column);
-                          return (
-                            <TableRow key={column.columnId} className="border-0 hover:bg-white">
-                              <TableCell className="border border-slate-300 bg-white p-1">
-                                <Input
-                                  value={draft.displayOrder}
-                                  onChange={(event) => setColumnDrafts(prev => ({
-                                    ...prev,
-                                    [column.columnId]: { ...draft, displayOrder: event.target.value },
-                                  }))}
-                                  className="h-7 rounded-sm border-slate-300 px-2 text-xs"
-                                  inputMode="numeric"
-                                />
-                              </TableCell>
-                              <TableCell className="border border-slate-300 bg-white p-1">
-                                <Input
-                                  value={draft.name}
-                                  onChange={(event) => setColumnDrafts(prev => ({
-                                    ...prev,
-                                    [column.columnId]: { ...draft, name: event.target.value },
-                                  }))}
-                                  className="h-7 rounded-sm border-slate-300 px-2 text-xs"
-                                />
-                              </TableCell>
-                              <TableCell className="border border-slate-300 bg-white p-1">
-                                <Select
-                                  value={draft.dataType}
-                                  onValueChange={(value) => setColumnDrafts(prev => ({
-                                    ...prev,
-                                    [column.columnId]: { ...draft, dataType: value as FeedbackColumnDataType },
-                                  }))}
-                                >
-                                  <SelectTrigger className="h-7 rounded-sm border-slate-300 text-xs">
-                                    <SelectValue />
-                                  </SelectTrigger>
-                                  <SelectContent>
-                                    {DATA_TYPE_OPTIONS.map(option => (
-                                      <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
-                                    ))}
-                                  </SelectContent>
-                                </Select>
-                              </TableCell>
-                              <TableCell className="border border-slate-300 bg-white px-2 py-1">
-                                <label className="flex items-center gap-2 text-xs">
-                                  <Checkbox
-                                    checked={draft.isRequired}
-                                    onCheckedChange={(checked) => setColumnDrafts(prev => ({
-                                      ...prev,
-                                      [column.columnId]: { ...draft, isRequired: checked === true },
-                                    }))}
-                                  />
-                                  Required
-                                </label>
-                              </TableCell>
-                              <TableCell className="border border-slate-300 bg-white p-1">
-                                <Input
-                                  value={draft.description}
-                                  onChange={(event) => setColumnDrafts(prev => ({
-                                    ...prev,
-                                    [column.columnId]: { ...draft, description: event.target.value },
-                                  }))}
-                                  className="h-7 rounded-sm border-slate-300 px-2 text-xs"
-                                  placeholder="Description"
-                                />
-                              </TableCell>
-                              <TableCell className="border border-slate-300 bg-white px-2 py-1 text-right">
-                                <div className="flex justify-end gap-1">
-                                  <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="icon"
-                                    className="h-7 w-7"
-                                    disabled={pendingAction === `save-column:${column.columnId}`}
-                                    title="Column 저장"
-                                    onClick={() => void saveColumn(column)}
-                                  >
-                                    {pendingAction === `save-column:${column.columnId}` ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
-                                  </Button>
-                                  <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="icon"
-                                    className="h-7 w-7 text-destructive"
-                                    disabled={pendingAction === `delete-column:${column.columnId}`}
-                                    title="Column 삭제"
-                                    onClick={() => void removeColumn(column)}
-                                  >
-                                    {pendingAction === `delete-column:${column.columnId}` ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
-                                  </Button>
-                                </div>
-                              </TableCell>
+                {!isExperimenterMode && (
+                  <div className="border-t border-slate-300 bg-slate-50">
+                    <div className="flex items-center gap-2 border-b border-slate-300 px-3 py-2">
+                      <Columns3 className="h-4 w-4 text-slate-600" />
+                      <h3 className="text-sm font-semibold text-slate-800">고정 feedback columns</h3>
+                    </div>
+                    <div className="overflow-x-auto">
+                      <Table className="min-w-[640px] border-collapse text-xs">
+                        <TableHeader className="[&_tr]:border-0">
+                          <TableRow className="border-0 bg-slate-100 hover:bg-slate-100">
+                            <TableHead className="w-20 border border-slate-300 px-2 py-1 text-slate-600">Order</TableHead>
+                            <TableHead className="min-w-40 border border-slate-300 px-2 py-1 text-slate-600">Name</TableHead>
+                            <TableHead className="w-28 border border-slate-300 px-2 py-1 text-slate-600">Type</TableHead>
+                            <TableHead className="min-w-72 border border-slate-300 px-2 py-1 text-slate-600">Description</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {FIXED_FEEDBACK_COLUMNS.map(column => (
+                            <TableRow key={column.name} className="border-0 hover:bg-white">
+                              <TableCell className="border border-slate-300 bg-white px-2 py-1 font-mono">{column.displayOrder}</TableCell>
+                              <TableCell className="border border-slate-300 bg-white px-2 py-1 font-medium">{column.name}</TableCell>
+                              <TableCell className="border border-slate-300 bg-white px-2 py-1">{column.dataType}</TableCell>
+                              <TableCell className="border border-slate-300 bg-white px-2 py-1 text-slate-600">{column.description}</TableCell>
                             </TableRow>
-                          );
-                        })}
-                        <TableRow className="border-0 bg-white hover:bg-white">
-                          <TableCell className="border border-slate-300 p-1">
-                            <Input
-                              value={newColumnDraft.displayOrder}
-                              onChange={(event) => setNewColumnDraft(prev => ({ ...prev, displayOrder: event.target.value }))}
-                              className="h-7 rounded-sm border-slate-300 px-2 text-xs"
-                              inputMode="numeric"
-                            />
-                          </TableCell>
-                          <TableCell className="border border-slate-300 p-1">
-                            <Input
-                              value={newColumnDraft.name}
-                              onChange={(event) => setNewColumnDraft(prev => ({ ...prev, name: event.target.value }))}
-                              className="h-7 rounded-sm border-slate-300 px-2 text-xs"
-                              placeholder="New column name"
-                            />
-                          </TableCell>
-                          <TableCell className="border border-slate-300 p-1">
-                            <Select
-                              value={newColumnDraft.dataType}
-                              onValueChange={(value) => setNewColumnDraft(prev => ({
-                                ...prev,
-                                dataType: value as FeedbackColumnDataType,
-                              }))}
-                            >
-                              <SelectTrigger className="h-7 rounded-sm border-slate-300 text-xs">
-                                <SelectValue />
-                              </SelectTrigger>
-                              <SelectContent>
-                                {DATA_TYPE_OPTIONS.map(option => (
-                                  <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                          </TableCell>
-                          <TableCell className="border border-slate-300 px-2 py-1">
-                            <label className="flex items-center gap-2 text-xs">
-                              <Checkbox
-                                checked={newColumnDraft.isRequired}
-                                onCheckedChange={(checked) => setNewColumnDraft(prev => ({
-                                  ...prev,
-                                  isRequired: checked === true,
-                                }))}
-                              />
-                              Required
-                            </label>
-                          </TableCell>
-                          <TableCell className="border border-slate-300 p-1">
-                            <Input
-                              value={newColumnDraft.description}
-                              onChange={(event) => setNewColumnDraft(prev => ({ ...prev, description: event.target.value }))}
-                              className="h-7 rounded-sm border-slate-300 px-2 text-xs"
-                              placeholder="Description"
-                            />
-                          </TableCell>
-                          <TableCell className="border border-slate-300 px-2 py-1 text-right">
-                            <Button
-                              type="button"
-                              size="sm"
-                              className="h-7 px-2 text-xs"
-                              disabled={pendingAction === 'create-column'}
-                              onClick={() => void addColumn()}
-                            >
-                              {pendingAction === 'create-column' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
-                              추가
-                            </Button>
-                          </TableCell>
-                        </TableRow>
-                      </TableBody>
-                    </Table>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </div>
                   </div>
-                </div>
+                )}
               </>
             ) : (
-              <p className="p-4 text-sm text-muted-foreground">Sheet를 선택하세요.</p>
+              <p className="p-4 text-sm text-muted-foreground">
+                {isExperimenterMode
+                  ? '왼쪽 목록에서 이번 실험에 맞는 피드백 시트를 선택하세요.'
+                  : 'Sheet를 선택하세요.'}
+              </p>
             )}
           </section>
         </div>
       </div>
+      <AlertDialog
+        open={!!guardedActionLabel}
+        onOpenChange={(open) => {
+          if (!open && pendingAction !== 'save-dirty-rows') closeGuardedAction();
+        }}
+      >
+        <AlertDialogContent
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            restoreGuardedActionFocus();
+          }}
+        >
+          <AlertDialogHeader>
+            <AlertDialogTitle>저장하지 않은 row 편집이 있습니다</AlertDialogTitle>
+            <AlertDialogDescription>
+              {guardedActionLabel} 전에 변경 내용을 저장하거나 버릴지 선택하세요. 취소하면 현재 셀과 입력값을 그대로 유지합니다.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950" role="status">
+            기존 row {dirtyRowIds.size}개{hasNewRowDraft ? ', 새 row 1개' : ''}가 저장되지 않았습니다.
+          </div>
+          <AlertDialogFooter className="sm:flex-wrap">
+            <AlertDialogCancel className="[@media(pointer:coarse)]:min-h-11" disabled={pendingAction === 'save-dirty-rows'}>
+              계속 편집
+            </AlertDialogCancel>
+            <Button
+              type="button"
+              variant="outline"
+              className="[@media(pointer:coarse)]:min-h-11"
+              disabled={pendingAction === 'save-dirty-rows'}
+              onClick={() => void discardUnsavedRowsAndContinue()}
+            >
+              변경 버리기
+            </Button>
+            <AlertDialogAction
+              className="[@media(pointer:coarse)]:min-h-11"
+              disabled={pendingAction === 'save-dirty-rows'}
+              onClick={(event) => {
+                event.preventDefault();
+                void saveUnsavedRowsAndContinue();
+              }}
+            >
+              {pendingAction === 'save-dirty-rows' && <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" />}
+              저장 후 계속
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </main>
   );
 }

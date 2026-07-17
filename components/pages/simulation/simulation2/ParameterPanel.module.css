@@ -1,0 +1,27 @@
+.parameterContainer {
+  container: parameters / inline-size;
+}
+
+@container parameters (min-width: 24rem) {
+  .extraParameterGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .extraParameterAdd {
+    grid-column: span 2 / span 2;
+  }
+}
+
+@container parameters (min-width: 36rem) {
+  .twoColumnGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .extraParameterGrid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+
+  .extraParameterAdd {
+    grid-column: auto;
+  }
+}

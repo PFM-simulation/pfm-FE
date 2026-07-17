@@ -52,7 +52,7 @@ export function AIChatAssistant({ onUpdateParams }: AIChatAssistantProps) {
             className="bg-white dark:bg-background"
           />
           <Button type="submit" disabled={isLoading} className="bg-blue-600 hover:bg-blue-700 text-white">
-            {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+            {isLoading ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <Sparkles className="h-4 w-4" />}
           </Button>
         </form>
         

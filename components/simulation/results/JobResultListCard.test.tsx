@@ -91,7 +91,7 @@ describe('JobResultListCard', () => {
     expect(cancelButton).toBeEnabled();
     expect(resultButton).toBeEnabled();
     expect(visualizationButton).toBeEnabled();
-    expect(await screen.findByText('MPI 5 · i003:5')).toBeInTheDocument();
+    expect((await screen.findAllByText('MPI 5 · i003:5')).length).toBeGreaterThan(0);
     expect(listSimulationJobs).toHaveBeenCalledWith('sim-123', { sync: false });
 
     await user.click(cancelButton);
@@ -101,6 +101,93 @@ describe('JobResultListCard', () => {
     expect(onCancelJob).toHaveBeenCalledWith(activeJob.jobId);
     expect(onSelectResult).toHaveBeenCalledWith(completedResult);
     expect(onOpenResultVisualization).toHaveBeenCalledWith(completedResult);
+  });
+
+  it('uses caller-owned job results without starting another request', async () => {
+    const user = userEvent.setup();
+    const refresh = vi.fn().mockResolvedValue(undefined);
+
+    render(
+      <JobResultListCard
+        simulationId="sim-123"
+        jobResults={{
+          jobs: [activeJob],
+          results: [completedResult],
+          error: null,
+          loading: false,
+          refresh,
+        }}
+      />,
+    );
+
+    expect(await screen.findByTitle(activeJob.jobId)).toBeInTheDocument();
+    expect(screen.getByTitle(completedResult.resultId)).toBeInTheDocument();
+    expect(listSimulationJobs).not.toHaveBeenCalled();
+    expect(listSimulationResults).not.toHaveBeenCalled();
+
+    await user.click(screen.getByTitle('새로고침'));
+
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps one semantic task row and exposes technical details progressively on phones', async () => {
+    const user = userEvent.setup();
+
+    render(
+      <JobResultListCard
+        simulationId="sim-123"
+        onCancelJob={vi.fn()}
+        onSelectResult={vi.fn()}
+        onOpenResultVisualization={vi.fn()}
+      />,
+    );
+
+    await screen.findByRole('table');
+    const rows = screen.getAllByRole('row');
+    const taskCells = Array.from(rows[1].querySelectorAll<HTMLTableCellElement>('td'));
+
+    expect(rows).toHaveLength(2);
+    expect(screen.getAllByRole('columnheader').map(header => header.textContent)).toEqual([
+      'Task', 'Job status', 'Result', 'Submitted', 'MPI', 'Action', 'Details',
+    ]);
+    expect(taskCells).toHaveLength(7);
+
+    const resultButton = taskCells[2].querySelector('button');
+    const actionButtons = Array.from(taskCells[5].querySelectorAll('button'));
+    const details = taskCells[6].querySelector('details');
+    const detailsSummary = taskCells[6].querySelector('summary');
+
+    expect(resultButton).toBeEnabled();
+    expect(actionButtons).toHaveLength(2);
+    expect(details).not.toHaveAttribute('open');
+    expect(detailsSummary).toHaveTextContent('Technical details');
+
+    await user.click(detailsSummary as HTMLElement);
+
+    expect(details).toHaveAttribute('open');
+    expect(taskCells[6]).toHaveTextContent(activeJob.jobId);
+    expect(taskCells[6]).toHaveTextContent(completedResult.resultId);
+    expect(taskCells[6]).toHaveTextContent('MPI 5 · i003:5');
+  });
+
+  it('exposes the selected result as a pressed toggle button', async () => {
+    const props = {
+      simulationId: 'sim-123',
+      onSelectResult: vi.fn(),
+    };
+    const { rerender } = render(<JobResultListCard {...props} />);
+    const resultButton = await screen.findByTitle('결과 상세 선택');
+
+    expect(resultButton).toHaveAttribute('aria-pressed', 'false');
+
+    rerender(
+      <JobResultListCard
+        {...props}
+        selectedResultId={completedResult.resultId}
+      />,
+    );
+
+    expect(screen.getByTitle('결과 상세 선택')).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('blocks job cancel and visualization action while a backend action is pending', async () => {

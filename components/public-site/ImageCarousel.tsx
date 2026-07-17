@@ -1,4 +1,6 @@
-import React from 'react';
+'use client';
+
+import React, { useEffect, useState } from 'react';
 import Image from 'next/image';
 import {
   Carousel,
@@ -6,6 +8,7 @@ import {
   CarouselItem,
   CarouselNext,
   CarouselPrevious,
+  type CarouselApi,
 } from "@/components/ui/carousel";
 import { getMediaItemKey } from './mediaItemKeys';
 import { resolveCmsAssetUrl } from '@/lib/cmsUtils';
@@ -35,6 +38,22 @@ export function resolveImageCarouselItems(items: ImageCarouselItem[] = []): Medi
 
 export function ImageCarousel({ items }: ImageCarouselProps) {
   const resolvedItems = resolveImageCarouselItems(items);
+  const [api, setApi] = useState<CarouselApi>();
+  const [currentSlide, setCurrentSlide] = useState(1);
+
+  useEffect(() => {
+    if (!api) return;
+
+    const updateCurrentSlide = () => setCurrentSlide(api.selectedScrollSnap() + 1);
+    updateCurrentSlide();
+    api.on('select', updateCurrentSlide);
+    api.on('reInit', updateCurrentSlide);
+
+    return () => {
+      api.off('select', updateCurrentSlide);
+      api.off('reInit', updateCurrentSlide);
+    };
+  }, [api]);
 
   if (resolvedItems.length === 0) {
     return (
@@ -45,10 +64,20 @@ export function ImageCarousel({ items }: ImageCarouselProps) {
   }
 
   return (
-    <Carousel className="w-full elegant-shadow rounded-lg bg-white border relative group">
+    <Carousel
+      aria-label="Research media"
+      className="group relative w-full rounded-lg border bg-white elegant-shadow"
+      setApi={setApi}
+    >
+      <p aria-atomic="true" aria-live="polite" className="sr-only">
+        Slide {currentSlide} of {resolvedItems.length}: {resolvedItems[currentSlide - 1]?.alt || 'Research media'}
+      </p>
       <CarouselContent>
         {resolvedItems.map((item, index) => (
-          <CarouselItem key={getMediaItemKey(item, index)}>
+          <CarouselItem
+            aria-label={`${index + 1} of ${resolvedItems.length}`}
+            key={getMediaItemKey(item, index)}
+          >
             <div className="flex flex-col">
               {/* 미디어 영역 */}
               <div className="aspect-video bg-white relative flex items-center justify-center overflow-hidden rounded-t-lg">
@@ -56,10 +85,10 @@ export function ImageCarousel({ items }: ImageCarouselProps) {
                   <video
                     src={item.url}
                     className="w-full h-full object-contain"
-                    autoPlay 
-                    loop 
+                    controls
                     muted 
                     playsInline
+                    preload="metadata"
                   />
                 ) : (
                   <Image
@@ -89,10 +118,12 @@ export function ImageCarousel({ items }: ImageCarouselProps) {
       
       {/* 화살표 스타일 */}
       <CarouselPrevious 
-        className="left-4 h-10 w-10 border border-border/50 bg-background/80 hover:bg-background shadow-md opacity-0 group-hover:opacity-100 transition-all duration-200" 
+        aria-label="Previous research media"
+        className="left-4 h-10 w-10 border border-border/50 bg-background/80 opacity-0 shadow-md transition-[opacity,background-color] duration-200 hover:bg-background focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 motion-reduce:transition-none [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11 [@media(pointer:coarse)]:opacity-100"
       />
       <CarouselNext 
-        className="right-4 h-10 w-10 border border-border/50 bg-background/80 hover:bg-background shadow-md opacity-0 group-hover:opacity-100 transition-all duration-200" 
+        aria-label="Next research media"
+        className="right-4 h-10 w-10 border border-border/50 bg-background/80 opacity-0 shadow-md transition-[opacity,background-color] duration-200 hover:bg-background focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 motion-reduce:transition-none [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11 [@media(pointer:coarse)]:opacity-100"
       />
     </Carousel>
   );

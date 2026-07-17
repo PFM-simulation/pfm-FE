@@ -1,4 +1,5 @@
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { createElement, type ReactNode } from 'react';
+import { act, render, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -10,6 +11,7 @@ import {
   getSlidingTimestepWindow,
   useVtkTimestepCache,
 } from './useVtkTimestepCache';
+import { VtkRequestCacheProvider } from './VtkRequestCache';
 
 vi.mock('@/lib/api/results', () => ({
   getResultFieldTimestepContent: vi.fn(),
@@ -365,6 +367,80 @@ describe('useVtkTimestepCache', () => {
     expect(result.current.cachedTimesteps).toEqual([0]);
     expect(listTimestepsMock).toHaveBeenCalledTimes(1);
     expect(getContentMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('shares identical pane requests while keeping each pane timestep independent', async () => {
+    listTimestepsMock.mockResolvedValue({ total_timesteps: 2 });
+
+    const { result } = renderHook(() => ({
+      left: useVtkTimestepCache({
+        resultId: 'result-shared',
+        fieldName: 'phase',
+        metadataPollMs: 60_000,
+      }),
+      right: useVtkTimestepCache({
+        resultId: 'result-shared',
+        fieldName: 'phase',
+        metadataPollMs: 60_000,
+      }),
+    }), {
+      wrapper: ({ children }: { children: ReactNode }) => createElement(
+        VtkRequestCacheProvider,
+        null,
+        children,
+      ),
+    });
+
+    await waitFor(() => {
+      expect(result.current.left.currentContent?.timestep).toBe(0);
+      expect(result.current.right.currentContent?.timestep).toBe(0);
+    });
+
+    expect(listTimestepsMock).toHaveBeenCalledTimes(1);
+    expect(getContentMock).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      result.current.left.setCurrentTimestep(1);
+    });
+
+    await waitFor(() => {
+      expect(result.current.left.currentContent?.timestep).toBe(1);
+    });
+
+    expect(result.current.right.currentTimestep).toBe(0);
+    expect(result.current.right.currentContent?.timestep).toBe(0);
+    expect(getContentMock.mock.calls.map(call => call[2])).toEqual([0, 1]);
+  });
+
+  it('reuses resolved metadata when a viewer remounts inside the same provider', async () => {
+    function Viewer() {
+      useVtkTimestepCache({
+        resultId: 'result-shared',
+        fieldName: 'phase',
+        metadataPollMs: 60_000,
+      });
+      return null;
+    }
+
+    const renderTree = (showViewer: boolean) => createElement(
+      VtkRequestCacheProvider,
+      null,
+      showViewer ? createElement(Viewer) : null,
+    );
+    const view = render(renderTree(true));
+
+    await waitFor(() => {
+      expect(listTimestepsMock).toHaveBeenCalledTimes(1);
+      expect(getContentMock).toHaveBeenCalledTimes(1);
+    });
+
+    view.rerender(renderTree(false));
+    view.rerender(renderTree(true));
+
+    await waitFor(() => {
+      expect(getContentMock).toHaveBeenCalledTimes(1);
+    });
+    expect(listTimestepsMock).toHaveBeenCalledTimes(1);
   });
 
   it('keeps silent metadata refresh in the background without setting pending state', async () => {

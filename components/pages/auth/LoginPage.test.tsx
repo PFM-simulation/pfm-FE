@@ -1,7 +1,19 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LoginPage } from './LoginPage';
+
+const navigationMocks = vi.hoisted(() => ({
+  navigateToPostLoginDestination: vi.fn(),
+}));
+
+vi.mock('./postLoginRedirect', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./postLoginRedirect')>();
+  return {
+    ...actual,
+    navigateToPostLoginDestination: navigationMocks.navigateToPostLoginDestination,
+  };
+});
 
 function jsonResponse(body: unknown, init: ResponseInit = {}) {
   return new Response(JSON.stringify(body), {
@@ -45,6 +57,43 @@ async function openPasswordResetDialog() {
   };
 }
 
+async function openEmailVerificationDialog() {
+  fetchMock().mockResolvedValueOnce(
+    jsonResponse(
+      {
+        accessToken: 'access-token',
+        refreshToken: 'refresh-token',
+        tokenType: 'Bearer',
+        expiresIn: 3600,
+        user: {
+          userId: 'user-uuid',
+          loginId: 'hong-user',
+          email: 'researcher@example.com',
+          emailVerified: false,
+          emailVerifiedAt: null,
+          name: '홍길동',
+          organization: 'Kookmin University',
+          role: 'user',
+          status: 'active',
+        },
+      },
+      { status: 200 },
+    ),
+  );
+
+  const user = userEvent.setup();
+  render(<LoginPage />);
+
+  await user.type(screen.getByLabelText('아이디'), 'hong-user');
+  await user.type(screen.getByLabelText('비밀번호'), 'password123');
+  await user.click(screen.getByRole('button', { name: '로그인' }));
+
+  return {
+    user,
+    dialog: await screen.findByRole('dialog', { name: '이메일 인증이 필요합니다' }),
+  };
+}
+
 async function fillSignupForm(user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement) {
   await user.type(within(dialog).getByLabelText('이름'), '홍길동');
   await user.type(within(dialog).getByLabelText('로그인 아이디'), 'hong-user');
@@ -57,7 +106,144 @@ describe('PFM LoginPage', () => {
   beforeEach(() => {
     sessionStorage.clear();
     vi.restoreAllMocks();
+    navigationMocks.navigateToPostLoginDestination.mockReset();
+    window.history.replaceState({}, '', '/pfm_chat/login');
     global.fetch = vi.fn();
+  });
+
+  it('exposes login autofill metadata and coarse interaction targets', () => {
+    render(<LoginPage />);
+
+    expect(screen.getByLabelText('아이디')).toHaveAttribute('name', 'userId');
+    expect(screen.getByLabelText('아이디')).toHaveAttribute('autocomplete', 'username');
+    expect(screen.getByLabelText('아이디')).toHaveClass('min-h-11');
+    expect(screen.getByLabelText('비밀번호')).toHaveAttribute('name', 'password');
+    expect(screen.getByLabelText('비밀번호')).toHaveAttribute('autocomplete', 'current-password');
+    expect(screen.getByRole('button', { name: '로그인' })).toHaveClass('min-h-11');
+  });
+
+  it('announces a login error, connects it to the fields, and focuses the first field', async () => {
+    fetchMock().mockResolvedValueOnce(
+      jsonResponse(
+        { error: { code: 'UNAUTHORIZED', message: 'invalid credentials', details: {} } },
+        { status: 401 },
+      ),
+    );
+
+    const user = userEvent.setup();
+    render(<LoginPage />);
+    const userIdField = screen.getByLabelText('아이디');
+
+    await user.type(userIdField, 'invalid-user');
+    await user.type(screen.getByLabelText('비밀번호'), 'invalid-password');
+    await user.click(screen.getByRole('button', { name: '로그인' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('아이디 또는 비밀번호가 올바르지 않습니다.');
+    expect(userIdField).toHaveAttribute('aria-invalid', 'true');
+    expect(userIdField).toHaveAttribute('aria-describedby', 'login-error');
+    await waitFor(() => expect(userIdField).toHaveFocus());
+  });
+
+  it('consumes a safe next path after a verified login', async () => {
+    window.history.replaceState(
+      {},
+      '',
+      '/pfm_chat/login?next=%2Fboard%2Fnews%2F12%2Fedit%3Fmode%3Dreview',
+    );
+    fetchMock().mockResolvedValueOnce(
+      jsonResponse(
+        {
+          accessToken: 'access-token',
+          refreshToken: 'refresh-token',
+          tokenType: 'Bearer',
+          expiresIn: 3600,
+          user: {
+            userId: 'admin-uuid',
+            loginId: 'cms-admin',
+            email: 'admin@example.com',
+            emailVerified: true,
+            emailVerifiedAt: '2026-07-01T00:00:00Z',
+            name: 'CMS Admin',
+            role: 'admin',
+            status: 'active',
+          },
+        },
+        { status: 200 },
+      ),
+    );
+
+    const user = userEvent.setup();
+    render(<LoginPage />);
+    await user.type(screen.getByLabelText('아이디'), 'cms-admin');
+    await user.type(screen.getByLabelText('비밀번호'), 'password123');
+    await user.click(screen.getByRole('button', { name: '로그인' }));
+
+    await waitFor(() =>
+      expect(navigationMocks.navigateToPostLoginDestination).toHaveBeenCalledWith(
+        '/board/news/12/edit?mode=review',
+      ),
+    );
+  });
+
+  it('falls back to the workbench instead of following an external next URL', async () => {
+    window.history.replaceState(
+      {},
+      '',
+      '/pfm_chat/login?next=https%3A%2F%2Fattacker.example%2Fsteal',
+    );
+    fetchMock().mockResolvedValueOnce(
+      jsonResponse(
+        {
+          accessToken: 'access-token',
+          refreshToken: 'refresh-token',
+          tokenType: 'Bearer',
+          expiresIn: 3600,
+          user: {
+            userId: 'admin-uuid',
+            loginId: 'cms-admin',
+            email: 'admin@example.com',
+            emailVerified: true,
+            emailVerifiedAt: '2026-07-01T00:00:00Z',
+            name: 'CMS Admin',
+            role: 'admin',
+            status: 'active',
+          },
+        },
+        { status: 200 },
+      ),
+    );
+
+    const user = userEvent.setup();
+    render(<LoginPage />);
+    await user.type(screen.getByLabelText('아이디'), 'cms-admin');
+    await user.type(screen.getByLabelText('비밀번호'), 'password123');
+    await user.click(screen.getByRole('button', { name: '로그인' }));
+
+    await waitFor(() =>
+      expect(navigationMocks.navigateToPostLoginDestination).toHaveBeenCalledWith('/simulation2'),
+    );
+  });
+
+  it('adds names, autocomplete hints, and coarse targets to account request fields', async () => {
+    const { dialog } = await openSignupDialog();
+
+    expect(within(dialog).getByLabelText('이름')).toHaveAttribute('name', 'name');
+    expect(within(dialog).getByLabelText('이름')).toHaveAttribute('autocomplete', 'name');
+    expect(within(dialog).getByLabelText('로그인 아이디')).toHaveAttribute('autocomplete', 'username');
+    expect(within(dialog).getByLabelText('비밀번호')).toHaveAttribute('autocomplete', 'new-password');
+    expect(within(dialog).getByRole('button', { name: '신청 제출' })).toHaveClass('min-h-11');
+  });
+
+  it('announces account request validation and focuses the first invalid field', async () => {
+    const { user, dialog } = await openSignupDialog();
+    const nameField = within(dialog).getByLabelText('이름');
+
+    await user.click(within(dialog).getByRole('button', { name: '신청 제출' }));
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('이름은 2자 이상 입력해 주세요.');
+    expect(nameField).toHaveAttribute('aria-invalid', 'true');
+    expect(nameField).toHaveAttribute('aria-describedby', 'signup-error');
+    await waitFor(() => expect(nameField).toHaveFocus());
   });
 
   it('does not link to the legacy password reset flow', () => {
@@ -283,6 +469,81 @@ describe('PFM LoginPage', () => {
 
     expect(sessionStorage.getItem('access_token')).toBeNull();
     expect(sessionStorage.getItem('refresh_token')).toBeNull();
+  });
+
+  it('consumes the same safe next path after email verification completes', async () => {
+    window.history.replaceState(
+      {},
+      '',
+      '/pfm_chat/login?next=%2Fboard%2Fgallery%2F42%2Fedit',
+    );
+    const { user, dialog } = await openEmailVerificationDialog();
+    expect(navigationMocks.navigateToPostLoginDestination).not.toHaveBeenCalled();
+    fetchMock().mockResolvedValueOnce(
+      jsonResponse(
+        {
+          email: 'researcher@example.com',
+          emailVerified: true,
+          emailVerifiedAt: '2026-07-16T00:00:00Z',
+          message: 'verified',
+        },
+        { status: 200 },
+      ),
+    );
+
+    await user.type(within(dialog).getByLabelText('인증 코드'), '123456');
+    await user.click(within(dialog).getByRole('button', { name: '인증 완료 후 로그인' }));
+
+    await waitFor(() =>
+      expect(navigationMocks.navigateToPostLoginDestination).toHaveBeenCalledWith(
+        '/board/gallery/42/edit',
+      ),
+    );
+  });
+
+  it('classifies EMAIL_VERIFICATION_NOT_REQUIRED before the generic 409 fallback', async () => {
+    const { user, dialog } = await openEmailVerificationDialog();
+    fetchMock().mockResolvedValueOnce(
+      jsonResponse(
+        {
+          error: {
+            code: 'EMAIL_VERIFICATION_NOT_REQUIRED',
+            message: 'email verification is not required',
+            details: {},
+          },
+        },
+        { status: 409 },
+      ),
+    );
+
+    await user.click(within(dialog).getByRole('button', { name: '인증 코드 발송' }));
+
+    expect(
+      await within(dialog).findByText('이 계정은 이메일 인증이 필요하지 않습니다. 다시 로그인해 주세요.'),
+    ).toBeInTheDocument();
+  });
+
+  it('classifies an invalid verification code before the generic 400 fallback', async () => {
+    const { user, dialog } = await openEmailVerificationDialog();
+    fetchMock().mockResolvedValueOnce(
+      jsonResponse(
+        {
+          error: {
+            code: 'EMAIL_VERIFICATION_CODE_INVALID',
+            message: 'verification code expired',
+            details: {},
+          },
+        },
+        { status: 400 },
+      ),
+    );
+
+    await user.type(within(dialog).getByLabelText('인증 코드'), '123456');
+    await user.click(within(dialog).getByRole('button', { name: '인증 완료 후 로그인' }));
+
+    expect(
+      await within(dialog).findByText('인증 코드가 올바르지 않거나 만료되었습니다.'),
+    ).toBeInTheDocument();
   });
 
   it('requests a password reset code and submits a matching new password', async () => {
