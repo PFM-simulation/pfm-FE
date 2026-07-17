@@ -9,6 +9,7 @@
 
 .chatView {
   padding: 16px;
+  background: var(--pfm-surface, #fff);
 }
 
 .chatContent {
