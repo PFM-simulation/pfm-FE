@@ -2,8 +2,6 @@
 
 import type { ReactNode } from 'react';
 
-import styles from './WorkbenchView.module.css';
-
 interface ChatWorkbenchViewProps {
   children: ReactNode;
 }
@@ -12,8 +10,8 @@ export function ChatWorkbenchView({
   children,
 }: ChatWorkbenchViewProps) {
   return (
-    <div className={styles.chatView}>
-      <div className={styles.chatContent}>
+    <div className="h-full min-h-0 p-3">
+      <div className="h-full min-h-0 overflow-hidden">
         {children}
       </div>
     </div>

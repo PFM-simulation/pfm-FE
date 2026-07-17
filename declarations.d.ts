@@ -5,5 +5,3 @@ declare module '*.css' {
 }
 
 declare module '@kitware/vtk.js/Rendering/Profiles/Geometry';
-
-declare module 'quill-image-resize-module-react';

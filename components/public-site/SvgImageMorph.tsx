@@ -1,12 +1,10 @@
-import styles from './public-site/SvgImageMorph/SvgImageMorph.module.css';
-
 interface SvgImageMorphProps {
   imageUrls: string[];
-  // '배우'가 GSAP?�로 ?��?지�?찾을 ???�도�??�래???�름??받습?�다.
+  // '배우'가 GSAP으로 이미지를 찾을 수 있도록 클래스 이름을 받습니다.
   imageClassName?: string;
 }
 
-// ⬇️ GSAP, ?? 로직??모두 ?�거???�수 UI 컴포?�트 ⬇️
+// ⬇️ GSAP, 훅, 로직이 모두 제거된 순수 UI 컴포넌트 ⬇️
 export function SvgImageMorph({ imageUrls, imageClassName = "morph-image" }: SvgImageMorphProps) {
   if (imageUrls.length === 0) return null;
 
@@ -23,7 +21,7 @@ export function SvgImageMorph({ imageUrls, imageClassName = "morph-image" }: Svg
           <feDisplacementMap 
             in="SourceGraphic" 
             in2="noise" 
-            scale="0" // GSAP???�어
+            scale="0" // GSAP이 제어
             xChannelSelector="R" 
             yChannelSelector="G" 
           />
@@ -38,7 +36,11 @@ export function SvgImageMorph({ imageUrls, imageClassName = "morph-image" }: Svg
           y="0"
           width="100%"
           height="100%"
-          className={`${imageClassName} ${styles.morphImage}`}
+          className={imageClassName} // '배우'가 찾을 수 있는 클래스
+          style={{
+            filter: 'url(#displacement-filter)',
+            opacity: 0, // GSAP이 제어
+          }}
         />
       ))}
     </svg>

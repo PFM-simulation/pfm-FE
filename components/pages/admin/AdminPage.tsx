@@ -452,11 +452,11 @@ export function AdminPage({
   }, [handleQuillFileIntent]);
 
   const handleContentChange = useCallback((html: string) => {
-    setContent(html);
+    setContent(stripUnsafeCmsHtmlImages(html));
   }, []);
 
   const handleContentKoChange = useCallback((html: string) => {
-    setContentKo(html);
+    setContentKo(stripUnsafeCmsHtmlImages(html));
   }, []);
 
   const modules = useMemo(() => ({

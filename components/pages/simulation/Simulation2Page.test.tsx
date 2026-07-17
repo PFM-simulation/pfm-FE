@@ -574,6 +574,24 @@ describe('Simulation2Page chat input', () => {
     expect(screen.getByRole('button', { name: /Sheet/ })).toBeInTheDocument();
   });
 
+  it('opens the experiment dashboard from the workbench for ADMIN users', async () => {
+    const user = userEvent.setup();
+    renderPage({ userRole: 'admin' });
+
+    await user.click(screen.getByRole('button', { name: '실험 대시보드 열기' }));
+
+    expect(mocks.routerPush).toHaveBeenCalledWith('/simulation2/experiments');
+  });
+
+  it.each<[string | null]>([['user'], ['kmu_cmsl'], [null]])(
+    'does not expose the experiment dashboard action to the %s role',
+    (userRole) => {
+      renderPage({ userRole });
+
+      expect(screen.queryByRole('button', { name: '실험 대시보드 열기' })).not.toBeInTheDocument();
+    },
+  );
+
   it.each(['completed', 'failed'] as const)(
     'opens the feedback prompt when the monitored job becomes %s',
     async (terminalStatus) => {

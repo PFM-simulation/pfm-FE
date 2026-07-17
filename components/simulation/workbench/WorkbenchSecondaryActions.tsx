@@ -4,6 +4,7 @@ import {
   Bug,
   ExternalLink,
   FileSpreadsheet,
+  FlaskConical,
   MoreHorizontal,
   RefreshCw,
 } from 'lucide-react';
@@ -23,6 +24,7 @@ import { BUG_REPORT_FORM_URL } from './bugReportLink';
 
 interface WorkbenchSecondaryActionsProps {
   onRefresh: () => void;
+  onOpenExperimentDashboard?: () => void;
   onOpenFeedbackSheet?: () => void;
 }
 
@@ -31,12 +33,16 @@ interface WorkbenchSecondaryActionsProps {
  */
 export function WorkbenchSecondaryActions({
   onRefresh,
+  onOpenExperimentDashboard,
   onOpenFeedbackSheet,
 }: WorkbenchSecondaryActionsProps) {
   const { t } = useOptionalLanguage();
-  const menuLabel = onOpenFeedbackSheet
-    ? `${t('simulation2.toolbar.refresh')} / Feedback sheet / ${t('pfm.action.bug_report')}`
-    : `${t('simulation2.toolbar.refresh')} / ${t('pfm.action.bug_report')}`;
+  const menuLabel = [
+    t('simulation2.toolbar.refresh'),
+    ...(onOpenExperimentDashboard ? ['실험 대시보드'] : []),
+    ...(onOpenFeedbackSheet ? ['Feedback sheet'] : []),
+    t('pfm.action.bug_report'),
+  ].join(' / ');
 
   return (
     <>
@@ -52,6 +58,20 @@ export function WorkbenchSecondaryActions({
         >
           <RefreshCw className="h-4 w-4" />
         </Button>
+        {onOpenExperimentDashboard && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-9 shrink-0 rounded-[var(--pfm-radius-control,8px)] border-[var(--pfm-border,#d9e2ec)] px-2.5 text-xs text-[var(--pfm-text-muted,#5d6b7c)] [@media(pointer:coarse)]:h-11"
+            onClick={onOpenExperimentDashboard}
+            title="실험 대시보드 열기"
+            aria-label="실험 대시보드 열기"
+          >
+            <FlaskConical className="h-3.5 w-3.5 min-[900px]:mr-1.5" />
+            <span className="hidden min-[900px]:inline">실험</span>
+          </Button>
+        )}
         {onOpenFeedbackSheet && (
           <Button
             type="button"
@@ -93,6 +113,15 @@ export function WorkbenchSecondaryActions({
               <RefreshCw className="h-4 w-4" />
               {t('simulation2.toolbar.refresh')}
             </DropdownMenuItem>
+            {onOpenExperimentDashboard && (
+              <DropdownMenuItem
+                className="min-h-11 gap-2 rounded-[var(--pfm-radius-control,8px)] text-sm"
+                onSelect={onOpenExperimentDashboard}
+              >
+                <FlaskConical className="h-4 w-4" />
+                실험 대시보드
+              </DropdownMenuItem>
+            )}
             {onOpenFeedbackSheet && (
               <DropdownMenuItem
                 className="min-h-11 gap-2 rounded-[var(--pfm-radius-control,8px)] text-sm"
