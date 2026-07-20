@@ -54,7 +54,7 @@ function createAbortError() {
 }
 
 export class VtkRequestCache {
-  private readonly maxContentEntries: number;
+  private maxContentEntries: number;
 
   private readonly metadataRequests = new Map<string, Promise<ResultFieldTimestepsResponse>>();
 
@@ -66,6 +66,11 @@ export class VtkRequestCache {
 
   constructor(maxContentEntries = VTK_SHARED_CONTENT_CACHE_MAX_ENTRIES) {
     this.maxContentEntries = Math.max(1, Math.trunc(maxContentEntries));
+  }
+
+  setMaxContentEntries(maxContentEntries: number) {
+    this.maxContentEntries = Math.max(1, Math.trunc(maxContentEntries));
+    this.trimContentCache();
   }
 
   getTimesteps(
@@ -158,6 +163,10 @@ export class VtkRequestCache {
     this.contentCache.delete(key);
     this.contentCache.set(key, data);
 
+    this.trimContentCache();
+  }
+
+  private trimContentCache() {
     while (this.contentCache.size > this.maxContentEntries) {
       const oldestKey = this.contentCache.keys().next().value as string | undefined;
       if (oldestKey === undefined) break;
@@ -219,9 +228,19 @@ export class VtkRequestCache {
 
 const VtkRequestCacheContext = createContext<VtkRequestCache | null>(null);
 
-export function VtkRequestCacheProvider({ children }: { children: ReactNode }) {
+export function VtkRequestCacheProvider({
+  children,
+  maxContentEntries = VTK_SHARED_CONTENT_CACHE_MAX_ENTRIES,
+}: {
+  children: ReactNode;
+  maxContentEntries?: number;
+}) {
   const cacheRef = useRef<VtkRequestCache | null>(null);
-  if (cacheRef.current === null) cacheRef.current = new VtkRequestCache();
+  if (cacheRef.current === null) {
+    cacheRef.current = new VtkRequestCache(maxContentEntries);
+  } else {
+    cacheRef.current.setMaxContentEntries(maxContentEntries);
+  }
 
   useEffect(() => {
     const cache = cacheRef.current;
