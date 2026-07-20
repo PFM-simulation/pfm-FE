@@ -1,6 +1,8 @@
 import { motion, Transition, Easing } from 'motion/react';
 import { useEffect, useRef, useState, useMemo } from 'react';
 
+import { usePrefersReducedMotion } from '@/hooks/use-prefers-reduced-motion';
+
 type BlurTextProps = {
   text?: string;
   delay?: number;
@@ -43,11 +45,17 @@ const BlurText: React.FC<BlurTextProps> = ({
   onAnimationComplete,
   stepDuration = 0.35
 }) => {
+  const prefersReducedMotion = usePrefersReducedMotion();
   const elements = animateBy === 'words' ? text.split(' ') : text.split('');
   const [inView, setInView] = useState(false);
   const ref = useRef<HTMLParagraphElement>(null);
 
   useEffect(() => {
+    if (prefersReducedMotion) {
+      setInView(true);
+      return undefined;
+    }
+
     if (!ref.current) return;
     const observer = new IntersectionObserver(
       ([entry]) => {
@@ -60,7 +68,7 @@ const BlurText: React.FC<BlurTextProps> = ({
     );
     observer.observe(ref.current);
     return () => observer.disconnect();
-  }, [threshold, rootMargin]);
+  }, [prefersReducedMotion, threshold, rootMargin]);
 
   const defaultFrom = useMemo(
     () =>
@@ -102,9 +110,11 @@ const BlurText: React.FC<BlurTextProps> = ({
         return (
           <motion.span
             key={index}
-            initial={fromSnapshot}
-            animate={inView ? animateKeyframes : fromSnapshot}
-            transition={spanTransition}
+            initial={prefersReducedMotion ? false : fromSnapshot}
+            animate={prefersReducedMotion
+              ? toSnapshots[toSnapshots.length - 1] ?? { opacity: 1, y: 0, filter: 'blur(0px)' }
+              : inView ? animateKeyframes : fromSnapshot}
+            transition={prefersReducedMotion ? { duration: 0 } : spanTransition}
             onAnimationComplete={index === elements.length - 1 ? onAnimationComplete : undefined}
             style={{
               display: 'inline-block',

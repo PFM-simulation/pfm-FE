@@ -93,6 +93,8 @@ export function GalleryListPage({
 
       <div className="flex flex-col sm:flex-row items-center justify-center gap-2 max-w-lg mx-auto">
         <Input 
+          aria-label="갤러리 검색어"
+          name="gallery-search"
           type="text" 
           placeholder="제목으로 검색..." 
           value={searchTerm}
@@ -111,7 +113,14 @@ export function GalleryListPage({
             <ScrollAnimation delay={100}>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
                 {posts.map((post) => (
-                  <Card key={post.id} className="elegant-shadow smooth-transition hover:shadow-lg cursor-pointer overflow-hidden group" onClick={() => onPostClick(post.id)}>
+                  <button
+                    key={post.id}
+                    type="button"
+                    aria-label={`${getTitle(post)} 갤러리 게시글 열기`}
+                    className="group min-h-11 rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                    onClick={() => onPostClick(post.id)}
+                  >
+                  <Card className="overflow-hidden elegant-shadow smooth-transition hover:shadow-lg motion-reduce:transition-none">
                     <div className="aspect-video overflow-hidden border-b relative">
                       <CmsImage
                         src={getPreviewImageUrl(post)}
@@ -125,6 +134,7 @@ export function GalleryListPage({
                       <CardDescription className="text-xs sm:text-sm">{new Date(post.created_at).toLocaleDateString()}</CardDescription>
                     </CardHeader>
                   </Card>
+                  </button>
                 ))}
               </div>
             </ScrollAnimation>

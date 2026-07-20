@@ -111,17 +111,21 @@ export function MembersPage() {
           {/* --- ⬇️ 통계 카드 그리드를 반응형으로 수정 ⬇️ --- */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-6">
             {Object.entries(groupedMembers).map(([position, membersList]) => membersList.length > 0 && (
-              <Card 
-                key={position} 
-                className={`elegant-shadow text-center cursor-pointer transition-all duration-300 ${activeFilter === position ? 'ring-2 ring-primary' : 'hover:bg-muted/50'}`}
+              <button
+                key={position}
+                type="button"
+                aria-pressed={activeFilter === position}
+                className="min-h-11 rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                 onClick={() => handleFilterClick(position)}
               >
-                <CardContent className="pt-4 sm:pt-6">
-                  {/* --- ⬇️ 통계 숫자 크기를 반응형으로 수정 ⬇️ --- */}
-                  <div className="text-2xl font-bold text-primary mb-1 sm:text-3xl sm:mb-2">{membersList.length}</div>
-                  <p className="text-xs sm:text-sm text-muted-foreground">{position.replace(' Researcher', '').replace(' Student', '')}</p>
-                </CardContent>
-              </Card>
+                <Card className={`h-full elegant-shadow text-center transition-all duration-300 motion-reduce:transition-none ${activeFilter === position ? 'ring-2 ring-primary' : 'hover:bg-muted/50'}`}>
+                  <CardContent className="pt-4 sm:pt-6">
+                    {/* --- ⬇️ 통계 숫자 크기를 반응형으로 수정 ⬇️ --- */}
+                    <div className="text-2xl font-bold text-primary mb-1 sm:text-3xl sm:mb-2">{membersList.length}</div>
+                    <p className="text-xs sm:text-sm text-muted-foreground">{position.replace(' Researcher', '').replace(' Student', '')}</p>
+                  </CardContent>
+                </Card>
+              </button>
             ))}
           </div>
         </ScrollAnimation>
@@ -133,11 +137,15 @@ export function MembersPage() {
               {/* --- ⬇️ 멤버 카드 그리드를 반응형으로 수정 ⬇️ --- */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
                 {group.members.map((member) => (
-                  <Card 
+                  <button
                     key={member.id}
-                    className="elegant-shadow smooth-transition hover:shadow-lg cursor-pointer"
+                    type="button"
+                    aria-haspopup="dialog"
+                    aria-label={`${member.name} 상세 정보 열기`}
+                    className="rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                     onClick={() => setSelectedMember(member)}
                   >
+                    <Card className="h-full elegant-shadow smooth-transition hover:shadow-lg motion-reduce:transition-none">
                     <CardContent className="p-4">
                        {/* --- ⬇️ 멤버 카드 내부 레이아웃을 반응형으로 수정 ⬇️ --- */}
                       <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4 sm:gap-6 text-center sm:text-left">
@@ -179,7 +187,8 @@ export function MembersPage() {
                         </div>
                       </div>
                     </CardContent>
-                  </Card>
+                    </Card>
+                  </button>
                 ))}
               </div>
             </div>

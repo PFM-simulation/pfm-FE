@@ -3,15 +3,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
-  getResultFieldTimestepContent,
-  listResultFieldTimesteps,
   type ResultFieldTimestepContentResponse,
 } from '@/lib/api/results';
 
-export const VTK_TIMESTEP_CACHE_RADIUS = 5;
+import { useVtkRequestCache } from './VtkRequestCache';
+import {
+  VTK_CACHE_DEFAULT_NEXT_STEPS,
+  VTK_CACHE_DEFAULT_PREVIOUS_STEPS,
+  clampVtkCacheStepCount,
+} from './vtkCachePreferences';
+
 export const VTK_TIMESTEP_METADATA_POLL_MS = 10_000;
 export const VTK_TIMESTEP_MAX_IN_FLIGHT_REQUESTS = 6;
-export const VTK_TIMESTEP_RETAINED_CACHE_EXTRA = 4;
+export const VTK_TIMESTEP_RETAINED_CACHE_EXTRA = 0;
 
 export type VtkTimestepCacheEntry =
   | { status: 'loading' }
@@ -28,7 +32,8 @@ interface UseVtkTimestepCacheParams {
   resultId: string | null;
   fieldName: string | null;
   enabled?: boolean;
-  cacheRadius?: number;
+  cachePreviousSteps?: number;
+  cacheNextSteps?: number;
   maxInFlightRequests?: number;
   metadataPollMs?: number;
   retainedCacheExtra?: number;
@@ -36,6 +41,7 @@ interface UseVtkTimestepCacheParams {
 
 interface RefreshMetadataOptions {
   silent?: boolean;
+  refresh?: boolean;
 }
 
 export interface UseVtkTimestepCacheResult {
@@ -87,11 +93,20 @@ export function buildTimestepIndexRange(totalTimesteps: number): number[] {
 export function getSlidingTimestepWindow(
   timesteps: number[],
   center: number | null,
-  radius = VTK_TIMESTEP_CACHE_RADIUS,
+  previousSteps = VTK_CACHE_DEFAULT_PREVIOUS_STEPS,
+  nextSteps = VTK_CACHE_DEFAULT_NEXT_STEPS,
 ): number[] {
   if (center === null || !Number.isFinite(center)) return [];
-  const lower = center - radius;
-  const upper = center + radius;
+  const normalizedPreviousSteps = clampVtkCacheStepCount(
+    previousSteps,
+    VTK_CACHE_DEFAULT_PREVIOUS_STEPS,
+  );
+  const normalizedNextSteps = clampVtkCacheStepCount(
+    nextSteps,
+    VTK_CACHE_DEFAULT_NEXT_STEPS,
+  );
+  const lower = center - normalizedPreviousSteps;
+  const upper = center + normalizedNextSteps;
   return uniqueSortedTimesteps(timesteps).filter(
     timestep => timestep >= lower && timestep <= upper,
   );
@@ -168,11 +183,13 @@ export function useVtkTimestepCache({
   resultId,
   fieldName,
   enabled = true,
-  cacheRadius = VTK_TIMESTEP_CACHE_RADIUS,
+  cachePreviousSteps = VTK_CACHE_DEFAULT_PREVIOUS_STEPS,
+  cacheNextSteps = VTK_CACHE_DEFAULT_NEXT_STEPS,
   maxInFlightRequests = VTK_TIMESTEP_MAX_IN_FLIGHT_REQUESTS,
   metadataPollMs = VTK_TIMESTEP_METADATA_POLL_MS,
   retainedCacheExtra = VTK_TIMESTEP_RETAINED_CACHE_EXTRA,
 }: UseVtkTimestepCacheParams): UseVtkTimestepCacheResult {
+  const requestCache = useVtkRequestCache();
   const [currentTimestep, setCurrentTimestepState] = useState<number | null>(null);
   const [timesteps, setTimesteps] = useState<number[]>([]);
   const [totalTimesteps, setTotalTimesteps] = useState(0);
@@ -312,7 +329,9 @@ export function useVtkTimestepCache({
       setMetadataError(null);
     }
     try {
-      const response = await listResultFieldTimesteps(resultId, fieldName);
+      const response = await requestCache.getTimesteps(resultId, fieldName, {
+        refresh: options.refresh !== false,
+      });
       if (!isLatestRequest()) return;
 
       const nextTotalTimesteps = normalizeTotalTimesteps(response.total_timesteps);
@@ -340,12 +359,12 @@ export function useVtkTimestepCache({
         setMetadataPending(false);
       }
     }
-  }, [canLoad, fieldName, resultId]);
+  }, [canLoad, fieldName, requestCache, resultId]);
 
   useEffect(() => {
     if (!canLoad) return;
 
-    void refreshMetadata();
+    void refreshMetadata({ refresh: false });
     const interval = window.setInterval(() => {
       void refreshMetadata({ silent: true });
     }, metadataPollMs);
@@ -381,8 +400,13 @@ export function useVtkTimestepCache({
   }, []);
 
   const cacheWindow = useMemo(
-    () => getSlidingTimestepWindow(timesteps, currentTimestep, cacheRadius),
-    [cacheRadius, currentTimestep, timesteps],
+    () => getSlidingTimestepWindow(
+      timesteps,
+      currentTimestep,
+      cachePreviousSteps,
+      cacheNextSteps,
+    ),
+    [cacheNextSteps, cachePreviousSteps, currentTimestep, timesteps],
   );
   const cacheWindowSet = useMemo(() => new Set(cacheWindow), [cacheWindow]);
 
@@ -401,6 +425,15 @@ export function useVtkTimestepCache({
     const latestWindow = new Set(cacheWindow);
     latestWindowRef.current = latestWindow;
     latestCacheWindowRef.current = cacheWindow;
+
+    const abortedBufferTimesteps = new Set<number>();
+    inFlightTimestepsRef.current.forEach((request, timestep) => {
+      if (request.kind === 'current' || latestWindow.has(timestep)) return;
+      request.controller.abort();
+      inFlightTimestepsRef.current.delete(timestep);
+      abortedBufferTimesteps.add(timestep);
+    });
+    clearAbortedLoadingEntries(abortedBufferTimesteps);
 
     const currentWindowTimestep = (
       currentTimestep !== null && latestWindow.has(currentTimestep)
@@ -477,10 +510,10 @@ export function useVtkTimestepCache({
         kind: requestKind,
       });
 
-      void getResultFieldTimestepContent(resultId, fieldName, timestep, {
+      void requestCache.getContent(resultId, fieldName, timestep, {
         includePieces: true,
         signal: controller.signal,
-        })
+      })
         .then(data => {
           if (requestResourceVersion !== resourceVersionRef.current) return;
           if (latestCacheWindowRef.current.length === 0) return;
@@ -524,12 +557,14 @@ export function useVtkTimestepCache({
     cache,
     cacheWindow,
     canLoad,
+    clearAbortedLoadingEntries,
     currentTimestep,
     fieldName,
     maxInFlightRequests,
     resetCache,
     resultId,
     retainedCacheExtra,
+    requestCache,
   ]);
 
   const currentEntry = currentTimestep === null ? null : cache[currentTimestep] ?? null;

@@ -16,6 +16,7 @@ function FeedbackSheetInner() {
         <FeedbackSheetPage
           user={user}
           initialJobId={jobId}
+          mode="experimenter"
         />
       )}
     </ProtectedPfmRoute>

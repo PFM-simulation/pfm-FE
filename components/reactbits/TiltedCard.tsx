@@ -1,6 +1,8 @@
 import type { SpringOptions } from 'motion/react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion, useMotionValue, useSpring } from 'motion/react';
+
+import { usePrefersReducedMotion } from '@/hooks/use-prefers-reduced-motion';
 
 interface TiltedCardProps {
   imageSrc: React.ComponentProps<'img'>['src'];
@@ -39,6 +41,7 @@ export default function TiltedCard({
   overlayContent = null,
   displayOverlayContent = false
 }: TiltedCardProps) {
+  const prefersReducedMotion = usePrefersReducedMotion();
   const ref = useRef<HTMLElement>(null);
   const x = useMotionValue(0);
   const y = useMotionValue(0);
@@ -54,8 +57,17 @@ export default function TiltedCard({
 
   const [lastY, setLastY] = useState(0);
 
+  useEffect(() => {
+    if (!prefersReducedMotion) return;
+    opacity.set(0);
+    scale.set(1);
+    rotateX.set(0);
+    rotateY.set(0);
+    rotateFigcaption.set(0);
+  }, [opacity, prefersReducedMotion, rotateFigcaption, rotateX, rotateY, scale]);
+
   function handleMouse(e: React.MouseEvent<HTMLElement>) {
-    if (!ref.current) return;
+    if (prefersReducedMotion || !ref.current) return;
 
     const rect = ref.current.getBoundingClientRect();
     const offsetX = e.clientX - rect.left - rect.width / 2;
@@ -76,6 +88,7 @@ export default function TiltedCard({
   }
 
   function handleMouseEnter() {
+    if (prefersReducedMotion) return;
     scale.set(scaleOnHover);
     opacity.set(1);
   }

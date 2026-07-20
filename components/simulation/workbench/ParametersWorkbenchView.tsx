@@ -1,0 +1,120 @@
+'use client';
+
+import type { ReactNode } from 'react';
+import { AlertCircle, CheckCircle2, Loader2, MessageSquareText, Play } from 'lucide-react';
+
+import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
+import { Button } from '@/components/ui/button';
+
+interface ParametersWorkbenchViewProps {
+  parameterPanel: ReactNode;
+  inputFileCard: ReactNode;
+  hasParameters: boolean;
+  canStartSimulation: boolean;
+  isLoading: boolean;
+  isEditing: boolean;
+  missingFields: string[];
+  runBlockedReason?: string;
+  onStartSimulation: () => void | Promise<void>;
+  onShowChat: () => void;
+}
+
+export function ParametersWorkbenchView({
+  parameterPanel,
+  inputFileCard,
+  hasParameters,
+  canStartSimulation,
+  isLoading,
+  isEditing,
+  missingFields,
+  runBlockedReason,
+  onStartSimulation,
+  onShowChat,
+}: ParametersWorkbenchViewProps) {
+  const { t } = useOptionalLanguage();
+  const blockedReason = runBlockedReason || (isEditing
+    ? t('simulation2.parameters.runBlockedUnsaved')
+    : missingFields.length > 0
+      ? t('simulation2.parameters.runBlockedMissing')
+      : t('simulation2.toolbar.startNeedsParametersTitle'));
+
+  return (
+    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-[var(--pfm-surface-subtle,#f7f9fc)] text-[var(--pfm-text,#132238)]">
+      <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain px-3 py-3 sm:px-4 lg:px-5">
+        <div className="mx-auto grid min-w-0 w-full max-w-5xl gap-3 pb-3">
+          {hasParameters ? (
+            <>
+              <div
+                className={canStartSimulation
+                  ? 'flex items-start gap-2 rounded-[var(--pfm-radius-panel,12px)] border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-sm text-emerald-900'
+                  : 'flex items-start gap-2 rounded-[var(--pfm-radius-panel,12px)] border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-950'}
+                role="status"
+              >
+                {canStartSimulation
+                  ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  : <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />}
+                <div className="min-w-0">
+                  <p className="font-semibold">
+                    {canStartSimulation
+                      ? t('simulation2.parameters.runReady')
+                      : t('simulation2.parameters.runBlocked')}
+                  </p>
+                  {!canStartSimulation && <p className="mt-0.5 break-words text-xs leading-5">{blockedReason}</p>}
+                </div>
+              </div>
+              <div className="min-w-0 rounded-[var(--pfm-radius-panel,12px)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] p-3 sm:p-4">
+                {parameterPanel}
+              </div>
+              {inputFileCard && (
+                <div className="min-w-0 rounded-[var(--pfm-radius-panel,12px)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] p-3 sm:p-4">
+                  {inputFileCard}
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="flex min-h-56 flex-col items-center justify-center rounded-[var(--pfm-radius-panel,12px)] border border-dashed border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] px-5 py-8 text-center">
+              <MessageSquareText className="h-7 w-7 text-[var(--pfm-primary,#07539a)]" aria-hidden="true" />
+              <h2 className="mt-3 text-base font-semibold">{t('simulation2.parameters.emptyTitle')}</h2>
+              <p className="mt-1 max-w-md text-sm leading-6 text-[var(--pfm-text-muted,#5d6b7c)]">
+                {t('simulation2.parameters.emptyDescription')}
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                className="mt-4 min-h-11 border-[var(--pfm-border,#d9e2ec)]"
+                onClick={onShowChat}
+              >
+                {t('simulation2.tabs.chat')}
+              </Button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {hasParameters && (
+        <div className="shrink-0 border-t border-[var(--pfm-border,#d9e2ec)] bg-[color:var(--pfm-surface,#fff)] px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2.5 sm:px-4">
+          <div className="mx-auto flex w-full max-w-5xl flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <p className={canStartSimulation
+              ? 'text-xs text-emerald-800'
+              : 'break-words text-xs leading-5 text-amber-900'}>
+              {canStartSimulation ? t('simulation2.parameters.runReady') : blockedReason}
+            </p>
+            <Button
+              type="button"
+              className="min-h-11 w-full shrink-0 bg-[var(--pfm-primary,#07539a)] px-5 font-semibold text-white hover:brightness-95 sm:w-auto"
+              disabled={isLoading || !canStartSimulation || isEditing}
+              onClick={() => void onStartSimulation()}
+              aria-describedby={!canStartSimulation ? 'pfm-parameters-run-reason' : undefined}
+            >
+              {isLoading
+                ? <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                : <Play className="mr-2 h-4 w-4" aria-hidden="true" />}
+              {t('simulation2.toolbar.start')}
+            </Button>
+            {!canStartSimulation && <span id="pfm-parameters-run-reason" className="sr-only">{blockedReason}</span>}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

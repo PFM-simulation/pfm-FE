@@ -5,11 +5,18 @@ import type { ReactNode } from "react";
 import Lenis from "@studio-freight/lenis";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { usePrefersReducedMotion } from "@/hooks/use-prefers-reduced-motion";
 
 export default function SmoothScroll({ children }: { children: ReactNode }) {
   const lenisRef = useRef<Lenis | null>(null);
+  const prefersReducedMotion = usePrefersReducedMotion();
 
   useEffect(() => {
+    if (prefersReducedMotion) {
+      lenisRef.current = null;
+      return undefined;
+    }
+
     // 1. Lenis 인스턴스 생성
     const lenis = new Lenis({
       duration: 1.2, // 스크롤 감속 시간 (길수록 부드러움)
@@ -35,8 +42,9 @@ export default function SmoothScroll({ children }: { children: ReactNode }) {
     return () => {
       lenis.destroy();
       gsap.ticker.remove(tick);
+      lenisRef.current = null;
     };
-  }, []);
+  }, [prefersReducedMotion]);
 
   return <>{children}</>;
 }

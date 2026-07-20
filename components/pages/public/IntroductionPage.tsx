@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useState, useEffect } from 'react';
-import { getCmsPageContent } from '@/lib/api/cms';
 import { isCmsRecord } from '@/lib/cmsUtils';
+import { getCmsPageContent } from '@/lib/api/cms';
 
 import { useLanguage } from '@/components/providers/LanguageProvider';
 // Components
@@ -195,7 +195,7 @@ export function IntroductionPage() {
 
   return (
     <SmoothScroll>
-      <main className="bg-black min-h-screen text-white selection:bg-cyan-500 selection:text-black">
+      <div className="bg-black min-h-screen text-white selection:bg-cyan-500 selection:text-black">
 
         {/* Section 1: Mission */}
         <Section1_Intro
@@ -230,7 +230,7 @@ export function IntroductionPage() {
           }))}
           logos={STATIC_CONTENT.impact.logos}
         />
-      </main>
+      </div>
     </SmoothScroll>
   );
 }

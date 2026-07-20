@@ -143,22 +143,22 @@ export function SessionListCard({
       <Button
         variant="ghost"
         size="icon"
-        className="h-6 w-6"
+        className="h-9 w-9 text-[var(--pfm-text-muted,#64748b)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
         onClick={refreshCurrentPage}
         disabled={loading || actionsDisabled}
         title="새로고침"
       >
-        <RotateCcw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} />
+        <RotateCcw className={`h-3.5 w-3.5 ${loading ? 'animate-spin motion-reduce:animate-none' : ''}`} />
       </Button>
       <Button
         variant="ghost"
         size="icon"
-        className="h-6 w-6"
+        className="h-9 w-9 text-[var(--pfm-text-muted,#64748b)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
         onClick={onNew}
         disabled={actionsDisabled}
         title="새 채팅"
       >
-        <Plus className="h-3 w-3" />
+        <Plus className="h-3.5 w-3.5" />
       </Button>
     </div>
   );
@@ -176,12 +176,12 @@ export function SessionListCard({
 
   const searchForm = (
     <form className="relative" onSubmit={handleSubmitSearch}>
-      <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+      <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--pfm-text-muted,#64748b)]" />
       <Input
         value={searchTerm}
         onChange={handleSearchTermChange}
         placeholder="세션 제목 검색"
-        className="h-8 pl-7 pr-16 text-xs"
+        className="h-10 rounded-[var(--pfm-radius-control,0.5rem)] border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface-subtle,#f8fafc)] pl-9 pr-24 text-[13px] [@media(pointer:coarse)]:h-11"
         aria-label="세션 제목 검색"
       />
       <div className="absolute right-1 top-1/2 flex -translate-y-1/2 items-center gap-0.5">
@@ -190,7 +190,7 @@ export function SessionListCard({
             type="button"
             variant="ghost"
             size="icon"
-            className="h-6 w-6"
+            className="h-8 w-8 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
             onClick={handleClearSearch}
             title="검색 초기화"
           >
@@ -201,7 +201,7 @@ export function SessionListCard({
           type="submit"
           variant="ghost"
           size="icon"
-          className="h-6 w-6"
+          className="h-8 w-8 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
           disabled={loading || actionsDisabled}
           title="검색"
         >
@@ -242,7 +242,7 @@ export function SessionListCard({
 
   if (bare) {
     return (
-      <div className="space-y-2">
+      <div className="space-y-3 text-[var(--pfm-text,#0f172a)]">
         <div className="flex items-center gap-2">
           <div className="min-w-0 flex-1">{searchForm}</div>
           {actionButtons}
@@ -255,17 +255,17 @@ export function SessionListCard({
 
   return (
     <>
-      <Card>
-        <CardHeader>
+      <Card className="overflow-hidden rounded-[var(--pfm-radius-panel,0.75rem)] border-0 bg-[var(--pfm-surface,#fff)] shadow-none">
+        <CardHeader className="border-b border-[var(--pfm-border,#e2e8f0)] px-4 py-3">
           <div className="flex items-center justify-between gap-2">
-            <CardTitle className="flex items-center gap-2 text-sm">
+            <CardTitle className="flex items-center gap-2 text-sm tracking-tight">
               <MessageSquare className="h-4 w-4" />
               내 세션
             </CardTitle>
             {actionButtons}
           </div>
         </CardHeader>
-        <CardContent className="space-y-2">
+        <CardContent className="space-y-3 p-4">
           {searchForm}
           {list}
         </CardContent>

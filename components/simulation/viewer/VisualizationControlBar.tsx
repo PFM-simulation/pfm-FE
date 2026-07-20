@@ -140,7 +140,7 @@ export function VisualizationControlBar({
       onClick={() => onCameraAction(action)}
       title={title}
     >
-      {pendingAction === action ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : icon}
+      {pendingAction === action ? <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : icon}
     </Button>
   );
 
@@ -213,7 +213,7 @@ export function VisualizationControlBar({
               onClick={commitTimestep}
               title={t('simulation2.viewerControl.applyTimestep')}
             >
-              {pendingAction === 'timestep' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : t('simulation2.viewerControl.apply')}
+              {pendingAction === 'timestep' ? <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : t('simulation2.viewerControl.apply')}
             </Button>
           </div>
         </div>
@@ -241,7 +241,7 @@ export function VisualizationControlBar({
           title={t('simulation2.viewerControl.downloadPng')}
         >
           {pendingAction === 'screenshot' ? (
-            <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+            <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
           ) : (
             <Download className="mr-1 h-3.5 w-3.5" />
           )}

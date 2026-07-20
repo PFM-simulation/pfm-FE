@@ -360,10 +360,10 @@ export function EditPageContentForm({ pageKey, onBack }: EditPageContentFormProp
                                 {/* 2. URL 입력 */}
                                 <div className="col-span-5 space-y-1">
                                     <span className="text-xs text-muted-foreground">URL</span>
-                                    <Input 
-                                      value={img.url} 
-                                      onChange={(e) => handleSectionImageChange(idx, imgIdx, 'url', e.target.value)} 
-                                      className="h-8 bg-background" 
+                                    <Input
+                                      value={img.url}
+                                      onChange={(e) => handleSectionImageChange(idx, imgIdx, 'url', e.target.value)}
+                                      className="h-8 bg-background"
                                       placeholder="https://..."
                                     />
                                 </div>

@@ -1,4 +1,5 @@
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { createElement, type ReactNode } from 'react';
+import { act, render, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -10,6 +11,7 @@ import {
   getSlidingTimestepWindow,
   useVtkTimestepCache,
 } from './useVtkTimestepCache';
+import { VtkRequestCacheProvider } from './VtkRequestCache';
 
 vi.mock('@/lib/api/results', () => ({
   getResultFieldTimestepContent: vi.fn(),
@@ -48,18 +50,38 @@ function buildContent(
 }
 
 describe('getSlidingTimestepWindow', () => {
-  it('keeps only the current timestep +/- radius range', () => {
-    expect(getSlidingTimestepWindow([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], 7, 5))
+  it('keeps only the configured previous and next timestep range', () => {
+    expect(getSlidingTimestepWindow(
+      [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+      7,
+      2,
+      4,
+    ))
+      .toEqual([5, 6, 7, 8, 9, 10, 11]);
+  });
+
+  it('clamps each cache direction to its supported upper bound', () => {
+    expect(getSlidingTimestepWindow(
+      [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+      7,
+      99,
+      -2,
+    ))
+      .toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+  });
+
+  it('supports the previous symmetric default window', () => {
+    expect(getSlidingTimestepWindow([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], 7))
       .toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
   });
 
   it('deduplicates and sorts timesteps before applying the window', () => {
-    expect(getSlidingTimestepWindow([8, 3, 5, 5, 2, 20], 5, 3))
+    expect(getSlidingTimestepWindow([8, 3, 5, 5, 2, 20], 5, 3, 3))
       .toEqual([2, 3, 5, 8]);
   });
 
   it('returns an empty window when there is no committed current timestep', () => {
-    expect(getSlidingTimestepWindow([1, 2, 3], null, 5)).toEqual([]);
+    expect(getSlidingTimestepWindow([1, 2, 3], null, 5, 5)).toEqual([]);
   });
 });
 
@@ -95,7 +117,8 @@ describe('useVtkTimestepCache', () => {
     const { result } = renderHook(() => useVtkTimestepCache({
       resultId: 'result-1',
       fieldName: 'phase',
-      cacheRadius: 4,
+      cachePreviousSteps: 4,
+      cacheNextSteps: 4,
       metadataPollMs: 60_000,
     }));
 
@@ -153,7 +176,8 @@ describe('useVtkTimestepCache', () => {
     const { result } = renderHook(() => useVtkTimestepCache({
       resultId: 'result-1',
       fieldName: 'phase',
-      cacheRadius: 4,
+      cachePreviousSteps: 4,
+      cacheNextSteps: 4,
       metadataPollMs: 60_000,
     }));
 
@@ -203,7 +227,8 @@ describe('useVtkTimestepCache', () => {
     const { result } = renderHook(() => useVtkTimestepCache({
       resultId: 'result-1',
       fieldName: 'phase',
-      cacheRadius: 1,
+      cachePreviousSteps: 1,
+      cacheNextSteps: 1,
       maxInFlightRequests: 1,
       metadataPollMs: 60_000,
     }));
@@ -266,7 +291,7 @@ describe('useVtkTimestepCache', () => {
     expect(result.current.cachedTimesteps).toEqual([]);
   });
 
-  it('aborts only enough buffer requests to make room for an uncached current timestep', async () => {
+  it('aborts buffer requests that leave the configured window before loading a new current timestep', async () => {
     const metadataWithDistantTimestep = { total_timesteps: 8 };
     const contentByTimestep = new Map<number, ReturnType<typeof createDeferred<Awaited<ReturnType<typeof getResultFieldTimestepContent>>>>>();
     const bufferSignals: Array<{ timestep: number; signal: AbortSignal }> = [];
@@ -289,7 +314,8 @@ describe('useVtkTimestepCache', () => {
     const { result } = renderHook(() => useVtkTimestepCache({
       resultId: 'result-1',
       fieldName: 'phase',
-      cacheRadius: 4,
+      cachePreviousSteps: 4,
+      cacheNextSteps: 4,
       maxInFlightRequests: 4,
       metadataPollMs: 60_000,
       retainedCacheExtra: 4,
@@ -324,12 +350,12 @@ describe('useVtkTimestepCache', () => {
     });
 
     expect(bufferSignals.find(entry => entry.timestep === 1)?.signal.aborted).toBe(true);
-    expect(bufferSignals.find(entry => entry.timestep === 2)?.signal.aborted).toBe(false);
+    expect(bufferSignals.find(entry => entry.timestep === 2)?.signal.aborted).toBe(true);
     expect(bufferSignals.find(entry => entry.timestep === 3)?.signal.aborted).toBe(false);
     expect(bufferSignals.find(entry => entry.timestep === 4)?.signal.aborted).toBe(false);
 
     await act(async () => {
-      contentByTimestep.get(2)!.resolve(buildContent(2, { size_bytes: 20 }));
+      contentByTimestep.get(3)!.resolve(buildContent(3, { size_bytes: 20 }));
       contentByTimestep.get(7)!.resolve(buildContent(7, { size_bytes: 22 }));
     });
 
@@ -338,16 +364,60 @@ describe('useVtkTimestepCache', () => {
     });
 
     act(() => {
-      result.current.setCurrentTimestep(2);
+      result.current.setCurrentTimestep(3);
     });
 
     await waitFor(() => {
-      expect(result.current.currentContent?.timestep).toBe(2);
+      expect(result.current.currentContent?.timestep).toBe(3);
     });
 
-    expect(result.current.cachedTimesteps).toEqual([0, 2]);
-    expect(result.current.cachedContents.map(entry => entry.timestep)).toEqual([0, 2]);
+    expect(result.current.cachedTimesteps).toEqual([0, 3, 7]);
+    expect(result.current.cachedContents.map(entry => entry.timestep)).toEqual([0, 3, 7]);
     expect(getContentMock.mock.calls.map(call => call[2])).toEqual([0, 1, 2, 3, 4, 7]);
+  });
+
+  it('cancels in-flight buffer requests when the user reduces the cache preference', async () => {
+    const signalsByTimestep = new Map<number, AbortSignal>();
+    listTimestepsMock.mockResolvedValueOnce({ total_timesteps: 6 });
+    getContentMock.mockImplementation((_resultId, _fieldName, timestep, params = {}) => {
+      if (timestep === 0) return Promise.resolve(buildContent(0));
+      if (params.signal) signalsByTimestep.set(timestep, params.signal);
+      return new Promise(() => {});
+    });
+
+    const { result, rerender } = renderHook(
+      ({ nextSteps }) => useVtkTimestepCache({
+        resultId: 'result-1',
+        fieldName: 'phase',
+        cachePreviousSteps: 0,
+        cacheNextSteps: nextSteps,
+        metadataPollMs: 60_000,
+      }),
+      { initialProps: { nextSteps: 5 } },
+    );
+
+    await waitFor(() => {
+      expect(result.current.currentContent?.timestep).toBe(0);
+    });
+
+    act(() => {
+      result.current.prefetchBufferedTimesteps();
+    });
+
+    await waitFor(() => {
+      expect(Array.from(signalsByTimestep.keys())).toEqual([1, 2, 3, 4, 5]);
+    });
+
+    rerender({ nextSteps: 1 });
+
+    await waitFor(() => {
+      expect(signalsByTimestep.get(1)?.aborted).toBe(false);
+      expect(signalsByTimestep.get(2)?.aborted).toBe(true);
+      expect(signalsByTimestep.get(3)?.aborted).toBe(true);
+      expect(signalsByTimestep.get(4)?.aborted).toBe(true);
+      expect(signalsByTimestep.get(5)?.aborted).toBe(true);
+    });
+    expect(result.current.cacheWindow).toEqual([0, 1]);
   });
 
   it('does not rewrite the cache when the current sliding window is already represented', async () => {
@@ -365,6 +435,80 @@ describe('useVtkTimestepCache', () => {
     expect(result.current.cachedTimesteps).toEqual([0]);
     expect(listTimestepsMock).toHaveBeenCalledTimes(1);
     expect(getContentMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('shares identical pane requests while keeping each pane timestep independent', async () => {
+    listTimestepsMock.mockResolvedValue({ total_timesteps: 2 });
+
+    const { result } = renderHook(() => ({
+      left: useVtkTimestepCache({
+        resultId: 'result-shared',
+        fieldName: 'phase',
+        metadataPollMs: 60_000,
+      }),
+      right: useVtkTimestepCache({
+        resultId: 'result-shared',
+        fieldName: 'phase',
+        metadataPollMs: 60_000,
+      }),
+    }), {
+      wrapper: ({ children }: { children: ReactNode }) => createElement(
+        VtkRequestCacheProvider,
+        null,
+        children,
+      ),
+    });
+
+    await waitFor(() => {
+      expect(result.current.left.currentContent?.timestep).toBe(0);
+      expect(result.current.right.currentContent?.timestep).toBe(0);
+    });
+
+    expect(listTimestepsMock).toHaveBeenCalledTimes(1);
+    expect(getContentMock).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      result.current.left.setCurrentTimestep(1);
+    });
+
+    await waitFor(() => {
+      expect(result.current.left.currentContent?.timestep).toBe(1);
+    });
+
+    expect(result.current.right.currentTimestep).toBe(0);
+    expect(result.current.right.currentContent?.timestep).toBe(0);
+    expect(getContentMock.mock.calls.map(call => call[2])).toEqual([0, 1]);
+  });
+
+  it('reuses resolved metadata when a viewer remounts inside the same provider', async () => {
+    function Viewer() {
+      useVtkTimestepCache({
+        resultId: 'result-shared',
+        fieldName: 'phase',
+        metadataPollMs: 60_000,
+      });
+      return null;
+    }
+
+    const renderTree = (showViewer: boolean) => createElement(
+      VtkRequestCacheProvider,
+      null,
+      showViewer ? createElement(Viewer) : null,
+    );
+    const view = render(renderTree(true));
+
+    await waitFor(() => {
+      expect(listTimestepsMock).toHaveBeenCalledTimes(1);
+      expect(getContentMock).toHaveBeenCalledTimes(1);
+    });
+
+    view.rerender(renderTree(false));
+    view.rerender(renderTree(true));
+
+    await waitFor(() => {
+      expect(getContentMock).toHaveBeenCalledTimes(1);
+    });
+    expect(listTimestepsMock).toHaveBeenCalledTimes(1);
   });
 
   it('keeps silent metadata refresh in the background without setting pending state', async () => {

@@ -5,6 +5,7 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 
 // ReactBits Component
 import GradientText from '@/components/reactbits/GradientText';
+import { usePrefersReducedMotion } from '@/hooks/use-prefers-reduced-motion';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -30,8 +31,16 @@ interface Section4Props {
 const VideoBlock = ({ item }: { item: DemoItem }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const prefersReducedMotion = usePrefersReducedMotion();
 
   useLayoutEffect(() => {
+    if (prefersReducedMotion) {
+      const video = videoRef.current;
+      video?.pause();
+      if (video) video.currentTime = 0;
+      return undefined;
+    }
+
     const ctx = gsap.context(() => {
       if (!videoRef.current || !containerRef.current) return;
 
@@ -70,16 +79,24 @@ const VideoBlock = ({ item }: { item: DemoItem }) => {
     }, containerRef);
 
     return () => ctx.revert();
-  }, [item.videoUrl]);
+  }, [item.videoUrl, prefersReducedMotion]);
 
   return (
     // 1. Scroll Track (Height determines animation duration)
     // h-[200vh] provides ample scroll space for the video to play out
     // mb-40 creates the 'gap' between this video's finish and the next one's start
-    <div ref={containerRef} className="relative h-[200vh] w-full mb-40 last:mb-0">
+    <div
+      ref={containerRef}
+      className={prefersReducedMotion
+        ? 'relative h-auto w-full mb-20 last:mb-0'
+        : 'relative h-[200vh] w-full mb-40 last:mb-0'}
+    >
 
       {/* 2. Sticky Viewport: This stays fixed while user scrolls through the 300vh track */}
-      <div className="sticky top-0 h-screen w-full flex flex-col items-center justify-center overflow-hidden">
+      <div className={prefersReducedMotion
+        ? 'relative w-full py-12 flex flex-col items-center justify-center overflow-hidden'
+        : 'sticky top-0 h-screen w-full flex flex-col items-center justify-center overflow-hidden'}
+      >
 
         {/* Title stays with the video */}
         <h3 className="text-2xl md:text-4xl font-bold text-white mb-8 text-center px-4 relative z-10">
@@ -94,7 +111,9 @@ const VideoBlock = ({ item }: { item: DemoItem }) => {
             className="w-full h-full object-contain bg-black"
             playsInline
             muted
-            preload="auto"
+            controls={prefersReducedMotion}
+            preload={prefersReducedMotion ? 'metadata' : 'auto'}
+            aria-label={`${item.title} demonstration video`}
           />
           {/* Subtle Overlay */}
           <div className="absolute inset-0 pointer-events-none bg-gradient-to-t from-black/20 via-transparent to-transparent"></div>

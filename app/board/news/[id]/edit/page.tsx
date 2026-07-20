@@ -1,4 +1,5 @@
 import { EditNoticePage } from '@/components/pages/board/EditNoticePage';
+import { CmsAdminRouteGuard } from '@/components/pages/board/CmsAdminRouteGuard';
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -6,5 +7,11 @@ interface PageProps {
 
 export default async function EditNotice({ params }: PageProps) {
   const { id } = await params;
-  return <EditNoticePage id={id} />;
+  const returnTo = `/board/news/${id}/edit`;
+
+  return (
+    <CmsAdminRouteGuard returnTo={returnTo} safeHref="/board/news">
+      <EditNoticePage id={id} />
+    </CmsAdminRouteGuard>
+  );
 }

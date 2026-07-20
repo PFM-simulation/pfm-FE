@@ -53,8 +53,15 @@ describe('ResearchHighlightsSlider', () => {
     render(<ResearchHighlightsSlider highlights={highlights} />);
 
     expect(screen.getByText('First highlight')).toBeInTheDocument();
+    expect(screen.getByText('1/2')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pause automatic slide rotation' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: /Go to slide 1 of 2/ })).toHaveAttribute('aria-current', 'true');
     await user.click(screen.getByLabelText('Next slide'));
 
     expect(screen.getByText('Second highlight')).toBeInTheDocument();
+    expect(screen.getByText('2/2')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Start automatic slide rotation' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: /Go to slide 2 of 2/ })).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByText(/Slide 2 of 2: Second highlight/)).toHaveTextContent('paused');
   });
 });

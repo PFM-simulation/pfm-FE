@@ -30,11 +30,19 @@ export interface SubmitSimulationJobResponse {
   expectedProcessCount: number | null;
 }
 
-export interface CancelJobResponse {
+export interface CancelledJobResponse {
   jobId: string;
   status: 'cancelled';
   cancelledAt: string;
 }
+
+export interface StopPendingJobResponse {
+  jobId: string;
+  status: 'stop_pending';
+  cancelledAt: null;
+}
+
+export type CancelJobResponse = CancelledJobResponse | StopPendingJobResponse;
 
 export interface JobMonitorWebSocketParams {
   accessToken: string;
