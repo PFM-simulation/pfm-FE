@@ -7,6 +7,11 @@ import { Button } from '@/components/ui/button';
 import { ResultExplorerPanel } from '@/components/simulation/results/ResultExplorerPanel';
 import { VtkResultViewer } from '@/components/simulation/viewer/VtkResultViewer';
 import { VtkRequestCacheProvider } from '@/components/simulation/viewer/VtkRequestCache';
+import {
+  DEFAULT_VTK_CACHE_PREFERENCES,
+  getVtkCacheWindowCapacity,
+  type VtkCachePreferences,
+} from '@/components/simulation/viewer/vtkCachePreferences';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import {
   clampVisualizationColumnSplitPercent,
@@ -45,6 +50,7 @@ interface ResultWorkspaceProps {
   selectedVisualizationPane?: number;
   onSelectedVisualizationPaneChange?: (paneIndex: number) => void;
   onVisualizationSplitCapabilitiesChange?: (capabilities: VisualizationSplitCapabilities) => void;
+  vtkCachePreferences?: VtkCachePreferences;
 }
 
 function ResultWorkspaceHeader({
@@ -110,6 +116,7 @@ function ViewerBody({
   preferExternalTools = false,
   showViewerChrome = true,
   fillContainer = false,
+  cachePreferences,
 }: {
   resultId: string | null;
   fieldName: string | null;
@@ -120,6 +127,7 @@ function ViewerBody({
   preferExternalTools?: boolean;
   showViewerChrome?: boolean;
   fillContainer?: boolean;
+  cachePreferences: VtkCachePreferences;
 }) {
   const { t } = useOptionalLanguage();
 
@@ -145,6 +153,7 @@ function ViewerBody({
       viewerChromePortalElement={viewerChromePortalElement}
       showViewerChrome={showViewerChrome}
       fillContainer={fillContainer}
+      cachePreferences={cachePreferences}
     />
   );
 }
@@ -184,6 +193,7 @@ export function ResultWorkspace({
   selectedVisualizationPane = 0,
   onSelectedVisualizationPaneChange,
   onVisualizationSplitCapabilitiesChange,
+  vtkCachePreferences = DEFAULT_VTK_CACHE_PREFERENCES,
 }: ResultWorkspaceProps) {
   const { t } = useOptionalLanguage();
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
@@ -432,6 +442,7 @@ export function ResultWorkspace({
           viewerChromePortalElement={isSelected && isSplitMode ? visualizationChromePortalElement : undefined}
           showViewerChrome={!isSplitMode || isSelected}
           fillContainer
+          cachePreferences={vtkCachePreferences}
         />
         {isSplitMode && (
           <span className="pointer-events-none absolute right-2 top-2 z-30 max-w-[calc(100%-1rem)] truncate rounded-full border border-white/15 bg-slate-950/70 px-2.5 py-1 text-xs font-medium text-white/90 shadow-sm backdrop-blur">
@@ -453,6 +464,7 @@ export function ResultWorkspace({
   const splitColumnMax = Math.round(clampVisualizationColumnSplitPercent(100, splitSurfaceSize.width));
   const splitRowMin = Math.round(clampVisualizationRowSplitPercent(0, splitSurfaceSize.height));
   const splitRowMax = Math.round(clampVisualizationRowSplitPercent(100, splitSurfaceSize.height));
+  const vtkSharedCacheMaxEntries = getVtkCacheWindowCapacity(vtkCachePreferences);
 
   const viewerContent = (() => {
     if (visualizationSplitMode === 'single') {
@@ -566,7 +578,7 @@ export function ResultWorkspace({
               />
             )}
             <div ref={viewerSurfaceRef} className="min-h-0 flex-1">
-              <VtkRequestCacheProvider>
+              <VtkRequestCacheProvider maxContentEntries={vtkSharedCacheMaxEntries}>
                 {viewerContent}
               </VtkRequestCacheProvider>
             </div>

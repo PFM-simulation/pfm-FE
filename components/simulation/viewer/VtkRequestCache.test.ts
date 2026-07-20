@@ -68,6 +68,25 @@ describe('VtkRequestCache', () => {
     cache.clear();
   });
 
+  it('evicts resolved content immediately when the configured limit shrinks', async () => {
+    getContentMock.mockImplementation((_resultId, _fieldName, timestep) => (
+      Promise.resolve(buildContent(timestep))
+    ));
+    const cache = new VtkRequestCache(2);
+
+    await cache.getContent('result-1', 'phase', 0, { includePieces: true });
+    await cache.getContent('result-1', 'phase', 1, { includePieces: true });
+    cache.setMaxContentEntries(1);
+
+    await cache.getContent('result-1', 'phase', 1, { includePieces: true });
+    expect(getContentMock).toHaveBeenCalledTimes(2);
+
+    await cache.getContent('result-1', 'phase', 0, { includePieces: true });
+    expect(getContentMock).toHaveBeenCalledTimes(3);
+
+    cache.clear();
+  });
+
   it('keeps the shared request alive while another pane still consumes it', async () => {
     const content = buildContent(0);
     const pendingContent = createDeferred<ResultFieldTimestepContentResponse>();

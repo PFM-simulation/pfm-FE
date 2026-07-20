@@ -4,8 +4,19 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ResultWorkspace } from './ResultWorkspace';
 
 vi.mock('@/components/simulation/viewer/VtkResultViewer', () => ({
-  VtkResultViewer: ({ fillContainer }: { fillContainer?: boolean }) => (
-    <div data-testid="vtk-result-viewer" data-fill-container={String(fillContainer)} />
+  VtkResultViewer: ({
+    fillContainer,
+    cachePreferences,
+  }: {
+    fillContainer?: boolean;
+    cachePreferences?: { previousSteps: number; nextSteps: number };
+  }) => (
+    <div
+      data-testid="vtk-result-viewer"
+      data-fill-container={String(fillContainer)}
+      data-cache-previous={cachePreferences?.previousSteps}
+      data-cache-next={cachePreferences?.nextSteps}
+    />
   ),
 }));
 
@@ -43,6 +54,35 @@ describe('ResultWorkspace', () => {
     expect(screen.getByRole('heading', { level: 2 }).parentElement).toHaveClass(
       '[@media(max-height:536px)]:hidden',
     );
+  });
+
+  it('passes the browser cache preference to each VTK viewer pane', () => {
+    render(
+      <ResultWorkspace
+        mode="viewer"
+        selectedResultSummary={null}
+        actionsDisabled={false}
+        selectedResultField="phase"
+        visualizationPending={false}
+        onSelectedResultFieldChange={vi.fn()}
+        onOpenResultVisualization={vi.fn()}
+        showVisualization
+        visualizationResultId="result-1"
+        canStopJob={false}
+        isStopJobDisabled={false}
+        stopJobButtonTitle="Stop"
+        isCancelJobPending={false}
+        onStopWorkflow={vi.fn()}
+        fieldsAvailable={['phase']}
+        visualizationSplitMode="split-2"
+        vtkCachePreferences={{ previousSteps: 2, nextSteps: 8 }}
+      />,
+    );
+
+    screen.getAllByTestId('vtk-result-viewer').forEach(viewer => {
+      expect(viewer).toHaveAttribute('data-cache-previous', '2');
+      expect(viewer).toHaveAttribute('data-cache-next', '8');
+    });
   });
 
   it('keeps the stop action available in short landscape layouts', () => {

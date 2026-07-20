@@ -44,6 +44,8 @@ import {
   type VisualizationSplitCapabilities,
   type VisualizationSplitMode,
 } from '@/components/simulation/viewer/visualizationSplitLayout';
+import { useVtkCachePreferences } from '@/components/simulation/viewer/useVtkCachePreferences';
+import { VTK_CACHE_MAX_STEPS_PER_DIRECTION } from '@/components/simulation/viewer/vtkCachePreferences';
 import {
   createChatSession,
   getChatSession,
@@ -441,6 +443,11 @@ export function Simulation2Page({
   const router = useRouter();
   const { toast } = useToast();
   const { t } = useOptionalLanguage();
+  const {
+    preferences: vtkCachePreferences,
+    setPreviousSteps: setVtkCachePreviousSteps,
+    setNextSteps: setVtkCacheNextSteps,
+  } = useVtkCachePreferences();
   const statusLabels = useMemo<Record<string, string>>(() => (
     Object.fromEntries(
       STATUS_LABEL_STAGES.map(stage => [stage, t(`simulation2.status.${stage}`)]),
@@ -2446,6 +2453,7 @@ export function Simulation2Page({
     selectedVisualizationPane: activeVisualizationPaneIndex,
     onSelectedVisualizationPaneChange: handleSelectedVisualizationPaneChange,
     onVisualizationSplitCapabilitiesChange: handleVisualizationSplitCapabilitiesChange,
+    vtkCachePreferences,
     fieldsAvailable: workflow.fieldsAvailable,
   };
 
@@ -2558,10 +2566,15 @@ export function Simulation2Page({
               splitMode={effectiveVisualizationSplitMode}
               splitCapabilities={visualizationSplitCapabilities}
               selectedPaneLabel={selectedVisualizationPaneLabel}
+              cachePreviousSteps={vtkCachePreferences.previousSteps}
+              cacheNextSteps={vtkCachePreferences.nextSteps}
+              cacheMaxStepsPerDirection={VTK_CACHE_MAX_STEPS_PER_DIRECTION}
               onFieldChange={handleSelectedResultFieldChange}
               onOpenVisualization={openLatestResultVisualization}
               onCloseVisualization={closeCurrentVisualization}
               onSplitModeChange={handleVisualizationSplitModeChange}
+              onCachePreviousStepsChange={setVtkCachePreviousSteps}
+              onCacheNextStepsChange={setVtkCacheNextSteps}
               onShowResultExplorerTab={() => {
                 setWorkbenchResultMode('explorer');
                 setWorkbenchTab('results');
