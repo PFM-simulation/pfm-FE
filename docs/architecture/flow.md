@@ -28,7 +28,7 @@
   5. `cms-posts` 탭은 `AdminPage`를 embedded mode로 렌더링하고 CMS 게시물 생성 form과 게시물 목록/편집/삭제 화면을 표시한다.
   6. `cms-content` 탭은 `AdminPage2`를 embedded mode로 렌더링하고 CMS 페이지/멤버/졸업생/팝업 관리 화면을 표시한다.
   7. `cms-assets` 탭은 `AdminCmsAssetsPanel`을 렌더링하고 CMS 자산 브라우저를 표시한다.
-  8. `feedback-sheets` 탭은 `FeedbackSheetPage`를 embedded mode로 렌더링해 form metadata와 고정 5개 column 기반 row 값을 관리한다.
+  8. `feedback-sheets` 탭은 `FeedbackSheetPage`를 embedded mode로 렌더링해 버튼 단독 sheet 생성, 선택된 form metadata, 고정 5개 column 기반 row 값을 관리한다.
   9. 기존 `/cmsl2004`와 `/cmsl20042`는 각각 `cms-posts`, `cms-content` 탭 URL로 리다이렉트한다.
 - Validation: 허용되지 않는 tab 값은 `overview`로 정규화한다. CMS mutation request body는 `lib/api/cms.ts`가 `{ data }` 또는 `{ content }` wrapper로 만들며 admin resource 생성/수정에서 legacy media field(`image_url`, `thumbnail_url`, `attachments`)를 제거한다. CMS admin 파일 입력은 `CmsAssetPickerDialog`에서 저장 폴더를 선택한 뒤 `/api/v1/admin/cms/assets/uploads`로 업로드하고 asset ID를 저장한다. 새 게시물/콘텐츠 파일은 `attachment_asset_ids`, `thumbnail_asset_id`, `image_asset_id`를 우선 사용한다.
 - Empty state: CMS 목록이 비어 있으면 각 embedded 화면의 기존 empty/loading state를 사용한다.
@@ -424,12 +424,13 @@
   2. terminal status에 처음 도달한 job id이면 "피드백을 남기겠습니까?" dialog를 연다.
   3. 사용자가 `Sheet 열기`를 누르면 `/simulation2/feedback-sheet?jobId={jobId}`로 이동한다.
   4. 이미 종료된 실험을 나중에 피드백하려는 경우, Job Explorer의 job list에서 terminal job 행의 sheet action을 누르면 같은 route로 이동한다.
-  5. feedback sheet route가 `ProtectedPfmRoute`로 인증 사용자를 확인하고 `FeedbackSheetPage`를 `experimenter` mode로 렌더링하며 URL의 `jobId`를 전달한다.
+  5. feedback sheet route가 `ProtectedPfmRoute`로 인증 사용자를 확인하고 `FeedbackSheetPage`를 `experimenter` mode로 렌더링하며 URL/세션의 `jobId`를 내부 저장 컨텍스트로 전달한다.
   6. 실험자 화면은 form 목록을 먼저 표시하고 자동 선택하지 않는다. 사용자는 관리자가 만든 form 중 방금 종료한 실험과 일치하는 form을 직접 선택한다.
-  7. 선택 후 form 상세와 URL `jobId`로 필터링된 row 목록을 조회한다. 실험자 화면은 form metadata 또는 column을 생성·수정·삭제하지 않는다.
-  8. 사용자가 새 row를 저장하면 `FeedbackSheetPage`는 URL에서 전달된 동일한 `jobId`와 문자열 cell 값을 `createFeedbackFormRow`에 전달한다.
+  7. 선택 후 form 상세와 내부 `jobId`로 필터링된 row 목록을 조회한다. 실험자 화면은 form metadata 또는 column을 생성·수정·삭제하지 않는다.
+  8. 사용자가 새 row를 저장하면 `FeedbackSheetPage`는 내부 컨텍스트의 동일한 `jobId`와 문자열 cell 값을 `createFeedbackFormRow`에 전달한다. 사용자는 Job ID를 입력하거나 시트에 미리 연결하지 않는다.
   9. 기존 row는 작성자 본인인 경우에만 수정하거나 삭제할 수 있다.
-- Validation: role이 `admin` 또는 `kmu_cmsl`이 아니면 prompt를 열지 않고 sheet page에서도 접근 제한 안내만 표시한다. 같은 job id에 대해서는 prompt를 한 번만 연다. 실험자 화면의 job UUID는 읽기 전용이며 누락되면 row 추가를 비활성화한다. Sheet UI는 표준 5개 column만 렌더링한다. `/cmsl20043?tab=feedback-sheets`의 `manager` mode만 form metadata를 관리하고 누락된 표준 column을 생성한다.
+  10. 사용자가 다른 feedback sheet를 선택할 때 현재 시트에 저장되지 않은 기존 응답 수정 또는 새 응답 draft가 있으면 `FeedbackSheetPage`가 먼저 row 저장 API를 호출한 뒤 다음 sheet를 선택한다.
+- Validation: role이 `admin` 또는 `kmu_cmsl`이 아니면 prompt를 열지 않고 sheet page에서도 접근 제한 안내만 표시한다. 같은 job id에 대해서는 prompt를 한 번만 연다. 실험자 화면은 carried job id를 UI에 표시하거나 수정하지 않으며, 내부 컨텍스트가 누락되면 row 추가를 비활성화한다. Sheet UI는 표준 5개 column만 렌더링하고 각 card 입력은 compact multiline textarea로 Enter/Shift+Enter 줄바꿈을 보존하며 내용 높이에 맞춰 card와 함께 확장된다. Sheet 전환 시 저장되지 않은 응답은 팝업 없이 자동 저장하고, 저장/검증 실패 시 현재 sheet를 유지한다. 화면에는 row/column 개수, spreadsheet 좌표, 고정 column 진단 정보를 표시하지 않는다. `/cmsl20043?tab=feedback-sheets`의 `manager` mode만 버튼 단독 sheet 생성, selected form metadata 관리, 누락된 표준 column 생성을 수행한다.
 - Error state: sheet API 오류는 `ApiErrorNotice`로 표시하고 입력 draft는 보존한다.
 - Related API: `/api/v1/feedback-forms`, `/api/v1/feedback-forms/{formId}/columns`, `/api/v1/feedback-forms/{formId}/rows`.
 - Additional entry points: `Simulation2Page` exposes a direct `Sheet` button for `admin` and `kmu_cmsl` users, `JobResultListCard` exposes row-level sheet navigation for terminal jobs in Job Explorer, and `AdminPage3` embeds the `manager` mode at `/cmsl20043?tab=feedback-sheets` for admin sheet creation and format configuration.
