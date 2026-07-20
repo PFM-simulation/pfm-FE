@@ -213,7 +213,7 @@ describe('FeedbackSheetPage unsaved row protection', () => {
     await user.clear(secondCell);
     await user.type(secondCell, 'Still dirty');
 
-    const firstRow = firstCell.closest('tr');
+    const firstRow = firstCell.closest('[data-feedback-response]');
     expect(firstRow).not.toBeNull();
     await user.click(within(firstRow as HTMLElement).getByRole('button', { name: '저장' }));
 
@@ -236,7 +236,7 @@ describe('FeedbackSheetPage unsaved row protection', () => {
     await user.clear(firstCell);
     await user.type(firstCell, 'Will fail');
 
-    const firstRow = firstCell.closest('tr');
+    const firstRow = firstCell.closest('[data-feedback-response]');
     expect(firstRow).not.toBeNull();
     await user.click(within(firstRow as HTMLElement).getByRole('button', { name: '저장' }));
 
