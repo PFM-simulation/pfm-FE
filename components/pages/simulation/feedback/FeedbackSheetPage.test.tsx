@@ -176,13 +176,66 @@ describe('FeedbackSheetPage unsaved row protection', () => {
       '버그 리포트',
       '실패 예상 원인',
     ]);
-    expect(await screen.findByRole('textbox', { name: 'A2 합금 새 row' })).toBeInTheDocument();
+    expect(await screen.findByRole('textbox', { name: 'A2 합금 새 응답' })).toBeInTheDocument();
     expect(screen.queryByRole('columnheader', { name: 'Row' })).not.toBeInTheDocument();
     expect(screen.queryByRole('columnheader', { name: 'Author' })).not.toBeInTheDocument();
     expect(screen.queryByRole('columnheader', { name: 'Action' })).not.toBeInTheDocument();
   });
 
-  it('keeps the active cell and draft when a sheet switch is cancelled', async () => {
+  it('creates a sheet from the button-only manager create control', async () => {
+    const user = userEvent.setup();
+    const createdForm = {
+      ...firstForm,
+      formId: 'form-3',
+      name: 'PFM feedback sheet',
+      description: null,
+    };
+    mocks.createFeedbackForm.mockResolvedValue(createdForm);
+
+    render(<FeedbackSheetPage user={{ userId: 'admin-1', role: 'admin' }} initialJobId="job-1" />);
+
+    await screen.findByRole('button', { name: /First sheet/ });
+    expect(screen.queryByText('New sheet')).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('Sheet name')).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('Description')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Sheet 생성' }));
+
+    await waitFor(() => expect(mocks.createFeedbackForm).toHaveBeenCalledWith({
+      name: 'PFM feedback sheet',
+      description: null,
+    }));
+  });
+
+  it('keeps feedback card textareas compact and preserves Enter newlines', async () => {
+    const user = userEvent.setup();
+    render(<FeedbackSheetPage user={{ userId: 'admin-1', role: 'admin' }} initialJobId="job-1" />);
+
+    const alloyCell = await screen.findByRole('textbox', { name: 'A4 합금 새 응답' });
+    const purposeCell = screen.getByRole('textbox', { name: 'C4 테스트 목적 새 응답' });
+
+    expect(alloyCell.tagName).toBe('TEXTAREA');
+    expect(purposeCell.tagName).toBe('TEXTAREA');
+    expect(alloyCell).toHaveClass('min-h-11');
+    expect(purposeCell).toHaveClass('min-h-11');
+    expect(purposeCell).toHaveClass('overflow-hidden');
+    expect(purposeCell).toHaveClass('resize-none');
+    expect(purposeCell).not.toHaveClass('min-h-24');
+
+    Object.defineProperty(alloyCell, 'scrollHeight', { configurable: true, value: 72 });
+    await user.click(alloyCell);
+    await user.keyboard('Al{Enter}Si');
+    expect(alloyCell).toHaveValue('Al\nSi');
+    expect(alloyCell).toHaveStyle({ height: '72px' });
+
+    Object.defineProperty(purposeCell, 'scrollHeight', { configurable: true, value: 96 });
+    await user.click(purposeCell);
+    await user.keyboard('phase{Shift>}{Enter}{/Shift}check');
+    expect(purposeCell).toHaveValue('phase\ncheck');
+    expect(purposeCell).toHaveStyle({ height: '96px' });
+  });
+
+  it('auto-saves an existing response before switching sheets without a dialog', async () => {
     const user = userEvent.setup();
     render(<FeedbackSheetPage user={{ userId: 'admin-1', role: 'admin' }} initialJobId="job-1" />);
 
@@ -191,15 +244,48 @@ describe('FeedbackSheetPage unsaved row protection', () => {
     await user.type(firstCell, 'Unsaved edit');
     expect(screen.getByText('1 unsaved')).toHaveAttribute('role', 'status');
 
-    const switchButton = screen.getByRole('button', { name: /Second sheet/ });
-    await user.click(switchButton);
-    const dialog = await screen.findByRole('alertdialog', { name: '저장하지 않은 row 편집이 있습니다' });
-    await user.click(within(dialog).getByRole('button', { name: '계속 편집' }));
+    await user.click(screen.getByRole('button', { name: /Second sheet/ }));
 
-    expect(screen.getByRole('textbox', { name: 'A2 합금' })).toHaveValue('Unsaved edit');
-    expect(screen.getByRole('heading', { name: 'First sheet' })).toBeInTheDocument();
-    expect(mocks.getFeedbackForm).not.toHaveBeenCalledWith('form-2');
-    await waitFor(() => expect(switchButton).toHaveFocus());
+    expect(screen.queryByRole('alertdialog', { name: /저장하지 않은 응답/ })).not.toBeInTheDocument();
+    await waitFor(() => expect(mocks.updateFeedbackFormRow).toHaveBeenCalledWith(
+      'form-1',
+      'row-1',
+      { values: allValues('Unsaved edit') },
+    ));
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Second sheet' })).toBeInTheDocument());
+  });
+
+  it('auto-saves a new response before switching sheets without a dialog', async () => {
+    const user = userEvent.setup();
+    mocks.createFeedbackFormRow.mockResolvedValue({
+      ...rows[0],
+      rowId: 'row-new',
+      values: allValues('Draft response'),
+    });
+    render(<FeedbackSheetPage user={{ userId: 'admin-1', role: 'admin' }} initialJobId="job-1" />);
+
+    const newRowCell = await screen.findByRole('textbox', { name: 'A4 합금 새 응답' });
+    await user.type(newRowCell, 'Draft response');
+    await user.click(screen.getByRole('button', { name: /Second sheet/ }));
+
+    expect(screen.queryByRole('alertdialog', { name: /저장하지 않은 응답/ })).not.toBeInTheDocument();
+    await waitFor(() => expect(mocks.createFeedbackFormRow).toHaveBeenCalledWith('form-1', {
+      jobId: 'job-1',
+      values: allValues('Draft response'),
+    }));
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Second sheet' })).toBeInTheDocument());
+  });
+
+  it('does not render spreadsheet row and column metadata in the sheet UI', async () => {
+    render(<FeedbackSheetPage user={{ userId: 'admin-1', role: 'admin' }} initialJobId="job-1" />);
+
+    await screen.findByRole('heading', { name: 'First sheet' });
+
+    expect(screen.queryByText(/\brows\b/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/\bcols\b/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Row\s+\d+/)).not.toBeInTheDocument();
+    expect(screen.queryByText('고정 feedback columns')).not.toBeInTheDocument();
+    expect(screen.queryByText('A2')).not.toBeInTheDocument();
   });
 
   it('saves one row without discarding another dirty row', async () => {
@@ -213,7 +299,7 @@ describe('FeedbackSheetPage unsaved row protection', () => {
     await user.clear(secondCell);
     await user.type(secondCell, 'Still dirty');
 
-    const firstRow = firstCell.closest('tr');
+    const firstRow = firstCell.closest('[data-feedback-response]');
     expect(firstRow).not.toBeNull();
     await user.click(within(firstRow as HTMLElement).getByRole('button', { name: '저장' }));
 
@@ -236,7 +322,7 @@ describe('FeedbackSheetPage unsaved row protection', () => {
     await user.clear(firstCell);
     await user.type(firstCell, 'Will fail');
 
-    const firstRow = firstCell.closest('tr');
+    const firstRow = firstCell.closest('[data-feedback-response]');
     expect(firstRow).not.toBeNull();
     await user.click(within(firstRow as HTMLElement).getByRole('button', { name: '저장' }));
 
@@ -292,7 +378,7 @@ describe('FeedbackSheetPage unsaved row protection', () => {
     expect(screen.queryByRole('heading', { name: 'First sheet' })).not.toBeInTheDocument();
   });
 
-  it('lets an experimenter choose an admin sheet and saves the carried job UUID', async () => {
+  it('lets an experimenter choose an admin sheet and saves the carried job UUID without exposing job UI', async () => {
     const user = userEvent.setup();
     mocks.createFeedbackFormRow.mockResolvedValue({
       ...rows[0],
@@ -316,14 +402,14 @@ describe('FeedbackSheetPage unsaved row protection', () => {
 
     await user.click(screen.getByRole('button', { name: /First sheet/ }));
 
-    const newRowCell = await screen.findByRole('textbox', { name: 'A4 합금 새 row' });
+    const newRowCell = await screen.findByRole('textbox', { name: 'A4 합금 새 응답' });
     expect(mocks.createFeedbackFormColumn).not.toHaveBeenCalled();
     expect(mocks.listFeedbackFormRows).toHaveBeenCalledWith('form-1', {
       page: 1,
       size: 50,
       jobId: 'job-1',
     });
-    expect(screen.getAllByText('job-1').length).toBeGreaterThan(0);
+    expect(screen.queryByText('job-1')).not.toBeInTheDocument();
 
     await user.type(newRowCell, 'Al-Si');
     await user.click(screen.getByRole('button', { name: '추가' }));
@@ -345,7 +431,7 @@ describe('FeedbackSheetPage unsaved row protection', () => {
       />,
     );
 
-    expect(await screen.findByText('연결된 작업이 없습니다')).toBeInTheDocument();
+    expect(await screen.findByText('연결된 실험 컨텍스트가 없습니다')).toBeInTheDocument();
     await user.click(await screen.findByRole('button', { name: /First sheet/ }));
 
     expect(await screen.findByRole('button', { name: '추가' })).toBeDisabled();
