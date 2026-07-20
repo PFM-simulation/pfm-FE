@@ -48,7 +48,6 @@ import { cn } from '@/lib/utils';
 import { VtkViewerToolbar } from './VtkViewerToolbar';
 import {
   useVtkTimestepCache,
-  VTK_TIMESTEP_CACHE_RADIUS,
 } from './useVtkTimestepCache';
 import {
   useVtkSupplementalFieldCache,
@@ -111,8 +110,17 @@ import {
   getDirectTimestepMax,
   parseDirectTimestepInput,
 } from './vtkTimestepInput';
+import {
+  DEFAULT_VTK_CACHE_PREFERENCES,
+  type VtkCachePreferences,
+} from './vtkCachePreferences';
+import {
+  installVtkMobileGestureRecognizer,
+  type VtkTouchGestureInteractor,
+} from './vtkMobileGestureController';
 
 const TIMESTEP_COMMIT_DEBOUNCE_MS = 450;
+const VTK_TIMESTEP_JUMP_SIZE = 5;
 const DEFAULT_VIEWER_BACKGROUND_COLOR = '#060709';
 const FALLBACK_VIEWER_BACKGROUND_RGB: [number, number, number] = [0.025, 0.029, 0.035];
 const DEFAULT_PROFILE_LINE_COLOR = '#f97316';
@@ -213,7 +221,7 @@ const VTK_TOOL_HELP_CONTENT: Record<VtkToolHelpId, {
       'threshold % 값은 Mass check 상태 판단에 사용하는 허용 오차입니다.',
       'Phase CSV와 Mass CSV로 각 시계열 계산 결과를 내려받을 수 있습니다.',
     ],
-    note: '이 도구는 현재 ±5 timestep cache만 사용하며 전체 timestep을 새로 요청하지 않습니다.',
+    note: '이 도구는 브라우저에 설정된 timestep cache window만 사용하며 전체 timestep을 새로 요청하지 않습니다.',
   },
   export: {
     title: 'Export 사용법',
@@ -292,7 +300,7 @@ const VTK_TOOL_HELP_CONTENT_EN: typeof VTK_TOOL_HELP_CONTENT = {
       'The threshold % value is the tolerance used for Mass check status.',
       'Use Phase CSV and Mass CSV to download each time-series result.',
     ],
-    note: 'This tool uses only the current +/-5 timestep cache and does not request every timestep.',
+    note: 'This tool uses only the timestep cache window configured in this browser and does not request every timestep.',
   },
   export: {
     title: 'How to use Export',
@@ -316,6 +324,7 @@ export interface VtkResultViewerProps {
   viewerChromePortalElement?: HTMLElement | null;
   showViewerChrome?: boolean;
   fillContainer?: boolean;
+  cachePreferences?: VtkCachePreferences;
 }
 
 interface EditableVtkColorStop extends VtkColorStopInput {
@@ -378,6 +387,7 @@ interface VtkGenericRenderWindowInstance extends VtkDeletable {
   setContainer: (container: HTMLElement) => void;
   resize: () => void;
   getApiSpecificRenderWindow?: () => VtkApiSpecificRenderWindowInstance;
+  getInteractor: () => VtkTouchGestureInteractor;
   getRenderer: () => VtkRendererInstance;
   getRenderWindow: () => VtkRenderWindowInstance;
 }
@@ -2134,6 +2144,7 @@ export function VtkResultViewer({
   viewerChromePortalElement,
   showViewerChrome = true,
   fillContainer = false,
+  cachePreferences = DEFAULT_VTK_CACHE_PREFERENCES,
 }: VtkResultViewerProps) {
   const { t } = useOptionalLanguage();
   const formControlIdPrefix = useId();
@@ -2208,6 +2219,8 @@ export function VtkResultViewer({
     resultId,
     fieldName: cacheFieldName,
     enabled: cacheFieldName !== null,
+    cachePreviousSteps: cachePreferences.previousSteps,
+    cacheNextSteps: cachePreferences.nextSteps,
   });
   const { prefetchBufferedTimesteps, setCurrentTimestep, timesteps } = cache;
   const supplementalFieldCache = useVtkSupplementalFieldCache({
@@ -2669,6 +2682,10 @@ export function VtkResultViewer({
           background: parseViewerBackgroundColor(viewerBackgroundColorRef.current),
         });
         genericRenderWindow.setContainer(container);
+        const uninstallMobileGestures = installVtkMobileGestureRecognizer(
+          genericRenderWindow.getInteractor(),
+          container,
+        );
         genericRenderWindow.resize();
 
         const mapper = runtime.vtkMapper.newInstance();
@@ -2720,6 +2737,7 @@ export function VtkResultViewer({
           activeProfileLinePolyDataRef.current = null;
           activeLookupTableRef.current?.delete?.();
           activeLookupTableRef.current = null;
+          uninstallMobileGestures();
           profileLineActor.delete?.();
           profileLineMapper.delete?.();
           actor.delete?.();
@@ -3192,7 +3210,7 @@ export function VtkResultViewer({
                 className={advancedControlClassName}
                 title={`-5 ${t('simulation2.viewerControl.timestep')}`}
                 disabled={!canUseTimeline}
-                onClick={() => handleTimelineMove(-VTK_TIMESTEP_CACHE_RADIUS)}
+                onClick={() => handleTimelineMove(-VTK_TIMESTEP_JUMP_SIZE)}
               />
               <LabeledToolbarButton
                 icon={<SkipBack className="h-4 w-4" />}
@@ -3269,7 +3287,7 @@ export function VtkResultViewer({
                 className={advancedControlClassName}
                 title={`+5 ${t('simulation2.viewerControl.timestep')}`}
                 disabled={!canUseTimeline}
-                onClick={() => handleTimelineMove(VTK_TIMESTEP_CACHE_RADIUS)}
+                onClick={() => handleTimelineMove(VTK_TIMESTEP_JUMP_SIZE)}
               />
             </div>
 
