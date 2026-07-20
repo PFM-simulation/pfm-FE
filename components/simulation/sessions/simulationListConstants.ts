@@ -1,3 +1,3 @@
-export const CHAT_SESSION_PAGE_SIZE = 5;
-export const SIMULATION_LIST_PAGE_SIZE = 5;
+export const CHAT_SESSION_PAGE_SIZE = 10;
+export const SIMULATION_LIST_PAGE_SIZE = 10;
 export const SIMULATION_LIST_FETCH_SIZE = 100;

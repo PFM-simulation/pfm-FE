@@ -131,7 +131,13 @@ describe('ResultExplorerPanel', () => {
     );
 
     await screen.findByText('PFM finished');
-    await user.click(screen.getByTitle('temperature 필드 선택'));
+    const phaseButton = screen.getByTitle('phase 필드 선택');
+    const temperatureButton = screen.getByTitle('temperature 필드 선택');
+
+    expect(phaseButton).toHaveAttribute('aria-pressed', 'true');
+    expect(temperatureButton).toHaveAttribute('aria-pressed', 'false');
+
+    await user.click(temperatureButton);
 
     expect(onSelectedFieldChange).toHaveBeenCalledWith('temperature');
     expect(listResultFields).not.toHaveBeenCalled();

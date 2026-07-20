@@ -1,5 +1,29 @@
 # 디렉토리 문서 - pfm-FE
 
+## 2026-07-11 PFM Simulation Adaptive Redesign Additions
+| Path | Type | Responsibility | Owner | Notes |
+| --- | --- | --- | --- | --- |
+| `components/simulation/results/ResultPresentation.tsx` | file | Result/Node presentation에서 공유하는 status pill, metric tile, semantic surface primitive | Presentation / UI | API DTO를 생성하거나 상태 임계값을 추론하지 않는다. |
+| `components/simulation/workbench/WorkbenchSecondaryActions.tsx` | file | compact 화면에서 refresh와 bug report를 하나의 44px overflow menu로 표현 | Presentation / UI | 기존 callback과 외부 link intent만 전달한다. |
+| `components/simulation/workbench/WorkbenchTabs.module.css` | file | phone portrait 하단 tabs, 짧은 landscape 좌측 rail, tablet 상단 segmented tabs 배치 | Presentation CSS | active tab state와 role gate는 소유하지 않는다. |
+| `components/simulation/workbench/WorkbenchView.module.css` | file | Chat/Visualization/Result 중앙 view의 공통 surface와 scroll frame | Presentation CSS | API 또는 workflow 상태를 소유하지 않는다. |
+| `components/simulation/workbench/bugReportLink.ts` | file | 기존 승인된 bug report form URL 상수 | Presentation Link Boundary | backend API나 인증 값을 포함하지 않는다. |
+| `docs/pfm-simulation-adaptive-redesign-implementation-2026-07-11.md` | file | Calm Scientific Workbench 구현 범위, viewport 측정, 검증 결과, 의도적 제약 기록 | Project Specification / Verification | 이전 DevTools 감사 문서의 중간 정책을 supersede한다. |
+
+## 2026-07-11 Security / API Contract Governance Additions
+| Path | Type | Responsibility | Owner | Notes |
+| --- | --- | --- | --- | --- |
+| `scripts/check-plaintext-credentials.mjs` | file | tracked repository text의 private key, known token, credential literal 재유입 검사 | Security Verification | 값은 출력하지 않고 `file:line:rule`만 보고한다. `--include-untracked`는 로컬 산출물까지 포함한 별도 감사 모드다. |
+| `scripts/check-api-docs-consistency.mjs` | file | `docs/api/endpoints.md`와 `docs/api/specification.md`의 method/path 집합·중복·양방향 누락 검사 | API Documentation Verification | `npm run test:api-docs`로 실행하며 두 canonical 문서의 endpoint set을 동일하게 유지한다. |
+| `docs/api/backend-contract-coverage-audit-2026-07-11.md` | file | 기존 backend 참고 계약 86개와 사용자 제공 Feedback Form 12개를 합친 98개 계약의 frontend 구현·도달성·canonical coverage 대조 | Non-normative API Audit | 프로젝트 계약을 정의하지 않으며 확정 계약은 `endpoints.md`와 `specification.md`를 따른다. |
+| `components/pages/public/HomePage.test.tsx` | file | Home public CMS read 실패의 error/retry 종료 회귀 테스트 | Presentation Contract Test | API rejection이 uncaught page error나 영구 loading으로 남지 않고 사용자 retry intent로 재호출되는지 검증한다. |
+
+## 2026-07-10 Frontend MCP / Serena Additions
+| Path | Type | Responsibility | Owner | Notes |
+| --- | --- | --- | --- | --- |
+| `.serena/project.yml` | file | pfm-FE TypeScript symbol 분석과 Serena project activation 설정 | Development Tooling | LSP backend를 사용하며 프로젝트 활성화 시 `.codex` 규칙과 `docs/` 명세를 먼저 따르도록 안내한다. |
+| `.serena/.gitignore` | file | Serena local cache와 machine-local override 제외 | Development Tooling | `/cache`, `/project.local.yml`을 버전 관리에서 제외한다. |
+
 ## 2026-07-06 Node Monitoring Additions
 | Path | Type | Responsibility | Owner | Notes |
 | --- | --- | --- | --- | --- |
@@ -32,7 +56,8 @@
 ## 2026-06-29 CMS API Migration Additions
 | Path | Type | Responsibility | Owner | Notes |
 | --- | --- | --- | --- | --- |
-| `app/api/v1/[...path]/route.ts` | file | Browser-origin `/api/v1/*` requests를 PFM backend API로 전달하는 Next route proxy | Route / External API Boundary | CMS browser fetch가 CORS/network boundary에서 실패하지 않도록 same-origin entry를 제공한다. Backend base URL은 `NEXT_PUBLIC_PFM_API_URL`, `NEXT_PUBLIC_PFM_API_BASE_URL`, legacy `NEXT_PUBLIC_PFM_LLM_URL` 순으로 사용하며 `/api/v1` suffix는 중복 제거한다. |
+| `app/api/v1/[...path]/route.ts` | file | Browser-origin `/api/v1/*` requests를 PFM backend API로 전달하는 Next route proxy | Route / External API Boundary | CMS browser fetch가 CORS/network boundary에서 실패하지 않도록 same-origin entry를 제공한다. Backend base URL은 `NEXT_PUBLIC_PFM_API_URL`, `NEXT_PUBLIC_PFM_API_BASE_URL`, legacy `NEXT_PUBLIC_PFM_LLM_URL` 순으로 사용하며 `/api/v1` suffix는 중복 제거한다. Upstream network failure는 URL/원본 예외를 노출하지 않는 retryable `UPSTREAM_REQUEST_ERROR`로 변환한다. |
+| `app/api/v1/[...path]/route.test.ts` | file | same-origin proxy의 upstream network failure envelope 회귀 테스트 | Route Contract Test | `502`, `UPSTREAM_REQUEST_ERROR`, `details.retryable=true`를 검증한다. |
 | `lib/api/cms.ts` | file | CMS page/resource public/admin API helper와 wrapper DTO flattening | Client / API Adapter | CMS UI는 이 helper로 `/api/v1/cms`와 `/api/v1/admin/cms`만 사용한다. media asset id와 legacy URL field는 API 응답 `data` 안에 보존한다. |
 | `lib/api/cms.test.ts` | file | CMS API helper URL, query, `{ content }`, `{ data }` payload contract 회귀 테스트 | Test | resource wrapper flattening과 path segment encoding을 검증한다. |
 | `hooks/useCmsAdminUser.ts` | file | CMS admin 화면의 현재 admin 사용자 조회 hook | UI Auth Boundary | `lib/auth.ts`의 token과 `/auth/me` 응답 `role === "admin"`을 사용한다. |
@@ -58,6 +83,13 @@
 | `components/simulation/viewer` | directory | VTK viewer, visualization control, viewer cache, and VTK pure helpers | Presentation / UI Utility | Direct VTK parsing, cache, and viewer-only helpers live here. |
 | `components/simulation/results` | directory | result explorer, job result list, workspace tabs, and result data hook | Presentation / UI | Result display uses `lib/api/results.ts` helpers rather than constructing endpoints. |
 | `components/simulation/sessions` | directory | chat/session/simulation list UI and related hooks/store | Presentation / UI State | Session and simulation list state stays separate from workbench layout and VTK viewer logic. |
+
+## 2026-06-28 Component CSS Module Layout
+| Path | Type | Responsibility | Owner | Notes |
+| --- | --- | --- | --- | --- |
+| `components/**/Foo/Foo.tsx` | file | Component implementation when the component owns extracted static CSS | Presentation / UI | Keep behavior unchanged during folderization. Cross-folder imports should use `@/...`; same-folder CSS/tests may use relative imports. |
+| `components/**/Foo/Foo.module.css` | file | Static component styles extracted from TSX inline style props | Presentation / Styling | Use CSS Modules for fixed CSS such as dimensions, positioning, transforms, shadows, scrollbar styling, and static grid placement. |
+| `components/**/Foo/index.ts` | file | Stable re-export for the folderized component | Presentation / Import Boundary | Preserve existing import paths when callers import the component folder. |
 
 ## 2026-06-22 Login Email Verification Additions
 | Path | Type | Responsibility | Owner | Notes |
@@ -102,11 +134,12 @@
 | `app` | directory | Next.js App Router 라우트, 레이아웃, 페이지 진입점 | Presentation / Route | `/simulation2` 진입 게이트와 `/pfm_chat/login` 로그인 페이지를 포함한다. |
 | `pages/_document.tsx` | file | Next production build가 요구하는 Pages Router 기본 document 호환 파일 | Build Compatibility / Presentation Shell | 런타임 라우트는 `app`이 소유하며, 이 파일은 `Html`, `Head`, `Main`, `NextScript`만 렌더링한다. |
 | `components` | directory | 재사용 UI 컴포넌트와 페이지 단위 client component | Presentation / UI | `components/pages/simulation/Simulation2Page.tsx`는 PFM simulation 화면 조립과 브라우저 상호작용을 담당한다. |
+| `components/layout/MobileNavigation.tsx` | file | 모바일/태블릿 전역 navigation drawer | Presentation / UI | desktop navigation과 같은 `PFM Simulation` 하위 항목을 제공하며 우측 메뉴 버튼과 일관되게 우측 drawer로 열린다. |
 | `components/pages/simulation/PFMSimulationPage.tsx` | file | legacy PFM workbench 화면 | Presentation / UI | 현재 App Router 진입점에서는 사용하지 않지만, 남아 있는 PFM backend 호출은 `lib/api/*` helper 경계를 통해 수행한다. |
 | `components/simulation/workbench` | directory | `/simulation2` 워크벤치 레이아웃, 세션 트리, 중앙 탭, 우측 context panel | Presentation / UI | API endpoint 문자열을 직접 조립하지 않고 `Simulation2Page`에서 전달한 상태와 intent callback을 표시한다. |
-| `components/simulation/workbench/PfmWorkbenchLayout.tsx` | file | toolbar, 좌측 sidebar, 중앙 workspace, 우측 context panel shell | Presentation / UI | panel collapse, 좌/우 panel 폭, 전체 workbench 높이 조절 상태만 소유한다. |
+| `components/simulation/workbench/PfmWorkbenchLayout/PfmWorkbenchLayout.tsx` | file | toolbar, 좌측 sidebar, 중앙 workspace, 우측 context panel shell | Presentation / UI | panel collapse, 데스크톱 좌/우 panel 폭과 전체 workbench 높이 조절, compact drawer open/body scroll lock, viewport 기반 compact 높이 상태만 소유한다. |
 | `components/simulation/workbench/SimulationTreeSidebar.tsx` | file | chat session -> linked simulation -> selected simulation jobs 트리 | Presentation / UI | `useChatSessions`, `useSimulationList`, `useSimulationJobResults`를 사용하되 전체 simulation별 job 반복 조회는 하지 않는다. |
-| `components/simulation/workbench/WorkbenchTabs.tsx` | file | 중앙 `chat`, `visualization`, `resultExplorer`, 권한형 `nodeMonitoring` 탭 전환 | Presentation / UI | active tab 상태는 `Simulation2Page`가 소유한다. `nodeMonitoring` 탭은 `admin` 또는 `kmu_cmsl` 역할일 때만 렌더링한다. |
+| `components/simulation/workbench/WorkbenchTabs.tsx` | file | 기본 중앙 3탭(`chat`, `visualization`, `resultExplorer`)과 권한형 네 번째 `nodeMonitoring` 탭 전환 | Presentation / UI | active tab 상태는 `Simulation2Page`가 소유한다. `nodeMonitoring` 탭은 `admin` 또는 `kmu_cmsl` 역할일 때만 렌더링한다. |
 | `components/simulation/workbench/ContextPanel.tsx` | file | active tab에 맞는 우측 context panel 선택 | Presentation / UI | 탭별 panel은 요약과 intent button만 담당하며 node monitoring context는 API 호출을 직접 수행하지 않는다. |
 | `components/common` | directory | 앱 전역에서 재사용하는 조합형 UI 컴포넌트 | Presentation / UI | shadcn primitive보다 높은 수준의 공통 표시 컴포넌트를 둔다. |
 | `components/common/ApiErrorDetailsPanel.tsx` | file | backend error envelope details를 user/admin audience별로 표시 | Presentation / UI | `lib/api/errors.ts`의 normalized view model만 사용하며 raw details는 redaction된 값만 표시한다. |
@@ -137,7 +170,7 @@
 | `components/simulation/viewer/vtkTimestepInput.ts` | file | direct VTK viewer의 timestep 직접 입력 검증 helper | UI View Model Utility | 0부터 마지막 timestep 사이의 정수 입력만 허용하고, 실제 이동은 `VtkResultViewer`가 기존 timestep commit/cache 경계로 위임한다. |
 | `scripts/check-pfm-api-boundaries.mjs` | file | PFM page의 직접 API 호출과 resource endpoint 문자열 조립 회귀 점검 | Static Boundary Test | `npm run test:boundaries`로 실행하며 `Simulation2Page`와 legacy `PFMSimulationPage`의 API helper 계층 우회를 막는다. |
 | `scripts/check-circular-imports.mjs` | file | source file import graph를 구성해 circular import 회귀 점검 | Static Architecture Test | `npm run test:circular`로 실행하며 로컬 TypeScript AST parser를 사용해 `app`, `components`, `hooks`, `lib`, `api`, `scripts`의 내부 dependency cycle을 검사한다. |
-| `scripts/check-local-route-smoke.mjs` | file | local Next.js route status/body smoke 검증 | Browser Smoke Test | `npm run test:route-smoke`로 실행하며 `.next` build를 전제로 `next start`를 임시 기동하거나 `ROUTE_SMOKE_BASE_URL`의 기존 서버를 대상으로 핵심 route와 Admin NaN-safe URL을 점검한다. |
+| `scripts/check-local-route-smoke.mjs` | file | local Next.js route status/body와 public CMS read 오류 경계 smoke 검증 | Browser Smoke Test | `npm run test:route-smoke`로 실행한다. 실제 API URL이 없을 때는 명세 형태의 CMS page/list read fixture를 사용하고, 실제 URL이 있으면 proxy/backend 경로를 그대로 검증한다. |
 | `tsconfig.strict-scope.json` | file | selected refactored helpers/scripts에 strict + unused TypeScript checks 적용 | Static Type Safety Test | `npm run test:strict-scope`로 실행한다. 전역 strict 전환 전 단계 검증이며, CMS/legacy/gated 파일은 포함하지 않는다. |
 | `api` | directory | Vercel/legacy API 함수 | API Boundary | `api/chat.js`가 legacy chat endpoint 역할을 담당한다. |
 | `docs` | directory | 프로젝트 아키텍처, API, DB, phase 명세 | Documentation | 프로젝트 명세는 이 디렉토리 아래에 유지한다. |
@@ -150,9 +183,9 @@
 
 | Path | Type | Responsibility | Owner | Notes |
 | --- | --- | --- | --- | --- |
-| `app/simulation2/feedback-sheet/page.tsx` | route | Feedback sheet entry for terminal simulation jobs | Presentation / Route | Reads `jobId` from the URL, uses `ProtectedPfmRoute`, and delegates all sheet behavior to the page component. |
-| `components/pages/simulation/feedback/FeedbackSheetPage.tsx` | file | Role-gated feedback sheet UI for forms, columns, and rows | Presentation / UI | Owns only view/input/pending state. All backend calls go through `lib/api/feedbackForms.ts`. Edit/delete controls for rows are shown only for rows authored by the current user. |
-| `components/pages/admin/AdminPage3.tsx` | file | Admin feedback sheet tab host | Presentation / Page Boundary | Adds the `feedback-sheets` tab and embeds `FeedbackSheetPage` so admins can create sheets and configure form/column format from `/cmsl20043`. |
+| `app/simulation2/feedback-sheet/page.tsx` | route | Experimenter feedback sheet entry for terminal simulation jobs | Presentation / Route | Reads `jobId` from the URL, uses `ProtectedPfmRoute`, and delegates to `FeedbackSheetPage` `experimenter` mode. |
+| `components/pages/simulation/feedback/FeedbackSheetPage.tsx` | file | Role-gated feedback sheet UI for forms, fixed columns, and rows | Presentation / UI | Separates `experimenter` form selection/read-only job context from `manager` form metadata management. All backend calls go through `lib/api/feedbackForms.ts`; row edit/delete controls remain limited to rows authored by the current user. |
+| `components/pages/admin/AdminPage3.tsx` | file | Admin feedback sheet tab host | Presentation / Page Boundary | Adds the `feedback-sheets` tab and embeds `FeedbackSheetPage` in `manager` mode so admins can create sheets and manage fixed-column row feedback from `/cmsl20043`. |
 | `components/pages/admin/adminUrlState.ts` | file | Admin tab URL state | UI View Model Utility | Accepts `feedback-sheets` as a valid tab query value. Invalid values still normalize to `overview`. |
 | `components/simulation/results/JobResultListCard.tsx` | file | Job Explorer list, result actions, and terminal job sheet entry | Presentation / UI | Lists jobs and results, delegates cancel/result/visualization/sheet intents to parent callbacks, and renders sheet navigation only when a terminal job and eligible role flag are present. |
 | `lib/api/feedbackForms.ts` | file | Feedback sheet form, column, and row API helper family | Client / API Adapter | Encodes path segments, builds query strings, exports feedback DTO types, and owns `canUseFeedbackFeature(role)`. |

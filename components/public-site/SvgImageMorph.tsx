@@ -37,7 +37,7 @@ export function SvgImageMorph({ imageUrls, imageClassName = "morph-image" }: Svg
           width="100%"
           height="100%"
           className={imageClassName} // '배우'가 찾을 수 있는 클래스
-          style={{ 
+          style={{
             filter: 'url(#displacement-filter)',
             opacity: 0, // GSAP이 제어
           }}

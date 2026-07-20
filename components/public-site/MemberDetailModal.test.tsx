@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react';
+import { useState } from 'react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -38,6 +39,32 @@ describe('MemberDetailModal', () => {
     await user.keyboard('{Escape}');
 
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns focus to the exact opener after the controlled dialog closes', async () => {
+    const user = userEvent.setup();
+
+    function Harness() {
+      const [selectedMember, setSelectedMember] = useState<Member | null>(null);
+      return (
+        <>
+          <button type="button" onClick={() => setSelectedMember(member)}>Ada 상세 열기</button>
+          <button type="button">다른 작업</button>
+          <MemberDetailModal member={selectedMember} onClose={() => setSelectedMember(null)} />
+        </>
+      );
+    }
+
+    render(<Harness />);
+
+    const opener = screen.getByRole('button', { name: 'Ada 상세 열기' });
+    await user.click(opener);
+    expect(await screen.findByRole('dialog', { name: member.name })).toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(opener).toHaveFocus());
   });
 
   it('renders nothing when no member is selected', () => {

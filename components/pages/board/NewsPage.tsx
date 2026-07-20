@@ -109,11 +109,16 @@ export function NewsPage({
                     notices.map((notice, index) => (
                       <div 
                         key={notice.id} 
-                        className={`border-b cursor-pointer ${notice.is_pinned ? 'bg-muted/50' : 'hover:bg-muted/50'}`}
-                        onClick={() => onPostClick(notice.id)}
+                        className={`relative border-b ${notice.is_pinned ? 'bg-muted/50' : 'hover:bg-muted/50'}`}
                       >
+                        <button
+                          type="button"
+                          aria-label={`${getTitle(notice)} 게시글 열기`}
+                          className="absolute inset-0 z-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                          onClick={() => onPostClick(notice.id)}
+                        />
                         {/* Desktop View */}
-                        <div className="hidden md:flex items-center text-sm">
+                        <div className="pointer-events-none relative z-[1] hidden items-center text-sm md:flex">
                           <div className="p-3 w-[10%] text-center font-medium">
                             {notice.is_pinned ? <Badge variant="secondary">Notice</Badge> : <span className="text-muted-foreground">{totalRegularPosts - ((currentPage - 1) * postsPerPage) - (index - pinnedOnThisPage)}</span>}
                           </div>
@@ -124,25 +129,25 @@ export function NewsPage({
                           <div className="p-3 w-[15%] text-center">{notice.author}</div>
                           <div className="p-3 w-[15%] text-center">{new Date(notice.created_at).toLocaleDateString()}</div>
                           {isAdmin && (
-                            <div className="p-3 w-[15%] text-center space-x-1">
-                              <Button variant="ghost" size="icon" className="h-8 w-8" onClick={(e) => { e.stopPropagation(); onTogglePin(notice.id, notice.is_pinned); }}><Star className={`h-4 w-4 ${notice.is_pinned ? 'text-yellow-500 fill-yellow-400' : 'text-muted-foreground'}`} /></Button>
-                              <Button variant="outline" size="sm" onClick={(e) => { e.stopPropagation(); onEdit(notice.id); }}>Edit</Button>
-                              <Button variant="destructive" size="sm" onClick={(e) => { e.stopPropagation(); onDelete(notice.id); }}>Del</Button>
+                            <div className="pointer-events-auto relative z-10 p-3 w-[15%] text-center space-x-1">
+                              <Button aria-label={`${getTitle(notice)} 고정 상태 변경`} variant="ghost" size="icon" className="h-8 w-8 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11" onClick={(e) => { e.stopPropagation(); onTogglePin(notice.id, notice.is_pinned); }}><Star className={`h-4 w-4 ${notice.is_pinned ? 'text-yellow-500 fill-yellow-400' : 'text-muted-foreground'}`} /></Button>
+                              <Button aria-label={`${getTitle(notice)} 편집`} variant="outline" size="sm" className="[@media(pointer:coarse)]:min-h-11" onClick={(e) => { e.stopPropagation(); onEdit(notice.id); }}>Edit</Button>
+                              <Button aria-label={`${getTitle(notice)} 삭제`} variant="destructive" size="sm" className="[@media(pointer:coarse)]:min-h-11" onClick={(e) => { e.stopPropagation(); onDelete(notice.id); }}>Del</Button>
                             </div>
                           )}
                         </div>
                         
                         {/* Mobile View */}
-                        <div className="md:hidden p-4">
+                        <div className="pointer-events-none relative z-[1] p-4 md:hidden">
                           <div className="flex justify-between items-start mb-2">
                             <div>
                               {notice.is_pinned && <Badge variant="secondary">Notice</Badge>}
                             </div>
                             {isAdmin && (
-                              <div className="flex items-center gap-1 -mr-2 -mt-1">
-                                <Button variant="ghost" size="icon" className="h-7 w-7" onClick={(e) => { e.stopPropagation(); onTogglePin(notice.id, notice.is_pinned); }}><Star className={`h-4 w-4 ${notice.is_pinned ? 'text-yellow-500 fill-yellow-400' : 'text-muted-foreground'}`} /></Button>
-                                <Button variant="ghost" size="icon" className="h-7 w-7" onClick={(e) => { e.stopPropagation(); onEdit(notice.id); }}><Edit className="h-4 w-4" /></Button>
-                                <Button variant="ghost" size="icon" className="h-7 w-7" onClick={(e) => { e.stopPropagation(); onDelete(notice.id); }}><Trash2 className="h-4 w-4 text-destructive" /></Button>
+                              <div className="pointer-events-auto relative z-10 flex items-center gap-1 -mr-2 -mt-1">
+                                <Button aria-label={`${getTitle(notice)} 고정 상태 변경`} variant="ghost" size="icon" className="h-11 w-11" onClick={(e) => { e.stopPropagation(); onTogglePin(notice.id, notice.is_pinned); }}><Star className={`h-4 w-4 ${notice.is_pinned ? 'text-yellow-500 fill-yellow-400' : 'text-muted-foreground'}`} /></Button>
+                                <Button aria-label={`${getTitle(notice)} 편집`} variant="ghost" size="icon" className="h-11 w-11" onClick={(e) => { e.stopPropagation(); onEdit(notice.id); }}><Edit className="h-4 w-4" /></Button>
+                                <Button aria-label={`${getTitle(notice)} 삭제`} variant="ghost" size="icon" className="h-11 w-11" onClick={(e) => { e.stopPropagation(); onDelete(notice.id); }}><Trash2 className="h-4 w-4 text-destructive" /></Button>
                               </div>
                             )}
                           </div>
@@ -180,6 +185,8 @@ export function NewsPage({
               
                 <div className="flex items-center gap-2 max-w-sm mx-auto pt-8">
                   <Input 
+                    aria-label="게시글 검색어"
+                    name="news-search"
                     type="text" 
                     placeholder="Search..." 
                     value={searchTerm}
