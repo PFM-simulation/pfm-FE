@@ -6,6 +6,7 @@
 
 [문서 위치]
 - `.codex/ai_rule_developer`: 코딩할 때 지켜야 하는 규칙.
+- `.codex/ai_rule_developer/FRONTEND_ENGINEERING_RULES.md`: UI, CSS, 반응형, 접근성, 모션, frontend browser 검증 규칙.
 - `.codex/ai_rule_developer/MCP_USAGE_RULES.md`: Codex가 Context7, Playwright, Chrome DevTools, GitHub, Sentry 등 사용 가능한 MCP를 검토할 때의 규칙.
 - `.codex/ref_docs`: 외부/사용자 추가 참고자료 전용. 디렉토리만 생성하고 프로젝트 명세 파일은 생성하지 않는다.
 - `docs/architecture`: 프로젝트 아키텍처와 흐름 문서.
