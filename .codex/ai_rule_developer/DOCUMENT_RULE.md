@@ -6,17 +6,29 @@
 
 [문서 위치]
 - `.codex/ai_rule_developer`: 코딩할 때 지켜야 하는 규칙.
+- `.codex/ai_rule_developer/MCP_USAGE_RULES.md`: Codex가 Context7, Playwright, Chrome DevTools, GitHub, Sentry 등 사용 가능한 MCP를 검토할 때의 규칙.
 - `.codex/ref_docs`: 외부/사용자 추가 참고자료 전용. 디렉토리만 생성하고 프로젝트 명세 파일은 생성하지 않는다.
 - `docs/architecture`: 프로젝트 아키텍처와 흐름 문서.
 - `docs/api`: 엔드포인트 목록과 API 계약 문서.
+- `docs/api/frontend-backend-api-map.md`: FE helper, API adapter, proxy route와 backend endpoint family 매핑 문서.
 - `docs/database`: DB schema 문서.
 
 [문서화 수준: strict]
 - 코드 변경이 동작, API 계약, DB schema, architecture, auth, external integration에 영향을 주면 문서 업데이트가 필수다.
+- 외부 라이브러리 문서, 브라우저 검증, GitHub/Sentry 현재 상태가 문서 내용에 영향을 주면 관련 MCP 확인 결과와 로컬 구현 사실을 구분해 반영한다.
 - API 변경 시 endpoint index와 API specification을 함께 수정한다.
+- FE API helper, adapter, proxy route, legacy API function 변경 시 `docs/api/frontend-backend-api-map.md`를 함께 검토한다.
 - DB 변경 시 database schema 문서를 반드시 수정한다.
 - Architecture 변경 시 architecture 문서와 directory 문서를 함께 검토한다.
 - 필요한 문서 업데이트를 생략한 작업은 완료로 보지 않는다.
+
+[문서 preflight]
+- 작업 전에 관련 `.codex`, `docs`, `.codex/ref_docs` 문서에 줄 시작 merge conflict marker가 있는지 확인한다.
+- 권장 검색식은 `^(<<<<<<<|=======|>>>>>>>)` 이다. 문서 본문에 marker 문자열 예시가 있을 수 있으므로 단순 부분 문자열 검색만으로 판단하지 않는다.
+- conflict marker가 발견된 문서는 참고 기준으로 사용하지 말고, 먼저 사용자의 현재 요청과 최신 구현 기준으로 충돌을 해소한다.
+- 문서가 특정 파일, 디렉토리, endpoint, table을 언급하면 실제 저장소에 존재하는지 확인한다.
+- `.codex/ref_docs`는 사용자 관리 참고자료이므로, 충돌 해소 외의 새 프로젝트 명세는 이 위치에 만들지 않는다.
+- 문서에 Supabase, MySQL, 외부 벤더처럼 이전/현재 시스템 표현이 함께 나오면 현재 프로젝트 계약이 무엇인지 확인하고 용어를 일관되게 맞춘다.
 
 [docs/architecture/directory.md]
 - 전체 주요 디렉토리 구조를 최신 상태로 유지한다.
@@ -60,6 +72,12 @@
 - error case는 error code, message, 발생 조건을 포함한다.
 - `endpoints.md`와 `specification.md`는 반드시 동일한 endpoint set을 가져야 한다.
 
+[docs/api/frontend-backend-api-map.md]
+- 이 문서는 FE helper/API adapter와 backend endpoint family의 연결 지도를 기록한다.
+- 화면 컴포넌트가 어떤 helper를 호출하는지, helper가 어떤 endpoint family를 호출하는지, query/body/binary/WS 정책과 관련 테스트를 기록한다.
+- API helper, `lib/apiClient.ts`, `lib/api/*`, `app/api/*`, legacy `api/*` 변경 시 갱신 여부를 확인한다.
+- backend 상세 계약을 중복하지 말고 프론트 사용 경계와 회귀 검증 기준을 중심으로 작성한다.
+
 [docs/database/schema.md]
 - 각 table에 대해 table name, 목적, 역할, owner module, soft delete 여부를 기록한다.
 - 각 column에 대해 name, type, description, purpose, required 여부, default value, index, unique 여부, enum 값을 기록한다.
@@ -70,6 +88,7 @@
 - 새로운 API 추가 또는 기존 API 수정
 - Request/Response field 변경
 - Status code, error code, auth behavior 변경
+- FE helper, API adapter, proxy route, legacy API function의 endpoint family, query/body, binary, WebSocket 정책 변경
 - DB table, column, relation, index, enum, migration 변경
 - Directory, module boundary, service flow, state model, feature flow 변경
 - 외부 연동 contract, timeout, retry, fallback, failure mapping 변경
