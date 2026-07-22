@@ -3,12 +3,17 @@
 이 프로젝트는 명확한 계층형 아키텍처를 따른다. 책임과 의존성 방향을 반드시 분리한다.
 
 [디렉토리 구조]
-- `app`
-- `components`
-- `features`
-- `services`
-- `lib`
-- `types`
+- `app`: Next.js App Router 페이지, 레이아웃, route handler, server action 경계.
+- `pages`: 기존 Pages Router 호환 경로. 신규 라우트는 특별한 이유가 없으면 `app`을 우선한다.
+- `components`: 공통 UI와 화면 조립 컴포넌트. 비즈니스 로직을 직접 소유하지 않는다.
+- `components/ui`: shadcn/ui primitive. 명시적 요청이나 shadcn 업데이트 목적이 아니면 직접 수정하지 않는다.
+- `hooks`: 브라우저 상태, 이벤트, 클라이언트 데이터 조합을 위한 React hook.
+- `lib`: shared utility, API client, adapter, service성 helper, domain mapping.
+- `lib/api`: 백엔드 API 호출 adapter와 DTO mapping의 기본 위치.
+- `api`: Vercel/legacy API function 경계. `api/chat.js` 같은 endpoint는 외부 연동/API boundary로 취급한다.
+- `docs`: 프로젝트 명세, API 계약, 아키텍처 문서.
+- `scripts`: 검증, 마이그레이션, 문서 점검 등 개발/운영 보조 스크립트.
+- `public`: 정적 asset.
 
 [계층 책임]
 - Presentation/API 계층은 요청 파싱, 응답 변환, 라우팅, 화면 조립만 담당한다.
@@ -26,10 +31,11 @@
 
 ### Next.js
 - app 디렉토리는 라우트, 레이아웃, 서버 데이터 로딩의 기준 위치로 사용한다.
+- 기존 `pages` 라우트는 호환 목적일 때만 유지하고, 신규 작업은 현재 라우팅 구조와 충돌하지 않게 결정한다.
 - Server Component는 데이터 조회와 정적/서버 렌더링 책임을 담당한다.
 - Client Component는 브라우저 상태, 이벤트, 인터랙션이 필요한 경우에만 사용한다.
-- route handler는 API boundary이며 복잡한 비즈니스 로직은 service 계층으로 분리한다.
-- 권장 흐름: Route/Page -> Server Action or Service -> Repository/External API.
+- route handler와 legacy API function은 API boundary 또는 backend proxy boundary이며 복잡한 비즈니스 로직은 service/helper/adapter 계층으로 분리한다.
+- 권장 흐름: Route/Page/Component -> hook 또는 service/helper -> `lib/api` adapter -> backend/proxy API.
 
 ## 외부 연동 계층
 - 외부 HTTP/SDK 연동은 client 또는 adapter 모듈 뒤에 둔다.

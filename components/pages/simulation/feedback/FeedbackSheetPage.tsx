@@ -6,13 +6,15 @@ import {
   AlertCircle,
   ArrowLeft,
   Check,
-  Columns3,
+  ClipboardList,
   FileSpreadsheet,
+  ListChecks,
   Loader2,
+  PencilLine,
   Plus,
   RefreshCw,
   Save,
-  Table2,
+  Send,
   Trash2,
 } from 'lucide-react';
 
@@ -32,14 +34,6 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import {
   FEEDBACK_FORM_PAGE_SIZE,
@@ -80,12 +74,6 @@ interface FeedbackSheetPageProps {
 interface FeedbackFormDraft {
   name: string;
   description: string;
-}
-
-interface ActiveSheetCell {
-  label: string;
-  value: string;
-  editable: boolean;
 }
 
 interface FixedFeedbackColumnSpec {
@@ -177,6 +165,19 @@ function createFormDraft(form: FeedbackForm | null): FeedbackFormDraft {
   };
 }
 
+function createDefaultFeedbackFormName(forms: FeedbackForm[]): string {
+  const baseName = 'PFM feedback sheet';
+  const existingNames = new Set(forms.map(form => form.name.trim()));
+  if (!existingNames.has(baseName)) return baseName;
+
+  let index = forms.length + 1;
+  while (existingNames.has(`${baseName} ${index}`)) {
+    index += 1;
+  }
+
+  return `${baseName} ${index}`;
+}
+
 function getSpreadsheetColumnLabel(index: number): string {
   let value = index + 1;
   let label = '';
@@ -214,12 +215,75 @@ function getAllRowValues(columns: FeedbackFormColumn[], values: Record<string, s
   );
 }
 
+function stopFeedbackTextareaEnterPropagation(event: React.KeyboardEvent<HTMLTextAreaElement>): void {
+  if (event.key === 'Enter') {
+    event.stopPropagation();
+  }
+}
+
+function resizeFeedbackTextarea(textarea: HTMLTextAreaElement | null): void {
+  if (!textarea) return;
+
+  textarea.style.height = 'auto';
+  textarea.style.height = `${textarea.scrollHeight}px`;
+}
+
+interface FeedbackTextareaInputProps {
+  ariaDescribedBy?: string;
+  ariaInvalid?: boolean;
+  ariaLabel: string;
+  className: string;
+  id: string;
+  name: string;
+  onValueChange: (value: string) => void;
+  placeholder: string;
+  value: string;
+}
+
+function FeedbackTextareaInput({
+  ariaDescribedBy,
+  ariaInvalid,
+  ariaLabel,
+  className,
+  id,
+  name,
+  onValueChange,
+  placeholder,
+  value,
+}: FeedbackTextareaInputProps) {
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    resizeFeedbackTextarea(textareaRef.current);
+  }, [value]);
+
+  return (
+    <Textarea
+      ref={textareaRef}
+      aria-describedby={ariaDescribedBy}
+      aria-invalid={ariaInvalid ? true : undefined}
+      aria-label={ariaLabel}
+      id={id}
+      name={name}
+      value={value}
+      placeholder={placeholder}
+      onChange={(event) => {
+        onValueChange(event.target.value);
+        resizeFeedbackTextarea(event.currentTarget);
+      }}
+      onKeyDown={stopFeedbackTextareaEnterPropagation}
+      rows={1}
+      className={cn('min-h-11 resize-none overflow-hidden rounded-none leading-6', className)}
+    />
+  );
+}
+
 function canEditFeedbackRow(row: FeedbackFormRow, user: FeedbackSheetUser): boolean {
   return canUseFeedbackFeature(user.role) && row.authorUserId === user.userId;
 }
 
 /**
- * FeedbackSheetPage renders feedback forms as a spreadsheet-like grid.
+ * FeedbackSheetPage renders fixed feedback columns as a form-like response flow.
  */
 export function FeedbackSheetPage({
   user,
@@ -236,8 +300,6 @@ export function FeedbackSheetPage({
   const [selectedForm, setSelectedForm] = useState<FeedbackForm | null>(null);
   const [rows, setRows] = useState<FeedbackFormRow[]>([]);
   const [activeJobId, setActiveJobId] = useState(initialJobId?.trim() ?? '');
-  const [jobIdInput, setJobIdInput] = useState(initialJobId?.trim() ?? '');
-  const [newFormDraft, setNewFormDraft] = useState<FeedbackFormDraft>(() => createFormDraft(null));
   const [formDraft, setFormDraft] = useState<FeedbackFormDraft>(() => createFormDraft(null));
   const [newRowDraft, setNewRowDraft] = useState<Record<string, string>>({});
   const [rowValueDrafts, setRowValueDrafts] = useState<Record<string, Record<string, string>>>({});
@@ -246,7 +308,6 @@ export function FeedbackSheetPage({
   const dirtyRowIdsRef = useRef(dirtyRowIds);
   dirtyRowIdsRef.current = dirtyRowIds;
   const rowDraftContextRef = useRef('');
-  const [activeCell, setActiveCell] = useState<ActiveSheetCell | null>(null);
   const [loadingForms, setLoadingForms] = useState(false);
   const [loadingSheet, setLoadingSheet] = useState(false);
   const [pendingAction, setPendingAction] = useState<string | null>(null);
@@ -337,8 +398,6 @@ export function FeedbackSheetPage({
   useEffect(() => {
     const nextJobId = initialJobId?.trim() ?? '';
     setActiveJobId(nextJobId);
-    setJobIdInput(nextJobId);
-    setActiveCell(null);
     if (isExperimenterMode) setSelectedFormId(null);
   }, [initialJobId, isExperimenterMode]);
 
@@ -360,7 +419,6 @@ export function FeedbackSheetPage({
       : new Set([...previous].filter(rowId => rows.some(row => row.rowId === rowId))));
     if (contextChanged) {
       setNewRowDraft(createRowDraft(orderedColumns, null));
-      setActiveCell(null);
     }
   }, [orderedColumns, rows, selectedForm?.formId]);
 
@@ -380,7 +438,6 @@ export function FeedbackSheetPage({
     row: FeedbackFormRow,
     column: FeedbackFormColumn,
     value: string,
-    cellLabel: string,
   ) => {
     setRowValueDrafts(prev => ({
       ...prev,
@@ -400,28 +457,20 @@ export function FeedbackSheetPage({
       delete next[row.rowId];
       return next;
     });
-    setActiveCell({ label: cellLabel, value, editable: true });
   }, [orderedColumns]);
 
   const createForm = async () => {
-    const name = newFormDraft.name.trim();
-    if (!name) {
-      setError(new Error('Sheet 이름을 입력하세요.'));
-      return;
-    }
-
     setPendingAction('create-form');
     setError(null);
     try {
       const createdForm = await createFeedbackForm({
-        name,
-        description: newFormDraft.description.trim() || null,
+        name: createDefaultFeedbackFormName(forms),
+        description: null,
       });
       const form = await ensureFixedFeedbackColumns(createdForm);
       setSelectedFormId(form.formId);
       setSelectedForm(form);
       setFormDraft(createFormDraft(form));
-      setNewFormDraft(createFormDraft(null));
       await loadForms();
     } catch (actionError) {
       setError(actionError);
@@ -479,11 +528,11 @@ export function FeedbackSheetPage({
     if (!selectedForm) return;
     const jobId = activeJobId.trim();
     if (!jobId) {
-      setError(new Error('Job ID가 필요합니다.'));
+      setError(new Error('실험 컨텍스트가 필요합니다.'));
       return;
     }
     if (!hasRequiredRowValues(orderedColumns, newRowDraft)) {
-      setError(new Error('필수 column 값을 입력하세요.'));
+      setError(new Error('필수 입력값을 입력하세요.'));
       return;
     }
 
@@ -511,7 +560,7 @@ export function FeedbackSheetPage({
 
     const draft = rowValueDrafts[row.rowId] ?? createRowDraft(orderedColumns, row);
     if (!hasRequiredRowValues(orderedColumns, draft)) {
-      const message = '필수 column 값을 입력하세요.';
+      const message = '필수 입력값을 입력하세요.';
       setRowSaveErrors(prev => ({ ...prev, [row.rowId]: message }));
       setError(new Error(message));
       return;
@@ -548,7 +597,7 @@ export function FeedbackSheetPage({
     } catch (actionError) {
       setRowSaveErrors(prev => ({
         ...prev,
-        [row.rowId]: getErrorMessage(actionError, '이 row를 저장하지 못했습니다.'),
+        [row.rowId]: getErrorMessage(actionError, '이 응답을 저장하지 못했습니다.'),
       }));
       setError(actionError);
     } finally {
@@ -596,12 +645,14 @@ export function FeedbackSheetPage({
     ));
     setDirtyRowIds(new Set());
     setNewRowDraft(createRowDraft(orderedColumns, null));
-    setActiveCell(null);
     await continueGuardedAction();
   }, [continueGuardedAction, orderedColumns, rows]);
 
-  const saveUnsavedRowsAndContinue = useCallback(async () => {
-    if (!selectedForm) return;
+  const saveUnsavedRowsBeforeAction = useCallback(async (action: () => void | Promise<void>) => {
+    if (!selectedForm) {
+      await action();
+      return;
+    }
 
     const dirtyRows = rows.filter(row => dirtyRowIds.has(row.rowId) && canEditFeedbackRow(row, user));
     const invalidDirtyRow = dirtyRows.find(row => {
@@ -610,14 +661,14 @@ export function FeedbackSheetPage({
         || Object.keys(getNonEmptyRowValues(orderedColumns, draft)).length === 0;
     });
     if (invalidDirtyRow) {
-      const message = `Row ${invalidDirtyRow.rowId}의 필수 값을 확인하세요.`;
+      const message = '수정 중인 응답의 필수 값을 확인하세요.';
       setRowSaveErrors(prev => ({ ...prev, [invalidDirtyRow.rowId]: message }));
       setError(new Error(message));
       closeGuardedAction();
       return;
     }
     if (hasNewRowDraft && (!activeJobId || !hasRequiredRowValues(orderedColumns, newRowDraft))) {
-      setError(new Error('새 row의 Job ID와 필수 값을 확인하세요.'));
+      setError(new Error('새 응답의 실험 컨텍스트와 필수 값을 확인하세요.'));
       closeGuardedAction();
       return;
     }
@@ -634,7 +685,7 @@ export function FeedbackSheetPage({
         } catch (rowError) {
           setRowSaveErrors(prev => ({
             ...prev,
-            [row.rowId]: getErrorMessage(rowError, '이 row를 저장하지 못했습니다.'),
+            [row.rowId]: getErrorMessage(rowError, '이 응답을 저장하지 못했습니다.'),
           }));
           throw rowError;
         }
@@ -647,7 +698,7 @@ export function FeedbackSheetPage({
       }
       setDirtyRowIds(new Set());
       setNewRowDraft(createRowDraft(orderedColumns, null));
-      await continueGuardedAction();
+      await action();
     } catch (actionError) {
       setError(actionError);
       closeGuardedAction();
@@ -657,7 +708,6 @@ export function FeedbackSheetPage({
   }, [
     activeJobId,
     closeGuardedAction,
-    continueGuardedAction,
     dirtyRowIds,
     hasNewRowDraft,
     newRowDraft,
@@ -668,9 +718,25 @@ export function FeedbackSheetPage({
     user,
   ]);
 
+  const saveUnsavedRowsAndContinue = useCallback(async () => {
+    await saveUnsavedRowsBeforeAction(continueGuardedAction);
+  }, [continueGuardedAction, saveUnsavedRowsBeforeAction]);
+
+  const switchFeedbackForm = useCallback((formId: string) => {
+    if (formId === selectedFormId || pendingAction === 'save-dirty-rows') return;
+
+    const switchForm = () => setSelectedFormId(formId);
+    if (!hasUnsavedRowChanges) {
+      switchForm();
+      return;
+    }
+
+    void saveUnsavedRowsBeforeAction(switchForm);
+  }, [hasUnsavedRowChanges, pendingAction, saveUnsavedRowsBeforeAction, selectedFormId]);
+
   const removeRow = async (row: FeedbackFormRow) => {
     if (!selectedForm || !canEditFeedbackRow(row, user)) return;
-    if (!window.confirm('Delete this feedback row?')) return;
+    if (!window.confirm('이 응답을 삭제할까요?')) return;
 
     setPendingAction(`delete-row:${row.rowId}`);
     setError(null);
@@ -692,6 +758,46 @@ export function FeedbackSheetPage({
     } finally {
       setPendingAction(null);
     }
+  };
+
+  const renderFeedbackInput = ({
+    column,
+    cellLabel,
+    cellValue,
+    describedBy,
+    id,
+    invalid,
+    name,
+    onChange,
+    suffix,
+  }: {
+    column: FeedbackFormColumn;
+    cellLabel: string;
+    cellValue: string;
+    describedBy?: string;
+    id: string;
+    invalid?: boolean;
+    name: string;
+    onChange: (value: string) => void;
+    suffix?: string;
+  }) => {
+    const ariaLabel = `${cellLabel} ${column.name}${suffix ? ` ${suffix}` : ''}`;
+    const placeholder = column.description?.trim() || `${column.name} 입력`;
+    const inputClassName = 'border-0 border-b border-[var(--pfm-border,#d9e2ec)] bg-transparent px-0 text-sm shadow-none outline-none ring-0 ring-offset-0 focus:border-[var(--pfm-primary,#07539a)] focus:outline-none focus:ring-0 focus:ring-offset-0 focus-visible:border-[var(--pfm-primary,#07539a)] focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0 focus-visible:shadow-none disabled:cursor-not-allowed disabled:opacity-70';
+
+    return (
+      <FeedbackTextareaInput
+        ariaDescribedBy={describedBy}
+        ariaInvalid={invalid}
+        ariaLabel={ariaLabel}
+        className={inputClassName}
+        id={id}
+        name={name}
+        onValueChange={onChange}
+        placeholder={placeholder}
+        value={cellValue}
+      />
+    );
   };
 
   if (!canUseFeedback) {
@@ -717,46 +823,55 @@ export function FeedbackSheetPage({
   }
 
   return (
-    <main className={embedded ? 'min-h-0 bg-transparent p-0' : 'min-h-screen bg-slate-50 px-4 py-6'}>
-      <div className={embedded ? 'flex flex-col gap-4' : 'mx-auto flex max-w-7xl flex-col gap-4'}>
-        <header className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-white px-4 py-3 shadow-sm">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <FileSpreadsheet className="h-5 w-5 text-emerald-700" />
-              <h1 className="text-lg font-semibold text-slate-950">
-                {isExperimenterMode ? '실험 피드백' : 'Feedback Sheet'}
-              </h1>
-              <Badge variant="outline">{user.role}</Badge>
+    <main className={embedded ? 'min-h-0 bg-transparent p-0' : 'min-h-screen bg-[var(--pfm-surface-subtle,#f7f9fc)] px-3 py-6 sm:px-5 lg:px-7'}>
+      <div className={embedded ? 'flex flex-col gap-5' : 'mx-auto flex max-w-6xl flex-col gap-5'}>
+        <header className="overflow-hidden rounded-[var(--pfm-radius-panel,12px)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] shadow-sm">
+          <div className="h-2 bg-[linear-gradient(90deg,var(--pfm-primary,#07539a),#0f766e)]" />
+          <div className="flex flex-col gap-4 px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="flex h-10 w-10 items-center justify-center rounded-[var(--pfm-radius-control,8px)] bg-[var(--pfm-primary-soft,#e7f1fb)] text-[var(--pfm-primary,#07539a)]">
+                  <ClipboardList className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <h1 className="text-xl font-semibold tracking-tight text-[var(--pfm-text,#132238)]">
+                    {isExperimenterMode ? '실험 피드백' : 'Feedback Sheet'}
+                  </h1>
+                  <p className="mt-1 truncate text-xs text-[var(--pfm-text-muted,#5d6b7c)]">
+                    {isExperimenterMode
+                      ? '피드백 시트를 선택하면 현재 실험 컨텍스트로 응답이 저장됩니다.'
+                      : '시트 양식과 고정 질문을 관리합니다.'}
+                  </p>
+                </div>
+                <Badge variant="outline" className="border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] text-[var(--pfm-text-muted,#5d6b7c)]">
+                  {user.role}
+                </Badge>
+              </div>
             </div>
-            <p className="mt-1 truncate text-xs text-slate-500">
-              {activeJobId
-                ? `작업 UUID · ${activeJobId}`
-                : isExperimenterMode
-                  ? '종료된 작업에서 피드백 시트를 열어주세요.'
-                  : 'Job ID를 입력하면 row 조회와 작성이 가능합니다.'}
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {!embedded && (
+            <div className="flex flex-wrap gap-2">
+              {!embedded && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-9 rounded-[var(--pfm-radius-control,8px)] border-[var(--pfm-border,#d9e2ec)] text-xs [@media(pointer:coarse)]:h-11"
+                  onClick={() => requestGuardedAction('워크벤치로 이동', () => router.push('/simulation2'))}
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                  워크벤치
+                </Button>
+              )}
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => requestGuardedAction('워크벤치로 이동', () => router.push('/simulation2'))}
+                className="h-9 rounded-[var(--pfm-radius-control,8px)] border-[var(--pfm-border,#d9e2ec)] text-xs [@media(pointer:coarse)]:h-11"
+                onClick={() => requestGuardedAction('시트 새로고침', refreshAll)}
               >
-                <ArrowLeft className="h-4 w-4" />
-                워크벤치
+                {loadingForms || loadingSheet ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <RefreshCw className="h-4 w-4" />}
+                새로고침
               </Button>
-            )}
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => requestGuardedAction('시트 새로고침', refreshAll)}
-            >
-              {loadingForms || loadingSheet ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
-              새로고침
-            </Button>
+            </div>
           </div>
         </header>
 
@@ -767,49 +882,48 @@ export function FeedbackSheetPage({
         {isExperimenterMode && !activeJobId && (
           <Alert>
             <AlertCircle className="h-4 w-4" />
-            <AlertTitle>연결된 작업이 없습니다</AlertTitle>
+            <AlertTitle>연결된 실험 컨텍스트가 없습니다</AlertTitle>
             <AlertDescription>
-              워크벤치에서 종료된 작업의 피드백 시트를 열면 작업 UUID가 자동으로 연결됩니다.
+              워크벤치에서 종료된 실험의 피드백 시트를 열면 응답 저장 컨텍스트가 자동으로 연결됩니다.
             </AlertDescription>
           </Alert>
         )}
 
-        <div className="grid gap-4 xl:grid-cols-[260px_minmax(0,1fr)]">
-          <section className="overflow-hidden rounded-lg border border-slate-300 bg-white shadow-sm">
-            <div className="flex items-center justify-between gap-2 border-b border-slate-300 bg-slate-100 px-3 py-2">
+        <div className="grid gap-5 lg:grid-cols-[280px_minmax(0,1fr)]">
+          <section className="h-fit overflow-hidden rounded-[var(--pfm-radius-panel,12px)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] shadow-sm">
+            <div className="flex items-center justify-between gap-2 border-b border-[var(--pfm-border,#d9e2ec)] px-4 py-3">
               <div className="flex items-center gap-2">
-                <FileSpreadsheet className="h-4 w-4 text-emerald-700" />
-                <h2 className="text-sm font-semibold text-slate-800">
+                <FileSpreadsheet className="h-4 w-4 text-[var(--pfm-primary,#07539a)]" aria-hidden="true" />
+                <h2 className="text-sm font-semibold text-[var(--pfm-text,#132238)]">
                   {isExperimenterMode ? '피드백 시트 선택' : 'Sheets'}
                 </h2>
               </div>
-              {loadingForms && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
+              {loadingForms && <Loader2 className="h-4 w-4 animate-spin text-[var(--pfm-text-muted,#5d6b7c)] motion-reduce:animate-none" />}
             </div>
-            <div className="max-h-[420px] overflow-y-auto">
+            <div className="max-h-[420px] space-y-2 overflow-y-auto p-2">
               {forms.length === 0 && !loadingForms ? (
-                <p className="px-3 py-4 text-xs text-muted-foreground">생성된 sheet가 없습니다.</p>
+                <p className="px-3 py-4 text-xs text-[var(--pfm-text-muted,#5d6b7c)]">생성된 sheet가 없습니다.</p>
               ) : (
                 forms.map((form, index) => (
                   <button
                     key={form.formId}
                     type="button"
+                    disabled={pendingAction === 'save-dirty-rows'}
                     className={cn(
-                      'grid w-full grid-cols-[32px_minmax(0,1fr)] border-b border-slate-200 text-left text-xs transition last:border-b-0',
+                      'grid w-full grid-cols-[32px_minmax(0,1fr)] overflow-hidden rounded-[var(--pfm-radius-control,8px)] border text-left text-xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pfm-primary,#07539a)]',
                       selectedFormId === form.formId
-                        ? 'bg-emerald-50 text-emerald-900'
-                        : 'bg-white text-slate-700 hover:bg-slate-50',
+                        ? 'border-[var(--pfm-primary,#07539a)] bg-[var(--pfm-primary-soft,#e7f1fb)] text-[var(--pfm-primary-strong,#053f76)] shadow-sm'
+                        : 'border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#132238)] hover:bg-[var(--pfm-surface-subtle,#f7f9fc)]',
+                      pendingAction === 'save-dirty-rows' && 'cursor-wait opacity-70',
                     )}
-                    onClick={() => requestGuardedAction(
-                      `"${form.name}" 시트로 전환`,
-                      () => setSelectedFormId(form.formId),
-                    )}
+                    onClick={() => switchFeedbackForm(form.formId)}
                   >
-                    <span className="flex items-center justify-center border-r border-slate-200 bg-slate-50 font-mono text-[11px] text-slate-500">
+                    <span className="flex items-center justify-center border-r border-[var(--pfm-border,#d9e2ec)] font-mono text-[11px] text-[var(--pfm-text-muted,#5d6b7c)]">
                       {index + 1}
                     </span>
-                    <span className="min-w-0 px-3 py-2">
-                      <span className="block truncate font-medium">{form.name}</span>
-                      <span className="mt-0.5 block truncate text-[10px] text-muted-foreground">
+                    <span className="min-w-0 px-3 py-2.5">
+                      <span className="block truncate font-semibold">{form.name}</span>
+                      <span className="mt-0.5 block truncate text-[11px] text-[var(--pfm-text-muted,#5d6b7c)]">
                         {form.description || form.formId}
                       </span>
                     </span>
@@ -818,192 +932,180 @@ export function FeedbackSheetPage({
               )}
             </div>
             {!isExperimenterMode && (
-              <div className="border-t border-slate-300 bg-slate-50 px-3 py-3">
-                <div className="grid gap-2">
-                <Label htmlFor="new-feedback-form-name" className="text-xs">New sheet</Label>
-                <Input
-                  id="new-feedback-form-name"
-                  value={newFormDraft.name}
-                  onChange={(event) => setNewFormDraft(prev => ({ ...prev, name: event.target.value }))}
-                  placeholder="Sheet name"
-                  className="h-8 rounded-sm border-slate-300 bg-white text-xs"
-                />
-                <Textarea
-                  value={newFormDraft.description}
-                  onChange={(event) => setNewFormDraft(prev => ({ ...prev, description: event.target.value }))}
-                  placeholder="Description"
-                  className="min-h-16 rounded-sm border-slate-300 bg-white text-xs"
-                />
+              <div className="border-t border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] px-4 py-4">
                 <Button
                   type="button"
                   size="sm"
-                  className="h-8 w-full text-xs"
+                  className="h-9 w-full rounded-[var(--pfm-radius-control,8px)] bg-[var(--pfm-primary,#07539a)] text-xs font-semibold text-white hover:brightness-95 [@media(pointer:coarse)]:h-11"
                   disabled={pendingAction === 'create-form'}
                   onClick={() => requestGuardedAction('새 시트 생성', createForm)}
                 >
-                  {pendingAction === 'create-form' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+                  {pendingAction === 'create-form' ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <Plus className="h-4 w-4" />}
                   Sheet 생성
                 </Button>
-                </div>
               </div>
             )}
           </section>
 
-          <section className="min-w-0 overflow-hidden rounded-lg border border-slate-300 bg-white shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-300 bg-[#f8fbf8] px-3 py-2">
-              <div className="flex min-w-0 items-center gap-2">
-                <Table2 className="h-4 w-4 text-emerald-700" />
-                <h2 className="truncate text-sm font-semibold text-slate-800">{selectedForm?.name ?? 'Sheet 선택 필요'}</h2>
+          <div className="min-w-0 space-y-4">
+            <section className="overflow-hidden rounded-[var(--pfm-radius-panel,12px)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] shadow-sm">
+              <div className="h-2 bg-[linear-gradient(90deg,var(--pfm-primary,#07539a),#0f766e)]" />
+              <div className="flex flex-col gap-3 px-5 py-4 lg:flex-row lg:items-start lg:justify-between">
+                <div className="min-w-0">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <PencilLine className="h-4 w-4 shrink-0 text-[var(--pfm-primary,#07539a)]" aria-hidden="true" />
+                    <h2 className="truncate text-xl font-semibold tracking-tight text-[var(--pfm-text,#132238)]">
+                      {selectedForm?.name ?? 'Sheet 선택 필요'}
+                    </h2>
+                  </div>
+                  <p className="mt-2 text-sm leading-6 text-[var(--pfm-text-muted,#5d6b7c)]">
+                    {selectedForm?.description || (
+                      isExperimenterMode
+                        ? '선택한 시트의 질문지가 여기에 표시됩니다.'
+                        : '선택한 sheet의 질문지가 여기에 표시됩니다.'
+                    )}
+                  </p>
+                </div>
                 {selectedForm && (
-                  <>
-                    <Badge variant="outline" className="bg-white">{rows.length} rows</Badge>
-                    <Badge variant="outline" className="bg-white">{orderedColumns.length} cols</Badge>
+                  <div className="flex flex-wrap gap-2">
                     {hasUnsavedRowChanges && (
                       <Badge className="bg-amber-100 text-amber-900 hover:bg-amber-100" role="status">
                         {dirtyRowIds.size + (hasNewRowDraft ? 1 : 0)} unsaved
                       </Badge>
                     )}
-                  </>
+                  </div>
                 )}
               </div>
-              {isExperimenterMode ? (
-                <div className="flex min-w-0 max-w-full items-center gap-2 rounded-sm border border-slate-300 bg-white px-2 py-1.5">
-                  <span className="shrink-0 text-xs font-medium text-slate-600">작업 UUID</span>
-                  <code className="min-w-0 truncate text-xs text-slate-800" title={activeJobId || undefined}>
-                    {activeJobId || '연결되지 않음'}
-                  </code>
-                </div>
-              ) : (
-                <div className="flex min-w-[300px] items-center gap-2">
-                  <Label htmlFor="feedback-job-id" className="text-xs text-slate-600">Job ID</Label>
-                  <Input
-                    id="feedback-job-id"
-                    value={jobIdInput}
-                    onChange={(event) => setJobIdInput(event.target.value)}
-                    className="h-8 min-w-0 flex-1 rounded-sm border-slate-300 bg-white font-mono text-xs"
-                  />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-8 text-xs"
-                    onClick={() => requestGuardedAction('Job 필터 변경', () => {
-                      setActiveJobId(jobIdInput.trim());
-                      setActiveCell(null);
-                    })}
-                  >
-                    조회
-                  </Button>
+
+              {selectedForm && !isExperimenterMode && (
+                <div className="space-y-3 border-t border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] px-5 py-4">
+                  <div className="grid gap-3 lg:grid-cols-[minmax(160px,1fr)_minmax(220px,2fr)_auto]">
+                    <div>
+                      <Label htmlFor="selected-feedback-form-name" className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--pfm-text-muted,#5d6b7c)]">합금 조성</Label>
+                      <Input
+                        id="selected-feedback-form-name"
+                        value={formDraft.name}
+                        onChange={(event) => setFormDraft(prev => ({ ...prev, name: event.target.value }))}
+                        className="mt-1 h-9 rounded-[var(--pfm-radius-control,8px)] border-[var(--pfm-border,#d9e2ec)] bg-white text-xs"
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="selected-feedback-form-description" className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--pfm-text-muted,#5d6b7c)]">실험 목적</Label>
+                      <Input
+                        id="selected-feedback-form-description"
+                        value={formDraft.description}
+                        onChange={(event) => setFormDraft(prev => ({ ...prev, description: event.target.value }))}
+                        className="mt-1 h-9 rounded-[var(--pfm-radius-control,8px)] border-[var(--pfm-border,#d9e2ec)] bg-white text-xs"
+                      />
+                    </div>
+                    <div className="flex items-end gap-1">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-9 rounded-[var(--pfm-radius-control,8px)] border-[var(--pfm-border,#d9e2ec)] text-xs"
+                        disabled={pendingAction === 'save-form'}
+                        onClick={() => void saveForm()}
+                      >
+                        {pendingAction === 'save-form' ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <Save className="h-4 w-4" />}
+                        저장
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-9 w-9 rounded-[var(--pfm-radius-control,8px)] text-destructive"
+                        disabled={pendingAction === 'delete-form'}
+                        title="Sheet 삭제"
+                        onClick={() => requestGuardedAction('현재 시트 삭제', removeForm)}
+                      >
+                        {pendingAction === 'delete-form' ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <Trash2 className="h-4 w-4" />}
+                      </Button>
+                    </div>
+                  </div>
                 </div>
               )}
-            </div>
-
-            {selectedForm && (
-              <>
-                {!isExperimenterMode && (
-                  <div className="grid gap-2 border-b border-slate-300 bg-white px-3 py-2 lg:grid-cols-[minmax(160px,1fr)_minmax(220px,2fr)_auto]">
-                  <div>
-                    <Label htmlFor="selected-feedback-form-name" className="text-[11px] text-slate-500">Sheet name</Label>
-                    <Input
-                      id="selected-feedback-form-name"
-                      value={formDraft.name}
-                      onChange={(event) => setFormDraft(prev => ({ ...prev, name: event.target.value }))}
-                      className="h-8 rounded-sm border-slate-300 text-xs"
-                    />
-                  </div>
-                  <div>
-                    <Label htmlFor="selected-feedback-form-description" className="text-[11px] text-slate-500">Description</Label>
-                    <Input
-                      id="selected-feedback-form-description"
-                      value={formDraft.description}
-                      onChange={(event) => setFormDraft(prev => ({ ...prev, description: event.target.value }))}
-                      className="h-8 rounded-sm border-slate-300 text-xs"
-                    />
-                  </div>
-                  <div className="flex items-end gap-1">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="h-8 text-xs"
-                      disabled={pendingAction === 'save-form'}
-                      onClick={() => void saveForm()}
-                    >
-                      {pendingAction === 'save-form' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-                      저장
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="h-8 w-8 text-destructive"
-                      disabled={pendingAction === 'delete-form'}
-                      title="Sheet 삭제"
-                      onClick={() => requestGuardedAction('현재 시트 삭제', removeForm)}
-                    >
-                      {pendingAction === 'delete-form' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
-                    </Button>
-                  </div>
-                  </div>
-                )}
-
-                <div className="grid grid-cols-[88px_minmax(0,1fr)] border-b border-slate-300 bg-white">
-                  <div className="border-r border-slate-300 px-3 py-2 font-mono text-xs text-slate-600">
-                    {activeCell?.label ?? 'A1'}
-                  </div>
-                  <Input
-                    readOnly
-                    value={activeCell?.value ?? ''}
-                    placeholder="셀을 선택하세요"
-                    className="h-9 rounded-none border-0 bg-white px-3 font-mono text-xs shadow-none focus-visible:ring-0"
-                  />
-                </div>
-              </>
-            )}
+            </section>
 
             {loadingSheet ? (
-              <div className="flex min-h-72 items-center justify-center">
-                <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+              <div className="flex min-h-72 items-center justify-center rounded-[var(--pfm-radius-panel,12px)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)]">
+                <Loader2 className="h-5 w-5 animate-spin text-[var(--pfm-text-muted,#5d6b7c)] motion-reduce:animate-none" />
               </div>
             ) : selectedForm ? (
               <>
-                <p className="border-b border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600 lg:hidden">
-                  표 영역을 좌우로 스크롤해 고정 feedback column을 확인할 수 있습니다.
-                </p>
-                <div
-                  aria-label="Feedback rows spreadsheet"
-                  className="overflow-auto overscroll-contain [scrollbar-gutter:stable] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600"
-                  role="region"
-                  tabIndex={0}
-                >
-                  <Table className="min-w-[860px] border-collapse text-xs">
-                    <TableHeader className="[&_tr]:border-0">
-                      <TableRow className="border-0 bg-slate-100 hover:bg-slate-100">
-                        <TableHead className="sticky left-0 z-20 h-7 w-24 border border-slate-300 bg-slate-200 p-1 text-center text-[11px] font-medium text-slate-500" />
-                        {orderedColumns.map((column, index) => (
-                          <TableHead
-                            key={column.columnId}
-                            className="h-7 min-w-36 border border-slate-300 bg-slate-100 p-1 text-center font-mono text-[11px] font-medium text-slate-500"
-                          >
-                            {getSpreadsheetColumnLabel(index)}
-                          </TableHead>
-                        ))}
-                      </TableRow>
-                      <TableRow className="border-0 bg-slate-50 hover:bg-slate-50">
-                        <TableHead className="sticky left-0 z-20 h-9 w-24 border border-slate-300 bg-slate-200 p-1 text-center font-mono text-[11px] font-medium text-slate-600">
-                          1
-                        </TableHead>
-                        {orderedColumns.map(column => (
-                          <TableHead key={column.columnId} className="h-9 min-w-40 border border-slate-300 bg-slate-50 px-2 py-1 font-medium text-slate-700">
-                            <span className="flex min-w-0 items-center gap-1">
-                              <span className="truncate">{column.name}</span>
-                              {column.isRequired && <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">required</Badge>}
-                            </span>
-                          </TableHead>
-                        ))}
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
+                <section className="space-y-4" aria-label="Feedback response form">
+                  <div className="overflow-hidden rounded-[var(--pfm-radius-panel,12px)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] shadow-sm">
+                    <div className="h-2 bg-[linear-gradient(90deg,var(--pfm-primary,#07539a),#0f766e)]" />
+                    <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-start sm:justify-between">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <Send className="h-4 w-4 text-[var(--pfm-primary,#07539a)]" aria-hidden="true" />
+                          <h3 className="text-base font-semibold text-[var(--pfm-text,#132238)]">새 응답 작성</h3>
+                        </div>
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="h-9 rounded-[var(--pfm-radius-control,8px)] bg-[var(--pfm-primary,#07539a)] text-xs font-semibold text-white hover:brightness-95 [@media(pointer:coarse)]:h-11"
+                        disabled={pendingAction === 'save-row' || !activeJobId || orderedColumns.length !== FIXED_FEEDBACK_COLUMNS.length}
+                        onClick={() => void saveNewRow()}
+                      >
+                        {pendingAction === 'save-row' ? <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Check className="h-3.5 w-3.5" />}
+                        추가
+                      </Button>
+                    </div>
+                  </div>
+
+                  {orderedColumns.map((column, columnIndex) => {
+                    const cellLabel = `${getSpreadsheetColumnLabel(columnIndex)}${rows.length + 2}`;
+                    const cellValue = newRowDraft[column.columnId] ?? '';
+                    const fieldId = `feedback-new-row-${column.columnId}`;
+
+                    return (
+                      <div
+                        key={column.columnId}
+                        className="rounded-[var(--pfm-radius-panel,12px)] border border-[var(--pfm-border,#d9e2ec)] border-l-4 border-l-[var(--pfm-primary,#07539a)] bg-[var(--pfm-surface,#fff)] px-5 py-4 shadow-sm transition focus-within:border-[var(--pfm-primary,#07539a)] focus-within:shadow-md"
+                      >
+                        <div className="min-w-0">
+                          <span className="mb-3 inline-flex h-7 min-w-7 items-center justify-center rounded-full bg-[var(--pfm-primary-soft,#e7f1fb)] px-2 font-mono text-xs font-semibold text-[var(--pfm-primary,#07539a)]">
+                            {columnIndex + 1}
+                          </span>
+                          <Label htmlFor={fieldId} className="block text-sm font-semibold text-[var(--pfm-text,#132238)]">
+                            {column.name}
+                            {column.isRequired && <span className="ml-1 text-destructive">*</span>}
+                          </Label>
+                          {column.description && (
+                            <p className="mt-1 text-xs leading-5 text-slate-600">{column.description}</p>
+                          )}
+                        </div>
+                        <div className="mt-4">
+                          {renderFeedbackInput({
+                            cellLabel,
+                            cellValue,
+                            column,
+                            id: fieldId,
+                            name: fieldId,
+                            onChange: (value) => updateNewRowDraftValue(column.columnId, value),
+                            suffix: '새 응답',
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </section>
+
+                <section className="overflow-hidden rounded-[var(--pfm-radius-panel,12px)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] shadow-sm">
+                  <div className="flex flex-col gap-2 border-b border-[var(--pfm-border,#d9e2ec)] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex items-center gap-2">
+                      <ListChecks className="h-4 w-4 text-[var(--pfm-primary,#07539a)]" aria-hidden="true" />
+                      <h3 className="text-base font-semibold text-[var(--pfm-text,#132238)]">응답</h3>
+                    </div>
+                  </div>
+
+                  {rows.length === 0 ? (
+                    <p className="px-5 py-8 text-sm text-[var(--pfm-text-muted,#5d6b7c)]">저장된 응답이 없습니다.</p>
+                  ) : (
+                    <div className="space-y-3 bg-[var(--pfm-surface-subtle,#f7f9fc)] p-3 sm:p-4">
                       {rows.map((row, rowIndex) => {
                         const canEditRow = canEditFeedbackRow(row, user);
                         const draft = rowValueDrafts[row.rowId] ?? createRowDraft(orderedColumns, row);
@@ -1012,158 +1114,110 @@ export function FeedbackSheetPage({
                         const rowSaveErrorId = `feedback-row-${row.rowId}-save-error`;
 
                         return (
-                          <TableRow key={row.rowId} className="border-0 hover:bg-blue-50/70">
-                            <TableCell className="sticky left-0 z-10 h-9 w-24 border border-slate-300 bg-slate-100 p-1 text-center font-mono text-[11px] text-slate-600">
-                              <div className="flex min-h-8 items-center justify-center gap-1">
-                                <span className="min-w-5">{rowIndex + 2}</span>
-                                {canEditRow && (
-                                  <div className="flex items-center justify-center gap-1">
-                                    <Button
-                                      type="button"
-                                      variant={rowIsDirty ? 'default' : 'outline'}
-                                      size="sm"
-                                      className="h-7 px-2 text-xs"
-                                      disabled={!rowIsDirty || pendingAction === `save-row:${row.rowId}`}
-                                      onClick={() => void saveExistingRow(row)}
-                                    >
-                                      {pendingAction === `save-row:${row.rowId}` ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
-                                      저장
-                                    </Button>
-                                    <Button
-                                      type="button"
-                                      variant="ghost"
-                                      size="icon"
-                                      className="h-7 w-7 text-destructive"
-                                      aria-label={`행 ${rowIndex + 2} 삭제`}
-                                      title="행 삭제"
-                                      disabled={pendingAction === `delete-row:${row.rowId}`}
-                                      onClick={() => void removeRow(row)}
-                                    >
-                                      {pendingAction === `delete-row:${row.rowId}` ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
-                                    </Button>
-                                  </div>
-                                )}
+                          <article
+                            key={row.rowId}
+                            data-feedback-response={row.rowId}
+                            className="overflow-hidden rounded-[var(--pfm-radius-panel,12px)] border border-[var(--pfm-border,#d9e2ec)] bg-white shadow-sm"
+                          >
+                            <div className="flex flex-col gap-3 border-b border-[var(--pfm-border,#d9e2ec)] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <h4 className="text-sm font-semibold text-[var(--pfm-text,#132238)]">응답 {rowIndex + 1}</h4>
+                                  {rowIsDirty && <Badge className="bg-amber-100 text-amber-900 hover:bg-amber-100">unsaved</Badge>}
+                                </div>
                               </div>
-                              {rowSaveError && (
-                                <p id={rowSaveErrorId} className="mt-1 text-left text-[11px] text-destructive" role="alert">
-                                  {rowSaveError}
-                                </p>
+                              {canEditRow && (
+                                <div className="flex shrink-0 items-center gap-1">
+                                  <Button
+                                    type="button"
+                                    variant={rowIsDirty ? 'default' : 'outline'}
+                                    size="sm"
+                                    className={cn(
+                                      'h-8 rounded-[var(--pfm-radius-control,8px)] px-3 text-xs [@media(pointer:coarse)]:h-11',
+                                      rowIsDirty && 'bg-[var(--pfm-primary,#07539a)] text-white hover:brightness-95',
+                                    )}
+                                    disabled={!rowIsDirty || pendingAction === `save-row:${row.rowId}`}
+                                    onClick={() => void saveExistingRow(row)}
+                                  >
+                                    {pendingAction === `save-row:${row.rowId}` ? <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Save className="h-3.5 w-3.5" />}
+                                    저장
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-8 w-8 rounded-[var(--pfm-radius-control,8px)] text-destructive [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+                                    aria-label={`응답 ${rowIndex + 1} 삭제`}
+                                    title="응답 삭제"
+                                    disabled={pendingAction === `delete-row:${row.rowId}`}
+                                    onClick={() => void removeRow(row)}
+                                  >
+                                    {pendingAction === `delete-row:${row.rowId}` ? <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Trash2 className="h-3.5 w-3.5" />}
+                                  </Button>
+                                </div>
                               )}
-                            </TableCell>
-                            {orderedColumns.map((column, columnIndex) => {
-                              const cellLabel = `${getSpreadsheetColumnLabel(columnIndex)}${rowIndex + 2}`;
-                              const cellValue = draft[column.columnId] ?? '';
+                            </div>
+                            {rowSaveError && (
+                              <p id={rowSaveErrorId} className="border-b border-red-100 bg-red-50 px-4 py-2 text-[11px] text-destructive" role="alert">
+                                {rowSaveError}
+                              </p>
+                            )}
+                            <div className="grid gap-4 px-4 py-4 md:grid-cols-2">
+                              {orderedColumns.map((column, columnIndex) => {
+                                const cellLabel = `${getSpreadsheetColumnLabel(columnIndex)}${rowIndex + 2}`;
+                                const cellValue = draft[column.columnId] ?? '';
+                                const fieldId = `feedback-row-${row.rowId}-${column.columnId}`;
 
-                              return (
-                                <TableCell key={column.columnId} className="h-9 min-w-40 border border-slate-300 p-0">
-                                  {canEditRow ? (
-                                    <Input
-                                      aria-label={`${cellLabel} ${column.name}`}
-                                      aria-describedby={rowSaveError ? rowSaveErrorId : undefined}
-                                      aria-invalid={rowSaveError ? true : undefined}
-                                      name={`feedback-row-${row.rowId}-${column.columnId}`}
-                                      value={cellValue}
-                                      onFocus={() => setActiveCell({ label: cellLabel, value: cellValue, editable: true })}
-                                      onChange={(event) => updateExistingRowDraftValue(row, column, event.target.value, cellLabel)}
-                                      className="h-9 rounded-none border-0 bg-transparent px-2 text-xs shadow-none focus-visible:bg-white focus-visible:ring-1 focus-visible:ring-emerald-600 [@media(pointer:coarse)]:h-11"
-                                    />
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      className="h-9 w-full truncate px-2 text-left text-xs"
-                                      title={cellValue}
-                                      onClick={() => setActiveCell({ label: cellLabel, value: cellValue, editable: false })}
-                                    >
-                                      {cellValue || '-'}
-                                    </button>
-                                  )}
-                                </TableCell>
-                              );
-                            })}
-                          </TableRow>
+                                return (
+                                  <div key={column.columnId} className="min-w-0">
+                                    <div className="flex items-start justify-between gap-2">
+                                      <Label htmlFor={fieldId} className="text-xs font-semibold text-[var(--pfm-text,#132238)]">
+                                        {column.name}
+                                        {column.isRequired && <span className="ml-1 text-destructive">*</span>}
+                                      </Label>
+                                    </div>
+                                    <div className="mt-2">
+                                      {canEditRow ? (
+                                        renderFeedbackInput({
+                                          cellLabel,
+                                          cellValue,
+                                          column,
+                                          describedBy: rowSaveError ? rowSaveErrorId : undefined,
+                                          id: fieldId,
+                                          invalid: !!rowSaveError,
+                                          name: fieldId,
+                                          onChange: (value) => updateExistingRowDraftValue(row, column, value),
+                                        })
+                                      ) : (
+                                        <div
+                                          className="min-h-11 w-full truncate border-b border-[var(--pfm-border,#d9e2ec)] px-0 text-left text-sm text-[var(--pfm-text,#132238)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pfm-primary,#07539a)]"
+                                          title={cellValue}
+                                        >
+                                          {cellValue || '-'}
+                                        </div>
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </article>
                         );
                       })}
-
-                      <TableRow className="border-0 bg-emerald-50/40 hover:bg-emerald-50/60">
-                        <TableCell className="sticky left-0 z-10 h-9 w-24 border border-slate-300 bg-slate-100 p-1 text-center font-mono text-[11px] text-slate-600">
-                          <div className="flex min-h-8 items-center justify-center gap-1">
-                            <span className="min-w-5">{rows.length + 2}</span>
-                            <Button
-                              type="button"
-                              size="sm"
-                              className="h-7 px-2 text-xs"
-                              disabled={pendingAction === 'save-row' || !activeJobId || orderedColumns.length !== FIXED_FEEDBACK_COLUMNS.length}
-                              onClick={() => void saveNewRow()}
-                            >
-                              {pendingAction === 'save-row' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
-                              추가
-                            </Button>
-                          </div>
-                        </TableCell>
-                        {orderedColumns.map((column, columnIndex) => {
-                          const cellLabel = `${getSpreadsheetColumnLabel(columnIndex)}${rows.length + 2}`;
-                          const cellValue = newRowDraft[column.columnId] ?? '';
-
-                          return (
-                            <TableCell key={column.columnId} className="h-9 min-w-40 border border-slate-300 p-0">
-                              <Input
-                                aria-label={`${cellLabel} ${column.name} 새 row`}
-                                name={`feedback-new-row-${column.columnId}`}
-                                value={cellValue}
-                                onFocus={() => setActiveCell({ label: cellLabel, value: cellValue, editable: true })}
-                                onChange={(event) => {
-                                  updateNewRowDraftValue(column.columnId, event.target.value);
-                                  setActiveCell({ label: cellLabel, value: event.target.value, editable: true });
-                                }}
-                                className="h-9 rounded-none border-0 bg-transparent px-2 text-xs shadow-none focus-visible:bg-white focus-visible:ring-1 focus-visible:ring-emerald-600 [@media(pointer:coarse)]:h-11"
-                              />
-                            </TableCell>
-                          );
-                        })}
-                      </TableRow>
-                    </TableBody>
-                  </Table>
-                </div>
-
-                {!isExperimenterMode && (
-                  <div className="border-t border-slate-300 bg-slate-50">
-                    <div className="flex items-center gap-2 border-b border-slate-300 px-3 py-2">
-                      <Columns3 className="h-4 w-4 text-slate-600" />
-                      <h3 className="text-sm font-semibold text-slate-800">고정 feedback columns</h3>
                     </div>
-                    <div className="overflow-x-auto">
-                      <Table className="min-w-[640px] border-collapse text-xs">
-                        <TableHeader className="[&_tr]:border-0">
-                          <TableRow className="border-0 bg-slate-100 hover:bg-slate-100">
-                            <TableHead className="w-20 border border-slate-300 px-2 py-1 text-slate-600">Order</TableHead>
-                            <TableHead className="min-w-40 border border-slate-300 px-2 py-1 text-slate-600">Name</TableHead>
-                            <TableHead className="w-28 border border-slate-300 px-2 py-1 text-slate-600">Type</TableHead>
-                            <TableHead className="min-w-72 border border-slate-300 px-2 py-1 text-slate-600">Description</TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {FIXED_FEEDBACK_COLUMNS.map(column => (
-                            <TableRow key={column.name} className="border-0 hover:bg-white">
-                              <TableCell className="border border-slate-300 bg-white px-2 py-1 font-mono">{column.displayOrder}</TableCell>
-                              <TableCell className="border border-slate-300 bg-white px-2 py-1 font-medium">{column.name}</TableCell>
-                              <TableCell className="border border-slate-300 bg-white px-2 py-1">{column.dataType}</TableCell>
-                              <TableCell className="border border-slate-300 bg-white px-2 py-1 text-slate-600">{column.description}</TableCell>
-                            </TableRow>
-                          ))}
-                        </TableBody>
-                      </Table>
-                    </div>
-                  </div>
-                )}
+                  )}
+                </section>
               </>
             ) : (
-              <p className="p-4 text-sm text-muted-foreground">
-                {isExperimenterMode
-                  ? '왼쪽 목록에서 이번 실험에 맞는 피드백 시트를 선택하세요.'
-                  : 'Sheet를 선택하세요.'}
-              </p>
+              <section className="flex min-h-72 items-center justify-center rounded-[var(--pfm-radius-panel,12px)] border border-dashed border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] px-5 py-10 text-center">
+                <p className="max-w-sm text-sm leading-6 text-[var(--pfm-text-muted,#5d6b7c)]">
+                  {isExperimenterMode
+                    ? '왼쪽 목록에서 이번 실험에 맞는 피드백 시트를 선택하세요.'
+                    : 'Sheet를 선택하세요.'}
+                </p>
+              </section>
             )}
-          </section>
+          </div>
         </div>
       </div>
       <AlertDialog
@@ -1179,13 +1233,13 @@ export function FeedbackSheetPage({
           }}
         >
           <AlertDialogHeader>
-            <AlertDialogTitle>저장하지 않은 row 편집이 있습니다</AlertDialogTitle>
+            <AlertDialogTitle>저장하지 않은 응답 편집이 있습니다</AlertDialogTitle>
             <AlertDialogDescription>
               {guardedActionLabel} 전에 변경 내용을 저장하거나 버릴지 선택하세요. 취소하면 현재 셀과 입력값을 그대로 유지합니다.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950" role="status">
-            기존 row {dirtyRowIds.size}개{hasNewRowDraft ? ', 새 row 1개' : ''}가 저장되지 않았습니다.
+            기존 응답 {dirtyRowIds.size}개{hasNewRowDraft ? ', 새 응답 1개' : ''}가 저장되지 않았습니다.
           </div>
           <AlertDialogFooter className="sm:flex-wrap">
             <AlertDialogCancel className="[@media(pointer:coarse)]:min-h-11" disabled={pendingAction === 'save-dirty-rows'}>
