@@ -47,9 +47,7 @@ const WORKBENCH_MAIN_MIN_WIDTH = 420;
 const WORKBENCH_RESIZE_HANDLE_WIDTH = 8;
 const WORKBENCH_PANEL_WIDTH_KEYBOARD_STEP = 24;
 const MIN_WORKBENCH_HEIGHT = 480;
-const MAX_WORKBENCH_HEIGHT = 1800;
 const WORKBENCH_HEIGHT_KEYBOARD_STEP = 48;
-const DESKTOP_WORKBENCH_HEADER_OFFSET = 56;
 const COMPACT_WORKBENCH_MEDIA_QUERY = '(max-width: 1279px)';
 
 function getGlobalHeaderBoundary(): HTMLElement | null {
@@ -66,9 +64,9 @@ function clampPanelWidth(width: number, minWidth: number, maxWidth: number): num
   return Math.min(Math.max(width, minWidth), Math.max(minWidth, maxWidth));
 }
 
-function clampWorkbenchHeight(height: number): number {
+function normalizeWorkbenchHeight(height: number): number {
   if (!Number.isFinite(height)) return MIN_WORKBENCH_HEIGHT;
-  return Math.min(MAX_WORKBENCH_HEIGHT, Math.max(MIN_WORKBENCH_HEIGHT, Math.round(height)));
+  return Math.max(MIN_WORKBENCH_HEIGHT, Math.round(height));
 }
 
 function getFocusableElements(container: HTMLElement | null): HTMLElement[] {
@@ -152,7 +150,6 @@ export function PfmWorkbenchLayout({
   const [contextWidth, setContextWidth] = useState(DEFAULT_CONTEXT_WIDTH);
   const [workbenchHeight, setWorkbenchHeight] = useState<number | null>(null);
   const [renderedWorkbenchHeight, setRenderedWorkbenchHeight] = useState(0);
-  const [availableWorkbenchHeight, setAvailableWorkbenchHeight] = useState(MAX_WORKBENCH_HEIGHT);
   const [renderedGridWidth, setRenderedGridWidth] = useState(0);
   const [isCompactLayout, setIsCompactLayout] = useState(false);
   const [isLayoutReady, setIsLayoutReady] = useState(false);
@@ -289,7 +286,7 @@ export function PfmWorkbenchLayout({
   }, [contextWidth, getPanelWidthLimit, setPanelWidth, sidebarWidth]);
 
   const updateWorkbenchHeight = useCallback((height: number) => {
-    setWorkbenchHeight(clampWorkbenchHeight(height));
+    setWorkbenchHeight(normalizeWorkbenchHeight(height));
   }, []);
 
   const handleWorkbenchHeightPointerDown = useCallback((event: PointerEvent<HTMLButtonElement>) => {
@@ -343,10 +340,6 @@ export function PfmWorkbenchLayout({
       return;
     }
 
-    if (event.key === 'End') {
-      event.preventDefault();
-      updateWorkbenchHeight(MAX_WORKBENCH_HEIGHT);
-    }
   }, [updateWorkbenchHeight, workbenchHeight]);
 
   useEffect(() => {
@@ -600,26 +593,6 @@ export function PfmWorkbenchLayout({
     isSidebarOpen,
     sidebarWidth,
   ]);
-
-  useEffect(() => {
-    const updateAvailableWorkbenchHeight = () => {
-      const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
-      const nextHeight = Math.max(
-        0,
-        Math.min(MAX_WORKBENCH_HEIGHT, Math.round(viewportHeight - DESKTOP_WORKBENCH_HEADER_OFFSET)),
-      );
-      setAvailableWorkbenchHeight(current => current === nextHeight ? current : nextHeight);
-    };
-
-    updateAvailableWorkbenchHeight();
-    window.addEventListener('resize', updateAvailableWorkbenchHeight);
-    window.visualViewport?.addEventListener('resize', updateAvailableWorkbenchHeight);
-
-    return () => {
-      window.removeEventListener('resize', updateAvailableWorkbenchHeight);
-      window.visualViewport?.removeEventListener('resize', updateAvailableWorkbenchHeight);
-    };
-  }, []);
 
   useEffect(() => {
     const section = workbenchSectionRef.current;
@@ -1009,12 +982,9 @@ export function PfmWorkbenchLayout({
           aria-label={t('simulation2.layout.heightResize')}
           role="separator"
           aria-orientation="horizontal"
-          aria-valuemin={workbenchHeight === null ? 0 : Math.min(MIN_WORKBENCH_HEIGHT, availableWorkbenchHeight)}
-          aria-valuemax={availableWorkbenchHeight}
-          aria-valuenow={Math.min(
-            renderedWorkbenchHeight || workbenchHeight || availableWorkbenchHeight,
-            availableWorkbenchHeight,
-          )}
+          aria-valuemin={workbenchHeight === null ? 0 : MIN_WORKBENCH_HEIGHT}
+          aria-valuemax={Number.MAX_SAFE_INTEGER}
+          aria-valuenow={renderedWorkbenchHeight || workbenchHeight || MIN_WORKBENCH_HEIGHT}
           aria-valuetext={workbenchHeight === null
             ? t('simulation2.layout.heightAuto')
             : `${renderedWorkbenchHeight || workbenchHeight}px`}

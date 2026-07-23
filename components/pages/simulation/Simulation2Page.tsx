@@ -45,7 +45,6 @@ import {
   type VisualizationSplitMode,
 } from '@/components/simulation/viewer/visualizationSplitLayout';
 import { useVtkCachePreferences } from '@/components/simulation/viewer/useVtkCachePreferences';
-import { VTK_CACHE_MAX_STEPS_PER_DIRECTION } from '@/components/simulation/viewer/vtkCachePreferences';
 import {
   createChatSession,
   getChatSession,
@@ -104,7 +103,10 @@ import {
   isInvalidCoreNumericDraft,
   parseCompleteNumericDraft,
 } from './simulation2/parameterNumericDraft';
-import { buildUpdateSimulationBody } from './simulation2/simulationParameterMappers';
+import {
+  buildUpdateSimulationBody,
+  createManualSimulationParameterDraft,
+} from './simulation2/simulationParameterMappers';
 import { ResultWorkspace } from './simulation2/ResultWorkspace';
 import { useJobMonitorSession } from './simulation2/useJobMonitorSession';
 import {
@@ -445,8 +447,6 @@ export function Simulation2Page({
   const { t } = useOptionalLanguage();
   const {
     preferences: vtkCachePreferences,
-    setPreviousSteps: setVtkCachePreviousSteps,
-    setNextSteps: setVtkCacheNextSteps,
   } = useVtkCachePreferences();
   const statusLabels = useMemo<Record<string, string>>(() => (
     Object.fromEntries(
@@ -519,6 +519,7 @@ export function Simulation2Page({
   const [workbenchTab, setWorkbenchTab] = useState<WorkbenchTab>('chat');
   const [workbenchResultMode, setWorkbenchResultMode] = useState<WorkbenchResultMode>('explorer');
   const [visualizationToolsPortalElement, setVisualizationToolsPortalElement] = useState<HTMLDivElement | null>(null);
+  const [visualizationTimestepControlsPortalElement, setVisualizationTimestepControlsPortalElement] = useState<HTMLDivElement | null>(null);
   const [requestedVisualizationSplitMode, setRequestedVisualizationSplitMode] = useState<VisualizationSplitMode>('single');
   const [visualizationSplitCapabilities, setVisualizationSplitCapabilities] = useState<VisualizationSplitCapabilities>(
     DEFAULT_VISUALIZATION_SPLIT_CAPABILITIES,
@@ -1690,7 +1691,7 @@ export function Simulation2Page({
     const title = sanitizeSimulationTitle(`${params.alloySystem || 'Manual PFM'} ${params.dimension || '2D'} manual simulation`);
     const simDetail = await createSimulation({
       title,
-      chatSessionId: workflow.chatSessionId || undefined,
+      ...(workflow.chatSessionId ? { chatSessionId: workflow.chatSessionId } : {}),
     });
     const createdWarnings = extractWarnings(simDetail);
 
@@ -1750,7 +1751,7 @@ export function Simulation2Page({
         warnings: patchWarnings,
       }));
 
-      if (!simDetail.isExecutable) {
+      if (!simDetail.isExecutable && simDetail.chatSessionId) {
         appendAssistantMessage(formatMissingFieldReviewMessage(simDetail.missingFields || []));
       }
 
@@ -1929,6 +1930,23 @@ export function Simulation2Page({
       return updater(prev);
     });
   }, []);
+
+  const handleCreateManualDraft = useCallback(() => {
+    if (editableParams || workflow.simulationId || isLoading) return;
+
+    appliedEditableParamsRef.current = null;
+    setManualParameterInputs({});
+    setEditableParams(createManualSimulationParameterDraft());
+    setError(null);
+    setWorkflow(prev => ({
+      ...prev,
+      stage: 'draft',
+      currentStep: t('simulation2.status.manualDraftEditing'),
+      error: null,
+      errorDetails: null,
+      warnings: [],
+    }));
+  }, [editableParams, isLoading, t, workflow.simulationId]);
 
   useEffect(() => {
     if (!editableParams) {
@@ -2175,6 +2193,7 @@ export function Simulation2Page({
     ) {
       return workflow.currentStep || t('simulation2.parameters.runBlockedPending');
     }
+    if (isEditing) return t('simulation2.parameters.runBlockedUnsaved');
     if (!workflow.simulationId) return t('simulation2.parameters.runBlockedEmpty');
     if (workflow.stage === 'queued' || workflow.stage === 'running') {
       return t('simulation2.parameters.runBlockedActive');
@@ -2188,7 +2207,6 @@ export function Simulation2Page({
     if (workflow.stage === 'cancelled') {
       return t('simulation2.parameters.runBlockedCancelled');
     }
-    if (isEditing) return t('simulation2.parameters.runBlockedUnsaved');
     if (displayMissingFields.length > 0) return t('simulation2.parameters.runBlockedMissing');
     if (workflowErrorCategory === 'validation' || workflow.stage === 'draft') {
       return t('simulation2.parameters.runBlockedValidation');
@@ -2313,6 +2331,7 @@ export function Simulation2Page({
   const parameterPanelNode = editableParams ? (
     <ParameterPanel
       editableParams={editableParams}
+      autoFocusAlloySystem={!workflow.simulationId}
       hasUnsavedChanges={isEditing}
       validationErrorDetails={parameterPanelValidationError}
       displayMissingFields={displayMissingFields}
@@ -2448,6 +2467,7 @@ export function Simulation2Page({
     visualizationResultId: workflow.resultId,
     preferExternalVisualizationTools: true,
     visualizationToolsPortalElement,
+    visualizationTimestepControlsPortalElement,
     visualizationSplitMode: effectiveVisualizationSplitMode,
     visualizationPaneFields,
     selectedVisualizationPane: activeVisualizationPaneIndex,
@@ -2566,20 +2586,16 @@ export function Simulation2Page({
               splitMode={effectiveVisualizationSplitMode}
               splitCapabilities={visualizationSplitCapabilities}
               selectedPaneLabel={selectedVisualizationPaneLabel}
-              cachePreviousSteps={vtkCachePreferences.previousSteps}
-              cacheNextSteps={vtkCachePreferences.nextSteps}
-              cacheMaxStepsPerDirection={VTK_CACHE_MAX_STEPS_PER_DIRECTION}
               onFieldChange={handleSelectedResultFieldChange}
               onOpenVisualization={openLatestResultVisualization}
               onCloseVisualization={closeCurrentVisualization}
               onSplitModeChange={handleVisualizationSplitModeChange}
-              onCachePreviousStepsChange={setVtkCachePreviousSteps}
-              onCacheNextStepsChange={setVtkCacheNextSteps}
               onShowResultExplorerTab={() => {
                 setWorkbenchResultMode('explorer');
                 setWorkbenchTab('results');
               }}
               onToolsPortalElementChange={setVisualizationToolsPortalElement}
+              onTimestepControlsPortalElementChange={setVisualizationTimestepControlsPortalElement}
             />
           )}
           resultPanel={(
@@ -2638,6 +2654,7 @@ export function Simulation2Page({
             missingFields={displayMissingFields}
             runBlockedReason={parameterRunBlockedReason}
             onStartSimulation={requestSimulationRun}
+            onCreateManualDraft={handleCreateManualDraft}
             onShowChat={() => setWorkbenchTab('chat')}
           />
         )}

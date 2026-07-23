@@ -1092,7 +1092,7 @@ export function ChatPanel({
           ref={chatScrollRef}
           className="min-h-0 flex-1"
         >
-          <div className="mx-auto w-full max-w-[720px] px-4 py-5 max-sm:px-3 max-sm:py-4">
+          <div className="mx-auto w-full max-w-[1000px] px-4 py-5 max-sm:px-3 max-sm:py-4">
             {messages.length === 0 && !isWorkflowActive ? (
               <EmptyChatState
                 displayNickname={displayNickname}
@@ -1140,7 +1140,7 @@ export function ChatPanel({
         </ScrollArea>
 
         <div className="shrink-0 border-t border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface,#fff)] px-4 py-3 max-sm:px-3">
-          <div className="mx-auto w-full max-w-[720px]">
+          <div className="mx-auto w-full max-w-[1000px]">
           {globalError && !workflow.error && (
             <div className="pb-2">
               <ApiErrorNotice error={globalError} compact />

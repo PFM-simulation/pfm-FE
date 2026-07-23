@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import type { EditableSimulationParameters } from './workflowTypes';
-import { buildUpdateSimulationBody } from './simulationParameterMappers';
+import {
+  buildUpdateSimulationBody,
+  createManualSimulationParameterDraft,
+} from './simulationParameterMappers';
 
 function createEditableParameters(
   overrides: Partial<EditableSimulationParameters> = {},
@@ -25,6 +28,21 @@ function createEditableParameters(
 }
 
 describe('simulation parameter mappers', () => {
+  it('creates a neutral manual draft without guessing scientific inputs', () => {
+    expect(createManualSimulationParameterDraft()).toEqual({
+      alloySystem: '',
+      composition: {
+        solvent: '',
+        solutes: {},
+      },
+      gridSize: [500, 1, 500],
+      coolingRate: 5,
+      dimension: '2D',
+      simulationType: '',
+      extraParameters: {},
+    });
+  });
+
   it('builds the update simulation body without changing the existing wire shape', () => {
     expect(buildUpdateSimulationBody(createEditableParameters())).toEqual({
       parameters: {

@@ -10,11 +10,26 @@ export interface DirectTimestepInputMessages {
   required: string;
 }
 
+export interface TimestepJumpSizeInputMessages {
+  invalid: string;
+  required: string;
+}
+
+export interface TimestepJumpSizeInputParseResult {
+  step: number | null;
+  error: string | null;
+}
+
 const DEFAULT_DIRECT_TIMESTEP_MESSAGES: DirectTimestepInputMessages = {
   min: 'Enter an integer timestep of 0 or greater.',
   rangePrefix: 'Enter an integer timestep between 0 and',
   rangeSuffix: 'inclusive.',
   required: 'Enter a timestep to move to.',
+};
+
+const DEFAULT_TIMESTEP_JUMP_SIZE_MESSAGES: TimestepJumpSizeInputMessages = {
+  invalid: 'Enter a positive integer timestep jump size.',
+  required: 'Enter a timestep jump size.',
 };
 
 export function getDirectTimestepInputHint(
@@ -64,6 +79,33 @@ export function parseDirectTimestepInput(
 
   return {
     timestep: parsedTimestep,
+    error: null,
+  };
+}
+
+export function parseTimestepJumpSizeInput(
+  value: string,
+  messages: TimestepJumpSizeInputMessages = DEFAULT_TIMESTEP_JUMP_SIZE_MESSAGES,
+): TimestepJumpSizeInputParseResult {
+  const trimmedValue = value.trim();
+
+  if (trimmedValue === '') {
+    return {
+      step: null,
+      error: messages.required,
+    };
+  }
+
+  const parsedStep = Number(trimmedValue);
+  if (!Number.isInteger(parsedStep) || parsedStep <= 0) {
+    return {
+      step: null,
+      error: messages.invalid,
+    };
+  }
+
+  return {
+    step: parsedStep,
     error: null,
   };
 }

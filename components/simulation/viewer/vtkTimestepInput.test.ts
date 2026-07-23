@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   getDirectTimestepMax,
   parseDirectTimestepInput,
+  parseTimestepJumpSizeInput,
 } from './vtkTimestepInput';
 
 describe('parseDirectTimestepInput', () => {
@@ -23,5 +24,21 @@ describe('parseDirectTimestepInput', () => {
   it('normalizes the inclusive max from the last timestep metadata', () => {
     expect(getDirectTimestepMax(10.8)).toBe(10);
     expect(getDirectTimestepMax(null)).toBeNull();
+  });
+});
+
+describe('parseTimestepJumpSizeInput', () => {
+  it('accepts a positive integer step', () => {
+    expect(parseTimestepJumpSizeInput('5')).toEqual({
+      step: 5,
+      error: null,
+    });
+  });
+
+  it('rejects empty, zero, negative, and decimal steps', () => {
+    expect(parseTimestepJumpSizeInput('').error).toBe('Enter a timestep jump size.');
+    expect(parseTimestepJumpSizeInput('0').error).toBe('Enter a positive integer timestep jump size.');
+    expect(parseTimestepJumpSizeInput('-2').error).toBe('Enter a positive integer timestep jump size.');
+    expect(parseTimestepJumpSizeInput('1.5').error).toBe('Enter a positive integer timestep jump size.');
   });
 });
