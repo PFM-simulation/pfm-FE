@@ -7,10 +7,7 @@ import {
   EyeOff,
   FolderSearch,
   Grid2X2,
-  HardDriveDownload,
   Loader2,
-  Minus,
-  Plus,
   SlidersHorizontal,
   Square,
 } from 'lucide-react';
@@ -46,71 +43,13 @@ interface VisualizationContextPanelProps {
   splitMode: VisualizationSplitMode;
   splitCapabilities: VisualizationSplitCapabilities;
   selectedPaneLabel: string;
-  cachePreviousSteps: number;
-  cacheNextSteps: number;
-  cacheMaxStepsPerDirection: number;
   onFieldChange: (field: string | null) => void;
   onOpenVisualization: () => void | Promise<void>;
   onCloseVisualization: () => void | Promise<void>;
   onSplitModeChange: (mode: VisualizationSplitMode) => void;
-  onCachePreviousStepsChange: (steps: number) => void;
-  onCacheNextStepsChange: (steps: number) => void;
   onShowResultExplorerTab: () => void;
   onToolsPortalElementChange: (element: HTMLDivElement | null) => void;
-}
-
-function CacheStepControl({
-  label,
-  value,
-  max,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  max: number;
-  onChange: (value: number) => void;
-}) {
-  const { t } = useOptionalLanguage();
-  const decreaseLabel = `${t('simulation2.context.cacheDecrease')} ${label}`;
-  const increaseLabel = `${t('simulation2.context.cacheIncrease')} ${label}`;
-
-  return (
-    <div className="flex min-h-9 items-center justify-between gap-3">
-      <span className="min-w-0 text-xs text-[var(--pfm-text-muted,#64748b)]">{label}</span>
-      <div className="grid shrink-0 grid-cols-[2.25rem_2.5rem_2.25rem] items-center overflow-hidden rounded-[var(--pfm-radius-control,0.5rem)] border border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface,#fff)] [@media(pointer:coarse)]:grid-cols-[2.75rem_2.75rem_2.75rem]">
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className="h-9 w-9 rounded-none border-r border-[var(--pfm-border,#e2e8f0)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
-          disabled={value <= 0}
-          title={decreaseLabel}
-          aria-label={decreaseLabel}
-          onClick={() => onChange(value - 1)}
-        >
-          <Minus className="h-3.5 w-3.5" />
-        </Button>
-        <output
-          className="text-center font-mono text-xs font-semibold tabular-nums"
-          aria-label={`${label}: ${value}`}
-        >
-          {value}
-        </output>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className="h-9 w-9 rounded-none border-l border-[var(--pfm-border,#e2e8f0)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
-          disabled={value >= max}
-          title={increaseLabel}
-          aria-label={increaseLabel}
-          onClick={() => onChange(value + 1)}
-        >
-          <Plus className="h-3.5 w-3.5" />
-        </Button>
-      </div>
-    </div>
-  );
+  onTimestepControlsPortalElementChange: (element: HTMLDivElement | null) => void;
 }
 
 export function VisualizationContextPanel({
@@ -128,17 +67,13 @@ export function VisualizationContextPanel({
   splitMode,
   splitCapabilities,
   selectedPaneLabel,
-  cachePreviousSteps,
-  cacheNextSteps,
-  cacheMaxStepsPerDirection,
   onFieldChange,
   onOpenVisualization,
   onCloseVisualization,
   onSplitModeChange,
-  onCachePreviousStepsChange,
-  onCacheNextStepsChange,
   onShowResultExplorerTab,
   onToolsPortalElementChange,
+  onTimestepControlsPortalElementChange,
 }: VisualizationContextPanelProps) {
   const { t } = useOptionalLanguage();
   const splitCapabilityHintId = useId();
@@ -231,30 +166,14 @@ export function VisualizationContextPanel({
           </div>
         </section>
 
-        <section className="space-y-2 border-t border-[var(--pfm-border,#e2e8f0)] pt-4" aria-label={t('simulation2.context.cacheSettings')}>
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs font-semibold text-[var(--pfm-text-muted,#64748b)]">
-              <HardDriveDownload className="h-3.5 w-3.5" />
-              {t('simulation2.context.cacheSettings')}
-            </div>
-            <span
-              className="font-mono text-[11px] text-[var(--pfm-text-muted,#64748b)]"
-              title={t('simulation2.context.cacheStoredInBrowser')}
-            >
-              0-{cacheMaxStepsPerDirection}
-            </span>
+        <section className="space-y-2 border-t border-[var(--pfm-border,#e2e8f0)] pt-4" aria-label={t('simulation2.vtk.timestepJumpSize')}>
+          <div className="text-xs font-semibold text-[var(--pfm-text-muted,#64748b)]">
+            {t('simulation2.vtk.timestepJumpSize')}
           </div>
-          <CacheStepControl
-            label={t('simulation2.context.cachePrevious')}
-            value={cachePreviousSteps}
-            max={cacheMaxStepsPerDirection}
-            onChange={onCachePreviousStepsChange}
-          />
-          <CacheStepControl
-            label={t('simulation2.context.cacheNext')}
-            value={cacheNextSteps}
-            max={cacheMaxStepsPerDirection}
-            onChange={onCacheNextStepsChange}
+          <div
+            ref={onTimestepControlsPortalElementChange}
+            data-testid="timestep-controls-portal"
+            className="min-h-[52px] rounded-[var(--pfm-radius-panel,0.75rem)] bg-[var(--pfm-surface-inset,#f8fafc)] p-1"
           />
         </section>
 

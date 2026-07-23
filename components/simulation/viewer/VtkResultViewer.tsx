@@ -109,6 +109,7 @@ import {
   getDirectTimestepInputHint,
   getDirectTimestepMax,
   parseDirectTimestepInput,
+  parseTimestepJumpSizeInput,
 } from './vtkTimestepInput';
 import {
   DEFAULT_VTK_CACHE_PREFERENCES,
@@ -120,7 +121,7 @@ import {
 } from './vtkMobileGestureController';
 
 const TIMESTEP_COMMIT_DEBOUNCE_MS = 450;
-const VTK_TIMESTEP_JUMP_SIZE = 5;
+const DEFAULT_VTK_TIMESTEP_JUMP_SIZE = 5;
 const DEFAULT_VIEWER_BACKGROUND_COLOR = '#060709';
 const FALLBACK_VIEWER_BACKGROUND_RGB: [number, number, number] = [0.025, 0.029, 0.035];
 const DEFAULT_PROFILE_LINE_COLOR = '#f97316';
@@ -321,6 +322,7 @@ export interface VtkResultViewerProps {
   onFieldChange: (fieldName: string) => void;
   preferExternalTools?: boolean;
   toolsPortalElement?: HTMLElement | null;
+  timestepControlsPortalElement?: HTMLElement | null;
   viewerChromePortalElement?: HTMLElement | null;
   showViewerChrome?: boolean;
   fillContainer?: boolean;
@@ -2141,6 +2143,7 @@ export function VtkResultViewer({
   onFieldChange,
   preferExternalTools = false,
   toolsPortalElement = null,
+  timestepControlsPortalElement = null,
   viewerChromePortalElement,
   showViewerChrome = true,
   fillContainer = false,
@@ -2163,6 +2166,9 @@ export function VtkResultViewer({
   const [draftTimestep, setDraftTimestep] = useState<number | null>(null);
   const [timestepInputDraft, setTimestepInputDraft] = useState('');
   const [timestepInputError, setTimestepInputError] = useState<string | null>(null);
+  const [timestepJumpSizeDraft, setTimestepJumpSizeDraft] = useState(String(DEFAULT_VTK_TIMESTEP_JUMP_SIZE));
+  const [timestepJumpSize, setTimestepJumpSize] = useState(DEFAULT_VTK_TIMESTEP_JUMP_SIZE);
+  const [timestepJumpSizeError, setTimestepJumpSizeError] = useState<string | null>(null);
   const [cameraAxes, setCameraAxes] = useState<VtkCameraAxisOverlayVector[]>([]);
   const [renderError, setRenderError] = useState<string | null>(null);
   const [renderedModel, setRenderedModel] = useState<VtkRectilinearPointCloud | null>(null);
@@ -2221,6 +2227,7 @@ export function VtkResultViewer({
     enabled: cacheFieldName !== null,
     cachePreviousSteps: cachePreferences.previousSteps,
     cacheNextSteps: cachePreferences.nextSteps,
+    timestepStride: timestepJumpSize,
   });
   const { prefetchBufferedTimesteps, setCurrentTimestep, timesteps } = cache;
   const supplementalFieldCache = useVtkSupplementalFieldCache({
@@ -2291,6 +2298,10 @@ export function VtkResultViewer({
     directTimestepMax,
     directTimestepInputMessages,
   );
+  const timestepJumpSizeMessages = useMemo(() => ({
+    invalid: t('simulation2.vtk.timestepJumpSizeInvalid'),
+    required: t('simulation2.vtk.timestepJumpSizeRequired'),
+  }), [t]);
   const sortedCustomColorStops = useMemo(
     () => sortEditableColorStops(customColorStops),
     [customColorStops],
@@ -2935,6 +2946,97 @@ export function VtkResultViewer({
     if (timestep !== null) commitTimestep(timestep);
   }, [cache.currentTimestep, cache.timesteps, commitTimestep]);
 
+  const handleTimestepJumpSizeCommit = useCallback(() => {
+    const result = parseTimestepJumpSizeInput(
+      timestepJumpSizeDraft,
+      timestepJumpSizeMessages,
+    );
+    if (result.error || result.step === null) {
+      setTimestepJumpSizeError(result.error);
+      return null;
+    }
+
+    setTimestepJumpSizeError(null);
+    setTimestepJumpSizeDraft(String(result.step));
+    setTimestepJumpSize(result.step);
+    return result.step;
+  }, [timestepJumpSizeDraft, timestepJumpSizeMessages]);
+
+  const handleTimelineJump = useCallback((direction: -1 | 1) => {
+    const step = handleTimestepJumpSizeCommit();
+    if (step === null) return;
+
+    const timestep = moveTimestepByIndex(
+      cache.timesteps,
+      cache.currentTimestep,
+      direction * step,
+    );
+    if (timestep !== null) commitTimestep(timestep);
+  }, [cache.currentTimestep, cache.timesteps, commitTimestep, handleTimestepJumpSizeCommit]);
+
+  const timestepSkipControlsNode = (
+    <div className="flex min-w-0 items-center gap-2 rounded-[var(--pfm-radius-control,8px)] bg-[var(--pfm-surface-subtle,#f7f9fc)] p-2">
+      <span className="min-w-0 truncate text-xs font-medium text-[var(--pfm-text-muted,#5d6b7c)]">
+        {t('simulation2.vtk.timestepJumpSize')}
+      </span>
+      <Input
+        id={`${formControlIdPrefix}-timestep-jump-size-sidebar`}
+        name="timestepJumpSizeSidebar"
+        type="number"
+        min={1}
+        step={1}
+        value={timestepJumpSizeDraft}
+        aria-label={t('simulation2.vtk.timestepJumpSize')}
+        aria-invalid={timestepJumpSizeError ? true : undefined}
+        aria-describedby={timestepJumpSizeError ? `${formControlIdPrefix}-timestep-jump-size-error-sidebar` : undefined}
+        title={timestepJumpSizeError ?? t('simulation2.vtk.timestepJumpSize')}
+        inputMode="numeric"
+        className="h-9 w-16 shrink-0 rounded-[var(--pfm-radius-control,8px)] px-2 text-xs font-mono [@media(pointer:coarse)]:h-11"
+        disabled={!canUseTimeline}
+        onChange={event => {
+          setTimestepJumpSizeDraft(event.target.value);
+          if (timestepJumpSizeError) setTimestepJumpSizeError(null);
+        }}
+        onBlur={() => {
+          handleTimestepJumpSizeCommit();
+        }}
+        onKeyDown={event => {
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            handleTimestepJumpSizeCommit();
+          }
+        }}
+      />
+      <LabeledToolbarButton
+        id={`${formControlIdPrefix}-jump-backward-sidebar`}
+        icon={<ChevronFirst className="h-4 w-4" />}
+        label={t('simulation2.vtk.previous')}
+        iconOnly
+        title={t('simulation2.vtk.jumpBackward').replace('{step}', String(timestepJumpSize))}
+        disabled={!canUseTimeline}
+        onClick={() => handleTimelineJump(-1)}
+      />
+      <LabeledToolbarButton
+        id={`${formControlIdPrefix}-jump-forward-sidebar`}
+        icon={<ChevronLast className="h-4 w-4" />}
+        label={t('simulation2.vtk.next')}
+        iconOnly
+        title={t('simulation2.vtk.jumpForward').replace('{step}', String(timestepJumpSize))}
+        disabled={!canUseTimeline}
+        onClick={() => handleTimelineJump(1)}
+      />
+      {timestepJumpSizeError && (
+        <span
+          id={`${formControlIdPrefix}-timestep-jump-size-error-sidebar`}
+          role="alert"
+          className="min-w-0 truncate text-xs font-medium text-destructive"
+        >
+          {timestepJumpSizeError}
+        </span>
+      )}
+    </div>
+  );
+
   const handleDirectTimestepCommit = useCallback(() => {
     const result = parseDirectTimestepInput(
       timestepInputDraft,
@@ -3159,7 +3261,7 @@ export function VtkResultViewer({
               >
                 <SelectTrigger
                   id={`${formControlIdPrefix}-render-mode`}
-                  className="h-9 w-[124px] shrink-0 rounded-[var(--pfm-radius-control,8px)] text-xs max-sm:h-11 [@media(pointer:coarse)]:h-11"
+                  className="h-9 w-[104px] shrink-0 rounded-[var(--pfm-radius-control,8px)] text-xs max-sm:h-11 [@media(pointer:coarse)]:h-11"
                   title={t('simulation2.vtk.renderMode')}
                   aria-label={t('simulation2.vtk.renderMode')}
                 >
@@ -3179,10 +3281,10 @@ export function VtkResultViewer({
 
               <label
                 htmlFor={`${formControlIdPrefix}-background-color`}
-                className="flex h-9 shrink-0 items-center gap-2 rounded-[var(--pfm-radius-control,8px)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] px-2 text-xs max-sm:h-11 [@media(pointer:coarse)]:h-11"
+                className="flex h-9 shrink-0 items-center gap-1 rounded-[var(--pfm-radius-control,8px)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] px-1 text-xs max-sm:h-11 [@media(pointer:coarse)]:h-11"
                 title={t('simulation2.vtk.background')}
               >
-                <span className="hidden text-[var(--pfm-text-muted,#5d6b7c)] min-[1100px]:inline">{t('simulation2.vtk.background')}</span>
+                <span className="sr-only">{t('simulation2.vtk.background')}</span>
                 <input
                   id={`${formControlIdPrefix}-background-color`}
                   name="viewerBackgroundColor"
@@ -3197,29 +3299,13 @@ export function VtkResultViewer({
 
             <div
               className={cn(
-                'flex min-w-[420px] flex-1 flex-nowrap items-center gap-1.5 rounded-[var(--pfm-radius-control,8px)] bg-[var(--pfm-surface-subtle,#f7f9fc)] p-1',
+                'flex min-w-[360px] flex-1 flex-nowrap items-center gap-1.5 rounded-[var(--pfm-radius-control,8px)] bg-[var(--pfm-surface-subtle,#f7f9fc)] p-1',
                 mobileAdvancedExpanded
                   ? 'max-sm:w-full max-sm:basis-full max-sm:min-w-0 max-sm:flex-wrap [@media(max-height:600px)_and_(orientation:landscape)]:w-full [@media(max-height:600px)_and_(orientation:landscape)]:basis-full [@media(max-height:600px)_and_(orientation:landscape)]:!min-w-0 [@media(max-height:600px)_and_(orientation:landscape)]:flex-wrap'
-                  : 'max-sm:min-w-0 max-sm:flex-1 max-sm:flex-nowrap [@media(max-height:600px)_and_(orientation:landscape)]:!min-w-0 [@media(max-height:600px)_and_(orientation:landscape)]:flex-1 [@media(max-height:600px)_and_(orientation:landscape)]:flex-nowrap',
+                : 'max-sm:min-w-0 max-sm:flex-1 max-sm:flex-nowrap [@media(max-height:600px)_and_(orientation:landscape)]:!min-w-0 [@media(max-height:600px)_and_(orientation:landscape)]:flex-1 [@media(max-height:600px)_and_(orientation:landscape)]:flex-nowrap',
               )}
             >
-              <LabeledToolbarButton
-                id={controlIds.jumpBackward}
-                icon={<ChevronFirst className="h-4 w-4" />}
-                label="-5"
-                className={advancedControlClassName}
-                title={`-5 ${t('simulation2.viewerControl.timestep')}`}
-                disabled={!canUseTimeline}
-                onClick={() => handleTimelineMove(-VTK_TIMESTEP_JUMP_SIZE)}
-              />
-              <LabeledToolbarButton
-                icon={<SkipBack className="h-4 w-4" />}
-                label={t('simulation2.vtk.previous')}
-                iconOnly
-                title={`-1 ${t('simulation2.viewerControl.timestep')}`}
-                disabled={!canUseTimeline}
-                onClick={() => handleTimelineMove(-1)}
-              />
+              {!timestepControlsPortalElement && timestepSkipControlsNode}
               <Slider
                 id={`${formControlIdPrefix}-timestep`}
                 name="timestep"
@@ -3265,6 +3351,7 @@ export function VtkResultViewer({
                 <LabeledToolbarButton
                   icon={<Check className="h-4 w-4" />}
                   label={t('simulation2.vtk.move')}
+                  iconOnly
                   variant="outline"
                   className="w-12"
                   title={t('simulation2.vtk.moveToInputTimestep')}
@@ -3273,21 +3360,20 @@ export function VtkResultViewer({
                 />
               </div>
               <LabeledToolbarButton
+                icon={<SkipBack className="h-4 w-4" />}
+                label={t('simulation2.vtk.previous')}
+                iconOnly
+                title={`-1 ${t('simulation2.viewerControl.timestep')}`}
+                disabled={!canUseTimeline}
+                onClick={() => handleTimelineMove(-1)}
+              />
+              <LabeledToolbarButton
                 icon={<SkipForward className="h-4 w-4" />}
                 label={t('simulation2.vtk.next')}
                 iconOnly
                 title={`+1 ${t('simulation2.viewerControl.timestep')}`}
                 disabled={!canUseTimeline}
                 onClick={() => handleTimelineMove(1)}
-              />
-              <LabeledToolbarButton
-                id={controlIds.jumpForward}
-                icon={<ChevronLast className="h-4 w-4" />}
-                label="+5"
-                className={advancedControlClassName}
-                title={`+5 ${t('simulation2.viewerControl.timestep')}`}
-                disabled={!canUseTimeline}
-                onClick={() => handleTimelineMove(VTK_TIMESTEP_JUMP_SIZE)}
               />
             </div>
 
@@ -3395,6 +3481,10 @@ export function VtkResultViewer({
           : viewerChromePortalElement === null
             ? null
             : viewerChromeNode
+        : null}
+
+      {showViewerChrome && timestepControlsPortalElement
+        ? createPortal(timestepSkipControlsNode, timestepControlsPortalElement)
         : null}
 
       {showViewerChrome && (() => {
