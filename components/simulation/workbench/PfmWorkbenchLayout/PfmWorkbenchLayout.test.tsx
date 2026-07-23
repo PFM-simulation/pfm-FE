@@ -480,6 +480,37 @@ describe('PfmWorkbenchLayout compact drawers', () => {
     expect(container.querySelector('section')?.style.getPropertyValue('--pfm-workbench-height')).toBe('');
   });
 
+  it('lets the desktop workbench grow beyond the previous fixed maximum', async () => {
+    mockControllableViewport(false);
+    const rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      width: 1400,
+      height: 1800,
+      top: 0,
+      right: 1400,
+      bottom: 1800,
+      left: 0,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    try {
+      const { container } = renderWorkbench();
+      const heightHandle = await screen.findByRole('separator', {
+        name: 'Resize workbench height',
+      });
+
+      fireEvent.pointerDown(heightHandle, { pointerId: 1, clientY: 100 });
+      fireEvent.pointerMove(heightHandle, { pointerId: 1, clientY: 148 });
+
+      expect(container.querySelector('section')?.style.getPropertyValue('--pfm-workbench-height'))
+        .toBe('1848px');
+      expect(heightHandle).toHaveAttribute('aria-valuemax', String(Number.MAX_SAFE_INTEGER));
+    } finally {
+      rectSpy.mockRestore();
+    }
+  });
+
   it.each([
     ['320px portrait', 320, 568],
     ['568px short landscape', 568, 320],
@@ -575,7 +606,7 @@ describe('PfmWorkbenchLayout compact drawers', () => {
       const separators = screen.getAllByRole('separator');
       expect(separators[0]).toHaveAttribute('aria-valuemax', '304');
       expect(separators[1]).toHaveAttribute('aria-valuemax', '260');
-      expect(separators[2]).toHaveAttribute('aria-valuemax', '788');
+      expect(separators[2]).toHaveAttribute('aria-valuemax', String(Number.MAX_SAFE_INTEGER));
       expect(separators[2]).toHaveAttribute('aria-valuenow', '700');
     } finally {
       rectSpy.mockRestore();

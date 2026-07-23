@@ -14,6 +14,7 @@ const defaultProps = {
   isEditing: false,
   missingFields: [] as string[],
   onStartSimulation: vi.fn(),
+  onCreateManualDraft: vi.fn(),
   onShowChat: vi.fn(),
 };
 
@@ -30,19 +31,25 @@ function StatefulParameterPanel() {
 }
 
 describe('ParametersWorkbenchView', () => {
-  it('returns to Chat from the empty state', async () => {
+  it('offers manual parameter entry and Chat from the empty state', async () => {
     const user = userEvent.setup();
+    const onCreateManualDraft = vi.fn();
     const onShowChat = vi.fn();
 
     render(
       <ParametersWorkbenchView
         {...defaultProps}
         hasParameters={false}
+        onCreateManualDraft={onCreateManualDraft}
         onShowChat={onShowChat}
       />,
     );
 
-    expect(screen.getByRole('heading', { name: 'No generated parameters yet' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'No parameters yet' })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Enter parameters manually' }));
+
+    expect(onCreateManualDraft).toHaveBeenCalledTimes(1);
+
     await user.click(screen.getByRole('button', { name: 'Chat' }));
 
     expect(onShowChat).toHaveBeenCalledTimes(1);

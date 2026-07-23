@@ -1,5 +1,13 @@
 # 상태 문서 - pfm-FE
 
+## 2026-07-23 Simulation2 Manual Parameter State
+| State | Owner | Source of Truth | Persisted | Notes |
+| --- | --- | --- | --- | --- |
+| unsaved manual parameter draft | `Simulation2Page` + `ParameterPanel` | User input in `editableParams` and numeric draft state | No | 수동 진입 시 simulation이나 chat session을 생성하지 않는다. 합금계·조성·시뮬레이션 타입은 비어 있고 사용자가 직접 입력한다. |
+| saved manual simulation | `Simulation2Page` workflow state | `createSimulation`/`updateSimulation` response | Backend | 최초 저장에서 `chatSessionId` 없이 생성한다. 이후 `simulationId`, normalized parameters, `isExecutable`, `missingFields`, `warnings`는 backend 응답이 authoritative하다. |
+| manual draft dirty state | `Simulation2Page` | `editableParams`와 마지막 적용 parameter snapshot 비교 | No | dirty 상태에서는 실행을 막고 저장을 먼저 요구한다. 저장 실패 시 draft를 유지한다. |
+| manual run review snapshot | `Simulation2Page` | 저장된 simulation detail과 server input preview | No | 검토 dialog를 연 뒤 서버 입력이 바뀌면 제출하지 않고 최신 입력을 다시 검토하게 한다. |
+
 ## 2026-06-29 Admin Console URL State
 | State | Owner | Source of Truth | Persisted | Notes |
 | --- | --- | --- | --- | --- |
@@ -85,7 +93,7 @@
 | workbench panel collapse state | `components/simulation/workbench/PfmWorkbenchLayout/PfmWorkbenchLayout.tsx` | 사용자 좌/우 패널 toggle | No | 데스크톱에서는 좌측 세션 트리와 우측 context panel의 grid 표시 여부만 제어한다. `xl` 미만 compact layout에서는 같은 state가 좌측/우측 drawer open state로 동작한다. workflow/API 상태와 분리한다. |
 | workbench compact layout state | `components/simulation/workbench/PfmWorkbenchLayout/PfmWorkbenchLayout.tsx` | `(max-width: 1279px)` 및 compact aspect media query | No | Compact layout 진입 시 좌/우 drawer를 닫고 중앙 workspace를 우선 표시한다. Phone portrait는 하단 tab navigation, 높이 536px 이하 landscape는 좌측 icon rail, tablet은 상단 segmented navigation을 사용하지만 workflow state는 바꾸지 않는다. 데스크톱으로 돌아가면 좌/우 패널을 다시 펼친다. drawer가 열려 있는 동안 body scroll을 잠그고 닫힐 때 기존 overflow 값을 복원한다. |
 | workbench panel width state | `components/simulation/workbench/PfmWorkbenchLayout/PfmWorkbenchLayout.tsx` local state | 사용자가 데스크톱 layout에서 좌측 또는 우측 패널 경계 handle을 drag하거나 키보드로 조절한 폭 | No | 좌측 세션 트리와 우측 context panel의 grid column 폭에만 적용되는 UI-local 상태다. 중앙 workspace가 최소 폭을 유지하도록 각 패널 폭은 min/max 범위로 제한하며 workflow/API 상태와 분리한다. |
-| workbench height state | `components/simulation/workbench/PfmWorkbenchLayout/PfmWorkbenchLayout.tsx` local state | 사용자가 데스크톱에서 워크벤치 하단 전체 높이 handle을 drag하거나 키보드로 조절한 높이, 또는 compact layout viewport height | No | 데스크톱에서는 좌측 세션 트리, 중앙 workspace, 우측 context panel의 공통 세로 높이에 적용된다. Compact layout에서는 하단 handle을 숨기고 viewport 기준 높이를 적용해 중앙 workspace와 overlay drawer가 작은 화면을 과점하지 않게 한다. |
+| workbench height state | `components/simulation/workbench/PfmWorkbenchLayout/PfmWorkbenchLayout.tsx` local state | 사용자가 데스크톱에서 워크벤치 하단 전체 높이 handle을 drag하거나 키보드로 조절한 높이, 또는 compact layout viewport height | No | 데스크톱에서는 최소 높이만 보장하고 고정 최대값이나 viewport 상한 없이 좌측 세션 트리, 중앙 workspace, 우측 context panel의 공통 세로 높이에 적용한다. Compact layout에서는 하단 handle을 숨기고 viewport 기준 높이를 적용해 중앙 workspace와 overlay drawer가 작은 화면을 과점하지 않게 한다. |
 | workbench panel scroll state | Browser scroll containers in `PfmWorkbenchLayout`, `SimulationTreeSidebar`, tab views, context panels | 사용자 패널별 스크롤 위치 | No | 좌측, 중앙, 우측 패널은 조절 가능한 workbench 높이 안에서 독립적인 내부 스크롤 경계를 가진다. 중앙 `WorkbenchTabs`는 content height만 전달하고, 채팅 탭은 message timeline만 스크롤해 하단 입력 영역을 유지하며 Result Explorer 탭은 자체 content 스크롤을 가진다. 스크롤 위치는 브라우저 UI-local 상태이며 API 상태와 분리한다. |
 | simulation tree expansion state | `components/simulation/workbench/SimulationTreeSidebar.tsx` | 사용자 tree row toggle, 현재 session/simulation 자동 expansion | No | chat session -> linked simulation -> selected simulation jobs 구조를 표시한다. simulation job 패널을 펼치면 해당 simulation을 선택해 cache-only job query가 실제 목록을 다시 읽도록 한다. |
 | simulation tree pagination state | `components/simulation/workbench/SimulationTreeSidebar.tsx` + `useChatSessions` | backend chat session page/total response, user previous/next intent, current simulation job page | No | 세션 목록은 좌측 패널 상단 컨트롤에서 `GET /api/v1/chat-sessions?page&size` 응답의 page/total로 이동한다. 현재 simulation의 job 목록은 이미 로드된 cache-only jobs 배열을 8개 단위로 나눠 표시하고, active job이 있으면 해당 job page로 자동 보정한다. |

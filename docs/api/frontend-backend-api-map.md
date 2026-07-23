@@ -2,6 +2,18 @@
 
 > 전체 backend 참고 계약과 현재 frontend 소비·도달성의 2026-07-11 대조 결과는 [Backend Contract Coverage Audit](./backend-contract-coverage-audit-2026-07-11.md)에 있다. 해당 문서는 비규범 감사 스냅샷이며, 이 문서의 실제 frontend helper map이나 canonical API 계약을 대신하지 않는다.
 
+## 2026-07-23 Simulation2 Manual Parameter Submission
+
+채팅 없는 수동 흐름은 새 API 계약을 추가하지 않고 기존 simulation/job helper를 조합한다.
+
+| Frontend helper/component | Backend endpoint family | Query/body policy | Test |
+| --- | --- | --- | --- |
+| `createSimulation` in `lib/api/simulations.ts` | `POST /api/v1/simulations` | 수동 최초 저장은 `{ title }`만 보내고 `chatSessionId`를 생략한다. | `components/pages/simulation/Simulation2Page.test.tsx` |
+| `updateSimulation` in `lib/api/simulations.ts` | `PATCH /api/v1/simulations/{simulationId}` | `buildUpdateSimulationBody`가 편집 view model을 기존 `{ parameters }` DTO로 변환한다. Backend `isExecutable`, `missingFields`, `warnings`를 저장 결과로 사용한다. | `components/pages/simulation/simulation2/simulationParameterMappers.test.ts`, `components/pages/simulation/Simulation2Page.test.tsx` |
+| `getSimulation`, `getSimulationInputPreview`, `submitSimulationJob` | simulation detail/input-preview/job endpoint family | 실행 검토 시 저장된 detail과 input preview를 다시 비교하고, 동일한 snapshot일 때만 `{ autoVisualization: false }`로 job을 제출한다. | `components/pages/simulation/Simulation2Page.test.tsx` |
+
+수동 경로는 `createChatSession`이나 `sendChatSessionMessage`를 호출하지 않는다. Presentation component는 endpoint 문자열이나 API DTO를 직접 만들지 않는다.
+
 ## 2026-07-11 Feedback Features
 
 Feedback features are exposed only to authenticated users whose role is `admin` or `kmu_cmsl`. The role check is centralized in `lib/api/feedbackForms.ts` via `canUseFeedbackFeature(role)`, and UI controls are hidden for all other roles.

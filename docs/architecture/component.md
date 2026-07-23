@@ -1,5 +1,12 @@
 # 컴포넌트 및 모듈 문서 - pfm-FE
 
+## 2026-07-23 PFM Simulation Manual Parameter Entry
+- `ParametersWorkbenchView`는 파라미터 empty state에서 `파라미터 직접 입력`과 Chat 이동 intent를 함께 제공하는 Presentation 경계다. 수동 버튼은 API를 호출하지 않고 상위 callback만 전달한다.
+- `Simulation2Page`는 수동 local draft 생성, 기존 simulation create/update helper 호출, backend validation 결과 반영, 실행 검토와 job 제출 순서를 오케스트레이션한다. 채팅 없는 수동 저장에서는 `chatSessionId`를 보내거나 chat message를 추가하지 않는다.
+- `createManualSimulationParameterDraft`는 편집 view model의 구조와 기존 중립 숫자 기본값만 만든다. 합금계, 조성, 시뮬레이션 타입 같은 과학 입력은 비워 사용자가 결정하게 한다.
+- `ParameterPanel`은 Chat 생성 파라미터와 수동 파라미터가 공유하는 편집 UI다. 수동 진입 시 첫 필수 입력인 합금계로 focus를 이동하고, 시뮬레이션 타입의 미선택 상태를 placeholder로 표시한다.
+- API DTO와 endpoint 구성은 계속 `lib/api/simulations.ts`, `lib/api/jobs.ts`가 소유한다. 이번 UI 흐름은 새 endpoint나 외부 연동을 추가하지 않는다.
+
 ## 2026-07-11 PFM Simulation Adaptive UI
 - `/simulation2`는 `Calm Scientific Workbench` 프레젠테이션 계약을 사용한다. `app/globals.css`에 전역 선언된 namespaced `--pfm-*` semantic token은 이를 참조하는 PFM workbench와 공유 Node presentation에서만 surface, border, primary, status, radius, shadow를 통일하며 API/도메인 상태에는 영향을 주지 않는다. Pretendard font-family 적용은 workbench shell에 scoped된다.
 - route header는 compact CMSL chrome을 사용하고 footer와 scroll-to-top button을 렌더링하지 않는다. command bar는 주요 `Run` intent를 유지하고, phone portrait와 짧은 landscape에서는 refresh와 bug report를 44px overflow menu로 합친다.
@@ -51,7 +58,7 @@
 - 모바일 메뉴 버튼은 우측 상단에 있으므로 portal drawer도 우측에서 열리고 우측에 고정된다. 배경 overlay는 닫기만 담당하며 navigation intent나 route state를 소유하지 않는다.
 - `PfmWorkbenchLayout`은 `xl` 미만 compact layout에서 좌측 세션 트리와 우측 context panel을 본문 위에 세로로 쌓지 않고 각각 좌/우 overlay drawer로 표시한다.
 - Compact layout의 좌/우 drawer는 기존 sidebar/contextPanel React node를 재사용하므로 desktop에서 제공하는 session tree, result/visualization tools, run context 기능을 제거하지 않는다.
-- 데스크톱의 좌/우 panel width handle과 하단 workbench height handle은 desktop 전용 조절 UI다. Compact layout에서는 중앙 workspace 높이를 viewport 기준으로 잡고 drawer open state만 UI-local로 관리한다.
+- 데스크톱의 좌/우 panel width handle과 하단 workbench height handle은 desktop 전용 조절 UI다. Height handle은 최소 높이만 보장하며 고정 최대값이나 viewport 상한 없이 페이지 흐름 안에서 워크벤치를 계속 확장할 수 있다. Compact layout에서는 중앙 workspace 높이를 viewport 기준으로 잡고 drawer open state만 UI-local로 관리한다.
 
 ## 2026-06-22 Login Email Verification
 - `LoginPage`는 로그인 성공 응답의 `user.emailVerified`만 확인해 이메일 인증 모달을 표시하고, 이메일/code 입력과 pending/error/success UI 상태만 소유한다.

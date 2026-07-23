@@ -1,5 +1,26 @@
 # 흐름 문서 - pfm-FE
 
+## 2026-07-23 Simulation2 Manual Parameter Flow
+### 채팅 없이 파라미터 입력·저장·실행
+- Actor: 인증된 PFM 사용자
+- Entry point: `/simulation2`의 `Parameters` 탭
+- Preconditions: `/simulation2` 인증 확인이 끝나고 실행 중이거나 대기 중인 simulation job이 없어야 한다.
+- Steps:
+  1. 파라미터가 없는 상태에서 사용자가 `파라미터 직접 입력`을 선택한다.
+  2. `Simulation2Page`는 서버 mutation 없이 편집 가능한 local draft를 만들고 합금계 입력으로 focus를 이동한다.
+  3. 사용자는 합금계, 기준 원소, 용질 조성, 시뮬레이션 타입과 나머지 파라미터를 직접 편집한다.
+  4. 저장 시 `Simulation2Page`가 기존 `createSimulation` helper로 `chatSessionId` 없는 simulation draft를 생성한다.
+  5. 같은 intent 안에서 기존 `updateSimulation` helper로 사용자가 입력한 파라미터를 저장하고 backend `isExecutable`, `missingFields`, `warnings`를 authoritative state로 반영한다.
+  6. 저장된 입력이 실행 가능하면 사용자가 `실행`을 누르고, 실행 검토 dialog에서 서버 simulation detail과 input preview를 다시 확인한다.
+  7. 검토 snapshot이 바뀌지 않은 경우에만 기존 `submitSimulationJob` helper로 job을 제출한다.
+- Validation: 합금계, 조성, 시뮬레이션 타입 등 과학 입력은 frontend가 추론하지 않는다. Local draft의 숫자 입력과 backend validation을 모두 통과해야 실행할 수 있다.
+- Empty state: 사용자는 수동 입력과 Chat 기반 초안 생성 중 하나를 선택할 수 있다.
+- Error state: create/update/validation 오류는 Parameters 편집 상태와 API error details에 남기고 job을 제출하지 않는다. 수동 경로는 chat session이나 chat message를 생성하지 않는다.
+- Retry or recovery: 저장 실패 시 입력값을 유지해 수정·재저장할 수 있다. 실행 전 서버 snapshot이 바뀌면 최신 값을 다시 검토해야 한다.
+- Side effects: 저장 전 local draft는 서버 상태를 변경하지 않는다. 최초 저장에서만 chat과 연결되지 않은 simulation을 생성하고, 실행 확인 후 job을 생성한다.
+- Related API: `POST /api/v1/simulations`, `PATCH /api/v1/simulations/{simulationId}`, `GET /api/v1/simulations/{simulationId}`, `GET /api/v1/simulations/{simulationId}/input-preview`, `POST /api/v1/simulations/{simulationId}/jobs`
+- Related DB tables: backend simulation/job tables
+
 ## 2026-07-11 Public Home CMS Read Failure Flow
 ### Home 초기 콘텐츠 조회와 복구
 - Actor: public visitor
@@ -256,7 +277,7 @@
   7. result row 선택은 `selectedResultSummary`만 갱신하고 중앙 탭을 `resultExplorer`로 전환한다.
   8. 사용자가 시각화 열기를 명시하면 direct VTK viewer state를 열고 중앙 탭을 `visualization`으로 전환한다.
   9. 우측 context panel은 active tab에 맞는 요약과 intent button을 표시한다. Visualization 탭에서는 `VtkResultViewer`가 소유한 color map, scalar range, probe/profile/stats/time/export 도구가 우측 panel host로 portal 렌더링된다.
-  10. 좌측 트리, 중앙 탭 영역, 우측 context panel은 VTK.js viewer를 더 넓게 보여줄 수 있는 같은 workbench 높이 안에 고정되고 각 패널 내부 스크롤로 긴 내용을 탐색한다. 데스크톱 layout에서는 좌측/우측 패널 경계 handle을 drag하거나 키보드로 조작해 각 패널 폭을 UI-local state로 조절할 수 있고, 하단 전체 높이 handle을 drag하면 좌측/중앙/우측 패널의 공통 세로 높이가 함께 늘거나 줄어든다.
+  10. 좌측 트리, 중앙 탭 영역, 우측 context panel은 VTK.js viewer를 더 넓게 보여줄 수 있는 같은 workbench 높이 안에 고정되고 각 패널 내부 스크롤로 긴 내용을 탐색한다. 데스크톱 layout에서는 좌측/우측 패널 경계 handle을 drag하거나 키보드로 조작해 각 패널 폭을 UI-local state로 조절할 수 있고, 하단 전체 높이 handle을 drag하면 좌측/중앙/우측 패널의 공통 세로 높이가 최소 높이 아래로는 줄지 않되 고정 최대값이나 viewport 상한 없이 함께 늘어난다.
   11. `xl` 미만 compact layout에서는 좌측 트리와 우측 context panel을 중앙 workspace 아래에 세로로 쌓지 않는다. 좌측 toolbar 버튼은 세션 트리 `Sheet`를 좌측에서 열고, 우측 toolbar 버튼은 context/tool `Sheet`를 우측에서 열며, 각 drawer는 desktop에서 쓰는 동일한 sidebar/contextPanel node를 표시한다. Drawer는 backdrop, Escape, 내부 44px close로 닫을 수 있고 focus를 가둔 뒤 닫힐 때 해당 toolbar trigger로 돌려준다. Radix가 body scroll을 잠그며, viewport 기준 workbench 높이를 적용하고 데스크톱 전용 좌우 폭·하단 높이 handle은 숨긴다.
   12. Workspace navigation은 화면 비율에 따라 위치만 바뀐다. 390x844 phone portrait에서는 52px 하단 tab bar, 높이 536px 이하의 짧은 landscape에서는 52px 좌측 icon rail, tablet에서는 상단 segmented tab bar를 사용한다. active tab state와 tabpanel ownership은 동일하다.
   13. 짧은 landscape의 command bar는 48px 주요 `Run` intent와 44px secondary-action overflow를 유지해 좌우 panel trigger 또는 composer를 가리지 않는다. `/simulation2`의 compact header는 footer/scroll-to-top 없이 workbench가 viewport 안에서 독립적으로 scroll되도록 한다.
