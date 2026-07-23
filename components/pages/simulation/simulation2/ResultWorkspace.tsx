@@ -31,6 +31,7 @@ interface ResultWorkspaceProps {
   className?: string;
   preferExternalVisualizationTools?: boolean;
   visualizationToolsPortalElement?: HTMLElement | null;
+  visualizationTimestepControlsPortalElement?: HTMLElement | null;
   selectedResultSummary: ResultSummary | null;
   actionsDisabled: boolean;
   selectedResultField: string | null;
@@ -112,6 +113,7 @@ function ViewerBody({
   fieldsAvailable,
   onFieldChange,
   toolsPortalElement,
+  timestepControlsPortalElement,
   viewerChromePortalElement,
   preferExternalTools = false,
   showViewerChrome = true,
@@ -123,6 +125,7 @@ function ViewerBody({
   fieldsAvailable: string[];
   onFieldChange: (field: string | null) => void;
   toolsPortalElement?: HTMLElement | null;
+  timestepControlsPortalElement?: HTMLElement | null;
   viewerChromePortalElement?: HTMLElement | null;
   preferExternalTools?: boolean;
   showViewerChrome?: boolean;
@@ -150,6 +153,7 @@ function ViewerBody({
       onFieldChange={onFieldChange}
       preferExternalTools={preferExternalTools}
       toolsPortalElement={toolsPortalElement}
+      timestepControlsPortalElement={timestepControlsPortalElement}
       viewerChromePortalElement={viewerChromePortalElement}
       showViewerChrome={showViewerChrome}
       fillContainer={fillContainer}
@@ -174,6 +178,7 @@ export function ResultWorkspace({
   className = '',
   preferExternalVisualizationTools = false,
   visualizationToolsPortalElement = null,
+  visualizationTimestepControlsPortalElement = null,
   selectedResultSummary,
   actionsDisabled,
   selectedResultField,
@@ -439,6 +444,7 @@ export function ResultWorkspace({
           }}
           preferExternalTools={isSelected ? preferExternalVisualizationTools : true}
           toolsPortalElement={isSelected ? visualizationToolsPortalElement : null}
+          timestepControlsPortalElement={isSelected ? visualizationTimestepControlsPortalElement : null}
           viewerChromePortalElement={isSelected && isSplitMode ? visualizationChromePortalElement : undefined}
           showViewerChrome={!isSplitMode || isSelected}
           fillContainer

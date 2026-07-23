@@ -34,6 +34,7 @@ interface UseVtkTimestepCacheParams {
   enabled?: boolean;
   cachePreviousSteps?: number;
   cacheNextSteps?: number;
+  timestepStride?: number;
   maxInFlightRequests?: number;
   metadataPollMs?: number;
   retainedCacheExtra?: number;
@@ -95,6 +96,7 @@ export function getSlidingTimestepWindow(
   center: number | null,
   previousSteps = VTK_CACHE_DEFAULT_PREVIOUS_STEPS,
   nextSteps = VTK_CACHE_DEFAULT_NEXT_STEPS,
+  timestepStride = 1,
 ): number[] {
   if (center === null || !Number.isFinite(center)) return [];
   const normalizedPreviousSteps = clampVtkCacheStepCount(
@@ -105,10 +107,17 @@ export function getSlidingTimestepWindow(
     nextSteps,
     VTK_CACHE_DEFAULT_NEXT_STEPS,
   );
-  const lower = center - normalizedPreviousSteps;
-  const upper = center + normalizedNextSteps;
+  const normalizedTimestepStride = Number.isFinite(timestepStride)
+    ? Math.max(1, Math.trunc(timestepStride))
+    : 1;
+  const lower = center - normalizedPreviousSteps * normalizedTimestepStride;
+  const upper = center + normalizedNextSteps * normalizedTimestepStride;
   return uniqueSortedTimesteps(timesteps).filter(
-    timestep => timestep >= lower && timestep <= upper,
+    timestep => (
+      timestep >= lower
+      && timestep <= upper
+      && Math.abs(timestep - center) % normalizedTimestepStride === 0
+    ),
   );
 }
 
@@ -185,6 +194,7 @@ export function useVtkTimestepCache({
   enabled = true,
   cachePreviousSteps = VTK_CACHE_DEFAULT_PREVIOUS_STEPS,
   cacheNextSteps = VTK_CACHE_DEFAULT_NEXT_STEPS,
+  timestepStride = 1,
   maxInFlightRequests = VTK_TIMESTEP_MAX_IN_FLIGHT_REQUESTS,
   metadataPollMs = VTK_TIMESTEP_METADATA_POLL_MS,
   retainedCacheExtra = VTK_TIMESTEP_RETAINED_CACHE_EXTRA,
@@ -405,8 +415,9 @@ export function useVtkTimestepCache({
       currentTimestep,
       cachePreviousSteps,
       cacheNextSteps,
+      timestepStride,
     ),
-    [cacheNextSteps, cachePreviousSteps, currentTimestep, timesteps],
+    [cacheNextSteps, cachePreviousSteps, currentTimestep, timestepStride, timesteps],
   );
   const cacheWindowSet = useMemo(() => new Set(cacheWindow), [cacheWindow]);
 

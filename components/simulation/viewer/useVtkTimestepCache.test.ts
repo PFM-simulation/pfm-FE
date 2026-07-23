@@ -80,6 +80,16 @@ describe('getSlidingTimestepWindow', () => {
       .toEqual([2, 3, 5, 8]);
   });
 
+  it('keeps only timestep multiples of the configured jump stride', () => {
+    expect(getSlidingTimestepWindow(
+      Array.from({ length: 31 }, (_, index) => index),
+      10,
+      3,
+      3,
+      5,
+    )).toEqual([0, 5, 10, 15, 20, 25]);
+  });
+
   it('returns an empty window when there is no committed current timestep', () => {
     expect(getSlidingTimestepWindow([1, 2, 3], null, 5, 5)).toEqual([]);
   });

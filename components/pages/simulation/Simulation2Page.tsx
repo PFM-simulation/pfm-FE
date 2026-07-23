@@ -45,7 +45,6 @@ import {
   type VisualizationSplitMode,
 } from '@/components/simulation/viewer/visualizationSplitLayout';
 import { useVtkCachePreferences } from '@/components/simulation/viewer/useVtkCachePreferences';
-import { VTK_CACHE_MAX_STEPS_PER_DIRECTION } from '@/components/simulation/viewer/vtkCachePreferences';
 import {
   createChatSession,
   getChatSession,
@@ -445,8 +444,6 @@ export function Simulation2Page({
   const { t } = useOptionalLanguage();
   const {
     preferences: vtkCachePreferences,
-    setPreviousSteps: setVtkCachePreviousSteps,
-    setNextSteps: setVtkCacheNextSteps,
   } = useVtkCachePreferences();
   const statusLabels = useMemo<Record<string, string>>(() => (
     Object.fromEntries(
@@ -519,6 +516,7 @@ export function Simulation2Page({
   const [workbenchTab, setWorkbenchTab] = useState<WorkbenchTab>('chat');
   const [workbenchResultMode, setWorkbenchResultMode] = useState<WorkbenchResultMode>('explorer');
   const [visualizationToolsPortalElement, setVisualizationToolsPortalElement] = useState<HTMLDivElement | null>(null);
+  const [visualizationTimestepControlsPortalElement, setVisualizationTimestepControlsPortalElement] = useState<HTMLDivElement | null>(null);
   const [requestedVisualizationSplitMode, setRequestedVisualizationSplitMode] = useState<VisualizationSplitMode>('single');
   const [visualizationSplitCapabilities, setVisualizationSplitCapabilities] = useState<VisualizationSplitCapabilities>(
     DEFAULT_VISUALIZATION_SPLIT_CAPABILITIES,
@@ -2448,6 +2446,7 @@ export function Simulation2Page({
     visualizationResultId: workflow.resultId,
     preferExternalVisualizationTools: true,
     visualizationToolsPortalElement,
+    visualizationTimestepControlsPortalElement,
     visualizationSplitMode: effectiveVisualizationSplitMode,
     visualizationPaneFields,
     selectedVisualizationPane: activeVisualizationPaneIndex,
@@ -2566,20 +2565,16 @@ export function Simulation2Page({
               splitMode={effectiveVisualizationSplitMode}
               splitCapabilities={visualizationSplitCapabilities}
               selectedPaneLabel={selectedVisualizationPaneLabel}
-              cachePreviousSteps={vtkCachePreferences.previousSteps}
-              cacheNextSteps={vtkCachePreferences.nextSteps}
-              cacheMaxStepsPerDirection={VTK_CACHE_MAX_STEPS_PER_DIRECTION}
               onFieldChange={handleSelectedResultFieldChange}
               onOpenVisualization={openLatestResultVisualization}
               onCloseVisualization={closeCurrentVisualization}
               onSplitModeChange={handleVisualizationSplitModeChange}
-              onCachePreviousStepsChange={setVtkCachePreviousSteps}
-              onCacheNextStepsChange={setVtkCacheNextSteps}
               onShowResultExplorerTab={() => {
                 setWorkbenchResultMode('explorer');
                 setWorkbenchTab('results');
               }}
               onToolsPortalElementChange={setVisualizationToolsPortalElement}
+              onTimestepControlsPortalElementChange={setVisualizationTimestepControlsPortalElement}
             />
           )}
           resultPanel={(
