@@ -2,7 +2,7 @@
   --pfm-available-workbench-height: calc(100vh - 3.5rem);
 
   box-sizing: border-box;
-  height: min(var(--pfm-workbench-height, var(--pfm-available-workbench-height)), var(--pfm-available-workbench-height));
+  height: var(--pfm-workbench-height, var(--pfm-available-workbench-height));
   padding: 12px;
   color: var(--pfm-text, #132238);
   background: var(--pfm-canvas, #edf2f7);

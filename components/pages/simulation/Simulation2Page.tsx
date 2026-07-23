@@ -103,7 +103,10 @@ import {
   isInvalidCoreNumericDraft,
   parseCompleteNumericDraft,
 } from './simulation2/parameterNumericDraft';
-import { buildUpdateSimulationBody } from './simulation2/simulationParameterMappers';
+import {
+  buildUpdateSimulationBody,
+  createManualSimulationParameterDraft,
+} from './simulation2/simulationParameterMappers';
 import { ResultWorkspace } from './simulation2/ResultWorkspace';
 import { useJobMonitorSession } from './simulation2/useJobMonitorSession';
 import {
@@ -1688,7 +1691,7 @@ export function Simulation2Page({
     const title = sanitizeSimulationTitle(`${params.alloySystem || 'Manual PFM'} ${params.dimension || '2D'} manual simulation`);
     const simDetail = await createSimulation({
       title,
-      chatSessionId: workflow.chatSessionId || undefined,
+      ...(workflow.chatSessionId ? { chatSessionId: workflow.chatSessionId } : {}),
     });
     const createdWarnings = extractWarnings(simDetail);
 
@@ -1748,7 +1751,7 @@ export function Simulation2Page({
         warnings: patchWarnings,
       }));
 
-      if (!simDetail.isExecutable) {
+      if (!simDetail.isExecutable && simDetail.chatSessionId) {
         appendAssistantMessage(formatMissingFieldReviewMessage(simDetail.missingFields || []));
       }
 
@@ -1927,6 +1930,23 @@ export function Simulation2Page({
       return updater(prev);
     });
   }, []);
+
+  const handleCreateManualDraft = useCallback(() => {
+    if (editableParams || workflow.simulationId || isLoading) return;
+
+    appliedEditableParamsRef.current = null;
+    setManualParameterInputs({});
+    setEditableParams(createManualSimulationParameterDraft());
+    setError(null);
+    setWorkflow(prev => ({
+      ...prev,
+      stage: 'draft',
+      currentStep: t('simulation2.status.manualDraftEditing'),
+      error: null,
+      errorDetails: null,
+      warnings: [],
+    }));
+  }, [editableParams, isLoading, t, workflow.simulationId]);
 
   useEffect(() => {
     if (!editableParams) {
@@ -2173,6 +2193,7 @@ export function Simulation2Page({
     ) {
       return workflow.currentStep || t('simulation2.parameters.runBlockedPending');
     }
+    if (isEditing) return t('simulation2.parameters.runBlockedUnsaved');
     if (!workflow.simulationId) return t('simulation2.parameters.runBlockedEmpty');
     if (workflow.stage === 'queued' || workflow.stage === 'running') {
       return t('simulation2.parameters.runBlockedActive');
@@ -2186,7 +2207,6 @@ export function Simulation2Page({
     if (workflow.stage === 'cancelled') {
       return t('simulation2.parameters.runBlockedCancelled');
     }
-    if (isEditing) return t('simulation2.parameters.runBlockedUnsaved');
     if (displayMissingFields.length > 0) return t('simulation2.parameters.runBlockedMissing');
     if (workflowErrorCategory === 'validation' || workflow.stage === 'draft') {
       return t('simulation2.parameters.runBlockedValidation');
@@ -2311,6 +2331,7 @@ export function Simulation2Page({
   const parameterPanelNode = editableParams ? (
     <ParameterPanel
       editableParams={editableParams}
+      autoFocusAlloySystem={!workflow.simulationId}
       hasUnsavedChanges={isEditing}
       validationErrorDetails={parameterPanelValidationError}
       displayMissingFields={displayMissingFields}
@@ -2633,6 +2654,7 @@ export function Simulation2Page({
             missingFields={displayMissingFields}
             runBlockedReason={parameterRunBlockedReason}
             onStartSimulation={requestSimulationRun}
+            onCreateManualDraft={handleCreateManualDraft}
             onShowChat={() => setWorkbenchTab('chat')}
           />
         )}

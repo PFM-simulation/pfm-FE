@@ -1,7 +1,14 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { AlertCircle, CheckCircle2, Loader2, MessageSquareText, Play } from 'lucide-react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Loader2,
+  MessageSquareText,
+  Play,
+  SlidersHorizontal,
+} from 'lucide-react';
 
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
@@ -16,6 +23,7 @@ interface ParametersWorkbenchViewProps {
   missingFields: string[];
   runBlockedReason?: string;
   onStartSimulation: () => void | Promise<void>;
+  onCreateManualDraft: () => void;
   onShowChat: () => void;
 }
 
@@ -29,6 +37,7 @@ export function ParametersWorkbenchView({
   missingFields,
   runBlockedReason,
   onStartSimulation,
+  onCreateManualDraft,
   onShowChat,
 }: ParametersWorkbenchViewProps) {
   const { t } = useOptionalLanguage();
@@ -73,19 +82,30 @@ export function ParametersWorkbenchView({
             </>
           ) : (
             <div className="flex min-h-56 flex-col items-center justify-center rounded-[var(--pfm-radius-panel,12px)] border border-dashed border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] px-5 py-8 text-center">
-              <MessageSquareText className="h-7 w-7 text-[var(--pfm-primary,#07539a)]" aria-hidden="true" />
+              <SlidersHorizontal className="h-7 w-7 text-[var(--pfm-primary,#07539a)]" aria-hidden="true" />
               <h2 className="mt-3 text-base font-semibold">{t('simulation2.parameters.emptyTitle')}</h2>
               <p className="mt-1 max-w-md text-sm leading-6 text-[var(--pfm-text-muted,#5d6b7c)]">
                 {t('simulation2.parameters.emptyDescription')}
               </p>
-              <Button
-                type="button"
-                variant="outline"
-                className="mt-4 min-h-11 border-[var(--pfm-border,#d9e2ec)]"
-                onClick={onShowChat}
-              >
-                {t('simulation2.tabs.chat')}
-              </Button>
+              <div className="mt-4 flex w-full max-w-sm flex-col gap-2 sm:flex-row sm:justify-center">
+                <Button
+                  type="button"
+                  className="min-h-11 bg-[var(--pfm-primary,#07539a)] font-semibold text-white hover:brightness-95"
+                  onClick={onCreateManualDraft}
+                >
+                  <SlidersHorizontal className="mr-2 h-4 w-4" aria-hidden="true" />
+                  {t('simulation2.parameters.manualStart')}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-11 border-[var(--pfm-border,#d9e2ec)]"
+                  onClick={onShowChat}
+                >
+                  <MessageSquareText className="mr-2 h-4 w-4" aria-hidden="true" />
+                  {t('simulation2.tabs.chat')}
+                </Button>
+              </div>
             </div>
           )}
         </div>

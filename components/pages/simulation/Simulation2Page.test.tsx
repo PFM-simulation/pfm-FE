@@ -913,6 +913,122 @@ describe('Simulation2Page chat input', () => {
     expect(usePfmDraftStore.getState().getParameterDraft('sim-1')).toBeNull();
   });
 
+  it('creates, saves, and submits a simulation from manual parameters without using Chat', async () => {
+    const user = userEvent.setup();
+    const createdSimulation = {
+      simulationId: 'manual-sim-1',
+      title: 'Al-Si 2D manual simulation',
+      status: 'draft',
+      chatSessionId: null,
+      simulationType: null,
+      alloySystem: null,
+      composition: null,
+      parameters: {},
+      isExecutable: false,
+      missingFields: [
+        'simulationType',
+        'alloySystem',
+        'composition',
+        'coolingRate',
+        'dimension',
+        'gridSize',
+      ],
+      createdAt: '2026-07-23T00:00:00.000Z',
+      updatedAt: '2026-07-23T00:00:00.000Z',
+    };
+    const readySimulation = {
+      ...createdSimulation,
+      status: 'ready',
+      simulationType: 'spinodal',
+      alloySystem: 'Al-Si',
+      composition: {
+        solvent: 'Al',
+        solutes: {
+          Si: 0.07,
+        },
+      },
+      parameters: {
+        coolingRate: 5,
+        dimension: '2D',
+        gridSize: [500, 1, 500],
+      },
+      isExecutable: true,
+      missingFields: [],
+      updatedAt: '2026-07-23T00:01:00.000Z',
+    };
+    mocks.createSimulation.mockResolvedValue(createdSimulation);
+    mocks.updateSimulation.mockResolvedValue(readySimulation);
+    mocks.getSimulation.mockResolvedValue(readySimulation);
+    mocks.getSimulationInputPreview.mockResolvedValue({
+      simulationId: 'manual-sim-1',
+      filename: 'AA_PFM_input.TXT',
+      content: 'manual simulation input',
+      summary: 'Al-Si, 2D',
+      generatedAt: '2026-07-23T00:01:30.000Z',
+    });
+
+    render(<Simulation2Page />);
+
+    await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
+    await user.click(screen.getByRole('button', { name: 'Enter parameters manually' }));
+
+    const alloySystemInput = screen.getByRole('textbox', { name: 'Alloy system' });
+    expect(alloySystemInput).toHaveFocus();
+    await user.type(alloySystemInput, 'Al-Si');
+    await user.type(screen.getByRole('textbox', { name: 'Base element' }), 'Al');
+    await user.click(screen.getByRole('button', { name: 'Add element' }));
+
+    const soluteElementInput = screen.getByRole('textbox', {
+      name: 'Composition 1 Parameter name',
+    });
+    await user.clear(soluteElementInput);
+    await user.type(soluteElementInput, 'Si');
+    const soluteValueInput = screen.getByRole('textbox', {
+      name: 'Composition Si Value',
+    });
+    await user.clear(soluteValueInput);
+    await user.type(soluteValueInput, '0.07');
+
+    await user.click(screen.getByRole('combobox', { name: 'Simulation type' }));
+    await user.click(await screen.findByRole('option', { name: 'Spinodal' }));
+    await user.click(screen.getByRole('button', { name: 'Save parameters' }));
+
+    await waitFor(() => {
+      expect(mocks.createSimulation).toHaveBeenCalledWith({
+        title: 'Al-Si 2D manual simulation',
+      });
+      expect(mocks.updateSimulation).toHaveBeenCalledWith('manual-sim-1', {
+        parameters: expect.objectContaining({
+          simulationType: 'spinodal',
+          alloySystem: 'Al-Si',
+          composition: {
+            solvent: 'Al',
+            solutes: {
+              Si: 0.07,
+            },
+          },
+          coolingRate: 5,
+          dimension: '2D',
+          gridSize: [500, 1, 500],
+        }),
+      });
+    });
+    expect(mocks.createChatSession).not.toHaveBeenCalled();
+    expect(mocks.sendChatSessionMessage).not.toHaveBeenCalled();
+
+    await waitFor(() => {
+      expect(screen.getByTitle('Start simulation')).toBeEnabled();
+    });
+    await user.click(screen.getByTitle('Start simulation'));
+    await user.click(await screen.findByRole('button', { name: 'Verify and run' }));
+
+    await waitFor(() => {
+      expect(mocks.submitSimulationJob).toHaveBeenCalledWith('manual-sim-1', {
+        autoVisualization: false,
+      });
+    });
+  }, 10_000);
+
   it('clears stale simulation warnings when an authoritative parameter update returns none', async () => {
     const user = userEvent.setup();
     mockReadyParameterSession({

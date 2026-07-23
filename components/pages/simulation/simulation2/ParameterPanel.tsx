@@ -28,6 +28,7 @@ function formatManualParameterValue(key: string, value: ManualParameterValue): s
 
 interface EditableParameterFieldsProps {
   editableParams: EditableSimulationParameters;
+  autoFocusAlloySystem: boolean;
   hasUnsavedChanges: boolean;
   displayMissingFields: string[];
   getParameterInputClass: (field: string, baseClass?: string) => string;
@@ -57,6 +58,7 @@ interface EditableParameterFieldsProps {
 
 function EditableParameterFields({
   editableParams,
+  autoFocusAlloySystem,
   hasUnsavedChanges,
   displayMissingFields,
   getParameterInputClass,
@@ -230,6 +232,7 @@ function EditableParameterFields({
           <Input
             id={getFieldId('alloy-system')}
             name="alloySystem"
+            autoFocus={autoFocusAlloySystem}
             value={editableParams.alloySystem}
             onChange={(event) => onAlloySystemChange(event.target.value)}
             className={getParameterInputClass('alloy_system', 'h-9 text-sm [@media(pointer:coarse)]:h-11')}
@@ -377,7 +380,7 @@ function EditableParameterFields({
               className="h-9 border-[var(--pfm-border,#e2e8f0)] text-sm [@media(pointer:coarse)]:h-11"
               {...getFieldAccessibilityProps('simulation_type')}
             >
-              <SelectValue />
+              <SelectValue placeholder={t('simulation2.parameters.selectSimulationType')} />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="spinodal">Spinodal</SelectItem>
@@ -487,6 +490,7 @@ function EditableParameterFields({
 
 interface ParameterPanelProps {
   editableParams: EditableSimulationParameters;
+  autoFocusAlloySystem?: boolean;
   hasUnsavedChanges: boolean;
   validationErrorDetails: WorkflowState['errorDetails'] | null;
   displayMissingFields: string[];
@@ -516,6 +520,7 @@ interface ParameterPanelProps {
 
 export function ParameterPanel({
   editableParams,
+  autoFocusAlloySystem = false,
   hasUnsavedChanges,
   validationErrorDetails,
   displayMissingFields,
@@ -621,6 +626,7 @@ export function ParameterPanel({
         )}
         <EditableParameterFields
           editableParams={editableParams}
+          autoFocusAlloySystem={autoFocusAlloySystem}
           hasUnsavedChanges={hasUnsavedChanges}
           displayMissingFields={displayMissingFields}
           getParameterInputClass={getParameterInputClass}
