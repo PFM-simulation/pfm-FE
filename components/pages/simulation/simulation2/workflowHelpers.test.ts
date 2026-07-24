@@ -81,7 +81,14 @@ describe('workflowHelpers', () => {
       error: {
         code: 'UPSTREAM_LAB_ERROR',
         message: 'Lab server failed',
-        details: { retryable: true },
+        details: {
+          retryable: true,
+          accessToken: 'must-not-enter-react-state',
+          upstreamDetail: {
+            url: 'https://private-lab.example',
+            authorization: 'Bearer secret',
+          },
+        },
       },
     });
 
@@ -91,6 +98,8 @@ describe('workflowHelpers', () => {
       status: 502,
       details: { retryable: true },
     });
+    expect(toWorkflowErrorDetails(error).details).not.toHaveProperty('accessToken');
+    expect(toWorkflowErrorDetails(error).details).not.toHaveProperty('upstreamDetail');
     expect(toDisplayError('plain failure')).toEqual({
       code: 'UNKNOWN_ERROR',
       message: 'plain failure',

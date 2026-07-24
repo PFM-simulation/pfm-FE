@@ -4,6 +4,7 @@ import { Download, Eye, FolderSearch, Play } from 'lucide-react';
 
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
+import { LAB_SIMULATION_PREVIEW_FILENAME } from '@/lib/api/simulations';
 
 interface ChatContextPanelProps {
   simulationId: string | null;
@@ -19,11 +20,11 @@ interface ChatContextPanelProps {
 }
 
 function downloadInputFile(content: string) {
-  const blob = new Blob([content], { type: 'text/plain' });
+  const blob = new Blob([content], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;
-  anchor.download = 'AA_PFM_input.TXT';
+  anchor.download = LAB_SIMULATION_PREVIEW_FILENAME;
   anchor.click();
   URL.revokeObjectURL(url);
 }

@@ -1,16 +1,18 @@
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ParameterPanel } from './ParameterPanel';
 
-const editableParams = {
+const editableParams: ComponentProps<typeof ParameterPanel>['editableParams'] = {
   alloySystem: 'Al-Cu-Mg',
+  inputTemplate: 'benchmark_5comp',
   composition: {
     solvent: 'Al',
     solutes: {
-      Cu: 12.5,
-      Mg: 2,
+      Cu: 0.125,
+      Mg: 0.02,
     },
   },
   gridSize: [128, 128, 64] as [number, number, number],
@@ -47,11 +49,12 @@ const parameterPanelProps = {
   onCoolingRateChange: vi.fn(),
   onDimensionChange: vi.fn(),
   onGridSizeChange: vi.fn(),
+  onInputTemplateChange: vi.fn(),
   onSimulationTypeChange: vi.fn(),
   onExtraParameterChange: vi.fn(),
   onExtraParameterRemove: vi.fn(),
   onSaveParameters: vi.fn(),
-};
+} satisfies ComponentProps<typeof ParameterPanel>;
 
 describe('ParameterPanel', () => {
   it('gives every visible field a stable, unique id, name, and accessible label', () => {
@@ -75,6 +78,9 @@ describe('ParameterPanel', () => {
     const simulationType = screen.getByRole('combobox', { name: 'Simulation type' });
     expect(simulationType).toHaveAttribute('id');
     expect(container.querySelector('select[name="simulationType"]')).toBeInTheDocument();
+    const inputTemplate = screen.getByRole('combobox', { name: 'Input template' });
+    expect(inputTemplate).toHaveAttribute('id');
+    expect(container.querySelector('select[name="inputTemplate"]')).toBeInTheDocument();
 
     container.querySelectorAll<HTMLLabelElement>('label').forEach((label) => {
       expect(label.htmlFor).not.toBe('');
@@ -92,6 +98,42 @@ describe('ParameterPanel', () => {
         (input) => input.id,
       ),
     ).toEqual(initialIds);
+  });
+
+  it('requires an explicit Lab input template and exposes all seven grouped cases', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <ParameterPanel
+        {...parameterPanelProps}
+        editableParams={{ ...editableParams, inputTemplate: '' }}
+        hasUnsavedChanges
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: 'Save parameters' })).toBeDisabled();
+    expect(screen.getByText(/select a Lab input case/i)).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Input template' })).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
+    expect(screen.getByRole('combobox', { name: 'Input template' }))
+      .toHaveAccessibleDescription(/select a Lab input case/i);
+
+    rerender(
+      <ParameterPanel
+        {...parameterPanelProps}
+        editableParams={editableParams}
+        hasUnsavedChanges
+      />,
+    );
+
+    await user.click(screen.getByRole('combobox', { name: 'Input template' }));
+    expect(screen.getAllByRole('option')).toHaveLength(8);
+    expect(screen.getByRole('option', { name: 'Select' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'alsi_dendritic' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'surface_nucleation' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('button', { name: 'Save parameters' })).toBeEnabled();
   });
 
   it('keeps the focused solute input mounted when its element value changes in place', () => {
@@ -161,6 +203,86 @@ describe('ParameterPanel', () => {
     const describedBy = coolingRate.getAttribute('aria-describedby');
     expect(describedBy).toBeTruthy();
     expect(document.getElementById(describedBy!)).toHaveTextContent('cooling_rate');
+  });
+
+  it('maps 422 camelCase fields and messages to only the matching controls', () => {
+    render(
+      <ParameterPanel
+        {...parameterPanelProps}
+        validationErrorDetails={{
+          code: 'VALIDATION_ERROR',
+          status: 422,
+          message: 'Invalid parameters.',
+          details: {
+            invalidFields: [
+              'parameters.inputTemplate',
+              'parameters.composition.solutes.Cu',
+              'parameters.gridSize.0',
+            ],
+            validationErrors: [
+              {
+                field: 'parameters.inputTemplate',
+                sourceField: 'body.parameters.input_template',
+                message: 'Choose an input template.',
+              },
+              {
+                field: 'parameters.composition.solutes.Cu',
+                message: 'Cu must be a weight fraction.',
+              },
+              {
+                field: 'parameters.gridSize.0',
+                message: 'The first grid size must be positive.',
+              },
+            ],
+          },
+        }}
+      />,
+    );
+
+    const inputTemplate = screen.getByRole('combobox', { name: 'Input template' });
+    const solvent = screen.getByRole('textbox', { name: 'Base element' });
+    const cuRatio = screen.getByRole('textbox', { name: 'Composition Cu Value' });
+    const mgRatio = screen.getByRole('textbox', { name: 'Composition Mg Value' });
+    const firstGridSize = screen.getByRole('textbox', { name: 'Grid size 1' });
+    const secondGridSize = screen.getByRole('textbox', { name: 'Grid size 2' });
+
+    expect(inputTemplate).toHaveAttribute('aria-invalid', 'true');
+    expect(inputTemplate).toHaveAccessibleDescription('Choose an input template.');
+    expect(cuRatio).toHaveAttribute('aria-invalid', 'true');
+    expect(cuRatio).toHaveAccessibleDescription('Cu must be a weight fraction.');
+    expect(firstGridSize).toHaveAttribute('aria-invalid', 'true');
+    expect(firstGridSize).toHaveAccessibleDescription('The first grid size must be positive.');
+    expect(solvent).not.toHaveAttribute('aria-invalid');
+    expect(mgRatio).not.toHaveAttribute('aria-invalid');
+    expect(secondGridSize).not.toHaveAttribute('aria-invalid');
+  });
+
+  it('does not mark fields from upstream 502 diagnostic details', () => {
+    render(
+      <ParameterPanel
+        {...parameterPanelProps}
+        validationErrorDetails={{
+          code: 'UPSTREAM_LAB_ERROR',
+          status: 502,
+          message: 'Lab runtime unavailable.',
+          details: {
+            invalidFields: ['parameters.inputTemplate', 'parameters.gridSize.0'],
+            validationErrors: [
+              {
+                field: 'parameters.gridSize.0',
+                message: 'This is upstream diagnostic data.',
+              },
+            ],
+          },
+        }}
+      />,
+    );
+
+    expect(screen.getByRole('combobox', { name: 'Input template' }))
+      .not.toHaveAttribute('aria-invalid');
+    expect(screen.getByRole('textbox', { name: 'Grid size 1' }))
+      .not.toHaveAttribute('aria-invalid');
+    expect(screen.queryByText('This is upstream diagnostic data.')).not.toBeInTheDocument();
   });
 
   it('shows backend parameter warnings with corrected values', () => {

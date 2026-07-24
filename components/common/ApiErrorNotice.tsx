@@ -12,7 +12,6 @@ interface ApiErrorNoticeProps {
   audience?: 'user' | 'admin';
   title?: string;
   showDetails?: boolean;
-  showRawDetails?: boolean;
   compact?: boolean;
 }
 
@@ -21,7 +20,6 @@ export function ApiErrorNotice({
   audience = 'user',
   title,
   showDetails = false,
-  showRawDetails,
   compact = false,
 }: ApiErrorNoticeProps) {
   const normalized = normalizeApiError(error);
@@ -36,7 +34,6 @@ export function ApiErrorNotice({
           <ApiErrorDetailsPanel
             error={error}
             audience={audience}
-            showRawDetails={showRawDetails}
             compact={compact}
           />
         )}

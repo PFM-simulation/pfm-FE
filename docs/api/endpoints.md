@@ -36,8 +36,29 @@
 | DELETE | /api/v1/admin/cms/{resourceName}/{contentId} | authenticated admin | CMS resource 삭제 |
 | GET | /api/v1/admin/nodes/count | authenticated admin 또는 kmu_cmsl | Lab Gateway worker node 개수 조회 |
 | GET | /api/v1/admin/nodes/cpu-usage | authenticated admin 또는 kmu_cmsl | Lab Gateway worker node별 CPU 사용량 조회 |
-| GET | /api/v1/results/{resultId}/fields/{fieldName}/timesteps | authenticated | direct VTK viewer timestep 총 개수(`total_timesteps`) 조회 |
-| GET | /api/v1/results/{resultId}/fields/{fieldName}/timesteps/{timestep}/content | authenticated | direct VTK viewer XML content와 `physical_time` 조회 |
+| POST | /api/v1/simulations | authenticated | simulation draft 생성 |
+| GET | /api/v1/simulations/{simulationId} | authenticated | simulation detail과 저장된 `parameters.inputTemplate` 조회 |
+| PATCH | /api/v1/simulations/{simulationId} | authenticated | 명시 선택한 Lab input template과 simulation parameter 저장 |
+| GET | /api/v1/simulations/{simulationId}/input-preview | authenticated | `lab-simulation-request.json` Lab 제출 요청 snapshot 조회 |
+| POST | /api/v1/simulations/{simulationId}/jobs | authenticated | simulation job attempt 생성; timeout/502 뒤 blind retry 금지 |
+| GET | /api/v1/simulations/{simulationId}/jobs | authenticated | simulation job 목록 및 불명확 submit attempt 재조정 |
+| GET | /api/v1/jobs/{jobId} | authenticated | job detail과 terminal/error 상태 조회 |
+| GET | /api/v1/jobs/{jobId}/events | authenticated | job event 목록 조회 |
+| POST | /api/v1/jobs/{jobId}/cancel | authenticated | active job 취소 요청 |
+| WS | /api/v1/jobs/{jobId}/monitor/ws | authenticated | public job monitor; open 직후 subscribe, ping 수신 시 pong |
+| GET | /api/v1/simulations/{simulationId}/results | authenticated | simulation result 목록 조회 |
+| GET | /api/v1/results/{resultId} | authenticated | result detail 조회; summary에 `appDirectory` 없음 |
+| GET | /api/v1/results/{resultId}/fields | authenticated | result field catalog 조회 |
+| GET | /api/v1/results/{resultId}/fields/{fieldName}/files | authenticated | 실제 output timestep label을 포함한 paginated field file 목록 조회 |
+| GET | /api/v1/results/{resultId}/fields/{fieldName}/timesteps | authenticated | direct VTK viewer timestep 개수(`total_timesteps`) 조회; label 목록 아님 |
+| GET | /api/v1/results/{resultId}/fields/{fieldName}/timesteps/{timestep}/content | authenticated | 실제 field-file timestep label의 public VTK XML content와 `physical_time` 조회 |
+| POST | /api/v1/results/{resultId}/visualizations | authenticated | backend visualization session 생성 |
+| GET | /api/v1/visualizations/{visualizationId} | authenticated | nullable `websocketUrl`/`errorMessage`를 포함한 visualization detail 조회 |
+| PATCH | /api/v1/visualizations/{visualizationId} | authenticated | `created`/`active` visualization control 갱신; explicit null 금지 |
+| DELETE | /api/v1/visualizations/{visualizationId} | authenticated | `created`/`active` visualization 종료 |
+| GET | /api/v1/visualizations/{visualizationId}/screenshot | authenticated | `created`/`active` visualization PNG 다운로드 |
+
+Lab composite와 visualization export endpoint는 외부 canonical specification이 제공되지 않아 현재 프론트에 구현하지 않았으며, 이 목록에 추정 endpoint를 추가하지 않는다.
 
 ## 2026-07-11 Feedback Endpoints
 

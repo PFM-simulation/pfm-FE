@@ -6,13 +6,28 @@ import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
+import {
+  normalizeApiError,
+  type ValidationErrorItem,
+} from '@/lib/api/errors';
+import { LAB_INPUT_TEMPLATE_GROUPS } from '@/lib/api/simulations';
 import { cn } from '@/lib/utils';
 
 import type { EditableSimulationParameters, ManualParameterValue, WorkflowState } from './workflowTypes';
 import { getCoreNumericDraftKey, isInvalidCoreNumericDraft } from './parameterNumericDraft';
 import styles from './ParameterPanel.module.css';
+
+const EMPTY_INPUT_TEMPLATE_VALUE = '__select_input_template__';
 
 function formatManualParameterValue(key: string, value: ManualParameterValue): string {
   if (typeof value === 'string') return value;
@@ -33,12 +48,15 @@ interface EditableParameterFieldsProps {
   displayMissingFields: string[];
   getParameterInputClass: (field: string, baseClass?: string) => string;
   isParameterFieldInvalid: (field: string) => boolean;
-  validationDescriptionId?: string;
+  validationInvalidFields: string[];
+  validationErrors: ValidationErrorItem[];
+  validationUserMessage: string;
   numericDraftDescriptionId: string;
   manualParameterInputs: Record<string, string>;
   hasInvalidNumericDraft: boolean;
   invalidExtraParameterKeys: string[];
   isLoading: boolean;
+  isSubmissionLocked: boolean;
   mpiPartition: unknown[] | null;
   expectedProcessCount: number | null;
   onAlloySystemChange: (value: string) => void;
@@ -50,6 +68,7 @@ interface EditableParameterFieldsProps {
   onCoolingRateChange: (value: string) => void;
   onDimensionChange: (value: string) => void;
   onGridSizeChange: (index: number, value: string) => void;
+  onInputTemplateChange: (value: EditableSimulationParameters['inputTemplate']) => void;
   onSimulationTypeChange: (value: EditableSimulationParameters['simulationType']) => void;
   onExtraParameterChange: (key: string, rawValue: string) => void;
   onExtraParameterRemove: (key: string) => void;
@@ -63,12 +82,15 @@ function EditableParameterFields({
   displayMissingFields,
   getParameterInputClass,
   isParameterFieldInvalid,
-  validationDescriptionId,
+  validationInvalidFields,
+  validationErrors,
+  validationUserMessage,
   numericDraftDescriptionId,
   manualParameterInputs,
   hasInvalidNumericDraft,
   invalidExtraParameterKeys,
   isLoading,
+  isSubmissionLocked,
   mpiPartition,
   expectedProcessCount,
   onAlloySystemChange,
@@ -80,6 +102,7 @@ function EditableParameterFields({
   onCoolingRateChange,
   onDimensionChange,
   onGridSizeChange,
+  onInputTemplateChange,
   onSimulationTypeChange,
   onExtraParameterChange,
   onExtraParameterRemove,
@@ -94,10 +117,12 @@ function EditableParameterFields({
   const extraParameterEntries = Object.entries(editableParams.extraParameters ?? {});
   const getFieldId = (field: string) => `${fieldIdPrefix}-${field}`;
   const uniqueMissingFields = Array.from(new Set(displayMissingFields));
-  const normalizeFieldName = (field: string) => field
+  const normalizeFieldPath = (field: string) => field
     .replace(/^(parameters|simulation)\./, '')
-    .replace(/[^a-zA-Z0-9]/g, '')
-    .toLowerCase();
+    .split('.')
+    .filter(Boolean)
+    .map(segment => segment.replace(/[^a-zA-Z0-9]/g, '').toLowerCase())
+    .join('.');
   const getFieldAliases = (field: string) => {
     const aliases: Record<string, string[]> = {
       alloy_system: ['alloy_system', 'alloySystem'],
@@ -105,6 +130,7 @@ function EditableParameterFields({
       cooling_rate: ['cooling_rate', 'coolingRate'],
       dimension: ['dimension'],
       grid_size: ['grid_size', 'gridSize'],
+      input_template: ['input_template', 'inputTemplate'],
       simulation_type: ['simulation_type', 'simulationType'],
     };
 
@@ -116,11 +142,53 @@ function EditableParameterFields({
     return aliases[field] ?? [field];
   };
   const getMatchingMissingField = (field: string) => {
-    const aliases = getFieldAliases(field).map(normalizeFieldName);
+    const aliases = getFieldAliases(field).map(normalizeFieldPath);
     return uniqueMissingFields.find((missingField) => {
-      const normalizedMissingField = normalizeFieldName(missingField);
-      return aliases.some(alias => normalizedMissingField === alias || normalizedMissingField.startsWith(alias));
+      const normalizedMissingField = normalizeFieldPath(missingField);
+      return aliases.some(alias => (
+        normalizedMissingField === alias
+        || normalizedMissingField.startsWith(`${alias}.`)
+        || alias.startsWith(`${normalizedMissingField}.`)
+      ));
     });
+  };
+  const matchesValidationField = (candidate: string, field: string) => {
+    const normalizedCandidate = normalizeFieldPath(candidate);
+    return getFieldAliases(field)
+      .map(normalizeFieldPath)
+      .some(alias => (
+        normalizedCandidate === alias
+        || normalizedCandidate.startsWith(`${alias}.`)
+        || alias.startsWith(`${normalizedCandidate}.`)
+      ));
+  };
+  const getValidationMessages = (field: string) => Array.from(new Set(
+    validationErrors
+      .filter(item => matchesValidationField(item.field, field))
+      .map(item => item.message.trim())
+      .filter(Boolean),
+  ));
+  const isBackendValidationFieldInvalid = (field: string) => (
+    validationInvalidFields.some(candidate => matchesValidationField(candidate, field))
+    || validationErrors.some(item => matchesValidationField(item.field, field))
+  );
+  const getValidationMessageId = (field: string) => (
+    getFieldId(`validation-${field.replace(/[^a-zA-Z0-9]+/g, '-')}`)
+  );
+  const renderValidationMessages = (field: string, className?: string) => {
+    if (!isBackendValidationFieldInvalid(field)) return null;
+    const messages = getValidationMessages(field);
+    const visibleMessages = messages.length > 0 ? messages : [validationUserMessage];
+
+    return (
+      <div
+        id={getValidationMessageId(field)}
+        role="alert"
+        className={cn('space-y-1 text-xs text-destructive', className)}
+      >
+        {visibleMessages.map(message => <p key={message}>{message}</p>)}
+      </div>
+    );
   };
   const isNumericFieldInvalid = (numericField?: string) => {
     if (!numericField) return false;
@@ -128,8 +196,9 @@ function EditableParameterFields({
     const rawValue = manualParameterInputs[key];
     return rawValue !== undefined && isInvalidCoreNumericDraft(key, rawValue);
   };
-  const getNumericFieldValue = (numericField: string, fallback: number) => (
-    manualParameterInputs[getCoreNumericDraftKey(numericField)] ?? String(fallback)
+  const getNumericFieldValue = (numericField: string, fallback: number | null) => (
+    manualParameterInputs[getCoreNumericDraftKey(numericField)]
+      ?? (fallback === null ? '' : String(fallback))
   );
   const getNumericInputClass = (field: string, numericField: string, baseClass: string) => cn(
     getParameterInputClass(field, baseClass),
@@ -137,14 +206,19 @@ function EditableParameterFields({
   );
   const getFieldAccessibilityProps = (field: string, numericField?: string, extraParameterKey?: string) => {
     const missingField = getMatchingMissingField(field);
-    const hasValidationError = getFieldAliases(field).some(isParameterFieldInvalid);
+    const hasValidationError = (
+      getFieldAliases(field).some(isParameterFieldInvalid)
+      || isBackendValidationFieldInvalid(field)
+    );
     const hasNumericDraftError = isNumericFieldInvalid(numericField);
     const hasExtraParameterDraftError = extraParameterKey
       ? invalidExtraParameterKeys.includes(extraParameterKey)
       : false;
     const describedBy = [
       missingField ? getFieldId(`missing-field-${uniqueMissingFields.indexOf(missingField)}`) : null,
-      hasValidationError ? validationDescriptionId : null,
+      hasValidationError && isBackendValidationFieldInvalid(field)
+        ? getValidationMessageId(field)
+        : null,
       hasNumericDraftError || hasExtraParameterDraftError ? numericDraftDescriptionId : null,
     ].filter((id): id is string => Boolean(id));
 
@@ -170,6 +244,12 @@ function EditableParameterFields({
     setExtraParameterKey('');
     setExtraParameterValue('');
   };
+  const inputTemplateHintId = getFieldId('input-template-required');
+  const inputTemplateAccessibility = getFieldAccessibilityProps('input_template');
+  const inputTemplateDescribedBy = [
+    inputTemplateAccessibility['aria-describedby'],
+    !editableParams.inputTemplate ? inputTemplateHintId : null,
+  ].filter((id): id is string => Boolean(id)).join(' ') || undefined;
 
   return (
     <div className="space-y-4 text-sm">
@@ -226,6 +306,63 @@ function EditableParameterFields({
 
       <div className={cn('grid gap-3', styles.twoColumnGrid)}>
         <div className="space-y-1.5">
+          <Label htmlFor={getFieldId('input-template')} className="text-xs text-[var(--pfm-text-muted,#64748b)]">
+            {t('simulation2.parameters.inputTemplate')}
+          </Label>
+          <Select
+            name="inputTemplate"
+            value={editableParams.inputTemplate || EMPTY_INPUT_TEMPLATE_VALUE}
+            onValueChange={(value) => (
+              onInputTemplateChange(
+                value === EMPTY_INPUT_TEMPLATE_VALUE
+                  ? ''
+                  : value as EditableSimulationParameters['inputTemplate'],
+              )
+            )}
+          >
+            <SelectTrigger
+              id={getFieldId('input-template')}
+              className={cn(
+                'h-9 border-[var(--pfm-border,#e2e8f0)] text-sm [@media(pointer:coarse)]:h-11',
+                isBackendValidationFieldInvalid('input_template')
+                && 'border-destructive focus-visible:ring-destructive',
+              )}
+              {...inputTemplateAccessibility}
+              aria-invalid={
+                !editableParams.inputTemplate
+                || inputTemplateAccessibility['aria-invalid']
+                || undefined
+              }
+              aria-describedby={inputTemplateDescribedBy}
+            >
+              <SelectValue placeholder={t('simulation2.parameters.selectInputTemplate')} />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={EMPTY_INPUT_TEMPLATE_VALUE}>
+                {t('simulation2.parameters.selectInputTemplateOption')}
+              </SelectItem>
+              <SelectGroup>
+                <SelectLabel>Aluminum</SelectLabel>
+                {LAB_INPUT_TEMPLATE_GROUPS.aluminum.map(template => (
+                  <SelectItem key={template} value={template}>{template}</SelectItem>
+                ))}
+              </SelectGroup>
+              <SelectGroup>
+                <SelectLabel>NdFeB</SelectLabel>
+                {LAB_INPUT_TEMPLATE_GROUPS.ndfeb.map(template => (
+                  <SelectItem key={template} value={template}>{template}</SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+          {!editableParams.inputTemplate && (
+            <p id={inputTemplateHintId} className="text-xs text-amber-700">
+              {t('simulation2.parameters.inputTemplateRequired')}
+            </p>
+          )}
+          {renderValidationMessages('input_template')}
+        </div>
+        <div className="space-y-1.5">
           <Label htmlFor={getFieldId('alloy-system')} className="text-xs text-[var(--pfm-text-muted,#64748b)]">
             {t('simulation2.parameters.alloySystem')}
           </Label>
@@ -239,6 +376,7 @@ function EditableParameterFields({
             placeholder={t('simulation2.parameters.alloyPlaceholder')}
             {...getFieldAccessibilityProps('alloy_system')}
           />
+          {renderValidationMessages('alloy_system')}
         </div>
         <div className="space-y-1.5">
           <Label htmlFor={getFieldId('solvent')} className="text-xs text-[var(--pfm-text-muted,#64748b)]">
@@ -249,10 +387,11 @@ function EditableParameterFields({
             name="composition.solvent"
             value={editableParams.composition.solvent}
             onChange={(event) => onSolventChange(event.target.value)}
-            className={getParameterInputClass('composition', 'h-9 text-sm [@media(pointer:coarse)]:h-11')}
+            className={getParameterInputClass('composition.solvent', 'h-9 text-sm [@media(pointer:coarse)]:h-11')}
             placeholder={t('simulation2.parameters.solventPlaceholder')}
-            {...getFieldAccessibilityProps('composition')}
+            {...getFieldAccessibilityProps('composition.solvent')}
           />
+          {renderValidationMessages('composition.solvent')}
         </div>
       </div>
 
@@ -265,10 +404,14 @@ function EditableParameterFields({
             <Plus className="mr-1 h-3.5 w-3.5" /> {t('simulation2.parameters.addElement')}
           </Button>
         </div>
+        <p className="text-xs text-[var(--pfm-text-muted,#64748b)]">
+          {t('simulation2.parameters.weightFractionHint')}
+        </p>
         <div className="space-y-2">
           {soluteEntries.map(([element, ratio], index) => {
             const elementInputId = getFieldId(`solute-${index}-element`);
             const ratioInputId = getFieldId(`solute-${index}-ratio`);
+            const validationField = `composition.solutes.${element}`;
             const elementInputLabel = `${t('simulation2.parameters.composition')} ${index + 1} ${t('simulation2.parameters.parameterNamePlaceholder')}`;
             const ratioInputLabel = `${t('simulation2.parameters.composition')} ${element} ${t('simulation2.parameters.valuePlaceholder')}`;
             const removeElementLabel = `${t('simulation2.parameters.delete')} ${element}`;
@@ -283,8 +426,8 @@ function EditableParameterFields({
                   name={`composition.solutes.${index}.element`}
                   value={element}
                   onChange={(event) => onSoluteElementChange(element, event.target.value)}
-                  className={cn(getParameterInputClass('composition'), 'h-9 min-w-0 text-sm [@media(pointer:coarse)]:h-11')}
-                  {...getFieldAccessibilityProps('composition')}
+                  className={cn(getParameterInputClass(validationField), 'h-9 min-w-0 text-sm [@media(pointer:coarse)]:h-11')}
+                  {...getFieldAccessibilityProps(validationField)}
                 />
                 <Label htmlFor={ratioInputId} className="sr-only">
                   {ratioInputLabel}
@@ -296,8 +439,8 @@ function EditableParameterFields({
                   inputMode="text"
                   value={getNumericFieldValue(`composition.solutes.${element}`, ratio)}
                   onChange={(event) => onSoluteWeightChange(element, event.target.value)}
-                  className={getNumericInputClass('composition', `composition.solutes.${element}`, 'h-9 min-w-0 text-right text-sm [@media(pointer:coarse)]:h-11')}
-                  {...getFieldAccessibilityProps('composition', `composition.solutes.${element}`)}
+                  className={getNumericInputClass(validationField, validationField, 'h-9 min-w-0 text-right text-sm [@media(pointer:coarse)]:h-11')}
+                  {...getFieldAccessibilityProps(validationField, validationField)}
                 />
                 <Button
                   type="button"
@@ -311,6 +454,7 @@ function EditableParameterFields({
                 >
                   <Trash2 className="h-4 w-4" />
                 </Button>
+                {renderValidationMessages(validationField, 'col-span-3')}
               </div>
             );
           })}
@@ -332,6 +476,7 @@ function EditableParameterFields({
             className={getNumericInputClass('cooling_rate', 'coolingRate', 'h-9 text-sm [@media(pointer:coarse)]:h-11')}
             {...getFieldAccessibilityProps('cooling_rate', 'coolingRate')}
           />
+          {renderValidationMessages('cooling_rate')}
         </div>
         <div className="space-y-1.5">
           <Label htmlFor={getFieldId('dimension')} className="text-xs text-[var(--pfm-text-muted,#64748b)]">
@@ -345,25 +490,32 @@ function EditableParameterFields({
             className={getParameterInputClass('dimension', 'h-9 text-sm [@media(pointer:coarse)]:h-11')}
             {...getFieldAccessibilityProps('dimension')}
           />
+          {renderValidationMessages('dimension')}
         </div>
         <fieldset className="min-w-0 space-y-1.5">
           <legend className="text-xs text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.parameters.gridSize')}</legend>
           <div className="grid grid-cols-3 gap-2">
-            {editableParams.gridSize.map((value, index) => (
-              <Input
-                key={index}
-                id={getFieldId(`grid-size-${index}`)}
-                name={`gridSize.${index}`}
-                type="text"
-                inputMode="numeric"
-                pattern="[0-9]*"
-                value={getNumericFieldValue(`gridSize.${index}`, value)}
-                onChange={(event) => onGridSizeChange(index, event.target.value)}
-                className={getNumericInputClass('grid_size', `gridSize.${index}`, 'h-9 min-w-0 text-sm [@media(pointer:coarse)]:h-11')}
-                aria-label={`${t('simulation2.parameters.gridSize')} ${index + 1}`}
-                {...getFieldAccessibilityProps('grid_size', `gridSize.${index}`)}
-              />
-            ))}
+            {editableParams.gridSize.map((value, index) => {
+              const validationField = `gridSize.${index}`;
+
+              return (
+                <div key={index} className="min-w-0 space-y-1.5">
+                  <Input
+                    id={getFieldId(`grid-size-${index}`)}
+                    name={`gridSize.${index}`}
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    value={getNumericFieldValue(validationField, value)}
+                    onChange={(event) => onGridSizeChange(index, event.target.value)}
+                    className={getNumericInputClass(validationField, validationField, 'h-9 min-w-0 text-sm [@media(pointer:coarse)]:h-11')}
+                    aria-label={`${t('simulation2.parameters.gridSize')} ${index + 1}`}
+                    {...getFieldAccessibilityProps(validationField, validationField)}
+                  />
+                  {renderValidationMessages(validationField)}
+                </div>
+              );
+            })}
           </div>
         </fieldset>
         <div className="space-y-1.5">
@@ -377,7 +529,11 @@ function EditableParameterFields({
           >
             <SelectTrigger
               id={getFieldId('simulation-type')}
-              className="h-9 border-[var(--pfm-border,#e2e8f0)] text-sm [@media(pointer:coarse)]:h-11"
+              className={cn(
+                'h-9 border-[var(--pfm-border,#e2e8f0)] text-sm [@media(pointer:coarse)]:h-11',
+                isBackendValidationFieldInvalid('simulation_type')
+                && 'border-destructive focus-visible:ring-destructive',
+              )}
               {...getFieldAccessibilityProps('simulation_type')}
             >
               <SelectValue placeholder={t('simulation2.parameters.selectSimulationType')} />
@@ -388,6 +544,7 @@ function EditableParameterFields({
               <SelectItem value="growth">Growth</SelectItem>
             </SelectContent>
           </Select>
+          {renderValidationMessages('simulation_type')}
         </div>
       </div>
 
@@ -436,6 +593,10 @@ function EditableParameterFields({
                   >
                     <Trash2 className="h-4 w-4" />
                   </Button>
+                  {renderValidationMessages(
+                    `extraParameters.${key}`,
+                    'col-span-2 col-start-1 row-start-3 sm:col-start-2 sm:row-start-2',
+                  )}
                 </div>
               );
             })}
@@ -480,7 +641,18 @@ function EditableParameterFields({
       </fieldset>
 
       <div className="flex justify-end border-t border-[var(--pfm-border,#e2e8f0)] pt-4">
-        <Button className="h-10 min-w-28 text-sm [@media(pointer:coarse)]:h-12" disabled={isLoading || !hasUnsavedChanges || hasInvalidNumericDraft} onClick={() => void onSaveParameters()}>
+        <Button
+          type="button"
+          className="h-10 min-w-28 text-sm [@media(pointer:coarse)]:h-12"
+          disabled={
+            isLoading
+            || isSubmissionLocked
+            || !hasUnsavedChanges
+            || hasInvalidNumericDraft
+            || !editableParams.inputTemplate
+          }
+          onClick={() => void onSaveParameters()}
+        >
           {isLoading ? t('simulation2.parameters.saving') : t('simulation2.parameters.save')}
         </Button>
       </div>
@@ -500,6 +672,7 @@ interface ParameterPanelProps {
   hasInvalidNumericDraft: boolean;
   invalidExtraParameterKeys: string[];
   isLoading: boolean;
+  isSubmissionLocked?: boolean;
   mpiPartition: unknown[] | null;
   expectedProcessCount: number | null;
   warnings: WorkflowState['warnings'];
@@ -512,6 +685,7 @@ interface ParameterPanelProps {
   onCoolingRateChange: (value: string) => void;
   onDimensionChange: (value: string) => void;
   onGridSizeChange: (index: number, value: string) => void;
+  onInputTemplateChange: (value: EditableSimulationParameters['inputTemplate']) => void;
   onSimulationTypeChange: (value: EditableSimulationParameters['simulationType']) => void;
   onExtraParameterChange: (key: string, rawValue: string) => void;
   onExtraParameterRemove: (key: string) => void;
@@ -530,6 +704,7 @@ export function ParameterPanel({
   hasInvalidNumericDraft,
   invalidExtraParameterKeys,
   isLoading,
+  isSubmissionLocked = false,
   mpiPartition,
   expectedProcessCount,
   warnings,
@@ -542,6 +717,7 @@ export function ParameterPanel({
   onCoolingRateChange,
   onDimensionChange,
   onGridSizeChange,
+  onInputTemplateChange,
   onSimulationTypeChange,
   onExtraParameterChange,
   onExtraParameterRemove,
@@ -550,6 +726,18 @@ export function ParameterPanel({
   const { language, t } = useOptionalLanguage();
   const validationDescriptionId = useId();
   const numericDraftDescriptionId = useId();
+  const normalizedValidationError = validationErrorDetails
+    ? normalizeApiError(validationErrorDetails)
+    : null;
+  const validationInvalidFields = normalizedValidationError?.category === 'validation'
+    ? normalizedValidationError.invalidFields
+    : [];
+  const validationErrors = normalizedValidationError?.category === 'validation'
+    ? normalizedValidationError.validationErrors
+    : [];
+  const validationUserMessage = normalizedValidationError?.category === 'validation'
+    ? normalizedValidationError.userMessage
+    : '';
 
   const formatWarningValue = (value: unknown) => {
     if (typeof value === 'string') return value;
@@ -631,12 +819,15 @@ export function ParameterPanel({
           displayMissingFields={displayMissingFields}
           getParameterInputClass={getParameterInputClass}
           isParameterFieldInvalid={isParameterFieldInvalid}
-          validationDescriptionId={validationErrorDetails ? validationDescriptionId : undefined}
+          validationInvalidFields={validationInvalidFields}
+          validationErrors={validationErrors}
+          validationUserMessage={validationUserMessage}
           numericDraftDescriptionId={numericDraftDescriptionId}
           manualParameterInputs={manualParameterInputs}
           hasInvalidNumericDraft={hasInvalidNumericDraft}
           invalidExtraParameterKeys={invalidExtraParameterKeys}
           isLoading={isLoading}
+          isSubmissionLocked={isSubmissionLocked}
           mpiPartition={mpiPartition}
           expectedProcessCount={expectedProcessCount}
           onAlloySystemChange={onAlloySystemChange}
@@ -648,6 +839,7 @@ export function ParameterPanel({
           onCoolingRateChange={onCoolingRateChange}
           onDimensionChange={onDimensionChange}
           onGridSizeChange={onGridSizeChange}
+          onInputTemplateChange={onInputTemplateChange}
           onSimulationTypeChange={onSimulationTypeChange}
           onExtraParameterChange={onExtraParameterChange}
           onExtraParameterRemove={onExtraParameterRemove}

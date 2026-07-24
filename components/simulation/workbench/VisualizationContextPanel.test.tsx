@@ -8,8 +8,6 @@ function renderPanel(overrides: Partial<Parameters<typeof VisualizationContextPa
     resultId: null,
     selectedField: null,
     fieldsAvailable: [],
-    currentTimestep: 0,
-    totalTimesteps: 0,
     visualizationStatus: null,
     canOpenVisualization: false,
     canCloseVisualization: false,

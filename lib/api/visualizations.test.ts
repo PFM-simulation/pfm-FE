@@ -8,6 +8,7 @@ import {
   deleteVisualizationKeepalive,
   downloadVisualizationScreenshot,
   getVisualization,
+  isVisualizationControllable,
   updateVisualization,
 } from './visualizations';
 import { downloadBinary, sendKeepaliveRequest } from './http';
@@ -81,6 +82,22 @@ describe('visualizations API', () => {
     })).rejects.toThrow('updateVisualization requires at least one field.');
 
     expect(apiRequest).not.toHaveBeenCalled();
+  });
+
+  it('rejects explicit null control values instead of silently treating them as omitted', async () => {
+    await expect(updateVisualization('viz/1', {
+      field: null,
+    } as never)).rejects.toThrow('does not accept explicit null values');
+
+    expect(apiRequest).not.toHaveBeenCalled();
+  });
+
+  it('allows controls only while a visualization is created or active', () => {
+    expect(isVisualizationControllable('created')).toBe(true);
+    expect(isVisualizationControllable('active')).toBe(true);
+    expect(isVisualizationControllable('closing')).toBe(false);
+    expect(isVisualizationControllable('closed')).toBe(false);
+    expect(isVisualizationControllable('failed')).toBe(false);
   });
 
   it('sends keepalive delete without exposing raw fetch to UI', () => {

@@ -32,8 +32,6 @@ interface VisualizationContextPanelProps {
   resultId: string | null;
   selectedField: string | null;
   fieldsAvailable: string[];
-  currentTimestep: number;
-  totalTimesteps: number;
   visualizationStatus: string | null;
   canOpenVisualization: boolean;
   canCloseVisualization: boolean;
@@ -56,8 +54,6 @@ export function VisualizationContextPanel({
   resultId,
   selectedField,
   fieldsAvailable,
-  currentTimestep,
-  totalTimesteps,
   visualizationStatus,
   canOpenVisualization,
   canCloseVisualization,
@@ -94,12 +90,6 @@ export function VisualizationContextPanel({
             <span className="text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.context.status')}</span>
             <span className="min-w-0 truncate rounded-full bg-[var(--pfm-primary-soft,#eff6ff)] px-2 py-1 text-right font-medium text-[var(--pfm-primary,#1d4ed8)]">
               {visualizationStatus ?? '-'}
-            </span>
-          </div>
-          <div className="flex min-h-7 items-center justify-between gap-3">
-            <span className="text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.visualization.timestep')}</span>
-            <span className="font-mono">
-              {currentTimestep || 0} / {totalTimesteps || '-'}
             </span>
           </div>
         </section>

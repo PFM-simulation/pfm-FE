@@ -1,5 +1,8 @@
 import { normalizeSimulationCompositionDto, type Composition } from '@/lib/api/simulations';
-import { normalizeApiError } from '@/lib/api/errors';
+import {
+  normalizeApiError,
+  type NormalizedApiError,
+} from '@/lib/api/errors';
 
 import type {
   SimulationWarning,
@@ -130,12 +133,58 @@ export function computeExpectedProcessCount(parameters: WorkflowParameters): num
   return count;
 }
 
+const SAFE_WORKFLOW_ERROR_DETAIL_KEYS = [
+  'operation',
+  'upstreamStatus',
+  'upstreamErrorType',
+  'retryable',
+  'failureCategory',
+  'actionGuide',
+  'source',
+  'closeCode',
+] as const;
+
+function getSafeWorkflowErrorDetails(
+  normalized: NormalizedApiError,
+): Record<string, unknown> | undefined {
+  const details: Record<string, unknown> = {};
+
+  SAFE_WORKFLOW_ERROR_DETAIL_KEYS.forEach((key) => {
+    const value = normalized.details?.[key];
+    if (
+      typeof value === 'string'
+      || typeof value === 'number'
+      || typeof value === 'boolean'
+    ) {
+      details[key] = value;
+    }
+  });
+
+  if (normalized.category === 'validation') {
+    if (normalized.invalidFields.length > 0) {
+      details.invalidFields = normalized.invalidFields;
+    }
+    if (normalized.validationErrors.length > 0) {
+      details.validationErrors = normalized.validationErrors.map((item) => ({
+        field: item.field,
+        sourceField: item.sourceField,
+        reason: item.reason,
+        message: item.message,
+        minimum: item.minimum,
+        maximum: item.maximum,
+      }));
+    }
+  }
+
+  return Object.keys(details).length > 0 ? details : undefined;
+}
+
 export function toWorkflowErrorDetails(error: unknown): WorkflowErrorDetails {
   const normalized = normalizeApiError(error);
   return {
     code: normalized.code,
     message: normalized.message,
-    details: normalized.details ?? undefined,
+    details: getSafeWorkflowErrorDetails(normalized),
     status: normalized.status,
   };
 }
@@ -150,7 +199,7 @@ export function createJobPollingFailureError(
     code: normalized.code,
     message: normalized.message,
     details: {
-      ...(normalized.details ?? {}),
+      ...(getSafeWorkflowErrorDetails(normalized) ?? {}),
       operation: JOB_POLLING_STATUS_OPERATION,
       retryable: true,
       failureCategory: 'polling_status_unavailable',
@@ -165,6 +214,12 @@ export function isJobPollingFailureError(
   errorDetails: WorkflowErrorDetails | null | undefined,
 ): boolean {
   return errorDetails?.details?.operation === JOB_POLLING_STATUS_OPERATION;
+}
+
+export function isJobSubmissionUncertaintyError(
+  errorDetails: WorkflowErrorDetails | null | undefined,
+): boolean {
+  return errorDetails?.details?.failureCategory === 'submission_result_uncertain';
 }
 
 export function toDisplayError(error: string | unknown): WorkflowErrorDetails {

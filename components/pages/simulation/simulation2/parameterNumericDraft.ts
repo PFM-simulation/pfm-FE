@@ -17,6 +17,14 @@ export function parseCompleteNumericDraft(value: string, integer = false): numbe
 
 export function isInvalidCoreNumericDraft(key: string, value: string): boolean {
   if (!key.startsWith(CORE_NUMERIC_DRAFT_PREFIX)) return false;
-  const integer = key.startsWith(getCoreNumericDraftKey('gridSize.'));
-  return parseCompleteNumericDraft(value, integer) === null;
+  const field = key.slice(CORE_NUMERIC_DRAFT_PREFIX.length);
+  const isGridSize = field.startsWith('gridSize.');
+  const isOptionalOverride = field === 'coolingRate' || isGridSize;
+  if (isOptionalOverride && !value.trim()) return false;
+
+  const parsed = parseCompleteNumericDraft(value, isGridSize);
+  if (parsed === null) return true;
+  if (field === 'coolingRate' || isGridSize) return parsed <= 0;
+  if (field.startsWith('composition.solutes.')) return parsed < 0 || parsed >= 1;
+  return false;
 }

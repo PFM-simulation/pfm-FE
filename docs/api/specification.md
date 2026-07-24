@@ -627,7 +627,105 @@
   - `403`: admin 권한 없음.
   - `404`: resource 또는 content 없음.
 
+## 2026-07-24 Lab Runtime 프론트엔드 소비 계약
+
+이 절은 현재 프론트엔드가 최신 Lab Runtime 연동에서 지켜야 하는 공개 API 경계를 고정한다. 브라우저는 PFM API 서버의 `/api/v1` HTTP endpoint와 API 서버 WebSocket만 호출한다. Lab Server/Gateway URL, `X-API-Key`, Gateway bearer token, Cloudflare credential은 브라우저 환경변수, bundle, storage, 화면 또는 로그에 두지 않는다.
+
+### Simulation parameter와 input preview
+
+- `PATCH /api/v1/simulations/{simulationId}`의 `parameters.inputTemplate`은 사용자가 명시적으로 선택한 다음 7개 값 중 하나여야 한다.
+
+| Lab family | `parameters.inputTemplate` |
+| --- | --- |
+| `aluminum` | `alfemnsi_recycle`, `alsi_dendritic`, `alsi_eutectic`, `benchmark_5comp` |
+| `ndfeb` | `3d_surface_nucleation`, `spot_nucleation`, `surface_nucleation` |
+
+- 빈 선택을 암묵적 case로 바꾸지 않는다. 저장된 simulation detail의 `parameters.inputTemplate`을 편집 select에 복원한다.
+- `composition.solutes`는 percent가 아닌 weight fraction이다. 각 값은 finite `0 <= value < 1`이고 합은 `1` 미만이어야 하며, `7`을 `0.07`로 추정 변환하지 않는다.
+- 사용자가 비워 둔 `coolingRate`, `gridSize`, `mpiPartition` 및 phase 관련 override는 공통 기본값으로 채우지 않는다. override하지 않는 값은 body에서 생략하거나 해당 backend 계약이 허용하는 경우에만 `null`을 유지한다. 명시한 `coolingRate`는 finite 양수여야 한다.
+- `GET /api/v1/simulations/{simulationId}/input-preview`는 Lab으로 보낼 outbound request snapshot이다. 프론트는 filename을 `lab-simulation-request.json`, 설명을 “Lab 제출 요청 미리보기”로 표시하고 JSON text로 내려받는다.
+- preview는 실제 `AA_PFM_input.TXT`가 아니다. solver input, TDB 선택 및 runtime package materialization은 Lab Runtime 책임이며 preview와 실제 solver input의 byte 동일성을 보장하지 않는다.
+
+### Job create, reconciliation과 monitor WebSocket
+
+- `POST /api/v1/simulations/{simulationId}/jobs`는 non-idempotent create 요청이다. timeout, network failure 또는 `502` 뒤에 같은 POST를 자동 재전송하지 않는다.
+- API 서버는 외부 호출 전에 local `submitted` attempt를 저장할 수 있다. create 결과가 불명확하면 `GET /api/v1/simulations/{simulationId}/jobs?sync=false`를 먼저 다시 읽는다.
+- 목록에 `submitted`, `pending`, `running` attempt가 있으면 해당 `jobId`를 workflow에 연결하고 monitoring을 시작한다. 목록 조회도 실패하거나 active attempt를 찾지 못하면 “제출 결과 불확실” 상태를 유지하고 blind retry를 허용하지 않는다.
+- `completed`, `failed`, `cancelled`는 terminal이다. 한 번 관찰한 terminal 상태는 이후 stale `submitted`, `pending`, `running` polling/WS 응답으로 되돌리지 않는다. MPI snapshot만 뒤늦게 보강될 수 있다.
+- cancel 응답이 `stop_pending`이면 terminal로 취급하지 않는다. cancel `502` 또는 identity 불일치에서는 화면을 낙관적으로 `cancelled`로 바꾸지 않고 기존 상태를 유지한 채 detail을 다시 조회한다.
+- `WS /api/v1/jobs/{jobId}/monitor/ws?accessToken=...&sync=false` 연결 직후 첫 client message로 다음 payload를 보낸다.
+
+```json
+{
+  "type": "subscribe",
+  "channels": ["status", "scalars"],
+  "image_fields": []
+}
+```
+
+- server의 `{ "type": "ping" }`에는 즉시 `{ "type": "pong" }`으로 응답한다.
+- 정상 public message의 identity는 API 서버의 `jobId`, `simulationId`다. 프론트는 현재 monitor 대상과 두 ID가 일치하는 message만 반영하고, Lab `user_uuid`, Lab `simulation_id`, `simulation_name` 또는 임의 upstream key를 상태에 저장하지 않는다.
+- 프론트가 소비하는 type allowlist는 `status`, `scalar_data`, `log`, `image`, `error`, `subscribed`, `channels_updated`, `ping`, `pong`이다. 현재 workflow status mapper는 공개 `status`/`error` 메시지와 connection-control 메시지만 반영하고 나머지는 필요한 화면이 도입될 때 type별 DTO를 추가한다.
+
+### Result summary와 public content
+
+- Result summary/detail에서 `summary.appDirectory`를 기대하거나 화면에 표시하지 않는다.
+- `summary.totalFiles`가 제공되면 Lab `fields` 통계의 `vtr_files + pvtr_files` 합계로 취급한다. 브라우저가 upstream 경로나 파일 수를 재구성하지 않는다.
+- timestep count와 실제 Lab output label은 다른 값이다. `GET /api/v1/results/{resultId}/fields/{fieldName}/timesteps`의 `total_timesteps`로 `0..N-1` label을 만들지 않는다.
+- 실제 label은 paginated `GET /api/v1/results/{resultId}/fields/{fieldName}/files?page={page}&size=100&refresh=false`의 모든 page를 순회해 `items[].timestep`에서 수집하고 중복 제거·오름차순 정렬한다. `total_timesteps`는 충분한 label을 수집했을 때 후속 page 요청을 줄이는 count hint로만 사용한다.
+- content endpoint의 `{timestep}`에는 위 실제 label을 그대로 전달한다. 예를 들어 label이 `10000`, `20000`이면 `0`, `1`을 대신 호출하지 않는다.
+- content adapter는 공개 root/piece allowlist만 반환한다. upstream 응답에 private `user_uuid`나 Lab `simulation_id`가 섞여 있어도 UI DTO에서 제거한다.
+
+### Backend visualization session
+
+- public visualization status는 `created`, `active`, `closing`, `closed`, `failed`다.
+- PATCH control, screenshot 및 close action은 `created`와 `active`에서만 활성화한다. `closing`, `closed`, `failed`에서는 상세 조회만 허용하고 action을 비활성화한다.
+- visualization detail의 `websocketUrl`은 nullable이다. Admin/presentation은 `viewerUrl`/`websocketUrl` 원문이나 query token을 렌더링·복사하지 않고 lifecycle 판단에만 사용한다. `failed` detail의 `errorMessage`는 안전한 사용자 오류로 표시한다.
+- control request에서 생략은 “보내지 않음”이고 명시적 `null`은 `422`다. 현재 `lib/api/visualizations.ts` adapter는 explicit null을 transport 전에 거부하며, 빈 update body도 전송하지 않는다.
+- visualization session create도 non-idempotent create이므로 timeout/network/502 뒤 자동 재전송하지 않는다. Admin 화면은 result별 id-only `sessionStorage` safety marker를 먼저 기록한 뒤 result detail을 다시 읽는다. 기존 session을 확인할 수 없으면 marker와 “결과 불확실” 상태를 유지하고, 다음 create 동작은 위험을 설명하는 확인 dialog를 거친 사용자의 명시적 재시도만 허용한다. Marker는 같은 탭 reload용 client guard이며 backend mapping을 대체하지 않는다.
+
+### Validation error field mapping
+
+- FastAPI 422 location의 snake_case segment는 폼 연결용 `invalidFields`/`validationErrors[].field`에서 camelCase로 바꾼다. 예를 들어 `body.parameters.input_template`은 `parameters.inputTemplate`이다.
+- `validationErrors[].sourceField`는 backend 원본 진단 경로를 그대로 보존한다. 화면 control label이나 state key로 사용하지 않는다.
+- 422는 사용자 입력 수정 상태로 유지하고 자동 재시도하지 않는다. 502는 field 전체를 잘못된 값으로 표시하지 않고 runtime/운영 오류로 구분한다.
+- Runtime 오류는 안전한 `error.message`, retryable flag와 allowlisted correlation 값만 표시한다. `upstreamDetail`, credential/header 값, URL/token이 포함된 `actionGuide`, visualization URL은 화면·복사 UI·workflow state에 노출하지 않는다.
+
+### Composite/export 범위
+
+첨부된 Runtime 가이드는 composite/export의 정확한 schema를 별도 외부 `specification.md`에 위임하지만, 그 원문은 이번 저장소 입력으로 제공되지 않았다. 현재 프론트에는 Lab composite endpoint 또는 visualization export create/status/cancel/manifest/download adapter가 구현되어 있지 않다. 따라서 endpoint, request/response DTO, null/default 규칙을 이 저장소 명세에 추정해서 추가하지 않는다. 정확한 외부 명세가 제공된 뒤 API adapter와 테스트를 먼저 정의한다.
+
+동일한 이유로 `/field`, `/timestep`, `/colormap`, `/view`, `/camera-preset` 단일 제어 proxy adapter도 아직 구현하지 않는다. 첨부 가이드에서 request의 생략/명시적 null 의미는 확인했지만 각 endpoint의 exact response DTO는 외부 `specification.md`에만 위임되어 있다. 현재 확인된 aggregate visualization update adapter와 이 미확정 proxy family를 혼용하거나 snake_case/camelCase fallback을 추정하지 않는다.
+
 ## PFM Backend Direct VTK 계약
+### GET /api/v1/results/{resultId}/fields/{fieldName}/files
+- 설명: 인증된 사용자가 접근 가능한 result field의 paginated output file catalog를 조회한다. Direct VTK viewer는 이 목록에서 실제 timestep label을 수집한다.
+- 인증: authenticated
+- Path params:
+  - `resultId`: string, required, result UUID.
+  - `fieldName`: string, required, Lab output field name.
+- Query params:
+  - `page`: number, optional, 1-based page.
+  - `size`: number, optional. 프론트 label 수집 helper는 `100`을 사용한다.
+  - `timestep`: number, optional, 실제 output label로 단일 timestep을 필터링한다.
+  - `fromTimestep`, `toTimestep`: number, optional, label 범위 필터.
+  - `refresh`: boolean, optional. 프론트 label 수집 helper는 `false`를 명시한다.
+- Request body: 없음
+- Response body:
+  - `resultId`: string, required.
+  - `fieldName`: string, required.
+  - `items`: array, required.
+  - `items[].fileId`: string, required.
+  - `items[].name`: string, required.
+  - `items[].type`: `"output"`, required.
+  - `items[].fieldName`: string, required.
+  - `items[].timestep`: number | null, required. `null`이 아닌 finite 값만 실제 label catalog에 포함한다.
+  - `items[].sizeBytes`: number | null, required.
+  - `page`, `size`, `total`: number, required.
+  - `hasNext`: boolean, required.
+  - `catalogStatus`: string, required.
+- 프론트는 `hasNext=true`인 동안 다음 page를 조회하고, label을 중복 제거한 뒤 오름차순 정렬한다.
+
 ### GET /api/v1/results/{resultId}/fields/{fieldName}/timesteps
 - 설명: 인증된 사용자가 접근 가능한 result field의 timestep 총 개수를 조회한다.
 - 인증: authenticated
@@ -637,7 +735,8 @@
 - Query params: 없음
 - Request body: 없음
 - Response body:
-  - `total_timesteps`: number, required, 해당 field에서 발견된 timestep 총 개수. 응답은 실제 timestep 값 목록을 포함하지 않으며, 클라이언트는 `0..total_timesteps-1` 범위로 timestep index를 직접 구성해 content 조회 path param으로 사용한다.
+  - `total_timesteps`: number, required, 해당 field에서 발견된 timestep 총 개수. 실제 output label 목록이 아니며 label 생성에 사용하지 않는다.
+- 실제 timestep label은 paginated field files endpoint의 `items[].timestep`에서 수집한다.
 - 응답 필드명은 Lab Server 명세를 그대로 따라 `snake_case`로 반환한다.
 - Status codes:
   - `200 OK`: 조회 성공.
@@ -659,13 +758,11 @@
 - Path params:
   - `resultId`: string, required, result UUID.
   - `fieldName`: string, required, Lab output field name.
-  - `timestep`: number, required, 조회할 timestep index. timesteps 응답의 `total_timesteps`로 구성한 `0..total_timesteps-1` 범위의 index 값을 전달한다.
+  - `timestep`: number, required, field files 응답의 `items[].timestep`에서 얻은 실제 Lab output label.
 - Query params:
   - `includePieces`: boolean, optional, VTR piece 파일 본문 포함 여부. 프론트 helper는 `true`로 호출한다.
 - Request body: 없음
 - Response body:
-  - `user_uuid`: string, required, Lab user namespace.
-  - `simulation_id`: string, required, Lab job id.
   - `field`: string, required, 조회한 field 이름.
   - `timestep`: number, required, 조회한 timestep.
   - `physical_time`: number | null, required, `outputs/{field}.pvd`의 `DataSet timestep` attribute에서 읽은 실제 물리 경과 시간. PVD 파일 또는 해당 항목이 없으면 `null`.
@@ -682,6 +779,7 @@
   - `piece_files[].media_type`: string, required, 현재 예상값 `application/xml`.
   - `piece_files[].size_bytes`: number, required, piece 파일 크기.
   - `total_piece_files`: number, required, piece 파일 수.
+- 공개 응답은 위 VTK 필드만 포함한다. `user_uuid`, Lab `simulation_id` 같은 private upstream identity는 API 서버 응답 및 프론트 adapter 결과에서 제거한다.
 - Status codes:
   - `200 OK`: 조회 성공.
   - `400`: backend/Lab 요청 형식 오류.

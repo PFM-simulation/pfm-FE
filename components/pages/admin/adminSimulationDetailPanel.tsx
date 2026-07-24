@@ -17,6 +17,7 @@ import type {
   InputPreview,
   SimulationDetail,
 } from '@/lib/api/admin';
+import { LAB_SIMULATION_PREVIEW_FILENAME } from '@/lib/api/simulations';
 
 interface AdminSimulationDetailPanelProps {
   children?: ReactNode;
@@ -177,9 +178,13 @@ export function AdminSimulationDetailPanel({
             <div className="rounded-md border p-3">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <p className="font-medium">Input preview</p>
+                  <p className="font-medium">Lab submission request preview</p>
                   <p className="text-sm text-muted-foreground">
                     Available after the simulation becomes executable.
+                  </p>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    This is a read-only JSON request snapshot, not the actual runtime input.
+                    The Lab Server owns AA_PFM_input.TXT, TDB selection, and runtime package materialization.
                   </p>
                 </div>
                 <Button
@@ -203,14 +208,14 @@ export function AdminSimulationDetailPanel({
               {isInputPreviewError && (
                 <Alert variant="destructive" className="mt-3">
                   <AlertCircle className="h-4 w-4" />
-                  <AlertTitle>Input preview failed</AlertTitle>
+                  <AlertTitle>Lab submission request preview failed</AlertTitle>
                   <AdminErrorDescription error={inputPreviewError} />
                 </Alert>
               )}
               {inputPreview && inputPreview.simulationId === simulation.simulationId && (
                 <div className="mt-4 space-y-3">
                   <div className="grid gap-3 sm:grid-cols-2">
-                    <DetailItem label="Filename" value={inputPreview.filename} />
+                    <DetailItem label="Filename" value={LAB_SIMULATION_PREVIEW_FILENAME} />
                     <DetailItem label="Generated" value={formatDate(inputPreview.generatedAt)} />
                   </div>
                   <DetailItem label="Summary" value={inputPreview.summary} />

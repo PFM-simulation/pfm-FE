@@ -137,6 +137,29 @@ vi.mock('@/lib/api/simulations', () => ({
   createSimulation: mocks.createSimulation,
   getSimulation: mocks.getSimulation,
   getSimulationInputPreview: mocks.getSimulationInputPreview,
+  LAB_INPUT_TEMPLATE_GROUPS: {
+    aluminum: [
+      'alfemnsi_recycle',
+      'alsi_dendritic',
+      'alsi_eutectic',
+      'benchmark_5comp',
+    ],
+    ndfeb: [
+      '3d_surface_nucleation',
+      'spot_nucleation',
+      'surface_nucleation',
+    ],
+  },
+  isLabInputTemplate: (value: unknown) => [
+    'alfemnsi_recycle',
+    'alsi_dendritic',
+    'alsi_eutectic',
+    'benchmark_5comp',
+    '3d_surface_nucleation',
+    'spot_nucleation',
+    'surface_nucleation',
+  ].includes(String(value)),
+  LAB_SIMULATION_PREVIEW_FILENAME: 'lab-simulation-request.json',
   normalizeSimulationCompositionDto: (composition: unknown) => {
     if (!composition || typeof composition !== 'object' || Array.isArray(composition)) return null;
     const record = composition as Record<string, unknown>;
@@ -211,6 +234,7 @@ class MockWebSocket {
   onmessage: ((event: { data: string }) => void) | null = null;
   onclose: ((event: { code: number }) => void) | null = null;
   onerror: (() => void) | null = null;
+  send = vi.fn();
 
   constructor(url: string) {
     this.url = url;
@@ -316,10 +340,11 @@ function getStoredChatDraftValue(chatSessionId: string | null) {
 function createEditableParameterDraft() {
   return {
     alloySystem: 'Al-Si',
+    inputTemplate: 'alsi_dendritic' as const,
     composition: {
       solvent: 'Al',
       solutes: {
-        Si: 7,
+        Si: 0.07,
       },
     },
     gridSize: [64, 32, 1] as [number, number, number],
@@ -340,10 +365,11 @@ function mockReadyParameterSession(overrides: Record<string, unknown> = {}) {
     composition: {
       solvent: 'Al',
       solutes: {
-        Si: 7,
+        Si: 0.07,
       },
     },
     parameters: {
+      inputTemplate: 'alsi_dendritic',
       gridSize: [32, 16, 1],
       coolingRate: 6,
       dimension: '2D',
@@ -362,10 +388,11 @@ function mockRunningParameterSession() {
     composition: {
       solvent: 'Al',
       solutes: {
-        Si: 7,
+        Si: 0.07,
       },
     },
     parameters: {
+      inputTemplate: 'alsi_dendritic',
       gridSize: [32, 16, 1],
       coolingRate: 6,
       dimension: '2D',
@@ -386,10 +413,11 @@ function mockUpdatedParameterSession() {
     composition: {
       solvent: 'Al',
       solutes: {
-        Si: 7,
+        Si: 0.07,
       },
     },
     parameters: {
+      inputTemplate: 'alsi_dendritic',
       gridSize: [64, 32, 1],
       coolingRate: 8,
       dimension: '2D',
@@ -614,7 +642,12 @@ describe('Simulation2Page chat input', () => {
 
       await act(async () => {
         websocketInstances[0].onmessage?.({
-          data: JSON.stringify({ status: terminalStatus }),
+          data: JSON.stringify({
+            type: 'status',
+            jobId: 'job-1',
+            simulationId: 'sim-1',
+            state: terminalStatus,
+          }),
         });
         await Promise.resolve();
       });
@@ -722,8 +755,8 @@ describe('Simulation2Page chat input', () => {
 
     usePfmDraftStore.getState().setRecentSimulationFile({
       simulationId: 'sim-1',
-      fileId: 'AA_PFM_input.TXT',
-      name: 'AA_PFM_input.TXT',
+      fileId: 'lab-simulation-request.json',
+      name: 'lab-simulation-request.json',
       source: 'generated-input',
       content: oversizedContent,
       metadata: {
@@ -917,7 +950,7 @@ describe('Simulation2Page chat input', () => {
     const user = userEvent.setup();
     const createdSimulation = {
       simulationId: 'manual-sim-1',
-      title: 'Al-Si 2D manual simulation',
+      title: 'Al-Si manual simulation',
       status: 'draft',
       chatSessionId: null,
       simulationType: null,
@@ -948,6 +981,7 @@ describe('Simulation2Page chat input', () => {
         },
       },
       parameters: {
+        inputTemplate: 'alsi_dendritic',
         coolingRate: 5,
         dimension: '2D',
         gridSize: [500, 1, 500],
@@ -961,7 +995,7 @@ describe('Simulation2Page chat input', () => {
     mocks.getSimulation.mockResolvedValue(readySimulation);
     mocks.getSimulationInputPreview.mockResolvedValue({
       simulationId: 'manual-sim-1',
-      filename: 'AA_PFM_input.TXT',
+      filename: 'lab-simulation-request.json',
       content: 'manual simulation input',
       summary: 'Al-Si, 2D',
       generatedAt: '2026-07-23T00:01:30.000Z',
@@ -989,27 +1023,27 @@ describe('Simulation2Page chat input', () => {
     await user.clear(soluteValueInput);
     await user.type(soluteValueInput, '0.07');
 
+    await user.click(screen.getByRole('combobox', { name: 'Input template' }));
+    await user.click(await screen.findByRole('option', { name: 'alsi_dendritic' }));
     await user.click(screen.getByRole('combobox', { name: 'Simulation type' }));
     await user.click(await screen.findByRole('option', { name: 'Spinodal' }));
     await user.click(screen.getByRole('button', { name: 'Save parameters' }));
 
     await waitFor(() => {
       expect(mocks.createSimulation).toHaveBeenCalledWith({
-        title: 'Al-Si 2D manual simulation',
+        title: 'Al-Si manual simulation',
       });
       expect(mocks.updateSimulation).toHaveBeenCalledWith('manual-sim-1', {
         parameters: expect.objectContaining({
           simulationType: 'spinodal',
           alloySystem: 'Al-Si',
+          inputTemplate: 'alsi_dendritic',
           composition: {
             solvent: 'Al',
             solutes: {
               Si: 0.07,
             },
           },
-          coolingRate: 5,
-          dimension: '2D',
-          gridSize: [500, 1, 500],
         }),
       });
     });
@@ -1086,6 +1120,49 @@ describe('Simulation2Page chat input', () => {
       expect(screen.queryByText('Warning from the previous validation pass')).not.toBeInTheDocument();
     });
   });
+
+  it.each([408, 502, 504])(
+    'reconciles an ambiguous HTTP %s submission from the jobs list without posting again',
+    async (status) => {
+      const user = userEvent.setup();
+      mockReadyParameterSession();
+      mocks.listSimulationJobs
+        .mockResolvedValueOnce({ items: [] })
+        .mockResolvedValueOnce({
+          items: [{
+            jobId: 'job-reconciled',
+            status: 'submitted',
+            mpiNodes: [],
+            mpiProcesses: null,
+            submittedAt: '2026-07-24T00:00:00.000Z',
+            startedAt: null,
+            finishedAt: null,
+          }],
+        });
+      mocks.submitSimulationJob.mockRejectedValue({
+        status,
+        code: status === 502 ? 'UPSTREAM_LAB_ERROR' : 'UNKNOWN_ERROR',
+        message: 'Submission response was not received.',
+        details: { retryable: false },
+      });
+
+      render(<Simulation2Page initialSessionId="session-1" />);
+
+      await user.click(await screen.findByTitle('Start simulation'));
+      await user.click(await screen.findByRole('button', { name: 'Verify and run' }));
+
+      await waitFor(() => {
+        expect(mocks.listSimulationJobs).toHaveBeenLastCalledWith('sim-1', { sync: false });
+        expect(mocks.createJobMonitorWebSocketUrl).toHaveBeenCalledWith(
+          'job-reconciled',
+          expect.objectContaining({ accessToken: 'token-1' }),
+        );
+      });
+      expect(mocks.submitSimulationJob).toHaveBeenCalledTimes(1);
+      expect(screen.getAllByText(/submission response is uncertain/i).length).toBeGreaterThan(0);
+      expect(screen.getByTitle('Parameter review required')).toBeDisabled();
+    },
+  );
 
   it('enables parameter save only after applied parameters are modified', async () => {
     const user = userEvent.setup();
@@ -1170,6 +1247,7 @@ describe('Simulation2Page chat input', () => {
     const user = userEvent.setup();
     mockReadyParameterSession({
       parameters: {
+        inputTemplate: 'alsi_dendritic',
         gridSize: [32, 16, 1],
         coolingRate: 6,
         dimension: '2D',
@@ -1234,6 +1312,7 @@ describe('Simulation2Page chat input', () => {
     const boundarySchedule = ['periodic', 5, true, null, { phase: 'hold' }];
     mockReadyParameterSession({
       parameters: {
+        inputTemplate: 'alsi_dendritic',
         gridSize: [32, 16, 1],
         coolingRate: 6,
         dimension: '2D',
@@ -1277,8 +1356,13 @@ describe('Simulation2Page chat input', () => {
         chatSessionId: 'session-1',
         simulationType: 'solidification',
         alloySystem: 'Fe-Cr-Ni',
-        composition: { solvent: 'Fe', solutes: { Cr: 18, Ni: 8 } },
-        parameters: { gridSize: [64, 64, 1], coolingRate: 9, dimension: '2D' },
+        composition: { solvent: 'Fe', solutes: { Cr: 0.18, Ni: 0.08 } },
+        parameters: {
+          inputTemplate: 'benchmark_5comp',
+          gridSize: [64, 64, 1],
+          coolingRate: 9,
+          dimension: '2D',
+        },
         isExecutable: true,
         missingFields: [],
       },
@@ -1290,7 +1374,13 @@ describe('Simulation2Page chat input', () => {
         simulationType: 'solidification',
         alloySystem: null,
         composition: null,
-        parameters: { gridSize: [8, 4, 1], coolingRate: 2, dimension: '2D', newScalar: 42 },
+        parameters: {
+          inputTemplate: 'benchmark_5comp',
+          gridSize: [8, 4, 1],
+          coolingRate: 2,
+          dimension: '2D',
+          newScalar: 42,
+        },
         isExecutable: false,
         missingFields: ['alloySystem', 'composition'],
       },
@@ -1340,7 +1430,7 @@ describe('Simulation2Page chat input', () => {
     await waitFor(() => {
       expect(mocks.getSimulation).toHaveBeenCalledWith('sim-3');
       expect(screen.getByRole('textbox', { name: 'Alloy system' })).toHaveValue('');
-      expect(screen.getByRole('textbox', { name: 'Cooling rate' })).toHaveValue('5');
+      expect(screen.getByRole('textbox', { name: 'Cooling rate' })).toHaveValue('');
       expect(screen.queryByRole('textbox', { name: 'Extra parameters newScalar Value' }))
         .not.toBeInTheDocument();
     });
@@ -1389,11 +1479,12 @@ describe('Simulation2Page chat input', () => {
       composition: {
         solvent: 'Al',
         solutes: {
-          Si: 7,
-          Mg: 2,
+          Si: 0.07,
+          Mg: 0.02,
         },
       },
       parameters: {
+        inputTemplate: 'benchmark_5comp',
         gridSize: [32, 16, 1],
         coolingRate: 6,
         dimension: '2D',
@@ -1422,7 +1513,7 @@ describe('Simulation2Page chat input', () => {
       expect(screen.getAllByLabelText(elementInputLabel).map(input => (input as HTMLInputElement).value))
         .toEqual(['Mg']);
       expect(document.querySelector<HTMLInputElement>('input[name="composition.solutes.0.ratio"]'))
-        .toHaveValue('7');
+        .toHaveValue('0.07');
     });
 
     fireEvent.change(screen.getByLabelText('Composition 1 Parameter name'), { target: { value: '' } });
@@ -1431,7 +1522,7 @@ describe('Simulation2Page chat input', () => {
       expect(screen.getAllByLabelText(elementInputLabel).map(input => (input as HTMLInputElement).value))
         .toEqual(['']);
       expect(document.querySelector<HTMLInputElement>('input[name="composition.solutes.0.ratio"]'))
-        .toHaveValue('7');
+        .toHaveValue('0.07');
     });
   });
 
