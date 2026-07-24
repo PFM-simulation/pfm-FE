@@ -21,8 +21,10 @@ function createEditableParameters(
     dimension: '2D',
     simulationType: 'directional_solidification',
     extraParameters: {
-      phases: ['LIQUID', 'ALPHA'],
-      mpiPartition: [1, 2, 1],
+      Matrix: 'LIQUID',
+      NPX: 1,
+      NPY: 2,
+      NPZ: 1,
     },
     ...overrides,
   };
@@ -45,7 +47,7 @@ describe('simulation parameter mappers', () => {
     });
   });
 
-  it('builds the update simulation body without changing the existing wire shape', () => {
+  it('uses exact Lab dictionary keys for runtime parameters', () => {
     expect(buildUpdateSimulationBody(createEditableParameters())).toEqual({
       parameters: {
         simulationType: 'directional_solidification',
@@ -55,11 +57,15 @@ describe('simulation parameter mappers', () => {
           solvent: 'Al',
           solutes: { Si: 0.07 },
         },
-        coolingRate: 5,
+        COOLRATE: 5,
         dimension: '2D',
-        gridSize: [500, 1, 500],
-        phases: ['LIQUID', 'ALPHA'],
-        mpiPartition: [1, 2, 1],
+        IMORI: 500,
+        JMORI: 1,
+        KMORI: 500,
+        Matrix: 'LIQUID',
+        NPX: 1,
+        NPY: 2,
+        NPZ: 1,
       },
     });
   });
@@ -86,12 +92,12 @@ describe('simulation parameter mappers', () => {
         dimension: '',
         gridSize: [null, null, null],
         extraParameters: {
-          phases: [],
-          mpiPartition: [],
-          matrixPhase: '   ',
-          optionalNull: null,
-          optionalObject: {},
-        },
+          PH1: '',
+          VTK_DATA_LIST: [],
+          Matrix: '   ',
+          OUTPUT_GA: null,
+          unknownParameter: 42,
+        } as unknown as EditableSimulationParameters['extraParameters'],
       })),
     ).toEqual({
       parameters: {
@@ -104,6 +110,46 @@ describe('simulation parameter mappers', () => {
         },
       },
     });
+  });
+
+  it('preserves independently supplied exact grid axes', () => {
+    expect(
+      buildUpdateSimulationBody(createEditableParameters({
+        gridSize: [128, null, 64],
+      })).parameters,
+    ).toMatchObject({
+      IMORI: 128,
+      KMORI: 64,
+    });
+    expect(
+      buildUpdateSimulationBody(createEditableParameters({
+        gridSize: [128, null, 64],
+      })).parameters,
+    ).not.toHaveProperty('JMORI');
+  });
+
+  it('preserves case-sensitive dictionary keys without passing unknown keys through', () => {
+    expect(
+      buildUpdateSimulationBody(createEditableParameters({
+        extraParameters: {
+          Vm_AL: 1,
+          VM_Al: 2,
+          NUCL_BAN_RADIUS: 3,
+          unknownParameter: 4,
+        } as unknown as EditableSimulationParameters['extraParameters'],
+      })).parameters,
+    ).toMatchObject({
+      Vm_AL: 1,
+      VM_Al: 2,
+      NUCL_BAN_RADIUS: 3,
+    });
+    expect(
+      buildUpdateSimulationBody(createEditableParameters({
+        extraParameters: {
+          unknownParameter: 4,
+        } as unknown as EditableSimulationParameters['extraParameters'],
+      })).parameters,
+    ).not.toHaveProperty('unknownParameter');
   });
 
   it('omits a neutral blank composition instead of sending an empty physical value', () => {

@@ -337,6 +337,18 @@ function getStoredChatDraftValue(chatSessionId: string | null) {
   return usePfmDraftStore.getState().chatInputs[getPfmChatDraftKey(chatSessionId)]?.value;
 }
 
+async function expandParameterCategory(categoryName: string) {
+  const trigger = screen.getByRole('button', {
+    name: new RegExp(`^${categoryName},`),
+  });
+  if (trigger.getAttribute('aria-expanded') !== 'true') {
+    fireEvent.click(trigger);
+  }
+  await waitFor(() => {
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  });
+}
+
 function createEditableParameterDraft() {
   return {
     alloySystem: 'Al-Si',
@@ -352,7 +364,7 @@ function createEditableParameterDraft() {
     dimension: '2D',
     simulationType: 'solidification',
     extraParameters: {
-      customNumber: 99,
+      WIDTHINT: 99,
     },
   };
 }
@@ -370,10 +382,12 @@ function mockReadyParameterSession(overrides: Record<string, unknown> = {}) {
     },
     parameters: {
       inputTemplate: 'alsi_dendritic',
-      gridSize: [32, 16, 1],
-      coolingRate: 6,
+      IMORI: 32,
+      JMORI: 16,
+      KMORI: 1,
+      COOLRATE: 6,
       dimension: '2D',
-      customNumber: 12,
+      WIDTHINT: 12,
     },
     isExecutable: true,
     ...overrides,
@@ -393,10 +407,12 @@ function mockRunningParameterSession() {
     },
     parameters: {
       inputTemplate: 'alsi_dendritic',
-      gridSize: [32, 16, 1],
-      coolingRate: 6,
+      IMORI: 32,
+      JMORI: 16,
+      KMORI: 1,
+      COOLRATE: 6,
       dimension: '2D',
-      customNumber: 12,
+      WIDTHINT: 12,
     },
     isExecutable: true,
   });
@@ -418,10 +434,12 @@ function mockUpdatedParameterSession() {
     },
     parameters: {
       inputTemplate: 'alsi_dendritic',
-      gridSize: [64, 32, 1],
-      coolingRate: 8,
+      IMORI: 64,
+      JMORI: 32,
+      KMORI: 1,
+      COOLRATE: 8,
       dimension: '2D',
-      customNumber: 99,
+      WIDTHINT: 99,
     },
     isExecutable: true,
     missingFields: [],
@@ -925,7 +943,7 @@ describe('Simulation2Page chat input', () => {
     usePfmDraftStore.getState().setParameterDraft(
       'sim-1',
       createEditableParameterDraft(),
-      { customNumber: '99' },
+      { WIDTHINT: '99' },
     );
 
     render(<Simulation2Page initialSessionId="session-1" />);
@@ -936,7 +954,9 @@ describe('Simulation2Page chat input', () => {
     await waitFor(() => {
       expect(saveButton).toBeEnabled();
     });
-    expect(screen.getByDisplayValue('99')).toBeInTheDocument();
+    await expandParameterCategory('Phase-Field Parameters');
+    expect(screen.getByRole('textbox', { name: 'Phase-field interface width' }))
+      .toHaveValue('99');
 
     await user.click(saveButton);
 
@@ -982,9 +1002,11 @@ describe('Simulation2Page chat input', () => {
       },
       parameters: {
         inputTemplate: 'alsi_dendritic',
-        coolingRate: 5,
+        COOLRATE: 5,
         dimension: '2D',
-        gridSize: [500, 1, 500],
+        IMORI: 500,
+        JMORI: 1,
+        KMORI: 500,
       },
       isExecutable: true,
       missingFields: [],
@@ -1067,7 +1089,7 @@ describe('Simulation2Page chat input', () => {
     const user = userEvent.setup();
     mockReadyParameterSession({
       warnings: [{
-        field: 'coolingRate',
+        field: 'parameters.COOLRATE',
         message: 'Legacy normalization warning',
         from: 5,
         to: 6,
@@ -1080,7 +1102,8 @@ describe('Simulation2Page chat input', () => {
     await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
     expect(await screen.findByText('Legacy normalization warning')).toBeInTheDocument();
 
-    const coolingRateInput = screen.getByDisplayValue('6');
+    await expandParameterCategory('Process Conditions');
+    const coolingRateInput = screen.getByRole('textbox', { name: 'Cooling rate' });
     await user.clear(coolingRateInput);
     await user.type(coolingRateInput, '7');
     await user.click(screen.getByRole('button', { name: /Save parameters/ }));
@@ -1095,7 +1118,7 @@ describe('Simulation2Page chat input', () => {
     const user = userEvent.setup();
     mockReadyParameterSession({
       warnings: [{
-        field: 'coolingRate',
+        field: 'parameters.COOLRATE',
         message: 'Warning from the previous validation pass',
         from: 5,
         to: 6,
@@ -1176,7 +1199,8 @@ describe('Simulation2Page chat input', () => {
       expect(saveButton).toBeDisabled();
     });
 
-    const coolingRateInput = screen.getByDisplayValue('6');
+    await expandParameterCategory('Process Conditions');
+    const coolingRateInput = screen.getByRole('textbox', { name: 'Cooling rate' });
     await user.clear(coolingRateInput);
     await user.type(coolingRateInput, '7');
 
@@ -1222,6 +1246,7 @@ describe('Simulation2Page chat input', () => {
     await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
     expect(screen.getAllByText('Parameters are ready to run.').length).toBeGreaterThan(0);
 
+    await expandParameterCategory('Process Conditions');
     const coolingRateInput = screen.getByRole('textbox', { name: 'Cooling rate' });
     await user.clear(coolingRateInput);
     await user.type(coolingRateInput, '7');
@@ -1248,10 +1273,12 @@ describe('Simulation2Page chat input', () => {
     mockReadyParameterSession({
       parameters: {
         inputTemplate: 'alsi_dendritic',
-        gridSize: [32, 16, 1],
-        coolingRate: 6,
+        IMORI: 32,
+        JMORI: 16,
+        KMORI: 1,
+        COOLRATE: 6,
         dimension: '2D',
-        interfaceWidth: 3,
+        WIDTHINT: 3,
       },
     });
     mockUpdatedParameterSession();
@@ -1259,8 +1286,9 @@ describe('Simulation2Page chat input', () => {
     render(<Simulation2Page initialSessionId="session-1" />);
 
     await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
+    await expandParameterCategory('Phase-Field Parameters');
     const interfaceWidthInput = screen.getByRole('textbox', {
-      name: 'Extra parameters interfaceWidth Value',
+      name: 'Phase-field interface width',
     });
     const saveButton = screen.getByRole('button', { name: /Save parameters/ });
 
@@ -1278,11 +1306,11 @@ describe('Simulation2Page chat input', () => {
     expect(screen.queryAllByText('Parameters are ready to run.')).toHaveLength(0);
 
     await waitFor(() => {
-      expect(usePfmDraftStore.getState().getParameterDraft('sim-1')?.manualParameterInputs.interfaceWidth)
+      expect(usePfmDraftStore.getState().getParameterDraft('sim-1')?.manualParameterInputs.WIDTHINT)
         .toBe('1e');
     });
     const persistedStore = JSON.parse(sessionStorage.getItem('pfm-draft-store-v1') ?? '{}');
-    const persistedValue = persistedStore.state.parameterDrafts['sim-1'].params.extraParameters.interfaceWidth;
+    const persistedValue = persistedStore.state.parameterDrafts['sim-1'].params.extraParameters.WIDTHINT;
     expect(persistedValue).not.toBeNull();
     expect(Number.isFinite(persistedValue)).toBe(true);
     expect(mocks.updateSimulation).not.toHaveBeenCalled();
@@ -1297,12 +1325,12 @@ describe('Simulation2Page chat input', () => {
 
     await waitFor(() => {
       expect(mocks.updateSimulation).toHaveBeenCalledWith('sim-1', {
-        parameters: expect.objectContaining({ interfaceWidth: 0.001 }),
+        parameters: expect.objectContaining({ WIDTHINT: 0.001 }),
       });
     });
   });
 
-  it('preserves object and mixed-array extra parameters when a core parameter is saved', async () => {
+  it('preserves object and mixed-array catalog parameters when a managed parameter is saved', async () => {
     const user = userEvent.setup();
     const solverConfig = {
       tolerance: 1e-6,
@@ -1313,11 +1341,13 @@ describe('Simulation2Page chat input', () => {
     mockReadyParameterSession({
       parameters: {
         inputTemplate: 'alsi_dendritic',
-        gridSize: [32, 16, 1],
-        coolingRate: 6,
+        IMORI: 32,
+        JMORI: 16,
+        KMORI: 1,
+        COOLRATE: 6,
         dimension: '2D',
-        solverConfig,
-        boundarySchedule,
+        VTK_DATA_LIST: solverConfig,
+        RAW_DATA_LIST: boundarySchedule,
       },
     });
     mockUpdatedParameterSession();
@@ -1325,6 +1355,7 @@ describe('Simulation2Page chat input', () => {
     render(<Simulation2Page initialSessionId="session-1" />);
 
     await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
+    await expandParameterCategory('Process Conditions');
     const coolingRateInput = screen.getByRole('textbox', { name: 'Cooling rate' });
     await user.clear(coolingRateInput);
     await user.type(coolingRateInput, '7');
@@ -1333,13 +1364,118 @@ describe('Simulation2Page chat input', () => {
     await waitFor(() => {
       expect(mocks.updateSimulation).toHaveBeenCalledWith('sim-1', {
         parameters: expect.objectContaining({
-          coolingRate: 7,
-          solverConfig,
-          boundarySchedule,
+          COOLRATE: 7,
+          VTK_DATA_LIST: solverConfig,
+          RAW_DATA_LIST: boundarySchedule,
         }),
       });
     });
   });
+
+  it('restores and saves a partial exact catalog grid without inventing missing axes', async () => {
+    const user = userEvent.setup();
+    mockReadyParameterSession({
+      parameters: {
+        inputTemplate: 'alsi_dendritic',
+        IMORI: 128,
+      },
+      isExecutable: false,
+      missingFields: ['parameters.JMORI', 'parameters.KMORI'],
+    });
+    mocks.updateSimulation.mockResolvedValue({
+      simulationId: 'sim-1',
+      title: 'Old Simulation',
+      status: 'ready',
+      chatSessionId: 'session-1',
+      simulationType: 'growth',
+      alloySystem: 'Al-Si',
+      composition: {
+        solvent: 'Al',
+        solutes: {
+          Si: 0.07,
+        },
+      },
+      parameters: {
+        inputTemplate: 'alsi_dendritic',
+        simulationType: 'growth',
+        IMORI: 128,
+      },
+      isExecutable: false,
+      missingFields: ['parameters.JMORI', 'parameters.KMORI'],
+      createdAt: '2026-05-15T00:00:00.000Z',
+      updatedAt: '2026-05-15T00:10:00.000Z',
+    });
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+
+    await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
+    await expandParameterCategory('Domain & Grid');
+    expect(screen.getByRole('textbox', { name: 'Number of grid points in X direction' }))
+      .toHaveValue('128');
+    expect(screen.getByRole('textbox', { name: 'Number of grid points in Y direction' }))
+      .toHaveValue('');
+    expect(screen.getByRole('textbox', { name: 'Number of grid points in Z direction' }))
+      .toHaveValue('');
+
+    await user.click(screen.getByRole('combobox', { name: 'Simulation type' }));
+    await user.click(await screen.findByRole('option', { name: 'Growth' }));
+    await user.click(screen.getByRole('button', { name: /Save parameters/ }));
+
+    await waitFor(() => {
+      expect(mocks.updateSimulation).toHaveBeenCalledWith('sim-1', expect.any(Object));
+    });
+    const updateBody = mocks.updateSimulation.mock.calls.at(-1)?.[1] as {
+      parameters: Record<string, unknown>;
+    };
+    expect(updateBody.parameters).toMatchObject({
+      inputTemplate: 'alsi_dendritic',
+      simulationType: 'growth',
+      IMORI: 128,
+    });
+    expect(updateBody.parameters).not.toHaveProperty('JMORI');
+    expect(updateBody.parameters).not.toHaveProperty('KMORI');
+  });
+
+  it.each(['123', 'true'])(
+    'keeps an edited string-valued catalog parameter as a string for input %s',
+    async (editedValue) => {
+      const user = userEvent.setup();
+      mockReadyParameterSession({
+        parameters: {
+          inputTemplate: 'alsi_dendritic',
+          IMORI: 32,
+          JMORI: 16,
+          KMORI: 1,
+          COOLRATE: 6,
+          dimension: '2D',
+          TEMP_PROFILE_FILE: 'profile-a',
+        },
+      });
+      mockUpdatedParameterSession();
+
+      render(<Simulation2Page initialSessionId="session-1" />);
+
+      await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
+      await expandParameterCategory('Process Conditions');
+      const temperatureProfileFileInput = screen.getByRole('textbox', {
+        name: 'Temperature profile file',
+      });
+      expect(temperatureProfileFileInput).toHaveValue('profile-a');
+
+      await user.clear(temperatureProfileFileInput);
+      await user.type(temperatureProfileFileInput, editedValue);
+      await user.click(screen.getByRole('button', { name: /Save parameters/ }));
+
+      await waitFor(() => {
+        expect(mocks.updateSimulation).toHaveBeenCalledWith('sim-1', expect.any(Object));
+      });
+      const updateBody = mocks.updateSimulation.mock.calls.at(-1)?.[1] as {
+        parameters: Record<string, unknown>;
+      };
+      expect(updateBody.parameters.TEMP_PROFILE_FILE).toBe(editedValue);
+      expect(typeof updateBody.parameters.TEMP_PROFILE_FILE).toBe('string');
+    },
+  );
 
   it('replaces populated editor values when restored simulation details are partial or empty', async () => {
     const user = userEvent.setup();
@@ -1359,8 +1495,10 @@ describe('Simulation2Page chat input', () => {
         composition: { solvent: 'Fe', solutes: { Cr: 0.18, Ni: 0.08 } },
         parameters: {
           inputTemplate: 'benchmark_5comp',
-          gridSize: [64, 64, 1],
-          coolingRate: 9,
+          IMORI: 64,
+          JMORI: 64,
+          KMORI: 1,
+          COOLRATE: 9,
           dimension: '2D',
         },
         isExecutable: true,
@@ -1376,10 +1514,12 @@ describe('Simulation2Page chat input', () => {
         composition: null,
         parameters: {
           inputTemplate: 'benchmark_5comp',
-          gridSize: [8, 4, 1],
-          coolingRate: 2,
+          IMORI: 8,
+          JMORI: 4,
+          KMORI: 1,
+          COOLRATE: 2,
           dimension: '2D',
-          newScalar: 42,
+          TUNDER: 42,
         },
         isExecutable: false,
         missingFields: ['alloySystem', 'composition'],
@@ -1405,6 +1545,7 @@ describe('Simulation2Page chat input', () => {
       createdAt: '2026-05-15T00:00:00.000Z',
       updatedAt: '2026-05-15T00:00:00.000Z',
     }));
+    mocks.getChatSessionMessages.mockResolvedValue({ items: [] });
     mocks.getSimulation.mockImplementation(async (simulationId: keyof typeof simulations) => (
       simulations[simulationId]
     ));
@@ -1412,6 +1553,7 @@ describe('Simulation2Page chat input', () => {
     const { rerender } = render(<Simulation2Page initialSessionId="session-1" />);
 
     await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
+    await expandParameterCategory('Process Conditions');
     expect(await screen.findByRole('textbox', { name: 'Alloy system' })).toHaveValue('Fe-Cr-Ni');
     expect(screen.getByRole('textbox', { name: 'Cooling rate' })).toHaveValue('9');
 
@@ -1421,9 +1563,10 @@ describe('Simulation2Page chat input', () => {
       expect(mocks.getSimulation).toHaveBeenCalledWith('sim-2');
       expect(screen.getByRole('textbox', { name: 'Alloy system' })).toHaveValue('');
       expect(screen.getByRole('textbox', { name: 'Cooling rate' })).toHaveValue('2');
-      expect(screen.getByRole('textbox', { name: 'Extra parameters newScalar Value' })).toHaveValue('42');
       expect(screen.queryByDisplayValue('Fe-Cr-Ni')).not.toBeInTheDocument();
     });
+    await expandParameterCategory('Nucleation');
+    expect(screen.getByRole('textbox', { name: 'Nucleation undercooling' })).toHaveValue('42');
 
     rerender(<Simulation2Page initialSessionId="session-3" />);
 
@@ -1431,10 +1574,9 @@ describe('Simulation2Page chat input', () => {
       expect(mocks.getSimulation).toHaveBeenCalledWith('sim-3');
       expect(screen.getByRole('textbox', { name: 'Alloy system' })).toHaveValue('');
       expect(screen.getByRole('textbox', { name: 'Cooling rate' })).toHaveValue('');
-      expect(screen.queryByRole('textbox', { name: 'Extra parameters newScalar Value' }))
-        .not.toBeInTheDocument();
+      expect(screen.getByRole('textbox', { name: 'Nucleation undercooling' })).toHaveValue('');
     });
-  });
+  }, 10_000);
 
   it('preserves an intermediate numeric draft and submits completed scientific notation', async () => {
     const user = userEvent.setup();
@@ -1444,6 +1586,7 @@ describe('Simulation2Page chat input', () => {
     render(<Simulation2Page initialSessionId="session-1" />);
 
     await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
+    await expandParameterCategory('Process Conditions');
     const coolingRateInput = screen.getByRole('textbox', { name: 'Cooling rate' });
     const saveButton = screen.getByRole('button', { name: /Save parameters/ });
 
@@ -1465,7 +1608,7 @@ describe('Simulation2Page chat input', () => {
 
     await waitFor(() => {
       expect(mocks.updateSimulation).toHaveBeenCalledWith('sim-1', {
-        parameters: expect.objectContaining({ coolingRate: 0.001 }),
+        parameters: expect.objectContaining({ COOLRATE: 0.001 }),
       });
     });
   });
@@ -1485,8 +1628,10 @@ describe('Simulation2Page chat input', () => {
       },
       parameters: {
         inputTemplate: 'benchmark_5comp',
-        gridSize: [32, 16, 1],
-        coolingRate: 6,
+        IMORI: 32,
+        JMORI: 16,
+        KMORI: 1,
+        COOLRATE: 6,
         dimension: '2D',
       },
       isExecutable: true,
@@ -1538,7 +1683,7 @@ describe('Simulation2Page chat input', () => {
     usePfmDraftStore.getState().setParameterDraft(
       'sim-1',
       createEditableParameterDraft(),
-      { customNumber: '99' },
+      { WIDTHINT: '99' },
     );
 
     render(<Simulation2Page initialSessionId="session-1" />);

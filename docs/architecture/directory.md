@@ -1,5 +1,12 @@
 # 디렉토리 문서 - pfm-FE
 
+## 2026-07-24 Lab Simulation Parameter Catalog Additions
+| Path | Type | Responsibility | Owner | Notes |
+| --- | --- | --- | --- | --- |
+| `lib/api/labSimulationParameterCatalog.ts` | file | 12개 ordered category와 133개 exact Lab parameter key-label metadata, lookup/type guard, validation-path key extraction | Client / View Model Contract | Key spelling과 case를 보존한다. Category/label은 presentation metadata이며 value type/unit/default/required rule을 정의하지 않는다. |
+| `lib/api/labSimulationParameterCatalog.test.ts` | file | Catalog category order/count, exact key-label dictionary, case-sensitive lookup과 validation path 회귀 테스트 | Test | `WFi`/`PHi`, `LATENT_HEAR_FACTOR`, `Vm_AL`, `VM_Al`을 포함한 exact contract를 보호한다. |
+| `docs/api/simulation-parameter-catalog.md` | file | `/simulation2` Lab parameter UI catalog와 wire-mapping 경계 | Project Specification | 12개 category와 133개 entry를 완전 열거하며 미확정 value schema를 추론하지 않는다. |
+
 ## 2026-07-11 PFM Simulation Adaptive Redesign Additions
 | Path | Type | Responsibility | Owner | Notes |
 | --- | --- | --- | --- | --- |
@@ -110,7 +117,7 @@
 ## 2026-06-20 PFM Draft Store Additions
 | Path | Type | Responsibility | Owner | Notes |
 | --- | --- | --- | --- | --- |
-| `components/simulation/sessions/usePfmDraftStore.ts` | file | Zustand persisted session store for recoverable `/simulation2` UX drafts and create-ambiguity safety markers | UI State Hook | Stores unsent chat input, editable parameter drafts, raw extra parameter input text, one recent text-based simulation file bundle, simulation job-create uncertainty markers, and visualization-create uncertainty markers in `sessionStorage`. Markers conservatively prevent duplicate POSTs across same-tab reloads but do not replace backend reconciliation or own backend workflow state. VTK timestep content, binary files, auth tokens, credentials, and URLs are excluded. |
+| `components/simulation/sessions/usePfmDraftStore.ts` | file | Zustand persisted session store for recoverable `/simulation2` UX drafts and create-ambiguity safety markers | UI State Hook | Stores unsent chat input, editable parameter drafts, raw value text keyed by exact Lab catalog keys, one recent text-based simulation file bundle, simulation job-create uncertainty markers, and visualization-create uncertainty markers in `sessionStorage`. Markers conservatively prevent duplicate POSTs across same-tab reloads but do not replace backend reconciliation or own backend workflow state. VTK timestep content, binary files, auth tokens, credentials, and URLs are excluded. |
 
 ## 2026-06-19 Visualization Split View Additions
 | Path | Type | Responsibility | Owner | Notes |

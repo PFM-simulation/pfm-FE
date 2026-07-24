@@ -10,6 +10,7 @@ import {
   formatAssistantContent,
   formatMissingFieldReviewMessage,
   getVisibleMissingFields,
+  getEffectiveMpiPartition,
   hasLlmValidationField,
   isJobPollingFailureError,
   normalizeComposition,
@@ -72,8 +73,30 @@ describe('workflowHelpers', () => {
 
   it('computes expected MPI process counts only for positive numeric partitions', () => {
     expect(computeExpectedProcessCount({ mpiPartition: [2, '3', 4] })).toBe(24);
+    expect(computeExpectedProcessCount({ NPX: 2, NPY: '3', NPZ: 4 })).toBe(24);
+    expect(computeExpectedProcessCount({
+      NPX: 2,
+      NPY: 3,
+      NPZ: 4,
+      mpiPartition: [9, 9, 9],
+    })).toBe(24);
     expect(computeExpectedProcessCount({ mpiPartition: [2, 0, 4] })).toBeNull();
+    expect(computeExpectedProcessCount({ NPX: 2, NPY: 0, NPZ: 4 })).toBeNull();
     expect(computeExpectedProcessCount({})).toBeNull();
+  });
+
+  it('merges exact MPI axes with legacy fallback consistently', () => {
+    const parameters = {
+      NPX: 3,
+      mpiPartition: [1, 2, 1],
+    };
+
+    expect(getEffectiveMpiPartition(parameters)).toEqual([3, 2, 1]);
+    expect(computeExpectedProcessCount(parameters)).toBe(6);
+    expect(getEffectiveMpiPartition({
+      NPX: null,
+      mpiPartition: [1, 2, 1],
+    })).toEqual([null, 2, 1]);
   });
 
   it('normalizes workflow display errors and visualization websocket errors', () => {

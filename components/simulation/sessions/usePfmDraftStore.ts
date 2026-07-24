@@ -7,9 +7,10 @@ import {
 } from 'zustand/middleware';
 
 import type { Composition } from '@/lib/api/sharedTypes';
+import type { LabSimulationParameterKey } from '@/lib/api/labSimulationParameterCatalog';
 import type { LabInputTemplate } from '@/lib/api/simulations';
 
-export const PFM_DRAFT_STORE_VERSION = 2;
+export const PFM_DRAFT_STORE_VERSION = 3;
 const PFM_DRAFT_TTL_MS = 12 * 60 * 60 * 1000;
 export const PFM_RECENT_FILE_CONTENT_STORE_SAFE_MAX_LENGTH = 1024 * 1024;
 const NEW_CHAT_SESSION_DRAFT_KEY = '__new-chat-session__';
@@ -60,7 +61,7 @@ interface PfmEditableSimulationParameters {
   coolingRate: number | null;
   dimension: string;
   simulationType: string;
-  extraParameters: Record<string, PfmManualParameterValue>;
+  extraParameters: Partial<Record<LabSimulationParameterKey, PfmManualParameterValue>>;
 }
 
 interface SetRecentSimulationFileInput {
@@ -160,7 +161,23 @@ export function migratePfmDraftStore(
     };
   }
 
-  if (version < PFM_DRAFT_STORE_VERSION) {
+  if (version === 2) {
+    return {
+      chatInputs,
+      parameterDrafts: {},
+      recentSimulationFile: isRecord(state.recentSimulationFile)
+        ? state.recentSimulationFile as unknown as PfmRecentSimulationFile
+        : null,
+      uncertainJobSubmissions: isRecord(state.uncertainJobSubmissions)
+        ? state.uncertainJobSubmissions as Record<string, PfmUncertainCreateMarker>
+        : {},
+      uncertainVisualizationCreations: isRecord(state.uncertainVisualizationCreations)
+        ? state.uncertainVisualizationCreations as Record<string, PfmUncertainCreateMarker>
+        : {},
+    };
+  }
+
+  if (version < 2) {
     return {
       chatInputs,
       parameterDrafts: {},

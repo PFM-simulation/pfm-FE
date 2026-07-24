@@ -643,6 +643,11 @@
 - 빈 선택을 암묵적 case로 바꾸지 않는다. 저장된 simulation detail의 `parameters.inputTemplate`을 편집 select에 복원한다.
 - `composition.solutes`는 percent가 아닌 weight fraction이다. 각 값은 finite `0 <= value < 1`이고 합은 `1` 미만이어야 하며, `7`을 `0.07`로 추정 변환하지 않는다.
 - 사용자가 비워 둔 `coolingRate`, `gridSize`, `mpiPartition` 및 phase 관련 override는 공통 기본값으로 채우지 않는다. override하지 않는 값은 body에서 생략하거나 해당 backend 계약이 허용하는 경우에만 `null`을 유지한다. 명시한 `coolingRate`는 finite 양수여야 한다.
+- 추가 Lab parameter의 canonical UI catalog는 [Lab Simulation Parameter Catalog](./simulation-parameter-catalog.md)에 정의된 12개 category와 133개 exact key-label entry다. Category와 label은 presentation metadata이며 request body에 포함하지 않는다.
+- `EditableSimulationParameters.extraParameters`는 frontend view model일 뿐 wire field가 아니다. `buildUpdateSimulationBody`는 catalog에 있는 exact case-sensitive key만 골라 `parameters` object에 직접 펼친다. Null, blank string, empty array, empty object는 생략한다.
+- 기존 전용 control의 `coolingRate`는 `parameters.COOLRATE`로, 입력된 각 `gridSize` 축은 독립적으로 `parameters.IMORI`, `parameters.JMORI`, `parameters.KMORI`로 변환한다. 이 네 key는 generic extra parameter와 중복 전송하지 않으며 비어 있는 grid 축 때문에 다른 축의 명시 값을 버리지 않는다.
+- Catalog가 제공하는 value 정보는 English UI label뿐이다. Value type, unit, default, required 여부, null 허용 여부, enum과 numeric range는 현재 확인되지 않았으므로 label에서 추론하지 않고 backend validation을 authoritative하게 사용한다. Backend가 string으로 준 기존 catalog 값은 숫자·boolean·JSON처럼 보이더라도 string으로 왕복한다.
+- `WFi`와 `PHi`가 포함된 key는 literal exact key로 취급하며 frontend에서 index expansion을 만들지 않는다. `LATENT_HEAR_FACTOR`, `Vm_AL`, `VM_Al`도 철자와 대소문자를 그대로 보존한다.
 - `GET /api/v1/simulations/{simulationId}/input-preview`는 Lab으로 보낼 outbound request snapshot이다. 프론트는 filename을 `lab-simulation-request.json`, 설명을 “Lab 제출 요청 미리보기”로 표시하고 JSON text로 내려받는다.
 - preview는 실제 `AA_PFM_input.TXT`가 아니다. solver input, TDB 선택 및 runtime package materialization은 Lab Runtime 책임이며 preview와 실제 solver input의 byte 동일성을 보장하지 않는다.
 

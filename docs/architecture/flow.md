@@ -9,13 +9,14 @@
   1. 파라미터가 없는 상태에서 사용자가 `파라미터 직접 입력`을 선택한다.
   2. `Simulation2Page`는 서버 mutation 없이 편집 가능한 local draft를 만들고 Lab input template 선택으로 focus를 이동한다.
   3. 사용자는 family별 7개 case 중 `parameters.inputTemplate`을 명시 선택하고 합금계, 기준 원소, 용질 조성, 시뮬레이션 타입과 필요한 override를 편집한다. 조성은 percent 변환 없는 weight fraction이며 optional cooling/grid override는 비워 둘 수 있다.
-  4. 저장 시 `Simulation2Page`가 기존 `createSimulation` helper로 `chatSessionId` 없는 simulation draft를 생성한다.
-  5. 같은 intent 안에서 기존 `updateSimulation` helper로 사용자가 입력한 파라미터를 저장하고 backend `isExecutable`, `missingFields`, `warnings`를 authoritative state로 반영한다.
-  6. 저장된 입력이 실행 가능하면 사용자가 `실행`을 누르고, 실행 검토 dialog에서 서버 simulation detail과 `lab-simulation-request.json` Lab 제출 요청 snapshot을 다시 확인한다. 이 preview를 실제 runtime `AA_PFM_input.TXT`라고 표시하지 않는다.
-  7. 검토 snapshot이 바뀌지 않은 경우에만 기존 `submitSimulationJob` helper로 job을 제출한다.
-- Validation: input template, 합금계, 조성, 시뮬레이션 타입 등 과학 입력은 frontend가 추론하지 않는다. Solute는 finite `0 <= value < 1`, 합은 `1` 미만이고 명시한 cooling rate는 finite 양수여야 한다. Local draft와 backend validation을 모두 통과해야 실행할 수 있다.
+  4. `ParameterPanel`은 [Lab Simulation Parameter Catalog](../api/simulation-parameter-catalog.md)의 12개 category와 133개 exact key-label entry를 같은 순서로 표시한다. Category와 label은 탐색·설명용이며 사용자가 입력한 value만 exact key에 연결한다.
+  5. 저장 시 `Simulation2Page`가 기존 `createSimulation` helper로 `chatSessionId` 없는 simulation draft를 생성한다.
+  6. 같은 intent 안에서 기존 `updateSimulation` helper로 사용자가 입력한 파라미터를 저장한다. Mapper는 catalog key를 `parameters`에 직접 펼치고 category/label이나 `extraParameters` wrapper를 전송하지 않으며, backend `isExecutable`, `missingFields`, `warnings`를 authoritative state로 반영한다.
+  7. 저장된 입력이 실행 가능하면 사용자가 `실행`을 누르고, 실행 검토 dialog에서 서버 simulation detail과 `lab-simulation-request.json` Lab 제출 요청 snapshot을 다시 확인한다. 이 preview를 실제 runtime `AA_PFM_input.TXT`라고 표시하지 않는다.
+  8. 검토 snapshot이 바뀌지 않은 경우에만 기존 `submitSimulationJob` helper로 job을 제출한다.
+- Validation: input template, 합금계, 조성, 시뮬레이션 타입 등 과학 입력은 frontend가 추론하지 않는다. Solute는 finite `0 <= value < 1`, 합은 `1` 미만이고 명시한 cooling rate는 finite 양수여야 한다. Catalog label은 value type/unit/default/required rule이 아니며, 확인되지 않은 rule을 추론하지 않는다. Local draft와 backend validation을 모두 통과해야 실행할 수 있다.
 - Empty state: 사용자는 수동 입력과 Chat 기반 초안 생성 중 하나를 선택할 수 있다.
-- Error state: create/update/validation 오류는 Parameters 편집 상태와 API error details에 남기고 job을 제출하지 않는다. 422의 `input_template`은 camelCase `inputTemplate` control에 연결하고 raw path는 `sourceField`에만 남긴다. 수동 경로는 chat session이나 chat message를 생성하지 않는다.
+- Error state: create/update/validation 오류는 Parameters 편집 상태와 API error details에 남기고 job을 제출하지 않는다. 422의 `input_template`은 camelCase `inputTemplate` control에 연결하고, catalog validation path는 `parameters` 바로 아래 exact case-sensitive key로 해당 category/input에 연결한다. Nested value path가 다른 catalog key 이름을 포함해도 top-level parameter를 유지하며 `Vm_AL`과 `VM_Al`은 서로 다른 field다. Raw path는 `sourceField`에만 남긴다. 수동 경로는 chat session이나 chat message를 생성하지 않는다.
 - Retry or recovery: 저장 실패 시 입력값을 유지해 수정·재저장할 수 있다. 실행 전 서버 snapshot이 바뀌면 최신 값을 다시 검토해야 한다. Job create timeout/network/502(HTTP 408/504 포함)는 아래 Job Monitoring 흐름에서 목록을 재조정하며 같은 POST를 자동 재전송하지 않는다.
 - Side effects: 저장 전 local draft는 서버 상태를 변경하지 않는다. 최초 저장에서만 chat과 연결되지 않은 simulation을 생성하고, 실행 확인 후 job을 생성한다.
 - Related API: `POST /api/v1/simulations`, `PATCH /api/v1/simulations/{simulationId}`, `GET /api/v1/simulations/{simulationId}`, `GET /api/v1/simulations/{simulationId}/input-preview`, `POST /api/v1/simulations/{simulationId}/jobs`

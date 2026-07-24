@@ -221,6 +221,8 @@
     "lib/api/http.test.ts",
     "lib/api/jobs.ts",
     "lib/api/jobs.test.ts",
+    "lib/api/labSimulationParameterCatalog.ts",
+    "lib/api/labSimulationParameterCatalog.test.ts",
     "lib/api/legacyAdapters.test.ts",
     "lib/api/legacyAiChat.ts",
     "lib/api/legacySimulation.ts",

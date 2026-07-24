@@ -218,6 +218,51 @@ describe('apiClient auth flow', () => {
     });
   });
 
+  it('preserves exact catalog keys in FastAPI validation paths', async () => {
+    fetchMock().mockResolvedValueOnce(
+      jsonResponse(
+        {
+          detail: [
+            {
+              loc: ['body', 'parameters', 'NUCL_BAN_RADIUS'],
+              msg: 'Invalid nucleation ban radius',
+              type: 'value_error',
+              input: -1,
+            },
+            {
+              loc: ['body', 'parameters', 'Vm_AL'],
+              msg: 'Invalid first Al molar volume',
+              type: 'value_error',
+            },
+            {
+              loc: ['body', 'parameters', 'VM_Al'],
+              msg: 'Invalid second Al molar volume',
+              type: 'value_error',
+            },
+          ],
+        },
+        { status: 422 },
+      ),
+    );
+
+    await expect(apiRequest('/api/v1/simulations/sim-1')).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR',
+      status: 422,
+      details: {
+        invalidFields: [
+          'parameters.NUCL_BAN_RADIUS',
+          'parameters.Vm_AL',
+          'parameters.VM_Al',
+        ],
+        validationErrors: [
+          { field: 'parameters.NUCL_BAN_RADIUS' },
+          { field: 'parameters.Vm_AL' },
+          { field: 'parameters.VM_Al' },
+        ],
+      },
+    });
+  });
+
   it('aborts requests when an opt-in timeout elapses', async () => {
     vi.useFakeTimers();
     fetchMock().mockImplementationOnce((_input, init) => new Promise((_resolve, reject) => {

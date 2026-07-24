@@ -6,6 +6,7 @@ import type {
   SimulationStatus,
   VisualizationStatus,
 } from '@/lib/api/sharedTypes';
+import type { LabSimulationParameterKey } from '@/lib/api/labSimulationParameterCatalog';
 import type { LabInputTemplate } from '@/lib/api/simulations';
 
 export type {
@@ -56,6 +57,10 @@ export type ManualParameterValue =
   | ManualParameterValue[]
   | { [key: string]: ManualParameterValue };
 
+export type LabSimulationParameterValues = Partial<
+  Record<LabSimulationParameterKey, ManualParameterValue>
+>;
+
 export interface EditableSimulationParameters {
   alloySystem: string;
   inputTemplate: LabInputTemplate | '';
@@ -64,7 +69,7 @@ export interface EditableSimulationParameters {
   coolingRate: number | null;
   dimension: string;
   simulationType: string;
-  extraParameters: Record<string, ManualParameterValue>;
+  extraParameters: LabSimulationParameterValues;
 }
 
 export interface SimulationWarning {

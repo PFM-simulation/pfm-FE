@@ -120,8 +120,22 @@ export function extractWarnings(payload: unknown): SimulationWarning[] {
   });
 }
 
+export function getEffectiveMpiPartition(parameters: WorkflowParameters): unknown[] | null {
+  const legacyPartition = Array.isArray(parameters.mpiPartition)
+    ? parameters.mpiPartition
+    : [];
+  const partitionKeys = ['NPX', 'NPY', 'NPZ'] as const;
+  const partition = partitionKeys.map((key, index) => (
+    Object.prototype.hasOwnProperty.call(parameters, key)
+      ? parameters[key]
+      : legacyPartition[index]
+  ));
+
+  return partition.some(value => value !== undefined) ? partition : null;
+}
+
 export function computeExpectedProcessCount(parameters: WorkflowParameters): number | null {
-  const part = parameters.mpiPartition;
+  const part = getEffectiveMpiPartition(parameters);
   if (!Array.isArray(part) || part.length === 0) return null;
 
   let count = 1;
