@@ -1,10 +1,16 @@
 # 상태 문서 - pfm-FE
 
+## 2026-07-24 Simulation2 Session Entry State
+| State | Owner | Source of Truth | Persisted | Notes |
+| --- | --- | --- | --- | --- |
+| session entry resolution | `ChatSessionEntryGate` | `GET /api/v1/chat-sessions?page=1&size=1` ordered by `updatedAt DESC, createdAt DESC` | URL only | `/simulation2`에 session query가 없으면 최신 사용 세션을 `/simulation2?session={sessionId}`로 연다. 세션이 없을 때만 중앙 생성 버튼을 표시한다. |
+| create-session dialog state | `ChatSessionEntryGate` or `Simulation2Page` + `CreateChatSessionDialog` | User title input and `POST /api/v1/chat-sessions` response | No | Dialog는 제목 입력·검증·focus만 소유하고, API 호출과 route 전환은 각 controller 경계가 담당한다. 기존 세션은 생성 성공 전까지 초기화하지 않는다. |
+
 ## 2026-07-23 Simulation2 Manual Parameter State
 | State | Owner | Source of Truth | Persisted | Notes |
 | --- | --- | --- | --- | --- |
-| unsaved manual parameter draft | `Simulation2Page` + `ParameterPanel` | User input in `editableParams` and numeric draft state | No | 수동 진입 시 simulation이나 chat session을 생성하지 않는다. 합금계·조성·시뮬레이션 타입은 비어 있고 사용자가 직접 입력한다. |
-| saved manual simulation | `Simulation2Page` workflow state | `createSimulation`/`updateSimulation` response | Backend | 최초 저장에서 `chatSessionId` 없이 생성한다. 이후 `simulationId`, normalized parameters, `isExecutable`, `missingFields`, `warnings`는 backend 응답이 authoritative하다. |
+| unsaved manual parameter draft | `Simulation2Page` + `ParameterPanel` | User input in `editableParams` and numeric draft state | No | 활성 chat session 아래에서 local draft만 만들며 아직 simulation은 생성하지 않는다. 합금계·조성·시뮬레이션 타입은 비어 있고 사용자가 직접 입력한다. |
+| saved manual simulation | `Simulation2Page` workflow state | `createSimulation`/`updateSimulation` response | Backend | 최초 저장에서 활성 `chatSessionId`를 포함해 생성한다. 이후 `simulationId`, normalized parameters, `isExecutable`, `missingFields`, `warnings`는 backend 응답이 authoritative하다. |
 | manual draft dirty state | `Simulation2Page` | `editableParams`와 마지막 적용 parameter snapshot 비교 | No | dirty 상태에서는 실행을 막고 저장을 먼저 요구한다. 저장 실패 시 draft를 유지한다. |
 | manual run review snapshot | `Simulation2Page` | 저장된 simulation detail과 server input preview | No | 검토 dialog를 연 뒤 서버 입력이 바뀌면 제출하지 않고 최신 입력을 다시 검토하게 한다. |
 
@@ -95,7 +101,7 @@
 | workbench panel width state | `components/simulation/workbench/PfmWorkbenchLayout/PfmWorkbenchLayout.tsx` local state | 사용자가 데스크톱 layout에서 좌측 또는 우측 패널 경계 handle을 drag하거나 키보드로 조절한 폭 | No | 좌측 세션 트리와 우측 context panel의 grid column 폭에만 적용되는 UI-local 상태다. 중앙 workspace가 최소 폭을 유지하도록 각 패널 폭은 min/max 범위로 제한하며 workflow/API 상태와 분리한다. |
 | workbench height state | `components/simulation/workbench/PfmWorkbenchLayout/PfmWorkbenchLayout.tsx` local state | 사용자가 데스크톱에서 워크벤치 하단 전체 높이 handle을 drag하거나 키보드로 조절한 높이, 또는 compact layout viewport height | No | 데스크톱에서는 최소 높이만 보장하고 고정 최대값이나 viewport 상한 없이 좌측 세션 트리, 중앙 workspace, 우측 context panel의 공통 세로 높이에 적용한다. Compact layout에서는 하단 handle을 숨기고 viewport 기준 높이를 적용해 중앙 workspace와 overlay drawer가 작은 화면을 과점하지 않게 한다. |
 | workbench panel scroll state | Browser scroll containers in `PfmWorkbenchLayout`, `SimulationTreeSidebar`, tab views, context panels | 사용자 패널별 스크롤 위치 | No | 좌측, 중앙, 우측 패널은 조절 가능한 workbench 높이 안에서 독립적인 내부 스크롤 경계를 가진다. 중앙 `WorkbenchTabs`는 content height만 전달하고, 채팅 탭은 message timeline만 스크롤해 하단 입력 영역을 유지하며 Result Explorer 탭은 자체 content 스크롤을 가진다. 스크롤 위치는 브라우저 UI-local 상태이며 API 상태와 분리한다. |
-| simulation tree expansion state | `components/simulation/workbench/SimulationTreeSidebar.tsx` | 사용자 tree row toggle, 현재 session/simulation 자동 expansion | No | chat session -> linked simulation -> selected simulation jobs 구조를 표시한다. simulation job 패널을 펼치면 해당 simulation을 선택해 cache-only job query가 실제 목록을 다시 읽도록 한다. |
+| simulation tree expansion state | `components/simulation/workbench/SimulationTreeSidebar.tsx` | 사용자 session row toggle과 현재 session 자동 expansion | No | session 하나의 expander가 linked simulation과 현재 simulation jobs를 함께 표시한다. simulation과 job에 별도 folder expander를 두지 않는다. |
 | simulation tree pagination state | `components/simulation/workbench/SimulationTreeSidebar.tsx` + `useChatSessions` | backend chat session page/total response, user previous/next intent, current simulation job page | No | 세션 목록은 좌측 패널 상단 컨트롤에서 `GET /api/v1/chat-sessions?page&size` 응답의 page/total로 이동한다. 현재 simulation의 job 목록은 이미 로드된 cache-only jobs 배열을 8개 단위로 나눠 표시하고, active job이 있으면 해당 job page로 자동 보정한다. |
 | chat session mutation state | `useChatSessions` + `SimulationTreeSidebar`/`ChatPanel` + `Simulation2Page` | 사용자 rename/delete intent, `PATCH/DELETE /api/v1/chat-sessions/{sessionId}` response | No | 좌측 트리는 row-level editing/deleting pending state와 rename validation error를 관리하고, 채팅 header는 현재 session title edit/delete pending state를 관리한다. rename 성공은 session/simulation 목록을 다시 읽고 현재 session이면 current chat session summary와 workflow title을 갱신한다. delete 성공은 목록을 다시 읽고 현재 session이면 workflow와 visualization state를 초기화한다. |
 

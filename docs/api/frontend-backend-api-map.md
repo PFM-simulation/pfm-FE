@@ -4,15 +4,15 @@
 
 ## 2026-07-23 Simulation2 Manual Parameter Submission
 
-채팅 없는 수동 흐름은 새 API 계약을 추가하지 않고 기존 simulation/job helper를 조합한다.
+활성 채팅 세션 아래의 수동 흐름은 새 API 계약을 추가하지 않고 기존 simulation/job helper를 조합한다.
 
 | Frontend helper/component | Backend endpoint family | Query/body policy | Test |
 | --- | --- | --- | --- |
-| `createSimulation` in `lib/api/simulations.ts` | `POST /api/v1/simulations` | 수동 최초 저장은 `{ title }`만 보내고 `chatSessionId`를 생략한다. | `components/pages/simulation/Simulation2Page.test.tsx` |
+| `createSimulation` in `lib/api/simulations.ts` | `POST /api/v1/simulations` | 수동 최초 저장은 `{ title, chatSessionId }`를 보내 활성 session 아래에 simulation을 생성한다. | `components/pages/simulation/Simulation2Page.test.tsx` |
 | `updateSimulation` in `lib/api/simulations.ts` | `PATCH /api/v1/simulations/{simulationId}` | `buildUpdateSimulationBody`가 편집 view model을 기존 `{ parameters }` DTO로 변환한다. Backend `isExecutable`, `missingFields`, `warnings`를 저장 결과로 사용한다. | `components/pages/simulation/simulation2/simulationParameterMappers.test.ts`, `components/pages/simulation/Simulation2Page.test.tsx` |
 | `getSimulation`, `getSimulationInputPreview`, `submitSimulationJob` | simulation detail/input-preview/job endpoint family | 실행 검토 시 저장된 detail과 input preview를 다시 비교하고, 동일한 snapshot일 때만 `{ autoVisualization: false }`로 job을 제출한다. | `components/pages/simulation/Simulation2Page.test.tsx` |
 
-수동 경로는 `createChatSession`이나 `sendChatSessionMessage`를 호출하지 않는다. Presentation component는 endpoint 문자열이나 API DTO를 직접 만들지 않는다.
+수동 파라미터 저장 경로는 session이 이미 활성화된 상태에서 동작하며 `sendChatSessionMessage`를 호출하지 않는다. Presentation component는 endpoint 문자열이나 API DTO를 직접 만들지 않는다.
 
 ## 2026-07-11 Feedback Features
 

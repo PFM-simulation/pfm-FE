@@ -11,6 +11,7 @@ import {
   usePfmDraftStore,
 } from '@/components/simulation/sessions/usePfmDraftStore';
 import { useSimulationJobResults } from '@/components/simulation/sessions/useSimulationJobResults';
+import { CreateChatSessionDialog } from '@/components/simulation/sessions/CreateChatSessionDialog';
 import { Button } from '@/components/ui/button';
 import {
   AlertDialog,
@@ -536,6 +537,10 @@ export function Simulation2Page({
     null,
   ]);
   const [currentChatSession, setCurrentChatSession] = useState<ChatSessionSummary | null>(null);
+  const [isCreateSessionDialogOpen, setIsCreateSessionDialogOpen] = useState(false);
+  const [isCreatingChatSession, setIsCreatingChatSession] = useState(false);
+  const [createSessionError, setCreateSessionError] = useState<string | null>(null);
+  const createSessionOpenerRef = useRef<HTMLElement | null>(null);
   const [selectedResultSummary, setSelectedResultSummary] = useState<ResultSummary | null>(null);
   const [selectedResultField, setSelectedResultField] = useState<string | null>(null);
   const canViewNodeMonitoring = canAccessNodeMonitoring(userRole);
@@ -929,14 +934,36 @@ export function Simulation2Page({
   }, [router, workflow.chatSessionId, resetSessionState]);
 
   const handleNewSession = useCallback(() => {
-    // 항상 resetSessionState 호출. 기존엔 chatSessionId+messages 가 비어있으면 skip 했는데,
-    // restore 가 진행 중이라 둘 다 비어있는 경우 setIsLoading(false) 가 호출되지 않아
-    // 채팅 입력이 비활성화로 잠기는 race 가 있었다.
-    // resetSessionState 자체는 idempotent 라 추가 호출이 부작용 없음.
-    resetSessionState();
-    clearChatInputDraft(null);
-    router.replace('/simulation2');
-  }, [clearChatInputDraft, router, resetSessionState]);
+    createSessionOpenerRef.current = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
+    setCreateSessionError(null);
+    setIsCreateSessionDialogOpen(true);
+  }, []);
+
+  const handleCreateSession = useCallback(async (title: string) => {
+    setIsCreatingChatSession(true);
+    setCreateSessionError(null);
+
+    try {
+      const session = await createChatSession({ title });
+      resetSessionState();
+      clearChatInputDraft(null);
+      setCurrentChatSession(session);
+      setWorkflow({
+        ...INITIAL_WORKFLOW,
+        chatSessionId: session.sessionId,
+        currentStep: statusLabels.idle,
+      });
+      setSessionListRefreshKey(key => key + 1);
+      setIsCreateSessionDialogOpen(false);
+      router.replace(`/simulation2?session=${encodeURIComponent(session.sessionId)}`);
+    } catch (createError) {
+      setCreateSessionError(normalizeApiError(createError).userMessage);
+    } finally {
+      setIsCreatingChatSession(false);
+    }
+  }, [clearChatInputDraft, resetSessionState, router, statusLabels.idle]);
 
   const handleDeletedSession = useCallback((session: ChatSessionSummary) => {
     if (session.sessionId !== workflow.chatSessionId) return;
@@ -1687,11 +1714,14 @@ export function Simulation2Page({
   // ---------- Update simulation parameters ----------
   const ensureManualSimulation = useCallback(async (params: EditableSimulationParameters) => {
     if (workflow.simulationId) return workflow.simulationId;
+    if (!workflow.chatSessionId) {
+      throw new Error(t('simulation2.sessionCreate.sessionRequired'));
+    }
 
     const title = sanitizeSimulationTitle(`${params.alloySystem || 'Manual PFM'} ${params.dimension || '2D'} manual simulation`);
     const simDetail = await createSimulation({
       title,
-      ...(workflow.chatSessionId ? { chatSessionId: workflow.chatSessionId } : {}),
+      chatSessionId: workflow.chatSessionId,
     });
     const createdWarnings = extractWarnings(simDetail);
 
@@ -1932,7 +1962,7 @@ export function Simulation2Page({
   }, []);
 
   const handleCreateManualDraft = useCallback(() => {
-    if (editableParams || workflow.simulationId || isLoading) return;
+    if (!workflow.chatSessionId || editableParams || workflow.simulationId || isLoading) return;
 
     appliedEditableParamsRef.current = null;
     setManualParameterInputs({});
@@ -1946,7 +1976,7 @@ export function Simulation2Page({
       errorDetails: null,
       warnings: [],
     }));
-  }, [editableParams, isLoading, t, workflow.simulationId]);
+  }, [editableParams, isLoading, t, workflow.chatSessionId, workflow.simulationId]);
 
   useEffect(() => {
     if (!editableParams) {
@@ -2480,6 +2510,24 @@ export function Simulation2Page({
   // ---------- Render ----------
   return (
     <>
+    <CreateChatSessionDialog
+      open={isCreateSessionDialogOpen}
+      creating={isCreatingChatSession}
+      error={createSessionError}
+      onOpenChange={(open) => {
+        setIsCreateSessionDialogOpen(open);
+        if (!open) setCreateSessionError(null);
+      }}
+      onCreate={handleCreateSession}
+      onCloseAutoFocus={(event) => {
+        event.preventDefault();
+        const returnTarget = createSessionOpenerRef.current;
+        createSessionOpenerRef.current = null;
+        if (returnTarget?.isConnected && !returnTarget.matches(':disabled')) {
+          returnTarget.focus();
+        }
+      }}
+    />
     <PreRunReviewDialog
       open={isRunReviewOpen}
       simulationTitle={workflow.simulationTitle || t('simulation2.title')}

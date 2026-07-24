@@ -831,6 +831,41 @@ describe('Simulation2Page chat input', () => {
       .toBeGreaterThan(refreshKeyBeforeRename);
   });
 
+  it('creates and opens a named session from the sidebar dialog', async () => {
+    const user = userEvent.setup();
+    mockRestoredSession();
+    mocks.createChatSession.mockResolvedValue({
+      sessionId: 'session-new',
+      title: 'New parameter study',
+      status: 'active',
+      linkedSimulationId: null,
+      createdAt: '2026-07-24T01:00:00.000+09:00',
+      updatedAt: '2026-07-24T01:00:00.000+09:00',
+    });
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+
+    await screen.findByText('Old Simulation');
+    await user.click(screen.getByTitle('New chat'));
+
+    const dialog = screen.getByRole('dialog', { name: 'Create a new session' });
+    await user.type(
+      within(dialog).getByRole('textbox', { name: 'Session title' }),
+      'New parameter study',
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Create and open' }));
+
+    await waitFor(() => {
+      expect(mocks.createChatSession).toHaveBeenCalledWith({
+        title: 'New parameter study',
+      });
+      expect(mocks.routerReplace).toHaveBeenCalledWith(
+        '/simulation2?session=session-new',
+      );
+    });
+    expect(mocks.sendChatSessionMessage).not.toHaveBeenCalled();
+  });
+
   it('starts URL restore session metadata and message requests in parallel', async () => {
     const sessionRequest = createDeferred<{
       sessionId: string;
@@ -913,13 +948,13 @@ describe('Simulation2Page chat input', () => {
     expect(usePfmDraftStore.getState().getParameterDraft('sim-1')).toBeNull();
   });
 
-  it('creates, saves, and submits a simulation from manual parameters without using Chat', async () => {
+  it('creates, saves, and submits manual parameters under the active chat session', async () => {
     const user = userEvent.setup();
     const createdSimulation = {
       simulationId: 'manual-sim-1',
       title: 'Al-Si 2D manual simulation',
       status: 'draft',
-      chatSessionId: null,
+      chatSessionId: 'session-1',
       simulationType: null,
       alloySystem: null,
       composition: null,
@@ -966,8 +1001,17 @@ describe('Simulation2Page chat input', () => {
       summary: 'Al-Si, 2D',
       generatedAt: '2026-07-23T00:01:30.000Z',
     });
+    mocks.getChatSession.mockResolvedValue({
+      sessionId: 'session-1',
+      title: 'Manual parameter session',
+      status: 'active',
+      linkedSimulationId: null,
+      createdAt: '2026-07-23T00:00:00.000Z',
+      updatedAt: '2026-07-23T00:00:00.000Z',
+    });
+    mocks.getChatSessionMessages.mockResolvedValue({ items: [] });
 
-    render(<Simulation2Page />);
+    render(<Simulation2Page initialSessionId="session-1" />);
 
     await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
     await user.click(screen.getByRole('button', { name: 'Enter parameters manually' }));
@@ -996,6 +1040,7 @@ describe('Simulation2Page chat input', () => {
     await waitFor(() => {
       expect(mocks.createSimulation).toHaveBeenCalledWith({
         title: 'Al-Si 2D manual simulation',
+        chatSessionId: 'session-1',
       });
       expect(mocks.updateSimulation).toHaveBeenCalledWith('manual-sim-1', {
         parameters: expect.objectContaining({

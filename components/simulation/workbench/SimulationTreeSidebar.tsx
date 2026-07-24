@@ -237,7 +237,6 @@ function SimulationTreeSidebarContent({
 }: SimulationTreeSidebarProps & { jobResults: SimulationJobResultsState }) {
   const { language, t } = useOptionalLanguage();
   const [expandedSessions, setExpandedSessions] = useState<Set<string>>(() => new Set());
-  const [expandedSimulations, setExpandedSimulations] = useState<Set<string>>(() => new Set());
   const [jobPageBySimulationId, setJobPageBySimulationId] = useState<Record<string, number>>({});
   const [deleteTarget, setDeleteTarget] = useState<ChatSessionSummary | null>(null);
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
@@ -320,12 +319,6 @@ function SimulationTreeSidebarContent({
   }, [currentSessionId]);
 
   useEffect(() => {
-    if (currentSimulationId) {
-      setExpandedSimulations(current => new Set(current).add(currentSimulationId));
-    }
-  }, [currentSimulationId]);
-
-  useEffect(() => {
     if (!currentSimulationId || !currentJobId || activeJobs.length === 0) return;
 
     const currentJobIndex = activeJobs.findIndex(job => job.id === currentJobId);
@@ -350,17 +343,6 @@ function SimulationTreeSidebarContent({
       ...current,
       [simulationId]: page,
     }));
-  };
-  const toggleSimulationExpansion = (
-    simulation: SimulationNode,
-  ) => {
-    const willExpand = !expandedSimulations.has(simulation.id);
-    toggleExpanded(setExpandedSimulations, simulation.id);
-
-    if (!willExpand) return;
-    if (simulation.id === currentSimulationId) {
-      void refreshJobs();
-    }
   };
   const startRename = (session: ChatSessionSummary) => {
     if (actionsDisabled || deletingSessionId || renamingSessionId || deleteTarget) return;
@@ -683,12 +665,10 @@ function SimulationTreeSidebarContent({
                           simulation={node.simulation}
                           currentSimulationId={currentSimulationId}
                           currentJobId={currentJobId}
-                          expanded={expandedSimulations.has(node.simulation.id)}
                           jobPage={jobPageBySimulationId[node.simulation.id] ?? 1}
                           jobsLoading={jobsLoading && node.simulation.id === currentSimulationId}
                           actionsDisabled={actionsDisabled}
                           simulationSummary={simulationSummary}
-                          onToggle={() => toggleSimulationExpansion(node.simulation!)}
                           onJobPageChange={setJobPage}
                           onSelectSimulation={onSelectSimulation}
                           onCancelJob={onCancelJob}
@@ -744,12 +724,10 @@ function SimulationTreeSimulation({
   simulation,
   currentSimulationId,
   currentJobId,
-  expanded,
   jobPage,
   jobsLoading,
   actionsDisabled,
   simulationSummary,
-  onToggle,
   onJobPageChange,
   onSelectSimulation,
   onCancelJob,
@@ -757,12 +735,10 @@ function SimulationTreeSimulation({
   simulation: SimulationNode;
   currentSimulationId: string | null;
   currentJobId: string | null;
-  expanded: boolean;
   jobPage: number;
   jobsLoading: boolean;
   actionsDisabled: boolean;
   simulationSummary: SimulationSummary | null;
-  onToggle: () => void;
   onJobPageChange: (simulationId: string, page: number) => void;
   onSelectSimulation: (simulation: SimulationSummary) => void;
   onCancelJob: (jobId: string) => void;
@@ -780,22 +756,7 @@ function SimulationTreeSimulation({
 
   return (
     <div className="space-y-1">
-      <div className="flex items-center gap-1">
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className="h-9 w-9 shrink-0 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
-          onClick={onToggle}
-          title={expanded ? t('simulation2.sidebar.collapse') : t('simulation2.sidebar.expand')}
-          aria-label={`${simulation.title || t('simulation2.sidebar.simulationFallback')}: ${expanded ? t('simulation2.sidebar.collapse') : t('simulation2.sidebar.expand')}`}
-          aria-expanded={expanded}
-        >
-          <ChevronRight
-            className={`h-3.5 w-3.5 transition-transform duration-200 motion-reduce:transition-none ${expanded ? 'rotate-90' : ''}`}
-            aria-hidden="true"
-          />
-        </Button>
+      <div className="flex items-center">
         <button
           type="button"
           className={`relative isolate flex min-h-11 min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-[var(--pfm-radius-control,0.5rem)] px-2 py-2 text-left text-[13px] transition-colors before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:origin-center before:rounded-r-full before:bg-[var(--pfm-primary,#07539a)] before:transition-transform before:duration-200 before:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--pfm-primary,#07539a)] motion-reduce:transition-none motion-reduce:before:transition-none ${
@@ -811,8 +772,7 @@ function SimulationTreeSimulation({
         </button>
       </div>
 
-      {expanded && (
-        <div className="ml-9 space-y-1 border-l border-[var(--pfm-border,#e2e8f0)] pl-2">
+      <div className="ml-4 space-y-1 pl-2">
           {jobsLoading && simulation.jobs.length === 0 ? (
             <p className="px-2 py-2 text-xs text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.sidebar.jobsLoading')}</p>
           ) : simulation.jobs.length === 0 ? (
@@ -861,8 +821,7 @@ function SimulationTreeSimulation({
               )}
             </>
           )}
-        </div>
-      )}
+      </div>
     </div>
   );
 }
