@@ -28,7 +28,13 @@ export const RESULT_FILE_TYPES = ['input', 'output', 'log', 'metadata', 'image',
 
 export type ResultFileType = (typeof RESULT_FILE_TYPES)[number];
 
-export const VISUALIZATION_STATUSES = ['created', 'active', 'closed', 'failed'] as const;
+export const VISUALIZATION_STATUSES = [
+  'created',
+  'active',
+  'closing',
+  'closed',
+  'failed',
+] as const;
 
 export type VisualizationStatus = (typeof VISUALIZATION_STATUSES)[number];
 

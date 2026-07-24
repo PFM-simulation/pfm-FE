@@ -1,25 +1,53 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 
 import { AlertTriangle, CheckCircle2, Plus, Trash2 } from 'lucide-react';
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from '@/components/ui/accordion';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
+import {
+  normalizeApiError,
+  type ValidationErrorItem,
+} from '@/lib/api/errors';
+import {
+  extractLabSimulationParameterKeyFromValidationPath,
+  LAB_SIMULATION_PARAMETER_CATEGORIES,
+  type LabSimulationParameterKey,
+} from '@/lib/api/labSimulationParameterCatalog';
+import { LAB_INPUT_TEMPLATE_GROUPS } from '@/lib/api/simulations';
 import { cn } from '@/lib/utils';
 
 import type { EditableSimulationParameters, ManualParameterValue, WorkflowState } from './workflowTypes';
 import { getCoreNumericDraftKey, isInvalidCoreNumericDraft } from './parameterNumericDraft';
 import styles from './ParameterPanel.module.css';
 
-function formatManualParameterValue(key: string, value: ManualParameterValue): string {
+const EMPTY_INPUT_TEMPLATE_VALUE = '__select_input_template__';
+const GRID_PARAMETER_INDEX_BY_KEY: Partial<Record<LabSimulationParameterKey, number>> = {
+  IMORI: 0,
+  JMORI: 1,
+  KMORI: 2,
+};
+
+function formatManualParameterValue(value: ManualParameterValue): string {
   if (typeof value === 'string') return value;
   if (value === null) return '';
-  if (key === 'phases' || key === 'mpiPartition') {
-    return Array.isArray(value) ? value.join(', ') : String(value ?? '');
-  }
   if (value !== null && typeof value === 'object') {
     return JSON.stringify(value);
   }
@@ -33,12 +61,15 @@ interface EditableParameterFieldsProps {
   displayMissingFields: string[];
   getParameterInputClass: (field: string, baseClass?: string) => string;
   isParameterFieldInvalid: (field: string) => boolean;
-  validationDescriptionId?: string;
+  validationInvalidFields: string[];
+  validationErrors: ValidationErrorItem[];
+  validationUserMessage: string;
   numericDraftDescriptionId: string;
   manualParameterInputs: Record<string, string>;
   hasInvalidNumericDraft: boolean;
   invalidExtraParameterKeys: string[];
   isLoading: boolean;
+  isSubmissionLocked: boolean;
   mpiPartition: unknown[] | null;
   expectedProcessCount: number | null;
   onAlloySystemChange: (value: string) => void;
@@ -50,9 +81,9 @@ interface EditableParameterFieldsProps {
   onCoolingRateChange: (value: string) => void;
   onDimensionChange: (value: string) => void;
   onGridSizeChange: (index: number, value: string) => void;
+  onInputTemplateChange: (value: EditableSimulationParameters['inputTemplate']) => void;
   onSimulationTypeChange: (value: EditableSimulationParameters['simulationType']) => void;
-  onExtraParameterChange: (key: string, rawValue: string) => void;
-  onExtraParameterRemove: (key: string) => void;
+  onExtraParameterChange: (key: LabSimulationParameterKey, rawValue: string) => void;
   onSaveParameters: () => void | Promise<void>;
 }
 
@@ -63,12 +94,15 @@ function EditableParameterFields({
   displayMissingFields,
   getParameterInputClass,
   isParameterFieldInvalid,
-  validationDescriptionId,
+  validationInvalidFields,
+  validationErrors,
+  validationUserMessage,
   numericDraftDescriptionId,
   manualParameterInputs,
   hasInvalidNumericDraft,
   invalidExtraParameterKeys,
   isLoading,
+  isSubmissionLocked,
   mpiPartition,
   expectedProcessCount,
   onAlloySystemChange,
@@ -80,47 +114,105 @@ function EditableParameterFields({
   onCoolingRateChange,
   onDimensionChange,
   onGridSizeChange,
+  onInputTemplateChange,
   onSimulationTypeChange,
   onExtraParameterChange,
-  onExtraParameterRemove,
   onSaveParameters,
 }: EditableParameterFieldsProps) {
   const { t } = useOptionalLanguage();
   const fieldIdPrefix = useId();
-  const [extraParameterKey, setExtraParameterKey] = useState('');
-  const [extraParameterValue, setExtraParameterValue] = useState('');
   const [showAllMissingFields, setShowAllMissingFields] = useState(false);
+  const [expandedParameterCategories, setExpandedParameterCategories] = useState<string[]>([
+    LAB_SIMULATION_PARAMETER_CATEGORIES[0].id,
+  ]);
   const soluteEntries = Object.entries(editableParams.composition.solutes);
-  const extraParameterEntries = Object.entries(editableParams.extraParameters ?? {});
   const getFieldId = (field: string) => `${fieldIdPrefix}-${field}`;
   const uniqueMissingFields = Array.from(new Set(displayMissingFields));
-  const normalizeFieldName = (field: string) => field
+  const normalizeFieldPath = (field: string) => field
     .replace(/^(parameters|simulation)\./, '')
-    .replace(/[^a-zA-Z0-9]/g, '')
-    .toLowerCase();
+    .split('.')
+    .filter(Boolean)
+    .map(segment => segment.replace(/[^a-zA-Z0-9]/g, '').toLowerCase())
+    .join('.');
   const getFieldAliases = (field: string) => {
     const aliases: Record<string, string[]> = {
       alloy_system: ['alloy_system', 'alloySystem'],
       composition: ['composition', 'composition.solvent', 'composition.solutes'],
-      cooling_rate: ['cooling_rate', 'coolingRate'],
       dimension: ['dimension'],
-      grid_size: ['grid_size', 'gridSize'],
+      input_template: ['input_template', 'inputTemplate'],
       simulation_type: ['simulation_type', 'simulationType'],
     };
 
-    if (field.startsWith('extraParameters.')) {
-      const parameterKey = field.slice('extraParameters.'.length);
-      return [field, parameterKey, `parameters.${parameterKey}`];
+    const catalogKey = extractLabSimulationParameterKeyFromValidationPath(field);
+    if (catalogKey) {
+      return [catalogKey, `parameters.${catalogKey}`];
     }
 
     return aliases[field] ?? [field];
   };
   const getMatchingMissingField = (field: string) => {
-    const aliases = getFieldAliases(field).map(normalizeFieldName);
+    const catalogKey = extractLabSimulationParameterKeyFromValidationPath(field);
+    if (catalogKey) {
+      return uniqueMissingFields.find(
+        missingField => (
+          extractLabSimulationParameterKeyFromValidationPath(missingField) === catalogKey
+        ),
+      );
+    }
+
+    const aliases = getFieldAliases(field).map(normalizeFieldPath);
     return uniqueMissingFields.find((missingField) => {
-      const normalizedMissingField = normalizeFieldName(missingField);
-      return aliases.some(alias => normalizedMissingField === alias || normalizedMissingField.startsWith(alias));
+      const normalizedMissingField = normalizeFieldPath(missingField);
+      return aliases.some(alias => (
+        normalizedMissingField === alias
+        || normalizedMissingField.startsWith(`${alias}.`)
+        || alias.startsWith(`${normalizedMissingField}.`)
+      ));
     });
+  };
+  const matchesValidationField = (candidate: string, field: string) => {
+    const candidateCatalogKey = extractLabSimulationParameterKeyFromValidationPath(candidate);
+    const fieldCatalogKey = extractLabSimulationParameterKeyFromValidationPath(field);
+    if (candidateCatalogKey || fieldCatalogKey) {
+      return candidateCatalogKey !== null && candidateCatalogKey === fieldCatalogKey;
+    }
+
+    const normalizedCandidate = normalizeFieldPath(candidate);
+    return getFieldAliases(field)
+      .map(normalizeFieldPath)
+      .some(alias => (
+        normalizedCandidate === alias
+        || normalizedCandidate.startsWith(`${alias}.`)
+        || alias.startsWith(`${normalizedCandidate}.`)
+      ));
+  };
+  const getValidationMessages = (field: string) => Array.from(new Set(
+    validationErrors
+      .filter(item => matchesValidationField(item.field, field))
+      .map(item => item.message.trim())
+      .filter(Boolean),
+  ));
+  const isBackendValidationFieldInvalid = (field: string) => (
+    validationInvalidFields.some(candidate => matchesValidationField(candidate, field))
+    || validationErrors.some(item => matchesValidationField(item.field, field))
+  );
+  const getValidationMessageId = (field: string) => (
+    getFieldId(`validation-${field.replace(/[^a-zA-Z0-9]+/g, '-')}`)
+  );
+  const renderValidationMessages = (field: string, className?: string) => {
+    if (!isBackendValidationFieldInvalid(field)) return null;
+    const messages = getValidationMessages(field);
+    const visibleMessages = messages.length > 0 ? messages : [validationUserMessage];
+
+    return (
+      <div
+        id={getValidationMessageId(field)}
+        role="alert"
+        className={cn('space-y-1 text-xs text-destructive', className)}
+      >
+        {visibleMessages.map(message => <p key={message}>{message}</p>)}
+      </div>
+    );
   };
   const isNumericFieldInvalid = (numericField?: string) => {
     if (!numericField) return false;
@@ -128,23 +220,30 @@ function EditableParameterFields({
     const rawValue = manualParameterInputs[key];
     return rawValue !== undefined && isInvalidCoreNumericDraft(key, rawValue);
   };
-  const getNumericFieldValue = (numericField: string, fallback: number) => (
-    manualParameterInputs[getCoreNumericDraftKey(numericField)] ?? String(fallback)
+  const getNumericFieldValue = (numericField: string, fallback: number | null) => (
+    manualParameterInputs[getCoreNumericDraftKey(numericField)]
+      ?? (fallback === null ? '' : String(fallback))
   );
   const getNumericInputClass = (field: string, numericField: string, baseClass: string) => cn(
     getParameterInputClass(field, baseClass),
     isNumericFieldInvalid(numericField) && 'border-destructive focus-visible:ring-destructive',
   );
   const getFieldAccessibilityProps = (field: string, numericField?: string, extraParameterKey?: string) => {
+    const catalogKey = extractLabSimulationParameterKeyFromValidationPath(field);
     const missingField = getMatchingMissingField(field);
-    const hasValidationError = getFieldAliases(field).some(isParameterFieldInvalid);
+    const hasValidationError = (
+      (!catalogKey && getFieldAliases(field).some(isParameterFieldInvalid))
+      || isBackendValidationFieldInvalid(field)
+    );
     const hasNumericDraftError = isNumericFieldInvalid(numericField);
     const hasExtraParameterDraftError = extraParameterKey
       ? invalidExtraParameterKeys.includes(extraParameterKey)
       : false;
     const describedBy = [
       missingField ? getFieldId(`missing-field-${uniqueMissingFields.indexOf(missingField)}`) : null,
-      hasValidationError ? validationDescriptionId : null,
+      hasValidationError && isBackendValidationFieldInvalid(field)
+        ? getValidationMessageId(field)
+        : null,
       hasNumericDraftError || hasExtraParameterDraftError ? numericDraftDescriptionId : null,
     ].filter((id): id is string => Boolean(id));
 
@@ -152,6 +251,75 @@ function EditableParameterFields({
       'aria-invalid': missingField || hasValidationError || hasNumericDraftError || hasExtraParameterDraftError ? true : undefined,
       'aria-describedby': describedBy.length > 0 ? describedBy.join(' ') : undefined,
     };
+  };
+  const getCatalogParameterNumericField = (key: LabSimulationParameterKey) => {
+    if (key === 'COOLRATE') return 'coolingRate';
+    const gridIndex = GRID_PARAMETER_INDEX_BY_KEY[key];
+    return typeof gridIndex === 'number' ? `gridSize.${gridIndex}` : undefined;
+  };
+  const getCatalogParameterValue = (key: LabSimulationParameterKey) => {
+    if (key === 'COOLRATE') {
+      return getNumericFieldValue('coolingRate', editableParams.coolingRate);
+    }
+
+    const gridIndex = GRID_PARAMETER_INDEX_BY_KEY[key];
+    if (typeof gridIndex === 'number') {
+      return getNumericFieldValue(`gridSize.${gridIndex}`, editableParams.gridSize[gridIndex]);
+    }
+
+    const value = editableParams.extraParameters[key];
+    return manualParameterInputs[key]
+      ?? (value === undefined ? '' : formatManualParameterValue(value));
+  };
+  const getCatalogParameterAccessibilityProps = (key: LabSimulationParameterKey) => {
+    const field = `parameters.${key}`;
+    const keyDescriptionId = getFieldId(`catalog-${key}-key`);
+    const accessibilityProps = getFieldAccessibilityProps(
+      field,
+      getCatalogParameterNumericField(key),
+      key,
+    );
+    const describedBy = [
+      keyDescriptionId,
+      accessibilityProps['aria-describedby'],
+    ].filter((id): id is string => Boolean(id));
+
+    return {
+      ...accessibilityProps,
+      'aria-describedby': describedBy.join(' '),
+    };
+  };
+  const getCatalogParameterInputClass = (key: LabSimulationParameterKey) => {
+    const field = `parameters.${key}`;
+    const numericField = getCatalogParameterNumericField(key);
+    const isInvalid = Boolean(
+      getMatchingMissingField(field)
+      || isBackendValidationFieldInvalid(field)
+      || (numericField && isNumericFieldInvalid(numericField))
+      || invalidExtraParameterKeys.includes(key),
+    );
+
+    return cn(
+      'h-9 min-w-0 text-sm [@media(pointer:coarse)]:h-11',
+      isInvalid && 'border-destructive focus-visible:ring-destructive',
+    );
+  };
+  const handleCatalogParameterChange = (
+    key: LabSimulationParameterKey,
+    rawValue: string,
+  ) => {
+    if (key === 'COOLRATE') {
+      onCoolingRateChange(rawValue);
+      return;
+    }
+
+    const gridIndex = GRID_PARAMETER_INDEX_BY_KEY[key];
+    if (typeof gridIndex === 'number') {
+      onGridSizeChange(gridIndex, rawValue);
+      return;
+    }
+
+    onExtraParameterChange(key, rawValue);
   };
   const missingFieldPreviewCount = 4;
   const visibleMissingFields = showAllMissingFields
@@ -161,15 +329,42 @@ function EditableParameterFields({
     ? []
     : uniqueMissingFields.slice(missingFieldPreviewCount);
 
-  const handleAddExtraParameter = () => {
-    const normalizedKey = extraParameterKey.trim();
-    if (!normalizedKey) {
-      return;
-    }
-    onExtraParameterChange(normalizedKey, extraParameterValue);
-    setExtraParameterKey('');
-    setExtraParameterValue('');
-  };
+  const inputTemplateHintId = getFieldId('input-template-required');
+  const inputTemplateAccessibility = getFieldAccessibilityProps('input_template');
+  const inputTemplateDescribedBy = [
+    inputTemplateAccessibility['aria-describedby'],
+    !editableParams.inputTemplate ? inputTemplateHintId : null,
+  ].filter((id): id is string => Boolean(id)).join(' ') || undefined;
+  const invalidCatalogCategoryIds = LAB_SIMULATION_PARAMETER_CATEGORIES
+    .filter(category => category.parameters.some(({ key }) => {
+      const field = `parameters.${key}`;
+      const numericField = getCatalogParameterNumericField(key);
+
+      return Boolean(
+        getMatchingMissingField(field)
+        || isBackendValidationFieldInvalid(field)
+        || (numericField && isNumericFieldInvalid(numericField))
+        || invalidExtraParameterKeys.includes(key),
+      );
+    }))
+    .map(category => category.id);
+  const invalidCatalogCategorySignature = invalidCatalogCategoryIds.join('|');
+
+  useEffect(() => {
+    if (!invalidCatalogCategorySignature) return;
+
+    setExpandedParameterCategories((currentCategories) => {
+      const invalidCategories = invalidCatalogCategorySignature.split('|');
+      const nextCategories = Array.from(new Set([
+        ...currentCategories,
+        ...invalidCategories,
+      ]));
+
+      return nextCategories.length === currentCategories.length
+        ? currentCategories
+        : nextCategories;
+    });
+  }, [invalidCatalogCategorySignature]);
 
   return (
     <div className="space-y-4 text-sm">
@@ -226,6 +421,63 @@ function EditableParameterFields({
 
       <div className={cn('grid gap-3', styles.twoColumnGrid)}>
         <div className="space-y-1.5">
+          <Label htmlFor={getFieldId('input-template')} className="text-xs text-[var(--pfm-text-muted,#64748b)]">
+            {t('simulation2.parameters.inputTemplate')}
+          </Label>
+          <Select
+            name="inputTemplate"
+            value={editableParams.inputTemplate || EMPTY_INPUT_TEMPLATE_VALUE}
+            onValueChange={(value) => (
+              onInputTemplateChange(
+                value === EMPTY_INPUT_TEMPLATE_VALUE
+                  ? ''
+                  : value as EditableSimulationParameters['inputTemplate'],
+              )
+            )}
+          >
+            <SelectTrigger
+              id={getFieldId('input-template')}
+              className={cn(
+                'h-9 border-[var(--pfm-border,#e2e8f0)] text-sm [@media(pointer:coarse)]:h-11',
+                isBackendValidationFieldInvalid('input_template')
+                && 'border-destructive focus-visible:ring-destructive',
+              )}
+              {...inputTemplateAccessibility}
+              aria-invalid={
+                !editableParams.inputTemplate
+                || inputTemplateAccessibility['aria-invalid']
+                || undefined
+              }
+              aria-describedby={inputTemplateDescribedBy}
+            >
+              <SelectValue placeholder={t('simulation2.parameters.selectInputTemplate')} />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={EMPTY_INPUT_TEMPLATE_VALUE}>
+                {t('simulation2.parameters.selectInputTemplateOption')}
+              </SelectItem>
+              <SelectGroup>
+                <SelectLabel>Aluminum</SelectLabel>
+                {LAB_INPUT_TEMPLATE_GROUPS.aluminum.map(template => (
+                  <SelectItem key={template} value={template}>{template}</SelectItem>
+                ))}
+              </SelectGroup>
+              <SelectGroup>
+                <SelectLabel>NdFeB</SelectLabel>
+                {LAB_INPUT_TEMPLATE_GROUPS.ndfeb.map(template => (
+                  <SelectItem key={template} value={template}>{template}</SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+          {!editableParams.inputTemplate && (
+            <p id={inputTemplateHintId} className="text-xs text-amber-700">
+              {t('simulation2.parameters.inputTemplateRequired')}
+            </p>
+          )}
+          {renderValidationMessages('input_template')}
+        </div>
+        <div className="space-y-1.5">
           <Label htmlFor={getFieldId('alloy-system')} className="text-xs text-[var(--pfm-text-muted,#64748b)]">
             {t('simulation2.parameters.alloySystem')}
           </Label>
@@ -239,6 +491,7 @@ function EditableParameterFields({
             placeholder={t('simulation2.parameters.alloyPlaceholder')}
             {...getFieldAccessibilityProps('alloy_system')}
           />
+          {renderValidationMessages('alloy_system')}
         </div>
         <div className="space-y-1.5">
           <Label htmlFor={getFieldId('solvent')} className="text-xs text-[var(--pfm-text-muted,#64748b)]">
@@ -249,10 +502,11 @@ function EditableParameterFields({
             name="composition.solvent"
             value={editableParams.composition.solvent}
             onChange={(event) => onSolventChange(event.target.value)}
-            className={getParameterInputClass('composition', 'h-9 text-sm [@media(pointer:coarse)]:h-11')}
+            className={getParameterInputClass('composition.solvent', 'h-9 text-sm [@media(pointer:coarse)]:h-11')}
             placeholder={t('simulation2.parameters.solventPlaceholder')}
-            {...getFieldAccessibilityProps('composition')}
+            {...getFieldAccessibilityProps('composition.solvent')}
           />
+          {renderValidationMessages('composition.solvent')}
         </div>
       </div>
 
@@ -265,10 +519,14 @@ function EditableParameterFields({
             <Plus className="mr-1 h-3.5 w-3.5" /> {t('simulation2.parameters.addElement')}
           </Button>
         </div>
+        <p className="text-xs text-[var(--pfm-text-muted,#64748b)]">
+          {t('simulation2.parameters.weightFractionHint')}
+        </p>
         <div className="space-y-2">
           {soluteEntries.map(([element, ratio], index) => {
             const elementInputId = getFieldId(`solute-${index}-element`);
             const ratioInputId = getFieldId(`solute-${index}-ratio`);
+            const validationField = `composition.solutes.${element}`;
             const elementInputLabel = `${t('simulation2.parameters.composition')} ${index + 1} ${t('simulation2.parameters.parameterNamePlaceholder')}`;
             const ratioInputLabel = `${t('simulation2.parameters.composition')} ${element} ${t('simulation2.parameters.valuePlaceholder')}`;
             const removeElementLabel = `${t('simulation2.parameters.delete')} ${element}`;
@@ -283,8 +541,8 @@ function EditableParameterFields({
                   name={`composition.solutes.${index}.element`}
                   value={element}
                   onChange={(event) => onSoluteElementChange(element, event.target.value)}
-                  className={cn(getParameterInputClass('composition'), 'h-9 min-w-0 text-sm [@media(pointer:coarse)]:h-11')}
-                  {...getFieldAccessibilityProps('composition')}
+                  className={cn(getParameterInputClass(validationField), 'h-9 min-w-0 text-sm [@media(pointer:coarse)]:h-11')}
+                  {...getFieldAccessibilityProps(validationField)}
                 />
                 <Label htmlFor={ratioInputId} className="sr-only">
                   {ratioInputLabel}
@@ -296,8 +554,8 @@ function EditableParameterFields({
                   inputMode="text"
                   value={getNumericFieldValue(`composition.solutes.${element}`, ratio)}
                   onChange={(event) => onSoluteWeightChange(element, event.target.value)}
-                  className={getNumericInputClass('composition', `composition.solutes.${element}`, 'h-9 min-w-0 text-right text-sm [@media(pointer:coarse)]:h-11')}
-                  {...getFieldAccessibilityProps('composition', `composition.solutes.${element}`)}
+                  className={getNumericInputClass(validationField, validationField, 'h-9 min-w-0 text-right text-sm [@media(pointer:coarse)]:h-11')}
+                  {...getFieldAccessibilityProps(validationField, validationField)}
                 />
                 <Button
                   type="button"
@@ -311,6 +569,7 @@ function EditableParameterFields({
                 >
                   <Trash2 className="h-4 w-4" />
                 </Button>
+                {renderValidationMessages(validationField, 'col-span-3')}
               </div>
             );
           })}
@@ -318,21 +577,6 @@ function EditableParameterFields({
       </section>
 
       <div className={cn('grid gap-3', styles.twoColumnGrid)}>
-        <div className="space-y-1.5">
-          <Label htmlFor={getFieldId('cooling-rate')} className="text-xs text-[var(--pfm-text-muted,#64748b)]">
-            {t('simulation2.parameters.coolingRate')}
-          </Label>
-          <Input
-            id={getFieldId('cooling-rate')}
-            name="coolingRate"
-            type="text"
-            inputMode="text"
-            value={getNumericFieldValue('coolingRate', editableParams.coolingRate)}
-            onChange={(event) => onCoolingRateChange(event.target.value)}
-            className={getNumericInputClass('cooling_rate', 'coolingRate', 'h-9 text-sm [@media(pointer:coarse)]:h-11')}
-            {...getFieldAccessibilityProps('cooling_rate', 'coolingRate')}
-          />
-        </div>
         <div className="space-y-1.5">
           <Label htmlFor={getFieldId('dimension')} className="text-xs text-[var(--pfm-text-muted,#64748b)]">
             {t('simulation2.parameters.dimension')}
@@ -345,27 +589,8 @@ function EditableParameterFields({
             className={getParameterInputClass('dimension', 'h-9 text-sm [@media(pointer:coarse)]:h-11')}
             {...getFieldAccessibilityProps('dimension')}
           />
+          {renderValidationMessages('dimension')}
         </div>
-        <fieldset className="min-w-0 space-y-1.5">
-          <legend className="text-xs text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.parameters.gridSize')}</legend>
-          <div className="grid grid-cols-3 gap-2">
-            {editableParams.gridSize.map((value, index) => (
-              <Input
-                key={index}
-                id={getFieldId(`grid-size-${index}`)}
-                name={`gridSize.${index}`}
-                type="text"
-                inputMode="numeric"
-                pattern="[0-9]*"
-                value={getNumericFieldValue(`gridSize.${index}`, value)}
-                onChange={(event) => onGridSizeChange(index, event.target.value)}
-                className={getNumericInputClass('grid_size', `gridSize.${index}`, 'h-9 min-w-0 text-sm [@media(pointer:coarse)]:h-11')}
-                aria-label={`${t('simulation2.parameters.gridSize')} ${index + 1}`}
-                {...getFieldAccessibilityProps('grid_size', `gridSize.${index}`)}
-              />
-            ))}
-          </div>
-        </fieldset>
         <div className="space-y-1.5">
           <Label htmlFor={getFieldId('simulation-type')} className="text-xs text-[var(--pfm-text-muted,#64748b)]">
             {t('simulation2.parameters.simulationType')}
@@ -377,7 +602,11 @@ function EditableParameterFields({
           >
             <SelectTrigger
               id={getFieldId('simulation-type')}
-              className="h-9 border-[var(--pfm-border,#e2e8f0)] text-sm [@media(pointer:coarse)]:h-11"
+              className={cn(
+                'h-9 border-[var(--pfm-border,#e2e8f0)] text-sm [@media(pointer:coarse)]:h-11',
+                isBackendValidationFieldInvalid('simulation_type')
+                && 'border-destructive focus-visible:ring-destructive',
+              )}
               {...getFieldAccessibilityProps('simulation_type')}
             >
               <SelectValue placeholder={t('simulation2.parameters.selectSimulationType')} />
@@ -388,99 +617,108 @@ function EditableParameterFields({
               <SelectItem value="growth">Growth</SelectItem>
             </SelectContent>
           </Select>
+          {renderValidationMessages('simulation_type')}
         </div>
       </div>
 
-      <fieldset className="min-w-0 space-y-3 rounded-[var(--pfm-radius-panel,0.75rem)] bg-[var(--pfm-surface-subtle,#f8fafc)] p-3">
-        <legend className="px-1 text-xs font-semibold text-[var(--pfm-text-muted,#64748b)]">
-          {t('simulation2.parameters.extraParameters')}
-        </legend>
-        {extraParameterEntries.length > 0 ? (
-          <div className="space-y-2">
-            {extraParameterEntries.map(([key, value], index) => {
-              const valueInputId = getFieldId(`extra-${index}-value`);
-              const valueInputLabel = `${t('simulation2.parameters.extraParameters')} ${key} ${t('simulation2.parameters.valuePlaceholder')}`;
-              const removeParameterLabel = `${t('simulation2.parameters.delete')} ${key}`;
-
-              return (
-                <div key={key} className="grid min-w-0 grid-cols-[minmax(0,1fr)_2.75rem] items-start gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_2.75rem]">
-                  <Label
-                    htmlFor={valueInputId}
-                    className="col-span-2 min-h-9 min-w-0 rounded-[var(--pfm-radius-control,0.5rem)] bg-[var(--pfm-surface-inset,#f1f5f9)] px-3 py-2 text-xs leading-5 text-[var(--pfm-text-muted,#64748b)] sm:col-span-1 sm:col-start-1 sm:row-start-1"
-                  >
-                    <span className="sr-only">{valueInputLabel}</span>
-                    <code aria-hidden="true" className="block whitespace-normal break-all font-mono [overflow-wrap:anywhere]">
-                      {key}
-                    </code>
-                  </Label>
-                  <Input
-                    id={valueInputId}
-                    name={`extraParameters.${index}.value`}
-                    value={manualParameterInputs[key] ?? formatManualParameterValue(key, value)}
-                    onChange={(event) => onExtraParameterChange(key, event.target.value)}
-                    className={cn(
-                      getParameterInputClass(key, 'col-start-1 row-start-2 h-9 min-w-0 text-sm [@media(pointer:coarse)]:h-11 sm:col-start-2 sm:row-start-1'),
-                      invalidExtraParameterKeys.includes(key) && 'border-destructive focus-visible:ring-destructive',
-                    )}
-                    {...getFieldAccessibilityProps(`extraParameters.${key}`, undefined, key)}
-                  />
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="col-start-2 row-start-2 h-9 w-9 text-[var(--pfm-text-muted,#64748b)] hover:text-destructive [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11 sm:col-start-3 sm:row-start-1"
-                    onClick={() => onExtraParameterRemove(key)}
-                    disabled={isLoading}
-                    title={removeParameterLabel}
-                    aria-label={removeParameterLabel}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                </div>
-              );
-            })}
-          </div>
-        ) : (
-          <p className="text-xs text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.parameters.noExtraParameters')}</p>
-        )}
-        <div className={cn('grid items-center gap-2', styles.extraParameterGrid)}>
-          <Label htmlFor={getFieldId('new-extra-key')} className="sr-only">
-            {t('simulation2.parameters.parameterNamePlaceholder')}
-          </Label>
-          <Input
-            id={getFieldId('new-extra-key')}
-            name="newExtraParameter.key"
-            value={extraParameterKey}
-            onChange={(event) => setExtraParameterKey(event.target.value)}
-            className="h-9 min-w-0 text-sm [@media(pointer:coarse)]:h-11"
-            placeholder={t('simulation2.parameters.parameterNamePlaceholder')}
-          />
-          <Label htmlFor={getFieldId('new-extra-value')} className="sr-only">
-            {t('simulation2.parameters.valuePlaceholder')}
-          </Label>
-          <Input
-            id={getFieldId('new-extra-value')}
-            name="newExtraParameter.value"
-            value={extraParameterValue}
-            onChange={(event) => setExtraParameterValue(event.target.value)}
-            className="h-9 min-w-0 text-sm [@media(pointer:coarse)]:h-11"
-            placeholder={t('simulation2.parameters.valuePlaceholder')}
-          />
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className={cn('h-9 border-[var(--pfm-border,#e2e8f0)] text-xs [@media(pointer:coarse)]:h-11', styles.extraParameterAdd)}
-            onClick={handleAddExtraParameter}
-            disabled={isLoading || !extraParameterKey.trim()}
+      <Accordion
+        type="multiple"
+        value={expandedParameterCategories}
+        onValueChange={setExpandedParameterCategories}
+        className="overflow-hidden rounded-[var(--pfm-radius-panel,0.75rem)] border border-[var(--pfm-border,#e2e8f0)]"
+        aria-label="Simulation parameters"
+      >
+        {LAB_SIMULATION_PARAMETER_CATEGORIES.map(category => (
+          <AccordionItem
+            key={category.id}
+            value={category.id}
+            className={cn(
+              styles.parameterCategoryItem,
+              'border-[var(--pfm-border,#e2e8f0)] px-3 last:border-b-0',
+            )}
           >
-            <Plus className="mr-1 h-3.5 w-3.5" /> {t('simulation2.parameters.add')}
-          </Button>
-        </div>
-      </fieldset>
+            <AccordionTrigger
+              aria-label={`${category.label}, ${category.parameters.length} parameters`}
+              className={cn(
+                styles.parameterCategoryTrigger,
+                'min-h-11 gap-3 py-3 text-left text-sm hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pfm-primary,#07539a)] focus-visible:ring-offset-2',
+              )}
+            >
+              <span className="flex min-w-0 flex-1 items-center justify-between gap-3 pr-1">
+                <span className="min-w-0 font-semibold">{category.label}</span>
+                <span className="shrink-0 text-xs font-normal text-[var(--pfm-text-muted,#64748b)]">
+                  {category.parameters.length} parameters
+                </span>
+              </span>
+            </AccordionTrigger>
+            <AccordionContent className="pt-1">
+              <div
+                className={cn('grid gap-3', styles.catalogParameterGrid)}
+              >
+                  {category.parameters.map(({ key, label }) => {
+                    const inputId = getFieldId(`catalog-${key}-value`);
+                    const keyDescriptionId = getFieldId(`catalog-${key}-key`);
+                    const field = `parameters.${key}`;
+                    const gridIndex = GRID_PARAMETER_INDEX_BY_KEY[key];
+                    const isGridParameter = typeof gridIndex === 'number';
+                    const isKnownNumericParameter = isGridParameter || key === 'COOLRATE';
+
+                    return (
+                      <div key={key} className="min-w-0 space-y-1.5">
+                        <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+                          <Label
+                            htmlFor={inputId}
+                            className="min-w-0 text-xs leading-5 text-[var(--pfm-text-muted,#64748b)]"
+                          >
+                            {label}
+                          </Label>
+                          <code
+                            id={keyDescriptionId}
+                            className="max-w-full break-all rounded-[var(--pfm-radius-control,0.5rem)] bg-[var(--pfm-surface-inset,#f1f5f9)] px-1.5 py-0.5 font-mono text-[0.6875rem] text-[var(--pfm-text-muted,#64748b)] [overflow-wrap:anywhere]"
+                          >
+                            {key}
+                          </code>
+                        </div>
+                        <Input
+                          id={inputId}
+                          name={`parameters.${key}`}
+                          type="text"
+                          inputMode={
+                            isGridParameter
+                              ? 'numeric'
+                              : isKnownNumericParameter
+                                ? 'decimal'
+                                : 'text'
+                          }
+                          pattern={isGridParameter ? '[0-9]*' : undefined}
+                          value={getCatalogParameterValue(key)}
+                          onChange={event => handleCatalogParameterChange(key, event.target.value)}
+                          className={getCatalogParameterInputClass(key)}
+                          {...getCatalogParameterAccessibilityProps(key)}
+                        />
+                        {renderValidationMessages(field)}
+                      </div>
+                    );
+                  })}
+              </div>
+            </AccordionContent>
+          </AccordionItem>
+        ))}
+      </Accordion>
 
       <div className="flex justify-end border-t border-[var(--pfm-border,#e2e8f0)] pt-4">
-        <Button className="h-10 min-w-28 text-sm [@media(pointer:coarse)]:h-12" disabled={isLoading || !hasUnsavedChanges || hasInvalidNumericDraft} onClick={() => void onSaveParameters()}>
+        <Button
+          type="button"
+          className="h-10 min-w-28 text-sm [@media(pointer:coarse)]:h-12"
+          disabled={
+            isLoading
+            || isSubmissionLocked
+            || !hasUnsavedChanges
+            || hasInvalidNumericDraft
+            || !editableParams.inputTemplate
+          }
+          onClick={() => void onSaveParameters()}
+        >
           {isLoading ? t('simulation2.parameters.saving') : t('simulation2.parameters.save')}
         </Button>
       </div>
@@ -500,6 +738,7 @@ interface ParameterPanelProps {
   hasInvalidNumericDraft: boolean;
   invalidExtraParameterKeys: string[];
   isLoading: boolean;
+  isSubmissionLocked?: boolean;
   mpiPartition: unknown[] | null;
   expectedProcessCount: number | null;
   warnings: WorkflowState['warnings'];
@@ -512,9 +751,9 @@ interface ParameterPanelProps {
   onCoolingRateChange: (value: string) => void;
   onDimensionChange: (value: string) => void;
   onGridSizeChange: (index: number, value: string) => void;
+  onInputTemplateChange: (value: EditableSimulationParameters['inputTemplate']) => void;
   onSimulationTypeChange: (value: EditableSimulationParameters['simulationType']) => void;
-  onExtraParameterChange: (key: string, rawValue: string) => void;
-  onExtraParameterRemove: (key: string) => void;
+  onExtraParameterChange: (key: LabSimulationParameterKey, rawValue: string) => void;
   onSaveParameters: () => void | Promise<void>;
 }
 
@@ -530,6 +769,7 @@ export function ParameterPanel({
   hasInvalidNumericDraft,
   invalidExtraParameterKeys,
   isLoading,
+  isSubmissionLocked = false,
   mpiPartition,
   expectedProcessCount,
   warnings,
@@ -542,14 +782,25 @@ export function ParameterPanel({
   onCoolingRateChange,
   onDimensionChange,
   onGridSizeChange,
+  onInputTemplateChange,
   onSimulationTypeChange,
   onExtraParameterChange,
-  onExtraParameterRemove,
   onSaveParameters,
 }: ParameterPanelProps) {
   const { language, t } = useOptionalLanguage();
-  const validationDescriptionId = useId();
   const numericDraftDescriptionId = useId();
+  const normalizedValidationError = validationErrorDetails
+    ? normalizeApiError(validationErrorDetails)
+    : null;
+  const validationInvalidFields = normalizedValidationError?.category === 'validation'
+    ? normalizedValidationError.invalidFields
+    : [];
+  const validationErrors = normalizedValidationError?.category === 'validation'
+    ? normalizedValidationError.validationErrors
+    : [];
+  const validationUserMessage = normalizedValidationError?.category === 'validation'
+    ? normalizedValidationError.userMessage
+    : '';
 
   const formatWarningValue = (value: unknown) => {
     if (typeof value === 'string') return value;
@@ -615,9 +866,7 @@ export function ParameterPanel({
           </div>
         )}
         {validationErrorDetails && (
-          <div id={validationDescriptionId}>
-            <ApiErrorNotice error={validationErrorDetails} showDetails compact />
-          </div>
+          <ApiErrorNotice error={validationErrorDetails} showDetails compact />
         )}
         {hasInvalidNumericDraft && (
           <div id={numericDraftDescriptionId} className="rounded-[var(--pfm-radius-control,0.5rem)] border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700" role="alert">
@@ -631,12 +880,15 @@ export function ParameterPanel({
           displayMissingFields={displayMissingFields}
           getParameterInputClass={getParameterInputClass}
           isParameterFieldInvalid={isParameterFieldInvalid}
-          validationDescriptionId={validationErrorDetails ? validationDescriptionId : undefined}
+          validationInvalidFields={validationInvalidFields}
+          validationErrors={validationErrors}
+          validationUserMessage={validationUserMessage}
           numericDraftDescriptionId={numericDraftDescriptionId}
           manualParameterInputs={manualParameterInputs}
           hasInvalidNumericDraft={hasInvalidNumericDraft}
           invalidExtraParameterKeys={invalidExtraParameterKeys}
           isLoading={isLoading}
+          isSubmissionLocked={isSubmissionLocked}
           mpiPartition={mpiPartition}
           expectedProcessCount={expectedProcessCount}
           onAlloySystemChange={onAlloySystemChange}
@@ -648,9 +900,9 @@ export function ParameterPanel({
           onCoolingRateChange={onCoolingRateChange}
           onDimensionChange={onDimensionChange}
           onGridSizeChange={onGridSizeChange}
+          onInputTemplateChange={onInputTemplateChange}
           onSimulationTypeChange={onSimulationTypeChange}
           onExtraParameterChange={onExtraParameterChange}
-          onExtraParameterRemove={onExtraParameterRemove}
           onSaveParameters={onSaveParameters}
         />
       </div>

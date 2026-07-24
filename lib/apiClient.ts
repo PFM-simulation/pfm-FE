@@ -1,4 +1,5 @@
 import { authTokenStorage } from './authTokenStorage';
+import { isLabSimulationParameterKey } from './api/labSimulationParameterCatalog';
 
 export const PFM_API_BASE_URL =
   getPfmApiBaseUrl();
@@ -577,7 +578,14 @@ function formatFastApiLocation(loc: unknown): string {
 function formatFastApiField(sourceField: string): string {
   const segments = sourceField
     .split('.')
-    .filter(segment => segment && segment !== 'body' && segment !== 'query' && segment !== 'path');
+    .filter(segment => segment && segment !== 'body' && segment !== 'query' && segment !== 'path')
+    .map(segment => (
+      isLabSimulationParameterKey(segment)
+        ? segment
+        : segment.replace(/_([a-zA-Z0-9])/g, (_, character: string) => (
+            character.toUpperCase()
+          ))
+    ));
 
   return segments.length > 0 ? segments.join('.') : sourceField || 'unknown';
 }

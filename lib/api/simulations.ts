@@ -71,6 +71,32 @@ export interface CreateSimulationBody {
   chatSessionId?: string;
 }
 
+export const LAB_INPUT_TEMPLATE_GROUPS = {
+  aluminum: [
+    'alfemnsi_recycle',
+    'alsi_dendritic',
+    'alsi_eutectic',
+    'benchmark_5comp',
+  ],
+  ndfeb: [
+    '3d_surface_nucleation',
+    'spot_nucleation',
+    'surface_nucleation',
+  ],
+} as const;
+
+export type LabInputTemplate =
+  (typeof LAB_INPUT_TEMPLATE_GROUPS)[keyof typeof LAB_INPUT_TEMPLATE_GROUPS][number];
+
+export const LAB_INPUT_TEMPLATES = Object.values(LAB_INPUT_TEMPLATE_GROUPS).flat();
+
+export const LAB_SIMULATION_PREVIEW_FILENAME = 'lab-simulation-request.json';
+
+export function isLabInputTemplate(value: unknown): value is LabInputTemplate {
+  return typeof value === 'string'
+    && (LAB_INPUT_TEMPLATES as readonly string[]).includes(value);
+}
+
 export interface UpdateSimulationBody {
   title?: string;
   parameters?: SimulationParametersDto;

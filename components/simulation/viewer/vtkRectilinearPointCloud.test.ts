@@ -5,8 +5,6 @@ import { buildRectilinearPointCloud } from './vtkRectilinearPointCloud';
 
 function createResponse(content: string, field = 'SI'): ResultFieldTimestepContentResponse {
   return {
-    user_uuid: 'user-1',
-    simulation_id: 'simulation-1',
     field,
     timestep: 7,
     filename: `${field}.vtr`,

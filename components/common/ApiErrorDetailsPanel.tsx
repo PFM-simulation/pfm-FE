@@ -11,9 +11,22 @@ import {
 interface ApiErrorDetailsPanelProps {
   error: unknown;
   audience?: 'user' | 'admin';
-  showRawDetails?: boolean;
   compact?: boolean;
 }
+
+const USER_DIAGNOSTIC_KEYS = new Set([
+  'operation',
+  'retryable',
+  'failureCategory',
+  'actionGuide',
+  'closeCode',
+]);
+const ADMIN_DIAGNOSTIC_KEYS = new Set([
+  ...USER_DIAGNOSTIC_KEYS,
+  'upstreamStatus',
+  'upstreamErrorType',
+  'source',
+]);
 
 function ValueLine({ label, value }: { label: string; value: string }) {
   return (
@@ -25,7 +38,10 @@ function ValueLine({ label, value }: { label: string; value: string }) {
 }
 
 function ValidationSection({ normalized }: { normalized: NormalizedApiError }) {
-  if (normalized.invalidFields.length === 0 && normalized.validationErrors.length === 0) {
+  if (
+    normalized.category !== 'validation'
+    || (normalized.invalidFields.length === 0 && normalized.validationErrors.length === 0)
+  ) {
     return null;
   }
 
@@ -74,23 +90,15 @@ function ValidationSection({ normalized }: { normalized: NormalizedApiError }) {
 export function ApiErrorDetailsPanel({
   error,
   audience = 'user',
-  showRawDetails,
   compact = false,
 }: ApiErrorDetailsPanelProps) {
   const normalized = normalizeApiError(error);
-  const shouldShowRawDetails = showRawDetails ?? audience === 'admin';
-  const visibleDiagnostics = audience === 'admin'
-    ? normalized.diagnostics
-    : normalized.diagnostics.filter(item => (
-        item.key === 'operation'
-        || item.key === 'retryable'
-        || item.key === 'failureCategory'
-        || item.key === 'actionGuide'
-        || item.key === 'closeCode'
-      ));
-  const hasRawDetails = shouldShowRawDetails
-    && normalized.rawDetails
-    && Object.keys(normalized.rawDetails).length > 0;
+  const diagnosticKeys = audience === 'admin'
+    ? ADMIN_DIAGNOSTIC_KEYS
+    : USER_DIAGNOSTIC_KEYS;
+  const visibleDiagnostics = normalized.diagnostics.filter(item => (
+    diagnosticKeys.has(item.key)
+  ));
 
   return (
     <div className={`space-y-3 rounded-md border bg-background/70 ${compact ? 'p-2' : 'p-3'}`}>
@@ -111,17 +119,6 @@ export function ApiErrorDetailsPanel({
             <ValueLine key={item.key} label={item.label} value={item.value} />
           ))}
         </div>
-      )}
-
-      {hasRawDetails && (
-        <details>
-          <summary className="cursor-pointer text-xs font-medium text-muted-foreground">
-            Raw details
-          </summary>
-          <pre className="mt-2 max-h-48 overflow-auto rounded-md bg-muted p-2 text-xs">
-            {JSON.stringify(normalized.rawDetails, null, 2)}
-          </pre>
-        </details>
       )}
     </div>
   );

@@ -24,6 +24,7 @@ const jobStatusToWorkflowStage = {
 } satisfies Record<JobStatus, WorkflowStage>;
 
 const jobStatusSet = new Set<string>(JOB_STATUSES);
+const terminalJobStatusSet = new Set<JobStatus>(['completed', 'failed', 'cancelled']);
 
 const emptyJobMonitorStatusHint = {
   status: null,
@@ -36,11 +37,27 @@ export type JobMonitorMessageDto =
   | (JobMonitorStatusHint & { kind: 'status' })
   | (JobMonitorStatusHint & { kind: 'progress' })
   | (JobMonitorStatusHint & { kind: 'error' })
+  | (JobMonitorStatusHint & { kind: 'ping' })
   | (JobMonitorStatusHint & { kind: 'unknown' });
 
 export type ParseJobMonitorMessageResult =
   | { ok: true; message: JobMonitorMessageDto }
-  | { ok: false; message: null; reason: 'not_object' };
+  | { ok: false; message: null; reason: 'not_object' | 'identity_mismatch' };
+
+export interface JobMonitorMessageIdentity {
+  jobId: string;
+  simulationId: string;
+}
+
+export interface JobMonitorSubscribeMessage {
+  type: 'subscribe';
+  channels: ['status', 'scalars'];
+  image_fields: [];
+}
+
+export interface JobMonitorPongMessage {
+  type: 'pong';
+}
 
 export function mapSimulationStageToWorkflowStage(status: SimulationStatus): WorkflowStage {
   return simulationStatusToWorkflowStage[status] ?? 'idle';
@@ -61,44 +78,99 @@ export function getJobStatusHint(value: unknown): JobStatus | null {
   return null;
 }
 
+export function getStableJobStatus(
+  previous: JobStatus | null | undefined,
+  incoming: JobStatus,
+): JobStatus;
+export function getStableJobStatus(
+  previous: JobStatus | null | undefined,
+  incoming: JobStatus | null | undefined,
+): JobStatus | null;
+export function getStableJobStatus(
+  previous: JobStatus | null | undefined,
+  incoming: JobStatus | null | undefined,
+): JobStatus | null {
+  if (previous && terminalJobStatusSet.has(previous)) {
+    return previous;
+  }
+
+  return incoming ?? previous ?? null;
+}
+
+export function createJobMonitorSubscribeMessage(): JobMonitorSubscribeMessage {
+  return {
+    type: 'subscribe',
+    channels: ['status', 'scalars'],
+    image_fields: [],
+  };
+}
+
+export function createJobMonitorPongMessage(): JobMonitorPongMessage {
+  return { type: 'pong' };
+}
+
 function toNonEmptyString(value: unknown) {
-  return typeof value === 'string' && value ? value : null;
+  return typeof value === 'string' && value.trim() ? value : null;
 }
 
-function clampProgress(value: number | null) {
-  return value === null ? null : Math.max(0, Math.min(100, value));
-}
-
-function getJobMonitorMessageKind(hint: JobMonitorStatusHint): JobMonitorMessageDto['kind'] {
-  if (hint.errorMessage) return 'error';
+function getJobMonitorMessageKind(
+  type: string | null,
+  hint: JobMonitorStatusHint,
+): JobMonitorMessageDto['kind'] {
+  if (type === 'ping') return 'ping';
+  if (type === 'error') return 'error';
   if (hint.status) return 'status';
   if (hint.currentStep || hint.progress !== null) return 'progress';
   return 'unknown';
 }
 
-export function parseJobMonitorMessage(raw: unknown): ParseJobMonitorMessageResult {
-  if (!raw || typeof raw !== 'object') {
+export function parseJobMonitorMessage(
+  raw: unknown,
+  expectedIdentity?: JobMonitorMessageIdentity,
+): ParseJobMonitorMessageResult {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     return { ok: false, message: null, reason: 'not_object' };
   }
 
   const message = raw as Record<string, unknown>;
-  const status = getJobStatusHint(message.status) || getJobStatusHint(message.state);
-  const currentStep =
-    toNonEmptyString(message.currentStep) ||
-    toNonEmptyString(message.current_step) ||
-    toNonEmptyString(message.message) ||
-    null;
-  const rawProgress = typeof message.progress === 'number'
-    ? message.progress
-    : typeof message.progress_percent === 'number'
-      ? message.progress_percent
-      : null;
-  const progress = clampProgress(rawProgress);
-  const errorMessage =
-    toNonEmptyString(message.errorMessage) ||
-    toNonEmptyString(message.error_message) ||
-    toNonEmptyString(message.error) ||
-    null;
+  const type = toNonEmptyString(message.type);
+  const isConnectionControlMessage = type === 'ping' || type === 'pong';
+  const hasMismatchedIdentity =
+    message.jobId !== expectedIdentity?.jobId
+    || message.simulationId !== expectedIdentity?.simulationId;
+  const hasMismatchedOptionalControlIdentity =
+    (message.jobId !== undefined && message.jobId !== expectedIdentity?.jobId)
+    || (
+      message.simulationId !== undefined
+      && message.simulationId !== expectedIdentity?.simulationId
+    );
+
+  if (
+    expectedIdentity
+    && (
+      isConnectionControlMessage
+        ? hasMismatchedOptionalControlIdentity
+        : hasMismatchedIdentity
+    )
+  ) {
+    return { ok: false, message: null, reason: 'identity_mismatch' };
+  }
+
+  const isStatusMessage = type === 'status';
+  const isErrorMessage = type === 'error';
+  const rawStatus = message.state;
+  const status = isStatusMessage
+    ? getJobStatusHint(rawStatus)
+    : null;
+  const hasUnknownStatus = isStatusMessage && rawStatus != null && status === null;
+  const publicMessage = toNonEmptyString(message.message);
+  const currentStep = (isStatusMessage && !hasUnknownStatus) || isErrorMessage
+    ? publicMessage
+    : null;
+  const progress = null;
+  const errorMessage = isErrorMessage
+    ? publicMessage
+    : null;
 
   const hint = {
     status,
@@ -110,14 +182,17 @@ export function parseJobMonitorMessage(raw: unknown): ParseJobMonitorMessageResu
   return {
     ok: true,
     message: {
-      kind: getJobMonitorMessageKind(hint),
+      kind: getJobMonitorMessageKind(type, hint),
       ...hint,
     },
   };
 }
 
-export function getJobMonitorStatusHint(raw: unknown): JobMonitorStatusHint {
-  const result = parseJobMonitorMessage(raw);
+export function getJobMonitorStatusHint(
+  raw: unknown,
+  expectedIdentity?: JobMonitorMessageIdentity,
+): JobMonitorStatusHint {
+  const result = parseJobMonitorMessage(raw, expectedIdentity);
   if (!result.ok) return emptyJobMonitorStatusHint;
 
   return {

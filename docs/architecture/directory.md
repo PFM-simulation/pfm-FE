@@ -1,5 +1,12 @@
 # 디렉토리 문서 - pfm-FE
 
+## 2026-07-24 Lab Simulation Parameter Catalog Additions
+| Path | Type | Responsibility | Owner | Notes |
+| --- | --- | --- | --- | --- |
+| `lib/api/labSimulationParameterCatalog.ts` | file | 12개 ordered category와 133개 exact Lab parameter key-label metadata, lookup/type guard, validation-path key extraction | Client / View Model Contract | Key spelling과 case를 보존한다. Category/label은 presentation metadata이며 value type/unit/default/required rule을 정의하지 않는다. |
+| `lib/api/labSimulationParameterCatalog.test.ts` | file | Catalog category order/count, exact key-label dictionary, case-sensitive lookup과 validation path 회귀 테스트 | Test | `WFi`/`PHi`, `LATENT_HEAR_FACTOR`, `Vm_AL`, `VM_Al`을 포함한 exact contract를 보호한다. |
+| `docs/api/simulation-parameter-catalog.md` | file | `/simulation2` Lab parameter UI catalog와 wire-mapping 경계 | Project Specification | 12개 category와 133개 entry를 완전 열거하며 미확정 value schema를 추론하지 않는다. |
+
 ## 2026-07-11 PFM Simulation Adaptive Redesign Additions
 | Path | Type | Responsibility | Owner | Notes |
 | --- | --- | --- | --- | --- |
@@ -110,7 +117,7 @@
 ## 2026-06-20 PFM Draft Store Additions
 | Path | Type | Responsibility | Owner | Notes |
 | --- | --- | --- | --- | --- |
-| `components/simulation/sessions/usePfmDraftStore.ts` | file | Zustand persisted session store for recoverable `/simulation2` UX drafts | UI State Hook | Stores unsent chat input, editable parameter drafts, raw extra parameter input text, and one recent text-based simulation file bundle in `sessionStorage`. It does not own backend workflow state, query cache data, VTK timestep content, binary files, auth tokens, or secrets. |
+| `components/simulation/sessions/usePfmDraftStore.ts` | file | Zustand persisted session store for recoverable `/simulation2` UX drafts and create-ambiguity safety markers | UI State Hook | Stores unsent chat input, editable parameter drafts, raw value text keyed by exact Lab catalog keys, one recent text-based simulation file bundle, simulation job-create uncertainty markers, and visualization-create uncertainty markers in `sessionStorage`. Markers conservatively prevent duplicate POSTs across same-tab reloads but do not replace backend reconciliation or own backend workflow state. VTK timestep content, binary files, auth tokens, credentials, and URLs are excluded. |
 
 ## 2026-06-19 Visualization Split View Additions
 | Path | Type | Responsibility | Owner | Notes |
@@ -150,19 +157,20 @@
 | `lib/api/errors.ts` | file | `ApiError`/unknown error를 화면용 normalized error model로 변환하고 details redaction 수행 | Client / View Model Utility | React 의존성 없이 code/category/validation/upstream diagnostics를 추출한다. |
 | `lib/api/errors.test.ts` | file | error normalizer의 code mapping, validation extraction, upstream diagnostics, redaction 회귀 테스트 | Test | Phase 6 error experience 계약을 보호한다. |
 | `lib/api/chatSessions.ts` | file | chat session 생성, 조회, 수정, 삭제, 메시지 송신 helper와 DTO 타입 | Client / API Adapter | UI는 chat session endpoint 문자열과 request body 직렬화를 직접 만들지 않는다. |
-| `lib/api/simulations.ts` | file | simulation 목록/상세/생성/수정/input-preview helper와 DTO 타입 | Client / API Adapter | job/result wrapper는 호환용으로 유지하고 전용 모듈 구현에 위임한다. flat/canonical composition DTO 정규화와 PATCH warnings 보존을 담당한다. |
+| `lib/api/simulations.ts` | file | simulation 목록/상세/생성/수정/input-preview helper와 DTO 타입 | Client / API Adapter | 7-value `LabInputTemplate` allowlist와 `lab-simulation-request.json` preview filename을 소유한다. Job/result wrapper는 전용 모듈에 위임하고 flat/canonical composition DTO 정규화와 PATCH warnings 보존을 담당한다. |
 | `lib/api/jobs.ts` | file | simulation job submit, 목록, 상세, 취소, 이벤트, monitor WebSocket URL helper와 job status utility | Client / API Adapter | job id와 simulation id는 helper 내부에서 path segment encoding 한다. 사용자 job list/detail 자동 조회는 `sync=false`, 현재 실행 중 job event polling은 `sync=true`를 명시한다. |
-| `lib/api/results.ts` | file | simulation result 목록/상세/field/file/download/direct VTK timestep helper | Client / API Adapter | result 목록/상세/field 요약에는 명세 외 query를 붙이지 않고, binary download는 `lib/api/http.ts`의 download helper를 사용한다. VTK content는 API 서버 proxy endpoint만 호출한다. |
-| `lib/api/visualizations.ts` | file | visualization 생성/조회/수정/삭제, screenshot download, WebSocket URL helper | Client / API Adapter | 관리자/legacy backend visualization session helper로 유지한다. `/simulation2` 기본 viewer는 호출하지 않는다. |
+| `lib/api/results.ts` | file | simulation result 목록/상세/field/file/download/direct VTK timestep helper | Client / API Adapter | paginated field files에서 실제 timestep label을 수집하고 content path에 그대로 전달한다. Public VTK content allowlist로 private upstream identity를 제거하며 binary download는 공통 helper를 사용한다. |
+| `lib/api/visualizations.ts` | file | visualization 생성/조회/수정/삭제, screenshot download, WebSocket URL helper | Client / API Adapter | 관리자/legacy backend visualization session helper다. `created`/`active` controllability, `closing`/`closed`/`failed`, nullable URL/error와 explicit-null update 거부를 소유한다. `/simulation2` 기본 viewer는 호출하지 않는다. |
 | `lib/api/nodeMonitoring.ts` | file | node monitoring count/cpu usage helper와 역할 판정 helper | Client / API Adapter | `admin` 또는 `kmu_cmsl` 역할만 node monitoring 탭을 볼 수 있으며 helper는 API 서버 node monitoring proxy만 호출한다. |
 | `components/simulation/results/ResultExplorerPanel.tsx` | file | 선택 result의 상세, 기본 파일, 로그/BASIC excerpt, 시각화 field 후보 선택 UI | Presentation / UI | Field catalog 조회와 field file/download UI를 제공하지 않는다. API URL을 직접 조립하지 않고 `lib/api/results.ts` helper만 사용한다. visualization 생성은 callback으로만 요청한다. |
 | `components/simulation/results/ResultExplorerPanel.test.tsx` | file | result explorer의 상세 표시, field catalog/file API 미호출, 기본 파일 다운로드 오류 격리 회귀 테스트 | Test | Result Explorer가 field catalog 또는 field file 조회 API를 호출하지 않고, 기본 파일 download 실패가 panel 전체 실패로 번지지 않음을 검증한다. |
 | `components/simulation/viewer/VisualizationControlBar.tsx` | file | backend visualization API 기반 field/colormap/timestep/camera/screenshot control UI | Presentation / UI | legacy callback-only control로 남아 있지만 `/simulation2` direct VTK viewer 경로에서는 사용하지 않는다. Lab Server URL을 만들거나 열지 않는다. |
 | `components/simulation/viewer/VisualizationControlBar.test.tsx` | file | visualization control UI intent, validation, disabled/error 상태 회귀 테스트 | Test | control bar가 API를 직접 호출하지 않고 callback만 호출하는 presentation 경계를 고정한다. Lab Server iframe/control 회귀 테스트는 제거되었다. |
-| `components/simulation/viewer/VtkResultViewer.tsx` | file | API 서버 VTK XML content를 VTK.js 장면으로 렌더링하고 후처리 분석 UI를 표시 | Presentation / UI | field selector, render mode(points/surface/wireframe), viewer background color, debounced timeline, 현재 timestep 물리 시간 표시, ±1/±5 step control, 1/2/3손가락 camera gesture, color map/범례, scalar range, probe/profile/stats, CSV/PNG export를 담당한다. Lab Server URL을 직접 호출하지 않는다. |
+| `components/simulation/viewer/VtkResultViewer.tsx` | file | API 서버 VTK XML content를 VTK.js 장면으로 렌더링하고 후처리 분석 UI를 표시 | Presentation / UI | field selector, render mode, viewer background, debounced actual-label timeline, label 배열 위치 기반 step control, 물리 시간, mobile gesture, color map/범례, 분석과 browser-local CSV/PNG export를 담당한다. Lab Server URL을 직접 호출하지 않는다. |
 | `components/simulation/viewer/vtkCachePreferences.ts` | file | direct VTK cache preference 기본값, 상한, 저장 contract 정규화 | UI State Utility | 이전/이후 cache step을 방향별 0~10으로 제한하고 `localStorage` JSON contract만 직렬화한다. VTK content나 backend DTO는 저장하지 않는다. |
 | `components/simulation/viewer/useVtkCachePreferences.ts` | file | 브라우저별 direct VTK cache preference lifecycle | UI State Hook | 기본 이전 5/이후 5를 사용하고 `localStorage` 복구/저장과 다른 browser context의 storage event 동기화를 담당한다. |
-| `components/simulation/viewer/useVtkTimestepCache.ts` | file | direct VTK timestep metadata polling과 사용자 설정 sliding-window content cache | UI State Hook | viewer open 상태에서 metadata를 주기 polling하고 current timestep 기준 비대칭 cache window만 유지한다. 설정 밖 in-flight buffer는 abort하며 분석 기능은 ready cached content만 사용한다. |
+| `components/simulation/viewer/VtkRequestCache.tsx` | file | shared direct VTK metadata/content request cache | Client Cache / Provider | count metadata와 paginated field-file actual label 목록을 하나의 catalog로 결합하고 동일 content 요청을 공유한다. |
+| `components/simulation/viewer/useVtkTimestepCache.ts` | file | direct VTK timestep metadata polling과 사용자 설정 sliding-window content cache | UI State Hook | viewer open 상태에서 actual label catalog를 주기 갱신하고 current label의 배열 위치 기준 비대칭 window만 유지한다. 설정 밖 in-flight buffer는 abort하며 분석 기능은 ready cached content만 사용한다. |
 | `components/simulation/viewer/vtkMobileGestureController.ts` | file | VTK interactor 모바일 touch gesture 매핑 | UI Interaction Adapter | 한 손가락은 기존 trackball 회전을 유지하고, 두 손가락은 Pinch, 세 손가락은 Pan event로 고정한다. Gesture 전환과 scene cleanup 시 진행 상태를 종료한다. |
 | `components/simulation/viewer/vtkAnalysis.ts` | file | VTK point cloud 기반 후처리 계산과 CSV 직렬화 | UI View Model Utility | scalar range 병합, nearest point probe, histogram, ROI 통계, line profile, cached phase fraction, cached mass check, scalar point CSV 생성을 순수 함수로 처리한다. backend나 VTK.js 런타임을 import하지 않는다. |
 | `components/simulation/viewer/vtkAnalysis.test.ts` | file | VTK 후처리 계산 helper 회귀 테스트 | Test | 통계, nearest point, histogram/ROI, line profile, cached time-series 계산을 검증한다. |
@@ -170,7 +178,7 @@
 | `components/simulation/viewer/vtkRectilinearPointCloud.test.ts` | file | VTR parser의 분석용 view model 회귀 테스트 | Test | scalar 배열 목록, bounds, grid index 보존을 검증한다. |
 | `components/simulation/viewer/vtkColorMaps.ts` | file | direct VTK color map template, 사용자 팔레트 stop 검증, scalar legend 계산 | UI View Model Utility | VTK.js lookup table 입력과 화면 legend row를 순수 함수로 만들며 사용자 stop label을 legend 의미로 보존한다. API 서버 호출이나 Lab Server 호출을 수행하지 않는다. |
 | `components/simulation/viewer/vtkCameraAxes.ts` | file | VTK camera 기준 X/Y/Z 축 overlay vector 계산 | UI View Model Utility | camera position/focal point/view-up만 입력받아 좌측 상단 SVG overlay가 사용할 화면 방향과 depth 값을 만든다. VTK.js runtime과 backend API를 import하지 않는다. |
-| `components/simulation/viewer/vtkTimestepInput.ts` | file | direct VTK viewer의 timestep 직접 입력 검증 helper | UI View Model Utility | 0부터 마지막 timestep 사이의 정수 입력만 허용하고, 실제 이동은 `VtkResultViewer`가 기존 timestep commit/cache 경계로 위임한다. |
+| `components/simulation/viewer/vtkTimestepInput.ts` | file | direct VTK viewer의 timestep 직접 입력 검증 helper | UI View Model Utility | non-negative integer draft를 검증하고, 실제 이동은 `VtkResultViewer`가 field-files에서 수집한 label catalog의 가장 가까운 label로 보정해 기존 commit/cache 경계로 위임한다. |
 | `scripts/check-pfm-api-boundaries.mjs` | file | PFM page의 직접 API 호출과 resource endpoint 문자열 조립 회귀 점검 | Static Boundary Test | `npm run test:boundaries`로 실행하며 `Simulation2Page`와 legacy `PFMSimulationPage`의 API helper 계층 우회를 막는다. |
 | `scripts/check-circular-imports.mjs` | file | source file import graph를 구성해 circular import 회귀 점검 | Static Architecture Test | `npm run test:circular`로 실행하며 로컬 TypeScript AST parser를 사용해 `app`, `components`, `hooks`, `lib`, `api`, `scripts`의 내부 dependency cycle을 검사한다. |
 | `scripts/check-local-route-smoke.mjs` | file | local Next.js route status/body와 public CMS read 오류 경계 smoke 검증 | Browser Smoke Test | `npm run test:route-smoke`로 실행한다. 실제 API URL이 없을 때는 명세 형태의 CMS page/list read fixture를 사용하고, 실제 URL이 있으면 proxy/backend 경로를 그대로 검증한다. |

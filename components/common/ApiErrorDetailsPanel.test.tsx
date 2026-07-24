@@ -32,7 +32,7 @@ describe('ApiErrorDetailsPanel', () => {
     expect(screen.queryByText('should-not-render')).not.toBeInTheDocument();
   });
 
-  it('shows diagnostics and redacted raw details for admin audience', () => {
+  it('shows allowlisted diagnostics without raw upstream details for admin audience', () => {
     const error = new ApiError(502, {
       error: {
         code: 'UPSTREAM_LAB_ERROR',
@@ -40,19 +40,47 @@ describe('ApiErrorDetailsPanel', () => {
         details: {
           operation: 'cancelJob',
           retryable: false,
-          actionGuide: 'Check lab server configuration.',
+          actionGuide: 'Open https://private-lab.example/admin to inspect the runtime.',
           accessToken: 'plain-token',
+          upstreamDetail: {
+            url: 'https://private-lab.example',
+            authorization: 'Bearer private-token',
+          },
         },
       },
     });
 
-    render(<ApiErrorDetailsPanel error={error} audience="admin" showRawDetails />);
+    render(<ApiErrorDetailsPanel error={error} audience="admin" />);
 
     expect(screen.getByText('Operation')).toBeInTheDocument();
     expect(screen.getByText('cancelJob')).toBeInTheDocument();
-    expect(screen.getByText('Action guide')).toBeInTheDocument();
-    expect(screen.getByText('Raw details')).toBeInTheDocument();
-    expect(screen.getByText(/\[redacted\]/)).toBeInTheDocument();
+    expect(screen.queryByText('Action guide')).not.toBeInTheDocument();
+    expect(screen.queryByText('Raw details')).not.toBeInTheDocument();
     expect(screen.queryByText('plain-token')).not.toBeInTheDocument();
+    expect(screen.queryByText('https://private-lab.example')).not.toBeInTheDocument();
+    expect(screen.queryByText('Bearer private-token')).not.toBeInTheDocument();
+  });
+
+  it('does not present upstream diagnostic fields as 422 form guidance', () => {
+    const error = new ApiError(502, {
+      error: {
+        code: 'UPSTREAM_LAB_ERROR',
+        message: 'Lab server request failed.',
+        details: {
+          invalidFields: ['inputTemplate'],
+          validationErrors: [
+            {
+              field: 'inputTemplate',
+              message: 'Upstream diagnostic only.',
+            },
+          ],
+        },
+      },
+    });
+
+    render(<ApiErrorDetailsPanel error={error} audience="user" />);
+
+    expect(screen.queryByText('수정 필요 필드')).not.toBeInTheDocument();
+    expect(screen.queryByText('Upstream diagnostic only.')).not.toBeInTheDocument();
   });
 });

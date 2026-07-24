@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import {
   AlertCircle,
   Download,
@@ -10,6 +10,16 @@ import {
 } from 'lucide-react';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -44,6 +54,12 @@ import type {
   ResultSummary,
   VisualizationDetail,
 } from '@/lib/api/admin';
+import {
+  normalizeApiError,
+  type NormalizedApiError,
+} from '@/lib/api/errors';
+import { isVisualizationControllable } from '@/lib/api/visualizations';
+import { cn } from '@/lib/utils';
 
 interface ListState<T> {
   data?: { items: T[] };
@@ -104,6 +120,73 @@ interface ScreenshotFormValues {
   height: string;
 }
 
+interface FieldValidationState {
+  invalid: boolean;
+  messages: string[];
+}
+
+interface FieldValidationBinding {
+  id: string;
+  messageId: string;
+  validation: FieldValidationState;
+}
+
+function matchesValidationField(candidate: string, field: string): boolean {
+  const normalizedCandidate = candidate.trim();
+  return (
+    normalizedCandidate === field
+    || normalizedCandidate.endsWith(`.${field}`)
+  );
+}
+
+function getFieldValidation(
+  normalized: NormalizedApiError | null,
+  field: string,
+): FieldValidationState {
+  if (!normalized || normalized.category !== 'validation') {
+    return { invalid: false, messages: [] };
+  }
+
+  const validationErrors = normalized.validationErrors.filter(item => (
+    matchesValidationField(item.field, field)
+  ));
+  const invalid = (
+    normalized.invalidFields.some(candidate => matchesValidationField(candidate, field))
+    || validationErrors.length > 0
+  );
+  const messages = Array.from(new Set(
+    validationErrors
+      .map(item => item.message.trim())
+      .filter(Boolean),
+  ));
+
+  if (invalid && messages.length === 0) {
+    messages.push(normalized.userMessage);
+  }
+
+  return { invalid, messages };
+}
+
+function FieldValidationMessages({
+  binding,
+}: {
+  binding: FieldValidationBinding;
+}) {
+  if (binding.validation.messages.length === 0) return null;
+
+  return (
+    <div
+      id={binding.messageId}
+      role="alert"
+      className="space-y-1 text-xs text-destructive"
+    >
+      {binding.validation.messages.map(message => (
+        <p key={message}>{message}</p>
+      ))}
+    </div>
+  );
+}
+
 interface AdminSimulationResultsPanelProps {
   closeVisualization: MutationState;
   createVisualization: MutationState;
@@ -126,6 +209,7 @@ interface AdminSimulationResultsPanelProps {
   updateVisualization: MutationState;
   visualizationControlForm: VisualizationControlFormValues;
   visualizationCreateForm: VisualizationCreateFormValues;
+  visualizationCreateIsUncertain: boolean;
   visualizationIsActive: boolean;
   onApplyVisualizationControls: () => void;
   onCloseVisualization: (visualizationId: string) => void;
@@ -165,6 +249,48 @@ function DetailItem({
   );
 }
 
+export function VisualizationCreateRetryDialog({
+  isPending,
+  open,
+  resultId,
+  onConfirm,
+  onOpenChange,
+}: {
+  isPending: boolean;
+  open: boolean;
+  resultId: string | null;
+  onConfirm: () => void;
+  onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Retry visualization creation?</AlertDialogTitle>
+          <AlertDialogDescription>
+            The previous create response for result {resultId || 'unknown'} was not received.
+            That request may already have created an upstream session, so resending it can
+            create a duplicate. Retry only after accepting this risk.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={isPending}>Keep result uncertain</AlertDialogCancel>
+          <AlertDialogAction
+            disabled={!resultId || isPending}
+            onClick={(event) => {
+              event.preventDefault();
+              onConfirm();
+            }}
+          >
+            {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            Retry create
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
 export function AdminSimulationResultsPanel({
   closeVisualization,
   createVisualization,
@@ -187,6 +313,7 @@ export function AdminSimulationResultsPanel({
   updateVisualization,
   visualizationControlForm,
   visualizationCreateForm,
+  visualizationCreateIsUncertain,
   visualizationIsActive,
   onApplyVisualizationControls,
   onCloseVisualization,
@@ -203,16 +330,20 @@ export function AdminSimulationResultsPanel({
   onVisualizationControlFormChange,
   onVisualizationCreateFormChange,
 }: AdminSimulationResultsPanelProps) {
+  const validationIdPrefix = useId();
   const fieldFilesData = fieldFiles.data ?? null;
   const visualizationDetail = selectedVisualization.data;
+  const visualizationIsControllable = isVisualizationControllable(
+    visualizationDetail?.status,
+  );
   const visualizationError =
-    createVisualization.error
+    (!visualizationCreateIsUncertain ? createVisualization.error : null)
     || selectedVisualization.error
     || updateVisualization.error
     || closeVisualization.error
     || screenshot.error;
   const isVisualizationError =
-    createVisualization.isError
+    (!visualizationCreateIsUncertain && createVisualization.isError)
     || selectedVisualization.isError
     || updateVisualization.isError
     || closeVisualization.isError
@@ -222,6 +353,54 @@ export function AdminSimulationResultsPanel({
     || !visualizationCreateForm.field.trim()
     || !visualizationCreateForm.colormap.trim()
     || !visualizationCreateForm.viewAngle.trim();
+  const createValidationError = createVisualization.isError
+    ? normalizeApiError(createVisualization.error)
+    : null;
+  const controlValidationError = updateVisualization.isError
+    ? normalizeApiError(updateVisualization.error)
+    : null;
+  const screenshotValidationError = screenshot.isError
+    ? normalizeApiError(screenshot.error)
+    : null;
+  const bindValidation = (
+    scope: 'create' | 'control' | 'screenshot',
+    field: string,
+    normalized: NormalizedApiError | null,
+  ): FieldValidationBinding => ({
+    id: `${validationIdPrefix}-${scope}-${field}`,
+    messageId: `${validationIdPrefix}-${scope}-${field}-error`,
+    validation: getFieldValidation(normalized, field),
+  });
+  const createFieldBinding = bindValidation('create', 'field', createValidationError);
+  const createColormapBinding = bindValidation('create', 'colormap', createValidationError);
+  const createViewAngleBinding = bindValidation('create', 'viewAngle', createValidationError);
+  const controlFieldBinding = bindValidation('control', 'field', controlValidationError);
+  const controlColormapBinding = bindValidation('control', 'colormap', controlValidationError);
+  const controlTimestepBinding = bindValidation('control', 'timestep', controlValidationError);
+  const controlDeltaAzimuthBinding = bindValidation(
+    'control',
+    'deltaAzimuth',
+    controlValidationError,
+  );
+  const controlDeltaElevationBinding = bindValidation(
+    'control',
+    'deltaElevation',
+    controlValidationError,
+  );
+  const controlZoomBinding = bindValidation('control', 'zoom', controlValidationError);
+  const controlPanXBinding = bindValidation('control', 'panX', controlValidationError);
+  const controlPanYBinding = bindValidation('control', 'panY', controlValidationError);
+  const controlResetBinding = bindValidation('control', 'reset', controlValidationError);
+  const screenshotWidthBinding = bindValidation(
+    'screenshot',
+    'width',
+    screenshotValidationError,
+  );
+  const screenshotHeightBinding = bindValidation(
+    'screenshot',
+    'height',
+    screenshotValidationError,
+  );
 
   return (
     <div className="space-y-4 rounded-md border p-3">
@@ -351,7 +530,6 @@ export function AdminSimulationResultsPanel({
                 <DetailItem label="Upstream State" value={formatUnknown(selectedResultSummary?.upstreamState)} />
                 <DetailItem label="Job Status" value={formatUnknown(selectedResultSummary?.jobStatus)} />
                 <DetailItem label="Simulation Status" value={formatUnknown(selectedResultSummary?.simulationStatus)} />
-                <DetailItem label="App Directory" value={formatUnknown(selectedResultSummary?.appDirectory)} />
                 <DetailItem label="Fields" value={formatUnknown(selectedResultSummary?.fields)} />
                 <DetailItem label="Total Files" value={formatUnknown(selectedResultSummary?.totalFiles)} />
                 <DetailItem label="Total Size" value={formatBytes(selectedResultSummary?.totalSizeBytes as number | null | undefined)} />
@@ -690,37 +868,85 @@ export function AdminSimulationResultsPanel({
                   </Alert>
                 )}
 
+                {visualizationCreateIsUncertain && (
+                  <Alert>
+                    <AlertCircle className="h-4 w-4" />
+                    <AlertTitle>Result uncertain</AlertTitle>
+                    <AlertDescription>
+                      The previous visualization create response was not received. A session may
+                      already exist for this result. Creating again requires explicit confirmation
+                      because it may duplicate the upstream resource.
+                    </AlertDescription>
+                  </Alert>
+                )}
+
                 <div className="grid gap-3 md:grid-cols-[1fr_1fr_1fr_auto]">
                   <div className="space-y-2">
-                    <Label>Field</Label>
+                    <Label htmlFor={createFieldBinding.id}>Field</Label>
                     <Input
+                      id={createFieldBinding.id}
                       value={visualizationCreateForm.field}
                       onChange={(event) => onVisualizationCreateFormChange({
                         ...visualizationCreateForm,
                         field: event.target.value,
                       })}
                       placeholder={fallbackFieldNames[0] || 'TEMP'}
+                      aria-invalid={createFieldBinding.validation.invalid || undefined}
+                      aria-describedby={
+                        createFieldBinding.validation.messages.length > 0
+                          ? createFieldBinding.messageId
+                          : undefined
+                      }
+                      className={cn(
+                        createFieldBinding.validation.invalid
+                        && 'border-destructive focus-visible:ring-destructive',
+                      )}
                     />
+                    <FieldValidationMessages binding={createFieldBinding} />
                   </div>
                   <div className="space-y-2">
-                    <Label>Colormap</Label>
+                    <Label htmlFor={createColormapBinding.id}>Colormap</Label>
                     <Input
+                      id={createColormapBinding.id}
                       value={visualizationCreateForm.colormap}
                       onChange={(event) => onVisualizationCreateFormChange({
                         ...visualizationCreateForm,
                         colormap: event.target.value,
                       })}
+                      aria-invalid={createColormapBinding.validation.invalid || undefined}
+                      aria-describedby={
+                        createColormapBinding.validation.messages.length > 0
+                          ? createColormapBinding.messageId
+                          : undefined
+                      }
+                      className={cn(
+                        createColormapBinding.validation.invalid
+                        && 'border-destructive focus-visible:ring-destructive',
+                      )}
                     />
+                    <FieldValidationMessages binding={createColormapBinding} />
                   </div>
                   <div className="space-y-2">
-                    <Label>View Angle</Label>
+                    <Label htmlFor={createViewAngleBinding.id}>View Angle</Label>
                     <Input
+                      id={createViewAngleBinding.id}
                       value={visualizationCreateForm.viewAngle}
                       onChange={(event) => onVisualizationCreateFormChange({
                         ...visualizationCreateForm,
                         viewAngle: event.target.value,
                       })}
+                      aria-invalid={createViewAngleBinding.validation.invalid || undefined}
+                      aria-describedby={
+                        createViewAngleBinding.validation.messages.length > 0
+                          ? createViewAngleBinding.messageId
+                          : undefined
+                      }
+                      className={cn(
+                        createViewAngleBinding.validation.invalid
+                        && 'border-destructive focus-visible:ring-destructive',
+                      )}
                     />
+                    <FieldValidationMessages binding={createViewAngleBinding} />
                   </div>
                   <div className="flex items-end">
                     <Button
@@ -728,7 +954,7 @@ export function AdminSimulationResultsPanel({
                       onClick={onCreateVisualization}
                     >
                       {createVisualization.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                      Create
+                      {visualizationCreateIsUncertain ? 'Review retry' : 'Create'}
                     </Button>
                   </div>
                 </div>
@@ -756,7 +982,10 @@ export function AdminSimulationResultsPanel({
                         <Button
                           variant="destructive"
                           size="sm"
-                          disabled={closeVisualization.isPending}
+                          disabled={
+                            closeVisualization.isPending
+                            || !visualizationIsControllable
+                          }
                           onClick={() => onCloseVisualization(selectedVisualizationId)}
                         >
                           Close
@@ -771,16 +1000,17 @@ export function AdminSimulationResultsPanel({
                       </div>
                     ) : visualizationDetail ? (
                       <>
+                        {visualizationDetail.status === 'failed' && visualizationDetail.errorMessage && (
+                          <Alert variant="destructive">
+                            <AlertCircle className="h-4 w-4" />
+                            <AlertTitle>Visualization session failed</AlertTitle>
+                            <AlertDescription>
+                              {visualizationDetail.errorMessage}
+                            </AlertDescription>
+                          </Alert>
+                        )}
                         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                           <DetailItem label="Status" value={<StatusBadge status={visualizationDetail.status} />} />
-                          <DetailItem
-                            label="Viewer URL"
-                            value={<CopyableText value={visualizationDetail.viewerUrl} buttonLabel="Copy viewer URL" />}
-                          />
-                          <DetailItem
-                            label="WebSocket URL"
-                            value={<CopyableText value={visualizationDetail.websocketUrl} buttonLabel="Copy websocket URL" />}
-                          />
                           <DetailItem label="Fields Available" value={formatUnknown(visualizationDetail.fieldsAvailable)} />
                           <DetailItem label="Current Timestep" value={formatNullableNumber(visualizationDetail.currentTimestep)} />
                           <DetailItem label="Total Timesteps" value={formatNullableNumber(visualizationDetail.totalTimesteps)} />
@@ -788,110 +1018,231 @@ export function AdminSimulationResultsPanel({
 
                         <div className="grid gap-3 md:grid-cols-3">
                           <div className="space-y-2">
-                            <Label>Field</Label>
+                            <Label htmlFor={controlFieldBinding.id}>Field</Label>
                             <Input
+                              id={controlFieldBinding.id}
+                              disabled={!visualizationIsControllable}
                               value={visualizationControlForm.field}
                               onChange={(event) => onVisualizationControlFormChange({
                                 ...visualizationControlForm,
                                 field: event.target.value,
                               })}
                               placeholder="unchanged"
+                              aria-invalid={controlFieldBinding.validation.invalid || undefined}
+                              aria-describedby={
+                                controlFieldBinding.validation.messages.length > 0
+                                  ? controlFieldBinding.messageId
+                                  : undefined
+                              }
+                              className={cn(
+                                controlFieldBinding.validation.invalid
+                                && 'border-destructive focus-visible:ring-destructive',
+                              )}
                             />
+                            <FieldValidationMessages binding={controlFieldBinding} />
                           </div>
                           <div className="space-y-2">
-                            <Label>Colormap</Label>
+                            <Label htmlFor={controlColormapBinding.id}>Colormap</Label>
                             <Input
+                              id={controlColormapBinding.id}
+                              disabled={!visualizationIsControllable}
                               value={visualizationControlForm.colormap}
                               onChange={(event) => onVisualizationControlFormChange({
                                 ...visualizationControlForm,
                                 colormap: event.target.value,
                               })}
                               placeholder="unchanged"
+                              aria-invalid={controlColormapBinding.validation.invalid || undefined}
+                              aria-describedby={
+                                controlColormapBinding.validation.messages.length > 0
+                                  ? controlColormapBinding.messageId
+                                  : undefined
+                              }
+                              className={cn(
+                                controlColormapBinding.validation.invalid
+                                && 'border-destructive focus-visible:ring-destructive',
+                              )}
                             />
+                            <FieldValidationMessages binding={controlColormapBinding} />
                           </div>
                           <div className="space-y-2">
-                            <Label>Timestep</Label>
+                            <Label htmlFor={controlTimestepBinding.id}>Timestep</Label>
                             <Input
+                              id={controlTimestepBinding.id}
+                              disabled={!visualizationIsControllable}
                               value={visualizationControlForm.timestep}
                               onChange={(event) => onVisualizationControlFormChange({
                                 ...visualizationControlForm,
                                 timestep: event.target.value,
                               })}
                               placeholder="unchanged"
+                              aria-invalid={controlTimestepBinding.validation.invalid || undefined}
+                              aria-describedby={
+                                controlTimestepBinding.validation.messages.length > 0
+                                  ? controlTimestepBinding.messageId
+                                  : undefined
+                              }
+                              className={cn(
+                                controlTimestepBinding.validation.invalid
+                                && 'border-destructive focus-visible:ring-destructive',
+                              )}
                             />
+                            <FieldValidationMessages binding={controlTimestepBinding} />
                           </div>
                         </div>
                         <div className="grid gap-3 md:grid-cols-3 lg:grid-cols-6">
                           <div className="space-y-2">
-                            <Label>Delta Azimuth</Label>
+                            <Label htmlFor={controlDeltaAzimuthBinding.id}>Delta Azimuth</Label>
                             <Input
+                              id={controlDeltaAzimuthBinding.id}
+                              disabled={!visualizationIsControllable}
                               value={visualizationControlForm.deltaAzimuth}
                               onChange={(event) => onVisualizationControlFormChange({
                                 ...visualizationControlForm,
                                 deltaAzimuth: event.target.value,
                               })}
                               placeholder="unchanged"
+                              aria-invalid={controlDeltaAzimuthBinding.validation.invalid || undefined}
+                              aria-describedby={
+                                controlDeltaAzimuthBinding.validation.messages.length > 0
+                                  ? controlDeltaAzimuthBinding.messageId
+                                  : undefined
+                              }
+                              className={cn(
+                                controlDeltaAzimuthBinding.validation.invalid
+                                && 'border-destructive focus-visible:ring-destructive',
+                              )}
                             />
+                            <FieldValidationMessages binding={controlDeltaAzimuthBinding} />
                           </div>
                           <div className="space-y-2">
-                            <Label>Delta Elevation</Label>
+                            <Label htmlFor={controlDeltaElevationBinding.id}>Delta Elevation</Label>
                             <Input
+                              id={controlDeltaElevationBinding.id}
+                              disabled={!visualizationIsControllable}
                               value={visualizationControlForm.deltaElevation}
                               onChange={(event) => onVisualizationControlFormChange({
                                 ...visualizationControlForm,
                                 deltaElevation: event.target.value,
                               })}
                               placeholder="unchanged"
+                              aria-invalid={controlDeltaElevationBinding.validation.invalid || undefined}
+                              aria-describedby={
+                                controlDeltaElevationBinding.validation.messages.length > 0
+                                  ? controlDeltaElevationBinding.messageId
+                                  : undefined
+                              }
+                              className={cn(
+                                controlDeltaElevationBinding.validation.invalid
+                                && 'border-destructive focus-visible:ring-destructive',
+                              )}
                             />
+                            <FieldValidationMessages binding={controlDeltaElevationBinding} />
                           </div>
                           <div className="space-y-2">
-                            <Label>Zoom</Label>
+                            <Label htmlFor={controlZoomBinding.id}>Zoom</Label>
                             <Input
+                              id={controlZoomBinding.id}
+                              disabled={!visualizationIsControllable}
                               value={visualizationControlForm.zoom}
                               onChange={(event) => onVisualizationControlFormChange({
                                 ...visualizationControlForm,
                                 zoom: event.target.value,
                               })}
                               placeholder="unchanged"
+                              aria-invalid={controlZoomBinding.validation.invalid || undefined}
+                              aria-describedby={
+                                controlZoomBinding.validation.messages.length > 0
+                                  ? controlZoomBinding.messageId
+                                  : undefined
+                              }
+                              className={cn(
+                                controlZoomBinding.validation.invalid
+                                && 'border-destructive focus-visible:ring-destructive',
+                              )}
                             />
+                            <FieldValidationMessages binding={controlZoomBinding} />
                           </div>
                           <div className="space-y-2">
-                            <Label>Pan X</Label>
+                            <Label htmlFor={controlPanXBinding.id}>Pan X</Label>
                             <Input
+                              id={controlPanXBinding.id}
+                              disabled={!visualizationIsControllable}
                               value={visualizationControlForm.panX}
                               onChange={(event) => onVisualizationControlFormChange({
                                 ...visualizationControlForm,
                                 panX: event.target.value,
                               })}
                               placeholder="unchanged"
+                              aria-invalid={controlPanXBinding.validation.invalid || undefined}
+                              aria-describedby={
+                                controlPanXBinding.validation.messages.length > 0
+                                  ? controlPanXBinding.messageId
+                                  : undefined
+                              }
+                              className={cn(
+                                controlPanXBinding.validation.invalid
+                                && 'border-destructive focus-visible:ring-destructive',
+                              )}
                             />
+                            <FieldValidationMessages binding={controlPanXBinding} />
                           </div>
                           <div className="space-y-2">
-                            <Label>Pan Y</Label>
+                            <Label htmlFor={controlPanYBinding.id}>Pan Y</Label>
                             <Input
+                              id={controlPanYBinding.id}
+                              disabled={!visualizationIsControllable}
                               value={visualizationControlForm.panY}
                               onChange={(event) => onVisualizationControlFormChange({
                                 ...visualizationControlForm,
                                 panY: event.target.value,
                               })}
                               placeholder="unchanged"
+                              aria-invalid={controlPanYBinding.validation.invalid || undefined}
+                              aria-describedby={
+                                controlPanYBinding.validation.messages.length > 0
+                                  ? controlPanYBinding.messageId
+                                  : undefined
+                              }
+                              className={cn(
+                                controlPanYBinding.validation.invalid
+                                && 'border-destructive focus-visible:ring-destructive',
+                              )}
                             />
+                            <FieldValidationMessages binding={controlPanYBinding} />
                           </div>
-                          <div className="flex items-end gap-2 pb-2">
-                            <Checkbox
-                              id="visualization-reset-camera"
-                              checked={visualizationControlForm.reset}
-                              onCheckedChange={(checked) => onVisualizationControlFormChange({
-                                ...visualizationControlForm,
-                                reset: checked === true,
-                              })}
-                            />
-                            <Label htmlFor="visualization-reset-camera">Reset Camera</Label>
+                          <div className="space-y-2">
+                            <div className="flex min-h-10 items-end gap-2 pb-2">
+                              <Checkbox
+                                id={controlResetBinding.id}
+                                disabled={!visualizationIsControllable}
+                                checked={visualizationControlForm.reset}
+                                onCheckedChange={(checked) => onVisualizationControlFormChange({
+                                  ...visualizationControlForm,
+                                  reset: checked === true,
+                                })}
+                                aria-invalid={controlResetBinding.validation.invalid || undefined}
+                                aria-describedby={
+                                  controlResetBinding.validation.messages.length > 0
+                                    ? controlResetBinding.messageId
+                                    : undefined
+                                }
+                                className={cn(
+                                  controlResetBinding.validation.invalid
+                                  && 'border-destructive focus-visible:ring-destructive',
+                                )}
+                              />
+                              <Label htmlFor={controlResetBinding.id}>Reset Camera</Label>
+                            </div>
+                            <FieldValidationMessages binding={controlResetBinding} />
                           </div>
                         </div>
                         <Button
                           variant="outline"
-                          disabled={updateVisualization.isPending}
+                          disabled={
+                            updateVisualization.isPending
+                            || !visualizationIsControllable
+                          }
                           onClick={onApplyVisualizationControls}
                         >
                           {updateVisualization.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -900,31 +1251,60 @@ export function AdminSimulationResultsPanel({
 
                         <div className="grid gap-3 md:grid-cols-[1fr_1fr_auto]">
                           <div className="space-y-2">
-                            <Label>Screenshot Width</Label>
+                            <Label htmlFor={screenshotWidthBinding.id}>Screenshot Width</Label>
                             <Input
+                              id={screenshotWidthBinding.id}
+                              disabled={!visualizationIsControllable}
                               value={screenshotForm.width}
                               onChange={(event) => onScreenshotFormChange({
                                 ...screenshotForm,
                                 width: event.target.value,
                               })}
                               placeholder="optional"
+                              aria-invalid={screenshotWidthBinding.validation.invalid || undefined}
+                              aria-describedby={
+                                screenshotWidthBinding.validation.messages.length > 0
+                                  ? screenshotWidthBinding.messageId
+                                  : undefined
+                              }
+                              className={cn(
+                                screenshotWidthBinding.validation.invalid
+                                && 'border-destructive focus-visible:ring-destructive',
+                              )}
                             />
+                            <FieldValidationMessages binding={screenshotWidthBinding} />
                           </div>
                           <div className="space-y-2">
-                            <Label>Screenshot Height</Label>
+                            <Label htmlFor={screenshotHeightBinding.id}>Screenshot Height</Label>
                             <Input
+                              id={screenshotHeightBinding.id}
+                              disabled={!visualizationIsControllable}
                               value={screenshotForm.height}
                               onChange={(event) => onScreenshotFormChange({
                                 ...screenshotForm,
                                 height: event.target.value,
                               })}
                               placeholder="optional"
+                              aria-invalid={screenshotHeightBinding.validation.invalid || undefined}
+                              aria-describedby={
+                                screenshotHeightBinding.validation.messages.length > 0
+                                  ? screenshotHeightBinding.messageId
+                                  : undefined
+                              }
+                              className={cn(
+                                screenshotHeightBinding.validation.invalid
+                                && 'border-destructive focus-visible:ring-destructive',
+                              )}
                             />
+                            <FieldValidationMessages binding={screenshotHeightBinding} />
                           </div>
                           <div className="flex items-end">
                             <Button
                               variant="outline"
-                              disabled={screenshot.isPending}
+                              disabled={
+                                screenshot.isPending
+                                || !visualizationIsControllable
+                              }
                               onClick={onDownloadScreenshot}
                             >
                               {screenshot.isPending ? (

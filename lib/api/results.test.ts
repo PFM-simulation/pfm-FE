@@ -6,6 +6,7 @@ import {
   getResultFieldTimestepContent,
   getResult,
   listResultFieldFiles,
+  listResultFieldTimestepLabels,
   listResultFields,
   listResultFieldTimesteps,
   listSimulationResults,
@@ -73,10 +74,46 @@ describe('results API', () => {
     );
   });
 
+  it('collects actual output timestep labels from the paginated field files contract', async () => {
+    vi.mocked(apiRequest)
+      .mockResolvedValueOnce({
+        items: [
+          { timestep: 10000 },
+          { timestep: 20000 },
+        ],
+        page: 1,
+        size: 100,
+        total: 3,
+        hasNext: true,
+      })
+      .mockResolvedValueOnce({
+        items: [
+          { timestep: 40000 },
+        ],
+        page: 2,
+        size: 100,
+        total: 3,
+        hasNext: false,
+      });
+
+    await expect(
+      listResultFieldTimestepLabels('result 1', 'phase/x', 3),
+    ).resolves.toEqual([10000, 20000, 40000]);
+
+    expect(apiRequest).toHaveBeenNthCalledWith(
+      1,
+      '/api/v1/results/result%201/fields/phase%2Fx/files?page=1&size=100&refresh=false',
+    );
+    expect(apiRequest).toHaveBeenNthCalledWith(
+      2,
+      '/api/v1/results/result%201/fields/phase%2Fx/files?page=2&size=100&refresh=false',
+    );
+  });
+
   it('gets VTK timestep XML content with piece files through the API server proxy', async () => {
     vi.mocked(apiRequest).mockResolvedValue({
-      user_uuid: 'user-1',
-      simulation_id: 'sim-1',
+      user_uuid: 'private-user',
+      simulation_id: 'private-lab-simulation',
       field: 'phase/x',
       timestep: 7,
       filename: 'phase_7.pvtr',
@@ -89,7 +126,7 @@ describe('results API', () => {
       physical_time: null,
     });
 
-    await getResultFieldTimestepContent('result 1', 'phase/x', 7, {
+    const response = await getResultFieldTimestepContent('result 1', 'phase/x', 7, {
       includePieces: true,
     });
 
@@ -99,6 +136,20 @@ describe('results API', () => {
         signal: undefined,
       },
     );
+    expect(response).toEqual({
+      field: 'phase/x',
+      timestep: 7,
+      filename: 'phase_7.pvtr',
+      content: '<VTKFile />',
+      content_encoding: 'utf-8',
+      media_type: 'application/xml',
+      size_bytes: 11,
+      piece_files: [],
+      total_piece_files: 0,
+      physical_time: null,
+    });
+    expect(response).not.toHaveProperty('user_uuid');
+    expect(response).not.toHaveProperty('simulation_id');
   });
 
   it('downloads result files through binary helper', async () => {

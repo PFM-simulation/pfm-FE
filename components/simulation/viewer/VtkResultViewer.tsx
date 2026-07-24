@@ -3440,7 +3440,11 @@ export function VtkResultViewer({
       </VtkViewerToolbar>
 
       <div className="flex min-h-8 flex-nowrap items-center gap-4 overflow-x-auto overscroll-x-contain border-b border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] px-3 py-1.5 text-xs text-[var(--pfm-text-muted,#5d6b7c)] [scrollbar-width:thin] max-sm:flex-wrap max-sm:gap-x-3 max-sm:gap-y-1 max-sm:overflow-x-hidden [@media(max-height:536px)]:hidden">
-        <span>{t('simulation2.vtk.statusTimestep')} {cache.currentTimestep ?? '-'} / {cache.totalTimesteps || '-'}</span>
+        <span>
+          {t('simulation2.vtk.statusTimestep')} {cache.currentTimestep ?? '-'}
+          {' · '}
+          {cache.totalTimesteps || 0} {t('simulation2.vtk.statusTimestepCount')}
+        </span>
         {timestepInputError && (
           <span
             id={`${formControlIdPrefix}-timestep-input-error`}
