@@ -166,4 +166,15 @@ describe('simulation parameter mappers', () => {
       },
     });
   });
+
+  it('omits every unfilled manual field so a partial draft can be saved', () => {
+    expect(
+      buildUpdateSimulationBody(createManualSimulationParameterDraft()),
+    ).toEqual({
+      parameters: {
+        simulationType: undefined,
+        alloySystem: undefined,
+      },
+    });
+  });
 });

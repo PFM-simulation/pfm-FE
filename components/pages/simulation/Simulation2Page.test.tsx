@@ -9,6 +9,10 @@ import {
   PFM_RECENT_FILE_CONTENT_STORE_SAFE_MAX_LENGTH,
   usePfmDraftStore,
 } from '@/components/simulation/sessions/usePfmDraftStore';
+import {
+  PFM_PARAMETER_DRAFT_STORAGE_KEY,
+  usePfmParameterDraftStore,
+} from '@/components/simulation/sessions/usePfmParameterDraftStore';
 import { refreshAccessToken } from '@/lib/auth';
 import { JOB_POLL_REQUEST_TIMEOUT_MS } from './simulation2/workflowHelpers';
 
@@ -462,7 +466,9 @@ describe('Simulation2Page chat input', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     sessionStorage.clear();
+    localStorage.clear();
     usePfmDraftStore.getState().resetPfmDraftStore();
+    usePfmParameterDraftStore.getState().resetPfmParameterDraftStore();
     websocketInstances.length = 0;
     vi.stubGlobal('WebSocket', MockWebSocket);
     mocks.updateChatSession.mockResolvedValue({
@@ -580,7 +586,9 @@ describe('Simulation2Page chat input', () => {
   afterEach(() => {
     vi.useRealTimers();
     sessionStorage.clear();
+    localStorage.clear();
     usePfmDraftStore.getState().resetPfmDraftStore();
+    usePfmParameterDraftStore.getState().resetPfmParameterDraftStore();
   });
 
   it('sends the chat message when Enter is pressed without Shift', async () => {
@@ -940,7 +948,7 @@ describe('Simulation2Page chat input', () => {
     const user = userEvent.setup();
     mockReadyParameterSession();
     mockUpdatedParameterSession();
-    usePfmDraftStore.getState().setParameterDraft(
+    usePfmParameterDraftStore.getState().setParameterDraft(
       'sim-1',
       createEditableParameterDraft(),
       { WIDTHINT: '99' },
@@ -963,7 +971,7 @@ describe('Simulation2Page chat input', () => {
     await waitFor(() => {
       expect(mocks.updateSimulation).toHaveBeenCalledWith('sim-1', expect.any(Object));
     });
-    expect(usePfmDraftStore.getState().getParameterDraft('sim-1')).toBeNull();
+    expect(usePfmParameterDraftStore.getState().getParameterDraft('sim-1')).toBeNull();
   });
 
   it('creates, saves, and submits a simulation from manual parameters without using Chat', async () => {
@@ -1084,6 +1092,94 @@ describe('Simulation2Page chat input', () => {
       });
     });
   }, 10_000);
+
+  it('persists each pre-save manual edit locally and allows a partial save and run attempt', async () => {
+    const user = userEvent.setup();
+    const partialSimulation = {
+      simulationId: 'manual-partial-1',
+      title: 'Manual PFM manual simulation',
+      status: 'draft',
+      chatSessionId: null,
+      simulationType: null,
+      alloySystem: null,
+      composition: null,
+      parameters: {},
+      isExecutable: false,
+      missingFields: [
+        'simulationType',
+        'alloySystem',
+        'composition',
+        'inputTemplate',
+      ],
+      createdAt: '2026-07-24T00:00:00.000Z',
+      updatedAt: '2026-07-24T00:00:00.000Z',
+    };
+    mocks.createSimulation.mockResolvedValue(partialSimulation);
+    mocks.updateSimulation.mockResolvedValue(partialSimulation);
+    mocks.getSimulation.mockResolvedValue(partialSimulation);
+    mocks.submitSimulationJob.mockResolvedValue({
+      jobId: 'partial-job-1',
+      simulationId: 'manual-partial-1',
+      status: 'submitted',
+      submittedAt: '2026-07-24T00:01:00.000Z',
+      labJobId: null,
+      warnings: [],
+      expectedProcessCount: null,
+    });
+
+    render(<Simulation2Page />);
+
+    await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
+    await user.click(screen.getByRole('button', { name: 'Enter parameters manually' }));
+    const alloySystemInput = screen.getByRole('textbox', { name: 'Alloy system' });
+
+    await user.type(alloySystemInput, 'A');
+
+    await waitFor(() => {
+      expect(usePfmParameterDraftStore.getState().getParameterDraft(null)?.params.alloySystem)
+        .toBe('A');
+    });
+    const persistedStore = JSON.parse(
+      localStorage.getItem(PFM_PARAMETER_DRAFT_STORAGE_KEY) ?? '{}',
+    );
+    expect(
+      Object.values(persistedStore.state.parameterDrafts)[0],
+    ).toMatchObject({
+      params: {
+        alloySystem: 'A',
+        inputTemplate: '',
+      },
+    });
+
+    await user.clear(alloySystemInput);
+    const saveButton = screen.getByRole('button', { name: 'Save parameters' });
+    expect(saveButton).toBeEnabled();
+    await user.click(saveButton);
+
+    await waitFor(() => {
+      expect(mocks.createSimulation).toHaveBeenCalledWith({
+        title: 'Manual PFM manual simulation',
+      });
+      expect(mocks.updateSimulation).toHaveBeenCalledWith('manual-partial-1', {
+        parameters: {
+          simulationType: undefined,
+          alloySystem: undefined,
+        },
+      });
+    });
+
+    const runButton = await screen.findByTitle('Start simulation');
+    expect(runButton).toBeEnabled();
+    await user.click(runButton);
+    await user.click(await screen.findByRole('button', { name: 'Verify and run' }));
+
+    await waitFor(() => {
+      expect(mocks.submitSimulationJob).toHaveBeenCalledWith('manual-partial-1', {
+        autoVisualization: false,
+      });
+    });
+    expect(mocks.getSimulationInputPreview).not.toHaveBeenCalled();
+  });
 
   it('clears stale simulation warnings when an authoritative parameter update returns none', async () => {
     const user = userEvent.setup();
@@ -1306,10 +1402,12 @@ describe('Simulation2Page chat input', () => {
     expect(screen.queryAllByText('Parameters are ready to run.')).toHaveLength(0);
 
     await waitFor(() => {
-      expect(usePfmDraftStore.getState().getParameterDraft('sim-1')?.manualParameterInputs.WIDTHINT)
+      expect(usePfmParameterDraftStore.getState().getParameterDraft('sim-1')?.manualParameterInputs.WIDTHINT)
         .toBe('1e');
     });
-    const persistedStore = JSON.parse(sessionStorage.getItem('pfm-draft-store-v1') ?? '{}');
+    const persistedStore = JSON.parse(
+      localStorage.getItem(PFM_PARAMETER_DRAFT_STORAGE_KEY) ?? '{}',
+    );
     const persistedValue = persistedStore.state.parameterDrafts['sim-1'].params.extraParameters.WIDTHINT;
     expect(persistedValue).not.toBeNull();
     expect(Number.isFinite(persistedValue)).toBe(true);
@@ -1680,7 +1778,7 @@ describe('Simulation2Page chat input', () => {
       status: 'stop_pending',
       cancelledAt: null,
     });
-    usePfmDraftStore.getState().setParameterDraft(
+    usePfmParameterDraftStore.getState().setParameterDraft(
       'sim-1',
       createEditableParameterDraft(),
       { WIDTHINT: '99' },

@@ -10,6 +10,7 @@ import {
   getPfmChatDraftKey,
   usePfmDraftStore,
 } from '@/components/simulation/sessions/usePfmDraftStore';
+import { usePfmParameterDraftStore } from '@/components/simulation/sessions/usePfmParameterDraftStore';
 import { useSimulationJobResults } from '@/components/simulation/sessions/useSimulationJobResults';
 import { Button } from '@/components/ui/button';
 import {
@@ -555,9 +556,10 @@ export function Simulation2Page({
   const input = usePfmDraftStore(state => state.chatInputs[chatDraftKey]?.value ?? '');
   const setChatInputDraft = usePfmDraftStore(state => state.setChatInput);
   const clearChatInputDraft = usePfmDraftStore(state => state.clearChatInput);
-  const setParameterDraft = usePfmDraftStore(state => state.setParameterDraft);
-  const getParameterDraft = usePfmDraftStore(state => state.getParameterDraft);
-  const clearParameterDraft = usePfmDraftStore(state => state.clearParameterDraft);
+  const setParameterDraft = usePfmParameterDraftStore(state => state.setParameterDraft);
+  const getParameterDraft = usePfmParameterDraftStore(state => state.getParameterDraft);
+  const clearParameterDraft = usePfmParameterDraftStore(state => state.clearParameterDraft);
+  const moveParameterDraft = usePfmParameterDraftStore(state => state.moveParameterDraft);
   const setRecentSimulationFile = usePfmDraftStore(state => state.setRecentSimulationFile);
   const clearRecentSimulationFile = usePfmDraftStore(state => state.clearRecentSimulationFile);
   const uncertainJobSubmissions = usePfmDraftStore(state => state.uncertainJobSubmissions);
@@ -568,6 +570,9 @@ export function Simulation2Page({
     state => state.clearJobSubmissionUncertain,
   );
   const cleanupExpiredDrafts = usePfmDraftStore(state => state.cleanupExpiredDrafts);
+  const cleanupExpiredParameterDrafts = usePfmParameterDraftStore(
+    state => state.cleanupExpiredParameterDrafts,
+  );
   const [isLoading, setIsLoading] = useState(false);
   const [isAwaitingAssistantResponse, setIsAwaitingAssistantResponse] = useState(false);
   const [pendingAction, setPendingAction] = useState<BackendAction | null>(null);
@@ -905,7 +910,8 @@ export function Simulation2Page({
 
   useEffect(() => {
     cleanupExpiredDrafts();
-  }, [cleanupExpiredDrafts]);
+    cleanupExpiredParameterDrafts();
+  }, [cleanupExpiredDrafts, cleanupExpiredParameterDrafts]);
 
   useEffect(() => {
     const simulationId = workflow.simulationId;
@@ -1456,7 +1462,7 @@ export function Simulation2Page({
   ]);
 
   useEffect(() => {
-    if (!workflow.simulationId || !isEditing || !editableParams) return;
+    if (!isEditing || !editableParams) return;
 
     setParameterDraft(
       workflow.simulationId,
@@ -1912,6 +1918,7 @@ export function Simulation2Page({
       if (simulationDraft) {
         const simId = simulationDraft.simulationId;
         clearParameterDraft(simId);
+        clearParameterDraft(null);
         clearRecentSimulationFile(simId);
         setWorkflow(prev => ({
           ...prev,
@@ -1940,7 +1947,7 @@ export function Simulation2Page({
           warnings: simWarnings,
           // 채팅으로 파라미터가 바뀌면 input preview 캐시 무효화 → useEffect 가 재 fetch
           inputFileContent: null,
-          stage: simDetail.isExecutable ? 'draft' : 'chatting',
+          stage: 'draft',
           currentStep: simDetail.isExecutable
             ? '파라미터가 준비되었습니다. 검토 후 시뮬레이션 시작 버튼을 눌러주세요.'
             : formatMissingFieldReviewMessage(simDetail.missingFields || []),
@@ -2021,9 +2028,10 @@ export function Simulation2Page({
       stage: 'draft',
       currentStep: t('simulation2.status.manualDraftCreated'),
     }));
+    moveParameterDraft(null, simDetail.simulationId);
 
     return simDetail.simulationId as string;
-  }, [t, workflow.chatSessionId, workflow.simulationId]);
+  }, [moveParameterDraft, t, workflow.chatSessionId, workflow.simulationId]);
 
   const updateSimulationParameters = useCallback(async (params: EditableSimulationParameters) => {
     setIsLoading(true);
@@ -2038,6 +2046,7 @@ export function Simulation2Page({
 
       const patchWarnings = extractWarnings(simDetail);
       clearParameterDraft(simulationId);
+      clearParameterDraft(null);
       clearRecentSimulationFile(simulationId);
 
       setWorkflow(prev => ({
@@ -2108,9 +2117,6 @@ export function Simulation2Page({
   ]);
 
   const requestSimulationRun = useCallback(() => {
-    const hasOnlyValidationReview = hasLlmValidationField(workflow.missingFields)
-      && getVisibleMissingFields(workflow.missingFields).length === 0;
-
     if (
       !workflow.simulationId
       || workflow.stage !== 'draft'
@@ -2118,7 +2124,6 @@ export function Simulation2Page({
       || isEditing
       || hasInvalidParameterDraft
       || isJobSubmissionUncertain
-      || (!workflow.isExecutable && !hasOnlyValidationReview)
     ) return;
 
     runReviewOpenerRef.current = document.activeElement instanceof HTMLElement
@@ -2133,8 +2138,6 @@ export function Simulation2Page({
     isEditing,
     isJobSubmissionUncertain,
     isLoading,
-    workflow.isExecutable,
-    workflow.missingFields,
     workflow.simulationId,
     workflow.stage,
   ]);
@@ -2167,10 +2170,10 @@ export function Simulation2Page({
     setRunReviewError(null);
 
     try {
-      const [simulationDetail, inputPreview] = await Promise.all([
-        getSimulation(simulationId),
-        getSimulationInputPreview(simulationId),
-      ]);
+      const simulationDetail = await getSimulation(simulationId);
+      const inputPreview = simulationDetail.isExecutable
+        ? await getSimulationInputPreview(simulationId)
+        : null;
       const serverSnapshot = serializeSnapshot({
         simulationId: simulationDetail.simulationId,
         simulationType: simulationDetail.simulationType,
@@ -2179,7 +2182,7 @@ export function Simulation2Page({
         parameters: simulationDetail.parameters,
         isExecutable: simulationDetail.isExecutable,
         missingFields: simulationDetail.missingFields,
-        inputFileContent: inputPreview.content,
+        inputFileContent: inputPreview?.content ?? null,
       });
 
       if (serverSnapshot !== reviewedSnapshot) {
@@ -2194,23 +2197,27 @@ export function Simulation2Page({
           isExecutable: simulationDetail.isExecutable,
           missingFields: simulationDetail.missingFields || [],
           warnings: extractWarnings(simulationDetail),
-          inputFileContent: inputPreview.content,
+          inputFileContent: inputPreview?.content ?? null,
         } : prev);
         clearParameterDraft(simulationId);
         setIsEditing(false);
-        setRecentSimulationFile({
-          simulationId,
-          fileId: LAB_SIMULATION_PREVIEW_FILENAME,
-          name: LAB_SIMULATION_PREVIEW_FILENAME,
-          source: 'generated-input',
-          content: inputPreview.content,
-          metadata: {
-            generatedAt: inputPreview.generatedAt,
-            summary: inputPreview.summary,
-            simulationStatus: simulationDetail.status,
-            isExecutable: simulationDetail.isExecutable,
-          },
-        });
+        if (inputPreview) {
+          setRecentSimulationFile({
+            simulationId,
+            fileId: LAB_SIMULATION_PREVIEW_FILENAME,
+            name: LAB_SIMULATION_PREVIEW_FILENAME,
+            source: 'generated-input',
+            content: inputPreview.content,
+            metadata: {
+              generatedAt: inputPreview.generatedAt,
+              summary: inputPreview.summary,
+              simulationStatus: simulationDetail.status,
+              isExecutable: simulationDetail.isExecutable,
+            },
+          });
+        } else {
+          clearRecentSimulationFile(simulationId);
+        }
         setRunReviewError(t('simulation2.runReview.changed'));
         return;
       }
@@ -2230,6 +2237,7 @@ export function Simulation2Page({
     }
   }, [
     clearParameterDraft,
+    clearRecentSimulationFile,
     getCurrentRunReviewSnapshot,
     isJobSubmissionUncertain,
     setRecentSimulationFile,
@@ -2250,9 +2258,14 @@ export function Simulation2Page({
   const handleCreateManualDraft = useCallback(() => {
     if (editableParams || workflow.simulationId || isLoading) return;
 
+    const persistedDraft = getParameterDraft(null);
     appliedEditableParamsRef.current = null;
-    setManualParameterInputs({});
-    setEditableParams(createManualSimulationParameterDraft());
+    setManualParameterInputs(persistedDraft?.manualParameterInputs ?? {});
+    setEditableParams(
+      persistedDraft
+        ? cloneEditableParams(persistedDraft.params)
+        : createManualSimulationParameterDraft(),
+    );
     setError(null);
     setWorkflow(prev => ({
       ...prev,
@@ -2262,7 +2275,7 @@ export function Simulation2Page({
       errorDetails: null,
       warnings: [],
     }));
-  }, [editableParams, isLoading, t, workflow.simulationId]);
+  }, [editableParams, getParameterDraft, isLoading, t, workflow.simulationId]);
 
   useEffect(() => {
     if (!editableParams) {
@@ -2481,7 +2494,6 @@ export function Simulation2Page({
   const handleSaveParameters = useCallback(async () => {
     if (
       !editableParams
-      || !editableParams.inputTemplate
       || hasInvalidParameterDraft
       || isJobSubmissionUncertain
     ) return;
@@ -2519,11 +2531,9 @@ export function Simulation2Page({
 
   const canStartSimulation = !!workflow.simulationId
     && workflow.stage === 'draft'
-    && !!editableParams?.inputTemplate
     && !isEditing
     && !hasInvalidParameterDraft
-    && !isJobSubmissionUncertain
-    && (workflow.isExecutable || (needsLlmValidationReview && displayMissingFields.length === 0));
+    && !isJobSubmissionUncertain;
   const parameterRunBlockedReason = useMemo(() => {
     if (canStartSimulation) return '';
     if (
@@ -2549,14 +2559,12 @@ export function Simulation2Page({
     if (workflow.stage === 'cancelled') {
       return t('simulation2.parameters.runBlockedCancelled');
     }
-    if (displayMissingFields.length > 0) return t('simulation2.parameters.runBlockedMissing');
     if (workflowErrorCategory === 'validation' || workflow.stage === 'draft') {
       return t('simulation2.parameters.runBlockedValidation');
     }
     return workflow.currentStep || t('simulation2.toolbar.startNeedsParametersTitle');
   }, [
     canStartSimulation,
-    displayMissingFields.length,
     isBackendActionPending,
     isEditing,
     isLoading,

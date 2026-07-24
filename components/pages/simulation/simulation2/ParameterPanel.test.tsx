@@ -121,7 +121,7 @@ describe('ParameterPanel', () => {
     ).toEqual(initialIds);
   });
 
-  it('requires an explicit Lab input template and exposes all seven grouped cases', async () => {
+  it('allows partial save without an input template and exposes all seven grouped cases', async () => {
     const user = userEvent.setup();
     const { rerender } = render(
       <ParameterPanel
@@ -131,14 +131,10 @@ describe('ParameterPanel', () => {
       />,
     );
 
-    expect(screen.getByRole('button', { name: 'Save parameters' })).toBeDisabled();
-    expect(screen.getByText(/select a Lab input case/i)).toBeInTheDocument();
-    expect(screen.getByRole('combobox', { name: 'Input template' })).toHaveAttribute(
-      'aria-invalid',
-      'true',
-    );
+    expect(screen.getByRole('button', { name: 'Save parameters' })).toBeEnabled();
+    expect(screen.queryByText(/select a Lab input case before saving/i)).not.toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Input template' }))
-      .toHaveAccessibleDescription(/select a Lab input case/i);
+      .not.toHaveAttribute('aria-invalid');
 
     rerender(
       <ParameterPanel

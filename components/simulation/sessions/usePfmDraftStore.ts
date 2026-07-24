@@ -6,11 +6,7 @@ import {
   persist,
 } from 'zustand/middleware';
 
-import type { Composition } from '@/lib/api/sharedTypes';
-import type { LabSimulationParameterKey } from '@/lib/api/labSimulationParameterCatalog';
-import type { LabInputTemplate } from '@/lib/api/simulations';
-
-export const PFM_DRAFT_STORE_VERSION = 3;
+export const PFM_DRAFT_STORE_VERSION = 4;
 const PFM_DRAFT_TTL_MS = 12 * 60 * 60 * 1000;
 export const PFM_RECENT_FILE_CONTENT_STORE_SAFE_MAX_LENGTH = 1024 * 1024;
 const NEW_CHAT_SESSION_DRAFT_KEY = '__new-chat-session__';
@@ -35,33 +31,8 @@ interface PfmChatDraft {
   updatedAt: number;
 }
 
-interface PfmParameterDraft {
-  params: PfmEditableSimulationParameters;
-  manualParameterInputs: Record<string, string>;
-  updatedAt: number;
-}
-
 interface PfmUncertainCreateMarker {
   updatedAt: number;
-}
-
-type PfmManualParameterValue =
-  | string
-  | number
-  | boolean
-  | null
-  | PfmManualParameterValue[]
-  | { [key: string]: PfmManualParameterValue };
-
-interface PfmEditableSimulationParameters {
-  alloySystem: string;
-  inputTemplate: LabInputTemplate | '';
-  composition: Composition;
-  gridSize: [number | null, number | null, number | null];
-  coolingRate: number | null;
-  dimension: string;
-  simulationType: string;
-  extraParameters: Partial<Record<LabSimulationParameterKey, PfmManualParameterValue>>;
 }
 
 interface SetRecentSimulationFileInput {
@@ -76,19 +47,11 @@ interface SetRecentSimulationFileInput {
 
 interface PfmDraftStoreState {
   chatInputs: Record<string, PfmChatDraft>;
-  parameterDrafts: Record<string, PfmParameterDraft>;
   recentSimulationFile: PfmRecentSimulationFile | null;
   uncertainJobSubmissions: Record<string, PfmUncertainCreateMarker>;
   uncertainVisualizationCreations: Record<string, PfmUncertainCreateMarker>;
   setChatInput: (chatSessionId: string | null, value: string) => void;
   clearChatInput: (chatSessionId: string | null) => void;
-  setParameterDraft: (
-    simulationId: string | null,
-    params: PfmEditableSimulationParameters,
-    manualParameterInputs: Record<string, string>,
-  ) => void;
-  getParameterDraft: (simulationId: string | null) => PfmParameterDraft | null;
-  clearParameterDraft: (simulationId: string | null) => void;
   setRecentSimulationFile: (file: SetRecentSimulationFileInput) => void;
   clearRecentSimulationFile: (simulationId?: string | null) => void;
   markJobSubmissionUncertain: (simulationId: string) => void;
@@ -101,7 +64,6 @@ interface PfmDraftStoreState {
 
 interface PfmDraftPersistedState {
   chatInputs: Record<string, PfmChatDraft>;
-  parameterDrafts: Record<string, PfmParameterDraft>;
   recentSimulationFile: PfmRecentSimulationFile | null;
   uncertainJobSubmissions: Record<string, PfmUncertainCreateMarker>;
   uncertainVisualizationCreations: Record<string, PfmUncertainCreateMarker>;
@@ -146,9 +108,6 @@ export function migratePfmDraftStore(
   if (version === PFM_DRAFT_STORE_VERSION) {
     return {
       chatInputs,
-      parameterDrafts: isRecord(state.parameterDrafts)
-        ? state.parameterDrafts as Record<string, PfmParameterDraft>
-        : {},
       recentSimulationFile: isRecord(state.recentSimulationFile)
         ? state.recentSimulationFile as unknown as PfmRecentSimulationFile
         : null,
@@ -161,10 +120,9 @@ export function migratePfmDraftStore(
     };
   }
 
-  if (version === 2) {
+  if (version >= 2 && version < PFM_DRAFT_STORE_VERSION) {
     return {
       chatInputs,
-      parameterDrafts: {},
       recentSimulationFile: isRecord(state.recentSimulationFile)
         ? state.recentSimulationFile as unknown as PfmRecentSimulationFile
         : null,
@@ -180,7 +138,6 @@ export function migratePfmDraftStore(
   if (version < 2) {
     return {
       chatInputs,
-      parameterDrafts: {},
       recentSimulationFile: null,
       uncertainJobSubmissions: {},
       uncertainVisualizationCreations: {},
@@ -189,7 +146,6 @@ export function migratePfmDraftStore(
 
   return {
     chatInputs: {},
-    parameterDrafts: {},
     recentSimulationFile: null,
     uncertainJobSubmissions: {},
     uncertainVisualizationCreations: {},
@@ -198,9 +154,8 @@ export function migratePfmDraftStore(
 
 export const usePfmDraftStore = create<PfmDraftStoreState>()(
   persist(
-    (set, get) => ({
+    (set) => ({
       chatInputs: {},
-      parameterDrafts: {},
       recentSimulationFile: null,
       uncertainJobSubmissions: {},
       uncertainVisualizationCreations: {},
@@ -228,37 +183,6 @@ export const usePfmDraftStore = create<PfmDraftStoreState>()(
           const chatInputs = { ...state.chatInputs };
           delete chatInputs[key];
           return { chatInputs };
-        });
-      },
-      setParameterDraft: (simulationId, params, manualParameterInputs) => {
-        if (!simulationId) return;
-
-        set((state) => ({
-          parameterDrafts: {
-            ...state.parameterDrafts,
-            [simulationId]: {
-              params,
-              manualParameterInputs,
-              updatedAt: Date.now(),
-            },
-          },
-        }));
-      },
-      getParameterDraft: (simulationId) => {
-        if (!simulationId) return null;
-
-        const draft = get().parameterDrafts[simulationId];
-        if (!draft || isExpired(draft.updatedAt)) return null;
-
-        return draft;
-      },
-      clearParameterDraft: (simulationId) => {
-        if (!simulationId) return;
-
-        set((state) => {
-          const parameterDrafts = { ...state.parameterDrafts };
-          delete parameterDrafts[simulationId];
-          return { parameterDrafts };
         });
       },
       setRecentSimulationFile: (file) => {
@@ -324,9 +248,6 @@ export const usePfmDraftStore = create<PfmDraftStoreState>()(
           const chatInputs = Object.fromEntries(
             Object.entries(state.chatInputs).filter(([, draft]) => !isExpired(draft.updatedAt, now)),
           );
-          const parameterDrafts = Object.fromEntries(
-            Object.entries(state.parameterDrafts).filter(([, draft]) => !isExpired(draft.updatedAt, now)),
-          );
           const recentSimulationFile = state.recentSimulationFile
             && !isExpired(state.recentSimulationFile.updatedAt, now)
             ? state.recentSimulationFile
@@ -334,7 +255,6 @@ export const usePfmDraftStore = create<PfmDraftStoreState>()(
 
           return {
             chatInputs,
-            parameterDrafts,
             recentSimulationFile,
           };
         });
@@ -342,7 +262,6 @@ export const usePfmDraftStore = create<PfmDraftStoreState>()(
       resetPfmDraftStore: () => {
         set({
           chatInputs: {},
-          parameterDrafts: {},
           recentSimulationFile: null,
           uncertainJobSubmissions: {},
           uncertainVisualizationCreations: {},
@@ -355,7 +274,6 @@ export const usePfmDraftStore = create<PfmDraftStoreState>()(
       storage: createJSONStorage(() => sessionStorage),
       partialize: (state) => ({
         chatInputs: state.chatInputs,
-        parameterDrafts: state.parameterDrafts,
         recentSimulationFile: state.recentSimulationFile,
         uncertainJobSubmissions: state.uncertainJobSubmissions,
         uncertainVisualizationCreations: state.uncertainVisualizationCreations,

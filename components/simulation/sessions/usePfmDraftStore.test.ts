@@ -6,7 +6,7 @@ import {
 } from './usePfmDraftStore';
 
 describe('PFM draft store migration', () => {
-  it('preserves chat drafts but clears legacy parameter and generated-file data', () => {
+  it('preserves chat drafts but clears legacy generated-file data', () => {
     const migrated = migratePfmDraftStore({
       chatInputs: {
         'chat-1': {
@@ -43,7 +43,6 @@ describe('PFM draft store migration', () => {
         updatedAt: 1,
       },
     });
-    expect(migrated.parameterDrafts).toEqual({});
     expect(migrated.recentSimulationFile).toBeNull();
     expect(migrated.uncertainJobSubmissions).toEqual({});
     expect(migrated.uncertainVisualizationCreations).toEqual({});
@@ -52,7 +51,6 @@ describe('PFM draft store migration', () => {
   it('keeps the current-version persisted shape', () => {
     const current = {
       chatInputs: {},
-      parameterDrafts: {},
       recentSimulationFile: null,
       uncertainJobSubmissions: {},
       uncertainVisualizationCreations: {},
@@ -61,7 +59,7 @@ describe('PFM draft store migration', () => {
     expect(migratePfmDraftStore(current, PFM_DRAFT_STORE_VERSION)).toEqual(current);
   });
 
-  it('clears version 2 free-form parameter drafts while preserving safety state', () => {
+  it('drops version 2 parameter drafts while preserving safety state', () => {
     const recentSimulationFile = {
       simulationId: 'simulation-2',
       fileId: 'generated-input',
@@ -101,7 +99,6 @@ describe('PFM draft store migration', () => {
     expect(migrated.chatInputs).toEqual({
       'chat-2': { value: 'keep this draft', updatedAt: 2 },
     });
-    expect(migrated.parameterDrafts).toEqual({});
     expect(migrated.recentSimulationFile).toEqual(recentSimulationFile);
     expect(migrated.uncertainJobSubmissions).toEqual(uncertainJobSubmissions);
     expect(migrated.uncertainVisualizationCreations).toEqual(uncertainVisualizationCreations);

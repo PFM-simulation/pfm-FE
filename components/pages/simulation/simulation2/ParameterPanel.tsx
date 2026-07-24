@@ -329,12 +329,7 @@ function EditableParameterFields({
     ? []
     : uniqueMissingFields.slice(missingFieldPreviewCount);
 
-  const inputTemplateHintId = getFieldId('input-template-required');
   const inputTemplateAccessibility = getFieldAccessibilityProps('input_template');
-  const inputTemplateDescribedBy = [
-    inputTemplateAccessibility['aria-describedby'],
-    !editableParams.inputTemplate ? inputTemplateHintId : null,
-  ].filter((id): id is string => Boolean(id)).join(' ') || undefined;
   const invalidCatalogCategoryIds = LAB_SIMULATION_PARAMETER_CATEGORIES
     .filter(category => category.parameters.some(({ key }) => {
       const field = `parameters.${key}`;
@@ -444,11 +439,9 @@ function EditableParameterFields({
               )}
               {...inputTemplateAccessibility}
               aria-invalid={
-                !editableParams.inputTemplate
-                || inputTemplateAccessibility['aria-invalid']
+                inputTemplateAccessibility['aria-invalid']
                 || undefined
               }
-              aria-describedby={inputTemplateDescribedBy}
             >
               <SelectValue placeholder={t('simulation2.parameters.selectInputTemplate')} />
             </SelectTrigger>
@@ -470,11 +463,6 @@ function EditableParameterFields({
               </SelectGroup>
             </SelectContent>
           </Select>
-          {!editableParams.inputTemplate && (
-            <p id={inputTemplateHintId} className="text-xs text-amber-700">
-              {t('simulation2.parameters.inputTemplateRequired')}
-            </p>
-          )}
           {renderValidationMessages('input_template')}
         </div>
         <div className="space-y-1.5">
@@ -715,7 +703,6 @@ function EditableParameterFields({
             || isSubmissionLocked
             || !hasUnsavedChanges
             || hasInvalidNumericDraft
-            || !editableParams.inputTemplate
           }
           onClick={() => void onSaveParameters()}
         >
