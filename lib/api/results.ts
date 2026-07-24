@@ -36,12 +36,15 @@ export interface ListResultFieldFilesParams {
 /**
  * direct VTK timesteps metadata 응답.
  *
- * 최신 Lab Server 계약은 사용 가능한 timestep 총 개수(`total_timesteps`)만 노출한다.
- * 클라이언트는 실제 timestep 값 목록을 받지 않고 `0..total_timesteps-1` 범위의
- * timestep index 를 직접 구성해 timestep content 호출의 path 파라미터로 사용한다.
+ * `total_timesteps`는 개수일 뿐 output label 목록이 아니다. 실제 label은 field
+ * files 응답의 `items[].timestep`에서 별도로 수집한다.
  */
 export interface ResultFieldTimestepsResponse {
   total_timesteps: number;
+}
+
+export interface ResultFieldTimestepCatalog extends ResultFieldTimestepsResponse {
+  timesteps: number[];
 }
 
 export interface ResultFieldTimestepPieceFile {
@@ -54,8 +57,6 @@ export interface ResultFieldTimestepPieceFile {
 }
 
 export interface ResultFieldTimestepContentResponse {
-  user_uuid: string;
-  simulation_id: string;
   field: string;
   timestep: number;
   physical_time: number | null;
@@ -118,9 +119,8 @@ export function listResultFieldFiles(
 }
 
 /**
- * direct VTK viewer 용 timestep 총 개수를 조회한다.
- * 응답은 `total_timesteps` 단일 필드이며, 호출자가 `0..total_timesteps-1`
- * timestep index 목록을 구성한다.
+ * direct VTK viewer 용 timestep 총 개수를 조회한다. 실제 output label은 이
+ * 응답으로 생성하지 않고 `listResultFieldTimestepLabels`로 조회한다.
  */
 export function listResultFieldTimesteps(
   resultId: string,
@@ -131,7 +131,84 @@ export function listResultFieldTimesteps(
   );
 }
 
-export function getResultFieldTimestepContent(
+/**
+ * Field files catalog를 끝까지 순회해 실제 Lab output timestep label을 수집한다.
+ * `expectedTotal`은 timesteps metadata와 동일한 개수를 모두 찾은 경우 불필요한
+ * 후속 page 요청을 줄이는 데만 사용하며 label 생성에는 사용하지 않는다.
+ */
+export async function listResultFieldTimestepLabels(
+  resultId: string,
+  fieldName: string,
+  expectedTotal?: number,
+): Promise<number[]> {
+  const normalizedExpectedTotal = (
+    expectedTotal !== undefined
+    && Number.isFinite(expectedTotal)
+  )
+    ? Math.max(0, Math.trunc(expectedTotal))
+    : null;
+  if (normalizedExpectedTotal === 0) return [];
+
+  const labels = new Set<number>();
+  let page = 1;
+
+  while (true) {
+    const response = await listResultFieldFiles(resultId, fieldName, {
+      page,
+      size: 100,
+      refresh: false,
+    });
+
+    response.items.forEach(item => {
+      if (item.timestep !== null && Number.isFinite(item.timestep)) {
+        labels.add(item.timestep);
+      }
+    });
+
+    if (
+      (normalizedExpectedTotal !== null && labels.size >= normalizedExpectedTotal)
+      || response.hasNext !== true
+    ) {
+      break;
+    }
+
+    page += 1;
+  }
+
+  return Array.from(labels).sort((left, right) => left - right);
+}
+
+function toPublicTimestepPieceFile(
+  piece: ResultFieldTimestepPieceFile,
+): ResultFieldTimestepPieceFile {
+  return {
+    file_role: piece.file_role,
+    filename: piece.filename,
+    content: piece.content,
+    content_encoding: piece.content_encoding,
+    media_type: piece.media_type,
+    size_bytes: piece.size_bytes,
+  };
+}
+
+function toPublicTimestepContent(
+  response: ResultFieldTimestepContentResponse,
+): ResultFieldTimestepContentResponse {
+  return {
+    field: response.field,
+    timestep: response.timestep,
+    physical_time: response.physical_time,
+    filename: response.filename,
+    content: response.content,
+    content_encoding: response.content_encoding,
+    media_type: response.media_type,
+    size_bytes: response.size_bytes,
+    piece_files: response.piece_files.map(toPublicTimestepPieceFile),
+    total_piece_files: response.total_piece_files,
+  };
+}
+
+export async function getResultFieldTimestepContent(
   resultId: string,
   fieldName: string,
   timestep: number,
@@ -144,9 +221,10 @@ export function getResultFieldTimestepContent(
     },
   );
 
-  return apiRequest<ResultFieldTimestepContentResponse>(path, {
+  const response = await apiRequest<ResultFieldTimestepContentResponse>(path, {
     signal: params.signal,
   });
+  return toPublicTimestepContent(response);
 }
 
 export function downloadResultFile(

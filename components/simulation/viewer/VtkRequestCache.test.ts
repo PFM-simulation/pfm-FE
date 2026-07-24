@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   getResultFieldTimestepContent,
+  listResultFieldTimestepLabels,
   listResultFieldTimesteps,
   type ResultFieldTimestepContentResponse,
 } from '@/lib/api/results';
@@ -9,6 +10,7 @@ import { VtkRequestCache } from './VtkRequestCache';
 
 vi.mock('@/lib/api/results', () => ({
   getResultFieldTimestepContent: vi.fn(),
+  listResultFieldTimestepLabels: vi.fn(),
   listResultFieldTimesteps: vi.fn(),
 }));
 
@@ -24,8 +26,6 @@ function createDeferred<T>() {
 
 function buildContent(timestep: number): ResultFieldTimestepContentResponse {
   return {
-    user_uuid: 'user-1',
-    simulation_id: 'simulation-1',
     field: 'phase',
     timestep,
     filename: `phase_${timestep}.pvtr`,
@@ -40,11 +40,15 @@ function buildContent(timestep: number): ResultFieldTimestepContentResponse {
 }
 
 describe('VtkRequestCache', () => {
+  const listTimestepLabelsMock = vi.mocked(listResultFieldTimestepLabels);
   const listTimestepsMock = vi.mocked(listResultFieldTimesteps);
   const getContentMock = vi.mocked(getResultFieldTimestepContent);
 
   beforeEach(() => {
     vi.clearAllMocks();
+    listTimestepLabelsMock.mockImplementation(async (_resultId, _fieldName, total = 0) => (
+      Array.from({ length: total }, (_, index) => index)
+    ));
   });
 
   it('deduplicates concurrent content requests and reuses the resolved response', async () => {
@@ -181,14 +185,25 @@ describe('VtkRequestCache', () => {
     expect(listTimestepsMock).toHaveBeenCalledTimes(1);
 
     pendingMetadata.resolve({ total_timesteps: 3 });
-    await expect(leftRequest).resolves.toEqual({ total_timesteps: 3 });
+    await expect(leftRequest).resolves.toEqual({
+      total_timesteps: 3,
+      timesteps: [0, 1, 2],
+    });
     await expect(cache.getTimesteps('result-1', 'phase'))
-      .resolves.toEqual({ total_timesteps: 3 });
+      .resolves.toEqual({
+        total_timesteps: 3,
+        timesteps: [0, 1, 2],
+      });
     expect(listTimestepsMock).toHaveBeenCalledTimes(1);
+    expect(listTimestepLabelsMock).toHaveBeenCalledTimes(1);
 
     await expect(cache.getTimesteps('result-1', 'phase', { refresh: true }))
-      .resolves.toEqual({ total_timesteps: 4 });
+      .resolves.toEqual({
+        total_timesteps: 4,
+        timesteps: [0, 1, 2, 3],
+      });
     expect(listTimestepsMock).toHaveBeenCalledTimes(2);
+    expect(listTimestepLabelsMock).toHaveBeenCalledTimes(2);
 
     cache.clear();
   });
@@ -202,7 +217,10 @@ describe('VtkRequestCache', () => {
 
     await expect(cache.getTimesteps('result-1', 'phase')).rejects.toBe(failure);
     await expect(cache.getTimesteps('result-1', 'phase'))
-      .resolves.toEqual({ total_timesteps: 2 });
+      .resolves.toEqual({
+        total_timesteps: 2,
+        timesteps: [0, 1],
+      });
     expect(listTimestepsMock).toHaveBeenCalledTimes(2);
 
     cache.clear();

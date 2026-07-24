@@ -186,7 +186,7 @@ describe('apiClient auth flow', () => {
         {
           detail: [
             {
-              loc: ['body', 'parameters', 'coolingRate'],
+              loc: ['body', 'parameters', 'input_template'],
               msg: 'Input should be greater than or equal to 0',
               type: 'greater_than_equal',
               input: -10,
@@ -203,16 +203,61 @@ describe('apiClient auth flow', () => {
       status: 422,
       details: {
         source: 'fastapi',
-        invalidFields: ['parameters.coolingRate'],
+        invalidFields: ['parameters.inputTemplate'],
         validationErrors: [
           {
-            field: 'parameters.coolingRate',
-            sourceField: 'body.parameters.coolingRate',
+            field: 'parameters.inputTemplate',
+            sourceField: 'body.parameters.input_template',
             reason: 'greater_than_equal',
             message: 'Input should be greater than or equal to 0',
             actual: -10,
             minimum: 0,
           },
+        ],
+      },
+    });
+  });
+
+  it('preserves exact catalog keys in FastAPI validation paths', async () => {
+    fetchMock().mockResolvedValueOnce(
+      jsonResponse(
+        {
+          detail: [
+            {
+              loc: ['body', 'parameters', 'NUCL_BAN_RADIUS'],
+              msg: 'Invalid nucleation ban radius',
+              type: 'value_error',
+              input: -1,
+            },
+            {
+              loc: ['body', 'parameters', 'Vm_AL'],
+              msg: 'Invalid first Al molar volume',
+              type: 'value_error',
+            },
+            {
+              loc: ['body', 'parameters', 'VM_Al'],
+              msg: 'Invalid second Al molar volume',
+              type: 'value_error',
+            },
+          ],
+        },
+        { status: 422 },
+      ),
+    );
+
+    await expect(apiRequest('/api/v1/simulations/sim-1')).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR',
+      status: 422,
+      details: {
+        invalidFields: [
+          'parameters.NUCL_BAN_RADIUS',
+          'parameters.Vm_AL',
+          'parameters.VM_Al',
+        ],
+        validationErrors: [
+          { field: 'parameters.NUCL_BAN_RADIUS' },
+          { field: 'parameters.Vm_AL' },
+          { field: 'parameters.VM_Al' },
         ],
       },
     });

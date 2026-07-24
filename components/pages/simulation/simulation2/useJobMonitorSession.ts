@@ -21,6 +21,7 @@ import {
 import {
   createJobPollingFailureError,
   isJobPollingFailureError,
+  isJobSubmissionUncertaintyError,
   JOB_POLL_FAILURE_NOTICE_THRESHOLD,
   JOB_POLL_INTERVAL_MS,
   JOB_POLL_REQUEST_TIMEOUT_MS,
@@ -28,8 +29,11 @@ import {
   JOB_WS_RECONNECT_DELAYS,
 } from './workflowHelpers';
 import {
-  getJobMonitorStatusHint,
+  createJobMonitorPongMessage,
+  createJobMonitorSubscribeMessage,
+  getStableJobStatus,
   mapJobStatusToWorkflowStage,
+  parseJobMonitorMessage,
 } from './workflowMappers';
 import {
   createJobMonitorToken as createJobMonitorTokenModel,
@@ -143,27 +147,49 @@ export function useJobMonitorSession({
       if (!isCurrentJobMonitorToken(token)) return null;
 
       jobPollingFailureCountRef.current = 0;
+      const observedStatus = getStableJobStatus(workflowJobStatusRef.current, data.status);
+      workflowJobStatusRef.current = observedStatus;
 
       setWorkflow(prev => {
         if (!isCurrentJobMonitorToken(token)) return prev;
-        const newJobStatus = data.status;
+        const newJobStatus = getStableJobStatus(prev.jobStatus, data.status);
+        const isStaleTerminalRegression =
+          isTerminalJobStatus(prev.jobStatus)
+          && data.status !== prev.jobStatus;
         const newStage = mapJobStatusToWorkflowStage(newJobStatus, prev.stage);
         const shouldClearPollingFailure = isJobPollingFailureError(prev.errorDetails);
+        const shouldClearSubmissionUncertainty = (
+          isJobSubmissionUncertaintyError(prev.errorDetails)
+          && data.status !== 'submitted'
+        );
+        const shouldClearTransientError = (
+          shouldClearPollingFailure
+          || shouldClearSubmissionUncertainty
+        );
+        workflowJobStatusRef.current = newJobStatus;
 
         return {
           ...prev,
           jobId: data.jobId || prev.jobId,
           jobStatus: newJobStatus,
           stage: newStage,
-          progress: data.progress ?? prev.progress,
+          progress: isStaleTerminalRegression
+            ? prev.progress
+            : data.progress ?? prev.progress,
           resultId: data.resultId ?? prev.resultId,
-          currentStep: data.currentStep || statusLabels[newStage] || prev.currentStep,
-          error: data.errorMessage || (shouldClearPollingFailure ? null : prev.error),
-          errorDetails: shouldClearPollingFailure ? null : prev.errorDetails,
+          currentStep: isStaleTerminalRegression
+            ? prev.currentStep
+            : data.currentStep || statusLabels[newStage] || prev.currentStep,
+          error: isStaleTerminalRegression
+            ? prev.error
+            : data.errorMessage || (shouldClearTransientError ? null : prev.error),
+          errorDetails: isStaleTerminalRegression || !shouldClearTransientError
+            ? prev.errorDetails
+            : null,
         };
       });
 
-      return data.status;
+      return observedStatus;
     } catch (err) {
       if (!isCurrentJobMonitorToken(token)) return null;
 
@@ -332,6 +358,13 @@ export function useJobMonitorSession({
           ws.close();
           return;
         }
+        try {
+          ws.send(JSON.stringify(createJobMonitorSubscribeMessage()));
+        } catch {
+          startJobPollingFallback(jobId, simulationId, token);
+          ws.close();
+          return;
+        }
         jobMonitorRetryRef.current = 0;
         stopJobPollingFallback();
         void refreshJobMonitorSnapshot(jobId, simulationId, token);
@@ -347,28 +380,55 @@ export function useJobMonitorSession({
           return;
         }
 
-        const hint = getJobMonitorStatusHint(parsed);
+        const monitorMessage = parseJobMonitorMessage(parsed, {
+          jobId,
+          simulationId,
+        });
+        if (!monitorMessage.ok) return;
+
+        if (monitorMessage.message.kind === 'ping') {
+          try {
+            ws.send(JSON.stringify(createJobMonitorPongMessage()));
+          } catch {
+            startJobPollingFallback(jobId, simulationId, token);
+          }
+          return;
+        }
+
+        const hint = monitorMessage.message;
         if (hint.status || hint.currentStep || hint.progress !== null || hint.errorMessage) {
           setWorkflow(prev => {
             if (!isCurrentJobMonitorToken(token)) return prev;
-            const nextStatus = hint.status ?? prev.jobStatus;
+            const nextStatus = getStableJobStatus(prev.jobStatus, hint.status);
+            const isStaleTerminalRegression =
+              isTerminalJobStatus(prev.jobStatus)
+              && hint.status !== null
+              && hint.status !== prev.jobStatus;
             const nextStage = nextStatus
               ? mapJobStatusToWorkflowStage(nextStatus, prev.stage)
               : prev.stage;
+            workflowJobStatusRef.current = nextStatus;
 
             return {
               ...prev,
               jobStatus: nextStatus,
               stage: nextStage,
-              progress: hint.progress ?? prev.progress,
-              currentStep: hint.currentStep || statusLabels[nextStage] || prev.currentStep,
-              error: hint.errorMessage || prev.error,
+              progress: isStaleTerminalRegression
+                ? prev.progress
+                : hint.progress ?? prev.progress,
+              currentStep: isStaleTerminalRegression
+                ? prev.currentStep
+                : hint.currentStep || statusLabels[nextStage] || prev.currentStep,
+              error: isStaleTerminalRegression
+                ? prev.error
+                : hint.errorMessage || prev.error,
             };
           });
         }
 
-        const shouldFetchNow =
-          hint.status != null && isTerminalJobStatus(hint.status);
+        const observedStatus = getStableJobStatus(workflowJobStatusRef.current, hint.status);
+        workflowJobStatusRef.current = observedStatus;
+        const shouldFetchNow = hint.status != null && isTerminalJobStatus(observedStatus);
         const now = Date.now();
         if (
           shouldFetchNow

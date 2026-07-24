@@ -2,7 +2,7 @@
 
 > 전체 backend 참고 계약과 현재 frontend 소비·도달성의 2026-07-11 대조 결과는 [Backend Contract Coverage Audit](./backend-contract-coverage-audit-2026-07-11.md)에 있다. 해당 문서는 비규범 감사 스냅샷이며, 이 문서의 실제 frontend helper map이나 canonical API 계약을 대신하지 않는다.
 
-## 2026-07-23 Simulation2 Manual Parameter Submission
+## 2026-07-24 Lab Runtime Frontend Migration
 
 활성 채팅 세션 아래의 수동 흐름은 새 API 계약을 추가하지 않고 기존 simulation/job helper를 조합한다.
 
@@ -180,10 +180,10 @@ npm run test:boundaries
 | Frontend helper | Backend endpoint family | Query/body policy | Test |
 | --- | --- | --- | --- |
 | `lib/api/chatSessions.ts` | `/api/v1/chat-sessions` | title/page/size query, create/update title DTO, delete request, message DTO를 helper에서 만든다. LLM 응답 생성을 포함하는 `POST /chat-sessions/{id}/messages` 호출은 10분 transport timeout을 적용한다. | `lib/api/chatSessions.test.ts`, `components/simulation/sessions/SessionListCard.test.tsx` |
-| `lib/api/simulations.ts` | `/api/v1/simulations` | simulation create/update/input-preview DTO를 helper에서 만든다. job/result wrapper는 호환용이며 전용 helper에 위임한다. `composition`은 backend canonical `{ solvent, solutes }`와 flat element map 모두를 normalized UI composition으로 변환할 수 있고, PATCH 응답 `warnings`를 DTO에 보존한다. | `lib/api/simulations.test.ts` |
-| `lib/api/jobs.ts` | `/api/v1/simulations/{simulationId}/jobs`, `/api/v1/jobs/{jobId}` | 자동 job list/detail 호출은 `{ sync: false }`를 명시한다. 현재 실행 중인 사용자 job event polling은 `{ sync: true }`를 명시하고, submit body에는 `autoVisualization`을 명시한다. | `lib/api/jobs.test.ts`, `components/pages/simulation/Simulation2Page.test.tsx` |
-| `lib/api/results.ts` | `/api/v1/simulations/{simulationId}/results`, `/api/v1/results/{resultId}` | result list/detail에는 명세 외 `sync` query를 붙이지 않는다. User Result Explorer는 field catalog와 field file lookup/download UI를 제공하지 않고 result detail에 포함된 field 후보만 시각화 field 선택에 사용한다. VTK.js 직접 렌더링은 `GET /fields/{fieldName}/timesteps`, `GET /fields/{fieldName}/timesteps/{timestep}/content?includePieces=true`를 API 서버 proxy helper로만 호출한다. content 응답의 `physical_time`은 현재 timestep의 실제 물리 시간으로 우선 사용하고, 후처리 분석은 이 content cache에서 계산하며 별도 분석 endpoint를 호출하지 않는다. Admin/legacy field catalog helper는 별도 화면 경계에서만 사용한다. | `lib/api/results.test.ts`, `components/simulation/results/JobResultListCard.test.tsx`, `components/simulation/results/ResultExplorerPanel.test.tsx`, `components/pages/simulation/Simulation2Page.test.tsx`, `components/simulation/viewer/vtkAnalysis.test.ts`, `components/simulation/viewer/vtkRectilinearPointCloud.test.ts` |
-| `lib/api/visualizations.ts` | `/api/v1/results/{resultId}/visualizations`, `/api/v1/visualizations/{visualizationId}` | backend visualization session helper는 관리자/legacy 호환 경계로 유지한다. `/simulation2` 기본 사용자 viewer는 이 helper를 호출하지 않으며, 브라우저는 응답의 `viewerUrl`/`websocketUrl`을 iframe, 새 창, WebSocket으로 직접 열지 않는다. | `lib/api/visualizations.test.ts`, admin visualization metadata tests |
+| `lib/api/simulations.ts` | `/api/v1/simulations` | simulation create/update/input-preview DTO를 helper에서 만든다. job/result wrapper는 호환용이며 전용 helper에 위임한다. `parameters.inputTemplate` 7-value allowlist와 `lab-simulation-request.json` preview filename을 adapter 경계에 둔다. `composition`은 backend canonical `{ solvent, solutes }`와 flat element map 모두를 normalized UI composition으로 변환할 수 있고, 값의 단위는 weight fraction 그대로 유지한다. PATCH 응답 `warnings`를 DTO에 보존한다. | `lib/api/simulations.test.ts`, `components/pages/simulation/simulation2/simulationParameterMappers.test.ts` |
+| `lib/api/jobs.ts` | `/api/v1/simulations/{simulationId}/jobs`, `/api/v1/jobs/{jobId}` | 자동 job list/detail 호출은 `{ sync: false }`를 명시한다. 현재 실행 중인 사용자 job event polling은 `{ sync: true }`를 명시하고, submit body에는 `autoVisualization`을 명시한다. Create timeout/network/502(HTTP 408/504 포함)는 목록 재조정 후 monitoring으로 전환하고 POST를 blind retry하지 않는다. WS는 subscribe/pong과 public identity/type allowlist를 사용하며 terminal 상태를 stale non-terminal 응답으로 회귀시키지 않는다. | `lib/api/jobs.test.ts`, `components/pages/simulation/Simulation2Page.test.tsx`, `components/pages/simulation/simulation2/useJobMonitorSession.test.tsx` |
+| `lib/api/results.ts` | `/api/v1/simulations/{simulationId}/results`, `/api/v1/results/{resultId}` | result list/detail에는 명세 외 `sync` query를 붙이지 않는다. User Result Explorer는 field catalog와 field file lookup/download UI를 제공하지 않고 result detail에 포함된 field 후보만 시각화 field 선택에 사용한다. VTK metadata adapter는 `total_timesteps`로 label을 생성하지 않고 paginated `/fields/{fieldName}/files`의 `items[].timestep`을 수집한다. Content helper에는 실제 label을 넘기며 응답을 public VTK 필드로 allowlist해 private identity를 제거한다. `physical_time`은 현재 timestep의 실제 물리 시간으로 우선 사용한다. | `lib/api/results.test.ts`, `components/simulation/viewer/VtkRequestCache.test.ts`, `components/simulation/viewer/useVtkTimestepCache.test.ts`, `components/simulation/viewer/vtkRectilinearPointCloud.test.ts` |
+| `lib/api/visualizations.ts` | `/api/v1/results/{resultId}/visualizations`, `/api/v1/visualizations/{visualizationId}` | backend visualization session helper는 관리자/legacy 호환 경계로 유지한다. `created`/`active`만 제어 가능하며 explicit null update를 거부한다. `closing`/`closed`/`failed`에서는 action을 비활성화하고 nullable `websocketUrl`과 `errorMessage`를 처리한다. `/simulation2` 기본 사용자 viewer는 이 helper를 호출하지 않으며 브라우저는 응답 URL을 직접 열지 않는다. | `lib/api/visualizations.test.ts`, `components/pages/admin/adminPanels.test.tsx` |
 | `lib/api/admin.ts` | admin endpoint family and common visualization/result helpers | 관리자 화면은 공용 result/visualization helper를 재사용하고 admin-specific DTO만 유지한다. | `lib/api/admin.test.ts` |
 
 Job cancel response는 공용 `lib/api/jobs.ts` transport와 DTO를 사용한다. `cancelled`와 non-terminal `stop_pending`을 구분하며, `stop_pending`이면 polling/WS를 유지하고 local job status를 `cancelled`로 바꾸거나 active job 종료를 전제로 한 후속 parameter mutation을 실행하지 않는다.
@@ -195,7 +195,7 @@ Job cancel response는 공용 `lib/api/jobs.ts` transport와 DTO를 사용한다
 - job monitor URL: `createJobMonitorWebSocketUrl`
 - job polling fallback: `listJobEvents(jobId, { sync: true })`, `getJob(jobId, { sync: false })`
 - result list/detail: `listSimulationResults`, `getResult`
-- direct VTK metadata/content: `listResultFieldTimesteps`, `getResultFieldTimestepContent`
+- direct VTK metadata/content: `listResultFieldTimesteps`, `listResultFieldTimestepLabels`, `getResultFieldTimestepContent`
 - backend visualization session helper: `/simulation2` 기본 사용자 viewer에서 호출하지 않으며 browser direct viewer URL open/embed도 하지 않는다.
 
 ## 회귀 보호 범위
@@ -206,10 +206,10 @@ Phase 7에서 고정하는 주요 회귀:
 - Result Explorer는 Task 표의 job 행에 result 존재 여부를 함께 표시하고, result detail은 선택 시 조회한다. User Result Explorer는 field catalog와 field file/download API를 호출하지 않는다.
 - visualization 표시는 사용자 명시 액션에서만 수행하며, `/simulation2`는 backend visualization session을 생성하지 않는다.
 - visualization field는 Result Explorer의 selected field를 우선하고, 실제 result field 후보에 포함될 때만 사용한다. 없으면 `phase` 또는 첫 field fallback을 적용한다.
-- VTK timestep metadata polling은 viewer가 열려 있을 때만 수행하고, content cache는 현재 timestep 기준 ±5 sliding window를 중심으로 유지한다. 현재 timestep content가 cache에 없으면 새 buffer prefetch를 멈추고 해당 1개를 먼저 요청한다. 새 timestep 선택 후 이전 current in-flight request는 buffer 우선순위로 낮추며, 같은 timestep의 buffer request가 이미 진행 중이면 abort하지 않고 current request로 재사용한다. current request를 시작할 in-flight 여유가 없을 때만 필요한 수의 buffer request를 abort하며, 완료된 buffer response는 cache window 또는 retained cache budget 안에서 보관한다. `VtkResultViewer`가 current content를 렌더링한 뒤 주변 buffer timestep content를 후속 요청한다.
+- VTK timestep metadata polling은 viewer가 열려 있을 때만 수행한다. `total_timesteps`는 count hint일 뿐이며, paginated field files catalog에서 실제 label을 수집한다. Content cache는 현재 label의 배열 위치를 기준으로 이전/다음 5개와 stride 간격의 sliding window를 유지한다. 현재 timestep content가 cache에 없으면 새 buffer prefetch를 멈추고 해당 1개를 먼저 요청한다. 같은 label의 buffer request가 이미 진행 중이면 abort하지 않고 current request로 재사용한다. `VtkResultViewer`가 current content를 렌더링한 뒤 주변 실제 label의 content를 후속 요청한다.
 - 10초 주기 VTK metadata polling은 silent background refresh로 처리하며 viewer loading overlay를 켜지 않는다. 최초 로드와 사용자의 수동 metadata refresh는 pending UI를 표시할 수 있다.
 - slider drag는 debounced commit으로 처리해 중간 timestep마다 content API를 호출하지 않는다.
-- timestep 직접 입력은 0부터 마지막 timestep 사이의 정수만 commit하고, 기존 direct VTK content helper와 sliding-window cache 정책을 그대로 사용한다.
+- timestep 직접 입력은 non-negative integer draft를 실제 metadata label 목록에서 가장 가까운 label로 보정한 뒤 commit한다. Content endpoint에는 보정된 실제 label만 전달하고 count에서 만든 index를 전달하지 않는다.
 - VTK color map template 선택, 사용자 팔레트 stop 조작, scalar legend 표시는 이미 받은 scalar range와 VTK.js lookup table만 갱신하며 API 서버나 Lab Server를 추가 호출하지 않는다.
 - Scalar range mode, point probe, line profile, histogram, ROI statistics, cached phase fraction, cached mass check, CSV export는 `useVtkTimestepCache`의 ready cached content와 현재 render model에서 계산한다. 전체 timestep 또는 전체 field를 강제 로딩하지 않는다.
 - PNG export는 backend screenshot endpoint를 호출하지 않고 VTK render window의 현재 화면을 `resetCamera: false`로 캡처한다. 사용자가 조작한 카메라 각도, zoom, color map, scalar range가 그대로 반영된다.

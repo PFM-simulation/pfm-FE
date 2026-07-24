@@ -10,10 +10,11 @@ import {
 
 import {
   getResultFieldTimestepContent,
+  listResultFieldTimestepLabels,
   listResultFieldTimesteps,
   type GetResultFieldTimestepContentParams,
+  type ResultFieldTimestepCatalog,
   type ResultFieldTimestepContentResponse,
-  type ResultFieldTimestepsResponse,
 } from '@/lib/api/results';
 
 export const VTK_SHARED_CONTENT_CACHE_MAX_ENTRIES = 64;
@@ -56,9 +57,9 @@ function createAbortError() {
 export class VtkRequestCache {
   private maxContentEntries: number;
 
-  private readonly metadataRequests = new Map<string, Promise<ResultFieldTimestepsResponse>>();
+  private readonly metadataRequests = new Map<string, Promise<ResultFieldTimestepCatalog>>();
 
-  private readonly metadataCache = new Map<string, ResultFieldTimestepsResponse>();
+  private readonly metadataCache = new Map<string, ResultFieldTimestepCatalog>();
 
   private readonly contentRequests = new Map<string, ContentRequest>();
 
@@ -88,9 +89,18 @@ export class VtkRequestCache {
     if (existingRequest) return existingRequest;
 
     const request = listResultFieldTimesteps(resultId, fieldName)
-      .then(data => {
-        this.metadataCache.set(key, data);
-        return data;
+      .then(async metadata => {
+        const timesteps = await listResultFieldTimestepLabels(
+          resultId,
+          fieldName,
+          metadata.total_timesteps,
+        );
+        const catalog: ResultFieldTimestepCatalog = {
+          ...metadata,
+          timesteps,
+        };
+        this.metadataCache.set(key, catalog);
+        return catalog;
       })
       .finally(() => {
         if (this.metadataRequests.get(key) === request) {

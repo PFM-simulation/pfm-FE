@@ -22,7 +22,7 @@ export function AdminErrorDescription({ error }: { error: unknown }) {
   return (
     <AlertDescription className="space-y-2">
       <p>{formatAdminError(error)}</p>
-      <ApiErrorDetailsPanel error={error} audience="admin" showRawDetails />
+      <ApiErrorDetailsPanel error={error} audience="admin" />
     </AlertDescription>
   );
 }

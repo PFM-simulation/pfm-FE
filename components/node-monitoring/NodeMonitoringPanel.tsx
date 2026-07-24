@@ -85,7 +85,7 @@ function NodeMonitoringError({
       <AlertTitle>{title}</AlertTitle>
       <div className="space-y-2 text-sm">
         <p>{formatApiError(error)}</p>
-        <ApiErrorDetailsPanel error={error} audience="admin" showRawDetails />
+        <ApiErrorDetailsPanel error={error} audience="admin" />
       </div>
     </Alert>
   );

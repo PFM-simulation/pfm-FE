@@ -29,7 +29,7 @@ describe('PreRunReviewDialog', () => {
 
     expect(screen.getByRole('dialog', { name: 'Review simulation run' })).toBeInTheDocument();
     expect(screen.getByText(/Al-Si solidification · sim-1/)).toBeInTheDocument();
-    expect(screen.getByText('Server preview loaded')).toBeInTheDocument();
+    expect(screen.getByText('Lab request snapshot loaded')).toBeInTheDocument();
     expect(screen.getAllByText('Not provided by the current service').length).toBeGreaterThan(0);
 
     await user.click(screen.getByRole('button', { name: 'Verify and run' }));
@@ -37,9 +37,9 @@ describe('PreRunReviewDialog', () => {
   });
 
   it('blocks confirmation after snapshot verification reports a conflict', () => {
-    renderDialog({ error: 'The server input changed.' });
+    renderDialog({ error: 'The Lab submission request preview changed.' });
 
-    expect(screen.getByRole('alert')).toHaveTextContent('The server input changed.');
+    expect(screen.getByRole('alert')).toHaveTextContent('The Lab submission request preview changed.');
     expect(screen.getByRole('button', { name: 'Verify and run' })).toBeDisabled();
   });
 });
