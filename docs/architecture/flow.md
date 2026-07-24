@@ -1,24 +1,37 @@
 # 흐름 문서 - pfm-FE
 
+## 2026-07-24 Simulation2 Session Entry Flow
+### 최신 세션 복원 또는 첫 세션 생성
+- Actor: 인증된 PFM 사용자
+- Entry point: session query가 없는 `/simulation2`
+- Preconditions: PFM 인증과 이메일 확인이 완료되어야 한다.
+- Steps:
+  1. `ChatSessionEntryGate`가 `GET /api/v1/chat-sessions?page=1&size=1`을 호출한다.
+  2. 목록의 첫 항목이 있으면 backend 정렬 계약에 따른 최신 사용 세션을 `/simulation2?session={sessionId}`로 연다.
+  3. 세션이 없으면 중앙에 `새 세션 만들기` 버튼만 표시한다.
+  4. 버튼을 누르면 제목 설정 dialog를 열고 제목을 검증한 뒤 `POST /api/v1/chat-sessions`를 호출한다.
+  5. 생성 성공 시 새 session id를 URL에 반영해 워크벤치를 연다. 좌측 사이드바의 `새 채팅`도 같은 dialog를 사용하며 성공 전 현재 세션을 유지한다.
+- Error state: 목록 조회 오류는 재시도 action을 표시하고, 생성 오류는 dialog 안에 표시해 입력과 focus를 유지한다.
+- Related API: `GET /api/v1/chat-sessions?page=1&size=1`, `POST /api/v1/chat-sessions`
+
 ## 2026-07-23 Simulation2 Manual Parameter Flow
-### 채팅 없이 파라미터 입력·저장·실행
+### 활성 채팅 세션 아래에서 파라미터 입력·저장·실행
 - Actor: 인증된 PFM 사용자
 - Entry point: `/simulation2`의 `Parameters` 탭
-- Preconditions: `/simulation2` 인증 확인이 끝나고 실행 중이거나 대기 중인 simulation job이 없어야 한다.
+- Preconditions: `/simulation2` 인증 확인이 끝나고 활성 chat session이 있으며 실행 중이거나 대기 중인 simulation job이 없어야 한다.
 - Steps:
   1. 파라미터가 없는 상태에서 사용자가 `파라미터 직접 입력`을 선택한다.
-  2. `Simulation2Page`는 서버 mutation 없이 편집 가능한 local draft를 만들고 Lab input template 선택으로 focus를 이동한다.
-  3. 사용자는 family별 7개 case 중 `parameters.inputTemplate`을 명시 선택하고 합금계, 기준 원소, 용질 조성, 시뮬레이션 타입과 필요한 override를 편집한다. 조성은 percent 변환 없는 weight fraction이며 optional cooling/grid override는 비워 둘 수 있다.
-  4. `ParameterPanel`은 [Lab Simulation Parameter Catalog](../api/simulation-parameter-catalog.md)의 12개 category와 133개 exact key-label entry를 같은 순서로 표시한다. Category와 label은 탐색·설명용이며 사용자가 입력한 value만 exact key에 연결한다.
-  5. 저장 시 `Simulation2Page`가 기존 `createSimulation` helper로 `chatSessionId` 없는 simulation draft를 생성한다.
-  6. 같은 intent 안에서 기존 `updateSimulation` helper로 사용자가 입력한 파라미터를 저장한다. Mapper는 catalog key를 `parameters`에 직접 펼치고 category/label이나 `extraParameters` wrapper를 전송하지 않으며, backend `isExecutable`, `missingFields`, `warnings`를 authoritative state로 반영한다.
-  7. 저장된 입력이 실행 가능하면 사용자가 `실행`을 누르고, 실행 검토 dialog에서 서버 simulation detail과 `lab-simulation-request.json` Lab 제출 요청 snapshot을 다시 확인한다. 이 preview를 실제 runtime `AA_PFM_input.TXT`라고 표시하지 않는다.
-  8. 검토 snapshot이 바뀌지 않은 경우에만 기존 `submitSimulationJob` helper로 job을 제출한다.
-- Validation: input template, 합금계, 조성, 시뮬레이션 타입 등 과학 입력은 frontend가 추론하지 않는다. Solute는 finite `0 <= value < 1`, 합은 `1` 미만이고 명시한 cooling rate는 finite 양수여야 한다. Catalog label은 value type/unit/default/required rule이 아니며, 확인되지 않은 rule을 추론하지 않는다. Local draft와 backend validation을 모두 통과해야 실행할 수 있다.
+  2. `Simulation2Page`는 서버 mutation 없이 편집 가능한 local draft를 만들고 합금계 입력으로 focus를 이동한다.
+  3. 사용자는 합금계, 기준 원소, 용질 조성, 시뮬레이션 타입과 나머지 파라미터를 직접 편집한다.
+  4. 저장 시 `Simulation2Page`가 기존 `createSimulation` helper로 활성 `chatSessionId`에 귀속된 simulation draft를 생성한다.
+  5. 같은 intent 안에서 기존 `updateSimulation` helper로 사용자가 입력한 파라미터를 저장하고 backend `isExecutable`, `missingFields`, `warnings`를 authoritative state로 반영한다.
+  6. 저장된 입력이 실행 가능하면 사용자가 `실행`을 누르고, 실행 검토 dialog에서 서버 simulation detail과 input preview를 다시 확인한다.
+  7. 검토 snapshot이 바뀌지 않은 경우에만 기존 `submitSimulationJob` helper로 job을 제출한다.
+- Validation: 합금계, 조성, 시뮬레이션 타입 등 과학 입력은 frontend가 추론하지 않는다. Local draft의 숫자 입력과 backend validation을 모두 통과해야 실행할 수 있다.
 - Empty state: 사용자는 수동 입력과 Chat 기반 초안 생성 중 하나를 선택할 수 있다.
-- Error state: create/update/validation 오류는 Parameters 편집 상태와 API error details에 남기고 job을 제출하지 않는다. 422의 `input_template`은 camelCase `inputTemplate` control에 연결하고, catalog validation path는 `parameters` 바로 아래 exact case-sensitive key로 해당 category/input에 연결한다. Nested value path가 다른 catalog key 이름을 포함해도 top-level parameter를 유지하며 `Vm_AL`과 `VM_Al`은 서로 다른 field다. Raw path는 `sourceField`에만 남긴다. 수동 경로는 chat session이나 chat message를 생성하지 않는다.
-- Retry or recovery: 저장 실패 시 입력값을 유지해 수정·재저장할 수 있다. 실행 전 서버 snapshot이 바뀌면 최신 값을 다시 검토해야 한다. Job create timeout/network/502(HTTP 408/504 포함)는 아래 Job Monitoring 흐름에서 목록을 재조정하며 같은 POST를 자동 재전송하지 않는다.
-- Side effects: 저장 전 local draft는 서버 상태를 변경하지 않는다. 최초 저장에서만 chat과 연결되지 않은 simulation을 생성하고, 실행 확인 후 job을 생성한다.
+- Error state: create/update/validation 오류는 Parameters 편집 상태와 API error details에 남기고 job을 제출하지 않는다. 활성 chat session이 없으면 수동 draft를 시작하거나 simulation을 생성하지 않는다.
+- Retry or recovery: 저장 실패 시 입력값을 유지해 수정·재저장할 수 있다. 실행 전 서버 snapshot이 바뀌면 최신 값을 다시 검토해야 한다.
+- Side effects: 저장 전 local draft는 서버 상태를 변경하지 않는다. 최초 저장에서 활성 chat session과 연결된 simulation을 생성하고, 실행 확인 후 job을 생성한다.
 - Related API: `POST /api/v1/simulations`, `PATCH /api/v1/simulations/{simulationId}`, `GET /api/v1/simulations/{simulationId}`, `GET /api/v1/simulations/{simulationId}/input-preview`, `POST /api/v1/simulations/{simulationId}/jobs`
 - Related DB tables: backend simulation/job tables
 
@@ -269,9 +282,9 @@
 - Entry point: `/simulation2` 페이지 워크벤치
 - Preconditions: `/simulation2` 인증 확인이 끝나고 `Simulation2Page`가 마운트되어 있어야 한다.
 - Steps:
-  1. `SimulationTreeSidebar`는 chat session 목록과 simulation 목록을 읽어 `chat session -> linked simulation` 트리를 만든다.
+  1. `SimulationTreeSidebar`는 chat session 목록과 simulation 목록을 읽어 각 chat session 아래에 linked simulation과 현재 simulation jobs를 함께 배치한다.
   2. chat session 목록은 backend `page`/`size` 응답을 사용하며, 좌측 패널 상단 이전/다음 버튼으로 모든 세션 페이지를 탐색한다.
-  3. 현재 선택된 simulation에 대해서만 `useSimulationJobResults`가 `listSimulationJobs(simulationId, { sync: false })`와 `listSimulationResults(simulationId)`를 호출한다. 사용자가 다른 simulation job 패널을 펼치면 해당 simulation을 선택해 실제 job 목록을 로드한다. 로드된 job 배열이 많으면 트리 내부 job page로 나눠 표시한다.
+  3. 현재 선택된 simulation에 대해서만 `useSimulationJobResults`가 `listSimulationJobs(simulationId, { sync: false })`와 `listSimulationResults(simulationId)`를 호출한다. session expander 하나를 열면 simulation과 이미 로드된 jobs가 한 번에 보이며 simulation/job별 추가 folder expander는 없다. 로드된 job 배열이 많으면 트리 내부 job page로 나눠 표시한다.
   4. 사용자가 session row를 선택하면 `Simulation2Page`가 기존 session restore 흐름으로 `/simulation2?session={sessionId}`를 연다.
   5. 사용자가 simulation row를 선택하면 기존 `getSimulation` detail 확인 뒤 연결된 `chatSessionId`로 이동한다.
   6. 중앙 탭은 기본적으로 `chat`, `visualization`, `resultExplorer` 세 개를 사용한다. `admin` 또는 `kmu_cmsl` 역할이면 권한형 `nodeMonitoring` 탭이 추가되어 네 개가 된다.
@@ -283,7 +296,7 @@
   12. Workspace navigation은 화면 비율에 따라 위치만 바뀐다. 390x844 phone portrait에서는 52px 하단 tab bar, 높이 536px 이하의 짧은 landscape에서는 52px 좌측 icon rail, tablet에서는 상단 segmented tab bar를 사용한다. active tab state와 tabpanel ownership은 동일하다.
   13. 짧은 landscape의 command bar는 48px 주요 `Run` intent와 44px secondary-action overflow를 유지해 좌우 panel trigger 또는 composer를 가리지 않는다. `/simulation2`의 compact header는 footer/scroll-to-top 없이 workbench가 viewport 안에서 독립적으로 scroll되도록 한다.
 - Validation: 좌측 트리는 없는 linked simulation이나 job 목록을 안전하게 빈 상태로 표시한다. 전체 simulation별 job 반복 조회는 하지 않는다. active job이 현재 job page 밖에 있으면 해당 job page로 자동 이동한다.
-- Empty state: session이 없으면 좌측 트리에 빈 상태를 표시하고, result가 선택되지 않으면 Result Explorer 탭은 빈 상태를 표시한다.
+- Empty state: session이 없으면 워크벤치 대신 중앙에 새 세션 생성 버튼만 표시하고, result가 선택되지 않으면 Result Explorer 탭은 빈 상태를 표시한다.
 - Error state: session/simulation/job-result 목록 조회 오류는 좌측 트리 영역에 표시한다. 기능별 backend 오류는 기존 `ApiErrorNotice` 경계를 유지한다.
 - Permission behavior: session/simulation/job/result 접근 권한은 backend API가 검증한다.
 - Retry or recovery: toolbar 새로고침은 session, simulation, job/result refresh key를 증가시키고 현재 simulation의 visualization availability를 다시 확인한다.
