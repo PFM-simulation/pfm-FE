@@ -16,10 +16,15 @@
 
 ## 2026-07-23 PFM Simulation Manual Parameter Entry
 - `ParametersWorkbenchView`는 파라미터 empty state에서 `파라미터 직접 입력`과 Chat 이동 intent를 함께 제공하는 Presentation 경계다. 수동 버튼은 API를 호출하지 않고 상위 callback만 전달한다.
-- `Simulation2Page`는 수동 local draft 생성, 기존 simulation create/update helper 호출, backend validation 결과 반영, 실행 검토와 job 제출 순서를 오케스트레이션한다. 채팅 없는 수동 저장에서는 `chatSessionId`를 보내거나 chat message를 추가하지 않는다.
-- `createManualSimulationParameterDraft`는 편집 view model 구조만 만들고 `inputTemplate`, 합금계, 조성, 시뮬레이션 타입과 optional cooling/grid override를 비워 사용자가 결정하게 한다. 과거 공통 숫자 기본값을 만들지 않는다.
-- `ParameterPanel`은 Chat 생성 파라미터와 수동 파라미터가 공유하는 편집 UI다. 수동 진입 시 첫 필수 입력인 Lab input template로 focus를 이동하고, template/시뮬레이션 타입의 미선택 상태를 placeholder로 표시한다.
+- `Simulation2Page`는 활성 chat session 아래에서 수동 local draft 생성, 기존 simulation create/update helper 호출, backend validation 결과 반영, 실행 검토와 job 제출 순서를 오케스트레이션한다. 수동 저장은 활성 `chatSessionId`를 보내되 chat message는 추가하지 않는다.
+- `createManualSimulationParameterDraft`는 편집 view model의 구조와 기존 중립 숫자 기본값만 만든다. 합금계, 조성, 시뮬레이션 타입 같은 과학 입력은 비워 사용자가 결정하게 한다.
+- `ParameterPanel`은 Chat 생성 파라미터와 수동 파라미터가 공유하는 편집 UI다. 수동 진입 시 첫 필수 입력인 합금계로 focus를 이동하고, 시뮬레이션 타입의 미선택 상태를 placeholder로 표시한다.
 - API DTO와 endpoint 구성은 계속 `lib/api/simulations.ts`, `lib/api/jobs.ts`가 소유한다. 이번 UI 흐름은 새 endpoint나 외부 연동을 추가하지 않는다.
+
+## 2026-07-24 PFM Session Entry and Creation
+- `ChatSessionEntryGate`는 session query가 없는 `/simulation2`에서 최신 session 조회, 빈 상태, 조회 재시도, 생성 성공 route 전환을 오케스트레이션한다.
+- `CreateChatSessionDialog`는 제목 입력·검증·pending/error 표시와 focus trap을 담당하는 Presentation component다. API helper를 직접 호출하지 않는다.
+- `Simulation2Page`의 새 세션 intent는 현재 workflow를 즉시 비우지 않고 dialog를 연다. `createChatSession` 성공 뒤에만 새 session을 현재 workflow로 전환한다.
 
 ## 2026-07-11 PFM Simulation Adaptive UI
 - `/simulation2`는 `Calm Scientific Workbench` 프레젠테이션 계약을 사용한다. `app/globals.css`에 전역 선언된 namespaced `--pfm-*` semantic token은 이를 참조하는 PFM workbench와 공유 Node presentation에서만 surface, border, primary, status, radius, shadow를 통일하며 API/도메인 상태에는 영향을 주지 않는다. Pretendard font-family 적용은 workbench shell에 scoped된다.
@@ -160,7 +165,7 @@
 - `ResultWorkspace`는 result explorer와 VTK viewer 배치만 담당한다. viewer URL, iframe, backend visualization session id를 받지 않는다.
 - `ResultWorkspace`는 `mode='explorer' | 'viewer' | 'all'`로 Result Explorer와 direct VTK viewer를 중앙 워크벤치 탭에 분리 렌더링할 수 있다. API helper 호출이나 visualization session 생성 책임을 갖지 않는다. `/simulation2` 워크벤치에서는 `VtkResultViewer`의 컬러맵/range/analysis/export 도구를 우측 context panel host로 portal 렌더링한다.
 - `PfmWorkbenchLayout`은 toolbar, left sidebar, center workspace, right context panel의 구조, panel collapse 상태, 데스크톱 좌/우 패널 폭 조절 handle, 전체 워크벤치 높이 조절 handle만 담당한다. 워크벤치 본문은 VTK.js viewer 표시 공간을 확보하기 위해 조절 가능한 고정 높이 안에 배치하고, 좌측/중앙/우측 패널은 같은 높이 안에서 서로 독립된 내부 스크롤 경계를 가진다. `xl` 미만 compact layout에서는 좌측 세션 트리와 우측 context panel을 각각 공통 Radix `Sheet` 기반 좌/우 overlay drawer로 열어 desktop 기능을 유지한다. drawer는 명시적 close, backdrop/Escape 닫기, focus trap과 trigger focus 복원을 제공한다. 좌/우 폭 조절 handle과 하단 전체 높이 handle은 VTK canvas보다 높은 stacking layer에 두며 compact layout에서는 숨긴다.
-- `SimulationTreeSidebar`는 `useChatSessions`, `useSimulationList`, `useSimulationJobResults`를 사용해 chat session -> linked simulation -> selected simulation jobs 트리를 구성한다. 전체 simulation별 job을 반복 조회하지 않고 현재 선택된 simulation의 job만 채운다. 사용자가 다른 simulation job 패널을 펼치면 해당 simulation 선택 흐름을 트리거해 실제 job 목록을 로드한다. 세션은 좌측 패널 상단에서 backend page/size 응답으로 이동하고, rename/delete는 `useChatSessions`의 `updateChatSession`/`deleteChatSession` helper 경계를 통해 수행한다. 현재 simulation의 job 목록은 로드된 cache-only 응답 안에서 client page를 나눈다.
+- `SimulationTreeSidebar`는 `useChatSessions`, `useSimulationList`, `useSimulationJobResults`를 사용해 session expander 아래에 linked simulation과 selected simulation jobs를 함께 구성한다. simulation/job별 추가 folder expander를 두지 않고, 전체 simulation별 job을 반복 조회하지 않으며 현재 선택된 simulation의 job만 채운다. 세션은 좌측 패널 상단에서 backend page/size 응답으로 이동하고, rename/delete는 `useChatSessions`의 `updateChatSession`/`deleteChatSession` helper 경계를 통해 수행한다. 현재 simulation의 job 목록은 로드된 cache-only 응답 안에서 client page를 나눈다.
 - `WorkbenchTabs`는 기본 `chat`, `visualization`, `resultExplorer` 세 중앙 탭과 `admin`/`kmu_cmsl` 역할에만 노출되는 `nodeMonitoring` 네 번째 탭의 전환 및 고정 높이 탭 content frame만 담당한다. 실제 tab trigger는 44px touch target을 유지한다. 390px portrait에서는 하단 navigation에 icon과 label을 함께 표시하고, 짧은 landscape에서는 icon rail과 accessible name을 제공하며, tablet 이상에서는 상단 segmented label을 표시한다. 탭 바깥의 중앙 스크롤을 만들지 않고 각 탭 view가 필요한 내부 스크롤 경계를 소유한다.
 - `ChatWorkbenchView`, `VisualizationWorkbenchView`, `ResultExplorerWorkbenchView`는 각 기본 중앙 탭의 frame과 empty state만 담당하고 기존 chat/result/viewer 컴포넌트를 재사용한다. 채팅 탭은 별도 simulation/job/input summary 카드를 두지 않고 `ChatPanel`의 compact header가 현재 chat session title, rename, delete intent를 노출한다. 하단 입력 영역은 고정하고 message timeline 영역만 남은 높이에서 스크롤한다. Result Explorer 탭은 자체 result content 스크롤을 가진다.
 - `NodeMonitoringQueryPanel`은 권한형 `nodeMonitoring` 탭이 활성화된 동안만 `useNodeMonitoringQueries`를 연결하고, `NodeMonitoringPanel`에 조회 상태와 refresh intent를 전달한다. 역할 판정과 active tab 보정은 `Simulation2Page`가 담당하며 panel은 API endpoint 문자열을 직접 만들지 않는다.
