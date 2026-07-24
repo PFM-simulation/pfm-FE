@@ -108,10 +108,11 @@
 
 ## 2026-06-20 PFM Draft Store
 - `components/simulation/sessions/usePfmDraftStore.ts` is the only Zustand store introduced for the user PFM workbench.
-- The store owns recoverable UX draft state plus conservative create-ambiguity markers: unsent chat input, editable parameter drafts, raw value text keyed by the exact Lab catalog key, the most recent text-based simulation file bundle, simulation job-create markers, and visualization-create markers.
+- `usePfmDraftStore` owns session-scoped unsent chat input, the most recent text-based simulation file bundle, and conservative simulation/visualization create-ambiguity markers.
+- `usePfmParameterDraftStore` separately owns editable parameter drafts and raw value text keyed by the exact Lab catalog key, including the pre-first-save manual draft.
 - `Simulation2Page` keeps backend workflow state as the page source of truth. The store hydrates drafts and prevents duplicate create intents across same-tab reloads; marker presence never substitutes for backend job/session mapping.
 - `ResultExplorerPanel` may write the currently viewed text excerpt bundle to the store, but it must not store downloaded binary blobs or direct VTK timestep content.
-- Drafts and id-only safety markers are persisted to `sessionStorage`, not `localStorage`. Drafts follow the existing success/cancel/delete/TTL lifecycle; uncertainty markers clear only after the relevant reconciliation or explicitly confirmed create succeeds. Cross-tab/device correctness remains a backend responsibility.
+- Parameter drafts are persisted to `localStorage` on every edit and follow the existing success/delete/TTL lifecycle. Chat drafts, recent file state, and id-only safety markers remain in `sessionStorage`; uncertainty markers clear only after the relevant reconciliation or explicitly confirmed create succeeds. Cross-device correctness remains a backend responsibility.
 
 ## 2026-06-28 Components Folder Boundaries
 - `components/ui/*` remains the shadcn primitive layer and does not own domain workflow behavior.

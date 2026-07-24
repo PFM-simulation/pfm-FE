@@ -60,7 +60,7 @@ export function buildUpdateSimulationBody(
   const parameters: SimulationParametersDto = {
     simulationType: params.simulationType || undefined,
     alloySystem: params.alloySystem || undefined,
-    inputTemplate: params.inputTemplate,
+    ...(params.inputTemplate ? { inputTemplate: params.inputTemplate } : {}),
     ...(solvent ? { composition: { solvent, solutes } } : {}),
     ...getExplicitExtraParameters(params.extraParameters),
   };

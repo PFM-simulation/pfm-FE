@@ -10,6 +10,8 @@ This document is the project specification for the Lab simulation parameter cata
 - `EditableSimulationParameters.extraParameters` is a frontend view-model map. There is no `extraParameters` wrapper in the request DTO; accepted entries are spread into `parameters` by `buildUpdateSimulationBody`.
 - `COOLRATE`, `IMORI`, `JMORI`, and `KMORI` are catalog keys managed by the existing cooling-rate and grid-size controls. The generic catalog mapper excludes duplicate extra-parameter entries for those keys and writes the managed values to the exact Lab keys.
 - Null, blank-string, empty-array, and empty-object extra values are omitted. The frontend does not invent a default for an omitted value.
+- Unfilled catalog and core values do not disable Save or Run after a simulation has been saved. The frontend omits blank values, preserves incomplete numeric text locally, and lets backend validation remain authoritative.
+- Manual parameter drafts, including the draft before the first backend simulation is created, are saved on each input change in the parameter-only browser `localStorage` store.
 - The supplied catalog does not define value type, unit, default, requiredness, nullability, enum values, or numeric range. The frontend must not infer those rules from the English label; backend validation remains authoritative.
 - `WFi` and every `PHi` spelling are literal catalog keys. The frontend does not expand or rewrite `i` without a separately confirmed contract.
 - Historical spellings and casing are intentional contract data until an explicit contract revision says otherwise. In particular, preserve `LATENT_HEAR_FACTOR`, and treat `Vm_AL` and `VM_Al` as two distinct case-sensitive keys.

@@ -117,7 +117,8 @@
 ## 2026-06-20 PFM Draft Store Additions
 | Path | Type | Responsibility | Owner | Notes |
 | --- | --- | --- | --- | --- |
-| `components/simulation/sessions/usePfmDraftStore.ts` | file | Zustand persisted session store for recoverable `/simulation2` UX drafts and create-ambiguity safety markers | UI State Hook | Stores unsent chat input, editable parameter drafts, raw value text keyed by exact Lab catalog keys, one recent text-based simulation file bundle, simulation job-create uncertainty markers, and visualization-create uncertainty markers in `sessionStorage`. Markers conservatively prevent duplicate POSTs across same-tab reloads but do not replace backend reconciliation or own backend workflow state. VTK timestep content, binary files, auth tokens, credentials, and URLs are excluded. |
+| `components/simulation/sessions/usePfmDraftStore.ts` | file | Zustand persisted session store for short-lived `/simulation2` UX state and create-ambiguity safety markers | UI State Hook | Stores unsent chat input, one recent text-based simulation file bundle, simulation job-create uncertainty markers, and visualization-create uncertainty markers in `sessionStorage`. Parameter drafts are owned by the separate local store. |
+| `components/simulation/sessions/usePfmParameterDraftStore.ts` | file | Zustand local store for recoverable manual simulation parameter drafts | UI State Hook | Stores parsed editable parameters and exact-key raw input text in `localStorage` on every edit, including the pre-first-save manual draft. It excludes backend workflow state, files, tokens, credentials, and URLs. |
 
 ## 2026-06-19 Visualization Split View Additions
 | Path | Type | Responsibility | Owner | Notes |
