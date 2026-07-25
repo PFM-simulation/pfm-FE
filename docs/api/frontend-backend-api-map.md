@@ -4,7 +4,7 @@
 
 ## 2026-07-24 Lab Runtime Frontend Migration
 
-브라우저는 API 서버 helper만 사용하며 Lab Server/Gateway URL이나 credential을 소유하지 않는다. 채팅 없는 수동 흐름도 기존 simulation/job helper 경계를 조합하고 Chat create/message API를 호출하지 않는다.
+활성 채팅 세션 아래의 수동 흐름은 새 API 계약을 추가하지 않고 기존 simulation/job helper를 조합한다.
 
 | Frontend helper/component | Backend endpoint family | Query/body policy | Test |
 | --- | --- | --- | --- |
