@@ -4,177 +4,146 @@ import type { EditableSimulationParameters } from './workflowTypes';
 import {
   buildUpdateSimulationBody,
   createManualSimulationParameterDraft,
+  normalizeLabSimulationParameterValues,
 } from './simulationParameterMappers';
 
 function createEditableParameters(
-  overrides: Partial<EditableSimulationParameters> = {},
+  values: EditableSimulationParameters['values'] = {},
 ): EditableSimulationParameters {
-  return {
-    alloySystem: 'Al-Si',
-    inputTemplate: 'alsi_dendritic',
-    composition: {
-      solvent: 'Al',
-      solutes: { Si: 0.07 },
-    },
-    gridSize: [500, 1, 500],
-    coolingRate: 5,
-    dimension: '2D',
-    simulationType: 'directional_solidification',
-    extraParameters: {
-      Matrix: 'LIQUID',
-      NPX: 1,
-      NPY: 2,
-      NPZ: 1,
-    },
-    ...overrides,
-  };
+  return { values };
 }
 
 describe('simulation parameter mappers', () => {
-  it('creates a neutral manual draft without guessing scientific inputs', () => {
-    expect(createManualSimulationParameterDraft()).toEqual({
-      alloySystem: '',
-      composition: {
-        solvent: '',
-        solutes: {},
-      },
-      inputTemplate: '',
-      gridSize: [null, null, null],
-      coolingRate: null,
-      dimension: '',
-      simulationType: '',
-      extraParameters: {},
-    });
+  it('creates a neutral dictionary-only manual draft', () => {
+    expect(createManualSimulationParameterDraft()).toEqual({ values: {} });
   });
 
-  it('uses exact Lab dictionary keys for runtime parameters', () => {
-    expect(buildUpdateSimulationBody(createEditableParameters())).toEqual({
+  it('uses only exact Lab dictionary keys in the PATCH body', () => {
+    const values = {
+      nABT: 2,
+      AB1: 'Al',
+      AB2: 'Si',
+      WFi: 0.07,
+      COOLRATE: 5,
+      IMORI: 500,
+      NPX: 2,
+      contract: { kind: 'typed' },
+      simulationType: 'directional_solidification',
+      inputTemplate: 'alsi_dendritic',
+    } as unknown as EditableSimulationParameters['values'];
+
+    expect(buildUpdateSimulationBody(createEditableParameters(values))).toEqual({
       parameters: {
-        simulationType: 'directional_solidification',
-        alloySystem: 'Al-Si',
-        inputTemplate: 'alsi_dendritic',
-        composition: {
-          solvent: 'Al',
-          solutes: { Si: 0.07 },
-        },
+        nABT: 2,
+        AB1: 'Al',
+        AB2: 'Si',
+        WFi: 0.07,
         COOLRATE: 5,
-        dimension: '2D',
         IMORI: 500,
-        JMORI: 1,
-        KMORI: 500,
-        Matrix: 'LIQUID',
-        NPX: 1,
-        NPY: 2,
-        NPZ: 1,
+        NPX: 2,
       },
     });
   });
 
-  it('keeps empty optional string fields as undefined like the previous inline builder', () => {
-    expect(
-      buildUpdateSimulationBody(createEditableParameters({
-        alloySystem: '',
-        simulationType: '',
-        extraParameters: {},
-      })),
-    ).toMatchObject({
-      parameters: {
-        simulationType: undefined,
-        alloySystem: undefined,
-      },
-    });
-  });
-
-  it('omits empty runtime overrides so the selected case baseline is preserved', () => {
-    expect(
-      buildUpdateSimulationBody(createEditableParameters({
-        coolingRate: null,
-        dimension: '',
-        gridSize: [null, null, null],
-        extraParameters: {
-          PH1: '',
-          VTK_DATA_LIST: [],
-          Matrix: '   ',
-          OUTPUT_GA: null,
-          unknownParameter: 42,
-        } as unknown as EditableSimulationParameters['extraParameters'],
-      })),
-    ).toEqual({
-      parameters: {
-        simulationType: 'directional_solidification',
-        alloySystem: 'Al-Si',
-        inputTemplate: 'alsi_dendritic',
-        composition: {
-          solvent: 'Al',
-          solutes: { Si: 0.07 },
-        },
-      },
-    });
-  });
-
-  it('preserves independently supplied exact grid axes', () => {
-    expect(
-      buildUpdateSimulationBody(createEditableParameters({
-        gridSize: [128, null, 64],
-      })).parameters,
-    ).toMatchObject({
-      IMORI: 128,
-      KMORI: 64,
-    });
-    expect(
-      buildUpdateSimulationBody(createEditableParameters({
-        gridSize: [128, null, 64],
-      })).parameters,
-    ).not.toHaveProperty('JMORI');
-  });
-
-  it('preserves case-sensitive dictionary keys without passing unknown keys through', () => {
-    expect(
-      buildUpdateSimulationBody(createEditableParameters({
-        extraParameters: {
-          Vm_AL: 1,
-          VM_Al: 2,
-          NUCL_BAN_RADIUS: 3,
-          unknownParameter: 4,
-        } as unknown as EditableSimulationParameters['extraParameters'],
-      })).parameters,
-    ).toMatchObject({
+  it('omits blank values while preserving case-sensitive dictionary keys', () => {
+    const values = {
       Vm_AL: 1,
       VM_Al: 2,
-      NUCL_BAN_RADIUS: 3,
-    });
-    expect(
-      buildUpdateSimulationBody(createEditableParameters({
-        extraParameters: {
-          unknownParameter: 4,
-        } as unknown as EditableSimulationParameters['extraParameters'],
-      })).parameters,
-    ).not.toHaveProperty('unknownParameter');
-  });
+      PH1: '',
+      Matrix: '   ',
+      OUTPUT_GA: null,
+      VTK_DATA_LIST: [],
+      TEMP_PROFILE_FILE: {},
+    } as unknown as EditableSimulationParameters['values'];
 
-  it('omits a neutral blank composition instead of sending an empty physical value', () => {
-    expect(
-      buildUpdateSimulationBody({
-        ...createManualSimulationParameterDraft(),
-        inputTemplate: 'alsi_dendritic',
-      }),
-    ).toEqual({
+    expect(buildUpdateSimulationBody(createEditableParameters(values))).toEqual({
       parameters: {
-        simulationType: undefined,
-        alloySystem: undefined,
-        inputTemplate: 'alsi_dendritic',
+        Vm_AL: 1,
+        VM_Al: 2,
       },
     });
   });
 
-  it('omits every unfilled manual field so a partial draft can be saved', () => {
-    expect(
-      buildUpdateSimulationBody(createManualSimulationParameterDraft()),
-    ).toEqual({
-      parameters: {
-        simulationType: undefined,
-        alloySystem: undefined,
+  it('sends null when an entirely empty partial draft has no dictionary values', () => {
+    expect(buildUpdateSimulationBody(createManualSimulationParameterDraft())).toEqual({
+      parameters: null,
+    });
+  });
+
+  it('sends null when every legacy value is incompatible with the dictionary', () => {
+    const values = {
+      contract: { kind: 'typed' },
+      inputTemplate: 'alsi_dendritic',
+      simulationType: 'directional_solidification',
+      unknownParameter: 42,
+    } as unknown as EditableSimulationParameters['values'];
+
+    expect(buildUpdateSimulationBody(createEditableParameters(values))).toEqual({
+      parameters: null,
+    });
+  });
+
+  it('converts supported legacy typed values and discards unknown values', () => {
+    expect(normalizeLabSimulationParameterValues({
+      inputTemplate: 'alsi_dendritic',
+      simulationType: 'directional_solidification',
+      alloySystem: 'Al-Si',
+      dimension: '2D',
+      contract: { kind: 'typed' },
+      composition: {
+        solvent: 'Al',
+        solutes: { Si: 0.07, Mg: 0.01 },
       },
+      coolingRate: 5,
+      gridSize: [500, 1, 500],
+      mpiPartition: [2, 1, 4],
+      matrixPhase: 'LIQUID',
+      primaryPhase: 'FCC_A1',
+      nucleationUndercooling: 10,
+      extraParameters: {
+        TSTART: 900,
+        unknownParameter: 42,
+      },
+    })).toEqual({
+      nABT: 2,
+      AB1: 'Al',
+      AB2: 'Si',
+      WFi: 0.07,
+      COOLRATE: 5,
+      IMORI: 500,
+      JMORI: 1,
+      KMORI: 500,
+      NPX: 2,
+      NPY: 1,
+      NPZ: 4,
+      Matrix: 'LIQUID',
+      Primary: 'FCC_A1',
+      TUNDER: 10,
+      TSTART: 900,
+    });
+  });
+
+  it('keeps exact current keys ahead of converted legacy values', () => {
+    expect(normalizeLabSimulationParameterValues({
+      COOLRATE: 20,
+      coolingRate: 5,
+      IMORI: 256,
+      gridSize: [500, 500, 500],
+      Matrix: 'CURRENT',
+      matrixPhase: 'LEGACY',
+      values: {
+        NPX: 8,
+      },
+      mpiPartition: [2, 2, 2],
+    })).toEqual({
+      COOLRATE: 20,
+      IMORI: 256,
+      Matrix: 'CURRENT',
+      NPX: 8,
+      JMORI: 500,
+      KMORI: 500,
+      NPY: 2,
+      NPZ: 2,
     });
   });
 });

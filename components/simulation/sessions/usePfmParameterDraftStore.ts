@@ -7,8 +7,12 @@ import {
 } from 'zustand/middleware';
 
 import type { EditableSimulationParameters } from '@/components/pages/simulation/simulation2/workflowTypes';
+import {
+  isLabSimulationParameterKey,
+  normalizeLabSimulationParameterValues,
+} from '@/lib/api/labSimulationParameterCatalog';
 
-export const PFM_PARAMETER_DRAFT_STORE_VERSION = 1;
+export const PFM_PARAMETER_DRAFT_STORE_VERSION = 2;
 export const PFM_PARAMETER_DRAFT_STORAGE_KEY = 'pfm-parameter-draft-store-v1';
 const PFM_PARAMETER_DRAFT_TTL_MS = 12 * 60 * 60 * 1000;
 const NEW_MANUAL_SIMULATION_DRAFT_KEY = '__new-manual-simulation__';
@@ -34,6 +38,45 @@ interface PfmParameterDraftStoreState {
   ) => void;
   cleanupExpiredParameterDrafts: () => void;
   resetPfmParameterDraftStore: () => void;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function migrateParameterDrafts(persistedState: unknown): Partial<PfmParameterDraftStoreState> {
+  if (!isRecord(persistedState) || !isRecord(persistedState.parameterDrafts)) {
+    return { parameterDrafts: {} };
+  }
+
+  const parameterDrafts = Object.entries(persistedState.parameterDrafts)
+    .reduce<Record<string, PfmParameterDraft>>((migrated, [draftKey, draftValue]) => {
+      if (!isRecord(draftValue) || !isRecord(draftValue.params)) return migrated;
+
+      const manualParameterInputs = isRecord(draftValue.manualParameterInputs)
+        ? Object.fromEntries(
+          Object.entries(draftValue.manualParameterInputs).filter(
+            (entry): entry is [string, string] => (
+              isLabSimulationParameterKey(entry[0]) && typeof entry[1] === 'string'
+            ),
+          ),
+        )
+        : {};
+      const updatedAt = typeof draftValue.updatedAt === 'number'
+        ? draftValue.updatedAt
+        : Date.now();
+
+      migrated[draftKey] = {
+        params: {
+          values: normalizeLabSimulationParameterValues(draftValue.params),
+        },
+        manualParameterInputs,
+        updatedAt,
+      };
+      return migrated;
+    }, {});
+
+  return { parameterDrafts };
 }
 
 export function getPfmParameterDraftKey(simulationId: string | null): string {
@@ -119,6 +162,7 @@ export const usePfmParameterDraftStore = create<PfmParameterDraftStoreState>()(
       partialize: (state) => ({
         parameterDrafts: state.parameterDrafts,
       }),
+      migrate: migrateParameterDrafts,
     },
   ),
 );

@@ -3,7 +3,7 @@
 ## 2026-07-24 Lab Simulation Parameter Catalog Additions
 | Path | Type | Responsibility | Owner | Notes |
 | --- | --- | --- | --- | --- |
-| `lib/api/labSimulationParameterCatalog.ts` | file | 12개 ordered category와 133개 exact Lab parameter key-label metadata, lookup/type guard, validation-path key extraction | Client / View Model Contract | Key spelling과 case를 보존한다. Category/label은 presentation metadata이며 value type/unit/default/required rule을 정의하지 않는다. |
+| `lib/api/labSimulationParameterCatalog.ts` | file | 12개 ordered category와 133개 exact Lab parameter key-label metadata, request sanitizer, legacy read normalization, lookup/type guard, validation-path key extraction | Client / API Contract | Key spelling과 case를 보존한다. Category/label은 presentation metadata이며 value type/unit/default/required rule을 정의하지 않는다. |
 | `lib/api/labSimulationParameterCatalog.test.ts` | file | Catalog category order/count, exact key-label dictionary, case-sensitive lookup과 validation path 회귀 테스트 | Test | `WFi`/`PHi`, `LATENT_HEAR_FACTOR`, `Vm_AL`, `VM_Al`을 포함한 exact contract를 보호한다. |
 | `docs/api/simulation-parameter-catalog.md` | file | `/simulation2` Lab parameter UI catalog와 wire-mapping 경계 | Project Specification | 12개 category와 133개 entry를 완전 열거하며 미확정 value schema를 추론하지 않는다. |
 
@@ -160,7 +160,7 @@
 | `lib/api/errors.ts` | file | `ApiError`/unknown error를 화면용 normalized error model로 변환하고 details redaction 수행 | Client / View Model Utility | React 의존성 없이 code/category/validation/upstream diagnostics를 추출한다. |
 | `lib/api/errors.test.ts` | file | error normalizer의 code mapping, validation extraction, upstream diagnostics, redaction 회귀 테스트 | Test | Phase 6 error experience 계약을 보호한다. |
 | `lib/api/chatSessions.ts` | file | chat session 생성, 조회, 수정, 삭제, 메시지 송신 helper와 DTO 타입 | Client / API Adapter | UI는 chat session endpoint 문자열과 request body 직렬화를 직접 만들지 않는다. |
-| `lib/api/simulations.ts` | file | simulation 목록/상세/생성/수정/input-preview helper와 DTO 타입 | Client / API Adapter | 7-value `LabInputTemplate` allowlist와 `lab-simulation-request.json` preview filename을 소유한다. Job/result wrapper는 전용 모듈에 위임하고 flat/canonical composition DTO 정규화와 PATCH warnings 보존을 담당한다. |
+| `lib/api/simulations.ts` | file | simulation 목록/상세/생성/수정/input-preview helper와 dictionary DTO normalization | Client / API Adapter | `lab-simulation-request.json` preview filename을 소유한다. Job/result wrapper는 전용 모듈에 위임하고 PATCH request exact-key allowlist와 detail response normalization을 담당한다. |
 | `lib/api/jobs.ts` | file | simulation job submit, 목록, 상세, 취소, 이벤트, monitor WebSocket URL helper와 job status utility | Client / API Adapter | job id와 simulation id는 helper 내부에서 path segment encoding 한다. 사용자 job list/detail 자동 조회는 `sync=false`, 현재 실행 중 job event polling은 `sync=true`를 명시한다. |
 | `lib/api/results.ts` | file | simulation result 목록/상세/field/file/download/direct VTK timestep helper | Client / API Adapter | paginated field files에서 실제 timestep label을 수집하고 content path에 그대로 전달한다. Public VTK content allowlist로 private upstream identity를 제거하며 binary download는 공통 helper를 사용한다. |
 | `lib/api/visualizations.ts` | file | visualization 생성/조회/수정/삭제, screenshot download, WebSocket URL helper | Client / API Adapter | 관리자/legacy backend visualization session helper다. `created`/`active` controllability, `closing`/`closed`/`failed`, nullable URL/error와 explicit-null update 거부를 소유한다. `/simulation2` 기본 viewer는 호출하지 않는다. |

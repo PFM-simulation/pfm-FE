@@ -10,8 +10,11 @@ import {
 import {
   listSimulationResults as listSimulationResultsApi,
 } from './results';
+import {
+  normalizeLabSimulationParameterValues,
+  sanitizeLabSimulationParameterValues,
+} from './labSimulationParameterCatalog';
 import type {
-  Composition,
   JobSummary,
   ResultSummary,
   SimulationCompositionDto,
@@ -21,8 +24,6 @@ import type {
 } from './sharedTypes';
 
 export type {
-  Composition,
-  SimulationCompositionDto,
   SimulationParametersDto,
   SimulationStatus,
   SimulationWarning,
@@ -71,36 +72,17 @@ export interface CreateSimulationBody {
   chatSessionId?: string;
 }
 
-export const LAB_INPUT_TEMPLATE_GROUPS = {
-  aluminum: [
-    'alfemnsi_recycle',
-    'alsi_dendritic',
-    'alsi_eutectic',
-    'benchmark_5comp',
-  ],
-  ndfeb: [
-    '3d_surface_nucleation',
-    'spot_nucleation',
-    'surface_nucleation',
-  ],
-} as const;
-
-export type LabInputTemplate =
-  (typeof LAB_INPUT_TEMPLATE_GROUPS)[keyof typeof LAB_INPUT_TEMPLATE_GROUPS][number];
-
-export const LAB_INPUT_TEMPLATES = Object.values(LAB_INPUT_TEMPLATE_GROUPS).flat();
-
 export const LAB_SIMULATION_PREVIEW_FILENAME = 'lab-simulation-request.json';
-
-export function isLabInputTemplate(value: unknown): value is LabInputTemplate {
-  return typeof value === 'string'
-    && (LAB_INPUT_TEMPLATES as readonly string[]).includes(value);
-}
 
 export interface UpdateSimulationBody {
   title?: string;
-  parameters?: SimulationParametersDto;
+  parameters?: SimulationParametersDto | null;
 }
+
+type SimulationDetailResponseDto = Omit<SimulationDetail, 'parameters'> & {
+  parameters?: unknown;
+  [key: string]: unknown;
+};
 
 export interface InputPreview {
   simulationId: string;
@@ -112,73 +94,15 @@ export interface InputPreview {
 
 export type { JobSummary, ResultSummary, SubmitSimulationJobBody, SubmitSimulationJobResponse };
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
-}
-
-function formatElementSymbol(value: string): string {
-  const trimmed = value.trim();
-  if (!trimmed) return '';
-  return `${trimmed.charAt(0).toUpperCase()}${trimmed.slice(1).toLowerCase()}`;
-}
-
-function getAlloySystemElements(alloySystem?: string | null): string[] {
-  if (!alloySystem) return [];
-
-  return Array.from(
-    new Set(
-      alloySystem
-        .match(/[A-Za-z]{1,2}/g)
-        ?.map(formatElementSymbol)
-        .filter(Boolean) ?? [],
-    ),
-  );
-}
-
-function inferSolventFromAlloySystem(
-  alloySystem: string | null | undefined,
-  solutes: Record<string, number>,
-): string {
-  const soluteKeys = new Set(Object.keys(solutes).map(formatElementSymbol));
-  const elements = getAlloySystemElements(alloySystem);
-
-  return elements.find(element => !soluteKeys.has(element)) ?? elements[0] ?? '';
-}
-
-export function normalizeSimulationCompositionDto(
-  composition: SimulationCompositionDto | null | undefined,
-  alloySystem?: string | null,
-): Composition | null {
-  if (!isRecord(composition)) return null;
-
-  const solutes: Record<string, number> = {};
-  const sourceSolutes = isRecord(composition.solutes)
-    ? composition.solutes
-    : composition;
-
-  Object.entries(sourceSolutes).forEach(([key, value]) => {
-    if (key === 'solvent') return;
-    if (typeof value !== 'number' || !Number.isFinite(value)) return;
-
-    const element = formatElementSymbol(key);
-    if (element) solutes[element] = value;
-  });
-
-  const explicitSolvent =
-    typeof composition.solvent === 'string'
-      ? formatElementSymbol(composition.solvent)
-      : '';
-  const solvent = explicitSolvent || inferSolventFromAlloySystem(alloySystem, solutes);
-
-  if (solvent && solutes[solvent] !== undefined) {
-    delete solutes[solvent];
-  }
-
-  if (!solvent && Object.keys(solutes).length === 0) return null;
-
+function normalizeSimulationDetail(
+  response: SimulationDetailResponseDto,
+): SimulationDetail {
   return {
-    solvent,
-    solutes,
+    ...response,
+    parameters: normalizeLabSimulationParameterValues(
+      response.parameters,
+      response,
+    ),
   };
 }
 
@@ -188,25 +112,44 @@ export function listSimulations(
   return apiRequest<ListSimulationsResponse>(withQuery('/api/v1/simulations', params));
 }
 
-export function createSimulation(body: CreateSimulationBody): Promise<SimulationDetail> {
-  return apiRequest<SimulationDetail>('/api/v1/simulations', {
+export async function createSimulation(body: CreateSimulationBody): Promise<SimulationDetail> {
+  const response = await apiRequest<SimulationDetailResponseDto>('/api/v1/simulations', {
     method: 'POST',
-    body: JSON.stringify(body),
+    body: JSON.stringify({
+      title: body.title,
+      ...(body.chatSessionId !== undefined ? { chatSessionId: body.chatSessionId } : {}),
+    }),
   });
+
+  return normalizeSimulationDetail(response);
 }
 
-export function getSimulation(simulationId: string): Promise<SimulationDetail> {
-  return apiRequest<SimulationDetail>(`/api/v1/simulations/${encodePathSegment(simulationId)}`);
+export async function getSimulation(simulationId: string): Promise<SimulationDetail> {
+  const response = await apiRequest<SimulationDetailResponseDto>(
+    `/api/v1/simulations/${encodePathSegment(simulationId)}`,
+  );
+
+  return normalizeSimulationDetail(response);
 }
 
-export function updateSimulation(
+export async function updateSimulation(
   simulationId: string,
   body: UpdateSimulationBody,
 ): Promise<SimulationDetail> {
-  return apiRequest<SimulationDetail>(`/api/v1/simulations/${encodePathSegment(simulationId)}`, {
-    method: 'PATCH',
-    body: JSON.stringify(body),
-  });
+  const response = await apiRequest<SimulationDetailResponseDto>(
+    `/api/v1/simulations/${encodePathSegment(simulationId)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({
+        ...(body.title !== undefined ? { title: body.title } : {}),
+        ...(body.parameters !== undefined
+          ? { parameters: sanitizeLabSimulationParameterValues(body.parameters) }
+          : {}),
+      }),
+    },
+  );
+
+  return normalizeSimulationDetail(response);
 }
 
 export function getSimulationInputPreview(simulationId: string): Promise<InputPreview> {

@@ -4,6 +4,7 @@ import { createManualSimulationParameterDraft } from '@/components/pages/simulat
 
 import {
   getPfmParameterDraftKey,
+  PFM_PARAMETER_DRAFT_STORE_VERSION,
   PFM_PARAMETER_DRAFT_STORAGE_KEY,
   usePfmParameterDraftStore,
 } from './usePfmParameterDraftStore';
@@ -16,8 +17,12 @@ describe('PFM parameter draft local store', () => {
 
   it('persists a new manual simulation draft in localStorage before a simulation exists', () => {
     const params = {
-      ...createManualSimulationParameterDraft(),
-      alloySystem: 'Al-Si',
+      values: {
+        ...createManualSimulationParameterDraft().values,
+        nABT: 2,
+        AB1: 'Al',
+        AB2: 'Si',
+      },
     };
 
     usePfmParameterDraftStore.getState().setParameterDraft(null, params, {
@@ -26,7 +31,11 @@ describe('PFM parameter draft local store', () => {
 
     expect(usePfmParameterDraftStore.getState().getParameterDraft(null)).toMatchObject({
       params: {
-        alloySystem: 'Al-Si',
+        values: {
+          nABT: 2,
+          AB1: 'Al',
+          AB2: 'Si',
+        },
       },
       manualParameterInputs: {
         WIDTHINT: '1e',
@@ -39,7 +48,11 @@ describe('PFM parameter draft local store', () => {
       persistedStore.state.parameterDrafts[getPfmParameterDraftKey(null)],
     ).toMatchObject({
       params: {
-        alloySystem: 'Al-Si',
+        values: {
+          nABT: 2,
+          AB1: 'Al',
+          AB2: 'Si',
+        },
       },
       manualParameterInputs: {
         WIDTHINT: '1e',
@@ -58,5 +71,57 @@ describe('PFM parameter draft local store', () => {
 
     expect(usePfmParameterDraftStore.getState().getParameterDraft(null)).toBeNull();
     expect(usePfmParameterDraftStore.getState().getParameterDraft('sim-1')).not.toBeNull();
+  });
+
+  it('migrates supported legacy values and discards non-dictionary fields', async () => {
+    localStorage.setItem(PFM_PARAMETER_DRAFT_STORAGE_KEY, JSON.stringify({
+      version: PFM_PARAMETER_DRAFT_STORE_VERSION - 1,
+      state: {
+        parameterDrafts: {
+          [getPfmParameterDraftKey(null)]: {
+            params: {
+              inputTemplate: 'alsi_dendritic',
+              contract: { kind: 'typed' },
+              composition: {
+                solvent: 'Al',
+                solutes: { Si: 0.07 },
+              },
+              coolingRate: 5,
+              gridSize: [64, 32, 1],
+              extraParameters: {
+                WIDTHINT: 3,
+                unknownParameter: 42,
+              },
+            },
+            manualParameterInputs: {
+              WIDTHINT: '3',
+              contract: 'typed',
+            },
+            updatedAt: Date.now(),
+          },
+        },
+      },
+    }));
+
+    await usePfmParameterDraftStore.persist.rehydrate();
+
+    expect(usePfmParameterDraftStore.getState().getParameterDraft(null)).toMatchObject({
+      params: {
+        values: {
+          nABT: 2,
+          AB1: 'Al',
+          AB2: 'Si',
+          WFi: 0.07,
+          COOLRATE: 5,
+          IMORI: 64,
+          JMORI: 32,
+          KMORI: 1,
+          WIDTHINT: 3,
+        },
+      },
+      manualParameterInputs: {
+        WIDTHINT: '3',
+      },
+    });
   });
 });

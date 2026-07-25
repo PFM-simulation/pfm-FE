@@ -633,21 +633,13 @@
 
 ### Simulation parameter와 input preview
 
-- `PATCH /api/v1/simulations/{simulationId}`의 `parameters.inputTemplate`은 사용자가 명시적으로 선택한 다음 7개 값 중 하나여야 한다.
-
-| Lab family | `parameters.inputTemplate` |
-| --- | --- |
-| `aluminum` | `alfemnsi_recycle`, `alsi_dendritic`, `alsi_eutectic`, `benchmark_5comp` |
-| `ndfeb` | `3d_surface_nucleation`, `spot_nucleation`, `surface_nucleation` |
-
-- 빈 선택을 암묵적 case로 바꾸지 않는다. Partial save에서는 빈 `inputTemplate`을 request body에서 생략하고, 저장된 simulation detail의 `parameters.inputTemplate`을 편집 select에 복원한다.
-- `composition.solutes`는 percent가 아닌 weight fraction이다. 각 값은 finite `0 <= value < 1`이고 합은 `1` 미만이어야 하며, `7`을 `0.07`로 추정 변환하지 않는다.
-- 사용자가 비워 둔 `coolingRate`, `gridSize`, `mpiPartition` 및 phase 관련 override는 공통 기본값으로 채우지 않는다. override하지 않는 값은 body에서 생략하거나 해당 backend 계약이 허용하는 경우에만 `null`을 유지한다. 명시한 `coolingRate`는 finite 양수여야 한다.
-- 추가 Lab parameter의 canonical UI catalog는 [Lab Simulation Parameter Catalog](./simulation-parameter-catalog.md)에 정의된 12개 category와 133개 exact key-label entry다. Category와 label은 presentation metadata이며 request body에 포함하지 않는다.
-- `EditableSimulationParameters.extraParameters`는 frontend view model일 뿐 wire field가 아니다. `buildUpdateSimulationBody`는 catalog에 있는 exact case-sensitive key만 골라 `parameters` object에 직접 펼친다. Null, blank string, empty array, empty object는 생략한다.
-- 기존 전용 control의 `coolingRate`는 `parameters.COOLRATE`로, 입력된 각 `gridSize` 축은 독립적으로 `parameters.IMORI`, `parameters.JMORI`, `parameters.KMORI`로 변환한다. 이 네 key는 generic extra parameter와 중복 전송하지 않으며 비어 있는 grid 축 때문에 다른 축의 명시 값을 버리지 않는다.
-- Catalog가 제공하는 value 정보는 English UI label뿐이다. Value type, unit, default, required 여부, null 허용 여부, enum과 numeric range는 현재 확인되지 않았으므로 label에서 추론하지 않고 backend validation을 authoritative하게 사용한다. Backend가 string으로 준 기존 catalog 값은 숫자·boolean·JSON처럼 보이더라도 string으로 왕복한다.
-- 프론트 Save gate는 비어 있는 parameter를 required로 추론하지 않는다. 빈 값은 request body에서 생략하고 backend `missingFields`/validation을 표시한다. 입력 중인 malformed numeric draft는 전송하지 않는다.
+- `PATCH /api/v1/simulations/{simulationId}`의 `parameters`는 optional `object | null`이다. Non-null object에는 [Lab Simulation Parameter Catalog](./simulation-parameter-catalog.md)에 정의된 12개 category, 133개 exact case-sensitive key만 전송한다. Category와 label은 presentation metadata이며 request body에 포함하지 않는다. `parameters` 필드 생략은 변경 없음이고, 명시적 `null`은 backend에 저장된 parameter payload 전체를 삭제한다.
+- `EditableSimulationParameters.values`는 frontend view model이다. `buildUpdateSimulationBody`는 allowlist key를 `parameters` object에 직접 펼치며 `values` wrapper를 전송하지 않는다. `lib/api/simulations.ts`도 같은 allowlist를 최종 transport guard로 적용한다. 개별 null, blank string, empty array, empty object 값은 object에서 생략한다. 그 결과 또는 호환되지 않는 legacy 값을 폐기한 결과 남는 catalog key가 0개면 `{}`나 필드 생략 대신 `{ "parameters": null }`을 전송한다.
+- `parameters.contract`, `inputTemplate`, `simulationType`, `alloySystem`, `composition`, `dimension`, `coolingRate`, `gridSize`, `mpiPartition` 같은 구 typed parameter field는 현재 request에 포함하지 않는다.
+- simulation detail이나 version 1 local draft를 읽을 때 API adapter는 exact catalog key를 우선 보존한다. 구 `coolingRate`, grid/MPI 배열, 조성, 명시된 legacy alias 중 catalog key로 손실 없이 대응 가능한 값만 변환하고 catalog에 없는 값은 폐기한다. 구 값은 migration 입력으로만 읽으며 workflow state나 다음 request에 보존하지 않는다.
+- 실행 확인에서는 최신 detail의 정규화된 dictionary snapshot이 검토 snapshot과 같은지 먼저 확인한 뒤, catalog key가 있으면 같은 dictionary를, 없으면 명시적 `parameters: null`을 `PATCH`하여 저장 상태를 동기화한다. 이 동기화가 성공하고 snapshot이 계속 같을 때만 job create를 호출한다.
+- Catalog가 제공하는 value 정보는 English UI label뿐이다. Value type, unit, default, required 여부, 개별 catalog value의 null 허용 여부, enum과 numeric range는 현재 확인되지 않았으므로 label에서 추론하지 않고 backend validation을 authoritative하게 사용한다. Backend가 string으로 준 기존 catalog 값은 숫자·boolean·JSON처럼 보이더라도 string으로 왕복한다.
+- 프론트 Save gate는 비어 있는 parameter를 required로 추론하지 않는다. 빈 값은 request body에서 생략하고 backend `missingFields`/validation을 표시한다. 기존 값이 numeric/boolean/structured type이면 같은 type으로 파싱할 수 없는 입력 중 draft를 전송하지 않는다.
 - `WFi`와 `PHi`가 포함된 key는 literal exact key로 취급하며 frontend에서 index expansion을 만들지 않는다. `LATENT_HEAR_FACTOR`, `Vm_AL`, `VM_Al`도 철자와 대소문자를 그대로 보존한다.
 - `GET /api/v1/simulations/{simulationId}/input-preview`는 Lab으로 보낼 outbound request snapshot이다. 프론트는 filename을 `lab-simulation-request.json`, 설명을 “Lab 제출 요청 미리보기”로 표시하고 JSON text로 내려받는다.
 - preview는 실제 `AA_PFM_input.TXT`가 아니다. solver input, TDB 선택 및 runtime package materialization은 Lab Runtime 책임이며 preview와 실제 solver input의 byte 동일성을 보장하지 않는다.
@@ -655,7 +647,7 @@
 ### Job create, reconciliation과 monitor WebSocket
 
 - `POST /api/v1/simulations/{simulationId}/jobs`는 non-idempotent create 요청이다. timeout, network failure 또는 `502` 뒤에 같은 POST를 자동 재전송하지 않는다.
-- 프론트는 저장된 simulation에 누락 필드가 있어도 job create를 시도할 수 있다. `isExecutable=false`이면 input-preview를 선행 조회하지 않으며, backend가 실행 불가/validation으로 거부하면 오류를 편집 상태에 표시한다. 이는 backend 실행 가능성 계약을 우회하거나 성공을 보장하는 동작이 아니다.
+- 프론트는 저장된 simulation에 누락 필드가 있어도 dictionary-or-null 동기화가 성공하면 job create를 시도할 수 있다. Job POST body는 계속 `{ "autoVisualization": false }`만 사용하며 `parameters`를 추가하지 않는다. `isExecutable=false`이면 input-preview를 선행 조회하지 않으며, backend가 실행 불가/validation으로 거부하면 오류를 편집 상태에 표시한다. 이는 backend 실행 가능성 계약을 우회하거나 성공을 보장하는 동작이 아니다.
 - API 서버는 외부 호출 전에 local `submitted` attempt를 저장할 수 있다. create 결과가 불명확하면 `GET /api/v1/simulations/{simulationId}/jobs?sync=false`를 먼저 다시 읽는다.
 - 목록에 `submitted`, `pending`, `running` attempt가 있으면 해당 `jobId`를 workflow에 연결하고 monitoring을 시작한다. 목록 조회도 실패하거나 active attempt를 찾지 못하면 “제출 결과 불확실” 상태를 유지하고 blind retry를 허용하지 않는다.
 - `completed`, `failed`, `cancelled`는 terminal이다. 한 번 관찰한 terminal 상태는 이후 stale `submitted`, `pending`, `running` polling/WS 응답으로 되돌리지 않는다. MPI snapshot만 뒤늦게 보강될 수 있다.
@@ -693,7 +685,7 @@
 
 ### Validation error field mapping
 
-- FastAPI 422 location의 snake_case segment는 폼 연결용 `invalidFields`/`validationErrors[].field`에서 camelCase로 바꾼다. 예를 들어 `body.parameters.input_template`은 `parameters.inputTemplate`이다.
+- FastAPI 422의 `parameters.{key}`는 catalog의 exact case-sensitive key와 일치할 때만 해당 control에 연결한다. `parameters.contract`처럼 catalog에 없는 구 field는 새 control을 만들거나 저장 payload에 복원하지 않으며, 호환 가능한 catalog 값이 함께 없으면 다음 Save 또는 Run 동기화 PATCH에서 `parameters: null`로 삭제한다.
 - `validationErrors[].sourceField`는 backend 원본 진단 경로를 그대로 보존한다. 화면 control label이나 state key로 사용하지 않는다.
 - 422는 사용자 입력 수정 상태로 유지하고 자동 재시도하지 않는다. 502는 field 전체를 잘못된 값으로 표시하지 않고 runtime/운영 오류로 구분한다.
 - Runtime 오류는 안전한 `error.message`, retryable flag와 allowlisted correlation 값만 표시한다. `upstreamDetail`, credential/header 값, URL/token이 포함된 `actionGuide`, visualization URL은 화면·복사 UI·workflow state에 노출하지 않는다.

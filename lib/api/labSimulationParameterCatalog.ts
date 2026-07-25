@@ -218,6 +218,16 @@ export type LabSimulationParameterKey =
   LabSimulationParameterCatalogEntry['key'];
 export type LabSimulationParameterLabel =
   LabSimulationParameterCatalogEntry['label'];
+export type LabSimulationParameterValue =
+  | string
+  | number
+  | boolean
+  | null
+  | LabSimulationParameterValue[]
+  | { [key: string]: LabSimulationParameterValue };
+export type LabSimulationParameterValues = Partial<
+  Record<LabSimulationParameterKey, LabSimulationParameterValue>
+>;
 
 export interface LabSimulationParameterDefinition {
   readonly categoryId: LabSimulationParameterCategoryId;
@@ -244,8 +254,172 @@ const definitionByKey = new Map<string, LabSimulationParameterDefinition>(
   LAB_SIMULATION_PARAMETER_DEFINITIONS.map(definition => [definition.key, definition]),
 );
 
+const LEGACY_PARAMETER_ALIASES = {
+  matrixPhase: 'Matrix',
+  primaryPhase: 'Primary',
+  nucleationUndercooling: 'TUNDER',
+  interfaceWidth: 'WIDTHINT',
+  nucleationCheckInterval: 'NPERIOD',
+  criticalDrivingForce: 'CRITDF',
+  tempMin: 'ITMIN',
+  tempMax: 'ITMAX',
+  thermoCalcInterval: 'NSPA',
+} satisfies Record<string, LabSimulationParameterKey>;
+
+const LEGACY_GRID_KEYS = ['IMORI', 'JMORI', 'KMORI'] as const;
+const LEGACY_MPI_KEYS = ['NPX', 'NPY', 'NPZ'] as const;
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+export function isLabSimulationParameterValue(
+  value: unknown,
+): value is LabSimulationParameterValue {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return true;
+  if (typeof value === 'number') return Number.isFinite(value);
+  if (Array.isArray(value)) return value.every(isLabSimulationParameterValue);
+  return isRecord(value) && Object.values(value).every(isLabSimulationParameterValue);
+}
+
+function copyCatalogEntries(
+  target: LabSimulationParameterValues,
+  source: Record<string, unknown>,
+): void {
+  Object.entries(source).forEach(([key, value]) => {
+    if (isLabSimulationParameterKey(key) && isLabSimulationParameterValue(value)) {
+      target[key] = value;
+    }
+  });
+}
+
+function copyCurrentParameterEntries(
+  target: LabSimulationParameterValues,
+  source: Record<string, unknown>,
+): void {
+  const legacyExtraParameters = isRecord(source.extraParameters)
+    ? source.extraParameters
+    : null;
+  const nestedValues = isRecord(source.values) ? source.values : null;
+
+  if (legacyExtraParameters) copyCatalogEntries(target, legacyExtraParameters);
+  copyCatalogEntries(target, source);
+  if (nestedValues) copyCatalogEntries(target, nestedValues);
+}
+
+function setConvertedValue(
+  target: LabSimulationParameterValues,
+  key: LabSimulationParameterKey,
+  value: unknown,
+): void {
+  if (target[key] === undefined && isLabSimulationParameterValue(value)) {
+    target[key] = value;
+  }
+}
+
+function convertLegacyComposition(
+  target: LabSimulationParameterValues,
+  composition: unknown,
+): void {
+  if (!isRecord(composition)) return;
+
+  const solvent = typeof composition.solvent === 'string'
+    ? composition.solvent.trim()
+    : '';
+  const solutes = isRecord(composition.solutes)
+    ? Object.entries(composition.solutes).filter(
+      (entry): entry is [string, LabSimulationParameterValue] => (
+        entry[0].trim().length > 0 && isLabSimulationParameterValue(entry[1])
+      ),
+    )
+    : [];
+  const firstSolute = solutes[0];
+
+  if (solvent) {
+    setConvertedValue(target, 'AB1', solvent);
+    setConvertedValue(target, 'nABT', firstSolute ? 2 : 1);
+  }
+  if (firstSolute) {
+    setConvertedValue(target, 'AB2', firstSolute[0].trim());
+    setConvertedValue(target, 'WFi', firstSolute[1]);
+  }
+}
+
+function convertLegacyParameterEntries(
+  target: LabSimulationParameterValues,
+  source: Record<string, unknown>,
+): void {
+  const legacyExtraParameters = isRecord(source.extraParameters)
+    ? source.extraParameters
+    : null;
+
+  Object.entries(LEGACY_PARAMETER_ALIASES).forEach(([legacyKey, catalogKey]) => {
+    setConvertedValue(target, catalogKey, source[legacyKey]);
+    if (legacyExtraParameters) {
+      setConvertedValue(target, catalogKey, legacyExtraParameters[legacyKey]);
+    }
+  });
+
+  setConvertedValue(target, 'COOLRATE', source.coolingRate);
+
+  if (Array.isArray(source.gridSize)) {
+    const gridSize = source.gridSize;
+    LEGACY_GRID_KEYS.forEach((key, index) => {
+      setConvertedValue(target, key, gridSize[index]);
+    });
+  }
+  if (Array.isArray(source.mpiPartition)) {
+    const mpiPartition = source.mpiPartition;
+    LEGACY_MPI_KEYS.forEach((key, index) => {
+      setConvertedValue(target, key, mpiPartition[index]);
+    });
+  }
+
+  convertLegacyComposition(target, source.composition);
+}
+
+/**
+ * Converts read-only legacy parameter shapes to the current dictionary.
+ * Exact current keys win, and values without a confirmed catalog mapping are dropped.
+ */
+export function normalizeLabSimulationParameterValues(
+  source: unknown,
+  legacyFallback?: unknown,
+): LabSimulationParameterValues {
+  const sourceRecord = isRecord(source) ? source : null;
+  const fallbackRecord = isRecord(legacyFallback) ? legacyFallback : null;
+  const values: LabSimulationParameterValues = {};
+
+  if (fallbackRecord) copyCurrentParameterEntries(values, fallbackRecord);
+  if (sourceRecord) copyCurrentParameterEntries(values, sourceRecord);
+  if (sourceRecord) convertLegacyParameterEntries(values, sourceRecord);
+  if (fallbackRecord) convertLegacyParameterEntries(values, fallbackRecord);
+
+  return values;
+}
+
+/**
+ * Builds the current wire dictionary without converting legacy input names.
+ * This is the final transport guard for simulation PATCH requests.
+ * An empty result becomes null so the backend clears any stored legacy payload.
+ */
+export function sanitizeLabSimulationParameterValues(
+  source: unknown,
+): LabSimulationParameterValues | null {
+  if (!isRecord(source)) return null;
+
+  const entries = Object.entries(source).filter(([key, value]) => (
+    isLabSimulationParameterKey(key)
+    && isLabSimulationParameterValue(value)
+    && value !== null
+    && !(typeof value === 'string' && value.trim() === '')
+    && !(Array.isArray(value) && value.length === 0)
+    && !(isRecord(value) && Object.keys(value).length === 0)
+  ));
+
+  return entries.length > 0
+    ? Object.fromEntries(entries) as LabSimulationParameterValues
+    : null;
 }
 
 export function isLabSimulationParameterCategoryId(
