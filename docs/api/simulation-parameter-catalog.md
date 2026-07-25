@@ -9,13 +9,13 @@ This document is the project specification for the Lab simulation parameter cata
 - A catalog `label` and its category id/label are presentation metadata only. They are not sent on the wire.
 - `EditableSimulationParameters.values` is a frontend view-model map. There is no `values` wrapper in the request DTO; accepted entries are spread into `parameters` by `buildUpdateSimulationBody`.
 - Every entry, including `COOLRATE`, `IMORI`, `JMORI`, and `KMORI`, is edited through the same catalog field boundary.
-- Null, blank-string, empty-array, and empty-object values are omitted. The frontend does not invent a default for an omitted value.
+- Null, blank-string, empty-array, and empty-object values are omitted from the non-null dictionary. The frontend does not invent a default for an omitted value. If no compatible catalog entry remains, the PATCH container is `parameters: null`.
 - Unfilled catalog and core values do not disable Save or Run after a simulation has been saved. The frontend omits blank values, preserves incomplete numeric text locally, and lets backend validation remain authoritative.
 - Manual parameter drafts, including the draft before the first backend simulation is created, are saved on each input change in the parameter-only browser `localStorage` store.
 - The supplied catalog does not define value type, unit, default, requiredness, nullability, enum values, or numeric range. The frontend must not infer those rules from the English label; backend validation remains authoritative.
 - `WFi` and every `PHi` spelling are literal catalog keys. The frontend does not expand or rewrite `i` without a separately confirmed contract.
 - Historical spellings and casing are intentional contract data until an explicit contract revision says otherwise. In particular, preserve `LATENT_HEAR_FACTOR`, and treat `Vm_AL` and `VM_Al` as two distinct case-sensitive keys.
-- `parameters.contract` and the former typed fields (`inputTemplate`, `simulationType`, `alloySystem`, `composition`, `dimension`, `coolingRate`, `gridSize`, `mpiPartition`) are not current catalog keys and must never be sent. A legacy read migration may convert only values with an explicit mapping to this catalog; all other legacy values are discarded.
+- `parameters.contract` and the former typed fields (`inputTemplate`, `simulationType`, `alloySystem`, `composition`, `dimension`, `coolingRate`, `gridSize`, `mpiPartition`) are not current catalog keys and must never be sent. A legacy read migration may convert only values with an explicit mapping to this catalog; all other legacy values are discarded. If discarding incompatible legacy values leaves no catalog entry, Save and pre-Run synchronization send `parameters: null` to clear the stored legacy payload.
 
 ## Category order and entry counts
 

@@ -25,16 +25,16 @@
   3. 사용자는 catalog category를 탐색하며 각 exact key에 연결된 값을 편집한다. 별도 typed core control은 렌더링하지 않으며 어떤 parameter도 비워 둘 수 있다.
   4. `ParameterPanel`은 [Lab Simulation Parameter Catalog](../api/simulation-parameter-catalog.md)의 12개 category와 133개 exact key-label entry를 같은 순서로 표시한다. Category와 label은 탐색·설명용이며 사용자가 입력한 value만 exact key에 연결한다.
   5. 각 입력 변경은 `usePfmParameterDraftStore`를 통해 `localStorage`에 즉시 저장된다. 최초 저장 전에는 새 수동 simulation 전용 key를 사용한다.
-  6. 저장 시 `Simulation2Page`가 기존 `createSimulation` helper로 `chatSessionId` 없는 simulation draft를 생성하고 local draft를 생성된 `simulationId` key로 옮긴다.
-  7. 같은 intent 안에서 기존 `updateSimulation` helper로 사용자가 입력한 파라미터를 저장한다. 비어 있는 값은 전송 body에서 생략하므로 partial draft도 저장할 수 있다. Mapper는 catalog key를 `parameters`에 직접 펼치고 category/label이나 `values` wrapper, 구 typed field, `parameters.contract`를 전송하지 않으며 backend `isExecutable`, `missingFields`, `warnings`를 authoritative state로 반영한다.
+  6. 저장 시 `Simulation2Page`가 기존 `createSimulation` helper로 현재 `chatSessionId`에 연결된 simulation draft를 생성하고 local draft를 생성된 `simulationId` key로 옮긴다.
+  7. 같은 intent 안에서 기존 `updateSimulation` helper로 사용자가 입력한 파라미터를 저장한다. 개별 빈 값과 호환되지 않는 구 값은 dictionary에서 제외하고, 호환 catalog key가 하나도 없으면 `parameters: null`로 저장된 parameter payload를 삭제한다. Mapper는 catalog key를 `parameters`에 직접 펼치고 category/label이나 `values` wrapper, 구 typed field, `parameters.contract`를 전송하지 않으며 backend `isExecutable`, `missingFields`, `warnings`를 authoritative state로 반영한다.
   8. 저장 후에는 누락 필드가 있어도 사용자가 `실행`을 눌러 실행 검토 dialog를 열 수 있다. `isExecutable=true`일 때만 `lab-simulation-request.json` 미리보기를 다시 조회하고, 그렇지 않으면 저장된 simulation detail snapshot만 검증한다.
-  9. 검토 snapshot이 바뀌지 않으면 정규화된 dictionary를 `updateSimulation`으로 먼저 동기화한다. PATCH 응답 snapshot도 같을 때만 기존 `submitSimulationJob` helper로 job 제출을 시도한다. Backend가 partial input을 거부하면 해당 오류를 편집 흐름에 표시한다.
+  9. 검토 snapshot이 바뀌지 않으면 정규화된 dictionary 또는 빈 경우 `parameters: null`을 `updateSimulation`으로 먼저 동기화한다. PATCH 응답 snapshot도 같을 때만 기존 `submitSimulationJob` helper에 `{ autoVisualization: false }`만 보내 job 제출을 시도한다. Backend가 partial input을 거부하면 해당 오류를 편집 흐름에 표시한다.
 - Validation: input template, 합금계, 조성, 시뮬레이션 타입 등 구 typed field의 required 여부를 frontend가 Save/Run 활성화 조건으로 추론하지 않는다. Catalog label도 value type/unit/default/range 규칙이 아니며 backend validation을 authoritative하게 표시한다. 기존 backend 값의 type이 numeric/boolean/structured인 경우 `1e`처럼 아직 같은 type으로 해석할 수 없는 입력 draft만 값 손실 방지를 위해 Save/Run을 차단한다.
 - Empty state: 사용자는 수동 입력과 Chat 기반 초안 생성 중 하나를 선택할 수 있다.
-- Restore/migration: 저장 detail 또는 version 1 local draft의 exact catalog key를 우선 복원한다. 구 cooling/grid/MPI/composition/alias는 catalog로 명확히 대응되는 값만 변환하고 나머지는 폐기한다.
-- Error state: create/update/validation 오류는 Parameters 편집 상태와 API error details에 남기고 job을 제출하지 않는다. Catalog validation path는 `parameters` 바로 아래 exact case-sensitive key로 해당 category/input에 연결한다. `parameters.contract`처럼 catalog에 없는 구 field는 control을 만들지 않는다. `Vm_AL`과 `VM_Al`은 서로 다른 field다. Raw path는 `sourceField`에만 남긴다. 수동 경로는 chat session이나 chat message를 생성하지 않는다.
+- Restore/migration: 저장 detail 또는 version 1 local draft의 exact catalog key를 우선 복원한다. 구 cooling/grid/MPI/composition/alias는 catalog로 명확히 대응되는 값만 변환하고 나머지는 폐기한다. 폐기 후 catalog key가 없으면 다음 Save/Run 동기화에서 `parameters: null`로 backend legacy payload도 제거한다.
+- Error state: create/update/validation 오류는 Parameters 편집 상태와 API error details에 남기고 job을 제출하지 않는다. Catalog validation path는 `parameters` 바로 아래 exact case-sensitive key로 해당 category/input에 연결한다. `parameters.contract`처럼 catalog에 없는 구 field는 control을 만들지 않는다. `Vm_AL`과 `VM_Al`은 서로 다른 field다. Raw path는 `sourceField`에만 남긴다. 수동 경로는 추가 chat session이나 chat message를 생성하지 않는다.
 - Retry or recovery: 입력 변경은 `localStorage`에 보존되며 저장 실패 후에도 수정·재저장할 수 있다. 실행 전 서버 snapshot이 바뀌면 최신 값을 다시 검토해야 한다. Job create timeout/network/502(HTTP 408/504 포함)는 아래 Job Monitoring 흐름에서 목록을 재조정하며 같은 POST를 자동 재전송하지 않는다.
-- Side effects: 저장 전 local draft는 서버 상태를 변경하지 않는다. 최초 저장에서만 chat과 연결되지 않은 simulation을 생성하고, 실행 확인 후 job을 생성한다.
+- Side effects: 저장 전 local draft는 서버 상태를 변경하지 않는다. 최초 저장에서만 활성 chat session에 연결된 simulation을 생성하고, 실행 확인 후 job을 생성한다.
 - Related API: `POST /api/v1/simulations`, `PATCH /api/v1/simulations/{simulationId}`, `GET /api/v1/simulations/{simulationId}`, `GET /api/v1/simulations/{simulationId}/input-preview`, `POST /api/v1/simulations/{simulationId}/jobs`
 - Related DB tables: backend simulation/job tables
 

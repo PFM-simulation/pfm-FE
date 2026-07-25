@@ -1055,6 +1055,7 @@ describe('Simulation2Page chat input', () => {
     await waitFor(() => {
       expect(mocks.createSimulation).toHaveBeenCalledWith({
         title: 'Manual PFM simulation',
+        chatSessionId: 'session-1',
       });
       expect(mocks.updateSimulation).toHaveBeenCalledWith('manual-sim-1', {
         parameters: {
@@ -1100,6 +1101,15 @@ describe('Simulation2Page chat input', () => {
     mocks.createSimulation.mockResolvedValue(partialSimulation);
     mocks.updateSimulation.mockResolvedValue(partialSimulation);
     mocks.getSimulation.mockResolvedValue(partialSimulation);
+    mocks.getChatSession.mockResolvedValue({
+      sessionId: 'session-1',
+      title: 'Partial manual parameter session',
+      status: 'active',
+      linkedSimulationId: null,
+      createdAt: '2026-07-24T00:00:00.000Z',
+      updatedAt: '2026-07-24T00:00:00.000Z',
+    });
+    mocks.getChatSessionMessages.mockResolvedValue({ items: [] });
     mocks.submitSimulationJob.mockResolvedValue({
       jobId: 'partial-job-1',
       simulationId: 'manual-partial-1',
@@ -1110,11 +1120,13 @@ describe('Simulation2Page chat input', () => {
       expectedProcessCount: null,
     });
 
-    render(<Simulation2Page />);
+    render(<Simulation2Page initialSessionId="session-1" />);
 
     await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
     await user.click(screen.getByRole('button', { name: 'Enter parameters manually' }));
-    const parameterInput = screen.getByRole('textbox', { name: 'Number of alloy elements' });
+    const parameterInput = await screen.findByRole('textbox', {
+      name: 'Number of alloy elements',
+    });
 
     await user.type(parameterInput, 'A');
 
@@ -1143,9 +1155,10 @@ describe('Simulation2Page chat input', () => {
     await waitFor(() => {
       expect(mocks.createSimulation).toHaveBeenCalledWith({
         title: 'Manual PFM simulation',
+        chatSessionId: 'session-1',
       });
       expect(mocks.updateSimulation).toHaveBeenCalledWith('manual-partial-1', {
-        parameters: {},
+        parameters: null,
       });
     });
 
@@ -1158,7 +1171,12 @@ describe('Simulation2Page chat input', () => {
       expect(mocks.submitSimulationJob).toHaveBeenCalledWith('manual-partial-1', {
         autoVisualization: false,
       });
+      expect(mocks.updateSimulation).toHaveBeenLastCalledWith('manual-partial-1', {
+        parameters: null,
+      });
     });
+    expect(mocks.updateSimulation.mock.invocationCallOrder.at(-1))
+      .toBeLessThan(mocks.submitSimulationJob.mock.invocationCallOrder.at(-1) ?? 0);
     expect(mocks.getSimulationInputPreview).not.toHaveBeenCalled();
   });
 
@@ -1805,6 +1823,36 @@ describe('Simulation2Page chat input', () => {
     expect(synchronizedBody.parameters).not.toHaveProperty('contract');
     expect(synchronizedBody.parameters).not.toHaveProperty('inputTemplate');
     expect(synchronizedBody.parameters).not.toHaveProperty('unknownParameter');
+    expect(mocks.updateSimulation.mock.invocationCallOrder.at(-1))
+      .toBeLessThan(mocks.submitSimulationJob.mock.invocationCallOrder.at(-1) ?? 0);
+  });
+
+  it('clears incompatible legacy-only parameters before running without a manual save', async () => {
+    const user = userEvent.setup();
+    mockRestoredSession({
+      status: 'ready',
+      parameters: {
+        contract: { kind: 'typed' },
+        inputTemplate: 'benchmark_5comp',
+        simulationType: 'solidification',
+        unknownParameter: 42,
+      },
+      isExecutable: true,
+    });
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+
+    await user.click(await screen.findByTitle('Start simulation'));
+    await user.click(await screen.findByRole('button', { name: 'Verify and run' }));
+
+    await waitFor(() => {
+      expect(mocks.updateSimulation).toHaveBeenLastCalledWith('sim-1', {
+        parameters: null,
+      });
+      expect(mocks.submitSimulationJob).toHaveBeenCalledWith('sim-1', {
+        autoVisualization: false,
+      });
+    });
     expect(mocks.updateSimulation.mock.invocationCallOrder.at(-1))
       .toBeLessThan(mocks.submitSimulationJob.mock.invocationCallOrder.at(-1) ?? 0);
   });

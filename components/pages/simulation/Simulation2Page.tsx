@@ -1982,9 +1982,10 @@ export function Simulation2Page({
       });
 
       if (serverSnapshot === reviewedSnapshot) {
-        simulationDetail = await updateSimulation(simulationId, {
-          parameters: normalizedServerParameters,
-        });
+        simulationDetail = await updateSimulation(
+          simulationId,
+          buildUpdateSimulationBody({ values: normalizedServerParameters }),
+        );
         normalizedServerParameters = getCatalogExtraParameters(
           simulationDetail.parameters,
           simulationDetail,
@@ -2088,7 +2089,14 @@ export function Simulation2Page({
       errorDetails: null,
       warnings: [],
     }));
-  }, [editableParams, getParameterDraft, isLoading, t, workflow.simulationId]);
+  }, [
+    editableParams,
+    getParameterDraft,
+    isLoading,
+    t,
+    workflow.chatSessionId,
+    workflow.simulationId,
+  ]);
 
   useEffect(() => {
     if (!editableParams) {

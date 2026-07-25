@@ -401,22 +401,25 @@ export function normalizeLabSimulationParameterValues(
 /**
  * Builds the current wire dictionary without converting legacy input names.
  * This is the final transport guard for simulation PATCH requests.
+ * An empty result becomes null so the backend clears any stored legacy payload.
  */
 export function sanitizeLabSimulationParameterValues(
   source: unknown,
-): LabSimulationParameterValues {
-  if (!isRecord(source)) return {};
+): LabSimulationParameterValues | null {
+  if (!isRecord(source)) return null;
 
-  return Object.fromEntries(
-    Object.entries(source).filter(([key, value]) => (
-      isLabSimulationParameterKey(key)
-      && isLabSimulationParameterValue(value)
-      && value !== null
-      && !(typeof value === 'string' && value.trim() === '')
-      && !(Array.isArray(value) && value.length === 0)
-      && !(isRecord(value) && Object.keys(value).length === 0)
-    )),
-  ) as LabSimulationParameterValues;
+  const entries = Object.entries(source).filter(([key, value]) => (
+    isLabSimulationParameterKey(key)
+    && isLabSimulationParameterValue(value)
+    && value !== null
+    && !(typeof value === 'string' && value.trim() === '')
+    && !(Array.isArray(value) && value.length === 0)
+    && !(isRecord(value) && Object.keys(value).length === 0)
+  ));
+
+  return entries.length > 0
+    ? Object.fromEntries(entries) as LabSimulationParameterValues
+    : null;
 }
 
 export function isLabSimulationParameterCategoryId(

@@ -64,9 +64,22 @@ describe('simulation parameter mappers', () => {
     });
   });
 
-  it('allows an entirely empty partial draft to be saved', () => {
+  it('sends null when an entirely empty partial draft has no dictionary values', () => {
     expect(buildUpdateSimulationBody(createManualSimulationParameterDraft())).toEqual({
-      parameters: {},
+      parameters: null,
+    });
+  });
+
+  it('sends null when every legacy value is incompatible with the dictionary', () => {
+    const values = {
+      contract: { kind: 'typed' },
+      inputTemplate: 'alsi_dendritic',
+      simulationType: 'directional_solidification',
+      unknownParameter: 42,
+    } as unknown as EditableSimulationParameters['values'];
+
+    expect(buildUpdateSimulationBody(createEditableParameters(values))).toEqual({
+      parameters: null,
     });
   });
 

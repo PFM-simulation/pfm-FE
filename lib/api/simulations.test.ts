@@ -77,6 +77,34 @@ describe('simulations API', () => {
     });
   });
 
+  it('serializes null when no compatible dictionary parameters remain', async () => {
+    vi.mocked(apiRequest).mockResolvedValue({ simulationId: 'sim-1' });
+
+    await updateSimulation('sim-1', {
+      parameters: {
+        contract: { kind: 'typed' },
+        inputTemplate: 'alsi_dendritic',
+        unknownParameter: 42,
+      },
+    } as unknown as Parameters<typeof updateSimulation>[1]);
+
+    expect(apiRequest).toHaveBeenCalledWith('/api/v1/simulations/sim-1', {
+      method: 'PATCH',
+      body: JSON.stringify({ parameters: null }),
+    });
+  });
+
+  it('preserves an explicit null parameter reset', async () => {
+    vi.mocked(apiRequest).mockResolvedValue({ simulationId: 'sim-1' });
+
+    await updateSimulation('sim-1', { parameters: null });
+
+    expect(apiRequest).toHaveBeenCalledWith('/api/v1/simulations/sim-1', {
+      method: 'PATCH',
+      body: JSON.stringify({ parameters: null }),
+    });
+  });
+
   it('normalizes legacy detail parameters on read and discards unmapped values', async () => {
     vi.mocked(apiRequest).mockResolvedValue({
       simulationId: 'sim-1',

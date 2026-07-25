@@ -76,7 +76,7 @@ export const LAB_SIMULATION_PREVIEW_FILENAME = 'lab-simulation-request.json';
 
 export interface UpdateSimulationBody {
   title?: string;
-  parameters?: SimulationParametersDto;
+  parameters?: SimulationParametersDto | null;
 }
 
 type SimulationDetailResponseDto = Omit<SimulationDetail, 'parameters'> & {
