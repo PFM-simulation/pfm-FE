@@ -57,13 +57,11 @@ import {
   createSimulation,
   getSimulation,
   getSimulationInputPreview,
-  isLabInputTemplate,
   LAB_SIMULATION_PREVIEW_FILENAME,
   updateSimulation,
   type SimulationSummary,
 } from '@/lib/api/simulations';
 import {
-  extractLabSimulationParameterKeyFromValidationPath,
   isLabSimulationParameterKey,
   type LabSimulationParameterKey,
 } from '@/lib/api/labSimulationParameterCatalog';
@@ -84,10 +82,7 @@ import {
   type ResultSummary,
 } from '@/lib/api/results';
 import { ApiError } from '@/lib/apiClient';
-import {
-  getInvalidFields,
-  normalizeApiError,
-} from '@/lib/api/errors';
+import { normalizeApiError } from '@/lib/api/errors';
 import { useToast } from '@/hooks/use-toast';
 import { canAccessNodeMonitoring } from '@/lib/api/nodeMonitoring';
 import { canUseFeedbackFeature } from '@/lib/api/feedbackForms';
@@ -109,47 +104,26 @@ import { GeneratedInputFileCard } from './simulation2/GeneratedInputFileCard';
 import { ParameterPanel } from './simulation2/ParameterPanel';
 import { PreRunReviewDialog } from './simulation2/PreRunReviewDialog';
 import {
-  CORE_NUMERIC_DRAFT_PREFIX,
-  getCoreNumericDraftKey,
-  isInvalidCoreNumericDraft,
   parseCompleteNumericDraft,
 } from './simulation2/parameterNumericDraft';
 import {
   buildUpdateSimulationBody,
   createManualSimulationParameterDraft,
+  normalizeLabSimulationParameterValues,
 } from './simulation2/simulationParameterMappers';
 import { ResultWorkspace } from './simulation2/ResultWorkspace';
 import { useJobMonitorSession } from './simulation2/useJobMonitorSession';
 import {
-  computeExpectedProcessCount,
   extractWarnings,
   formatAssistantContent,
   formatMissingFieldReviewMessage,
-  getEffectiveMpiPartition,
   getVisibleMissingFields,
   hasLlmValidationField,
-  normalizeComposition,
   toWorkflowErrorDetails,
 } from './simulation2/workflowHelpers';
 
 // ---------- Types matching new specification ----------
 
-const MANAGED_CATALOG_PARAMETER_KEYS = new Set<LabSimulationParameterKey>([
-  'COOLRATE',
-  'IMORI',
-  'JMORI',
-  'KMORI',
-]);
-const LEGACY_CATALOG_PARAMETER_ALIASES = {
-  matrixPhase: 'Matrix',
-  nucleationUndercooling: 'TUNDER',
-  interfaceWidth: 'WIDTHINT',
-  nucleationCheckInterval: 'NPERIOD',
-  criticalDrivingForce: 'CRITDF',
-  tempMin: 'ITMIN',
-  tempMax: 'ITMAX',
-  thermoCalcInterval: 'NSPA',
-} satisfies Record<string, LabSimulationParameterKey>;
 const AMBIGUOUS_CREATE_HTTP_STATUSES = new Set([408, 502, 504]);
 
 function cloneManualParameterValue(value: ManualParameterValue): ManualParameterValue {
@@ -164,17 +138,6 @@ function cloneManualParameterValue(value: ManualParameterValue): ManualParameter
   return value;
 }
 
-function formatElementSymbol(value: string): string {
-  const trimmed = value.trim();
-  if (!trimmed) return '';
-  return `${trimmed.charAt(0).toUpperCase()}${trimmed.slice(1).toLowerCase()}`;
-}
-
-function normalizeAlloySystem(value: string | null | undefined): string | null {
-  if (value == null) return null;
-  return value.replace(/\b[A-Za-z]{1,2}\b/g, match => formatElementSymbol(match));
-}
-
 function isManualParameterValue(value: unknown): value is ManualParameterValue {
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return true;
   if (typeof value === 'number') return Number.isFinite(value);
@@ -184,8 +147,7 @@ function isManualParameterValue(value: unknown): value is ManualParameterValue {
 }
 
 function cloneEditableParams(params: EditableSimulationParameters): EditableSimulationParameters {
-  const composition = normalizeComposition(params.composition) || { solvent: '', solutes: {} };
-  const extraParameters = Object.entries(params.extraParameters).reduce<LabSimulationParameterValues>(
+  const values = Object.entries(params.values).reduce<LabSimulationParameterValues>(
     (acc, [key, value]) => {
       if (isLabSimulationParameterKey(key) && isManualParameterValue(value)) {
         acc[key] = cloneManualParameterValue(value);
@@ -195,19 +157,7 @@ function cloneEditableParams(params: EditableSimulationParameters): EditableSimu
     {},
   );
 
-  return {
-    ...params,
-    alloySystem: normalizeAlloySystem(params.alloySystem) || '',
-    inputTemplate: isLabInputTemplate(params.inputTemplate) ? params.inputTemplate : '',
-    composition: {
-      solvent: composition.solvent,
-      solutes: { ...composition.solutes },
-    },
-    gridSize: toEditableGridSize(params.gridSize),
-    coolingRate: toEditablePositiveNumber(params.coolingRate),
-    dimension: toEditableString(params.dimension),
-    extraParameters,
-  };
+  return { values };
 }
 
 function canonicalizeSnapshotValue(value: unknown): unknown {
@@ -305,71 +255,9 @@ function getManualParameterParseReference(
 
 function getCatalogExtraParameters(
   parameters: WorkflowParameters,
+  legacyFallback?: unknown,
 ): LabSimulationParameterValues {
-  const catalogParameters = Object.entries(parameters).reduce<LabSimulationParameterValues>(
-    (acc, [key, value]) => {
-      if (
-        isLabSimulationParameterKey(key)
-        && !MANAGED_CATALOG_PARAMETER_KEYS.has(key)
-        && isManualParameterValue(value)
-      ) {
-        acc[key] = cloneManualParameterValue(value);
-      }
-      return acc;
-    },
-    {},
-  );
-
-  Object.entries(LEGACY_CATALOG_PARAMETER_ALIASES).forEach(([legacyKey, catalogKey]) => {
-    const value = parameters[legacyKey];
-    if (catalogParameters[catalogKey] === undefined && isManualParameterValue(value)) {
-      catalogParameters[catalogKey] = cloneManualParameterValue(value);
-    }
-  });
-
-  const effectiveMpiPartition = getEffectiveMpiPartition(parameters);
-  if (effectiveMpiPartition) {
-    (['NPX', 'NPY', 'NPZ'] as const).forEach((key, index) => {
-      const value = effectiveMpiPartition[index];
-      if (catalogParameters[key] === undefined && isManualParameterValue(value)) {
-        catalogParameters[key] = cloneManualParameterValue(value);
-      }
-    });
-  }
-
-  return catalogParameters;
-}
-
-function getCatalogGridSize(
-  parameters: WorkflowParameters,
-): EditableSimulationParameters['gridSize'] {
-  const legacyGrid = toEditableGridSize(parameters.gridSize);
-  const catalogKeys = ['IMORI', 'JMORI', 'KMORI'] as const;
-
-  return catalogKeys.map((key, index) => (
-    Object.prototype.hasOwnProperty.call(parameters, key)
-      ? toEditableGridAxis(parameters[key])
-      : legacyGrid[index]
-  )) as EditableSimulationParameters['gridSize'];
-}
-
-function toEditableGridAxis(value: unknown): number | null {
-  const parsed = Number(value);
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
-}
-
-function toEditableGridSize(value: unknown): EditableSimulationParameters['gridSize'] {
-  if (!Array.isArray(value) || value.length !== 3) return [null, null, null];
-
-  return value.map(toEditableGridAxis) as EditableSimulationParameters['gridSize'];
-}
-
-function toEditablePositiveNumber(value: unknown): number | null {
-  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
-}
-
-function toEditableString(value: unknown): string {
-  return typeof value === 'string' ? value : '';
+  return normalizeLabSimulationParameterValues(parameters, legacyFallback);
 }
 
 // ---------- Status labels ----------
@@ -435,9 +323,6 @@ const INITIAL_WORKFLOW: WorkflowState = {
   totalTimesteps: 0,
   currentTimestep: 0,
   inputFileContent: null,
-  simulationType: null,
-  alloySystem: null,
-  composition: null,
   parameters: {},
   isExecutable: false,
   missingFields: [],
@@ -597,58 +482,23 @@ export function Simulation2Page({
   const runReviewSnapshotRef = useRef<string | null>(null);
   const runReviewOpenerRef = useRef<HTMLElement | null>(null);
   const runSubmissionLockRef = useRef(false);
-  const hasInvalidCoreNumericDraft = useMemo(() => (
-    Object.entries(manualParameterInputs).some(([key, value]) => (
-      key.startsWith(CORE_NUMERIC_DRAFT_PREFIX) && isInvalidCoreNumericDraft(key, value)
-    ))
-  ), [manualParameterInputs]);
   const invalidExtraParameterKeys = useMemo(() => (
     Object.entries(manualParameterInputs)
       .filter(([key, value]) => {
-        if (key.startsWith(CORE_NUMERIC_DRAFT_PREFIX)) return false;
         if (!isLabSimulationParameterKey(key)) return true;
 
         return !parseManualParameterValue(
           key,
           value,
           getManualParameterParseReference(
-            editableParams?.extraParameters[key],
-            appliedEditableParamsRef.current?.extraParameters[key],
+            editableParams?.values[key],
+            appliedEditableParamsRef.current?.values[key],
           ),
         ).valid;
       })
       .map(([key]) => key)
-  ), [editableParams?.extraParameters, manualParameterInputs]);
-  const hasInvalidScientificValues = useMemo(() => {
-    if (!editableParams) return false;
-
-    const gridValues = editableParams.gridSize;
-    const populatedGridValues = gridValues.filter(
-      (value): value is number => typeof value === 'number',
-    );
-    const hasInvalidGridOverride = populatedGridValues.some(
-      value => !Number.isInteger(value) || value <= 0,
-    );
-    const soluteValues = Object.values(editableParams.composition.solutes);
-    const hasInvalidSolute = soluteValues.some(
-      value => !Number.isFinite(value) || value < 0 || value >= 1,
-    );
-    const soluteTotal = soluteValues.reduce((sum, value) => sum + value, 0);
-    const hasInvalidCoolingRate = (
-      editableParams.coolingRate !== null
-      && (!Number.isFinite(editableParams.coolingRate) || editableParams.coolingRate <= 0)
-    );
-
-    return hasInvalidGridOverride
-      || hasInvalidSolute
-      || soluteTotal >= 1
-      || hasInvalidCoolingRate;
-  }, [editableParams]);
-  const hasInvalidParameterDraft = (
-    hasInvalidCoreNumericDraft
-    || invalidExtraParameterKeys.length > 0
-    || hasInvalidScientificValues
-  );
+  ), [editableParams?.values, manualParameterInputs]);
+  const hasInvalidParameterDraft = invalidExtraParameterKeys.length > 0;
   useEffect(() => {
     if (hasInvalidParameterDraft) setIsEditing(true);
   }, [hasInvalidParameterDraft]);
@@ -767,52 +617,6 @@ export function Simulation2Page({
     () => workflow.errorDetails ? normalizeApiError(workflow.errorDetails).category : null,
     [workflow.errorDetails],
   );
-  const workflowInvalidFields = useMemo(
-    () => new Set(
-      workflow.errorDetails && workflowErrorCategory === 'validation'
-        ? getInvalidFields(workflow.errorDetails)
-        : [],
-    ),
-    [workflow.errorDetails, workflowErrorCategory],
-  );
-
-  const isInvalidParameterField = useCallback(
-    (field: string) => {
-      const catalogKey = extractLabSimulationParameterKeyFromValidationPath(field);
-      const normalizeField = (value: string) => value
-        .replace(/^(parameters|simulation)\./, '')
-        .split('.')
-        .filter(Boolean)
-        .map(segment => segment.replace(/[^a-zA-Z0-9]/g, '').toLowerCase())
-        .join('.');
-      const normalizedField = normalizeField(field);
-
-      return Array.from(workflowInvalidFields).some(candidate => {
-        const candidateCatalogKey = extractLabSimulationParameterKeyFromValidationPath(candidate);
-        if (catalogKey || candidateCatalogKey) {
-          return catalogKey !== null && candidateCatalogKey === catalogKey;
-        }
-
-        const normalizedCandidate = normalizeField(candidate);
-        return (
-          normalizedCandidate === normalizedField
-          || normalizedCandidate.startsWith(`${normalizedField}.`)
-          || normalizedField.startsWith(`${normalizedCandidate}.`)
-        );
-      });
-    },
-    [workflowInvalidFields],
-  );
-
-  const getParameterInputClass = useCallback(
-    (field: string, baseClass = 'h-7 text-xs') => (
-      isInvalidParameterField(field)
-        ? `${baseClass} border-destructive focus-visible:ring-destructive`
-        : baseClass
-    ),
-    [isInvalidParameterField],
-  );
-
   const beginBackendAction = useCallback((action: BackendAction) => {
     if (pendingActionRef.current) return false;
     pendingActionRef.current = action;
@@ -993,10 +797,7 @@ export function Simulation2Page({
           visualizationAvailability: 'checking',
           visualizationId: null,
           visualizationStatus: null,
-          simulationType: sim.simulationType,
-          alloySystem: normalizeAlloySystem(sim.alloySystem),
-          composition: normalizeComposition(sim.composition, sim.alloySystem),
-          parameters: (sim.parameters as Record<string, unknown>) || {},
+          parameters: getCatalogExtraParameters(sim.parameters, sim),
           isExecutable: sim.isExecutable,
           missingFields: sim.missingFields || [],
           warnings: restoredWarnings,
@@ -1403,21 +1204,8 @@ export function Simulation2Page({
   // ---------- Sync editable params from workflow ----------
   useEffect(() => {
     if (workflow.simulationId && !isEditing) {
-      const extraParameters = getCatalogExtraParameters(workflow.parameters);
-
       const nextEditableParams: EditableSimulationParameters = {
-        alloySystem: normalizeAlloySystem(workflow.alloySystem) || '',
-        inputTemplate: isLabInputTemplate(workflow.parameters.inputTemplate)
-          ? workflow.parameters.inputTemplate
-          : '',
-        composition: normalizeComposition(workflow.composition) || { solutes: {}, solvent: '' },
-        gridSize: getCatalogGridSize(workflow.parameters),
-        coolingRate: toEditablePositiveNumber(
-          workflow.parameters.COOLRATE ?? workflow.parameters.coolingRate,
-        ),
-        dimension: toEditableString(workflow.parameters.dimension),
-        simulationType: workflow.simulationType || '',
-        extraParameters,
+        values: getCatalogExtraParameters(workflow.parameters),
       };
       appliedEditableParamsRef.current = cloneEditableParams(nextEditableParams);
       const persistedDraft = getParameterDraft(workflow.simulationId);
@@ -1425,17 +1213,14 @@ export function Simulation2Page({
         const restoredParams = cloneEditableParams(persistedDraft.params);
         const restoredIsDirty = !areEditableParamsEqual(restoredParams, nextEditableParams)
           || Object.entries(persistedDraft.manualParameterInputs).some(([key, rawValue]) => {
-            if (key.startsWith(CORE_NUMERIC_DRAFT_PREFIX)) {
-              return isInvalidCoreNumericDraft(key, rawValue);
-            }
             if (!isLabSimulationParameterKey(key)) return true;
 
             return !parseManualParameterValue(
               key,
               rawValue,
               getManualParameterParseReference(
-                restoredParams.extraParameters[key],
-                nextEditableParams.extraParameters[key],
+                restoredParams.values[key],
+                nextEditableParams.values[key],
               ),
             ).valid;
           });
@@ -1454,10 +1239,7 @@ export function Simulation2Page({
     getParameterDraft,
     clearParameterDraft,
     workflow.simulationId,
-    workflow.alloySystem,
-    workflow.composition,
     workflow.parameters,
-    workflow.simulationType,
     isEditing,
   ]);
 
@@ -1938,10 +1720,7 @@ export function Simulation2Page({
           ...prev,
           simulationTitle: simDetail.title,
           simulationStatus: simDetail.status,
-          simulationType: simDetail.simulationType,
-          alloySystem: normalizeAlloySystem(simDetail.alloySystem),
-          composition: normalizeComposition(simDetail.composition, simDetail.alloySystem),
-          parameters: simDetail.parameters || {},
+          parameters: getCatalogExtraParameters(simDetail.parameters, simDetail),
           isExecutable: simDetail.isExecutable,
           missingFields: simDetail.missingFields || [],
           warnings: simWarnings,
@@ -1998,12 +1777,10 @@ export function Simulation2Page({
   }, [setChatInputDraft, setInput, workflow.chatSessionId]);
 
   // ---------- Update simulation parameters ----------
-  const ensureManualSimulation = useCallback(async (params: EditableSimulationParameters) => {
+  const ensureManualSimulation = useCallback(async () => {
     if (workflow.simulationId) return workflow.simulationId;
 
-    const title = sanitizeSimulationTitle(
-      `${params.alloySystem || 'Manual PFM'}${params.dimension ? ` ${params.dimension}` : ''} manual simulation`,
-    );
+    const title = sanitizeSimulationTitle('Manual PFM simulation');
     const simDetail = await createSimulation({
       title,
       ...(workflow.chatSessionId ? { chatSessionId: workflow.chatSessionId } : {}),
@@ -2018,10 +1795,7 @@ export function Simulation2Page({
       resultId: null,
       visualizableResultId: null,
       visualizationAvailability: 'unavailable',
-      simulationType: simDetail.simulationType,
-      alloySystem: normalizeAlloySystem(simDetail.alloySystem),
-      composition: normalizeComposition(simDetail.composition, simDetail.alloySystem),
-      parameters: simDetail.parameters || {},
+      parameters: getCatalogExtraParameters(simDetail.parameters, simDetail),
       isExecutable: simDetail.isExecutable,
       missingFields: simDetail.missingFields || [],
       warnings: createdWarnings,
@@ -2039,7 +1813,7 @@ export function Simulation2Page({
 
     try {
       const normalizedParams = cloneEditableParams(params);
-      const simulationId = await ensureManualSimulation(normalizedParams);
+      const simulationId = await ensureManualSimulation();
       const patchBody = buildUpdateSimulationBody(normalizedParams);
 
       const simDetail = await updateSimulation(simulationId, patchBody);
@@ -2052,10 +1826,7 @@ export function Simulation2Page({
       setWorkflow(prev => ({
         ...prev,
         simulationStatus: simDetail.status,
-        simulationType: simDetail.simulationType,
-        alloySystem: normalizeAlloySystem(simDetail.alloySystem),
-        composition: normalizeComposition(simDetail.composition, simDetail.alloySystem),
-        parameters: simDetail.parameters || {},
+        parameters: getCatalogExtraParameters(simDetail.parameters, simDetail),
         isExecutable: simDetail.isExecutable,
         missingFields: simDetail.missingFields || [],
         stage: 'draft',
@@ -2098,22 +1869,16 @@ export function Simulation2Page({
 
   const getCurrentRunReviewSnapshot = useCallback(() => serializeSnapshot({
     simulationId: workflow.simulationId,
-    simulationType: workflow.simulationType,
-    alloySystem: normalizeAlloySystem(workflow.alloySystem),
-    composition: normalizeComposition(workflow.composition),
     parameters: workflow.parameters,
     isExecutable: workflow.isExecutable,
     missingFields: workflow.missingFields,
     inputFileContent: workflow.inputFileContent,
   }), [
-    workflow.alloySystem,
-    workflow.composition,
     workflow.inputFileContent,
     workflow.isExecutable,
     workflow.missingFields,
     workflow.parameters,
     workflow.simulationId,
-    workflow.simulationType,
   ]);
 
   const requestSimulationRun = useCallback(() => {
@@ -2170,30 +1935,48 @@ export function Simulation2Page({
     setRunReviewError(null);
 
     try {
-      const simulationDetail = await getSimulation(simulationId);
-      const inputPreview = simulationDetail.isExecutable
+      let simulationDetail = await getSimulation(simulationId);
+      let inputPreview = simulationDetail.isExecutable
         ? await getSimulationInputPreview(simulationId)
         : null;
-      const serverSnapshot = serializeSnapshot({
+      let normalizedServerParameters = getCatalogExtraParameters(
+        simulationDetail.parameters,
+        simulationDetail,
+      );
+      let serverSnapshot = serializeSnapshot({
         simulationId: simulationDetail.simulationId,
-        simulationType: simulationDetail.simulationType,
-        alloySystem: normalizeAlloySystem(simulationDetail.alloySystem),
-        composition: normalizeComposition(simulationDetail.composition, simulationDetail.alloySystem),
-        parameters: simulationDetail.parameters,
+        parameters: normalizedServerParameters,
         isExecutable: simulationDetail.isExecutable,
         missingFields: simulationDetail.missingFields,
         inputFileContent: inputPreview?.content ?? null,
       });
+
+      if (serverSnapshot === reviewedSnapshot) {
+        simulationDetail = await updateSimulation(simulationId, {
+          parameters: normalizedServerParameters,
+        });
+        normalizedServerParameters = getCatalogExtraParameters(
+          simulationDetail.parameters,
+          simulationDetail,
+        );
+        inputPreview = simulationDetail.isExecutable
+          ? await getSimulationInputPreview(simulationId)
+          : null;
+        serverSnapshot = serializeSnapshot({
+          simulationId: simulationDetail.simulationId,
+          parameters: normalizedServerParameters,
+          isExecutable: simulationDetail.isExecutable,
+          missingFields: simulationDetail.missingFields,
+          inputFileContent: inputPreview?.content ?? null,
+        });
+      }
 
       if (serverSnapshot !== reviewedSnapshot) {
         setWorkflow(prev => prev.simulationId === simulationId ? {
           ...prev,
           simulationTitle: simulationDetail.title,
           simulationStatus: simulationDetail.status,
-          simulationType: simulationDetail.simulationType,
-          alloySystem: normalizeAlloySystem(simulationDetail.alloySystem),
-          composition: normalizeComposition(simulationDetail.composition, simulationDetail.alloySystem),
-          parameters: simulationDetail.parameters || {},
+          parameters: normalizedServerParameters,
           isExecutable: simulationDetail.isExecutable,
           missingFields: simulationDetail.missingFields || [],
           warnings: extractWarnings(simulationDetail),
@@ -2290,201 +2073,22 @@ export function Simulation2Page({
     }
   }, [clearParameterDraft, editableParams, workflow.simulationId]);
 
-  const handleAlloySystemChange = useCallback((value: string) => {
-    updateEditableParams(params => ({
-      ...params,
-      alloySystem: normalizeAlloySystem(value) || '',
-    }));
-  }, [updateEditableParams]);
-
-  const handleSolventChange = useCallback((value: string) => {
-    updateEditableParams(params => ({
-      ...params,
-      composition: {
-        ...params.composition,
-        solvent: formatElementSymbol(value),
-      },
-    }));
-  }, [updateEditableParams]);
-
-  const handleSoluteElementChange = useCallback((previousElement: string, nextElement: string) => {
-    const formattedNextElement = formatElementSymbol(nextElement);
-    setManualParameterInputs(prev => {
-      const previousKey = getCoreNumericDraftKey(`composition.solutes.${previousElement}`);
-      if (!(previousKey in prev) || formattedNextElement === previousElement) return prev;
-      const next = { ...prev };
-      const rawValue = next[previousKey];
-      delete next[previousKey];
-      next[getCoreNumericDraftKey(`composition.solutes.${formattedNextElement}`)] = rawValue;
-      return next;
-    });
-    updateEditableParams(params => {
-      const currentSolutes = params.composition.solutes;
-      const hasPreviousElement = Object.prototype.hasOwnProperty.call(currentSolutes, previousElement);
-      if (!hasPreviousElement) return params;
-
-      const nextSoluteEntries = Object.entries(currentSolutes).reduce<Array<[string, number]>>((entries, [element, value]) => {
-        if (element === previousElement) {
-          entries.push([formattedNextElement, value]);
-        } else if (element !== formattedNextElement) {
-          entries.push([element, value]);
-        }
-        return entries;
-      }, []);
-
-      return {
-        ...params,
-        composition: {
-          ...params.composition,
-          solutes: Object.fromEntries(nextSoluteEntries),
-        },
-      };
-    });
-  }, [updateEditableParams]);
-
-  const handleSoluteWeightChange = useCallback((element: string, value: string) => {
-    const draftKey = getCoreNumericDraftKey(`composition.solutes.${element}`);
-    setManualParameterInputs(prev => ({ ...prev, [draftKey]: value }));
-    const parsedValue = parseCompleteNumericDraft(value);
-    if (parsedValue === null) {
-      setIsEditing(true);
-      return;
-    }
-    updateEditableParams(params => ({
-      ...params,
-      composition: {
-        ...params.composition,
-        solutes: {
-          ...params.composition.solutes,
-          [element]: parsedValue,
-        },
-      },
-    }));
-  }, [updateEditableParams]);
-
-  const handleRemoveSolute = useCallback((element: string) => {
-    setManualParameterInputs(prev => {
-      const draftKey = getCoreNumericDraftKey(`composition.solutes.${element}`);
-      if (!(draftKey in prev)) return prev;
-      const next = { ...prev };
-      delete next[draftKey];
-      return next;
-    });
-    updateEditableParams(params => {
-      const nextSolutes = { ...params.composition.solutes };
-      delete nextSolutes[element];
-      return {
-        ...params,
-        composition: {
-          ...params.composition,
-          solutes: nextSolutes,
-        },
-      };
-    });
-  }, [updateEditableParams]);
-
-  const handleAddSolute = useCallback(() => {
-    updateEditableParams(params => ({
-      ...params,
-      composition: {
-        ...params.composition,
-        solutes: {
-          ...params.composition.solutes,
-          New: 0,
-        },
-      },
-    }));
-  }, [updateEditableParams]);
-
-  const handleCoolingRateChange = useCallback((value: string) => {
-    const draftKey = getCoreNumericDraftKey('coolingRate');
-    setManualParameterInputs(prev => ({ ...prev, [draftKey]: value }));
-    if (!value.trim()) {
-      updateEditableParams(params => ({
-        ...params,
-        coolingRate: null,
-      }));
-      return;
-    }
-    const parsedValue = parseCompleteNumericDraft(value);
-    if (parsedValue === null || parsedValue <= 0) {
-      setIsEditing(true);
-      return;
-    }
-    updateEditableParams(params => ({
-      ...params,
-      coolingRate: parsedValue,
-    }));
-  }, [updateEditableParams]);
-
-  const handleDimensionChange = useCallback((value: string) => {
-    updateEditableParams(params => ({
-      ...params,
-      dimension: value,
-    }));
-  }, [updateEditableParams]);
-
-  const handleGridSizeChange = useCallback((index: number, value: string) => {
-    const draftKey = getCoreNumericDraftKey(`gridSize.${index}`);
-    setManualParameterInputs(prev => ({ ...prev, [draftKey]: value }));
-    if (!value.trim()) {
-      updateEditableParams(params => {
-        const nextGrid = [...params.gridSize] as EditableSimulationParameters['gridSize'];
-        nextGrid[index] = null;
-        return {
-          ...params,
-          gridSize: nextGrid,
-        };
-      });
-      return;
-    }
-    const parsedValue = parseCompleteNumericDraft(value, true);
-    if (parsedValue === null || parsedValue <= 0) {
-      setIsEditing(true);
-      return;
-    }
-    updateEditableParams(params => {
-      const nextGrid = [...params.gridSize] as EditableSimulationParameters['gridSize'];
-      nextGrid[index] = parsedValue;
-      return {
-        ...params,
-        gridSize: nextGrid,
-      };
-    });
-  }, [updateEditableParams]);
-
-  const handleInputTemplateChange = useCallback((
-    value: EditableSimulationParameters['inputTemplate'],
-  ) => {
-    updateEditableParams(params => ({
-      ...params,
-      inputTemplate: value,
-    }));
-  }, [updateEditableParams]);
-
-  const handleSimulationTypeChange = useCallback((value: EditableSimulationParameters['simulationType']) => {
-    updateEditableParams(params => ({
-      ...params,
-      simulationType: value,
-    }));
-  }, [updateEditableParams]);
-
   const handleExtraParameterChange = useCallback((key: LabSimulationParameterKey, rawValue: string) => {
     setManualParameterInputs(prev => ({ ...prev, [key]: rawValue }));
     updateEditableParams(params => {
-      const currentValue = params.extraParameters[key];
+      const currentValue = params.values[key];
       const parsed = parseManualParameterValue(
         key,
         rawValue,
         getManualParameterParseReference(
           currentValue,
-          appliedEditableParamsRef.current?.extraParameters[key],
+          appliedEditableParamsRef.current?.values[key],
         ),
       );
       return {
         ...params,
-        extraParameters: {
-          ...params.extraParameters,
+        values: {
+          ...params.values,
           [key]: parsed.valid ? parsed.value : currentValue ?? rawValue,
         },
       };
@@ -2575,10 +2179,6 @@ export function Simulation2Page({
     workflow.stage,
     workflowErrorCategory,
   ]);
-  const parameterPanelMpiPartition = getEffectiveMpiPartition(workflow.parameters);
-  const parameterPanelExpectedProcessCount = parameterPanelMpiPartition
-    ? computeExpectedProcessCount(workflow.parameters)
-    : null;
   const parameterPanelValidationError = workflow.errorDetails && workflowErrorCategory === 'validation'
     ? workflow.errorDetails
     : null;
@@ -2679,31 +2279,16 @@ export function Simulation2Page({
   const parameterPanelNode = editableParams ? (
     <ParameterPanel
       editableParams={editableParams}
-      autoFocusAlloySystem={!workflow.simulationId}
+      autoFocusFirstParameter={!workflow.simulationId}
       hasUnsavedChanges={isEditing}
       validationErrorDetails={parameterPanelValidationError}
       displayMissingFields={displayMissingFields}
-      getParameterInputClass={getParameterInputClass}
-      isParameterFieldInvalid={isInvalidParameterField}
       manualParameterInputs={manualParameterInputs}
-      hasInvalidNumericDraft={hasInvalidParameterDraft}
+      hasInvalidParameterDraft={hasInvalidParameterDraft}
       invalidExtraParameterKeys={invalidExtraParameterKeys}
       isLoading={isLoading}
       isSubmissionLocked={isJobSubmissionUncertain}
-      mpiPartition={parameterPanelMpiPartition}
-      expectedProcessCount={parameterPanelExpectedProcessCount}
       warnings={workflow.warnings}
-      onAlloySystemChange={handleAlloySystemChange}
-      onSolventChange={handleSolventChange}
-      onSoluteElementChange={handleSoluteElementChange}
-      onSoluteWeightChange={handleSoluteWeightChange}
-      onRemoveSolute={handleRemoveSolute}
-      onAddSolute={handleAddSolute}
-      onCoolingRateChange={handleCoolingRateChange}
-      onDimensionChange={handleDimensionChange}
-      onGridSizeChange={handleGridSizeChange}
-      onInputTemplateChange={handleInputTemplateChange}
-      onSimulationTypeChange={handleSimulationTypeChange}
       onExtraParameterChange={handleExtraParameterChange}
       onSaveParameters={handleSaveParameters}
     />

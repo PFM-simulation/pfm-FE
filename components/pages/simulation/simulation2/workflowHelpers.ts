@@ -1,13 +1,14 @@
-import { normalizeSimulationCompositionDto, type Composition } from '@/lib/api/simulations';
 import {
   normalizeApiError,
   type NormalizedApiError,
 } from '@/lib/api/errors';
+import {
+  extractLabSimulationParameterKeyFromValidationPath,
+} from '@/lib/api/labSimulationParameterCatalog';
 
 import type {
   SimulationWarning,
   WorkflowErrorDetails,
-  WorkflowParameters,
 } from './workflowTypes';
 
 export const JOB_POLL_INTERVAL_MS = 3000;
@@ -17,13 +18,6 @@ export const JOB_POLLING_STATUS_OPERATION = 'jobPollingStatus';
 export const JOB_WS_DETAIL_THROTTLE_MS = 2500;
 export const JOB_WS_RECONNECT_DELAYS = [1000, 2000, 5000] as const;
 
-export function normalizeComposition(
-  composition: Composition | Record<string, unknown> | null | undefined,
-  alloySystem?: string | null,
-): Composition | null {
-  return normalizeSimulationCompositionDto(composition, alloySystem);
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
@@ -32,12 +26,27 @@ function isHiddenMissingField(field: string): boolean {
   return field.toLowerCase() === 'llmvalidation';
 }
 
+function isVisibleWarningField(field: string | undefined): boolean {
+  if (!field) return true;
+
+  const hasParameterSegment = field
+    .split('.')
+    .map(segment => segment.trim())
+    .includes('parameters');
+
+  return !hasParameterSegment
+    || extractLabSimulationParameterKeyFromValidationPath(field) !== null;
+}
+
 export function hasLlmValidationField(fields: string[]): boolean {
   return fields.some(isHiddenMissingField);
 }
 
 export function getVisibleMissingFields(fields: string[]): string[] {
-  return fields.filter(field => !isHiddenMissingField(field));
+  return fields.filter(field => (
+    !isHiddenMissingField(field)
+    && extractLabSimulationParameterKeyFromValidationPath(field) !== null
+  ));
 }
 
 export function formatMissingFieldReviewMessage(fields: string[]): string {
@@ -117,34 +126,7 @@ export function extractWarnings(payload: unknown): SimulationWarning[] {
       };
     }
     return { message: String(warning) };
-  });
-}
-
-export function getEffectiveMpiPartition(parameters: WorkflowParameters): unknown[] | null {
-  const legacyPartition = Array.isArray(parameters.mpiPartition)
-    ? parameters.mpiPartition
-    : [];
-  const partitionKeys = ['NPX', 'NPY', 'NPZ'] as const;
-  const partition = partitionKeys.map((key, index) => (
-    Object.prototype.hasOwnProperty.call(parameters, key)
-      ? parameters[key]
-      : legacyPartition[index]
-  ));
-
-  return partition.some(value => value !== undefined) ? partition : null;
-}
-
-export function computeExpectedProcessCount(parameters: WorkflowParameters): number | null {
-  const part = getEffectiveMpiPartition(parameters);
-  if (!Array.isArray(part) || part.length === 0) return null;
-
-  let count = 1;
-  for (const value of part) {
-    const n = Number(value);
-    if (!Number.isFinite(n) || n <= 0) return null;
-    count *= n;
-  }
-  return count;
+  }).filter(warning => isVisibleWarningField(warning.field));
 }
 
 const SAFE_WORKFLOW_ERROR_DETAIL_KEYS = [

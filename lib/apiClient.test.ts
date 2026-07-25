@@ -186,7 +186,7 @@ describe('apiClient auth flow', () => {
         {
           detail: [
             {
-              loc: ['body', 'parameters', 'input_template'],
+              loc: ['body', 'auto_visualization'],
               msg: 'Input should be greater than or equal to 0',
               type: 'greater_than_equal',
               input: -10,
@@ -203,11 +203,11 @@ describe('apiClient auth flow', () => {
       status: 422,
       details: {
         source: 'fastapi',
-        invalidFields: ['parameters.inputTemplate'],
+        invalidFields: ['autoVisualization'],
         validationErrors: [
           {
-            field: 'parameters.inputTemplate',
-            sourceField: 'body.parameters.input_template',
+            field: 'autoVisualization',
+            sourceField: 'body.auto_visualization',
             reason: 'greater_than_equal',
             message: 'Input should be greater than or equal to 0',
             actual: -10,

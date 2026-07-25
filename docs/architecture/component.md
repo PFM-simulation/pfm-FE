@@ -1,24 +1,24 @@
 # 컴포넌트 및 모듈 문서 - pfm-FE
 
 ## 2026-07-24 Lab Runtime Frontend Boundaries
-- `lib/api/simulations.ts` owns the seven-value `LabInputTemplate` allowlist and `lab-simulation-request.json` preview filename. `ParameterPanel` renders the family-grouped select, while `simulationParameterMappers.ts` converts the editable view model to the API DTO without inventing optional override defaults.
-- `ParameterPanel` treats composition solute values as weight fractions and does not perform percent conversion. It requires an explicit input template, rejects invalid numeric drafts, and leaves unused cooling/grid overrides empty so the mapper can omit them.
+- `lib/api/simulations.ts` owns simulation transport DTOs, the final catalog-key request guard, detail response normalization, and the `lab-simulation-request.json` preview filename. `ParameterPanel` renders only the 12-category Lab dictionary, while `simulationParameterMappers.ts` converts the editable view model to exact allowlisted API keys.
+- `ParameterPanel` treats every parameter as an exact catalog-key field. It does not infer type, unit, range, default, or requiredness from the label; an incomplete draft for a value whose existing backend type is numeric/boolean/structured remains local until it can preserve that type.
 - `lib/api/labSimulationParameterCatalog.ts` owns the 12 ordered Lab parameter categories and 133 exact case-sensitive key-label entries documented in [Lab Simulation Parameter Catalog](../api/simulation-parameter-catalog.md). It exposes lookup/type-guard helpers and exact validation-path extraction, but it does not define value type, unit, default, requiredness, nullability, enum, or range.
 - `ParameterPanel` renders the catalog as an accessible multi-section accordion. Category labels, parameter labels, and category ids are presentation metadata only; each input is associated with the exact key and backend validation message. It does not normalize `WFi`/`PHi`, `LATENT_HEAR_FACTOR`, `Vm_AL`, or `VM_Al`.
-- `simulationParameterMappers.ts` accepts only catalog keys from `extraParameters`, omits empty values, and spreads them directly into the API `parameters` object. The dedicated cooling/grid controls own `COOLRATE` and independently populated `IMORI`/`JMORI`/`KMORI` axes, preventing duplicate generic entries without discarding a partial grid override.
+- `lib/api/labSimulationParameterCatalog.ts` owns request sanitization and the read-only legacy migration boundary: exact current keys win, supported typed values are converted, and keys outside the catalog are discarded. `simulationParameterMappers.ts` creates the editable draft and delegates final dictionary construction to that adapter utility.
 - `Simulation2Page` owns submit intent orchestration. On timeout/network/502 ambiguity, including HTTP 408/504 timeout responses, it first persists an id-only simulation safety marker, then reads the cache-only job list. A confirmed `pending`/`running` attempt clears the marker and starts monitoring; `submitted`, no attempt, or read failure keeps the non-retryable lock across same-tab reloads. It never automatically sends a second job create POST.
 - `useJobMonitorSession` owns the WebSocket protocol boundary: subscribe immediately after open, pong for application-level ping, backend `jobId`/`simulationId` identity validation, public message allowlisting, sticky terminal status, and polling fallback.
 - `VtkRequestCache` combines timestep count metadata with `lib/api/results.ts` paginated field-file label collection. `useVtkTimestepCache` stores only actual output labels and computes the cache window by their positions; content requests never use a count-generated `0..N-1` sequence.
 - `lib/api/results.ts` allowlists the public VTK content DTO and strips private upstream identity. Result presenters do not render `summary.appDirectory`.
 - `lib/api/visualizations.ts` owns backend visualization lifecycle rules for the admin/legacy boundary. Only `created`/`active` is controllable; `closing`/`closed`/`failed` disables control, screenshot and close actions. Detail state handles nullable `websocketUrl` without rendering/copying URL or token values and displays failed `errorMessage`; explicit null updates are rejected before transport. `AdminPage3` persists an id-only result safety marker before ambiguous-create reconciliation and opens an accessible confirmation dialog before any user-requested resend.
-- `lib/apiClient.ts` maps FastAPI 422 snake_case field paths to camelCase form paths while retaining the raw path in `sourceField`.
+- `lib/apiClient.ts` retains FastAPI 422 원본 경로를 `sourceField`에 보존한다. Parameter UI는 `parameters.{exactCatalogKey}`만 field에 연결하고 catalog 밖 경로는 control, missing summary, warning/detail 목록에 노출하지 않는다.
 - Lab composite and visualization export adapters are intentionally absent. The supplied Runtime guide delegates their exact contract to an external `specification.md` that was not supplied; no endpoint or DTO is inferred.
 
 ## 2026-07-23 PFM Simulation Manual Parameter Entry
 - `ParametersWorkbenchView`는 파라미터 empty state에서 `파라미터 직접 입력`과 Chat 이동 intent를 함께 제공하는 Presentation 경계다. 수동 버튼은 API를 호출하지 않고 상위 callback만 전달한다.
 - `Simulation2Page`는 수동 local draft 생성, 기존 simulation create/update helper 호출, backend validation 결과 반영, 실행 검토와 job 제출 순서를 오케스트레이션한다. 채팅 없는 수동 저장에서는 `chatSessionId`를 보내거나 chat message를 추가하지 않는다.
-- `createManualSimulationParameterDraft`는 편집 view model 구조만 만들고 `inputTemplate`, 합금계, 조성, 시뮬레이션 타입과 optional cooling/grid override를 비워 사용자가 결정하게 한다. 과거 공통 숫자 기본값을 만들지 않는다.
-- `ParameterPanel`은 Chat 생성 파라미터와 수동 파라미터가 공유하는 편집 UI다. 수동 진입 시 첫 필수 입력인 Lab input template로 focus를 이동하고, template/시뮬레이션 타입의 미선택 상태를 placeholder로 표시한다.
+- `createManualSimulationParameterDraft`는 빈 `values` map만 만들며 과거 typed core field나 공통 기본값을 만들지 않는다.
+- `ParameterPanel`은 Chat 생성 파라미터와 수동 파라미터가 공유하는 편집 UI다. 수동 진입 시 첫 catalog input으로 focus를 이동하며 어떤 catalog value도 프론트에서 필수로 간주하지 않는다.
 - API DTO와 endpoint 구성은 계속 `lib/api/simulations.ts`, `lib/api/jobs.ts`가 소유한다. 이번 UI 흐름은 새 endpoint나 외부 연동을 추가하지 않는다.
 
 ## 2026-07-11 PFM Simulation Adaptive UI

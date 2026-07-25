@@ -1,3 +1,5 @@
+import type { LabSimulationParameterValues } from './labSimulationParameterCatalog';
+
 export const SIMULATION_STATUSES = [
   'draft',
   'ready',
@@ -59,7 +61,7 @@ export interface SimulationWarning {
   [key: string]: unknown;
 }
 
-export type SimulationParametersDto = Record<string, unknown>;
+export type SimulationParametersDto = LabSimulationParameterValues;
 
 export interface SyncOption {
   sync?: boolean;

@@ -1,13 +1,14 @@
 import type {
-  Composition,
   JobEvent,
   JobStatus,
   SimulationParametersDto,
   SimulationStatus,
   VisualizationStatus,
 } from '@/lib/api/sharedTypes';
-import type { LabSimulationParameterKey } from '@/lib/api/labSimulationParameterCatalog';
-import type { LabInputTemplate } from '@/lib/api/simulations';
+import type {
+  LabSimulationParameterValue,
+  LabSimulationParameterValues as LabSimulationParameterValueMap,
+} from '@/lib/api/labSimulationParameterCatalog';
 
 export type {
   JobEvent,
@@ -41,35 +42,13 @@ export type WorkflowStage =
   | 'failed'
   | 'cancelled';
 
-export interface WorkflowParameters extends SimulationParametersDto {
-  inputTemplate?: LabInputTemplate;
-  coolingRate?: number;
-  dimension?: string;
-  gridSize?: [number, number, number] | number[];
-  mpiPartition?: unknown[];
-}
+export type WorkflowParameters = SimulationParametersDto;
 
-export type ManualParameterValue =
-  | string
-  | number
-  | boolean
-  | null
-  | ManualParameterValue[]
-  | { [key: string]: ManualParameterValue };
-
-export type LabSimulationParameterValues = Partial<
-  Record<LabSimulationParameterKey, ManualParameterValue>
->;
+export type ManualParameterValue = LabSimulationParameterValue;
+export type LabSimulationParameterValues = LabSimulationParameterValueMap;
 
 export interface EditableSimulationParameters {
-  alloySystem: string;
-  inputTemplate: LabInputTemplate | '';
-  composition: Composition;
-  gridSize: [number | null, number | null, number | null];
-  coolingRate: number | null;
-  dimension: string;
-  simulationType: string;
-  extraParameters: LabSimulationParameterValues;
+  values: LabSimulationParameterValues;
 }
 
 export interface SimulationWarning {
@@ -109,9 +88,6 @@ export interface WorkflowState {
   totalTimesteps: number;
   currentTimestep: number;
   inputFileContent: string | null;
-  simulationType: string | null;
-  alloySystem: string | null;
-  composition: Composition | null;
   parameters: WorkflowParameters;
   isExecutable: boolean;
   missingFields: string[];
