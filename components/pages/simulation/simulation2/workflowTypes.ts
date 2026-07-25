@@ -6,9 +6,9 @@ import type {
   VisualizationStatus,
 } from '@/lib/api/sharedTypes';
 import type {
-  LabSimulationParameterValue,
-  LabSimulationParameterValues as LabSimulationParameterValueMap,
-} from '@/lib/api/labSimulationParameterCatalog';
+  ManualSimulationAlloyType,
+  ManualSimulationParameterValue,
+} from '@/lib/api/simulations';
 
 export type {
   JobEvent,
@@ -16,6 +16,10 @@ export type {
   SimulationStatus,
   VisualizationStatus,
 } from '@/lib/api/sharedTypes';
+export type {
+  ManualSimulationAlloyType,
+  ManualSimulationParameterValue,
+} from '@/lib/api/simulations';
 export type VisualizationAvailability = 'checking' | 'available' | 'unavailable' | 'error';
 export type BackendAction = 'cancel-job' | 'open-viz' | 'close-viz' | 'resync-viz';
 
@@ -44,11 +48,12 @@ export type WorkflowStage =
 
 export type WorkflowParameters = SimulationParametersDto;
 
-export type ManualParameterValue = LabSimulationParameterValue;
-export type LabSimulationParameterValues = LabSimulationParameterValueMap;
-
 export interface EditableSimulationParameters {
-  values: LabSimulationParameterValues;
+  alloyType: ManualSimulationAlloyType | null;
+  inputTemplate: string | null;
+  inputTemplateVersion: string | null;
+  parameterDictionaryVersion: string | null;
+  parameters: ManualSimulationParameterValue[];
 }
 
 export interface SimulationWarning {

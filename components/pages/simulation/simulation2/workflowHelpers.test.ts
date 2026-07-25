@@ -27,11 +27,12 @@ describe('workflowHelpers', () => {
     expect(formatAssistantContent({ note: 'object payload' })).toContain('object payload');
     expect(formatAssistantContent(JSON.stringify({
       missingFields: ['COOLRATE', 'coolingRate', 'llmValidation'],
-    }))).toBe('누락된 파라미터를 검토하고 보완해주세요: COOLRATE');
+    }))).toBe('누락된 파라미터를 검토하고 보완해주세요: COOLRATE, coolingRate');
     expect(formatMissingFieldReviewMessage(['llmValidation'])).toBe(
       '필수 파라미터는 채워졌습니다. 값의 범위와 조합을 마지막으로 검토해주세요.',
     );
-    expect(getVisibleMissingFields(['COOLRATE', 'coolingRate', 'llmValidation'])).toEqual(['COOLRATE']);
+    expect(getVisibleMissingFields(['COOLRATE', 'coolingRate', 'llmValidation']))
+      .toEqual(['COOLRATE', 'coolingRate']);
     expect(hasLlmValidationField(['llmValidation'])).toBe(true);
   });
 
@@ -64,7 +65,13 @@ describe('workflowHelpers', () => {
         field: 'parameters.contract',
         reason: 'legacy contract',
       }],
-    })).toEqual([]);
+    })).toEqual([{
+      field: 'parameters.contract',
+      message: 'legacy contract',
+      reason: 'legacy contract',
+      from: undefined,
+      to: undefined,
+    }]);
   });
 
   it('normalizes workflow display errors and visualization websocket errors', () => {

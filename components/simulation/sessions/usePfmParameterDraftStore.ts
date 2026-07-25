@@ -7,19 +7,14 @@ import {
 } from 'zustand/middleware';
 
 import type { EditableSimulationParameters } from '@/components/pages/simulation/simulation2/workflowTypes';
-import {
-  isLabSimulationParameterKey,
-  normalizeLabSimulationParameterValues,
-} from '@/lib/api/labSimulationParameterCatalog';
 
-export const PFM_PARAMETER_DRAFT_STORE_VERSION = 2;
+export const PFM_PARAMETER_DRAFT_STORE_VERSION = 3;
 export const PFM_PARAMETER_DRAFT_STORAGE_KEY = 'pfm-parameter-draft-store-v1';
 const PFM_PARAMETER_DRAFT_TTL_MS = 12 * 60 * 60 * 1000;
 const NEW_MANUAL_SIMULATION_DRAFT_KEY = '__new-manual-simulation__';
 
 export interface PfmParameterDraft {
   params: EditableSimulationParameters;
-  manualParameterInputs: Record<string, string>;
   updatedAt: number;
 }
 
@@ -28,7 +23,6 @@ interface PfmParameterDraftStoreState {
   setParameterDraft: (
     simulationId: string | null,
     params: EditableSimulationParameters,
-    manualParameterInputs: Record<string, string>,
   ) => void;
   getParameterDraft: (simulationId: string | null) => PfmParameterDraft | null;
   clearParameterDraft: (simulationId: string | null) => void;
@@ -44,6 +38,62 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
+function isNullableManualAlloyType(value: unknown): value is EditableSimulationParameters['alloyType'] {
+  return value === null || value === 'aluminum' || value === 'ndfeb';
+}
+
+function isNullableString(value: unknown): value is string | null {
+  return value === null || typeof value === 'string';
+}
+
+function isPersistedManualParameter(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+
+  return (
+    typeof value.parameterName === 'string'
+    && value.parameterName.length > 0
+    && Number.isInteger(value.occurrence)
+    && (value.occurrence as number) >= 1
+    && (typeof value.value === 'string' || value.value === null)
+  );
+}
+
+function readEditableSimulationParameters(
+  value: unknown,
+): EditableSimulationParameters | null {
+  if (!isRecord(value) || !Array.isArray(value.parameters)) return null;
+  const alloyType = value.alloyType;
+  const inputTemplate = value.inputTemplate;
+  const inputTemplateVersion = value.inputTemplateVersion;
+  const parameterDictionaryVersion = value.parameterDictionaryVersion;
+  const parameters = value.parameters;
+
+  if (
+    !isNullableManualAlloyType(alloyType)
+    || !isNullableString(inputTemplate)
+    || !isNullableString(inputTemplateVersion)
+    || typeof parameterDictionaryVersion !== 'string'
+    || !parameters.every(isPersistedManualParameter)
+  ) {
+    return null;
+  }
+
+  return {
+    alloyType,
+    inputTemplate,
+    inputTemplateVersion,
+    parameterDictionaryVersion,
+    parameters: parameters.map((parameter) => {
+      const item = parameter as Record<string, unknown>;
+      return {
+        parameterName: item.parameterName as string,
+        occurrence: item.occurrence as number,
+        value: item.value as string | null,
+      };
+    }),
+  };
+}
+
 function migrateParameterDrafts(persistedState: unknown): Partial<PfmParameterDraftStoreState> {
   if (!isRecord(persistedState) || !isRecord(persistedState.parameterDrafts)) {
     return { parameterDrafts: {} };
@@ -53,24 +103,14 @@ function migrateParameterDrafts(persistedState: unknown): Partial<PfmParameterDr
     .reduce<Record<string, PfmParameterDraft>>((migrated, [draftKey, draftValue]) => {
       if (!isRecord(draftValue) || !isRecord(draftValue.params)) return migrated;
 
-      const manualParameterInputs = isRecord(draftValue.manualParameterInputs)
-        ? Object.fromEntries(
-          Object.entries(draftValue.manualParameterInputs).filter(
-            (entry): entry is [string, string] => (
-              isLabSimulationParameterKey(entry[0]) && typeof entry[1] === 'string'
-            ),
-          ),
-        )
-        : {};
+      const params = readEditableSimulationParameters(draftValue.params);
+      if (!params) return migrated;
       const updatedAt = typeof draftValue.updatedAt === 'number'
         ? draftValue.updatedAt
         : Date.now();
 
       migrated[draftKey] = {
-        params: {
-          values: normalizeLabSimulationParameterValues(draftValue.params),
-        },
-        manualParameterInputs,
+        params,
         updatedAt,
       };
       return migrated;
@@ -91,7 +131,7 @@ export const usePfmParameterDraftStore = create<PfmParameterDraftStoreState>()(
   persist(
     (set, get) => ({
       parameterDrafts: {},
-      setParameterDraft: (simulationId, params, manualParameterInputs) => {
+      setParameterDraft: (simulationId, params) => {
         const key = getPfmParameterDraftKey(simulationId);
 
         set((state) => ({
@@ -99,7 +139,6 @@ export const usePfmParameterDraftStore = create<PfmParameterDraftStoreState>()(
             ...state.parameterDrafts,
             [key]: {
               params,
-              manualParameterInputs,
               updatedAt: Date.now(),
             },
           },

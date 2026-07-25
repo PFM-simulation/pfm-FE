@@ -1,11 +1,12 @@
 # 디렉토리 문서 - pfm-FE
 
-## 2026-07-24 Lab Simulation Parameter Catalog Additions
+## 2026-07-25 Lab Simulation Dynamic Parameter Contract
 | Path | Type | Responsibility | Owner | Notes |
 | --- | --- | --- | --- | --- |
-| `lib/api/labSimulationParameterCatalog.ts` | file | 12개 ordered category와 133개 exact Lab parameter key-label metadata, request sanitizer, legacy read normalization, lookup/type guard, validation-path key extraction | Client / API Contract | Key spelling과 case를 보존한다. Category/label은 presentation metadata이며 value type/unit/default/required rule을 정의하지 않는다. |
-| `lib/api/labSimulationParameterCatalog.test.ts` | file | Catalog category order/count, exact key-label dictionary, case-sensitive lookup과 validation path 회귀 테스트 | Test | `WFi`/`PHi`, `LATENT_HEAR_FACTOR`, `Vm_AL`, `VM_Al`을 포함한 exact contract를 보호한다. |
-| `docs/api/simulation-parameter-catalog.md` | file | `/simulation2` Lab parameter UI catalog와 wire-mapping 경계 | Project Specification | 12개 category와 133개 entry를 완전 열거하며 미확정 value schema를 추론하지 않는다. |
+| `lib/api/simulations.ts` | file | Dynamic dictionary/template GET, simulation create/detail, legacy PATCH, manual parameter snapshot PUT, and preview adapter | Client / API Adapter | Public wire identity is `(parameterName, occurrence)`; adapter preserves template/runtime literals and manual snapshots without raw-key conversion. |
+| `components/pages/simulation/simulation2/simulationParameterMappers.ts` | file | Dynamic API DTO and editable parameter view-model mapping | UI View Model Mapper | Copies only permitted template `requestPayload` fields to the manual PUT DTO and preserves identity order plus exact `string|null` values. |
+| `components/pages/simulation/simulation2/simulationParameterMappers.test.ts` | file | Dynamic dictionary/template/manual PUT view-model mapper regression tests | Test | Verifies identity preservation, allowed template-field copy, and no legacy raw-key transport shape. |
+| `docs/api/simulation-parameter-catalog.md` | file | `/simulation2` dynamic parameter dictionary/template consumption boundary | Project Specification | Documents public identity, template copy, null literals, and backend-owned legacy migration; it is not a static key/category catalog. |
 
 ## 2026-07-11 PFM Simulation Adaptive Redesign Additions
 | Path | Type | Responsibility | Owner | Notes |
@@ -118,7 +119,7 @@
 | Path | Type | Responsibility | Owner | Notes |
 | --- | --- | --- | --- | --- |
 | `components/simulation/sessions/usePfmDraftStore.ts` | file | Zustand persisted session store for short-lived `/simulation2` UX state and create-ambiguity safety markers | UI State Hook | Stores unsent chat input, one recent text-based simulation file bundle, simulation job-create uncertainty markers, and visualization-create uncertainty markers in `sessionStorage`. Parameter drafts are owned by the separate local store. |
-| `components/simulation/sessions/usePfmParameterDraftStore.ts` | file | Zustand local store for recoverable manual simulation parameter drafts | UI State Hook | Stores parsed editable parameters and exact-key raw input text in `localStorage` on every edit, including the pre-first-save manual draft. It excludes backend workflow state, files, tokens, credentials, and URLs. |
+| `components/simulation/sessions/usePfmParameterDraftStore.ts` | file | Zustand version-3 local store for recoverable dynamic manual parameter drafts | UI State Hook | Stores template/dictionary metadata, ordered public identities, and exact `string|null` input in `localStorage` on every edit. Invalid static/typed persisted drafts are discarded; backend workflow state, files, tokens, credentials, and URLs are excluded. |
 
 ## 2026-06-19 Visualization Split View Additions
 | Path | Type | Responsibility | Owner | Notes |
@@ -160,7 +161,7 @@
 | `lib/api/errors.ts` | file | `ApiError`/unknown error를 화면용 normalized error model로 변환하고 details redaction 수행 | Client / View Model Utility | React 의존성 없이 code/category/validation/upstream diagnostics를 추출한다. |
 | `lib/api/errors.test.ts` | file | error normalizer의 code mapping, validation extraction, upstream diagnostics, redaction 회귀 테스트 | Test | Phase 6 error experience 계약을 보호한다. |
 | `lib/api/chatSessions.ts` | file | chat session 생성, 조회, 수정, 삭제, 메시지 송신 helper와 DTO 타입 | Client / API Adapter | UI는 chat session endpoint 문자열과 request body 직렬화를 직접 만들지 않는다. |
-| `lib/api/simulations.ts` | file | simulation 목록/상세/생성/수정/input-preview helper와 dictionary DTO normalization | Client / API Adapter | `lab-simulation-request.json` preview filename을 소유한다. Job/result wrapper는 전용 모듈에 위임하고 PATCH request exact-key allowlist와 detail response normalization을 담당한다. |
+| `lib/api/simulations.ts` | file | simulation 목록/상세/생성/legacy 수정/manual PUT/input-preview 및 dynamic dictionary/template helper | Client / API Adapter | `lab-simulation-request.json` preview filename을 소유한다. Job/result wrapper는 전용 모듈에 위임하고 manual snapshot identity/literal 보존과 legacy PATCH 경계 분리를 담당한다. |
 | `lib/api/jobs.ts` | file | simulation job submit, 목록, 상세, 취소, 이벤트, monitor WebSocket URL helper와 job status utility | Client / API Adapter | job id와 simulation id는 helper 내부에서 path segment encoding 한다. 사용자 job list/detail 자동 조회는 `sync=false`, 현재 실행 중 job event polling은 `sync=true`를 명시한다. |
 | `lib/api/results.ts` | file | simulation result 목록/상세/field/file/download/direct VTK timestep helper | Client / API Adapter | paginated field files에서 실제 timestep label을 수집하고 content path에 그대로 전달한다. Public VTK content allowlist로 private upstream identity를 제거하며 binary download는 공통 helper를 사용한다. |
 | `lib/api/visualizations.ts` | file | visualization 생성/조회/수정/삭제, screenshot download, WebSocket URL helper | Client / API Adapter | 관리자/legacy backend visualization session helper다. `created`/`active` controllability, `closing`/`closed`/`failed`, nullable URL/error와 explicit-null update 거부를 소유한다. `/simulation2` 기본 viewer는 호출하지 않는다. |

@@ -14,28 +14,28 @@
 - Error state: 목록 조회 오류는 재시도 action을 표시하고, 생성 오류는 dialog 안에 표시해 입력과 focus를 유지한다.
 - Related API: `GET /api/v1/chat-sessions?page=1&size=1`, `POST /api/v1/chat-sessions`
 
-## 2026-07-23 Simulation2 Manual Parameter Flow
-### 활성 채팅 세션 아래에서 파라미터 입력·저장·실행
+## 2026-07-25 Simulation2 Dynamic Manual Parameter Flow
+### Dynamic dictionary/template에서 파라미터 입력·저장·실행
 - Actor: 인증된 PFM 사용자
 - Entry point: `/simulation2`의 `Parameters` 탭
-- Preconditions: `/simulation2` 인증 확인이 끝나고 활성 chat session이 있으며 실행 중이거나 대기 중인 simulation job이 없어야 한다.
+- Preconditions: `/simulation2` 인증 확인이 끝나고 실행 중이거나 대기 중인 simulation job이 없어야 한다.
 - Steps:
   1. 파라미터가 없는 상태에서 사용자가 `파라미터 직접 입력`을 선택한다.
-  2. `Simulation2Page`는 서버 mutation 없이 편집 가능한 local draft를 만들고 첫 dictionary parameter로 focus를 이동한다.
-  3. 사용자는 catalog category를 탐색하며 각 exact key에 연결된 값을 편집한다. 별도 typed core control은 렌더링하지 않으며 어떤 parameter도 비워 둘 수 있다.
-  4. `ParameterPanel`은 [Lab Simulation Parameter Catalog](../api/simulation-parameter-catalog.md)의 12개 category와 133개 exact key-label entry를 같은 순서로 표시한다. Category와 label은 탐색·설명용이며 사용자가 입력한 value만 exact key에 연결한다.
-  5. 각 입력 변경은 `usePfmParameterDraftStore`를 통해 `localStorage`에 즉시 저장된다. 최초 저장 전에는 새 수동 simulation 전용 key를 사용한다.
-  6. 저장 시 `Simulation2Page`가 기존 `createSimulation` helper로 현재 `chatSessionId`에 연결된 simulation draft를 생성하고 local draft를 생성된 `simulationId` key로 옮긴다.
-  7. 같은 intent 안에서 기존 `updateSimulation` helper로 사용자가 입력한 파라미터를 저장한다. 개별 빈 값과 호환되지 않는 구 값은 dictionary에서 제외하고, 호환 catalog key가 하나도 없으면 `parameters: null`로 저장된 parameter payload를 삭제한다. Mapper는 catalog key를 `parameters`에 직접 펼치고 category/label이나 `values` wrapper, 구 typed field, `parameters.contract`를 전송하지 않으며 backend `isExecutable`, `missingFields`, `warnings`를 authoritative state로 반영한다.
-  8. 저장 후에는 누락 필드가 있어도 사용자가 `실행`을 눌러 실행 검토 dialog를 열 수 있다. `isExecutable=true`일 때만 `lab-simulation-request.json` 미리보기를 다시 조회하고, 그렇지 않으면 저장된 simulation detail snapshot만 검증한다.
-  9. 검토 snapshot이 바뀌지 않으면 정규화된 dictionary 또는 빈 경우 `parameters: null`을 `updateSimulation`으로 먼저 동기화한다. PATCH 응답 snapshot도 같을 때만 기존 `submitSimulationJob` helper에 `{ autoVisualization: false }`만 보내 job 제출을 시도한다. Backend가 partial input을 거부하면 해당 오류를 편집 흐름에 표시한다.
-- Validation: input template, 합금계, 조성, 시뮬레이션 타입 등 구 typed field의 required 여부를 frontend가 Save/Run 활성화 조건으로 추론하지 않는다. Catalog label도 value type/unit/default/range 규칙이 아니며 backend validation을 authoritative하게 표시한다. 기존 backend 값의 type이 numeric/boolean/structured인 경우 `1e`처럼 아직 같은 type으로 해석할 수 없는 입력 draft만 값 손실 방지를 위해 Save/Run을 차단한다.
+  2. `Simulation2Page`가 `GET /api/v1/simulation-parameter-dictionary`와 `GET /api/v1/simulation-input-templates`를 조회한다. 응답의 dictionary version, ordered public identity, 공식 template 목록만 사용하며 정적 category/raw key나 guessed template로 fallback하지 않는다.
+  3. 사용자가 공식 template을 선택하면 `GET /api/v1/simulation-input-templates/{inputTemplate}`가 해당 case의 기본값과 complete `parameters[]`를 반환한다. mapper는 `alloyType`, `inputTemplate`, `inputTemplateVersion`, `parameterDictionaryVersion`, `parameters[]`만 editable snapshot에 복사한다.
+  4. `ParameterPanel`은 `parameterName`을 표시하고 `occurrence`로 반복 이름을 구분한다. 모든 입력은 exact `string|null` literal이며 input runtime name, numeric/boolean/phase alias, static category를 frontend가 추론하거나 변환하지 않는다.
+  5. 각 입력 변경은 complete editable snapshot으로 `usePfmParameterDraftStore`의 `localStorage`에 즉시 저장된다. 최초 저장 전에는 새 수동 simulation 전용 key를 사용하고, static/typed legacy local draft는 변환하지 않고 폐기한다.
+  6. 저장 시 simulation이 없으면 `POST /api/v1/simulations`에 `{ title }`를 보낸다. backend는 연결된 chat session이 없을 때 빈 active session을 생성하고, 반환한 `simulationId`와 `chatSessionId`를 authoritative하게 사용한다.
+  7. `PUT /api/v1/simulations/{simulationId}/parameters`로 `{ alloyType, inputTemplate, inputTemplateVersion?, parameterDictionaryVersion, parameters: [{ parameterName, occurrence, value }] }` 전체 snapshot을 저장한다. outer `parameters: null`, `values` wrapper, raw `inputName`, legacy typed field, manual-save `PATCH`는 전송하지 않는다. 성공 응답의 canonical snapshot, `isExecutable`, `missingFields`, `warnings`를 workflow state에 반영한다.
+  8. 저장 후에는 일부 `value`가 `null`이어도 사용자가 `실행`을 눌러 실행 검토 dialog를 열 수 있다. `isExecutable=true`일 때 `GET /api/v1/simulations/{simulationId}/input-preview`로 `lab-simulation-request.json` preview를 조회한다.
+  9. 검토 snapshot이 여전히 같으면 `POST /api/v1/simulations/{simulationId}/jobs`에 `{ autoVisualization: false }`만 한 번 보낸다. Run 직전 parameter PATCH/PUT 재동기화나 job body에 parameter embedding을 하지 않는다.
+- Validation: dictionary/template version, official case family, full public identity, literal 안전성, 저장된 legacy snapshot의 atomic migration은 backend가 authoritative하게 검증한다. frontend는 label에서 type/unit/default/range를 추론하거나 legacy 값을 raw key로 변환하지 않는다.
 - Empty state: 사용자는 수동 입력과 Chat 기반 초안 생성 중 하나를 선택할 수 있다.
-- Restore/migration: 저장 detail 또는 version 1 local draft의 exact catalog key를 우선 복원한다. 구 cooling/grid/MPI/composition/alias는 catalog로 명확히 대응되는 값만 변환하고 나머지는 폐기한다. 폐기 후 catalog key가 없으면 다음 Save/Run 동기화에서 `parameters: null`로 backend legacy payload도 제거한다.
-- Error state: create/update/validation 오류는 Parameters 편집 상태와 API error details에 남기고 job을 제출하지 않는다. Catalog validation path는 `parameters` 바로 아래 exact case-sensitive key로 해당 category/input에 연결한다. `parameters.contract`처럼 catalog에 없는 구 field는 control을 만들지 않는다. `Vm_AL`과 `VM_Al`은 서로 다른 field다. Raw path는 `sourceField`에만 남긴다. 수동 경로는 추가 chat session이나 chat message를 생성하지 않는다.
-- Retry or recovery: 입력 변경은 `localStorage`에 보존되며 저장 실패 후에도 수정·재저장할 수 있다. 실행 전 서버 snapshot이 바뀌면 최신 값을 다시 검토해야 한다. Job create timeout/network/502(HTTP 408/504 포함)는 아래 Job Monitoring 흐름에서 목록을 재조정하며 같은 POST를 자동 재전송하지 않는다.
-- Side effects: 저장 전 local draft는 서버 상태를 변경하지 않는다. 최초 저장에서만 활성 chat session에 연결된 simulation을 생성하고, 실행 확인 후 job을 생성한다.
-- Related API: `POST /api/v1/simulations`, `PATCH /api/v1/simulations/{simulationId}`, `GET /api/v1/simulations/{simulationId}`, `GET /api/v1/simulations/{simulationId}/input-preview`, `POST /api/v1/simulations/{simulationId}/jobs`
+- Restore/migration: current manual snapshot은 dictionary/template version과 ordered identity가 일치할 때만 복원한다. 기존 server legacy payload의 migration은 valid manual PUT 내부에서 backend만 수행한다.
+- Error state: dictionary/template `503`은 upstream availability 오류로 표시하고 static fallback을 만들지 않는다. create/PUT/validation 오류는 editable draft와 API error details에 남기며 job을 제출하지 않는다. `parameters.contract`와 `inputName`은 control을 만들지 않고 raw 진단 path는 `sourceField`에만 남긴다.
+- Retry or recovery: 입력 변경은 `localStorage`에 보존되며 PUT 실패 후에도 수정·재저장할 수 있다. 실행 전 서버 snapshot이 바뀌면 최신 값을 다시 검토해야 한다. Job create timeout/network/502(HTTP 408/504 포함)는 아래 Job Monitoring 흐름에서 목록을 재조정하며 같은 POST를 자동 재전송하지 않는다.
+- Side effects: dictionary/template read와 local draft 편집은 서버 simulation 상태를 바꾸지 않는다. 최초 Save에서만 simulation을 생성하고 valid manual PUT 성공 뒤에만 job 실행을 시도한다.
+- Related API: `GET /api/v1/simulation-parameter-dictionary`, `GET /api/v1/simulation-input-templates`, `GET /api/v1/simulation-input-templates/{inputTemplate}`, `POST /api/v1/simulations`, `PUT /api/v1/simulations/{simulationId}/parameters`, `GET /api/v1/simulations/{simulationId}/input-preview`, `POST /api/v1/simulations/{simulationId}/jobs`
 - Related DB tables: backend simulation/job tables
 
 ## 2026-07-11 Public Home CMS Read Failure Flow

@@ -17,38 +17,14 @@ import {
   normalizeApiError,
   type ValidationErrorItem,
 } from '@/lib/api/errors';
-import {
-  extractLabSimulationParameterKeyFromValidationPath,
-  LAB_SIMULATION_PARAMETER_CATEGORIES,
-  type LabSimulationParameterKey,
-} from '@/lib/api/labSimulationParameterCatalog';
+import type { SimulationInputTemplateSummary } from '@/lib/api/simulations';
 import { cn } from '@/lib/utils';
 
 import type {
   EditableSimulationParameters,
-  ManualParameterValue,
   WorkflowState,
 } from './workflowTypes';
 import styles from './ParameterPanel.module.css';
-
-function formatManualParameterValue(value: ManualParameterValue | undefined): string {
-  if (value === undefined || value === null) return '';
-  if (typeof value === 'string') return value;
-  if (typeof value === 'object') return JSON.stringify(value);
-  return String(value);
-}
-
-function getValidationMessages(
-  errors: ValidationErrorItem[],
-  key: LabSimulationParameterKey,
-): string[] {
-  return Array.from(new Set(
-    errors
-      .filter(error => extractLabSimulationParameterKeyFromValidationPath(error.field) === key)
-      .map(error => error.message.trim())
-      .filter(Boolean),
-  ));
-}
 
 function getRawValidationFields(
   details: Record<string, unknown> | undefined,
@@ -73,54 +49,74 @@ function getRawValidationErrors(
   });
 }
 
-function isVisibleParameterWarning(field: string | undefined): boolean {
-  if (!field) return true;
+function getParameterIndexFromValidationPath(field: string): number | null {
+  const match = /(?:^|\.)parameters(?:\.|\[)(\d+)(?:\.|\]|$)/.exec(field);
+  if (!match) return null;
 
-  const hasParameterSegment = field
-    .split('.')
-    .map(segment => segment.trim())
-    .includes('parameters');
+  const index = Number(match[1]);
+  return Number.isInteger(index) && index >= 0 ? index : null;
+}
 
-  return !hasParameterSegment
-    || extractLabSimulationParameterKeyFromValidationPath(field) !== null;
+function getValidationMessages(
+  errors: ValidationErrorItem[],
+  index: number,
+): string[] {
+  return Array.from(new Set(
+    errors
+      .filter(error => getParameterIndexFromValidationPath(error.field) === index)
+      .map(error => error.message.trim())
+      .filter(Boolean),
+  ));
+}
+
+function formatWarningValue(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (value === null) return 'null';
+  if (value === undefined) return '';
+  try {
+    return typeof value === 'object' ? JSON.stringify(value) : String(value);
+  } catch {
+    return String(value);
+  }
 }
 
 interface ParameterPanelProps {
   editableParams: EditableSimulationParameters;
+  inputTemplates: SimulationInputTemplateSummary[];
   autoFocusFirstParameter?: boolean;
   hasUnsavedChanges: boolean;
   validationErrorDetails: WorkflowState['errorDetails'] | null;
   displayMissingFields: string[];
-  manualParameterInputs: Record<string, string>;
-  hasInvalidParameterDraft: boolean;
-  invalidExtraParameterKeys: string[];
   isLoading: boolean;
   isSubmissionLocked?: boolean;
   warnings: WorkflowState['warnings'];
-  onExtraParameterChange: (key: LabSimulationParameterKey, rawValue: string) => void;
+  onInputTemplateChange: (inputTemplate: string) => void | Promise<void>;
+  onParameterValueChange: (
+    parameterName: string,
+    occurrence: number,
+    value: string | null,
+  ) => void;
   onSaveParameters: () => void | Promise<void>;
 }
 
 export function ParameterPanel({
   editableParams,
+  inputTemplates,
   autoFocusFirstParameter = false,
   hasUnsavedChanges,
   validationErrorDetails,
   displayMissingFields,
-  manualParameterInputs,
-  hasInvalidParameterDraft,
-  invalidExtraParameterKeys,
   isLoading,
   isSubmissionLocked = false,
   warnings,
-  onExtraParameterChange,
+  onInputTemplateChange,
+  onParameterValueChange,
   onSaveParameters,
 }: ParameterPanelProps) {
   const { language, t } = useOptionalLanguage();
   const fieldIdPrefix = useId();
-  const draftErrorId = `${fieldIdPrefix}-draft-error`;
-  const [expandedParameterCategories, setExpandedParameterCategories] = useState<string[]>([
-    LAB_SIMULATION_PARAMETER_CATEGORIES[0].id,
+  const [expandedParameterGroups, setExpandedParameterGroups] = useState<string[]>([
+    'lab-parameters',
   ]);
   const normalizedValidationError = validationErrorDetails
     ? normalizeApiError(validationErrorDetails)
@@ -140,33 +136,16 @@ export function ParameterPanel({
   const validationUserMessage = normalizedValidationError?.category === 'validation'
     ? normalizedValidationError.userMessage
     : validationErrorDetails?.message ?? '';
-  const visibleWarnings = warnings.filter(warning => (
-    isVisibleParameterWarning(warning.field)
-  ));
-  const missingParameterKeys = Array.from(new Set(
-    displayMissingFields
-      .map(extractLabSimulationParameterKeyFromValidationPath)
-      .filter((key): key is LabSimulationParameterKey => key !== null),
-  ));
-  const validationParameterKeys = new Set(
-    [
-      ...validationInvalidFields,
-      ...validationErrors.map(error => error.field),
-    ]
-      .map(extractLabSimulationParameterKeyFromValidationPath)
-      .filter((key): key is LabSimulationParameterKey => key !== null),
+  const validationParameterIndexes = new Set(
+    [...validationInvalidFields, ...validationErrors.map(error => error.field)]
+      .map(getParameterIndexFromValidationPath)
+      .filter((index): index is number => index !== null),
   );
-
-  const formatWarningValue = (value: unknown) => {
-    if (typeof value === 'string') return value;
-    if (value === null) return 'null';
-    if (value === undefined) return '';
-    try {
-      return typeof value === 'object' ? JSON.stringify(value) : String(value);
-    } catch {
-      return String(value);
-    }
-  };
+  const hasTemplate = !!editableParams.inputTemplate;
+  const templateLabel = language === 'ko' ? '입력 템플릿' : 'Input template';
+  const alloyTypeLabel = language === 'ko' ? '합금 계열' : 'Alloy family';
+  const parameterGroupLabel = language === 'ko' ? 'Lab 파라미터' : 'Lab parameters';
+  const occurrenceLabel = language === 'ko' ? '순번' : 'occurrence';
 
   return (
     <section
@@ -199,14 +178,43 @@ export function ParameterPanel({
       </div>
 
       <div className="space-y-3 pt-4">
-        {visibleWarnings.length > 0 && (
+        <div className="grid gap-3 rounded-[var(--pfm-radius-control,0.5rem)] border border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface-subtle,#f7f9fc)] p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+          <div className="min-w-0 space-y-1.5">
+            <Label htmlFor={`${fieldIdPrefix}-template`} className="text-xs text-[var(--pfm-text-muted,#64748b)]">
+              {templateLabel}
+            </Label>
+            <select
+              id={`${fieldIdPrefix}-template`}
+              name="inputTemplate"
+              value={editableParams.inputTemplate ?? ''}
+              disabled={isLoading || isSubmissionLocked}
+              onChange={event => void onInputTemplateChange(event.target.value)}
+              className="flex h-10 w-full rounded-[var(--pfm-radius-control,0.5rem)] border border-input bg-background px-3 py-2 text-sm shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-[var(--pfm-primary,#07539a)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 [@media(pointer:coarse)]:h-11"
+            >
+              <option value="">{language === 'ko' ? '공식 템플릿을 선택하세요' : 'Select an official template'}</option>
+              {inputTemplates.map(template => (
+                <option key={template.inputTemplate} value={template.inputTemplate}>
+                  {template.inputTemplate}
+                </option>
+              ))}
+            </select>
+          </div>
+          <dl className="min-w-32 rounded-[var(--pfm-radius-control,0.5rem)] bg-[var(--pfm-surface,#fff)] px-3 py-2 text-xs">
+            <dt className="text-[var(--pfm-text-muted,#64748b)]">{alloyTypeLabel}</dt>
+            <dd className="mt-0.5 font-medium text-[var(--pfm-text,#0f172a)]">
+              {editableParams.alloyType ?? '—'}
+            </dd>
+          </dl>
+        </div>
+
+        {warnings.length > 0 && (
           <div className="rounded-[var(--pfm-radius-control,0.5rem)] border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900" role="status">
             <div className="flex items-center gap-1.5 font-semibold">
               <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
               {language === 'ko' ? '파라미터 경고' : 'Parameter warnings'}
             </div>
             <ul className="mt-2 space-y-2">
-              {visibleWarnings.map((warning, index) => (
+              {warnings.map((warning, index) => (
                 <li key={`${warning.field ?? 'parameter'}-${index}`}>
                   <p>{warning.message}</p>
                   {(warning.field || warning.from !== undefined || warning.to !== undefined) && (
@@ -224,105 +232,87 @@ export function ParameterPanel({
           </div>
         )}
 
-        {validationErrorDetails && (
-          <ApiErrorNotice error={validationErrorDetails} compact />
-        )}
+        {validationErrorDetails && <ApiErrorNotice error={validationErrorDetails} compact />}
 
-        {hasInvalidParameterDraft && (
-          <div
-            id={draftErrorId}
-            className="rounded-[var(--pfm-radius-control,0.5rem)] border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
-            role="alert"
-          >
-            {t('simulation2.parameters.numericDraftError')}
-          </div>
-        )}
-
-        {missingParameterKeys.length > 0 && (
+        {displayMissingFields.length > 0 && (
           <div className="rounded-[var(--pfm-radius-control,0.5rem)] border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
             <p className="font-semibold">
-              {language === 'ko' ? '입력이 필요한 파라미터' : 'Parameters requiring input'}
+              {language === 'ko' ? '저장 전 확인이 필요한 항목' : 'Items requiring review before saving'}
             </p>
-            <p className="mt-1 break-words">{missingParameterKeys.join(', ')}</p>
+            <p className="mt-1 break-words">{displayMissingFields.join(', ')}</p>
           </div>
         )}
 
-        <Accordion
-          type="multiple"
-          value={expandedParameterCategories}
-          onValueChange={setExpandedParameterCategories}
-          className="overflow-hidden rounded-[var(--pfm-radius-panel,0.75rem)] border border-[var(--pfm-border,#e2e8f0)]"
-          aria-label="Simulation parameters"
-        >
-          {LAB_SIMULATION_PARAMETER_CATEGORIES.map((category, categoryIndex) => (
+        {!hasTemplate ? (
+          <div className="rounded-[var(--pfm-radius-control,0.5rem)] border border-dashed border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] px-3 py-4 text-sm leading-6 text-[var(--pfm-text-muted,#64748b)]">
+            {language === 'ko'
+              ? '공식 입력 템플릿을 선택하면 해당 case의 기본값과 전체 파라미터가 표시됩니다.'
+              : 'Choose an official input template to load that case’s defaults and complete parameter list.'}
+          </div>
+        ) : (
+          <Accordion
+            type="multiple"
+            value={expandedParameterGroups}
+            onValueChange={setExpandedParameterGroups}
+            className="overflow-hidden rounded-[var(--pfm-radius-panel,0.75rem)] border border-[var(--pfm-border,#e2e8f0)]"
+            aria-label="Simulation parameters"
+          >
             <AccordionItem
-              key={category.id}
-              value={category.id}
+              value="lab-parameters"
               className={cn(
                 styles.parameterCategoryItem,
                 'border-[var(--pfm-border,#e2e8f0)] px-3 last:border-b-0',
               )}
             >
               <AccordionTrigger
-                aria-label={`${category.label}, ${category.parameters.length} parameters`}
+                aria-label={`${parameterGroupLabel}, ${editableParams.parameters.length} parameters`}
                 className={cn(
                   styles.parameterCategoryTrigger,
                   'min-h-11 gap-3 py-3 text-left text-sm hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pfm-primary,#07539a)] focus-visible:ring-offset-2',
                 )}
               >
                 <span className="flex min-w-0 flex-1 items-center justify-between gap-3 pr-1">
-                  <span className="min-w-0 font-semibold">{category.label}</span>
+                  <span className="min-w-0 font-semibold">{parameterGroupLabel}</span>
                   <span className="shrink-0 text-xs font-normal text-[var(--pfm-text-muted,#64748b)]">
-                    {category.parameters.length} parameters
+                    {editableParams.parameters.length} parameters
                   </span>
                 </span>
               </AccordionTrigger>
               <AccordionContent className="pt-1">
                 <div className={cn('grid gap-3', styles.catalogParameterGrid)}>
-                  {category.parameters.map(({ key, label }, parameterIndex) => {
-                    const inputId = `${fieldIdPrefix}-${key}`;
-                    const keyDescriptionId = `${inputId}-key`;
+                  {editableParams.parameters.map((parameter, index) => {
+                    const inputId = `${fieldIdPrefix}-parameter-${index}`;
                     const validationMessageId = `${inputId}-validation`;
-                    const isMissing = missingParameterKeys.includes(key);
-                    const isDraftInvalid = invalidExtraParameterKeys.includes(key);
-                    const isBackendInvalid = validationParameterKeys.has(key);
-                    const isInvalid = isMissing || isDraftInvalid || isBackendInvalid;
-                    const validationMessages = getValidationMessages(validationErrors, key);
-                    const describedBy = [
-                      keyDescriptionId,
-                      isDraftInvalid ? draftErrorId : null,
-                      isBackendInvalid ? validationMessageId : null,
-                    ].filter(Boolean).join(' ');
+                    const isBackendInvalid = validationParameterIndexes.has(index);
+                    const validationMessages = getValidationMessages(validationErrors, index);
 
                     return (
-                      <div key={key} className="min-w-0 space-y-1.5">
+                      <div key={`${parameter.parameterName}-${parameter.occurrence}`} className="min-w-0 space-y-1.5">
                         <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
                           <Label
                             htmlFor={inputId}
                             className="min-w-0 text-xs leading-5 text-[var(--pfm-text-muted,#64748b)]"
                           >
-                            {label}
+                            {parameter.parameterName} ({occurrenceLabel} {parameter.occurrence})
                           </Label>
-                          <code
-                            id={keyDescriptionId}
-                            className="max-w-full break-all rounded-[var(--pfm-radius-control,0.5rem)] bg-[var(--pfm-surface-inset,#f1f5f9)] px-1.5 py-0.5 font-mono text-[0.6875rem] text-[var(--pfm-text-muted,#64748b)] [overflow-wrap:anywhere]"
-                          >
-                            {key}
-                          </code>
                         </div>
                         <Input
                           id={inputId}
-                          name={`parameters.${key}`}
+                          name={`parameters.${index}.value`}
                           type="text"
                           inputMode="text"
-                          value={manualParameterInputs[key] ?? formatManualParameterValue(editableParams.values[key])}
-                          onChange={event => onExtraParameterChange(key, event.target.value)}
-                          autoFocus={autoFocusFirstParameter && categoryIndex === 0 && parameterIndex === 0}
-                          aria-invalid={isInvalid || undefined}
-                          aria-describedby={describedBy}
+                          value={parameter.value ?? ''}
+                          onChange={event => onParameterValueChange(
+                            parameter.parameterName,
+                            parameter.occurrence,
+                            event.target.value === '' ? null : event.target.value,
+                          )}
+                          autoFocus={autoFocusFirstParameter && index === 0}
+                          aria-invalid={isBackendInvalid || undefined}
+                          aria-describedby={isBackendInvalid ? validationMessageId : undefined}
                           className={cn(
                             'h-9 text-sm [@media(pointer:coarse)]:h-11',
-                            isInvalid && 'border-destructive focus-visible:ring-destructive',
+                            isBackendInvalid && 'border-destructive focus-visible:ring-destructive',
                           )}
                         />
                         {isBackendInvalid && (
@@ -343,19 +333,14 @@ export function ParameterPanel({
                 </div>
               </AccordionContent>
             </AccordionItem>
-          ))}
-        </Accordion>
+          </Accordion>
+        )}
 
         <div className="flex justify-end border-t border-[var(--pfm-border,#e2e8f0)] pt-4">
           <Button
             type="button"
             className="h-10 min-w-28 text-sm [@media(pointer:coarse)]:h-12"
-            disabled={
-              isLoading
-              || isSubmissionLocked
-              || !hasUnsavedChanges
-              || hasInvalidParameterDraft
-            }
+            disabled={isLoading || isSubmissionLocked || !hasUnsavedChanges || !hasTemplate}
             onClick={() => void onSaveParameters()}
           >
             {isLoading ? t('simulation2.parameters.saving') : t('simulation2.parameters.save')}

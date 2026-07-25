@@ -5,9 +5,13 @@ import {
   createSimulation,
   getSimulation,
   getSimulationInputPreview,
+  getSimulationInputTemplate,
+  getSimulationParameterDictionary,
+  listSimulationInputTemplates,
   listSimulationJobs,
   listSimulationResults,
   listSimulations,
+  replaceManualSimulationParameters,
   submitSimulationJob,
   updateSimulation,
 } from './simulations';
@@ -32,98 +36,62 @@ describe('simulations API', () => {
     expect(apiRequest).toHaveBeenCalledWith('/api/v1/simulations?status=ready&page=1&size=20');
   });
 
-  it('creates, gets, and updates simulations with encoded ids', async () => {
+  it('creates simulations with an optional chat session and encoded ids', async () => {
     vi.mocked(apiRequest).mockResolvedValue({ simulationId: 'sim 1' });
 
-    await createSimulation({ title: 'Manual', chatSessionId: 'session-1' });
+    await createSimulation({ title: 'Manual' });
+    await createSimulation({ title: 'Chat-linked', chatSessionId: 'session-1' });
     await getSimulation('sim/1');
-    await updateSimulation('sim/1', { parameters: { nABT: 2, AB1: 'Al' } });
 
     expect(apiRequest).toHaveBeenNthCalledWith(1, '/api/v1/simulations', {
       method: 'POST',
-      body: JSON.stringify({ title: 'Manual', chatSessionId: 'session-1' }),
+      body: JSON.stringify({ title: 'Manual' }),
     });
-    expect(apiRequest).toHaveBeenNthCalledWith(2, '/api/v1/simulations/sim%2F1');
-    expect(apiRequest).toHaveBeenNthCalledWith(3, '/api/v1/simulations/sim%2F1', {
-      method: 'PATCH',
-      body: JSON.stringify({ parameters: { nABT: 2, AB1: 'Al' } }),
+    expect(apiRequest).toHaveBeenNthCalledWith(2, '/api/v1/simulations', {
+      method: 'POST',
+      body: JSON.stringify({ title: 'Chat-linked', chatSessionId: 'session-1' }),
     });
+    expect(apiRequest).toHaveBeenNthCalledWith(3, '/api/v1/simulations/sim%2F1');
   });
 
-  it('removes legacy and unknown parameter fields at the PATCH adapter boundary', async () => {
+  it('keeps PATCH as an opaque legacy typed-snapshot boundary', async () => {
     vi.mocked(apiRequest).mockResolvedValue({ simulationId: 'sim-1' });
+    const legacyParameters = {
+      contract: { kind: 'typed' },
+      coolingRate: 5,
+      unknownLegacyField: 42,
+    };
 
-    await updateSimulation('sim-1', {
-      parameters: {
-        nABT: 2,
-        Vm_AL: 1,
-        VM_Al: 2,
-        contract: { kind: 'typed' },
-        inputTemplate: 'alsi_dendritic',
-        coolingRate: 5,
-        unknownParameter: 42,
-      },
-    } as unknown as Parameters<typeof updateSimulation>[1]);
+    await updateSimulation('sim/1', { parameters: legacyParameters });
 
-    expect(apiRequest).toHaveBeenCalledWith('/api/v1/simulations/sim-1', {
+    expect(apiRequest).toHaveBeenCalledWith('/api/v1/simulations/sim%2F1', {
       method: 'PATCH',
-      body: JSON.stringify({
-        parameters: {
-          nABT: 2,
-          Vm_AL: 1,
-          VM_Al: 2,
-        },
-      }),
+      body: JSON.stringify({ parameters: legacyParameters }),
     });
   });
 
-  it('serializes null when no compatible dictionary parameters remain', async () => {
-    vi.mocked(apiRequest).mockResolvedValue({ simulationId: 'sim-1' });
-
-    await updateSimulation('sim-1', {
-      parameters: {
-        contract: { kind: 'typed' },
-        inputTemplate: 'alsi_dendritic',
-        unknownParameter: 42,
-      },
-    } as unknown as Parameters<typeof updateSimulation>[1]);
-
-    expect(apiRequest).toHaveBeenCalledWith('/api/v1/simulations/sim-1', {
-      method: 'PATCH',
-      body: JSON.stringify({ parameters: null }),
-    });
-  });
-
-  it('preserves an explicit null parameter reset', async () => {
-    vi.mocked(apiRequest).mockResolvedValue({ simulationId: 'sim-1' });
-
-    await updateSimulation('sim-1', { parameters: null });
-
-    expect(apiRequest).toHaveBeenCalledWith('/api/v1/simulations/sim-1', {
-      method: 'PATCH',
-      body: JSON.stringify({ parameters: null }),
-    });
-  });
-
-  it('normalizes legacy detail parameters on read and discards unmapped values', async () => {
+  it('does not normalize or discard the latest manual dictionary snapshot on detail reads', async () => {
+    const manualSnapshot = {
+      contract: 'lab_parameter_dictionary_v1',
+      alloyType: 'aluminum',
+      inputTemplate: 'alsi_dendritic',
+      inputTemplateVersion: 'template-v1',
+      parameterDictionaryVersion: 'dictionary-v1',
+      parameters: [
+        { parameterName: 'Cooling rate', occurrence: 1, value: '5.0E+00' },
+        { parameterName: 'Phase', occurrence: 2, value: null },
+      ],
+    };
     vi.mocked(apiRequest).mockResolvedValue({
       simulationId: 'sim-1',
-      title: 'Legacy',
-      status: 'draft',
+      title: 'Manual',
+      status: 'ready',
       chatSessionId: null,
-      simulationType: 'solidification',
-      alloySystem: 'Al-Si',
-      composition: {
-        solvent: 'Al',
-        solutes: { Si: 0.07 },
-      },
-      parameters: {
-        contract: { kind: 'typed' },
-        coolingRate: 5,
-        gridSize: [64, 32, 1],
-        unknownParameter: 42,
-      },
-      isExecutable: false,
+      simulationType: null,
+      alloySystem: null,
+      composition: null,
+      parameters: manualSnapshot,
+      isExecutable: true,
       missingFields: [],
       createdAt: '2026-07-25T00:00:00Z',
       updatedAt: '2026-07-25T00:00:00Z',
@@ -131,18 +99,56 @@ describe('simulations API', () => {
 
     const detail = await getSimulation('sim-1');
 
-    expect(detail.parameters).toEqual({
-      nABT: 2,
-      AB1: 'Al',
-      AB2: 'Si',
-      WFi: 0.07,
-      COOLRATE: 5,
-      IMORI: 64,
-      JMORI: 32,
-      KMORI: 1,
+    expect(detail.parameters).toEqual(manualSnapshot);
+  });
+
+  it('gets the dynamic Lab parameter dictionary and input templates', async () => {
+    vi.mocked(apiRequest).mockResolvedValue({});
+
+    await getSimulationParameterDictionary();
+    await listSimulationInputTemplates();
+    await getSimulationInputTemplate('Al Si/template');
+
+    expect(apiRequest).toHaveBeenNthCalledWith(1, '/api/v1/simulation-parameter-dictionary');
+    expect(apiRequest).toHaveBeenNthCalledWith(2, '/api/v1/simulation-input-templates');
+    expect(apiRequest).toHaveBeenNthCalledWith(
+      3,
+      '/api/v1/simulation-input-templates/Al%20Si%2Ftemplate',
+    );
+  });
+
+  it('replaces the full manual snapshot through PUT without leaking inputName metadata', async () => {
+    vi.mocked(apiRequest).mockResolvedValue({ simulationId: 'sim-1' });
+
+    await replaceManualSimulationParameters('sim/1', {
+      alloyType: 'aluminum',
+      inputTemplate: 'alsi_dendritic',
+      inputTemplateVersion: null,
+      parameterDictionaryVersion: 'dictionary-v1',
+      parameters: [
+        {
+          parameterName: 'Cooling rate',
+          occurrence: 1,
+          value: '5.0E+00',
+          inputName: 'COOLRATE',
+        } as never,
+        { parameterName: 'Phase', occurrence: 2, value: null },
+      ],
     });
-    expect(detail.parameters).not.toHaveProperty('contract');
-    expect(detail.parameters).not.toHaveProperty('unknownParameter');
+
+    expect(apiRequest).toHaveBeenCalledWith('/api/v1/simulations/sim%2F1/parameters', {
+      method: 'PUT',
+      body: JSON.stringify({
+        alloyType: 'aluminum',
+        inputTemplate: 'alsi_dendritic',
+        inputTemplateVersion: null,
+        parameterDictionaryVersion: 'dictionary-v1',
+        parameters: [
+          { parameterName: 'Cooling rate', occurrence: 1, value: '5.0E+00' },
+          { parameterName: 'Phase', occurrence: 2, value: null },
+        ],
+      }),
+    });
   });
 
   it('fetches input preview and submits jobs', async () => {
@@ -167,5 +173,4 @@ describe('simulations API', () => {
     expect(apiRequest).toHaveBeenNthCalledWith(1, '/api/v1/simulations/sim%201/jobs?sync=false');
     expect(apiRequest).toHaveBeenNthCalledWith(2, '/api/v1/simulations/sim%201/results');
   });
-
 });

@@ -36,6 +36,9 @@ MCP는 Codex가 개발 중 참고 문서, 브라우저, GitHub, Sentry 같은 �
 - Playwright 검증 중 콘솔 오류, 네트워크 실패, DOM/CSS 문제, hydration 문제, 성능 문제가 보이면 Chrome DevTools MCP로 원인을 좁힌다.
 - 네트워크 요청을 확인할 때 Authorization, Cookie, Set-Cookie, token 값을 응답에 그대로 쓰지 않는다.
 - 일반적인 화면 smoke test는 Playwright를 우선하고, Chrome DevTools는 디버깅과 세부 검사가 필요할 때 사용한다.
+- Chrome DevTools MCP가 현재 세션에 노출되어 있으면 `http://localhost:3000` 같은 로컬 dev server도 실제 브라우저 검증 대상으로 사용할 수 있다. local URL 열기, DOM/a11y snapshot, click/type/keyboard interaction, viewport resize, console/network 확인, screenshot 캡처를 수행할 수 있다.
+- Playwright MCP에 열린 탭이 없거나 사용할 수 없더라도 Chrome DevTools MCP가 사용 가능하면 이를 대안으로 먼저 검토한다. DevTools의 `list_pages` 또는 새 local page 생성 가능 여부를 확인하기 전에는 브라우저 검증이 불가능하다고 결론내리지 않는다.
+- local 검증 전에는 dev server가 실제로 listen 중인지 확인하고, 필요한 경우 `npm run dev`로 시작한다. 인증이 필요한 흐름에서는 사용자가 허가한 테스트 계정 또는 기존 로컬 세션만 사용하며 credential, Cookie, Authorization 값은 기록하지 않는다.
 
 [GitHub 사용]
 - PR 리뷰 반영, unresolved review thread 확인, GitHub Actions 실패 원인 확인, 이슈 맥락 확인이 필요한 작업에서 사용한다.
