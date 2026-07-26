@@ -68,7 +68,7 @@ export interface ListSimulationsResponse {
 
 export interface CreateSimulationBody {
   title: string;
-  chatSessionId?: string;
+  chatSessionId?: string | null;
 }
 
 export const LAB_INPUT_TEMPLATE_GROUPS = {
@@ -99,7 +99,81 @@ export function isLabInputTemplate(value: unknown): value is LabInputTemplate {
 
 export interface UpdateSimulationBody {
   title?: string;
+  /** Legacy chat/LLM draft contract. Manual Lab snapshots use PUT /parameters. */
   parameters?: SimulationParametersDto;
+}
+
+export type ManualSimulationAlloyType = 'aluminum' | 'ndfeb';
+
+export interface ManualSimulationParameterValue {
+  parameterName: string;
+  occurrence: number;
+  value: string | null;
+}
+
+export interface SimulationParameterDictionaryMapping {
+  /** Lab trace metadata only. This field must never be sent in the manual PUT body. */
+  inputName: string;
+  parameterName: string;
+  occurrence: number;
+  mappingSource: 'document' | 'indexed_template_extension';
+}
+
+export interface SimulationParameterDictionary {
+  dictionaryVersion: string;
+  sourceDocument: string;
+  parameterCount: number;
+  mappings: SimulationParameterDictionaryMapping[];
+  requestPayload: {
+    parameterDictionaryVersion: string;
+    parameters: ManualSimulationParameterValue[];
+  };
+  unmappedInputNames: string[];
+}
+
+export interface SimulationInputTemplateSummary {
+  inputTemplate: string;
+  alloyType: ManualSimulationAlloyType;
+}
+
+export interface SimulationInputTemplateList {
+  templateCount: number;
+  templates: SimulationInputTemplateSummary[];
+}
+
+export interface SimulationInputTemplateDetail {
+  inputTemplate: string;
+  alloyType: ManualSimulationAlloyType;
+  dictionaryVersion: string;
+  inputTemplateVersion: string;
+  parameterCount: number;
+  requestPayload: {
+    simulationName: null;
+    alloyType: ManualSimulationAlloyType;
+    inputTemplate: string;
+    inputTemplateVersion: string | null;
+    parameterDictionaryVersion: string;
+    parameters: ManualSimulationParameterValue[];
+    mpiNodes: string[];
+  };
+  unmappedInputNames: string[];
+}
+
+export interface ReplaceManualSimulationParametersBody {
+  alloyType: ManualSimulationAlloyType;
+  inputTemplate: string;
+  inputTemplateVersion?: string | null;
+  parameterDictionaryVersion: string;
+  parameters: ManualSimulationParameterValue[];
+}
+
+export interface ManualSimulationParametersSnapshot {
+  contract: 'lab_parameter_dictionary_v1';
+  alloyType: ManualSimulationAlloyType;
+  inputTemplate: string;
+  inputTemplateVersion: string | null;
+  parameterDictionaryVersion: string;
+  parameters: ManualSimulationParameterValue[];
 }
 
 export interface InputPreview {
@@ -207,6 +281,47 @@ export function updateSimulation(
     method: 'PATCH',
     body: JSON.stringify(body),
   });
+}
+
+export function getSimulationParameterDictionary(): Promise<SimulationParameterDictionary> {
+  return apiRequest<SimulationParameterDictionary>('/api/v1/simulation-parameter-dictionary');
+}
+
+export function listSimulationInputTemplates(): Promise<SimulationInputTemplateList> {
+  return apiRequest<SimulationInputTemplateList>('/api/v1/simulation-input-templates');
+}
+
+export function getSimulationInputTemplate(
+  inputTemplate: string,
+): Promise<SimulationInputTemplateDetail> {
+  return apiRequest<SimulationInputTemplateDetail>(
+    `/api/v1/simulation-input-templates/${encodePathSegment(inputTemplate)}`,
+  );
+}
+
+export function replaceManualSimulationParameters(
+  simulationId: string,
+  body: ReplaceManualSimulationParametersBody,
+): Promise<SimulationDetail> {
+  return apiRequest<SimulationDetail>(
+    `/api/v1/simulations/${encodePathSegment(simulationId)}/parameters`,
+    {
+      method: 'PUT',
+      body: JSON.stringify({
+        alloyType: body.alloyType,
+        inputTemplate: body.inputTemplate,
+        ...(body.inputTemplateVersion !== undefined
+          ? { inputTemplateVersion: body.inputTemplateVersion }
+          : {}),
+        parameterDictionaryVersion: body.parameterDictionaryVersion,
+        parameters: body.parameters.map(parameter => ({
+          parameterName: parameter.parameterName,
+          occurrence: parameter.occurrence,
+          value: parameter.value,
+        })),
+      }),
+    },
+  );
 }
 
 export function getSimulationInputPreview(simulationId: string): Promise<InputPreview> {

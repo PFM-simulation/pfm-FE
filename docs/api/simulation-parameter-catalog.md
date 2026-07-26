@@ -2,7 +2,7 @@
 
 ## Purpose and contract boundary
 
-This document is the project specification for the Lab simulation parameter catalog used by the `/simulation2` parameter editor. The code source is `lib/api/labSimulationParameterCatalog.ts`.
+This document preserves the legacy/LLM typed parameter catalog used by the `/simulation2` compatibility editor. The current manual editor does not use this list as its data source: it reads the backend template detail and saves the 143-row `(parameterName, occurrence, value)` snapshot with `PUT /simulations/{simulationId}/parameters`. The legacy code source is `lib/api/labSimulationParameterCatalog.ts`.
 
 - The catalog contains 12 ordered UI categories and 133 exact key-label entries.
 - A catalog `key` is case-sensitive and is preserved exactly when it becomes a key in the simulation `parameters` request object.

@@ -31,7 +31,7 @@ import {
   LAB_SIMULATION_PARAMETER_CATEGORIES,
   type LabSimulationParameterKey,
 } from '@/lib/api/labSimulationParameterCatalog';
-import { LAB_INPUT_TEMPLATE_GROUPS } from '@/lib/api/simulations';
+import type { SimulationInputTemplateSummary } from '@/lib/api/simulations';
 import { cn } from '@/lib/utils';
 
 import type { EditableSimulationParameters, ManualParameterValue, WorkflowState } from './workflowTypes';
@@ -54,8 +54,203 @@ function formatManualParameterValue(value: ManualParameterValue): string {
   return String(value);
 }
 
+function getRuntimeParameterIndexFromValidationPath(field: string): number | null {
+  const match = /(?:^|\.)parameters(?:\.parameters)?(?:\.|\[)(\d+)(?:\.|\]|$)/.exec(field);
+  if (!match) return null;
+
+  const index = Number(match[1]);
+  return Number.isInteger(index) && index >= 0 ? index : null;
+}
+
+interface RuntimeParameterFieldsProps {
+  editableParams: EditableSimulationParameters;
+  inputTemplates: SimulationInputTemplateSummary[];
+  autoFocusFirstParameter: boolean;
+  hasUnsavedChanges: boolean;
+  validationInvalidFields: string[];
+  validationErrors: ValidationErrorItem[];
+  validationUserMessage: string;
+  isLoading: boolean;
+  isSubmissionLocked: boolean;
+  onInputTemplateChange: (value: string) => void | Promise<void>;
+  onRuntimeParameterValueChange: (
+    parameterName: string,
+    occurrence: number,
+    value: string | null,
+  ) => void;
+  onSaveParameters: () => void | Promise<void>;
+}
+
+function RuntimeParameterFields({
+  editableParams,
+  inputTemplates,
+  autoFocusFirstParameter,
+  hasUnsavedChanges,
+  validationInvalidFields,
+  validationErrors,
+  validationUserMessage,
+  isLoading,
+  isSubmissionLocked,
+  onInputTemplateChange,
+  onRuntimeParameterValueChange,
+  onSaveParameters,
+}: RuntimeParameterFieldsProps) {
+  const { language, t } = useOptionalLanguage();
+  const fieldIdPrefix = useId();
+  const runtimeParameters = editableParams.runtimeParameters ?? [];
+  const invalidParameterIndexes = new Set(
+    [...validationInvalidFields, ...validationErrors.map(error => error.field)]
+      .map(getRuntimeParameterIndexFromValidationPath)
+      .filter((index): index is number => index !== null),
+  );
+  const currentTemplateIsListed = inputTemplates.some(
+    template => template.inputTemplate === editableParams.inputTemplate,
+  );
+
+  return (
+    <div className="space-y-4 text-sm">
+      <div className="grid gap-3 rounded-[var(--pfm-radius-control,0.5rem)] border border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface-subtle,#f8fafc)] p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+        <div className="min-w-0 space-y-1.5">
+          <Label htmlFor={`${fieldIdPrefix}-runtime-template`} className="text-xs text-[var(--pfm-text-muted,#64748b)]">
+            {t('simulation2.parameters.inputTemplate')}
+          </Label>
+          <select
+            id={`${fieldIdPrefix}-runtime-template`}
+            name="inputTemplate"
+            value={editableParams.inputTemplate}
+            disabled={isLoading || isSubmissionLocked}
+            onChange={event => void onInputTemplateChange(event.target.value)}
+            className="flex h-10 w-full rounded-[var(--pfm-radius-control,0.5rem)] border border-input bg-background px-3 py-2 text-sm shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-[var(--pfm-primary,#07539a)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 [@media(pointer:coarse)]:h-11"
+          >
+            <option value="">{t('simulation2.parameters.selectInputTemplateOption')}</option>
+            {!currentTemplateIsListed && editableParams.inputTemplate && (
+              <option value={editableParams.inputTemplate}>{editableParams.inputTemplate}</option>
+            )}
+            {(['aluminum', 'ndfeb'] as const).map(alloyType => {
+              const templates = inputTemplates.filter(template => template.alloyType === alloyType);
+              if (templates.length === 0) return null;
+
+              return (
+                <optgroup key={alloyType} label={alloyType === 'aluminum' ? 'Aluminum' : 'NdFeB'}>
+                  {templates.map(template => (
+                    <option key={template.inputTemplate} value={template.inputTemplate}>
+                      {template.inputTemplate}
+                    </option>
+                  ))}
+                </optgroup>
+              );
+            })}
+          </select>
+        </div>
+        <dl className="min-w-32 rounded-[var(--pfm-radius-control,0.5rem)] bg-[var(--pfm-surface,#fff)] px-3 py-2 text-xs">
+          <dt className="text-[var(--pfm-text-muted,#64748b)]">
+            {language === 'ko' ? '합금 계열' : 'Alloy family'}
+          </dt>
+          <dd className="mt-0.5 font-medium">{editableParams.alloyType ?? '—'}</dd>
+        </dl>
+      </div>
+
+      <Accordion
+        type="single"
+        defaultValue="runtime-parameters"
+        collapsible
+        className="overflow-hidden rounded-[var(--pfm-radius-panel,0.75rem)] border border-[var(--pfm-border,#e2e8f0)]"
+        aria-label="Simulation parameters"
+      >
+        <AccordionItem value="runtime-parameters" className="border-0 px-3">
+          <AccordionTrigger
+            aria-label={`Lab parameters, ${runtimeParameters.length} parameters`}
+            className="min-h-11 gap-3 py-3 text-left text-sm hover:no-underline focus-visible:ring-2 focus-visible:ring-[var(--pfm-primary,#07539a)] focus-visible:ring-offset-2"
+          >
+            <span className="flex min-w-0 flex-1 items-center justify-between gap-3 pr-1">
+              <span className="font-semibold">
+                {language === 'ko' ? 'Lab 파라미터' : 'Lab parameters'}
+              </span>
+              <span className="shrink-0 text-xs font-normal text-[var(--pfm-text-muted,#64748b)]">
+                {runtimeParameters.length} parameters
+              </span>
+            </span>
+          </AccordionTrigger>
+          <AccordionContent className="pt-1">
+            <div className={cn('grid gap-3', styles.catalogParameterGrid)}>
+              {runtimeParameters.map((parameter, index) => {
+                const inputId = `${fieldIdPrefix}-runtime-parameter-${index}`;
+                const errorId = `${inputId}-error`;
+                const isInvalid = invalidParameterIndexes.has(index);
+                const messages = Array.from(new Set(
+                  validationErrors
+                    .filter(error => getRuntimeParameterIndexFromValidationPath(error.field) === index)
+                    .map(error => error.message.trim())
+                    .filter(Boolean),
+                ));
+
+                return (
+                  <div
+                    key={`${parameter.parameterName}\u0000${parameter.occurrence}`}
+                    className="min-w-0 space-y-1.5"
+                  >
+                    <Label
+                      htmlFor={inputId}
+                      className="min-w-0 text-xs leading-5 text-[var(--pfm-text-muted,#64748b)]"
+                    >
+                      {parameter.parameterName} ({language === 'ko' ? '순번' : 'occurrence'} {parameter.occurrence})
+                    </Label>
+                    <Input
+                      id={inputId}
+                      name={`parameters.${index}.value`}
+                      type="text"
+                      inputMode="text"
+                      value={parameter.value ?? ''}
+                      autoFocus={autoFocusFirstParameter && index === 0}
+                      aria-invalid={isInvalid || undefined}
+                      aria-describedby={isInvalid ? errorId : undefined}
+                      onChange={event => onRuntimeParameterValueChange(
+                        parameter.parameterName,
+                        parameter.occurrence,
+                        event.target.value === '' ? null : event.target.value,
+                      )}
+                      className={cn(
+                        'h-9 text-sm [@media(pointer:coarse)]:h-11',
+                        isInvalid && 'border-destructive focus-visible:ring-destructive',
+                      )}
+                    />
+                    {isInvalid && (
+                      <div id={errorId} role="alert" className="space-y-1 text-xs text-destructive">
+                        {(messages.length > 0 ? messages : [validationUserMessage])
+                          .filter(Boolean)
+                          .map(message => <p key={message}>{message}</p>)}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </AccordionContent>
+        </AccordionItem>
+      </Accordion>
+
+      <div className="flex justify-end border-t border-[var(--pfm-border,#e2e8f0)] pt-4">
+        <Button
+          type="button"
+          className="h-10 min-w-28 text-sm [@media(pointer:coarse)]:h-12"
+          disabled={
+            isLoading
+            || isSubmissionLocked
+            || !hasUnsavedChanges
+            || !editableParams.inputTemplate
+          }
+          onClick={() => void onSaveParameters()}
+        >
+          {isLoading ? t('simulation2.parameters.saving') : t('simulation2.parameters.save')}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 interface EditableParameterFieldsProps {
   editableParams: EditableSimulationParameters;
+  inputTemplates: SimulationInputTemplateSummary[];
   autoFocusAlloySystem: boolean;
   hasUnsavedChanges: boolean;
   displayMissingFields: string[];
@@ -81,7 +276,7 @@ interface EditableParameterFieldsProps {
   onCoolingRateChange: (value: string) => void;
   onDimensionChange: (value: string) => void;
   onGridSizeChange: (index: number, value: string) => void;
-  onInputTemplateChange: (value: EditableSimulationParameters['inputTemplate']) => void;
+  onInputTemplateChange: (value: EditableSimulationParameters['inputTemplate']) => void | Promise<void>;
   onSimulationTypeChange: (value: EditableSimulationParameters['simulationType']) => void;
   onExtraParameterChange: (key: LabSimulationParameterKey, rawValue: string) => void;
   onSaveParameters: () => void | Promise<void>;
@@ -89,6 +284,7 @@ interface EditableParameterFieldsProps {
 
 function EditableParameterFields({
   editableParams,
+  inputTemplates,
   autoFocusAlloySystem,
   hasUnsavedChanges,
   displayMissingFields,
@@ -451,15 +647,23 @@ function EditableParameterFields({
               </SelectItem>
               <SelectGroup>
                 <SelectLabel>Aluminum</SelectLabel>
-                {LAB_INPUT_TEMPLATE_GROUPS.aluminum.map(template => (
-                  <SelectItem key={template} value={template}>{template}</SelectItem>
-                ))}
+                {inputTemplates
+                  .filter(template => template.alloyType === 'aluminum')
+                  .map(template => (
+                    <SelectItem key={template.inputTemplate} value={template.inputTemplate}>
+                      {template.inputTemplate}
+                    </SelectItem>
+                  ))}
               </SelectGroup>
               <SelectGroup>
                 <SelectLabel>NdFeB</SelectLabel>
-                {LAB_INPUT_TEMPLATE_GROUPS.ndfeb.map(template => (
-                  <SelectItem key={template} value={template}>{template}</SelectItem>
-                ))}
+                {inputTemplates
+                  .filter(template => template.alloyType === 'ndfeb')
+                  .map(template => (
+                    <SelectItem key={template.inputTemplate} value={template.inputTemplate}>
+                      {template.inputTemplate}
+                    </SelectItem>
+                  ))}
               </SelectGroup>
             </SelectContent>
           </Select>
@@ -715,6 +919,7 @@ function EditableParameterFields({
 
 interface ParameterPanelProps {
   editableParams: EditableSimulationParameters;
+  inputTemplates?: SimulationInputTemplateSummary[];
   autoFocusAlloySystem?: boolean;
   hasUnsavedChanges: boolean;
   validationErrorDetails: WorkflowState['errorDetails'] | null;
@@ -725,6 +930,8 @@ interface ParameterPanelProps {
   hasInvalidNumericDraft: boolean;
   invalidExtraParameterKeys: string[];
   isLoading: boolean;
+  isTemplateLoading?: boolean;
+  templateLoadError?: string | null;
   isSubmissionLocked?: boolean;
   mpiPartition: unknown[] | null;
   expectedProcessCount: number | null;
@@ -738,14 +945,20 @@ interface ParameterPanelProps {
   onCoolingRateChange: (value: string) => void;
   onDimensionChange: (value: string) => void;
   onGridSizeChange: (index: number, value: string) => void;
-  onInputTemplateChange: (value: EditableSimulationParameters['inputTemplate']) => void;
+  onInputTemplateChange: (value: EditableSimulationParameters['inputTemplate']) => void | Promise<void>;
   onSimulationTypeChange: (value: EditableSimulationParameters['simulationType']) => void;
   onExtraParameterChange: (key: LabSimulationParameterKey, rawValue: string) => void;
+  onRuntimeParameterValueChange?: (
+    parameterName: string,
+    occurrence: number,
+    value: string | null,
+  ) => void;
   onSaveParameters: () => void | Promise<void>;
 }
 
 export function ParameterPanel({
   editableParams,
+  inputTemplates = [],
   autoFocusAlloySystem = false,
   hasUnsavedChanges,
   validationErrorDetails,
@@ -756,6 +969,8 @@ export function ParameterPanel({
   hasInvalidNumericDraft,
   invalidExtraParameterKeys,
   isLoading,
+  isTemplateLoading = false,
+  templateLoadError = null,
   isSubmissionLocked = false,
   mpiPartition,
   expectedProcessCount,
@@ -772,6 +987,7 @@ export function ParameterPanel({
   onInputTemplateChange,
   onSimulationTypeChange,
   onExtraParameterChange,
+  onRuntimeParameterValueChange = () => {},
   onSaveParameters,
 }: ParameterPanelProps) {
   const { language, t } = useOptionalLanguage();
@@ -860,38 +1076,69 @@ export function ParameterPanel({
             {t('simulation2.parameters.numericDraftError')}
           </div>
         )}
-        <EditableParameterFields
-          editableParams={editableParams}
-          autoFocusAlloySystem={autoFocusAlloySystem}
-          hasUnsavedChanges={hasUnsavedChanges}
-          displayMissingFields={displayMissingFields}
-          getParameterInputClass={getParameterInputClass}
-          isParameterFieldInvalid={isParameterFieldInvalid}
-          validationInvalidFields={validationInvalidFields}
-          validationErrors={validationErrors}
-          validationUserMessage={validationUserMessage}
-          numericDraftDescriptionId={numericDraftDescriptionId}
-          manualParameterInputs={manualParameterInputs}
-          hasInvalidNumericDraft={hasInvalidNumericDraft}
-          invalidExtraParameterKeys={invalidExtraParameterKeys}
-          isLoading={isLoading}
-          isSubmissionLocked={isSubmissionLocked}
-          mpiPartition={mpiPartition}
-          expectedProcessCount={expectedProcessCount}
-          onAlloySystemChange={onAlloySystemChange}
-          onSolventChange={onSolventChange}
-          onSoluteElementChange={onSoluteElementChange}
-          onSoluteWeightChange={onSoluteWeightChange}
-          onAddSolute={onAddSolute}
-          onRemoveSolute={onRemoveSolute}
-          onCoolingRateChange={onCoolingRateChange}
-          onDimensionChange={onDimensionChange}
-          onGridSizeChange={onGridSizeChange}
-          onInputTemplateChange={onInputTemplateChange}
-          onSimulationTypeChange={onSimulationTypeChange}
-          onExtraParameterChange={onExtraParameterChange}
-          onSaveParameters={onSaveParameters}
-        />
+        {templateLoadError && (
+          <div
+            className="rounded-[var(--pfm-radius-control,0.5rem)] border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+            role="alert"
+          >
+            {templateLoadError}
+          </div>
+        )}
+        {isTemplateLoading && (
+          <p className="text-xs text-[var(--pfm-text-muted,#64748b)]" role="status">
+            {language === 'ko' ? '입력 템플릿을 불러오는 중입니다.' : 'Loading input template…'}
+          </p>
+        )}
+        {editableParams.runtimeParameters ? (
+          <RuntimeParameterFields
+            editableParams={editableParams}
+            inputTemplates={inputTemplates}
+            autoFocusFirstParameter={autoFocusAlloySystem}
+            hasUnsavedChanges={hasUnsavedChanges}
+            validationInvalidFields={validationInvalidFields}
+            validationErrors={validationErrors}
+            validationUserMessage={validationUserMessage}
+            isLoading={isLoading}
+            isSubmissionLocked={isSubmissionLocked || isTemplateLoading}
+            onInputTemplateChange={onInputTemplateChange}
+            onRuntimeParameterValueChange={onRuntimeParameterValueChange}
+            onSaveParameters={onSaveParameters}
+          />
+        ) : (
+          <EditableParameterFields
+            editableParams={editableParams}
+            inputTemplates={inputTemplates}
+            autoFocusAlloySystem={autoFocusAlloySystem}
+            hasUnsavedChanges={hasUnsavedChanges}
+            displayMissingFields={displayMissingFields}
+            getParameterInputClass={getParameterInputClass}
+            isParameterFieldInvalid={isParameterFieldInvalid}
+            validationInvalidFields={validationInvalidFields}
+            validationErrors={validationErrors}
+            validationUserMessage={validationUserMessage}
+            numericDraftDescriptionId={numericDraftDescriptionId}
+            manualParameterInputs={manualParameterInputs}
+            hasInvalidNumericDraft={hasInvalidNumericDraft}
+            invalidExtraParameterKeys={invalidExtraParameterKeys}
+            isLoading={isLoading}
+            isSubmissionLocked={isSubmissionLocked || isTemplateLoading}
+            mpiPartition={mpiPartition}
+            expectedProcessCount={expectedProcessCount}
+            onAlloySystemChange={onAlloySystemChange}
+            onSolventChange={onSolventChange}
+            onSoluteElementChange={onSoluteElementChange}
+            onSoluteWeightChange={onSoluteWeightChange}
+            onAddSolute={onAddSolute}
+            onRemoveSolute={onRemoveSolute}
+            onCoolingRateChange={onCoolingRateChange}
+            onDimensionChange={onDimensionChange}
+            onGridSizeChange={onGridSizeChange}
+            onInputTemplateChange={onInputTemplateChange}
+            onSimulationTypeChange={onSimulationTypeChange}
+            onExtraParameterChange={onExtraParameterChange}
+            onSaveParameters={onSaveParameters}
+          />
+        )}
       </div>
     </section>
   );

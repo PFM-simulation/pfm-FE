@@ -31,6 +31,15 @@ const editableParams: ComponentProps<typeof ParameterPanel>['editableParams'] = 
 
 const parameterPanelProps = {
   editableParams,
+  inputTemplates: [
+    { inputTemplate: 'alfemnsi_recycle', alloyType: 'aluminum' as const },
+    { inputTemplate: 'alsi_dendritic', alloyType: 'aluminum' as const },
+    { inputTemplate: 'alsi_eutectic', alloyType: 'aluminum' as const },
+    { inputTemplate: 'benchmark_5comp', alloyType: 'aluminum' as const },
+    { inputTemplate: '3d_surface_nucleation', alloyType: 'ndfeb' as const },
+    { inputTemplate: 'spot_nucleation', alloyType: 'ndfeb' as const },
+    { inputTemplate: 'surface_nucleation', alloyType: 'ndfeb' as const },
+  ],
   hasUnsavedChanges: false,
   validationErrorDetails: null,
   displayMissingFields: [],
@@ -60,6 +69,7 @@ const parameterPanelProps = {
   onInputTemplateChange: vi.fn(),
   onSimulationTypeChange: vi.fn(),
   onExtraParameterChange: vi.fn(),
+  onRuntimeParameterValueChange: vi.fn(),
   onSaveParameters: vi.fn(),
 } satisfies ComponentProps<typeof ParameterPanel>;
 
@@ -78,6 +88,63 @@ async function expandParameterCategory(
 }
 
 describe('ParameterPanel', () => {
+  it('renders the backend template snapshot as exact string-or-null runtime inputs', () => {
+    const onRuntimeParameterValueChange = vi.fn();
+    render(
+      <ParameterPanel
+        {...parameterPanelProps}
+        editableParams={{
+          ...editableParams,
+          alloyType: 'aluminum',
+          inputTemplate: 'alsi_dendritic',
+          inputTemplateVersion: 'template-v1',
+          parameterDictionaryVersion: 'dictionary-v1',
+          runtimeParameters: [
+            {
+              parameterName: 'Cooling rate',
+              occurrence: 1,
+              value: '1.0D-3',
+            },
+            {
+              parameterName: 'Phase',
+              occurrence: 1,
+              value: null,
+            },
+          ],
+        }}
+        hasUnsavedChanges
+        onRuntimeParameterValueChange={onRuntimeParameterValueChange}
+      />,
+    );
+
+    expect(screen.getByRole('combobox', { name: 'Input template' })).toHaveValue(
+      'alsi_dendritic',
+    );
+    const coolingInput = screen.getByRole('textbox', {
+      name: 'Cooling rate (occurrence 1)',
+    });
+    expect(coolingInput).toHaveValue('1.0D-3');
+    const phaseInput = screen.getByRole('textbox', {
+      name: 'Phase (occurrence 1)',
+    });
+    expect(phaseInput).toHaveValue('');
+
+    fireEvent.change(phaseInput, { target: { value: "'LIQUID:L'" } });
+    expect(onRuntimeParameterValueChange).toHaveBeenCalledWith(
+      'Phase',
+      1,
+      "'LIQUID:L'",
+    );
+
+    fireEvent.change(coolingInput, { target: { value: '' } });
+    expect(onRuntimeParameterValueChange).toHaveBeenLastCalledWith(
+      'Cooling rate',
+      1,
+      null,
+    );
+    expect(screen.getByRole('button', { name: 'Save parameters' })).toBeEnabled();
+  });
+
   it('gives every visible field a stable, unique id, name, and accessible label', () => {
     const { container, rerender } = render(
       <form>

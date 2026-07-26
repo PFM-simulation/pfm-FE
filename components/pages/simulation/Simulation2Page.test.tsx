@@ -27,6 +27,10 @@ const mocks = vi.hoisted(() => ({
   createSimulation: vi.fn(),
   getSimulation: vi.fn(),
   getSimulationInputPreview: vi.fn(),
+  getSimulationInputTemplate: vi.fn(),
+  getSimulationParameterDictionary: vi.fn(),
+  listSimulationInputTemplates: vi.fn(),
+  replaceManualSimulationParameters: vi.fn(),
   submitSimulationJob: vi.fn(),
   updateSimulation: vi.fn(),
   cancelJob: vi.fn(),
@@ -141,6 +145,10 @@ vi.mock('@/lib/api/simulations', () => ({
   createSimulation: mocks.createSimulation,
   getSimulation: mocks.getSimulation,
   getSimulationInputPreview: mocks.getSimulationInputPreview,
+  getSimulationInputTemplate: mocks.getSimulationInputTemplate,
+  getSimulationParameterDictionary: mocks.getSimulationParameterDictionary,
+  listSimulationInputTemplates: mocks.listSimulationInputTemplates,
+  replaceManualSimulationParameters: mocks.replaceManualSimulationParameters,
   LAB_INPUT_TEMPLATE_GROUPS: {
     aluminum: [
       'alfemnsi_recycle',
@@ -373,6 +381,64 @@ function createEditableParameterDraft() {
   };
 }
 
+const manualParameterDictionary = {
+  dictionaryVersion: 'dictionary-v1',
+  sourceDocument: 'lab-parameter-dictionary.json',
+  parameterCount: 2,
+  mappings: [
+    {
+      inputName: 'nABT',
+      parameterName: 'Number of alloy elements',
+      occurrence: 1,
+      mappingSource: 'document',
+    },
+    {
+      inputName: 'COOLRATE',
+      parameterName: 'Cooling rate',
+      occurrence: 1,
+      mappingSource: 'document',
+    },
+  ],
+  requestPayload: {
+    parameterDictionaryVersion: 'dictionary-v1',
+    parameters: [
+      { parameterName: 'Number of alloy elements', occurrence: 1, value: null },
+      { parameterName: 'Cooling rate', occurrence: 1, value: null },
+    ],
+  },
+  unmappedInputNames: [],
+};
+
+const manualInputTemplateDetail = {
+  inputTemplate: 'alsi_dendritic',
+  alloyType: 'aluminum',
+  dictionaryVersion: 'dictionary-v1',
+  inputTemplateVersion: 'template-v1',
+  parameterCount: 2,
+  requestPayload: {
+    simulationName: null,
+    alloyType: 'aluminum',
+    inputTemplate: 'alsi_dendritic',
+    inputTemplateVersion: 'template-v1',
+    parameterDictionaryVersion: 'dictionary-v1',
+    parameters: [
+      { parameterName: 'Number of alloy elements', occurrence: 1, value: '2' },
+      { parameterName: 'Cooling rate', occurrence: 1, value: '-5.0D0' },
+    ],
+    mpiNodes: [],
+  },
+  unmappedInputNames: [],
+};
+
+const manualParameterSnapshot = {
+  contract: 'lab_parameter_dictionary_v1',
+  alloyType: 'aluminum',
+  inputTemplate: 'alsi_dendritic',
+  inputTemplateVersion: 'template-v1',
+  parameterDictionaryVersion: 'dictionary-v1',
+  parameters: manualInputTemplateDetail.requestPayload.parameters,
+};
+
 function mockReadyParameterSession(overrides: Record<string, unknown> = {}) {
   mockRestoredSession({
     status: 'ready',
@@ -500,6 +566,20 @@ describe('Simulation2Page chat input', () => {
       updatedAt: '2026-05-15T00:00:02.000Z',
     });
     mocks.listSimulationResults.mockResolvedValue({ items: [] });
+    mocks.listSimulationInputTemplates.mockResolvedValue({
+      templateCount: 7,
+      templates: [
+        { inputTemplate: 'alfemnsi_recycle', alloyType: 'aluminum' },
+        { inputTemplate: 'alsi_dendritic', alloyType: 'aluminum' },
+        { inputTemplate: 'alsi_eutectic', alloyType: 'aluminum' },
+        { inputTemplate: 'benchmark_5comp', alloyType: 'aluminum' },
+        { inputTemplate: '3d_surface_nucleation', alloyType: 'ndfeb' },
+        { inputTemplate: 'spot_nucleation', alloyType: 'ndfeb' },
+        { inputTemplate: 'surface_nucleation', alloyType: 'ndfeb' },
+      ],
+    });
+    mocks.getSimulationParameterDictionary.mockResolvedValue(manualParameterDictionary);
+    mocks.getSimulationInputTemplate.mockResolvedValue(manualInputTemplateDetail);
     mocks.getResult.mockResolvedValue({
       resultId: 'result-1',
       simulationId: 'sim-1',
@@ -603,6 +683,102 @@ describe('Simulation2Page chat input', () => {
     expect(mocks.sendChatSessionMessage).toHaveBeenCalledWith('session-1', { content: 'Al-Si alloy' });
     expect(textarea).toHaveValue('');
   });
+
+  it('reflects every documented LLM response parameter in its individual parameter input', async () => {
+    const user = userEvent.setup();
+    mocks.sendChatSessionMessage.mockResolvedValue({
+      userMessage: {
+        messageId: 'user-message-1',
+        role: 'user',
+        content: 'Build an Al-Si case',
+        createdAt: '2026-07-26T00:00:00.000Z',
+      },
+      assistantMessage: {
+        messageId: 'assistant-message-1',
+        role: 'assistant',
+        content: 'The draft parameters are ready.',
+        createdAt: '2026-07-26T00:00:01.000Z',
+      },
+      simulationDraft: {
+        simulationId: 'llm-sim-1',
+        status: 'draft',
+      },
+    });
+    mocks.getSimulation.mockResolvedValue({
+      simulationId: 'llm-sim-1',
+      title: 'LLM simulation',
+      status: 'draft',
+      chatSessionId: 'session-1',
+      simulationType: 'equiaxed_solidification',
+      alloySystem: null,
+      composition: null,
+      parameters: {
+        alloy: 'Al-Si',
+        dimension: '3D',
+        gridSize: [64, 32, 16],
+        mpiPartition: [4, 2, 1],
+        coolingRate: 8,
+        temperatureRange: {
+          initial: 933,
+          final: 700,
+        },
+        interfaceWidth: 4,
+        nucleationInterval: 20,
+        phases: ['LIQUID', 'FCC_A1'],
+        output: {
+          graphic_output_period_steps: 25,
+        },
+      },
+      isExecutable: false,
+      missingFields: [],
+      createdAt: '2026-07-26T00:00:00.000Z',
+      updatedAt: '2026-07-26T00:00:01.000Z',
+    });
+
+    const textarea = renderPage();
+    await user.type(textarea, 'Build an Al-Si case{enter}');
+    await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
+
+    expect(await screen.findByRole('textbox', { name: 'Alloy system' })).toHaveValue('Al-Si');
+    expect(screen.getByRole('textbox', { name: 'Dimension' })).toHaveValue('3D');
+
+    await expandParameterCategory('Process Conditions');
+    expect(screen.getByRole('textbox', { name: 'Cooling rate' })).toHaveValue('8');
+
+    await expandParameterCategory('Domain & Grid');
+    expect(screen.getByRole('textbox', {
+      name: 'Number of MPI partitions in X direction',
+    })).toHaveValue('4');
+    expect(screen.getByRole('textbox', {
+      name: 'Number of MPI partitions in Y direction',
+    })).toHaveValue('2');
+    expect(screen.getByRole('textbox', {
+      name: 'Number of MPI partitions in Z direction',
+    })).toHaveValue('1');
+
+    await expandParameterCategory('Thermodynamics');
+    expect(screen.getByRole('textbox', {
+      name: 'Maximum temperature for thermodynamic calculation',
+    })).toHaveValue('933');
+    expect(screen.getByRole('textbox', {
+      name: 'Minimum temperature for thermodynamic calculation',
+    })).toHaveValue('700');
+
+    await expandParameterCategory('Phase-Field Parameters');
+    expect(screen.getByRole('textbox', {
+      name: 'Phase-field interface width',
+    })).toHaveValue('4');
+
+    await expandParameterCategory('Nucleation');
+    expect(screen.getByRole('textbox', {
+      name: 'Nucleation check interval',
+    })).toHaveValue('20');
+
+    await expandParameterCategory('Output Configuration');
+    expect(screen.getByRole('textbox', {
+      name: 'Field data output interval',
+    })).toHaveValue('25');
+  }, 15_000);
 
   it('allows ADMIN users to rate assistant chat responses', async () => {
     const user = userEvent.setup();
@@ -1013,7 +1189,7 @@ describe('Simulation2Page chat input', () => {
     const user = userEvent.setup();
     const createdSimulation = {
       simulationId: 'manual-sim-1',
-      title: 'Al-Si manual simulation',
+      title: 'Manual PFM manual simulation',
       status: 'draft',
       chatSessionId: 'session-1',
       simulationType: null,
@@ -1035,28 +1211,19 @@ describe('Simulation2Page chat input', () => {
     const readySimulation = {
       ...createdSimulation,
       status: 'ready',
-      simulationType: 'spinodal',
-      alloySystem: 'Al-Si',
-      composition: {
-        solvent: 'Al',
-        solutes: {
-          Si: 0.07,
-        },
-      },
       parameters: {
-        inputTemplate: 'alsi_dendritic',
-        COOLRATE: 5,
-        dimension: '2D',
-        IMORI: 500,
-        JMORI: 1,
-        KMORI: 500,
+        ...manualParameterSnapshot,
+        parameters: [
+          { parameterName: 'Number of alloy elements', occurrence: 1, value: '2' },
+          { parameterName: 'Cooling rate', occurrence: 1, value: '-7.5D0' },
+        ],
       },
       isExecutable: true,
       missingFields: [],
       updatedAt: '2026-07-23T00:01:00.000Z',
     };
     mocks.createSimulation.mockResolvedValue(createdSimulation);
-    mocks.updateSimulation.mockResolvedValue(readySimulation);
+    mocks.replaceManualSimulationParameters.mockResolvedValue(readySimulation);
     mocks.getSimulation.mockResolvedValue(readySimulation);
     mocks.getSimulationInputPreview.mockResolvedValue({
       simulationId: 'manual-sim-1',
@@ -1080,45 +1247,30 @@ describe('Simulation2Page chat input', () => {
     await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
     await user.click(screen.getByRole('button', { name: 'Enter parameters manually' }));
 
-    const alloySystemInput = screen.getByRole('textbox', { name: 'Alloy system' });
-    expect(alloySystemInput).toHaveFocus();
-    await user.type(alloySystemInput, 'Al-Si');
-    await user.type(screen.getByRole('textbox', { name: 'Base element' }), 'Al');
-    await user.click(screen.getByRole('button', { name: 'Add element' }));
+    const templateSelect = await screen.findByRole('combobox', { name: 'Input template' });
+    await user.selectOptions(templateSelect, 'alsi_dendritic');
+    expect(mocks.getSimulationInputTemplate).toHaveBeenCalledWith('alsi_dendritic');
 
-    const soluteElementInput = screen.getByRole('textbox', {
-      name: 'Composition 1 Parameter name',
+    const coolingRateInput = await screen.findByRole('textbox', {
+      name: 'Cooling rate (occurrence 1)',
     });
-    await user.clear(soluteElementInput);
-    await user.type(soluteElementInput, 'Si');
-    const soluteValueInput = screen.getByRole('textbox', {
-      name: 'Composition Si Value',
-    });
-    await user.clear(soluteValueInput);
-    await user.type(soluteValueInput, '0.07');
-
-    await user.click(screen.getByRole('combobox', { name: 'Input template' }));
-    await user.click(await screen.findByRole('option', { name: 'alsi_dendritic' }));
-    await user.click(screen.getByRole('combobox', { name: 'Simulation type' }));
-    await user.click(await screen.findByRole('option', { name: 'Spinodal' }));
+    await user.clear(coolingRateInput);
+    await user.type(coolingRateInput, '-7.5D0');
     await user.click(screen.getByRole('button', { name: 'Save parameters' }));
 
     await waitFor(() => {
       expect(mocks.createSimulation).toHaveBeenCalledWith({
-        title: 'Al-Si manual simulation',
+        title: 'Manual PFM manual simulation',
       });
-      expect(mocks.updateSimulation).toHaveBeenCalledWith('manual-sim-1', {
-        parameters: expect.objectContaining({
-          simulationType: 'spinodal',
-          alloySystem: 'Al-Si',
-          inputTemplate: 'alsi_dendritic',
-          composition: {
-            solvent: 'Al',
-            solutes: {
-              Si: 0.07,
-            },
-          },
-        }),
+      expect(mocks.replaceManualSimulationParameters).toHaveBeenCalledWith('manual-sim-1', {
+        alloyType: 'aluminum',
+        inputTemplate: 'alsi_dendritic',
+        inputTemplateVersion: 'template-v1',
+        parameterDictionaryVersion: 'dictionary-v1',
+        parameters: [
+          { parameterName: 'Number of alloy elements', occurrence: 1, value: '2' },
+          { parameterName: 'Cooling rate', occurrence: 1, value: '-7.5D0' },
+        ],
       });
     });
     expect(mocks.createChatSession).not.toHaveBeenCalled();
@@ -1137,52 +1289,24 @@ describe('Simulation2Page chat input', () => {
     });
   }, 10_000);
 
-  it('persists each pre-save manual edit locally and allows a partial save and run attempt', async () => {
+  it('persists runtime literal edits and blocks save and run until a template is selected', async () => {
     const user = userEvent.setup();
-    const partialSimulation = {
-      simulationId: 'manual-partial-1',
-      title: 'Manual PFM manual simulation',
-      status: 'draft',
-      chatSessionId: null,
-      simulationType: null,
-      alloySystem: null,
-      composition: null,
-      parameters: {},
-      isExecutable: false,
-      missingFields: [
-        'simulationType',
-        'alloySystem',
-        'composition',
-        'inputTemplate',
-      ],
-      createdAt: '2026-07-24T00:00:00.000Z',
-      updatedAt: '2026-07-24T00:00:00.000Z',
-    };
-    mocks.createSimulation.mockResolvedValue(partialSimulation);
-    mocks.updateSimulation.mockResolvedValue(partialSimulation);
-    mocks.getSimulation.mockResolvedValue(partialSimulation);
-    mocks.submitSimulationJob.mockResolvedValue({
-      jobId: 'partial-job-1',
-      simulationId: 'manual-partial-1',
-      status: 'submitted',
-      submittedAt: '2026-07-24T00:01:00.000Z',
-      labJobId: null,
-      warnings: [],
-      expectedProcessCount: null,
-    });
 
     render(<Simulation2Page />);
 
     await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
     await user.click(screen.getByRole('button', { name: 'Enter parameters manually' }));
-    const alloySystemInput = screen.getByRole('textbox', { name: 'Alloy system' });
-
-    await user.type(alloySystemInput, 'A');
-
-    await waitFor(() => {
-      expect(usePfmParameterDraftStore.getState().getParameterDraft(null)?.params.alloySystem)
-        .toBe('A');
+    const emptyRuntimeInput = await screen.findByRole('textbox', {
+      name: 'Number of alloy elements (occurrence 1)',
     });
+    expect(emptyRuntimeInput).toHaveFocus();
+    await user.type(emptyRuntimeInput, '1.0D-3');
+
+    await waitFor(() => expect(
+      usePfmParameterDraftStore.getState()
+        .getParameterDraft(null)
+        ?.params.runtimeParameters?.[0].value,
+    ).toBe('1.0D-3'));
     const persistedStore = JSON.parse(
       localStorage.getItem(PFM_PARAMETER_DRAFT_STORAGE_KEY) ?? '{}',
     );
@@ -1190,39 +1314,21 @@ describe('Simulation2Page chat input', () => {
       Object.values(persistedStore.state.parameterDrafts)[0],
     ).toMatchObject({
       params: {
-        alloySystem: 'A',
         inputTemplate: '',
+        parameterDictionaryVersion: 'dictionary-v1',
+        runtimeParameters: [
+          { parameterName: 'Number of alloy elements', occurrence: 1, value: '1.0D-3' },
+          { parameterName: 'Cooling rate', occurrence: 1, value: null },
+        ],
       },
     });
 
-    await user.clear(alloySystemInput);
     const saveButton = screen.getByRole('button', { name: 'Save parameters' });
-    expect(saveButton).toBeEnabled();
-    await user.click(saveButton);
-
-    await waitFor(() => {
-      expect(mocks.createSimulation).toHaveBeenCalledWith({
-        title: 'Manual PFM manual simulation',
-      });
-      expect(mocks.updateSimulation).toHaveBeenCalledWith('manual-partial-1', {
-        parameters: {
-          simulationType: undefined,
-          alloySystem: undefined,
-        },
-      });
-    });
-
-    const runButton = await screen.findByTitle('Start simulation');
-    expect(runButton).toBeEnabled();
-    await user.click(runButton);
-    await user.click(await screen.findByRole('button', { name: 'Verify and run' }));
-
-    await waitFor(() => {
-      expect(mocks.submitSimulationJob).toHaveBeenCalledWith('manual-partial-1', {
-        autoVisualization: false,
-      });
-    });
-    expect(mocks.getSimulationInputPreview).not.toHaveBeenCalled();
+    expect(saveButton).toBeDisabled();
+    screen.getAllByRole('button', { name: 'Run' })
+      .forEach(button => expect(button).toBeDisabled());
+    expect(mocks.createSimulation).not.toHaveBeenCalled();
+    expect(mocks.replaceManualSimulationParameters).not.toHaveBeenCalled();
   });
 
   it('clears stale simulation warnings when an authoritative parameter update returns none', async () => {

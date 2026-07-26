@@ -2,10 +2,10 @@
 
 ## 2026-07-24 Lab Runtime Frontend Boundaries
 - `lib/api/simulations.ts` owns the seven-value `LabInputTemplate` allowlist and `lab-simulation-request.json` preview filename. `ParameterPanel` renders the family-grouped select, while `simulationParameterMappers.ts` converts the editable view model to the API DTO without inventing optional override defaults.
-- `ParameterPanel` treats composition solute values as weight fractions and does not perform percent conversion. It requires an explicit input template, rejects invalid numeric drafts, and leaves unused cooling/grid overrides empty so the mapper can omit them.
-- `lib/api/labSimulationParameterCatalog.ts` owns the 12 ordered Lab parameter categories and 133 exact case-sensitive key-label entries documented in [Lab Simulation Parameter Catalog](../api/simulation-parameter-catalog.md). It exposes lookup/type-guard helpers and exact validation-path extraction, but it does not define value type, unit, default, requiredness, nullability, enum, or range.
-- `ParameterPanel` renders the catalog as an accessible multi-section accordion. Category labels, parameter labels, and category ids are presentation metadata only; each input is associated with the exact key and backend validation message. It does not normalize `WFi`/`PHi`, `LATENT_HEAR_FACTOR`, `Vm_AL`, or `VM_Al`.
-- `simulationParameterMappers.ts` accepts only catalog keys from `extraParameters`, omits empty values, and spreads them directly into the API `parameters` object. The dedicated cooling/grid controls own `COOLRATE` and independently populated `IMORI`/`JMORI`/`KMORI` axes, preventing duplicate generic entries without discarding a partial grid override.
+- `ParameterPanel` has two explicit view-model boundaries. Latest manual snapshots render backend template rows keyed by `(parameterName, occurrence)` with `string|null` inputs. LLM/legacy typed snapshots continue to render the existing specialized/catalog controls.
+- `lib/api/simulations.ts` owns parameter dictionary, input-template list/detail and manual full-replacement PUT DTOs. UI components do not build these endpoint paths or strip `inputName` themselves.
+- `lib/api/labSimulationParameterCatalog.ts` and its 12 categories/133 exact keys are legacy/LLM compatibility metadata, not the source of truth for the current manual editor.
+- `simulationParameterMappers.ts` converts API DTOs into editable view models. It copies template literals without parsing, builds the strict manual PUT body, recognizes saved `lab_parameter_dictionary_v1` snapshots, and hydrates both flat worker and nested canonical LLM parameters into individual controls.
 - `Simulation2Page` owns submit intent orchestration. On timeout/network/502 ambiguity, including HTTP 408/504 timeout responses, it first persists an id-only simulation safety marker, then reads the cache-only job list. A confirmed `pending`/`running` attempt clears the marker and starts monitoring; `submitted`, no attempt, or read failure keeps the non-retryable lock across same-tab reloads. It never automatically sends a second job create POST.
 - `useJobMonitorSession` owns the WebSocket protocol boundary: subscribe immediately after open, pong for application-level ping, backend `jobId`/`simulationId` identity validation, public message allowlisting, sticky terminal status, and polling fallback.
 - `VtkRequestCache` combines timestep count metadata with `lib/api/results.ts` paginated field-file label collection. `useVtkTimestepCache` stores only actual output labels and computes the cache window by their positions; content requests never use a count-generated `0..N-1` sequence.
@@ -16,9 +16,9 @@
 
 ## 2026-07-23 PFM Simulation Manual Parameter Entry
 - `ParametersWorkbenchView`는 파라미터 empty state에서 `파라미터 직접 입력`과 Chat 이동 intent를 함께 제공하는 Presentation 경계다. 수동 버튼은 API를 호출하지 않고 상위 callback만 전달한다.
-- `Simulation2Page`는 활성 chat session 아래에서 수동 local draft 생성, 기존 simulation create/update helper 호출, backend validation 결과 반영, 실행 검토와 job 제출 순서를 오케스트레이션한다. 수동 저장은 활성 `chatSessionId`를 보내되 chat message는 추가하지 않는다.
+- `Simulation2Page`는 수동 local draft 생성, dictionary/template 조회, chatSessionId 없는 simulation 생성, manual PUT 저장, backend validation 반영, 실행 검토와 job 제출 순서를 오케스트레이션한다. 수동 흐름은 chat message를 만들지 않는다.
 - `createManualSimulationParameterDraft`는 편집 view model의 구조와 기존 중립 숫자 기본값만 만든다. 합금계, 조성, 시뮬레이션 타입 같은 과학 입력은 비워 사용자가 결정하게 한다.
-- `ParameterPanel`은 Chat 생성 파라미터와 수동 파라미터가 공유하는 편집 UI다. 수동 진입 시 첫 필수 입력인 합금계로 focus를 이동하고, 시뮬레이션 타입의 미선택 상태를 placeholder로 표시한다.
+- `ParameterPanel`은 Chat 생성 파라미터와 수동 파라미터가 공유하는 편집 UI다. 수동 진입 시 dictionary 첫 parameter로 focus를 이동하고, case 선택 후에는 template detail 전체를 교체 표시한다.
 - API DTO와 endpoint 구성은 계속 `lib/api/simulations.ts`, `lib/api/jobs.ts`가 소유한다. 이번 UI 흐름은 새 endpoint나 외부 연동을 추가하지 않는다.
 
 ## 2026-07-24 PFM Session Entry and Creation
@@ -109,7 +109,7 @@
 ## 2026-06-20 PFM Draft Store
 - `components/simulation/sessions/usePfmDraftStore.ts` is the only Zustand store introduced for the user PFM workbench.
 - `usePfmDraftStore` owns session-scoped unsent chat input, the most recent text-based simulation file bundle, and conservative simulation/visualization create-ambiguity markers.
-- `usePfmParameterDraftStore` separately owns editable parameter drafts and raw value text keyed by the exact Lab catalog key, including the pre-first-save manual draft.
+- `usePfmParameterDraftStore` separately owns editable parameter drafts, including manual runtime rows and the pre-first-save draft. Runtime row identity/value and dictionary/template versions are preserved without parsing.
 - `Simulation2Page` keeps backend workflow state as the page source of truth. The store hydrates drafts and prevents duplicate create intents across same-tab reloads; marker presence never substitutes for backend job/session mapping.
 - `ResultExplorerPanel` may write the currently viewed text excerpt bundle to the store, but it must not store downloaded binary blobs or direct VTK timestep content.
 - Parameter drafts are persisted to `localStorage` on every edit and follow the existing success/delete/TTL lifecycle. Chat drafts, recent file state, and id-only safety markers remain in `sessionStorage`; uncertainty markers clear only after the relevant reconciliation or explicitly confirmed create succeeds. Cross-device correctness remains a backend responsibility.

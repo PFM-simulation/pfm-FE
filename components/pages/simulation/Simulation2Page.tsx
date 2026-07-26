@@ -58,8 +58,12 @@ import {
   createSimulation,
   getSimulation,
   getSimulationInputPreview,
-  isLabInputTemplate,
+  getSimulationInputTemplate,
+  getSimulationParameterDictionary,
   LAB_SIMULATION_PREVIEW_FILENAME,
+  listSimulationInputTemplates,
+  replaceManualSimulationParameters,
+  type SimulationInputTemplateSummary,
   updateSimulation,
   type SimulationSummary,
 } from '@/lib/api/simulations';
@@ -98,7 +102,6 @@ import type {
   EditableSimulationParameters,
   LabSimulationParameterValues,
   ManualParameterValue,
-  WorkflowParameters,
   WorkflowState,
 } from './simulation2/workflowTypes';
 import {
@@ -116,8 +119,12 @@ import {
   parseCompleteNumericDraft,
 } from './simulation2/parameterNumericDraft';
 import {
+  buildReplaceManualSimulationParametersBody,
+  getEditableManualSimulationParameters,
   buildUpdateSimulationBody,
-  createManualSimulationParameterDraft,
+  createManualSimulationParameterDraftFromDictionary,
+  createManualSimulationParameterDraftFromTemplate,
+  hydrateLlmSimulationParameters,
 } from './simulation2/simulationParameterMappers';
 import { ResultWorkspace } from './simulation2/ResultWorkspace';
 import { useJobMonitorSession } from './simulation2/useJobMonitorSession';
@@ -135,22 +142,6 @@ import {
 
 // ---------- Types matching new specification ----------
 
-const MANAGED_CATALOG_PARAMETER_KEYS = new Set<LabSimulationParameterKey>([
-  'COOLRATE',
-  'IMORI',
-  'JMORI',
-  'KMORI',
-]);
-const LEGACY_CATALOG_PARAMETER_ALIASES = {
-  matrixPhase: 'Matrix',
-  nucleationUndercooling: 'TUNDER',
-  interfaceWidth: 'WIDTHINT',
-  nucleationCheckInterval: 'NPERIOD',
-  criticalDrivingForce: 'CRITDF',
-  tempMin: 'ITMIN',
-  tempMax: 'ITMAX',
-  thermoCalcInterval: 'NSPA',
-} satisfies Record<string, LabSimulationParameterKey>;
 const AMBIGUOUS_CREATE_HTTP_STATUSES = new Set([408, 502, 504]);
 
 function cloneManualParameterValue(value: ManualParameterValue): ManualParameterValue {
@@ -199,7 +190,7 @@ function cloneEditableParams(params: EditableSimulationParameters): EditableSimu
   return {
     ...params,
     alloySystem: normalizeAlloySystem(params.alloySystem) || '',
-    inputTemplate: isLabInputTemplate(params.inputTemplate) ? params.inputTemplate : '',
+    inputTemplate: typeof params.inputTemplate === 'string' ? params.inputTemplate : '',
     composition: {
       solvent: composition.solvent,
       solutes: { ...composition.solutes },
@@ -208,6 +199,11 @@ function cloneEditableParams(params: EditableSimulationParameters): EditableSimu
     coolingRate: toEditablePositiveNumber(params.coolingRate),
     dimension: toEditableString(params.dimension),
     extraParameters,
+    runtimeParameters: params.runtimeParameters?.map(parameter => ({
+      parameterName: parameter.parameterName,
+      occurrence: parameter.occurrence,
+      value: parameter.value,
+    })),
   };
 }
 
@@ -302,56 +298,6 @@ function getManualParameterParseReference(
   return currentValue === '' && appliedValue !== undefined
     ? appliedValue
     : currentValue;
-}
-
-function getCatalogExtraParameters(
-  parameters: WorkflowParameters,
-): LabSimulationParameterValues {
-  const catalogParameters = Object.entries(parameters).reduce<LabSimulationParameterValues>(
-    (acc, [key, value]) => {
-      if (
-        isLabSimulationParameterKey(key)
-        && !MANAGED_CATALOG_PARAMETER_KEYS.has(key)
-        && isManualParameterValue(value)
-      ) {
-        acc[key] = cloneManualParameterValue(value);
-      }
-      return acc;
-    },
-    {},
-  );
-
-  Object.entries(LEGACY_CATALOG_PARAMETER_ALIASES).forEach(([legacyKey, catalogKey]) => {
-    const value = parameters[legacyKey];
-    if (catalogParameters[catalogKey] === undefined && isManualParameterValue(value)) {
-      catalogParameters[catalogKey] = cloneManualParameterValue(value);
-    }
-  });
-
-  const effectiveMpiPartition = getEffectiveMpiPartition(parameters);
-  if (effectiveMpiPartition) {
-    (['NPX', 'NPY', 'NPZ'] as const).forEach((key, index) => {
-      const value = effectiveMpiPartition[index];
-      if (catalogParameters[key] === undefined && isManualParameterValue(value)) {
-        catalogParameters[key] = cloneManualParameterValue(value);
-      }
-    });
-  }
-
-  return catalogParameters;
-}
-
-function getCatalogGridSize(
-  parameters: WorkflowParameters,
-): EditableSimulationParameters['gridSize'] {
-  const legacyGrid = toEditableGridSize(parameters.gridSize);
-  const catalogKeys = ['IMORI', 'JMORI', 'KMORI'] as const;
-
-  return catalogKeys.map((key, index) => (
-    Object.prototype.hasOwnProperty.call(parameters, key)
-      ? toEditableGridAxis(parameters[key])
-      : legacyGrid[index]
-  )) as EditableSimulationParameters['gridSize'];
 }
 
 function toEditableGridAxis(value: unknown): number | null {
@@ -583,6 +529,7 @@ export function Simulation2Page({
   const availabilityCheckSeqRef = useRef(0);
   const pendingActionRef = useRef<BackendAction | null>(null);
   const outgoingMessageSequenceRef = useRef(0);
+  const manualTemplateListRequestedRef = useRef(false);
   // restore useEffect 가 startJobMonitoring 을 호출하기 위한 ref.
   // 함수 자체는 후술이라 초기값은 임시 noop, 후속 useEffect 가 실제 함수로 mirror.
   const startJobMonitoringRef = useRef<((jobId: string, simulationId: string) => void) | null>(null);
@@ -592,6 +539,9 @@ export function Simulation2Page({
   const appliedEditableParamsRef = useRef<EditableSimulationParameters | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [manualParameterInputs, setManualParameterInputs] = useState<Record<string, string>>({});
+  const [manualInputTemplates, setManualInputTemplates] = useState<SimulationInputTemplateSummary[]>([]);
+  const [manualTemplateError, setManualTemplateError] = useState<string | null>(null);
+  const [isManualTemplateLoading, setIsManualTemplateLoading] = useState(false);
   const [isRunReviewOpen, setIsRunReviewOpen] = useState(false);
   const [isRunReviewVerifying, setIsRunReviewVerifying] = useState(false);
   const [runReviewError, setRunReviewError] = useState<string | null>(null);
@@ -1430,22 +1380,13 @@ export function Simulation2Page({
   // ---------- Sync editable params from workflow ----------
   useEffect(() => {
     if (workflow.simulationId && !isEditing) {
-      const extraParameters = getCatalogExtraParameters(workflow.parameters);
-
-      const nextEditableParams: EditableSimulationParameters = {
-        alloySystem: normalizeAlloySystem(workflow.alloySystem) || '',
-        inputTemplate: isLabInputTemplate(workflow.parameters.inputTemplate)
-          ? workflow.parameters.inputTemplate
-          : '',
-        composition: normalizeComposition(workflow.composition) || { solutes: {}, solvent: '' },
-        gridSize: getCatalogGridSize(workflow.parameters),
-        coolingRate: toEditablePositiveNumber(
-          workflow.parameters.COOLRATE ?? workflow.parameters.coolingRate,
-        ),
-        dimension: toEditableString(workflow.parameters.dimension),
-        simulationType: workflow.simulationType || '',
-        extraParameters,
-      };
+      const nextEditableParams = getEditableManualSimulationParameters(workflow.parameters)
+        ?? hydrateLlmSimulationParameters({
+          simulationType: workflow.simulationType,
+          alloySystem: workflow.alloySystem,
+          composition: workflow.composition,
+          parameters: workflow.parameters,
+        });
       appliedEditableParamsRef.current = cloneEditableParams(nextEditableParams);
       const persistedDraft = getParameterDraft(workflow.simulationId);
       if (persistedDraft) {
@@ -1503,6 +1444,35 @@ export function Simulation2Page({
     setParameterDraft,
     workflow.simulationId,
   ]);
+
+  useEffect(() => {
+    if (
+      !editableParams
+      || manualInputTemplates.length > 0
+      || manualTemplateListRequestedRef.current
+    ) return;
+
+    let isCancelled = false;
+    manualTemplateListRequestedRef.current = true;
+    setIsManualTemplateLoading(true);
+    setManualTemplateError(null);
+
+    void listSimulationInputTemplates()
+      .then((response) => {
+        if (isCancelled) return;
+        setIsManualTemplateLoading(false);
+        setManualInputTemplates(response.templates);
+      })
+      .catch((templateError: unknown) => {
+        if (isCancelled) return;
+        setIsManualTemplateLoading(false);
+        setManualTemplateError(normalizeApiError(templateError).message);
+      });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [editableParams, manualInputTemplates.length]);
 
   // ---------- Fetch input file preview ----------
   useEffect(() => {
@@ -2027,16 +1997,12 @@ export function Simulation2Page({
   // ---------- Update simulation parameters ----------
   const ensureManualSimulation = useCallback(async (params: EditableSimulationParameters) => {
     if (workflow.simulationId) return workflow.simulationId;
-    if (!workflow.chatSessionId) {
-      throw new Error(t('simulation2.sessionCreate.sessionRequired'));
-    }
 
     const title = sanitizeSimulationTitle(
       `${params.alloySystem || 'Manual PFM'}${params.dimension ? ` ${params.dimension}` : ''} manual simulation`,
     );
     const simDetail = await createSimulation({
       title,
-      chatSessionId: workflow.chatSessionId,
     });
     const createdWarnings = extractWarnings(simDetail);
 
@@ -2061,7 +2027,7 @@ export function Simulation2Page({
     moveParameterDraft(null, simDetail.simulationId);
 
     return simDetail.simulationId as string;
-  }, [moveParameterDraft, t, workflow.chatSessionId, workflow.simulationId]);
+  }, [moveParameterDraft, t, workflow.simulationId]);
 
   const updateSimulationParameters = useCallback(async (params: EditableSimulationParameters) => {
     setIsLoading(true);
@@ -2070,9 +2036,11 @@ export function Simulation2Page({
     try {
       const normalizedParams = cloneEditableParams(params);
       const simulationId = await ensureManualSimulation(normalizedParams);
-      const patchBody = buildUpdateSimulationBody(normalizedParams);
-
-      const simDetail = await updateSimulation(simulationId, patchBody);
+      const replacementBody = buildReplaceManualSimulationParametersBody(normalizedParams);
+      const simDetail = replacementBody
+        ? await replaceManualSimulationParameters(simulationId, replacementBody)
+        : await updateSimulation(simulationId, buildUpdateSimulationBody(normalizedParams));
+      const savedManualParams = getEditableManualSimulationParameters(simDetail.parameters);
 
       const patchWarnings = extractWarnings(simDetail);
       clearParameterDraft(simulationId);
@@ -2097,6 +2065,11 @@ export function Simulation2Page({
         inputFileContent: null,
         warnings: patchWarnings,
       }));
+
+      if (savedManualParams) {
+        appliedEditableParamsRef.current = cloneEditableParams(savedManualParams);
+        setEditableParams(savedManualParams);
+      }
 
       if (!simDetail.isExecutable && simDetail.chatSessionId) {
         appendAssistantMessage(formatMissingFieldReviewMessage(simDetail.missingFields || []));
@@ -2145,6 +2118,12 @@ export function Simulation2Page({
     workflow.simulationId,
     workflow.simulationType,
   ]);
+  const hasCurrentManualParameterContract = useMemo(
+    () => getEditableManualSimulationParameters(workflow.parameters) !== null,
+    [workflow.parameters],
+  );
+  const requiresManualParameterContract = editableParams?.runtimeParameters !== undefined
+    || hasCurrentManualParameterContract;
 
   const requestSimulationRun = useCallback(() => {
     if (
@@ -2154,6 +2133,7 @@ export function Simulation2Page({
       || isEditing
       || hasInvalidParameterDraft
       || isJobSubmissionUncertain
+      || (requiresManualParameterContract && !hasCurrentManualParameterContract)
     ) return;
 
     runReviewOpenerRef.current = document.activeElement instanceof HTMLElement
@@ -2165,6 +2145,8 @@ export function Simulation2Page({
   }, [
     getCurrentRunReviewSnapshot,
     hasInvalidParameterDraft,
+    hasCurrentManualParameterContract,
+    requiresManualParameterContract,
     isEditing,
     isJobSubmissionUncertain,
     isLoading,
@@ -2201,6 +2183,19 @@ export function Simulation2Page({
 
     try {
       const simulationDetail = await getSimulation(simulationId);
+      if (
+        requiresManualParameterContract
+        && !getEditableManualSimulationParameters(simulationDetail.parameters)
+      ) {
+        setRunReviewError(t('simulation2.parameters.runBlockedManualContract'));
+        setWorkflow(prev => ({
+          ...prev,
+          parameters: simulationDetail.parameters || {},
+          isExecutable: simulationDetail.isExecutable,
+          missingFields: simulationDetail.missingFields || [],
+        }));
+        return;
+      }
       const inputPreview = simulationDetail.isExecutable
         ? await getSimulationInputPreview(simulationId)
         : null;
@@ -2270,6 +2265,7 @@ export function Simulation2Page({
     clearRecentSimulationFile,
     getCurrentRunReviewSnapshot,
     isJobSubmissionUncertain,
+    requiresManualParameterContract,
     setRecentSimulationFile,
     submitJob,
     t,
@@ -2285,27 +2281,63 @@ export function Simulation2Page({
     });
   }, []);
 
-  const handleCreateManualDraft = useCallback(() => {
-    if (!workflow.chatSessionId || editableParams || workflow.simulationId || isLoading) return;
+  const handleCreateManualDraft = useCallback(async () => {
+    if (editableParams || isLoading) return;
 
-    const persistedDraft = getParameterDraft(null);
-    appliedEditableParamsRef.current = null;
-    setManualParameterInputs(persistedDraft?.manualParameterInputs ?? {});
-    setEditableParams(
-      persistedDraft
-        ? cloneEditableParams(persistedDraft.params)
-        : createManualSimulationParameterDraft(),
-    );
+    setIsLoading(true);
+    setManualTemplateError(null);
     setError(null);
-    setWorkflow(prev => ({
-      ...prev,
-      stage: 'draft',
-      currentStep: t('simulation2.status.manualDraftEditing'),
-      error: null,
-      errorDetails: null,
-      warnings: [],
-    }));
-  }, [editableParams, getParameterDraft, isLoading, t, workflow.simulationId]);
+
+    try {
+      const [dictionary, templateList] = await Promise.all([
+        getSimulationParameterDictionary(),
+        listSimulationInputTemplates(),
+      ]);
+      const persistedDraft = getParameterDraft(workflow.simulationId);
+      const dictionaryDraft = createManualSimulationParameterDraftFromDictionary(dictionary);
+      const canRestoreDraft = !!persistedDraft
+        && persistedDraft.params.parameterDictionaryVersion
+          === dictionaryDraft.parameterDictionaryVersion;
+      const nextEditableParams = canRestoreDraft
+        ? cloneEditableParams(persistedDraft.params)
+        : dictionaryDraft;
+
+      manualTemplateListRequestedRef.current = true;
+      setManualInputTemplates(templateList.templates);
+      setManualParameterInputs({});
+      setEditableParams(nextEditableParams);
+      appliedEditableParamsRef.current = workflow.simulationId
+        ? getEditableManualSimulationParameters(workflow.parameters)
+        : null;
+      setWorkflow(prev => ({
+        ...prev,
+        stage: 'draft',
+        currentStep: t('simulation2.status.manualDraftEditing'),
+        error: null,
+        errorDetails: null,
+        warnings: [],
+      }));
+
+    } catch (templateError: unknown) {
+      const normalized = normalizeApiError(templateError);
+      setManualTemplateError(normalized.message);
+      setError(normalized.message);
+      setWorkflow(prev => ({
+        ...prev,
+        error: normalized.message,
+        errorDetails: toWorkflowErrorDetails(templateError),
+      }));
+    } finally {
+      setIsLoading(false);
+    }
+  }, [
+    editableParams,
+    getParameterDraft,
+    isLoading,
+    t,
+    workflow.parameters,
+    workflow.simulationId,
+  ]);
 
   useEffect(() => {
     if (!editableParams) {
@@ -2483,12 +2515,67 @@ export function Simulation2Page({
     });
   }, [updateEditableParams]);
 
-  const handleInputTemplateChange = useCallback((
+  const handleInputTemplateChange = useCallback(async (
     value: EditableSimulationParameters['inputTemplate'],
+  ) => {
+    if (editableParams?.runtimeParameters === undefined) {
+      updateEditableParams(params => ({
+        ...params,
+        inputTemplate: value,
+      }));
+      return;
+    }
+    if (!value || isManualTemplateLoading || isLoading) return;
+    if (
+      manualInputTemplates.length > 0
+      && !manualInputTemplates.some(template => template.inputTemplate === value)
+    ) return;
+
+    setIsManualTemplateLoading(true);
+    setManualTemplateError(null);
+
+    try {
+      const template = await getSimulationInputTemplate(value);
+      setManualParameterInputs({});
+      setEditableParams(createManualSimulationParameterDraftFromTemplate(template));
+      setWorkflow(prev => ({
+        ...prev,
+        error: null,
+        errorDetails: null,
+        currentStep: t('simulation2.status.manualDraftEditing'),
+      }));
+    } catch (templateError: unknown) {
+      const normalized = normalizeApiError(templateError);
+      setManualTemplateError(normalized.message);
+      setWorkflow(prev => ({
+        ...prev,
+        error: normalized.message,
+        errorDetails: toWorkflowErrorDetails(templateError),
+      }));
+    } finally {
+      setIsManualTemplateLoading(false);
+    }
+  }, [
+    editableParams?.runtimeParameters,
+    isLoading,
+    isManualTemplateLoading,
+    manualInputTemplates,
+    t,
+    updateEditableParams,
+  ]);
+
+  const handleRuntimeParameterValueChange = useCallback((
+    parameterName: string,
+    occurrence: number,
+    value: string | null,
   ) => {
     updateEditableParams(params => ({
       ...params,
-      inputTemplate: value,
+      runtimeParameters: params.runtimeParameters?.map(parameter => (
+        parameter.parameterName === parameterName && parameter.occurrence === occurrence
+          ? { ...parameter, value }
+          : parameter
+      )),
     }));
   }, [updateEditableParams]);
 
@@ -2563,6 +2650,7 @@ export function Simulation2Page({
     && workflow.stage === 'draft'
     && !isEditing
     && !hasInvalidParameterDraft
+    && (!requiresManualParameterContract || hasCurrentManualParameterContract)
     && !isJobSubmissionUncertain;
   const parameterRunBlockedReason = useMemo(() => {
     if (canStartSimulation) return '';
@@ -2577,6 +2665,9 @@ export function Simulation2Page({
     }
     if (isEditing) return t('simulation2.parameters.runBlockedUnsaved');
     if (!workflow.simulationId) return t('simulation2.parameters.runBlockedEmpty');
+    if (requiresManualParameterContract && !hasCurrentManualParameterContract) {
+      return t('simulation2.parameters.runBlockedManualContract');
+    }
     if (workflow.stage === 'queued' || workflow.stage === 'running') {
       return t('simulation2.parameters.runBlockedActive');
     }
@@ -2595,6 +2686,8 @@ export function Simulation2Page({
     return workflow.currentStep || t('simulation2.toolbar.startNeedsParametersTitle');
   }, [
     canStartSimulation,
+    hasCurrentManualParameterContract,
+    requiresManualParameterContract,
     isBackendActionPending,
     isEditing,
     isLoading,
@@ -2709,6 +2802,7 @@ export function Simulation2Page({
   const parameterPanelNode = editableParams ? (
     <ParameterPanel
       editableParams={editableParams}
+      inputTemplates={manualInputTemplates}
       autoFocusAlloySystem={!workflow.simulationId}
       hasUnsavedChanges={isEditing}
       validationErrorDetails={parameterPanelValidationError}
@@ -2719,6 +2813,8 @@ export function Simulation2Page({
       hasInvalidNumericDraft={hasInvalidParameterDraft}
       invalidExtraParameterKeys={invalidExtraParameterKeys}
       isLoading={isLoading}
+      isTemplateLoading={isManualTemplateLoading}
+      templateLoadError={manualTemplateError}
       isSubmissionLocked={isJobSubmissionUncertain}
       mpiPartition={parameterPanelMpiPartition}
       expectedProcessCount={parameterPanelExpectedProcessCount}
@@ -2735,6 +2831,7 @@ export function Simulation2Page({
       onInputTemplateChange={handleInputTemplateChange}
       onSimulationTypeChange={handleSimulationTypeChange}
       onExtraParameterChange={handleExtraParameterChange}
+      onRuntimeParameterValueChange={handleRuntimeParameterValueChange}
       onSaveParameters={handleSaveParameters}
     />
   ) : null;

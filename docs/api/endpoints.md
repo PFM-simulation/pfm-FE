@@ -38,7 +38,11 @@
 | GET | /api/v1/admin/nodes/cpu-usage | authenticated admin 또는 kmu_cmsl | Lab Gateway worker node별 CPU 사용량 조회 |
 | POST | /api/v1/simulations | authenticated | simulation draft 생성 |
 | GET | /api/v1/simulations/{simulationId} | authenticated | simulation detail과 저장된 `parameters.inputTemplate` 조회 |
-| PATCH | /api/v1/simulations/{simulationId} | authenticated | 명시 선택한 Lab input template과 simulation parameter 저장 |
+| PATCH | /api/v1/simulations/{simulationId} | authenticated | LLM/legacy typed simulation parameter 수정 |
+| GET | /api/v1/simulation-parameter-dictionary | authenticated | 기본값 없는 최신 Lab parameter identity 골격 조회 |
+| GET | /api/v1/simulation-input-templates | authenticated | Lab이 승인한 7개 input template 목록 조회 |
+| GET | /api/v1/simulation-input-templates/{inputTemplate} | authenticated | 선택 template의 version과 143개 default-filled runtime parameter 조회 |
+| PUT | /api/v1/simulations/{simulationId}/parameters | authenticated | version을 포함한 `(parameterName, occurrence, value)` 수동 snapshot 전체 교체 |
 | GET | /api/v1/simulations/{simulationId}/input-preview | authenticated | `lab-simulation-request.json` Lab 제출 요청 snapshot 조회 |
 | POST | /api/v1/simulations/{simulationId}/jobs | authenticated | simulation job attempt 생성; timeout/502 뒤 blind retry 금지 |
 | GET | /api/v1/simulations/{simulationId}/jobs | authenticated | simulation job 목록 및 불명확 submit attempt 재조정 |

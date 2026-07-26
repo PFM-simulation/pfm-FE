@@ -5,10 +5,14 @@ import {
   createSimulation,
   getSimulation,
   getSimulationInputPreview,
+  getSimulationInputTemplate,
+  getSimulationParameterDictionary,
   listSimulationJobs,
+  listSimulationInputTemplates,
   listSimulationResults,
   listSimulations,
   normalizeSimulationCompositionDto,
+  replaceManualSimulationParameters,
   submitSimulationJob,
   updateSimulation,
 } from './simulations';
@@ -61,6 +65,77 @@ describe('simulations API', () => {
     expect(apiRequest).toHaveBeenNthCalledWith(2, '/api/v1/simulations/sim%201/jobs', {
       method: 'POST',
       body: JSON.stringify({ autoVisualization: false }),
+    });
+  });
+
+  it('uses the current Lab parameter dictionary and input template endpoints', async () => {
+    vi.mocked(apiRequest).mockResolvedValue({});
+
+    await getSimulationParameterDictionary();
+    await listSimulationInputTemplates();
+    await getSimulationInputTemplate('3d/surface');
+
+    expect(apiRequest).toHaveBeenNthCalledWith(
+      1,
+      '/api/v1/simulation-parameter-dictionary',
+    );
+    expect(apiRequest).toHaveBeenNthCalledWith(
+      2,
+      '/api/v1/simulation-input-templates',
+    );
+    expect(apiRequest).toHaveBeenNthCalledWith(
+      3,
+      '/api/v1/simulation-input-templates/3d%2Fsurface',
+    );
+  });
+
+  it('replaces a manual parameter snapshot with exact public identities and literals', async () => {
+    vi.mocked(apiRequest).mockResolvedValue({
+      simulationId: 'sim 1',
+      parameters: {
+        contract: 'lab_parameter_dictionary_v1',
+      },
+    });
+
+    await replaceManualSimulationParameters('sim 1', {
+      alloyType: 'aluminum',
+      inputTemplate: 'alsi_dendritic',
+      inputTemplateVersion: 'template-v1',
+      parameterDictionaryVersion: 'dictionary-v1',
+      parameters: [
+        {
+          parameterName: 'Number of alloy elements',
+          occurrence: 1,
+          value: '2',
+        },
+        {
+          parameterName: 'Alloy element',
+          occurrence: 2,
+          value: null,
+        },
+      ],
+    });
+
+    expect(apiRequest).toHaveBeenCalledWith('/api/v1/simulations/sim%201/parameters', {
+      method: 'PUT',
+      body: JSON.stringify({
+        alloyType: 'aluminum',
+        inputTemplate: 'alsi_dendritic',
+        inputTemplateVersion: 'template-v1',
+        parameterDictionaryVersion: 'dictionary-v1',
+        parameters: [
+          {
+            parameterName: 'Number of alloy elements',
+            occurrence: 1,
+            value: '2',
+          },
+          {
+            parameterName: 'Alloy element',
+            occurrence: 2,
+            value: null,
+          },
+        ],
+      }),
     });
   });
 

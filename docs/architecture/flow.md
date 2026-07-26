@@ -14,27 +14,28 @@
 - Error state: 목록 조회 오류는 재시도 action을 표시하고, 생성 오류는 dialog 안에 표시해 입력과 focus를 유지한다.
 - Related API: `GET /api/v1/chat-sessions?page=1&size=1`, `POST /api/v1/chat-sessions`
 
-## 2026-07-23 Simulation2 Manual Parameter Flow
-### 활성 채팅 세션 아래에서 파라미터 입력·저장·실행
+## 2026-07-26 Simulation2 Manual Parameter Flow
+### Backend template 기반 파라미터 입력·저장·실행
 - Actor: 인증된 PFM 사용자
 - Entry point: `/simulation2`의 `Parameters` 탭
-- Preconditions: `/simulation2` 인증 확인이 끝나고 활성 chat session이 있으며 실행 중이거나 대기 중인 simulation job이 없어야 한다.
+- Preconditions: `/simulation2` 인증 확인이 끝나고 실행 중이거나 대기 중인 simulation job이 없어야 한다.
 - Steps:
   1. 파라미터가 없는 상태에서 사용자가 `파라미터 직접 입력`을 선택한다.
-  2. `Simulation2Page`는 서버 mutation 없이 편집 가능한 local draft를 만들고 Lab input template 선택으로 focus를 이동한다.
-  3. 사용자는 family별 7개 case 중 `parameters.inputTemplate`을 명시 선택하고 합금계, 기준 원소, 용질 조성, 시뮬레이션 타입과 필요한 override를 편집한다. 조성은 percent 변환 없는 weight fraction이며 optional cooling/grid override는 비워 둘 수 있다.
-  4. `ParameterPanel`은 [Lab Simulation Parameter Catalog](../api/simulation-parameter-catalog.md)의 12개 category와 133개 exact key-label entry를 같은 순서로 표시한다. Category와 label은 탐색·설명용이며 사용자가 입력한 value만 exact key에 연결한다.
-  5. 각 입력 변경은 `usePfmParameterDraftStore`를 통해 `localStorage`에 즉시 저장된다. 최초 저장 전에는 새 수동 simulation 전용 key를 사용한다.
-  6. 저장 시 `Simulation2Page`가 기존 `createSimulation` helper로 `chatSessionId` 없는 simulation draft를 생성하고 local draft를 생성된 `simulationId` key로 옮긴다.
-  7. 같은 intent 안에서 기존 `updateSimulation` helper로 사용자가 입력한 파라미터를 저장한다. 비어 있는 값은 전송 body에서 생략하므로 partial draft도 저장할 수 있다. Mapper는 catalog key를 `parameters`에 직접 펼치고 category/label이나 `extraParameters` wrapper를 전송하지 않으며, backend `isExecutable`, `missingFields`, `warnings`를 authoritative state로 반영한다.
-  8. 저장 후에는 누락 필드가 있어도 사용자가 `실행`을 눌러 실행 검토 dialog를 열 수 있다. `isExecutable=true`일 때만 `lab-simulation-request.json` 미리보기를 다시 조회하고, 그렇지 않으면 저장된 simulation detail snapshot만 검증한다.
-  9. 검토 snapshot이 바뀌지 않은 경우에만 기존 `submitSimulationJob` helper로 job 제출을 시도한다. Backend가 partial input을 거부하면 해당 오류를 편집 흐름에 표시한다.
-- Validation: input template, 합금계, 조성, 시뮬레이션 타입 등 과학 입력의 required 여부를 frontend가 Save/Run 활성화 조건으로 추론하지 않는다. 입력된 Solute는 finite `0 <= value < 1`, 합은 `1` 미만이고 입력된 cooling rate는 finite 양수여야 한다. `1e`처럼 아직 완성되지 않은 숫자 draft는 값 손실을 막기 위해 Save/Run을 계속 차단한다. Catalog label은 value type/unit/default/required rule이 아니며 backend validation을 authoritative하게 표시한다.
+  2. `Simulation2Page`는 `GET /simulation-parameter-dictionary`와 `GET /simulation-input-templates`를 함께 조회하고, mutation 없이 dictionary의 전체 `value:null` local draft를 만든다.
+  3. 사용자는 backend 목록의 family별 7개 case 중 `inputTemplate`을 명시 선택한다.
+  4. `GET /simulation-input-templates/{inputTemplate}`의 detail을 조회해 `requestPayload.parameters` 전체를 authoritative 편집 초기값으로 교체한다.
+  5. `ParameterPanel`은 응답 순서를 유지해 143개 generic text/null input을 표시한다. 행 identity와 React key는 `(parameterName, occurrence)`이며 runtime literal은 parse하거나 정규화하지 않는다.
+  6. 각 입력 변경은 `usePfmParameterDraftStore`를 통해 `localStorage`에 즉시 저장된다. 최초 저장 전에는 새 수동 simulation 전용 key를 사용한다.
+  7. 저장 시 `Simulation2Page`가 기존 `createSimulation` helper로 `chatSessionId` 없는 simulation draft를 생성하고 local draft를 생성된 `simulationId` key로 옮긴다.
+  8. 같은 intent 안에서 `replaceManualSimulationParameters` helper로 `alloyType`, `inputTemplate`, nullable `inputTemplateVersion`, `parameterDictionaryVersion`, `parameters[]`만 PUT한다. `inputName`, `simulationName`, `mpiNodes`와 legacy typed field는 전송하지 않는다.
+  9. 성공 응답의 `parameters.contract="lab_parameter_dictionary_v1"`, version, parameter 순서와 값을 workflow와 editor의 authoritative snapshot으로 반영한다.
+  10. 저장된 manual contract와 실행 검토 snapshot이 유지된 경우에만 `submitSimulationJob` helper로 job 제출을 시도한다.
+- Validation: case 선택 전 저장/실행을 차단한다. 개별 값은 `string|null`이며 value type/unit/range를 label에서 추론하지 않는다. 422의 `parameters.parameters.{index}.value`를 해당 input에 연결하고 backend validation을 authoritative하게 표시한다.
 - Empty state: 사용자는 수동 입력과 Chat 기반 초안 생성 중 하나를 선택할 수 있다.
-- Error state: create/update/validation 오류는 Parameters 편집 상태와 API error details에 남기고 job을 제출하지 않는다. 422의 `input_template`은 camelCase `inputTemplate` control에 연결하고, catalog validation path는 `parameters` 바로 아래 exact case-sensitive key로 해당 category/input에 연결한다. Nested value path가 다른 catalog key 이름을 포함해도 top-level parameter를 유지하며 `Vm_AL`과 `VM_Al`은 서로 다른 field다. Raw path는 `sourceField`에만 남긴다. 수동 경로는 chat session이나 chat message를 생성하지 않는다.
-- Retry or recovery: 입력 변경은 `localStorage`에 보존되며 저장 실패 후에도 수정·재저장할 수 있다. 실행 전 서버 snapshot이 바뀌면 최신 값을 다시 검토해야 한다. Job create timeout/network/502(HTTP 408/504 포함)는 아래 Job Monitoring 흐름에서 목록을 재조정하며 같은 POST를 자동 재전송하지 않는다.
+- Error state: dictionary/list/detail의 503은 fallback 없이 편집·저장·실행을 차단한다. Create/PUT/validation 오류는 편집 state에 남기고 job을 제출하지 않는다. 수동 경로는 chat session이나 chat message를 생성하지 않는다.
+- Retry or recovery: 입력 변경은 `localStorage`에 보존되며 저장 실패 후에도 수정·재저장할 수 있다. Stale version/identity 422 또는 409에서는 template/detail과 simulation detail을 다시 읽고 사용자가 재검토한다. Job create timeout/network/502(HTTP 408/504 포함)는 아래 Job Monitoring 흐름에서 목록을 재조정하며 같은 POST를 자동 재전송하지 않는다.
 - Side effects: 저장 전 local draft는 서버 상태를 변경하지 않는다. 최초 저장에서만 chat과 연결되지 않은 simulation을 생성하고, 실행 확인 후 job을 생성한다.
-- Related API: `POST /api/v1/simulations`, `PATCH /api/v1/simulations/{simulationId}`, `GET /api/v1/simulations/{simulationId}`, `GET /api/v1/simulations/{simulationId}/input-preview`, `POST /api/v1/simulations/{simulationId}/jobs`
+- Related API: `GET /api/v1/simulation-parameter-dictionary`, `GET /api/v1/simulation-input-templates`, `GET /api/v1/simulation-input-templates/{inputTemplate}`, `POST /api/v1/simulations`, `PUT /api/v1/simulations/{simulationId}/parameters`, `GET /api/v1/simulations/{simulationId}`, `GET /api/v1/simulations/{simulationId}/input-preview`, `POST /api/v1/simulations/{simulationId}/jobs`
 - Related DB tables: backend simulation/job tables
 
 ## 2026-07-11 Public Home CMS Read Failure Flow
@@ -357,6 +358,8 @@
   2. UI는 `sendChatSessionMessage()` helper로 `POST /api/v1/chat-sessions/{sessionId}/messages`를 호출한다.
   3. helper는 LLM 보조 응답 생성이 포함된 장기 요청임을 반영해 10분 transport timeout을 적용한다.
   4. 응답의 `assistantMessage`는 채팅 메시지로 표시하고, `simulationDraft`가 있으면 workflow의 simulation draft 상태를 갱신한다.
+  5. `simulationParameterMappers.ts`는 worker flat `parameter` 또는 backend nested canonical `parameters`를 전용 input과 exact Lab input으로 변환한다. 이미 존재하는 exact 값은 파생 값보다 우선한다.
+  6. 사용자가 `Parameters` 탭을 열면 alloy/dimension/grid/MPI/cooling/temperature/interface/nucleation/phase/output 값을 각각의 input에서 즉시 확인할 수 있다.
 - Validation: 빈 메시지는 UI에서 먼저 차단하고, 최종 body 검증은 backend 422 응답에 맡긴다.
 - Empty state: assistant 응답이 없으면 기존 workflow 상태를 유지하고 안내 메시지를 표시한다.
 - Error state: timeout, 409 LLM 처리 중, 422 validation, upstream failure는 기존 `ApiErrorNotice` 또는 채팅 오류 메시지로 표시한다.

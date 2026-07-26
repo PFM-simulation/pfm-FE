@@ -627,35 +627,44 @@
   - `403`: admin 권한 없음.
   - `404`: resource 또는 content 없음.
 
-## 2026-07-24 Lab Runtime 프론트엔드 소비 계약
+## 2026-07-26 Lab Runtime 프론트엔드 소비 계약
 
 이 절은 현재 프론트엔드가 최신 Lab Runtime 연동에서 지켜야 하는 공개 API 경계를 고정한다. 브라우저는 PFM API 서버의 `/api/v1` HTTP endpoint와 API 서버 WebSocket만 호출한다. Lab Server/Gateway URL, `X-API-Key`, Gateway bearer token, Cloudflare credential은 브라우저 환경변수, bundle, storage, 화면 또는 로그에 두지 않는다.
 
 ### Simulation parameter와 input preview
 
-- `PATCH /api/v1/simulations/{simulationId}`의 `parameters.inputTemplate`은 사용자가 명시적으로 선택한 다음 7개 값 중 하나여야 한다.
+- 수동 입력 화면은 `GET /api/v1/simulation-parameter-dictionary`, `GET /api/v1/simulation-input-templates`, `GET /api/v1/simulation-input-templates/{inputTemplate}`를 사용한다.
+- 사용자가 case를 선택하면 template detail의 `requestPayload.parameters` 전체를 배열 순서 그대로 편집 state로 복사한다. 각 행의 public identity는 `(parameterName, occurrence)`이고 React key도 두 값을 함께 사용한다.
+- 각 `value`는 parse하지 않는 `string | null`이다. `"1.0D-3"`, `".TRUE."`, `"'LIQUID:L'"`, `"BB"` 같은 runtime literal을 원문 그대로 유지하며 빈 input은 `null`로 저장한다.
+- `inputName`은 dictionary의 추적 metadata일 뿐 편집 identity나 저장 DTO가 아니다.
+- 수동 저장은 `PUT /api/v1/simulations/{simulationId}/parameters`로 전체 snapshot을 교체한다. Body는 `alloyType`, `inputTemplate`, optional nullable `inputTemplateVersion`, `parameterDictionaryVersion`, `parameters[]`만 포함한다. `simulationName`, `mpiNodes`, `inputName`, `elements`, `composition`, `phases` 및 구 typed 물리 필드는 포함하지 않는다.
+- 저장 성공 응답의 `parameters.contract`는 `lab_parameter_dictionary_v1`이며, 응답 배열과 version을 다음 편집의 authoritative state로 사용한다.
+- 구 `PATCH /api/v1/simulations/{simulationId}` typed payload와 133개 정적 key catalog는 LLM/legacy compatibility 경계에만 남는다. 신규 수동 입력의 데이터 소스나 PUT DTO로 사용하지 않는다.
 
-| Lab family | `parameters.inputTemplate` |
+| Lab family | `inputTemplate` |
 | --- | --- |
 | `aluminum` | `alfemnsi_recycle`, `alsi_dendritic`, `alsi_eutectic`, `benchmark_5comp` |
 | `ndfeb` | `3d_surface_nucleation`, `spot_nucleation`, `surface_nucleation` |
 
-- 빈 선택을 암묵적 case로 바꾸지 않는다. Partial save에서는 빈 `inputTemplate`을 request body에서 생략하고, 저장된 simulation detail의 `parameters.inputTemplate`을 편집 select에 복원한다.
-- `composition.solutes`는 percent가 아닌 weight fraction이다. 각 값은 finite `0 <= value < 1`이고 합은 `1` 미만이어야 하며, `7`을 `0.07`로 추정 변환하지 않는다.
-- 사용자가 비워 둔 `coolingRate`, `gridSize`, `mpiPartition` 및 phase 관련 override는 공통 기본값으로 채우지 않는다. override하지 않는 값은 body에서 생략하거나 해당 backend 계약이 허용하는 경우에만 `null`을 유지한다. 명시한 `coolingRate`는 finite 양수여야 한다.
-- 추가 Lab parameter의 canonical UI catalog는 [Lab Simulation Parameter Catalog](./simulation-parameter-catalog.md)에 정의된 12개 category와 133개 exact key-label entry다. Category와 label은 presentation metadata이며 request body에 포함하지 않는다.
-- `EditableSimulationParameters.extraParameters`는 frontend view model일 뿐 wire field가 아니다. `buildUpdateSimulationBody`는 catalog에 있는 exact case-sensitive key만 골라 `parameters` object에 직접 펼친다. Null, blank string, empty array, empty object는 생략한다.
-- 기존 전용 control의 `coolingRate`는 `parameters.COOLRATE`로, 입력된 각 `gridSize` 축은 독립적으로 `parameters.IMORI`, `parameters.JMORI`, `parameters.KMORI`로 변환한다. 이 네 key는 generic extra parameter와 중복 전송하지 않으며 비어 있는 grid 축 때문에 다른 축의 명시 값을 버리지 않는다.
-- Catalog가 제공하는 value 정보는 English UI label뿐이다. Value type, unit, default, required 여부, null 허용 여부, enum과 numeric range는 현재 확인되지 않았으므로 label에서 추론하지 않고 backend validation을 authoritative하게 사용한다. Backend가 string으로 준 기존 catalog 값은 숫자·boolean·JSON처럼 보이더라도 string으로 왕복한다.
-- 프론트 Save gate는 비어 있는 parameter를 required로 추론하지 않는다. 빈 값은 request body에서 생략하고 backend `missingFields`/validation을 표시한다. 입력 중인 malformed numeric draft는 전송하지 않는다.
-- `WFi`와 `PHi`가 포함된 key는 literal exact key로 취급하며 frontend에서 index expansion을 만들지 않는다. `LATENT_HEAR_FACTOR`, `Vm_AL`, `VM_Al`도 철자와 대소문자를 그대로 보존한다.
+- 빈 case를 임의 기본 case로 바꾸지 않는다. Case 선택 전에는 저장과 실행을 차단한다.
+- 빈 양식이 필요할 때만 dictionary의 `requestPayload.parameters`를 사용한다. Template 기본값을 dictionary, Python GUI 또는 정적 프론트 상수에서 추정하지 않는다.
+- dictionary/list/detail이 `503`이면 빈 목록이나 fallback parameter로 바꾸지 않고 편집·저장·실행을 준비 미완료 상태로 차단한다.
+- 수동 저장의 422 field는 `parameters.parameters.{index}.value`, `parameters.inputTemplate`, `parameters.inputTemplateVersion`, `parameters.parameterDictionaryVersion`에 연결한다. 409는 저장 성공으로 처리하지 않고 상세를 다시 읽어야 한다.
 - `GET /api/v1/simulations/{simulationId}/input-preview`는 Lab으로 보낼 outbound request snapshot이다. 프론트는 filename을 `lab-simulation-request.json`, 설명을 “Lab 제출 요청 미리보기”로 표시하고 JSON text로 내려받는다.
 - preview는 실제 `AA_PFM_input.TXT`가 아니다. solver input, TDB 선택 및 runtime package materialization은 Lab Runtime 책임이며 preview와 실제 solver input의 byte 동일성을 보장하지 않는다.
+
+### LLM response parameter 편집 반영
+
+- `POST /api/v1/chat-sessions/{sessionId}/messages`의 최신 LLM public 응답은 `canRun`, `parameter`, `missingFields`, `llmResponse`를 기준으로 한다.
+- 연결 simulation detail의 `parameters`가 worker flat shape 또는 backend nested canonical shape여도 `simulationParameterMappers.ts`가 각각의 값을 개별 Parameter 탭 input으로 hydrate한다.
+- Flat mapping은 `alloy`, `dimension`, `gridSize`, `mpiPartition`, `coolingRate`, `temperatureRange.initial/final`, `interfaceWidth`, `nucleationInterval`, `phases`, `output.graphic_output_period_steps`를 포함한다.
+- Nested mapping은 `alloy_system`, `composition`, `domain.grid`, `domain.mpi`, `process.cooling_rate`, `thermodynamics.temp_max/temp_min`, `phase_field.interface_width`, `nucleation.check_period`, `phases`, `output.graphic_interval`을 포함한다.
+- 이미 존재하는 exact Lab parameter 값은 파생된 flat/nested 값보다 우선한다. LLM 응답에 포함된 각 값은 Parameter 탭을 열 때 해당 전용 input이나 exact Lab input에 항상 표시된다.
 
 ### Job create, reconciliation과 monitor WebSocket
 
 - `POST /api/v1/simulations/{simulationId}/jobs`는 non-idempotent create 요청이다. timeout, network failure 또는 `502` 뒤에 같은 POST를 자동 재전송하지 않는다.
-- 프론트는 저장된 simulation에 누락 필드가 있어도 job create를 시도할 수 있다. `isExecutable=false`이면 input-preview를 선행 조회하지 않으며, backend가 실행 불가/validation으로 거부하면 오류를 편집 상태에 표시한다. 이는 backend 실행 가능성 계약을 우회하거나 성공을 보장하는 동작이 아니다.
+- 신규 수동 편집 state는 저장 성공 응답에 `parameters.contract="lab_parameter_dictionary_v1"`가 확인되어야 실행할 수 있다. LLM/legacy canonical 초안은 backend의 `isExecutable`과 job validation을 authoritative하게 따른다.
 - API 서버는 외부 호출 전에 local `submitted` attempt를 저장할 수 있다. create 결과가 불명확하면 `GET /api/v1/simulations/{simulationId}/jobs?sync=false`를 먼저 다시 읽는다.
 - 목록에 `submitted`, `pending`, `running` attempt가 있으면 해당 `jobId`를 workflow에 연결하고 monitoring을 시작한다. 목록 조회도 실패하거나 active attempt를 찾지 못하면 “제출 결과 불확실” 상태를 유지하고 blind retry를 허용하지 않는다.
 - `completed`, `failed`, `cancelled`는 terminal이다. 한 번 관찰한 terminal 상태는 이후 stale `submitted`, `pending`, `running` polling/WS 응답으로 되돌리지 않는다. MPI snapshot만 뒤늦게 보강될 수 있다.

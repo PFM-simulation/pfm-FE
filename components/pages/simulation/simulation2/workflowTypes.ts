@@ -7,7 +7,10 @@ import type {
   VisualizationStatus,
 } from '@/lib/api/sharedTypes';
 import type { LabSimulationParameterKey } from '@/lib/api/labSimulationParameterCatalog';
-import type { LabInputTemplate } from '@/lib/api/simulations';
+import type {
+  ManualSimulationAlloyType,
+  ManualSimulationParameterValue,
+} from '@/lib/api/simulations';
 
 export type {
   JobEvent,
@@ -42,7 +45,7 @@ export type WorkflowStage =
   | 'cancelled';
 
 export interface WorkflowParameters extends SimulationParametersDto {
-  inputTemplate?: LabInputTemplate;
+  inputTemplate?: string;
   coolingRate?: number;
   dimension?: string;
   gridSize?: [number, number, number] | number[];
@@ -63,13 +66,17 @@ export type LabSimulationParameterValues = Partial<
 
 export interface EditableSimulationParameters {
   alloySystem: string;
-  inputTemplate: LabInputTemplate | '';
+  inputTemplate: string;
   composition: Composition;
   gridSize: [number | null, number | null, number | null];
   coolingRate: number | null;
   dimension: string;
   simulationType: string;
   extraParameters: LabSimulationParameterValues;
+  alloyType?: ManualSimulationAlloyType | null;
+  inputTemplateVersion?: string | null;
+  parameterDictionaryVersion?: string | null;
+  runtimeParameters?: ManualSimulationParameterValue[];
 }
 
 export interface SimulationWarning {
