@@ -3,17 +3,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/apiClient';
 
 import {
-  computeExpectedProcessCount,
   createJobPollingFailureError,
   createVisualizationWebSocketError,
   extractWarnings,
   formatAssistantContent,
   formatMissingFieldReviewMessage,
   getVisibleMissingFields,
-  getEffectiveMpiPartition,
   hasLlmValidationField,
   isJobPollingFailureError,
-  normalizeComposition,
   saveBlobDownload,
   toDisplayError,
   toWorkflowErrorDetails,
@@ -25,23 +22,17 @@ describe('workflowHelpers', () => {
     vi.unstubAllGlobals();
   });
 
-  it('normalizes flat composition values with alloy-system solvent hints', () => {
-    expect(normalizeComposition({ Al: 93, Si: 7 }, 'Al-Si')).toEqual({
-      solvent: 'Al',
-      solutes: { Si: 7 },
-    });
-  });
-
   it('formats assistant JSON responses and missing-field review messages', () => {
     expect(formatAssistantContent('```json\n{"message":"Ready"}\n```')).toBe('Ready');
     expect(formatAssistantContent({ note: 'object payload' })).toContain('object payload');
     expect(formatAssistantContent(JSON.stringify({
-      missingFields: ['coolingRate', 'llmValidation'],
-    }))).toBe('누락된 파라미터를 검토하고 보완해주세요: coolingRate');
+      missingFields: ['COOLRATE', 'coolingRate', 'llmValidation'],
+    }))).toBe('누락된 파라미터를 검토하고 보완해주세요: COOLRATE, coolingRate');
     expect(formatMissingFieldReviewMessage(['llmValidation'])).toBe(
       '필수 파라미터는 채워졌습니다. 값의 범위와 조합을 마지막으로 검토해주세요.',
     );
-    expect(getVisibleMissingFields(['coolingRate', 'llmValidation'])).toEqual(['coolingRate']);
+    expect(getVisibleMissingFields(['COOLRATE', 'coolingRate', 'llmValidation']))
+      .toEqual(['COOLRATE', 'coolingRate']);
     expect(hasLlmValidationField(['llmValidation'])).toBe(true);
   });
 
@@ -53,7 +44,7 @@ describe('workflowHelpers', () => {
       details: {
         warnings: [
           {
-            field: 'coolingRate',
+            field: 'COOLRATE',
             reason: 'adjusted',
             from: 100,
             to: 50,
@@ -62,41 +53,25 @@ describe('workflowHelpers', () => {
       },
     })).toEqual([
       {
-        field: 'coolingRate',
+        field: 'COOLRATE',
         message: 'adjusted',
         reason: 'adjusted',
         from: 100,
         to: 50,
       },
     ]);
-  });
-
-  it('computes expected MPI process counts only for positive numeric partitions', () => {
-    expect(computeExpectedProcessCount({ mpiPartition: [2, '3', 4] })).toBe(24);
-    expect(computeExpectedProcessCount({ NPX: 2, NPY: '3', NPZ: 4 })).toBe(24);
-    expect(computeExpectedProcessCount({
-      NPX: 2,
-      NPY: 3,
-      NPZ: 4,
-      mpiPartition: [9, 9, 9],
-    })).toBe(24);
-    expect(computeExpectedProcessCount({ mpiPartition: [2, 0, 4] })).toBeNull();
-    expect(computeExpectedProcessCount({ NPX: 2, NPY: 0, NPZ: 4 })).toBeNull();
-    expect(computeExpectedProcessCount({})).toBeNull();
-  });
-
-  it('merges exact MPI axes with legacy fallback consistently', () => {
-    const parameters = {
-      NPX: 3,
-      mpiPartition: [1, 2, 1],
-    };
-
-    expect(getEffectiveMpiPartition(parameters)).toEqual([3, 2, 1]);
-    expect(computeExpectedProcessCount(parameters)).toBe(6);
-    expect(getEffectiveMpiPartition({
-      NPX: null,
-      mpiPartition: [1, 2, 1],
-    })).toEqual([null, 2, 1]);
+    expect(extractWarnings({
+      warnings: [{
+        field: 'parameters.contract',
+        reason: 'legacy contract',
+      }],
+    })).toEqual([{
+      field: 'parameters.contract',
+      message: 'legacy contract',
+      reason: 'legacy contract',
+      from: undefined,
+      to: undefined,
+    }]);
   });
 
   it('normalizes workflow display errors and visualization websocket errors', () => {

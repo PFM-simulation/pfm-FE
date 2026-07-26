@@ -59,6 +59,10 @@ export interface SimulationWarning {
   [key: string]: unknown;
 }
 
+/**
+ * Simulation detail may contain either a legacy typed snapshot or the current
+ * Lab dictionary snapshot. Resource-specific code narrows it at its boundary.
+ */
 export type SimulationParametersDto = Record<string, unknown>;
 
 export interface SyncOption {

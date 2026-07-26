@@ -69,7 +69,9 @@ export function submitSimulationJob(
 ): Promise<SubmitSimulationJobResponse> {
   return apiRequest<SubmitSimulationJobResponse>(`/api/v1/simulations/${encodePathSegment(simulationId)}/jobs`, {
     method: 'POST',
-    body: JSON.stringify(body),
+    body: JSON.stringify({
+      autoVisualization: body.autoVisualization,
+    }),
   });
 }
 

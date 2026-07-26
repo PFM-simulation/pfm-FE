@@ -1,30 +1,25 @@
 # 컴포넌트 및 모듈 문서 - pfm-FE
 
-## 2026-07-24 Lab Runtime Frontend Boundaries
-- `lib/api/simulations.ts` owns the seven-value `LabInputTemplate` allowlist and `lab-simulation-request.json` preview filename. `ParameterPanel` renders the family-grouped select, while `simulationParameterMappers.ts` converts the editable view model to the API DTO without inventing optional override defaults.
-- `ParameterPanel` has two explicit view-model boundaries. Latest manual snapshots render backend template rows keyed by `(parameterName, occurrence)` with `string|null` inputs. LLM/legacy typed snapshots continue to render the existing specialized/catalog controls.
-- `lib/api/simulations.ts` owns parameter dictionary, input-template list/detail and manual full-replacement PUT DTOs. UI components do not build these endpoint paths or strip `inputName` themselves.
-- `lib/api/labSimulationParameterCatalog.ts` and its 12 categories/133 exact keys are legacy/LLM compatibility metadata, not the source of truth for the current manual editor.
-- `simulationParameterMappers.ts` converts API DTOs into editable view models. It copies template literals without parsing, builds the strict manual PUT body, recognizes saved `lab_parameter_dictionary_v1` snapshots, and hydrates both flat worker and nested canonical LLM parameters into individual controls.
+## 2026-07-25 Lab Runtime Dynamic Parameter Boundaries
+- `lib/api/simulations.ts` owns dynamic dictionary/template reads, simulation create/detail, legacy title-or-typed `PATCH`, manual parameter snapshot `PUT`, and the `lab-simulation-request.json` preview filename. Manual parameters use `getSimulationParameterDictionary`, `listSimulationInputTemplates`, `getSimulationInputTemplate`, and `replaceManualSimulationParameters`; the adapter preserves the response snapshot instead of flattening it to raw keys.
+- `simulationParameterMappers.ts` converts between API DTOs and the editable manual view model while preserving ordered `(parameterName, occurrence)` identity and exact `string|null` literals. It copies only `alloyType`, `inputTemplate`, `inputTemplateVersion`, `parameterDictionaryVersion`, and complete `parameters[]` from a selected template detail into the manual PUT DTO.
+- `ParameterPanel` is presentation-only. It offers official template selection, displays public `parameterName` with an occurrence disambiguator, and emits selection/value/save intents. It does not assemble endpoint URLs, render `inputName`, infer static categories/types/defaults, or run legacy conversion.
+- `usePfmParameterDraftStore` version 3 owns browser-only recovery of the current dynamic manual snapshot. A persisted static raw-key or typed draft that does not satisfy the current identity shape is discarded rather than converted in UI code.
+- Backend validation remains authoritative. The UI may associate current template/version or parameter-index diagnostics with existing controls, but it never creates a `parameters.contract` or `inputName` control.
 - `Simulation2Page` owns submit intent orchestration. On timeout/network/502 ambiguity, including HTTP 408/504 timeout responses, it first persists an id-only simulation safety marker, then reads the cache-only job list. A confirmed `pending`/`running` attempt clears the marker and starts monitoring; `submitted`, no attempt, or read failure keeps the non-retryable lock across same-tab reloads. It never automatically sends a second job create POST.
 - `useJobMonitorSession` owns the WebSocket protocol boundary: subscribe immediately after open, pong for application-level ping, backend `jobId`/`simulationId` identity validation, public message allowlisting, sticky terminal status, and polling fallback.
 - `VtkRequestCache` combines timestep count metadata with `lib/api/results.ts` paginated field-file label collection. `useVtkTimestepCache` stores only actual output labels and computes the cache window by their positions; content requests never use a count-generated `0..N-1` sequence.
 - `lib/api/results.ts` allowlists the public VTK content DTO and strips private upstream identity. Result presenters do not render `summary.appDirectory`.
 - `lib/api/visualizations.ts` owns backend visualization lifecycle rules for the admin/legacy boundary. Only `created`/`active` is controllable; `closing`/`closed`/`failed` disables control, screenshot and close actions. Detail state handles nullable `websocketUrl` without rendering/copying URL or token values and displays failed `errorMessage`; explicit null updates are rejected before transport. `AdminPage3` persists an id-only result safety marker before ambiguous-create reconciliation and opens an accessible confirmation dialog before any user-requested resend.
-- `lib/apiClient.ts` maps FastAPI 422 snake_case field paths to camelCase form paths while retaining the raw path in `sourceField`.
+- `lib/apiClient.ts` retains FastAPI 422 원본 경로를 `sourceField`에 보존한다. Parameter UI connects only current manual controls and keeps `parameters.contract`/`inputName` diagnostic paths out of form-field identity.
 - Lab composite and visualization export adapters are intentionally absent. The supplied Runtime guide delegates their exact contract to an external `specification.md` that was not supplied; no endpoint or DTO is inferred.
 
-## 2026-07-23 PFM Simulation Manual Parameter Entry
+## 2026-07-25 PFM Simulation Manual Parameter Entry
 - `ParametersWorkbenchView`는 파라미터 empty state에서 `파라미터 직접 입력`과 Chat 이동 intent를 함께 제공하는 Presentation 경계다. 수동 버튼은 API를 호출하지 않고 상위 callback만 전달한다.
-- `Simulation2Page`는 수동 local draft 생성, dictionary/template 조회, chatSessionId 없는 simulation 생성, manual PUT 저장, backend validation 반영, 실행 검토와 job 제출 순서를 오케스트레이션한다. 수동 흐름은 chat message를 만들지 않는다.
-- `createManualSimulationParameterDraft`는 편집 view model의 구조와 기존 중립 숫자 기본값만 만든다. 합금계, 조성, 시뮬레이션 타입 같은 과학 입력은 비워 사용자가 결정하게 한다.
-- `ParameterPanel`은 Chat 생성 파라미터와 수동 파라미터가 공유하는 편집 UI다. 수동 진입 시 dictionary 첫 parameter로 focus를 이동하고, case 선택 후에는 template detail 전체를 교체 표시한다.
-- API DTO와 endpoint 구성은 계속 `lib/api/simulations.ts`, `lib/api/jobs.ts`가 소유한다. 이번 UI 흐름은 새 endpoint나 외부 연동을 추가하지 않는다.
-
-## 2026-07-24 PFM Session Entry and Creation
-- `ChatSessionEntryGate`는 session query가 없는 `/simulation2`에서 최신 session 조회, 빈 상태, 조회 재시도, 생성 성공 route 전환을 오케스트레이션한다.
-- `CreateChatSessionDialog`는 제목 입력·검증·pending/error 표시와 focus trap을 담당하는 Presentation component다. API helper를 직접 호출하지 않는다.
-- `Simulation2Page`의 새 세션 intent는 현재 workflow를 즉시 비우지 않고 dialog를 연다. `createChatSession` 성공 뒤에만 새 session을 현재 workflow로 전환한다.
+- `Simulation2Page`는 dictionary/template loading, local draft restoration, simulation create, manual PUT, backend validation 반영, 실행 검토와 job 제출 순서를 오케스트레이션한다. 수동 파라미터 저장이나 실행 직전 동기화에 legacy `updateSimulation`을 사용하지 않는다.
+- `createManualSimulationParameterDraft`는 dictionary empty form 또는 template detail에서 받은 complete identity array를 사용한다. 과거 typed core field, static raw key, guessed default는 만들지 않는다.
+- `ParameterPanel`은 current manual snapshot의 편집 UI다. template 선택 뒤 첫 public parameter input으로 focus를 이동하며, `value: null`을 포함한 incomplete snapshot을 frontend required gate로 막지 않는다.
+- API DTO와 endpoint 구성은 `lib/api/simulations.ts`, job DTO는 `lib/api/jobs.ts`가 소유한다. UI 흐름은 adapter를 우회하는 Lab 호출을 추가하지 않는다.
 
 ## 2026-07-11 PFM Simulation Adaptive UI
 - `/simulation2`는 `Calm Scientific Workbench` 프레젠테이션 계약을 사용한다. `app/globals.css`에 전역 선언된 namespaced `--pfm-*` semantic token은 이를 참조하는 PFM workbench와 공유 Node presentation에서만 surface, border, primary, status, radius, shadow를 통일하며 API/도메인 상태에는 영향을 주지 않는다. Pretendard font-family 적용은 workbench shell에 scoped된다.
@@ -109,7 +104,7 @@
 ## 2026-06-20 PFM Draft Store
 - `components/simulation/sessions/usePfmDraftStore.ts` is the only Zustand store introduced for the user PFM workbench.
 - `usePfmDraftStore` owns session-scoped unsent chat input, the most recent text-based simulation file bundle, and conservative simulation/visualization create-ambiguity markers.
-- `usePfmParameterDraftStore` separately owns editable parameter drafts, including manual runtime rows and the pre-first-save draft. Runtime row identity/value and dictionary/template versions are preserved without parsing.
+- `usePfmParameterDraftStore` separately owns the template/dictionary version and ordered public parameter identities with their exact `string|null` values, including the pre-first-save manual draft.
 - `Simulation2Page` keeps backend workflow state as the page source of truth. The store hydrates drafts and prevents duplicate create intents across same-tab reloads; marker presence never substitutes for backend job/session mapping.
 - `ResultExplorerPanel` may write the currently viewed text excerpt bundle to the store, but it must not store downloaded binary blobs or direct VTK timestep content.
 - Parameter drafts are persisted to `localStorage` on every edit and follow the existing success/delete/TTL lifecycle. Chat drafts, recent file state, and id-only safety markers remain in `sessionStorage`; uncertainty markers clear only after the relevant reconciliation or explicitly confirmed create succeeds. Cross-device correctness remains a backend responsibility.
@@ -165,7 +160,7 @@
 - `ResultWorkspace`는 result explorer와 VTK viewer 배치만 담당한다. viewer URL, iframe, backend visualization session id를 받지 않는다.
 - `ResultWorkspace`는 `mode='explorer' | 'viewer' | 'all'`로 Result Explorer와 direct VTK viewer를 중앙 워크벤치 탭에 분리 렌더링할 수 있다. API helper 호출이나 visualization session 생성 책임을 갖지 않는다. `/simulation2` 워크벤치에서는 `VtkResultViewer`의 컬러맵/range/analysis/export 도구를 우측 context panel host로 portal 렌더링한다.
 - `PfmWorkbenchLayout`은 toolbar, left sidebar, center workspace, right context panel의 구조, panel collapse 상태, 데스크톱 좌/우 패널 폭 조절 handle, 전체 워크벤치 높이 조절 handle만 담당한다. 워크벤치 본문은 VTK.js viewer 표시 공간을 확보하기 위해 조절 가능한 고정 높이 안에 배치하고, 좌측/중앙/우측 패널은 같은 높이 안에서 서로 독립된 내부 스크롤 경계를 가진다. `xl` 미만 compact layout에서는 좌측 세션 트리와 우측 context panel을 각각 공통 Radix `Sheet` 기반 좌/우 overlay drawer로 열어 desktop 기능을 유지한다. drawer는 명시적 close, backdrop/Escape 닫기, focus trap과 trigger focus 복원을 제공한다. 좌/우 폭 조절 handle과 하단 전체 높이 handle은 VTK canvas보다 높은 stacking layer에 두며 compact layout에서는 숨긴다.
-- `SimulationTreeSidebar`는 `useChatSessions`, `useSimulationList`, `useSimulationJobResults`를 사용해 session expander 아래에 linked simulation과 selected simulation jobs를 함께 구성한다. simulation/job별 추가 folder expander를 두지 않고, 전체 simulation별 job을 반복 조회하지 않으며 현재 선택된 simulation의 job만 채운다. 세션은 좌측 패널 상단에서 backend page/size 응답으로 이동하고, rename/delete는 `useChatSessions`의 `updateChatSession`/`deleteChatSession` helper 경계를 통해 수행한다. 현재 simulation의 job 목록은 로드된 cache-only 응답 안에서 client page를 나눈다.
+- `SimulationTreeSidebar`는 `useChatSessions`, `useSimulationList`, `useSimulationJobResults`를 사용해 chat session -> linked simulation -> selected simulation jobs 트리를 구성한다. 전체 simulation별 job을 반복 조회하지 않고 현재 선택된 simulation의 job만 채운다. 사용자가 다른 simulation job 패널을 펼치면 해당 simulation 선택 흐름을 트리거해 실제 job 목록을 로드한다. 세션은 좌측 패널 상단에서 backend page/size 응답으로 이동하고, rename/delete는 `useChatSessions`의 `updateChatSession`/`deleteChatSession` helper 경계를 통해 수행한다. 현재 simulation의 job 목록은 로드된 cache-only 응답 안에서 client page를 나눈다.
 - `WorkbenchTabs`는 기본 `chat`, `visualization`, `resultExplorer` 세 중앙 탭과 `admin`/`kmu_cmsl` 역할에만 노출되는 `nodeMonitoring` 네 번째 탭의 전환 및 고정 높이 탭 content frame만 담당한다. 실제 tab trigger는 44px touch target을 유지한다. 390px portrait에서는 하단 navigation에 icon과 label을 함께 표시하고, 짧은 landscape에서는 icon rail과 accessible name을 제공하며, tablet 이상에서는 상단 segmented label을 표시한다. 탭 바깥의 중앙 스크롤을 만들지 않고 각 탭 view가 필요한 내부 스크롤 경계를 소유한다.
 - `ChatWorkbenchView`, `VisualizationWorkbenchView`, `ResultExplorerWorkbenchView`는 각 기본 중앙 탭의 frame과 empty state만 담당하고 기존 chat/result/viewer 컴포넌트를 재사용한다. 채팅 탭은 별도 simulation/job/input summary 카드를 두지 않고 `ChatPanel`의 compact header가 현재 chat session title, rename, delete intent를 노출한다. 하단 입력 영역은 고정하고 message timeline 영역만 남은 높이에서 스크롤한다. Result Explorer 탭은 자체 result content 스크롤을 가진다.
 - `NodeMonitoringQueryPanel`은 권한형 `nodeMonitoring` 탭이 활성화된 동안만 `useNodeMonitoringQueries`를 연결하고, `NodeMonitoringPanel`에 조회 상태와 refresh intent를 전달한다. 역할 판정과 active tab 보정은 `Simulation2Page`가 담당하며 panel은 API endpoint 문자열을 직접 만들지 않는다.

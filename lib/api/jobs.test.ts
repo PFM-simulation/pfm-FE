@@ -62,7 +62,12 @@ describe('jobs API', () => {
   it('submits a simulation job with required autoVisualization body', async () => {
     vi.mocked(apiRequest).mockResolvedValue({ jobId: 'job-1', status: 'submitted' });
 
-    await submitSimulationJob('sim/1', { autoVisualization: false });
+    await submitSimulationJob('sim/1', {
+      autoVisualization: false,
+      parameters: {
+        contract: { kind: 'typed' },
+      },
+    } as unknown as Parameters<typeof submitSimulationJob>[1]);
 
     expect(apiRequest).toHaveBeenCalledWith('/api/v1/simulations/sim%2F1/jobs', {
       method: 'POST',

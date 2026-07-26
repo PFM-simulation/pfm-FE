@@ -1,12 +1,10 @@
 import type {
-  Composition,
   JobEvent,
   JobStatus,
   SimulationParametersDto,
   SimulationStatus,
   VisualizationStatus,
 } from '@/lib/api/sharedTypes';
-import type { LabSimulationParameterKey } from '@/lib/api/labSimulationParameterCatalog';
 import type {
   ManualSimulationAlloyType,
   ManualSimulationParameterValue,
@@ -18,6 +16,10 @@ export type {
   SimulationStatus,
   VisualizationStatus,
 } from '@/lib/api/sharedTypes';
+export type {
+  ManualSimulationAlloyType,
+  ManualSimulationParameterValue,
+} from '@/lib/api/simulations';
 export type VisualizationAvailability = 'checking' | 'available' | 'unavailable' | 'error';
 export type BackendAction = 'cancel-job' | 'open-viz' | 'close-viz' | 'resync-viz';
 
@@ -44,39 +46,14 @@ export type WorkflowStage =
   | 'failed'
   | 'cancelled';
 
-export interface WorkflowParameters extends SimulationParametersDto {
-  inputTemplate?: string;
-  coolingRate?: number;
-  dimension?: string;
-  gridSize?: [number, number, number] | number[];
-  mpiPartition?: unknown[];
-}
-
-export type ManualParameterValue =
-  | string
-  | number
-  | boolean
-  | null
-  | ManualParameterValue[]
-  | { [key: string]: ManualParameterValue };
-
-export type LabSimulationParameterValues = Partial<
-  Record<LabSimulationParameterKey, ManualParameterValue>
->;
+export type WorkflowParameters = SimulationParametersDto;
 
 export interface EditableSimulationParameters {
-  alloySystem: string;
-  inputTemplate: string;
-  composition: Composition;
-  gridSize: [number | null, number | null, number | null];
-  coolingRate: number | null;
-  dimension: string;
-  simulationType: string;
-  extraParameters: LabSimulationParameterValues;
-  alloyType?: ManualSimulationAlloyType | null;
-  inputTemplateVersion?: string | null;
-  parameterDictionaryVersion?: string | null;
-  runtimeParameters?: ManualSimulationParameterValue[];
+  alloyType: ManualSimulationAlloyType | null;
+  inputTemplate: string | null;
+  inputTemplateVersion: string | null;
+  parameterDictionaryVersion: string | null;
+  parameters: ManualSimulationParameterValue[];
 }
 
 export interface SimulationWarning {
@@ -116,9 +93,6 @@ export interface WorkflowState {
   totalTimesteps: number;
   currentTimestep: number;
   inputFileContent: string | null;
-  simulationType: string | null;
-  alloySystem: string | null;
-  composition: Composition | null;
   parameters: WorkflowParameters;
   isExecutable: boolean;
   missingFields: string[];
