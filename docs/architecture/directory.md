@@ -1,12 +1,19 @@
 # 디렉토리 문서 - pfm-FE
 
+## 2026-07-27 Simulation Parameter Categories
+| Path | Type | Responsibility | Owner | Notes |
+| --- | --- | --- | --- | --- |
+| `components/pages/simulation/simulation2/parameterCategories.ts` | file | Approved twelve-category public-name presentation map and stable grouping helper | Presentation / UI Model | Preserves original parameter indexes and order; unknown future names remain visible in a conditional fallback group. |
+| `components/pages/simulation/simulation2/parameterCategories.test.ts` | file | Parameter category order, grouping, identity-index preservation, and fallback regression tests | Test | Verifies that category grouping cannot change the manual API identity or hide an unmapped public name. |
+| `components/pages/simulation/simulation2/ParameterPanel.tsx` | file | Categorized manual parameter editor | Presentation / UI | Renders numbered category accordions while keeping `(parameterName, occurrence, value)` callbacks unchanged. |
+
 ## 2026-07-25 Lab Simulation Dynamic Parameter Contract
 | Path | Type | Responsibility | Owner | Notes |
 | --- | --- | --- | --- | --- |
 | `lib/api/simulations.ts` | file | Dynamic dictionary/template GET, simulation create/detail, legacy PATCH, manual parameter snapshot PUT, and preview adapter | Client / API Adapter | Public wire identity is `(parameterName, occurrence)`; adapter preserves template/runtime literals and manual snapshots without raw-key conversion. |
 | `components/pages/simulation/simulation2/simulationParameterMappers.ts` | file | Dynamic API DTO and editable parameter view-model mapping | UI View Model Mapper | Copies only permitted template `requestPayload` fields to the manual PUT DTO and preserves identity order plus exact `string|null` values. |
 | `components/pages/simulation/simulation2/simulationParameterMappers.test.ts` | file | Dynamic dictionary/template/manual PUT view-model mapper regression tests | Test | Verifies identity preservation, allowed template-field copy, and no legacy raw-key transport shape. |
-| `docs/api/simulation-parameter-catalog.md` | file | `/simulation2` dynamic parameter dictionary/template consumption boundary | Project Specification | Documents public identity, template copy, null literals, and backend-owned legacy migration; it is not a static key/category catalog. |
+| `docs/api/simulation-parameter-catalog.md` | file | `/simulation2` dynamic parameter dictionary/template and category presentation boundary | Project Specification | Documents public identity, template copy, null literals, the twelve UI-only categories, and backend-owned legacy migration; it is not a raw-key catalog. |
 
 ## 2026-07-11 PFM Simulation Adaptive Redesign Additions
 | Path | Type | Responsibility | Owner | Notes |

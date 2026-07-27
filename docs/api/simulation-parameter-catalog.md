@@ -7,12 +7,32 @@ This document describes the dynamic Lab parameter dictionary used by the `/simul
 - The frontend obtains the current dictionary from `GET /api/v1/simulation-parameter-dictionary`. The returned `parameterCount`, order, and identities are authoritative; the current published dictionary contains 143 identities, but the frontend does not hard-code that count.
 - A parameter's public wire and UI identity is the ordered pair `(parameterName, occurrence)`. `parameterName` is the user-facing label, and `occurrence` is the 1-based disambiguator when the same label appears more than once.
 - `mappings[].inputName` is Lab runtime tracing metadata only. It is never displayed as the editable parameter identity and is never included in a manual save request or Lab submission payload.
-- The dictionary endpoint supplies no category metadata. The parameter editor preserves the server order and must not recreate the removed 12-category/raw-key catalog or infer categories, types, units, defaults, requiredness, enums, or ranges from names.
+- The dictionary endpoint supplies no category metadata. For presentation only, the parameter editor groups the current public `parameterName` values into the twelve user-approved scientific categories listed below. This grouping never changes the server-owned parameter order inside a category, public identity, literal value, or save payload.
+- The presentation grouping is independent of the retired raw-key catalog: it does not expose or send `inputName`, and it does not infer types, units, defaults, requiredness, enums, or ranges. A future public name that is absent from the approved mapping remains visible in a conditional `Uncategorized` group instead of being dropped.
 - The empty dictionary form is `requestPayload.parameters`, where every `value` is `null`. A null value means that a selected template's baseline remains in effect; it is not an omitted parameter and is not an outer `parameters: null` payload.
 - An official input template is selected only from `GET /api/v1/simulation-input-templates`. The frontend then obtains its current defaults from `GET /api/v1/simulation-input-templates/{inputTemplate}` and copies only `alloyType`, `inputTemplate`, `inputTemplateVersion`, `parameterDictionaryVersion`, and the complete `parameters` array from `requestPayload` into the manual editable model.
 - Non-null parameter values are exact strings. The frontend does not parse or normalize numeric, boolean, element, phase, whitespace, alias, or scientific-notation literals.
 - The parameter-only browser `localStorage` store saves the complete current manual editable model on every input change. A locally persisted draft whose dynamic dictionary/template contract cannot be verified is discarded instead of being converted through the retired raw-key catalog.
 - A selected-template draft is restored only after its `alloyType`, template slug/version, dictionary version, and ordered identities match the current template-detail payload. A stale draft is replaced with that current payload before it can be saved.
+
+## Parameter editor categories
+
+The category order follows the approved Lab parameter reference:
+
+1. Elements & Composition
+2. Phases
+3. Grains
+4. Nucleation
+5. Process Conditions
+6. Domain & Grid
+7. Phase-Field Parameters
+8. Anisotropy
+9. Thermodynamics
+10. Diffusion
+11. Molar Volumes
+12. Output Configuration
+
+`parameterCategories.ts` owns the exact public-name-to-category presentation map. Category IDs and numbers are UI-only metadata and are not API fields or persisted draft state.
 
 ## Manual save payload
 
@@ -68,5 +88,6 @@ Rules:
 
 - `lib/api/simulations.ts` owns the dictionary/template reads and manual snapshot PUT adapter functions.
 - `simulationParameterMappers.ts` owns validation and conversion between the source-independent canonical API snapshot and the editable manual view model without changing literal values or identities.
-- `ParameterPanel` is presentation-only: it renders the template selection and the public `parameterName`/`occurrence` inputs, then emits user intent to its parent.
+- `parameterCategories.ts` groups approved public names into the twelve presentation categories while preserving each entry's original array index and order. Unknown future names use the conditional fallback group.
+- `ParameterPanel` is presentation-only: it renders the template selection and categorized public `parameterName`/`occurrence` inputs, then emits user intent to its parent.
 - `Simulation2Page` orchestrates local draft restoration, simulation creation, manual snapshot replacement, preview, and job submission through API helpers. It does not assemble endpoint URLs or raw Lab payloads.

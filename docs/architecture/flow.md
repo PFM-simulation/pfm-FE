@@ -40,9 +40,9 @@
 - Preconditions: `/simulation2` 인증 확인이 끝나고 실행 중이거나 대기 중인 simulation job이 없어야 한다.
 - Steps:
   1. 파라미터가 없는 상태에서 사용자가 `파라미터 직접 입력`을 선택한다.
-  2. `Simulation2Page`가 `GET /api/v1/simulation-parameter-dictionary`와 `GET /api/v1/simulation-input-templates`를 조회한다. 응답의 dictionary version, ordered public identity, 공식 template 목록만 사용하며 정적 category/raw key나 guessed template로 fallback하지 않는다.
+  2. `Simulation2Page`가 `GET /api/v1/simulation-parameter-dictionary`와 `GET /api/v1/simulation-input-templates`를 조회한다. 응답의 dictionary version, ordered public identity, 공식 template 목록만 데이터 계약으로 사용하며 raw key나 guessed template로 fallback하지 않는다. 사용자 승인 12개 category는 `ParameterPanel`의 표시 구조에만 사용한다.
   3. 사용자가 공식 template을 선택하면 `GET /api/v1/simulation-input-templates/{inputTemplate}`가 해당 case의 기본값과 complete `parameters[]`를 반환한다. mapper는 `alloyType`, `inputTemplate`, `inputTemplateVersion`, `parameterDictionaryVersion`, `parameters[]`만 editable snapshot에 복사한다.
-  4. `ParameterPanel`은 `parameterName`을 표시하고 `occurrence`로 반복 이름을 구분한다. 모든 입력은 exact `string|null` literal이며 input runtime name, numeric/boolean/phase alias, static category를 frontend가 추론하거나 변환하지 않는다.
+  4. `ParameterPanel`은 public `parameterName`을 사용자 승인 12개 scientific category로 묶어 표시하고 `occurrence`로 반복 이름을 구분한다. Category 안에서는 원본 parameter array 순서를 유지하며 모든 입력은 exact `string|null` literal이다. input runtime name, numeric/boolean/phase alias는 frontend가 추론하거나 변환하지 않고 category metadata도 payload에 넣지 않는다.
   5. 각 입력 변경은 complete editable snapshot으로 `usePfmParameterDraftStore`의 `localStorage`에 즉시 저장된다. 최초 저장 전에는 새 수동 simulation 전용 key를 사용하고, static/typed legacy local draft는 변환하지 않고 폐기한다.
   6. 저장 시 simulation이 없으면 `POST /api/v1/simulations`에 `{ title }`를 보낸다. backend는 연결된 chat session이 없을 때 빈 active session을 생성하고, 반환한 `simulationId`와 `chatSessionId`를 authoritative하게 사용한다.
   7. `PUT /api/v1/simulations/{simulationId}/parameters`로 `{ alloyType, inputTemplate, inputTemplateVersion?, parameterDictionaryVersion, parameters: [{ parameterName, occurrence, value }] }` 전체 snapshot을 저장한다. outer `parameters: null`, `values` wrapper, raw `inputName`, legacy typed field, manual-save `PATCH`는 전송하지 않는다. 성공 응답의 canonical snapshot, `isExecutable`, `missingFields`, `warnings`를 workflow state에 반영한다.

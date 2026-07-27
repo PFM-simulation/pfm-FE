@@ -30,8 +30,11 @@ const parameterPanelProps = {
   onSaveParameters: vi.fn(),
 } satisfies ComponentProps<typeof ParameterPanel>;
 
-function getLabParametersTrigger() {
-  return screen.getByRole('button', { name: 'Lab parameters, 3 parameters' });
+function getCategoryTrigger(categoryName: string, parameterCount: number) {
+  const parameterLabel = parameterCount === 1 ? 'parameter' : 'parameters';
+  return screen.getByRole('button', {
+    name: `${categoryName}, ${parameterCount} ${parameterLabel}`,
+  });
 }
 
 describe('ParameterPanel', () => {
@@ -40,7 +43,8 @@ describe('ParameterPanel', () => {
 
     expect(screen.getByRole('combobox', { name: 'Input template' })).toHaveValue('al-si-baseline');
     expect(screen.getByText('aluminum')).toBeInTheDocument();
-    expect(getLabParametersTrigger()).toBeInTheDocument();
+    expect(getCategoryTrigger('Elements & Composition', 2)).toBeInTheDocument();
+    expect(getCategoryTrigger('Process Conditions', 1)).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Alloy element (occurrence 1)' }))
       .toHaveValue('Al');
     expect(screen.getByRole('textbox', { name: 'Alloy element (occurrence 2)' }))
@@ -130,10 +134,10 @@ describe('ParameterPanel', () => {
     expect(onSaveParameters).toHaveBeenCalledOnce();
   });
 
-  it('keeps accordion keyboard focus while toggling the single Lab parameter group', async () => {
+  it('keeps accordion keyboard focus while toggling a parameter category', async () => {
     const user = userEvent.setup();
     render(<ParameterPanel {...parameterPanelProps} />);
-    const trigger = getLabParametersTrigger();
+    const trigger = getCategoryTrigger('Elements & Composition', 2);
 
     trigger.focus();
     await user.keyboard(' ');
