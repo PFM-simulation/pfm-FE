@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  groupCategorizedParametersByName,
   groupParametersByCategory,
   PARAMETER_CATEGORY_DEFINITIONS,
 } from './parameterCategories';
@@ -63,6 +64,34 @@ describe('parameterCategories', () => {
         number: null,
         parameters: [{ parameter: unknownParameter, originalIndex: 0 }],
       }),
+    ]);
+  });
+
+  it('combines repeated public names into one ordered list field without losing occurrences', () => {
+    const categorizedParameters = [
+      {
+        parameter: { parameterName: 'Alloy element', occurrence: 1, value: 'Al' },
+        originalIndex: 3,
+      },
+      {
+        parameter: { parameterName: 'Alloy element', occurrence: 2, value: 'Si' },
+        originalIndex: 4,
+      },
+      {
+        parameter: { parameterName: 'Cooling rate', occurrence: 1, value: '6' },
+        originalIndex: 7,
+      },
+    ];
+
+    expect(groupCategorizedParametersByName(categorizedParameters)).toEqual([
+      {
+        parameterName: 'Alloy element',
+        parameters: categorizedParameters.slice(0, 2),
+      },
+      {
+        parameterName: 'Cooling rate',
+        parameters: categorizedParameters.slice(2),
+      },
     ]);
   });
 });

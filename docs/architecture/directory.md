@@ -3,9 +3,9 @@
 ## 2026-07-27 Simulation Parameter Categories
 | Path | Type | Responsibility | Owner | Notes |
 | --- | --- | --- | --- | --- |
-| `components/pages/simulation/simulation2/parameterCategories.ts` | file | Approved twelve-category public-name presentation map and stable grouping helper | Presentation / UI Model | Preserves original parameter indexes and order; unknown future names remain visible in a conditional fallback group. |
-| `components/pages/simulation/simulation2/parameterCategories.test.ts` | file | Parameter category order, grouping, identity-index preservation, and fallback regression tests | Test | Verifies that category grouping cannot change the manual API identity or hide an unmapped public name. |
-| `components/pages/simulation/simulation2/ParameterPanel.tsx` | file | Categorized manual parameter editor | Presentation / UI | Renders numbered category accordions while keeping `(parameterName, occurrence, value)` callbacks unchanged. |
+| `components/pages/simulation/simulation2/parameterCategories.ts` | file | Approved twelve-category map plus repeated-public-name grouping | Presentation / UI Model | Groups repeated names for one comma-separated control; unknown future names remain visible in a conditional fallback group. |
+| `components/pages/simulation/simulation2/parameterCategories.test.ts` | file | Category/name grouping, identity-index preservation, and fallback regression tests | Test | Verifies stable category order, repeated-name grouping, and unmapped-name visibility. |
+| `components/pages/simulation/simulation2/ParameterPanel.tsx` | file | Categorized manual parameter editor with comma-separated repeated values | Presentation / UI | Renders one input per public name and delegates comma-split values; no list-valued API field is created. |
 
 ## 2026-07-25 Lab Simulation Dynamic Parameter Contract
 | Path | Type | Responsibility | Owner | Notes |

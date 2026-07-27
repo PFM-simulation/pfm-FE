@@ -17,6 +17,11 @@ export interface ParameterCategoryGroup<T> extends ParameterCategoryDefinition {
   parameters: CategorizedParameter<T>[];
 }
 
+export interface ParameterNameGroup<T> {
+  parameterName: string;
+  parameters: CategorizedParameter<T>[];
+}
+
 export const PARAMETER_CATEGORY_DEFINITIONS = [
   {
     id: 'elements-composition',
@@ -259,6 +264,24 @@ export const PARAMETER_CATEGORY_DEFINITIONS = [
 
 export const UNCATEGORIZED_PARAMETER_CATEGORY_ID = 'uncategorized';
 
+export const REPEATABLE_PARAMETER_NAMES = new Set<string>([
+  'Alloy element',
+  'Weight fraction of alloy element',
+  'Phase',
+  'Number of grain orientations for phase',
+  'Number of nucleation cycles for phase',
+  'X Euler angle of grain orientation',
+  'Y Euler angle of grain orientation',
+  'Z Euler angle of grain orientation',
+  'Nucleation exclusion radius for phase',
+  'Nucleation check interval for phase',
+  'Critical driving force for nucleation of phase',
+  'Nucleation step file for phase',
+  'Anti-trapping current control for phase',
+  'Solid-liquid interface energy for phase',
+  'Anisotropy symmetry order for phase',
+]);
+
 const uncategorizedParameterCategory: ParameterCategoryDefinition = {
   id: UNCATEGORIZED_PARAMETER_CATEGORY_ID,
   number: null,
@@ -313,4 +336,27 @@ export function groupParametersByCategory<T extends { parameterName: string }>(
   }
 
   return groups;
+}
+
+export function groupCategorizedParametersByName<T extends { parameterName: string }>(
+  parameters: readonly CategorizedParameter<T>[],
+): ParameterNameGroup<T>[] {
+  const groupsByParameterName = new Map<string, ParameterNameGroup<T>>();
+
+  parameters.forEach((categorizedParameter) => {
+    const { parameterName } = categorizedParameter.parameter;
+    const existingGroup = groupsByParameterName.get(parameterName);
+
+    if (existingGroup) {
+      existingGroup.parameters.push(categorizedParameter);
+      return;
+    }
+
+    groupsByParameterName.set(parameterName, {
+      parameterName,
+      parameters: [categorizedParameter],
+    });
+  });
+
+  return Array.from(groupsByParameterName.values());
 }
