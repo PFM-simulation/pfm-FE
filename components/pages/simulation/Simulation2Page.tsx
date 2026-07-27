@@ -49,6 +49,7 @@ import {
 import { useVtkCachePreferences } from '@/components/simulation/viewer/useVtkCachePreferences';
 import {
   createChatSession,
+  didChatMessageUpdateSimulationDraft,
   getChatSession,
   getChatSessionMessages,
   sendChatSessionMessage,
@@ -106,7 +107,7 @@ import {
   cloneEditableParams,
   createManualSimulationParameterDraft,
   createManualSimulationParameterDraftFromTemplate,
-  getEditableManualSimulationParameters,
+  getEditableCanonicalSimulationParameters,
   getManualParameterIdentityKey,
   haveSameManualParameterIdentities,
   matchesManualInputTemplate,
@@ -1100,7 +1101,7 @@ export function Simulation2Page({
   useEffect(() => {
     if (!workflow.simulationId || isEditing) return;
 
-    const nextEditableParams = getEditableManualSimulationParameters(workflow.parameters);
+    const nextEditableParams = getEditableCanonicalSimulationParameters(workflow.parameters);
     if (!nextEditableParams) {
       appliedEditableParamsRef.current = null;
       setEditableParams(null);
@@ -1648,17 +1649,22 @@ export function Simulation2Page({
       const simulationDraft = msgData.simulationDraft;
       if (simulationDraft) {
         const simId = simulationDraft.simulationId;
-        clearParameterDraft(simId);
-        clearParameterDraft(null);
-        clearRecentSimulationFile(simId);
+        const didUpdateSimulationDraft = didChatMessageUpdateSimulationDraft(simulationDraft);
+        if (didUpdateSimulationDraft) {
+          clearParameterDraft(simId);
+          clearParameterDraft(null);
+          clearRecentSimulationFile(simId);
+        }
         setWorkflow(prev => ({
           ...prev,
           simulationId: simId,
           simulationStatus: simulationDraft.status,
-          resultId: null,
-          visualizableResultId: null,
-          visualizationAvailability: 'checking',
-          warnings: [],
+          ...(didUpdateSimulationDraft ? {
+            resultId: null,
+            visualizableResultId: null,
+            visualizationAvailability: 'checking' as const,
+            warnings: [],
+          } : {}),
         }));
 
         // Step 3: Fetch simulation details to check if executable
@@ -1673,18 +1679,27 @@ export function Simulation2Page({
           isExecutable: simDetail.isExecutable,
           missingFields: simDetail.missingFields || [],
           warnings: simWarnings,
-          // 채팅으로 파라미터가 바뀌면 input preview 캐시 무효화 → useEffect 가 재 fetch
-          inputFileContent: null,
-          stage: 'draft',
-          currentStep: simDetail.isExecutable
-            ? '파라미터가 준비되었습니다. 검토 후 시뮬레이션 시작 버튼을 눌러주세요.'
-            : formatMissingFieldReviewMessage(simDetail.missingFields || []),
+          // The backend can return 201 without writing the LLM candidate.
+          // Invalidate the preview only when the canonical draft actually changed.
+          inputFileContent: didUpdateSimulationDraft ? null : prev.inputFileContent,
+          stage: didUpdateSimulationDraft
+            ? 'draft'
+            : mapSimulationStageToWorkflowStage(simDetail.status),
+          currentStep: didUpdateSimulationDraft
+            ? (
+              simDetail.isExecutable
+                ? '파라미터가 준비되었습니다. 검토 후 시뮬레이션 시작 버튼을 눌러주세요.'
+                : formatMissingFieldReviewMessage(simDetail.missingFields || [])
+            )
+            : prev.currentStep,
           error: null,
           errorDetails: null,
         }));
         void checkVisualizationAvailability(simId);
-        // 편집 중이었다면 해제 → editableParams sync useEffect 가 새 값을 반영
-        setIsEditing(false);
+        if (didUpdateSimulationDraft) {
+          // A server write supersedes the local draft; the sync effect hydrates the new snapshot.
+          setIsEditing(false);
+        }
       }
 
       clearChatInputDraft(initialChatSessionId);
@@ -1773,7 +1788,7 @@ export function Simulation2Page({
     try {
       const simulationId = await ensureManualSimulation();
       const simDetail = await replaceManualSimulationParameters(simulationId, requestBody);
-      const savedParams = getEditableManualSimulationParameters(simDetail.parameters)
+      const savedParams = getEditableCanonicalSimulationParameters(simDetail.parameters)
         ?? cloneEditableParams(params);
 
       appliedEditableParamsRef.current = cloneEditableParams(savedParams);
@@ -1833,8 +1848,8 @@ export function Simulation2Page({
     workflow.simulationId,
   ]);
 
-  const hasCurrentManualParameterContract = useMemo(
-    () => getEditableManualSimulationParameters(workflow.parameters) !== null,
+  const hasCurrentCanonicalParameterContract = useMemo(
+    () => getEditableCanonicalSimulationParameters(workflow.parameters) !== null,
     [workflow.parameters],
   );
 
@@ -1845,7 +1860,7 @@ export function Simulation2Page({
       || isLoading
       || isEditing
       || !workflow.isExecutable
-      || !hasCurrentManualParameterContract
+      || !hasCurrentCanonicalParameterContract
       || isJobSubmissionUncertain
     ) return;
 
@@ -1860,7 +1875,7 @@ export function Simulation2Page({
     isEditing,
     isJobSubmissionUncertain,
     isLoading,
-    hasCurrentManualParameterContract,
+    hasCurrentCanonicalParameterContract,
     workflow.isExecutable,
     workflow.simulationId,
     workflow.stage,
@@ -1897,7 +1912,7 @@ export function Simulation2Page({
       const simulationDetail = await getSimulation(simulationId);
       if (
         !simulationDetail.isExecutable
-        || !getEditableManualSimulationParameters(simulationDetail.parameters)
+        || !getEditableCanonicalSimulationParameters(simulationDetail.parameters)
       ) {
         const message = t('simulation2.parameters.runBlockedManualContract');
         setWorkflow(prev => prev.simulationId === simulationId ? {
@@ -2170,7 +2185,7 @@ export function Simulation2Page({
     && workflow.stage === 'draft'
     && !isEditing
     && workflow.isExecutable
-    && hasCurrentManualParameterContract
+    && hasCurrentCanonicalParameterContract
     && !isJobSubmissionUncertain;
   const parameterRunBlockedReason = useMemo(() => {
     if (canStartSimulation) return '';
@@ -2185,7 +2200,7 @@ export function Simulation2Page({
     }
     if (isEditing) return t('simulation2.parameters.runBlockedUnsaved');
     if (!workflow.simulationId) return t('simulation2.parameters.runBlockedEmpty');
-    if (!hasCurrentManualParameterContract) {
+    if (!hasCurrentCanonicalParameterContract) {
       return t('simulation2.parameters.runBlockedManualContract');
     }
     if (workflow.stage === 'queued' || workflow.stage === 'running') {
@@ -2207,7 +2222,7 @@ export function Simulation2Page({
   }, [
     canStartSimulation,
     isBackendActionPending,
-    hasCurrentManualParameterContract,
+    hasCurrentCanonicalParameterContract,
     isEditing,
     isLoading,
     t,
@@ -2474,7 +2489,7 @@ export function Simulation2Page({
       simulationTitle={workflow.simulationTitle || t('simulation2.title')}
       simulationId={workflow.simulationId}
       parameterCount={editableParams?.parameters.length
-        ?? getEditableManualSimulationParameters(workflow.parameters)?.parameters.length
+        ?? getEditableCanonicalSimulationParameters(workflow.parameters)?.parameters.length
         ?? 0}
       hasInputPreview={!!workflow.inputFileContent}
       warningCount={workflow.warnings.length}

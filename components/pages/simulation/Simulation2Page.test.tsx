@@ -129,6 +129,8 @@ vi.mock('@/lib/apiClient', () => ({
 
 vi.mock('@/lib/api/chatSessions', () => ({
   createChatSession: mocks.createChatSession,
+  didChatMessageUpdateSimulationDraft: (simulationDraft: { draftUpdateAllowed?: boolean } | null) =>
+    simulationDraft?.draftUpdateAllowed === true,
   updateChatSession: mocks.updateChatSession,
   deleteChatSession: mocks.deleteChatSession,
   saveChatMessageFeedback: mocks.saveChatMessageFeedback,
@@ -755,6 +757,114 @@ describe('Simulation2Page chat input', () => {
       expect(usePfmDraftStore.getState().chatInputs).toEqual({});
     });
     expect(textarea).toHaveValue('');
+  });
+
+  it('hydrates a validated LLM canonical snapshot without sending a manual parameter PUT', async () => {
+    const user = userEvent.setup();
+    mocks.sendChatSessionMessage.mockResolvedValue({
+      userMessage: {
+        messageId: 'user-message-1',
+        role: 'user',
+        content: 'Generate a runnable Al-Si simulation',
+        createdAt: '2026-05-15T00:00:00.000Z',
+      },
+      assistantMessage: {
+        messageId: 'assistant-message-1',
+        role: 'assistant',
+        content: 'Canonical parameters are ready',
+        createdAt: '2026-05-15T00:00:01.000Z',
+      },
+      simulationDraft: {
+        simulationId: 'sim-1',
+        status: 'ready',
+        requiresUserConfirmation: null,
+        backendAction: null,
+        duplicateDecision: null,
+        duplicateSignature: null,
+        draftUpdateAllowed: true,
+        draftUpdateFailureReason: null,
+      },
+    });
+    mocks.getSimulation.mockResolvedValue(createManualReadySimulation());
+    const textarea = renderPage();
+
+    await user.type(textarea, 'Generate a runnable Al-Si simulation{enter}');
+
+    expect(await screen.findByText('Canonical parameters are ready')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(mocks.getSimulation).toHaveBeenCalledWith('sim-1');
+      expect(screen.getAllByRole('button', { name: 'Run' }).some(button => !button.hasAttribute('disabled')))
+        .toBe(true);
+    });
+    expect(mocks.replaceManualSimulationParameters).not.toHaveBeenCalled();
+    expect(mocks.updateSimulation).not.toHaveBeenCalled();
+  });
+
+  it('preserves an unsaved parameter draft when the LLM canonical update is rejected', async () => {
+    const user = userEvent.setup();
+    mockRestoredSession(createManualReadySimulation());
+    mocks.sendChatSessionMessage.mockResolvedValue({
+      userMessage: {
+        messageId: 'user-message-1',
+        role: 'user',
+        content: 'Return a legacy parameter shape',
+        createdAt: '2026-05-15T00:00:00.000Z',
+      },
+      assistantMessage: {
+        messageId: 'assistant-message-1',
+        role: 'assistant',
+        content: 'The canonical snapshot was preserved',
+        createdAt: '2026-05-15T00:00:01.000Z',
+      },
+      simulationDraft: {
+        simulationId: 'sim-1',
+        status: 'ready',
+        requiresUserConfirmation: null,
+        backendAction: null,
+        duplicateDecision: null,
+        duplicateSignature: null,
+        draftUpdateAllowed: false,
+        draftUpdateFailureReason: 'canonical_contract_downgrade',
+      },
+    });
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+
+    await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
+    const coolingRateInput = await screen.findByRole('textbox', {
+      name: 'Cooling rate (occurrence 1)',
+    });
+    await user.clear(coolingRateInput);
+    await user.type(coolingRateInput, '7');
+    await waitFor(() => {
+      expect(
+        usePfmParameterDraftStore
+          .getState()
+          .getParameterDraft('sim-1')
+          ?.params.parameters.find(parameter => parameter.parameterName === 'Cooling rate')
+          ?.value,
+      ).toBe('7');
+    });
+    await user.click(screen.getByRole('tab', { name: /Chat/ }));
+    const textarea = screen.getByRole('textbox', {
+      name: 'Simulation request message',
+    });
+    expect(textarea).toBeEnabled();
+    await user.type(textarea, 'Return a legacy parameter shape{enter}');
+
+    expect(await screen.findByText('The canonical snapshot was preserved')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(
+        usePfmParameterDraftStore
+          .getState()
+          .getParameterDraft('sim-1')
+          ?.params.parameters.find(parameter => parameter.parameterName === 'Cooling rate')
+          ?.value,
+      ).toBe('7');
+    });
+    await user.click(screen.getByRole('tab', { name: /Parameters/ }));
+    expect(screen.getByRole('textbox', { name: 'Cooling rate (occurrence 1)' }))
+      .toHaveValue('7');
   });
 
   it('does not persist oversized recent simulation file content in the draft store', () => {

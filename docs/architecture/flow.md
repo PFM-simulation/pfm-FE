@@ -14,6 +14,25 @@
 - Error state: 목록 조회 오류는 재시도 action을 표시하고, 생성 오류는 dialog 안에 표시해 입력과 focus를 유지한다.
 - Related API: `GET /api/v1/chat-sessions?page=1&size=1`, `POST /api/v1/chat-sessions`
 
+## 2026-07-27 Simulation2 LLM Canonical Parameter Flow
+### 검증된 LLM snapshot 반영과 zero-write 보존
+- Actor: 인증된 PFM 사용자
+- Entry point: `/simulation2`의 `Chat` 탭
+- Preconditions: active chat session 또는 새 메시지에서 생성 가능한 session이 있어야 하며 같은 session에 처리 중인 LLM 메시지가 없어야 한다.
+- Steps:
+  1. 사용자가 메시지를 보내면 `sendChatSessionMessage`가 `POST /api/v1/chat-sessions/{sessionId}/messages`에 exact `{ content }` body를 전송한다.
+  2. backend는 identity-free 7-field request를 LLM proxy `/llm-api/v1/check-param`에 전달하며, frontend는 worker/proxy endpoint나 payload를 직접 만들지 않는다.
+  3. frontend는 `assistantMessage`를 채팅에 표시하고 `simulationDraft`가 있으면 `draftUpdateAllowed`를 확인한다.
+  4. `draftUpdateAllowed=true`이면 backend가 LLM candidate를 simulation에 저장한 것으로 취급한다. 해당 simulation의 local parameter draft, input preview와 이전 result context를 무효화한 뒤 `GET /api/v1/simulations/{simulationId}`로 canonical snapshot, `isExecutable`, `missingFields`, `warnings`를 다시 읽는다.
+  5. detail의 `parameters.contract="lab_parameter_dictionary_v1"` exact snapshot은 manual PUT 결과와 동일하게 Parameters editor와 Run 경계에 hydration한다. 별도 manual PUT/PATCH를 보내지 않는다.
+  6. `draftUpdateAllowed=false`이면 HTTP `201`과 assistant message는 성공으로 처리하지만 simulation write로 간주하지 않는다. 기존 unsaved parameter draft, preview, result context와 dirty state를 유지하면서 detail의 backend 상태만 새로 확인한다.
+  7. `canonical_contract_downgrade`는 legacy candidate가 기존 canonical을 덮지 못한 경우이고, `unchanged_parameter_echo`는 동일 canonical echo가 기존 ready/final/preview를 유지한 경우다. 둘 다 zero-write이며 local draft를 지우지 않는다.
+- Validation: `draftUpdateFailureReason`의 알려진 값은 `missing_current_param`, `empty_current_param`, `simulation_not_editable`, `canonical_contract_downgrade`, `unchanged_parameter_echo`다. canonical snapshot은 exact 6-field root, exact 3-field parameter item, unique `(parameterName, occurrence)`, `string|null` literal을 만족할 때만 editable/run 계약으로 사용한다.
+- Error state: message 처리 `409`는 session 처리 중, simulation full-snapshot CAS 또는 active job 충돌일 수 있다. Worker canonical 계약 위반은 `422`다. Proxy/worker 연결 실패 fallback과 4xx/5xx 오류는 기존 simulation parameter state를 덮어쓰지 않는다.
+- Retry or recovery: 메시지가 backend에 도달하기 전 실패한 경우 chat draft를 복원한다. 메시지 저장 후 detail refresh가 실패하면 이미 전송된 메시지를 draft로 복원하지 않으며 사용자가 Refresh로 backend 상태를 재조회한다.
+- Side effects: assistant message 저장과 simulation parameter write는 별도 결과다. canonical write가 확인된 경우에만 local parameter/preview cache를 폐기한다.
+- Related API: `POST /api/v1/chat-sessions/{sessionId}/messages`, `GET /api/v1/simulations/{simulationId}`, `GET /api/v1/simulations/{simulationId}/input-preview`, `POST /api/v1/simulations/{simulationId}/jobs`
+
 ## 2026-07-25 Simulation2 Dynamic Manual Parameter Flow
 ### Dynamic dictionary/template에서 파라미터 입력·저장·실행
 - Actor: 인증된 PFM 사용자
@@ -27,11 +46,11 @@
   5. 각 입력 변경은 complete editable snapshot으로 `usePfmParameterDraftStore`의 `localStorage`에 즉시 저장된다. 최초 저장 전에는 새 수동 simulation 전용 key를 사용하고, static/typed legacy local draft는 변환하지 않고 폐기한다.
   6. 저장 시 simulation이 없으면 `POST /api/v1/simulations`에 `{ title }`를 보낸다. backend는 연결된 chat session이 없을 때 빈 active session을 생성하고, 반환한 `simulationId`와 `chatSessionId`를 authoritative하게 사용한다.
   7. `PUT /api/v1/simulations/{simulationId}/parameters`로 `{ alloyType, inputTemplate, inputTemplateVersion?, parameterDictionaryVersion, parameters: [{ parameterName, occurrence, value }] }` 전체 snapshot을 저장한다. outer `parameters: null`, `values` wrapper, raw `inputName`, legacy typed field, manual-save `PATCH`는 전송하지 않는다. 성공 응답의 canonical snapshot, `isExecutable`, `missingFields`, `warnings`를 workflow state에 반영한다.
-  8. 저장 후에는 일부 `value`가 `null`이어도 사용자가 `실행`을 눌러 실행 검토 dialog를 열 수 있다. `isExecutable=true`일 때 `GET /api/v1/simulations/{simulationId}/input-preview`로 `lab-simulation-request.json` preview를 조회한다.
+  8. 저장 후에는 일부 `value`가 `null`이어도 frontend 자체 required gate를 추가하지 않는다. Backend가 `isExecutable=true`로 확인한 canonical snapshot에서만 사용자가 실행 검토 dialog를 열고 `GET /api/v1/simulations/{simulationId}/input-preview`로 `lab-simulation-request.json` preview를 조회한다.
   9. 검토 snapshot이 여전히 같으면 `POST /api/v1/simulations/{simulationId}/jobs`에 `{ autoVisualization: false }`만 한 번 보낸다. Run 직전 parameter PATCH/PUT 재동기화나 job body에 parameter embedding을 하지 않는다.
 - Validation: dictionary/template version, official case family, full public identity, literal 안전성, 저장된 legacy snapshot의 atomic migration은 backend가 authoritative하게 검증한다. frontend는 label에서 type/unit/default/range를 추론하거나 legacy 값을 raw key로 변환하지 않는다.
 - Empty state: 사용자는 수동 입력과 Chat 기반 초안 생성 중 하나를 선택할 수 있다.
-- Restore/migration: current manual snapshot은 dictionary/template version과 ordered identity가 일치할 때만 복원한다. 기존 server legacy payload의 migration은 valid manual PUT 내부에서 backend만 수행한다.
+- Restore/migration: current canonical snapshot은 저장 출처와 무관하게 exact shape를 만족하고 local draft의 dictionary/template version과 ordered identity가 일치할 때만 복원한다. 기존 server legacy payload의 migration은 valid manual PUT 내부에서 backend만 수행한다.
 - Error state: dictionary/template `503`은 upstream availability 오류로 표시하고 static fallback을 만들지 않는다. create/PUT/validation 오류는 editable draft와 API error details에 남기며 job을 제출하지 않는다. `parameters.contract`와 `inputName`은 control을 만들지 않고 raw 진단 path는 `sourceField`에만 남긴다.
 - Retry or recovery: 입력 변경은 `localStorage`에 보존되며 PUT 실패 후에도 수정·재저장할 수 있다. 실행 전 서버 snapshot이 바뀌면 최신 값을 다시 검토해야 한다. Job create timeout/network/502(HTTP 408/504 포함)는 아래 Job Monitoring 흐름에서 목록을 재조정하며 같은 POST를 자동 재전송하지 않는다.
 - Side effects: dictionary/template read와 local draft 편집은 서버 simulation 상태를 바꾸지 않는다. 최초 Save에서만 simulation을 생성하고 valid manual PUT 성공 뒤에만 job 실행을 시도한다.

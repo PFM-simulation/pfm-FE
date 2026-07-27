@@ -9,7 +9,7 @@ import {
   buildReplaceManualSimulationParametersBody,
   createManualSimulationParameterDraft,
   createManualSimulationParameterDraftFromTemplate,
-  getEditableManualSimulationParameters,
+  getEditableCanonicalSimulationParameters,
   getManualParameterIdentityKey,
   matchesManualInputTemplate,
 } from './simulationParameterMappers';
@@ -115,7 +115,7 @@ describe('simulation parameter mappers', () => {
     });
   });
 
-  it('hydrates only a current Lab dictionary snapshot and keeps its values uncoerced', () => {
+  it('hydrates a source-independent canonical Lab dictionary snapshot and keeps values uncoerced', () => {
     const snapshot = {
       contract: 'lab_parameter_dictionary_v1',
       alloyType: 'aluminum',
@@ -128,7 +128,7 @@ describe('simulation parameter mappers', () => {
       ],
     } as const;
 
-    expect(getEditableManualSimulationParameters(snapshot)).toEqual({
+    expect(getEditableCanonicalSimulationParameters(snapshot)).toEqual({
       alloyType: 'aluminum',
       inputTemplate: 'alsi_dendritic',
       inputTemplateVersion: null,
@@ -138,10 +138,34 @@ describe('simulation parameter mappers', () => {
         { parameterName: 'Phase', occurrence: 2, value: null },
       ],
     });
-    expect(getEditableManualSimulationParameters({ contract: { kind: 'typed' } })).toBeNull();
-    expect(getEditableManualSimulationParameters({
+    expect(getEditableCanonicalSimulationParameters({ contract: { kind: 'typed' } })).toBeNull();
+    expect(getEditableCanonicalSimulationParameters({
       ...snapshot,
       parameters: [{ parameterName: '', occurrence: 0, value: '5.0E+00' }],
+    })).toBeNull();
+  });
+
+  it('rejects non-exact canonical shapes and duplicate public identities', () => {
+    const snapshot = {
+      contract: 'lab_parameter_dictionary_v1',
+      alloyType: 'aluminum',
+      inputTemplate: 'alsi_dendritic',
+      inputTemplateVersion: null,
+      parameterDictionaryVersion: 'dictionary-v1',
+      parameters: [
+        { parameterName: 'Phase', occurrence: 1, value: 'Al' },
+        { parameterName: 'Phase', occurrence: 1, value: 'Si' },
+      ],
+    } as const;
+
+    expect(getEditableCanonicalSimulationParameters(snapshot)).toBeNull();
+    expect(getEditableCanonicalSimulationParameters({
+      ...snapshot,
+      extra: 'not-in-contract',
+    })).toBeNull();
+    expect(getEditableCanonicalSimulationParameters({
+      ...snapshot,
+      parameters: [{ ...snapshot.parameters[0], inputName: 'PHASE' }],
     })).toBeNull();
   });
 

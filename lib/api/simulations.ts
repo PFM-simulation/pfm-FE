@@ -140,7 +140,11 @@ export interface ReplaceManualSimulationParametersBody {
   parameters: ManualSimulationParameterValue[];
 }
 
-export interface ManualSimulationParametersSnapshot {
+/**
+ * Canonical Lab parameter snapshot accepted by job submission regardless of
+ * whether it was persisted by manual PUT or a validated LLM response.
+ */
+export interface CanonicalSimulationParametersSnapshot {
   contract: 'lab_parameter_dictionary_v1';
   alloyType: ManualSimulationAlloyType;
   inputTemplate: string;
@@ -148,6 +152,9 @@ export interface ManualSimulationParametersSnapshot {
   parameterDictionaryVersion: string;
   parameters: ManualSimulationParameterValue[];
 }
+
+/** @deprecated Use CanonicalSimulationParametersSnapshot. */
+export type ManualSimulationParametersSnapshot = CanonicalSimulationParametersSnapshot;
 
 type SimulationDetailResponseDto = Omit<SimulationDetail, 'parameters'> & {
   parameters?: unknown;

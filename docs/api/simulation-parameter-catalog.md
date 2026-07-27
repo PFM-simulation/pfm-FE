@@ -54,9 +54,9 @@ Rules:
 - `PATCH /api/v1/simulations/{simulationId}` remains a legacy chat/LLM title or typed-parameter merge endpoint. It is not a manual save or pre-run synchronization endpoint.
 - The frontend does not convert stored legacy values to a raw-key dictionary, does not send `parameters: null` to clear them, and does not fabricate a replacement when the dynamic dictionary is unavailable.
 - If an existing simulation contains legacy data, the backend performs the documented atomic lazy migration only while handling a valid manual PUT. A failed migration leaves the stored row unchanged and is surfaced as the backend validation/upstream error.
-- A successful manual PUT stores `parameters.contract = "lab_parameter_dictionary_v1"`, marks the simulation ready/executable, and produces the request preview. `POST /api/v1/simulations/{simulationId}/jobs` sends job controls only; it never embeds manual parameters.
-- The frontend enables job submission only for a backend-confirmed executable snapshot with `parameters.contract = "lab_parameter_dictionary_v1"`, and repeats that contract check after the pre-run detail refresh. A legacy typed snapshot is directed back to the manual save flow instead of submitting a job that would fail with `legacy_contract_not_supported`.
-- The editor may retain incomplete values locally and the user can request Save or Run, but job submission remains backend-authoritative: only a successfully saved current dictionary snapshot can execute. The frontend does not show the retired `parameters.contract` correction message as a client-side validation gate.
+- A successful manual PUT or validated LLM response can store `parameters.contract = "lab_parameter_dictionary_v1"`, mark the simulation ready/executable, and produce the request preview. `POST /api/v1/simulations/{simulationId}/jobs` sends job controls only; it never embeds parameters.
+- The frontend enables job submission only for a backend-confirmed executable canonical snapshot with `parameters.contract = "lab_parameter_dictionary_v1"`, and repeats that contract check after the pre-run detail refresh without distinguishing manual and LLM sources. A legacy typed snapshot is directed back to the manual save flow instead of submitting a job that would fail with `legacy_contract_not_supported`.
+- The editor may retain incomplete values locally and the user can request Save or Run, but job submission remains backend-authoritative: only a successfully saved current canonical snapshot can execute. A chat response with `draftUpdateAllowed=false`, including `canonical_contract_downgrade` or `unchanged_parameter_echo`, must not clear the unsaved editor draft because the backend performed no parameter write.
 
 ## Availability and error handling
 
@@ -67,6 +67,6 @@ Rules:
 ## Related frontend boundaries
 
 - `lib/api/simulations.ts` owns the dictionary/template reads and manual snapshot PUT adapter functions.
-- `simulationParameterMappers.ts` owns conversion between the API DTO and the editable manual view model without changing literal values or identities.
+- `simulationParameterMappers.ts` owns validation and conversion between the source-independent canonical API snapshot and the editable manual view model without changing literal values or identities.
 - `ParameterPanel` is presentation-only: it renders the template selection and the public `parameterName`/`occurrence` inputs, then emits user intent to its parent.
 - `Simulation2Page` orchestrates local draft restoration, simulation creation, manual snapshot replacement, preview, and job submission through API helpers. It does not assemble endpoint URLs or raw Lab payloads.

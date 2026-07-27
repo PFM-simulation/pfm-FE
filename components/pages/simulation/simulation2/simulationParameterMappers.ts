@@ -21,11 +21,18 @@ function isNullableString(value: unknown): value is string | null {
   return value === null || typeof value === 'string';
 }
 
+function hasExactKeys(value: Record<string, unknown>, expectedKeys: readonly string[]): boolean {
+  const actualKeys = Object.keys(value);
+  return actualKeys.length === expectedKeys.length
+    && expectedKeys.every(key => Object.prototype.hasOwnProperty.call(value, key));
+}
+
 function isManualParameterValue(value: unknown): value is ManualSimulationParameterValue {
   if (!isRecord(value)) return false;
 
   return (
-    typeof value.parameterName === 'string'
+    hasExactKeys(value, ['parameterName', 'occurrence', 'value'])
+    && typeof value.parameterName === 'string'
     && value.parameterName.length > 0
     && Number.isInteger(value.occurrence)
     && (value.occurrence as number) >= 1
@@ -134,10 +141,11 @@ export function buildReplaceManualSimulationParametersBody(
 }
 
 /**
- * Detail reads preserve legacy data untouched. Only the current manual
- * contract is safe to hydrate into the editor without a backend PUT.
+ * Detail reads preserve legacy data untouched. A current canonical contract
+ * can be hydrated regardless of whether manual PUT or validated LLM output
+ * persisted it.
  */
-export function getEditableManualSimulationParameters(
+export function getEditableCanonicalSimulationParameters(
   parameters: SimulationParametersDto,
 ): EditableSimulationParameters | null {
   const alloyType = parameters.alloyType;
@@ -147,16 +155,29 @@ export function getEditableManualSimulationParameters(
   const manualParameters = parameters.parameters;
 
   if (
-    parameters.contract !== 'lab_parameter_dictionary_v1'
+    !hasExactKeys(parameters, [
+      'contract',
+      'alloyType',
+      'inputTemplate',
+      'inputTemplateVersion',
+      'parameterDictionaryVersion',
+      'parameters',
+    ])
+    || parameters.contract !== 'lab_parameter_dictionary_v1'
     || !isManualSimulationAlloyType(alloyType)
     || typeof inputTemplate !== 'string'
+    || inputTemplate.length === 0
     || typeof parameterDictionaryVersion !== 'string'
+    || parameterDictionaryVersion.length === 0
     || !Array.isArray(manualParameters)
     || !manualParameters.every(isManualParameterValue)
     || !isNullableString(inputTemplateVersion)
   ) {
     return null;
   }
+
+  const parameterIdentities = manualParameters.map(getManualParameterIdentityKey);
+  if (new Set(parameterIdentities).size !== parameterIdentities.length) return null;
 
   return {
     alloyType,
@@ -166,3 +187,6 @@ export function getEditableManualSimulationParameters(
     parameters: manualParameters.map(cloneManualParameterValue),
   };
 }
+
+/** @deprecated Use getEditableCanonicalSimulationParameters. */
+export const getEditableManualSimulationParameters = getEditableCanonicalSimulationParameters;
