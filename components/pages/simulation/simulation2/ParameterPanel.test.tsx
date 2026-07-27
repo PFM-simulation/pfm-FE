@@ -3,111 +3,84 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
-import { LAB_SIMULATION_PARAMETER_CATEGORIES } from '@/lib/api/labSimulationParameterCatalog';
-
 import { ParameterPanel } from './ParameterPanel';
 
 const editableParams: ComponentProps<typeof ParameterPanel>['editableParams'] = {
-  values: {
-    nABT: 2,
-    AB1: 'Al',
-    AB2: 'Si',
-    WFi: 0.07,
-    TSTART: 900,
-    VTK_DATA_LIST: ['phi', 'temperature'],
-  },
+  alloyType: 'aluminum',
+  inputTemplate: 'al-si-baseline',
+  inputTemplateVersion: 'template-v1',
+  parameterDictionaryVersion: 'dictionary-v1',
+  parameters: [
+    { parameterName: 'Alloy element', occurrence: 1, value: 'Al' },
+    { parameterName: 'Alloy element', occurrence: 2, value: 'Si' },
+    { parameterName: 'Cooling rate', occurrence: 1, value: '6' },
+  ],
 };
 
 const parameterPanelProps = {
   editableParams,
+  inputTemplates: [{ inputTemplate: 'al-si-baseline', alloyType: 'aluminum' }],
   hasUnsavedChanges: true,
   validationErrorDetails: null,
   displayMissingFields: [],
-  manualParameterInputs: {
-    nABT: '2',
-    AB1: 'Al',
-    AB2: 'Si',
-    WFi: '0.07',
-    TSTART: '900',
-  },
-  hasInvalidParameterDraft: false,
-  invalidExtraParameterKeys: [],
   isLoading: false,
   warnings: [],
-  onExtraParameterChange: vi.fn(),
+  onInputTemplateChange: vi.fn(),
+  onParameterValueChange: vi.fn(),
   onSaveParameters: vi.fn(),
 } satisfies ComponentProps<typeof ParameterPanel>;
 
-async function expandParameterCategory(
-  user: ReturnType<typeof userEvent.setup>,
-  label: string,
-) {
-  const category = LAB_SIMULATION_PARAMETER_CATEGORIES.find(item => item.label === label);
-  if (!category) throw new Error(`Unknown parameter category: ${label}`);
-  const trigger = screen.getByRole('button', {
-    name: `${category.label}, ${category.parameters.length} parameters`,
-  });
-  if (trigger.getAttribute('aria-expanded') !== 'true') {
-    await user.click(trigger);
-  }
+function getLabParametersTrigger() {
+  return screen.getByRole('button', { name: 'Lab parameters, 3 parameters' });
 }
 
 describe('ParameterPanel', () => {
-  it('renders the twelve dictionary categories and no legacy typed controls', () => {
+  it('renders runtime public parameter identities without catalog keys or trace input names', () => {
     const { container } = render(<ParameterPanel {...parameterPanelProps} />);
 
-    LAB_SIMULATION_PARAMETER_CATEGORIES.forEach(category => {
-      expect(screen.getByRole('button', {
-        name: `${category.label}, ${category.parameters.length} parameters`,
-      })).toBeInTheDocument();
-    });
-    expect(container.querySelector('input[name="parameters.nABT"]')).toBeInTheDocument();
-    expect(container.querySelector('input[name="inputTemplate"]')).not.toBeInTheDocument();
-    expect(container.querySelector('input[name="alloySystem"]')).not.toBeInTheDocument();
-    expect(container.querySelector('input[name="dimension"]')).not.toBeInTheDocument();
-    expect(screen.queryByText('Simulation type')).not.toBeInTheDocument();
-  });
-
-  it('uses exact dictionary keys for field names and change callbacks', async () => {
-    const user = userEvent.setup();
-    const onExtraParameterChange = vi.fn();
-    const { container } = render(
-      <ParameterPanel
-        {...parameterPanelProps}
-        onExtraParameterChange={onExtraParameterChange}
-      />,
-    );
-
-    await expandParameterCategory(user, 'Process Conditions');
-    const input = container.querySelector<HTMLInputElement>('input[name="parameters.TSTART"]');
-    expect(input).not.toBeNull();
-    fireEvent.change(input!, { target: { value: '875' } });
-    expect(onExtraParameterChange).toHaveBeenLastCalledWith('TSTART', '875');
-  });
-
-  it('drops missing-field paths that are not in the dictionary', async () => {
-    const user = userEvent.setup();
-    const { container } = render(
-      <ParameterPanel
-        {...parameterPanelProps}
-        displayMissingFields={['parameters.contract', 'parameters.IMORI']}
-      />,
-    );
-
-    expect(screen.queryByText('parameters.contract')).not.toBeInTheDocument();
-    expect(screen.getByText('IMORI')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Input template' })).toHaveValue('al-si-baseline');
+    expect(screen.getByText('aluminum')).toBeInTheDocument();
+    expect(getLabParametersTrigger()).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Alloy element (occurrence 1)' }))
+      .toHaveValue('Al');
+    expect(screen.getByRole('textbox', { name: 'Alloy element (occurrence 2)' }))
+      .toHaveValue('Si');
+    expect(screen.getByRole('textbox', { name: 'Cooling rate (occurrence 1)' }))
+      .toHaveValue('6');
+    expect(container.querySelector('input[name="parameters.0.value"]')).toBeInTheDocument();
+    expect(container.querySelector('input[name="parameters.AB1"]')).not.toBeInTheDocument();
     expect(container.querySelector('input[name="parameters.contract"]')).not.toBeInTheDocument();
-
-    await expandParameterCategory(user, 'Domain & Grid');
-    expect(container.querySelector('input[name="parameters.IMORI"]')).toHaveAttribute(
-      'aria-invalid',
-      'true',
-    );
+    expect(screen.queryByText('AB1')).not.toBeInTheDocument();
   });
 
-  it('associates only exact catalog validation paths with their input', async () => {
-    const user = userEvent.setup();
+  it('uses the selected template and public parameter identity for callbacks', () => {
+    const onInputTemplateChange = vi.fn();
+    const onParameterValueChange = vi.fn();
     render(
+      <ParameterPanel
+        {...parameterPanelProps}
+        onInputTemplateChange={onInputTemplateChange}
+        onParameterValueChange={onParameterValueChange}
+      />,
+    );
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Input template' }), {
+      target: { value: '' },
+    });
+    expect(onInputTemplateChange).toHaveBeenCalledWith('');
+
+    const secondAlloyElement = screen.getByRole('textbox', {
+      name: 'Alloy element (occurrence 2)',
+    });
+    fireEvent.change(secondAlloyElement, { target: { value: 'Fe' } });
+    expect(onParameterValueChange).toHaveBeenLastCalledWith('Alloy element', 2, 'Fe');
+
+    fireEvent.change(secondAlloyElement, { target: { value: '' } });
+    expect(onParameterValueChange).toHaveBeenLastCalledWith('Alloy element', 2, null);
+  });
+
+  it('maps only indexed parameter validation errors to the matching public field', () => {
+    const { container } = render(
       <ParameterPanel
         {...parameterPanelProps}
         validationErrorDetails={{
@@ -115,9 +88,9 @@ describe('ParameterPanel', () => {
           status: 422,
           message: 'Invalid parameters',
           details: {
-            invalidFields: ['parameters.VM_Al', 'parameters.contract'],
+            invalidFields: ['parameters[1].value', 'parameters.contract'],
             validationErrors: [
-              { field: 'parameters.VM_Al', message: 'Check VM_Al.' },
+              { field: 'parameters[1].value', message: 'Check the second alloy element.' },
               { field: 'parameters.contract', message: 'Legacy contract.' },
             ],
           },
@@ -125,51 +98,28 @@ describe('ParameterPanel', () => {
       />,
     );
 
-    await expandParameterCategory(user, 'Molar Volumes');
-    const molarVolumeInputs = screen.getAllByRole(
-      'textbox',
-      { name: 'Molar volume of Al' },
-    ) as HTMLInputElement[];
-    const vmAl = molarVolumeInputs.find(input => input.name === 'parameters.VM_Al');
-    const vmUpperAl = molarVolumeInputs.find(input => input.name === 'parameters.Vm_AL');
-    expect(vmAl).toHaveAttribute('aria-invalid', 'true');
-    expect(vmAl).toHaveAccessibleDescription(expect.stringContaining('Check VM_Al.'));
-    expect(vmUpperAl).not.toHaveAttribute('aria-invalid', 'true');
-    expect(screen.queryByText('parameters.contract')).not.toBeInTheDocument();
-    expect(screen.queryByText('Legacy contract.')).not.toBeInTheDocument();
+    const secondAlloyElement = screen.getByRole('textbox', {
+      name: 'Alloy element (occurrence 2)',
+    });
+    expect(secondAlloyElement).toHaveAttribute('aria-invalid', 'true');
+    expect(secondAlloyElement).toHaveAccessibleDescription(
+      expect.stringContaining('Check the second alloy element.'),
+    );
+    expect(screen.getByRole('textbox', { name: 'Alloy element (occurrence 1)' }))
+      .not.toHaveAttribute('aria-invalid', 'true');
+    expect(container.querySelector('input[name="parameters.contract"]')).not.toBeInTheDocument();
   });
 
-  it('preserves structured current values and links an invalid raw draft', async () => {
-    const user = userEvent.setup();
-    const { container } = render(
-      <ParameterPanel
-        {...parameterPanelProps}
-        hasInvalidParameterDraft
-        invalidExtraParameterKeys={['VTK_DATA_LIST']}
-        manualParameterInputs={{
-          ...parameterPanelProps.manualParameterInputs,
-          VTK_DATA_LIST: '[broken',
-        }}
-      />,
-    );
-
-    await expandParameterCategory(user, 'Output Configuration');
-    const input = container.querySelector<HTMLInputElement>(
-      'input[name="parameters.VTK_DATA_LIST"]',
-    );
-    expect(input).toHaveValue('[broken');
-    expect(input).toHaveAttribute('aria-invalid', 'true');
-    expect(input?.getAttribute('aria-describedby')).toContain('draft-error');
-  });
-
-  it('allows a partial dictionary draft to be saved', async () => {
+  it('permits a partial template snapshot to be saved with null values', async () => {
     const user = userEvent.setup();
     const onSaveParameters = vi.fn();
     render(
       <ParameterPanel
         {...parameterPanelProps}
-        editableParams={{ values: {} }}
-        manualParameterInputs={{}}
+        editableParams={{
+          ...editableParams,
+          parameters: editableParams.parameters.map(parameter => ({ ...parameter, value: null })),
+        }}
         onSaveParameters={onSaveParameters}
       />,
     );
@@ -180,34 +130,35 @@ describe('ParameterPanel', () => {
     expect(onSaveParameters).toHaveBeenCalledOnce();
   });
 
-  it('keeps accordion keyboard focus while toggling a category', async () => {
+  it('keeps accordion keyboard focus while toggling the single Lab parameter group', async () => {
     const user = userEvent.setup();
     render(<ParameterPanel {...parameterPanelProps} />);
-    const trigger = screen.getByRole('button', {
-      name: `${LAB_SIMULATION_PARAMETER_CATEGORIES[1].label}, ${LAB_SIMULATION_PARAMETER_CATEGORIES[1].parameters.length} parameters`,
-    });
+    const trigger = getLabParametersTrigger();
 
     trigger.focus();
-    await user.keyboard('{Enter}');
-    expect(trigger).toHaveAttribute('aria-expanded', 'true');
-    expect(trigger).toHaveFocus();
     await user.keyboard(' ');
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
     expect(trigger).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    expect(trigger).toHaveFocus();
   });
 
-  it('drops parameter warnings outside the dictionary', () => {
-    const { container } = render(
+  it('disables saving until an official template has been selected', () => {
+    render(
       <ParameterPanel
         {...parameterPanelProps}
-        warnings={[{
-          field: 'parameters.contract',
-          message: 'Legacy value was discarded.',
-        }]}
+        editableParams={{
+          alloyType: null,
+          inputTemplate: null,
+          inputTemplateVersion: null,
+          parameterDictionaryVersion: 'dictionary-v1',
+          parameters: [],
+        }}
       />,
     );
 
-    expect(screen.queryByText('Legacy value was discarded.')).not.toBeInTheDocument();
-    expect(container.querySelector('input[name="parameters.contract"]')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /save|저장/i })).toBeDisabled();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   });
 });

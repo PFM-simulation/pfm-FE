@@ -5,6 +5,7 @@ import {
   LLM_MESSAGE_REQUEST_TIMEOUT_MS,
   createChatSession,
   deleteChatSession,
+  didChatMessageUpdateSimulationDraft,
   getChatSession,
   getChatSessionMessages,
   listChatSessions,
@@ -72,6 +73,38 @@ describe('chatSessions API', () => {
       body: JSON.stringify({ content: 'hello' }),
       timeoutMs: LLM_MESSAGE_REQUEST_TIMEOUT_MS,
     });
+  });
+
+  it('treats only an explicitly allowed LLM draft update as a server mutation', () => {
+    expect(didChatMessageUpdateSimulationDraft({
+      simulationId: 'simulation-1',
+      status: 'ready',
+      requiresUserConfirmation: null,
+      backendAction: null,
+      duplicateDecision: null,
+      duplicateSignature: null,
+      draftUpdateAllowed: true,
+      draftUpdateFailureReason: null,
+    })).toBe(true);
+
+    for (const draftUpdateFailureReason of [
+      'missing_current_param',
+      'empty_current_param',
+      'simulation_not_editable',
+      'canonical_contract_downgrade',
+      'unchanged_parameter_echo',
+    ] as const) {
+      expect(didChatMessageUpdateSimulationDraft({
+        simulationId: 'simulation-1',
+        status: 'ready',
+        requiresUserConfirmation: null,
+        backendAction: null,
+        duplicateDecision: null,
+        duplicateSignature: null,
+        draftUpdateAllowed: false,
+        draftUpdateFailureReason,
+      })).toBe(false);
+    }
   });
 
   it('saves assistant message feedback with encoded session and message ids', async () => {

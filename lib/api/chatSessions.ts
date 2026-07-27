@@ -58,18 +58,25 @@ export interface UpdateChatSessionBody {
 
 export type UpdateChatSessionResponse = ChatSessionDetail;
 
+export type SimulationDraftUpdateFailureReason =
+  | 'missing_current_param'
+  | 'empty_current_param'
+  | 'simulation_not_editable'
+  | 'canonical_contract_downgrade'
+  | 'unchanged_parameter_echo';
+
 export interface SimulationDraftSummary {
   simulationId: string;
   status: ChatSimulationDraftStatus;
-  requiresUserConfirmation: unknown | null;
-  backendAction: unknown | null;
-  duplicateDecision: unknown | null;
-  duplicateSignature: unknown | null;
+  requiresUserConfirmation: null;
+  backendAction: null;
+  duplicateDecision: null;
+  duplicateSignature: null;
   duplicateCandidateCount?: number | null;
   matchedSimulationIds?: string[] | null;
-  existingExperiment?: unknown | null;
+  existingExperiment?: null;
   draftUpdateAllowed: boolean | null;
-  draftUpdateFailureReason: string | null;
+  draftUpdateFailureReason: SimulationDraftUpdateFailureReason | null;
 }
 
 export interface SendChatSessionMessageBody {
@@ -80,6 +87,12 @@ export interface SendChatSessionMessageResponse {
   userMessage: ChatMessage;
   assistantMessage: ChatMessage | null;
   simulationDraft: SimulationDraftSummary | null;
+}
+
+export function didChatMessageUpdateSimulationDraft(
+  simulationDraft: SimulationDraftSummary | null | undefined,
+): boolean {
+  return simulationDraft?.draftUpdateAllowed === true;
 }
 
 export type SendChatSessionMessageRequestOptions = Pick<ApiRequestOptions, 'signal' | 'timeoutMs'>;

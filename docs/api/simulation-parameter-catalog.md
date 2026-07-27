@@ -1,229 +1,72 @@
-# Lab Simulation Parameter Catalog
+# Lab Simulation Parameter Dictionary
 
 ## Purpose and contract boundary
 
-This document is the project specification for the Lab simulation parameter catalog used by the `/simulation2` parameter editor. The code source is `lib/api/labSimulationParameterCatalog.ts`.
+This document describes the dynamic Lab parameter dictionary used by the `/simulation2` manual parameter editor. The canonical wire contract is [API Specification](./specification.md); this document records the frontend consumption boundary and deliberately does not duplicate a generated list of parameter names.
 
-- The catalog contains 12 ordered UI categories and 133 exact key-label entries.
-- A catalog `key` is case-sensitive and is preserved exactly when it becomes a key in the simulation `parameters` request object.
-- A catalog `label` and its category id/label are presentation metadata only. They are not sent on the wire.
-- `EditableSimulationParameters.values` is a frontend view-model map. There is no `values` wrapper in the request DTO; accepted entries are spread into `parameters` by `buildUpdateSimulationBody`.
-- Every entry, including `COOLRATE`, `IMORI`, `JMORI`, and `KMORI`, is edited through the same catalog field boundary.
-- Null, blank-string, empty-array, and empty-object values are omitted from the non-null dictionary. The frontend does not invent a default for an omitted value. If no compatible catalog entry remains, the PATCH container is `parameters: null`.
-- Unfilled catalog and core values do not disable Save or Run after a simulation has been saved. The frontend omits blank values, preserves incomplete numeric text locally, and lets backend validation remain authoritative.
-- Manual parameter drafts, including the draft before the first backend simulation is created, are saved on each input change in the parameter-only browser `localStorage` store.
-- The supplied catalog does not define value type, unit, default, requiredness, nullability, enum values, or numeric range. The frontend must not infer those rules from the English label; backend validation remains authoritative.
-- `WFi` and every `PHi` spelling are literal catalog keys. The frontend does not expand or rewrite `i` without a separately confirmed contract.
-- Historical spellings and casing are intentional contract data until an explicit contract revision says otherwise. In particular, preserve `LATENT_HEAR_FACTOR`, and treat `Vm_AL` and `VM_Al` as two distinct case-sensitive keys.
-- `parameters.contract` and the former typed fields (`inputTemplate`, `simulationType`, `alloySystem`, `composition`, `dimension`, `coolingRate`, `gridSize`, `mpiPartition`) are not current catalog keys and must never be sent. A legacy read migration may convert only values with an explicit mapping to this catalog; all other legacy values are discarded. If discarding incompatible legacy values leaves no catalog entry, Save and pre-Run synchronization send `parameters: null` to clear the stored legacy payload.
+- The frontend obtains the current dictionary from `GET /api/v1/simulation-parameter-dictionary`. The returned `parameterCount`, order, and identities are authoritative; the current published dictionary contains 143 identities, but the frontend does not hard-code that count.
+- A parameter's public wire and UI identity is the ordered pair `(parameterName, occurrence)`. `parameterName` is the user-facing label, and `occurrence` is the 1-based disambiguator when the same label appears more than once.
+- `mappings[].inputName` is Lab runtime tracing metadata only. It is never displayed as the editable parameter identity and is never included in a manual save request or Lab submission payload.
+- The dictionary endpoint supplies no category metadata. The parameter editor preserves the server order and must not recreate the removed 12-category/raw-key catalog or infer categories, types, units, defaults, requiredness, enums, or ranges from names.
+- The empty dictionary form is `requestPayload.parameters`, where every `value` is `null`. A null value means that a selected template's baseline remains in effect; it is not an omitted parameter and is not an outer `parameters: null` payload.
+- An official input template is selected only from `GET /api/v1/simulation-input-templates`. The frontend then obtains its current defaults from `GET /api/v1/simulation-input-templates/{inputTemplate}` and copies only `alloyType`, `inputTemplate`, `inputTemplateVersion`, `parameterDictionaryVersion`, and the complete `parameters` array from `requestPayload` into the manual editable model.
+- Non-null parameter values are exact strings. The frontend does not parse or normalize numeric, boolean, element, phase, whitespace, alias, or scientific-notation literals.
+- The parameter-only browser `localStorage` store saves the complete current manual editable model on every input change. A locally persisted draft whose dynamic dictionary/template contract cannot be verified is discarded instead of being converted through the retired raw-key catalog.
+- A selected-template draft is restored only after its `alloyType`, template slug/version, dictionary version, and ordered identities match the current template-detail payload. A stale draft is replaced with that current payload before it can be saved.
 
-## Category order and entry counts
+## Manual save payload
 
-| Order | Category | Entry count |
-| --- | --- | ---: |
-| 1 | Elements & Composition | 4 |
-| 2 | Phases | 6 |
-| 3 | Grains | 15 |
-| 4 | Nucleation | 20 |
-| 5 | Process Conditions | 13 |
-| 6 | Domain & Grid | 10 |
-| 7 | Phase-Field Parameters | 8 |
-| 8 | Anisotropy | 23 |
-| 9 | Thermodynamics | 4 |
-| 10 | Diffusion | 7 |
-| 11 | Molar Volumes | 4 |
-| 12 | Output Configuration | 19 |
-|  | Total | 133 |
+`PUT /api/v1/simulations/{simulationId}/parameters` replaces the complete manual snapshot. The frontend sends this exact shape after a template has supplied the current dictionary identities:
 
-## 1. Elements & Composition
+```json
+{
+  "alloyType": "aluminum",
+  "inputTemplate": "alsi_dendritic",
+  "inputTemplateVersion": "b74186a21a2c9db540af653b3e77ccf7758a8d92a90350435df6434193c74d91",
+  "parameterDictionaryVersion": "77419e3db93efc6ca997d8d364008e7c82afb1080c305547cf5a0f60a45f733d",
+  "parameters": [
+    {
+      "parameterName": "Number of alloy elements",
+      "occurrence": 1,
+      "value": "2"
+    },
+    {
+      "parameterName": "Alloy element",
+      "occurrence": 5,
+      "value": null
+    }
+  ]
+}
+```
 
-| Exact key | UI label |
-| --- | --- |
-| `nABT` | Number of alloy elements |
-| `AB1` | Alloy element |
-| `AB2` | Alloy element |
-| `WFi` | Weight fraction of alloy element |
+Rules:
 
-## 2. Phases
+- `alloyType` is `aluminum` or `ndfeb`, and must match the selected official template.
+- `inputTemplateVersion` is optional and nullable. When the template-detail response supplies it, the frontend copies the exact value as the stale-template precondition.
+- `parameterDictionaryVersion` comes from the current dictionary/template response and is required.
+- The `parameters` array is complete and ordered as returned by the selected template. It may contain `null` values and may be empty only when the backend accepts that exact empty snapshot.
+- Each `(parameterName, occurrence)` is unique. The frontend neither creates a raw-key object nor adds a `values` wrapper.
+- Empty strings are not converted into an omitted entry. The editor represents a cleared value as `null` and leaves literal validation to the backend.
+- `simulationName`, `mpiNodes`, `inputName`, static category IDs, and old typed fields are not PUT fields.
 
-| Exact key | UI label |
-| --- | --- |
-| `nPHAT` | Number of phases |
-| `PH1` | Phase |
-| `PH2` | Phase |
-| `PH3` | Phase |
-| `Matrix` | Initial matrix phase |
-| `Primary` | Primary phase |
+## Legacy and run boundary
 
-## 3. Grains
+- `PATCH /api/v1/simulations/{simulationId}` remains a legacy chat/LLM title or typed-parameter merge endpoint. It is not a manual save or pre-run synchronization endpoint.
+- The frontend does not convert stored legacy values to a raw-key dictionary, does not send `parameters: null` to clear them, and does not fabricate a replacement when the dynamic dictionary is unavailable.
+- If an existing simulation contains legacy data, the backend performs the documented atomic lazy migration only while handling a valid manual PUT. A failed migration leaves the stored row unchanged and is surfaced as the backend validation/upstream error.
+- A successful manual PUT or validated LLM response can store `parameters.contract = "lab_parameter_dictionary_v1"`, mark the simulation ready/executable, and produce the request preview. `POST /api/v1/simulations/{simulationId}/jobs` sends job controls only; it never embeds parameters.
+- The frontend enables job submission only for a backend-confirmed executable canonical snapshot with `parameters.contract = "lab_parameter_dictionary_v1"`, and repeats that contract check after the pre-run detail refresh without distinguishing manual and LLM sources. A legacy typed snapshot is directed back to the manual save flow instead of submitting a job that would fail with `legacy_contract_not_supported`.
+- The editor may retain incomplete values locally and the user can request Save or Run, but job submission remains backend-authoritative: only a successfully saved current canonical snapshot can execute. A chat response with `draftUpdateAllowed=false`, including `canonical_contract_downgrade` or `unchanged_parameter_echo`, must not clear the unsaved editor draft because the backend performed no parameter write.
 
-| Exact key | UI label |
-| --- | --- |
-| `NG1` | Number of grain orientations for phase |
-| `NG2` | Number of grain orientations for phase |
-| `NG3` | Number of grain orientations for phase |
-| `CYCLE1` | Number of nucleation cycles for phase |
-| `CYCLE2` | Number of nucleation cycles for phase |
-| `CYCLE3` | Number of nucleation cycles for phase |
-| `THETA1_X1` | X Euler angle of grain orientation |
-| `THETA1_Y1` | Y Euler angle of grain orientation |
-| `THETA1_Z1` | Z Euler angle of grain orientation |
-| `THETA2_X1` | X Euler angle of grain orientation |
-| `THETA2_Y1` | Y Euler angle of grain orientation |
-| `THETA2_Z1` | Z Euler angle of grain orientation |
-| `THETA3_X1` | X Euler angle of grain orientation |
-| `THETA3_Y1` | Y Euler angle of grain orientation |
-| `THETA3_Z1` | Z Euler angle of grain orientation |
+## Availability and error handling
 
-## 4. Nucleation
+- The dictionary and template endpoints can return `503` while their Lab adapter boundary is intentionally unimplemented or temporarily unavailable. The UI must show that upstream availability error and must not fall back to static parameter keys or guessed templates.
+- `422` responses for stale `parameterDictionaryVersion` or `inputTemplateVersion` are attached to the corresponding top-level manual controls. `inputName` is never a user-editable validation field.
+- `parameters.contract` is a server snapshot marker, not a manual form control. A legacy-contract rejection is handled by refreshing/creating a current dynamic manual snapshot, not by rendering a retired typed parameter editor.
 
-| Exact key | UI label |
-| --- | --- |
-| `IRAD` | Nucleus radius in grid units |
-| `IWALL` | Nucleation position constraint in X direction |
-| `JWALL` | Nucleation position constraint in Y direction |
-| `KWALL` | Nucleation position constraint in Z direction |
-| `NUCL_BAN_RADIUS` | Default nucleation exclusion radius |
-| `NUCL_BAN_RADIUS_PHi` | Nucleation exclusion radius for phase |
-| `NPERIOD` | Nucleation check interval |
-| `NPERIOD_PHi` | Nucleation check interval for phase |
-| `CRITDF` | Critical driving force for nucleation |
-| `CRITDF_PHi` | Critical driving force for nucleation of phase |
-| `TUNDER` | Nucleation undercooling |
-| `NUCL_STEPS_FNAME_PHi` | Nucleation step file for phase |
-| `HETERO_NUCL_SPOT_SWITCH` | Heterogeneous nucleation site control switch |
-| `HETERO_NUCL_PLANE` | Heterogeneous nucleation plane |
-| `HETERO_NUCL_SPACING` | Heterogeneous nucleation site spacing |
-| `HETERO_NUCL_POSITION_SHIFT` | Heterogeneous nucleation site position shift |
-| `HETERO_NUCL_RADIUS` | Heterogeneous nucleation site radius |
-| `HETERO_NUCL_CRITDF_FACTOR` | Heterogeneous nucleation driving force factor |
-| `TERMINATION_MATRIX_FRACTION` | Matrix fraction for simulation termination |
-| `ANTITRAPPING_PHi` | Anti-trapping current control for phase |
+## Related frontend boundaries
 
-## 5. Process Conditions
-
-| Exact key | UI label |
-| --- | --- |
-| `TSTART` | Forced starting temperature |
-| `COOLRATE` | Cooling rate |
-| `TEMGRAD` | Temperature gradient |
-| `TEMGRADX` | Temperature gradient in X direction |
-| `TEMGRADY` | Temperature gradient in Y direction |
-| `TEMGRADZ` | Temperature gradient in Z direction |
-| `LATENT_HEAT_SWITCH` | Latent heat calculation switch |
-| `LATENT_HEAT_MODE` | Latent heat calculation mode |
-| `LATENT_HEAR_FACTOR` | Latent heat scaling factor |
-| `TEMP_PROFILE_FILE` | Temperature profile file |
-| `TEMP_PROFILE_FORMAT` | Temperature profile data format |
-| `TEMP_PROFILE_UNIT` | Temperature profile unit system |
-| `TEMP_PROFILE_3_R_RADIUS` | Radius for radial temperature profile |
-
-## 6. Domain & Grid
-
-| Exact key | UI label |
-| --- | --- |
-| `IMORI` | Number of grid points in X direction |
-| `JMORI` | Number of grid points in Y direction |
-| `KMORI` | Number of grid points in Z direction |
-| `NPX` | Number of MPI partitions in X direction |
-| `NPY` | Number of MPI partitions in Y direction |
-| `NPZ` | Number of MPI partitions in Z direction |
-| `DXL` | Grid spacing in X direction |
-| `DYL` | Grid spacing in Y direction |
-| `DZL` | Grid spacing in Z direction |
-| `BCTYPE` | Boundary condition type |
-
-## 7. Phase-Field Parameters
-
-| Exact key | UI label |
-| --- | --- |
-| `WIDTHINT` | Phase-field interface width |
-| `AAA2` | Anti-trapping current parameter |
-| `SIGMASL` | Solid-liquid interface energy |
-| `SIGMASL_PHi` | Solid-liquid interface energy for phase |
-| `SIGMASS` | Grain boundary energy |
-| `GBMOB` | Grain boundary mobility |
-| `CNOISE1` | Interfacial concentration noise amplitude |
-| `TIFACTOR` | Time integration stability factor |
-
-## 8. Anisotropy
-
-| Exact key | UI label |
-| --- | --- |
-| `ROT_NOTATION` | Crystal orientation notation |
-| `NFOLD` | Crystal anisotropy symmetry order |
-| `NFOLD_PHi` | Anisotropy symmetry order for phase |
-| `EPS2` | Two-fold anisotropy strength |
-| `EPS4` | Four-fold anisotropy strength |
-| `EPS6` | Six-fold anisotropy strength |
-| `EPS111` | Anisotropy strength for 111 orientation |
-| `CUSP111` | Cusp parameter for 111 orientation |
-| `EPS100` | Anisotropy strength for 100 orientation |
-| `CUSP100` | Cusp parameter for 100 orientation |
-| `PPG` | Six-fold interface energy anisotropy coefficient |
-| `QQG` | Six-fold interface energy anisotropy coefficient |
-| `EEEPK` | Interface kinetic anisotropy strength |
-| `PPK` | Six-fold interface kinetic anisotropy coefficient |
-| `QQK` | Six-fold interface kinetic anisotropy coefficient |
-| `BMMMU2` | Two-fold interface mobility coefficient |
-| `BMMMU4` | Four-fold interface mobility coefficient |
-| `BMMMU6` | Six-fold interface mobility coefficient |
-| `BMMMU111` | Interface mobility coefficient for 111 orientation |
-| `BMMMU100` | Interface mobility coefficient for 100 orientation |
-| `ANISOTROPY_FNAME` | Custom anisotropy parameter file |
-| `MOB_ANISO_FNAME` | Custom mobility anisotropy parameter file |
-| `ANISO_999_MOB_ORDER` | Mobility anisotropy order for custom anisotropy |
-
-## 9. Thermodynamics
-
-| Exact key | UI label |
-| --- | --- |
-| `ITMIN` | Minimum temperature for thermodynamic calculation |
-| `ITMAX` | Maximum temperature for thermodynamic calculation |
-| `NSPA` | Thermodynamic calculation interval |
-| `LSTAR` | Thermodynamic extrapolation start step |
-
-## 10. Diffusion
-
-| Exact key | UI label |
-| --- | --- |
-| `IDIAG` | Diagonal diffusivity calculation option |
-| `DIFFUSIVITY_FNAME` | Diffusivity parameter file |
-| `DIFFUSION_SLOWDOWN_SWITCH` | Diffusion slowdown switch |
-| `DIFFUSION_SLOWDOWN_TRIGGER_PHASE` | Phase used to trigger diffusion slowdown |
-| `DIFFUSION_SLOWDOWN_TRIGGER_MODE` | Condition for diffusion slowdown |
-| `DIFFUSION_SLOWDOWN_TRIGGER_PFRACTION` | Phase fraction threshold for diffusion slowdown |
-| `DIFFUSION_SLOWDOWN_FACTOR` | Diffusion slowdown factor |
-
-## 11. Molar Volumes
-
-| Exact key | UI label |
-| --- | --- |
-| `Vm_AL` | Molar volume of Al |
-| `Vm_SI` | Molar volume of Si |
-| `VM_Zn` | Molar volume of Zn |
-| `VM_Al` | Molar volume of Al |
-
-## 12. Output Configuration
-
-| Exact key | UI label |
-| --- | --- |
-| `M_BASIC` | Basic output interval |
-| `M_GRAPHIC` | Field data output interval |
-| `M_MEMORY` | Integrated data output interval |
-| `OUTPUT_VTK` | VTK output switch |
-| `VTK_DATA_LIST` | Data included in VTK output |
-| `VTK_LENGTH_UNIT` | Length unit for VTK output |
-| `VTK_TIME_UNIT` | Time unit for VTK output |
-| `VTK_FLOAT_FORMAT` | Numeric format for VTK output |
-| `OUTPUT_VTK_DBG` | VTK debug output switch |
-| `OUTPUT_RAW` | Raw data output switch |
-| `RAW_DATA_LIST` | Data included in raw output |
-| `OUTPUT_GA` | GA output switch |
-| `OUTPUT_PPM_IMAGE` | PPM image output switch |
-| `PPM_IMAGE_DATA_LIST` | Data included in PPM image output |
-| `EBSD_VIEW_DIRECTION` | Viewing direction for EBSD image |
-| `GB_MISORI_THRESHOLD` | Grain boundary misorientation threshold |
-| `PERF_MONITOR` | Performance monitoring switch |
-| `M_PERF` | Performance monitoring interval |
-| `PERF_DISPLAY_MODE` | Performance information display mode |
+- `lib/api/simulations.ts` owns the dictionary/template reads and manual snapshot PUT adapter functions.
+- `simulationParameterMappers.ts` owns validation and conversion between the source-independent canonical API snapshot and the editable manual view model without changing literal values or identities.
+- `ParameterPanel` is presentation-only: it renders the template selection and the public `parameterName`/`occurrence` inputs, then emits user intent to its parent.
+- `Simulation2Page` orchestrates local draft restoration, simulation creation, manual snapshot replacement, preview, and job submission through API helpers. It does not assemble endpoint URLs or raw Lab payloads.

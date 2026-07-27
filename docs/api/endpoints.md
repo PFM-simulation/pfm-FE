@@ -36,9 +36,20 @@
 | DELETE | /api/v1/admin/cms/{resourceName}/{contentId} | authenticated admin | CMS resource 삭제 |
 | GET | /api/v1/admin/nodes/count | authenticated admin 또는 kmu_cmsl | Lab Gateway worker node 개수 조회 |
 | GET | /api/v1/admin/nodes/cpu-usage | authenticated admin 또는 kmu_cmsl | Lab Gateway worker node별 CPU 사용량 조회 |
+| POST | /api/v1/chat-sessions | authenticated | chat session 생성 |
+| GET | /api/v1/chat-sessions | authenticated | chat session 목록 조회 |
+| GET | /api/v1/chat-sessions/{sessionId} | authenticated | chat session 상세 조회 |
+| PATCH | /api/v1/chat-sessions/{sessionId} | authenticated | chat session 제목 수정 |
+| DELETE | /api/v1/chat-sessions/{sessionId} | authenticated | chat session과 연결 리소스 삭제 |
+| GET | /api/v1/chat-sessions/{sessionId}/messages | authenticated | chat message 목록 조회 |
+| POST | /api/v1/chat-sessions/{sessionId}/messages | authenticated | 사용자 메시지 저장과 LLM canonical parameter 후보 처리 |
+| GET | /api/v1/simulation-parameter-dictionary | authenticated | 최신 Lab public parameter identity dictionary 조회 |
+| GET | /api/v1/simulation-input-templates | authenticated | 승인된 Lab input template 목록 조회 |
+| GET | /api/v1/simulation-input-templates/{inputTemplate} | authenticated | 선택한 input template의 public parameter 기본 snapshot 조회 |
 | POST | /api/v1/simulations | authenticated | simulation draft 생성 |
 | GET | /api/v1/simulations/{simulationId} | authenticated | simulation detail과 저장된 Lab dictionary parameter 조회 |
-| PATCH | /api/v1/simulations/{simulationId} | authenticated | 133개 Lab dictionary exact key 저장 또는 명시적 `parameters: null`로 기존 parameter payload 삭제 |
+| PUT | /api/v1/simulations/{simulationId}/parameters | authenticated | 최신 Lab dictionary 기반 수동 parameter snapshot 전체 교체 저장 |
+| PATCH | /api/v1/simulations/{simulationId} | authenticated | legacy chat/LLM title 또는 typed parameter 초안 부분 수정 |
 | GET | /api/v1/simulations/{simulationId}/input-preview | authenticated | `lab-simulation-request.json` Lab 제출 요청 snapshot 조회 |
 | POST | /api/v1/simulations/{simulationId}/jobs | authenticated | simulation job attempt 생성; timeout/502 뒤 blind retry 금지 |
 | GET | /api/v1/simulations/{simulationId}/jobs | authenticated | simulation job 목록 및 불명확 submit attempt 재조정 |

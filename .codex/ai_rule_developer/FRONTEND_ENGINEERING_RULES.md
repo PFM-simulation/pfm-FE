@@ -110,7 +110,7 @@ UI, CSS, route layout, interaction을 변경한 작업은 다음을 완료하기
 
 1. 변경 범위의 unit/component test를 실행한다. layout contract가 중요하면 class, state attribute, sizing 변수에 회귀 test를 추가한다.
 2. `npm run lint`와 변경 위험에 비례한 type/build 검증을 실행한다. 저장소 전체의 기존 실패와 이번 변경의 신규 실패를 구분한다.
-3. AGENTS.md와 `MCP_USAGE_RULES.md`에 따라 Playwright로 실제 화면을 확인한다. 배포 권한이나 인증이 없으면 local 검증을 수행하고 배포 검증 미수행 사유를 보고한다.
+3. AGENTS.md와 `MCP_USAGE_RULES.md`에 따라 Playwright로 실제 화면을 확인한다. Playwright가 현재 세션에서 열려 있지 않지만 Chrome DevTools MCP가 사용 가능하면 `http://localhost:3000` 등 local dev server를 DevTools로 검증한다. DevTools도 확인하지 않은 채 browser 검증 불가라고 보고하지 않는다. 배포 권한이나 인증이 없으면 local 검증을 수행하고 배포 검증 미수행 사유를 보고한다.
 4. 최소 viewport matrix는 `360x800`, `768x1024`, `1280x720`, `1440x900`이다. PFM workbench 변경은 `932x536` landscape와 mobile keyboard resize에 해당하는 viewport도 확인한다.
 5. 변경된 핵심 흐름에서 render, click/type, keyboard focus, overflow, overlay 위치, console error, 실패/빈 상태를 확인한다.
 6. 시각 변경은 대표 viewport screenshot을 남겨 의도와 실제 결과를 대조한다.

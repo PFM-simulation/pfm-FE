@@ -2,9 +2,6 @@ import {
   normalizeApiError,
   type NormalizedApiError,
 } from '@/lib/api/errors';
-import {
-  extractLabSimulationParameterKeyFromValidationPath,
-} from '@/lib/api/labSimulationParameterCatalog';
 
 import type {
   SimulationWarning,
@@ -26,27 +23,12 @@ function isHiddenMissingField(field: string): boolean {
   return field.toLowerCase() === 'llmvalidation';
 }
 
-function isVisibleWarningField(field: string | undefined): boolean {
-  if (!field) return true;
-
-  const hasParameterSegment = field
-    .split('.')
-    .map(segment => segment.trim())
-    .includes('parameters');
-
-  return !hasParameterSegment
-    || extractLabSimulationParameterKeyFromValidationPath(field) !== null;
-}
-
 export function hasLlmValidationField(fields: string[]): boolean {
   return fields.some(isHiddenMissingField);
 }
 
 export function getVisibleMissingFields(fields: string[]): string[] {
-  return fields.filter(field => (
-    !isHiddenMissingField(field)
-    && extractLabSimulationParameterKeyFromValidationPath(field) !== null
-  ));
+  return fields.filter(field => !isHiddenMissingField(field));
 }
 
 export function formatMissingFieldReviewMessage(fields: string[]): string {
@@ -126,7 +108,7 @@ export function extractWarnings(payload: unknown): SimulationWarning[] {
       };
     }
     return { message: String(warning) };
-  }).filter(warning => isVisibleWarningField(warning.field));
+  });
 }
 
 const SAFE_WORKFLOW_ERROR_DETAIL_KEYS = [

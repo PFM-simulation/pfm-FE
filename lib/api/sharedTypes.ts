@@ -1,5 +1,3 @@
-import type { LabSimulationParameterValues } from './labSimulationParameterCatalog';
-
 export const SIMULATION_STATUSES = [
   'draft',
   'ready',
@@ -61,7 +59,12 @@ export interface SimulationWarning {
   [key: string]: unknown;
 }
 
-export type SimulationParametersDto = LabSimulationParameterValues;
+/**
+ * Simulation detail may contain either a legacy typed snapshot or the current
+ * Lab dictionary snapshot persisted by manual PUT or validated LLM output.
+ * Resource-specific code narrows it at its boundary.
+ */
+export type SimulationParametersDto = Record<string, unknown>;
 
 export interface SyncOption {
   sync?: boolean;
