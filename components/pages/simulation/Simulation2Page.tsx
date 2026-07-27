@@ -2148,6 +2148,36 @@ export function Simulation2Page({
     });
   }, [updateEditableParams]);
 
+  const handleParameterListValueChange = useCallback((
+    parameterName: string,
+    values: (string | null)[],
+  ) => {
+    updateEditableParams((params) => {
+      const firstParameterIndex = params.parameters.findIndex(
+        parameter => parameter.parameterName === parameterName,
+      );
+      if (firstParameterIndex < 0) return params;
+
+      const replacementParameters = values.map((value, index) => ({
+        parameterName,
+        occurrence: index + 1,
+        value,
+      }));
+      const parametersWithoutMatchingName = params.parameters.filter(
+        parameter => parameter.parameterName !== parameterName,
+      );
+
+      return {
+        ...params,
+        parameters: [
+          ...parametersWithoutMatchingName.slice(0, firstParameterIndex),
+          ...replacementParameters,
+          ...parametersWithoutMatchingName.slice(firstParameterIndex),
+        ],
+      };
+    });
+  }, [updateEditableParams]);
+
   const handleSaveParameters = useCallback(async () => {
     if (!editableParams || isJobSubmissionUncertain) return;
 
@@ -2342,6 +2372,7 @@ export function Simulation2Page({
       warnings={workflow.warnings}
       onInputTemplateChange={handleInputTemplateChange}
       onParameterValueChange={handleParameterValueChange}
+      onParameterListValueChange={handleParameterListValueChange}
       onSaveParameters={handleSaveParameters}
     />
   ) : null;

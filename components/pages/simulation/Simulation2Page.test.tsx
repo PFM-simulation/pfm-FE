@@ -832,7 +832,7 @@ describe('Simulation2Page chat input', () => {
 
     await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
     const coolingRateInput = await screen.findByRole('textbox', {
-      name: 'Cooling rate (occurrence 1)',
+      name: 'Cooling rate',
     });
     await user.clear(coolingRateInput);
     await user.type(coolingRateInput, '7');
@@ -863,7 +863,7 @@ describe('Simulation2Page chat input', () => {
       ).toBe('7');
     });
     await user.click(screen.getByRole('tab', { name: /Parameters/ }));
-    expect(screen.getByRole('textbox', { name: 'Cooling rate (occurrence 1)' }))
+    expect(screen.getByRole('textbox', { name: 'Cooling rate' }))
       .toHaveValue('7');
   });
 
@@ -1112,24 +1112,21 @@ describe('Simulation2Page chat input', () => {
     await waitFor(() => {
       expect(mocks.getSimulationInputTemplate).toHaveBeenCalledWith('al-si-baseline');
     });
-    expect(await screen.findByRole('textbox', { name: 'Alloy element (occurrence 1)' }))
-      .toHaveValue('Al');
-    const secondAlloyElement = screen.getByRole('textbox', {
-      name: 'Alloy element (occurrence 2)',
-    });
-    expect(secondAlloyElement).toHaveValue('Si');
-    expect(screen.getByRole('textbox', { name: 'Cooling rate (occurrence 1)' }))
+    const alloyElements = await screen.findByRole('textbox', { name: 'Alloy element' });
+    expect(alloyElements).toHaveValue('Al,Si');
+    expect(screen.getByRole('textbox', { name: 'Cooling rate' }))
       .toHaveValue('6');
 
-    await user.clear(secondAlloyElement);
+    await user.clear(alloyElements);
+    await user.type(alloyElements, 'Al,Si,Fe');
 
     await waitFor(() => {
       expect(usePfmParameterDraftStore.getState().getParameterDraft(null)?.params.parameters)
         .toEqual(expect.arrayContaining([
           expect.objectContaining({
             parameterName: 'Alloy element',
-            occurrence: 2,
-            value: null,
+            occurrence: 3,
+            value: 'Fe',
           }),
         ]));
     });
@@ -1142,8 +1139,8 @@ describe('Simulation2Page chat input', () => {
           parameters: expect.arrayContaining([
             expect.objectContaining({
               parameterName: 'Alloy element',
-              occurrence: 2,
-              value: null,
+              occurrence: 3,
+              value: 'Fe',
             }),
           ]),
         }),
@@ -1163,7 +1160,8 @@ describe('Simulation2Page chat input', () => {
         parameterDictionaryVersion: 'dictionary-v1',
         parameters: [
           { parameterName: 'Alloy element', occurrence: 1, value: 'Al' },
-          { parameterName: 'Alloy element', occurrence: 2, value: null },
+          { parameterName: 'Alloy element', occurrence: 2, value: 'Si' },
+          { parameterName: 'Alloy element', occurrence: 3, value: 'Fe' },
           { parameterName: 'Cooling rate', occurrence: 1, value: '6' },
         ],
       });
@@ -1250,11 +1248,9 @@ describe('Simulation2Page chat input', () => {
     await waitFor(() => {
       expect(mocks.getSimulationInputTemplate).toHaveBeenCalledWith('al-si-baseline');
     });
-    expect(await screen.findByRole('textbox', { name: 'Alloy element (occurrence 1)' }))
-      .toHaveValue('Al');
-    expect(screen.getByRole('textbox', { name: 'Alloy element (occurrence 2)' }))
-      .toHaveValue('Si');
-    expect(screen.getByRole('textbox', { name: 'Cooling rate (occurrence 1)' }))
+    expect(await screen.findByRole('textbox', { name: 'Alloy element' }))
+      .toHaveValue('Al,Si');
+    expect(screen.getByRole('textbox', { name: 'Cooling rate' }))
       .toHaveValue('6');
 
     await user.click(screen.getByRole('button', { name: 'Save parameters' }));

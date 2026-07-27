@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 
 import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 
@@ -24,6 +24,13 @@ import type {
   EditableSimulationParameters,
   WorkflowState,
 } from './workflowTypes';
+import {
+  groupCategorizedParametersByName,
+  groupParametersByCategory,
+  PARAMETER_CATEGORY_DEFINITIONS,
+  REPEATABLE_PARAMETER_NAMES,
+  UNCATEGORIZED_PARAMETER_CATEGORY_ID,
+} from './parameterCategories';
 import styles from './ParameterPanel.module.css';
 
 function getRawValidationFields(
@@ -96,6 +103,10 @@ interface ParameterPanelProps {
     occurrence: number,
     value: string | null,
   ) => void;
+  onParameterListValueChange: (
+    parameterName: string,
+    values: (string | null)[],
+  ) => void;
   onSaveParameters: () => void | Promise<void>;
 }
 
@@ -111,12 +122,16 @@ export function ParameterPanel({
   warnings,
   onInputTemplateChange,
   onParameterValueChange,
+  onParameterListValueChange,
   onSaveParameters,
 }: ParameterPanelProps) {
   const { language, t } = useOptionalLanguage();
   const fieldIdPrefix = useId();
+  const lastAutoFocusedTemplateRef = useRef<string | null>(null);
+  const listParameterNamesRef = useRef(new Set<string>());
   const [expandedParameterGroups, setExpandedParameterGroups] = useState<string[]>([
-    'lab-parameters',
+    ...PARAMETER_CATEGORY_DEFINITIONS.map(category => category.id),
+    UNCATEGORIZED_PARAMETER_CATEGORY_ID,
   ]);
   const normalizedValidationError = validationErrorDetails
     ? normalizeApiError(validationErrorDetails)
@@ -142,10 +157,27 @@ export function ParameterPanel({
       .filter((index): index is number => index !== null),
   );
   const hasTemplate = !!editableParams.inputTemplate;
+  const parameterGroups = groupParametersByCategory(editableParams.parameters);
   const templateLabel = language === 'ko' ? '입력 템플릿' : 'Input template';
   const alloyTypeLabel = language === 'ko' ? '합금 계열' : 'Alloy family';
-  const parameterGroupLabel = language === 'ko' ? 'Lab 파라미터' : 'Lab parameters';
-  const occurrenceLabel = language === 'ko' ? '순번' : 'occurrence';
+
+  const focusFirstParameterForTemplate = (
+    element: HTMLInputElement | null,
+    originalIndex: number,
+  ) => {
+    if (
+      !element
+      || !autoFocusFirstParameter
+      || originalIndex !== 0
+      || !editableParams.inputTemplate
+      || lastAutoFocusedTemplateRef.current === editableParams.inputTemplate
+    ) {
+      return;
+    }
+
+    lastAutoFocusedTemplateRef.current = editableParams.inputTemplate;
+    element.focus();
+  };
 
   return (
     <section
@@ -255,84 +287,203 @@ export function ParameterPanel({
             value={expandedParameterGroups}
             onValueChange={setExpandedParameterGroups}
             className="overflow-hidden rounded-[var(--pfm-radius-panel,0.75rem)] border border-[var(--pfm-border,#e2e8f0)]"
-            aria-label="Simulation parameters"
+            aria-label={language === 'ko' ? '시뮬레이션 파라미터 카테고리' : 'Simulation parameter categories'}
           >
-            <AccordionItem
-              value="lab-parameters"
-              className={cn(
-                styles.parameterCategoryItem,
-                'border-[var(--pfm-border,#e2e8f0)] px-3 last:border-b-0',
-              )}
-            >
-              <AccordionTrigger
-                aria-label={`${parameterGroupLabel}, ${editableParams.parameters.length} parameters`}
-                className={cn(
-                  styles.parameterCategoryTrigger,
-                  'min-h-11 gap-3 py-3 text-left text-sm hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pfm-primary,#07539a)] focus-visible:ring-offset-2',
-                )}
-              >
-                <span className="flex min-w-0 flex-1 items-center justify-between gap-3 pr-1">
-                  <span className="min-w-0 font-semibold">{parameterGroupLabel}</span>
-                  <span className="shrink-0 text-xs font-normal text-[var(--pfm-text-muted,#64748b)]">
-                    {editableParams.parameters.length} parameters
-                  </span>
-                </span>
-              </AccordionTrigger>
-              <AccordionContent className="pt-1">
-                <div className={cn('grid gap-3', styles.catalogParameterGrid)}>
-                  {editableParams.parameters.map((parameter, index) => {
-                    const inputId = `${fieldIdPrefix}-parameter-${index}`;
-                    const validationMessageId = `${inputId}-validation`;
-                    const isBackendInvalid = validationParameterIndexes.has(index);
-                    const validationMessages = getValidationMessages(validationErrors, index);
+            {parameterGroups.map((category) => {
+              const categoryLabel = category.label[language === 'ko' ? 'ko' : 'en'];
+              const parameterNameGroups = groupCategorizedParametersByName(category.parameters);
+              const parameterCountLabel = language === 'ko'
+                ? `${parameterNameGroups.length}개 파라미터`
+                : `${parameterNameGroups.length} ${parameterNameGroups.length === 1 ? 'parameter' : 'parameters'}`;
 
-                    return (
-                      <div key={`${parameter.parameterName}-${parameter.occurrence}`} className="min-w-0 space-y-1.5">
-                        <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
-                          <Label
-                            htmlFor={inputId}
-                            className="min-w-0 text-xs leading-5 text-[var(--pfm-text-muted,#64748b)]"
-                          >
-                            {parameter.parameterName} ({occurrenceLabel} {parameter.occurrence})
-                          </Label>
-                        </div>
-                        <Input
-                          id={inputId}
-                          name={`parameters.${index}.value`}
-                          type="text"
-                          inputMode="text"
-                          value={parameter.value ?? ''}
-                          onChange={event => onParameterValueChange(
-                            parameter.parameterName,
-                            parameter.occurrence,
-                            event.target.value === '' ? null : event.target.value,
-                          )}
-                          autoFocus={autoFocusFirstParameter && index === 0}
-                          aria-invalid={isBackendInvalid || undefined}
-                          aria-describedby={isBackendInvalid ? validationMessageId : undefined}
-                          className={cn(
-                            'h-9 text-sm [@media(pointer:coarse)]:h-11',
-                            isBackendInvalid && 'border-destructive focus-visible:ring-destructive',
-                          )}
-                        />
-                        {isBackendInvalid && (
-                          <div
-                            id={validationMessageId}
-                            role="alert"
-                            className="space-y-1 text-xs text-destructive"
-                          >
-                            {(validationMessages.length > 0
-                              ? validationMessages
-                              : [validationUserMessage]
-                            ).filter(Boolean).map(message => <p key={message}>{message}</p>)}
+              return (
+                <AccordionItem
+                  key={category.id}
+                  value={category.id}
+                  className={cn(
+                    styles.parameterCategoryItem,
+                    'border-[var(--pfm-border,#e2e8f0)] px-3 last:border-b-0',
+                  )}
+                >
+                  <AccordionTrigger
+                    aria-label={`${categoryLabel}, ${parameterCountLabel}`}
+                    className={cn(
+                      styles.parameterCategoryTrigger,
+                      'min-h-11 gap-3 py-3 text-left text-sm hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pfm-primary,#07539a)] focus-visible:ring-offset-2',
+                    )}
+                  >
+                    <span className="flex min-w-0 flex-1 items-center justify-between gap-3 pr-1">
+                      <span className="flex min-w-0 items-center gap-2.5">
+                        <span
+                          className="inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-[var(--pfm-radius-control,0.5rem)] bg-[var(--pfm-surface-subtle,#f7f9fc)] px-1.5 font-mono text-[0.6875rem] font-semibold tabular-nums text-[var(--pfm-primary,#07539a)]"
+                          aria-hidden="true"
+                        >
+                          {category.number === null
+                            ? '—'
+                            : String(category.number).padStart(2, '0')}
+                        </span>
+                        <span className="min-w-0 font-semibold">{categoryLabel}</span>
+                      </span>
+                      <span className="shrink-0 text-xs font-normal text-[var(--pfm-text-muted,#64748b)]">
+                        {parameterCountLabel}
+                      </span>
+                    </span>
+                  </AccordionTrigger>
+                  <AccordionContent className="pt-1">
+                    <div className={cn('grid gap-3', styles.catalogParameterGrid)}>
+                      {parameterNameGroups.map((parameterNameGroup) => {
+                        if (parameterNameGroup.parameters.length > 1) {
+                          listParameterNamesRef.current.add(parameterNameGroup.parameterName);
+                        }
+                        const isListParameter = REPEATABLE_PARAMETER_NAMES.has(
+                          parameterNameGroup.parameterName,
+                        ) || listParameterNamesRef.current.has(parameterNameGroup.parameterName);
+                        const firstParameter = parameterNameGroup.parameters[0];
+                        const groupId = `${fieldIdPrefix}-parameter-group-${firstParameter.originalIndex}`;
+
+                        if (isListParameter) {
+                          const inputId = `${groupId}-list`;
+                          const descriptionId = `${inputId}-description`;
+                          const validationMessageId = `${inputId}-validation`;
+                          const invalidParameters = parameterNameGroup.parameters.filter(({
+                            originalIndex,
+                          }) => validationParameterIndexes.has(originalIndex));
+                          const isBackendInvalid = invalidParameters.length > 0;
+                          const validationMessages = invalidParameters.flatMap(({
+                            originalIndex,
+                          }) => getValidationMessages(validationErrors, originalIndex));
+                          const listValue = parameterNameGroup.parameters
+                            .flatMap(({ parameter }) => (
+                              parameter.value === null ? [] : [parameter.value]
+                            ))
+                            .join(',');
+
+                          return (
+                            <div
+                              key={parameterNameGroup.parameterName}
+                              className="min-w-0 space-y-1.5"
+                            >
+                              <Label
+                                htmlFor={inputId}
+                                className="block min-w-0 text-xs leading-5 text-[var(--pfm-text-muted,#64748b)]"
+                              >
+                                {parameterNameGroup.parameterName}
+                              </Label>
+                              <Input
+                                id={inputId}
+                                name={`parameter-list-${firstParameter.originalIndex}`}
+                                type="text"
+                                inputMode="text"
+                                value={listValue}
+                                onChange={(event) => {
+                                  const nextValues = event.target.value === ''
+                                    ? [null]
+                                    : event.target.value
+                                      .split(',')
+                                      .map(value => value === '' ? null : value);
+                                  onParameterListValueChange(
+                                    parameterNameGroup.parameterName,
+                                    nextValues,
+                                  );
+                                }}
+                                ref={element => focusFirstParameterForTemplate(
+                                  element,
+                                  firstParameter.originalIndex,
+                                )}
+                                aria-invalid={isBackendInvalid || undefined}
+                                aria-describedby={isBackendInvalid
+                                  ? `${descriptionId} ${validationMessageId}`
+                                  : descriptionId}
+                                className={cn(
+                                  'h-9 text-sm [@media(pointer:coarse)]:h-11',
+                                  isBackendInvalid && 'border-destructive focus-visible:ring-destructive',
+                                )}
+                              />
+                              <p
+                                id={descriptionId}
+                                className="text-[0.6875rem] leading-4 text-[var(--pfm-text-muted,#64748b)]"
+                              >
+                                {language === 'ko'
+                                  ? '여러 값은 쉼표(,)로 구분하세요.'
+                                  : 'Separate multiple values with commas (,).'}
+                              </p>
+                              {isBackendInvalid && (
+                                <div
+                                  id={validationMessageId}
+                                  role="alert"
+                                  className="space-y-1 text-xs text-destructive"
+                                >
+                                  {Array.from(new Set(
+                                    (validationMessages.length > 0
+                                      ? validationMessages
+                                      : [validationUserMessage]
+                                    ).filter(Boolean),
+                                  )).map(message => <p key={message}>{message}</p>)}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        }
+
+                        const { parameter, originalIndex } = firstParameter;
+                        const inputId = `${fieldIdPrefix}-parameter-${originalIndex}`;
+                        const validationMessageId = `${inputId}-validation`;
+                        const isBackendInvalid = validationParameterIndexes.has(originalIndex);
+                        const validationMessages = getValidationMessages(
+                          validationErrors,
+                          originalIndex,
+                        );
+
+                        return (
+                          <div key={parameterNameGroup.parameterName} className="min-w-0 space-y-1.5">
+                            <Label
+                              htmlFor={inputId}
+                              className="min-w-0 text-xs leading-5 text-[var(--pfm-text-muted,#64748b)]"
+                            >
+                              {parameterNameGroup.parameterName}
+                            </Label>
+                            <Input
+                              id={inputId}
+                              name={`parameters.${originalIndex}.value`}
+                              type="text"
+                              inputMode="text"
+                              value={parameter.value ?? ''}
+                              onChange={event => onParameterValueChange(
+                                parameter.parameterName,
+                                parameter.occurrence,
+                                event.target.value === '' ? null : event.target.value,
+                              )}
+                              ref={element => focusFirstParameterForTemplate(
+                                element,
+                                originalIndex,
+                              )}
+                              aria-invalid={isBackendInvalid || undefined}
+                              aria-describedby={isBackendInvalid ? validationMessageId : undefined}
+                              className={cn(
+                                'h-9 text-sm [@media(pointer:coarse)]:h-11',
+                                isBackendInvalid && 'border-destructive focus-visible:ring-destructive',
+                              )}
+                            />
+                            {isBackendInvalid && (
+                              <div
+                                id={validationMessageId}
+                                role="alert"
+                                className="space-y-1 text-xs text-destructive"
+                              >
+                                {(validationMessages.length > 0
+                                  ? validationMessages
+                                  : [validationUserMessage]
+                                ).filter(Boolean).map(message => <p key={message}>{message}</p>)}
+                              </div>
+                            )}
                           </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </AccordionContent>
-            </AccordionItem>
+                        );
+                      })}
+                    </div>
+                  </AccordionContent>
+                </AccordionItem>
+              );
+            })}
           </Accordion>
         )}
 

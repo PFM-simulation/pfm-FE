@@ -27,11 +27,15 @@ const parameterPanelProps = {
   warnings: [],
   onInputTemplateChange: vi.fn(),
   onParameterValueChange: vi.fn(),
+  onParameterListValueChange: vi.fn(),
   onSaveParameters: vi.fn(),
 } satisfies ComponentProps<typeof ParameterPanel>;
 
-function getLabParametersTrigger() {
-  return screen.getByRole('button', { name: 'Lab parameters, 3 parameters' });
+function getCategoryTrigger(categoryName: string, parameterCount: number) {
+  const parameterLabel = parameterCount === 1 ? 'parameter' : 'parameters';
+  return screen.getByRole('button', {
+    name: `${categoryName}, ${parameterCount} ${parameterLabel}`,
+  });
 }
 
 describe('ParameterPanel', () => {
@@ -40,14 +44,13 @@ describe('ParameterPanel', () => {
 
     expect(screen.getByRole('combobox', { name: 'Input template' })).toHaveValue('al-si-baseline');
     expect(screen.getByText('aluminum')).toBeInTheDocument();
-    expect(getLabParametersTrigger()).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: 'Alloy element (occurrence 1)' }))
-      .toHaveValue('Al');
-    expect(screen.getByRole('textbox', { name: 'Alloy element (occurrence 2)' }))
-      .toHaveValue('Si');
-    expect(screen.getByRole('textbox', { name: 'Cooling rate (occurrence 1)' }))
-      .toHaveValue('6');
-    expect(container.querySelector('input[name="parameters.0.value"]')).toBeInTheDocument();
+    expect(getCategoryTrigger('Elements & Composition', 1)).toBeInTheDocument();
+    expect(getCategoryTrigger('Process Conditions', 1)).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Alloy element' })).toHaveValue('Al,Si');
+    expect(screen.getByRole('textbox', { name: 'Cooling rate' })).toHaveValue('6');
+    expect(screen.queryByText(/Alloy element \(occurrence/i)).not.toBeInTheDocument();
+    expect(container.querySelector('input[name="parameter-list-0"]')).toBeInTheDocument();
+    expect(container.querySelector('input[name="parameters.0.value"]')).not.toBeInTheDocument();
     expect(container.querySelector('input[name="parameters.AB1"]')).not.toBeInTheDocument();
     expect(container.querySelector('input[name="parameters.contract"]')).not.toBeInTheDocument();
     expect(screen.queryByText('AB1')).not.toBeInTheDocument();
@@ -55,12 +58,12 @@ describe('ParameterPanel', () => {
 
   it('uses the selected template and public parameter identity for callbacks', () => {
     const onInputTemplateChange = vi.fn();
-    const onParameterValueChange = vi.fn();
+    const onParameterListValueChange = vi.fn();
     render(
       <ParameterPanel
         {...parameterPanelProps}
         onInputTemplateChange={onInputTemplateChange}
-        onParameterValueChange={onParameterValueChange}
+        onParameterListValueChange={onParameterListValueChange}
       />,
     );
 
@@ -69,14 +72,49 @@ describe('ParameterPanel', () => {
     });
     expect(onInputTemplateChange).toHaveBeenCalledWith('');
 
-    const secondAlloyElement = screen.getByRole('textbox', {
-      name: 'Alloy element (occurrence 2)',
-    });
-    fireEvent.change(secondAlloyElement, { target: { value: 'Fe' } });
-    expect(onParameterValueChange).toHaveBeenLastCalledWith('Alloy element', 2, 'Fe');
+    const alloyElements = screen.getByRole('textbox', { name: 'Alloy element' });
+    fireEvent.change(alloyElements, { target: { value: 'Al,Fe,Zn' } });
+    expect(onParameterListValueChange)
+      .toHaveBeenLastCalledWith('Alloy element', ['Al', 'Fe', 'Zn']);
 
-    fireEvent.change(secondAlloyElement, { target: { value: '' } });
-    expect(onParameterValueChange).toHaveBeenLastCalledWith('Alloy element', 2, null);
+    fireEvent.change(alloyElements, { target: { value: '' } });
+    expect(onParameterListValueChange).toHaveBeenLastCalledWith('Alloy element', [null]);
+  });
+
+  it('keeps a known repeatable parameter as a comma-list input with one current value', () => {
+    render(
+      <ParameterPanel
+        {...parameterPanelProps}
+        editableParams={{
+          ...editableParams,
+          parameters: [
+            { parameterName: 'Alloy element', occurrence: 1, value: 'Al' },
+          ],
+        }}
+      />,
+    );
+
+    expect(screen.getByRole('textbox', { name: 'Alloy element' })).toHaveValue('Al');
+    expect(screen.getByText('Separate multiple values with commas (,).')).toBeInTheDocument();
+  });
+
+  it('omits null repeated values without leaving comma placeholders', () => {
+    render(
+      <ParameterPanel
+        {...parameterPanelProps}
+        editableParams={{
+          ...editableParams,
+          parameters: [
+            { parameterName: 'Alloy element', occurrence: 1, value: 'Al' },
+            { parameterName: 'Alloy element', occurrence: 2, value: null },
+            { parameterName: 'Alloy element', occurrence: 3, value: 'Fe' },
+            { parameterName: 'Alloy element', occurrence: 4, value: null },
+          ],
+        }}
+      />,
+    );
+
+    expect(screen.getByRole('textbox', { name: 'Alloy element' })).toHaveValue('Al,Fe');
   });
 
   it('maps only indexed parameter validation errors to the matching public field', () => {
@@ -98,15 +136,11 @@ describe('ParameterPanel', () => {
       />,
     );
 
-    const secondAlloyElement = screen.getByRole('textbox', {
-      name: 'Alloy element (occurrence 2)',
-    });
-    expect(secondAlloyElement).toHaveAttribute('aria-invalid', 'true');
-    expect(secondAlloyElement).toHaveAccessibleDescription(
+    const alloyElements = screen.getByRole('textbox', { name: 'Alloy element' });
+    expect(alloyElements).toHaveAttribute('aria-invalid', 'true');
+    expect(alloyElements).toHaveAccessibleDescription(
       expect.stringContaining('Check the second alloy element.'),
     );
-    expect(screen.getByRole('textbox', { name: 'Alloy element (occurrence 1)' }))
-      .not.toHaveAttribute('aria-invalid', 'true');
     expect(container.querySelector('input[name="parameters.contract"]')).not.toBeInTheDocument();
   });
 
@@ -130,10 +164,10 @@ describe('ParameterPanel', () => {
     expect(onSaveParameters).toHaveBeenCalledOnce();
   });
 
-  it('keeps accordion keyboard focus while toggling the single Lab parameter group', async () => {
+  it('keeps accordion keyboard focus while toggling a parameter category', async () => {
     const user = userEvent.setup();
-    render(<ParameterPanel {...parameterPanelProps} />);
-    const trigger = getLabParametersTrigger();
+    render(<ParameterPanel {...parameterPanelProps} autoFocusFirstParameter />);
+    const trigger = getCategoryTrigger('Elements & Composition', 1);
 
     trigger.focus();
     await user.keyboard(' ');
