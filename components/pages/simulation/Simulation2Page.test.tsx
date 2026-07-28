@@ -1202,6 +1202,65 @@ describe('Simulation2Page chat input', () => {
     expect(mocks.updateSimulation).not.toHaveBeenCalled();
   });
 
+  it('keeps the active chat session when a template is selected and the first manual snapshot is saved', async () => {
+    const user = userEvent.setup();
+    const createdSimulation = createManualReadySimulation({
+      simulationId: 'manual-sim-1',
+      title: 'Manual PFM simulation',
+      status: 'draft',
+      chatSessionId: 'session-1',
+      parameters: {},
+      isExecutable: false,
+    });
+    const savedSimulation = createManualReadySimulation({
+      simulationId: 'manual-sim-1',
+      title: 'Manual PFM simulation',
+      chatSessionId: 'session-1',
+    });
+    mocks.getChatSession.mockResolvedValue({
+      sessionId: 'session-1',
+      title: 'Current Session',
+      status: 'active',
+      linkedSimulationId: null,
+      createdAt: '2026-05-15T00:00:00.000Z',
+      updatedAt: '2026-05-15T00:00:00.000Z',
+    });
+    mocks.getChatSessionMessages.mockResolvedValue({ items: [] });
+    mocks.createSimulation.mockResolvedValue(createdSimulation);
+    mocks.replaceManualSimulationParameters.mockResolvedValue(savedSimulation);
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+
+    await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
+    await user.click(screen.getByRole('button', { name: 'Enter parameters manually' }));
+    const inputTemplate = await screen.findByRole('combobox', { name: 'Input template' });
+    await user.selectOptions(inputTemplate, 'al-si-baseline');
+
+    await waitFor(() => {
+      expect(mocks.getSimulationInputTemplate).toHaveBeenCalledWith('al-si-baseline');
+    });
+    expect(mocks.createSimulation).not.toHaveBeenCalled();
+    expect(mocks.createChatSession).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Save parameters' }));
+
+    await waitFor(() => {
+      expect(mocks.createSimulation).toHaveBeenCalledWith({
+        title: 'Manual PFM simulation',
+        chatSessionId: 'session-1',
+      });
+      expect(mocks.replaceManualSimulationParameters).toHaveBeenCalledWith(
+        'manual-sim-1',
+        expect.objectContaining({
+          inputTemplate: 'al-si-baseline',
+          parameters: manualInputTemplateDetail.requestPayload.parameters,
+        }),
+      );
+    });
+    expect(mocks.createChatSession).not.toHaveBeenCalled();
+    expect(mocks.routerReplace).not.toHaveBeenCalled();
+  });
+
   it('keeps Run disabled and never submits a legacy typed parameter snapshot', async () => {
     const user = userEvent.setup();
     mockRestoredSession(createManualReadySimulation({
