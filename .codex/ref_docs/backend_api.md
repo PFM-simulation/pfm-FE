@@ -1219,17 +1219,17 @@ Response Fields:
 - API 서버는 root 필드, nested 필드, version, count, mapping 순서, identity 중복, 초기 `value=null` 불변식을 exact shape로 검증한다.
 - `parameterCount == mappings.length == requestPayload.parameters.length`이고 mapping identity 순서와 request payload identity 순서가 같아야 한다.
 - Lab snake_case 응답은 API 서버 응답에서 camelCase로 변환된다.
-- `.codex` 외부 연동 규칙에 따라 현재 `LabRequestPathFactory.create_simulation_parameter_dictionary_request_path()`, `LabServerGateway.fetch_simulation_parameter_dictionary()`, `LabServerRestGateway.fetch_simulation_parameter_dictionary()` 본문은 `pass`와 한글 TODO인 뼈대 상태다. 따라서 실제 Lab 응답을 주입하지 않는 현재 운영 호출은 `503 LAB_PARAMETER_DICTIONARY_UNAVAILABLE`을 반환한다.
+- API 서버는 `LabRequestPathFactory`, `LabRequestLogDefinitionFactory`, `LabServerRestGateway`, `LabServerGateway`를 거쳐 공개 Lab Gateway의 동일 경로를 API key와 고정 30초 timeout으로 호출한다. 읽기 재시도 정책을 적용하고 parameter value를 제외한 dictionary version과 count만 운영 로그 요약에 남긴다.
 
 Status Code:
 - `200`: 조회 및 upstream 계약 검증 성공
 - `401`: 인증 실패
 - `502`: Lab 호출 실패 또는 dictionary 응답 계약 불일치
-- `503`: dictionary 외부 연동 뼈대 미구현 또는 Lab 일시 연결 불가/timeout
+- `503`: Lab 일시 연결 불가, timeout 또는 Lab `503`
 
 Error:
 - `UNAUTHORIZED`: 인증 실패
-- `LAB_PARAMETER_DICTIONARY_UNAVAILABLE`: 현재 외부 adapter가 값을 반환하지 않거나 Lab을 일시적으로 조회할 수 없음
+- `LAB_PARAMETER_DICTIONARY_UNAVAILABLE`: Lab을 일시적으로 조회할 수 없거나 adapter 응답 객체를 확인할 수 없음
 - `UPSTREAM_LAB_ERROR`: Lab dictionary 조회 실패
 - `UPSTREAM_LAB_CONTRACT_ERROR`: Lab dictionary 응답 shape 또는 identity 불변식 위반
 
@@ -1294,17 +1294,17 @@ Response Fields:
 - API 서버는 `templateCount == templates.length`, exact nested shape, slug 중복 금지, 공식 7개 case와 family 대응을 검증한다.
 - 배열 순서는 Lab 응답을 보존한다. 프론트는 filesystem 이름을 추정하거나 목록 밖의 case를 추가하지 않는다.
 - Lab snake_case `template_count`, `input_template`, `alloy_type`은 공개 응답에서 camelCase로 변환된다.
-- 외부 연동 규칙에 따라 path factory, log definition factory, REST gateway와 facade의 신규 목록 조회 메서드는 한글 TODO와 `pass`인 뼈대 상태다. 따라서 실제 Lab 응답을 주입하지 않는 현재 운영 호출은 `503 LAB_SIMULATION_INPUT_TEMPLATE_UNAVAILABLE`, `details.retryable=false`를 반환한다.
+- API 서버는 path factory, 비민감 로그 정의, REST gateway와 facade를 거쳐 공개 Lab Gateway의 목록 경로를 API key와 고정 30초 timeout으로 호출한다. 읽기 재시도 정책을 적용하고 운영 로그 응답 요약에는 `template_count`만 남긴다.
 
 Status Code:
 - `200`: 조회 및 upstream 계약 검증 성공
 - `401`: 인증 실패
 - `502`: Lab 호출 실패 또는 목록 응답 계약 불일치
-- `503`: 목록 외부 연동 뼈대 미구현 또는 Lab 일시 연결 불가/timeout
+- `503`: Lab 일시 연결 불가, timeout 또는 Lab `503`
 
 Error:
 - `UNAUTHORIZED`: 인증 실패
-- `LAB_SIMULATION_INPUT_TEMPLATE_UNAVAILABLE`: 현재 외부 adapter가 값을 반환하지 않거나 Lab을 일시적으로 조회할 수 없음
+- `LAB_SIMULATION_INPUT_TEMPLATE_UNAVAILABLE`: Lab을 일시적으로 조회할 수 없거나 adapter 응답 객체를 확인할 수 없음
 - `UPSTREAM_LAB_ERROR`: Lab 입력 템플릿 목록 조회 실패
 - `UPSTREAM_LAB_CONTRACT_ERROR`: Lab 목록 응답 shape, allowlist 또는 family 불변식 위반
 
@@ -1396,19 +1396,19 @@ requestPayload.mpiNodes == []
 - 선택 case에 실제 assignment가 없거나 disabled placeholder만 있으면 `value=null`이다. API 서버는 숨겨진 기본값을 추정하지 않는다.
 - 응답에는 rendered input, line number, filesystem path 또는 parser 내부 상태를 포함하지 않는다.
 - 프론트가 수동 PUT을 만들 때는 `requestPayload`에서 `alloyType`, `inputTemplate`, `inputTemplateVersion`, `parameterDictionaryVersion`, `parameters`만 복사한다. `simulationName`과 `mpiNodes`는 PUT 필드가 아니다.
-- 외부 연동 규칙에 따라 path factory, log definition factory, REST gateway와 facade의 신규 상세 조회 메서드는 한글 TODO와 `pass`인 뼈대 상태다. 따라서 실제 Lab 응답을 주입하지 않는 현재 운영 호출은 `503 LAB_SIMULATION_INPUT_TEMPLATE_UNAVAILABLE`, `details.retryable=false`를 반환한다.
+- API 서버는 exact slug를 안전한 단일 path segment로 검증하고 공개 Lab Gateway의 상세 경로를 API key와 고정 30초 timeout으로 호출한다. 읽기 재시도 정책을 적용하며 운영 로그에는 slug, family, 두 version과 parameter count만 남기고 parameter value는 제외한다.
 
 Status Code:
 - `200`: 조회 및 upstream 계약 검증 성공
 - `401`: 인증 실패
 - `404`: 안전하지 않거나 승인되지 않은 exact template slug
 - `502`: Lab 호출 실패 또는 상세 응답 계약 불일치
-- `503`: 상세 외부 연동 뼈대 미구현 또는 Lab 일시 연결 불가/timeout
+- `503`: Lab 일시 연결 불가, timeout 또는 Lab `503`
 
 Error:
 - `UNAUTHORIZED`: 인증 실패
 - `SIMULATION_INPUT_TEMPLATE_NOT_FOUND`: 안전하지 않거나 승인되지 않은 template slug 또는 Lab 상세 `404`
-- `LAB_SIMULATION_INPUT_TEMPLATE_UNAVAILABLE`: 현재 외부 adapter가 값을 반환하지 않거나 Lab을 일시적으로 조회할 수 없음
+- `LAB_SIMULATION_INPUT_TEMPLATE_UNAVAILABLE`: Lab을 일시적으로 조회할 수 없거나 adapter 응답 객체를 확인할 수 없음
 - `UPSTREAM_LAB_ERROR`: Lab 입력 템플릿 상세 조회 실패
 - `UPSTREAM_LAB_CONTRACT_ERROR`: Lab 상세 응답 shape, identity 또는 버전 불변식 위반
 
@@ -1760,7 +1760,7 @@ DB bulk update, startup backfill, 스키마 migration, 신규 migration endpoint
 
 요청이 보낸 dictionary version 또는 non-null template version이 현재 응답과 다른 것은 사용자의 stale precondition이므로 `422`다. 독립적으로 조회한 dictionary와 template detail 사이에서 dictionary version이 바뀐 race는 재조회 가능한 `503 LAB_SIMULATION_PARAMETER_CONTRACT_UNAVAILABLE`이고 `details.retryable=true`다. Lab dictionary/template 자체 응답의 context, version, 개수, 순서 또는 identity shape가 모순되면 사용자 오류로 분류하지 않고 `502 UPSTREAM_LAB_CONTRACT_ERROR`다.
 
-lazy migration에 필요한 dictionary 또는 template detail 외부 adapter가 사용 불가하면 각각 `503 LAB_PARAMETER_DICTIONARY_UNAVAILABLE`, `503 LAB_SIMULATION_INPUT_TEMPLATE_UNAVAILABLE`이며 기존 row를 유지한다. 현재 외부 gateway/path/log-definition 메서드 본문은 `.codex` 규칙에 따라 TODO/`pass` 상태이므로 실제 legacy migration PUT은 연동 구현 전 `503`이다.
+Lazy migration에 필요한 live dictionary 또는 template detail 조회가 일시적으로 실패하면 각각 `503 LAB_PARAMETER_DICTIONARY_UNAVAILABLE`, `503 LAB_SIMULATION_INPUT_TEMPLATE_UNAVAILABLE`이며 기존 row를 유지한다. 두 조회가 성공하면 현재 version과 identity를 기준으로 migration을 계속한다.
 
 lazy migration 성공 snapshot에는 요청의 의미상 내용을 SHA-256으로 만든 optional 내부 metadata `_legacyMigrationRequestFingerprint`가 두 JSON 컬럼에 저장될 수 있다. 동일 PUT을 순차 재시도하면 외부 재조회와 DB write 없이 기존 성공 응답을 반환하고, 동시에 들어온 동일 PUT은 한 요청의 CAS가 성공한 뒤 다른 요청이 최신 row의 fingerprint를 확인해 같은 성공으로 수렴한다. 이 metadata는 구현 세부사항이므로 simulation API 응답, preview/Lab payload와 `simulation_jobs`의 parameter/final snapshot에는 노출하거나 복사하지 않는다.
 
@@ -2084,7 +2084,7 @@ Response Fields:
 - Lab raw state는 `pending -> pending`, `building/running/stopping -> running`, `completed -> completed`, `failed -> failed`, `stopped -> cancelled` 로 public job 상태에 매핑한다.
 - 내부 검증 또는 사용자 요청 값에 대한 업스트림 `422`는 `422 VALIDATION_ERROR` 로 변환한다. 공식 case baseline, TDB, runtime dependency 또는 build/run 계층 실패는 필드 입력 오류로 꾸미지 않고 `502 UPSTREAM_LAB_ERROR` 또는 수락 후 job `failed`와 `errorMessage`로 노출한다.
 - timeout, connection reset, malformed accepted 응답, `409`, `502`/`503`/`504`/`530`처럼 원격 생성 여부가 불명확한 실패에서는 attempt를 `submitted`로 유지하고 `submissionState="reconciliation_required"`로 표시한다. 시뮬레이션은 `queued`로 유지하며 동일 요청을 blind retry하지 않는다.
-- 작업 조회·상태 동기화는 저장된 `simulation_name`으로 Lab 작업 목록을 재조정하는 경계를 호출한다. 정확히 한 건이 일치하면 그 `simulation_id`를 기존 attempt에 연결하고, 미생성이 확정되면 attempt를 `failed`로 끝낸 뒤 제출 전 시뮬레이션 상태를 복원하도록 설계되어 있다. 다만 현재 `LabServerRestGateway.find_simulation_job_by_submission_name()` 외부 연동 본문은 `.codex` 외부 연동 규칙에 따라 `pass`인 TODO 뼈대이므로, 실제 목록 조회가 구현되기 전에는 불명확 attempt가 자동 종결되지 않고 `submitted`로 남는다.
+- 작업 조회·상태 동기화는 API key, 고정 30초 timeout과 읽기 재시도 정책으로 `GET /api/v1/users/{userUuid}/simulations`를 호출해 저장된 `simulation_name`으로 Lab 작업 목록을 재조정한다. Exact match가 한 건이면 그 `simulation_id`를 기존 attempt에 연결하고, 정상 목록에서 미생성이 확정되면 attempt를 `failed`로 끝낸 뒤 제출 전 시뮬레이션 상태를 복원한다. 둘 이상 일치하거나 목록 계약이 malformed이거나 호출이 실패하면 `not_found`로 강등하지 않고 불명확 attempt를 `submitted`로 유지한다.
 - 부모 시뮬레이션 status partial writer는 해당 job이 여전히 최신이고 기대 job status와 일치하는지뿐 아니라, 현재 내부 parameter/final snapshot에서 fingerprint를 제거한 공개 revision이 job의 공개 snapshot과 같은지 먼저 확인한다. DB UPDATE도 내부 `parameters_json`/`final_parameters_json` exact precondition을 사용하므로, 제출 후 파라미터 revision이 달라진 job의 polling이나 취소 결과가 부모 status를 덮어쓰지 않는다. 과거 job의 공개 snapshot 두 컬럼이 모두 `NULL`인 경우에는 배포 전부터 실행 중이던 non-manual typed/raw 부모가 아직 `queued`/`running`일 때만 종료 상태 동기화를 허용한다. lazy migration된 수동 부모 또는 `draft`/`ready` 부모는 job 자체만 동기화하고 부모 status는 갱신하지 않는다.
 
 Status Code:

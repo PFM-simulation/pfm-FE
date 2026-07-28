@@ -1213,8 +1213,6 @@ export function Simulation2Page({
   useEffect(() => {
     const simulationId = workflow.simulationId;
     if (!simulationId || workflow.inputFileContent) return;
-    if (!workflow.isExecutable) return;
-    if (!['ready', 'queued', 'running', 'completed'].includes(workflow.simulationStatus || '')) return;
 
     let cancelled = false;
     const fetchPreview = async () => {
@@ -1745,12 +1743,15 @@ export function Simulation2Page({
     if (workflow.simulationId) return workflow.simulationId;
 
     const title = sanitizeSimulationTitle('Manual PFM simulation');
-    const simDetail = await createSimulation({ title });
+    const simDetail = await createSimulation({
+      title,
+      ...(workflow.chatSessionId ? { chatSessionId: workflow.chatSessionId } : {}),
+    });
     const createdWarnings = extractWarnings(simDetail);
 
     setWorkflow(prev => ({
       ...prev,
-      chatSessionId: simDetail.chatSessionId,
+      chatSessionId: prev.chatSessionId ?? simDetail.chatSessionId,
       simulationId: simDetail.simulationId,
       simulationTitle: simDetail.title,
       simulationStatus: simDetail.status,
@@ -1767,7 +1768,7 @@ export function Simulation2Page({
     moveParameterDraft(null, simDetail.simulationId);
 
     return simDetail.simulationId as string;
-  }, [moveParameterDraft, t, workflow.simulationId]);
+  }, [moveParameterDraft, t, workflow.chatSessionId, workflow.simulationId]);
 
   const updateSimulationParameters = useCallback(async (params: EditableSimulationParameters) => {
     const requestBody = buildReplaceManualSimulationParametersBody(params);
