@@ -129,6 +129,8 @@ export function ParameterPanel({
   const fieldIdPrefix = useId();
   const lastAutoFocusedTemplateRef = useRef<string | null>(null);
   const listParameterNamesRef = useRef(new Set<string>());
+  const activeListParameterNamesRef = useRef(new Set<string>());
+  const [listInputDrafts, setListInputDrafts] = useState<Record<string, string>>({});
   const [expandedParameterGroups, setExpandedParameterGroups] = useState<string[]>([
     ...PARAMETER_CATEGORY_DEFINITIONS.map(category => category.id),
     UNCATEGORIZED_PARAMETER_CATEGORY_ID,
@@ -374,17 +376,44 @@ export function ParameterPanel({
                                 name={`parameter-list-${firstParameter.originalIndex}`}
                                 type="text"
                                 inputMode="text"
-                                value={listValue}
+                                value={activeListParameterNamesRef.current.has(
+                                  parameterNameGroup.parameterName,
+                                )
+                                  ? listInputDrafts[parameterNameGroup.parameterName] ?? listValue
+                                  : listValue}
+                                onFocus={() => {
+                                  activeListParameterNamesRef.current.add(
+                                    parameterNameGroup.parameterName,
+                                  );
+                                  setListInputDrafts(current => ({
+                                    ...current,
+                                    [parameterNameGroup.parameterName]: listValue,
+                                  }));
+                                }}
                                 onChange={(event) => {
-                                  const nextValues = event.target.value === ''
+                                  const nextListValue = event.target.value;
+                                  setListInputDrafts(current => ({
+                                    ...current,
+                                    [parameterNameGroup.parameterName]: nextListValue,
+                                  }));
+                                  const nextValues = nextListValue === ''
                                     ? [null]
-                                    : event.target.value
+                                    : nextListValue
                                       .split(',')
                                       .map(value => value === '' ? null : value);
                                   onParameterListValueChange(
                                     parameterNameGroup.parameterName,
                                     nextValues,
                                   );
+                                }}
+                                onBlur={() => {
+                                  activeListParameterNamesRef.current.delete(
+                                    parameterNameGroup.parameterName,
+                                  );
+                                  setListInputDrafts(current => ({
+                                    ...current,
+                                    [parameterNameGroup.parameterName]: listValue,
+                                  }));
                                 }}
                                 ref={element => focusFirstParameterForTemplate(
                                   element,
