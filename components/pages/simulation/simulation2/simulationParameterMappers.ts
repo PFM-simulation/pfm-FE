@@ -105,6 +105,20 @@ export function createManualSimulationParameterDraftFromTemplate(
   };
 }
 
+export function createBlankManualSimulationParameterDraftFromTemplate(
+  template: SimulationInputTemplateDetail,
+): EditableSimulationParameters {
+  const draft = createManualSimulationParameterDraftFromTemplate(template);
+
+  return {
+    ...draft,
+    parameters: draft.parameters.map(parameter => ({
+      ...parameter,
+      value: null,
+    })),
+  };
+}
+
 /**
  * A locally persisted draft can be restored only when its template precondition
  * and public parameter identities still match the current template detail.

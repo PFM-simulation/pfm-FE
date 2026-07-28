@@ -1,5 +1,11 @@
 # 디렉토리 문서 - pfm-FE
 
+## 2026-07-28 Historical Experiment Import
+
+- `components/pages/simulation/simulation2/HistoricalExperimentImportDialog.tsx`: 과거 Job 선택, actual Lab input file 미리보기, canonical payload import modal.
+- `components/pages/simulation/simulation2/HistoricalExperimentImportDialog.test.tsx`: Job 목록/input file preview/import와 frontend compatibility gate 부재 회귀 테스트.
+- `lib/api/jobs.ts`: historical Job input list/payload adapter와 strict Job submit title contract.
+
 ## 2026-07-27 Simulation Parameter Categories
 | Path | Type | Responsibility | Owner | Notes |
 | --- | --- | --- | --- | --- |

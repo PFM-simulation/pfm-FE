@@ -36,11 +36,12 @@ describe('simulations API', () => {
     expect(apiRequest).toHaveBeenCalledWith('/api/v1/simulations?status=ready&page=1&size=20');
   });
 
-  it('creates simulations with an optional chat session and encoded ids', async () => {
+  it('creates simulations with optional chat-session and historical-source ids', async () => {
     vi.mocked(apiRequest).mockResolvedValue({ simulationId: 'sim 1' });
 
     await createSimulation({ title: 'Manual' });
     await createSimulation({ title: 'Chat-linked', chatSessionId: 'session-1' });
+    await createSimulation({ title: 'Imported', chatSessionId: 'session-1', sourceJobId: 'job-1' });
     await getSimulation('sim/1');
 
     expect(apiRequest).toHaveBeenNthCalledWith(1, '/api/v1/simulations', {
@@ -51,7 +52,15 @@ describe('simulations API', () => {
       method: 'POST',
       body: JSON.stringify({ title: 'Chat-linked', chatSessionId: 'session-1' }),
     });
-    expect(apiRequest).toHaveBeenNthCalledWith(3, '/api/v1/simulations/sim%2F1');
+    expect(apiRequest).toHaveBeenNthCalledWith(3, '/api/v1/simulations', {
+      method: 'POST',
+      body: JSON.stringify({
+        title: 'Imported',
+        chatSessionId: 'session-1',
+        sourceJobId: 'job-1',
+      }),
+    });
+    expect(apiRequest).toHaveBeenNthCalledWith(4, '/api/v1/simulations/sim%2F1');
   });
 
   it('keeps PATCH as an opaque legacy typed-snapshot boundary', async () => {
@@ -155,12 +164,15 @@ describe('simulations API', () => {
     vi.mocked(apiRequest).mockResolvedValue({});
 
     await getSimulationInputPreview('sim 1');
-    await submitSimulationJob('sim 1', { autoVisualization: false });
+    await submitSimulationJob('sim 1', {
+      title: 'Manual run',
+      autoVisualization: false,
+    });
 
     expect(apiRequest).toHaveBeenNthCalledWith(1, '/api/v1/simulations/sim%201/input-preview');
     expect(apiRequest).toHaveBeenNthCalledWith(2, '/api/v1/simulations/sim%201/jobs', {
       method: 'POST',
-      body: JSON.stringify({ autoVisualization: false }),
+      body: JSON.stringify({ title: 'Manual run', autoVisualization: false }),
     });
   });
 

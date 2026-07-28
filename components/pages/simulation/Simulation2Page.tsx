@@ -69,6 +69,7 @@ import {
 } from '@/lib/api/simulations';
 import {
   cancelJob,
+  type HistoricalJobInputPayload,
   isActiveJobStatus,
   isCancellableJobStatus,
   isTerminalJobStatus,
@@ -100,8 +101,12 @@ import {
 } from './simulation2/workflowMappers';
 import { ChatPanel } from './simulation2/ChatPanel';
 import { GeneratedInputFileCard } from './simulation2/GeneratedInputFileCard';
+import { HistoricalExperimentImportDialog } from './simulation2/HistoricalExperimentImportDialog';
 import { ParameterPanel } from './simulation2/ParameterPanel';
-import { PreRunReviewDialog } from './simulation2/PreRunReviewDialog';
+import {
+  PreRunReviewDialog,
+  type PreRunJobMetadata,
+} from './simulation2/PreRunReviewDialog';
 import {
   buildReplaceManualSimulationParametersBody,
   cloneEditableParams,
@@ -366,6 +371,9 @@ export function Simulation2Page({
   const appliedEditableParamsRef = useRef<EditableSimulationParameters | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [manualInputTemplates, setManualInputTemplates] = useState<SimulationInputTemplateSummary[]>([]);
+  const [isBlankTemplateSelected, setIsBlankTemplateSelected] = useState(false);
+  const [isHistoricalImportOpen, setIsHistoricalImportOpen] = useState(false);
+  const historicalImportOpenerRef = useRef<HTMLElement | null>(null);
   const [isRunReviewOpen, setIsRunReviewOpen] = useState(false);
   const [isRunReviewVerifying, setIsRunReviewVerifying] = useState(false);
   const [runReviewError, setRunReviewError] = useState<string | null>(null);
@@ -830,6 +838,8 @@ export function Simulation2Page({
     setPendingAction(null);
     setIsEditing(false);
     setEditableParams(null);
+    setIsBlankTemplateSelected(false);
+    setIsHistoricalImportOpen(false);
   }, [cleanupActiveResources, resetVisualizationViewState]);
 
   // ---------- Session selection ----------
@@ -1446,7 +1456,10 @@ export function Simulation2Page({
   }, [startJobMonitoring, openDirectVisualization]);
 
   // ---------- Submit job ----------
-  const submitJob = useCallback(async (simulationId: string) => {
+  const submitJob = useCallback(async (
+    simulationId: string,
+    metadata: PreRunJobMetadata,
+  ) => {
     setWorkflow(prev => ({
       ...prev,
       stage: 'submitting',
@@ -1459,6 +1472,8 @@ export function Simulation2Page({
     }));
     try {
       const data = await submitSimulationJob(simulationId, {
+        title: metadata.title,
+        ...(metadata.description ? { description: metadata.description } : {}),
         // 시각화는 사용자가 명시적으로 [시각화 열기] 를 눌러야 생성. 백엔드 자동 viz 도 비활성.
         autoVisualization: false,
       });
@@ -1894,7 +1909,7 @@ export function Simulation2Page({
     }
   }, [isRunReviewVerifying]);
 
-  const confirmSimulationRun = useCallback(async () => {
+  const confirmSimulationRun = useCallback(async (metadata: PreRunJobMetadata) => {
     const simulationId = workflow.simulationId;
     const reviewedSnapshot = runReviewSnapshotRef.current;
     if (
@@ -1988,7 +2003,7 @@ export function Simulation2Page({
       setIsLoading(true);
       setError(null);
       lastAssistantNoteRef.current = null;
-      await submitJob(simulationId);
+      await submitJob(simulationId, metadata);
     } catch {
       setRunReviewError(t('simulation2.runReview.verifyFailed'));
     } finally {
@@ -2060,6 +2075,7 @@ export function Simulation2Page({
       appliedEditableParamsRef.current = null;
       setManualInputTemplates(templateList.templates);
       setEditableParams(nextEditableParams);
+      setIsBlankTemplateSelected(false);
       setError(null);
       setWorkflow(prev => ({
         ...prev,
@@ -2107,11 +2123,15 @@ export function Simulation2Page({
   const handleInputTemplateChange = useCallback(async (inputTemplate: string) => {
     if (!editableParams || !inputTemplate || isLoading) return;
     if (!manualInputTemplates.some(template => template.inputTemplate === inputTemplate)) return;
+    if (inputTemplate === editableParams.inputTemplate) {
+      return;
+    }
 
     setIsLoading(true);
     try {
       const template = await getSimulationInputTemplate(inputTemplate);
       setEditableParams(createManualSimulationParameterDraftFromTemplate(template));
+      setIsBlankTemplateSelected(false);
       setError(null);
       setWorkflow(prev => ({
         ...prev,
@@ -2133,6 +2153,90 @@ export function Simulation2Page({
       setIsLoading(false);
     }
   }, [editableParams, isLoading, manualInputTemplates]);
+
+  const handleCreateBlankParameters = useCallback(async () => {
+    if (isLoading) return;
+    setIsLoading(true);
+    try {
+      const dictionary = await getSimulationParameterDictionary();
+      setEditableParams(createManualSimulationParameterDraft(dictionary));
+      setIsBlankTemplateSelected(true);
+      setError(null);
+      setWorkflow(prev => ({
+        ...prev,
+        error: null,
+        errorDetails: null,
+        warnings: [],
+      }));
+    } catch (err: unknown) {
+      const normalized = normalizeApiError(err);
+      setError(normalized.message);
+      setWorkflow(prev => ({
+        ...prev,
+        stage: 'draft',
+        error: normalized.message,
+        errorDetails: toWorkflowErrorDetails(err),
+        currentStep: normalized.userTitle,
+      }));
+    } finally {
+      setIsLoading(false);
+    }
+  }, [isLoading]);
+
+  const handleOpenHistoricalImport = useCallback(() => {
+    historicalImportOpenerRef.current = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
+    setIsHistoricalImportOpen(true);
+  }, []);
+
+  const handleImportHistoricalExperiment = useCallback(async (
+    payload: HistoricalJobInputPayload,
+  ) => {
+    const simDetail = await createSimulation({
+      title: sanitizeSimulationTitle(payload.title),
+      ...(workflow.chatSessionId ? { chatSessionId: workflow.chatSessionId } : {}),
+      sourceJobId: payload.jobId,
+    });
+    const importedParams = getEditableCanonicalSimulationParameters(simDetail.parameters);
+    if (!importedParams) {
+      throw new Error('불러온 실험의 파라미터 계약을 확인할 수 없습니다.');
+    }
+
+    appliedEditableParamsRef.current = cloneEditableParams(importedParams);
+    setEditableParams(importedParams);
+    setIsBlankTemplateSelected(false);
+    setIsHistoricalImportOpen(false);
+    setIsEditing(false);
+    clearParameterDraft(null);
+    clearParameterDraft(simDetail.simulationId);
+    clearRecentSimulationFile(simDetail.simulationId);
+    setWorkflow(prev => ({
+      ...prev,
+      chatSessionId: prev.chatSessionId ?? simDetail.chatSessionId,
+      simulationId: simDetail.simulationId,
+      simulationTitle: simDetail.title,
+      simulationStatus: simDetail.status,
+      parameters: simDetail.parameters,
+      isExecutable: simDetail.isExecutable,
+      missingFields: simDetail.missingFields || [],
+      warnings: extractWarnings(simDetail),
+      inputFileContent: null,
+      resultId: null,
+      visualizableResultId: null,
+      visualizationAvailability: 'unavailable',
+      stage: 'draft',
+      currentStep: '과거 실험 파라미터를 불러왔습니다.',
+      error: null,
+      errorDetails: null,
+    }));
+    setSimulationListRefreshKey(key => key + 1);
+    setSessionListRefreshKey(key => key + 1);
+  }, [
+    clearParameterDraft,
+    clearRecentSimulationFile,
+    workflow.chatSessionId,
+  ]);
 
   const handleParameterValueChange = useCallback((
     parameterName: string,
@@ -2367,6 +2471,7 @@ export function Simulation2Page({
     <ParameterPanel
       editableParams={editableParams}
       inputTemplates={manualInputTemplates}
+      isBlankTemplateSelected={isBlankTemplateSelected}
       autoFocusFirstParameter={!workflow.simulationId}
       hasUnsavedChanges={isEditing}
       validationErrorDetails={parameterPanelValidationError}
@@ -2375,6 +2480,8 @@ export function Simulation2Page({
       isSubmissionLocked={isJobSubmissionUncertain}
       warnings={workflow.warnings}
       onInputTemplateChange={handleInputTemplateChange}
+      onCreateBlankParameters={handleCreateBlankParameters}
+      onImportHistoricalParameters={handleOpenHistoricalImport}
       onParameterValueChange={handleParameterValueChange}
       onParameterListValueChange={handleParameterListValueChange}
       onSaveParameters={handleSaveParameters}
@@ -2514,6 +2621,19 @@ export function Simulation2Page({
         event.preventDefault();
         const returnTarget = createSessionOpenerRef.current;
         createSessionOpenerRef.current = null;
+        if (returnTarget?.isConnected && !returnTarget.matches(':disabled')) {
+          returnTarget.focus();
+        }
+      }}
+    />
+    <HistoricalExperimentImportDialog
+      open={isHistoricalImportOpen}
+      onOpenChange={setIsHistoricalImportOpen}
+      onImport={handleImportHistoricalExperiment}
+      onCloseAutoFocus={(event) => {
+        event.preventDefault();
+        const returnTarget = historicalImportOpenerRef.current;
+        historicalImportOpenerRef.current = null;
         if (returnTarget?.isConnected && !returnTarget.matches(':disabled')) {
           returnTarget.focus();
         }

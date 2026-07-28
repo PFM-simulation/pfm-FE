@@ -1,5 +1,21 @@
 # 상태 문서 - pfm-FE
 
+## 2026-07-28 Pre-run Job Metadata State
+
+- Job title과 description draft는 `PreRunReviewDialog`가 소유하는 일시적 form state이며 simulation parameter/domain state에 저장하지 않는다.
+- dialog를 새로 열 때 Job title은 현재 simulation title로 초기화하고 description은 비운다. 열린 상태에서 backend snapshot 재검증이 실패해도 사용자가 입력한 metadata는 유지한다.
+- 공백을 제거한 Job title은 1자 이상, 최대 200자여야 한다. description은 선택이며 최대 2,000자이고, 공백 제거 후 빈 값은 Job POST에서 생략한다.
+- 성공한 Job create 응답과 historical Job input API가 title/description의 backend source of truth다.
+
+## 2026-07-28 Historical Experiment Import State
+
+- `isBlankTemplateSelected`: 사용자가 dropdown의 단일 `빈 템플릿` item을 선택했는지 나타내는 UI-local state다. `true`이면 dictionary empty-form의 입력 필드를 표시하지만 API DTO의 `inputTemplate`은 `null`로 유지하며 저장과 실행은 차단한다.
+- `isHistoricalImportOpen`: 과거 실험 modal open state다. modal close와 session reset에서 `false`로 복귀한다.
+- modal 내부의 Job list, selected Job id, actual input file preview, pagination, loading/error는 dialog-local UI/server state다. canonical input payload는 `불러오기` intent에서만 조회하며 장기 보관하지 않는다.
+- `빈 템플릿`은 current dictionary version과 ordered parameter identity를 유지하고 모든 `value`를 `null`로 만든 unsaved local draft다. official Lab template를 고르면 해당 template detail의 기본 literal로 교체된다.
+- `불러오기` 성공 상태는 backend가 저장한 canonical simulation detail이며 `appliedEditableParamsRef`와 editor에 동시에 반영해 unsaved 상태로 표시하지 않는다.
+- 선택된 Job이 있으면 input-file preview 성공 여부나 `unmappedInputNames`와 무관하게 import action을 사용할 수 있다. frontend는 별도 compatibility-blocked state를 소유하지 않으며 backend create 응답을 authoritative하게 처리한다.
+
 ## 2026-07-24 Simulation2 Session Entry State
 | State | Owner | Source of Truth | Persisted | Notes |
 | --- | --- | --- | --- | --- |
@@ -7,7 +23,7 @@
 | saved canonical simulation | `Simulation2Page` workflow state | `createSimulation` + manual PUT 또는 validated LLM response 뒤 `getSimulation` detail | Backend | `lab_parameter_dictionary_v1` snapshot은 생성 출처와 무관하게 동일한 실행 계약이다. detail의 canonical snapshot, `simulationId`, `chatSessionId`, `isExecutable`, `missingFields`, `warnings`가 authoritative하며 frontend는 raw-key dictionary로 정규화하지 않는다. |
 | manual draft dirty state | `Simulation2Page` | `editableParams`와 마지막 적용 parameter snapshot 비교 | No | dirty 상태에서는 실행을 막고 저장을 먼저 요구한다. 저장 실패 시 draft를 유지한다. |
 | chat canonical update result | `Simulation2Page` | `simulationDraft.draftUpdateAllowed` + refreshed simulation detail | No | `true`이면 server write가 local draft/preview/result context를 supersede한다. `false`이면 assistant message만 반영하고 unsaved editor draft와 preview를 유지한다. `canonical_contract_downgrade`와 `unchanged_parameter_echo`는 HTTP `201` zero-write 결과다. |
-| canonical run review snapshot | `Simulation2Page` | Latest backend canonical snapshot and `lab-simulation-request.json` Lab submission-request snapshot | No | 검토 dialog를 연 뒤 저장 detail 또는 outbound request snapshot이 바뀌면 제출하지 않고 최신 요청을 다시 검토한다. canonical snapshot은 manual PUT 또는 validated LLM response가 저장할 수 있다. 제출 직전에 parameter PATCH/PUT 재동기화를 하지 않으며 Job POST에는 parameter를 포함하지 않는다. |
+| canonical run review snapshot | `Simulation2Page` | Latest backend canonical snapshot and `lab-simulation-request.json` Lab submission-request snapshot | No | 검토 dialog를 연 뒤 저장 detail 또는 outbound request snapshot이 바뀌면 제출하지 않고 최신 요청을 다시 검토한다. canonical snapshot은 manual PUT 또는 validated LLM response가 저장할 수 있다. 제출 직전에 parameter PATCH/PUT 재동기화를 하지 않으며 Job POST에는 parameter를 포함하지 않는다. Dialog-local Job title/description은 이 scientific snapshot과 분리한다. |
 | ambiguous job submission | `Simulation2Page` workflow state + `usePfmDraftStore` safety marker | job create timeout/network/502(HTTP 408/504 포함)와 cache-only job list reconciliation | `sessionStorage` safety marker | 불확실 오류를 분류한 즉시 simulation별 marker를 먼저 기록한다. active attempt가 `pending`/`running` 이상으로 확인되면 marker를 지우고 monitoring하며, `submitted`이거나 attempt를 찾지 못하면 queued lock을 유지한다. 같은 탭의 reload/session 전환에서도 create POST를 자동 재전송하지 않는다. marker는 backend source of truth가 아니며 다른 브라우저 context까지 보장하려면 backend reconciliation이 필요하다. |
 | job monitor protocol state | `useJobMonitorSession` refs | API server WebSocket lifecycle and public messages | No | open 직후 subscribe를 보내고 ping에 pong을 보낸다. 현재 backend `jobId`/`simulationId`와 일치하는 public message만 반영한다. |
 | sticky terminal job status | `Simulation2Page` + `useJobMonitorSession` | first observed `completed`/`failed`/`cancelled` status | No | 이후 stale non-terminal polling/WS status는 무시해 terminal 화면을 진행 상태로 되돌리지 않는다. |
@@ -137,7 +153,7 @@
 ## 상태 전이 규칙
 | From | To | Trigger | Validator | Side Effects |
 | --- | --- | --- | --- | --- |
-| `draft` | `queued` | `submitSimulationJob(..., { autoVisualization: false })` 성공 | backend submit API | `jobId`, `jobStatus` 반영 후 job monitor WS와 polling fallback 시작 |
+| `draft` | `queued` | `submitSimulationJob(..., { title, description?, autoVisualization: false })` 성공 | non-empty Job title + backend submit API | `jobId`, `jobStatus` 반영 후 job monitor WS와 polling fallback 시작 |
 | `draft` | submission uncertain queued state | job create timeout/network/`502` | cache-only job list reconciliation | active attempt가 있으면 연결해 monitor하고, 없거나 목록도 실패하면 blind POST retry 없이 불확실 상태를 유지한다. |
 | any workflow error state | request/action in progress or success state | 채팅 요청 재시도, job cancel 성공, direct VTK viewer 열기/닫기 성공 | latest user intent or backend success response | 이전 `workflow.error`와 `workflow.errorDetails`를 비워 성공한 요청 뒤 과거 `ApiErrorNotice`가 남지 않게 한다. |
 | `draft` / `ready` | same persisted state | manual parameter PUT 또는 job submit `VALIDATION_ERROR` | backend 422 details | `workflow.errorDetails`를 저장하고 파라미터 편집기의 unsaved context를 유지한다. current template/version 또는 parameter-index control에 연결 가능한 오류만 input과 details panel에 표시한다. |

@@ -7,6 +7,7 @@ import type {
 
 import {
   buildReplaceManualSimulationParametersBody,
+  createBlankManualSimulationParameterDraftFromTemplate,
   createManualSimulationParameterDraft,
   createManualSimulationParameterDraftFromTemplate,
   getEditableCanonicalSimulationParameters,
@@ -88,6 +89,13 @@ describe('simulation parameter mappers', () => {
         { parameterName: 'Phase', occurrence: 2, value: null },
       ],
     });
+  });
+
+  it('creates a new-template draft with every parameter value cleared', () => {
+    expect(createBlankManualSimulationParameterDraftFromTemplate(template).parameters).toEqual([
+      { parameterName: 'Cooling rate', occurrence: 1, value: null },
+      { parameterName: 'Phase', occurrence: 2, value: null },
+    ]);
   });
 
   it('does not build a manual PUT until the required template selection is present', () => {

@@ -4,8 +4,11 @@ import { apiRequest, getRequiredPfmApiBaseUrl } from '../apiClient';
 import {
   cancelJob,
   createJobMonitorWebSocketUrl,
+  getHistoricalJobInputFile,
+  getHistoricalJobInputPayload,
   getJob,
   listJobEvents,
+  listHistoricalJobInputs,
   listSimulationJobs,
   submitSimulationJob,
 } from './jobs';
@@ -63,7 +66,10 @@ describe('jobs API', () => {
     vi.mocked(apiRequest).mockResolvedValue({ jobId: 'job-1', status: 'submitted' });
 
     await submitSimulationJob('sim/1', {
+      title: 'Cooling comparison',
+      description: 'Baseline',
       autoVisualization: false,
+      mpiNodes: [],
       parameters: {
         contract: { kind: 'typed' },
       },
@@ -71,8 +77,34 @@ describe('jobs API', () => {
 
     expect(apiRequest).toHaveBeenCalledWith('/api/v1/simulations/sim%2F1/jobs', {
       method: 'POST',
-      body: JSON.stringify({ autoVisualization: false }),
+      body: JSON.stringify({
+        title: 'Cooling comparison',
+        description: 'Baseline',
+        autoVisualization: false,
+        mpiNodes: [],
+      }),
     });
+  });
+
+  it('lists reusable jobs and reads their input file and canonical payload', async () => {
+    vi.mocked(apiRequest).mockResolvedValue({});
+
+    await listHistoricalJobInputs({ page: 2, pageSize: 100, title: 'cooling' });
+    await getHistoricalJobInputFile('job/1');
+    await getHistoricalJobInputPayload('job/1');
+
+    expect(apiRequest).toHaveBeenNthCalledWith(
+      1,
+      '/api/v1/job-inputs?page=2&pageSize=100&title=cooling',
+    );
+    expect(apiRequest).toHaveBeenNthCalledWith(
+      2,
+      '/api/v1/jobs/job%2F1/input',
+    );
+    expect(apiRequest).toHaveBeenNthCalledWith(
+      3,
+      '/api/v1/jobs/job%2F1/input-payload',
+    );
   });
 
   it('cancels a job through the cancel endpoint', async () => {

@@ -247,7 +247,10 @@ async function sendChatMessage(sessionId: string, content: string) {
 }
 
 async function submitSimulationJob(simulationId: string) {
-  return submitSimulationJobApi(simulationId, { autoVisualization: false });
+  return submitSimulationJobApi(simulationId, {
+    title: 'PFM simulation job',
+    autoVisualization: false,
+  });
 }
 
 async function getJobStatus(jobId: string): Promise<{
