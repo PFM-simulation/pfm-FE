@@ -1070,6 +1070,25 @@ describe('Simulation2Page chat input', () => {
     });
   });
 
+  it('loads the parameter preview for download without executable or status gating', async () => {
+    const user = userEvent.setup();
+    mockRestoredSession({
+      status: 'draft',
+      isExecutable: false,
+      parameters: manualParameterSnapshot,
+    });
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+
+    await waitFor(() => {
+      expect(mocks.getSimulationInputPreview).toHaveBeenCalledWith('sim-1');
+    });
+    await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
+    expect(await screen.findByRole('button', {
+      name: /Download Lab submission request preview/,
+    })).toBeInTheDocument();
+  });
+
   it('loads the runtime dictionary and template detail, persists blank edits as null, and runs the saved snapshot without PATCH', async () => {
     const user = userEvent.setup();
     const createdSimulation = createManualReadySimulation({

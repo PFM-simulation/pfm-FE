@@ -1213,8 +1213,6 @@ export function Simulation2Page({
   useEffect(() => {
     const simulationId = workflow.simulationId;
     if (!simulationId || workflow.inputFileContent) return;
-    if (!workflow.isExecutable) return;
-    if (!['ready', 'queued', 'running', 'completed'].includes(workflow.simulationStatus || '')) return;
 
     let cancelled = false;
     const fetchPreview = async () => {
