@@ -1229,7 +1229,7 @@ describe('Simulation2Page chat input', () => {
     mocks.createSimulation.mockResolvedValue(createdSimulation);
     mocks.replaceManualSimulationParameters.mockResolvedValue(savedSimulation);
 
-    render(<Simulation2Page initialSessionId="session-1" />);
+    const { container } = render(<Simulation2Page initialSessionId="session-1" />);
 
     await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
     await user.click(screen.getByRole('button', { name: 'Enter parameters manually' }));
@@ -1239,6 +1239,9 @@ describe('Simulation2Page chat input', () => {
     await waitFor(() => {
       expect(mocks.getSimulationInputTemplate).toHaveBeenCalledWith('al-si-baseline');
     });
+    const sidebar = container.querySelector<HTMLElement>('[data-session-refresh-key]');
+    expect(sidebar).not.toBeNull();
+    const sessionRefreshKeyBeforeSave = Number(sidebar?.dataset.sessionRefreshKey ?? 0);
     expect(mocks.createSimulation).not.toHaveBeenCalled();
     expect(mocks.createChatSession).not.toHaveBeenCalled();
 
@@ -1256,6 +1259,10 @@ describe('Simulation2Page chat input', () => {
           parameters: manualInputTemplateDetail.requestPayload.parameters,
         }),
       );
+    });
+    await waitFor(() => {
+      expect(Number(sidebar?.dataset.sessionRefreshKey ?? 0))
+        .toBeGreaterThan(sessionRefreshKeyBeforeSave);
     });
     expect(mocks.createChatSession).not.toHaveBeenCalled();
     expect(mocks.routerReplace).not.toHaveBeenCalled();

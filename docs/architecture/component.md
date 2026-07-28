@@ -37,6 +37,7 @@
 - Split resize separator의 보이는 폭은 10px로 유지하되 pseudo-element hit area를 좌우 또는 상하 17px씩 확장해 총 44px pointer target을 제공한다. 선택 pane은 canvas 안쪽 2px primary ring과 우측 상단 label로 식별해 좌측 상단 camera axis와 겹치지 않는다. Drag와 keyboard resize는 현재 surface 크기에서 양쪽 pane의 `240x160px` 하한을 보장한다.
 - `ResultExplorerWorkbenchView`는 세로 scroll만 소유한다. Result 목록과 detail은 phone에서 요약 card와 기술 상세 disclosure로 reflow하고 tablet 이상에서는 semantic table을 유지한다. `NodeMonitoringPanel`은 phone에서 2열 KPI 요약과 node별 detail card를 렌더링하고 실제 9열 table은 숨기며, tablet 이상에서 비교용 semantic table을 표시한다. CPU 사용량에 계약되지 않은 정상/경고 임계값 색을 추론하지 않는다.
 - `ParameterPanel`, chat composer, `CustomFieldSelector`, VTK toolbar/tool form control은 고유 `id`/`name`과 실제 label 또는 accessible name을 제공한다. 반복 parameter와 split viewer instance의 id는 React `useId` prefix로 충돌하지 않게 만든다.
+- `SimulationTreeSidebar`는 session/simulation 목록과 현재 simulation의 공유 job state를 조립한다. 펼친 다른 session의 job 목록은 simulation id별 독립 cache-only 요청으로 소유해 빠른 다중 expand에서도 앞선 요청을 drop하지 않는다. `Simulation2Page`는 현재 session의 simulation id/status 변화 시 session·simulation refresh key만 갱신하며 endpoint를 직접 호출하지 않는다.
 - 위 변경은 Presentation/UI-local state 경계에만 해당하며 simulation/job/result API 계약, backend workflow, VTK timestep 의미를 변경하지 않는다.
 
 ## 2026-07-06 CMS Asset Manager Flow

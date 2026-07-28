@@ -1275,8 +1275,11 @@ export function Simulation2Page({
   // ---------- Auto-refresh sidebar lists on workflow transitions ----------
   // 시뮬 생성 / 잡 제출 / 잡 종료 / 결과 산출 등 핵심 전이 시점에 리스트를 갱신.
   useEffect(() => {
+    if (!workflow.chatSessionId || !workflow.simulationId) return;
+
+    setSessionListRefreshKey(k => k + 1);
     setSimulationListRefreshKey(k => k + 1);
-  }, [workflow.simulationId, workflow.simulationStatus]);
+  }, [workflow.chatSessionId, workflow.simulationId, workflow.simulationStatus]);
   useEffect(() => {
     const previous = previousJobResultRefreshStateRef.current;
     const current = {

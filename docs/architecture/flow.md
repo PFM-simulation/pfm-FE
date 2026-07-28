@@ -304,9 +304,9 @@
 - Entry point: `/simulation2` 페이지 워크벤치
 - Preconditions: `/simulation2` 인증 확인이 끝나고 `Simulation2Page`가 마운트되어 있어야 한다.
 - Steps:
-  1. `SimulationTreeSidebar`는 chat session 목록과 simulation 목록을 읽어 각 chat session 아래에 linked simulation과 현재 simulation jobs를 함께 배치한다.
+  1. `SimulationTreeSidebar`는 chat session 목록과 simulation 목록을 읽어 각 chat session 아래에 linked simulation을 배치한다. 현재 session에서 simulation id 또는 status가 바뀌면 `Simulation2Page`가 session 목록과 simulation 목록 refresh key를 각각 한 번 증가시켜 backend의 `linkedSimulationId`와 simulation status를 즉시 다시 읽는다.
   2. chat session 목록은 backend `page`/`size` 응답을 사용하며, 좌측 패널 상단 이전/다음 버튼으로 모든 세션 페이지를 탐색한다.
-  3. 현재 선택된 simulation에 대해서만 `useSimulationJobResults`가 `listSimulationJobs(simulationId, { sync: false })`와 `listSimulationResults(simulationId)`를 호출한다. session expander 하나를 열면 simulation과 이미 로드된 jobs가 한 번에 보이며 simulation/job별 추가 folder expander는 없다. 로드된 job 배열이 많으면 트리 내부 job page로 나눠 표시한다.
+  3. 현재 선택된 simulation의 중앙/공유 목록은 `useSimulationJobResults`가 `listSimulationJobs(simulationId, { sync: false })`와 `listSimulationResults(simulationId)`를 호출한다. 좌측 session expander는 linked simulation별로 cache-only job 목록을 별도 조회하며, simulation id별 in-flight Promise, loading, error, 결과 cache를 독립적으로 유지한다. 여러 session을 빠르게 펼쳐도 먼저 시작한 요청을 무효화하거나 취소하지 않고 각 응답을 해당 simulation row에 반영한다. simulation/job별 추가 folder expander는 없고, 로드된 job 배열이 많으면 트리 내부 job page로 나눠 표시한다.
   4. 사용자가 session row를 선택하면 `Simulation2Page`가 기존 session restore 흐름으로 `/simulation2?session={sessionId}`를 연다.
   5. 사용자가 simulation row를 선택하면 기존 `getSimulation` detail 확인 뒤 연결된 `chatSessionId`로 이동한다.
   6. 중앙 탭은 기본적으로 `chat`, `visualization`, `resultExplorer` 세 개를 사용한다. `admin` 또는 `kmu_cmsl` 역할이면 권한형 `nodeMonitoring` 탭이 추가되어 네 개가 된다.
@@ -317,11 +317,11 @@
   11. `xl` 미만 compact layout에서는 좌측 트리와 우측 context panel을 중앙 workspace 아래에 세로로 쌓지 않는다. 좌측 toolbar 버튼은 세션 트리 `Sheet`를 좌측에서 열고, 우측 toolbar 버튼은 context/tool `Sheet`를 우측에서 열며, 각 drawer는 desktop에서 쓰는 동일한 sidebar/contextPanel node를 표시한다. Drawer는 backdrop, Escape, 내부 44px close로 닫을 수 있고 focus를 가둔 뒤 닫힐 때 해당 toolbar trigger로 돌려준다. Radix가 body scroll을 잠그며, viewport 기준 workbench 높이를 적용하고 데스크톱 전용 좌우 폭·하단 높이 handle은 숨긴다.
   12. Workspace navigation은 화면 비율에 따라 위치만 바뀐다. 390x844 phone portrait에서는 52px 하단 tab bar, 높이 536px 이하의 짧은 landscape에서는 52px 좌측 icon rail, tablet에서는 상단 segmented tab bar를 사용한다. active tab state와 tabpanel ownership은 동일하다.
   13. 짧은 landscape의 command bar는 48px 주요 `Run` intent와 44px secondary-action overflow를 유지해 좌우 panel trigger 또는 composer를 가리지 않는다. `/simulation2`의 compact header는 footer/scroll-to-top 없이 workbench가 viewport 안에서 독립적으로 scroll되도록 한다.
-- Validation: 좌측 트리는 없는 linked simulation이나 job 목록을 안전하게 빈 상태로 표시한다. 전체 simulation별 job 반복 조회는 하지 않는다. active job이 현재 job page 밖에 있으면 해당 job page로 자동 이동한다.
+- Validation: 좌측 트리는 없는 linked simulation을 안전하게 빈 상태로 표시한다. job empty state는 해당 simulation의 독립 요청이 완료된 뒤에만 표시하고, loading 중인 다른 simulation 요청 때문에 `no jobs`로 바꾸지 않는다. 펼치지 않은 simulation의 job은 조회하지 않으며 active job이 현재 job page 밖에 있으면 해당 job page로 자동 이동한다.
 - Empty state: session이 없으면 워크벤치 대신 중앙에 새 세션 생성 버튼만 표시하고, result가 선택되지 않으면 Result Explorer 탭은 빈 상태를 표시한다.
 - Error state: session/simulation/job-result 목록 조회 오류는 좌측 트리 영역에 표시한다. 기능별 backend 오류는 기존 `ApiErrorNotice` 경계를 유지한다.
 - Permission behavior: session/simulation/job/result 접근 권한은 backend API가 검증한다.
-- Retry or recovery: toolbar 새로고침은 session, simulation, job/result refresh key를 증가시키고 현재 simulation의 visualization availability를 다시 확인한다.
+- Retry or recovery: toolbar 새로고침은 session, simulation, 현재 job/result refresh key를 증가시키고, 펼쳐진 다른 simulation의 job 목록도 simulation별 독립 요청으로 다시 조회한다. 현재 simulation의 visualization availability도 다시 확인한다.
 - Side effects: 워크벤치 탭, panel collapse, panel scroll 상태는 UI-local 상태이며 API contract, workflow persistence, direct VTK cache 정책을 바꾸지 않는다.
 - Related API: `GET /api/v1/chat-sessions`, `GET /api/v1/simulations`, `GET /api/v1/simulations/{simulationId}/jobs?sync=false`, `GET /api/v1/simulations/{simulationId}/results`
 - Related DB tables: backend 관리 테이블(`chat_sessions`, `simulations`, `simulation_jobs`, `simulation_results`)
