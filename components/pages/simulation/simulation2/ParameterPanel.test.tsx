@@ -26,6 +26,8 @@ const parameterPanelProps = {
   isLoading: false,
   warnings: [],
   onInputTemplateChange: vi.fn(),
+  onCreateBlankParameters: vi.fn(),
+  onImportHistoricalParameters: vi.fn(),
   onParameterValueChange: vi.fn(),
   onParameterListValueChange: vi.fn(),
   onSaveParameters: vi.fn(),
@@ -194,5 +196,73 @@ describe('ParameterPanel', () => {
 
     expect(screen.getByRole('button', { name: /save|저장/i })).toBeDisabled();
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  });
+
+  it('groups Lab templates, one blank template, and one historical-record action', async () => {
+    const user = userEvent.setup();
+    const onInputTemplateChange = vi.fn();
+    const onCreateBlankParameters = vi.fn();
+    const onImportHistoricalParameters = vi.fn();
+    const { container } = render(
+      <ParameterPanel
+        {...parameterPanelProps}
+        editableParams={{
+          alloyType: null,
+          inputTemplate: null,
+          inputTemplateVersion: null,
+          parameterDictionaryVersion: 'dictionary-v1',
+          parameters: [],
+        }}
+        onInputTemplateChange={onInputTemplateChange}
+        onCreateBlankParameters={onCreateBlankParameters}
+        onImportHistoricalParameters={onImportHistoricalParameters}
+      />,
+    );
+
+    const templateSelect = screen.getByRole('combobox', { name: 'Input template' });
+    expect(Array.from(container.querySelectorAll('optgroup')).map(group => group.label)).toEqual([
+      'Lab server templates',
+      'Blank template',
+      'Past experiment records',
+    ]);
+    expect(screen.getByRole('option', { name: 'al-si-baseline' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: /Load past experiment data|과거 실험 데이터 불러오기/ }))
+      .toBeInTheDocument();
+    expect(screen.getByRole('option', { name: /Start with blank parameters|모든 파라미터를 비우고 시작/ }))
+      .toBeInTheDocument();
+
+    await user.selectOptions(templateSelect, 'al-si-baseline');
+    await user.selectOptions(templateSelect, '__create-blank-template__');
+    await user.selectOptions(templateSelect, '__import-historical-template__');
+
+    expect(onInputTemplateChange).toHaveBeenCalledWith('al-si-baseline');
+    expect(onImportHistoricalParameters).toHaveBeenCalledOnce();
+    expect(onCreateBlankParameters).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  });
+
+  it('shows dictionary fields for the blank template without inventing a saveable template id', () => {
+    render(
+      <ParameterPanel
+        {...parameterPanelProps}
+        editableParams={{
+          alloyType: null,
+          inputTemplate: null,
+          inputTemplateVersion: null,
+          parameterDictionaryVersion: 'dictionary-v1',
+          parameters: editableParams.parameters.map(parameter => ({
+            ...parameter,
+            value: null,
+          })),
+        }}
+        isBlankTemplateSelected
+      />,
+    );
+
+    expect(screen.getByRole('combobox', { name: 'Input template' }))
+      .toHaveValue('__create-blank-template__');
+    expect(screen.getByRole('textbox', { name: 'Alloy element' })).toHaveValue('');
+    expect(screen.getByRole('textbox', { name: 'Cooling rate' })).toHaveValue('');
+    expect(screen.getByRole('button', { name: /save|저장/i })).toBeDisabled();
   });
 });

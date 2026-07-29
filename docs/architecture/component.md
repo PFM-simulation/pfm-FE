@@ -1,5 +1,19 @@
 # 컴포넌트 및 모듈 문서 - pfm-FE
 
+## 2026-07-28 Pre-run Job Metadata Boundaries
+
+- `PreRunReviewDialog`는 실행 직전 Job 제목과 선택 설명을 받는 Presentation 경계다. 제목은 현재 simulation title로 초기화하고 공백 제거 후 비어 있으면 제출을 차단한다. 설명은 빈 값이면 `null` intent로 상위에 전달한다.
+- `Simulation2Page`는 검토한 canonical parameter/input snapshot이 최신인지 다시 확인한 뒤 dialog가 전달한 metadata로 `submitSimulationJob`을 호출한다. Job title/description을 parameter snapshot이나 simulation domain model에 섞지 않는다.
+- `lib/api/jobs.ts`는 필수 `title`, 선택 `description`, `autoVisualization`을 backend Job create DTO에 직렬화한다. 이 metadata는 `HistoricalExperimentImportDialog`의 과거 실험 목록과 미리보기에서 식별 정보로 다시 사용된다.
+
+## 2026-07-28 Historical Experiment Import Boundaries
+
+- `ParameterPanel`은 입력 템플릿 dropdown을 `Lab 서버 기본 템플릿`, `빈 템플릿`, `과거 실험 기록`의 세 `optgroup`으로 렌더링한다. Lab 그룹만 동적 template 목록이고 나머지 두 그룹은 action item 하나씩이며, 선택 intent만 상위 callback으로 전달한다.
+- `HistoricalExperimentImportDialog`는 과거 기록 item 선택 직후 자동으로 열리고 왼쪽 Job 목록과 오른쪽 actual Lab input file preview를 렌더링한다. 원문 preview는 선택을 돕는 보조 조회이며 실패해도 import를 차단하지 않는다. `불러오기` intent에서 payload를 조회하되 frontend compatibility validation 없이 backend simulation 생성 흐름으로 전달한다.
+- `lib/api/jobs.ts`가 `/job-inputs`, `/jobs/{jobId}/input`, `/jobs/{jobId}/input-payload` DTO/endpoint를 소유한다.
+- `Simulation2Page`는 historical `sourceJobId` simulation 생성과 backend canonical snapshot hydration을 orchestration한다.
+- `createManualSimulationParameterDraft`는 빈 템플릿 item의 dictionary empty-form view model을 만든다. 가짜 `inputTemplate`을 domain/API DTO에 넣지 않으며 official Lab template 선택 전에는 저장과 실행을 차단한다.
+
 ## 2026-07-25 Lab Runtime Dynamic Parameter Boundaries
 - `lib/api/simulations.ts` owns dynamic dictionary/template reads, simulation create/detail, legacy title-or-typed `PATCH`, manual parameter snapshot `PUT`, and the `lab-simulation-request.json` preview filename. Manual parameters use `getSimulationParameterDictionary`, `listSimulationInputTemplates`, `getSimulationInputTemplate`, and `replaceManualSimulationParameters`; the adapter preserves the response snapshot instead of flattening it to raw keys.
 - `lib/api/chatSessions.ts` owns the message response DTO, the five known `draftUpdateFailureReason` values, and the `draftUpdateAllowed === true` mutation predicate. UI code does not infer a write from HTTP `201` or from assistant presence.
@@ -37,6 +51,7 @@
 - Split resize separator의 보이는 폭은 10px로 유지하되 pseudo-element hit area를 좌우 또는 상하 17px씩 확장해 총 44px pointer target을 제공한다. 선택 pane은 canvas 안쪽 2px primary ring과 우측 상단 label로 식별해 좌측 상단 camera axis와 겹치지 않는다. Drag와 keyboard resize는 현재 surface 크기에서 양쪽 pane의 `240x160px` 하한을 보장한다.
 - `ResultExplorerWorkbenchView`는 세로 scroll만 소유한다. Result 목록과 detail은 phone에서 요약 card와 기술 상세 disclosure로 reflow하고 tablet 이상에서는 semantic table을 유지한다. `NodeMonitoringPanel`은 phone에서 2열 KPI 요약과 node별 detail card를 렌더링하고 실제 9열 table은 숨기며, tablet 이상에서 비교용 semantic table을 표시한다. CPU 사용량에 계약되지 않은 정상/경고 임계값 색을 추론하지 않는다.
 - `ParameterPanel`, chat composer, `CustomFieldSelector`, VTK toolbar/tool form control은 고유 `id`/`name`과 실제 label 또는 accessible name을 제공한다. 반복 parameter와 split viewer instance의 id는 React `useId` prefix로 충돌하지 않게 만든다.
+- `SimulationTreeSidebar`는 session/simulation 목록과 현재 simulation의 공유 job state를 조립한다. 펼친 다른 session의 job 목록은 simulation id별 독립 cache-only 요청으로 소유해 빠른 다중 expand에서도 앞선 요청을 drop하지 않는다. `Simulation2Page`는 현재 session의 simulation id/status 변화 시 session·simulation refresh key만 갱신하며 endpoint를 직접 호출하지 않는다.
 - 위 변경은 Presentation/UI-local state 경계에만 해당하며 simulation/job/result API 계약, backend workflow, VTK timestep 의미를 변경하지 않는다.
 
 ## 2026-07-06 CMS Asset Manager Flow

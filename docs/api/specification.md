@@ -1426,6 +1426,7 @@ Request Query:
 Request Body:
 - `title` (`string`, required, 1~200자): 시뮬레이션 제목
 - `chatSessionId` (`string`, optional): 연결할 대화 세션 UUID
+- `sourceJobId` (`string`, optional): 새 수동 시뮬레이션으로 불러올 본인 소유의 과거 실행 작업 UUID
 
 Response `201 Created`:
 
@@ -1476,7 +1477,12 @@ Response Fields:
 - 자동 생성된 세션에는 채팅 메시지를 만들지 않으며 `lastMessageAt`은 `null`이다. 프론트는 수동 실행을 위해 chat message API를 호출할 필요가 없다.
 - `chatSessionId`를 명시하면 접근 가능한 기존 세션을 사용하고, 기존과 동일하게 세션 하나에는 시뮬레이션 하나만 연결한다.
 - 생성 응답의 `chatSessionId`는 자동 생성 또는 명시한 귀속 세션 UUID다.
-- 새 시뮬레이션은 항상 `draft` 상태로 시작한다.
+- `sourceJobId`가 없으면 새 시뮬레이션은 `draft` 상태로 시작한다.
+- `sourceJobId`가 있으면 먼저 원본 Job의 소유권과 `labJobId`를 검증하고 Lab `GET /api/v1/users/{userUuid}/simulations/{labJobId}/input-payload` 응답의 current dictionary/template version과 ordered public identity를 exact shape로 검증한다.
+- 과거 payload는 `lab_parameter_dictionary_v1` canonical snapshot으로 저장한다. `unmappedInputNames`가 비어 있으면 새 시뮬레이션은 `ready`, `isExecutable=true`로 생성되고 동일 snapshot 기반 `lab-simulation-request.json` 미리보기를 함께 저장한다.
+- `unmappedInputNames`가 있으면 의미를 추정하거나 raw input name을 추가하지 않고 `409 HISTORICAL_INPUT_MAPPING_REQUIRED`로 생성하지 않는다.
+- 원본 Job, 기존 시뮬레이션과 Lab 작업은 수정하지 않는다.
+- `LabServerGateway.fetch_simulation_job_input_payload()`은 공개 Lab Gateway에 API Key를 포함한 실제 GET 요청을 보내며 30초 timeout과 읽기 재시도 정책을 적용한다. Ordered parameter 값과 unmapped input 이름은 운영 로그 요약에 기록하지 않는다.
 
 Status Code:
 - `201`: 생성 성공
@@ -1485,12 +1491,18 @@ Status Code:
 - `404`: 연결 대상 세션 없음
 - `409`: 세션에 이미 연결된 시뮬레이션이 있음
 - `422`: 요청 본문 형식 오류
+- `502`: Lab 과거 입력 응답 계약 불일치 또는 비재시도 업스트림 실패
+- `503`: 재시도 가능한 Lab 연결/timeout 실패 또는 과거 입력 서비스 조립 불가
 
 Error:
 - `UNAUTHORIZED`: 인증 실패
 - `FORBIDDEN`: 접근 권한 없음
 - `NOT_FOUND`: 세션 없음
 - `CONFLICT`: 이미 연결된 시뮬레이션 존재
+- `HISTORICAL_INPUT_MAPPING_REQUIRED`: 현재 dictionary로 표현할 수 없는 과거 active assignment 존재
+- `HISTORICAL_INPUT_UPSTREAM_ERROR`: Lab 과거 입력 조회 실패
+- `INVALID_HISTORICAL_INPUT_RESPONSE`: Lab 과거 입력 payload 계약 불일치
+- `HISTORICAL_INPUT_UNAVAILABLE`: 과거 입력 서비스 조립 불가 또는 비정상 무응답
 
 ## GET /api/v1/simulations
 
@@ -2035,6 +2047,8 @@ Request Query:
 - 없음
 
 Request Body:
+- `title` (`string`, optional, 1~200자): 시뮬레이션 공간 안에서 실행을 구분할 제목. 공백 제거 후 빈 값이면 요청에서 생략한다.
+- `description` (`string`, optional, 최대 2000자): 실행 조건, 목적 또는 비교 기준 설명. 빈 문자열은 저장 시 `null`로 정규화한다.
 - `autoVisualization` (`boolean`, required): 자동 시각화 요청 여부
 - `mpiNodes` (`string[]`, optional, 기본값 `[]`): Lab에 전달할 MPI 노드/슬롯 목록. 빈 배열이면 payload에서 생략해 Lab의 live 자동 배정을 사용한다.
 
@@ -2046,6 +2060,8 @@ Response `201 Created`:
 {
   "jobId": "job-uuid",
   "simulationId": "simulation-uuid",
+  "title": "냉각 속도 비교 실험",
+  "description": "냉각 속도 -10 조건",
   "status": "submitted",
   "submittedAt": "2026-04-01T00:20:00Z",
   "labJobId": "LAB-001",
@@ -2057,6 +2073,8 @@ Response `201 Created`:
 Response Fields:
 - `jobId`: 실행 작업 UUID
 - `simulationId`: 대상 시뮬레이션 UUID
+- `title`: 실행 작업 제목
+- `description`: 실행 작업 설명, 없으면 `null`
 - `status`: 생성 직후 작업 상태
 - `submittedAt`: 제출 시각
 - `labJobId`: 외부 랩서버 작업 식별자, 없으면 `null`
@@ -2066,6 +2084,7 @@ Response Fields:
 현재 구현 규칙:
 - 수동 PUT 또는 검증된 LLM 응답으로 `parameters.contract="lab_parameter_dictionary_v1"` snapshot을 저장해 실행 가능해진 시뮬레이션만 제출할 수 있다.
 - 같은 시뮬레이션에 `submitted`, `pending`, `running` 작업이 이미 있으면 새 작업을 만들 수 없다.
+- 사용자 제목과 설명은 Lab payload와 분리해 `simulation_jobs`에 저장한다. 신규 Job 제목은 선택이며 값이 있으면 가장자리 공백을 제거해 저장한다.
 - 구 typed `elements`, `composition`, `phases`, 물리 field 기반 snapshot은 `422 legacy_contract_not_supported`로 외부 호출 전에 거부한다.
 - 제출 직전에 case family, dictionary/template version 형식, identity 중복과 runtime literal 안전성을 다시 검사한다. 기존 snapshot의 `inputTemplateVersion` 키 누락은 optional precondition 미사용으로 호환한다.
 - canonical 경로는 생성 출처와 `PFM_LOCAL_PARAMETER_VALIDATION_ENABLED` 값에 무관하게 `SimulationPayloadPreprocessor`를 우회한다. `value`의 `string|null`을 숫자·boolean·원소·phase alias로 바꾸거나 MPI 값을 추론하지 않는다.
@@ -2203,7 +2222,8 @@ Request Path:
 - `simulationId` (`string`, required): 시뮬레이션 UUID
 
 Request Query:
-- 없음
+- `sync` (`boolean`, optional, 기본값 `true`): `true`이면 목록 응답 전에 각 실행의 랩서버 상태를 동기화하고, `false`이면 DB 캐시만 조회한다.
+- `title` (`string`, optional, 1~200자): 실행 작업 제목 부분 검색어
 
 Request Body:
 - 없음
@@ -2215,6 +2235,8 @@ Response `200 OK`:
   "items": [
     {
       "jobId": "job-uuid",
+      "title": "냉각 속도 비교 실험",
+      "description": "냉각 속도 -10 조건",
       "status": "submitted",
       "mpiNodes": [],
       "mpiProcesses": null,
@@ -2228,6 +2250,8 @@ Response `200 OK`:
 
 Response Fields:
 - `items[].jobId`: 실행 작업 UUID
+- `items[].title`: 시뮬레이션 공간 안에서 실행을 구분할 제목
+- `items[].description`: 실행 조건·목적 설명, 없으면 `null`
 - `items[].status`: 작업 상태
 - `items[].mpiNodes`: 랩서버 MPI 노드 배정 목록. 예: `["i003:5"]` 는 `i003` 노드에서 MPI 프로세스/CPU 슬롯 5개 사용
 - `items[].mpiProcesses`: 랩서버 MPI 프로세스/CPU 슬롯 총 개수, 없으면 `null`
@@ -2241,6 +2265,8 @@ Response Fields:
 - 직전 랩서버 상태 상세 동기화에서 `502`, `503`, `504`, `530` 같은 일시 업스트림 실패가 발생한 `jobId` 는 짧은 메모리 쿨다운 동안 재동기화를 건너뛰고 DB 캐시를 반환할 수 있다.
 - 결과 메타데이터(output summary/fields/log/basic) 동기화는 비싼 작업이므로 본 엔드포인트에서는 수행하지 않으며, 결과 도메인 엔드포인트(`GET /simulations/{id}/results` 등)에서만 발생한다. 결과 도메인 동기화도 이미 가져온 랩서버 status 가 `running`/`pending` 이면 active job 과 부모 시뮬레이션 상태를 함께 보정한다.
 - 부모 시뮬레이션 상태는 최신 실행 작업만 대표한다. 과거 job 동기화는 해당 job 캐시만 갱신하고 최신 실행에서 결정된 시뮬레이션 상태를 덮어쓰지 않는다.
+- `title` 검색어는 앞뒤 공백을 제거한 뒤 literal 부분 일치로 적용한다. `%`, `_`는 wildcard가 아닌 일반 문자로 검색하며, 공백뿐이면 필터를 적용하지 않는다.
+- 느린 마이그레이션 중 제목이 비어 있는 기존 행은 `jobId`를 표시 제목과 검색 대상으로 사용한다.
 - 응답 정렬은 `submittedAt DESC`, `createdAt DESC` 이다.
 
 Status Code:
@@ -2253,6 +2279,62 @@ Error:
 - `UNAUTHORIZED`: 인증 실패
 - `FORBIDDEN`: 접근 권한 없음
 - `NOT_FOUND`: 시뮬레이션 없음
+
+## GET /api/v1/job-inputs
+
+설명:
+현재 사용자가 소유한 Job 중 Lab 입력 파일 조회에 사용할 수 있는 실행 작업을 최신순 페이지로 조회한다.
+
+Request Path:
+- 없음
+
+Request Query:
+- `page` (`integer`, optional, 기본값 `1`, 최소 `1`): 조회할 페이지 번호
+- `pageSize` (`integer`, optional, 기본값 `20`, 최소 `1`, 최대 `100`): 한 페이지의 항목 수
+- `title` (`string`, optional, 1~200자): 실행 작업 제목 부분 검색어
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+
+```json
+{
+  "items": [
+    {
+      "jobId": "job-uuid",
+      "title": "냉각 속도 비교 실험"
+    }
+  ],
+  "page": 1,
+  "pageSize": 20,
+  "total": 1
+}
+```
+
+Response Fields:
+- `items[].jobId`: API 서버 실행 작업 UUID
+- `items[].title`: 실행 작업 제목. 기존 데이터의 제목이 `null`, 빈 문자열 또는 공백뿐이면 `jobId`와 같은 값을 반환한다.
+- `page`: 현재 페이지 번호
+- `pageSize`: 요청에 적용된 페이지 크기
+- `total`: 현재 사용자와 적용된 `title` 검색 조건에 해당하는 전체 과거 입력 Job 개수
+
+현재 구현 규칙:
+- 인증 계정 UUID와 `simulation_jobs.user_id`를 조인해 본인 소유 Job만 조회한다.
+- 실제 Lab 입력 조회 경계가 없는 제출 실패 attempt를 제외하기 위해 `labJobId`가 비어 있지 않은 Job만 포함한다.
+- `title` 검색어는 앞뒤 공백을 제거하고 literal 부분 일치로 적용한다. `%`, `_`는 wildcard가 아닌 일반 문자로 검색하며, 공백뿐이면 필터를 적용하지 않는다.
+- 느린 마이그레이션 중 제목이 비어 있는 기존 행은 `jobId`를 표시 제목과 검색 대상으로 사용한다.
+- 응답은 `submittedAt DESC`, `createdAt DESC`, 내부 PK DESC 순서로 정렬한다.
+- 목록 조회는 Lab Server를 호출하지 않는다. 사용자가 항목을 선택하면 `GET /api/v1/jobs/{jobId}/input` 또는 `/input-payload`로 실제 원문·재사용 payload를 조회한다.
+
+Status Code:
+- `200`: 조회 성공
+- `401`: 인증 실패
+- `422`: `page`, `pageSize` 또는 `title` 길이 오류
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- FastAPI 기본 validation 응답: `page`, `pageSize` 또는 `title`이 허용 범위를 벗어남
 
 ## GET /api/v1/jobs/{jobId}
 
@@ -2274,6 +2356,8 @@ Response `200 OK`:
 {
   "jobId": "job-uuid",
   "simulationId": "simulation-uuid",
+  "title": "냉각 속도 비교 실험",
+  "description": "냉각 속도 -10 조건",
   "resultId": "result-uuid",
   "labJobId": "LAB-001",
   "status": "running",
@@ -2306,6 +2390,8 @@ Response `200 OK`:
 Response Fields:
 - `jobId`: 실행 작업 UUID
 - `simulationId`: 대상 시뮬레이션 UUID
+- `title`: 시뮬레이션 공간 안에서 실행을 구분할 제목
+- `description`: 실행 조건·목적 설명, 없으면 `null`
 - `resultId`: 동기화된 결과 UUID, 결과 레코드가 아직 만들어지지 않았으면 `null`
 - `labJobId`: 외부 랩서버 작업 식별자
 - `status`: 작업 상태
@@ -2329,6 +2415,7 @@ Response Fields:
 - `sync=true` 이면 대상 `labJobId` 기준으로 랩서버 HTTP 상태 상세(Gateway `GET /api/v1/users/{userUuid}/simulations/{labJobId}`)를 조회해 실행 상태와 MPI 자원 정보를 동기화한다. 랩서버 응답이 `response`/`data` 로 감싸진 경우 상위 `status` 보다 내부 `state` 를 실제 실행 상태로 우선한다.
 - `sync=false` 이면 랩서버를 호출하지 않고 `simulation_jobs` 캐시만 반환한다.
 - `parameterSnapshot`, `finalParameterSnapshot`, `inputFile` 은 `simulation_jobs` 에 저장된 제출 시점 snapshot 을 반환한다. `inputFile`은 outbound request이며 실제 `AA_PFM_input.TXT`는 Lab Server가 생성한다. 마이그레이션 이전 job은 snapshot 컬럼이 `NULL`일 수 있으므로 해당 필드는 `null`일 수 있다.
+- `title`, `description`은 Lab 상태와 독립적인 API 서버 Job metadata다. 기존 행의 제목이 비어 있으면 조회 응답에서 `jobId`를 제목으로 사용한다.
 - 직전 랩서버 상태 상세 동기화에서 `502`, `503`, `504`, `530` 같은 일시 업스트림 실패가 발생한 `jobId` 는 짧은 메모리 쿨다운 동안 재동기화를 건너뛰고 DB 캐시를 반환할 수 있다.
 - 이미 `completed`, `failed`, `cancelled`로 확정된 job에 MPI snapshot이 없어서 상태 상세를 다시 조회하더라도 stale `pending`/`building`/`running`/`stopping` 응답으로 terminal 상태를 되돌리지 않는다. 이 경우 기존 `status`, `progress`, `currentStep`, `errorMessage`, lifecycle 시각과 terminal `latestProgressData`를 보존하고, 타입과 값이 검증된 `mpiNodes`/`mpiProcesses`만 보강한다. 부모 시뮬레이션 상태도 non-terminal로 회귀시키지 않는다.
 - 결과 메타데이터(output summary/fields/log/basic) 동기화는 본 엔드포인트에서 수행하지 않는다. 결과는 사용자가 결과 도메인 엔드포인트(`GET /results/{resultId}` 등)를 조회할 때 동기화된다.
@@ -2345,6 +2432,227 @@ Error:
 - `UNAUTHORIZED`: 인증 실패
 - `FORBIDDEN`: 접근 권한 없음
 - `NOT_FOUND`: 실행 작업 없음
+
+## PATCH /api/v1/jobs/{jobId}
+
+설명:
+본인이 소유한 실행 작업의 제목을 변경한다.
+
+Request Path:
+- `jobId` (`string`, required): 실행 작업 UUID
+
+Request Query:
+- 없음
+
+Request Body:
+
+```json
+{
+  "title": "수정된 냉각 속도 비교 실험"
+}
+```
+
+Request Fields:
+- `title` (`string`, required, 1~200자): 변경할 실행 작업 제목. 앞뒤 공백 제거 후 빈 문자열일 수 없다.
+
+Response `200 OK`:
+
+```json
+{
+  "jobId": "job-uuid",
+  "title": "수정된 냉각 속도 비교 실험",
+  "description": "냉각 속도 -10 조건"
+}
+```
+
+Response Fields:
+- `jobId`: 실행 작업 UUID
+- `title`: 변경 후 실행 작업 제목
+- `description`: 기존 실행 작업 설명, 없으면 `null`
+
+현재 구현 규칙:
+- 인증 사용자가 접근할 수 있는 실행 작업인지 먼저 검증하고 본인 소유 Job의 `title`, `updatedAt`만 partial update한다.
+- 정규화한 새 제목이 기존 제목과 같으면 DB 쓰기 없이 정상 no-op 응답을 반환한다.
+- 제목은 API 서버 로컬 메타데이터이므로 Lab Server 상태나 입력 파일을 수정하거나 외부 HTTP 호출을 수행하지 않는다.
+- 기존 제목이 비어 있어 조회에서 Job UUID를 fallback으로 표시하던 행도 명시적으로 새 제목을 저장할 수 있다.
+
+Status Code:
+- `200`: 제목 변경 성공 또는 동일 제목 no-op
+- `401`: 인증 실패
+- `403`: 접근 권한 없음
+- `404`: 실행 작업 없음
+- `409`: 접근 확인 뒤 실행 작업이 변경되거나 사라져 partial update 실패
+- `422`: 요청 본문 형식 또는 제목 길이 오류
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 접근 권한 없음
+- `NOT_FOUND`: 실행 작업 없음
+- `CONFLICT`: 제목 변경 시점의 작업 정보 충돌
+- FastAPI 기본 validation 응답: `title`이 없거나 문자열이 아니거나 허용 길이를 벗어남
+
+## GET /api/v1/jobs/{jobId}/input
+
+설명:
+본인이 소유한 과거 실행의 실제 Lab `AA_PFM_input.TXT` 원문을 작업 제목·설명과 함께 조회한다.
+
+Request Path:
+- `jobId` (`string`, required): API 서버 실행 작업 UUID
+
+Request Query:
+- 없음
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+
+```json
+{
+  "jobId": "job-uuid",
+  "title": "냉각 속도 비교 실험",
+  "description": "냉각 속도 -10 조건",
+  "filename": "AA_PFM_input.TXT",
+  "content": "IMORI=100\nJMORI=1\nKMORI=100",
+  "contentEncoding": "utf-8",
+  "mediaType": "text/plain",
+  "sizeBytes": 31
+}
+```
+
+Response Fields:
+- `jobId`: API 서버 실행 작업 UUID
+- `title`: 실행 작업 제목
+- `description`: 실행 작업 설명, 없으면 `null`
+- `filename`: Lab이 반환한 입력 파일명
+- `content`: 실제 저장된 Lab 입력 파일 UTF-8 원문
+- `contentEncoding`: 항상 `utf-8`
+- `mediaType`: 항상 `text/plain`
+- `sizeBytes`: 원본 입력 파일 byte 크기
+
+현재 구현 규칙:
+- API 서버 Job 소유권을 먼저 검증하고 저장된 `ownerAccountId`와 `labJobId`만 Lab path에 사용한다. 클라이언트가 Lab 사용자 또는 작업 식별자를 전달할 수 없다.
+- 미리보기는 Job의 `title`, nullable `description`을 항상 함께 반환하며, 기존 빈 제목은 `jobId`로 대체한다.
+- Lab `user_uuid`, `simulation_id`, `simulation_name`이 저장된 Job 매핑과 일치하고 exact response shape가 유효할 때만 공개 DTO로 변환한다.
+- Lab 내부 절대 경로, 사용자 namespace와 Lab 작업 식별자는 응답에 포함하지 않는다.
+- 기존 job 상세의 `inputFile`은 제출 당시 API 서버 outbound JSON snapshot이고, 이 endpoint의 `content`는 Lab이 보관한 실제 solver input 원문이므로 의미가 다르다.
+- `LabServerGateway.fetch_simulation_job_input_preview()`은 공개 Lab Gateway의 `/input` 경로에 API Key를 포함한 실제 GET 요청을 보내며 30초 timeout과 읽기 재시도 정책을 적용한다. 입력 파일 `content`는 운영 로그 응답 요약에서 제외한다.
+
+Status Code:
+- `200`: 조회 성공
+- `401`: 인증 실패
+- `403`: 실행 작업 접근 권한 없음
+- `404`: API 서버 Job 또는 Lab 입력 파일 없음
+- `409`: Job에 `labJobId`가 없거나 Lab 입력 조회 충돌
+- `502`: Lab 응답 계약 불일치 또는 비재시도 업스트림 실패
+- `503`: 재시도 가능한 Lab 연결/timeout 실패 또는 과거 입력 서비스 조립 불가
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 접근 권한 없음
+- `NOT_FOUND`: API 서버 실행 작업 없음
+- `LAB_JOB_ID_REQUIRED`: Lab 작업 식별자 없음
+- `HISTORICAL_INPUT_NOT_FOUND`: Lab 입력 파일 없음
+- `HISTORICAL_INPUT_CONFLICT`: Lab 입력 조회 충돌
+- `HISTORICAL_INPUT_UPSTREAM_ERROR`: Lab 과거 입력 조회 실패
+- `INVALID_HISTORICAL_INPUT_RESPONSE`: Lab 입력 원문 응답 계약 불일치
+- `HISTORICAL_INPUT_UNAVAILABLE`: 과거 입력 서비스 조립 불가 또는 비정상 무응답
+
+## GET /api/v1/jobs/{jobId}/input-payload
+
+설명:
+본인이 소유한 과거 실행을 새 수동 시뮬레이션으로 불러올 수 있도록 current dictionary/template version 기반 payload를 작업 제목·설명과 함께 조회한다.
+
+Request Path:
+- `jobId` (`string`, required): API 서버 실행 작업 UUID
+
+Request Query:
+- 없음
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+
+```json
+{
+  "jobId": "job-uuid",
+  "title": "냉각 속도 비교 실험",
+  "description": "냉각 속도 -10 조건",
+  "inputTemplate": "alsi_dendritic",
+  "alloyType": "aluminum",
+  "dictionaryVersion": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+  "inputTemplateVersion": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  "parameterCount": 2,
+  "requestPayload": {
+    "simulationName": null,
+    "alloyType": "aluminum",
+    "inputTemplate": "alsi_dendritic",
+    "inputTemplateVersion": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "parameterDictionaryVersion": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "parameters": [
+      {
+        "parameterName": "Alloy element",
+        "occurrence": 1,
+        "value": "AL"
+      },
+      {
+        "parameterName": "Alloy element",
+        "occurrence": 2,
+        "value": "SI"
+      }
+    ],
+    "mpiNodes": []
+  },
+  "unmappedInputNames": []
+}
+```
+
+Response Fields:
+- `jobId`: API 서버 실행 작업 UUID
+- `title`: 실행 작업 제목
+- `description`: 실행 작업 설명, 없으면 `null`
+- `inputTemplate`: 원본 job의 공식 calculation case
+- `alloyType`: `aluminum` 또는 `ndfeb`
+- `dictionaryVersion`: 응답 시점 current parameter dictionary SHA-256
+- `inputTemplateVersion`: 응답 시점 current official template SHA-256
+- `parameterCount`: `requestPayload.parameters` 개수
+- `requestPayload.simulationName`: 항상 `null`; 새 시뮬레이션 생성 시 API 서버가 새 이름을 관리한다.
+- `requestPayload.alloyType`: 최상위 `alloyType`과 같은 값
+- `requestPayload.inputTemplate`: 최상위 `inputTemplate`과 같은 값
+- `requestPayload.inputTemplateVersion`: 최상위 `inputTemplateVersion`과 같은 값
+- `requestPayload.parameterDictionaryVersion`: 최상위 `dictionaryVersion`과 같은 값
+- `requestPayload.parameters[]`: ordered public parameter identity와 저장 input의 exact `string|null` literal
+- `requestPayload.mpiNodes`: 항상 빈 배열; 새 실행의 MPI 선택을 과거 job에서 자동 복사하지 않는다.
+- `unmappedInputNames`: current dictionary로 표현할 수 없는 active input 이름
+
+현재 구현 규칙:
+- Job 소유권, `(ownerAccountId, labJobId)`, 저장된 `labSimulationName`과 Lab 응답 식별자를 exact 비교한다.
+- 기존 Job 제목이 비어 있으면 `jobId`를 제목으로 반환하고 설명은 저장된 nullable 값을 유지한다.
+- 공식 7개 `inputTemplate`과 `alloyType` family 조합, 두 SHA-256, parameter count, 중복 없는 `(parameterName, occurrence)`, `string|null` value와 배열 순서를 검증한다.
+- GET은 `unmappedInputNames`를 그대로 제공하지만 raw input name을 `parameters`에 합치거나 의미를 추정하지 않는다.
+- 이 응답을 새 세션으로 직접 불러오려면 `POST /api/v1/simulations`에 `sourceJobId=jobId`를 지정한다. `unmappedInputNames`가 있으면 자동 불러오기는 `409`로 중단된다.
+- `LabServerGateway.fetch_simulation_job_input_payload()`은 공개 Lab Gateway의 `/input-payload` 경로에 API Key를 포함한 실제 GET 요청을 보내며 30초 timeout과 읽기 재시도 정책을 적용한다. `requestPayload`, ordered parameter 값과 `unmappedInputNames`는 운영 로그 응답 요약에서 제외한다.
+
+Status Code:
+- `200`: 조회 성공
+- `401`: 인증 실패
+- `403`: 실행 작업 접근 권한 없음
+- `404`: API 서버 Job 또는 Lab 저장 input 없음
+- `409`: Job에 `labJobId`가 없거나 Lab current payload 구성 충돌
+- `502`: Lab 응답 계약 불일치 또는 비재시도 업스트림 실패
+- `503`: 재시도 가능한 Lab 연결/timeout 실패 또는 과거 입력 서비스 조립 불가
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 접근 권한 없음
+- `NOT_FOUND`: API 서버 실행 작업 없음
+- `LAB_JOB_ID_REQUIRED`: Lab 작업 식별자 없음
+- `HISTORICAL_INPUT_NOT_FOUND`: Lab 저장 input 없음
+- `HISTORICAL_INPUT_CONFLICT`: current payload 구성 충돌
+- `HISTORICAL_INPUT_UPSTREAM_ERROR`: Lab 과거 입력 조회 실패
+- `INVALID_HISTORICAL_INPUT_RESPONSE`: Lab 재사용 payload 계약 불일치
+- `HISTORICAL_INPUT_UNAVAILABLE`: 과거 입력 서비스 조립 불가 또는 비정상 무응답
 
 ## POST /api/v1/jobs/{jobId}/cancel
 

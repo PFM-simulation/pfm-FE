@@ -66,6 +66,7 @@ export interface ListSimulationsResponse {
 export interface CreateSimulationBody {
   title: string;
   chatSessionId?: string | null;
+  sourceJobId?: string;
 }
 
 export const LAB_SIMULATION_PREVIEW_FILENAME = 'lab-simulation-request.json';
@@ -196,6 +197,7 @@ export async function createSimulation(body: CreateSimulationBody): Promise<Simu
     body: JSON.stringify({
       title: body.title,
       ...(body.chatSessionId != null ? { chatSessionId: body.chatSessionId } : {}),
+      ...(body.sourceJobId !== undefined ? { sourceJobId: body.sourceJobId } : {}),
     }),
   });
 

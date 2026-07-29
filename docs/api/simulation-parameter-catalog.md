@@ -14,6 +14,8 @@ This document describes the dynamic Lab parameter dictionary used by the `/simul
 - Non-null parameter values are exact strings. The frontend does not parse or normalize numeric, boolean, element, phase, whitespace, alias, or scientific-notation literals.
 - The parameter-only browser `localStorage` store saves the complete current manual editable model on every input change. A locally persisted draft whose dynamic dictionary/template contract cannot be verified is discarded instead of being converted through the retired raw-key catalog.
 - A selected-template draft is restored only after its `alloyType`, template slug/version, dictionary version, and ordered identities match the current template-detail payload. A stale draft is replaced with that current payload before it can be saved.
+- In a new session, selecting a template first asks whether to load a matching historical experiment or create a new draft. `Create new` preserves the template identity/version and complete ordered identities but replaces every editable `value` with `null`.
+- Historical import previews the selected Job's actual solver input through `GET /api/v1/jobs/{jobId}/input`, then reads `GET /api/v1/jobs/{jobId}/input-payload` only when the user confirms import and creates the new simulation with `sourceJobId`. The frontend does not merge raw input names or locally convert the historical payload.
 
 ## Parameter editor categories
 

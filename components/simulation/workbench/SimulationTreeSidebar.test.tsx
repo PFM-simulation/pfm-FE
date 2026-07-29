@@ -74,6 +74,16 @@ const sharedJob: JobSummary = {
   finishedAt: '2026-05-15T00:02:00.000Z',
 };
 
+function createDeferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((promiseResolve, promiseReject) => {
+    resolve = promiseResolve;
+    reject = promiseReject;
+  });
+  return { promise, resolve, reject };
+}
+
 const renamedSession: ChatSessionSummary = {
   ...sessions[0],
   title: 'Renamed Session',
@@ -274,6 +284,66 @@ describe('SimulationTreeSidebar session actions', () => {
 
     await user.click(screen.getByRole('button', { name: /Simulation A/ }));
     expect(onSelectSimulation).toHaveBeenCalledTimes(1);
+  });
+
+  it('finishes independent job loads when multiple sessions are expanded quickly', async () => {
+    const user = userEvent.setup();
+    const sessionBWithSimulation = {
+      ...sessions[1],
+      linkedSimulationId: 'sim-b',
+    };
+    const simulationB: SimulationSummary = {
+      ...simulations[0],
+      simulationId: 'sim-b',
+      title: 'Simulation B',
+    };
+    const jobA = {
+      ...sharedJob,
+      jobId: 'job-a-1234',
+    };
+    const jobB = {
+      ...sharedJob,
+      jobId: 'job-b-1234',
+    };
+    const jobRequests = new Map<
+      string,
+      ReturnType<typeof createDeferred<{ items: JobSummary[] }>>
+    >();
+    vi.mocked(listChatSessions).mockResolvedValue(
+      makeSessionListResponse([sessions[0], sessionBWithSimulation]),
+    );
+    vi.mocked(listSimulations).mockResolvedValue({
+      items: [simulations[0], simulationB],
+      page: 1,
+      size: 100,
+      total: 2,
+    });
+    vi.mocked(listSimulationJobs).mockImplementation((simulationId) => {
+      const request = createDeferred<{ items: JobSummary[] }>();
+      jobRequests.set(simulationId, request);
+      return request.promise;
+    });
+
+    renderSidebar();
+
+    const sessionAToggle = await screen.findByRole('button', { name: 'Session A: Expand' });
+    const sessionBToggle = await screen.findByRole('button', { name: 'Session B: Expand' });
+    await user.click(sessionAToggle);
+    await user.click(sessionBToggle);
+
+    await waitFor(() => {
+      expect(jobRequests.size).toBe(2);
+    });
+    expect(listSimulationJobs).toHaveBeenCalledWith('sim-a', { sync: false });
+    expect(listSimulationJobs).toHaveBeenCalledWith('sim-b', { sync: false });
+
+    jobRequests.get('sim-b')?.resolve({ items: [jobB] });
+    expect(await screen.findByTitle(jobB.jobId)).toBeInTheDocument();
+    expect(screen.queryByTitle(jobA.jobId)).not.toBeInTheDocument();
+
+    jobRequests.get('sim-a')?.resolve({ items: [jobA] });
+    expect(await screen.findByTitle(jobA.jobId)).toBeInTheDocument();
+    expect(screen.getByTitle(jobB.jobId)).toBeInTheDocument();
   });
 
   it('renames a chat session through the chat session helper', async () => {

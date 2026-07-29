@@ -17,17 +17,76 @@ export type {
 } from './sharedTypes';
 
 export interface SubmitSimulationJobBody {
+  title?: string | null;
+  description?: string | null;
   autoVisualization: boolean;
+  mpiNodes?: string[];
 }
 
 export interface SubmitSimulationJobResponse {
   jobId: string;
   simulationId: string;
+  title: string;
+  description: string | null;
   status: JobStatus;
   submittedAt: string;
   labJobId: string | null;
   warnings: Array<Record<string, unknown>>;
   expectedProcessCount: number | null;
+}
+
+export interface HistoricalJobInputSummary {
+  jobId: string;
+  title: string;
+}
+
+export interface HistoricalJobInputListParams {
+  page?: number;
+  pageSize?: number;
+  title?: string;
+}
+
+export interface HistoricalJobInputListResponse {
+  items: HistoricalJobInputSummary[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+
+export interface HistoricalJobInputFile {
+  jobId: string;
+  title: string;
+  description: string | null;
+  filename: string;
+  content: string;
+  contentEncoding: 'utf-8';
+  mediaType: 'text/plain';
+  sizeBytes: number;
+}
+
+export interface HistoricalJobInputPayload {
+  jobId: string;
+  title: string;
+  description: string | null;
+  inputTemplate: string;
+  alloyType: 'aluminum' | 'ndfeb';
+  dictionaryVersion: string;
+  inputTemplateVersion: string;
+  parameterCount: number;
+  requestPayload: {
+    simulationName: null;
+    alloyType: 'aluminum' | 'ndfeb';
+    inputTemplate: string;
+    inputTemplateVersion: string;
+    parameterDictionaryVersion: string;
+    parameters: Array<{
+      parameterName: string;
+      occurrence: number;
+      value: string | null;
+    }>;
+    mpiNodes: [];
+  };
+  unmappedInputNames: string[];
 }
 
 export interface CancelledJobResponse {
@@ -70,9 +129,38 @@ export function submitSimulationJob(
   return apiRequest<SubmitSimulationJobResponse>(`/api/v1/simulations/${encodePathSegment(simulationId)}/jobs`, {
     method: 'POST',
     body: JSON.stringify({
+      ...(body.title != null && body.title.trim() !== ''
+        ? { title: body.title.trim() }
+        : {}),
+      ...(body.description != null ? { description: body.description } : {}),
       autoVisualization: body.autoVisualization,
+      ...(body.mpiNodes !== undefined ? { mpiNodes: body.mpiNodes } : {}),
     }),
   });
+}
+
+export function listHistoricalJobInputs(
+  params: HistoricalJobInputListParams = {},
+): Promise<HistoricalJobInputListResponse> {
+  return apiRequest<HistoricalJobInputListResponse>(
+    withQuery('/api/v1/job-inputs', params),
+  );
+}
+
+export function getHistoricalJobInputPayload(
+  jobId: string,
+): Promise<HistoricalJobInputPayload> {
+  return apiRequest<HistoricalJobInputPayload>(
+    `/api/v1/jobs/${encodePathSegment(jobId)}/input-payload`,
+  );
+}
+
+export function getHistoricalJobInputFile(
+  jobId: string,
+): Promise<HistoricalJobInputFile> {
+  return apiRequest<HistoricalJobInputFile>(
+    `/api/v1/jobs/${encodePathSegment(jobId)}/input`,
+  );
 }
 
 export function listSimulationJobs(

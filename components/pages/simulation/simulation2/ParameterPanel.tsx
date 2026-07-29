@@ -1,6 +1,9 @@
 import { useId, useRef, useState } from 'react';
 
-import { AlertTriangle, CheckCircle2 } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+} from 'lucide-react';
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
@@ -87,9 +90,13 @@ function formatWarningValue(value: unknown): string {
   }
 }
 
+const CREATE_BLANK_TEMPLATE_VALUE = '__create-blank-template__';
+const IMPORT_HISTORICAL_TEMPLATE_VALUE = '__import-historical-template__';
+
 interface ParameterPanelProps {
   editableParams: EditableSimulationParameters;
   inputTemplates: SimulationInputTemplateSummary[];
+  isBlankTemplateSelected?: boolean;
   autoFocusFirstParameter?: boolean;
   hasUnsavedChanges: boolean;
   validationErrorDetails: WorkflowState['errorDetails'] | null;
@@ -98,6 +105,8 @@ interface ParameterPanelProps {
   isSubmissionLocked?: boolean;
   warnings: WorkflowState['warnings'];
   onInputTemplateChange: (inputTemplate: string) => void | Promise<void>;
+  onCreateBlankParameters: () => void | Promise<void>;
+  onImportHistoricalParameters: () => void;
   onParameterValueChange: (
     parameterName: string,
     occurrence: number,
@@ -113,6 +122,7 @@ interface ParameterPanelProps {
 export function ParameterPanel({
   editableParams,
   inputTemplates,
+  isBlankTemplateSelected = false,
   autoFocusFirstParameter = false,
   hasUnsavedChanges,
   validationErrorDetails,
@@ -121,6 +131,8 @@ export function ParameterPanel({
   isSubmissionLocked = false,
   warnings,
   onInputTemplateChange,
+  onCreateBlankParameters,
+  onImportHistoricalParameters,
   onParameterValueChange,
   onParameterListValueChange,
   onSaveParameters,
@@ -158,10 +170,28 @@ export function ParameterPanel({
       .map(getParameterIndexFromValidationPath)
       .filter((index): index is number => index !== null),
   );
+  const selectedTemplate = isBlankTemplateSelected
+    ? CREATE_BLANK_TEMPLATE_VALUE
+    : editableParams.inputTemplate ?? '';
   const hasTemplate = !!editableParams.inputTemplate;
+  const shouldShowParameterFields = hasTemplate
+    || (isBlankTemplateSelected && editableParams.parameters.length > 0);
   const parameterGroups = groupParametersByCategory(editableParams.parameters);
   const templateLabel = language === 'ko' ? '입력 템플릿' : 'Input template';
   const alloyTypeLabel = language === 'ko' ? '합금 계열' : 'Alloy family';
+  const templateChoiceHelpId = `${fieldIdPrefix}-template-choice-help`;
+
+  const handleTemplateSelection = (value: string) => {
+    if (value === IMPORT_HISTORICAL_TEMPLATE_VALUE) {
+      onImportHistoricalParameters();
+      return;
+    }
+    if (value === CREATE_BLANK_TEMPLATE_VALUE) {
+      void onCreateBlankParameters();
+      return;
+    }
+    void onInputTemplateChange(value);
+  };
 
   const focusFirstParameterForTemplate = (
     element: HTMLInputElement | null,
@@ -220,18 +250,38 @@ export function ParameterPanel({
             <select
               id={`${fieldIdPrefix}-template`}
               name="inputTemplate"
-              value={editableParams.inputTemplate ?? ''}
+              value={selectedTemplate}
               disabled={isLoading || isSubmissionLocked}
-              onChange={event => void onInputTemplateChange(event.target.value)}
+              aria-describedby={templateChoiceHelpId}
+              onChange={event => handleTemplateSelection(event.target.value)}
               className="flex h-10 w-full rounded-[var(--pfm-radius-control,0.5rem)] border border-input bg-background px-3 py-2 text-sm shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-[var(--pfm-primary,#07539a)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 [@media(pointer:coarse)]:h-11"
             >
-              <option value="">{language === 'ko' ? '공식 템플릿을 선택하세요' : 'Select an official template'}</option>
-              {inputTemplates.map(template => (
-                <option key={template.inputTemplate} value={template.inputTemplate}>
-                  {template.inputTemplate}
+              <option value="">
+                {language === 'ko' ? '템플릿을 선택하세요' : 'Choose a template'}
+              </option>
+              <optgroup label={language === 'ko' ? 'Lab 서버 기본 템플릿' : 'Lab server templates'}>
+                {inputTemplates.map(template => (
+                  <option key={template.inputTemplate} value={template.inputTemplate}>
+                    {template.inputTemplate}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label={language === 'ko' ? '빈 템플릿' : 'Blank template'}>
+                <option value={CREATE_BLANK_TEMPLATE_VALUE}>
+                  {language === 'ko' ? '모든 파라미터를 비우고 시작' : 'Start with blank parameters'}
                 </option>
-              ))}
+              </optgroup>
+              <optgroup label={language === 'ko' ? '과거 실험 기록' : 'Past experiment records'}>
+                <option value={IMPORT_HISTORICAL_TEMPLATE_VALUE}>
+                  {language === 'ko' ? '과거 실험 데이터 불러오기' : 'Load past experiment data'}
+                </option>
+              </optgroup>
             </select>
+            <p id={templateChoiceHelpId} className="text-xs leading-5 text-[var(--pfm-text-muted,#5d6b7c)]">
+              {language === 'ko'
+                ? 'Lab 기본값, 빈 파라미터, 과거 Job 기록 중 하나를 선택하세요.'
+                : 'Choose Lab defaults, blank parameters, or a template from a past job.'}
+            </p>
           </div>
           <dl className="min-w-32 rounded-[var(--pfm-radius-control,0.5rem)] bg-[var(--pfm-surface,#fff)] px-3 py-2 text-xs">
             <dt className="text-[var(--pfm-text-muted,#64748b)]">{alloyTypeLabel}</dt>
@@ -277,11 +327,11 @@ export function ParameterPanel({
           </div>
         )}
 
-        {!hasTemplate ? (
+        {!shouldShowParameterFields ? (
           <div className="rounded-[var(--pfm-radius-control,0.5rem)] border border-dashed border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] px-3 py-4 text-sm leading-6 text-[var(--pfm-text-muted,#64748b)]">
             {language === 'ko'
-              ? '공식 입력 템플릿을 선택하면 해당 case의 기본값과 전체 파라미터가 표시됩니다.'
-              : 'Choose an official input template to load that case’s defaults and complete parameter list.'}
+              ? '입력 템플릿 드롭다운에서 새로 만들거나 과거 Job 입력을 불러오세요.'
+              : 'Use the input template dropdown to create new parameters or load input from a past job.'}
           </div>
         ) : (
           <Accordion
