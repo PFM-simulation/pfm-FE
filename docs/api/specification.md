@@ -2047,7 +2047,7 @@ Request Query:
 - 없음
 
 Request Body:
-- `title` (`string`, required, 1~200자): 시뮬레이션 공간 안에서 실행을 구분할 제목. 가장자리 공백 제거 후 빈 문자열일 수 없다.
+- `title` (`string`, optional, 1~200자): 시뮬레이션 공간 안에서 실행을 구분할 제목. 공백 제거 후 빈 값이면 요청에서 생략한다.
 - `description` (`string`, optional, 최대 2000자): 실행 조건, 목적 또는 비교 기준 설명. 빈 문자열은 저장 시 `null`로 정규화한다.
 - `autoVisualization` (`boolean`, required): 자동 시각화 요청 여부
 - `mpiNodes` (`string[]`, optional, 기본값 `[]`): Lab에 전달할 MPI 노드/슬롯 목록. 빈 배열이면 payload에서 생략해 Lab의 live 자동 배정을 사용한다.
@@ -2084,7 +2084,7 @@ Response Fields:
 현재 구현 규칙:
 - 수동 PUT 또는 검증된 LLM 응답으로 `parameters.contract="lab_parameter_dictionary_v1"` snapshot을 저장해 실행 가능해진 시뮬레이션만 제출할 수 있다.
 - 같은 시뮬레이션에 `submitted`, `pending`, `running` 작업이 이미 있으면 새 작업을 만들 수 없다.
-- 사용자 제목과 설명은 Lab payload와 분리해 `simulation_jobs`에 저장한다. 신규 Job 제목은 필수이며 가장자리 공백을 제거해 저장한다.
+- 사용자 제목과 설명은 Lab payload와 분리해 `simulation_jobs`에 저장한다. 신규 Job 제목은 선택이며 값이 있으면 가장자리 공백을 제거해 저장한다.
 - 구 typed `elements`, `composition`, `phases`, 물리 field 기반 snapshot은 `422 legacy_contract_not_supported`로 외부 호출 전에 거부한다.
 - 제출 직전에 case family, dictionary/template version 형식, identity 중복과 runtime literal 안전성을 다시 검사한다. 기존 snapshot의 `inputTemplateVersion` 키 누락은 optional precondition 미사용으로 호환한다.
 - canonical 경로는 생성 출처와 `PFM_LOCAL_PARAMETER_VALIDATION_ENABLED` 값에 무관하게 `SimulationPayloadPreprocessor`를 우회한다. `value`의 `string|null`을 숫자·boolean·원소·phase alias로 바꾸거나 MPI 값을 추론하지 않는다.

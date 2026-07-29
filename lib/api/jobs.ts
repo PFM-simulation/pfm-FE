@@ -17,7 +17,7 @@ export type {
 } from './sharedTypes';
 
 export interface SubmitSimulationJobBody {
-  title: string;
+  title?: string | null;
   description?: string | null;
   autoVisualization: boolean;
   mpiNodes?: string[];
@@ -129,7 +129,9 @@ export function submitSimulationJob(
   return apiRequest<SubmitSimulationJobResponse>(`/api/v1/simulations/${encodePathSegment(simulationId)}/jobs`, {
     method: 'POST',
     body: JSON.stringify({
-      title: body.title,
+      ...(body.title != null && body.title.trim() !== ''
+        ? { title: body.title.trim() }
+        : {}),
       ...(body.description != null ? { description: body.description } : {}),
       autoVisualization: body.autoVisualization,
       ...(body.mpiNodes !== undefined ? { mpiNodes: body.mpiNodes } : {}),

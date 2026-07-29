@@ -86,6 +86,22 @@ describe('jobs API', () => {
     });
   });
 
+  it('omits an empty optional title from the simulation job body', async () => {
+    vi.mocked(apiRequest).mockResolvedValue({ jobId: 'job-1', status: 'submitted' });
+
+    await submitSimulationJob('sim/1', {
+      title: '   ',
+      autoVisualization: false,
+    });
+
+    expect(apiRequest).toHaveBeenCalledWith('/api/v1/simulations/sim%2F1/jobs', {
+      method: 'POST',
+      body: JSON.stringify({
+        autoVisualization: false,
+      }),
+    });
+  });
+
   it('lists reusable jobs and reads their input file and canonical payload', async () => {
     vi.mocked(apiRequest).mockResolvedValue({});
 

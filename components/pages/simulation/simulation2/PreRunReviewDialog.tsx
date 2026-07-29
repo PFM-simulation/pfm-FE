@@ -32,7 +32,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 
 export interface PreRunJobMetadata {
-  title: string;
+  title: string | null;
   description: string | null;
 }
 
@@ -87,7 +87,6 @@ export function PreRunReviewDialog({
   const [jobTitle, setJobTitle] = useState(() => simulationTitle.slice(0, 200));
   const [jobDescription, setJobDescription] = useState('');
   const wasOpenRef = useRef(open);
-  const hasTitleError = jobTitle.trim().length === 0;
 
   useEffect(() => {
     if (open && !wasOpenRef.current) {
@@ -99,12 +98,12 @@ export function PreRunReviewDialog({
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const title = jobTitle.trim();
-    if (!title || isVerifying || error || !simulationId) return;
+    if (isVerifying || error || !simulationId) return;
 
+    const title = jobTitle.trim();
     const description = jobDescription.trim();
     void onConfirm({
-      title,
+      title: title || null,
       description: description || null,
     });
   };
@@ -156,30 +155,24 @@ export function PreRunReviewDialog({
                 <div className="space-y-1.5">
                   <Label htmlFor="run-job-title" className="text-[var(--pfm-text,#132238)]">
                     {t('simulation2.runReview.jobTitle')}
-                    <span className="ml-1 text-red-700" aria-hidden="true">*</span>
+                    <span className="ml-1 text-xs font-normal text-[var(--pfm-text-muted,#5d6b7c)]">
+                      {t('simulation2.runReview.optional')}
+                    </span>
                   </Label>
                   <Input
                     id="run-job-title"
                     value={jobTitle}
                     maxLength={200}
-                    required
                     autoFocus
                     disabled={isVerifying}
-                    aria-invalid={hasTitleError}
-                    aria-describedby={hasTitleError ? 'run-job-title-error' : 'run-job-title-help'}
+                    aria-describedby="run-job-title-help"
                     placeholder={t('simulation2.runReview.jobTitlePlaceholder')}
                     className="border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)]"
                     onChange={(event) => setJobTitle(event.target.value)}
                   />
-                  {hasTitleError ? (
-                    <p id="run-job-title-error" role="alert" className="text-xs text-red-700">
-                      {t('simulation2.runReview.jobTitleRequired')}
-                    </p>
-                  ) : (
-                    <p id="run-job-title-help" className="text-xs text-[var(--pfm-text-muted,#5d6b7c)]">
-                      {t('simulation2.runReview.jobTitleHelp')}
-                    </p>
-                  )}
+                  <p id="run-job-title-help" className="text-xs text-[var(--pfm-text-muted,#5d6b7c)]">
+                    {t('simulation2.runReview.jobTitleHelp')}
+                  </p>
                 </div>
 
                 <div className="space-y-1.5">
@@ -262,7 +255,7 @@ export function PreRunReviewDialog({
             <Button
               type="submit"
               className="min-h-11 bg-[var(--pfm-primary,#07539a)] px-5 text-white hover:brightness-95"
-              disabled={isVerifying || !!error || !simulationId || hasTitleError}
+              disabled={isVerifying || !!error || !simulationId}
             >
               {isVerifying ? t('simulation2.runReview.verifying') : t('simulation2.runReview.confirm')}
             </Button>

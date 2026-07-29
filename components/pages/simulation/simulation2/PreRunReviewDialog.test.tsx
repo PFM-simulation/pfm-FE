@@ -41,15 +41,21 @@ describe('PreRunReviewDialog', () => {
     });
   });
 
-  it('requires a job title and submits trimmed record metadata', async () => {
+  it('allows an omitted job title and submits trimmed record metadata', async () => {
     const user = userEvent.setup();
     const props = renderDialog();
     const titleInput = screen.getByRole('textbox', { name: /Job title/ });
     const descriptionInput = screen.getByRole('textbox', { name: /Description/ });
 
     await user.clear(titleInput);
-    expect(screen.getByRole('alert')).toHaveTextContent('Enter a job title');
-    expect(screen.getByRole('button', { name: 'Verify and run' })).toBeDisabled();
+    expect(screen.getByText('Optional · up to 200 characters')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Verify and run' })).toBeEnabled();
+    await user.click(screen.getByRole('button', { name: 'Verify and run' }));
+
+    expect(props.onConfirm).toHaveBeenLastCalledWith({
+      title: null,
+      description: null,
+    });
 
     await user.type(titleInput, '  Cooling-rate comparison  ');
     await user.type(descriptionInput, '  Compare the slower cooling profile.  ');
