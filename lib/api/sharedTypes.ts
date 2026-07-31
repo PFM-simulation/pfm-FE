@@ -28,7 +28,13 @@ export const RESULT_FILE_TYPES = ['input', 'output', 'log', 'metadata', 'image',
 
 export type ResultFileType = (typeof RESULT_FILE_TYPES)[number];
 
-export const VISUALIZATION_STATUSES = ['created', 'active', 'closed', 'failed'] as const;
+export const VISUALIZATION_STATUSES = [
+  'created',
+  'active',
+  'closing',
+  'closed',
+  'failed',
+] as const;
 
 export type VisualizationStatus = (typeof VISUALIZATION_STATUSES)[number];
 
@@ -53,6 +59,11 @@ export interface SimulationWarning {
   [key: string]: unknown;
 }
 
+/**
+ * Simulation detail may contain either a legacy typed snapshot or the current
+ * Lab dictionary snapshot persisted by manual PUT or validated LLM output.
+ * Resource-specific code narrows it at its boundary.
+ */
 export type SimulationParametersDto = Record<string, unknown>;
 
 export interface SyncOption {
@@ -62,6 +73,8 @@ export interface SyncOption {
 export interface JobSummary {
   jobId: string;
   status: JobStatus;
+  title: string;
+  description: string | null;
   mpiNodes: string[];
   mpiProcesses: number | null;
   submittedAt: string;

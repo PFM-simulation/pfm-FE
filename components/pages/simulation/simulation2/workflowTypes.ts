@@ -1,11 +1,14 @@
 import type {
-  Composition,
   JobEvent,
   JobStatus,
   SimulationParametersDto,
   SimulationStatus,
   VisualizationStatus,
 } from '@/lib/api/sharedTypes';
+import type {
+  ManualSimulationAlloyType,
+  ManualSimulationParameterValue,
+} from '@/lib/api/simulations';
 
 export type {
   JobEvent,
@@ -13,6 +16,10 @@ export type {
   SimulationStatus,
   VisualizationStatus,
 } from '@/lib/api/sharedTypes';
+export type {
+  ManualSimulationAlloyType,
+  ManualSimulationParameterValue,
+} from '@/lib/api/simulations';
 export type VisualizationAvailability = 'checking' | 'available' | 'unavailable' | 'error';
 export type BackendAction = 'cancel-job' | 'open-viz' | 'close-viz' | 'resync-viz';
 
@@ -39,29 +46,14 @@ export type WorkflowStage =
   | 'failed'
   | 'cancelled';
 
-export interface WorkflowParameters extends SimulationParametersDto {
-  coolingRate?: number;
-  dimension?: string;
-  gridSize?: [number, number, number] | number[];
-  mpiPartition?: unknown[];
-}
-
-export type ManualParameterValue =
-  | string
-  | number
-  | boolean
-  | null
-  | ManualParameterValue[]
-  | { [key: string]: ManualParameterValue };
+export type WorkflowParameters = SimulationParametersDto;
 
 export interface EditableSimulationParameters {
-  alloySystem: string;
-  composition: Composition;
-  gridSize: [number, number, number];
-  coolingRate: number;
-  dimension: string;
-  simulationType: string;
-  extraParameters: Record<string, ManualParameterValue>;
+  alloyType: ManualSimulationAlloyType | null;
+  inputTemplate: string | null;
+  inputTemplateVersion: string | null;
+  parameterDictionaryVersion: string | null;
+  parameters: ManualSimulationParameterValue[];
 }
 
 export interface SimulationWarning {
@@ -101,9 +93,6 @@ export interface WorkflowState {
   totalTimesteps: number;
   currentTimestep: number;
   inputFileContent: string | null;
-  simulationType: string | null;
-  alloySystem: string | null;
-  composition: Composition | null;
   parameters: WorkflowParameters;
   isExecutable: boolean;
   missingFields: string[];

@@ -1,257 +1,268 @@
-import { useState } from 'react';
+import type { ComponentProps } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ParameterPanel } from './ParameterPanel';
 
-const editableParams = {
-  alloySystem: 'Al-Cu-Mg',
-  composition: {
-    solvent: 'Al',
-    solutes: {
-      Cu: 12.5,
-      Mg: 2,
-    },
-  },
-  gridSize: [128, 128, 64] as [number, number, number],
-  coolingRate: 6,
-  dimension: '3D',
-  simulationType: 'spinodal',
-  extraParameters: {
-    seed: 42,
-  },
+const editableParams: ComponentProps<typeof ParameterPanel>['editableParams'] = {
+  alloyType: 'aluminum',
+  inputTemplate: 'al-si-baseline',
+  inputTemplateVersion: 'template-v1',
+  parameterDictionaryVersion: 'dictionary-v1',
+  parameters: [
+    { parameterName: 'Alloy element', occurrence: 1, value: 'Al' },
+    { parameterName: 'Alloy element', occurrence: 2, value: 'Si' },
+    { parameterName: 'Cooling rate', occurrence: 1, value: '6' },
+  ],
 };
 
 const parameterPanelProps = {
   editableParams,
-  hasUnsavedChanges: false,
+  inputTemplates: [{ inputTemplate: 'al-si-baseline', alloyType: 'aluminum' }],
+  hasUnsavedChanges: true,
   validationErrorDetails: null,
   displayMissingFields: [],
-  getParameterInputClass: (_field: string, baseClass = '') => baseClass,
-  isParameterFieldInvalid: () => false,
-  manualParameterInputs: {
-    seed: '42',
-  },
-  hasInvalidNumericDraft: false,
-  invalidExtraParameterKeys: [],
   isLoading: false,
-  mpiPartition: null,
-  expectedProcessCount: null,
   warnings: [],
-  onAlloySystemChange: vi.fn(),
-  onSolventChange: vi.fn(),
-  onSoluteElementChange: vi.fn(),
-  onSoluteWeightChange: vi.fn(),
-  onAddSolute: vi.fn(),
-  onRemoveSolute: vi.fn(),
-  onCoolingRateChange: vi.fn(),
-  onDimensionChange: vi.fn(),
-  onGridSizeChange: vi.fn(),
-  onSimulationTypeChange: vi.fn(),
-  onExtraParameterChange: vi.fn(),
-  onExtraParameterRemove: vi.fn(),
+  onInputTemplateChange: vi.fn(),
+  onCreateBlankParameters: vi.fn(),
+  onImportHistoricalParameters: vi.fn(),
+  onParameterValueChange: vi.fn(),
+  onParameterListValueChange: vi.fn(),
   onSaveParameters: vi.fn(),
-};
+} satisfies ComponentProps<typeof ParameterPanel>;
+
+function getCategoryTrigger(categoryName: string, parameterCount: number) {
+  const parameterLabel = parameterCount === 1 ? 'parameter' : 'parameters';
+  return screen.getByRole('button', {
+    name: `${categoryName}, ${parameterCount} ${parameterLabel}`,
+  });
+}
 
 describe('ParameterPanel', () => {
-  it('gives every visible field a stable, unique id, name, and accessible label', () => {
-    const { container, rerender } = render(
-      <form>
-        <ParameterPanel {...parameterPanelProps} />
-      </form>,
-    );
+  it('renders runtime public parameter identities without catalog keys or trace input names', () => {
+    const { container } = render(<ParameterPanel {...parameterPanelProps} />);
 
-    const visibleInputs = Array.from(container.querySelectorAll<HTMLInputElement>('input:not([type="hidden"])'));
-    const initialIds = visibleInputs.map((input) => input.id);
-    const initialNames = visibleInputs.map((input) => input.name);
-
-    expect(visibleInputs).toHaveLength(14);
-    expect(initialIds.every(Boolean)).toBe(true);
-    expect(initialNames.every(Boolean)).toBe(true);
-    expect(new Set(initialIds)).toHaveProperty('size', initialIds.length);
-    expect(new Set(initialNames)).toHaveProperty('size', initialNames.length);
-    visibleInputs.forEach((input) => expect(input).toHaveAccessibleName());
-
-    const simulationType = screen.getByRole('combobox', { name: 'Simulation type' });
-    expect(simulationType).toHaveAttribute('id');
-    expect(container.querySelector('select[name="simulationType"]')).toBeInTheDocument();
-
-    container.querySelectorAll<HTMLLabelElement>('label').forEach((label) => {
-      expect(label.htmlFor).not.toBe('');
-      expect(container.querySelector(`[id="${label.htmlFor}"]`)).toBeInTheDocument();
-    });
-
-    rerender(
-      <form>
-        <ParameterPanel {...parameterPanelProps} />
-      </form>,
-    );
-
-    expect(
-      Array.from(container.querySelectorAll<HTMLInputElement>('input:not([type="hidden"])')).map(
-        (input) => input.id,
-      ),
-    ).toEqual(initialIds);
+    expect(screen.getByRole('combobox', { name: 'Input template' })).toHaveValue('al-si-baseline');
+    expect(screen.getByText('aluminum')).toBeInTheDocument();
+    expect(getCategoryTrigger('Elements & Composition', 1)).toBeInTheDocument();
+    expect(getCategoryTrigger('Process Conditions', 1)).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Alloy element' })).toHaveValue('Al,Si');
+    expect(screen.getByRole('textbox', { name: 'Cooling rate' })).toHaveValue('6');
+    expect(screen.queryByText(/Alloy element \(occurrence/i)).not.toBeInTheDocument();
+    expect(container.querySelector('input[name="parameter-list-0"]')).toBeInTheDocument();
+    expect(container.querySelector('input[name="parameters.0.value"]')).not.toBeInTheDocument();
+    expect(container.querySelector('input[name="parameters.AB1"]')).not.toBeInTheDocument();
+    expect(container.querySelector('input[name="parameters.contract"]')).not.toBeInTheDocument();
+    expect(screen.queryByText('AB1')).not.toBeInTheDocument();
   });
 
-  it('keeps the focused solute input mounted when its element value changes in place', () => {
-    function ControlledParameterPanel() {
-      const [params, setParams] = useState(editableParams);
-
-      const handleSoluteElementChange = (previousElement: string, nextElement: string) => {
-        setParams((currentParams) => ({
-          ...currentParams,
-          composition: {
-            ...currentParams.composition,
-            solutes: Object.fromEntries(
-              Object.entries(currentParams.composition.solutes).map(([element, ratio]) => [
-                element === previousElement ? nextElement : element,
-                ratio,
-              ]),
-            ),
-          },
-        }));
-      };
-
-      return (
-        <ParameterPanel
-          {...parameterPanelProps}
-          editableParams={params}
-          onSoluteElementChange={handleSoluteElementChange}
-        />
-      );
-    }
-
-    render(<ControlledParameterPanel />);
-
-    const elementInput = screen.getByRole('textbox', {
-      name: 'Composition 1 Parameter name',
-    });
-    elementInput.focus();
-
-    fireEvent.change(elementInput, { target: { value: 'Zn' } });
-
-    expect(screen.getByRole('textbox', { name: 'Composition 1 Parameter name' })).toBe(elementInput);
-    expect(elementInput).toHaveValue('Zn');
-    expect(elementInput).toHaveFocus();
-  });
-
-  it('associates missing fields and validation errors with their inputs', () => {
+  it('uses the selected template and public parameter identity for callbacks', () => {
+    const onInputTemplateChange = vi.fn();
+    const onParameterListValueChange = vi.fn();
     render(
       <ParameterPanel
         {...parameterPanelProps}
-        displayMissingFields={['cooling_rate', 'grid_size', 'parameters.seed']}
-        isParameterFieldInvalid={field => field === 'dimension' || field === 'seed'}
+        onInputTemplateChange={onInputTemplateChange}
+        onParameterListValueChange={onParameterListValueChange}
       />,
     );
 
-    const coolingRate = screen.getByRole('textbox', { name: 'Cooling rate' });
-    const gridSize = screen.getByRole('textbox', { name: 'Grid size 1' });
-    const dimension = screen.getByRole('textbox', { name: 'Dimension' });
-    const extraParameter = screen.getByRole('textbox', { name: 'Extra parameters seed Value' });
-    const alloySystem = screen.getByRole('textbox', { name: 'Alloy system' });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Input template' }), {
+      target: { value: '' },
+    });
+    expect(onInputTemplateChange).toHaveBeenCalledWith('');
 
-    expect(coolingRate).toHaveAttribute('aria-invalid', 'true');
-    expect(gridSize).toHaveAttribute('aria-invalid', 'true');
-    expect(dimension).toHaveAttribute('aria-invalid', 'true');
-    expect(extraParameter).toHaveAttribute('aria-invalid', 'true');
-    expect(extraParameter).toHaveAttribute('aria-describedby');
-    expect(alloySystem).not.toHaveAttribute('aria-invalid', 'true');
+    const alloyElements = screen.getByRole('textbox', { name: 'Alloy element' });
+    fireEvent.change(alloyElements, { target: { value: 'Al,Fe,Zn' } });
+    expect(onParameterListValueChange)
+      .toHaveBeenLastCalledWith('Alloy element', ['Al', 'Fe', 'Zn']);
 
-    const describedBy = coolingRate.getAttribute('aria-describedby');
-    expect(describedBy).toBeTruthy();
-    expect(document.getElementById(describedBy!)).toHaveTextContent('cooling_rate');
+    fireEvent.change(alloyElements, { target: { value: '' } });
+    expect(onParameterListValueChange).toHaveBeenLastCalledWith('Alloy element', [null]);
   });
 
-  it('shows backend parameter warnings with corrected values', () => {
-    render(
-      <ParameterPanel
-        {...parameterPanelProps}
-        warnings={[
-          {
-            field: 'cooling_rate',
-            message: 'Cooling rate was clamped to the supported range.',
-            from: -200,
-            to: -100,
-          },
-        ]}
-      />,
-    );
-
-    expect(screen.getByText('Cooling rate was clamped to the supported range.')).toBeInTheDocument();
-    expect(screen.getByText(/-200/)).toBeInTheDocument();
-    expect(screen.getByText(/-100/)).toBeInTheDocument();
-  });
-
-  it('preserves structured extra values as JSON and associates invalid drafts', () => {
+  it('keeps a known repeatable parameter as a comma-list input with one current value', () => {
     render(
       <ParameterPanel
         {...parameterPanelProps}
         editableParams={{
           ...editableParams,
-          extraParameters: {
-            structured: {
-              phases: ['LIQUID', 2],
-              options: { adaptive: true },
-            },
-          },
+          parameters: [
+            { parameterName: 'Alloy element', occurrence: 1, value: 'Al' },
+          ],
         }}
-        manualParameterInputs={{}}
-        hasInvalidNumericDraft
-        invalidExtraParameterKeys={['structured']}
       />,
     );
 
-    const structuredValue = screen.getByRole('textbox', { name: 'Extra parameters structured Value' });
-    expect(structuredValue).toHaveValue('{"phases":["LIQUID",2],"options":{"adaptive":true}}');
-    expect(structuredValue).toHaveAttribute('aria-invalid', 'true');
-    const describedBy = structuredValue.getAttribute('aria-describedby');
-    expect(describedBy).toBeTruthy();
-    expect(document.getElementById(describedBy!)).toHaveTextContent('structured fields require valid JSON');
+    expect(screen.getByRole('textbox', { name: 'Alloy element' })).toHaveValue('Al');
+    expect(screen.getByText('Separate multiple values with commas (,).')).toBeInTheDocument();
   });
 
-  it('shows a long extra-parameter key in a wrapping label connected to its value', () => {
-    const longKey = 'interfacial_energy_anisotropy_coefficient_for_primary_phase';
+  it('omits null repeated values without leaving comma placeholders', () => {
+    render(
+      <ParameterPanel
+        {...parameterPanelProps}
+        editableParams={{
+          ...editableParams,
+          parameters: [
+            { parameterName: 'Alloy element', occurrence: 1, value: 'Al' },
+            { parameterName: 'Alloy element', occurrence: 2, value: null },
+            { parameterName: 'Alloy element', occurrence: 3, value: 'Fe' },
+            { parameterName: 'Alloy element', occurrence: 4, value: null },
+          ],
+        }}
+      />,
+    );
+
+    expect(screen.getByRole('textbox', { name: 'Alloy element' })).toHaveValue('Al,Fe');
+  });
+
+  it('maps only indexed parameter validation errors to the matching public field', () => {
+    const { container } = render(
+      <ParameterPanel
+        {...parameterPanelProps}
+        validationErrorDetails={{
+          code: 'VALIDATION_ERROR',
+          status: 422,
+          message: 'Invalid parameters',
+          details: {
+            invalidFields: ['parameters[1].value', 'parameters.contract'],
+            validationErrors: [
+              { field: 'parameters[1].value', message: 'Check the second alloy element.' },
+              { field: 'parameters.contract', message: 'Legacy contract.' },
+            ],
+          },
+        }}
+      />,
+    );
+
+    const alloyElements = screen.getByRole('textbox', { name: 'Alloy element' });
+    expect(alloyElements).toHaveAttribute('aria-invalid', 'true');
+    expect(alloyElements).toHaveAccessibleDescription(
+      expect.stringContaining('Check the second alloy element.'),
+    );
+    expect(container.querySelector('input[name="parameters.contract"]')).not.toBeInTheDocument();
+  });
+
+  it('permits a partial template snapshot to be saved with null values', async () => {
+    const user = userEvent.setup();
+    const onSaveParameters = vi.fn();
+    render(
+      <ParameterPanel
+        {...parameterPanelProps}
+        editableParams={{
+          ...editableParams,
+          parameters: editableParams.parameters.map(parameter => ({ ...parameter, value: null })),
+        }}
+        onSaveParameters={onSaveParameters}
+      />,
+    );
+
+    const saveButton = screen.getByRole('button', { name: /save|저장/i });
+    expect(saveButton).toBeEnabled();
+    await user.click(saveButton);
+    expect(onSaveParameters).toHaveBeenCalledOnce();
+  });
+
+  it('keeps accordion keyboard focus while toggling a parameter category', async () => {
+    const user = userEvent.setup();
+    render(<ParameterPanel {...parameterPanelProps} autoFocusFirstParameter />);
+    const trigger = getCategoryTrigger('Elements & Composition', 1);
+
+    trigger.focus();
+    await user.keyboard(' ');
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    expect(trigger).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    expect(trigger).toHaveFocus();
+  });
+
+  it('disables saving until an official template has been selected', () => {
+    render(
+      <ParameterPanel
+        {...parameterPanelProps}
+        editableParams={{
+          alloyType: null,
+          inputTemplate: null,
+          inputTemplateVersion: null,
+          parameterDictionaryVersion: 'dictionary-v1',
+          parameters: [],
+        }}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: /save|저장/i })).toBeDisabled();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  });
+
+  it('groups Lab templates, one blank template, and one historical-record action', async () => {
+    const user = userEvent.setup();
+    const onInputTemplateChange = vi.fn();
+    const onCreateBlankParameters = vi.fn();
+    const onImportHistoricalParameters = vi.fn();
     const { container } = render(
       <ParameterPanel
         {...parameterPanelProps}
         editableParams={{
-          ...editableParams,
-          extraParameters: {
-            [longKey]: 0.125,
-          },
+          alloyType: null,
+          inputTemplate: null,
+          inputTemplateVersion: null,
+          parameterDictionaryVersion: 'dictionary-v1',
+          parameters: [],
         }}
-        manualParameterInputs={{}}
+        onInputTemplateChange={onInputTemplateChange}
+        onCreateBlankParameters={onCreateBlankParameters}
+        onImportHistoricalParameters={onImportHistoricalParameters}
       />,
     );
 
-    const keyCode = screen.getByText(longKey);
-    const valueInput = screen.getByRole('textbox', {
-      name: `Extra parameters ${longKey} Value`,
-    });
+    const templateSelect = screen.getByRole('combobox', { name: 'Input template' });
+    expect(Array.from(container.querySelectorAll('optgroup')).map(group => group.label)).toEqual([
+      'Lab server templates',
+      'Blank template',
+      'Past experiment records',
+    ]);
+    expect(screen.getByRole('option', { name: 'al-si-baseline' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: /Load past experiment data|과거 실험 데이터 불러오기/ }))
+      .toBeInTheDocument();
+    expect(screen.getByRole('option', { name: /Start with blank parameters|모든 파라미터를 비우고 시작/ }))
+      .toBeInTheDocument();
 
-    expect(keyCode.tagName).toBe('CODE');
-    expect(keyCode).toHaveClass('whitespace-normal', 'break-all', '[overflow-wrap:anywhere]');
-    expect(keyCode.closest('label')).toHaveAttribute('for', valueInput.id);
-    expect(container.querySelector('input[name^="extraParameters."][name$=".key"]')).not.toBeInTheDocument();
-    expect(valueInput).toHaveAttribute('name', 'extraParameters.0.value');
+    await user.selectOptions(templateSelect, 'al-si-baseline');
+    await user.selectOptions(templateSelect, '__create-blank-template__');
+    await user.selectOptions(templateSelect, '__import-historical-template__');
+
+    expect(onInputTemplateChange).toHaveBeenCalledWith('al-si-baseline');
+    expect(onImportHistoricalParameters).toHaveBeenCalledOnce();
+    expect(onCreateBlankParameters).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   });
 
-  it('announces modified parameters and renders an absent optional value as blank', () => {
+  it('shows dictionary fields for the blank template without inventing a saveable template id', () => {
     render(
       <ParameterPanel
         {...parameterPanelProps}
-        hasUnsavedChanges
         editableParams={{
-          ...editableParams,
-          extraParameters: { optionalValue: null },
+          alloyType: null,
+          inputTemplate: null,
+          inputTemplateVersion: null,
+          parameterDictionaryVersion: 'dictionary-v1',
+          parameters: editableParams.parameters.map(parameter => ({
+            ...parameter,
+            value: null,
+          })),
         }}
-        manualParameterInputs={{}}
+        isBlankTemplateSelected
       />,
     );
 
-    expect(screen.getByRole('status')).toHaveTextContent('Unsaved changes');
-    expect(screen.getByText(/differ from the saved server parameters/i)).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: 'Extra parameters optionalValue Value' })).toHaveValue('');
+    expect(screen.getByRole('combobox', { name: 'Input template' }))
+      .toHaveValue('__create-blank-template__');
+    expect(screen.getByRole('textbox', { name: 'Alloy element' })).toHaveValue('');
+    expect(screen.getByRole('textbox', { name: 'Cooling rate' })).toHaveValue('');
+    expect(screen.getByRole('button', { name: /save|저장/i })).toBeDisabled();
   });
 });

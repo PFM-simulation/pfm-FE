@@ -4,6 +4,7 @@ import { Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Simulation2Page } from '@/components/pages/simulation/Simulation2Page';
 import { PfmAuthFallback, ProtectedPfmRoute } from '@/components/pages/simulation/simulation2/pfmAuthGate';
+import { ChatSessionEntryGate } from '@/components/simulation/sessions/ChatSessionEntryGate';
 
 function Simulation2Inner() {
   const params = useSearchParams();
@@ -12,11 +13,15 @@ function Simulation2Inner() {
   return (
     <ProtectedPfmRoute>
       {(user) => (
-        <Simulation2Page
-          initialSessionId={sessionId}
-          nickname={user.name || user.loginId || null}
-          userRole={user.role}
-        />
+        sessionId ? (
+          <Simulation2Page
+            initialSessionId={sessionId}
+            nickname={user.name || user.loginId || null}
+            userRole={user.role}
+          />
+        ) : (
+          <ChatSessionEntryGate />
+        )
       )}
     </ProtectedPfmRoute>
   );

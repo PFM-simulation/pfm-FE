@@ -32,6 +32,7 @@ export interface VisualizationDetail {
   status: VisualizationStatus;
   viewerUrl: string | null;
   websocketUrl: string | null;
+  errorMessage: string | null;
   fieldsAvailable: string[];
   currentTimestep: number | null;
   totalTimesteps: number | null;
@@ -77,10 +78,16 @@ export type VisualizationScreenshotDownload = BinaryDownload;
 function sanitizeUpdateVisualizationBody(body: UpdateVisualizationBody): UpdateVisualizationBody {
   const sanitized: Record<string, unknown> = {};
   Object.entries(body).forEach(([key, value]) => {
-    if (value === undefined || value === null || value === '') return;
+    if (value === undefined || value === '') return;
     sanitized[key] = value;
   });
   return sanitized as UpdateVisualizationBody;
+}
+
+export function isVisualizationControllable(
+  status: VisualizationStatus | null | undefined,
+): boolean {
+  return status === 'created' || status === 'active';
 }
 
 export function createVisualization(
@@ -101,6 +108,12 @@ export function updateVisualization(
   visualizationId: string,
   body: UpdateVisualizationBody,
 ): Promise<UpdateVisualizationResponse> {
+  if (Object.values(body).some(value => value === null)) {
+    return Promise.reject(
+      new TypeError('updateVisualization does not accept explicit null values. Omit unchanged fields.'),
+    );
+  }
+
   const sanitizedBody = sanitizeUpdateVisualizationBody(body);
   if (Object.keys(sanitizedBody).length === 0) {
     return Promise.reject(new Error('updateVisualization requires at least one field.'));

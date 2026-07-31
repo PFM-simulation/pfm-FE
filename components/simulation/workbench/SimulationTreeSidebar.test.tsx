@@ -74,6 +74,16 @@ const sharedJob: JobSummary = {
   finishedAt: '2026-05-15T00:02:00.000Z',
 };
 
+function createDeferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((promiseResolve, promiseReject) => {
+    resolve = promiseResolve;
+    reject = promiseReject;
+  });
+  return { promise, resolve, reject };
+}
+
 const renamedSession: ChatSessionSummary = {
   ...sessions[0],
   title: 'Renamed Session',
@@ -234,7 +244,7 @@ describe('SimulationTreeSidebar session actions', () => {
     expect(inactiveSessionRow).toHaveClass('before:scale-y-0');
   });
 
-  it('ties decorative chevron motion to the expanded state', async () => {
+  it('reveals the simulation and jobs together with one session-level expansion', async () => {
     const user = userEvent.setup();
     const onSelectSimulation = vi.fn();
     vi.mocked(listSimulations).mockResolvedValue({
@@ -244,12 +254,12 @@ describe('SimulationTreeSidebar session actions', () => {
       total: 1,
     });
     renderSidebar({
-      currentSessionId: 'session-a',
+      currentSessionId: null,
       currentSimulationId: 'sim-a',
       currentSimulationTitle: 'Simulation A',
       currentSimulationStatus: 'completed',
       jobResults: {
-        jobs: [],
+        jobs: [sharedJob],
         results: [],
         error: null,
         loading: false,
@@ -258,34 +268,82 @@ describe('SimulationTreeSidebar session actions', () => {
       onSelectSimulation,
     });
 
-    const sessionToggle = await screen.findByRole('button', {
-      name: 'Session A: Collapse',
-    });
-    const simulationToggle = await screen.findByRole('button', {
-      name: 'Simulation A: Collapse',
-    });
+    const sessionToggle = await screen.findByRole('button', { name: 'Session A: Expand' });
+    expect(screen.queryByTitle(sharedJob.jobId)).not.toBeInTheDocument();
 
-    for (const toggle of [sessionToggle, simulationToggle]) {
-      const chevron = toggle.querySelector('svg.lucide-chevron-right');
-      expect(toggle).toHaveAttribute('aria-expanded', 'true');
-      expect(chevron).toHaveAttribute('aria-hidden', 'true');
-      expect(chevron).toHaveClass(
-        'rotate-90',
-        'transition-transform',
-        'motion-reduce:transition-none',
-      );
-    }
+    await user.click(sessionToggle);
 
-    const simulationChevron = simulationToggle.querySelector(
-      'svg.lucide-chevron-right',
+    expect(sessionToggle).toHaveAttribute('aria-expanded', 'true');
+    expect(sessionToggle.querySelector('svg.lucide-chevron-right')).toHaveClass(
+      'rotate-90',
+      'transition-transform',
+      'motion-reduce:transition-none',
     );
-    await user.click(simulationToggle);
-    expect(simulationToggle).toHaveAttribute('aria-expanded', 'false');
-    expect(simulationChevron).not.toHaveClass('rotate-90');
-    expect(onSelectSimulation).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Simulation A: Collapse' })).not.toBeInTheDocument();
+    expect(screen.getByTitle(sharedJob.jobId)).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /Simulation A/, current: true }));
+    await user.click(screen.getByRole('button', { name: /Simulation A/ }));
     expect(onSelectSimulation).toHaveBeenCalledTimes(1);
+  });
+
+  it('finishes independent job loads when multiple sessions are expanded quickly', async () => {
+    const user = userEvent.setup();
+    const sessionBWithSimulation = {
+      ...sessions[1],
+      linkedSimulationId: 'sim-b',
+    };
+    const simulationB: SimulationSummary = {
+      ...simulations[0],
+      simulationId: 'sim-b',
+      title: 'Simulation B',
+    };
+    const jobA = {
+      ...sharedJob,
+      jobId: 'job-a-1234',
+    };
+    const jobB = {
+      ...sharedJob,
+      jobId: 'job-b-1234',
+    };
+    const jobRequests = new Map<
+      string,
+      ReturnType<typeof createDeferred<{ items: JobSummary[] }>>
+    >();
+    vi.mocked(listChatSessions).mockResolvedValue(
+      makeSessionListResponse([sessions[0], sessionBWithSimulation]),
+    );
+    vi.mocked(listSimulations).mockResolvedValue({
+      items: [simulations[0], simulationB],
+      page: 1,
+      size: 100,
+      total: 2,
+    });
+    vi.mocked(listSimulationJobs).mockImplementation((simulationId) => {
+      const request = createDeferred<{ items: JobSummary[] }>();
+      jobRequests.set(simulationId, request);
+      return request.promise;
+    });
+
+    renderSidebar();
+
+    const sessionAToggle = await screen.findByRole('button', { name: 'Session A: Expand' });
+    const sessionBToggle = await screen.findByRole('button', { name: 'Session B: Expand' });
+    await user.click(sessionAToggle);
+    await user.click(sessionBToggle);
+
+    await waitFor(() => {
+      expect(jobRequests.size).toBe(2);
+    });
+    expect(listSimulationJobs).toHaveBeenCalledWith('sim-a', { sync: false });
+    expect(listSimulationJobs).toHaveBeenCalledWith('sim-b', { sync: false });
+
+    jobRequests.get('sim-b')?.resolve({ items: [jobB] });
+    expect(await screen.findByTitle(jobB.jobId)).toBeInTheDocument();
+    expect(screen.queryByTitle(jobA.jobId)).not.toBeInTheDocument();
+
+    jobRequests.get('sim-a')?.resolve({ items: [jobA] });
+    expect(await screen.findByTitle(jobA.jobId)).toBeInTheDocument();
+    expect(screen.getByTitle(jobB.jobId)).toBeInTheDocument();
   });
 
   it('renames a chat session through the chat session helper', async () => {

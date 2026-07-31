@@ -11,7 +11,6 @@ import {
   listSimulationResults as listSimulationResultsApi,
 } from './results';
 import type {
-  Composition,
   JobSummary,
   ResultSummary,
   SimulationCompositionDto,
@@ -21,8 +20,6 @@ import type {
 } from './sharedTypes';
 
 export type {
-  Composition,
-  SimulationCompositionDto,
   SimulationParametersDto,
   SimulationStatus,
   SimulationWarning,
@@ -68,13 +65,107 @@ export interface ListSimulationsResponse {
 
 export interface CreateSimulationBody {
   title: string;
-  chatSessionId?: string;
+  chatSessionId?: string | null;
+  sourceJobId?: string;
 }
+
+export const LAB_SIMULATION_PREVIEW_FILENAME = 'lab-simulation-request.json';
 
 export interface UpdateSimulationBody {
   title?: string;
+  /** Legacy chat/LLM typed draft only. Manual Lab parameters use PUT /parameters. */
   parameters?: SimulationParametersDto;
 }
+
+export type ManualSimulationAlloyType = 'aluminum' | 'ndfeb';
+
+export interface ManualSimulationParameterValue {
+  parameterName: string;
+  occurrence: number;
+  value: string | null;
+}
+
+export interface SimulationParameterDictionaryMapping {
+  /** Lab runtime trace metadata. Never use this in a manual PUT payload. */
+  inputName: string;
+  parameterName: string;
+  occurrence: number;
+  mappingSource: 'document' | 'indexed_template_extension';
+}
+
+export interface SimulationParameterDictionary {
+  dictionaryVersion: string;
+  sourceDocument: string;
+  parameterCount: number;
+  mappings: SimulationParameterDictionaryMapping[];
+  requestPayload: {
+    parameterDictionaryVersion: string;
+    parameters: ManualSimulationParameterValue[];
+  };
+  unmappedInputNames: string[];
+}
+
+export interface SimulationInputTemplateSummary {
+  inputTemplate: string;
+  alloyType: ManualSimulationAlloyType;
+}
+
+export interface SimulationInputTemplateList {
+  templateCount: number;
+  templates: SimulationInputTemplateSummary[];
+}
+
+export interface ThermodynamicDatabaseListResponse {
+  databaseCount: number;
+  tdbFiles: string[];
+}
+
+export interface SimulationInputTemplateDetail {
+  inputTemplate: string;
+  alloyType: ManualSimulationAlloyType;
+  dictionaryVersion: string;
+  inputTemplateVersion: string;
+  parameterCount: number;
+  requestPayload: {
+    simulationName: null;
+    alloyType: ManualSimulationAlloyType;
+    inputTemplate: string;
+    inputTemplateVersion: string | null;
+    parameterDictionaryVersion: string;
+    parameters: ManualSimulationParameterValue[];
+    mpiNodes: string[];
+  };
+  unmappedInputNames: string[];
+}
+
+export interface ReplaceManualSimulationParametersBody {
+  alloyType: ManualSimulationAlloyType;
+  inputTemplate: string;
+  inputTemplateVersion?: string | null;
+  parameterDictionaryVersion: string;
+  parameters: ManualSimulationParameterValue[];
+}
+
+/**
+ * Canonical Lab parameter snapshot accepted by job submission regardless of
+ * whether it was persisted by manual PUT or a validated LLM response.
+ */
+export interface CanonicalSimulationParametersSnapshot {
+  contract: 'lab_parameter_dictionary_v1';
+  alloyType: ManualSimulationAlloyType;
+  inputTemplate: string;
+  inputTemplateVersion: string | null;
+  parameterDictionaryVersion: string;
+  parameters: ManualSimulationParameterValue[];
+}
+
+/** @deprecated Use CanonicalSimulationParametersSnapshot. */
+export type ManualSimulationParametersSnapshot = CanonicalSimulationParametersSnapshot;
+
+type SimulationDetailResponseDto = Omit<SimulationDetail, 'parameters'> & {
+  parameters?: unknown;
+  [key: string]: unknown;
+};
 
 export interface InputPreview {
   simulationId: string;
@@ -87,72 +178,15 @@ export interface InputPreview {
 export type { JobSummary, ResultSummary, SubmitSimulationJobBody, SubmitSimulationJobResponse };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function formatElementSymbol(value: string): string {
-  const trimmed = value.trim();
-  if (!trimmed) return '';
-  return `${trimmed.charAt(0).toUpperCase()}${trimmed.slice(1).toLowerCase()}`;
-}
-
-function getAlloySystemElements(alloySystem?: string | null): string[] {
-  if (!alloySystem) return [];
-
-  return Array.from(
-    new Set(
-      alloySystem
-        .match(/[A-Za-z]{1,2}/g)
-        ?.map(formatElementSymbol)
-        .filter(Boolean) ?? [],
-    ),
-  );
-}
-
-function inferSolventFromAlloySystem(
-  alloySystem: string | null | undefined,
-  solutes: Record<string, number>,
-): string {
-  const soluteKeys = new Set(Object.keys(solutes).map(formatElementSymbol));
-  const elements = getAlloySystemElements(alloySystem);
-
-  return elements.find(element => !soluteKeys.has(element)) ?? elements[0] ?? '';
-}
-
-export function normalizeSimulationCompositionDto(
-  composition: SimulationCompositionDto | null | undefined,
-  alloySystem?: string | null,
-): Composition | null {
-  if (!isRecord(composition)) return null;
-
-  const solutes: Record<string, number> = {};
-  const sourceSolutes = isRecord(composition.solutes)
-    ? composition.solutes
-    : composition;
-
-  Object.entries(sourceSolutes).forEach(([key, value]) => {
-    if (key === 'solvent') return;
-    if (typeof value !== 'number' || !Number.isFinite(value)) return;
-
-    const element = formatElementSymbol(key);
-    if (element) solutes[element] = value;
-  });
-
-  const explicitSolvent =
-    typeof composition.solvent === 'string'
-      ? formatElementSymbol(composition.solvent)
-      : '';
-  const solvent = explicitSolvent || inferSolventFromAlloySystem(alloySystem, solutes);
-
-  if (solvent && solutes[solvent] !== undefined) {
-    delete solutes[solvent];
-  }
-
-  if (!solvent && Object.keys(solutes).length === 0) return null;
-
+function normalizeSimulationDetail(
+  response: SimulationDetailResponseDto,
+): SimulationDetail {
   return {
-    solvent,
-    solutes,
+    ...response,
+    parameters: isRecord(response.parameters) ? response.parameters : {},
   };
 }
 
@@ -162,25 +196,90 @@ export function listSimulations(
   return apiRequest<ListSimulationsResponse>(withQuery('/api/v1/simulations', params));
 }
 
-export function createSimulation(body: CreateSimulationBody): Promise<SimulationDetail> {
-  return apiRequest<SimulationDetail>('/api/v1/simulations', {
+export async function createSimulation(body: CreateSimulationBody): Promise<SimulationDetail> {
+  const response = await apiRequest<SimulationDetailResponseDto>('/api/v1/simulations', {
     method: 'POST',
-    body: JSON.stringify(body),
+    body: JSON.stringify({
+      title: body.title,
+      ...(body.chatSessionId != null ? { chatSessionId: body.chatSessionId } : {}),
+      ...(body.sourceJobId !== undefined ? { sourceJobId: body.sourceJobId } : {}),
+    }),
   });
+
+  return normalizeSimulationDetail(response);
 }
 
-export function getSimulation(simulationId: string): Promise<SimulationDetail> {
-  return apiRequest<SimulationDetail>(`/api/v1/simulations/${encodePathSegment(simulationId)}`);
+export async function getSimulation(simulationId: string): Promise<SimulationDetail> {
+  const response = await apiRequest<SimulationDetailResponseDto>(
+    `/api/v1/simulations/${encodePathSegment(simulationId)}`,
+  );
+
+  return normalizeSimulationDetail(response);
 }
 
-export function updateSimulation(
+export async function updateSimulation(
   simulationId: string,
   body: UpdateSimulationBody,
 ): Promise<SimulationDetail> {
-  return apiRequest<SimulationDetail>(`/api/v1/simulations/${encodePathSegment(simulationId)}`, {
-    method: 'PATCH',
-    body: JSON.stringify(body),
-  });
+  const response = await apiRequest<SimulationDetailResponseDto>(
+    `/api/v1/simulations/${encodePathSegment(simulationId)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({
+        ...(body.title !== undefined ? { title: body.title } : {}),
+        ...(body.parameters !== undefined ? { parameters: body.parameters } : {}),
+      }),
+    },
+  );
+
+  return normalizeSimulationDetail(response);
+}
+
+export function getSimulationParameterDictionary(): Promise<SimulationParameterDictionary> {
+  return apiRequest<SimulationParameterDictionary>('/api/v1/simulation-parameter-dictionary');
+}
+
+export function listSimulationInputTemplates(): Promise<SimulationInputTemplateList> {
+  return apiRequest<SimulationInputTemplateList>('/api/v1/simulation-input-templates');
+}
+
+export function getThermodynamicDatabases(): Promise<ThermodynamicDatabaseListResponse> {
+  return apiRequest<ThermodynamicDatabaseListResponse>('/api/v1/thermodynamic-databases');
+}
+
+export function getSimulationInputTemplate(
+  inputTemplate: string,
+): Promise<SimulationInputTemplateDetail> {
+  return apiRequest<SimulationInputTemplateDetail>(
+    `/api/v1/simulation-input-templates/${encodePathSegment(inputTemplate)}`,
+  );
+}
+
+export async function replaceManualSimulationParameters(
+  simulationId: string,
+  body: ReplaceManualSimulationParametersBody,
+): Promise<SimulationDetail> {
+  const response = await apiRequest<SimulationDetailResponseDto>(
+    `/api/v1/simulations/${encodePathSegment(simulationId)}/parameters`,
+    {
+      method: 'PUT',
+      body: JSON.stringify({
+        alloyType: body.alloyType,
+        inputTemplate: body.inputTemplate,
+        ...(body.inputTemplateVersion !== undefined
+          ? { inputTemplateVersion: body.inputTemplateVersion }
+          : {}),
+        parameterDictionaryVersion: body.parameterDictionaryVersion,
+        parameters: body.parameters.map((parameter) => ({
+          parameterName: parameter.parameterName,
+          occurrence: parameter.occurrence,
+          value: parameter.value,
+        })),
+      }),
+    },
+  );
+
+  return normalizeSimulationDetail(response);
 }
 
 export function getSimulationInputPreview(simulationId: string): Promise<InputPreview> {

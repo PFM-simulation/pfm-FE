@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   getResultFieldTimestepContent,
+  listResultFieldTimestepLabels,
   listResultFieldTimesteps,
   type ResultFieldTimestepContentResponse,
 } from '@/lib/api/results';
@@ -15,6 +16,7 @@ import { VtkRequestCacheProvider } from './VtkRequestCache';
 
 vi.mock('@/lib/api/results', () => ({
   getResultFieldTimestepContent: vi.fn(),
+  listResultFieldTimestepLabels: vi.fn(),
   listResultFieldTimesteps: vi.fn(),
 }));
 
@@ -33,8 +35,6 @@ function buildContent(
   overrides: Partial<ResultFieldTimestepContentResponse> = {},
 ): ResultFieldTimestepContentResponse {
   return {
-    user_uuid: 'user-1',
-    simulation_id: 'simulation-1',
     field: 'phase',
     timestep,
     filename: `phase_${timestep}.pvtr`,
@@ -77,7 +77,7 @@ describe('getSlidingTimestepWindow', () => {
 
   it('deduplicates and sorts timesteps before applying the window', () => {
     expect(getSlidingTimestepWindow([8, 3, 5, 5, 2, 20], 5, 3, 3))
-      .toEqual([2, 3, 5, 8]);
+      .toEqual([2, 3, 5, 8, 20]);
   });
 
   it('keeps only timestep multiples of the configured jump stride', () => {
@@ -90,20 +90,32 @@ describe('getSlidingTimestepWindow', () => {
     )).toEqual([0, 5, 10, 15, 20, 25]);
   });
 
+  it('applies cache steps by catalog position for non-contiguous Lab timestep labels', () => {
+    expect(getSlidingTimestepWindow(
+      [10000, 20000, 40000, 80000],
+      20000,
+      1,
+      2,
+    )).toEqual([10000, 20000, 40000, 80000]);
+  });
+
   it('returns an empty window when there is no committed current timestep', () => {
     expect(getSlidingTimestepWindow([1, 2, 3], null, 5, 5)).toEqual([]);
   });
 });
 
 describe('useVtkTimestepCache', () => {
+  const listTimestepLabelsMock = vi.mocked(listResultFieldTimestepLabels);
   const listTimestepsMock = vi.mocked(listResultFieldTimesteps);
   const getContentMock = vi.mocked(getResultFieldTimestepContent);
-  // 최신 timesteps 계약은 총 개수만 노출하고, 클라이언트가 0..total-1 index 를 구성한다.
   const metadataResponse = { total_timesteps: 1 };
 
   beforeEach(() => {
     vi.clearAllMocks();
     listTimestepsMock.mockResolvedValue(metadataResponse);
+    listTimestepLabelsMock.mockImplementation(async (_resultId, _fieldName, total = 0) => (
+      Array.from({ length: total }, (_, index) => index)
+    ));
     getContentMock.mockImplementation(async (_resultId, _fieldName, timestep) => buildContent(timestep));
   });
 
@@ -160,6 +172,43 @@ describe('useVtkTimestepCache', () => {
     });
 
     expect(getContentMock.mock.calls.map(call => call[2])).toEqual([0, 1, 2, 3, 4]);
+  });
+
+  it('requests content with actual non-contiguous Lab timestep labels', async () => {
+    listTimestepsMock.mockResolvedValueOnce({ total_timesteps: 3 });
+    listTimestepLabelsMock.mockResolvedValueOnce([10000, 20000, 40000]);
+
+    const { result } = renderHook(() => useVtkTimestepCache({
+      resultId: 'result-1',
+      fieldName: 'phase',
+      metadataPollMs: 60_000,
+    }));
+
+    await waitFor(() => {
+      expect(result.current.timesteps).toEqual([10000, 20000, 40000]);
+      expect(result.current.currentContent?.timestep).toBe(10000);
+    });
+    expect(getContentMock).toHaveBeenCalledWith(
+      'result-1',
+      'phase',
+      10000,
+      expect.objectContaining({ includePieces: true }),
+    );
+
+    act(() => {
+      result.current.setCurrentTimestep(40000);
+    });
+
+    await waitFor(() => {
+      expect(result.current.currentContent?.timestep).toBe(40000);
+    });
+    expect(getContentMock).toHaveBeenCalledWith(
+      'result-1',
+      'phase',
+      40000,
+      expect.objectContaining({ includePieces: true }),
+    );
+    expect(getContentMock.mock.calls.map(call => call[2])).not.toContain(0);
   });
 
   it('reuses a selected in-flight buffer request without aborting when capacity is available', async () => {

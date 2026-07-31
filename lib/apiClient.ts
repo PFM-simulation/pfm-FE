@@ -577,7 +577,10 @@ function formatFastApiLocation(loc: unknown): string {
 function formatFastApiField(sourceField: string): string {
   const segments = sourceField
     .split('.')
-    .filter(segment => segment && segment !== 'body' && segment !== 'query' && segment !== 'path');
+    .filter(segment => segment && segment !== 'body' && segment !== 'query' && segment !== 'path')
+    .map(segment => segment.replace(/_([a-zA-Z0-9])/g, (_, character: string) => (
+      character.toUpperCase()
+    )));
 
   return segments.length > 0 ? segments.join('.') : sourceField || 'unknown';
 }

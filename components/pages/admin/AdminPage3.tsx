@@ -38,8 +38,10 @@ import {
 } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
+import { usePfmDraftStore } from '@/components/simulation/sessions/usePfmDraftStore';
 import { useToast } from '@/hooks/use-toast';
 import { ApiError } from '@/lib/apiClient';
+import { isAmbiguousCreateError } from '@/lib/api/errors';
 import {
   getAdminActiveJobRefetchInterval,
   isActiveJobStatus,
@@ -60,7 +62,10 @@ import { AdminUsersPanel } from '@/components/pages/admin/adminUsersPanel';
 import { AdminSimulationsPanel } from '@/components/pages/admin/adminSimulationsPanel';
 import { AdminSimulationDetailPanel } from '@/components/pages/admin/adminSimulationDetailPanel';
 import { AdminSimulationJobsPanel } from '@/components/pages/admin/adminSimulationJobsPanel';
-import { AdminSimulationResultsPanel } from '@/components/pages/admin/adminSimulationResultsPanel';
+import {
+  AdminSimulationResultsPanel,
+  VisualizationCreateRetryDialog,
+} from '@/components/pages/admin/adminSimulationResultsPanel';
 import {
   AdminGuardLoading,
   AdminGuardMessage,
@@ -221,6 +226,20 @@ export function AdminPage3() {
   const [inputPreview, setInputPreview] = useState<InputPreview | null>(null);
   const [cancelJobId, setCancelJobId] = useState<string | null>(null);
   const [closeVisualizationId, setCloseVisualizationId] = useState<string | null>(null);
+  const [retryVisualizationResultId, setRetryVisualizationResultId] = useState<string | null>(null);
+  const uncertainVisualizationCreations = usePfmDraftStore(
+    state => state.uncertainVisualizationCreations,
+  );
+  const markVisualizationCreationUncertain = usePfmDraftStore(
+    state => state.markVisualizationCreationUncertain,
+  );
+  const clearVisualizationCreationUncertain = usePfmDraftStore(
+    state => state.clearVisualizationCreationUncertain,
+  );
+  const uncertainVisualizationResultIds = useMemo(
+    () => new Set(Object.keys(uncertainVisualizationCreations)),
+    [uncertainVisualizationCreations],
+  );
   const [selectedFieldName, setSelectedFieldName] = useState('');
   const [fieldFileFilters, setFieldFileFilters] = useState<FieldFileFilterState>(DEFAULT_FIELD_FILE_FILTERS);
   const [visualizationCreateForm, setVisualizationCreateForm] = useState<VisualizationCreateFormState>(
@@ -389,14 +408,39 @@ export function AdminPage3() {
       resultId: string;
       form: VisualizationCreateFormState;
     }) => createVisualization(resultId, form),
-    onSuccess: async (data) => {
+    onSuccess: async (data, variables) => {
+      clearVisualizationCreationUncertain(variables.resultId);
+      setRetryVisualizationResultId((current) => (
+        current === variables.resultId ? null : current
+      ));
       toast({ title: 'Visualization session created' });
       replaceQuery({ visualizationId: data.visualizationId });
       await queryClient.invalidateQueries({
         queryKey: buildAdminQueryKeys.visualizationDetail(data.visualizationId),
       });
     },
-    onError: (error) => {
+    onError: async (error, variables) => {
+      if (isAmbiguousCreateError(error)) {
+        markVisualizationCreationUncertain(variables.resultId);
+        try {
+          const refreshedResult = await getResult(variables.resultId);
+          queryClient.setQueryData(
+            buildAdminQueryKeys.resultDetail(variables.resultId),
+            refreshedResult,
+          );
+        } catch {
+          // Preserve the original ambiguous create outcome if reconciliation
+          // itself cannot read the result detail.
+        }
+
+        toast({
+          title: 'Visualization creation result uncertain',
+          description:
+            'The create response was not received. A read-only result-detail check could not rule out duplicate creation.',
+        });
+        return;
+      }
+
       toast({
         title: 'Visualization creation failed',
         description: formatAdminError(error),
@@ -795,17 +839,29 @@ export function AdminPage3() {
     downloadResultFileMutation.mutate({ resultId, fileId, fallbackFilename });
   }, [downloadResultFileMutation]);
 
-  const handleCreateVisualization = useCallback(() => {
-    if (!selectedResultId) return;
+  const submitVisualizationCreate = useCallback((resultId: string) => {
     createVisualizationMutation.mutate({
-      resultId: selectedResultId,
+      resultId,
       form: {
         field: visualizationCreateForm.field.trim(),
         colormap: visualizationCreateForm.colormap.trim(),
         viewAngle: visualizationCreateForm.viewAngle.trim(),
       },
     });
-  }, [createVisualizationMutation, selectedResultId, visualizationCreateForm]);
+  }, [createVisualizationMutation, visualizationCreateForm]);
+
+  const handleCreateVisualization = useCallback(() => {
+    if (!selectedResultId) return;
+    if (uncertainVisualizationResultIds.has(selectedResultId)) {
+      setRetryVisualizationResultId(selectedResultId);
+      return;
+    }
+    submitVisualizationCreate(selectedResultId);
+  }, [
+    selectedResultId,
+    submitVisualizationCreate,
+    uncertainVisualizationResultIds,
+  ]);
 
   const handleApplyVisualizationControls = useCallback(() => {
     if (!selectedVisualizationId) return;
@@ -1131,6 +1187,9 @@ export function AdminPage3() {
                 selectedVisualizationId={selectedVisualizationId}
                 visualizationIsActive={visualizationIsActive}
                 visualizationCreateForm={visualizationCreateForm}
+                visualizationCreateIsUncertain={
+                  uncertainVisualizationResultIds.has(selectedResultId)
+                }
                 visualizationControlForm={visualizationControlForm}
                 screenshotForm={screenshotForm}
                 downloadResultFile={{
@@ -1378,6 +1437,23 @@ export function AdminPage3() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <VisualizationCreateRetryDialog
+        isPending={createVisualizationMutation.isPending}
+        open={!!retryVisualizationResultId}
+        resultId={retryVisualizationResultId}
+        onOpenChange={(open) => {
+          if (!open && !createVisualizationMutation.isPending) {
+            setRetryVisualizationResultId(null);
+          }
+        }}
+        onConfirm={() => {
+          if (!retryVisualizationResultId) return;
+          const resultId = retryVisualizationResultId;
+          setRetryVisualizationResultId(null);
+          submitVisualizationCreate(resultId);
+        }}
+      />
     </div>
   );
 }

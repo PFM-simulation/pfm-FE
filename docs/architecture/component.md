@@ -1,11 +1,42 @@
 # 컴포넌트 및 모듈 문서 - pfm-FE
 
-## 2026-07-23 PFM Simulation Manual Parameter Entry
+## 2026-07-28 Pre-run Job Metadata Boundaries
+
+- `PreRunReviewDialog`는 실행 직전 Job 제목과 선택 설명을 받는 Presentation 경계다. 제목은 현재 simulation title로 초기화하고 공백 제거 후 비어 있으면 제출을 차단한다. 설명은 빈 값이면 `null` intent로 상위에 전달한다.
+- `Simulation2Page`는 검토한 canonical parameter/input snapshot이 최신인지 다시 확인한 뒤 dialog가 전달한 metadata로 `submitSimulationJob`을 호출한다. Job title/description을 parameter snapshot이나 simulation domain model에 섞지 않는다.
+- `lib/api/jobs.ts`는 필수 `title`, 선택 `description`, `autoVisualization`을 backend Job create DTO에 직렬화한다. 이 metadata는 `HistoricalExperimentImportDialog`의 과거 실험 목록과 미리보기에서 식별 정보로 다시 사용된다.
+
+## 2026-07-28 Historical Experiment Import Boundaries
+
+- `ParameterPanel`은 입력 템플릿 dropdown을 `Lab 서버 기본 템플릿`, `빈 템플릿`, `과거 실험 기록`의 세 `optgroup`으로 렌더링한다. Lab 그룹만 동적 template 목록이고 나머지 두 그룹은 action item 하나씩이며, 선택 intent만 상위 callback으로 전달한다.
+- `HistoricalExperimentImportDialog`는 과거 기록 item 선택 직후 자동으로 열리고 왼쪽 Job 목록과 오른쪽 actual Lab input file preview를 렌더링한다. 원문 preview는 선택을 돕는 보조 조회이며 실패해도 import를 차단하지 않는다. `불러오기` intent에서 payload를 조회하되 frontend compatibility validation 없이 backend simulation 생성 흐름으로 전달한다.
+- `lib/api/jobs.ts`가 `/job-inputs`, `/jobs/{jobId}/input`, `/jobs/{jobId}/input-payload` DTO/endpoint를 소유한다.
+- `Simulation2Page`는 historical `sourceJobId` simulation 생성과 backend canonical snapshot hydration을 orchestration한다.
+- `createManualSimulationParameterDraft`는 빈 템플릿 item의 dictionary empty-form view model을 만든다. 가짜 `inputTemplate`을 domain/API DTO에 넣지 않으며 official Lab template 선택 전에는 저장과 실행을 차단한다.
+
+## 2026-07-25 Lab Runtime Dynamic Parameter Boundaries
+- `lib/api/simulations.ts` owns dynamic dictionary/template reads, simulation create/detail, legacy title-or-typed `PATCH`, manual parameter snapshot `PUT`, and the `lab-simulation-request.json` preview filename. Manual parameters use `getSimulationParameterDictionary`, `listSimulationInputTemplates`, `getSimulationInputTemplate`, and `replaceManualSimulationParameters`; the adapter preserves the response snapshot instead of flattening it to raw keys.
+- `lib/api/chatSessions.ts` owns the message response DTO, the five known `draftUpdateFailureReason` values, and the `draftUpdateAllowed === true` mutation predicate. UI code does not infer a write from HTTP `201` or from assistant presence.
+- `simulationParameterMappers.ts` converts between API DTOs and the editable manual view model while preserving ordered `(parameterName, occurrence)` identity and exact `string|null` literals. `getEditableCanonicalSimulationParameters` accepts the same exact canonical shape whether manual PUT or validated LLM output persisted it, and rejects extra root/item fields or duplicate identities.
+- `parameterCategories.ts` owns the user-approved twelve-category presentation map from public `parameterName` to Elements & Composition, Phases, Grains, Nucleation, Process Conditions, Domain & Grid, Phase-Field Parameters, Anisotropy, Thermodynamics, Diffusion, Molar Volumes, or Output Configuration. It also groups repeated public names for one comma-separated input; unknown future public names remain visible in a conditional fallback group.
+- `ParameterPanel` is presentation-only. It offers official template selection, renders one input per categorized public name, and emits comma-split repeated-name values without trimming or coercion. `Simulation2Page` replaces that name's entries with sequential 1-based occurrences. Neither layer assembles endpoint URLs, renders `inputName`, creates a list-valued API field, infers types/defaults, or runs legacy conversion; category/list presentation metadata is never copied into API or draft state.
+- `usePfmParameterDraftStore` version 3 owns browser-only recovery of the current dynamic manual snapshot. A persisted static raw-key or typed draft that does not satisfy the current identity shape is discarded rather than converted in UI code.
+- Backend validation remains authoritative. The UI may associate current template/version or parameter-index diagnostics with existing controls, but it never creates a `parameters.contract` or `inputName` control.
+- `Simulation2Page` owns submit intent orchestration. On timeout/network/502 ambiguity, including HTTP 408/504 timeout responses, it first persists an id-only simulation safety marker, then reads the cache-only job list. A confirmed `pending`/`running` attempt clears the marker and starts monitoring; `submitted`, no attempt, or read failure keeps the non-retryable lock across same-tab reloads. It never automatically sends a second job create POST.
+- `Simulation2Page` also owns chat-result state reconciliation. A true draft update invalidates local parameter/preview/result state before hydrating fresh simulation detail; `canonical_contract_downgrade`, `unchanged_parameter_echo`, and every other `draftUpdateAllowed=false` response preserve the unsaved local parameter draft and existing preview because the backend performed no simulation write.
+- `useJobMonitorSession` owns the WebSocket protocol boundary: subscribe immediately after open, pong for application-level ping, backend `jobId`/`simulationId` identity validation, public message allowlisting, sticky terminal status, and polling fallback.
+- `VtkRequestCache` combines timestep count metadata with `lib/api/results.ts` paginated field-file label collection. `useVtkTimestepCache` stores only actual output labels and computes the cache window by their positions; content requests never use a count-generated `0..N-1` sequence.
+- `lib/api/results.ts` allowlists the public VTK content DTO and strips private upstream identity. Result presenters do not render `summary.appDirectory`.
+- `lib/api/visualizations.ts` owns backend visualization lifecycle rules for the admin/legacy boundary. Only `created`/`active` is controllable; `closing`/`closed`/`failed` disables control, screenshot and close actions. Detail state handles nullable `websocketUrl` without rendering/copying URL or token values and displays failed `errorMessage`; explicit null updates are rejected before transport. `AdminPage3` persists an id-only result safety marker before ambiguous-create reconciliation and opens an accessible confirmation dialog before any user-requested resend.
+- `lib/apiClient.ts` retains FastAPI 422 원본 경로를 `sourceField`에 보존한다. Parameter UI connects only current manual controls and keeps `parameters.contract`/`inputName` diagnostic paths out of form-field identity.
+- Lab composite and visualization export adapters are intentionally absent. The supplied Runtime guide delegates their exact contract to an external `specification.md` that was not supplied; no endpoint or DTO is inferred.
+
+## 2026-07-25 PFM Simulation Manual Parameter Entry
 - `ParametersWorkbenchView`는 파라미터 empty state에서 `파라미터 직접 입력`과 Chat 이동 intent를 함께 제공하는 Presentation 경계다. 수동 버튼은 API를 호출하지 않고 상위 callback만 전달한다.
-- `Simulation2Page`는 수동 local draft 생성, 기존 simulation create/update helper 호출, backend validation 결과 반영, 실행 검토와 job 제출 순서를 오케스트레이션한다. 채팅 없는 수동 저장에서는 `chatSessionId`를 보내거나 chat message를 추가하지 않는다.
-- `createManualSimulationParameterDraft`는 편집 view model의 구조와 기존 중립 숫자 기본값만 만든다. 합금계, 조성, 시뮬레이션 타입 같은 과학 입력은 비워 사용자가 결정하게 한다.
-- `ParameterPanel`은 Chat 생성 파라미터와 수동 파라미터가 공유하는 편집 UI다. 수동 진입 시 첫 필수 입력인 합금계로 focus를 이동하고, 시뮬레이션 타입의 미선택 상태를 placeholder로 표시한다.
-- API DTO와 endpoint 구성은 계속 `lib/api/simulations.ts`, `lib/api/jobs.ts`가 소유한다. 이번 UI 흐름은 새 endpoint나 외부 연동을 추가하지 않는다.
+- `Simulation2Page`는 dictionary/template loading, local draft restoration, simulation create, manual PUT, backend validation 반영, 실행 검토와 job 제출 순서를 오케스트레이션한다. template 선택은 session을 만들거나 전환하지 않고 local editable snapshot만 교체하며, 최초 저장에서 active chat session이 있으면 그 `chatSessionId`를 simulation create에 전달한다. 수동 파라미터 저장이나 실행 직전 동기화에 legacy `updateSimulation`을 사용하지 않는다.
+- `createManualSimulationParameterDraft`는 dictionary empty form 또는 template detail에서 받은 complete identity array를 사용한다. 과거 typed core field, static raw key, guessed default는 만들지 않는다.
+- `ParameterPanel`은 current manual snapshot의 편집 UI다. template 선택 뒤 첫 public parameter input으로 focus를 이동하며, `value: null`을 포함한 incomplete snapshot을 frontend required gate로 막지 않는다.
+- API DTO와 endpoint 구성은 `lib/api/simulations.ts`, job DTO는 `lib/api/jobs.ts`가 소유한다. UI 흐름은 adapter를 우회하는 Lab 호출을 추가하지 않는다.
 
 ## 2026-07-11 PFM Simulation Adaptive UI
 - `/simulation2`는 `Calm Scientific Workbench` 프레젠테이션 계약을 사용한다. `app/globals.css`에 전역 선언된 namespaced `--pfm-*` semantic token은 이를 참조하는 PFM workbench와 공유 Node presentation에서만 surface, border, primary, status, radius, shadow를 통일하며 API/도메인 상태에는 영향을 주지 않는다. Pretendard font-family 적용은 workbench shell에 scoped된다.
@@ -20,6 +51,7 @@
 - Split resize separator의 보이는 폭은 10px로 유지하되 pseudo-element hit area를 좌우 또는 상하 17px씩 확장해 총 44px pointer target을 제공한다. 선택 pane은 canvas 안쪽 2px primary ring과 우측 상단 label로 식별해 좌측 상단 camera axis와 겹치지 않는다. Drag와 keyboard resize는 현재 surface 크기에서 양쪽 pane의 `240x160px` 하한을 보장한다.
 - `ResultExplorerWorkbenchView`는 세로 scroll만 소유한다. Result 목록과 detail은 phone에서 요약 card와 기술 상세 disclosure로 reflow하고 tablet 이상에서는 semantic table을 유지한다. `NodeMonitoringPanel`은 phone에서 2열 KPI 요약과 node별 detail card를 렌더링하고 실제 9열 table은 숨기며, tablet 이상에서 비교용 semantic table을 표시한다. CPU 사용량에 계약되지 않은 정상/경고 임계값 색을 추론하지 않는다.
 - `ParameterPanel`, chat composer, `CustomFieldSelector`, VTK toolbar/tool form control은 고유 `id`/`name`과 실제 label 또는 accessible name을 제공한다. 반복 parameter와 split viewer instance의 id는 React `useId` prefix로 충돌하지 않게 만든다.
+- `SimulationTreeSidebar`는 session/simulation 목록과 현재 simulation의 공유 job state를 조립한다. 펼친 다른 session의 job 목록은 simulation id별 독립 cache-only 요청으로 소유해 빠른 다중 expand에서도 앞선 요청을 drop하지 않는다. `Simulation2Page`는 현재 session의 simulation id/status 변화 시 session·simulation refresh key만 갱신하며 endpoint를 직접 호출하지 않는다.
 - 위 변경은 Presentation/UI-local state 경계에만 해당하며 simulation/job/result API 계약, backend workflow, VTK timestep 의미를 변경하지 않는다.
 
 ## 2026-07-06 CMS Asset Manager Flow
@@ -89,10 +121,11 @@
 
 ## 2026-06-20 PFM Draft Store
 - `components/simulation/sessions/usePfmDraftStore.ts` is the only Zustand store introduced for the user PFM workbench.
-- The store owns recoverable UX draft state only: unsent chat input, editable parameter drafts, raw extra parameter input text, and the most recent text-based simulation file bundle.
-- `Simulation2Page` keeps backend workflow state as the page source of truth and uses the store only to hydrate or persist drafts around the existing workflow.
+- `usePfmDraftStore` owns session-scoped unsent chat input, the most recent text-based simulation file bundle, and conservative simulation/visualization create-ambiguity markers.
+- `usePfmParameterDraftStore` separately owns the template/dictionary version and ordered public parameter identities with their exact `string|null` values, including the pre-first-save manual draft.
+- `Simulation2Page` keeps backend workflow state as the page source of truth. The store hydrates drafts and prevents duplicate create intents across same-tab reloads; marker presence never substitutes for backend job/session mapping.
 - `ResultExplorerPanel` may write the currently viewed text excerpt bundle to the store, but it must not store downloaded binary blobs or direct VTK timestep content.
-- Drafts are persisted to `sessionStorage`, not `localStorage`, and are cleared on successful send/save, explicit edit cancel, session delete, TTL expiry, or schema version mismatch.
+- Parameter drafts are persisted to `localStorage` on every edit and follow the existing success/delete/TTL lifecycle. Chat drafts, recent file state, and id-only safety markers remain in `sessionStorage`; uncertainty markers clear only after the relevant reconciliation or explicitly confirmed create succeeds. Cross-device correctness remains a backend responsibility.
 
 ## 2026-06-28 Components Folder Boundaries
 - `components/ui/*` remains the shadcn primitive layer and does not own domain workflow behavior.
@@ -150,9 +183,9 @@
 - `ChatWorkbenchView`, `VisualizationWorkbenchView`, `ResultExplorerWorkbenchView`는 각 기본 중앙 탭의 frame과 empty state만 담당하고 기존 chat/result/viewer 컴포넌트를 재사용한다. 채팅 탭은 별도 simulation/job/input summary 카드를 두지 않고 `ChatPanel`의 compact header가 현재 chat session title, rename, delete intent를 노출한다. 하단 입력 영역은 고정하고 message timeline 영역만 남은 높이에서 스크롤한다. Result Explorer 탭은 자체 result content 스크롤을 가진다.
 - `NodeMonitoringQueryPanel`은 권한형 `nodeMonitoring` 탭이 활성화된 동안만 `useNodeMonitoringQueries`를 연결하고, `NodeMonitoringPanel`에 조회 상태와 refresh intent를 전달한다. 역할 판정과 active tab 보정은 `Simulation2Page`가 담당하며 panel은 API endpoint 문자열을 직접 만들지 않는다.
 - `ContextPanel`과 탭별 context panel은 현재 탭에 맞는 요약과 액션을 노출한다. 시각화 context panel은 field/open/close 액션, viewer toolbar 도구 portal host, timestep 건너뛰기 input/button portal host를 제공하며 cache step 수 조작 UI는 노출하지 않는다. API endpoint 문자열, backend DTO parsing, VTK 분석 계산을 직접 구현하지 않는다.
-- `VtkResultViewer`는 API 서버가 반환한 timestep content를 VTK.js 장면으로 렌더링하고, 현재/cached VTK view model 기반 후처리 분석 UI를 표시하는 client component다. field selector, render mode(points/surface/wireframe) selector, viewer background color picker, visible label이 있는 상단 viewer toolbar, 현재 카메라 기준 X/Y/Z 방향을 보여주는 좌측 상단 축 overlay, debounced timeline, 0부터 마지막 timestep 사이의 정수 직접 입력 이동, 공통 timestep 이동 간격 입력과 입력값 기반 이전/다음 이동, 현재 timestep 물리 시간 표시, ±1 step control, 한 손가락 회전/두 손가락 확대·축소/세 손가락 이동, color map 선택/사용자 팔레트 조작, 사용자 팔레트 stop 의미 이름/위치/적용 scalar 값 표시, scalar 범례, scalar range mode, x,z 평면 기준 Top View/Fit/Reset/Lock 2D, coordinate-based point probe, coordinate-based line profile selection display, profile line overlay color/style, histogram, ROI stats, cached phase fraction/mass check, hover 가능한 분석 그래프와 x/y 값 표 표시, PNG/CSV export, 도구별 도움말 dialog를 담당한다. VTK canvas는 중앙 viewer container의 남은 높이를 채우며, 별도 viewer 내부 높이 handle을 두지 않는다. PNG export는 camera를 reset하지 않고 현재 VTK render window state를 캡처한다.
+- `VtkResultViewer`는 API 서버가 반환한 timestep content를 VTK.js 장면으로 렌더링하고, 현재/cached VTK view model 기반 후처리 분석 UI를 표시하는 client component다. field selector, render mode(points/surface/wireframe) selector, viewer background color picker, visible label이 있는 상단 viewer toolbar, 현재 카메라 기준 X/Y/Z 방향을 보여주는 좌측 상단 축 overlay, debounced timeline, 실제 field-file timestep label 선택/직접 입력 이동, label 배열 위치 기반 이전/다음 이동, 현재 timestep 물리 시간 표시, 한 손가락 회전/두 손가락 확대·축소/세 손가락 이동, color map 선택/사용자 팔레트 조작, scalar 범례와 후처리 분석, PNG/CSV browser-local export, 도구별 도움말 dialog를 담당한다. 직접 입력 draft는 실제 metadata 목록에서 가장 가까운 label로 보정하고 content endpoint에는 그 label만 전달한다. VTK canvas는 중앙 viewer container의 남은 높이를 채우며, 별도 viewer 내부 높이 handle을 두지 않는다. PNG export는 camera를 reset하지 않고 현재 VTK render window state를 캡처한다.
 - `useVtkCachePreferences`는 이전/이후 timestep 수를 기본 5, 방향별 0~10 범위로 정규화하고 `localStorage`에 브라우저 단위로 저장한다. 서버 사용자 설정, backend DTO, VTK content 자체는 저장하지 않는다.
-- `useVtkTimestepCache`는 viewer가 열린 동안 timestep metadata polling과 사용자 지정 비대칭 sliding window content cache를 담당한다. current timestep content를 먼저 요청하고, `VtkResultViewer`가 해당 content를 렌더링한 뒤 공통 이동 간격의 배수에 해당하는 같은 window의 주변 buffer timestep content를 요청한다. 사용자가 cache 범위를 줄이거나 새 timestep을 선택해 buffer가 window 밖으로 나가면 해당 in-flight buffer request를 abort한다. 선택 timestep이 이미 buffer request로 진행 중이면 이를 current request로 승격해 재사용하며, endpoint/path/query/abort signal 처리는 `lib/api/results.ts` helper에 위임한다.
+- `useVtkTimestepCache`는 viewer가 열린 동안 actual timestep label catalog polling과 사용자 지정 비대칭 sliding-window content cache를 담당한다. `VtkRequestCache`가 count metadata와 paginated field-file label을 결합하고, hook은 current label의 배열 위치와 stride를 기준으로 주변 label을 선택한다. Current content를 먼저 요청하고 렌더링 뒤 buffer를 가져오며, window 밖 in-flight buffer는 abort하고 같은 label의 기존 request는 current로 승격해 재사용한다.
 - `vtkMobileGestureController.ts`는 VTK canvas의 touch pointer를 capture 단계에서 추적하고 VTK.js interactor의 공개 gesture event로 변환한다. 한 손가락은 기존 trackball event 경로를 유지하고, 두 손가락은 `Pinch`, 세 손가락은 `Pan`만 발생시키며 scene cleanup 시 capture listener와 진행 중 gesture 상태를 정리한다. 읽기 전용인 VTK `recognizeGesture` 메서드는 교체하지 않는다.
 - `useVtkTimestepCache`가 노출하는 cached ready content는 분석 계산을 위한 읽기 전용 입력이며, 분석 패널은 이 데이터를 사용해도 추가 endpoint 호출을 만들지 않는다.
 - `vtkRectilinearPointCloud.ts`는 PVTR/VTR XML 문자열을 DOMParser로 해석해 VTK.js `PolyData` points, 가능한 경우 surface quad cells, 분석용 좌표/grid/scalar view model, backend `physical_time` 우선 물리 시간 메타데이터로 변환한다. backend `physical_time`이 없으면 VTK FieldData/TimeValue 기반 물리 시간을 fallback으로 사용한다. backend DTO와 UI 상태를 섞지 않는다.

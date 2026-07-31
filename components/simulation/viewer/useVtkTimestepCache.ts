@@ -73,22 +73,10 @@ function uniqueSortedTimesteps(timesteps: number[]): number[] {
     .sort((a, b) => a - b);
 }
 
-/**
- * `total_timesteps` 응답을 음수/비정상 값에 안전한 timestep 총 개수로 정규화한다.
- */
 function normalizeTotalTimesteps(totalTimesteps: number | null | undefined): number {
   if (totalTimesteps === null || totalTimesteps === undefined) return 0;
   if (!Number.isFinite(totalTimesteps)) return 0;
   return Math.max(0, Math.trunc(totalTimesteps));
-}
-
-/**
- * 최신 timesteps 계약은 timestep 총 개수만 노출하므로,
- * 클라이언트가 `0..total-1` 범위의 timestep index 목록을 직접 구성한다.
- */
-export function buildTimestepIndexRange(totalTimesteps: number): number[] {
-  const normalizedTotal = normalizeTotalTimesteps(totalTimesteps);
-  return Array.from({ length: normalizedTotal }, (_, index) => index);
 }
 
 export function getSlidingTimestepWindow(
@@ -110,15 +98,25 @@ export function getSlidingTimestepWindow(
   const normalizedTimestepStride = Number.isFinite(timestepStride)
     ? Math.max(1, Math.trunc(timestepStride))
     : 1;
-  const lower = center - normalizedPreviousSteps * normalizedTimestepStride;
-  const upper = center + normalizedNextSteps * normalizedTimestepStride;
-  return uniqueSortedTimesteps(timesteps).filter(
-    timestep => (
-      timestep >= lower
-      && timestep <= upper
-      && Math.abs(timestep - center) % normalizedTimestepStride === 0
-    ),
-  );
+  const catalog = uniqueSortedTimesteps(timesteps);
+  const centerIndex = catalog.indexOf(center);
+  if (centerIndex < 0) return [];
+
+  const windowIndices = [centerIndex];
+  for (let step = 1; step <= normalizedPreviousSteps; step += 1) {
+    const index = centerIndex - step * normalizedTimestepStride;
+    if (index < 0) break;
+    windowIndices.push(index);
+  }
+  for (let step = 1; step <= normalizedNextSteps; step += 1) {
+    const index = centerIndex + step * normalizedTimestepStride;
+    if (index >= catalog.length) break;
+    windowIndices.push(index);
+  }
+
+  return windowIndices
+    .sort((left, right) => left - right)
+    .map(index => catalog[index]);
 }
 
 function pickAvailableTimestep(
@@ -345,7 +343,7 @@ export function useVtkTimestepCache({
       if (!isLatestRequest()) return;
 
       const nextTotalTimesteps = normalizeTotalTimesteps(response.total_timesteps);
-      const nextTimesteps = buildTimestepIndexRange(nextTotalTimesteps);
+      const nextTimesteps = uniqueSortedTimesteps(response.timesteps);
 
       setTimesteps(nextTimesteps);
       setTotalTimesteps(nextTotalTimesteps);
@@ -393,12 +391,12 @@ export function useVtkTimestepCache({
   }, [canLoad, metadataPollMs, refreshMetadata]);
 
   const setCurrentTimestep = useCallback((timestep: number) => {
-    if (!Number.isFinite(timestep)) return;
+    if (!Number.isFinite(timestep) || !timesteps.includes(timestep)) return;
     prepareRequestsForCurrentFetch(timestep);
     setBufferPrefetchTimestep(null);
     currentTimestepRef.current = timestep;
     setCurrentTimestepState(timestep);
-  }, [prepareRequestsForCurrentFetch]);
+  }, [prepareRequestsForCurrentFetch, timesteps]);
 
   const prefetchBufferedTimesteps = useCallback(() => {
     const timestep = currentTimestepRef.current;

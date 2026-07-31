@@ -17,17 +17,87 @@ export type {
 } from './sharedTypes';
 
 export interface SubmitSimulationJobBody {
+  title: string;
+  description?: string | null;
   autoVisualization: boolean;
+  mpiNodes?: string[];
+  tdbFile?: string | null;
+}
+
+export interface UpdateJobTitleBody {
+  title: string;
+}
+
+export interface UpdateJobResponse {
+  jobId: string;
+  title: string;
+  description: string | null;
 }
 
 export interface SubmitSimulationJobResponse {
   jobId: string;
   simulationId: string;
+  title: string;
+  description: string | null;
   status: JobStatus;
   submittedAt: string;
   labJobId: string | null;
   warnings: Array<Record<string, unknown>>;
   expectedProcessCount: number | null;
+}
+
+export interface HistoricalJobInputSummary {
+  jobId: string;
+  title: string;
+}
+
+export interface HistoricalJobInputListParams {
+  page?: number;
+  pageSize?: number;
+  title?: string;
+}
+
+export interface HistoricalJobInputListResponse {
+  items: HistoricalJobInputSummary[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+
+export interface HistoricalJobInputFile {
+  jobId: string;
+  title: string;
+  description: string | null;
+  filename: string;
+  content: string;
+  contentEncoding: 'utf-8';
+  mediaType: 'text/plain';
+  sizeBytes: number;
+}
+
+export interface HistoricalJobInputPayload {
+  jobId: string;
+  title: string;
+  description: string | null;
+  inputTemplate: string;
+  alloyType: 'aluminum' | 'ndfeb';
+  dictionaryVersion: string;
+  inputTemplateVersion: string;
+  parameterCount: number;
+  requestPayload: {
+    simulationName: null;
+    alloyType: 'aluminum' | 'ndfeb';
+    inputTemplate: string;
+    inputTemplateVersion: string;
+    parameterDictionaryVersion: string;
+    parameters: Array<{
+      parameterName: string;
+      occurrence: number;
+      value: string | null;
+    }>;
+    mpiNodes: [];
+  };
+  unmappedInputNames: string[];
 }
 
 export interface CancelledJobResponse {
@@ -67,10 +137,57 @@ export function submitSimulationJob(
   simulationId: string,
   body: SubmitSimulationJobBody,
 ): Promise<SubmitSimulationJobResponse> {
+  const title = body.title.trim();
+  const normalizedDescription = body.description !== undefined ? body.description.trim() : undefined;
+
   return apiRequest<SubmitSimulationJobResponse>(`/api/v1/simulations/${encodePathSegment(simulationId)}/jobs`, {
     method: 'POST',
-    body: JSON.stringify(body),
+    body: JSON.stringify({
+      title,
+      ...(body.description !== undefined
+        ? { description: normalizedDescription === '' ? null : normalizedDescription }
+        : {}),
+      autoVisualization: body.autoVisualization,
+      ...(body.mpiNodes !== undefined ? { mpiNodes: body.mpiNodes } : {}),
+      ...(body.tdbFile != null && body.tdbFile.trim() !== '' ? { tdbFile: body.tdbFile.trim() } : {}),
+    }),
   });
+}
+
+export function updateJobTitle(
+  jobId: string,
+  body: UpdateJobTitleBody,
+): Promise<UpdateJobResponse> {
+  return apiRequest<UpdateJobResponse>(`/api/v1/jobs/${encodePathSegment(jobId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({
+      title: body.title.trim(),
+    }),
+  });
+}
+
+export function listHistoricalJobInputs(
+  params: HistoricalJobInputListParams = {},
+): Promise<HistoricalJobInputListResponse> {
+  return apiRequest<HistoricalJobInputListResponse>(
+    withQuery('/api/v1/job-inputs', params),
+  );
+}
+
+export function getHistoricalJobInputPayload(
+  jobId: string,
+): Promise<HistoricalJobInputPayload> {
+  return apiRequest<HistoricalJobInputPayload>(
+    `/api/v1/jobs/${encodePathSegment(jobId)}/input-payload`,
+  );
+}
+
+export function getHistoricalJobInputFile(
+  jobId: string,
+): Promise<HistoricalJobInputFile> {
+  return apiRequest<HistoricalJobInputFile>(
+    `/api/v1/jobs/${encodePathSegment(jobId)}/input`,
+  );
 }
 
 export function listSimulationJobs(

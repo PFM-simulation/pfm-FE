@@ -1,24 +1,76 @@
 # 흐름 문서 - pfm-FE
 
-## 2026-07-23 Simulation2 Manual Parameter Flow
-### 채팅 없이 파라미터 입력·저장·실행
+## 2026-07-28 Historical Experiment Import Flow
+
+### 입력 템플릿 출처 선택
+
+1. 사용자가 새 chat session을 만들고 Parameters 탭에서 수동 입력을 시작한다.
+2. frontend는 dynamic dictionary와 official template 목록을 조회하지만 template 기본 literal을 자동 적용하지 않는다.
+3. 입력 템플릿 dropdown은 `Lab 서버 기본 템플릿`, `빈 템플릿`, `과거 실험 기록`의 세 `optgroup`을 표시한다. Lab 그룹에는 조회한 official template 목록을 넣고 나머지 그룹에는 item 하나씩만 둔다.
+4. Lab 기본 template item은 선택한 template detail의 기본 literal과 identity/version을 editor에 적용한다.
+5. 빈 template item은 current dictionary empty-form을 불러와 모든 parameter `value`를 `null`로 표시한다. 가짜 template id를 만들지 않으므로 저장과 실행은 official Lab template를 선택할 때까지 차단한다.
+6. 과거 실험 기록 item을 선택하면 추가 선택 단계 없이 modal을 자동으로 열고 `GET /job-inputs` 결과를 왼쪽 scroll Job 목록에 표시한다.
+7. Job 선택 시 `GET /jobs/{jobId}/input`을 호출한다. 오른쪽에는 별도 파일 metadata card 없이 filename header와 Lab이 보관한 실제 solver input 원문만 표시하며, 원문 preview가 panel의 남은 높이를 사용한다.
+8. 사용자가 `불러오기`를 누르면 `GET /jobs/{jobId}/input-payload`를 조회한다. frontend는 `unmappedInputNames`나 preview 성공 여부로 import를 선제 차단하지 않는다.
+9. `POST /simulations`에 `sourceJobId`와 현재 `chatSessionId`를 보내며 backend 응답을 authoritative하게 처리한다. 성공 응답의 exact canonical snapshot만 editor와 workflow에 반영하고 backend 오류는 import 오류로 표시한다.
+10. `취소`, Escape, close는 저장을 만들지 않고 opener인 입력 템플릿 dropdown으로 keyboard focus를 돌려준다.
+
+## 2026-07-24 Simulation2 Session Entry Flow
+### 최신 세션 복원 또는 첫 세션 생성
+- Actor: 인증된 PFM 사용자
+- Entry point: session query가 없는 `/simulation2`
+- Preconditions: PFM 인증과 이메일 확인이 완료되어야 한다.
+- Steps:
+  1. `ChatSessionEntryGate`가 `GET /api/v1/chat-sessions?page=1&size=1`을 호출한다.
+  2. 목록의 첫 항목이 있으면 backend 정렬 계약에 따른 최신 사용 세션을 `/simulation2?session={sessionId}`로 연다.
+  3. 세션이 없으면 중앙에 `새 세션 만들기` 버튼만 표시한다.
+  4. 버튼을 누르면 제목 설정 dialog를 열고 제목을 검증한 뒤 `POST /api/v1/chat-sessions`를 호출한다.
+  5. 생성 성공 시 새 session id를 URL에 반영해 워크벤치를 연다. 좌측 사이드바의 `새 채팅`도 같은 dialog를 사용하며 성공 전 현재 세션을 유지한다.
+- Error state: 목록 조회 오류는 재시도 action을 표시하고, 생성 오류는 dialog 안에 표시해 입력과 focus를 유지한다.
+- Related API: `GET /api/v1/chat-sessions?page=1&size=1`, `POST /api/v1/chat-sessions`
+
+## 2026-07-27 Simulation2 LLM Canonical Parameter Flow
+### 검증된 LLM snapshot 반영과 zero-write 보존
+- Actor: 인증된 PFM 사용자
+- Entry point: `/simulation2`의 `Chat` 탭
+- Preconditions: active chat session 또는 새 메시지에서 생성 가능한 session이 있어야 하며 같은 session에 처리 중인 LLM 메시지가 없어야 한다.
+- Steps:
+  1. 사용자가 메시지를 보내면 `sendChatSessionMessage`가 `POST /api/v1/chat-sessions/{sessionId}/messages`에 exact `{ content }` body를 전송한다.
+  2. backend는 identity-free 7-field request를 LLM proxy `/llm-api/v1/check-param`에 전달하며, frontend는 worker/proxy endpoint나 payload를 직접 만들지 않는다.
+  3. frontend는 `assistantMessage`를 채팅에 표시하고 `simulationDraft`가 있으면 `draftUpdateAllowed`를 확인한다.
+  4. `draftUpdateAllowed=true`이면 backend가 LLM candidate를 simulation에 저장한 것으로 취급한다. 해당 simulation의 local parameter draft, input preview와 이전 result context를 무효화한 뒤 `GET /api/v1/simulations/{simulationId}`로 canonical snapshot, `isExecutable`, `missingFields`, `warnings`를 다시 읽는다.
+  5. detail의 `parameters.contract="lab_parameter_dictionary_v1"` exact snapshot은 manual PUT 결과와 동일하게 Parameters editor와 Run 경계에 hydration한다. 별도 manual PUT/PATCH를 보내지 않는다.
+  6. `draftUpdateAllowed=false`이면 HTTP `201`과 assistant message는 성공으로 처리하지만 simulation write로 간주하지 않는다. 기존 unsaved parameter draft, preview, result context와 dirty state를 유지하면서 detail의 backend 상태만 새로 확인한다.
+  7. `canonical_contract_downgrade`는 legacy candidate가 기존 canonical을 덮지 못한 경우이고, `unchanged_parameter_echo`는 동일 canonical echo가 기존 ready/final/preview를 유지한 경우다. 둘 다 zero-write이며 local draft를 지우지 않는다.
+- Validation: `draftUpdateFailureReason`의 알려진 값은 `missing_current_param`, `empty_current_param`, `simulation_not_editable`, `canonical_contract_downgrade`, `unchanged_parameter_echo`다. canonical snapshot은 exact 6-field root, exact 3-field parameter item, unique `(parameterName, occurrence)`, `string|null` literal을 만족할 때만 editable/run 계약으로 사용한다.
+- Error state: message 처리 `409`는 session 처리 중, simulation full-snapshot CAS 또는 active job 충돌일 수 있다. Worker canonical 계약 위반은 `422`다. Proxy/worker 연결 실패 fallback과 4xx/5xx 오류는 기존 simulation parameter state를 덮어쓰지 않는다.
+- Retry or recovery: 메시지가 backend에 도달하기 전 실패한 경우 chat draft를 복원한다. 메시지 저장 후 detail refresh가 실패하면 이미 전송된 메시지를 draft로 복원하지 않으며 사용자가 Refresh로 backend 상태를 재조회한다.
+- Side effects: assistant message 저장과 simulation parameter write는 별도 결과다. canonical write가 확인된 경우에만 local parameter/preview cache를 폐기한다.
+- Related API: `POST /api/v1/chat-sessions/{sessionId}/messages`, `GET /api/v1/simulations/{simulationId}`, `GET /api/v1/simulations/{simulationId}/input-preview`, `POST /api/v1/simulations/{simulationId}/jobs`
+
+## 2026-07-25 Simulation2 Dynamic Manual Parameter Flow
+### Dynamic dictionary/template에서 파라미터 입력·저장·실행
 - Actor: 인증된 PFM 사용자
 - Entry point: `/simulation2`의 `Parameters` 탭
 - Preconditions: `/simulation2` 인증 확인이 끝나고 실행 중이거나 대기 중인 simulation job이 없어야 한다.
 - Steps:
   1. 파라미터가 없는 상태에서 사용자가 `파라미터 직접 입력`을 선택한다.
-  2. `Simulation2Page`는 서버 mutation 없이 편집 가능한 local draft를 만들고 합금계 입력으로 focus를 이동한다.
-  3. 사용자는 합금계, 기준 원소, 용질 조성, 시뮬레이션 타입과 나머지 파라미터를 직접 편집한다.
-  4. 저장 시 `Simulation2Page`가 기존 `createSimulation` helper로 `chatSessionId` 없는 simulation draft를 생성한다.
-  5. 같은 intent 안에서 기존 `updateSimulation` helper로 사용자가 입력한 파라미터를 저장하고 backend `isExecutable`, `missingFields`, `warnings`를 authoritative state로 반영한다.
-  6. 저장된 입력이 실행 가능하면 사용자가 `실행`을 누르고, 실행 검토 dialog에서 서버 simulation detail과 input preview를 다시 확인한다.
-  7. 검토 snapshot이 바뀌지 않은 경우에만 기존 `submitSimulationJob` helper로 job을 제출한다.
-- Validation: 합금계, 조성, 시뮬레이션 타입 등 과학 입력은 frontend가 추론하지 않는다. Local draft의 숫자 입력과 backend validation을 모두 통과해야 실행할 수 있다.
+  2. `Simulation2Page`가 `GET /api/v1/simulation-parameter-dictionary`와 `GET /api/v1/simulation-input-templates`를 조회한다. 응답의 dictionary version, ordered public identity, 공식 template 목록만 데이터 계약으로 사용하며 raw key나 guessed template로 fallback하지 않는다. 사용자 승인 12개 category는 `ParameterPanel`의 표시 구조에만 사용한다.
+  3. 사용자가 공식 template을 선택하면 `GET /api/v1/simulation-input-templates/{inputTemplate}`가 해당 case의 기본값과 complete `parameters[]`를 반환한다. mapper는 `alloyType`, `inputTemplate`, `inputTemplateVersion`, `parameterDictionaryVersion`, `parameters[]`만 editable snapshot에 복사한다.
+  4. `ParameterPanel`은 public `parameterName`을 사용자 승인 12개 scientific category로 묶고 이름당 input을 하나만 표시한다. 같은 이름의 여러 occurrence는 `Al,Si,Fe` 같은 쉼표 구분 문자열로 편집하며, 변경 시 쉼표로만 분리한 literal을 순서대로 occurrence `1..n` 항목으로 전체 교체한다. 빈 입력은 occurrence 1의 `null` 하나로 유지한다. input runtime name, numeric/boolean/phase alias는 frontend가 추론하거나 변환하지 않으며 category/list 문자열도 payload에 넣지 않는다.
+  5. 각 입력 변경은 complete editable snapshot으로 `usePfmParameterDraftStore`의 `localStorage`에 즉시 저장된다. 최초 저장 전에는 새 수동 simulation 전용 key를 사용하고, static/typed legacy local draft는 변환하지 않고 폐기한다.
+  6. template 선택은 detail의 파라미터를 local editable draft에 복사할 뿐 session이나 simulation을 생성하지 않는다. 저장 시 simulation이 없으면 현재 chat session이 있는 경우 `POST /api/v1/simulations`에 `{ title, chatSessionId }`를 보내 그 세션을 유지한다. session이 없는 독립 수동 진입에서만 `{ title }`를 보내며, 이 경우 backend가 빈 active session을 생성하고 반환한 `simulationId`와 `chatSessionId`를 authoritative하게 사용한다.
+  7. `PUT /api/v1/simulations/{simulationId}/parameters`로 `{ alloyType, inputTemplate, inputTemplateVersion?, parameterDictionaryVersion, parameters: [{ parameterName, occurrence, value }] }` 전체 snapshot을 저장한다. outer `parameters: null`, `values` wrapper, raw `inputName`, legacy typed field, manual-save `PATCH`는 전송하지 않는다. 성공 응답의 canonical snapshot, `isExecutable`, `missingFields`, `warnings`를 workflow state에 반영한다.
+  8. 저장 후에는 일부 `value`가 `null`이어도 frontend 자체 required gate를 추가하지 않는다. Simulation id가 있으면 frontend는 `isExecutable` 또는 simulation status로 선차단하지 않고 `GET /api/v1/simulations/{simulationId}/input-preview`를 조회하며, 반환된 `lab-simulation-request.json` preview는 언제든 다운로드할 수 있다. 실행 검토 dialog와 Job 제출은 Backend가 `isExecutable=true`로 확인한 canonical snapshot에서만 허용한다.
+  9. 실행 검토 dialog에서 과거 실험 식별용 Job title(필수, 현재 simulation title 기본값 fallback)과 description(선택)을 입력한다. 공백 제거 후 title이 비면 simulation title로 fallback하고 description은 비면 생략한다.
+  10. 검토 snapshot이 여전히 같으면 `POST /api/v1/simulations/{simulationId}/jobs`에 `{ title, description?, autoVisualization: false }`를 한 번 보낸다. (선택 tdbFile은 UI에서 제공 시 함께 전달) Run 직전 parameter PATCH/PUT 재동기화나 job body에 parameter embedding을 하지 않는다.
+- Validation: dictionary/template version, official case family, full public identity, literal 안전성, 저장된 legacy snapshot의 atomic migration은 backend가 authoritative하게 검증한다. frontend는 label에서 type/unit/default/range를 추론하거나 legacy 값을 raw key로 변환하지 않는다.
 - Empty state: 사용자는 수동 입력과 Chat 기반 초안 생성 중 하나를 선택할 수 있다.
-- Error state: create/update/validation 오류는 Parameters 편집 상태와 API error details에 남기고 job을 제출하지 않는다. 수동 경로는 chat session이나 chat message를 생성하지 않는다.
-- Retry or recovery: 저장 실패 시 입력값을 유지해 수정·재저장할 수 있다. 실행 전 서버 snapshot이 바뀌면 최신 값을 다시 검토해야 한다.
-- Side effects: 저장 전 local draft는 서버 상태를 변경하지 않는다. 최초 저장에서만 chat과 연결되지 않은 simulation을 생성하고, 실행 확인 후 job을 생성한다.
-- Related API: `POST /api/v1/simulations`, `PATCH /api/v1/simulations/{simulationId}`, `GET /api/v1/simulations/{simulationId}`, `GET /api/v1/simulations/{simulationId}/input-preview`, `POST /api/v1/simulations/{simulationId}/jobs`
+- Restore/migration: current canonical snapshot은 저장 출처와 무관하게 exact shape를 만족하고 local draft의 dictionary/template version과 ordered identity가 일치할 때만 복원한다. 기존 server legacy payload의 migration은 valid manual PUT 내부에서 backend만 수행한다.
+- Error state: dictionary/template `503`은 upstream availability 오류로 표시하고 static fallback을 만들지 않는다. create/PUT/validation 오류는 editable draft와 API error details에 남기며 job을 제출하지 않는다. `parameters.contract`와 `inputName`은 control을 만들지 않고 raw 진단 path는 `sourceField`에만 남긴다.
+- Retry or recovery: 입력 변경은 `localStorage`에 보존되며 PUT 실패 후에도 수정·재저장할 수 있다. 실행 전 서버 snapshot이 바뀌면 최신 값을 다시 검토해야 한다. Job create timeout/network/502(HTTP 408/504 포함)는 아래 Job Monitoring 흐름에서 목록을 재조정하며 같은 POST를 자동 재전송하지 않는다.
+- Side effects: dictionary/template read와 local draft 편집은 session을 전환하거나 서버 simulation 상태를 바꾸지 않는다. 최초 Save에서만 simulation을 현재 chat session에 연결해 생성하고, session이 없는 수동 진입에서만 backend의 자동 session 생성을 허용한다. valid manual PUT 성공 뒤에만 job 실행을 시도한다.
+- Related API: `GET /api/v1/simulation-parameter-dictionary`, `GET /api/v1/simulation-input-templates`, `GET /api/v1/simulation-input-templates/{inputTemplate}`, `POST /api/v1/simulations`, `PUT /api/v1/simulations/{simulationId}/parameters`, `GET /api/v1/simulations/{simulationId}/input-preview`, `POST /api/v1/simulations/{simulationId}/jobs`
 - Related DB tables: backend simulation/job tables
 
 ## 2026-07-11 Public Home CMS Read Failure Flow
@@ -268,9 +320,9 @@
 - Entry point: `/simulation2` 페이지 워크벤치
 - Preconditions: `/simulation2` 인증 확인이 끝나고 `Simulation2Page`가 마운트되어 있어야 한다.
 - Steps:
-  1. `SimulationTreeSidebar`는 chat session 목록과 simulation 목록을 읽어 `chat session -> linked simulation` 트리를 만든다.
+  1. `SimulationTreeSidebar`는 chat session 목록과 simulation 목록을 읽어 각 chat session 아래에 linked simulation을 배치한다. 현재 session에서 simulation id 또는 status가 바뀌면 `Simulation2Page`가 session 목록과 simulation 목록 refresh key를 각각 한 번 증가시켜 backend의 `linkedSimulationId`와 simulation status를 즉시 다시 읽는다.
   2. chat session 목록은 backend `page`/`size` 응답을 사용하며, 좌측 패널 상단 이전/다음 버튼으로 모든 세션 페이지를 탐색한다.
-  3. 현재 선택된 simulation에 대해서만 `useSimulationJobResults`가 `listSimulationJobs(simulationId, { sync: false })`와 `listSimulationResults(simulationId)`를 호출한다. 사용자가 다른 simulation job 패널을 펼치면 해당 simulation을 선택해 실제 job 목록을 로드한다. 로드된 job 배열이 많으면 트리 내부 job page로 나눠 표시한다.
+  3. 현재 선택된 simulation의 중앙/공유 목록은 `useSimulationJobResults`가 `listSimulationJobs(simulationId, { sync: false })`와 `listSimulationResults(simulationId)`를 호출한다. 좌측 session expander는 linked simulation별로 cache-only job 목록을 별도 조회하며, simulation id별 in-flight Promise, loading, error, 결과 cache를 독립적으로 유지한다. 여러 session을 빠르게 펼쳐도 먼저 시작한 요청을 무효화하거나 취소하지 않고 각 응답을 해당 simulation row에 반영한다. simulation/job별 추가 folder expander는 없고, 로드된 job 배열이 많으면 트리 내부 job page로 나눠 표시한다.
   4. 사용자가 session row를 선택하면 `Simulation2Page`가 기존 session restore 흐름으로 `/simulation2?session={sessionId}`를 연다.
   5. 사용자가 simulation row를 선택하면 기존 `getSimulation` detail 확인 뒤 연결된 `chatSessionId`로 이동한다.
   6. 중앙 탭은 기본적으로 `chat`, `visualization`, `resultExplorer` 세 개를 사용한다. `admin` 또는 `kmu_cmsl` 역할이면 권한형 `nodeMonitoring` 탭이 추가되어 네 개가 된다.
@@ -281,11 +333,11 @@
   11. `xl` 미만 compact layout에서는 좌측 트리와 우측 context panel을 중앙 workspace 아래에 세로로 쌓지 않는다. 좌측 toolbar 버튼은 세션 트리 `Sheet`를 좌측에서 열고, 우측 toolbar 버튼은 context/tool `Sheet`를 우측에서 열며, 각 drawer는 desktop에서 쓰는 동일한 sidebar/contextPanel node를 표시한다. Drawer는 backdrop, Escape, 내부 44px close로 닫을 수 있고 focus를 가둔 뒤 닫힐 때 해당 toolbar trigger로 돌려준다. Radix가 body scroll을 잠그며, viewport 기준 workbench 높이를 적용하고 데스크톱 전용 좌우 폭·하단 높이 handle은 숨긴다.
   12. Workspace navigation은 화면 비율에 따라 위치만 바뀐다. 390x844 phone portrait에서는 52px 하단 tab bar, 높이 536px 이하의 짧은 landscape에서는 52px 좌측 icon rail, tablet에서는 상단 segmented tab bar를 사용한다. active tab state와 tabpanel ownership은 동일하다.
   13. 짧은 landscape의 command bar는 48px 주요 `Run` intent와 44px secondary-action overflow를 유지해 좌우 panel trigger 또는 composer를 가리지 않는다. `/simulation2`의 compact header는 footer/scroll-to-top 없이 workbench가 viewport 안에서 독립적으로 scroll되도록 한다.
-- Validation: 좌측 트리는 없는 linked simulation이나 job 목록을 안전하게 빈 상태로 표시한다. 전체 simulation별 job 반복 조회는 하지 않는다. active job이 현재 job page 밖에 있으면 해당 job page로 자동 이동한다.
-- Empty state: session이 없으면 좌측 트리에 빈 상태를 표시하고, result가 선택되지 않으면 Result Explorer 탭은 빈 상태를 표시한다.
+- Validation: 좌측 트리는 없는 linked simulation을 안전하게 빈 상태로 표시한다. job empty state는 해당 simulation의 독립 요청이 완료된 뒤에만 표시하고, loading 중인 다른 simulation 요청 때문에 `no jobs`로 바꾸지 않는다. 펼치지 않은 simulation의 job은 조회하지 않으며 active job이 현재 job page 밖에 있으면 해당 job page로 자동 이동한다.
+- Empty state: session이 없으면 워크벤치 대신 중앙에 새 세션 생성 버튼만 표시하고, result가 선택되지 않으면 Result Explorer 탭은 빈 상태를 표시한다.
 - Error state: session/simulation/job-result 목록 조회 오류는 좌측 트리 영역에 표시한다. 기능별 backend 오류는 기존 `ApiErrorNotice` 경계를 유지한다.
 - Permission behavior: session/simulation/job/result 접근 권한은 backend API가 검증한다.
-- Retry or recovery: toolbar 새로고침은 session, simulation, job/result refresh key를 증가시키고 현재 simulation의 visualization availability를 다시 확인한다.
+- Retry or recovery: toolbar 새로고침은 session, simulation, 현재 job/result refresh key를 증가시키고, 펼쳐진 다른 simulation의 job 목록도 simulation별 독립 요청으로 다시 조회한다. 현재 simulation의 visualization availability도 다시 확인한다.
 - Side effects: 워크벤치 탭, panel collapse, panel scroll 상태는 UI-local 상태이며 API contract, workflow persistence, direct VTK cache 정책을 바꾸지 않는다.
 - Related API: `GET /api/v1/chat-sessions`, `GET /api/v1/simulations`, `GET /api/v1/simulations/{simulationId}/jobs?sync=false`, `GET /api/v1/simulations/{simulationId}/results`
 - Related DB tables: backend 관리 테이블(`chat_sessions`, `simulations`, `simulation_jobs`, `simulation_results`)
@@ -357,21 +409,24 @@
 - Entry point: `/simulation2` 페이지의 `시뮬레이션 시작`, `작업 취소`, `시뮬레이션 중단` 버튼
 - Preconditions: 현재 workflow에 실행 가능한 simulation draft가 있고, 사용자는 대상 simulation/job에 접근 권한이 있어야 한다.
 - Steps:
-  1. 사용자가 `시뮬레이션 시작`을 누르면 `submitSimulationJob(simulationId, { autoVisualization: false })`로 job을 제출한다.
-  2. submit 응답의 `jobId`, `status`를 workflow에 반영하고 `startJobMonitoring(jobId, simulationId)`를 시작한다.
-  3. `Simulation2Page`는 `createJobMonitorWebSocketUrl(jobId, { accessToken, sync: false })`로 job monitor WebSocket을 연결한다.
-  4. WS 연결 전 또는 WS close/error 이후에는 polling fallback을 사용한다.
-  5. polling fallback은 `listJobEvents(jobId, { sync: true })`, `getJob(jobId, { sync: false })`, result availability 조회를 3초 주기로 수행한다. Event polling은 현재 실행 중인 job의 Lab 상태 상세를 먼저 동기화하고, job detail은 그 결과가 반영된 cache-only 응답을 조회한다. Job status/events 요청에는 `JOB_POLL_REQUEST_TIMEOUT_MS` transport timeout을 적용해 single-flight polling이 무기한 점유되지 않게 한다.
-  6. WS message는 raw upstream relay이므로 status/progress/message 후보만 힌트로 반영하고, 확정 상태는 event sync 이후 cache-only job detail 응답으로 갱신한다.
-  7. `completed`, `failed`, `cancelled` terminal 상태를 감지하면 job monitor WS와 polling fallback을 정리한다.
-  8. `completed` 또는 `cancelled`에서 result가 아직 없으면 partial/result 지연 가능성을 고려해 제한된 횟수로 availability를 다시 확인한다.
-  9. 취소 응답이 `cancelled`이면 종료가 확정된 것으로 보고 local workflow와 monitor를 정리한다.
-  10. 취소 응답이 `stop_pending`이면 번역된 title/description의 안내 toast를 표시하고 persisted job status를 유지한 채 WS/polling으로 terminal 상태를 계속 확인한다. 이 상태에서는 active job 종료를 전제로 한 parameter 저장을 진행하지 않는다.
+  1. 사용자가 `시뮬레이션 시작`을 누르면 실행 검토 dialog가 열리고, 과거 실험에서 구분할 Job title(필수, 기본값은 simulation title)과 description(선택)을 입력한다.
+  2. 저장된 canonical parameter/input snapshot을 다시 검증한 뒤 `submitSimulationJob(simulationId, { title, description?, autoVisualization: false })`로 job을 제출한다. 빈 title은 simulation title로 fallback하고, 빈 description은 생략한다.
+  3. submit 응답의 `jobId`, `status`를 workflow에 반영하고 `startJobMonitoring(jobId, simulationId)`를 시작한다.
+  4. submit이 timeout/network/502(HTTP 408/504 포함)로 끝나면 simulation별 id-only uncertainty marker를 `sessionStorage`에 즉시 기록한 뒤 `listSimulationJobs(simulationId, { sync: false })`를 한 번 조회한다. `pending`/`running` attempt가 확인되면 marker를 지우고 해당 `jobId`를 monitoring한다. `submitted`, active attempt 부재 또는 목록 조회 실패에서는 같은 탭 reload/session 전환 뒤에도 “제출 결과 불확실” lock을 유지한다. 어느 경우에도 create POST를 자동 재전송하지 않는다.
+  5. `Simulation2Page`는 `createJobMonitorWebSocketUrl(jobId, { accessToken, sync: false })`로 API 서버 job monitor WebSocket을 연결한다.
+  6. WS open 직후 첫 application message로 `{ type: "subscribe", channels: ["status", "scalars"], image_fields: [] }`를 전송한다. Server `{ type: "ping" }`에는 `{ type: "pong" }`으로 응답한다.
+  7. WS 연결 전 또는 WS close/error/subscribe 전송 실패 이후에는 polling fallback을 사용한다.
+  8. polling fallback은 `listJobEvents(jobId, { sync: true })`, `getJob(jobId, { sync: false })`, result availability 조회를 3초 주기로 수행한다. Job status/events 요청에는 transport timeout을 적용해 single-flight polling이 무기한 점유되지 않게 한다.
+  9. WS는 raw upstream relay가 아니다. 현재 backend `jobId`/`simulationId`와 일치하는 public `type` message만 반영하고 Lab identity/임의 upstream key는 무시한다. 확정 상태는 event sync 이후 cache-only detail로 보강한다.
+  10. `completed`, `failed`, `cancelled` terminal 상태를 감지하면 job monitor WS와 polling fallback을 정리한다. 한 번 관찰한 terminal 상태는 stale non-terminal polling/WS 응답으로 회귀시키지 않는다.
+  11. `completed` 또는 `cancelled`에서 result가 아직 없으면 partial/result 지연 가능성을 고려해 제한된 횟수로 availability를 다시 확인한다.
+  12. 취소 응답이 `cancelled`이면 종료가 확정된 것으로 보고 local workflow와 monitor를 정리한다.
+  13. 취소 응답이 정확히 `cancelled`가 아니고 `stop_pending`/`stopping` 의미이면 번역된 title/description의 안내 toast를 표시하고 persisted job status를 유지한 채 WS/polling으로 terminal 상태를 계속 확인한다. 이 상태에서는 active job 종료를 전제로 한 parameter 저장을 진행하지 않는다.
 - Validation: `submitted`, `pending`, `running` job만 취소 요청을 허용한다. `completed`, `failed`, `cancelled`는 terminal로 보고 취소 버튼을 노출하지 않는다.
 - Empty state: job이 없으면 `JobResultListCard`는 “아직 실행 작업이 없습니다.”를 표시한다.
-- Error state: cancel 실패 또는 `stop_pending` 응답에서는 local workflow를 `cancelled`로 바꾸지 않고 monitoring을 유지한다. 실패 응답은 `workflow.errorDetails`를 `ApiErrorNotice`로 표시한다. 이후 cancel, submit, 채팅 재시도, direct VTK viewer action이 성공하면 이전 `workflow.errorDetails`를 지워 과거 실패 안내를 유지하지 않는다. submit `VALIDATION_ERROR`는 failed가 아니라 draft/editing context로 돌아가고 invalid field/details를 파라미터 패널에 표시한다. WS `1013` 또는 browser error는 polling fallback으로 복구한다.
+- Error state: cancel 실패/502 또는 `stop_pending`/`stopping` 의미 응답에서는 local workflow를 `cancelled`로 바꾸지 않고 monitoring과 마지막 확인 상태를 유지한다. Submit 502는 form field 오류가 아니라 결과 불확실/runtime 오류로 표시한다. Submit `VALIDATION_ERROR`는 failed가 아니라 draft/editing context로 돌아가고 camelCase invalid field와 각 `validationErrors[].message`를 해당 파라미터 control 인접 위치에 표시한다. WS `1013` 또는 browser error는 polling fallback으로 복구한다.
 - Permission behavior: job submit/detail/events/cancel 권한은 backend가 검증한다. WS 인증은 browser header 제약 때문에 access token query를 사용하며 URL 전체를 log/toast에 노출하지 않는다.
-- Retry or recovery: WS `1008` close는 access token refresh 후 제한 횟수 재연결을 시도하고, 실패하면 polling fallback으로 전환한다. 사용자 수동 새로고침은 현재 사용자 화면에서는 cache-only refresh로 유지한다.
+- Retry or recovery: WS `1008` close는 access token refresh 후 제한 횟수 재연결을 시도하고, 실패하면 polling fallback으로 전환한다. Reconnect마다 subscribe를 다시 보내며 protocol timeout을 무한 재연결하지 않는다. Job create 결과가 불명확할 때는 목록/detail 재조회만 허용하고 blind POST retry를 하지 않는다.
 - Side effects: job 상태 전이에 따라 simulation/job/result 목록 refresh key가 증가한다. job monitor WS lifecycle은 direct VTK viewer cache lifecycle과 분리된다.
 - Related API: `POST /api/v1/simulations/{simulationId}/jobs`, `GET /api/v1/simulations/{simulationId}/jobs?sync=false`, `GET /api/v1/jobs/{jobId}?sync=false`, `GET /api/v1/jobs/{jobId}/events?sync=true`, `POST /api/v1/jobs/{jobId}/cancel`, `WS /api/v1/jobs/{jobId}/monitor/ws?accessToken=...&sync=false`, `GET /api/v1/simulations/{simulationId}/results`
 - Related DB tables: backend 관리 테이블(`simulation_jobs`, `job_events`, `simulation_results`)
@@ -390,14 +445,14 @@
   6. 사용자가 별도 `시각화 열기` 액션을 누르면 `getResult(resultId)`로 lightweight detail과 field 후보를 다시 확인한다.
   7. 사용자가 Result Explorer에서 detail 응답에 포함된 field 후보를 골랐고 그 field가 실제 후보에 있으면 우선 사용한다. 없으면 `phase`가 실제 field 후보에 있을 때만 `phase`를 사용하고, 아니면 첫 field를 사용한다. field 후보가 없으면 visualization 생성 요청을 보내지 않는다.
   8. field가 결정되면 `Simulation2Page`는 backend visualization session을 만들지 않고 `ResultWorkspace`에 `resultId`, `fieldName`, `fieldsAvailable`만 전달한다.
-  9. `VtkResultViewer`가 열리면 `useVtkTimestepCache`가 `listResultFieldTimesteps(resultId, fieldName)`로 총 timestep metadata를 조회하고, viewer가 열려 있는 동안 약 10초 간격으로 같은 API를 polling한다.
+  9. `VtkResultViewer`가 열리면 `VtkRequestCache`가 `listResultFieldTimesteps(resultId, fieldName)`로 count metadata를 조회하고, `listResultFieldTimestepLabels`가 paginated field files API를 끝까지 순회해 `items[].timestep` 실제 label을 수집한다. `total_timesteps`로 `0..N-1` label을 생성하지 않는다.
      - 10초 주기 metadata polling은 silent background refresh로 처리하며 현재 렌더링된 scene 위에 VTK loading overlay를 표시하지 않는다. 최초 viewer 로드와 사용자의 수동 metadata refresh는 pending UI를 표시할 수 있다.
-  10. 사용자가 field를 변경하면 `useVtkTimestepCache`는 metadata/content cache를 새 field 기준으로 초기화하되, 새 field metadata에 기존 current timestep이 있으면 같은 timestep을 유지한다. 없으면 새 field의 첫 timestep으로 보정한다.
-  11. `useVtkCachePreferences`는 기존 브라우저 저장값과 기본 이전 5/이후 5 설정을 읽어 viewer에 전달한다. timestep 건너뛰기 input/button은 Context Sidebar의 portal host에 렌더링하고 viewer toolbar에서는 제거한다. 해당 input은 양의 정수 stride를 적용한다. 현재 timestep이 정해지면 `useVtkTimestepCache`는 `current ± (previousSteps|nextSteps) * stride` 중 metadata에 존재하는 timestep만 cache window로 계산한다.
-  12. 사용자가 새 timestep을 선택하거나 cache step을 줄이면 `useVtkTimestepCache`는 새 buffer prefetch를 멈추고 window 밖의 in-flight buffer request를 abort한다. cache window에 새로 들어온 현재 timestep content를 가장 먼저 `getResultFieldTimestepContent(resultId, fieldName, currentTimestep, { includePieces: true, signal })`로 요청하며, 선택 timestep이 이미 buffer request로 진행 중이면 abort와 재요청 없이 해당 request를 current로 승격해 재사용한다.
+  10. 사용자가 field를 변경하면 `useVtkTimestepCache`는 metadata/content cache를 새 field 기준으로 초기화하되, 새 field의 실제 label 목록에 기존 current label이 있으면 유지한다. 없으면 새 field의 첫 실제 label로 보정한다.
+  11. `useVtkCachePreferences`는 기존 브라우저 저장값과 기본 이전 5/이후 5 설정을 읽어 viewer에 전달한다. Timestep 이동 stride는 숫자 label에 더하거나 빼는 값이 아니라 정렬된 label 배열에서 건너뛸 위치 수다. Cache window도 current label의 배열 위치에서 이전/다음 stride 배수 위치를 선택한다.
+  12. 사용자가 새 timestep을 선택하거나 cache step을 줄이면 `useVtkTimestepCache`는 새 buffer prefetch를 멈추고 window 밖의 in-flight buffer request를 abort한다. 현재의 실제 label을 `getResultFieldTimestepContent(resultId, fieldName, currentTimestep, { includePieces: true, signal })`에 그대로 전달하며, 같은 label의 buffer request가 이미 진행 중이면 재사용한다.
   13. 이 current content가 `ready`가 되면 `VtkResultViewer`가 해당 VTK 파일을 먼저 렌더링한다.
   14. 렌더링이 끝난 뒤 `VtkResultViewer`가 `prefetchBufferedTimesteps` intent를 호출하고, 그때 같은 사용자 설정 cache window의 주변 buffer timestep만 후속으로 `getResultFieldTimestepContent(resultId, fieldName, timestep, { includePieces: true, signal })`로 가져온다.
-  15. timeline slider drag는 draft 값만 바꾸고 약 450ms debounce 또는 slider commit 이후에만 현재 timestep을 확정한다. 사용자는 0부터 마지막 timestep 사이의 정수를 직접 입력해 Enter 또는 적용 버튼으로 이동할 수 있으며, 입력값은 기존 timestep commit 경계에서 metadata 목록 중 가장 가까운 timestep으로 보정된다. 따라서 drag 중 모든 중간 timestep에 대해 content API를 호출하지 않고, 직접 입력도 현재 브라우저의 이전/이후 cache window 정책을 유지한다.
+  15. timeline slider drag는 draft 값만 바꾸고 약 450ms debounce 또는 slider commit 이후에만 현재 timestep을 확정한다. 사용자의 non-negative integer 직접 입력은 실제 label 목록에서 가장 가까운 label로 보정된다. 따라서 drag 중 모든 중간 값에 대해 content API를 호출하지 않고, content path에는 count-generated index가 아닌 실제 label만 전달한다.
   16. 선택된 timestep content 로드가 실패하면 `VtkResultViewer`는 실패 timestep을 유지하지 않고 이동 전 timestep으로 되돌린 뒤 destructive toast로 실패를 안내한다. 이 content 실패는 viewer 내부의 빨간 fallback/error panel로 표시하지 않는다.
   17. API 서버가 반환한 PVTR root XML과 VTR piece XML은 브라우저에서 `DOMParser`로 해석하고, VTK.js `PolyData` points와 가능한 surface quad cells로 변환해 `vtkMapper`/`vtkActor`/`vtkGenericRenderWindow`로 렌더링한다. timestep content 응답에 `physical_time`이 있으면 이를 현재 timestep의 실제 물리 시간으로 view model에 우선 보관하고, 없으면 VTK FieldData 또는 TimeValue 계열 메타데이터를 fallback으로 사용한다. 둘 다 없으면 timestep index를 시간으로 추정하지 않는다.
   18. 사용자가 render mode를 바꾸면 `VtkResultViewer`는 `points`, `surface`, `wireframe` 선택값을 유지하고 VTK actor representation을 전환한다. Surface topology가 없는 데이터는 실제 적용 representation만 points mode로 보정하고, toolbar status에 요청한 mode와 적용 mode 차이를 표시한다. 사용자가 viewer background color를 바꾸면 VTK renderer background만 갱신하고 API 서버 content/cache는 다시 요청하지 않는다.
@@ -412,14 +467,29 @@
   27. Histogram, ROI Statistics는 현재 timestep의 현재 scalar array에서 계산한다. Histogram은 hover 가능한 bar graph와 x/y 값 표로 표시하며 x는 scalar 값 구간, y는 해당 구간의 point 개수다. 그래프에 마우스를 올리면 가장 가까운 bin의 scalar 구간과 point 개수를 tooltip으로 표시한다. ROI는 drag box 대신 grid index range 입력을 사용하며, NaN/Infinity는 invalid count로 분리한다.
   28. Phase Fraction과 Mass Check는 현재 선택 field의 cached timestep model만 사용한다. Time-series 값은 hover 가능한 line graph와 x/y 값 표로 표시하며 x는 cached timestep, y는 각각 phase fraction 평균값 또는 point-average scalar 평균값이다. 그래프에 마우스를 올리면 가장 가까운 cached timestep의 x/y 값을 tooltip으로 표시한다. Phase 후보가 없거나 0~1 범위로 판단되지 않으면 안내 메시지를 표시하고, Mass Check는 point-average 기준임을 명시한다.
   29. PNG 저장은 브라우저 VTK render window의 `captureImages('image/png', { resetCamera: false })`로 처리한다. 연구자가 임의로 조작한 카메라 각도, zoom, color map, scalar range가 현재 화면에 보이는 그대로 저장되며 backend visualization control/screenshot API를 호출하지 않는다. VTK capture가 실패하면 현재 canvas `toDataURL` fallback을 사용한다. Scalar data, point probe, line profile, ROI statistics, histogram, cached phase fraction, cached mass check CSV export도 브라우저에서 생성한다.
-- Validation: failed result는 선택할 수 있지만 visualization action은 비활성화한다. VTK content는 API 서버 result endpoint에서만 읽으며 브라우저가 Lab Server 또는 Lab Gateway URL을 직접 호출하지 않는다.
+- Validation: failed result는 선택할 수 있지만 visualization action은 비활성화한다. Result summary의 `appDirectory`를 기대하지 않는다. VTK content adapter는 public root/piece allowlist만 반환하고 private `user_uuid`/Lab `simulation_id`를 제거한다. 브라우저는 API 서버 result endpoint만 읽고 Lab Server 또는 Lab Gateway URL을 직접 호출하지 않는다.
 - Empty state: Task가 없으면 Task 표는 빈 상태를 표시한다. result가 없는 Task는 Result 컬럼에 `결과 없음`을 표시하고, 실패한 작업은 시뮬레이션 실패로 산출물이 없음을 안내한다. 선택된 result가 없으면 `ResultExplorerPanel`은 오류가 아니라 열람할 Result가 없다는 빈 안내를 표시한다.
 - Error state: result detail 또는 기본 파일 다운로드 오류는 Result Explorer의 해당 영역에 `ApiErrorNotice`로 표시한다. timestep metadata 오류와 VTK render/parsing 오류는 viewer 안에 표시하지만, 선택 timestep content 오류는 이동 전 timestep으로 복구한 뒤 toast로 안내한다. 지원하지 않는 VTK XML `DataArray format` 또는 파싱 오류는 viewer render error로 표시하고 Lab fallback을 호출하지 않는다. 분석 기능은 필요한 scalar/grid 정보가 없으면 해당 패널에서 fallback 안내를 표시한다.
 - Permission behavior: result/detail/timestep/content 권한 검증은 backend API가 수행한다.
 - Retry or recovery: metadata polling은 hidden tab에서 멈추고 visible 복귀 시 다시 조회한다. 선택 timestep content 실패는 즉시 무한 재시도하지 않고 이동 전 timestep으로 되돌린다. 사용자는 field 변경, window 재진입, metadata refresh 후 다시 시도할 수 있다.
 - Side effects: direct VTK viewer는 backend visualization session을 생성하지 않으므로 unload cleanup용 DELETE/keepalive 요청이 없다. result/job/session 목록 refresh key는 기존 workflow 전이에 따라 유지된다.
-- Related API: `GET /api/v1/simulations/{simulationId}/jobs?sync=false`, `GET /api/v1/simulations/{simulationId}/results`, `GET /api/v1/results/{resultId}`, `GET /api/v1/results/{resultId}/files/{fileId}/download`, `GET /api/v1/results/{resultId}/fields/{fieldName}/timesteps`, `GET /api/v1/results/{resultId}/fields/{fieldName}/timesteps/{timestep}/content?includePieces=true`
+- Related API: `GET /api/v1/simulations/{simulationId}/jobs?sync=false`, `GET /api/v1/simulations/{simulationId}/results`, `GET /api/v1/results/{resultId}`, `GET /api/v1/results/{resultId}/files/{fileId}/download`, `GET /api/v1/results/{resultId}/fields/{fieldName}/files?page=...&size=100&refresh=false`, `GET /api/v1/results/{resultId}/fields/{fieldName}/timesteps`, `GET /api/v1/results/{resultId}/fields/{fieldName}/timesteps/{actualLabel}/content?includePieces=true`
 - Related DB tables: backend 관리 테이블(`simulation_results`). VTK XML content는 API 서버가 권한 검증 후 내부 upstream에서 읽어 프론트에 전달한다.
+
+## 2026-07-24 Backend Visualization Session Flow
+### Admin/legacy visualization detail과 제어
+- Actor: 인증된 관리자 또는 backend visualization helper를 사용하는 legacy 화면
+- Entry point: 관리자 result/visualization panel
+- Preconditions: 접근 가능한 result/visualization id가 있어야 한다.
+- Steps:
+  1. Detail 응답의 public status, nullable `viewerUrl`/`websocketUrl`, nullable `errorMessage`를 읽되 URL 원문과 query token은 화면에 렌더링하거나 복사하지 않는다.
+  2. `created` 또는 `active`일 때만 control form, screenshot, close action을 활성화한다.
+  3. `closing`, `closed`, `failed`이면 detail은 계속 표시하되 모든 제어 action을 비활성화한다.
+  4. `failed`이면 `errorMessage`를 안전한 오류 안내로 표시하고 `websocketUrl=null`을 정상적인 lifecycle shape로 처리한다.
+- Validation: Update body는 사용자가 명시한 non-null 필드만 보낸다. Explicit null은 422 계약이므로 adapter가 transport 전에 거부하고, 빈 body도 호출하지 않는다.
+- Retry or recovery: visualization create timeout/network/502는 새 upstream resource 중복 위험이 있어 자동 재전송하지 않는다. Admin 화면은 result별 id-only uncertainty marker를 먼저 `sessionStorage`에 기록하고 result detail을 다시 조회한다. 기존 session을 확인할 수 없으면 같은 탭 reload 뒤에도 “결과 불확실” 상태와 `Review retry` action을 표시한다. 해당 action은 중복 위험을 설명하는 confirmation dialog를 열며, 사용자가 명시적으로 확인한 경우에만 create를 다시 보낸다.
+- Out of scope: composite, visualization export, 그리고 5개 단일 control proxy는 제공된 외부 Runtime 가이드가 별도 `specification.md`에 정확한 response schema를 위임했으나 그 원문이 제공되지 않았다. 현재 frontend adapter에는 구현하지 않으며 endpoint/DTO를 추정하지 않는다.
+- Related API: `POST /api/v1/results/{resultId}/visualizations`, `GET/PATCH/DELETE /api/v1/visualizations/{visualizationId}`, `GET /api/v1/visualizations/{visualizationId}/screenshot`
 
 ## 2026-07-11 Feedback 흐름
 

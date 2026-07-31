@@ -6,6 +6,7 @@ import { ChevronDown, ChevronUp, Download, FileCheck2 } from 'lucide-react';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { LAB_SIMULATION_PREVIEW_FILENAME } from '@/lib/api/simulations';
 
 interface GeneratedInputFileCardProps {
   content: string;
@@ -18,11 +19,11 @@ export function GeneratedInputFileCard({ content }: GeneratedInputFileCardProps)
   const contentId = useId();
 
   const downloadContent = () => {
-    const blob = new Blob([content], { type: 'text/plain' });
+    const blob = new Blob([content], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = url;
-    anchor.download = 'AA_PFM_input.TXT';
+    anchor.download = LAB_SIMULATION_PREVIEW_FILENAME;
     anchor.click();
     URL.revokeObjectURL(url);
   };
@@ -40,7 +41,7 @@ export function GeneratedInputFileCard({ content }: GeneratedInputFileCardProps)
         >
           <FileCheck2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
           <span className="flex min-w-0 flex-1 flex-col leading-tight">
-            <span className="truncate text-sm font-semibold">AA_PFM_input.TXT</span>
+            <span className="truncate text-sm font-semibold">{LAB_SIMULATION_PREVIEW_FILENAME}</span>
             <span className="text-[10px] font-normal text-muted-foreground">
               {t('simulation2.inputPreview.readOnly')}
             </span>

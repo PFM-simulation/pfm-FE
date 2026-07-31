@@ -1,10 +1,11 @@
-import { normalizeSimulationCompositionDto, type Composition } from '@/lib/api/simulations';
-import { normalizeApiError } from '@/lib/api/errors';
+import {
+  normalizeApiError,
+  type NormalizedApiError,
+} from '@/lib/api/errors';
 
 import type {
   SimulationWarning,
   WorkflowErrorDetails,
-  WorkflowParameters,
 } from './workflowTypes';
 
 export const JOB_POLL_INTERVAL_MS = 3000;
@@ -13,13 +14,6 @@ export const JOB_POLL_REQUEST_TIMEOUT_MS = 10000;
 export const JOB_POLLING_STATUS_OPERATION = 'jobPollingStatus';
 export const JOB_WS_DETAIL_THROTTLE_MS = 2500;
 export const JOB_WS_RECONNECT_DELAYS = [1000, 2000, 5000] as const;
-
-export function normalizeComposition(
-  composition: Composition | Record<string, unknown> | null | undefined,
-  alloySystem?: string | null,
-): Composition | null {
-  return normalizeSimulationCompositionDto(composition, alloySystem);
-}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -117,17 +111,50 @@ export function extractWarnings(payload: unknown): SimulationWarning[] {
   });
 }
 
-export function computeExpectedProcessCount(parameters: WorkflowParameters): number | null {
-  const part = parameters.mpiPartition;
-  if (!Array.isArray(part) || part.length === 0) return null;
+const SAFE_WORKFLOW_ERROR_DETAIL_KEYS = [
+  'operation',
+  'upstreamStatus',
+  'upstreamErrorType',
+  'retryable',
+  'failureCategory',
+  'actionGuide',
+  'source',
+  'closeCode',
+] as const;
 
-  let count = 1;
-  for (const value of part) {
-    const n = Number(value);
-    if (!Number.isFinite(n) || n <= 0) return null;
-    count *= n;
+function getSafeWorkflowErrorDetails(
+  normalized: NormalizedApiError,
+): Record<string, unknown> | undefined {
+  const details: Record<string, unknown> = {};
+
+  SAFE_WORKFLOW_ERROR_DETAIL_KEYS.forEach((key) => {
+    const value = normalized.details?.[key];
+    if (
+      typeof value === 'string'
+      || typeof value === 'number'
+      || typeof value === 'boolean'
+    ) {
+      details[key] = value;
+    }
+  });
+
+  if (normalized.category === 'validation') {
+    if (normalized.invalidFields.length > 0) {
+      details.invalidFields = normalized.invalidFields;
+    }
+    if (normalized.validationErrors.length > 0) {
+      details.validationErrors = normalized.validationErrors.map((item) => ({
+        field: item.field,
+        sourceField: item.sourceField,
+        reason: item.reason,
+        message: item.message,
+        minimum: item.minimum,
+        maximum: item.maximum,
+      }));
+    }
   }
-  return count;
+
+  return Object.keys(details).length > 0 ? details : undefined;
 }
 
 export function toWorkflowErrorDetails(error: unknown): WorkflowErrorDetails {
@@ -135,7 +162,7 @@ export function toWorkflowErrorDetails(error: unknown): WorkflowErrorDetails {
   return {
     code: normalized.code,
     message: normalized.message,
-    details: normalized.details ?? undefined,
+    details: getSafeWorkflowErrorDetails(normalized),
     status: normalized.status,
   };
 }
@@ -150,7 +177,7 @@ export function createJobPollingFailureError(
     code: normalized.code,
     message: normalized.message,
     details: {
-      ...(normalized.details ?? {}),
+      ...(getSafeWorkflowErrorDetails(normalized) ?? {}),
       operation: JOB_POLLING_STATUS_OPERATION,
       retryable: true,
       failureCategory: 'polling_status_unavailable',
@@ -165,6 +192,12 @@ export function isJobPollingFailureError(
   errorDetails: WorkflowErrorDetails | null | undefined,
 ): boolean {
   return errorDetails?.details?.operation === JOB_POLLING_STATUS_OPERATION;
+}
+
+export function isJobSubmissionUncertaintyError(
+  errorDetails: WorkflowErrorDetails | null | undefined,
+): boolean {
+  return errorDetails?.details?.failureCategory === 'submission_result_uncertain';
 }
 
 export function toDisplayError(error: string | unknown): WorkflowErrorDetails {

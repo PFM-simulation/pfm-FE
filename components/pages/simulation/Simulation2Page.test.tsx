@@ -9,6 +9,10 @@ import {
   PFM_RECENT_FILE_CONTENT_STORE_SAFE_MAX_LENGTH,
   usePfmDraftStore,
 } from '@/components/simulation/sessions/usePfmDraftStore';
+import {
+  PFM_PARAMETER_DRAFT_STORAGE_KEY,
+  usePfmParameterDraftStore,
+} from '@/components/simulation/sessions/usePfmParameterDraftStore';
 import { refreshAccessToken } from '@/lib/auth';
 import { JOB_POLL_REQUEST_TIMEOUT_MS } from './simulation2/workflowHelpers';
 
@@ -23,12 +27,19 @@ const mocks = vi.hoisted(() => ({
   createSimulation: vi.fn(),
   getSimulation: vi.fn(),
   getSimulationInputPreview: vi.fn(),
+  getSimulationParameterDictionary: vi.fn(),
+  listSimulationInputTemplates: vi.fn(),
+  getSimulationInputTemplate: vi.fn(),
+  replaceManualSimulationParameters: vi.fn(),
   submitSimulationJob: vi.fn(),
   updateSimulation: vi.fn(),
   cancelJob: vi.fn(),
   getJob: vi.fn(),
   listJobEvents: vi.fn(),
   listSimulationJobs: vi.fn(),
+  listHistoricalJobInputs: vi.fn(),
+  getHistoricalJobInputFile: vi.fn(),
+  getHistoricalJobInputPayload: vi.fn(),
   createJobMonitorWebSocketUrl: vi.fn(() => 'ws://pfm.test/api/v1/jobs/job-1/monitor/ws'),
   listSimulationResults: vi.fn(),
   getResult: vi.fn(),
@@ -121,6 +132,8 @@ vi.mock('@/lib/apiClient', () => ({
 
 vi.mock('@/lib/api/chatSessions', () => ({
   createChatSession: mocks.createChatSession,
+  didChatMessageUpdateSimulationDraft: (simulationDraft: { draftUpdateAllowed?: boolean } | null) =>
+    simulationDraft?.draftUpdateAllowed === true,
   updateChatSession: mocks.updateChatSession,
   deleteChatSession: mocks.deleteChatSession,
   saveChatMessageFeedback: mocks.saveChatMessageFeedback,
@@ -137,22 +150,11 @@ vi.mock('@/lib/api/simulations', () => ({
   createSimulation: mocks.createSimulation,
   getSimulation: mocks.getSimulation,
   getSimulationInputPreview: mocks.getSimulationInputPreview,
-  normalizeSimulationCompositionDto: (composition: unknown) => {
-    if (!composition || typeof composition !== 'object' || Array.isArray(composition)) return null;
-    const record = composition as Record<string, unknown>;
-    if (record.solutes && typeof record.solutes === 'object') return record;
-
-    const solutes = Object.fromEntries(
-      Object.entries(record).filter(([element, value]) => (
-        element !== 'Al' && typeof value === 'number'
-      )),
-    );
-
-    return {
-      solvent: 'Al',
-      solutes,
-    };
-  },
+  getSimulationParameterDictionary: mocks.getSimulationParameterDictionary,
+  listSimulationInputTemplates: mocks.listSimulationInputTemplates,
+  getSimulationInputTemplate: mocks.getSimulationInputTemplate,
+  replaceManualSimulationParameters: mocks.replaceManualSimulationParameters,
+  LAB_SIMULATION_PREVIEW_FILENAME: 'lab-simulation-request.json',
   updateSimulation: mocks.updateSimulation,
 }));
 
@@ -167,6 +169,9 @@ vi.mock('@/lib/api/jobs', () => ({
   isTerminalJobStatus: (status: string | null | undefined) =>
     status === 'completed' || status === 'failed' || status === 'cancelled',
   listJobEvents: mocks.listJobEvents,
+  listHistoricalJobInputs: mocks.listHistoricalJobInputs,
+  getHistoricalJobInputFile: mocks.getHistoricalJobInputFile,
+  getHistoricalJobInputPayload: mocks.getHistoricalJobInputPayload,
   listSimulationJobs: mocks.listSimulationJobs,
   submitSimulationJob: mocks.submitSimulationJob,
 }));
@@ -211,6 +216,7 @@ class MockWebSocket {
   onmessage: ((event: { data: string }) => void) | null = null;
   onclose: ((event: { code: number }) => void) | null = null;
   onerror: (() => void) | null = null;
+  send = vi.fn();
 
   constructor(url: string) {
     this.url = url;
@@ -313,93 +319,113 @@ function getStoredChatDraftValue(chatSessionId: string | null) {
   return usePfmDraftStore.getState().chatInputs[getPfmChatDraftKey(chatSessionId)]?.value;
 }
 
-function createEditableParameterDraft() {
+const manualParameterDictionary = {
+  dictionaryVersion: 'dictionary-v1',
+  sourceDocument: 'lab-parameter-dictionary.md',
+  parameterCount: 3,
+  mappings: [
+    {
+      inputName: 'AB1',
+      parameterName: 'Alloy element',
+      occurrence: 1,
+      mappingSource: 'document',
+    },
+    {
+      inputName: 'AB2',
+      parameterName: 'Alloy element',
+      occurrence: 2,
+      mappingSource: 'document',
+    },
+    {
+      inputName: 'COOLRATE',
+      parameterName: 'Cooling rate',
+      occurrence: 1,
+      mappingSource: 'document',
+    },
+  ],
+  requestPayload: {
+    parameterDictionaryVersion: 'dictionary-v1',
+    parameters: [
+      { parameterName: 'Alloy element', occurrence: 1, value: null },
+      { parameterName: 'Alloy element', occurrence: 2, value: null },
+      { parameterName: 'Cooling rate', occurrence: 1, value: null },
+    ],
+  },
+  unmappedInputNames: [],
+};
+
+const manualInputTemplates = {
+  templateCount: 1,
+  templates: [
+    { inputTemplate: 'al-si-baseline', alloyType: 'aluminum' },
+  ],
+};
+
+const manualInputTemplateDetail = {
+  inputTemplate: 'al-si-baseline',
+  alloyType: 'aluminum',
+  dictionaryVersion: 'dictionary-v1',
+  inputTemplateVersion: 'template-v1',
+  parameterCount: 3,
+  requestPayload: {
+    simulationName: null,
+    alloyType: 'aluminum',
+    inputTemplate: 'al-si-baseline',
+    inputTemplateVersion: 'template-v1',
+    parameterDictionaryVersion: 'dictionary-v1',
+    parameters: [
+      { parameterName: 'Alloy element', occurrence: 1, value: 'Al' },
+      { parameterName: 'Alloy element', occurrence: 2, value: 'Si' },
+      { parameterName: 'Cooling rate', occurrence: 1, value: '6' },
+    ],
+    mpiNodes: [],
+  },
+  unmappedInputNames: [],
+};
+
+const manualParameterSnapshot = {
+  contract: 'lab_parameter_dictionary_v1',
+  alloyType: 'aluminum',
+  inputTemplate: 'al-si-baseline',
+  inputTemplateVersion: 'template-v1',
+  parameterDictionaryVersion: 'dictionary-v1',
+  parameters: manualInputTemplateDetail.requestPayload.parameters,
+};
+
+function createManualReadySimulation(overrides: Record<string, unknown> = {}) {
   return {
-    alloySystem: 'Al-Si',
-    composition: {
-      solvent: 'Al',
-      solutes: {
-        Si: 7,
-      },
-    },
-    gridSize: [64, 32, 1] as [number, number, number],
-    coolingRate: 8,
-    dimension: '2D',
-    simulationType: 'solidification',
-    extraParameters: {
-      customNumber: 99,
-    },
-  };
-}
-
-function mockReadyParameterSession(overrides: Record<string, unknown> = {}) {
-  mockRestoredSession({
-    status: 'ready',
-    simulationType: 'solidification',
-    alloySystem: 'Al-Si',
-    composition: {
-      solvent: 'Al',
-      solutes: {
-        Si: 7,
-      },
-    },
-    parameters: {
-      gridSize: [32, 16, 1],
-      coolingRate: 6,
-      dimension: '2D',
-      customNumber: 12,
-    },
-    isExecutable: true,
-    ...overrides,
-  });
-}
-
-function mockRunningParameterSession() {
-  mockRestoredSession({
-    status: 'running',
-    simulationType: 'solidification',
-    alloySystem: 'Al-Si',
-    composition: {
-      solvent: 'Al',
-      solutes: {
-        Si: 7,
-      },
-    },
-    parameters: {
-      gridSize: [32, 16, 1],
-      coolingRate: 6,
-      dimension: '2D',
-      customNumber: 12,
-    },
-    isExecutable: true,
-  });
-}
-
-function mockUpdatedParameterSession() {
-  mocks.updateSimulation.mockResolvedValue({
     simulationId: 'sim-1',
     title: 'Old Simulation',
     status: 'ready',
     chatSessionId: 'session-1',
-    simulationType: 'solidification',
-    alloySystem: 'Al-Si',
-    composition: {
-      solvent: 'Al',
-      solutes: {
-        Si: 7,
-      },
-    },
-    parameters: {
-      gridSize: [64, 32, 1],
-      coolingRate: 8,
-      dimension: '2D',
-      customNumber: 99,
-    },
+    simulationType: null,
+    alloySystem: null,
+    composition: null,
+    parameters: manualParameterSnapshot,
     isExecutable: true,
     missingFields: [],
     createdAt: '2026-05-15T00:00:00.000Z',
-    updatedAt: '2026-05-15T00:10:00.000Z',
-  });
+    updatedAt: '2026-05-15T00:00:00.000Z',
+    ...overrides,
+  };
+}
+
+function mockRunningParameterSession() {
+  mockRestoredSession(createManualReadySimulation({ status: 'running' }));
+}
+
+function createEditedManualParameterDraft() {
+  return {
+    alloyType: 'aluminum' as const,
+    inputTemplate: 'al-si-baseline',
+    inputTemplateVersion: 'template-v1',
+    parameterDictionaryVersion: 'dictionary-v1',
+    parameters: manualInputTemplateDetail.requestPayload.parameters.map((parameter) => (
+      parameter.parameterName === 'Cooling rate'
+        ? { ...parameter, value: '7' }
+        : { ...parameter }
+    )),
+  };
 }
 
 function createDeferred<T>() {
@@ -416,7 +442,9 @@ describe('Simulation2Page chat input', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     sessionStorage.clear();
+    localStorage.clear();
     usePfmDraftStore.getState().resetPfmDraftStore();
+    usePfmParameterDraftStore.getState().resetPfmParameterDraftStore();
     websocketInstances.length = 0;
     vi.stubGlobal('WebSocket', MockWebSocket);
     mocks.updateChatSession.mockResolvedValue({
@@ -448,6 +476,22 @@ describe('Simulation2Page chat input', () => {
       updatedAt: '2026-05-15T00:00:02.000Z',
     });
     mocks.listSimulationResults.mockResolvedValue({ items: [] });
+    mocks.listHistoricalJobInputs.mockResolvedValue({
+      items: [],
+      page: 1,
+      pageSize: 100,
+      total: 0,
+    });
+    mocks.getHistoricalJobInputFile.mockResolvedValue({
+      jobId: 'job-1',
+      title: 'Historical job',
+      description: null,
+      filename: 'AA_PFM_input.TXT',
+      content: 'IMORI=100',
+      contentEncoding: 'utf-8',
+      mediaType: 'text/plain',
+      sizeBytes: 10,
+    });
     mocks.getResult.mockResolvedValue({
       resultId: 'result-1',
       simulationId: 'sim-1',
@@ -527,6 +571,19 @@ describe('Simulation2Page chat input', () => {
       warnings: [],
       expectedProcessCount: null,
     });
+    mocks.getSimulationParameterDictionary.mockResolvedValue(manualParameterDictionary);
+    mocks.listSimulationInputTemplates.mockResolvedValue(manualInputTemplates);
+    mocks.getSimulationInputTemplate.mockResolvedValue(manualInputTemplateDetail);
+    mocks.replaceManualSimulationParameters.mockResolvedValue(createManualReadySimulation());
+    mocks.updateSimulation.mockImplementation(async (simulationId, body) => {
+      const currentDetail = await mocks.getSimulation(simulationId);
+
+      return {
+        ...currentDetail,
+        ...(body.title !== undefined ? { title: body.title } : {}),
+        ...(body.parameters !== undefined ? { parameters: body.parameters } : {}),
+      };
+    });
     mocks.createJobMonitorWebSocketUrl.mockReturnValue('ws://pfm.test/api/v1/jobs/job-1/monitor/ws');
     mockSuccessfulChatSend();
   });
@@ -534,7 +591,9 @@ describe('Simulation2Page chat input', () => {
   afterEach(() => {
     vi.useRealTimers();
     sessionStorage.clear();
+    localStorage.clear();
     usePfmDraftStore.getState().resetPfmDraftStore();
+    usePfmParameterDraftStore.getState().resetPfmParameterDraftStore();
   });
 
   it('sends the chat message when Enter is pressed without Shift', async () => {
@@ -614,7 +673,12 @@ describe('Simulation2Page chat input', () => {
 
       await act(async () => {
         websocketInstances[0].onmessage?.({
-          data: JSON.stringify({ status: terminalStatus }),
+          data: JSON.stringify({
+            type: 'status',
+            jobId: 'job-1',
+            simulationId: 'sim-1',
+            state: terminalStatus,
+          }),
         });
         await Promise.resolve();
       });
@@ -717,13 +781,121 @@ describe('Simulation2Page chat input', () => {
     expect(textarea).toHaveValue('');
   });
 
+  it('hydrates a validated LLM canonical snapshot without sending a manual parameter PUT', async () => {
+    const user = userEvent.setup();
+    mocks.sendChatSessionMessage.mockResolvedValue({
+      userMessage: {
+        messageId: 'user-message-1',
+        role: 'user',
+        content: 'Generate a runnable Al-Si simulation',
+        createdAt: '2026-05-15T00:00:00.000Z',
+      },
+      assistantMessage: {
+        messageId: 'assistant-message-1',
+        role: 'assistant',
+        content: 'Canonical parameters are ready',
+        createdAt: '2026-05-15T00:00:01.000Z',
+      },
+      simulationDraft: {
+        simulationId: 'sim-1',
+        status: 'ready',
+        requiresUserConfirmation: null,
+        backendAction: null,
+        duplicateDecision: null,
+        duplicateSignature: null,
+        draftUpdateAllowed: true,
+        draftUpdateFailureReason: null,
+      },
+    });
+    mocks.getSimulation.mockResolvedValue(createManualReadySimulation());
+    const textarea = renderPage();
+
+    await user.type(textarea, 'Generate a runnable Al-Si simulation{enter}');
+
+    expect(await screen.findByText('Canonical parameters are ready')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(mocks.getSimulation).toHaveBeenCalledWith('sim-1');
+      expect(screen.getAllByRole('button', { name: 'Run' }).some(button => !button.hasAttribute('disabled')))
+        .toBe(true);
+    });
+    expect(mocks.replaceManualSimulationParameters).not.toHaveBeenCalled();
+    expect(mocks.updateSimulation).not.toHaveBeenCalled();
+  });
+
+  it('preserves an unsaved parameter draft when the LLM canonical update is rejected', async () => {
+    const user = userEvent.setup();
+    mockRestoredSession(createManualReadySimulation());
+    mocks.sendChatSessionMessage.mockResolvedValue({
+      userMessage: {
+        messageId: 'user-message-1',
+        role: 'user',
+        content: 'Return a legacy parameter shape',
+        createdAt: '2026-05-15T00:00:00.000Z',
+      },
+      assistantMessage: {
+        messageId: 'assistant-message-1',
+        role: 'assistant',
+        content: 'The canonical snapshot was preserved',
+        createdAt: '2026-05-15T00:00:01.000Z',
+      },
+      simulationDraft: {
+        simulationId: 'sim-1',
+        status: 'ready',
+        requiresUserConfirmation: null,
+        backendAction: null,
+        duplicateDecision: null,
+        duplicateSignature: null,
+        draftUpdateAllowed: false,
+        draftUpdateFailureReason: 'canonical_contract_downgrade',
+      },
+    });
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+
+    await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
+    const coolingRateInput = await screen.findByRole('textbox', {
+      name: 'Cooling rate',
+    });
+    await user.clear(coolingRateInput);
+    await user.type(coolingRateInput, '7');
+    await waitFor(() => {
+      expect(
+        usePfmParameterDraftStore
+          .getState()
+          .getParameterDraft('sim-1')
+          ?.params.parameters.find(parameter => parameter.parameterName === 'Cooling rate')
+          ?.value,
+      ).toBe('7');
+    });
+    await user.click(screen.getByRole('tab', { name: /Chat/ }));
+    const textarea = screen.getByRole('textbox', {
+      name: 'Simulation request message',
+    });
+    expect(textarea).toBeEnabled();
+    await user.type(textarea, 'Return a legacy parameter shape{enter}');
+
+    expect(await screen.findByText('The canonical snapshot was preserved')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(
+        usePfmParameterDraftStore
+          .getState()
+          .getParameterDraft('sim-1')
+          ?.params.parameters.find(parameter => parameter.parameterName === 'Cooling rate')
+          ?.value,
+      ).toBe('7');
+    });
+    await user.click(screen.getByRole('tab', { name: /Parameters/ }));
+    expect(screen.getByRole('textbox', { name: 'Cooling rate' }))
+      .toHaveValue('7');
+  });
+
   it('does not persist oversized recent simulation file content in the draft store', () => {
     const oversizedContent = 'x'.repeat(PFM_RECENT_FILE_CONTENT_STORE_SAFE_MAX_LENGTH + 1);
 
     usePfmDraftStore.getState().setRecentSimulationFile({
       simulationId: 'sim-1',
-      fileId: 'AA_PFM_input.TXT',
-      name: 'AA_PFM_input.TXT',
+      fileId: 'lab-simulation-request.json',
+      name: 'lab-simulation-request.json',
       source: 'generated-input',
       content: oversizedContent,
       metadata: {
@@ -831,6 +1003,41 @@ describe('Simulation2Page chat input', () => {
       .toBeGreaterThan(refreshKeyBeforeRename);
   });
 
+  it('creates and opens a named session from the sidebar dialog', async () => {
+    const user = userEvent.setup();
+    mockRestoredSession();
+    mocks.createChatSession.mockResolvedValue({
+      sessionId: 'session-new',
+      title: 'New parameter study',
+      status: 'active',
+      linkedSimulationId: null,
+      createdAt: '2026-07-24T01:00:00.000+09:00',
+      updatedAt: '2026-07-24T01:00:00.000+09:00',
+    });
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+
+    await screen.findByText('Old Simulation');
+    await user.click(screen.getByTitle('New chat'));
+
+    const dialog = screen.getByRole('dialog', { name: 'Create a new session' });
+    await user.type(
+      within(dialog).getByRole('textbox', { name: 'Session title' }),
+      'New parameter study',
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Create and open' }));
+
+    await waitFor(() => {
+      expect(mocks.createChatSession).toHaveBeenCalledWith({
+        title: 'New parameter study',
+      });
+      expect(mocks.routerReplace).toHaveBeenCalledWith(
+        '/simulation2?session=session-new',
+      );
+    });
+    expect(mocks.sendChatSessionMessage).not.toHaveBeenCalled();
+  });
+
   it('starts URL restore session metadata and message requests in parallel', async () => {
     const sessionRequest = createDeferred<{
       sessionId: string;
@@ -885,86 +1092,49 @@ describe('Simulation2Page chat input', () => {
     });
   });
 
-  it('restores a persisted parameter draft into the parameter editor and clears it after save succeeds', async () => {
+  it('loads the parameter preview for download without executable or status gating', async () => {
     const user = userEvent.setup();
-    mockReadyParameterSession();
-    mockUpdatedParameterSession();
-    usePfmDraftStore.getState().setParameterDraft(
-      'sim-1',
-      createEditableParameterDraft(),
-      { customNumber: '99' },
-    );
+    mockRestoredSession({
+      status: 'draft',
+      isExecutable: false,
+      parameters: manualParameterSnapshot,
+    });
 
     render(<Simulation2Page initialSessionId="session-1" />);
 
+    await waitFor(() => {
+      expect(mocks.getSimulationInputPreview).toHaveBeenCalledWith('sim-1');
+    });
     await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
-    const saveButton = await screen.findByRole('button', { name: /Save parameters/ });
-    expect(screen.getByText('Parameter Editor')).toBeInTheDocument();
-    await waitFor(() => {
-      expect(saveButton).toBeEnabled();
-    });
-    expect(screen.getByDisplayValue('99')).toBeInTheDocument();
-
-    await user.click(saveButton);
-
-    await waitFor(() => {
-      expect(mocks.updateSimulation).toHaveBeenCalledWith('sim-1', expect.any(Object));
-    });
-    expect(usePfmDraftStore.getState().getParameterDraft('sim-1')).toBeNull();
+    expect(await screen.findByRole('button', {
+      name: /Download Lab submission request preview/,
+    })).toBeInTheDocument();
   });
 
-  it('creates, saves, and submits a simulation from manual parameters without using Chat', async () => {
+  it('loads a blank source and then a Lab template before saving and running without PATCH', async () => {
     const user = userEvent.setup();
-    const createdSimulation = {
+    const createdSimulation = createManualReadySimulation({
       simulationId: 'manual-sim-1',
-      title: 'Al-Si 2D manual simulation',
+      title: 'Manual PFM simulation',
       status: 'draft',
-      chatSessionId: null,
-      simulationType: null,
-      alloySystem: null,
-      composition: null,
+      chatSessionId: 'generated-session-1',
       parameters: {},
       isExecutable: false,
-      missingFields: [
-        'simulationType',
-        'alloySystem',
-        'composition',
-        'coolingRate',
-        'dimension',
-        'gridSize',
-      ],
-      createdAt: '2026-07-23T00:00:00.000Z',
-      updatedAt: '2026-07-23T00:00:00.000Z',
-    };
-    const readySimulation = {
-      ...createdSimulation,
-      status: 'ready',
-      simulationType: 'spinodal',
-      alloySystem: 'Al-Si',
-      composition: {
-        solvent: 'Al',
-        solutes: {
-          Si: 0.07,
-        },
-      },
-      parameters: {
-        coolingRate: 5,
-        dimension: '2D',
-        gridSize: [500, 1, 500],
-      },
-      isExecutable: true,
-      missingFields: [],
-      updatedAt: '2026-07-23T00:01:00.000Z',
-    };
+    });
+    const savedSimulation = createManualReadySimulation({
+      simulationId: 'manual-sim-1',
+      title: 'Manual PFM simulation',
+      chatSessionId: 'generated-session-1',
+    });
     mocks.createSimulation.mockResolvedValue(createdSimulation);
-    mocks.updateSimulation.mockResolvedValue(readySimulation);
-    mocks.getSimulation.mockResolvedValue(readySimulation);
+    mocks.replaceManualSimulationParameters.mockResolvedValue(savedSimulation);
+    mocks.getSimulation.mockResolvedValue(savedSimulation);
     mocks.getSimulationInputPreview.mockResolvedValue({
       simulationId: 'manual-sim-1',
-      filename: 'AA_PFM_input.TXT',
+      filename: 'lab-simulation-request.json',
       content: 'manual simulation input',
-      summary: 'Al-Si, 2D',
-      generatedAt: '2026-07-23T00:01:30.000Z',
+      summary: 'Al-Si baseline',
+      generatedAt: '2026-07-25T00:00:00.000Z',
     });
 
     render(<Simulation2Page />);
@@ -972,467 +1142,319 @@ describe('Simulation2Page chat input', () => {
     await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
     await user.click(screen.getByRole('button', { name: 'Enter parameters manually' }));
 
-    const alloySystemInput = screen.getByRole('textbox', { name: 'Alloy system' });
-    expect(alloySystemInput).toHaveFocus();
-    await user.type(alloySystemInput, 'Al-Si');
-    await user.type(screen.getByRole('textbox', { name: 'Base element' }), 'Al');
-    await user.click(screen.getByRole('button', { name: 'Add element' }));
-
-    const soluteElementInput = screen.getByRole('textbox', {
-      name: 'Composition 1 Parameter name',
+    await waitFor(() => {
+      expect(mocks.getSimulationParameterDictionary).toHaveBeenCalledTimes(1);
+      expect(mocks.listSimulationInputTemplates).toHaveBeenCalledTimes(1);
     });
-    await user.clear(soluteElementInput);
-    await user.type(soluteElementInput, 'Si');
-    const soluteValueInput = screen.getByRole('textbox', {
-      name: 'Composition Si Value',
-    });
-    await user.clear(soluteValueInput);
-    await user.type(soluteValueInput, '0.07');
 
-    await user.click(screen.getByRole('combobox', { name: 'Simulation type' }));
-    await user.click(await screen.findByRole('option', { name: 'Spinodal' }));
+    const inputTemplate = await screen.findByRole('combobox', { name: 'Input template' });
+    await user.selectOptions(inputTemplate, '__create-blank-template__');
+
+    await waitFor(() => {
+      expect(mocks.getSimulationParameterDictionary).toHaveBeenCalledTimes(2);
+    });
+    const alloyElements = await screen.findByRole('textbox', { name: 'Alloy element' });
+    expect(alloyElements).toHaveValue('');
+    expect(screen.getByRole('textbox', { name: 'Cooling rate' }))
+      .toHaveValue('');
+
+    await user.selectOptions(inputTemplate, 'al-si-baseline');
+    await waitFor(() => {
+      expect(mocks.getSimulationInputTemplate).toHaveBeenCalledWith('al-si-baseline');
+    });
+    const labAlloyElements = await screen.findByRole('textbox', { name: 'Alloy element' });
+    expect(labAlloyElements).toHaveValue('Al,Si');
+    expect(screen.getByRole('textbox', { name: 'Cooling rate' })).toHaveValue('6');
+
+    await user.clear(labAlloyElements);
+    await user.type(labAlloyElements, 'Al,Si,Fe');
+
+    await waitFor(() => {
+      expect(usePfmParameterDraftStore.getState().getParameterDraft(null)?.params.parameters)
+        .toEqual(expect.arrayContaining([
+          expect.objectContaining({
+            parameterName: 'Alloy element',
+            occurrence: 3,
+            value: 'Fe',
+          }),
+        ]));
+    });
+    const persistedStore = JSON.parse(
+      localStorage.getItem(PFM_PARAMETER_DRAFT_STORAGE_KEY) ?? '{}',
+    );
+    expect(Object.values(persistedStore.state.parameterDrafts)).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        params: expect.objectContaining({
+          parameters: expect.arrayContaining([
+            expect.objectContaining({
+              parameterName: 'Alloy element',
+              occurrence: 3,
+              value: 'Fe',
+            }),
+          ]),
+        }),
+      }),
+    ]));
+
     await user.click(screen.getByRole('button', { name: 'Save parameters' }));
 
     await waitFor(() => {
       expect(mocks.createSimulation).toHaveBeenCalledWith({
-        title: 'Al-Si 2D manual simulation',
+        title: 'Manual PFM simulation',
       });
-      expect(mocks.updateSimulation).toHaveBeenCalledWith('manual-sim-1', {
-        parameters: expect.objectContaining({
-          simulationType: 'spinodal',
-          alloySystem: 'Al-Si',
-          composition: {
-            solvent: 'Al',
-            solutes: {
-              Si: 0.07,
-            },
-          },
-          coolingRate: 5,
-          dimension: '2D',
-          gridSize: [500, 1, 500],
-        }),
+      expect(mocks.replaceManualSimulationParameters).toHaveBeenCalledWith('manual-sim-1', {
+        alloyType: 'aluminum',
+        inputTemplate: 'al-si-baseline',
+        inputTemplateVersion: 'template-v1',
+        parameterDictionaryVersion: 'dictionary-v1',
+        parameters: [
+          { parameterName: 'Alloy element', occurrence: 1, value: 'Al' },
+          { parameterName: 'Alloy element', occurrence: 2, value: 'Si' },
+          { parameterName: 'Alloy element', occurrence: 3, value: 'Fe' },
+          { parameterName: 'Cooling rate', occurrence: 1, value: '6' },
+        ],
       });
     });
+    const savePayload = mocks.replaceManualSimulationParameters.mock.calls.at(-1)?.[1] as Record<string, unknown>;
+    expect(savePayload).not.toHaveProperty('inputName');
     expect(mocks.createChatSession).not.toHaveBeenCalled();
     expect(mocks.sendChatSessionMessage).not.toHaveBeenCalled();
 
-    await waitFor(() => {
-      expect(screen.getByTitle('Start simulation')).toBeEnabled();
+    const runButton = await screen.findByTitle('Start simulation');
+    await user.click(runButton);
+    fireEvent.change(await screen.findByRole('textbox', { name: /Job title/ }), {
+      target: { value: 'Cooling-rate baseline' },
     });
-    await user.click(screen.getByTitle('Start simulation'));
+    fireEvent.change(
+      screen.getByRole('textbox', { name: /Description/ }),
+      { target: { value: 'Baseline for future comparison' } },
+    );
     await user.click(await screen.findByRole('button', { name: 'Verify and run' }));
 
     await waitFor(() => {
       expect(mocks.submitSimulationJob).toHaveBeenCalledWith('manual-sim-1', {
+        title: 'Cooling-rate baseline',
+        description: 'Baseline for future comparison',
         autoVisualization: false,
       });
     });
-  }, 10_000);
-
-  it('clears stale simulation warnings when an authoritative parameter update returns none', async () => {
-    const user = userEvent.setup();
-    mockReadyParameterSession({
-      warnings: [{
-        field: 'coolingRate',
-        message: 'Legacy normalization warning',
-        from: 5,
-        to: 6,
-      }],
-    });
-    mockUpdatedParameterSession();
-
-    render(<Simulation2Page initialSessionId="session-1" />);
-
-    await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
-    expect(await screen.findByText('Legacy normalization warning')).toBeInTheDocument();
-
-    const coolingRateInput = screen.getByDisplayValue('6');
-    await user.clear(coolingRateInput);
-    await user.type(coolingRateInput, '7');
-    await user.click(screen.getByRole('button', { name: /Save parameters/ }));
-
-    await waitFor(() => {
-      expect(mocks.updateSimulation).toHaveBeenCalledWith('sim-1', expect.any(Object));
-      expect(screen.queryByText('Legacy normalization warning')).not.toBeInTheDocument();
-    });
-  });
-
-  it('clears stale simulation warnings when a job submission returns none', async () => {
-    const user = userEvent.setup();
-    mockReadyParameterSession({
-      warnings: [{
-        field: 'coolingRate',
-        message: 'Warning from the previous validation pass',
-        from: 5,
-        to: 6,
-      }],
-    });
-
-    render(<Simulation2Page initialSessionId="session-1" />);
-
-    await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
-    expect(await screen.findByText('Warning from the previous validation pass')).toBeInTheDocument();
-
-    await user.click(screen.getByTitle('Start simulation'));
-
-    expect(await screen.findByRole('dialog', { name: 'Review simulation run' })).toBeInTheDocument();
-    expect(mocks.submitSimulationJob).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: 'Verify and run' }));
-
-    await waitFor(() => {
-      expect(mocks.submitSimulationJob).toHaveBeenCalledWith('sim-1', {
-        autoVisualization: false,
-      });
-      expect(screen.queryByText('Warning from the previous validation pass')).not.toBeInTheDocument();
-    });
-  });
-
-  it('enables parameter save only after applied parameters are modified', async () => {
-    const user = userEvent.setup();
-    mockReadyParameterSession();
-
-    render(<Simulation2Page initialSessionId="session-1" />);
-
-    await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
-    const saveButton = await screen.findByRole('button', { name: /Save parameters/ });
-    await waitFor(() => {
-      expect(saveButton).toBeDisabled();
-    });
-
-    const coolingRateInput = screen.getByDisplayValue('6');
-    await user.clear(coolingRateInput);
-    await user.type(coolingRateInput, '7');
-
-    await waitFor(() => {
-      expect(saveButton).toBeEnabled();
-      expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
-    });
-
-    await user.clear(coolingRateInput);
-    await user.type(coolingRateInput, '6');
-
-    await waitFor(() => {
-      expect(saveButton).toBeDisabled();
-      expect(screen.getByText('Applied parameters')).toBeInTheDocument();
-    });
-  });
-
-  it('cancels the common run review without submitting and restores the opener focus', async () => {
-    const user = userEvent.setup();
-    mockReadyParameterSession();
-
-    render(<Simulation2Page initialSessionId="session-1" />);
-
-    const runButton = await screen.findByTitle('Start simulation');
-    await user.click(runButton);
-    expect(await screen.findByRole('dialog', { name: 'Review simulation run' })).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: 'Cancel' }));
-
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog', { name: 'Review simulation run' })).not.toBeInTheDocument();
-    });
-    expect(mocks.submitSimulationJob).not.toHaveBeenCalled();
-    expect(runButton).toHaveFocus();
-  });
-
-  it('reports executable parameters as blocked while an unsaved edit exists', async () => {
-    const user = userEvent.setup();
-    mockReadyParameterSession();
-
-    render(<Simulation2Page initialSessionId="session-1" />);
-
-    await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
-    expect(screen.getAllByText('Parameters are ready to run.').length).toBeGreaterThan(0);
-
-    const coolingRateInput = screen.getByRole('textbox', { name: 'Cooling rate' });
-    await user.clear(coolingRateInput);
-    await user.type(coolingRateInput, '7');
-
-    await waitFor(() => {
-      expect(screen.queryAllByText('Parameters are ready to run.')).toHaveLength(0);
-      expect(screen.getAllByText('Simulation cannot run yet.').length).toBeGreaterThan(0);
-      expect(screen.getAllByText('Save your parameter changes before running the simulation.').length)
-        .toBeGreaterThan(0);
-    });
-
-    const startButton = screen.getAllByRole('button', { name: /^Run$/ })
-      .find(button => button.hasAttribute('aria-describedby'));
-    expect(startButton).toBeDefined();
-    expect(startButton!).toBeDisabled();
-    const reasonId = startButton!.getAttribute('aria-describedby');
-    expect(reasonId).toBeTruthy();
-    expect(document.getElementById(reasonId!))
-      .toHaveTextContent('Save your parameter changes before running the simulation.');
-  });
-
-  it('keeps an incomplete numeric extra parameter finite and blocks save and run until it is complete', async () => {
-    const user = userEvent.setup();
-    mockReadyParameterSession({
-      parameters: {
-        gridSize: [32, 16, 1],
-        coolingRate: 6,
-        dimension: '2D',
-        interfaceWidth: 3,
-      },
-    });
-    mockUpdatedParameterSession();
-
-    render(<Simulation2Page initialSessionId="session-1" />);
-
-    await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
-    const interfaceWidthInput = screen.getByRole('textbox', {
-      name: 'Extra parameters interfaceWidth Value',
-    });
-    const saveButton = screen.getByRole('button', { name: /Save parameters/ });
-
-    await user.clear(interfaceWidthInput);
-    await user.type(interfaceWidthInput, '1e');
-
-    const startButton = screen.getAllByRole('button', { name: /^Run$/ })
-      .find(button => button.hasAttribute('aria-describedby'));
-    expect(startButton).toBeDefined();
-    expect(interfaceWidthInput).toHaveValue('1e');
-    expect(interfaceWidthInput).toHaveAttribute('aria-invalid', 'true');
-    expect(saveButton).toBeDisabled();
-    expect(startButton!).toBeDisabled();
-    expect(screen.getByText(/Finish entering each value/)).toBeInTheDocument();
-    expect(screen.queryAllByText('Parameters are ready to run.')).toHaveLength(0);
-
-    await waitFor(() => {
-      expect(usePfmDraftStore.getState().getParameterDraft('sim-1')?.manualParameterInputs.interfaceWidth)
-        .toBe('1e');
-    });
-    const persistedStore = JSON.parse(sessionStorage.getItem('pfm-draft-store-v1') ?? '{}');
-    const persistedValue = persistedStore.state.parameterDrafts['sim-1'].params.extraParameters.interfaceWidth;
-    expect(persistedValue).not.toBeNull();
-    expect(Number.isFinite(persistedValue)).toBe(true);
     expect(mocks.updateSimulation).not.toHaveBeenCalled();
-
-    await user.type(interfaceWidthInput, '-3');
-
-    expect(interfaceWidthInput).toHaveValue('1e-3');
-    expect(interfaceWidthInput).not.toHaveAttribute('aria-invalid');
-    expect(saveButton).toBeEnabled();
-
-    await user.click(saveButton);
-
-    await waitFor(() => {
-      expect(mocks.updateSimulation).toHaveBeenCalledWith('sim-1', {
-        parameters: expect.objectContaining({ interfaceWidth: 0.001 }),
-      });
-    });
   });
 
-  it('preserves object and mixed-array extra parameters when a core parameter is saved', async () => {
+  it('imports a matching historical experiment into a new session parameter draft', async () => {
     const user = userEvent.setup();
-    const solverConfig = {
-      tolerance: 1e-6,
-      enabled: true,
-      nested: { scheme: 'implicit' },
-    };
-    const boundarySchedule = ['periodic', 5, true, null, { phase: 'hold' }];
-    mockReadyParameterSession({
-      parameters: {
-        gridSize: [32, 16, 1],
-        coolingRate: 6,
-        dimension: '2D',
-        solverConfig,
-        boundarySchedule,
+    const historicalPayload = {
+      jobId: 'past-job-1',
+      title: 'Cooling comparison',
+      description: 'Baseline',
+      inputTemplate: 'al-si-baseline',
+      alloyType: 'aluminum' as const,
+      dictionaryVersion: 'dictionary-v1',
+      inputTemplateVersion: 'template-v1',
+      parameterCount: manualInputTemplateDetail.requestPayload.parameters.length,
+      requestPayload: {
+        ...manualInputTemplateDetail.requestPayload,
+        simulationName: null,
+        mpiNodes: [] as [],
       },
+      unmappedInputNames: [],
+    };
+    mocks.listHistoricalJobInputs.mockResolvedValue({
+      items: [{ jobId: 'past-job-1', title: 'Cooling comparison' }],
+      page: 1,
+      pageSize: 100,
+      total: 1,
     });
-    mockUpdatedParameterSession();
+    mocks.getHistoricalJobInputPayload.mockResolvedValue(historicalPayload);
+    mocks.getHistoricalJobInputFile.mockResolvedValue({
+      jobId: 'past-job-1',
+      title: 'Cooling comparison',
+      description: 'Baseline',
+      filename: 'AA_PFM_input.TXT',
+      content: 'IMORI=100\nJMORI=1\nKMORI=100',
+      contentEncoding: 'utf-8',
+      mediaType: 'text/plain',
+      sizeBytes: 31,
+    });
+    mocks.createSimulation.mockResolvedValue(createManualReadySimulation({
+      simulationId: 'imported-sim-1',
+      title: 'Cooling comparison',
+      chatSessionId: 'generated-session-1',
+    }));
 
-    render(<Simulation2Page initialSessionId="session-1" />);
+    render(<Simulation2Page />);
 
     await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
-    const coolingRateInput = screen.getByRole('textbox', { name: 'Cooling rate' });
-    await user.clear(coolingRateInput);
-    await user.type(coolingRateInput, '7');
-    await user.click(screen.getByRole('button', { name: /Save parameters/ }));
+    await user.click(screen.getByRole('button', { name: 'Enter parameters manually' }));
+    await user.selectOptions(
+      await screen.findByRole('combobox', { name: 'Input template' }),
+      '__import-historical-template__',
+    );
+    await user.click(await screen.findByRole('button', { name: /Cooling comparison/ }));
+    expect((await screen.findAllByText('AA_PFM_input.TXT')).length).toBeGreaterThan(0);
+    expect(screen.getByText(/IMORI=100/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Load$|^불러오기$/ }));
 
     await waitFor(() => {
-      expect(mocks.updateSimulation).toHaveBeenCalledWith('sim-1', {
-        parameters: expect.objectContaining({
-          coolingRate: 7,
-          solverConfig,
-          boundarySchedule,
-        }),
+      expect(mocks.createSimulation).toHaveBeenCalledWith({
+        title: 'Cooling comparison',
+        sourceJobId: 'past-job-1',
       });
     });
+    expect(await screen.findByRole('textbox', { name: 'Alloy element' })).toHaveValue('Al,Si');
   });
 
-  it('replaces populated editor values when restored simulation details are partial or empty', async () => {
+  it('keeps the active chat session when a template is selected and the first manual snapshot is saved', async () => {
     const user = userEvent.setup();
-    const sessions = {
-      'session-1': { linkedSimulationId: 'sim-1', title: 'Populated session' },
-      'session-2': { linkedSimulationId: 'sim-2', title: 'Partial session' },
-      'session-3': { linkedSimulationId: 'sim-3', title: 'Empty session' },
-    } as const;
-    const simulations = {
-      'sim-1': {
-        simulationId: 'sim-1',
-        title: 'Populated simulation',
-        status: 'ready',
-        chatSessionId: 'session-1',
-        simulationType: 'solidification',
-        alloySystem: 'Fe-Cr-Ni',
-        composition: { solvent: 'Fe', solutes: { Cr: 18, Ni: 8 } },
-        parameters: { gridSize: [64, 64, 1], coolingRate: 9, dimension: '2D' },
-        isExecutable: true,
-        missingFields: [],
-      },
-      'sim-2': {
-        simulationId: 'sim-2',
-        title: 'Partial simulation',
-        status: 'ready',
-        chatSessionId: 'session-2',
-        simulationType: 'solidification',
-        alloySystem: null,
-        composition: null,
-        parameters: { gridSize: [8, 4, 1], coolingRate: 2, dimension: '2D', newScalar: 42 },
-        isExecutable: false,
-        missingFields: ['alloySystem', 'composition'],
-      },
-      'sim-3': {
-        simulationId: 'sim-3',
-        title: 'Empty simulation',
-        status: 'ready',
-        chatSessionId: 'session-3',
-        simulationType: null,
-        alloySystem: null,
-        composition: null,
-        parameters: {},
-        isExecutable: false,
-        missingFields: ['alloySystem', 'composition'],
-      },
-    } as const;
-    mocks.getChatSession.mockImplementation(async (sessionId: keyof typeof sessions) => ({
-      sessionId,
-      title: sessions[sessionId].title,
+    const createdSimulation = createManualReadySimulation({
+      simulationId: 'manual-sim-1',
+      title: 'Manual PFM simulation',
+      status: 'draft',
+      chatSessionId: 'session-1',
+      parameters: {},
+      isExecutable: false,
+    });
+    const savedSimulation = createManualReadySimulation({
+      simulationId: 'manual-sim-1',
+      title: 'Manual PFM simulation',
+      chatSessionId: 'session-1',
+    });
+    mocks.getChatSession.mockResolvedValue({
+      sessionId: 'session-1',
+      title: 'Current Session',
       status: 'active',
-      linkedSimulationId: sessions[sessionId].linkedSimulationId,
+      linkedSimulationId: null,
       createdAt: '2026-05-15T00:00:00.000Z',
       updatedAt: '2026-05-15T00:00:00.000Z',
-    }));
-    mocks.getSimulation.mockImplementation(async (simulationId: keyof typeof simulations) => (
-      simulations[simulationId]
-    ));
+    });
+    mocks.getChatSessionMessages.mockResolvedValue({ items: [] });
+    mocks.createSimulation.mockResolvedValue(createdSimulation);
+    mocks.replaceManualSimulationParameters.mockResolvedValue(savedSimulation);
 
-    const { rerender } = render(<Simulation2Page initialSessionId="session-1" />);
+    const { container } = render(<Simulation2Page initialSessionId="session-1" />);
 
     await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
-    expect(await screen.findByRole('textbox', { name: 'Alloy system' })).toHaveValue('Fe-Cr-Ni');
-    expect(screen.getByRole('textbox', { name: 'Cooling rate' })).toHaveValue('9');
-
-    rerender(<Simulation2Page initialSessionId="session-2" />);
+    await user.click(screen.getByRole('button', { name: 'Enter parameters manually' }));
+    const inputTemplate = await screen.findByRole('combobox', { name: 'Input template' });
+    await user.selectOptions(inputTemplate, 'al-si-baseline');
 
     await waitFor(() => {
-      expect(mocks.getSimulation).toHaveBeenCalledWith('sim-2');
-      expect(screen.getByRole('textbox', { name: 'Alloy system' })).toHaveValue('');
-      expect(screen.getByRole('textbox', { name: 'Cooling rate' })).toHaveValue('2');
-      expect(screen.getByRole('textbox', { name: 'Extra parameters newScalar Value' })).toHaveValue('42');
-      expect(screen.queryByDisplayValue('Fe-Cr-Ni')).not.toBeInTheDocument();
+      expect(mocks.getSimulationInputTemplate).toHaveBeenCalledWith('al-si-baseline');
     });
+    const sidebar = container.querySelector<HTMLElement>('[data-session-refresh-key]');
+    expect(sidebar).not.toBeNull();
+    const sessionRefreshKeyBeforeSave = Number(sidebar?.dataset.sessionRefreshKey ?? 0);
+    expect(mocks.createSimulation).not.toHaveBeenCalled();
+    expect(mocks.createChatSession).not.toHaveBeenCalled();
 
-    rerender(<Simulation2Page initialSessionId="session-3" />);
-
-    await waitFor(() => {
-      expect(mocks.getSimulation).toHaveBeenCalledWith('sim-3');
-      expect(screen.getByRole('textbox', { name: 'Alloy system' })).toHaveValue('');
-      expect(screen.getByRole('textbox', { name: 'Cooling rate' })).toHaveValue('5');
-      expect(screen.queryByRole('textbox', { name: 'Extra parameters newScalar Value' }))
-        .not.toBeInTheDocument();
-    });
-  });
-
-  it('preserves an intermediate numeric draft and submits completed scientific notation', async () => {
-    const user = userEvent.setup();
-    mockReadyParameterSession();
-    mockUpdatedParameterSession();
-
-    render(<Simulation2Page initialSessionId="session-1" />);
-
-    await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
-    const coolingRateInput = screen.getByRole('textbox', { name: 'Cooling rate' });
-    const saveButton = screen.getByRole('button', { name: /Save parameters/ });
-
-    await user.clear(coolingRateInput);
-    await user.type(coolingRateInput, '1e');
-
-    expect(coolingRateInput).toHaveValue('1e');
-    expect(coolingRateInput).toHaveAttribute('aria-invalid', 'true');
-    expect(saveButton).toBeDisabled();
-    expect(screen.getByText(/Finish entering each value/)).toBeInTheDocument();
-
-    await user.type(coolingRateInput, '-3');
-
-    expect(coolingRateInput).toHaveValue('1e-3');
-    expect(coolingRateInput).not.toHaveAttribute('aria-invalid');
-    expect(saveButton).toBeEnabled();
-
-    await user.click(saveButton);
+    await user.click(screen.getByRole('button', { name: 'Save parameters' }));
 
     await waitFor(() => {
-      expect(mocks.updateSimulation).toHaveBeenCalledWith('sim-1', {
-        parameters: expect.objectContaining({ coolingRate: 0.001 }),
+      expect(mocks.createSimulation).toHaveBeenCalledWith({
+        title: 'Manual PFM simulation',
+        chatSessionId: 'session-1',
       });
+      expect(mocks.replaceManualSimulationParameters).toHaveBeenCalledWith(
+        'manual-sim-1',
+        expect.objectContaining({
+          inputTemplate: 'al-si-baseline',
+          parameters: manualInputTemplateDetail.requestPayload.parameters,
+        }),
+      );
     });
+    await waitFor(() => {
+      expect(Number(sidebar?.dataset.sessionRefreshKey ?? 0))
+        .toBeGreaterThan(sessionRefreshKeyBeforeSave);
+    });
+    expect(mocks.createChatSession).not.toHaveBeenCalled();
+    expect(mocks.routerReplace).not.toHaveBeenCalled();
   });
 
-  it('preserves the edited solute row position and duplicate or empty key semantics', async () => {
+  it('keeps Run disabled and never submits a legacy typed parameter snapshot', async () => {
     const user = userEvent.setup();
-    mockRestoredSession({
-      status: 'ready',
-      simulationType: 'solidification',
-      alloySystem: 'Al-Si-Mg',
-      composition: {
-        solvent: 'Al',
-        solutes: {
-          Si: 7,
-          Mg: 2,
+    mockRestoredSession(createManualReadySimulation({
+      parameters: {
+        contract: 'typed_parameter_contract_v1',
+        values: {
+          AB1: 'Al',
+          COOLRATE: 6,
         },
       },
-      parameters: {
-        gridSize: [32, 16, 1],
-        coolingRate: 6,
-        dimension: '2D',
-      },
       isExecutable: true,
-    });
+    }));
 
     render(<Simulation2Page initialSessionId="session-1" />);
 
+    const runButtons = await screen.findAllByRole('button', { name: 'Run' });
+    await waitFor(() => {
+      expect(mocks.getSimulation).toHaveBeenCalledWith('sim-1');
+    });
+
+    expect(runButtons).not.toHaveLength(0);
+    runButtons.forEach(runButton => expect(runButton).toBeDisabled());
+    await user.click(runButtons[0]);
+
+    expect(screen.queryByRole('button', { name: 'Verify and run' })).not.toBeInTheDocument();
+    expect(mocks.submitSimulationJob).not.toHaveBeenCalled();
+  });
+
+  it('refreshes a stale selected-template parameter draft before it can be saved', async () => {
+    const user = userEvent.setup();
+    const createdSimulation = createManualReadySimulation({
+      simulationId: 'manual-sim-1',
+      title: 'Manual PFM simulation',
+      status: 'draft',
+      chatSessionId: 'generated-session-1',
+      parameters: {},
+      isExecutable: false,
+    });
+    const savedSimulation = createManualReadySimulation({
+      simulationId: 'manual-sim-1',
+      title: 'Manual PFM simulation',
+      chatSessionId: 'generated-session-1',
+    });
+    usePfmParameterDraftStore.getState().setParameterDraft(null, {
+      alloyType: 'aluminum',
+      inputTemplate: 'al-si-baseline',
+      inputTemplateVersion: 'template-v0',
+      parameterDictionaryVersion: 'dictionary-v1',
+      parameters: [
+        { parameterName: 'Alloy element', occurrence: 1, value: 'Legacy Al' },
+        { parameterName: 'Alloy element', occurrence: 2, value: 'Legacy Si' },
+        { parameterName: 'Cooling rate', occurrence: 1, value: '99' },
+      ],
+    });
+    mocks.createSimulation.mockResolvedValue(createdSimulation);
+    mocks.replaceManualSimulationParameters.mockResolvedValue(savedSimulation);
+
+    render(<Simulation2Page />);
+
     await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
-    const elementInputLabel = /Composition \d+ Parameter name/;
-    const firstElementInput = await screen.findByLabelText('Composition 1 Parameter name');
-    expect(screen.getAllByLabelText(elementInputLabel).map(input => (input as HTMLInputElement).value))
-      .toEqual(['Si', 'Mg']);
-
-    fireEvent.change(firstElementInput, { target: { value: 'Cu' } });
+    await user.click(screen.getByRole('button', { name: 'Enter parameters manually' }));
 
     await waitFor(() => {
-      expect(screen.getAllByLabelText(elementInputLabel).map(input => (input as HTMLInputElement).value))
-        .toEqual(['Cu', 'Mg']);
+      expect(mocks.getSimulationInputTemplate).toHaveBeenCalledWith('al-si-baseline');
     });
+    expect(await screen.findByRole('textbox', { name: 'Alloy element' }))
+      .toHaveValue('Al,Si');
+    expect(screen.getByRole('textbox', { name: 'Cooling rate' }))
+      .toHaveValue('6');
 
-    fireEvent.change(screen.getByLabelText('Composition 1 Parameter name'), { target: { value: 'Mg' } });
+    await user.click(screen.getByRole('button', { name: 'Save parameters' }));
 
     await waitFor(() => {
-      expect(screen.getAllByLabelText(elementInputLabel).map(input => (input as HTMLInputElement).value))
-        .toEqual(['Mg']);
-      expect(document.querySelector<HTMLInputElement>('input[name="composition.solutes.0.ratio"]'))
-        .toHaveValue('7');
+      expect(mocks.replaceManualSimulationParameters).toHaveBeenCalledWith('manual-sim-1', {
+        alloyType: 'aluminum',
+        inputTemplate: 'al-si-baseline',
+        inputTemplateVersion: 'template-v1',
+        parameterDictionaryVersion: 'dictionary-v1',
+        parameters: manualInputTemplateDetail.requestPayload.parameters,
+      });
     });
-
-    fireEvent.change(screen.getByLabelText('Composition 1 Parameter name'), { target: { value: '' } });
-
-    await waitFor(() => {
-      expect(screen.getAllByLabelText(elementInputLabel).map(input => (input as HTMLInputElement).value))
-        .toEqual(['']);
-      expect(document.querySelector<HTMLInputElement>('input[name="composition.solutes.0.ratio"]'))
-        .toHaveValue('7');
-    });
+    expect(mocks.replaceManualSimulationParameters).not.toHaveBeenCalledWith(
+      'manual-sim-1',
+      expect.objectContaining({ inputTemplateVersion: 'template-v0' }),
+    );
   });
 
   it('blocks parameter mutation and keeps the job monitor when cancellation is stop_pending', async () => {
@@ -1444,10 +1466,9 @@ describe('Simulation2Page chat input', () => {
       status: 'stop_pending',
       cancelledAt: null,
     });
-    usePfmDraftStore.getState().setParameterDraft(
+    usePfmParameterDraftStore.getState().setParameterDraft(
       'sim-1',
-      createEditableParameterDraft(),
-      { customNumber: '99' },
+      createEditedManualParameterDraft(),
     );
 
     render(<Simulation2Page initialSessionId="session-1" />);

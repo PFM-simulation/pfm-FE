@@ -90,6 +90,7 @@ const DIAGNOSTIC_LABELS: Record<string, string> = {
 
 const DIAGNOSTIC_KEYS = Object.keys(DIAGNOSTIC_LABELS);
 const REDACT_KEY_PATTERN = /(token|secret|password|authorization|apikey|api_key)/i;
+const SENSITIVE_DIAGNOSTIC_TEXT_PATTERN = /(?:https?|wss?):\/\/|bearer\s|access[_ -]?token|api[_ -]?key|authorization|cloudflare/i;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
@@ -183,9 +184,7 @@ function extractValidationErrors(details: Record<string, unknown> | null): Valid
       const field =
         typeof item.field === 'string'
           ? item.field
-          : typeof item.sourceField === 'string'
-            ? item.sourceField
-            : 'unknown';
+          : 'unknown';
       const message =
         typeof item.message === 'string'
           ? item.message
@@ -210,6 +209,11 @@ function extractDiagnostics(details: Record<string, unknown> | null): Diagnostic
 
   return DIAGNOSTIC_KEYS
     .filter(key => key in details)
+    .filter(key => (
+      key !== 'actionGuide'
+      || typeof details[key] !== 'string'
+      || !SENSITIVE_DIAGNOSTIC_TEXT_PATTERN.test(details[key])
+    ))
     .map(key => ({
       key,
       label: DIAGNOSTIC_LABELS[key] || key,
@@ -224,7 +228,11 @@ function getRetryable(details: Record<string, unknown> | null): boolean | null {
 
 function getUserMessage(apiError: ApiErrorLike, details: Record<string, unknown> | null): string {
   const actionGuide = details?.actionGuide;
-  if (typeof actionGuide === 'string' && actionGuide.trim()) return actionGuide;
+  if (
+    typeof actionGuide === 'string'
+    && actionGuide.trim()
+    && !SENSITIVE_DIAGNOSTIC_TEXT_PATTERN.test(actionGuide)
+  ) return actionGuide;
   return apiError.message;
 }
 
@@ -278,6 +286,20 @@ export function normalizeApiError(error: unknown): NormalizedApiError {
 
 export function getInvalidFields(error: unknown): string[] {
   return normalizeApiError(error).invalidFields;
+}
+
+export function isAmbiguousCreateError(error: unknown): boolean {
+  if (error instanceof TypeError) return true;
+  if (error instanceof SyntaxError) return true;
+  if (error instanceof Error && error.name === 'TimeoutError') return true;
+
+  const normalized = normalizeApiError(error);
+  return (
+    normalized.status === 408
+    || normalized.status === 502
+    || normalized.status === 504
+    || normalized.category === 'upstream'
+  );
 }
 
 export function formatApiError(error: unknown): string {

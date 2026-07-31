@@ -1,78 +1,198 @@
 import { describe, expect, it } from 'vitest';
 
-import type { EditableSimulationParameters } from './workflowTypes';
+import type {
+  SimulationInputTemplateDetail,
+  SimulationParameterDictionary,
+} from '@/lib/api/simulations';
+
 import {
-  buildUpdateSimulationBody,
+  buildReplaceManualSimulationParametersBody,
+  createBlankManualSimulationParameterDraftFromTemplate,
   createManualSimulationParameterDraft,
+  createManualSimulationParameterDraftFromTemplate,
+  getEditableCanonicalSimulationParameters,
+  getManualParameterIdentityKey,
+  matchesManualInputTemplate,
 } from './simulationParameterMappers';
 
-function createEditableParameters(
-  overrides: Partial<EditableSimulationParameters> = {},
-): EditableSimulationParameters {
-  return {
-    alloySystem: 'Al-Si',
-    composition: {
-      solvent: 'Al',
-      solutes: { Si: 10 },
+const dictionary: SimulationParameterDictionary = {
+  dictionaryVersion: 'dictionary-v1',
+  sourceDocument: 'Lab Runtime Dictionary',
+  parameterCount: 2,
+  mappings: [
+    {
+      inputName: 'COOLRATE',
+      parameterName: 'Cooling rate',
+      occurrence: 1,
+      mappingSource: 'document',
     },
-    gridSize: [500, 1, 500],
-    coolingRate: 5,
-    dimension: '2D',
-    simulationType: 'directional_solidification',
-    extraParameters: {
-      phases: ['LIQUID', 'ALPHA'],
-      mpiPartition: [1, 2, 1],
+    {
+      inputName: 'PHASE',
+      parameterName: 'Phase',
+      occurrence: 2,
+      mappingSource: 'indexed_template_extension',
     },
-    ...overrides,
-  };
-}
+  ],
+  requestPayload: {
+    parameterDictionaryVersion: 'dictionary-v1',
+    parameters: [
+      { parameterName: 'Cooling rate', occurrence: 1, value: null },
+      { parameterName: 'Phase', occurrence: 2, value: null },
+    ],
+  },
+  unmappedInputNames: [],
+};
+
+const template: SimulationInputTemplateDetail = {
+  inputTemplate: 'alsi_dendritic',
+  alloyType: 'aluminum',
+  dictionaryVersion: 'dictionary-v1',
+  inputTemplateVersion: 'template-v1',
+  parameterCount: 2,
+  requestPayload: {
+    simulationName: null,
+    alloyType: 'aluminum',
+    inputTemplate: 'alsi_dendritic',
+    inputTemplateVersion: 'template-v1',
+    parameterDictionaryVersion: 'dictionary-v1',
+    parameters: [
+      { parameterName: 'Cooling rate', occurrence: 1, value: '5.0E+00' },
+      { parameterName: 'Phase', occurrence: 2, value: null },
+    ],
+    mpiNodes: ['node-1'],
+  },
+  unmappedInputNames: [],
+};
 
 describe('simulation parameter mappers', () => {
-  it('creates a neutral manual draft without guessing scientific inputs', () => {
-    expect(createManualSimulationParameterDraft()).toEqual({
-      alloySystem: '',
-      composition: {
-        solvent: '',
-        solutes: {},
-      },
-      gridSize: [500, 1, 500],
-      coolingRate: 5,
-      dimension: '2D',
-      simulationType: '',
-      extraParameters: {},
+  it('creates a dictionary draft using only the public name and occurrence identity', () => {
+    expect(createManualSimulationParameterDraft(dictionary)).toEqual({
+      alloyType: null,
+      inputTemplate: null,
+      inputTemplateVersion: null,
+      parameterDictionaryVersion: 'dictionary-v1',
+      parameters: [
+        { parameterName: 'Cooling rate', occurrence: 1, value: null },
+        { parameterName: 'Phase', occurrence: 2, value: null },
+      ],
     });
   });
 
-  it('builds the update simulation body without changing the existing wire shape', () => {
-    expect(buildUpdateSimulationBody(createEditableParameters())).toEqual({
-      parameters: {
-        simulationType: 'directional_solidification',
-        alloySystem: 'Al-Si',
-        composition: {
-          solvent: 'Al',
-          solutes: { Si: 10 },
-        },
-        coolingRate: 5,
-        dimension: '2D',
-        gridSize: [500, 1, 500],
-        phases: ['LIQUID', 'ALPHA'],
-        mpiPartition: [1, 2, 1],
-      },
+  it('copies only the template request payload fields that the manual PUT accepts', () => {
+    expect(createManualSimulationParameterDraftFromTemplate(template)).toEqual({
+      alloyType: 'aluminum',
+      inputTemplate: 'alsi_dendritic',
+      inputTemplateVersion: 'template-v1',
+      parameterDictionaryVersion: 'dictionary-v1',
+      parameters: [
+        { parameterName: 'Cooling rate', occurrence: 1, value: '5.0E+00' },
+        { parameterName: 'Phase', occurrence: 2, value: null },
+      ],
     });
   });
 
-  it('keeps empty optional string fields as undefined like the previous inline builder', () => {
+  it('creates a new-template draft with every parameter value cleared', () => {
+    expect(createBlankManualSimulationParameterDraftFromTemplate(template).parameters).toEqual([
+      { parameterName: 'Cooling rate', occurrence: 1, value: null },
+      { parameterName: 'Phase', occurrence: 2, value: null },
+    ]);
+  });
+
+  it('does not build a manual PUT until the required template selection is present', () => {
     expect(
-      buildUpdateSimulationBody(createEditableParameters({
-        alloySystem: '',
-        simulationType: '',
-        extraParameters: {},
-      })),
-    ).toMatchObject({
-      parameters: {
-        simulationType: undefined,
-        alloySystem: undefined,
-      },
+      buildReplaceManualSimulationParametersBody(createManualSimulationParameterDraft(dictionary)),
+    ).toBeNull();
+  });
+
+  it('preserves exact runtime literals and strips trace-only inputName fields from PUT payloads', () => {
+    const params = createManualSimulationParameterDraftFromTemplate(template);
+    params.parameters[0] = {
+      ...params.parameters[0],
+      inputName: 'COOLRATE',
+    } as never;
+
+    expect(buildReplaceManualSimulationParametersBody(params)).toEqual({
+      alloyType: 'aluminum',
+      inputTemplate: 'alsi_dendritic',
+      inputTemplateVersion: 'template-v1',
+      parameterDictionaryVersion: 'dictionary-v1',
+      parameters: [
+        { parameterName: 'Cooling rate', occurrence: 1, value: '5.0E+00' },
+        { parameterName: 'Phase', occurrence: 2, value: null },
+      ],
     });
+  });
+
+  it('hydrates a source-independent canonical Lab dictionary snapshot and keeps values uncoerced', () => {
+    const snapshot = {
+      contract: 'lab_parameter_dictionary_v1',
+      alloyType: 'aluminum',
+      inputTemplate: 'alsi_dendritic',
+      inputTemplateVersion: null,
+      parameterDictionaryVersion: 'dictionary-v1',
+      parameters: [
+        { parameterName: 'Cooling rate', occurrence: 1, value: '5.0E+00' },
+        { parameterName: 'Phase', occurrence: 2, value: null },
+      ],
+    } as const;
+
+    expect(getEditableCanonicalSimulationParameters(snapshot)).toEqual({
+      alloyType: 'aluminum',
+      inputTemplate: 'alsi_dendritic',
+      inputTemplateVersion: null,
+      parameterDictionaryVersion: 'dictionary-v1',
+      parameters: [
+        { parameterName: 'Cooling rate', occurrence: 1, value: '5.0E+00' },
+        { parameterName: 'Phase', occurrence: 2, value: null },
+      ],
+    });
+    expect(getEditableCanonicalSimulationParameters({ contract: { kind: 'typed' } })).toBeNull();
+    expect(getEditableCanonicalSimulationParameters({
+      ...snapshot,
+      parameters: [{ parameterName: '', occurrence: 0, value: '5.0E+00' }],
+    })).toBeNull();
+  });
+
+  it('rejects non-exact canonical shapes and duplicate public identities', () => {
+    const snapshot = {
+      contract: 'lab_parameter_dictionary_v1',
+      alloyType: 'aluminum',
+      inputTemplate: 'alsi_dendritic',
+      inputTemplateVersion: null,
+      parameterDictionaryVersion: 'dictionary-v1',
+      parameters: [
+        { parameterName: 'Phase', occurrence: 1, value: 'Al' },
+        { parameterName: 'Phase', occurrence: 1, value: 'Si' },
+      ],
+    } as const;
+
+    expect(getEditableCanonicalSimulationParameters(snapshot)).toBeNull();
+    expect(getEditableCanonicalSimulationParameters({
+      ...snapshot,
+      extra: 'not-in-contract',
+    })).toBeNull();
+    expect(getEditableCanonicalSimulationParameters({
+      ...snapshot,
+      parameters: [{ ...snapshot.parameters[0], inputName: 'PHASE' }],
+    })).toBeNull();
+  });
+
+  it('uses parameterName and occurrence together as the public identity', () => {
+    expect(getManualParameterIdentityKey({ parameterName: 'Phase', occurrence: 1 }))
+      .not.toBe(getManualParameterIdentityKey({ parameterName: 'Phase', occurrence: 2 }));
+  });
+
+  it('restores a selected-template draft only when its current template precondition matches', () => {
+    const params = createManualSimulationParameterDraftFromTemplate(template);
+
+    expect(matchesManualInputTemplate(params, template)).toBe(true);
+    expect(matchesManualInputTemplate({
+      ...params,
+      inputTemplateVersion: 'template-v0',
+    }, template)).toBe(false);
+    expect(matchesManualInputTemplate({
+      ...params,
+      parameters: [{ parameterName: 'Phase', occurrence: 2, value: null }],
+    }, template)).toBe(false);
   });
 });

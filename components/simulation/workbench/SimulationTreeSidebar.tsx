@@ -19,6 +19,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -39,6 +40,7 @@ import {
   type UpdateChatSessionResponse,
 } from '@/lib/api/chatSessions';
 import {
+  listSimulationJobs,
   type JobStatus,
   type JobSummary,
 } from '@/lib/api/jobs';
@@ -158,7 +160,7 @@ function buildSessionNodes({
   currentSimulationId,
   currentSimulationTitle,
   currentSimulationStatus,
-  activeJobs,
+  jobsBySimulationId,
 }: {
   sessions: ChatSessionSummary[];
   simulations: SimulationSummary[];
@@ -166,9 +168,12 @@ function buildSessionNodes({
   currentSimulationId: string | null;
   currentSimulationTitle: string | null;
   currentSimulationStatus: SimulationStatus | null;
-  activeJobs: JobNode[];
+  jobsBySimulationId: ReadonlyMap<string, JobNode[]>;
 }): ChatSessionNode[] {
   const simulationById = new Map(simulations.map(simulation => [simulation.simulationId, simulation]));
+  const activeJobs = currentSimulationId
+    ? jobsBySimulationId.get(currentSimulationId) ?? []
+    : [];
   const fallbackSimulation = buildFallbackSimulationNode({
     currentSimulationId,
     currentSimulationTitle,
@@ -180,8 +185,8 @@ function buildSessionNodes({
     const linkedSimulation = session.linkedSimulationId
       ? simulationById.get(session.linkedSimulationId)
       : null;
-    const simulationJobs = linkedSimulation?.simulationId === currentSimulationId
-      ? activeJobs
+    const simulationJobs = linkedSimulation
+      ? jobsBySimulationId.get(linkedSimulation.simulationId) ?? []
       : [];
     const simulation = linkedSimulation
       ? {
@@ -237,8 +242,12 @@ function SimulationTreeSidebarContent({
 }: SimulationTreeSidebarProps & { jobResults: SimulationJobResultsState }) {
   const { language, t } = useOptionalLanguage();
   const [expandedSessions, setExpandedSessions] = useState<Set<string>>(() => new Set());
-  const [expandedSimulations, setExpandedSimulations] = useState<Set<string>>(() => new Set());
   const [jobPageBySimulationId, setJobPageBySimulationId] = useState<Record<string, number>>({});
+  const [jobsBySimulationId, setJobsBySimulationId] = useState<Record<string, JobSummary[]>>({});
+  const [loadingJobSimulationIds, setLoadingJobSimulationIds] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const [jobErrorBySimulationId, setJobErrorBySimulationId] = useState<Record<string, string>>({});
   const [deleteTarget, setDeleteTarget] = useState<ChatSessionSummary | null>(null);
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState('');
@@ -246,6 +255,9 @@ function SimulationTreeSidebarContent({
   const pendingRenameFocusIdRef = useRef<string | null>(null);
   const deleteTriggerRef = useRef<HTMLButtonElement | null>(null);
   const newSessionButtonRef = useRef<HTMLButtonElement | null>(null);
+  const jobRequestsBySimulationIdRef = useRef(new Map<string, Promise<void>>());
+  const jobResultsSimulationIdRef = useRef(currentSimulationId);
+  const isMountedRef = useRef(true);
   const {
     visible: sessions,
     total: sessionTotal,
@@ -280,9 +292,100 @@ function SimulationTreeSidebarContent({
     refresh: refreshJobs,
   } = jobResults;
 
+  useEffect(() => {
+    isMountedRef.current = true;
+
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  const loadJobsForSimulation = useCallback((
+    simulationId: string,
+    { force = false }: { force?: boolean } = {},
+  ): Promise<void> => {
+    const inFlightRequest = jobRequestsBySimulationIdRef.current.get(simulationId);
+    if (inFlightRequest) return inFlightRequest;
+    if (!force && Object.prototype.hasOwnProperty.call(jobsBySimulationId, simulationId)) {
+      return Promise.resolve();
+    }
+
+    setLoadingJobSimulationIds(current => new Set(current).add(simulationId));
+    setJobErrorBySimulationId(current => {
+      const next = { ...current };
+      delete next[simulationId];
+      return next;
+    });
+
+    const request = listSimulationJobs(simulationId, { sync: false })
+      .then((response) => {
+        if (!isMountedRef.current) return;
+        setJobsBySimulationId(current => ({
+          ...current,
+          [simulationId]: response.items,
+        }));
+      })
+      .catch((error: unknown) => {
+        if (!isMountedRef.current) return;
+        setJobErrorBySimulationId(current => ({
+          ...current,
+          [simulationId]: error instanceof Error
+            ? error.message
+            : '작업 목록을 불러오지 못했습니다.',
+        }));
+      })
+      .finally(() => {
+        jobRequestsBySimulationIdRef.current.delete(simulationId);
+        if (!isMountedRef.current) return;
+        setLoadingJobSimulationIds(current => {
+          const next = new Set(current);
+          next.delete(simulationId);
+          return next;
+        });
+      });
+    jobRequestsBySimulationIdRef.current.set(simulationId, request);
+
+    return request;
+  }, [jobsBySimulationId]);
+
+  useEffect(() => {
+    const previousSimulationId = jobResultsSimulationIdRef.current;
+    jobResultsSimulationIdRef.current = currentSimulationId;
+    if (
+      !currentSimulationId
+      || jobs === null
+      || previousSimulationId !== currentSimulationId
+    ) return;
+
+    setJobsBySimulationId(current => (
+      current[currentSimulationId] === jobs
+        ? current
+        : {
+            ...current,
+            [currentSimulationId]: jobs,
+          }
+    ));
+  }, [currentSimulationId, jobs]);
+
+  const jobNodesBySimulationId = useMemo(
+    () => {
+      const nodesBySimulationId = new Map(
+        Object.entries(jobsBySimulationId).map(([simulationId, simulationJobs]) => [
+          simulationId,
+          simulationJobs.map(toJobNode),
+        ]),
+      );
+      return nodesBySimulationId;
+    },
+    [jobsBySimulationId],
+  );
   const activeJobs = useMemo(
-    () => (jobs ?? []).map(toJobNode),
-    [jobs],
+    () => (
+      currentSimulationId
+        ? jobNodesBySimulationId.get(currentSimulationId) ?? []
+        : []
+    ),
+    [currentSimulationId, jobNodesBySimulationId],
   );
   const nodes = useMemo(
     () => buildSessionNodes({
@@ -292,14 +395,14 @@ function SimulationTreeSidebarContent({
       currentSimulationId,
       currentSimulationTitle,
       currentSimulationStatus,
-      activeJobs,
+      jobsBySimulationId: jobNodesBySimulationId,
     }),
     [
-      activeJobs,
       currentSessionId,
       currentSimulationId,
       currentSimulationStatus,
       currentSimulationTitle,
+      jobNodesBySimulationId,
       sessions,
       simulations,
     ],
@@ -320,12 +423,6 @@ function SimulationTreeSidebarContent({
   }, [currentSessionId]);
 
   useEffect(() => {
-    if (currentSimulationId) {
-      setExpandedSimulations(current => new Set(current).add(currentSimulationId));
-    }
-  }, [currentSimulationId]);
-
-  useEffect(() => {
     if (!currentSimulationId || !currentJobId || activeJobs.length === 0) return;
 
     const currentJobIndex = activeJobs.findIndex(job => job.id === currentJobId);
@@ -340,27 +437,42 @@ function SimulationTreeSidebarContent({
   const isLoading = sessionsLoading || simulationsLoading;
   const firstError = sessionError || simulationError || jobError;
 
+  const toggleSession = (node: ChatSessionNode) => {
+    const willExpand = !expandedSessions.has(node.id);
+    toggleExpanded(setExpandedSessions, node.id);
+    if (!willExpand || !node.simulation) return;
+    if (
+      node.simulation.id === currentSimulationId
+      && (
+        jobsLoading
+        || Object.prototype.hasOwnProperty.call(
+          jobsBySimulationId,
+          node.simulation.id,
+        )
+      )
+    ) return;
+
+    void loadJobsForSimulation(node.simulation.id);
+  };
   const refreshAll = () => {
     refreshCurrentPage();
     void refreshSimulations();
     void refreshJobs();
+    nodes.forEach((node) => {
+      if (
+        expandedSessions.has(node.id)
+        && node.simulation
+        && node.simulation.id !== currentSimulationId
+      ) {
+        void loadJobsForSimulation(node.simulation.id, { force: true });
+      }
+    });
   };
   const setJobPage = (simulationId: string, page: number) => {
     setJobPageBySimulationId(current => ({
       ...current,
       [simulationId]: page,
     }));
-  };
-  const toggleSimulationExpansion = (
-    simulation: SimulationNode,
-  ) => {
-    const willExpand = !expandedSimulations.has(simulation.id);
-    toggleExpanded(setExpandedSimulations, simulation.id);
-
-    if (!willExpand) return;
-    if (simulation.id === currentSimulationId) {
-      void refreshJobs();
-    }
   };
   const startRename = (session: ChatSessionSummary) => {
     if (actionsDisabled || deletingSessionId || renamingSessionId || deleteTarget) return;
@@ -417,6 +529,7 @@ function SimulationTreeSidebarContent({
         className="flex h-full min-h-0 flex-col bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#0f172a)]"
         data-testid="workspace-tabs"
         data-refresh-key={simulationRefreshKey ?? 0}
+        data-session-refresh-key={refreshKey ?? 0}
       >
       <div className="border-b border-[var(--pfm-border,#e2e8f0)] p-4">
         <div className="mb-3 flex items-center justify-between gap-3">
@@ -549,7 +662,7 @@ function SimulationTreeSidebarContent({
                       variant="ghost"
                       size="icon"
                       className="h-9 w-9 shrink-0 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
-                      onClick={() => toggleExpanded(setExpandedSessions, node.id)}
+                      onClick={() => toggleSession(node)}
                       title={isSessionExpanded ? t('simulation2.sidebar.collapse') : t('simulation2.sidebar.expand')}
                       aria-label={`${node.title || t('simulation2.sidebar.untitledSession')}: ${isSessionExpanded ? t('simulation2.sidebar.collapse') : t('simulation2.sidebar.expand')}`}
                       aria-expanded={isSessionExpanded}
@@ -683,12 +796,21 @@ function SimulationTreeSidebarContent({
                           simulation={node.simulation}
                           currentSimulationId={currentSimulationId}
                           currentJobId={currentJobId}
-                          expanded={expandedSimulations.has(node.simulation.id)}
                           jobPage={jobPageBySimulationId[node.simulation.id] ?? 1}
-                          jobsLoading={jobsLoading && node.simulation.id === currentSimulationId}
+                          jobsLoading={
+                            (
+                              jobsLoading
+                              && node.simulation.id === currentSimulationId
+                            )
+                            || loadingJobSimulationIds.has(node.simulation.id)
+                          }
+                          jobsError={
+                            node.simulation.id === currentSimulationId
+                              ? jobError ?? jobErrorBySimulationId[node.simulation.id] ?? null
+                              : jobErrorBySimulationId[node.simulation.id] ?? null
+                          }
                           actionsDisabled={actionsDisabled}
                           simulationSummary={simulationSummary}
-                          onToggle={() => toggleSimulationExpansion(node.simulation!)}
                           onJobPageChange={setJobPage}
                           onSelectSimulation={onSelectSimulation}
                           onCancelJob={onCancelJob}
@@ -744,12 +866,11 @@ function SimulationTreeSimulation({
   simulation,
   currentSimulationId,
   currentJobId,
-  expanded,
   jobPage,
   jobsLoading,
+  jobsError,
   actionsDisabled,
   simulationSummary,
-  onToggle,
   onJobPageChange,
   onSelectSimulation,
   onCancelJob,
@@ -757,12 +878,11 @@ function SimulationTreeSimulation({
   simulation: SimulationNode;
   currentSimulationId: string | null;
   currentJobId: string | null;
-  expanded: boolean;
   jobPage: number;
   jobsLoading: boolean;
+  jobsError: string | null;
   actionsDisabled: boolean;
   simulationSummary: SimulationSummary | null;
-  onToggle: () => void;
   onJobPageChange: (simulationId: string, page: number) => void;
   onSelectSimulation: (simulation: SimulationSummary) => void;
   onCancelJob: (jobId: string) => void;
@@ -780,22 +900,7 @@ function SimulationTreeSimulation({
 
   return (
     <div className="space-y-1">
-      <div className="flex items-center gap-1">
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className="h-9 w-9 shrink-0 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
-          onClick={onToggle}
-          title={expanded ? t('simulation2.sidebar.collapse') : t('simulation2.sidebar.expand')}
-          aria-label={`${simulation.title || t('simulation2.sidebar.simulationFallback')}: ${expanded ? t('simulation2.sidebar.collapse') : t('simulation2.sidebar.expand')}`}
-          aria-expanded={expanded}
-        >
-          <ChevronRight
-            className={`h-3.5 w-3.5 transition-transform duration-200 motion-reduce:transition-none ${expanded ? 'rotate-90' : ''}`}
-            aria-hidden="true"
-          />
-        </Button>
+      <div className="flex items-center">
         <button
           type="button"
           className={`relative isolate flex min-h-11 min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-[var(--pfm-radius-control,0.5rem)] px-2 py-2 text-left text-[13px] transition-colors before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:origin-center before:rounded-r-full before:bg-[var(--pfm-primary,#07539a)] before:transition-transform before:duration-200 before:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--pfm-primary,#07539a)] motion-reduce:transition-none motion-reduce:before:transition-none ${
@@ -811,9 +916,10 @@ function SimulationTreeSimulation({
         </button>
       </div>
 
-      {expanded && (
-        <div className="ml-9 space-y-1 border-l border-[var(--pfm-border,#e2e8f0)] pl-2">
-          {jobsLoading && simulation.jobs.length === 0 ? (
+      <div className="ml-4 space-y-1 pl-2">
+          {jobsError && simulation.jobs.length === 0 ? (
+            <p role="alert" className="px-2 py-2 text-xs text-red-500">{jobsError}</p>
+          ) : jobsLoading && simulation.jobs.length === 0 ? (
             <p className="px-2 py-2 text-xs text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.sidebar.jobsLoading')}</p>
           ) : simulation.jobs.length === 0 ? (
             <p className="px-2 py-2 text-xs text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.sidebar.noJobs')}</p>
@@ -861,8 +967,7 @@ function SimulationTreeSimulation({
               )}
             </>
           )}
-        </div>
-      )}
+      </div>
     </div>
   );
 }

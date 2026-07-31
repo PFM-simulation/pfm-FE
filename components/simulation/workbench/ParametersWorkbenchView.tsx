@@ -23,7 +23,7 @@ interface ParametersWorkbenchViewProps {
   missingFields: string[];
   runBlockedReason?: string;
   onStartSimulation: () => void | Promise<void>;
-  onCreateManualDraft: () => void;
+  onCreateManualDraft: () => void | Promise<void>;
   onShowChat: () => void;
 }
 
@@ -91,7 +91,8 @@ export function ParametersWorkbenchView({
                 <Button
                   type="button"
                   className="min-h-11 bg-[var(--pfm-primary,#07539a)] font-semibold text-white hover:brightness-95"
-                  onClick={onCreateManualDraft}
+                  disabled={isLoading}
+                  onClick={() => void onCreateManualDraft()}
                 >
                   <SlidersHorizontal className="mr-2 h-4 w-4" aria-hidden="true" />
                   {t('simulation2.parameters.manualStart')}

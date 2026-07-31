@@ -5,7 +5,10 @@ import { AdminAccountRequestsPanel } from './adminAccountRequestsPanel';
 import { AdminOverviewPanel } from './adminOverviewPanel';
 import { AdminSimulationDetailPanel } from './adminSimulationDetailPanel';
 import { AdminSimulationJobsPanel } from './adminSimulationJobsPanel';
-import { AdminSimulationResultsPanel } from './adminSimulationResultsPanel';
+import {
+  AdminSimulationResultsPanel,
+  VisualizationCreateRetryDialog,
+} from './adminSimulationResultsPanel';
 import { AdminSimulationsPanel } from './adminSimulationsPanel';
 import { AdminUsersPanel } from './adminUsersPanel';
 import type {
@@ -24,6 +27,7 @@ import type {
   SimulationDetail,
   VisualizationDetail,
 } from '@/lib/api/admin';
+import { ApiError } from '@/lib/apiClient';
 
 describe('admin tab presenters', () => {
   it('renders node monitoring without owning query logic', () => {
@@ -263,6 +267,11 @@ describe('admin tab presenters', () => {
 
     expect(screen.getByText('Thermal Run')).toBeInTheDocument();
     expect(screen.getByText('ready input file')).toBeInTheDocument();
+    expect(screen.getByText('Lab submission request preview')).toBeInTheDocument();
+    expect(screen.getByText('lab-simulation-request.json')).toBeInTheDocument();
+    expect(screen.queryByText('input.dat')).not.toBeInTheDocument();
+    expect(screen.getByText(/This is a read-only JSON request snapshot, not the actual runtime input\./)).toBeInTheDocument();
+    expect(screen.getByText(/The Lab Server owns AA_PFM_input\.TXT, TDB selection, and runtime package materialization\./)).toBeInTheDocument();
     expect(screen.getByText('Nested job controls stay in the container')).toBeInTheDocument();
     // 소유자 상세(이름/UUID)는 상세 패널에서 노출한다.
     expect(screen.getByText('Grace Hopper')).toBeInTheDocument();
@@ -412,6 +421,7 @@ describe('admin tab presenters', () => {
       status: 'active',
       viewerUrl: 'https://viewer.example/viz-1',
       websocketUrl: 'wss://viewer.example/viz-1',
+      errorMessage: null,
       fieldsAvailable: ['TEMP'],
       currentTimestep: 1,
       totalTimesteps: 2,
@@ -427,7 +437,15 @@ describe('admin tab presenters', () => {
     const onRefreshVisualization = vi.fn();
     const onSelectResult = vi.fn();
 
-    render(
+    const renderResultsPanel = (
+      currentVisualization: VisualizationDetail,
+      visualizationCreateIsUncertain = false,
+      mutationStates: {
+        create?: { error: unknown; isError: boolean; isPending: boolean };
+        screenshot?: { error: unknown; isError: boolean; isPending: boolean };
+        update?: { error: unknown; isError: boolean; isPending: boolean };
+      } = {},
+    ) => (
       <AdminSimulationResultsPanel
         results={{
           data: { items: [result] },
@@ -468,18 +486,22 @@ describe('admin tab presenters', () => {
           toTimestep: '',
         }}
         selectedVisualization={{
-          data: visualization,
+          data: currentVisualization,
           error: null,
           isError: false,
           isLoading: false,
         }}
         selectedVisualizationId="viz-1"
-        visualizationIsActive
+        visualizationIsActive={
+          currentVisualization.status === 'created'
+          || currentVisualization.status === 'active'
+        }
         visualizationCreateForm={{
           field: 'TEMP',
           colormap: 'viridis',
           viewAngle: 'xz',
         }}
+        visualizationCreateIsUncertain={visualizationCreateIsUncertain}
         visualizationControlForm={{
           field: '',
           colormap: '',
@@ -496,10 +518,16 @@ describe('admin tab presenters', () => {
           height: '',
         }}
         downloadResultFile={{ error: null, isError: false, isPending: false }}
-        createVisualization={{ error: null, isError: false, isPending: false }}
-        updateVisualization={{ error: null, isError: false, isPending: false }}
+        createVisualization={
+          mutationStates.create ?? { error: null, isError: false, isPending: false }
+        }
+        updateVisualization={
+          mutationStates.update ?? { error: null, isError: false, isPending: false }
+        }
         closeVisualization={{ error: null, isError: false, isPending: false }}
-        screenshot={{ error: null, isError: false, isPending: false }}
+        screenshot={
+          mutationStates.screenshot ?? { error: null, isError: false, isPending: false }
+        }
         onApplyVisualizationControls={onApplyVisualizationControls}
         onCloseVisualization={onCloseVisualization}
         onCreateVisualization={onCreateVisualization}
@@ -514,11 +542,15 @@ describe('admin tab presenters', () => {
         onSelectResult={onSelectResult}
         onVisualizationControlFormChange={vi.fn()}
         onVisualizationCreateFormChange={vi.fn()}
-      />,
+      />
     );
+    const { rerender } = render(renderResultsPanel(visualization));
 
     expect(screen.getByText('Results')).toBeInTheDocument();
     expect(screen.getByText('Visualization')).toBeInTheDocument();
+    expect(screen.queryByText('App Directory')).not.toBeInTheDocument();
+    expect(screen.queryByText('https://viewer.example/viz-1')).not.toBeInTheDocument();
+    expect(screen.queryByText('wss://viewer.example/viz-1')).not.toBeInTheDocument();
     fireEvent.click(screen.getAllByText('result-1')[0]);
     fireEvent.click(screen.getByRole('button', { name: 'Refresh Results' }));
     fireEvent.click(screen.getAllByRole('button', { name: 'Download' })[0]);
@@ -543,5 +575,154 @@ describe('admin tab presenters', () => {
     expect(onApplyVisualizationControls).toHaveBeenCalled();
     expect(onDownloadScreenshot).toHaveBeenCalled();
     expect(onCloseVisualization).toHaveBeenCalledWith('viz-1');
+
+    rerender(renderResultsPanel({
+      ...visualization,
+      status: 'failed',
+      websocketUrl: null,
+      errorMessage: 'VTK render process exited.',
+    }));
+
+    expect(screen.getByText('Visualization session failed')).toBeInTheDocument();
+    expect(screen.getByText('VTK render process exited.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Apply Controls' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Screenshot PNG' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Close' })).toBeDisabled();
+
+    rerender(renderResultsPanel(visualization, true));
+
+    expect(screen.getByText('Result uncertain')).toBeInTheDocument();
+    expect(screen.getByText(/may duplicate the upstream resource/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Review retry' }));
+    expect(onCreateVisualization).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText('Visualization operation failed')).not.toBeInTheDocument();
+
+    const createValidationError = new ApiError(422, {
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Invalid visualization create request.',
+        details: {
+          invalidFields: ['field', 'viewAngle'],
+          validationErrors: [
+            { field: 'field', message: 'Choose an available result field.' },
+            { field: 'viewAngle', message: 'Choose a supported view angle.' },
+          ],
+        },
+      },
+    });
+    rerender(renderResultsPanel(visualization, false, {
+      create: {
+        error: createValidationError,
+        isError: true,
+        isPending: false,
+      },
+    }));
+
+    const createFieldInput = screen.getAllByLabelText('Field')[0];
+    expect(createFieldInput).toHaveAttribute('aria-invalid', 'true');
+    expect(createFieldInput).toHaveAccessibleDescription('Choose an available result field.');
+    expect(screen.getByLabelText('View Angle')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText('View Angle')).toHaveAccessibleDescription(
+      'Choose a supported view angle.',
+    );
+    expect(screen.getAllByLabelText('Colormap')[0]).not.toHaveAttribute('aria-invalid');
+
+    const controlValidationError = new ApiError(422, {
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Invalid visualization controls.',
+        details: {
+          invalidFields: ['timestep'],
+          validationErrors: [
+            { field: 'timestep', message: 'Timestep must be available.' },
+          ],
+        },
+      },
+    });
+    rerender(renderResultsPanel(visualization, false, {
+      update: {
+        error: controlValidationError,
+        isError: true,
+        isPending: false,
+      },
+    }));
+
+    expect(screen.getByLabelText('Timestep')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText('Timestep')).toHaveAccessibleDescription(
+      'Timestep must be available.',
+    );
+    expect(screen.getAllByLabelText('Field')[1]).not.toHaveAttribute('aria-invalid');
+
+    const screenshotValidationError = new ApiError(422, {
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Invalid screenshot dimensions.',
+        details: {
+          invalidFields: ['width'],
+          validationErrors: [
+            { field: 'width', message: 'Width must be a positive integer.' },
+          ],
+        },
+      },
+    });
+    rerender(renderResultsPanel(visualization, false, {
+      screenshot: {
+        error: screenshotValidationError,
+        isError: true,
+        isPending: false,
+      },
+    }));
+
+    expect(screen.getByLabelText('Screenshot Width')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText('Screenshot Width')).toHaveAccessibleDescription(
+      'Width must be a positive integer.',
+    );
+    expect(screen.getByLabelText('Screenshot Height')).not.toHaveAttribute('aria-invalid');
+
+    const upstreamError = new ApiError(502, {
+      error: {
+        code: 'UPSTREAM_LAB_ERROR',
+        message: 'Visualization runtime unavailable.',
+        details: {
+          invalidFields: ['field', 'colormap', 'viewAngle'],
+        },
+      },
+    });
+    rerender(renderResultsPanel(visualization, false, {
+      create: {
+        error: upstreamError,
+        isError: true,
+        isPending: false,
+      },
+    }));
+
+    expect(screen.getAllByLabelText('Field')[0]).not.toHaveAttribute('aria-invalid');
+    expect(screen.getAllByLabelText('Colormap')[0]).not.toHaveAttribute('aria-invalid');
+    expect(screen.getByLabelText('View Angle')).not.toHaveAttribute('aria-invalid');
+  });
+
+  it('presents an accessible confirmation before retrying an uncertain visualization create', () => {
+    const onConfirm = vi.fn();
+    const onOpenChange = vi.fn();
+
+    render(
+      <VisualizationCreateRetryDialog
+        isPending={false}
+        open
+        resultId="result-uncertain"
+        onConfirm={onConfirm}
+        onOpenChange={onOpenChange}
+      />,
+    );
+
+    expect(screen.getByRole('alertdialog')).toHaveAccessibleName(
+      'Retry visualization creation?',
+    );
+    expect(screen.getByText(/may already have created an upstream session/)).toBeInTheDocument();
+    expect(screen.getByText(/result-uncertain/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry create' }));
+
+    expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 });
