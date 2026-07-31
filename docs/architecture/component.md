@@ -1,5 +1,12 @@
 # 컴포넌트 및 모듈 문서 - pfm-FE
 
+## 2026-07-31 Run/Save Gate Boundaries
+- `ParameterPanel`은 표시 전용 경계를 유지한다. `hasUnsavedChanges`는 `저장되지 않은 변경` 배지에만 쓰고, 저장 버튼 활성 여부는 상위가 계약으로 계산해 내려주는 `canSave`가 결정한다. 저장이 막힌 상태에서는 이유 문구를 함께 렌더링하고 버튼에 `aria-describedby`로 연결한다. panel은 simulation status나 job 상태를 직접 해석하지 않는다.
+- 저장/재실행 허용 판정은 `workflowHelpers.ts`의 순수 함수(`canReplaceManualParameters`, `isRerunnableWorkflowStage`, `pickRerunSourceJob`)가 소유한다. UI 컴포넌트와 JSX에는 상태 조합 판단을 넣지 않으며, 이 함수들은 backend 계약(`draft`/`ready`만 파라미터 쓰기 허용, 종료 simulation은 job 생성 불가)을 그대로 표현한다.
+- 실행 버튼 활성 판정 권한은 `Simulation2Page`의 `canStartSimulation` 하나다. `ChatPanel`, `ChatContextPanel`, `ParametersWorkbenchView`는 `canStartSimulation`을 그대로 소비하고 `isEditing` 같은 조건을 다시 적용하지 않는다. `ParametersWorkbenchView`의 `isEditing`은 차단 이유 문구 선택에만 남긴다.
+- 종료 simulation 재실행 orchestration은 `Simulation2Page`가 소유하고 API 호출은 `lib/api/simulations.ts`, `lib/api/jobs.ts`, `lib/api/chatSessions.ts` adapter만 사용한다. 기본 경로는 current dictionary 계약을 만족하는 파라미터 snapshot을 새 simulation에 다시 저장하는 parameter replay(create → `PUT /parameters`)이고, canonical snapshot이 없을 때만 `sourceJobId` 기반 과거 입력 복제로 폴백한다. 후자는 Lab 저장 입력의 매핑 실패 시 backend가 409로 거부하므로 기본 경로가 될 수 없다.
+- `시각화 열기` 게이트용 첫 타임스텝 prefetch도 `Simulation2Page`가 소유한다. `VtkResultViewer`는 열린 뒤에만 mount되므로 뷰어 콜백을 게이트 전제 조건으로 쓰지 않는다.
+
 ## 2026-07-28 Pre-run Job Metadata Boundaries
 
 - `PreRunReviewDialog`는 실행 직전 Job 제목과 선택 설명을 받는 Presentation 경계다. 제목은 현재 simulation title로 초기화하고 공백 제거 후 비어 있으면 제출을 차단한다. 설명은 빈 값이면 `null` intent로 상위에 전달한다.

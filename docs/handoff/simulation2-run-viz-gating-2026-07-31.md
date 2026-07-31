@@ -1,5 +1,23 @@
 # /simulation2 실행·시각화 게이팅 작업 인수인계 (2026-07-31)
 
+> **[2026-07-31 후속 세션에서 완료]** 아래 §5 TODO 는 커밋 `831460d` 에서 모두 처리해
+> `박사님코드업데이트` 브랜치에 병합(`dd1809a`)했다. 이 문서는 당시 조사 기록으로 보존한다.
+> 실제 구현 결과는 `docs/architecture/flow.md`(Finished Simulation Rerun Flow, Dynamic Manual
+> Parameter Flow), `state.md`(Run/Save Gate State), `component.md`(Run/Save Gate Boundaries)를 본다.
+> 최종 구현이 §3 합의안과 다른 지점 두 곳:
+> 1. 저장 게이트는 `draft`/`ready` 계약으로만 판정하되, 아직 취소 가능한 job 이 있을 때만
+>    변경이 있는 경우에 한해 "중단 후 저장" 경로를 남겼다. 변경 없는 저장 클릭이 실행 중 job
+>    취소로 이어지는 것을 막기 위함이다.
+> 2. `isManualParameterSessionLoaded` 는 우회 조건을 모두 제거한 결과 사용처가 없어져 state 자체를
+>    삭제했다. 기본 탭 판정은 복원 시점 지역 변수로 처리한다.
+> 3. 재실행 복제는 `sourceJobId` 를 기본 경로로 쓰지 않는다. 실제 dev 데이터의 모든 과거 job 이
+>    `LATENT_HEAR_FACTOR` 등을 이유로 `409 HISTORICAL_INPUT_MAPPING_REQUIRED` 로 거부되어
+>    (14/14 job 확인) 현재 파라미터 snapshot 을 새 시뮬레이션에 다시 저장하는 parameter replay 를
+>    기본 경로로 삼고, canonical snapshot 이 없을 때만 `sourceJobId` 로 폴백한다.
+> 또한 Run 버튼의 중복 `isEditing` 게이트(`ChatPanel`, `ChatContextPanel`,
+> `ParametersWorkbenchView`)를 제거해 판정 권한을 `canStartSimulation` 하나로 통일했다.
+> 완료 세션에서 파라미터를 편집하면 저장·실행이 모두 막히는 데드엔드가 있었기 때문이다.
+
 > 다음 세션은 이 문서를 먼저 읽고 이어서 작업한다.
 > 대상 앱: **PFM 시뮬레이션 앱(`/simulation2`)만**. 게시판 앱(`/cmsl*`)은 건드리지 않는다.
 > 규칙 우선순위: 사용자 요청 → `.codex/ai_rule_developer/GLOBAL_RULES.md` → `MCP_USAGE_RULES.md` → 작업유형별 규칙 → `docs/` → `.codex/ref_docs`.

@@ -1,5 +1,14 @@
 # 상태 문서 - pfm-FE
 
+## 2026-07-31 Simulation2 Run/Save Gate State
+
+- `firstTimestepReadyResultId`: `Simulation2Page`가 소유하는 `시각화 열기` 게이트 state다. 첫 타임스텝 content를 실제로 받아온 `resultId`만 담으며, boolean이 아닌 result 스코프여서 다른 result로 바뀌면 자동으로 무효가 된다(boolean이면 open/close 순서에 따라 stale된다). 파생값 `isFirstTimestepLoaded`는 현재 `visualizableResultId`와 일치할 때만 참이다.
+- `firstTimestepPrefetchedResultIdRef`: 같은 result에 대한 prefetch 중복 실행을 막는 ref다. prefetch가 실패하면 해제해 재시도를 허용한다. 세션 복원 시작, 세션 초기화, 세션 삭제, visualization view state 초기화 지점에서 state와 ref를 함께 비운다.
+- 저장 가능 여부(`canSaveParameters`)는 소유 state가 아니라 `simulationStatus`와 workflow `stage`에서 계산하는 파생값이다. 판정 규칙은 `canReplaceManualParameters` 순수 함수가 소유하며, `draft`/`ready`에서는 변경 여부와 무관하게 참이다. 취소 가능한 job이 남아 있을 때만 `isEditing`을 추가 조건으로 요구한다.
+- `isEditing`은 실제 로컬 변경 여부만 의미한다. `저장되지 않은 변경` 배지 표시와 draft persist에만 쓰고 저장/실행 허용 판정에는 사용하지 않는다. 실행 허용 판정은 `canStartSimulation`(= `canStartDraftSimulation || canRerunFinishedSimulation`) 한 곳에서만 계산하고 하위 view는 이를 그대로 소비한다.
+- 채팅 없이 파라미터만 있는 세션의 `Parameters` 기본 탭 진입은 복원 시점의 지역 판정값으로만 처리하고 별도 세션 플래그 state를 소유하지 않는다. (과거 `isManualParameterSessionLoaded` 플래그는 완료 세션에서 저장을 강제 활성화해 `409`와 거짓 배지를 만들었으므로 제거했다.)
+- 종료된 simulation 재실행은 새 state를 만들지 않는다. 복제 응답이 authoritative하며 workflow, editable snapshot, 세션 메타를 복제본 값으로 교체하고 URL 세션을 새 세션으로 바꾼다. 복제 입력으로는 현재 `editableParams`(없으면 서버 canonical snapshot)를 사용하므로 종료된 실행 화면에서 바꿔 둔 값도 복제본에 반영된다.
+
 ## 2026-07-28 Pre-run Job Metadata State
 
 - Job title과 description draft는 `PreRunReviewDialog`가 소유하는 일시적 form state이며 simulation parameter/domain state에 저장하지 않는다.

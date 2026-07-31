@@ -2037,25 +2037,30 @@ describe('Simulation2Page chat input', () => {
 
     expect(saveButton).toBeDisabled();
     expect(saveButton).toHaveAccessibleDescription(
-      'Parameters are read-only once a run has been submitted. Run copies this run into a new simulation you can edit.',
+      'Parameters are read-only once a run has been submitted. Run copies them into a new simulation you can edit.',
     );
   });
 
-  it('reruns a finished simulation by copying its job inputs into a new simulation', async () => {
+  it('reruns a finished simulation by replaying its parameters into a new simulation', async () => {
     const user = userEvent.setup();
     const finishedSimulation = createManualReadySimulation({ status: 'completed' });
-    const clonedSimulation = createManualReadySimulation({
+    const createdSimulation = createManualReadySimulation({
+      simulationId: 'sim-2',
+      chatSessionId: 'session-2',
+      status: 'draft',
+      parameters: {},
+      isExecutable: false,
+    });
+    const replayedSimulation = createManualReadySimulation({
       simulationId: 'sim-2',
       chatSessionId: 'session-2',
     });
     mockRestoredSession(finishedSimulation);
     mocks.getSimulation.mockImplementation(async (simulationId: string) => (
-      simulationId === 'sim-2' ? clonedSimulation : finishedSimulation
+      simulationId === 'sim-2' ? replayedSimulation : finishedSimulation
     ));
-    mocks.listSimulationJobs.mockResolvedValue({
-      items: [{ ...runningJob, status: 'completed', finishedAt: '2026-05-15T00:40:00.000Z' }],
-    });
-    mocks.createSimulation.mockResolvedValue(clonedSimulation);
+    mocks.createSimulation.mockResolvedValue(createdSimulation);
+    mocks.replaceManualSimulationParameters.mockResolvedValue(replayedSimulation);
     mocks.submitSimulationJob.mockResolvedValue({
       jobId: 'job-2',
       simulationId: 'sim-2',
@@ -2069,17 +2074,25 @@ describe('Simulation2Page chat input', () => {
     render(<Simulation2Page initialSessionId="session-1" />);
 
     await user.click(await screen.findByTitle(
-      'Copy this finished run into a new simulation and start it',
+      'Copy these parameters into a new simulation and start it',
     ));
 
+    // 과거 Lab 입력(sourceJobId) 복제는 dictionary 매핑 실패 시 409 이므로, canonical snapshot 이
+    // 있으면 현재 파라미터를 새 시뮬레이션에 다시 저장하는 경로를 쓴다.
     await waitFor(() => {
-      expect(mocks.createSimulation).toHaveBeenCalledWith({
-        title: 'Old Simulation',
-        sourceJobId: 'job-1',
+      expect(mocks.createSimulation).toHaveBeenCalledWith({ title: 'Old Simulation' });
+    });
+    expect(mocks.createSimulation.mock.calls.at(-1)?.[0]).not.toHaveProperty('chatSessionId');
+    expect(mocks.createSimulation.mock.calls.at(-1)?.[0]).not.toHaveProperty('sourceJobId');
+    await waitFor(() => {
+      expect(mocks.replaceManualSimulationParameters).toHaveBeenCalledWith('sim-2', {
+        alloyType: 'aluminum',
+        inputTemplate: 'al-si-baseline',
+        inputTemplateVersion: 'template-v1',
+        parameterDictionaryVersion: 'dictionary-v1',
+        parameters: manualInputTemplateDetail.requestPayload.parameters,
       });
     });
-    // 한 chat session 에는 시뮬레이션이 하나만 연결되므로 복제 시 chatSessionId 를 넘기면 409 다.
-    expect(mocks.createSimulation.mock.calls.at(-1)?.[0]).not.toHaveProperty('chatSessionId');
     expect(mocks.routerReplace).toHaveBeenCalledWith('/simulation2?session=session-2');
 
     fireEvent.change(await screen.findByRole('textbox', { name: /Job title/ }), {
@@ -2093,6 +2106,42 @@ describe('Simulation2Page chat input', () => {
         autoVisualization: false,
       });
     });
+  });
+
+  it('falls back to copying the past job inputs when no canonical parameter snapshot exists', async () => {
+    const user = userEvent.setup();
+    // 계약을 만족하지 않는 legacy/LLM 파라미터만 있는 완료 시뮬레이션.
+    const legacyFinishedSimulation = {
+      ...createManualReadySimulation({ status: 'completed' }),
+      parameters: { simulationType: 'solidification' },
+    };
+    const clonedSimulation = createManualReadySimulation({
+      simulationId: 'sim-2',
+      chatSessionId: 'session-2',
+    });
+    mockRestoredSession(legacyFinishedSimulation);
+    mocks.getSimulation.mockImplementation(async (simulationId: string) => (
+      simulationId === 'sim-2' ? clonedSimulation : legacyFinishedSimulation
+    ));
+    mocks.listSimulationJobs.mockResolvedValue({
+      items: [{ ...runningJob, status: 'completed', finishedAt: '2026-05-15T00:40:00.000Z' }],
+    });
+    mocks.createSimulation.mockResolvedValue(clonedSimulation);
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+
+    await user.click(await screen.findByTitle(
+      'Copy these parameters into a new simulation and start it',
+    ));
+
+    await waitFor(() => {
+      expect(mocks.createSimulation).toHaveBeenCalledWith({
+        title: 'Old Simulation',
+        sourceJobId: 'job-1',
+      });
+    });
+    expect(mocks.createSimulation.mock.calls.at(-1)?.[0]).not.toHaveProperty('chatSessionId');
+    expect(mocks.replaceManualSimulationParameters).not.toHaveBeenCalled();
   });
 
   it('keeps the job running and restores focus when cancellation review is dismissed', async () => {

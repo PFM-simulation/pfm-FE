@@ -64,6 +64,7 @@ import {
   LAB_SIMULATION_PREVIEW_FILENAME,
   listSimulationInputTemplates,
   replaceManualSimulationParameters,
+  type SimulationDetail,
   type SimulationInputTemplateSummary,
   type SimulationSummary,
 } from '@/lib/api/simulations';
@@ -1935,9 +1936,16 @@ export function Simulation2Page({
     setIsRunReviewOpen(true);
   }, []);
 
-  // 종료된 시뮬레이션 재실행: 과거 job 입력을 복제한 새 시뮬레이션(ready)으로 세션을 옮긴 뒤
-  // 평소와 같은 사전 검토 다이얼로그를 띄운다. 원본 job/시뮬레이션은 변경되지 않는다.
+  // 종료된 시뮬레이션 재실행: 새 시뮬레이션(ready)으로 세션을 옮긴 뒤 평소와 같은 사전 검토
+  // 다이얼로그를 띄운다. 원본 job/시뮬레이션은 변경되지 않는다.
   // 한 chat session 에는 시뮬레이션이 하나만 연결되므로 chatSessionId 는 넘기지 않는다(409).
+  //
+  // 복제 방식은 두 가지이며 순서가 중요하다.
+  //  1) 현재 화면의 파라미터가 current dictionary 계약을 만족하면 그 snapshot 을 새 시뮬레이션에
+  //     그대로 다시 저장한다(parameter replay). 버전이 현재 dictionary 기준이라 항상 재현 가능하다.
+  //  2) canonical snapshot 이 없을 때만 과거 Lab 입력을 `sourceJobId` 로 복제한다. 이 경로는 Lab
+  //     저장 입력에 현재 dictionary 로 매핑할 수 없는 이름이 하나라도 있으면 백엔드가
+  //     409 HISTORICAL_INPUT_MAPPING_REQUIRED 로 거부하므로 (예: `LATENT_HEAR_FACTOR`) 폴백으로만 쓴다.
   const startFinishedSimulationRerun = useCallback(async () => {
     const simulationId = workflow.simulationId;
     if (!simulationId) return;
@@ -1945,22 +1953,35 @@ export function Simulation2Page({
     setIsLoading(true);
     setError(null);
     try {
-      const { items: jobs } = await listSimulationJobs(simulationId, { sync: false });
-      const sourceJob = pickRerunSourceJob(jobs);
-      if (!sourceJob) {
-        const message = t('simulation2.rerun.noSourceJob');
-        setError(message);
-        setWorkflow(prev => ({ ...prev, currentStep: message }));
-        return;
-      }
+      const title = sanitizeSimulationTitle(workflow.simulationTitle || 'Manual PFM simulation');
+      const replaySnapshot = editableParams
+        ?? getEditableCanonicalSimulationParameters(workflow.parameters);
+      const replayBody = replaySnapshot
+        ? buildReplaceManualSimulationParametersBody(replaySnapshot)
+        : null;
 
-      const clonedSimulation = await createSimulation({
-        title: sanitizeSimulationTitle(
-          workflow.simulationTitle || sourceJob.title || 'Manual PFM simulation',
-        ),
-        sourceJobId: sourceJob.jobId,
-      });
-      const clonedSessionId = clonedSimulation.chatSessionId;
+      let clonedSimulation: SimulationDetail;
+      let clonedSessionId: string | null;
+      if (replayBody) {
+        const createdSimulation = await createSimulation({ title });
+        clonedSessionId = createdSimulation.chatSessionId;
+        clonedSimulation = await replaceManualSimulationParameters(
+          createdSimulation.simulationId,
+          replayBody,
+        );
+      } else {
+        const { items: jobs } = await listSimulationJobs(simulationId, { sync: false });
+        const sourceJob = pickRerunSourceJob(jobs);
+        if (!sourceJob) {
+          const message = t('simulation2.rerun.noSourceJob');
+          setError(message);
+          setWorkflow(prev => ({ ...prev, currentStep: message }));
+          return;
+        }
+
+        clonedSimulation = await createSimulation({ title, sourceJobId: sourceJob.jobId });
+        clonedSessionId = clonedSimulation.chatSessionId;
+      }
       const clonedParams = getEditableCanonicalSimulationParameters(clonedSimulation.parameters);
       // 복제본은 백엔드가 만든 빈 세션에 연결된다. 세션 메타는 헤더/사이드바 표시에 필요하다.
       const [clonedSession, clonedPreview] = await Promise.all([
@@ -2039,11 +2060,13 @@ export function Simulation2Page({
   }, [
     cleanupActiveResources,
     clearParameterDraft,
+    editableParams,
     openRunReview,
     resetVisualizationViewState,
     router,
     t,
     workflow.chatSessionId,
+    workflow.parameters,
     workflow.simulationId,
     workflow.simulationTitle,
   ]);
