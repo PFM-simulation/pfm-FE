@@ -201,13 +201,25 @@ function sortTimestepsByTraversalPriority(
   });
 }
 
+/**
+ * root PVTR 본문이 선언한 `<Piece ... Source="...">` 참조 개수.
+ *
+ * 계약상 `total_piece_files`는 "응답에 실제로 담긴 `piece_files` 개수"이며 백엔드가
+ * `total_piece_files == piece_files.length`를 검증한다. 따라서 두 값을 비교해 "받지 못한
+ * piece가 있는지" 판단할 수 없다. 실제로 필요한 piece 수는 root 본문만 아는 정보다.
+ */
+function countDeclaredPieceSources(content: string | null | undefined): number {
+  if (typeof content !== 'string' || content === '') return 0;
+  return (content.match(/<Piece\b[^>]*\bSource\s*=\s*"/g) ?? []).length;
+}
+
 function shouldPrefetchPiecesForEntry(
   entry: VtkTimestepCacheEntry | null,
 ): boolean {
   if (entry?.status !== 'ready') return false;
-  const expectedPieces = Number(entry.data.total_piece_files);
-  const actualPieces = Array.isArray(entry.data.piece_files) ? entry.data.piece_files.length : 0;
-  return Number.isFinite(expectedPieces) && expectedPieces > actualPieces;
+  const declaredPieces = countDeclaredPieceSources(entry.data.content);
+  const loadedPieces = Array.isArray(entry.data.piece_files) ? entry.data.piece_files.length : 0;
+  return declaredPieces > loadedPieces;
 }
 
 function areCacheMapsEqual(

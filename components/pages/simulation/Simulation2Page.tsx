@@ -2890,6 +2890,7 @@ export function Simulation2Page({
 
   const resultWorkspaceProps = {
     selectedResultSummary,
+    hasSelectableResults: (jobResults.results?.length ?? 0) > 0,
     actionsDisabled: isBackendActionPending,
     selectedResultField,
     visualizationPending: pendingAction === 'open-viz',

@@ -36,6 +36,8 @@ interface ResultWorkspaceProps {
   visualizationToolsPortalElement?: HTMLElement | null;
   visualizationTimestepControlsPortalElement?: HTMLElement | null;
   selectedResultSummary: ResultSummary | null;
+  /** Task 표에 열람 가능한 결과가 하나라도 있는지 — Result Explorer 빈 상태 문구를 구분한다. */
+  hasSelectableResults?: boolean;
   actionsDisabled: boolean;
   selectedResultField: string | null;
   visualizationPending: boolean;
@@ -187,6 +189,7 @@ export function ResultWorkspace({
   visualizationToolsPortalElement = null,
   visualizationTimestepControlsPortalElement = null,
   selectedResultSummary,
+  hasSelectableResults = false,
   actionsDisabled,
   selectedResultField,
   visualizationPending,
@@ -583,6 +586,7 @@ export function ResultWorkspace({
         <ResultExplorerPanel
           resultId={selectedResultSummary?.resultId ?? null}
           initialResult={selectedResultSummary}
+          hasSelectableResults={hasSelectableResults}
           actionsDisabled={actionsDisabled}
           selectedField={selectedResultField}
           visualizationPending={visualizationPending}

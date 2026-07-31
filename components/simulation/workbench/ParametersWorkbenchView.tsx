@@ -115,9 +115,14 @@ export function ParametersWorkbenchView({
       {hasParameters && (
         <div className="shrink-0 border-t border-[var(--pfm-border,#d9e2ec)] bg-[color:var(--pfm-surface,#fff)] px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2.5 sm:px-4">
           <div className="mx-auto flex w-full max-w-5xl flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <p className={canStartSimulation
-              ? 'text-xs text-emerald-800'
-              : 'break-words text-xs leading-5 text-amber-900'}>
+            {/* Run 버튼의 설명은 이 문단을 그대로 참조한다. 같은 문장을 sr-only 로 한 번 더 두면
+                스크린리더가 문단과 버튼 설명으로 두 번 읽는다. */}
+            <p
+              id="pfm-parameters-run-reason"
+              className={canStartSimulation
+                ? 'text-xs text-emerald-800'
+                : 'break-words text-xs leading-5 text-amber-900'}
+            >
               {canStartSimulation ? t('simulation2.parameters.runReady') : blockedReason}
             </p>
             <Button
@@ -132,7 +137,6 @@ export function ParametersWorkbenchView({
                 : <Play className="mr-2 h-4 w-4" aria-hidden="true" />}
               {t('simulation2.toolbar.start')}
             </Button>
-            {!canStartSimulation && <span id="pfm-parameters-run-reason" className="sr-only">{blockedReason}</span>}
           </div>
         </div>
       )}

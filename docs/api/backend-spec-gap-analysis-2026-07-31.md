@@ -56,6 +56,19 @@
 - `ResultExplorerPanel`의 legacy summary 키 fallback (`timestep`/`temperature`/`wallTimeSeconds`)
 - `CmsContentDto.updatedAt`: 명세 응답에 없는 필드
 
+## 브라우저 전역 테스트에서 추가로 발견·수정한 항목 (2026-07-31)
+
+로그인 → `/simulation2` 세션 복원 → Parameters/Results/Chat → 시각화 뷰어 → viewport matrix 순으로 실제 브라우저 검증 중 발견.
+
+| # | 문제 | 수정 |
+|---|------|------|
+| B1 | **VTK 뷰어가 MPI 분할 결과를 전혀 렌더링하지 못함** — root PVTR 이 50개 `<Piece Source>` 를 선언하는데도 캔버스가 비고 "렌더링 가능한 VTR piece가 없습니다"만 표시. 원인은 `shouldPrefetchPiecesForEntry` 가 `total_piece_files > piece_files.length` 로 escalation 을 판단한 것. 계약상 두 값은 항상 같으므로(백엔드가 검증) `includePieces=true` 재요청이 영원히 발생하지 않는다 | root PVTR 본문의 `<Piece ... Source>` 선언 개수를 세어 수신한 piece 수와 비교하도록 변경. 회귀 테스트 추가 |
+| B2 | Result Explorer 가 결과를 **선택하지 않은 상태**에서 "선택 가능한 결과가 없습니다 / 실패한 Task는 결과물이 생성되지 않습니다"라는 실패 암시 문구를 표시 — 바로 위 Task 표에 완료된 Result 가 있는데도 실패로 오해시킴 | `hasSelectableResults` 를 받아 "열람할 결과를 선택해주세요"와 실제 결과 부재를 구분 |
+| B3 | Parameters 탭 Run 차단 사유가 sr-only 사본으로 한 번 더 존재해 스크린리더가 같은 문장을 두 번 읽음 | 보이는 문단에 `id` 를 주고 `aria-describedby` 가 그 문단을 참조하도록 통합, sr-only 사본 제거 |
+| B4 | 워크벤치 상태 부제가 좁은 폭에서 잘리는데 `title` 이 없어 전체 문구(오류 메시지 포함)를 확인할 수 없음 | `title={workspaceSubtitle}` 추가 (제목 `h1` 과 동일한 처리) |
+
+검증하고 결함이 아니라고 판단한 항목: 접근성 트리에서 Job status pill 이 비어 보이는 현상(Playwright 스냅샷 특성, DOM·시각 모두 정상), 리사이즈 핸들 14px(`(pointer: coarse)` 에서 `::after { inset: -15px 0 }` 로 44px 확보됨), Parameters 탭 상단 배너와 하단 sticky 바의 동일 문구(스크롤 영역과 고정 영역으로 역할이 달라 의도된 중복).
+
 ## 명세 문서 자체의 이슈 (백엔드 팀 전달 사항)
 
 - `GET /jobs/{jobId}/events`: Request Query 절은 "없음"인데 구현 규칙(3010-3013)은 `sync` query를 규정 — 명세 내부 불일치
