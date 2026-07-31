@@ -32,7 +32,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 
 export interface PreRunJobMetadata {
-  title: string | null;
+  title: string;
   description: string | null;
 }
 
@@ -100,10 +100,10 @@ export function PreRunReviewDialog({
     event.preventDefault();
     if (isVerifying || error || !simulationId) return;
 
-    const title = jobTitle.trim();
+    const title = (jobTitle.trim() || simulationTitle).slice(0, 200);
     const description = jobDescription.trim();
     void onConfirm({
-      title: title || null,
+      title,
       description: description || null,
     });
   };
@@ -155,9 +155,6 @@ export function PreRunReviewDialog({
                 <div className="space-y-1.5">
                   <Label htmlFor="run-job-title" className="text-[var(--pfm-text,#132238)]">
                     {t('simulation2.runReview.jobTitle')}
-                    <span className="ml-1 text-xs font-normal text-[var(--pfm-text-muted,#5d6b7c)]">
-                      {t('simulation2.runReview.optional')}
-                    </span>
                   </Label>
                   <Input
                     id="run-job-title"

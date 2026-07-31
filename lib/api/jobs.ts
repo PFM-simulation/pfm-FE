@@ -16,11 +16,27 @@ export type {
   SyncOption,
 } from './sharedTypes';
 
+export type {
+  UpdateJobTitleBody,
+  UpdateJobResponse,
+};
+
 export interface SubmitSimulationJobBody {
-  title?: string | null;
+  title: string;
   description?: string | null;
   autoVisualization: boolean;
   mpiNodes?: string[];
+  tdbFile?: string | null;
+}
+
+export interface UpdateJobTitleBody {
+  title: string;
+}
+
+export interface UpdateJobResponse {
+  jobId: string;
+  title: string;
+  description: string | null;
 }
 
 export interface SubmitSimulationJobResponse {
@@ -126,15 +142,31 @@ export function submitSimulationJob(
   simulationId: string,
   body: SubmitSimulationJobBody,
 ): Promise<SubmitSimulationJobResponse> {
+  const title = body.title.trim();
+  const normalizedDescription = body.description !== undefined ? body.description.trim() : undefined;
+
   return apiRequest<SubmitSimulationJobResponse>(`/api/v1/simulations/${encodePathSegment(simulationId)}/jobs`, {
     method: 'POST',
     body: JSON.stringify({
-      ...(body.title != null && body.title.trim() !== ''
-        ? { title: body.title.trim() }
+      title,
+      ...(body.description !== undefined
+        ? { description: normalizedDescription === '' ? null : normalizedDescription }
         : {}),
-      ...(body.description != null ? { description: body.description } : {}),
       autoVisualization: body.autoVisualization,
       ...(body.mpiNodes !== undefined ? { mpiNodes: body.mpiNodes } : {}),
+      ...(body.tdbFile != null && body.tdbFile.trim() !== '' ? { tdbFile: body.tdbFile.trim() } : {}),
+    }),
+  });
+}
+
+export function updateJobTitle(
+  jobId: string,
+  body: UpdateJobTitleBody,
+): Promise<UpdateJobResponse> {
+  return apiRequest<UpdateJobResponse>(`/api/v1/jobs/${encodePathSegment(jobId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({
+      title: body.title.trim(),
     }),
   });
 }

@@ -1472,7 +1472,7 @@ export function Simulation2Page({
     }));
     try {
       const data = await submitSimulationJob(simulationId, {
-        ...(metadata.title ? { title: metadata.title } : {}),
+        title: metadata.title,
         ...(metadata.description ? { description: metadata.description } : {}),
         // 시각화는 사용자가 명시적으로 [시각화 열기] 를 눌러야 생성. 백엔드 자동 viz 도 비활성.
         autoVisualization: false,

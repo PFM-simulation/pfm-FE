@@ -153,7 +153,7 @@
 ## 상태 전이 규칙
 | From | To | Trigger | Validator | Side Effects |
 | --- | --- | --- | --- | --- |
-| `draft` | `queued` | `submitSimulationJob(..., { title, description?, autoVisualization: false })` 성공 | non-empty Job title + backend submit API | `jobId`, `jobStatus` 반영 후 job monitor WS와 polling fallback 시작 |
+| `draft` | `queued` | `submitSimulationJob(..., { title, description?, autoVisualization: false })` 성공 | Job title(비어 있으면 simulation title fallback) + backend submit API | `jobId`, `jobStatus` 반영 후 job monitor WS와 polling fallback 시작 |
 | `draft` | submission uncertain queued state | job create timeout/network/`502` | cache-only job list reconciliation | active attempt가 있으면 연결해 monitor하고, 없거나 목록도 실패하면 blind POST retry 없이 불확실 상태를 유지한다. |
 | any workflow error state | request/action in progress or success state | 채팅 요청 재시도, job cancel 성공, direct VTK viewer 열기/닫기 성공 | latest user intent or backend success response | 이전 `workflow.error`와 `workflow.errorDetails`를 비워 성공한 요청 뒤 과거 `ApiErrorNotice`가 남지 않게 한다. |
 | `draft` / `ready` | same persisted state | manual parameter PUT 또는 job submit `VALIDATION_ERROR` | backend 422 details | `workflow.errorDetails`를 저장하고 파라미터 편집기의 unsaved context를 유지한다. current template/version 또는 parameter-index control에 연결 가능한 오류만 input과 details panel에 표시한다. |

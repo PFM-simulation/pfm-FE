@@ -115,6 +115,11 @@ export interface SimulationInputTemplateList {
   templates: SimulationInputTemplateSummary[];
 }
 
+export interface ThermodynamicDatabaseListResponse {
+  databaseCount: number;
+  tdbFiles: string[];
+}
+
 export interface SimulationInputTemplateDetail {
   inputTemplate: string;
   alloyType: ManualSimulationAlloyType;
@@ -236,6 +241,10 @@ export function getSimulationParameterDictionary(): Promise<SimulationParameterD
 
 export function listSimulationInputTemplates(): Promise<SimulationInputTemplateList> {
   return apiRequest<SimulationInputTemplateList>('/api/v1/simulation-input-templates');
+}
+
+export function getThermodynamicDatabases(): Promise<ThermodynamicDatabaseListResponse> {
+  return apiRequest<ThermodynamicDatabaseListResponse>('/api/v1/thermodynamic-databases');
 }
 
 export function getSimulationInputTemplate(

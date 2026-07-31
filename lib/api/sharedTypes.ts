@@ -73,6 +73,8 @@ export interface SyncOption {
 export interface JobSummary {
   jobId: string;
   status: JobStatus;
+  title: string;
+  description: string | null;
   mpiNodes: string[];
   mpiProcesses: number | null;
   submittedAt: string;
