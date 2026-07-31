@@ -2163,7 +2163,8 @@ export function VtkResultViewer({
   const previousTimestepBeforeMoveRef = useRef<number | null>(null);
   const hasNotifiedFirstTimestepLoadedRef = useRef(false);
   const handledFailedTimestepRef = useRef<number | null>(null);
-  const timestepCommitDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // window.setTimeout 으로 등록하고 window.clearTimeout 으로 해제하므로 브라우저 타이머 id (number).
+  const timestepCommitDebounceRef = useRef<number | null>(null);
   const viewerBackgroundColorRef = useRef(DEFAULT_VIEWER_BACKGROUND_COLOR);
   const selectedRenderModeRef = useRef<VtkRenderMode>('points');
   const cameraAxisFrameRef = useRef<number | null>(null);

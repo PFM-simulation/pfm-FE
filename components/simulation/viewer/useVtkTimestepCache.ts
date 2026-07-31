@@ -249,7 +249,6 @@ function pruneTimestepCache(
       ))
       .map(([timestepKey]) => Number(timestepKey)),
     center,
-    direction,
   );
 
   for (const timestep of retainedReadyTimesteps) {

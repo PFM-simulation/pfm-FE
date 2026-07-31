@@ -80,6 +80,9 @@ import {
 } from '@/lib/api/jobs';
 import {
   getResult,
+  getResultFieldTimestepContent,
+  listResultFieldTimesteps,
+  listResultFieldTimestepLabels,
   listSimulationResults,
   type ResultDetail,
   type ResultSummary,
@@ -382,7 +385,10 @@ export function Simulation2Page({
   const appliedEditableParamsRef = useRef<EditableSimulationParameters | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [isManualParameterSessionLoaded, setIsManualParameterSessionLoaded] = useState(false);
-  const [isFirstTimestepLoaded, setIsFirstTimestepLoaded] = useState(false);
+  // [시각화 열기] 게이트. 첫 타임스텝을 실제로 받아온 result id 를 담아 두고, 다른 result 로
+  // 바뀌면 자동으로 무효가 되게 한다 (boolean 이면 close/open 순서에 따라 stale 해진다).
+  const [firstTimestepReadyResultId, setFirstTimestepReadyResultId] = useState<string | null>(null);
+  const firstTimestepPrefetchedResultIdRef = useRef<string | null>(null);
   const [manualInputTemplates, setManualInputTemplates] = useState<SimulationInputTemplateSummary[]>([]);
   const [isBlankTemplateSelected, setIsBlankTemplateSelected] = useState(false);
   const [isHistoricalImportOpen, setIsHistoricalImportOpen] = useState(false);
@@ -529,7 +535,8 @@ export function Simulation2Page({
     setRequestedVisualizationSplitMode('single');
     setSelectedVisualizationPane(0);
     setVisualizationPaneFields([null, null, null, null]);
-    setIsFirstTimestepLoaded(false);
+    firstTimestepPrefetchedResultIdRef.current = null;
+    setFirstTimestepReadyResultId(null);
   }, []);
 
   const examplePrompts = [
@@ -640,7 +647,8 @@ export function Simulation2Page({
       setIsLoading(true);
       setError(null);
       setIsManualParameterSessionLoaded(false);
-      setIsFirstTimestepLoaded(false);
+      firstTimestepPrefetchedResultIdRef.current = null;
+      setFirstTimestepReadyResultId(null);
       try {
         // 1) Session meta + messages
         const [session, { items }] = await Promise.all([
@@ -875,7 +883,8 @@ export function Simulation2Page({
     setIsBlankTemplateSelected(false);
     setIsHistoricalImportOpen(false);
     setIsManualParameterSessionLoaded(false);
-    setIsFirstTimestepLoaded(false);
+    firstTimestepPrefetchedResultIdRef.current = null;
+    setFirstTimestepReadyResultId(null);
   }, [cleanupActiveResources, resetVisualizationViewState]);
 
   // ---------- Session selection ----------
@@ -935,7 +944,8 @@ export function Simulation2Page({
     setIsEditing(false);
     setEditableParams(null);
     setIsManualParameterSessionLoaded(false);
-    setIsFirstTimestepLoaded(false);
+    firstTimestepPrefetchedResultIdRef.current = null;
+    setFirstTimestepReadyResultId(null);
     clearChatInputDraft(session.sessionId);
     clearParameterDraft(session.linkedSimulationId ?? workflow.simulationId);
     clearRecentSimulationFile(session.linkedSimulationId ?? workflow.simulationId);
@@ -1432,7 +1442,6 @@ export function Simulation2Page({
 
   // ---------- Open direct VTK visualization ----------
   const openDirectVisualization = useCallback(async (resultId: string, preferredField: string | null = null) => {
-    setIsFirstTimestepLoaded(false);
     setWorkflow(prev => ({ ...prev, stage: 'visualizing', currentStep: statusLabels.visualizing }));
     try {
       const resultDetail = await getResult(resultId);
@@ -2432,17 +2441,88 @@ export function Simulation2Page({
   // running/completed 외에 cancelled 도 포함 — 명세상 cancel 시 부분 결과가 있으면 result.status='completed' 로
   // 잡혀 viz 를 열 수 있다.
   const canShowOpenViz = !!workflow.simulationId && !showVisualization;
+  const isFirstTimestepLoaded = !!workflow.visualizableResultId
+    && firstTimestepReadyResultId === workflow.visualizableResultId;
   const canOpenViz = canShowOpenViz
     && workflow.visualizationAvailability === 'available'
     && !!workflow.visualizableResultId
     && isFirstTimestepLoaded;
   const openVizButtonTitle = canOpenViz
     ? t('simulation2.openVisualization')
-    : workflow.visualizationAvailability === 'checking'
-      ? t('simulation2.visualization.checkingAvailability')
-      : workflow.visualizationAvailability === 'error'
-        ? t('simulation2.visualization.availabilityError')
-        : t('simulation2.visualization.noCompletedResult');
+    : workflow.visualizationAvailability === 'available' && !isFirstTimestepLoaded
+      ? t('simulation2.visualization.loadingFirstTimestep')
+      : workflow.visualizationAvailability === 'checking'
+        ? t('simulation2.visualization.checkingAvailability')
+        : workflow.visualizationAvailability === 'error'
+          ? t('simulation2.visualization.availabilityError')
+          : t('simulation2.visualization.noCompletedResult');
+
+  // ---------- 첫 타임스텝 프리페치 (시각화 열기 게이트) ----------
+  // VtkResultViewer 는 시각화가 열린 뒤에만 마운트되므로 뷰어 콜백만으로는 "열기 전" 게이트를
+  // 만들 수 없다. 결과가 available 해지면 여기서 첫 타임스텝을 실제로 받아 보고 버튼을 연다.
+  useEffect(() => {
+    const resultId = workflow.visualizableResultId;
+    if (
+      showVisualization
+      || !resultId
+      || workflow.visualizationAvailability !== 'available'
+      || firstTimestepPrefetchedResultIdRef.current === resultId
+    ) return undefined;
+
+    firstTimestepPrefetchedResultIdRef.current = resultId;
+    let cancelled = false;
+    const controller = new AbortController();
+
+    const prefetchFirstTimestep = async () => {
+      try {
+        const resultDetail = await getResult(resultId);
+        if (cancelled) return;
+        const field = pickDefaultVisualizationField(
+          getResultFieldCandidates(resultDetail),
+          selectedResultField,
+        );
+        if (!field) return;
+
+        const catalog = await listResultFieldTimesteps(resultId, field);
+        if (cancelled) return;
+        const timesteps = Array.isArray(catalog.timesteps) && catalog.timesteps.length > 0
+          ? catalog.timesteps
+          : await listResultFieldTimestepLabels(resultId, field, catalog.total_timesteps);
+        if (cancelled) return;
+
+        const firstTimestep = timesteps
+          .filter(timestep => Number.isFinite(timestep))
+          .sort((left, right) => left - right)[0];
+        if (firstTimestep === undefined) return;
+
+        // 게이트 판정에는 piece file 까지 필요하지 않다. 뷰어가 열릴 때 full payload 를 받는다.
+        await getResultFieldTimestepContent(resultId, field, firstTimestep, {
+          includePieces: false,
+          priority: 'low',
+          signal: controller.signal,
+        });
+        if (cancelled) return;
+        setFirstTimestepReadyResultId(resultId);
+      } catch {
+        // 실패하면 버튼을 비활성으로 남긴다. 새로고침/결과 재조회 시 다시 시도한다.
+        if (!cancelled && firstTimestepPrefetchedResultIdRef.current === resultId) {
+          firstTimestepPrefetchedResultIdRef.current = null;
+        }
+      }
+    };
+
+    void prefetchFirstTimestep();
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [
+    selectedResultField,
+    showVisualization,
+    workflow.visualizableResultId,
+    workflow.visualizationAvailability,
+  ]);
 
   // ---------- Action toolbar handlers ----------
   // 활성 VTK viewer 닫기: 서버 세션이 없으므로 로컬 state만 정리한다.
@@ -2451,7 +2531,6 @@ export function Simulation2Page({
     if (!beginBackendAction('close-viz')) return;
 
     try {
-      setIsFirstTimestepLoaded(false);
       resetVisualizationViewState();
       setWorkflow(prev => ({
         ...prev,
@@ -2624,8 +2703,10 @@ export function Simulation2Page({
   }, [effectiveVisualizationSplitMode, selectedVisualizationPane, visualizationPaneFields]);
 
   const handleFirstTimestepLoaded = useCallback(() => {
-    setIsFirstTimestepLoaded(true);
-  }, []);
+    const readyResultId = workflow.visualizableResultId ?? workflow.resultId;
+    if (!readyResultId) return;
+    setFirstTimestepReadyResultId(readyResultId);
+  }, [workflow.resultId, workflow.visualizableResultId]);
 
   const resultWorkspaceProps = {
     selectedResultSummary,
