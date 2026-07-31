@@ -48,6 +48,7 @@
 | GET | /api/v1/simulation-input-templates/{inputTemplate} | authenticated | 선택한 input template의 public parameter 기본 snapshot 조회 |
 | GET | /api/v1/thermodynamic-databases | authenticated | 실행에 사용할 thermodynamic 데이터베이스 파일 목록 조회 |
 | POST | /api/v1/simulations | authenticated | simulation draft 생성 또는 과거 Job canonical snapshot 불러오기 |
+| GET | /api/v1/simulations | authenticated | 현재 사용자 simulation 목록 조회 (status/page/size) |
 | GET | /api/v1/simulations/{simulationId} | authenticated | simulation detail과 저장된 Lab dictionary parameter 조회 |
 | PUT | /api/v1/simulations/{simulationId}/parameters | authenticated | 최신 Lab dictionary 기반 수동 parameter snapshot 전체 교체 저장 |
 | PATCH | /api/v1/simulations/{simulationId} | authenticated | legacy chat/LLM title 또는 typed parameter 초안 부분 수정 |

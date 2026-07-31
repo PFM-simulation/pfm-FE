@@ -12,7 +12,7 @@
 6. 과거 실험 기록 item을 선택하면 추가 선택 단계 없이 modal을 자동으로 열고 `GET /job-inputs` 결과를 왼쪽 scroll Job 목록에 표시한다.
 7. Job 선택 시 `GET /jobs/{jobId}/input`을 호출한다. 오른쪽에는 별도 파일 metadata card 없이 filename header와 Lab이 보관한 실제 solver input 원문만 표시하며, 원문 preview가 panel의 남은 높이를 사용한다.
 8. 사용자가 `불러오기`를 누르면 `GET /jobs/{jobId}/input-payload`를 조회한다. frontend는 `unmappedInputNames`나 preview 성공 여부로 import를 선제 차단하지 않는다.
-9. `POST /simulations`에 `sourceJobId`와 현재 `chatSessionId`를 보내며 backend 응답을 authoritative하게 처리한다. 성공 응답의 exact canonical snapshot만 editor와 workflow에 반영하고 backend 오류는 import 오류로 표시한다.
+9. `POST /simulations`에 `sourceJobId`를 보내고 backend 응답을 authoritative하게 처리한다. `chatSessionId`는 현재 세션에 연결된 simulation이 아직 없을 때만 함께 보낸다. 한 chat session에는 simulation이 하나만 연결되므로, 이미 연결된 세션에서 현재 `chatSessionId`를 보내면 backend가 409 CONFLICT로 거부해 불러오기가 항상 실패한다. 그 경우에는 `chatSessionId`를 생략해 backend가 만든 새 session에 복제하고, 재실행 복제와 동일하게 응답의 `chatSessionId`로 세션을 전환한다(`router.replace`). 성공 응답의 exact canonical snapshot만 editor와 workflow에 반영하고 backend 오류는 import 오류로 표시한다.
 10. `취소`, Escape, close는 저장을 만들지 않고 opener인 입력 템플릿 dropdown으로 keyboard focus를 돌려준다.
 
 ## 2026-07-24 Simulation2 Session Entry Flow
@@ -438,7 +438,7 @@
   3. submit 응답의 `jobId`, `status`를 workflow에 반영하고 `startJobMonitoring(jobId, simulationId)`를 시작한다.
   4. submit이 timeout/network/502(HTTP 408/504 포함)로 끝나면 simulation별 id-only uncertainty marker를 `sessionStorage`에 즉시 기록한 뒤 `listSimulationJobs(simulationId, { sync: false })`를 한 번 조회한다. `pending`/`running` attempt가 확인되면 marker를 지우고 해당 `jobId`를 monitoring한다. `submitted`, active attempt 부재 또는 목록 조회 실패에서는 같은 탭 reload/session 전환 뒤에도 “제출 결과 불확실” lock을 유지한다. 어느 경우에도 create POST를 자동 재전송하지 않는다.
   5. `Simulation2Page`는 `createJobMonitorWebSocketUrl(jobId, { accessToken, sync: false })`로 API 서버 job monitor WebSocket을 연결한다.
-  6. WS open 직후 첫 application message로 `{ type: "subscribe", channels: ["status", "scalars"], image_fields: [] }`를 전송한다. Server `{ type: "ping" }`에는 `{ type: "pong" }`으로 응답한다.
+  6. WS open 직후 첫 application message로 `{ type: "subscribe", channels: ["status"], image_fields: [] }`를 전송한다. 명세가 필요한 채널만 구독하도록 요구하고 프론트에 `scalar_data` 소비자가 없으므로 `scalars`는 구독하지 않는다. Server `{ type: "ping" }`에는 `{ type: "pong" }`으로 응답한다.
   7. WS 연결 전 또는 WS close/error/subscribe 전송 실패 이후에는 polling fallback을 사용한다.
   8. polling fallback은 `listJobEvents(jobId, { sync: true })`, `getJob(jobId, { sync: false })`, result availability 조회를 3초 주기로 수행한다. Job status/events 요청에는 transport timeout을 적용해 single-flight polling이 무기한 점유되지 않게 한다.
   9. WS는 raw upstream relay가 아니다. 현재 backend `jobId`/`simulationId`와 일치하는 public `type` message만 반영하고 Lab identity/임의 upstream key는 무시한다. 확정 상태는 event sync 이후 cache-only detail로 보강한다.

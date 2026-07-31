@@ -5,6 +5,10 @@ import {
   type BinaryDownload,
 } from './http';
 import {
+  cancelJob as cancelJobApi,
+  type CancelJobResponse,
+} from './jobs';
+import {
   downloadResultFile as downloadResultFileApi,
   getResult as getResultApi,
   type ListResultFieldFilesParams,
@@ -133,6 +137,10 @@ export interface AdminUser {
   loginId: string;
   name: string;
   organization?: string | null;
+  // email 관련 필드는 이메일 인증 전이면 null 이다.
+  email: string | null;
+  emailVerified: boolean;
+  emailVerifiedAt: string | null;
   role: UserRole;
   status: UserStatus;
   createdAt: string;
@@ -286,18 +294,8 @@ export function listJobEvents(
   );
 }
 
-export function cancelJob(jobId: string): Promise<{
-  jobId: string;
-  status: 'cancelled';
-  cancelledAt: string;
-}> {
-  return apiRequest<{
-    jobId: string;
-    status: 'cancelled';
-    cancelledAt: string;
-  }>(`/api/v1/jobs/${encodePathSegment(jobId)}/cancel`, {
-    method: 'POST',
-  });
+export function cancelJob(jobId: string): Promise<CancelJobResponse> {
+  return cancelJobApi(jobId);
 }
 
 export function listSimulationResults(

@@ -34,6 +34,16 @@ vi.mock('@/lib/api/feedbackForms', () => ({
   getFeedbackForm: mocks.getFeedbackForm,
   listFeedbackFormRows: mocks.listFeedbackFormRows,
   listFeedbackForms: mocks.listFeedbackForms,
+  // 페이지는 전 페이지 순회 헬퍼를 사용한다. 테스트는 단일 페이지 mock 으로 충분하므로
+  // 페이지네이션 mock 에 위임해 items 만 평탄화한다.
+  listAllFeedbackForms: async () => {
+    const response = await mocks.listFeedbackForms({ page: 1, size: 100 });
+    return response.items;
+  },
+  listAllFeedbackFormRows: async (formId: string, params: Record<string, unknown> = {}) => {
+    const response = await mocks.listFeedbackFormRows(formId, { ...params, page: 1, size: 100 });
+    return response.items;
+  },
   updateFeedbackForm: mocks.updateFeedbackForm,
   updateFeedbackFormRow: mocks.updateFeedbackFormRow,
 }));
@@ -406,7 +416,7 @@ describe('FeedbackSheetPage unsaved row protection', () => {
     expect(mocks.createFeedbackFormColumn).not.toHaveBeenCalled();
     expect(mocks.listFeedbackFormRows).toHaveBeenCalledWith('form-1', {
       page: 1,
-      size: 50,
+      size: 100,
       jobId: 'job-1',
     });
     expect(screen.queryByText('job-1')).not.toBeInTheDocument();

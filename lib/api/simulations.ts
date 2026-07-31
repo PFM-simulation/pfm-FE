@@ -130,7 +130,9 @@ export interface SimulationInputTemplateDetail {
     simulationName: null;
     alloyType: ManualSimulationAlloyType;
     inputTemplate: string;
-    inputTemplateVersion: string | null;
+    // 명세 불변식: requestPayload.inputTemplateVersion 은 최상위 inputTemplateVersion 과
+    // 항상 같은 값(SHA-256 문자열)이며 null 이 될 수 없다.
+    inputTemplateVersion: string;
     parameterDictionaryVersion: string;
     parameters: ManualSimulationParameterValue[];
     mpiNodes: string[];

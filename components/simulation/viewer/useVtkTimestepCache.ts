@@ -322,15 +322,18 @@ export function useVtkTimestepCache({
   const prepareRequestsForCurrentFetch = useCallback((nextCurrentTimestep: number) => {
     const abortedTimesteps = new Set<number>();
 
+    // 이전 current 요청은 취소하지 않고 buffer 로 강등한다. 여기서 전부 취소하면 타임스텝을
+    // 옮길 때마다 프리페치 버퍼가 폐기돼 sliding window 캐시가 무력해진다. 창을 벗어난 요청은
+    // cacheWindow effect 가, 동시 요청 한도 초과분은 아래 용량 로직이 취소한다.
     inFlightTimestepsRef.current.forEach((request, timestep) => {
       if (timestep === nextCurrentTimestep) {
         request.kind = 'current';
         return;
       }
 
-      request.controller.abort();
-      inFlightTimestepsRef.current.delete(timestep);
-      abortedTimesteps.add(timestep);
+      if (request.kind === 'current') {
+        request.kind = 'buffer';
+      }
     });
 
     const existingRequest = inFlightTimestepsRef.current.get(nextCurrentTimestep);
@@ -639,9 +642,18 @@ export function useVtkTimestepCache({
         .then(data => {
           if (requestResourceVersion !== resourceVersionRef.current) return;
           if (latestCacheWindowRef.current.length === 0) return;
-          if (requestSelectionGeneration !== currentSelectionGenerationRef.current) return;
 
-          if (requestKind === 'current' && shouldPrefetchPiecesForEntry({ status: 'ready', data })) {
+          // 도착한 content 는 (resultId, field, timestep) 기준으로 불변이라 그 사이 사용자가
+          // 다른 timestep 을 선택했어도 캐시에 저장하는 것이 항상 안전하다. selection generation
+          // 은 "지금 current 인 frame 에 대한 후속 piece 요청"에만 적용한다. 저장까지 막으면
+          // 프리페치해 둔 frame 이 이동 직후 전부 버려져 sliding window 캐시가 무력해진다.
+          const isSelectionStale = requestSelectionGeneration !== currentSelectionGenerationRef.current;
+
+          if (
+            !isSelectionStale
+            && requestKind === 'current'
+            && shouldPrefetchPiecesForEntry({ status: 'ready', data })
+          ) {
             const shouldFetchFullPieces = inFlightTimestepsRef.current.get(timestep)?.includePieces !== true;
             if (shouldFetchFullPieces) {
               const fullPiecesController = new AbortController();

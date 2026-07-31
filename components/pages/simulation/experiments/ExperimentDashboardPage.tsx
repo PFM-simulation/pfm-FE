@@ -58,10 +58,8 @@ import {
   type JobSummary,
 } from '@/lib/api/admin';
 import {
-  FEEDBACK_FORM_PAGE_SIZE,
-  FEEDBACK_FORM_ROW_PAGE_SIZE,
-  listFeedbackFormRows,
-  listFeedbackForms,
+  listAllFeedbackFormRows,
+  listAllFeedbackForms,
 } from '@/lib/api/feedbackForms';
 import type { AuthUser } from '@/lib/auth';
 import {
@@ -203,16 +201,17 @@ export function ExperimentDashboardPage({ user }: { user: AuthUser }) {
     })),
   });
 
+  // annotation 매핑은 전체 폼/응답을 알아야 정확하므로 부분 페이지가 아닌 전 페이지를 순회한다.
   const formsQuery = useQuery({
     queryKey: ['experimentDashboard', 'feedbackForms'],
-    queryFn: () => listFeedbackForms({ page: 1, size: FEEDBACK_FORM_PAGE_SIZE }),
+    queryFn: () => listAllFeedbackForms(),
     enabled: user.role === 'admin',
   });
-  const forms = useMemo(() => formsQuery.data?.items ?? [], [formsQuery.data?.items]);
+  const forms = useMemo(() => formsQuery.data ?? [], [formsQuery.data]);
   const feedbackRowQueries = useQueries({
     queries: forms.map(form => ({
       queryKey: ['experimentDashboard', 'feedbackRows', form.formId],
-      queryFn: () => listFeedbackFormRows(form.formId, { page: 1, size: FEEDBACK_FORM_ROW_PAGE_SIZE }),
+      queryFn: () => listAllFeedbackFormRows(form.formId),
       enabled: user.role === 'admin',
     })),
   });
@@ -220,7 +219,7 @@ export function ExperimentDashboardPage({ user }: { user: AuthUser }) {
   const annotationByJobId = useMemo(() => buildAnnotationByJobId(
     forms.map((form, index) => ({
       form,
-      rows: feedbackRowQueries[index]?.data?.items ?? [],
+      rows: feedbackRowQueries[index]?.data ?? [],
     })),
   ), [feedbackRowQueries, forms]);
 

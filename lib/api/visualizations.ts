@@ -67,6 +67,8 @@ export interface VisualizationScreenshotParams {
   width?: number;
   height?: number;
   format?: 'png';
+  // PNG 투명 배경 여부.
+  transparent?: boolean;
 }
 
 export interface VisualizationWebSocketParams {
@@ -149,6 +151,7 @@ export function downloadVisualizationScreenshot(
       format: params.format ?? 'png',
       width: params.width,
       height: params.height,
+      transparent: params.transparent,
     },
   );
   return downloadBinary(path, `visualization-${visualizationId}.png`);

@@ -2386,15 +2386,25 @@ export function Simulation2Page({
   const handleImportHistoricalExperiment = useCallback(async (
     payload: HistoricalJobInputPayload,
   ) => {
+    // 한 chat session 에는 시뮬레이션이 하나만 연결된다. 현재 세션에 이미 시뮬레이션이 있으면
+    // chatSessionId 를 넘기지 않아 백엔드가 새 세션을 만들게 하고(409 CONFLICT 회피),
+    // 재실행 복제와 동일하게 복제본 세션으로 이동한다.
+    const shouldLinkCurrentSession = !!workflow.chatSessionId && !workflow.simulationId;
     const simDetail = await createSimulation({
       title: sanitizeSimulationTitle(payload.title),
-      ...(workflow.chatSessionId ? { chatSessionId: workflow.chatSessionId } : {}),
+      ...(shouldLinkCurrentSession ? { chatSessionId: workflow.chatSessionId } : {}),
       sourceJobId: payload.jobId,
     });
     const importedParams = getEditableCanonicalSimulationParameters(simDetail.parameters);
     if (!importedParams) {
       throw new Error('불러온 실험의 파라미터 계약을 확인할 수 없습니다.');
     }
+
+    const importedSessionId = simDetail.chatSessionId;
+    const isSessionSwitch = !!importedSessionId && importedSessionId !== workflow.chatSessionId;
+    const importedSession = isSessionSwitch && importedSessionId
+      ? await getChatSession(importedSessionId).catch(() => null)
+      : null;
 
     appliedEditableParamsRef.current = cloneEditableParams(importedParams);
     setEditableParams(importedParams);
@@ -2404,9 +2414,18 @@ export function Simulation2Page({
     clearParameterDraft(null);
     clearParameterDraft(simDetail.simulationId);
     clearRecentSimulationFile(simDetail.simulationId);
-    setWorkflow(prev => ({
-      ...prev,
-      chatSessionId: prev.chatSessionId ?? simDetail.chatSessionId,
+    if (isSessionSwitch) {
+      cleanupActiveResources();
+      setMessages([]);
+      setCurrentChatSession(importedSession);
+      setSelectedResultSummary(null);
+      setSelectedResultField(null);
+      resetVisualizationViewState();
+      firstTimestepPrefetchedResultIdRef.current = null;
+      setFirstTimestepReadyResultId(null);
+    }
+    const importedWorkflowFields: Partial<WorkflowState> = {
+      chatSessionId: importedSessionId ?? workflow.chatSessionId,
       simulationId: simDetail.simulationId,
       simulationTitle: simDetail.title,
       simulationStatus: simDetail.status,
@@ -2422,13 +2441,27 @@ export function Simulation2Page({
       currentStep: '과거 실험 파라미터를 불러왔습니다.',
       error: null,
       errorDetails: null,
-    }));
+    };
+    setWorkflow(prev => (isSessionSwitch
+      ? { ...INITIAL_WORKFLOW, ...importedWorkflowFields } as WorkflowState
+      : {
+        ...prev,
+        ...importedWorkflowFields,
+        chatSessionId: prev.chatSessionId ?? importedSessionId,
+      } as WorkflowState));
     setSimulationListRefreshKey(key => key + 1);
     setSessionListRefreshKey(key => key + 1);
+    if (isSessionSwitch && importedSessionId) {
+      router.replace(`/simulation2?session=${encodeURIComponent(importedSessionId)}`);
+    }
   }, [
+    cleanupActiveResources,
     clearParameterDraft,
     clearRecentSimulationFile,
+    resetVisualizationViewState,
+    router,
     workflow.chatSessionId,
+    workflow.simulationId,
   ]);
 
   const handleParameterValueChange = useCallback((
@@ -2633,9 +2666,8 @@ export function Simulation2Page({
 
         const catalog = await listResultFieldTimesteps(resultId, field);
         if (cancelled) return;
-        const timesteps = Array.isArray(catalog.timesteps) && catalog.timesteps.length > 0
-          ? catalog.timesteps
-          : await listResultFieldTimestepLabels(resultId, field, catalog.total_timesteps);
+        // 계약상 timesteps 응답은 개수만 제공한다. label 은 항상 files 목록에서 수집한다.
+        const timesteps = await listResultFieldTimestepLabels(resultId, field, catalog.total_timesteps);
         if (cancelled) return;
 
         const firstTimestep = timesteps

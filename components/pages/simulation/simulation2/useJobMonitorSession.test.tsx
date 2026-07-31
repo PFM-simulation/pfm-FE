@@ -113,7 +113,7 @@ describe('useJobMonitorSession WebSocket contract', () => {
 
     expect(socket.sent.map(payload => JSON.parse(payload))).toEqual([{
       type: 'subscribe',
-      channels: ['status', 'scalars'],
+      channels: ['status'],
       image_fields: [],
     }]);
 

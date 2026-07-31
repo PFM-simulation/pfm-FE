@@ -90,13 +90,24 @@ export class VtkRequestCache {
 
       const request = listResultFieldTimesteps(resultId, fieldName)
         .then(async metadata => {
-        const metadataTimesteps = Array.isArray(metadata.timesteps)
-          ? Array.from(new Set(metadata.timesteps))
-            .filter(timestep => Number.isFinite(timestep))
-            .sort((left, right) => left - right)
-          : null;
+        // timesteps 응답은 total_timesteps 개수만 계약이고 실제 label 은 files 목록에서 읽어야
+        // 한다. files 순회는 lab 전체 파일 집계라 비용이 크므로(명세: 화면 진입 시 1회 권장),
+        // refresh 폴링에서 total 이 캐시와 같으면 기존 label 을 재사용해 순회를 생략한다.
+        const previousCatalog = this.metadataCache.get(key);
+        if (
+          previousCatalog
+          && previousCatalog.total_timesteps === metadata.total_timesteps
+          && previousCatalog.timesteps.length > 0
+        ) {
+          const catalog: ResultFieldTimestepCatalog = {
+            ...metadata,
+            timesteps: previousCatalog.timesteps,
+          };
+          this.metadataCache.set(key, catalog);
+          return catalog;
+        }
 
-        const timesteps = metadataTimesteps ?? await listResultFieldTimestepLabels(
+        const timesteps = await listResultFieldTimestepLabels(
           resultId,
           fieldName,
           metadata.total_timesteps,

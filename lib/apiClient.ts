@@ -320,7 +320,9 @@ export async function refreshAccessToken(): Promise<RefreshResponse> {
 
   refreshInFlight = (async () => {
     try {
-      const res = await fetchWithTimeout(`${getRequiredPfmApiBaseUrl()}/api/v1/auth/refresh`, {
+      // 다른 /api/v1 호출과 동일하게 프록시 모드(NEXT_PUBLIC_PFM_USE_API_PROXY)를 존중한다.
+      // refresh 만 백엔드 직행이면 프록시 배포에서 cross-origin 실패로 조용히 로그아웃된다.
+      const res = await fetchWithTimeout(toApiUrl('/api/v1/auth/refresh'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ refreshToken }),
@@ -575,12 +577,23 @@ function formatFastApiLocation(loc: unknown): string {
 }
 
 function formatFastApiField(sourceField: string): string {
-  const segments = sourceField
+  const rawSegments = sourceField
     .split('.')
-    .filter(segment => segment && segment !== 'body' && segment !== 'query' && segment !== 'path')
-    .map(segment => segment.replace(/_([a-zA-Z0-9])/g, (_, character: string) => (
+    .filter(segment => segment && segment !== 'body' && segment !== 'query' && segment !== 'path');
+
+  // snake_case→camelCase 변환은 DTO 필드명에만 적용한다. `parameters` 이후 segment 는
+  // Lab 카탈로그 파라미터 키(예: NUCL_BAN_RADIUS)라 원형을 보존해야 한다.
+  let isCatalogParameterScope = false;
+  const segments = rawSegments.map(segment => {
+    if (isCatalogParameterScope) return segment;
+    if (segment === 'parameters') {
+      isCatalogParameterScope = true;
+      return segment;
+    }
+    return segment.replace(/_([a-zA-Z0-9])/g, (_, character: string) => (
       character.toUpperCase()
-    )));
+    ));
+  });
 
   return segments.length > 0 ? segments.join('.') : sourceField || 'unknown';
 }

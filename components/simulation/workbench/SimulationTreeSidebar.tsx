@@ -124,7 +124,8 @@ function toggleExpanded(setter: Dispatch<SetStateAction<Set<string>>>, id: strin
 function toJobNode(job: JobSummary): JobNode {
   return {
     id: job.jobId,
-    title: job.jobId,
+    // 사용자가 제출 시 입력한 제목을 우선 표시하고, 빈 제목만 jobId 로 폴백한다 (백엔드 계약과 동일).
+    title: job.title || job.jobId,
     status: job.status,
     createdAt: job.submittedAt,
     updatedAt: job.finishedAt ?? job.startedAt ?? job.submittedAt,

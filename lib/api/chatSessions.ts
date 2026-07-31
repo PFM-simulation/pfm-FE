@@ -128,7 +128,6 @@ export interface LabResultDeletion {
   deletedFileCount: number;
   deletedBytes: number;
   message: string;
-  upstreamResponse: Record<string, unknown> | null;
 }
 
 export interface DeleteChatSessionResponse {
@@ -136,6 +135,7 @@ export interface DeleteChatSessionResponse {
   status: 'deleted';
   deletedSessionCount: number;
   deletedMessageCount: number;
+  deletedMessageFeedbackCount: number;
   deletedSimulationCount: number;
   deletedJobCount: number;
   deletedJobEventCount: number;

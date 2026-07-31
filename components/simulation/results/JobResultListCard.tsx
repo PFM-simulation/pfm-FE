@@ -261,8 +261,12 @@ function JobResultListCardContent({
                           : RESULT_SURFACE_STYLE}
                       >
                         <td className="px-3 py-3 align-middle max-sm:min-w-0 max-sm:pb-2">
-                          <span className="block truncate font-mono text-[13px] font-semibold text-[var(--pfm-text,#0f172a)]" title={job.jobId}>
-                            {job.jobId.slice(0, 12)}
+                          {/* 제출 시 입력한 제목을 우선 표시하고, 빈 제목만 jobId 로 폴백한다 (백엔드 계약과 동일). */}
+                          <span
+                            className={`block truncate text-[13px] font-semibold text-[var(--pfm-text,#0f172a)] ${job.title ? '' : 'font-mono'}`}
+                            title={job.title ? `${job.title} (${job.jobId})` : job.jobId}
+                          >
+                            {job.title || job.jobId.slice(0, 12)}
                           </span>
                         </td>
                         <td className="px-3 py-3 align-middle max-sm:pl-0 max-sm:pb-2">

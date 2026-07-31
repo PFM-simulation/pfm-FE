@@ -36,8 +36,6 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import {
-  FEEDBACK_FORM_PAGE_SIZE,
-  FEEDBACK_FORM_ROW_PAGE_SIZE,
   canUseFeedbackFeature,
   createFeedbackForm,
   createFeedbackFormColumn,
@@ -45,8 +43,8 @@ import {
   deleteFeedbackForm,
   deleteFeedbackFormRow,
   getFeedbackForm,
-  listFeedbackFormRows,
-  listFeedbackForms,
+  listAllFeedbackFormRows,
+  listAllFeedbackForms,
   updateFeedbackForm,
   updateFeedbackFormRow,
   type FeedbackColumnDataType,
@@ -339,11 +337,11 @@ export function FeedbackSheetPage({
     setLoadingForms(true);
     setError(null);
     try {
-      const response = await listFeedbackForms({ page: 1, size: FEEDBACK_FORM_PAGE_SIZE });
-      setForms(response.items);
+      const loadedForms = await listAllFeedbackForms();
+      setForms(loadedForms);
       setSelectedFormId(current => {
-        if (current && response.items.some(form => form.formId === current)) return current;
-        return isExperimenterMode ? null : response.items[0]?.formId ?? null;
+        if (current && loadedForms.some(form => form.formId === current)) return current;
+        return isExperimenterMode ? null : loadedForms[0]?.formId ?? null;
       });
     } catch (loadError) {
       setError(loadError);
@@ -368,14 +366,12 @@ export function FeedbackSheetPage({
       const form = isExperimenterMode
         ? loadedForm
         : await ensureFixedFeedbackColumns(loadedForm);
-      const rowResponse = await listFeedbackFormRows(selectedFormId, {
-        page: 1,
-        size: FEEDBACK_FORM_ROW_PAGE_SIZE,
+      const loadedRows = await listAllFeedbackFormRows(selectedFormId, {
         jobId: activeJobId || undefined,
       });
       if (requestId !== sheetLoadRequestRef.current) return;
       setSelectedForm(form);
-      setRows(rowResponse.items);
+      setRows(loadedRows);
       setRowSaveErrors({});
       setFormDraft(createFormDraft(form));
     } catch (loadError) {

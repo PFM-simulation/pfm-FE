@@ -148,8 +148,10 @@ describe('useVtkTimestepCache', () => {
       expect(getContentMock).toHaveBeenCalledTimes(1);
     });
 
+    // current timestep 은 첫 렌더를 앞당기기 위해 piece file 없이 먼저 받고, 응답의
+    // total_piece_files 가 더 많을 때만 includePieces 재요청을 보낸다.
     expect(getContentMock).toHaveBeenCalledWith('result-1', 'phase', 0, expect.objectContaining({
-      includePieces: true,
+      includePieces: false,
     }));
     expect(result.current.loadingTimesteps).toEqual([0]);
 
@@ -192,7 +194,7 @@ describe('useVtkTimestepCache', () => {
       'result-1',
       'phase',
       10000,
-      expect.objectContaining({ includePieces: true }),
+      expect.objectContaining({ includePieces: false }),
     );
 
     act(() => {
@@ -206,7 +208,7 @@ describe('useVtkTimestepCache', () => {
       'result-1',
       'phase',
       40000,
-      expect.objectContaining({ includePieces: true }),
+      expect.objectContaining({ includePieces: false }),
     );
     expect(getContentMock.mock.calls.map(call => call[2])).not.toContain(0);
   });
@@ -643,7 +645,7 @@ describe('useVtkTimestepCache', () => {
     });
 
     expect(getContentMock).toHaveBeenCalledWith('result-1', 'TEMP', 1, expect.objectContaining({
-      includePieces: true,
+      includePieces: false,
     }));
   });
 
@@ -676,7 +678,7 @@ describe('useVtkTimestepCache', () => {
 
     await waitFor(() => {
       expect(getContentMock).toHaveBeenCalledWith('result-1', 'phase', 0, expect.objectContaining({
-        includePieces: true,
+        includePieces: false,
       }));
     });
 
@@ -684,7 +686,7 @@ describe('useVtkTimestepCache', () => {
 
     await waitFor(() => {
       expect(getContentMock).toHaveBeenCalledWith('result-1', 'TEMP', 0, expect.objectContaining({
-        includePieces: true,
+        includePieces: false,
       }));
     });
 

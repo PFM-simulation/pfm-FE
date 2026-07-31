@@ -138,7 +138,10 @@ export function submitSimulationJob(
   body: SubmitSimulationJobBody,
 ): Promise<SubmitSimulationJobResponse> {
   const title = body.title.trim();
-  const normalizedDescription = body.description !== undefined ? body.description.trim() : undefined;
+  // description 은 null 허용 계약이다 — null 이 들어오면 trim 없이 null 그대로 전송한다.
+  const normalizedDescription = typeof body.description === 'string'
+    ? body.description.trim()
+    : body.description;
 
   return apiRequest<SubmitSimulationJobResponse>(`/api/v1/simulations/${encodePathSegment(simulationId)}/jobs`, {
     method: 'POST',
