@@ -2,10 +2,13 @@ import {
   normalizeApiError,
   type NormalizedApiError,
 } from '@/lib/api/errors';
+import { isTerminalJobStatus, type JobSummary } from '@/lib/api/jobs';
 
 import type {
+  SimulationStatus,
   SimulationWarning,
   WorkflowErrorDetails,
+  WorkflowStage,
 } from './workflowTypes';
 
 export const JOB_POLL_INTERVAL_MS = 3000;
@@ -17,6 +20,65 @@ export const JOB_WS_RECONNECT_DELAYS = [1000, 2000, 5000] as const;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
+}
+
+const MANUAL_PARAMETER_WRITABLE_SIMULATION_STATUSES = new Set<SimulationStatus>([
+  'draft',
+  'ready',
+]);
+const MANUAL_PARAMETER_WRITABLE_STAGES = new Set<WorkflowStage>([
+  'idle',
+  'chatting',
+  'draft',
+]);
+const RERUNNABLE_STAGES = new Set<WorkflowStage>([
+  'completed',
+  'failed',
+  'cancelled',
+]);
+
+/**
+ * `PUT /api/v1/simulations/{id}/parameters` 는 시뮬레이션이 `draft`/`ready` 일 때만 허용되고
+ * `queued`/`running`/`completed`/`failed` 에서는 409 다. 같은 값을 다시 저장하는 no-op 재저장은
+ * 백엔드가 정상 성공으로 처리하므로 변경 여부는 저장 가능 판정에 넣지 않는다.
+ *
+ * `simulationStatus` 는 백엔드 조회 시점에만 갱신되어 잡 진행 중에는 stale 할 수 있으므로,
+ * 잡 상태를 실시간으로 반영하는 `stage` 도 함께 본다.
+ */
+export function canReplaceManualParameters(
+  simulationStatus: SimulationStatus | null,
+  stage: WorkflowStage,
+): boolean {
+  if (simulationStatus !== null && !MANUAL_PARAMETER_WRITABLE_SIMULATION_STATUSES.has(simulationStatus)) {
+    return false;
+  }
+
+  return MANUAL_PARAMETER_WRITABLE_STAGES.has(stage);
+}
+
+/**
+ * 종료된 시뮬레이션은 파라미터 저장도 잡 생성도 409 다. 유일한 재실행 경로는
+ * 과거 job 입력을 `sourceJobId` 로 새 시뮬레이션에 복제하는 것이다.
+ */
+export function isRerunnableWorkflowStage(stage: WorkflowStage): boolean {
+  return RERUNNABLE_STAGES.has(stage);
+}
+
+/**
+ * 재실행 복제의 원본 job 을 고른다. 입력 매핑이 검증된 `completed` job 을 우선하고,
+ * 없으면 가장 최근 terminal job 으로 폴백한다. 매핑 가능 여부는 백엔드가 최종 판정한다.
+ */
+export function pickRerunSourceJob(jobs: JobSummary[]): JobSummary | null {
+  const byNewestSubmission = [...jobs].sort((left, right) => {
+    const leftTime = Date.parse(left.submittedAt);
+    const rightTime = Date.parse(right.submittedAt);
+    return (Number.isFinite(rightTime) ? rightTime : 0)
+      - (Number.isFinite(leftTime) ? leftTime : 0);
+  });
+
+  return byNewestSubmission.find(job => job.status === 'completed')
+    ?? byNewestSubmission.find(job => isTerminalJobStatus(job.status))
+    ?? null;
 }
 
 function isHiddenMissingField(field: string): boolean {

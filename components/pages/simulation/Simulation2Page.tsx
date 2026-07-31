@@ -123,11 +123,14 @@ import {
 import { ResultWorkspace } from './simulation2/ResultWorkspace';
 import { useJobMonitorSession } from './simulation2/useJobMonitorSession';
 import {
+  canReplaceManualParameters,
   extractWarnings,
   formatAssistantContent,
   formatMissingFieldReviewMessage,
   getVisibleMissingFields,
   hasLlmValidationField,
+  isRerunnableWorkflowStage,
+  pickRerunSourceJob,
   toWorkflowErrorDetails,
 } from './simulation2/workflowHelpers';
 
@@ -163,11 +166,6 @@ function hasParameterInputValues(value: unknown): boolean {
   const typed = value as { parameters?: unknown };
   return Array.isArray(typed.parameters) && typed.parameters.length > 0;
 }
-
-function isDraftLikeSimulationStatus(status: WorkflowState['simulationStatus']): boolean {
-  return status === 'draft' || status === 'ready';
-}
-
 
 // ---------- Status labels ----------
 
@@ -384,7 +382,6 @@ export function Simulation2Page({
   const [editableParams, setEditableParams] = useState<EditableSimulationParameters | null>(null);
   const appliedEditableParamsRef = useRef<EditableSimulationParameters | null>(null);
   const [isEditing, setIsEditing] = useState(false);
-  const [isManualParameterSessionLoaded, setIsManualParameterSessionLoaded] = useState(false);
   // [시각화 열기] 게이트. 첫 타임스텝을 실제로 받아온 result id 를 담아 두고, 다른 result 로
   // 바뀌면 자동으로 무효가 되게 한다 (boolean 이면 close/open 순서에 따라 stale 해진다).
   const [firstTimestepReadyResultId, setFirstTimestepReadyResultId] = useState<string | null>(null);
@@ -646,7 +643,6 @@ export function Simulation2Page({
     const restore = async () => {
       setIsLoading(true);
       setError(null);
-      setIsManualParameterSessionLoaded(false);
       firstTimestepPrefetchedResultIdRef.current = null;
       setFirstTimestepReadyResultId(null);
       try {
@@ -717,9 +713,10 @@ export function Simulation2Page({
         const hasConversationMessages = restoredMessages.some(
           message => message.role === 'user' || message.role === 'assistant',
         );
+        // 채팅 없이 파라미터만 채워진 세션은 파라미터 탭으로 진입시킨다. 저장/실행 가능 여부는
+        // 이 진입 규칙과 무관하게 시뮬레이션 상태(계약)로만 판정한다.
         const shouldLoadManualParameterSession = !hasConversationMessages
           && hasParameterInputValues(sim.parameters);
-        setIsManualParameterSessionLoaded(shouldLoadManualParameterSession);
         if (shouldLoadManualParameterSession) {
           const canonicalEditableParams = getEditableCanonicalSimulationParameters(sim.parameters);
           if (canonicalEditableParams) {
@@ -882,7 +879,6 @@ export function Simulation2Page({
     setEditableParams(null);
     setIsBlankTemplateSelected(false);
     setIsHistoricalImportOpen(false);
-    setIsManualParameterSessionLoaded(false);
     firstTimestepPrefetchedResultIdRef.current = null;
     setFirstTimestepReadyResultId(null);
   }, [cleanupActiveResources, resetVisualizationViewState]);
@@ -943,7 +939,6 @@ export function Simulation2Page({
     setPendingAction(null);
     setIsEditing(false);
     setEditableParams(null);
-    setIsManualParameterSessionLoaded(false);
     firstTimestepPrefetchedResultIdRef.current = null;
     setFirstTimestepReadyResultId(null);
     clearChatInputDraft(session.sessionId);
@@ -1920,34 +1915,159 @@ export function Simulation2Page({
     [workflow.parameters],
   );
 
-  const requestSimulationRun = useCallback(() => {
-    const allowRunDespiteEdits = isManualParameterSessionLoaded;
-    if (
-      !workflow.simulationId
-      || workflow.stage !== 'draft'
-      || isLoading
-      || (isEditing && !allowRunDespiteEdits)
-      || !workflow.isExecutable
-      || (!hasCurrentCanonicalParameterContract && !isManualParameterSessionLoaded)
-      || isJobSubmissionUncertain
-    ) return;
+  // ---------- Run gating ----------
+  const canStartDraftSimulation = !!workflow.simulationId
+    && workflow.stage === 'draft'
+    && !isEditing
+    && workflow.isExecutable
+    && hasCurrentCanonicalParameterContract
+    && !isJobSubmissionUncertain;
+  // 완료/실패/취소된 시뮬레이션은 파라미터 저장도 잡 생성도 409 다. 실행 버튼은 활성으로 두고
+  // 클릭하면 과거 job 입력을 `sourceJobId` 로 새 시뮬레이션에 복제한 뒤 그 복제본을 실행한다.
+  const canRerunFinishedSimulation = !!workflow.simulationId
+    && isRerunnableWorkflowStage(workflow.stage)
+    && !isJobSubmissionUncertain;
+  const canStartSimulation = canStartDraftSimulation || canRerunFinishedSimulation;
+
+  const openRunReview = useCallback((snapshot: string) => {
+    runReviewSnapshotRef.current = snapshot;
+    setRunReviewError(null);
+    setIsRunReviewOpen(true);
+  }, []);
+
+  // 종료된 시뮬레이션 재실행: 과거 job 입력을 복제한 새 시뮬레이션(ready)으로 세션을 옮긴 뒤
+  // 평소와 같은 사전 검토 다이얼로그를 띄운다. 원본 job/시뮬레이션은 변경되지 않는다.
+  // 한 chat session 에는 시뮬레이션이 하나만 연결되므로 chatSessionId 는 넘기지 않는다(409).
+  const startFinishedSimulationRerun = useCallback(async () => {
+    const simulationId = workflow.simulationId;
+    if (!simulationId) return;
+
+    setIsLoading(true);
+    setError(null);
+    try {
+      const { items: jobs } = await listSimulationJobs(simulationId, { sync: false });
+      const sourceJob = pickRerunSourceJob(jobs);
+      if (!sourceJob) {
+        const message = t('simulation2.rerun.noSourceJob');
+        setError(message);
+        setWorkflow(prev => ({ ...prev, currentStep: message }));
+        return;
+      }
+
+      const clonedSimulation = await createSimulation({
+        title: sanitizeSimulationTitle(
+          workflow.simulationTitle || sourceJob.title || 'Manual PFM simulation',
+        ),
+        sourceJobId: sourceJob.jobId,
+      });
+      const clonedSessionId = clonedSimulation.chatSessionId;
+      const clonedParams = getEditableCanonicalSimulationParameters(clonedSimulation.parameters);
+      // 복제본은 백엔드가 만든 빈 세션에 연결된다. 세션 메타는 헤더/사이드바 표시에 필요하다.
+      const [clonedSession, clonedPreview] = await Promise.all([
+        clonedSessionId ? getChatSession(clonedSessionId).catch(() => null) : Promise.resolve(null),
+        getSimulationInputPreview(clonedSimulation.simulationId).catch(() => null),
+      ]);
+      const clonedMissingFields = clonedSimulation.missingFields || [];
+      const isClonedRunnable = clonedSimulation.isExecutable && !!clonedParams;
+      const clonedStepMessage = isClonedRunnable
+        ? t('simulation2.rerun.cloned')
+        : formatMissingFieldReviewMessage(clonedMissingFields);
+
+      cleanupActiveResources();
+      setMessages([]);
+      setCurrentChatSession(clonedSession);
+      setSelectedResultSummary(null);
+      setSelectedResultField(null);
+      resetVisualizationViewState();
+      firstTimestepPrefetchedResultIdRef.current = null;
+      setFirstTimestepReadyResultId(null);
+      setIsBlankTemplateSelected(false);
+      setIsEditing(false);
+      clearParameterDraft(null);
+      clearParameterDraft(clonedSimulation.simulationId);
+      if (clonedParams) {
+        const nextEditableParams = cloneEditableParams(clonedParams);
+        appliedEditableParamsRef.current = nextEditableParams;
+        setEditableParams(nextEditableParams);
+      }
+      setWorkflow({
+        ...INITIAL_WORKFLOW,
+        chatSessionId: clonedSessionId ?? workflow.chatSessionId,
+        simulationId: clonedSimulation.simulationId,
+        simulationTitle: clonedSimulation.title,
+        simulationStatus: clonedSimulation.status,
+        parameters: clonedSimulation.parameters,
+        isExecutable: clonedSimulation.isExecutable,
+        missingFields: clonedMissingFields,
+        warnings: extractWarnings(clonedSimulation),
+        inputFileContent: clonedPreview?.content ?? null,
+        visualizationAvailability: 'unavailable',
+        stage: 'draft',
+        currentStep: clonedStepMessage,
+      });
+      setSimulationListRefreshKey(key => key + 1);
+      setSessionListRefreshKey(key => key + 1);
+      if (clonedSessionId && clonedSessionId !== workflow.chatSessionId) {
+        router.replace(`/simulation2?session=${encodeURIComponent(clonedSessionId)}`);
+      }
+
+      if (!isClonedRunnable) {
+        setWorkbenchTab('parameters');
+        return;
+      }
+
+      // 사전 검토 스냅샷은 방금 복제한 시뮬레이션 기준으로 다시 잡는다.
+      openRunReview(serializeSnapshot({
+        simulationId: clonedSimulation.simulationId,
+        parameters: clonedSimulation.parameters,
+        isExecutable: clonedSimulation.isExecutable,
+        missingFields: clonedMissingFields,
+        inputFileContent: clonedPreview?.content ?? null,
+      }));
+    } catch (rerunError: unknown) {
+      const normalized = normalizeApiError(rerunError);
+      setError(normalized.message);
+      setWorkflow(prev => ({
+        ...prev,
+        error: normalized.message,
+        errorDetails: toWorkflowErrorDetails(rerunError),
+        currentStep: normalized.userTitle,
+      }));
+    } finally {
+      setIsLoading(false);
+    }
+  }, [
+    cleanupActiveResources,
+    clearParameterDraft,
+    openRunReview,
+    resetVisualizationViewState,
+    router,
+    t,
+    workflow.chatSessionId,
+    workflow.simulationId,
+    workflow.simulationTitle,
+  ]);
+
+  const requestSimulationRun = useCallback(async () => {
+    if (isLoading || !canStartSimulation) return;
 
     runReviewOpenerRef.current = document.activeElement instanceof HTMLElement
       ? document.activeElement
       : null;
-    runReviewSnapshotRef.current = getCurrentRunReviewSnapshot();
-    setRunReviewError(null);
-    setIsRunReviewOpen(true);
+
+    if (!canStartDraftSimulation) {
+      await startFinishedSimulationRerun();
+      return;
+    }
+
+    openRunReview(getCurrentRunReviewSnapshot());
   }, [
+    canStartDraftSimulation,
+    canStartSimulation,
     getCurrentRunReviewSnapshot,
-    isEditing,
-    isManualParameterSessionLoaded,
-    isJobSubmissionUncertain,
     isLoading,
-    hasCurrentCanonicalParameterContract,
-    workflow.isExecutable,
-    workflow.simulationId,
-    workflow.stage,
+    openRunReview,
+    startFinishedSimulationRerun,
   ]);
 
   const handleRunReviewOpenChange = useCallback((open: boolean) => {
@@ -2369,12 +2489,12 @@ export function Simulation2Page({
     t,
   )[activeVisualizationPaneIndex] ?? '-';
 
-  const canStartSimulation = !!workflow.simulationId
-    && workflow.stage === 'draft'
-    && (!isEditing || isManualParameterSessionLoaded)
-    && workflow.isExecutable
-    && (hasCurrentCanonicalParameterContract || isManualParameterSessionLoaded)
-    && !isJobSubmissionUncertain;
+  // 종료된 실행에서 실행 버튼은 "복제 후 실행" 을 뜻한다. 누르기 전에 동작을 알린다.
+  const startSimulationButtonTitle = canStartDraftSimulation
+    ? t('simulation2.toolbar.startReadyTitle')
+    : canRerunFinishedSimulation
+      ? t('simulation2.toolbar.startRerunTitle')
+      : t('simulation2.toolbar.startNeedsParametersTitle');
   const parameterRunBlockedReason = useMemo(() => {
     if (canStartSimulation) return '';
     if (
@@ -2386,15 +2506,15 @@ export function Simulation2Page({
     ) {
       return workflow.currentStep || t('simulation2.parameters.runBlockedPending');
     }
-    if (isEditing && !isManualParameterSessionLoaded) return t('simulation2.parameters.runBlockedUnsaved');
+    if (isEditing) return t('simulation2.parameters.runBlockedUnsaved');
     if (!workflow.simulationId) return t('simulation2.parameters.runBlockedEmpty');
-    if (!hasCurrentCanonicalParameterContract && !isManualParameterSessionLoaded) {
+    if (!hasCurrentCanonicalParameterContract) {
       return t('simulation2.parameters.runBlockedManualContract');
     }
     if (workflow.stage === 'queued' || workflow.stage === 'running') {
       return t('simulation2.parameters.runBlockedActive');
     }
-    if (workflow.stage === 'completed' || workflow.stage === 'ready') {
+    if (workflow.stage === 'completed') {
       return t('simulation2.parameters.runBlockedCompleted');
     }
     if (workflow.stage === 'failed') {
@@ -2414,7 +2534,6 @@ export function Simulation2Page({
     isEditing,
     isLoading,
     t,
-    isManualParameterSessionLoaded,
     workflow.currentStep,
     workflow.error,
     workflow.simulationId,
@@ -2431,6 +2550,12 @@ export function Simulation2Page({
     && isCancellableJobStatus(workflow.jobStatus);
   const canRequestStopJob = canStopJob;
   const isStopJobDisabled = isBackendActionPending || !canRequestStopJob;
+  // 저장 가능 판정은 백엔드 계약을 그대로 반영한다: PUT /parameters 는 draft/ready 에서만 허용된다.
+  // draft/ready 에서는 변경이 없어도 no-op 재저장을 허용해, 불러온 수동 파라미터 세션을 아무 조작
+  // 없이 저장할 수 있게 한다. 아직 취소 가능한 잡이 있으면 기존 "중단 후 저장" 경로를 유지하되,
+  // 변경이 있을 때만 활성화해 값이 그대로인 저장 클릭이 실행 중 잡 취소로 이어지지 않게 한다.
+  const canSaveParameters = canReplaceManualParameters(workflow.simulationStatus, workflow.stage)
+    || (canStopJob && isEditing);
   const stopJobButtonTitle = isBackendActionPending
     ? t('simulation2.requestPending')
     : getStopJobButtonTitle(workflow.jobStatus, t);
@@ -2596,7 +2721,8 @@ export function Simulation2Page({
       inputTemplates={manualInputTemplates}
       isBlankTemplateSelected={isBlankTemplateSelected}
       autoFocusFirstParameter={!workflow.simulationId}
-      hasUnsavedChanges={isEditing || isManualParameterSessionLoaded}
+      hasUnsavedChanges={isEditing}
+      canSave={canSaveParameters}
       validationErrorDetails={parameterPanelValidationError}
       displayMissingFields={displayMissingFields}
       isLoading={isLoading}
@@ -2639,7 +2765,6 @@ export function Simulation2Page({
       onSendMessage={sendMessage}
       onRestoreFailedMessage={restoreFailedMessageDraft}
       canStartSimulation={canStartSimulation}
-      isEditing={isEditing && !isManualParameterSessionLoaded}
       onStartSimulation={requestSimulationRun}
       canStopJob={canStopJob}
       isStopJobDisabled={isStopJobDisabled}
@@ -2799,9 +2924,9 @@ export function Simulation2Page({
             type="button"
             size="sm"
             className="h-9 shrink-0 rounded-[var(--pfm-radius-control,8px)] bg-[var(--pfm-primary,#07539a)] px-3 text-xs font-semibold text-white shadow-none hover:brightness-95 disabled:bg-[var(--pfm-surface-inset,#eef3f8)] disabled:text-[var(--pfm-text-muted,#5d6b7c)] disabled:opacity-100 [@media(pointer:coarse)]:h-12"
-            disabled={isLoading || !canStartSimulation || (isEditing && !isManualParameterSessionLoaded)}
-            onClick={requestSimulationRun}
-            title={canStartSimulation ? t('simulation2.toolbar.startReadyTitle') : t('simulation2.toolbar.startNeedsParametersTitle')}
+            disabled={isLoading || !canStartSimulation}
+            onClick={() => void requestSimulationRun()}
+            title={startSimulationButtonTitle}
           >
             {isLoading ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Play className="mr-1.5 h-3.5 w-3.5" />}
             {t('simulation2.toolbar.start')}
@@ -2849,7 +2974,6 @@ export function Simulation2Page({
               inputFileContent={workflow.inputFileContent}
               canStartSimulation={canStartSimulation}
               isLoading={isLoading}
-              isEditing={isEditing && !isManualParameterSessionLoaded}
               onStartSimulation={requestSimulationRun}
               onShowVisualizationTab={() => {
                 setWorkbenchResultMode('visualization');
@@ -2940,7 +3064,7 @@ export function Simulation2Page({
               hasParameters={!!editableParams}
               canStartSimulation={canStartSimulation}
               isLoading={isLoading}
-              isEditing={isEditing && !isManualParameterSessionLoaded}
+              isEditing={isEditing}
               missingFields={displayMissingFields}
               runBlockedReason={parameterRunBlockedReason}
               onStartSimulation={requestSimulationRun}
