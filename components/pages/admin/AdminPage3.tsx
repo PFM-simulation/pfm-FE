@@ -86,6 +86,28 @@ import { AdminCmsAssetsPanel } from '@/components/pages/admin/AdminCmsAssetsPane
 import { FeedbackSheetPage } from '@/components/pages/simulation/feedback/FeedbackSheetPage';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import {
+  cancelVisualizationExport,
+  controlVisualizationTime,
+  isVisualizationControllable,
+  createVisualizationAnimation,
+  createVisualizationExport,
+  downloadVisualizationExport,
+  downloadVisualizationExportFile,
+  getVisualizationExport,
+  getVisualizationViewState,
+  refreshVisualization,
+  setVisualizationCameraPreset,
+  setVisualizationRepresentation,
+  type CreateVisualizationExportBody,
+  type VisualizationCameraPreset,
+  type VisualizationExportJob,
+  type VisualizationExportType,
+  type VisualizationRepresentation,
+  type VisualizationScalarRangeMode,
+  type VisualizationTimeAction,
+} from '@/lib/api/visualizations';
+import { AdminVisualizationSessionPanel } from '@/components/pages/admin/adminVisualizationSessionPanel';
+import {
   AdminAccountRequest,
   AdminUser,
   InputPreview,
@@ -100,6 +122,8 @@ import {
   downloadResultFile,
   getCurrentAccount,
   getSimulation,
+  getSystemHealth,
+  getSystemReady,
   getSimulationInputPreview,
   getJob,
   getResult,
@@ -146,6 +170,7 @@ interface VisualizationCreateFormState {
 interface VisualizationControlFormState {
   field: string;
   colormap: string;
+  viewAngle: string;
   timestep: string;
   deltaAzimuth: string;
   deltaElevation: string;
@@ -158,7 +183,43 @@ interface VisualizationControlFormState {
 interface ScreenshotFormState {
   width: string;
   height: string;
+  transparent: boolean;
 }
+
+interface VisualizationRepresentationFormState {
+  representation: string;
+  opacity: string;
+  scalarRangeMode: string;
+  scalarRangeMin: string;
+  scalarRangeMax: string;
+  logScale: boolean;
+}
+
+interface VisualizationExportFormState {
+  type: string;
+  format: string;
+  frameRate: string;
+  startTimestep: string;
+  endTimestep: string;
+  stride: string;
+}
+
+const DEFAULT_REPRESENTATION_FORM: VisualizationRepresentationFormState = {
+  representation: '',
+  opacity: '',
+  scalarRangeMode: '',
+  scalarRangeMin: '',
+  scalarRangeMax: '',
+  logScale: false,
+};
+const DEFAULT_EXPORT_FORM: VisualizationExportFormState = {
+  type: 'screenshot',
+  format: '',
+  frameRate: '',
+  startTimestep: '',
+  endTimestep: '',
+  stride: '',
+};
 
 const CACHE_ONLY_SYNC = { sync: false } as const;
 const DEFAULT_FIELD_FILE_FILTERS: FieldFileFilterState = {
@@ -176,6 +237,7 @@ const DEFAULT_VISUALIZATION_CREATE_FORM: VisualizationCreateFormState = {
 const DEFAULT_VISUALIZATION_CONTROL_FORM: VisualizationControlFormState = {
   field: '',
   colormap: '',
+  viewAngle: '',
   timestep: '',
   deltaAzimuth: '',
   deltaElevation: '',
@@ -187,6 +249,7 @@ const DEFAULT_VISUALIZATION_CONTROL_FORM: VisualizationControlFormState = {
 const DEFAULT_SCREENSHOT_FORM: ScreenshotFormState = {
   width: '',
   height: '',
+  transparent: false,
 };
 
 function isApiError(error: unknown): error is ApiError {
@@ -249,6 +312,12 @@ export function AdminPage3() {
     DEFAULT_VISUALIZATION_CONTROL_FORM,
   );
   const [screenshotForm, setScreenshotForm] = useState<ScreenshotFormState>(DEFAULT_SCREENSHOT_FORM);
+  const [representationForm, setRepresentationForm] = useState<VisualizationRepresentationFormState>(
+    DEFAULT_REPRESENTATION_FORM,
+  );
+  const [exportForm, setExportForm] = useState<VisualizationExportFormState>(DEFAULT_EXPORT_FORM);
+  const [exportJob, setExportJob] = useState<VisualizationExportJob | null>(null);
+  const [isSessionActionPending, setIsSessionActionPending] = useState(false);
   const previousSimulationIdRef = useRef(selectedSimulationId);
 
   const accountQueryParams = useMemo(
@@ -278,6 +347,19 @@ export function AdminPage3() {
   const canUseAdmin =
     meQuery.data?.role === 'admin' && meQuery.data?.status === 'active';
   const nodeMonitoringQueries = useNodeMonitoringQueries(canUseAdmin && activeTab === 'overview');
+
+  // 시스템 상태는 overview 탭에서만 조회한다. 관리자 전용 endpoint 라 비관리자는 호출하지 않는다.
+  const systemHealthQuery = useQuery({
+    queryKey: buildAdminQueryKeys.systemHealth(),
+    queryFn: getSystemHealth,
+    enabled: canUseAdmin && activeTab === 'overview',
+  });
+
+  const systemReadyQuery = useQuery({
+    queryKey: buildAdminQueryKeys.systemReady(),
+    queryFn: getSystemReady,
+    enabled: canUseAdmin && activeTab === 'overview',
+  });
 
   const accountRequestsQuery = useQuery({
     queryKey: buildAdminQueryKeys.accountRequests(accountQueryParams),
@@ -497,11 +579,13 @@ export function AdminPage3() {
       visualizationId,
       width,
       height,
+      transparent,
     }: {
       visualizationId: string;
       width?: number;
       height?: number;
-    }) => getVisualizationScreenshot(visualizationId, { width, height, format: 'png' }),
+      transparent?: boolean;
+    }) => getVisualizationScreenshot(visualizationId, { width, height, transparent, format: 'png' }),
     onSuccess: ({ blob, filename }) => {
       saveBlobDownload(blob, filename);
     },
@@ -875,6 +959,7 @@ export function AdminPage3() {
     const body: UpdateVisualizationBody = {
       ...(visualizationControlForm.field.trim() ? { field: visualizationControlForm.field.trim() } : {}),
       ...(visualizationControlForm.colormap.trim() ? { colormap: visualizationControlForm.colormap.trim() } : {}),
+      ...(visualizationControlForm.viewAngle.trim() ? { viewAngle: visualizationControlForm.viewAngle.trim() } : {}),
       ...(timestep !== undefined ? { timestep } : {}),
       ...(deltaAzimuth !== undefined ? { deltaAzimuth } : {}),
       ...(deltaElevation !== undefined ? { deltaElevation } : {}),
@@ -898,12 +983,200 @@ export function AdminPage3() {
     });
   }, [selectedVisualizationId, toast, updateVisualizationMutation, visualizationControlForm]);
 
+  // ---------- Trame session controls & exports ----------
+  const sessionViewStateQuery = useQuery({
+    queryKey: buildAdminQueryKeys.visualizationViewState(selectedVisualizationId),
+    queryFn: () => getVisualizationViewState(selectedVisualizationId),
+    enabled: false,
+  });
+
+  const runSessionAction = useCallback(async (
+    label: string,
+    action: () => Promise<unknown>,
+  ) => {
+    setIsSessionActionPending(true);
+    try {
+      await action();
+      toast({ title: label });
+      void sessionViewStateQuery.refetch();
+    } catch (error) {
+      toast({
+        title: `${label} failed`,
+        description: formatAdminError(error),
+        variant: 'destructive',
+      });
+    } finally {
+      setIsSessionActionPending(false);
+    }
+  }, [sessionViewStateQuery, toast]);
+
+  const handleRefreshSessionOutputs = useCallback(() => {
+    if (!selectedVisualizationId) return;
+    void runSessionAction('Session outputs rescanned', async () => {
+      const response = await refreshVisualization(selectedVisualizationId);
+      // 새 파일이 감지되면 결과/시각화 캐시를 무효화해 타임스텝 수를 다시 읽는다.
+      if (response.new_files) {
+        await queryClient.invalidateQueries({
+          queryKey: buildAdminQueryKeys.visualizationDetail(selectedVisualizationId),
+        });
+      }
+    });
+  }, [queryClient, runSessionAction, selectedVisualizationId]);
+
+  const handleApplyRepresentation = useCallback(() => {
+    if (!selectedVisualizationId) return;
+
+    const opacity = parseOptionalNumber(representationForm.opacity);
+    const scalarRangeMin = parseOptionalNumber(representationForm.scalarRangeMin);
+    const scalarRangeMax = parseOptionalNumber(representationForm.scalarRangeMax);
+    const isCustomRange = representationForm.scalarRangeMode === 'custom';
+    if (isCustomRange && (scalarRangeMin === undefined || scalarRangeMax === undefined)) {
+      toast({
+        title: 'Scalar range required',
+        description: 'Custom scalar range mode needs both a min and a max value.',
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    void runSessionAction('Representation applied', () => setVisualizationRepresentation(
+      selectedVisualizationId,
+      {
+        ...(representationForm.representation
+          ? { representation: representationForm.representation as VisualizationRepresentation }
+          : {}),
+        ...(opacity !== undefined ? { opacity } : {}),
+        ...(representationForm.scalarRangeMode
+          ? { scalarRangeMode: representationForm.scalarRangeMode as VisualizationScalarRangeMode }
+          : {}),
+        ...(isCustomRange && scalarRangeMin !== undefined && scalarRangeMax !== undefined
+          ? { scalarRange: [scalarRangeMin, scalarRangeMax] as [number, number] }
+          : {}),
+        logScale: representationForm.logScale,
+      },
+    ));
+  }, [representationForm, runSessionAction, selectedVisualizationId, toast]);
+
+  const handleApplyCameraPreset = useCallback((
+    preset: VisualizationCameraPreset,
+    resetClippingRange: boolean,
+  ) => {
+    if (!selectedVisualizationId) return;
+    void runSessionAction(`Camera preset ${preset} applied`, () => setVisualizationCameraPreset(
+      selectedVisualizationId,
+      { preset, resetClippingRange },
+    ));
+  }, [runSessionAction, selectedVisualizationId]);
+
+  const handleControlSessionTime = useCallback((
+    action: VisualizationTimeAction,
+    stride: number | undefined,
+  ) => {
+    if (!selectedVisualizationId) return;
+    void runSessionAction(`Timestep ${action}`, () => controlVisualizationTime(
+      selectedVisualizationId,
+      {
+        action,
+        ...(stride !== undefined && stride > 0 ? { stride } : {}),
+      },
+    ));
+  }, [runSessionAction, selectedVisualizationId]);
+
+  const handleCreateSessionAnimation = useCallback(() => {
+    if (!selectedVisualizationId) return;
+    void runSessionAction('Animation created', () => createVisualizationAnimation(selectedVisualizationId));
+  }, [runSessionAction, selectedVisualizationId]);
+
+  const createExportMutation = useMutation({
+    mutationFn: ({ visualizationId, body }: {
+      visualizationId: string;
+      body: CreateVisualizationExportBody;
+    }) => createVisualizationExport(visualizationId, body),
+    onSuccess: async (response) => {
+      // 생성 응답에는 files 가 없으므로 곧바로 상태를 조회해 진행률/artifact 를 받는다.
+      toast({ title: `Export job ${response.job_id} created` });
+      if (!selectedVisualizationId) return;
+      try {
+        setExportJob(await getVisualizationExport(selectedVisualizationId, response.job_id));
+      } catch {
+        setExportJob(null);
+      }
+    },
+    onError: (error) => {
+      toast({
+        title: 'Export job failed',
+        description: formatAdminError(error),
+        variant: 'destructive',
+      });
+    },
+  });
+
+  const handleCreateExport = useCallback(() => {
+    if (!selectedVisualizationId) return;
+
+    const frameRate = parseOptionalNumber(exportForm.frameRate);
+    const startTimestep = parseOptionalInteger(exportForm.startTimestep);
+    const endTimestep = parseOptionalInteger(exportForm.endTimestep);
+    const stride = parseOptionalInteger(exportForm.stride);
+
+    createExportMutation.mutate({
+      visualizationId: selectedVisualizationId,
+      body: {
+        type: exportForm.type as VisualizationExportType,
+        ...(exportForm.format.trim() ? { format: exportForm.format.trim() } : {}),
+        ...(frameRate !== undefined ? { frameRate } : {}),
+        ...(startTimestep !== undefined ? { startTimestep } : {}),
+        ...(endTimestep !== undefined ? { endTimestep } : {}),
+        ...(stride !== undefined ? { stride } : {}),
+      },
+    });
+  }, [createExportMutation, exportForm, selectedVisualizationId]);
+
+  const handleRefreshExport = useCallback(() => {
+    if (!selectedVisualizationId || !exportJob) return;
+    void runSessionAction('Export job refreshed', async () => {
+      setExportJob(await getVisualizationExport(selectedVisualizationId, exportJob.job_id));
+    });
+  }, [exportJob, runSessionAction, selectedVisualizationId]);
+
+  const handleCancelExport = useCallback(() => {
+    if (!selectedVisualizationId || !exportJob) return;
+    void runSessionAction('Export job cancelled', async () => {
+      setExportJob(await cancelVisualizationExport(selectedVisualizationId, exportJob.job_id));
+    });
+  }, [exportJob, runSessionAction, selectedVisualizationId]);
+
+  const handleDownloadExport = useCallback(() => {
+    if (!selectedVisualizationId || !exportJob) return;
+    void runSessionAction('Export artifact downloaded', async () => {
+      const { blob, filename } = await downloadVisualizationExport(
+        selectedVisualizationId,
+        exportJob.job_id,
+      );
+      saveBlobDownload(blob, filename);
+    });
+  }, [exportJob, runSessionAction, selectedVisualizationId]);
+
+  const handleDownloadExportFile = useCallback((relativePath: string) => {
+    if (!selectedVisualizationId || !exportJob) return;
+    void runSessionAction(`Downloaded ${relativePath}`, async () => {
+      const { blob, filename } = await downloadVisualizationExportFile(
+        selectedVisualizationId,
+        exportJob.job_id,
+        relativePath,
+      );
+      saveBlobDownload(blob, filename);
+    });
+  }, [exportJob, runSessionAction, selectedVisualizationId]);
+
   const handleDownloadVisualizationScreenshot = useCallback(() => {
     if (!selectedVisualizationId) return;
     screenshotMutation.mutate({
       visualizationId: selectedVisualizationId,
       width: parseOptionalInteger(screenshotForm.width),
       height: parseOptionalInteger(screenshotForm.height),
+      // 미체크는 필드를 생략해 백엔드 기본값(불투명)을 따른다.
+      ...(screenshotForm.transparent ? { transparent: true } : {}),
     });
   }, [screenshotForm, screenshotMutation, selectedVisualizationId]);
 
@@ -1006,6 +1279,25 @@ export function AdminPage3() {
             cpuUsage={nodeMonitoringQueries.cpuUsage}
             isRefreshing={nodeMonitoringQueries.isRefreshing}
             onRefresh={nodeMonitoringQueries.refetchAll}
+            systemStatus={{
+              health: {
+                data: systemHealthQuery.data,
+                error: systemHealthQuery.error,
+                isError: systemHealthQuery.isError,
+                isLoading: systemHealthQuery.isLoading,
+              },
+              ready: {
+                data: systemReadyQuery.data,
+                error: systemReadyQuery.error,
+                isError: systemReadyQuery.isError,
+                isLoading: systemReadyQuery.isLoading,
+              },
+              isRefreshing: systemHealthQuery.isFetching || systemReadyQuery.isFetching,
+              onRefresh: () => {
+                void systemHealthQuery.refetch();
+                void systemReadyQuery.refetch();
+              },
+            }}
           />
         </TabsContent>
 
@@ -1239,6 +1531,42 @@ export function AdminPage3() {
                 onScreenshotFormChange={setScreenshotForm}
                 onDownloadScreenshot={handleDownloadVisualizationScreenshot}
               />
+              {selectedVisualizationId && (
+                <AdminVisualizationSessionPanel
+                  visualizationId={selectedVisualizationId}
+                  isControllable={isVisualizationControllable(selectedVisualizationQuery.data?.status)}
+                  viewState={{
+                    data: sessionViewStateQuery.data,
+                    error: sessionViewStateQuery.error,
+                    isError: sessionViewStateQuery.isError,
+                    isFetching: sessionViewStateQuery.isFetching,
+                  }}
+                  exportJob={exportJob}
+                  exportCreate={{
+                    error: createExportMutation.error,
+                    isError: createExportMutation.isError,
+                    isPending: createExportMutation.isPending,
+                  }}
+                  representationForm={representationForm}
+                  exportForm={exportForm}
+                  isSessionActionPending={isSessionActionPending}
+                  onRefreshSession={handleRefreshSessionOutputs}
+                  onRefreshViewState={() => {
+                    void sessionViewStateQuery.refetch();
+                  }}
+                  onApplyRepresentation={handleApplyRepresentation}
+                  onApplyCameraPreset={handleApplyCameraPreset}
+                  onControlTime={handleControlSessionTime}
+                  onCreateAnimation={handleCreateSessionAnimation}
+                  onRepresentationFormChange={setRepresentationForm}
+                  onExportFormChange={setExportForm}
+                  onCreateExport={handleCreateExport}
+                  onRefreshExport={handleRefreshExport}
+                  onCancelExport={handleCancelExport}
+                  onDownloadExport={handleDownloadExport}
+                  onDownloadExportFile={handleDownloadExportFile}
+                />
+              )}
             </AdminSimulationDetailPanel>
           </div>
         </TabsContent>

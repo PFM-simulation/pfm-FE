@@ -82,6 +82,45 @@ function DetailItem({
   );
 }
 
+function formatSnapshotJson(snapshot: Record<string, unknown> | null | undefined): string | null {
+  if (!snapshot) return null;
+  try {
+    return JSON.stringify(snapshot, null, 2);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 제출 시점 snapshot 을 접이식으로 표시한다. 내용이 길어 기본은 닫아두고, 가로로 긴 줄은
+ * 이 영역 안에서만 스크롤해 페이지 전체가 가로로 넘치지 않게 한다.
+ */
+function JobSnapshotSection({
+  label,
+  description,
+  content,
+}: {
+  label: string;
+  description?: string | null;
+  content: string | null;
+}) {
+  if (!content) return null;
+
+  return (
+    <details className="rounded-md border bg-background">
+      <summary className="cursor-pointer px-3 py-2 text-sm font-medium">
+        {label}
+        {description && (
+          <span className="ml-2 font-normal text-muted-foreground">{description}</span>
+        )}
+      </summary>
+      <pre className="max-h-72 overflow-auto border-t px-3 py-2 text-xs leading-relaxed">
+        {content}
+      </pre>
+    </details>
+  );
+}
+
 export function AdminSimulationJobsPanel({
   canCancelSelectedJob,
   cancelJob,
@@ -275,6 +314,25 @@ export function AdminSimulationJobsPanel({
                   </AlertDescription>
                 </Alert>
               )}
+
+              {/* 제출 시점에 Lab 으로 보낸 요청 snapshot. 재현·감사에 필요한 원본이라 그대로 보여준다. */}
+              <JobSnapshotSection
+                label="Submitted input file"
+                description={selectedJob.data.inputFile
+                  ? [selectedJob.data.inputFile.filename, selectedJob.data.inputFile.summary]
+                    .filter(Boolean)
+                    .join(' · ')
+                  : null}
+                content={selectedJob.data.inputFile?.content ?? null}
+              />
+              <JobSnapshotSection
+                label="Parameter snapshot (at submit)"
+                content={formatSnapshotJson(selectedJob.data.parameterSnapshot)}
+              />
+              <JobSnapshotSection
+                label="Final parameter snapshot"
+                content={formatSnapshotJson(selectedJob.data.finalParameterSnapshot)}
+              />
             </>
           ) : null}
 

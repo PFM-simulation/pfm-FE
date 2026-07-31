@@ -58,8 +58,21 @@ async function throwDownloadError(res: Response): Promise<never> {
   throw apiErrorFromUnknownBody(res.status, `Download failed (HTTP ${res.status})`, parsed);
 }
 
-export async function downloadBinary(path: string, fallbackFilename: string): Promise<BinaryDownload> {
-  const res = await authFetch(path);
+/**
+ * 인증된 바이너리 다운로드. `init` 을 주면 POST body 로 요청하는 endpoint(예: composite PNG)도
+ * 같은 Content-Disposition 파일명 처리 경로를 재사용할 수 있다.
+ */
+export async function downloadBinary(
+  path: string,
+  fallbackFilename: string,
+  init?: { method?: string; body?: string },
+): Promise<BinaryDownload> {
+  const res = await authFetch(path, init?.method
+    ? {
+      method: init.method,
+      ...(init.body !== undefined ? { body: init.body } : {}),
+    }
+    : undefined);
 
   if (!res.ok) {
     await throwDownloadError(res);

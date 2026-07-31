@@ -36,6 +36,8 @@
 | DELETE | /api/v1/admin/cms/{resourceName}/{contentId} | authenticated admin | CMS resource 삭제 |
 | GET | /api/v1/admin/nodes/count | authenticated admin 또는 kmu_cmsl | Lab Gateway worker node 개수 조회 |
 | GET | /api/v1/admin/nodes/cpu-usage | authenticated admin 또는 kmu_cmsl | Lab Gateway worker node별 CPU 사용량 조회 |
+| GET | /api/v1/system/health | authenticated admin | API/AI/Lab/저장소 상태 요약 조회 |
+| GET | /api/v1/system/ready | authenticated admin | AI/Lab/저장소 준비 여부 조회 |
 | POST | /api/v1/chat-sessions | authenticated | chat session 생성 |
 | GET | /api/v1/chat-sessions | authenticated | chat session 목록 조회 |
 | GET | /api/v1/chat-sessions/{sessionId} | authenticated | chat session 상세 조회 |
@@ -73,7 +75,26 @@
 | GET | /api/v1/visualizations/{visualizationId} | authenticated | nullable `websocketUrl`/`errorMessage`를 포함한 visualization detail 조회 |
 | PATCH | /api/v1/visualizations/{visualizationId} | authenticated | `created`/`active` visualization control 갱신; explicit null 금지 |
 | DELETE | /api/v1/visualizations/{visualizationId} | authenticated | `created`/`active` visualization 종료 |
-| GET | /api/v1/visualizations/{visualizationId}/screenshot | authenticated | `created`/`active` visualization PNG 다운로드 |
+| GET | /api/v1/visualizations/{visualizationId}/screenshot | authenticated | `created`/`active` visualization PNG 다운로드 (`transparent` 지원) |
+| POST | /api/v1/visualizations/{visualizationId}/refresh | authenticated | Trame 세션 출력 파일 재스캔 |
+| GET | /api/v1/visualizations/{visualizationId}/latest | authenticated | 최신 frame base64 조회 |
+| POST | /api/v1/visualizations/{visualizationId}/field | authenticated | field 단독 변경 |
+| POST | /api/v1/visualizations/{visualizationId}/timestep | authenticated | timestep 단독 변경 |
+| POST | /api/v1/visualizations/{visualizationId}/colormap | authenticated | colormap 단독 변경 |
+| POST | /api/v1/visualizations/{visualizationId}/view | authenticated | view 단독 변경 |
+| POST | /api/v1/visualizations/{visualizationId}/camera-preset | authenticated | 카메라 preset 이동 및 clipping range 초기화 |
+| POST | /api/v1/visualizations/{visualizationId}/representation | authenticated | representation/opacity/scalar range 제어 |
+| GET | /api/v1/visualizations/{visualizationId}/view-state | authenticated | 현재 렌더 상태 조회 |
+| GET | /api/v1/visualizations/{visualizationId}/time | authenticated | time 상태 조회 |
+| POST | /api/v1/visualizations/{visualizationId}/time/control | authenticated | first/previous/next/last/set 타임스텝 이동 |
+| POST | /api/v1/visualizations/{visualizationId}/animation | authenticated | 서버 사이드 animation 생성 |
+| POST | /api/v1/visualizations/{visualizationId}/composite | authenticated | 멀티 패널 비교 PNG 생성 |
+| POST | /api/v1/visualizations/{visualizationId}/exports | authenticated | export job 생성 (timeout 뒤 blind retry 금지) |
+| GET | /api/v1/visualizations/{visualizationId}/exports/{exportJobId} | authenticated | export job 상태 조회 |
+| GET | /api/v1/visualizations/{visualizationId}/exports/{exportJobId}/manifest | authenticated | export manifest 조회 |
+| POST | /api/v1/visualizations/{visualizationId}/exports/{exportJobId}/cancel | authenticated | export job 취소 (terminal 은 no-op) |
+| GET | /api/v1/visualizations/{visualizationId}/exports/{exportJobId}/download | authenticated | export artifact 전체 다운로드 (다중 파일은 zip) |
+| GET | /api/v1/visualizations/{visualizationId}/exports/{exportJobId}/files/{relativePath} | authenticated | manifest relative_path 기준 개별 artifact 다운로드 |
 
 Lab composite와 visualization export endpoint는 외부 canonical specification이 제공되지 않아 현재 프론트에 구현하지 않았으며, 이 목록에 추정 endpoint를 추가하지 않는다.
 

@@ -25,9 +25,36 @@
 | A14 | 공개 API인 account-requests 2종이 `apiRequest`(Bearer+refresh 파이프라인)를 사용 — `publicApiRequest`로 통일 | 80-175 | `lib/auth.ts` |
 | A15 | `docs/api/endpoints.md`에 `GET /api/v1/simulations`(목록) 행 누락 | 1560-1615 | `docs/api/endpoints.md` |
 
-## B. 신규 기능 — 사용자 결정 필요 (이번 작업에서 구현하지 않음)
+## B. 신규 기능 — 사용자 승인 후 구현 완료 (2026-07-31)
 
-명세에는 있으나 프론트에 대응 UI 자체가 없는 기능. GLOBAL_RULES("요청에 없는 기능을 임의로 추가하지 않는다")에 따라 보류.
+사용자가 "명세에는 있지만 UI가 없는 기능은 UI를 구현하고 백엔드 연결한다"고 결정해 아래를 구현했다.
+
+| 기능 | 연결한 엔드포인트 | 구현 위치 |
+|------|------------------|----------|
+| 실행 시 TDB 선택 + MPI 노드 지정 | `GET /thermodynamic-databases`, `POST /simulations/{id}/jobs`(tdbFile/mpiNodes) | `PreRunReviewDialog`, `Simulation2Page` |
+| 실행(Job) 이름 변경 | `PATCH /jobs/{jobId}` | 사이드바 잡 노드 인라인 편집 |
+| 과거 실행 제목 검색 | `GET /job-inputs?title=` | `HistoricalExperimentImportDialog` |
+| 시뮬레이션 목록 전체 조회 | `GET /simulations`(page/size/total) | `useSimulationList` 전 페이지 순회 |
+| 피드백 시트 동적 컬럼 + 컬럼 관리 | `PATCH`/`DELETE /feedback-forms/{id}/columns/{columnId}` | `FeedbackSheetPage` 질문 항목 관리 |
+| 피드백 폼/응답 전체 조회 | `GET /feedback-forms`, `/rows`(total 순회) | `listAllFeedbackForms`, `listAllFeedbackFormRows` |
+| 시스템 헬스/준비 상태 | `GET /system/health`, `GET /system/ready` | `AdminSystemStatusPanel` (overview 탭) |
+| JobDetail 제출 스냅샷 | `GET /jobs/{jobId}`(parameterSnapshot/finalParameterSnapshot/inputFile) | 관리자 잡 상세 접이식 표시 |
+| 시각화 시점·투명 배경 | `PATCH /visualizations/{id}`(viewAngle), `screenshot?transparent=` | 관리자 시각화 제어 |
+| Trame 세션 제어 13종 | refresh/latest/field/timestep/colormap/view/camera-preset/representation/view-state/time/time-control/animation/composite | `lib/api/visualizations.ts` + `AdminVisualizationSessionPanel` |
+| 서버사이드 export 6종 | exports 생성/상태/manifest/cancel/download/files | 동일 |
+
+Trame 세션 제어와 export 는 사용자용 뷰어를 직접 VTK 렌더링에서 바꾸지 않고 관리자 콘솔에 연결했다. 사용자 뷰어의 직접 VTK 경로는 `Simulation2Page` 의 의도된 설계이므로 유지한다.
+
+남은 미구현 항목:
+
+- 시각화 WebSocket relay(`/visualizations/{id}/ws`) 소비자 — 직접 VTK 모드에서는 필요하지 않다.
+- `PATCH /simulations/{id}`(legacy typed 파라미터 부분 수정) — 현행 수동 흐름은 `PUT /parameters` 로 완결된다.
+- 공개 CMS asset 단건 메타데이터 조회, admin assets 일괄 가져오기 UI — 게시판 앱 영역(아래 C 참고).
+- 피드백 시트 읽기 권한 완화(명세는 일반 인증 사용자 읽기 허용) — 프론트가 더 엄격한 쪽이라 제품 결정 대기.
+
+### 참고: 최초 분석 시점의 보류 목록
+
+GLOBAL_RULES("요청에 없는 기능을 임의로 추가하지 않는다")에 따라 처음에는 아래를 보류했다가, 위 결정으로 구현했다.
 
 - **TDB/MPI 노드 선택**: `GET /thermodynamic-databases` 어댑터는 준비됨. 실행 다이얼로그(PreRunReviewDialog)에 TDB 선택·mpiNodes 입력 추가 여부 결정 필요 (명세 1419-1467, 2182-2275)
 - **잡 제목 변경/검색**: `PATCH /jobs/{id}`(updateJobTitle) 어댑터 준비됨, UI 없음. `?title=` 검색도 미사용 (2597-2653)
