@@ -16,11 +16,6 @@ export type {
   SyncOption,
 } from './sharedTypes';
 
-export type {
-  UpdateJobTitleBody,
-  UpdateJobResponse,
-};
-
 export interface SubmitSimulationJobBody {
   title: string;
   description?: string | null;
