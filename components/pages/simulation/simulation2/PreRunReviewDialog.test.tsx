@@ -48,16 +48,16 @@ describe('PreRunReviewDialog', () => {
     const descriptionInput = screen.getByRole('textbox', { name: /Description/ });
 
     await user.clear(titleInput);
-    expect(screen.getByText('Optional · up to 200 characters')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Verify and run' })).toBeEnabled();
     await user.click(screen.getByRole('button', { name: 'Verify and run' }));
 
     expect(props.onConfirm).toHaveBeenLastCalledWith({
-      title: null,
+      title: 'Al-Si solidification',
       description: null,
     });
 
     await user.type(titleInput, '  Cooling-rate comparison  ');
+    await user.clear(descriptionInput);
     await user.type(descriptionInput, '  Compare the slower cooling profile.  ');
     await user.click(screen.getByRole('button', { name: 'Verify and run' }));
 

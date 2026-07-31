@@ -62,8 +62,8 @@
   6. template 선택은 detail의 파라미터를 local editable draft에 복사할 뿐 session이나 simulation을 생성하지 않는다. 저장 시 simulation이 없으면 현재 chat session이 있는 경우 `POST /api/v1/simulations`에 `{ title, chatSessionId }`를 보내 그 세션을 유지한다. session이 없는 독립 수동 진입에서만 `{ title }`를 보내며, 이 경우 backend가 빈 active session을 생성하고 반환한 `simulationId`와 `chatSessionId`를 authoritative하게 사용한다.
   7. `PUT /api/v1/simulations/{simulationId}/parameters`로 `{ alloyType, inputTemplate, inputTemplateVersion?, parameterDictionaryVersion, parameters: [{ parameterName, occurrence, value }] }` 전체 snapshot을 저장한다. outer `parameters: null`, `values` wrapper, raw `inputName`, legacy typed field, manual-save `PATCH`는 전송하지 않는다. 성공 응답의 canonical snapshot, `isExecutable`, `missingFields`, `warnings`를 workflow state에 반영한다.
   8. 저장 후에는 일부 `value`가 `null`이어도 frontend 자체 required gate를 추가하지 않는다. Simulation id가 있으면 frontend는 `isExecutable` 또는 simulation status로 선차단하지 않고 `GET /api/v1/simulations/{simulationId}/input-preview`를 조회하며, 반환된 `lab-simulation-request.json` preview는 언제든 다운로드할 수 있다. 실행 검토 dialog와 Job 제출은 Backend가 `isExecutable=true`로 확인한 canonical snapshot에서만 허용한다.
-  9. 실행 검토 dialog에서 과거 실험 식별용 Job title(선택, 현재 simulation title 기본값)과 description(선택)을 입력한다. 공백 제거 후 빈 metadata는 실행을 차단하지 않고 요청에서 생략한다.
-  10. 검토 snapshot이 여전히 같으면 `POST /api/v1/simulations/{simulationId}/jobs`에 `{ title?, description?, autoVisualization: false }`를 한 번 보낸다. Run 직전 parameter PATCH/PUT 재동기화나 job body에 parameter embedding을 하지 않는다.
+  9. 실행 검토 dialog에서 과거 실험 식별용 Job title(필수, 현재 simulation title 기본값 fallback)과 description(선택)을 입력한다. 공백 제거 후 title이 비면 simulation title로 fallback하고 description은 비면 생략한다.
+  10. 검토 snapshot이 여전히 같으면 `POST /api/v1/simulations/{simulationId}/jobs`에 `{ title, description?, autoVisualization: false }`를 한 번 보낸다. (선택 tdbFile은 UI에서 제공 시 함께 전달) Run 직전 parameter PATCH/PUT 재동기화나 job body에 parameter embedding을 하지 않는다.
 - Validation: dictionary/template version, official case family, full public identity, literal 안전성, 저장된 legacy snapshot의 atomic migration은 backend가 authoritative하게 검증한다. frontend는 label에서 type/unit/default/range를 추론하거나 legacy 값을 raw key로 변환하지 않는다.
 - Empty state: 사용자는 수동 입력과 Chat 기반 초안 생성 중 하나를 선택할 수 있다.
 - Restore/migration: current canonical snapshot은 저장 출처와 무관하게 exact shape를 만족하고 local draft의 dictionary/template version과 ordered identity가 일치할 때만 복원한다. 기존 server legacy payload의 migration은 valid manual PUT 내부에서 backend만 수행한다.
@@ -409,8 +409,8 @@
 - Entry point: `/simulation2` 페이지의 `시뮬레이션 시작`, `작업 취소`, `시뮬레이션 중단` 버튼
 - Preconditions: 현재 workflow에 실행 가능한 simulation draft가 있고, 사용자는 대상 simulation/job에 접근 권한이 있어야 한다.
 - Steps:
-  1. 사용자가 `시뮬레이션 시작`을 누르면 실행 검토 dialog가 열리고, 과거 실험에서 구분할 Job title(선택)과 description(선택)을 입력한다.
-  2. 저장된 canonical parameter/input snapshot을 다시 검증한 뒤 `submitSimulationJob(simulationId, { title, description?, autoVisualization: false })`로 job을 제출한다. 공백 title은 제출하지 않고, 빈 description은 생략한다.
+  1. 사용자가 `시뮬레이션 시작`을 누르면 실행 검토 dialog가 열리고, 과거 실험에서 구분할 Job title(필수, 기본값은 simulation title)과 description(선택)을 입력한다.
+  2. 저장된 canonical parameter/input snapshot을 다시 검증한 뒤 `submitSimulationJob(simulationId, { title, description?, autoVisualization: false })`로 job을 제출한다. 빈 title은 simulation title로 fallback하고, 빈 description은 생략한다.
   3. submit 응답의 `jobId`, `status`를 workflow에 반영하고 `startJobMonitoring(jobId, simulationId)`를 시작한다.
   4. submit이 timeout/network/502(HTTP 408/504 포함)로 끝나면 simulation별 id-only uncertainty marker를 `sessionStorage`에 즉시 기록한 뒤 `listSimulationJobs(simulationId, { sync: false })`를 한 번 조회한다. `pending`/`running` attempt가 확인되면 marker를 지우고 해당 `jobId`를 monitoring한다. `submitted`, active attempt 부재 또는 목록 조회 실패에서는 같은 탭 reload/session 전환 뒤에도 “제출 결과 불확실” lock을 유지한다. 어느 경우에도 create POST를 자동 재전송하지 않는다.
   5. `Simulation2Page`는 `createJobMonitorWebSocketUrl(jobId, { accessToken, sync: false })`로 API 서버 job monitor WebSocket을 연결한다.
