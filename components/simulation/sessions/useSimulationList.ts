@@ -17,6 +17,7 @@ import {
 import { ApiError } from '@/lib/apiClient';
 import {
   SIMULATION_LIST_FETCH_SIZE,
+  SIMULATION_LIST_MAX_FETCH_PAGES,
   SIMULATION_LIST_PAGE_SIZE,
 } from './simulationListConstants';
 
@@ -59,9 +60,19 @@ export function useSimulationList({
     setError(null);
 
     try {
-      const data = await listSimulations({ size: SIMULATION_LIST_FETCH_SIZE });
-      if (requestSeqRef.current !== requestSeq) return;
-      setItems(data.items);
+      // 응답 total 까지 서버 page 를 순회한다. 첫 페이지만 읽으면 101번째 이후 시뮬레이션이
+      // 사이드바에서 조용히 사라져 사용자가 오래된 실험에 접근할 수 없다.
+      const collected: SimulationSummary[] = [];
+      for (let nextPage = 1; nextPage <= SIMULATION_LIST_MAX_FETCH_PAGES; nextPage += 1) {
+        const data = await listSimulations({
+          page: nextPage,
+          size: SIMULATION_LIST_FETCH_SIZE,
+        });
+        if (requestSeqRef.current !== requestSeq) return;
+        collected.push(...data.items);
+        if (collected.length >= data.total || data.items.length === 0) break;
+      }
+      setItems(collected);
       setPage(1);
     } catch (err) {
       if (requestSeqRef.current !== requestSeq) return;

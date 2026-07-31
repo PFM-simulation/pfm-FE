@@ -41,11 +41,13 @@ import {
   createFeedbackFormColumn,
   createFeedbackFormRow,
   deleteFeedbackForm,
+  deleteFeedbackFormColumn,
   deleteFeedbackFormRow,
   getFeedbackForm,
   listAllFeedbackFormRows,
   listAllFeedbackForms,
   updateFeedbackForm,
+  updateFeedbackFormColumn,
   updateFeedbackFormRow,
   type FeedbackColumnDataType,
   type FeedbackForm,
@@ -82,7 +84,8 @@ interface FixedFeedbackColumnSpec {
   displayOrder: number;
 }
 
-const FIXED_FEEDBACK_COLUMNS: FixedFeedbackColumnSpec[] = [
+/** 컬럼이 없는 새 시트에만 시딩하는 기본 질문. 표시 범위를 제한하는 allowlist 가 아니다. */
+const DEFAULT_FEEDBACK_COLUMNS: FixedFeedbackColumnSpec[] = [
   {
     name: '합금',
     dataType: 'text',
@@ -124,26 +127,32 @@ function getColumnNameKey(value: string): string {
   return value.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
 }
 
-function getFixedFeedbackColumns(form: FeedbackForm | null): FeedbackFormColumn[] {
-  const columnsByName = new Map(
-    (form?.columns ?? []).map(column => [getColumnNameKey(column.name), column]),
-  );
-
-  return FIXED_FEEDBACK_COLUMNS.flatMap(spec => {
-    const column = columnsByName.get(getColumnNameKey(spec.name));
-    return column ? [column] : [];
-  });
+/**
+ * 시트에 표시할 컬럼 목록. 백엔드가 반환한 컬럼을 모두 `displayOrder` 순서로 사용한다.
+ *
+ * 고정 이름 allowlist 로 걸러내면 백엔드나 다른 클라이언트가 추가한 컬럼이 화면에서 사라지고,
+ * 그 컬럼이 `isRequired` 이면 값을 보내지 못해 row 저장이 항상 400 으로 실패한다.
+ * 정렬은 `displayOrder` → `name` → `columnId` 로 안정화한다(동일 order 대비).
+ */
+function getOrderedFeedbackColumns(form: FeedbackForm | null): FeedbackFormColumn[] {
+  return [...(form?.columns ?? [])].sort((left, right) => (
+    left.displayOrder - right.displayOrder
+    || left.name.localeCompare(right.name)
+    || left.columnId.localeCompare(right.columnId)
+  ));
 }
 
-async function ensureFixedFeedbackColumns(form: FeedbackForm): Promise<FeedbackForm> {
+/**
+ * 컬럼이 하나도 없는 새 시트에만 기본 질문 5개를 만들어준다.
+ *
+ * 이미 컬럼이 있는 시트에는 개입하지 않는다. 과거에는 누락된 고정 컬럼을 매 로드마다
+ * 다시 만들어, 관리자가 지운 컬럼이 되살아나고 커스텀 컬럼 구성이 불가능했다.
+ */
+async function seedDefaultFeedbackColumns(form: FeedbackForm): Promise<FeedbackForm> {
+  if (form.columns.length > 0) return form;
+
   let currentForm = form;
-
-  for (const spec of FIXED_FEEDBACK_COLUMNS) {
-    const hasColumn = currentForm.columns.some(column => (
-      getColumnNameKey(column.name) === getColumnNameKey(spec.name)
-    ));
-    if (hasColumn) continue;
-
+  for (const spec of DEFAULT_FEEDBACK_COLUMNS) {
     currentForm = await createFeedbackFormColumn(currentForm.formId, {
       name: spec.name,
       dataType: spec.dataType,
@@ -161,6 +170,28 @@ function createFormDraft(form: FeedbackForm | null): FeedbackFormDraft {
     name: form?.name ?? '',
     description: form?.description ?? '',
   };
+}
+
+const FEEDBACK_COLUMN_DATA_TYPES: FeedbackColumnDataType[] = ['text', 'number', 'boolean', 'datetime', 'json'];
+
+interface FeedbackColumnDraft {
+  name: string;
+  dataType: FeedbackColumnDataType;
+  isRequired: boolean;
+  displayOrder: number;
+}
+
+function createNewColumnDraft(): FeedbackColumnDraft {
+  return { name: '', dataType: 'text', isRequired: false, displayOrder: 0 };
+}
+
+function createColumnDrafts(columns: FeedbackFormColumn[]): Record<string, FeedbackColumnDraft> {
+  return Object.fromEntries(columns.map(column => [column.columnId, {
+    name: column.name,
+    dataType: column.dataType,
+    isRequired: column.isRequired,
+    displayOrder: column.displayOrder,
+  }]));
 }
 
 function createDefaultFeedbackFormName(forms: FeedbackForm[]): string {
@@ -299,6 +330,9 @@ export function FeedbackSheetPage({
   const [rows, setRows] = useState<FeedbackFormRow[]>([]);
   const [activeJobId, setActiveJobId] = useState(initialJobId?.trim() ?? '');
   const [formDraft, setFormDraft] = useState<FeedbackFormDraft>(() => createFormDraft(null));
+  const [columnDrafts, setColumnDrafts] = useState<Record<string, FeedbackColumnDraft>>({});
+  const [newColumnDraft, setNewColumnDraft] = useState<FeedbackColumnDraft>(() => createNewColumnDraft());
+  const [isColumnEditorOpen, setIsColumnEditorOpen] = useState(false);
   const [newRowDraft, setNewRowDraft] = useState<Record<string, string>>({});
   const [rowValueDrafts, setRowValueDrafts] = useState<Record<string, Record<string, string>>>({});
   const [dirtyRowIds, setDirtyRowIds] = useState<Set<string>>(() => new Set());
@@ -315,7 +349,12 @@ export function FeedbackSheetPage({
   const guardedActionOpenerRef = useRef<HTMLElement | null>(null);
   const sheetLoadRequestRef = useRef(0);
 
-  const orderedColumns = useMemo(() => getFixedFeedbackColumns(selectedForm), [selectedForm]);
+  const orderedColumns = useMemo(() => getOrderedFeedbackColumns(selectedForm), [selectedForm]);
+
+  // 컬럼 편집 draft 는 서버가 반환한 컬럼 구성이 바뀔 때마다 다시 맞춘다.
+  useEffect(() => {
+    setColumnDrafts(createColumnDrafts(orderedColumns));
+  }, [orderedColumns]);
   const hasNewRowDraft = useMemo(
     () => Object.values(newRowDraft).some(value => value.trim().length > 0),
     [newRowDraft],
@@ -365,7 +404,7 @@ export function FeedbackSheetPage({
       const loadedForm = await getFeedbackForm(selectedFormId);
       const form = isExperimenterMode
         ? loadedForm
-        : await ensureFixedFeedbackColumns(loadedForm);
+        : await seedDefaultFeedbackColumns(loadedForm);
       const loadedRows = await listAllFeedbackFormRows(selectedFormId, {
         jobId: activeJobId || undefined,
       });
@@ -463,7 +502,7 @@ export function FeedbackSheetPage({
         name: createDefaultFeedbackFormName(forms),
         description: null,
       });
-      const form = await ensureFixedFeedbackColumns(createdForm);
+      const form = await seedDefaultFeedbackColumns(createdForm);
       setSelectedFormId(form.formId);
       setSelectedForm(form);
       setFormDraft(createFormDraft(form));
@@ -490,10 +529,93 @@ export function FeedbackSheetPage({
         name,
         description: formDraft.description.trim() || null,
       });
-      const form = await ensureFixedFeedbackColumns(updatedForm);
+      const form = await seedDefaultFeedbackColumns(updatedForm);
       setSelectedForm(form);
       setFormDraft(createFormDraft(form));
       await loadForms();
+    } catch (actionError) {
+      setError(actionError);
+    } finally {
+      setPendingAction(null);
+    }
+  };
+
+  // ---------- Column management (manager mode) ----------
+  const addColumn = async () => {
+    if (!selectedForm) return;
+    const name = newColumnDraft.name.trim();
+    if (!name) {
+      setError(new Error('질문 이름을 입력하세요.'));
+      return;
+    }
+    const isDuplicateName = orderedColumns.some(
+      column => getColumnNameKey(column.name) === getColumnNameKey(name),
+    );
+    if (isDuplicateName) {
+      setError(new Error(`이미 "${name}" 질문이 있습니다.`));
+      return;
+    }
+
+    setPendingAction('add-column');
+    setError(null);
+    try {
+      // displayOrder 는 기존 최대값 뒤에 배치해 새 질문이 항상 마지막에 오게 한다.
+      const nextDisplayOrder = orderedColumns.reduce(
+        (max, column) => Math.max(max, column.displayOrder),
+        0,
+      ) + 10;
+      const form = await createFeedbackFormColumn(selectedForm.formId, {
+        name,
+        dataType: newColumnDraft.dataType,
+        isRequired: newColumnDraft.isRequired,
+        displayOrder: nextDisplayOrder,
+      });
+      setSelectedForm(form);
+      setNewColumnDraft(createNewColumnDraft());
+    } catch (actionError) {
+      setError(actionError);
+    } finally {
+      setPendingAction(null);
+    }
+  };
+
+  const saveColumn = async (column: FeedbackFormColumn) => {
+    if (!selectedForm) return;
+    const draft = columnDrafts[column.columnId];
+    if (!draft) return;
+    const name = draft.name.trim();
+    if (!name) {
+      setError(new Error('질문 이름을 입력하세요.'));
+      return;
+    }
+
+    setPendingAction(`save-column:${column.columnId}`);
+    setError(null);
+    try {
+      const form = await updateFeedbackFormColumn(selectedForm.formId, column.columnId, {
+        name,
+        dataType: draft.dataType,
+        isRequired: draft.isRequired,
+        displayOrder: draft.displayOrder,
+      });
+      setSelectedForm(form);
+    } catch (actionError) {
+      setError(actionError);
+    } finally {
+      setPendingAction(null);
+    }
+  };
+
+  const removeColumn = async (column: FeedbackFormColumn) => {
+    if (!selectedForm) return;
+
+    setPendingAction(`delete-column:${column.columnId}`);
+    setError(null);
+    try {
+      await deleteFeedbackFormColumn(selectedForm.formId, column.columnId);
+      // 삭제 응답은 form 전체가 아니라 {formId, columnId, deleted} 이므로 상세를 다시 읽는다.
+      const form = await getFeedbackForm(selectedForm.formId);
+      setSelectedForm(form);
     } catch (actionError) {
       setError(actionError);
     } finally {
@@ -1019,6 +1141,156 @@ export function FeedbackSheetPage({
                       </Button>
                     </div>
                   </div>
+
+                  <div className="rounded-[var(--pfm-radius-control,8px)] border border-[var(--pfm-border,#d9e2ec)] bg-white">
+                    <h3>
+                      <button
+                        type="button"
+                        className="flex min-h-11 w-full items-center justify-between gap-2 px-3 py-2 text-left"
+                        aria-expanded={isColumnEditorOpen}
+                        aria-controls="feedback-column-editor"
+                        onClick={() => setIsColumnEditorOpen(open => !open)}
+                      >
+                        <span className="flex items-center gap-1.5 text-xs font-semibold text-[var(--pfm-text,#132238)]">
+                          <ListChecks className="h-3.5 w-3.5" aria-hidden="true" />
+                          질문 항목 관리
+                        </span>
+                        <span className="text-[11px] text-[var(--pfm-text-muted,#5d6b7c)]">
+                          {orderedColumns.length}개 항목
+                        </span>
+                      </button>
+                    </h3>
+                    {isColumnEditorOpen && (
+                      <div id="feedback-column-editor" className="space-y-2 border-t border-[var(--pfm-border,#d9e2ec)] px-3 py-3">
+                        {orderedColumns.length === 0 && (
+                          <p className="text-xs text-[var(--pfm-text-muted,#5d6b7c)]">
+                            질문 항목이 없습니다. 아래에서 첫 항목을 추가하세요.
+                          </p>
+                        )}
+                        {orderedColumns.map((column) => {
+                          const draft = columnDrafts[column.columnId];
+                          if (!draft) return null;
+                          const isSavingColumn = pendingAction === `save-column:${column.columnId}`;
+                          const isDeletingColumn = pendingAction === `delete-column:${column.columnId}`;
+
+                          return (
+                            <div
+                              key={column.columnId}
+                              className="grid gap-2 rounded-[var(--pfm-radius-control,8px)] border border-[var(--pfm-border,#d9e2ec)] p-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto_auto_auto] sm:items-end"
+                            >
+                              <div>
+                                <Label htmlFor={`feedback-column-name-${column.columnId}`} className="text-[11px] text-[var(--pfm-text-muted,#5d6b7c)]">질문</Label>
+                                <Input
+                                  id={`feedback-column-name-${column.columnId}`}
+                                  value={draft.name}
+                                  onChange={(event) => setColumnDrafts(prev => ({
+                                    ...prev,
+                                    [column.columnId]: { ...prev[column.columnId], name: event.target.value },
+                                  }))}
+                                  className="mt-1 h-9 rounded-[var(--pfm-radius-control,8px)] border-[var(--pfm-border,#d9e2ec)] text-xs"
+                                />
+                              </div>
+                              <div>
+                                <Label htmlFor={`feedback-column-type-${column.columnId}`} className="text-[11px] text-[var(--pfm-text-muted,#5d6b7c)]">형식</Label>
+                                <select
+                                  id={`feedback-column-type-${column.columnId}`}
+                                  value={draft.dataType}
+                                  onChange={(event) => setColumnDrafts(prev => ({
+                                    ...prev,
+                                    [column.columnId]: { ...prev[column.columnId], dataType: event.target.value as FeedbackColumnDataType },
+                                  }))}
+                                  className="mt-1 h-9 w-full rounded-[var(--pfm-radius-control,8px)] border border-[var(--pfm-border,#d9e2ec)] bg-white px-2 text-xs"
+                                >
+                                  {FEEDBACK_COLUMN_DATA_TYPES.map(dataType => (
+                                    <option key={dataType} value={dataType}>{dataType}</option>
+                                  ))}
+                                </select>
+                              </div>
+                              <label className="flex min-h-11 items-center gap-1.5 text-xs text-[var(--pfm-text,#132238)]">
+                                <input
+                                  type="checkbox"
+                                  checked={draft.isRequired}
+                                  onChange={(event) => setColumnDrafts(prev => ({
+                                    ...prev,
+                                    [column.columnId]: { ...prev[column.columnId], isRequired: event.target.checked },
+                                  }))}
+                                  className="h-4 w-4"
+                                />
+                                필수
+                              </label>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="h-9 rounded-[var(--pfm-radius-control,8px)] text-xs [@media(pointer:coarse)]:h-11"
+                                disabled={!!pendingAction}
+                                onClick={() => void saveColumn(column)}
+                              >
+                                {isSavingColumn ? <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Save className="h-3.5 w-3.5" />}
+                                저장
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                className="h-9 w-9 rounded-[var(--pfm-radius-control,8px)] text-destructive [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+                                disabled={!!pendingAction}
+                                title={`"${column.name}" 질문 삭제`}
+                                onClick={() => requestGuardedAction(`"${column.name}" 질문 삭제`, () => removeColumn(column))}
+                              >
+                                {isDeletingColumn ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <Trash2 className="h-4 w-4" />}
+                              </Button>
+                            </div>
+                          );
+                        })}
+
+                        <div className="grid gap-2 rounded-[var(--pfm-radius-control,8px)] border border-dashed border-[var(--pfm-border,#d9e2ec)] p-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto_auto] sm:items-end">
+                          <div>
+                            <Label htmlFor="feedback-new-column-name" className="text-[11px] text-[var(--pfm-text-muted,#5d6b7c)]">새 질문</Label>
+                            <Input
+                              id="feedback-new-column-name"
+                              value={newColumnDraft.name}
+                              placeholder="예: 관찰된 미세조직"
+                              onChange={(event) => setNewColumnDraft(prev => ({ ...prev, name: event.target.value }))}
+                              className="mt-1 h-9 rounded-[var(--pfm-radius-control,8px)] border-[var(--pfm-border,#d9e2ec)] text-xs"
+                            />
+                          </div>
+                          <div>
+                            <Label htmlFor="feedback-new-column-type" className="text-[11px] text-[var(--pfm-text-muted,#5d6b7c)]">형식</Label>
+                            <select
+                              id="feedback-new-column-type"
+                              value={newColumnDraft.dataType}
+                              onChange={(event) => setNewColumnDraft(prev => ({ ...prev, dataType: event.target.value as FeedbackColumnDataType }))}
+                              className="mt-1 h-9 w-full rounded-[var(--pfm-radius-control,8px)] border border-[var(--pfm-border,#d9e2ec)] bg-white px-2 text-xs"
+                            >
+                              {FEEDBACK_COLUMN_DATA_TYPES.map(dataType => (
+                                <option key={dataType} value={dataType}>{dataType}</option>
+                              ))}
+                            </select>
+                          </div>
+                          <label className="flex min-h-11 items-center gap-1.5 text-xs text-[var(--pfm-text,#132238)]">
+                            <input
+                              type="checkbox"
+                              checked={newColumnDraft.isRequired}
+                              onChange={(event) => setNewColumnDraft(prev => ({ ...prev, isRequired: event.target.checked }))}
+                              className="h-4 w-4"
+                            />
+                            필수
+                          </label>
+                          <Button
+                            type="button"
+                            size="sm"
+                            className="h-9 rounded-[var(--pfm-radius-control,8px)] bg-[var(--pfm-primary,#07539a)] text-xs font-semibold text-white hover:brightness-95 [@media(pointer:coarse)]:h-11"
+                            disabled={!!pendingAction || !newColumnDraft.name.trim()}
+                            onClick={() => void addColumn()}
+                          >
+                            {pendingAction === 'add-column' ? <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Plus className="h-3.5 w-3.5" />}
+                            추가
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </div>
               )}
             </section>
@@ -1043,7 +1315,7 @@ export function FeedbackSheetPage({
                         type="button"
                         size="sm"
                         className="h-9 rounded-[var(--pfm-radius-control,8px)] bg-[var(--pfm-primary,#07539a)] text-xs font-semibold text-white hover:brightness-95 [@media(pointer:coarse)]:h-11"
-                        disabled={pendingAction === 'save-row' || !activeJobId || orderedColumns.length !== FIXED_FEEDBACK_COLUMNS.length}
+                        disabled={pendingAction === 'save-row' || !activeJobId || orderedColumns.length === 0}
                         onClick={() => void saveNewRow()}
                       >
                         {pendingAction === 'save-row' ? <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Check className="h-3.5 w-3.5" />}

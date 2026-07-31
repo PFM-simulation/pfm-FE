@@ -61,6 +61,7 @@ import {
   getSimulationInputPreview,
   getSimulationInputTemplate,
   getSimulationParameterDictionary,
+  getThermodynamicDatabases,
   LAB_SIMULATION_PREVIEW_FILENAME,
   listSimulationInputTemplates,
   replaceManualSimulationParameters,
@@ -73,6 +74,7 @@ import {
   type HistoricalJobInputPayload,
   isActiveJobStatus,
   isCancellableJobStatus,
+  updateJobTitle,
   isTerminalJobStatus,
   listSimulationJobs,
   submitSimulationJob,
@@ -388,6 +390,9 @@ export function Simulation2Page({
   const [firstTimestepReadyResultId, setFirstTimestepReadyResultId] = useState<string | null>(null);
   const firstTimestepPrefetchedResultIdRef = useRef<string | null>(null);
   const [manualInputTemplates, setManualInputTemplates] = useState<SimulationInputTemplateSummary[]>([]);
+  const [thermodynamicDatabases, setThermodynamicDatabases] = useState<string[]>([]);
+  const [isLoadingThermodynamicDatabases, setIsLoadingThermodynamicDatabases] = useState(false);
+  const [thermodynamicDatabaseError, setThermodynamicDatabaseError] = useState<string | null>(null);
   const [isBlankTemplateSelected, setIsBlankTemplateSelected] = useState(false);
   const [isHistoricalImportOpen, setIsHistoricalImportOpen] = useState(false);
   const historicalImportOpenerRef = useRef<HTMLElement | null>(null);
@@ -1105,6 +1110,14 @@ export function Simulation2Page({
     workflow.simulationId,
   ]);
 
+  // 실행(Job) 이름 변경. 제목은 job 목록 재조회로 반영되므로 refresh key 만 올린다.
+  // 오류는 호출한 인라인 편집 UI 가 표시하도록 그대로 던진다.
+  const renameJobById = useCallback(async (jobId: string, title: string) => {
+    await updateJobTitle(jobId, { title });
+    setJobResultRefreshKey(key => key + 1);
+    setSimulationListRefreshKey(key => key + 1);
+  }, []);
+
   const handleSelectResult = useCallback((result: ResultSummary) => {
     setSelectedResultSummary(result);
     setSelectedResultField(null);
@@ -1262,6 +1275,30 @@ export function Simulation2Page({
 
     return () => { cancelled = true; };
   }, [editableParams?.inputTemplate, manualInputTemplates.length]);
+
+  // ---------- Fetch Lab thermodynamic database list ----------
+  // 실행 검토 다이얼로그를 처음 열 때만 조회한다. Lab 카탈로그 조회는 비용이 있고
+  // 실행 흐름에 들어오지 않는 사용자에게는 필요하지 않다.
+  useEffect(() => {
+    if (!isRunReviewOpen || thermodynamicDatabases.length > 0 || isLoadingThermodynamicDatabases) return;
+
+    let cancelled = false;
+    setIsLoadingThermodynamicDatabases(true);
+    setThermodynamicDatabaseError(null);
+    void getThermodynamicDatabases()
+      .then((response) => {
+        if (!cancelled) setThermodynamicDatabases(response.tdbFiles);
+      })
+      .catch((catalogError) => {
+        // TDB 선택은 optional 이라 실패해도 실행을 막지 않고 안내만 남긴다.
+        if (!cancelled) setThermodynamicDatabaseError(normalizeApiError(catalogError).userMessage);
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingThermodynamicDatabases(false);
+      });
+
+    return () => { cancelled = true; };
+  }, [isRunReviewOpen, isLoadingThermodynamicDatabases, thermodynamicDatabases.length]);
 
   // ---------- Fetch input file preview ----------
   useEffect(() => {
@@ -1520,6 +1557,9 @@ export function Simulation2Page({
         ...(metadata.description ? { description: metadata.description } : {}),
         // 시각화는 사용자가 명시적으로 [시각화 열기] 를 눌러야 생성. 백엔드 자동 viz 도 비활성.
         autoVisualization: false,
+        // 미선택 항목은 필드를 생략해 Lab 기본 동작(템플릿 기본 TDB, 자동 노드 배정)을 따른다.
+        ...(metadata.tdbFile ? { tdbFile: metadata.tdbFile } : {}),
+        ...(metadata.mpiNodes.length > 0 ? { mpiNodes: metadata.mpiNodes } : {}),
       });
 
       const newWarnings = extractWarnings(data);
@@ -2961,6 +3001,9 @@ export function Simulation2Page({
       warningCount={workflow.warnings.length}
       isVerifying={isRunReviewVerifying}
       error={runReviewError}
+      thermodynamicDatabases={thermodynamicDatabases}
+      isLoadingThermodynamicDatabases={isLoadingThermodynamicDatabases}
+      thermodynamicDatabaseError={thermodynamicDatabaseError}
       onOpenChange={handleRunReviewOpenChange}
       onConfirm={confirmSimulationRun}
       onCloseAutoFocus={(event) => {
@@ -3014,6 +3057,7 @@ export function Simulation2Page({
           onNewSession={handleNewSession}
           onSelectSimulation={handleSelectSimulation}
           onCancelJob={cancelJobById}
+          onRenameJob={renameJobById}
           onDeletedSession={handleDeletedSession}
           onRenamedSession={handleRenamedSession}
         />

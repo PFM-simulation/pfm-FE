@@ -39,6 +39,7 @@ import {
   type DeleteChatSessionResponse,
   type UpdateChatSessionResponse,
 } from '@/lib/api/chatSessions';
+import { normalizeApiError } from '@/lib/api/errors';
 import {
   listSimulationJobs,
   type JobStatus,
@@ -75,6 +76,7 @@ interface SimulationTreeSidebarProps {
   onNewSession: () => void;
   onSelectSimulation: (simulation: SimulationSummary) => void;
   onCancelJob: (jobId: string) => void;
+  onRenameJob?: (jobId: string, title: string) => Promise<void>;
   onDeletedSession?: (
     session: ChatSessionSummary,
     response: DeleteChatSessionResponse,
@@ -238,6 +240,7 @@ function SimulationTreeSidebarContent({
   onNewSession,
   onSelectSimulation,
   onCancelJob,
+  onRenameJob,
   onDeletedSession,
   onRenamedSession,
 }: SimulationTreeSidebarProps & { jobResults: SimulationJobResultsState }) {
@@ -815,6 +818,7 @@ function SimulationTreeSidebarContent({
                           onJobPageChange={setJobPage}
                           onSelectSimulation={onSelectSimulation}
                           onCancelJob={onCancelJob}
+                          onRenameJob={onRenameJob}
                         />
                       ) : (
                         <p className="px-2 py-2 text-xs text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.sidebar.noSimulation')}</p>
@@ -875,6 +879,7 @@ function SimulationTreeSimulation({
   onJobPageChange,
   onSelectSimulation,
   onCancelJob,
+  onRenameJob,
 }: {
   simulation: SimulationNode;
   currentSimulationId: string | null;
@@ -887,6 +892,7 @@ function SimulationTreeSimulation({
   onJobPageChange: (simulationId: string, page: number) => void;
   onSelectSimulation: (simulation: SimulationSummary) => void;
   onCancelJob: (jobId: string) => void;
+  onRenameJob?: (jobId: string, title: string) => Promise<void>;
 }) {
   const { language, t } = useOptionalLanguage();
   const meta = SIMULATION_STATUS_META[simulation.status];
@@ -933,6 +939,7 @@ function SimulationTreeSimulation({
                   active={job.id === currentJobId}
                   actionsDisabled={actionsDisabled}
                   onCancelJob={onCancelJob}
+                  onRenameJob={onRenameJob}
                 />
               ))}
               {simulation.jobs.length > JOB_TREE_PAGE_SIZE && (
@@ -978,16 +985,115 @@ function SimulationTreeJob({
   active,
   actionsDisabled,
   onCancelJob,
+  onRenameJob,
 }: {
   job: JobNode;
   active: boolean;
   actionsDisabled: boolean;
   onCancelJob: (jobId: string) => void;
+  onRenameJob?: (jobId: string, title: string) => Promise<void>;
 }) {
   const { t } = useOptionalLanguage();
   const meta = JOB_STATUS_META[job.status];
   const StatusIcon = meta.Icon;
   const canCancel = job.status === 'submitted' || job.status === 'pending' || job.status === 'running';
+  const [isEditingTitle, setIsEditingTitle] = useState(false);
+  const [titleDraft, setTitleDraft] = useState(job.title);
+  const [isSavingTitle, setIsSavingTitle] = useState(false);
+  const [renameError, setRenameError] = useState<string | null>(null);
+  const renameErrorId = `job-rename-error-${job.id}`;
+
+  const startJobRename = () => {
+    setTitleDraft(job.title);
+    setRenameError(null);
+    setIsEditingTitle(true);
+  };
+
+  const cancelJobRename = () => {
+    setIsEditingTitle(false);
+    setRenameError(null);
+  };
+
+  const saveJobRename = async () => {
+    if (!onRenameJob) return;
+    const nextTitle = titleDraft.trim();
+    if (!nextTitle) {
+      setRenameError(t('simulation2.sidebar.jobTitleRequired'));
+      return;
+    }
+    if (nextTitle === job.title) {
+      setIsEditingTitle(false);
+      return;
+    }
+
+    setIsSavingTitle(true);
+    setRenameError(null);
+    try {
+      await onRenameJob(job.id, nextTitle);
+      setIsEditingTitle(false);
+    } catch (error) {
+      setRenameError(normalizeApiError(error).userMessage);
+    } finally {
+      setIsSavingTitle(false);
+    }
+  };
+
+  if (isEditingTitle) {
+    return (
+      <div className="flex min-w-0 flex-col gap-1 px-2 py-1.5">
+        <div className="flex min-w-0 items-center gap-1">
+          <Input
+            autoFocus
+            value={titleDraft}
+            maxLength={200}
+            disabled={isSavingTitle}
+            aria-label={`${job.title} ${t('simulation2.sidebar.renameJobAriaSuffix')}`}
+            aria-invalid={renameError ? true : undefined}
+            aria-describedby={renameError ? renameErrorId : undefined}
+            className="h-9 min-w-0 flex-1 border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface,#fff)] px-2 text-[13px] [@media(pointer:coarse)]:h-11"
+            onChange={(event) => setTitleDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                void saveJobRename();
+              }
+              if (event.key === 'Escape') {
+                event.preventDefault();
+                cancelJobRename();
+              }
+            }}
+          />
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-9 w-9 shrink-0 text-[var(--pfm-primary,#1d4ed8)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+            disabled={isSavingTitle}
+            title={t('simulation2.sidebar.saveTitle')}
+            onClick={() => void saveJobRename()}
+          >
+            {isSavingTitle
+              ? <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
+              : <Check className="h-3.5 w-3.5" />}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-9 w-9 shrink-0 text-[var(--pfm-text-muted,#64748b)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+            disabled={isSavingTitle}
+            title={t('simulation2.sidebar.cancelTitle')}
+            onClick={cancelJobRename}
+          >
+            <X className="h-3.5 w-3.5" />
+          </Button>
+        </div>
+        {renameError && (
+          <p id={renameErrorId} role="alert" className="px-1 text-xs text-red-600">{renameError}</p>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div
@@ -999,6 +1105,19 @@ function SimulationTreeJob({
       <StatusIcon className={`h-3.5 w-3.5 shrink-0 ${meta.className} ${job.status === 'running' ? 'animate-spin motion-reduce:animate-none' : ''}`} />
       <span className="min-w-0 flex-1 truncate" title={job.title}>{job.title}</span>
       <StatusBadge label={meta.label} className={meta.className} />
+      {onRenameJob && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="h-9 w-9 shrink-0 text-[var(--pfm-text-muted,#64748b)] hover:text-[var(--pfm-primary,#1d4ed8)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+          disabled={actionsDisabled}
+          title={t('simulation2.sidebar.renameJob')}
+          onClick={startJobRename}
+        >
+          <Pencil className="h-3 w-3" />
+        </Button>
+      )}
       {canCancel && (
         <Button
           type="button"

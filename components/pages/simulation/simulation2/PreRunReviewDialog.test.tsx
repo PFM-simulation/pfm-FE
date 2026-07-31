@@ -38,6 +38,8 @@ describe('PreRunReviewDialog', () => {
     expect(props.onConfirm).toHaveBeenCalledWith({
       title: 'Al-Si solidification',
       description: null,
+      tdbFile: null,
+      mpiNodes: [],
     });
   });
 
@@ -54,6 +56,8 @@ describe('PreRunReviewDialog', () => {
     expect(props.onConfirm).toHaveBeenLastCalledWith({
       title: 'Al-Si solidification',
       description: null,
+      tdbFile: null,
+      mpiNodes: [],
     });
 
     await user.type(titleInput, '  Cooling-rate comparison  ');
@@ -64,6 +68,8 @@ describe('PreRunReviewDialog', () => {
     expect(props.onConfirm).toHaveBeenCalledWith({
       title: 'Cooling-rate comparison',
       description: 'Compare the slower cooling profile.',
+      tdbFile: null,
+      mpiNodes: [],
     });
   });
 

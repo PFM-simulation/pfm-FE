@@ -28,6 +28,7 @@ const mocks = vi.hoisted(() => ({
   getSimulation: vi.fn(),
   getSimulationInputPreview: vi.fn(),
   getSimulationParameterDictionary: vi.fn(),
+  getThermodynamicDatabases: vi.fn(),
   listSimulationInputTemplates: vi.fn(),
   getSimulationInputTemplate: vi.fn(),
   replaceManualSimulationParameters: vi.fn(),
@@ -154,6 +155,7 @@ vi.mock('@/lib/api/simulations', () => ({
   getSimulation: mocks.getSimulation,
   getSimulationInputPreview: mocks.getSimulationInputPreview,
   getSimulationParameterDictionary: mocks.getSimulationParameterDictionary,
+  getThermodynamicDatabases: mocks.getThermodynamicDatabases,
   listSimulationInputTemplates: mocks.listSimulationInputTemplates,
   getSimulationInputTemplate: mocks.getSimulationInputTemplate,
   replaceManualSimulationParameters: mocks.replaceManualSimulationParameters,
@@ -595,6 +597,7 @@ describe('Simulation2Page chat input', () => {
       expectedProcessCount: null,
     });
     mocks.getSimulationParameterDictionary.mockResolvedValue(manualParameterDictionary);
+    mocks.getThermodynamicDatabases.mockResolvedValue({ databaseCount: 1, tdbFiles: ['AlSi.tdb'] });
     mocks.listSimulationInputTemplates.mockResolvedValue(manualInputTemplates);
     mocks.getSimulationInputTemplate.mockResolvedValue(manualInputTemplateDetail);
     mocks.replaceManualSimulationParameters.mockResolvedValue(createManualReadySimulation());
