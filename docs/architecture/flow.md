@@ -67,6 +67,7 @@
 - Validation: dictionary/template version, official case family, full public identity, literal 안전성, 저장된 legacy snapshot의 atomic migration은 backend가 authoritative하게 검증한다. frontend는 label에서 type/unit/default/range를 추론하거나 legacy 값을 raw key로 변환하지 않는다.
 - Empty state: 사용자는 수동 입력과 Chat 기반 초안 생성 중 하나를 선택할 수 있다.
 - Restore/migration: current canonical snapshot은 저장 출처와 무관하게 exact shape를 만족하고 local draft의 dictionary/template version과 ordered identity가 일치할 때만 복원한다. 기존 server legacy payload의 migration은 valid manual PUT 내부에서 backend만 수행한다.
+- 재개 흐름에서는 채팅 메시지가 없고 수동 파라미터 값이 존재하면 워크벤치 기본 탭을 `Parameters`로 설정한다. 이 경우 저장/실행은 수동 파라미터 세션 플래그로 허용하며, chat 기반 미리보기 없이도 즉시 저장/실행이 가능해야 한다.
 - Error state: dictionary/template `503`은 upstream availability 오류로 표시하고 static fallback을 만들지 않는다. create/PUT/validation 오류는 editable draft와 API error details에 남기며 job을 제출하지 않는다. `parameters.contract`와 `inputName`은 control을 만들지 않고 raw 진단 path는 `sourceField`에만 남긴다.
 - Retry or recovery: 입력 변경은 `localStorage`에 보존되며 PUT 실패 후에도 수정·재저장할 수 있다. 실행 전 서버 snapshot이 바뀌면 최신 값을 다시 검토해야 한다. Job create timeout/network/502(HTTP 408/504 포함)는 아래 Job Monitoring 흐름에서 목록을 재조정하며 같은 POST를 자동 재전송하지 않는다.
 - Side effects: dictionary/template read와 local draft 편집은 session을 전환하거나 서버 simulation 상태를 바꾸지 않는다. 최초 Save에서만 simulation을 현재 chat session에 연결해 생성하고, session이 없는 수동 진입에서만 backend의 자동 session 생성을 허용한다. valid manual PUT 성공 뒤에만 job 실행을 시도한다.
@@ -445,13 +446,14 @@
   6. 사용자가 별도 `시각화 열기` 액션을 누르면 `getResult(resultId)`로 lightweight detail과 field 후보를 다시 확인한다.
   7. 사용자가 Result Explorer에서 detail 응답에 포함된 field 후보를 골랐고 그 field가 실제 후보에 있으면 우선 사용한다. 없으면 `phase`가 실제 field 후보에 있을 때만 `phase`를 사용하고, 아니면 첫 field를 사용한다. field 후보가 없으면 visualization 생성 요청을 보내지 않는다.
   8. field가 결정되면 `Simulation2Page`는 backend visualization session을 만들지 않고 `ResultWorkspace`에 `resultId`, `fieldName`, `fieldsAvailable`만 전달한다.
+  8-1. `시각화 열기` 버튼은 `ResultWorkspace`의 VTK 뷰어가 첫 번째 타임스텝 로딩 완료를 보고한 뒤에만 활성화한다. 버튼은 visualization availability만으로 켜지지 않으며, `resultId` 기반 캐시가 실제 ready 상태를 만들 때까지 비활성 상태를 유지한다.
   9. `VtkResultViewer`가 열리면 `VtkRequestCache`가 `listResultFieldTimesteps(resultId, fieldName)`로 count metadata를 조회하고, `listResultFieldTimestepLabels`가 paginated field files API를 끝까지 순회해 `items[].timestep` 실제 label을 수집한다. `total_timesteps`로 `0..N-1` label을 생성하지 않는다.
      - 10초 주기 metadata polling은 silent background refresh로 처리하며 현재 렌더링된 scene 위에 VTK loading overlay를 표시하지 않는다. 최초 viewer 로드와 사용자의 수동 metadata refresh는 pending UI를 표시할 수 있다.
-  10. 사용자가 field를 변경하면 `useVtkTimestepCache`는 metadata/content cache를 새 field 기준으로 초기화하되, 새 field의 실제 label 목록에 기존 current label이 있으면 유지한다. 없으면 새 field의 첫 실제 label로 보정한다.
+  10. 사용자가 field를 변경하면 `useVtkTimestepCache`는 metadata/content cache를 새 field 기준으로 초기화하되, 새 field의 실제 label 목록에 기존 current label이 있으면 유지한다. 없으면 새 field의 첫 실제 label로 보정한다. 타임스텝 label catalog는 count API 뒤 `listResultFieldTimestepLabels`로 생성되며, 우선 로컬 캐시된 label 배열을 사용해 현재 화면 진입을 지연하지 않는다.
   11. `useVtkCachePreferences`는 기존 브라우저 저장값과 기본 이전 5/이후 5 설정을 읽어 viewer에 전달한다. Timestep 이동 stride는 숫자 label에 더하거나 빼는 값이 아니라 정렬된 label 배열에서 건너뛸 위치 수다. Cache window도 current label의 배열 위치에서 이전/다음 stride 배수 위치를 선택한다.
-  12. 사용자가 새 timestep을 선택하거나 cache step을 줄이면 `useVtkTimestepCache`는 새 buffer prefetch를 멈추고 window 밖의 in-flight buffer request를 abort한다. 현재의 실제 label을 `getResultFieldTimestepContent(resultId, fieldName, currentTimestep, { includePieces: true, signal })`에 그대로 전달하며, 같은 label의 buffer request가 이미 진행 중이면 재사용한다.
-  13. 이 current content가 `ready`가 되면 `VtkResultViewer`가 해당 VTK 파일을 먼저 렌더링한다.
-  14. 렌더링이 끝난 뒤 `VtkResultViewer`가 `prefetchBufferedTimesteps` intent를 호출하고, 그때 같은 사용자 설정 cache window의 주변 buffer timestep만 후속으로 `getResultFieldTimestepContent(resultId, fieldName, timestep, { includePieces: true, signal })`로 가져온다.
+  12. 사용자가 새 timestep을 선택하거나 cache step을 줄이면 `useVtkTimestepCache`는 새 buffer prefetch를 멈추고 window 밖의 in-flight buffer request를 abort한다. 현재의 실제 label을 `getResultFieldTimestepContent(resultId, fieldName, currentTimestep, { includePieces: false, signal })`에 먼저 전달하고, 동일 label의 재요청은 최신 current로 승격한다.
+  13. Current content가 `ready`로 먼저 오면 `VtkResultViewer`가 해당 VTK 파일을 먼저 렌더링하고, piece metadata가 불완전하면 같은 timestep에 대해 `includePieces: true`로 보강 요청을 이어받는다.
+  14. 렌더링이 끝나면 `VtkResultViewer`가 `prefetchBufferedTimesteps` intent를 호출하고, 그때 같은 사용자 설정 cache window의 주변 buffer timestep만 후속으로 `getResultFieldTimestepContent(resultId, fieldName, timestep, { includePieces: true, signal })`로 가져온다.
   15. timeline slider drag는 draft 값만 바꾸고 약 450ms debounce 또는 slider commit 이후에만 현재 timestep을 확정한다. 사용자의 non-negative integer 직접 입력은 실제 label 목록에서 가장 가까운 label로 보정된다. 따라서 drag 중 모든 중간 값에 대해 content API를 호출하지 않고, content path에는 count-generated index가 아닌 실제 label만 전달한다.
   16. 선택된 timestep content 로드가 실패하면 `VtkResultViewer`는 실패 timestep을 유지하지 않고 이동 전 timestep으로 되돌린 뒤 destructive toast로 실패를 안내한다. 이 content 실패는 viewer 내부의 빨간 fallback/error panel로 표시하지 않는다.
   17. API 서버가 반환한 PVTR root XML과 VTR piece XML은 브라우저에서 `DOMParser`로 해석하고, VTK.js `PolyData` points와 가능한 surface quad cells로 변환해 `vtkMapper`/`vtkActor`/`vtkGenericRenderWindow`로 렌더링한다. timestep content 응답에 `physical_time`이 있으면 이를 현재 timestep의 실제 물리 시간으로 view model에 우선 보관하고, 없으면 VTK FieldData 또는 TimeValue 계열 메타데이터를 fallback으로 사용한다. 둘 다 없으면 timestep index를 시간으로 추정하지 않는다.

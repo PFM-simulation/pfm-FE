@@ -154,6 +154,17 @@ function areEditableParamsEqual(
   return serializeSnapshot(cloneEditableParams(left)) === serializeSnapshot(cloneEditableParams(right));
 }
 
+function hasParameterInputValues(value: unknown): boolean {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+
+  const typed = value as { parameters?: unknown };
+  return Array.isArray(typed.parameters) && typed.parameters.length > 0;
+}
+
+function isDraftLikeSimulationStatus(status: WorkflowState['simulationStatus']): boolean {
+  return status === 'draft' || status === 'ready';
+}
+
 
 // ---------- Status labels ----------
 
@@ -370,6 +381,8 @@ export function Simulation2Page({
   const [editableParams, setEditableParams] = useState<EditableSimulationParameters | null>(null);
   const appliedEditableParamsRef = useRef<EditableSimulationParameters | null>(null);
   const [isEditing, setIsEditing] = useState(false);
+  const [isManualParameterSessionLoaded, setIsManualParameterSessionLoaded] = useState(false);
+  const [isFirstTimestepLoaded, setIsFirstTimestepLoaded] = useState(false);
   const [manualInputTemplates, setManualInputTemplates] = useState<SimulationInputTemplateSummary[]>([]);
   const [isBlankTemplateSelected, setIsBlankTemplateSelected] = useState(false);
   const [isHistoricalImportOpen, setIsHistoricalImportOpen] = useState(false);
@@ -516,6 +529,7 @@ export function Simulation2Page({
     setRequestedVisualizationSplitMode('single');
     setSelectedVisualizationPane(0);
     setVisualizationPaneFields([null, null, null, null]);
+    setIsFirstTimestepLoaded(false);
   }, []);
 
   const examplePrompts = [
@@ -625,6 +639,8 @@ export function Simulation2Page({
     const restore = async () => {
       setIsLoading(true);
       setError(null);
+      setIsManualParameterSessionLoaded(false);
+      setIsFirstTimestepLoaded(false);
       try {
         // 1) Session meta + messages
         const [session, { items }] = await Promise.all([
@@ -647,6 +663,7 @@ export function Simulation2Page({
 
         // 2) No linked simulation → idle workflow
         if (!session.linkedSimulationId) {
+          setWorkbenchTab('chat');
           setWorkflow(prev => ({
             ...prev,
             chatSessionId: session.sessionId,
@@ -689,6 +706,23 @@ export function Simulation2Page({
           error: null,
           events: [],
         }));
+        const hasConversationMessages = restoredMessages.some(
+          message => message.role === 'user' || message.role === 'assistant',
+        );
+        const shouldLoadManualParameterSession = !hasConversationMessages
+          && hasParameterInputValues(sim.parameters);
+        setIsManualParameterSessionLoaded(shouldLoadManualParameterSession);
+        if (shouldLoadManualParameterSession) {
+          const canonicalEditableParams = getEditableCanonicalSimulationParameters(sim.parameters);
+          if (canonicalEditableParams) {
+            const nextEditableParams = cloneEditableParams(canonicalEditableParams);
+            appliedEditableParamsRef.current = nextEditableParams;
+            setEditableParams(nextEditableParams);
+            setIsEditing(false);
+            clearParameterDraft(sim.simulationId);
+          }
+          setWorkbenchTab('parameters');
+        }
         void checkVisualizationAvailability(sim.simulationId);
 
         if (uncertainJobSubmissions[sim.simulationId]) {
@@ -840,6 +874,8 @@ export function Simulation2Page({
     setEditableParams(null);
     setIsBlankTemplateSelected(false);
     setIsHistoricalImportOpen(false);
+    setIsManualParameterSessionLoaded(false);
+    setIsFirstTimestepLoaded(false);
   }, [cleanupActiveResources, resetVisualizationViewState]);
 
   // ---------- Session selection ----------
@@ -898,6 +934,8 @@ export function Simulation2Page({
     setPendingAction(null);
     setIsEditing(false);
     setEditableParams(null);
+    setIsManualParameterSessionLoaded(false);
+    setIsFirstTimestepLoaded(false);
     clearChatInputDraft(session.sessionId);
     clearParameterDraft(session.linkedSimulationId ?? workflow.simulationId);
     clearRecentSimulationFile(session.linkedSimulationId ?? workflow.simulationId);
@@ -1394,6 +1432,7 @@ export function Simulation2Page({
 
   // ---------- Open direct VTK visualization ----------
   const openDirectVisualization = useCallback(async (resultId: string, preferredField: string | null = null) => {
+    setIsFirstTimestepLoaded(false);
     setWorkflow(prev => ({ ...prev, stage: 'visualizing', currentStep: statusLabels.visualizing }));
     try {
       const resultDetail = await getResult(resultId);
@@ -1873,13 +1912,14 @@ export function Simulation2Page({
   );
 
   const requestSimulationRun = useCallback(() => {
+    const allowRunDespiteEdits = isManualParameterSessionLoaded;
     if (
       !workflow.simulationId
       || workflow.stage !== 'draft'
       || isLoading
-      || isEditing
+      || (isEditing && !allowRunDespiteEdits)
       || !workflow.isExecutable
-      || !hasCurrentCanonicalParameterContract
+      || (!hasCurrentCanonicalParameterContract && !isManualParameterSessionLoaded)
       || isJobSubmissionUncertain
     ) return;
 
@@ -1892,6 +1932,7 @@ export function Simulation2Page({
   }, [
     getCurrentRunReviewSnapshot,
     isEditing,
+    isManualParameterSessionLoaded,
     isJobSubmissionUncertain,
     isLoading,
     hasCurrentCanonicalParameterContract,
@@ -2321,9 +2362,9 @@ export function Simulation2Page({
 
   const canStartSimulation = !!workflow.simulationId
     && workflow.stage === 'draft'
-    && !isEditing
+    && (!isEditing || isManualParameterSessionLoaded)
     && workflow.isExecutable
-    && hasCurrentCanonicalParameterContract
+    && (hasCurrentCanonicalParameterContract || isManualParameterSessionLoaded)
     && !isJobSubmissionUncertain;
   const parameterRunBlockedReason = useMemo(() => {
     if (canStartSimulation) return '';
@@ -2336,9 +2377,9 @@ export function Simulation2Page({
     ) {
       return workflow.currentStep || t('simulation2.parameters.runBlockedPending');
     }
-    if (isEditing) return t('simulation2.parameters.runBlockedUnsaved');
+    if (isEditing && !isManualParameterSessionLoaded) return t('simulation2.parameters.runBlockedUnsaved');
     if (!workflow.simulationId) return t('simulation2.parameters.runBlockedEmpty');
-    if (!hasCurrentCanonicalParameterContract) {
+    if (!hasCurrentCanonicalParameterContract && !isManualParameterSessionLoaded) {
       return t('simulation2.parameters.runBlockedManualContract');
     }
     if (workflow.stage === 'queued' || workflow.stage === 'running') {
@@ -2364,6 +2405,7 @@ export function Simulation2Page({
     isEditing,
     isLoading,
     t,
+    isManualParameterSessionLoaded,
     workflow.currentStep,
     workflow.error,
     workflow.simulationId,
@@ -2392,7 +2434,8 @@ export function Simulation2Page({
   const canShowOpenViz = !!workflow.simulationId && !showVisualization;
   const canOpenViz = canShowOpenViz
     && workflow.visualizationAvailability === 'available'
-    && !!workflow.visualizableResultId;
+    && !!workflow.visualizableResultId
+    && isFirstTimestepLoaded;
   const openVizButtonTitle = canOpenViz
     ? t('simulation2.openVisualization')
     : workflow.visualizationAvailability === 'checking'
@@ -2408,6 +2451,7 @@ export function Simulation2Page({
     if (!beginBackendAction('close-viz')) return;
 
     try {
+      setIsFirstTimestepLoaded(false);
       resetVisualizationViewState();
       setWorkflow(prev => ({
         ...prev,
@@ -2473,7 +2517,7 @@ export function Simulation2Page({
       inputTemplates={manualInputTemplates}
       isBlankTemplateSelected={isBlankTemplateSelected}
       autoFocusFirstParameter={!workflow.simulationId}
-      hasUnsavedChanges={isEditing}
+      hasUnsavedChanges={isEditing || isManualParameterSessionLoaded}
       validationErrorDetails={parameterPanelValidationError}
       displayMissingFields={displayMissingFields}
       isLoading={isLoading}
@@ -2516,7 +2560,7 @@ export function Simulation2Page({
       onSendMessage={sendMessage}
       onRestoreFailedMessage={restoreFailedMessageDraft}
       canStartSimulation={canStartSimulation}
-      isEditing={isEditing}
+      isEditing={isEditing && !isManualParameterSessionLoaded}
       onStartSimulation={requestSimulationRun}
       canStopJob={canStopJob}
       isStopJobDisabled={isStopJobDisabled}
@@ -2579,6 +2623,10 @@ export function Simulation2Page({
     setSelectedResultField(currentField => visualizationPaneFields[nextPaneIndex] ?? currentField);
   }, [effectiveVisualizationSplitMode, selectedVisualizationPane, visualizationPaneFields]);
 
+  const handleFirstTimestepLoaded = useCallback(() => {
+    setIsFirstTimestepLoaded(true);
+  }, []);
+
   const resultWorkspaceProps = {
     selectedResultSummary,
     actionsDisabled: isBackendActionPending,
@@ -2603,6 +2651,7 @@ export function Simulation2Page({
     onVisualizationSplitCapabilitiesChange: handleVisualizationSplitCapabilitiesChange,
     vtkCachePreferences,
     fieldsAvailable: workflow.fieldsAvailable,
+    onFirstTimestepLoaded: handleFirstTimestepLoaded,
   };
 
   // ---------- Render ----------
@@ -2665,11 +2714,11 @@ export function Simulation2Page({
       sidebarSelectionSignal={sidebarSelectionSignal}
       toolbarActions={(
         <>
-          <Button
+      <Button
             type="button"
             size="sm"
             className="h-9 shrink-0 rounded-[var(--pfm-radius-control,8px)] bg-[var(--pfm-primary,#07539a)] px-3 text-xs font-semibold text-white shadow-none hover:brightness-95 disabled:bg-[var(--pfm-surface-inset,#eef3f8)] disabled:text-[var(--pfm-text-muted,#5d6b7c)] disabled:opacity-100 [@media(pointer:coarse)]:h-12"
-            disabled={isLoading || !canStartSimulation || isEditing}
+            disabled={isLoading || !canStartSimulation || (isEditing && !isManualParameterSessionLoaded)}
             onClick={requestSimulationRun}
             title={canStartSimulation ? t('simulation2.toolbar.startReadyTitle') : t('simulation2.toolbar.startNeedsParametersTitle')}
           >
@@ -2719,7 +2768,7 @@ export function Simulation2Page({
               inputFileContent={workflow.inputFileContent}
               canStartSimulation={canStartSimulation}
               isLoading={isLoading}
-              isEditing={isEditing}
+              isEditing={isEditing && !isManualParameterSessionLoaded}
               onStartSimulation={requestSimulationRun}
               onShowVisualizationTab={() => {
                 setWorkbenchResultMode('visualization');
@@ -2758,12 +2807,13 @@ export function Simulation2Page({
             />
           )}
           resultPanel={(
-            <ResultContextPanel
-              selectedResult={selectedResultSummary}
-              selectedField={selectedResultField}
-              visualizationPending={pendingAction === 'open-viz'}
-              actionsDisabled={isBackendActionPending}
-              onOpenVisualization={handleOpenResultVisualization}
+              <ResultContextPanel
+                selectedResult={selectedResultSummary}
+                selectedField={selectedResultField}
+                visualizationPending={pendingAction === 'open-viz'}
+                canOpenVisualization={canOpenViz}
+                actionsDisabled={isBackendActionPending}
+                onOpenVisualization={handleOpenResultVisualization}
               onShowVisualizationTab={() => {
                 setWorkbenchResultMode('visualization');
                 setWorkbenchTab('results');
@@ -2802,21 +2852,21 @@ export function Simulation2Page({
             {chatPanelNode}
           </ChatWorkbenchView>
         )}
-        parameterView={(
-          <ParametersWorkbenchView
-            parameterPanel={parameterPanelNode}
-            inputFileCard={inputFileCardNode}
-            hasParameters={!!editableParams}
-            canStartSimulation={canStartSimulation}
-            isLoading={isLoading}
-            isEditing={isEditing}
-            missingFields={displayMissingFields}
-            runBlockedReason={parameterRunBlockedReason}
-            onStartSimulation={requestSimulationRun}
-            onCreateManualDraft={handleCreateManualDraft}
-            onShowChat={() => setWorkbenchTab('chat')}
-          />
-        )}
+          parameterView={(
+            <ParametersWorkbenchView
+              parameterPanel={parameterPanelNode}
+              inputFileCard={inputFileCardNode}
+              hasParameters={!!editableParams}
+              canStartSimulation={canStartSimulation}
+              isLoading={isLoading}
+              isEditing={isEditing && !isManualParameterSessionLoaded}
+              missingFields={displayMissingFields}
+              runBlockedReason={parameterRunBlockedReason}
+              onStartSimulation={requestSimulationRun}
+              onCreateManualDraft={handleCreateManualDraft}
+              onShowChat={() => setWorkbenchTab('chat')}
+            />
+          )}
         visualizationView={(
           <VisualizationWorkbenchView
             showVisualization={showVisualization}

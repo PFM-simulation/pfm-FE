@@ -41,6 +41,7 @@ export interface ListResultFieldFilesParams {
  */
 export interface ResultFieldTimestepsResponse {
   total_timesteps: number;
+  timesteps?: number[];
 }
 
 export interface ResultFieldTimestepCatalog extends ResultFieldTimestepsResponse {
@@ -71,6 +72,7 @@ export interface ResultFieldTimestepContentResponse {
 
 export interface GetResultFieldTimestepContentParams {
   includePieces?: boolean;
+  priority?: 'high' | 'low' | 'auto';
   signal?: AbortSignal;
 }
 
@@ -222,6 +224,7 @@ export async function getResultFieldTimestepContent(
   );
 
   const response = await apiRequest<ResultFieldTimestepContentResponse>(path, {
+    priority: params.priority,
     signal: params.signal,
   });
   return toPublicTimestepContent(response);
