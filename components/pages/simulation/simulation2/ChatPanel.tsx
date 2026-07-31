@@ -93,7 +93,6 @@ interface ChatPanelProps {
   onSendMessage: (messageContent?: string) => void | Promise<void>;
   onRestoreFailedMessage: (message: ChatMessage) => void;
   canStartSimulation: boolean;
-  isEditing: boolean;
   onStartSimulation: () => void | Promise<void>;
   canStopJob: boolean;
   isStopJobDisabled: boolean;
@@ -796,9 +795,8 @@ function WorkflowErrorNotice({
 function StartSimulationNotice({
   canStartSimulation,
   isLoading,
-  isEditing,
   onStartSimulation,
-}: Pick<ChatPanelProps, 'canStartSimulation' | 'isLoading' | 'isEditing' | 'onStartSimulation'>) {
+}: Pick<ChatPanelProps, 'canStartSimulation' | 'isLoading' | 'onStartSimulation'>) {
   const { t } = useOptionalLanguage();
 
   if (!canStartSimulation) return null;
@@ -818,7 +816,7 @@ function StartSimulationNotice({
         <Button
           size="sm"
           className="h-9 text-xs [@media(pointer:coarse)]:h-11"
-          disabled={isLoading || isEditing}
+          disabled={isLoading}
           onClick={() => void onStartSimulation()}
         >
           <Play className="h-3 w-3 mr-1.5" />
@@ -1020,7 +1018,6 @@ export function ChatPanel({
   onSendMessage,
   onRestoreFailedMessage,
   canStartSimulation,
-  isEditing,
   onStartSimulation,
   canStopJob,
   isStopJobDisabled,
@@ -1130,7 +1127,6 @@ export function ChatPanel({
               <StartSimulationNotice
                 canStartSimulation={canStartSimulation}
                 isLoading={isLoading}
-                isEditing={isEditing}
                 onStartSimulation={onStartSimulation}
               />
               <ReadyNotice stage={workflow.stage} />

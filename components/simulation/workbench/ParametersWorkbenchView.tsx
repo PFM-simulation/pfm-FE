@@ -123,7 +123,7 @@ export function ParametersWorkbenchView({
             <Button
               type="button"
               className="min-h-11 w-full shrink-0 bg-[var(--pfm-primary,#07539a)] px-5 font-semibold text-white hover:brightness-95 sm:w-auto"
-              disabled={isLoading || !canStartSimulation || isEditing}
+              disabled={isLoading || !canStartSimulation}
               onClick={() => void onStartSimulation()}
               aria-describedby={!canStartSimulation ? 'pfm-parameters-run-reason' : undefined}
             >

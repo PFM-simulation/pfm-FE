@@ -45,6 +45,9 @@ const mocks = vi.hoisted(() => ({
   getResult: vi.fn(),
   listResultFields: vi.fn(),
   listResultFieldFiles: vi.fn(),
+  listResultFieldTimesteps: vi.fn(),
+  listResultFieldTimestepLabels: vi.fn(),
+  getResultFieldTimestepContent: vi.fn(),
   downloadResultFile: vi.fn(),
   createVisualization: vi.fn(),
   createVisualizationWebSocketUrl: vi.fn(() => 'ws://pfm.test/api/v1/visualizations/viz-1/ws'),
@@ -179,8 +182,11 @@ vi.mock('@/lib/api/jobs', () => ({
 vi.mock('@/lib/api/results', () => ({
   downloadResultFile: mocks.downloadResultFile,
   getResult: mocks.getResult,
+  getResultFieldTimestepContent: mocks.getResultFieldTimestepContent,
   listResultFieldFiles: mocks.listResultFieldFiles,
   listResultFields: mocks.listResultFields,
+  listResultFieldTimesteps: mocks.listResultFieldTimesteps,
+  listResultFieldTimestepLabels: mocks.listResultFieldTimestepLabels,
   listSimulationResults: mocks.listSimulationResults,
 }));
 
@@ -520,6 +526,23 @@ describe('Simulation2Page chat input', () => {
       total: 0,
       hasNext: false,
       catalogStatus: 'ready',
+    });
+    mocks.listResultFieldTimesteps.mockResolvedValue({
+      total_timesteps: 2,
+      timesteps: [0, 10],
+    });
+    mocks.listResultFieldTimestepLabels.mockResolvedValue([0, 10]);
+    mocks.getResultFieldTimestepContent.mockResolvedValue({
+      field: 'phase',
+      timestep: 0,
+      physical_time: 0,
+      filename: 'phase_0.vtu',
+      content: '<VTKFile />',
+      content_encoding: 'utf-8',
+      media_type: 'application/xml',
+      size_bytes: 12,
+      piece_files: [],
+      total_piece_files: 0,
     });
     mocks.downloadResultFile.mockResolvedValue({
       blob: new Blob(['result'], { type: 'application/octet-stream' }),
@@ -1476,6 +1499,11 @@ describe('Simulation2Page chat input', () => {
     await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
     const saveButton = await screen.findByRole('button', { name: /Save parameters/ });
     await screen.findByTitle('Stop simulation');
+    // 실행 중 시뮬레이션은 백엔드가 파라미터 저장을 거부하므로, 저장 버튼은 실제 변경이 있을 때만
+    // 열린다(변경 없는 저장 클릭이 잡 취소로 이어지지 않게 하기 위함).
+    const coolingRateInput = await screen.findByRole('textbox', { name: 'Cooling rate' });
+    await user.clear(coolingRateInput);
+    await user.type(coolingRateInput, '7');
     await waitFor(() => {
       expect(websocketInstances).toHaveLength(1);
       expect(saveButton).toBeEnabled();
@@ -1931,6 +1959,139 @@ describe('Simulation2Page chat input', () => {
         title: '잡 취소 실패',
         variant: 'destructive',
       }));
+    });
+  });
+
+  it('enables Open visualization only after the first timestep prefetch succeeds', async () => {
+    const firstTimestepContent = createDeferred<{ field: string }>();
+    mockRestoredSession({ status: 'completed' });
+    mocks.listSimulationResults.mockResolvedValue({
+      items: [{
+        resultId: 'result-1',
+        jobId: 'job-1',
+        status: 'completed',
+        createdAt: '2026-05-15T00:30:00.000Z',
+      }],
+    });
+    mocks.getResultFieldTimestepContent.mockReturnValue(firstTimestepContent.promise);
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+
+    const pendingOpenButton = await screen.findByTitle('Loading the first timestep');
+    expect(pendingOpenButton).toBeDisabled();
+
+    firstTimestepContent.resolve({ field: 'phase' });
+
+    expect(await screen.findByTitle('Open visualization')).toBeEnabled();
+    expect(mocks.getResultFieldTimestepContent).toHaveBeenCalledWith(
+      'result-1',
+      'phase',
+      0,
+      expect.objectContaining({ includePieces: false }),
+    );
+  });
+
+  it('keeps Open visualization disabled when the first timestep prefetch fails', async () => {
+    mockRestoredSession({ status: 'completed' });
+    mocks.listSimulationResults.mockResolvedValue({
+      items: [{
+        resultId: 'result-1',
+        jobId: 'job-1',
+        status: 'completed',
+        createdAt: '2026-05-15T00:30:00.000Z',
+      }],
+    });
+    mocks.getResultFieldTimestepContent.mockRejectedValue(new Error('timestep unavailable'));
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+
+    await waitFor(() => {
+      expect(mocks.getResultFieldTimestepContent).toHaveBeenCalled();
+    });
+    expect(await screen.findByTitle('Loading the first timestep')).toBeDisabled();
+    expect(screen.queryByTitle('Open visualization')).not.toBeInTheDocument();
+  });
+
+  it('keeps parameter save open for a restored manual ready simulation without any edit', async () => {
+    const user = userEvent.setup();
+    mockRestoredSession(createManualReadySimulation());
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+
+    await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
+    const saveButton = await screen.findByRole('button', { name: /Save parameters/ });
+
+    expect(saveButton).toBeEnabled();
+    expect(screen.getByText('Applied parameters')).toBeVisible();
+    expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
+  });
+
+  it('locks parameter save on a finished simulation and explains why', async () => {
+    const user = userEvent.setup();
+    mockRestoredSession(createManualReadySimulation({ status: 'completed' }));
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+
+    await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
+    const saveButton = await screen.findByRole('button', { name: /Save parameters/ });
+
+    expect(saveButton).toBeDisabled();
+    expect(saveButton).toHaveAccessibleDescription(
+      'Parameters are read-only once a run has been submitted. Run copies this run into a new simulation you can edit.',
+    );
+  });
+
+  it('reruns a finished simulation by copying its job inputs into a new simulation', async () => {
+    const user = userEvent.setup();
+    const finishedSimulation = createManualReadySimulation({ status: 'completed' });
+    const clonedSimulation = createManualReadySimulation({
+      simulationId: 'sim-2',
+      chatSessionId: 'session-2',
+    });
+    mockRestoredSession(finishedSimulation);
+    mocks.getSimulation.mockImplementation(async (simulationId: string) => (
+      simulationId === 'sim-2' ? clonedSimulation : finishedSimulation
+    ));
+    mocks.listSimulationJobs.mockResolvedValue({
+      items: [{ ...runningJob, status: 'completed', finishedAt: '2026-05-15T00:40:00.000Z' }],
+    });
+    mocks.createSimulation.mockResolvedValue(clonedSimulation);
+    mocks.submitSimulationJob.mockResolvedValue({
+      jobId: 'job-2',
+      simulationId: 'sim-2',
+      status: 'submitted',
+      submittedAt: '2026-05-15T01:00:00.000Z',
+      labJobId: null,
+      warnings: [],
+      expectedProcessCount: null,
+    });
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+
+    await user.click(await screen.findByTitle(
+      'Copy this finished run into a new simulation and start it',
+    ));
+
+    await waitFor(() => {
+      expect(mocks.createSimulation).toHaveBeenCalledWith({
+        title: 'Old Simulation',
+        sourceJobId: 'job-1',
+      });
+    });
+    // 한 chat session 에는 시뮬레이션이 하나만 연결되므로 복제 시 chatSessionId 를 넘기면 409 다.
+    expect(mocks.createSimulation.mock.calls.at(-1)?.[0]).not.toHaveProperty('chatSessionId');
+    expect(mocks.routerReplace).toHaveBeenCalledWith('/simulation2?session=session-2');
+
+    fireEvent.change(await screen.findByRole('textbox', { name: /Job title/ }), {
+      target: { value: 'Repeat baseline' },
+    });
+    await user.click(await screen.findByRole('button', { name: 'Verify and run' }));
+
+    await waitFor(() => {
+      expect(mocks.submitSimulationJob).toHaveBeenCalledWith('sim-2', {
+        title: 'Repeat baseline',
+        autoVisualization: false,
+      });
     });
   });
 
