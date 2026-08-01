@@ -8,7 +8,7 @@ import {
 
 import type { EditableSimulationParameters } from '@/components/pages/simulation/simulation2/workflowTypes';
 
-export const PFM_PARAMETER_DRAFT_STORE_VERSION = 3;
+export const PFM_PARAMETER_DRAFT_STORE_VERSION = 4;
 export const PFM_PARAMETER_DRAFT_STORAGE_KEY = 'pfm-parameter-draft-store-v1';
 const PFM_PARAMETER_DRAFT_TTL_MS = 12 * 60 * 60 * 1000;
 const NEW_MANUAL_SIMULATION_DRAFT_KEY = '__new-manual-simulation__';
@@ -94,7 +94,16 @@ function readEditableSimulationParameters(
   };
 }
 
-function migrateParameterDrafts(persistedState: unknown): Partial<PfmParameterDraftStoreState> {
+function migrateParameterDrafts(
+  persistedState: unknown,
+  version: number,
+): Partial<PfmParameterDraftStoreState> {
+  // Version 4 changed what an unedited row's persisted `value` means (case
+  // baseline via `null`, not a copied template default literal). Drafts
+  // saved under the old meaning look structurally identical but would
+  // overwrite legacy values if restored and saved, so discard them outright.
+  if (version < 4) return { parameterDrafts: {} };
+
   if (!isRecord(persistedState) || !isRecord(persistedState.parameterDrafts)) {
     return { parameterDrafts: {} };
   }

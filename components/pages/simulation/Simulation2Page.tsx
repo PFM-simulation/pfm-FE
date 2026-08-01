@@ -64,6 +64,7 @@ import {
   LAB_SIMULATION_PREVIEW_FILENAME,
   listSimulationInputTemplates,
   replaceManualSimulationParameters,
+  type SimulationInputTemplateDetail,
   type SimulationInputTemplateSummary,
   type SimulationSummary,
 } from '@/lib/api/simulations';
@@ -111,7 +112,7 @@ import {
   buildReplaceManualSimulationParametersBody,
   cloneEditableParams,
   createManualSimulationParameterDraft,
-  createManualSimulationParameterDraftFromTemplate,
+  createBlankManualSimulationParameterDraftFromTemplate,
   getEditableCanonicalSimulationParameters,
   getManualParameterIdentityKey,
   haveSameManualParameterIdentities,
@@ -371,6 +372,7 @@ export function Simulation2Page({
   const appliedEditableParamsRef = useRef<EditableSimulationParameters | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [manualInputTemplates, setManualInputTemplates] = useState<SimulationInputTemplateSummary[]>([]);
+  const [activeTemplateDetail, setActiveTemplateDetail] = useState<SimulationInputTemplateDetail | null>(null);
   const [isBlankTemplateSelected, setIsBlankTemplateSelected] = useState(false);
   const [isHistoricalImportOpen, setIsHistoricalImportOpen] = useState(false);
   const historicalImportOpenerRef = useRef<HTMLElement | null>(null);
@@ -1153,7 +1155,7 @@ export function Simulation2Page({
       .then((template) => {
         if (cancelled) return;
 
-        const templateParams = createManualSimulationParameterDraftFromTemplate(template);
+        const templateParams = createBlankManualSimulationParameterDraftFromTemplate(template);
         const persistedMatchesCurrentTemplate = matchesManualInputTemplate(
           persistedDraft.params,
           template,
@@ -1218,6 +1220,29 @@ export function Simulation2Page({
 
     return () => { cancelled = true; };
   }, [editableParams?.inputTemplate, manualInputTemplates.length]);
+
+  // Fetches the selected case's template detail purely for display: null
+  // parameter values (case baseline / legacy-migrated rows) are shown as a
+  // grey "case default" placeholder using this detail's defaults.
+  useEffect(() => {
+    const inputTemplate = editableParams?.inputTemplate ?? null;
+    if (!inputTemplate) {
+      setActiveTemplateDetail(null);
+      return;
+    }
+    if (activeTemplateDetail?.inputTemplate === inputTemplate) return;
+
+    let cancelled = false;
+    void getSimulationInputTemplate(inputTemplate)
+      .then((template) => {
+        if (!cancelled) setActiveTemplateDetail(template);
+      })
+      .catch(() => {
+        // Case defaults are display-only; parameter editing stays available without them.
+      });
+
+    return () => { cancelled = true; };
+  }, [editableParams?.inputTemplate, activeTemplateDetail?.inputTemplate]);
 
   // ---------- Fetch input file preview ----------
   useEffect(() => {
@@ -1557,10 +1582,18 @@ export function Simulation2Page({
         return;
       }
 
+      // Lab now validates the selected case's template version at job-submission
+      // time rather than at parameter-save time (the PUT no longer checks it).
+      // A validation failure here may just mean the template went stale between
+      // save and submit, so point the user back at re-saving before retrying.
+      const submissionFailureMessage = isValidation
+        ? `작업 제출 실패: ${normalized.message} 입력 템플릿이 최신이 아닐 수 있습니다. 파라미터를 다시 확인하고 저장한 뒤 실행해주세요.`
+        : `작업 제출 실패: ${normalized.message}`;
+
       setWorkflow(prev => ({
         ...prev,
         stage: isValidation ? 'draft' : 'failed',
-        error: `작업 제출 실패: ${normalized.message}`,
+        error: submissionFailureMessage,
         errorDetails: toWorkflowErrorDetails(err),
         currentStep: isValidation ? normalized.userTitle : statusLabels.failed,
       }));
@@ -2060,7 +2093,7 @@ export function Simulation2Page({
           nextEditableParams = cloneEditableParams(persistedDraft.params);
         } else {
           const template = await getSimulationInputTemplate(persistedDraft.params.inputTemplate);
-          const templateParams = createManualSimulationParameterDraftFromTemplate(template);
+          const templateParams = createBlankManualSimulationParameterDraftFromTemplate(template);
           if (matchesManualInputTemplate(persistedDraft.params, template)) {
             nextEditableParams = cloneEditableParams(persistedDraft.params);
           } else {
@@ -2130,7 +2163,7 @@ export function Simulation2Page({
     setIsLoading(true);
     try {
       const template = await getSimulationInputTemplate(inputTemplate);
-      setEditableParams(createManualSimulationParameterDraftFromTemplate(template));
+      setEditableParams(createBlankManualSimulationParameterDraftFromTemplate(template));
       setIsBlankTemplateSelected(false);
       setError(null);
       setWorkflow(prev => ({
@@ -2237,6 +2270,48 @@ export function Simulation2Page({
     clearRecentSimulationFile,
     workflow.chatSessionId,
   ]);
+
+  // Historical import can be rejected with HISTORICAL_INPUT_TEMPLATE_UNSUPPORTED
+  // when the source job's case is no longer in the approved catalog. This starts
+  // a fresh manual draft on a currently-supported case instead, per the
+  // dialog's re-selection UI.
+  const handleStartManualDraftWithTemplate = useCallback(async (inputTemplate: string) => {
+    if (isLoading) return;
+
+    setIsLoading(true);
+    try {
+      const [template, templateList] = await Promise.all([
+        getSimulationInputTemplate(inputTemplate),
+        listSimulationInputTemplates(),
+      ]);
+
+      appliedEditableParamsRef.current = null;
+      setManualInputTemplates(templateList.templates);
+      setEditableParams(createBlankManualSimulationParameterDraftFromTemplate(template));
+      setIsBlankTemplateSelected(false);
+      setError(null);
+      setWorkflow(prev => ({
+        ...prev,
+        stage: 'draft',
+        currentStep: t('simulation2.status.manualDraftEditing'),
+        error: null,
+        errorDetails: null,
+        warnings: [],
+      }));
+    } catch (err: unknown) {
+      const normalized = normalizeApiError(err);
+      setError(normalized.message);
+      setWorkflow(prev => ({
+        ...prev,
+        stage: 'draft',
+        error: normalized.message,
+        errorDetails: toWorkflowErrorDetails(err),
+        currentStep: normalized.userTitle,
+      }));
+    } finally {
+      setIsLoading(false);
+    }
+  }, [isLoading, t]);
 
   const handleParameterValueChange = useCallback((
     parameterName: string,
@@ -2467,9 +2542,21 @@ export function Simulation2Page({
   const chatPanelHeightClass = 'h-full min-h-0';
   const statusLabel = workflow.currentStep || statusLabels[workflow.stage] || statusLabels.idle;
 
+  const parameterDefaults = useMemo(() => {
+    if (!activeTemplateDetail || activeTemplateDetail.inputTemplate !== editableParams?.inputTemplate) {
+      return null;
+    }
+    return new Map(
+      activeTemplateDetail.requestPayload.parameters.map(
+        parameter => [getManualParameterIdentityKey(parameter), parameter.value],
+      ),
+    );
+  }, [activeTemplateDetail, editableParams?.inputTemplate]);
+
   const parameterPanelNode = editableParams ? (
     <ParameterPanel
       editableParams={editableParams}
+      parameterDefaults={parameterDefaults}
       inputTemplates={manualInputTemplates}
       isBlankTemplateSelected={isBlankTemplateSelected}
       autoFocusFirstParameter={!workflow.simulationId}
@@ -2630,6 +2717,7 @@ export function Simulation2Page({
       open={isHistoricalImportOpen}
       onOpenChange={setIsHistoricalImportOpen}
       onImport={handleImportHistoricalExperiment}
+      onSelectFallbackTemplate={handleStartManualDraftWithTemplate}
       onCloseAutoFocus={(event) => {
         event.preventDefault();
         const returnTarget = historicalImportOpenerRef.current;

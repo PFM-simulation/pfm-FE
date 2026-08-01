@@ -16,6 +16,9 @@ export type {
   SyncOption,
 } from './sharedTypes';
 
+// TODO: once the job-submission contract confirms it accepts a `tdbFile` selection,
+// add it here and default it from `HistoricalJobInputPayload.tdbFile` in the
+// historical-experiment re-run flow (see Simulation2Page.handleImportHistoricalExperiment).
 export interface SubmitSimulationJobBody {
   title?: string | null;
   description?: string | null;
@@ -68,16 +71,21 @@ export interface HistoricalJobInputPayload {
   jobId: string;
   title: string;
   description: string | null;
+  /** Lab returns the case name as originally stored; it may not be in the current approved catalog. */
   inputTemplate: string;
-  alloyType: 'aluminum' | 'ndfeb';
+  /** Lab returns the alloy family as originally stored; it may not be in the current approved catalog. */
+  alloyType: string;
   dictionaryVersion: string;
-  inputTemplateVersion: string;
+  /** Always `null` — the lab server no longer reads template files to build this response. */
+  inputTemplateVersion: string | null;
+  /** Non-null. TODO: no job-submission contract accepts this yet; wire it as the re-run tdbFile default once confirmed. */
+  tdbFile: string;
   parameterCount: number;
   requestPayload: {
     simulationName: null;
-    alloyType: 'aluminum' | 'ndfeb';
+    alloyType: string;
     inputTemplate: string;
-    inputTemplateVersion: string;
+    inputTemplateVersion: string | null;
     parameterDictionaryVersion: string;
     parameters: Array<{
       parameterName: string;

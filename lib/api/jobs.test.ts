@@ -123,6 +123,33 @@ describe('jobs API', () => {
     );
   });
 
+  it('passes through a historical input payload with a null template version and a non-catalog alloy type', async () => {
+    const response = {
+      jobId: 'job-1',
+      title: 'Cooling comparison',
+      description: null,
+      inputTemplate: 'retired_case_v0',
+      alloyType: 'legacy_alloy',
+      dictionaryVersion: 'dictionary-v1',
+      inputTemplateVersion: null,
+      tdbFile: 'Al2022_GIGA_pycalphad.TXT',
+      parameterCount: 1,
+      requestPayload: {
+        simulationName: null,
+        alloyType: 'legacy_alloy',
+        inputTemplate: 'retired_case_v0',
+        inputTemplateVersion: null,
+        parameterDictionaryVersion: 'dictionary-v1',
+        parameters: [{ parameterName: 'Cooling rate', occurrence: 1, value: '-10' }],
+        mpiNodes: [],
+      },
+      unmappedInputNames: [],
+    };
+    vi.mocked(apiRequest).mockResolvedValue(response);
+
+    await expect(getHistoricalJobInputPayload('job-1')).resolves.toEqual(response);
+  });
+
   it('cancels a job through the cancel endpoint', async () => {
     const response = {
       jobId: 'job 1',

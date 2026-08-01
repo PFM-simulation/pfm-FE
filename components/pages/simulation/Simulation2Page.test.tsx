@@ -1162,11 +1162,13 @@ describe('Simulation2Page chat input', () => {
     await waitFor(() => {
       expect(mocks.getSimulationInputTemplate).toHaveBeenCalledWith('al-si-baseline');
     });
+    // Selecting a case starts every value at the dictionary-skeleton null
+    // baseline, not the case's template defaults, so untouched rows don't
+    // get sent as a non-null PUT value that would overwrite legacy data.
     const labAlloyElements = await screen.findByRole('textbox', { name: 'Alloy element' });
-    expect(labAlloyElements).toHaveValue('Al,Si');
-    expect(screen.getByRole('textbox', { name: 'Cooling rate' })).toHaveValue('6');
+    expect(labAlloyElements).toHaveValue('');
+    expect(screen.getByRole('textbox', { name: 'Cooling rate' })).toHaveValue('');
 
-    await user.clear(labAlloyElements);
     await user.type(labAlloyElements, 'Al,Si,Fe');
 
     await waitFor(() => {
@@ -1205,13 +1207,13 @@ describe('Simulation2Page chat input', () => {
       expect(mocks.replaceManualSimulationParameters).toHaveBeenCalledWith('manual-sim-1', {
         alloyType: 'aluminum',
         inputTemplate: 'al-si-baseline',
-        inputTemplateVersion: 'template-v1',
+        inputTemplateVersion: null,
         parameterDictionaryVersion: 'dictionary-v1',
         parameters: [
           { parameterName: 'Alloy element', occurrence: 1, value: 'Al' },
           { parameterName: 'Alloy element', occurrence: 2, value: 'Si' },
           { parameterName: 'Alloy element', occurrence: 3, value: 'Fe' },
-          { parameterName: 'Cooling rate', occurrence: 1, value: '6' },
+          { parameterName: 'Cooling rate', occurrence: 1, value: null },
         ],
       });
     });
@@ -1358,7 +1360,10 @@ describe('Simulation2Page chat input', () => {
         'manual-sim-1',
         expect.objectContaining({
           inputTemplate: 'al-si-baseline',
-          parameters: manualInputTemplateDetail.requestPayload.parameters,
+          inputTemplateVersion: null,
+          parameters: manualInputTemplateDetail.requestPayload.parameters.map(
+            parameter => ({ ...parameter, value: null }),
+          ),
         }),
       );
     });
@@ -1435,10 +1440,13 @@ describe('Simulation2Page chat input', () => {
     await waitFor(() => {
       expect(mocks.getSimulationInputTemplate).toHaveBeenCalledWith('al-si-baseline');
     });
+    // The stale draft's identity no longer matches the freshly-fetched template
+    // (template-v0 vs template-v1), so it's discarded in favor of a fresh
+    // null-baseline draft for the current template rather than being restored.
     expect(await screen.findByRole('textbox', { name: 'Alloy element' }))
-      .toHaveValue('Al,Si');
+      .toHaveValue('');
     expect(screen.getByRole('textbox', { name: 'Cooling rate' }))
-      .toHaveValue('6');
+      .toHaveValue('');
 
     await user.click(screen.getByRole('button', { name: 'Save parameters' }));
 
@@ -1446,14 +1454,20 @@ describe('Simulation2Page chat input', () => {
       expect(mocks.replaceManualSimulationParameters).toHaveBeenCalledWith('manual-sim-1', {
         alloyType: 'aluminum',
         inputTemplate: 'al-si-baseline',
-        inputTemplateVersion: 'template-v1',
+        inputTemplateVersion: null,
         parameterDictionaryVersion: 'dictionary-v1',
-        parameters: manualInputTemplateDetail.requestPayload.parameters,
+        parameters: manualInputTemplateDetail.requestPayload.parameters.map(
+          parameter => ({ ...parameter, value: null }),
+        ),
       });
     });
     expect(mocks.replaceManualSimulationParameters).not.toHaveBeenCalledWith(
       'manual-sim-1',
       expect.objectContaining({ inputTemplateVersion: 'template-v0' }),
+    );
+    expect(mocks.replaceManualSimulationParameters).not.toHaveBeenCalledWith(
+      'manual-sim-1',
+      expect.objectContaining({ inputTemplateVersion: 'template-v1' }),
     );
   });
 

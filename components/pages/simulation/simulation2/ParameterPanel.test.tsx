@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ParameterPanel } from './ParameterPanel';
+import { getManualParameterIdentityKey } from './simulationParameterMappers';
 
 const editableParams: ComponentProps<typeof ParameterPanel>['editableParams'] = {
   alloyType: 'aluminum',
@@ -196,6 +197,54 @@ describe('ParameterPanel', () => {
 
     expect(screen.getByRole('button', { name: /save|저장/i })).toBeDisabled();
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  });
+
+  it('shows the case default as a placeholder hint for a null parameter value', () => {
+    render(
+      <ParameterPanel
+        {...parameterPanelProps}
+        editableParams={{
+          ...editableParams,
+          parameters: [
+            { parameterName: 'Alloy element', occurrence: 1, value: 'Al' },
+            { parameterName: 'Alloy element', occurrence: 2, value: 'Si' },
+            { parameterName: 'Cooling rate', occurrence: 1, value: null },
+          ],
+        }}
+        parameterDefaults={new Map([[getManualParameterIdentityKey({ parameterName: 'Cooling rate', occurrence: 1 }), '-5.0E+00']])}
+      />,
+    );
+
+    expect(screen.getByRole('textbox', { name: 'Cooling rate' })).toHaveAttribute(
+      'placeholder',
+      '-5.0E+00',
+    );
+    expect(screen.getByText(/Case default: -5.0E\+00|케이스 기본값: -5.0E\+00/)).toBeInTheDocument();
+  });
+
+  it('shows guidance for an unresolved legacy matrix phase reference', () => {
+    render(
+      <ParameterPanel
+        {...parameterPanelProps}
+        validationErrorDetails={{
+          code: 'VALIDATION_ERROR',
+          status: 422,
+          message: '구 시뮬레이션 파라미터 마이그레이션에 실패했습니다.',
+          details: {
+            invalidFields: ['parameters.matrixPhase'],
+            validationErrors: [
+              {
+                field: 'parameters.matrixPhase',
+                reason: 'matrix_phase_context_unresolved',
+                message: '구 Matrix를 PHn 참조로 바꾸려면 phase 집합을 함께 지정해야 합니다.',
+              },
+            ],
+          },
+        }}
+      />,
+    );
+
+    expect(screen.getByText(/Number of phases|"Number of phases"/i)).toBeInTheDocument();
   });
 
   it('groups Lab templates, one blank template, and one historical-record action', async () => {
