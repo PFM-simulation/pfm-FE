@@ -320,6 +320,7 @@ export interface VtkResultViewerProps {
   fieldName: string;
   fieldsAvailable: string[];
   onFieldChange: (fieldName: string) => void;
+  onFirstTimestepLoaded?: () => void;
   preferExternalTools?: boolean;
   toolsPortalElement?: HTMLElement | null;
   timestepControlsPortalElement?: HTMLElement | null;
@@ -2141,6 +2142,7 @@ export function VtkResultViewer({
   fieldName,
   fieldsAvailable,
   onFieldChange,
+  onFirstTimestepLoaded,
   preferExternalTools = false,
   toolsPortalElement = null,
   timestepControlsPortalElement = null,
@@ -2159,7 +2161,10 @@ export function VtkResultViewer({
   const hasRenderedRef = useRef(false);
   const lastReadyTimestepRef = useRef<number | null>(null);
   const previousTimestepBeforeMoveRef = useRef<number | null>(null);
+  const hasNotifiedFirstTimestepLoadedRef = useRef(false);
   const handledFailedTimestepRef = useRef<number | null>(null);
+  // window.setTimeout 으로 등록하고 window.clearTimeout 으로 해제하므로 브라우저 타이머 id (number).
+  const timestepCommitDebounceRef = useRef<number | null>(null);
   const viewerBackgroundColorRef = useRef(DEFAULT_VIEWER_BACKGROUND_COLOR);
   const selectedRenderModeRef = useRef<VtkRenderMode>('points');
   const cameraAxisFrameRef = useRef<number | null>(null);
@@ -2580,6 +2585,11 @@ export function VtkResultViewer({
   }, [updateCameraAxes]);
 
   const commitTimestep = useCallback((value: number | null) => {
+    if (timestepCommitDebounceRef.current !== null) {
+      window.clearTimeout(timestepCommitDebounceRef.current);
+      timestepCommitDebounceRef.current = null;
+    }
+
     const timestep = findNearestTimestep(timesteps, value);
     if (timestep === null) return;
     if (timestep !== cache.currentTimestep) {
@@ -2589,6 +2599,16 @@ export function VtkResultViewer({
     setCurrentTimestep(timestep);
     setDraftTimestep(timestep);
   }, [cache.currentTimestep, setCurrentTimestep, timesteps]);
+
+  const commitTimestepDebounced = useCallback((value: number | null) => {
+    if (timestepCommitDebounceRef.current !== null) {
+      window.clearTimeout(timestepCommitDebounceRef.current);
+    }
+
+    timestepCommitDebounceRef.current = window.setTimeout(() => {
+      commitTimestep(value);
+    }, TIMESTEP_COMMIT_DEBOUNCE_MS);
+  }, [commitTimestep]);
 
   useEffect(() => {
     setDraftTimestep(cache.currentTimestep);
@@ -2600,6 +2620,7 @@ export function VtkResultViewer({
     lastReadyTimestepRef.current = null;
     previousTimestepBeforeMoveRef.current = null;
     handledFailedTimestepRef.current = null;
+    hasNotifiedFirstTimestepLoadedRef.current = false;
   }, [fieldName, resultId]);
 
   useEffect(() => {
@@ -2607,6 +2628,10 @@ export function VtkResultViewer({
       lastReadyTimestepRef.current = cache.currentTimestep;
       previousTimestepBeforeMoveRef.current = cache.currentTimestep;
       handledFailedTimestepRef.current = null;
+      if (!hasNotifiedFirstTimestepLoadedRef.current) {
+        hasNotifiedFirstTimestepLoadedRef.current = true;
+        onFirstTimestepLoaded?.();
+      }
     }
   }, [cache.currentEntry?.status, cache.currentTimestep]);
 
@@ -2671,12 +2696,22 @@ export function VtkResultViewer({
   }, [activeScalarArray?.range]);
 
   useEffect(() => {
-    if (draftTimestep === null || draftTimestep === cache.currentTimestep) return;
-    const timeout = window.setTimeout(() => {
-      commitTimestep(draftTimestep);
-    }, TIMESTEP_COMMIT_DEBOUNCE_MS);
-    return () => window.clearTimeout(timeout);
-  }, [cache.currentTimestep, commitTimestep, draftTimestep]);
+    if (draftTimestep === null || draftTimestep === cache.currentTimestep) {
+      if (timestepCommitDebounceRef.current !== null) {
+        window.clearTimeout(timestepCommitDebounceRef.current);
+        timestepCommitDebounceRef.current = null;
+      }
+      return;
+    }
+    commitTimestepDebounced(draftTimestep);
+  }, [cache.currentTimestep, commitTimestepDebounced, draftTimestep]);
+
+  useEffect(() => () => {
+    if (timestepCommitDebounceRef.current !== null) {
+      window.clearTimeout(timestepCommitDebounceRef.current);
+      timestepCommitDebounceRef.current = null;
+    }
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -2823,7 +2858,6 @@ export function VtkResultViewer({
     } catch (error) {
       const message = error instanceof Error ? error.message : 'VTK 데이터를 렌더링하지 못했습니다.';
       setRenderError(message);
-      setRenderedModel(null);
     }
   }, [
     buildViewerModel,
@@ -3317,7 +3351,7 @@ export function VtkResultViewer({
                 value={[currentSliderValue]}
                 disabled={!canUseTimeline}
                 onValueChange={value => setDraftTimestep(value[0] ?? null)}
-                onValueCommit={value => commitTimestep(value[0] ?? null)}
+                onValueCommit={value => commitTimestepDebounced(value[0] ?? null)}
               />
               <div
                 id={controlIds.directTimestep}

@@ -70,9 +70,6 @@ describe('jobs API', () => {
       description: 'Baseline',
       autoVisualization: false,
       mpiNodes: [],
-      parameters: {
-        contract: { kind: 'typed' },
-      },
     } as unknown as Parameters<typeof submitSimulationJob>[1]);
 
     expect(apiRequest).toHaveBeenCalledWith('/api/v1/simulations/sim%2F1/jobs', {
@@ -86,17 +83,38 @@ describe('jobs API', () => {
     });
   });
 
-  it('omits an empty optional title from the simulation job body', async () => {
+  it('trims title and omits empty description from the simulation job body', async () => {
     vi.mocked(apiRequest).mockResolvedValue({ jobId: 'job-1', status: 'submitted' });
 
     await submitSimulationJob('sim/1', {
-      title: '   ',
+      title: '   Cooling comparison   ',
       autoVisualization: false,
+      description: '   ',
     });
 
     expect(apiRequest).toHaveBeenCalledWith('/api/v1/simulations/sim%2F1/jobs', {
       method: 'POST',
       body: JSON.stringify({
+        title: 'Cooling comparison',
+        description: null,
+        autoVisualization: false,
+      }),
+    });
+  });
+
+  it('omits optional tdbFile when empty and excludes undefined parameters', async () => {
+    vi.mocked(apiRequest).mockResolvedValue({ jobId: 'job-1', status: 'submitted' });
+
+    await submitSimulationJob('sim/1', {
+      title: 'Cooling comparison',
+      autoVisualization: false,
+      tdbFile: '   ',
+    });
+
+    expect(apiRequest).toHaveBeenCalledWith('/api/v1/simulations/sim%2F1/jobs', {
+      method: 'POST',
+      body: JSON.stringify({
+        title: 'Cooling comparison',
         autoVisualization: false,
       }),
     });

@@ -11,6 +11,7 @@ import { formatRelativeTime } from '@/lib/utils';
 interface ResultContextPanelProps {
   selectedResult: ResultSummary | null;
   selectedField: string | null;
+  canOpenVisualization: boolean;
   visualizationPending: boolean;
   actionsDisabled: boolean;
   onOpenVisualization: (result: ResultSummary, preferredField?: string | null) => void;
@@ -20,13 +21,13 @@ interface ResultContextPanelProps {
 export function ResultContextPanel({
   selectedResult,
   selectedField,
+  canOpenVisualization,
   visualizationPending,
   actionsDisabled,
   onOpenVisualization,
   onShowVisualizationTab,
 }: ResultContextPanelProps) {
   const { t } = useOptionalLanguage();
-  const canOpenVisualization = selectedResult?.status === 'completed';
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-auto bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#0f172a)]">

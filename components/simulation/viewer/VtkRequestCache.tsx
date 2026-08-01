@@ -17,7 +17,7 @@ import {
   type ResultFieldTimestepContentResponse,
 } from '@/lib/api/results';
 
-export const VTK_SHARED_CONTENT_CACHE_MAX_ENTRIES = 64;
+export const VTK_SHARED_CONTENT_CACHE_MAX_ENTRIES = 4096;
 
 type ContentRequest = {
   controller: AbortController;
@@ -88,9 +88,15 @@ export class VtkRequestCache {
     const existingRequest = this.metadataRequests.get(key);
     if (existingRequest) return existingRequest;
 
-    const request = listResultFieldTimesteps(resultId, fieldName)
-      .then(async metadata => {
-        const timesteps = await listResultFieldTimestepLabels(
+      const request = listResultFieldTimesteps(resultId, fieldName)
+        .then(async metadata => {
+        const metadataTimesteps = Array.isArray(metadata.timesteps)
+          ? Array.from(new Set(metadata.timesteps))
+            .filter(timestep => Number.isFinite(timestep))
+            .sort((left, right) => left - right)
+          : null;
+
+        const timesteps = metadataTimesteps ?? await listResultFieldTimestepLabels(
           resultId,
           fieldName,
           metadata.total_timesteps,
@@ -139,6 +145,7 @@ export class VtkRequestCache {
       };
       nextRequest.promise = getResultFieldTimestepContent(resultId, fieldName, timestep, {
         includePieces,
+        priority: params.priority,
         signal: controller.signal,
       })
         .then(data => {

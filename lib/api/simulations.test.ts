@@ -5,6 +5,7 @@ import {
   createSimulation,
   getSimulation,
   getSimulationInputPreview,
+  getThermodynamicDatabases,
   getSimulationInputTemplate,
   getSimulationParameterDictionary,
   listSimulationInputTemplates,
@@ -117,6 +118,7 @@ describe('simulations API', () => {
     await getSimulationParameterDictionary();
     await listSimulationInputTemplates();
     await getSimulationInputTemplate('Al Si/template');
+    await getThermodynamicDatabases();
 
     expect(apiRequest).toHaveBeenNthCalledWith(1, '/api/v1/simulation-parameter-dictionary');
     expect(apiRequest).toHaveBeenNthCalledWith(2, '/api/v1/simulation-input-templates');
@@ -124,6 +126,7 @@ describe('simulations API', () => {
       3,
       '/api/v1/simulation-input-templates/Al%20Si%2Ftemplate',
     );
+    expect(apiRequest).toHaveBeenNthCalledWith(4, '/api/v1/thermodynamic-databases');
   });
 
   it('replaces the full manual snapshot through PUT without leaking inputName metadata', async () => {

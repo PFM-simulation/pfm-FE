@@ -1631,8 +1631,8 @@ Response Fields:
 - `updatedAt`: 마지막 수정 시각
 
 현재 구현 규칙:
-- 상세 GET은 code-only lazy migration의 실행 경계가 아니다. 현재 dictionary/template을 조회하거나 `parameters_json`/`final_parameters_json`/preview를 갱신하지 않는다.
-- 저장된 레거시 typed/raw snapshot은 GET만으로 `lab_parameter_dictionary_v1`로 추론 변환되지 않는다. 마이그레이션은 아래 수동 PUT의 조건을 만족할 때만 원자적으로 수행된다.
+- 상세 GET은 저장된 legacy typed/raw snapshot이 있으면 `GET /api/v1/simulations/{simulationId}` 자체에서 access-triggered lazy migration을 수행한다. 현재 dictionary/template을 조회해 `parameters_json`, 필요한 `final_parameters_json`, preview를 full-snapshot CAS로 저장한 뒤 canonical 응답을 반환한다.
+- canonical 응답이 최신이면 조회만 수행하고 `inputTemplateVersion` 누락은 `null`로 보완한다. 현재 값이 `queued`/`running`이면 migration은 `409 LEGACY_PARAMETER_MIGRATION_BLOCKED`로 block하며 zero-write한다.
 
 Status Code:
 - `200`: 조회 성공
@@ -1716,9 +1716,9 @@ Request Fields:
 - `draft`와 `ready`에서만 저장할 수 있다.
 - 구조화 HTTP/업스트림 오류 로그에는 `parameters[].value`, input preview 원문과 Lab 검증 오류의 `input`/`actual` runtime literal을 기록하지 않는다.
 
-### 기존 저장 데이터의 code-only lazy migration
+### 기존 저장 데이터의 access-triggered lazy migration
 
-DB bulk update, startup backfill, 스키마 migration, 신규 migration endpoint는 없다. 상세/preview GET도 변환이나 저장을 수행하지 않으며, 다음 분기는 모두 기존 PUT 안에서만 적용된다.
+DB bulk update, startup backfill, 스키마 migration, 신규 migration endpoint는 없다. 상세 조회/preview 조회/Job 제출/자동 마이그레이션이 필요할 때 access-triggered lazy migration을 수행한다. 다음 분기에서 canonical 변환이 요구되면 `PUT` 안에서만 적용된다.
 
 - 기존 `parameters_json`이 이미 `contract="lab_parameter_dictionary_v1"`이면 외부 dictionary/template 조회 없이 요청 snapshot으로 전체 교체한다.
 - 기존 값이 없거나 `{}`이거나, metadata를 제외한 모든 값이 `null`이고 `composition_json`에도 non-null 조성 값이 없으면 옮길 값이 없으므로 외부 조회 없이 전체 교체한다.
@@ -2012,23 +2012,25 @@ Response Fields:
 - `generatedAt`: 응답 생성 기준 시각
 
 현재 구현 규칙:
-- `isExecutable` 이 `false` 면 조회할 수 없다.
-- 실행 가능 상태이지만 저장된 파라미터가 `lab_parameter_dictionary_v1`이 아니면 lazy migration을 추론 실행하지 않고 `422`를 반환한다. 과거 파일명/content/summary cache가 남아 있어도 최신 Lab request로 노출하거나 DB를 다시 쓰지 않는다.
+- 상세 snapshot 조회 시 access-triggered lazy migration을 먼저 실행해 저장된 legacy snapshot을 canonical로 변환한다. 변환이 성공하면 `parameters_json`/`final_parameters_json`/preview를 DB에 저장한 뒤 응답한다.
+- `isExecutable`이 `false`이면 반환하지 않는다. 활성 작업 상태/동시 변경으로 migration이 실패하면 `409`/`422`로 zero-write한다.
 - 미리보기가 비어 있으면 현재 시뮬레이션에서 outbound snapshot을 생성해 저장한다.
-- 최신 preview는 `simulation_name`, `alloy_type`, `input_template`, 선택적 `input_template_version`, `parameter_dictionary_version`, `parameters`를 포함한다. 저장된 `inputTemplateVersion`이 `null`이거나 기존 snapshot에 키가 없으면 optional outbound 필드를 생략한다. 실행 요청에서 `mpiNodes`를 명시한 경우 실제 제출 snapshot에만 `mpi_nodes`가 추가될 수 있다.
+- 최신 preview는 `simulation_name`, `alloy_type`, `input_template`, 선택적 `input_template_version`, `parameter_dictionary_version`, `parameters`를 포함한다. 저장된 `inputTemplateVersion`이 `null`이거나 기존 snapshot에 키가 없으면 optional outbound 필드를 생략한다. 실행 요청에서 `mpiNodes`나 `tdbFile`을 명시한 경우 실제 제출 snapshot에만 `mpi_nodes`/`tdb_file`이 추가될 수 있다.
 - `parameters[].value`의 문자열 또는 `null`은 저장된 canonical snapshot과 같은 의미로 직렬화한다. 숫자·boolean·원소·phase alias 변환을 하지 않는다.
 - summary의 `suppliedValueCount`는 non-null `value` 개수다. 템플릿 상세의 기본값도 non-null일 수 있으므로 이를 사용자 override 개수로 해석하지 않는다.
 - `elements`, `composition`, `phases`, 구 typed 물리 필드와 raw `input_name`은 preview 또는 실제 최신 Lab 제출 payload에 포함하지 않는다.
 - DB 내부의 optional `_legacyMigrationRequestFingerprint`는 preview `content`/`summary`와 Lab 제출 payload에 포함하지 않는다.
-- 이 응답은 API 서버가 제출할 `SimulationRequest`를 확인하기 위한 비권위 preview다. 실제 `AA_PFM_input.TXT` materialization, case baseline 적용, dictionary freshness/identity, TDB/runtime 검증은 Lab Server가 담당한다.
+- 이 응답은 API 서버가 제출할 `SimulationRequest`를 확인하기 위한 비권위 preview다. 일반 조회 시에는 아직 job별 TDB 선택이 없으며, 실제 `AA_PFM_input.TXT` materialization, case baseline 적용, dictionary freshness/identity, TDB/runtime 최종 검증은 Lab Server가 담당한다.
 
 Status Code:
 - `200`: 조회 성공
 - `401`: 인증 실패
 - `403`: 접근 권한 없음
 - `404`: 시뮬레이션 없음
-- `409`: 아직 실행 가능한 상태가 아님
-- `422`: 저장된 파라미터가 최신 canonical dictionary 계약이 아님
+- `409`: 아직 실행 가능한 상태가 아니거나 실행 중/동시 변경으로 자동 이관 불가
+- `422`: legacy-to-canonical 전체 검증 실패
+- `502`: 자동 이관 중 Lab dictionary/template 응답 계약 오류
+- `503`: 자동 이관에 필요한 Lab dictionary/template 조회 일시 실패
 
 Error:
 - `UNAUTHORIZED`: 인증 실패
@@ -2049,12 +2051,23 @@ Request Query:
 - 없음
 
 Request Body:
-- `title` (`string`, optional, 1~200자): 시뮬레이션 공간 안에서 실행을 구분할 제목. 공백 제거 후 빈 값이면 요청에서 생략한다.
+- `title` (`string`, required, 1~200자): 시뮬레이션 공간 안에서 실행을 구분할 제목. 앞뒤 공백 제거 후 빈 문자열일 수 없다.
 - `description` (`string`, optional, 최대 2000자): 실행 조건, 목적 또는 비교 기준 설명. 빈 문자열은 저장 시 `null`로 정규화한다.
 - `autoVisualization` (`boolean`, required): 자동 시각화 요청 여부
 - `mpiNodes` (`string[]`, optional, 기본값 `[]`): Lab에 전달할 MPI 노드/슬롯 목록. 빈 배열이면 payload에서 생략해 Lab의 live 자동 배정을 사용한다.
+- `tdbFile` (`string`, optional, 최대 255자): TDB 목록 API가 반환한 exact 파일명. 생략하거나 `null`이면 payload에서 생략해 선택 template의 기본 TDB를 유지한다.
 
 요청 본문은 strict/exact shape이며 그 밖의 필드는 `422`다.
+
+```json
+{
+  "title": "냉각 속도 비교 실험",
+  "description": "NDFEB TDB 적용",
+  "autoVisualization": false,
+  "mpiNodes": [],
+  "tdbFile": "NDFEB_minimal.TDB"
+}
+```
 
 Response `201 Created`:
 
@@ -2083,16 +2096,18 @@ Response Fields:
 - `warnings`: 최신 canonical dictionary 경로에서는 자동 보정하지 않으므로 빈 배열
 - `expectedProcessCount`: 수동 runtime literal에서 API 서버가 MPI partition을 해석하지 않으므로 `null`. 권위 있는 최종 값은 이후 작업 상세의 `mpiProcesses`
 
-현재 구현 규칙:
+- 부모 시뮬레이션의 legacy 파라미터를 자동 이관 후 제출한다.
 - 수동 PUT 또는 검증된 LLM 응답으로 `parameters.contract="lab_parameter_dictionary_v1"` snapshot을 저장해 실행 가능해진 시뮬레이션만 제출할 수 있다.
 - 같은 시뮬레이션에 `submitted`, `pending`, `running` 작업이 이미 있으면 새 작업을 만들 수 없다.
-- 사용자 제목과 설명은 Lab payload와 분리해 `simulation_jobs`에 저장한다. 신규 Job 제목은 선택이며 값이 있으면 가장자리 공백을 제거해 저장한다.
+- 사용자 제목과 설명은 Lab payload와 분리해 `simulation_jobs`에 저장한다. Job 제목은 필수이며 가장자리 공백을 제거해 저장한다.
 - 구 typed `elements`, `composition`, `phases`, 물리 field 기반 snapshot은 `422 legacy_contract_not_supported`로 외부 호출 전에 거부한다.
 - 제출 직전에 case family, dictionary/template version 형식, identity 중복과 runtime literal 안전성을 다시 검사한다. 기존 snapshot의 `inputTemplateVersion` 키 누락은 optional precondition 미사용으로 호환한다.
 - canonical 경로는 생성 출처와 `PFM_LOCAL_PARAMETER_VALIDATION_ENABLED` 값에 무관하게 `SimulationPayloadPreprocessor`를 우회한다. `value`의 `string|null`을 숫자·boolean·원소·phase alias로 바꾸거나 MPI 값을 추론하지 않는다.
-- Lab payload는 `simulation_name`, `alloy_type`, `input_template`, 선택적 `input_template_version`, `parameter_dictionary_version`, `parameters`와 선택적 `mpi_nodes`만 포함한다. `parameters[]`는 `parameter_name`, `occurrence`, `value` exact shape다.
+- Lab payload는 `simulation_name`, `alloy_type`, `input_template`, 선택적 `input_template_version`, `parameter_dictionary_version`, `parameters`와 선택적 `mpi_nodes`, 선택적 `tdb_file`만 포함한다.
+  `parameters[]`는 `parameter_name`, `occurrence`, `value` exact shape다.
 - 저장된 `inputTemplateVersion`이 non-null이면 같은 문자열을 `input_template_version`으로 전달한다. `null`이거나 기존 snapshot에 키가 없으면 해당 optional 필드를 생략한다.
 - `mpiNodes`가 비어 있으면 `mpi_nodes`를 생략하고, 값이 있으면 문자열 배열을 순서대로 전달한다.
+- `tdbFile`가 있으면 현재 활성 목록에서 exact 포함 여부를 확인한다. catalog 조회 실패는 `503`으로 409이 아니라 사전 실패로 처리한다. `tdbFile`이 없으면 제출 시 `tdb_file`을 생략해 기본 template TDB를 사용한다.
 - 제출 전에 정확한 `lab-simulation-request.json` outbound snapshot을 보장한다. 실제 `AA_PFM_input.TXT`, 최신 dictionary version/identity, 제공된 template version과 현재 raw file 일치, case baseline, TDB/runtime dependency는 Lab Server가 job 생성 요청에서 검증한다.
 - 랩서버 명세의 `user_uuid` 는 별도 랩서버 계정 식별자가 아니라 API 서버에서 사용하는 사용자 UUID를 의미한다. 제출 시에는 인증 사용자 UUID를 사용하고, 기존 랩 작업 조회/취소/결과 조회 시에는 해당 작업 소유자 UUID를 사용한다.
 - 랩 Gateway 또는 PFM Service로 실행 제출 요청을 보낸다. Gateway 모드에서는 `lab_server_api_docs.md` 기준으로 `POST /api/v1/users/{userUuid}/simulations`를 사용한다. `input_name`, 구 typed field와 `COOLRATE`/`IMORI` 같은 raw assignment key는 보내지 않는다.
@@ -2114,8 +2129,9 @@ Status Code:
 - `403`: 접근 권한 없음
 - `404`: 시뮬레이션 없음
 - `409`: 실행 불가 상태 또는 진행 중 작업 존재
-- `422`: 요청 본문 형식 오류 또는 시뮬레이션 파라미터 검증 실패
+- `422`: 요청 본문 형식 오류, 현재 catalog에 없는 `tdbFile`, 시뮬레이션 파라미터 검증 실패
 - `502`: 업스트림 랩서버 연동 실패
+- `503`: 자동 이관 또는 `tdbFile` 확인용 catalog 조회 일시 실패
 
 Error:
 - `UNAUTHORIZED`: 인증 실패
@@ -2123,6 +2139,8 @@ Error:
 - `NOT_FOUND`: 시뮬레이션 없음
 - `CONFLICT`: 실행 가능 조건 미충족 또는 활성 작업 존재
 - `VALIDATION_ERROR`: 수동 snapshot 계약 위반, stale dictionary/template version, 알 수 없거나 중복된 public identity 또는 안전하지 않은 runtime literal
+- `LEGACY_PARAMETER_MIGRATION_CONFLICT`: 동시 변경 또는 활성 job으로 부모 snapshot 저장 실패
+- `legacy_contract_not_supported`: 자동 이관/타입 변환 실패로 canonical snapshot 없이 제출 시도한 경우의 사유
 - `UPSTREAM_LAB_ERROR`: 랩서버 제출 실패
 
 Response `422 Unprocessable Entity`:
@@ -2175,7 +2193,55 @@ Validation Details Fields:
 - `validationErrors[].actual`: 실제 전송된 값
 - `validationErrors[].minimum` / `maximum`: 업스트림이 제공한 제약값
 - `validationErrors[].upstreamDetail`: FastAPI 표준 `loc/msg/type` 형태가 아닌 문자열·객체 detail을 정규화할 때 함께 보존하는 원본 값
-- Lab의 `input_template_version` 오류 위치는 공개 `inputTemplateVersion` 필드로, `parameter_dictionary_version`은 `parameterDictionaryVersion`으로 매핑한다.
+- Lab의 `input_template_version` 오류 위치는 공개 `inputTemplateVersion` 필드로, `parameter_dictionary_version`은 `parameterDictionaryVersion`으로, `tdb_file`은 `tdbFile`로 매핑한다.
+
+## GET /api/v1/thermodynamic-databases
+
+설명:
+실행 작업 생성 시 선택 가능한 thermodynamic 데이터베이스 파일 목록을 조회한다.
+
+Request Path:
+- 없음
+
+Request Query:
+- 없음
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+
+```json
+{
+  "databaseCount": 2,
+  "tdbFiles": [
+    "Al2022_GIGA_pycalphad.TXT",
+    "NDFEB_minimal.TDB"
+  ]
+}
+```
+
+Response Fields:
+- `databaseCount`: `tdbFiles` 길이
+- `tdbFiles`: 정렬되고 중복이 없는 exact 파일명 목록
+
+현재 구현 규칙:
+- API 서버는 공개 Lab Gateway `GET /api/v1/thermodynamic-databases`를 인증·타임아웃 30초로 호출한다.
+- Lab에서 받은 snake_case `database_count`, `tdb_files`는 공개 응답에서 camelCase `databaseCount`, `tdbFiles`로 변환한다.
+- 목록은 정렬/중복 제거/경로 구분자 없는 파일명 안전성 검증 후 반환한다.
+- 조회 실패는 `LAB_THERMODYNAMIC_DATABASE_UNAVAILABLE`, `UPSTREAM_LAB_ERROR`, `UPSTREAM_LAB_CONTRACT_ERROR` 또는 `502`/`503`으로 응답한다.
+
+Status Code:
+- `200`: 조회 성공
+- `401`: 인증 실패
+- `502`: Lab catalog source 조회 실패 또는 업스트림 계약 불일치
+- `503`: Lab Gateway 연결 실패, timeout 또는 Lab 서비스 일시 장애
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `LAB_THERMODYNAMIC_DATABASE_UNAVAILABLE`: catalog를 임시 조회할 수 없거나 응답 객체를 확인할 수 없음
+- `UPSTREAM_LAB_ERROR`: Lab catalog source 조회 실패
+- `UPSTREAM_LAB_CONTRACT_ERROR`: Lab catalog 응답 shape, count, 정렬 또는 파일명 불변식 위반
 
 Response `502 Bad Gateway`:
 

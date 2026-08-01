@@ -102,7 +102,10 @@ interface ParameterPanelProps {
   inputTemplates: SimulationInputTemplateSummary[];
   isBlankTemplateSelected?: boolean;
   autoFocusFirstParameter?: boolean;
+  /** 변경 여부 배지 표시 전용. 저장 가능 여부는 `canSave` 가 결정한다. */
   hasUnsavedChanges: boolean;
+  /** 백엔드가 파라미터 저장을 허용하는 상태인지(`draft`/`ready`). 변경이 없어도 재저장은 허용된다. */
+  canSave?: boolean;
   validationErrorDetails: WorkflowState['errorDetails'] | null;
   displayMissingFields: string[];
   isLoading: boolean;
@@ -130,6 +133,7 @@ export function ParameterPanel({
   isBlankTemplateSelected = false,
   autoFocusFirstParameter = false,
   hasUnsavedChanges,
+  canSave = true,
   validationErrorDetails,
   displayMissingFields,
   isLoading,
@@ -188,6 +192,7 @@ export function ParameterPanel({
   const templateLabel = language === 'ko' ? '입력 템플릿' : 'Input template';
   const alloyTypeLabel = language === 'ko' ? '합금 계열' : 'Alloy family';
   const templateChoiceHelpId = `${fieldIdPrefix}-template-choice-help`;
+  const saveBlockedReasonId = `${fieldIdPrefix}-save-blocked-reason`;
 
   const handleTemplateSelection = (value: string) => {
     if (value === IMPORT_HISTORICAL_TEMPLATE_VALUE) {
@@ -623,11 +628,17 @@ export function ParameterPanel({
           </Accordion>
         )}
 
-        <div className="flex justify-end border-t border-[var(--pfm-border,#e2e8f0)] pt-4">
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--pfm-border,#e2e8f0)] pt-4">
+          {!canSave && (
+            <p id={saveBlockedReasonId} className="min-w-0 flex-1 break-words text-xs leading-5 text-[var(--pfm-text-muted,#64748b)]">
+              {t('simulation2.parameters.saveBlockedLocked')}
+            </p>
+          )}
           <Button
             type="button"
             className="h-10 min-w-28 text-sm [@media(pointer:coarse)]:h-12"
-            disabled={isLoading || isSubmissionLocked || !hasUnsavedChanges || !hasTemplate}
+            disabled={isLoading || isSubmissionLocked || !canSave || !hasTemplate}
+            aria-describedby={canSave ? undefined : saveBlockedReasonId}
             onClick={() => void onSaveParameters()}
           >
             {isLoading ? t('simulation2.parameters.saving') : t('simulation2.parameters.save')}

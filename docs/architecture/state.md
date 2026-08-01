@@ -1,5 +1,14 @@
 # 상태 문서 - pfm-FE
 
+## 2026-07-31 Simulation2 Run/Save Gate State
+
+- `firstTimestepReadyResultId`: `Simulation2Page`가 소유하는 `시각화 열기` 게이트 state다. 첫 타임스텝 content를 실제로 받아온 `resultId`만 담으며, boolean이 아닌 result 스코프여서 다른 result로 바뀌면 자동으로 무효가 된다(boolean이면 open/close 순서에 따라 stale된다). 파생값 `isFirstTimestepLoaded`는 현재 `visualizableResultId`와 일치할 때만 참이다.
+- `firstTimestepPrefetchedResultIdRef`: 같은 result에 대한 prefetch 중복 실행을 막는 ref다. prefetch가 실패하면 해제해 재시도를 허용한다. 세션 복원 시작, 세션 초기화, 세션 삭제, visualization view state 초기화 지점에서 state와 ref를 함께 비운다.
+- 저장 가능 여부(`canSaveParameters`)는 소유 state가 아니라 `simulationStatus`와 workflow `stage`에서 계산하는 파생값이다. 판정 규칙은 `canReplaceManualParameters` 순수 함수가 소유하며, `draft`/`ready`에서는 변경 여부와 무관하게 참이다. 취소 가능한 job이 남아 있을 때만 `isEditing`을 추가 조건으로 요구한다.
+- `isEditing`은 실제 로컬 변경 여부만 의미한다. `저장되지 않은 변경` 배지 표시와 draft persist에만 쓰고 저장/실행 허용 판정에는 사용하지 않는다. 실행 허용 판정은 `canStartSimulation`(= `canStartDraftSimulation || canRerunFinishedSimulation`) 한 곳에서만 계산하고 하위 view는 이를 그대로 소비한다.
+- 채팅 없이 파라미터만 있는 세션의 `Parameters` 기본 탭 진입은 복원 시점의 지역 판정값으로만 처리하고 별도 세션 플래그 state를 소유하지 않는다. (과거 `isManualParameterSessionLoaded` 플래그는 완료 세션에서 저장을 강제 활성화해 `409`와 거짓 배지를 만들었으므로 제거했다.)
+- 종료된 simulation 재실행은 새 state를 만들지 않는다. 복제 응답이 authoritative하며 workflow, editable snapshot, 세션 메타를 복제본 값으로 교체하고 URL 세션을 새 세션으로 바꾼다. 복제 입력으로는 현재 `editableParams`(없으면 서버 canonical snapshot)를 사용하므로 종료된 실행 화면에서 바꿔 둔 값도 복제본에 반영된다.
+
 ## 2026-07-28 Pre-run Job Metadata State
 
 - Job title과 description draft는 `PreRunReviewDialog`가 소유하는 일시적 form state이며 simulation parameter/domain state에 저장하지 않는다.
@@ -96,7 +105,7 @@
 | `workflow.visualizableResultId` | `Simulation2Page` workflow state | `listSimulationResults(simulationId)`의 최신 completed result | No | `시각화 열기` 버튼 활성화 판단에만 사용한다. 실제 표시 field는 `getResult(resultId)`의 field 후보에서 결정한다. |
 | direct VTK viewer open state | `Simulation2Page` workflow state + `selectedResultField` | 사용자 `시각화 열기`/`시각화 종료` intent | No | `workflow.resultId`, `workflow.visualizationStatus='active'`, `selectedResultField`가 있으면 `ResultWorkspace`가 VTK viewer를 표시한다. backend visualization session id나 viewer URL은 사용하지 않는다. |
 | direct VTK cache preference | `Simulation2Page` + `components/simulation/viewer/useVtkCachePreferences.ts` | 우측 `VisualizationContextPanel`의 이전/이후 stepper | Browser `localStorage` | 기본값은 이전 5/이후 5이며 방향별 0~10 정수로 제한한다. 이 브라우저의 모든 split pane에 같은 값을 전달하고 서버 사용자 설정이나 VTK content는 저장하지 않는다. |
-| direct VTK timestep cache | `VtkRequestCache` + `components/simulation/viewer/useVtkTimestepCache.ts` | timestep count metadata, paginated field-file `items[].timestep` labels, content responses, browser cache preference | No | `total_timesteps`는 count hint로만 사용한다. Field files의 모든 page에서 실제 label을 수집·정렬하고, content window는 current label의 배열 위치와 stride를 기준으로 계산한다. current content를 먼저 렌더링한 뒤 주변 실제 label buffer를 요청한다. |
+| direct VTK timestep cache | `VtkRequestCache` + `components/simulation/viewer/useVtkTimestepCache.ts` | timestep count metadata, paginated field-file `items[].timestep` labels, content responses, browser cache preference | No | `total_timesteps`는 count hint로만 사용한다. Field files의 모든 page에서 실제 label을 수집·정렬하고, content window는 current label의 배열 위치와 stride를 기준으로 계산한다. 이동 방향을 반영해 다음 창에서 앞/뒤 버퍼를 편향하고, current content를 먼저 렌더링한 뒤 주변 실제 label buffer를 우선순위에 따라 요청한다. 공유 content cache는 split pane 수에 따라 상향 스케일되고, 상한은 현재 `VTK_SHARED_CONTENT_CACHE_MAX_ENTRIES(4096)`으로 운영되어 재요약 요청을 줄인다. |
 | direct VTK mobile gesture state | `VtkResultViewer` + `components/simulation/viewer/vtkMobileGestureController.ts` | VTK interactor touch pointer positions | No | 한 손가락은 기존 trackball 회전, 두 손가락은 pinch zoom, 세 손가락은 pan으로 고정한다. 손가락 수가 바뀌면 진행 중 gesture를 종료한 뒤 새 gesture baseline을 시작하며 mouse/keyboard 상태와 backend API에는 영향을 주지 않는다. |
 | direct VTK render model | `components/simulation/viewer/vtkRectilinearPointCloud.ts` + `VtkResultViewer` | API server timestep content response and PVTR/VTR XML content | No | content 응답의 `physical_time`을 우선 물리 시간으로 사용하고, 없으면 XML content의 FieldData/TimeValue 기반 물리 시간 메타데이터를 fallback으로 사용한다. XML content는 points, 가능한 surface cell topology를 포함한 view model로 변환해 VTK.js scene과 viewer 상단 상태 표시에 주입한다. 물리 시간 메타데이터가 없으면 timestep index를 시간으로 추정하지 않는다. 파싱/render 오류는 viewer-local error로 표시한다. |
 | direct VTK render mode state | `VtkResultViewer` local state | 사용자가 선택한 `points`, `surface`, `wireframe` render mode | No | Surface 또는 wireframe 선택값은 유지한다. Surface cell topology가 있으면 VTK actor representation을 surface 또는 wireframe으로 전환하고, topology가 없으면 실제 적용 representation만 points mode로 보정하며 toolbar status에 요청 mode와 적용 mode 차이를 표시한다. |
@@ -153,7 +162,7 @@
 ## 상태 전이 규칙
 | From | To | Trigger | Validator | Side Effects |
 | --- | --- | --- | --- | --- |
-| `draft` | `queued` | `submitSimulationJob(..., { title, description?, autoVisualization: false })` 성공 | non-empty Job title + backend submit API | `jobId`, `jobStatus` 반영 후 job monitor WS와 polling fallback 시작 |
+| `draft` | `queued` | `submitSimulationJob(..., { title, description?, autoVisualization: false })` 성공 | Job title(비어 있으면 simulation title fallback) + backend submit API | `jobId`, `jobStatus` 반영 후 job monitor WS와 polling fallback 시작 |
 | `draft` | submission uncertain queued state | job create timeout/network/`502` | cache-only job list reconciliation | active attempt가 있으면 연결해 monitor하고, 없거나 목록도 실패하면 blind POST retry 없이 불확실 상태를 유지한다. |
 | any workflow error state | request/action in progress or success state | 채팅 요청 재시도, job cancel 성공, direct VTK viewer 열기/닫기 성공 | latest user intent or backend success response | 이전 `workflow.error`와 `workflow.errorDetails`를 비워 성공한 요청 뒤 과거 `ApiErrorNotice`가 남지 않게 한다. |
 | `draft` / `ready` | same persisted state | manual parameter PUT 또는 job submit `VALIDATION_ERROR` | backend 422 details | `workflow.errorDetails`를 저장하고 파라미터 편집기의 unsaved context를 유지한다. current template/version 또는 parameter-index control에 연결 가능한 오류만 input과 details panel에 표시한다. |
