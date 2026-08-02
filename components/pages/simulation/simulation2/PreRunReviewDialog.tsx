@@ -12,6 +12,7 @@ import {
   BookOpenText,
   CheckCircle2,
   Clock3,
+  Database,
   FileCheck2,
   FlaskConical,
   Gauge,
@@ -34,6 +35,10 @@ import { Textarea } from '@/components/ui/textarea';
 export interface PreRunJobMetadata {
   title: string;
   description: string | null;
+  /** Lab TDB 목록에서 고른 exact 파일명. 미선택이면 null 이고 어댑터가 필드를 생략한다. */
+  tdbFile: string | null;
+  /** Lab MPI 노드/슬롯 지정. 비어 있으면 어댑터가 필드를 생략해 Lab 자동 배정을 따른다. */
+  mpiNodes: string[];
 }
 
 interface PreRunReviewDialogProps {
@@ -45,9 +50,20 @@ interface PreRunReviewDialogProps {
   warningCount: number;
   isVerifying: boolean;
   error: string | null;
+  thermodynamicDatabases?: string[];
+  isLoadingThermodynamicDatabases?: boolean;
+  thermodynamicDatabaseError?: string | null;
   onOpenChange: (open: boolean) => void;
   onConfirm: (metadata: PreRunJobMetadata) => void | Promise<void>;
   onCloseAutoFocus?: ComponentProps<typeof DialogContent>['onCloseAutoFocus'];
+}
+
+/** 쉼표로 구분한 입력을 MPI 노드 목록으로 변환한다. 빈 항목은 버린다. */
+export function parseMpiNodesInput(value: string): string[] {
+  return value
+    .split(',')
+    .map(node => node.trim())
+    .filter(Boolean);
 }
 
 function ReviewRow({
@@ -79,6 +95,9 @@ export function PreRunReviewDialog({
   warningCount,
   isVerifying,
   error,
+  thermodynamicDatabases = [],
+  isLoadingThermodynamicDatabases = false,
+  thermodynamicDatabaseError = null,
   onOpenChange,
   onConfirm,
   onCloseAutoFocus,
@@ -86,12 +105,16 @@ export function PreRunReviewDialog({
   const { t } = useOptionalLanguage();
   const [jobTitle, setJobTitle] = useState(() => simulationTitle.slice(0, 200));
   const [jobDescription, setJobDescription] = useState('');
+  const [tdbFile, setTdbFile] = useState('');
+  const [mpiNodesInput, setMpiNodesInput] = useState('');
   const wasOpenRef = useRef(open);
 
   useEffect(() => {
     if (open && !wasOpenRef.current) {
       setJobTitle(simulationTitle.slice(0, 200));
       setJobDescription('');
+      setTdbFile('');
+      setMpiNodesInput('');
     }
     wasOpenRef.current = open;
   }, [open, simulationTitle]);
@@ -105,6 +128,8 @@ export function PreRunReviewDialog({
     void onConfirm({
       title,
       description: description || null,
+      tdbFile: tdbFile || null,
+      mpiNodes: parseMpiNodesInput(mpiNodesInput),
     });
   };
 
@@ -192,6 +217,81 @@ export function PreRunReviewDialog({
                   />
                   <p id="run-job-description-help" className="text-xs text-[var(--pfm-text-muted,#5d6b7c)]">
                     {t('simulation2.runReview.jobDescriptionHelp')}
+                  </p>
+                </div>
+              </div>
+            </section>
+
+            <section
+              aria-labelledby="run-job-resources-title"
+              className="rounded-[var(--pfm-radius-panel,0.75rem)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] p-4"
+            >
+              <div className="flex items-start gap-2.5">
+                <Database
+                  className="mt-0.5 h-4 w-4 shrink-0 text-[var(--pfm-primary,#07539a)]"
+                  aria-hidden="true"
+                />
+                <div>
+                  <h3
+                    id="run-job-resources-title"
+                    className="text-sm font-semibold text-[var(--pfm-text,#132238)]"
+                  >
+                    {t('simulation2.runReview.resources')}
+                  </h3>
+                  <p className="mt-1 text-xs leading-relaxed text-[var(--pfm-text-muted,#5d6b7c)]">
+                    {t('simulation2.runReview.resourcesHelp')}
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-4 space-y-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="run-job-tdb-file" className="text-[var(--pfm-text,#132238)]">
+                    {t('simulation2.runReview.tdbFile')}
+                    <span className="ml-1 text-xs font-normal text-[var(--pfm-text-muted,#5d6b7c)]">
+                      {t('simulation2.runReview.optional')}
+                    </span>
+                  </Label>
+                  <select
+                    id="run-job-tdb-file"
+                    value={tdbFile}
+                    disabled={isVerifying || isLoadingThermodynamicDatabases}
+                    aria-describedby="run-job-tdb-file-help"
+                    className="flex h-10 w-full rounded-[var(--pfm-radius-control,0.5rem)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50"
+                    onChange={(event) => setTdbFile(event.target.value)}
+                  >
+                    <option value="">{t('simulation2.runReview.tdbFileDefault')}</option>
+                    {thermodynamicDatabases.map(fileName => (
+                      <option key={fileName} value={fileName}>{fileName}</option>
+                    ))}
+                  </select>
+                  <p id="run-job-tdb-file-help" className="text-xs text-[var(--pfm-text-muted,#5d6b7c)]">
+                    {thermodynamicDatabaseError
+                      ? thermodynamicDatabaseError
+                      : isLoadingThermodynamicDatabases
+                        ? t('simulation2.runReview.tdbFileLoading')
+                        : t('simulation2.runReview.tdbFileHelp')}
+                  </p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="run-job-mpi-nodes" className="text-[var(--pfm-text,#132238)]">
+                    {t('simulation2.runReview.mpiNodes')}
+                    <span className="ml-1 text-xs font-normal text-[var(--pfm-text-muted,#5d6b7c)]">
+                      {t('simulation2.runReview.optional')}
+                    </span>
+                  </Label>
+                  <Input
+                    id="run-job-mpi-nodes"
+                    value={mpiNodesInput}
+                    disabled={isVerifying}
+                    aria-describedby="run-job-mpi-nodes-help"
+                    placeholder={t('simulation2.runReview.mpiNodesPlaceholder')}
+                    className="border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)]"
+                    onChange={(event) => setMpiNodesInput(event.target.value)}
+                  />
+                  <p id="run-job-mpi-nodes-help" className="text-xs text-[var(--pfm-text-muted,#5d6b7c)]">
+                    {t('simulation2.runReview.mpiNodesHelp')}
                   </p>
                 </div>
               </div>

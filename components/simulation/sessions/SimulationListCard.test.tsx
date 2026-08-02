@@ -54,6 +54,24 @@ describe('SimulationListCard', () => {
     mockList([baseSimulation]);
   });
 
+  it('traverses server pages until total so simulations past the first page are not dropped', async () => {
+    const firstPage = Array.from({ length: 100 }, (_, index) => makeSimulation(index + 1));
+    const secondPage = [makeSimulation(101), makeSimulation(102)];
+    vi.mocked(listSimulations).mockImplementation(async ({ page } = {}) => ({
+      items: page === 2 ? secondPage : firstPage,
+      page: page ?? 1,
+      size: 100,
+      total: 102,
+    }));
+
+    render(<SimulationListCard currentSimulationId="sim-1" onSelect={vi.fn()} />);
+
+    await screen.findByText('Simulation 1');
+    await waitFor(() => expect(listSimulations).toHaveBeenCalledTimes(2));
+    expect(listSimulations).toHaveBeenNthCalledWith(1, { page: 1, size: 100 });
+    expect(listSimulations).toHaveBeenNthCalledWith(2, { page: 2, size: 100 });
+  });
+
   it('loads simulations, paginates locally, and emits selection intents', async () => {
     const user = userEvent.setup();
     const simulations = Array.from({ length: 11 }, (_, index) => makeSimulation(index + 1));
@@ -69,7 +87,9 @@ describe('SimulationListCard', () => {
 
     expect(await screen.findByText('Simulation 1')).toBeInTheDocument();
     expect(screen.queryByText('Simulation 11')).not.toBeInTheDocument();
-    expect(listSimulations).toHaveBeenCalledWith({ size: 100 });
+    expect(listSimulations).toHaveBeenCalledWith({ page: 1, size: 100 });
+    // total 을 모두 받은 경우 추가 페이지를 조회하지 않는다.
+    expect(listSimulations).toHaveBeenCalledTimes(1);
 
     await user.click(screen.getByTitle('다음'));
     expect(await screen.findByText('Simulation 11')).toBeInTheDocument();

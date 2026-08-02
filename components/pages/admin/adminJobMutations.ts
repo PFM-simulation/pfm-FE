@@ -68,8 +68,13 @@ export function useCancelAdminJobMutation({
 
   return useMutation({
     mutationFn: cancelJob,
-    onSuccess: async (_data, jobId) => {
-      toast({ title: 'Job cancellation requested' });
+    onSuccess: async (data, jobId) => {
+      // stop_pending 은 Lab 의 종료 확인을 기다리는 상태라 즉시 취소 완료와 구분해 안내한다.
+      toast({
+        title: data.status === 'stop_pending'
+          ? 'Job stop requested (awaiting Lab confirmation)'
+          : 'Job cancellation requested',
+      });
       onCancelled();
       await Promise.all([
         queryClient.invalidateQueries({

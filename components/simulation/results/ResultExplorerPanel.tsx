@@ -40,6 +40,11 @@ import {
 interface ResultExplorerPanelProps {
   resultId: string | null;
   initialResult?: ResultSummary | null;
+  /**
+   * Task 표에 열람 가능한 결과가 하나라도 있는지. 결과가 있는데 아직 선택하지 않은 상태와
+   * 결과 자체가 없는 상태를 구분해 안내하기 위해 필요하다.
+   */
+  hasSelectableResults?: boolean;
   actionsDisabled?: boolean;
   selectedField?: string | null;
   visualizationPending?: boolean;
@@ -153,6 +158,7 @@ function FileRow({
 export function ResultExplorerPanel({
   resultId,
   initialResult = null,
+  hasSelectableResults = false,
   actionsDisabled = false,
   selectedField = null,
   visualizationPending = false,
@@ -221,11 +227,20 @@ export function ResultExplorerPanel({
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-2 p-4 pt-0 text-[13px] leading-5 text-[var(--pfm-text-muted,#64748b)] md:p-5 md:pt-0">
-          <p className="font-medium text-[var(--pfm-text,#0f172a)]">선택 가능한 결과가 없습니다.</p>
-          <p>
-            시뮬레이션이 실패한 Task는 결과물이 생성되지 않아 이 영역에 열람할 Result가 없습니다.
-            Task 표의 Result 열에서 결과 생성 여부를 확인하세요.
-          </p>
+          {hasSelectableResults ? (
+            <>
+              <p className="font-medium text-[var(--pfm-text,#0f172a)]">열람할 결과를 선택해주세요.</p>
+              <p>위 Task 표의 Result 열에서 결과를 클릭하면 이 영역에 상세 정보와 파일 목록이 표시됩니다.</p>
+            </>
+          ) : (
+            <>
+              <p className="font-medium text-[var(--pfm-text,#0f172a)]">선택 가능한 결과가 없습니다.</p>
+              <p>
+                시뮬레이션이 실패한 Task는 결과물이 생성되지 않아 이 영역에 열람할 Result가 없습니다.
+                Task 표의 Result 열에서 결과 생성 여부를 확인하세요.
+              </p>
+            </>
+          )}
         </CardContent>
       </Card>
     );

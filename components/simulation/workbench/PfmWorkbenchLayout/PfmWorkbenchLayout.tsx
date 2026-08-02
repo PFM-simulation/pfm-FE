@@ -801,7 +801,9 @@ export function PfmWorkbenchLayout({
                   {workspaceTitle}
                 </h1>
                 {workspaceSubtitle && (
-                  <p className={styles.workspaceSubtitle}>
+                  // 좁은 폭에서는 ellipsis 로 잘린다. 상태 문구에는 오류 메시지도 들어오므로
+                  // 전체 내용을 title 로 노출해 정보가 소실되지 않게 한다(workspaceTitle 과 동일).
+                  <p className={styles.workspaceSubtitle} title={workspaceSubtitle}>
                     {workspaceSubtitle}
                   </p>
                 )}

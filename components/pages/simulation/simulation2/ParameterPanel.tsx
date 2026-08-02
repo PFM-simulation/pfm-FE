@@ -34,6 +34,7 @@ import {
   REPEATABLE_PARAMETER_NAMES,
   UNCATEGORIZED_PARAMETER_CATEGORY_ID,
 } from './parameterCategories';
+import { getManualParameterIdentityKey } from './simulationParameterMappers';
 import styles from './ParameterPanel.module.css';
 
 function getRawValidationFields(
@@ -55,6 +56,7 @@ function getRawValidationErrors(
       field: record.field,
       message: record.message,
       ...(typeof record.sourceField === 'string' ? { sourceField: record.sourceField } : {}),
+      ...(typeof record.reason === 'string' ? { reason: record.reason } : {}),
     }];
   });
 }
@@ -95,10 +97,15 @@ const IMPORT_HISTORICAL_TEMPLATE_VALUE = '__import-historical-template__';
 
 interface ParameterPanelProps {
   editableParams: EditableSimulationParameters;
+  /** parameterName+occurrence identity -> the selected case's default value, for null-row placeholders. */
+  parameterDefaults?: Map<string, string | null> | null;
   inputTemplates: SimulationInputTemplateSummary[];
   isBlankTemplateSelected?: boolean;
   autoFocusFirstParameter?: boolean;
+  /** 변경 여부 배지 표시 전용. 저장 가능 여부는 `canSave` 가 결정한다. */
   hasUnsavedChanges: boolean;
+  /** 백엔드가 파라미터 저장을 허용하는 상태인지(`draft`/`ready`). 변경이 없어도 재저장은 허용된다. */
+  canSave?: boolean;
   validationErrorDetails: WorkflowState['errorDetails'] | null;
   displayMissingFields: string[];
   isLoading: boolean;
@@ -121,10 +128,12 @@ interface ParameterPanelProps {
 
 export function ParameterPanel({
   editableParams,
+  parameterDefaults = null,
   inputTemplates,
   isBlankTemplateSelected = false,
   autoFocusFirstParameter = false,
   hasUnsavedChanges,
+  canSave = true,
   validationErrorDetails,
   displayMissingFields,
   isLoading,
@@ -165,6 +174,9 @@ export function ParameterPanel({
   const validationUserMessage = normalizedValidationError?.category === 'validation'
     ? normalizedValidationError.userMessage
     : validationErrorDetails?.message ?? '';
+  const hasMatrixPhaseContextUnresolvedError = validationErrors.some(
+    error => error.reason === 'matrix_phase_context_unresolved',
+  );
   const validationParameterIndexes = new Set(
     [...validationInvalidFields, ...validationErrors.map(error => error.field)]
       .map(getParameterIndexFromValidationPath)
@@ -180,6 +192,7 @@ export function ParameterPanel({
   const templateLabel = language === 'ko' ? '입력 템플릿' : 'Input template';
   const alloyTypeLabel = language === 'ko' ? '합금 계열' : 'Alloy family';
   const templateChoiceHelpId = `${fieldIdPrefix}-template-choice-help`;
+  const saveBlockedReasonId = `${fieldIdPrefix}-save-blocked-reason`;
 
   const handleTemplateSelection = (value: string) => {
     if (value === IMPORT_HISTORICAL_TEMPLATE_VALUE) {
@@ -318,6 +331,14 @@ export function ParameterPanel({
 
         {validationErrorDetails && <ApiErrorNotice error={validationErrorDetails} compact />}
 
+        {hasMatrixPhaseContextUnresolvedError && (
+          <div className="rounded-[var(--pfm-radius-control,0.5rem)] border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900" role="alert">
+            {language === 'ko'
+              ? '구 Matrix phase를 현재 phase 참조로 바꾸려면 "Number of phases"와 "Phase" 값을 먼저 지정해주세요.'
+              : 'To resolve the legacy Matrix phase reference, set "Number of phases" and the "Phase" values first.'}
+          </div>
+        )}
+
         {displayMissingFields.length > 0 && (
           <div className="rounded-[var(--pfm-radius-control,0.5rem)] border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
             <p className="font-semibold">
@@ -409,6 +430,19 @@ export function ParameterPanel({
                               parameter.value === null ? [] : [parameter.value]
                             ))
                             .join(',');
+                          const listDefaultValue = parameterDefaults
+                            ? parameterNameGroup.parameters
+                              .flatMap(({ parameter }) => {
+                                const defaultValue = parameterDefaults.get(
+                                  getManualParameterIdentityKey(parameter),
+                                );
+                                return defaultValue === null || defaultValue === undefined
+                                  ? []
+                                  : [defaultValue];
+                              })
+                              .join(',')
+                            : '';
+                          const showListDefaultHint = listValue === '' && listDefaultValue !== '';
 
                           return (
                             <div
@@ -431,6 +465,7 @@ export function ParameterPanel({
                                 )
                                   ? listInputDrafts[parameterNameGroup.parameterName] ?? listValue
                                   : listValue}
+                                placeholder={showListDefaultHint ? listDefaultValue : undefined}
                                 onFocus={() => {
                                   activeListParameterNamesRef.current.add(
                                     parameterNameGroup.parameterName,
@@ -486,6 +521,13 @@ export function ParameterPanel({
                                   ? '여러 값은 쉼표(,)로 구분하세요.'
                                   : 'Separate multiple values with commas (,).'}
                               </p>
+                              {showListDefaultHint && (
+                                <p className="text-[0.6875rem] leading-4 text-[var(--pfm-text-muted,#94a3b8)]">
+                                  {language === 'ko'
+                                    ? `케이스 기본값: ${listDefaultValue}`
+                                    : `Case default: ${listDefaultValue}`}
+                                </p>
+                              )}
                               {isBackendInvalid && (
                                 <div
                                   id={validationMessageId}
@@ -506,12 +548,19 @@ export function ParameterPanel({
 
                         const { parameter, originalIndex } = firstParameter;
                         const inputId = `${fieldIdPrefix}-parameter-${originalIndex}`;
+                        const descriptionId = `${inputId}-description`;
                         const validationMessageId = `${inputId}-validation`;
                         const isBackendInvalid = validationParameterIndexes.has(originalIndex);
                         const validationMessages = getValidationMessages(
                           validationErrors,
                           originalIndex,
                         );
+                        const defaultValue = parameterDefaults?.get(
+                          getManualParameterIdentityKey(parameter),
+                        );
+                        const showDefaultHint = parameter.value === null
+                          && defaultValue !== null
+                          && defaultValue !== undefined;
 
                         return (
                           <div key={parameterNameGroup.parameterName} className="min-w-0 space-y-1.5">
@@ -527,6 +576,7 @@ export function ParameterPanel({
                               type="text"
                               inputMode="text"
                               value={parameter.value ?? ''}
+                              placeholder={showDefaultHint ? defaultValue : undefined}
                               onChange={event => onParameterValueChange(
                                 parameter.parameterName,
                                 parameter.occurrence,
@@ -537,12 +587,24 @@ export function ParameterPanel({
                                 originalIndex,
                               )}
                               aria-invalid={isBackendInvalid || undefined}
-                              aria-describedby={isBackendInvalid ? validationMessageId : undefined}
+                              aria-describedby={isBackendInvalid
+                                ? `${descriptionId} ${validationMessageId}`
+                                : (showDefaultHint ? descriptionId : undefined)}
                               className={cn(
                                 'h-9 text-sm [@media(pointer:coarse)]:h-11',
                                 isBackendInvalid && 'border-destructive focus-visible:ring-destructive',
                               )}
                             />
+                            {showDefaultHint && (
+                              <p
+                                id={descriptionId}
+                                className="text-[0.6875rem] leading-4 text-[var(--pfm-text-muted,#94a3b8)]"
+                              >
+                                {language === 'ko'
+                                  ? `케이스 기본값: ${defaultValue}`
+                                  : `Case default: ${defaultValue}`}
+                              </p>
+                            )}
                             {isBackendInvalid && (
                               <div
                                 id={validationMessageId}
@@ -566,11 +628,17 @@ export function ParameterPanel({
           </Accordion>
         )}
 
-        <div className="flex justify-end border-t border-[var(--pfm-border,#e2e8f0)] pt-4">
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--pfm-border,#e2e8f0)] pt-4">
+          {!canSave && (
+            <p id={saveBlockedReasonId} className="min-w-0 flex-1 break-words text-xs leading-5 text-[var(--pfm-text-muted,#64748b)]">
+              {t('simulation2.parameters.saveBlockedLocked')}
+            </p>
+          )}
           <Button
             type="button"
             className="h-10 min-w-28 text-sm [@media(pointer:coarse)]:h-12"
-            disabled={isLoading || isSubmissionLocked || !hasUnsavedChanges || !hasTemplate}
+            disabled={isLoading || isSubmissionLocked || !canSave || !hasTemplate}
+            aria-describedby={canSave ? undefined : saveBlockedReasonId}
             onClick={() => void onSaveParameters()}
           >
             {isLoading ? t('simulation2.parameters.saving') : t('simulation2.parameters.save')}

@@ -47,7 +47,6 @@ function createProps(overrides: Partial<ChatPanelProps> = {}): ChatPanelProps {
     onSendMessage: vi.fn(),
     onRestoreFailedMessage: vi.fn(),
     canStartSimulation: false,
-    isEditing: false,
     onStartSimulation: vi.fn(),
     canStopJob: false,
     isStopJobDisabled: false,

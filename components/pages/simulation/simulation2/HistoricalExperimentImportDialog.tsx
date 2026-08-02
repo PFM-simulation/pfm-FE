@@ -40,6 +40,8 @@ interface HistoricalExperimentImportDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onImport: (payload: HistoricalJobInputPayload) => void | Promise<void>;
+  /** Called when the user picks a currently-supported case after a HISTORICAL_INPUT_TEMPLATE_UNSUPPORTED rejection. */
+  onSelectFallbackTemplate: (inputTemplate: string) => void | Promise<void>;
   onCloseAutoFocus?: ComponentProps<typeof DialogContent>['onCloseAutoFocus'];
 }
 
@@ -47,6 +49,7 @@ export function HistoricalExperimentImportDialog({
   open,
   onOpenChange,
   onImport,
+  onSelectFallbackTemplate,
   onCloseAutoFocus,
 }: HistoricalExperimentImportDialogProps) {
   const { language } = useOptionalLanguage();
@@ -63,6 +66,7 @@ export function HistoricalExperimentImportDialog({
   const [listError, setListError] = useState<string | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
+  const [unsupportedTemplateOptions, setUnsupportedTemplateOptions] = useState<string[] | null>(null);
 
   const loadJobs = async (nextPage: number, append: boolean) => {
     setIsListLoading(true);
@@ -94,6 +98,7 @@ export function HistoricalExperimentImportDialog({
     setListError(null);
     setPreviewError(null);
     setImportError(null);
+    setUnsupportedTemplateOptions(null);
     void loadJobs(1, false);
   }, [open]);
 
@@ -109,6 +114,7 @@ export function HistoricalExperimentImportDialog({
     setInputFile(null);
     setPreviewError(null);
     setImportError(null);
+    setUnsupportedTemplateOptions(null);
 
     void getHistoricalJobInputFile(selectedJobId)
       .then((response) => {
@@ -132,14 +138,29 @@ export function HistoricalExperimentImportDialog({
     if (!selectedJobId || !canImport) return;
     setIsImporting(true);
     setImportError(null);
+    setUnsupportedTemplateOptions(null);
     try {
       const payload = await getHistoricalJobInputPayload(selectedJobId);
       await onImport(payload);
     } catch (error) {
-      setImportError(normalizeApiError(error).userMessage);
+      const normalized = normalizeApiError(error);
+      setImportError(normalized.userMessage);
+      if (normalized.code === 'HISTORICAL_INPUT_TEMPLATE_UNSUPPORTED') {
+        const supportedInputTemplates = normalized.details?.supportedInputTemplates;
+        setUnsupportedTemplateOptions(
+          Array.isArray(supportedInputTemplates)
+            ? supportedInputTemplates.filter((value): value is string => typeof value === 'string')
+            : [],
+        );
+      }
     } finally {
       setIsImporting(false);
     }
+  };
+
+  const handleSelectFallbackTemplate = (inputTemplate: string) => {
+    onOpenChange(false);
+    void onSelectFallbackTemplate(inputTemplate);
   };
 
   return (
@@ -306,7 +327,29 @@ export function HistoricalExperimentImportDialog({
         </div>
 
         <DialogFooter className="gap-2 border-t border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] px-5 py-4 sm:justify-end">
-          {importError && <p role="alert" className="mr-auto self-center text-sm text-red-700">{importError}</p>}
+          {importError && !unsupportedTemplateOptions?.length && (
+            <p role="alert" className="mr-auto self-center text-sm text-red-700">{importError}</p>
+          )}
+          {unsupportedTemplateOptions && unsupportedTemplateOptions.length > 0 && (
+            <div role="alert" className="mr-auto flex flex-wrap items-center gap-2 text-sm text-red-700">
+              <span>{importError}</span>
+              <span className="text-[var(--pfm-text-muted,#5d6b7c)]">
+                {isKorean ? '지원하는 case를 선택하세요:' : 'Choose a supported case:'}
+              </span>
+              {unsupportedTemplateOptions.map(option => (
+                <Button
+                  key={option}
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="min-h-9"
+                  onClick={() => handleSelectFallbackTemplate(option)}
+                >
+                  {option}
+                </Button>
+              ))}
+            </div>
+          )}
           <Button
             type="button"
             variant="outline"

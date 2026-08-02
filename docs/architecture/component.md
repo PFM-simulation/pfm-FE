@@ -1,5 +1,12 @@
 # 컴포넌트 및 모듈 문서 - pfm-FE
 
+## 2026-07-31 Run/Save Gate Boundaries
+- `ParameterPanel`은 표시 전용 경계를 유지한다. `hasUnsavedChanges`는 `저장되지 않은 변경` 배지에만 쓰고, 저장 버튼 활성 여부는 상위가 계약으로 계산해 내려주는 `canSave`가 결정한다. 저장이 막힌 상태에서는 이유 문구를 함께 렌더링하고 버튼에 `aria-describedby`로 연결한다. panel은 simulation status나 job 상태를 직접 해석하지 않는다.
+- 저장/재실행 허용 판정은 `workflowHelpers.ts`의 순수 함수(`canReplaceManualParameters`, `isRerunnableWorkflowStage`, `pickRerunSourceJob`)가 소유한다. UI 컴포넌트와 JSX에는 상태 조합 판단을 넣지 않으며, 이 함수들은 backend 계약(`draft`/`ready`만 파라미터 쓰기 허용, 종료 simulation은 job 생성 불가)을 그대로 표현한다.
+- 실행 버튼 활성 판정 권한은 `Simulation2Page`의 `canStartSimulation` 하나다. `ChatPanel`, `ChatContextPanel`, `ParametersWorkbenchView`는 `canStartSimulation`을 그대로 소비하고 `isEditing` 같은 조건을 다시 적용하지 않는다. `ParametersWorkbenchView`의 `isEditing`은 차단 이유 문구 선택에만 남긴다.
+- 종료 simulation 재실행 orchestration은 `Simulation2Page`가 소유하고 API 호출은 `lib/api/simulations.ts`, `lib/api/jobs.ts`, `lib/api/chatSessions.ts` adapter만 사용한다. 기본 경로는 current dictionary 계약을 만족하는 파라미터 snapshot을 새 simulation에 다시 저장하는 parameter replay(create → `PUT /parameters`)이고, canonical snapshot이 없을 때만 `sourceJobId` 기반 과거 입력 복제로 폴백한다. 후자는 Lab 저장 입력의 매핑 실패 시 backend가 409로 거부하므로 기본 경로가 될 수 없다.
+- `시각화 열기` 게이트용 첫 타임스텝 prefetch도 `Simulation2Page`가 소유한다. `VtkResultViewer`는 열린 뒤에만 mount되므로 뷰어 콜백을 게이트 전제 조건으로 쓰지 않는다.
+
 ## 2026-07-28 Pre-run Job Metadata Boundaries
 
 - `PreRunReviewDialog`는 실행 직전 Job 제목과 선택 설명을 받는 Presentation 경계다. 제목은 현재 simulation title로 초기화하고 공백 제거 후 비어 있으면 제출을 차단한다. 설명은 빈 값이면 `null` intent로 상위에 전달한다.
@@ -173,7 +180,7 @@
 - 소유 경계: `BugReportButton`은 Google Form 새 탭 이동만 담당하는 UI 경계 컴포넌트이며 내부 API, 인증, DB 상태를 변경하지 않는다.
 - `ApiErrorDetailsPanel`과 `ApiErrorNotice`는 `lib/api/errors.ts`에서 만든 normalized error view model만 표시한다. error code/details 파싱, secret redaction, category 판정은 UI 컴포넌트 안에서 새로 구현하지 않는다.
 - `ApiErrorDetailsPanel`은 `audience='user'`에서 수정 가능 필드, validation message, retry/action guide 중심으로 표시하고 raw details는 기본 숨김이다. `audience='admin'`에서는 diagnostics와 redacted raw details를 표시한다.
-- `JobResultListCard`는 Result Explorer 탭의 Task 목록을 하나의 semantic table로 만들고 `sm` 미만에서는 label이 있는 card/list로 reflow한다. 각 행은 실행 작업을 기준으로 만들고, 같은 `jobId`를 가진 result가 있으면 별도 Result 상태 컬럼에 연결한다. Job 상태와 Result 상태는 서로 다른 badge로 표시하며 한쪽 상태를 다른 쪽 상태로 대체하지 않는다.
+- `JobResultListCard`는 Result Explorer 탭의 Task 목록을 하나의 semantic table로 만들고 `sm` 미만에서는 label이 있는 card/list로 reflow한다. 각 행은 실행 작업을 기준으로 만들고, 같은 `jobId`를 가진 result가 있으면 별도 Result 상태 컬럼에 연결한다. Task 라벨과 사이드바 job node는 사용자가 제출 시 입력한 `job.title`을 우선 표시하고 빈 제목만 `jobId`로 폴백한다(백엔드 계약과 동일). Job 상태와 Result 상태는 서로 다른 badge로 표시하며 한쪽 상태를 다른 쪽 상태로 대체하지 않는다.
 - `ResultExplorerPanel`은 선택된 result의 상세, 기본 파일 다운로드, 로그/BASIC excerpt, result detail에 포함된 시각화 field 후보 선택을 담당한다. field catalog 조회와 field file 조회/다운로드 UI는 제공하지 않는다. endpoint/path/query/download 처리는 `lib/api/results.ts` helper에 위임하고, visualization 생성은 직접 수행하지 않고 callback으로 상위 페이지에 전달한다.
 - `ResultWorkspace`는 result explorer와 VTK viewer 배치만 담당한다. viewer URL, iframe, backend visualization session id를 받지 않는다.
 - `ResultWorkspace`는 `mode='explorer' | 'viewer' | 'all'`로 Result Explorer와 direct VTK viewer를 중앙 워크벤치 탭에 분리 렌더링할 수 있다. API helper 호출이나 visualization session 생성 책임을 갖지 않는다. `/simulation2` 워크벤치에서는 `VtkResultViewer`의 컬러맵/range/analysis/export 도구를 우측 context panel host로 portal 렌더링한다.
@@ -185,7 +192,7 @@
 - `ContextPanel`과 탭별 context panel은 현재 탭에 맞는 요약과 액션을 노출한다. 시각화 context panel은 field/open/close 액션, viewer toolbar 도구 portal host, timestep 건너뛰기 input/button portal host를 제공하며 cache step 수 조작 UI는 노출하지 않는다. API endpoint 문자열, backend DTO parsing, VTK 분석 계산을 직접 구현하지 않는다.
 - `VtkResultViewer`는 API 서버가 반환한 timestep content를 VTK.js 장면으로 렌더링하고, 현재/cached VTK view model 기반 후처리 분석 UI를 표시하는 client component다. field selector, render mode(points/surface/wireframe) selector, viewer background color picker, visible label이 있는 상단 viewer toolbar, 현재 카메라 기준 X/Y/Z 방향을 보여주는 좌측 상단 축 overlay, debounced timeline, 실제 field-file timestep label 선택/직접 입력 이동, label 배열 위치 기반 이전/다음 이동, 현재 timestep 물리 시간 표시, 한 손가락 회전/두 손가락 확대·축소/세 손가락 이동, color map 선택/사용자 팔레트 조작, scalar 범례와 후처리 분석, PNG/CSV browser-local export, 도구별 도움말 dialog를 담당한다. 직접 입력 draft는 실제 metadata 목록에서 가장 가까운 label로 보정하고 content endpoint에는 그 label만 전달한다. VTK canvas는 중앙 viewer container의 남은 높이를 채우며, 별도 viewer 내부 높이 handle을 두지 않는다. PNG export는 camera를 reset하지 않고 현재 VTK render window state를 캡처한다.
 - `useVtkCachePreferences`는 이전/이후 timestep 수를 기본 5, 방향별 0~10 범위로 정규화하고 `localStorage`에 브라우저 단위로 저장한다. 서버 사용자 설정, backend DTO, VTK content 자체는 저장하지 않는다.
-- `useVtkTimestepCache`는 viewer가 열린 동안 actual timestep label catalog polling과 사용자 지정 비대칭 sliding-window content cache를 담당한다. `VtkRequestCache`가 count metadata와 paginated field-file label을 결합하고, hook은 current label의 배열 위치와 stride를 기준으로 주변 label을 선택한다. Current content를 먼저 요청하고 렌더링 뒤 buffer를 가져오며, window 밖 in-flight buffer는 abort하고 같은 label의 기존 request는 current로 승격해 재사용한다.
+- `useVtkTimestepCache`는 viewer가 열린 동안 actual timestep label catalog polling과 사용자 지정 비대칭 sliding-window content cache를 담당한다. `VtkRequestCache`가 count metadata와 paginated field-file label을 결합하고, hook은 current label의 배열 위치와 stride를 기준으로 주변 label을 선택한다. Current content는 `includePieces: false`로 우선 로드하고 필요 시 같은 timestep에 대해 `includePieces: true` 보강 요청으로 완성한다. window 밖 in-flight buffer는 abort하고 같은 label의 기존 request는 current로 승격해 재사용한다.
 - `vtkMobileGestureController.ts`는 VTK canvas의 touch pointer를 capture 단계에서 추적하고 VTK.js interactor의 공개 gesture event로 변환한다. 한 손가락은 기존 trackball event 경로를 유지하고, 두 손가락은 `Pinch`, 세 손가락은 `Pan`만 발생시키며 scene cleanup 시 capture listener와 진행 중 gesture 상태를 정리한다. 읽기 전용인 VTK `recognizeGesture` 메서드는 교체하지 않는다.
 - `useVtkTimestepCache`가 노출하는 cached ready content는 분석 계산을 위한 읽기 전용 입력이며, 분석 패널은 이 데이터를 사용해도 추가 endpoint 호출을 만들지 않는다.
 - `vtkRectilinearPointCloud.ts`는 PVTR/VTR XML 문자열을 DOMParser로 해석해 VTK.js `PolyData` points, 가능한 경우 surface quad cells, 분석용 좌표/grid/scalar view model, backend `physical_time` 우선 물리 시간 메타데이터로 변환한다. backend `physical_time`이 없으면 VTK FieldData/TimeValue 기반 물리 시간을 fallback으로 사용한다. backend DTO와 UI 상태를 섞지 않는다.

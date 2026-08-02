@@ -123,6 +123,56 @@ describe('useVtkTimestepCache', () => {
     vi.useRealTimers();
   });
 
+  it('refetches the current timestep with pieces when the root PVTR declares piece sources', async () => {
+    // 계약상 total_piece_files == piece_files.length 이므로 두 값의 비교로는 "받지 못한
+    // piece"를 알 수 없다. 필요한 piece 수는 root PVTR 본문의 <Piece Source> 선언뿐이다.
+    const rootWithDeclaredPieces = [
+      '<VTKFile type="PRectilinearGrid">',
+      '<PRectilinearGrid WholeExtent="0 9 0 0 0 9">',
+      '<Piece Extent="0 9 0 0 0 4" Source="SI_00000000_0000.vtr"></Piece>',
+      '<Piece Extent="0 9 0 0 4 9" Source="SI_00000000_0001.vtr"></Piece>',
+      '</PRectilinearGrid>',
+      '</VTKFile>',
+    ].join('');
+
+    listTimestepsMock.mockResolvedValueOnce({ total_timesteps: 1 });
+    getContentMock.mockImplementation(async (_resultId, _fieldName, timestep, params = {}) => {
+      if (params.includePieces) {
+        return buildContent(timestep, {
+          content: rootWithDeclaredPieces,
+          piece_files: [
+            { file_role: 'vtr_piece', filename: 'SI_00000000_0000.vtr', content: '<VTKFile />', content_encoding: 'utf-8', media_type: 'application/xml', size_bytes: 10 },
+            { file_role: 'vtr_piece', filename: 'SI_00000000_0001.vtr', content: '<VTKFile />', content_encoding: 'utf-8', media_type: 'application/xml', size_bytes: 10 },
+          ],
+          total_piece_files: 2,
+        });
+      }
+
+      return buildContent(timestep, {
+        content: rootWithDeclaredPieces,
+        piece_files: [],
+        total_piece_files: 0,
+      });
+    });
+
+    const { result } = renderHook(() => useVtkTimestepCache({
+      resultId: 'result-1',
+      fieldName: 'SI',
+      metadataPollMs: 60_000,
+    }));
+
+    await waitFor(() => {
+      expect(result.current.currentContent?.piece_files).toHaveLength(2);
+    });
+
+    expect(getContentMock).toHaveBeenCalledWith('result-1', 'SI', 0, expect.objectContaining({
+      includePieces: false,
+    }));
+    expect(getContentMock).toHaveBeenCalledWith('result-1', 'SI', 0, expect.objectContaining({
+      includePieces: true,
+    }));
+  });
+
   it('loads the current timestep before requesting surrounding buffer timesteps after render prefetch', async () => {
     const currentContent = createDeferred<Awaited<ReturnType<typeof getResultFieldTimestepContent>>>();
     const bufferedMetadata = { total_timesteps: 5 };
@@ -148,8 +198,10 @@ describe('useVtkTimestepCache', () => {
       expect(getContentMock).toHaveBeenCalledTimes(1);
     });
 
+    // current timestep 은 첫 렌더를 앞당기기 위해 piece file 없이 먼저 받고, 응답의
+    // total_piece_files 가 더 많을 때만 includePieces 재요청을 보낸다.
     expect(getContentMock).toHaveBeenCalledWith('result-1', 'phase', 0, expect.objectContaining({
-      includePieces: true,
+      includePieces: false,
     }));
     expect(result.current.loadingTimesteps).toEqual([0]);
 
@@ -192,7 +244,7 @@ describe('useVtkTimestepCache', () => {
       'result-1',
       'phase',
       10000,
-      expect.objectContaining({ includePieces: true }),
+      expect.objectContaining({ includePieces: false }),
     );
 
     act(() => {
@@ -206,7 +258,7 @@ describe('useVtkTimestepCache', () => {
       'result-1',
       'phase',
       40000,
-      expect.objectContaining({ includePieces: true }),
+      expect.objectContaining({ includePieces: false }),
     );
     expect(getContentMock.mock.calls.map(call => call[2])).not.toContain(0);
   });
@@ -643,7 +695,7 @@ describe('useVtkTimestepCache', () => {
     });
 
     expect(getContentMock).toHaveBeenCalledWith('result-1', 'TEMP', 1, expect.objectContaining({
-      includePieces: true,
+      includePieces: false,
     }));
   });
 
@@ -676,7 +728,7 @@ describe('useVtkTimestepCache', () => {
 
     await waitFor(() => {
       expect(getContentMock).toHaveBeenCalledWith('result-1', 'phase', 0, expect.objectContaining({
-        includePieces: true,
+        includePieces: false,
       }));
     });
 
@@ -684,7 +736,7 @@ describe('useVtkTimestepCache', () => {
 
     await waitFor(() => {
       expect(getContentMock).toHaveBeenCalledWith('result-1', 'TEMP', 0, expect.objectContaining({
-        includePieces: true,
+        includePieces: false,
       }));
     });
 

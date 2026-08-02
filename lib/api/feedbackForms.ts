@@ -110,6 +110,10 @@ export interface DeleteFeedbackFormRowResponse {
 export const FEEDBACK_FORM_PAGE_SIZE = 20;
 export const FEEDBACK_FORM_ROW_PAGE_SIZE = 50;
 
+// 서버 page size 상한(100)과 폭주 방지용 최대 순회 페이지 수.
+const FEEDBACK_FORM_MAX_PAGE_SIZE = 100;
+const FEEDBACK_FORM_MAX_TRAVERSED_PAGES = 50;
+
 export const buildFeedbackFormQueryKeys = {
   root: ['pfmFeedbackForms'] as const,
   forms: (params: ListFeedbackFormsParams = {}) => ['pfmFeedbackForms', 'forms', params] as const,
@@ -131,6 +135,51 @@ export function listFeedbackForms(
       size: params.size,
     }),
   );
+}
+
+/**
+ * 서버 페이지네이션을 total 까지 순회해 모든 feedback form 을 수집한다.
+ * 목록이 20건(기본 size)을 초과하면 단일 페이지 조회로는 이후 시트가 조용히
+ * 누락되므로, 시트 선택 UI 는 이 함수를 사용한다.
+ */
+export async function listAllFeedbackForms(): Promise<FeedbackForm[]> {
+  const collected: FeedbackForm[] = [];
+  let page = 1;
+
+  while (page <= FEEDBACK_FORM_MAX_TRAVERSED_PAGES) {
+    const response = await listFeedbackForms({ page, size: FEEDBACK_FORM_MAX_PAGE_SIZE });
+    collected.push(...response.items);
+    if (collected.length >= response.total || response.items.length === 0) break;
+    page += 1;
+  }
+
+  return collected;
+}
+
+/**
+ * 서버 페이지네이션을 total 까지 순회해 조건에 맞는 모든 응답 row 를 수집한다.
+ * 실험 대시보드 annotation 매핑과 시트 화면은 부분 페이지만 읽으면 응답이
+ * 조용히 누락되므로 이 함수를 사용한다.
+ */
+export async function listAllFeedbackFormRows(
+  formId: string,
+  params: Pick<ListFeedbackFormRowsParams, 'jobId' | 'authorUserId'> = {},
+): Promise<FeedbackFormRow[]> {
+  const collected: FeedbackFormRow[] = [];
+  let page = 1;
+
+  while (page <= FEEDBACK_FORM_MAX_TRAVERSED_PAGES) {
+    const response = await listFeedbackFormRows(formId, {
+      ...params,
+      page,
+      size: FEEDBACK_FORM_MAX_PAGE_SIZE,
+    });
+    collected.push(...response.items);
+    if (collected.length >= response.total || response.items.length === 0) break;
+    page += 1;
+  }
+
+  return collected;
 }
 
 export function createFeedbackForm(body: CreateFeedbackFormBody): Promise<FeedbackForm> {

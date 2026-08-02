@@ -59,6 +59,7 @@ import {
   type NormalizedApiError,
 } from '@/lib/api/errors';
 import { isVisualizationControllable } from '@/lib/api/visualizations';
+import { VISUALIZATION_VIEW_ANGLES } from '@/components/simulation/viewer/visualizationConstants';
 import { cn } from '@/lib/utils';
 
 interface ListState<T> {
@@ -106,6 +107,7 @@ interface VisualizationCreateFormValues {
 interface VisualizationControlFormValues {
   field: string;
   colormap: string;
+  viewAngle: string;
   timestep: string;
   deltaAzimuth: string;
   deltaElevation: string;
@@ -118,6 +120,7 @@ interface VisualizationControlFormValues {
 interface ScreenshotFormValues {
   width: string;
   height: string;
+  transparent: boolean;
 }
 
 interface FieldValidationState {
@@ -1066,6 +1069,24 @@ export function AdminSimulationResultsPanel({
                             <FieldValidationMessages binding={controlColormapBinding} />
                           </div>
                           <div className="space-y-2">
+                            <Label htmlFor="admin-visualization-control-view-angle">View angle</Label>
+                            <select
+                              id="admin-visualization-control-view-angle"
+                              disabled={!visualizationIsControllable}
+                              value={visualizationControlForm.viewAngle}
+                              onChange={(event) => onVisualizationControlFormChange({
+                                ...visualizationControlForm,
+                                viewAngle: event.target.value,
+                              })}
+                              className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              <option value="">unchanged</option>
+                              {VISUALIZATION_VIEW_ANGLES.map(angle => (
+                                <option key={angle} value={angle}>{angle}</option>
+                              ))}
+                            </select>
+                          </div>
+                          <div className="space-y-2">
                             <Label htmlFor={controlTimestepBinding.id}>Timestep</Label>
                             <Input
                               id={controlTimestepBinding.id}
@@ -1249,7 +1270,7 @@ export function AdminSimulationResultsPanel({
                           Apply Controls
                         </Button>
 
-                        <div className="grid gap-3 md:grid-cols-[1fr_1fr_auto]">
+                        <div className="grid gap-3 md:grid-cols-[1fr_1fr_auto_auto]">
                           <div className="space-y-2">
                             <Label htmlFor={screenshotWidthBinding.id}>Screenshot Width</Label>
                             <Input
@@ -1297,6 +1318,21 @@ export function AdminSimulationResultsPanel({
                               )}
                             />
                             <FieldValidationMessages binding={screenshotHeightBinding} />
+                          </div>
+                          <div className="flex items-end">
+                            <label className="flex min-h-10 items-center gap-2 text-sm">
+                              <input
+                                type="checkbox"
+                                className="h-4 w-4"
+                                disabled={!visualizationIsControllable}
+                                checked={screenshotForm.transparent}
+                                onChange={(event) => onScreenshotFormChange({
+                                  ...screenshotForm,
+                                  transparent: event.target.checked,
+                                })}
+                              />
+                              Transparent background
+                            </label>
                           </div>
                           <div className="flex items-end">
                             <Button

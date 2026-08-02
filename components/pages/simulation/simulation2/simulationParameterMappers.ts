@@ -92,6 +92,14 @@ export function createManualSimulationParameterDraft(
 /**
  * The template detail is the authority for the selected-case defaults. Its
  * runtime literals are copied exactly; the frontend never parses them.
+ *
+ * Display-only: do not use this as an editing baseline or PUT payload. The
+ * API server's merge baseline is `null` (dictionary skeleton), not the
+ * template default literal — sending the default literal for an untouched
+ * row makes it a "non-null request value" that overwrites any preserved
+ * legacy value at that identity. Use `createBlankManualSimulationParameterDraftFromTemplate`
+ * for editing baselines instead, and read this template's `requestPayload.parameters`
+ * separately when a default value is needed for placeholder/hint display.
  */
 export function createManualSimulationParameterDraftFromTemplate(
   template: SimulationInputTemplateDetail,
@@ -105,6 +113,15 @@ export function createManualSimulationParameterDraftFromTemplate(
   };
 }
 
+/**
+ * The dictionary-skeleton editing baseline for a selected case: keeps the
+ * template's identity, order and parameter count, but every value starts
+ * `null` so an unedited row means "keep case baseline" under the API
+ * server's `null < legacy < non-null request value` merge rule. `inputTemplateVersion`
+ * is also nulled — the API server no longer validates it at PUT time, so
+ * sending a possibly-stale non-null value only risks a later job-submission
+ * failure with no early feedback.
+ */
 export function createBlankManualSimulationParameterDraftFromTemplate(
   template: SimulationInputTemplateDetail,
 ): EditableSimulationParameters {
@@ -112,6 +129,7 @@ export function createBlankManualSimulationParameterDraftFromTemplate(
 
   return {
     ...draft,
+    inputTemplateVersion: null,
     parameters: draft.parameters.map(parameter => ({
       ...parameter,
       value: null,

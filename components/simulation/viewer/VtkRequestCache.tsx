@@ -17,7 +17,7 @@ import {
   type ResultFieldTimestepContentResponse,
 } from '@/lib/api/results';
 
-export const VTK_SHARED_CONTENT_CACHE_MAX_ENTRIES = 64;
+export const VTK_SHARED_CONTENT_CACHE_MAX_ENTRIES = 4096;
 
 type ContentRequest = {
   controller: AbortController;
@@ -88,8 +88,25 @@ export class VtkRequestCache {
     const existingRequest = this.metadataRequests.get(key);
     if (existingRequest) return existingRequest;
 
-    const request = listResultFieldTimesteps(resultId, fieldName)
-      .then(async metadata => {
+      const request = listResultFieldTimesteps(resultId, fieldName)
+        .then(async metadata => {
+        // timesteps 응답은 total_timesteps 개수만 계약이고 실제 label 은 files 목록에서 읽어야
+        // 한다. files 순회는 lab 전체 파일 집계라 비용이 크므로(명세: 화면 진입 시 1회 권장),
+        // refresh 폴링에서 total 이 캐시와 같으면 기존 label 을 재사용해 순회를 생략한다.
+        const previousCatalog = this.metadataCache.get(key);
+        if (
+          previousCatalog
+          && previousCatalog.total_timesteps === metadata.total_timesteps
+          && previousCatalog.timesteps.length > 0
+        ) {
+          const catalog: ResultFieldTimestepCatalog = {
+            ...metadata,
+            timesteps: previousCatalog.timesteps,
+          };
+          this.metadataCache.set(key, catalog);
+          return catalog;
+        }
+
         const timesteps = await listResultFieldTimestepLabels(
           resultId,
           fieldName,
@@ -139,6 +156,7 @@ export class VtkRequestCache {
       };
       nextRequest.promise = getResultFieldTimestepContent(resultId, fieldName, timestep, {
         includePieces,
+        priority: params.priority,
         signal: controller.signal,
       })
         .then(data => {

@@ -67,6 +67,7 @@ describe('HistoricalExperimentImportDialog', () => {
         open
         onOpenChange={vi.fn()}
         onImport={onImport}
+        onSelectFallbackTemplate={vi.fn()}
       />,
     );
 
@@ -119,6 +120,7 @@ describe('HistoricalExperimentImportDialog', () => {
         open
         onOpenChange={vi.fn()}
         onImport={onImport}
+        onSelectFallbackTemplate={vi.fn()}
       />,
     );
 
@@ -143,6 +145,7 @@ describe('HistoricalExperimentImportDialog', () => {
         open
         onOpenChange={vi.fn()}
         onImport={onImport}
+        onSelectFallbackTemplate={vi.fn()}
       />,
     );
 
@@ -153,5 +156,42 @@ describe('HistoricalExperimentImportDialog', () => {
     await waitFor(() => expect(onImport).toHaveBeenCalledWith(
       expect.objectContaining({ jobId: 'job-1' }),
     ));
+  });
+
+  it('offers a supported-case reselection when the source job case is no longer approved', async () => {
+    const user = userEvent.setup();
+    const onImport = vi.fn();
+    const onSelectFallbackTemplate = vi.fn();
+    const onOpenChange = vi.fn();
+    vi.mocked(getHistoricalJobInputPayload).mockRejectedValueOnce({
+      code: 'HISTORICAL_INPUT_TEMPLATE_UNSUPPORTED',
+      message: '지원하지 않는 계산 case입니다',
+      status: 409,
+      details: {
+        inputTemplate: 'retired_case_v0',
+        alloyType: 'aluminum',
+        supportedInputTemplates: ['alsi_dendritic', 'alsi_eutectic'],
+      },
+    });
+    render(
+      <HistoricalExperimentImportDialog
+        open
+        onOpenChange={onOpenChange}
+        onImport={onImport}
+        onSelectFallbackTemplate={onSelectFallbackTemplate}
+      />,
+    );
+
+    await user.click(await screen.findByRole('button', { name: /Cooling comparison/ }));
+    await user.click(screen.getByRole('button', { name: /Load|불러오기/ }));
+
+    const alsiDendriticOption = await screen.findByRole('button', { name: 'alsi_dendritic' });
+    expect(screen.getByRole('button', { name: 'alsi_eutectic' })).toBeInTheDocument();
+    expect(onImport).not.toHaveBeenCalled();
+
+    await user.click(alsiDendriticOption);
+
+    expect(onSelectFallbackTemplate).toHaveBeenCalledWith('alsi_dendritic');
+    expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 });
