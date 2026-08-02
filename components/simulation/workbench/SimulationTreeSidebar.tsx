@@ -91,24 +91,24 @@ const SIMULATION_STATUS_META: Record<
   SimulationStatus,
   { label: string; className: string; Icon: ComponentType<{ className?: string }> }
 > = {
-  draft: { label: '초안', className: 'text-slate-500', Icon: Circle },
-  ready: { label: '준비', className: 'text-blue-600', Icon: Circle },
-  queued: { label: '대기', className: 'text-amber-600', Icon: Clock },
-  running: { label: '실행', className: 'text-blue-600', Icon: Loader },
-  completed: { label: '완료', className: 'text-green-600', Icon: CheckCircle2 },
-  failed: { label: '실패', className: 'text-red-600', Icon: XCircle },
+  draft: { label: '초안', className: 'text-[var(--pfm-text-muted,#64748b)]', Icon: Circle },
+  ready: { label: '준비', className: 'text-[var(--pfm-status-info,#1170bd)]', Icon: Circle },
+  queued: { label: '대기', className: 'text-[var(--pfm-status-warning,#a15c07)]', Icon: Clock },
+  running: { label: '실행', className: 'text-[var(--pfm-status-info,#1170bd)]', Icon: Loader },
+  completed: { label: '완료', className: 'text-[var(--pfm-status-success,#166a4f)]', Icon: CheckCircle2 },
+  failed: { label: '실패', className: 'text-[var(--pfm-status-danger,#b23b47)]', Icon: XCircle },
 };
 
 const JOB_STATUS_META: Record<
   JobStatus,
   { label: string; className: string; Icon: ComponentType<{ className?: string }> }
 > = {
-  submitted: { label: 'submitted', className: 'text-amber-600', Icon: Clock },
-  pending: { label: 'pending', className: 'text-amber-600', Icon: Clock },
-  running: { label: 'running', className: 'text-blue-600', Icon: Loader },
-  completed: { label: 'done', className: 'text-green-600', Icon: CheckCircle2 },
-  failed: { label: 'failed', className: 'text-red-600', Icon: XCircle },
-  cancelled: { label: 'cancelled', className: 'text-slate-500', Icon: XCircle },
+  submitted: { label: 'submitted', className: 'text-[var(--pfm-status-warning,#a15c07)]', Icon: Clock },
+  pending: { label: 'pending', className: 'text-[var(--pfm-status-warning,#a15c07)]', Icon: Clock },
+  running: { label: 'running', className: 'text-[var(--pfm-status-info,#1170bd)]', Icon: Loader },
+  completed: { label: 'done', className: 'text-[var(--pfm-status-success,#166a4f)]', Icon: CheckCircle2 },
+  failed: { label: 'failed', className: 'text-[var(--pfm-status-danger,#b23b47)]', Icon: XCircle },
+  cancelled: { label: 'cancelled', className: 'text-[var(--pfm-text-muted,#64748b)]', Icon: XCircle },
 };
 
 function toggleExpanded(setter: Dispatch<SetStateAction<Set<string>>>, id: string) {

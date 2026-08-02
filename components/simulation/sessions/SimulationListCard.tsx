@@ -35,12 +35,12 @@ const STATUS_META: Record<
   SimulationStatus,
   { label: string; tone: string; Icon: React.ComponentType<{ className?: string }> }
 > = {
-  draft: { label: '초안', tone: 'text-muted-foreground', Icon: Circle },
-  ready: { label: '준비', tone: 'text-blue-600 dark:text-blue-400', Icon: Circle },
-  queued: { label: '대기중', tone: 'text-amber-600 dark:text-amber-400', Icon: Clock },
-  running: { label: '실행', tone: 'text-blue-600 dark:text-blue-400', Icon: Loader },
-  completed: { label: '완료', tone: 'text-green-600 dark:text-green-400', Icon: CheckCircle2 },
-  failed: { label: '실패', tone: 'text-red-600 dark:text-red-400', Icon: XCircle },
+  draft: { label: '초안', tone: 'text-[var(--pfm-text-muted,#64748b)]', Icon: Circle },
+  ready: { label: '준비', tone: 'text-[var(--pfm-status-info,#1170bd)]', Icon: Circle },
+  queued: { label: '대기중', tone: 'text-[var(--pfm-status-warning,#a15c07)]', Icon: Clock },
+  running: { label: '실행', tone: 'text-[var(--pfm-status-info,#1170bd)]', Icon: Loader },
+  completed: { label: '완료', tone: 'text-[var(--pfm-status-success,#166a4f)]', Icon: CheckCircle2 },
+  failed: { label: '실패', tone: 'text-[var(--pfm-status-danger,#b23b47)]', Icon: XCircle },
 };
 
 export function SimulationListCard({
