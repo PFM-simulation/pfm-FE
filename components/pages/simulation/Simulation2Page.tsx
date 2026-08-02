@@ -2980,7 +2980,7 @@ export function Simulation2Page({
             {t('simulation2.cancelReview.description')} {cancelConfirmation?.jobId}
           </AlertDialogDescription>
         </AlertDialogHeader>
-        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+        <div className="rounded-lg border border-[color:color-mix(in_srgb,var(--pfm-status-warning,#a15c07)_30%,transparent)] bg-[var(--pfm-status-warning-soft,#fef3c7)] px-3 py-2 text-sm text-[var(--pfm-status-warning,#a15c07)]">
           {t('simulation2.cancelReview.warning')}
         </div>
         <AlertDialogFooter>

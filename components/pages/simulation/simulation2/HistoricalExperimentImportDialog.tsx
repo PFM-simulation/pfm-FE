@@ -208,7 +208,7 @@ export function HistoricalExperimentImportDialog({
 
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
               {listError && (
-                <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900">
+                <div role="alert" className="rounded-lg border border-[color:color-mix(in_srgb,var(--pfm-status-danger,#b23b47)_30%,transparent)] bg-[var(--pfm-status-danger-soft,#fff0f1)] p-3 text-sm text-[var(--pfm-status-danger,#b23b47)]">
                   <p>{listError}</p>
                   <Button
                     type="button"
@@ -292,7 +292,7 @@ export function HistoricalExperimentImportDialog({
               )}
 
               {previewError && (
-                <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900">
+                <div role="alert" className="rounded-lg border border-[color:color-mix(in_srgb,var(--pfm-status-danger,#b23b47)_30%,transparent)] bg-[var(--pfm-status-danger-soft,#fff0f1)] p-3 text-sm text-[var(--pfm-status-danger,#b23b47)]">
                   {previewError}
                 </div>
               )}
@@ -328,10 +328,10 @@ export function HistoricalExperimentImportDialog({
 
         <DialogFooter className="gap-2 border-t border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] px-5 py-4 sm:justify-end">
           {importError && !unsupportedTemplateOptions?.length && (
-            <p role="alert" className="mr-auto self-center text-sm text-red-700">{importError}</p>
+            <p role="alert" className="mr-auto self-center text-sm text-[var(--pfm-status-danger,#b23b47)]">{importError}</p>
           )}
           {unsupportedTemplateOptions && unsupportedTemplateOptions.length > 0 && (
-            <div role="alert" className="mr-auto flex flex-wrap items-center gap-2 text-sm text-red-700">
+            <div role="alert" className="mr-auto flex flex-wrap items-center gap-2 text-sm text-[var(--pfm-status-danger,#b23b47)]">
               <span>{importError}</span>
               <span className="text-[var(--pfm-text-muted,#5d6b7c)]">
                 {isKorean ? '지원하는 case를 선택하세요:' : 'Choose a supported case:'}
