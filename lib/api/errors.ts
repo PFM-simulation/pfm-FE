@@ -10,36 +10,7 @@ export type ApiErrorCode =
   | 'UPSTREAM_REQUEST_ERROR'
   | 'AUTHENTICATED_ACCOUNT_NOT_IN_REQUEST_CONTEXT'
   | 'UNKNOWN_ERROR'
-  | 'CONFIGURATION_ERROR'
-  | 'INTERNAL_SERVER_ERROR'
-  | 'PAYLOAD_TOO_LARGE'
-  | 'SUPABASE_STORAGE_URL_FORBIDDEN'
-  | 'EMAIL_VERIFICATION_REQUIRED'
-  | 'EMAIL_ALREADY_USED'
-  | 'EMAIL_VERIFICATION_CODE_INVALID'
-  | 'EMAIL_VERIFICATION_NOT_REQUIRED'
-  | 'EMAIL_ALREADY_VERIFIED'
-  | 'EMAIL_SMTP_CONFIGURATION_INVALID'
-  | 'EMAIL_SMTP_AUTH_FAILED'
-  | 'EMAIL_SMTP_DELIVERY_FAILED'
-  | 'PASSWORD_RESET_CODE_INVALID'
-  | 'CHAT_SESSION_REQUIRED'
-  | 'LAB_IDENTIFIER_MISSING'
-  | 'LAB_JOB_ID_REQUIRED'
-  | 'LAB_PARAMETER_DICTIONARY_UNAVAILABLE'
-  | 'LAB_SIMULATION_INPUT_TEMPLATE_UNAVAILABLE'
-  | 'LAB_THERMODYNAMIC_DATABASE_UNAVAILABLE'
-  | 'LAB_SIMULATION_PARAMETER_CONTRACT_UNAVAILABLE'
-  | 'UPSTREAM_LAB_CONTRACT_ERROR'
-  | 'SIMULATION_INPUT_TEMPLATE_NOT_FOUND'
-  | 'HISTORICAL_INPUT_MAPPING_REQUIRED'
-  | 'HISTORICAL_INPUT_UPSTREAM_ERROR'
-  | 'INVALID_HISTORICAL_INPUT_RESPONSE'
-  | 'HISTORICAL_INPUT_UNAVAILABLE'
-  | 'HISTORICAL_INPUT_NOT_FOUND'
-  | 'HISTORICAL_INPUT_CONFLICT'
-  | 'LEGACY_PARAMETER_MIGRATION_CONFLICT'
-  | 'LEGACY_PARAMETER_MIGRATION_BLOCKED';
+  | 'CONFIGURATION_ERROR';
 
 export type ApiErrorCategory =
   | 'auth'
@@ -99,55 +70,8 @@ const ERROR_TITLES: Record<string, string> = {
   UPSTREAM_REQUEST_ERROR: '결과 정보를 불러오지 못했습니다',
   CONFIGURATION_ERROR: '환경 설정이 필요합니다',
   UNKNOWN_ERROR: '요청을 처리하지 못했습니다',
-  INTERNAL_SERVER_ERROR: '서버 오류가 발생했습니다',
-  PAYLOAD_TOO_LARGE: '전송 용량 제한을 초과했습니다',
-  SUPABASE_STORAGE_URL_FORBIDDEN: '이전 스토리지 URL은 저장할 수 없습니다',
-  EMAIL_VERIFICATION_REQUIRED: '이메일 인증이 필요합니다',
-  EMAIL_ALREADY_USED: '이미 사용 중인 이메일입니다',
-  EMAIL_VERIFICATION_CODE_INVALID: '이메일 인증 코드가 올바르지 않습니다',
-  EMAIL_VERIFICATION_NOT_REQUIRED: '이메일 인증이 필요하지 않은 계정입니다',
-  EMAIL_ALREADY_VERIFIED: '이미 인증된 이메일입니다',
-  EMAIL_SMTP_CONFIGURATION_INVALID: '메일 발송 설정에 문제가 있습니다',
-  EMAIL_SMTP_AUTH_FAILED: '메일 서버 인증에 실패했습니다',
-  EMAIL_SMTP_DELIVERY_FAILED: '메일 발송에 실패했습니다',
-  PASSWORD_RESET_CODE_INVALID: '비밀번호 재설정 코드가 올바르지 않습니다',
-  CHAT_SESSION_REQUIRED: '연결된 채팅 세션이 필요합니다',
-  LAB_IDENTIFIER_MISSING: '랩서버 작업 식별자가 없어 수행할 수 없습니다',
-  LAB_JOB_ID_REQUIRED: '랩서버 작업 식별자가 필요합니다',
-  LAB_PARAMETER_DICTIONARY_UNAVAILABLE: '랩서버 연동이 일시적으로 불가합니다',
-  LAB_SIMULATION_INPUT_TEMPLATE_UNAVAILABLE: '랩서버 연동이 일시적으로 불가합니다',
-  LAB_THERMODYNAMIC_DATABASE_UNAVAILABLE: '랩서버 연동이 일시적으로 불가합니다',
-  LAB_SIMULATION_PARAMETER_CONTRACT_UNAVAILABLE: '랩서버 연동이 일시적으로 불가합니다',
-  HISTORICAL_INPUT_UNAVAILABLE: '랩서버 연동이 일시적으로 불가합니다',
-  UPSTREAM_LAB_CONTRACT_ERROR: '랩서버 응답이 계약과 일치하지 않습니다',
-  SIMULATION_INPUT_TEMPLATE_NOT_FOUND: '입력 템플릿을 찾을 수 없습니다',
-  HISTORICAL_INPUT_MAPPING_REQUIRED: '과거 입력을 현재 계약으로 불러올 수 없습니다',
-  HISTORICAL_INPUT_UPSTREAM_ERROR: '과거 입력 조회에 실패했습니다',
-  INVALID_HISTORICAL_INPUT_RESPONSE: '과거 입력 응답이 올바르지 않습니다',
-  HISTORICAL_INPUT_NOT_FOUND: '과거 입력을 찾을 수 없습니다',
-  HISTORICAL_INPUT_CONFLICT: '현재 상태에서는 과거 입력을 불러올 수 없습니다',
-  LEGACY_PARAMETER_MIGRATION_CONFLICT: '파라미터 이관 중 충돌이 발생했습니다',
-  LEGACY_PARAMETER_MIGRATION_BLOCKED: '현재 상태에서는 파라미터 이관을 수행할 수 없습니다',
+  HISTORICAL_INPUT_TEMPLATE_UNSUPPORTED: '지원하지 않는 계산 case입니다',
 };
-
-// 503 계열: 명세상 "일시적 업스트림 불가, 재시도 가능"을 의미하는 코드 집합.
-const UPSTREAM_UNAVAILABLE_CODES = new Set([
-  'LAB_PARAMETER_DICTIONARY_UNAVAILABLE',
-  'LAB_SIMULATION_INPUT_TEMPLATE_UNAVAILABLE',
-  'LAB_THERMODYNAMIC_DATABASE_UNAVAILABLE',
-  'LAB_SIMULATION_PARAMETER_CONTRACT_UNAVAILABLE',
-  'HISTORICAL_INPUT_UNAVAILABLE',
-]);
-
-const CONFLICT_CODES = new Set([
-  'CONFLICT',
-  'CHAT_SESSION_REQUIRED',
-  'LAB_IDENTIFIER_MISSING',
-  'HISTORICAL_INPUT_MAPPING_REQUIRED',
-  'HISTORICAL_INPUT_CONFLICT',
-  'LEGACY_PARAMETER_MIGRATION_CONFLICT',
-  'LEGACY_PARAMETER_MIGRATION_BLOCKED',
-]);
 
 const DIAGNOSTIC_LABELS: Record<string, string> = {
   operation: 'Operation',
@@ -163,8 +87,6 @@ const DIAGNOSTIC_LABELS: Record<string, string> = {
   actionGuide: 'Action guide',
   source: 'Source',
   closeCode: 'WebSocket close code',
-  missingAssetIds: 'Missing asset IDs',
-  upstreamDetail: 'Upstream detail',
 };
 
 const DIAGNOSTIC_KEYS = Object.keys(DIAGNOSTIC_LABELS);
@@ -223,24 +145,11 @@ function getCategory(code: string, status?: number): ApiErrorCategory {
   if (code === 'UNAUTHORIZED' || code === 'AUTHENTICATED_ACCOUNT_NOT_IN_REQUEST_CONTEXT' || status === 401) {
     return 'auth';
   }
-  if (code === 'FORBIDDEN' || code === 'EMAIL_VERIFICATION_REQUIRED' || status === 403) return 'permission';
-  if (code === 'NOT_FOUND' || code === 'SIMULATION_INPUT_TEMPLATE_NOT_FOUND' || code === 'HISTORICAL_INPUT_NOT_FOUND' || status === 404) {
-    return 'notFound';
-  }
-  if (code === 'VALIDATION_ERROR' || code === 'PAYLOAD_TOO_LARGE' || status === 422 || status === 413) return 'validation';
-  if (CONFLICT_CODES.has(code) || status === 409) return 'conflict';
-  if (
-    code === 'UPSTREAM_LAB_ERROR'
-    || code === 'UPSTREAM_REQUEST_ERROR'
-    || code === 'UPSTREAM_LAB_CONTRACT_ERROR'
-    || code === 'HISTORICAL_INPUT_UPSTREAM_ERROR'
-    || code === 'INVALID_HISTORICAL_INPUT_RESPONSE'
-    || UPSTREAM_UNAVAILABLE_CODES.has(code)
-    || status === 502
-    || status === 503
-  ) {
-    return 'upstream';
-  }
+  if (code === 'FORBIDDEN' || status === 403) return 'permission';
+  if (code === 'NOT_FOUND' || status === 404) return 'notFound';
+  if (code === 'VALIDATION_ERROR' || status === 422) return 'validation';
+  if (code === 'CONFLICT' || status === 409) return 'conflict';
+  if (code === 'UPSTREAM_LAB_ERROR' || code === 'UPSTREAM_REQUEST_ERROR' || status === 502) return 'upstream';
   return 'unknown';
 }
 
@@ -386,21 +295,11 @@ export function isAmbiguousCreateError(error: unknown): boolean {
   if (error instanceof Error && error.name === 'TimeoutError') return true;
 
   const normalized = normalizeApiError(error);
-
-  // LAB_*_UNAVAILABLE 계열(503)은 Lab 제출 전 단계의 확정 실패라 원격 리소스가 생성되지
-  // 않았음이 보장된다 — 모호한 생성 실패로 취급하지 않는다.
-  if (UPSTREAM_UNAVAILABLE_CODES.has(normalized.code)) {
-    return false;
-  }
-
-  // category 는 이제 503 등 더 넓은 upstream 분류를 포함하므로, 생성 모호성 판정은
-  // 기존 의미(응답 미수신 가능성이 있는 상태/코드)로 한정한다.
   return (
     normalized.status === 408
     || normalized.status === 502
     || normalized.status === 504
-    || normalized.code === 'UPSTREAM_LAB_ERROR'
-    || normalized.code === 'UPSTREAM_REQUEST_ERROR'
+    || normalized.category === 'upstream'
   );
 }
 

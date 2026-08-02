@@ -1,7 +1,6 @@
 'use client';
 
 import {
-  useCallback,
   useEffect,
   useRef,
   useState,
@@ -12,11 +11,9 @@ import {
   FileText,
   Loader2,
   RotateCw,
-  Search,
 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import {
   Dialog,
@@ -43,6 +40,8 @@ interface HistoricalExperimentImportDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onImport: (payload: HistoricalJobInputPayload) => void | Promise<void>;
+  /** Called when the user picks a currently-supported case after a HISTORICAL_INPUT_TEMPLATE_UNSUPPORTED rejection. */
+  onSelectFallbackTemplate: (inputTemplate: string) => void | Promise<void>;
   onCloseAutoFocus?: ComponentProps<typeof DialogContent>['onCloseAutoFocus'];
 }
 
@@ -50,6 +49,7 @@ export function HistoricalExperimentImportDialog({
   open,
   onOpenChange,
   onImport,
+  onSelectFallbackTemplate,
   onCloseAutoFocus,
 }: HistoricalExperimentImportDialogProps) {
   const { language } = useOptionalLanguage();
@@ -66,19 +66,15 @@ export function HistoricalExperimentImportDialog({
   const [listError, setListError] = useState<string | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
-  const [titleFilter, setTitleFilter] = useState('');
+  const [unsupportedTemplateOptions, setUnsupportedTemplateOptions] = useState<string[] | null>(null);
 
-  // title 은 항상 명시적으로 전달한다. state 를 클로저로 잡으면 effect 의존성이 흔들린다.
-  const loadJobs = useCallback(async (nextPage: number, append: boolean, title: string) => {
+  const loadJobs = async (nextPage: number, append: boolean) => {
     setIsListLoading(true);
     setListError(null);
     try {
-      const trimmedTitle = title.trim();
       const response = await listHistoricalJobInputs({
         page: nextPage,
         pageSize: PAGE_SIZE,
-        // 공백만 입력한 경우 백엔드가 필터를 적용하지 않으므로 아예 보내지 않는다.
-        ...(trimmedTitle ? { title: trimmedTitle } : {}),
       });
       setJobs(current => append
         ? [...current, ...response.items]
@@ -90,7 +86,7 @@ export function HistoricalExperimentImportDialog({
     } finally {
       setIsListLoading(false);
     }
-  }, []);
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -102,9 +98,9 @@ export function HistoricalExperimentImportDialog({
     setListError(null);
     setPreviewError(null);
     setImportError(null);
-    setTitleFilter('');
-    void loadJobs(1, false, '');
-  }, [loadJobs, open]);
+    setUnsupportedTemplateOptions(null);
+    void loadJobs(1, false);
+  }, [open]);
 
   useEffect(() => {
     if (!selectedJobId) {
@@ -118,6 +114,7 @@ export function HistoricalExperimentImportDialog({
     setInputFile(null);
     setPreviewError(null);
     setImportError(null);
+    setUnsupportedTemplateOptions(null);
 
     void getHistoricalJobInputFile(selectedJobId)
       .then((response) => {
@@ -141,14 +138,29 @@ export function HistoricalExperimentImportDialog({
     if (!selectedJobId || !canImport) return;
     setIsImporting(true);
     setImportError(null);
+    setUnsupportedTemplateOptions(null);
     try {
       const payload = await getHistoricalJobInputPayload(selectedJobId);
       await onImport(payload);
     } catch (error) {
-      setImportError(normalizeApiError(error).userMessage);
+      const normalized = normalizeApiError(error);
+      setImportError(normalized.userMessage);
+      if (normalized.code === 'HISTORICAL_INPUT_TEMPLATE_UNSUPPORTED') {
+        const supportedInputTemplates = normalized.details?.supportedInputTemplates;
+        setUnsupportedTemplateOptions(
+          Array.isArray(supportedInputTemplates)
+            ? supportedInputTemplates.filter((value): value is string => typeof value === 'string')
+            : [],
+        );
+      }
     } finally {
       setIsImporting(false);
     }
+  };
+
+  const handleSelectFallbackTemplate = (inputTemplate: string) => {
+    onOpenChange(false);
+    void onSelectFallbackTemplate(inputTemplate);
   };
 
   return (
@@ -194,38 +206,6 @@ export function HistoricalExperimentImportDialog({
               <BriefcaseBusiness className="h-4 w-4 text-[var(--pfm-primary,#07539a)]" aria-hidden="true" />
             </div>
 
-            <form
-              className="flex items-center gap-1.5 border-b border-[var(--pfm-border,#d9e2ec)] px-4 py-2.5"
-              onSubmit={(event) => {
-                event.preventDefault();
-                setSelectedJobId(null);
-                void loadJobs(1, false, titleFilter);
-              }}
-            >
-              <label htmlFor="historical-job-title-filter" className="sr-only">
-                {isKorean ? 'Job 제목 검색' : 'Search job titles'}
-              </label>
-              <Input
-                id="historical-job-title-filter"
-                value={titleFilter}
-                maxLength={200}
-                disabled={isListLoading}
-                placeholder={isKorean ? '제목으로 검색' : 'Search by title'}
-                className="h-9 border-[var(--pfm-border,#d9e2ec)] bg-white text-xs"
-                onChange={(event) => setTitleFilter(event.target.value)}
-              />
-              <Button
-                type="submit"
-                variant="outline"
-                size="sm"
-                className="h-9 shrink-0 [@media(pointer:coarse)]:h-11"
-                disabled={isListLoading}
-                title={isKorean ? 'Job 제목 검색' : 'Search job titles'}
-              >
-                <Search className="h-4 w-4" aria-hidden="true" />
-              </Button>
-            </form>
-
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
               {listError && (
                 <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900">
@@ -235,7 +215,7 @@ export function HistoricalExperimentImportDialog({
                     variant="outline"
                     size="sm"
                     className="mt-3 min-h-11"
-                    onClick={() => void loadJobs(1, false, titleFilter)}
+                    onClick={() => void loadJobs(1, false)}
                   >
                     <RotateCw className="mr-2 h-4 w-4" aria-hidden="true" />
                     {isKorean ? '다시 시도' : 'Try again'}
@@ -277,7 +257,7 @@ export function HistoricalExperimentImportDialog({
                   variant="outline"
                   className="mt-2 min-h-11 w-full"
                   disabled={isListLoading}
-                  onClick={() => void loadJobs(page + 1, true, titleFilter)}
+                  onClick={() => void loadJobs(page + 1, true)}
                 >
                   {isListLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" />}
                   {isKorean ? '더 불러오기' : 'Load more'}
@@ -347,7 +327,29 @@ export function HistoricalExperimentImportDialog({
         </div>
 
         <DialogFooter className="gap-2 border-t border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] px-5 py-4 sm:justify-end">
-          {importError && <p role="alert" className="mr-auto self-center text-sm text-red-700">{importError}</p>}
+          {importError && !unsupportedTemplateOptions?.length && (
+            <p role="alert" className="mr-auto self-center text-sm text-red-700">{importError}</p>
+          )}
+          {unsupportedTemplateOptions && unsupportedTemplateOptions.length > 0 && (
+            <div role="alert" className="mr-auto flex flex-wrap items-center gap-2 text-sm text-red-700">
+              <span>{importError}</span>
+              <span className="text-[var(--pfm-text-muted,#5d6b7c)]">
+                {isKorean ? '지원하는 case를 선택하세요:' : 'Choose a supported case:'}
+              </span>
+              {unsupportedTemplateOptions.map(option => (
+                <Button
+                  key={option}
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="min-h-9"
+                  onClick={() => handleSelectFallbackTemplate(option)}
+                >
+                  {option}
+                </Button>
+              ))}
+            </div>
+          )}
           <Button
             type="button"
             variant="outline"
