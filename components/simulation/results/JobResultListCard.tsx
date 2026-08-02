@@ -321,7 +321,7 @@ function JobResultListCardContent({
                                 onClick={() => onOpenFeedbackSheet?.(job.jobId)}
                                 title="피드백 Sheet 열기"
                               >
-                                <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600" />
+                                <FileSpreadsheet className="h-3.5 w-3.5 text-[var(--pfm-status-success,#166a4f)]" />
                               </Button>
                             )}
                             {isCancellableJobStatus(job.status) && onCancelJob && (
@@ -333,7 +333,7 @@ function JobResultListCardContent({
                                 disabled={actionsDisabled}
                                 title={actionsDisabled ? '요청 처리 중' : '작업 취소'}
                               >
-                                <StopCircle className="h-3.5 w-3.5 text-red-500" />
+                                <StopCircle className="h-3.5 w-3.5 text-[var(--pfm-status-danger,#b23b47)]" />
                               </Button>
                             )}
                             {onOpenResultVisualization && (

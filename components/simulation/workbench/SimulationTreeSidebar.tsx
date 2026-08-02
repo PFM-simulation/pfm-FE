@@ -769,7 +769,7 @@ function SimulationTreeSidebarContent({
                             type="button"
                             variant="ghost"
                             size="icon"
-                            className="h-9 w-9 text-[var(--pfm-text-muted,#64748b)] hover:text-red-500 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+                            className="h-9 w-9 text-[var(--pfm-text-muted,#64748b)] hover:text-[var(--pfm-status-danger,#b23b47)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
                             onClick={(event) => {
                               deleteTriggerRef.current = event.currentTarget;
                               if (sessionSummary) setDeleteTarget(sessionSummary);
@@ -788,7 +788,7 @@ function SimulationTreeSidebarContent({
                     )}
                   </div>
                   {rowRenameError && (
-                    <p id={rowRenameErrorId} role="alert" className="ml-10 px-2 text-xs text-red-500">
+                    <p id={rowRenameErrorId} role="alert" className="ml-10 px-2 text-xs text-[var(--pfm-status-danger,#b23b47)]">
                       {rowRenameError}
                     </p>
                   )}
@@ -925,7 +925,7 @@ function SimulationTreeSimulation({
 
       <div className="ml-4 space-y-1 pl-2">
           {jobsError && simulation.jobs.length === 0 ? (
-            <p role="alert" className="px-2 py-2 text-xs text-red-500">{jobsError}</p>
+            <p role="alert" className="px-2 py-2 text-xs text-[var(--pfm-status-danger,#b23b47)]">{jobsError}</p>
           ) : jobsLoading && simulation.jobs.length === 0 ? (
             <p className="px-2 py-2 text-xs text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.sidebar.jobsLoading')}</p>
           ) : simulation.jobs.length === 0 ? (
@@ -1089,7 +1089,7 @@ function SimulationTreeJob({
           </Button>
         </div>
         {renameError && (
-          <p id={renameErrorId} role="alert" className="px-1 text-xs text-red-600">{renameError}</p>
+          <p id={renameErrorId} role="alert" className="px-1 text-xs text-[var(--pfm-status-danger,#b23b47)]">{renameError}</p>
         )}
       </div>
     );
@@ -1128,7 +1128,7 @@ function SimulationTreeJob({
           title={t('simulation2.sidebar.cancelJob')}
           onClick={() => onCancelJob(job.id)}
         >
-          <XCircle className="h-3 w-3 text-red-500" />
+          <XCircle className="h-3 w-3 text-[var(--pfm-status-danger,#b23b47)]" />
         </Button>
       )}
     </div>
