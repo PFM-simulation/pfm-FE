@@ -1497,7 +1497,8 @@ export function Simulation2Page({
     }));
     try {
       const data = await submitSimulationJob(simulationId, {
-        ...(metadata.title ? { title: metadata.title } : {}),
+        // title 은 백엔드 필수 필드(1~200자, trim 후 비어 있을 수 없음)라 항상 보낸다.
+        title: metadata.title,
         ...(metadata.description ? { description: metadata.description } : {}),
         // 시각화는 사용자가 명시적으로 [시각화 열기] 를 눌러야 생성. 백엔드 자동 viz 도 비활성.
         autoVisualization: false,
@@ -2603,7 +2604,6 @@ export function Simulation2Page({
       onSendMessage={sendMessage}
       onRestoreFailedMessage={restoreFailedMessageDraft}
       canStartSimulation={canStartSimulation}
-      isEditing={isEditing}
       onStartSimulation={requestSimulationRun}
       canStopJob={canStopJob}
       isStopJobDisabled={isStopJobDisabled}
@@ -2807,7 +2807,6 @@ export function Simulation2Page({
               inputFileContent={workflow.inputFileContent}
               canStartSimulation={canStartSimulation}
               isLoading={isLoading}
-              isEditing={isEditing}
               onStartSimulation={requestSimulationRun}
               onShowVisualizationTab={() => {
                 setWorkbenchResultMode('visualization');
@@ -2850,6 +2849,7 @@ export function Simulation2Page({
               selectedResult={selectedResultSummary}
               selectedField={selectedResultField}
               visualizationPending={pendingAction === 'open-viz'}
+              canOpenVisualization={canOpenViz}
               actionsDisabled={isBackendActionPending}
               onOpenVisualization={handleOpenResultVisualization}
               onShowVisualizationTab={() => {
