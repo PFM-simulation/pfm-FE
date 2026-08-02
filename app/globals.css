@@ -398,6 +398,8 @@ img:error {
   --pfm-status-warning-soft: hsl(43 100% 93%);
   --pfm-status-danger: hsl(355 51% 47%);
   --pfm-status-danger-soft: hsl(356 100% 97%);
+  --pfm-status-info: hsl(209 84% 40%);
+  --pfm-status-info-soft: hsl(209 76% 95%);
   --pfm-radius-shell: 16px;
   --pfm-radius-panel: 12px;
   --pfm-radius-control: 8px;
