@@ -65,7 +65,7 @@
 .emptyTitle {
   margin-top: 14px;
   color: var(--pfm-text, #132238);
-  font-size: 16px;
+  font-size: var(--pfm-font-size-lg, 16px);
   font-weight: 650;
   line-height: 1.35;
 }
@@ -73,7 +73,7 @@
 .emptyDescription {
   margin-top: 6px;
   color: var(--pfm-text-muted, #5d6b7c);
-  font-size: 13px;
+  font-size: var(--pfm-font-size-sm, 13px);
   line-height: 1.55;
 }
 
@@ -81,7 +81,7 @@
   min-height: var(--pfm-control-height, 36px) !important;
   margin-top: 18px;
   border-radius: var(--pfm-radius-control, 8px) !important;
-  font-size: 14px !important;
+  font-size: var(--pfm-font-size-md, 14px) !important;
 }
 
 .resultView {
@@ -147,12 +147,12 @@
 
   .emptyTitle {
     margin-top: 8px;
-    font-size: 14px;
+    font-size: var(--pfm-font-size-md, 14px);
   }
 
   .emptyDescription {
     margin-top: 2px;
-    font-size: 12px;
+    font-size: var(--pfm-font-size-xs, 12px);
   }
 
   .emptyAction {
