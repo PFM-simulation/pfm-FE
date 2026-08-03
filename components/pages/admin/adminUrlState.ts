@@ -8,7 +8,6 @@ export const ADMIN_DEFAULT_PAGE_SIZE = 20;
 export const ADMIN_MAX_PAGE_SIZE = 100;
 
 export type AdminTab =
-  | 'overview'
   | 'account-requests'
   | 'users'
   | 'simulations'
@@ -49,7 +48,6 @@ export interface AdminUrlState {
 }
 
 export const VALID_ADMIN_TABS = new Set<AdminTab>([
-  'overview',
   'account-requests',
   'users',
   'simulations',
@@ -106,7 +104,7 @@ export function parseAdminPageSizeParam(value: string | null) {
 export function normalizeAdminTab(value: string | null): AdminTab {
   return value && VALID_ADMIN_TABS.has(value as AdminTab)
     ? (value as AdminTab)
-    : 'overview';
+    : 'account-requests';
 }
 
 export function normalizeAdminRequestStatus(value: string | null): RequestStatusFilter {

@@ -86,11 +86,14 @@ export function AdminUsersPanel({
                       <CopyableText value={user.userId} buttonLabel="Copy user ID" />
                     </TableCell>
                     <TableCell>{user.organization || '-'}</TableCell>
-                    <TableCell>
+                    <TableCell className="min-w-[280px]">
                       {user.email ? (
-                        <span className="inline-flex items-center gap-1.5">
-                          <span className="max-w-[180px] truncate text-xs" title={user.email}>{user.email}</span>
-                          <Badge variant={user.emailVerified ? 'default' : 'secondary'}>
+                        <span className="flex w-full items-center justify-between gap-3">
+                          <span className="min-w-0 truncate text-xs" title={user.email}>{user.email}</span>
+                          <Badge
+                            className="shrink-0"
+                            variant={user.emailVerified ? 'default' : 'secondary'}
+                          >
                             {user.emailVerified ? 'verified' : 'unverified'}
                           </Badge>
                         </span>

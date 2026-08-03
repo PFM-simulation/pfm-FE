@@ -56,7 +56,6 @@ import {
   getAdminSimulationSelectionReset,
   useAdminUrlState,
 } from '@/components/pages/admin/adminUrlState';
-import { AdminOverviewPanel } from '@/components/pages/admin/adminOverviewPanel';
 import { AdminAccountRequestsPanel } from '@/components/pages/admin/adminAccountRequestsPanel';
 import { AdminUsersPanel } from '@/components/pages/admin/adminUsersPanel';
 import { AdminSimulationsPanel } from '@/components/pages/admin/adminSimulationsPanel';
@@ -70,7 +69,6 @@ import {
   AdminGuardLoading,
   AdminGuardMessage,
 } from '@/components/pages/admin/adminGuardPresenters';
-import { useNodeMonitoringQueries } from '@/hooks/useNodeMonitoringQueries';
 import {
   formatAdminError,
 } from '@/components/pages/admin/adminSharedPresenters';
@@ -122,8 +120,6 @@ import {
   downloadResultFile,
   getCurrentAccount,
   getSimulation,
-  getSystemHealth,
-  getSystemReady,
   getSimulationInputPreview,
   getJob,
   getResult,
@@ -346,21 +342,6 @@ export function AdminPage3() {
 
   const canUseAdmin =
     meQuery.data?.role === 'admin' && meQuery.data?.status === 'active';
-  const nodeMonitoringQueries = useNodeMonitoringQueries(canUseAdmin && activeTab === 'overview');
-
-  // 시스템 상태는 overview 탭에서만 조회한다. 관리자 전용 endpoint 라 비관리자는 호출하지 않는다.
-  const systemHealthQuery = useQuery({
-    queryKey: buildAdminQueryKeys.systemHealth(),
-    queryFn: getSystemHealth,
-    enabled: canUseAdmin && activeTab === 'overview',
-  });
-
-  const systemReadyQuery = useQuery({
-    queryKey: buildAdminQueryKeys.systemReady(),
-    queryFn: getSystemReady,
-    enabled: canUseAdmin && activeTab === 'overview',
-  });
-
   const accountRequestsQuery = useQuery({
     queryKey: buildAdminQueryKeys.accountRequests(accountQueryParams),
     queryFn: () => listAdminAccountRequests(accountQueryParams),
@@ -1228,9 +1209,6 @@ export function AdminPage3() {
           <Button
             variant="outline"
             onClick={() => {
-              if (activeTab === 'overview') {
-                nodeMonitoringQueries.refetchAll();
-              }
               if (activeTab === 'account-requests') {
                 accountRequestsQuery.refetch();
               }
@@ -1262,8 +1240,7 @@ export function AdminPage3() {
         onValueChange={(value) => replaceQuery({ tab: value, page: 1 })}
         className="space-y-4"
       >
-        <TabsList className="grid w-full grid-cols-2 sm:grid-cols-4 xl:max-w-6xl xl:grid-cols-8">
-          <TabsTrigger value="overview">{t('admin.tabs.system')}</TabsTrigger>
+        <TabsList className="grid w-full grid-cols-2 sm:grid-cols-4 xl:max-w-6xl xl:grid-cols-7">
           <TabsTrigger value="account-requests">{t('admin.tabs.requests')}</TabsTrigger>
           <TabsTrigger value="users">{t('admin.tabs.users')}</TabsTrigger>
           <TabsTrigger value="simulations">{t('admin.tabs.simulations')}</TabsTrigger>
@@ -1272,34 +1249,6 @@ export function AdminPage3() {
           <TabsTrigger value="cms-assets">{t('admin.tabs.cmsAssets')}</TabsTrigger>
           <TabsTrigger value="feedback-sheets">{t('admin.tabs.feedbackSheets')}</TabsTrigger>
         </TabsList>
-
-        <TabsContent value="overview" className="space-y-4">
-          <AdminOverviewPanel
-            count={nodeMonitoringQueries.count}
-            cpuUsage={nodeMonitoringQueries.cpuUsage}
-            isRefreshing={nodeMonitoringQueries.isRefreshing}
-            onRefresh={nodeMonitoringQueries.refetchAll}
-            systemStatus={{
-              health: {
-                data: systemHealthQuery.data,
-                error: systemHealthQuery.error,
-                isError: systemHealthQuery.isError,
-                isLoading: systemHealthQuery.isLoading,
-              },
-              ready: {
-                data: systemReadyQuery.data,
-                error: systemReadyQuery.error,
-                isError: systemReadyQuery.isError,
-                isLoading: systemReadyQuery.isLoading,
-              },
-              isRefreshing: systemHealthQuery.isFetching || systemReadyQuery.isFetching,
-              onRefresh: () => {
-                void systemHealthQuery.refetch();
-                void systemReadyQuery.refetch();
-              },
-            }}
-          />
-        </TabsContent>
 
         <TabsContent value="account-requests">
           <AdminAccountRequestsPanel
