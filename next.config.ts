@@ -14,10 +14,6 @@ const nextConfig: NextConfig = {
   experimental: {
     // Add experimental options here only when the project requires them.
   },
-  // Legacy CDN image path prefix.
-  env: {
-    CDN_IMG_PREFIX: process.env.CDN_IMG_PREFIX || '',
-  },
 };
 
 export default nextConfig;

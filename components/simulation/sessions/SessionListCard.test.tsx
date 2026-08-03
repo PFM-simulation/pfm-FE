@@ -44,6 +44,7 @@ const deleteResponse: DeleteChatSessionResponse = {
   status: 'deleted',
   deletedSessionCount: 1,
   deletedMessageCount: 2,
+  deletedMessageFeedbackCount: 0,
   deletedSimulationCount: 1,
   deletedJobCount: 0,
   deletedJobEventCount: 0,
