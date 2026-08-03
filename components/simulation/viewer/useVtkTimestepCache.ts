@@ -238,7 +238,6 @@ function pruneTimestepCache(
   cacheWindow: number[],
   center: number | null,
   retainedCacheExtra: number,
-  direction: TimestepTraversalDirection,
 ): Record<number, VtkTimestepCacheEntry> {
   const cacheWindowSet = new Set(cacheWindow);
   const maxEntries = Math.max(cacheWindow.length, cacheWindow.length + retainedCacheExtra);
@@ -307,9 +306,6 @@ export function useVtkTimestepCache({
     fieldName: null,
   });
   const currentSelectionGenerationRef = useRef(0);
-  const latestTraversalDirectionRef = useRef<TimestepTraversalDirection>(0);
-
-  latestTraversalDirectionRef.current = traversalDirection;
 
   const canLoad = enabled && !!resultId && !!fieldName;
 
@@ -624,7 +620,6 @@ export function useVtkTimestepCache({
         cacheWindow,
         currentWindowTimestep,
         retainedCacheExtra,
-        latestTraversalDirectionRef.current,
       );
 
       return areCacheMapsEqual(prev, prunedCache) ? prev : prunedCache;
@@ -689,7 +684,7 @@ export function useVtkTimestepCache({
                     const prunedCache = pruneTimestepCache({
                       ...prev,
                       [timestep]: { status: 'ready', data: fullData },
-                    }, latestCacheWindowRef.current, currentTimestepRef.current, retainedCacheExtra, latestTraversalDirectionRef.current);
+                    }, latestCacheWindowRef.current, currentTimestepRef.current, retainedCacheExtra);
 
                     return areCacheMapsEqual(prev, prunedCache) ? prev : prunedCache;
                   });
@@ -717,7 +712,7 @@ export function useVtkTimestepCache({
             const prunedCache = pruneTimestepCache({
               ...prev,
               [timestep]: { status: 'ready', data },
-            }, latestCacheWindowRef.current, currentTimestepRef.current, retainedCacheExtra, latestTraversalDirectionRef.current);
+            }, latestCacheWindowRef.current, currentTimestepRef.current, retainedCacheExtra);
 
             return areCacheMapsEqual(prev, prunedCache) ? prev : prunedCache;
           });
@@ -739,7 +734,7 @@ export function useVtkTimestepCache({
             const prunedCache = pruneTimestepCache({
               ...prev,
               [timestep]: { status: 'error', error },
-            }, latestCacheWindowRef.current, currentTimestepRef.current, retainedCacheExtra, latestTraversalDirectionRef.current);
+            }, latestCacheWindowRef.current, currentTimestepRef.current, retainedCacheExtra);
 
             return areCacheMapsEqual(prev, prunedCache) ? prev : prunedCache;
           });
@@ -768,6 +763,7 @@ export function useVtkTimestepCache({
     resultId,
     retainedCacheExtra,
     requestCache,
+    traversalDirection,
   ]);
 
   const currentEntry = currentTimestep === null ? null : cache[currentTimestep] ?? null;
