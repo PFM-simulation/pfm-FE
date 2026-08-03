@@ -15,7 +15,7 @@
 
 ## 2026-07-28 Historical Experiment Import Boundaries
 
-- `ParameterPanel`은 입력 템플릿 dropdown을 `Lab 서버 기본 템플릿`, `빈 템플릿`, `과거 실험 기록`의 세 `optgroup`으로 렌더링한다. Lab 그룹만 동적 template 목록이고 나머지 두 그룹은 action item 하나씩이며, 선택 intent만 상위 callback으로 전달한다.
+- `ParameterPanel`은 입력 템플릿 dropdown을 `Lab 서버 기본 템플릿`, `빈 템플릿`, `과거 실험 기록`의 세 `optgroup`으로 렌더링한다. Lab 그룹은 동적 template 목록이고 나머지 두 그룹은 action item 하나씩이다. TDB 선택은 dropdown 밖의 `PreRunReviewDialog` 실행 자원 영역에 별도 control로 둔다.
 - `HistoricalExperimentImportDialog`는 과거 기록 item 선택 직후 자동으로 열리고 왼쪽 Job 목록과 오른쪽 actual Lab input file preview를 렌더링한다. 원문 preview는 선택을 돕는 보조 조회이며 실패해도 import를 차단하지 않는다. `불러오기` intent에서 payload를 조회하되 frontend compatibility validation 없이 backend simulation 생성 흐름으로 전달한다.
 - `lib/api/jobs.ts`가 `/job-inputs`, `/jobs/{jobId}/input`, `/jobs/{jobId}/input-payload` DTO/endpoint를 소유한다.
 - `Simulation2Page`는 historical `sourceJobId` simulation 생성과 backend canonical snapshot hydration을 orchestration한다.
@@ -43,6 +43,7 @@
 - `Simulation2Page`는 dictionary/template loading, local draft restoration, simulation create, manual PUT, backend validation 반영, 실행 검토와 job 제출 순서를 오케스트레이션한다. template 선택은 session을 만들거나 전환하지 않고 local editable snapshot만 교체하며, 최초 저장에서 active chat session이 있으면 그 `chatSessionId`를 simulation create에 전달한다. 수동 파라미터 저장이나 실행 직전 동기화에 legacy `updateSimulation`을 사용하지 않는다.
 - `createManualSimulationParameterDraft`는 dictionary empty form 또는 template detail에서 받은 complete identity array를 사용한다. 과거 typed core field, static raw key, guessed default는 만들지 않는다.
 - `ParameterPanel`은 current manual snapshot의 편집 UI다. template 선택 뒤 첫 public parameter input으로 focus를 이동하며, `value: null`을 포함한 incomplete snapshot을 frontend required gate로 막지 않는다.
+- `ParameterPanel`은 입력 템플릿과 categorized public-name fields만 표시하며 API endpoint를 직접 호출하지 않는다. `PreRunReviewDialog`는 입력 템플릿 dropdown 밖에서 template 기본값 또는 catalog exact filename을 선택하는 독립적인 TDB job-control을 소유하고, 선택값을 `Simulation2Page`의 Job 제출 callback으로 전달한다.
 - API DTO와 endpoint 구성은 `lib/api/simulations.ts`, job DTO는 `lib/api/jobs.ts`가 소유한다. UI 흐름은 adapter를 우회하는 Lab 호출을 추가하지 않는다.
 
 ## 2026-07-11 PFM Simulation Adaptive UI

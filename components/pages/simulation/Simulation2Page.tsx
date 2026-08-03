@@ -61,6 +61,7 @@ import {
   getSimulationInputPreview,
   getSimulationInputTemplate,
   getSimulationParameterDictionary,
+  getThermodynamicDatabases,
   LAB_SIMULATION_PREVIEW_FILENAME,
   listSimulationInputTemplates,
   replaceManualSimulationParameters,
@@ -373,6 +374,9 @@ export function Simulation2Page({
   const [isEditing, setIsEditing] = useState(false);
   const [manualInputTemplates, setManualInputTemplates] = useState<SimulationInputTemplateSummary[]>([]);
   const [activeTemplateDetail, setActiveTemplateDetail] = useState<SimulationInputTemplateDetail | null>(null);
+  const [thermodynamicDatabases, setThermodynamicDatabases] = useState<string[]>([]);
+  const [isLoadingThermodynamicDatabases, setIsLoadingThermodynamicDatabases] = useState(false);
+  const [thermodynamicDatabaseError, setThermodynamicDatabaseError] = useState<string | null>(null);
   const [isBlankTemplateSelected, setIsBlankTemplateSelected] = useState(false);
   const [isHistoricalImportOpen, setIsHistoricalImportOpen] = useState(false);
   const historicalImportOpenerRef = useRef<HTMLElement | null>(null);
@@ -1221,6 +1225,28 @@ export function Simulation2Page({
     return () => { cancelled = true; };
   }, [editableParams?.inputTemplate, manualInputTemplates.length]);
 
+  useEffect(() => {
+    if (!isRunReviewOpen || thermodynamicDatabases.length > 0) return;
+
+    let cancelled = false;
+    setIsLoadingThermodynamicDatabases(true);
+    setThermodynamicDatabaseError(null);
+    void getThermodynamicDatabases()
+      .then((response) => {
+        if (cancelled) return;
+        setThermodynamicDatabases(response.tdbFiles);
+        setIsLoadingThermodynamicDatabases(false);
+      })
+      .catch((catalogError) => {
+        // TDB 선택은 optional 이므로 catalog 실패가 기본 실행을 막지 않는다.
+        if (cancelled) return;
+        setThermodynamicDatabaseError(normalizeApiError(catalogError).userMessage);
+        setIsLoadingThermodynamicDatabases(false);
+      });
+
+    return () => { cancelled = true; };
+  }, [isRunReviewOpen, thermodynamicDatabases.length]);
+
   // Fetches the selected case's template detail purely for display: null
   // parameter values (case baseline / legacy-migrated rows) are shown as a
   // grey "case default" placeholder using this detail's defaults.
@@ -1502,6 +1528,8 @@ export function Simulation2Page({
         ...(metadata.description ? { description: metadata.description } : {}),
         // 시각화는 사용자가 명시적으로 [시각화 열기] 를 눌러야 생성. 백엔드 자동 viz 도 비활성.
         autoVisualization: false,
+        ...(metadata.tdbFile ? { tdbFile: metadata.tdbFile } : {}),
+        ...(metadata.mpiNodes.length > 0 ? { mpiNodes: metadata.mpiNodes } : {}),
       });
 
       const newWarnings = extractWarnings(data);
@@ -2738,6 +2766,9 @@ export function Simulation2Page({
       warningCount={workflow.warnings.length}
       isVerifying={isRunReviewVerifying}
       error={runReviewError}
+      thermodynamicDatabases={thermodynamicDatabases}
+      isLoadingThermodynamicDatabases={isLoadingThermodynamicDatabases}
+      thermodynamicDatabaseError={thermodynamicDatabaseError}
       onOpenChange={handleRunReviewOpenChange}
       onConfirm={confirmSimulationRun}
       onCloseAutoFocus={(event) => {

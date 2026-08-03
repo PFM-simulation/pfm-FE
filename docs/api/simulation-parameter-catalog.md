@@ -11,6 +11,7 @@ This document describes the dynamic Lab parameter dictionary used by the `/simul
 - The presentation grouping is independent of the retired raw-key catalog: it does not expose or send `inputName`, and it does not infer types, units, defaults, requiredness, enums, or ranges. A future public name that is absent from the approved mapping remains visible in a conditional `Uncategorized` group instead of being dropped.
 - The empty dictionary form is `requestPayload.parameters`, where every `value` is `null`. A null value means that a selected template's baseline remains in effect; it is not an omitted parameter and is not an outer `parameters: null` payload.
 - An official input template is selected only from `GET /api/v1/simulation-input-templates`. The frontend then obtains its current defaults from `GET /api/v1/simulation-input-templates/{inputTemplate}` and copies only `alloyType`, `inputTemplate`, `inputTemplateVersion`, `parameterDictionaryVersion`, and the complete `parameters` array from `requestPayload` into the manual editable model.
+- The template detail's `tdbFile` is the displayed case default only; it is not part of the editable parameter snapshot or manual PUT. The run-review dialog loads the current arbitrary-choice catalog from `GET /api/v1/thermodynamic-databases`, and a non-default selection is sent only as the optional `tdbFile` job control in `POST /api/v1/simulations/{simulationId}/jobs`.
 - Non-null parameter values are exact strings. The frontend does not parse or normalize numeric, boolean, element, phase, whitespace, alias, or scientific-notation literals.
 - The parameter-only browser `localStorage` store saves the complete current manual editable model on every input change. A locally persisted draft whose dynamic dictionary/template contract cannot be verified is discarded instead of being converted through the retired raw-key catalog.
 - A selected-template draft is restored only after its `alloyType`, template slug/version, dictionary version, and ordered identities match the current template-detail payload. A stale draft is replaced with that current payload before it can be saved.
@@ -71,6 +72,7 @@ Rules:
 - A repeated-name comma list is presentation-only. When rendering, `null` occurrence values are omitted completely so they do not create leading, middle, or trailing comma placeholders. On every edit, the frontend splits on commas without trimming or coercing each literal, assigns sequential 1-based occurrences, and replaces that name's entries in place. An empty input retains one `{ occurrence: 1, value: null }` entry so the control does not disappear. The comma-delimited string and any `values` wrapper are never sent to the API.
 - Empty strings are not converted into an omitted entry. The editor represents a cleared value as `null` and leaves literal validation to the backend.
 - `simulationName`, `mpiNodes`, `inputName`, static category IDs, and old typed fields are not PUT fields.
+- `tdbFile` is not a manual parameter PUT field. `null`/empty selection means the selected template's default TDB remains in effect; an exact catalog filename is a job-level override.
 
 ## Legacy and run boundary
 
@@ -84,6 +86,7 @@ Rules:
 ## Availability and error handling
 
 - The dictionary and template endpoints can return `503` while their Lab adapter boundary is intentionally unimplemented or temporarily unavailable. The UI must show that upstream availability error and must not fall back to static parameter keys or guessed templates.
+- The thermodynamic database catalog can return `502`/`503`; the editor keeps the template default available and must not invent filenames or block default execution solely because the optional catalog read failed.
 - `422` responses for stale `parameterDictionaryVersion` or `inputTemplateVersion` are attached to the corresponding top-level manual controls. `inputName` is never a user-editable validation field.
 - `parameters.contract` is a server snapshot marker, not a manual form control. A legacy-contract rejection is handled by refreshing/creating a current dynamic manual snapshot, not by rendering a retired typed parameter editor.
 
@@ -92,5 +95,5 @@ Rules:
 - `lib/api/simulations.ts` owns the dictionary/template reads and manual snapshot PUT adapter functions.
 - `simulationParameterMappers.ts` owns validation and conversion between the source-independent canonical API snapshot and the editable manual view model without changing literal values or identities.
 - `parameterCategories.ts` groups approved public names into the twelve presentation categories, then groups repeated public names for one comma-separated control. Unknown future names use the conditional fallback group.
-- `ParameterPanel` is presentation-only: it renders the template selection and categorized public-name fields, then emits either a scalar identity/value intent or a comma-split repeated-name value list to its parent.
+- `ParameterPanel` is presentation-only: its template dropdown renders `Lab server templates`, `Blank template`, and `Past experiment records` as optgroups and emits a template/action intent, a scalar identity/value intent, or a comma-split repeated-name value list to its parent. `PreRunReviewDialog` owns the separate optional TDB job-control selector.
 - `Simulation2Page` orchestrates local draft restoration, simulation creation, manual snapshot replacement, preview, and job submission through API helpers. It does not assemble endpoint URLs or raw Lab payloads.

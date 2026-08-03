@@ -14,6 +14,7 @@
 - Job title과 description draft는 `PreRunReviewDialog`가 소유하는 일시적 form state이며 simulation parameter/domain state에 저장하지 않는다.
 - dialog를 새로 열 때 Job title은 현재 simulation title로 초기화하고 description은 비운다. 열린 상태에서 backend snapshot 재검증이 실패해도 사용자가 입력한 metadata는 유지한다.
 - Job title과 description은 선택이며 각각 최대 200자와 2,000자다. 공백 제거 후 빈 값은 Job POST에서 생략한다.
+- TDB selection은 `PreRunReviewDialog`가 소유하는 일시적이고 비영속적인 job-control state다. 비어 있으면 template detail의 `tdbFile` 기본값을 사용하고, 선택하면 `GET /api/v1/thermodynamic-databases`가 반환한 exact filename을 Job POST에만 전달한다. parameter draft/localStorage와 manual PUT에는 포함하지 않는다.
 - 성공한 Job create 응답과 historical Job input API가 title/description의 backend source of truth다.
 
 ## 2026-07-28 Historical Experiment Import State

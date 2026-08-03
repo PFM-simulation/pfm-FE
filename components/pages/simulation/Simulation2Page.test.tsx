@@ -374,12 +374,14 @@ const manualInputTemplateDetail = {
   alloyType: 'aluminum',
   dictionaryVersion: 'dictionary-v1',
   inputTemplateVersion: 'template-v1',
+  tdbFile: 'AlSi.tdb',
   parameterCount: 3,
   requestPayload: {
     simulationName: null,
     alloyType: 'aluminum',
     inputTemplate: 'al-si-baseline',
     inputTemplateVersion: 'template-v1',
+    tdbFile: 'AlSi.tdb',
     parameterDictionaryVersion: 'dictionary-v1',
     parameters: [
       { parameterName: 'Alloy element', occurrence: 1, value: 'Al' },
@@ -1250,6 +1252,10 @@ describe('Simulation2Page chat input', () => {
 
     const runButton = await screen.findByTitle('Start simulation');
     await user.click(runButton);
+    await waitFor(() => expect(mocks.getThermodynamicDatabases).toHaveBeenCalled());
+    const tdbSelect = await screen.findByRole('combobox', { name: /Thermodynamic database/ });
+    await waitFor(() => expect(tdbSelect).toBeEnabled());
+    await user.selectOptions(tdbSelect, 'AlSi.tdb');
     fireEvent.change(await screen.findByRole('textbox', { name: /Job title/ }), {
       target: { value: 'Cooling-rate baseline' },
     });
@@ -1264,6 +1270,7 @@ describe('Simulation2Page chat input', () => {
         title: 'Cooling-rate baseline',
         description: 'Baseline for future comparison',
         autoVisualization: false,
+        tdbFile: 'AlSi.tdb',
       });
     });
     expect(mocks.updateSimulation).not.toHaveBeenCalled();

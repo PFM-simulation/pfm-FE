@@ -6,7 +6,7 @@
 
 1. 사용자가 새 chat session을 만들고 Parameters 탭에서 수동 입력을 시작한다.
 2. frontend는 dynamic dictionary와 official template 목록을 조회하지만 template 기본 literal을 자동 적용하지 않는다.
-3. 입력 템플릿 dropdown은 `Lab 서버 기본 템플릿`, `빈 템플릿`, `과거 실험 기록`의 세 `optgroup`을 표시한다. Lab 그룹에는 조회한 official template 목록을 넣고 나머지 그룹에는 item 하나씩만 둔다.
+3. 입력 템플릿 dropdown은 `Lab 서버 기본 템플릿`, `빈 템플릿`, `과거 실험 기록`의 세 `optgroup`을 표시한다. Lab 그룹에는 조회한 official template 목록을 넣고 나머지 그룹에는 action item 하나씩만 둔다. TDB는 입력 템플릿 dropdown 밖의 실행 검토 dialog에서 별도로 선택한다.
 4. Lab 기본 template item은 선택한 template detail의 기본 literal과 identity/version을 editor에 적용한다.
 5. 빈 template item은 current dictionary empty-form을 불러와 모든 parameter `value`를 `null`로 표시한다. 가짜 template id를 만들지 않으므로 저장과 실행은 official Lab template를 선택할 때까지 차단한다.
 6. 과거 실험 기록 item을 선택하면 추가 선택 단계 없이 modal을 자동으로 열고 `GET /job-inputs` 결과를 왼쪽 scroll Job 목록에 표시한다.
@@ -55,15 +55,16 @@
 - Preconditions: `/simulation2` 인증 확인이 끝나고 실행 중이거나 대기 중인 simulation job이 없어야 한다.
 - Steps:
   1. 파라미터가 없는 상태에서 사용자가 `파라미터 직접 입력`을 선택한다.
-  2. `Simulation2Page`가 `GET /api/v1/simulation-parameter-dictionary`와 `GET /api/v1/simulation-input-templates`를 조회한다. 응답의 dictionary version, ordered public identity, 공식 template 목록만 데이터 계약으로 사용하며 raw key나 guessed template로 fallback하지 않는다. 사용자 승인 12개 category는 `ParameterPanel`의 표시 구조에만 사용한다.
-  3. 사용자가 공식 template을 선택하면 `GET /api/v1/simulation-input-templates/{inputTemplate}`가 해당 case의 기본값과 complete `parameters[]`를 반환한다. mapper는 `alloyType`, `inputTemplate`, `inputTemplateVersion`, `parameterDictionaryVersion`, `parameters[]`만 editable snapshot에 복사한다.
+  2. `Simulation2Page`가 `GET /api/v1/simulation-parameter-dictionary`와 `GET /api/v1/simulation-input-templates`를 조회한다. 실행 검토 dialog를 열면 별도로 `GET /api/v1/thermodynamic-databases`를 조회해 exact TDB catalog를 제공하며, raw key나 guessed template/TDB로 fallback하지 않는다. 사용자 승인 12개 category는 `ParameterPanel`의 표시 구조에만 사용한다.
+  3. 사용자가 공식 template을 선택하면 `GET /api/v1/simulation-input-templates/{inputTemplate}`가 해당 case의 기본값, `tdbFile`, complete `parameters[]`를 반환한다. mapper는 `alloyType`, `inputTemplate`, `inputTemplateVersion`, `parameterDictionaryVersion`, `parameters[]`만 editable snapshot에 복사하고, `tdbFile`은 실행 검토 dialog의 별도 TDB control에서 기본값 안내로 사용한다.
   4. `ParameterPanel`은 public `parameterName`을 사용자 승인 12개 scientific category로 묶고 이름당 input을 하나만 표시한다. 같은 이름의 여러 occurrence는 `Al,Si,Fe` 같은 쉼표 구분 문자열로 편집하며, 변경 시 쉼표로만 분리한 literal을 순서대로 occurrence `1..n` 항목으로 전체 교체한다. 빈 입력은 occurrence 1의 `null` 하나로 유지한다. input runtime name, numeric/boolean/phase alias는 frontend가 추론하거나 변환하지 않으며 category/list 문자열도 payload에 넣지 않는다.
   5. 각 입력 변경은 complete editable snapshot으로 `usePfmParameterDraftStore`의 `localStorage`에 즉시 저장된다. 최초 저장 전에는 새 수동 simulation 전용 key를 사용하고, static/typed legacy local draft는 변환하지 않고 폐기한다.
   6. template 선택은 detail의 파라미터를 local editable draft에 복사할 뿐 session이나 simulation을 생성하지 않는다. 저장 시 simulation이 없으면 현재 chat session이 있는 경우 `POST /api/v1/simulations`에 `{ title, chatSessionId }`를 보내 그 세션을 유지한다. session이 없는 독립 수동 진입에서만 `{ title }`를 보내며, 이 경우 backend가 빈 active session을 생성하고 반환한 `simulationId`와 `chatSessionId`를 authoritative하게 사용한다.
   7. `PUT /api/v1/simulations/{simulationId}/parameters`로 `{ alloyType, inputTemplate, inputTemplateVersion?, parameterDictionaryVersion, parameters: [{ parameterName, occurrence, value }] }` 전체 snapshot을 저장한다. outer `parameters: null`, `values` wrapper, raw `inputName`, legacy typed field, manual-save `PATCH`는 전송하지 않는다. 성공 응답의 canonical snapshot, `isExecutable`, `missingFields`, `warnings`를 workflow state에 반영한다.
   8. 저장 후에는 일부 `value`가 `null`이어도 frontend 자체 required gate를 추가하지 않는다. Simulation id가 있으면 frontend는 `isExecutable` 또는 simulation status로 선차단하지 않고 `GET /api/v1/simulations/{simulationId}/input-preview`를 조회하며, 반환된 `lab-simulation-request.json` preview는 언제든 다운로드할 수 있다. 실행 검토 dialog와 Job 제출은 Backend가 `isExecutable=true`로 확인한 canonical snapshot에서만 허용한다.
-  9. 실행 검토 dialog에서 과거 실험 식별용 Job title(필수, 현재 simulation title 기본값 fallback)과 description(선택)을 입력한다. 공백 제거 후 title이 비면 simulation title로 fallback하고 description은 비면 생략한다.
-  10. 검토 snapshot이 여전히 같으면 `POST /api/v1/simulations/{simulationId}/jobs`에 `{ title, description?, autoVisualization: false }`를 한 번 보낸다. (선택 tdbFile은 UI에서 제공 시 함께 전달) Run 직전 parameter PATCH/PUT 재동기화나 job body에 parameter embedding을 하지 않는다.
+  9. 실행 검토 dialog의 입력 템플릿과 분리된 TDB control에서 template 기본값을 사용하거나 current catalog의 exact filename을 임의 선택한다. 선택하지 않으면 `tdbFile`을 생략하며 catalog 실패는 안내만 표시하고 기본 실행을 막지 않는다.
+  10. 실행 검토 dialog에서 과거 실험 식별용 Job title(필수, 현재 simulation title 기본값 fallback)과 description(선택)을 입력한다. 공백 제거 후 title이 비면 simulation title로 fallback하고 description은 비면 생략한다.
+  11. 검토 snapshot이 여전히 같으면 `POST /api/v1/simulations/{simulationId}/jobs`에 `{ title, description?, autoVisualization: false, tdbFile?, mpiNodes? }`를 한 번 보낸다. parameter PATCH/PUT 재동기화나 job body에 parameter embedding을 하지 않는다.
 - Validation: dictionary/template version, official case family, full public identity, literal 안전성, 저장된 legacy snapshot의 atomic migration은 backend가 authoritative하게 검증한다. frontend는 label에서 type/unit/default/range를 추론하거나 legacy 값을 raw key로 변환하지 않는다.
 - Empty state: 사용자는 수동 입력과 Chat 기반 초안 생성 중 하나를 선택할 수 있다.
 - Restore/migration: current canonical snapshot은 저장 출처와 무관하게 exact shape를 만족하고 local draft의 dictionary/template version과 ordered identity가 일치할 때만 복원한다. 기존 server legacy payload의 migration은 valid manual PUT 내부에서 backend만 수행한다.
@@ -73,7 +74,7 @@
 - Error state: dictionary/template `503`은 upstream availability 오류로 표시하고 static fallback을 만들지 않는다. create/PUT/validation 오류는 editable draft와 API error details에 남기며 job을 제출하지 않는다. `parameters.contract`와 `inputName`은 control을 만들지 않고 raw 진단 path는 `sourceField`에만 남긴다.
 - Retry or recovery: 입력 변경은 `localStorage`에 보존되며 PUT 실패 후에도 수정·재저장할 수 있다. 실행 전 서버 snapshot이 바뀌면 최신 값을 다시 검토해야 한다. Job create timeout/network/502(HTTP 408/504 포함)는 아래 Job Monitoring 흐름에서 목록을 재조정하며 같은 POST를 자동 재전송하지 않는다.
 - Side effects: dictionary/template read와 local draft 편집은 session을 전환하거나 서버 simulation 상태를 바꾸지 않는다. 최초 Save에서만 simulation을 현재 chat session에 연결해 생성하고, session이 없는 수동 진입에서만 backend의 자동 session 생성을 허용한다. valid manual PUT 성공 뒤에만 job 실행을 시도한다.
-- Related API: `GET /api/v1/simulation-parameter-dictionary`, `GET /api/v1/simulation-input-templates`, `GET /api/v1/simulation-input-templates/{inputTemplate}`, `POST /api/v1/simulations`, `PUT /api/v1/simulations/{simulationId}/parameters`, `GET /api/v1/simulations/{simulationId}/input-preview`, `POST /api/v1/simulations/{simulationId}/jobs`
+- Related API: `GET /api/v1/simulation-parameter-dictionary`, `GET /api/v1/simulation-input-templates`, `GET /api/v1/simulation-input-templates/{inputTemplate}`, `GET /api/v1/thermodynamic-databases`, `POST /api/v1/simulations`, `PUT /api/v1/simulations/{simulationId}/parameters`, `GET /api/v1/simulations/{simulationId}/input-preview`, `POST /api/v1/simulations/{simulationId}/jobs`
 - Related DB tables: backend simulation/job tables
 
 ## 2026-07-31 Simulation2 Finished Simulation Rerun Flow
