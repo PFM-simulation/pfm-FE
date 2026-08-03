@@ -4,7 +4,7 @@
 
 - `firstTimestepReadyResultId`: `Simulation2Page`가 소유하는 `시각화 열기` 게이트 state다. 첫 타임스텝 content를 실제로 받아온 `resultId`만 담으며, boolean이 아닌 result 스코프여서 다른 result로 바뀌면 자동으로 무효가 된다(boolean이면 open/close 순서에 따라 stale된다). 파생값 `isFirstTimestepLoaded`는 현재 `visualizableResultId`와 일치할 때만 참이다.
 - `firstTimestepPrefetchedResultIdRef`: 같은 result에 대한 prefetch 중복 실행을 막는 ref다. prefetch가 실패하면 해제해 재시도를 허용한다. 세션 복원 시작, 세션 초기화, 세션 삭제, visualization view state 초기화 지점에서 state와 ref를 함께 비운다.
-- 저장 가능 여부(`canSaveParameters`)는 소유 state가 아니라 `simulationStatus`와 workflow `stage`에서 계산하는 파생값이다. 판정 규칙은 `canReplaceManualParameters` 순수 함수가 소유하며, `draft`/`ready`에서는 변경 여부와 무관하게 참이다. 취소 가능한 job이 남아 있을 때만 `isEditing`을 추가 조건으로 요구한다.
+- 저장 가능 여부(`canSaveParameters`)는 소유 state가 아니라 `simulationStatus`와 workflow `stage`에서 계산하는 파생값이다. 판정 규칙은 `canReplaceManualParameters` 순수 함수가 소유하며, `draft`/`ready`에서는 변경 여부와 무관하게 참이고 active/terminal stage에서는 항상 거짓이다.
 - `isEditing`은 실제 로컬 변경 여부만 의미한다. `저장되지 않은 변경` 배지 표시와 draft persist에만 쓰고 저장/실행 허용 판정에는 사용하지 않는다. 실행 허용 판정은 `canStartSimulation`(= `canStartDraftSimulation || canRerunFinishedSimulation`) 한 곳에서만 계산하고 하위 view는 이를 그대로 소비한다.
 - 채팅 없이 파라미터만 있는 세션의 `Parameters` 기본 탭 진입은 복원 시점의 지역 판정값으로만 처리하고 별도 세션 플래그 state를 소유하지 않는다. (과거 `isManualParameterSessionLoaded` 플래그는 완료 세션에서 저장을 강제 활성화해 `409`와 거짓 배지를 만들었으므로 제거했다.)
 - 종료된 simulation 재실행은 새 state를 만들지 않는다. 복제 응답이 authoritative하며 workflow, editable snapshot, 세션 메타를 복제본 값으로 교체하고 URL 세션을 새 세션으로 바꾼다. 복제 입력으로는 현재 `editableParams`(없으면 서버 canonical snapshot)를 사용하므로 종료된 실행 화면에서 바꿔 둔 값도 복제본에 반영된다.
@@ -14,7 +14,7 @@
 - Job title과 description draft는 `PreRunReviewDialog`가 소유하는 일시적 form state이며 simulation parameter/domain state에 저장하지 않는다.
 - dialog를 새로 열 때 Job title은 현재 simulation title로 초기화하고 description은 비운다. 열린 상태에서 backend snapshot 재검증이 실패해도 사용자가 입력한 metadata는 유지한다.
 - Job title과 description은 선택이며 각각 최대 200자와 2,000자다. 공백 제거 후 빈 값은 Job POST에서 생략한다.
-- TDB selection은 `PreRunReviewDialog`가 소유하는 일시적이고 비영속적인 job-control state다. 비어 있으면 template detail의 `tdbFile` 기본값을 사용하고, 선택하면 `GET /api/v1/thermodynamic-databases`가 반환한 exact filename을 Job POST에만 전달한다. parameter draft/localStorage와 manual PUT에는 포함하지 않는다.
+- TDB selection은 `Simulation2Page`가 소유하는 일시적이고 비영속적인 job-control state다. `ParameterPanel`과 `PreRunReviewDialog`는 같은 값을 controlled control로 편집하므로 두 화면의 선택이 어긋나지 않는다. 비어 있으면 template detail의 `tdbFile` 기본값을 사용하고, 선택하면 `GET /api/v1/thermodynamic-databases`가 반환한 exact filename을 Job POST에만 전달한다. parameter draft/localStorage와 manual PUT에는 포함하지 않는다. 다른 simulation으로 전환하면 비우고, 수동 draft가 최초 저장으로 simulation id를 얻는 `null -> id` 전환에서는 유지한다.
 - 성공한 Job create 응답과 historical Job input API가 title/description의 backend source of truth다.
 
 ## 2026-07-28 Historical Experiment Import State

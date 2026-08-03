@@ -120,6 +120,90 @@ describe('ParameterPanel', () => {
     expect(screen.getByRole('textbox', { name: 'Alloy element' })).toHaveValue('Al,Fe');
   });
 
+  it('offers the Lab TDB catalog next to the case default without touching the parameter payload', async () => {
+    const user = userEvent.setup();
+    const onTdbFileChange = vi.fn();
+    render(
+      <ParameterPanel
+        {...parameterPanelProps}
+        templateDefaultTdbFile="Al2022_GIGA_pycalphad.TXT"
+        thermodynamicDatabases={['Al2022_GIGA_pycalphad.TXT', 'NDFEB_minimal.TDB']}
+        onTdbFileChange={onTdbFileChange}
+      />,
+    );
+
+    const tdbSelect = screen.getByRole('combobox', { name: 'Thermodynamic database' });
+    expect(tdbSelect).toHaveValue('');
+    expect(screen.getByRole('option', { name: 'Use case default (Al2022_GIGA_pycalphad.TXT)' }))
+      .toBeInTheDocument();
+
+    // catalog 는 template/family 로 좁혀지지 않으므로 다른 family 의 파일도 선택할 수 있다.
+    await user.selectOptions(tdbSelect, 'NDFEB_minimal.TDB');
+    expect(onTdbFileChange).toHaveBeenCalledWith('NDFEB_minimal.TDB');
+
+    await user.click(screen.getByRole('button', { name: 'Save parameters' }));
+    expect(parameterPanelProps.onSaveParameters).toHaveBeenCalled();
+  });
+
+  it('renders the selected TDB file and clears it back to the case default', async () => {
+    const user = userEvent.setup();
+    const onTdbFileChange = vi.fn();
+    render(
+      <ParameterPanel
+        {...parameterPanelProps}
+        thermodynamicDatabases={['Al2022_GIGA_pycalphad.TXT', 'NDFEB_minimal.TDB']}
+        selectedTdbFile="NDFEB_minimal.TDB"
+        onTdbFileChange={onTdbFileChange}
+      />,
+    );
+
+    const tdbSelect = screen.getByRole('combobox', { name: 'Thermodynamic database' });
+    expect(tdbSelect).toHaveValue('NDFEB_minimal.TDB');
+    expect(screen.getByRole('option', { name: 'Use case default' })).toBeInTheDocument();
+
+    await user.selectOptions(tdbSelect, '');
+    expect(onTdbFileChange).toHaveBeenCalledWith(null);
+  });
+
+  it('keeps the TDB control usable while the catalog is loading or failed', () => {
+    const { rerender } = render(
+      <ParameterPanel
+        {...parameterPanelProps}
+        isLoadingThermodynamicDatabases
+      />,
+    );
+
+    const loadingSelect = screen.getByRole('combobox', { name: 'Thermodynamic database' });
+    expect(loadingSelect).toBeDisabled();
+    expect(loadingSelect).toHaveAccessibleDescription(
+      'Loading the Lab thermodynamic database list...',
+    );
+
+    rerender(
+      <ParameterPanel
+        {...parameterPanelProps}
+        thermodynamicDatabaseError="랩서버 연동이 일시적으로 불가합니다"
+      />,
+    );
+
+    // catalog 실패는 안내로만 노출하고 기본 TDB 실행 경로를 막지 않는다.
+    const failedSelect = screen.getByRole('combobox', { name: 'Thermodynamic database' });
+    expect(failedSelect).toBeEnabled();
+    expect(failedSelect).toHaveAccessibleDescription('랩서버 연동이 일시적으로 불가합니다');
+  });
+
+  it('hides the TDB control until an official case is selected', () => {
+    render(
+      <ParameterPanel
+        {...parameterPanelProps}
+        editableParams={{ ...editableParams, inputTemplate: null }}
+        isBlankTemplateSelected
+      />,
+    );
+
+    expect(screen.queryByRole('combobox', { name: 'Thermodynamic database' })).not.toBeInTheDocument();
+  });
+
   it('maps only indexed parameter validation errors to the matching public field', () => {
     const { container } = render(
       <ParameterPanel
