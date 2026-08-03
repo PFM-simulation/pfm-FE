@@ -285,7 +285,7 @@ const runningJob = {
 
 const jobPollRequestOptions = { timeoutMs: JOB_POLL_REQUEST_TIMEOUT_MS };
 
-function mockRestoredSession(overrides: Record<string, unknown> = {}) {
+function mockRestoredSession(overrides: Partial<SimulationDetail> = {}) {
   mocks.getChatSession.mockResolvedValue({
     sessionId: 'session-1',
     title: 'Old Session',
@@ -403,7 +403,7 @@ const manualParameterSnapshot = {
   parameters: manualInputTemplateDetail.requestPayload.parameters,
 };
 
-function createManualReadySimulation(overrides: Record<string, unknown> = {}) {
+function createManualReadySimulation(overrides: Partial<SimulationDetail> = {}): SimulationDetail {
   return {
     simulationId: 'sim-1',
     title: 'Old Simulation',
@@ -1306,11 +1306,13 @@ describe('Simulation2Page chat input', () => {
       title: 'Manual PFM simulation',
       chatSessionId: 'generated-session-1',
     });
-    let resolveSave: ((simulation: SimulationDetail) => void) | null = null;
+    // 콜백 안에서의 대입은 TS 제어 흐름 분석이 추적하지 못해 `let` 변수가 `null`로 좁혀진다.
+    // ref 형태 홀더를 쓰면 좁혀짐 없이 나중에 호출할 수 있다.
+    const saveResolver: { current: ((simulation: SimulationDetail) => void) | null } = { current: null };
     mocks.createSimulation.mockResolvedValue(createdSimulation);
     mocks.replaceManualSimulationParameters.mockImplementation(() => (
       new Promise<SimulationDetail>((resolve) => {
-        resolveSave = resolve;
+        saveResolver.current = resolve;
       })
     ));
 
@@ -1332,7 +1334,7 @@ describe('Simulation2Page chat input', () => {
     });
     expect(mocks.getSimulationInputPreview).not.toHaveBeenCalledWith('manual-sim-1');
 
-    resolveSave?.(savedSimulation);
+    saveResolver.current?.(savedSimulation);
 
     await waitFor(() => {
       expect(mocks.getSimulationInputPreview).toHaveBeenCalledWith('manual-sim-1');
