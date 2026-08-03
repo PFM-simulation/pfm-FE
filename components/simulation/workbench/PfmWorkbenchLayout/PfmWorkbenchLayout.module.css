@@ -74,7 +74,7 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   color: var(--pfm-text, #132238);
-  font-size: 16px;
+  font-size: var(--pfm-font-size-lg, 16px);
   font-weight: 650;
   line-height: 1.25;
   overflow-wrap: anywhere;
@@ -92,7 +92,7 @@
   border-radius: 999px;
   color: var(--pfm-text-muted, #5d6b7c);
   background: var(--pfm-surface-inset, #eef3f8);
-  font-size: 12px;
+  font-size: var(--pfm-font-size-xs, 12px);
   line-height: 1.25;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -180,7 +180,7 @@
   min-width: 0;
   overflow-wrap: anywhere;
   color: var(--pfm-text, #132238);
-  font-size: 14px;
+  font-size: var(--pfm-font-size-md, 14px);
   font-weight: 650;
 }
 
@@ -256,7 +256,7 @@
 .columnResizeHandle:focus-visible,
 .heightResizeHandle:focus-visible {
   z-index: 40;
-  outline: 2px solid var(--pfm-primary, #07539a);
+  outline: var(--pfm-focus-ring-width, 2px) solid var(--pfm-focus-ring-color, #07539a);
   outline-offset: -2px;
 }
 
@@ -416,7 +416,7 @@
   }
 
   .workspaceTitle {
-    font-size: 14px;
+    font-size: var(--pfm-font-size-md, 14px);
   }
 
   .workspaceSubtitle {

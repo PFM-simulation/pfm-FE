@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
+import { PfmStatusCallout } from '@/components/simulation/results/ResultPresentation';
 import { Button } from '@/components/ui/button';
 
 interface ParametersWorkbenchViewProps {
@@ -53,24 +54,14 @@ export function ParametersWorkbenchView({
         <div className="mx-auto grid min-w-0 w-full max-w-5xl gap-3 pb-3">
           {hasParameters ? (
             <>
-              <div
-                className={canStartSimulation
-                  ? 'flex items-start gap-2 rounded-[var(--pfm-radius-panel,12px)] border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-sm text-emerald-900'
-                  : 'flex items-start gap-2 rounded-[var(--pfm-radius-panel,12px)] border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-950'}
-                role="status"
-              >
-                {canStartSimulation
-                  ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                  : <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />}
-                <div className="min-w-0">
-                  <p className="font-semibold">
-                    {canStartSimulation
-                      ? t('simulation2.parameters.runReady')
-                      : t('simulation2.parameters.runBlocked')}
-                  </p>
-                  {!canStartSimulation && <p className="mt-0.5 break-words text-xs leading-5">{blockedReason}</p>}
-                </div>
-              </div>
+              <PfmStatusCallout
+                tone={canStartSimulation ? 'success' : 'warning'}
+                icon={canStartSimulation ? CheckCircle2 : AlertCircle}
+                title={canStartSimulation
+                  ? t('simulation2.parameters.runReady')
+                  : t('simulation2.parameters.runBlocked')}
+                description={canStartSimulation ? undefined : blockedReason}
+              />
               <div className="min-w-0 rounded-[var(--pfm-radius-panel,12px)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] p-3 sm:p-4">
                 {parameterPanel}
               </div>
@@ -119,9 +110,12 @@ export function ParametersWorkbenchView({
                 스크린리더가 문단과 버튼 설명으로 두 번 읽는다. */}
             <p
               id="pfm-parameters-run-reason"
-              className={canStartSimulation
-                ? 'text-xs text-emerald-800'
-                : 'break-words text-xs leading-5 text-amber-900'}
+              className={canStartSimulation ? 'text-xs' : 'break-words text-xs leading-5'}
+              style={{
+                color: canStartSimulation
+                  ? 'var(--pfm-status-success, #166a4f)'
+                  : 'var(--pfm-status-warning, #a15c07)',
+              }}
             >
               {canStartSimulation ? t('simulation2.parameters.runReady') : blockedReason}
             </p>

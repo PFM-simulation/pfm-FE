@@ -30,11 +30,11 @@ import {
 } from '@/components/simulation/results/useResultExplorerData';
 import { usePfmDraftStore } from '@/components/simulation/sessions/usePfmDraftStore';
 import {
+  getResultStatusTone,
   PfmMetricTile,
   PfmStatusPill,
   RESULT_SUBTLE_SURFACE_STYLE,
   RESULT_SURFACE_STYLE,
-  type StatusTone,
 } from '@/components/simulation/results/ResultPresentation';
 
 interface ResultExplorerPanelProps {
@@ -52,9 +52,9 @@ interface ResultExplorerPanelProps {
   onOpenVisualization?: (result: ResultSummary, preferredField?: string | null) => void;
 }
 
-const RESULT_STATUS_META: Record<ResultSummary['status'], { label: string; className: string; Icon: React.ComponentType<{ className?: string }> }> = {
-  completed: { label: '완료', className: 'text-green-600 dark:text-green-400', Icon: CheckCircle2 },
-  failed: { label: '실패', className: 'text-red-600 dark:text-red-400', Icon: XCircle },
+const RESULT_STATUS_META: Record<ResultSummary['status'], { label: string; Icon: React.ComponentType<{ className?: string }> }> = {
+  completed: { label: '완료', Icon: CheckCircle2 },
+  failed: { label: '실패', Icon: XCircle },
 };
 
 function formatDateTime(value: string | null | undefined) {
@@ -88,10 +88,6 @@ function toDisplayValue(value: unknown) {
 function SummaryItem({ label, value }: { label: string; value: unknown }) {
   const displayValue = toDisplayValue(value);
   return <PfmMetricTile label={label} value={displayValue} title={displayValue} />;
-}
-
-function getResultStatusTone(status: ResultSummary['status']): StatusTone {
-  return status === 'completed' ? 'success' : 'danger';
 }
 
 function ExcerptBlock({ label, text, totalLines }: { label: string; text: unknown; totalLines: unknown }) {

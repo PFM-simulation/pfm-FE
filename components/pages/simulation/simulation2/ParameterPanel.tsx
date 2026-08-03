@@ -237,8 +237,8 @@ export function ParameterPanel({
           className={cn(
             'inline-flex min-h-6 items-center gap-1.5 rounded-full px-2 text-xs font-medium',
             hasUnsavedChanges
-              ? 'bg-amber-50 text-amber-800'
-              : 'bg-emerald-50 text-emerald-700',
+              ? 'bg-[var(--pfm-status-warning-soft,#fef3c7)] text-[var(--pfm-status-warning,#a15c07)]'
+              : 'bg-[var(--pfm-status-success-soft,#e7f6ef)] text-[var(--pfm-status-success,#166a4f)]',
           )}
           role="status"
           aria-live="polite"
@@ -305,7 +305,7 @@ export function ParameterPanel({
         </div>
 
         {warnings.length > 0 && (
-          <div className="rounded-[var(--pfm-radius-control,0.5rem)] border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900" role="status">
+          <div className="rounded-[var(--pfm-radius-control,0.5rem)] border border-[color:color-mix(in_srgb,var(--pfm-status-warning,#a15c07)_30%,transparent)] bg-[var(--pfm-status-warning-soft,#fef3c7)] px-3 py-2 text-xs text-[var(--pfm-status-warning,#a15c07)]" role="status">
             <div className="flex items-center gap-1.5 font-semibold">
               <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
               {language === 'ko' ? '파라미터 경고' : 'Parameter warnings'}
@@ -315,7 +315,7 @@ export function ParameterPanel({
                 <li key={`${warning.field ?? 'parameter'}-${index}`}>
                   <p>{warning.message}</p>
                   {(warning.field || warning.from !== undefined || warning.to !== undefined) && (
-                    <p className="break-words text-amber-800">
+                    <p className="break-words text-[var(--pfm-status-warning,#a15c07)]">
                       {warning.field && <span className="font-medium">{warning.field}</span>}
                       {warning.field && (warning.from !== undefined || warning.to !== undefined) ? ': ' : ''}
                       {warning.from !== undefined && <span>{formatWarningValue(warning.from)}</span>}
@@ -332,7 +332,7 @@ export function ParameterPanel({
         {validationErrorDetails && <ApiErrorNotice error={validationErrorDetails} compact />}
 
         {hasMatrixPhaseContextUnresolvedError && (
-          <div className="rounded-[var(--pfm-radius-control,0.5rem)] border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900" role="alert">
+          <div className="rounded-[var(--pfm-radius-control,0.5rem)] border border-[color:color-mix(in_srgb,var(--pfm-status-warning,#a15c07)_30%,transparent)] bg-[var(--pfm-status-warning-soft,#fef3c7)] px-3 py-2 text-xs text-[var(--pfm-status-warning,#a15c07)]" role="alert">
             {language === 'ko'
               ? '구 Matrix phase를 현재 phase 참조로 바꾸려면 "Number of phases"와 "Phase" 값을 먼저 지정해주세요.'
               : 'To resolve the legacy Matrix phase reference, set "Number of phases" and the "Phase" values first.'}
@@ -340,7 +340,7 @@ export function ParameterPanel({
         )}
 
         {displayMissingFields.length > 0 && (
-          <div className="rounded-[var(--pfm-radius-control,0.5rem)] border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          <div className="rounded-[var(--pfm-radius-control,0.5rem)] border border-[color:color-mix(in_srgb,var(--pfm-status-warning,#a15c07)_30%,transparent)] bg-[var(--pfm-status-warning-soft,#fef3c7)] px-3 py-2 text-xs text-[var(--pfm-status-warning,#a15c07)]">
             <p className="font-semibold">
               {language === 'ko' ? '저장 전 확인이 필요한 항목' : 'Items requiring review before saving'}
             </p>

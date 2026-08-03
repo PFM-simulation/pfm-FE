@@ -35,10 +35,11 @@ import {
   type SimulationJobResultsState,
 } from '@/components/simulation/sessions/useSimulationJobResults';
 import {
+  getJobStatusTone,
+  getResultStatusTone,
   PfmStatusPill,
   RESULT_SUBTLE_SURFACE_STYLE,
   RESULT_SURFACE_STYLE,
-  type StatusTone,
 } from '@/components/simulation/results/ResultPresentation';
 
 interface JobResultListCardProps {
@@ -64,18 +65,18 @@ interface JobResultListCardProps {
   bare?: boolean;
 }
 
-const JOB_STATUS_META: Record<JobStatus, { label: string; tone: string; Icon: React.ComponentType<{ className?: string }> }> = {
-  submitted: { label: '제출됨', tone: 'text-amber-600 dark:text-amber-400', Icon: Clock },
-  pending:   { label: '대기',   tone: 'text-amber-600 dark:text-amber-400', Icon: Clock },
-  running:   { label: '실행',   tone: 'text-amber-600 dark:text-amber-400', Icon: Loader },
-  completed: { label: '완료',   tone: 'text-green-600 dark:text-green-400', Icon: CheckCircle2 },
-  failed:    { label: '실패',   tone: 'text-red-600 dark:text-red-400',     Icon: XCircle },
-  cancelled: { label: '취소됨', tone: 'text-muted-foreground',              Icon: StopCircle },
+const JOB_STATUS_META: Record<JobStatus, { label: string; Icon: React.ComponentType<{ className?: string }> }> = {
+  submitted: { label: '제출됨', Icon: Clock },
+  pending:   { label: '대기',   Icon: Clock },
+  running:   { label: '실행',   Icon: Loader },
+  completed: { label: '완료',   Icon: CheckCircle2 },
+  failed:    { label: '실패',   Icon: XCircle },
+  cancelled: { label: '취소됨', Icon: StopCircle },
 };
 
-const RESULT_STATUS_META: Record<'completed' | 'failed', { label: string; tone: string; Icon: React.ComponentType<{ className?: string }> }> = {
-  completed: { label: '완료', tone: 'text-green-600 dark:text-green-400', Icon: CheckCircle2 },
-  failed:    { label: '실패', tone: 'text-red-600 dark:text-red-400',     Icon: XCircle },
+const RESULT_STATUS_META: Record<'completed' | 'failed', { label: string; Icon: React.ComponentType<{ className?: string }> }> = {
+  completed: { label: '완료', Icon: CheckCircle2 },
+  failed:    { label: '실패', Icon: XCircle },
 };
 
 function getNoResultReason(status: JobStatus) {
@@ -83,18 +84,6 @@ function getNoResultReason(status: JobStatus) {
   if (status === 'cancelled') return '작업 취소로 결과가 없습니다.';
   if (status === 'completed') return '결과 레코드가 아직 없습니다.';
   return '작업 완료 후 결과가 연결됩니다.';
-}
-
-function getJobStatusTone(status: JobStatus): StatusTone {
-  if (status === 'running') return 'running';
-  if (status === 'submitted' || status === 'pending') return 'queued';
-  if (status === 'completed') return 'success';
-  if (status === 'failed') return 'danger';
-  return 'neutral';
-}
-
-function getResultStatusTone(status: ResultSummary['status']): StatusTone {
-  return status === 'completed' ? 'success' : 'danger';
 }
 
 function formatMpiSummary(job: JobSummary) {
@@ -332,7 +321,7 @@ function JobResultListCardContent({
                                 onClick={() => onOpenFeedbackSheet?.(job.jobId)}
                                 title="피드백 Sheet 열기"
                               >
-                                <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600" />
+                                <FileSpreadsheet className="h-3.5 w-3.5 text-[var(--pfm-status-success,#166a4f)]" />
                               </Button>
                             )}
                             {isCancellableJobStatus(job.status) && onCancelJob && (
@@ -344,7 +333,7 @@ function JobResultListCardContent({
                                 disabled={actionsDisabled}
                                 title={actionsDisabled ? '요청 처리 중' : '작업 취소'}
                               >
-                                <StopCircle className="h-3.5 w-3.5 text-red-500" />
+                                <StopCircle className="h-3.5 w-3.5 text-[var(--pfm-status-danger,#b23b47)]" />
                               </Button>
                             )}
                             {onOpenResultVisualization && (

@@ -323,7 +323,7 @@ describe('ChatPanel', () => {
     );
 
     const failedText = screen.getByText('A'.repeat(240));
-    expect(failedText).toHaveClass('text-red-700', '[overflow-wrap:anywhere]');
+    expect(failedText).toHaveClass('text-[var(--pfm-status-danger,#b23b47)]', '[overflow-wrap:anywhere]');
     const spinners = container.querySelectorAll('svg.animate-spin');
     expect(spinners.length).toBeGreaterThan(0);
     spinners.forEach((spinner) => {

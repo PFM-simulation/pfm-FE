@@ -560,7 +560,7 @@ function ChatMessages({
             <div className={`min-w-0 rounded-[var(--pfm-radius-panel,0.75rem)] px-4 py-3 ${
               message.role === 'user'
                 ? message.deliveryStatus === 'failed'
-                  ? 'max-w-[80%] border border-red-300 bg-red-50 text-red-950'
+                  ? 'max-w-[80%] border border-[color:color-mix(in_srgb,var(--pfm-status-danger,#b23b47)_35%,transparent)] bg-[var(--pfm-status-danger-soft,#fff0f1)] text-[var(--pfm-status-danger,#b23b47)]'
                   : 'max-w-[80%] bg-[var(--pfm-primary,#1d4ed8)] text-white'
                 : 'max-w-[min(42rem,88%)] bg-[var(--pfm-surface-subtle,#f8fafc)] text-[var(--pfm-text,#0f172a)]'
             }`}>
@@ -591,16 +591,16 @@ function ChatMessages({
                 )}
               </div>
               {message.role === 'user' && message.deliveryStatus === 'failed' && (
-                <div className="mt-2 border-t border-red-200 pt-2 text-xs">
+                <div className="mt-2 border-t border-[color:color-mix(in_srgb,var(--pfm-status-danger,#b23b47)_25%,transparent)] pt-2 text-xs">
                   <p className="flex items-start gap-1.5 font-medium" role="alert">
                     <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                     <span>{t('simulation2.chat.deliveryFailed')}</span>
                   </p>
-                  <p className="mt-1 text-red-800">
+                  <p className="mt-1 text-[var(--pfm-status-danger,#b23b47)]">
                     {t('simulation2.chat.deliveryFailedHint')}
                   </p>
                   <Button
-                    className="mt-2 min-h-9 px-2.5 text-red-950 [@media(pointer:coarse)]:min-h-11"
+                    className="mt-2 min-h-9 px-2.5 text-[var(--pfm-status-danger,#b23b47)] [@media(pointer:coarse)]:min-h-11"
                     onClick={() => onRestoreFailedMessage(message)}
                     size="sm"
                     type="button"
@@ -667,10 +667,10 @@ function JobEventLog({
             return (
               <div key={getJobEventKey(event)} className="flex min-w-0 items-start gap-2 text-[13px] text-[var(--pfm-text-muted,#64748b)]">
                 {isFailed
-                  ? <AlertCircle className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-red-700 dark:text-red-300" />
-                  : <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-green-600" />
+                  ? <AlertCircle className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-[var(--pfm-status-danger,#b23b47)]" />
+                  : <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-[var(--pfm-status-success,#166a4f)]" />
                 }
-                <span className={`min-w-0 break-words [overflow-wrap:anywhere] ${isFailed ? 'text-red-700 dark:text-red-300' : ''}`}>{typeof event.message === 'string' ? event.message : JSON.stringify(event.message)}</span>
+                <span className={`min-w-0 break-words [overflow-wrap:anywhere] ${isFailed ? 'text-[var(--pfm-status-danger,#b23b47)]' : ''}`}>{typeof event.message === 'string' ? event.message : JSON.stringify(event.message)}</span>
               </div>
             );
           })}
@@ -698,7 +698,7 @@ function JobEventLog({
               aria-valuemin={0}
               aria-valuenow={normalizedProgress}
               aria-valuetext={`${normalizedProgress}% · ${currentStep}`}
-              className="h-2 overflow-hidden rounded-full bg-slate-200"
+              className="h-2 overflow-hidden rounded-full bg-[var(--pfm-surface-inset,#eef3f8)]"
               role="progressbar"
             >
               <div
@@ -726,22 +726,22 @@ function MissingFieldsNotice({
 
   return (
     <div className="flex justify-start gap-3">
-      <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-amber-500/10">
-        <HelpCircle className="h-4 w-4 text-amber-600" />
+      <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-[var(--pfm-status-warning-soft,#fef3c7)]">
+        <HelpCircle className="h-4 w-4 text-[var(--pfm-status-warning,#a15c07)]" />
       </div>
-      <div className="max-w-[min(42rem,88%)] rounded-[var(--pfm-radius-panel,0.75rem)] border-l-2 border-amber-400 bg-amber-50 px-4 py-3 dark:bg-amber-950/20">
-        <p className="mb-2 text-[13px] font-medium text-amber-800 dark:text-amber-300">
+      <div className="max-w-[min(42rem,88%)] rounded-[var(--pfm-radius-panel,0.75rem)] border-l-2 border-[var(--pfm-status-warning,#a15c07)] bg-[var(--pfm-status-warning-soft,#fef3c7)] px-4 py-3">
+        <p className="mb-2 text-[13px] font-medium text-[var(--pfm-status-warning,#a15c07)]">
           {needsLlmValidationReview && displayMissingFields.length === 0
             ? '파라미터 값 검토가 필요합니다'
             : '파라미터 검토가 필요합니다'}
         </p>
         {displayMissingFields.length > 0 && (
-          <p className="break-words text-[13px] text-amber-800 dark:text-amber-300 [overflow-wrap:anywhere]">
+          <p className="break-words text-[13px] text-[var(--pfm-status-warning,#a15c07)] [overflow-wrap:anywhere]">
             누락된 파라미터: {visibleMissingFields.join(', ')}
             {remainingMissingFieldCount > 0 ? ` 외 ${remainingMissingFieldCount}개` : ''}
           </p>
         )}
-        <p className="mt-2 text-xs leading-5 text-amber-700 dark:text-amber-400">
+        <p className="mt-2 text-xs leading-5 text-[var(--pfm-status-warning,#a15c07)]">
           {needsLlmValidationReview && displayMissingFields.length === 0
             ? '필수 항목은 채워졌습니다. 숫자 범위와 파라미터 조합이 물리적으로 타당한지 확인해주세요.'
             : '파라미터 패널에서 값을 직접 입력하거나 기본값을 적용해주세요.'}
@@ -750,7 +750,7 @@ function MissingFieldsNotice({
           type="button"
           variant="outline"
           size="sm"
-          className="mt-3 min-h-11 border-amber-500/70 bg-white px-3 text-xs font-semibold text-amber-900 hover:bg-amber-100 hover:text-amber-950 dark:bg-amber-950/30 dark:text-amber-100 dark:hover:bg-amber-900/50"
+          className="mt-3 min-h-11 border-[color:color-mix(in_srgb,var(--pfm-status-warning,#a15c07)_55%,transparent)] bg-[var(--pfm-surface,#fff)] px-3 text-xs font-semibold text-[var(--pfm-status-warning,#a15c07)] hover:bg-[var(--pfm-status-warning-soft,#fef3c7)]"
           onClick={onShowParameters}
         >
           <SlidersHorizontal className="h-4 w-4" />
@@ -834,11 +834,11 @@ function ReadyNotice({ stage }: Pick<ChatWorkflowView, 'stage'>) {
 
   return (
     <div className="flex justify-start gap-3">
-      <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-green-500/10">
-        <CheckCircle2 className="h-4 w-4 text-green-600" />
+      <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-[var(--pfm-status-success-soft,#e7f6ef)]">
+        <CheckCircle2 className="h-4 w-4 text-[var(--pfm-status-success,#166a4f)]" />
       </div>
-      <div className="max-w-[min(42rem,88%)] rounded-[var(--pfm-radius-panel,0.75rem)] border-l-2 border-green-500 bg-green-50 px-4 py-3 dark:bg-green-950/20">
-        <p className="mb-1 text-[13px] font-medium text-green-700 dark:text-green-400">{t('simulation2.chat.simulationCompleted')}!</p>
+      <div className="max-w-[min(42rem,88%)] rounded-[var(--pfm-radius-panel,0.75rem)] border-l-2 border-[var(--pfm-status-success,#166a4f)] bg-[var(--pfm-status-success-soft,#e7f6ef)] px-4 py-3">
+        <p className="mb-1 text-[13px] font-medium text-[var(--pfm-status-success,#166a4f)]">{t('simulation2.chat.simulationCompleted')}!</p>
         <p className="text-[13px] text-[var(--pfm-text-muted,#64748b)]">
           {t('simulation2.chat.readyNoticeDescription')}
         </p>

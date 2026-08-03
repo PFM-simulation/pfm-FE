@@ -140,7 +140,7 @@ export function PreRunReviewDialog({
         onCloseAutoFocus={onCloseAutoFocus}
       >
         <DialogHeader className="border-b border-[var(--pfm-border,#d9e2ec)] px-5 pb-4 pt-5 text-left">
-          <div className="mb-2 inline-flex w-fit items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800">
+          <div className="mb-2 inline-flex w-fit items-center gap-1.5 rounded-full bg-[var(--pfm-status-success-soft,#e7f6ef)] px-2.5 py-1 text-xs font-semibold text-[var(--pfm-status-success,#166a4f)]">
             <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
             {t('simulation2.runReview.ready')}
           </div>
@@ -322,7 +322,7 @@ export function PreRunReviewDialog({
               />
             </dl>
 
-            <div className="rounded-[var(--pfm-radius-panel,0.75rem)] border border-amber-200 bg-amber-50 px-3 py-3 text-xs leading-relaxed text-amber-950">
+            <div className="rounded-[var(--pfm-radius-panel,0.75rem)] border border-[color:color-mix(in_srgb,var(--pfm-status-warning,#a15c07)_30%,transparent)] bg-[var(--pfm-status-warning-soft,#fef3c7)] px-3 py-3 text-xs leading-relaxed text-[var(--pfm-status-warning,#a15c07)]">
               <div className="flex items-start gap-2">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                 <div>
@@ -333,7 +333,7 @@ export function PreRunReviewDialog({
             </div>
 
             {error && (
-              <p role="alert" className="rounded-[var(--pfm-radius-control,0.5rem)] border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+              <p role="alert" className="rounded-[var(--pfm-radius-control,0.5rem)] border border-[color:color-mix(in_srgb,var(--pfm-status-danger,#b23b47)_30%,transparent)] bg-[var(--pfm-status-danger-soft,#fff0f1)] px-3 py-2 text-sm text-[var(--pfm-status-danger,#b23b47)]">
                 {error}
               </p>
             )}

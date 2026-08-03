@@ -95,7 +95,7 @@ function ResultWorkspaceHeader({
           <Button
             variant="ghost"
             size="sm"
-            className="h-9 flex-shrink-0 rounded-[var(--pfm-radius-control,8px)] px-2.5 text-xs text-red-600 hover:bg-red-50 hover:text-red-700 [@media(pointer:coarse)]:h-11"
+            className="h-9 flex-shrink-0 rounded-[var(--pfm-radius-control,8px)] px-2.5 text-xs text-[var(--pfm-status-danger,#b23b47)] hover:bg-[var(--pfm-status-danger-soft,#fff0f1)] hover:text-[var(--pfm-status-danger,#b23b47)] [@media(pointer:coarse)]:h-11"
             onClick={onStopWorkflow}
             disabled={isStopJobDisabled}
             title={stopJobButtonTitle}
