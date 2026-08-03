@@ -57,7 +57,7 @@ Lab composite and visualization export do not have a query/retry policy in this 
 | Resource | Freshness | Retry | Notes |
 |---|---|---|---|
 | `authMe` | Global default | No retry for auth/permission errors | Used as an authorization gate. Do not hide unauthorized states behind retries. |
-| `nodeMonitoring` | `15_000` stale/refetch interval while active | Retry only if explicitly classified retryable | Admin System 탭과 `/simulation2` 권한형 Nodes 탭이 활성일 때만 node count와 CPU usage를 조회한다. Health/ready polling은 Admin System 탭에서 사용하지 않는다. |
+| `nodeMonitoring` | `15_000` stale/refetch interval while active | Retry only if explicitly classified retryable | `/simulation2` 권한형 Nodes 탭이 활성일 때만 node count와 CPU usage를 조회한다. `/cmsl20043` 관리자 콘솔에서는 node monitoring 또는 health/ready polling을 수행하지 않는다. |
 | Account requests/users | Global default, invalidate after review/user mutations | No automatic retry for mutations | Query keys include list params. Review/user mutations invalidate the affected list and current account when needed. |
 | Simulations/jobs/results/visualizations | Active tab and selected IDs gate queries | Read queries may use retryable policy; mutations invalidate exact affected keys | Active job queries use `getAdminActiveJobRefetchInterval`. Keep admin polling interval unchanged unless a dedicated task changes policy. |
 | Result field files | User-triggered or enabled by an explicit selection | Read retry only | Avoid local copies that drift from query cache; future refactor should use enabled queries and helper keys. |

@@ -1,5 +1,11 @@
 # 컴포넌트 및 모듈 문서 - pfm-FE
 
+## 2026-08-03 Admin Console Navigation and User Email Layout
+
+- `AdminPage3`는 Requests, Users, Simulations, CMS Posts, CMS Content, CMS Assets, Feedback Sheets만 렌더링한다. System/node monitoring은 관리자 콘솔의 책임이 아니다.
+- `adminUrlState`는 제거된 `overview`와 잘못된 tab 값을 `account-requests`로 정규화한다.
+- `AdminUsersPanel`의 Email 셀은 이메일 문자열을 왼쪽에서 말줄임하고 verification badge를 셀 오른쪽에 고정한다. 이메일 길이가 달라도 badge의 열 내 수평 위치는 같아야 한다.
+
 ## 2026-07-31 Run/Save Gate Boundaries
 - `ParameterPanel`은 표시 전용 경계를 유지한다. `hasUnsavedChanges`는 `저장되지 않은 변경` 배지에만 쓰고, 저장 버튼 활성 여부는 상위가 계약으로 계산해 내려주는 `canSave`가 결정한다. 저장이 막힌 상태에서는 이유 문구를 함께 렌더링하고 버튼에 `aria-describedby`로 연결한다. panel은 simulation status나 job 상태를 직접 해석하지 않는다.
 - 저장/재실행 허용 판정은 `workflowHelpers.ts`의 순수 함수(`canReplaceManualParameters`, `isRerunnableWorkflowStage`, `pickRerunSourceJob`)가 소유한다. UI 컴포넌트와 JSX에는 상태 조합 판단을 넣지 않으며, 이 함수들은 backend 계약(`draft`/`ready`만 파라미터 쓰기 허용, 종료 simulation은 job 생성 불가)을 그대로 표현한다.
