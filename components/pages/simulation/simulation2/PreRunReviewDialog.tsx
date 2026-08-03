@@ -53,6 +53,12 @@ interface PreRunReviewDialogProps {
   thermodynamicDatabases?: string[];
   isLoadingThermodynamicDatabases?: boolean;
   thermodynamicDatabaseError?: string | null;
+  /**
+   * 파라미터 편집 화면과 공유하는 TDB 선택값. 선택 상태는 상위가 소유하므로 이 dialog 를
+   * 다시 열어도 앞서 고른 파일명이 유지된다. `null` 이면 선택 case 기본 TDB를 사용한다.
+   */
+  tdbFile?: string | null;
+  onTdbFileChange?: (tdbFile: string | null) => void;
   onOpenChange: (open: boolean) => void;
   onConfirm: (metadata: PreRunJobMetadata) => void | Promise<void>;
   onCloseAutoFocus?: ComponentProps<typeof DialogContent>['onCloseAutoFocus'];
@@ -98,6 +104,8 @@ export function PreRunReviewDialog({
   thermodynamicDatabases = [],
   isLoadingThermodynamicDatabases = false,
   thermodynamicDatabaseError = null,
+  tdbFile = null,
+  onTdbFileChange,
   onOpenChange,
   onConfirm,
   onCloseAutoFocus,
@@ -105,7 +113,6 @@ export function PreRunReviewDialog({
   const { t } = useOptionalLanguage();
   const [jobTitle, setJobTitle] = useState(() => simulationTitle.slice(0, 200));
   const [jobDescription, setJobDescription] = useState('');
-  const [tdbFile, setTdbFile] = useState('');
   const [mpiNodesInput, setMpiNodesInput] = useState('');
   const wasOpenRef = useRef(open);
 
@@ -113,7 +120,6 @@ export function PreRunReviewDialog({
     if (open && !wasOpenRef.current) {
       setJobTitle(simulationTitle.slice(0, 200));
       setJobDescription('');
-      setTdbFile('');
       setMpiNodesInput('');
     }
     wasOpenRef.current = open;
@@ -128,7 +134,7 @@ export function PreRunReviewDialog({
     void onConfirm({
       title,
       description: description || null,
-      tdbFile: tdbFile || null,
+      tdbFile,
       mpiNodes: parseMpiNodesInput(mpiNodesInput),
     });
   };
@@ -254,11 +260,11 @@ export function PreRunReviewDialog({
                   </Label>
                   <select
                     id="run-job-tdb-file"
-                    value={tdbFile}
+                    value={tdbFile ?? ''}
                     disabled={isVerifying || isLoadingThermodynamicDatabases}
                     aria-describedby="run-job-tdb-file-help"
                     className="flex h-10 w-full rounded-[var(--pfm-radius-control,0.5rem)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50"
-                    onChange={(event) => setTdbFile(event.target.value)}
+                    onChange={(event) => onTdbFileChange?.(event.target.value || null)}
                   >
                     <option value="">{t('simulation2.runReview.tdbFileDefault')}</option>
                     {thermodynamicDatabases.map(fileName => (

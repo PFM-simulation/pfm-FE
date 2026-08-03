@@ -4,7 +4,7 @@
 - `ParameterPanel`은 표시 전용 경계를 유지한다. `hasUnsavedChanges`는 `저장되지 않은 변경` 배지에만 쓰고, 저장 버튼 활성 여부는 상위가 계약으로 계산해 내려주는 `canSave`가 결정한다. 저장이 막힌 상태에서는 이유 문구를 함께 렌더링하고 버튼에 `aria-describedby`로 연결한다. panel은 simulation status나 job 상태를 직접 해석하지 않는다.
 - 저장/재실행 허용 판정은 `workflowHelpers.ts`의 순수 함수(`canReplaceManualParameters`, `isRerunnableWorkflowStage`, `pickRerunSourceJob`)가 소유한다. UI 컴포넌트와 JSX에는 상태 조합 판단을 넣지 않으며, 이 함수들은 backend 계약(`draft`/`ready`만 파라미터 쓰기 허용, 종료 simulation은 job 생성 불가)을 그대로 표현한다.
 - 실행 버튼 활성 판정 권한은 `Simulation2Page`의 `canStartSimulation` 하나다. `ChatPanel`, `ChatContextPanel`, `ParametersWorkbenchView`는 `canStartSimulation`을 그대로 소비하고 `isEditing` 같은 조건을 다시 적용하지 않는다. `ParametersWorkbenchView`의 `isEditing`은 차단 이유 문구 선택에만 남긴다.
-- 종료 simulation 재실행 orchestration은 `Simulation2Page`가 소유하고 API 호출은 `lib/api/simulations.ts`, `lib/api/jobs.ts`, `lib/api/chatSessions.ts` adapter만 사용한다. 기본 경로는 current dictionary 계약을 만족하는 파라미터 snapshot을 새 simulation에 다시 저장하는 parameter replay(create → `PUT /parameters`)이고, canonical snapshot이 없을 때만 `sourceJobId` 기반 과거 입력 복제로 폴백한다. 후자는 Lab 저장 입력의 매핑 실패 시 backend가 409로 거부하므로 기본 경로가 될 수 없다.
+- 종료 simulation 재실행 orchestration은 `Simulation2Page`가 소유하고 API 호출은 `lib/api/simulations.ts`, `lib/api/jobs.ts`, `lib/api/chatSessions.ts` adapter만 사용한다. current dictionary 계약을 만족하는 파라미터 snapshot을 새 simulation에 다시 저장하는 parameter replay(create → `PUT /parameters`)만 자동 재실행 경로로 사용한다. canonical snapshot이 없으면 `sourceJobId` 복제로 폴백하지 않아 historical mapping 409를 예방한다.
 - `시각화 열기` 게이트용 첫 타임스텝 prefetch도 `Simulation2Page`가 소유한다. `VtkResultViewer`는 열린 뒤에만 mount되므로 뷰어 콜백을 게이트 전제 조건으로 쓰지 않는다.
 
 ## 2026-07-28 Pre-run Job Metadata Boundaries
@@ -15,7 +15,7 @@
 
 ## 2026-07-28 Historical Experiment Import Boundaries
 
-- `ParameterPanel`은 입력 템플릿 dropdown을 `Lab 서버 기본 템플릿`, `빈 템플릿`, `과거 실험 기록`의 세 `optgroup`으로 렌더링한다. Lab 그룹만 동적 template 목록이고 나머지 두 그룹은 action item 하나씩이며, 선택 intent만 상위 callback으로 전달한다.
+- `ParameterPanel`은 입력 템플릿 dropdown을 `Lab 서버 기본 템플릿`, `빈 템플릿`, `과거 실험 기록`의 세 `optgroup`으로 렌더링한다. Lab 그룹은 동적 template 목록이고 나머지 두 그룹은 action item 하나씩이다. TDB 선택은 dropdown 밖에 별도 control로 두며, 공식 case가 선택된 뒤 `ParameterPanel`의 template/합금 설정 영역과 `PreRunReviewDialog`의 실행 자원 영역에 같은 값을 표시한다.
 - `HistoricalExperimentImportDialog`는 과거 기록 item 선택 직후 자동으로 열리고 왼쪽 Job 목록과 오른쪽 actual Lab input file preview를 렌더링한다. 원문 preview는 선택을 돕는 보조 조회이며 실패해도 import를 차단하지 않는다. `불러오기` intent에서 payload를 조회하되 frontend compatibility validation 없이 backend simulation 생성 흐름으로 전달한다.
 - `lib/api/jobs.ts`가 `/job-inputs`, `/jobs/{jobId}/input`, `/jobs/{jobId}/input-payload` DTO/endpoint를 소유한다.
 - `Simulation2Page`는 historical `sourceJobId` simulation 생성과 backend canonical snapshot hydration을 orchestration한다.
@@ -43,6 +43,7 @@
 - `Simulation2Page`는 dictionary/template loading, local draft restoration, simulation create, manual PUT, backend validation 반영, 실행 검토와 job 제출 순서를 오케스트레이션한다. template 선택은 session을 만들거나 전환하지 않고 local editable snapshot만 교체하며, 최초 저장에서 active chat session이 있으면 그 `chatSessionId`를 simulation create에 전달한다. 수동 파라미터 저장이나 실행 직전 동기화에 legacy `updateSimulation`을 사용하지 않는다.
 - `createManualSimulationParameterDraft`는 dictionary empty form 또는 template detail에서 받은 complete identity array를 사용한다. 과거 typed core field, static raw key, guessed default는 만들지 않는다.
 - `ParameterPanel`은 current manual snapshot의 편집 UI다. template 선택 뒤 첫 public parameter input으로 focus를 이동하며, `value: null`을 포함한 incomplete snapshot을 frontend required gate로 막지 않는다.
+- `ParameterPanel`은 입력 템플릿, categorized public-name fields, TDB 선택 control만 표시하며 API endpoint를 직접 호출하지 않는다. TDB catalog, 로딩/오류 상태, 선택값과 case 기본 파일명은 모두 props로 받는다. TDB job-control state는 `Simulation2Page`가 소유하고 `ParameterPanel`과 `PreRunReviewDialog`가 controlled control로 편집하므로, 어느 화면에서 고르든 같은 값이 Job 제출 callback으로 전달된다.
 - API DTO와 endpoint 구성은 `lib/api/simulations.ts`, job DTO는 `lib/api/jobs.ts`가 소유한다. UI 흐름은 adapter를 우회하는 Lab 호출을 추가하지 않는다.
 
 ## 2026-07-11 PFM Simulation Adaptive UI

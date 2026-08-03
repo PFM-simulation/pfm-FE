@@ -23,17 +23,22 @@ function renderDialog(overrides: Partial<React.ComponentProps<typeof PreRunRevie
 }
 
 describe('PreRunReviewDialog', () => {
-  it('submits the selected Lab TDB file and comma-separated MPI nodes', async () => {
+  it('reports the TDB choice to the owning page and submits it with comma-separated MPI nodes', async () => {
     const user = userEvent.setup();
+    const onTdbFileChange = vi.fn();
+    // TDB 선택 상태는 파라미터 편집 화면과 공유하므로 상위가 소유하고 dialog 는 controlled 다.
     const props = renderDialog({
       thermodynamicDatabases: ['AlSi.tdb', 'NdFeB.tdb'],
+      tdbFile: 'NdFeB.tdb',
+      onTdbFileChange,
     });
 
     const tdbSelect = screen.getByRole('combobox', { name: /Thermodynamic database/ });
-    expect(tdbSelect).toHaveValue('');
-    await user.selectOptions(tdbSelect, 'NdFeB.tdb');
-    await user.type(screen.getByRole('textbox', { name: /MPI nodes/ }), ' i010:10 , i011:10 ,, ');
+    expect(tdbSelect).toHaveValue('NdFeB.tdb');
+    await user.selectOptions(tdbSelect, 'AlSi.tdb');
+    expect(onTdbFileChange).toHaveBeenCalledWith('AlSi.tdb');
 
+    await user.type(screen.getByRole('textbox', { name: /MPI nodes/ }), ' i010:10 , i011:10 ,, ');
     await user.click(screen.getByRole('button', { name: 'Verify and run' }));
 
     expect(props.onConfirm).toHaveBeenCalledWith({
@@ -42,6 +47,23 @@ describe('PreRunReviewDialog', () => {
       tdbFile: 'NdFeB.tdb',
       mpiNodes: ['i010:10', 'i011:10'],
     });
+  });
+
+  it('clears the shared TDB selection when the case default option is chosen', async () => {
+    const user = userEvent.setup();
+    const onTdbFileChange = vi.fn();
+    renderDialog({
+      thermodynamicDatabases: ['AlSi.tdb', 'NdFeB.tdb'],
+      tdbFile: 'NdFeB.tdb',
+      onTdbFileChange,
+    });
+
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: /Thermodynamic database/ }),
+      '',
+    );
+
+    expect(onTdbFileChange).toHaveBeenCalledWith(null);
   });
 
   it('keeps the resource fields optional and surfaces a TDB catalog failure without blocking the run', async () => {

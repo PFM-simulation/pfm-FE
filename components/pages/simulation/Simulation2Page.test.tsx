@@ -14,6 +14,7 @@ import {
   usePfmParameterDraftStore,
 } from '@/components/simulation/sessions/usePfmParameterDraftStore';
 import { refreshAccessToken } from '@/lib/auth';
+import type { SimulationDetail } from '@/lib/api/simulations';
 import { JOB_POLL_REQUEST_TIMEOUT_MS } from './simulation2/workflowHelpers';
 
 const mocks = vi.hoisted(() => ({
@@ -374,12 +375,14 @@ const manualInputTemplateDetail = {
   alloyType: 'aluminum',
   dictionaryVersion: 'dictionary-v1',
   inputTemplateVersion: 'template-v1',
+  tdbFile: 'AlSi.tdb',
   parameterCount: 3,
   requestPayload: {
     simulationName: null,
     alloyType: 'aluminum',
     inputTemplate: 'al-si-baseline',
     inputTemplateVersion: 'template-v1',
+    tdbFile: 'AlSi.tdb',
     parameterDictionaryVersion: 'dictionary-v1',
     parameters: [
       { parameterName: 'Alloy element', occurrence: 1, value: 'Al' },
@@ -1162,6 +1165,10 @@ describe('Simulation2Page chat input', () => {
       summary: 'Al-Si baseline',
       generatedAt: '2026-07-25T00:00:00.000Z',
     });
+    mocks.getThermodynamicDatabases.mockResolvedValue({
+      databaseCount: 2,
+      tdbFiles: ['AlSi.tdb', 'NdFeB.tdb'],
+    });
 
     render(<Simulation2Page />);
 
@@ -1194,6 +1201,15 @@ describe('Simulation2Page chat input', () => {
     const labAlloyElements = await screen.findByRole('textbox', { name: 'Alloy element' });
     expect(labAlloyElements).toHaveValue('');
     expect(screen.getByRole('textbox', { name: 'Cooling rate' })).toHaveValue('');
+
+    // 공식 case 를 고르면 수동 파라미터 창에서 바로 TDB catalog 를 불러오고,
+    // template/family 로 좁혀지지 않은 exact 파일명을 그 자리에서 선택할 수 있다.
+    await waitFor(() => expect(mocks.getThermodynamicDatabases).toHaveBeenCalled());
+    const panelTdbSelect = await screen.findByRole('combobox', { name: 'Thermodynamic database' });
+    await waitFor(() => expect(panelTdbSelect).toBeEnabled());
+    expect(screen.getByRole('option', { name: 'Use case default (AlSi.tdb)' })).toBeInTheDocument();
+    await user.selectOptions(panelTdbSelect, 'NdFeB.tdb');
+    expect(panelTdbSelect).toHaveValue('NdFeB.tdb');
 
     await user.type(labAlloyElements, 'Al,Si,Fe');
 
@@ -1250,6 +1266,11 @@ describe('Simulation2Page chat input', () => {
 
     const runButton = await screen.findByTitle('Start simulation');
     await user.click(runButton);
+    const tdbSelect = await screen.findByRole('combobox', { name: /Thermodynamic database/ });
+    await waitFor(() => expect(tdbSelect).toBeEnabled());
+    // 두 control 은 같은 job-control 상태를 공유하므로 파라미터 창의 선택이 그대로 이어진다.
+    expect(tdbSelect).toHaveValue('NdFeB.tdb');
+    await user.selectOptions(tdbSelect, 'AlSi.tdb');
     fireEvent.change(await screen.findByRole('textbox', { name: /Job title/ }), {
       target: { value: 'Cooling-rate baseline' },
     });
@@ -1264,9 +1285,59 @@ describe('Simulation2Page chat input', () => {
         title: 'Cooling-rate baseline',
         description: 'Baseline for future comparison',
         autoVisualization: false,
+        tdbFile: 'AlSi.tdb',
       });
     });
     expect(mocks.updateSimulation).not.toHaveBeenCalled();
+  });
+
+  it('waits for the first manual parameter save before requesting its input preview', async () => {
+    const user = userEvent.setup();
+    const createdSimulation = createManualReadySimulation({
+      simulationId: 'manual-sim-1',
+      title: 'Manual PFM simulation',
+      status: 'draft',
+      chatSessionId: 'generated-session-1',
+      parameters: {},
+      isExecutable: false,
+    });
+    const savedSimulation = createManualReadySimulation({
+      simulationId: 'manual-sim-1',
+      title: 'Manual PFM simulation',
+      chatSessionId: 'generated-session-1',
+    });
+    let resolveSave: ((simulation: SimulationDetail) => void) | null = null;
+    mocks.createSimulation.mockResolvedValue(createdSimulation);
+    mocks.replaceManualSimulationParameters.mockImplementation(() => (
+      new Promise<SimulationDetail>((resolve) => {
+        resolveSave = resolve;
+      })
+    ));
+
+    render(<Simulation2Page />);
+
+    await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
+    await user.click(screen.getByRole('button', { name: 'Enter parameters manually' }));
+    await user.selectOptions(
+      await screen.findByRole('combobox', { name: 'Input template' }),
+      'al-si-baseline',
+    );
+    await user.click(screen.getByRole('button', { name: 'Save parameters' }));
+
+    await waitFor(() => {
+      expect(mocks.replaceManualSimulationParameters).toHaveBeenCalledWith(
+        'manual-sim-1',
+        expect.any(Object),
+      );
+    });
+    expect(mocks.getSimulationInputPreview).not.toHaveBeenCalledWith('manual-sim-1');
+
+    resolveSave?.(savedSimulation);
+
+    await waitFor(() => {
+      expect(mocks.getSimulationInputPreview).toHaveBeenCalledWith('manual-sim-1');
+    });
+    expect(await screen.findByTitle('Start simulation')).toBeEnabled();
   });
 
   it('imports a matching historical experiment into a new session parameter draft', async () => {
@@ -1497,15 +1568,10 @@ describe('Simulation2Page chat input', () => {
     );
   });
 
-  it('blocks parameter mutation and keeps the job monitor when cancellation is stop_pending', async () => {
+  it('keeps parameter save locked while a job is active even when local values change', async () => {
     const user = userEvent.setup();
     mockRunningParameterSession();
     mocks.listSimulationJobs.mockResolvedValue({ items: [runningJob] });
-    mocks.cancelJob.mockResolvedValue({
-      jobId: 'job-1',
-      status: 'stop_pending',
-      cancelledAt: null,
-    });
     usePfmParameterDraftStore.getState().setParameterDraft(
       'sim-1',
       createEditedManualParameterDraft(),
@@ -1516,35 +1582,23 @@ describe('Simulation2Page chat input', () => {
     await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
     const saveButton = await screen.findByRole('button', { name: /Save parameters/ });
     await screen.findByTitle('Stop simulation');
-    // 실행 중 시뮬레이션은 백엔드가 파라미터 저장을 거부하므로, 저장 버튼은 실제 변경이 있을 때만
-    // 열린다(변경 없는 저장 클릭이 잡 취소로 이어지지 않게 하기 위함).
+    // 실행 중 row는 취소 요청 뒤에도 즉시 draft/ready가 된다는 보장이 없으므로
+    // Save가 취소와 PUT을 연속 실행하면 409가 난다. 변경 여부와 무관하게 저장을 잠근다.
     const coolingRateInput = await screen.findByRole('textbox', { name: 'Cooling rate' });
     await user.clear(coolingRateInput);
     await user.type(coolingRateInput, '7');
     await waitFor(() => {
       expect(websocketInstances).toHaveLength(1);
-      expect(saveButton).toBeEnabled();
+      expect(saveButton).toBeDisabled();
     });
     websocketInstances[0].open();
 
     await user.click(saveButton);
 
-    const cancellationDialog = await screen.findByRole('alertdialog', {
-      name: 'Cancel this simulation job?',
-    });
     expect(mocks.cancelJob).not.toHaveBeenCalled();
-    await user.click(within(cancellationDialog).getByRole('button', { name: 'Cancel job' }));
-
-    await waitFor(() => {
-      expect(mocks.cancelJob).toHaveBeenCalledWith('job-1');
-    });
-    expect(mocks.updateSimulation).not.toHaveBeenCalled();
+    expect(mocks.replaceManualSimulationParameters).not.toHaveBeenCalled();
     expect(websocketInstances[0].readyState).toBe(MockWebSocket.OPEN);
     expect(screen.getByTitle('Stop simulation')).toBeInTheDocument();
-    expect(mocks.toast).toHaveBeenCalledWith({
-      title: 'Cancellation is still pending',
-      description: 'The backend has not confirmed cancellation yet. Monitoring will continue until the job reaches a terminal status.',
-    });
   });
 
   it('restores active jobs with cache-only list query and opens job monitor websocket', async () => {
@@ -2125,39 +2179,20 @@ describe('Simulation2Page chat input', () => {
     });
   });
 
-  it('falls back to copying the past job inputs when no canonical parameter snapshot exists', async () => {
-    const user = userEvent.setup();
+  it('does not offer a historical-input rerun that can produce a mapping 409', async () => {
     // 계약을 만족하지 않는 legacy/LLM 파라미터만 있는 완료 시뮬레이션.
     const legacyFinishedSimulation = {
       ...createManualReadySimulation({ status: 'completed' }),
       parameters: { simulationType: 'solidification' },
     };
-    const clonedSimulation = createManualReadySimulation({
-      simulationId: 'sim-2',
-      chatSessionId: 'session-2',
-    });
     mockRestoredSession(legacyFinishedSimulation);
-    mocks.getSimulation.mockImplementation(async (simulationId: string) => (
-      simulationId === 'sim-2' ? clonedSimulation : legacyFinishedSimulation
-    ));
-    mocks.listSimulationJobs.mockResolvedValue({
-      items: [{ ...runningJob, status: 'completed', finishedAt: '2026-05-15T00:40:00.000Z' }],
-    });
-    mocks.createSimulation.mockResolvedValue(clonedSimulation);
 
     render(<Simulation2Page initialSessionId="session-1" />);
 
-    await user.click(await screen.findByTitle(
-      'Copy these parameters into a new simulation and start it',
-    ));
-
-    await waitFor(() => {
-      expect(mocks.createSimulation).toHaveBeenCalledWith({
-        title: 'Old Simulation',
-        sourceJobId: 'job-1',
-      });
-    });
-    expect(mocks.createSimulation.mock.calls.at(-1)?.[0]).not.toHaveProperty('chatSessionId');
+    const runButton = (await screen.findAllByRole('button', { name: 'Run' }))[0];
+    expect(runButton).toBeDisabled();
+    expect(runButton).toHaveAttribute('title', 'Parameter review required');
+    expect(mocks.createSimulation).not.toHaveBeenCalled();
     expect(mocks.replaceManualSimulationParameters).not.toHaveBeenCalled();
   });
 

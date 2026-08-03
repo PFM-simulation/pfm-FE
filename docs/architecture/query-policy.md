@@ -48,7 +48,7 @@ Global defaults must not be changed as a side effect of a feature refactor. Any 
 
 PFM hook extraction must preserve stale response guards, `sync: false` job detail/list behavior, `sync: true` active event polling behavior, and direct VTK sliding-window cache semantics.
 
-Parameter saves that interrupt an active job must continue only after cancellation succeeds. Do not use fixed sleeps to bridge cancel/update sequencing; propagate cancellation failure and keep the existing workflow state visible.
+Parameter saves never interrupt an active job. Cancellation does not imply that the parent simulation immediately returns to a writable status, so the UI must wait for an authoritative `draft`/`ready` detail before enabling a later save; it must not chain cancel and PUT or bridge them with fixed sleeps.
 
 Lab composite and visualization export do not have a query/retry policy in this repository because their external canonical `specification.md` was not supplied and no frontend adapter exists. Do not infer endpoint keys, DTOs, or polling behavior.
 
