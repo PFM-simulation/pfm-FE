@@ -86,6 +86,11 @@ cypress/downloads/
 # --- MCP local artifacts ---
 .mcp/
 .*-mcp/
+.playwright-mcp/
+
+# --- AI assistant local state (rules are tracked, local state is not) ---
+.claude/backups/
+.claude/settings.local.json
 
 # --- Editors & OS junk ---
 .vscode/*
@@ -105,5 +110,17 @@ uploaded_files/
 
 # Windows artifacts
 nul
+Microsoft/
+
+# --- Python scratch / one-off patch scripts ---
+__pycache__/
+*.py[cod]
+*.py.b64
+
+# --- Local scratch files ---
+Ctempfilelist.txt
+C:*
+et --hard *
+*.tmp
 
 .vercel
