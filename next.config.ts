@@ -1,10 +1,6 @@
 import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
-  eslint: {
-    // Lint is tracked as a separate baseline gate during this refactoring.
-    ignoreDuringBuilds: true,
-  },
   images: {
     remotePatterns: [
       {
