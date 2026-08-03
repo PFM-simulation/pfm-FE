@@ -131,6 +131,9 @@ describe('admin tab presenters', () => {
       loginId: 'lovelace',
       name: 'Ada Lovelace',
       organization: 'PFM Lab',
+      email: 'ada@pfm.test',
+      emailVerified: true,
+      emailVerifiedAt: '2026-06-12T00:00:00.000Z',
       role: 'admin',
       status: 'active',
       createdAt: '2026-06-12T00:00:00.000Z',
@@ -165,6 +168,7 @@ describe('admin tab presenters', () => {
         organization: 'PFM Lab',
         email: 'a@b.io',
         emailVerified: true,
+        emailVerifiedAt: '2026-06-12T00:00:00.000Z',
         role: 'user',
         status: 'active',
         createdAt: '2026-06-12T00:00:00.000Z',
@@ -176,6 +180,7 @@ describe('admin tab presenters', () => {
         organization: 'PFM Lab',
         email: 'researcher-with-a-long-address@example.com',
         emailVerified: false,
+        emailVerifiedAt: null,
         role: 'user',
         status: 'active',
         createdAt: '2026-06-12T00:00:00.000Z',
@@ -332,6 +337,8 @@ describe('admin tab presenters', () => {
     const job: JobSummary = {
       jobId: 'job-1',
       status: 'running',
+      title: 'Running job',
+      description: null,
       mpiNodes: ['node-a'],
       mpiProcesses: 16,
       submittedAt: '2026-06-12T00:00:00.000Z',
@@ -346,6 +353,9 @@ describe('admin tab presenters', () => {
       progress: 50,
       currentStep: 'solving',
       errorMessage: null,
+      parameterSnapshot: null,
+      finalParameterSnapshot: null,
+      inputFile: null,
     };
     const event: JobEvent = {
       eventId: 'event-1',
@@ -552,6 +562,7 @@ describe('admin tab presenters', () => {
         visualizationControlForm={{
           field: '',
           colormap: '',
+          viewAngle: '',
           timestep: '',
           deltaAzimuth: '',
           deltaElevation: '',
@@ -563,6 +574,7 @@ describe('admin tab presenters', () => {
         screenshotForm={{
           width: '',
           height: '',
+          transparent: false,
         }}
         downloadResultFile={{ error: null, isError: false, isPending: false }}
         createVisualization={

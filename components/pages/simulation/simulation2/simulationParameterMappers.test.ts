@@ -48,12 +48,14 @@ const template: SimulationInputTemplateDetail = {
   alloyType: 'aluminum',
   dictionaryVersion: 'dictionary-v1',
   inputTemplateVersion: 'template-v1',
+  tdbFile: 'AlSi.TDB',
   parameterCount: 2,
   requestPayload: {
     simulationName: null,
     alloyType: 'aluminum',
     inputTemplate: 'alsi_dendritic',
     inputTemplateVersion: 'template-v1',
+    tdbFile: 'AlSi.TDB',
     parameterDictionaryVersion: 'dictionary-v1',
     parameters: [
       { parameterName: 'Cooling rate', occurrence: 1, value: '5.0E+00' },
