@@ -25,11 +25,13 @@ npm install
 
 ### Environment Variables
 
-Copy `.env.local.example` to `.env.local` and fill in the values:
+Copy `.env.example` to `.env.local` and fill in the values:
 
 ```sh
-cp .env.local.example .env.local
+cp .env.example .env.local
 ```
+
+전체 변수 목록과 API base URL 폴백 체인은 [docs/architecture/environment.md](docs/architecture/environment.md)를 참고한다.
 
 ### Development Server
 
@@ -250,9 +252,16 @@ PFM 인증과 시뮬레이션 API 호출은 프론트 앱의 same-origin API가 
 | Variable | Required | Description |
 | --- | --- | --- |
 | `NEXT_PUBLIC_PFM_API_URL` | Yes | PFM backend base URL. 예: `https://v2-dev.cmsl-kookmin.com` |
+| `NEXT_PUBLIC_PFM_API_BASE_URL` | Fallback | 구 이름. 신규 설정에서는 쓰지 않는다. |
 | `NEXT_PUBLIC_PFM_LLM_URL` | Fallback | 기존 호환용 fallback. 가능하면 `NEXT_PUBLIC_PFM_API_URL`을 우선 사용한다. |
+| `NEXT_PUBLIC_EMAILJS_SERVICE_ID` | Yes | 미설정 시 `/contact` 프리렌더 실패로 빌드가 깨진다. |
+| `NEXT_PUBLIC_EMAILJS_TEMPLATE_ID` | Yes | 위와 동일 |
+| `NEXT_PUBLIC_EMAILJS_PUBLIC_KEY` | Yes | 위와 동일 |
+| `GEMINI_API_KEY` | Yes | 서버 전용. `api/chat.js`에서 사용. |
+| `NEXT_PUBLIC_BACKEND_URL` | Legacy | `lib/api/legacySimulation.ts` 전용. 신규 코드 금지. |
 
 이 값이 누락되면 `/api/v1/auth/login`이 Vercel 프론트 도메인으로 요청되어 `404 Not Found`가 발생한다.
+자세한 폴백 순서는 [docs/architecture/environment.md](docs/architecture/environment.md)에 정리했다.
 
 ---
 
