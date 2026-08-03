@@ -2633,7 +2633,7 @@ export function VtkResultViewer({
         onFirstTimestepLoaded?.();
       }
     }
-  }, [cache.currentEntry?.status, cache.currentTimestep]);
+  }, [cache.currentEntry?.status, cache.currentTimestep, onFirstTimestepLoaded]);
 
   useEffect(() => {
     const failedTimestep = cache.currentTimestep;
