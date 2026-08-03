@@ -120,6 +120,25 @@ describe('jobs API', () => {
     });
   });
 
+  it('serializes an exact TDB override only at job submission', async () => {
+    vi.mocked(apiRequest).mockResolvedValue({ jobId: 'job-1', status: 'submitted' });
+
+    await submitSimulationJob('sim/1', {
+      title: 'Cooling comparison',
+      autoVisualization: false,
+      tdbFile: ' AlSi.TDB ',
+    });
+
+    expect(apiRequest).toHaveBeenCalledWith('/api/v1/simulations/sim%2F1/jobs', {
+      method: 'POST',
+      body: JSON.stringify({
+        title: 'Cooling comparison',
+        autoVisualization: false,
+        tdbFile: 'AlSi.TDB',
+      }),
+    });
+  });
+
   it('lists reusable jobs and reads their input file and canonical payload', async () => {
     vi.mocked(apiRequest).mockResolvedValue({});
 
@@ -139,6 +158,34 @@ describe('jobs API', () => {
       3,
       '/api/v1/jobs/job%2F1/input-payload',
     );
+  });
+
+  it('passes through a historical input payload with a null template version and a non-catalog alloy type', async () => {
+    const response = {
+      jobId: 'job-1',
+      title: 'Cooling comparison',
+      description: null,
+      inputTemplate: 'retired_case_v0',
+      alloyType: 'legacy_alloy',
+      dictionaryVersion: 'dictionary-v1',
+      inputTemplateVersion: null,
+      tdbFile: 'Al2022_GIGA_pycalphad.TXT',
+      parameterCount: 1,
+      requestPayload: {
+        simulationName: null,
+        alloyType: 'legacy_alloy',
+        inputTemplate: 'retired_case_v0',
+        inputTemplateVersion: null,
+        tdbFile: 'Al2022_GIGA_pycalphad.TXT',
+        parameterDictionaryVersion: 'dictionary-v1',
+        parameters: [{ parameterName: 'Cooling rate', occurrence: 1, value: '-10' }],
+        mpiNodes: [],
+      },
+      unmappedInputNames: [],
+    };
+    vi.mocked(apiRequest).mockResolvedValue(response);
+
+    await expect(getHistoricalJobInputPayload('job-1')).resolves.toEqual(response);
   });
 
   it('cancels a job through the cancel endpoint', async () => {

@@ -61,9 +61,11 @@ import {
   getSimulationInputPreview,
   getSimulationInputTemplate,
   getSimulationParameterDictionary,
+  getThermodynamicDatabases,
   LAB_SIMULATION_PREVIEW_FILENAME,
   listSimulationInputTemplates,
   replaceManualSimulationParameters,
+  type SimulationInputTemplateDetail,
   type SimulationInputTemplateSummary,
   type SimulationSummary,
 } from '@/lib/api/simulations';
@@ -111,7 +113,7 @@ import {
   buildReplaceManualSimulationParametersBody,
   cloneEditableParams,
   createManualSimulationParameterDraft,
-  createManualSimulationParameterDraftFromTemplate,
+  createBlankManualSimulationParameterDraftFromTemplate,
   getEditableCanonicalSimulationParameters,
   getManualParameterIdentityKey,
   haveSameManualParameterIdentities,
@@ -120,11 +122,13 @@ import {
 import { ResultWorkspace } from './simulation2/ResultWorkspace';
 import { useJobMonitorSession } from './simulation2/useJobMonitorSession';
 import {
+  canReplaceManualParameters,
   extractWarnings,
   formatAssistantContent,
   formatMissingFieldReviewMessage,
   getVisibleMissingFields,
   hasLlmValidationField,
+  isRerunnableWorkflowStage,
   toWorkflowErrorDetails,
 } from './simulation2/workflowHelpers';
 
@@ -371,6 +375,14 @@ export function Simulation2Page({
   const appliedEditableParamsRef = useRef<EditableSimulationParameters | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [manualInputTemplates, setManualInputTemplates] = useState<SimulationInputTemplateSummary[]>([]);
+  const [activeTemplateDetail, setActiveTemplateDetail] = useState<SimulationInputTemplateDetail | null>(null);
+  const [thermodynamicDatabases, setThermodynamicDatabases] = useState<string[]>([]);
+  const [isLoadingThermodynamicDatabases, setIsLoadingThermodynamicDatabases] = useState(false);
+  const [thermodynamicDatabaseError, setThermodynamicDatabaseError] = useState<string | null>(null);
+  // TDB 선택은 수동 파라미터 snapshot 이 아니라 Job 제출 시점의 실행 옵션이다. PUT
+  // /parameters 계약에 없으므로 파라미터 draft/localStorage 에 저장하지 않는다.
+  const [selectedTdbFile, setSelectedTdbFile] = useState<string | null>(null);
+  const tdbSelectionSimulationIdRef = useRef<string | null>(null);
   const [isBlankTemplateSelected, setIsBlankTemplateSelected] = useState(false);
   const [isHistoricalImportOpen, setIsHistoricalImportOpen] = useState(false);
   const historicalImportOpenerRef = useRef<HTMLElement | null>(null);
@@ -1153,7 +1165,7 @@ export function Simulation2Page({
       .then((template) => {
         if (cancelled) return;
 
-        const templateParams = createManualSimulationParameterDraftFromTemplate(template);
+        const templateParams = createBlankManualSimulationParameterDraftFromTemplate(template);
         const persistedMatchesCurrentTemplate = matchesManualInputTemplate(
           persistedDraft.params,
           template,
@@ -1219,10 +1231,73 @@ export function Simulation2Page({
     return () => { cancelled = true; };
   }, [editableParams?.inputTemplate, manualInputTemplates.length]);
 
+  // TDB 선택은 실행 검토 dialog 와 수동 파라미터 편집 화면이 함께 쓰는 job control 이므로
+  // 공식 template 이 선택된 시점부터 catalog 를 미리 조회한다.
+  useEffect(() => {
+    const isTdbSelectionReachable = isRunReviewOpen || !!editableParams?.inputTemplate;
+    if (!isTdbSelectionReachable || thermodynamicDatabases.length > 0) return;
+
+    let cancelled = false;
+    setIsLoadingThermodynamicDatabases(true);
+    setThermodynamicDatabaseError(null);
+    void getThermodynamicDatabases()
+      .then((response) => {
+        if (cancelled) return;
+        setThermodynamicDatabases(response.tdbFiles);
+        setIsLoadingThermodynamicDatabases(false);
+      })
+      .catch((catalogError) => {
+        // TDB 선택은 optional 이므로 catalog 실패가 기본 실행을 막지 않는다.
+        if (cancelled) return;
+        setThermodynamicDatabaseError(normalizeApiError(catalogError).userMessage);
+        setIsLoadingThermodynamicDatabases(false);
+      });
+
+    return () => { cancelled = true; };
+  }, [isRunReviewOpen, editableParams?.inputTemplate, thermodynamicDatabases.length]);
+
+  // 다른 simulation 으로 전환하면 이전 실행에서 고른 TDB 가 새 실행에 조용히 적용되지 않게 비운다.
+  // 최초 저장으로 수동 draft 에 id 가 생기는 `null -> id` 전환은 같은 작업의 연속이므로 유지한다.
+  useEffect(() => {
+    const previousSimulationId = tdbSelectionSimulationIdRef.current;
+    tdbSelectionSimulationIdRef.current = workflow.simulationId;
+    if (previousSimulationId && previousSimulationId !== workflow.simulationId) {
+      setSelectedTdbFile(null);
+    }
+  }, [workflow.simulationId]);
+
+  // Fetches the selected case's template detail purely for display: null
+  // parameter values (case baseline / legacy-migrated rows) are shown as a
+  // grey "case default" placeholder using this detail's defaults.
+  useEffect(() => {
+    const inputTemplate = editableParams?.inputTemplate ?? null;
+    if (!inputTemplate) {
+      setActiveTemplateDetail(null);
+      return;
+    }
+    if (activeTemplateDetail?.inputTemplate === inputTemplate) return;
+
+    let cancelled = false;
+    void getSimulationInputTemplate(inputTemplate)
+      .then((template) => {
+        if (!cancelled) setActiveTemplateDetail(template);
+      })
+      .catch(() => {
+        // Case defaults are display-only; parameter editing stays available without them.
+      });
+
+    return () => { cancelled = true; };
+  }, [editableParams?.inputTemplate, activeTemplateDetail?.inputTemplate]);
+
   // ---------- Fetch input file preview ----------
   useEffect(() => {
     const simulationId = workflow.simulationId;
-    if (!simulationId || workflow.inputFileContent) return;
+    // First manual save creates the simulation and immediately follows with
+    // PUT /parameters. Starting input-preview in between those writes makes
+    // the backend's full-snapshot CAS writers race and can reject the save
+    // with 409 CONFLICT. Fetch the preview only after the active mutation has
+    // completed; changing isLoading to false retriggers this effect.
+    if (!simulationId || workflow.inputFileContent || isLoading) return;
 
     let cancelled = false;
     const fetchPreview = async () => {
@@ -1254,6 +1329,7 @@ export function Simulation2Page({
     workflow.simulationStatus,
     workflow.isExecutable,
     workflow.inputFileContent,
+    isLoading,
   ]);
 
   // ---------- Helper: append assistant message (deduplicated) ----------
@@ -1472,10 +1548,13 @@ export function Simulation2Page({
     }));
     try {
       const data = await submitSimulationJob(simulationId, {
+        // title 은 백엔드 필수 필드(1~200자, trim 후 비어 있을 수 없음)라 항상 보낸다.
         title: metadata.title,
         ...(metadata.description ? { description: metadata.description } : {}),
         // 시각화는 사용자가 명시적으로 [시각화 열기] 를 눌러야 생성. 백엔드 자동 viz 도 비활성.
         autoVisualization: false,
+        ...(metadata.tdbFile ? { tdbFile: metadata.tdbFile } : {}),
+        ...(metadata.mpiNodes.length > 0 ? { mpiNodes: metadata.mpiNodes } : {}),
       });
 
       const newWarnings = extractWarnings(data);
@@ -1497,6 +1576,54 @@ export function Simulation2Page({
     } catch (err: unknown) {
       const normalized = normalizeApiError(err);
       const isValidation = normalized.category === 'validation';
+      if (normalized.category === 'conflict') {
+        // A different tab or backend transition may win after the preflight GET.
+        // Reconcile instead of marking local parameters dirty or suggesting a
+        // blind retry, which would keep producing 409 responses.
+        try {
+          const [latestSimulation, { items: jobs }] = await Promise.all([
+            getSimulation(simulationId),
+            listSimulationJobs(simulationId, { sync: false }),
+          ]);
+          const activeJob = pickActiveJob(jobs);
+          const reconciledStage = activeJob
+            ? mapJobStatusToWorkflowStage(
+                activeJob.status,
+                mapSimulationStageToWorkflowStage(latestSimulation.status),
+              )
+            : mapSimulationStageToWorkflowStage(latestSimulation.status);
+
+          setWorkflow(prev => prev.simulationId === simulationId ? {
+            ...prev,
+            simulationTitle: latestSimulation.title,
+            simulationStatus: latestSimulation.status,
+            parameters: latestSimulation.parameters,
+            isExecutable: latestSimulation.isExecutable,
+            missingFields: latestSimulation.missingFields || [],
+            warnings: extractWarnings(latestSimulation),
+            jobId: activeJob?.jobId ?? prev.jobId,
+            jobStatus: activeJob?.status ?? prev.jobStatus,
+            stage: reconciledStage,
+            currentStep: normalized.userTitle,
+            error: normalized.userMessage,
+            errorDetails: toWorkflowErrorDetails(err),
+          } : prev);
+          setIsEditing(false);
+          if (activeJob && isActiveJobStatus(activeJob.status)) {
+            startJobMonitoring(activeJob.jobId, simulationId);
+          }
+        } catch {
+          setWorkflow(prev => ({
+            ...prev,
+            stage: 'failed',
+            currentStep: normalized.userTitle,
+            error: normalized.userMessage,
+            errorDetails: toWorkflowErrorDetails(err),
+          }));
+        }
+        setIsLoading(false);
+        return;
+      }
       const shouldReconcileSubmission = (
         (
           normalized.status !== undefined
@@ -1557,10 +1684,18 @@ export function Simulation2Page({
         return;
       }
 
+      // Lab now validates the selected case's template version at job-submission
+      // time rather than at parameter-save time (the PUT no longer checks it).
+      // A validation failure here may just mean the template went stale between
+      // save and submit, so point the user back at re-saving before retrying.
+      const submissionFailureMessage = isValidation
+        ? `작업 제출 실패: ${normalized.message} 입력 템플릿이 최신이 아닐 수 있습니다. 파라미터를 다시 확인하고 저장한 뒤 실행해주세요.`
+        : `작업 제출 실패: ${normalized.message}`;
+
       setWorkflow(prev => ({
         ...prev,
         stage: isValidation ? 'draft' : 'failed',
-        error: `작업 제출 실패: ${normalized.message}`,
+        error: submissionFailureMessage,
         errorDetails: toWorkflowErrorDetails(err),
         currentStep: isValidation ? normalized.userTitle : statusLabels.failed,
       }));
@@ -1872,32 +2007,158 @@ export function Simulation2Page({
     [workflow.parameters],
   );
 
-  const requestSimulationRun = useCallback(() => {
-    if (
-      !workflow.simulationId
-      || workflow.stage !== 'draft'
-      || isLoading
-      || isEditing
-      || !workflow.isExecutable
-      || !hasCurrentCanonicalParameterContract
-      || isJobSubmissionUncertain
-    ) return;
+  const canStartDraftSimulation = !!workflow.simulationId
+    && workflow.stage === 'draft'
+    && !isEditing
+    && workflow.isExecutable
+    && hasCurrentCanonicalParameterContract
+    && !isJobSubmissionUncertain;
+  // Backend accepts PUT /parameters and POST /jobs only for mutable/ready rows.
+  // A terminal row must be copied first; reusing it directly is a guaranteed 409.
+  const canRerunFinishedSimulation = !!workflow.simulationId
+    && isRerunnableWorkflowStage(workflow.stage)
+    && (workflow.simulationStatus === 'completed' || workflow.simulationStatus === 'failed')
+    && hasCurrentCanonicalParameterContract
+    && !isJobSubmissionUncertain;
+  const canStartSimulation = canStartDraftSimulation || canRerunFinishedSimulation;
+
+  const openRunReview = useCallback((snapshot: string) => {
+    runReviewSnapshotRef.current = snapshot;
+    setRunReviewError(null);
+    setIsRunReviewOpen(true);
+  }, []);
+
+  const startFinishedSimulationRerun = useCallback(async () => {
+    const sourceSimulationId = workflow.simulationId;
+    const replaySnapshot = editableParams
+      ?? getEditableCanonicalSimulationParameters(workflow.parameters);
+    const replayBody = replaySnapshot
+      ? buildReplaceManualSimulationParametersBody(replaySnapshot)
+      : null;
+    if (!sourceSimulationId || !replayBody) return;
+
+    setIsLoading(true);
+    setError(null);
+    try {
+      // Do not pass the current chatSessionId: one session can own only one
+      // simulation, so attaching the clone to it is itself a 409 conflict.
+      const createdSimulation = await createSimulation({
+        title: sanitizeSimulationTitle(
+          workflow.simulationTitle || 'Manual PFM simulation',
+        ),
+      });
+      const clonedSimulation = await replaceManualSimulationParameters(
+        createdSimulation.simulationId,
+        replayBody,
+      );
+      const clonedParams = getEditableCanonicalSimulationParameters(clonedSimulation.parameters);
+      const clonedSessionId = createdSimulation.chatSessionId ?? clonedSimulation.chatSessionId;
+      const [clonedSession, clonedPreview] = await Promise.all([
+        clonedSessionId ? getChatSession(clonedSessionId).catch(() => null) : Promise.resolve(null),
+        getSimulationInputPreview(clonedSimulation.simulationId).catch(() => null),
+      ]);
+      const clonedMissingFields = clonedSimulation.missingFields || [];
+      const isClonedRunnable = clonedSimulation.status === 'ready'
+        && clonedSimulation.isExecutable
+        && !!clonedParams;
+      const clonedStepMessage = isClonedRunnable
+        ? t('simulation2.rerun.cloned')
+        : formatMissingFieldReviewMessage(clonedMissingFields);
+
+      cleanupActiveResources();
+      setMessages([]);
+      setCurrentChatSession(clonedSession);
+      setSelectedResultSummary(null);
+      setSelectedResultField(null);
+      resetVisualizationViewState();
+      setIsBlankTemplateSelected(false);
+      setIsEditing(false);
+      clearParameterDraft(null);
+      clearParameterDraft(clonedSimulation.simulationId);
+      if (clonedParams) {
+        const nextEditableParams = cloneEditableParams(clonedParams);
+        appliedEditableParamsRef.current = nextEditableParams;
+        setEditableParams(nextEditableParams);
+      }
+      setWorkflow({
+        ...INITIAL_WORKFLOW,
+        chatSessionId: clonedSessionId ?? null,
+        simulationId: clonedSimulation.simulationId,
+        simulationTitle: clonedSimulation.title,
+        simulationStatus: clonedSimulation.status,
+        parameters: clonedSimulation.parameters,
+        isExecutable: clonedSimulation.isExecutable,
+        missingFields: clonedMissingFields,
+        warnings: extractWarnings(clonedSimulation),
+        inputFileContent: clonedPreview?.content ?? null,
+        visualizationAvailability: 'unavailable',
+        stage: 'draft',
+        currentStep: clonedStepMessage,
+      });
+      setSimulationListRefreshKey(key => key + 1);
+      setSessionListRefreshKey(key => key + 1);
+      if (clonedSessionId && clonedSessionId !== workflow.chatSessionId) {
+        router.replace(`/simulation2?session=${encodeURIComponent(clonedSessionId)}`);
+      }
+
+      if (!isClonedRunnable) {
+        setWorkbenchTab('parameters');
+        return;
+      }
+
+      openRunReview(serializeSnapshot({
+        simulationId: clonedSimulation.simulationId,
+        parameters: clonedSimulation.parameters,
+        isExecutable: clonedSimulation.isExecutable,
+        missingFields: clonedMissingFields,
+        inputFileContent: clonedPreview?.content ?? null,
+      }));
+    } catch (rerunError: unknown) {
+      const normalized = normalizeApiError(rerunError);
+      setError(normalized.message);
+      setWorkflow(prev => ({
+        ...prev,
+        error: normalized.message,
+        errorDetails: toWorkflowErrorDetails(rerunError),
+        currentStep: normalized.userTitle,
+      }));
+    } finally {
+      setIsLoading(false);
+    }
+  }, [
+    cleanupActiveResources,
+    clearParameterDraft,
+    editableParams,
+    openRunReview,
+    resetVisualizationViewState,
+    router,
+    t,
+    workflow.chatSessionId,
+    workflow.parameters,
+    workflow.simulationId,
+    workflow.simulationTitle,
+  ]);
+
+  const requestSimulationRun = useCallback(async () => {
+    if (isLoading || !canStartSimulation) return;
 
     runReviewOpenerRef.current = document.activeElement instanceof HTMLElement
       ? document.activeElement
       : null;
-    runReviewSnapshotRef.current = getCurrentRunReviewSnapshot();
-    setRunReviewError(null);
-    setIsRunReviewOpen(true);
+
+    if (!canStartDraftSimulation) {
+      await startFinishedSimulationRerun();
+      return;
+    }
+
+    openRunReview(getCurrentRunReviewSnapshot());
   }, [
+    canStartDraftSimulation,
+    canStartSimulation,
     getCurrentRunReviewSnapshot,
-    isEditing,
-    isJobSubmissionUncertain,
     isLoading,
-    hasCurrentCanonicalParameterContract,
-    workflow.isExecutable,
-    workflow.simulationId,
-    workflow.stage,
+    openRunReview,
+    startFinishedSimulationRerun,
   ]);
 
   const handleRunReviewOpenChange = useCallback((open: boolean) => {
@@ -1930,10 +2191,16 @@ export function Simulation2Page({
     try {
       const simulationDetail = await getSimulation(simulationId);
       if (
-        !simulationDetail.isExecutable
+        simulationDetail.status !== 'ready'
+        || !simulationDetail.isExecutable
         || !getEditableCanonicalSimulationParameters(simulationDetail.parameters)
       ) {
-        const message = t('simulation2.parameters.runBlockedManualContract');
+        const refreshedStage = mapSimulationStageToWorkflowStage(simulationDetail.status);
+        const message = simulationDetail.status === 'completed' || simulationDetail.status === 'failed'
+          ? t('simulation2.parameters.runBlockedCompleted')
+          : simulationDetail.status === 'queued' || simulationDetail.status === 'running'
+            ? t('simulation2.parameters.runBlockedActive')
+            : t('simulation2.parameters.runBlockedManualContract');
         setWorkflow(prev => prev.simulationId === simulationId ? {
           ...prev,
           simulationTitle: simulationDetail.title,
@@ -1943,7 +2210,7 @@ export function Simulation2Page({
           missingFields: simulationDetail.missingFields || [],
           warnings: extractWarnings(simulationDetail),
           inputFileContent: null,
-          stage: 'draft',
+          stage: refreshedStage,
           currentStep: message,
           error: null,
           errorDetails: null,
@@ -2060,7 +2327,7 @@ export function Simulation2Page({
           nextEditableParams = cloneEditableParams(persistedDraft.params);
         } else {
           const template = await getSimulationInputTemplate(persistedDraft.params.inputTemplate);
-          const templateParams = createManualSimulationParameterDraftFromTemplate(template);
+          const templateParams = createBlankManualSimulationParameterDraftFromTemplate(template);
           if (matchesManualInputTemplate(persistedDraft.params, template)) {
             nextEditableParams = cloneEditableParams(persistedDraft.params);
           } else {
@@ -2130,7 +2397,7 @@ export function Simulation2Page({
     setIsLoading(true);
     try {
       const template = await getSimulationInputTemplate(inputTemplate);
-      setEditableParams(createManualSimulationParameterDraftFromTemplate(template));
+      setEditableParams(createBlankManualSimulationParameterDraftFromTemplate(template));
       setIsBlankTemplateSelected(false);
       setError(null);
       setWorkflow(prev => ({
@@ -2238,6 +2505,48 @@ export function Simulation2Page({
     workflow.chatSessionId,
   ]);
 
+  // Historical import can be rejected with HISTORICAL_INPUT_TEMPLATE_UNSUPPORTED
+  // when the source job's case is no longer in the approved catalog. This starts
+  // a fresh manual draft on a currently-supported case instead, per the
+  // dialog's re-selection UI.
+  const handleStartManualDraftWithTemplate = useCallback(async (inputTemplate: string) => {
+    if (isLoading) return;
+
+    setIsLoading(true);
+    try {
+      const [template, templateList] = await Promise.all([
+        getSimulationInputTemplate(inputTemplate),
+        listSimulationInputTemplates(),
+      ]);
+
+      appliedEditableParamsRef.current = null;
+      setManualInputTemplates(templateList.templates);
+      setEditableParams(createBlankManualSimulationParameterDraftFromTemplate(template));
+      setIsBlankTemplateSelected(false);
+      setError(null);
+      setWorkflow(prev => ({
+        ...prev,
+        stage: 'draft',
+        currentStep: t('simulation2.status.manualDraftEditing'),
+        error: null,
+        errorDetails: null,
+        warnings: [],
+      }));
+    } catch (err: unknown) {
+      const normalized = normalizeApiError(err);
+      setError(normalized.message);
+      setWorkflow(prev => ({
+        ...prev,
+        stage: 'draft',
+        error: normalized.message,
+        errorDetails: toWorkflowErrorDetails(err),
+        currentStep: normalized.userTitle,
+      }));
+    } finally {
+      setIsLoading(false);
+    }
+  }, [isLoading, t]);
+
   const handleParameterValueChange = useCallback((
     parameterName: string,
     occurrence: number,
@@ -2287,21 +2596,20 @@ export function Simulation2Page({
   }, [updateEditableParams]);
 
   const handleSaveParameters = useCallback(async () => {
-    if (!editableParams || isJobSubmissionUncertain) return;
+    if (
+      !editableParams
+      || isJobSubmissionUncertain
+      || !canReplaceManualParameters(workflow.simulationStatus, workflow.stage)
+    ) return;
 
-    if (workflow.jobId && isCancellableJobStatus(workflow.jobStatus)) {
-      const didStopWorkflow = await stopWorkflow();
-      if (!didStopWorkflow) return;
-    }
     lastAssistantNoteRef.current = null;
     await updateSimulationParameters(editableParams);
   }, [
     editableParams,
     isJobSubmissionUncertain,
-    stopWorkflow,
     updateSimulationParameters,
-    workflow.jobId,
-    workflow.jobStatus,
+    workflow.simulationStatus,
+    workflow.stage,
   ]);
 
   // ---------- Derived state ----------
@@ -2319,12 +2627,15 @@ export function Simulation2Page({
     t,
   )[activeVisualizationPaneIndex] ?? '-';
 
-  const canStartSimulation = !!workflow.simulationId
-    && workflow.stage === 'draft'
-    && !isEditing
-    && workflow.isExecutable
-    && hasCurrentCanonicalParameterContract
-    && !isJobSubmissionUncertain;
+  const canSaveParameters = canReplaceManualParameters(
+    workflow.simulationStatus,
+    workflow.stage,
+  );
+  const startSimulationButtonTitle = canStartDraftSimulation
+    ? t('simulation2.toolbar.startReadyTitle')
+    : canRerunFinishedSimulation
+      ? t('simulation2.toolbar.startRerunTitle')
+      : t('simulation2.toolbar.startNeedsParametersTitle');
   const parameterRunBlockedReason = useMemo(() => {
     if (canStartSimulation) return '';
     if (
@@ -2467,19 +2778,45 @@ export function Simulation2Page({
   const chatPanelHeightClass = 'h-full min-h-0';
   const statusLabel = workflow.currentStep || statusLabels[workflow.stage] || statusLabels.idle;
 
+  // 편집 중인 case 와 일치하는 template 상세만 기본값 출처로 쓴다.
+  const currentTemplateDetail: SimulationInputTemplateDetail | null =
+    activeTemplateDetail && activeTemplateDetail.inputTemplate === editableParams?.inputTemplate
+      ? activeTemplateDetail
+      : null;
+
+  const parameterDefaults = useMemo(() => {
+    if (!currentTemplateDetail) return null;
+    return new Map(
+      currentTemplateDetail.requestPayload.parameters.map(
+        parameter => [getManualParameterIdentityKey(parameter), parameter.value],
+      ),
+    );
+  }, [currentTemplateDetail]);
+
+  // 선택 case 의 기본 TDB. 사용자가 catalog 에서 따로 고르지 않으면 이 값이 실행에 쓰인다.
+  const templateDefaultTdbFile = currentTemplateDetail?.tdbFile ?? null;
+
   const parameterPanelNode = editableParams ? (
     <ParameterPanel
       editableParams={editableParams}
+      parameterDefaults={parameterDefaults}
       inputTemplates={manualInputTemplates}
+      templateDefaultTdbFile={templateDefaultTdbFile}
+      thermodynamicDatabases={thermodynamicDatabases}
+      isLoadingThermodynamicDatabases={isLoadingThermodynamicDatabases}
+      thermodynamicDatabaseError={thermodynamicDatabaseError}
+      selectedTdbFile={selectedTdbFile}
       isBlankTemplateSelected={isBlankTemplateSelected}
       autoFocusFirstParameter={!workflow.simulationId}
       hasUnsavedChanges={isEditing}
+      canSave={canSaveParameters}
       validationErrorDetails={parameterPanelValidationError}
       displayMissingFields={displayMissingFields}
       isLoading={isLoading}
       isSubmissionLocked={isJobSubmissionUncertain}
       warnings={workflow.warnings}
       onInputTemplateChange={handleInputTemplateChange}
+      onTdbFileChange={setSelectedTdbFile}
       onCreateBlankParameters={handleCreateBlankParameters}
       onImportHistoricalParameters={handleOpenHistoricalImport}
       onParameterValueChange={handleParameterValueChange}
@@ -2516,7 +2853,6 @@ export function Simulation2Page({
       onSendMessage={sendMessage}
       onRestoreFailedMessage={restoreFailedMessageDraft}
       canStartSimulation={canStartSimulation}
-      isEditing={isEditing}
       onStartSimulation={requestSimulationRun}
       canStopJob={canStopJob}
       isStopJobDisabled={isStopJobDisabled}
@@ -2630,6 +2966,7 @@ export function Simulation2Page({
       open={isHistoricalImportOpen}
       onOpenChange={setIsHistoricalImportOpen}
       onImport={handleImportHistoricalExperiment}
+      onSelectFallbackTemplate={handleStartManualDraftWithTemplate}
       onCloseAutoFocus={(event) => {
         event.preventDefault();
         const returnTarget = historicalImportOpenerRef.current;
@@ -2650,6 +2987,11 @@ export function Simulation2Page({
       warningCount={workflow.warnings.length}
       isVerifying={isRunReviewVerifying}
       error={runReviewError}
+      thermodynamicDatabases={thermodynamicDatabases}
+      isLoadingThermodynamicDatabases={isLoadingThermodynamicDatabases}
+      thermodynamicDatabaseError={thermodynamicDatabaseError}
+      tdbFile={selectedTdbFile}
+      onTdbFileChange={setSelectedTdbFile}
       onOpenChange={handleRunReviewOpenChange}
       onConfirm={confirmSimulationRun}
       onCloseAutoFocus={(event) => {
@@ -2669,9 +3011,9 @@ export function Simulation2Page({
             type="button"
             size="sm"
             className="h-9 shrink-0 rounded-[var(--pfm-radius-control,8px)] bg-[var(--pfm-primary,#07539a)] px-3 text-xs font-semibold text-white shadow-none hover:brightness-95 disabled:bg-[var(--pfm-surface-inset,#eef3f8)] disabled:text-[var(--pfm-text-muted,#5d6b7c)] disabled:opacity-100 [@media(pointer:coarse)]:h-12"
-            disabled={isLoading || !canStartSimulation || isEditing}
-            onClick={requestSimulationRun}
-            title={canStartSimulation ? t('simulation2.toolbar.startReadyTitle') : t('simulation2.toolbar.startNeedsParametersTitle')}
+            disabled={isLoading || !canStartSimulation}
+            onClick={() => void requestSimulationRun()}
+            title={startSimulationButtonTitle}
           >
             {isLoading ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Play className="mr-1.5 h-3.5 w-3.5" />}
             {t('simulation2.toolbar.start')}
@@ -2719,7 +3061,6 @@ export function Simulation2Page({
               inputFileContent={workflow.inputFileContent}
               canStartSimulation={canStartSimulation}
               isLoading={isLoading}
-              isEditing={isEditing}
               onStartSimulation={requestSimulationRun}
               onShowVisualizationTab={() => {
                 setWorkbenchResultMode('visualization');
@@ -2762,6 +3103,7 @@ export function Simulation2Page({
               selectedResult={selectedResultSummary}
               selectedField={selectedResultField}
               visualizationPending={pendingAction === 'open-viz'}
+              canOpenVisualization={canOpenViz}
               actionsDisabled={isBackendActionPending}
               onOpenVisualization={handleOpenResultVisualization}
               onShowVisualizationTab={() => {
@@ -2892,7 +3234,7 @@ export function Simulation2Page({
             {t('simulation2.cancelReview.description')} {cancelConfirmation?.jobId}
           </AlertDialogDescription>
         </AlertDialogHeader>
-        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+        <div className="rounded-lg border border-[color:color-mix(in_srgb,var(--pfm-status-warning,#a15c07)_30%,transparent)] bg-[var(--pfm-status-warning-soft,#fef3c7)] px-3 py-2 text-sm text-[var(--pfm-status-warning,#a15c07)]">
           {t('simulation2.cancelReview.warning')}
         </div>
         <AlertDialogFooter>

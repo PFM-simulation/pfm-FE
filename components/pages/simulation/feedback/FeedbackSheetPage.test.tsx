@@ -34,6 +34,16 @@ vi.mock('@/lib/api/feedbackForms', () => ({
   getFeedbackForm: mocks.getFeedbackForm,
   listFeedbackFormRows: mocks.listFeedbackFormRows,
   listFeedbackForms: mocks.listFeedbackForms,
+  // 페이지는 전 페이지 순회 헬퍼를 사용한다. 테스트는 단일 페이지 mock 으로 충분하므로
+  // 페이지네이션 mock 에 위임해 items 만 평탄화한다.
+  listAllFeedbackForms: async () => {
+    const response = await mocks.listFeedbackForms({ page: 1, size: 100 });
+    return response.items;
+  },
+  listAllFeedbackFormRows: async (formId: string, params: Record<string, unknown> = {}) => {
+    const response = await mocks.listFeedbackFormRows(formId, { ...params, page: 1, size: 100 });
+    return response.items;
+  },
   updateFeedbackForm: mocks.updateFeedbackForm,
   updateFeedbackFormRow: mocks.updateFeedbackFormRow,
 }));
@@ -180,6 +190,33 @@ describe('FeedbackSheetPage unsaved row protection', () => {
     expect(screen.queryByRole('columnheader', { name: 'Row' })).not.toBeInTheDocument();
     expect(screen.queryByRole('columnheader', { name: 'Author' })).not.toBeInTheDocument();
     expect(screen.queryByRole('columnheader', { name: 'Action' })).not.toBeInTheDocument();
+  });
+
+  it('renders backend-provided custom columns in displayOrder and never reseeds a non-empty sheet', async () => {
+    // 백엔드/다른 클라이언트가 추가한 컬럼도 그대로 표시해야 한다. 고정 이름으로 걸러내면
+    // 숨겨진 필수 컬럼 때문에 row 저장이 항상 400 으로 실패한다.
+    const customColumn = {
+      ...column,
+      columnId: 'microstructure',
+      name: '관찰된 미세조직',
+      displayOrder: 15,
+      isRequired: true,
+    };
+    const formWithCustomColumn = {
+      ...firstForm,
+      columns: [columns[1], customColumn, columns[0]],
+    };
+    mocks.listFeedbackForms.mockResolvedValue({ items: [formWithCustomColumn], page: 1, size: 20, total: 1 });
+    mocks.getFeedbackForm.mockResolvedValue(formWithCustomColumn);
+    mocks.listFeedbackFormRows.mockResolvedValue({ items: [], page: 1, size: 50, total: 0 });
+
+    render(<FeedbackSheetPage user={{ userId: 'admin-1', role: 'admin' }} initialJobId="job-1" />);
+
+    // displayOrder: 합금(10) → 관찰된 미세조직(15) → 조성(20)
+    expect(await screen.findByRole('textbox', { name: 'A2 합금 새 응답' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'B2 관찰된 미세조직 새 응답' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'C2 조성 새 응답' })).toBeInTheDocument();
+    expect(mocks.createFeedbackFormColumn).not.toHaveBeenCalled();
   });
 
   it('creates a sheet from the button-only manager create control', async () => {
@@ -406,7 +443,7 @@ describe('FeedbackSheetPage unsaved row protection', () => {
     expect(mocks.createFeedbackFormColumn).not.toHaveBeenCalled();
     expect(mocks.listFeedbackFormRows).toHaveBeenCalledWith('form-1', {
       page: 1,
-      size: 50,
+      size: 100,
       jobId: 'job-1',
     });
     expect(screen.queryByText('job-1')).not.toBeInTheDocument();

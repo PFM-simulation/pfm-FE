@@ -39,7 +39,7 @@ export function GeneratedInputFileCard({ content }: GeneratedInputFileCardProps)
           aria-controls={contentId}
           onClick={() => setOpen(value => !value)}
         >
-          <FileCheck2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
+          <FileCheck2 className="h-4 w-4 shrink-0 text-[var(--pfm-status-success,#166a4f)]" aria-hidden="true" />
           <span className="flex min-w-0 flex-1 flex-col leading-tight">
             <span className="truncate text-sm font-semibold">{LAB_SIMULATION_PREVIEW_FILENAME}</span>
             <span className="text-[10px] font-normal text-muted-foreground">
@@ -71,7 +71,7 @@ export function GeneratedInputFileCard({ content }: GeneratedInputFileCardProps)
           aria-labelledby={disclosureId}
           className="space-y-2 p-4 pt-2"
         >
-          <p className="rounded-[var(--pfm-radius-control,0.5rem)] border border-blue-100 bg-blue-50 px-3 py-2 text-xs leading-relaxed text-blue-900">
+          <p className="rounded-[var(--pfm-radius-control,0.5rem)] border border-[color:color-mix(in_srgb,var(--pfm-status-info,#1170bd)_25%,transparent)] bg-[var(--pfm-status-info-soft,#e8f2fc)] px-3 py-2 text-xs leading-relaxed text-[var(--pfm-status-info,#1170bd)]">
             {t('simulation2.inputPreview.readOnlyHint')}
           </p>
           <pre className="max-h-[360px] max-w-full overflow-auto rounded bg-muted/50 p-2 font-mono text-[10px] leading-tight">

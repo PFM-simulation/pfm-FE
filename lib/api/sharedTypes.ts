@@ -24,7 +24,7 @@ export const RESULT_STATUSES = ['completed', 'failed'] as const;
 
 export type ResultStatus = (typeof RESULT_STATUSES)[number];
 
-export const RESULT_FILE_TYPES = ['input', 'output', 'log', 'metadata', 'image', 'other'] as const;
+export const RESULT_FILE_TYPES = ['input', 'output', 'log', 'metadata'] as const;
 
 export type ResultFileType = (typeof RESULT_FILE_TYPES)[number];
 
@@ -82,6 +82,14 @@ export interface JobSummary {
   finishedAt: string | null;
 }
 
+/** 제출 시점 Lab outbound request 로 보낸 입력 파일 snapshot. */
+export interface JobInputFileSnapshot {
+  filename: string;
+  path: string | null;
+  content: string | null;
+  summary: string | null;
+}
+
 export interface JobDetail extends JobSummary {
   simulationId: string;
   resultId: string | null;
@@ -89,6 +97,10 @@ export interface JobDetail extends JobSummary {
   progress: number | null;
   currentStep: string | null;
   errorMessage: string | null;
+  /** 제출 시점 파라미터 snapshot. 계약이 값 구조를 규정하지 않아 loose record 로 통과시킨다. */
+  parameterSnapshot: Record<string, unknown> | null;
+  finalParameterSnapshot: Record<string, unknown> | null;
+  inputFile: JobInputFileSnapshot | null;
 }
 
 export interface JobEvent {

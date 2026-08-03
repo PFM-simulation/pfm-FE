@@ -49,9 +49,12 @@ export interface JobMonitorMessageIdentity {
   simulationId: string;
 }
 
+export type JobMonitorChannel = 'status' | 'scalars' | 'images';
+
 export interface JobMonitorSubscribeMessage {
   type: 'subscribe';
-  channels: ['status', 'scalars'];
+  /** 명세: 필요한 채널만 구독한다. 프론트는 현재 status 만 소비한다. */
+  channels: JobMonitorChannel[];
   image_fields: [];
 }
 
@@ -100,7 +103,9 @@ export function getStableJobStatus(
 export function createJobMonitorSubscribeMessage(): JobMonitorSubscribeMessage {
   return {
     type: 'subscribe',
-    channels: ['status', 'scalars'],
+    // 프론트는 status 메시지만 소비한다. scalar_data 파서가 없으므로 scalars 채널은
+    // 구독하지 않는다 (명세: 필요한 채널만 구독).
+    channels: ['status'],
     image_fields: [],
   };
 }

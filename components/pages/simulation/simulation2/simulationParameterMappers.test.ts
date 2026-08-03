@@ -91,8 +91,11 @@ describe('simulation parameter mappers', () => {
     });
   });
 
-  it('creates a new-template draft with every parameter value cleared', () => {
-    expect(createBlankManualSimulationParameterDraftFromTemplate(template).parameters).toEqual([
+  it('creates a new-template draft with every parameter value cleared and inputTemplateVersion nulled', () => {
+    const draft = createBlankManualSimulationParameterDraftFromTemplate(template);
+
+    expect(draft.inputTemplateVersion).toBeNull();
+    expect(draft.parameters).toEqual([
       { parameterName: 'Cooling rate', occurrence: 1, value: null },
       { parameterName: 'Phase', occurrence: 2, value: null },
     ]);

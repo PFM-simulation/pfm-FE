@@ -203,7 +203,8 @@ export async function createAccountRequest(
     ? { ...requiredFields, organization: trimmedOrganization }
     : requiredFields;
 
-  return apiRequest<AccountRequestResponse>('/api/v1/account-requests', {
+  // 공개 엔드포인트 — password-reset 계열과 동일하게 인증 헤더/refresh 파이프라인 없이 호출한다.
+  return publicApiRequest<AccountRequestResponse>('/api/v1/account-requests', {
     method: 'POST',
     body: JSON.stringify(body),
   });
@@ -212,7 +213,7 @@ export async function createAccountRequest(
 export async function getMyAccountRequestStatus(
   userId: string,
 ): Promise<AccountRequestStatus> {
-  return apiRequest<AccountRequestStatus>(
+  return publicApiRequest<AccountRequestStatus>(
     `/api/v1/account-requests/me?userId=${encodeURIComponent(userId)}`,
   );
 }

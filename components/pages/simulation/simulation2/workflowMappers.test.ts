@@ -146,7 +146,7 @@ describe('workflow mappers', () => {
   it('builds the required subscribe and pong client messages', () => {
     expect(createJobMonitorSubscribeMessage()).toEqual({
       type: 'subscribe',
-      channels: ['status', 'scalars'],
+      channels: ['status'],
       image_fields: [],
     });
     expect(createJobMonitorPongMessage()).toEqual({ type: 'pong' });

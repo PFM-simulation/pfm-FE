@@ -6,7 +6,10 @@ import { Eye, Loader2, StopCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ResultExplorerPanel } from '@/components/simulation/results/ResultExplorerPanel';
 import { VtkResultViewer } from '@/components/simulation/viewer/VtkResultViewer';
-import { VtkRequestCacheProvider } from '@/components/simulation/viewer/VtkRequestCache';
+import {
+  VTK_SHARED_CONTENT_CACHE_MAX_ENTRIES,
+  VtkRequestCacheProvider,
+} from '@/components/simulation/viewer/VtkRequestCache';
 import {
   DEFAULT_VTK_CACHE_PREFERENCES,
   getVtkCacheWindowCapacity,
@@ -33,11 +36,14 @@ interface ResultWorkspaceProps {
   visualizationToolsPortalElement?: HTMLElement | null;
   visualizationTimestepControlsPortalElement?: HTMLElement | null;
   selectedResultSummary: ResultSummary | null;
+  /** Task 표에 열람 가능한 결과가 하나라도 있는지 — Result Explorer 빈 상태 문구를 구분한다. */
+  hasSelectableResults?: boolean;
   actionsDisabled: boolean;
   selectedResultField: string | null;
   visualizationPending: boolean;
   onSelectedResultFieldChange: (field: string | null) => void;
   onOpenResultVisualization: (result: ResultSummary, preferredField?: string | null) => void;
+  onFirstTimestepLoaded?: () => void;
   showVisualization: boolean;
   visualizationResultId: string | null;
   canStopJob: boolean;
@@ -89,7 +95,7 @@ function ResultWorkspaceHeader({
           <Button
             variant="ghost"
             size="sm"
-            className="h-9 flex-shrink-0 rounded-[var(--pfm-radius-control,8px)] px-2.5 text-xs text-red-600 hover:bg-red-50 hover:text-red-700 [@media(pointer:coarse)]:h-11"
+            className="h-9 flex-shrink-0 rounded-[var(--pfm-radius-control,8px)] px-2.5 text-xs text-[var(--pfm-status-danger,#b23b47)] hover:bg-[var(--pfm-status-danger-soft,#fff0f1)] hover:text-[var(--pfm-status-danger,#b23b47)] [@media(pointer:coarse)]:h-11"
             onClick={onStopWorkflow}
             disabled={isStopJobDisabled}
             title={stopJobButtonTitle}
@@ -112,6 +118,7 @@ function ViewerBody({
   fieldName,
   fieldsAvailable,
   onFieldChange,
+  onFirstTimestepLoaded,
   toolsPortalElement,
   timestepControlsPortalElement,
   viewerChromePortalElement,
@@ -131,6 +138,7 @@ function ViewerBody({
   showViewerChrome?: boolean;
   fillContainer?: boolean;
   cachePreferences: VtkCachePreferences;
+  onFirstTimestepLoaded?: () => void;
 }) {
   const { t } = useOptionalLanguage();
 
@@ -151,6 +159,7 @@ function ViewerBody({
       fieldName={fieldName}
       fieldsAvailable={fieldsAvailable}
       onFieldChange={onFieldChange}
+      onFirstTimestepLoaded={onFirstTimestepLoaded}
       preferExternalTools={preferExternalTools}
       toolsPortalElement={toolsPortalElement}
       timestepControlsPortalElement={timestepControlsPortalElement}
@@ -180,11 +189,13 @@ export function ResultWorkspace({
   visualizationToolsPortalElement = null,
   visualizationTimestepControlsPortalElement = null,
   selectedResultSummary,
+  hasSelectableResults = false,
   actionsDisabled,
   selectedResultField,
   visualizationPending,
   onSelectedResultFieldChange,
   onOpenResultVisualization,
+  onFirstTimestepLoaded,
   showVisualization,
   visualizationResultId,
   canStopJob,
@@ -446,6 +457,7 @@ export function ResultWorkspace({
           toolsPortalElement={isSelected ? visualizationToolsPortalElement : null}
           timestepControlsPortalElement={isSelected ? visualizationTimestepControlsPortalElement : null}
           viewerChromePortalElement={isSelected && isSplitMode ? visualizationChromePortalElement : undefined}
+          onFirstTimestepLoaded={onFirstTimestepLoaded}
           showViewerChrome={!isSplitMode || isSelected}
           fillContainer
           cachePreferences={vtkCachePreferences}
@@ -470,7 +482,16 @@ export function ResultWorkspace({
   const splitColumnMax = Math.round(clampVisualizationColumnSplitPercent(100, splitSurfaceSize.width));
   const splitRowMin = Math.round(clampVisualizationRowSplitPercent(0, splitSurfaceSize.height));
   const splitRowMax = Math.round(clampVisualizationRowSplitPercent(100, splitSurfaceSize.height));
-  const vtkSharedCacheMaxEntries = getVtkCacheWindowCapacity(vtkCachePreferences);
+  const vtkWindowCapacity = getVtkCacheWindowCapacity(vtkCachePreferences);
+  const splitPaneMultiplier = visualizationSplitMode === 'split-4'
+    ? 4
+    : visualizationSplitMode === 'split-2'
+      ? 2
+      : 1;
+  const vtkSharedCacheMaxEntries = Math.max(
+    VTK_SHARED_CONTENT_CACHE_MAX_ENTRIES,
+    vtkWindowCapacity * splitPaneMultiplier * 16,
+  );
 
   const viewerContent = (() => {
     if (visualizationSplitMode === 'single') {
@@ -565,6 +586,7 @@ export function ResultWorkspace({
         <ResultExplorerPanel
           resultId={selectedResultSummary?.resultId ?? null}
           initialResult={selectedResultSummary}
+          hasSelectableResults={hasSelectableResults}
           actionsDisabled={actionsDisabled}
           selectedField={selectedResultField}
           visualizationPending={visualizationPending}

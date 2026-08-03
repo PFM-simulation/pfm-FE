@@ -83,4 +83,22 @@ describe('PFM parameter draft local store', () => {
 
     expect(usePfmParameterDraftStore.getState().getParameterDraft(null)).toBeNull();
   });
+
+  it('discards a structurally valid pre-v4 draft even though its shape still parses', async () => {
+    localStorage.setItem(PFM_PARAMETER_DRAFT_STORAGE_KEY, JSON.stringify({
+      version: PFM_PARAMETER_DRAFT_STORE_VERSION - 1,
+      state: {
+        parameterDrafts: {
+          [getPfmParameterDraftKey(null)]: {
+            params: manualParams,
+            updatedAt: Date.now(),
+          },
+        },
+      },
+    }));
+
+    await usePfmParameterDraftStore.persist.rehydrate();
+
+    expect(usePfmParameterDraftStore.getState().getParameterDraft(null)).toBeNull();
+  });
 });

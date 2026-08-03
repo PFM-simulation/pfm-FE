@@ -2,13 +2,28 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { apiRequest } from '../apiClient';
 import {
+  cancelVisualizationExport,
+  controlVisualizationTime,
   createVisualization,
+  createVisualizationAnimation,
+  createVisualizationComposite,
+  createVisualizationExport,
   createVisualizationWebSocketUrl,
   deleteVisualization,
   deleteVisualizationKeepalive,
+  downloadVisualizationExportFile,
   downloadVisualizationScreenshot,
   getVisualization,
+  getVisualizationExport,
+  getVisualizationExportManifest,
+  getVisualizationLatestFrame,
+  getVisualizationTime,
+  getVisualizationViewState,
   isVisualizationControllable,
+  refreshVisualization,
+  setVisualizationColormap,
+  setVisualizationField,
+  setVisualizationTimestep,
   updateVisualization,
 } from './visualizations';
 import { downloadBinary, sendKeepaliveRequest } from './http';
@@ -127,5 +142,110 @@ describe('visualizations API', () => {
     expect(createVisualizationWebSocketUrl('viz 1', {
       accessToken: 'token',
     })).toBe('wss://pfm.test/api/v1/visualizations/viz%201/ws?accessToken=token');
+  });
+
+  it('sends Trame session control requests on their dedicated paths', async () => {
+    vi.mocked(apiRequest).mockResolvedValue({});
+
+    await refreshVisualization('viz 1');
+    expect(apiRequest).toHaveBeenLastCalledWith('/api/v1/visualizations/viz%201/refresh', { method: 'POST' });
+
+    await getVisualizationLatestFrame('viz 1');
+    expect(apiRequest).toHaveBeenLastCalledWith('/api/v1/visualizations/viz%201/latest');
+
+    await getVisualizationViewState('viz 1');
+    expect(apiRequest).toHaveBeenLastCalledWith('/api/v1/visualizations/viz%201/view-state');
+
+    await getVisualizationTime('viz 1');
+    expect(apiRequest).toHaveBeenLastCalledWith('/api/v1/visualizations/viz%201/time');
+
+    await createVisualizationAnimation('viz 1');
+    expect(apiRequest).toHaveBeenLastCalledWith('/api/v1/visualizations/viz%201/animation', { method: 'POST' });
+  });
+
+  it('omits single-value control bodies instead of sending explicit null', async () => {
+    vi.mocked(apiRequest).mockResolvedValue({});
+
+    await setVisualizationField('viz 1');
+    expect(apiRequest).toHaveBeenLastCalledWith('/api/v1/visualizations/viz%201/field', {
+      method: 'POST',
+      body: '{}',
+    });
+
+    await setVisualizationTimestep('viz 1', 4);
+    expect(apiRequest).toHaveBeenLastCalledWith('/api/v1/visualizations/viz%201/timestep', {
+      method: 'POST',
+      body: '{"timestep":4}',
+    });
+
+    await setVisualizationColormap('viz 1', 'viridis');
+    expect(apiRequest).toHaveBeenLastCalledWith('/api/v1/visualizations/viz%201/colormap', {
+      method: 'POST',
+      body: '{"colormap":"viridis"}',
+    });
+  });
+
+  it("rejects a set time control without a timestep", async () => {
+    await expect(controlVisualizationTime('viz 1', { action: 'set' })).rejects.toThrow(/timestep/);
+    expect(apiRequest).not.toHaveBeenCalled();
+  });
+
+  it('creates an export job and reads its status, manifest, and cancel on export paths', async () => {
+    vi.mocked(apiRequest).mockResolvedValue({});
+
+    await createVisualizationExport('viz 1', { type: 'animation', frameRate: 12 });
+    expect(apiRequest).toHaveBeenLastCalledWith('/api/v1/visualizations/viz%201/exports', {
+      method: 'POST',
+      body: '{"type":"animation","frameRate":12}',
+    });
+
+    await getVisualizationExport('viz 1', 'job 1');
+    expect(apiRequest).toHaveBeenLastCalledWith('/api/v1/visualizations/viz%201/exports/job%201');
+
+    await getVisualizationExportManifest('viz 1', 'job 1');
+    expect(apiRequest).toHaveBeenLastCalledWith('/api/v1/visualizations/viz%201/exports/job%201/manifest');
+
+    await cancelVisualizationExport('viz 1', 'job 1');
+    expect(apiRequest).toHaveBeenLastCalledWith(
+      '/api/v1/visualizations/viz%201/exports/job%201/cancel',
+      { method: 'POST' },
+    );
+  });
+
+  it('encodes each export artifact path segment while preserving separators', async () => {
+    vi.mocked(downloadBinary).mockResolvedValue({
+      blob: new Blob(['ok']),
+      filename: 'frame 1.png',
+      contentType: 'image/png',
+    });
+
+    await downloadVisualizationExportFile('viz 1', 'job 1', 'frames/frame 1.png');
+
+    expect(downloadBinary).toHaveBeenLastCalledWith(
+      '/api/v1/visualizations/viz%201/exports/job%201/files/frames/frame%201.png',
+      'frame 1.png',
+    );
+  });
+
+  it('posts a composite request body for the binary download', async () => {
+    vi.mocked(downloadBinary).mockResolvedValue({
+      blob: new Blob(['ok']),
+      filename: 'composite.png',
+      contentType: 'image/png',
+    });
+
+    await createVisualizationComposite('viz 1', {
+      panels: [{ field: 'TEMP', timestep: 2 }],
+      columns: 2,
+    });
+
+    expect(downloadBinary).toHaveBeenLastCalledWith(
+      '/api/v1/visualizations/viz%201/composite',
+      'visualization-viz 1-composite.png',
+      {
+        method: 'POST',
+        body: '{"panels":[{"field":"TEMP","timestep":2}],"columns":2}',
+      },
+    );
   });
 });

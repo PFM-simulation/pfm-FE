@@ -95,6 +95,13 @@ describe('admin URL state parsers', () => {
     expect(state.activeTab).toBe('feedback-sheets');
   });
 
+  it('normalizes the removed overview tab to account requests', () => {
+    expect(readAdminUrlState(new URLSearchParams('tab=overview')).activeTab)
+      .toBe('account-requests');
+    expect(readAdminUrlState(new URLSearchParams()).activeTab)
+      .toBe('account-requests');
+  });
+
   it('applies query updates while preserving unrelated params', () => {
     expect(applyAdminQueryUpdates(
       'tab=simulations&page=3&status=running&ownerUserId=user-1',
@@ -114,7 +121,7 @@ describe('admin URL state parsers', () => {
     })).toEqual({ status: null, page: 1 });
 
     expect(getAdminInvalidStatusCorrection({
-      activeTab: 'overview',
+      activeTab: 'users',
       rawStatus: 'running',
     })).toBeNull();
   });

@@ -146,7 +146,7 @@ export function VisualizationContextPanel({
             })}
           </div>
           {hasUnavailableSplitMode && (
-            <p id={splitCapabilityHintId} className="text-xs leading-5 text-amber-700">
+            <p id={splitCapabilityHintId} className="text-xs leading-5 text-[var(--pfm-status-warning,#a15c07)]">
               {t('simulation2.context.splitUnavailable')}
             </p>
           )}

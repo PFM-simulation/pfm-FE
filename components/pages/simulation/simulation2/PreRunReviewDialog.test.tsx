@@ -23,6 +23,69 @@ function renderDialog(overrides: Partial<React.ComponentProps<typeof PreRunRevie
 }
 
 describe('PreRunReviewDialog', () => {
+  it('reports the TDB choice to the owning page and submits it with comma-separated MPI nodes', async () => {
+    const user = userEvent.setup();
+    const onTdbFileChange = vi.fn();
+    // TDB 선택 상태는 파라미터 편집 화면과 공유하므로 상위가 소유하고 dialog 는 controlled 다.
+    const props = renderDialog({
+      thermodynamicDatabases: ['AlSi.tdb', 'NdFeB.tdb'],
+      tdbFile: 'NdFeB.tdb',
+      onTdbFileChange,
+    });
+
+    const tdbSelect = screen.getByRole('combobox', { name: /Thermodynamic database/ });
+    expect(tdbSelect).toHaveValue('NdFeB.tdb');
+    await user.selectOptions(tdbSelect, 'AlSi.tdb');
+    expect(onTdbFileChange).toHaveBeenCalledWith('AlSi.tdb');
+
+    await user.type(screen.getByRole('textbox', { name: /MPI nodes/ }), ' i010:10 , i011:10 ,, ');
+    await user.click(screen.getByRole('button', { name: 'Verify and run' }));
+
+    expect(props.onConfirm).toHaveBeenCalledWith({
+      title: 'Al-Si solidification',
+      description: null,
+      tdbFile: 'NdFeB.tdb',
+      mpiNodes: ['i010:10', 'i011:10'],
+    });
+  });
+
+  it('clears the shared TDB selection when the case default option is chosen', async () => {
+    const user = userEvent.setup();
+    const onTdbFileChange = vi.fn();
+    renderDialog({
+      thermodynamicDatabases: ['AlSi.tdb', 'NdFeB.tdb'],
+      tdbFile: 'NdFeB.tdb',
+      onTdbFileChange,
+    });
+
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: /Thermodynamic database/ }),
+      '',
+    );
+
+    expect(onTdbFileChange).toHaveBeenCalledWith(null);
+  });
+
+  it('keeps the resource fields optional and surfaces a TDB catalog failure without blocking the run', async () => {
+    const user = userEvent.setup();
+    const props = renderDialog({
+      thermodynamicDatabases: [],
+      thermodynamicDatabaseError: '랩서버 연동이 일시적으로 불가합니다',
+    });
+
+    expect(screen.getByText('랩서버 연동이 일시적으로 불가합니다')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Verify and run' }));
+
+    // TDB/MPI 는 optional 이므로 카탈로그 조회가 실패해도 실행을 막지 않는다.
+    expect(props.onConfirm).toHaveBeenCalledWith({
+      title: 'Al-Si solidification',
+      description: null,
+      tdbFile: null,
+      mpiNodes: [],
+    });
+  });
+
   it('shows provenance limitations before a run can be confirmed', async () => {
     const user = userEvent.setup();
     const props = renderDialog();
@@ -38,6 +101,8 @@ describe('PreRunReviewDialog', () => {
     expect(props.onConfirm).toHaveBeenCalledWith({
       title: 'Al-Si solidification',
       description: null,
+      tdbFile: null,
+      mpiNodes: [],
     });
   });
 
@@ -54,6 +119,8 @@ describe('PreRunReviewDialog', () => {
     expect(props.onConfirm).toHaveBeenLastCalledWith({
       title: 'Al-Si solidification',
       description: null,
+      tdbFile: null,
+      mpiNodes: [],
     });
 
     await user.type(titleInput, '  Cooling-rate comparison  ');
@@ -64,6 +131,8 @@ describe('PreRunReviewDialog', () => {
     expect(props.onConfirm).toHaveBeenCalledWith({
       title: 'Cooling-rate comparison',
       description: 'Compare the slower cooling profile.',
+      tdbFile: null,
+      mpiNodes: [],
     });
   });
 

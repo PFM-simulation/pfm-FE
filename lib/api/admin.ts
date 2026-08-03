@@ -5,6 +5,10 @@ import {
   type BinaryDownload,
 } from './http';
 import {
+  cancelJob as cancelJobApi,
+  type CancelJobResponse,
+} from './jobs';
+import {
   downloadResultFile as downloadResultFileApi,
   getResult as getResultApi,
   type ListResultFieldFilesParams,
@@ -133,6 +137,10 @@ export interface AdminUser {
   loginId: string;
   name: string;
   organization?: string | null;
+  // email 관련 필드는 이메일 인증 전이면 null 이다.
+  email: string | null;
+  emailVerified: boolean;
+  emailVerifiedAt: string | null;
   role: UserRole;
   status: UserStatus;
   createdAt: string;
@@ -148,6 +156,29 @@ export interface UpdateAdminUserResponse {
   role: UserRole;
   status: UserStatus;
   updatedAt: string;
+}
+
+export type SystemServiceState = 'up' | 'down';
+
+export interface SystemHealthResponse {
+  /** 전체 상태 요약. 현재 백엔드는 `degraded` 고정값을 반환한다. */
+  status: string;
+  services: {
+    api: SystemServiceState;
+    ai: SystemServiceState;
+    lab: SystemServiceState;
+    storage: SystemServiceState;
+  };
+  timestamp: string;
+}
+
+export interface SystemReadyResponse {
+  ready: boolean;
+  services: {
+    ai: boolean;
+    lab: boolean;
+    storage: boolean;
+  };
 }
 
 export interface AdminSimulationSummary {
@@ -183,6 +214,8 @@ export type VisualizationScreenshotDownload = VisualizationScreenshotDownloadDto
 export const buildAdminQueryKeys = {
   root: ['pfmAdmin'] as const,
   authMe: () => ['pfmAdmin', 'auth', 'me'] as const,
+  systemHealth: () => ['pfmAdmin', 'system', 'health'] as const,
+  systemReady: () => ['pfmAdmin', 'system', 'ready'] as const,
   accountRequestsRoot: () => ['pfmAdmin', 'accountRequests'] as const,
   accountRequests: (params: ListAdminAccountRequestsParams = {}) =>
     ['pfmAdmin', 'accountRequests', 'list', params] as const,
@@ -210,10 +243,22 @@ export const buildAdminQueryKeys = {
   ) => ['pfmAdmin', 'results', 'fieldFiles', resultId, fieldName, params] as const,
   visualizationDetail: (visualizationId: string) =>
     ['pfmAdmin', 'visualizations', 'detail', visualizationId] as const,
+  visualizationViewState: (visualizationId: string) =>
+    ['pfmAdmin', 'visualizations', 'viewState', visualizationId] as const,
 };
 
 export function getCurrentAccount(): Promise<CurrentAccount> {
   return apiRequest<CurrentAccount>('/api/v1/auth/me');
+}
+
+/** 관리자 전용 시스템 상태 조회. 401/403 은 공통 error 계약으로 처리한다. */
+export function getSystemHealth(): Promise<SystemHealthResponse> {
+  return apiRequest<SystemHealthResponse>('/api/v1/system/health');
+}
+
+/** 관리자 전용 시스템 준비 상태 조회. */
+export function getSystemReady(): Promise<SystemReadyResponse> {
+  return apiRequest<SystemReadyResponse>('/api/v1/system/ready');
 }
 
 export function listAdminAccountRequests(
@@ -286,18 +331,8 @@ export function listJobEvents(
   );
 }
 
-export function cancelJob(jobId: string): Promise<{
-  jobId: string;
-  status: 'cancelled';
-  cancelledAt: string;
-}> {
-  return apiRequest<{
-    jobId: string;
-    status: 'cancelled';
-    cancelledAt: string;
-  }>(`/api/v1/jobs/${encodePathSegment(jobId)}/cancel`, {
-    method: 'POST',
-  });
+export function cancelJob(jobId: string): Promise<CancelJobResponse> {
+  return cancelJobApi(jobId);
 }
 
 export function listSimulationResults(

@@ -70,6 +70,7 @@ const ERROR_TITLES: Record<string, string> = {
   UPSTREAM_REQUEST_ERROR: '결과 정보를 불러오지 못했습니다',
   CONFIGURATION_ERROR: '환경 설정이 필요합니다',
   UNKNOWN_ERROR: '요청을 처리하지 못했습니다',
+  HISTORICAL_INPUT_TEMPLATE_UNSUPPORTED: '지원하지 않는 계산 case입니다',
 };
 
 const DIAGNOSTIC_LABELS: Record<string, string> = {

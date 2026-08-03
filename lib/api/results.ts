@@ -36,8 +36,9 @@ export interface ListResultFieldFilesParams {
 /**
  * direct VTK timesteps metadata 응답.
  *
- * `total_timesteps`는 개수일 뿐 output label 목록이 아니다. 실제 label은 field
- * files 응답의 `items[].timestep`에서 별도로 수집한다.
+ * 계약상 `total_timesteps` 단일 필드만 존재하며 이는 개수일 뿐 output label
+ * 목록이 아니다. 실제 label은 field files 응답의 `items[].timestep`에서
+ * 별도로 수집한다 (0..total-1 로 합성하면 안 된다).
  */
 export interface ResultFieldTimestepsResponse {
   total_timesteps: number;
@@ -71,6 +72,7 @@ export interface ResultFieldTimestepContentResponse {
 
 export interface GetResultFieldTimestepContentParams {
   includePieces?: boolean;
+  priority?: 'high' | 'low' | 'auto';
   signal?: AbortSignal;
 }
 
@@ -222,6 +224,7 @@ export async function getResultFieldTimestepContent(
   );
 
   const response = await apiRequest<ResultFieldTimestepContentResponse>(path, {
+    priority: params.priority,
     signal: params.signal,
   });
   return toPublicTimestepContent(response);

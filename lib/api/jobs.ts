@@ -79,16 +79,22 @@ export interface HistoricalJobInputPayload {
   jobId: string;
   title: string;
   description: string | null;
+  /** Lab returns the case name as originally stored; it may not be in the current approved catalog. */
   inputTemplate: string;
-  alloyType: 'aluminum' | 'ndfeb';
+  /** Lab returns the alloy family as originally stored; it may not be in the current approved catalog. */
+  alloyType: string;
   dictionaryVersion: string;
-  inputTemplateVersion: string;
+  /** Always `null` — the lab server no longer reads template files to build this response. */
+  inputTemplateVersion: string | null;
+  /** Exact TDB filename used by the historical job, or its recorded default. */
+  tdbFile: string;
   parameterCount: number;
   requestPayload: {
     simulationName: null;
-    alloyType: 'aluminum' | 'ndfeb';
+    alloyType: string;
     inputTemplate: string;
-    inputTemplateVersion: string;
+    inputTemplateVersion: string | null;
+    tdbFile: string;
     parameterDictionaryVersion: string;
     parameters: Array<{
       parameterName: string;
@@ -138,7 +144,10 @@ export function submitSimulationJob(
   body: SubmitSimulationJobBody,
 ): Promise<SubmitSimulationJobResponse> {
   const title = body.title.trim();
-  const normalizedDescription = body.description !== undefined ? body.description.trim() : undefined;
+  // description 은 null 허용 계약이다 — null 이 들어오면 trim 없이 null 그대로 전송한다.
+  const normalizedDescription = typeof body.description === 'string'
+    ? body.description.trim()
+    : body.description;
 
   return apiRequest<SubmitSimulationJobResponse>(`/api/v1/simulations/${encodePathSegment(simulationId)}/jobs`, {
     method: 'POST',

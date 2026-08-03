@@ -156,6 +156,53 @@ describe('admin tab presenters', () => {
     expect(onEditUser).toHaveBeenCalledWith(user);
   });
 
+  it('keeps email verification badges right-aligned within the email column', () => {
+    const users: AdminUser[] = [
+      {
+        userId: 'user-short-email',
+        loginId: 'short',
+        name: 'Short Email',
+        organization: 'PFM Lab',
+        email: 'a@b.io',
+        emailVerified: true,
+        role: 'user',
+        status: 'active',
+        createdAt: '2026-06-12T00:00:00.000Z',
+      },
+      {
+        userId: 'user-long-email',
+        loginId: 'long',
+        name: 'Long Email',
+        organization: 'PFM Lab',
+        email: 'researcher-with-a-long-address@example.com',
+        emailVerified: false,
+        role: 'user',
+        status: 'active',
+        createdAt: '2026-06-12T00:00:00.000Z',
+      },
+    ];
+
+    render(
+      <AdminUsersPanel
+        users={{
+          data: { items: users },
+          error: null,
+          isError: false,
+          isLoading: false,
+        }}
+        onEditUser={vi.fn()}
+      />,
+    );
+
+    for (const status of ['verified', 'unverified']) {
+      const badge = screen.getByText(status);
+
+      expect(badge).toHaveClass('shrink-0');
+      expect(badge.parentElement).toHaveClass('flex', 'w-full', 'justify-between');
+      expect(badge.closest('td')).toHaveClass('min-w-[280px]');
+    }
+  });
+
   it('renders simulations and emits filter, pagination, and selection intents', () => {
     const simulation: AdminSimulationSummary = {
       simulationId: 'simulation-1',

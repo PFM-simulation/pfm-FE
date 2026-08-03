@@ -39,6 +39,7 @@ import {
   type DeleteChatSessionResponse,
   type UpdateChatSessionResponse,
 } from '@/lib/api/chatSessions';
+import { normalizeApiError } from '@/lib/api/errors';
 import {
   listSimulationJobs,
   type JobStatus,
@@ -75,6 +76,7 @@ interface SimulationTreeSidebarProps {
   onNewSession: () => void;
   onSelectSimulation: (simulation: SimulationSummary) => void;
   onCancelJob: (jobId: string) => void;
+  onRenameJob?: (jobId: string, title: string) => Promise<void>;
   onDeletedSession?: (
     session: ChatSessionSummary,
     response: DeleteChatSessionResponse,
@@ -89,24 +91,24 @@ const SIMULATION_STATUS_META: Record<
   SimulationStatus,
   { label: string; className: string; Icon: ComponentType<{ className?: string }> }
 > = {
-  draft: { label: '초안', className: 'text-slate-500', Icon: Circle },
-  ready: { label: '준비', className: 'text-blue-600', Icon: Circle },
-  queued: { label: '대기', className: 'text-amber-600', Icon: Clock },
-  running: { label: '실행', className: 'text-blue-600', Icon: Loader },
-  completed: { label: '완료', className: 'text-green-600', Icon: CheckCircle2 },
-  failed: { label: '실패', className: 'text-red-600', Icon: XCircle },
+  draft: { label: '초안', className: 'text-[var(--pfm-text-muted,#64748b)]', Icon: Circle },
+  ready: { label: '준비', className: 'text-[var(--pfm-status-info,#1170bd)]', Icon: Circle },
+  queued: { label: '대기', className: 'text-[var(--pfm-status-warning,#a15c07)]', Icon: Clock },
+  running: { label: '실행', className: 'text-[var(--pfm-status-info,#1170bd)]', Icon: Loader },
+  completed: { label: '완료', className: 'text-[var(--pfm-status-success,#166a4f)]', Icon: CheckCircle2 },
+  failed: { label: '실패', className: 'text-[var(--pfm-status-danger,#b23b47)]', Icon: XCircle },
 };
 
 const JOB_STATUS_META: Record<
   JobStatus,
   { label: string; className: string; Icon: ComponentType<{ className?: string }> }
 > = {
-  submitted: { label: 'submitted', className: 'text-amber-600', Icon: Clock },
-  pending: { label: 'pending', className: 'text-amber-600', Icon: Clock },
-  running: { label: 'running', className: 'text-blue-600', Icon: Loader },
-  completed: { label: 'done', className: 'text-green-600', Icon: CheckCircle2 },
-  failed: { label: 'failed', className: 'text-red-600', Icon: XCircle },
-  cancelled: { label: 'cancelled', className: 'text-slate-500', Icon: XCircle },
+  submitted: { label: 'submitted', className: 'text-[var(--pfm-status-warning,#a15c07)]', Icon: Clock },
+  pending: { label: 'pending', className: 'text-[var(--pfm-status-warning,#a15c07)]', Icon: Clock },
+  running: { label: 'running', className: 'text-[var(--pfm-status-info,#1170bd)]', Icon: Loader },
+  completed: { label: 'done', className: 'text-[var(--pfm-status-success,#166a4f)]', Icon: CheckCircle2 },
+  failed: { label: 'failed', className: 'text-[var(--pfm-status-danger,#b23b47)]', Icon: XCircle },
+  cancelled: { label: 'cancelled', className: 'text-[var(--pfm-text-muted,#64748b)]', Icon: XCircle },
 };
 
 function toggleExpanded(setter: Dispatch<SetStateAction<Set<string>>>, id: string) {
@@ -124,7 +126,8 @@ function toggleExpanded(setter: Dispatch<SetStateAction<Set<string>>>, id: strin
 function toJobNode(job: JobSummary): JobNode {
   return {
     id: job.jobId,
-    title: job.jobId,
+    // 사용자가 제출 시 입력한 제목을 우선 표시하고, 빈 제목만 jobId 로 폴백한다 (백엔드 계약과 동일).
+    title: job.title || job.jobId,
     status: job.status,
     createdAt: job.submittedAt,
     updatedAt: job.finishedAt ?? job.startedAt ?? job.submittedAt,
@@ -237,6 +240,7 @@ function SimulationTreeSidebarContent({
   onNewSession,
   onSelectSimulation,
   onCancelJob,
+  onRenameJob,
   onDeletedSession,
   onRenamedSession,
 }: SimulationTreeSidebarProps & { jobResults: SimulationJobResultsState }) {
@@ -765,7 +769,7 @@ function SimulationTreeSidebarContent({
                             type="button"
                             variant="ghost"
                             size="icon"
-                            className="h-9 w-9 text-[var(--pfm-text-muted,#64748b)] hover:text-red-500 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+                            className="h-9 w-9 text-[var(--pfm-text-muted,#64748b)] hover:text-[var(--pfm-status-danger,#b23b47)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
                             onClick={(event) => {
                               deleteTriggerRef.current = event.currentTarget;
                               if (sessionSummary) setDeleteTarget(sessionSummary);
@@ -784,7 +788,7 @@ function SimulationTreeSidebarContent({
                     )}
                   </div>
                   {rowRenameError && (
-                    <p id={rowRenameErrorId} role="alert" className="ml-10 px-2 text-xs text-red-500">
+                    <p id={rowRenameErrorId} role="alert" className="ml-10 px-2 text-xs text-[var(--pfm-status-danger,#b23b47)]">
                       {rowRenameError}
                     </p>
                   )}
@@ -814,6 +818,7 @@ function SimulationTreeSidebarContent({
                           onJobPageChange={setJobPage}
                           onSelectSimulation={onSelectSimulation}
                           onCancelJob={onCancelJob}
+                          onRenameJob={onRenameJob}
                         />
                       ) : (
                         <p className="px-2 py-2 text-xs text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.sidebar.noSimulation')}</p>
@@ -874,6 +879,7 @@ function SimulationTreeSimulation({
   onJobPageChange,
   onSelectSimulation,
   onCancelJob,
+  onRenameJob,
 }: {
   simulation: SimulationNode;
   currentSimulationId: string | null;
@@ -886,6 +892,7 @@ function SimulationTreeSimulation({
   onJobPageChange: (simulationId: string, page: number) => void;
   onSelectSimulation: (simulation: SimulationSummary) => void;
   onCancelJob: (jobId: string) => void;
+  onRenameJob?: (jobId: string, title: string) => Promise<void>;
 }) {
   const { language, t } = useOptionalLanguage();
   const meta = SIMULATION_STATUS_META[simulation.status];
@@ -918,7 +925,7 @@ function SimulationTreeSimulation({
 
       <div className="ml-4 space-y-1 pl-2">
           {jobsError && simulation.jobs.length === 0 ? (
-            <p role="alert" className="px-2 py-2 text-xs text-red-500">{jobsError}</p>
+            <p role="alert" className="px-2 py-2 text-xs text-[var(--pfm-status-danger,#b23b47)]">{jobsError}</p>
           ) : jobsLoading && simulation.jobs.length === 0 ? (
             <p className="px-2 py-2 text-xs text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.sidebar.jobsLoading')}</p>
           ) : simulation.jobs.length === 0 ? (
@@ -932,6 +939,7 @@ function SimulationTreeSimulation({
                   active={job.id === currentJobId}
                   actionsDisabled={actionsDisabled}
                   onCancelJob={onCancelJob}
+                  onRenameJob={onRenameJob}
                 />
               ))}
               {simulation.jobs.length > JOB_TREE_PAGE_SIZE && (
@@ -977,16 +985,115 @@ function SimulationTreeJob({
   active,
   actionsDisabled,
   onCancelJob,
+  onRenameJob,
 }: {
   job: JobNode;
   active: boolean;
   actionsDisabled: boolean;
   onCancelJob: (jobId: string) => void;
+  onRenameJob?: (jobId: string, title: string) => Promise<void>;
 }) {
   const { t } = useOptionalLanguage();
   const meta = JOB_STATUS_META[job.status];
   const StatusIcon = meta.Icon;
   const canCancel = job.status === 'submitted' || job.status === 'pending' || job.status === 'running';
+  const [isEditingTitle, setIsEditingTitle] = useState(false);
+  const [titleDraft, setTitleDraft] = useState(job.title);
+  const [isSavingTitle, setIsSavingTitle] = useState(false);
+  const [renameError, setRenameError] = useState<string | null>(null);
+  const renameErrorId = `job-rename-error-${job.id}`;
+
+  const startJobRename = () => {
+    setTitleDraft(job.title);
+    setRenameError(null);
+    setIsEditingTitle(true);
+  };
+
+  const cancelJobRename = () => {
+    setIsEditingTitle(false);
+    setRenameError(null);
+  };
+
+  const saveJobRename = async () => {
+    if (!onRenameJob) return;
+    const nextTitle = titleDraft.trim();
+    if (!nextTitle) {
+      setRenameError(t('simulation2.sidebar.jobTitleRequired'));
+      return;
+    }
+    if (nextTitle === job.title) {
+      setIsEditingTitle(false);
+      return;
+    }
+
+    setIsSavingTitle(true);
+    setRenameError(null);
+    try {
+      await onRenameJob(job.id, nextTitle);
+      setIsEditingTitle(false);
+    } catch (error) {
+      setRenameError(normalizeApiError(error).userMessage);
+    } finally {
+      setIsSavingTitle(false);
+    }
+  };
+
+  if (isEditingTitle) {
+    return (
+      <div className="flex min-w-0 flex-col gap-1 px-2 py-1.5">
+        <div className="flex min-w-0 items-center gap-1">
+          <Input
+            autoFocus
+            value={titleDraft}
+            maxLength={200}
+            disabled={isSavingTitle}
+            aria-label={`${job.title} ${t('simulation2.sidebar.renameJobAriaSuffix')}`}
+            aria-invalid={renameError ? true : undefined}
+            aria-describedby={renameError ? renameErrorId : undefined}
+            className="h-9 min-w-0 flex-1 border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface,#fff)] px-2 text-[13px] [@media(pointer:coarse)]:h-11"
+            onChange={(event) => setTitleDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                void saveJobRename();
+              }
+              if (event.key === 'Escape') {
+                event.preventDefault();
+                cancelJobRename();
+              }
+            }}
+          />
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-9 w-9 shrink-0 text-[var(--pfm-primary,#1d4ed8)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+            disabled={isSavingTitle}
+            title={t('simulation2.sidebar.saveTitle')}
+            onClick={() => void saveJobRename()}
+          >
+            {isSavingTitle
+              ? <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
+              : <Check className="h-3.5 w-3.5" />}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-9 w-9 shrink-0 text-[var(--pfm-text-muted,#64748b)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+            disabled={isSavingTitle}
+            title={t('simulation2.sidebar.cancelTitle')}
+            onClick={cancelJobRename}
+          >
+            <X className="h-3.5 w-3.5" />
+          </Button>
+        </div>
+        {renameError && (
+          <p id={renameErrorId} role="alert" className="px-1 text-xs text-[var(--pfm-status-danger,#b23b47)]">{renameError}</p>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div
@@ -998,6 +1105,19 @@ function SimulationTreeJob({
       <StatusIcon className={`h-3.5 w-3.5 shrink-0 ${meta.className} ${job.status === 'running' ? 'animate-spin motion-reduce:animate-none' : ''}`} />
       <span className="min-w-0 flex-1 truncate" title={job.title}>{job.title}</span>
       <StatusBadge label={meta.label} className={meta.className} />
+      {onRenameJob && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="h-9 w-9 shrink-0 text-[var(--pfm-text-muted,#64748b)] hover:text-[var(--pfm-primary,#1d4ed8)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+          disabled={actionsDisabled}
+          title={t('simulation2.sidebar.renameJob')}
+          onClick={startJobRename}
+        >
+          <Pencil className="h-3 w-3" />
+        </Button>
+      )}
       {canCancel && (
         <Button
           type="button"
@@ -1008,7 +1128,7 @@ function SimulationTreeJob({
           title={t('simulation2.sidebar.cancelJob')}
           onClick={() => onCancelJob(job.id)}
         >
-          <XCircle className="h-3 w-3 text-red-500" />
+          <XCircle className="h-3 w-3 text-[var(--pfm-status-danger,#b23b47)]" />
         </Button>
       )}
     </div>

@@ -125,12 +125,17 @@ export interface SimulationInputTemplateDetail {
   alloyType: ManualSimulationAlloyType;
   dictionaryVersion: string;
   inputTemplateVersion: string;
+  /** Template-provided default TDB. User overrides are sent only at job creation. */
+  tdbFile: string;
   parameterCount: number;
   requestPayload: {
     simulationName: null;
     alloyType: ManualSimulationAlloyType;
     inputTemplate: string;
-    inputTemplateVersion: string | null;
+    // 명세 불변식: requestPayload.inputTemplateVersion 은 최상위 inputTemplateVersion 과
+    // 항상 같은 값(SHA-256 문자열)이며 null 이 될 수 없다.
+    inputTemplateVersion: string;
+    tdbFile: string;
     parameterDictionaryVersion: string;
     parameters: ManualSimulationParameterValue[];
     mpiNodes: string[];

@@ -1,10 +1,20 @@
 # 상태 문서 - pfm-FE
 
+## 2026-07-31 Simulation2 Run/Save Gate State
+
+- `firstTimestepReadyResultId`: `Simulation2Page`가 소유하는 `시각화 열기` 게이트 state다. 첫 타임스텝 content를 실제로 받아온 `resultId`만 담으며, boolean이 아닌 result 스코프여서 다른 result로 바뀌면 자동으로 무효가 된다(boolean이면 open/close 순서에 따라 stale된다). 파생값 `isFirstTimestepLoaded`는 현재 `visualizableResultId`와 일치할 때만 참이다.
+- `firstTimestepPrefetchedResultIdRef`: 같은 result에 대한 prefetch 중복 실행을 막는 ref다. prefetch가 실패하면 해제해 재시도를 허용한다. 세션 복원 시작, 세션 초기화, 세션 삭제, visualization view state 초기화 지점에서 state와 ref를 함께 비운다.
+- 저장 가능 여부(`canSaveParameters`)는 소유 state가 아니라 `simulationStatus`와 workflow `stage`에서 계산하는 파생값이다. 판정 규칙은 `canReplaceManualParameters` 순수 함수가 소유하며, `draft`/`ready`에서는 변경 여부와 무관하게 참이고 active/terminal stage에서는 항상 거짓이다.
+- `isEditing`은 실제 로컬 변경 여부만 의미한다. `저장되지 않은 변경` 배지 표시와 draft persist에만 쓰고 저장/실행 허용 판정에는 사용하지 않는다. 실행 허용 판정은 `canStartSimulation`(= `canStartDraftSimulation || canRerunFinishedSimulation`) 한 곳에서만 계산하고 하위 view는 이를 그대로 소비한다.
+- 채팅 없이 파라미터만 있는 세션의 `Parameters` 기본 탭 진입은 복원 시점의 지역 판정값으로만 처리하고 별도 세션 플래그 state를 소유하지 않는다. (과거 `isManualParameterSessionLoaded` 플래그는 완료 세션에서 저장을 강제 활성화해 `409`와 거짓 배지를 만들었으므로 제거했다.)
+- 종료된 simulation 재실행은 새 state를 만들지 않는다. 복제 응답이 authoritative하며 workflow, editable snapshot, 세션 메타를 복제본 값으로 교체하고 URL 세션을 새 세션으로 바꾼다. 복제 입력으로는 현재 `editableParams`(없으면 서버 canonical snapshot)를 사용하므로 종료된 실행 화면에서 바꿔 둔 값도 복제본에 반영된다.
+
 ## 2026-07-28 Pre-run Job Metadata State
 
 - Job title과 description draft는 `PreRunReviewDialog`가 소유하는 일시적 form state이며 simulation parameter/domain state에 저장하지 않는다.
 - dialog를 새로 열 때 Job title은 현재 simulation title로 초기화하고 description은 비운다. 열린 상태에서 backend snapshot 재검증이 실패해도 사용자가 입력한 metadata는 유지한다.
 - Job title과 description은 선택이며 각각 최대 200자와 2,000자다. 공백 제거 후 빈 값은 Job POST에서 생략한다.
+- TDB selection은 `Simulation2Page`가 소유하는 일시적이고 비영속적인 job-control state다. `ParameterPanel`과 `PreRunReviewDialog`는 같은 값을 controlled control로 편집하므로 두 화면의 선택이 어긋나지 않는다. 비어 있으면 template detail의 `tdbFile` 기본값을 사용하고, 선택하면 `GET /api/v1/thermodynamic-databases`가 반환한 exact filename을 Job POST에만 전달한다. parameter draft/localStorage와 manual PUT에는 포함하지 않는다. 다른 simulation으로 전환하면 비우고, 수동 draft가 최초 저장으로 simulation id를 얻는 `null -> id` 전환에서는 유지한다.
 - 성공한 Job create 응답과 historical Job input API가 title/description의 backend source of truth다.
 
 ## 2026-07-28 Historical Experiment Import State
@@ -34,8 +44,7 @@
 | State | Owner | Source of Truth | Persisted | Notes |
 | --- | --- | --- | --- | --- |
 | language preference | `components/providers/LanguageProvider.tsx` | `app-language` localStorage value and provider state | localStorage | Presentation-only text and locale formatting state. Layout navigation, `AdminPage3`, `/simulation2` workbench shell, node monitoring, and related workbench panels consume the provider through language hooks. API DTOs and domain state stay language-neutral. |
-| admin active tab | `components/pages/admin/adminUrlState.ts` + `AdminPage3` | `tab` query parameter | URL only | 허용 값은 `overview`, `account-requests`, `users`, `simulations`, `cms-posts`, `cms-content`, `cms-assets`, `feedback-sheets`다. 잘못된 값은 `overview`로 정규화한다. |
-| admin node monitoring query | `AdminPage3` + `useNodeMonitoringQueries` | `/api/v1/admin/nodes/count`, `/api/v1/admin/nodes/cpu-usage` | React Query cache only | System 탭이 활성이고 admin 계정일 때만 조회한다. Health/ready query는 Admin System 탭에서 사용하지 않는다. |
+| admin active tab | `components/pages/admin/adminUrlState.ts` + `AdminPage3` | `tab` query parameter | URL only | 허용 값은 `account-requests`, `users`, `simulations`, `cms-posts`, `cms-content`, `cms-assets`, `feedback-sheets`다. 제거된 `overview`와 잘못된 값은 `account-requests`로 정규화한다. |
 | CMS posts tab state | `AdminPage` local state | User form, selected CMS asset IDs, selected post type, managed post list, edit target in `cms-posts` tab | No | 게시물 form과 선택된 CMS asset state, 목록 조회/삭제/편집 전환 state를 소유한다. CMS 생성/목록/삭제는 `createCmsRecord`, `collectAllCmsRecords`, `deleteCmsRecord` helper로 위임하고 편집 저장은 기존 edit form의 `updateCmsRecord` helper를 재사용한다. 로컬 파일은 `CmsAssetPickerDialog` 안에서 업로드한다. |
 | CMS content tab state | `AdminPage2` local state | User content view/edit/selected CMS asset in `cms-content` tab | No | 멤버/졸업생/페이지/팝업 목록과 edit view 전환만 소유하고 CMS 조회/수정/삭제는 `lib/api/cms.ts` helper로 위임한다. 이미지 파일 선택은 CMS asset picker로 수행한다. |
 | CMS asset browser state | `components/pages/cms/CmsAssetBrowser.tsx` | `/api/v1/admin/cms/assets` response plus uploaded/imported session assets | No | 현재 폴더, 펼친 폴더 set, 검색어, 선택 asset, drag/drop 상태, 업로드 대상 폴더 선택 팝업의 파일/폴더 draft, rename/move draft, 참조 경로 입력만 UI-local로 관리한다. 목록/업로드/가져오기/수정/삭제는 `lib/api/cms.ts` helper를 호출한다. |
@@ -96,7 +105,7 @@
 | `workflow.visualizableResultId` | `Simulation2Page` workflow state | `listSimulationResults(simulationId)`의 최신 completed result | No | `시각화 열기` 버튼 활성화 판단에만 사용한다. 실제 표시 field는 `getResult(resultId)`의 field 후보에서 결정한다. |
 | direct VTK viewer open state | `Simulation2Page` workflow state + `selectedResultField` | 사용자 `시각화 열기`/`시각화 종료` intent | No | `workflow.resultId`, `workflow.visualizationStatus='active'`, `selectedResultField`가 있으면 `ResultWorkspace`가 VTK viewer를 표시한다. backend visualization session id나 viewer URL은 사용하지 않는다. |
 | direct VTK cache preference | `Simulation2Page` + `components/simulation/viewer/useVtkCachePreferences.ts` | 우측 `VisualizationContextPanel`의 이전/이후 stepper | Browser `localStorage` | 기본값은 이전 5/이후 5이며 방향별 0~10 정수로 제한한다. 이 브라우저의 모든 split pane에 같은 값을 전달하고 서버 사용자 설정이나 VTK content는 저장하지 않는다. |
-| direct VTK timestep cache | `VtkRequestCache` + `components/simulation/viewer/useVtkTimestepCache.ts` | timestep count metadata, paginated field-file `items[].timestep` labels, content responses, browser cache preference | No | `total_timesteps`는 count hint로만 사용한다. Field files의 모든 page에서 실제 label을 수집·정렬하고, content window는 current label의 배열 위치와 stride를 기준으로 계산한다. current content를 먼저 렌더링한 뒤 주변 실제 label buffer를 요청한다. |
+| direct VTK timestep cache | `VtkRequestCache` + `components/simulation/viewer/useVtkTimestepCache.ts` | timestep count metadata, paginated field-file `items[].timestep` labels, content responses, browser cache preference | No | `total_timesteps`는 count hint로만 사용한다. Field files의 모든 page에서 실제 label을 수집·정렬하고, content window는 current label의 배열 위치와 stride를 기준으로 계산한다. 이동 방향을 반영해 다음 창에서 앞/뒤 버퍼를 편향하고, current content를 먼저 렌더링한 뒤 주변 실제 label buffer를 우선순위에 따라 요청한다. 공유 content cache는 split pane 수에 따라 상향 스케일되고, 상한은 현재 `VTK_SHARED_CONTENT_CACHE_MAX_ENTRIES(4096)`으로 운영되어 재요약 요청을 줄인다. |
 | direct VTK mobile gesture state | `VtkResultViewer` + `components/simulation/viewer/vtkMobileGestureController.ts` | VTK interactor touch pointer positions | No | 한 손가락은 기존 trackball 회전, 두 손가락은 pinch zoom, 세 손가락은 pan으로 고정한다. 손가락 수가 바뀌면 진행 중 gesture를 종료한 뒤 새 gesture baseline을 시작하며 mouse/keyboard 상태와 backend API에는 영향을 주지 않는다. |
 | direct VTK render model | `components/simulation/viewer/vtkRectilinearPointCloud.ts` + `VtkResultViewer` | API server timestep content response and PVTR/VTR XML content | No | content 응답의 `physical_time`을 우선 물리 시간으로 사용하고, 없으면 XML content의 FieldData/TimeValue 기반 물리 시간 메타데이터를 fallback으로 사용한다. XML content는 points, 가능한 surface cell topology를 포함한 view model로 변환해 VTK.js scene과 viewer 상단 상태 표시에 주입한다. 물리 시간 메타데이터가 없으면 timestep index를 시간으로 추정하지 않는다. 파싱/render 오류는 viewer-local error로 표시한다. |
 | direct VTK render mode state | `VtkResultViewer` local state | 사용자가 선택한 `points`, `surface`, `wireframe` render mode | No | Surface 또는 wireframe 선택값은 유지한다. Surface cell topology가 있으면 VTK actor representation을 surface 또는 wireframe으로 전환하고, topology가 없으면 실제 적용 representation만 points mode로 보정하며 toolbar status에 요청 mode와 적용 mode 차이를 표시한다. |
