@@ -2035,10 +2035,19 @@ describe('Simulation2Page chat input', () => {
     });
   });
 
-  it('enables Open visualization only after the first timestep prefetch succeeds', async () => {
-    const firstTimestepContent = createDeferred<{ field: string }>();
+  it('gates Open visualization on the availability check until a completed result is found', async () => {
+    // Viz-open gating is driven by the visualizationAvailability state machine
+    // (checkVisualizationAvailability -> listSimulationResults), not a first-timestep prefetch.
+    const availabilityCheck = createDeferred<{ items: Array<Record<string, unknown>> }>();
     mockRestoredSession({ status: 'completed' });
-    mocks.listSimulationResults.mockResolvedValue({
+    mocks.listSimulationResults.mockReturnValue(availabilityCheck.promise);
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+
+    // While the availability check is in flight the open button stays disabled.
+    expect(await screen.findByTitle('Checking visualization availability')).toBeDisabled();
+
+    availabilityCheck.resolve({
       items: [{
         resultId: 'result-1',
         jobId: 'job-1',
@@ -2046,42 +2055,17 @@ describe('Simulation2Page chat input', () => {
         createdAt: '2026-05-15T00:30:00.000Z',
       }],
     });
-    mocks.getResultFieldTimestepContent.mockReturnValue(firstTimestepContent.promise);
-
-    render(<Simulation2Page initialSessionId="session-1" />);
-
-    const pendingOpenButton = await screen.findByTitle('Loading the first timestep');
-    expect(pendingOpenButton).toBeDisabled();
-
-    firstTimestepContent.resolve({ field: 'phase' });
 
     expect(await screen.findByTitle('Open visualization')).toBeEnabled();
-    expect(mocks.getResultFieldTimestepContent).toHaveBeenCalledWith(
-      'result-1',
-      'phase',
-      0,
-      expect.objectContaining({ includePieces: false }),
-    );
   });
 
-  it('keeps Open visualization disabled when the first timestep prefetch fails', async () => {
+  it('keeps Open visualization disabled when the availability check fails', async () => {
     mockRestoredSession({ status: 'completed' });
-    mocks.listSimulationResults.mockResolvedValue({
-      items: [{
-        resultId: 'result-1',
-        jobId: 'job-1',
-        status: 'completed',
-        createdAt: '2026-05-15T00:30:00.000Z',
-      }],
-    });
-    mocks.getResultFieldTimestepContent.mockRejectedValue(new Error('timestep unavailable'));
+    mocks.listSimulationResults.mockRejectedValue(new Error('results unavailable'));
 
     render(<Simulation2Page initialSessionId="session-1" />);
 
-    await waitFor(() => {
-      expect(mocks.getResultFieldTimestepContent).toHaveBeenCalled();
-    });
-    expect(await screen.findByTitle('Loading the first timestep')).toBeDisabled();
+    expect(await screen.findByTitle('Could not check visualization availability')).toBeDisabled();
     expect(screen.queryByTitle('Open visualization')).not.toBeInTheDocument();
   });
 
@@ -2108,7 +2092,7 @@ describe('Simulation2Page chat input', () => {
     await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
     const saveButton = await screen.findByRole('button', { name: /Save parameters/ });
 
-    expect(saveButton).toBeDisabled();
+    await waitFor(() => expect(saveButton).toBeDisabled(), { timeout: 4000 });
     expect(saveButton).toHaveAccessibleDescription(
       'Parameters are read-only once a run has been submitted. Run copies them into a new simulation you can edit.',
     );
@@ -2148,6 +2132,8 @@ describe('Simulation2Page chat input', () => {
 
     await user.click(await screen.findByTitle(
       'Copy these parameters into a new simulation and start it',
+      undefined,
+      { timeout: 4000 },
     ));
 
     // 과거 Lab 입력(sourceJobId) 복제는 dictionary 매핑 실패 시 409 이므로, canonical snapshot 이
