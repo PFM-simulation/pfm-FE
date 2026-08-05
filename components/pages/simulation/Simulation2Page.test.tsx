@@ -2098,19 +2098,19 @@ describe('Simulation2Page chat input', () => {
     );
   });
 
-  it('reruns a finished simulation by replaying its parameters into a new simulation', async () => {
+  it('reruns a finished simulation in the active chat session', async () => {
     const user = userEvent.setup();
     const finishedSimulation = createManualReadySimulation({ status: 'completed' });
     const createdSimulation = createManualReadySimulation({
       simulationId: 'sim-2',
-      chatSessionId: 'session-2',
+      chatSessionId: 'session-1',
       status: 'draft',
       parameters: {},
       isExecutable: false,
     });
     const replayedSimulation = createManualReadySimulation({
       simulationId: 'sim-2',
-      chatSessionId: 'session-2',
+      chatSessionId: 'session-1',
     });
     mockRestoredSession(finishedSimulation);
     mocks.getSimulation.mockImplementation(async (simulationId: string) => (
@@ -2139,9 +2139,11 @@ describe('Simulation2Page chat input', () => {
     // 과거 Lab 입력(sourceJobId) 복제는 dictionary 매핑 실패 시 409 이므로, canonical snapshot 이
     // 있으면 현재 파라미터를 새 시뮬레이션에 다시 저장하는 경로를 쓴다.
     await waitFor(() => {
-      expect(mocks.createSimulation).toHaveBeenCalledWith({ title: 'Old Simulation' });
+      expect(mocks.createSimulation).toHaveBeenCalledWith({
+        title: 'Old Simulation',
+        chatSessionId: 'session-1',
+      });
     });
-    expect(mocks.createSimulation.mock.calls.at(-1)?.[0]).not.toHaveProperty('chatSessionId');
     expect(mocks.createSimulation.mock.calls.at(-1)?.[0]).not.toHaveProperty('sourceJobId');
     await waitFor(() => {
       expect(mocks.replaceManualSimulationParameters).toHaveBeenCalledWith('sim-2', {
@@ -2152,7 +2154,7 @@ describe('Simulation2Page chat input', () => {
         parameters: manualInputTemplateDetail.requestPayload.parameters,
       });
     });
-    expect(mocks.routerReplace).toHaveBeenCalledWith('/simulation2?session=session-2');
+    expect(mocks.routerReplace).not.toHaveBeenCalled();
 
     fireEvent.change(await screen.findByRole('textbox', { name: /Job title/ }), {
       target: { value: 'Repeat baseline' },

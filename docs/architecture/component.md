@@ -1,5 +1,11 @@
 # 컴포넌트 및 모듈 문서 - pfm-FE
 
+## 2026-08-04 Admin System Tab Restoration
+
+- `AdminPage3`는 System, Requests, Users, Simulations, CMS Posts, CMS Content, CMS Assets, Feedback Sheets 탭을 렌더링한다. System 탭은 `AdminOverviewPanel`을 통해 node monitoring 상태만 표시한다.
+- `adminUrlState`는 `overview`를 유효한 tab으로 허용하고 기본 tab으로 사용한다. 잘못된 tab 값도 `overview`로 정규화한다.
+- Node monitoring query는 관리자 인증이 완료되고 `overview` 탭이 활성화된 경우에만 실행한다. 패널은 조회 상태와 refresh intent만 받고 API 호출은 page/query 경계가 소유한다.
+
 ## 2026-08-03 Admin Console Navigation and User Email Layout
 
 - `AdminPage3`는 Requests, Users, Simulations, CMS Posts, CMS Content, CMS Assets, Feedback Sheets만 렌더링한다. System/node monitoring은 관리자 콘솔의 책임이 아니다.
@@ -24,7 +30,7 @@
 - `ParameterPanel`은 입력 템플릿 dropdown을 `Lab 서버 기본 템플릿`, `빈 템플릿`, `과거 실험 기록`의 세 `optgroup`으로 렌더링한다. Lab 그룹은 동적 template 목록이고 나머지 두 그룹은 action item 하나씩이다. TDB 선택은 dropdown 밖에 별도 control로 두며, 공식 case가 선택된 뒤 `ParameterPanel`의 template/합금 설정 영역과 `PreRunReviewDialog`의 실행 자원 영역에 같은 값을 표시한다.
 - `HistoricalExperimentImportDialog`는 과거 기록 item 선택 직후 자동으로 열리고 왼쪽 Job 목록과 오른쪽 actual Lab input file preview를 렌더링한다. 원문 preview는 선택을 돕는 보조 조회이며 실패해도 import를 차단하지 않는다. `불러오기` intent에서 payload를 조회하되 frontend compatibility validation 없이 backend simulation 생성 흐름으로 전달한다.
 - `lib/api/jobs.ts`가 `/job-inputs`, `/jobs/{jobId}/input`, `/jobs/{jobId}/input-payload` DTO/endpoint를 소유한다.
-- `Simulation2Page`는 historical `sourceJobId` simulation 생성과 backend canonical snapshot hydration을 orchestration한다.
+- `Simulation2Page`는 historical `sourceJobId` simulation 생성과 backend canonical snapshot hydration을 orchestration한다. 완료 simulation의 parameter replay는 현재 `chatSessionId`를 create request에 유지하고, 같은 session이 확인될 때만 workflow를 새 simulation으로 교체한다. 새 chat session으로 자동 route 전환하지 않는다.
 - `createManualSimulationParameterDraft`는 빈 템플릿 item의 dictionary empty-form view model을 만든다. 가짜 `inputTemplate`을 domain/API DTO에 넣지 않으며 official Lab template 선택 전에는 저장과 실행을 차단한다.
 
 ## 2026-07-25 Lab Runtime Dynamic Parameter Boundaries

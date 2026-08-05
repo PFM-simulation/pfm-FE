@@ -89,14 +89,14 @@
   2. 복제 방식은 두 가지이며 순서가 계약상 중요하다.
      - **Parameter replay (기본)**: 현재 화면의 editable snapshot(없으면 서버 canonical snapshot)이 current dictionary 계약을 만족하면 `POST /api/v1/simulations`에 `{ title }`만 보내 draft를 만들고, 이어서 `PUT /api/v1/simulations/{새 id}/parameters`로 그 snapshot을 그대로 다시 저장한다. 값과 version이 모두 current dictionary 기준이라 항상 재현 가능하며, 사용자가 종료된 실행 화면에서 바꿔 둔 값도 그대로 반영된다.
      - canonical snapshot이 없는 legacy/LLM 완료 simulation은 재실행을 제공하지 않는다. `sourceJobId` 기반 과거 입력 복제는 current dictionary로 매핑할 수 없는 이름 때문에 `409 HISTORICAL_INPUT_MAPPING_REQUIRED`가 반복될 수 있으므로 자동 폴백으로 호출하지 않고, 별도의 과거 실험 불러오기 UI에서 사용자가 호환성을 확인하는 명시적 흐름으로만 유지한다.
-  3. 두 경로 모두 `chatSessionId`는 보내지 않는다. 한 chat session에는 simulation이 하나만 연결되므로 보내면 `409`이며, backend가 빈 session을 생성해 반환한다. 원본 job, 원본 simulation, Lab 작업은 변경되지 않는다.
-  4. 복제본의 `GET /input-preview`와 새 session 메타를 조회해 workflow, editable snapshot, 세션 헤더를 복제본 기준으로 교체하고 `/simulation2?session={새 세션}`으로 이동한다. 이동 후 세션 복원 effect는 이미 같은 세션을 가리키므로 재조회하지 않는다.
+  3. 현재 chat session이 있으면 parameter replay의 `POST /simulations`에 같은 `chatSessionId`를 보낸다. backend는 종료된 기존 simulation을 새 simulation으로 교체·귀속하고 동일한 chat session id를 응답해야 한다. 프론트는 응답이 다른 session id를 반환하면 세션/워크플로를 바꾸지 않고 오류로 중단한다. session이 없는 독립 진입에서만 `chatSessionId`를 생략해 backend 자동 session 생성을 허용한다.
+  4. 복제본의 `GET /input-preview`와 현재 session 메타를 조회해 workflow, editable snapshot, 세션 헤더를 복제본 기준으로 교체한다. 기존 chat history와 URL은 유지하며, backend가 현재 session을 보장하지 못한 경우 새 session으로 자동 이동하지 않는다.
   5. 복제본이 `isExecutable=true`이고 canonical 계약을 만족하면 복제본 기준 검토 snapshot으로 실행 검토 dialog를 연다. 이후는 기존 Job 제출 흐름과 같다. 매핑이 불완전하면 dialog를 열지 않고 `Parameters` 탭에서 누락 항목을 보완·저장하게 한다.
 - Validation: 파라미터 유효성과 과거 입력 매핑 가능 여부는 backend가 authoritative하게 판정한다. frontend는 `labJobId` 유무나 매핑 실패 이유를 추측하지 않고 오류를 그대로 노출한다.
 - Empty state: canonical snapshot도 없고 복제할 terminal job도 없으면 실행하지 않고 안내만 표시한다.
-- Error state: create/PUT/목록/preview 오류는 `normalizeApiError` 메시지와 code·status로 표시하고 job을 제출하지 않는다. replay 경로에서 `PUT`이 실패하면 방금 만든 빈 draft가 남을 수 있으며, 사용자는 원래 세션에 머문다.
+- Error state: create/PUT/목록/preview 오류는 `normalizeApiError` 메시지와 code·status로 표시하고 job을 제출하지 않는다. replay 경로에서 `PUT` 또는 동일 session 귀속 검증이 실패하면 방금 만든 빈 draft가 남을 수 있으며, 사용자는 원래 세션에 머문다. 기존 backend가 여전히 'session당 simulation 하나' 정책으로 409를 반환하면 backend contract를 먼저 배포해야 한다.
 - Retry or recovery: 복제 실패 후에도 원본 세션 상태는 유지되므로 다시 시도할 수 있다. 복제 성공 뒤 서버 snapshot이 바뀌면 기존 검토 재확인 규칙을 그대로 적용한다.
-- Side effects: 새 simulation과 새 빈 chat session이 생성되므로 session/simulation 목록 refresh key를 갱신한다.
+- Side effects: 새 simulation을 만들고 현재 chat session의 linked simulation을 갱신하므로 simulation/session 목록 refresh key를 갱신한다. chat history와 chat session 자체는 새로 만들지 않는다.
 - Related API: `POST /api/v1/simulations`, `PUT /api/v1/simulations/{simulationId}/parameters`, `GET /api/v1/simulations/{simulationId}/jobs`, `GET /api/v1/simulations/{simulationId}/input-preview`, `GET /api/v1/chat-sessions/{sessionId}`, `POST /api/v1/simulations/{simulationId}/jobs`
 - Related DB tables: backend simulation/job/chat session tables
 
@@ -118,18 +118,19 @@
 ## 2026-06-29 Admin Console Consolidation Flow
 ### 통합 관리자 콘솔 탭 접근
 - Actor: PFM admin user
-- Entry point: `/cmsl20043`, `/cmsl20043?tab=cms-posts`, `/cmsl20043?tab=cms-content`, `/cmsl20043?tab=feedback-sheets`
+- Entry point: `/cmsl20043`, `/cmsl20043?tab=overview`, `/cmsl20043?tab=cms-posts`, `/cmsl20043?tab=cms-content`, `/cmsl20043?tab=feedback-sheets`
 - Preconditions: 브라우저에 유효한 PFM access token이 있어야 하며 계정은 `role=admin`, `status=active`여야 한다.
 - Steps:
   1. `app/cmsl20043/page.tsx`가 `AdminPage3`를 렌더링한다.
   2. `AdminPage3`는 `getCurrentAccount()`로 `/api/v1/auth/me`를 호출해 관리자 권한을 확인한다.
-  3. URL의 `tab` query를 `adminUrlState`가 정규화한다. 허용 값은 `account-requests`, `users`, `simulations`, `cms-posts`, `cms-content`, `cms-assets`, `feedback-sheets`다.
-  4. `cms-posts` 탭은 `AdminPage`를 embedded mode로 렌더링하고 CMS 게시물 생성 form과 게시물 목록/편집/삭제 화면을 표시한다.
-  5. `cms-content` 탭은 `AdminPage2`를 embedded mode로 렌더링하고 CMS 페이지/멤버/졸업생/팝업 관리 화면을 표시한다.
-  6. `cms-assets` 탭은 `AdminCmsAssetsPanel`을 렌더링하고 CMS 자산 브라우저를 표시한다.
-  7. `feedback-sheets` 탭은 `FeedbackSheetPage`를 embedded mode로 렌더링해 버튼 단독 sheet 생성, 선택된 form metadata, 고정 5개 column 기반 row 값을 관리한다.
-  8. 기존 `/cmsl2004`와 `/cmsl20042`는 각각 `cms-posts`, `cms-content` 탭 URL로 리다이렉트한다.
-- Validation: 제거된 `overview`와 허용되지 않는 tab 값은 `account-requests`로 정규화한다. CMS mutation request body는 `lib/api/cms.ts`가 `{ data }` 또는 `{ content }` wrapper로 만들며 admin resource 생성/수정에서 legacy media field(`image_url`, `thumbnail_url`, `attachments`)를 제거한다. CMS admin 파일 입력은 `CmsAssetPickerDialog`에서 저장 폴더를 선택한 뒤 `/api/v1/admin/cms/assets/uploads`로 업로드하고 asset ID를 저장한다. 새 게시물/콘텐츠 파일은 `attachment_asset_ids`, `thumbnail_asset_id`, `image_asset_id`를 우선 사용한다.
+  3. URL의 `tab` query를 `adminUrlState`가 정규화한다. 허용 값은 `overview`, `account-requests`, `users`, `simulations`, `cms-posts`, `cms-content`, `cms-assets`, `feedback-sheets`다.
+  4. `overview` System 탭은 `AdminOverviewPanel`로 worker node count/CPU usage를 표시한다.
+  5. `cms-posts` 탭은 `AdminPage`를 embedded mode로 렌더링하고 CMS 게시물 생성 form과 게시물 목록/편집/삭제 화면을 표시한다.
+  6. `cms-content` 탭은 `AdminPage2`를 embedded mode로 렌더링하고 CMS 페이지/멤버/졸업생/팝업 관리 화면을 표시한다.
+  7. `cms-assets` 탭은 `AdminCmsAssetsPanel`을 렌더링하고 CMS 자산 브라우저를 표시한다.
+  8. `feedback-sheets` 탭은 `FeedbackSheetPage`를 embedded mode로 렌더링해 버튼 단독 sheet 생성, 선택된 form metadata, 고정 5개 column 기반 row 값을 관리한다.
+  9. 기존 `/cmsl2004`와 `/cmsl20042`는 각각 `cms-posts`, `cms-content` 탭 URL로 리다이렉트한다.
+- Validation: 허용되지 않는 tab 값은 `overview`로 정규화한다. Node monitoring query는 관리자 인증과 `overview` 활성 상태에서만 실행한다. CMS mutation request body는 `lib/api/cms.ts`가 `{ data }` 또는 `{ content }` wrapper로 만들며 admin resource 생성/수정에서 legacy media field(`image_url`, `thumbnail_url`, `attachments`)를 제거한다. CMS admin 파일 입력은 `CmsAssetPickerDialog`에서 저장 폴더를 선택한 뒤 `/api/v1/admin/cms/assets/uploads`로 업로드하고 asset ID를 저장한다. 새 게시물/콘텐츠 파일은 `attachment_asset_ids`, `thumbnail_asset_id`, `image_asset_id`를 우선 사용한다.
 - Empty state: CMS 목록이 비어 있으면 각 embedded 화면의 기존 empty/loading state를 사용한다.
 - Error state: 관리자 인증 실패는 `AdminGuardMessage`에서 `/pfm_chat/login` 이동 액션을 표시한다. CMS API 실패는 기존 form/list 오류 표시를 사용한다.
 - Permission behavior: 최종 권한 검증은 backend admin CMS/admin API가 수행한다. UI guard는 관리자 화면 노출을 제어하는 보조 경계다.
@@ -139,22 +140,23 @@
 - Related DB tables: backend 인증 및 CMS 테이블
 
 ## 2026-07-06 Node Monitoring Flow
-### Simulation 권한형 Nodes 탭
+### Admin System 탭과 Simulation 권한형 Nodes 탭
 - Actor: PFM admin user 또는 `kmu_cmsl` user
-- Entry point: `/simulation2`의 `Nodes` 탭
-- Preconditions: 브라우저에 유효한 PFM access token이 있고 계정은 `status=active`, `emailVerified=true`여야 한다. Simulation `Nodes` 탭은 `role=admin` 또는 `role=kmu_cmsl`일 때만 보인다.
+- Entry point: `/cmsl20043?tab=overview`, `/simulation2`의 `Nodes` 탭
+- Preconditions: 브라우저에 유효한 PFM access token이 있고 계정은 `status=active`, `emailVerified=true`여야 한다. Admin 콘솔은 `role=admin`만 접근 가능하며, Simulation `Nodes` 탭은 `role=admin` 또는 `role=kmu_cmsl`일 때만 보인다.
 - Steps:
-  1. `/simulation2`는 `ProtectedPfmRoute`의 `/auth/me` 응답 role을 `Simulation2Page`에 전달한다.
-  2. `Simulation2Page`는 `canAccessNodeMonitoring(role)`이 true일 때만 `WorkbenchTabs`에 `Nodes` 탭을 렌더링한다.
-  3. 일반 `user` role은 `Nodes` 탭을 볼 수 없고, `nodeMonitoring` tab state가 들어와도 `chat` 탭으로 되돌린다.
-  4. `Nodes` 탭이 활성화되면 `NodeMonitoringQueryPanel`이 `GET /api/v1/admin/nodes/count`와 `GET /api/v1/admin/nodes/cpu-usage`를 호출한다.
-  5. `NodeMonitoringPanel`은 live node count, checkedAt, reserved CPUs per node와 node별 CPU/slot/load average를 표시한다. Phone에서는 KPI/요약 card와 펼침 상세를 사용하고 실제 table은 숨기며, tablet 이상에서는 비교용 semantic table을 사용한다.
+  1. `AdminPage3`는 `overview` System 탭이 활성화되고 관리자 권한이 확인되면 node monitoring query를 실행한다.
+  2. `/simulation2`는 `ProtectedPfmRoute`의 `/auth/me` 응답 role을 `Simulation2Page`에 전달한다.
+  3. `Simulation2Page`는 `canAccessNodeMonitoring(role)`이 true일 때만 `WorkbenchTabs`에 `Nodes` 탭을 렌더링한다.
+  4. 일반 `user` role은 `Nodes` 탭을 볼 수 없고, `nodeMonitoring` tab state가 들어와도 `chat` 탭으로 되돌린다.
+  5. `Nodes` 탭이 활성화되면 `NodeMonitoringQueryPanel`이 `GET /api/v1/admin/nodes/count`와 `GET /api/v1/admin/nodes/cpu-usage`를 호출한다.
+  6. `NodeMonitoringPanel`은 live node count, checkedAt, reserved CPUs per node와 node별 CPU/slot/load average를 표시한다. Phone에서는 KPI/요약 card와 펼침 상세를 사용하고 실제 table은 숨기며, tablet 이상에서는 비교용 semantic table을 사용한다.
 - Validation: frontend role check는 탭 노출 제어용이다. 최종 권한 검증은 backend node monitoring API가 수행한다.
 - Empty state: CPU usage 응답의 `nodes`가 비어 있으면 node metrics empty row를 표시한다.
 - Error state: node count 또는 CPU usage API 실패는 panel alert와 API error details로 표시한다.
 - Permission behavior: `kmu_cmsl`은 Admin 콘솔/CMS에 접근할 수 없지만, backend 계약과 frontend role gate에 따라 node monitoring과 Feedback Form 작성·관리 화면을 사용할 수 있다.
 - Retry or recovery: node monitoring query는 활성 화면에서 15초 refetch interval을 사용하며 사용자가 Refresh 버튼으로 즉시 재조회할 수 있다.
-- Side effects: `/cmsl20043` 관리자 콘솔은 node monitoring 및 system health/readiness endpoint를 호출하지 않는다.
+- Side effects: Admin System 탭과 Simulation Nodes 탭은 각각 활성 상태에서만 node monitoring을 조회하며, 비관리자/비허용 role에는 관련 query를 실행하지 않는다.
 - Related API: `GET /api/v1/auth/me`, `GET /api/v1/admin/nodes/count`, `GET /api/v1/admin/nodes/cpu-usage`
 - Related DB tables: backend users/auth tables
 
