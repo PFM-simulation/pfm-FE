@@ -102,6 +102,10 @@ import {
   parseCustomFieldSelection,
 } from './vtkCustomField';
 import {
+  ELECTRIC_POTENTIAL_FIELD,
+  isElectricPotentialField,
+} from './electricPotentialSource';
+import {
   buildCameraAxisOverlayVectors,
   type VtkCameraAxisOverlayVector,
 } from './vtkCameraAxes';
@@ -2221,6 +2225,14 @@ export function VtkResultViewer({
     : null;
   const cacheFieldName = customFieldSpec?.referencedFields[0]
     ?? (isCustomFieldSelection(fieldName) ? null : fieldName);
+  const electricPotentialMetadataField = useMemo(() => {
+    if (!isElectricPotentialField(cacheFieldName)) return cacheFieldName;
+
+    const regularFields = fieldsAvailable.filter(field => (
+      field !== ELECTRIC_POTENTIAL_FIELD && !isCustomFieldSelection(field)
+    ));
+    return regularFields.find(field => field === 'phase') ?? regularFields[0] ?? null;
+  }, [cacheFieldName, fieldsAvailable]);
   const supplementalFieldNames = useMemo(
     () => customFieldSpec?.referencedFields.slice(1) ?? [],
     [customFieldSpec],
@@ -2229,9 +2241,10 @@ export function VtkResultViewer({
   const cache = useVtkTimestepCache({
     resultId,
     fieldName: cacheFieldName,
-    enabled: cacheFieldName !== null,
-    cachePreviousSteps: cachePreferences.previousSteps,
-    cacheNextSteps: cachePreferences.nextSteps,
+    metadataFieldName: electricPotentialMetadataField,
+    enabled: cacheFieldName !== null && electricPotentialMetadataField !== null,
+    cachePreviousSteps: isElectricPotentialField(cacheFieldName) ? 0 : cachePreferences.previousSteps,
+    cacheNextSteps: isElectricPotentialField(cacheFieldName) ? 0 : cachePreferences.nextSteps,
     timestepStride: timestepJumpSize,
   });
   const { prefetchBufferedTimesteps, setCurrentTimestep, timesteps } = cache;
