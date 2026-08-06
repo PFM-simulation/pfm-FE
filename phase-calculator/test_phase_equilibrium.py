@@ -1,7 +1,13 @@
 from __future__ import annotations
 
+import sys
 import unittest
+from pathlib import Path
 
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from api.phase_calculator import calculate_payload
 from phase_equilibrium import (
     PhaseCalculationError,
     calculate_possible_phases,
@@ -11,6 +17,20 @@ from phase_equilibrium import (
 
 
 class PossiblePhaseCalculatorTest(unittest.TestCase):
+    def test_vercel_python_function_uses_the_same_calculator(self) -> None:
+        status, result = calculate_payload(
+            {
+                "alloy_system": "Al-Si",
+                "composition": {"SI": 7},
+                "composition_basis": "weight_percent",
+            }
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(
+            {phase["name"] for phase in result["possible_phases"]},
+            {"DIAMOND_A4", "FCC_A1", "LIQUID"},
+        )
+
     def test_config_matches_the_embedded_calculator_contract(self) -> None:
         config = phase_calculator_config()
         self.assertEqual(

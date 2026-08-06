@@ -1,3 +1,11 @@
 {
-  "framework": "nextjs"
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nextjs",
+  "functions": {
+    "api/phase_calculator.py": {
+      "maxDuration": 60,
+      "includeFiles": "phase-calculator/**",
+      "excludeFiles": "{node_modules/**,.next/**,tests/**,**/*.test.py}"
+    }
+  }
 }

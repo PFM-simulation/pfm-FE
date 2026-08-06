@@ -99,8 +99,11 @@ export function runPossiblePhaseCalculation(
     });
     child.on('error', (error) => {
       clearTimeout(timeout);
+      const setupHint = error.message.includes('ENOENT')
+        ? ' 프로젝트 루트에서 npm run setup:phase-calculator를 실행해 주세요.'
+        : '';
       reject(new PhaseCalculatorProcessError(
-        `PyCalphad 실행 환경을 시작할 수 없습니다: ${error.message}`,
+        `PyCalphad 실행 환경을 시작할 수 없습니다: ${error.message}.${setupHint}`,
         'PHASE_CALCULATION_UNAVAILABLE',
         503,
       ));

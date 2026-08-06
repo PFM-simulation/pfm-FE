@@ -11,6 +11,7 @@
 ## Prerequisites
 
 - Node.js 24.12.0 and npm 11.6.2
+- Python 3.12 for the standalone local PyCalphad phase calculator
 - We recommend using nvm: [nvm Installation Guide](https://github.com/nvm-sh/nvm#installing-and-updating)
 
 ## Getting Started
@@ -21,6 +22,7 @@
 nvm install 24.12.0
 nvm use 24.12.0
 npm install
+npm run setup:phase-calculator
 ```
 
 ### Environment Variables
