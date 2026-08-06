@@ -8,8 +8,33 @@ import {
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
 
 const MAX_REQUEST_BYTES = 16 * 1024;
+
+function shouldUseVercelPythonRuntime(): boolean {
+  return process.env.VERCEL === '1' || typeof process.env.VERCEL_ENV === 'string';
+}
+
+async function forwardToVercelPythonRuntime(
+  request: NextRequest,
+  rawBody: string,
+): Promise<NextResponse> {
+  const runtimeUrl = new URL('/api/phase_calculator', request.url);
+  const response = await fetch(runtimeUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: rawBody,
+    cache: 'no-store',
+  });
+  return new NextResponse(await response.text(), {
+    status: response.status,
+    headers: {
+      'Content-Type': response.headers.get('Content-Type') ?? 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+    },
+  });
+}
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
@@ -22,6 +47,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }
 
     const payload = JSON.parse(rawBody) as PossiblePhaseRequest;
+    if (shouldUseVercelPythonRuntime()) {
+      return await forwardToVercelPythonRuntime(request, rawBody);
+    }
     const result = await runPossiblePhaseCalculation(payload);
     return NextResponse.json(result, {
       status: 200,

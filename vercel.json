@@ -7,11 +7,5 @@
       "includeFiles": "phase-calculator/**",
       "excludeFiles": "{node_modules/**,.next/**,tests/**,**/*.test.py}"
     }
-  },
-  "rewrites": [
-    {
-      "source": "/api/phase-calculator/possible-phases",
-      "destination": "/api/phase_calculator"
-    }
-  ]
+  }
 }

@@ -2,7 +2,7 @@
 
 This directory is the frontend project's self-contained possible-phase calculation runtime. It does not call the Lab server, port 8721, or any existing simulation API.
 
-Local Next.js development uses the isolated virtual environment below. Vercel deployments route the same public endpoint to `api/phase_calculator.py`, where Vercel installs the root `requirements.txt` into its Python 3.12 runtime. The browser always calls `/api/phase-calculator/possible-phases`.
+Local Next.js development uses the isolated virtual environment below. On Vercel, the public Next.js endpoint forwards to the project-internal `api/phase_calculator.py` Python Function, where Vercel installs the root `requirements.txt` into its Python 3.12 runtime. The browser always calls `/api/phase-calculator/possible-phases`.
 
 ## Setup
 
