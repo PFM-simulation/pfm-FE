@@ -6,12 +6,19 @@ import {
   listResultFieldTimesteps,
   type ResultFieldTimestepContentResponse,
 } from '@/lib/api/results';
+import { loadElectricPotentialContent } from './electricPotentialSource';
 import { VtkRequestCache } from './VtkRequestCache';
 
 vi.mock('@/lib/api/results', () => ({
   getResultFieldTimestepContent: vi.fn(),
   listResultFieldTimestepLabels: vi.fn(),
   listResultFieldTimesteps: vi.fn(),
+}));
+
+vi.mock('./electricPotentialSource', () => ({
+  ELECTRIC_POTENTIAL_FIELD: 'ElectricPotential',
+  isElectricPotentialField: (fieldName: string | null | undefined) => fieldName === 'ElectricPotential',
+  loadElectricPotentialContent: vi.fn(),
 }));
 
 function createDeferred<T>() {
@@ -43,6 +50,7 @@ describe('VtkRequestCache', () => {
   const listTimestepLabelsMock = vi.mocked(listResultFieldTimestepLabels);
   const listTimestepsMock = vi.mocked(listResultFieldTimesteps);
   const getContentMock = vi.mocked(getResultFieldTimestepContent);
+  const getElectricPotentialContentMock = vi.mocked(loadElectricPotentialContent);
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -68,6 +76,30 @@ describe('VtkRequestCache', () => {
     await expect(cache.getContent('result-1', 'phase', 3, { includePieces: true }))
       .resolves.toBe(content);
     expect(getContentMock).toHaveBeenCalledTimes(1);
+
+    cache.clear();
+  });
+
+  it('routes ElectricPotential through one shared Dohyen request', async () => {
+    const electricContent = {
+      ...buildContent(10000),
+      field: 'ElectricPotential_V',
+      filename: 'ElectricPotential_V_00010000.pvtr',
+    };
+    getElectricPotentialContentMock.mockResolvedValue(electricContent);
+    const cache = new VtkRequestCache();
+
+    const metadataRequest = cache.getContent('result-1', 'ElectricPotential', 10000, {
+      includePieces: false,
+    });
+    const pieceRequest = cache.getContent('result-1', 'ElectricPotential', 10000, {
+      includePieces: true,
+    });
+
+    await expect(metadataRequest).resolves.toBe(electricContent);
+    await expect(pieceRequest).resolves.toBe(electricContent);
+    expect(getElectricPotentialContentMock).toHaveBeenCalledTimes(1);
+    expect(getResultFieldTimestepContent).not.toHaveBeenCalled();
 
     cache.clear();
   });

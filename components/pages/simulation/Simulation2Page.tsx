@@ -47,6 +47,7 @@ import {
   type VisualizationSplitMode,
 } from '@/components/simulation/viewer/visualizationSplitLayout';
 import { useVtkCachePreferences } from '@/components/simulation/viewer/useVtkCachePreferences';
+import { getResultVisualizationFields } from '@/components/simulation/viewer/visualizationFields';
 import {
   createChatSession,
   didChatMessageUpdateSimulationDraft,
@@ -83,7 +84,6 @@ import {
 import {
   getResult,
   listSimulationResults,
-  type ResultDetail,
   type ResultSummary,
 } from '@/lib/api/results';
 import { ApiError } from '@/lib/apiClient';
@@ -247,29 +247,6 @@ function pickLatestCompletedResult(results: ResultSummary[]): ResultSummary | nu
   return [...completed].sort((a, b) =>
     new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
   )[0];
-}
-
-function isNonEmptyString(value: unknown): value is string {
-  return typeof value === 'string' && value.trim().length > 0;
-}
-
-function getResultFieldCandidates(result: ResultDetail): string[] {
-  const candidates: string[] = [];
-  const fields = result.summary?.fields;
-  if (Array.isArray(fields)) {
-    candidates.push(...fields.filter(isNonEmptyString));
-  }
-
-  const fieldSummaries = result.summary?.fieldSummaries;
-  if (Array.isArray(fieldSummaries)) {
-    candidates.push(
-      ...fieldSummaries
-        .map(field => field.fieldName)
-        .filter(isNonEmptyString),
-    );
-  }
-
-  return Array.from(new Set(candidates.map(field => field.trim()).filter(Boolean)));
 }
 
 function pickDefaultVisualizationField(fields: string[], preferredField?: string | null): string | null {
@@ -1473,7 +1450,7 @@ export function Simulation2Page({
     setWorkflow(prev => ({ ...prev, stage: 'visualizing', currentStep: statusLabels.visualizing }));
     try {
       const resultDetail = await getResult(resultId);
-      const fieldCandidates = getResultFieldCandidates(resultDetail);
+      const fieldCandidates = getResultVisualizationFields(resultDetail);
       const field = pickDefaultVisualizationField(fieldCandidates, preferredField);
       if (!field) {
         setSelectedResultField(null);

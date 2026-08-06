@@ -36,6 +36,7 @@ type InFlightTimestepRequest = {
 interface UseVtkTimestepCacheParams {
   resultId: string | null;
   fieldName: string | null;
+  metadataFieldName?: string | null;
   enabled?: boolean;
   cachePreviousSteps?: number;
   cacheNextSteps?: number;
@@ -274,6 +275,7 @@ function pruneTimestepCache(
 export function useVtkTimestepCache({
   resultId,
   fieldName,
+  metadataFieldName = fieldName,
   enabled = true,
   cachePreviousSteps = VTK_CACHE_DEFAULT_PREVIOUS_STEPS,
   cacheNextSteps = VTK_CACHE_DEFAULT_NEXT_STEPS,
@@ -419,7 +421,7 @@ export function useVtkTimestepCache({
   }, [resultId, fieldName, resetCache]);
 
   const refreshMetadata = useCallback(async (options: RefreshMetadataOptions = {}) => {
-    if (!canLoad || !resultId || !fieldName) return;
+    if (!canLoad || !resultId || !fieldName || !metadataFieldName) return;
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
 
     const requestResourceVersion = resourceVersionRef.current;
@@ -435,7 +437,7 @@ export function useVtkTimestepCache({
       setMetadataError(null);
     }
     try {
-      const response = await requestCache.getTimesteps(resultId, fieldName, {
+      const response = await requestCache.getTimesteps(resultId, metadataFieldName, {
         refresh: options.refresh !== false,
       });
       if (!isLatestRequest()) return;
@@ -465,7 +467,7 @@ export function useVtkTimestepCache({
         setMetadataPending(false);
       }
     }
-  }, [canLoad, fieldName, requestCache, resultId]);
+  }, [canLoad, fieldName, metadataFieldName, requestCache, resultId]);
 
   useEffect(() => {
     if (!canLoad) return;
