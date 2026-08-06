@@ -1186,8 +1186,8 @@ describe('Simulation2Page chat input', () => {
     await waitFor(() => {
       expect(mocks.getSimulationParameterDictionary).toHaveBeenCalledTimes(2);
     });
-    const alloyElements = await screen.findByRole('textbox', { name: 'Alloy element' });
-    expect(alloyElements).toHaveValue('');
+    expect(await screen.findByRole('button', { name: 'Select Al (Aluminum)' }))
+      .toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByRole('textbox', { name: 'Cooling rate' }))
       .toHaveValue('');
 
@@ -1198,8 +1198,10 @@ describe('Simulation2Page chat input', () => {
     // Selecting a case starts every value at the dictionary-skeleton null
     // baseline, not the case's template defaults, so untouched rows don't
     // get sent as a non-null PUT value that would overwrite legacy data.
-    const labAlloyElements = await screen.findByRole('textbox', { name: 'Alloy element' });
-    expect(labAlloyElements).toHaveValue('');
+    expect(await screen.findByRole('button', { name: 'Remove Al (Aluminum)' }))
+      .toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Remove Si (Silicon)' }))
+      .toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('textbox', { name: 'Cooling rate' })).toHaveValue('');
 
     // 공식 case 를 고르면 수동 파라미터 창에서 바로 TDB catalog 를 불러오고,
@@ -1211,7 +1213,7 @@ describe('Simulation2Page chat input', () => {
     await user.selectOptions(panelTdbSelect, 'NdFeB.tdb');
     expect(panelTdbSelect).toHaveValue('NdFeB.tdb');
 
-    await user.type(labAlloyElements, 'Al,Si,Fe');
+    await user.click(screen.getByRole('button', { name: 'Select Fe (Iron)' }));
 
     await waitFor(() => {
       expect(usePfmParameterDraftStore.getState().getParameterDraft(null)?.params.parameters)
@@ -1402,7 +1404,10 @@ describe('Simulation2Page chat input', () => {
         sourceJobId: 'past-job-1',
       });
     });
-    expect(await screen.findByRole('textbox', { name: 'Alloy element' })).toHaveValue('Al,Si');
+    expect(await screen.findByRole('button', { name: 'Remove Al (Aluminum)' }))
+      .toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Remove Si (Silicon)' }))
+      .toHaveAttribute('aria-pressed', 'true');
   });
 
   it('keeps the active chat session when a template is selected and the first manual snapshot is saved', async () => {
@@ -1542,8 +1547,9 @@ describe('Simulation2Page chat input', () => {
     // The stale draft's identity no longer matches the freshly-fetched template
     // (template-v0 vs template-v1), so it's discarded in favor of a fresh
     // null-baseline draft for the current template rather than being restored.
-    expect(await screen.findByRole('textbox', { name: 'Alloy element' }))
-      .toHaveValue('');
+    expect(await screen.findByRole('button', { name: 'Remove Al (Aluminum)' }))
+      .toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('Using case defaults')).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Cooling rate' }))
       .toHaveValue('');
 

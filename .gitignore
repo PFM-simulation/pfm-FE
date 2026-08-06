@@ -116,6 +116,7 @@ Microsoft/
 __pycache__/
 *.py[cod]
 *.py.b64
+.phase-calculator-venv/
 
 # --- Local scratch files ---
 Ctempfilelist.txt

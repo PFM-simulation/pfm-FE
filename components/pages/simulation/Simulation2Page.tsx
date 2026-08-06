@@ -120,6 +120,10 @@ import {
   matchesManualInputTemplate,
 } from './simulation2/simulationParameterMappers';
 import { ResultWorkspace } from './simulation2/ResultWorkspace';
+import {
+  expandLegacyWeightFractionValues,
+  validateWeightFractionLiterals,
+} from './simulation2/parameterNumericDraft';
 import { useJobMonitorSession } from './simulation2/useJobMonitorSession';
 import {
   canReplaceManualParameters,
@@ -1901,6 +1905,25 @@ export function Simulation2Page({
   }, [moveParameterDraft, t, workflow.chatSessionId, workflow.simulationId]);
 
   const updateSimulationParameters = useCallback(async (params: EditableSimulationParameters) => {
+    const compositionValidationError = validateWeightFractionLiterals(
+      expandLegacyWeightFractionValues(
+        params.parameters
+          .filter(parameter => parameter.parameterName === 'Weight fraction of alloy element')
+          .map(parameter => parameter.value),
+      ),
+    );
+    if (compositionValidationError) {
+      const message = compositionValidationError === 'sum'
+        ? '첨가 원소 조성의 합은 1보다 작아야 합니다.'
+        : '조성은 0 이상 1 미만의 중량 분율, E/D 지수 표기 또는 % 값으로 입력해주세요.';
+      setError(message);
+      setWorkflow(prev => ({
+        ...prev,
+        error: message,
+        currentStep: message,
+      }));
+      return null;
+    }
     const requestBody = buildReplaceManualSimulationParametersBody(params);
     if (!requestBody) {
       setError('공식 입력 템플릿을 선택한 뒤 파라미터를 저장해주세요.');

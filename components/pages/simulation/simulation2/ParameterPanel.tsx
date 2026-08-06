@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 
 import {
   AlertTriangle,
@@ -20,6 +20,10 @@ import {
   normalizeApiError,
   type ValidationErrorItem,
 } from '@/lib/api/errors';
+import {
+  calculatePossiblePhases,
+  type PossiblePhaseRequest,
+} from '@/lib/api/phaseCalculator';
 import type { SimulationInputTemplateSummary } from '@/lib/api/simulations';
 import { cn } from '@/lib/utils';
 
@@ -34,6 +38,15 @@ import {
   REPEATABLE_PARAMETER_NAMES,
   UNCATEGORIZED_PARAMETER_CATEGORY_ID,
 } from './parameterCategories';
+import {
+  expandLegacyWeightFractionValues,
+  validateWeightFractionLiterals,
+} from './parameterNumericDraft';
+import { PeriodicTableCompositionEditor } from './PeriodicTableCompositionEditor';
+import {
+  PossiblePhasesPanel,
+  type PossiblePhaseCalculationState,
+} from './PossiblePhasesPanel';
 import { getManualParameterIdentityKey } from './simulationParameterMappers';
 import styles from './ParameterPanel.module.css';
 
@@ -167,9 +180,13 @@ export function ParameterPanel({
   const { language, t } = useOptionalLanguage();
   const fieldIdPrefix = useId();
   const lastAutoFocusedTemplateRef = useRef<string | null>(null);
+  const phaseCalculationRequestRef = useRef(0);
   const listParameterNamesRef = useRef(new Set<string>());
   const activeListParameterNamesRef = useRef(new Set<string>());
   const [listInputDrafts, setListInputDrafts] = useState<Record<string, string>>({});
+  const [phaseCalculation, setPhaseCalculation] = useState<PossiblePhaseCalculationState>({
+    status: 'idle',
+  });
   const [expandedParameterGroups, setExpandedParameterGroups] = useState<string[]>([
     ...PARAMETER_CATEGORY_DEFINITIONS.map(category => category.id),
     UNCATEGORIZED_PARAMETER_CATEGORY_ID,
@@ -207,6 +224,13 @@ export function ParameterPanel({
   const shouldShowParameterFields = hasTemplate
     || (isBlankTemplateSelected && editableParams.parameters.length > 0);
   const parameterGroups = groupParametersByCategory(editableParams.parameters);
+  const compositionValidationError = validateWeightFractionLiterals(
+    expandLegacyWeightFractionValues(
+      editableParams.parameters
+        .filter(parameter => parameter.parameterName === 'Weight fraction of alloy element')
+        .map(parameter => parameter.value),
+    ),
+  );
   const templateLabel = language === 'ko' ? '입력 템플릿' : 'Input template';
   const alloyTypeLabel = language === 'ko' ? '합금 계열' : 'Alloy family';
   const templateChoiceHelpId = `${fieldIdPrefix}-template-choice-help`;
@@ -215,6 +239,62 @@ export function ParameterPanel({
   const tdbFileDefaultOptionLabel = templateDefaultTdbFile
     ? `${t('simulation2.parameters.tdbFileCaseDefault')} (${templateDefaultTdbFile})`
     : t('simulation2.parameters.tdbFileCaseDefault');
+  const phaseAlloySignature = JSON.stringify(
+    editableParams.parameters
+      .filter(parameter => (
+        parameter.parameterName === 'Number of alloy elements'
+        || parameter.parameterName === 'Alloy element'
+        || parameter.parameterName === 'Weight fraction of alloy element'
+      ))
+      .map(parameter => [
+        parameter.parameterName,
+        parameter.occurrence,
+        parameter.value ?? parameterDefaults?.get(getManualParameterIdentityKey(parameter)) ?? null,
+      ]),
+  );
+
+  useEffect(() => {
+    phaseCalculationRequestRef.current += 1;
+    setPhaseCalculation({ status: 'idle' });
+  }, [phaseAlloySignature]);
+
+  const handleCalculatePossiblePhases = async (request: PossiblePhaseRequest) => {
+    const requestId = phaseCalculationRequestRef.current + 1;
+    phaseCalculationRequestRef.current = requestId;
+    setPhaseCalculation({ status: 'loading' });
+    try {
+      const result = await calculatePossiblePhases(request);
+      if (phaseCalculationRequestRef.current !== requestId) return;
+
+      setPhaseCalculation({ status: 'success', result });
+      if (editableParams.parameters.some(parameter => parameter.parameterName === 'Phase')) {
+        onParameterListValueChange(
+          'Phase',
+          result.possible_phases.map(phase => phase.name),
+        );
+      }
+      const phaseCountParameter = editableParams.parameters.find(
+        parameter => parameter.parameterName === 'Number of phases',
+      );
+      if (phaseCountParameter) {
+        onParameterValueChange(
+          'Number of phases',
+          phaseCountParameter.occurrence,
+          String(result.possible_phases.length),
+        );
+      }
+    } catch (error) {
+      if (phaseCalculationRequestRef.current !== requestId) return;
+      setPhaseCalculation({
+        status: 'error',
+        message: error instanceof Error
+          ? error.message
+          : (language === 'ko'
+              ? '가능한 상 계산에 실패했습니다.'
+              : 'Possible phase calculation failed.'),
+      });
+    }
+  };
 
   const handleTemplateSelection = (value: string) => {
     if (value === IMPORT_HISTORICAL_TEMPLATE_VALUE) {
@@ -456,7 +536,33 @@ export function ParameterPanel({
                     </span>
                   </AccordionTrigger>
                   <AccordionContent className="pt-1">
-                    <div className={cn('grid gap-3', styles.catalogParameterGrid)}>
+                    {category.id === 'elements-composition' ? (
+                      <PeriodicTableCompositionEditor
+                        elementParameters={category.parameters.filter(
+                          ({ parameter }) => parameter.parameterName === 'Alloy element',
+                        )}
+                        compositionParameters={category.parameters.filter(
+                          ({ parameter }) => parameter.parameterName === 'Weight fraction of alloy element',
+                        )}
+                        countParameter={category.parameters.find(
+                          ({ parameter }) => parameter.parameterName === 'Number of alloy elements',
+                        )}
+                        parameterDefaults={parameterDefaults}
+                        language={language}
+                        disabled={isLoading || isSubmissionLocked}
+                        invalidParameterIndexes={validationParameterIndexes}
+                        compositionValidationError={compositionValidationError}
+                        isCalculatingPossiblePhases={phaseCalculation.status === 'loading'}
+                        onCalculatePossiblePhases={request => {
+                          void handleCalculatePossiblePhases(request);
+                        }}
+                        onParameterValueChange={onParameterValueChange}
+                        onParameterListValueChange={onParameterListValueChange}
+                      />
+                    ) : category.id === 'phases' ? (
+                      <PossiblePhasesPanel language={language} state={phaseCalculation} />
+                    ) : (
+                      <div className={cn('grid gap-3', styles.catalogParameterGrid)}>
                       {parameterNameGroups.map((parameterNameGroup) => {
                         if (parameterNameGroup.parameters.length > 1) {
                           listParameterNamesRef.current.add(parameterNameGroup.parameterName);
@@ -673,7 +779,8 @@ export function ParameterPanel({
                           </div>
                         );
                       })}
-                    </div>
+                      </div>
+                    )}
                   </AccordionContent>
                 </AccordionItem>
               );
@@ -682,16 +789,24 @@ export function ParameterPanel({
         )}
 
         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--pfm-border,#e2e8f0)] pt-4">
-          {!canSave && (
+          {(compositionValidationError || !canSave) && (
             <p id={saveBlockedReasonId} className="min-w-0 flex-1 break-words text-xs leading-5 text-[var(--pfm-text-muted,#64748b)]">
-              {t('simulation2.parameters.saveBlockedLocked')}
+              {compositionValidationError === 'sum'
+                ? (language === 'ko'
+                    ? '첨가 원소 조성의 합은 1보다 작아야 합니다.'
+                    : 'The sum of solute compositions must be less than 1.')
+                : compositionValidationError === 'invalid'
+                  ? (language === 'ko'
+                      ? '조성은 0 이상 1 미만의 중량 분율 또는 % 값으로 입력하세요.'
+                      : 'Enter each composition as a weight fraction from 0 to 1 or an explicit percent value.')
+                  : t('simulation2.parameters.saveBlockedLocked')}
             </p>
           )}
           <Button
             type="button"
             className="h-10 min-w-28 text-sm [@media(pointer:coarse)]:h-12"
-            disabled={isLoading || isSubmissionLocked || !canSave || !hasTemplate}
-            aria-describedby={canSave ? undefined : saveBlockedReasonId}
+            disabled={isLoading || isSubmissionLocked || !canSave || !hasTemplate || !!compositionValidationError}
+            aria-describedby={canSave && !compositionValidationError ? undefined : saveBlockedReasonId}
             onClick={() => void onSaveParameters()}
           >
             {isLoading ? t('simulation2.parameters.saving') : t('simulation2.parameters.save')}

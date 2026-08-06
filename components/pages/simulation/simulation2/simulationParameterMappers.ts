@@ -8,6 +8,13 @@ import type {
 import type { SimulationParametersDto } from '@/lib/api/sharedTypes';
 
 import type { EditableSimulationParameters } from './workflowTypes';
+import {
+  expandLegacyWeightFractionValues,
+  normalizeWeightFractionLiteral,
+  validateWeightFractionLiterals,
+} from './parameterNumericDraft';
+
+const ALLOY_COMPOSITION_PARAMETER = 'Weight fraction of alloy element';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -163,12 +170,35 @@ export function buildReplaceManualSimulationParametersBody(
     return null;
   }
 
+  const compositionValues = expandLegacyWeightFractionValues(
+    params.parameters
+      .filter(parameter => parameter.parameterName === ALLOY_COMPOSITION_PARAMETER)
+      .map(parameter => parameter.value),
+  );
+  if (validateWeightFractionLiterals(compositionValues) !== null) return null;
+
+  const normalizedCompositionParameters = compositionValues.map((value, index) => ({
+    parameterName: ALLOY_COMPOSITION_PARAMETER,
+    occurrence: index + 1,
+    value: value === null ? null : normalizeWeightFractionLiteral(value),
+  }));
+  let hasInsertedCompositionParameters = false;
+
   return {
     alloyType: params.alloyType,
     inputTemplate: params.inputTemplate,
     inputTemplateVersion: params.inputTemplateVersion,
     parameterDictionaryVersion: params.parameterDictionaryVersion,
-    parameters: params.parameters.map(cloneManualParameterValue),
+    parameters: params.parameters.flatMap((parameter) => {
+      const cloned = cloneManualParameterValue(parameter);
+      if (cloned.parameterName !== ALLOY_COMPOSITION_PARAMETER) {
+        return [cloned];
+      }
+      if (hasInsertedCompositionParameters) return [];
+      hasInsertedCompositionParameters = true;
+
+      return normalizedCompositionParameters;
+    }),
   };
 }
 
