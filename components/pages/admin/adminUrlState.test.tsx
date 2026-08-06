@@ -95,11 +95,13 @@ describe('admin URL state parsers', () => {
     expect(state.activeTab).toBe('feedback-sheets');
   });
 
-  it('normalizes the removed overview tab to account requests', () => {
+  it('accepts the system overview tab and uses it as the default', () => {
     expect(readAdminUrlState(new URLSearchParams('tab=overview')).activeTab)
-      .toBe('account-requests');
+      .toBe('overview');
     expect(readAdminUrlState(new URLSearchParams()).activeTab)
-      .toBe('account-requests');
+      .toBe('overview');
+    expect(readAdminUrlState(new URLSearchParams('tab=invalid')).activeTab)
+      .toBe('overview');
   });
 
   it('applies query updates while preserving unrelated params', () => {

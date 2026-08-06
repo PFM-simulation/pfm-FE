@@ -2017,19 +2017,26 @@ export function Simulation2Page({
     setIsLoading(true);
     setError(null);
     try {
-      // Do not pass the current chatSessionId: one session can own only one
-      // simulation, so attaching the clone to it is itself a 409 conflict.
+      // A rerun is a new experiment in the current conversation. Keep the
+      // active chat session in the create request so the backend does not
+      // silently create a second conversation for the new simulation.
+      const activeChatSessionId = workflow.chatSessionId;
       const createdSimulation = await createSimulation({
         title: sanitizeSimulationTitle(
           workflow.simulationTitle || 'Manual PFM simulation',
         ),
+        ...(activeChatSessionId ? { chatSessionId: activeChatSessionId } : {}),
       });
       const clonedSimulation = await replaceManualSimulationParameters(
         createdSimulation.simulationId,
         replayBody,
       );
       const clonedParams = getEditableCanonicalSimulationParameters(clonedSimulation.parameters);
-      const clonedSessionId = createdSimulation.chatSessionId ?? clonedSimulation.chatSessionId;
+      const returnedSessionId = createdSimulation.chatSessionId ?? clonedSimulation.chatSessionId;
+      if (activeChatSessionId && returnedSessionId && returnedSessionId !== activeChatSessionId) {
+        throw new Error('새 실험이 현재 채팅 세션에 연결되지 않았습니다. 다시 시도해주세요.');
+      }
+      const clonedSessionId = activeChatSessionId ?? returnedSessionId;
       const [clonedSession, clonedPreview] = await Promise.all([
         clonedSessionId ? getChatSession(clonedSessionId).catch(() => null) : Promise.resolve(null),
         getSimulationInputPreview(clonedSimulation.simulationId).catch(() => null),
@@ -2074,7 +2081,7 @@ export function Simulation2Page({
       });
       setSimulationListRefreshKey(key => key + 1);
       setSessionListRefreshKey(key => key + 1);
-      if (clonedSessionId && clonedSessionId !== workflow.chatSessionId) {
+      if (!activeChatSessionId && clonedSessionId) {
         router.replace(`/simulation2?session=${encodeURIComponent(clonedSessionId)}`);
       }
 
