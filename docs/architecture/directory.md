@@ -171,7 +171,7 @@
 | `components/simulation/sessions/CreateChatSessionDialog.tsx` | file | 새 chat session 제목 설정 dialog | Presentation / UI | 제목 검증, pending/error 표시, keyboard focus만 담당하고 API를 호출하지 않는다. |
 | `components/simulation/workbench` | directory | `/simulation2` 워크벤치 레이아웃, 세션 트리, 중앙 탭, 우측 context panel | Presentation / UI | API endpoint 문자열을 직접 조립하지 않고 `Simulation2Page`에서 전달한 상태와 intent callback을 표시한다. |
 | `components/simulation/workbench/PfmWorkbenchLayout/PfmWorkbenchLayout.tsx` | file | toolbar, 좌측 sidebar, 중앙 workspace, 우측 context panel shell | Presentation / UI | panel collapse, 데스크톱 좌/우 panel 폭과 전체 workbench 높이 조절, compact drawer open/body scroll lock, viewport 기반 compact 높이 상태만 소유한다. |
-| `components/simulation/workbench/SimulationTreeSidebar.tsx` | file | session expander 아래 linked simulation과 selected simulation jobs를 함께 표시하는 트리 | Presentation / UI | simulation/job별 추가 folder expander 없이 `useChatSessions`, `useSimulationList`, `useSimulationJobResults`를 사용하며 전체 simulation별 job 반복 조회는 하지 않는다. |
+| `components/simulation/workbench/SimulationTreeSidebar.tsx` | file | session expander 아래 linked simulation의 jobs를 직접 표시하는 `session > job` 트리 | Presentation / UI | linked simulation id는 조회·cache key로만 유지하고 simulation 행은 숨긴다. job별 추가 folder expander 없이 `useChatSessions`, `useSimulationList`, `useSimulationJobResults`를 사용하며 전체 simulation별 job 반복 조회는 하지 않는다. |
 | `components/simulation/workbench/WorkbenchTabs.tsx` | file | 기본 중앙 3탭(`chat`, `visualization`, `resultExplorer`)과 권한형 네 번째 `nodeMonitoring` 탭 전환 | Presentation / UI | active tab 상태는 `Simulation2Page`가 소유한다. `nodeMonitoring` 탭은 `admin` 또는 `kmu_cmsl` 역할일 때만 렌더링한다. |
 | `components/simulation/workbench/ContextPanel.tsx` | file | active tab에 맞는 우측 context panel 선택 | Presentation / UI | 탭별 panel은 요약과 intent button만 담당하며 node monitoring context는 API 호출을 직접 수행하지 않는다. |
 | `components/common` | directory | 앱 전역에서 재사용하는 조합형 UI 컴포넌트 | Presentation / UI | shadcn primitive보다 높은 수준의 공통 표시 컴포넌트를 둔다. |
@@ -248,3 +248,10 @@
 | `lib/legacySimulationParams.ts` | file | Legacy simulation parameter and request body boundary | UI adapter utility | Preserves existing legacy backend wire shape while avoiding `any` in `SimulationPage`. |
 | `docs/architecture/refactoring-gate-decisions-2026-06-13.md` | file | Project-level record of user approvals and skipped gates | Documentation | Records notice-only Track C approval, Contact/env approval, legacy keep, lint cleanup, and skipped image/error policy changes. |
 | `docs/architecture/refactoring-helper-boundaries.md` | file | Project-level helper boundary notes | Documentation | Documents how the new helpers should and should not be used. |
+
+## Backend 참고 문서 자동 생성 경계
+
+| Path | Type | Responsibility | Owner | Notes |
+| --- | --- | --- | --- | --- |
+| `.codex/ref_docs/pfm-api-server` | generated directory | `PFM-simulation/pfm-api-server/docs` 전체 스냅샷 | External Reference Mirror | backend `main-clone` workflow만 소유하며 source 상대 경로와 삭제를 반영한다. frontend 프로젝트 명세는 계속 루트 `docs/`가 소유한다. |
+| `.codex/ref_docs/architecture.md`, `.codex/ref_docs/flow.md`, `.codex/ref_docs/backend_api.md`, `.codex/ref_docs/lab_runtime_frontend_development_guide.md` | generated compatibility files | 기존 backend 참고 문서 경로 유지 | External Reference Alias | 각각 backend architecture, flow, API specification, Lab Runtime frontend guide의 exact copy이며 수동 편집하지 않는다. |

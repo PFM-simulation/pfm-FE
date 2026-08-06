@@ -1512,7 +1512,7 @@ describe('Simulation2Page chat input', () => {
     );
   });
 
-  it('keeps parameter save locked while a job is active even when local values change', async () => {
+  it('keeps parameter inputs and save locked while a job is active', async () => {
     const user = userEvent.setup();
     mockRunningParameterSession();
     mocks.listSimulationJobs.mockResolvedValue({ items: [runningJob] });
@@ -1527,11 +1527,10 @@ describe('Simulation2Page chat input', () => {
     const saveButton = await screen.findByRole('button', { name: /Save parameters/ });
     await screen.findByTitle('Stop simulation');
     // 실행 중 row는 취소 요청 뒤에도 즉시 draft/ready가 된다는 보장이 없으므로
-    // Save가 취소와 PUT을 연속 실행하면 409가 난다. 변경 여부와 무관하게 저장을 잠근다.
+    // 입력과 Save를 함께 잠가 local draft mutation과 PUT을 시작하지 않는다.
     const coolingRateInput = await screen.findByRole('textbox', { name: 'Cooling rate' });
-    await user.clear(coolingRateInput);
-    await user.type(coolingRateInput, '7');
     await waitFor(() => {
+      expect(coolingRateInput).toBeDisabled();
       expect(saveButton).toBeDisabled();
     });
 
@@ -1880,19 +1879,96 @@ describe('Simulation2Page chat input', () => {
     expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
   });
 
-  it('locks parameter save on a finished simulation and explains why', async () => {
+  it.each(['completed', 'failed'] as const)(
+    'keeps parameter editing open after a %s simulation',
+    async (status) => {
+      const user = userEvent.setup();
+      mockRestoredSession(createManualReadySimulation({ status }));
+
+      render(<Simulation2Page initialSessionId="session-1" />);
+
+      await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
+      const saveButton = await screen.findByRole('button', { name: /Save parameters/ });
+      const coolingRateInput = await screen.findByRole('textbox', { name: 'Cooling rate' });
+
+      expect(saveButton).toBeEnabled();
+      expect(coolingRateInput).toBeEnabled();
+      expect(screen.queryByText(/Parameters are read-only/)).not.toBeInTheDocument();
+    },
+  );
+
+  it('saves edited parameters from a failed simulation into a new runnable draft', async () => {
     const user = userEvent.setup();
-    mockRestoredSession(createManualReadySimulation({ status: 'completed' }));
+    const failedSimulation = createManualReadySimulation({ status: 'failed' });
+    const createdSimulation = createManualReadySimulation({
+      simulationId: 'sim-2',
+      chatSessionId: 'session-2',
+      status: 'draft',
+      parameters: {},
+      isExecutable: false,
+    });
+    const savedSimulation = createManualReadySimulation({
+      simulationId: 'sim-2',
+      chatSessionId: 'session-2',
+    });
+    mockRestoredSession(failedSimulation);
+    mocks.getChatSession.mockImplementation(async (sessionId: string) => ({
+      sessionId,
+      title: sessionId === 'session-2' ? 'Old Simulation' : 'Old Session',
+      status: 'active',
+      linkedSimulationId: sessionId === 'session-2' ? 'sim-2' : 'sim-1',
+      createdAt: '2026-05-15T00:00:00.000Z',
+      updatedAt: '2026-05-15T00:00:00.000Z',
+    }));
+    mocks.createSimulation.mockResolvedValue(createdSimulation);
+    mocks.replaceManualSimulationParameters.mockResolvedValue(savedSimulation);
 
     render(<Simulation2Page initialSessionId="session-1" />);
 
     await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
-    const saveButton = await screen.findByRole('button', { name: /Save parameters/ });
+    const coolingRateInput = await screen.findByRole('textbox', { name: 'Cooling rate' });
+    await user.clear(coolingRateInput);
+    await user.type(coolingRateInput, '7');
+    await user.click(await screen.findByRole('button', { name: /Save parameters/ }));
 
-    await waitFor(() => expect(saveButton).toBeDisabled(), { timeout: 4000 });
-    expect(saveButton).toHaveAccessibleDescription(
-      'Parameters are read-only once a job has been submitted. After the current job finishes, Run starts another job with the stored snapshot.',
+    await waitFor(() => {
+      expect(mocks.createSimulation).toHaveBeenCalledWith({ title: 'Old Simulation' });
+    });
+    expect(mocks.replaceManualSimulationParameters).toHaveBeenCalledWith(
+      'sim-2',
+      expect.objectContaining({
+        parameters: expect.arrayContaining([
+          { parameterName: 'Cooling rate', occurrence: 1, value: '7' },
+        ]),
+      }),
     );
+    expect(mocks.routerReplace).toHaveBeenCalledWith('/simulation2?session=session-2');
+    expect(mocks.submitSimulationJob).not.toHaveBeenCalled();
+    expect(await screen.findByTitle('Start a job with this simulation')).toBeEnabled();
+  });
+
+  it('rechecks active jobs before copying edits from a failed simulation', async () => {
+    const user = userEvent.setup();
+    mockRestoredSession(createManualReadySimulation({ status: 'failed' }));
+    mocks.listSimulationJobs.mockResolvedValue({ items: [runningJob] });
+    mocks.getJob.mockResolvedValue(runningJob);
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+
+    await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
+    const coolingRateInput = await screen.findByRole('textbox', { name: 'Cooling rate' });
+    await user.clear(coolingRateInput);
+    await user.type(coolingRateInput, '7');
+    await user.click(await screen.findByRole('button', { name: /Save parameters/ }));
+
+    await waitFor(() => {
+      expect(mocks.listSimulationJobs).toHaveBeenCalledWith('sim-1', { sync: false });
+    });
+    expect(mocks.createSimulation).not.toHaveBeenCalled();
+    expect(mocks.replaceManualSimulationParameters).not.toHaveBeenCalled();
+    expect(await screen.findByTitle(
+      'Wait for the current job to finish before starting another job.',
+    )).toBeDisabled();
   });
 
   it('submits another job for a finished simulation without cloning it', async () => {
@@ -1936,6 +2012,7 @@ describe('Simulation2Page chat input', () => {
   });
 
   it('blocks a second job while another job for the same simulation is running', async () => {
+    const user = userEvent.setup();
     mockRunningParameterSession();
     mocks.listSimulationJobs.mockResolvedValue({ items: [runningJob] });
     mocks.getJob.mockImplementation(async (jobId: string) => ({
@@ -1951,6 +2028,13 @@ describe('Simulation2Page chat input', () => {
       { timeout: 4000 },
     );
     expect(runButton).toBeDisabled();
+    await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
+    const saveButton = await screen.findByRole('button', { name: /Save parameters/ });
+    expect(await screen.findByRole('textbox', { name: 'Cooling rate' })).toBeDisabled();
+    expect(saveButton).toBeDisabled();
+    expect(saveButton).toHaveAccessibleDescription(
+      'Parameters are read-only while a job is being submitted or running. Wait for the current job to finish before editing them.',
+    );
     expect(mocks.submitSimulationJob).not.toHaveBeenCalled();
     await waitFor(() => {
       expect(mocks.listJobEvents).toHaveBeenCalledWith(

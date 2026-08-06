@@ -24,10 +24,10 @@ const MANUAL_PARAMETER_WRITABLE_SIMULATION_STATUSES = new Set<SimulationStatus>(
   'draft',
   'ready',
 ]);
-const MANUAL_PARAMETER_WRITABLE_STAGES = new Set<WorkflowStage>([
-  'idle',
-  'chatting',
-  'draft',
+const MANUAL_PARAMETER_BLOCKED_STAGES = new Set<WorkflowStage>([
+  'submitting',
+  'queued',
+  'running',
 ]);
 
 /**
@@ -36,7 +36,8 @@ const MANUAL_PARAMETER_WRITABLE_STAGES = new Set<WorkflowStage>([
  * 백엔드가 정상 성공으로 처리하므로 변경 여부는 저장 가능 판정에 넣지 않는다.
  *
  * `simulationStatus` 는 백엔드 조회 시점에만 갱신되어 잡 진행 중에는 stale 할 수 있으므로,
- * 잡 상태를 실시간으로 반영하는 `stage` 도 함께 본다.
+ * 잡 상태를 실시간으로 반영하는 `stage` 도 함께 본다. 다만 채팅/시각화/오류 같은 UI stage는
+ * 저장 계약과 무관하므로 실제 제출·대기·실행 stage만 차단한다.
  */
 export function canReplaceManualParameters(
   simulationStatus: SimulationStatus | null,
@@ -46,7 +47,7 @@ export function canReplaceManualParameters(
     return false;
   }
 
-  return MANUAL_PARAMETER_WRITABLE_STAGES.has(stage);
+  return !MANUAL_PARAMETER_BLOCKED_STAGES.has(stage);
 }
 
 function isHiddenMissingField(field: string): boolean {

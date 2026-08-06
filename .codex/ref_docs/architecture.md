@@ -128,7 +128,7 @@ GitHub Actions를 사용할 수 없는 운영 환경에서는 루트의 `deploy-
     `LabResultUpstreamPayloadFetcher / ResultArtifactInterpreter`
     출력 파일 카탈로그는 DB 에 보관하지 않고 결과 도메인 엔드포인트가 호출 시점에 lab 에서 라이브로 가져와 메모리에서 페이지네이션한다.
   - vtk.js 직접 렌더링용 timestep 총 개수와 PVTR/VTR content 조회는 `ResultController -> WorkbenchResultService -> LabServerGateway` 흐름의 인증 프록시로 처리하며, timestep 조회는 `total_timesteps` 단일 필드만 반환하고 랩서버 JSON 응답을 DB에 저장하지 않는다. 이 값은 개수일 뿐 실제 label 목록이 아니므로 실제 label은 field files의 `items[].timestep`을 사용한다.
-  - Dohyen 추가 분석도 같은 결과 도메인 경로에서 실제 output timestep으로 Lab Gateway를 호출한다. 요청·상태·완료 본문은 로컬 lifecycle을 만들지 않고 실시간 프록시하며, 일반 simulation·result·시각화 세션을 수정하거나 취소하지 않는다. 완료 본문은 고정 field `ElectricPotential_V`를 검증한 뒤 기존 PVTR/VTR DTO로 반환한다.
+  - Dohyen 추가 분석도 같은 결과 도메인 경로에서 실제 output timestep으로 Lab Gateway를 호출한다. Lab Server는 `completed` 또는 선택 timestep input artifact 검증을 통과한 `stopped` 작업만 수락하며, API 서버는 로컬 완료 상태로 이를 선차단하지 않는다. 요청·상태·완료 본문은 로컬 lifecycle을 만들지 않고 실시간 프록시하며, 일반 simulation·result·시각화 세션을 수정하거나 취소하지 않는다. 완료 본문은 일반 output DTO로 재해석하지 않고 `tool=dohyen`, `sourceTimestep`, 고정 field `ElectricPotential_V`를 보존하는 전용 PVTR/VTR DTO로 반환한다.
 - 시각화 API:
   `VisualizationController -> WorkbenchVisualizationService -> VisualizationGateway / VisualizationExportRepository`
   - public camelCase DTO를 Trame snake_case 계약으로 변환한다. 공개 path와 DTO에는 API 서버 `visualizationId`만 사용하고, 소유권 확인 뒤 `visualizations.trame_session_id`로 변환해 upstream path/body에 사용한다. composite의 nested `panels[].sessionId`, export의 object `timeRange`와 `trigger`까지 명시적으로 변환·검증한다.
@@ -189,3 +189,12 @@ LLM 이 자연어를 PFM 시뮬레이션 파라미터로 변환할 때 발생할
 2. `WorkbenchExecutionCommandService.create_simulation_execution`: 랩서버 호출 직전 최종 방어선으로 한 번 더 실행한다. 위반이 있으면 `422 VALIDATION_ERROR`, 정상이면 `mpiPartition` 정규화 결과로 payload 를 만들고 `warnings`, `expectedProcessCount` 를 작업 생성 응답에 포함한다.
 
 최신 LLM 요청·응답과 canonical 계약은 `.codex/ref_docs/llm_server/llm_worker_api.md` 및 `.codex/ref_docs/llm_server/llm_proxy_api.md`를 참조한다.
+
+## Frontend 참고 문서 동기화 경계
+
+- `main`은 문서 동기화 자동화 파일을 직접 소유하지 않는다. 로컬 `main-clone` 브랜치는 `origin/main`을 upstream으로 두고 merge 방식으로 최신 변경을 받아들이는 자동화 전용 작업 브랜치다.
+- `main-clone`에 `docs/**` 변경이 push되면 `.github/workflows/sync-frontend-reference-docs.yml`이 전체 `docs/` 스냅샷을 `PFM-simulation/pfm-FE`의 `.codex/ref_docs/pfm-api-server/`에 미러링한다.
+- 저장소 간 쓰기는 개인 PAT나 source repository의 `GITHUB_TOKEN`이 아니라 `pfm-FE`에만 설치된 GitHub App의 단기 installation token을 사용한다.
+- target은 `pfm-FE/dev`에서 시작하는 `automation/sync-pfm-api-docs` 브랜치와 단일 pull request다. workflow는 `.codex/ref_docs`의 자동화 소유 경계 밖 파일 변경을 검출하면 실패한다.
+- 기존 frontend 소비 경로의 호환성을 위해 backend `architecture.md`, `flow.md`, `specification.md`, Lab Runtime frontend guide는 기존 `.codex/ref_docs` 루트 별칭에도 동일 내용으로 복사한다.
+- 성공, 대상 무변경, 실패 결과는 Slack Incoming Webhook으로 frontend 채널에 한 번 전송한다. webhook과 GitHub App private key는 GitHub Actions secret으로만 주입하며 파일, 로그, 알림 본문에 노출하지 않는다.

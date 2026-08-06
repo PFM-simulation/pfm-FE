@@ -34,6 +34,7 @@ cmsl 웹사이트의 pfm simulation page의 프론트엔드
 ## 아키텍처 결정
 | Date | Decision | Reason | Impact |
 | --- | --- | --- | --- |
+| 2026-08-06 | `/simulation2` 좌측 트리의 표시 계층을 `session > job`으로 단순화한다. | chat session과 linked simulation이 사용자에게 같은 작업 단위로 보이는 현재 흐름에서 별도 simulation 행은 중복 계층을 만들었다. | `SimulationTreeSidebar`는 simulation 식별자를 job 조회·cache key로 계속 사용하지만 simulation 행과 그 전용 선택 동작은 렌더링하지 않는다. session expander 아래에 job, loading, empty, error 상태를 직접 표시하며 API·workflow 계약은 유지한다. |
 | 2026-08-04 | `/cmsl20043` 관리자 콘솔의 System 탭을 복원하고 System Status 컴포넌트를 제거한다. | `feat: admin page ui 개선`에서 제거된 관리자 운영 상태 진입점은 복원하되, 별도 System Status 표시 컴포넌트는 제품 화면에서 제거한다. | `overview`를 유효한 admin tab으로 허용하고 기본 탭으로 사용한다. System 탭은 관리자 계정에서만 node monitoring query를 활성화하며 health/readiness adapter는 UI에서 호출하지 않는다. |
 | 2026-08-03 | `/cmsl20043` 관리자 콘솔에서 System 탭을 제거하고 기본 탭을 Requests로 변경한다. | Node monitoring은 `/simulation2`의 권한형 Nodes 탭에서 계속 제공되므로 관리자 콘솔에 중복 진입점을 유지할 필요가 없다. | `overview`는 유효한 admin tab 값이 아니며 기존 `?tab=overview`와 잘못된 tab 값은 `account-requests`로 정규화한다. Admin shell은 system health/readiness 및 node monitoring query를 실행하지 않는다. |
 | 2026-07-27 | `lab_parameter_dictionary_v1` canonical snapshot을 생성 출처와 무관한 실행 계약으로 취급하고, chat `201`의 parameter write 여부를 `draftUpdateAllowed`로 구분한다. | 최신 backend는 manual PUT뿐 아니라 validated LLM response도 같은 exact snapshot을 저장하며, downgrade/no-op도 메시지는 성공하지만 simulation은 zero-write일 수 있다. | `getEditableCanonicalSimulationParameters`가 exact shape와 identity를 검사한다. `Simulation2Page`는 `draftUpdateAllowed=true`일 때만 local parameter draft·preview·result context를 무효화하고, `canonical_contract_downgrade`/`unchanged_parameter_echo`에서는 기존 편집 상태를 유지한다. |
@@ -64,3 +65,11 @@ cmsl 웹사이트의 pfm simulation page의 프론트엔드
 | 2026-06-08 | Phase 7 회귀 보호를 API helper contract test와 정적 경계 체크로 고정한다. | frontend page가 다시 endpoint 문자열이나 raw API 호출을 조립하면 backend contract drift가 UI 계층으로 번진다. | `lib/api/*.test.ts`, `components/simulation/*test.tsx`, `components/pages/simulation/Simulation2Page.test.tsx`, `npm run test:boundaries`를 Phase 7 검증 축으로 사용하고, helper-to-endpoint 정책은 `docs/api/frontend-backend-api-map.md`에 기록한다. |
 | 2026-06-09 | Backend error envelope 표시를 `lib/api/errors.ts`와 `components/common/ApiError*`로 공통화한다. | 관리자 화면 내부 error panel에만 details parsing이 있으면 사용자 화면에서 validation/upstream diagnostics가 유실된다. | UI는 normalized error view model을 표시만 하며, 422 validation은 draft/editing context와 invalid field 표시로 연결하고 raw details는 redaction된 값만 노출한다. |
 | 2026-06-09 | Backend DTO drift는 API helper에서 흡수하고 PFM page 직접 호출을 금지한다. | backend simulation composition 예시와 canonical shape가 배포별로 다를 수 있고, legacy page의 자체 fetch는 token refresh와 `sync=false` 정책을 우회할 수 있다. | `lib/api/simulations.ts`가 flat/canonical composition을 정규화하고 PATCH warnings를 보존한다. FastAPI 기본 422는 `lib/apiClient.ts`에서 `VALIDATION_ERROR`로 변환하며, boundary check는 legacy `PFMSimulationPage`의 raw fetch/API 호출도 막는다. |
+
+## Backend 참고 문서 자동 동기화
+
+- `PFM-simulation/pfm-api-server`의 `main-clone` 자동화 브랜치는 `main`을 merge 방식으로 추적하며, `docs/**`가 push되면 GitHub Actions가 backend 문서 전체를 이 저장소의 참고자료 공간으로 전달한다.
+- backend 전체 문서 트리는 `.codex/ref_docs/pfm-api-server/`에 원래 상대 경로를 유지해 미러링한다. 이 경로는 외부 참고자료이며 `docs/`의 frontend 프로젝트 명세를 대체하지 않는다.
+- 기존 소비 경로 호환을 위해 `.codex/ref_docs/architecture.md`, `flow.md`, `backend_api.md`, `lab_runtime_frontend_development_guide.md`도 지정된 backend 원본에서 함께 갱신한다.
+- 자동화는 `dev`를 base로 하는 `automation/sync-pfm-api-docs` pull request만 만들며 애플리케이션 runtime, `/simulation2`, `/cmsl*`, 인증 또는 API adapter를 변경하지 않는다.
+- 저장소 간 권한은 `pfm-FE`에 한정된 GitHub App installation token으로 제공한다. 동기화 결과는 backend workflow가 Slack frontend 채널에 알리며 secret 값은 frontend 코드나 문서에 저장하지 않는다.

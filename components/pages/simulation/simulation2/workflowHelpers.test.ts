@@ -46,6 +46,8 @@ describe('workflowHelpers', () => {
     expect(canReplaceManualParameters('failed', 'failed')).toBe(false);
     expect(canReplaceManualParameters('queued', 'queued')).toBe(false);
     expect(canReplaceManualParameters('running', 'running')).toBe(false);
+    expect(canReplaceManualParameters('ready', 'failed')).toBe(true);
+    expect(canReplaceManualParameters('ready', 'visualizing')).toBe(true);
     // simulationStatus 는 백엔드 조회 시점에만 갱신되므로 잡 진행 중 stale 값을 stage 가 막는다.
     expect(canReplaceManualParameters('ready', 'submitting')).toBe(false);
     expect(canReplaceManualParameters('ready', 'running')).toBe(false);

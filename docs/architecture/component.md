@@ -14,9 +14,9 @@
 
 ## 2026-07-31 Run/Save Gate Boundaries
 - `ParameterPanel`은 표시 전용 경계를 유지한다. `hasUnsavedChanges`는 `저장되지 않은 변경` 배지에만 쓰고, 저장 버튼 활성 여부는 상위가 계약으로 계산해 내려주는 `canSave`가 결정한다. 저장이 막힌 상태에서는 이유 문구를 함께 렌더링하고 버튼에 `aria-describedby`로 연결한다. panel은 simulation status나 job 상태를 직접 해석하지 않는다.
-- 파라미터 저장 허용 판정은 `workflowHelpers.ts`의 `canReplaceManualParameters`가 소유한다. Job 제출 판정은 `Simulation2Page`의 `canStartSimulation`이 canonical/executable snapshot, 편집 여부, 제출 불확실 lock과 active job 상태를 검증한다. `submitted`/`pending`/`running` 또는 대응 workflow stage에서는 Run을 비활성화한다.
+- 같은 simulation의 파라미터 PUT 허용 판정은 `workflowHelpers.ts`의 `canReplaceManualParameters`가 소유한다. `Simulation2Page`는 terminal simulation 편집 시 새 draft 생성·snapshot 저장을 orchestration하고, active Job 또는 제출 불확실 상태에서는 `ParameterPanel`의 입력과 Save를 함께 잠근다. Job 제출 판정은 `canStartSimulation`이 canonical/executable snapshot, 편집 여부, 제출 불확실 lock과 active Job 상태를 검증한다.
 - 실행 버튼 활성 판정 권한은 `Simulation2Page`의 `canStartSimulation` 하나다. `ChatPanel`, `ChatContextPanel`, `ParametersWorkbenchView`는 `canStartSimulation`을 그대로 소비하고 `isEditing` 같은 조건을 다시 적용하지 않는다. `ParametersWorkbenchView`의 `isEditing`은 차단 이유 문구 선택에만 남긴다.
-- 추가 job 제출 orchestration은 `Simulation2Page`가 소유하고 API 호출은 `lib/api/jobs.ts` adapter를 사용한다. terminal job만 있는 simulation은 기존 canonical snapshot을 가진 같은 `simulationId`로 `POST /jobs`를 추가 호출하며 새 simulation 생성·parameter replay를 수행하지 않는다. active job이 있으면 검토 전과 POST 직전 목록 검사에서 차단한다.
+- 추가 job 제출 orchestration은 `Simulation2Page`가 소유하고 API 호출은 `lib/api/jobs.ts` adapter를 사용한다. terminal Job 뒤 파라미터를 바꾸지 않은 Run은 같은 `simulationId`로 `POST /jobs`를 추가한다. terminal snapshot을 편집해 Save하면 immutable 원본 이력을 유지하고 `{ title }`로 새 simulation/session을 생성한 뒤 새 draft에 수동 PUT을 수행한다. active Job이 있으면 저장과 실행 모두 목록 검사에서 차단한다.
 - `시각화 열기` 게이트용 첫 타임스텝 prefetch도 `Simulation2Page`가 소유한다. `VtkResultViewer`는 열린 뒤에만 mount되므로 뷰어 콜백을 게이트 전제 조건으로 쓰지 않는다.
 
 ## 2026-07-28 Pre-run Job Metadata Boundaries
@@ -71,7 +71,7 @@
 - Split resize separator의 보이는 폭은 10px로 유지하되 pseudo-element hit area를 좌우 또는 상하 17px씩 확장해 총 44px pointer target을 제공한다. 선택 pane은 canvas 안쪽 2px primary ring과 우측 상단 label로 식별해 좌측 상단 camera axis와 겹치지 않는다. Drag와 keyboard resize는 현재 surface 크기에서 양쪽 pane의 `240x160px` 하한을 보장한다.
 - `ResultExplorerWorkbenchView`는 세로 scroll만 소유한다. Result 목록과 detail은 phone에서 요약 card와 기술 상세 disclosure로 reflow하고 tablet 이상에서는 semantic table을 유지한다. `NodeMonitoringPanel`은 phone에서 2열 KPI 요약과 node별 detail card를 렌더링하고 실제 9열 table은 숨기며, tablet 이상에서 비교용 semantic table을 표시한다. CPU 사용량에 계약되지 않은 정상/경고 임계값 색을 추론하지 않는다.
 - `ParameterPanel`, chat composer, `CustomFieldSelector`, VTK toolbar/tool form control은 고유 `id`/`name`과 실제 label 또는 accessible name을 제공한다. 반복 parameter와 split viewer instance의 id는 React `useId` prefix로 충돌하지 않게 만든다.
-- `SimulationTreeSidebar`는 session/simulation 목록과 현재 simulation의 공유 job state를 조립한다. 펼친 다른 session의 job 목록은 simulation id별 독립 cache-only 요청으로 소유해 빠른 다중 expand에서도 앞선 요청을 drop하지 않는다. `Simulation2Page`는 현재 session의 simulation id/status 변화 시 session·simulation refresh key만 갱신하며 endpoint를 직접 호출하지 않는다.
+- `SimulationTreeSidebar`는 session/simulation 목록과 현재 simulation의 공유 job state를 조립하되, 표시 계층은 `session > job`만 노출한다. linked simulation id는 job 조회·cache key로만 사용하고 별도 simulation 행이나 선택 control은 렌더링하지 않는다. 펼친 다른 session의 job 목록은 simulation id별 독립 cache-only 요청으로 소유해 빠른 다중 expand에서도 앞선 요청을 drop하지 않는다. `Simulation2Page`는 현재 session의 simulation id/status 변화 시 session·simulation refresh key만 갱신하며 endpoint를 직접 호출하지 않는다.
 - 위 변경은 Presentation/UI-local state 경계에만 해당하며 simulation/job/result API 계약, backend workflow, VTK timestep 의미를 변경하지 않는다.
 
 ## 2026-07-06 CMS Asset Manager Flow
