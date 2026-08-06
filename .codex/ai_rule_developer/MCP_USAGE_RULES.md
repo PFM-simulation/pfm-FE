@@ -20,6 +20,28 @@ MCP는 Codex가 개발 중 참고 문서, 브라우저, GitHub, Sentry 같은 �
 - 토큰, 세션, 개인 정보, 운영 데이터는 응답이나 문서 예시에 노출하지 않는다.
 - GitHub/Sentry에서 댓글 작성, 이슈 상태 변경, 워크플로 실행, 알림 규칙 변경 같은 쓰기 작업은 사용자의 명시적 요청이 있을 때만 수행한다.
 
+[Claude Opus 브라우저 검증 위임]
+- UI, API 연동, route, 반응형, 접근성, focus, motion 변경 등으로 브라우저 테스트가 필요하면 main Codex는 로컬 Claude Code CLI를 `claude -p --model opus`로 적어도 한 번 호출해 독립 런타임 검증을 요청한다.
+- `claude` 프로세스는 Codex 네이티브 subagent가 아니다. 외부 모델의 요약을 검증 증거로 대체하지 말고 main Codex가 실행 가능 여부, 보고된 상호작용, console/network 결과, screenshot 경로를 다시 검토한다.
+- 호출 전에 main Codex가 dev server를 시작하고 대상 localhost port의 listen 상태를 확인한다. 그런 다음 `claude --version`과 `claude mcp list`로 Claude Code, `playwright`, `chrome-devtools` 서버 연결 상태를 확인한다.
+- Claude Opus에게는 Playwright MCP를 우선 사용하게 하고, Playwright가 사용 불가능하거나 console, network, DOM/CSS, hydration 원인 분석이 필요하면 Chrome DevTools MCP를 사용하게 한다.
+- 인증이 필요한 흐름은 `.env.local`의 `PFM_LOGIN_ID`, `PFM_LOGIN_PASSWORD`를 Claude가 로컬에서 필요한 입력에만 사용하게 한다. 실제 값을 Claude prompt 문자열이나 CLI 인자에 넣지 말고, Claude에게도 값, Cookie, Authorization, token을 출력하지 말라고 명시한다. 인증 검증 세션은 `--no-session-persistence`로 로컬 세션 저장을 끄는다.
+- 작업별 prompt에는 변경 route와 핵심 행동, 대표 viewport, keyboard/focus 기대값, console/network 확인, screenshot 저장을 넣는다. screenshot과 기타 임시 산출물은 git이 무시하는 `test-results/` 아래에 두게 한다.
+- 다음은 main Codex가 dev server를 먼저 준비한 후 사용하는 PowerShell 호출 형태다. `[변경 경로와 행동]`은 현재 작업에 맞게 구체화한다.
+
+```powershell
+$claudeBrowserPrompt = @'
+pfm-FE의 독립 브라우저 QA를 수행하라. 소스를 수정하지 말고 localhost의 [변경 경로와 행동]만 검증하라.
+Playwright MCP를 우선 사용하고 필요하면 Chrome DevTools MCP를 사용하라.
+인증이 필요하면 .env.local의 PFM_LOGIN_ID와 PFM_LOGIN_PASSWORD를 로컬 입력에만 사용하고 값, Cookie, Authorization, token을 절대 출력하지 마라.
+각 route와 viewport, click/type, keyboard/focus, console error, 실패한 network request, screenshot 경로를 구분해 보고하라. screenshot은 test-results/claude-browser/ 아래에 저장하라.
+'@
+claude -p --model opus --no-session-persistence --permission-mode dontAsk --allowedTools "Read,mcp__playwright__*,mcp__chrome-devtools__*" $claudeBrowserPrompt
+```
+
+- Claude 호출이 설치, 인증, 모델 권한, MCP 연결 문제로 실패하면 실제 실패 사유를 기록한 후 Codex에 노출된 Playwright 또는 Chrome DevTools로 같은 범위를 직접 검증한다. Claude를 호출하지 않고 바로 fallback하지 않는다.
+- Claude가 회귀를 찾으면 main Codex가 원인을 확인하고 수정·정적 검증한 뒤 Claude Opus의 동일 핵심 흐름 재검증까지 완료한다.
+
 [Context7 사용]
 - Next.js, React, TypeScript, Radix UI, TanStack Query, Tailwind CSS, Vitest, Playwright, Three.js 등 라이브러리 API가 구현에 영향을 줄 때 우선 사용한다.
 - 오래된 기억으로 API 시그니처, 옵션명, migration 동작을 단정하지 않는다.

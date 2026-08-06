@@ -14,15 +14,15 @@
 
 ## 2026-07-31 Run/Save Gate Boundaries
 - `ParameterPanel`은 표시 전용 경계를 유지한다. `hasUnsavedChanges`는 `저장되지 않은 변경` 배지에만 쓰고, 저장 버튼 활성 여부는 상위가 계약으로 계산해 내려주는 `canSave`가 결정한다. 저장이 막힌 상태에서는 이유 문구를 함께 렌더링하고 버튼에 `aria-describedby`로 연결한다. panel은 simulation status나 job 상태를 직접 해석하지 않는다.
-- 저장/재실행 허용 판정은 `workflowHelpers.ts`의 순수 함수(`canReplaceManualParameters`, `isRerunnableWorkflowStage`, `pickRerunSourceJob`)가 소유한다. UI 컴포넌트와 JSX에는 상태 조합 판단을 넣지 않으며, 이 함수들은 backend 계약(`draft`/`ready`만 파라미터 쓰기 허용, 종료 simulation은 job 생성 불가)을 그대로 표현한다.
+- 파라미터 저장 허용 판정은 `workflowHelpers.ts`의 `canReplaceManualParameters`가 소유한다. Job 제출 판정은 `Simulation2Page`의 `canStartSimulation`이 canonical/executable snapshot, 편집 여부, 제출 불확실 lock과 active job 상태를 검증한다. `submitted`/`pending`/`running` 또는 대응 workflow stage에서는 Run을 비활성화한다.
 - 실행 버튼 활성 판정 권한은 `Simulation2Page`의 `canStartSimulation` 하나다. `ChatPanel`, `ChatContextPanel`, `ParametersWorkbenchView`는 `canStartSimulation`을 그대로 소비하고 `isEditing` 같은 조건을 다시 적용하지 않는다. `ParametersWorkbenchView`의 `isEditing`은 차단 이유 문구 선택에만 남긴다.
-- 종료 simulation 재실행 orchestration은 `Simulation2Page`가 소유하고 API 호출은 `lib/api/simulations.ts`, `lib/api/jobs.ts`, `lib/api/chatSessions.ts` adapter만 사용한다. current dictionary 계약을 만족하는 파라미터 snapshot을 새 simulation에 다시 저장하는 parameter replay(create → `PUT /parameters`)만 자동 재실행 경로로 사용한다. canonical snapshot이 없으면 `sourceJobId` 복제로 폴백하지 않아 historical mapping 409를 예방한다.
+- 추가 job 제출 orchestration은 `Simulation2Page`가 소유하고 API 호출은 `lib/api/jobs.ts` adapter를 사용한다. terminal job만 있는 simulation은 기존 canonical snapshot을 가진 같은 `simulationId`로 `POST /jobs`를 추가 호출하며 새 simulation 생성·parameter replay를 수행하지 않는다. active job이 있으면 검토 전과 POST 직전 목록 검사에서 차단한다.
 - `시각화 열기` 게이트용 첫 타임스텝 prefetch도 `Simulation2Page`가 소유한다. `VtkResultViewer`는 열린 뒤에만 mount되므로 뷰어 콜백을 게이트 전제 조건으로 쓰지 않는다.
 
 ## 2026-07-28 Pre-run Job Metadata Boundaries
 
 - `PreRunReviewDialog`는 실행 직전 Job 제목과 선택 설명을 받는 Presentation 경계다. 제목은 현재 simulation title로 초기화하고 공백 제거 후 비어 있으면 제출을 차단한다. 설명은 빈 값이면 `null` intent로 상위에 전달한다.
-- `Simulation2Page`는 검토한 canonical parameter/input snapshot이 최신인지 다시 확인한 뒤 dialog가 전달한 metadata로 `submitSimulationJob`을 호출한다. Job title/description을 parameter snapshot이나 simulation domain model에 섞지 않는다.
+- `Simulation2Page`는 cache-only job 목록에서 active job이 없고, 검토한 canonical parameter/input snapshot이 최신이며 `isExecutable=true`인지 다시 확인한 뒤 dialog가 전달한 metadata로 `submitSimulationJob`을 호출한다. Job title/description을 parameter snapshot이나 simulation domain model에 섞지 않는다.
 - `lib/api/jobs.ts`는 필수 `title`, 선택 `description`, `autoVisualization`을 backend Job create DTO에 직렬화한다. 이 metadata는 `HistoricalExperimentImportDialog`의 과거 실험 목록과 미리보기에서 식별 정보로 다시 사용된다.
 
 ## 2026-07-28 Historical Experiment Import Boundaries
@@ -30,7 +30,7 @@
 - `ParameterPanel`은 입력 템플릿 dropdown을 `Lab 서버 기본 템플릿`, `빈 템플릿`, `과거 실험 기록`의 세 `optgroup`으로 렌더링한다. Lab 그룹은 동적 template 목록이고 나머지 두 그룹은 action item 하나씩이다. TDB 선택은 dropdown 밖에 별도 control로 두며, 공식 case가 선택된 뒤 `ParameterPanel`의 template/합금 설정 영역과 `PreRunReviewDialog`의 실행 자원 영역에 같은 값을 표시한다.
 - `HistoricalExperimentImportDialog`는 과거 기록 item 선택 직후 자동으로 열리고 왼쪽 Job 목록과 오른쪽 actual Lab input file preview를 렌더링한다. 원문 preview는 선택을 돕는 보조 조회이며 실패해도 import를 차단하지 않는다. `불러오기` intent에서 payload를 조회하되 frontend compatibility validation 없이 backend simulation 생성 흐름으로 전달한다.
 - `lib/api/jobs.ts`가 `/job-inputs`, `/jobs/{jobId}/input`, `/jobs/{jobId}/input-payload` DTO/endpoint를 소유한다.
-- `Simulation2Page`는 historical `sourceJobId` simulation 생성과 backend canonical snapshot hydration을 orchestration한다. 완료 simulation의 parameter replay는 현재 `chatSessionId`를 create request에 유지하고, 같은 session이 확인될 때만 workflow를 새 simulation으로 교체한다. 새 chat session으로 자동 route 전환하지 않는다.
+- `Simulation2Page`는 명시적 historical import에서만 `sourceJobId` simulation 생성과 backend canonical snapshot hydration을 orchestration한다. 일반 재실행/추가 실행은 현재 simulation에 job을 추가하므로 historical import와 분리된다.
 - `createManualSimulationParameterDraft`는 빈 템플릿 item의 dictionary empty-form view model을 만든다. 가짜 `inputTemplate`을 domain/API DTO에 넣지 않으며 official Lab template 선택 전에는 저장과 실행을 차단한다.
 
 ## 2026-07-25 Lab Runtime Dynamic Parameter Boundaries
@@ -43,7 +43,7 @@
 - Backend validation remains authoritative. The UI may associate current template/version or parameter-index diagnostics with existing controls, but it never creates a `parameters.contract` or `inputName` control.
 - `Simulation2Page` owns submit intent orchestration. On timeout/network/502 ambiguity, including HTTP 408/504 timeout responses, it first persists an id-only simulation safety marker, then reads the cache-only job list. A confirmed `pending`/`running` attempt clears the marker and starts monitoring; `submitted`, no attempt, or read failure keeps the non-retryable lock across same-tab reloads. It never automatically sends a second job create POST.
 - `Simulation2Page` also owns chat-result state reconciliation. A true draft update invalidates local parameter/preview/result state before hydrating fresh simulation detail; `canonical_contract_downgrade`, `unchanged_parameter_echo`, and every other `draftUpdateAllowed=false` response preserve the unsaved local parameter draft and existing preview because the backend performed no simulation write.
-- `useJobMonitorSession` owns the WebSocket protocol boundary: subscribe immediately after open, pong for application-level ping, backend `jobId`/`simulationId` identity validation, public message allowlisting, sticky terminal status, and polling fallback.
+- `useJobMonitorSession` owns the synchronous active-job monitor boundary: immediate `sync=true` event polling, cache-only `sync=false` detail polling, result/simulation refresh coordination, single-flight protection, sticky terminal status, and cleanup after terminal confirmation. 다음 job은 현재 monitor가 terminal을 확인한 뒤에만 제출할 수 있으며 job 목록은 terminal 이력을 포함한 모든 job의 presentation boundary다. It does not create or depend on a WebSocket.
 - `VtkRequestCache` combines timestep count metadata with `lib/api/results.ts` paginated field-file label collection. `useVtkTimestepCache` stores only actual output labels and computes the cache window by their positions; content requests never use a count-generated `0..N-1` sequence.
 - `lib/api/results.ts` allowlists the public VTK content DTO and strips private upstream identity. Result presenters do not render `summary.appDirectory`.
 - `lib/api/visualizations.ts` owns backend visualization lifecycle rules for the admin/legacy boundary. Only `created`/`active` is controllable; `closing`/`closed`/`failed` disables control, screenshot and close actions. Detail state handles nullable `websocketUrl` without rendering/copying URL or token values and displays failed `errorMessage`; explicit null updates are rejected before transport. `AdminPage3` persists an id-only result safety marker before ambiguous-create reconciliation and opens an accessible confirmation dialog before any user-requested resend.
@@ -216,7 +216,7 @@
 - `PFMSimulationPage`는 legacy workbench로 남아 있지만 PFM backend 호출은 `lib/api/chatSessions.ts`, `jobs.ts`, `results.ts` helper 뒤에 둔다. 자체 `fetch`/`apiRequest` 구현을 두지 않는다.
 
 ## 회귀 테스트 경계
-- API helper contract는 `lib/api/*.test.ts`에서 path/query/body/binary/WebSocket URL 단위로 검증한다.
+- API helper contract는 `lib/api/*.test.ts`에서 path/query/body/binary 단위로 검증한다.
 - `JobResultListCard.test.tsx`는 result row 선택과 visualization 생성 액션이 분리되어 있음을 검증한다.
 - `ResultExplorerPanel.test.tsx`는 result detail/files/excerpt 표시, field catalog/file API 미호출, 기본 result file download 실패 격리를 검증한다.
 - `VtkResultViewer` and its cache/color-map utilities cover direct VTK viewer behavior; no Lab Server viewer iframe/control test is kept.

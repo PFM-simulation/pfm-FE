@@ -2,8 +2,6 @@ import {
   normalizeApiError,
   type NormalizedApiError,
 } from '@/lib/api/errors';
-import { isTerminalJobStatus, type JobSummary } from '@/lib/api/jobs';
-
 import type {
   SimulationStatus,
   SimulationWarning,
@@ -31,11 +29,6 @@ const MANUAL_PARAMETER_WRITABLE_STAGES = new Set<WorkflowStage>([
   'chatting',
   'draft',
 ]);
-const RERUNNABLE_STAGES = new Set<WorkflowStage>([
-  'completed',
-  'failed',
-  'cancelled',
-]);
 
 /**
  * `PUT /api/v1/simulations/{id}/parameters` 는 시뮬레이션이 `draft`/`ready` 일 때만 허용되고
@@ -54,31 +47,6 @@ export function canReplaceManualParameters(
   }
 
   return MANUAL_PARAMETER_WRITABLE_STAGES.has(stage);
-}
-
-/**
- * 종료된 시뮬레이션은 파라미터 저장도 잡 생성도 409 다. 유일한 재실행 경로는
- * 과거 job 입력을 `sourceJobId` 로 새 시뮬레이션에 복제하는 것이다.
- */
-export function isRerunnableWorkflowStage(stage: WorkflowStage): boolean {
-  return RERUNNABLE_STAGES.has(stage);
-}
-
-/**
- * 재실행 복제의 원본 job 을 고른다. 입력 매핑이 검증된 `completed` job 을 우선하고,
- * 없으면 가장 최근 terminal job 으로 폴백한다. 매핑 가능 여부는 백엔드가 최종 판정한다.
- */
-export function pickRerunSourceJob(jobs: JobSummary[]): JobSummary | null {
-  const byNewestSubmission = [...jobs].sort((left, right) => {
-    const leftTime = Date.parse(left.submittedAt);
-    const rightTime = Date.parse(right.submittedAt);
-    return (Number.isFinite(rightTime) ? rightTime : 0)
-      - (Number.isFinite(leftTime) ? leftTime : 0);
-  });
-
-  return byNewestSubmission.find(job => job.status === 'completed')
-    ?? byNewestSubmission.find(job => isTerminalJobStatus(job.status))
-    ?? null;
 }
 
 function isHiddenMissingField(field: string): boolean {

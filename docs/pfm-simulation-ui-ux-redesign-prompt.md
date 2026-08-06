@@ -229,10 +229,11 @@
 - `POST /api/v1/simulations/{simulationId}/jobs`에는 job metadata와 `autoVisualization: false`를 보내며 parameter snapshot을 body에 다시 넣지 않는다.
 - 실행 직전 임의 `PATCH`/`PUT`로 parameter를 재동기화하지 않는다.
 - `isExecutable=false` 또는 canonical contract가 확인되지 않으면 backend 권위 오류와 필요한 다음 행동을 표시한다.
-- create timeout/network/502/408/504 이후 blind POST retry를 하지 않는다. cache-only job list를 재조회해 active attempt를 reconcile하고, 결과가 불확실하면 사용자의 명시적 확인 전까지 중복 실행을 막는다.
-- job monitor는 WebSocket open 직후 subscribe를 보내고 application ping에 pong을 보낸다. public `jobId`/`simulationId`와 allowlisted message만 소비한다.
+- 같은 simulation에 terminal Job 이력이 있어도 같은 `simulationId`로 다음 Job을 제출한다. active Job이 있으면 실행 dialog와 POST를 차단하고 해당 Job monitoring을 재개한다. Job별 parameter snapshot과 lifecycle은 독립이며 historical import 외에는 재실행을 위해 simulation/session을 복제하지 않는다.
+- create timeout/network/502/408/504 이후 blind POST retry를 하지 않는다. POST 직전 cache-only job ID 기준선을 저장하고 재조회에서 새로 생긴 attempt만 reconcile하며, 결과가 불확실하면 사용자의 명시적 확인 전까지 중복 실행을 막는다.
+- 유일한 active Job은 `sync=true` event와 `sync=false` detail의 동기 HTTP polling으로 monitor한다. WebSocket은 사용하지 않으며 terminal 확인 뒤에만 다음 Job을 제출한다.
 - terminal job status(`completed`, `failed`, `cancelled`)를 stale non-terminal polling으로 되돌리지 않는다.
-- 완료/실패 simulation의 재실행은 현재 구현의 replay/clone 정책과 backend 계약을 확인한 뒤 표현한다. source job 복제를 항상 기본 경로라고 가정하지 않는다.
+- 완료/실패 simulation에서도 저장된 canonical snapshot이 실행 가능하면 같은 simulation에 새 Job을 제출한다. source job 복제는 historical import 요구가 있을 때만 사용한다.
 
 ### Result/Visualization 계약
 

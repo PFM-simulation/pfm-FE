@@ -78,6 +78,8 @@ export interface WorkflowState {
   simulationStatus: SimulationStatus | null;
   jobId: string | null;
   jobStatus: JobStatus | null;
+  /** 취소 요청은 완료 전까지 별도 transient 상태로 유지한다. */
+  cancelRequested: boolean;
   resultId: string | null;
   visualizableResultId: string | null;
   visualizationAvailability: VisualizationAvailability;
@@ -97,13 +99,6 @@ export interface WorkflowState {
   isExecutable: boolean;
   missingFields: string[];
   warnings: SimulationWarning[];
-}
-
-export interface JobMonitorStatusHint {
-  status: JobStatus | null;
-  currentStep: string | null;
-  progress: number | null;
-  errorMessage: string | null;
 }
 
 export interface JobMonitorToken {

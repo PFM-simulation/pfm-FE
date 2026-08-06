@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '@/lib/apiClient';
-import type { JobSummary } from '@/lib/api/jobs';
 
 import {
   canReplaceManualParameters,
@@ -13,27 +12,10 @@ import {
   getVisibleMissingFields,
   hasLlmValidationField,
   isJobPollingFailureError,
-  isRerunnableWorkflowStage,
-  pickRerunSourceJob,
   saveBlobDownload,
   toDisplayError,
   toWorkflowErrorDetails,
 } from './workflowHelpers';
-
-function createJobSummary(overrides: Partial<JobSummary> = {}): JobSummary {
-  return {
-    jobId: 'job-1',
-    status: 'completed',
-    title: 'Baseline run',
-    description: null,
-    mpiNodes: [],
-    mpiProcesses: null,
-    submittedAt: '2026-05-15T00:00:00.000Z',
-    startedAt: '2026-05-15T00:00:10.000Z',
-    finishedAt: '2026-05-15T00:30:00.000Z',
-    ...overrides,
-  };
-}
 
 describe('workflowHelpers', () => {
   afterEach(() => {
@@ -67,28 +49,6 @@ describe('workflowHelpers', () => {
     // simulationStatus 는 백엔드 조회 시점에만 갱신되므로 잡 진행 중 stale 값을 stage 가 막는다.
     expect(canReplaceManualParameters('ready', 'submitting')).toBe(false);
     expect(canReplaceManualParameters('ready', 'running')).toBe(false);
-  });
-
-  it('treats only terminal stages as rerunnable and picks the newest finished job to copy', () => {
-    expect(isRerunnableWorkflowStage('completed')).toBe(true);
-    expect(isRerunnableWorkflowStage('failed')).toBe(true);
-    expect(isRerunnableWorkflowStage('cancelled')).toBe(true);
-    expect(isRerunnableWorkflowStage('draft')).toBe(false);
-    expect(isRerunnableWorkflowStage('running')).toBe(false);
-
-    expect(pickRerunSourceJob([])).toBeNull();
-    expect(pickRerunSourceJob([createJobSummary({ jobId: 'job-active', status: 'running' })]))
-      .toBeNull();
-    expect(pickRerunSourceJob([
-      createJobSummary({ jobId: 'job-old', submittedAt: '2026-05-15T00:00:00.000Z' }),
-      createJobSummary({ jobId: 'job-new', submittedAt: '2026-05-16T00:00:00.000Z' }),
-      createJobSummary({ jobId: 'job-active', status: 'running', submittedAt: '2026-05-17T00:00:00.000Z' }),
-    ])?.jobId).toBe('job-new');
-    // completed 가 없으면 가장 최근 terminal job 으로 폴백한다.
-    expect(pickRerunSourceJob([
-      createJobSummary({ jobId: 'job-cancelled', status: 'cancelled', submittedAt: '2026-05-15T00:00:00.000Z' }),
-      createJobSummary({ jobId: 'job-failed', status: 'failed', submittedAt: '2026-05-16T00:00:00.000Z' }),
-    ])?.jobId).toBe('job-failed');
   });
 
   it('extracts warnings from top-level and details payloads without unsafe casts', () => {

@@ -17,6 +17,8 @@
 - 외부 API 호출은 반드시 전용 client/adapter 계층을 통해 수행한다.
 - 계약이나 인증 정보가 없는 외부 연동은 완성된 것처럼 꾸미지 말고 명확한 TODO를 남긴다.
 - 최신 라이브러리 문서, 브라우저 런타임 검증, GitHub/Sentry 현재 상태가 필요한 작업은 `.codex/ai_rule_developer/MCP_USAGE_RULES.md`에 따라 MCP 사용을 우선 검토한다.
+- 브라우저 테스트가 필요한 작업은 로컬 Claude Code CLI의 `opus` 모델을 독립 검증기로 호출해 Playwright 또는 Chrome DevTools MCP로 localhost를 검증하게 한다. 이 호출은 Codex 네이티브 subagent가 아닌 외부 CLI 실행이며, 상세 절차와 실패 처리는 `MCP_USAGE_RULES.md`를 따른다.
+- 인증 브라우저 테스트에서는 `.env.local`의 `PFM_LOGIN_ID`, `PFM_LOGIN_PASSWORD`만 사용하고 그 값을 prompt, 명령 인자, 로그, 응답, 문서 예시에 기록하지 않는다.
 - MCP는 Codex의 개발 보조 도구이며 애플리케이션 런타임 의존성이나 제품 기능 구현으로 취급하지 않는다.
 - UI, JSX 구조, Tailwind CSS, CSS Module, 전역 style, 반응형 layout, 접근성, 모션을 변경할 때는 `.codex/ai_rule_developer/FRONTEND_ENGINEERING_RULES.md`를 적용한다.
 - 게시판 앱(`/cmsl*`)과 PFM 시뮬레이션 앱(`/simulation2`)의 style과 theme 경계를 분리하고 한 앱의 전용 selector/token을 다른 앱에 전파하지 않는다.

@@ -1,5 +1,14 @@
 # 디렉토리 문서 - pfm-FE
 
+## 2026-08-06 Codex Project Prompt Engineering Hook
+
+| Path | Type | Responsibility | Owner | Notes |
+| --- | --- | --- | --- | --- |
+| `.codex/config.toml` | file | 프로젝트 Codex hook feature 활성화 | Development Tooling | supported project config layer에서 인접한 `hooks.json`을 로드하도록 `hooks = true`를 명시한다. 현재 사용자 환경은 새 세션에서도 hook feature가 자동 활성화되도록 `~/.codex/config.toml`에도 같은 feature를 설정한다. |
+| `.codex/hooks.json` | file | 버전 관리되는 프로젝트 `UserPromptSubmit` hook 등록 | Development Tooling | project-local canonical 등록이다. 현재 사용자 환경은 모든 Codex 세션에서 같은 handler를 발견하도록 `~/.codex/hooks.json`에도 등록하고, 중복 실행을 막기 위해 이 project-local entry는 현재 사용자 state에서 disabled로 둔다. |
+| `.codex/hooks/project-prompt-engineer.mjs` | file | 원본 의도를 보존한 pfm-FE 작업 문맥, 규칙, 검증 조건 생성 | Development Tooling | 개선본을 model `additionalContext`로 주입하고 같은 내용을 chat-visible `systemMessage`로 표시한다. Codex 현재 hook 계약상 원본 prompt 자체는 교체하지 않는다. slash command와 pfm-FE 밖의 `cwd`는 건드리지 않으며 출력에 포함되는 일반적인 secret 형태를 redaction한다. 현재 사용자의 전역 entry는 trusted 상태이며, hook command가 변경되면 Codex의 신뢰 해시를 다시 검토해야 한다. |
+| `.codex/hooks/project-prompt-engineer.test.mjs` | file | prompt 분류, context/UI 출력, secret redaction, bypass 조건 회귀 테스트 | Test | Node.js 내장 test runner로 외부 API나 추가 model 호출 없이 검증한다. |
+
 ## 2026-07-28 Historical Experiment Import
 
 - `components/pages/simulation/simulation2/HistoricalExperimentImportDialog.tsx`: 과거 Job 선택, actual Lab input file 미리보기, canonical payload import modal.
@@ -170,12 +179,12 @@
 | `components/common/ApiErrorNotice.tsx` | file | API 오류를 Alert 형태로 표시하고 필요 시 details panel을 포함 | Presentation / UI | Simulation2 workflow, visualization action, admin mutation/query 오류 표시에서 재사용한다. |
 | `components/common/ApiErrorDetailsPanel.test.tsx` | file | 공통 error panel의 user/admin 표시와 redaction 회귀 테스트 | Test | validation 안내와 admin diagnostics/raw details 표시를 검증한다. |
 | `lib` | directory | API client, 인증 helper, 외부 API wrapper, 공통 utility | Client / Adapter / Utility | `lib/auth.ts`, `lib/apiClient.ts`, `lib/api/*`가 backend 호출 경계를 제공한다. |
-| `lib/api/http.ts` | file | API helper 공통 query/path/download/WebSocket URL utility | Client / Adapter Utility | 인증/refresh는 `lib/apiClient.ts`에 남기고 리소스 helper가 공유하는 보조 처리만 담당한다. |
+| `lib/api/http.ts` | file | API helper 공통 query/path/download/keepalive utility | Client / Adapter Utility | 인증/refresh는 `lib/apiClient.ts`에 남기고 리소스 helper가 공유하는 보조 처리만 담당한다. `/simulation2` job monitor는 이 WebSocket utility를 사용하지 않는다. |
 | `lib/api/errors.ts` | file | `ApiError`/unknown error를 화면용 normalized error model로 변환하고 details redaction 수행 | Client / View Model Utility | React 의존성 없이 code/category/validation/upstream diagnostics를 추출한다. |
 | `lib/api/errors.test.ts` | file | error normalizer의 code mapping, validation extraction, upstream diagnostics, redaction 회귀 테스트 | Test | Phase 6 error experience 계약을 보호한다. |
 | `lib/api/chatSessions.ts` | file | chat session 생성, 조회, 수정, 삭제, 메시지 송신 helper와 DTO 타입 | Client / API Adapter | UI는 chat session endpoint 문자열과 request body 직렬화를 직접 만들지 않는다. |
 | `lib/api/simulations.ts` | file | simulation 목록/상세/생성/legacy 수정/manual PUT/input-preview 및 dynamic dictionary/template helper | Client / API Adapter | `lab-simulation-request.json` preview filename을 소유한다. Job/result wrapper는 전용 모듈에 위임하고 manual snapshot identity/literal 보존과 legacy PATCH 경계 분리를 담당한다. |
-| `lib/api/jobs.ts` | file | simulation job submit, 목록, 상세, 취소, 이벤트, monitor WebSocket URL helper와 job status utility | Client / API Adapter | job id와 simulation id는 helper 내부에서 path segment encoding 한다. 사용자 job list/detail 자동 조회는 `sync=false`, 현재 실행 중 job event polling은 `sync=true`를 명시한다. |
+| `lib/api/jobs.ts` | file | simulation job submit, 목록, 상세, 취소, 이벤트와 job status utility | Client / API Adapter | job id와 simulation id는 helper 내부에서 path segment encoding 한다. 사용자 job list/detail 자동 조회는 `sync=false`, 현재 active job event polling은 `sync=true`를 명시한다. Job WebSocket URL helper는 제공하지 않으며 한 simulation의 active job이 terminal이 된 뒤 같은 simulationId로 다음 job을 제출한다. |
 | `lib/api/results.ts` | file | simulation result 목록/상세/field/file/download/direct VTK timestep helper | Client / API Adapter | paginated field files에서 실제 timestep label을 수집하고 content path에 그대로 전달한다. Public VTK content allowlist로 private upstream identity를 제거하며 binary download는 공통 helper를 사용한다. |
 | `lib/api/visualizations.ts` | file | visualization 생성/조회/수정/삭제, screenshot download, WebSocket URL helper | Client / API Adapter | 관리자/legacy backend visualization session helper다. `created`/`active` controllability, `closing`/`closed`/`failed`, nullable URL/error와 explicit-null update 거부를 소유한다. `/simulation2` 기본 viewer는 호출하지 않는다. |
 | `lib/api/nodeMonitoring.ts` | file | node monitoring count/cpu usage helper와 역할 판정 helper | Client / API Adapter | `admin` 또는 `kmu_cmsl` 역할만 node monitoring 탭을 볼 수 있으며 helper는 API 서버 node monitoring proxy만 호출한다. |
@@ -202,7 +211,7 @@
 | `tsconfig.strict-scope.json` | file | selected refactored helpers/scripts에 strict + unused TypeScript checks 적용 | Static Type Safety Test | `npm run test:strict-scope`로 실행한다. 전역 strict 전환 전 단계 검증이며, CMS/legacy/gated 파일은 포함하지 않는다. |
 | `api` | directory | Vercel/legacy API 함수 | API Boundary | `api/chat.js`가 legacy chat endpoint 역할을 담당한다. |
 | `docs` | directory | 프로젝트 아키텍처, API, DB, phase 명세 | Documentation | 프로젝트 명세는 이 디렉토리 아래에 유지한다. |
-| `docs/api/frontend-backend-api-map.md` | file | 프론트 API helper와 backend endpoint family 매핑, query/body/binary/WS 회귀 기준 | Documentation | backend 상세 계약을 중복하지 않고 프론트 사용 경계와 검증 명령만 기록한다. |
+| `docs/api/frontend-backend-api-map.md` | file | 프론트 API helper와 backend endpoint family 매핑, query/body/binary 회귀 기준 | Documentation | backend 상세 계약을 중복하지 않고 프론트 사용 경계와 검증 명령만 기록한다. |
 | `.codex` | directory | Codex 작업 규칙과 사용자 참고자료 | Agent Rules / Reference | `.codex/ai_rule_developer`는 저장소 작업 규칙, `.codex/ref_docs`는 사용자 관리 참고자료 공간이다. |
 | `public` | directory | 정적 asset | Static Assets | Next.js public asset 경로로 노출된다. |
 | `hooks` | directory | React hook 공통 모듈 | UI Utility | toast 등 client component 보조 hook을 둔다. |

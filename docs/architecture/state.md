@@ -5,9 +5,9 @@
 - `firstTimestepReadyResultId`: `Simulation2Page`가 소유하는 `시각화 열기` 게이트 state다. 첫 타임스텝 content를 실제로 받아온 `resultId`만 담으며, boolean이 아닌 result 스코프여서 다른 result로 바뀌면 자동으로 무효가 된다(boolean이면 open/close 순서에 따라 stale된다). 파생값 `isFirstTimestepLoaded`는 현재 `visualizableResultId`와 일치할 때만 참이다.
 - `firstTimestepPrefetchedResultIdRef`: 같은 result에 대한 prefetch 중복 실행을 막는 ref다. prefetch가 실패하면 해제해 재시도를 허용한다. 세션 복원 시작, 세션 초기화, 세션 삭제, visualization view state 초기화 지점에서 state와 ref를 함께 비운다.
 - 저장 가능 여부(`canSaveParameters`)는 소유 state가 아니라 `simulationStatus`와 workflow `stage`에서 계산하는 파생값이다. 판정 규칙은 `canReplaceManualParameters` 순수 함수가 소유하며, `draft`/`ready`에서는 변경 여부와 무관하게 참이고 active/terminal stage에서는 항상 거짓이다.
-- `isEditing`은 실제 로컬 변경 여부만 의미한다. `저장되지 않은 변경` 배지 표시와 draft persist에만 쓰고 저장/실행 허용 판정에는 사용하지 않는다. 실행 허용 판정은 `canStartSimulation`(= `canStartDraftSimulation || canRerunFinishedSimulation`) 한 곳에서만 계산하고 하위 view는 이를 그대로 소비한다.
+- `isEditing`은 실제 로컬 변경 여부만 의미한다. `저장되지 않은 변경` 배지 표시와 draft persist에 쓰며, unsaved 값으로 실행하지 않도록 실행 허용 판정에도 사용한다. `canStartSimulation`은 저장된 canonical snapshot, `isExecutable=true`, `isEditing=false`, 제출 불확실성 부재와 active Job 부재를 확인하고 하위 view는 이를 그대로 소비한다. terminal Job 이력은 실행을 막지 않는다.
 - 채팅 없이 파라미터만 있는 세션의 `Parameters` 기본 탭 진입은 복원 시점의 지역 판정값으로만 처리하고 별도 세션 플래그 state를 소유하지 않는다. (과거 `isManualParameterSessionLoaded` 플래그는 완료 세션에서 저장을 강제 활성화해 `409`와 거짓 배지를 만들었으므로 제거했다.)
-- 종료된 simulation 재실행은 새 state를 만들지 않는다. 복제 응답이 authoritative하며 workflow, editable snapshot, 세션 메타를 복제본 값으로 교체하고 URL 세션을 새 세션으로 바꾼다. 복제 입력으로는 현재 `editableParams`(없으면 서버 canonical snapshot)를 사용하므로 종료된 실행 화면에서 바꿔 둔 값도 복제본에 반영된다.
+- 종료된 Job만 있는 simulation은 새 simulation/session 복제 없이 같은 `simulationId`로 다음 Job을 제출한다. active Job이 있으면 제출하지 않고 그 Job을 중앙 상세 monitor 대상으로 복원한다. 각 Job은 제출 시점의 backend canonical snapshot을 독립 실행 입력으로 보유하며 terminal 이력은 사이드바 목록에서 유지한다.
 
 ## 2026-07-28 Pre-run Job Metadata State
 
@@ -34,9 +34,9 @@
 | manual draft dirty state | `Simulation2Page` | `editableParams`와 마지막 적용 parameter snapshot 비교 | No | dirty 상태에서는 실행을 막고 저장을 먼저 요구한다. 저장 실패 시 draft를 유지한다. |
 | chat canonical update result | `Simulation2Page` | `simulationDraft.draftUpdateAllowed` + refreshed simulation detail | No | `true`이면 server write가 local draft/preview/result context를 supersede한다. `false`이면 assistant message만 반영하고 unsaved editor draft와 preview를 유지한다. `canonical_contract_downgrade`와 `unchanged_parameter_echo`는 HTTP `201` zero-write 결과다. |
 | canonical run review snapshot | `Simulation2Page` | Latest backend canonical snapshot and `lab-simulation-request.json` Lab submission-request snapshot | No | 검토 dialog를 연 뒤 저장 detail 또는 outbound request snapshot이 바뀌면 제출하지 않고 최신 요청을 다시 검토한다. canonical snapshot은 manual PUT 또는 validated LLM response가 저장할 수 있다. 제출 직전에 parameter PATCH/PUT 재동기화를 하지 않으며 Job POST에는 parameter를 포함하지 않는다. Dialog-local Job title/description은 이 scientific snapshot과 분리한다. |
-| ambiguous job submission | `Simulation2Page` workflow state + `usePfmDraftStore` safety marker | job create timeout/network/502(HTTP 408/504 포함)와 cache-only job list reconciliation | `sessionStorage` safety marker | 불확실 오류를 분류한 즉시 simulation별 marker를 먼저 기록한다. active attempt가 `pending`/`running` 이상으로 확인되면 marker를 지우고 monitoring하며, `submitted`이거나 attempt를 찾지 못하면 queued lock을 유지한다. 같은 탭의 reload/session 전환에서도 create POST를 자동 재전송하지 않는다. marker는 backend source of truth가 아니며 다른 브라우저 context까지 보장하려면 backend reconciliation이 필요하다. |
-| job monitor protocol state | `useJobMonitorSession` refs | API server WebSocket lifecycle and public messages | No | open 직후 subscribe를 보내고 ping에 pong을 보낸다. 현재 backend `jobId`/`simulationId`와 일치하는 public message만 반영한다. |
-| sticky terminal job status | `Simulation2Page` + `useJobMonitorSession` | first observed `completed`/`failed`/`cancelled` status | No | 이후 stale non-terminal polling/WS status는 무시해 terminal 화면을 진행 상태로 되돌리지 않는다. |
+| ambiguous job submission | `Simulation2Page` workflow state + `usePfmDraftStore` safety marker | job create timeout/network/502(HTTP 408/504 포함)와 cache-only job list reconciliation | `sessionStorage` safety marker | POST 직전 cache-only 목록의 `knownJobIds`를 marker에 저장한다. 불확실 오류 뒤 기준선에 없던 새 attempt만 방금 제출한 Job으로 재조정하며, 기존 active Job을 새 attempt로 오인하지 않는다. 새 attempt가 `pending`/`running` 이상이면 marker를 지우고 monitoring하고, `submitted`이거나 새 attempt를 찾지 못하면 queued lock을 유지한다. 같은 탭의 reload/session 전환에서도 create POST를 자동 재전송하지 않는다. marker는 backend source of truth가 아니며 다른 브라우저 context까지 보장하려면 backend reconciliation이 필요하다. |
+| job monitor polling state | `useJobMonitorSession` refs | synchronous event/detail polling for the unique active job | No | 즉시 `sync=true` event 조회 후 `sync=false` detail 조회를 수행하고 3초 주기로 반복한다. 요청 single-flight와 session token으로 이전 응답이 현재 Job을 덮어쓰지 않게 하며, terminal 확인 뒤에만 다음 Job monitor로 전환할 수 있다. |
+| sticky terminal job status | `Simulation2Page` + `useJobMonitorSession` | first observed `completed`/`failed`/`cancelled` status | No | 이후 stale non-terminal polling status는 무시해 terminal 화면을 진행 상태로 되돌리지 않는다. |
 | backend visualization detail state | admin/legacy result panel + `lib/api/visualizations.ts` | visualization detail response | No | `created`/`active`만 control/screenshot/close가 가능하다. `closing`/`closed`/`failed`는 제어 불가이며 nullable `websocketUrl`은 안전하게 처리하되 URL/token을 화면에 출력하지 않고 failed `errorMessage`만 표시한다. |
 | ambiguous visualization create | `AdminPage3` + `usePfmDraftStore` result-scoped safety marker | visualization create timeout/network/502와 result detail reconciliation | `sessionStorage` safety marker | 불확실 오류를 분류한 즉시 result별 marker를 기록한다. 다음 create 클릭은 POST 대신 confirmation dialog를 열고, 사용자가 중복 위험을 명시적으로 확인한 경우에만 재전송한다. 성공하면 marker를 해제한다. marker는 같은 탭 reload를 보호하는 보수적 client guard이며 backend mapping의 대체물이 아니다. |
 
@@ -96,9 +96,9 @@
 ## 상태 종류
 | State | Owner | Source of Truth | Persisted | Notes |
 | --- | --- | --- | --- | --- |
-| `workflow.jobStatus` | `components/pages/simulation/Simulation2Page.tsx` | `GET /api/v1/jobs/{jobId}/events?sync=true` 후 `GET /api/v1/jobs/{jobId}?sync=false` cache-only response, submit response, 종료 확정 cancel response, public WS status hint | No | UI-local workflow state. 실행 중 job은 event sync 뒤 cache-only detail을 읽는다. `stop_pending`은 이 값을 terminal로 변경하지 않는다. terminal status를 한 번 관찰하면 stale non-terminal 응답으로 회귀시키지 않는다. |
+| `workflow.jobStatus` | `components/pages/simulation/Simulation2Page.tsx` | `GET /api/v1/jobs/{jobId}/events?sync=true` 후 `GET /api/v1/jobs/{jobId}?sync=false` cache-only response, submit response, 종료 확정 cancel response | No | UI-local workflow state. 실행 중 job은 event sync 뒤 cache-only detail을 읽는다. `stop_pending`은 `cancelRequested`만 바꾸고 이 값을 terminal로 변경하지 않는다. terminal status를 한 번 관찰하면 stale non-terminal 응답으로 회귀시키지 않는다. |
 | cancel request response state | `lib/api/jobs.ts` + `Simulation2Page` | `POST /api/v1/jobs/{jobId}/cancel` response | No | `cancelled`는 종료 확정 응답이고 `stop_pending`은 취소 요청 접수 후 종료 확인 대기 응답이다. `stop_pending`에서는 monitoring과 현재 `workflow.jobStatus`를 유지한다. |
-| job monitor connection | `useJobMonitorSession` refs | Browser WebSocket lifecycle | No | open 직후 public subscribe를 보내고 server ping에 pong을 보낸다. 현재 backend job/simulation identity와 일치하는 allowlisted public message만 사용하며 실패 시 polling fallback으로 전환한다. |
+| job monitor polling session | `useJobMonitorSession` refs | active job event/detail HTTP responses | No | 현재 backend가 WebSocket을 제공하지 않으므로 HTTP polling만 사용한다. event sync와 cache-only detail을 한 cycle로 묶고 terminal 또는 unmount에서 interval과 token을 정리한다. |
 | job/result list state | `components/simulation/results/JobResultListCard.tsx` | `listSimulationJobs(simulationId, { sync: false })`, `listSimulationResults(simulationId)` | No | 사용자 자동 목록 조회는 Lab sync 비용을 피하기 위해 cache-only job query를 사용한다. 화면은 job을 기준으로 Task 표 행을 만들고, `result.jobId`가 같은 result만 별도 Result 상태로 연결한다. |
 | selected result state | `Simulation2Page` local state | 사용자가 `JobResultListCard` Task 표의 result 셀을 선택한 값 | No | result 선택은 `selectedResultSummary`만 갱신하며 visualization 생성 API를 호출하지 않는다. result가 없는 Task는 선택할 result가 없으며 Result Explorer 빈 안내를 유지한다. |
 | result explorer state | `components/simulation/results/ResultExplorerPanel.tsx` local state | `getResult`, 기본 파일 다운로드 state | No | result detail은 선택 시 자동 조회한다. Field catalog와 field file 조회/다운로드 기능은 제공하지 않으며, 기본 파일 다운로드 오류만 panel 영역에 표시한다. |
@@ -149,9 +149,9 @@
 | `JobStatus` | `submitted` | Backend에 job 제출됨 | No | queued-like. 취소 가능하지만 running spinner는 사용하지 않는다. |
 | `JobStatus` | `pending` | 실행 대기 중 | No | queued-like. 취소 가능하지만 running spinner는 사용하지 않는다. |
 | `JobStatus` | `running` | 실행 중 | No | active. 진행률/currentStep 표시와 취소가 가능하다. |
-| `JobStatus` | `completed` | 실행 완료 | Yes | polling/WS를 종료하고 result availability를 확인한다. |
-| `JobStatus` | `failed` | 실행 실패 | Yes | polling/WS를 종료하고 `errorMessage`를 표시한다. |
-| `JobStatus` | `cancelled` | 사용자 또는 backend에 의해 취소됨 | Yes | polling/WS를 종료하되 partial result 가능성 때문에 result availability를 제한적으로 확인한다. |
+| `JobStatus` | `completed` | 실행 완료 | Yes | polling을 종료하고 result availability를 확인한다. |
+| `JobStatus` | `failed` | 실행 실패 | Yes | polling을 종료하고 `errorMessage`를 표시한다. |
+| `JobStatus` | `cancelled` | 사용자 또는 backend에 의해 취소됨 | Yes | polling을 종료하되 partial result 가능성 때문에 result availability를 제한적으로 확인한다. |
 | `CancelJobResponse.status` | `cancelled` | 취소 완료가 확인됨 | Yes | `cancelledAt`은 완료 시각 문자열이며 local workflow와 monitor를 정리할 수 있다. |
 | `CancelJobResponse.status` | `stop_pending` | upstream 종료 확인 대기 | No | `cancelledAt`은 `null`이며 persisted `JobStatus`로 저장하거나 terminal로 처리하지 않는다. |
 | `VisualizationStatus` | `created` | backend visualization 생성됨 | No | control, screenshot, close 가능 |
@@ -163,16 +163,16 @@
 ## 상태 전이 규칙
 | From | To | Trigger | Validator | Side Effects |
 | --- | --- | --- | --- | --- |
-| `draft` | `queued` | `submitSimulationJob(..., { title, description?, autoVisualization: false })` 성공 | Job title(비어 있으면 simulation title fallback) + backend submit API | `jobId`, `jobStatus` 반영 후 job monitor WS와 polling fallback 시작 |
-| `draft` | submission uncertain queued state | job create timeout/network/`502` | cache-only job list reconciliation | active attempt가 있으면 연결해 monitor하고, 없거나 목록도 실패하면 blind POST retry 없이 불확실 상태를 유지한다. |
+| saved executable simulation without active Job | new Job `submitted`/`pending`/`running` | `submitSimulationJob(..., { title, description?, autoVisualization: false })` 성공 | cache-only active Job preflight + Job title(비어 있으면 simulation title fallback) + backend submit API | 같은 `simulationId`에 새 `jobId`를 추가하고 해당 Job을 동기 event/detail polling 대상으로 둔다. terminal Job 이력은 유지하며 active Job은 동시에 하나만 허용한다. |
+| saved executable simulation | submission uncertain queued state | job create timeout/network/`502` | POST 직전 `knownJobIds` 기준 cache-only job list reconciliation | 기준선에 없던 새 attempt만 연결해 monitor하고, 없거나 목록도 실패하면 blind POST retry 없이 불확실 상태를 유지한다. |
 | any workflow error state | request/action in progress or success state | 채팅 요청 재시도, job cancel 성공, direct VTK viewer 열기/닫기 성공 | latest user intent or backend success response | 이전 `workflow.error`와 `workflow.errorDetails`를 비워 성공한 요청 뒤 과거 `ApiErrorNotice`가 남지 않게 한다. |
 | `draft` / `ready` | same persisted state | manual parameter PUT 또는 job submit `VALIDATION_ERROR` | backend 422 details | `workflow.errorDetails`를 저장하고 파라미터 편집기의 unsaved context를 유지한다. current template/version 또는 parameter-index control에 연결 가능한 오류만 input과 details panel에 표시한다. |
-| `submitted` / `pending` / `running` | `cancelled` | `cancelJob(jobId)`가 `status=cancelled` 반환 | `isCancellableJobStatus` | local workflow를 cancelled로 반영하고 polling/WS 정리 및 job/result/simulation list refresh |
-| `submitted` / `pending` / `running` | current job state 유지 | `cancelJob(jobId)`가 `status=stop_pending` 반환 | `isCancellableJobStatus` | polling/WS 유지, terminal 확인 전 active job 종료를 전제로 한 parameter mutation 차단 |
-| `submitted` / `pending` / `running` | current job state 유지 | `cancelJob(jobId)` 실패 | backend error envelope | local workflow를 거짓 cancelled로 바꾸지 않고 `workflow.errorDetails`를 표시하며 polling/WS를 유지한다. |
-| `submitted` / `pending` / `running` | `completed` / `failed` / `cancelled` | `listJobEvents(jobId, { sync: true })` 후 `getJob(jobId, { sync: false })` terminal 응답 | `isTerminalJobStatus` | polling/WS 정리, result availability 확인 |
-| `completed` / `failed` / `cancelled` | same terminal state | stale polling/WS non-terminal response | `getStableJobStatus` | terminal progress/current step/error를 보존하고 진행 화면으로 회귀하지 않는다. |
-| job monitor WS active | polling fallback active | WS close/error 또는 reconnect 실패 | active job status | `listJobEvents`는 `{ sync: true }`, `getJob`은 `{ sync: false }`로 호출 |
+| `submitted` / `pending` / `running` | `cancelled` | `cancelJob(jobId)`가 `status=cancelled` 반환 | `isCancellableJobStatus` | local workflow를 cancelled로 반영하고 polling 정리 및 job/result/simulation list refresh |
+| `submitted` / `pending` / `running` | current job state 유지 | `cancelJob(jobId)`가 `status=stop_pending` 반환 | `isCancellableJobStatus` | 동기 polling 유지, terminal 확인 전 active job 종료를 전제로 한 parameter mutation 차단 |
+| `submitted` / `pending` / `running` | current job state 유지 | `cancelJob(jobId)` 실패 | backend error envelope | local workflow를 거짓 cancelled로 바꾸지 않고 `workflow.errorDetails`를 표시하며 동기 polling을 유지한다. |
+| `submitted` / `pending` / `running` | `completed` / `failed` / `cancelled` | `listJobEvents(jobId, { sync: true })` 후 `getJob(jobId, { sync: false })` terminal 응답 | `isTerminalJobStatus` | polling 정리, result availability와 simulation detail 확인 |
+| `completed` / `failed` / `cancelled` | same terminal state | stale non-terminal polling response | `getStableJobStatus` | terminal progress/current step/error를 보존하고 진행 화면으로 회귀하지 않는다. |
+| active job monitor | polling stopped 또는 다음 Job monitor | terminal response, terminal 이후 새 Job 제출 성공 또는 unmount | current job session token | 이전 interval과 token을 정리한다. 현재 Job이 terminal이 되기 전에는 다음 Job을 제출하거나 monitor 대상을 교체하지 않는다. |
 | result row selected | selected result summary changed | 사용자 Task 표의 result 셀 click | result id exists | 상세/요약 선택 상태만 갱신. visualization 생성 없음 |
 | selected result summary changed | result detail loaded | `ResultExplorerPanel` mounted with result id | result id exists | `getResult(resultId)`로 상세/기본 파일/excerpt/field 후보를 표시한다. |
 | result detail loaded | result detail field candidate selected | 사용자 detail field 후보 클릭 | field name exists in result detail | Result Explorer는 field 선택 state만 갱신하고 field catalog/file API는 호출하지 않는다. |

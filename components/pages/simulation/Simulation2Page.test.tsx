@@ -13,7 +13,6 @@ import {
   PFM_PARAMETER_DRAFT_STORAGE_KEY,
   usePfmParameterDraftStore,
 } from '@/components/simulation/sessions/usePfmParameterDraftStore';
-import { refreshAccessToken } from '@/lib/auth';
 import type { SimulationDetail } from '@/lib/api/simulations';
 import { JOB_POLL_REQUEST_TIMEOUT_MS } from './simulation2/workflowHelpers';
 
@@ -42,7 +41,6 @@ const mocks = vi.hoisted(() => ({
   listHistoricalJobInputs: vi.fn(),
   getHistoricalJobInputFile: vi.fn(),
   getHistoricalJobInputPayload: vi.fn(),
-  createJobMonitorWebSocketUrl: vi.fn(() => 'ws://pfm.test/api/v1/jobs/job-1/monitor/ws'),
   listSimulationResults: vi.fn(),
   getResult: vi.fn(),
   listResultFields: vi.fn(),
@@ -166,7 +164,6 @@ vi.mock('@/lib/api/simulations', () => ({
 
 vi.mock('@/lib/api/jobs', () => ({
   cancelJob: mocks.cancelJob,
-  createJobMonitorWebSocketUrl: mocks.createJobMonitorWebSocketUrl,
   getJob: mocks.getJob,
   isActiveJobStatus: (status: string | null | undefined) =>
     status === 'submitted' || status === 'pending' || status === 'running',
@@ -205,48 +202,11 @@ vi.mock('@/lib/api/visualizations', () => ({
 
 vi.mock('@/lib/auth', () => ({
   getAccessToken: vi.fn(() => 'token-1'),
-  refreshAccessToken: vi.fn(),
 }));
 
 vi.mock('@/hooks/use-toast', () => ({
   useToast: () => ({ toast: mocks.toast }),
 }));
-
-const websocketInstances: MockWebSocket[] = [];
-
-class MockWebSocket {
-  static CONNECTING = 0;
-  static OPEN = 1;
-  static CLOSED = 3;
-
-  readonly url: string;
-  readyState = MockWebSocket.CONNECTING;
-  onopen: (() => void) | null = null;
-  onmessage: ((event: { data: string }) => void) | null = null;
-  onclose: ((event: { code: number }) => void) | null = null;
-  onerror: (() => void) | null = null;
-  send = vi.fn();
-
-  constructor(url: string) {
-    this.url = url;
-    websocketInstances.push(this);
-  }
-
-  close() {
-    this.readyState = MockWebSocket.CLOSED;
-    this.onclose?.({ code: 1000 });
-  }
-
-  open() {
-    this.readyState = MockWebSocket.OPEN;
-    this.onopen?.();
-  }
-
-  closeWith(code: number) {
-    this.readyState = MockWebSocket.CLOSED;
-    this.onclose?.({ code });
-  }
-}
 
 function mockSuccessfulChatSend() {
   mocks.createChatSession.mockResolvedValue({ sessionId: 'session-1' });
@@ -456,8 +416,6 @@ describe('Simulation2Page chat input', () => {
     localStorage.clear();
     usePfmDraftStore.getState().resetPfmDraftStore();
     usePfmParameterDraftStore.getState().resetPfmParameterDraftStore();
-    websocketInstances.length = 0;
-    vi.stubGlobal('WebSocket', MockWebSocket);
     mocks.updateChatSession.mockResolvedValue({
       sessionId: 'session-1',
       title: 'Renamed Session',
@@ -613,7 +571,6 @@ describe('Simulation2Page chat input', () => {
         ...(body.parameters !== undefined ? { parameters: body.parameters } : {}),
       };
     });
-    mocks.createJobMonitorWebSocketUrl.mockReturnValue('ws://pfm.test/api/v1/jobs/job-1/monitor/ws');
     mockSuccessfulChatSend();
   });
 
@@ -685,13 +642,6 @@ describe('Simulation2Page chat input', () => {
     async (terminalStatus) => {
       mockRunningParameterSession();
       mocks.listSimulationJobs.mockResolvedValue({ items: [runningJob] });
-
-      render(<Simulation2Page initialSessionId="session-1" userRole="kmu_cmsl" />);
-
-      await waitFor(() => expect(websocketInstances).toHaveLength(1));
-      websocketInstances[0].open();
-      await waitFor(() => expect(mocks.getJob).toHaveBeenCalled());
-
       mocks.getJob.mockResolvedValue({
         ...runningJob,
         status: terminalStatus,
@@ -700,17 +650,9 @@ describe('Simulation2Page chat input', () => {
         errorMessage: terminalStatus === 'failed' ? 'Simulation failed' : null,
       });
 
-      await act(async () => {
-        websocketInstances[0].onmessage?.({
-          data: JSON.stringify({
-            type: 'status',
-            jobId: 'job-1',
-            simulationId: 'sim-1',
-            state: terminalStatus,
-          }),
-        });
-        await Promise.resolve();
-      });
+      render(<Simulation2Page initialSessionId="session-1" userRole="kmu_cmsl" />);
+
+      await waitFor(() => expect(mocks.getJob).toHaveBeenCalled());
 
       const feedbackDialog = await screen.findByRole('alertdialog', {
         name: '피드백을 남기겠습니까?',
@@ -1264,7 +1206,7 @@ describe('Simulation2Page chat input', () => {
     expect(mocks.createChatSession).not.toHaveBeenCalled();
     expect(mocks.sendChatSessionMessage).not.toHaveBeenCalled();
 
-    const runButton = await screen.findByTitle('Start simulation');
+    const runButton = await screen.findByTitle('Start a job with this simulation');
     await user.click(runButton);
     const tdbSelect = await screen.findByRole('combobox', { name: /Thermodynamic database/ });
     await waitFor(() => expect(tdbSelect).toBeEnabled());
@@ -1339,7 +1281,7 @@ describe('Simulation2Page chat input', () => {
     await waitFor(() => {
       expect(mocks.getSimulationInputPreview).toHaveBeenCalledWith('manual-sim-1');
     });
-    expect(await screen.findByTitle('Start simulation')).toBeEnabled();
+    expect(await screen.findByTitle('Start a job with this simulation')).toBeEnabled();
   });
 
   it('imports a matching historical experiment into a new session parameter draft', async () => {
@@ -1590,20 +1532,17 @@ describe('Simulation2Page chat input', () => {
     await user.clear(coolingRateInput);
     await user.type(coolingRateInput, '7');
     await waitFor(() => {
-      expect(websocketInstances).toHaveLength(1);
       expect(saveButton).toBeDisabled();
     });
-    websocketInstances[0].open();
 
     await user.click(saveButton);
 
     expect(mocks.cancelJob).not.toHaveBeenCalled();
     expect(mocks.replaceManualSimulationParameters).not.toHaveBeenCalled();
-    expect(websocketInstances[0].readyState).toBe(MockWebSocket.OPEN);
     expect(screen.getByTitle('Stop simulation')).toBeInTheDocument();
   });
 
-  it('restores active jobs with cache-only list query and opens job monitor websocket', async () => {
+  it('restores active jobs with cache-only list query and starts synchronous job polling', async () => {
     mockRestoredSession({ status: 'running' });
     mocks.listSimulationJobs.mockResolvedValue({ items: [runningJob] });
 
@@ -1613,10 +1552,8 @@ describe('Simulation2Page chat input', () => {
       expect(mocks.listSimulationJobs).toHaveBeenCalledWith('sim-1', { sync: false });
     });
     await waitFor(() => {
-      expect(mocks.createJobMonitorWebSocketUrl).toHaveBeenCalledWith('job-1', {
-        accessToken: 'token-1',
-        sync: false,
-      });
+      expect(mocks.listJobEvents).toHaveBeenCalledWith('job-1', { sync: true }, jobPollRequestOptions);
+      expect(mocks.getJob).toHaveBeenCalledWith('job-1', { sync: false }, jobPollRequestOptions);
     });
   });
 
@@ -1638,153 +1575,24 @@ describe('Simulation2Page chat input', () => {
     ]);
   });
 
-  it('uses sync=true event polling fallback after job monitor websocket closes', async () => {
+  it('uses sync=true event polling immediately for the active job monitor', async () => {
     mockRestoredSession({ status: 'running' });
     mocks.listSimulationJobs.mockResolvedValue({ items: [runningJob] });
 
     render(<Simulation2Page initialSessionId="session-1" />);
-
-    await waitFor(() => {
-      expect(websocketInstances).toHaveLength(1);
-    });
-    websocketInstances[0].open();
-
-    vi.useFakeTimers();
-    websocketInstances[0].closeWith(1013);
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(3000);
-    });
-
-    expect(mocks.getJob).toHaveBeenCalledWith('job-1', { sync: false }, jobPollRequestOptions);
-    expect(mocks.listJobEvents).toHaveBeenCalledWith('job-1', { sync: true }, jobPollRequestOptions);
-
-    vi.useRealTimers();
-  });
-
-  it('refreshes the access token and reconnects when the job monitor websocket closes with auth failure', async () => {
-    mockRestoredSession({ status: 'running' });
-    mocks.listSimulationJobs.mockResolvedValue({ items: [runningJob] });
-
-    render(<Simulation2Page initialSessionId="session-1" />);
-
-    await waitFor(() => {
-      expect(websocketInstances).toHaveLength(1);
-    });
-    websocketInstances[0].open();
-
-    vi.useFakeTimers();
-    websocketInstances[0].closeWith(1008);
-
-    try {
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(1000);
-        await Promise.resolve();
-      });
-
-      expect(refreshAccessToken).toHaveBeenCalled();
-      expect(websocketInstances).toHaveLength(2);
-      expect(mocks.createJobMonitorWebSocketUrl).toHaveBeenCalledTimes(2);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it('keeps polling fallback single-flight while the previous tick is pending', async () => {
-    mockRestoredSession({ status: 'running' });
-    mocks.listSimulationJobs.mockResolvedValue({ items: [runningJob] });
-
-    render(<Simulation2Page initialSessionId="session-1" />);
-
-    await waitFor(() => {
-      expect(websocketInstances).toHaveLength(1);
-    });
-    websocketInstances[0].open();
 
     await waitFor(() => {
       expect(mocks.getJob).toHaveBeenCalledWith('job-1', { sync: false }, jobPollRequestOptions);
+      expect(mocks.listJobEvents).toHaveBeenCalledWith('job-1', { sync: true }, jobPollRequestOptions);
     });
-    mocks.getJob.mockClear();
-
-    const pendingJob = createDeferred<typeof runningJob>();
-    mocks.getJob.mockReturnValue(pendingJob.promise);
-
-    vi.useFakeTimers();
-    websocketInstances[0].closeWith(1013);
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(3000);
-    });
-    expect(mocks.getJob).toHaveBeenCalledTimes(1);
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(3000);
-    });
-    expect(mocks.getJob).toHaveBeenCalledTimes(1);
-
-    await act(async () => {
-      pendingJob.resolve(runningJob);
-      await Promise.resolve();
-    });
-
-    vi.useRealTimers();
   });
 
-  it('shows an inline retry notice after repeated polling fallback getJob failures and clears it after recovery', async () => {
-    mockRestoredSession({ status: 'running' });
-    mocks.listSimulationJobs.mockResolvedValue({ items: [runningJob] });
-
-    render(<Simulation2Page initialSessionId="session-1" />);
-
-    await waitFor(() => {
-      expect(websocketInstances).toHaveLength(1);
-    });
-    websocketInstances[0].open();
-
-    await waitFor(() => {
-      expect(mocks.getJob).toHaveBeenCalledWith('job-1', { sync: false }, jobPollRequestOptions);
-    });
-    mocks.getJob.mockClear();
-    mocks.listJobEvents.mockClear();
-    mocks.getJob
-      .mockRejectedValueOnce(new Error('network down'))
-      .mockRejectedValueOnce(new Error('network down'))
-      .mockRejectedValueOnce(new Error('network down'))
-      .mockResolvedValue(runningJob);
-
-    vi.useFakeTimers();
-    websocketInstances[0].closeWith(1013);
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(9000);
-    });
-
-    expect(mocks.getJob).toHaveBeenCalledTimes(3);
-    expect(mocks.listJobEvents).toHaveBeenCalledWith('job-1', { sync: true }, jobPollRequestOptions);
-    expect(screen.getAllByText('작업 상태 확인에 실패했습니다. 네트워크가 복구되면 자동으로 다시 시도합니다.').length)
-      .toBeGreaterThan(0);
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(3000);
-      await Promise.resolve();
-    });
-
-    expect(screen.queryAllByText('작업 상태 확인에 실패했습니다. 네트워크가 복구되면 자동으로 다시 시도합니다.')).toHaveLength(0);
-    expect(mocks.listJobEvents).toHaveBeenCalledWith('job-1', { sync: true }, jobPollRequestOptions);
-
-    vi.useRealTimers();
-  });
-
-  it('does not start polling when unmount manually closes the active job monitor websocket', async () => {
+  it('stops synchronous polling when the active monitor unmounts', async () => {
     mockRestoredSession({ status: 'running' });
     mocks.listSimulationJobs.mockResolvedValue({ items: [runningJob] });
 
     const { unmount } = render(<Simulation2Page initialSessionId="session-1" />);
 
-    await waitFor(() => {
-      expect(websocketInstances).toHaveLength(1);
-    });
-    websocketInstances[0].open();
     await waitFor(() => {
       expect(mocks.getJob).toHaveBeenCalledWith('job-1', { sync: false }, jobPollRequestOptions);
       expect(mocks.listJobEvents).toHaveBeenCalledWith('job-1', { sync: true }, jobPollRequestOptions);
@@ -1816,10 +1624,6 @@ describe('Simulation2Page chat input', () => {
 
     const cancelButton = await screen.findByTitle('Cancel pending job');
     expect(cancelButton).toBeEnabled();
-    await waitFor(() => {
-      expect(websocketInstances).toHaveLength(1);
-    });
-    websocketInstances[0].open();
 
     await user.click(cancelButton);
 
@@ -1833,7 +1637,6 @@ describe('Simulation2Page chat input', () => {
       expect(mocks.cancelJob).toHaveBeenCalledWith('job-1');
     });
     await waitFor(() => {
-      expect(websocketInstances[0].readyState).toBe(MockWebSocket.CLOSED);
       expect(screen.queryByTitle('Cancel pending job')).not.toBeInTheDocument();
     });
     const feedbackDialog = await screen.findByRole('alertdialog', {
@@ -1857,10 +1660,6 @@ describe('Simulation2Page chat input', () => {
 
     render(<Simulation2Page initialSessionId="session-1" userRole="admin" />);
 
-    await waitFor(() => {
-      expect(websocketInstances).toHaveLength(1);
-    });
-    websocketInstances[0].open();
     await user.click(screen.getByRole('tab', { name: 'Results' }));
     const listCancelButton = await screen.findByTitle('작업 취소');
     await user.click(listCancelButton);
@@ -1873,9 +1672,7 @@ describe('Simulation2Page chat input', () => {
     await waitFor(() => {
       expect(mocks.cancelJob).toHaveBeenCalledWith('job-1');
     });
-    expect(websocketInstances[0].readyState).toBe(MockWebSocket.OPEN);
     await user.click(screen.getByRole('tab', { name: 'Chat' }));
-    expect(screen.getByTitle('Stop simulation')).toBeInTheDocument();
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(mocks.toast).toHaveBeenCalledWith({
       title: 'Cancellation is still pending',
@@ -2094,33 +1891,17 @@ describe('Simulation2Page chat input', () => {
 
     await waitFor(() => expect(saveButton).toBeDisabled(), { timeout: 4000 });
     expect(saveButton).toHaveAccessibleDescription(
-      'Parameters are read-only once a run has been submitted. Run copies them into a new simulation you can edit.',
+      'Parameters are read-only once a job has been submitted. After the current job finishes, Run starts another job with the stored snapshot.',
     );
   });
 
-  it('reruns a finished simulation in the active chat session', async () => {
+  it('submits another job for a finished simulation without cloning it', async () => {
     const user = userEvent.setup();
     const finishedSimulation = createManualReadySimulation({ status: 'completed' });
-    const createdSimulation = createManualReadySimulation({
-      simulationId: 'sim-2',
-      chatSessionId: 'session-1',
-      status: 'draft',
-      parameters: {},
-      isExecutable: false,
-    });
-    const replayedSimulation = createManualReadySimulation({
-      simulationId: 'sim-2',
-      chatSessionId: 'session-1',
-    });
     mockRestoredSession(finishedSimulation);
-    mocks.getSimulation.mockImplementation(async (simulationId: string) => (
-      simulationId === 'sim-2' ? replayedSimulation : finishedSimulation
-    ));
-    mocks.createSimulation.mockResolvedValue(createdSimulation);
-    mocks.replaceManualSimulationParameters.mockResolvedValue(replayedSimulation);
     mocks.submitSimulationJob.mockResolvedValue({
       jobId: 'job-2',
-      simulationId: 'sim-2',
+      simulationId: 'sim-1',
       status: 'submitted',
       submittedAt: '2026-05-15T01:00:00.000Z',
       labJobId: null,
@@ -2131,30 +1912,10 @@ describe('Simulation2Page chat input', () => {
     render(<Simulation2Page initialSessionId="session-1" />);
 
     await user.click(await screen.findByTitle(
-      'Copy these parameters into a new simulation and start it',
+      'Start a job with this simulation',
       undefined,
       { timeout: 4000 },
     ));
-
-    // 과거 Lab 입력(sourceJobId) 복제는 dictionary 매핑 실패 시 409 이므로, canonical snapshot 이
-    // 있으면 현재 파라미터를 새 시뮬레이션에 다시 저장하는 경로를 쓴다.
-    await waitFor(() => {
-      expect(mocks.createSimulation).toHaveBeenCalledWith({
-        title: 'Old Simulation',
-        chatSessionId: 'session-1',
-      });
-    });
-    expect(mocks.createSimulation.mock.calls.at(-1)?.[0]).not.toHaveProperty('sourceJobId');
-    await waitFor(() => {
-      expect(mocks.replaceManualSimulationParameters).toHaveBeenCalledWith('sim-2', {
-        alloyType: 'aluminum',
-        inputTemplate: 'al-si-baseline',
-        inputTemplateVersion: 'template-v1',
-        parameterDictionaryVersion: 'dictionary-v1',
-        parameters: manualInputTemplateDetail.requestPayload.parameters,
-      });
-    });
-    expect(mocks.routerReplace).not.toHaveBeenCalled();
 
     fireEvent.change(await screen.findByRole('textbox', { name: /Job title/ }), {
       target: { value: 'Repeat baseline' },
@@ -2162,11 +1923,111 @@ describe('Simulation2Page chat input', () => {
     await user.click(await screen.findByRole('button', { name: 'Verify and run' }));
 
     await waitFor(() => {
-      expect(mocks.submitSimulationJob).toHaveBeenCalledWith('sim-2', {
+      expect(mocks.submitSimulationJob).toHaveBeenCalledWith('sim-1', {
         title: 'Repeat baseline',
         autoVisualization: false,
       });
     });
+    expect(mocks.createSimulation).not.toHaveBeenCalled();
+    expect(mocks.replaceManualSimulationParameters).not.toHaveBeenCalled();
+    expect(await screen.findByTitle(
+      'Wait for the current job to finish before starting another job.',
+    )).toBeDisabled();
+  });
+
+  it('blocks a second job while another job for the same simulation is running', async () => {
+    mockRunningParameterSession();
+    mocks.listSimulationJobs.mockResolvedValue({ items: [runningJob] });
+    mocks.getJob.mockImplementation(async (jobId: string) => ({
+      ...runningJob,
+      jobId,
+    }));
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+
+    const runButton = await screen.findByTitle(
+      'Wait for the current job to finish before starting another job.',
+      undefined,
+      { timeout: 4000 },
+    );
+    expect(runButton).toBeDisabled();
+    expect(mocks.submitSimulationJob).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(mocks.listJobEvents).toHaveBeenCalledWith(
+        'job-1',
+        { sync: true },
+        jobPollRequestOptions,
+      );
+      expect(mocks.getJob).toHaveBeenCalledWith(
+        'job-1',
+        { sync: false },
+        jobPollRequestOptions,
+      );
+    });
+  });
+
+  it('rechecks active jobs before POST and prevents a 409 race after run review opens', async () => {
+    const user = userEvent.setup();
+    let activeJobVisible = false;
+    mockRestoredSession(createManualReadySimulation({ status: 'completed' }));
+    mocks.listSimulationJobs.mockImplementation(async () => ({
+      items: activeJobVisible ? [runningJob] : [],
+    }));
+    mocks.getJob.mockResolvedValue(runningJob);
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+
+    await user.click(await screen.findByTitle('Start a job with this simulation'));
+    expect(await screen.findByRole('dialog')).toBeVisible();
+
+    activeJobVisible = true;
+    await user.click(await screen.findByRole('button', { name: 'Verify and run' }));
+
+    expect(await screen.findByTitle(
+      'Wait for the current job to finish before starting another job.',
+    )).toBeDisabled();
+    expect(mocks.submitSimulationJob).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(mocks.listJobEvents).toHaveBeenCalledWith(
+        'job-1',
+        { sync: true },
+        jobPollRequestOptions,
+      );
+    });
+  });
+
+  it('does not mistake a previous terminal job for a new attempt after an ambiguous submission', async () => {
+    const user = userEvent.setup();
+    const completedJob = {
+      ...runningJob,
+      status: 'completed' as const,
+      progress: 1,
+      currentStep: 'Completed',
+      finishedAt: '2026-05-15T00:30:00.000Z',
+      resultId: 'result-1',
+    };
+    mockRestoredSession(createManualReadySimulation({ status: 'completed' }));
+    mocks.listSimulationJobs.mockResolvedValue({ items: [completedJob] });
+    mocks.submitSimulationJob.mockRejectedValue(new TypeError('network unavailable'));
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+
+    await user.click(await screen.findByTitle(
+      'Start a job with this simulation',
+      undefined,
+      { timeout: 4000 },
+    ));
+    await user.click(await screen.findByRole('button', { name: 'Verify and run' }));
+
+    await waitFor(() => {
+      expect(usePfmDraftStore.getState().uncertainJobSubmissions['sim-1']).toMatchObject({
+        knownJobIds: ['job-1'],
+      });
+    });
+    expect(mocks.submitSimulationJob).toHaveBeenCalledTimes(1);
+    expect(await screen.findAllByText(
+      'The submission response is uncertain. Checking the existing job attempt; do not submit again.',
+    )).not.toHaveLength(0);
   });
 
   it('does not offer a historical-input rerun that can produce a mapping 409', async () => {
