@@ -128,6 +128,48 @@ describe('simulation parameter mappers', () => {
     });
   });
 
+  it('normalizes only alloy weight fractions at the outbound PUT boundary', () => {
+    const params = createManualSimulationParameterDraftFromTemplate(template);
+    params.parameters.push(
+      { parameterName: 'Weight fraction of alloy element', occurrence: 1, value: '0.5%' },
+      { parameterName: 'Weight fraction of alloy element', occurrence: 2, value: '7e-2' },
+    );
+
+    expect(buildReplaceManualSimulationParametersBody(params)?.parameters).toEqual([
+      { parameterName: 'Cooling rate', occurrence: 1, value: '5.0E+00' },
+      { parameterName: 'Phase', occurrence: 2, value: null },
+      { parameterName: 'Weight fraction of alloy element', occurrence: 1, value: '5.0D-03' },
+      { parameterName: 'Weight fraction of alloy element', occurrence: 2, value: '7.0D-02' },
+    ]);
+  });
+
+  it('expands a legacy comma-delimited composition before the outbound PUT', () => {
+    const params = createManualSimulationParameterDraftFromTemplate(template);
+    params.parameters.push(
+      {
+        parameterName: 'Weight fraction of alloy element',
+        occurrence: 1,
+        value: '0.07, 0.5%',
+      },
+    );
+
+    expect(buildReplaceManualSimulationParametersBody(params)?.parameters).toEqual([
+      { parameterName: 'Cooling rate', occurrence: 1, value: '5.0E+00' },
+      { parameterName: 'Phase', occurrence: 2, value: null },
+      { parameterName: 'Weight fraction of alloy element', occurrence: 1, value: '7.0D-02' },
+      { parameterName: 'Weight fraction of alloy element', occurrence: 2, value: '5.0D-03' },
+    ]);
+  });
+
+  it('does not build an outbound PUT for an invalid alloy composition', () => {
+    const params = createManualSimulationParameterDraftFromTemplate(template);
+    params.parameters.push(
+      { parameterName: 'Weight fraction of alloy element', occurrence: 1, value: '5' },
+    );
+
+    expect(buildReplaceManualSimulationParametersBody(params)).toBeNull();
+  });
+
   it('hydrates a source-independent canonical Lab dictionary snapshot and keeps values uncoerced', () => {
     const snapshot = {
       contract: 'lab_parameter_dictionary_v1',

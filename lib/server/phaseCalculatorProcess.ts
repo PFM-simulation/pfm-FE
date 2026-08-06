@@ -1,0 +1,145 @@
+import 'server-only';
+
+import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+
+export interface PossiblePhaseRequest {
+  alloy_system: string;
+  composition: Record<string, number>;
+  composition_basis: 'weight_percent';
+}
+
+export interface PossiblePhaseItem {
+  name: string;
+  display_name: string;
+}
+
+export interface PossiblePhaseResponse {
+  engine: 'pycalphad';
+  alloy_system: string;
+  components: string[];
+  balance_component: string;
+  composition_basis: 'weight_percent';
+  composition_percent: Record<string, number>;
+  possible_phases: PossiblePhaseItem[];
+  calculation_ms: number;
+}
+
+interface PhaseCalculatorCliResult {
+  ok: boolean;
+  data?: PossiblePhaseResponse;
+  error?: {
+    code: string;
+    message: string;
+  };
+}
+
+export class PhaseCalculatorProcessError extends Error {
+  constructor(
+    message: string,
+    readonly code: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = 'PhaseCalculatorProcessError';
+  }
+}
+
+const MAX_OUTPUT_BYTES = 2 * 1024 * 1024;
+const CALCULATION_TIMEOUT_MS = 120_000;
+
+function resolvePythonExecutable(projectRoot: string): string {
+  const configured = process.env.PFM_PHASE_CALCULATOR_PYTHON?.trim();
+  if (configured) return configured;
+
+  const bundledVenvPython = path.join(projectRoot, '.phase-calculator-venv', 'bin', 'python');
+  return existsSync(bundledVenvPython) ? bundledVenvPython : 'python3';
+}
+
+export function runPossiblePhaseCalculation(
+  payload: PossiblePhaseRequest,
+): Promise<PossiblePhaseResponse> {
+  const projectRoot = process.cwd();
+  const scriptPath = path.join(projectRoot, 'phase-calculator', 'cli.py');
+  const pythonExecutable = resolvePythonExecutable(projectRoot);
+
+  return new Promise((resolve, reject) => {
+    const child = spawn(pythonExecutable, [scriptPath], {
+      cwd: projectRoot,
+      env: process.env,
+      shell: false,
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    let stdout = '';
+    let stderr = '';
+    let outputTooLarge = false;
+
+    const timeout = setTimeout(() => {
+      child.kill('SIGKILL');
+      reject(new PhaseCalculatorProcessError(
+        '가능한 상 계산 시간이 초과되었습니다.',
+        'PHASE_CALCULATION_TIMEOUT',
+        504,
+      ));
+    }, CALCULATION_TIMEOUT_MS);
+
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
+    child.stdout.on('data', (chunk: string) => {
+      if (stdout.length + chunk.length > MAX_OUTPUT_BYTES) {
+        outputTooLarge = true;
+        child.kill('SIGKILL');
+        return;
+      }
+      stdout += chunk;
+    });
+    child.stderr.on('data', (chunk: string) => {
+      if (stderr.length < MAX_OUTPUT_BYTES) stderr += chunk;
+    });
+    child.on('error', (error) => {
+      clearTimeout(timeout);
+      reject(new PhaseCalculatorProcessError(
+        `PyCalphad 실행 환경을 시작할 수 없습니다: ${error.message}`,
+        'PHASE_CALCULATION_UNAVAILABLE',
+        503,
+      ));
+    });
+    child.on('close', () => {
+      clearTimeout(timeout);
+      if (outputTooLarge) {
+        reject(new PhaseCalculatorProcessError(
+          'PyCalphad 계산 응답이 허용 크기를 초과했습니다.',
+          'PHASE_CALCULATION_OUTPUT_TOO_LARGE',
+          502,
+        ));
+        return;
+      }
+
+      let result: PhaseCalculatorCliResult;
+      try {
+        result = JSON.parse(stdout.trim()) as PhaseCalculatorCliResult;
+      } catch {
+        reject(new PhaseCalculatorProcessError(
+          `PyCalphad 계산 응답을 해석할 수 없습니다.${stderr.trim() ? ` ${stderr.trim()}` : ''}`,
+          'PHASE_CALCULATION_INVALID_RESPONSE',
+          502,
+        ));
+        return;
+      }
+
+      if (!result.ok || !result.data) {
+        const errorCode = result.error?.code ?? 'PHASE_CALCULATION_UNAVAILABLE';
+        reject(new PhaseCalculatorProcessError(
+          result.error?.message ?? '가능한 상 계산에 실패했습니다.',
+          errorCode,
+          errorCode === 'INVALID_PHASE_CALCULATION' ? 400 : 503,
+        ));
+        return;
+      }
+      resolve(result.data);
+    });
+
+    child.stdin.end(JSON.stringify(payload));
+  });
+}
