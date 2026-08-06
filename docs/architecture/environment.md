@@ -9,30 +9,26 @@
 | --- | --- | --- | --- | --- |
 | `NEXT_PUBLIC_PFM_API_URL` | 브라우저 | 예 | `lib/apiClient.ts`, `app/api/v1/[...path]/route.ts` | PFM 백엔드 오리진. 예: `https://v2-dev.cmsl-kookmin.com` |
 | `NEXT_PUBLIC_PFM_API_BASE_URL` | 브라우저 | 폴백 | 위와 동일 | 구 이름. 신규 설정에서는 쓰지 않는다. |
-| `NEXT_PUBLIC_PFM_LLM_URL` | 브라우저 | 폴백 | 위와 동일 + LLM 호출 | LLM 전용 오리진. API URL 폴백 체인의 마지막 후보. |
-| `NEXT_PUBLIC_PFM_USE_API_PROXY` | 브라우저 | 아니오 | `lib/apiClient.ts` | `true`면 `app/api/v1/[...path]` 프록시를 경유한다. 기본 `false`. |
 | `NEXT_PUBLIC_EMAILJS_SERVICE_ID` | 브라우저 | 예 | `components/pages/public/ContactPage.tsx` | EmailJS 서비스 ID |
 | `NEXT_PUBLIC_EMAILJS_TEMPLATE_ID` | 브라우저 | 예 | 위와 동일 | EmailJS 템플릿 ID |
 | `NEXT_PUBLIC_EMAILJS_PUBLIC_KEY` | 브라우저 | 예 | 위와 동일 | EmailJS 공개 키 |
 | `GEMINI_API_KEY` | 서버 | 예 | `api/chat.js` | Gemini 직접 호출용. 브라우저로 노출되지 않는다. |
 | `NEXT_PUBLIC_BACKEND_URL` | 브라우저 | 레거시 | `lib/api/legacySimulation.ts` | 레거시 경로 전용. 신규 코드에서 사용 금지. |
 
-## API base URL 폴백 체인
+## PFM API request URL 계약
 
-`app/api/v1/[...path]/route.ts`의 `getBackendBaseUrl()`은 아래 순서로 첫 번째 비어 있지 않은 값을 쓴다.
+브라우저의 JSON API 요청은 모두 same-origin `/api/v1/*`를 사용한다. `lib/apiClient.ts`는 browser runtime에서 backend absolute URL을 조립하지 않으며, `app/api/v1/[...path]/route.ts`가 path와 query를 보존해 PFM backend로 전달한다.
+
+Proxy upstream origin은 아래 순서로 첫 번째 비어 있지 않은 값을 쓴다.
 
 ```
 NEXT_PUBLIC_PFM_API_URL
   → NEXT_PUBLIC_PFM_API_BASE_URL
-    → NEXT_PUBLIC_PFM_LLM_URL
-      → '' (실패)
+    → 500 CONFIGURATION_ERROR
 ```
 
 값은 `normalizeApiBaseUrl()`이 정규화하므로 끝의 `/`와 `/api/v1` 접미사는 붙여도 무해하다.
-세 변수가 모두 비면 `/api/v1/auth/login`이 프론트 도메인으로 요청되어 `404 Not Found`가 발생한다.
-
-> 이 3단 폴백은 Vercel 환경변수와 얽혀 있어 이번 리팩토링 범위에서 코드 변경 없이 문서화만 했다.
-> `NEXT_PUBLIC_PFM_API_URL` 하나로 통합하려면 Vercel 3개 환경의 값을 먼저 정리해야 한다.
+두 변수가 모두 비면 proxy는 upstream fetch를 시도하지 않고 `500 CONFIGURATION_ERROR`를 반환한다. LLM worker origin은 `/llm-api/v1/*` 전용이므로 PFM backend fallback으로 사용하지 않는다.
 
 ## 빌드 시 주의
 
@@ -50,6 +46,8 @@ Error: NEXT_PUBLIC_EMAILJS_SERVICE_ID is not configured.
 
 | 변수 | 제거 사유 |
 | --- | --- |
+| `NEXT_PUBLIC_PFM_LLM_URL` | LLM worker는 PFM `/api/v1/*` backend가 아니다. 잘못된 simulation/auth request origin fallback을 막기 위해 PFM API client/proxy에서 제거했다. |
+| `NEXT_PUBLIC_PFM_USE_API_PROXY` | Browser PFM API request를 same-origin `/api/v1/*`로 고정해 선택적 direct/CORS 경로를 제거했다. |
 | `NEXT_PUBLIC_SUPABASE_URL` | 코드 참조 0건. Supabase는 현재 스택에서 사용하지 않는다. |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | 위와 동일 |
 | `CDN_IMG_PREFIX` | `next.config.ts`의 `env`로만 노출되고 실제 소비처가 0건이었다. |

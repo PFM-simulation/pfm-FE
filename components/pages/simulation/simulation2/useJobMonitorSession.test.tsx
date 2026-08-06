@@ -55,11 +55,13 @@ function createJob(status: JobDetail['status']): JobDetail {
 }
 
 function renderJobMonitor(
+  jobId: WorkflowState['jobId'],
   jobStatus: WorkflowState['jobStatus'],
   setWorkflow: Dispatch<SetStateAction<WorkflowState>>,
   refreshSimulationStatus = vi.fn(async () => undefined),
 ) {
   return renderHook(() => useJobMonitorSession({
+    jobId,
     jobStatus,
     statusLabels,
     setWorkflow,
@@ -91,7 +93,7 @@ describe('useJobMonitorSession synchronous polling contract', () => {
   it('uses sync event polling immediately and does not create a WebSocket', async () => {
     const setWorkflow = vi.fn();
     const refreshSimulationStatus = vi.fn(async () => undefined);
-    const { result, unmount } = renderJobMonitor('running', setWorkflow, refreshSimulationStatus);
+    const { result, unmount } = renderJobMonitor('job-1', 'running', setWorkflow, refreshSimulationStatus);
 
     act(() => {
       result.current.startJobMonitoring('job-1', 'simulation-1');
@@ -134,7 +136,7 @@ describe('useJobMonitorSession synchronous polling contract', () => {
     });
     mocks.getJob.mockResolvedValueOnce(createJob('running'));
 
-    const { result, unmount } = renderJobMonitor('running', setWorkflow);
+    const { result, unmount } = renderJobMonitor('job-1', 'running', setWorkflow);
     act(() => {
       result.current.startJobMonitoring('job-1', 'simulation-1');
     });
@@ -159,11 +161,55 @@ describe('useJobMonitorSession synchronous polling contract', () => {
     unmount();
   });
 
+  it('does not carry a failed terminal status into a newly submitted job', async () => {
+    let workflow = {
+      jobId: 'job-1',
+      jobStatus: 'failed',
+      stage: 'failed',
+      cancelRequested: false,
+      progress: 1,
+      resultId: 'result-1',
+      currentStep: 'Previous job failed',
+      error: 'Previous job failed',
+      errorDetails: null,
+    } as WorkflowState;
+    const setWorkflow: Dispatch<SetStateAction<WorkflowState>> = vi.fn((updater) => {
+      workflow = typeof updater === 'function' ? updater(workflow) : updater;
+    });
+    mocks.getJob.mockResolvedValue({
+      ...createJob('pending'),
+      jobId: 'job-2',
+      currentStep: 'Pending',
+      errorMessage: null,
+      progress: null,
+      resultId: null,
+    });
+
+    const { result, unmount } = renderJobMonitor('job-1', 'failed', setWorkflow);
+    act(() => {
+      result.current.startJobMonitoring('job-2', 'simulation-2');
+    });
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(workflow.jobId).toBe('job-2');
+    expect(workflow.jobStatus).toBe('pending');
+    expect(workflow.stage).toBe('queued');
+    expect(workflow.progress).toBe(0);
+    expect(workflow.resultId).toBeNull();
+    expect(workflow.error).toBeNull();
+    unmount();
+  });
+
   it('keeps polling single-flight while a status request is pending', async () => {
     const pendingJob = new Promise<JobDetail>(() => undefined);
     mocks.getJob.mockReturnValue(pendingJob);
     const setWorkflow = vi.fn();
-    const { result, unmount } = renderJobMonitor('running', setWorkflow);
+    const { result, unmount } = renderJobMonitor('job-1', 'running', setWorkflow);
 
     act(() => {
       result.current.startJobMonitoring('job-1', 'simulation-1');

@@ -1971,45 +1971,81 @@ describe('Simulation2Page chat input', () => {
     )).toBeDisabled();
   });
 
-  it('submits another job for a finished simulation without cloning it', async () => {
-    const user = userEvent.setup();
-    const finishedSimulation = createManualReadySimulation({ status: 'completed' });
-    mockRestoredSession(finishedSimulation);
-    mocks.submitSimulationJob.mockResolvedValue({
-      jobId: 'job-2',
-      simulationId: 'sim-1',
-      status: 'submitted',
-      submittedAt: '2026-05-15T01:00:00.000Z',
-      labJobId: null,
-      warnings: [],
-      expectedProcessCount: null,
-    });
-
-    render(<Simulation2Page initialSessionId="session-1" />);
-
-    await user.click(await screen.findByTitle(
-      'Start a job with this simulation',
-      undefined,
-      { timeout: 4000 },
-    ));
-
-    fireEvent.change(await screen.findByRole('textbox', { name: /Job title/ }), {
-      target: { value: 'Repeat baseline' },
-    });
-    await user.click(await screen.findByRole('button', { name: 'Verify and run' }));
-
-    await waitFor(() => {
-      expect(mocks.submitSimulationJob).toHaveBeenCalledWith('sim-1', {
-        title: 'Repeat baseline',
-        autoVisualization: false,
+  it.each(['completed', 'failed'] as const)(
+    'clones a %s simulation into a new session before submitting another job',
+    async (status) => {
+      const user = userEvent.setup();
+      const terminalSimulation = createManualReadySimulation({ status });
+      const createdSimulation = createManualReadySimulation({
+        simulationId: 'sim-2',
+        chatSessionId: 'session-2',
+        status: 'draft',
+        parameters: {},
+        isExecutable: false,
       });
-    });
-    expect(mocks.createSimulation).not.toHaveBeenCalled();
-    expect(mocks.replaceManualSimulationParameters).not.toHaveBeenCalled();
-    expect(await screen.findByTitle(
-      'Wait for the current job to finish before starting another job.',
-    )).toBeDisabled();
-  });
+      const savedSimulation = createManualReadySimulation({
+        simulationId: 'sim-2',
+        chatSessionId: 'session-2',
+      });
+      mockRestoredSession(terminalSimulation);
+      mocks.getChatSession.mockImplementation(async (sessionId: string) => ({
+        sessionId,
+        title: sessionId === 'session-2' ? 'Old Simulation' : 'Old Session',
+        status: 'active',
+        linkedSimulationId: sessionId === 'session-2' ? 'sim-2' : 'sim-1',
+        createdAt: '2026-05-15T00:00:00.000Z',
+        updatedAt: '2026-05-15T00:00:00.000Z',
+      }));
+      mocks.createSimulation.mockResolvedValue(createdSimulation);
+      mocks.replaceManualSimulationParameters.mockResolvedValue(savedSimulation);
+      mocks.submitSimulationJob.mockResolvedValue({
+        jobId: 'job-2',
+        simulationId: 'sim-2',
+        status: 'submitted',
+        submittedAt: '2026-05-15T01:00:00.000Z',
+        labJobId: null,
+        warnings: [],
+        expectedProcessCount: null,
+      });
+      mocks.getJob.mockResolvedValue({
+        ...runningJob,
+        jobId: 'job-2',
+        simulationId: 'sim-2',
+        status: 'pending',
+      });
+
+      render(<Simulation2Page initialSessionId="session-1" />);
+
+      await user.click(await screen.findByTitle(
+        'Start a job with this simulation',
+        undefined,
+        { timeout: 4000 },
+      ));
+
+      fireEvent.change(await screen.findByRole('textbox', { name: /Job title/ }), {
+        target: { value: 'Repeat baseline' },
+      });
+      await user.click(await screen.findByRole('button', { name: 'Verify and run' }));
+
+      await waitFor(() => {
+        expect(mocks.createSimulation).toHaveBeenCalledWith({ title: 'Old Simulation' });
+        expect(mocks.replaceManualSimulationParameters).toHaveBeenCalledWith(
+          'sim-2',
+          expect.objectContaining({
+            parameterDictionaryVersion: 'dictionary-v1',
+          }),
+        );
+        expect(mocks.submitSimulationJob).toHaveBeenCalledWith('sim-2', {
+          title: 'Repeat baseline',
+          autoVisualization: false,
+        });
+      });
+      expect(mocks.routerReplace).toHaveBeenCalledWith('/simulation2?session=session-2');
+      expect(await screen.findByTitle(
+        'Wait for the current job to finish before starting another job.',
+      )).toBeDisabled();
+    },
+  );
 
   it('blocks a second job while another job for the same simulation is running', async () => {
     const user = userEvent.setup();
@@ -2091,7 +2127,28 @@ describe('Simulation2Page chat input', () => {
       resultId: 'result-1',
     };
     mockRestoredSession(createManualReadySimulation({ status: 'completed' }));
-    mocks.listSimulationJobs.mockResolvedValue({ items: [completedJob] });
+    mocks.listSimulationJobs.mockImplementation(async (simulationId: string) => ({
+      items: simulationId === 'sim-1' ? [completedJob] : [],
+    }));
+    mocks.createSimulation.mockResolvedValue(createManualReadySimulation({
+      simulationId: 'sim-2',
+      chatSessionId: 'session-2',
+      status: 'draft',
+      parameters: {},
+      isExecutable: false,
+    }));
+    mocks.replaceManualSimulationParameters.mockResolvedValue(createManualReadySimulation({
+      simulationId: 'sim-2',
+      chatSessionId: 'session-2',
+    }));
+    mocks.getChatSession.mockImplementation(async (sessionId: string) => ({
+      sessionId,
+      title: sessionId === 'session-2' ? 'Old Simulation' : 'Old Session',
+      status: 'active',
+      linkedSimulationId: sessionId === 'session-2' ? 'sim-2' : 'sim-1',
+      createdAt: '2026-05-15T00:00:00.000Z',
+      updatedAt: '2026-05-15T00:00:00.000Z',
+    }));
     mocks.submitSimulationJob.mockRejectedValue(new TypeError('network unavailable'));
 
     render(<Simulation2Page initialSessionId="session-1" />);
@@ -2104,8 +2161,8 @@ describe('Simulation2Page chat input', () => {
     await user.click(await screen.findByRole('button', { name: 'Verify and run' }));
 
     await waitFor(() => {
-      expect(usePfmDraftStore.getState().uncertainJobSubmissions['sim-1']).toMatchObject({
-        knownJobIds: ['job-1'],
+      expect(usePfmDraftStore.getState().uncertainJobSubmissions['sim-2']).toMatchObject({
+        knownJobIds: [],
       });
     });
     expect(mocks.submitSimulationJob).toHaveBeenCalledTimes(1);

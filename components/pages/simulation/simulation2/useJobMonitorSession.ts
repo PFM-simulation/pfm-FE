@@ -35,6 +35,7 @@ import type {
 } from './workflowTypes';
 
 interface UseJobMonitorSessionOptions {
+  jobId: string | null;
   jobStatus: JobStatus | null;
   statusLabels: Record<string, string>;
   setWorkflow: Dispatch<SetStateAction<WorkflowState>>;
@@ -56,6 +57,7 @@ const JOB_DETAIL_CACHE_ONLY_SYNC = { sync: false } as const;
 const JOB_EVENTS_REALTIME_SYNC = { sync: true } as const;
 
 export function useJobMonitorSession({
+  jobId,
   jobStatus,
   statusLabels,
   setWorkflow,
@@ -68,7 +70,10 @@ export function useJobMonitorSession({
   const jobPollingFailureCountRef = useRef(0);
   const jobMonitorTokenGenerationRef = useRef(0);
   const jobMonitorTokenRef = useRef<JobMonitorToken | null>(null);
-  const workflowJobStatusRef = useRef<JobStatus | null>(jobStatus);
+  const workflowJobSnapshotRef = useRef<{
+    jobId: string | null;
+    status: JobStatus | null;
+  }>({ jobId, status: jobStatus });
 
   const jobMonitorTokenRefs = useMemo(() => ({
     generationRef: jobMonitorTokenGenerationRef,
@@ -76,8 +81,8 @@ export function useJobMonitorSession({
   }), []);
 
   useEffect(() => {
-    workflowJobStatusRef.current = jobStatus;
-  }, [jobStatus]);
+    workflowJobSnapshotRef.current = { jobId, status: jobStatus };
+  }, [jobId, jobStatus]);
 
   const createJobMonitorToken = useCallback((jobId: string, simulationId: string): JobMonitorToken => (
     createJobMonitorTokenModel(jobMonitorTokenRefs, jobId, simulationId)
@@ -117,15 +122,20 @@ export function useJobMonitorSession({
       if (!isCurrentJobMonitorToken(token)) return null;
 
       jobPollingFailureCountRef.current = 0;
-      const observedStatus = getStableJobStatus(workflowJobStatusRef.current, data.status);
-      workflowJobStatusRef.current = observedStatus;
+      const previousObservedStatus = workflowJobSnapshotRef.current.jobId === jobId
+        ? workflowJobSnapshotRef.current.status
+        : null;
+      const observedStatus = getStableJobStatus(previousObservedStatus, data.status);
+      workflowJobSnapshotRef.current = { jobId, status: observedStatus };
 
       setWorkflow(prev => {
         if (!isCurrentJobMonitorToken(token)) return prev;
-        const newJobStatus = getStableJobStatus(prev.jobStatus, data.status);
+        const isNewJob = prev.jobId !== jobId;
+        const previousJobStatus = isNewJob ? null : prev.jobStatus;
+        const newJobStatus = getStableJobStatus(previousJobStatus, data.status);
         const isStaleTerminalRegression =
-          isTerminalJobStatus(prev.jobStatus)
-          && data.status !== prev.jobStatus;
+          isTerminalJobStatus(previousJobStatus)
+          && data.status !== previousJobStatus;
         const newStage = mapJobStatusToWorkflowStage(newJobStatus, prev.stage);
         const shouldClearPollingFailure = isJobPollingFailureError(prev.errorDetails);
         const shouldClearSubmissionUncertainty = (
@@ -133,10 +143,11 @@ export function useJobMonitorSession({
           && data.status !== 'submitted'
         );
         const shouldClearTransientError = (
-          shouldClearPollingFailure
+          isNewJob
+          || shouldClearPollingFailure
           || shouldClearSubmissionUncertainty
         );
-        workflowJobStatusRef.current = newJobStatus;
+        workflowJobSnapshotRef.current = { jobId, status: newJobStatus };
 
         return {
           ...prev,
@@ -146,10 +157,14 @@ export function useJobMonitorSession({
             ? false
             : prev.cancelRequested,
           stage: newStage,
-          progress: isStaleTerminalRegression
+          progress: isNewJob
+            ? data.progress ?? 0
+            : isStaleTerminalRegression
             ? prev.progress
             : data.progress ?? prev.progress,
-          resultId: data.resultId ?? prev.resultId,
+          resultId: isNewJob
+            ? data.resultId
+            : data.resultId ?? prev.resultId,
           currentStep: isStaleTerminalRegression
             ? prev.currentStep
             : data.currentStep || statusLabels[newStage] || prev.currentStep,
@@ -272,6 +287,9 @@ export function useJobMonitorSession({
   ]);
 
   const startJobMonitoring = useCallback((jobId: string, simulationId: string) => {
+    if (workflowJobSnapshotRef.current.jobId !== jobId) {
+      workflowJobSnapshotRef.current = { jobId, status: null };
+    }
     const token = createJobMonitorToken(jobId, simulationId);
     startJobPolling(jobId, simulationId, token);
   }, [createJobMonitorToken, startJobPolling]);

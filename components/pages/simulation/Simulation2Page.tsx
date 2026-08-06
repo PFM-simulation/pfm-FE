@@ -127,6 +127,7 @@ import {
   formatMissingFieldReviewMessage,
   getVisibleMissingFields,
   hasLlmValidationField,
+  requiresReplacementSimulationForRun,
   toWorkflowErrorDetails,
 } from './simulation2/workflowHelpers';
 
@@ -606,6 +607,7 @@ export function Simulation2Page({
     stopJobMonitoring,
     cleanupJobMonitorSession,
   } = useJobMonitorSession({
+    jobId: workflow.jobId,
     jobStatus: workflow.jobStatus,
     statusLabels,
     setWorkflow,
@@ -2050,85 +2052,105 @@ export function Simulation2Page({
     ensureManualSimulation,
   ]);
 
+  const cloneTerminalSimulation = useCallback(async (
+    sourceSimulationId: string,
+    sourceSimulationTitle: string,
+    params: EditableSimulationParameters,
+  ): Promise<SimulationDetail | null> => {
+    const requestBody = buildReplaceManualSimulationParametersBody(params);
+    if (!requestBody) return null;
+
+    // A terminal simulation cannot return to `ready`, and the backend allows
+    // one simulation per session. Preserve the source history by creating the
+    // replacement simulation and its session atomically through POST /simulations.
+    const { items: jobs } = await listSimulationJobs(sourceSimulationId, { sync: false });
+    const activeJob = pickLatestActiveJob(jobs);
+    if (activeJob) {
+      monitorActiveJob(activeJob, sourceSimulationId);
+      return null;
+    }
+
+    const createdSimulation = await createSimulation({
+      title: sanitizeSimulationTitle(sourceSimulationTitle || 'Manual PFM simulation'),
+    });
+    const savedSimulation = await replaceManualSimulationParameters(
+      createdSimulation.simulationId,
+      requestBody,
+    );
+    const savedParams = getEditableCanonicalSimulationParameters(savedSimulation.parameters)
+      ?? cloneEditableParams(params);
+    const nextSessionId = savedSimulation.chatSessionId ?? createdSimulation.chatSessionId;
+    const nextSession = nextSessionId
+      ? await getChatSession(nextSessionId).catch(() => null)
+      : null;
+
+    cleanupActiveResources();
+    setMessages([]);
+    setCurrentChatSession(nextSession);
+    setSelectedResultSummary(null);
+    setSelectedResultField(null);
+    resetVisualizationViewState();
+    setIsRunReviewOpen(false);
+    runReviewSnapshotRef.current = null;
+    setIsBlankTemplateSelected(false);
+    setSelectedTdbFile(null);
+
+    appliedEditableParamsRef.current = cloneEditableParams(savedParams);
+    setEditableParams(savedParams);
+    setIsEditing(false);
+    clearParameterDraft(null);
+    clearParameterDraft(sourceSimulationId);
+    clearParameterDraft(savedSimulation.simulationId);
+    clearRecentSimulationFile(savedSimulation.simulationId);
+
+    setWorkflow({
+      ...INITIAL_WORKFLOW,
+      chatSessionId: nextSessionId,
+      simulationId: savedSimulation.simulationId,
+      simulationTitle: savedSimulation.title,
+      simulationStatus: savedSimulation.status,
+      parameters: savedSimulation.parameters,
+      isExecutable: savedSimulation.isExecutable,
+      missingFields: savedSimulation.missingFields || [],
+      warnings: extractWarnings(savedSimulation),
+      stage: 'draft',
+      currentStep: t('simulation2.rerun.cloned'),
+    });
+    setWorkbenchTab('parameters');
+    setSimulationListRefreshKey(key => key + 1);
+    setSessionListRefreshKey(key => key + 1);
+
+    if (nextSessionId && nextSessionId !== workflow.chatSessionId) {
+      router.replace(`/simulation2?session=${encodeURIComponent(nextSessionId)}`);
+    }
+
+    return savedSimulation;
+  }, [
+    cleanupActiveResources,
+    clearParameterDraft,
+    clearRecentSimulationFile,
+    monitorActiveJob,
+    resetVisualizationViewState,
+    router,
+    t,
+    workflow.chatSessionId,
+  ]);
+
   const saveTerminalSimulationParameters = useCallback(async (
     params: EditableSimulationParameters,
   ) => {
     const sourceSimulationId = workflow.simulationId;
-    const requestBody = buildReplaceManualSimulationParametersBody(params);
-    if (!sourceSimulationId || !requestBody) return;
+    if (!sourceSimulationId) return;
 
     setIsLoading(true);
     setError(null);
 
     try {
-      // The source simulation may have gained a new active Job in another tab after
-      // this view was restored. Reconcile before creating a replacement draft.
-      const { items: jobs } = await listSimulationJobs(sourceSimulationId, { sync: false });
-      const activeJob = pickLatestActiveJob(jobs);
-      if (activeJob) {
-        monitorActiveJob(activeJob, sourceSimulationId);
-        return;
-      }
-
-      // PUT /parameters is immutable for completed/failed simulations. Preserve the
-      // terminal Job history and save the edited snapshot into a new backend draft.
-      // The backend owns a one-simulation-per-session constraint, so omitting
-      // chatSessionId lets it create the required replacement session atomically.
-      const createdSimulation = await createSimulation({
-        title: sanitizeSimulationTitle(
-          workflow.simulationTitle || 'Manual PFM simulation',
-        ),
-      });
-      const savedSimulation = await replaceManualSimulationParameters(
-        createdSimulation.simulationId,
-        requestBody,
+      await cloneTerminalSimulation(
+        sourceSimulationId,
+        workflow.simulationTitle || 'Manual PFM simulation',
+        params,
       );
-      const savedParams = getEditableCanonicalSimulationParameters(savedSimulation.parameters)
-        ?? cloneEditableParams(params);
-      const nextSessionId = savedSimulation.chatSessionId ?? createdSimulation.chatSessionId;
-      const nextSession = nextSessionId
-        ? await getChatSession(nextSessionId).catch(() => null)
-        : null;
-
-      cleanupActiveResources();
-      setMessages([]);
-      setCurrentChatSession(nextSession);
-      setSelectedResultSummary(null);
-      setSelectedResultField(null);
-      resetVisualizationViewState();
-      setIsRunReviewOpen(false);
-      runReviewSnapshotRef.current = null;
-      setIsBlankTemplateSelected(false);
-      setSelectedTdbFile(null);
-
-      appliedEditableParamsRef.current = cloneEditableParams(savedParams);
-      setEditableParams(savedParams);
-      setIsEditing(false);
-      clearParameterDraft(null);
-      clearParameterDraft(sourceSimulationId);
-      clearParameterDraft(savedSimulation.simulationId);
-      clearRecentSimulationFile(savedSimulation.simulationId);
-
-      setWorkflow({
-        ...INITIAL_WORKFLOW,
-        chatSessionId: nextSessionId,
-        simulationId: savedSimulation.simulationId,
-        simulationTitle: savedSimulation.title,
-        simulationStatus: savedSimulation.status,
-        parameters: savedSimulation.parameters,
-        isExecutable: savedSimulation.isExecutable,
-        missingFields: savedSimulation.missingFields || [],
-        warnings: extractWarnings(savedSimulation),
-        stage: 'draft',
-        currentStep: t('simulation2.rerun.cloned'),
-      });
-      setWorkbenchTab('parameters');
-      setSimulationListRefreshKey(key => key + 1);
-      setSessionListRefreshKey(key => key + 1);
-
-      if (nextSessionId && nextSessionId !== workflow.chatSessionId) {
-        router.replace(`/simulation2?session=${encodeURIComponent(nextSessionId)}`);
-      }
     } catch (err: unknown) {
       const normalized = normalizeApiError(err);
       setError(normalized.message);
@@ -2143,14 +2165,7 @@ export function Simulation2Page({
       setIsLoading(false);
     }
   }, [
-    cleanupActiveResources,
-    clearParameterDraft,
-    clearRecentSimulationFile,
-    monitorActiveJob,
-    resetVisualizationViewState,
-    router,
-    t,
-    workflow.chatSessionId,
+    cloneTerminalSimulation,
     workflow.simulationId,
     workflow.simulationTitle,
   ]);
@@ -2341,13 +2356,32 @@ export function Simulation2Page({
         return;
       }
 
+      let submissionSimulationId = simulationId;
+      if (requiresReplacementSimulationForRun(simulationDetail.status)) {
+        const canonicalParameters = getEditableCanonicalSimulationParameters(
+          simulationDetail.parameters,
+        );
+        if (!canonicalParameters) {
+          setRunReviewError(t('simulation2.parameters.runBlockedManualContract'));
+          return;
+        }
+
+        const replacementSimulation = await cloneTerminalSimulation(
+          simulationId,
+          simulationDetail.title,
+          canonicalParameters,
+        );
+        if (!replacementSimulation) return;
+        submissionSimulationId = replacementSimulation.simulationId;
+      }
+
       setIsRunReviewOpen(false);
       runReviewSnapshotRef.current = null;
       setIsEditing(false);
       setIsLoading(true);
       setError(null);
       lastAssistantNoteRef.current = null;
-      await submitJob(simulationId, metadata);
+      await submitJob(submissionSimulationId, metadata);
     } catch {
       setRunReviewError(t('simulation2.runReview.verifyFailed'));
     } finally {
@@ -2357,6 +2391,7 @@ export function Simulation2Page({
   }, [
     clearParameterDraft,
     clearRecentSimulationFile,
+    cloneTerminalSimulation,
     getCurrentRunReviewSnapshot,
     isJobSubmissionUncertain,
     monitorActiveJob,

@@ -57,7 +57,7 @@ describe('PFM auth helpers', () => {
     });
 
     const requestInit = vi.mocked(global.fetch).mock.calls[0][1] as RequestInit;
-    expect(vi.mocked(global.fetch).mock.calls[0][0]).toBe('https://pfm.example.com/api/v1/auth/login');
+    expect(vi.mocked(global.fetch).mock.calls[0][0]).toBe('/api/v1/auth/login');
     expect(JSON.parse(requestInit.body as string)).toEqual({
       userId: 'test',
       password: 'testtest',
@@ -96,7 +96,7 @@ describe('PFM auth helpers', () => {
 
     const requestInit = vi.mocked(global.fetch).mock.calls[0][1] as RequestInit;
     expect(vi.mocked(global.fetch).mock.calls[0][0]).toBe(
-      'https://pfm.example.com/api/v1/account-requests',
+      '/api/v1/account-requests',
     );
     expect(requestInit.method).toBe('POST');
     expect(JSON.parse(requestInit.body as string)).toEqual({
@@ -163,7 +163,7 @@ describe('PFM auth helpers', () => {
     const requestInit = vi.mocked(global.fetch).mock.calls[0][1] as RequestInit;
     const headers = requestInit.headers as Headers;
     expect(vi.mocked(global.fetch).mock.calls[0][0]).toBe(
-      'https://pfm.example.com/api/v1/auth/email-verifications',
+      '/api/v1/auth/email-verifications',
     );
     expect(requestInit.method).toBe('POST');
     expect(headers.get('Authorization')).toBe('Bearer access-token');
@@ -197,7 +197,7 @@ describe('PFM auth helpers', () => {
 
     const requestInit = vi.mocked(global.fetch).mock.calls[0][1] as RequestInit;
     expect(vi.mocked(global.fetch).mock.calls[0][0]).toBe(
-      'https://pfm.example.com/api/v1/auth/email-verifications/confirm',
+      '/api/v1/auth/email-verifications/confirm',
     );
     expect(requestInit.method).toBe('POST');
     expect(JSON.parse(requestInit.body as string)).toEqual({
@@ -230,7 +230,7 @@ describe('PFM auth helpers', () => {
     const requestInit = vi.mocked(global.fetch).mock.calls[0][1] as RequestInit;
     const headers = requestInit.headers as Headers;
     expect(vi.mocked(global.fetch).mock.calls[0][0]).toBe(
-      'https://pfm.example.com/api/v1/auth/password-reset-codes',
+      '/api/v1/auth/password-reset-codes',
     );
     expect(headers.get('Authorization')).toBeNull();
     expect(requestInit.method).toBe('POST');
@@ -266,7 +266,7 @@ describe('PFM auth helpers', () => {
     const requestInit = vi.mocked(global.fetch).mock.calls[0][1] as RequestInit;
     const headers = requestInit.headers as Headers;
     expect(vi.mocked(global.fetch).mock.calls[0][0]).toBe(
-      'https://pfm.example.com/api/v1/auth/password-resets',
+      '/api/v1/auth/password-resets',
     );
     expect(headers.get('Authorization')).toBeNull();
     expect(requestInit.method).toBe('POST');

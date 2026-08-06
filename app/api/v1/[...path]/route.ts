@@ -31,7 +31,6 @@ function getBackendBaseUrl(): string {
   return normalizeApiBaseUrl(
     process.env.NEXT_PUBLIC_PFM_API_URL ||
       process.env.NEXT_PUBLIC_PFM_API_BASE_URL ||
-      process.env.NEXT_PUBLIC_PFM_LLM_URL ||
       '',
   );
 }
@@ -87,8 +86,9 @@ async function proxy(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json(
       {
         error: {
-          code: 'UPSTREAM_FETCH_FAILED',
+          code: 'UPSTREAM_REQUEST_ERROR',
           message: 'PFM API request failed.',
+          details: { retryable: true },
         },
       },
       { status: 502 },

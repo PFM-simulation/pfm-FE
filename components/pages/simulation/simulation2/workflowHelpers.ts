@@ -29,6 +29,22 @@ const MANUAL_PARAMETER_BLOCKED_STAGES = new Set<WorkflowStage>([
   'queued',
   'running',
 ]);
+const REPLACEMENT_REQUIRED_SIMULATION_STATUSES = new Set<SimulationStatus>([
+  'completed',
+  'failed',
+]);
+
+/**
+ * The backend accepts a new Job only from a `ready` simulation. A terminal
+ * simulation keeps its immutable Job history, so rerunning its canonical
+ * snapshot requires a replacement simulation (and therefore a new session).
+ */
+export function requiresReplacementSimulationForRun(
+  simulationStatus: SimulationStatus | null,
+): boolean {
+  return simulationStatus !== null
+    && REPLACEMENT_REQUIRED_SIMULATION_STATUSES.has(simulationStatus);
+}
 
 /**
  * `PUT /api/v1/simulations/{id}/parameters` 는 시뮬레이션이 `draft`/`ready` 일 때만 허용되고

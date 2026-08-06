@@ -60,7 +60,6 @@ type ChatWorkflowView = Pick<
   | 'errorDetails'
   | 'events'
   | 'missingFields'
-  | 'progress'
   | 'stage'
 >;
 
@@ -643,14 +642,12 @@ function AssistantPendingMessage() {
 function JobEventLog({
   events,
   currentStep,
-  progress,
   stage,
   isLoading,
-}: Pick<ChatWorkflowView, 'events' | 'currentStep' | 'progress' | 'stage'> & { isLoading: boolean }) {
+}: Pick<ChatWorkflowView, 'events' | 'currentStep' | 'stage'> & { isLoading: boolean }) {
   const { t } = useOptionalLanguage();
-  const showsJobProgress = stage === 'queued' || stage === 'running';
-  const normalizedProgress = Math.min(100, Math.max(0, Math.round(progress)));
-  const isVisible = events.length > 0 || isLoading || showsJobProgress;
+  const showsActiveJobStatus = stage === 'queued' || stage === 'running';
+  const isVisible = events.length > 0 || isLoading || showsActiveJobStatus;
 
   return (
     <div className={isVisible ? 'ml-11 max-w-[42rem] rounded-[var(--pfm-radius-panel,0.75rem)] bg-[var(--pfm-surface-inset,#f1f5f9)] px-3 py-2.5 max-sm:ml-0' : 'sr-only'}>
@@ -684,28 +681,6 @@ function JobEventLog({
           >
             <Loader2 className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 animate-spin motion-reduce:animate-none" />
             <span className="break-words">{currentStep}</span>
-          </div>
-        )}
-        {showsJobProgress && (
-          <div className="mt-2 space-y-1.5 border-t border-[var(--pfm-border,#e2e8f0)] pt-2">
-            <div className="flex items-center justify-between gap-3 text-xs text-[var(--pfm-text-muted,#64748b)]">
-              <span>{t('simulation2.chat.jobProgress')}</span>
-              <span className="tabular-nums">{normalizedProgress}%</span>
-            </div>
-            <div
-              aria-label={t('simulation2.chat.jobProgress')}
-              aria-valuemax={100}
-              aria-valuemin={0}
-              aria-valuenow={normalizedProgress}
-              aria-valuetext={`${normalizedProgress}% · ${currentStep}`}
-              className="h-2 overflow-hidden rounded-full bg-[var(--pfm-surface-inset,#eef3f8)]"
-              role="progressbar"
-            >
-              <div
-                className="h-full rounded-full bg-[var(--pfm-primary,#1d4ed8)] transition-[width] duration-300 motion-reduce:transition-none"
-                style={{ width: `${normalizedProgress}%` }}
-              />
-            </div>
           </div>
         )}
     </div>
@@ -1109,7 +1084,6 @@ export function ChatPanel({
               <JobEventLog
                 events={workflow.events}
                 currentStep={workflow.currentStep}
-                progress={workflow.progress}
                 stage={workflow.stage}
                 isLoading={isLoading}
               />
