@@ -17,6 +17,11 @@ import {
   type ResultFieldTimestepContentResponse,
 } from '@/lib/api/results';
 
+import {
+  isElectricPotentialField,
+  loadElectricPotentialContent,
+} from './electricPotentialSource';
+
 export const VTK_SHARED_CONTENT_CACHE_MAX_ENTRIES = 4096;
 
 type ContentRequest = {
@@ -41,7 +46,9 @@ function contentKey(
   timestep: number,
   includePieces: boolean,
 ) {
-  return JSON.stringify([resultId, fieldName, timestep, includePieces]);
+  return isElectricPotentialField(fieldName)
+    ? JSON.stringify([resultId, 'dohyen', fieldName, timestep])
+    : JSON.stringify([resultId, 'field', fieldName, timestep, includePieces]);
 }
 
 function createAbortError() {
@@ -134,7 +141,7 @@ export class VtkRequestCache {
     timestep: number,
     params: GetResultFieldTimestepContentParams = {},
   ) {
-    const includePieces = params.includePieces === true;
+    const includePieces = isElectricPotentialField(fieldName) || params.includePieces === true;
     const key = contentKey(resultId, fieldName, timestep, includePieces);
     const cachedContent = this.contentCache.get(key);
     if (cachedContent) {
@@ -154,11 +161,18 @@ export class VtkRequestCache {
         cancelled: false,
         settled: false,
       };
-      nextRequest.promise = getResultFieldTimestepContent(resultId, fieldName, timestep, {
-        includePieces,
-        priority: params.priority,
-        signal: controller.signal,
-      })
+      const loadContent = isElectricPotentialField(fieldName)
+        ? loadElectricPotentialContent(resultId, timestep, {
+          includePieces: true,
+          priority: params.priority,
+          signal: controller.signal,
+        })
+        : getResultFieldTimestepContent(resultId, fieldName, timestep, {
+          includePieces,
+          priority: params.priority,
+          signal: controller.signal,
+        });
+      nextRequest.promise = loadContent
         .then(data => {
           if (!nextRequest.cancelled) this.storeContent(key, data);
           return data;
