@@ -22,10 +22,14 @@ import {
 } from '@/lib/api/errors';
 import {
   calculatePossiblePhases,
-  getPhaseCalculatorDatabase,
-  type PossiblePhaseRequest,
+  createPhaseCalculatorDatabaseFromCapabilities,
+  type PossiblePhaseSelectionRequest,
 } from '@/lib/api/phaseCalculator';
-import type { SimulationInputTemplateSummary } from '@/lib/api/simulations';
+import {
+  getThermodynamicDatabasePreview,
+  type SimulationInputTemplateSummary,
+  type ThermodynamicDatabaseCapabilitiesResponse,
+} from '@/lib/api/simulations';
 import { cn } from '@/lib/utils';
 
 import type {
@@ -120,6 +124,9 @@ interface ParameterPanelProps {
   thermodynamicDatabases?: string[];
   isLoadingThermodynamicDatabases?: boolean;
   thermodynamicDatabaseError?: string | null;
+  thermodynamicDatabaseCapabilities?: ThermodynamicDatabaseCapabilitiesResponse | null;
+  isLoadingThermodynamicDatabaseCapabilities?: boolean;
+  thermodynamicDatabaseCapabilitiesError?: string | null;
   /**
    * 사용자가 고른 exact TDB 파일명. `null` 이면 선택 case의 기본 TDB를 유지한다.
    * 이 값은 수동 파라미터 PUT 필드가 아니라 실행 작업 생성 시 전달되는 job control 이다.
@@ -161,6 +168,9 @@ export function ParameterPanel({
   thermodynamicDatabases = [],
   isLoadingThermodynamicDatabases = false,
   thermodynamicDatabaseError = null,
+  thermodynamicDatabaseCapabilities = null,
+  isLoadingThermodynamicDatabaseCapabilities = false,
+  thermodynamicDatabaseCapabilitiesError = null,
   selectedTdbFile = null,
   isBlankTemplateSelected = false,
   autoFocusFirstParameter = false,
@@ -242,7 +252,11 @@ export function ParameterPanel({
     ? `${t('simulation2.parameters.tdbFileCaseDefault')} (${templateDefaultTdbFile})`
     : t('simulation2.parameters.tdbFileCaseDefault');
   const effectiveTdbFile = selectedTdbFile ?? templateDefaultTdbFile;
-  const phaseCalculatorDatabase = getPhaseCalculatorDatabase(effectiveTdbFile);
+  const phaseCalculatorDatabase = thermodynamicDatabaseCapabilities
+    && thermodynamicDatabaseCapabilities.tdbFile.toLocaleLowerCase()
+      === effectiveTdbFile?.toLocaleLowerCase()
+    ? createPhaseCalculatorDatabaseFromCapabilities(thermodynamicDatabaseCapabilities)
+    : null;
   const phaseAlloySignature = JSON.stringify(
     [effectiveTdbFile, editableParams.parameters
       .filter(parameter => (
@@ -262,12 +276,16 @@ export function ParameterPanel({
     setPhaseCalculation({ status: 'idle' });
   }, [phaseAlloySignature]);
 
-  const handleCalculatePossiblePhases = async (request: PossiblePhaseRequest) => {
+  const handleCalculatePossiblePhases = async (request: PossiblePhaseSelectionRequest) => {
     const requestId = phaseCalculationRequestRef.current + 1;
     phaseCalculationRequestRef.current = requestId;
     setPhaseCalculation({ status: 'loading' });
     try {
-      const result = await calculatePossiblePhases(request);
+      const preview = await getThermodynamicDatabasePreview(request.database);
+      const result = await calculatePossiblePhases({
+        ...request,
+        database_content: preview.content,
+      });
       if (phaseCalculationRequestRef.current !== requestId) return;
 
       setPhaseCalculation({ status: 'success', result });
@@ -557,6 +575,8 @@ export function ParameterPanel({
                         invalidParameterIndexes={validationParameterIndexes}
                         compositionValidationError={compositionValidationError}
                         database={phaseCalculatorDatabase}
+                        isLoadingDatabaseMetadata={isLoadingThermodynamicDatabaseCapabilities}
+                        databaseMetadataError={thermodynamicDatabaseCapabilitiesError}
                         isCalculatingPossiblePhases={phaseCalculation.status === 'loading'}
                         onCalculatePossiblePhases={request => {
                           void handleCalculatePossiblePhases(request);

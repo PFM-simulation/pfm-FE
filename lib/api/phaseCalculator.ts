@@ -1,4 +1,4 @@
-import databaseCatalog from '@/phase-calculator/data/thermodynamic-databases.json';
+import type { ThermodynamicDatabaseCapabilitiesResponse } from './simulations';
 
 export interface PhaseCalculatorDatabase {
   familyId: string;
@@ -11,35 +11,37 @@ export interface PhaseCalculatorDatabase {
   parameterElementSymbols: Record<string, string>;
 }
 
-export const PHASE_CALCULATOR_DATABASES: PhaseCalculatorDatabase[] = (
-  databaseCatalog.thermodynamic_databases
-).map(database => ({
-  familyId: database.family_id,
-  databaseId: database.database_id,
-  minimumComponents: database.minimum_components,
-  maximumComponents: database.maximum_components,
-  requiredElements: database.required_elements,
-  supportedElements: database.supported_elements,
-  phaseCatalog: database.phase_catalog,
-  parameterElementSymbols: database.parameter_element_symbols,
-}));
+export function createPhaseCalculatorDatabaseFromCapabilities(
+  capabilities: ThermodynamicDatabaseCapabilitiesResponse,
+): PhaseCalculatorDatabase {
+  const nonAlloyComponents = new Set(['VA', '/-']);
+  const supportedElements = capabilities.elements.filter(
+    element => !nonAlloyComponents.has(element.trim().toUpperCase()),
+  );
 
-export const DEFAULT_PHASE_CALCULATOR_DATABASE = databaseCatalog.default_database_id;
-
-export function getPhaseCalculatorDatabase(
-  databaseId: string | null | undefined,
-): PhaseCalculatorDatabase | null {
-  const requestedId = databaseId?.trim() || DEFAULT_PHASE_CALCULATOR_DATABASE;
-  return PHASE_CALCULATOR_DATABASES.find(
-    database => database.databaseId.toLocaleLowerCase() === requestedId.toLocaleLowerCase(),
-  ) ?? null;
+  return {
+    familyId: `lab-tdb:${capabilities.tdbFile}`,
+    databaseId: capabilities.tdbFile,
+    minimumComponents: 2,
+    maximumComponents: Math.max(2, supportedElements.length),
+    requiredElements: [],
+    supportedElements,
+    phaseCatalog: capabilities.phases,
+    parameterElementSymbols: supportedElements.some(
+      element => element.trim().toUpperCase() === 'B',
+    ) ? { B: 'BB' } : {},
+  };
 }
 
-export interface PossiblePhaseRequest {
+export interface PossiblePhaseSelectionRequest {
   database: string;
   alloy_system: string;
   composition: Record<string, number>;
   composition_basis: 'weight_percent';
+}
+
+export interface PossiblePhaseRequest extends PossiblePhaseSelectionRequest {
+  database_content: string;
 }
 
 export interface PossiblePhaseItem {

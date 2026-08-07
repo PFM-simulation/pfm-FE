@@ -9,6 +9,7 @@ export interface PossiblePhaseRequest {
   alloy_system: string;
   composition: Record<string, number>;
   composition_basis: 'weight_percent';
+  database_content: string;
 }
 
 export interface PossiblePhaseItem {

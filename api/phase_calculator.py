@@ -17,7 +17,7 @@ from phase_equilibrium import (  # noqa: E402
 )
 
 
-MAX_REQUEST_BYTES = 16 * 1024
+MAX_REQUEST_BYTES = 512 * 1024
 
 
 def calculate_payload(payload: Any) -> tuple[int, dict[str, Any]]:
