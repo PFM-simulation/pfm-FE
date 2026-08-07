@@ -6,6 +6,21 @@ import { describe, expect, it, vi } from 'vitest';
 import { ParameterPanel } from './ParameterPanel';
 import { getManualParameterIdentityKey } from './simulationParameterMappers';
 
+const apiMocks = vi.hoisted(() => ({
+  getThermodynamicDatabasePreview: vi.fn(async (tdbFile: string) => ({
+    tdbFile,
+    content: 'DYNAMIC BACKEND TDB CONTENT',
+    contentEncoding: 'utf-8',
+    mediaType: 'text/plain',
+    sizeBytes: 27,
+  })),
+}));
+
+vi.mock('@/lib/api/simulations', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/api/simulations')>()),
+  getThermodynamicDatabasePreview: apiMocks.getThermodynamicDatabasePreview,
+}));
+
 const editableParams: ComponentProps<typeof ParameterPanel>['editableParams'] = {
   alloyType: 'aluminum',
   inputTemplate: 'al-si-baseline',
@@ -21,6 +36,15 @@ const editableParams: ComponentProps<typeof ParameterPanel>['editableParams'] = 
 const parameterPanelProps = {
   editableParams,
   inputTemplates: [{ inputTemplate: 'al-si-baseline', alloyType: 'aluminum' }],
+  templateDefaultTdbFile: 'Al2022_GIGA_pycalphad.TXT',
+  thermodynamicDatabaseCapabilities: {
+    tdbFile: 'Al2022_GIGA_pycalphad.TXT',
+    elementCount: 8,
+    elements: ['AL', 'CU', 'FE', 'MG', 'MN', 'NI', 'SI', 'ZN'],
+    phaseCount: 3,
+    phases: ['FCC_A1', 'DIAMOND_A4', 'LIQUID'],
+    phaseCapabilities: [],
+  },
   hasUnsavedChanges: true,
   validationErrorDetails: null,
   displayMissingFields: [],
@@ -502,6 +526,8 @@ describe('ParameterPanel', () => {
       expect(screen.queryByRole('textbox', { name: 'Number of phases' })).not.toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: 'Find possible phases' }));
 
+      await waitFor(() => expect(apiMocks.getThermodynamicDatabasePreview)
+        .toHaveBeenCalledWith('Al2022_GIGA_pycalphad.TXT'));
       await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
       const [url, options] = fetchMock.mock.calls[0] as [string, RequestInit];
       expect(url).toBe('/api/phase-calculator/possible-phases');
@@ -510,6 +536,7 @@ describe('ParameterPanel', () => {
         alloy_system: 'Al-Si',
         composition: { SI: 7 },
         composition_basis: 'weight_percent',
+        database_content: 'DYNAMIC BACKEND TDB CONTENT',
       });
 
       expect(await screen.findByText('FCC_A1')).toBeInTheDocument();
@@ -531,6 +558,14 @@ describe('ParameterPanel', () => {
         {...parameterPanelProps}
         templateDefaultTdbFile="Al2022_GIGA_pycalphad.TXT"
         selectedTdbFile="NDFEB_minimal.TDB"
+        thermodynamicDatabaseCapabilities={{
+          tdbFile: 'NDFEB_minimal.TDB',
+          elementCount: 3,
+          elements: ['FE', 'ND', 'B'],
+          phaseCount: 6,
+          phases: ['LIQUID', 'BCC_A2', 'BETA_RHOMBO_B', 'DHCP', 'FCC_A1', 'FE14ND2B'],
+          phaseCapabilities: [],
+        }}
         thermodynamicDatabases={['Al2022_GIGA_pycalphad.TXT', 'NDFEB_minimal.TDB']}
         editableParams={{
           ...editableParams,
@@ -562,6 +597,14 @@ describe('ParameterPanel', () => {
       <ParameterPanel
         {...parameterPanelProps}
         selectedTdbFile="NDFEB_minimal.TDB"
+        thermodynamicDatabaseCapabilities={{
+          tdbFile: 'NDFEB_minimal.TDB',
+          elementCount: 3,
+          elements: ['FE', 'ND', 'B'],
+          phaseCount: 6,
+          phases: ['LIQUID', 'BCC_A2', 'BETA_RHOMBO_B', 'DHCP', 'FCC_A1', 'FE14ND2B'],
+          phaseCapabilities: [],
+        }}
         editableParams={{
           ...editableParams,
           parameters: [
@@ -587,16 +630,26 @@ describe('ParameterPanel', () => {
     );
   });
 
-  it('disables local phase calculation when selected TDB metadata is unavailable', () => {
+  it('uses dynamic backend metadata and rejects elements unsupported by the selected TDB', () => {
     render(
       <ParameterPanel
         {...parameterPanelProps}
         selectedTdbFile="NI_ALLOY.TDB"
+        thermodynamicDatabaseCapabilities={{
+          tdbFile: 'NI_ALLOY.TDB',
+          elementCount: 5,
+          elements: ['CR', 'MO', 'NI', 'VA', '/-'],
+          phaseCount: 3,
+          phases: ['FCC_A1', 'LIQUID:L', 'SIGMA'],
+          phaseCapabilities: [],
+        }}
       />,
     );
 
-    expect(screen.getByText('Element and phase metadata is unavailable for the selected TDB.'))
-      .toBeInTheDocument();
+    expect(screen.getByText(/NI_ALLOY\.TDB: CR, MO, NI/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Select Ni (Nickel)' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Remove Al (Aluminum)' })).toBeEnabled();
+    expect(screen.getByText(/Remove elements unsupported by the selected TDB/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Find possible phases' })).toBeDisabled();
   });
 
@@ -639,7 +692,9 @@ describe('ParameterPanel', () => {
 
     const tdbSelect = screen.getByRole('combobox', { name: 'Thermodynamic database' });
     expect(tdbSelect).toHaveValue('NDFEB_minimal.TDB');
-    expect(screen.getByRole('option', { name: 'Use case default' })).toBeInTheDocument();
+    expect(screen.getByRole('option', {
+      name: 'Use case default (Al2022_GIGA_pycalphad.TXT)',
+    })).toBeInTheDocument();
 
     await user.selectOptions(tdbSelect, '');
     expect(onTdbFileChange).toHaveBeenCalledWith(null);

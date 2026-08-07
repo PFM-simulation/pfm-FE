@@ -28,6 +28,8 @@ const mocks = vi.hoisted(() => ({
   getSimulation: vi.fn(),
   getSimulationInputPreview: vi.fn(),
   getSimulationParameterDictionary: vi.fn(),
+  getThermodynamicDatabaseCapabilities: vi.fn(),
+  getThermodynamicDatabasePreview: vi.fn(),
   getThermodynamicDatabases: vi.fn(),
   listSimulationInputTemplates: vi.fn(),
   getSimulationInputTemplate: vi.fn(),
@@ -154,6 +156,8 @@ vi.mock('@/lib/api/simulations', () => ({
   getSimulation: mocks.getSimulation,
   getSimulationInputPreview: mocks.getSimulationInputPreview,
   getSimulationParameterDictionary: mocks.getSimulationParameterDictionary,
+  getThermodynamicDatabaseCapabilities: mocks.getThermodynamicDatabaseCapabilities,
+  getThermodynamicDatabasePreview: mocks.getThermodynamicDatabasePreview,
   getThermodynamicDatabases: mocks.getThermodynamicDatabases,
   listSimulationInputTemplates: mocks.listSimulationInputTemplates,
   getSimulationInputTemplate: mocks.getSimulationInputTemplate,
@@ -562,6 +566,21 @@ describe('Simulation2Page chat input', () => {
       databaseCount: 1,
       tdbFiles: ['Al2022_GIGA_pycalphad.TXT'],
     });
+    mocks.getThermodynamicDatabaseCapabilities.mockImplementation(async (tdbFile: string) => ({
+      tdbFile,
+      elementCount: 9,
+      elements: ['AL', 'CU', 'FE', 'MG', 'MN', 'NI', 'SI', 'VA', 'ZN'],
+      phaseCount: 3,
+      phases: ['FCC_A1', 'DIAMOND_A4', 'LIQUID:L'],
+      phaseCapabilities: [],
+    }));
+    mocks.getThermodynamicDatabasePreview.mockImplementation(async (tdbFile: string) => ({
+      tdbFile,
+      content: 'DYNAMIC BACKEND TDB CONTENT',
+      contentEncoding: 'utf-8',
+      mediaType: 'text/plain',
+      sizeBytes: 27,
+    }));
     mocks.listSimulationInputTemplates.mockResolvedValue(manualInputTemplates);
     mocks.getSimulationInputTemplate.mockResolvedValue(manualInputTemplateDetail);
     mocks.replaceManualSimulationParameters.mockResolvedValue(createManualReadySimulation());
@@ -1159,6 +1178,11 @@ describe('Simulation2Page chat input', () => {
     })).toBeInTheDocument();
     await user.selectOptions(panelTdbSelect, 'NDFEB_minimal.TDB');
     expect(panelTdbSelect).toHaveValue('NDFEB_minimal.TDB');
+
+    await waitFor(() => {
+      expect(mocks.getThermodynamicDatabaseCapabilities)
+        .toHaveBeenCalledWith('NDFEB_minimal.TDB');
+    });
 
     await user.click(screen.getByRole('button', { name: 'Select Fe (Iron)' }));
 

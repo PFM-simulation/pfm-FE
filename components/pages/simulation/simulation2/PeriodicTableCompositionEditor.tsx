@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import {
   type PhaseCalculatorDatabase,
-  type PossiblePhaseRequest,
+  type PossiblePhaseSelectionRequest,
 } from '@/lib/api/phaseCalculator';
 import type { ManualSimulationParameterValue } from '@/lib/api/simulations';
 import { cn } from '@/lib/utils';
@@ -34,8 +34,10 @@ interface PeriodicTableCompositionEditorProps {
   invalidParameterIndexes: Set<number>;
   compositionValidationError: WeightFractionValidationError | null;
   database: PhaseCalculatorDatabase | null;
+  isLoadingDatabaseMetadata?: boolean;
+  databaseMetadataError?: string | null;
   isCalculatingPossiblePhases: boolean;
-  onCalculatePossiblePhases: (request: PossiblePhaseRequest) => void;
+  onCalculatePossiblePhases: (request: PossiblePhaseSelectionRequest) => void;
   onParameterValueChange: (
     parameterName: string,
     occurrence: number,
@@ -57,7 +59,7 @@ function getEffectiveValue(
 const PERIODIC_SYMBOL_BY_KEY = new Map(
   PERIODIC_ELEMENTS.map(element => [element.symbol.toUpperCase(), element.symbol]),
 );
-const AUTOMATIC_COMPONENT_KEYS = new Set(['VA']);
+const AUTOMATIC_COMPONENT_KEYS = new Set(['VA', '/-']);
 
 function getElementKey(symbol: string): string {
   return symbol.trim().toUpperCase();
@@ -90,6 +92,8 @@ export function PeriodicTableCompositionEditor({
   invalidParameterIndexes,
   compositionValidationError,
   database,
+  isLoadingDatabaseMetadata = false,
+  databaseMetadataError = null,
   isCalculatingPossiblePhases,
   onCalculatePossiblePhases,
   onParameterValueChange,
@@ -294,12 +298,16 @@ export function PeriodicTableCompositionEditor({
           </p>
           <p className="mt-1 text-[0.6875rem] leading-4 text-[var(--pfm-text-muted,#64748b)]">
             {language === 'ko'
-              ? (database
+              ? (isLoadingDatabaseMetadata
+                  ? '선택한 TDB의 원소·상 메타데이터를 불러오는 중입니다.'
+                  : database
                   ? `${database.databaseId} 지원 원소: ${database.supportedElements.join(', ')} (최대 ${maximumComponents}개)`
-                  : '선택한 TDB의 원소·상 메타데이터가 없습니다.')
-              : (database
+                  : databaseMetadataError || '선택한 TDB의 원소·상 메타데이터를 불러오지 못했습니다.')
+              : (isLoadingDatabaseMetadata
+                  ? 'Loading element and phase metadata for the selected TDB.'
+                  : database
                   ? `${database.databaseId}: ${database.supportedElements.join(', ')} (up to ${maximumComponents} elements)`
-                  : 'Element and phase metadata is unavailable for the selected TDB.')}
+                  : databaseMetadataError || 'Could not load element and phase metadata for the selected TDB.')}
           </p>
         </div>
         <span className="rounded-full bg-[var(--pfm-primary-soft,#e8f1fb)] px-2.5 py-1 text-xs font-semibold text-[var(--pfm-primary,#07539a)]">
@@ -574,11 +582,11 @@ export function PeriodicTableCompositionEditor({
                 : 'Remove elements unsupported by the selected TDB before calculating.')
             : database === null
               ? (language === 'ko'
-                  ? '이 TDB는 현재 자체 PyCalphad 계산 데이터에 포함되어 있지 않습니다.'
-                  : 'This TDB is not included in the local PyCalphad calculation data.')
+                  ? '선택한 TDB의 메타데이터를 먼저 불러와야 합니다.'
+                  : 'Metadata for the selected TDB must be loaded first.')
             : (language === 'ko'
-                ? '입력값은 중량 분율로 저장하며, 계산 시에만 wt%로 자동 변환합니다.'
-                : 'Values remain weight fractions and are converted to wt% only for calculation.')}
+                ? '원소·상 정보와 TDB 원문은 백엔드 JSON에서 불러오며, 입력값은 계산 시에만 wt%로 변환합니다.'
+                : 'Element, phase, and TDB source data are loaded from backend JSON; values are converted to wt% only for calculation.')}
         </p>
         <Button
           type="button"

@@ -10,7 +10,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
-const MAX_REQUEST_BYTES = 16 * 1024;
+const MAX_REQUEST_BYTES = 512 * 1024;
 
 function shouldUseVercelPythonRuntime(): boolean {
   return process.env.VERCEL === '1' || typeof process.env.VERCEL_ENV === 'string';

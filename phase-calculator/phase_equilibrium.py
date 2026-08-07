@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import re
 import threading
 import time
@@ -9,20 +8,6 @@ from pathlib import Path
 from typing import Any, Mapping
 
 
-ROOT = Path(__file__).resolve().parent
-DATABASE_CATALOG_PATH = ROOT / "data" / "thermodynamic-databases.json"
-ATOMIC_WEIGHTS = {
-    "AL": 26.982,
-    "B": 10.811,
-    "CU": 63.546,
-    "FE": 55.847,
-    "MG": 24.305,
-    "MN": 54.938,
-    "ND": 144.242,
-    "NI": 58.690,
-    "SI": 28.085,
-    "ZN": 65.380,
-}
 DEFAULT_TEMPERATURE_C = 25.0
 DEFAULT_PRESSURE_PA = 101_325.0
 _CALCULATION_LOCK = threading.Lock()
@@ -32,52 +17,11 @@ class PhaseCalculationError(ValueError):
     """A user-correctable possible-phase request error."""
 
 
-@lru_cache(maxsize=1)
-def _load_database_catalog() -> dict[str, Any]:
-    with DATABASE_CATALOG_PATH.open(encoding="utf-8") as catalog_file:
-        catalog = json.load(catalog_file)
-    if catalog.get("schema_version") != "pfm.phase_calculator_databases.v1":
-        raise RuntimeError("지원하지 않는 phase calculator TDB catalog 형식입니다.")
-
-    databases = catalog.get("thermodynamic_databases")
-    if not isinstance(databases, list) or not databases:
-        raise RuntimeError("phase calculator TDB catalog가 비어 있습니다.")
-    for database in databases:
-        database_id = str(database.get("database_id") or "")
-        if not database_id or Path(database_id).name != database_id:
-            raise RuntimeError("TDB catalog에 안전하지 않은 database_id가 있습니다.")
-        if not (ROOT / "data" / database_id).is_file():
-            raise RuntimeError(f"TDB 데이터 파일을 찾을 수 없습니다: {database_id}")
-    return catalog
-
-
-def _database_definition(database_id: str) -> dict[str, Any]:
-    catalog = _load_database_catalog()
-    requested_id = database_id.strip() or str(catalog["default_database_id"])
-    for database in catalog["thermodynamic_databases"]:
-        if str(database["database_id"]).casefold() == requested_id.casefold():
-            return database
-    supported = ", ".join(
-        str(database["database_id"])
-        for database in catalog["thermodynamic_databases"]
-    )
-    raise PhaseCalculationError(
-        f"선택한 TDB는 자체 PyCalphad 계산에서 지원하지 않습니다: {requested_id}. "
-        f"지원 TDB: {supported}"
-    )
-
-
 def phase_calculator_config() -> dict[str, Any]:
-    catalog = _load_database_catalog()
-    default_database = _database_definition(catalog["default_database_id"])
     return {
         "engine": "pycalphad",
-        "default_database": catalog["default_database_id"],
-        "databases": catalog["thermodynamic_databases"],
-        # Backward-compatible default fields for older config consumers.
-        "database": default_database["database_id"],
-        "supported_elements": default_database["supported_elements"],
-        "automatic_components": ["VA"],
+        "metadata_source": "backend_tdb_json",
+        "automatic_components": ["VA", "/-"],
         "composition_bases": [
             {"id": "weight_percent", "label": "wt%"},
             {"id": "mole_percent", "label": "at%"},
@@ -108,8 +52,15 @@ def phase_calculator_config() -> dict[str, Any]:
     }
 
 
-def normalize_phase_request(payload: Mapping[str, Any]) -> dict[str, Any]:
-    database = _database_definition(str(payload.get("database") or ""))
+def normalize_phase_request(
+    payload: Mapping[str, Any],
+    database_definition: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    database = (
+        dict(database_definition)
+        if database_definition is not None
+        else _database_resources(payload)[0]
+    )
     components = _parse_alloy_system(
         str(payload.get("alloy_system") or ""),
         database,
@@ -177,7 +128,8 @@ def normalize_phase_request(payload: Mapping[str, Any]) -> dict[str, Any]:
 def calculate_possible_phases(payload: Mapping[str, Any]) -> dict[str, Any]:
     """Return phases stable anywhere from 25 to 2000 °C at the selected composition."""
 
-    request = normalize_phase_request(payload)
+    database_definition, database = _database_resources(payload)
+    request = normalize_phase_request(payload, database_definition)
     started = time.perf_counter()
     try:
         from pycalphad import equilibrium, variables as v
@@ -185,8 +137,6 @@ def calculate_possible_phases(payload: Mapping[str, Any]) -> dict[str, Any]:
     except ImportError as exc:  # pragma: no cover - deployment configuration
         raise RuntimeError("pycalphad가 서버 환경에 설치되어 있지 않습니다.") from exc
 
-    database_definition = _database_definition(request["database"])
-    database = _load_database(str(ROOT / "data" / database_definition["database_id"]))
     components = [*request["components"], "VA"]
     declared_phase_names = {
         _pycalphad_phase_name(name)
@@ -201,7 +151,7 @@ def calculate_possible_phases(payload: Mapping[str, Any]) -> dict[str, Any]:
         raise PhaseCalculationError("이 합금계에 사용할 수 있는 상이 TDB에 없습니다.")
 
     calculation_mole_fraction = _to_mole_fractions(
-        request["composition_percent"], request["composition_basis"]
+        request["composition_percent"], request["composition_basis"], database
     )
     conditions: dict[Any, Any] = {
         v.P: request["pressure_pa"],
@@ -356,21 +306,94 @@ def _finite_float(raw: Any, label: str) -> float:
     return value
 
 
-def _to_mole_fractions(composition_percent: Mapping[str, float], basis: str) -> dict[str, float]:
+def _to_mole_fractions(
+    composition_percent: Mapping[str, float],
+    basis: str,
+    database: Any,
+) -> dict[str, float]:
     if basis == "mole_percent":
         return {component: percent / 100.0 for component, percent in composition_percent.items()}
+    atomic_weights: dict[str, float] = {}
+    for component in composition_percent:
+        refstate = database.refstates.get(component) or {}
+        try:
+            atomic_weight = float(refstate["mass"])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise PhaseCalculationError(
+                f"선택한 TDB에서 {component} 원자량을 확인할 수 없습니다."
+            ) from exc
+        if atomic_weight <= 0:
+            raise PhaseCalculationError(
+                f"선택한 TDB의 {component} 원자량이 올바르지 않습니다."
+            )
+        atomic_weights[component] = atomic_weight
     mole_amounts = {
-        component: percent / ATOMIC_WEIGHTS[component]
+        component: percent / atomic_weights[component]
         for component, percent in composition_percent.items()
     }
     total_moles = sum(mole_amounts.values())
     return {component: amount / total_moles for component, amount in mole_amounts.items()}
 
 
-@lru_cache(maxsize=None)
-def _load_database(path: str) -> Any:
+@lru_cache(maxsize=4)
+def _load_database_content(database_id: str, content: str) -> Any:
     try:
         from pycalphad import Database
     except ImportError as exc:  # pragma: no cover - deployment configuration
         raise RuntimeError("pycalphad가 서버 환경에 설치되어 있지 않습니다.") from exc
-    return Database(path)
+    try:
+        # Lab preview JSON preserves the source file's CRLF line endings. PyCalphad's
+        # TDB reader can leave the CR in multiline FUNCTION expressions, causing the
+        # following line to be parsed as an unexpected Python indentation. Normalize
+        # text transport details only; thermodynamic commands and values stay intact.
+        normalized_content = (
+            content.removeprefix("\ufeff")
+            .replace("\r\n", "\n")
+            .replace("\r", "\n")
+        )
+        return Database(normalized_content)
+    except Exception as exc:
+        raise PhaseCalculationError(
+            f"백엔드에서 받은 TDB 원문을 해석할 수 없습니다: {database_id}: "
+            f"{type(exc).__name__}: {exc}"
+        ) from exc
+
+
+def _database_resources(payload: Mapping[str, Any]) -> tuple[dict[str, Any], Any]:
+    content = payload.get("database_content")
+    if not isinstance(content, str) or not content.strip():
+        raise PhaseCalculationError(
+            "백엔드 TDB preview JSON의 content가 필요합니다."
+        )
+    if len(content.encode("utf-8")) > 384 * 1024:
+        raise PhaseCalculationError("백엔드 TDB 원문이 허용 크기를 초과했습니다.")
+
+    database_id = str(payload.get("database") or "").strip()
+    if (
+        not database_id
+        or Path(database_id).name != database_id
+        or Path(database_id).suffix.casefold() not in {".tdb", ".txt"}
+    ):
+        raise PhaseCalculationError("선택한 TDB 파일명이 올바르지 않습니다.")
+
+    database = _load_database_content(database_id, content)
+    supported_elements = sorted(
+        str(element).upper()
+        for element in database.elements
+        if str(element).upper() not in {"VA", "/-"}
+    )
+    if len(supported_elements) < 2:
+        raise PhaseCalculationError("선택한 TDB에 계산 가능한 원소가 부족합니다.")
+    phase_catalog = list(database.phases)
+    if not phase_catalog:
+        raise PhaseCalculationError("선택한 TDB에 계산 가능한 상이 없습니다.")
+
+    return {
+        "database_id": database_id,
+        "minimum_components": 2,
+        "maximum_components": len(supported_elements),
+        "required_elements": [],
+        "supported_elements": supported_elements,
+        "phase_catalog": phase_catalog,
+        "parameter_element_symbols": {"B": "BB"} if "B" in supported_elements else {},
+    }, database

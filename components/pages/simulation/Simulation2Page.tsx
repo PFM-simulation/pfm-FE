@@ -62,6 +62,7 @@ import {
   getSimulationInputPreview,
   getSimulationInputTemplate,
   getSimulationParameterDictionary,
+  getThermodynamicDatabaseCapabilities,
   getThermodynamicDatabases,
   LAB_SIMULATION_PREVIEW_FILENAME,
   listSimulationInputTemplates,
@@ -69,6 +70,7 @@ import {
   type SimulationDetail,
   type SimulationInputTemplateDetail,
   type SimulationInputTemplateSummary,
+  type ThermodynamicDatabaseCapabilitiesResponse,
 } from '@/lib/api/simulations';
 import {
   cancelJob,
@@ -358,6 +360,12 @@ export function Simulation2Page({
   const [thermodynamicDatabases, setThermodynamicDatabases] = useState<string[]>([]);
   const [isLoadingThermodynamicDatabases, setIsLoadingThermodynamicDatabases] = useState(false);
   const [thermodynamicDatabaseError, setThermodynamicDatabaseError] = useState<string | null>(null);
+  const [thermodynamicDatabaseCapabilities, setThermodynamicDatabaseCapabilities] =
+    useState<ThermodynamicDatabaseCapabilitiesResponse | null>(null);
+  const [isLoadingThermodynamicDatabaseCapabilities, setIsLoadingThermodynamicDatabaseCapabilities] =
+    useState(false);
+  const [thermodynamicDatabaseCapabilitiesError, setThermodynamicDatabaseCapabilitiesError] =
+    useState<string | null>(null);
   // TDB 선택은 수동 파라미터 snapshot 이 아니라 Job 제출 시점의 실행 옵션이다. PUT
   // /parameters 계약에 없으므로 파라미터 draft/localStorage 에 저장하지 않는다.
   const [selectedTdbFile, setSelectedTdbFile] = useState<string | null>(null);
@@ -1288,6 +1296,39 @@ export function Simulation2Page({
 
     return () => { cancelled = true; };
   }, [isRunReviewOpen, editableParams?.inputTemplate, thermodynamicDatabases.length]);
+
+  const effectiveCapabilitiesTdbFile = workbenchTab === 'parameters'
+    ? selectedTdbFile ?? (
+      activeTemplateDetail
+        && activeTemplateDetail.inputTemplate === editableParams?.inputTemplate
+        ? activeTemplateDetail.tdbFile
+        : null
+    )
+    : null;
+
+  useEffect(() => {
+    if (!effectiveCapabilitiesTdbFile) return;
+
+    let cancelled = false;
+    setThermodynamicDatabaseCapabilities(null);
+    setIsLoadingThermodynamicDatabaseCapabilities(true);
+    setThermodynamicDatabaseCapabilitiesError(null);
+    void getThermodynamicDatabaseCapabilities(effectiveCapabilitiesTdbFile)
+      .then((response) => {
+        if (cancelled) return;
+        setThermodynamicDatabaseCapabilities(response);
+        setIsLoadingThermodynamicDatabaseCapabilities(false);
+      })
+      .catch((capabilitiesError) => {
+        if (cancelled) return;
+        setThermodynamicDatabaseCapabilitiesError(
+          normalizeApiError(capabilitiesError).userMessage,
+        );
+        setIsLoadingThermodynamicDatabaseCapabilities(false);
+      });
+
+    return () => { cancelled = true; };
+  }, [effectiveCapabilitiesTdbFile]);
 
   // 다른 simulation 으로 전환하면 이전 실행에서 고른 TDB 가 새 실행에 조용히 적용되지 않게 비운다.
   // 최초 저장으로 수동 draft 에 id 가 생기는 `null -> id` 전환은 같은 작업의 연속이므로 유지한다.
@@ -2956,6 +2997,9 @@ export function Simulation2Page({
       thermodynamicDatabases={thermodynamicDatabases}
       isLoadingThermodynamicDatabases={isLoadingThermodynamicDatabases}
       thermodynamicDatabaseError={thermodynamicDatabaseError}
+      thermodynamicDatabaseCapabilities={thermodynamicDatabaseCapabilities}
+      isLoadingThermodynamicDatabaseCapabilities={isLoadingThermodynamicDatabaseCapabilities}
+      thermodynamicDatabaseCapabilitiesError={thermodynamicDatabaseCapabilitiesError}
       selectedTdbFile={selectedTdbFile}
       isBlankTemplateSelected={isBlankTemplateSelected}
       autoFocusFirstParameter={!workflow.simulationId}
