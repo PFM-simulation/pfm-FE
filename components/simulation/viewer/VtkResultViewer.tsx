@@ -117,8 +117,10 @@ import {
 } from './vtkTimestepInput';
 import {
   DEFAULT_VTK_CACHE_PREFERENCES,
+  VTK_CACHE_MAX_MULTIPLIER,
   type VtkCachePreferences,
 } from './vtkCachePreferences';
+import { TimestepCacheSavingControls } from './TimestepCacheSavingControls';
 import {
   installVtkMobileGestureRecognizer,
   type VtkTouchGestureInteractor,
@@ -332,6 +334,9 @@ export interface VtkResultViewerProps {
   showViewerChrome?: boolean;
   fillContainer?: boolean;
   cachePreferences?: VtkCachePreferences;
+  cacheMaxMultiplier?: number;
+  onCacheIntervalChange: (interval: number) => void;
+  onCacheMultiplierChange: (multiplier: number) => void;
 }
 
 interface EditableVtkColorStop extends VtkColorStopInput {
@@ -2154,6 +2159,9 @@ export function VtkResultViewer({
   showViewerChrome = true,
   fillContainer = false,
   cachePreferences = DEFAULT_VTK_CACHE_PREFERENCES,
+  cacheMaxMultiplier = VTK_CACHE_MAX_MULTIPLIER,
+  onCacheIntervalChange,
+  onCacheMultiplierChange,
 }: VtkResultViewerProps) {
   const { t } = useOptionalLanguage();
   const formControlIdPrefix = useId();
@@ -2243,9 +2251,8 @@ export function VtkResultViewer({
     fieldName: cacheFieldName,
     metadataFieldName: electricPotentialMetadataField,
     enabled: cacheFieldName !== null && electricPotentialMetadataField !== null,
-    cachePreviousSteps: isElectricPotentialField(cacheFieldName) ? 0 : cachePreferences.previousSteps,
-    cacheNextSteps: isElectricPotentialField(cacheFieldName) ? 0 : cachePreferences.nextSteps,
-    timestepStride: timestepJumpSize,
+    cacheMultiplier: cachePreferences.multiplier,
+    cacheInterval: cachePreferences.interval,
   });
   const { prefetchBufferedTimesteps, setCurrentTimestep, timesteps } = cache;
   const supplementalFieldCache = useVtkSupplementalFieldCache({
@@ -3022,65 +3029,75 @@ export function VtkResultViewer({
   }, [cache.currentTimestep, cache.timesteps, commitTimestep, handleTimestepJumpSizeCommit]);
 
   const timestepSkipControlsNode = (
-    <div className="flex min-w-0 items-center gap-2 rounded-[var(--pfm-radius-control,8px)] bg-[var(--pfm-surface-subtle,#f7f9fc)] p-2">
-      <span className="min-w-0 truncate text-xs font-medium text-[var(--pfm-text-muted,#5d6b7c)]">
-        {t('simulation2.vtk.timestepJumpSize')}
-      </span>
-      <Input
-        id={`${formControlIdPrefix}-timestep-jump-size-sidebar`}
-        name="timestepJumpSizeSidebar"
-        type="number"
-        min={1}
-        step={1}
-        value={timestepJumpSizeDraft}
-        aria-label={t('simulation2.vtk.timestepJumpSize')}
-        aria-invalid={timestepJumpSizeError ? true : undefined}
-        aria-describedby={timestepJumpSizeError ? `${formControlIdPrefix}-timestep-jump-size-error-sidebar` : undefined}
-        title={timestepJumpSizeError ?? t('simulation2.vtk.timestepJumpSize')}
-        inputMode="numeric"
-        className="h-9 w-16 shrink-0 rounded-[var(--pfm-radius-control,8px)] px-2 text-xs font-mono [@media(pointer:coarse)]:h-11"
-        disabled={!canUseTimeline}
-        onChange={event => {
-          setTimestepJumpSizeDraft(event.target.value);
-          if (timestepJumpSizeError) setTimestepJumpSizeError(null);
-        }}
-        onBlur={() => {
-          handleTimestepJumpSizeCommit();
-        }}
-        onKeyDown={event => {
-          if (event.key === 'Enter') {
-            event.preventDefault();
-            handleTimestepJumpSizeCommit();
-          }
-        }}
-      />
-      <LabeledToolbarButton
-        id={`${formControlIdPrefix}-jump-backward-sidebar`}
-        icon={<ChevronFirst className="h-4 w-4" />}
-        label={t('simulation2.vtk.previous')}
-        iconOnly
-        title={t('simulation2.vtk.jumpBackward').replace('{step}', String(timestepJumpSize))}
-        disabled={!canUseTimeline}
-        onClick={() => handleTimelineJump(-1)}
-      />
-      <LabeledToolbarButton
-        id={`${formControlIdPrefix}-jump-forward-sidebar`}
-        icon={<ChevronLast className="h-4 w-4" />}
-        label={t('simulation2.vtk.next')}
-        iconOnly
-        title={t('simulation2.vtk.jumpForward').replace('{step}', String(timestepJumpSize))}
-        disabled={!canUseTimeline}
-        onClick={() => handleTimelineJump(1)}
-      />
-      {timestepJumpSizeError && (
-        <span
-          id={`${formControlIdPrefix}-timestep-jump-size-error-sidebar`}
-          role="alert"
-          className="min-w-0 truncate text-xs font-medium text-destructive"
-        >
-          {timestepJumpSizeError}
+    <div className="space-y-2">
+      <div className="flex min-w-0 items-center gap-2 rounded-[var(--pfm-radius-control,8px)] bg-[var(--pfm-surface-subtle,#f7f9fc)] p-2">
+        <span className="min-w-0 truncate text-xs font-medium text-[var(--pfm-text-muted,#5d6b7c)]">
+          {t('simulation2.vtk.timestepJumpSize')}
         </span>
-      )}
+        <Input
+          id={`${formControlIdPrefix}-timestep-jump-size-sidebar`}
+          name="timestepJumpSizeSidebar"
+          type="number"
+          min={1}
+          step={1}
+          value={timestepJumpSizeDraft}
+          aria-label={t('simulation2.vtk.timestepJumpSize')}
+          aria-invalid={timestepJumpSizeError ? true : undefined}
+          aria-describedby={timestepJumpSizeError ? `${formControlIdPrefix}-timestep-jump-size-error-sidebar` : undefined}
+          title={timestepJumpSizeError ?? t('simulation2.vtk.timestepJumpSize')}
+          inputMode="numeric"
+          className="h-9 w-16 shrink-0 rounded-[var(--pfm-radius-control,8px)] px-2 text-xs font-mono [@media(pointer:coarse)]:h-11"
+          disabled={!canUseTimeline}
+          onChange={event => {
+            setTimestepJumpSizeDraft(event.target.value);
+            if (timestepJumpSizeError) setTimestepJumpSizeError(null);
+          }}
+          onBlur={() => {
+            handleTimestepJumpSizeCommit();
+          }}
+          onKeyDown={event => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              handleTimestepJumpSizeCommit();
+            }
+          }}
+        />
+        <LabeledToolbarButton
+          id={`${formControlIdPrefix}-jump-backward-sidebar`}
+          icon={<ChevronFirst className="h-4 w-4" />}
+          label={t('simulation2.vtk.previous')}
+          iconOnly
+          title={t('simulation2.vtk.jumpBackward').replace('{step}', String(timestepJumpSize))}
+          disabled={!canUseTimeline}
+          onClick={() => handleTimelineJump(-1)}
+        />
+        <LabeledToolbarButton
+          id={`${formControlIdPrefix}-jump-forward-sidebar`}
+          icon={<ChevronLast className="h-4 w-4" />}
+          label={t('simulation2.vtk.next')}
+          iconOnly
+          title={t('simulation2.vtk.jumpForward').replace('{step}', String(timestepJumpSize))}
+          disabled={!canUseTimeline}
+          onClick={() => handleTimelineJump(1)}
+        />
+        {timestepJumpSizeError && (
+          <span
+            id={`${formControlIdPrefix}-timestep-jump-size-error-sidebar`}
+            role="alert"
+            className="min-w-0 truncate text-xs font-medium text-destructive"
+          >
+            {timestepJumpSizeError}
+          </span>
+        )}
+      </div>
+      <TimestepCacheSavingControls
+        interval={cachePreferences.interval}
+        multiplier={cachePreferences.multiplier}
+        maxMultiplier={cacheMaxMultiplier}
+        disabled={!canUseTimeline}
+        onIntervalChange={onCacheIntervalChange}
+        onMultiplierChange={onCacheMultiplierChange}
+      />
     </div>
   );
 
@@ -4366,12 +4383,16 @@ export function VtkResultViewer({
         }}
       />
 
-      {(customFieldError || cache.metadataError || supplementalFieldContentError || renderError) && (
+      {(customFieldError || cache.metadataError || cache.pieceResponseError || supplementalFieldContentError || renderError) && (
         <div className="border-b p-3">
           {customFieldError ? (
             <p role="alert" className="text-xs text-destructive">{customFieldError}</p>
           ) : cache.metadataError ? (
             <ApiErrorNotice error={cache.metadataError} showDetails compact />
+          ) : cache.pieceResponseError ? (
+            <p role="alert" className="text-xs text-destructive">
+              {cache.pieceResponseError.message}
+            </p>
           ) : supplementalFieldContentError ? (
             <ApiErrorNotice error={supplementalFieldContentError} showDetails compact />
           ) : (

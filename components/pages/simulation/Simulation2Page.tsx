@@ -291,6 +291,8 @@ export function Simulation2Page({
   const { t } = useOptionalLanguage();
   const {
     preferences: vtkCachePreferences,
+    setInterval: setVtkCacheInterval,
+    setMultiplier: setVtkCacheMultiplier,
   } = useVtkCachePreferences();
   const statusLabels = useMemo<Record<string, string>>(() => (
     Object.fromEntries(
@@ -3064,6 +3066,8 @@ export function Simulation2Page({
     onSelectedVisualizationPaneChange: handleSelectedVisualizationPaneChange,
     onVisualizationSplitCapabilitiesChange: handleVisualizationSplitCapabilitiesChange,
     vtkCachePreferences,
+    onVtkCacheIntervalChange: setVtkCacheInterval,
+    onVtkCacheMultiplierChange: setVtkCacheMultiplier,
     fieldsAvailable: workflow.fieldsAvailable,
   };
 

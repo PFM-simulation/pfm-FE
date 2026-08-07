@@ -7,15 +7,18 @@ vi.mock('@/components/simulation/viewer/VtkResultViewer', () => ({
   VtkResultViewer: ({
     fillContainer,
     cachePreferences,
+    cacheMaxMultiplier,
   }: {
     fillContainer?: boolean;
-    cachePreferences?: { previousSteps: number; nextSteps: number };
+    cachePreferences?: { interval: number; multiplier: number };
+    cacheMaxMultiplier?: number;
   }) => (
     <div
       data-testid="vtk-result-viewer"
       data-fill-container={String(fillContainer)}
-      data-cache-previous={cachePreferences?.previousSteps}
-      data-cache-next={cachePreferences?.nextSteps}
+      data-cache-interval={cachePreferences?.interval}
+      data-cache-multiplier={cachePreferences?.multiplier}
+      data-cache-max-multiplier={cacheMaxMultiplier}
     />
   ),
 }));
@@ -75,14 +78,48 @@ describe('ResultWorkspace', () => {
         onStopWorkflow={vi.fn()}
         fieldsAvailable={['phase']}
         visualizationSplitMode="split-2"
-        vtkCachePreferences={{ previousSteps: 2, nextSteps: 8 }}
+        vtkCachePreferences={{ interval: 2, multiplier: 8 }}
       />,
     );
 
     screen.getAllByTestId('vtk-result-viewer').forEach(viewer => {
-      expect(viewer).toHaveAttribute('data-cache-previous', '2');
-      expect(viewer).toHaveAttribute('data-cache-next', '8');
+      expect(viewer).toHaveAttribute('data-cache-interval', '2');
+      expect(viewer).toHaveAttribute('data-cache-multiplier', '8');
+      expect(viewer).toHaveAttribute('data-cache-max-multiplier', '10');
     });
+  });
+
+  it('limits and persists the multiplier for the active split-pane budget', () => {
+    const onVtkCacheMultiplierChange = vi.fn();
+    render(
+      <ResultWorkspace
+        mode="viewer"
+        selectedResultSummary={null}
+        actionsDisabled={false}
+        selectedResultField="phase"
+        visualizationPending={false}
+        onSelectedResultFieldChange={vi.fn()}
+        onOpenResultVisualization={vi.fn()}
+        showVisualization
+        visualizationResultId="result-1"
+        canStopJob={false}
+        isStopJobDisabled={false}
+        stopJobButtonTitle="Stop"
+        isCancelJobPending={false}
+        onStopWorkflow={vi.fn()}
+        fieldsAvailable={['phase']}
+        visualizationSplitMode="split-4"
+        vtkCachePreferences={{ interval: 3, multiplier: 100 }}
+        onVtkCacheMultiplierChange={onVtkCacheMultiplierChange}
+      />,
+    );
+
+    screen.getAllByTestId('vtk-result-viewer').forEach(viewer => {
+      expect(viewer).toHaveAttribute('data-cache-interval', '3');
+      expect(viewer).toHaveAttribute('data-cache-multiplier', '10');
+      expect(viewer).toHaveAttribute('data-cache-max-multiplier', '10');
+    });
+    expect(onVtkCacheMultiplierChange).toHaveBeenCalledWith(10);
   });
 
   it('keeps the stop action available in short landscape layouts', () => {
