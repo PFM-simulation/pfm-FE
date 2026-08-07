@@ -210,6 +210,9 @@
 | `scripts/check-pfm-api-boundaries.mjs` | file | PFM page의 직접 API 호출과 resource endpoint 문자열 조립 회귀 점검 | Static Boundary Test | `npm run test:boundaries`로 실행하며 `Simulation2Page`와 legacy `PFMSimulationPage`의 API helper 계층 우회를 막는다. |
 | `scripts/check-circular-imports.mjs` | file | source file import graph를 구성해 circular import 회귀 점검 | Static Architecture Test | `npm run test:circular`로 실행하며 로컬 TypeScript AST parser를 사용해 `app`, `components`, `hooks`, `lib`, `api`, `scripts`의 내부 dependency cycle을 검사한다. |
 | `scripts/check-local-route-smoke.mjs` | file | local Next.js route status/body와 public CMS read 오류 경계 smoke 검증 | Browser Smoke Test | `npm run test:route-smoke`로 실행한다. 실제 API URL이 없을 때는 명세 형태의 CMS page/list read fixture를 사용하고, 실제 URL이 있으면 proxy/backend 경로를 그대로 검증한다. |
+| `scripts/run-claude-browser-qa.mjs` | file | Claude Opus 기반 localhost 독립 브라우저 QA 실행과 인증 bootstrap | Development QA Tool | local server/route를 제한하고 project-only Claude settings와 strict MCP config를 사용한다. `.env.local` credential은 local login에만 쓰며 Claude에 파일 읽기 도구를 주지 않는다. |
+| `scripts/run-claude-browser-qa.test.mjs` | file | Claude browser runner의 target, CLI isolation, credential bootstrap 경계 회귀 테스트 | Test | 외부 URL 거부, prompt 인자 순서, project-only settings, built-in tool 차단, access-token-only init script를 검증한다. |
+| `.codex/claude-browser-mcp.json` | file | 저장소 전용 Claude browser MCP server 고정 구성 | Development QA Config | Playwright와 Chrome DevTools MCP 버전을 고정하고 headless/isolated mode로 실행한다. Playwright는 localhost host/origin만 허용한다. |
 | `tsconfig.strict-scope.json` | file | selected refactored helpers/scripts에 strict + unused TypeScript checks 적용 | Static Type Safety Test | `npm run test:strict-scope`로 실행한다. 전역 strict 전환 전 단계 검증이며, CMS/legacy/gated 파일은 포함하지 않는다. |
 | `api` | directory | Vercel/legacy API 함수 | API Boundary | `api/chat.js`가 legacy chat endpoint 역할을 담당한다. |
 | `docs` | directory | 프로젝트 아키텍처, API, DB, phase 명세 | Documentation | 프로젝트 명세는 이 디렉토리 아래에 유지한다. |

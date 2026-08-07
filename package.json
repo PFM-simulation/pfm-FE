@@ -23,13 +23,15 @@
     "test:change-groups:json": "node scripts/check-refactoring-change-groups.mjs --json",
     "test:diff-check": "git diff --check",
     "test:lint-carry-forward": "node scripts/check-lint-carry-forward.mjs",
+    "test:claude-browser-runner": "node --test scripts/run-claude-browser-qa.test.mjs",
     "test:route-smoke": "node scripts/check-local-route-smoke.mjs",
     "test:strict-scope": "tsc --project tsconfig.strict-scope.json --pretty false",
     "test:strict-scope-coverage": "node scripts/check-strict-scope-coverage.mjs",
     "test:w12-guards": "node scripts/check-w12-guards.mjs",
     "test:w12-full": "node scripts/check-w12-full-regression.mjs",
     "test:run": "vitest run",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "qa:claude-browser": "node scripts/run-claude-browser-qa.mjs"
   },
   "dependencies": {
     "@emailjs/browser": "^4.4.1",

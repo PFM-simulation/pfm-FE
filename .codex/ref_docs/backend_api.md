@@ -1472,6 +1472,127 @@ Error:
 - `UPSTREAM_LAB_ERROR`: Lab catalog source 조회 실패
 - `UPSTREAM_LAB_CONTRACT_ERROR`: Lab catalog 응답 shape, count, 정렬 또는 파일명 불변식 위반
 
+## GET /api/v1/thermodynamic-databases/{tdbFile}/preview
+
+설명:
+현재 Lab catalog에 있는 선택 TDB 파일의 원문을 UTF-8 text와 원본 metadata로 반환한다. 이 API는 TDB 파일을 DB에 저장하거나 수정하지 않는 read-only proxy이며, 실행 template·alloy family와의 과학적 호환성을 추론하지 않는다.
+
+Request Path:
+- `tdbFile` (`string`, required): 목록 API가 반환한 exact `.TDB` 또는 `.TXT` 파일명. 경로 구분자, 줄바꿈, 앞뒤 공백을 포함한 값은 Lab 호출 전에 찾을 수 없음으로 처리한다.
+
+Request Query:
+- 없음
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+
+```json
+{
+  "tdbFile": "Al2022_GIGA_pycalphad.TXT",
+  "content": "ELEMENT AL ...",
+  "contentEncoding": "utf-8",
+  "mediaType": "text/plain",
+  "sizeBytes": 1048576
+}
+```
+
+Response Fields:
+- `tdbFile`: 요청한 exact TDB 파일명
+- `content`: source bytes를 변형 없이 UTF-8로 decode한 전체 TDB text
+- `contentEncoding`: 항상 `utf-8`
+- `mediaType`: 항상 `text/plain`
+- `sizeBytes`: 원본 TDB 파일의 byte 크기
+
+현재 구현 규칙:
+- API 서버는 공개 Lab Gateway `GET /api/v1/thermodynamic-databases/{tdb_file}/preview`를 API key, 고정 30초 timeout과 조회 재시도 정책으로 호출한다.
+- 외부 요청 path의 파일명은 단일 path segment인지 검증한 뒤 URL encoding하며, Lab response의 `tdb_file`이 요청값과 정확히 같아야 한다.
+- Lab snake_case field를 공개 camelCase DTO로 변환하고, `contentEncoding`, `mediaType`, `sizeBytes == len(content UTF-8 bytes)`를 포함한 exact response shape를 검증한다.
+- 운영 로그에는 `tdb_file`, `size_bytes`만 기록하며 TDB 원문은 기록하지 않는다.
+
+Status Code:
+- `200`: 조회 및 upstream 계약 검증 성공
+- `401`: 인증 실패
+- `404`: 안전하지 않거나 현재 Lab catalog에 없는 TDB 파일
+- `502`: Lab source 실패 또는 응답 계약 불일치
+- `503`: Lab Gateway 연결 실패, timeout, Lab `503` 또는 adapter 응답 부재
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `THERMODYNAMIC_DATABASE_NOT_FOUND`: 안전하지 않은 파일명 또는 Lab preview `404`
+- `LAB_THERMODYNAMIC_DATABASE_UNAVAILABLE`: Lab TDB 상세 정보를 일시적으로 조회할 수 없거나 adapter 응답 객체를 확인할 수 없음
+- `UPSTREAM_LAB_ERROR`: Lab TDB preview source 조회 실패
+- `UPSTREAM_LAB_CONTRACT_ERROR`: Lab preview의 root shape, 파일명, encoding, media type 또는 byte 크기 불변식 위반
+
+## GET /api/v1/thermodynamic-databases/{tdbFile}/capabilities
+
+설명:
+선택 TDB가 선언한 전체 원소와 상, 그리고 각 상이 허용하는 원소 목록을 반환한다. 응답은 TDB 선언의 read-only view이며, 특정 simulation template 또는 alloy가 과학적으로 호환되는지 보증하지 않는다.
+
+Request Path:
+- `tdbFile` (`string`, required): 목록 API가 반환한 exact `.TDB` 또는 `.TXT` 파일명. preview와 같은 안전한 단일 path segment 조건을 적용한다.
+
+Request Query:
+- 없음
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+
+```json
+{
+  "tdbFile": "Al2022_GIGA_pycalphad.TXT",
+  "elementCount": 3,
+  "elements": ["AL", "SI", "MG"],
+  "phaseCount": 2,
+  "phases": ["LIQUID", "FCC_A1"],
+  "phaseCapabilities": [
+    {
+      "phase": "LIQUID",
+      "elementCount": 3,
+      "elements": ["AL", "SI", "MG"]
+    },
+    {
+      "phase": "FCC_A1",
+      "elementCount": 2,
+      "elements": ["AL", "SI"]
+    }
+  ]
+}
+```
+
+Response Fields:
+- `tdbFile`: 요청한 exact TDB 파일명
+- `elementCount`: `elements` 길이
+- `elements`: TDB `ELEMENT` 선언 순서의 unique 원소 목록. `VA`, `/-`는 포함하지 않는다.
+- `phaseCount`: `phases` 길이
+- `phases`: TDB `PHASE` 선언 순서의 unique 상 목록. optional `:type` suffix는 포함하지 않는다.
+- `phaseCapabilities`: `phases`와 같은 순서의 상별 capability 목록
+- `phaseCapabilities[].phase`: 대응하는 상 이름
+- `phaseCapabilities[].elementCount`: 해당 상 `elements` 길이
+- `phaseCapabilities[].elements`: 해당 상이 `CONSTITUENT` 또는 `CONST` 선언에서 허용하는 TDB 전체 원소의 unique 목록
+
+현재 구현 규칙:
+- API 서버는 공개 Lab Gateway `GET /api/v1/thermodynamic-databases/{tdb_file}/capabilities`를 API key, 고정 30초 timeout과 조회 재시도 정책으로 호출한다.
+- Lab snake_case field를 공개 camelCase DTO로 변환하고, root·상 capability의 exact field set, count/array 길이, unique 이름, `phaseCapabilities`와 `phases`의 순서 일치, 상별 원소의 전체 `elements` 포함 관계를 검증한다.
+- 운영 로그에는 TDB 파일명과 원소·상 count만 기록하며 원소/상 전체 목록은 기록하지 않는다.
+
+Status Code:
+- `200`: 조회 및 upstream 계약 검증 성공
+- `401`: 인증 실패
+- `404`: 안전하지 않거나 현재 Lab catalog에 없는 TDB 파일
+- `502`: Lab source 실패 또는 응답 계약 불일치
+- `503`: Lab Gateway 연결 실패, timeout, Lab `503` 또는 adapter 응답 부재
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `THERMODYNAMIC_DATABASE_NOT_FOUND`: 안전하지 않은 파일명 또는 Lab capabilities `404`
+- `LAB_THERMODYNAMIC_DATABASE_UNAVAILABLE`: Lab TDB 상세 정보를 일시적으로 조회할 수 없거나 adapter 응답 객체를 확인할 수 없음
+- `UPSTREAM_LAB_ERROR`: Lab TDB capabilities source 조회 실패
+- `UPSTREAM_LAB_CONTRACT_ERROR`: Lab capabilities의 root shape, count, 순서, 상별 원소 참조 불변식 위반
+
 ## POST /api/v1/simulations
 
 설명:
