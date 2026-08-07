@@ -28,7 +28,7 @@ class PossiblePhaseCalculatorTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(
             {phase["name"] for phase in result["possible_phases"]},
-            {"DIAMOND_A4", "FCC_A1", "LIQUID"},
+            {"DIAMOND_A4", "FCC_A1", "LIQUID:L"},
         )
 
     def test_config_matches_the_embedded_calculator_contract(self) -> None:
@@ -43,6 +43,10 @@ class PossiblePhaseCalculatorTest(unittest.TestCase):
             ["weight_percent", "mole_percent"],
         )
         self.assertEqual(len(config["examples"]), 2)
+        self.assertEqual(
+            [database["database_id"] for database in config["databases"]],
+            ["Al2022_GIGA_pycalphad.TXT", "NDFEB_minimal.TDB"],
+        )
 
     def test_balance_and_weight_percent_are_normalized(self) -> None:
         request = normalize_phase_request(
@@ -75,10 +79,37 @@ class PossiblePhaseCalculatorTest(unittest.TestCase):
         )
         self.assertEqual(
             {phase["name"] for phase in result["possible_phases"]},
-            {"DIAMOND_A4", "FCC_A1", "LIQUID"},
+            {"DIAMOND_A4", "FCC_A1", "LIQUID:L"},
         )
-        self.assertNotIn("database", result)
+        self.assertEqual(result["database"], "Al2022_GIGA_pycalphad.TXT")
         self.assertNotIn("stable_phases", result)
+
+    def test_ndfeb_database_uses_its_elements_aliases_and_phase_catalog(self) -> None:
+        result = calculate_possible_phases(
+            {
+                "database": "NDFEB_minimal.TDB",
+                "alloy_system": "FE-ND-BB",
+                "composition": {"ND": 30, "BB": 0.93},
+                "composition_basis": "weight_percent",
+            }
+        )
+        self.assertEqual(result["components"], ["FE", "ND", "B"])
+        self.assertEqual(result["database"], "NDFEB_minimal.TDB")
+        self.assertEqual(
+            {phase["name"] for phase in result["possible_phases"]},
+            {"BCC_A2", "DHCP", "FCC_A1", "FE14ND2B", "LIQUID:L"},
+        )
+
+    def test_ndfeb_database_requires_three_components(self) -> None:
+        with self.assertRaisesRegex(PhaseCalculationError, "3개 이상의 원소"):
+            normalize_phase_request(
+                {
+                    "database": "NDFEB_minimal.TDB",
+                    "alloy_system": "FE-ND",
+                    "composition": {"ND": 30},
+                    "composition_basis": "weight_percent",
+                }
+            )
 
 
 if __name__ == "__main__":

@@ -1,12 +1,30 @@
 import { NextResponse } from 'next/server';
 
+import {
+  DEFAULT_PHASE_CALCULATOR_DATABASE,
+  getPhaseCalculatorDatabase,
+  PHASE_CALCULATOR_DATABASES,
+} from '@/lib/api/phaseCalculator';
+
 export const dynamic = 'force-static';
 
 export function GET(): NextResponse {
+  const defaultDatabase = getPhaseCalculatorDatabase(DEFAULT_PHASE_CALCULATOR_DATABASE)!;
   return NextResponse.json({
     engine: 'pycalphad',
-    database: 'Al2022_GIGA_pycalphad.TXT',
-    supported_elements: ['AL', 'CU', 'FE', 'MG', 'MN', 'NI', 'SI', 'ZN'],
+    default_database: DEFAULT_PHASE_CALCULATOR_DATABASE,
+    databases: PHASE_CALCULATOR_DATABASES.map(database => ({
+      family_id: database.familyId,
+      database_id: database.databaseId,
+      minimum_components: database.minimumComponents,
+      maximum_components: database.maximumComponents,
+      required_elements: database.requiredElements,
+      supported_elements: database.supportedElements,
+      phase_catalog: database.phaseCatalog,
+      parameter_element_symbols: database.parameterElementSymbols,
+    })),
+    database: defaultDatabase.databaseId,
+    supported_elements: defaultDatabase.supportedElements,
     automatic_components: ['VA'],
     composition_bases: [
       { id: 'weight_percent', label: 'wt%' },

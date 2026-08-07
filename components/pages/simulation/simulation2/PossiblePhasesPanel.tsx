@@ -59,7 +59,7 @@ export function PossiblePhasesPanel({ language, state }: PossiblePhasesPanelProp
             {language === 'ko' ? '가능한 상' : 'Possible phases'}
           </h4>
           <p className="mt-1 text-[0.6875rem] text-[var(--pfm-text-muted,#64748b)]">
-            {state.result.alloy_system} · 25–2000 °C · 25 °C step
+            {state.result.database} · {state.result.alloy_system} · 25–2000 °C · 25 °C step
           </p>
         </div>
         <span className="rounded-full bg-[var(--pfm-status-success-soft,#e7f6ef)] px-2.5 py-1 text-xs font-semibold text-[var(--pfm-status-success,#166a4f)]" role="status">

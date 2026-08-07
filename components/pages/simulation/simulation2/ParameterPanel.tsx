@@ -22,6 +22,7 @@ import {
 } from '@/lib/api/errors';
 import {
   calculatePossiblePhases,
+  getPhaseCalculatorDatabase,
   type PossiblePhaseRequest,
 } from '@/lib/api/phaseCalculator';
 import type { SimulationInputTemplateSummary } from '@/lib/api/simulations';
@@ -240,8 +241,10 @@ export function ParameterPanel({
   const tdbFileDefaultOptionLabel = templateDefaultTdbFile
     ? `${t('simulation2.parameters.tdbFileCaseDefault')} (${templateDefaultTdbFile})`
     : t('simulation2.parameters.tdbFileCaseDefault');
+  const effectiveTdbFile = selectedTdbFile ?? templateDefaultTdbFile;
+  const phaseCalculatorDatabase = getPhaseCalculatorDatabase(effectiveTdbFile);
   const phaseAlloySignature = JSON.stringify(
-    editableParams.parameters
+    [effectiveTdbFile, editableParams.parameters
       .filter(parameter => (
         parameter.parameterName === 'Number of alloy elements'
         || parameter.parameterName === 'Alloy element'
@@ -251,7 +254,7 @@ export function ParameterPanel({
         parameter.parameterName,
         parameter.occurrence,
         parameter.value ?? parameterDefaults?.get(getManualParameterIdentityKey(parameter)) ?? null,
-      ]),
+      ])],
   );
 
   useEffect(() => {
@@ -553,6 +556,7 @@ export function ParameterPanel({
                         disabled={isLoading || isSubmissionLocked}
                         invalidParameterIndexes={validationParameterIndexes}
                         compositionValidationError={compositionValidationError}
+                        database={phaseCalculatorDatabase}
                         isCalculatingPossiblePhases={phaseCalculation.status === 'loading'}
                         onCalculatePossiblePhases={request => {
                           void handleCalculatePossiblePhases(request);
