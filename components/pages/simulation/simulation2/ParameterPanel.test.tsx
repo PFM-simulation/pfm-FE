@@ -461,15 +461,16 @@ describe('ParameterPanel', () => {
       ok: true,
       json: async () => ({
         engine: 'pycalphad',
+        database: 'Al2022_GIGA_pycalphad.TXT',
         alloy_system: 'Al-Si',
         components: ['AL', 'SI'],
         balance_component: 'AL',
         composition_basis: 'weight_percent',
         composition_percent: { AL: 93, SI: 7 },
         possible_phases: [
-          { name: 'DIAMOND_A4', display_name: 'Si' },
-          { name: 'FCC_A1', display_name: 'α-Al' },
-          { name: 'LIQUID', display_name: 'Liquid' },
+          { name: 'DIAMOND_A4', display_name: 'DIAMOND_A4' },
+          { name: 'FCC_A1', display_name: 'FCC_A1' },
+          { name: 'LIQUID:L', display_name: 'LIQUID:L' },
         ],
         calculation_ms: 42.5,
       }),
@@ -505,22 +506,98 @@ describe('ParameterPanel', () => {
       const [url, options] = fetchMock.mock.calls[0] as [string, RequestInit];
       expect(url).toBe('/api/phase-calculator/possible-phases');
       expect(JSON.parse(String(options.body))).toEqual({
+        database: 'Al2022_GIGA_pycalphad.TXT',
         alloy_system: 'Al-Si',
         composition: { SI: 7 },
         composition_basis: 'weight_percent',
       });
 
-      expect(await screen.findByText('α-Al')).toBeInTheDocument();
+      expect(await screen.findByText('FCC_A1')).toBeInTheDocument();
       expect(screen.getByText('DIAMOND_A4')).toBeInTheDocument();
-      expect(screen.getByText('Liquid')).toBeInTheDocument();
+      expect(screen.getByText('LIQUID:L')).toBeInTheDocument();
       expect(onParameterListValueChange).toHaveBeenCalledWith(
         'Phase',
-        ['DIAMOND_A4', 'FCC_A1', 'LIQUID'],
+        ['DIAMOND_A4', 'FCC_A1', 'LIQUID:L'],
       );
       expect(onParameterValueChange).toHaveBeenCalledWith('Number of phases', 1, '3');
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('switches periodic elements to the selected NdFeB TDB and maps BB to B', () => {
+    render(
+      <ParameterPanel
+        {...parameterPanelProps}
+        templateDefaultTdbFile="Al2022_GIGA_pycalphad.TXT"
+        selectedTdbFile="NDFEB_minimal.TDB"
+        thermodynamicDatabases={['Al2022_GIGA_pycalphad.TXT', 'NDFEB_minimal.TDB']}
+        editableParams={{
+          ...editableParams,
+          parameters: [
+            { parameterName: 'Number of alloy elements', occurrence: 1, value: '3' },
+            { parameterName: 'Alloy element', occurrence: 1, value: 'FE' },
+            { parameterName: 'Alloy element', occurrence: 2, value: 'ND' },
+            { parameterName: 'Alloy element', occurrence: 3, value: 'BB' },
+            { parameterName: 'Weight fraction of alloy element', occurrence: 1, value: '30.0D-2' },
+            { parameterName: 'Weight fraction of alloy element', occurrence: 2, value: '0.93D-2' },
+          ],
+        }}
+      />,
+    );
+
+    expect(screen.getByText(/NDFEB_minimal\.TDB: FE, ND, B/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove B (Boron)' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByRole('button', { name: 'Select Al (Aluminum)' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Find possible phases' })).toBeEnabled();
+  });
+
+  it('emits periodic-table B as the NdFeB runtime symbol BB', async () => {
+    const user = userEvent.setup();
+    const onParameterListValueChange = vi.fn();
+    render(
+      <ParameterPanel
+        {...parameterPanelProps}
+        selectedTdbFile="NDFEB_minimal.TDB"
+        editableParams={{
+          ...editableParams,
+          parameters: [
+            { parameterName: 'Number of alloy elements', occurrence: 1, value: '2' },
+            { parameterName: 'Alloy element', occurrence: 1, value: 'FE' },
+            { parameterName: 'Alloy element', occurrence: 2, value: 'ND' },
+            { parameterName: 'Weight fraction of alloy element', occurrence: 1, value: '30.0D-2' },
+          ],
+        }}
+        onParameterListValueChange={onParameterListValueChange}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Select B (Boron)' }));
+
+    expect(onParameterListValueChange).toHaveBeenCalledWith(
+      'Alloy element',
+      ['Fe', 'Nd', 'BB'],
+    );
+    expect(onParameterListValueChange).toHaveBeenCalledWith(
+      'Weight fraction of alloy element',
+      ['30.0D-2', null],
+    );
+  });
+
+  it('disables local phase calculation when selected TDB metadata is unavailable', () => {
+    render(
+      <ParameterPanel
+        {...parameterPanelProps}
+        selectedTdbFile="NI_ALLOY.TDB"
+      />,
+    );
+
+    expect(screen.getByText('Element and phase metadata is unavailable for the selected TDB.'))
+      .toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Find possible phases' })).toBeDisabled();
   });
 
   it('offers the Lab TDB catalog next to the case default without touching the parameter payload', async () => {

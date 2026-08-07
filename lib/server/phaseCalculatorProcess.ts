@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 
 export interface PossiblePhaseRequest {
+  database: string;
   alloy_system: string;
   composition: Record<string, number>;
   composition_basis: 'weight_percent';
@@ -17,6 +18,7 @@ export interface PossiblePhaseItem {
 
 export interface PossiblePhaseResponse {
   engine: 'pycalphad';
+  database: string;
   alloy_system: string;
   components: string[];
   balance_component: string;

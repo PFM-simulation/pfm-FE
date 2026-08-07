@@ -1,15 +1,42 @@
-export const PYCALPHAD_SUPPORTED_ELEMENTS = [
-  'Al',
-  'Cu',
-  'Fe',
-  'Mg',
-  'Mn',
-  'Ni',
-  'Si',
-  'Zn',
-] as const;
+import databaseCatalog from '@/phase-calculator/data/thermodynamic-databases.json';
+
+export interface PhaseCalculatorDatabase {
+  familyId: string;
+  databaseId: string;
+  minimumComponents: number;
+  maximumComponents: number;
+  requiredElements: string[];
+  supportedElements: string[];
+  phaseCatalog: string[];
+  parameterElementSymbols: Record<string, string>;
+}
+
+export const PHASE_CALCULATOR_DATABASES: PhaseCalculatorDatabase[] = (
+  databaseCatalog.thermodynamic_databases
+).map(database => ({
+  familyId: database.family_id,
+  databaseId: database.database_id,
+  minimumComponents: database.minimum_components,
+  maximumComponents: database.maximum_components,
+  requiredElements: database.required_elements,
+  supportedElements: database.supported_elements,
+  phaseCatalog: database.phase_catalog,
+  parameterElementSymbols: database.parameter_element_symbols,
+}));
+
+export const DEFAULT_PHASE_CALCULATOR_DATABASE = databaseCatalog.default_database_id;
+
+export function getPhaseCalculatorDatabase(
+  databaseId: string | null | undefined,
+): PhaseCalculatorDatabase | null {
+  const requestedId = databaseId?.trim() || DEFAULT_PHASE_CALCULATOR_DATABASE;
+  return PHASE_CALCULATOR_DATABASES.find(
+    database => database.databaseId.toLocaleLowerCase() === requestedId.toLocaleLowerCase(),
+  ) ?? null;
+}
 
 export interface PossiblePhaseRequest {
+  database: string;
   alloy_system: string;
   composition: Record<string, number>;
   composition_basis: 'weight_percent';
@@ -22,6 +49,7 @@ export interface PossiblePhaseItem {
 
 export interface PossiblePhaseResponse {
   engine: 'pycalphad';
+  database: string;
   alloy_system: string;
   components: string[];
   balance_component: string;

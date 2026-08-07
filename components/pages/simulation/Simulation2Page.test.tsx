@@ -375,14 +375,14 @@ const manualInputTemplateDetail = {
   alloyType: 'aluminum',
   dictionaryVersion: 'dictionary-v1',
   inputTemplateVersion: 'template-v1',
-  tdbFile: 'AlSi.tdb',
+  tdbFile: 'Al2022_GIGA_pycalphad.TXT',
   parameterCount: 3,
   requestPayload: {
     simulationName: null,
     alloyType: 'aluminum',
     inputTemplate: 'al-si-baseline',
     inputTemplateVersion: 'template-v1',
-    tdbFile: 'AlSi.tdb',
+    tdbFile: 'Al2022_GIGA_pycalphad.TXT',
     parameterDictionaryVersion: 'dictionary-v1',
     parameters: [
       { parameterName: 'Alloy element', occurrence: 1, value: 'Al' },
@@ -600,7 +600,10 @@ describe('Simulation2Page chat input', () => {
       expectedProcessCount: null,
     });
     mocks.getSimulationParameterDictionary.mockResolvedValue(manualParameterDictionary);
-    mocks.getThermodynamicDatabases.mockResolvedValue({ databaseCount: 1, tdbFiles: ['AlSi.tdb'] });
+    mocks.getThermodynamicDatabases.mockResolvedValue({
+      databaseCount: 1,
+      tdbFiles: ['Al2022_GIGA_pycalphad.TXT'],
+    });
     mocks.listSimulationInputTemplates.mockResolvedValue(manualInputTemplates);
     mocks.getSimulationInputTemplate.mockResolvedValue(manualInputTemplateDetail);
     mocks.replaceManualSimulationParameters.mockResolvedValue(createManualReadySimulation());
@@ -1167,7 +1170,7 @@ describe('Simulation2Page chat input', () => {
     });
     mocks.getThermodynamicDatabases.mockResolvedValue({
       databaseCount: 2,
-      tdbFiles: ['AlSi.tdb', 'NdFeB.tdb'],
+      tdbFiles: ['Al2022_GIGA_pycalphad.TXT', 'NDFEB_minimal.TDB'],
     });
 
     render(<Simulation2Page />);
@@ -1209,9 +1212,11 @@ describe('Simulation2Page chat input', () => {
     await waitFor(() => expect(mocks.getThermodynamicDatabases).toHaveBeenCalled());
     const panelTdbSelect = await screen.findByRole('combobox', { name: 'Thermodynamic database' });
     await waitFor(() => expect(panelTdbSelect).toBeEnabled());
-    expect(screen.getByRole('option', { name: 'Use case default (AlSi.tdb)' })).toBeInTheDocument();
-    await user.selectOptions(panelTdbSelect, 'NdFeB.tdb');
-    expect(panelTdbSelect).toHaveValue('NdFeB.tdb');
+    expect(screen.getByRole('option', {
+      name: 'Use case default (Al2022_GIGA_pycalphad.TXT)',
+    })).toBeInTheDocument();
+    await user.selectOptions(panelTdbSelect, 'NDFEB_minimal.TDB');
+    expect(panelTdbSelect).toHaveValue('NDFEB_minimal.TDB');
 
     await user.click(screen.getByRole('button', { name: 'Select Fe (Iron)' }));
 
@@ -1271,8 +1276,8 @@ describe('Simulation2Page chat input', () => {
     const tdbSelect = await screen.findByRole('combobox', { name: /Thermodynamic database/ });
     await waitFor(() => expect(tdbSelect).toBeEnabled());
     // 두 control 은 같은 job-control 상태를 공유하므로 파라미터 창의 선택이 그대로 이어진다.
-    expect(tdbSelect).toHaveValue('NdFeB.tdb');
-    await user.selectOptions(tdbSelect, 'AlSi.tdb');
+    expect(tdbSelect).toHaveValue('NDFEB_minimal.TDB');
+    await user.selectOptions(tdbSelect, 'Al2022_GIGA_pycalphad.TXT');
     fireEvent.change(await screen.findByRole('textbox', { name: /Job title/ }), {
       target: { value: 'Cooling-rate baseline' },
     });
@@ -1287,7 +1292,7 @@ describe('Simulation2Page chat input', () => {
         title: 'Cooling-rate baseline',
         description: 'Baseline for future comparison',
         autoVisualization: false,
-        tdbFile: 'AlSi.tdb',
+        tdbFile: 'Al2022_GIGA_pycalphad.TXT',
       });
     });
     expect(mocks.updateSimulation).not.toHaveBeenCalled();

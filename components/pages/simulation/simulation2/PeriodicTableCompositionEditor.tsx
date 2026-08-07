@@ -5,7 +5,7 @@ import { Calculator, Loader2, X } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import {
-  PYCALPHAD_SUPPORTED_ELEMENTS,
+  type PhaseCalculatorDatabase,
   type PossiblePhaseRequest,
 } from '@/lib/api/phaseCalculator';
 import type { ManualSimulationParameterValue } from '@/lib/api/simulations';
@@ -33,6 +33,7 @@ interface PeriodicTableCompositionEditorProps {
   disabled: boolean;
   invalidParameterIndexes: Set<number>;
   compositionValidationError: WeightFractionValidationError | null;
+  database: PhaseCalculatorDatabase | null;
   isCalculatingPossiblePhases: boolean;
   onCalculatePossiblePhases: (request: PossiblePhaseRequest) => void;
   onParameterValueChange: (
@@ -62,9 +63,14 @@ function getElementKey(symbol: string): string {
   return symbol.trim().toUpperCase();
 }
 
-function normalizeElementSymbol(symbol: string): string {
+function normalizeElementSymbol(
+  symbol: string,
+  parameterSymbolToElement: Map<string, string>,
+): string {
   const trimmed = symbol.trim();
-  return PERIODIC_SYMBOL_BY_KEY.get(getElementKey(trimmed)) ?? trimmed;
+  const elementKey = parameterSymbolToElement.get(getElementKey(trimmed))
+    ?? getElementKey(trimmed);
+  return PERIODIC_SYMBOL_BY_KEY.get(elementKey) ?? trimmed;
 }
 
 function splitLegacyListValue(value: string): string[] {
@@ -83,6 +89,7 @@ export function PeriodicTableCompositionEditor({
   disabled,
   invalidParameterIndexes,
   compositionValidationError,
+  database,
   isCalculatingPossiblePhases,
   onCalculatePossiblePhases,
   onParameterValueChange,
@@ -90,11 +97,17 @@ export function PeriodicTableCompositionEditor({
 }: PeriodicTableCompositionEditorProps) {
   const activeCompositionDraftKeysRef = useRef(new Set<string>());
   const [compositionInputDrafts, setCompositionInputDrafts] = useState<Record<string, string>>({});
+  const parameterSymbolToElement = new Map(
+    Object.entries(database?.parameterElementSymbols ?? {}).map(([element, parameterSymbol]) => [
+      getElementKey(parameterSymbol),
+      getElementKey(element),
+    ]),
+  );
   const selectedElementParameters = elementParameters.flatMap(({ parameter, originalIndex }) => {
     const value = getEffectiveValue(parameter, parameterDefaults);
     if (!value) return [];
     return splitLegacyListValue(value).map(symbol => ({
-      symbol: normalizeElementSymbol(symbol),
+      symbol: normalizeElementSymbol(symbol, parameterSymbolToElement),
       elementOriginalIndex: originalIndex,
     }));
   });
@@ -130,11 +143,15 @@ export function PeriodicTableCompositionEditor({
   });
   const selectedSymbols = selectedEntries.map(entry => entry.symbol);
   const selectedSymbolSet = new Set(selectedSymbols.map(getElementKey));
-  const supportedElementSet = new Set<string>(
-    PYCALPHAD_SUPPORTED_ELEMENTS.map(getElementKey),
-  );
+  const supportedElementSet = new Set<string>((database?.supportedElements ?? []).map(getElementKey));
+  const requiredElementSet = new Set<string>((database?.requiredElements ?? []).map(getElementKey));
+  const minimumComponents = database?.minimumComponents ?? 2;
+  const maximumComponents = database?.maximumComponents ?? 0;
   const hasUnsupportedSelection = selectedSymbols.some(
     symbol => !supportedElementSet.has(getElementKey(symbol)),
+  );
+  const missingRequiredElements = [...requiredElementSet].filter(
+    element => !selectedSymbolSet.has(element),
   );
   const soluteCompositionValues = selectedEntries.slice(1).map((entry) => {
     const draftKey = getElementKey(entry.symbol);
@@ -151,9 +168,11 @@ export function PeriodicTableCompositionEditor({
   );
   const hasCompleteSoluteComposition = parsedSoluteCompositions.length > 0
     && parsedSoluteCompositions.every(value => value !== null && value > 0);
-  const canCalculatePossiblePhases = selectedEntries.length >= 2
+  const canCalculatePossiblePhases = database !== null
+    && selectedEntries.length >= minimumComponents
     && !hasUnsupportedSelection
-    && selectedEntries.length <= 8
+    && missingRequiredElements.length === 0
+    && selectedEntries.length <= maximumComponents
     && compositionParameters.length >= selectedEntries.length - 1
     && hasCompleteSoluteComposition
     && soluteCompositionTotal < 1
@@ -165,7 +184,10 @@ export function PeriodicTableCompositionEditor({
   );
 
   const emitSelection = (symbols: string[], soluteCompositions: (string | null)[]) => {
-    const normalizedSymbols = symbols.map(normalizeElementSymbol);
+    const normalizedSymbols = symbols.map(symbol => (
+      database?.parameterElementSymbols[getElementKey(symbol)]
+      ?? normalizeElementSymbol(symbol, parameterSymbolToElement)
+    ));
     onParameterListValueChange(
       ALLOY_ELEMENT_PARAMETER,
       normalizedSymbols.length > 0 ? normalizedSymbols : [null],
@@ -199,7 +221,7 @@ export function PeriodicTableCompositionEditor({
       return;
     }
 
-    if (!supportedElementSet.has(symbolKey) || selectedSymbols.length >= 8) return;
+    if (!supportedElementSet.has(symbolKey) || selectedSymbols.length >= maximumComponents) return;
 
     emitSelection(
       [...selectedSymbols, symbol],
@@ -210,6 +232,7 @@ export function PeriodicTableCompositionEditor({
   const calculatePhases = () => {
     if (!canCalculatePossiblePhases) return;
     onCalculatePossiblePhases({
+      database: database!.databaseId,
       alloy_system: selectedSymbols.join('-'),
       composition: Object.fromEntries(
         selectedEntries.slice(1).map((entry, index) => [
@@ -271,8 +294,12 @@ export function PeriodicTableCompositionEditor({
           </p>
           <p className="mt-1 text-[0.6875rem] leading-4 text-[var(--pfm-text-muted,#64748b)]">
             {language === 'ko'
-              ? '내장 TDB 지원 원소: Al, Cu, Fe, Mg, Mn, Ni, Si, Zn (최대 8개)'
-              : 'Bundled TDB: Al, Cu, Fe, Mg, Mn, Ni, Si, Zn (up to 8 elements)'}
+              ? (database
+                  ? `${database.databaseId} 지원 원소: ${database.supportedElements.join(', ')} (최대 ${maximumComponents}개)`
+                  : '선택한 TDB의 원소·상 메타데이터가 없습니다.')
+              : (database
+                  ? `${database.databaseId}: ${database.supportedElements.join(', ')} (up to ${maximumComponents} elements)`
+                  : 'Element and phase metadata is unavailable for the selected TDB.')}
           </p>
         </div>
         <span className="rounded-full bg-[var(--pfm-primary-soft,#e8f1fb)] px-2.5 py-1 text-xs font-semibold text-[var(--pfm-primary,#07539a)]">
@@ -291,7 +318,7 @@ export function PeriodicTableCompositionEditor({
             const selected = selectedSymbolSet.has(elementKey);
             const supported = supportedElementSet.has(elementKey);
             const elementDisabled = disabled
-              || (!selected && (!supported || selectedEntries.length >= 8));
+              || (!selected && (!supported || selectedEntries.length >= maximumComponents));
             return (
               <button
                 key={element.atomicNumber}
@@ -508,10 +535,18 @@ export function PeriodicTableCompositionEditor({
             )}
             role="status"
           >
-            {selectedEntries.length < 2
+            {database === null
               ? (language === 'ko'
-                  ? '가능한 상 계산에는 원소가 2개 이상 필요합니다.'
-                  : 'At least two elements are required for phase calculation.')
+                  ? '선택한 TDB의 계산 메타데이터를 확인할 수 없습니다.'
+                  : 'Calculation metadata is unavailable for the selected TDB.')
+              : missingRequiredElements.length > 0
+                ? (language === 'ko'
+                    ? `이 TDB의 필수 원소를 선택해 주세요: ${missingRequiredElements.join(', ')}`
+                    : `Select the required elements for this TDB: ${missingRequiredElements.join(', ')}`)
+              : selectedEntries.length < minimumComponents
+              ? (language === 'ko'
+                  ? `가능한 상 계산에는 원소가 ${minimumComponents}개 이상 필요합니다.`
+                  : `At least ${minimumComponents} elements are required for phase calculation.`)
               : !hasCompleteSoluteComposition
                 ? (language === 'ko'
                     ? '모든 첨가 원소의 조성을 입력해 주세요.'
@@ -536,7 +571,11 @@ export function PeriodicTableCompositionEditor({
           {hasUnsupportedSelection
             ? (language === 'ko'
                 ? '현재 TDB가 지원하지 않는 원소를 제거한 뒤 계산해 주세요.'
-                : 'Remove elements unsupported by the bundled TDB before calculating.')
+                : 'Remove elements unsupported by the selected TDB before calculating.')
+            : database === null
+              ? (language === 'ko'
+                  ? '이 TDB는 현재 자체 PyCalphad 계산 데이터에 포함되어 있지 않습니다.'
+                  : 'This TDB is not included in the local PyCalphad calculation data.')
             : (language === 'ko'
                 ? '입력값은 중량 분율로 저장하며, 계산 시에만 wt%로 자동 변환합니다.'
                 : 'Values remain weight fractions and are converted to wt% only for calculation.')}
