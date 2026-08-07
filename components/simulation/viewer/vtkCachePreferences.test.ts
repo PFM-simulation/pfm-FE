@@ -2,8 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   DEFAULT_VTK_CACHE_PREFERENCES,
-  VTK_CACHE_MAX_STEPS_PER_DIRECTION,
+  VTK_CACHE_LEGACY_PREFERENCES_STORAGE_KEY,
   VTK_CACHE_PREFERENCES_STORAGE_KEY,
+  getVtkCacheContentEntryBudget,
+  getVtkCacheMaxMultiplier,
   getVtkCacheWindowCapacity,
   normalizeVtkCachePreferences,
   readVtkCachePreferences,
@@ -11,43 +13,51 @@ import {
 } from './vtkCachePreferences';
 
 describe('vtkCachePreferences', () => {
-  it('clamps each cache direction to the supported integer range', () => {
+  it('normalizes interval and multiplier to the supported integer ranges', () => {
     expect(normalizeVtkCachePreferences({
-      previousSteps: -3.2,
-      nextSteps: 99.8,
-    })).toEqual({
-      previousSteps: 0,
-      nextSteps: VTK_CACHE_MAX_STEPS_PER_DIRECTION,
+      interval: -3.2,
+      multiplier: 99.8,
+    }, 31)).toEqual({
+      interval: 1,
+      multiplier: 31,
     });
   });
 
-  it('uses direction defaults for malformed stored values', () => {
+  it('derives a safe multiplier limit from the shared cache entry budget', () => {
+    expect(getVtkCacheMaxMultiplier(1)).toBe(500);
+    expect(getVtkCacheMaxMultiplier(2)).toBe(63);
+    expect(getVtkCacheMaxMultiplier(4)).toBe(31);
+    expect(getVtkCacheMaxMultiplier(4, 320)).toBe(2);
+  });
+
+  it('migrates the previous directional preference to a symmetric multiplier', () => {
     const storage = {
-      getItem: vi.fn(() => JSON.stringify({
-        previousSteps: 'many',
-        nextSteps: 3,
-      })),
+      getItem: vi.fn((key: string) => (
+        key === VTK_CACHE_LEGACY_PREFERENCES_STORAGE_KEY
+          ? JSON.stringify({ previousSteps: 2, nextSteps: 7 })
+          : null
+      )),
     };
 
     expect(readVtkCachePreferences(storage)).toEqual({
-      previousSteps: DEFAULT_VTK_CACHE_PREFERENCES.previousSteps,
-      nextSteps: 3,
+      interval: 1,
+      multiplier: 7,
     });
   });
 
-  it('writes only the normalized preference contract', () => {
+  it('writes only the normalized interval and multiplier contract', () => {
     const storage = { setItem: vi.fn() };
 
     writeVtkCachePreferences(storage, {
-      previousSteps: 4.9,
-      nextSteps: 100,
+      interval: 4.9,
+      multiplier: 999,
     });
 
     expect(storage.setItem).toHaveBeenCalledWith(
       VTK_CACHE_PREFERENCES_STORAGE_KEY,
       JSON.stringify({
-        previousSteps: 4,
-        nextSteps: VTK_CACHE_MAX_STEPS_PER_DIRECTION,
+        interval: 4,
+        multiplier: getVtkCacheMaxMultiplier(),
       }),
     );
   });
@@ -57,8 +67,17 @@ describe('vtkCachePreferences', () => {
       .toEqual(DEFAULT_VTK_CACHE_PREFERENCES);
   });
 
-  it('derives capacity from previous, current, and next timesteps', () => {
-    expect(getVtkCacheWindowCapacity({ previousSteps: 2, nextSteps: 8 })).toBe(11);
-    expect(getVtkCacheWindowCapacity({ previousSteps: -4, nextSteps: 99 })).toBe(11);
+  it('derives capacity from the symmetric cache multiplier', () => {
+    expect(getVtkCacheWindowCapacity({ interval: 3, multiplier: 8 })).toBe(17);
+    expect(getVtkCacheWindowCapacity({ interval: 1, multiplier: -4 })).toBe(1);
+  });
+
+  it('expands only the single-viewer cache budget for multiplier 500', () => {
+    expect(getVtkCacheContentEntryBudget(1, { interval: 1, multiplier: 500 }))
+      .toBe(16_016);
+    expect(getVtkCacheContentEntryBudget(2, { interval: 1, multiplier: 63 }))
+      .toBe(4096);
+    expect(getVtkCacheContentEntryBudget(4, { interval: 1, multiplier: 31 }))
+      .toBe(4096);
   });
 });

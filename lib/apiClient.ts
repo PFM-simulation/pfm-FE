@@ -320,8 +320,8 @@ export async function refreshAccessToken(): Promise<RefreshResponse> {
 
   refreshInFlight = (async () => {
     try {
-      // 다른 /api/v1 호출과 동일하게 프록시 모드(NEXT_PUBLIC_PFM_USE_API_PROXY)를 존중한다.
-      // refresh 만 백엔드 직행이면 프록시 배포에서 cross-origin 실패로 조용히 로그아웃된다.
+      // 다른 /api/v1 호출과 동일한 same-origin proxy를 사용한다.
+      // refresh만 backend로 직행하면 cross-origin 실패로 조용히 로그아웃될 수 있다.
       const res = await fetchWithTimeout(toApiUrl('/api/v1/auth/refresh'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -378,16 +378,7 @@ function shouldUseSameOriginApiProxy(pathOrUrl: string): boolean {
   if (!isBrowserRuntime() || /^https?:\/\//i.test(pathOrUrl)) return false;
   const path = pathOrUrl.split('?')[0];
 
-  if (
-    process.env.NEXT_PUBLIC_PFM_USE_API_PROXY === 'true'
-    && path.startsWith('/api/v1/')
-  ) {
-    return true;
-  }
-
-  return path === '/api/v1/cms/pages' ||
-    path.startsWith('/api/v1/cms/') ||
-    path.startsWith('/api/v1/admin/cms/');
+  return path.startsWith('/api/v1/');
 }
 
 function toApiUrl(pathOrUrl: string): string {
@@ -420,7 +411,6 @@ export function getPfmApiBaseUrl(): string {
   const apiBaseUrl =
     process.env.NEXT_PUBLIC_PFM_API_URL ||
     process.env.NEXT_PUBLIC_PFM_API_BASE_URL ||
-    process.env.NEXT_PUBLIC_PFM_LLM_URL ||
     '';
 
   return normalizeApiBaseUrl(apiBaseUrl);

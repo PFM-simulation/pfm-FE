@@ -21,7 +21,7 @@ function fetchMock() {
 }
 
 function apiUrl(path: string): string {
-  return `https://pfm.example.com${path}`;
+  return path;
 }
 
 describe('node monitoring API helpers', () => {

@@ -7,12 +7,13 @@ import { Button } from '@/components/ui/button';
 import { ResultExplorerPanel } from '@/components/simulation/results/ResultExplorerPanel';
 import { VtkResultViewer } from '@/components/simulation/viewer/VtkResultViewer';
 import {
-  VTK_SHARED_CONTENT_CACHE_MAX_ENTRIES,
   VtkRequestCacheProvider,
 } from '@/components/simulation/viewer/VtkRequestCache';
 import {
   DEFAULT_VTK_CACHE_PREFERENCES,
-  getVtkCacheWindowCapacity,
+  getVtkCacheContentEntryBudget,
+  getVtkCacheMaxMultiplier,
+  normalizeVtkCachePreferences,
   type VtkCachePreferences,
 } from '@/components/simulation/viewer/vtkCachePreferences';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
@@ -58,6 +59,8 @@ interface ResultWorkspaceProps {
   onSelectedVisualizationPaneChange?: (paneIndex: number) => void;
   onVisualizationSplitCapabilitiesChange?: (capabilities: VisualizationSplitCapabilities) => void;
   vtkCachePreferences?: VtkCachePreferences;
+  onVtkCacheIntervalChange?: (interval: number) => void;
+  onVtkCacheMultiplierChange?: (multiplier: number) => void;
 }
 
 function ResultWorkspaceHeader({
@@ -126,6 +129,9 @@ function ViewerBody({
   showViewerChrome = true,
   fillContainer = false,
   cachePreferences,
+  cacheMaxMultiplier,
+  onCacheIntervalChange,
+  onCacheMultiplierChange,
 }: {
   resultId: string | null;
   fieldName: string | null;
@@ -138,6 +144,9 @@ function ViewerBody({
   showViewerChrome?: boolean;
   fillContainer?: boolean;
   cachePreferences: VtkCachePreferences;
+  cacheMaxMultiplier: number;
+  onCacheIntervalChange: (interval: number) => void;
+  onCacheMultiplierChange: (multiplier: number) => void;
   onFirstTimestepLoaded?: () => void;
 }) {
   const { t } = useOptionalLanguage();
@@ -167,6 +176,9 @@ function ViewerBody({
       showViewerChrome={showViewerChrome}
       fillContainer={fillContainer}
       cachePreferences={cachePreferences}
+      cacheMaxMultiplier={cacheMaxMultiplier}
+      onCacheIntervalChange={onCacheIntervalChange}
+      onCacheMultiplierChange={onCacheMultiplierChange}
     />
   );
 }
@@ -210,6 +222,8 @@ export function ResultWorkspace({
   onSelectedVisualizationPaneChange,
   onVisualizationSplitCapabilitiesChange,
   vtkCachePreferences = DEFAULT_VTK_CACHE_PREFERENCES,
+  onVtkCacheIntervalChange = () => undefined,
+  onVtkCacheMultiplierChange = () => undefined,
 }: ResultWorkspaceProps) {
   const { t } = useOptionalLanguage();
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
@@ -236,6 +250,29 @@ export function ResultWorkspace({
     selectedVisualizationPane,
   );
   const isSplitMode = visualizationSplitMode !== 'single';
+  const splitPaneMultiplier = visualizationSplitMode === 'split-4'
+    ? 4
+    : visualizationSplitMode === 'split-2'
+      ? 2
+      : 1;
+  const cacheMaxMultiplier = getVtkCacheMaxMultiplier(splitPaneMultiplier);
+  const effectiveVtkCachePreferences = normalizeVtkCachePreferences(
+    vtkCachePreferences,
+    cacheMaxMultiplier,
+  );
+  const vtkSharedCacheMaxEntries = getVtkCacheContentEntryBudget(
+    splitPaneMultiplier,
+    effectiveVtkCachePreferences,
+  );
+
+  useEffect(() => {
+    if (vtkCachePreferences.multiplier <= cacheMaxMultiplier) return;
+    onVtkCacheMultiplierChange(cacheMaxMultiplier);
+  }, [
+    cacheMaxMultiplier,
+    onVtkCacheMultiplierChange,
+    vtkCachePreferences.multiplier,
+  ]);
 
   useEffect(() => {
     if (selectedPaneIndex !== selectedVisualizationPane) {
@@ -460,7 +497,10 @@ export function ResultWorkspace({
           onFirstTimestepLoaded={onFirstTimestepLoaded}
           showViewerChrome={!isSplitMode || isSelected}
           fillContainer
-          cachePreferences={vtkCachePreferences}
+          cachePreferences={effectiveVtkCachePreferences}
+          cacheMaxMultiplier={cacheMaxMultiplier}
+          onCacheIntervalChange={onVtkCacheIntervalChange}
+          onCacheMultiplierChange={onVtkCacheMultiplierChange}
         />
         {isSplitMode && (
           <span className="pointer-events-none absolute right-2 top-2 z-30 max-w-[calc(100%-1rem)] truncate rounded-full border border-white/15 bg-slate-950/70 px-2.5 py-1 text-xs font-medium text-white/90 shadow-sm backdrop-blur">
@@ -482,17 +522,6 @@ export function ResultWorkspace({
   const splitColumnMax = Math.round(clampVisualizationColumnSplitPercent(100, splitSurfaceSize.width));
   const splitRowMin = Math.round(clampVisualizationRowSplitPercent(0, splitSurfaceSize.height));
   const splitRowMax = Math.round(clampVisualizationRowSplitPercent(100, splitSurfaceSize.height));
-  const vtkWindowCapacity = getVtkCacheWindowCapacity(vtkCachePreferences);
-  const splitPaneMultiplier = visualizationSplitMode === 'split-4'
-    ? 4
-    : visualizationSplitMode === 'split-2'
-      ? 2
-      : 1;
-  const vtkSharedCacheMaxEntries = Math.max(
-    VTK_SHARED_CONTENT_CACHE_MAX_ENTRIES,
-    vtkWindowCapacity * splitPaneMultiplier * 16,
-  );
-
   const viewerContent = (() => {
     if (visualizationSplitMode === 'single') {
       return (

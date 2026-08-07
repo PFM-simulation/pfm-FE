@@ -5,7 +5,8 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   DEFAULT_VTK_CACHE_PREFERENCES,
   VTK_CACHE_PREFERENCES_STORAGE_KEY,
-  clampVtkCacheStepCount,
+  normalizeVtkCacheInterval,
+  normalizeVtkCacheMultiplier,
   readVtkCachePreferences,
   writeVtkCachePreferences,
   type VtkCachePreferences,
@@ -13,8 +14,8 @@ import {
 
 export interface UseVtkCachePreferencesResult {
   preferences: VtkCachePreferences;
-  setPreviousSteps: (steps: number) => void;
-  setNextSteps: (steps: number) => void;
+  setInterval: (interval: number) => void;
+  setMultiplier: (multiplier: number) => void;
 }
 
 function getBrowserStorage(): Storage | null {
@@ -61,23 +62,23 @@ export function useVtkCachePreferences(): UseVtkCachePreferencesResult {
     });
   }, []);
 
-  const setPreviousSteps = useCallback((steps: number) => {
+  const setInterval = useCallback((interval: number) => {
     updatePreferences(current => ({
       ...current,
-      previousSteps: clampVtkCacheStepCount(steps, current.previousSteps),
+      interval: normalizeVtkCacheInterval(interval, current.interval),
     }));
   }, [updatePreferences]);
 
-  const setNextSteps = useCallback((steps: number) => {
+  const setMultiplier = useCallback((multiplier: number) => {
     updatePreferences(current => ({
       ...current,
-      nextSteps: clampVtkCacheStepCount(steps, current.nextSteps),
+      multiplier: normalizeVtkCacheMultiplier(multiplier, current.multiplier),
     }));
   }, [updatePreferences]);
 
   return {
     preferences,
-    setPreviousSteps,
-    setNextSteps,
+    setInterval,
+    setMultiplier,
   };
 }

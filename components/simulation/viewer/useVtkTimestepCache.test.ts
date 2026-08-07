@@ -9,6 +9,8 @@ import {
   type ResultFieldTimestepContentResponse,
 } from '@/lib/api/results';
 import {
+  VTR_PIECE_RESPONSE_TIMEOUT_MESSAGE,
+  VTR_PIECE_RESPONSE_TIMEOUT_MS,
   getSlidingTimestepWindow,
   useVtkTimestepCache,
 } from './useVtkTimestepCache';
@@ -50,24 +52,22 @@ function buildContent(
 }
 
 describe('getSlidingTimestepWindow', () => {
-  it('keeps only the configured previous and next timestep range', () => {
+  it('keeps the configured symmetric multiplier range', () => {
     expect(getSlidingTimestepWindow(
       [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
       7,
       2,
-      4,
     ))
-      .toEqual([5, 6, 7, 8, 9, 10, 11]);
+      .toEqual([5, 6, 7, 8, 9]);
   });
 
-  it('clamps each cache direction to its supported upper bound', () => {
+  it('clamps the cache multiplier to the browser-safe bound', () => {
     expect(getSlidingTimestepWindow(
       [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
       7,
       99,
-      -2,
     ))
-      .toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+      .toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
   });
 
   it('supports the previous symmetric default window', () => {
@@ -76,15 +76,14 @@ describe('getSlidingTimestepWindow', () => {
   });
 
   it('deduplicates and sorts timesteps before applying the window', () => {
-    expect(getSlidingTimestepWindow([8, 3, 5, 5, 2, 20], 5, 3, 3))
+    expect(getSlidingTimestepWindow([8, 3, 5, 5, 2, 20], 5, 3))
       .toEqual([2, 3, 5, 8, 20]);
   });
 
-  it('keeps only timestep multiples of the configured jump stride', () => {
+  it('keeps only timestep positions at the configured cache interval', () => {
     expect(getSlidingTimestepWindow(
       Array.from({ length: 31 }, (_, index) => index),
       10,
-      3,
       3,
       5,
     )).toEqual([0, 5, 10, 15, 20, 25]);
@@ -94,13 +93,12 @@ describe('getSlidingTimestepWindow', () => {
     expect(getSlidingTimestepWindow(
       [10000, 20000, 40000, 80000],
       20000,
-      1,
       2,
     )).toEqual([10000, 20000, 40000, 80000]);
   });
 
   it('returns an empty window when there is no committed current timestep', () => {
-    expect(getSlidingTimestepWindow([1, 2, 3], null, 5, 5)).toEqual([]);
+    expect(getSlidingTimestepWindow([1, 2, 3], null, 5)).toEqual([]);
   });
 });
 
@@ -173,6 +171,55 @@ describe('useVtkTimestepCache', () => {
     }));
   });
 
+  it('waits ten seconds before reporting that VTR pieces did not arrive', async () => {
+    vi.useFakeTimers();
+    const rootWithDeclaredPiece = [
+      '<VTKFile type="PRectilinearGrid">',
+      '<PRectilinearGrid WholeExtent="0 9 0 0 0 9">',
+      '<Piece Extent="0 9 0 0 0 9" Source="SI_00000000_0000.vtr"></Piece>',
+      '</PRectilinearGrid>',
+      '</VTKFile>',
+    ].join('');
+    const pendingPieces = createDeferred<ResultFieldTimestepContentResponse>();
+
+    getContentMock.mockImplementation((_resultId, _fieldName, timestep, params = {}) => (
+      params.includePieces
+        ? pendingPieces.promise
+        : Promise.resolve(buildContent(timestep, {
+          content: rootWithDeclaredPiece,
+          piece_files: [],
+          total_piece_files: 0,
+        }))
+    ));
+
+    const { result } = renderHook(() => useVtkTimestepCache({
+      resultId: 'result-1',
+      fieldName: 'SI',
+      metadataPollMs: 60_000,
+    }));
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(getContentMock).toHaveBeenCalledWith('result-1', 'SI', 0, expect.objectContaining({
+      includePieces: true,
+    }));
+    expect(result.current.currentEntry?.status).toBe('loading');
+    expect(result.current.pieceResponseError).toBeNull();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(VTR_PIECE_RESPONSE_TIMEOUT_MS - 1);
+    });
+    expect(result.current.pieceResponseError).toBeNull();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(result.current.currentEntry?.status).toBe('error');
+    expect(result.current.pieceResponseError?.message)
+      .toBe(VTR_PIECE_RESPONSE_TIMEOUT_MESSAGE);
+  });
+
   it('loads the current timestep before requesting surrounding buffer timesteps after render prefetch', async () => {
     const currentContent = createDeferred<Awaited<ReturnType<typeof getResultFieldTimestepContent>>>();
     const bufferedMetadata = { total_timesteps: 5 };
@@ -189,8 +236,7 @@ describe('useVtkTimestepCache', () => {
     const { result } = renderHook(() => useVtkTimestepCache({
       resultId: 'result-1',
       fieldName: 'phase',
-      cachePreviousSteps: 4,
-      cacheNextSteps: 4,
+      cacheMultiplier: 4,
       metadataPollMs: 60_000,
     }));
 
@@ -224,6 +270,41 @@ describe('useVtkTimestepCache', () => {
     });
 
     expect(getContentMock.mock.calls.map(call => call[2])).toEqual([0, 1, 2, 3, 4]);
+  });
+
+  it('saves and reloads only timesteps selected by cache interval and multiplier', async () => {
+    listTimestepsMock.mockResolvedValueOnce({ total_timesteps: 7 });
+
+    const { result } = renderHook(() => useVtkTimestepCache({
+      resultId: 'result-1',
+      fieldName: 'phase',
+      cacheMultiplier: 2,
+      cacheInterval: 2,
+      metadataPollMs: 60_000,
+    }));
+
+    await waitFor(() => {
+      expect(result.current.currentContent?.timestep).toBe(0);
+      expect(result.current.cacheWindow).toEqual([0, 2, 4]);
+    });
+
+    act(() => {
+      result.current.prefetchBufferedTimesteps();
+    });
+
+    await waitFor(() => {
+      expect(result.current.cachedTimesteps).toEqual([0, 2, 4]);
+    });
+    expect(getContentMock.mock.calls.map(call => call[2])).toEqual([0, 2, 4]);
+
+    act(() => {
+      result.current.setCurrentTimestep(2);
+    });
+
+    await waitFor(() => {
+      expect(result.current.currentContent?.timestep).toBe(2);
+    });
+    expect(getContentMock.mock.calls.map(call => call[2])).toEqual([0, 2, 4]);
   });
 
   it('requests content with actual non-contiguous Lab timestep labels', async () => {
@@ -287,8 +368,7 @@ describe('useVtkTimestepCache', () => {
     const { result } = renderHook(() => useVtkTimestepCache({
       resultId: 'result-1',
       fieldName: 'phase',
-      cachePreviousSteps: 4,
-      cacheNextSteps: 4,
+      cacheMultiplier: 4,
       metadataPollMs: 60_000,
     }));
 
@@ -338,8 +418,7 @@ describe('useVtkTimestepCache', () => {
     const { result } = renderHook(() => useVtkTimestepCache({
       resultId: 'result-1',
       fieldName: 'phase',
-      cachePreviousSteps: 1,
-      cacheNextSteps: 1,
+      cacheMultiplier: 1,
       maxInFlightRequests: 1,
       metadataPollMs: 60_000,
     }));
@@ -425,8 +504,7 @@ describe('useVtkTimestepCache', () => {
     const { result } = renderHook(() => useVtkTimestepCache({
       resultId: 'result-1',
       fieldName: 'phase',
-      cachePreviousSteps: 4,
-      cacheNextSteps: 4,
+      cacheMultiplier: 4,
       maxInFlightRequests: 4,
       metadataPollMs: 60_000,
       retainedCacheExtra: 4,
@@ -497,14 +575,13 @@ describe('useVtkTimestepCache', () => {
     });
 
     const { result, rerender } = renderHook(
-      ({ nextSteps }) => useVtkTimestepCache({
+      ({ multiplier }) => useVtkTimestepCache({
         resultId: 'result-1',
         fieldName: 'phase',
-        cachePreviousSteps: 0,
-        cacheNextSteps: nextSteps,
+        cacheMultiplier: multiplier,
         metadataPollMs: 60_000,
       }),
-      { initialProps: { nextSteps: 5 } },
+      { initialProps: { multiplier: 5 } },
     );
 
     await waitFor(() => {
@@ -519,7 +596,7 @@ describe('useVtkTimestepCache', () => {
       expect(Array.from(signalsByTimestep.keys())).toEqual([1, 2, 3, 4, 5]);
     });
 
-    rerender({ nextSteps: 1 });
+    rerender({ multiplier: 1 });
 
     await waitFor(() => {
       expect(signalsByTimestep.get(1)?.aborted).toBe(false);

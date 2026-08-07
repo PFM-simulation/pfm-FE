@@ -36,12 +36,10 @@ function renderPanel(overrides: Partial<Parameters<typeof VisualizationContextPa
 }
 
 describe('VisualizationContextPanel', () => {
-  it('does not render the timestep cache manipulation controls', () => {
+  it('provides the portal below the timestep jump heading for viewer cache controls', () => {
     renderPanel();
 
-    expect(screen.queryByText('Timestep cache')).not.toBeInTheDocument();
-    expect(screen.queryByText('이전 cache')).not.toBeInTheDocument();
-    expect(screen.queryByText('다음 cache')).not.toBeInTheDocument();
+    expect(screen.getByText('Timestep jump size')).toBeInTheDocument();
     expect(screen.getByTestId('timestep-controls-portal')).toBeInTheDocument();
   });
 });

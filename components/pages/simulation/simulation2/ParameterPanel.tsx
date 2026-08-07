@@ -128,11 +128,12 @@ interface ParameterPanelProps {
   autoFocusFirstParameter?: boolean;
   /** 변경 여부 배지 표시 전용. 저장 가능 여부는 `canSave` 가 결정한다. */
   hasUnsavedChanges: boolean;
-  /** 백엔드가 파라미터 저장을 허용하는 상태인지(`draft`/`ready`). 변경이 없어도 재저장은 허용된다. */
+  /** 상위 workflow가 현재 snapshot 저장 또는 terminal snapshot 복제를 허용하는지 여부. */
   canSave?: boolean;
   validationErrorDetails: WorkflowState['errorDetails'] | null;
   displayMissingFields: string[];
   isLoading: boolean;
+  /** Job 제출 결과가 불확실하거나 active Job이 있어 모든 파라미터 입력을 잠그는지 여부. */
   isSubmissionLocked?: boolean;
   warnings: WorkflowState['warnings'];
   onInputTemplateChange: (inputTemplate: string) => void | Promise<void>;
@@ -619,6 +620,7 @@ export function ParameterPanel({
                                 name={`parameter-list-${firstParameter.originalIndex}`}
                                 type="text"
                                 inputMode="text"
+                                disabled={isLoading || isSubmissionLocked}
                                 value={activeListParameterNamesRef.current.has(
                                   parameterNameGroup.parameterName,
                                 )
@@ -734,6 +736,7 @@ export function ParameterPanel({
                               name={`parameters.${originalIndex}.value`}
                               type="text"
                               inputMode="text"
+                              disabled={isLoading || isSubmissionLocked}
                               value={parameter.value ?? ''}
                               placeholder={showDefaultHint ? defaultValue : undefined}
                               onChange={event => onParameterValueChange(

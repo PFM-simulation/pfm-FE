@@ -21,8 +21,9 @@ import {
   isElectricPotentialField,
   loadElectricPotentialContent,
 } from './electricPotentialSource';
+import { VTK_CACHE_BROWSER_ENTRY_BUDGET } from './vtkCachePreferences';
 
-export const VTK_SHARED_CONTENT_CACHE_MAX_ENTRIES = 4096;
+export const VTK_SHARED_CONTENT_CACHE_MAX_ENTRIES = VTK_CACHE_BROWSER_ENTRY_BUDGET;
 
 type ContentRequest = {
   controller: AbortController;

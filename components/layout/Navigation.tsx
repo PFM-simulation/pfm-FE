@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { ChevronDown, Globe } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { getAccessToken } from '@/lib/auth';
 
 interface NavigationProps {
   currentPage: string;
@@ -15,6 +16,7 @@ export function Navigation({ currentPage }: NavigationProps) {
   const router = useRouter();
   const { language, toggleLanguage, t } = useLanguage();
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
+  const [hasPfmAccessToken, setHasPfmAccessToken] = useState<boolean | null>(null);
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
   const triggerRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const firstSubItemRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -55,7 +57,9 @@ export function Navigation({ currentPage }: NavigationProps) {
       label: t('nav.simulation.tools'),
       subItems: [
         { key: 'simulation2', path: '/simulation2', label: t('nav.simulation.chat') },
-        { key: 'dev-login', path: '/pfm_chat/login', label: t('nav.login') },
+        ...(hasPfmAccessToken === false
+          ? [{ key: 'dev-login', path: '/pfm_chat/login', label: t('nav.login') }]
+          : []),
       ]
     },
   ];
@@ -78,6 +82,10 @@ export function Navigation({ currentPage }: NavigationProps) {
     setOpenDropdown(null);
     triggerRefs.current[key]?.focus();
   };
+
+  useEffect(() => {
+    setHasPfmAccessToken(Boolean(getAccessToken()));
+  }, []);
 
   useEffect(() => {
     return () => {
