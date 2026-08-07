@@ -2,7 +2,8 @@ export const VTK_CACHE_PREFERENCES_STORAGE_KEY = 'pfm.vtk.cache-preferences.v2';
 export const VTK_CACHE_LEGACY_PREFERENCES_STORAGE_KEY = 'pfm.vtk.cache-preferences.v1';
 export const VTK_CACHE_DEFAULT_INTERVAL = 1;
 export const VTK_CACHE_DEFAULT_MULTIPLIER = 5;
-export const VTK_CACHE_MAX_MULTIPLIER = 10;
+export const VTK_CACHE_SINGLE_VIEWER_MAX_MULTIPLIER = 500;
+export const VTK_CACHE_MAX_MULTIPLIER = VTK_CACHE_SINGLE_VIEWER_MAX_MULTIPLIER;
 
 // VTR content는 localStorage가 아닌 browser memory LRU cache에 저장한다. 실제 메모리
 // quota는 브라우저가 노출하지 않으므로 앱이 보수적인 entry budget을 강제한다.
@@ -33,15 +34,16 @@ export function getVtkCacheMaxMultiplier(
   const normalizedEntryBudget = Number.isFinite(maxContentEntries)
     ? Math.max(1, Math.trunc(maxContentEntries))
     : VTK_CACHE_BROWSER_ENTRY_BUDGET;
+  if (normalizedPaneCount === 1) {
+    return VTK_CACHE_SINGLE_VIEWER_MAX_MULTIPLIER;
+  }
+
   const entriesPerCachedTimestep = (
     normalizedPaneCount * VTK_CACHE_RESOURCE_VARIANTS_PER_TIMESTEP
   );
   const timestepCapacity = Math.floor(normalizedEntryBudget / entriesPerCachedTimestep);
 
-  return Math.min(
-    VTK_CACHE_MAX_MULTIPLIER,
-    Math.max(0, Math.floor((timestepCapacity - 1) / 2)),
-  );
+  return Math.max(0, Math.floor((timestepCapacity - 1) / 2));
 }
 
 export function normalizeVtkCacheInterval(
@@ -116,6 +118,21 @@ export function normalizeVtkCachePreferences(
 export function getVtkCacheWindowCapacity(preferences: VtkCachePreferences): number {
   const normalized = normalizeVtkCachePreferences(preferences);
   return normalized.multiplier * 2 + 1;
+}
+
+export function getVtkCacheContentEntryBudget(
+  paneCount: number,
+  preferences: VtkCachePreferences,
+): number {
+  const normalizedPaneCount = Number.isFinite(paneCount)
+    ? Math.max(1, Math.trunc(paneCount))
+    : 1;
+  if (normalizedPaneCount !== 1) return VTK_CACHE_BROWSER_ENTRY_BUDGET;
+
+  return Math.max(
+    VTK_CACHE_BROWSER_ENTRY_BUDGET,
+    getVtkCacheWindowCapacity(preferences) * VTK_CACHE_RESOURCE_VARIANTS_PER_TIMESTEP,
+  );
 }
 
 export function readVtkCachePreferences(

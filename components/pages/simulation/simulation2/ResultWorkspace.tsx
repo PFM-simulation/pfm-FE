@@ -7,11 +7,11 @@ import { Button } from '@/components/ui/button';
 import { ResultExplorerPanel } from '@/components/simulation/results/ResultExplorerPanel';
 import { VtkResultViewer } from '@/components/simulation/viewer/VtkResultViewer';
 import {
-  VTK_SHARED_CONTENT_CACHE_MAX_ENTRIES,
   VtkRequestCacheProvider,
 } from '@/components/simulation/viewer/VtkRequestCache';
 import {
   DEFAULT_VTK_CACHE_PREFERENCES,
+  getVtkCacheContentEntryBudget,
   getVtkCacheMaxMultiplier,
   normalizeVtkCachePreferences,
   type VtkCachePreferences,
@@ -259,6 +259,10 @@ export function ResultWorkspace({
   const effectiveVtkCachePreferences = normalizeVtkCachePreferences(
     vtkCachePreferences,
     cacheMaxMultiplier,
+  );
+  const vtkSharedCacheMaxEntries = getVtkCacheContentEntryBudget(
+    splitPaneMultiplier,
+    effectiveVtkCachePreferences,
   );
 
   useEffect(() => {
@@ -631,7 +635,7 @@ export function ResultWorkspace({
               />
             )}
             <div ref={viewerSurfaceRef} className="min-h-0 flex-1">
-              <VtkRequestCacheProvider maxContentEntries={VTK_SHARED_CONTENT_CACHE_MAX_ENTRIES}>
+              <VtkRequestCacheProvider maxContentEntries={vtkSharedCacheMaxEntries}>
                 {viewerContent}
               </VtkRequestCacheProvider>
             </div>

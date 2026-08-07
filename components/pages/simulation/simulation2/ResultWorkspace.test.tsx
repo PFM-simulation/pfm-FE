@@ -54,6 +54,8 @@ describe('ResultWorkspace', () => {
       'data-fill-container',
       'true',
     );
+    expect(screen.getByTestId('vtk-result-viewer'))
+      .toHaveAttribute('data-cache-max-multiplier', '500');
     expect(screen.getByRole('heading', { level: 2 }).parentElement).toHaveClass(
       '[@media(max-height:536px)]:hidden',
     );
@@ -85,8 +87,40 @@ describe('ResultWorkspace', () => {
     screen.getAllByTestId('vtk-result-viewer').forEach(viewer => {
       expect(viewer).toHaveAttribute('data-cache-interval', '2');
       expect(viewer).toHaveAttribute('data-cache-multiplier', '8');
-      expect(viewer).toHaveAttribute('data-cache-max-multiplier', '10');
+      expect(viewer).toHaveAttribute('data-cache-max-multiplier', '63');
     });
+  });
+
+  it('allows multiplier 500 only for the single viewer', () => {
+    const onVtkCacheMultiplierChange = vi.fn();
+    render(
+      <ResultWorkspace
+        mode="viewer"
+        selectedResultSummary={null}
+        actionsDisabled={false}
+        selectedResultField="phase"
+        visualizationPending={false}
+        onSelectedResultFieldChange={vi.fn()}
+        onOpenResultVisualization={vi.fn()}
+        showVisualization
+        visualizationResultId="result-1"
+        canStopJob={false}
+        isStopJobDisabled={false}
+        stopJobButtonTitle="Stop"
+        isCancelJobPending={false}
+        onStopWorkflow={vi.fn()}
+        fieldsAvailable={['phase']}
+        visualizationSplitMode="single"
+        vtkCachePreferences={{ interval: 1, multiplier: 500 }}
+        onVtkCacheMultiplierChange={onVtkCacheMultiplierChange}
+      />,
+    );
+
+    expect(screen.getByTestId('vtk-result-viewer'))
+      .toHaveAttribute('data-cache-multiplier', '500');
+    expect(screen.getByTestId('vtk-result-viewer'))
+      .toHaveAttribute('data-cache-max-multiplier', '500');
+    expect(onVtkCacheMultiplierChange).not.toHaveBeenCalled();
   });
 
   it('limits and persists the multiplier for the active split-pane budget', () => {
@@ -116,10 +150,10 @@ describe('ResultWorkspace', () => {
 
     screen.getAllByTestId('vtk-result-viewer').forEach(viewer => {
       expect(viewer).toHaveAttribute('data-cache-interval', '3');
-      expect(viewer).toHaveAttribute('data-cache-multiplier', '10');
-      expect(viewer).toHaveAttribute('data-cache-max-multiplier', '10');
+      expect(viewer).toHaveAttribute('data-cache-multiplier', '31');
+      expect(viewer).toHaveAttribute('data-cache-max-multiplier', '31');
     });
-    expect(onVtkCacheMultiplierChange).toHaveBeenCalledWith(10);
+    expect(onVtkCacheMultiplierChange).toHaveBeenCalledWith(31);
   });
 
   it('keeps the stop action available in short landscape layouts', () => {
