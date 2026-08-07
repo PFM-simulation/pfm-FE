@@ -3,17 +3,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
+  type ResultFieldTimestepCatalog,
   type ResultFieldTimestepContentResponse,
 } from '@/lib/api/results';
 
-import { useVtkRequestCache } from './VtkRequestCache';
 import {
+  useVtkRequestCache,
+  useVtkRequestCacheStats,
+  type VtkRequestCacheStats,
+} from './VtkRequestCache';
+import {
+  VTK_CACHE_BACKGROUND_WARM_TARGET_BYTES,
   VTK_CACHE_DEFAULT_MULTIPLIER,
   normalizeVtkCacheMultiplier,
 } from './vtkCachePreferences';
 
 export const VTK_TIMESTEP_METADATA_POLL_MS = 10_000;
-export const VTR_PIECE_RESPONSE_TIMEOUT_MS = 10_000;
 export const VTR_PIECE_RESPONSE_TIMEOUT_MESSAGE = '렌더링 가능한 VTR piece가 없습니다.';
 export const VTK_TIMESTEP_MAX_IN_FLIGHT_REQUESTS = 6;
 export const VTK_TIMESTEP_RETAINED_CACHE_EXTRA = 4;
@@ -30,7 +35,6 @@ type InFlightTimestepRequest = {
   requestResourceVersion: number;
   requestSelectionGeneration: number;
   kind: 'current' | 'buffer';
-  includePieces: boolean;
 };
 
 interface UseVtkTimestepCacheParams {
@@ -68,6 +72,7 @@ export interface UseVtkTimestepCacheResult {
   metadataError: unknown | null;
   contentError: unknown | null;
   pieceResponseError: Error | null;
+  requestCacheStats: VtkRequestCacheStats;
   refreshMetadata: (options?: RefreshMetadataOptions) => Promise<void>;
   prefetchBufferedTimesteps: () => void;
   resetCache: () => void;
@@ -136,6 +141,18 @@ function sortTimestepsByDistance(timesteps: number[], center: number | null): nu
     const distanceDelta = Math.abs(a - center) - Math.abs(b - center);
     return distanceDelta === 0 ? a - b : distanceDelta;
   });
+}
+
+function sortTimestepsByIndexDistance(timesteps: number[], center: number): number[] {
+  const catalog = uniqueSortedTimesteps(timesteps);
+  const centerIndex = catalog.indexOf(center);
+  if (centerIndex < 0) return catalog;
+
+  return catalog
+    .map((timestep, index) => ({ timestep, distance: Math.abs(index - centerIndex), index }))
+    .filter(entry => entry.timestep !== center)
+    .sort((left, right) => left.distance - right.distance || left.index - right.index)
+    .map(entry => entry.timestep);
 }
 
 function getTraversalPenalty(
@@ -255,6 +272,7 @@ export function useVtkTimestepCache({
   retainedCacheExtra = VTK_TIMESTEP_RETAINED_CACHE_EXTRA,
 }: UseVtkTimestepCacheParams): UseVtkTimestepCacheResult {
   const requestCache = useVtkRequestCache();
+  const requestCacheStats = useVtkRequestCacheStats(requestCache);
   const [currentTimestep, setCurrentTimestepState] = useState<number | null>(null);
   const [timesteps, setTimesteps] = useState<number[]>([]);
   const [totalTimesteps, setTotalTimesteps] = useState(0);
@@ -378,14 +396,15 @@ export function useVtkTimestepCache({
     preferredTimestepAfterFieldChangeRef.current = shouldPreserveTimestep
       ? currentTimestepRef.current
       : null;
-    currentTimestepRef.current = null;
+    const provisionalTimestep = preferredTimestepAfterFieldChangeRef.current;
+    currentTimestepRef.current = provisionalTimestep;
     resourceVersionRef.current += 1;
     previousResourceRef.current = { resultId, fieldName };
-    setCurrentTimestepState(null);
-    setTimesteps([]);
+    setCurrentTimestepState(provisionalTimestep);
+    setTimesteps(provisionalTimestep === null ? [] : [provisionalTimestep]);
     setTotalTimesteps(0);
-    setFirstTimestep(null);
-    setLastTimestep(null);
+    setFirstTimestep(provisionalTimestep);
+    setLastTimestep(provisionalTimestep);
     setMetadataError(null);
     setBufferPrefetchTimestep(null);
     setTraversalDirection(0);
@@ -408,28 +427,42 @@ export function useVtkTimestepCache({
       setMetadataPending(true);
       setMetadataError(null);
     }
-    try {
-      const response = await requestCache.getTimesteps(resultId, metadataFieldName, {
-        refresh: options.refresh !== false,
-      });
+    const applyMetadataCatalog = (
+      response: ResultFieldTimestepCatalog,
+      isComplete: boolean,
+    ) => {
       if (!isLatestRequest()) return;
 
       const nextTotalTimesteps = normalizeTotalTimesteps(response.total_timesteps);
-      const nextTimesteps = uniqueSortedTimesteps(response.timesteps);
+      const receivedTimesteps = uniqueSortedTimesteps(response.timesteps);
+      const preferredTimestep = preferredTimestepAfterFieldChangeRef.current
+        ?? currentTimestepRef.current;
+      const nextCurrentTimestep = !isComplete && preferredTimestep !== null
+        ? preferredTimestep
+        : pickAvailableTimestep(receivedTimesteps, preferredTimestep);
+      const nextTimesteps = (
+        nextCurrentTimestep !== null && !receivedTimesteps.includes(nextCurrentTimestep)
+      )
+        ? uniqueSortedTimesteps([...receivedTimesteps, nextCurrentTimestep])
+        : receivedTimesteps;
 
       setTimesteps(nextTimesteps);
       setTotalTimesteps(nextTotalTimesteps);
       setFirstTimestep(nextTimesteps.length > 0 ? nextTimesteps[0] : null);
       setLastTimestep(nextTimesteps.length > 0 ? nextTimesteps[nextTimesteps.length - 1] : null);
-      const preferredTimestep = preferredTimestepAfterFieldChangeRef.current
-        ?? currentTimestepRef.current;
-      const nextCurrentTimestep = pickAvailableTimestep(nextTimesteps, preferredTimestep);
-
-      preferredTimestepAfterFieldChangeRef.current = null;
+      if (isComplete) preferredTimestepAfterFieldChangeRef.current = null;
       currentTimestepRef.current = nextCurrentTimestep;
       setBufferPrefetchTimestep(null);
       setCurrentTimestepState(nextCurrentTimestep);
       setMetadataError(null);
+    };
+    try {
+      const response = await requestCache.getTimesteps(resultId, metadataFieldName, {
+        refresh: options.refresh !== false,
+        onProgress: partialCatalog => applyMetadataCatalog(partialCatalog, false),
+      });
+      if (!isLatestRequest()) return;
+      applyMetadataCatalog(response, true);
     } catch (error) {
       if (!isLatestRequest()) return;
 
@@ -471,13 +504,16 @@ export function useVtkTimestepCache({
     }
     if (previousTimestep !== timestep) {
       currentSelectionGenerationRef.current += 1;
+      if (cache[timestep]?.status === 'ready') {
+        requestCache.recordDemandHit();
+      }
     }
 
     prepareRequestsForCurrentFetch(timestep);
     setBufferPrefetchTimestep(null);
     currentTimestepRef.current = timestep;
     setCurrentTimestepState(timestep);
-  }, [prepareRequestsForCurrentFetch, timesteps]);
+  }, [cache, prepareRequestsForCurrentFetch, requestCache, timesteps]);
 
   const prefetchBufferedTimesteps = useCallback(() => {
     const timestep = currentTimestepRef.current;
@@ -599,9 +635,6 @@ export function useVtkTimestepCache({
       const requestResourceVersion = resourceVersionRef.current;
       const requestSelectionGeneration = currentSelectionGenerationRef.current;
       const requestKind = timestep === currentWindowTimestep ? 'current' : 'buffer';
-      const includePieces = requestKind === 'current'
-        ? false
-        : true;
       const controller = new AbortController();
       if (requestKind === 'current') {
         setPieceResponseError(null);
@@ -611,11 +644,10 @@ export function useVtkTimestepCache({
         requestResourceVersion,
         requestSelectionGeneration,
         kind: requestKind,
-        includePieces,
       });
 
       void requestCache.getContent(resultId, fieldName, timestep, {
-        includePieces,
+        includePieces: true,
         priority: requestKind === 'current' ? 'high' : 'low',
         signal: controller.signal,
       })
@@ -629,112 +661,30 @@ export function useVtkTimestepCache({
           // 프리페치해 둔 frame 이 이동 직후 전부 버려져 sliding window 캐시가 무력해진다.
           const isSelectionStale = requestSelectionGeneration !== currentSelectionGenerationRef.current;
 
-          if (
-            !isSelectionStale
-            && requestKind === 'current'
-            && shouldPrefetchPiecesForEntry({ status: 'ready', data })
-          ) {
-            const shouldFetchFullPieces = inFlightTimestepsRef.current.get(timestep)?.includePieces !== true;
-            if (shouldFetchFullPieces) {
-              const fullPiecesController = new AbortController();
-              const pieceResponseTimeout = setTimeout(() => {
-                const currentRequest = inFlightTimestepsRef.current.get(timestep);
-                if (
-                  requestResourceVersion !== resourceVersionRef.current
-                  || requestSelectionGeneration !== currentSelectionGenerationRef.current
-                  || currentRequest?.controller !== fullPiecesController
-                ) {
-                  return;
-                }
-
-                const timeoutError = new Error(VTR_PIECE_RESPONSE_TIMEOUT_MESSAGE);
-                setPieceResponseError(timeoutError);
-                setCache(prev => {
-                  if (!latestWindowRef.current.has(timestep)) return prev;
-                  const prunedCache = pruneTimestepCache({
-                    ...prev,
-                    [timestep]: { status: 'error', error: timeoutError },
-                  }, latestCacheWindowRef.current, currentTimestepRef.current, retainedCacheExtra);
-
-                  return areCacheMapsEqual(prev, prunedCache) ? prev : prunedCache;
-                });
-                fullPiecesController.abort(timeoutError);
-                inFlightTimestepsRef.current.delete(timestep);
-              }, VTR_PIECE_RESPONSE_TIMEOUT_MS);
-              const clearPieceResponseTimeout = () => {
-                clearTimeout(pieceResponseTimeout);
-              };
-              fullPiecesController.signal.addEventListener(
-                'abort',
-                clearPieceResponseTimeout,
-                { once: true },
-              );
-              inFlightTimestepsRef.current.set(timestep, {
-                controller: fullPiecesController,
-                requestResourceVersion,
-                requestSelectionGeneration,
-                kind: 'current',
-                includePieces: true,
-              });
-
-              void requestCache.getContent(resultId, fieldName, timestep, {
-                includePieces: true,
-                priority: 'high',
-                signal: fullPiecesController.signal,
-              })
-                .then(fullData => {
-                  clearPieceResponseTimeout();
-                  if (fullPiecesController.signal.aborted) return;
-                  if (requestResourceVersion !== resourceVersionRef.current) return;
-                  if (requestSelectionGeneration !== currentSelectionGenerationRef.current) return;
-                  setContentError(null);
-                  setPieceResponseError(null);
-                  setCache(prev => {
-                    const prunedCache = pruneTimestepCache({
-                      ...prev,
-                      [timestep]: { status: 'ready', data: fullData },
-                    }, latestCacheWindowRef.current, currentTimestepRef.current, retainedCacheExtra);
-
-                    return areCacheMapsEqual(prev, prunedCache) ? prev : prunedCache;
-                  });
-                })
-                .catch(error => {
-                  clearPieceResponseTimeout();
-                  if (fullPiecesController.signal.aborted) return;
-                  if (requestSelectionGeneration !== currentSelectionGenerationRef.current) return;
-                  if (requestResourceVersion !== resourceVersionRef.current) return;
-                  setContentError(error);
-                  setCache(prev => {
-                    if (!latestWindowRef.current.has(timestep)) return prev;
-                    const prunedCache = pruneTimestepCache({
-                      ...prev,
-                      [timestep]: { status: 'error', error },
-                    }, latestCacheWindowRef.current, currentTimestepRef.current, retainedCacheExtra);
-
-                    return areCacheMapsEqual(prev, prunedCache) ? prev : prunedCache;
-                  });
-                })
-                .finally(() => {
-                  clearPieceResponseTimeout();
-                  fullPiecesController.signal.removeEventListener(
-                    'abort',
-                    clearPieceResponseTimeout,
-                  );
-                  const currentRequest = inFlightTimestepsRef.current.get(timestep);
-                  if (
-                    currentRequest?.requestResourceVersion === requestResourceVersion
-                    && currentRequest.requestSelectionGeneration === requestSelectionGeneration
-                    && currentRequest.controller === fullPiecesController
-                  ) {
-                    inFlightTimestepsRef.current.delete(timestep);
-                  }
-                });
-
-              return;
+          if (shouldPrefetchPiecesForEntry({ status: 'ready', data })) {
+            const pieceError = new Error(VTR_PIECE_RESPONSE_TIMEOUT_MESSAGE);
+            requestCache.invalidateContent(resultId, fieldName, timestep, true);
+            if (!isSelectionStale && requestKind === 'current') {
+              setPieceResponseError(pieceError);
+              setContentError(pieceError);
             }
+            setCache(prev => {
+              if (!latestWindowRef.current.has(timestep)) return prev;
+              const prunedCache = pruneTimestepCache({
+                ...prev,
+                [timestep]: { status: 'error', error: pieceError },
+              }, latestCacheWindowRef.current, currentTimestepRef.current, retainedCacheExtra);
+
+              return areCacheMapsEqual(prev, prunedCache) ? prev : prunedCache;
+            });
+            return;
           }
 
           setContentError(null);
+          if (!isSelectionStale && requestKind === 'current') {
+            setPieceResponseError(null);
+            setBufferPrefetchTimestep(timestep);
+          }
           setCache(prev => {
             const prunedCache = pruneTimestepCache({
               ...prev,
@@ -795,6 +745,71 @@ export function useVtkTimestepCache({
 
   const currentEntry = currentTimestep === null ? null : cache[currentTimestep] ?? null;
   const currentContent = currentEntry?.status === 'ready' ? currentEntry.data : null;
+
+  useEffect(() => {
+    if (
+      !canLoad
+      || !resultId
+      || !fieldName
+      || currentTimestep === null
+      || currentEntry?.status !== 'ready'
+      || metadataPending
+      || requestCacheStats.byteSize >= VTK_CACHE_BACKGROUND_WARM_TARGET_BYTES
+      || (typeof document !== 'undefined' && document.visibilityState === 'hidden')
+    ) {
+      return undefined;
+    }
+
+    let cancelled = false;
+    let activeController: AbortController | null = null;
+    const candidates = sortTimestepsByIndexDistance(timesteps, currentTimestep);
+
+    const warmAdjacentTimesteps = async () => {
+      for (const timestep of candidates) {
+        if (
+          cancelled
+          || requestCache.getStats().byteSize >= VTK_CACHE_BACKGROUND_WARM_TARGET_BYTES
+        ) {
+          break;
+        }
+        if (requestCache.hasContent(resultId, fieldName, timestep, true)) continue;
+
+        const controller = new AbortController();
+        activeController = controller;
+        try {
+          await requestCache.getContent(resultId, fieldName, timestep, {
+            includePieces: true,
+            priority: 'low',
+            signal: controller.signal,
+          });
+        } catch {
+          if (!controller.signal.aborted) {
+            // Background warming is best-effort. Demand loading owns user-facing errors.
+            continue;
+          }
+        } finally {
+          if (activeController === controller) activeController = null;
+        }
+      }
+    };
+
+    void warmAdjacentTimesteps();
+
+    return () => {
+      cancelled = true;
+      activeController?.abort();
+    };
+  }, [
+    canLoad,
+    currentEntry?.status,
+    currentTimestep,
+    fieldName,
+    metadataPending,
+    requestCache,
+    requestCacheStats.byteSize,
+    resultId,
+    timesteps,
+  ]);
   const cachedTimesteps = useMemo(
     () => Object.entries(cache)
       .filter(([timestep, entry]) => (
@@ -851,6 +866,7 @@ export function useVtkTimestepCache({
     metadataError,
     contentError,
     pieceResponseError,
+    requestCacheStats,
     refreshMetadata,
     prefetchBufferedTimesteps,
     resetCache,

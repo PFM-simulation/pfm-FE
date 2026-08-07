@@ -167,6 +167,15 @@ export function buildClaudeArguments(prompt, mcpConfigPath = MCP_CONFIG_PATH) {
 }
 
 export function resolveClaudeExecutable(environment = process.env, platform = process.platform) {
+  const configuredExecutable = environment.PFM_CLAUDE_EXECUTABLE?.trim();
+  if (configuredExecutable) {
+    const executable = resolve(configuredExecutable);
+    if (!existsSync(executable)) {
+      throw new Error(`CLAUDE_CLI_UNAVAILABLE: configured executable does not exist: ${executable}`);
+    }
+    return executable;
+  }
+
   if (platform === 'win32') {
     const appData = environment.APPDATA;
     if (appData) {
@@ -314,6 +323,9 @@ Options:
   --skip-auth       Do not bootstrap the PFM test account
   --dry-run         Validate local configuration without login or Claude execution
   --help            Show this help
+
+Environment:
+  PFM_CLAUDE_EXECUTABLE  Absolute path to a native Claude Code executable
 `);
 }
 

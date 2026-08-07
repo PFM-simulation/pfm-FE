@@ -11,7 +11,7 @@ describe('TimestepCacheSavingControls', () => {
       <TimestepCacheSavingControls
         interval={1}
         multiplier={5}
-        maxMultiplier={500}
+        maxMultiplier={10}
         onIntervalChange={onIntervalChange}
         onMultiplierChange={onMultiplierChange}
       />,
@@ -28,25 +28,25 @@ describe('TimestepCacheSavingControls', () => {
     expect(onMultiplierChange).toHaveBeenCalledWith(9);
   });
 
-  it('clamps a multiplier that exceeds the browser cache entry budget', () => {
+  it('clamps a multiplier that exceeds the supported cache window maximum', () => {
     const onMultiplierChange = vi.fn();
     render(
       <TimestepCacheSavingControls
         interval={1}
         multiplier={5}
-        maxMultiplier={500}
+        maxMultiplier={10}
         onIntervalChange={vi.fn()}
         onMultiplierChange={onMultiplierChange}
       />,
     );
 
     const multiplierInput = screen.getByRole('spinbutton', { name: 'Multiplier' });
-    fireEvent.change(multiplierInput, { target: { value: '999' } });
+    fireEvent.change(multiplierInput, { target: { value: '100' } });
     fireEvent.blur(multiplierInput);
 
-    expect(multiplierInput).toHaveValue(500);
-    expect(onMultiplierChange).toHaveBeenCalledWith(500);
-    expect(screen.getByRole('status')).toHaveTextContent('500');
+    expect(multiplierInput).toHaveValue(10);
+    expect(onMultiplierChange).toHaveBeenCalledWith(10);
+    expect(screen.getByRole('status')).toHaveTextContent('10');
   });
 
   it('reports invalid keyboard input without changing the cache preference', () => {
@@ -55,7 +55,7 @@ describe('TimestepCacheSavingControls', () => {
       <TimestepCacheSavingControls
         interval={1}
         multiplier={5}
-        maxMultiplier={500}
+        maxMultiplier={10}
         onIntervalChange={onIntervalChange}
         onMultiplierChange={vi.fn()}
       />,

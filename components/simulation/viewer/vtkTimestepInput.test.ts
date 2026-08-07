@@ -1,10 +1,19 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  getCacheIntervalForTimestepStep,
   getDirectTimestepMax,
   parseDirectTimestepInput,
   parseTimestepJumpSizeInput,
 } from './vtkTimestepInput';
+
+describe('getCacheIntervalForTimestepStep', () => {
+  it('aligns one-step navigation to one and an N-step jump to N', () => {
+    expect(getCacheIntervalForTimestepStep(-1)).toBe(1);
+    expect(getCacheIntervalForTimestepStep(1)).toBe(1);
+    expect(getCacheIntervalForTimestepStep(5)).toBe(5);
+  });
+});
 
 describe('parseDirectTimestepInput', () => {
   it('accepts an integer between zero and the inclusive max timestep', () => {

@@ -110,7 +110,7 @@ UI, CSS, route layout, interaction을 변경한 작업은 다음을 완료하기
 
 1. 변경 범위의 unit/component test를 실행한다. layout contract가 중요하면 class, state attribute, sizing 변수에 회귀 test를 추가한다.
 2. `npm run lint`와 변경 위험에 비례한 type/build 검증을 실행한다. 저장소 전체의 기존 실패와 이번 변경의 신규 실패를 구분한다.
-3. AGENTS.md와 `MCP_USAGE_RULES.md`에 따라 main Codex가 localhost dev server를 준비한 뒤, `npm run qa:claude-browser`로 로컬 Claude Code CLI의 `opus` 모델을 독립 검증기로 호출해 Playwright MCP로 실제 화면을 확인한다. Playwright가 사용 불가능하거나 세부 원인 분석이 필요하면 Claude의 Chrome DevTools MCP를 사용한다. 인증된 화면의 외부 전송 승인을 받지 못했거나 Claude 호출이 실제로 실패한 경우에는 사유를 기록하고 Codex의 Playwright/Chrome DevTools로 같은 범위를 직접 검증한다. 배포 권한이나 인증이 없으면 local 검증을 수행하고 배포 검증 미수행 사유를 보고한다.
+3. AGENTS.md와 `MCP_USAGE_RULES.md`에 따라 main Codex가 localhost dev server를 준비한 뒤, `npm run qa:claude-browser`로 로컬 Claude Code CLI의 `opus` 모델을 독립 검증기로 호출해 Playwright MCP로 실제 화면을 확인한다. Playwright가 사용 불가능하거나 세부 원인 분석이 필요하면 Claude의 Chrome DevTools MCP를 사용한다. 이 저장소에는 `MCP_USAGE_RULES.md`에 정의된 인증 localhost 외부 전송의 상시 승인이 있으므로 해당 범위 안에서는 작업별 재승인 없이 실행한다. Claude 호출이 실제로 실패하거나 승인 범위를 벗어나면 사유를 기록하고 Codex의 Playwright/Chrome DevTools로 같은 범위를 직접 검증한다. 배포 권한이나 인증이 없으면 local 검증을 수행하고 배포 검증 미수행 사유를 보고한다.
 4. 최소 viewport matrix는 `360x800`, `768x1024`, `1280x720`, `1440x900`이다. PFM workbench 변경은 `932x536` landscape와 mobile keyboard resize에 해당하는 viewport도 확인한다.
 5. 변경된 핵심 흐름에서 render, click/type, keyboard focus, overflow, overlay 위치, console error, 실패/빈 상태를 확인한다.
 6. 시각 변경은 대표 viewport screenshot을 남겨 의도와 실제 결과를 대조한다.

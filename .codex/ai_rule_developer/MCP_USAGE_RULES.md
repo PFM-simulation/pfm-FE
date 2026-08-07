@@ -31,9 +31,14 @@ MCP, plugin, CLI는 Codex가 개발 중 참고 문서, 브라우저, GitHub, Sen
 [Claude Opus 브라우저 검증 위임]
 - UI, API 연동, route, 반응형, 접근성, focus, motion 변경 등으로 브라우저 테스트가 필요하면 main Codex는 `npm run qa:claude-browser`로 저장소 전용 Claude Code CLI 실행기를 적어도 한 번 호출해 독립 런타임 검증을 요청한다.
 - `claude` 프로세스는 Codex 네이티브 subagent가 아니다. 외부 모델의 요약을 검증 증거로 대체하지 말고 main Codex가 실행 가능 여부, 보고된 상호작용, console/network 결과, screenshot 경로를 다시 검토한다.
-- 인증된 localhost의 화면, 접근성 tree, console/network metadata, screenshot은 외부 Claude API로 전달될 수 있다. 현재 작업에서 이 범위를 알린 뒤 사용자의 명시적 승인을 받고 실행한다.
-- 호출 전에 main Codex가 dev server를 시작하고 대상 localhost port의 listen 상태를 확인한 뒤 `npm run qa:claude-browser -- --dry-run`으로 실행기, `.env.local`, 고정 MCP config를 점검한다.
-- Windows의 PowerShell execution policy가 `claude.ps1`을 차단할 수 있으므로 진단에는 `claude.cmd`를 사용한다. 저장소 실행기는 가능한 경우 설치된 native `claude.exe`를 직접 실행한다.
+- 이 저장소는 사용자가 2026-08-07에 인증된 localhost 외부 브라우저 검증의 상시 실행을 명시적으로 승인했다. 이 규칙이 유지되는 동안 `npm run qa:claude-browser`는 아래 승인 범위 안에서 작업마다 다시 승인받지 않고 실행할 수 있다.
+  - 허용 origin은 실행기가 검증하는 `http://localhost`와 `http://127.0.0.1`뿐이다.
+  - 외부 Claude API에 전달할 수 있는 자료는 인증된 localhost 화면, 접근성 tree, 민감값이 제거된 console/network metadata, 검증 screenshot, 현재 작업의 route와 기대 행동이다.
+  - credential, refresh/access token, Cookie, Authorization/Set-Cookie header 값, 민감한 request/response body, `.env.local`, 저장소 소스 파일은 전달하지 않는다.
+  - 이 승인은 localhost 관찰과 사용자의 현재 요청에 명시된 QA 상호작용에만 적용한다. 현재 요청에 포함된 실험 실행·폼 입력·탐색은 수행할 수 있지만, 이를 근거로 배포 URL, 운영 데이터, GitHub/Sentry/서비스 write, 계정·권한 변경, 요청에 없는 데이터 생성·삭제까지 허용된 것으로 확대 해석하지 않는다.
+  - 사용자가 현재 요청에서 승인을 철회하거나 더 좁은 범위를 지정하면 그 요청을 우선한다. 실행기가 위 범위를 넘어서는 자료나 권한을 요구하면 별도 승인을 받는다.
+- 호출 전에 main Codex가 dev server를 시작하고 대상 localhost port의 listen 상태를 확인한 뒤 `npm run qa:claude-browser -- --dry-run`으로 실행 인자, `.env.local` 인증 bootstrap 설정, 고정 MCP config를 점검한다. 현재 dry-run은 Claude CLI 설치 여부, 인증 상태, 외부 network 연결을 보장하지 않으므로 실제 호출의 `CLAUDE_CLI_UNAVAILABLE`, 인증, MCP 연결 결과를 별도로 확인한다.
+- Windows의 PowerShell execution policy가 `claude.ps1`을 차단할 수 있으므로 진단에는 `claude.cmd`를 사용한다. 저장소 실행기는 가능한 경우 설치된 native `claude.exe`를 직접 실행한다. VS Code 확장처럼 PATH 밖에 설치된 native CLI를 사용할 때는 사용자별 절대 경로를 저장소에 기록하지 말고 실행 환경의 `PFM_CLAUDE_EXECUTABLE`로 지정한다.
 - Codex의 기본 sandbox는 Anthropic API와 MCP package 확인용 외부 네트워크를 차단할 수 있다. `ConnectionRefused` 또는 MCP list timeout이 발생하면 사용자 승인 범위에서 외부 네트워크 실행으로 재시도한다. sandbox 안의 실패를 Claude 인증 실패로 단정하지 않는다.
 - `.codex/claude-browser-mcp.json`의 고정 버전을 `--strict-mcp-config`로 사용하고 `--setting-sources project`로 사용자 전역 hook/plugin/MCP를 제외한다. `@latest` 또는 사용자 전역 MCP 연결 결과를 저장소 QA 성공 조건으로 삼지 않는다.
 - Claude Opus에게는 Playwright MCP를 우선 사용하게 하고, Playwright가 사용 불가능하거나 console, network, DOM/CSS, hydration 원인 분석이 필요하면 Chrome DevTools MCP를 사용하게 한다.

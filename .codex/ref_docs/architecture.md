@@ -110,7 +110,7 @@ GitHub Actions를 사용할 수 없는 운영 환경에서는 루트의 `deploy-
 - 워크벤치 시뮬레이션 API:
   `SimulationController -> WorkbenchSimulationService -> Draft / Query / Command / InputTemplate / Parameter / Preview / ThermodynamicDatabase / Validation 서비스`
   - `WorkbenchSimulationInputTemplateService`는 Lab의 승인된 7개 case 목록과 선택 case 상세의 현재 active 기본값을 읽기 전용으로 검증해 camelCase DTO로 반환한다. 상세 응답이 권위 있는 기본값 출처이며 API 서버는 Python GUI나 과거 공통값으로 default를 합성하지 않는다.
-  - `WorkbenchSimulationThermodynamicDatabaseService`는 Lab의 현재 정렬된 TDB 파일 catalog를 조회·검증한다. non-null 실행 선택값은 catalog exact membership만 검사하고 template 또는 alloy family와 결합하지 않으며, 생략하면 Lab template 기본 TDB를 유지한다.
+  - `WorkbenchSimulationThermodynamicDatabaseService`는 Lab의 현재 정렬된 TDB 파일 catalog와 선택 TDB의 원문·원소·상·상별 허용 원소를 조회·검증해 camelCase DTO로 변환한다. TDB detail 요청은 안전한 단일 파일명만 URL-encoding해 Gateway로 보내고, upstream 파일명 일치·원문 UTF-8 byte 크기·원소/상 count·상별 원소 참조 관계를 검증한다. non-null 실행 선택값은 catalog exact membership만 검사하고 template 또는 alloy family와 결합하지 않으며, 생략하면 Lab template 기본 TDB를 유지한다.
   - `WorkbenchSimulationParameterDictionaryService`는 Lab dictionary 조회·검증을 수동 PUT과 자동 migration에 공통 제공한다. `WorkbenchSimulationParameterMigrationService`는 Query/Draft/Command/Execution 서비스가 legacy 값을 실제 사용할 때 이를 호출해 current/final snapshot과 preview를 full-snapshot CAS로 저장한다.
   - 자동 migration은 저장된 값이 현재 공식 case이면 해당 template을 사용하고, case가 없거나 알 수 없으면 유사도 추측 없이 고정 reference `alsi_dendritic`을 로드한다. 이미 canonical이면 외부 조회와 write가 없고, `queued`/`running`, mapping/contract 실패와 CAS 충돌은 부분 저장 없이 종료한다.
   - 실행 가능한 canonical 초안은 생성 출처와 무관하게 `parameters.inputTemplate`에 Al 4개 또는 NdFeB 3개 공식 case 중 하나를 명시한다. Detail 기반 수동 저장은 `inputTemplateVersion`을 함께 보존해 선택 파일 변경을 제출 시점에 검출하고, dictionary 기반 빈 편집 또는 LLM snapshot은 이 token을 `null`로 둘 수 있다.

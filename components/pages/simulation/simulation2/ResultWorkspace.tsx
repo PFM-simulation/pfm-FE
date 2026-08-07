@@ -7,11 +7,11 @@ import { Button } from '@/components/ui/button';
 import { ResultExplorerPanel } from '@/components/simulation/results/ResultExplorerPanel';
 import { VtkResultViewer } from '@/components/simulation/viewer/VtkResultViewer';
 import {
+  VTK_SHARED_CONTENT_CACHE_MAX_BYTES,
   VtkRequestCacheProvider,
 } from '@/components/simulation/viewer/VtkRequestCache';
 import {
   DEFAULT_VTK_CACHE_PREFERENCES,
-  getVtkCacheContentEntryBudget,
   getVtkCacheMaxMultiplier,
   normalizeVtkCachePreferences,
   type VtkCachePreferences,
@@ -250,19 +250,10 @@ export function ResultWorkspace({
     selectedVisualizationPane,
   );
   const isSplitMode = visualizationSplitMode !== 'single';
-  const splitPaneMultiplier = visualizationSplitMode === 'split-4'
-    ? 4
-    : visualizationSplitMode === 'split-2'
-      ? 2
-      : 1;
-  const cacheMaxMultiplier = getVtkCacheMaxMultiplier(splitPaneMultiplier);
+  const cacheMaxMultiplier = getVtkCacheMaxMultiplier();
   const effectiveVtkCachePreferences = normalizeVtkCachePreferences(
     vtkCachePreferences,
     cacheMaxMultiplier,
-  );
-  const vtkSharedCacheMaxEntries = getVtkCacheContentEntryBudget(
-    splitPaneMultiplier,
-    effectiveVtkCachePreferences,
   );
 
   useEffect(() => {
@@ -635,7 +626,7 @@ export function ResultWorkspace({
               />
             )}
             <div ref={viewerSurfaceRef} className="min-h-0 flex-1">
-              <VtkRequestCacheProvider maxContentEntries={vtkSharedCacheMaxEntries}>
+              <VtkRequestCacheProvider maxContentBytes={VTK_SHARED_CONTENT_CACHE_MAX_BYTES}>
                 {viewerContent}
               </VtkRequestCacheProvider>
             </div>

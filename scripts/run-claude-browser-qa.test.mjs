@@ -10,6 +10,7 @@ import {
   normalizeLocalTarget,
   parseArguments,
   parseDotEnv,
+  resolveClaudeExecutable,
 } from './run-claude-browser-qa.mjs';
 
 test('accepts localhost targets and rejects non-local or credentialed targets', () => {
@@ -89,4 +90,15 @@ test('binds Playwright allowed origins to the validated runner target', async ()
   const config = JSON.parse(await readFile(MCP_CONFIG_PATH, 'utf8'));
   const args = config.mcpServers.playwright.args;
   assert.equal(args[args.indexOf('--allowed-origins') + 1], '${PFM_CLAUDE_ALLOWED_ORIGIN}');
+});
+
+test('uses an explicit native Claude executable when configured', () => {
+  assert.equal(
+    resolveClaudeExecutable({ PFM_CLAUDE_EXECUTABLE: process.execPath }, 'win32'),
+    process.execPath,
+  );
+  assert.throws(
+    () => resolveClaudeExecutable({ PFM_CLAUDE_EXECUTABLE: './missing-claude.exe' }, 'win32'),
+    /configured executable does not exist/u,
+  );
 });
