@@ -5,6 +5,7 @@ import {
   useContext,
   useEffect,
   useRef,
+  useSyncExternalStore,
   type ReactNode,
 } from 'react';
 
@@ -21,8 +22,13 @@ import {
   isElectricPotentialField,
   loadElectricPotentialContent,
 } from './electricPotentialSource';
+import {
+  VTK_CACHE_BROWSER_BYTE_BUDGET,
+  VTK_CACHE_BROWSER_CLEANUP_TARGET_BYTES,
+} from './vtkCachePreferences';
 
-export const VTK_SHARED_CONTENT_CACHE_MAX_ENTRIES = 4096;
+export const VTK_SHARED_CONTENT_CACHE_MAX_BYTES = VTK_CACHE_BROWSER_BYTE_BUDGET;
+export const VTK_SHARED_CONTENT_CACHE_CLEANUP_TARGET_BYTES = VTK_CACHE_BROWSER_CLEANUP_TARGET_BYTES;
 
 type ContentRequest = {
   controller: AbortController;
@@ -32,8 +38,27 @@ type ContentRequest = {
   settled: boolean;
 };
 
+type CachedContent = {
+  data: ResultFieldTimestepContentResponse;
+  sizeBytes: number;
+};
+
+export interface VtkRequestCacheStats {
+  byteSize: number;
+  maxByteSize: number;
+  cleanupTargetByteSize: number;
+  entryCount: number;
+  hits: number;
+  misses: number;
+  prefetchHits: number;
+  prefetchMisses: number;
+  inFlightHits: number;
+  evictions: number;
+}
+
 interface MetadataRequestOptions {
   refresh?: boolean;
+  onProgress?: (catalog: ResultFieldTimestepCatalog) => void;
 }
 
 function metadataKey(resultId: string, fieldName: string) {
@@ -61,25 +86,96 @@ function createAbortError() {
   return error;
 }
 
+function normalizeContentByteSize(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 0;
+  return Math.max(0, Math.trunc(value));
+}
+
+export function getVtkContentByteSize(data: ResultFieldTimestepContentResponse): number {
+  return normalizeContentByteSize(data.size_bytes)
+    + data.piece_files.reduce((total, piece) => (
+      total + normalizeContentByteSize(piece.size_bytes)
+    ), 0);
+}
+
 export class VtkRequestCache {
-  private maxContentEntries: number;
+  private maxContentBytes: number;
+
+  private cleanupTargetBytes: number;
 
   private readonly metadataRequests = new Map<string, Promise<ResultFieldTimestepCatalog>>();
 
   private readonly metadataCache = new Map<string, ResultFieldTimestepCatalog>();
 
+  private readonly partialMetadataCache = new Map<string, ResultFieldTimestepCatalog>();
+
+  private readonly metadataProgressListeners = new Map<
+    string,
+    Set<(catalog: ResultFieldTimestepCatalog) => void>
+  >();
+
   private readonly contentRequests = new Map<string, ContentRequest>();
 
-  private readonly contentCache = new Map<string, ResultFieldTimestepContentResponse>();
+  private readonly contentCache = new Map<string, CachedContent>();
 
-  constructor(maxContentEntries = VTK_SHARED_CONTENT_CACHE_MAX_ENTRIES) {
-    this.maxContentEntries = Math.max(1, Math.trunc(maxContentEntries));
+  private contentCacheBytes = 0;
+
+  private cacheHits = 0;
+
+  private cacheMisses = 0;
+
+  private prefetchCacheHits = 0;
+
+  private prefetchCacheMisses = 0;
+
+  private inFlightCacheHits = 0;
+
+  private cacheEvictions = 0;
+
+  private readonly statsListeners = new Set<() => void>();
+
+  private statsSnapshot: VtkRequestCacheStats;
+
+  constructor(
+    maxContentBytes = VTK_SHARED_CONTENT_CACHE_MAX_BYTES,
+    cleanupTargetBytes = VTK_SHARED_CONTENT_CACHE_CLEANUP_TARGET_BYTES,
+  ) {
+    this.maxContentBytes = Math.max(1, Math.trunc(maxContentBytes));
+    this.cleanupTargetBytes = Math.min(
+      this.maxContentBytes,
+      Math.max(1, Math.trunc(cleanupTargetBytes)),
+    );
+    this.statsSnapshot = this.createStatsSnapshot();
   }
 
-  setMaxContentEntries(maxContentEntries: number) {
-    this.maxContentEntries = Math.max(1, Math.trunc(maxContentEntries));
+  setMaxContentBytes(maxContentBytes: number) {
+    const nextMaxContentBytes = Math.max(1, Math.trunc(maxContentBytes));
+    if (nextMaxContentBytes === this.maxContentBytes) return;
+
+    this.maxContentBytes = nextMaxContentBytes;
+    this.cleanupTargetBytes = Math.min(this.cleanupTargetBytes, this.maxContentBytes);
     this.trimContentCache();
+    this.emitStats();
   }
+
+  setCleanupTargetBytes(cleanupTargetBytes: number) {
+    const nextCleanupTargetBytes = Math.min(
+      this.maxContentBytes,
+      Math.max(1, Math.trunc(cleanupTargetBytes)),
+    );
+    if (nextCleanupTargetBytes === this.cleanupTargetBytes) return;
+
+    this.cleanupTargetBytes = nextCleanupTargetBytes;
+    this.trimContentCache();
+    this.emitStats();
+  }
+
+  getStats = () => this.statsSnapshot;
+
+  subscribeToStats = (listener: () => void) => {
+    this.statsListeners.add(listener);
+    return () => this.statsListeners.delete(listener);
+  };
 
   getTimesteps(
     resultId: string,
@@ -92,6 +188,12 @@ export class VtkRequestCache {
       return Promise.resolve(cachedMetadata);
     }
 
+    if (options.onProgress) {
+      const listeners = this.metadataProgressListeners.get(key) ?? new Set();
+      listeners.add(options.onProgress);
+      this.metadataProgressListeners.set(key, listeners);
+    }
+
     const existingRequest = this.metadataRequests.get(key);
     if (existingRequest) return existingRequest;
 
@@ -101,6 +203,7 @@ export class VtkRequestCache {
         // 한다. files 순회는 lab 전체 파일 집계라 비용이 크므로(명세: 화면 진입 시 1회 권장),
         // refresh 폴링에서 total 이 캐시와 같으면 기존 label 을 재사용해 순회를 생략한다.
         const previousCatalog = this.metadataCache.get(key);
+        const partialCatalog = this.partialMetadataCache.get(key);
         if (
           previousCatalog
           && previousCatalog.total_timesteps === metadata.total_timesteps
@@ -114,22 +217,43 @@ export class VtkRequestCache {
           return catalog;
         }
 
+        const reusableLabels = (
+          previousCatalog
+          && metadata.total_timesteps > previousCatalog.total_timesteps
+        )
+          ? previousCatalog.timesteps
+          : partialCatalog?.total_timesteps === metadata.total_timesteps
+            ? partialCatalog.timesteps
+            : undefined;
         const timesteps = await listResultFieldTimestepLabels(
           resultId,
           fieldName,
           metadata.total_timesteps,
+          {
+            existingLabels: reusableLabels,
+            onPage: partialTimesteps => {
+              const partial: ResultFieldTimestepCatalog = {
+                ...metadata,
+                timesteps: partialTimesteps,
+              };
+              this.partialMetadataCache.set(key, partial);
+              this.metadataProgressListeners.get(key)?.forEach(listener => listener(partial));
+            },
+          },
         );
         const catalog: ResultFieldTimestepCatalog = {
           ...metadata,
           timesteps,
         };
         this.metadataCache.set(key, catalog);
+        this.partialMetadataCache.delete(key);
         return catalog;
       })
       .finally(() => {
         if (this.metadataRequests.get(key) === request) {
           this.metadataRequests.delete(key);
         }
+        this.metadataProgressListeners.delete(key);
       });
     this.metadataRequests.set(key, request);
     return request;
@@ -141,18 +265,47 @@ export class VtkRequestCache {
     timestep: number,
     params: GetResultFieldTimestepContentParams = {},
   ) {
+    const isPrefetch = params.priority === 'low';
     const includePieces = isElectricPotentialField(fieldName) || params.includePieces === true;
-    const key = contentKey(resultId, fieldName, timestep, includePieces);
-    const cachedContent = this.contentCache.get(key);
+    const requestedKey = contentKey(resultId, fieldName, timestep, includePieces);
+    const fullPieceKey = includePieces
+      ? null
+      : contentKey(resultId, fieldName, timestep, true);
+    const cachedKey = this.contentCache.has(requestedKey)
+      ? requestedKey
+      : fullPieceKey && this.contentCache.has(fullPieceKey)
+        ? fullPieceKey
+        : requestedKey;
+    const cachedContent = this.contentCache.get(cachedKey);
     if (cachedContent) {
       if (params.signal?.aborted) return Promise.reject(createAbortError());
-      this.contentCache.delete(key);
-      this.contentCache.set(key, cachedContent);
-      return Promise.resolve(cachedContent);
+      this.contentCache.delete(cachedKey);
+      this.contentCache.set(cachedKey, cachedContent);
+      if (isPrefetch) {
+        this.prefetchCacheHits += 1;
+      } else {
+        this.cacheHits += 1;
+      }
+      this.emitStats();
+      return Promise.resolve(cachedContent.data);
     }
 
-    let request = this.contentRequests.get(key);
+    let requestKey = requestedKey;
+    let request = this.contentRequests.get(requestedKey);
+    if (!request && fullPieceKey) {
+      const fullPieceRequest = this.contentRequests.get(fullPieceKey);
+      if (fullPieceRequest) {
+        requestKey = fullPieceKey;
+        request = fullPieceRequest;
+      }
+    }
     if (!request) {
+      if (isPrefetch) {
+        this.prefetchCacheMisses += 1;
+      } else {
+        this.cacheMisses += 1;
+      }
+      this.emitStats();
       const controller = new AbortController();
       const nextRequest: ContentRequest = {
         controller,
@@ -174,46 +327,128 @@ export class VtkRequestCache {
         });
       nextRequest.promise = loadContent
         .then(data => {
-          if (!nextRequest.cancelled) this.storeContent(key, data);
+          if (!nextRequest.cancelled) this.storeContent(requestedKey, data);
           return data;
         })
         .finally(() => {
           nextRequest.settled = true;
-          if (this.contentRequests.get(key) === nextRequest) {
-            this.contentRequests.delete(key);
+          if (this.contentRequests.get(requestedKey) === nextRequest) {
+            this.contentRequests.delete(requestedKey);
           }
         });
       request = nextRequest;
-      this.contentRequests.set(key, request);
+      requestKey = requestedKey;
+      this.contentRequests.set(requestedKey, request);
+    } else {
+      this.inFlightCacheHits += 1;
+      this.emitStats();
     }
 
-    return this.subscribe(key, request, params.signal);
+    return this.subscribe(requestKey, request, params.signal);
+  }
+
+  hasContent(
+    resultId: string,
+    fieldName: string,
+    timestep: number,
+    includePieces = true,
+  ) {
+    const requestedKey = contentKey(resultId, fieldName, timestep, includePieces);
+    if (this.contentCache.has(requestedKey)) return true;
+    if (includePieces) return false;
+
+    return this.contentCache.has(contentKey(resultId, fieldName, timestep, true));
+  }
+
+  recordDemandHit() {
+    this.cacheHits += 1;
+    this.emitStats();
+  }
+
+  invalidateContent(
+    resultId: string,
+    fieldName: string,
+    timestep: number,
+    includePieces = true,
+  ) {
+    const key = contentKey(resultId, fieldName, timestep, includePieces);
+    const cachedContent = this.contentCache.get(key);
+    if (!cachedContent) return;
+
+    this.contentCache.delete(key);
+    this.contentCacheBytes = Math.max(0, this.contentCacheBytes - cachedContent.sizeBytes);
+    this.emitStats();
   }
 
   clear() {
     this.metadataRequests.clear();
     this.metadataCache.clear();
+    this.partialMetadataCache.clear();
+    this.metadataProgressListeners.clear();
     this.contentRequests.forEach(request => {
       request.cancelled = true;
       request.controller.abort();
     });
     this.contentRequests.clear();
     this.contentCache.clear();
+    this.contentCacheBytes = 0;
+    this.cacheHits = 0;
+    this.cacheMisses = 0;
+    this.prefetchCacheHits = 0;
+    this.prefetchCacheMisses = 0;
+    this.inFlightCacheHits = 0;
+    this.cacheEvictions = 0;
+    this.emitStats();
   }
 
   private storeContent(key: string, data: ResultFieldTimestepContentResponse) {
+    const previous = this.contentCache.get(key);
+    if (previous) {
+      this.contentCacheBytes -= previous.sizeBytes;
+    }
+    const sizeBytes = getVtkContentByteSize(data);
     this.contentCache.delete(key);
-    this.contentCache.set(key, data);
+    this.contentCache.set(key, { data, sizeBytes });
+    this.contentCacheBytes += sizeBytes;
 
     this.trimContentCache();
+    this.emitStats();
   }
 
   private trimContentCache() {
-    while (this.contentCache.size > this.maxContentEntries) {
+    if (this.contentCacheBytes <= this.maxContentBytes) return;
+
+    while (this.contentCacheBytes > this.cleanupTargetBytes) {
       const oldestKey = this.contentCache.keys().next().value as string | undefined;
       if (oldestKey === undefined) break;
+      const oldestContent = this.contentCache.get(oldestKey);
       this.contentCache.delete(oldestKey);
+      this.contentCacheBytes = Math.max(
+        0,
+        this.contentCacheBytes - (oldestContent?.sizeBytes ?? 0),
+      );
+      this.cacheEvictions += 1;
     }
+  }
+
+  private createStatsSnapshot(): VtkRequestCacheStats {
+    return {
+      byteSize: this.contentCacheBytes,
+      maxByteSize: this.maxContentBytes,
+      cleanupTargetByteSize: this.cleanupTargetBytes,
+      entryCount: this.contentCache.size,
+      hits: this.cacheHits,
+      misses: this.cacheMisses,
+      prefetchHits: this.prefetchCacheHits,
+      prefetchMisses: this.prefetchCacheMisses,
+      inFlightHits: this.inFlightCacheHits,
+      evictions: this.cacheEvictions,
+    };
+  }
+
+  private emitStats() {
+    this.statsSnapshot = this.createStatsSnapshot();
+    this.statsListeners.forEach(listener => listener());
   }
 
   private subscribe(key: string, request: ContentRequest, signal?: AbortSignal) {
@@ -272,21 +507,40 @@ const VtkRequestCacheContext = createContext<VtkRequestCache | null>(null);
 
 export function VtkRequestCacheProvider({
   children,
-  maxContentEntries = VTK_SHARED_CONTENT_CACHE_MAX_ENTRIES,
+  maxContentBytes = VTK_SHARED_CONTENT_CACHE_MAX_BYTES,
+  cleanupTargetBytes = VTK_SHARED_CONTENT_CACHE_CLEANUP_TARGET_BYTES,
 }: {
   children: ReactNode;
-  maxContentEntries?: number;
+  maxContentBytes?: number;
+  cleanupTargetBytes?: number;
 }) {
   const cacheRef = useRef<VtkRequestCache | null>(null);
+  const cleanupTimerRef = useRef<number | null>(null);
   if (cacheRef.current === null) {
-    cacheRef.current = new VtkRequestCache(maxContentEntries);
-  } else {
-    cacheRef.current.setMaxContentEntries(maxContentEntries);
+    cacheRef.current = new VtkRequestCache(maxContentBytes, cleanupTargetBytes);
   }
 
   useEffect(() => {
+    cacheRef.current?.setMaxContentBytes(maxContentBytes);
+  }, [maxContentBytes]);
+
+  useEffect(() => {
+    cacheRef.current?.setCleanupTargetBytes(cleanupTargetBytes);
+  }, [cleanupTargetBytes]);
+
+  useEffect(() => {
     const cache = cacheRef.current;
-    return () => cache?.clear();
+    if (cleanupTimerRef.current !== null) {
+      window.clearTimeout(cleanupTimerRef.current);
+      cleanupTimerRef.current = null;
+    }
+
+    return () => {
+      cleanupTimerRef.current = window.setTimeout(() => {
+        cache?.clear();
+        cleanupTimerRef.current = null;
+      }, 0);
+    };
   }, []);
 
   return (
@@ -299,13 +553,32 @@ export function VtkRequestCacheProvider({
 export function useVtkRequestCache() {
   const sharedCache = useContext(VtkRequestCacheContext);
   const localCacheRef = useRef<VtkRequestCache | null>(null);
+  const localCleanupTimerRef = useRef<number | null>(null);
   if (localCacheRef.current === null) localCacheRef.current = new VtkRequestCache();
 
   useEffect(() => {
     if (sharedCache) return undefined;
     const localCache = localCacheRef.current;
-    return () => localCache?.clear();
+    if (localCleanupTimerRef.current !== null) {
+      window.clearTimeout(localCleanupTimerRef.current);
+      localCleanupTimerRef.current = null;
+    }
+
+    return () => {
+      localCleanupTimerRef.current = window.setTimeout(() => {
+        localCache?.clear();
+        localCleanupTimerRef.current = null;
+      }, 0);
+    };
   }, [sharedCache]);
 
   return sharedCache ?? localCacheRef.current;
+}
+
+export function useVtkRequestCacheStats(cache: VtkRequestCache): VtkRequestCacheStats {
+  return useSyncExternalStore(
+    cache.subscribeToStats,
+    cache.getStats,
+    cache.getStats,
+  );
 }

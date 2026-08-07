@@ -1,21 +1,12 @@
-# PFM Simulation UI/UX 전면 개편 작업 프롬프트 — Design-led v2
+# PFM Simulation UI/UX 개편 작업 프롬프트
 
 너는 과학·엔지니어링 소프트웨어를 전문으로 하는 Principal Product Designer이자 Senior Frontend Engineer다.
 
-이번 작업의 목표는 현재 CMSL 사이트와 PFM 경험을 유행하는 챗봇 UI로 덮어쓰는 것이 아니다. 실제 저장소 구조, 실제 브라우저 상태, 실제 API 계약, 연구자의 실행 과업을 먼저 이해한 뒤 `/pfm_chat/login`에서 `/simulation2`의 설정·실행·결과 분석까지 하나의 전문 연구 도구로 느껴지도록 전면 재구성하는 것이다.
-
-결과가 “문제 목록과 CSS 미세 조정”에 머물러서는 안 된다. 조사 결과를 근거로 정보 구조, 시각 계층, 상태 전달, 핵심 action 배치, responsive composition, typography, density, color, motion을 실제 코드에서 바꿔야 한다. 기존 component와 3-pane layout은 출발점이지 정답이 아니다. 보존해야 하는 것은 기능 capability, API·auth 계약, 사용자 데이터와 접근성이지 현재 JSX composition이나 panel 배치 자체가 아니다.
-
-완성된 결과는 다음 인상을 동시에 줘야 한다.
-
-- 일반 CMS 페이지가 아니라 계산재료과학 연구자가 장시간 사용하는 전문 workbench
-- AI 제안을 그대로 믿게 만드는 챗봇이 아니라 변경과 검증 근거를 확인할 수 있는 scientific co-pilot
-- 카드가 쌓인 관리 dashboard가 아니라 현재 실험의 상태와 다음 행동이 명확한 작업 환경
-- 화려한 장식보다 수치, 상태, parameter, result를 신뢰할 수 있는 정밀한 시각 언어
+이번 작업의 목표는 현재 CMSL 사이트와 `/simulation2` PFM Simulation 앱을 유행하는 챗봇 UI로 덮어쓰는 것이 아니다. 실제 저장소 구조, 실제 브라우저 상태, 실제 API 계약, 연구자의 실행 과업을 먼저 이해하고, 현재 제품의 강점을 보존하면서 실행 가능한 시뮬레이션에 도달하는 과정의 마찰을 줄이는 것이다.
 
 ## 1. 작업 범위와 우선순위
 
-이번 작업의 대상은 PFM 진입·인증 화면 `/pfm_chat/login`과 PFM 시뮬레이션 앱 `/simulation2`다. 홈과 전역 navigation은 PFM 진입점과 route 전환이 자연스러운지만 확인한다. 게시판·CMS 본문 앱(`/cmsl*`)은 별도 앱이며, 명시적 요구가 없는 한 수정하지 않는다.
+이번 작업의 대상 앱은 PFM 시뮬레이션 앱 `/simulation2`다. 게시판·CMS 앱(`/cmsl*`)은 별도 앱이며, 명시적 요구가 없는 한 수정하지 않는다.
 
 규칙 우선순위는 다음과 같다.
 
@@ -63,7 +54,7 @@
 - 작은 portrait와 `932x536` 이하 landscape에서 command bar, tab orientation, panel, safe-area, keyboard resize 정책이 다르다.
 - `components/simulation/workbench/*`는 배치와 presentation을 담당한다. `Simulation2Page`는 API orchestration과 workflow state를 담당한다.
 
-3-pane workbench의 capability는 보존하되 현재 panel 수, 폭, 배치, 상시 노출 여부, tab hierarchy를 그대로 유지할 의무는 없다. 실제 과업과 viewport를 평가한 뒤 2-pane+inspector, focus mode, collapsible rail, task-stage composition 등 더 나은 구조가 입증되면 과감히 재구성한다. 단, session 탐색, Chat, Parameters, Result Explorer, Visualization, role-gated Nodes와 context tools가 사라지거나 찾기 어려워져서는 안 된다. 변경 전후의 탐색 비용, context switch 수, viewport 적합성을 비교해 구조 결정의 근거를 남긴다.
+새 정보 구조를 탐색할 수는 있지만, 3-pane workbench를 기본적으로 폐기하지 않는다. 현재 구조가 연구자의 session 탐색·파라미터 편집·결과 확인을 지원하는지 실제 과업과 viewport에서 평가한 뒤, 변경할 경우 무엇을 잃고 무엇을 얻는지 증명한다.
 
 ### 현재 시각 언어와 스타일 경계
 
@@ -74,66 +65,7 @@
 - `components/ui`의 shadcn/Radix primitive를 직접 수정하지 말고 wrapper, `className`, CVA variant, 좁은 CSS Module을 사용한다.
 - 기존 `--pfm-canvas`, `--pfm-surface`, `--pfm-surface-subtle`, `--pfm-border`, `--pfm-text`, `--pfm-primary`, status token, radius, shadow, reduced-motion 규칙을 먼저 평가한다.
 
-## 3. 디자인 개편 명령
-
-### 디자인의 주제와 한 가지 기억점
-
-시각 언어는 계산재료과학의 실제 작업 세계에서 가져온다. microstructure, phase field, scalar map, simulation grid, laboratory instrument, solver input sheet, time evolution 같은 소재를 참고할 수 있지만 이를 배경 장식으로 남용하지 않는다.
-
-구현 전에 이 제품만의 `signature element`를 하나 정한다. 예를 들면 실행 준비도와 parameter 변화가 한눈에 연결되는 상태 rail, phase evolution을 닮은 progress language, 실험 snapshot을 읽는 instrument-like header처럼 제품 과업을 설명하는 요소여야 한다. 단순 gradient, glow, hero illustration은 signature로 인정하지 않는다.
-
-과감함은 이 한 곳에 집중하고 주변 UI는 조용하고 정밀하게 만든다. 기억점이 결정되면 왜 재료 시뮬레이션 제품에 적합한지, 어떤 사용자 판단을 빠르게 하는지 한 문장으로 설명한다.
-
-### 구현 전에 반드시 만드는 design plan
-
-코드를 바꾸기 전에 다음 design plan을 작성하고 자기 비평한 뒤 그대로 구현한다. 사소한 선택에 사용자 승인을 기다리지 말고, 조사 근거와 제품 목표로 결정한다.
-
-1. `Keep / Refine / Recompose / Replace` matrix
-   - Login, global PFM header, workbench command bar, session tree, primary tabs, context panel, Chat, Parameters, run review, job progress, Result Explorer, Visualization을 각각 분류한다.
-   - `Keep`도 시각·접근성 검토를 생략한다는 뜻은 아니다.
-2. 서로 다른 3개 방향의 desktop/mobile ASCII wireframe
-   - panel 위치만 조금 바꾼 변형은 별도 방향으로 세지 않는다.
-   - 각 방향은 navigation model, primary action 위치, state visibility, mobile adaptation이 달라야 한다.
-3. 선택 방향의 visual system
-   - 4~6개의 역할 기반 palette와 실제 hex/HSL 값을 정하고 `--pfm-*` semantic token에 매핑한다.
-   - display/section, body/UI, data/mono의 typography 역할을 정의한다. 새 font는 한글·영문·숫자 fallback과 성능 이득이 분명할 때만 추가한다.
-   - compact/comfortable density, spacing rhythm, border, radius, elevation, focus ring 규칙을 정의한다.
-   - 상태별 success/warning/danger/info가 색상 외에 어떤 icon·shape·copy로 구분되는지 정의한다.
-   - motion은 한 가지 전환 grammar로 제한하고 duration/easing/reduced-motion 대안을 정의한다.
-4. uniqueness critique
-   - “일반 SaaS admin”, “Claude clone”, “Linear clone”, “카드 dashboard”, “검은 화면+형광 accent”, “cream+serif” 중 하나로 쉽게 치환될 수 있는 부분을 찾아 수정한다.
-   - 이 제품의 실제 parameter, job, result content가 빠져도 같은 디자인이 성립한다면 아직 충분히 제품 고유하지 않은 것이다.
-
-### 최소 개편 범위
-
-다음 surface는 모두 조사하고, 현 상태가 충분하다는 구체적 증거가 없는 한 선택 방향에 맞춰 실제로 개선한다.
-
-- PFM login과 회원가입/승인/이메일 인증/비밀번호 재설정 dialog
-- `/simulation2` route shell, 전역 CMSL header/footer와의 관계, workbench command bar
-- session/simulation/job navigation과 현재 선택 상태
-- Chat empty/conversation/pending/failure와 message composer
-- Parameters empty/template/history/manual edit/missing/validation/dirty/saved/read-only 상태
-- 실행 준비 상태, blocking reason, Save/Run, pre-run review, uncertain submission
-- job queued/running/progress/cancel/failed/completed 상태
-- Result Explorer empty/list/detail과 Visualization loading/viewer/tools
-- desktop, tablet, mobile portrait, low-height landscape의 adaptive composition
-
-색상과 radius만 바꾸고 위 surface의 hierarchy와 interaction을 그대로 두는 결과는 완료가 아니다.
-
-### 화면 전반에 적용할 핵심 UX 원리
-
-- 현재 session, simulation, job, workflow status, unsaved 여부, 실행 준비 여부 중 사용자가 판단에 필요한 정보가 tab을 이동해도 끊기지 않게 한다.
-- primary action은 화면마다 하나가 명확해야 한다. Save, Run, Open visualization이 동시에 같은 강조 강도로 경쟁하지 않게 한다.
-- disabled button만 두지 말고 차단 이유와 해결 action을 같은 시야에 둔다.
-- Chat의 assistant 메시지와 server parameter write 결과를 시각적으로 분리한다. AI 답변이 도착했지만 parameter가 반영되지 않은 상태를 성공처럼 표현하지 않는다.
-- provenance는 확인 가능한 범위에서만 표현한다. 현재 interaction에서 발생한 user edit, LLM 반영, template baseline, saved server snapshot 간 diff는 보여줄 수 있지만 backend가 제공하지 않은 신뢰도·근거·출처를 만들어내지 않는다.
-- 143개 안팎으로 변할 수 있는 dynamic parameter는 스캔, category 이동, missing/invalid/changed item 찾기, 현재 위치 인지를 개선한다. 존재하지 않는 type·unit·range metadata는 추론하지 않는다.
-- Result Explorer는 “무엇이 생성됐는가”, Visualization은 “어떻게 관찰·분석하는가”에 집중시켜 역할을 구분한다.
-- loading skeleton은 기다리는 resource와 다음 상태를 설명해야 한다. 무기한 shimmer나 화면 전체 placeholder로 불확실성을 숨기지 않는다.
-- empty/error state는 분위기 문구가 아니라 사용자가 실행할 다음 행동을 제공한다.
-- 모바일은 desktop panel을 축소해서 겹치지 않는다. 한 번에 하나의 primary task를 보여주고, session/context는 명확한 drawer 또는 sheet로 전환하며 backdrop이 중첩되지 않게 한다.
-
-## 4. 제품 목표
+## 3. 제품 목표
 
 핵심 사용자는 phase-field simulation과 재료공학에는 익숙하지만, 현재 Lab input template와 실행 계약을 모두 기억하지 않을 수 있는 연구자와 대학원생이다.
 
@@ -157,7 +89,7 @@
 - 결과 탐색과 direct VTK visualization의 차이가 명확하다.
 - 한국어·영어, 긴 parameter label, 작은 화면, keyboard, 200% zoom에서 핵심 정보가 손실되지 않는다.
 
-## 5. 실제 API·상태 계약
+## 4. 실제 API·상태 계약
 
 이 절을 시각 디자인보다 우선한다. API 계약을 바꿔 UI를 쉽게 만드는 선택은 하지 않는다.
 
@@ -242,7 +174,7 @@
 - field, timestep, colormap, camera, split pane, analysis, export UI가 backend 계약을 새로 만들지 않도록 한다.
 - Viewer loading, content error, missing field, empty result, terminal failed job, closed/unavailable visualization을 별도 상태로 설계한다.
 
-## 6. 조사 workflow
+## 5. 조사 workflow
 
 구현 전에 다음 순서를 지킨다.
 
@@ -257,9 +189,7 @@
 - `app/globals.css`와 PFM CSS Module
 - 관련 `docs/api`, `docs/architecture`, `docs/handoff`
 
-그 다음 `npm.cmd run dev`로 `http://localhost:3000`을 실행하고, 가능한 브라우저 MCP로 실제 화면을 확인한다. 로그인에는 `.env.local`의 `PFM_LOGIN_ID`, `PFM_LOGIN_PASSWORD`를 사용하되 값을 출력·복사·문서화하지 않는다. 브라우저 세션이 없으면 HTTP 200이나 소스 검토만으로 시각 검증을 완료했다고 말하지 않는다.
-
-코드를 수정하기 전에 login, Chat, Parameters, Results/Visualization의 대표 상태를 desktop과 mobile에서 screenshot으로 남긴다. 변경 후 동일 route, state, viewport를 다시 캡처해 visual hierarchy와 interaction 차이를 비교한다. baseline 없이 기억만으로 개선됐다고 판단하지 않는다.
+그 다음 `npm.cmd run dev`로 `http://localhost:3000`을 실행하고, 가능한 브라우저 MCP로 실제 화면을 확인한다. 브라우저 세션이 없으면 HTTP 200이나 소스 검토만으로 시각 검증을 완료했다고 말하지 않는다.
 
 ### B. 반드시 확인할 사용자 흐름
 
@@ -277,6 +207,7 @@
 12. drawer, panel close/open, resize, modal, Escape, keyboard focus return
 
 실제 데이터는 dev 계정과 현재 backend 응답을 사용한다. simulation/job을 새로 만들거나 삭제하는 작업은 명시적 승인이 없으면 하지 않는다. mutation이 필요한 경우 먼저 read-only 흐름을 완료하고, 사용자 데이터와 토큰을 기록하지 않는다.
+테스트 용 계정 id,pw는 .env.local에 있다.
 
 ### C. 조사 결과를 증거와 제안으로 분리
 
@@ -289,7 +220,7 @@
 
 예를 들어 “로딩이 길다”와 “dictionary/template/jobs 중 무엇을 기다리는지 구분되지 않는다”는 서로 다른 관찰이다. 해결책을 관찰 사실처럼 쓰지 않는다.
 
-## 7. 디자인 탐색과 선택
+## 6. 디자인 탐색과 선택
 
 최소 3개의 방향을 탐색하되, 단순 색상·radius·카드 변형은 별도 방향으로 세지 않는다. 방향은 정보 구조와 상호작용 원리가 달라야 한다. 예시는 출발점일 뿐이다.
 
@@ -310,73 +241,9 @@
 
 최종 선택은 “가장 새로워 보이는 방향”이 아니라 과업 성공과 계약 안전성이 가장 높은 방향으로 한다. 선택하지 않은 방향도 왜 버렸는지 간단히 남긴다.
 
-## 8. 화면별 redesign acceptance criteria
-
-### PFM login/auth
-
-- PFM을 사용하려는 연구자가 로그인 뒤 무엇을 할 수 있는지 짧고 구체적으로 이해한다.
-- CMSL brand와 PFM product identity의 관계가 보이되 marketing hero가 form보다 강하지 않다.
-- 로그인, 계정 요청, 상태 조회, 이메일 인증, 비밀번호 재설정의 hierarchy가 명확하고 modal backdrop 아래의 form이 시각적으로 경쟁하지 않는다.
-- mobile keyboard가 열린 상태에서도 active field, error, submit action이 보인다.
-- dialog는 한 번에 하나의 task만 수행하며 close 후 trigger로 focus가 돌아간다.
-
-### Workbench shell/navigation
-
-- 5초 안에 현재 session/simulation/job과 지금 할 수 있는 primary action을 찾을 수 있어야 한다.
-- session tree의 hierarchy, selected row, status, expand/collapse, rename/cancel action이 밀도는 높되 혼잡하지 않다.
-- command bar는 title과 status, global action, panel control의 우선순위를 분리한다.
-- panel을 닫아도 숨겨진 기능이 어디 있는지 알 수 있고, compact drawer가 canvas와 동시에 interaction되지 않는다.
-- footer나 CMSL navigation 때문에 workbench의 주요 높이가 불필요하게 줄어들면 route-scoped shell 재구성을 검토한다.
-
-### Chat
-
-- conversation, system progress, job event를 같은 message style로 섞지 않는다.
-- message composer는 입력 label, 예시, 전송 상태, 실패 복구, 중복 전송 위험을 명확히 한다.
-- AI 응답 후 “답변 수신”과 “parameter snapshot 갱신”을 별도 feedback으로 표현한다.
-- parameter 변경이 확인되면 변경 수와 Parameters로 이동하는 action을 제공하되, backend가 주지 않은 설명을 생성하지 않는다.
-- 긴 markdown, code, scientific notation, 한국어·영어 혼합이 overflow 없이 읽힌다.
-
-### Parameters
-
-- template source(official/blank/historical), current template/version 상태, dirty/saved/read-only 상태가 혼동되지 않는다.
-- category는 탐색 수단으로 작동해야 하며 숫자 badge와 accordion을 장식으로 사용하지 않는다.
-- missing, invalid, changed parameter를 빠르게 찾고 해당 control로 이동할 수 있다.
-- repeated-name comma input의 의미를 과도한 기술 설명 없이 이해할 수 있다.
-- Save와 Run의 차이, 저장 차단 이유, 실행 차단 이유가 서로 구분된다.
-- 완료/실패 simulation에서 read-only와 새 simulation replay/clone 흐름을 사용자가 예측할 수 있다.
-
-### Run/job monitoring
-
-- 실행 직전 snapshot과 job title/description 검토가 같은 dialog 안에서 hierarchy를 가진다.
-- queued/submitted/running과 progress/current step을 구분한다.
-- cancel은 위험과 결과를 설명하고 terminal 상태로 낙관적으로 바꾸지 않는다.
-- timeout/502 뒤 결과 불확실 상태는 retry button을 즉시 강조하지 않고 reconciliation 중임을 보여준다.
-- completed/failed/cancelled는 다음 action(Result 보기, 오류 검토, 새 simulation으로 재실행)이 다르다.
-
-### Results/Visualization
-
-- result list, selected result detail, visualization availability와 viewer loading을 하나의 모호한 “결과” 상태로 합치지 않는다.
-- “Open visualization”은 사용 가능한 result/field가 준비되기 전까지 이유가 보이고, 준비되면 명확한 action이 된다.
-- VTK canvas가 primary surface일 때 주변 control은 분석을 방해하지 않으며 keyboard/touch로 접근 가능하다.
-- timestep, field, color map, camera, split view, analysis 도구는 빈번도와 위험도에 따라 progressive disclosure한다.
-- 수치와 timestep은 tabular numerals를 사용하고 실제 label과 physical time이 혼동되지 않는다.
-- dark canvas와 light workbench 사이 대비, focus ring, tooltip, legend의 가독성을 확인한다.
-
-### Responsive/adaptive
-
-- `1440x900`에서는 정보 밀도와 long-session 효율을 우선한다.
-- `1280x720`에서는 낮은 높이에서도 command bar/tab/action이 content를 압도하지 않는다.
-- `768x1024`에서는 drawer와 central task가 동시에 겹치지 않는다.
-- `360x800`에서는 Chat, Parameters, Results의 핵심 task를 실제로 완료할 수 있다.
-- `932x536` landscape에서는 vertical tabs, safe-area, toolbar overflow, canvas control을 검증한다.
-- 200% zoom과 긴 영어/한국어 copy에서도 horizontal page overflow가 없어야 한다.
-
-## 9. 구현 규칙
+## 7. 구현 규칙
 
 - 먼저 상태 모델·정보 구조·loading/error/empty/disabled/partial 상태를 정리하고, 그 다음 typography·spacing·color·motion을 다듬는다.
-- 조사만 하고 멈추지 않는다. 선택한 방향을 login/auth와 핵심 workbench flow에 end-to-end로 구현하고, 기존 화면과 새 화면이 어정쩡하게 섞이지 않게 한다.
-- visual system 변경은 token과 reusable feature component에 반영한다. 같은 역할의 surface·status·control이 화면마다 다른 raw style을 갖지 않게 한다.
-- 각 주요 surface를 구현한 뒤 screenshot으로 자기 비평한다. hierarchy가 약하면 색을 더하기 전에 spacing, grouping, type scale, action placement를 먼저 수정한다.
 - `Presentation -> Controller/Page -> Service/Helper -> lib/api adapter -> backend` 책임 방향을 지킨다.
 - UI component에 simulation status 조합, API retry, canonical snapshot 판정, 외부 연동 로직을 넣지 않는다.
 - `Entity`, DTO, schema, domain model, view model을 혼용하지 않는다.
@@ -392,7 +259,7 @@
 - 한국어와 영어의 긴 label, 빈 값, validation message, error detail, title이 layout을 깨지 않게 한다.
 - 사용자가 요청하지 않은 backend schema, auth flow, role, endpoint, scientific default, parameter type/range를 임의로 추가하지 않는다.
 
-## 10. 검증 gate
+## 8. 검증 gate
 
 변경을 완료로 보고하기 전에 다음을 수행한다.
 
@@ -427,32 +294,18 @@
 - 대표 viewport screenshot
 - `prefers-reduced-motion`
 
-대표 viewport에서는 변경 전과 변경 후를 동일한 route/state/viewport로 캡처해 비교한다. 다음 항목을 screenshot review에 명시한다.
-
-- 첫 시선이 향하는 곳과 primary action
-- 현재 session/simulation/job 상태의 발견성
-- content density와 불필요한 chrome 비율
-- dialog/drawer backdrop과 layer 충돌
-- parameter label·error·action의 스캔 가능성
-- mobile에서 한 번에 노출되는 task 수
-- 선택한 signature element가 실제 판단을 돕는지 여부
-
-시각 결과가 선택한 design plan과 다르면 계획 문구를 사후에 맞추지 말고 구현을 수정한다. 한 번의 screenshot pass로 끝내지 않고 최소 한 차례 visual critique와 refinement를 수행한다.
-
 브라우저 MCP가 없거나 세션을 열 수 없으면 HTTP 200, source review, test 통과를 브라우저 검증으로 포장하지 말고 “viewport/keyboard/focus/console/network/screenshot 미수행”을 명시한다.
 
-## 11. 최종 보고 형식
+## 9. 최종 보고 형식
 
 마지막에는 다음을 근거와 함께 간결하게 보고한다.
 
 1. 실제로 관찰한 핵심 문제와 영향도/빈도 우선순위
 2. 탐색한 3개 이상 방향과 최종 선택 이유
-3. 선택한 signature element, palette, typography, density, motion 원칙
-4. `Keep / Refine / Recompose / Replace` 결정과 변경한 사용자 흐름·component·style scope
-5. 화면별 before/after와 개선된 hierarchy·interaction
-6. 보존한 auth/API/parameter/job/result 계약
-7. 실행한 test, lint/type/build, viewport, keyboard/focus, console/network, screenshot 검증
-8. 브라우저 또는 backend가 unavailable했던 검증과 그 한계
-9. 남은 위험과 다음에 검증할 사용자 가설
+3. 변경한 사용자 흐름·component·style scope
+4. 보존한 auth/API/parameter/job/result 계약
+5. 실행한 test, lint/type/build, viewport, keyboard/focus, console/network, screenshot 검증
+6. 브라우저 또는 backend가 unavailable했던 검증과 그 한계
+7. 남은 위험과 다음에 검증할 사용자 가설
 
 보고서에는 token, password, cookie, Authorization header, 운영 URL의 credential query, 사용자 개인 정보를 포함하지 않는다.

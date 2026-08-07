@@ -1,5 +1,7 @@
 # /simulation2 실행·시각화 게이팅 작업 인수인계 (2026-07-31)
 
+> **[2026-08-06 계약 변경]** 이 문서의 simulation 복제 기반 재실행은 더 이상 현재 계약이 아니다. 저장된 canonical snapshot이 실행 가능하면 같은 `simulationId`에 여러 Job 이력을 순차적으로 만들 수 있지만 active Job은 최대 하나다. 현재 Job이 terminal이 된 뒤에만 다음 Job을 제출하며, 현재 규범은 `docs/architecture/flow.md`의 Sequential Job Submission Flow와 `docs/api/specification.md`를 따른다.
+
 > **[2026-07-31 후속 세션에서 완료]** 아래 §5 TODO 는 커밋 `831460d` 에서 모두 처리해
 > `박사님코드업데이트` 브랜치에 병합(`dd1809a`)했다. 이 문서는 당시 조사 기록으로 보존한다.
 > 실제 구현 결과는 `docs/architecture/flow.md`(Finished Simulation Rerun Flow, Dynamic Manual

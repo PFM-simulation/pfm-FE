@@ -15,7 +15,6 @@ import {
 describe('cmsUtils asset URL resolution', () => {
   const originalApiUrl = process.env.NEXT_PUBLIC_PFM_API_URL;
   const originalApiBaseUrl = process.env.NEXT_PUBLIC_PFM_API_BASE_URL;
-  const originalLegacyApiUrl = process.env.NEXT_PUBLIC_PFM_LLM_URL;
 
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -30,16 +29,10 @@ describe('cmsUtils asset URL resolution', () => {
     } else {
       process.env.NEXT_PUBLIC_PFM_API_BASE_URL = originalApiBaseUrl;
     }
-    if (originalLegacyApiUrl === undefined) {
-      delete process.env.NEXT_PUBLIC_PFM_LLM_URL;
-    } else {
-      process.env.NEXT_PUBLIC_PFM_LLM_URL = originalLegacyApiUrl;
-    }
   });
 
   it('resolves backend-relative CMS asset URLs with the configured API origin', () => {
     process.env.NEXT_PUBLIC_PFM_API_URL = 'http://localhost:8000/';
-    process.env.NEXT_PUBLIC_PFM_LLM_URL = '';
 
     expect(resolveCmsAssetUrl('/uploads/cms/image.png')).toBe('http://localhost:8000/uploads/cms/image.png');
     expect(resolveCmsHtmlAssetUrls('<p><img src="/media/cms/a.png" /></p>'))
@@ -65,7 +58,6 @@ describe('cmsUtils asset URL resolution', () => {
   it('uses the migration guide API base URL env name for CMS asset ids', () => {
     process.env.NEXT_PUBLIC_PFM_API_URL = '';
     process.env.NEXT_PUBLIC_PFM_API_BASE_URL = 'http://localhost:1557/';
-    process.env.NEXT_PUBLIC_PFM_LLM_URL = '';
 
     expect(resolveCmsAssetContentUrl(14)).toBe('http://localhost:1557/api/v1/cms/assets/14/content');
   });

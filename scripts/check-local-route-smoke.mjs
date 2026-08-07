@@ -15,7 +15,7 @@ const FAIL_ON_CONSOLE_ERROR = process.env.ROUTE_SMOKE_FAIL_ON_CONSOLE_ERROR === 
 const FAIL_ON_RESOURCE_ERROR = process.env.ROUTE_SMOKE_FAIL_ON_RESOURCE_ERROR === '1';
 const activePfmApiUrl =
   process.env.NEXT_PUBLIC_PFM_API_URL ||
-  process.env.NEXT_PUBLIC_PFM_LLM_URL ||
+  process.env.NEXT_PUBLIC_PFM_API_BASE_URL ||
   DUMMY_PFM_API_URL;
 
 const providedBaseUrl = process.env.ROUTE_SMOKE_BASE_URL;
@@ -92,7 +92,7 @@ function startLocalServer() {
         ...process.env,
         NEXT_PUBLIC_PFM_API_URL:
           process.env.NEXT_PUBLIC_PFM_API_URL ||
-          process.env.NEXT_PUBLIC_PFM_LLM_URL ||
+          process.env.NEXT_PUBLIC_PFM_API_BASE_URL ||
           DUMMY_PFM_API_URL,
       },
       stdio: ['ignore', 'pipe', 'pipe'],

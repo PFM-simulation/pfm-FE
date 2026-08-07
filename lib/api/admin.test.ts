@@ -36,7 +36,7 @@ function fetchMock() {
 }
 
 function apiUrl(path: string): string {
-  return `https://pfm.example.com${path}`;
+  return path;
 }
 
 describe('PFM admin API helpers', () => {

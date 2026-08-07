@@ -30,7 +30,7 @@ function fetchMock() {
 }
 
 function apiUrl(path: string): string {
-  return `https://pfm.example.com${path}`;
+  return path;
 }
 
 async function openSignupDialog() {

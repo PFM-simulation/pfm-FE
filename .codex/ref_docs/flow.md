@@ -190,7 +190,7 @@
 20. `GET /api/v1/simulations/{simulationId}/input-preview`는 먼저 legacy snapshot을 자동 이관하고, 저장된 request JSON과 두 version, parameter 개수, non-null 값 개수인 `suppliedValueCount` 요약을 반환한다. 이관 실패 시 과거 preview cache를 최신 request로 노출하지 않는다. 상세 기본값도 non-null 값에 포함되므로 이를 사용자 override 개수로 해석하지 않는다.
 21. 실제 `AA_PFM_input.TXT`, 최신 identity/dictionary version, 제공된 template version과 현재 raw file 일치, case baseline과 runtime dependency 검증은 Lab Server 책임이다.
 22. `PATCH /api/v1/simulations/{simulationId}`는 기존 채팅/LLM typed 입력을 부분 merge한 뒤 canonical로 자동 이관해 같은 CAS에 저장한다. 제목만 수정해도 기존 legacy row를 먼저 이관한다. 기존 계약대로 `queued`/`running`만 수정 금지 상태이며 `completed`/`failed`도 수정할 수 있다. 이미 canonical인 row의 parameter 값 교체는 전용 PUT을 사용한다.
-23. Dictionary, input template list/detail과 TDB catalog는 API 서버가 공개 Lab Gateway의 동일 경로를 API key, 고정 30초 timeout과 읽기 재시도 정책으로 호출한다. TDB catalog는 최소 한 개의 안전한 `.TDB`/`.TXT` exact 파일명이 대소문자 비구분 순서로 정렬된 계약까지 검증한다. 정상 응답만 camelCase DTO로 변환하고, 연결 실패·timeout·Lab `503`은 retryable 정보를 보존한 `503`, 그 밖의 upstream 또는 응답 계약 오류는 `502`로 변환한다. PUT 및 access-triggered migration은 live dictionary/detail을 공유하고, TDB catalog는 목록 조회와 non-null job 선택 검증에만 사용한다.
+23. Dictionary, input template list/detail과 TDB catalog·preview·capabilities는 API 서버가 공개 Lab Gateway의 동일 경로를 API key, 고정 30초 timeout과 읽기 재시도 정책으로 호출한다. TDB catalog는 최소 한 개의 안전한 `.TDB`/`.TXT` exact 파일명이 대소문자 비구분 순서로 정렬된 계약까지 검증한다. TDB preview/capabilities는 안전한 단일 파일명만 URL-encoding해 호출하고 요청·응답 파일명 일치, UTF-8 원문 byte 크기, 원소·상 count와 상별 원소의 전체 원소 포함 관계까지 검증한다. 정상 응답만 camelCase DTO로 변환하고, 상세 resource의 Lab `404`는 `THERMODYNAMIC_DATABASE_NOT_FOUND`, 연결 실패·timeout·Lab `503`은 retryable 정보를 보존한 `503`, 그 밖의 upstream 또는 응답 계약 오류는 `502`로 변환한다. PUT 및 access-triggered migration은 live dictionary/detail을 공유하고, TDB catalog는 목록 조회와 non-null job 선택 검증에만 사용한다.
 24. HTTP 요청/응답 및 업스트림 오류 로그에서는 `parameters[].value`, input preview 원문과 Lab 422의 `input`/`actual` runtime literal을 마스킹한다. 두 version, parameter 개수와 `supplied_value_count`만 운영 요약으로 남긴다.
 
 ## 실행 작업 생성 및 취소 흐름
@@ -240,11 +240,11 @@
 
 ## Dohyen 추가 분석 흐름
 
-1. 사용자는 일반 결과 field 파일 목록의 `items[].timestep` 중 실제 output timestep을 선택해 `POST /api/v1/results/{resultId}/derived-outputs/dohyen`으로 분석을 요청한다.
-2. `ResultController -> WorkbenchResultService`는 결과 접근 권한과 연결된 Lab 작업을 확인한 뒤, 공개 Lab Gateway `POST /api/v1/pfm/users/{userUuid}/simulations/{labJobId}/derived-outputs/dohyen`에 `output_timestep`만 전송한다. 생성 요청은 응답 유실 시 중복 분석을 만들 수 있으므로 자동 재시도하지 않는다.
+1. 사용자는 `completed` 또는 `stopped` 일반 결과 작업의 field 파일 목록 `items[].timestep` 중 실제 output timestep을 선택해 `POST /api/v1/results/{resultId}/derived-outputs/dohyen`으로 분석을 요청한다. `stopped` 작업은 Lab의 선택 timestep input artifact 검증을 통과해야 한다.
+2. `ResultController -> WorkbenchResultService`는 결과 접근 권한과 연결된 Lab 작업을 확인한 뒤, 공개 Lab Gateway `POST /api/v1/pfm/users/{userUuid}/simulations/{labJobId}/derived-outputs/dohyen`에 `output_timestep`만 전송한다. terminal 상태 및 `stopped` artifact 검증은 Lab 계약에 따라 upstream이 판단하며, 생성 요청은 응답 유실 시 중복 분석을 만들 수 있으므로 자동 재시도하지 않는다.
 3. 응답의 simulation/tool/source timestep/status URL/content URL/provenance를 요청 대상과 대조한 뒤, 공개 allowlist lifecycle DTO만 반환한다. 이 과정은 기존 simulation, job, result, 일반 시각화 세션을 변경하거나 취소하지 않으며 DB에 Dohyen 상태를 저장하지 않는다.
 4. 프론트는 같은 result ID와 timestep으로 `GET /api/v1/results/{resultId}/derived-outputs/dohyen/{outputTimestep}`을 폴링한다. API 서버는 매 호출에서 Lab 상태를 다시 조회하고 nullable lifecycle/error 값을 검증·정제한다.
-5. 상태가 `completed`이면 프론트는 content endpoint를 호출한다. 서버는 Lab 본문에서 사용자·작업·timestep identity, 고정 field `ElectricPotential_V`, PVTR/VTR shape를 검증하고 일반 결과 content DTO와 같은 형식으로 반환한다.
+5. 상태가 `completed`이면 프론트는 content endpoint를 호출한다. 서버는 Lab 본문에서 작업·`tool=dohyen`·`source_timestep` identity, 고정 field `ElectricPotential_V`, PVTR/VTR shape를 검증하고 `tool`, `sourceTimestep`을 보존한 Dohyen 전용 content DTO로 반환한다.
 6. 프론트는 이 본문을 일반 simulation 결과와 같은 방식으로 별도 팝업 시각화에 사용한다. 분석이 `queued`, `running`, `failed`이면 content 요청은 `409`로 변환하며, 원본 simulation을 취소하거나 기존 뷰를 닫지 않는다.
 
 ## 부분 결과 폴링 흐름
@@ -273,3 +273,14 @@
 10. export status/cancel은 전체 Export Job의 progress/planned frames/partial/files/environment/lifecycle timestamp/error 타입과 file item shape를 검증한다. manifest는 version, source identity, lifecycle, request/environment, files/logs와 timestamp/null shape까지 검증하고 request snapshot을 type별 공개 DTO로 재검증해 미정의 top-level/nested key를 거부한다. 불일치하면 로컬 상태를 갱신하지 않고 `502`다.
 11. export/manifest/cancel 공개 JSON은 문서화된 top-level/nested allowlist만 남기고 `session_id`, `user_uuid`, `simulation_id`, `environment`, 내부 경로/URL과 미정의 필드를 재귀 제거한다. 개별 artifact 다운로드는 안전한 상대 경로인지 확인한 뒤 같은 export job의 검증된 manifest `files[].relative_path` exact member인 경우에만 파일 Gateway를 호출한다. 단일 파일은 manifest의 media type/size/optional SHA-256와 대조하고, 여러 파일의 전체 다운로드는 non-empty ZIP만 허용하며 manifest와 불일치하는 JSON/HTML 오류 문서나 다른 metadata 불일치는 `502`로 거부한다. manifest가 JSON artifact를 선언한 경우에는 일치하는 정상 JSON을 허용한다. artifact/manifest 본문은 DB에 저장하지 않으며 export create timeout을 blind retry하지 않는다.
 12. 직접 Trame viewer/WebSocket URL과 internal ID는 브라우저에 전달하지 않는다. 인증된 viewer relay가 별도로 제공되기 전까지 `viewerUrl`은 `null`이고 공개 WebSocket은 `/api/v1/visualizations/{visualizationId}/ws`만 사용한다.
+
+## Frontend 참고 문서 동기화 흐름
+
+1. `main-clone` worktree에서 `git pull`을 실행하면 upstream으로 설정된 `origin/main`을 rebase 없이 merge한다. `main` 브랜치 자체에는 자동화 파일이나 동기화 commit을 추가하지 않는다.
+2. 갱신한 `main-clone`을 push했으며 변경 범위에 `docs/**`가 포함되면 `sync-frontend-reference-docs.yml`이 시작된다. workflow 파일 자체의 최초 push 또는 수정도 초기 동기화를 위해 트리거한다.
+3. workflow는 source 문서가 비어 있지 않은지와 Markdown 줄 시작 conflict marker가 없는지 검사한다.
+4. GitHub App installation token으로 `PFM-simulation/pfm-FE`의 `dev`를 checkout하고 backend `docs/` 전체를 `.codex/ref_docs/pfm-api-server/`에 미러링한다. 생성 경로 안의 삭제만 허용한다.
+5. 기존 frontend 경로 네 개를 호환 별칭으로 갱신한 뒤 whitespace 오류, conflict marker, 자동화 소유 경계 이탈을 검사한다.
+6. target diff가 있으면 `automation/sync-pfm-api-docs`를 안전한 lease 조건으로 갱신하고 `dev` 대상 pull request를 생성하거나 기존 pull request를 갱신한다. diff가 없으면 commit과 PR 쓰기를 생략한다.
+7. 성공, 무변경, 실패 모두 source commit, 변경 문서, Actions 실행 링크, 가능한 경우 frontend PR 링크를 Slack frontend 채널에 전송한다.
+8. GitHub App 또는 Slack secret이 없거나 권한이 부족하면 workflow를 실패시켜 연동이 완료된 것처럼 처리하지 않는다.

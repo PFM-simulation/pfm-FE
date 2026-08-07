@@ -1472,6 +1472,127 @@ Error:
 - `UPSTREAM_LAB_ERROR`: Lab catalog source 조회 실패
 - `UPSTREAM_LAB_CONTRACT_ERROR`: Lab catalog 응답 shape, count, 정렬 또는 파일명 불변식 위반
 
+## GET /api/v1/thermodynamic-databases/{tdbFile}/preview
+
+설명:
+현재 Lab catalog에 있는 선택 TDB 파일의 원문을 UTF-8 text와 원본 metadata로 반환한다. 이 API는 TDB 파일을 DB에 저장하거나 수정하지 않는 read-only proxy이며, 실행 template·alloy family와의 과학적 호환성을 추론하지 않는다.
+
+Request Path:
+- `tdbFile` (`string`, required): 목록 API가 반환한 exact `.TDB` 또는 `.TXT` 파일명. 경로 구분자, 줄바꿈, 앞뒤 공백을 포함한 값은 Lab 호출 전에 찾을 수 없음으로 처리한다.
+
+Request Query:
+- 없음
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+
+```json
+{
+  "tdbFile": "Al2022_GIGA_pycalphad.TXT",
+  "content": "ELEMENT AL ...",
+  "contentEncoding": "utf-8",
+  "mediaType": "text/plain",
+  "sizeBytes": 1048576
+}
+```
+
+Response Fields:
+- `tdbFile`: 요청한 exact TDB 파일명
+- `content`: source bytes를 변형 없이 UTF-8로 decode한 전체 TDB text
+- `contentEncoding`: 항상 `utf-8`
+- `mediaType`: 항상 `text/plain`
+- `sizeBytes`: 원본 TDB 파일의 byte 크기
+
+현재 구현 규칙:
+- API 서버는 공개 Lab Gateway `GET /api/v1/thermodynamic-databases/{tdb_file}/preview`를 API key, 고정 30초 timeout과 조회 재시도 정책으로 호출한다.
+- 외부 요청 path의 파일명은 단일 path segment인지 검증한 뒤 URL encoding하며, Lab response의 `tdb_file`이 요청값과 정확히 같아야 한다.
+- Lab snake_case field를 공개 camelCase DTO로 변환하고, `contentEncoding`, `mediaType`, `sizeBytes == len(content UTF-8 bytes)`를 포함한 exact response shape를 검증한다.
+- 운영 로그에는 `tdb_file`, `size_bytes`만 기록하며 TDB 원문은 기록하지 않는다.
+
+Status Code:
+- `200`: 조회 및 upstream 계약 검증 성공
+- `401`: 인증 실패
+- `404`: 안전하지 않거나 현재 Lab catalog에 없는 TDB 파일
+- `502`: Lab source 실패 또는 응답 계약 불일치
+- `503`: Lab Gateway 연결 실패, timeout, Lab `503` 또는 adapter 응답 부재
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `THERMODYNAMIC_DATABASE_NOT_FOUND`: 안전하지 않은 파일명 또는 Lab preview `404`
+- `LAB_THERMODYNAMIC_DATABASE_UNAVAILABLE`: Lab TDB 상세 정보를 일시적으로 조회할 수 없거나 adapter 응답 객체를 확인할 수 없음
+- `UPSTREAM_LAB_ERROR`: Lab TDB preview source 조회 실패
+- `UPSTREAM_LAB_CONTRACT_ERROR`: Lab preview의 root shape, 파일명, encoding, media type 또는 byte 크기 불변식 위반
+
+## GET /api/v1/thermodynamic-databases/{tdbFile}/capabilities
+
+설명:
+선택 TDB가 선언한 전체 원소와 상, 그리고 각 상이 허용하는 원소 목록을 반환한다. 응답은 TDB 선언의 read-only view이며, 특정 simulation template 또는 alloy가 과학적으로 호환되는지 보증하지 않는다.
+
+Request Path:
+- `tdbFile` (`string`, required): 목록 API가 반환한 exact `.TDB` 또는 `.TXT` 파일명. preview와 같은 안전한 단일 path segment 조건을 적용한다.
+
+Request Query:
+- 없음
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+
+```json
+{
+  "tdbFile": "Al2022_GIGA_pycalphad.TXT",
+  "elementCount": 3,
+  "elements": ["AL", "SI", "MG"],
+  "phaseCount": 2,
+  "phases": ["LIQUID", "FCC_A1"],
+  "phaseCapabilities": [
+    {
+      "phase": "LIQUID",
+      "elementCount": 3,
+      "elements": ["AL", "SI", "MG"]
+    },
+    {
+      "phase": "FCC_A1",
+      "elementCount": 2,
+      "elements": ["AL", "SI"]
+    }
+  ]
+}
+```
+
+Response Fields:
+- `tdbFile`: 요청한 exact TDB 파일명
+- `elementCount`: `elements` 길이
+- `elements`: TDB `ELEMENT` 선언 순서의 unique 원소 목록. `VA`, `/-`는 포함하지 않는다.
+- `phaseCount`: `phases` 길이
+- `phases`: TDB `PHASE` 선언 순서의 unique 상 목록. optional `:type` suffix는 포함하지 않는다.
+- `phaseCapabilities`: `phases`와 같은 순서의 상별 capability 목록
+- `phaseCapabilities[].phase`: 대응하는 상 이름
+- `phaseCapabilities[].elementCount`: 해당 상 `elements` 길이
+- `phaseCapabilities[].elements`: 해당 상이 `CONSTITUENT` 또는 `CONST` 선언에서 허용하는 TDB 전체 원소의 unique 목록
+
+현재 구현 규칙:
+- API 서버는 공개 Lab Gateway `GET /api/v1/thermodynamic-databases/{tdb_file}/capabilities`를 API key, 고정 30초 timeout과 조회 재시도 정책으로 호출한다.
+- Lab snake_case field를 공개 camelCase DTO로 변환하고, root·상 capability의 exact field set, count/array 길이, unique 이름, `phaseCapabilities`와 `phases`의 순서 일치, 상별 원소의 전체 `elements` 포함 관계를 검증한다.
+- 운영 로그에는 TDB 파일명과 원소·상 count만 기록하며 원소/상 전체 목록은 기록하지 않는다.
+
+Status Code:
+- `200`: 조회 및 upstream 계약 검증 성공
+- `401`: 인증 실패
+- `404`: 안전하지 않거나 현재 Lab catalog에 없는 TDB 파일
+- `502`: Lab source 실패 또는 응답 계약 불일치
+- `503`: Lab Gateway 연결 실패, timeout, Lab `503` 또는 adapter 응답 부재
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `THERMODYNAMIC_DATABASE_NOT_FOUND`: 안전하지 않은 파일명 또는 Lab capabilities `404`
+- `LAB_THERMODYNAMIC_DATABASE_UNAVAILABLE`: Lab TDB 상세 정보를 일시적으로 조회할 수 없거나 adapter 응답 객체를 확인할 수 없음
+- `UPSTREAM_LAB_ERROR`: Lab TDB capabilities source 조회 실패
+- `UPSTREAM_LAB_CONTRACT_ERROR`: Lab capabilities의 root shape, count, 순서, 상별 원소 참조 불변식 위반
+
 ## POST /api/v1/simulations
 
 설명:
@@ -3488,7 +3609,7 @@ Error:
 ## POST /api/v1/results/{resultId}/derived-outputs/dohyen
 
 설명:
-완료된 일반 시뮬레이션 결과에서 사용자가 선택한 실제 output timestep 하나를 Dohyen 심화 분석 도구에 비동기로 요청한다. 이 요청은 기존 simulation, job, result 레코드와 일반 시각화 세션을 수정하거나 취소하지 않는다.
+terminal 상태(`completed` 또는 `stopped`)인 일반 시뮬레이션 결과에서 사용자가 선택한 실제 output timestep 하나를 Dohyen 심화 분석 도구에 비동기로 요청한다. `stopped` 작업은 선택 timestep의 입력 artifact 검증을 통과해야 한다. 이 요청은 기존 simulation, job, result 레코드와 일반 시각화 세션을 수정하거나 취소하지 않는다.
 
 Request Path:
 - `resultId` (`string`, required): 결과 UUID
@@ -3514,6 +3635,7 @@ Response `202 Accepted`:
   "physicalTime": 0.444458924107473,
   "status": "queued",
   "createdAt": "2026-08-04T00:00:00Z",
+  "updatedAt": "2026-08-04T00:00:00Z",
   "startedAt": null,
   "completedAt": null,
   "errorCode": null,
@@ -3525,12 +3647,14 @@ Response Fields:
 - `outputTimestep`: 요청한 원본 output timestep label
 - `physicalTime`: 원본 output의 물리 경과 시간. Lab 응답에 없으면 `null`
 - `status`: `queued`, `running`, `completed`, `failed` 중 하나
-- `createdAt`, `startedAt`, `completedAt`: Lab이 제공한 분석 lifecycle 시각. 값이 없으면 `null`
+- `createdAt`, `updatedAt`: Lab이 제공한 필수 분석 lifecycle 시각
+- `startedAt`, `completedAt`: Lab이 제공한 선택 분석 lifecycle 시각. 값이 없으면 `null`
 - `errorCode`, `errorMessage`: `failed` 상태에서 Lab이 제공한 오류 정보. 내부 경로·자격 증명·비공개 식별자는 제거한다.
 
 현재 구현 규칙:
 - 결과 접근 권한과 결과에 연결된 Lab 실행 작업 식별자를 먼저 검증한다.
 - API 서버는 Lab Gateway `POST /api/v1/pfm/users/{user_uuid}/simulations/{lab_job_id}/derived-outputs/dohyen`에 `{ "output_timestep": <outputTimestep> }`만 전송한다.
+- Lab Server가 원본 작업의 terminal 상태와, `stopped` 작업의 선택 timestep 입력 artifact를 검증한다. API 서버는 로컬 완료 상태만으로 요청을 차단하지 않는다.
 - 원격 분석 작업 생성은 자동 재시도하지 않는다. timeout 또는 응답 유실 시 새 분석을 추정해 재요청하지 않고 오류로 반환한다.
 - Lab의 `simulation_id`, `tool`, source timestep, status/content URL, provenance는 요청 대상과 계약이 일치하는지 검증에만 사용하며 공개 응답에는 포함하지 않는다.
 - lifecycle 상태는 DB에 저장하지 않는다. 이후 상태·본문 조회는 같은 `resultId`와 `outputTimestep`으로 Lab을 다시 호출한다.
@@ -3540,7 +3664,7 @@ Status Code:
 - `401`: 인증 실패
 - `403`: 접근 권한 없음
 - `404`: 결과, 연결된 Lab 작업 또는 선택 timestep 없음
-- `409`: 원본 simulation이 완료되지 않아 분석을 시작할 수 없음
+- `409`: 원본 simulation이 `completed` 또는 `stopped` 상태가 아니거나, `stopped` 작업의 선택 timestep artifact 검증에 실패함
 - `422`: 요청 본문 형식 오류
 - `502`: Lab 분석 요청 또는 응답 계약 검증 실패
 
@@ -3590,7 +3714,7 @@ Error:
 ## GET /api/v1/results/{resultId}/derived-outputs/dohyen/{outputTimestep}/content
 
 설명:
-완료된 Dohyen 분석의 PVTR/VTR XML 본문을 기존 결과 timestep 시각화 API와 동일한 형식으로 조회한다.
+완료된 Dohyen 분석의 전용 PVTR/VTR XML 본문을 조회한다. 일반 결과 output content와 달리 `tool`과 `sourceTimestep`을 보존하며, top-level `userUuid`와 `timestep`은 반환하지 않는다.
 
 Request Path:
 - `resultId` (`string`, required): 결과 UUID
@@ -3607,27 +3731,29 @@ Response `200 OK`:
 
 ```json
 {
+  "tool": "dohyen",
+  "sourceTimestep": 10000,
   "field": "ElectricPotential_V",
-  "timestep": 10000,
-  "physical_time": 0.444458924107473,
+  "physicalTime": 0.444458924107473,
   "filename": "ElectricPotential_V_00010000.pvtr",
   "content": "<VTKFile></VTKFile>",
-  "content_encoding": "utf-8",
-  "media_type": "application/xml",
-  "size_bytes": 18,
-  "piece_files": [],
-  "total_piece_files": 0
+  "contentEncoding": "utf-8",
+  "mediaType": "application/xml",
+  "sizeBytes": 18,
+  "pieceFiles": [],
+  "totalPieceFiles": 0
 }
 ```
 
 Response Fields:
-- 일반 `GET /api/v1/results/{resultId}/fields/{fieldName}/timesteps/{timestep}/content`의 모든 response field와 동일하다.
+- `tool`: 항상 `dohyen`인 파생 분석 결과 식별자다.
+- `sourceTimestep`: 원본 `iP1`의 실제 output timestep label이다.
 - `field`: Dohyen 계약에 따라 항상 `ElectricPotential_V`다.
-- `timestep`: 분석을 요청한 실제 output timestep label이다.
+- `pieceFiles`: root PVTR가 참조하는 VTR XML 목록이다. 각 항목은 `fileRole`, `filename`, `content`, `contentEncoding`, `mediaType`, `sizeBytes`를 가진다.
 
 현재 구현 규칙:
 - API 서버는 Lab Gateway `GET /api/v1/pfm/users/{user_uuid}/simulations/{lab_job_id}/derived-outputs/dohyen/{output_timestep}/content`에 `include_pieces`를 전달한다.
-- Lab 응답의 사용자, 작업, `ElectricPotential_V`, timestep identity와 PVTR/VTR shape를 검증한다. `user_uuid`, `simulation_id`와 Lab 내부 경로·URL은 공개하지 않는다.
+- Lab 응답의 작업, `tool=dohyen`, `source_timestep`, `ElectricPotential_V`와 PVTR/VTR shape를 Dohyen 전용 DTO로 검증한다. `user_uuid`는 Dohyen content 계약에 없으므로 요청 컨텍스트의 소유권 검증에만 사용하며, `simulation_id`와 Lab 내부 경로·URL은 공개하지 않는다.
 - 본문은 DB에 저장하지 않는다. 프론트는 일반 결과 PVTR/VTR 응답과 같은 방식으로 팝업 시각화를 렌더링한다.
 
 Status Code:

@@ -163,7 +163,7 @@ export function VisualizationContextPanel({
           <div
             ref={onTimestepControlsPortalElementChange}
             data-testid="timestep-controls-portal"
-            className="min-h-[52px] rounded-[var(--pfm-radius-panel,0.75rem)] bg-[var(--pfm-surface-inset,#f8fafc)] p-1"
+            className="min-h-[196px] rounded-[var(--pfm-radius-panel,0.75rem)] bg-[var(--pfm-surface-inset,#f8fafc)] p-1"
           />
         </section>
 

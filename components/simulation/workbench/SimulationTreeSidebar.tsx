@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Circle,
   Clock,
   Check,
   Loader,
@@ -74,7 +73,6 @@ interface SimulationTreeSidebarProps {
   actionsDisabled?: boolean;
   onSelectSession: (sessionId: string) => void;
   onNewSession: () => void;
-  onSelectSimulation: (simulation: SimulationSummary) => void;
   onCancelJob: (jobId: string) => void;
   onRenameJob?: (jobId: string, title: string) => Promise<void>;
   onDeletedSession?: (
@@ -86,18 +84,6 @@ interface SimulationTreeSidebarProps {
     updated: UpdateChatSessionResponse,
   ) => void;
 }
-
-const SIMULATION_STATUS_META: Record<
-  SimulationStatus,
-  { label: string; className: string; Icon: ComponentType<{ className?: string }> }
-> = {
-  draft: { label: '초안', className: 'text-[var(--pfm-text-muted,#64748b)]', Icon: Circle },
-  ready: { label: '준비', className: 'text-[var(--pfm-status-info,#1170bd)]', Icon: Circle },
-  queued: { label: '대기', className: 'text-[var(--pfm-status-warning,#a15c07)]', Icon: Clock },
-  running: { label: '실행', className: 'text-[var(--pfm-status-info,#1170bd)]', Icon: Loader },
-  completed: { label: '완료', className: 'text-[var(--pfm-status-success,#166a4f)]', Icon: CheckCircle2 },
-  failed: { label: '실패', className: 'text-[var(--pfm-status-danger,#b23b47)]', Icon: XCircle },
-};
 
 const JOB_STATUS_META: Record<
   JobStatus,
@@ -238,7 +224,6 @@ function SimulationTreeSidebarContent({
   actionsDisabled = false,
   onSelectSession,
   onNewSession,
-  onSelectSimulation,
   onCancelJob,
   onRenameJob,
   onDeletedSession,
@@ -410,10 +395,6 @@ function SimulationTreeSidebarContent({
       sessions,
       simulations,
     ],
-  );
-  const simulationSummaryById = useMemo(
-    () => new Map(simulations.map(simulation => [simulation.simulationId, simulation])),
-    [simulations],
   );
   const sessionSummaryById = useMemo(
     () => new Map(sessions.map(session => [session.sessionId, session])),
@@ -654,10 +635,6 @@ function SimulationTreeSidebarContent({
               const disableDelete = isSessionActionPending || !sessionSummary || isEditingSession || !!renamingSessionId;
               const rowRenameError = renameError?.sessionId === node.id ? renameError.message : null;
               const rowRenameErrorId = `pfm-session-rename-error-${encodeURIComponent(node.id)}`;
-              const simulationSummary = node.simulation
-                ? simulationSummaryById.get(node.simulation.id) ?? null
-                : null;
-
               return (
                 <div key={node.id} className="space-y-1">
                   <div className="flex items-center gap-1">
@@ -796,9 +773,8 @@ function SimulationTreeSidebarContent({
                   {isSessionExpanded && (
                     <div className="ml-9 space-y-1 border-l border-[var(--pfm-border,#e2e8f0)] pl-2">
                       {node.simulation ? (
-                        <SimulationTreeSimulation
+                        <SimulationTreeJobs
                           simulation={node.simulation}
-                          currentSimulationId={currentSimulationId}
                           currentJobId={currentJobId}
                           jobPage={jobPageBySimulationId[node.simulation.id] ?? 1}
                           jobsLoading={
@@ -814,9 +790,7 @@ function SimulationTreeSidebarContent({
                               : jobErrorBySimulationId[node.simulation.id] ?? null
                           }
                           actionsDisabled={actionsDisabled}
-                          simulationSummary={simulationSummary}
                           onJobPageChange={setJobPage}
-                          onSelectSimulation={onSelectSimulation}
                           onCancelJob={onCancelJob}
                           onRenameJob={onRenameJob}
                         />
@@ -867,37 +841,28 @@ export function SimulationTreeSidebar(props: SimulationTreeSidebarProps) {
   return <SimulationTreeSidebarWithLocalData {...props} />;
 }
 
-function SimulationTreeSimulation({
+function SimulationTreeJobs({
   simulation,
-  currentSimulationId,
   currentJobId,
   jobPage,
   jobsLoading,
   jobsError,
   actionsDisabled,
-  simulationSummary,
   onJobPageChange,
-  onSelectSimulation,
   onCancelJob,
   onRenameJob,
 }: {
   simulation: SimulationNode;
-  currentSimulationId: string | null;
   currentJobId: string | null;
   jobPage: number;
   jobsLoading: boolean;
   jobsError: string | null;
   actionsDisabled: boolean;
-  simulationSummary: SimulationSummary | null;
   onJobPageChange: (simulationId: string, page: number) => void;
-  onSelectSimulation: (simulation: SimulationSummary) => void;
   onCancelJob: (jobId: string) => void;
   onRenameJob?: (jobId: string, title: string) => Promise<void>;
 }) {
   const { language, t } = useOptionalLanguage();
-  const meta = SIMULATION_STATUS_META[simulation.status];
-  const StatusIcon = meta.Icon;
-  const isActive = simulation.id === currentSimulationId;
   const totalJobPages = Math.max(1, Math.ceil(simulation.jobs.length / JOB_TREE_PAGE_SIZE));
   const safeJobPage = Math.min(jobPage, totalJobPages);
   const visibleJobs = simulation.jobs.slice(
@@ -907,75 +872,57 @@ function SimulationTreeSimulation({
 
   return (
     <div className="space-y-1">
-      <div className="flex items-center">
-        <button
-          type="button"
-          className={`relative isolate flex min-h-11 min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-[var(--pfm-radius-control,0.5rem)] px-2 py-2 text-left text-[13px] transition-colors before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:origin-center before:rounded-r-full before:bg-[var(--pfm-primary,#07539a)] before:transition-transform before:duration-200 before:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--pfm-primary,#07539a)] motion-reduce:transition-none motion-reduce:before:transition-none ${
-            isActive ? 'bg-[var(--pfm-primary-soft,#eff6ff)] text-[var(--pfm-primary,#1d4ed8)] before:scale-y-100' : 'text-[var(--pfm-text,#0f172a)] before:scale-y-0 hover:bg-[var(--pfm-surface-subtle,#f8fafc)]'
-          }`}
-          onClick={() => simulationSummary && onSelectSimulation(simulationSummary)}
-          disabled={!simulationSummary}
-          aria-current={isActive ? 'true' : undefined}
-        >
-          <StatusIcon className={`h-3.5 w-3.5 shrink-0 ${meta.className} ${simulation.status === 'running' ? 'animate-spin motion-reduce:animate-none' : ''}`} />
-          <span className="min-w-0 flex-1 truncate" title={simulation.title}>{simulation.title || t('simulation2.sidebar.simulationFallback')}</span>
-          <StatusBadge label={t(`simulation2.simStatus.${simulation.status}`)} className={meta.className} />
-        </button>
-      </div>
-
-      <div className="ml-4 space-y-1 pl-2">
-          {jobsError && simulation.jobs.length === 0 ? (
-            <p role="alert" className="px-2 py-2 text-xs text-[var(--pfm-status-danger,#b23b47)]">{jobsError}</p>
-          ) : jobsLoading && simulation.jobs.length === 0 ? (
-            <p className="px-2 py-2 text-xs text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.sidebar.jobsLoading')}</p>
-          ) : simulation.jobs.length === 0 ? (
-            <p className="px-2 py-2 text-xs text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.sidebar.noJobs')}</p>
-          ) : (
-            <>
-              {visibleJobs.map(job => (
-                <SimulationTreeJob
-                  key={job.id}
-                  job={job}
-                  active={job.id === currentJobId}
-                  actionsDisabled={actionsDisabled}
-                  onCancelJob={onCancelJob}
-                  onRenameJob={onRenameJob}
-                />
-              ))}
-              {simulation.jobs.length > JOB_TREE_PAGE_SIZE && (
-                <div className="flex items-center justify-between gap-2 px-2 py-1 text-xs text-[var(--pfm-text-muted,#64748b)]">
-                  <span>
-                    {t('simulation2.sidebar.jobsLabel')} {safeJobPage}/{totalJobPages} · {simulation.jobs.length.toLocaleString()}{language === 'ko' ? t('simulation2.sidebar.jobsUnit') : ` ${t('simulation2.sidebar.jobsUnit')}`}
-                  </span>
-                  <div className="flex items-center gap-1">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="h-9 w-9 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
-                      disabled={safeJobPage <= 1}
-                      onClick={() => onJobPageChange(simulation.id, safeJobPage - 1)}
-                      title={t('simulation2.sidebar.previousJobPage')}
-                    >
-                      <ChevronLeft className="h-3 w-3" />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="h-9 w-9 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
-                      disabled={safeJobPage >= totalJobPages}
-                      onClick={() => onJobPageChange(simulation.id, safeJobPage + 1)}
-                      title={t('simulation2.sidebar.nextJobPage')}
-                    >
-                      <ChevronRight className="h-3 w-3" />
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </>
+      {jobsError && simulation.jobs.length === 0 ? (
+        <p role="alert" className="px-2 py-2 text-xs text-[var(--pfm-status-danger,#b23b47)]">{jobsError}</p>
+      ) : jobsLoading && simulation.jobs.length === 0 ? (
+        <p className="px-2 py-2 text-xs text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.sidebar.jobsLoading')}</p>
+      ) : simulation.jobs.length === 0 ? (
+        <p className="px-2 py-2 text-xs text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.sidebar.noJobs')}</p>
+      ) : (
+        <>
+          {visibleJobs.map(job => (
+            <SimulationTreeJob
+              key={job.id}
+              job={job}
+              active={job.id === currentJobId}
+              actionsDisabled={actionsDisabled}
+              onCancelJob={onCancelJob}
+              onRenameJob={onRenameJob}
+            />
+          ))}
+          {simulation.jobs.length > JOB_TREE_PAGE_SIZE && (
+            <div className="flex items-center justify-between gap-2 px-2 py-1 text-xs text-[var(--pfm-text-muted,#64748b)]">
+              <span>
+                {t('simulation2.sidebar.jobsLabel')} {safeJobPage}/{totalJobPages} · {simulation.jobs.length.toLocaleString()}{language === 'ko' ? t('simulation2.sidebar.jobsUnit') : ` ${t('simulation2.sidebar.jobsUnit')}`}
+              </span>
+              <div className="flex items-center gap-1">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="h-9 w-9 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+                  disabled={safeJobPage <= 1}
+                  onClick={() => onJobPageChange(simulation.id, safeJobPage - 1)}
+                  title={t('simulation2.sidebar.previousJobPage')}
+                >
+                  <ChevronLeft className="h-3 w-3" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="h-9 w-9 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+                  disabled={safeJobPage >= totalJobPages}
+                  onClick={() => onJobPageChange(simulation.id, safeJobPage + 1)}
+                  title={t('simulation2.sidebar.nextJobPage')}
+                >
+                  <ChevronRight className="h-3 w-3" />
+                </Button>
+              </div>
+            </div>
           )}
-      </div>
+        </>
+      )}
     </div>
   );
 }

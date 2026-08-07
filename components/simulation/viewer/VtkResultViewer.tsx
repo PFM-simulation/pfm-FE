@@ -110,6 +110,7 @@ import {
   type VtkCameraAxisOverlayVector,
 } from './vtkCameraAxes';
 import {
+  getCacheIntervalForTimestepStep,
   getDirectTimestepInputHint,
   getDirectTimestepMax,
   parseDirectTimestepInput,
@@ -117,8 +118,11 @@ import {
 } from './vtkTimestepInput';
 import {
   DEFAULT_VTK_CACHE_PREFERENCES,
+  VTK_CACHE_MAX_MULTIPLIER,
   type VtkCachePreferences,
 } from './vtkCachePreferences';
+import { TimestepCacheSavingControls } from './TimestepCacheSavingControls';
+import { detachStaleFieldActors } from './vtkFieldTransition';
 import {
   installVtkMobileGestureRecognizer,
   type VtkTouchGestureInteractor,
@@ -332,6 +336,9 @@ export interface VtkResultViewerProps {
   showViewerChrome?: boolean;
   fillContainer?: boolean;
   cachePreferences?: VtkCachePreferences;
+  cacheMaxMultiplier?: number;
+  onCacheIntervalChange: (interval: number) => void;
+  onCacheMultiplierChange: (multiplier: number) => void;
 }
 
 interface EditableVtkColorStop extends VtkColorStopInput {
@@ -870,6 +877,19 @@ function fitCameraToScreen(renderer: VtkRendererInstance) {
 function formatTimestepWindow(window: number[]): string {
   if (window.length === 0) return '-';
   return `${window[0]}-${window[window.length - 1]}`;
+}
+
+function formatCacheByteSize(byteSize: number): string {
+  if (!Number.isFinite(byteSize) || byteSize <= 0) return '0 B';
+  if (byteSize < 1024) return `${Math.trunc(byteSize)} B`;
+  if (byteSize < 1024 * 1024) return `${(byteSize / 1024).toFixed(1)} KiB`;
+  return `${(byteSize / (1024 * 1024)).toFixed(1)} MiB`;
+}
+
+function formatCacheHitRate(hits: number, misses: number): string {
+  const total = hits + misses;
+  if (total === 0) return '0%';
+  return `${Math.round((hits / total) * 100)}%`;
 }
 
 function createDefaultEditableColorStops(): EditableVtkColorStop[] {
@@ -2154,6 +2174,9 @@ export function VtkResultViewer({
   showViewerChrome = true,
   fillContainer = false,
   cachePreferences = DEFAULT_VTK_CACHE_PREFERENCES,
+  cacheMaxMultiplier = VTK_CACHE_MAX_MULTIPLIER,
+  onCacheIntervalChange,
+  onCacheMultiplierChange,
 }: VtkResultViewerProps) {
   const { t } = useOptionalLanguage();
   const formControlIdPrefix = useId();
@@ -2243,9 +2266,8 @@ export function VtkResultViewer({
     fieldName: cacheFieldName,
     metadataFieldName: electricPotentialMetadataField,
     enabled: cacheFieldName !== null && electricPotentialMetadataField !== null,
-    cachePreviousSteps: isElectricPotentialField(cacheFieldName) ? 0 : cachePreferences.previousSteps,
-    cacheNextSteps: isElectricPotentialField(cacheFieldName) ? 0 : cachePreferences.nextSteps,
-    timestepStride: timestepJumpSize,
+    cacheMultiplier: cachePreferences.multiplier,
+    cacheInterval: cachePreferences.interval,
   });
   const { prefetchBufferedTimesteps, setCurrentTimestep, timesteps } = cache;
   const supplementalFieldCache = useVtkSupplementalFieldCache({
@@ -2343,6 +2365,23 @@ export function VtkResultViewer({
     customFieldSpec
       && cache.currentTimestep !== null
       && supplementalFieldNames.some(field => !hasSupplementalFieldContent(field, cache.currentTimestep)),
+  );
+  const hasViewerDataError = Boolean(
+    customFieldError
+      || cache.metadataError
+      || cache.pieceResponseError
+      || supplementalFieldContentError
+      || renderError,
+  );
+  const isViewerDataPending = Boolean(
+    cache.currentEntry?.status === 'loading'
+      || isCustomCurrentContentPending
+      || (
+        cache.currentTimestep !== null
+        && renderedModel === null
+        && cache.currentEntry?.status !== 'error'
+        && !hasViewerDataError
+      ),
   );
   const customAnalysisSeries = useMemo(() => {
     if (!customFieldSpec || customFieldSpec.referencedFields.length < 2) return [];
@@ -2597,6 +2636,21 @@ export function VtkResultViewer({
     });
   }, [updateCameraAxes]);
 
+  const markRenderedFieldStale = useCallback(() => {
+    setRenderedModel(null);
+    setRenderError(null);
+
+    const scene = sceneRef.current;
+    detachStaleFieldActors(scene);
+  }, []);
+
+  const handleViewerFieldChange = useCallback((nextFieldName: string) => {
+    if (nextFieldName === fieldName) return;
+
+    markRenderedFieldStale();
+    onFieldChange(nextFieldName);
+  }, [fieldName, markRenderedFieldStale, onFieldChange]);
+
   const commitTimestep = useCallback((value: number | null) => {
     if (timestepCommitDebounceRef.current !== null) {
       window.clearTimeout(timestepCommitDebounceRef.current);
@@ -2628,6 +2682,10 @@ export function VtkResultViewer({
     setTimestepInputDraft(cache.currentTimestep === null ? '' : String(cache.currentTimestep));
     setTimestepInputError(null);
   }, [cache.currentTimestep]);
+
+  useEffect(() => {
+    markRenderedFieldStale();
+  }, [fieldName, markRenderedFieldStale, resultId]);
 
   useEffect(() => {
     lastReadyTimestepRef.current = null;
@@ -2989,9 +3047,19 @@ export function VtkResultViewer({
   }, [applyLockedXzAxis]);
 
   const handleTimelineMove = useCallback((delta: number) => {
+    const alignedInterval = getCacheIntervalForTimestepStep(delta);
+    if (cachePreferences.interval !== alignedInterval) {
+      onCacheIntervalChange(alignedInterval);
+    }
     const timestep = moveTimestepByIndex(cache.timesteps, cache.currentTimestep, delta);
     if (timestep !== null) commitTimestep(timestep);
-  }, [cache.currentTimestep, cache.timesteps, commitTimestep]);
+  }, [
+    cache.currentTimestep,
+    cache.timesteps,
+    cachePreferences.interval,
+    commitTimestep,
+    onCacheIntervalChange,
+  ]);
 
   const handleTimestepJumpSizeCommit = useCallback(() => {
     const result = parseTimestepJumpSizeInput(
@@ -3006,8 +3074,17 @@ export function VtkResultViewer({
     setTimestepJumpSizeError(null);
     setTimestepJumpSizeDraft(String(result.step));
     setTimestepJumpSize(result.step);
+    const alignedInterval = getCacheIntervalForTimestepStep(result.step);
+    if (cachePreferences.interval !== alignedInterval) {
+      onCacheIntervalChange(alignedInterval);
+    }
     return result.step;
-  }, [timestepJumpSizeDraft, timestepJumpSizeMessages]);
+  }, [
+    cachePreferences.interval,
+    onCacheIntervalChange,
+    timestepJumpSizeDraft,
+    timestepJumpSizeMessages,
+  ]);
 
   const handleTimelineJump = useCallback((direction: -1 | 1) => {
     const step = handleTimestepJumpSizeCommit();
@@ -3022,65 +3099,75 @@ export function VtkResultViewer({
   }, [cache.currentTimestep, cache.timesteps, commitTimestep, handleTimestepJumpSizeCommit]);
 
   const timestepSkipControlsNode = (
-    <div className="flex min-w-0 items-center gap-2 rounded-[var(--pfm-radius-control,8px)] bg-[var(--pfm-surface-subtle,#f7f9fc)] p-2">
-      <span className="min-w-0 truncate text-xs font-medium text-[var(--pfm-text-muted,#5d6b7c)]">
-        {t('simulation2.vtk.timestepJumpSize')}
-      </span>
-      <Input
-        id={`${formControlIdPrefix}-timestep-jump-size-sidebar`}
-        name="timestepJumpSizeSidebar"
-        type="number"
-        min={1}
-        step={1}
-        value={timestepJumpSizeDraft}
-        aria-label={t('simulation2.vtk.timestepJumpSize')}
-        aria-invalid={timestepJumpSizeError ? true : undefined}
-        aria-describedby={timestepJumpSizeError ? `${formControlIdPrefix}-timestep-jump-size-error-sidebar` : undefined}
-        title={timestepJumpSizeError ?? t('simulation2.vtk.timestepJumpSize')}
-        inputMode="numeric"
-        className="h-9 w-16 shrink-0 rounded-[var(--pfm-radius-control,8px)] px-2 text-xs font-mono [@media(pointer:coarse)]:h-11"
-        disabled={!canUseTimeline}
-        onChange={event => {
-          setTimestepJumpSizeDraft(event.target.value);
-          if (timestepJumpSizeError) setTimestepJumpSizeError(null);
-        }}
-        onBlur={() => {
-          handleTimestepJumpSizeCommit();
-        }}
-        onKeyDown={event => {
-          if (event.key === 'Enter') {
-            event.preventDefault();
-            handleTimestepJumpSizeCommit();
-          }
-        }}
-      />
-      <LabeledToolbarButton
-        id={`${formControlIdPrefix}-jump-backward-sidebar`}
-        icon={<ChevronFirst className="h-4 w-4" />}
-        label={t('simulation2.vtk.previous')}
-        iconOnly
-        title={t('simulation2.vtk.jumpBackward').replace('{step}', String(timestepJumpSize))}
-        disabled={!canUseTimeline}
-        onClick={() => handleTimelineJump(-1)}
-      />
-      <LabeledToolbarButton
-        id={`${formControlIdPrefix}-jump-forward-sidebar`}
-        icon={<ChevronLast className="h-4 w-4" />}
-        label={t('simulation2.vtk.next')}
-        iconOnly
-        title={t('simulation2.vtk.jumpForward').replace('{step}', String(timestepJumpSize))}
-        disabled={!canUseTimeline}
-        onClick={() => handleTimelineJump(1)}
-      />
-      {timestepJumpSizeError && (
-        <span
-          id={`${formControlIdPrefix}-timestep-jump-size-error-sidebar`}
-          role="alert"
-          className="min-w-0 truncate text-xs font-medium text-destructive"
-        >
-          {timestepJumpSizeError}
+    <div className="space-y-2">
+      <div className="flex min-w-0 items-center gap-2 rounded-[var(--pfm-radius-control,8px)] bg-[var(--pfm-surface-subtle,#f7f9fc)] p-2">
+        <span className="min-w-0 truncate text-xs font-medium text-[var(--pfm-text-muted,#5d6b7c)]">
+          {t('simulation2.vtk.timestepJumpSize')}
         </span>
-      )}
+        <Input
+          id={`${formControlIdPrefix}-timestep-jump-size-sidebar`}
+          name="timestepJumpSizeSidebar"
+          type="number"
+          min={1}
+          step={1}
+          value={timestepJumpSizeDraft}
+          aria-label={t('simulation2.vtk.timestepJumpSize')}
+          aria-invalid={timestepJumpSizeError ? true : undefined}
+          aria-describedby={timestepJumpSizeError ? `${formControlIdPrefix}-timestep-jump-size-error-sidebar` : undefined}
+          title={timestepJumpSizeError ?? t('simulation2.vtk.timestepJumpSize')}
+          inputMode="numeric"
+          className="h-9 w-16 shrink-0 rounded-[var(--pfm-radius-control,8px)] px-2 text-xs font-mono [@media(pointer:coarse)]:h-11"
+          disabled={!canUseTimeline}
+          onChange={event => {
+            setTimestepJumpSizeDraft(event.target.value);
+            if (timestepJumpSizeError) setTimestepJumpSizeError(null);
+          }}
+          onBlur={() => {
+            handleTimestepJumpSizeCommit();
+          }}
+          onKeyDown={event => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              handleTimestepJumpSizeCommit();
+            }
+          }}
+        />
+        <LabeledToolbarButton
+          id={`${formControlIdPrefix}-jump-backward-sidebar`}
+          icon={<ChevronFirst className="h-4 w-4" />}
+          label={t('simulation2.vtk.previous')}
+          iconOnly
+          title={t('simulation2.vtk.jumpBackward').replace('{step}', String(timestepJumpSize))}
+          disabled={!canUseTimeline}
+          onClick={() => handleTimelineJump(-1)}
+        />
+        <LabeledToolbarButton
+          id={`${formControlIdPrefix}-jump-forward-sidebar`}
+          icon={<ChevronLast className="h-4 w-4" />}
+          label={t('simulation2.vtk.next')}
+          iconOnly
+          title={t('simulation2.vtk.jumpForward').replace('{step}', String(timestepJumpSize))}
+          disabled={!canUseTimeline}
+          onClick={() => handleTimelineJump(1)}
+        />
+        {timestepJumpSizeError && (
+          <span
+            id={`${formControlIdPrefix}-timestep-jump-size-error-sidebar`}
+            role="alert"
+            className="min-w-0 truncate text-xs font-medium text-destructive"
+          >
+            {timestepJumpSizeError}
+          </span>
+        )}
+      </div>
+      <TimestepCacheSavingControls
+        interval={cachePreferences.interval}
+        multiplier={cachePreferences.multiplier}
+        maxMultiplier={cacheMaxMultiplier}
+        disabled={!canUseTimeline}
+        onIntervalChange={onCacheIntervalChange}
+        onMultiplierChange={onCacheMultiplierChange}
+      />
     </div>
   );
 
@@ -3288,7 +3375,7 @@ export function VtkResultViewer({
                 triggerClassName="h-9 w-[168px] shrink-0 rounded-[var(--pfm-radius-control,8px)] text-xs max-sm:h-11 [@media(pointer:coarse)]:h-11"
                 inputClassName="h-9 max-sm:h-11 [@media(pointer:coarse)]:h-11"
                 compact
-                onFieldChange={onFieldChange}
+                onFieldChange={handleViewerFieldChange}
               />
             )}
 
@@ -3507,6 +3594,26 @@ export function VtkResultViewer({
           </span>
         )}
         <span>{t('simulation2.vtk.statusCache')} {formatTimestepWindow(cache.cacheWindow)} · {t('simulation2.vtk.statusLoaded')} {cache.cachedTimesteps.length}/{cache.cacheWindow.length}</span>
+        <span
+          data-testid="vtk-cache-metrics"
+          title={[
+            `${t('simulation2.vtk.statusCacheEntries')} ${cache.requestCacheStats.entryCount}`,
+            `${t('simulation2.vtk.statusCacheCleanupTarget')} ${formatCacheByteSize(cache.requestCacheStats.cleanupTargetByteSize)}`,
+            `${t('simulation2.vtk.statusCachePrefetchHits')} ${cache.requestCacheStats.prefetchHits}`,
+            `${t('simulation2.vtk.statusCachePrefetchMisses')} ${cache.requestCacheStats.prefetchMisses}`,
+            `${t('simulation2.vtk.statusCacheInFlightHits')} ${cache.requestCacheStats.inFlightHits}`,
+            `${t('simulation2.vtk.statusCacheEvictions')} ${cache.requestCacheStats.evictions}`,
+          ].join(' · ')}
+        >
+          {t('simulation2.vtk.statusCacheMemory')}{' '}
+          {formatCacheByteSize(cache.requestCacheStats.byteSize)}/{formatCacheByteSize(cache.requestCacheStats.maxByteSize)}
+          {' · '}
+          {t('simulation2.vtk.statusCacheHits')} {cache.requestCacheStats.hits}
+          {' / '}
+          {t('simulation2.vtk.statusCacheMisses')} {cache.requestCacheStats.misses}
+          {' '}
+          ({formatCacheHitRate(cache.requestCacheStats.hits, cache.requestCacheStats.misses)})
+        </span>
         {renderedModel && (
           <span>
             {t('simulation2.vtk.statusPoints')} {renderedModel.pointCount.toLocaleString()}
@@ -4366,12 +4473,16 @@ export function VtkResultViewer({
         }}
       />
 
-      {(customFieldError || cache.metadataError || supplementalFieldContentError || renderError) && (
+      {(customFieldError || cache.metadataError || cache.pieceResponseError || supplementalFieldContentError || renderError) && (
         <div className="border-b p-3">
           {customFieldError ? (
             <p role="alert" className="text-xs text-destructive">{customFieldError}</p>
           ) : cache.metadataError ? (
             <ApiErrorNotice error={cache.metadataError} showDetails compact />
+          ) : cache.pieceResponseError ? (
+            <p role="alert" className="text-xs text-destructive">
+              {cache.pieceResponseError.message}
+            </p>
           ) : supplementalFieldContentError ? (
             <ApiErrorNotice error={supplementalFieldContentError} showDetails compact />
           ) : (
@@ -4386,6 +4497,7 @@ export function VtkResultViewer({
             ref={containerRef}
             role="img"
             aria-label={`${t('simulation2.vtk.viewerLabel')}: ${fieldName}`}
+            data-vtk-field-state={isViewerDataPending ? 'loading' : renderedModel ? 'ready' : 'empty'}
             className={cn(
               'relative z-0 h-full w-full overflow-hidden',
               fillContainer ? 'min-h-0' : 'min-h-[420px]',
@@ -4401,7 +4513,7 @@ export function VtkResultViewer({
           {cameraAxes.length > 0 && (
             <CameraAxisOverlay axes={cameraAxes} />
           )}
-          {(cache.metadataPending || cache.currentEntry?.status === 'loading' || isCustomCurrentContentPending) && (
+          {isViewerDataPending && (
             <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-slate-950/35 backdrop-blur-[1px]" role="status" aria-live="polite">
               <div className="flex items-center gap-2 rounded-[var(--pfm-radius-control,8px)] border border-white/15 bg-slate-950/80 px-3 py-2 text-xs text-white/85 shadow-sm">
                 <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />

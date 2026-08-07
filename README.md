@@ -249,21 +249,19 @@ git push -u origin develop
 Copy `.env.example` to `.env.local` for local development. `.env.local` is
 intentionally ignored by Git and must contain machine-local values only.
 
-PFM 인증과 시뮬레이션 API 호출은 프론트 앱의 same-origin API가 아니라 외부 PFM API 서버로 전달되어야 한다. Vercel의 Production, Preview, Development 환경에 아래 값을 등록한다.
+PFM 인증과 시뮬레이션 API 호출은 브라우저에서 same-origin `/api/v1/*`로 요청하고 `app/api/v1/[...path]`가 PFM API 서버의 같은 path로 전달한다. Vercel의 Production, Preview, Development 환경에 아래 값을 등록한다.
 
 | Variable | Required | Description |
 | --- | --- | --- |
 | `NEXT_PUBLIC_PFM_API_URL` | Yes | PFM backend base URL. 예: `https://v2-dev.cmsl-kookmin.com` |
 | `NEXT_PUBLIC_PFM_API_BASE_URL` | Fallback | 구 이름. 신규 설정에서는 쓰지 않는다. |
-| `NEXT_PUBLIC_PFM_LLM_URL` | Fallback | 기존 호환용 fallback. 가능하면 `NEXT_PUBLIC_PFM_API_URL`을 우선 사용한다. |
 | `NEXT_PUBLIC_EMAILJS_SERVICE_ID` | Yes | 미설정 시 `/contact` 프리렌더 실패로 빌드가 깨진다. |
 | `NEXT_PUBLIC_EMAILJS_TEMPLATE_ID` | Yes | 위와 동일 |
 | `NEXT_PUBLIC_EMAILJS_PUBLIC_KEY` | Yes | 위와 동일 |
 | `GEMINI_API_KEY` | Yes | 서버 전용. `api/chat.js`에서 사용. |
 | `NEXT_PUBLIC_BACKEND_URL` | Legacy | `lib/api/legacySimulation.ts` 전용. 신규 코드 금지. |
 
-이 값이 누락되면 `/api/v1/auth/login`이 Vercel 프론트 도메인으로 요청되어 `404 Not Found`가 발생한다.
-자세한 폴백 순서는 [docs/architecture/environment.md](docs/architecture/environment.md)에 정리했다.
+PFM API URL이 누락되면 same-origin proxy가 `500 CONFIGURATION_ERROR`를 반환한다. LLM worker URL은 PFM API origin으로 사용하지 않는다. 자세한 계약은 [docs/architecture/environment.md](docs/architecture/environment.md)에 정리했다.
 
 ---
 

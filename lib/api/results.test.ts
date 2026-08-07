@@ -110,6 +110,53 @@ describe('results API', () => {
     );
   });
 
+  it('continues a growing timestep catalog from its incomplete tail page', async () => {
+    const existingLabels = Array.from({ length: 150 }, (_, index) => index);
+    vi.mocked(apiRequest).mockResolvedValueOnce({
+      items: Array.from({ length: 51 }, (_, index) => ({ timestep: 149 + index })),
+      page: 2,
+      size: 100,
+      total: 200,
+      hasNext: false,
+    });
+
+    await expect(listResultFieldTimestepLabels(
+      'result 1',
+      'phase/x',
+      200,
+      { existingLabels },
+    )).resolves.toEqual(Array.from({ length: 200 }, (_, index) => index));
+
+    expect(apiRequest).toHaveBeenCalledTimes(1);
+    expect(apiRequest).toHaveBeenCalledWith(
+      '/api/v1/results/result%201/fields/phase%2Fx/files?page=2&size=100&refresh=false',
+    );
+  });
+
+  it('publishes partial labels after each completed files page', async () => {
+    const onPage = vi.fn();
+    vi.mocked(apiRequest)
+      .mockResolvedValueOnce({
+        items: [{ timestep: 10 }, { timestep: 20 }],
+        page: 1,
+        size: 100,
+        total: 3,
+        hasNext: true,
+      })
+      .mockResolvedValueOnce({
+        items: [{ timestep: 30 }],
+        page: 2,
+        size: 100,
+        total: 3,
+        hasNext: false,
+      });
+
+    await listResultFieldTimestepLabels('result-1', 'phase', 3, { onPage });
+
+    expect(onPage).toHaveBeenNthCalledWith(1, [10, 20]);
+    expect(onPage).toHaveBeenNthCalledWith(2, [10, 20, 30]);
+  });
+
   it('gets VTK timestep XML content with piece files through the API server proxy', async () => {
     vi.mocked(apiRequest).mockResolvedValue({
       user_uuid: 'private-user',

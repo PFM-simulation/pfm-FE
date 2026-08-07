@@ -110,7 +110,7 @@ GitHub Actions를 사용할 수 없는 운영 환경에서는 루트의 `deploy-
 - 워크벤치 시뮬레이션 API:
   `SimulationController -> WorkbenchSimulationService -> Draft / Query / Command / InputTemplate / Parameter / Preview / ThermodynamicDatabase / Validation 서비스`
   - `WorkbenchSimulationInputTemplateService`는 Lab의 승인된 7개 case 목록과 선택 case 상세의 현재 active 기본값을 읽기 전용으로 검증해 camelCase DTO로 반환한다. 상세 응답이 권위 있는 기본값 출처이며 API 서버는 Python GUI나 과거 공통값으로 default를 합성하지 않는다.
-  - `WorkbenchSimulationThermodynamicDatabaseService`는 Lab의 현재 정렬된 TDB 파일 catalog를 조회·검증한다. non-null 실행 선택값은 catalog exact membership만 검사하고 template 또는 alloy family와 결합하지 않으며, 생략하면 Lab template 기본 TDB를 유지한다.
+  - `WorkbenchSimulationThermodynamicDatabaseService`는 Lab의 현재 정렬된 TDB 파일 catalog와 선택 TDB의 원문·원소·상·상별 허용 원소를 조회·검증해 camelCase DTO로 변환한다. TDB detail 요청은 안전한 단일 파일명만 URL-encoding해 Gateway로 보내고, upstream 파일명 일치·원문 UTF-8 byte 크기·원소/상 count·상별 원소 참조 관계를 검증한다. non-null 실행 선택값은 catalog exact membership만 검사하고 template 또는 alloy family와 결합하지 않으며, 생략하면 Lab template 기본 TDB를 유지한다.
   - `WorkbenchSimulationParameterDictionaryService`는 Lab dictionary 조회·검증을 수동 PUT과 자동 migration에 공통 제공한다. `WorkbenchSimulationParameterMigrationService`는 Query/Draft/Command/Execution 서비스가 legacy 값을 실제 사용할 때 이를 호출해 current/final snapshot과 preview를 full-snapshot CAS로 저장한다.
   - 자동 migration은 저장된 값이 현재 공식 case이면 해당 template을 사용하고, case가 없거나 알 수 없으면 유사도 추측 없이 고정 reference `alsi_dendritic`을 로드한다. 이미 canonical이면 외부 조회와 write가 없고, `queued`/`running`, mapping/contract 실패와 CAS 충돌은 부분 저장 없이 종료한다.
   - 실행 가능한 canonical 초안은 생성 출처와 무관하게 `parameters.inputTemplate`에 Al 4개 또는 NdFeB 3개 공식 case 중 하나를 명시한다. Detail 기반 수동 저장은 `inputTemplateVersion`을 함께 보존해 선택 파일 변경을 제출 시점에 검출하고, dictionary 기반 빈 편집 또는 LLM snapshot은 이 token을 `null`로 둘 수 있다.
@@ -128,7 +128,7 @@ GitHub Actions를 사용할 수 없는 운영 환경에서는 루트의 `deploy-
     `LabResultUpstreamPayloadFetcher / ResultArtifactInterpreter`
     출력 파일 카탈로그는 DB 에 보관하지 않고 결과 도메인 엔드포인트가 호출 시점에 lab 에서 라이브로 가져와 메모리에서 페이지네이션한다.
   - vtk.js 직접 렌더링용 timestep 총 개수와 PVTR/VTR content 조회는 `ResultController -> WorkbenchResultService -> LabServerGateway` 흐름의 인증 프록시로 처리하며, timestep 조회는 `total_timesteps` 단일 필드만 반환하고 랩서버 JSON 응답을 DB에 저장하지 않는다. 이 값은 개수일 뿐 실제 label 목록이 아니므로 실제 label은 field files의 `items[].timestep`을 사용한다.
-  - Dohyen 추가 분석도 같은 결과 도메인 경로에서 실제 output timestep으로 Lab Gateway를 호출한다. 요청·상태·완료 본문은 로컬 lifecycle을 만들지 않고 실시간 프록시하며, 일반 simulation·result·시각화 세션을 수정하거나 취소하지 않는다. 완료 본문은 고정 field `ElectricPotential_V`를 검증한 뒤 기존 PVTR/VTR DTO로 반환한다.
+  - Dohyen 추가 분석도 같은 결과 도메인 경로에서 실제 output timestep으로 Lab Gateway를 호출한다. Lab Server는 `completed` 또는 선택 timestep input artifact 검증을 통과한 `stopped` 작업만 수락하며, API 서버는 로컬 완료 상태로 이를 선차단하지 않는다. 요청·상태·완료 본문은 로컬 lifecycle을 만들지 않고 실시간 프록시하며, 일반 simulation·result·시각화 세션을 수정하거나 취소하지 않는다. 완료 본문은 일반 output DTO로 재해석하지 않고 `tool=dohyen`, `sourceTimestep`, 고정 field `ElectricPotential_V`를 보존하는 전용 PVTR/VTR DTO로 반환한다.
 - 시각화 API:
   `VisualizationController -> WorkbenchVisualizationService -> VisualizationGateway / VisualizationExportRepository`
   - public camelCase DTO를 Trame snake_case 계약으로 변환한다. 공개 path와 DTO에는 API 서버 `visualizationId`만 사용하고, 소유권 확인 뒤 `visualizations.trame_session_id`로 변환해 upstream path/body에 사용한다. composite의 nested `panels[].sessionId`, export의 object `timeRange`와 `trigger`까지 명시적으로 변환·검증한다.
@@ -189,3 +189,12 @@ LLM 이 자연어를 PFM 시뮬레이션 파라미터로 변환할 때 발생할
 2. `WorkbenchExecutionCommandService.create_simulation_execution`: 랩서버 호출 직전 최종 방어선으로 한 번 더 실행한다. 위반이 있으면 `422 VALIDATION_ERROR`, 정상이면 `mpiPartition` 정규화 결과로 payload 를 만들고 `warnings`, `expectedProcessCount` 를 작업 생성 응답에 포함한다.
 
 최신 LLM 요청·응답과 canonical 계약은 `.codex/ref_docs/llm_server/llm_worker_api.md` 및 `.codex/ref_docs/llm_server/llm_proxy_api.md`를 참조한다.
+
+## Frontend 참고 문서 동기화 경계
+
+- `main`은 문서 동기화 자동화 파일을 직접 소유하지 않는다. 로컬 `main-clone` 브랜치는 `origin/main`을 upstream으로 두고 merge 방식으로 최신 변경을 받아들이는 자동화 전용 작업 브랜치다.
+- `main-clone`에 `docs/**` 변경이 push되면 `.github/workflows/sync-frontend-reference-docs.yml`이 전체 `docs/` 스냅샷을 `PFM-simulation/pfm-FE`의 `.codex/ref_docs/pfm-api-server/`에 미러링한다.
+- 저장소 간 쓰기는 개인 PAT나 source repository의 `GITHUB_TOKEN`이 아니라 `pfm-FE`에만 설치된 GitHub App의 단기 installation token을 사용한다.
+- target은 `pfm-FE/dev`에서 시작하는 `automation/sync-pfm-api-docs` 브랜치와 단일 pull request다. workflow는 `.codex/ref_docs`의 자동화 소유 경계 밖 파일 변경을 검출하면 실패한다.
+- 기존 frontend 소비 경로의 호환성을 위해 backend `architecture.md`, `flow.md`, `specification.md`, Lab Runtime frontend guide는 기존 `.codex/ref_docs` 루트 별칭에도 동일 내용으로 복사한다.
+- 성공, 대상 무변경, 실패 결과는 Slack Incoming Webhook으로 frontend 채널에 한 번 전송한다. webhook과 GitHub App private key는 GitHub Actions secret으로만 주입하며 파일, 로그, 알림 본문에 노출하지 않는다.

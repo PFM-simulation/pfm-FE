@@ -6,7 +6,7 @@ import {
   persist,
 } from 'zustand/middleware';
 
-export const PFM_DRAFT_STORE_VERSION = 4;
+export const PFM_DRAFT_STORE_VERSION = 5;
 const PFM_DRAFT_TTL_MS = 12 * 60 * 60 * 1000;
 export const PFM_RECENT_FILE_CONTENT_STORE_SAFE_MAX_LENGTH = 1024 * 1024;
 const NEW_CHAT_SESSION_DRAFT_KEY = '__new-chat-session__';
@@ -31,8 +31,10 @@ interface PfmChatDraft {
   updatedAt: number;
 }
 
-interface PfmUncertainCreateMarker {
+export interface PfmUncertainCreateMarker {
   updatedAt: number;
+  /** POST 직전에 이미 존재하던 job ID. 새 attempt를 기존 active job과 구분한다. */
+  knownJobIds?: string[];
 }
 
 interface SetRecentSimulationFileInput {
@@ -54,7 +56,7 @@ interface PfmDraftStoreState {
   clearChatInput: (chatSessionId: string | null) => void;
   setRecentSimulationFile: (file: SetRecentSimulationFileInput) => void;
   clearRecentSimulationFile: (simulationId?: string | null) => void;
-  markJobSubmissionUncertain: (simulationId: string) => void;
+  markJobSubmissionUncertain: (simulationId: string, knownJobIds?: string[]) => void;
   clearJobSubmissionUncertain: (simulationId: string) => void;
   markVisualizationCreationUncertain: (resultId: string) => void;
   clearVisualizationCreationUncertain: (resultId: string) => void;
@@ -209,11 +211,14 @@ export const usePfmDraftStore = create<PfmDraftStoreState>()(
           return { recentSimulationFile: null };
         });
       },
-      markJobSubmissionUncertain: (simulationId) => {
+      markJobSubmissionUncertain: (simulationId, knownJobIds) => {
         set((state) => ({
           uncertainJobSubmissions: {
             ...state.uncertainJobSubmissions,
-            [simulationId]: { updatedAt: Date.now() },
+            [simulationId]: {
+              updatedAt: Date.now(),
+              ...(knownJobIds ? { knownJobIds: [...new Set(knownJobIds)] } : {}),
+            },
           },
         }));
       },

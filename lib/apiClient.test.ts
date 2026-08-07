@@ -51,7 +51,7 @@ describe('apiClient auth flow', () => {
 
     await expect(apiRequest('/api/v1/protected')).resolves.toEqual({ ok: true });
 
-    expect(fetchMock().mock.calls[0][0]).toBe('https://pfm.example.com/api/v1/protected');
+    expect(fetchMock().mock.calls[0][0]).toBe('/api/v1/protected');
     expect(sessionStorage.getItem('access_token')).toBe('new-access');
   });
 
@@ -69,9 +69,7 @@ describe('apiClient auth flow', () => {
 
     const requestInit = fetchMock().mock.calls[0][1] as RequestInit;
     const headers = requestInit.headers as Headers;
-    expect(fetchMock().mock.calls[0][0]).toBe(
-      'https://pfm.example.com/api/v1/auth/password-reset-codes',
-    );
+    expect(fetchMock().mock.calls[0][0]).toBe('/api/v1/auth/password-reset-codes');
     expect(headers.get('Authorization')).toBeNull();
   });
 
@@ -130,27 +128,25 @@ describe('apiClient auth flow', () => {
     expect(sessionStorage.getItem('refresh_token')).toBeNull();
   });
 
-  it('fails with a configuration error instead of calling the frontend origin when the API base URL is missing', async () => {
+  it('keeps browser API requests on the same-origin proxy when the backend base is missing', async () => {
     vi.stubEnv('NEXT_PUBLIC_PFM_API_URL', '');
     vi.stubEnv('NEXT_PUBLIC_PFM_API_BASE_URL', '');
-    vi.stubEnv('NEXT_PUBLIC_PFM_LLM_URL', '');
+    vi.stubEnv('NEXT_PUBLIC_PFM_LLM_URL', 'https://llm.example.com');
+    fetchMock().mockResolvedValueOnce(jsonResponse({ ok: true }));
 
-    await expect(apiRequest('/api/v1/auth/login')).rejects.toMatchObject({
-      code: 'CONFIGURATION_ERROR',
-      status: 500,
-    });
-    expect(fetchMock()).not.toHaveBeenCalled();
+    await expect(apiRequest('/api/v1/auth/login')).resolves.toEqual({ ok: true });
+    expect(fetchMock().mock.calls[0][0]).toBe('/api/v1/auth/login');
   });
 
-  it('keeps the legacy LLM URL fallback when the canonical PFM API URL is not configured', () => {
+  it('does not treat the LLM worker URL as a PFM backend origin', () => {
     vi.stubEnv('NEXT_PUBLIC_PFM_API_URL', '');
     vi.stubEnv('NEXT_PUBLIC_PFM_API_BASE_URL', '');
-    vi.stubEnv('NEXT_PUBLIC_PFM_LLM_URL', 'https://legacy-pfm.example.com///');
+    vi.stubEnv('NEXT_PUBLIC_PFM_LLM_URL', 'https://llm.example.com///');
 
-    expect(getPfmApiBaseUrl()).toBe('https://legacy-pfm.example.com');
+    expect(getPfmApiBaseUrl()).toBe('');
   });
 
-  it('prefers the canonical PFM API URL over migration and legacy env names', () => {
+  it('prefers the canonical PFM API URL and ignores the LLM worker URL', () => {
     vi.stubEnv('NEXT_PUBLIC_PFM_API_URL', 'https://canonical-pfm.example.com///');
     vi.stubEnv('NEXT_PUBLIC_PFM_API_BASE_URL', 'https://api-base.example.com///');
     vi.stubEnv('NEXT_PUBLIC_PFM_LLM_URL', 'https://legacy-pfm.example.com///');
@@ -170,6 +166,21 @@ describe('apiClient auth flow', () => {
     await expect(publicApiRequest('/api/v1/cms/pages')).resolves.toEqual({ items: [] });
 
     expect(fetchMock().mock.calls[0][0]).toBe('/api/v1/cms/pages');
+  });
+
+  it('uses the exact same-origin backend path for simulation execution requests', async () => {
+    fetchMock().mockResolvedValueOnce(jsonResponse({ jobId: 'job-1' }, { status: 201 }));
+    const body = JSON.stringify({ title: 'Run 1', autoVisualization: false });
+
+    await expect(apiRequest('/api/v1/simulations/sim-1/jobs', {
+      method: 'POST',
+      body,
+    })).resolves.toEqual({ jobId: 'job-1' });
+
+    expect(fetchMock()).toHaveBeenCalledWith(
+      '/api/v1/simulations/sim-1/jobs',
+      expect.objectContaining({ method: 'POST', body }),
+    );
   });
 
   it('supports the migration guide API base URL env name', () => {
