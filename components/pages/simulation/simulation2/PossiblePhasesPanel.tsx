@@ -48,6 +48,9 @@ export function PossiblePhasesPanel({ language, state }: PossiblePhasesPanelProp
     );
   }
 
+  const temperatureRange = state.result.temperature_range;
+  const calculatedTemperatureLabel = `${temperatureRange.calculated_minimum_c}–${temperatureRange.calculated_maximum_c} °C`;
+
   return (
     <section
       className="rounded-[var(--pfm-radius-control,0.5rem)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] p-3"
@@ -59,7 +62,7 @@ export function PossiblePhasesPanel({ language, state }: PossiblePhasesPanelProp
             {language === 'ko' ? '가능한 상' : 'Possible phases'}
           </h4>
           <p className="mt-1 text-[0.6875rem] text-[var(--pfm-text-muted,#64748b)]">
-            {state.result.database} · {state.result.alloy_system} · 25–2000 °C · 25 °C step
+            {state.result.database} · {state.result.alloy_system} · {calculatedTemperatureLabel} · {temperatureRange.step_c} °C step
           </p>
         </div>
         <span className="rounded-full bg-[var(--pfm-status-success-soft,#e7f6ef)] px-2.5 py-1 text-xs font-semibold text-[var(--pfm-status-success,#166a4f)]" role="status">
@@ -68,6 +71,28 @@ export function PossiblePhasesPanel({ language, state }: PossiblePhasesPanelProp
             : `${state.result.possible_phases.length} phases`}
         </span>
       </div>
+
+      {temperatureRange.limited_by_tdb && (
+        <div className="mt-3 flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-2.5 text-xs leading-5 text-amber-900" role="status">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>
+            {language === 'ko'
+              ? `요청 범위는 ${temperatureRange.requested_minimum_c}–${temperatureRange.requested_maximum_c} °C이지만, 선택한 TDB의 공통 유효 범위에 맞춰 ${calculatedTemperatureLabel}만 계산했습니다.`
+              : `The requested range is ${temperatureRange.requested_minimum_c}–${temperatureRange.requested_maximum_c} °C. The calculation was limited to ${calculatedTemperatureLabel} by the selected TDB's common validity range.`}
+          </span>
+        </div>
+      )}
+
+      {state.result.database_repairs.length > 0 && (
+        <div className="mt-3 flex items-start gap-2 rounded-md border border-sky-200 bg-sky-50 p-2.5 text-xs leading-5 text-sky-900" role="status">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>
+            {language === 'ko'
+              ? '백엔드 TDB 원문의 전송 형식 손상을 검증 가능한 범위에서 복구한 뒤 계산했습니다.'
+              : 'The backend TDB transport formatting was repaired within validated boundaries before calculation.'}
+          </span>
+        </div>
+      )}
 
       <ul className="mt-3 flex flex-wrap gap-2">
         {state.result.possible_phases.map(phase => (

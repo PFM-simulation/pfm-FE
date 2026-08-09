@@ -12,6 +12,14 @@ export function GET(): NextResponse {
       { id: 'mole_percent', label: 'at%' },
     ],
     temperature: { unit: 'degC', default: 25, minimum: 25, maximum: 2000 },
+    possible_phase_scan: {
+      unit: 'degC',
+      requested_minimum: 300,
+      requested_maximum: 3000,
+      step: 25,
+      extrapolate_tdb_models: false,
+      validity_policy: 'common_candidate_phase_interval',
+    },
     pressure_pa: 101325,
     examples: [
       {
