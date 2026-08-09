@@ -496,6 +496,17 @@ describe('ParameterPanel', () => {
           { name: 'FCC_A1', display_name: 'FCC_A1' },
           { name: 'LIQUID:L', display_name: 'LIQUID:L' },
         ],
+        temperature_range: {
+          requested_minimum_c: 300,
+          requested_maximum_c: 3000,
+          calculated_minimum_c: 300,
+          calculated_maximum_c: 2625,
+          step_c: 25,
+          tdb_valid_minimum_c: 25,
+          tdb_valid_maximum_c_exclusive: 2626.85,
+          limited_by_tdb: true,
+        },
+        database_repairs: ['missing_command_terminators'],
         calculation_ms: 42.5,
       }),
     });
@@ -533,6 +544,7 @@ describe('ParameterPanel', () => {
       expect(url).toBe('/api/phase-calculator/possible-phases');
       expect(JSON.parse(String(options.body))).toEqual({
         database: 'Al2022_GIGA_pycalphad.TXT',
+        phase_catalog: ['FCC_A1', 'DIAMOND_A4', 'LIQUID'],
         alloy_system: 'Al-Si',
         composition: { SI: 7 },
         composition_basis: 'weight_percent',
@@ -542,6 +554,8 @@ describe('ParameterPanel', () => {
       expect(await screen.findByText('FCC_A1')).toBeInTheDocument();
       expect(screen.getByText('DIAMOND_A4')).toBeInTheDocument();
       expect(screen.getByText('LIQUID:L')).toBeInTheDocument();
+      expect(screen.getByText(/common validity range/)).toBeInTheDocument();
+      expect(screen.getByText(/transport formatting was repaired/)).toBeInTheDocument();
       expect(onParameterListValueChange).toHaveBeenCalledWith(
         'Phase',
         ['DIAMOND_A4', 'FCC_A1', 'LIQUID:L'],
