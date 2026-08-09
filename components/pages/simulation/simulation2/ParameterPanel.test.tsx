@@ -42,7 +42,7 @@ const parameterPanelProps = {
     elementCount: 8,
     elements: ['AL', 'CU', 'FE', 'MG', 'MN', 'NI', 'SI', 'ZN'],
     phaseCount: 3,
-    phases: ['FCC_A1', 'DIAMOND_A4', 'LIQUID'],
+    phases: ['FCC_A1', 'DIAMOND_A4', 'LIQUID:L'],
     phaseCapabilities: [],
   },
   hasUnsavedChanges: true,
@@ -533,6 +533,7 @@ describe('ParameterPanel', () => {
       expect(url).toBe('/api/phase-calculator/possible-phases');
       expect(JSON.parse(String(options.body))).toEqual({
         database: 'Al2022_GIGA_pycalphad.TXT',
+        phase_catalog: ['FCC_A1', 'DIAMOND_A4', 'LIQUID:L'],
         alloy_system: 'Al-Si',
         composition: { SI: 7 },
         composition_basis: 'weight_percent',
