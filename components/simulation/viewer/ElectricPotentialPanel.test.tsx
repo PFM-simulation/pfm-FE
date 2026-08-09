@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { runElectricPotentialAnalysis } from './electricPotentialSource';
@@ -70,5 +70,32 @@ describe('ElectricPotentialPanel', () => {
         signal: expect.any(AbortSignal),
       }),
     );
+  });
+
+  it('restores keyboard focus after conversion completes', async () => {
+    let resolveConversion!: (value: typeof completedState) => void;
+    vi.mocked(runElectricPotentialAnalysis).mockImplementation(() => new Promise(resolve => {
+      resolveConversion = resolve;
+    }));
+    render(
+      <ElectricPotentialPanel
+        resultId="result-1"
+        timestep={10000}
+        onConverted={vi.fn()}
+      />,
+    );
+    const button = screen.getByRole('button', {
+      name: 'convert to electrochemical potential energy',
+    });
+
+    button.focus();
+    fireEvent.click(button);
+    expect(button).toBeDisabled();
+
+    await act(async () => {
+      resolveConversion(completedState);
+    });
+
+    await waitFor(() => expect(button).toHaveFocus());
   });
 });

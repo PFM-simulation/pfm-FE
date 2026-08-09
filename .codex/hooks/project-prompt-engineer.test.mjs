@@ -43,7 +43,21 @@ test("adds simulation UI and browser validation constraints when relevant", () =
   assert.match(output.systemMessage, /PFM 시뮬레이션 앱/);
   assert.match(output.systemMessage, /UI\/UX 및 브라우저 동작/);
   assert.match(output.systemMessage, /keyboard\/focus/);
+  assert.match(output.systemMessage, /claude_browser_qa/);
+  assert.match(output.systemMessage, /qa:claude-browser/);
   assert.match(output.systemMessage, /--pfm-\*/);
+});
+
+test("adds durable browser availability diagnostics to Codex setup requests", () => {
+  const output = runHook({
+    hook_event_name: "UserPromptSubmit",
+    prompt: "Codex MCP 브라우저 설정을 점검해라",
+  });
+
+  assert.match(output.systemMessage, /codex -C <repo> mcp list --json/);
+  assert.match(output.systemMessage, /claude_browser_qa/);
+  assert.match(output.systemMessage, /--dry-run/);
+  assert.match(output.systemMessage, /격리된 CODEX_HOME/);
 });
 
 test("redacts common secret forms from the chat-visible improved prompt", () => {

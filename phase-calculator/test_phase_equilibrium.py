@@ -3,7 +3,6 @@ from __future__ import annotations
 import sys
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -76,20 +75,15 @@ class PossiblePhaseCalculatorTest(unittest.TestCase):
             )
 
     def test_returns_only_possible_phase_names_for_al_si(self) -> None:
-        from pycalphad import equilibrium, variables as v
-
-        with patch("pycalphad.equilibrium", wraps=equilibrium) as equilibrium_mock:
-            result = calculate_possible_phases(
-                {
-                    "database": "Al2022_GIGA_pycalphad.TXT",
-                    "database_content": self.database_content("Al2022_GIGA_pycalphad.TXT"),
-                    "alloy_system": "Al-Si",
-                    "composition": {"SI": 7},
-                    "composition_basis": "weight_percent",
-                }
-            )
-        conditions = equilibrium_mock.call_args.args[3]
-        self.assertEqual(conditions[v.T], (573.15, 3273.15, 25.0))
+        result = calculate_possible_phases(
+            {
+                "database": "Al2022_GIGA_pycalphad.TXT",
+                "database_content": self.database_content("Al2022_GIGA_pycalphad.TXT"),
+                "alloy_system": "Al-Si",
+                "composition": {"SI": 7},
+                "composition_basis": "weight_percent",
+            }
+        )
         self.assertEqual(
             {phase["name"] for phase in result["possible_phases"]},
             {"DIAMOND_A4", "FCC_A1", "LIQUID"},

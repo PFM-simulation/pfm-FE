@@ -3578,6 +3578,7 @@ Response Fields:
 현재 구현 규칙:
 - API 서버는 Lab Gateway `GET /api/v1/pfm/users/{user_uuid}/simulations/{lab_job_id}/derived-outputs/dohyen/{output_timestep}/content`에 `include_pieces`를 전달한다.
 - Lab 응답의 작업, `tool=dohyen`, `source_timestep`, `ElectricPotential_V`와 PVTR/VTR shape를 Dohyen 전용 DTO로 검증한다. `user_uuid`는 Dohyen content 계약에 없으므로 요청 컨텍스트의 소유권 검증에만 사용하며, `simulation_id`와 Lab 내부 경로·URL은 공개하지 않는다.
+- `content`와 `pieceFiles[].content`는 `contentEncoding=utf-8`, `mediaType=application/xml`인 JSON 문자열이며 바이너리 파일 다운로드 응답이 아니다. 프런트는 XML `DataArray`의 실제 본문이 유한한 숫자 텍스트이면 남아 있는 `format=binary` 표기만으로 base64 decode하지 않고 텍스트로 해석하며, 실제 inline binary payload는 지원하지 않는다.
 - 본문은 DB에 저장하지 않는다. 프런트 adapter는 전용 camelCase DTO를 내부 VTK content view model로 변환하고, `/simulation2`의 기존 `VtkResultViewer`가 이를 렌더링한다. 오른쪽 sidebar의 `convert to electrochemical potential energy` 버튼만 분석 생성을 요청한다.
 - lifecycle `completed` 응답 직후에도 artifact가 아직 조회 가능하지 않으면 content endpoint는 `409 CONFLICT`를 반환할 수 있다. 프런트 viewer source는 이를 terminal 오류로 표시하지 않고 취소 가능한 상태/content polling 후 같은 content 요청을 다시 수행한다.
 

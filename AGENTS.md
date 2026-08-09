@@ -127,12 +127,23 @@ fix: 로그인 버그 수정 (#40)
 | MCP | Purpose |
 |-----|---------|
 | Serena | Codebase analysis, context understanding |
-| Playwright | Browser automation for web testing |
-| Chrome DevTools | Console, network, DOM/CSS, hydration debugging |
+| Playwright | Browser automation for web testing; project registration is in `.codex/config.toml` |
+| Chrome DevTools | Console, network, DOM/CSS, hydration debugging; project registration is in `.codex/config.toml` |
+
+### Claude 브라우저 QA 에이전트
+
+- Claude는 Codex가 네이티브 하위 에이전트 모델로 직접 선택하는 모델이 아니다. 이 저장소에서는 Codex의 `claude_browser_qa` 사용자 정의 하위 에이전트가 `npm.cmd run qa:claude-browser`를 실행하여 외부 Claude Code CLI의 `opus` 모델을 독립 검증기로 호출한다.
+- UI/API 연동/route/반응형/접근성/focus/motion 변경 후에는 가능한 경우 `claude_browser_qa` 하위 에이전트에 localhost 브라우저 QA를 위임한다. 현재 Codex 클라이언트가 사용자 정의 하위 에이전트를 노출하지 않으면 main Codex가 같은 `npm.cmd run qa:claude-browser` 명령을 직접 실행한다.
+- 호출 전 main Codex가 dev server를 시작하고 실제 listen port를 확인한 뒤 동일한 `--base-url`, `--route`, 인증 옵션으로 `npm.cmd run qa:claude-browser -- --dry-run`을 실행한다. 공개 route만 `--skip-auth`를 사용한다.
+- 현재 세션의 도구 목록에 Playwright/Chrome DevTools가 보이지 않는다는 이유만으로 브라우저가 없다고 결론 내리지 않는다. 먼저 저장소 실행기를 확인하고, 실패하면 `.codex/config.toml`의 project-level Playwright/Chrome DevTools MCP를 직접 사용한다.
+- Claude 실행기는 `.codex/claude-browser-mcp.json`을 `--strict-mcp-config`로 로드한다. Codex의 직접 fallback MCP와 Claude의 strict MCP는 서로 독립된 경로다.
+- 새 Codex 세션이나 클라이언트 재시작 후 host terminal의 `codex -C <repo> mcp list --json`에서 `playwright`, `chrome_devtools`가 enabled인지 확인할 수 있다. Codex sandbox 안에서 다시 실행한 `codex` child process는 격리된 `C:\Users\CodexSandboxOffline\.codex`를 사용하여 MCP 0개로 오탐할 수 있으므로 host 설정의 근거로 사용하지 않는다.
 
 ## 웹 변경사항 로컬 브라우저 테스트 워크플로우 (필수)
 
 **웹 관련 수정 후에는 `http://localhost:3000`을 실행하고 Playwright 또는 Chrome DevTools MCP로 직접 브라우저 테스트한 뒤 완료 처리한다.**
+
+이 검증은 위의 Claude 브라우저 QA 에이전트를 우선 사용하고, Claude 호출 실패 시 project-level Playwright/Chrome DevTools MCP로 동일 범위를 직접 재검증한다.
 
 ### 트리거 조건
 
@@ -212,4 +223,3 @@ NEXT_PUBLIC_TURNSTILE_SITE_KEY
 인증부터 모든 부분에 있어서 두 앱은 충돌해선 안된다.
 단 cmsl 이라는 하나의 프론트 상에는 존재해야한다.
 ** 중요 ** 별도의 요청이 없다면 게시판 앱에 대한 수정은 지양한다.
-[오후 6:47]클로드 돌리기 전에 이 프롬프트 꼭 쓰고 나서 ㄱㄱ

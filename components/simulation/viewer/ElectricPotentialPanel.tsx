@@ -23,6 +23,7 @@ export function ElectricPotentialPanel({
 }: ElectricPotentialPanelProps) {
   const { t } = useOptionalLanguage();
   const { toast } = useToast();
+  const buttonRef = useRef<HTMLButtonElement | null>(null);
   const requestControllerRef = useRef<AbortController | null>(null);
   const [isRunning, setIsRunning] = useState(false);
 
@@ -31,6 +32,7 @@ export function ElectricPotentialPanel({
   const convert = async () => {
     if (!resultId || timestep === null || isRunning) return;
 
+    const shouldRestoreFocus = document.activeElement === buttonRef.current;
     const controller = new AbortController();
     requestControllerRef.current?.abort();
     requestControllerRef.current = controller;
@@ -54,12 +56,16 @@ export function ElectricPotentialPanel({
       if (requestControllerRef.current === controller) {
         requestControllerRef.current = null;
         setIsRunning(false);
+        if (shouldRestoreFocus) {
+          window.requestAnimationFrame(() => buttonRef.current?.focus());
+        }
       }
     }
   };
 
   return (
     <Button
+      ref={buttonRef}
       type="button"
       size="sm"
       className="h-9 w-full text-xs [@media(pointer:coarse)]:h-11"

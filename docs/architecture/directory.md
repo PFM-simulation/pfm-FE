@@ -1,11 +1,12 @@
 # 디렉토리 문서 - pfm-FE
 
-## 2026-08-06 Codex Project Prompt Engineering Hook
+## 2026-08-10 Codex Project Tooling and Browser QA
 
 | Path | Type | Responsibility | Owner | Notes |
 | --- | --- | --- | --- | --- |
-| `.codex/config.toml` | file | 프로젝트 Codex hook feature 활성화 | Development Tooling | supported project config layer에서 인접한 `hooks.json`을 로드하도록 `hooks = true`를 명시한다. 현재 사용자 환경은 새 세션에서도 hook feature가 자동 활성화되도록 `~/.codex/config.toml`에도 같은 feature를 설정한다. |
-| `.codex/hooks.json` | file | 버전 관리되는 프로젝트 `UserPromptSubmit` hook 등록 | Development Tooling | project-local canonical 등록이다. 현재 사용자 환경은 모든 Codex 세션에서 같은 handler를 발견하도록 `~/.codex/hooks.json`에도 등록하고, 중복 실행을 막기 위해 이 project-local entry는 현재 사용자 state에서 disabled로 둔다. |
+| `.codex/config.toml` | file | 프로젝트 Codex hook, multi-agent, Playwright/Chrome DevTools MCP 활성화 | Development Tooling | trusted project의 새 Codex 세션에서 hook과 `claude_browser_qa` 역할 및 direct browser fallback을 함께 로드한다. MCP package 버전과 localhost host 범위는 저장소 설정에 고정하며 actual dev-server port는 제한하지 않는다. sandbox child Codex의 격리된 `CODEX_HOME` 진단 결과가 아니라 host-level config load를 기준으로 확인한다. |
+| `.codex/agents/claude-browser-qa.toml` | file | 외부 Claude Code Opus 브라우저 실행기를 호출하는 Codex 사용자 정의 하위 에이전트 | Development QA Orchestrator | Claude 자체를 Codex 네이티브 모델로 가장하지 않고 `npm.cmd run qa:claude-browser`를 호출한다. 실행 실패 시 stable error와 project-level MCP fallback 경로를 parent에 반환한다. |
+| `.codex/hooks.json` | file | 버전 관리되는 프로젝트 `UserPromptSubmit` hook 등록 | Development Tooling | trusted project-local canonical 등록이며 인접한 `.codex/config.toml`의 `features.hooks = true`와 함께 새 세션에서 로드된다. 사용자 전역 hook 복제에 의존하지 않는다. |
 | `.codex/hooks/project-prompt-engineer.mjs` | file | 원본 의도를 보존한 pfm-FE 작업 문맥, 규칙, 검증 조건 생성 | Development Tooling | 개선본을 model `additionalContext`로 주입하고 같은 내용을 chat-visible `systemMessage`로 표시한다. Codex 현재 hook 계약상 원본 prompt 자체는 교체하지 않는다. slash command와 pfm-FE 밖의 `cwd`는 건드리지 않으며 출력에 포함되는 일반적인 secret 형태를 redaction한다. 현재 사용자의 전역 entry는 trusted 상태이며, hook command가 변경되면 Codex의 신뢰 해시를 다시 검토해야 한다. |
 | `.codex/hooks/project-prompt-engineer.test.mjs` | file | prompt 분류, context/UI 출력, secret redaction, bypass 조건 회귀 테스트 | Test | Node.js 내장 test runner로 외부 API나 추가 model 호출 없이 검증한다. |
 

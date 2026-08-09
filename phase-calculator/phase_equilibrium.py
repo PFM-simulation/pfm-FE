@@ -10,9 +10,6 @@ from typing import Any, Mapping
 
 DEFAULT_TEMPERATURE_C = 25.0
 DEFAULT_PRESSURE_PA = 101_325.0
-POSSIBLE_PHASE_MIN_TEMPERATURE_C = 300.0
-POSSIBLE_PHASE_MAX_TEMPERATURE_C = 3000.0
-POSSIBLE_PHASE_TEMPERATURE_STEP_C = 25.0
 _CALCULATION_LOCK = threading.Lock()
 
 
@@ -129,7 +126,7 @@ def normalize_phase_request(
 
 
 def calculate_possible_phases(payload: Mapping[str, Any]) -> dict[str, Any]:
-    """Return phases stable anywhere from 300 to 3000 °C at the selected composition."""
+    """Return phases stable anywhere from 25 to 2000 °C at the selected composition."""
 
     database_definition, database = _database_resources(payload)
     request = normalize_phase_request(payload, database_definition)
@@ -158,11 +155,7 @@ def calculate_possible_phases(payload: Mapping[str, Any]) -> dict[str, Any]:
     )
     conditions: dict[Any, Any] = {
         v.P: request["pressure_pa"],
-        v.T: (
-            POSSIBLE_PHASE_MIN_TEMPERATURE_C + 273.15,
-            POSSIBLE_PHASE_MAX_TEMPERATURE_C + 273.15,
-            POSSIBLE_PHASE_TEMPERATURE_STEP_C,
-        ),
+        v.T: (DEFAULT_TEMPERATURE_C + 273.15, 2000.0 + 273.15, 25.0),
         v.N: 1,
     }
     for component in request["components"][1:]:

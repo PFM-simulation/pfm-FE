@@ -102,15 +102,27 @@ function extentSize(extent: ExtentTuple | null): [number, number, number] | null
 
 function parseDataArrayNumbers(element: Element): ParsedScalarArray {
   const format = element.getAttribute('format')?.toLowerCase() || 'ascii';
-  if (format !== 'ascii') {
-    throw new Error(`지원하지 않는 VTK DataArray format입니다: ${format}`);
-  }
-
   const text = (element.textContent || '').trim();
   const values = text === '' ? [] : text.split(/\s+/).map(Number);
 
+  if (format !== 'ascii' && format !== 'binary') {
+    throw new Error(`지원하지 않는 VTK DataArray format입니다: ${format}`);
+  }
+
   if (values.some(value => !Number.isFinite(value))) {
+    // The Dohyen endpoint transports PVTR/VTR files as UTF-8 XML strings. Some
+    // generated files retain a stale `format="binary"` marker after their
+    // DataArray payload has already been serialized as numeric text. Parse the
+    // actual text payload, but keep refusing genuine inline binary/base64 data.
+    if (format !== 'ascii') {
+      throw new Error(`지원하지 않는 VTK DataArray format입니다: ${format}`);
+    }
+
     throw new Error('VTK DataArray에 숫자가 아닌 값이 포함되어 있습니다.');
+  }
+
+  if (format === 'binary' && text === '') {
+    throw new Error(`지원하지 않는 VTK DataArray format입니다: ${format}`);
   }
 
   const numberOfComponents = Number(element.getAttribute('NumberOfComponents') || 1);

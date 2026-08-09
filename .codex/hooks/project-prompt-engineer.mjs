@@ -30,6 +30,7 @@ const TASK_RULES = [
     instructions: [
       "Codex 자체 기능과 설정은 현재 설치된 CLI 동작과 OpenAI 공식 문서를 기준으로 확인한다.",
       "프로젝트 로컬 Codex 설정은 `.codex/`에 두고, 사용자 전역 설정을 임의로 변경하지 않는다.",
+      "브라우저 도구 가용성은 host-level `codex -C <repo> mcp list --json`, `claude_browser_qa` 사용자 정의 하위 에이전트, `npm.cmd run qa:claude-browser -- --dry-run`을 확인하고 현재 도구 목록만으로 부재를 단정하지 않는다. sandbox 안의 Codex child process가 격리된 CODEX_HOME에서 MCP 0개를 반환한 결과는 host 설정 근거로 사용하지 않는다.",
     ],
   },
   {
@@ -85,6 +86,7 @@ const TASK_RULES = [
     instructions: [
       "기존 shadcn component, `lucide-react`, 앱별 token과 시각 언어를 우선 재사용한다.",
       "UI 변경 후 localhost에서 렌더링, 핵심 상호작용, keyboard/focus, 대표 viewport, console, network, screenshot을 검증한다.",
+      "가능하면 `claude_browser_qa` 하위 에이전트가 `npm.cmd run qa:claude-browser`로 외부 Claude Opus 검증기를 호출하게 하고, 사용자 정의 하위 에이전트가 노출되지 않으면 main Codex가 같은 실행기를 직접 호출한다.",
       "PFM UI는 `--pfm-*`, CMS UI는 `--cmsl-*` namespace를 유지하고 두 앱의 전역 theme을 교차 오염시키지 않는다.",
     ],
   },

@@ -24,7 +24,7 @@
 - 외부 API 호출은 반드시 전용 client/adapter 계층을 통해 수행한다.
 - 계약이나 인증 정보가 없는 외부 연동은 완성된 것처럼 꾸미지 말고 명확한 TODO를 남긴다.
 - 최신 라이브러리 문서, 브라우저 런타임 검증, GitHub/Sentry 현재 상태가 필요한 작업은 `.codex/ai_rule_developer/MCP_USAGE_RULES.md`에 따라 MCP 사용을 우선 검토한다.
-- 브라우저 테스트가 필요한 작업은 `npm run qa:claude-browser`로 로컬 Claude Code CLI의 `opus` 모델을 독립 검증기로 호출해 Playwright 또는 Chrome DevTools MCP로 localhost를 검증하게 한다. 이 호출은 Codex 네이티브 subagent가 아닌 외부 CLI 실행이며, 상세 절차와 실패 처리는 `MCP_USAGE_RULES.md`를 따른다.
+- 브라우저 테스트가 필요한 작업은 가능한 경우 Codex 사용자 정의 하위 에이전트 `claude_browser_qa`에 위임한다. 이 하위 에이전트는 `npm.cmd run qa:claude-browser`로 로컬 Claude Code CLI의 `opus` 모델을 독립 검증기로 호출하며, 현재 클라이언트가 사용자 정의 하위 에이전트를 노출하지 않으면 main Codex가 같은 실행기를 직접 호출한다. Claude 프로세스 자체는 Codex 네이티브 subagent가 아닌 외부 CLI 실행이며, 상세 절차와 실패 처리는 `MCP_USAGE_RULES.md`를 따른다.
 - 인증 브라우저 테스트에서는 저장소 실행기만 `.env.local`의 `PFM_LOGIN_ID`, `PFM_LOGIN_PASSWORD`를 읽을 수 있다. Claude에게 파일 읽기 도구를 주거나 값을 prompt, 명령 인자, 로그, 응답, 문서 예시에 기록하지 않는다. 이 저장소는 `MCP_USAGE_RULES.md`의 제한된 범위 안에서 인증된 localhost 브라우저 QA 데이터를 외부 Claude에 전달하는 상시 사용자 승인을 보유하므로 작업마다 다시 승인받지 않는다. localhost 밖의 URL, 운영 데이터, credential·Cookie·Authorization·token 값, 소스/환경 파일, 외부 write 등 승인 범위를 넓혀야 하면 별도 승인을 받는다.
 - MCP는 Codex의 개발 보조 도구이며 애플리케이션 런타임 의존성이나 제품 기능 구현으로 취급하지 않는다.
 - UI, JSX 구조, Tailwind CSS, CSS Module, 전역 style, 반응형 layout, 접근성, 모션을 변경할 때는 `.codex/ai_rule_developer/FRONTEND_ENGINEERING_RULES.md`를 적용한다.

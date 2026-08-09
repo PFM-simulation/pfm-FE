@@ -202,4 +202,59 @@ describe('buildRectilinearPointCloud', () => {
       expect.closeTo(0.2),
     ]);
   });
+
+  it('parses numeric UTF-8 DataArray text even when a stale binary marker remains', () => {
+    const content = `
+      <VTKFile type="RectilinearGrid">
+        <RectilinearGrid WholeExtent="0 1 0 0 0 0">
+          <Piece Extent="0 1 0 0 0 0">
+            <PointData Scalars="ElectricPotential_V">
+              <DataArray type="Float32" Name="ElectricPotential_V" format="binary">-0.25 0.75</DataArray>
+            </PointData>
+            <Coordinates>
+              <DataArray type="Float32" format="binary">0 1</DataArray>
+              <DataArray type="Float32" format="binary">0</DataArray>
+              <DataArray type="Float32" format="binary">0</DataArray>
+            </Coordinates>
+          </Piece>
+        </RectilinearGrid>
+      </VTKFile>
+    `;
+
+    const model = buildRectilinearPointCloud(
+      createResponse(content, 'ElectricPotential_V'),
+      100,
+    );
+
+    expect(model.pointCount).toBe(2);
+    expect(model.scalarName).toBe('ElectricPotential_V');
+    expect(Array.from(model.scalars ?? [])).toEqual([
+      expect.closeTo(-0.25),
+      expect.closeTo(0.75),
+    ]);
+  });
+
+  it('still rejects an actual inline binary DataArray payload', () => {
+    const content = `
+      <VTKFile type="RectilinearGrid">
+        <RectilinearGrid WholeExtent="0 1 0 0 0 0">
+          <Piece Extent="0 1 0 0 0 0">
+            <PointData Scalars="ElectricPotential_V">
+              <DataArray type="Float32" Name="ElectricPotential_V" format="binary">_AQIDBA==</DataArray>
+            </PointData>
+            <Coordinates>
+              <DataArray type="Float32" format="ascii">0 1</DataArray>
+              <DataArray type="Float32" format="ascii">0</DataArray>
+              <DataArray type="Float32" format="ascii">0</DataArray>
+            </Coordinates>
+          </Piece>
+        </RectilinearGrid>
+      </VTKFile>
+    `;
+
+    expect(() => buildRectilinearPointCloud(
+      createResponse(content, 'ElectricPotential_V'),
+      100,
+    )).toThrow('지원하지 않는 VTK DataArray format입니다: binary');
+  });
 });

@@ -20,7 +20,7 @@ The command installs PyCalphad into `.phase-calculator-venv`. TDB selection and 
 2. When calculation is requested, the frontend reads that TDB's `preview` JSON.
 3. The browser sends the preview `content`, alloy system, and solute weight percentages to `POST /api/phase-calculator/possible-phases`.
 4. The Next.js route starts `phase-calculator/cli.py` as a local child process.
-5. PyCalphad parses the received TDB content and scans 300–3000 °C in 25 °C steps at 101325 Pa.
+5. PyCalphad parses the received TDB content and scans 25–2000 °C in 25 °C steps at 101325 Pa.
 6. The UI displays the returned phase names and writes them into the existing `Phase` parameter occurrences.
 
 Supported elements and candidate phases come only from the selected TDB JSON. `VA` is added automatically for calculation.

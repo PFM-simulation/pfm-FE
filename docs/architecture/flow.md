@@ -576,20 +576,20 @@
 
 ## Claude Opus localhost 브라우저 QA 흐름
 
-- Actor: main Codex와 외부 독립 검증기 Claude Opus.
-- Entry point: UI, API 연동, route, 반응형, 접근성, focus 또는 motion 변경 후 `npm run qa:claude-browser` 실행.
+- Actor: main Codex, Codex 사용자 정의 하위 에이전트 `claude_browser_qa`, 외부 독립 검증기 Claude Opus.
+- Entry point: UI, API 연동, route, 반응형, 접근성, focus 또는 motion 변경 후 가능한 경우 `claude_browser_qa`에 위임하고, 미지원 클라이언트에서는 main Codex가 `npm.cmd run qa:claude-browser`를 직접 실행한다.
 - Preconditions: localhost dev server가 실행 중이고, 인증된 화면을 외부 Claude로 검증할 때 사용자가 화면·접근성 tree·console/network metadata·screenshot 전송 범위를 승인해야 한다. 인증 흐름은 `.env.local`에 `PFM_LOGIN_ID`, `PFM_LOGIN_PASSWORD`가 있어야 한다.
 - Steps:
-  1. main Codex가 localhost port와 `npm run qa:claude-browser -- --dry-run` 결과를 확인한다.
+  1. main Codex가 localhost port를 확인한 뒤 `claude_browser_qa`에 검증 target과 기대 행동을 전달한다. wrapper는 실제 호출과 같은 options로 `npm.cmd run qa:claude-browser -- --dry-run`을 먼저 확인한다. 사용자 정의 하위 에이전트를 사용할 수 없으면 main Codex가 이 단계를 직접 수행한다.
   2. 실행기가 target을 `http://localhost` 또는 `http://127.0.0.1`로 제한하고 `.codex/claude-browser-mcp.json`을 strict config로 선택한다.
   3. 인증 흐름이면 실행기가 same-origin login API를 호출한다. credential과 refresh token은 Claude에 전달하지 않고 access token만 정확한 localhost origin용 임시 init script에 기록한다.
   4. 실행기는 사용자 전역 Claude settings/hook/plugin/MCP를 제외하고 built-in tool 없이 Opus를 시작한다. Playwright와 Chrome DevTools MCP만 허용한다.
   5. Claude는 Playwright를 우선 사용해 desktop/mobile viewport, 핵심 interaction, keyboard/focus, console, network, screenshot을 검증하고 필요한 경우 Chrome DevTools로 비인증 진단을 보조한다.
-  6. main Codex가 Claude 보고와 screenshot 경로를 검토하고 실제 수정·정적 테스트 결과와 함께 최종 보고한다.
+  6. `claude_browser_qa`가 Claude 보고와 stable error를 main Codex에 반환하고, main Codex가 보고된 상호작용과 screenshot 경로를 실제 수정·정적 테스트 결과와 함께 검토한다.
   7. Claude 종료 시 실행기가 init script 파일과 검증된 전용 임시 디렉터리를 삭제한다.
 - Validation: `npm run test:claude-browser-runner`가 외부 URL 거부, prompt 인자 순서, project-only settings, strict MCP config, built-in tool 차단, access-token-only bootstrap을 검증한다.
 - Error state: sandbox 외부 네트워크가 승인되지 않으면 Anthropic API가 `ConnectionRefused`로 실패할 수 있다. Claude 설치, local server, auth bootstrap, Claude exit 실패는 stable error prefix로 구분한다.
-- Permission behavior: 외부 Claude 실행은 Codex 네이티브 subagent가 아니며 인증된 로컬 화면의 외부 전송 승인을 자동으로 추론하지 않는다. credential, Cookie, Authorization header, token은 prompt와 결과에 포함하지 않는다.
+- Permission behavior: `claude_browser_qa` wrapper는 Codex 네이티브 subagent지만 외부 Claude 프로세스 실행과 인증된 로컬 화면 전송은 별도 경계다. 이 저장소의 제한된 상시 승인 범위만 적용하며 credential, Cookie, Authorization header, token은 prompt와 결과에 포함하지 않는다.
 - Side effects: screenshot은 Git에서 제외된 `test-results/claude-browser/`에만 생성한다. 앱 runtime, API 계약, DB에는 변경이 없다.
 
 ## Backend 참고 문서 동기화 흐름
