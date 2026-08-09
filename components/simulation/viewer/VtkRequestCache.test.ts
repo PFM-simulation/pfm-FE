@@ -117,7 +117,7 @@ describe('VtkRequestCache', () => {
     cache.clear();
   });
 
-  it('routes ElectricPotential through one shared Dohyen request', async () => {
+  it('routes ElectricPotential content through the existing viewer cache', async () => {
     const electricContent = {
       ...buildContent(10000),
       field: 'ElectricPotential_V',
@@ -126,14 +126,14 @@ describe('VtkRequestCache', () => {
     getElectricPotentialContentMock.mockResolvedValue(electricContent);
     const cache = new VtkRequestCache();
 
-    const metadataRequest = cache.getContent('result-1', 'ElectricPotential', 10000, {
+    const rootRequest = cache.getContent('result-1', 'ElectricPotential', 10000, {
       includePieces: false,
     });
     const pieceRequest = cache.getContent('result-1', 'ElectricPotential', 10000, {
       includePieces: true,
     });
 
-    await expect(metadataRequest).resolves.toBe(electricContent);
+    await expect(rootRequest).resolves.toBe(electricContent);
     await expect(pieceRequest).resolves.toBe(electricContent);
     expect(getElectricPotentialContentMock).toHaveBeenCalledTimes(1);
     expect(getResultFieldTimestepContent).not.toHaveBeenCalled();

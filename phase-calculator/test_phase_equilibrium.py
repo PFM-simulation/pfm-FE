@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import re
 import sys
 import unittest
 from pathlib import Path
@@ -22,19 +21,11 @@ class PossiblePhaseCalculatorTest(unittest.TestCase):
     def database_content(filename: str) -> str:
         return (Path(__file__).resolve().parent / "data" / filename).read_text(encoding="utf-8")
 
-    @classmethod
-    def phase_catalog(cls, filename: str) -> list[str]:
-        return re.findall(
-            r"(?im)^\s*PHASE\s+([^\s!]+)",
-            cls.database_content(filename),
-        )
-
     def test_vercel_python_function_uses_the_same_calculator(self) -> None:
         status, result = calculate_payload(
             {
                 "database": "Al2022_GIGA_pycalphad.TXT",
                 "database_content": self.database_content("Al2022_GIGA_pycalphad.TXT"),
-                "phase_catalog": self.phase_catalog("Al2022_GIGA_pycalphad.TXT"),
                 "alloy_system": "Al-Si",
                 "composition": {"SI": 7},
                 "composition_basis": "weight_percent",
@@ -43,7 +34,7 @@ class PossiblePhaseCalculatorTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(
             {phase["name"] for phase in result["possible_phases"]},
-            {"DIAMOND_A4", "FCC_A1", "LIQUID:L"},
+            {"DIAMOND_A4", "FCC_A1", "LIQUID"},
         )
 
     def test_config_declares_backend_json_as_the_metadata_source(self) -> None:
@@ -63,7 +54,6 @@ class PossiblePhaseCalculatorTest(unittest.TestCase):
             {
                 "database": "Al2022_GIGA_pycalphad.TXT",
                 "database_content": self.database_content("Al2022_GIGA_pycalphad.TXT"),
-                "phase_catalog": self.phase_catalog("Al2022_GIGA_pycalphad.TXT"),
                 "alloy_system": "Al-Si",
                 "composition": {"SI": 7},
                 "composition_basis": "weight_percent",
@@ -78,7 +68,6 @@ class PossiblePhaseCalculatorTest(unittest.TestCase):
                 {
                     "database": "Al2022_GIGA_pycalphad.TXT",
                     "database_content": self.database_content("Al2022_GIGA_pycalphad.TXT"),
-                    "phase_catalog": self.phase_catalog("Al2022_GIGA_pycalphad.TXT"),
                     "alloy_system": "Al-Ti",
                     "composition": {"TI": 1},
                     "composition_basis": "weight_percent",
@@ -90,7 +79,6 @@ class PossiblePhaseCalculatorTest(unittest.TestCase):
             {
                 "database": "Al2022_GIGA_pycalphad.TXT",
                 "database_content": self.database_content("Al2022_GIGA_pycalphad.TXT"),
-                "phase_catalog": self.phase_catalog("Al2022_GIGA_pycalphad.TXT"),
                 "alloy_system": "Al-Si",
                 "composition": {"SI": 7},
                 "composition_basis": "weight_percent",
@@ -98,7 +86,7 @@ class PossiblePhaseCalculatorTest(unittest.TestCase):
         )
         self.assertEqual(
             {phase["name"] for phase in result["possible_phases"]},
-            {"DIAMOND_A4", "FCC_A1", "LIQUID:L"},
+            {"DIAMOND_A4", "FCC_A1", "LIQUID"},
         )
         self.assertEqual(result["database"], "Al2022_GIGA_pycalphad.TXT")
         self.assertNotIn("stable_phases", result)
@@ -108,7 +96,6 @@ class PossiblePhaseCalculatorTest(unittest.TestCase):
             {
                 "database": "NDFEB_minimal.TDB",
                 "database_content": self.database_content("NDFEB_minimal.TDB"),
-                "phase_catalog": self.phase_catalog("NDFEB_minimal.TDB"),
                 "alloy_system": "FE-ND-BB",
                 "composition": {"ND": 30, "BB": 0.93},
                 "composition_basis": "weight_percent",
@@ -118,7 +105,7 @@ class PossiblePhaseCalculatorTest(unittest.TestCase):
         self.assertEqual(result["database"], "NDFEB_minimal.TDB")
         self.assertEqual(
             {phase["name"] for phase in result["possible_phases"]},
-            {"BCC_A2", "DHCP", "FCC_A1", "FE14ND2B", "LIQUID:L"},
+            {"BCC_A2", "DHCP", "FCC_A1", "FE14ND2B", "LIQUID"},
         )
 
     def test_rejects_a_calculation_without_backend_preview_content(self) -> None:
@@ -132,25 +119,11 @@ class PossiblePhaseCalculatorTest(unittest.TestCase):
                 }
             )
 
-    def test_rejects_phase_metadata_that_does_not_match_the_preview(self) -> None:
-        with self.assertRaisesRegex(PhaseCalculationError, "phase 목록이 일치하지 않습니다"):
-            calculate_possible_phases(
-                {
-                    "database": "NDFEB_minimal.TDB",
-                    "database_content": self.database_content("NDFEB_minimal.TDB"),
-                    "phase_catalog": ["LIQUID:L", "FCC_A1"],
-                    "alloy_system": "FE-ND-B",
-                    "composition": {"ND": 30, "B": 0.93},
-                    "composition_basis": "weight_percent",
-                }
-            )
-
     def test_calculates_from_backend_preview_content_without_local_catalog_lookup(self) -> None:
         result = calculate_possible_phases(
             {
                 "database": "runtime-name-not-in-local-catalog.TDB",
                 "database_content": self.database_content("NDFEB_minimal.TDB"),
-                "phase_catalog": self.phase_catalog("NDFEB_minimal.TDB"),
                 "alloy_system": "FE-ND-B",
                 "composition": {"ND": 30, "B": 0.93},
                 "composition_basis": "weight_percent",
@@ -158,7 +131,7 @@ class PossiblePhaseCalculatorTest(unittest.TestCase):
         )
         self.assertEqual(result["database"], "runtime-name-not-in-local-catalog.TDB")
         self.assertEqual(result["components"], ["FE", "ND", "B"])
-        self.assertIn("LIQUID:L", {phase["name"] for phase in result["possible_phases"]})
+        self.assertIn("LIQUID", {phase["name"] for phase in result["possible_phases"]})
 
     def test_normalizes_crlf_from_backend_preview_json_before_pycalphad_parsing(self) -> None:
         backend_content = "\ufeff\r\n" + self.database_content("NDFEB_minimal.TDB").replace(
@@ -169,61 +142,12 @@ class PossiblePhaseCalculatorTest(unittest.TestCase):
             {
                 "database": "NDFEB_minimal.TDB",
                 "database_content": backend_content,
-                "phase_catalog": self.phase_catalog("NDFEB_minimal.TDB"),
                 "alloy_system": "FE-ND-B",
                 "composition": {"ND": 30, "B": 0.93},
                 "composition_basis": "weight_percent",
             }
         )
         self.assertIn("FE14ND2B", {phase["name"] for phase in result["possible_phases"]})
-
-    def test_ignores_legacy_tdb_reference_annotations(self) -> None:
-        backend_content = self.database_content("NDFEB_minimal.TDB")
-        backend_content, long_reference_count = re.subn(
-            r"\bN\s*!",
-            "N REF: TEST_SOURCE !",
-            backend_content,
-            count=1,
-        )
-        backend_content, short_reference_count = re.subn(
-            r"\bN\s*!",
-            "N R97TEST !",
-            backend_content,
-            count=1,
-        )
-        self.assertEqual((long_reference_count, short_reference_count), (1, 1))
-        result = calculate_possible_phases(
-            {
-                "database": "NDFEB_minimal.TDB",
-                "database_content": backend_content,
-                "phase_catalog": self.phase_catalog("NDFEB_minimal.TDB"),
-                "alloy_system": "FE-ND-B",
-                "composition": {"ND": 30, "B": 0.93},
-                "composition_basis": "weight_percent",
-            }
-        )
-        self.assertIn("LIQUID:L", {phase["name"] for phase in result["possible_phases"]})
-
-    def test_repairs_legacy_wrapped_ghser_term_without_an_operator(self) -> None:
-        backend_content = self.database_content("Al2022_GIGA_pycalphad.TXT")
-        backend_content, replacement_count = re.subn(
-            r"(?<=T)\s+\+(?=\.6612\*GHSERAL)",
-            "\n     ",
-            backend_content,
-            count=1,
-        )
-        self.assertEqual(replacement_count, 1)
-        result = calculate_possible_phases(
-            {
-                "database": "Al2022_GIGA_pycalphad.TXT",
-                "database_content": backend_content,
-                "phase_catalog": self.phase_catalog("Al2022_GIGA_pycalphad.TXT"),
-                "alloy_system": "Al-Si",
-                "composition": {"SI": 7},
-                "composition_basis": "weight_percent",
-            }
-        )
-        self.assertIn("LIQUID:L", {phase["name"] for phase in result["possible_phases"]})
 
 
 if __name__ == "__main__":

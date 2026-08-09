@@ -56,7 +56,7 @@ pfm-FE는 PFM backend API를 소비하고 일부 Next.js/Vercel API boundary를 
 [Simulation 계약 주의점]
 - parameter dictionary, input template, canonical snapshot, Job submit payload의 역할을 구분한다.
 - `tdbFile` 같은 Job 단위 override를 simulation parameter snapshot에 임의 저장하지 않는다.
-- terminal simulation rerun은 replacement simulation과 canonical snapshot 저장 흐름을 따른다.
+- terminal Job 이력은 같은 simulation에 유지하며, canonical snapshot이 실행 가능하고 active Job이 없으면 같은 `simulationId`에 다음 Job을 제출한다. terminal snapshot 자체를 편집해야 할 때만 manual PUT 상태 제약에 맞는 별도 simulation 저장 흐름을 검토한다.
 - 현재 frontend Job monitor는 HTTP sync/polling 계약을 따른다. backend ref의 WebSocket endpoint를 source 확인 없이 연결하지 않는다.
 - Job result, event, cancel, visualization은 실제 `jobId`에 귀속한다.
 - 동시 active Job처럼 backend authoritative constraint가 필요한 기능은 frontend gate만 제거해 완료하지 않는다.

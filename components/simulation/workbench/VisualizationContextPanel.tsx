@@ -15,6 +15,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { CustomFieldSelector } from '@/components/simulation/viewer/CustomFieldSelector';
+import { ElectricPotentialPanel } from '@/components/simulation/viewer/ElectricPotentialPanel';
 import {
   VISUALIZATION_SPLIT_MODE_OPTIONS,
   type VisualizationSplitCapabilities,
@@ -41,6 +42,8 @@ interface VisualizationContextPanelProps {
   splitMode: VisualizationSplitMode;
   splitCapabilities: VisualizationSplitCapabilities;
   selectedPaneLabel: string;
+  electricPotentialTimestep: number | null;
+  onElectricPotentialConverted: (timestep: number) => void;
   onFieldChange: (field: string | null) => void;
   onOpenVisualization: () => void | Promise<void>;
   onCloseVisualization: () => void | Promise<void>;
@@ -63,6 +66,8 @@ export function VisualizationContextPanel({
   splitMode,
   splitCapabilities,
   selectedPaneLabel,
+  electricPotentialTimestep,
+  onElectricPotentialConverted,
   onFieldChange,
   onOpenVisualization,
   onCloseVisualization,
@@ -166,6 +171,12 @@ export function VisualizationContextPanel({
             className="min-h-[196px] rounded-[var(--pfm-radius-panel,0.75rem)] bg-[var(--pfm-surface-inset,#f8fafc)] p-1"
           />
         </section>
+
+        <ElectricPotentialPanel
+          resultId={resultId}
+          timestep={electricPotentialTimestep}
+          onConverted={onElectricPotentialConverted}
+        />
 
         <section className="grid grid-cols-2 gap-2 border-t border-[var(--pfm-border,#e2e8f0)] pt-4" aria-label={t('simulation2.tabs.visualization')}>
           <Button

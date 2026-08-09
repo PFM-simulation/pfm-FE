@@ -2261,7 +2261,7 @@ Response Fields:
 - 랩 Gateway 또는 PFM Service로 실행 제출 요청을 보낸다. Gateway 모드에서는 `lab_server_api_docs.md` 기준으로 `POST /api/v1/users/{userUuid}/simulations`를 사용한다. `input_name`, 구 typed field와 `COOLRATE`/`IMORI` 같은 raw assignment key는 보내지 않는다.
 - 실행 취소는 Gateway 모드에서 `lab_server_api_docs.md` 기준 경로인 `POST /api/v1/users/{userUuid}/simulations/{labJobId}/stop` 을 사용한다.
 - API 서버는 외부 호출 전에 새 UUID를 생성하고, 그 값을 public `jobId`와 Lab 제출 이름 suffix에 함께 사용한다. Lab `simulation_name`은 정규화한 시뮬레이션 제목과 UUID 앞 8자리로 결정되며, 동일 로컬 attempt의 제출 snapshot 안에서 바뀌지 않는다.
-- `MysqlSimulationJobRepository.save_if_no_active_job()`은 부모 `simulations` 행을 `FOR UPDATE`로 잠근 트랜잭션에서 `ready` 상태, 현재 내부 `parameters_json`과 제출 준비 시 읽은 내부 기대 snapshot의 exact 일치, 활성 작업 부재 확인과 `SUBMITTED` attempt INSERT를 함께 수행한다. 이 내부 precondition에는 optional migration fingerprint가 유지되지만, job의 공개 `parameterSnapshot`/`finalParameterSnapshot`을 만들 때는 제거한다. 따라서 동시에 들어온 제출 요청 중 하나만 외부 호출 단계로 진행하며, 동시 수동 PUT이 먼저 저장됐으면 과거 snapshot 제출은 `409`로 중단한다.
+- `MysqlSimulationJobRepository.save_if_no_active_job()`은 부모 `simulations` 행을 `FOR UPDATE`로 잠근 트랜잭션에서 실행 가능한 canonical snapshot, 현재 내부 `parameters_json`과 제출 준비 시 읽은 내부 기대 snapshot의 exact 일치, 활성 작업 부재 확인과 `SUBMITTED` attempt INSERT를 함께 처리한다. 이전 terminal Job 또는 부모의 `completed`/`failed` 상태만으로는 새 attempt를 차단하지 않는다. 이 내부 precondition에는 optional migration fingerprint가 유지되지만, job의 공개 `parameterSnapshot`/`finalParameterSnapshot`을 만들 때는 제거한다. 따라서 동시에 들어온 제출 요청 중 하나만 외부 호출 단계로 진행하며, 동시 수동 PUT이 먼저 저장됐으면 과거 snapshot 제출은 `409`로 중단한다.
 - 외부 호출 전 attempt에는 `labJobId=null`, 제출할 정확한 payload와 입력 snapshot, `latestProgressData.submissionState="awaiting_upstream_response"`를 저장한다. 이 `submitted` 행도 활성 작업이므로 응답 결과를 확정하기 전 동일 시뮬레이션 재제출을 막는다.
 - 업스트림의 `accepted`는 job 등록 수락일 뿐 background materialization/build/run 성공을 뜻하지 않는다. 정확히 일치하는 `user_uuid`, 저장한 `simulation_name`, 비어 있지 않은 `simulation_id`가 확인되면 기존 attempt에 `labJobId`를 연결하고 `submissionState="accepted"`, 시뮬레이션 `queued`를 저장한 뒤 HTTP polling으로 terminal 상태까지 동기화한다. 현재 backend는 Job WebSocket 연결을 제공하지 않는다.
 - 제출 성공으로 인정하려면 upstream 응답의 `status`가 정확히 `accepted`이고 `simulation_id`가 비어 있지 않으며 `user_uuid`와 `simulation_name`이 요청 값과 정확히 일치해야 한다. HTTP `200`이어도 하나라도 만족하지 않으면 malformed upstream 응답으로 분류해 accepted로 연결하지 않고 `502 UPSTREAM_LAB_ERROR`를 반환한다.
@@ -3433,7 +3433,7 @@ Error:
 ## POST /api/v1/results/{resultId}/derived-outputs/dohyen
 
 설명:
-완료된 일반 시뮬레이션 결과에서 사용자가 선택한 실제 output timestep 하나를 Dohyen 심화 분석 도구에 비동기로 요청한다. 이 요청은 기존 simulation, job, result 레코드와 일반 시각화 세션을 수정하거나 취소하지 않는다.
+terminal 상태(`completed` 또는 `stopped`)인 일반 시뮬레이션 결과에서 사용자가 선택한 실제 output timestep 하나를 Dohyen 심화 분석 도구에 비동기로 요청한다. `stopped` 작업은 선택 timestep의 입력 artifact 검증을 통과해야 한다. 이 요청은 기존 simulation, job, result 레코드와 일반 시각화 세션을 수정하거나 취소하지 않는다.
 
 Request Path:
 - `resultId` (`string`, required): 결과 UUID
@@ -3459,6 +3459,7 @@ Response `202 Accepted`:
   "physicalTime": 0.444458924107473,
   "status": "queued",
   "createdAt": "2026-08-04T00:00:00Z",
+  "updatedAt": "2026-08-04T00:00:00Z",
   "startedAt": null,
   "completedAt": null,
   "errorCode": null,
@@ -3470,12 +3471,14 @@ Response Fields:
 - `outputTimestep`: 요청한 원본 output timestep label
 - `physicalTime`: 원본 output의 물리 경과 시간. Lab 응답에 없으면 `null`
 - `status`: `queued`, `running`, `completed`, `failed` 중 하나
-- `createdAt`, `startedAt`, `completedAt`: Lab이 제공한 분석 lifecycle 시각. 값이 없으면 `null`
+- `createdAt`, `updatedAt`: Lab이 제공한 필수 분석 lifecycle 시각
+- `startedAt`, `completedAt`: Lab이 제공한 선택 분석 lifecycle 시각. 값이 없으면 `null`
 - `errorCode`, `errorMessage`: `failed` 상태에서 Lab이 제공한 오류 정보. 내부 경로·자격 증명·비공개 식별자는 제거한다.
 
 현재 구현 규칙:
 - 결과 접근 권한과 결과에 연결된 Lab 실행 작업 식별자를 먼저 검증한다.
 - API 서버는 Lab Gateway `POST /api/v1/pfm/users/{user_uuid}/simulations/{lab_job_id}/derived-outputs/dohyen`에 `{ "output_timestep": <outputTimestep> }`만 전송한다.
+- Lab Server가 원본 작업의 terminal 상태와, `stopped` 작업의 선택 timestep 입력 artifact를 검증한다. API 서버는 로컬 완료 상태만으로 요청을 차단하지 않는다.
 - 원격 분석 작업 생성은 자동 재시도하지 않는다. timeout 또는 응답 유실 시 새 분석을 추정해 재요청하지 않고 오류로 반환한다.
 - Lab의 `simulation_id`, `tool`, source timestep, status/content URL, provenance는 요청 대상과 계약이 일치하는지 검증에만 사용하며 공개 응답에는 포함하지 않는다.
 - lifecycle 상태는 DB에 저장하지 않는다. 이후 상태·본문 조회는 같은 `resultId`와 `outputTimestep`으로 Lab을 다시 호출한다.
@@ -3485,7 +3488,7 @@ Status Code:
 - `401`: 인증 실패
 - `403`: 접근 권한 없음
 - `404`: 결과, 연결된 Lab 작업 또는 선택 timestep 없음
-- `409`: 원본 simulation이 완료되지 않아 분석을 시작할 수 없음
+- `409`: 원본 simulation이 `completed` 또는 `stopped` 상태가 아니거나, `stopped` 작업의 선택 timestep artifact 검증에 실패함
 - `422`: 요청 본문 형식 오류
 - `502`: Lab 분석 요청 또는 응답 계약 검증 실패
 
@@ -3535,7 +3538,7 @@ Error:
 ## GET /api/v1/results/{resultId}/derived-outputs/dohyen/{outputTimestep}/content
 
 설명:
-완료된 Dohyen 분석의 PVTR/VTR XML 본문을 기존 결과 timestep 시각화 API와 동일한 형식으로 조회한다.
+완료된 Dohyen 분석의 전용 PVTR/VTR XML 본문을 조회한다. 일반 결과 output content와 달리 `tool`과 `sourceTimestep`을 보존하며, top-level `userUuid`와 `timestep`은 반환하지 않는다.
 
 Request Path:
 - `resultId` (`string`, required): 결과 UUID
@@ -3552,28 +3555,31 @@ Response `200 OK`:
 
 ```json
 {
+  "tool": "dohyen",
+  "sourceTimestep": 10000,
   "field": "ElectricPotential_V",
-  "timestep": 10000,
-  "physical_time": 0.444458924107473,
+  "physicalTime": 0.444458924107473,
   "filename": "ElectricPotential_V_00010000.pvtr",
   "content": "<VTKFile></VTKFile>",
-  "content_encoding": "utf-8",
-  "media_type": "application/xml",
-  "size_bytes": 18,
-  "piece_files": [],
-  "total_piece_files": 0
+  "contentEncoding": "utf-8",
+  "mediaType": "application/xml",
+  "sizeBytes": 18,
+  "pieceFiles": [],
+  "totalPieceFiles": 0
 }
 ```
 
 Response Fields:
-- 일반 `GET /api/v1/results/{resultId}/fields/{fieldName}/timesteps/{timestep}/content`의 모든 response field와 동일하다.
+- `tool`: 항상 `dohyen`인 파생 분석 결과 식별자다.
+- `sourceTimestep`: 원본 `iP1`의 실제 output timestep label이다.
 - `field`: Dohyen 계약에 따라 항상 `ElectricPotential_V`다.
-- `timestep`: 분석을 요청한 실제 output timestep label이다.
+- `pieceFiles`: root PVTR가 참조하는 VTR XML 목록이다. 각 항목은 `fileRole`, `filename`, `content`, `contentEncoding`, `mediaType`, `sizeBytes`를 가진다.
 
 현재 구현 규칙:
 - API 서버는 Lab Gateway `GET /api/v1/pfm/users/{user_uuid}/simulations/{lab_job_id}/derived-outputs/dohyen/{output_timestep}/content`에 `include_pieces`를 전달한다.
-- Lab 응답의 사용자, 작업, `ElectricPotential_V`, timestep identity와 PVTR/VTR shape를 검증한다. `user_uuid`, `simulation_id`와 Lab 내부 경로·URL은 공개하지 않는다.
-- 본문은 DB에 저장하지 않는다. 프론트는 일반 결과 PVTR/VTR 응답과 같은 방식으로 팝업 시각화를 렌더링한다.
+- Lab 응답의 작업, `tool=dohyen`, `source_timestep`, `ElectricPotential_V`와 PVTR/VTR shape를 Dohyen 전용 DTO로 검증한다. `user_uuid`는 Dohyen content 계약에 없으므로 요청 컨텍스트의 소유권 검증에만 사용하며, `simulation_id`와 Lab 내부 경로·URL은 공개하지 않는다.
+- 본문은 DB에 저장하지 않는다. 프런트 adapter는 전용 camelCase DTO를 내부 VTK content view model로 변환하고, `/simulation2`의 기존 `VtkResultViewer`가 이를 렌더링한다. 오른쪽 sidebar의 `convert to electrochemical potential energy` 버튼만 분석 생성을 요청한다.
+- lifecycle `completed` 응답 직후에도 artifact가 아직 조회 가능하지 않으면 content endpoint는 `409 CONFLICT`를 반환할 수 있다. 프런트 viewer source는 이를 terminal 오류로 표시하지 않고 취소 가능한 상태/content polling 후 같은 content 요청을 다시 수행한다.
 
 Status Code:
 - `200`: 시각화 파일 본문 조회 성공

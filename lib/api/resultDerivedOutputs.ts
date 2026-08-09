@@ -51,18 +51,25 @@ function buildDohyenPath(resultId: string, outputTimestep?: number): string {
 export function requestDohyenDerivedOutput(
   resultId: string,
   outputTimestep: number,
+  params: Pick<GetResultFieldTimestepContentParams, 'priority' | 'signal'> = {},
 ): Promise<DohyenDerivedOutputState> {
   return apiRequest<DohyenDerivedOutputState>(buildDohyenPath(resultId), {
     method: 'POST',
     body: JSON.stringify({ outputTimestep }),
+    priority: params.priority,
+    signal: params.signal,
   });
 }
 
 export function getDohyenDerivedOutputState(
   resultId: string,
   outputTimestep: number,
+  params: Pick<GetResultFieldTimestepContentParams, 'priority' | 'signal'> = {},
 ): Promise<DohyenDerivedOutputState> {
-  return apiRequest<DohyenDerivedOutputState>(buildDohyenPath(resultId, outputTimestep));
+  return apiRequest<DohyenDerivedOutputState>(buildDohyenPath(resultId, outputTimestep), {
+    priority: params.priority,
+    signal: params.signal,
+  });
 }
 
 function toViewerPieceFile(

@@ -168,6 +168,35 @@ describe('useVtkTimestepCache', () => {
     expect(getContentMock).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps current-only sources from prefetching adjacent timesteps', async () => {
+    listTimestepsMock.mockResolvedValueOnce({ total_timesteps: 3 });
+    listTimestepLabelsMock.mockResolvedValueOnce([0, 1, 2]);
+
+    const { result } = renderHook(() => useVtkTimestepCache({
+      resultId: 'result-1',
+      fieldName: 'current-only-source',
+      metadataFieldName: 'phase',
+      currentOnly: true,
+      metadataPollMs: 60_000,
+    }));
+
+    await waitFor(() => {
+      expect(result.current.currentContent?.timestep).toBe(0);
+    });
+
+    act(() => result.current.prefetchBufferedTimesteps());
+    await act(async () => Promise.resolve());
+
+    expect(result.current.cacheWindow).toEqual([0]);
+    expect(getContentMock).toHaveBeenCalledTimes(1);
+    expect(getContentMock).toHaveBeenCalledWith(
+      'result-1',
+      'current-only-source',
+      0,
+      expect.objectContaining({ priority: 'high' }),
+    );
+  });
+
   it('starts initial content after the first metadata page instead of waiting for the full catalog', async () => {
     const remainingLabels = createDeferred<number[]>();
     listTimestepsMock.mockResolvedValueOnce({ total_timesteps: 150 });

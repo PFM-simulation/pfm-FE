@@ -158,7 +158,7 @@ export function buildClaudeArguments(prompt, mcpConfigPath = MCP_CONFIG_PATH) {
     '--mcp-config',
     mcpConfigPath,
     '--tools',
-    '',
+    'mcp__playwright__*,mcp__chrome-devtools__*',
     '--output-format',
     'text',
     '--allowedTools',
@@ -193,6 +193,34 @@ export function resolveClaudeExecutable(environment = process.env, platform = pr
     return 'claude.cmd';
   }
   return 'claude';
+}
+
+export function resolveNpxCliPath(nodeExecutable = process.execPath) {
+  const npxCliPath = join(dirname(resolve(nodeExecutable)), 'node_modules', 'npm', 'bin', 'npx-cli.js');
+  if (!existsSync(npxCliPath)) {
+    throw new Error(`MCP_NPX_UNAVAILABLE: native npx CLI does not exist: ${npxCliPath}`);
+  }
+  return npxCliPath;
+}
+
+export function resolveBrowserMcpConfig(
+  template,
+  { nodeExecutable, npxCliPath, authInitScriptPath, origin },
+) {
+  const config = JSON.parse(JSON.stringify(template));
+  for (const server of Object.values(config.mcpServers ?? {})) {
+    server.command = nodeExecutable;
+    server.args = (server.args ?? []).map((argument) => {
+      if (argument === '${PFM_NPX_CLI}') return npxCliPath;
+      if (argument === '${PFM_CLAUDE_AUTH_INIT_SCRIPT}') return authInitScriptPath;
+      if (argument === '${PFM_CLAUDE_ALLOWED_ORIGIN}') return origin;
+      return argument;
+    });
+  }
+  if (/\$\{PFM_/u.test(JSON.stringify(config))) {
+    throw new Error('MCP_CONFIG_INVALID: unresolved PFM environment placeholder.');
+  }
+  return config;
 }
 
 async function fetchWithTimeout(url, init) {
@@ -268,14 +296,33 @@ async function requestBrowserToken(baseUrl) {
   return accessToken;
 }
 
-async function createTemporaryInitScript(content) {
+async function createTemporaryBrowserConfig({ authInitScript, origin, npxCliPath }) {
   const directory = await mkdtemp(join(tmpdir(), AUTH_INIT_PREFIX));
   const filePath = join(directory, 'auth-init.js');
-  await writeFile(filePath, content, { encoding: 'utf8', mode: 0o600 });
-  return { directory, filePath };
+  const mcpConfigPath = join(directory, 'mcp-config.json');
+  try {
+    await writeFile(filePath, authInitScript, { encoding: 'utf8', mode: 0o600 });
+    const template = JSON.parse(await readFile(MCP_CONFIG_PATH, 'utf8'));
+    const resolvedConfig = resolveBrowserMcpConfig(template, {
+      nodeExecutable: process.execPath,
+      npxCliPath,
+      authInitScriptPath: filePath,
+      origin,
+    });
+    await writeFile(mcpConfigPath, `${JSON.stringify(resolvedConfig, null, 2)}\n`, {
+      encoding: 'utf8',
+      mode: 0o600,
+    });
+    return { directory, filePath, mcpConfigPath };
+  } catch (error) {
+    if (existsSync(mcpConfigPath)) await unlink(mcpConfigPath);
+    if (existsSync(filePath)) await unlink(filePath);
+    if (existsSync(directory)) await rmdir(directory);
+    throw error;
+  }
 }
 
-async function removeTemporaryInitScript(temporary) {
+async function removeTemporaryBrowserConfig(temporary) {
   if (!temporary) return;
   const resolvedTempRoot = `${resolve(tmpdir())}${sep}`;
   const resolvedDirectory = resolve(temporary.directory);
@@ -283,10 +330,12 @@ async function removeTemporaryInitScript(temporary) {
     !`${resolvedDirectory}${sep}`.startsWith(resolvedTempRoot)
     || !basename(resolvedDirectory).startsWith(AUTH_INIT_PREFIX)
     || resolve(temporary.filePath) !== join(resolvedDirectory, 'auth-init.js')
+    || resolve(temporary.mcpConfigPath) !== join(resolvedDirectory, 'mcp-config.json')
   ) {
     throw new Error('Refusing to remove an unexpected auth bootstrap path.');
   }
   if (existsSync(temporary.filePath)) await unlink(temporary.filePath);
+  if (existsSync(temporary.mcpConfigPath)) await unlink(temporary.mcpConfigPath);
   if (existsSync(resolvedDirectory)) await rmdir(resolvedDirectory);
 }
 
@@ -338,6 +387,7 @@ export async function main(argv = process.argv.slice(2)) {
 
   const target = normalizeLocalTarget(options.baseUrl, options.route);
   const executable = resolveClaudeExecutable();
+  const npxCliPath = resolveNpxCliPath();
   if (!existsSync(MCP_CONFIG_PATH)) {
     throw new Error(`MCP_CONFIG_UNAVAILABLE: ${MCP_CONFIG_PATH}`);
   }
@@ -349,6 +399,7 @@ export async function main(argv = process.argv.slice(2)) {
       `target=${target.targetUrl}`,
       `claude=${basename(executable)}`,
       `mcpConfig=${MCP_CONFIG_PATH}`,
+      `mcpLauncher=${basename(npxCliPath)}`,
       'settingSources=project',
       'strictMcpConfig=true',
       `authBootstrap=${options.skipAuth ? 'skipped' : envExists ? 'configured' : 'missing-env'}`,
@@ -361,18 +412,20 @@ export async function main(argv = process.argv.slice(2)) {
   let accessToken = options.skipAuth ? '' : await requestBrowserToken(target.baseUrl);
   let temporary;
   try {
-    temporary = await createTemporaryInitScript(createAuthInitScript({
+    temporary = await createTemporaryBrowserConfig({
+      authInitScript: createAuthInitScript({
+        origin: target.origin,
+        accessToken,
+      }),
       origin: target.origin,
-      accessToken,
-    }));
+      npxCliPath,
+    });
     accessToken = '';
 
     const prompt = buildClaudePrompt({ targetUrl: target.targetUrl, task: options.task });
-    const args = buildClaudeArguments(prompt);
+    const args = buildClaudeArguments(prompt, temporary.mcpConfigPath);
     const environment = {
       ...process.env,
-      PFM_CLAUDE_AUTH_INIT_SCRIPT: temporary.filePath,
-      PFM_CLAUDE_ALLOWED_ORIGIN: target.origin,
       ENABLE_CLAUDEAI_MCP_SERVERS: 'false',
       MCP_TIMEOUT: '60000',
       DISABLE_AUTOUPDATER: '1',
@@ -390,7 +443,7 @@ export async function main(argv = process.argv.slice(2)) {
     return 0;
   } finally {
     accessToken = '';
-    await removeTemporaryInitScript(temporary);
+    await removeTemporaryBrowserConfig(temporary);
   }
 }
 

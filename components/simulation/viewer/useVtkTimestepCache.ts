@@ -47,6 +47,7 @@ interface UseVtkTimestepCacheParams {
   maxInFlightRequests?: number;
   metadataPollMs?: number;
   retainedCacheExtra?: number;
+  currentOnly?: boolean;
 }
 
 interface RefreshMetadataOptions {
@@ -270,6 +271,7 @@ export function useVtkTimestepCache({
   maxInFlightRequests = VTK_TIMESTEP_MAX_IN_FLIGHT_REQUESTS,
   metadataPollMs = VTK_TIMESTEP_METADATA_POLL_MS,
   retainedCacheExtra = VTK_TIMESTEP_RETAINED_CACHE_EXTRA,
+  currentOnly = false,
 }: UseVtkTimestepCacheParams): UseVtkTimestepCacheResult {
   const requestCache = useVtkRequestCache();
   const requestCacheStats = useVtkRequestCacheStats(requestCache);
@@ -516,24 +518,28 @@ export function useVtkTimestepCache({
   }, [cache, prepareRequestsForCurrentFetch, requestCache, timesteps]);
 
   const prefetchBufferedTimesteps = useCallback(() => {
+    if (currentOnly) return;
     const timestep = currentTimestepRef.current;
     if (timestep === null) return;
 
     setBufferPrefetchTimestep(previous => (
       previous === timestep ? previous : timestep
     ));
-  }, []);
+  }, [currentOnly]);
 
   const cacheWindow = useMemo(
-    () => getSlidingTimestepWindow(
-      timesteps,
-      currentTimestep,
-      cacheMultiplier,
-      cacheInterval,
-    ),
+    () => currentOnly
+      ? (currentTimestep === null ? [] : [currentTimestep])
+      : getSlidingTimestepWindow(
+        timesteps,
+        currentTimestep,
+        cacheMultiplier,
+        cacheInterval,
+      ),
     [
       cacheInterval,
       cacheMultiplier,
+      currentOnly,
       currentTimestep,
       timesteps,
     ],
@@ -748,7 +754,8 @@ export function useVtkTimestepCache({
 
   useEffect(() => {
     if (
-      !canLoad
+      currentOnly
+      || !canLoad
       || !resultId
       || !fieldName
       || currentTimestep === null
@@ -801,6 +808,7 @@ export function useVtkTimestepCache({
     };
   }, [
     canLoad,
+    currentOnly,
     currentEntry?.status,
     currentTimestep,
     fieldName,

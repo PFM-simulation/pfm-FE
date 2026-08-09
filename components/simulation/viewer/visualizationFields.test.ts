@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ResultDetail } from '@/lib/api/results';
-import { ELECTRIC_POTENTIAL_FIELD } from './electricPotentialSource';
 import { getResultVisualizationFields } from './visualizationFields';
 
 function buildResultDetail(summary: ResultDetail['summary']): ResultDetail {
@@ -9,16 +8,16 @@ function buildResultDetail(summary: ResultDetail['summary']): ResultDetail {
 }
 
 describe('result visualization fields', () => {
-  it('adds ElectricPotential as a regular field option after backend fields', () => {
+  it('keeps the field selector limited to backend result fields', () => {
     const fields = getResultVisualizationFields(buildResultDetail({
       fields: ['phase', 'TEMP'],
       fieldSummaries: [{ fieldName: 'phase' }],
     }));
 
-    expect(fields).toEqual(['phase', 'TEMP', ELECTRIC_POTENTIAL_FIELD]);
+    expect(fields).toEqual(['phase', 'TEMP']);
   });
 
-  it('does not expose ElectricPotential when no source field can provide timestep labels', () => {
+  it('returns no field options when the result has no backend fields', () => {
     expect(getResultVisualizationFields(buildResultDetail({ fields: [] }))).toEqual([]);
   });
 });

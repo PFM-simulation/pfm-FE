@@ -6,10 +6,10 @@ import {
   requestDohyenDerivedOutput,
 } from '@/lib/api/resultDerivedOutputs';
 import {
-  ELECTRIC_POTENTIAL_FIELD,
+  ELECTRIC_POTENTIAL_POLL_MS,
   ELECTRIC_POTENTIAL_WIRE_FIELD,
-  isElectricPotentialField,
   loadElectricPotentialContent,
+  runElectricPotentialAnalysis,
 } from './electricPotentialSource';
 
 vi.mock('@/lib/api/resultDerivedOutputs', () => ({
@@ -25,7 +25,7 @@ const completedState = {
   createdAt: '2026-08-07T00:00:00Z',
   updatedAt: '2026-08-07T00:00:01Z',
   startedAt: null,
-  completedAt: null,
+  completedAt: '2026-08-07T00:00:01Z',
   errorCode: null,
   errorMessage: null,
 };
@@ -45,30 +45,20 @@ const content = {
 
 describe('ElectricPotential VTK source', () => {
   beforeEach(() => {
+    vi.useRealTimers();
     vi.clearAllMocks();
     vi.mocked(getDohyenDerivedOutputContent).mockResolvedValue(content);
   });
 
-  it('recognizes only the public viewer field name', () => {
-    expect(isElectricPotentialField(ELECTRIC_POTENTIAL_FIELD)).toBe(true);
-    expect(isElectricPotentialField(ELECTRIC_POTENTIAL_WIRE_FIELD)).toBe(false);
-    expect(isElectricPotentialField('phase')).toBe(false);
-  });
-
-  it('reuses a completed analysis without creating another one', async () => {
+  it('reuses a completed conversion when the button is clicked', async () => {
     vi.mocked(getDohyenDerivedOutputState).mockResolvedValue(completedState);
 
-    await expect(loadElectricPotentialContent('result-1', 10000)).resolves.toBe(content);
+    await expect(runElectricPotentialAnalysis('result-1', 10000)).resolves.toBe(completedState);
 
     expect(requestDohyenDerivedOutput).not.toHaveBeenCalled();
-    expect(getDohyenDerivedOutputContent).toHaveBeenCalledWith(
-      'result-1',
-      10000,
-      expect.objectContaining({ includePieces: true }),
-    );
   });
 
-  it('creates a missing analysis once and then loads its content', async () => {
+  it('creates a missing conversion only from the explicit run action', async () => {
     vi.mocked(getDohyenDerivedOutputState).mockRejectedValueOnce({
       code: 'NOT_FOUND',
       status: 404,
@@ -76,22 +66,7 @@ describe('ElectricPotential VTK source', () => {
     });
     vi.mocked(requestDohyenDerivedOutput).mockResolvedValue(completedState);
 
-    await expect(loadElectricPotentialContent('result-1', 10000)).resolves.toBe(content);
-
-    expect(requestDohyenDerivedOutput).toHaveBeenCalledTimes(1);
-    expect(requestDohyenDerivedOutput).toHaveBeenCalledWith('result-1', 10000);
-  });
-
-  it('starts one new analysis when the previous lifecycle is definitively failed', async () => {
-    vi.mocked(getDohyenDerivedOutputState).mockResolvedValue({
-      ...completedState,
-      status: 'failed',
-      errorCode: 'SOLVER_FAILED',
-      errorMessage: 'failed',
-    });
-    vi.mocked(requestDohyenDerivedOutput).mockResolvedValue(completedState);
-
-    await expect(loadElectricPotentialContent('result-1', 10000)).resolves.toBe(content);
+    await expect(runElectricPotentialAnalysis('result-1', 10000)).resolves.toBe(completedState);
 
     expect(requestDohyenDerivedOutput).toHaveBeenCalledTimes(1);
   });
@@ -106,9 +81,52 @@ describe('ElectricPotential VTK source', () => {
       message: 'uncertain',
     });
 
-    await expect(loadElectricPotentialContent('result-1', 10000)).resolves.toBe(content);
+    await expect(runElectricPotentialAnalysis('result-1', 10000)).resolves.toBe(completedState);
 
     expect(requestDohyenDerivedOutput).toHaveBeenCalledTimes(1);
     expect(getDohyenDerivedOutputState).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps viewer content loading read-only', async () => {
+    vi.mocked(getDohyenDerivedOutputState).mockResolvedValue(completedState);
+
+    await expect(loadElectricPotentialContent('result-1', 10000)).resolves.toBe(content);
+
+    expect(requestDohyenDerivedOutput).not.toHaveBeenCalled();
+    expect(getDohyenDerivedOutputContent).toHaveBeenCalledWith(
+      'result-1',
+      10000,
+      expect.objectContaining({ includePieces: true }),
+    );
+  });
+
+  it('does not create a conversion when the viewer has no analysis state', async () => {
+    const missing = { code: 'NOT_FOUND', status: 404, message: 'missing' };
+    vi.mocked(getDohyenDerivedOutputState).mockRejectedValue(missing);
+
+    await expect(loadElectricPotentialContent('result-1', 10000)).rejects.toBe(missing);
+
+    expect(requestDohyenDerivedOutput).not.toHaveBeenCalled();
+    expect(getDohyenDerivedOutputContent).not.toHaveBeenCalled();
+  });
+
+  it('polls again when completed lifecycle content is temporarily 409', async () => {
+    vi.useFakeTimers();
+    vi.mocked(getDohyenDerivedOutputState).mockResolvedValue(completedState);
+    vi.mocked(getDohyenDerivedOutputContent)
+      .mockRejectedValueOnce({
+        code: 'CONFLICT',
+        status: 409,
+        message: 'Dohyen 분석 결과가 아직 준비되지 않았습니다.',
+      })
+      .mockResolvedValueOnce(content);
+
+    const request = loadElectricPotentialContent('result-1', 10000);
+    await vi.advanceTimersByTimeAsync(ELECTRIC_POTENTIAL_POLL_MS);
+
+    await expect(request).resolves.toBe(content);
+    expect(getDohyenDerivedOutputContent).toHaveBeenCalledTimes(2);
+    expect(requestDohyenDerivedOutput).not.toHaveBeenCalled();
+    vi.useRealTimers();
   });
 });

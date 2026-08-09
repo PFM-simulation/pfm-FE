@@ -10,9 +10,10 @@ import type {
   ResultFieldTimestepContentResponse,
 } from '@/lib/api/results';
 
-export const ELECTRIC_POTENTIAL_FIELD = 'ElectricPotential';
 export const ELECTRIC_POTENTIAL_WIRE_FIELD = 'ElectricPotential_V';
 export const ELECTRIC_POTENTIAL_POLL_MS = 2_000;
+
+export const ELECTRIC_POTENTIAL_FIELD = 'ElectricPotential';
 
 export function isElectricPotentialField(fieldName: string | null | undefined): boolean {
   return fieldName === ELECTRIC_POTENTIAL_FIELD;
@@ -51,46 +52,102 @@ function createFailedAnalysisError(state: DohyenDerivedOutputState): Error {
   return error;
 }
 
-async function getOrCreateAnalysis(
+type ElectricPotentialRequestParams = Pick<
+  GetResultFieldTimestepContentParams,
+  'priority' | 'signal'
+>;
+
+async function waitForCompletedAnalysis(
   resultId: string,
   outputTimestep: number,
+  initialState: DohyenDerivedOutputState,
+  params: ElectricPotentialRequestParams,
 ): Promise<DohyenDerivedOutputState> {
+  let state = initialState;
+
+  while (state.status === 'queued' || state.status === 'running') {
+    await waitForPoll(params.signal);
+    state = await getDohyenDerivedOutputState(resultId, outputTimestep, params);
+  }
+
+  if (state.status === 'failed') throw createFailedAnalysisError(state);
+  return state;
+}
+
+/**
+ * Explicit user action boundary for starting (or reusing) a Dohyen conversion.
+ * Viewer content reads must never call this function implicitly.
+ */
+export async function runElectricPotentialAnalysis(
+  resultId: string,
+  outputTimestep: number,
+  params: ElectricPotentialRequestParams = {},
+): Promise<DohyenDerivedOutputState> {
+  let state: DohyenDerivedOutputState | null = null;
+
   try {
-    const existingState = await getDohyenDerivedOutputState(resultId, outputTimestep);
-    if (existingState.status !== 'failed') return existingState;
+    state = await getDohyenDerivedOutputState(resultId, outputTimestep, params);
   } catch (error) {
     if (normalizeApiError(error).status !== 404) throw error;
   }
 
-  try {
-    return await requestDohyenDerivedOutput(resultId, outputTimestep);
-  } catch (error) {
-    if (!isAmbiguousCreateError(error)) throw error;
-
+  if (state === null || state.status === 'failed') {
     try {
-      return await getDohyenDerivedOutputState(resultId, outputTimestep);
-    } catch {
-      throw error;
+      state = await requestDohyenDerivedOutput(resultId, outputTimestep, params);
+    } catch (error) {
+      if (!isAmbiguousCreateError(error)) throw error;
+
+      try {
+        state = await getDohyenDerivedOutputState(resultId, outputTimestep, params);
+      } catch {
+        throw error;
+      }
     }
   }
+
+  return waitForCompletedAnalysis(resultId, outputTimestep, state, params);
 }
 
+/**
+ * Read-only viewer source. A missing analysis is intentionally surfaced instead
+ * of creating one; creation belongs exclusively to the conversion button.
+ */
 export async function loadElectricPotentialContent(
   resultId: string,
   outputTimestep: number,
   params: GetResultFieldTimestepContentParams = {},
 ): Promise<ResultFieldTimestepContentResponse> {
-  let state = await getOrCreateAnalysis(resultId, outputTimestep);
+  const requestParams = {
+    priority: params.priority,
+    signal: params.signal,
+  };
+  const initialState = await getDohyenDerivedOutputState(
+    resultId,
+    outputTimestep,
+    requestParams,
+  );
+  await waitForCompletedAnalysis(resultId, outputTimestep, initialState, requestParams);
 
-  while (state.status === 'queued' || state.status === 'running') {
-    await waitForPoll(params.signal);
-    state = await getDohyenDerivedOutputState(resultId, outputTimestep);
+  // The lifecycle may report completed shortly before the PVTR/VTR artifact is
+  // readable. The backend contract represents that transient state as 409
+  // CONFLICT, so keep polling instead of presenting it as a terminal failure.
+  while (true) {
+    try {
+      return await getDohyenDerivedOutputContent(resultId, outputTimestep, {
+        ...params,
+        includePieces: true,
+      });
+    } catch (error) {
+      const normalized = normalizeApiError(error);
+      if (normalized.status !== 409 || normalized.code !== 'CONFLICT') throw error;
+
+      await waitForPoll(params.signal);
+      const state = await getDohyenDerivedOutputState(
+        resultId,
+        outputTimestep,
+        requestParams,
+      );
+      await waitForCompletedAnalysis(resultId, outputTimestep, state, requestParams);
+    }
   }
-
-  if (state.status === 'failed') throw createFailedAnalysisError(state);
-
-  return getDohyenDerivedOutputContent(resultId, outputTimestep, {
-    ...params,
-    includePieces: true,
-  });
 }

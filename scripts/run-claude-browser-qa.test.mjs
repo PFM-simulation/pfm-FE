@@ -10,7 +10,9 @@ import {
   normalizeLocalTarget,
   parseArguments,
   parseDotEnv,
+  resolveBrowserMcpConfig,
   resolveClaudeExecutable,
+  resolveNpxCliPath,
 } from './run-claude-browser-qa.mjs';
 
 test('accepts localhost targets and rejects non-local or credentialed targets', () => {
@@ -68,7 +70,7 @@ test('puts the prompt immediately after -p and isolates Claude settings and tool
   assert.ok(args.includes('--strict-mcp-config'));
   assert.equal(args[args.indexOf('--setting-sources') + 1], 'project');
   assert.equal(args[args.indexOf('--mcp-config') + 1], 'project-mcp.json');
-  assert.equal(args[args.indexOf('--tools') + 1], '');
+  assert.equal(args[args.indexOf('--tools') + 1], 'mcp__playwright__*,mcp__chrome-devtools__*');
   assert.equal(args[args.indexOf('--allowedTools') + 1], 'mcp__playwright__*,mcp__chrome-devtools__*');
   assert.equal(args.includes('Read'), false);
 });
@@ -88,8 +90,15 @@ test('parses dry-run and authentication flags', () => {
 
 test('binds Playwright allowed origins to the validated runner target', async () => {
   const config = JSON.parse(await readFile(MCP_CONFIG_PATH, 'utf8'));
-  const args = config.mcpServers.playwright.args;
-  assert.equal(args[args.indexOf('--allowed-origins') + 1], '${PFM_CLAUDE_ALLOWED_ORIGIN}');
+  for (const server of Object.values(config.mcpServers)) {
+    assert.equal(server.command, 'node');
+    assert.equal(server.args[0], '${PFM_NPX_CLI}');
+  }
+  const playwrightArgs = config.mcpServers.playwright.args;
+  assert.equal(
+    playwrightArgs[playwrightArgs.indexOf('--allowed-origins') + 1],
+    '${PFM_CLAUDE_ALLOWED_ORIGIN}',
+  );
 });
 
 test('uses an explicit native Claude executable when configured', () => {
@@ -101,4 +110,25 @@ test('uses an explicit native Claude executable when configured', () => {
     () => resolveClaudeExecutable({ PFM_CLAUDE_EXECUTABLE: './missing-claude.exe' }, 'win32'),
     /configured executable does not exist/u,
   );
+});
+
+test('launches MCP packages through the native Node executable npx CLI', () => {
+  assert.match(resolveNpxCliPath(), /node_modules[\\/]npm[\\/]bin[\\/]npx-cli\.js$/u);
+});
+
+test('resolves the temporary MCP config without environment placeholders', async () => {
+  const template = JSON.parse(await readFile(MCP_CONFIG_PATH, 'utf8'));
+  const config = resolveBrowserMcpConfig(template, {
+    nodeExecutable: 'C:/node.exe',
+    npxCliPath: 'C:/npm/bin/npx-cli.js',
+    authInitScriptPath: 'C:/tmp/auth-init.js',
+    origin: 'http://localhost:3000',
+  });
+  const serialized = JSON.stringify(config);
+
+  assert.doesNotMatch(serialized, /\$\{PFM_/u);
+  assert.equal(config.mcpServers.playwright.command, 'C:/node.exe');
+  assert.equal(config.mcpServers.playwright.args[0], 'C:/npm/bin/npx-cli.js');
+  assert.ok(config.mcpServers.playwright.args.includes('C:/tmp/auth-init.js'));
+  assert.ok(config.mcpServers.playwright.args.includes('http://localhost:3000'));
 });

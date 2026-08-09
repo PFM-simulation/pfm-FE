@@ -12,7 +12,6 @@ import {
   getVisibleMissingFields,
   hasLlmValidationField,
   isJobPollingFailureError,
-  requiresReplacementSimulationForRun,
   saveBlobDownload,
   toDisplayError,
   toWorkflowErrorDetails,
@@ -52,14 +51,6 @@ describe('workflowHelpers', () => {
     // simulationStatus 는 백엔드 조회 시점에만 갱신되므로 잡 진행 중 stale 값을 stage 가 막는다.
     expect(canReplaceManualParameters('ready', 'submitting')).toBe(false);
     expect(canReplaceManualParameters('ready', 'running')).toBe(false);
-  });
-
-  it('requires a replacement simulation before rerunning a terminal parent', () => {
-    expect(requiresReplacementSimulationForRun('completed')).toBe(true);
-    expect(requiresReplacementSimulationForRun('failed')).toBe(true);
-    expect(requiresReplacementSimulationForRun('ready')).toBe(false);
-    expect(requiresReplacementSimulationForRun('queued')).toBe(false);
-    expect(requiresReplacementSimulationForRun(null)).toBe(false);
   });
 
   it('extracts warnings from top-level and details payloads without unsafe casts', () => {

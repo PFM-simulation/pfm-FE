@@ -47,6 +47,10 @@ import { cn } from '@/lib/utils';
 
 import { VtkViewerToolbar } from './VtkViewerToolbar';
 import {
+  VtkTimestepLoadingOverlay,
+  shouldShowVtkTimestepLoadingOverlay,
+} from './VtkTimestepLoadingOverlay';
+import {
   useVtkTimestepCache,
 } from './useVtkTimestepCache';
 import {
@@ -329,6 +333,7 @@ export interface VtkResultViewerProps {
   fieldsAvailable: string[];
   onFieldChange: (fieldName: string) => void;
   onFirstTimestepLoaded?: () => void;
+  onCurrentTimestepChange?: (timestep: number | null) => void;
   preferExternalTools?: boolean;
   toolsPortalElement?: HTMLElement | null;
   timestepControlsPortalElement?: HTMLElement | null;
@@ -2167,6 +2172,7 @@ export function VtkResultViewer({
   fieldsAvailable,
   onFieldChange,
   onFirstTimestepLoaded,
+  onCurrentTimestepChange,
   preferExternalTools = false,
   toolsPortalElement = null,
   timestepControlsPortalElement = null,
@@ -2189,6 +2195,7 @@ export function VtkResultViewer({
   const lastReadyTimestepRef = useRef<number | null>(null);
   const previousTimestepBeforeMoveRef = useRef<number | null>(null);
   const hasNotifiedFirstTimestepLoadedRef = useRef(false);
+  const onCurrentTimestepChangeRef = useRef(onCurrentTimestepChange);
   const handledFailedTimestepRef = useRef<number | null>(null);
   // window.setTimeout 으로 등록하고 window.clearTimeout 으로 해제하므로 브라우저 타이머 id (number).
   const timestepCommitDebounceRef = useRef<number | null>(null);
@@ -2204,6 +2211,7 @@ export function VtkResultViewer({
   const [cameraAxes, setCameraAxes] = useState<VtkCameraAxisOverlayVector[]>([]);
   const [renderError, setRenderError] = useState<string | null>(null);
   const [renderedModel, setRenderedModel] = useState<VtkRectilinearPointCloud | null>(null);
+  const [renderedTimestep, setRenderedTimestep] = useState<number | null>(null);
   const [sceneReady, setSceneReady] = useState(false);
   const [selectedRenderMode, setSelectedRenderMode] = useState<VtkRenderMode>('points');
   const [viewerBackgroundColor, setViewerBackgroundColor] = useState(DEFAULT_VIEWER_BACKGROUND_COLOR);
@@ -2238,6 +2246,10 @@ export function VtkResultViewer({
   const nextCustomStopIdRef = useRef(DEFAULT_CUSTOM_COLOR_STOPS.length);
   const { toast } = useToast();
 
+  useEffect(() => {
+    onCurrentTimestepChangeRef.current = onCurrentTimestepChange;
+  }, [onCurrentTimestepChange]);
+
   const customFieldParseResult = useMemo(
     () => parseCustomFieldSelection(fieldName, fieldsAvailable),
     [fieldName, fieldsAvailable],
@@ -2266,6 +2278,7 @@ export function VtkResultViewer({
     fieldName: cacheFieldName,
     metadataFieldName: electricPotentialMetadataField,
     enabled: cacheFieldName !== null && electricPotentialMetadataField !== null,
+    currentOnly: isElectricPotentialField(cacheFieldName),
     cacheMultiplier: cachePreferences.multiplier,
     cacheInterval: cachePreferences.interval,
   });
@@ -2373,16 +2386,15 @@ export function VtkResultViewer({
       || supplementalFieldContentError
       || renderError,
   );
-  const isViewerDataPending = Boolean(
-    cache.currentEntry?.status === 'loading'
-      || isCustomCurrentContentPending
-      || (
-        cache.currentTimestep !== null
-        && renderedModel === null
-        && cache.currentEntry?.status !== 'error'
-        && !hasViewerDataError
-      ),
-  );
+  const isViewerDataPending = shouldShowVtkTimestepLoadingOverlay({
+    currentTimestep: cache.currentTimestep,
+    currentEntryStatus: cache.currentEntry?.status ?? null,
+    renderedTimestep,
+    supplementalContentPending: isCustomCurrentContentPending,
+    hasViewerDataError,
+  });
+  const timestepLoadingLabel = t('simulation2.vtk.loadingTimestep')
+    .replace('{timestep}', String(cache.currentTimestep ?? ''));
   const customAnalysisSeries = useMemo(() => {
     if (!customFieldSpec || customFieldSpec.referencedFields.length < 2) return [];
 
@@ -2638,6 +2650,7 @@ export function VtkResultViewer({
 
   const markRenderedFieldStale = useCallback(() => {
     setRenderedModel(null);
+    setRenderedTimestep(null);
     setRenderError(null);
 
     const scene = sceneRef.current;
@@ -2681,6 +2694,10 @@ export function VtkResultViewer({
     setDraftTimestep(cache.currentTimestep);
     setTimestepInputDraft(cache.currentTimestep === null ? '' : String(cache.currentTimestep));
     setTimestepInputError(null);
+  }, [cache.currentTimestep]);
+
+  useEffect(() => {
+    onCurrentTimestepChangeRef.current?.(cache.currentTimestep);
   }, [cache.currentTimestep]);
 
   useEffect(() => {
@@ -2924,6 +2941,7 @@ export function VtkResultViewer({
       scene.genericRenderWindow.getRenderWindow().render();
       scheduleCameraAxesUpdate();
       setRenderedModel(model);
+      setRenderedTimestep(cache.currentTimestep);
       setRenderError(null);
       prefetchBufferedTimesteps();
     } catch (error) {
@@ -4497,7 +4515,9 @@ export function VtkResultViewer({
             ref={containerRef}
             role="img"
             aria-label={`${t('simulation2.vtk.viewerLabel')}: ${fieldName}`}
+            aria-busy={isViewerDataPending}
             data-vtk-field-state={isViewerDataPending ? 'loading' : renderedModel ? 'ready' : 'empty'}
+            data-vtk-rendered-timestep={renderedTimestep ?? undefined}
             className={cn(
               'relative z-0 h-full w-full overflow-hidden',
               fillContainer ? 'min-h-0' : 'min-h-[420px]',
@@ -4513,14 +4533,10 @@ export function VtkResultViewer({
           {cameraAxes.length > 0 && (
             <CameraAxisOverlay axes={cameraAxes} />
           )}
-          {isViewerDataPending && (
-            <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-slate-950/35 backdrop-blur-[1px]" role="status" aria-live="polite">
-              <div className="flex items-center gap-2 rounded-[var(--pfm-radius-control,8px)] border border-white/15 bg-slate-950/80 px-3 py-2 text-xs text-white/85 shadow-sm">
-                <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />
-                {t('simulation2.vtk.loadingData')}
-              </div>
-            </div>
-          )}
+          <VtkTimestepLoadingOverlay
+            visible={isViewerDataPending}
+            label={timestepLoadingLabel}
+          />
         </div>
       </div>
     </div>

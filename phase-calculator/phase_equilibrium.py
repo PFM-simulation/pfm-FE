@@ -214,39 +214,6 @@ def _declared_phase_name(name: str, phase_catalog: list[str]) -> str:
     )
 
 
-def _phase_catalog_from_backend(payload: Mapping[str, Any], database: Any) -> list[str]:
-    raw_catalog = payload.get("phase_catalog")
-    if not isinstance(raw_catalog, list) or not raw_catalog:
-        raise PhaseCalculationError(
-            "백엔드 TDB capabilities JSON의 phases가 필요합니다."
-        )
-
-    phase_catalog: list[str] = []
-    normalized_names: set[str] = set()
-    for raw_name in raw_catalog:
-        if not isinstance(raw_name, str) or not raw_name.strip():
-            raise PhaseCalculationError(
-                "백엔드 TDB capabilities JSON의 phase 이름이 올바르지 않습니다."
-            )
-        declared_name = raw_name.strip()
-        normalized_name = _pycalphad_phase_name(declared_name)
-        if normalized_name in normalized_names:
-            raise PhaseCalculationError(
-                "백엔드 TDB capabilities JSON에 중복 phase 이름이 있습니다."
-            )
-        normalized_names.add(normalized_name)
-        phase_catalog.append(declared_name)
-
-    pycalphad_phase_names = {
-        _pycalphad_phase_name(str(name)) for name in database.phases
-    }
-    if normalized_names != pycalphad_phase_names:
-        raise PhaseCalculationError(
-            "백엔드 TDB capabilities JSON과 preview JSON의 phase 목록이 일치하지 않습니다."
-        )
-    return phase_catalog
-
-
 def _parse_alloy_system(raw: str, database: Mapping[str, Any]) -> list[str]:
     compact = raw.strip()
     if not compact:
@@ -384,29 +351,6 @@ def _load_database_content(database_id: str, content: str) -> Any:
             .replace("\r\n", "\n")
             .replace("\r", "\n")
         )
-        # Some Lab TDBs use Thermo-Calc reference annotations that are not
-        # accepted by PyCalphad's TDB grammar. They are bibliography metadata,
-        # not thermodynamic expressions. Remove only annotations immediately
-        # before a command terminator and preserve every command/value.
-        normalized_content = re.sub(
-            r"(?i)\s+REF\s*:\s*[^!\n]*(?=\s*!)",
-            "",
-            normalized_content,
-        )
-        normalized_content = re.sub(
-            r"(?i)(?<=\bN)\s+R[A-Z0-9_]+(?=\s*!)",
-            "",
-            normalized_content,
-        )
-        # The legacy Al2022 source omits the leading plus on a wrapped
-        # weighted GHSER term. Its cleaned sibling contains the same expression
-        # with the plus restored. Adjacent T and GHSER terms are otherwise
-        # invalid TDB math, so repair only that narrow malformed shape.
-        normalized_content = re.sub(
-            r"(?<=T)\s+(?=\.\d+\*GHSER)",
-            "+",
-            normalized_content,
-        )
         return Database(normalized_content)
     except Exception as exc:
         raise PhaseCalculationError(
@@ -440,9 +384,9 @@ def _database_resources(payload: Mapping[str, Any]) -> tuple[dict[str, Any], Any
     )
     if len(supported_elements) < 2:
         raise PhaseCalculationError("선택한 TDB에 계산 가능한 원소가 부족합니다.")
-    if not database.phases:
+    phase_catalog = list(database.phases)
+    if not phase_catalog:
         raise PhaseCalculationError("선택한 TDB에 계산 가능한 상이 없습니다.")
-    phase_catalog = _phase_catalog_from_backend(payload, database)
 
     return {
         "database_id": database_id,

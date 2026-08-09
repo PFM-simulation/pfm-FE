@@ -2,8 +2,9 @@
   "mcpServers": {
     "playwright": {
       "type": "stdio",
-      "command": "npx.cmd",
+      "command": "node",
       "args": [
+        "${PFM_NPX_CLI}",
         "-y",
         "@playwright/mcp@0.0.79",
         "--headless",
@@ -24,8 +25,9 @@
     },
     "chrome-devtools": {
       "type": "stdio",
-      "command": "npx.cmd",
+      "command": "node",
       "args": [
+        "${PFM_NPX_CLI}",
         "-y",
         "chrome-devtools-mcp@1.6.0",
         "--headless",

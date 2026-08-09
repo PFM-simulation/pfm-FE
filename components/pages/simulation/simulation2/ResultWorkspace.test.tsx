@@ -8,10 +8,14 @@ vi.mock('@/components/simulation/viewer/VtkResultViewer', () => ({
     fillContainer,
     cachePreferences,
     cacheMaxMultiplier,
+    onCurrentTimestepChange,
+    fieldName,
   }: {
     fillContainer?: boolean;
     cachePreferences?: { interval: number; multiplier: number };
     cacheMaxMultiplier?: number;
+    onCurrentTimestepChange?: (timestep: number | null) => void;
+    fieldName?: string | null;
   }) => (
     <div
       data-testid="vtk-result-viewer"
@@ -19,6 +23,8 @@ vi.mock('@/components/simulation/viewer/VtkResultViewer', () => ({
       data-cache-interval={cachePreferences?.interval}
       data-cache-multiplier={cachePreferences?.multiplier}
       data-cache-max-multiplier={cacheMaxMultiplier}
+      data-field-name={fieldName ?? ''}
+      onClick={() => onCurrentTimestepChange?.(10000)}
     />
   ),
 }));
@@ -229,6 +235,67 @@ describe('ResultWorkspace', () => {
 
     panes[1]?.focus();
     expect(onSelectedVisualizationPaneChange).toHaveBeenCalledWith(1);
+  });
+
+  it('reports each pane current timestep to the sidebar owner', () => {
+    const onVisualizationPaneTimestepChange = vi.fn();
+
+    render(
+      <ResultWorkspace
+        mode="viewer"
+        selectedResultSummary={null}
+        actionsDisabled={false}
+        selectedResultField="phase"
+        visualizationPending={false}
+        onSelectedResultFieldChange={vi.fn()}
+        onOpenResultVisualization={vi.fn()}
+        showVisualization
+        visualizationResultId="result-1"
+        canStopJob={false}
+        isStopJobDisabled={false}
+        stopJobButtonTitle="Stop"
+        isCancelJobPending={false}
+        onStopWorkflow={vi.fn()}
+        fieldsAvailable={['phase']}
+        visualizationSplitMode="split-2"
+        visualizationPaneFields={['phase', 'TEMP']}
+        onVisualizationPaneTimestepChange={onVisualizationPaneTimestepChange}
+      />,
+    );
+
+    fireEvent.click(screen.getAllByTestId('vtk-result-viewer')[1]);
+
+    expect(onVisualizationPaneTimestepChange).toHaveBeenCalledWith(1, 10000);
+  });
+
+  it('renders a converted field override in the existing viewer pane', () => {
+    render(
+      <ResultWorkspace
+        mode="viewer"
+        selectedResultSummary={null}
+        actionsDisabled={false}
+        selectedResultField="phase"
+        visualizationPending={false}
+        onSelectedResultFieldChange={vi.fn()}
+        onOpenResultVisualization={vi.fn()}
+        showVisualization
+        visualizationResultId="result-1"
+        canStopJob={false}
+        isStopJobDisabled={false}
+        stopJobButtonTitle="Stop"
+        isCancelJobPending={false}
+        onStopWorkflow={vi.fn()}
+        fieldsAvailable={['phase']}
+        visualizationSplitMode="single"
+        visualizationPaneFields={['phase']}
+        visualizationPaneFieldOverrides={['ElectricPotential']}
+      />,
+    );
+
+    expect(screen.getByTestId('vtk-result-viewer')).toHaveAttribute(
+      'data-field-name',
+      'ElectricPotential',
+    );
   });
 
   it('reports split capabilities from the actual viewer surface size', () => {

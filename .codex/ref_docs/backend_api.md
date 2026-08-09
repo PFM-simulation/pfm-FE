@@ -1070,7 +1070,7 @@ Response Fields:
 - canonical 후보는 `PFM_LOCAL_PARAMETER_VALIDATION_ENABLED`와 무관하게 root/item shape, family/case, SHA-256 형식, identity 중복, runtime literal 안전성을 검증한다. 내부 `_legacyMigrationRequestFingerprint`, unknown contract, canonical·legacy 혼합은 `422 VALIDATION_ERROR`이며 zero-write다. API 서버는 전체 143개 identity나 최신 Lab version 일치를 강제하지 않으며 Lab 제출 경계가 최종 검증한다.
 - canonical 응답은 `canRun=true`이고 `missingFields=[]`일 때만 `ready`, `isExecutable=true`로 parameter/final snapshot과 preview를 함께 저장한다. false이거나 누락 목록이 있으면 `draft`, `isExecutable=false`로 저장하고 final/preview를 제거하며 `missingFields`를 영속화한다. false인데 목록이 비면 내부 `llmValidation`을 사용한다.
 - 저장된 공개 canonical snapshot과 동일한 유효 canonical `parameter`를 `canRun=false`, `missingFields=[]`로 echo하면 `unchanged_parameter_echo` no-op으로 기존 ready/final/preview를 유지한다. 이 no-op은 canonical에만 적용하며 동일 legacy echo는 기존 legacy 갱신 경로를 사용한다. canonical 상태에 legacy 응답이 오면 `canonical_contract_downgrade`로 write를 차단하고 안전한 assistant 문구를 반환한다.
-- legacy `SimulationParameter` flat shape는 먼저 nested typed 구조로 정규화하고 로컬 typed missing 계산과 설정된 `SimulationPayloadPreprocessor`를 적용한다. 이어 현재 dictionary와 선택된 reference template으로 canonical snapshot을 만든 뒤, LLM 결과와 함께 최초 row 기준 full-snapshot CAS 한 번으로 저장한다. 저장된 case가 없거나 알 수 없으면 고정 reference `alsi_dendritic`을 사용한다. 변환 실패 시 simulation row는 갱신하지 않는다.
+- legacy `SimulationParameter` flat shape는 먼저 nested typed 구조로 정규화하고 로컬 typed missing 계산과 설정된 `SimulationPayloadPreprocessor`를 적용한다. 명시적 `alloySystem`이 없어 composition에서 표시값을 만들 때는 solvent와 모든 solute 원소 identifier를 저장 순서와 표기 그대로 연결하며 앞의 두 원소만 남기거나 Title Case로 축약하지 않는다. 이어 현재 dictionary와 선택된 reference template으로 canonical snapshot을 만든 뒤, LLM 결과와 함께 최초 row 기준 full-snapshot CAS 한 번으로 저장한다. 저장된 case가 없거나 알 수 없으면 고정 reference `alsi_dendritic`을 사용한다. 변환 실패 시 simulation row는 갱신하지 않는다.
 - 최신 worker 응답에서는 `task_type`, `validation_status`, `backend_action`, `duplicate_pending_state` 를 public JSON 으로 받지 않는다. API 서버는 신규 LLM proxy 응답에서 제거된 metadata 를 해석하거나 새 pending action 으로 복원하지 않는다.
 - proxy가 HTTP `200`으로 반환하는 worker 연결 실패 fallback(`canRun=false`, `parameter=<요청 param>`, `missingFields=[]`, `llmResponse="worker 서버 연결 실패"`)은 정상 파라미터 응답과 분리한다. 이 응답의 `parameter` 는 시뮬레이션 cache 저장 후보로 사용하지 않으며 기존 초안, 실행 가능 상태와 status를 유지한다.
 - worker의 `WorkerErrorResponse` 또는 proxy 자체 `ProxyErrorResponse`가 4xx/5xx로 반환되면 정상 네 필드 DTO로 해석하지 않는다. body에 제공된 `requestId`, `errorCode`, 세부 오류 개수와 field만 구조화 로그에 남기고 기존 LLM 실패 fallback 정책을 적용한다. body에 `requestId`가 없는 proxy 자체 오류는 현재 요청의 공통 `request_id`와 upstream 응답 header 로그로 추적한다.
@@ -1547,10 +1547,10 @@ Response `200 OK`:
   "elementCount": 3,
   "elements": ["AL", "SI", "MG"],
   "phaseCount": 2,
-  "phases": ["LIQUID", "FCC_A1"],
+  "phases": ["LIQUID:L", "FCC_A1"],
   "phaseCapabilities": [
     {
-      "phase": "LIQUID",
+      "phase": "LIQUID:L",
       "elementCount": 3,
       "elements": ["AL", "SI", "MG"]
     },
@@ -1566,17 +1566,17 @@ Response `200 OK`:
 Response Fields:
 - `tdbFile`: 요청한 exact TDB 파일명
 - `elementCount`: `elements` 길이
-- `elements`: TDB `ELEMENT` 선언 순서의 unique 원소 목록. `VA`, `/-`는 포함하지 않는다.
+- `elements`: TDB `ELEMENT` 선언 순서의 unique 원소 identifier 목록. `VA`, `/-`는 포함하지 않으며 API 서버는 대소문자나 별칭을 변환하지 않는다.
 - `phaseCount`: `phases` 길이
-- `phases`: TDB `PHASE` 선언 순서의 unique 상 목록. optional `:type` suffix는 포함하지 않는다.
+- `phases`: TDB `PHASE` 선언 순서의 unique phase identifier 목록. `LIQUID:L` 같은 optional `:type` suffix를 포함한 TDB 원문 token을 그대로 유지한다.
 - `phaseCapabilities`: `phases`와 같은 순서의 상별 capability 목록
-- `phaseCapabilities[].phase`: 대응하는 상 이름
+- `phaseCapabilities[].phase`: 대응하는 상의 원문 identifier. `phases`의 같은 위치 값과 정확히 일치하며 type suffix를 제거하지 않는다.
 - `phaseCapabilities[].elementCount`: 해당 상 `elements` 길이
-- `phaseCapabilities[].elements`: 해당 상이 `CONSTITUENT` 또는 `CONST` 선언에서 허용하는 TDB 전체 원소의 unique 목록
+- `phaseCapabilities[].elements`: 해당 상이 `CONSTITUENT` 또는 `CONST` 선언에서 허용하는 TDB 전체 원소의 unique 목록. root `elements`의 원문 identifier를 그대로 참조한다.
 
 현재 구현 규칙:
 - API 서버는 공개 Lab Gateway `GET /api/v1/thermodynamic-databases/{tdb_file}/capabilities`를 API key, 고정 30초 timeout과 조회 재시도 정책으로 호출한다.
-- Lab snake_case field를 공개 camelCase DTO로 변환하고, root·상 capability의 exact field set, count/array 길이, unique 이름, `phaseCapabilities`와 `phases`의 순서 일치, 상별 원소의 전체 `elements` 포함 관계를 검증한다.
+- Lab snake_case field를 공개 camelCase DTO로 변환하되 원소와 phase identifier 값은 대소문자·별칭 정규화나 type suffix 제거 없이 보존한다. root·상 capability의 exact field set, count/array 길이, unique identifier, `phaseCapabilities`와 `phases`의 순서·값 일치, 상별 원소의 전체 `elements`에 대한 exact identifier 포함 관계를 검증한다.
 - 운영 로그에는 TDB 파일명과 원소·상 count만 기록하며 원소/상 전체 목록은 기록하지 않는다.
 
 Status Code:

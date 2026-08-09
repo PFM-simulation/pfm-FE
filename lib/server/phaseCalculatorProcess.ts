@@ -6,7 +6,6 @@ import path from 'node:path';
 
 export interface PossiblePhaseRequest {
   database: string;
-  phase_catalog: string[];
   alloy_system: string;
   composition: Record<string, number>;
   composition_basis: 'weight_percent';

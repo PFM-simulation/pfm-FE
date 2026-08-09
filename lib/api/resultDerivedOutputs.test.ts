@@ -26,6 +26,8 @@ describe('result derived output API', () => {
       {
         method: 'POST',
         body: JSON.stringify({ outputTimestep: 10000 }),
+        priority: undefined,
+        signal: undefined,
       },
     );
   });
@@ -37,6 +39,7 @@ describe('result derived output API', () => {
 
     expect(apiRequest).toHaveBeenCalledWith(
       '/api/v1/results/result%201/derived-outputs/dohyen/20000',
+      { priority: undefined, signal: undefined },
     );
   });
 

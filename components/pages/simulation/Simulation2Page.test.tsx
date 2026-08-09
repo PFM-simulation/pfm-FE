@@ -1085,7 +1085,7 @@ describe('Simulation2Page chat input', () => {
     });
   });
 
-  it('loads the parameter preview for download without executable or status gating', async () => {
+  it('does not request an input preview for a non-executable draft', async () => {
     const user = userEvent.setup();
     mockRestoredSession({
       status: 'draft',
@@ -1096,12 +1096,13 @@ describe('Simulation2Page chat input', () => {
     render(<Simulation2Page initialSessionId="session-1" />);
 
     await waitFor(() => {
-      expect(mocks.getSimulationInputPreview).toHaveBeenCalledWith('sim-1');
+      expect(mocks.getSimulation).toHaveBeenCalledWith('sim-1');
     });
+    expect(mocks.getSimulationInputPreview).not.toHaveBeenCalled();
     await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
-    expect(await screen.findByRole('button', {
+    expect(screen.queryByRole('button', {
       name: /Download Lab submission request preview/,
-    })).toBeInTheDocument();
+    })).not.toBeInTheDocument();
   });
 
   it('loads a blank source and then a Lab template before saving and running without PATCH', async () => {
@@ -1313,6 +1314,70 @@ describe('Simulation2Page chat input', () => {
       expect(mocks.getSimulationInputPreview).toHaveBeenCalledWith('manual-sim-1');
     });
     expect(await screen.findByTitle('Start a job with this simulation')).toBeEnabled();
+  });
+
+  it('retries one transient manual parameter conflict after authoritative reconciliation', async () => {
+    const user = userEvent.setup();
+    const conflict = {
+      status: 409,
+      code: 'CONFLICT',
+      message: '입력 미리보기 갱신과 파라미터 저장이 겹쳤습니다.',
+      details: { retryable: true },
+    };
+    mockRestoredSession(createManualReadySimulation());
+    mocks.replaceManualSimulationParameters
+      .mockRejectedValueOnce(conflict)
+      .mockResolvedValueOnce(createManualReadySimulation({
+        parameters: {
+          ...manualParameterSnapshot,
+          parameters: createEditedManualParameterDraft().parameters,
+        },
+      }));
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+
+    await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
+    const coolingRateInput = await screen.findByRole('textbox', { name: 'Cooling rate' });
+    await user.clear(coolingRateInput);
+    await user.type(coolingRateInput, '7');
+    await user.click(await screen.findByRole('button', { name: 'Save parameters' }));
+
+    await waitFor(() => {
+      expect(mocks.replaceManualSimulationParameters).toHaveBeenCalledTimes(2);
+    });
+    expect(mocks.listSimulationJobs).toHaveBeenCalledWith('sim-1', { sync: false });
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(await screen.findByTitle('Start a job with this simulation')).toBeEnabled();
+  });
+
+  it('alerts the backend reason without retrying a non-retryable manual parameter conflict', async () => {
+    const user = userEvent.setup();
+    const conflict = {
+      status: 409,
+      code: 'CONFLICT',
+      message: '다른 요청이 시뮬레이션 상태를 먼저 변경했습니다.',
+      details: { retryable: false },
+    };
+    mockRestoredSession(createManualReadySimulation());
+    mocks.replaceManualSimulationParameters.mockRejectedValue(conflict);
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+
+    await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
+    const coolingRateInput = await screen.findByRole('textbox', { name: 'Cooling rate' });
+    await user.clear(coolingRateInput);
+    await user.type(coolingRateInput, '7');
+    const saveButton = await screen.findByRole('button', { name: 'Save parameters' });
+    await user.click(saveButton);
+
+    const conflictDialog = await screen.findByRole('alertdialog');
+    expect(within(conflictDialog).getByText('파라미터 저장 충돌')).toBeInTheDocument();
+    expect(within(conflictDialog).getByText(conflict.message)).toBeInTheDocument();
+    expect(within(conflictDialog).getByText('CONFLICT · HTTP 409')).toBeInTheDocument();
+    expect(mocks.replaceManualSimulationParameters).toHaveBeenCalledTimes(1);
+
+    await user.click(within(conflictDialog).getByRole('button', { name: '확인' }));
+    await waitFor(() => expect(saveButton).toHaveFocus());
   });
 
   it('imports a matching historical experiment into a new session parameter draft', async () => {
@@ -2006,36 +2071,25 @@ describe('Simulation2Page chat input', () => {
     )).toBeDisabled();
   });
 
-  it.each(['completed', 'failed'] as const)(
-    'clones a %s simulation into a new session before submitting another job',
-    async (status) => {
+  it.each([
+    ['completed', 'completed'],
+    ['failed', 'failed'],
+    ['failed', 'cancelled'],
+  ] as const)(
+    'submits a new job to the existing %s simulation after a %s job',
+    async (status, previousJobStatus) => {
       const user = userEvent.setup();
       const terminalSimulation = createManualReadySimulation({ status });
-      const createdSimulation = createManualReadySimulation({
-        simulationId: 'sim-2',
-        chatSessionId: 'session-2',
-        status: 'draft',
-        parameters: {},
-        isExecutable: false,
-      });
-      const savedSimulation = createManualReadySimulation({
-        simulationId: 'sim-2',
-        chatSessionId: 'session-2',
-      });
+      const previousJob = {
+        ...runningJob,
+        status: previousJobStatus,
+        finishedAt: '2026-05-15T00:30:00.000Z',
+      };
       mockRestoredSession(terminalSimulation);
-      mocks.getChatSession.mockImplementation(async (sessionId: string) => ({
-        sessionId,
-        title: sessionId === 'session-2' ? 'Old Simulation' : 'Old Session',
-        status: 'active',
-        linkedSimulationId: sessionId === 'session-2' ? 'sim-2' : 'sim-1',
-        createdAt: '2026-05-15T00:00:00.000Z',
-        updatedAt: '2026-05-15T00:00:00.000Z',
-      }));
-      mocks.createSimulation.mockResolvedValue(createdSimulation);
-      mocks.replaceManualSimulationParameters.mockResolvedValue(savedSimulation);
+      mocks.listSimulationJobs.mockResolvedValue({ items: [previousJob] });
       mocks.submitSimulationJob.mockResolvedValue({
         jobId: 'job-2',
-        simulationId: 'sim-2',
+        simulationId: 'sim-1',
         status: 'submitted',
         submittedAt: '2026-05-15T01:00:00.000Z',
         labJobId: null,
@@ -2045,7 +2099,7 @@ describe('Simulation2Page chat input', () => {
       mocks.getJob.mockResolvedValue({
         ...runningJob,
         jobId: 'job-2',
-        simulationId: 'sim-2',
+        simulationId: 'sim-1',
         status: 'pending',
       });
 
@@ -2063,19 +2117,14 @@ describe('Simulation2Page chat input', () => {
       await user.click(await screen.findByRole('button', { name: 'Verify and run' }));
 
       await waitFor(() => {
-        expect(mocks.createSimulation).toHaveBeenCalledWith({ title: 'Old Simulation' });
-        expect(mocks.replaceManualSimulationParameters).toHaveBeenCalledWith(
-          'sim-2',
-          expect.objectContaining({
-            parameterDictionaryVersion: 'dictionary-v1',
-          }),
-        );
-        expect(mocks.submitSimulationJob).toHaveBeenCalledWith('sim-2', {
+        expect(mocks.submitSimulationJob).toHaveBeenCalledWith('sim-1', {
           title: 'Repeat baseline',
           autoVisualization: false,
         });
       });
-      expect(mocks.routerReplace).toHaveBeenCalledWith('/simulation2?session=session-2');
+      expect(mocks.createSimulation).not.toHaveBeenCalled();
+      expect(mocks.replaceManualSimulationParameters).not.toHaveBeenCalled();
+      expect(mocks.routerReplace).not.toHaveBeenCalled();
       expect(await screen.findByTitle(
         'Wait for the current job to finish before starting another job.',
       )).toBeDisabled();
@@ -2165,25 +2214,6 @@ describe('Simulation2Page chat input', () => {
     mocks.listSimulationJobs.mockImplementation(async (simulationId: string) => ({
       items: simulationId === 'sim-1' ? [completedJob] : [],
     }));
-    mocks.createSimulation.mockResolvedValue(createManualReadySimulation({
-      simulationId: 'sim-2',
-      chatSessionId: 'session-2',
-      status: 'draft',
-      parameters: {},
-      isExecutable: false,
-    }));
-    mocks.replaceManualSimulationParameters.mockResolvedValue(createManualReadySimulation({
-      simulationId: 'sim-2',
-      chatSessionId: 'session-2',
-    }));
-    mocks.getChatSession.mockImplementation(async (sessionId: string) => ({
-      sessionId,
-      title: sessionId === 'session-2' ? 'Old Simulation' : 'Old Session',
-      status: 'active',
-      linkedSimulationId: sessionId === 'session-2' ? 'sim-2' : 'sim-1',
-      createdAt: '2026-05-15T00:00:00.000Z',
-      updatedAt: '2026-05-15T00:00:00.000Z',
-    }));
     mocks.submitSimulationJob.mockRejectedValue(new TypeError('network unavailable'));
 
     render(<Simulation2Page initialSessionId="session-1" />);
@@ -2196,11 +2226,15 @@ describe('Simulation2Page chat input', () => {
     await user.click(await screen.findByRole('button', { name: 'Verify and run' }));
 
     await waitFor(() => {
-      expect(usePfmDraftStore.getState().uncertainJobSubmissions['sim-2']).toMatchObject({
-        knownJobIds: [],
+      expect(usePfmDraftStore.getState().uncertainJobSubmissions['sim-1']).toMatchObject({
+        knownJobIds: ['job-1'],
       });
     });
     expect(mocks.submitSimulationJob).toHaveBeenCalledTimes(1);
+    expect(mocks.submitSimulationJob).toHaveBeenCalledWith('sim-1', {
+      title: 'Old Simulation',
+      autoVisualization: false,
+    });
     expect(await screen.findAllByText(
       'The submission response is uncertain. Checking the existing job attempt; do not submit again.',
     )).not.toHaveLength(0);

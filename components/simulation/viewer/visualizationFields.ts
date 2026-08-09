@@ -1,7 +1,5 @@
 import type { ResultDetail } from '@/lib/api/results';
 
-import { ELECTRIC_POTENTIAL_FIELD } from './electricPotentialSource';
-
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0;
 }
@@ -22,9 +20,5 @@ export function getResultVisualizationFields(result: ResultDetail): string[] {
     );
   }
 
-  const fields = Array.from(new Set(candidates.map(field => field.trim()).filter(Boolean)));
-  if (fields.length > 0 && !fields.includes(ELECTRIC_POTENTIAL_FIELD)) {
-    fields.push(ELECTRIC_POTENTIAL_FIELD);
-  }
-  return fields;
+  return Array.from(new Set(candidates.map(field => field.trim()).filter(Boolean)));
 }

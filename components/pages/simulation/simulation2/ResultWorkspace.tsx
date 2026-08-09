@@ -55,8 +55,10 @@ interface ResultWorkspaceProps {
   fieldsAvailable: string[];
   visualizationSplitMode?: VisualizationSplitMode;
   visualizationPaneFields?: Array<string | null>;
+  visualizationPaneFieldOverrides?: Array<string | null>;
   selectedVisualizationPane?: number;
   onSelectedVisualizationPaneChange?: (paneIndex: number) => void;
+  onVisualizationPaneTimestepChange?: (paneIndex: number, timestep: number | null) => void;
   onVisualizationSplitCapabilitiesChange?: (capabilities: VisualizationSplitCapabilities) => void;
   vtkCachePreferences?: VtkCachePreferences;
   onVtkCacheIntervalChange?: (interval: number) => void;
@@ -122,6 +124,7 @@ function ViewerBody({
   fieldsAvailable,
   onFieldChange,
   onFirstTimestepLoaded,
+  onCurrentTimestepChange,
   toolsPortalElement,
   timestepControlsPortalElement,
   viewerChromePortalElement,
@@ -148,6 +151,7 @@ function ViewerBody({
   onCacheIntervalChange: (interval: number) => void;
   onCacheMultiplierChange: (multiplier: number) => void;
   onFirstTimestepLoaded?: () => void;
+  onCurrentTimestepChange?: (timestep: number | null) => void;
 }) {
   const { t } = useOptionalLanguage();
 
@@ -169,6 +173,7 @@ function ViewerBody({
       fieldsAvailable={fieldsAvailable}
       onFieldChange={onFieldChange}
       onFirstTimestepLoaded={onFirstTimestepLoaded}
+      onCurrentTimestepChange={onCurrentTimestepChange}
       preferExternalTools={preferExternalTools}
       toolsPortalElement={toolsPortalElement}
       timestepControlsPortalElement={timestepControlsPortalElement}
@@ -218,8 +223,10 @@ export function ResultWorkspace({
   fieldsAvailable,
   visualizationSplitMode = 'single',
   visualizationPaneFields = [],
+  visualizationPaneFieldOverrides = [],
   selectedVisualizationPane = 0,
   onSelectedVisualizationPaneChange,
+  onVisualizationPaneTimestepChange,
   onVisualizationSplitCapabilitiesChange,
   vtkCachePreferences = DEFAULT_VTK_CACHE_PREFERENCES,
   onVtkCacheIntervalChange = () => undefined,
@@ -457,7 +464,9 @@ export function ResultWorkspace({
   const renderViewerPane = (paneIndex: number) => {
     const paneLabel = paneLabels[paneIndex] ?? `Pane ${paneIndex + 1}`;
     const isSelected = selectedPaneIndex === paneIndex;
-    const paneFieldName = visualizationPaneFields[paneIndex] ?? selectedResultField;
+    const paneFieldName = visualizationPaneFieldOverrides[paneIndex]
+      ?? visualizationPaneFields[paneIndex]
+      ?? selectedResultField;
 
     return (
       <div
@@ -486,6 +495,9 @@ export function ResultWorkspace({
           timestepControlsPortalElement={isSelected ? visualizationTimestepControlsPortalElement : null}
           viewerChromePortalElement={isSelected && isSplitMode ? visualizationChromePortalElement : undefined}
           onFirstTimestepLoaded={onFirstTimestepLoaded}
+          onCurrentTimestepChange={timestep => {
+            onVisualizationPaneTimestepChange?.(paneIndex, timestep);
+          }}
           showViewerChrome={!isSplitMode || isSelected}
           fillContainer
           cachePreferences={effectiveVtkCachePreferences}
