@@ -11,12 +11,21 @@ import type {
 } from '@/lib/api/results';
 
 export const ELECTRIC_POTENTIAL_WIRE_FIELD = 'ElectricPotential_V';
+export const ELECTRIC_POTENTIAL_SOURCE_FIELD = 'iP1';
 export const ELECTRIC_POTENTIAL_POLL_MS = 2_000;
 
-export const ELECTRIC_POTENTIAL_FIELD = 'ElectricPotential';
+export const ELECTRIC_POTENTIAL_FIELD = ELECTRIC_POTENTIAL_WIRE_FIELD;
 
 export function isElectricPotentialField(fieldName: string | null | undefined): boolean {
   return fieldName === ELECTRIC_POTENTIAL_FIELD;
+}
+
+export function getElectricPotentialMetadataField(
+  fieldsAvailable: string[],
+): string | null {
+  return fieldsAvailable.includes(ELECTRIC_POTENTIAL_SOURCE_FIELD)
+    ? ELECTRIC_POTENTIAL_SOURCE_FIELD
+    : null;
 }
 
 function createAbortError(): Error {
@@ -83,25 +92,16 @@ export async function runElectricPotentialAnalysis(
   outputTimestep: number,
   params: ElectricPotentialRequestParams = {},
 ): Promise<DohyenDerivedOutputState> {
-  let state: DohyenDerivedOutputState | null = null;
-
+  let state: DohyenDerivedOutputState;
   try {
-    state = await getDohyenDerivedOutputState(resultId, outputTimestep, params);
+    state = await requestDohyenDerivedOutput(resultId, outputTimestep, params);
   } catch (error) {
-    if (normalizeApiError(error).status !== 404) throw error;
-  }
+    if (!isAmbiguousCreateError(error)) throw error;
 
-  if (state === null || state.status === 'failed') {
     try {
-      state = await requestDohyenDerivedOutput(resultId, outputTimestep, params);
-    } catch (error) {
-      if (!isAmbiguousCreateError(error)) throw error;
-
-      try {
-        state = await getDohyenDerivedOutputState(resultId, outputTimestep, params);
-      } catch {
-        throw error;
-      }
+      state = await getDohyenDerivedOutputState(resultId, outputTimestep, params);
+    } catch {
+      throw error;
     }
   }
 

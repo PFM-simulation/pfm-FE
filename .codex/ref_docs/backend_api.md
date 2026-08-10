@@ -69,11 +69,12 @@
 - 사용자 상태: `active`, `inactive`
 - 대화 세션 상태: `active`, `closed`
 - 메시지 역할: `user`, `assistant`, `system`
+- 메시지 처리 상태: `pending`, `completed`, `failed`
 - 시뮬레이션 상태: `draft`, `ready`, `queued`, `running`, `completed`, `failed`
 - 실행 작업 상태: `submitted`, `pending`, `running`, `completed`, `failed`, `cancelled`
 - 결과 상태: `completed`, `failed`
 - 결과 파일 타입: `input`, `output`, `log`, `metadata`, `image`, `other`
-- 시각화 상태: `created`, `active`, `closed`, `failed`
+- 시각화 상태: `created`, `active`, `closing`, `closed`, `failed`
 - CMS 리소스 이름: `notices`, `gallery`, `publications`, `projects`, `members`, `alumni`, `popups`
 - 피드백 form 질문 컬럼 데이터 타입: `text`, `number`, `boolean`, `datetime`, `json`
 
@@ -394,6 +395,12 @@ Error:
 Request Header:
 - `Authorization: Bearer {accessToken}` (`string`, required): JWT access token
 
+Request Path:
+- 없음
+
+Request Query:
+- 없음
+
 Request Body:
 - `refreshToken` (`string`, optional): 폐기할 opaque refresh token
 
@@ -414,6 +421,12 @@ Status Code:
 - `200`: 로그아웃 처리 성공
 - `401`: access token 인증 실패
 - `403`: 비활성 계정
+- `422`: 요청 본문 형식 오류
+
+Error:
+- `UNAUTHORIZED`: 인증 헤더 또는 JWT 검증 실패
+- `FORBIDDEN`: 비활성 계정
+- FastAPI/Pydantic validation detail: `refreshToken` 필드 타입 오류. 애플리케이션 `error.code`가 아니라 프레임워크 `detail` 배열 형식이다.
 
 구현 규칙:
 - refresh token이 전달되면 해당 token 해시의 `revoked_at` 을 설정한다.
@@ -1740,6 +1753,7 @@ Response Fields:
 Status Code:
 - `200`: 조회 성공
 - `401`: 인증 실패
+- `422`: `page` 또는 `size` 쿼리 형식·범위 오류
 
 Error:
 - `UNAUTHORIZED`: 인증 실패
@@ -2225,7 +2239,7 @@ Response Fields:
 - 초안 저장 단계에서 `inputTemplate`의 `aluminum`/`ndfeb` family와 원소·조성·phase 조합을 레거시 규칙으로 검증한다.
 - optional override가 생략되거나 `null` 이면 선택 case의 baseline을 유지하며, API 서버가 과거 전역 default로 값을 합성하지 않는다.
 - 자동 보정된 값은 `parameters` / `composition` 응답에 그대로 반영되고 `warnings` 에 어떤 보정이 일어났는지 기록된다.
-- 보정 불가능한 위반(예: `LIQUID:S` 입력, `gridSize % mpiPartition != 0`, `interfaceWidth` 가 2~6 밖, 개별 solute가 finite `[0,1)` 또는 합 `<1` 계약을 위반)은 `422 VALIDATION_ERROR` 로 거부한다.
+- 보정 불가능한 위반(예: `LIQUID:S` 입력, `gridSize % mpiPartition != 0`, `interfaceWidth` 가 2~6 밖, 개별 solute가 finite `[0,1)` 또는 합 `<1` 계약을 위반, 서로 다른 solute key가 공백 제거·대문자 변환 후 같은 기호로 충돌)은 `422 VALIDATION_ERROR` 로 거부한다. 정규화 충돌의 `details.reason`은 `duplicate_normalized_symbol`이며 `normalizedSymbol`, `conflictingSymbols`를 함께 반환한다.
 
 Status Code:
 - `200`: 수정 성공
@@ -2452,7 +2466,7 @@ Validation Details Fields:
 - `source`: 검증 오류를 반환한 시스템, 현재는 `lab-server`
 - `upstreamStatus`: 업스트림 HTTP 상태 코드
 - `upstreamErrorType`: 내부 업스트림 실패 분류값
-- `upstreamDetail`: Lab 422 응답의 원본 `detail`. endpoint에 따라 배열, 문자열 또는 객체일 수 있으며 형태를 바꾸지 않고 보존한다.
+- `upstreamDetail`: Lab 422 응답의 `detail`. endpoint에 따라 배열, 문자열 또는 객체일 수 있으며 컨테이너 형태는 보존한다. 다만 credential, canonical parameter runtime literal, 내부 경로·URL, 비공개 Trame session ID는 응답 전에 정제한다.
 - `invalidFields`: 프론트에서 강조 표시할 필드 이름 목록
 - `validationErrors[]`: 필드별 상세 검증 오류 목록
 - `validationErrors[].field`: 내부 camelCase 기준 필드 이름
@@ -2461,7 +2475,7 @@ Validation Details Fields:
 - `validationErrors[].message`: 업스트림 검증 메시지
 - `validationErrors[].actual`: 실제 전송된 값
 - `validationErrors[].minimum` / `maximum`: 업스트림이 제공한 제약값
-- `validationErrors[].upstreamDetail`: FastAPI 표준 `loc/msg/type` 형태가 아닌 문자열·객체 detail을 정규화할 때 함께 보존하는 원본 값
+- `validationErrors[].upstreamDetail`: FastAPI 표준 `loc/msg/type` 형태가 아닌 문자열·객체 detail을 정규화할 때 함께 보존하는 정제된 upstream 값
 - Lab의 `input_template_version` 오류 위치는 공개 `inputTemplateVersion` 필드로, `parameter_dictionary_version`은 `parameterDictionaryVersion`으로, `tdb_file`은 `tdbFile`로 매핑한다.
 
 Response `502 Bad Gateway`:
@@ -3075,9 +3089,26 @@ Request Query:
 - binary, JSON이 아닌 text, JSON object가 아닌 메시지는 원문 대신 `type="error"`, `code="UPSTREAM_MESSAGE_FORMAT_ERROR"`인 공개 JSON으로 변환한다.
 - 초기 scalar snapshot의 `data`는 배열일 수 있고 이후 delta의 `data`는 단일 객체일 수 있으므로 프론트는 두 shape를 모두 처리한다.
 
+Response Messages:
+- 서버에서 전달하는 모든 정상·오류 메시지는 JSON object다.
+- 공개 메시지의 공통 식별자는 `jobId`, `simulationId`이며, 나머지 허용 필드는 위 type별 계약을 따른다.
+- 클라이언트가 보내는 subscribe/ping/control JSON은 API 서버가 응답 DTO로 변환하지 않고 업스트림으로 전달한다.
+
 Handshake Failure:
 - `1008`: 인증 실패, 접근 권한 없음, 실행 작업 없음, `labJobId` 없음
 - `1013`: 업스트림 랩 모니터링 WebSocket 연결 실패
+
+Status Code:
+- `101`: 인증·접근 권한·실행 연결 정보 검증을 통과해 WebSocket handshake를 수락함
+
+Error:
+- `UNAUTHORIZED`: JWT access token 인증 실패. close code `1008`
+- `FORBIDDEN`: 실행 작업 접근 권한 없음. close code `1008`
+- `NOT_FOUND`: 실행 작업 없음. close code `1008`
+- `CONFLICT`: 연결할 `labJobId` 없음. close code `1008`
+- `UPSTREAM_NOT_FOUND`: 업스트림 handshake가 `404`를 반환함. 공개 error JSON 전송 후 close code `1013`
+- `UPSTREAM_EARLY_CLOSE`: 업스트림이 정상 relay 시작 전에 연결을 종료함. 공개 error JSON 전송 후 close code `1013`
+- `UPSTREAM_UNAVAILABLE`: 모니터 URL 누락 또는 그 밖의 업스트림 연결 실패·재시도 소진. 공개 error JSON 전송 후 close code `1013`
 
 업스트림 실패 메시지 예시:
 
@@ -3114,7 +3145,7 @@ Request Path:
 - `jobId` (`string`, required): 실행 작업 UUID
 
 Request Query:
-- 없음
+- `sync` (`boolean`, optional, default `true`): `true`이면 응답 전에 랩서버 HTTP 상태 상세를 조회해 상태·진행 정보·MPI 자원과 파생 이벤트를 동기화하고, `false`이면 저장된 이벤트만 조회한다.
 
 Request Body:
 - 없음
@@ -3836,6 +3867,7 @@ Error:
 - `upstreamDetail`: upstream JSON의 `detail` 형태(배열·문자열·객체)는 보존하되 credential, 내부 경로/URL, Trame `session_id` 같은 비공개 값은 정제한다. `detail` key가 없는 JSON이면 정제한 JSON 전체, JSON이 아니면 정제한 문자열이며 응답 본문이 없으면 생략한다.
 
 public 시각화 request DTO에 정의되지 않은 top-level key와 `timeRange`, `trigger`, `panels[]` 내부의 미정의 key는 `422`로 거부한다. 같은 의미의 camelCase와 snake_case key를 한 요청에 중복해서 보내지 않는다.
+세부 제어 endpoint는 내부적으로 하나의 범용 request DTO를 공유하지만, 실제 허용 body는 각 endpoint의 `Request Body`에 적힌 필드 조합뿐이다. DTO에 존재하더라도 다른 제어 endpoint용 필드를 함께 보내면 `unsupportedFields`에 포함된 `422 VALIDATION_ERROR`가 발생하며, 필수 필드 누락과 명시적 `null`도 각각 `missingFields`, `explicitNullFields`로 구분한다.
 
 시각화 생성·상세 같은 API 서버 도메인 DTO는 기존 camelCase 규칙을 사용한다. 반면 아래 Trame proxy JSON endpoint의 refresh/latest/control/time/animation/export 공개 응답은 명세 예시 그대로 snake_case 고정 계약이다. 프론트는 이를 camelCase로 추정 변환하거나 양쪽 키를 동시에 기대하지 않는다.
 
@@ -5341,9 +5373,15 @@ Request Body:
 - 브라우저와 업스트림 사이 메시지를 양방향으로 그대로 릴레이한다.
 - 업스트림 연결이 불가능하면 close code `1013` 으로 종료한다.
 
+Response Messages:
+- 별도 애플리케이션 DTO나 JSON envelope를 만들지 않는다.
+- 클라이언트와 업스트림 사이의 text frame과 binary frame을 같은 frame 종류로 양방향 전달한다.
+- 내부 upstream URL과 `trame_session_id`는 릴레이 연결 정보나 애플리케이션 메시지로 추가하지 않는다.
+
 Status Code:
-- 인증과 권한 검증을 통과하면 WebSocket handshake 성공 후 프록시 시작, 업스트림 연결 실패 시 close code `1013`
-- 인증 실패 또는 접근 권한이 없으면 연결을 거부한다.
+- `101`: 인증·접근 권한·시각화 세션 검증을 통과해 WebSocket handshake를 수락하고 프록시를 시작함
+- close code `1008`: 인증, 접근 권한, 시각화 리소스 또는 세션 사전 검증 실패
+- close code `1013`: handshake 수락 후 업스트림 URL이 없거나 업스트림 연결·relay에 실패함
 
 Error:
 - 별도 애플리케이션 에러 JSON 응답 없음
@@ -6739,6 +6777,9 @@ Error:
 설명:
 인증된 사용자가 삭제되지 않은 피드백 form 목록을 조회한다. 타인이 만든 form도 읽을 수 있다.
 
+Request Path:
+- 없음
+
 Request Query:
 - `page` (`integer`, optional, 기본값 `1`): 페이지 번호
 - `size` (`integer`, optional, 기본값 `20`, 최대 `100`): 페이지 크기
@@ -6768,19 +6809,10 @@ Response `200 OK`:
 }
 ```
 
-클라이언트 최초 구독 예시:
-
-```json
-{
-  "type": "subscribe",
-  "channels": ["status", "scalars"],
-  "image_fields": []
-}
-```
-
 Status Code:
 - `200`: 조회 성공
 - `401`: 인증 실패
+- `422`: `page` 또는 `size` 쿼리 형식·범위 오류
 
 Error:
 - `UNAUTHORIZED`: 인증 실패
@@ -6789,6 +6821,12 @@ Error:
 
 설명:
 관리자 또는 KMU_CMSL 사용자가 피드백 form 최상위 sheet를 생성한다.
+
+Request Path:
+- 없음
+
+Request Query:
+- 없음
 
 Request Body:
 
@@ -6803,15 +6841,15 @@ Request Fields:
 - `name` (`string`, required, 1~200자): form 이름
 - `description` (`string|null`, optional, 최대 2000자): form 설명
 
-Response:
-- `201 Created`
-- Body: `FeedbackForm`
+Response `201 Created`:
+- Body: 위 공통 모델의 `FeedbackForm`
 
 Status Code:
 - `201`: 생성 성공
 - `400`: 요청 값 검증 실패
 - `401`: 인증 실패
 - `403`: 피드백 form 관리 권한 없음
+- `422`: 요청 본문 타입·길이 제약 오류
 
 Error:
 - `VALIDATION_ERROR`: 요청 body 검증 실패
@@ -6826,12 +6864,14 @@ Error:
 Request Path:
 - `formId` (`string`, required): 피드백 form UUID
 
+Request Query:
+- 없음
+
 Request Body:
 - 없음
 
-Response:
-- `200 OK`
-- Body: `FeedbackForm`
+Response `200 OK`:
+- Body: 위 공통 모델의 `FeedbackForm`
 
 Status Code:
 - `200`: 조회 성공
@@ -6850,6 +6890,9 @@ Error:
 Request Path:
 - `formId` (`string`, required): 피드백 form UUID
 
+Request Query:
+- 없음
+
 Request Body:
 
 ```json
@@ -6863,9 +6906,8 @@ Request Fields:
 - `name` (`string`, optional, 1~200자): form 이름. `null` 불가
 - `description` (`string|null`, optional, 최대 2000자): form 설명
 
-Response:
-- `200 OK`
-- Body: `FeedbackForm`
+Response `200 OK`:
+- Body: 위 공통 모델의 `FeedbackForm`
 
 Status Code:
 - `200`: 수정 성공
@@ -6873,6 +6915,7 @@ Status Code:
 - `401`: 인증 실패
 - `403`: 피드백 form 관리 권한 없음
 - `404`: form 없음 또는 soft delete 됨
+- `422`: 요청 본문 타입·길이 제약 오류
 
 Error:
 - `VALIDATION_ERROR`: 수정 필드 없음 또는 잘못된 값
@@ -6887,6 +6930,12 @@ Error:
 
 Request Path:
 - `formId` (`string`, required): 피드백 form UUID
+
+Request Query:
+- 없음
+
+Request Body:
+- 없음
 
 Response `200 OK`:
 
@@ -6916,6 +6965,9 @@ Error:
 Request Path:
 - `formId` (`string`, required): 피드백 form UUID
 
+Request Query:
+- 없음
+
 Request Body:
 
 ```json
@@ -6935,9 +6987,8 @@ Request Fields:
 - `isRequired` (`boolean`, optional, 기본값 `false`): row 생성 시 필수 여부
 - `displayOrder` (`integer`, optional, 기본값 `0`): 표시 순서
 
-Response:
-- `201 Created`
-- Body: 추가 후 `FeedbackForm`
+Response `201 Created`:
+- Body: 질문 컬럼 추가 후 위 공통 모델의 `FeedbackForm`
 
 Status Code:
 - `201`: 생성 성공
@@ -6945,6 +6996,7 @@ Status Code:
 - `401`: 인증 실패
 - `403`: 피드백 form 관리 권한 없음
 - `404`: form 없음
+- `422`: 요청 본문 타입·길이·enum·범위 오류
 
 Error:
 - `VALIDATION_ERROR`: 요청 body 검증 실패
@@ -6960,6 +7012,9 @@ Error:
 Request Path:
 - `formId` (`string`, required): 피드백 form UUID
 - `columnId` (`string`, required): 질문 컬럼 UUID
+
+Request Query:
+- 없음
 
 Request Body:
 
@@ -6980,9 +7035,8 @@ Request Fields:
 - `isRequired` (`boolean`, optional): 필수 여부. `null` 불가
 - `displayOrder` (`integer`, optional): 표시 순서. `null` 불가
 
-Response:
-- `200 OK`
-- Body: 수정 후 `FeedbackForm`
+Response `200 OK`:
+- Body: 질문 컬럼 수정 후 위 공통 모델의 `FeedbackForm`
 
 Status Code:
 - `200`: 수정 성공
@@ -6990,6 +7044,7 @@ Status Code:
 - `401`: 인증 실패
 - `403`: 피드백 form 관리 권한 없음
 - `404`: form 또는 column 없음
+- `422`: 요청 본문 타입·길이·enum·범위 오류
 
 Error:
 - `VALIDATION_ERROR`: 수정 필드 없음 또는 잘못된 값
@@ -7005,6 +7060,12 @@ Error:
 Request Path:
 - `formId` (`string`, required): 피드백 form UUID
 - `columnId` (`string`, required): 질문 컬럼 UUID
+
+Request Query:
+- 없음
+
+Request Body:
+- 없음
 
 Response `200 OK`:
 
@@ -7071,6 +7132,7 @@ Status Code:
 - `200`: 조회 성공
 - `401`: 인증 실패
 - `404`: form 없음
+- `422`: `page` 또는 `size` 쿼리 형식·범위 오류
 
 Error:
 - `UNAUTHORIZED`: 인증 실패
@@ -7083,6 +7145,9 @@ Error:
 
 Request Path:
 - `formId` (`string`, required): 피드백 form UUID
+
+Request Query:
+- 없음
 
 Request Body:
 
@@ -7099,9 +7164,8 @@ Request Fields:
 - `jobId` (`string`, required): 연결할 시뮬레이션 job UUID
 - `values` (`object`, required): `columnId -> string value` 맵. 최소 1개 필요
 
-Response:
-- `201 Created`
-- Body: `FeedbackFormRow`
+Response `201 Created`:
+- Body: 위 공통 모델의 `FeedbackFormRow`
 
 Status Code:
 - `201`: 생성 성공
@@ -7109,6 +7173,7 @@ Status Code:
 - `401`: 인증 실패
 - `403`: 피드백 form 작성 권한 없음
 - `404`: form 또는 simulation job 없음
+- `422`: 요청 본문 타입·길이 또는 빈 `values` 오류
 
 Error:
 - `VALIDATION_ERROR`: 요청 값 검증 실패
@@ -7125,6 +7190,9 @@ Request Path:
 - `formId` (`string`, required): 피드백 form UUID
 - `rowId` (`string`, required): row UUID
 
+Request Query:
+- 없음
+
 Request Body:
 
 ```json
@@ -7138,9 +7206,8 @@ Request Body:
 Request Fields:
 - `values` (`object`, required): 수정할 `columnId -> string value` 맵. 최소 1개 필요
 
-Response:
-- `200 OK`
-- Body: `FeedbackFormRow`
+Response `200 OK`:
+- Body: 위 공통 모델의 `FeedbackFormRow`
 
 Status Code:
 - `200`: 수정 성공
@@ -7148,6 +7215,7 @@ Status Code:
 - `401`: 인증 실패
 - `403`: 피드백 form 작성 권한 없음 또는 타인 row 수정 시도
 - `404`: form 또는 row 없음
+- `422`: 요청 본문 타입 또는 빈 `values` 오류
 
 Error:
 - `VALIDATION_ERROR`: 요청 값 검증 실패
@@ -7163,6 +7231,12 @@ Error:
 Request Path:
 - `formId` (`string`, required): 피드백 form UUID
 - `rowId` (`string`, required): row UUID
+
+Request Query:
+- 없음
+
+Request Body:
+- 없음
 
 Response `200 OK`:
 

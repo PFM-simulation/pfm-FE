@@ -7,7 +7,9 @@ import {
 } from '@/lib/api/resultDerivedOutputs';
 import {
   ELECTRIC_POTENTIAL_POLL_MS,
+  ELECTRIC_POTENTIAL_SOURCE_FIELD,
   ELECTRIC_POTENTIAL_WIRE_FIELD,
+  getElectricPotentialMetadataField,
   loadElectricPotentialContent,
   runElectricPotentialAnalysis,
 } from './electricPotentialSource';
@@ -50,31 +52,24 @@ describe('ElectricPotential VTK source', () => {
     vi.mocked(getDohyenDerivedOutputContent).mockResolvedValue(content);
   });
 
-  it('reuses a completed conversion when the button is clicked', async () => {
-    vi.mocked(getDohyenDerivedOutputState).mockResolvedValue(completedState);
-
-    await expect(runElectricPotentialAnalysis('result-1', 10000)).resolves.toBe(completedState);
-
-    expect(requestDohyenDerivedOutput).not.toHaveBeenCalled();
+  it('uses only the exact iP1 field as Dohyen timestep metadata', () => {
+    expect(ELECTRIC_POTENTIAL_SOURCE_FIELD).toBe('iP1');
+    expect(getElectricPotentialMetadataField(['phase', 'iP1', 'TEMP'])).toBe('iP1');
+    expect(getElectricPotentialMetadataField(['phase', 'ip1', 'TEMP'])).toBeNull();
+    expect(getElectricPotentialMetadataField(['phase', 'TEMP'])).toBeNull();
   });
 
-  it('creates a missing conversion only from the explicit run action', async () => {
-    vi.mocked(getDohyenDerivedOutputState).mockRejectedValueOnce({
-      code: 'NOT_FOUND',
-      status: 404,
-      message: 'missing',
-    });
+  it('starts every explicit conversion with the documented POST endpoint', async () => {
     vi.mocked(requestDohyenDerivedOutput).mockResolvedValue(completedState);
 
     await expect(runElectricPotentialAnalysis('result-1', 10000)).resolves.toBe(completedState);
 
-    expect(requestDohyenDerivedOutput).toHaveBeenCalledTimes(1);
+    expect(requestDohyenDerivedOutput).toHaveBeenCalledWith('result-1', 10000, {});
+    expect(getDohyenDerivedOutputState).not.toHaveBeenCalled();
   });
 
   it('does not repeat an ambiguous create request', async () => {
-    vi.mocked(getDohyenDerivedOutputState)
-      .mockRejectedValueOnce({ code: 'NOT_FOUND', status: 404, message: 'missing' })
-      .mockResolvedValueOnce(completedState);
+    vi.mocked(getDohyenDerivedOutputState).mockResolvedValueOnce(completedState);
     vi.mocked(requestDohyenDerivedOutput).mockRejectedValue({
       code: 'UPSTREAM_LAB_ERROR',
       status: 502,
@@ -84,7 +79,24 @@ describe('ElectricPotential VTK source', () => {
     await expect(runElectricPotentialAnalysis('result-1', 10000)).resolves.toBe(completedState);
 
     expect(requestDohyenDerivedOutput).toHaveBeenCalledTimes(1);
-    expect(getDohyenDerivedOutputState).toHaveBeenCalledTimes(2);
+    expect(getDohyenDerivedOutputState).toHaveBeenCalledTimes(1);
+  });
+
+  it('polls lifecycle state after POST returns queued', async () => {
+    vi.useFakeTimers();
+    vi.mocked(requestDohyenDerivedOutput).mockResolvedValue({
+      ...completedState,
+      status: 'queued',
+      completedAt: null,
+    });
+    vi.mocked(getDohyenDerivedOutputState).mockResolvedValue(completedState);
+
+    const request = runElectricPotentialAnalysis('result-1', 10000);
+    await vi.advanceTimersByTimeAsync(ELECTRIC_POTENTIAL_POLL_MS);
+
+    await expect(request).resolves.toBe(completedState);
+    expect(getDohyenDerivedOutputState).toHaveBeenCalledWith('result-1', 10000, {});
+    vi.useRealTimers();
   });
 
   it('keeps viewer content loading read-only', async () => {

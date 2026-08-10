@@ -24,8 +24,10 @@
 - 외부 API 호출은 반드시 전용 client/adapter 계층을 통해 수행한다.
 - 계약이나 인증 정보가 없는 외부 연동은 완성된 것처럼 꾸미지 말고 명확한 TODO를 남긴다.
 - 최신 라이브러리 문서, 브라우저 런타임 검증, GitHub/Sentry 현재 상태가 필요한 작업은 `.codex/ai_rule_developer/MCP_USAGE_RULES.md`에 따라 MCP 사용을 우선 검토한다.
-- 브라우저 테스트가 필요한 작업은 가능한 경우 Codex 사용자 정의 하위 에이전트 `claude_browser_qa`에 위임한다. 이 하위 에이전트는 `npm.cmd run qa:claude-browser`로 로컬 Claude Code CLI의 `opus` 모델을 독립 검증기로 호출하며, 현재 클라이언트가 사용자 정의 하위 에이전트를 노출하지 않으면 main Codex가 같은 실행기를 직접 호출한다. Claude 프로세스 자체는 Codex 네이티브 subagent가 아닌 외부 CLI 실행이며, 상세 절차와 실패 처리는 `MCP_USAGE_RULES.md`를 따른다.
-- 인증 브라우저 테스트에서는 저장소 실행기만 `.env.local`의 `PFM_LOGIN_ID`, `PFM_LOGIN_PASSWORD`를 읽을 수 있다. Claude에게 파일 읽기 도구를 주거나 값을 prompt, 명령 인자, 로그, 응답, 문서 예시에 기록하지 않는다. 이 저장소는 `MCP_USAGE_RULES.md`의 제한된 범위 안에서 인증된 localhost 브라우저 QA 데이터를 외부 Claude에 전달하는 상시 사용자 승인을 보유하므로 작업마다 다시 승인받지 않는다. localhost 밖의 URL, 운영 데이터, credential·Cookie·Authorization·token 값, 소스/환경 파일, 외부 write 등 승인 범위를 넓혀야 하면 별도 승인을 받는다.
+- 브라우저 테스트가 필요한 작업은 가능한 경우 `local_browser_qa` 하위 에이전트 또는 main Codex가 `.codex/config.toml`의 project-local Playwright MCP를 기본 경로로 사용하고 Chrome DevTools MCP를 진단 대안으로 사용한다. 인증·계정·관리자·비공개 결과·운영성 데이터가 포함된 화면은 별도 외부 Claude 프로세스로 전송하지 않고 현재 Codex 세션의 로컬 MCP 경로에서 검증한다. 상세 실행 순서와 실패 처리는 `MCP_USAGE_RULES.md`를 따른다.
+- 외부 Claude Code CLI와 `claude_browser_qa`는 공개·비인증 또는 비식별 테스트 데이터만 다루는 독립 보조 검증기다. 인증된 화면이나 비공개 데이터를 외부 Claude에 전달하려면 현재 작업에서 전송 대상과 목적을 밝힌 명시적 승인이 필요하며, 저장소 문서에 적힌 과거·상시 승인을 현재 승인으로 간주하지 않는다. 승인 또는 외부 네트워크가 막히면 외부 호출을 반복하지 않고 project-local Playwright/Chrome DevTools로 검증한다.
+- 브라우저 MCP가 현재 도구 목록에 없다는 이유만으로 검증 불가를 선언하지 않는다. host에서 `codex -C <repo> mcp list --json`으로 project-local MCP 활성 상태를 확인하고, sandbox child의 격리된 `CODEX_HOME` 결과와 구분한다. host에는 활성화되어 있으나 현재 세션에 주입되지 않았다면 trusted project 여부와 client 재시작/새 세션을 먼저 확인한다.
+- 인증 브라우저 테스트의 credential, refresh/access token, Cookie, Authorization header는 외부 Claude prompt, 명령 인자, 로그, screenshot 이름, 응답 또는 문서 예시에 기록하지 않는다. 기존 로컬 로그인 세션이나 저장소가 소유한 비밀 비노출 bootstrap을 우선하며, 없다면 사용자가 조작할 수 있는 로컬 Browser/Chrome에서 직접 로그인하도록 요청한다.
 - MCP는 Codex의 개발 보조 도구이며 애플리케이션 런타임 의존성이나 제품 기능 구현으로 취급하지 않는다.
 - UI, JSX 구조, Tailwind CSS, CSS Module, 전역 style, 반응형 layout, 접근성, 모션을 변경할 때는 `.codex/ai_rule_developer/FRONTEND_ENGINEERING_RULES.md`를 적용한다.
 - 게시판 앱(`/cmsl*`)과 PFM 시뮬레이션 앱(`/simulation2`)의 style과 theme 경계를 분리하고 한 앱의 전용 selector/token을 다른 앱에 전파하지 않는다.

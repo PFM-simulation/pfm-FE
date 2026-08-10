@@ -1,14 +1,44 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  ELECTRIC_POTENTIAL_VTK_COLOR_MAP_ID,
   buildColorMapGradient,
   buildCustomColorMap,
   formatScalarValue,
   getColorLegendRows,
   getColorMapTemplate,
+  resolveElectricPotentialColorMapTransition,
 } from './vtkColorMaps';
 
 describe('vtkColorMaps', () => {
+  it('provides a diverging palette for the electric potential field', () => {
+    expect(ELECTRIC_POTENTIAL_VTK_COLOR_MAP_ID).toBe('cool-warm');
+    expect(getColorMapTemplate(ELECTRIC_POTENTIAL_VTK_COLOR_MAP_ID).id).toBe('cool-warm');
+  });
+
+  it('applies the electric potential palette and restores the previous user palette', () => {
+    const entering = resolveElectricPotentialColorMapTransition(
+      false,
+      true,
+      'viridis',
+      'dark-linear',
+    );
+    expect(entering).toEqual({
+      nextColorMapId: 'cool-warm',
+      colorMapBeforeElectricPotential: 'viridis',
+    });
+
+    expect(resolveElectricPotentialColorMapTransition(
+      true,
+      false,
+      'cool-warm',
+      entering.colorMapBeforeElectricPotential,
+    )).toEqual({
+      nextColorMapId: 'viridis',
+      colorMapBeforeElectricPotential: 'viridis',
+    });
+  });
+
   it('builds a custom palette and inserts missing endpoint stops', () => {
     const result = buildCustomColorMap([
       { position: 0.25, color: '#111111' },

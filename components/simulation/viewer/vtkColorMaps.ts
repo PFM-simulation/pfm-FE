@@ -1,5 +1,37 @@
 export const CUSTOM_VTK_COLOR_MAP_ID = 'custom';
 export const DEFAULT_VTK_COLOR_MAP_ID = 'dark-linear';
+export const ELECTRIC_POTENTIAL_VTK_COLOR_MAP_ID = 'cool-warm';
+
+export interface ElectricPotentialColorMapTransition {
+  nextColorMapId: string | null;
+  colorMapBeforeElectricPotential: string;
+}
+
+export function resolveElectricPotentialColorMapTransition(
+  wasElectricPotential: boolean,
+  isElectricPotential: boolean,
+  selectedColorMapId: string,
+  colorMapBeforeElectricPotential: string,
+): ElectricPotentialColorMapTransition {
+  if (!wasElectricPotential && isElectricPotential) {
+    return {
+      nextColorMapId: ELECTRIC_POTENTIAL_VTK_COLOR_MAP_ID,
+      colorMapBeforeElectricPotential: selectedColorMapId,
+    };
+  }
+
+  if (wasElectricPotential && !isElectricPotential) {
+    return {
+      nextColorMapId: colorMapBeforeElectricPotential,
+      colorMapBeforeElectricPotential,
+    };
+  }
+
+  return {
+    nextColorMapId: null,
+    colorMapBeforeElectricPotential,
+  };
+}
 
 export interface VtkColorStop {
   position: number;

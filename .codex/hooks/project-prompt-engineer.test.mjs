@@ -43,6 +43,9 @@ test("adds simulation UI and browser validation constraints when relevant", () =
   assert.match(output.systemMessage, /PFM 시뮬레이션 앱/);
   assert.match(output.systemMessage, /UI\/UX 및 브라우저 동작/);
   assert.match(output.systemMessage, /keyboard\/focus/);
+  assert.match(output.systemMessage, /local_browser_qa/);
+  assert.match(output.systemMessage, /project-local Playwright/);
+  assert.match(output.systemMessage, /인증·비공개 데이터는 별도 외부 Claude 프로세스에 보내지 않으며/);
   assert.match(output.systemMessage, /claude_browser_qa/);
   assert.match(output.systemMessage, /qa:claude-browser/);
   assert.match(output.systemMessage, /--pfm-\*/);
@@ -55,9 +58,23 @@ test("adds durable browser availability diagnostics to Codex setup requests", ()
   });
 
   assert.match(output.systemMessage, /codex -C <repo> mcp list --json/);
-  assert.match(output.systemMessage, /claude_browser_qa/);
-  assert.match(output.systemMessage, /--dry-run/);
+  assert.match(output.systemMessage, /project-local Playwright\/Chrome DevTools/);
+  assert.match(output.systemMessage, /project trust/);
   assert.match(output.systemMessage, /격리된 CODEX_HOME/);
+});
+
+test("keeps the local browser agent and both project MCP fallbacks configured", () => {
+  const localAgent = readFileSync(
+    new URL("../agents/local-browser-qa.toml", import.meta.url),
+    "utf8",
+  );
+  const projectConfig = readFileSync(new URL("../config.toml", import.meta.url), "utf8");
+
+  assert.match(localAgent, /name = "local_browser_qa"/);
+  assert.match(localAgent, /Do not edit application source files/);
+  assert.match(localAgent, /do not launch `claude`, `qa:claude-browser`/);
+  assert.match(projectConfig, /\[mcp_servers\.playwright\][\s\S]*?enabled = true/);
+  assert.match(projectConfig, /\[mcp_servers\.chrome_devtools\][\s\S]*?enabled = true/);
 });
 
 test("redacts common secret forms from the chat-visible improved prompt", () => {

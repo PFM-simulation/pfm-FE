@@ -2,7 +2,7 @@
 
 이 문서는 Codex가 저장소를 빠르게 탐색하기 위한 운영 색인이다. 프로젝트 계약의 정본은 루트 `docs/`이며, 이 문서와 소스 또는 루트 문서가 다르면 현재 소스·설정·테스트를 확인한 뒤 정본을 갱신한다.
 
-검증 기준일: 2026-08-07
+검증 기준일: 2026-08-10
 
 ## 1. 현재 프로젝트
 
@@ -89,7 +89,7 @@ app route/page
 - 기본 정적 검사: `npm.cmd run lint`, 관련 Vitest, `npm.cmd run test:boundaries`.
 - API/경계 변경: 관련 unit test와 `test:route-smoke`, `test:approval-gates`, 필요 시 `test:strict-scope` 계열을 추가한다.
 - 넓은 변경: `npm.cmd run test:run`, `npm.cmd run build`를 위험도에 맞춰 실행한다.
-- UI/API 연동/route/반응형/접근성/motion 변경: localhost browser QA가 필수다. 렌더링, 핵심 상호작용, viewport, keyboard/focus, console, network, screenshot을 확인한다.
+- UI/API 연동/route/반응형/접근성/motion 변경: localhost browser QA가 필수다. `local_browser_qa` 또는 main Codex의 project-local Playwright를 기본으로 하고 Chrome DevTools를 진단 대안으로 사용해 렌더링, 핵심 상호작용, viewport, keyboard/focus, console, network, screenshot을 확인한다. 인증·비공개 데이터는 외부 Claude로 보내지 않으며 외부 보조 검증 실패가 로컬 QA를 막지 않게 한다.
 - 문서·Codex 규칙만 변경: conflict marker, 참조 경로, Markdown 구조, `git diff --check`, 관련 hook test, 최종 diff/status를 검증한다. 브라우저 QA 대상이 아니다.
 
 ## 8. 드리프트 주의점

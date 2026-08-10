@@ -411,7 +411,7 @@ export function useVtkTimestepCache({
     setBufferPrefetchTimestep(null);
     setTraversalDirection(0);
     resetCache();
-  }, [resultId, fieldName, resetCache]);
+  }, [fieldName, resetCache, resultId]);
 
   const refreshMetadata = useCallback(async (options: RefreshMetadataOptions = {}) => {
     if (!canLoad || !resultId || !fieldName || !metadataFieldName) return;

@@ -56,6 +56,7 @@ import {
 import {
   useVtkSupplementalFieldCache,
 } from './useVtkSupplementalFieldCache';
+import { useVtkTimestepLoadFailureNotification } from './useVtkTimestepLoadFailureNotification';
 import {
   buildCsv,
   buildPointProbeResult,
@@ -92,6 +93,7 @@ import {
   buildCustomColorMap,
   getColorLegendRows,
   getColorMapTemplate,
+  resolveElectricPotentialColorMapTransition,
   type VtkColorMapDefinition,
   type VtkColorStopInput,
 } from './vtkColorMaps';
@@ -106,7 +108,7 @@ import {
   parseCustomFieldSelection,
 } from './vtkCustomField';
 import {
-  ELECTRIC_POTENTIAL_FIELD,
+  getElectricPotentialMetadataField,
   isElectricPotentialField,
 } from './electricPotentialSource';
 import {
@@ -331,9 +333,12 @@ export interface VtkResultViewerProps {
   resultId: string;
   fieldName: string;
   fieldsAvailable: string[];
+  externalLoadingLabel?: string | null;
   onFieldChange: (fieldName: string) => void;
   onFirstTimestepLoaded?: () => void;
   onCurrentTimestepChange?: (timestep: number | null) => void;
+  onCurrentTimestepRendered?: (timestep: number) => void;
+  onExternalLoadingError?: () => void;
   preferExternalTools?: boolean;
   toolsPortalElement?: HTMLElement | null;
   timestepControlsPortalElement?: HTMLElement | null;
@@ -2170,9 +2175,12 @@ export function VtkResultViewer({
   resultId,
   fieldName,
   fieldsAvailable,
+  externalLoadingLabel = null,
   onFieldChange,
   onFirstTimestepLoaded,
   onCurrentTimestepChange,
+  onCurrentTimestepRendered,
+  onExternalLoadingError,
   preferExternalTools = false,
   toolsPortalElement = null,
   timestepControlsPortalElement = null,
@@ -2192,11 +2200,10 @@ export function VtkResultViewer({
   const activeProfileLinePolyDataRef = useRef<VtkPolyDataInstance | null>(null);
   const activeLookupTableRef = useRef<VtkColorTransferFunctionInstance | null>(null);
   const hasRenderedRef = useRef(false);
-  const lastReadyTimestepRef = useRef<number | null>(null);
-  const previousTimestepBeforeMoveRef = useRef<number | null>(null);
   const hasNotifiedFirstTimestepLoadedRef = useRef(false);
   const onCurrentTimestepChangeRef = useRef(onCurrentTimestepChange);
-  const handledFailedTimestepRef = useRef<number | null>(null);
+  const onCurrentTimestepRenderedRef = useRef(onCurrentTimestepRendered);
+  const onExternalLoadingErrorRef = useRef(onExternalLoadingError);
   // window.setTimeout 으로 등록하고 window.clearTimeout 으로 해제하므로 브라우저 타이머 id (number).
   const timestepCommitDebounceRef = useRef<number | null>(null);
   const viewerBackgroundColorRef = useRef(DEFAULT_VIEWER_BACKGROUND_COLOR);
@@ -2244,11 +2251,42 @@ export function VtkResultViewer({
   const [massThresholdDraft, setMassThresholdDraft] = useState('1');
   const [analysisSeriesColors, setAnalysisSeriesColors] = useState<Record<string, string>>({});
   const nextCustomStopIdRef = useRef(DEFAULT_CUSTOM_COLOR_STOPS.length);
+  const selectedColorMapIdRef = useRef(DEFAULT_VTK_COLOR_MAP_ID);
+  const previousColorMapFieldRef = useRef<string | null>(null);
+  const colorMapBeforeElectricPotentialRef = useRef(DEFAULT_VTK_COLOR_MAP_ID);
   const { toast } = useToast();
+
+  useEffect(() => {
+    selectedColorMapIdRef.current = selectedColorMapId;
+  }, [selectedColorMapId]);
+
+  useEffect(() => {
+    const wasElectricPotential = isElectricPotentialField(previousColorMapFieldRef.current);
+    const isElectricPotential = isElectricPotentialField(fieldName);
+    const transition = resolveElectricPotentialColorMapTransition(
+      wasElectricPotential,
+      isElectricPotential,
+      selectedColorMapIdRef.current,
+      colorMapBeforeElectricPotentialRef.current,
+    );
+
+    colorMapBeforeElectricPotentialRef.current = transition.colorMapBeforeElectricPotential;
+    if (transition.nextColorMapId) setSelectedColorMapId(transition.nextColorMapId);
+
+    previousColorMapFieldRef.current = fieldName;
+  }, [fieldName]);
 
   useEffect(() => {
     onCurrentTimestepChangeRef.current = onCurrentTimestepChange;
   }, [onCurrentTimestepChange]);
+
+  useEffect(() => {
+    onCurrentTimestepRenderedRef.current = onCurrentTimestepRendered;
+  }, [onCurrentTimestepRendered]);
+
+  useEffect(() => {
+    onExternalLoadingErrorRef.current = onExternalLoadingError;
+  }, [onExternalLoadingError]);
 
   const customFieldParseResult = useMemo(
     () => parseCustomFieldSelection(fieldName, fieldsAvailable),
@@ -2262,11 +2300,7 @@ export function VtkResultViewer({
     ?? (isCustomFieldSelection(fieldName) ? null : fieldName);
   const electricPotentialMetadataField = useMemo(() => {
     if (!isElectricPotentialField(cacheFieldName)) return cacheFieldName;
-
-    const regularFields = fieldsAvailable.filter(field => (
-      field !== ELECTRIC_POTENTIAL_FIELD && !isCustomFieldSelection(field)
-    ));
-    return regularFields.find(field => field === 'phase') ?? regularFields[0] ?? null;
+    return getElectricPotentialMetadataField(fieldsAvailable);
   }, [cacheFieldName, fieldsAvailable]);
   const supplementalFieldNames = useMemo(
     () => customFieldSpec?.referencedFields.slice(1) ?? [],
@@ -2382,11 +2416,12 @@ export function VtkResultViewer({
   const hasViewerDataError = Boolean(
     customFieldError
       || cache.metadataError
+      || cache.currentEntry?.status === 'error'
       || cache.pieceResponseError
       || supplementalFieldContentError
       || renderError,
   );
-  const isViewerDataPending = shouldShowVtkTimestepLoadingOverlay({
+  const isViewerDataPending = Boolean(externalLoadingLabel) || shouldShowVtkTimestepLoadingOverlay({
     currentTimestep: cache.currentTimestep,
     currentEntryStatus: cache.currentEntry?.status ?? null,
     renderedTimestep,
@@ -2395,6 +2430,10 @@ export function VtkResultViewer({
   });
   const timestepLoadingLabel = t('simulation2.vtk.loadingTimestep')
     .replace('{timestep}', String(cache.currentTimestep ?? ''));
+  useEffect(() => {
+    if (!externalLoadingLabel || !hasViewerDataError) return;
+    onExternalLoadingErrorRef.current?.();
+  }, [externalLoadingLabel, hasViewerDataError]);
   const customAnalysisSeries = useMemo(() => {
     if (!customFieldSpec || customFieldSpec.referencedFields.length < 2) return [];
 
@@ -2672,13 +2711,9 @@ export function VtkResultViewer({
 
     const timestep = findNearestTimestep(timesteps, value);
     if (timestep === null) return;
-    if (timestep !== cache.currentTimestep) {
-      previousTimestepBeforeMoveRef.current = cache.currentTimestep;
-      handledFailedTimestepRef.current = null;
-    }
     setCurrentTimestep(timestep);
     setDraftTimestep(timestep);
-  }, [cache.currentTimestep, setCurrentTimestep, timesteps]);
+  }, [setCurrentTimestep, timesteps]);
 
   const commitTimestepDebounced = useCallback((value: number | null) => {
     if (timestepCommitDebounceRef.current !== null) {
@@ -2705,17 +2740,11 @@ export function VtkResultViewer({
   }, [fieldName, markRenderedFieldStale, resultId]);
 
   useEffect(() => {
-    lastReadyTimestepRef.current = null;
-    previousTimestepBeforeMoveRef.current = null;
-    handledFailedTimestepRef.current = null;
     hasNotifiedFirstTimestepLoadedRef.current = false;
   }, [fieldName, resultId]);
 
   useEffect(() => {
     if (cache.currentTimestep !== null && cache.currentEntry?.status === 'ready') {
-      lastReadyTimestepRef.current = cache.currentTimestep;
-      previousTimestepBeforeMoveRef.current = cache.currentTimestep;
-      handledFailedTimestepRef.current = null;
       if (!hasNotifiedFirstTimestepLoadedRef.current) {
         hasNotifiedFirstTimestepLoadedRef.current = true;
         onFirstTimestepLoaded?.();
@@ -2723,30 +2752,8 @@ export function VtkResultViewer({
     }
   }, [cache.currentEntry?.status, cache.currentTimestep, onFirstTimestepLoaded]);
 
-  useEffect(() => {
-    const failedTimestep = cache.currentTimestep;
-    if (failedTimestep === null || cache.currentEntry?.status !== 'error') return;
-    if (handledFailedTimestepRef.current === failedTimestep) return;
-
-    handledFailedTimestepRef.current = failedTimestep;
-
-    const previousTimestep = previousTimestepBeforeMoveRef.current;
-    const fallbackTimestep = previousTimestep !== null && previousTimestep !== failedTimestep
-      ? previousTimestep
-      : lastReadyTimestepRef.current;
-
-    if (fallbackTimestep !== null && fallbackTimestep !== failedTimestep) {
-      setCurrentTimestep(fallbackTimestep);
-      setDraftTimestep(fallbackTimestep);
-      toast({
-        variant: 'destructive',
-        title: t('simulation2.vtk.timestepLoadFailedTitle'),
-        description: t('simulation2.vtk.timestepLoadFailedRestored')
-          .replace('{failed}', String(failedTimestep))
-          .replace('{fallback}', String(fallbackTimestep)),
-      });
-      return;
-    }
+  const handleTimestepLoadFailure = useCallback((failedTimestep: number) => {
+    markRenderedFieldStale();
 
     toast({
       variant: 'destructive',
@@ -2754,7 +2761,13 @@ export function VtkResultViewer({
       description: t('simulation2.vtk.timestepLoadFailed')
         .replace('{failed}', String(failedTimestep)),
     });
-  }, [cache.currentEntry?.status, cache.currentTimestep, setCurrentTimestep, t, toast]);
+  }, [markRenderedFieldStale, t, toast]);
+
+  useVtkTimestepLoadFailureNotification({
+    currentTimestep: cache.currentTimestep,
+    currentEntryStatus: cache.currentEntry?.status ?? null,
+    onFailure: handleTimestepLoadFailure,
+  });
 
   useEffect(() => {
     setSelectedPointId(null);
@@ -2943,6 +2956,9 @@ export function VtkResultViewer({
       setRenderedModel(model);
       setRenderedTimestep(cache.currentTimestep);
       setRenderError(null);
+      if (cache.currentTimestep !== null) {
+        onCurrentTimestepRenderedRef.current?.(cache.currentTimestep);
+      }
       prefetchBufferedTimesteps();
     } catch (error) {
       const message = error instanceof Error ? error.message : 'VTK 데이터를 렌더링하지 못했습니다.';
@@ -4491,7 +4507,7 @@ export function VtkResultViewer({
         }}
       />
 
-      {(customFieldError || cache.metadataError || cache.pieceResponseError || supplementalFieldContentError || renderError) && (
+      {(customFieldError || cache.metadataError || cache.currentEntry?.status === 'error' || cache.pieceResponseError || supplementalFieldContentError || renderError) && (
         <div className="border-b p-3">
           {customFieldError ? (
             <p role="alert" className="text-xs text-destructive">{customFieldError}</p>
@@ -4501,6 +4517,8 @@ export function VtkResultViewer({
             <p role="alert" className="text-xs text-destructive">
               {cache.pieceResponseError.message}
             </p>
+          ) : cache.currentEntry?.status === 'error' ? (
+            <ApiErrorNotice error={cache.currentEntry.error} showDetails compact />
           ) : supplementalFieldContentError ? (
             <ApiErrorNotice error={supplementalFieldContentError} showDetails compact />
           ) : (
@@ -4518,6 +4536,9 @@ export function VtkResultViewer({
             aria-busy={isViewerDataPending}
             data-vtk-field-state={isViewerDataPending ? 'loading' : renderedModel ? 'ready' : 'empty'}
             data-vtk-rendered-timestep={renderedTimestep ?? undefined}
+            data-vtk-rendered-scalar={renderedModel?.scalarName ?? undefined}
+            data-vtk-scalar-range-min={renderedModel?.scalarRange?.[0] ?? undefined}
+            data-vtk-scalar-range-max={renderedModel?.scalarRange?.[1] ?? undefined}
             className={cn(
               'relative z-0 h-full w-full overflow-hidden',
               fillContainer ? 'min-h-0' : 'min-h-[420px]',
@@ -4535,7 +4556,7 @@ export function VtkResultViewer({
           )}
           <VtkTimestepLoadingOverlay
             visible={isViewerDataPending}
-            label={timestepLoadingLabel}
+            label={externalLoadingLabel ?? timestepLoadingLabel}
           />
         </div>
       </div>

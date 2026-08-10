@@ -31,6 +31,8 @@ pfm-FE 작업을 시작한다.
 - UI에서 endpoint 문자열, 인증 헤더, 응답 매핑을 직접 작성하지 않는다.
 - API·상태·흐름 변경은 루트 `docs/`의 관련 문서와 테스트를 함께 검토한다.
 - UI, API 연동, route, 반응형, 접근성, focus, motion 변경은 로컬 브라우저에서 렌더링, 핵심 상호작용, viewport, keyboard/focus, console, network, screenshot을 검증한다.
+- 브라우저 QA는 가능한 경우 `local_browser_qa` 하위 에이전트 또는 main Codex가 `.codex/config.toml`의 project-local Playwright를 기본으로 사용하고 Chrome DevTools를 대안으로 사용한다. 인증·비공개 화면은 외부 Claude로 보내지 않으며, 외부 Claude 검증은 공개·비인증 또는 비식별 범위의 선택적 보조 절차로만 사용한다.
+- 현재 세션에 browser MCP가 없으면 host-level `codex -C <repo> mcp list --json`, project trust, client 재시작/새 세션을 확인한다. sandbox child의 MCP 0개 결과나 외부 Claude 승인 실패만으로 브라우저 검증 불가를 선언하지 않는다.
 - 문서/규칙만 바꾼 경우 브라우저 테스트를 억지로 수행하지 않고 conflict marker, 경로/링크, whitespace, diff, 관련 정적 테스트를 검증한다.
 - 민감한 값, Cookie, Authorization, token을 prompt, 명령 인자, 로그, 응답에 노출하지 않는다.
 

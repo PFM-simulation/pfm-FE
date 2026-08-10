@@ -10,10 +10,6 @@ from typing import Any, Mapping
 
 DEFAULT_TEMPERATURE_C = 25.0
 DEFAULT_PRESSURE_PA = 101_325.0
-CELSIUS_TO_KELVIN = 273.15
-POSSIBLE_PHASE_MIN_TEMPERATURE_C = 300.0
-POSSIBLE_PHASE_MAX_TEMPERATURE_C = 3000.0
-POSSIBLE_PHASE_TEMPERATURE_STEP_C = 25.0
 _CALCULATION_LOCK = threading.Lock()
 
 
@@ -35,14 +31,6 @@ def phase_calculator_config() -> dict[str, Any]:
             "default": DEFAULT_TEMPERATURE_C,
             "minimum": 25.0,
             "maximum": 2000.0,
-        },
-        "possible_phase_scan": {
-            "unit": "degC",
-            "requested_minimum": POSSIBLE_PHASE_MIN_TEMPERATURE_C,
-            "requested_maximum": POSSIBLE_PHASE_MAX_TEMPERATURE_C,
-            "step": POSSIBLE_PHASE_TEMPERATURE_STEP_C,
-            "extrapolate_tdb_models": False,
-            "validity_policy": "common_candidate_phase_interval",
         },
         "pressure_pa": DEFAULT_PRESSURE_PA,
         "examples": [
@@ -138,13 +126,13 @@ def normalize_phase_request(
 
 
 def calculate_possible_phases(payload: Mapping[str, Any]) -> dict[str, Any]:
-    """Return phases stable in the requested range supported by the selected TDB."""
+    """Return phases stable anywhere from 25 to 2000 °C at the selected composition."""
 
     database_definition, database = _database_resources(payload)
     request = normalize_phase_request(payload, database_definition)
     started = time.perf_counter()
     try:
-        from pycalphad import Model, equilibrium, variables as v
+        from pycalphad import equilibrium, variables as v
         from pycalphad.core.utils import filter_phases
     except ImportError as exc:  # pragma: no cover - deployment configuration
         raise RuntimeError("pycalphad가 서버 환경에 설치되어 있지 않습니다.") from exc
@@ -165,16 +153,9 @@ def calculate_possible_phases(payload: Mapping[str, Any]) -> dict[str, Any]:
     calculation_mole_fraction = _to_mole_fractions(
         request["composition_percent"], request["composition_basis"], database
     )
-    temperature_points_k, phase_models, temperature_range = _temperature_scan(
-        database,
-        components,
-        candidate_phases,
-        Model,
-        v,
-    )
     conditions: dict[Any, Any] = {
         v.P: request["pressure_pa"],
-        v.T: temperature_points_k,
+        v.T: (DEFAULT_TEMPERATURE_C + 273.15, 2000.0 + 273.15, 25.0),
         v.N: 1,
     }
     for component in request["components"][1:]:
@@ -182,13 +163,7 @@ def calculate_possible_phases(payload: Mapping[str, Any]) -> dict[str, Any]:
 
     try:
         with _CALCULATION_LOCK:
-            result = equilibrium(
-                database,
-                components,
-                candidate_phases,
-                conditions,
-                model=phase_models,
-            )
+            result = equilibrium(database, components, candidate_phases, conditions)
     except Exception as exc:
         raise PhaseCalculationError(
             f"가능한 상 조회에 실패했습니다: {type(exc).__name__}: {exc}"
@@ -222,8 +197,6 @@ def calculate_possible_phases(payload: Mapping[str, Any]) -> dict[str, Any]:
             }
             for name in pycalphad_phase_names
         ],
-        "temperature_range": temperature_range,
-        "database_repairs": database_definition["database_repairs"],
         "calculation_ms": round((time.perf_counter() - started) * 1000, 1),
     }
 
@@ -238,124 +211,6 @@ def _declared_phase_name(name: str, phase_catalog: list[str]) -> str:
         declared
         for declared in phase_catalog
         if _pycalphad_phase_name(declared) == normalized
-    )
-
-
-def _temperature_scan(
-    database: Any,
-    components: list[str],
-    candidate_phases: list[str],
-    model_type: Any,
-    variables: Any,
-) -> tuple[list[float], dict[str, Any], dict[str, Any]]:
-    try:
-        from pycalphad.io.tdb import to_interval
-        from symengine import Piecewise, S
-    except ImportError as exc:  # pragma: no cover - deployment configuration
-        raise RuntimeError("PyCalphad 온도 범위 분석 모듈을 불러올 수 없습니다.") from exc
-
-    class TdbBoundedModel(model_type):
-        extrapolate_temperature_bounds = False
-
-    phase_models: dict[str, Any] = {}
-    lower_bounds_k: list[float] = []
-    upper_bounds_k: list[float] = []
-    for phase in candidate_phases:
-        model = TdbBoundedModel(database, components, phase)
-        phase_models[phase] = model
-        lower_k, upper_k = _model_temperature_bounds(
-            model,
-            variables.T,
-            Piecewise,
-            S,
-            to_interval,
-        )
-        if lower_k != float("-inf"):
-            lower_bounds_k.append(lower_k)
-        if upper_k != float("inf"):
-            upper_bounds_k.append(upper_k)
-
-    tdb_lower_k = max(lower_bounds_k, default=float("-inf"))
-    tdb_upper_k = min(upper_bounds_k, default=float("inf"))
-    point_count = int(
-        round(
-            (POSSIBLE_PHASE_MAX_TEMPERATURE_C - POSSIBLE_PHASE_MIN_TEMPERATURE_C)
-            / POSSIBLE_PHASE_TEMPERATURE_STEP_C
-        )
-    ) + 1
-    requested_points_k = [
-        POSSIBLE_PHASE_MIN_TEMPERATURE_C
-        + CELSIUS_TO_KELVIN
-        + index * POSSIBLE_PHASE_TEMPERATURE_STEP_C
-        for index in range(point_count)
-    ]
-    tolerance = 1e-9
-    temperature_points_k = [
-        temperature_k
-        for temperature_k in requested_points_k
-        if temperature_k + tolerance >= tdb_lower_k
-        and temperature_k < tdb_upper_k - tolerance
-    ]
-    if not temperature_points_k:
-        raise PhaseCalculationError(
-            "선택한 TDB의 유효 온도 범위가 가능한 상 탐색 범위(300–3000 °C)와 겹치지 않습니다."
-        )
-
-    def kelvin_to_celsius(value: float) -> float | None:
-        if value in {float("-inf"), float("inf")}:
-            return None
-        return round(value - CELSIUS_TO_KELVIN, 8)
-
-    temperature_range = {
-        "requested_minimum_c": POSSIBLE_PHASE_MIN_TEMPERATURE_C,
-        "requested_maximum_c": POSSIBLE_PHASE_MAX_TEMPERATURE_C,
-        "calculated_minimum_c": round(
-            temperature_points_k[0] - CELSIUS_TO_KELVIN,
-            8,
-        ),
-        "calculated_maximum_c": round(
-            temperature_points_k[-1] - CELSIUS_TO_KELVIN,
-            8,
-        ),
-        "step_c": POSSIBLE_PHASE_TEMPERATURE_STEP_C,
-        "tdb_valid_minimum_c": kelvin_to_celsius(tdb_lower_k),
-        "tdb_valid_maximum_c_exclusive": kelvin_to_celsius(tdb_upper_k),
-        "limited_by_tdb": len(temperature_points_k) != len(requested_points_k),
-    }
-    return temperature_points_k, phase_models, temperature_range
-
-
-def _model_temperature_bounds(
-    model: Any,
-    temperature_variable: Any,
-    piecewise_type: Any,
-    symengine_values: Any,
-    to_interval: Any,
-) -> tuple[float, float]:
-    lower_bounds: list[float] = []
-    upper_bounds: list[float] = []
-    for piecewise in model.ast.atoms(piecewise_type):
-        branches = list(zip(*[iter(piecewise.args)] * 2))
-        active_branches = [
-            (expression, condition)
-            for expression, condition in branches
-            if not (
-                condition == symengine_values.true
-                and expression == symengine_values.Zero
-            )
-        ]
-        if not active_branches or not all(
-            condition.free_symbols == {temperature_variable}
-            for _, condition in active_branches
-        ):
-            continue
-        intervals = [to_interval(condition) for _, condition in active_branches]
-        lower_bounds.append(min(float(interval.args[0]) for interval in intervals))
-        upper_bounds.append(max(float(interval.args[1]) for interval in intervals))
-
-    return (
-        max(lower_bounds, default=float("-inf")),
-        min(upper_bounds, default=float("inf")),
     )
 
 
@@ -480,157 +335,27 @@ def _to_mole_fractions(
     return {component: amount / total_moles for component, amount in mole_amounts.items()}
 
 
-_TDB_COMMAND_LINE = re.compile(
-    r"(?i)^\s*(?:"
-    r"ADD_REFERENCES|ASSESSED_SYSTEMS|CONSTITUENT|DATABASE_INFO|"
-    r"DEFAULT_COMMAND|DEFINE_SYSTEM_DEFAULT|DIFFUSION|ELEMENT|"
-    r"FUNC(?:TION)?|LIST_OF_REFERENCES|PAR(?:A(?:METER)?)?|PHASE|"
-    r"REFERENCE_FILE|SPECIES|TEMPERATURE_LIMITS|TYPE_DEFINITION|"
-    r"VERSION_DATE|ZEROVOLUME_SPECIES"
-    r")\b"
-)
-
-
-def _restore_missing_command_terminators(content: str) -> tuple[str, bool]:
-    if "!" in content:
-        return content, False
-
-    lines = content.splitlines()
-    command_starts = [
-        index for index, line in enumerate(lines) if _TDB_COMMAND_LINE.match(line)
-    ]
-    if len(command_starts) < 2:
-        return content, False
-
-    restored_lines: list[str] = []
-    command_seen = False
-    for line in lines:
-        if _TDB_COMMAND_LINE.match(line):
-            if command_seen:
-                restored_lines.append("!")
-            command_seen = True
-        restored_lines.append(line)
-    if command_seen:
-        restored_lines.append("!")
-    return "\n".join(restored_lines), True
-
-
-def _prepare_database_content(content: str) -> tuple[str, tuple[str, ...]]:
-    normalized_content = (
-        content.removeprefix("\ufeff")
-        .replace("\r\n", "\n")
-        .replace("\r", "\n")
-    )
-    repairs: list[str] = []
-    normalized_content, restored_terminators = _restore_missing_command_terminators(
-        normalized_content
-    )
-    if restored_terminators:
-        repairs.append("missing_command_terminators")
-
-    reference_suffix = r"(?=\s*$)" if restored_terminators else r"(?=\s*!)"
-    reference_normalized = re.sub(
-        rf"(?im)\s+REF\s*:\s*[^!\n]*{reference_suffix}",
-        "",
-        normalized_content,
-    )
-    reference_normalized = re.sub(
-        rf"(?im)(?<=\bN)\s+R[A-Z0-9_]+{reference_suffix}",
-        "",
-        reference_normalized,
-    )
-    if reference_normalized != normalized_content:
-        repairs.append("legacy_reference_annotations")
-        normalized_content = reference_normalized
-
-    operator_normalized = re.sub(
-        r"(?<=T)\s+(?=\.\d+\*GHSER)",
-        "+",
-        normalized_content,
-    )
-    if operator_normalized != normalized_content:
-        repairs.append("missing_ghser_operator")
-        normalized_content = operator_normalized
-
-    return normalized_content, tuple(repairs)
-
-
-def _extract_declared_phase_catalog(content: str) -> list[str]:
-    declared_phases = re.findall(r"(?im)^\s*PHASE\s+([^\s!]+)", content)
-    if not declared_phases:
-        raise PhaseCalculationError("백엔드 TDB 원문에 PHASE 선언이 없습니다.")
-
-    phase_catalog: list[str] = []
-    normalized_names: set[str] = set()
-    for declared_name in declared_phases:
-        normalized_name = _pycalphad_phase_name(declared_name)
-        if normalized_name in normalized_names:
-            raise PhaseCalculationError(
-                "백엔드 TDB 원문에 정규화 이름이 중복되는 PHASE 선언이 있습니다."
-            )
-        normalized_names.add(normalized_name)
-        phase_catalog.append(declared_name)
-    return phase_catalog
-
-
-def _validate_phase_catalogs(
-    payload: Mapping[str, Any],
-    database: Any,
-    declared_phase_catalog: list[str],
-) -> None:
-    raw_capability_catalog = payload.get("phase_catalog")
-    if not isinstance(raw_capability_catalog, list) or not raw_capability_catalog:
-        raise PhaseCalculationError(
-            "백엔드 TDB capabilities JSON의 phases가 필요합니다."
-        )
-
-    capability_names: set[str] = set()
-    for raw_name in raw_capability_catalog:
-        if not isinstance(raw_name, str) or not raw_name.strip():
-            raise PhaseCalculationError(
-                "백엔드 TDB capabilities JSON의 phase 이름이 올바르지 않습니다."
-            )
-        normalized_name = _pycalphad_phase_name(raw_name)
-        if normalized_name in capability_names:
-            raise PhaseCalculationError(
-                "백엔드 TDB capabilities JSON에 중복 phase 이름이 있습니다."
-            )
-        capability_names.add(normalized_name)
-
-    declared_names = {
-        _pycalphad_phase_name(name) for name in declared_phase_catalog
-    }
-    pycalphad_names = {
-        _pycalphad_phase_name(str(name)) for name in database.phases
-    }
-    if capability_names != declared_names or declared_names != pycalphad_names:
-        raise PhaseCalculationError(
-            "백엔드 TDB capabilities JSON, preview PHASE 선언과 PyCalphad phase 목록이 일치하지 않습니다."
-        )
-
-
-def _parse_error_summary(exc: Exception) -> str:
-    detail_lines = [line.strip() for line in str(exc).splitlines() if line.strip()]
-    detail = detail_lines[-1] if detail_lines else type(exc).__name__
-    return detail[:500]
-
-
 @lru_cache(maxsize=4)
-def _load_database_content(
-    database_id: str,
-    content: str,
-) -> tuple[Any, str, tuple[str, ...]]:
+def _load_database_content(database_id: str, content: str) -> Any:
     try:
         from pycalphad import Database
     except ImportError as exc:  # pragma: no cover - deployment configuration
         raise RuntimeError("pycalphad가 서버 환경에 설치되어 있지 않습니다.") from exc
     try:
-        normalized_content, repairs = _prepare_database_content(content)
-        return Database(normalized_content), normalized_content, repairs
+        # Lab preview JSON preserves the source file's CRLF line endings. PyCalphad's
+        # TDB reader can leave the CR in multiline FUNCTION expressions, causing the
+        # following line to be parsed as an unexpected Python indentation. Normalize
+        # text transport details only; thermodynamic commands and values stay intact.
+        normalized_content = (
+            content.removeprefix("\ufeff")
+            .replace("\r\n", "\n")
+            .replace("\r", "\n")
+        )
+        return Database(normalized_content)
     except Exception as exc:
         raise PhaseCalculationError(
             f"백엔드에서 받은 TDB 원문을 해석할 수 없습니다: {database_id}: "
-            f"{type(exc).__name__}: {_parse_error_summary(exc)}"
+            f"{type(exc).__name__}: {exc}"
         ) from exc
 
 
@@ -651,10 +376,7 @@ def _database_resources(payload: Mapping[str, Any]) -> tuple[dict[str, Any], Any
     ):
         raise PhaseCalculationError("선택한 TDB 파일명이 올바르지 않습니다.")
 
-    database, normalized_content, database_repairs = _load_database_content(
-        database_id,
-        content,
-    )
+    database = _load_database_content(database_id, content)
     supported_elements = sorted(
         str(element).upper()
         for element in database.elements
@@ -662,10 +384,9 @@ def _database_resources(payload: Mapping[str, Any]) -> tuple[dict[str, Any], Any
     )
     if len(supported_elements) < 2:
         raise PhaseCalculationError("선택한 TDB에 계산 가능한 원소가 부족합니다.")
-    if not database.phases:
+    phase_catalog = list(database.phases)
+    if not phase_catalog:
         raise PhaseCalculationError("선택한 TDB에 계산 가능한 상이 없습니다.")
-    phase_catalog = _extract_declared_phase_catalog(normalized_content)
-    _validate_phase_catalogs(payload, database, phase_catalog)
 
     return {
         "database_id": database_id,
@@ -674,6 +395,5 @@ def _database_resources(payload: Mapping[str, Any]) -> tuple[dict[str, Any], Any
         "required_elements": [],
         "supported_elements": supported_elements,
         "phase_catalog": phase_catalog,
-        "database_repairs": list(database_repairs),
         "parameter_element_symbols": {"B": "BB"} if "B" in supported_elements else {},
     }, database

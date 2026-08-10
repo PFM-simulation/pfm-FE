@@ -48,7 +48,16 @@ import {
 } from '@/components/simulation/viewer/visualizationSplitLayout';
 import { useVtkCachePreferences } from '@/components/simulation/viewer/useVtkCachePreferences';
 import { getResultVisualizationFields } from '@/components/simulation/viewer/visualizationFields';
-import { ELECTRIC_POTENTIAL_FIELD } from '@/components/simulation/viewer/electricPotentialSource';
+import {
+  ELECTRIC_POTENTIAL_FIELD,
+} from '@/components/simulation/viewer/electricPotentialSource';
+import {
+  VtkRequestCacheProvider,
+  VTK_SHARED_CONTENT_CACHE_MAX_BYTES,
+} from '@/components/simulation/viewer/VtkRequestCache';
+import type {
+  ElectricPotentialConversionEvent,
+} from '@/components/simulation/viewer/ElectricPotentialPanel';
 import {
   createChatSession,
   didChatMessageUpdateSimulationDraft,
@@ -138,6 +147,18 @@ import {
 } from './simulation2/workflowHelpers';
 
 const AMBIGUOUS_CREATE_HTTP_STATUSES = new Set([408, 502, 504]);
+
+interface VisualizationPaneDerivedSource {
+  field: string;
+  resultId: string;
+  timestep: number;
+}
+
+interface VisualizationPaneDohyenOperation {
+  phase: 'processing' | 'loading';
+  resultId: string;
+  timestep: number;
+}
 
 function canonicalizeSnapshotValue(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonicalizeSnapshotValue);
@@ -411,10 +432,18 @@ export function Simulation2Page({
     null,
     null,
   ]);
-  const [visualizationPaneDerivedSources, setVisualizationPaneDerivedSources] = useState<Array<{
-    field: string;
-    timestep: number;
-  } | null>>([null, null, null, null]);
+  const visualizationPaneTimestepsRef = useRef(visualizationPaneTimesteps);
+  const [visualizationPaneDerivedSources, setVisualizationPaneDerivedSources] = useState<
+    Array<VisualizationPaneDerivedSource | null>
+  >([null, null, null, null]);
+  const [visualizationPaneDohyenOperations, setVisualizationPaneDohyenOperations] = useState<
+    Array<VisualizationPaneDohyenOperation | null>
+  >([null, null, null, null]);
+  const visualizationPaneDohyenOperationsRef = useRef(visualizationPaneDohyenOperations);
+  const visualizationResultIdRef = useRef(workflow.resultId);
+  visualizationPaneTimestepsRef.current = visualizationPaneTimesteps;
+  visualizationPaneDohyenOperationsRef.current = visualizationPaneDohyenOperations;
+  visualizationResultIdRef.current = workflow.resultId;
   const [currentChatSession, setCurrentChatSession] = useState<ChatSessionSummary | null>(null);
   const [isCreateSessionDialogOpen, setIsCreateSessionDialogOpen] = useState(false);
   const [isCreatingChatSession, setIsCreatingChatSession] = useState(false);
@@ -533,14 +562,34 @@ export function Simulation2Page({
     setPendingAction(null);
   }, []);
 
+  const setVisualizationPaneDohyenOperation = useCallback((
+    paneIndex: number,
+    operation: VisualizationPaneDohyenOperation | null,
+  ) => {
+    const nextOperations = [...visualizationPaneDohyenOperationsRef.current];
+    while (nextOperations.length < 4) nextOperations.push(null);
+    nextOperations[paneIndex] = operation;
+    visualizationPaneDohyenOperationsRef.current = nextOperations;
+    setVisualizationPaneDohyenOperations(nextOperations);
+  }, []);
+
+  const clearVisualizationPaneDerivedState = useCallback(() => {
+    const emptyOperations = [null, null, null, null];
+    visualizationPaneDohyenOperationsRef.current = emptyOperations;
+    setVisualizationPaneDohyenOperations(emptyOperations);
+    setVisualizationPaneDerivedSources([null, null, null, null]);
+  }, []);
+
   const resetVisualizationViewState = useCallback(() => {
     setSelectedResultField(null);
     setRequestedVisualizationSplitMode('single');
     setSelectedVisualizationPane(0);
     setVisualizationPaneFields([null, null, null, null]);
-    setVisualizationPaneTimesteps([null, null, null, null]);
-    setVisualizationPaneDerivedSources([null, null, null, null]);
-  }, []);
+    const emptyTimesteps = [null, null, null, null];
+    visualizationPaneTimestepsRef.current = emptyTimesteps;
+    setVisualizationPaneTimesteps(emptyTimesteps);
+    clearVisualizationPaneDerivedState();
+  }, [clearVisualizationPaneDerivedState]);
 
   const examplePrompts = [
     "Al-Si 7% 합금의 등축정 응고 시뮬레이션",
@@ -1575,6 +1624,10 @@ export function Simulation2Page({
   // ---------- Open direct VTK visualization ----------
   const openDirectVisualization = useCallback(async (resultId: string, preferredField: string | null = null) => {
     setWorkflow(prev => ({ ...prev, stage: 'visualizing', currentStep: statusLabels.visualizing }));
+    const emptyTimesteps = [null, null, null, null];
+    visualizationPaneTimestepsRef.current = emptyTimesteps;
+    setVisualizationPaneTimesteps(emptyTimesteps);
+    clearVisualizationPaneDerivedState();
     try {
       const resultDetail = await getResult(resultId);
       const fieldCandidates = getResultVisualizationFields(resultDetail);
@@ -1625,7 +1678,7 @@ export function Simulation2Page({
         currentStep: normalized.userTitle,
       }));
     }
-  }, [statusLabels, t]);
+  }, [clearVisualizationPaneDerivedState, statusLabels, t]);
 
 
   // ---------- Mirror startJobMonitoring / direct visualization into refs ----------
@@ -2908,6 +2961,20 @@ export function Simulation2Page({
   const selectedVisualizationTimestep = showVisualization
     ? visualizationPaneTimesteps[activeVisualizationPaneIndex] ?? null
     : null;
+  const selectedVisualizationDerivedSource = visualizationPaneDerivedSources[
+    activeVisualizationPaneIndex
+  ];
+  const selectedVisualizationDohyenOperation = visualizationPaneDohyenOperations[
+    activeVisualizationPaneIndex
+  ];
+  const isSelectedPaneElectricPotentialLoading = !!selectedVisualizationDohyenOperation
+    && selectedVisualizationDohyenOperation.resultId === workflow.resultId
+    && selectedVisualizationDohyenOperation.timestep === selectedVisualizationTimestep;
+  const isSelectedPaneElectricPotentialActive = !!selectedVisualizationDerivedSource
+    && selectedVisualizationDerivedSource.field === ELECTRIC_POTENTIAL_FIELD
+    && selectedVisualizationDerivedSource.resultId === workflow.resultId
+    && selectedVisualizationDerivedSource.timestep === selectedVisualizationTimestep
+    && !isSelectedPaneElectricPotentialLoading;
 
   const canSaveParameters = !hasActiveJob
     && !isJobSubmissionUncertain
@@ -3174,7 +3241,8 @@ export function Simulation2Page({
       nextSources[activeVisualizationPaneIndex] = null;
       return nextSources;
     });
-  }, [activeVisualizationPaneIndex]);
+    setVisualizationPaneDohyenOperation(activeVisualizationPaneIndex, null);
+  }, [activeVisualizationPaneIndex, setVisualizationPaneDohyenOperation]);
 
   const handleSelectedVisualizationPaneChange = useCallback((paneIndex: number) => {
     const nextPaneIndex = clampVisualizationPaneIndex(effectiveVisualizationSplitMode, paneIndex);
@@ -3192,6 +3260,7 @@ export function Simulation2Page({
       const nextTimesteps = [...previousTimesteps];
       while (nextTimesteps.length < 4) nextTimesteps.push(null);
       nextTimesteps[paneIndex] = timestep;
+      visualizationPaneTimestepsRef.current = nextTimesteps;
       return nextTimesteps;
     });
     setVisualizationPaneDerivedSources(previousSources => {
@@ -3202,21 +3271,133 @@ export function Simulation2Page({
       nextSources[paneIndex] = null;
       return nextSources;
     });
-  }, []);
 
-  const handleElectricPotentialConverted = useCallback((timestep: number) => {
-    if (visualizationPaneTimesteps[activeVisualizationPaneIndex] !== timestep) return;
+    const currentOperation = visualizationPaneDohyenOperationsRef.current[paneIndex];
+    if (currentOperation && currentOperation.timestep !== timestep) {
+      setVisualizationPaneDohyenOperation(paneIndex, null);
+    }
+  }, [setVisualizationPaneDohyenOperation]);
+
+  const handleElectricPotentialConversionStateChange = useCallback((
+    event: ElectricPotentialConversionEvent,
+  ) => {
+    if (event.status === 'restore') {
+      setVisualizationPaneDerivedSources(previousSources => {
+        const currentSource = previousSources[event.paneIndex];
+        if (
+          !currentSource
+          || currentSource.resultId !== event.resultId
+          || currentSource.timestep !== event.timestep
+        ) return previousSources;
+
+        const nextSources = [...previousSources];
+        nextSources[event.paneIndex] = null;
+        return nextSources;
+      });
+      setVisualizationPaneDohyenOperation(event.paneIndex, null);
+      return;
+    }
+
+    if (event.status === 'activate-cached') {
+      const isCurrentViewerSelection = visualizationResultIdRef.current === event.resultId
+        && visualizationPaneTimestepsRef.current[event.paneIndex] === event.timestep;
+      if (!isCurrentViewerSelection) return;
+
+      setVisualizationPaneDerivedSources(previousSources => {
+        const nextSources = [...previousSources];
+        while (nextSources.length < 4) nextSources.push(null);
+        nextSources[event.paneIndex] = {
+          field: ELECTRIC_POTENTIAL_FIELD,
+          resultId: event.resultId,
+          timestep: event.timestep,
+        };
+        return nextSources;
+      });
+      setVisualizationPaneDohyenOperation(event.paneIndex, {
+        phase: 'loading',
+        resultId: event.resultId,
+        timestep: event.timestep,
+      });
+      return;
+    }
+
+    if (event.status === 'processing') {
+      setVisualizationPaneDohyenOperation(event.paneIndex, {
+        phase: 'processing',
+        resultId: event.resultId,
+        timestep: event.timestep,
+      });
+      return;
+    }
+
+    const currentOperation = visualizationPaneDohyenOperationsRef.current[event.paneIndex];
+    const isCurrentOperation = currentOperation?.resultId === event.resultId
+      && currentOperation.timestep === event.timestep;
+    if (!isCurrentOperation) return;
+
+    if (event.status === 'idle') {
+      setVisualizationPaneDohyenOperation(event.paneIndex, null);
+      return;
+    }
+
+    const isCurrentViewerSelection = visualizationResultIdRef.current === event.resultId
+      && visualizationPaneTimestepsRef.current[event.paneIndex] === event.timestep;
+    if (!isCurrentViewerSelection) {
+      setVisualizationPaneDohyenOperation(event.paneIndex, null);
+      return;
+    }
 
     setVisualizationPaneDerivedSources(previousSources => {
       const nextSources = [...previousSources];
       while (nextSources.length < 4) nextSources.push(null);
-      nextSources[activeVisualizationPaneIndex] = {
+      nextSources[event.paneIndex] = {
         field: ELECTRIC_POTENTIAL_FIELD,
-        timestep,
+        resultId: event.resultId,
+        timestep: event.timestep,
       };
       return nextSources;
     });
-  }, [activeVisualizationPaneIndex, visualizationPaneTimesteps]);
+    setVisualizationPaneDohyenOperation(event.paneIndex, {
+      phase: 'loading',
+      resultId: event.resultId,
+      timestep: event.timestep,
+    });
+  }, [setVisualizationPaneDohyenOperation]);
+
+  const handleVisualizationPaneTimestepRendered = useCallback((
+    paneIndex: number,
+    fieldName: string | null,
+    timestep: number,
+  ) => {
+    const currentOperation = visualizationPaneDohyenOperationsRef.current[paneIndex];
+    if (
+      fieldName !== ELECTRIC_POTENTIAL_FIELD
+      || currentOperation?.phase !== 'loading'
+      || currentOperation.timestep !== timestep
+    ) return;
+    setVisualizationPaneDohyenOperation(paneIndex, null);
+  }, [setVisualizationPaneDohyenOperation]);
+
+  const handleVisualizationPaneLoadingError = useCallback((
+    paneIndex: number,
+    fieldName: string | null,
+  ) => {
+    const currentOperation = visualizationPaneDohyenOperationsRef.current[paneIndex];
+    if (fieldName !== ELECTRIC_POTENTIAL_FIELD || currentOperation?.phase !== 'loading') return;
+
+    setVisualizationPaneDohyenOperation(paneIndex, null);
+    setVisualizationPaneDerivedSources(previousSources => {
+      const currentSource = previousSources[paneIndex];
+      if (
+        currentSource?.resultId !== currentOperation.resultId
+        || currentSource.timestep !== currentOperation.timestep
+      ) return previousSources;
+
+      const nextSources = [...previousSources];
+      nextSources[paneIndex] = null;
+      return nextSources;
+    });
+  }, [setVisualizationPaneDohyenOperation]);
 
   const handleVisualizationSplitModeChange = useCallback((mode: VisualizationSplitMode) => {
     const nextEffectiveMode = getSupportedVisualizationSplitMode(mode, visualizationSplitCapabilities);
@@ -3264,10 +3445,25 @@ export function Simulation2Page({
     visualizationTimestepControlsPortalElement,
     visualizationSplitMode: effectiveVisualizationSplitMode,
     visualizationPaneFields,
-    visualizationPaneFieldOverrides: visualizationPaneDerivedSources.map(source => source?.field ?? null),
+    visualizationPaneFieldOverrides: visualizationPaneDerivedSources.map((source, paneIndex) => (
+      source
+      && source.resultId === workflow.resultId
+      && source.timestep === visualizationPaneTimesteps[paneIndex]
+        ? source.field
+        : null
+    )),
+    visualizationPaneLoadingLabels: visualizationPaneDohyenOperations.map((operation, paneIndex) => (
+      operation
+      && operation.resultId === workflow.resultId
+      && operation.timestep === visualizationPaneTimesteps[paneIndex]
+        ? t('simulation2.electricPotential.processing')
+        : null
+    )),
     selectedVisualizationPane: activeVisualizationPaneIndex,
     onSelectedVisualizationPaneChange: handleSelectedVisualizationPaneChange,
     onVisualizationPaneTimestepChange: handleVisualizationPaneTimestepChange,
+    onVisualizationPaneTimestepRendered: handleVisualizationPaneTimestepRendered,
+    onVisualizationPaneLoadingError: handleVisualizationPaneLoadingError,
     onVisualizationSplitCapabilitiesChange: handleVisualizationSplitCapabilitiesChange,
     vtkCachePreferences,
     onVtkCacheIntervalChange: setVtkCacheInterval,
@@ -3335,6 +3531,7 @@ export function Simulation2Page({
         returnTarget?.focus();
       }}
     />
+    <VtkRequestCacheProvider maxContentBytes={VTK_SHARED_CONTENT_CACHE_MAX_BYTES}>
     <PfmWorkbenchLayout
       workspaceTitle={workflow.simulationTitle || t('simulation2.title')}
       workspaceSubtitle={statusLabel}
@@ -3419,8 +3616,10 @@ export function Simulation2Page({
               splitMode={effectiveVisualizationSplitMode}
               splitCapabilities={visualizationSplitCapabilities}
               selectedPaneLabel={selectedVisualizationPaneLabel}
+              selectedPaneIndex={activeVisualizationPaneIndex}
               electricPotentialTimestep={selectedVisualizationTimestep}
-              onElectricPotentialConverted={handleElectricPotentialConverted}
+              isElectricPotentialActive={isSelectedPaneElectricPotentialActive}
+              onElectricPotentialConversionStateChange={handleElectricPotentialConversionStateChange}
               onFieldChange={handleSelectedResultFieldChange}
               onOpenVisualization={openLatestResultVisualization}
               onCloseVisualization={closeCurrentVisualization}
@@ -3543,8 +3742,9 @@ export function Simulation2Page({
             />
           </div>
         )}
-      />
+    />
     </PfmWorkbenchLayout>
+    </VtkRequestCacheProvider>
     <AlertDialog
       open={!!parameterConflictAlert}
       onOpenChange={(open) => {

@@ -2,7 +2,7 @@ export const VTK_CACHE_PREFERENCES_STORAGE_KEY = 'pfm.vtk.cache-preferences.v2';
 export const VTK_CACHE_LEGACY_PREFERENCES_STORAGE_KEY = 'pfm.vtk.cache-preferences.v1';
 export const VTK_CACHE_DEFAULT_INTERVAL = 1;
 export const VTK_CACHE_DEFAULT_MULTIPLIER = 5;
-export const VTK_CACHE_MAX_MULTIPLIER = 10;
+export const VTK_CACHE_MAX_MULTIPLIER = 100;
 
 // Root와 piece XML payload는 browser memory LRU에 저장한다. 응답의 byte metadata를
 // 합산해 cache를 제한하며 entry 개수는 용량 판단에 사용하지 않는다.

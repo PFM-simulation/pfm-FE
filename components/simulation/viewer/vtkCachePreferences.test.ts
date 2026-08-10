@@ -15,15 +15,15 @@ describe('vtkCachePreferences', () => {
   it('normalizes interval and multiplier to the supported integer ranges', () => {
     expect(normalizeVtkCachePreferences({
       interval: -3.2,
-      multiplier: 99.8,
-    }, 31)).toEqual({
+      multiplier: 199.8,
+    }, 100)).toEqual({
       interval: 1,
-      multiplier: 10,
+      multiplier: 100,
     });
   });
 
   it('uses the supported cache window multiplier while byte usage is enforced by the LRU', () => {
-    expect(getVtkCacheMaxMultiplier()).toBe(10);
+    expect(getVtkCacheMaxMultiplier()).toBe(100);
   });
 
   it('migrates the previous directional preference to a symmetric multiplier', () => {

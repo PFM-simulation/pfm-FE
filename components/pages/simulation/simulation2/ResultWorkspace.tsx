@@ -7,10 +7,6 @@ import { Button } from '@/components/ui/button';
 import { ResultExplorerPanel } from '@/components/simulation/results/ResultExplorerPanel';
 import { VtkResultViewer } from '@/components/simulation/viewer/VtkResultViewer';
 import {
-  VTK_SHARED_CONTENT_CACHE_MAX_BYTES,
-  VtkRequestCacheProvider,
-} from '@/components/simulation/viewer/VtkRequestCache';
-import {
   DEFAULT_VTK_CACHE_PREFERENCES,
   getVtkCacheMaxMultiplier,
   normalizeVtkCachePreferences,
@@ -56,9 +52,19 @@ interface ResultWorkspaceProps {
   visualizationSplitMode?: VisualizationSplitMode;
   visualizationPaneFields?: Array<string | null>;
   visualizationPaneFieldOverrides?: Array<string | null>;
+  visualizationPaneLoadingLabels?: Array<string | null>;
   selectedVisualizationPane?: number;
   onSelectedVisualizationPaneChange?: (paneIndex: number) => void;
   onVisualizationPaneTimestepChange?: (paneIndex: number, timestep: number | null) => void;
+  onVisualizationPaneTimestepRendered?: (
+    paneIndex: number,
+    fieldName: string | null,
+    timestep: number,
+  ) => void;
+  onVisualizationPaneLoadingError?: (
+    paneIndex: number,
+    fieldName: string | null,
+  ) => void;
   onVisualizationSplitCapabilitiesChange?: (capabilities: VisualizationSplitCapabilities) => void;
   vtkCachePreferences?: VtkCachePreferences;
   onVtkCacheIntervalChange?: (interval: number) => void;
@@ -124,7 +130,10 @@ function ViewerBody({
   fieldsAvailable,
   onFieldChange,
   onFirstTimestepLoaded,
+  externalLoadingLabel,
   onCurrentTimestepChange,
+  onCurrentTimestepRendered,
+  onExternalLoadingError,
   toolsPortalElement,
   timestepControlsPortalElement,
   viewerChromePortalElement,
@@ -151,7 +160,10 @@ function ViewerBody({
   onCacheIntervalChange: (interval: number) => void;
   onCacheMultiplierChange: (multiplier: number) => void;
   onFirstTimestepLoaded?: () => void;
+  externalLoadingLabel?: string | null;
   onCurrentTimestepChange?: (timestep: number | null) => void;
+  onCurrentTimestepRendered?: (timestep: number) => void;
+  onExternalLoadingError?: () => void;
 }) {
   const { t } = useOptionalLanguage();
 
@@ -173,7 +185,10 @@ function ViewerBody({
       fieldsAvailable={fieldsAvailable}
       onFieldChange={onFieldChange}
       onFirstTimestepLoaded={onFirstTimestepLoaded}
+      externalLoadingLabel={externalLoadingLabel}
       onCurrentTimestepChange={onCurrentTimestepChange}
+      onCurrentTimestepRendered={onCurrentTimestepRendered}
+      onExternalLoadingError={onExternalLoadingError}
       preferExternalTools={preferExternalTools}
       toolsPortalElement={toolsPortalElement}
       timestepControlsPortalElement={timestepControlsPortalElement}
@@ -224,9 +239,12 @@ export function ResultWorkspace({
   visualizationSplitMode = 'single',
   visualizationPaneFields = [],
   visualizationPaneFieldOverrides = [],
+  visualizationPaneLoadingLabels = [],
   selectedVisualizationPane = 0,
   onSelectedVisualizationPaneChange,
   onVisualizationPaneTimestepChange,
+  onVisualizationPaneTimestepRendered,
+  onVisualizationPaneLoadingError,
   onVisualizationSplitCapabilitiesChange,
   vtkCachePreferences = DEFAULT_VTK_CACHE_PREFERENCES,
   onVtkCacheIntervalChange = () => undefined,
@@ -495,8 +513,15 @@ export function ResultWorkspace({
           timestepControlsPortalElement={isSelected ? visualizationTimestepControlsPortalElement : null}
           viewerChromePortalElement={isSelected && isSplitMode ? visualizationChromePortalElement : undefined}
           onFirstTimestepLoaded={onFirstTimestepLoaded}
+          externalLoadingLabel={visualizationPaneLoadingLabels[paneIndex] ?? null}
           onCurrentTimestepChange={timestep => {
             onVisualizationPaneTimestepChange?.(paneIndex, timestep);
+          }}
+          onCurrentTimestepRendered={timestep => {
+            onVisualizationPaneTimestepRendered?.(paneIndex, paneFieldName, timestep);
+          }}
+          onExternalLoadingError={() => {
+            onVisualizationPaneLoadingError?.(paneIndex, paneFieldName);
           }}
           showViewerChrome={!isSplitMode || isSelected}
           fillContainer
@@ -638,9 +663,7 @@ export function ResultWorkspace({
               />
             )}
             <div ref={viewerSurfaceRef} className="min-h-0 flex-1">
-              <VtkRequestCacheProvider maxContentBytes={VTK_SHARED_CONTENT_CACHE_MAX_BYTES}>
-                {viewerContent}
-              </VtkRequestCacheProvider>
+              {viewerContent}
             </div>
           </div>
         </section>

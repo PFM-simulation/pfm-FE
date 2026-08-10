@@ -2,7 +2,6 @@
 
 import { NodeMonitoringPanel } from '@/components/node-monitoring/NodeMonitoringPanel';
 import type { NodeMonitoringReadState } from '@/hooks/useNodeMonitoringQueries';
-import type { LabHealthStatus } from '@/hooks/useLabHealthCheck';
 import type {
   NodeCountResponse,
   NodeCpuUsageResponse,
@@ -13,7 +12,6 @@ interface AdminOverviewPanelProps {
   cpuUsage: NodeMonitoringReadState<NodeCpuUsageResponse>;
   isRefreshing: boolean;
   onRefresh: () => void;
-  healthStatus: LabHealthStatus;
 }
 
 export function AdminOverviewPanel({
@@ -21,7 +19,6 @@ export function AdminOverviewPanel({
   cpuUsage,
   isRefreshing,
   onRefresh,
-  healthStatus,
 }: AdminOverviewPanelProps) {
   return (
     <div className="space-y-6">
@@ -30,7 +27,6 @@ export function AdminOverviewPanel({
         cpuUsage={cpuUsage}
         isRefreshing={isRefreshing}
         onRefresh={onRefresh}
-        healthStatus={healthStatus}
         title="System Node Monitoring"
         description="Monitor Lab Gateway worker node count and CPU usage."
       />

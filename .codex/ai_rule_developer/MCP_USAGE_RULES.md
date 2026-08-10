@@ -19,7 +19,7 @@ MCP, plugin, CLI는 Codex가 개발 중 참고 문서, 브라우저, GitHub, Sen
 - 프로젝트 내부 규칙과 구현 사실은 `.codex`, `AGENTS.md`, `docs/`, 소스 코드를 우선한다.
 - 외부 라이브러리 사용법, 브라우저 런타임 상태, GitHub/Sentry의 현재 상태처럼 변할 수 있는 정보는 MCP로 확인한다.
 - MCP 결과는 참고 정보이며, 코드 변경 전에는 반드시 현재 저장소 구조와 계약에 맞는지 검토한다.
-- MCP가 현재 세션에 노출되지 않았거나 인증이 없으면, 해당 사실을 사용자에게 알리고 가능한 로컬 검증으로 대체한다.
+- MCP가 현재 세션에 노출되지 않았다고 바로 가용성 부재로 판단하지 않는다. host 설정과 project trust를 확인하고, 세션 재시작이 필요한 상태와 실제 server startup 실패를 구분한 뒤 가능한 로컬 검증으로 대체한다.
 - 토큰, 세션, 개인 정보, 운영 데이터는 응답이나 문서 예시에 노출하지 않는다.
 - GitHub/Sentry에서 댓글 작성, 이슈 상태 변경, 워크플로 실행, 알림 규칙 변경 같은 쓰기 작업은 사용자의 명시적 요청이 있을 때만 수행한다.
 - Windows에서 PowerShell execution policy로 `codex.ps1`이 막히면 설치 확인과 CLI 호출에 `codex.cmd`를 사용한다.
@@ -28,32 +28,27 @@ MCP, plugin, CLI는 Codex가 개발 중 참고 문서, 브라우저, GitHub, Sen
 - UI component, API 연동, route/navigation/auth guard, responsive/accessibility/focus/motion 변경은 localhost browser QA 대상이다.
 - 문서, Codex 규칙, 순수 비-UI 개발 도구 설정만 변경한 경우 browser QA를 억지로 수행하지 않는다. conflict marker, 참조 경로, 정적 test, diff를 검증한다.
 
-[Claude Opus 브라우저 검증 위임]
-- UI, API 연동, route, 반응형, 접근성, focus, motion 변경 등으로 브라우저 테스트가 필요하면 main Codex는 가능한 경우 `claude_browser_qa` 사용자 정의 하위 에이전트에 위임한다. 이 wrapper 하위 에이전트는 `npm.cmd run qa:claude-browser`로 저장소 전용 Claude Code CLI 실행기를 적어도 한 번 호출해 독립 런타임 검증을 요청한다. 현재 클라이언트가 사용자 정의 하위 에이전트를 노출하지 않으면 main Codex가 같은 실행기를 직접 호출한다.
-- `claude_browser_qa`는 Codex 네이티브 subagent지만 그 안에서 실행되는 `claude` 프로세스는 외부 CLI다. 외부 모델의 요약을 검증 증거로 대체하지 말고 main Codex가 실행 가능 여부, 보고된 상호작용, console/network 결과, screenshot 경로를 다시 검토한다.
-- 이 저장소는 사용자가 2026-08-07에 인증된 localhost 외부 브라우저 검증의 상시 실행을 명시적으로 승인했다. 이 규칙이 유지되는 동안 `npm.cmd run qa:claude-browser`는 아래 승인 범위 안에서 작업마다 다시 승인받지 않고 실행할 수 있다.
-  - 허용 origin은 실행기가 검증하는 `http://localhost`와 `http://127.0.0.1`뿐이다.
-  - 외부 Claude API에 전달할 수 있는 자료는 인증된 localhost 화면, 접근성 tree, 민감값이 제거된 console/network metadata, 검증 screenshot, 현재 작업의 route와 기대 행동이다.
-  - credential, refresh/access token, Cookie, Authorization/Set-Cookie header 값, 민감한 request/response body, `.env.local`, 저장소 소스 파일은 전달하지 않는다.
-  - 이 승인은 localhost 관찰과 사용자의 현재 요청에 명시된 QA 상호작용에만 적용한다. 현재 요청에 포함된 실험 실행·폼 입력·탐색은 수행할 수 있지만, 이를 근거로 배포 URL, 운영 데이터, GitHub/Sentry/서비스 write, 계정·권한 변경, 요청에 없는 데이터 생성·삭제까지 허용된 것으로 확대 해석하지 않는다.
-  - 사용자가 현재 요청에서 승인을 철회하거나 더 좁은 범위를 지정하면 그 요청을 우선한다. 실행기가 위 범위를 넘어서는 자료나 권한을 요구하면 별도 승인을 받는다.
-- 호출 전에 main Codex가 dev server를 시작하고 대상 localhost port의 listen 상태를 확인한다. 이어서 `claude_browser_qa` 또는 main Codex가 실제 호출과 동일한 target/options로 `npm.cmd run qa:claude-browser -- --dry-run`을 실행해 실행 인자, `.env.local` 인증 bootstrap 설정, 고정 MCP config를 점검한다. 현재 dry-run은 Claude CLI 인증 상태, 외부 network 연결, MCP startup 성공을 보장하지 않으므로 실제 호출의 `CLAUDE_CLI_UNAVAILABLE`, 인증, MCP 연결 결과를 별도로 확인한다.
-- Windows의 PowerShell execution policy가 `claude.ps1`을 차단할 수 있으므로 진단에는 `claude.cmd`를 사용한다. 저장소 실행기는 가능한 경우 설치된 native `claude.exe`를 직접 실행한다. VS Code 확장처럼 PATH 밖에 설치된 native CLI를 사용할 때는 사용자별 절대 경로를 저장소에 기록하지 말고 실행 환경의 `PFM_CLAUDE_EXECUTABLE`로 지정한다.
-- Codex의 기본 sandbox는 Anthropic API와 MCP package 확인용 외부 네트워크를 차단할 수 있다. `ConnectionRefused` 또는 MCP list timeout이 발생하면 사용자 승인 범위에서 외부 네트워크 실행으로 재시도한다. sandbox 안의 실패를 Claude 인증 실패로 단정하지 않는다.
-- `.codex/claude-browser-mcp.json`의 고정 버전을 `--strict-mcp-config`로 사용하고 `--setting-sources project`로 사용자 전역 hook/plugin/MCP를 제외한다. `@latest` 또는 사용자 전역 MCP 연결 결과를 저장소 QA 성공 조건으로 삼지 않는다.
-- Claude Opus에게는 Playwright MCP를 우선 사용하게 하고, Playwright가 사용 불가능하거나 console, network, DOM/CSS, hydration 원인 분석이 필요하면 Chrome DevTools MCP를 사용하게 한다.
-- 인증이 필요한 흐름은 실행기가 `.env.local`의 `PFM_LOGIN_ID`, `PFM_LOGIN_PASSWORD`로 same-origin login API를 호출하고 임시 init script에 access token만 기록해 정확한 localhost origin의 `sessionStorage`에 주입한다. Claude에는 `Read`를 포함한 built-in tool을 제공하지 않는다. 임시 파일은 실행 종료 시 개별 파일과 검증된 임시 디렉터리만 삭제한다.
-- 인증 검증은 `--no-session-persistence`, Playwright `--isolated`, Chrome DevTools `--isolated`로 실행한다. credential, refresh token, Cookie, Authorization header를 Claude prompt, CLI 인자, stdout, screenshot 이름에 넣지 않는다.
-- 작업별 prompt에는 변경 route와 핵심 행동, 대표 viewport, keyboard/focus 기대값, console/network 확인, screenshot 저장을 넣는다. screenshot과 기타 임시 산출물은 git이 무시하는 `test-results/` 아래에 두게 한다.
-- 다음은 main Codex가 dev server를 먼저 준비한 후 `claude_browser_qa` 또는 main Codex가 사용하는 호출 형태다. `[변경 경로와 행동]`은 현재 작업에 맞게 구체화한다.
+[브라우저 QA 실행 순서와 차단 방지]
+- 브라우저 QA의 기본 경로는 가능한 경우 `local_browser_qa` 하위 에이전트 또는 main Codex가 `.codex/config.toml`의 project-local `playwright` MCP를 직접 사용하는 것이다. Playwright가 시작되지 않거나 DOM/CSS, hydration, console/network 원인 분석이 필요하면 project-local `chrome_devtools` MCP로 같은 범위를 검증한다. `local_browser_qa`는 별도 외부 모델 프로세스를 호출하지 않으며 부모의 project-local MCP 설정을 상속한다.
+- 대상 화면을 호출 전에 두 범주로 분류한다.
+  - 공개·비인증·합성/비식별 데이터: project-local MCP를 기본으로 사용하고, 필요하면 외부 Claude를 독립 보조 검증기로 추가할 수 있다.
+  - 로그인 후 화면, 계정/권한, 관리자, 비공개 시뮬레이션 결과, request/response body 등 민감 가능 데이터: 별도 외부 Claude 프로세스에 보내지 않고 현재 Codex 세션의 project-local MCP에서만 검증한다. 외부 Claude가 꼭 필요하면 현재 작업에서 외부 전송 대상과 목적을 밝히고 명시적 승인을 받은 뒤 허용된 범위만 전달한다.
+- 저장소 문서에 기록된 과거 승인이나 상시 승인은 현재 작업의 외부 전송 승인을 대신하지 않는다. platform sandbox, network, approval review는 문서로 우회할 수 없으며, 승인이 거절되면 같은 외부 호출을 반복하거나 비밀 전달 방식을 바꾸지 말고 로컬 MCP 경로를 사용한다.
+- 브라우저 가용성은 다음 순서로 확인한다.
+  1. 현재 세션 또는 `local_browser_qa`에 project-level Playwright/Chrome DevTools tool이 노출됐는지 확인한다.
+  2. 보이지 않으면 host terminal에서 `codex -C <repo> mcp list --json`을 실행해 `.codex/config.toml`의 `playwright`, `chrome_devtools`가 `enabled: true`인지 확인한다. sandbox 안에서 실행한 Codex child가 격리된 `CODEX_HOME` 때문에 MCP 0개를 반환한 결과는 host 상태로 사용하지 않는다.
+  3. host에는 활성화되어 있으나 현재 세션에 없으면 project trust와 MCP startup 로그를 확인하고 Codex client/extension을 재시작하거나 trusted project에서 새 세션을 연다. 이 상태를 영구적 미지원으로 보고하지 않는다.
+  4. project MCP가 실제로 시작되지 않으면 고정 package version, `npx.cmd`, network/package cache, startup timeout을 확인한다. 한 MCP가 실패해도 다른 MCP와 사용 가능한 in-app Browser/Chrome capability를 확인하기 전에는 검증 불가를 선언하지 않는다.
+- dev server와 실제 listen port를 먼저 확인하고 localhost/127.0.0.1만 연다. 인증 흐름은 기존 로컬 로그인 세션이나 저장소가 소유한 비밀 비노출 bootstrap을 우선한다. 그런 경로가 없으면 사용자가 조작할 수 있는 로컬 Browser/Chrome에서 직접 로그인하도록 요청하며 credential을 외부 Claude, prompt, 명령 인자, 로그 또는 보고서에 기록하지 않는다.
+- 검증 증거는 route, viewport, 핵심 상호작용, keyboard/focus, console, network, screenshot을 포함한다. HTTP status나 정적 test만으로 브라우저 검증을 대체하지 않는다.
 
-```powershell
-npm.cmd run qa:claude-browser -- --route /simulation2 --task "[변경 경로와 행동]"
-```
-
-- 공개 route만 검증할 때는 `--skip-auth`를 사용한다. `--base-url`은 `http://localhost` 또는 `http://127.0.0.1`만 허용하며 배포 URL 검증에는 이 실행기를 사용하지 않는다.
-- Claude 호출이 설치, 외부 네트워크 승인, 인증, 모델 권한, MCP 연결 문제로 실패하면 wrapper가 실행기의 stable error code와 실제 실패 사유를 main Codex에 반환한다. main Codex는 `.codex/config.toml`에서 노출된 project-level Playwright 또는 Chrome DevTools MCP로 같은 범위를 직접 검증한다. Claude 실행기를 확인하지 않고 바로 fallback하지 않는다.
-- Claude가 회귀를 찾으면 main Codex가 원인을 확인하고 수정·정적 검증한 뒤 Claude Opus의 동일 핵심 흐름 재검증까지 완료한다.
+[Claude Opus 보조 브라우저 검증]
+- `claude_browser_qa`와 `npm.cmd run qa:claude-browser`는 외부 Claude Code CLI를 호출하는 선택적 독립 보조 검증 경로다. 브라우저 QA의 필수 선행 조건이나 project-local MCP의 대체 가용성 판정기로 사용하지 않는다.
+- 기본 허용 범위는 `http://localhost` 또는 `http://127.0.0.1`의 공개·비인증 route와 합성/비식별 데이터다. 이 경우 main Codex가 dev server를 준비한 뒤 실제 호출과 같은 target/options로 `npm.cmd run qa:claude-browser -- --dry-run --skip-auth`를 먼저 실행할 수 있다.
+- 인증된 화면이나 비공개 데이터를 외부 Claude에 전달하는 호출은 현재 작업의 명시적 승인이 있을 때만 가능하다. credential, refresh/access token, Cookie, Authorization/Set-Cookie header 값, `.env.local`, 소스 파일, 민감한 request/response body는 승인 여부와 관계없이 전달하지 않는다.
+- 외부 호출이 허용된 경우 `.codex/claude-browser-mcp.json`의 고정 버전을 `--strict-mcp-config`로 사용하고 `--setting-sources project`, 격리된 browser profile, localhost 제한을 유지한다. screenshot과 임시 산출물은 git이 무시하는 `test-results/` 아래에 둔다.
+- Windows에서 외부 Claude 실행기를 진단할 때 PowerShell execution policy와 `claude.cmd`/native executable 위치를 구분한다. sandbox network 실패를 Claude 인증 실패로 단정하지 않는다.
+- 외부 Claude 호출이 설치, 네트워크, 승인, 인증, 모델 권한 또는 MCP 연결 문제로 실패하면 stable error code와 실패 단계를 기록하고 project-local Playwright/Chrome DevTools 검증을 계속한다. 외부 Claude 성공은 main Codex가 console/network/screenshot 증거를 검토했을 때만 보조 증거로 인정한다.
 
 [Context7 사용]
 - Next.js, React, TypeScript, Radix UI, TanStack Query, Tailwind CSS, Vitest, Playwright, Three.js 등 라이브러리 API가 구현에 영향을 줄 때 우선 사용한다.
@@ -65,8 +60,8 @@ npm.cmd run qa:claude-browser -- --route /simulation2 --task "[변경 경로와 
 - UI 변경, route/page 동작 변경, form/interaction 변경, responsive layout 변경 후에는 가능한 경우 Playwright MCP로 실제 브라우저 검증을 수행한다.
 - 검증 전에 필요한 dev server 또는 배포 URL 상태를 확인한다.
 - 화면 검증은 최소한 변경된 주요 경로, 핵심 상호작용, 오류/빈 상태 중 현재 변경과 직접 관련된 범위를 포함한다.
-- 민감한 계정이나 운영 데이터를 사용하지 않는다. 필요한 경우 로컬 테스트 데이터나 비인증 경로를 우선한다.
-- Claude 위임 흐름의 로그인 계정은 저장소 실행기만 `.env.local`의 `PFM_LOGIN_ID`, `PFM_LOGIN_PASSWORD`에서 읽는다. Claude나 browser MCP가 이 파일을 읽게 하지 않는다.
+- 민감한 계정이나 운영 데이터를 사용하지 않는다. 필요한 경우 로컬 테스트 데이터, 기존 로컬 로그인 세션, 비인증 경로를 우선한다.
+- 인증값은 Playwright tool 인자, prompt, stdout, screenshot 이름 또는 보고서에 노출하지 않는다. 저장소가 비밀 비노출 bootstrap을 제공하면 그 경계를 사용하고, 없으면 사용자가 로컬 브라우저에서 직접 로그인하도록 요청한다.
 
 [Chrome DevTools 사용]
 - Playwright 검증 중 콘솔 오류, 네트워크 실패, DOM/CSS 문제, hydration 문제, 성능 문제가 보이면 Chrome DevTools MCP로 원인을 좁힌다.
@@ -75,7 +70,7 @@ npm.cmd run qa:claude-browser -- --route /simulation2 --task "[변경 경로와 
 - Chrome DevTools MCP가 현재 세션에 노출되어 있으면 `http://localhost:3000` 같은 로컬 dev server도 실제 브라우저 검증 대상으로 사용할 수 있다. local URL 열기, DOM/a11y snapshot, click/type/keyboard interaction, viewport resize, console/network 확인, screenshot 캡처를 수행할 수 있다.
 - Playwright MCP에 열린 탭이 없거나 사용할 수 없더라도 Chrome DevTools MCP가 사용 가능하면 이를 대안으로 먼저 검토한다. DevTools의 `list_pages` 또는 새 local page 생성 가능 여부를 확인하기 전에는 브라우저 검증이 불가능하다고 결론내리지 않는다.
 - local 검증 전에는 dev server가 실제로 listen 중인지 확인하고, 필요한 경우 `npm run dev`로 시작한다. 인증이 필요한 흐름에서는 사용자가 허가한 테스트 계정 또는 기존 로컬 세션만 사용하며 credential, Cookie, Authorization 값은 기록하지 않는다.
-- Claude 위임 흐름의 인증은 Playwright MCP에 전달되는 일회성 init script가 담당한다. Chrome DevTools는 인증 세션을 공유한다고 가정하지 않고 비인증 진단 보조로 사용한다.
+- Playwright와 Chrome DevTools가 인증 세션을 공유한다고 가정하지 않는다. 인증이 필요한 DevTools 진단은 해당 로컬 profile의 로그인 상태를 별도로 확인한다.
 
 [GitHub 사용]
 - PR 리뷰 반영, unresolved review thread 확인, GitHub Actions 실패 원인 확인, 이슈 맥락 확인이 필요한 작업에서 사용한다.

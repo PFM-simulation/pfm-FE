@@ -30,7 +30,7 @@ const TASK_RULES = [
     instructions: [
       "Codex 자체 기능과 설정은 현재 설치된 CLI 동작과 OpenAI 공식 문서를 기준으로 확인한다.",
       "프로젝트 로컬 Codex 설정은 `.codex/`에 두고, 사용자 전역 설정을 임의로 변경하지 않는다.",
-      "브라우저 도구 가용성은 host-level `codex -C <repo> mcp list --json`, `claude_browser_qa` 사용자 정의 하위 에이전트, `npm.cmd run qa:claude-browser -- --dry-run`을 확인하고 현재 도구 목록만으로 부재를 단정하지 않는다. sandbox 안의 Codex child process가 격리된 CODEX_HOME에서 MCP 0개를 반환한 결과는 host 설정 근거로 사용하지 않는다.",
+      "브라우저 도구 가용성은 현재 세션의 project-local Playwright/Chrome DevTools, host-level `codex -C <repo> mcp list --json`, project trust와 client 재시작 필요 여부를 확인하고 현재 도구 목록만으로 부재를 단정하지 않는다. sandbox 안의 Codex child process가 격리된 CODEX_HOME에서 MCP 0개를 반환한 결과는 host 설정 근거로 사용하지 않는다.",
     ],
   },
   {
@@ -86,7 +86,7 @@ const TASK_RULES = [
     instructions: [
       "기존 shadcn component, `lucide-react`, 앱별 token과 시각 언어를 우선 재사용한다.",
       "UI 변경 후 localhost에서 렌더링, 핵심 상호작용, keyboard/focus, 대표 viewport, console, network, screenshot을 검증한다.",
-      "가능하면 `claude_browser_qa` 하위 에이전트가 `npm.cmd run qa:claude-browser`로 외부 Claude Opus 검증기를 호출하게 하고, 사용자 정의 하위 에이전트가 노출되지 않으면 main Codex가 같은 실행기를 직접 호출한다.",
+      "가능하면 `local_browser_qa` 하위 에이전트 또는 main Codex가 `.codex/config.toml`의 project-local Playwright를 기본으로 직접 사용하고 Chrome DevTools를 진단 대안으로 사용한다. 인증·비공개 데이터는 별도 외부 Claude 프로세스에 보내지 않으며, `claude_browser_qa`/`qa:claude-browser`는 공개·비인증 또는 현재 작업에서 외부 전송을 명시적으로 승인한 범위의 선택적 보조 검증으로만 사용한다.",
       "PFM UI는 `--pfm-*`, CMS UI는 `--cmsl-*` namespace를 유지하고 두 앱의 전역 theme을 교차 오염시키지 않는다.",
     ],
   },

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { VisualizationContextPanel } from './VisualizationContextPanel';
@@ -7,18 +7,32 @@ vi.mock('@/components/simulation/viewer/ElectricPotentialPanel', () => ({
   ElectricPotentialPanel: ({
     resultId,
     timestep,
-    onConverted,
+    fieldsAvailable,
+    paneIndex,
+    isElectricPotentialActive,
+    onConversionStateChange,
   }: {
     resultId: string | null;
     timestep: number | null;
-    onConverted: (timestep: number) => void;
+    fieldsAvailable: string[];
+    paneIndex: number;
+    isElectricPotentialActive: boolean;
+    onConversionStateChange: (event: unknown) => void;
   }) => (
     <button
       type="button"
       data-testid="electric-potential-panel"
       data-result-id={resultId ?? ''}
       data-timestep={timestep ?? ''}
-      onClick={() => onConverted(10000)}
+      data-fields={fieldsAvailable.join(',')}
+      data-pane-index={paneIndex}
+      data-active={isElectricPotentialActive}
+      onClick={() => onConversionStateChange({
+        paneIndex,
+        resultId,
+        timestep,
+        status: 'processing',
+      })}
     />
   ),
 }));
@@ -41,8 +55,10 @@ function renderPanel(overrides: Partial<Parameters<typeof VisualizationContextPa
       'split-4': true,
     },
     selectedPaneLabel: 'All',
+    selectedPaneIndex: 0,
     electricPotentialTimestep: null,
-    onElectricPotentialConverted: vi.fn(),
+    isElectricPotentialActive: false,
+    onElectricPotentialConversionStateChange: vi.fn(),
     onFieldChange: vi.fn(),
     onOpenVisualization: vi.fn(),
     onCloseVisualization: vi.fn(),
@@ -66,11 +82,14 @@ describe('VisualizationContextPanel', () => {
   });
 
   it('places the ElectricPotential run control in the right visualization sidebar', () => {
-    const onElectricPotentialConverted = vi.fn();
+    const onElectricPotentialConversionStateChange = vi.fn();
     renderPanel({
       resultId: 'result-1',
+      fieldsAvailable: ['phase', 'iP1'],
+      selectedPaneIndex: 2,
       electricPotentialTimestep: 10000,
-      onElectricPotentialConverted,
+      isElectricPotentialActive: true,
+      onElectricPotentialConversionStateChange,
     });
 
     expect(screen.getByTestId('electric-potential-panel')).toHaveAttribute(
@@ -81,7 +100,25 @@ describe('VisualizationContextPanel', () => {
       'data-timestep',
       '10000',
     );
-    screen.getByTestId('electric-potential-panel').click();
-    expect(onElectricPotentialConverted).toHaveBeenCalledWith(10000);
+    expect(screen.getByTestId('electric-potential-panel')).toHaveAttribute(
+      'data-fields',
+      'phase,iP1',
+    );
+    expect(screen.getByTestId('electric-potential-panel')).toHaveAttribute(
+      'data-pane-index',
+      '2',
+    );
+    expect(screen.getByTestId('electric-potential-panel')).toHaveAttribute(
+      'data-active',
+      'true',
+    );
+
+    fireEvent.click(screen.getByTestId('electric-potential-panel'));
+    expect(onElectricPotentialConversionStateChange).toHaveBeenCalledWith({
+      paneIndex: 2,
+      resultId: 'result-1',
+      timestep: 10000,
+      status: 'processing',
+    });
   });
 });

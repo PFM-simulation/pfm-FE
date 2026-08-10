@@ -9,13 +9,19 @@ vi.mock('@/components/simulation/viewer/VtkResultViewer', () => ({
     cachePreferences,
     cacheMaxMultiplier,
     onCurrentTimestepChange,
+    onCurrentTimestepRendered,
+    onExternalLoadingError,
     fieldName,
+    externalLoadingLabel,
   }: {
     fillContainer?: boolean;
     cachePreferences?: { interval: number; multiplier: number };
     cacheMaxMultiplier?: number;
     onCurrentTimestepChange?: (timestep: number | null) => void;
+    onCurrentTimestepRendered?: (timestep: number) => void;
+    onExternalLoadingError?: () => void;
     fieldName?: string | null;
+    externalLoadingLabel?: string | null;
   }) => (
     <div
       data-testid="vtk-result-viewer"
@@ -24,7 +30,10 @@ vi.mock('@/components/simulation/viewer/VtkResultViewer', () => ({
       data-cache-multiplier={cachePreferences?.multiplier}
       data-cache-max-multiplier={cacheMaxMultiplier}
       data-field-name={fieldName ?? ''}
+      data-external-loading-label={externalLoadingLabel ?? ''}
       onClick={() => onCurrentTimestepChange?.(10000)}
+      onDoubleClick={() => onCurrentTimestepRendered?.(10000)}
+      onContextMenu={() => onExternalLoadingError?.()}
     />
   ),
 }));
@@ -91,7 +100,7 @@ describe('ResultWorkspace', () => {
     screen.getAllByTestId('vtk-result-viewer').forEach(viewer => {
       expect(viewer).toHaveAttribute('data-cache-interval', '2');
       expect(viewer).toHaveAttribute('data-cache-multiplier', '8');
-      expect(viewer).toHaveAttribute('data-cache-max-multiplier', '10');
+      expect(viewer).toHaveAttribute('data-cache-max-multiplier', '100');
     });
   });
 
@@ -122,10 +131,10 @@ describe('ResultWorkspace', () => {
 
     screen.getAllByTestId('vtk-result-viewer').forEach(viewer => {
       expect(viewer).toHaveAttribute('data-cache-interval', '3');
-      expect(viewer).toHaveAttribute('data-cache-multiplier', '10');
-      expect(viewer).toHaveAttribute('data-cache-max-multiplier', '10');
+      expect(viewer).toHaveAttribute('data-cache-multiplier', '100');
+      expect(viewer).toHaveAttribute('data-cache-max-multiplier', '100');
     });
-    expect(onVtkCacheMultiplierChange).toHaveBeenCalledWith(10);
+    expect(onVtkCacheMultiplierChange).not.toHaveBeenCalled();
   });
 
   it('keeps the stop action available in short landscape layouts', () => {
@@ -268,7 +277,10 @@ describe('ResultWorkspace', () => {
     expect(onVisualizationPaneTimestepChange).toHaveBeenCalledWith(1, 10000);
   });
 
-  it('renders a converted field override in the existing viewer pane', () => {
+  it('replaces a pane field with Dohyen content and keeps the existing viewer loading overlay', () => {
+    const onVisualizationPaneTimestepRendered = vi.fn();
+    const onVisualizationPaneLoadingError = vi.fn();
+
     render(
       <ResultWorkspace
         mode="viewer"
@@ -285,16 +297,34 @@ describe('ResultWorkspace', () => {
         stopJobButtonTitle="Stop"
         isCancelJobPending={false}
         onStopWorkflow={vi.fn()}
-        fieldsAvailable={['phase']}
+        fieldsAvailable={['phase', 'iP1']}
         visualizationSplitMode="single"
         visualizationPaneFields={['phase']}
-        visualizationPaneFieldOverrides={['ElectricPotential']}
+        visualizationPaneFieldOverrides={['ElectricPotential_V']}
+        visualizationPaneLoadingLabels={['Dohyen analysis is processing...']}
+        onVisualizationPaneTimestepRendered={onVisualizationPaneTimestepRendered}
+        onVisualizationPaneLoadingError={onVisualizationPaneLoadingError}
       />,
     );
 
-    expect(screen.getByTestId('vtk-result-viewer')).toHaveAttribute(
-      'data-field-name',
-      'ElectricPotential',
+    const viewer = screen.getByTestId('vtk-result-viewer');
+    expect(viewer).toHaveAttribute('data-field-name', 'ElectricPotential_V');
+    expect(viewer).toHaveAttribute(
+      'data-external-loading-label',
+      'Dohyen analysis is processing...',
+    );
+
+    fireEvent.doubleClick(viewer);
+    expect(onVisualizationPaneTimestepRendered).toHaveBeenCalledWith(
+      0,
+      'ElectricPotential_V',
+      10000,
+    );
+
+    fireEvent.contextMenu(viewer);
+    expect(onVisualizationPaneLoadingError).toHaveBeenCalledWith(
+      0,
+      'ElectricPotential_V',
     );
   });
 

@@ -35,7 +35,6 @@ export function createPhaseCalculatorDatabaseFromCapabilities(
 
 export interface PossiblePhaseSelectionRequest {
   database: string;
-  phase_catalog: string[];
   alloy_system: string;
   composition: Record<string, number>;
   composition_basis: 'weight_percent';
@@ -50,17 +49,6 @@ export interface PossiblePhaseItem {
   display_name: string;
 }
 
-export interface PossiblePhaseTemperatureRange {
-  requested_minimum_c: number;
-  requested_maximum_c: number;
-  calculated_minimum_c: number;
-  calculated_maximum_c: number;
-  step_c: number;
-  tdb_valid_minimum_c: number | null;
-  tdb_valid_maximum_c_exclusive: number | null;
-  limited_by_tdb: boolean;
-}
-
 export interface PossiblePhaseResponse {
   engine: 'pycalphad';
   database: string;
@@ -70,8 +58,6 @@ export interface PossiblePhaseResponse {
   composition_basis: 'weight_percent';
   composition_percent: Record<string, number>;
   possible_phases: PossiblePhaseItem[];
-  temperature_range: PossiblePhaseTemperatureRange;
-  database_repairs: string[];
   calculation_ms: number;
 }
 

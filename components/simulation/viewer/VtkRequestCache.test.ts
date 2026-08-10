@@ -16,8 +16,8 @@ vi.mock('@/lib/api/results', () => ({
 }));
 
 vi.mock('./electricPotentialSource', () => ({
-  ELECTRIC_POTENTIAL_FIELD: 'ElectricPotential',
-  isElectricPotentialField: (fieldName: string | null | undefined) => fieldName === 'ElectricPotential',
+  ELECTRIC_POTENTIAL_FIELD: 'ElectricPotential_V',
+  isElectricPotentialField: (fieldName: string | null | undefined) => fieldName === 'ElectricPotential_V',
   loadElectricPotentialContent: vi.fn(),
 }));
 
@@ -126,10 +126,10 @@ describe('VtkRequestCache', () => {
     getElectricPotentialContentMock.mockResolvedValue(electricContent);
     const cache = new VtkRequestCache();
 
-    const rootRequest = cache.getContent('result-1', 'ElectricPotential', 10000, {
+    const rootRequest = cache.getContent('result-1', 'ElectricPotential_V', 10000, {
       includePieces: false,
     });
-    const pieceRequest = cache.getContent('result-1', 'ElectricPotential', 10000, {
+    const pieceRequest = cache.getContent('result-1', 'ElectricPotential_V', 10000, {
       includePieces: true,
     });
 
@@ -137,6 +137,42 @@ describe('VtkRequestCache', () => {
     await expect(pieceRequest).resolves.toBe(electricContent);
     expect(getElectricPotentialContentMock).toHaveBeenCalledTimes(1);
     expect(getResultFieldTimestepContent).not.toHaveBeenCalled();
+
+    cache.clear();
+  });
+
+  it('keeps the original and ElectricPotential versions of one timestep independently reusable', async () => {
+    const originalContent = buildContent(10000, {
+      field: 'iP1',
+      filename: 'iP1_00010000.pvtr',
+    });
+    const electricContent = buildContent(10000, {
+      field: 'ElectricPotential_V',
+      filename: 'ElectricPotential_V_00010000.pvtr',
+    });
+    getContentMock.mockResolvedValue(originalContent);
+    getElectricPotentialContentMock.mockResolvedValue(electricContent);
+    const cache = new VtkRequestCache();
+
+    await expect(cache.getContent('result-1', 'iP1', 10000, { includePieces: true }))
+      .resolves.toBe(originalContent);
+    await expect(cache.getContent('result-1', 'ElectricPotential_V', 10000, {
+      includePieces: true,
+    })).resolves.toBe(electricContent);
+
+    expect(cache.hasContent('result-1', 'iP1', 10000, true)).toBe(true);
+    expect(cache.hasContent('result-1', 'ElectricPotential_V', 10000, true)).toBe(true);
+    expect(cache.getStats()).toMatchObject({ entryCount: 2 });
+
+    await expect(cache.getContent('result-1', 'iP1', 10000, { includePieces: true }))
+      .resolves.toBe(originalContent);
+    await expect(cache.getContent('result-1', 'ElectricPotential_V', 10000, {
+      includePieces: true,
+    })).resolves.toBe(electricContent);
+
+    expect(getContentMock).toHaveBeenCalledTimes(1);
+    expect(getElectricPotentialContentMock).toHaveBeenCalledTimes(1);
+    expect(cache.getStats()).toMatchObject({ hits: 2, misses: 2, entryCount: 2 });
 
     cache.clear();
   });
