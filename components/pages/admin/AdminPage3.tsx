@@ -71,6 +71,7 @@ import {
   AdminGuardMessage,
 } from '@/components/pages/admin/adminGuardPresenters';
 import { useNodeMonitoringQueries } from '@/hooks/useNodeMonitoringQueries';
+import { useLabHealthCheck } from '@/hooks/useLabHealthCheck';
 import {
   formatAdminError,
 } from '@/components/pages/admin/adminSharedPresenters';
@@ -345,6 +346,18 @@ export function AdminPage3() {
   const canUseAdmin =
     meQuery.data?.role === 'admin' && meQuery.data?.status === 'active';
   const nodeMonitoringQueries = useNodeMonitoringQueries(canUseAdmin && activeTab === 'overview');
+  const { refetchAll: refetchNodeMonitoring } = nodeMonitoringQueries;
+  const {
+    status: labHealthStatus,
+    isChecking: isLabHealthChecking,
+    check: checkLabHealth,
+  } = useLabHealthCheck();
+  const refreshSystemOverview = useCallback(() => {
+    refetchNodeMonitoring();
+    checkLabHealth();
+  }, [checkLabHealth, refetchNodeMonitoring]);
+  const isSystemOverviewRefreshing =
+    nodeMonitoringQueries.isRefreshing || isLabHealthChecking;
 
   const accountRequestsQuery = useQuery({
     queryKey: buildAdminQueryKeys.accountRequests(accountQueryParams),
@@ -1214,7 +1227,7 @@ export function AdminPage3() {
             variant="outline"
             onClick={() => {
               if (activeTab === 'overview') {
-                nodeMonitoringQueries.refetchAll();
+                refreshSystemOverview();
               }
               if (activeTab === 'account-requests') {
                 accountRequestsQuery.refetch();
@@ -1235,8 +1248,11 @@ export function AdminPage3() {
                 if (selectedVisualizationId) selectedVisualizationQuery.refetch();
               }
             }}
+            disabled={activeTab === 'overview' && isSystemOverviewRefreshing}
           >
-            <RefreshCw className="mr-2 h-4 w-4" />
+            <RefreshCw className={`mr-2 h-4 w-4 ${
+              activeTab === 'overview' && isSystemOverviewRefreshing ? 'animate-spin' : ''
+            }`} />
             {t('admin.refresh')}
           </Button>
         )}
@@ -1247,7 +1263,7 @@ export function AdminPage3() {
         onValueChange={(value) => replaceQuery({ tab: value, page: 1 })}
         className="space-y-4"
       >
-        <TabsList className="grid w-full grid-cols-2 sm:grid-cols-4 xl:max-w-6xl xl:grid-cols-8">
+        <TabsList className="grid h-auto w-full grid-cols-2 sm:grid-cols-4 xl:max-w-6xl xl:grid-cols-8">
           <TabsTrigger value="overview">{t('admin.tabs.system')}</TabsTrigger>
           <TabsTrigger value="account-requests">{t('admin.tabs.requests')}</TabsTrigger>
           <TabsTrigger value="users">{t('admin.tabs.users')}</TabsTrigger>
@@ -1262,8 +1278,9 @@ export function AdminPage3() {
           <AdminOverviewPanel
             count={nodeMonitoringQueries.count}
             cpuUsage={nodeMonitoringQueries.cpuUsage}
-            isRefreshing={nodeMonitoringQueries.isRefreshing}
-            onRefresh={nodeMonitoringQueries.refetchAll}
+            isRefreshing={isSystemOverviewRefreshing}
+            onRefresh={refreshSystemOverview}
+            healthStatus={labHealthStatus}
           />
         </TabsContent>
 
