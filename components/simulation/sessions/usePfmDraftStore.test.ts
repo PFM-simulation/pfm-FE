@@ -52,7 +52,12 @@ describe('PFM draft store migration', () => {
     const current = {
       chatInputs: {},
       recentSimulationFile: null,
-      uncertainJobSubmissions: {},
+      uncertainJobSubmissions: {
+        'simulation-1': {
+          updatedAt: 5,
+          knownJobIds: ['job-existing-1', 'job-existing-2'],
+        },
+      },
       uncertainVisualizationCreations: {},
     };
 

@@ -2246,7 +2246,7 @@ Response Fields:
 현재 구현 규칙:
 - 부모 row의 legacy 파라미터를 실제 제출 검증에 사용하기 전에 access-triggered lazy migration을 실행한다. 변환이 성공하면 canonical snapshot과 preview를 DB에 먼저 저장한 뒤 같은 최신 엔터티로 제출을 계속한다.
 - 수동 PUT, 검증된 LLM 응답 또는 자동 이관으로 `parameters.contract="lab_parameter_dictionary_v1"` snapshot을 저장해 실행 가능해진 시뮬레이션만 제출할 수 있다.
-- 같은 시뮬레이션에 `submitted`, `pending`, `running` 작업이 이미 있으면 새 작업을 만들 수 없다.
+- 같은 시뮬레이션은 여러 terminal Job 이력을 소유할 수 있지만 `submitted`, `pending`, `running` 작업이 이미 있으면 새 작업을 만들 수 없다. 현재 작업이 terminal이 된 뒤에만 같은 시뮬레이션으로 다음 Job을 제출한다.
 - 사용자 제목과 설명은 Lab payload와 분리해 `simulation_jobs`에 저장한다. 신규 Job 제목은 필수이며 가장자리 공백을 제거해 저장한다.
 - 공식 case가 없는 구 typed/raw snapshot은 고정 reference `alsi_dendritic`을 뼈대로 자동 변환한다. unknown 값이나 충돌이 있는 snapshot은 전체 변환 실패로 원본을 유지한다.
 - 제출 직전에 case family, 두 version 형식, identity 중복과 runtime literal 안전성을 다시 검사한다. 기존 snapshot의 `inputTemplateVersion` 키 누락은 optional precondition 미사용으로 호환한다.
@@ -2254,16 +2254,16 @@ Response Fields:
 - Lab payload는 `simulation_name`, `alloy_type`, `input_template`, 선택적 `input_template_version`, `parameter_dictionary_version`, `parameters`, 선택적 `mpi_nodes`와 선택적 `tdb_file`만 포함한다. `parameters[]`는 `parameter_name`, `occurrence`, `value` exact shape다.
 - 저장된 `inputTemplateVersion`이 non-null이면 같은 문자열을 `input_template_version`으로 전달한다. `null`이거나 기존 snapshot에 키가 없으면 해당 optional 필드를 생략한다.
 - `mpiNodes`가 비어 있으면 `mpi_nodes`를 생략하고, 값이 있으면 문자열 배열을 순서대로 전달한다.
-- non-null `tdbFile`은 활성 작업 중복 검사를 통과한 뒤 현재 TDB catalog에서 exact membership을 확인한다. template/family 기반 대응 규칙은 적용하지 않으며, 목록에 없는 값은 로컬 attempt와 Lab 제출을 만들기 전에 `422`다.
+- non-null `tdbFile`은 로컬 attempt 생성 전에 현재 TDB catalog에서 exact membership을 확인한다. template/family 기반 대응 규칙은 적용하지 않으며, 목록에 없는 값은 로컬 attempt와 Lab 제출을 만들기 전에 `422`다.
 - `tdbFile`이 생략되거나 `null`이면 catalog를 조회하지 않고 `tdb_file`도 보내지 않아 선택 template의 기본 TDB를 유지한다.
 - 제출 전에 정확한 `lab-simulation-request.json` outbound snapshot을 보장한다. 기본 preview에는 실행 옵션이 없으므로 `tdb_file`이 없고, 실제 제출 snapshot에는 사용자가 선택한 경우에만 exact `tdb_file`이 포함된다. 실제 `AA_PFM_input.TXT`, 최신 dictionary version/identity, 제공된 template version과 현재 raw file 일치, case baseline, TDB/runtime dependency는 Lab Server가 job 생성 요청에서 최종 검증한다.
 - 랩서버 명세의 `user_uuid` 는 별도 랩서버 계정 식별자가 아니라 API 서버에서 사용하는 사용자 UUID를 의미한다. 제출 시에는 인증 사용자 UUID를 사용하고, 기존 랩 작업 조회/취소/결과 조회 시에는 해당 작업 소유자 UUID를 사용한다.
 - 랩 Gateway 또는 PFM Service로 실행 제출 요청을 보낸다. Gateway 모드에서는 `lab_server_api_docs.md` 기준으로 `POST /api/v1/users/{userUuid}/simulations`를 사용한다. `input_name`, 구 typed field와 `COOLRATE`/`IMORI` 같은 raw assignment key는 보내지 않는다.
 - 실행 취소는 Gateway 모드에서 `lab_server_api_docs.md` 기준 경로인 `POST /api/v1/users/{userUuid}/simulations/{labJobId}/stop` 을 사용한다.
 - API 서버는 외부 호출 전에 새 UUID를 생성하고, 그 값을 public `jobId`와 Lab 제출 이름 suffix에 함께 사용한다. Lab `simulation_name`은 정규화한 시뮬레이션 제목과 UUID 앞 8자리로 결정되며, 동일 로컬 attempt의 제출 snapshot 안에서 바뀌지 않는다.
-- `MysqlSimulationJobRepository.save_if_no_active_job()`은 부모 `simulations` 행을 `FOR UPDATE`로 잠근 트랜잭션에서 `ready` 상태, 현재 내부 `parameters_json`과 제출 준비 시 읽은 내부 기대 snapshot의 exact 일치, 활성 작업 부재 확인과 `SUBMITTED` attempt INSERT를 함께 수행한다. 이 내부 precondition에는 optional migration fingerprint가 유지되지만, job의 공개 `parameterSnapshot`/`finalParameterSnapshot`을 만들 때는 제거한다. 따라서 동시에 들어온 제출 요청 중 하나만 외부 호출 단계로 진행하며, 동시 수동 PUT이 먼저 저장됐으면 과거 snapshot 제출은 `409`로 중단한다.
+- `MysqlSimulationJobRepository.save_if_no_active_job()`은 부모 `simulations` 행을 `FOR UPDATE`로 잠근 트랜잭션에서 실행 가능한 canonical snapshot, 현재 내부 `parameters_json`과 제출 준비 시 읽은 내부 기대 snapshot의 exact 일치, 활성 작업 부재 확인과 `SUBMITTED` attempt INSERT를 함께 처리한다. 이전 terminal Job 또는 부모의 `completed`/`failed` 상태만으로는 새 attempt를 차단하지 않는다. 이 내부 precondition에는 optional migration fingerprint가 유지되지만, job의 공개 `parameterSnapshot`/`finalParameterSnapshot`을 만들 때는 제거한다. 따라서 동시에 들어온 제출 요청 중 하나만 외부 호출 단계로 진행하며, 동시 수동 PUT이 먼저 저장됐으면 과거 snapshot 제출은 `409`로 중단한다.
 - 외부 호출 전 attempt에는 `labJobId=null`, 제출할 정확한 payload와 입력 snapshot, `latestProgressData.submissionState="awaiting_upstream_response"`를 저장한다. 이 `submitted` 행도 활성 작업이므로 응답 결과를 확정하기 전 동일 시뮬레이션 재제출을 막는다.
-- 업스트림의 `accepted`는 job 등록 수락일 뿐 background materialization/build/run 성공을 뜻하지 않는다. 정확히 일치하는 `user_uuid`, 저장한 `simulation_name`, 비어 있지 않은 `simulation_id`가 확인되면 기존 attempt에 `labJobId`를 연결하고 `submissionState="accepted"`, 시뮬레이션 `queued`를 저장한 뒤 HTTP polling 또는 WebSocket으로 terminal 상태까지 동기화한다.
+- 업스트림의 `accepted`는 job 등록 수락일 뿐 background materialization/build/run 성공을 뜻하지 않는다. 정확히 일치하는 `user_uuid`, 저장한 `simulation_name`, 비어 있지 않은 `simulation_id`가 확인되면 기존 attempt에 `labJobId`를 연결하고 `submissionState="accepted"`, 시뮬레이션 `queued`를 저장한 뒤 HTTP polling으로 terminal 상태까지 동기화한다. 현재 backend는 Job WebSocket 연결을 제공하지 않는다.
 - 제출 성공으로 인정하려면 upstream 응답의 `status`가 정확히 `accepted`이고 `simulation_id`가 비어 있지 않으며 `user_uuid`와 `simulation_name`이 요청 값과 정확히 일치해야 한다. HTTP `200`이어도 하나라도 만족하지 않으면 malformed upstream 응답으로 분류해 accepted로 연결하지 않고 `502 UPSTREAM_LAB_ERROR`를 반환한다.
 - Lab raw state는 `pending -> pending`, `building/running/stopping -> running`, `completed -> completed`, `failed -> failed`, `stopped -> cancelled` 로 public job 상태에 매핑한다.
 - 내부 검증 또는 사용자 요청 값에 대한 업스트림 `422`는 `422 VALIDATION_ERROR` 로 변환한다. 공식 case baseline, TDB, runtime dependency 또는 build/run 계층 실패는 필드 입력 오류로 꾸미지 않고 `502 UPSTREAM_LAB_ERROR` 또는 수락 후 job `failed`와 `errorMessage`로 노출한다.
@@ -2429,6 +2429,7 @@ Response Fields:
 
 현재 구현 규칙:
 - `sync=true` 이면 시뮬레이션에 연결된 각 `labJobId` 기준으로 랩서버 HTTP 상태 상세(Gateway `GET /api/v1/users/{userUuid}/simulations/{labJobId}`)를 조회해 실행 상태와 MPI 자원 정보를 동기화한다. 랩서버 응답이 `response`/`data` 로 감싸진 경우 상위 `status` 보다 내부 `state` 를 실제 실행 상태로 우선한다.
+- 로컬 job이 이미 `completed` 또는 `failed`이고 MPI snapshot이 있어도 `sync=true`는 상태 상세를 다시 조회한다. Lab이 서로 다른 terminal 상태를 반환하면 job, 최신 실행의 부모 시뮬레이션, job event를 함께 교정한다. stale non-terminal 응답은 기존 terminal snapshot을 되돌리지 않는다.
 - `sync=false` 이면 랩서버를 호출하지 않고 `simulation_jobs` 캐시만 반환한다.
 - 직전 랩서버 상태 상세 동기화에서 `502`, `503`, `504`, `530` 같은 일시 업스트림 실패가 발생한 `jobId` 는 짧은 메모리 쿨다운 동안 재동기화를 건너뛰고 DB 캐시를 반환할 수 있다.
 - 결과 메타데이터(output summary/fields/log/basic) 동기화는 비싼 작업이므로 본 엔드포인트에서는 수행하지 않으며, 결과 도메인 엔드포인트(`GET /simulations/{id}/results` 등)에서만 발생한다. 결과 도메인 동기화도 이미 가져온 랩서버 status 가 `running`/`pending` 이면 active job 과 부모 시뮬레이션 상태를 함께 보정한다.
@@ -2585,7 +2586,7 @@ Response Fields:
 - `parameterSnapshot`, `finalParameterSnapshot`, `inputFile` 은 `simulation_jobs` 에 저장된 제출 시점 snapshot 을 반환한다. `inputFile`은 outbound request이며 실제 `AA_PFM_input.TXT`는 Lab Server가 생성한다. 마이그레이션 이전 job은 snapshot 컬럼이 `NULL`일 수 있으므로 해당 필드는 `null`일 수 있다.
 - `title`, `description`은 Lab 상태와 독립적인 API 서버 Job metadata다. 기존 행의 제목이 비어 있으면 조회 응답에서 `jobId`를 제목으로 사용한다.
 - 직전 랩서버 상태 상세 동기화에서 `502`, `503`, `504`, `530` 같은 일시 업스트림 실패가 발생한 `jobId` 는 짧은 메모리 쿨다운 동안 재동기화를 건너뛰고 DB 캐시를 반환할 수 있다.
-- 이미 `completed`, `failed`, `cancelled`로 확정된 job에 MPI snapshot이 없어서 상태 상세를 다시 조회하더라도 stale `pending`/`building`/`running`/`stopping` 응답으로 terminal 상태를 되돌리지 않는다. 이 경우 기존 `status`, `progress`, `currentStep`, `errorMessage`, lifecycle 시각과 terminal `latestProgressData`를 보존하고, 타입과 값이 검증된 `mpiNodes`/`mpiProcesses`만 보강한다. 부모 시뮬레이션 상태도 non-terminal로 회귀시키지 않는다.
+- 로컬 job이 이미 `completed` 또는 `failed`이고 MPI snapshot이 있어도 `sync=true`는 상태 상세를 다시 조회한다. Lab이 서로 다른 terminal 상태를 반환하면 Lab 값을 기준으로 job 상태와 snapshot을 교정하고, 해당 job이 최신 실행이면 부모 시뮬레이션 상태도 조건부 갱신 규칙으로 보정하며 job event를 남긴다. stale `pending`/`building`/`running`/`stopping` 응답은 기존 terminal `status`, `progress`, `currentStep`, `errorMessage`, lifecycle 시각과 `latestProgressData`를 보존하고, 타입과 값이 검증된 `mpiNodes`/`mpiProcesses`만 보강한다. 로컬 `cancelled`는 사용자 취소 상태 보호를 위해 상태 상세 재조회 대상에서 제외한다.
 - 결과 메타데이터(output summary/fields/log/basic) 동기화는 본 엔드포인트에서 수행하지 않는다. 결과는 사용자가 결과 도메인 엔드포인트(`GET /results/{resultId}` 등)를 조회할 때 동기화된다.
 - `resultId` 는 응답 시점에 `simulation_results` 테이블에서 `job_id` 로 조회한 값이다. 결과 레코드가 아직 만들어지지 않았으면 `null` 이며, 이 경우 클라이언트는 `GET /api/v1/simulations/{simulationId}/results` 또는 `GET /api/v1/results/{resultId}` 호출로 결과 생성을 트리거하고 후속 폴링으로 기다린다.
 - 부모 시뮬레이션 상태는 최신 실행 작업만 대표한다. 과거 job 상세 동기화는 해당 job 캐시만 갱신하고 최신 실행에서 결정된 시뮬레이션 상태를 덮어쓰지 않는다.
@@ -2921,67 +2922,12 @@ Error Details Fields:
 - `operation`: 실패한 랩 연동 작업 종류, `cancel`
 - 나머지 `details` 필드는 `POST /api/v1/simulations/{simulationId}/jobs` 와 동일하다.
 
-## WS /api/v1/jobs/{jobId}/monitor/ws
+## Job 상태 동기화 전송 정책
 
-설명:
-실행 작업에 연결된 랩서버 모니터링 WebSocket을 프록시한다.
-
-인증:
-- 브라우저 제약을 고려해 `Authorization: Bearer <accessToken>` 헤더 또는 `accessToken` 쿼리 파라미터를 허용한다.
-- `accessToken` 은 JWT access token이며 refresh token은 WebSocket 인증에 사용할 수 없다.
-
-Request Path:
-- `jobId` (`string`, required): 실행 작업 UUID
-
-Request Query:
-- `accessToken` (`string`, optional): WebSocket 인증용 JWT access token
-- `sync` (`boolean`, optional, default `true`): `true` 이면 연결 직전 랩서버 HTTP 상태 상세로 실행 상태와 MPI 자원 캐시를 1회 동기화한다. `false` 이면 사전 동기화 없이 저장된 연결 정보로 프록시를 시작한다.
-
-현재 구현 규칙:
-- 연결 직전 `sync=true` 이면 대상 `labJobId` 의 실행 상태와 MPI 자원 정보를 랩서버 HTTP 상태 상세로 1회 동기화한다. 결과 메타데이터는 별도 동기화하지 않는다.
-- 직전 랩서버 상태 상세 동기화에서 `502`, `503`, `504`, `530` 같은 일시 업스트림 실패가 발생한 `jobId` 는 짧은 메모리 쿨다운 동안 연결 전 재동기화를 건너뛸 수 있다.
-- 연결 시 실행 작업 접근 권한과 `labJobId` 존재 여부를 먼저 검증한다.
-- WebSocket은 HTTP 응답 헤더로 access token을 갱신하지 않는다. JWT가 만료되면 클라이언트가 `/auth/refresh` 로 새 access token을 받은 뒤 재연결해야 한다.
-- 업스트림 랩 모니터링 WebSocket handshake 에는 실행 제출/취소와 동일한 Gateway API Key 헤더 묶음을 전달한다. API Key 는 `X-API-Key: <gateway-api-key>` 와 `Authorization: Bearer <gateway-api-key>` 형식을 함께 지원하며, 필요한 경우 브라우저 호환 헤더와 Cloudflare Access 헤더도 같이 전달한다.
-- 인증과 접근 권한 검증이 끝나면 클라이언트 WebSocket을 먼저 `accept` 한 뒤 업스트림 연결을 시도한다. 업스트림 실패 시 에러 JSON 을 보낸 후 `1013` 으로 닫는다.
-- 클라이언트에서 업스트림으로 보내는 subscribe/ping/control 메시지는 가공하지 않는다. 클라이언트는 연결 직후 초기 `status`를 받을 수 있지만, 연결 후 10초 안에 반드시 첫 송신 메시지로 `subscribe`를 보내야 한다. 그렇지 않으면 업스트림 protocol timeout 또는 close code `4000`으로 종료될 수 있다.
-- 최소 구독 예시는 `{"type":"subscribe","channels":["status","scalars"],"image_fields":[]}` 다. `channels`는 필요에 따라 `images`, `log`를 추가하고 image 구독 시 `image_fields`를 함께 지정한다.
-- 업스트림이 application-level `{"type":"ping"}`을 보내면 클라이언트는 같은 연결에서 `{"type":"pong"}`을 보낸다. 브라우저 WebSocket 자체 ping frame과 혼용하지 않는다.
-- 업스트림 초기 메시지가 `NOT_FOUND` 이거나 첫 메시지 전 조기 종료되면 `.env` 의 `PFM_LAB_MONITOR_WS_MAX_RETRIES`, `PFM_LAB_MONITOR_WS_RETRY_BACKOFF_MS` 설정값 기준으로 재시도한다.
-- 업스트림에서 클라이언트로 오는 메시지는 raw relay하지 않는다. JSON object만 허용하며 모든 공개 메시지에 API 서버의 `jobId`, `simulationId`를 넣고 Lab `user_uuid`, Lab `simulation_id`, `simulation_name`과 그 밖의 미정의 필드를 제거한다.
-- type별 허용 필드는 `status: state/message/mpi_nodes`, `scalar_data: data/is_initial`, `log: lines/total_lines/is_initial`, `image: field/timestep/image_data/image_format/width/height/scalar_range/colormap/is_initial`, `error: code/message/detail`, `subscribed`·`channels_updated`: `channels/image_fields`다. `ping`과 `pong`은 추가 payload가 없다. 허용된 문자열·중첩 객체도 credential, 내부 경로/URL, Trame session ID를 재귀 정제한다.
-- binary, JSON이 아닌 text, JSON object가 아닌 메시지는 원문 대신 `type="error"`, `code="UPSTREAM_MESSAGE_FORMAT_ERROR"`인 공개 JSON으로 변환한다.
-- 초기 scalar snapshot의 `data`는 배열일 수 있고 이후 delta의 `data`는 단일 객체일 수 있으므로 프론트는 두 shape를 모두 처리한다.
-
-Handshake Failure:
-- `1008`: 인증 실패, 접근 권한 없음, 실행 작업 없음, `labJobId` 없음
-- `1013`: 업스트림 랩 모니터링 WebSocket 연결 실패
-
-업스트림 실패 메시지 예시:
-
-```json
-{
-  "type": "error",
-  "code": "UPSTREAM_NOT_FOUND",
-  "message": "Simulation monitor upstream is unavailable.",
-  "jobId": "job-uuid",
-  "simulationId": "simulation-uuid"
-}
-```
-
-업스트림 상태 메시지 예시:
-
-```json
-{
-  "type": "status",
-  "jobId": "job-uuid",
-  "simulationId": "simulation-uuid",
-  "state": "running",
-  "mpi_nodes": ["i003:5"]
-}
-```
-
-위 `simulationId`는 API 서버의 public simulation UUID다. Lab 작업 ID와 Lab 응답의 `simulation_id`는 모니터 공개 payload에 포함되지 않는다.
+- 현재 backend는 Job 모니터링 WebSocket endpoint를 제공하지 않는다.
+- 클라이언트는 `GET /api/v1/jobs/{jobId}/events?sync=true`로 실행 상태를 동기화한 뒤 `GET /api/v1/jobs/{jobId}?sync=false`로 cache-only 상세를 읽는 HTTP polling을 사용한다.
+- polling은 한 cycle이 끝난 뒤 다음 cycle을 시작하는 single-flight 방식이며 terminal 상태를 확인하면 중단한다.
+- `submitted`, `pending`, `running` 중인 Job이 있으면 같은 simulation의 다음 Job create 요청을 보내지 않는다.
 
 ## GET /api/v1/jobs/{jobId}/events
 
@@ -3483,6 +3429,174 @@ Error:
 - `FORBIDDEN`: 접근 권한 없음
 - `NOT_FOUND`: 결과, 연결된 랩서버 작업, field, timestep 또는 시각화 파일 없음
 - `UPSTREAM_REQUEST_ERROR`: 처리되지 않은 랩서버 연동 실패
+
+## POST /api/v1/results/{resultId}/derived-outputs/dohyen
+
+설명:
+terminal 상태(`completed` 또는 `stopped`)인 일반 시뮬레이션 결과에서 사용자가 선택한 실제 output timestep 하나를 Dohyen 심화 분석 도구에 비동기로 요청한다. `stopped` 작업은 선택 timestep의 입력 artifact 검증을 통과해야 한다. 이 요청은 기존 simulation, job, result 레코드와 일반 시각화 세션을 수정하거나 취소하지 않는다.
+
+Request Path:
+- `resultId` (`string`, required): 결과 UUID
+
+Request Query:
+- 없음
+
+Request Body:
+
+```json
+{
+  "outputTimestep": 10000
+}
+```
+
+- `outputTimestep` (`integer`, required, `>= 0`): 분석할 원본 결과의 실제 output timestep label. 배열 index나 물리 시간이 아니다.
+
+Response `202 Accepted`:
+
+```json
+{
+  "outputTimestep": 10000,
+  "physicalTime": 0.444458924107473,
+  "status": "queued",
+  "createdAt": "2026-08-04T00:00:00Z",
+  "updatedAt": "2026-08-04T00:00:00Z",
+  "startedAt": null,
+  "completedAt": null,
+  "errorCode": null,
+  "errorMessage": null
+}
+```
+
+Response Fields:
+- `outputTimestep`: 요청한 원본 output timestep label
+- `physicalTime`: 원본 output의 물리 경과 시간. Lab 응답에 없으면 `null`
+- `status`: `queued`, `running`, `completed`, `failed` 중 하나
+- `createdAt`, `updatedAt`: Lab이 제공한 필수 분석 lifecycle 시각
+- `startedAt`, `completedAt`: Lab이 제공한 선택 분석 lifecycle 시각. 값이 없으면 `null`
+- `errorCode`, `errorMessage`: `failed` 상태에서 Lab이 제공한 오류 정보. 내부 경로·자격 증명·비공개 식별자는 제거한다.
+
+현재 구현 규칙:
+- 결과 접근 권한과 결과에 연결된 Lab 실행 작업 식별자를 먼저 검증한다.
+- API 서버는 Lab Gateway `POST /api/v1/pfm/users/{user_uuid}/simulations/{lab_job_id}/derived-outputs/dohyen`에 `{ "output_timestep": <outputTimestep> }`만 전송한다.
+- Lab Server가 원본 작업의 terminal 상태와, `stopped` 작업의 선택 timestep 입력 artifact를 검증한다. API 서버는 로컬 완료 상태만으로 요청을 차단하지 않는다.
+- 원격 분석 작업 생성은 자동 재시도하지 않는다. timeout 또는 응답 유실 시 새 분석을 추정해 재요청하지 않고 오류로 반환한다.
+- Lab의 `simulation_id`, `tool`, source timestep, status/content URL, provenance는 요청 대상과 계약이 일치하는지 검증에만 사용하며 공개 응답에는 포함하지 않는다.
+- lifecycle 상태는 DB에 저장하지 않는다. 이후 상태·본문 조회는 같은 `resultId`와 `outputTimestep`으로 Lab을 다시 호출한다.
+
+Status Code:
+- `202`: 분석 요청 수락
+- `401`: 인증 실패
+- `403`: 접근 권한 없음
+- `404`: 결과, 연결된 Lab 작업 또는 선택 timestep 없음
+- `409`: 원본 simulation이 `completed` 또는 `stopped` 상태가 아니거나, `stopped` 작업의 선택 timestep artifact 검증에 실패함
+- `422`: 요청 본문 형식 오류
+- `502`: Lab 분석 요청 또는 응답 계약 검증 실패
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 접근 권한 없음
+- `NOT_FOUND`: 결과, Lab 작업 또는 timestep 없음
+- `CONFLICT`: 원본 결과가 분석 가능한 상태가 아님
+- `UPSTREAM_LAB_ERROR`: Lab 분석 요청 실패
+
+## GET /api/v1/results/{resultId}/derived-outputs/dohyen/{outputTimestep}
+
+설명:
+선택한 원본 output timestep의 Dohyen 심화 분석 lifecycle 상태를 조회한다.
+
+Request Path:
+- `resultId` (`string`, required): 결과 UUID
+- `outputTimestep` (`integer`, required, `>= 0`): 원본 결과의 실제 output timestep label
+
+Request Query:
+- 없음
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+- `POST /api/v1/results/{resultId}/derived-outputs/dohyen`의 lifecycle 응답과 동일한 JSON 구조를 반환한다.
+
+현재 구현 규칙:
+- API 서버는 결과 소유권을 확인한 뒤 Lab Gateway `GET /api/v1/pfm/users/{user_uuid}/simulations/{lab_job_id}/derived-outputs/dohyen/{output_timestep}`를 호출한다.
+- upstream `simulation_id`, `tool=dohyen`, source timestep, status/content URL, provenance와 nullable lifecycle/error field의 타입을 검증한 뒤 공개 allowlist만 camelCase DTO로 변환한다.
+- 이 조회는 일반 simulation, 실행 작업, 결과 파일 카탈로그와 DB 상태를 변경하지 않는다.
+
+Status Code:
+- `200`: 상태 조회 성공
+- `401`: 인증 실패
+- `403`: 접근 권한 없음
+- `404`: 결과, 연결된 Lab 작업 또는 Dohyen 분석 요청 없음
+- `502`: Lab 상태 조회 또는 응답 계약 검증 실패
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 접근 권한 없음
+- `NOT_FOUND`: 결과, Lab 작업 또는 Dohyen 분석 없음
+- `UPSTREAM_LAB_ERROR`: Lab 분석 상태 조회 실패
+
+## GET /api/v1/results/{resultId}/derived-outputs/dohyen/{outputTimestep}/content
+
+설명:
+완료된 Dohyen 분석의 전용 PVTR/VTR XML 본문을 조회한다. 일반 결과 output content와 달리 `tool`과 `sourceTimestep`을 보존하며, top-level `userUuid`와 `timestep`은 반환하지 않는다.
+
+Request Path:
+- `resultId` (`string`, required): 결과 UUID
+- `outputTimestep` (`integer`, required, `>= 0`): 분석에 사용한 원본 결과의 실제 output timestep label
+
+Request Query:
+- `include_pieces` (`boolean`, optional, default `true`): `true`이면 root PVTR과 VTR piece 파일 본문을 함께 반환한다.
+- `includePieces` (`boolean`, optional, default `true`): 프론트 호환용 camelCase alias. `include_pieces`가 함께 전달되면 snake_case 값을 우선한다.
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+
+```json
+{
+  "tool": "dohyen",
+  "sourceTimestep": 10000,
+  "field": "ElectricPotential_V",
+  "physicalTime": 0.444458924107473,
+  "filename": "ElectricPotential_V_00010000.pvtr",
+  "content": "<VTKFile></VTKFile>",
+  "contentEncoding": "utf-8",
+  "mediaType": "application/xml",
+  "sizeBytes": 18,
+  "pieceFiles": [],
+  "totalPieceFiles": 0
+}
+```
+
+Response Fields:
+- `tool`: 항상 `dohyen`인 파생 분석 결과 식별자다.
+- `sourceTimestep`: 원본 `iP1`의 실제 output timestep label이다.
+- `field`: Dohyen 계약에 따라 항상 `ElectricPotential_V`다.
+- `pieceFiles`: root PVTR가 참조하는 VTR XML 목록이다. 각 항목은 `fileRole`, `filename`, `content`, `contentEncoding`, `mediaType`, `sizeBytes`를 가진다.
+
+현재 구현 규칙:
+- API 서버는 Lab Gateway `GET /api/v1/pfm/users/{user_uuid}/simulations/{lab_job_id}/derived-outputs/dohyen/{output_timestep}/content`에 `include_pieces`를 전달한다.
+- Lab 응답의 작업, `tool=dohyen`, `source_timestep`, `ElectricPotential_V`와 PVTR/VTR shape를 Dohyen 전용 DTO로 검증한다. `user_uuid`는 Dohyen content 계약에 없으므로 요청 컨텍스트의 소유권 검증에만 사용하며, `simulation_id`와 Lab 내부 경로·URL은 공개하지 않는다.
+- `content`와 `pieceFiles[].content`는 `contentEncoding=utf-8`, `mediaType=application/xml`인 JSON 문자열이며 바이너리 파일 다운로드 응답이 아니다. 프런트는 XML `DataArray`의 실제 본문이 유한한 숫자 텍스트이면 남아 있는 `format=binary` 표기와 무관하게 텍스트로 해석한다. 표준 base64 inline binary이면 VTK XML의 `byte_order`, `header_type`, `compressor` 메타데이터를 적용하며, `vtkZLibDataCompressor` 압축 payload는 VTK.js XML decoder로 해제한다.
+- 본문은 DB에 저장하지 않는다. 프런트 adapter는 전용 camelCase DTO를 내부 VTK content view model로 변환한다. 오른쪽 sidebar의 `convert to electrochemical potential energy` 버튼만 POST 분석 생성을 요청하며, 완료 뒤 선택 pane의 기존 `VtkResultViewer`가 같은 실제 timestep의 원본 이미지를 `ElectricPotential_V` content로 대체해 렌더링한다. 별도 popup이나 두 번째 viewer는 생성하지 않는다.
+- POST 이후 lifecycle `queued`/`running`과 content 준비 대기 동안 선택 pane은 기존 `VtkTimestepLoadingOverlay`를 재사용한다. Public top-level content DTO는 위 camelCase 계약을 엄격히 적용한다. 현재 배포 응답에서 `pieceFiles[]` 항목만 legacy snake_case key가 남을 수 있어 프런트 API adapter가 해당 nested key만 경계에서 정규화한다. lifecycle `completed` 응답 직후에도 artifact가 아직 조회 가능하지 않으면 content endpoint는 `409 CONFLICT`를 반환할 수 있으며, 프런트 viewer source는 이를 terminal 오류로 표시하지 않고 취소 가능한 상태/content polling 후 같은 content 요청을 다시 수행한다.
+
+Status Code:
+- `200`: 시각화 파일 본문 조회 성공
+- `401`: 인증 실패
+- `403`: 접근 권한 없음
+- `404`: 결과, Lab 작업 또는 분석 결과 없음
+- `409`: 분석이 아직 완료되지 않았거나 실패함
+- `422`: path/query 파라미터 형식 오류
+- `502`: Lab 본문 조회 또는 응답 계약 검증 실패
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 접근 권한 없음
+- `NOT_FOUND`: 결과, Lab 작업 또는 분석 결과 없음
+- `CONFLICT`: 분석 결과가 아직 조회 가능한 상태가 아님
+- `UPSTREAM_LAB_ERROR`: Lab 분석 본문 조회 실패
 
 ## GET /api/v1/results/{resultId}/files/{fileId}/download
 

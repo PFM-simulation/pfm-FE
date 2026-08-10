@@ -27,6 +27,9 @@ vi.mock('@/lib/api/results', () => ({
 const activeJob: JobSummary = {
   jobId: 'job-active-1234',
   status: 'running',
+  // 컴포넌트는 title이 비면 jobId를 tooltip으로 노출한다. 그 폴백 경로를 검증한다.
+  title: '',
+  description: null,
   mpiNodes: ['i003:5'],
   mpiProcesses: 5,
   submittedAt: '2026-05-15T00:00:00.000Z',

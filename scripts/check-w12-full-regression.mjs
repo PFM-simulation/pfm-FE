@@ -35,7 +35,7 @@ const fullRegressionChecks = [
     env: {
       NEXT_PUBLIC_PFM_API_URL:
         process.env.NEXT_PUBLIC_PFM_API_URL ||
-        process.env.NEXT_PUBLIC_PFM_LLM_URL ||
+        process.env.NEXT_PUBLIC_PFM_API_BASE_URL ||
         DUMMY_PFM_API_URL,
       NEXT_PUBLIC_EMAILJS_SERVICE_ID:
         process.env.NEXT_PUBLIC_EMAILJS_SERVICE_ID || DUMMY_EMAILJS_SERVICE_ID,

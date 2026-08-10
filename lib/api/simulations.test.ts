@@ -5,6 +5,8 @@ import {
   createSimulation,
   getSimulation,
   getSimulationInputPreview,
+  getThermodynamicDatabaseCapabilities,
+  getThermodynamicDatabasePreview,
   getThermodynamicDatabases,
   getSimulationInputTemplate,
   getSimulationParameterDictionary,
@@ -119,6 +121,8 @@ describe('simulations API', () => {
     await listSimulationInputTemplates();
     await getSimulationInputTemplate('Al Si/template');
     await getThermodynamicDatabases();
+    await getThermodynamicDatabaseCapabilities('NI ALLOY/SHORT.tdb');
+    await getThermodynamicDatabasePreview('NI ALLOY/SHORT.tdb');
 
     expect(apiRequest).toHaveBeenNthCalledWith(1, '/api/v1/simulation-parameter-dictionary');
     expect(apiRequest).toHaveBeenNthCalledWith(2, '/api/v1/simulation-input-templates');
@@ -127,6 +131,14 @@ describe('simulations API', () => {
       '/api/v1/simulation-input-templates/Al%20Si%2Ftemplate',
     );
     expect(apiRequest).toHaveBeenNthCalledWith(4, '/api/v1/thermodynamic-databases');
+    expect(apiRequest).toHaveBeenNthCalledWith(
+      5,
+      '/api/v1/thermodynamic-databases/NI%20ALLOY%2FSHORT.tdb/capabilities',
+    );
+    expect(apiRequest).toHaveBeenNthCalledWith(
+      6,
+      '/api/v1/thermodynamic-databases/NI%20ALLOY%2FSHORT.tdb/preview',
+    );
   });
 
   it('replaces the full manual snapshot through PUT without leaking inputName metadata', async () => {

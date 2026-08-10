@@ -1,7 +1,41 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { VisualizationContextPanel } from './VisualizationContextPanel';
+
+vi.mock('@/components/simulation/viewer/ElectricPotentialPanel', () => ({
+  ElectricPotentialPanel: ({
+    resultId,
+    timestep,
+    fieldsAvailable,
+    paneIndex,
+    isElectricPotentialActive,
+    onConversionStateChange,
+  }: {
+    resultId: string | null;
+    timestep: number | null;
+    fieldsAvailable: string[];
+    paneIndex: number;
+    isElectricPotentialActive: boolean;
+    onConversionStateChange: (event: unknown) => void;
+  }) => (
+    <button
+      type="button"
+      data-testid="electric-potential-panel"
+      data-result-id={resultId ?? ''}
+      data-timestep={timestep ?? ''}
+      data-fields={fieldsAvailable.join(',')}
+      data-pane-index={paneIndex}
+      data-active={isElectricPotentialActive}
+      onClick={() => onConversionStateChange({
+        paneIndex,
+        resultId,
+        timestep,
+        status: 'processing',
+      })}
+    />
+  ),
+}));
 
 function renderPanel(overrides: Partial<Parameters<typeof VisualizationContextPanel>[0]> = {}) {
   const props: Parameters<typeof VisualizationContextPanel>[0] = {
@@ -21,6 +55,10 @@ function renderPanel(overrides: Partial<Parameters<typeof VisualizationContextPa
       'split-4': true,
     },
     selectedPaneLabel: 'All',
+    selectedPaneIndex: 0,
+    electricPotentialTimestep: null,
+    isElectricPotentialActive: false,
+    onElectricPotentialConversionStateChange: vi.fn(),
     onFieldChange: vi.fn(),
     onOpenVisualization: vi.fn(),
     onCloseVisualization: vi.fn(),
@@ -36,12 +74,51 @@ function renderPanel(overrides: Partial<Parameters<typeof VisualizationContextPa
 }
 
 describe('VisualizationContextPanel', () => {
-  it('does not render the timestep cache manipulation controls', () => {
+  it('provides the portal below the timestep jump heading for viewer cache controls', () => {
     renderPanel();
 
-    expect(screen.queryByText('Timestep cache')).not.toBeInTheDocument();
-    expect(screen.queryByText('이전 cache')).not.toBeInTheDocument();
-    expect(screen.queryByText('다음 cache')).not.toBeInTheDocument();
+    expect(screen.getByText('Timestep jump size')).toBeInTheDocument();
     expect(screen.getByTestId('timestep-controls-portal')).toBeInTheDocument();
+  });
+
+  it('places the ElectricPotential run control in the right visualization sidebar', () => {
+    const onElectricPotentialConversionStateChange = vi.fn();
+    renderPanel({
+      resultId: 'result-1',
+      fieldsAvailable: ['phase', 'iP1'],
+      selectedPaneIndex: 2,
+      electricPotentialTimestep: 10000,
+      isElectricPotentialActive: true,
+      onElectricPotentialConversionStateChange,
+    });
+
+    expect(screen.getByTestId('electric-potential-panel')).toHaveAttribute(
+      'data-result-id',
+      'result-1',
+    );
+    expect(screen.getByTestId('electric-potential-panel')).toHaveAttribute(
+      'data-timestep',
+      '10000',
+    );
+    expect(screen.getByTestId('electric-potential-panel')).toHaveAttribute(
+      'data-fields',
+      'phase,iP1',
+    );
+    expect(screen.getByTestId('electric-potential-panel')).toHaveAttribute(
+      'data-pane-index',
+      '2',
+    );
+    expect(screen.getByTestId('electric-potential-panel')).toHaveAttribute(
+      'data-active',
+      'true',
+    );
+
+    fireEvent.click(screen.getByTestId('electric-potential-panel'));
+    expect(onElectricPotentialConversionStateChange).toHaveBeenCalledWith({
+      paneIndex: 2,
+      resultId: 'result-1',
+      timestep: 10000,
+      status: 'processing',
+    });
   });
 });

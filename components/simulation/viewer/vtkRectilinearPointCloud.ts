@@ -2,6 +2,7 @@ import type {
   ResultFieldTimestepContentResponse,
   ResultFieldTimestepPieceFile,
 } from '@/lib/api/results';
+import vtkXMLReader from '@kitware/vtk.js/IO/XML/XMLReader';
 
 const DEFAULT_MAX_POINTS = 200_000;
 
@@ -100,18 +101,71 @@ function extentSize(extent: ExtentTuple | null): [number, number, number] | null
   ];
 }
 
+function parseInlineBinaryDataArray(element: Element): number[] {
+  const vtkFile = element.ownerDocument.documentElement;
+  const compressor = vtkFile.getAttribute('compressor') || '';
+  const byteOrder = vtkFile.getAttribute('byte_order') || 'LittleEndian';
+  const headerType = vtkFile.getAttribute('header_type') || 'UInt32';
+
+  if (compressor && compressor !== 'vtkZLibDataCompressor') {
+    throw new Error(`지원하지 않는 VTK compressor입니다: ${compressor}`);
+  }
+
+  if (byteOrder !== 'LittleEndian') {
+    throw new Error(`지원하지 않는 VTK byte_order입니다: ${byteOrder}`);
+  }
+
+  if (headerType !== 'UInt32' && headerType !== 'UInt64') {
+    throw new Error(`지원하지 않는 VTK header_type입니다: ${headerType}`);
+  }
+
+  try {
+    const parsed = vtkXMLReader.processDataArray(
+      0,
+      element as HTMLElement,
+      compressor,
+      byteOrder,
+      headerType,
+      new ArrayBuffer(0),
+    );
+    const values = Array.from(parsed.values as ArrayLike<number>, Number);
+
+    if (values.some(value => !Number.isFinite(value))) {
+      throw new Error('VTK binary DataArray에 유한하지 않은 값이 포함되어 있습니다.');
+    }
+
+    return values;
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith('VTK binary DataArray')) {
+      throw error;
+    }
+    throw new Error('VTK binary DataArray를 디코딩하지 못했습니다.');
+  }
+}
+
 function parseDataArrayNumbers(element: Element): ParsedScalarArray {
   const format = element.getAttribute('format')?.toLowerCase() || 'ascii';
-  if (format !== 'ascii') {
+  const text = (element.textContent || '').trim();
+  const textValues = text === '' ? [] : text.split(/\s+/).map(Number);
+
+  if (format !== 'ascii' && format !== 'binary') {
     throw new Error(`지원하지 않는 VTK DataArray format입니다: ${format}`);
   }
 
-  const text = (element.textContent || '').trim();
-  const values = text === '' ? [] : text.split(/\s+/).map(Number);
-
-  if (values.some(value => !Number.isFinite(value))) {
+  if (format === 'ascii' && textValues.some(value => !Number.isFinite(value))) {
     throw new Error('VTK DataArray에 숫자가 아닌 값이 포함되어 있습니다.');
   }
+
+  if (format === 'binary' && text === '') {
+    throw new Error('VTK binary DataArray가 비어 있습니다.');
+  }
+
+  // Dohyen returns PVTR/VTR files as UTF-8 XML strings. The DataArray body can
+  // be either numeric text with a stale binary marker or standard VTK inline
+  // base64 (optionally compressed with vtkZLibDataCompressor).
+  const values = format === 'binary' && textValues.some(value => !Number.isFinite(value))
+    ? parseInlineBinaryDataArray(element)
+    : textValues;
 
   const numberOfComponents = Number(element.getAttribute('NumberOfComponents') || 1);
   return {

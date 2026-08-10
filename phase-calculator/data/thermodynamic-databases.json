@@ -1,0 +1,40 @@
+{
+  "schema_version": "pfm.phase_calculator_databases.v1",
+  "default_database_id": "Al2022_GIGA_pycalphad.TXT",
+  "thermodynamic_databases": [
+    {
+      "family_id": "db-family:al2022-multicomponent",
+      "database_id": "Al2022_GIGA_pycalphad.TXT",
+      "minimum_components": 2,
+      "maximum_components": 8,
+      "required_elements": [],
+      "supported_elements": ["AL", "CU", "FE", "MG", "MN", "NI", "SI", "ZN"],
+      "phase_catalog": [
+        "LIQUID:L",
+        "FCC_A1",
+        "BCC_A2",
+        "CBCC_A12",
+        "HCP_A3",
+        "DIAMOND_A4",
+        "MG2SI",
+        "ALCUMG_S",
+        "TAU_PHASE",
+        "ALMNSI_ALPHA",
+        "ALFESI_T6"
+      ],
+      "parameter_element_symbols": {}
+    },
+    {
+      "family_id": "db-family:ndfeb-ternary",
+      "database_id": "NDFEB_minimal.TDB",
+      "minimum_components": 3,
+      "maximum_components": 3,
+      "required_elements": ["FE", "ND", "B"],
+      "supported_elements": ["FE", "ND", "B"],
+      "phase_catalog": ["LIQUID:L", "BCC_A2", "BETA_RHOMBO_B", "DHCP", "FCC_A1", "FE14ND2B"],
+      "parameter_element_symbols": {
+        "B": "BB"
+      }
+    }
+  ]
+}

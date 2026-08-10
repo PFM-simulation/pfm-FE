@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { deflateSync } from 'node:zlib';
 
 import type { ResultFieldTimestepContentResponse } from '@/lib/api/results';
 import { buildRectilinearPointCloud } from './vtkRectilinearPointCloud';
@@ -16,6 +17,25 @@ function createResponse(content: string, field = 'SI'): ResultFieldTimestepConte
     total_piece_files: 0,
     physical_time: null,
   };
+}
+
+function encodeInlineBinary(values: number[], compressed = false): string {
+  const typedValues = Float32Array.from(values);
+  const payload = Buffer.from(typedValues.buffer);
+
+  if (!compressed) {
+    const header = Buffer.alloc(Uint32Array.BYTES_PER_ELEMENT);
+    header.writeUInt32LE(payload.byteLength);
+    return Buffer.concat([header, payload]).toString('base64');
+  }
+
+  const compressedPayload = deflateSync(payload);
+  const header = Buffer.alloc(Uint32Array.BYTES_PER_ELEMENT * 4);
+  header.writeUInt32LE(1, 0);
+  header.writeUInt32LE(payload.byteLength, 4);
+  header.writeUInt32LE(payload.byteLength, 8);
+  header.writeUInt32LE(compressedPayload.byteLength, 12);
+  return Buffer.concat([header, compressedPayload]).toString('base64');
 }
 
 describe('buildRectilinearPointCloud', () => {
@@ -200,6 +220,77 @@ describe('buildRectilinearPointCloud', () => {
     expect(Array.from(model.scalars ?? [])).toEqual([
       expect.closeTo(0.1),
       expect.closeTo(0.2),
+    ]);
+  });
+
+  it('parses numeric UTF-8 DataArray text even when a stale binary marker remains', () => {
+    const content = `
+      <VTKFile type="RectilinearGrid">
+        <RectilinearGrid WholeExtent="0 1 0 0 0 0">
+          <Piece Extent="0 1 0 0 0 0">
+            <PointData Scalars="ElectricPotential_V">
+              <DataArray type="Float32" Name="ElectricPotential_V" format="binary">-0.25 0.75</DataArray>
+            </PointData>
+            <Coordinates>
+              <DataArray type="Float32" format="binary">0 1</DataArray>
+              <DataArray type="Float32" format="binary">0</DataArray>
+              <DataArray type="Float32" format="binary">0</DataArray>
+            </Coordinates>
+          </Piece>
+        </RectilinearGrid>
+      </VTKFile>
+    `;
+
+    const model = buildRectilinearPointCloud(
+      createResponse(content, 'ElectricPotential_V'),
+      100,
+    );
+
+    expect(model.pointCount).toBe(2);
+    expect(model.scalarName).toBe('ElectricPotential_V');
+    expect(Array.from(model.scalars ?? [])).toEqual([
+      expect.closeTo(-0.25),
+      expect.closeTo(0.75),
+    ]);
+  });
+
+  it.each([
+    { compressed: false, compressor: '' },
+    { compressed: true, compressor: ' compressor="vtkZLibDataCompressor"' },
+  ])('decodes a standard VTK inline binary DataArray (compressed=$compressed)', ({
+    compressed,
+    compressor,
+  }) => {
+    const scalarPayload = encodeInlineBinary([-0.25, 0.75], compressed);
+    const xPayload = encodeInlineBinary([0, 1], compressed);
+    const singletonPayload = encodeInlineBinary([0], compressed);
+    const content = `
+      <VTKFile type="RectilinearGrid" byte_order="LittleEndian" header_type="UInt32"${compressor}>
+        <RectilinearGrid WholeExtent="0 1 0 0 0 0">
+          <Piece Extent="0 1 0 0 0 0">
+            <PointData Scalars="ElectricPotential_V">
+              <DataArray type="Float32" Name="ElectricPotential_V" format="binary">${scalarPayload}</DataArray>
+            </PointData>
+            <Coordinates>
+              <DataArray type="Float32" format="binary">${xPayload}</DataArray>
+              <DataArray type="Float32" format="binary">${singletonPayload}</DataArray>
+              <DataArray type="Float32" format="binary">${singletonPayload}</DataArray>
+            </Coordinates>
+          </Piece>
+        </RectilinearGrid>
+      </VTKFile>
+    `;
+
+    const model = buildRectilinearPointCloud(
+      createResponse(content, 'ElectricPotential_V'),
+      100,
+    );
+
+    expect(model.pointCount).toBe(2);
+    expect(model.scalarName).toBe('ElectricPotential_V');
+    expect(Array.from(model.scalars ?? [])).toEqual([
+      expect.closeTo(-0.25),
+      expect.closeTo(0.75),
     ]);
   });
 });

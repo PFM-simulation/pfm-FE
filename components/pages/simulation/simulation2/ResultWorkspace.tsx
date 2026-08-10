@@ -7,12 +7,9 @@ import { Button } from '@/components/ui/button';
 import { ResultExplorerPanel } from '@/components/simulation/results/ResultExplorerPanel';
 import { VtkResultViewer } from '@/components/simulation/viewer/VtkResultViewer';
 import {
-  VTK_SHARED_CONTENT_CACHE_MAX_ENTRIES,
-  VtkRequestCacheProvider,
-} from '@/components/simulation/viewer/VtkRequestCache';
-import {
   DEFAULT_VTK_CACHE_PREFERENCES,
-  getVtkCacheWindowCapacity,
+  getVtkCacheMaxMultiplier,
+  normalizeVtkCachePreferences,
   type VtkCachePreferences,
 } from '@/components/simulation/viewer/vtkCachePreferences';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
@@ -54,10 +51,24 @@ interface ResultWorkspaceProps {
   fieldsAvailable: string[];
   visualizationSplitMode?: VisualizationSplitMode;
   visualizationPaneFields?: Array<string | null>;
+  visualizationPaneFieldOverrides?: Array<string | null>;
+  visualizationPaneLoadingLabels?: Array<string | null>;
   selectedVisualizationPane?: number;
   onSelectedVisualizationPaneChange?: (paneIndex: number) => void;
+  onVisualizationPaneTimestepChange?: (paneIndex: number, timestep: number | null) => void;
+  onVisualizationPaneTimestepRendered?: (
+    paneIndex: number,
+    fieldName: string | null,
+    timestep: number,
+  ) => void;
+  onVisualizationPaneLoadingError?: (
+    paneIndex: number,
+    fieldName: string | null,
+  ) => void;
   onVisualizationSplitCapabilitiesChange?: (capabilities: VisualizationSplitCapabilities) => void;
   vtkCachePreferences?: VtkCachePreferences;
+  onVtkCacheIntervalChange?: (interval: number) => void;
+  onVtkCacheMultiplierChange?: (multiplier: number) => void;
 }
 
 function ResultWorkspaceHeader({
@@ -119,6 +130,10 @@ function ViewerBody({
   fieldsAvailable,
   onFieldChange,
   onFirstTimestepLoaded,
+  externalLoadingLabel,
+  onCurrentTimestepChange,
+  onCurrentTimestepRendered,
+  onExternalLoadingError,
   toolsPortalElement,
   timestepControlsPortalElement,
   viewerChromePortalElement,
@@ -126,6 +141,9 @@ function ViewerBody({
   showViewerChrome = true,
   fillContainer = false,
   cachePreferences,
+  cacheMaxMultiplier,
+  onCacheIntervalChange,
+  onCacheMultiplierChange,
 }: {
   resultId: string | null;
   fieldName: string | null;
@@ -138,7 +156,14 @@ function ViewerBody({
   showViewerChrome?: boolean;
   fillContainer?: boolean;
   cachePreferences: VtkCachePreferences;
+  cacheMaxMultiplier: number;
+  onCacheIntervalChange: (interval: number) => void;
+  onCacheMultiplierChange: (multiplier: number) => void;
   onFirstTimestepLoaded?: () => void;
+  externalLoadingLabel?: string | null;
+  onCurrentTimestepChange?: (timestep: number | null) => void;
+  onCurrentTimestepRendered?: (timestep: number) => void;
+  onExternalLoadingError?: () => void;
 }) {
   const { t } = useOptionalLanguage();
 
@@ -160,6 +185,10 @@ function ViewerBody({
       fieldsAvailable={fieldsAvailable}
       onFieldChange={onFieldChange}
       onFirstTimestepLoaded={onFirstTimestepLoaded}
+      externalLoadingLabel={externalLoadingLabel}
+      onCurrentTimestepChange={onCurrentTimestepChange}
+      onCurrentTimestepRendered={onCurrentTimestepRendered}
+      onExternalLoadingError={onExternalLoadingError}
       preferExternalTools={preferExternalTools}
       toolsPortalElement={toolsPortalElement}
       timestepControlsPortalElement={timestepControlsPortalElement}
@@ -167,6 +196,9 @@ function ViewerBody({
       showViewerChrome={showViewerChrome}
       fillContainer={fillContainer}
       cachePreferences={cachePreferences}
+      cacheMaxMultiplier={cacheMaxMultiplier}
+      onCacheIntervalChange={onCacheIntervalChange}
+      onCacheMultiplierChange={onCacheMultiplierChange}
     />
   );
 }
@@ -206,10 +238,17 @@ export function ResultWorkspace({
   fieldsAvailable,
   visualizationSplitMode = 'single',
   visualizationPaneFields = [],
+  visualizationPaneFieldOverrides = [],
+  visualizationPaneLoadingLabels = [],
   selectedVisualizationPane = 0,
   onSelectedVisualizationPaneChange,
+  onVisualizationPaneTimestepChange,
+  onVisualizationPaneTimestepRendered,
+  onVisualizationPaneLoadingError,
   onVisualizationSplitCapabilitiesChange,
   vtkCachePreferences = DEFAULT_VTK_CACHE_PREFERENCES,
+  onVtkCacheIntervalChange = () => undefined,
+  onVtkCacheMultiplierChange = () => undefined,
 }: ResultWorkspaceProps) {
   const { t } = useOptionalLanguage();
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
@@ -236,6 +275,20 @@ export function ResultWorkspace({
     selectedVisualizationPane,
   );
   const isSplitMode = visualizationSplitMode !== 'single';
+  const cacheMaxMultiplier = getVtkCacheMaxMultiplier();
+  const effectiveVtkCachePreferences = normalizeVtkCachePreferences(
+    vtkCachePreferences,
+    cacheMaxMultiplier,
+  );
+
+  useEffect(() => {
+    if (vtkCachePreferences.multiplier <= cacheMaxMultiplier) return;
+    onVtkCacheMultiplierChange(cacheMaxMultiplier);
+  }, [
+    cacheMaxMultiplier,
+    onVtkCacheMultiplierChange,
+    vtkCachePreferences.multiplier,
+  ]);
 
   useEffect(() => {
     if (selectedPaneIndex !== selectedVisualizationPane) {
@@ -429,7 +482,9 @@ export function ResultWorkspace({
   const renderViewerPane = (paneIndex: number) => {
     const paneLabel = paneLabels[paneIndex] ?? `Pane ${paneIndex + 1}`;
     const isSelected = selectedPaneIndex === paneIndex;
-    const paneFieldName = visualizationPaneFields[paneIndex] ?? selectedResultField;
+    const paneFieldName = visualizationPaneFieldOverrides[paneIndex]
+      ?? visualizationPaneFields[paneIndex]
+      ?? selectedResultField;
 
     return (
       <div
@@ -458,9 +513,22 @@ export function ResultWorkspace({
           timestepControlsPortalElement={isSelected ? visualizationTimestepControlsPortalElement : null}
           viewerChromePortalElement={isSelected && isSplitMode ? visualizationChromePortalElement : undefined}
           onFirstTimestepLoaded={onFirstTimestepLoaded}
+          externalLoadingLabel={visualizationPaneLoadingLabels[paneIndex] ?? null}
+          onCurrentTimestepChange={timestep => {
+            onVisualizationPaneTimestepChange?.(paneIndex, timestep);
+          }}
+          onCurrentTimestepRendered={timestep => {
+            onVisualizationPaneTimestepRendered?.(paneIndex, paneFieldName, timestep);
+          }}
+          onExternalLoadingError={() => {
+            onVisualizationPaneLoadingError?.(paneIndex, paneFieldName);
+          }}
           showViewerChrome={!isSplitMode || isSelected}
           fillContainer
-          cachePreferences={vtkCachePreferences}
+          cachePreferences={effectiveVtkCachePreferences}
+          cacheMaxMultiplier={cacheMaxMultiplier}
+          onCacheIntervalChange={onVtkCacheIntervalChange}
+          onCacheMultiplierChange={onVtkCacheMultiplierChange}
         />
         {isSplitMode && (
           <span className="pointer-events-none absolute right-2 top-2 z-30 max-w-[calc(100%-1rem)] truncate rounded-full border border-white/15 bg-slate-950/70 px-2.5 py-1 text-xs font-medium text-white/90 shadow-sm backdrop-blur">
@@ -482,17 +550,6 @@ export function ResultWorkspace({
   const splitColumnMax = Math.round(clampVisualizationColumnSplitPercent(100, splitSurfaceSize.width));
   const splitRowMin = Math.round(clampVisualizationRowSplitPercent(0, splitSurfaceSize.height));
   const splitRowMax = Math.round(clampVisualizationRowSplitPercent(100, splitSurfaceSize.height));
-  const vtkWindowCapacity = getVtkCacheWindowCapacity(vtkCachePreferences);
-  const splitPaneMultiplier = visualizationSplitMode === 'split-4'
-    ? 4
-    : visualizationSplitMode === 'split-2'
-      ? 2
-      : 1;
-  const vtkSharedCacheMaxEntries = Math.max(
-    VTK_SHARED_CONTENT_CACHE_MAX_ENTRIES,
-    vtkWindowCapacity * splitPaneMultiplier * 16,
-  );
-
   const viewerContent = (() => {
     if (visualizationSplitMode === 'single') {
       return (
@@ -606,9 +663,7 @@ export function ResultWorkspace({
               />
             )}
             <div ref={viewerSurfaceRef} className="min-h-0 flex-1">
-              <VtkRequestCacheProvider maxContentEntries={vtkSharedCacheMaxEntries}>
-                {viewerContent}
-              </VtkRequestCacheProvider>
+              {viewerContent}
             </div>
           </div>
         </section>

@@ -31,7 +31,8 @@ import { ApiError } from '@/lib/apiClient';
 
 describe('admin tab presenters', () => {
   it('renders node monitoring without owning query logic', () => {
-    render(
+    const onRefresh = vi.fn();
+    const { rerender } = render(
       <AdminOverviewPanel
         count={{
           data: {
@@ -68,14 +69,48 @@ describe('admin tab presenters', () => {
           isFetching: false,
         }}
         isRefreshing={false}
-        onRefresh={vi.fn()}
+        onRefresh={onRefresh}
+        healthStatus="needs-attention"
       />,
     );
 
     expect(screen.getByText('System Node Monitoring')).toBeInTheDocument();
+    expect(screen.getByRole('status', { name: 'Health Check: 확인 필요' })).toBeInTheDocument();
     expect(screen.getByText('Node CPU Usage')).toBeInTheDocument();
     expect(screen.getByText('i001')).toBeInTheDocument();
     expect(screen.getByText('80.0%')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <AdminOverviewPanel
+        count={{
+          data: { totalNodes: 27, checkedAt: '2026-07-06T00:00:00.000Z' },
+          error: null,
+          isError: false,
+          isLoading: false,
+          isFetching: false,
+        }}
+        cpuUsage={{
+          data: {
+            totalNodes: 1,
+            checkedAt: '2026-07-06T00:00:00.000Z',
+            reservedCpusPerNode: 2,
+            nodes: [],
+          },
+          error: null,
+          isError: false,
+          isLoading: false,
+          isFetching: false,
+        }}
+        isRefreshing={false}
+        onRefresh={onRefresh}
+        healthStatus="healthy"
+      />,
+    );
+
+    expect(screen.getByRole('status', { name: 'Health Check: 정상' })).toBeInTheDocument();
+    expect(screen.queryByText('확인 필요')).not.toBeInTheDocument();
   });
 
   it('emits account request review and pagination intents', () => {
@@ -131,6 +166,9 @@ describe('admin tab presenters', () => {
       loginId: 'lovelace',
       name: 'Ada Lovelace',
       organization: 'PFM Lab',
+      email: 'ada@pfm.test',
+      emailVerified: true,
+      emailVerifiedAt: '2026-06-12T00:00:00.000Z',
       role: 'admin',
       status: 'active',
       createdAt: '2026-06-12T00:00:00.000Z',
@@ -165,6 +203,7 @@ describe('admin tab presenters', () => {
         organization: 'PFM Lab',
         email: 'a@b.io',
         emailVerified: true,
+        emailVerifiedAt: '2026-06-12T00:00:00.000Z',
         role: 'user',
         status: 'active',
         createdAt: '2026-06-12T00:00:00.000Z',
@@ -176,6 +215,7 @@ describe('admin tab presenters', () => {
         organization: 'PFM Lab',
         email: 'researcher-with-a-long-address@example.com',
         emailVerified: false,
+        emailVerifiedAt: null,
         role: 'user',
         status: 'active',
         createdAt: '2026-06-12T00:00:00.000Z',
@@ -332,6 +372,8 @@ describe('admin tab presenters', () => {
     const job: JobSummary = {
       jobId: 'job-1',
       status: 'running',
+      title: 'Running job',
+      description: null,
       mpiNodes: ['node-a'],
       mpiProcesses: 16,
       submittedAt: '2026-06-12T00:00:00.000Z',
@@ -346,6 +388,9 @@ describe('admin tab presenters', () => {
       progress: 50,
       currentStep: 'solving',
       errorMessage: null,
+      parameterSnapshot: null,
+      finalParameterSnapshot: null,
+      inputFile: null,
     };
     const event: JobEvent = {
       eventId: 'event-1',
@@ -552,6 +597,7 @@ describe('admin tab presenters', () => {
         visualizationControlForm={{
           field: '',
           colormap: '',
+          viewAngle: '',
           timestep: '',
           deltaAzimuth: '',
           deltaElevation: '',
@@ -563,6 +609,7 @@ describe('admin tab presenters', () => {
         screenshotForm={{
           width: '',
           height: '',
+          transparent: false,
         }}
         downloadResultFile={{ error: null, isError: false, isPending: false }}
         createVisualization={

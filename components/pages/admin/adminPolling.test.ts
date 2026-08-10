@@ -11,6 +11,8 @@ function job(status: JobSummary['status']): JobSummary {
   return {
     jobId: `job-${status}`,
     status,
+    title: `job-${status}`,
+    description: null,
     mpiNodes: [],
     mpiProcesses: null,
     submittedAt: '2026-06-11T00:00:00.000Z',

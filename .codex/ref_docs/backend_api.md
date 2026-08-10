@@ -69,11 +69,12 @@
 - 사용자 상태: `active`, `inactive`
 - 대화 세션 상태: `active`, `closed`
 - 메시지 역할: `user`, `assistant`, `system`
+- 메시지 처리 상태: `pending`, `completed`, `failed`
 - 시뮬레이션 상태: `draft`, `ready`, `queued`, `running`, `completed`, `failed`
 - 실행 작업 상태: `submitted`, `pending`, `running`, `completed`, `failed`, `cancelled`
 - 결과 상태: `completed`, `failed`
 - 결과 파일 타입: `input`, `output`, `log`, `metadata`, `image`, `other`
-- 시각화 상태: `created`, `active`, `closed`, `failed`
+- 시각화 상태: `created`, `active`, `closing`, `closed`, `failed`
 - CMS 리소스 이름: `notices`, `gallery`, `publications`, `projects`, `members`, `alumni`, `popups`
 - 피드백 form 질문 컬럼 데이터 타입: `text`, `number`, `boolean`, `datetime`, `json`
 
@@ -394,6 +395,12 @@ Error:
 Request Header:
 - `Authorization: Bearer {accessToken}` (`string`, required): JWT access token
 
+Request Path:
+- 없음
+
+Request Query:
+- 없음
+
 Request Body:
 - `refreshToken` (`string`, optional): 폐기할 opaque refresh token
 
@@ -414,6 +421,12 @@ Status Code:
 - `200`: 로그아웃 처리 성공
 - `401`: access token 인증 실패
 - `403`: 비활성 계정
+- `422`: 요청 본문 형식 오류
+
+Error:
+- `UNAUTHORIZED`: 인증 헤더 또는 JWT 검증 실패
+- `FORBIDDEN`: 비활성 계정
+- FastAPI/Pydantic validation detail: `refreshToken` 필드 타입 오류. 애플리케이션 `error.code`가 아니라 프레임워크 `detail` 배열 형식이다.
 
 구현 규칙:
 - refresh token이 전달되면 해당 token 해시의 `revoked_at` 을 설정한다.
@@ -1070,7 +1083,7 @@ Response Fields:
 - canonical 후보는 `PFM_LOCAL_PARAMETER_VALIDATION_ENABLED`와 무관하게 root/item shape, family/case, SHA-256 형식, identity 중복, runtime literal 안전성을 검증한다. 내부 `_legacyMigrationRequestFingerprint`, unknown contract, canonical·legacy 혼합은 `422 VALIDATION_ERROR`이며 zero-write다. API 서버는 전체 143개 identity나 최신 Lab version 일치를 강제하지 않으며 Lab 제출 경계가 최종 검증한다.
 - canonical 응답은 `canRun=true`이고 `missingFields=[]`일 때만 `ready`, `isExecutable=true`로 parameter/final snapshot과 preview를 함께 저장한다. false이거나 누락 목록이 있으면 `draft`, `isExecutable=false`로 저장하고 final/preview를 제거하며 `missingFields`를 영속화한다. false인데 목록이 비면 내부 `llmValidation`을 사용한다.
 - 저장된 공개 canonical snapshot과 동일한 유효 canonical `parameter`를 `canRun=false`, `missingFields=[]`로 echo하면 `unchanged_parameter_echo` no-op으로 기존 ready/final/preview를 유지한다. 이 no-op은 canonical에만 적용하며 동일 legacy echo는 기존 legacy 갱신 경로를 사용한다. canonical 상태에 legacy 응답이 오면 `canonical_contract_downgrade`로 write를 차단하고 안전한 assistant 문구를 반환한다.
-- legacy `SimulationParameter` flat shape는 먼저 nested typed 구조로 정규화하고 로컬 typed missing 계산과 설정된 `SimulationPayloadPreprocessor`를 적용한다. 이어 현재 dictionary와 선택된 reference template으로 canonical snapshot을 만든 뒤, LLM 결과와 함께 최초 row 기준 full-snapshot CAS 한 번으로 저장한다. 저장된 case가 없거나 알 수 없으면 고정 reference `alsi_dendritic`을 사용한다. 변환 실패 시 simulation row는 갱신하지 않는다.
+- legacy `SimulationParameter` flat shape는 먼저 nested typed 구조로 정규화하고 로컬 typed missing 계산과 설정된 `SimulationPayloadPreprocessor`를 적용한다. 명시적 `alloySystem`이 없어 composition에서 표시값을 만들 때는 solvent와 모든 solute 원소 identifier를 저장 순서와 표기 그대로 연결하며 앞의 두 원소만 남기거나 Title Case로 축약하지 않는다. 이어 현재 dictionary와 선택된 reference template으로 canonical snapshot을 만든 뒤, LLM 결과와 함께 최초 row 기준 full-snapshot CAS 한 번으로 저장한다. 저장된 case가 없거나 알 수 없으면 고정 reference `alsi_dendritic`을 사용한다. 변환 실패 시 simulation row는 갱신하지 않는다.
 - 최신 worker 응답에서는 `task_type`, `validation_status`, `backend_action`, `duplicate_pending_state` 를 public JSON 으로 받지 않는다. API 서버는 신규 LLM proxy 응답에서 제거된 metadata 를 해석하거나 새 pending action 으로 복원하지 않는다.
 - proxy가 HTTP `200`으로 반환하는 worker 연결 실패 fallback(`canRun=false`, `parameter=<요청 param>`, `missingFields=[]`, `llmResponse="worker 서버 연결 실패"`)은 정상 파라미터 응답과 분리한다. 이 응답의 `parameter` 는 시뮬레이션 cache 저장 후보로 사용하지 않으며 기존 초안, 실행 가능 상태와 status를 유지한다.
 - worker의 `WorkerErrorResponse` 또는 proxy 자체 `ProxyErrorResponse`가 4xx/5xx로 반환되면 정상 네 필드 DTO로 해석하지 않는다. body에 제공된 `requestId`, `errorCode`, 세부 오류 개수와 field만 구조화 로그에 남기고 기존 LLM 실패 fallback 정책을 적용한다. body에 `requestId`가 없는 proxy 자체 오류는 현재 요청의 공통 `request_id`와 upstream 응답 header 로그로 추적한다.
@@ -1472,6 +1485,127 @@ Error:
 - `UPSTREAM_LAB_ERROR`: Lab catalog source 조회 실패
 - `UPSTREAM_LAB_CONTRACT_ERROR`: Lab catalog 응답 shape, count, 정렬 또는 파일명 불변식 위반
 
+## GET /api/v1/thermodynamic-databases/{tdbFile}/preview
+
+설명:
+현재 Lab catalog에 있는 선택 TDB 파일의 원문을 UTF-8 text와 원본 metadata로 반환한다. 이 API는 TDB 파일을 DB에 저장하거나 수정하지 않는 read-only proxy이며, 실행 template·alloy family와의 과학적 호환성을 추론하지 않는다.
+
+Request Path:
+- `tdbFile` (`string`, required): 목록 API가 반환한 exact `.TDB` 또는 `.TXT` 파일명. 경로 구분자, 줄바꿈, 앞뒤 공백을 포함한 값은 Lab 호출 전에 찾을 수 없음으로 처리한다.
+
+Request Query:
+- 없음
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+
+```json
+{
+  "tdbFile": "Al2022_GIGA_pycalphad.TXT",
+  "content": "ELEMENT AL ...",
+  "contentEncoding": "utf-8",
+  "mediaType": "text/plain",
+  "sizeBytes": 1048576
+}
+```
+
+Response Fields:
+- `tdbFile`: 요청한 exact TDB 파일명
+- `content`: source bytes를 변형 없이 UTF-8로 decode한 전체 TDB text
+- `contentEncoding`: 항상 `utf-8`
+- `mediaType`: 항상 `text/plain`
+- `sizeBytes`: 원본 TDB 파일의 byte 크기
+
+현재 구현 규칙:
+- API 서버는 공개 Lab Gateway `GET /api/v1/thermodynamic-databases/{tdb_file}/preview`를 API key, 고정 30초 timeout과 조회 재시도 정책으로 호출한다.
+- 외부 요청 path의 파일명은 단일 path segment인지 검증한 뒤 URL encoding하며, Lab response의 `tdb_file`이 요청값과 정확히 같아야 한다.
+- Lab snake_case field를 공개 camelCase DTO로 변환하고, `contentEncoding`, `mediaType`, `sizeBytes == len(content UTF-8 bytes)`를 포함한 exact response shape를 검증한다.
+- 운영 로그에는 `tdb_file`, `size_bytes`만 기록하며 TDB 원문은 기록하지 않는다.
+
+Status Code:
+- `200`: 조회 및 upstream 계약 검증 성공
+- `401`: 인증 실패
+- `404`: 안전하지 않거나 현재 Lab catalog에 없는 TDB 파일
+- `502`: Lab source 실패 또는 응답 계약 불일치
+- `503`: Lab Gateway 연결 실패, timeout, Lab `503` 또는 adapter 응답 부재
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `THERMODYNAMIC_DATABASE_NOT_FOUND`: 안전하지 않은 파일명 또는 Lab preview `404`
+- `LAB_THERMODYNAMIC_DATABASE_UNAVAILABLE`: Lab TDB 상세 정보를 일시적으로 조회할 수 없거나 adapter 응답 객체를 확인할 수 없음
+- `UPSTREAM_LAB_ERROR`: Lab TDB preview source 조회 실패
+- `UPSTREAM_LAB_CONTRACT_ERROR`: Lab preview의 root shape, 파일명, encoding, media type 또는 byte 크기 불변식 위반
+
+## GET /api/v1/thermodynamic-databases/{tdbFile}/capabilities
+
+설명:
+선택 TDB가 선언한 전체 원소와 상, 그리고 각 상이 허용하는 원소 목록을 반환한다. 응답은 TDB 선언의 read-only view이며, 특정 simulation template 또는 alloy가 과학적으로 호환되는지 보증하지 않는다.
+
+Request Path:
+- `tdbFile` (`string`, required): 목록 API가 반환한 exact `.TDB` 또는 `.TXT` 파일명. preview와 같은 안전한 단일 path segment 조건을 적용한다.
+
+Request Query:
+- 없음
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+
+```json
+{
+  "tdbFile": "Al2022_GIGA_pycalphad.TXT",
+  "elementCount": 3,
+  "elements": ["AL", "SI", "MG"],
+  "phaseCount": 2,
+  "phases": ["LIQUID:L", "FCC_A1"],
+  "phaseCapabilities": [
+    {
+      "phase": "LIQUID:L",
+      "elementCount": 3,
+      "elements": ["AL", "SI", "MG"]
+    },
+    {
+      "phase": "FCC_A1",
+      "elementCount": 2,
+      "elements": ["AL", "SI"]
+    }
+  ]
+}
+```
+
+Response Fields:
+- `tdbFile`: 요청한 exact TDB 파일명
+- `elementCount`: `elements` 길이
+- `elements`: TDB `ELEMENT` 선언 순서의 unique 원소 identifier 목록. `VA`, `/-`는 포함하지 않으며 API 서버는 대소문자나 별칭을 변환하지 않는다.
+- `phaseCount`: `phases` 길이
+- `phases`: TDB `PHASE` 선언 순서의 unique phase identifier 목록. `LIQUID:L` 같은 optional `:type` suffix를 포함한 TDB 원문 token을 그대로 유지한다.
+- `phaseCapabilities`: `phases`와 같은 순서의 상별 capability 목록
+- `phaseCapabilities[].phase`: 대응하는 상의 원문 identifier. `phases`의 같은 위치 값과 정확히 일치하며 type suffix를 제거하지 않는다.
+- `phaseCapabilities[].elementCount`: 해당 상 `elements` 길이
+- `phaseCapabilities[].elements`: 해당 상이 `CONSTITUENT` 또는 `CONST` 선언에서 허용하는 TDB 전체 원소의 unique 목록. root `elements`의 원문 identifier를 그대로 참조한다.
+
+현재 구현 규칙:
+- API 서버는 공개 Lab Gateway `GET /api/v1/thermodynamic-databases/{tdb_file}/capabilities`를 API key, 고정 30초 timeout과 조회 재시도 정책으로 호출한다.
+- Lab snake_case field를 공개 camelCase DTO로 변환하되 원소와 phase identifier 값은 대소문자·별칭 정규화나 type suffix 제거 없이 보존한다. root·상 capability의 exact field set, count/array 길이, unique identifier, `phaseCapabilities`와 `phases`의 순서·값 일치, 상별 원소의 전체 `elements`에 대한 exact identifier 포함 관계를 검증한다.
+- 운영 로그에는 TDB 파일명과 원소·상 count만 기록하며 원소/상 전체 목록은 기록하지 않는다.
+
+Status Code:
+- `200`: 조회 및 upstream 계약 검증 성공
+- `401`: 인증 실패
+- `404`: 안전하지 않거나 현재 Lab catalog에 없는 TDB 파일
+- `502`: Lab source 실패 또는 응답 계약 불일치
+- `503`: Lab Gateway 연결 실패, timeout, Lab `503` 또는 adapter 응답 부재
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `THERMODYNAMIC_DATABASE_NOT_FOUND`: 안전하지 않은 파일명 또는 Lab capabilities `404`
+- `LAB_THERMODYNAMIC_DATABASE_UNAVAILABLE`: Lab TDB 상세 정보를 일시적으로 조회할 수 없거나 adapter 응답 객체를 확인할 수 없음
+- `UPSTREAM_LAB_ERROR`: Lab TDB capabilities source 조회 실패
+- `UPSTREAM_LAB_CONTRACT_ERROR`: Lab capabilities의 root shape, count, 순서, 상별 원소 참조 불변식 위반
+
 ## POST /api/v1/simulations
 
 설명:
@@ -1619,6 +1753,7 @@ Response Fields:
 Status Code:
 - `200`: 조회 성공
 - `401`: 인증 실패
+- `422`: `page` 또는 `size` 쿼리 형식·범위 오류
 
 Error:
 - `UNAUTHORIZED`: 인증 실패
@@ -2104,7 +2239,7 @@ Response Fields:
 - 초안 저장 단계에서 `inputTemplate`의 `aluminum`/`ndfeb` family와 원소·조성·phase 조합을 레거시 규칙으로 검증한다.
 - optional override가 생략되거나 `null` 이면 선택 case의 baseline을 유지하며, API 서버가 과거 전역 default로 값을 합성하지 않는다.
 - 자동 보정된 값은 `parameters` / `composition` 응답에 그대로 반영되고 `warnings` 에 어떤 보정이 일어났는지 기록된다.
-- 보정 불가능한 위반(예: `LIQUID:S` 입력, `gridSize % mpiPartition != 0`, `interfaceWidth` 가 2~6 밖, 개별 solute가 finite `[0,1)` 또는 합 `<1` 계약을 위반)은 `422 VALIDATION_ERROR` 로 거부한다.
+- 보정 불가능한 위반(예: `LIQUID:S` 입력, `gridSize % mpiPartition != 0`, `interfaceWidth` 가 2~6 밖, 개별 solute가 finite `[0,1)` 또는 합 `<1` 계약을 위반, 서로 다른 solute key가 공백 제거·대문자 변환 후 같은 기호로 충돌)은 `422 VALIDATION_ERROR` 로 거부한다. 정규화 충돌의 `details.reason`은 `duplicate_normalized_symbol`이며 `normalizedSymbol`, `conflictingSymbols`를 함께 반환한다.
 
 Status Code:
 - `200`: 수정 성공
@@ -2331,7 +2466,7 @@ Validation Details Fields:
 - `source`: 검증 오류를 반환한 시스템, 현재는 `lab-server`
 - `upstreamStatus`: 업스트림 HTTP 상태 코드
 - `upstreamErrorType`: 내부 업스트림 실패 분류값
-- `upstreamDetail`: Lab 422 응답의 원본 `detail`. endpoint에 따라 배열, 문자열 또는 객체일 수 있으며 형태를 바꾸지 않고 보존한다.
+- `upstreamDetail`: Lab 422 응답의 `detail`. endpoint에 따라 배열, 문자열 또는 객체일 수 있으며 컨테이너 형태는 보존한다. 다만 credential, canonical parameter runtime literal, 내부 경로·URL, 비공개 Trame session ID는 응답 전에 정제한다.
 - `invalidFields`: 프론트에서 강조 표시할 필드 이름 목록
 - `validationErrors[]`: 필드별 상세 검증 오류 목록
 - `validationErrors[].field`: 내부 camelCase 기준 필드 이름
@@ -2340,7 +2475,7 @@ Validation Details Fields:
 - `validationErrors[].message`: 업스트림 검증 메시지
 - `validationErrors[].actual`: 실제 전송된 값
 - `validationErrors[].minimum` / `maximum`: 업스트림이 제공한 제약값
-- `validationErrors[].upstreamDetail`: FastAPI 표준 `loc/msg/type` 형태가 아닌 문자열·객체 detail을 정규화할 때 함께 보존하는 원본 값
+- `validationErrors[].upstreamDetail`: FastAPI 표준 `loc/msg/type` 형태가 아닌 문자열·객체 detail을 정규화할 때 함께 보존하는 정제된 upstream 값
 - Lab의 `input_template_version` 오류 위치는 공개 `inputTemplateVersion` 필드로, `parameter_dictionary_version`은 `parameterDictionaryVersion`으로, `tdb_file`은 `tdbFile`로 매핑한다.
 
 Response `502 Bad Gateway`:
@@ -2429,6 +2564,7 @@ Response Fields:
 
 현재 구현 규칙:
 - `sync=true` 이면 시뮬레이션에 연결된 각 `labJobId` 기준으로 랩서버 HTTP 상태 상세(Gateway `GET /api/v1/users/{userUuid}/simulations/{labJobId}`)를 조회해 실행 상태와 MPI 자원 정보를 동기화한다. 랩서버 응답이 `response`/`data` 로 감싸진 경우 상위 `status` 보다 내부 `state` 를 실제 실행 상태로 우선한다.
+- 로컬 job이 이미 `completed` 또는 `failed`이고 MPI snapshot이 있어도 `sync=true`는 상태 상세를 다시 조회한다. Lab이 서로 다른 terminal 상태를 반환하면 job, 최신 실행의 부모 시뮬레이션, job event를 함께 교정한다. stale non-terminal 응답은 기존 terminal snapshot을 되돌리지 않는다.
 - `sync=false` 이면 랩서버를 호출하지 않고 `simulation_jobs` 캐시만 반환한다.
 - 직전 랩서버 상태 상세 동기화에서 `502`, `503`, `504`, `530` 같은 일시 업스트림 실패가 발생한 `jobId` 는 짧은 메모리 쿨다운 동안 재동기화를 건너뛰고 DB 캐시를 반환할 수 있다.
 - 결과 메타데이터(output summary/fields/log/basic) 동기화는 비싼 작업이므로 본 엔드포인트에서는 수행하지 않으며, 결과 도메인 엔드포인트(`GET /simulations/{id}/results` 등)에서만 발생한다. 결과 도메인 동기화도 이미 가져온 랩서버 status 가 `running`/`pending` 이면 active job 과 부모 시뮬레이션 상태를 함께 보정한다.
@@ -2585,7 +2721,7 @@ Response Fields:
 - `parameterSnapshot`, `finalParameterSnapshot`, `inputFile` 은 `simulation_jobs` 에 저장된 제출 시점 snapshot 을 반환한다. `inputFile`은 outbound request이며 실제 `AA_PFM_input.TXT`는 Lab Server가 생성한다. 마이그레이션 이전 job은 snapshot 컬럼이 `NULL`일 수 있으므로 해당 필드는 `null`일 수 있다.
 - `title`, `description`은 Lab 상태와 독립적인 API 서버 Job metadata다. 기존 행의 제목이 비어 있으면 조회 응답에서 `jobId`를 제목으로 사용한다.
 - 직전 랩서버 상태 상세 동기화에서 `502`, `503`, `504`, `530` 같은 일시 업스트림 실패가 발생한 `jobId` 는 짧은 메모리 쿨다운 동안 재동기화를 건너뛰고 DB 캐시를 반환할 수 있다.
-- 이미 `completed`, `failed`, `cancelled`로 확정된 job에 MPI snapshot이 없어서 상태 상세를 다시 조회하더라도 stale `pending`/`building`/`running`/`stopping` 응답으로 terminal 상태를 되돌리지 않는다. 이 경우 기존 `status`, `progress`, `currentStep`, `errorMessage`, lifecycle 시각과 terminal `latestProgressData`를 보존하고, 타입과 값이 검증된 `mpiNodes`/`mpiProcesses`만 보강한다. 부모 시뮬레이션 상태도 non-terminal로 회귀시키지 않는다.
+- 로컬 job이 이미 `completed` 또는 `failed`이고 MPI snapshot이 있어도 `sync=true`는 상태 상세를 다시 조회한다. Lab이 서로 다른 terminal 상태를 반환하면 Lab 값을 기준으로 job 상태와 snapshot을 교정하고, 해당 job이 최신 실행이면 부모 시뮬레이션 상태도 조건부 갱신 규칙으로 보정하며 job event를 남긴다. stale `pending`/`building`/`running`/`stopping` 응답은 기존 terminal `status`, `progress`, `currentStep`, `errorMessage`, lifecycle 시각과 `latestProgressData`를 보존하고, 타입과 값이 검증된 `mpiNodes`/`mpiProcesses`만 보강한다. 로컬 `cancelled`는 사용자 취소 상태 보호를 위해 상태 상세 재조회 대상에서 제외한다.
 - 결과 메타데이터(output summary/fields/log/basic) 동기화는 본 엔드포인트에서 수행하지 않는다. 결과는 사용자가 결과 도메인 엔드포인트(`GET /results/{resultId}` 등)를 조회할 때 동기화된다.
 - `resultId` 는 응답 시점에 `simulation_results` 테이블에서 `job_id` 로 조회한 값이다. 결과 레코드가 아직 만들어지지 않았으면 `null` 이며, 이 경우 클라이언트는 `GET /api/v1/simulations/{simulationId}/results` 또는 `GET /api/v1/results/{resultId}` 호출로 결과 생성을 트리거하고 후속 폴링으로 기다린다.
 - 부모 시뮬레이션 상태는 최신 실행 작업만 대표한다. 과거 job 상세 동기화는 해당 job 캐시만 갱신하고 최신 실행에서 결정된 시뮬레이션 상태를 덮어쓰지 않는다.
@@ -2953,9 +3089,26 @@ Request Query:
 - binary, JSON이 아닌 text, JSON object가 아닌 메시지는 원문 대신 `type="error"`, `code="UPSTREAM_MESSAGE_FORMAT_ERROR"`인 공개 JSON으로 변환한다.
 - 초기 scalar snapshot의 `data`는 배열일 수 있고 이후 delta의 `data`는 단일 객체일 수 있으므로 프론트는 두 shape를 모두 처리한다.
 
+Response Messages:
+- 서버에서 전달하는 모든 정상·오류 메시지는 JSON object다.
+- 공개 메시지의 공통 식별자는 `jobId`, `simulationId`이며, 나머지 허용 필드는 위 type별 계약을 따른다.
+- 클라이언트가 보내는 subscribe/ping/control JSON은 API 서버가 응답 DTO로 변환하지 않고 업스트림으로 전달한다.
+
 Handshake Failure:
 - `1008`: 인증 실패, 접근 권한 없음, 실행 작업 없음, `labJobId` 없음
 - `1013`: 업스트림 랩 모니터링 WebSocket 연결 실패
+
+Status Code:
+- `101`: 인증·접근 권한·실행 연결 정보 검증을 통과해 WebSocket handshake를 수락함
+
+Error:
+- `UNAUTHORIZED`: JWT access token 인증 실패. close code `1008`
+- `FORBIDDEN`: 실행 작업 접근 권한 없음. close code `1008`
+- `NOT_FOUND`: 실행 작업 없음. close code `1008`
+- `CONFLICT`: 연결할 `labJobId` 없음. close code `1008`
+- `UPSTREAM_NOT_FOUND`: 업스트림 handshake가 `404`를 반환함. 공개 error JSON 전송 후 close code `1013`
+- `UPSTREAM_EARLY_CLOSE`: 업스트림이 정상 relay 시작 전에 연결을 종료함. 공개 error JSON 전송 후 close code `1013`
+- `UPSTREAM_UNAVAILABLE`: 모니터 URL 누락 또는 그 밖의 업스트림 연결 실패·재시도 소진. 공개 error JSON 전송 후 close code `1013`
 
 업스트림 실패 메시지 예시:
 
@@ -2992,7 +3145,7 @@ Request Path:
 - `jobId` (`string`, required): 실행 작업 UUID
 
 Request Query:
-- 없음
+- `sync` (`boolean`, optional, default `true`): `true`이면 응답 전에 랩서버 HTTP 상태 상세를 조회해 상태·진행 정보·MPI 자원과 파생 이벤트를 동기화하고, `false`이면 저장된 이벤트만 조회한다.
 
 Request Body:
 - 없음
@@ -3484,6 +3637,172 @@ Error:
 - `NOT_FOUND`: 결과, 연결된 랩서버 작업, field, timestep 또는 시각화 파일 없음
 - `UPSTREAM_REQUEST_ERROR`: 처리되지 않은 랩서버 연동 실패
 
+## POST /api/v1/results/{resultId}/derived-outputs/dohyen
+
+설명:
+terminal 상태(`completed` 또는 `stopped`)인 일반 시뮬레이션 결과에서 사용자가 선택한 실제 output timestep 하나를 Dohyen 심화 분석 도구에 비동기로 요청한다. `stopped` 작업은 선택 timestep의 입력 artifact 검증을 통과해야 한다. 이 요청은 기존 simulation, job, result 레코드와 일반 시각화 세션을 수정하거나 취소하지 않는다.
+
+Request Path:
+- `resultId` (`string`, required): 결과 UUID
+
+Request Query:
+- 없음
+
+Request Body:
+
+```json
+{
+  "outputTimestep": 10000
+}
+```
+
+- `outputTimestep` (`integer`, required, `>= 0`): 분석할 원본 결과의 실제 output timestep label. 배열 index나 물리 시간이 아니다.
+
+Response `202 Accepted`:
+
+```json
+{
+  "outputTimestep": 10000,
+  "physicalTime": 0.444458924107473,
+  "status": "queued",
+  "createdAt": "2026-08-04T00:00:00Z",
+  "updatedAt": "2026-08-04T00:00:00Z",
+  "startedAt": null,
+  "completedAt": null,
+  "errorCode": null,
+  "errorMessage": null
+}
+```
+
+Response Fields:
+- `outputTimestep`: 요청한 원본 output timestep label
+- `physicalTime`: 원본 output의 물리 경과 시간. Lab 응답에 없으면 `null`
+- `status`: `queued`, `running`, `completed`, `failed` 중 하나
+- `createdAt`, `updatedAt`: Lab이 제공한 필수 분석 lifecycle 시각
+- `startedAt`, `completedAt`: Lab이 제공한 선택 분석 lifecycle 시각. 값이 없으면 `null`
+- `errorCode`, `errorMessage`: `failed` 상태에서 Lab이 제공한 오류 정보. 내부 경로·자격 증명·비공개 식별자는 제거한다.
+
+현재 구현 규칙:
+- 결과 접근 권한과 결과에 연결된 Lab 실행 작업 식별자를 먼저 검증한다.
+- API 서버는 Lab Gateway `POST /api/v1/pfm/users/{user_uuid}/simulations/{lab_job_id}/derived-outputs/dohyen`에 `{ "output_timestep": <outputTimestep> }`만 전송한다.
+- Lab Server가 원본 작업의 terminal 상태와, `stopped` 작업의 선택 timestep 입력 artifact를 검증한다. API 서버는 로컬 완료 상태만으로 요청을 차단하지 않는다.
+- 원격 분석 작업 생성은 자동 재시도하지 않는다. timeout 또는 응답 유실 시 새 분석을 추정해 재요청하지 않고 오류로 반환한다.
+- Lab의 `simulation_id`, `tool`, source timestep, status/content URL, provenance는 요청 대상과 계약이 일치하는지 검증에만 사용하며 공개 응답에는 포함하지 않는다.
+- lifecycle 상태는 DB에 저장하지 않는다. 이후 상태·본문 조회는 같은 `resultId`와 `outputTimestep`으로 Lab을 다시 호출한다.
+
+Status Code:
+- `202`: 분석 요청 수락
+- `401`: 인증 실패
+- `403`: 접근 권한 없음
+- `404`: 결과, 연결된 Lab 작업 또는 선택 timestep 없음
+- `409`: 원본 simulation이 `completed` 또는 `stopped` 상태가 아니거나, `stopped` 작업의 선택 timestep artifact 검증에 실패함
+- `422`: 요청 본문 형식 오류
+- `502`: Lab 분석 요청 또는 응답 계약 검증 실패
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 접근 권한 없음
+- `NOT_FOUND`: 결과, Lab 작업 또는 timestep 없음
+- `CONFLICT`: 원본 결과가 분석 가능한 상태가 아님
+- `UPSTREAM_LAB_ERROR`: Lab 분석 요청 실패
+
+## GET /api/v1/results/{resultId}/derived-outputs/dohyen/{outputTimestep}
+
+설명:
+선택한 원본 output timestep의 Dohyen 심화 분석 lifecycle 상태를 조회한다.
+
+Request Path:
+- `resultId` (`string`, required): 결과 UUID
+- `outputTimestep` (`integer`, required, `>= 0`): 원본 결과의 실제 output timestep label
+
+Request Query:
+- 없음
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+- `POST /api/v1/results/{resultId}/derived-outputs/dohyen`의 lifecycle 응답과 동일한 JSON 구조를 반환한다.
+
+현재 구현 규칙:
+- API 서버는 결과 소유권을 확인한 뒤 Lab Gateway `GET /api/v1/pfm/users/{user_uuid}/simulations/{lab_job_id}/derived-outputs/dohyen/{output_timestep}`를 호출한다.
+- upstream `simulation_id`, `tool=dohyen`, source timestep, status/content URL, provenance와 nullable lifecycle/error field의 타입을 검증한 뒤 공개 allowlist만 camelCase DTO로 변환한다.
+- 이 조회는 일반 simulation, 실행 작업, 결과 파일 카탈로그와 DB 상태를 변경하지 않는다.
+
+Status Code:
+- `200`: 상태 조회 성공
+- `401`: 인증 실패
+- `403`: 접근 권한 없음
+- `404`: 결과, 연결된 Lab 작업 또는 Dohyen 분석 요청 없음
+- `502`: Lab 상태 조회 또는 응답 계약 검증 실패
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 접근 권한 없음
+- `NOT_FOUND`: 결과, Lab 작업 또는 Dohyen 분석 없음
+- `UPSTREAM_LAB_ERROR`: Lab 분석 상태 조회 실패
+
+## GET /api/v1/results/{resultId}/derived-outputs/dohyen/{outputTimestep}/content
+
+설명:
+완료된 Dohyen 분석의 전용 PVTR/VTR XML 본문을 조회한다. 일반 결과 output content와 달리 `tool`과 `sourceTimestep`을 보존하며, top-level `userUuid`와 `timestep`은 반환하지 않는다.
+
+Request Path:
+- `resultId` (`string`, required): 결과 UUID
+- `outputTimestep` (`integer`, required, `>= 0`): 분석에 사용한 원본 결과의 실제 output timestep label
+
+Request Query:
+- `include_pieces` (`boolean`, optional, default `true`): `true`이면 root PVTR과 VTR piece 파일 본문을 함께 반환한다.
+- `includePieces` (`boolean`, optional, default `true`): 프론트 호환용 camelCase alias. `include_pieces`가 함께 전달되면 snake_case 값을 우선한다.
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+
+```json
+{
+  "tool": "dohyen",
+  "sourceTimestep": 10000,
+  "field": "ElectricPotential_V",
+  "physicalTime": 0.444458924107473,
+  "filename": "ElectricPotential_V_00010000.pvtr",
+  "content": "<VTKFile></VTKFile>",
+  "contentEncoding": "utf-8",
+  "mediaType": "application/xml",
+  "sizeBytes": 18,
+  "pieceFiles": [],
+  "totalPieceFiles": 0
+}
+```
+
+Response Fields:
+- `tool`: 항상 `dohyen`인 파생 분석 결과 식별자다.
+- `sourceTimestep`: 원본 `iP1`의 실제 output timestep label이다.
+- `field`: Dohyen 계약에 따라 항상 `ElectricPotential_V`다.
+- `pieceFiles`: root PVTR가 참조하는 VTR XML 목록이다. 각 항목은 `fileRole`, `filename`, `content`, `contentEncoding`, `mediaType`, `sizeBytes`를 가진다.
+
+현재 구현 규칙:
+- API 서버는 Lab Gateway `GET /api/v1/pfm/users/{user_uuid}/simulations/{lab_job_id}/derived-outputs/dohyen/{output_timestep}/content`에 `include_pieces`를 전달한다.
+- Lab 응답의 작업, `tool=dohyen`, `source_timestep`, `ElectricPotential_V`와 PVTR/VTR shape를 Dohyen 전용 DTO로 검증한다. `user_uuid`는 Dohyen content 계약에 없으므로 요청 컨텍스트의 소유권 검증에만 사용하며, `simulation_id`와 Lab 내부 경로·URL은 공개하지 않는다.
+- 본문은 DB에 저장하지 않는다. 프론트는 일반 결과 PVTR/VTR 응답과 같은 방식으로 팝업 시각화를 렌더링한다.
+
+Status Code:
+- `200`: 시각화 파일 본문 조회 성공
+- `401`: 인증 실패
+- `403`: 접근 권한 없음
+- `404`: 결과, Lab 작업 또는 분석 결과 없음
+- `409`: 분석이 아직 완료되지 않았거나 실패함
+- `422`: path/query 파라미터 형식 오류
+- `502`: Lab 본문 조회 또는 응답 계약 검증 실패
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 접근 권한 없음
+- `NOT_FOUND`: 결과, Lab 작업 또는 분석 결과 없음
+- `CONFLICT`: 분석 결과가 아직 조회 가능한 상태가 아님
+- `UPSTREAM_LAB_ERROR`: Lab 분석 본문 조회 실패
+
 ## GET /api/v1/results/{resultId}/files/{fileId}/download
 
 설명:
@@ -3548,6 +3867,7 @@ Error:
 - `upstreamDetail`: upstream JSON의 `detail` 형태(배열·문자열·객체)는 보존하되 credential, 내부 경로/URL, Trame `session_id` 같은 비공개 값은 정제한다. `detail` key가 없는 JSON이면 정제한 JSON 전체, JSON이 아니면 정제한 문자열이며 응답 본문이 없으면 생략한다.
 
 public 시각화 request DTO에 정의되지 않은 top-level key와 `timeRange`, `trigger`, `panels[]` 내부의 미정의 key는 `422`로 거부한다. 같은 의미의 camelCase와 snake_case key를 한 요청에 중복해서 보내지 않는다.
+세부 제어 endpoint는 내부적으로 하나의 범용 request DTO를 공유하지만, 실제 허용 body는 각 endpoint의 `Request Body`에 적힌 필드 조합뿐이다. DTO에 존재하더라도 다른 제어 endpoint용 필드를 함께 보내면 `unsupportedFields`에 포함된 `422 VALIDATION_ERROR`가 발생하며, 필수 필드 누락과 명시적 `null`도 각각 `missingFields`, `explicitNullFields`로 구분한다.
 
 시각화 생성·상세 같은 API 서버 도메인 DTO는 기존 camelCase 규칙을 사용한다. 반면 아래 Trame proxy JSON endpoint의 refresh/latest/control/time/animation/export 공개 응답은 명세 예시 그대로 snake_case 고정 계약이다. 프론트는 이를 camelCase로 추정 변환하거나 양쪽 키를 동시에 기대하지 않는다.
 
@@ -5053,9 +5373,15 @@ Request Body:
 - 브라우저와 업스트림 사이 메시지를 양방향으로 그대로 릴레이한다.
 - 업스트림 연결이 불가능하면 close code `1013` 으로 종료한다.
 
+Response Messages:
+- 별도 애플리케이션 DTO나 JSON envelope를 만들지 않는다.
+- 클라이언트와 업스트림 사이의 text frame과 binary frame을 같은 frame 종류로 양방향 전달한다.
+- 내부 upstream URL과 `trame_session_id`는 릴레이 연결 정보나 애플리케이션 메시지로 추가하지 않는다.
+
 Status Code:
-- 인증과 권한 검증을 통과하면 WebSocket handshake 성공 후 프록시 시작, 업스트림 연결 실패 시 close code `1013`
-- 인증 실패 또는 접근 권한이 없으면 연결을 거부한다.
+- `101`: 인증·접근 권한·시각화 세션 검증을 통과해 WebSocket handshake를 수락하고 프록시를 시작함
+- close code `1008`: 인증, 접근 권한, 시각화 리소스 또는 세션 사전 검증 실패
+- close code `1013`: handshake 수락 후 업스트림 URL이 없거나 업스트림 연결·relay에 실패함
 
 Error:
 - 별도 애플리케이션 에러 JSON 응답 없음
@@ -6451,6 +6777,9 @@ Error:
 설명:
 인증된 사용자가 삭제되지 않은 피드백 form 목록을 조회한다. 타인이 만든 form도 읽을 수 있다.
 
+Request Path:
+- 없음
+
 Request Query:
 - `page` (`integer`, optional, 기본값 `1`): 페이지 번호
 - `size` (`integer`, optional, 기본값 `20`, 최대 `100`): 페이지 크기
@@ -6480,19 +6809,10 @@ Response `200 OK`:
 }
 ```
 
-클라이언트 최초 구독 예시:
-
-```json
-{
-  "type": "subscribe",
-  "channels": ["status", "scalars"],
-  "image_fields": []
-}
-```
-
 Status Code:
 - `200`: 조회 성공
 - `401`: 인증 실패
+- `422`: `page` 또는 `size` 쿼리 형식·범위 오류
 
 Error:
 - `UNAUTHORIZED`: 인증 실패
@@ -6501,6 +6821,12 @@ Error:
 
 설명:
 관리자 또는 KMU_CMSL 사용자가 피드백 form 최상위 sheet를 생성한다.
+
+Request Path:
+- 없음
+
+Request Query:
+- 없음
 
 Request Body:
 
@@ -6515,15 +6841,15 @@ Request Fields:
 - `name` (`string`, required, 1~200자): form 이름
 - `description` (`string|null`, optional, 최대 2000자): form 설명
 
-Response:
-- `201 Created`
-- Body: `FeedbackForm`
+Response `201 Created`:
+- Body: 위 공통 모델의 `FeedbackForm`
 
 Status Code:
 - `201`: 생성 성공
 - `400`: 요청 값 검증 실패
 - `401`: 인증 실패
 - `403`: 피드백 form 관리 권한 없음
+- `422`: 요청 본문 타입·길이 제약 오류
 
 Error:
 - `VALIDATION_ERROR`: 요청 body 검증 실패
@@ -6538,12 +6864,14 @@ Error:
 Request Path:
 - `formId` (`string`, required): 피드백 form UUID
 
+Request Query:
+- 없음
+
 Request Body:
 - 없음
 
-Response:
-- `200 OK`
-- Body: `FeedbackForm`
+Response `200 OK`:
+- Body: 위 공통 모델의 `FeedbackForm`
 
 Status Code:
 - `200`: 조회 성공
@@ -6562,6 +6890,9 @@ Error:
 Request Path:
 - `formId` (`string`, required): 피드백 form UUID
 
+Request Query:
+- 없음
+
 Request Body:
 
 ```json
@@ -6575,9 +6906,8 @@ Request Fields:
 - `name` (`string`, optional, 1~200자): form 이름. `null` 불가
 - `description` (`string|null`, optional, 최대 2000자): form 설명
 
-Response:
-- `200 OK`
-- Body: `FeedbackForm`
+Response `200 OK`:
+- Body: 위 공통 모델의 `FeedbackForm`
 
 Status Code:
 - `200`: 수정 성공
@@ -6585,6 +6915,7 @@ Status Code:
 - `401`: 인증 실패
 - `403`: 피드백 form 관리 권한 없음
 - `404`: form 없음 또는 soft delete 됨
+- `422`: 요청 본문 타입·길이 제약 오류
 
 Error:
 - `VALIDATION_ERROR`: 수정 필드 없음 또는 잘못된 값
@@ -6599,6 +6930,12 @@ Error:
 
 Request Path:
 - `formId` (`string`, required): 피드백 form UUID
+
+Request Query:
+- 없음
+
+Request Body:
+- 없음
 
 Response `200 OK`:
 
@@ -6628,6 +6965,9 @@ Error:
 Request Path:
 - `formId` (`string`, required): 피드백 form UUID
 
+Request Query:
+- 없음
+
 Request Body:
 
 ```json
@@ -6647,9 +6987,8 @@ Request Fields:
 - `isRequired` (`boolean`, optional, 기본값 `false`): row 생성 시 필수 여부
 - `displayOrder` (`integer`, optional, 기본값 `0`): 표시 순서
 
-Response:
-- `201 Created`
-- Body: 추가 후 `FeedbackForm`
+Response `201 Created`:
+- Body: 질문 컬럼 추가 후 위 공통 모델의 `FeedbackForm`
 
 Status Code:
 - `201`: 생성 성공
@@ -6657,6 +6996,7 @@ Status Code:
 - `401`: 인증 실패
 - `403`: 피드백 form 관리 권한 없음
 - `404`: form 없음
+- `422`: 요청 본문 타입·길이·enum·범위 오류
 
 Error:
 - `VALIDATION_ERROR`: 요청 body 검증 실패
@@ -6672,6 +7012,9 @@ Error:
 Request Path:
 - `formId` (`string`, required): 피드백 form UUID
 - `columnId` (`string`, required): 질문 컬럼 UUID
+
+Request Query:
+- 없음
 
 Request Body:
 
@@ -6692,9 +7035,8 @@ Request Fields:
 - `isRequired` (`boolean`, optional): 필수 여부. `null` 불가
 - `displayOrder` (`integer`, optional): 표시 순서. `null` 불가
 
-Response:
-- `200 OK`
-- Body: 수정 후 `FeedbackForm`
+Response `200 OK`:
+- Body: 질문 컬럼 수정 후 위 공통 모델의 `FeedbackForm`
 
 Status Code:
 - `200`: 수정 성공
@@ -6702,6 +7044,7 @@ Status Code:
 - `401`: 인증 실패
 - `403`: 피드백 form 관리 권한 없음
 - `404`: form 또는 column 없음
+- `422`: 요청 본문 타입·길이·enum·범위 오류
 
 Error:
 - `VALIDATION_ERROR`: 수정 필드 없음 또는 잘못된 값
@@ -6717,6 +7060,12 @@ Error:
 Request Path:
 - `formId` (`string`, required): 피드백 form UUID
 - `columnId` (`string`, required): 질문 컬럼 UUID
+
+Request Query:
+- 없음
+
+Request Body:
+- 없음
 
 Response `200 OK`:
 
@@ -6783,6 +7132,7 @@ Status Code:
 - `200`: 조회 성공
 - `401`: 인증 실패
 - `404`: form 없음
+- `422`: `page` 또는 `size` 쿼리 형식·범위 오류
 
 Error:
 - `UNAUTHORIZED`: 인증 실패
@@ -6795,6 +7145,9 @@ Error:
 
 Request Path:
 - `formId` (`string`, required): 피드백 form UUID
+
+Request Query:
+- 없음
 
 Request Body:
 
@@ -6811,9 +7164,8 @@ Request Fields:
 - `jobId` (`string`, required): 연결할 시뮬레이션 job UUID
 - `values` (`object`, required): `columnId -> string value` 맵. 최소 1개 필요
 
-Response:
-- `201 Created`
-- Body: `FeedbackFormRow`
+Response `201 Created`:
+- Body: 위 공통 모델의 `FeedbackFormRow`
 
 Status Code:
 - `201`: 생성 성공
@@ -6821,6 +7173,7 @@ Status Code:
 - `401`: 인증 실패
 - `403`: 피드백 form 작성 권한 없음
 - `404`: form 또는 simulation job 없음
+- `422`: 요청 본문 타입·길이 또는 빈 `values` 오류
 
 Error:
 - `VALIDATION_ERROR`: 요청 값 검증 실패
@@ -6837,6 +7190,9 @@ Request Path:
 - `formId` (`string`, required): 피드백 form UUID
 - `rowId` (`string`, required): row UUID
 
+Request Query:
+- 없음
+
 Request Body:
 
 ```json
@@ -6850,9 +7206,8 @@ Request Body:
 Request Fields:
 - `values` (`object`, required): 수정할 `columnId -> string value` 맵. 최소 1개 필요
 
-Response:
-- `200 OK`
-- Body: `FeedbackFormRow`
+Response `200 OK`:
+- Body: 위 공통 모델의 `FeedbackFormRow`
 
 Status Code:
 - `200`: 수정 성공
@@ -6860,6 +7215,7 @@ Status Code:
 - `401`: 인증 실패
 - `403`: 피드백 form 작성 권한 없음 또는 타인 row 수정 시도
 - `404`: form 또는 row 없음
+- `422`: 요청 본문 타입 또는 빈 `values` 오류
 
 Error:
 - `VALIDATION_ERROR`: 요청 값 검증 실패
@@ -6875,6 +7231,12 @@ Error:
 Request Path:
 - `formId` (`string`, required): 피드백 form UUID
 - `rowId` (`string`, required): row UUID
+
+Request Query:
+- 없음
+
+Request Body:
+- 없음
 
 Response `200 OK`:
 

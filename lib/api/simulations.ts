@@ -120,6 +120,29 @@ export interface ThermodynamicDatabaseListResponse {
   tdbFiles: string[];
 }
 
+export interface ThermodynamicDatabasePhaseCapability {
+  phase: string;
+  elementCount: number;
+  elements: string[];
+}
+
+export interface ThermodynamicDatabaseCapabilitiesResponse {
+  tdbFile: string;
+  elementCount: number;
+  elements: string[];
+  phaseCount: number;
+  phases: string[];
+  phaseCapabilities: ThermodynamicDatabasePhaseCapability[];
+}
+
+export interface ThermodynamicDatabasePreviewResponse {
+  tdbFile: string;
+  content: string;
+  contentEncoding: string;
+  mediaType: string;
+  sizeBytes: number;
+}
+
 export interface SimulationInputTemplateDetail {
   inputTemplate: string;
   alloyType: ManualSimulationAlloyType;
@@ -250,6 +273,22 @@ export function listSimulationInputTemplates(): Promise<SimulationInputTemplateL
 
 export function getThermodynamicDatabases(): Promise<ThermodynamicDatabaseListResponse> {
   return apiRequest<ThermodynamicDatabaseListResponse>('/api/v1/thermodynamic-databases');
+}
+
+export function getThermodynamicDatabaseCapabilities(
+  tdbFile: string,
+): Promise<ThermodynamicDatabaseCapabilitiesResponse> {
+  return apiRequest<ThermodynamicDatabaseCapabilitiesResponse>(
+    `/api/v1/thermodynamic-databases/${encodePathSegment(tdbFile)}/capabilities`,
+  );
+}
+
+export function getThermodynamicDatabasePreview(
+  tdbFile: string,
+): Promise<ThermodynamicDatabasePreviewResponse> {
+  return apiRequest<ThermodynamicDatabasePreviewResponse>(
+    `/api/v1/thermodynamic-databases/${encodePathSegment(tdbFile)}/preview`,
+  );
 }
 
 export function getSimulationInputTemplate(

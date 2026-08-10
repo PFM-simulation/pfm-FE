@@ -7,15 +7,33 @@ vi.mock('@/components/simulation/viewer/VtkResultViewer', () => ({
   VtkResultViewer: ({
     fillContainer,
     cachePreferences,
+    cacheMaxMultiplier,
+    onCurrentTimestepChange,
+    onCurrentTimestepRendered,
+    onExternalLoadingError,
+    fieldName,
+    externalLoadingLabel,
   }: {
     fillContainer?: boolean;
-    cachePreferences?: { previousSteps: number; nextSteps: number };
+    cachePreferences?: { interval: number; multiplier: number };
+    cacheMaxMultiplier?: number;
+    onCurrentTimestepChange?: (timestep: number | null) => void;
+    onCurrentTimestepRendered?: (timestep: number) => void;
+    onExternalLoadingError?: () => void;
+    fieldName?: string | null;
+    externalLoadingLabel?: string | null;
   }) => (
     <div
       data-testid="vtk-result-viewer"
       data-fill-container={String(fillContainer)}
-      data-cache-previous={cachePreferences?.previousSteps}
-      data-cache-next={cachePreferences?.nextSteps}
+      data-cache-interval={cachePreferences?.interval}
+      data-cache-multiplier={cachePreferences?.multiplier}
+      data-cache-max-multiplier={cacheMaxMultiplier}
+      data-field-name={fieldName ?? ''}
+      data-external-loading-label={externalLoadingLabel ?? ''}
+      onClick={() => onCurrentTimestepChange?.(10000)}
+      onDoubleClick={() => onCurrentTimestepRendered?.(10000)}
+      onContextMenu={() => onExternalLoadingError?.()}
     />
   ),
 }));
@@ -75,14 +93,48 @@ describe('ResultWorkspace', () => {
         onStopWorkflow={vi.fn()}
         fieldsAvailable={['phase']}
         visualizationSplitMode="split-2"
-        vtkCachePreferences={{ previousSteps: 2, nextSteps: 8 }}
+        vtkCachePreferences={{ interval: 2, multiplier: 8 }}
       />,
     );
 
     screen.getAllByTestId('vtk-result-viewer').forEach(viewer => {
-      expect(viewer).toHaveAttribute('data-cache-previous', '2');
-      expect(viewer).toHaveAttribute('data-cache-next', '8');
+      expect(viewer).toHaveAttribute('data-cache-interval', '2');
+      expect(viewer).toHaveAttribute('data-cache-multiplier', '8');
+      expect(viewer).toHaveAttribute('data-cache-max-multiplier', '100');
     });
+  });
+
+  it('limits and persists the multiplier for the active split-pane budget', () => {
+    const onVtkCacheMultiplierChange = vi.fn();
+    render(
+      <ResultWorkspace
+        mode="viewer"
+        selectedResultSummary={null}
+        actionsDisabled={false}
+        selectedResultField="phase"
+        visualizationPending={false}
+        onSelectedResultFieldChange={vi.fn()}
+        onOpenResultVisualization={vi.fn()}
+        showVisualization
+        visualizationResultId="result-1"
+        canStopJob={false}
+        isStopJobDisabled={false}
+        stopJobButtonTitle="Stop"
+        isCancelJobPending={false}
+        onStopWorkflow={vi.fn()}
+        fieldsAvailable={['phase']}
+        visualizationSplitMode="split-4"
+        vtkCachePreferences={{ interval: 3, multiplier: 100 }}
+        onVtkCacheMultiplierChange={onVtkCacheMultiplierChange}
+      />,
+    );
+
+    screen.getAllByTestId('vtk-result-viewer').forEach(viewer => {
+      expect(viewer).toHaveAttribute('data-cache-interval', '3');
+      expect(viewer).toHaveAttribute('data-cache-multiplier', '100');
+      expect(viewer).toHaveAttribute('data-cache-max-multiplier', '100');
+    });
+    expect(onVtkCacheMultiplierChange).not.toHaveBeenCalled();
   });
 
   it('keeps the stop action available in short landscape layouts', () => {
@@ -192,6 +244,88 @@ describe('ResultWorkspace', () => {
 
     panes[1]?.focus();
     expect(onSelectedVisualizationPaneChange).toHaveBeenCalledWith(1);
+  });
+
+  it('reports each pane current timestep to the sidebar owner', () => {
+    const onVisualizationPaneTimestepChange = vi.fn();
+
+    render(
+      <ResultWorkspace
+        mode="viewer"
+        selectedResultSummary={null}
+        actionsDisabled={false}
+        selectedResultField="phase"
+        visualizationPending={false}
+        onSelectedResultFieldChange={vi.fn()}
+        onOpenResultVisualization={vi.fn()}
+        showVisualization
+        visualizationResultId="result-1"
+        canStopJob={false}
+        isStopJobDisabled={false}
+        stopJobButtonTitle="Stop"
+        isCancelJobPending={false}
+        onStopWorkflow={vi.fn()}
+        fieldsAvailable={['phase']}
+        visualizationSplitMode="split-2"
+        visualizationPaneFields={['phase', 'TEMP']}
+        onVisualizationPaneTimestepChange={onVisualizationPaneTimestepChange}
+      />,
+    );
+
+    fireEvent.click(screen.getAllByTestId('vtk-result-viewer')[1]);
+
+    expect(onVisualizationPaneTimestepChange).toHaveBeenCalledWith(1, 10000);
+  });
+
+  it('replaces a pane field with Dohyen content and keeps the existing viewer loading overlay', () => {
+    const onVisualizationPaneTimestepRendered = vi.fn();
+    const onVisualizationPaneLoadingError = vi.fn();
+
+    render(
+      <ResultWorkspace
+        mode="viewer"
+        selectedResultSummary={null}
+        actionsDisabled={false}
+        selectedResultField="phase"
+        visualizationPending={false}
+        onSelectedResultFieldChange={vi.fn()}
+        onOpenResultVisualization={vi.fn()}
+        showVisualization
+        visualizationResultId="result-1"
+        canStopJob={false}
+        isStopJobDisabled={false}
+        stopJobButtonTitle="Stop"
+        isCancelJobPending={false}
+        onStopWorkflow={vi.fn()}
+        fieldsAvailable={['phase', 'iP1']}
+        visualizationSplitMode="single"
+        visualizationPaneFields={['phase']}
+        visualizationPaneFieldOverrides={['ElectricPotential_V']}
+        visualizationPaneLoadingLabels={['Dohyen analysis is processing...']}
+        onVisualizationPaneTimestepRendered={onVisualizationPaneTimestepRendered}
+        onVisualizationPaneLoadingError={onVisualizationPaneLoadingError}
+      />,
+    );
+
+    const viewer = screen.getByTestId('vtk-result-viewer');
+    expect(viewer).toHaveAttribute('data-field-name', 'ElectricPotential_V');
+    expect(viewer).toHaveAttribute(
+      'data-external-loading-label',
+      'Dohyen analysis is processing...',
+    );
+
+    fireEvent.doubleClick(viewer);
+    expect(onVisualizationPaneTimestepRendered).toHaveBeenCalledWith(
+      0,
+      'ElectricPotential_V',
+      10000,
+    );
+
+    fireEvent.contextMenu(viewer);
+    expect(onVisualizationPaneLoadingError).toHaveBeenCalledWith(
+      0,
+      'ElectricPotential_V',
+    );
   });
 
   it('reports split capabilities from the actual viewer surface size', () => {

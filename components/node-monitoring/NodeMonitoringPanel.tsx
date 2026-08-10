@@ -31,12 +31,14 @@ import type {
   NodeCpuUsageResponse,
 } from '@/lib/api/nodeMonitoring';
 import type { NodeMonitoringReadState } from '@/hooks/useNodeMonitoringQueries';
+import type { LabHealthStatus } from '@/hooks/useLabHealthCheck';
 
 interface NodeMonitoringPanelProps {
   count: NodeMonitoringReadState<NodeCountResponse>;
   cpuUsage: NodeMonitoringReadState<NodeCpuUsageResponse>;
   isRefreshing: boolean;
   onRefresh: () => void;
+  healthStatus?: LabHealthStatus;
   title?: string;
   description?: string;
 }
@@ -123,6 +125,7 @@ export function NodeMonitoringPanel({
   cpuUsage,
   isRefreshing,
   onRefresh,
+  healthStatus,
   title,
   description,
 }: NodeMonitoringPanelProps) {
@@ -135,7 +138,35 @@ export function NodeMonitoringPanel({
     <div className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <h2 className="text-xl font-semibold tracking-tight">{title ?? t('nodeMonitoring.title')}</h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-xl font-semibold tracking-tight">{title ?? t('nodeMonitoring.title')}</h2>
+            {healthStatus === 'unchecked' ? (
+              <span
+                role="status"
+                aria-live="polite"
+                aria-label="Health Check: 확인 전"
+                className="h-2.5 w-2.5 rounded-full bg-slate-400 dark:bg-slate-500"
+              />
+            ) : healthStatus ? (
+              <Badge
+                variant="outline"
+                role="status"
+                aria-live="polite"
+                aria-label={`Health Check: ${healthStatus === 'healthy' ? '정상' : '확인 필요'}`}
+                className={healthStatus === 'healthy'
+                  ? 'gap-1.5 border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                  : 'gap-1.5 border-red-200 bg-red-50 text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-300'}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`h-2.5 w-2.5 rounded-full ${
+                    healthStatus === 'healthy' ? 'bg-emerald-500' : 'bg-red-500'
+                  }`}
+                />
+                {healthStatus === 'healthy' ? '정상' : '확인 필요'}
+              </Badge>
+            ) : null}
+          </div>
           <p className="mt-1 text-sm text-muted-foreground">{description ?? t('nodeMonitoring.description')}</p>
         </div>
         <Button

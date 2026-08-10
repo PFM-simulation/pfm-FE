@@ -1,10 +1,25 @@
 import type { ComponentProps } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ParameterPanel } from './ParameterPanel';
 import { getManualParameterIdentityKey } from './simulationParameterMappers';
+
+const apiMocks = vi.hoisted(() => ({
+  getThermodynamicDatabasePreview: vi.fn(async (tdbFile: string) => ({
+    tdbFile,
+    content: 'DYNAMIC BACKEND TDB CONTENT',
+    contentEncoding: 'utf-8',
+    mediaType: 'text/plain',
+    sizeBytes: 27,
+  })),
+}));
+
+vi.mock('@/lib/api/simulations', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/api/simulations')>()),
+  getThermodynamicDatabasePreview: apiMocks.getThermodynamicDatabasePreview,
+}));
 
 const editableParams: ComponentProps<typeof ParameterPanel>['editableParams'] = {
   alloyType: 'aluminum',
@@ -21,6 +36,15 @@ const editableParams: ComponentProps<typeof ParameterPanel>['editableParams'] = 
 const parameterPanelProps = {
   editableParams,
   inputTemplates: [{ inputTemplate: 'al-si-baseline', alloyType: 'aluminum' }],
+  templateDefaultTdbFile: 'Al2022_GIGA_pycalphad.TXT',
+  thermodynamicDatabaseCapabilities: {
+    tdbFile: 'Al2022_GIGA_pycalphad.TXT',
+    elementCount: 8,
+    elements: ['AL', 'CU', 'FE', 'MG', 'MN', 'NI', 'SI', 'ZN'],
+    phaseCount: 3,
+    phases: ['FCC_A1', 'DIAMOND_A4', 'LIQUID'],
+    phaseCapabilities: [],
+  },
   hasUnsavedChanges: true,
   validationErrorDetails: null,
   displayMissingFields: [],
@@ -49,17 +73,27 @@ describe('ParameterPanel', () => {
     expect(screen.getByText('aluminum')).toBeInTheDocument();
     expect(getCategoryTrigger('Elements & Composition', 1)).toBeInTheDocument();
     expect(getCategoryTrigger('Process Conditions', 1)).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: 'Alloy element' })).toHaveValue('Al,Si');
+    expect(screen.getByRole('group', { name: 'Periodic table for alloy elements' }))
+      .toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove Al (Aluminum)' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByRole('button', { name: 'Remove Si (Silicon)' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     expect(screen.getByRole('textbox', { name: 'Cooling rate' })).toHaveValue('6');
     expect(screen.queryByText(/Alloy element \(occurrence/i)).not.toBeInTheDocument();
-    expect(container.querySelector('input[name="parameter-list-0"]')).toBeInTheDocument();
+    expect(container.querySelector('input[name="parameter-list-0"]')).not.toBeInTheDocument();
     expect(container.querySelector('input[name="parameters.0.value"]')).not.toBeInTheDocument();
     expect(container.querySelector('input[name="parameters.AB1"]')).not.toBeInTheDocument();
     expect(container.querySelector('input[name="parameters.contract"]')).not.toBeInTheDocument();
     expect(screen.queryByText('AB1')).not.toBeInTheDocument();
   });
 
-  it('uses the selected template and public parameter identity for callbacks', () => {
+  it('uses periodic-table selection and public parameter identity for callbacks', async () => {
+    const user = userEvent.setup();
     const onInputTemplateChange = vi.fn();
     const onParameterListValueChange = vi.fn();
     render(
@@ -75,16 +109,146 @@ describe('ParameterPanel', () => {
     });
     expect(onInputTemplateChange).toHaveBeenCalledWith('');
 
-    const alloyElements = screen.getByRole('textbox', { name: 'Alloy element' });
-    fireEvent.change(alloyElements, { target: { value: 'Al,Fe,Zn' } });
+    await user.click(screen.getByRole('button', { name: 'Select Fe (Iron)' }));
     expect(onParameterListValueChange)
-      .toHaveBeenLastCalledWith('Alloy element', ['Al', 'Fe', 'Zn']);
+      .toHaveBeenLastCalledWith('Alloy element', ['Al', 'Si', 'Fe']);
 
-    fireEvent.change(alloyElements, { target: { value: '' } });
-    expect(onParameterListValueChange).toHaveBeenLastCalledWith('Alloy element', [null]);
+    await user.click(screen.getByRole('button', { name: 'Remove Si (Silicon)' }));
+    expect(onParameterListValueChange).toHaveBeenLastCalledWith('Alloy element', ['Al']);
   });
 
-  it('keeps a known repeatable parameter as a comma-list input with one current value', () => {
+  it('treats uppercase element values from an existing session as selected', async () => {
+    const user = userEvent.setup();
+    const onParameterListValueChange = vi.fn();
+    render(
+      <ParameterPanel
+        {...parameterPanelProps}
+        editableParams={{
+          ...editableParams,
+          parameters: [
+            { parameterName: 'Number of alloy elements', occurrence: 1, value: '3' },
+            { parameterName: 'Alloy element', occurrence: 1, value: 'AL' },
+            { parameterName: 'Alloy element', occurrence: 2, value: 'SI' },
+            { parameterName: 'Alloy element', occurrence: 3, value: 'CU' },
+            { parameterName: 'Weight fraction of alloy element', occurrence: 1, value: '0.07' },
+            { parameterName: 'Weight fraction of alloy element', occurrence: 2, value: '0.01' },
+          ],
+        }}
+        onParameterListValueChange={onParameterListValueChange}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: 'Remove Al (Aluminum)' }))
+      .toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Remove Si (Silicon)' }))
+      .toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Remove Cu (Copper)' }))
+      .toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(screen.getByRole('button', { name: 'Remove Al (Aluminum)' }));
+    expect(onParameterListValueChange).toHaveBeenCalledWith('Alloy element', ['Si', 'Cu']);
+    expect(onParameterListValueChange).toHaveBeenCalledWith(
+      'Weight fraction of alloy element',
+      ['0.01'],
+    );
+    expect(onParameterListValueChange).not.toHaveBeenCalledWith(
+      'Alloy element',
+      ['AL', 'SI', 'CU', 'Al'],
+    );
+  });
+
+  it('normalizes whitespace and legacy comma values and removes case-insensitive duplicates', async () => {
+    const user = userEvent.setup();
+    const onParameterListValueChange = vi.fn();
+    render(
+      <ParameterPanel
+        {...parameterPanelProps}
+        editableParams={{
+          ...editableParams,
+          parameters: [
+            { parameterName: 'Number of alloy elements', occurrence: 1, value: '4' },
+            { parameterName: 'Alloy element', occurrence: 1, value: ' AL, si, al, CU ' },
+            { parameterName: 'Weight fraction of alloy element', occurrence: 1, value: '0.07' },
+            { parameterName: 'Weight fraction of alloy element', occurrence: 2, value: '0.02' },
+            { parameterName: 'Weight fraction of alloy element', occurrence: 3, value: '0.01' },
+          ],
+        }}
+        onParameterListValueChange={onParameterListValueChange}
+      />,
+    );
+
+    expect(screen.getByText('3 selected')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Remove Al (Aluminum)' })).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: 'Select Fe (Iron)' }));
+
+    expect(onParameterListValueChange).toHaveBeenCalledWith(
+      'Alloy element',
+      ['Al', 'Si', 'Cu', 'Fe'],
+    );
+    expect(onParameterListValueChange).toHaveBeenCalledWith(
+      'Weight fraction of alloy element',
+      ['0.07', '0.02', null],
+    );
+  });
+
+  it('keeps an unsupported legacy element removable', async () => {
+    const user = userEvent.setup();
+    const onParameterListValueChange = vi.fn();
+    render(
+      <ParameterPanel
+        {...parameterPanelProps}
+        editableParams={{
+          ...editableParams,
+          parameters: [
+            { parameterName: 'Alloy element', occurrence: 1, value: 'AL' },
+            { parameterName: 'Alloy element', occurrence: 2, value: 'TI' },
+          ],
+        }}
+        onParameterListValueChange={onParameterListValueChange}
+      />,
+    );
+
+    const removeTitanium = screen.getByRole('button', { name: 'Remove Ti (Titanium)' });
+    expect(removeTitanium).toBeEnabled();
+    await user.click(removeTitanium);
+    expect(onParameterListValueChange).toHaveBeenCalledWith('Alloy element', ['Al']);
+  });
+
+  it('does not duplicate an explicitly persisted VA automatic component', async () => {
+    const user = userEvent.setup();
+    const onParameterListValueChange = vi.fn();
+    render(
+      <ParameterPanel
+        {...parameterPanelProps}
+        editableParams={{
+          ...editableParams,
+          parameters: [
+            { parameterName: 'Alloy element', occurrence: 1, value: 'AL' },
+            { parameterName: 'Alloy element', occurrence: 2, value: 'VA' },
+            { parameterName: 'Alloy element', occurrence: 3, value: 'SI' },
+            { parameterName: 'Weight fraction of alloy element', occurrence: 1, value: '0.07' },
+          ],
+        }}
+        onParameterListValueChange={onParameterListValueChange}
+      />,
+    );
+
+    expect(screen.getByText('2 selected')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove Al (Aluminum)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove Si (Silicon)' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Select Fe (Iron)' }));
+
+    expect(onParameterListValueChange).toHaveBeenCalledWith(
+      'Alloy element',
+      ['Al', 'Si', 'Fe'],
+    );
+    expect(onParameterListValueChange).toHaveBeenCalledWith(
+      'Weight fraction of alloy element',
+      ['0.07', null],
+    );
+  });
+
+  it('keeps a known element selected when there is one current value', () => {
     render(
       <ParameterPanel
         {...parameterPanelProps}
@@ -97,11 +261,14 @@ describe('ParameterPanel', () => {
       />,
     );
 
-    expect(screen.getByRole('textbox', { name: 'Alloy element' })).toHaveValue('Al');
-    expect(screen.getByText('Separate multiple values with commas (,).')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove Al (Aluminum)' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByText('1 selected')).toBeInTheDocument();
   });
 
-  it('omits null repeated values without leaving comma placeholders', () => {
+  it('omits null repeated values from periodic-table selection', () => {
     render(
       <ParameterPanel
         {...parameterPanelProps}
@@ -117,7 +284,373 @@ describe('ParameterPanel', () => {
       />,
     );
 
-    expect(screen.getByRole('textbox', { name: 'Alloy element' })).toHaveValue('Al,Fe');
+    expect(screen.getByRole('button', { name: 'Remove Al (Aluminum)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove Fe (Iron)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Select Si (Silicon)' })).toBeInTheDocument();
+    expect(screen.getByText('2 selected')).toBeInTheDocument();
+  });
+
+  it('keeps element count, selected elements, and compositions aligned', async () => {
+    const user = userEvent.setup();
+    const onParameterValueChange = vi.fn();
+    const onParameterListValueChange = vi.fn();
+    render(
+      <ParameterPanel
+        {...parameterPanelProps}
+        editableParams={{
+          ...editableParams,
+          parameters: [
+            { parameterName: 'Number of alloy elements', occurrence: 1, value: '2' },
+            { parameterName: 'Alloy element', occurrence: 1, value: 'Al' },
+            { parameterName: 'Alloy element', occurrence: 2, value: 'Si' },
+            { parameterName: 'Weight fraction of alloy element', occurrence: 1, value: '0.07' },
+          ],
+        }}
+        onParameterValueChange={onParameterValueChange}
+        onParameterListValueChange={onParameterListValueChange}
+      />,
+    );
+
+    expect(screen.queryByRole('textbox', { name: 'Al composition' })).not.toBeInTheDocument();
+    expect(screen.getByText('Base element')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Si composition' })).toHaveValue('0.07');
+
+    await user.click(screen.getByRole('button', { name: 'Select Fe (Iron)' }));
+    expect(onParameterListValueChange).toHaveBeenNthCalledWith(
+      1,
+      'Alloy element',
+      ['Al', 'Si', 'Fe'],
+    );
+    expect(onParameterListValueChange).toHaveBeenNthCalledWith(
+      2,
+      'Weight fraction of alloy element',
+      ['0.07', null],
+    );
+    expect(onParameterValueChange).toHaveBeenCalledWith('Number of alloy elements', 1, '3');
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Si composition' }), {
+      target: { value: '0.08' },
+    });
+    expect(onParameterListValueChange).toHaveBeenLastCalledWith(
+      'Weight fraction of alloy element',
+      ['0.08'],
+    );
+  });
+
+  it('can move the balance component while keeping remaining compositions aligned', async () => {
+    const user = userEvent.setup();
+    const onParameterValueChange = vi.fn();
+    const onParameterListValueChange = vi.fn();
+    render(
+      <ParameterPanel
+        {...parameterPanelProps}
+        editableParams={{
+          ...editableParams,
+          parameters: [
+            { parameterName: 'Number of alloy elements', occurrence: 1, value: '3' },
+            { parameterName: 'Alloy element', occurrence: 1, value: 'Al' },
+            { parameterName: 'Alloy element', occurrence: 2, value: 'Si' },
+            { parameterName: 'Alloy element', occurrence: 3, value: 'Mg' },
+            { parameterName: 'Weight fraction of alloy element', occurrence: 1, value: '0.07' },
+            { parameterName: 'Weight fraction of alloy element', occurrence: 2, value: '0.005' },
+          ],
+        }}
+        onParameterValueChange={onParameterValueChange}
+        onParameterListValueChange={onParameterListValueChange}
+      />,
+    );
+
+    expect(screen.getByText('Al balance: 92.5 wt%')).toBeInTheDocument();
+    expect(screen.getByText('Vacancy component')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Set Si as base element' }));
+
+    expect(onParameterListValueChange).toHaveBeenNthCalledWith(
+      1,
+      'Alloy element',
+      ['Si', 'Al', 'Mg'],
+    );
+    expect(onParameterListValueChange).toHaveBeenNthCalledWith(
+      2,
+      'Weight fraction of alloy element',
+      [null, '0.005'],
+    );
+    expect(onParameterValueChange).toHaveBeenCalledWith('Number of alloy elements', 1, '3');
+  });
+
+  it('accepts friendly composition drafts and blocks invalid fractions', () => {
+    const { rerender } = render(
+      <ParameterPanel
+        {...parameterPanelProps}
+        editableParams={{
+          ...editableParams,
+          parameters: [
+            { parameterName: 'Number of alloy elements', occurrence: 1, value: '2' },
+            { parameterName: 'Alloy element', occurrence: 1, value: 'Al' },
+            { parameterName: 'Alloy element', occurrence: 2, value: 'Si' },
+            { parameterName: 'Weight fraction of alloy element', occurrence: 1, value: '0.5%' },
+          ],
+        }}
+      />,
+    );
+
+    expect(screen.getByRole('textbox', { name: 'Si composition' })).toHaveValue('0.5%');
+    expect(screen.getByRole('button', { name: 'Save parameters' })).toBeEnabled();
+
+    rerender(
+      <ParameterPanel
+        {...parameterPanelProps}
+        editableParams={{
+          ...editableParams,
+          parameters: [
+            { parameterName: 'Number of alloy elements', occurrence: 1, value: '2' },
+            { parameterName: 'Alloy element', occurrence: 1, value: 'Al' },
+            { parameterName: 'Alloy element', occurrence: 2, value: 'Si' },
+            { parameterName: 'Weight fraction of alloy element', occurrence: 1, value: '5' },
+          ],
+        }}
+      />,
+    );
+
+    expect(screen.getByRole('textbox', { name: 'Si composition' }))
+      .toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('button', { name: 'Save parameters' })).toBeDisabled();
+  });
+
+  it('keeps an empty focused composition draft instead of restoring the case default', () => {
+    const compositionParameter = {
+      parameterName: 'Weight fraction of alloy element',
+      occurrence: 1,
+      value: null,
+    } as const;
+    const defaults = new Map([
+      [getManualParameterIdentityKey(compositionParameter), '30.0D-2'],
+    ]);
+    const paramsWithComposition = {
+      ...editableParams,
+      parameters: [
+        { parameterName: 'Number of alloy elements', occurrence: 1, value: '2' },
+        { parameterName: 'Alloy element', occurrence: 1, value: 'AL' },
+        { parameterName: 'Alloy element', occurrence: 2, value: 'SI' },
+        compositionParameter,
+      ],
+    };
+    const { rerender } = render(
+      <ParameterPanel
+        {...parameterPanelProps}
+        editableParams={paramsWithComposition}
+        parameterDefaults={defaults}
+      />,
+    );
+    const input = screen.getByRole('textbox', { name: 'Si composition' });
+
+    expect(input).toHaveValue('30.0D-2');
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: '' } });
+    rerender(
+      <ParameterPanel
+        {...parameterPanelProps}
+        editableParams={paramsWithComposition}
+        parameterDefaults={defaults}
+      />,
+    );
+    expect(screen.getByRole('textbox', { name: 'Si composition' })).toHaveValue('');
+    expect(screen.getByRole('button', { name: 'Find possible phases' })).toBeDisabled();
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Si composition' }), {
+      target: { value: '0.3' },
+    });
+    rerender(
+      <ParameterPanel
+        {...parameterPanelProps}
+        editableParams={{
+          ...paramsWithComposition,
+          parameters: paramsWithComposition.parameters.map(parameter => (
+            parameter.parameterName === 'Weight fraction of alloy element'
+              ? { ...parameter, value: '0.3' }
+              : parameter
+          )),
+        }}
+        parameterDefaults={defaults}
+      />,
+    );
+    expect(screen.getByRole('textbox', { name: 'Si composition' })).toHaveValue('0.3');
+    expect(screen.getByRole('button', { name: 'Find possible phases' })).toBeEnabled();
+  });
+
+  it('finds possible phases locally and replaces phase inputs with phase names', async () => {
+    const user = userEvent.setup();
+    const onParameterValueChange = vi.fn();
+    const onParameterListValueChange = vi.fn();
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        engine: 'pycalphad',
+        database: 'Al2022_GIGA_pycalphad.TXT',
+        alloy_system: 'Al-Si',
+        components: ['AL', 'SI'],
+        balance_component: 'AL',
+        composition_basis: 'weight_percent',
+        composition_percent: { AL: 93, SI: 7 },
+        possible_phases: [
+          { name: 'DIAMOND_A4', display_name: 'DIAMOND_A4' },
+          { name: 'FCC_A1', display_name: 'FCC_A1' },
+          { name: 'LIQUID:L', display_name: 'LIQUID:L' },
+        ],
+        calculation_ms: 42.5,
+      }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    try {
+      render(
+        <ParameterPanel
+          {...parameterPanelProps}
+          editableParams={{
+            ...editableParams,
+            parameters: [
+              { parameterName: 'Number of alloy elements', occurrence: 1, value: '2' },
+              { parameterName: 'Alloy element', occurrence: 1, value: 'Al' },
+              { parameterName: 'Alloy element', occurrence: 2, value: 'Si' },
+              { parameterName: 'Weight fraction of alloy element', occurrence: 1, value: '0.07' },
+              { parameterName: 'Number of phases', occurrence: 1, value: '2' },
+              { parameterName: 'Phase', occurrence: 1, value: 'FCC_A1' },
+              { parameterName: 'Phase', occurrence: 2, value: 'LIQUID' },
+            ],
+          }}
+          onParameterValueChange={onParameterValueChange}
+          onParameterListValueChange={onParameterListValueChange}
+        />,
+      );
+
+      expect(screen.queryByRole('textbox', { name: 'Phase' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('textbox', { name: 'Number of phases' })).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Find possible phases' }));
+
+      await waitFor(() => expect(apiMocks.getThermodynamicDatabasePreview)
+        .toHaveBeenCalledWith('Al2022_GIGA_pycalphad.TXT'));
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+      const [url, options] = fetchMock.mock.calls[0] as [string, RequestInit];
+      expect(url).toBe('/api/phase-calculator/possible-phases');
+      expect(JSON.parse(String(options.body))).toEqual({
+        database: 'Al2022_GIGA_pycalphad.TXT',
+        alloy_system: 'Al-Si',
+        composition: { SI: 7 },
+        composition_basis: 'weight_percent',
+        database_content: 'DYNAMIC BACKEND TDB CONTENT',
+      });
+
+      expect(await screen.findByText('FCC_A1')).toBeInTheDocument();
+      expect(screen.getByText('DIAMOND_A4')).toBeInTheDocument();
+      expect(screen.getByText('LIQUID:L')).toBeInTheDocument();
+      expect(onParameterListValueChange).toHaveBeenCalledWith(
+        'Phase',
+        ['DIAMOND_A4', 'FCC_A1', 'LIQUID:L'],
+      );
+      expect(onParameterValueChange).toHaveBeenCalledWith('Number of phases', 1, '3');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('switches periodic elements to the selected NdFeB TDB and maps BB to B', () => {
+    render(
+      <ParameterPanel
+        {...parameterPanelProps}
+        templateDefaultTdbFile="Al2022_GIGA_pycalphad.TXT"
+        selectedTdbFile="NDFEB_minimal.TDB"
+        thermodynamicDatabaseCapabilities={{
+          tdbFile: 'NDFEB_minimal.TDB',
+          elementCount: 3,
+          elements: ['FE', 'ND', 'B'],
+          phaseCount: 6,
+          phases: ['LIQUID', 'BCC_A2', 'BETA_RHOMBO_B', 'DHCP', 'FCC_A1', 'FE14ND2B'],
+          phaseCapabilities: [],
+        }}
+        thermodynamicDatabases={['Al2022_GIGA_pycalphad.TXT', 'NDFEB_minimal.TDB']}
+        editableParams={{
+          ...editableParams,
+          parameters: [
+            { parameterName: 'Number of alloy elements', occurrence: 1, value: '3' },
+            { parameterName: 'Alloy element', occurrence: 1, value: 'FE' },
+            { parameterName: 'Alloy element', occurrence: 2, value: 'ND' },
+            { parameterName: 'Alloy element', occurrence: 3, value: 'BB' },
+            { parameterName: 'Weight fraction of alloy element', occurrence: 1, value: '30.0D-2' },
+            { parameterName: 'Weight fraction of alloy element', occurrence: 2, value: '0.93D-2' },
+          ],
+        }}
+      />,
+    );
+
+    expect(screen.getByText(/NDFEB_minimal\.TDB: FE, ND, B/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove B (Boron)' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByRole('button', { name: 'Select Al (Aluminum)' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Find possible phases' })).toBeEnabled();
+  });
+
+  it('emits periodic-table B as the NdFeB runtime symbol BB', async () => {
+    const user = userEvent.setup();
+    const onParameterListValueChange = vi.fn();
+    render(
+      <ParameterPanel
+        {...parameterPanelProps}
+        selectedTdbFile="NDFEB_minimal.TDB"
+        thermodynamicDatabaseCapabilities={{
+          tdbFile: 'NDFEB_minimal.TDB',
+          elementCount: 3,
+          elements: ['FE', 'ND', 'B'],
+          phaseCount: 6,
+          phases: ['LIQUID', 'BCC_A2', 'BETA_RHOMBO_B', 'DHCP', 'FCC_A1', 'FE14ND2B'],
+          phaseCapabilities: [],
+        }}
+        editableParams={{
+          ...editableParams,
+          parameters: [
+            { parameterName: 'Number of alloy elements', occurrence: 1, value: '2' },
+            { parameterName: 'Alloy element', occurrence: 1, value: 'FE' },
+            { parameterName: 'Alloy element', occurrence: 2, value: 'ND' },
+            { parameterName: 'Weight fraction of alloy element', occurrence: 1, value: '30.0D-2' },
+          ],
+        }}
+        onParameterListValueChange={onParameterListValueChange}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Select B (Boron)' }));
+
+    expect(onParameterListValueChange).toHaveBeenCalledWith(
+      'Alloy element',
+      ['Fe', 'Nd', 'BB'],
+    );
+    expect(onParameterListValueChange).toHaveBeenCalledWith(
+      'Weight fraction of alloy element',
+      ['30.0D-2', null],
+    );
+  });
+
+  it('uses dynamic backend metadata and rejects elements unsupported by the selected TDB', () => {
+    render(
+      <ParameterPanel
+        {...parameterPanelProps}
+        selectedTdbFile="NI_ALLOY.TDB"
+        thermodynamicDatabaseCapabilities={{
+          tdbFile: 'NI_ALLOY.TDB',
+          elementCount: 5,
+          elements: ['CR', 'MO', 'NI', 'VA', '/-'],
+          phaseCount: 3,
+          phases: ['FCC_A1', 'LIQUID:L', 'SIGMA'],
+          phaseCapabilities: [],
+        }}
+      />,
+    );
+
+    expect(screen.getByText(/NI_ALLOY\.TDB: CR, MO, NI/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Select Ni (Nickel)' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Remove Al (Aluminum)' })).toBeEnabled();
+    expect(screen.getByText(/Remove elements unsupported by the selected TDB/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Find possible phases' })).toBeDisabled();
   });
 
   it('offers the Lab TDB catalog next to the case default without touching the parameter payload', async () => {
@@ -159,7 +692,9 @@ describe('ParameterPanel', () => {
 
     const tdbSelect = screen.getByRole('combobox', { name: 'Thermodynamic database' });
     expect(tdbSelect).toHaveValue('NDFEB_minimal.TDB');
-    expect(screen.getByRole('option', { name: 'Use case default' })).toBeInTheDocument();
+    expect(screen.getByRole('option', {
+      name: 'Use case default (Al2022_GIGA_pycalphad.TXT)',
+    })).toBeInTheDocument();
 
     await user.selectOptions(tdbSelect, '');
     expect(onTdbFileChange).toHaveBeenCalledWith(null);
@@ -223,11 +758,8 @@ describe('ParameterPanel', () => {
       />,
     );
 
-    const alloyElements = screen.getByRole('textbox', { name: 'Alloy element' });
-    expect(alloyElements).toHaveAttribute('aria-invalid', 'true');
-    expect(alloyElements).toHaveAccessibleDescription(
-      expect.stringContaining('Check the second alloy element.'),
-    );
+    expect(screen.getByRole('textbox', { name: 'Si composition' }))
+      .toHaveAttribute('aria-invalid', 'true');
     expect(container.querySelector('input[name="parameters.contract"]')).not.toBeInTheDocument();
   });
 
@@ -394,7 +926,9 @@ describe('ParameterPanel', () => {
 
     expect(screen.getByRole('combobox', { name: 'Input template' }))
       .toHaveValue('__create-blank-template__');
-    expect(screen.getByRole('textbox', { name: 'Alloy element' })).toHaveValue('');
+    expect(screen.getByText('Select an element from the periodic table.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Select Al (Aluminum)' }))
+      .toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByRole('textbox', { name: 'Cooling rate' })).toHaveValue('');
     expect(screen.getByRole('button', { name: /save|저장/i })).toBeDisabled();
   });

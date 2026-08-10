@@ -20,6 +20,11 @@ export interface TimestepJumpSizeInputParseResult {
   error: string | null;
 }
 
+export function getCacheIntervalForTimestepStep(step: number): number {
+  if (!Number.isFinite(step)) return 1;
+  return Math.max(1, Math.abs(Math.trunc(step)));
+}
+
 const DEFAULT_DIRECT_TIMESTEP_MESSAGES: DirectTimestepInputMessages = {
   min: 'Enter an integer timestep of 0 or greater.',
   rangePrefix: 'Enter an integer timestep between 0 and',

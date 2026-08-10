@@ -16,6 +16,10 @@ import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { CustomFieldSelector } from '@/components/simulation/viewer/CustomFieldSelector';
 import {
+  ElectricPotentialPanel,
+  type ElectricPotentialConversionEvent,
+} from '@/components/simulation/viewer/ElectricPotentialPanel';
+import {
   VISUALIZATION_SPLIT_MODE_OPTIONS,
   type VisualizationSplitCapabilities,
   type VisualizationSplitMode,
@@ -41,6 +45,10 @@ interface VisualizationContextPanelProps {
   splitMode: VisualizationSplitMode;
   splitCapabilities: VisualizationSplitCapabilities;
   selectedPaneLabel: string;
+  selectedPaneIndex: number;
+  electricPotentialTimestep: number | null;
+  isElectricPotentialActive: boolean;
+  onElectricPotentialConversionStateChange: (event: ElectricPotentialConversionEvent) => void;
   onFieldChange: (field: string | null) => void;
   onOpenVisualization: () => void | Promise<void>;
   onCloseVisualization: () => void | Promise<void>;
@@ -63,6 +71,10 @@ export function VisualizationContextPanel({
   splitMode,
   splitCapabilities,
   selectedPaneLabel,
+  selectedPaneIndex,
+  electricPotentialTimestep,
+  isElectricPotentialActive,
+  onElectricPotentialConversionStateChange,
   onFieldChange,
   onOpenVisualization,
   onCloseVisualization,
@@ -163,9 +175,18 @@ export function VisualizationContextPanel({
           <div
             ref={onTimestepControlsPortalElementChange}
             data-testid="timestep-controls-portal"
-            className="min-h-[52px] rounded-[var(--pfm-radius-panel,0.75rem)] bg-[var(--pfm-surface-inset,#f8fafc)] p-1"
+            className="min-h-[196px] rounded-[var(--pfm-radius-panel,0.75rem)] bg-[var(--pfm-surface-inset,#f8fafc)] p-1"
           />
         </section>
+
+        <ElectricPotentialPanel
+          resultId={resultId}
+          timestep={electricPotentialTimestep}
+          fieldsAvailable={fieldsAvailable}
+          paneIndex={selectedPaneIndex}
+          isElectricPotentialActive={isElectricPotentialActive}
+          onConversionStateChange={onElectricPotentialConversionStateChange}
+        />
 
         <section className="grid grid-cols-2 gap-2 border-t border-[var(--pfm-border,#e2e8f0)] pt-4" aria-label={t('simulation2.tabs.visualization')}>
           <Button

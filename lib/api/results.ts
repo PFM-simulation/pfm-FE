@@ -142,6 +142,10 @@ export async function listResultFieldTimestepLabels(
   resultId: string,
   fieldName: string,
   expectedTotal?: number,
+  options: {
+    existingLabels?: number[];
+    onPage?: (labels: number[]) => void;
+  } = {},
 ): Promise<number[]> {
   const normalizedExpectedTotal = (
     expectedTotal !== undefined
@@ -151,8 +155,13 @@ export async function listResultFieldTimestepLabels(
     : null;
   if (normalizedExpectedTotal === 0) return [];
 
-  const labels = new Set<number>();
-  let page = 1;
+  const existingLabels = Array.isArray(options.existingLabels)
+    ? options.existingLabels.filter(label => Number.isFinite(label))
+    : [];
+  const labels = new Set<number>(existingLabels);
+  // Re-read a partially filled last page, but skip pages that are known to be
+  // complete. A growing result refresh therefore requests only its new tail.
+  let page = Math.floor(existingLabels.length / 100) + 1;
 
   while (true) {
     const response = await listResultFieldFiles(resultId, fieldName, {
@@ -166,6 +175,7 @@ export async function listResultFieldTimestepLabels(
         labels.add(item.timestep);
       }
     });
+    options.onPage?.(Array.from(labels).sort((left, right) => left - right));
 
     if (
       (normalizedExpectedTotal !== null && labels.size >= normalizedExpectedTotal)

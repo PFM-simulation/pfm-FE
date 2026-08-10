@@ -187,7 +187,7 @@ describe('ChatPanel', () => {
     expect(onRestoreFailedMessage).toHaveBeenCalledWith(failedMessage);
   });
 
-  it('keeps message and event live logs stable and announces additions separately from progress', () => {
+  it('keeps message and event live logs stable without rendering job progress', () => {
     const initialProps = createProps({
       workflow: {
         ...baseWorkflow,
@@ -227,7 +227,6 @@ describe('ChatPanel', () => {
         workflow={{
           ...initialProps.workflow,
           currentStep: 'Solving timestep 1',
-          progress: 42,
           stage: 'running',
           events: [
             ...initialProps.workflow.events,
@@ -248,11 +247,8 @@ describe('ChatPanel', () => {
     expect(screen.getAllByText('Job queued')).toHaveLength(1);
     expect(screen.getByRole('status')).toHaveTextContent('Solving timestep 1');
     expect(screen.getByRole('status')).toHaveAttribute('aria-atomic', 'true');
-    expect(screen.getByRole('progressbar', { name: 'Job progress' })).toHaveAttribute('aria-valuenow', '42');
-    expect(screen.getByRole('progressbar', { name: 'Job progress' })).toHaveAttribute(
-      'aria-valuetext',
-      '42% · Solving timestep 1',
-    );
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+    expect(screen.queryByText('Job progress')).not.toBeInTheDocument();
   });
 
   it('auto-scrolls only while the reader remains near the bottom', () => {

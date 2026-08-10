@@ -126,7 +126,6 @@ function renderSidebar(
     currentJobId: null,
     onSelectSession: vi.fn(),
     onNewSession: vi.fn(),
-    onSelectSimulation: vi.fn(),
     onCancelJob: vi.fn(),
     ...overrides,
   };
@@ -162,7 +161,6 @@ describe('SimulationTreeSidebar session actions', () => {
         currentJobId={null}
         onSelectSession={vi.fn()}
         onNewSession={vi.fn()}
-        onSelectSimulation={vi.fn()}
         onCancelJob={vi.fn()}
       />,
     );
@@ -216,7 +214,6 @@ describe('SimulationTreeSidebar session actions', () => {
         }}
         onSelectSession={vi.fn()}
         onNewSession={vi.fn()}
-        onSelectSimulation={vi.fn()}
         onCancelJob={vi.fn()}
       />,
     );
@@ -226,7 +223,7 @@ describe('SimulationTreeSidebar session actions', () => {
     const activeRows = [
       ...container.querySelectorAll<HTMLElement>('[aria-current="true"]'),
     ];
-    expect(activeRows).toHaveLength(3);
+    expect(activeRows).toHaveLength(2);
     activeRows.forEach((row) => {
       expect(row).toHaveClass(
         'before:scale-y-100',
@@ -244,9 +241,8 @@ describe('SimulationTreeSidebar session actions', () => {
     expect(inactiveSessionRow).toHaveClass('before:scale-y-0');
   });
 
-  it('reveals the simulation and jobs together with one session-level expansion', async () => {
+  it('reveals jobs directly below the session without a visible simulation row', async () => {
     const user = userEvent.setup();
-    const onSelectSimulation = vi.fn();
     vi.mocked(listSimulations).mockResolvedValue({
       items: [{ ...simulations[0], title: 'Simulation A' }],
       page: 1,
@@ -265,25 +261,29 @@ describe('SimulationTreeSidebar session actions', () => {
         loading: false,
         refresh: vi.fn().mockResolvedValue(undefined),
       },
-      onSelectSimulation,
     });
 
     const sessionToggle = await screen.findByRole('button', { name: 'Session A: Expand' });
     expect(screen.queryByTitle(sharedJob.jobId)).not.toBeInTheDocument();
 
-    await user.click(sessionToggle);
+    sessionToggle.focus();
+    await user.keyboard('{Enter}');
 
     expect(sessionToggle).toHaveAttribute('aria-expanded', 'true');
+    expect(sessionToggle).toHaveFocus();
     expect(sessionToggle.querySelector('svg.lucide-chevron-right')).toHaveClass(
       'rotate-90',
       'transition-transform',
       'motion-reduce:transition-none',
     );
     expect(screen.queryByRole('button', { name: 'Simulation A: Collapse' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Simulation A')).not.toBeInTheDocument();
     expect(screen.getByTitle(sharedJob.jobId)).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /Simulation A/ }));
-    expect(onSelectSimulation).toHaveBeenCalledTimes(1);
+    await user.keyboard(' ');
+    expect(sessionToggle).toHaveAttribute('aria-expanded', 'false');
+    expect(sessionToggle).toHaveFocus();
+    expect(screen.queryByTitle(sharedJob.jobId)).not.toBeInTheDocument();
   });
 
   it('finishes independent job loads when multiple sessions are expanded quickly', async () => {

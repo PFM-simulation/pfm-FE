@@ -56,6 +56,7 @@ import {
   getAdminSimulationSelectionReset,
   useAdminUrlState,
 } from '@/components/pages/admin/adminUrlState';
+import { AdminOverviewPanel } from '@/components/pages/admin/adminOverviewPanel';
 import { AdminAccountRequestsPanel } from '@/components/pages/admin/adminAccountRequestsPanel';
 import { AdminUsersPanel } from '@/components/pages/admin/adminUsersPanel';
 import { AdminSimulationsPanel } from '@/components/pages/admin/adminSimulationsPanel';
@@ -69,6 +70,7 @@ import {
   AdminGuardLoading,
   AdminGuardMessage,
 } from '@/components/pages/admin/adminGuardPresenters';
+import { useNodeMonitoringQueries } from '@/hooks/useNodeMonitoringQueries';
 import {
   formatAdminError,
 } from '@/components/pages/admin/adminSharedPresenters';
@@ -342,6 +344,8 @@ export function AdminPage3() {
 
   const canUseAdmin =
     meQuery.data?.role === 'admin' && meQuery.data?.status === 'active';
+  const nodeMonitoringQueries = useNodeMonitoringQueries(canUseAdmin && activeTab === 'overview');
+
   const accountRequestsQuery = useQuery({
     queryKey: buildAdminQueryKeys.accountRequests(accountQueryParams),
     queryFn: () => listAdminAccountRequests(accountQueryParams),
@@ -1209,6 +1213,9 @@ export function AdminPage3() {
           <Button
             variant="outline"
             onClick={() => {
+              if (activeTab === 'overview') {
+                nodeMonitoringQueries.refetchAll();
+              }
               if (activeTab === 'account-requests') {
                 accountRequestsQuery.refetch();
               }
@@ -1240,7 +1247,8 @@ export function AdminPage3() {
         onValueChange={(value) => replaceQuery({ tab: value, page: 1 })}
         className="space-y-4"
       >
-        <TabsList className="grid w-full grid-cols-2 sm:grid-cols-4 xl:max-w-6xl xl:grid-cols-7">
+        <TabsList className="grid w-full grid-cols-2 sm:grid-cols-4 xl:max-w-6xl xl:grid-cols-8">
+          <TabsTrigger value="overview">{t('admin.tabs.system')}</TabsTrigger>
           <TabsTrigger value="account-requests">{t('admin.tabs.requests')}</TabsTrigger>
           <TabsTrigger value="users">{t('admin.tabs.users')}</TabsTrigger>
           <TabsTrigger value="simulations">{t('admin.tabs.simulations')}</TabsTrigger>
@@ -1249,6 +1257,15 @@ export function AdminPage3() {
           <TabsTrigger value="cms-assets">{t('admin.tabs.cmsAssets')}</TabsTrigger>
           <TabsTrigger value="feedback-sheets">{t('admin.tabs.feedbackSheets')}</TabsTrigger>
         </TabsList>
+
+        <TabsContent value="overview" className="space-y-4">
+          <AdminOverviewPanel
+            count={nodeMonitoringQueries.count}
+            cpuUsage={nodeMonitoringQueries.cpuUsage}
+            isRefreshing={nodeMonitoringQueries.isRefreshing}
+            onRefresh={nodeMonitoringQueries.refetchAll}
+          />
+        </TabsContent>
 
         <TabsContent value="account-requests">
           <AdminAccountRequestsPanel
