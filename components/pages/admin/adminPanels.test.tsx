@@ -31,7 +31,8 @@ import { ApiError } from '@/lib/apiClient';
 
 describe('admin tab presenters', () => {
   it('renders node monitoring without owning query logic', () => {
-    render(
+    const onRefresh = vi.fn();
+    const { rerender } = render(
       <AdminOverviewPanel
         count={{
           data: {
@@ -68,14 +69,48 @@ describe('admin tab presenters', () => {
           isFetching: false,
         }}
         isRefreshing={false}
-        onRefresh={vi.fn()}
+        onRefresh={onRefresh}
+        healthStatus="needs-attention"
       />,
     );
 
     expect(screen.getByText('System Node Monitoring')).toBeInTheDocument();
+    expect(screen.getByRole('status', { name: 'Health Check: 확인 필요' })).toBeInTheDocument();
     expect(screen.getByText('Node CPU Usage')).toBeInTheDocument();
     expect(screen.getByText('i001')).toBeInTheDocument();
     expect(screen.getByText('80.0%')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <AdminOverviewPanel
+        count={{
+          data: { totalNodes: 27, checkedAt: '2026-07-06T00:00:00.000Z' },
+          error: null,
+          isError: false,
+          isLoading: false,
+          isFetching: false,
+        }}
+        cpuUsage={{
+          data: {
+            totalNodes: 1,
+            checkedAt: '2026-07-06T00:00:00.000Z',
+            reservedCpusPerNode: 2,
+            nodes: [],
+          },
+          error: null,
+          isError: false,
+          isLoading: false,
+          isFetching: false,
+        }}
+        isRefreshing={false}
+        onRefresh={onRefresh}
+        healthStatus="healthy"
+      />,
+    );
+
+    expect(screen.getByRole('status', { name: 'Health Check: 정상' })).toBeInTheDocument();
+    expect(screen.queryByText('확인 필요')).not.toBeInTheDocument();
   });
 
   it('emits account request review and pagination intents', () => {

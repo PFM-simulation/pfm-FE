@@ -1,0 +1,27 @@
+name: Slack Main Push Notification
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Send Slack notification
+        env:
+          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
+          REPOSITORY: ${{ github.repository }}
+          ACTOR: ${{ github.actor }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+          COMMIT_URL: ${{ github.event.head_commit.url }}
+
+        run: |
+          curl -X POST \
+            -H 'Content-type: application/json' \
+            --data "{
+              \"text\": \"🚀 *main 브랜치에 Push 발생*\n\n*Repository:* ${REPOSITORY}\n*Author:* ${ACTOR}\n*Commit:* ${COMMIT_MESSAGE}\n${COMMIT_URL}\"
+            }" \
+            "$SLACK_WEBHOOK"
