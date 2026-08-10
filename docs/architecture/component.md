@@ -1,5 +1,22 @@
 # 컴포넌트 및 모듈 문서 - pfm-FE
 
+## 2026-08-10 Protected CMSL Cluster SSH Visualization Mock
+
+- `CmslClusterRoute`는 `/cmsl-cluster`의 PFM 인증 경계다. 비로그인·이메일 미확인·만료 token 사용자는 same-origin `/pfm_chat/login?next=%2Fcmsl-cluster`로 이동하고, 로그인 성공 후 안전한 local `next` 계약으로 generator에 복귀한다.
+- `CmslClusterSshSessionDialog`는 로그인으로 시작한 현재 PFM auth session의 첫 Cluster 진입에서 SSH user id, password, email, OTP를 받는 접근 가능한 modal이다. OTP 발송과 SSH 연결은 UI-local 묵업이며 password/OTP를 storage, log, API payload에 넣지 않고 close/connect 시 즉시 비운다. modal focus는 유효한 호출 trigger로 복귀하고 trigger가 교체되면 header의 stable SSH action으로 돌아간다.
+- `CmslClusterVisualizationMock`은 generator 좌측 sidebar의 Visualization panel이다. 연결 전 안내, 정적 SSH session file list, 명시적 `VTK.js로 열기`, source provenance를 소유하지만 remote filesystem을 읽지 않는다.
+- `vtkResultDataSource`는 `VtkRequestCache`가 소비하는 좁은 data boundary다. 기본 `apiVtkResultDataSource`는 기존 `lib/api/results.ts` helper만 호출하고, `cmslClusterVtkMockDataSource`는 네트워크 없는 정적 PVTR/VTR content만 반환한다. 선택한 묵업 파일은 기존 `VtkResultViewer`와 VTK.js가 실제 렌더링하며 fake result endpoint를 호출하지 않는다.
+- 상단 desktop/mobile PFM Tools는 PFM AI Chat과 CMSL Cluster만 제공한다. 로그인 화면은 보호 route가 필요할 때 직접 소유하며 nav dropdown 항목으로 중복 노출하지 않는다.
+- `authTokenStorage.beginSession`은 실제 login 성공 시 auth-scoped UI flag를 비우고 token refresh는 그대로 보존한다. logout/token drop은 token과 flag를 함께 지우며, Cluster는 credential이 아닌 `ssh-prompt` boolean만 이 범위에 기록한다.
+
+## 2026-08-05 CMSL Cluster Input Generator UI
+
+- `CmslClusterGenerator`는 `/cmsl-cluster`의 presentation workbench다. 탭 선택, draft input, element/phase/grid/MPI 파생 표시는 UI-local state로 소유하지만 TDB, pycalphad, remote HPC, template, input parser, file download API를 호출하지 않는다. Desktop에서는 parameter tab을 editor 좌측 sidebar에 두고, compact layout에서는 editor 상단으로 전환한다. 모든 active tab panel은 동일한 positioned workspace를 사용하며 tab scroll area는 최소 600px 높이를 유지한다. 각 parameter는 한 행에 하나씩 세로로 정렬하고 input, select, textarea는 동일한 36px 기본 높이와 row 전체 control 폭을 사용한다. Desktop editor의 좌·우 separator는 중앙 workspace를 각 sidebar 위로 확장하고, 하단 separator는 전체 Cluster shell 높이를 조절한다. Compact layout에서는 resize handle을 숨긴다.
+- `CmslClusterLoginPage`와 `CmslClusterAdminPage`는 원본 Flask 화면의 route-level visual structure를 제공한다. Cluster 인증·사용자 관리 계약이 없으므로 PFM `lib/auth.ts`, CMS admin helper, 기존 PFM simulation auth state를 재사용하거나 우회하지 않는다.
+- Cluster tabs는 emoji 대신 `lucide-react` icon을 사용한다. 고정된 surface와 responsive layout은 `CmslCluster.module.css`의 route-scoped `--pfm-*` token 소비로 한정한다.
+- `CmslClusterLabRoute`는 플랫폼 로그인·이메일 인증 후 `canAccessLabServerWorkspace`로 `admin`/`kmu_cmsl` 역할을 확인한다. 미허용 사용자는 Lab UI를 렌더링하지 않고 generator route로 돌려보낸다. `CmslClusterGenerator`도 같은 read-only access hook을 사용해 Remote tab, remote status, Lab 진입 링크를 비상권한 사용자에게 만들지 않는다.
+- `CmslClusterLabWorkspace`는 SSH 계정/이메일 코드, `run script.sh`, outputs 폴더/PVTR 선택, timeline/single-file viewer source를 표현하는 presentation mock-up이다. 비밀번호·코드·연결·실행 상태는 메모리의 UI-local state이며 외부 호출이나 영속 저장이 없다. 파라미터/TDB는 기존 generator 링크로 위임하고, viewer/analysis는 `VtkResultViewer` 소유권을 유지한다. `useVtkCachePreferences`만 실제로 재사용해 cache window 설정을 공유한다.
+
 ## 2026-08-04 Admin System Tab Restoration
 
 - `AdminPage3`는 System, Requests, Users, Simulations, CMS Posts, CMS Content, CMS Assets, Feedback Sheets 탭을 렌더링한다. System 탭은 `AdminOverviewPanel`을 통해 node monitoring 상태만 표시한다.

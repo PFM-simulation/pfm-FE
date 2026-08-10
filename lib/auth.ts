@@ -113,9 +113,13 @@ export interface PasswordResetResponse {
 // ── Token helpers ──
 
 export function saveTokens(accessToken: string, refreshToken: string) {
-  authTokenStorage.writeTokens({ accessToken, refreshToken });
+  authTokenStorage.beginSession({ accessToken, refreshToken });
   // 새 토큰 기준으로 proactive refresh 재예약
   scheduleProactiveRefresh();
+}
+
+export function claimAuthSessionFlag(flag: string): boolean {
+  return authTokenStorage.claimSessionFlag(flag);
 }
 
 export function clearTokens() {

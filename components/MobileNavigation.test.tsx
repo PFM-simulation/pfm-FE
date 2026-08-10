@@ -8,12 +8,13 @@ import { MobileNavigation } from '@/components/layout/MobileNavigation';
 
 const mockNavigation = vi.hoisted(() => ({
   pathname: '/simulation2',
+  push: vi.fn(),
 }));
 
 vi.mock('next/navigation', () => ({
   usePathname: () => mockNavigation.pathname,
   useRouter: () => ({
-    push: vi.fn(),
+    push: mockNavigation.push,
   }),
 }));
 
@@ -22,6 +23,7 @@ describe('MobileNavigation language switch', () => {
     cleanup();
     localStorage.clear();
     mockNavigation.pathname = '/simulation2';
+    mockNavigation.push.mockReset();
   });
 
   it('updates the localized portal controls when the language button is clicked', () => {
@@ -144,5 +146,22 @@ describe('MobileNavigation language switch', () => {
 
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'CMSL' })).not.toBeInTheDocument());
     await waitFor(() => expect(screen.getByRole('link', { name: 'CMSL Home' })).toHaveFocus());
+  });
+
+  it('removes Login and navigates to the protected CMSL Cluster entry', async () => {
+    const user = userEvent.setup();
+    render(
+      <LanguageProvider>
+        <MobileNavigation />
+      </LanguageProvider>,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Navigation' }));
+    await user.click(screen.getByRole('button', { name: 'PFM Tools' }));
+
+    expect(screen.queryByRole('button', { name: 'Login' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'CMSL Cluster' }));
+
+    expect(mockNavigation.push).toHaveBeenCalledWith('/cmsl-cluster');
   });
 });

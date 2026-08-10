@@ -72,7 +72,14 @@ export function MobileNavigation() {
       ]
     },
     { key: 'contact', path: '/contact', label: t('nav.contact') },
-    { key: 'simulation2', path: '/simulation2', label: t('nav.simulation.tools') },
+    {
+      key: 'simulation',
+      label: t('nav.simulation.tools'),
+      subItems: [
+        { key: 'simulation2', path: '/simulation2', label: t('nav.simulation.chat') },
+        { key: 'cmsl-cluster', path: '/cmsl-cluster', label: t('nav.simulation.cluster') },
+      ],
+    },
   ];
 
   const handleItemClick = (path: string) => {
@@ -145,17 +152,23 @@ export function MobileNavigation() {
                   </Button>
                   {expandedItems.includes(item.key) && (
                     <div id={`mobile-navigation-${item.key}`} className="ml-4 mt-1 space-y-1 border-l-2 border-zinc-100">
-                      {item.subItems.map((sub) => (
-                        <Button
-                          key={sub.key}
-                          variant="ghost"
-                          onClick={() => handleItemClick(sub.path)}
-                          className={`min-h-11 w-full justify-start px-4 text-sm ${pathname === sub.path ? 'text-blue-600 bg-blue-50' : 'text-zinc-600'}`}
-                          aria-current={pathname === sub.path ? 'page' : undefined}
-                        >
-                          {sub.label}
-                        </Button>
-                      ))}
+                      {item.subItems.map((sub) => {
+                        const isActive = pathname === sub.path || (
+                          sub.path === '/cmsl-cluster' && pathname.startsWith('/cmsl-cluster/')
+                        );
+
+                        return (
+                          <Button
+                            key={sub.key}
+                            variant="ghost"
+                            onClick={() => handleItemClick(sub.path)}
+                            className={`min-h-11 w-full justify-start px-4 text-sm ${isActive ? 'text-blue-600 bg-blue-50' : 'text-zinc-600'}`}
+                            aria-current={isActive ? 'page' : undefined}
+                          >
+                            {sub.label}
+                          </Button>
+                        );
+                      })}
                     </div>
                   )}
                 </div>

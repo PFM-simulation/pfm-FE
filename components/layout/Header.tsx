@@ -69,7 +69,7 @@ export function Header() {
           'hidden items-center',
           showPfmLogout ? 'min-[1366px]:flex' : 'min-[1280px]:flex',
         )}>
-          <Navigation currentPage={currentPage} />
+          <Navigation currentPage={currentPage} currentPath={pathname} />
           {showPfmLogout && (
             <div className="ml-3 pl-3 border-l h-6 flex items-center">
               <Button

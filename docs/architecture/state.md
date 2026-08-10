@@ -1,5 +1,36 @@
 # 상태 문서 - pfm-FE
 
+## 2026-08-10 CMSL Cluster Protected SSH Visualization State
+
+| State | Owner | Source of Truth | Persisted | Notes |
+| --- | --- | --- | --- | --- |
+| Main Cluster authentication | `CmslClusterRoute` / `ProtectedPfmRoute` | PFM access token + `/auth/me` verified user | Existing auth session only | 비로그인은 `/pfm_chat/login?next=%2Fcmsl-cluster`로 이동한다. 별도 Cluster placeholder login을 사용하지 않는다. |
+| SSH dialog open | `CmslClusterGenerator` + `authTokenStorage` | 현재 PFM auth session의 첫 Cluster 진입 또는 사용자의 Connect/Visualization intent | auth-session prompt boolean only | login 후 첫 진입에서 한 번 자동으로 열리고 route 재진입에는 반복하지 않는다. logout/token drop/다음 login은 marker를 비우며 close 후 header/Visualization action으로 다시 열 수 있다. |
+| SSH credential draft | `CmslClusterSshSessionDialog` | current id/password/email/OTP inputs | No | password와 OTP는 close/connect 때 즉시 비운다. 어떤 storage나 request에도 쓰지 않는다. |
+| SSH mock identity | `CmslClusterGenerator` | 성공한 local form의 trimmed SSH id와 email | No | 실제 server session이 아니며 연결 상태와 provenance 표시에만 사용한다. |
+| Visualization file selection | `CmslClusterVisualizationMock` | static VTR/PVTR descriptor selection | No | 선택과 Open intent를 분리한다. remote directory/file read는 수행하지 않는다. |
+| CMSL mock VTK data | `cmslClusterVtkMockDataSource` + `VtkRequestCacheProvider` | selected descriptor의 in-memory one-timestep XML | Shared viewer cache lifetime only | 기존 `VtkResultViewer`가 실제 VTK.js 렌더링을 수행하지만 production result API나 SSH endpoint를 호출하지 않는다. |
+
+## 2026-08-05 CMSL Cluster UI-local State
+
+| State | Owner | Source of Truth | Persisted | Notes |
+| --- | --- | --- | --- | --- |
+| Cluster generator draft | `CmslClusterGenerator` | Current browser input | No | element, phase, temperature, domain, MPI, output, batch, remote form values는 display-only preview와 derived summary를 위한 UI-local state다. |
+| Cluster active tab | `CmslClusterGenerator` | User tab selection | No | 기존 generator sections와 Visualization 중 현재 presentation surface만 결정한다. backend route, TDB, remote session을 제어하지 않는다. |
+| Cluster status message | `CmslClusterGenerator` | Local action feedback | No | contract 미연결 action, preview copy, local reset/validation feedback만 나타낸다. 원격 성공/실패 상태로 해석하지 않는다. |
+| Cluster editor resize state | `CmslClusterGenerator` | Desktop resize separator pointer/keyboard input | No | 좌·우 확장값은 중앙 editor workspace가 tab sidebar와 preview panel 위를 덮는 범위에만 적용한다. 높이값은 최소 820px부터 상한 없이 Cluster shell에 적용하며 compact layout에서는 handle을 숨기고 기존 responsive 높이를 사용한다. |
+
+## 2026-08-05 CMSL Cluster Lab Workspace Mock State
+
+| State | Owner | Source of Truth | Persisted | Notes |
+| --- | --- | --- | --- | --- |
+| Lab feature visibility | `useLabServerAccess`, `CmslClusterLabRoute` | PFM `/auth/me` user email verification and role | No | `admin`/`kmu_cmsl` 및 nonblank verified email일 때만 보인다. 실제 SSH endpoint에는 동일하거나 더 강한 server-side authorization이 필요하다. |
+| SSH form and mock connection | `CmslClusterLabWorkspace` | Current host/account/password/email-code form | No | terminal UI가 아니며 submit은 local `connected` 상태만 만든다. password와 code는 저장하지 않고 연결 전이 후 즉시 비운다. |
+| Experiment mock status | `CmslClusterLabWorkspace` | User start/stop intent | No | `idle`, `running`, `stopped`만 있으며 `run script.sh`를 실행하거나 job을 생성하지 않는다. |
+| Output selection | `CmslClusterLabWorkspace` | Selected mock folder and PVTR filename | No | 임의 remote path를 실제 조회하지 않는다. backend folder/file DTO가 생기면 adapter 결과로 교체한다. |
+| Visualization source mode | `CmslClusterLabWorkspace` | `timeline` or `single-file` tab selection | No | timeline은 folder의 ordered timestep index, single-file은 하나의 PVTR path를 viewer source로 표현한다. |
+| VTK cache preference | `useVtkCachePreferences` | Existing `pfm.vtk.cache-preferences.v1` browser setting | localStorage | `/simulation2` viewer와 같은 previous/next cache step 설정을 재사용하며 VTK content 자체를 영속화하지 않는다. |
+
 ## 2026-07-31 Simulation2 Run/Save Gate State
 
 - `firstTimestepReadyResultId`: `Simulation2Page`가 소유하는 `시각화 열기` 게이트 state다. 첫 타임스텝 content를 실제로 받아온 `resultId`만 담으며, boolean이 아닌 result 스코프여서 다른 result로 바뀌면 자동으로 무효가 된다(boolean이면 open/close 순서에 따라 stale된다). 파생값 `isFirstTimestepLoaded`는 현재 `visualizableResultId`와 일치할 때만 참이다.
