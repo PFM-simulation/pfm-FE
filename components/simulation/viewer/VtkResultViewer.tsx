@@ -46,6 +46,7 @@ import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 
 import { VtkViewerToolbar } from './VtkViewerToolbar';
+import { VtkScalarBarInteractionOverlay } from './VtkScalarBarInteractionOverlay';
 import {
   VtkTimestepLoadingOverlay,
   shouldShowVtkTimestepLoadingOverlay,
@@ -87,13 +88,16 @@ import {
 import {
   CUSTOM_VTK_COLOR_MAP_ID,
   DEFAULT_CUSTOM_COLOR_STOPS,
+  DEFAULT_VTK_COLOR_LEGEND_LAYOUT,
   DEFAULT_VTK_COLOR_MAP_ID,
   VTK_COLOR_MAP_TEMPLATES,
   buildCustomColorMap,
   getColorLegendTicks,
   getColorMapTemplate,
   resolveElectricPotentialColorMapTransition,
+  toVtkScalarBarBox,
   type VtkColorMapDefinition,
+  type VtkColorLegendLayout,
   type VtkColorStopInput,
 } from './vtkColorMaps';
 import {
@@ -454,9 +458,31 @@ interface VtkScalarBarTickHelper {
   setTickStrings: (tickStrings: string[]) => void;
 }
 
+interface VtkScalarBarLayoutHelper {
+  getAxisTextStyle: () => Record<string, unknown>;
+  getBoxSizeByReference: () => [number, number];
+  getTickTextStyle: () => Record<string, unknown>;
+  recomputeBarSegments: (textSizes: unknown) => void;
+  setAxisTitlePixelOffset: (offset: number) => void;
+  setBoxPosition: (position: [number, number]) => void;
+  setTickLabelPixelOffset: (offset: number) => void;
+  setTopTitle: (topTitle: boolean) => void;
+  updateTextureAtlas: () => unknown;
+}
+
 interface VtkScalarBarActorInstance extends VtkPropInstance {
+  getAxisTextStyle: () => Record<string, unknown>;
+  getAxisTitlePixelOffset: () => number;
+  getBoxPosition: () => [number, number];
+  getBoxSize: () => [number, number];
+  getTickLabelPixelOffset: () => number;
+  getTickTextStyle: () => Record<string, unknown>;
+  setAutoLayout: (autoLayout: (helper: VtkScalarBarLayoutHelper) => void) => boolean | void;
   setAxisLabel: (axisLabel: string) => boolean | void;
+  setAxisTitlePixelOffset: (offset: number) => boolean | void;
   setAxisTextStyle: (style: Record<string, unknown>) => boolean | void;
+  setBoxPosition: (position: [number, number]) => boolean | void;
+  setBoxSize: (size: [number, number]) => boolean | void;
   setDrawAboveRangeSwatch: (visible: boolean) => boolean | void;
   setDrawBelowRangeSwatch: (visible: boolean) => boolean | void;
   setDrawNanAnnotation: (visible: boolean) => boolean | void;
@@ -465,6 +491,7 @@ interface VtkScalarBarActorInstance extends VtkPropInstance {
   ) => boolean | void;
   setOrientationToVertical: () => boolean | void;
   setScalarsToColors: (lookupTable: VtkColorTransferFunctionInstance) => boolean | void;
+  setTickLabelPixelOffset: (offset: number) => boolean | void;
   setTickTextStyle: (style: Record<string, unknown>) => boolean | void;
   setVisibility: (visible: boolean) => boolean | void;
 }
@@ -812,24 +839,59 @@ function applyScalarBarTextStyle(
   scalarBarActor.setAxisTextStyle({
     fontColor,
     fontFamily: 'sans-serif',
+    fontSize: 13,
     fontStyle: 'normal',
   });
   scalarBarActor.setTickTextStyle({
     fontColor,
     fontFamily: 'monospace',
+    fontSize: 11,
     fontStyle: 'normal',
   });
+}
+
+function applyScalarBarLayout(
+  scalarBarActor: VtkScalarBarActorInstance,
+  layout: VtkColorLegendLayout,
+) {
+  const scalarBarBox = toVtkScalarBarBox(layout);
+  scalarBarActor.setBoxPosition(scalarBarBox.position);
+  scalarBarActor.setBoxSize(scalarBarBox.size);
+}
+
+function createScalarBarAutoLayout(scalarBarActor: VtkScalarBarActorInstance) {
+  return (helper: VtkScalarBarLayoutHelper) => {
+    Object.assign(helper.getAxisTextStyle(), scalarBarActor.getAxisTextStyle());
+    Object.assign(helper.getTickTextStyle(), scalarBarActor.getTickTextStyle());
+    helper.setTopTitle(false);
+    helper.setAxisTitlePixelOffset(scalarBarActor.getAxisTitlePixelOffset());
+    helper.setTickLabelPixelOffset(scalarBarActor.getTickLabelPixelOffset());
+    helper.setBoxPosition(scalarBarActor.getBoxPosition());
+
+    const boxSize = scalarBarActor.getBoxSize();
+    const helperBoxSize = helper.getBoxSizeByReference();
+    helperBoxSize[0] = boxSize[0];
+    helperBoxSize[1] = boxSize[1];
+
+    const textSizes = helper.updateTextureAtlas();
+    helper.recomputeBarSegments(textSizes);
+  };
 }
 
 function configureScalarBarActor(
   scalarBarActor: VtkScalarBarActorInstance,
   backgroundColor: string,
+  layout: VtkColorLegendLayout,
 ) {
   scalarBarActor.setOrientationToVertical();
+  scalarBarActor.setAxisTitlePixelOffset(6);
+  scalarBarActor.setTickLabelPixelOffset(6);
+  scalarBarActor.setAutoLayout(createScalarBarAutoLayout(scalarBarActor));
   scalarBarActor.setGenerateTicks(generateScalarBarTicks);
   scalarBarActor.setDrawNanAnnotation(false);
   scalarBarActor.setDrawBelowRangeSwatch(false);
   scalarBarActor.setDrawAboveRangeSwatch(false);
+  applyScalarBarLayout(scalarBarActor, layout);
   applyScalarBarTextStyle(scalarBarActor, backgroundColor);
   scalarBarActor.setVisibility(false);
 }
@@ -2270,6 +2332,7 @@ export function VtkResultViewer({
   const { t } = useOptionalLanguage();
   const formControlIdPrefix = useId();
   const scalarBarDescriptionId = `${formControlIdPrefix}-scalar-bar-description`;
+  const scalarBarInteractionDescriptionId = `${formControlIdPrefix}-scalar-bar-interaction-description`;
   const containerRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<VtkScene | null>(null);
   const activePolyDataRef = useRef<VtkPolyDataInstance | null>(null);
@@ -2285,6 +2348,7 @@ export function VtkResultViewer({
   const viewerBackgroundColorRef = useRef(DEFAULT_VIEWER_BACKGROUND_COLOR);
   const selectedRenderModeRef = useRef<VtkRenderMode>('points');
   const cameraAxisFrameRef = useRef<number | null>(null);
+  const scalarBarLayoutRef = useRef(DEFAULT_VTK_COLOR_LEGEND_LAYOUT);
   const [draftTimestep, setDraftTimestep] = useState<number | null>(null);
   const [timestepInputDraft, setTimestepInputDraft] = useState('');
   const [timestepInputError, setTimestepInputError] = useState<string | null>(null);
@@ -2300,6 +2364,7 @@ export function VtkResultViewer({
   const [viewerBackgroundColor, setViewerBackgroundColor] = useState(DEFAULT_VIEWER_BACKGROUND_COLOR);
   const [activeToolHelp, setActiveToolHelp] = useState<VtkToolHelpId | null>(null);
   const [selectedColorMapId, setSelectedColorMapId] = useState(DEFAULT_VTK_COLOR_MAP_ID);
+  const [scalarBarLayout, setScalarBarLayout] = useState(DEFAULT_VTK_COLOR_LEGEND_LAYOUT);
   const [customColorStops, setCustomColorStops] = useState<EditableVtkColorStop[]>(() => (
     createDefaultEditableColorStops()
   ));
@@ -2915,7 +2980,11 @@ export function VtkResultViewer({
         applyProfileLineStyleToActor(profileLineActor, DEFAULT_PROFILE_LINE_COLOR);
 
         const scalarBarActor = runtime.vtkScalarBarActor.newInstance();
-        configureScalarBarActor(scalarBarActor, viewerBackgroundColorRef.current);
+        configureScalarBarActor(
+          scalarBarActor,
+          viewerBackgroundColorRef.current,
+          scalarBarLayoutRef.current,
+        );
 
         const renderer = genericRenderWindow.getRenderer();
         renderer.addActor(scalarBarActor);
@@ -3002,6 +3071,16 @@ export function VtkResultViewer({
     applyScalarBarTextStyle(scene.scalarBarActor, viewerBackgroundColor);
     scene.genericRenderWindow.getRenderWindow().render();
   }, [sceneReady, viewerBackgroundColor]);
+
+  useEffect(() => {
+    scalarBarLayoutRef.current = scalarBarLayout;
+
+    const scene = sceneRef.current;
+    if (!sceneReady || !scene) return;
+
+    applyScalarBarLayout(scene.scalarBarActor, scalarBarLayout);
+    scene.genericRenderWindow.getRenderWindow().render();
+  }, [scalarBarLayout, sceneReady]);
 
   useEffect(() => {
     const scene = sceneRef.current;
@@ -4583,6 +4662,22 @@ export function VtkResultViewer({
           <span id={scalarBarDescriptionId} className="sr-only">
             {scalarBarDescription}
           </span>
+          {scalarBarTicks.length > 0 && (
+            <VtkScalarBarInteractionOverlay
+              descriptionId={scalarBarInteractionDescriptionId}
+              fieldName={activeScalarName}
+              layout={scalarBarLayout}
+              moveLabel={t('simulation2.vtk.scalarBarMove')}
+              resizeLabels={{
+                left: t('simulation2.vtk.scalarBarResizeLeft'),
+                right: t('simulation2.vtk.scalarBarResizeRight'),
+                top: t('simulation2.vtk.scalarBarResizeTop'),
+                bottom: t('simulation2.vtk.scalarBarResizeBottom'),
+              }}
+              instructions={t('simulation2.vtk.scalarBarInteractionInstructions')}
+              onLayoutChange={setScalarBarLayout}
+            />
+          )}
           {cameraAxes.length > 0 && (
             <CameraAxisOverlay axes={cameraAxes} />
           )}

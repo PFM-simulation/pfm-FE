@@ -53,6 +53,25 @@ export interface VtkColorLegendTick {
   valueLabel: string;
 }
 
+export interface VtkColorLegendLayout {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+export interface VtkColorLegendResizeEdges {
+  left?: boolean;
+  right?: boolean;
+  top?: boolean;
+  bottom?: boolean;
+}
+
+export interface VtkScalarBarBox {
+  position: [number, number];
+  size: [number, number];
+}
+
 export interface VtkColorStopInput {
   position: number;
   color: string;
@@ -65,6 +84,157 @@ export interface BuildColorMapResult {
 }
 
 export const VTK_COLOR_LEGEND_TICK_INTERVAL = 0.1;
+export const DEFAULT_VTK_COLOR_LEGEND_LAYOUT: VtkColorLegendLayout = {
+  left: 0.86,
+  top: 0.12,
+  width: 0.1,
+  height: 0.72,
+};
+
+const VTK_COLOR_LEGEND_MARGIN = 0.02;
+const VTK_COLOR_LEGEND_MIN_WIDTH = 0.06;
+const VTK_COLOR_LEGEND_MIN_HEIGHT = 0.36;
+const VTK_COLOR_LEGEND_VERTICAL_GAP = 0.01;
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(Math.max(value, min), max);
+}
+
+export function clampColorLegendLayout(
+  layout: VtkColorLegendLayout,
+): VtkColorLegendLayout {
+  const maxWidth = 1 - (VTK_COLOR_LEGEND_MARGIN * 2);
+  const maxHeight = 1 - (VTK_COLOR_LEGEND_MARGIN * 2);
+  const requestedWidth = clamp(
+    Number.isFinite(layout.width) ? layout.width : DEFAULT_VTK_COLOR_LEGEND_LAYOUT.width,
+    VTK_COLOR_LEGEND_MIN_WIDTH,
+    maxWidth,
+  );
+  const height = clamp(
+    Number.isFinite(layout.height) ? layout.height : DEFAULT_VTK_COLOR_LEGEND_LAYOUT.height,
+    VTK_COLOR_LEGEND_MIN_HEIGHT,
+    maxHeight,
+  );
+  const width = Math.min(requestedWidth, height - VTK_COLOR_LEGEND_VERTICAL_GAP);
+
+  return {
+    left: clamp(
+      Number.isFinite(layout.left) ? layout.left : DEFAULT_VTK_COLOR_LEGEND_LAYOUT.left,
+      VTK_COLOR_LEGEND_MARGIN,
+      1 - VTK_COLOR_LEGEND_MARGIN - width,
+    ),
+    top: clamp(
+      Number.isFinite(layout.top) ? layout.top : DEFAULT_VTK_COLOR_LEGEND_LAYOUT.top,
+      VTK_COLOR_LEGEND_MARGIN,
+      1 - VTK_COLOR_LEGEND_MARGIN - height,
+    ),
+    width,
+    height,
+  };
+}
+
+export function moveColorLegendLayout(
+  layout: VtkColorLegendLayout,
+  deltaX: number,
+  deltaY: number,
+): VtkColorLegendLayout {
+  return clampColorLegendLayout({
+    ...layout,
+    left: layout.left + deltaX,
+    top: layout.top + deltaY,
+  });
+}
+
+export function resizeColorLegendLayout(
+  layout: VtkColorLegendLayout,
+  deltaWidth: number,
+  deltaHeight: number,
+): VtkColorLegendLayout {
+  return resizeColorLegendLayoutFromEdges(
+    layout,
+    { right: true, bottom: true },
+    deltaWidth,
+    deltaHeight,
+  );
+}
+
+export function resizeColorLegendLayoutFromEdges(
+  layout: VtkColorLegendLayout,
+  edges: VtkColorLegendResizeEdges,
+  deltaX: number,
+  deltaY: number,
+): VtkColorLegendLayout {
+  const start = clampColorLegendLayout(layout);
+  let left = start.left;
+  let right = start.left + start.width;
+  let top = start.top;
+  let bottom = start.top + start.height;
+
+  if (edges.left && !edges.right) {
+    left = clamp(left + deltaX, VTK_COLOR_LEGEND_MARGIN, right - VTK_COLOR_LEGEND_MIN_WIDTH);
+  } else if (edges.right && !edges.left) {
+    right = clamp(
+      right + deltaX,
+      left + VTK_COLOR_LEGEND_MIN_WIDTH,
+      1 - VTK_COLOR_LEGEND_MARGIN,
+    );
+  }
+
+  if (edges.top && !edges.bottom) {
+    top = clamp(top + deltaY, VTK_COLOR_LEGEND_MARGIN, bottom - VTK_COLOR_LEGEND_MIN_HEIGHT);
+  } else if (edges.bottom && !edges.top) {
+    bottom = clamp(
+      bottom + deltaY,
+      top + VTK_COLOR_LEGEND_MIN_HEIGHT,
+      1 - VTK_COLOR_LEGEND_MARGIN,
+    );
+  }
+
+  const hasHorizontalEdge = Boolean(edges.left || edges.right);
+  const hasVerticalEdge = Boolean(edges.top || edges.bottom);
+  let width = right - left;
+  let height = bottom - top;
+
+  if (!hasHorizontalEdge && hasVerticalEdge && width >= height) {
+    const requiredHeight = width + VTK_COLOR_LEGEND_VERTICAL_GAP;
+    if (edges.top) {
+      top = bottom - requiredHeight;
+    } else {
+      bottom = top + requiredHeight;
+    }
+    height = requiredHeight;
+  } else if (hasHorizontalEdge && width >= height) {
+    const allowedWidth = Math.max(
+      VTK_COLOR_LEGEND_MIN_WIDTH,
+      height - VTK_COLOR_LEGEND_VERTICAL_GAP,
+    );
+    if (edges.left) {
+      left = right - allowedWidth;
+    } else {
+      right = left + allowedWidth;
+    }
+    width = allowedWidth;
+  }
+
+  return {
+    left,
+    top,
+    width,
+    height,
+  };
+}
+
+export function toVtkScalarBarBox(layout: VtkColorLegendLayout): VtkScalarBarBox {
+  const clampedLayout = clampColorLegendLayout(layout);
+
+  return {
+    position: [
+      (clampedLayout.left * 2) - 1,
+      1 - ((clampedLayout.top + clampedLayout.height) * 2),
+    ],
+    size: [clampedLayout.width * 2, clampedLayout.height * 2],
+  };
+}
 
 function createStop(
   position: number,
@@ -238,12 +408,13 @@ export function formatScalarValue(value: number): string {
   if (value === 0) return '0';
 
   const abs = Math.abs(value);
-  if (abs >= 1000 || abs < 0.001) {
+  if (abs >= 1_000_000 || abs < 0.01) {
     return value.toExponential(2);
   }
 
-  const digits = abs < 1 ? 4 : 3;
-  return value.toFixed(digits).replace(/\.?0+$/, '');
+  const roundingOffset = Math.sign(value) * Number.EPSILON;
+  const roundedValue = Math.round((value + roundingOffset) * 100) / 100;
+  return roundedValue.toFixed(2).replace(/\.?0+$/, '');
 }
 
 export function getColorLegendTicks(
