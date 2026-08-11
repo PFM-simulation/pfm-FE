@@ -7,6 +7,7 @@
 - `CmslClusterVisualizationMock`은 generator 좌측 sidebar의 Visualization panel이다. 연결 전 안내, 정적 SSH session file list, 명시적 `VTK.js로 열기`, source provenance를 소유하지만 remote filesystem을 읽지 않는다.
 - `vtkResultDataSource`는 `VtkRequestCache`가 소비하는 좁은 data boundary다. 기본 `apiVtkResultDataSource`는 기존 `lib/api/results.ts` helper만 호출하고, `cmslClusterVtkMockDataSource`는 네트워크 없는 정적 PVTR/VTR content만 반환한다. 선택한 묵업 파일은 기존 `VtkResultViewer`와 VTK.js가 실제 렌더링하며 fake result endpoint를 호출하지 않는다.
 - 상단 desktop/mobile PFM Tools는 PFM AI Chat과 CMSL Cluster만 제공한다. 로그인 화면은 보호 route가 필요할 때 직접 소유하며 nav dropdown 항목으로 중복 노출하지 않는다.
+- 공통 `Header`의 고정 폭 session-action slot은 PFM 인증으로 보호되는 `/cmsl-cluster`와 `/cmsl-cluster/lab`에서 기존 PFM logout action을 제공한다. 별도 인증 계약이 없는 `/cmsl-cluster/login`과 `/cmsl-cluster/admin` placeholder에는 이 action을 노출하지 않는다.
 - `authTokenStorage.beginSession`은 실제 login 성공 시 auth-scoped UI flag를 비우고 token refresh는 그대로 보존한다. logout/token drop은 token과 flag를 함께 지우며, Cluster는 credential이 아닌 `ssh-prompt` boolean만 이 범위에 기록한다.
 
 ## 2026-08-05 CMSL Cluster Input Generator UI
@@ -123,7 +124,8 @@
 - 인증 화면 component는 `LoginPage` 하나만 둔다. 기존 legacy admin login, forgot password page, reset password page component는 제거하고, 비밀번호 재설정은 `LoginPage` 내부 dialog가 담당한다.
 
 ## 2026-06-30 Adaptive Mobile UI Parity
-- `MobileNavigation`은 desktop `Navigation`과 동일하게 `PFM Simulation` 그룹 아래 `PFM AI Chat`과 `Login` 하위 항목을 제공한다.
+- `Header`, desktop `Navigation`, `MobileNavigation`은 public route와 보호된 PFM/CMSL Cluster route에서 홈 기준의 동일한 header 높이·배경·로고·타이포와 `1280px` desktop navigation 전환점을 사용한다. 1280–1439px desktop 구간은 공통 메뉴 간격과 글자 크기를 함께 줄여 label wrapping을 막고, 1440px부터 기존 홈 크기를 사용한다. Desktop header는 Navigation과 고정 폭 session-action flex를 분리하고 모든 route에 같은 action slot을 예약하므로 `/simulation2`, `/cmsl-cluster`, `/cmsl-cluster/lab`에서 로그아웃을 렌더링해도 Navigation의 좌우 위치는 바뀌지 않는다. 좁은 desktop의 로그아웃은 icon-only로 표시한다.
+- `MobileNavigation`은 desktop `Navigation`과 동일하게 `PFM Tools` 그룹 아래 `PFM AI Chat`과 `CMSL Cluster` 하위 항목을 제공한다.
 - 모바일 메뉴 버튼은 우측 상단에 있으므로 portal drawer도 우측에서 열리고 우측에 고정된다. 배경 overlay는 닫기만 담당하며 navigation intent나 route state를 소유하지 않는다.
 - `PfmWorkbenchLayout`은 `xl` 미만 compact layout에서 좌측 세션 트리와 우측 context panel을 본문 위에 세로로 쌓지 않고 각각 좌/우 overlay drawer로 표시한다.
 - Compact layout의 좌/우 drawer는 기존 sidebar/contextPanel React node를 재사용하므로 desktop에서 제공하는 session tree, result/visualization tools, run context 기능을 제거하지 않는다.

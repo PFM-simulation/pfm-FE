@@ -21,9 +21,7 @@ export function MobileNavigation() {
   const { language, t, toggleLanguage } = useLanguage();
   const [isOpen, setIsOpen] = useState(false);
   const [expandedItems, setExpandedItems] = useState<string[]>([]);
-  const desktopNavigationMediaQuery = pathname === '/simulation2' || pathname.startsWith('/simulation2/')
-    ? '(min-width: 1366px)'
-    : '(min-width: 1280px)';
+  const desktopNavigationMediaQuery = '(min-width: 1280px)';
 
   useEffect(() => {
     setIsOpen(false);

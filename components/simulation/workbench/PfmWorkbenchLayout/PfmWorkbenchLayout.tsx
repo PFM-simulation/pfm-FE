@@ -51,6 +51,9 @@ const WORKBENCH_HEIGHT_KEYBOARD_STEP = 48;
 const COMPACT_WORKBENCH_MEDIA_QUERY = '(max-width: 1279px)';
 
 function getGlobalHeaderBoundary(): HTMLElement | null {
+  const siteHeader = document.querySelector<HTMLElement>('[data-site-header="true"]');
+  if (siteHeader) return siteHeader;
+
   const primaryHeader = document.querySelector<HTMLElement>('[data-pfm-global-header-primary="true"]')
     ?? document.querySelector<HTMLElement>('body > header > div:first-child');
   return primaryHeader?.closest<HTMLElement>('header') ?? primaryHeader;
@@ -470,7 +473,7 @@ export function PfmWorkbenchLayout({
     const commandBar = commandBarRef.current;
     if (!commandBar) return;
 
-    const appHeader = document.querySelector<HTMLElement>('.pfm-workbench-header');
+    const appHeader = getGlobalHeaderBoundary();
     const backgroundElements = [commandBar, appHeader, mainStageRef.current]
       .filter((element): element is HTMLElement => !!element);
     const inactiveDrawerPanels = [

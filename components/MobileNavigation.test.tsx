@@ -69,7 +69,7 @@ describe('MobileNavigation language switch', () => {
     expect(trigger).toHaveFocus();
   });
 
-  it('closes at the PFM desktop navigation boundary and focuses the visible logo', async () => {
+  it('closes at the shared desktop navigation boundary on PFM routes and focuses the visible logo', async () => {
     const user = userEvent.setup();
     const listeners = new Set<(event: MediaQueryListEvent) => void>();
     let matches = false;
@@ -77,7 +77,7 @@ describe('MobileNavigation language switch', () => {
       configurable: true,
       value: vi.fn().mockImplementation((query: string) => ({
         get matches() {
-          return query === '(min-width: 1366px)' ? matches : false;
+          return query === '(min-width: 1280px)' ? matches : false;
         },
         media: query,
         onchange: null,
@@ -102,7 +102,7 @@ describe('MobileNavigation language switch', () => {
     expect(screen.getByRole('dialog', { name: 'CMSL' })).toBeInTheDocument();
 
     matches = true;
-    listeners.forEach(listener => listener({ matches: true, media: '(min-width: 1366px)' } as MediaQueryListEvent));
+    listeners.forEach(listener => listener({ matches: true, media: '(min-width: 1280px)' } as MediaQueryListEvent));
 
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'CMSL' })).not.toBeInTheDocument());
     await waitFor(() => expect(screen.getByRole('link', { name: 'CMSL Home' })).toHaveFocus());

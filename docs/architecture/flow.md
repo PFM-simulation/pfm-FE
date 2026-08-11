@@ -4,11 +4,12 @@
 
 1. desktop/mobile PFM Tools에는 Login 항목을 노출하지 않고 CMSL Cluster는 `/cmsl-cluster`를 가리킨다.
 2. `/cmsl-cluster`의 `CmslClusterRoute`는 PFM access token과 verified user를 확인한다. 인증되지 않았으면 same-origin `/pfm_chat/login?next=%2Fcmsl-cluster`로 이동하며, login page는 기존 safe-local-path 검증 뒤 generator로 복귀시킨다.
-3. 실제 login 성공은 auth-session UI flag를 초기화한다. 인증된 사용자가 해당 PFM auth session에서 Cluster에 처음 진입하면 `ssh-prompt` boolean을 claim하고 SSH modal을 한 번 자동으로 연다. token refresh는 이 flag를 유지하고 logout/token drop 또는 다음 login은 이를 초기화한다. 사용자는 SSH user id/password/email/6자리 OTP를 입력하고 mock OTP 발송 뒤 연결한다. 실제 email/SSH 호출은 없고 password와 OTP는 close/connect 시 즉시 비운다.
-4. 사용자가 연결 전 Visualization sidebar tab 또는 Connect action을 선택하면 같은 modal을 다시 연다. 연결 후에는 고정된 사용자 SSH directory와 정적 VTR/PVTR file descriptor 목록을 표시한다.
-5. file row 선택은 candidate만 바꾸고 `VTK.js로 열기` intent에서만 viewer source를 교체한다. source provenance에는 SSH id, mock directory, VTK.js 경계를 표시한다.
-6. `cmslClusterVtkMockDataSource`는 선택 file에 대응하는 one-timestep PVTR/VTR XML을 메모리에서 반환한다. `VtkRequestCacheProvider`가 이 source를 기존 `VtkResultViewer`에 주입해 실제 VTK.js scene을 만들며 API/network 요청은 발생하지 않는다.
-7. data source를 지정하지 않은 `/simulation2` viewer는 계속 `apiVtkResultDataSource`를 사용해 `lib/api/results.ts` 계약을 호출한다. 실제 SSH/OTP/remote file 연동은 server-side authorization과 DTO 계약이 제공될 때 별도 adapter로 구현한다.
+3. 공통 `Header`는 보호된 `/cmsl-cluster`와 `/cmsl-cluster/lab`에서 기존 PFM logout action을 제공한다. 이 action은 refresh token 폐기를 best-effort로 요청하고 local auth token과 session flag를 비운 뒤 `/pfm_chat/login`으로 이동한다. 비연동 placeholder인 `/cmsl-cluster/login`과 `/cmsl-cluster/admin`에는 전역 logout action을 노출하지 않는다.
+4. 실제 login 성공은 auth-session UI flag를 초기화한다. 인증된 사용자가 해당 PFM auth session에서 Cluster에 처음 진입하면 `ssh-prompt` boolean을 claim하고 SSH modal을 한 번 자동으로 연다. token refresh는 이 flag를 유지하고 logout/token drop 또는 다음 login은 이를 초기화한다. 사용자는 SSH user id/password/email/6자리 OTP를 입력하고 mock OTP 발송 뒤 연결한다. 실제 email/SSH 호출은 없고 password와 OTP는 close/connect 시 즉시 비운다.
+5. 사용자가 연결 전 Visualization sidebar tab 또는 Connect action을 선택하면 같은 modal을 다시 연다. 연결 후에는 고정된 사용자 SSH directory와 정적 VTR/PVTR file descriptor 목록을 표시한다.
+6. file row 선택은 candidate만 바꾸고 `VTK.js로 열기` intent에서만 viewer source를 교체한다. source provenance에는 SSH id, mock directory, VTK.js 경계를 표시한다.
+7. `cmslClusterVtkMockDataSource`는 선택 file에 대응하는 one-timestep PVTR/VTR XML을 메모리에서 반환한다. `VtkRequestCacheProvider`가 이 source를 기존 `VtkResultViewer`에 주입해 실제 VTK.js scene을 만들며 API/network 요청은 발생하지 않는다.
+8. data source를 지정하지 않은 `/simulation2` viewer는 계속 `apiVtkResultDataSource`를 사용해 `lib/api/results.ts` 계약을 호출한다. 실제 SSH/OTP/remote file 연동은 server-side authorization과 DTO 계약이 제공될 때 별도 adapter로 구현한다.
 
 ## 2026-08-05 CMSL Cluster UI 흐름
 

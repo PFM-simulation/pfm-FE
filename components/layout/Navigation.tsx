@@ -118,14 +118,14 @@ export function Navigation({ currentPage, currentPath }: NavigationProps) {
                 }}
                 id={`navigation-${item.key}-trigger`}
                 type="button"
-                className={`flex min-h-11 items-center gap-1 px-4 py-4 text-lg font-medium transition-all duration-200 motion-reduce:transition-none ${
+                className={`flex min-h-11 items-center gap-1 whitespace-nowrap px-2 py-4 text-base font-medium transition-all duration-200 motion-reduce:transition-none min-[1440px]:px-4 min-[1440px]:text-lg ${
                   currentPage === item.key || (item.key === 'simulation' && (activePath === '/simulation2' || activePath.startsWith('/simulation2/') || activePath.startsWith('/cmsl-cluster')))
                     ? 'text-primary bg-primary/5 border-b-2 border-primary'
                     : 'text-foreground hover:text-primary hover:bg-primary/5'
                 }`}
                 aria-expanded={openDropdown === item.key}
                 aria-controls={`navigation-${item.key}-submenu`}
-                onClick={() => setOpenDropdown(open => open === item.key ? null : item.key)}
+                onClick={() => setOpenDropdown(item.key)}
                 onKeyDown={(event) => {
                   if (event.key === 'ArrowDown') {
                     event.preventDefault();
@@ -173,7 +173,7 @@ export function Navigation({ currentPage, currentPath }: NavigationProps) {
           ) : (
             <Link
               href={item.path}
-              className={`block min-h-11 px-4 py-4 text-lg font-medium transition-all duration-200 motion-reduce:transition-none ${
+              className={`block min-h-11 whitespace-nowrap px-2 py-4 text-base font-medium transition-all duration-200 motion-reduce:transition-none min-[1440px]:px-4 min-[1440px]:text-lg ${
                 (currentPage === item.key || (item.key === 'home' && currentPage === ''))
                   ? 'text-primary bg-primary/5 border-b-2 border-primary'
                   : 'text-foreground hover:text-primary hover:bg-primary/5'
@@ -185,7 +185,7 @@ export function Navigation({ currentPage, currentPath }: NavigationProps) {
         </div>
       ))}
 
-      <div className="ml-4 pl-4 border-l h-6 flex items-center">
+      <div className="ml-2 flex h-6 items-center border-l pl-2 min-[1440px]:ml-4 min-[1440px]:pl-4">
         <Button
           variant="ghost"
           size="sm"
