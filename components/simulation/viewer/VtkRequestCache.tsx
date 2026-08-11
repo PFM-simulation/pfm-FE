@@ -10,9 +10,6 @@ import {
 } from 'react';
 
 import {
-  getResultFieldTimestepContent,
-  listResultFieldTimestepLabels,
-  listResultFieldTimesteps,
   type GetResultFieldTimestepContentParams,
   type ResultFieldTimestepCatalog,
   type ResultFieldTimestepContentResponse,
@@ -22,6 +19,10 @@ import {
   isElectricPotentialField,
   loadElectricPotentialContent,
 } from './electricPotentialSource';
+import {
+  apiVtkResultDataSource,
+  type VtkResultDataSource,
+} from './vtkResultDataSource';
 import {
   VTK_CACHE_BROWSER_BYTE_BUDGET,
   VTK_CACHE_BROWSER_CLEANUP_TARGET_BYTES,
@@ -103,6 +104,8 @@ export class VtkRequestCache {
 
   private cleanupTargetBytes: number;
 
+  private readonly dataSource: VtkResultDataSource;
+
   private readonly metadataRequests = new Map<string, Promise<ResultFieldTimestepCatalog>>();
 
   private readonly metadataCache = new Map<string, ResultFieldTimestepCatalog>();
@@ -139,12 +142,14 @@ export class VtkRequestCache {
   constructor(
     maxContentBytes = VTK_SHARED_CONTENT_CACHE_MAX_BYTES,
     cleanupTargetBytes = VTK_SHARED_CONTENT_CACHE_CLEANUP_TARGET_BYTES,
+    dataSource: VtkResultDataSource = apiVtkResultDataSource,
   ) {
     this.maxContentBytes = Math.max(1, Math.trunc(maxContentBytes));
     this.cleanupTargetBytes = Math.min(
       this.maxContentBytes,
       Math.max(1, Math.trunc(cleanupTargetBytes)),
     );
+    this.dataSource = dataSource;
     this.statsSnapshot = this.createStatsSnapshot();
   }
 
@@ -197,8 +202,8 @@ export class VtkRequestCache {
     const existingRequest = this.metadataRequests.get(key);
     if (existingRequest) return existingRequest;
 
-      const request = listResultFieldTimesteps(resultId, fieldName)
-        .then(async metadata => {
+    const request = this.dataSource.listTimesteps(resultId, fieldName)
+      .then(async metadata => {
         // timesteps 응답은 total_timesteps 개수만 계약이고 실제 label 은 files 목록에서 읽어야
         // 한다. files 순회는 lab 전체 파일 집계라 비용이 크므로(명세: 화면 진입 시 1회 권장),
         // refresh 폴링에서 total 이 캐시와 같으면 기존 label 을 재사용해 순회를 생략한다.
@@ -225,7 +230,7 @@ export class VtkRequestCache {
           : partialCatalog?.total_timesteps === metadata.total_timesteps
             ? partialCatalog.timesteps
             : undefined;
-        const timesteps = await listResultFieldTimestepLabels(
+        const timesteps = await this.dataSource.listTimestepLabels(
           resultId,
           fieldName,
           metadata.total_timesteps,
@@ -314,13 +319,14 @@ export class VtkRequestCache {
         cancelled: false,
         settled: false,
       };
-      const loadContent = isElectricPotentialField(fieldName)
+      const loadContent = this.dataSource === apiVtkResultDataSource
+        && isElectricPotentialField(fieldName)
         ? loadElectricPotentialContent(resultId, timestep, {
           includePieces: true,
           priority: params.priority,
           signal: controller.signal,
         })
-        : getResultFieldTimestepContent(resultId, fieldName, timestep, {
+        : this.dataSource.getContent(resultId, fieldName, timestep, {
           includePieces,
           priority: params.priority,
           signal: controller.signal,
@@ -509,42 +515,55 @@ export function VtkRequestCacheProvider({
   children,
   maxContentBytes = VTK_SHARED_CONTENT_CACHE_MAX_BYTES,
   cleanupTargetBytes = VTK_SHARED_CONTENT_CACHE_CLEANUP_TARGET_BYTES,
+  dataSource = apiVtkResultDataSource,
 }: {
   children: ReactNode;
   maxContentBytes?: number;
   cleanupTargetBytes?: number;
+  dataSource?: VtkResultDataSource;
 }) {
-  const cacheRef = useRef<VtkRequestCache | null>(null);
-  const cleanupTimerRef = useRef<number | null>(null);
-  if (cacheRef.current === null) {
-    cacheRef.current = new VtkRequestCache(maxContentBytes, cleanupTargetBytes);
+  const cacheRef = useRef<{
+    cache: VtkRequestCache;
+    dataSource: VtkResultDataSource;
+  } | null>(null);
+  const cleanupTimersRef = useRef(new Map<VtkRequestCache, number>());
+  if (cacheRef.current === null || cacheRef.current.dataSource !== dataSource) {
+    cacheRef.current = {
+      cache: new VtkRequestCache(maxContentBytes, cleanupTargetBytes, dataSource),
+      dataSource,
+    };
   }
 
   useEffect(() => {
-    cacheRef.current?.setMaxContentBytes(maxContentBytes);
+    cacheRef.current?.cache.setMaxContentBytes(maxContentBytes);
   }, [maxContentBytes]);
 
   useEffect(() => {
-    cacheRef.current?.setCleanupTargetBytes(cleanupTargetBytes);
+    cacheRef.current?.cache.setCleanupTargetBytes(cleanupTargetBytes);
   }, [cleanupTargetBytes]);
 
   useEffect(() => {
-    const cache = cacheRef.current;
-    if (cleanupTimerRef.current !== null) {
-      window.clearTimeout(cleanupTimerRef.current);
-      cleanupTimerRef.current = null;
+    const cache = cacheRef.current?.cache;
+    if (!cache) return undefined;
+
+    const cleanupTimers = cleanupTimersRef.current;
+    const pendingCleanup = cleanupTimers.get(cache);
+    if (pendingCleanup !== undefined) {
+      window.clearTimeout(pendingCleanup);
+      cleanupTimers.delete(cache);
     }
 
     return () => {
-      cleanupTimerRef.current = window.setTimeout(() => {
-        cache?.clear();
-        cleanupTimerRef.current = null;
+      const cleanupTimer = window.setTimeout(() => {
+        cache.clear();
+        cleanupTimers.delete(cache);
       }, 0);
+      cleanupTimers.set(cache, cleanupTimer);
     };
-  }, []);
+  }, [dataSource]);
 
   return (
-    <VtkRequestCacheContext.Provider value={cacheRef.current}>
+    <VtkRequestCacheContext.Provider value={cacheRef.current.cache}>
       {children}
     </VtkRequestCacheContext.Provider>
   );

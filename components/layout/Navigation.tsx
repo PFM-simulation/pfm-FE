@@ -6,17 +6,16 @@ import { useRouter } from 'next/navigation';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { ChevronDown, Globe } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { getAccessToken } from '@/lib/auth';
 
 interface NavigationProps {
   currentPage: string;
+  currentPath?: string;
 }
 
-export function Navigation({ currentPage }: NavigationProps) {
+export function Navigation({ currentPage, currentPath }: NavigationProps) {
   const router = useRouter();
   const { language, toggleLanguage, t } = useLanguage();
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
-  const [hasPfmAccessToken, setHasPfmAccessToken] = useState<boolean | null>(null);
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
   const triggerRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const firstSubItemRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -57,12 +56,11 @@ export function Navigation({ currentPage }: NavigationProps) {
       label: t('nav.simulation.tools'),
       subItems: [
         { key: 'simulation2', path: '/simulation2', label: t('nav.simulation.chat') },
-        ...(hasPfmAccessToken === false
-          ? [{ key: 'dev-login', path: '/pfm_chat/login', label: t('nav.login') }]
-          : []),
+        { key: 'cmsl-cluster', path: '/cmsl-cluster', label: t('nav.simulation.cluster') },
       ]
     },
   ];
+  const activePath = currentPath ?? '';
 
   const handleMouseEnter = (key: string) => {
     if (timeoutRef.current) clearTimeout(timeoutRef.current);
@@ -82,10 +80,6 @@ export function Navigation({ currentPage }: NavigationProps) {
     setOpenDropdown(null);
     triggerRefs.current[key]?.focus();
   };
-
-  useEffect(() => {
-    setHasPfmAccessToken(Boolean(getAccessToken()));
-  }, []);
 
   useEffect(() => {
     return () => {
@@ -125,7 +119,7 @@ export function Navigation({ currentPage }: NavigationProps) {
                 id={`navigation-${item.key}-trigger`}
                 type="button"
                 className={`flex min-h-11 items-center gap-1 px-4 py-4 text-lg font-medium transition-all duration-200 motion-reduce:transition-none ${
-                  currentPage === item.key
+                  currentPage === item.key || (item.key === 'simulation' && (activePath === '/simulation2' || activePath.startsWith('/simulation2/') || activePath.startsWith('/cmsl-cluster')))
                     ? 'text-primary bg-primary/5 border-b-2 border-primary'
                     : 'text-foreground hover:text-primary hover:bg-primary/5'
                 }`}
@@ -151,19 +145,28 @@ export function Navigation({ currentPage }: NavigationProps) {
                   aria-labelledby={`navigation-${item.key}-trigger`}
                   className="absolute left-0 top-full z-50 min-w-48 rounded-lg border border-border bg-background py-2 shadow-lg animate-in slide-in-from-top-2 duration-200 motion-reduce:animate-none"
                 >
-                  {item.subItems.map((subItem, index) => (
-                    <button
-                      key={subItem.key}
-                      ref={index === 0 ? (element) => {
-                        firstSubItemRefs.current[item.key] = element;
-                      } : undefined}
-                      type="button"
-                      onClick={() => handleSubItemClick(subItem.path)}
-                      className="min-h-11 w-full px-4 py-3 text-left text-sm font-medium transition-colors duration-150 hover:bg-primary/5 hover:text-primary motion-reduce:transition-none"
-                    >
-                      {subItem.label}
-                    </button>
-                  ))}
+                  {item.subItems.map((subItem, index) => {
+                    const isActiveSubItem = activePath === subItem.path || (
+                      subItem.path === '/cmsl-cluster' && activePath.startsWith('/cmsl-cluster/')
+                    );
+
+                    return (
+                      <button
+                        key={subItem.key}
+                        ref={index === 0 ? (element) => {
+                          firstSubItemRefs.current[item.key] = element;
+                        } : undefined}
+                        type="button"
+                        onClick={() => handleSubItemClick(subItem.path)}
+                        className={`min-h-11 w-full px-4 py-3 text-left text-sm font-medium transition-colors duration-150 hover:bg-primary/5 hover:text-primary motion-reduce:transition-none ${
+                          isActiveSubItem ? 'bg-primary/5 text-primary font-semibold' : ''
+                        }`}
+                        aria-current={isActiveSubItem ? 'page' : undefined}
+                      >
+                        {subItem.label}
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </div>

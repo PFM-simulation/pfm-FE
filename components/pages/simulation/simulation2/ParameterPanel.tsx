@@ -23,6 +23,7 @@ import {
 import {
   calculatePossiblePhases,
   createPhaseCalculatorDatabaseFromCapabilities,
+  orderPossiblePhasesForLiquidMatrix,
   type PossiblePhaseSelectionRequest,
 } from '@/lib/api/phaseCalculator';
 import {
@@ -288,23 +289,37 @@ export function ParameterPanel({
       });
       if (phaseCalculationRequestRef.current !== requestId) return;
 
-      setPhaseCalculation({ status: 'success', result });
-      if (editableParams.parameters.some(parameter => parameter.parameterName === 'Phase')) {
-        onParameterListValueChange(
-          'Phase',
-          result.possible_phases.map(phase => phase.name),
-        );
-      }
+      const orderedPhases = orderPossiblePhasesForLiquidMatrix(result.possible_phases);
+      const hasPhaseParameters = editableParams.parameters.some(
+        parameter => parameter.parameterName === 'Phase',
+      );
       const phaseCountParameter = editableParams.parameters.find(
         parameter => parameter.parameterName === 'Number of phases',
       );
-      if (phaseCountParameter) {
-        onParameterValueChange(
-          'Number of phases',
-          phaseCountParameter.occurrence,
-          String(result.possible_phases.length),
+      const matrixPhaseParameter = editableParams.parameters.find(
+        parameter => parameter.parameterName === 'Initial matrix phase',
+      );
+      if (!hasPhaseParameters || !phaseCountParameter || !matrixPhaseParameter) {
+        throw new Error(
+          language === 'ko'
+            ? '선택한 입력 템플릿에 Phase, Number of phases, Initial matrix phase 파라미터가 모두 필요합니다.'
+            : 'The input template must define Phase, Number of phases, and Initial matrix phase.',
         );
       }
+
+      const orderedResult = { ...result, possible_phases: orderedPhases };
+      onParameterListValueChange('Phase', orderedPhases.map(phase => phase.name));
+      onParameterValueChange(
+        'Number of phases',
+        phaseCountParameter.occurrence,
+        String(orderedPhases.length),
+      );
+      onParameterValueChange(
+        'Initial matrix phase',
+        matrixPhaseParameter.occurrence,
+        'PH1',
+      );
+      setPhaseCalculation({ status: 'success', result: orderedResult });
     } catch (error) {
       if (phaseCalculationRequestRef.current !== requestId) return;
       setPhaseCalculation({
