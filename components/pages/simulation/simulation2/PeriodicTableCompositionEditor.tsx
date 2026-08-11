@@ -237,6 +237,7 @@ export function PeriodicTableCompositionEditor({
     if (!canCalculatePossiblePhases) return;
     onCalculatePossiblePhases({
       database: database!.databaseId,
+      phase_catalog: database!.phaseCatalog,
       alloy_system: selectedSymbols.join('-'),
       composition: Object.fromEntries(
         selectedEntries.slice(1).map((entry, index) => [
