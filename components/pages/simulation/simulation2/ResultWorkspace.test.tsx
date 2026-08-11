@@ -241,6 +241,9 @@ describe('ResultWorkspace', () => {
     expect(panes).toHaveLength(2);
     expect(panes[0]).toHaveAttribute('tabindex', '0');
     expect(panes[1]).toHaveAttribute('tabindex', '0');
+    const paneBadge = panes[0]?.querySelector('span');
+    expect(paneBadge).toHaveClass('left-1/2', '-translate-x-1/2');
+    expect(paneBadge).not.toHaveClass('right-2');
 
     panes[1]?.focus();
     expect(onSelectedVisualizationPaneChange).toHaveBeenCalledWith(1);

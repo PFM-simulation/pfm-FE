@@ -531,7 +531,7 @@ export function ResultWorkspace({
           onCacheMultiplierChange={onVtkCacheMultiplierChange}
         />
         {isSplitMode && (
-          <span className="pointer-events-none absolute right-2 top-2 z-30 max-w-[calc(100%-1rem)] truncate rounded-full border border-white/15 bg-slate-950/70 px-2.5 py-1 text-xs font-medium text-white/90 shadow-sm backdrop-blur">
+          <span className="pointer-events-none absolute left-1/2 top-2 z-30 max-w-[calc(100%-5rem)] -translate-x-1/2 truncate rounded-full border border-white/15 bg-slate-950/70 px-2.5 py-1 text-xs font-medium text-white/90 shadow-sm backdrop-blur">
             {paneLabel}
           </span>
         )}

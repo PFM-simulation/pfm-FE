@@ -47,12 +47,10 @@ export interface VtkColorMapDefinition {
   stops: VtkColorStop[];
 }
 
-export interface VtkColorLegendRow {
+export interface VtkColorLegendTick {
   position: number;
-  color: string;
   value: number;
   valueLabel: string;
-  meaning: string;
 }
 
 export interface VtkColorStopInput {
@@ -65,6 +63,8 @@ export interface BuildColorMapResult {
   colorMap: VtkColorMapDefinition | null;
   error: string | null;
 }
+
+export const VTK_COLOR_LEGEND_TICK_INTERVAL = 0.1;
 
 function createStop(
   position: number,
@@ -246,29 +246,24 @@ export function formatScalarValue(value: number): string {
   return value.toFixed(digits).replace(/\.?0+$/, '');
 }
 
-export function getColorLegendRows(
-  colorMap: VtkColorMapDefinition,
+export function getColorLegendTicks(
   scalarRange: [number, number] | null,
-): VtkColorLegendRow[] {
+): VtkColorLegendTick[] {
   if (!scalarRange) return [];
 
   const [min, max] = scalarRange;
+  if (!Number.isFinite(min) || !Number.isFinite(max) || min >= max) return [];
+
   const span = max - min;
-  return colorMap.stops.map(stop => {
-    const value = min + span * stop.position;
+  const segmentCount = Math.round(1 / VTK_COLOR_LEGEND_TICK_INTERVAL);
+
+  return Array.from({ length: segmentCount + 1 }, (_, index) => {
+    const position = index / segmentCount;
+    const value = min + span * position;
     return {
-      position: stop.position,
-      color: stop.color,
+      position,
       value,
       valueLabel: formatScalarValue(value),
-      meaning: stop.label ?? `${Math.round(stop.position * 100)}%`,
     };
   });
-}
-
-export function buildColorMapGradient(colorMap: VtkColorMapDefinition): string {
-  const stops = colorMap.stops
-    .map(stop => `${stop.color} ${Math.round(stop.position * 100)}%`)
-    .join(', ');
-  return `linear-gradient(90deg, ${stops})`;
 }
