@@ -11,6 +11,8 @@ import {
   createManualSimulationParameterDraft,
   createManualSimulationParameterDraftFromTemplate,
   getEditableCanonicalSimulationParameters,
+  getLiquidMatrixInputError,
+  getLiquidMatrixParameterError,
   getManualParameterIdentityKey,
   matchesManualInputTemplate,
 } from './simulationParameterMappers';
@@ -168,6 +170,36 @@ describe('simulation parameter mappers', () => {
     );
 
     expect(buildReplaceManualSimulationParametersBody(params)).toBeNull();
+  });
+
+  it('requires an explicitly selected phase list to start with LIQUID:L and Matrix PH1', () => {
+    const params = createManualSimulationParameterDraftFromTemplate(template);
+    params.parameters = [
+      { parameterName: 'Phase', occurrence: 1, value: 'FCC_A1' },
+      { parameterName: 'Phase', occurrence: 2, value: 'LIQUID:L' },
+      { parameterName: 'Initial matrix phase', occurrence: 1, value: 'PH2' },
+    ];
+
+    expect(getLiquidMatrixParameterError(params)).toMatch(/PH1.*LIQUID:L/);
+    expect(buildReplaceManualSimulationParametersBody(params)).toBeNull();
+
+    params.parameters = [
+      { parameterName: 'Phase', occurrence: 1, value: 'LIQUID:L' },
+      { parameterName: 'Phase', occurrence: 2, value: 'FCC_A1' },
+      { parameterName: 'Initial matrix phase', occurrence: 1, value: 'PH1' },
+    ];
+    expect(getLiquidMatrixParameterError(params)).toBeNull();
+    expect(buildReplaceManualSimulationParametersBody(params)).not.toBeNull();
+  });
+
+  it('validates the final rendered input.txt liquid matrix invariant', () => {
+    expect(getLiquidMatrixInputError(`
+      PH1=LiqUID:L ! This should be initial matrix phase
+      PH2=FCC_A1
+      Matrix=PH1 ! Matrix phase in initial state
+    `)).toBeNull();
+    expect(getLiquidMatrixInputError('PH1=FCC_A1\nMatrix=PH1')).toMatch(/PH1.*LIQUID:L/);
+    expect(getLiquidMatrixInputError('PH1=LIQUID:L\nMatrix=PH2')).toMatch(/Matrix.*PH1/);
   });
 
   it('hydrates a source-independent canonical Lab dictionary snapshot and keeps values uncoerced', () => {

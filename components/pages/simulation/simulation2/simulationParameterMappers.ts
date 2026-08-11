@@ -15,6 +15,9 @@ import {
 } from './parameterNumericDraft';
 
 const ALLOY_COMPOSITION_PARAMETER = 'Weight fraction of alloy element';
+const PHASE_PARAMETER = 'Phase';
+const MATRIX_PHASE_PARAMETER = 'Initial matrix phase';
+const REQUIRED_LIQUID_PHASE = 'LIQUID:L';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -176,6 +179,7 @@ export function buildReplaceManualSimulationParametersBody(
       .map(parameter => parameter.value),
   );
   if (validateWeightFractionLiterals(compositionValues) !== null) return null;
+  if (getLiquidMatrixParameterError(params) !== null) return null;
 
   const normalizedCompositionParameters = compositionValues.map((value, index) => ({
     parameterName: ALLOY_COMPOSITION_PARAMETER,
@@ -200,6 +204,47 @@ export function buildReplaceManualSimulationParametersBody(
       return normalizedCompositionParameters;
     }),
   };
+}
+
+export function getLiquidMatrixParameterError(
+  params: EditableSimulationParameters,
+): string | null {
+  const explicitlySelectedPhases = params.parameters.filter(parameter => (
+    parameter.parameterName === PHASE_PARAMETER
+    && parameter.value !== null
+    && parameter.value.trim() !== ''
+  ));
+  if (explicitlySelectedPhases.length === 0) return null;
+
+  const firstPhase = explicitlySelectedPhases.find(parameter => parameter.occurrence === 1);
+  if (firstPhase?.value?.trim().toUpperCase() !== REQUIRED_LIQUID_PHASE) {
+    return '첫 번째 상(PH1)은 초기 matrix 상인 LIQUID:L이어야 합니다.';
+  }
+
+  const matrixPhase = params.parameters.find(
+    parameter => parameter.parameterName === MATRIX_PHASE_PARAMETER,
+  );
+  if (matrixPhase?.value?.trim().toUpperCase() !== 'PH1') {
+    return 'Initial matrix phase는 LIQUID:L을 가리키는 PH1이어야 합니다.';
+  }
+  return null;
+}
+
+export function getLiquidMatrixInputError(content: string): string | null {
+  const assignments = new Map<string, string>();
+  for (const rawLine of content.split(/\r?\n/)) {
+    const line = rawLine.split('!', 1)[0];
+    const match = /^\s*(PH1|MATRIX)\s*=\s*([^\s]+)\s*$/i.exec(line);
+    if (match) assignments.set(match[1].toUpperCase(), match[2].toUpperCase());
+  }
+
+  if (assignments.get('PH1') !== REQUIRED_LIQUID_PHASE) {
+    return '생성된 input.txt의 PH1이 LIQUID:L이 아니어서 실행할 수 없습니다.';
+  }
+  if (assignments.get('MATRIX') !== 'PH1') {
+    return '생성된 input.txt의 Matrix가 PH1을 가리키지 않아 실행할 수 없습니다.';
+  }
+  return null;
 }
 
 /**

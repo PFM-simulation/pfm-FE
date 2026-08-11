@@ -496,6 +496,17 @@ describe('ParameterPanel', () => {
           { name: 'FCC_A1', display_name: 'FCC_A1' },
           { name: 'LIQUID:L', display_name: 'LIQUID:L' },
         ],
+        temperature_range: {
+          requested_minimum_c: 300,
+          requested_maximum_c: 3000,
+          calculated_minimum_c: 300,
+          calculated_maximum_c: 2625,
+          step_c: 25,
+          tdb_valid_minimum_c: 25,
+          tdb_valid_maximum_c_exclusive: 2650,
+          limited_by_tdb: true,
+        },
+        database_repairs: [],
         calculation_ms: 42.5,
       }),
     });
@@ -513,6 +524,7 @@ describe('ParameterPanel', () => {
               { parameterName: 'Alloy element', occurrence: 2, value: 'Si' },
               { parameterName: 'Weight fraction of alloy element', occurrence: 1, value: '0.07' },
               { parameterName: 'Number of phases', occurrence: 1, value: '2' },
+              { parameterName: 'Initial matrix phase', occurrence: 1, value: 'PH2' },
               { parameterName: 'Phase', occurrence: 1, value: 'FCC_A1' },
               { parameterName: 'Phase', occurrence: 2, value: 'LIQUID' },
             ],
@@ -533,6 +545,7 @@ describe('ParameterPanel', () => {
       expect(url).toBe('/api/phase-calculator/possible-phases');
       expect(JSON.parse(String(options.body))).toEqual({
         database: 'Al2022_GIGA_pycalphad.TXT',
+        phase_catalog: ['FCC_A1', 'DIAMOND_A4', 'LIQUID'],
         alloy_system: 'Al-Si',
         composition: { SI: 7 },
         composition_basis: 'weight_percent',
@@ -544,9 +557,10 @@ describe('ParameterPanel', () => {
       expect(screen.getByText('LIQUID:L')).toBeInTheDocument();
       expect(onParameterListValueChange).toHaveBeenCalledWith(
         'Phase',
-        ['DIAMOND_A4', 'FCC_A1', 'LIQUID:L'],
+        ['LIQUID:L', 'DIAMOND_A4', 'FCC_A1'],
       );
       expect(onParameterValueChange).toHaveBeenCalledWith('Number of phases', 1, '3');
+      expect(onParameterValueChange).toHaveBeenCalledWith('Initial matrix phase', 1, 'PH1');
     } finally {
       vi.unstubAllGlobals();
     }

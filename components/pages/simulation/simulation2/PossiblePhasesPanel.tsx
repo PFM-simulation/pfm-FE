@@ -59,7 +59,10 @@ export function PossiblePhasesPanel({ language, state }: PossiblePhasesPanelProp
             {language === 'ko' ? '가능한 상' : 'Possible phases'}
           </h4>
           <p className="mt-1 text-[0.6875rem] text-[var(--pfm-text-muted,#64748b)]">
-            {state.result.database} · {state.result.alloy_system} · 25–2000 °C · 25 °C step
+            {state.result.database} · {state.result.alloy_system} · {' '}
+            {state.result.temperature_range.calculated_minimum_c}–
+            {state.result.temperature_range.calculated_maximum_c} °C · {' '}
+            {state.result.temperature_range.step_c} °C step
           </p>
         </div>
         <span className="rounded-full bg-[var(--pfm-status-success-soft,#e7f6ef)] px-2.5 py-1 text-xs font-semibold text-[var(--pfm-status-success,#166a4f)]" role="status">
@@ -86,6 +89,23 @@ export function PossiblePhasesPanel({ language, state }: PossiblePhasesPanelProp
           </li>
         ))}
       </ul>
+      <p className="mt-3 text-[0.6875rem] leading-5 text-[var(--pfm-text-muted,#64748b)]">
+        {language === 'ko'
+          ? 'LIQUID:L을 PH1 및 초기 matrix 상으로 적용합니다.'
+          : 'LIQUID:L is applied as PH1 and the initial matrix phase.'}
+        {state.result.temperature_range.limited_by_tdb && (
+          language === 'ko'
+            ? ' 요청 범위 300–3000 °C 중 선택 TDB의 공통 유효 범위만 계산했습니다.'
+            : ' Only the selected TDB common validity interval within 300–3000 °C was calculated.'
+        )}
+      </p>
+      {state.result.database_repairs.length > 0 && (
+        <p className="mt-1 text-[0.6875rem] leading-5 text-amber-700">
+          {language === 'ko'
+            ? `TDB 전송 손상 ${state.result.database_repairs.length}건을 복구한 뒤 계산했습니다.`
+            : `Calculated after repairing ${state.result.database_repairs.length} TDB transport issue(s).`}
+        </p>
+      )}
     </section>
   );
 }

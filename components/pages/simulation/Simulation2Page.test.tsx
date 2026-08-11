@@ -277,7 +277,7 @@ function mockRestoredSession(overrides: Partial<SimulationDetail> = {}) {
   mocks.getSimulationInputPreview.mockResolvedValue({
     simulationId: 'sim-1',
     filename: 'input.txt',
-    content: 'server-input',
+    content: 'PH1=LiqUID:L ! initial matrix\nMatrix=PH1 ! matrix reference',
     summary: 'Server generated input',
     generatedAt: '2026-05-15T00:00:00.000Z',
   });
@@ -1126,7 +1126,7 @@ describe('Simulation2Page chat input', () => {
     mocks.getSimulationInputPreview.mockResolvedValue({
       simulationId: 'manual-sim-1',
       filename: 'lab-simulation-request.json',
-      content: 'manual simulation input',
+      content: 'PH1=LiqUID:L ! initial matrix\nMatrix=PH1 ! matrix reference',
       summary: 'Al-Si baseline',
       generatedAt: '2026-07-25T00:00:00.000Z',
     });
@@ -2069,6 +2069,26 @@ describe('Simulation2Page chat input', () => {
     expect(await screen.findByTitle(
       'Wait for the current job to finish before starting another job.',
     )).toBeDisabled();
+  });
+
+  it('blocks job submission when the rendered input does not use LIQUID:L as PH1', async () => {
+    const user = userEvent.setup();
+    mockRestoredSession(createManualReadySimulation({ status: 'completed' }));
+    mocks.listSimulationJobs.mockResolvedValue({ items: [] });
+    mocks.getSimulationInputPreview.mockResolvedValue({
+      simulationId: 'sim-1',
+      filename: 'input.txt',
+      content: 'PH1=FCC_A1\nPH2=LIQUID:L\nMatrix=PH1',
+      summary: 'Invalid matrix phase ordering',
+      generatedAt: '2026-08-11T00:00:00.000Z',
+    });
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+    await user.click(await screen.findByTitle('Start a job with this simulation'));
+    await user.click(await screen.findByRole('button', { name: 'Verify and run' }));
+
+    expect(await screen.findByText(/input\.txt.*PH1.*LIQUID:L/i)).toBeInTheDocument();
+    expect(mocks.submitSimulationJob).not.toHaveBeenCalled();
   });
 
   it.each([

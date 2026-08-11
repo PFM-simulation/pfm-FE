@@ -35,6 +35,7 @@ export function createPhaseCalculatorDatabaseFromCapabilities(
 
 export interface PossiblePhaseSelectionRequest {
   database: string;
+  phase_catalog: string[];
   alloy_system: string;
   composition: Record<string, number>;
   composition_basis: 'weight_percent';
@@ -58,7 +59,35 @@ export interface PossiblePhaseResponse {
   composition_basis: 'weight_percent';
   composition_percent: Record<string, number>;
   possible_phases: PossiblePhaseItem[];
+  temperature_range: {
+    requested_minimum_c: number;
+    requested_maximum_c: number;
+    calculated_minimum_c: number;
+    calculated_maximum_c: number;
+    step_c: number;
+    tdb_valid_minimum_c: number | null;
+    tdb_valid_maximum_c_exclusive: number | null;
+    limited_by_tdb: boolean;
+  };
+  database_repairs: string[];
   calculation_ms: number;
+}
+
+export function orderPossiblePhasesForLiquidMatrix(
+  phases: PossiblePhaseItem[],
+): PossiblePhaseItem[] {
+  const liquidPhases = phases.filter(
+    phase => phase.name.trim().toUpperCase().split(':', 1)[0] === 'LIQUID',
+  );
+  if (liquidPhases.length !== 1) {
+    throw new Error('초기 matrix 상으로 사용할 LIQUID:L 상을 정확히 하나 찾을 수 있어야 합니다.');
+  }
+
+  const liquidPhase = liquidPhases[0];
+  if (liquidPhase.name.trim().toUpperCase() !== 'LIQUID:L') {
+    throw new Error('선택한 TDB의 liquid 상 이름이 시뮬레이터가 요구하는 LIQUID:L 형식이 아닙니다.');
+  }
+  return [liquidPhase, ...phases.filter(phase => phase !== liquidPhase)];
 }
 
 export async function calculatePossiblePhases(
