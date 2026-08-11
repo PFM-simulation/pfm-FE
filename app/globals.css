@@ -9,17 +9,7 @@
 @tailwind components;
 @tailwind utilities;
 
-@media (max-width: 1279px) and (max-height: 536px) {
-  .pfm-workbench-header {
-    position: relative;
-  }
-
-  .pfm-workbench-mobile-actions {
-    position: absolute;
-  }
-}
-
-.pfm-workbench-header[data-pfm-drawer-inert='true'] {
+[data-site-header='true'][data-pfm-drawer-inert='true'] {
   z-index: 30;
   pointer-events: none;
 }

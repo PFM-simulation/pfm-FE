@@ -274,7 +274,7 @@ Phase 7에서 고정하는 주요 회귀:
 - 10초 주기 VTK metadata polling은 silent background refresh로 처리하며 viewer loading overlay를 켜지 않는다. 최초 로드와 사용자의 수동 metadata refresh는 pending UI를 표시할 수 있다.
 - slider drag는 debounced commit으로 처리해 중간 timestep마다 content API를 호출하지 않는다.
 - timestep 직접 입력은 non-negative integer draft를 실제 metadata label 목록에서 가장 가까운 label로 보정한 뒤 commit한다. Content endpoint에는 보정된 실제 label만 전달하고 count에서 만든 index를 전달하지 않는다.
-- VTK color map template 선택, 사용자 팔레트 stop 조작, scalar legend 표시는 이미 받은 scalar range와 VTK.js lookup table만 갱신하며 API 서버나 Lab Server를 추가 호출하지 않는다.
+- VTK color map template 선택, 사용자 팔레트 stop 조작, scalar legend 본체 이동 및 테두리/모서리 크기 조절은 이미 받은 scalar range와 VTK.js lookup table 및 viewer-local layout state만 갱신하며 API 서버나 Lab Server를 추가 호출하지 않는다.
 - Scalar range mode, point probe, line profile, histogram, ROI statistics, cached phase fraction, cached mass check, CSV export는 `useVtkTimestepCache`의 ready cached content와 현재 render model에서 계산한다. 전체 timestep 또는 전체 field를 강제 로딩하지 않는다.
 - PNG export는 backend screenshot endpoint를 호출하지 않고 VTK render window의 현재 화면을 `resetCamera: false`로 캡처한다. 사용자가 조작한 카메라 각도, zoom, color map, scalar range가 그대로 반영된다.
 - Contour/interface overlay는 현재 point cloud view model에 structured-grid topology가 없어 프론트에서 안정적으로 계산하지 않는다. backend가 topology 또는 contour-ready payload를 제공하기 전에는 관련 endpoint를 임의로 만들거나 호출하지 않는다.

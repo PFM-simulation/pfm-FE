@@ -36,7 +36,7 @@
 - `app/simulation2/layout.tsx`는 viewport와 `interactiveWidget: 'resizes-content'`를 설정하지만 별도 route shell을 아직 소유하지 않는다.
 - `/simulation2`는 `ProtectedPfmRoute`를 통해 보호된다. access token이 없거나 `GET /api/v1/auth/me`의 `emailVerified`가 true가 아니면 `/pfm_chat/login`으로 이동한다.
 - `/pfm_chat/login`의 `LoginPage` 하나가 로그인, 회원가입 요청, 신청 상태 조회, 이메일 인증, 비밀번호 재설정 UI를 소유한다. `/forgot-password`와 `/reset-password`는 호환 redirect 경로다.
-- `Header`는 `/simulation2`에서 `pfm-workbench-header`와 PFM logout action을 적용하지만 CMSL 전역 header 자체를 제거하지는 않는다. footer도 root layout의 공통 경계에 있다.
+- `Header`는 모든 route에서 홈과 동일한 높이, 배경, 로고·타이포 크기, `1280px` desktop navigation 전환점을 사용한다. 1280–1439px에서는 모든 route가 같은 compact desktop menu spacing/type을 사용하고, 1440px부터 기존 홈 menu 크기를 사용한다. Desktop Navigation 뒤에는 모든 route가 동일한 고정 폭 session-action flex를 예약하며 `/simulation2`에서만 그 안에 PFM logout action을 렌더링하므로 로그아웃 유무가 Navigation 정렬을 바꾸지 않는다. 좁은 desktop에서는 icon-only로 표시한다. CMSL 전역 header 자체를 제거하지 않으며 footer도 root layout의 공통 경계에 있다.
 
 따라서 “PFM이 CMS 웹사이트 안에 들어가 있다”는 관찰은 유효하지만, 곧바로 전역 Header/Footer를 삭제하거나 별도 앱으로 분리하는 결론을 내리지 않는다. 집중도, 신뢰, 뒤로가기·브랜드 연속성, 인증 전환 비용, `/cmsl*` 회귀 위험을 근거로 route-scoped shell을 유지할지 점진적으로 분리할지 결정한다.
 

@@ -247,12 +247,16 @@ describe('PfmWorkbenchLayout compact drawers', () => {
 
       expect(document.documentElement.style.getPropertyValue('--pfm-drawer-viewport-top')).toBe('49px');
       expect(document.querySelector('[data-pfm-drawer-backdrop="true"]')).toBeInTheDocument();
+      expect(appHeader).toHaveAttribute('inert');
+      expect(appHeader).toHaveAttribute('data-pfm-drawer-inert', 'true');
       expect(container.querySelector('[data-pfm-command-bar="true"]')).toHaveAttribute('inert');
 
       await user.click(screen.getByRole('button', { name: 'Collapse left panel' }));
       await waitFor(() => {
         expect(document.documentElement.style.getPropertyValue('--pfm-drawer-viewport-top')).toBe('');
       });
+      expect(appHeader).not.toHaveAttribute('inert');
+      expect(appHeader).not.toHaveAttribute('data-pfm-drawer-inert');
     } finally {
       headerRectSpy.mockRestore();
       appHeader.remove();

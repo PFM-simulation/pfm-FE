@@ -64,6 +64,21 @@ describe('Navigation keyboard access', () => {
     expect(push).toHaveBeenCalledWith('/research/pfm');
   });
 
+  it('keeps a submenu open on the first pointer click after hover', async () => {
+    const user = userEvent.setup();
+    render(
+      <LanguageProvider>
+        <Navigation currentPage="home" />
+      </LanguageProvider>,
+    );
+
+    const simulationTrigger = screen.getByRole('button', { name: 'PFM Tools' });
+    await user.click(simulationTrigger);
+
+    expect(simulationTrigger).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('group', { name: 'PFM Tools' })).toBeInTheDocument();
+  });
+
   it('includes CMSL Cluster in PFM Tools navigation', async () => {
     const user = userEvent.setup();
     render(
@@ -73,6 +88,13 @@ describe('Navigation keyboard access', () => {
     );
 
     const simulationTrigger = screen.getByRole('button', { name: 'PFM Tools' });
+    expect(simulationTrigger).toHaveClass(
+      'whitespace-nowrap',
+      'px-2',
+      'text-base',
+      'min-[1440px]:px-4',
+      'min-[1440px]:text-lg',
+    );
     simulationTrigger.focus();
     await user.keyboard('{ArrowDown}');
     expect(screen.queryByRole('button', { name: 'Login' })).not.toBeInTheDocument();

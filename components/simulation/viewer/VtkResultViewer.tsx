@@ -46,6 +46,7 @@ import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 
 import { VtkViewerToolbar } from './VtkViewerToolbar';
+import { VtkScalarBarInteractionOverlay } from './VtkScalarBarInteractionOverlay';
 import {
   VtkTimestepLoadingOverlay,
   shouldShowVtkTimestepLoadingOverlay,
@@ -87,14 +88,16 @@ import {
 import {
   CUSTOM_VTK_COLOR_MAP_ID,
   DEFAULT_CUSTOM_COLOR_STOPS,
+  DEFAULT_VTK_COLOR_LEGEND_LAYOUT,
   DEFAULT_VTK_COLOR_MAP_ID,
   VTK_COLOR_MAP_TEMPLATES,
-  buildColorMapGradient,
   buildCustomColorMap,
-  getColorLegendRows,
+  getColorLegendTicks,
   getColorMapTemplate,
   resolveElectricPotentialColorMapTransition,
+  toVtkScalarBarBox,
   type VtkColorMapDefinition,
+  type VtkColorLegendLayout,
   type VtkColorStopInput,
 } from './vtkColorMaps';
 import {
@@ -361,9 +364,11 @@ interface VtkScene {
   actor: VtkActorInstance;
   profileLineMapper: VtkMapperInstance;
   profileLineActor: VtkActorInstance;
+  scalarBarActor: VtkScalarBarActorInstance;
   runtime: VtkRuntime;
   actorAdded: boolean;
   profileLineActorAdded: boolean;
+  scalarBarActorAdded: boolean;
 }
 
 interface VtkDeletable {
@@ -386,11 +391,13 @@ interface VtkApiSpecificRenderWindowInstance {
   getSize?: () => [number, number];
 }
 
+type VtkPropInstance = VtkDeletable;
+
 interface VtkRendererInstance {
-  addActor: (actor: VtkActorInstance) => void;
+  addActor: (actor: VtkPropInstance) => void;
   computeVisiblePropBounds: () => [number, number, number, number, number, number];
   getActiveCamera: () => VtkCameraInstance;
-  removeActor: (actor: VtkActorInstance) => void;
+  removeActor: (actor: VtkPropInstance) => void;
   resetCamera: (bounds?: [number, number, number, number, number, number]) => void;
   resetCameraClippingRange: (bounds?: [number, number, number, number, number, number]) => void;
   setBackground: (red: number, green: number, blue: number) => boolean | void;
@@ -440,9 +447,53 @@ interface VtkActorProperty {
   setRepresentationToWireframe?: () => void;
 }
 
-interface VtkActorInstance extends VtkDeletable {
+interface VtkActorInstance extends VtkPropInstance {
   setMapper: (mapper: VtkMapperInstance) => void;
   getProperty: () => VtkActorProperty;
+}
+
+interface VtkScalarBarTickHelper {
+  getLastTickBounds: () => [number, number];
+  setTicks: (ticks: number[]) => void;
+  setTickStrings: (tickStrings: string[]) => void;
+}
+
+interface VtkScalarBarLayoutHelper {
+  getAxisTextStyle: () => Record<string, unknown>;
+  getBoxSizeByReference: () => [number, number];
+  getTickTextStyle: () => Record<string, unknown>;
+  recomputeBarSegments: (textSizes: unknown) => void;
+  setAxisTitlePixelOffset: (offset: number) => void;
+  setBoxPosition: (position: [number, number]) => void;
+  setTickLabelPixelOffset: (offset: number) => void;
+  setTopTitle: (topTitle: boolean) => void;
+  updateTextureAtlas: () => unknown;
+}
+
+interface VtkScalarBarActorInstance extends VtkPropInstance {
+  getAxisTextStyle: () => Record<string, unknown>;
+  getAxisTitlePixelOffset: () => number;
+  getBoxPosition: () => [number, number];
+  getBoxSize: () => [number, number];
+  getTickLabelPixelOffset: () => number;
+  getTickTextStyle: () => Record<string, unknown>;
+  setAutoLayout: (autoLayout: (helper: VtkScalarBarLayoutHelper) => void) => boolean | void;
+  setAxisLabel: (axisLabel: string) => boolean | void;
+  setAxisTitlePixelOffset: (offset: number) => boolean | void;
+  setAxisTextStyle: (style: Record<string, unknown>) => boolean | void;
+  setBoxPosition: (position: [number, number]) => boolean | void;
+  setBoxSize: (size: [number, number]) => boolean | void;
+  setDrawAboveRangeSwatch: (visible: boolean) => boolean | void;
+  setDrawBelowRangeSwatch: (visible: boolean) => boolean | void;
+  setDrawNanAnnotation: (visible: boolean) => boolean | void;
+  setGenerateTicks: (
+    generateTicks: (helper: VtkScalarBarTickHelper) => void,
+  ) => boolean | void;
+  setOrientationToVertical: () => boolean | void;
+  setScalarsToColors: (lookupTable: VtkColorTransferFunctionInstance) => boolean | void;
+  setTickLabelPixelOffset: (offset: number) => boolean | void;
+  setTickTextStyle: (style: Record<string, unknown>) => boolean | void;
+  setVisibility: (visible: boolean) => boolean | void;
 }
 
 interface VtkPointsInstance extends VtkDeletable {
@@ -477,6 +528,7 @@ interface VtkRuntime {
   vtkMapper: VtkFactory<VtkMapperInstance>;
   vtkPoints: VtkFactory<VtkPointsInstance>;
   vtkPolyData: VtkFactory<VtkPolyDataInstance>;
+  vtkScalarBarActor: VtkFactory<VtkScalarBarActorInstance>;
 }
 
 let vtkRuntimePromise: Promise<VtkRuntime> | null = null;
@@ -491,6 +543,7 @@ function loadVtkRuntime(): Promise<VtkRuntime> {
       import('@kitware/vtk.js/Rendering/Profiles/Geometry'),
       import('@kitware/vtk.js/Rendering/Core/Actor'),
       import('@kitware/vtk.js/Rendering/Core/ColorTransferFunction'),
+      import('@kitware/vtk.js/Rendering/Core/ScalarBarActor'),
       import('@kitware/vtk.js/Common/Core/DataArray'),
       import('@kitware/vtk.js/Rendering/Misc/GenericRenderWindow'),
       import('@kitware/vtk.js/Rendering/Core/Mapper'),
@@ -500,6 +553,7 @@ function loadVtkRuntime(): Promise<VtkRuntime> {
       ,
       actorModule,
       colorTransferFunctionModule,
+      scalarBarActorModule,
       dataArrayModule,
       genericRenderWindowModule,
       mapperModule,
@@ -508,6 +562,7 @@ function loadVtkRuntime(): Promise<VtkRuntime> {
     ]) => ({
       vtkActor: getDefaultExport(actorModule) as unknown as VtkFactory<VtkActorInstance>,
       vtkColorTransferFunction: getDefaultExport(colorTransferFunctionModule) as unknown as VtkFactory<VtkColorTransferFunctionInstance>,
+      vtkScalarBarActor: getDefaultExport(scalarBarActorModule) as unknown as VtkFactory<VtkScalarBarActorInstance>,
       vtkDataArray: getDefaultExport(dataArrayModule) as unknown as VtkFactory<unknown>,
       vtkGenericRenderWindow: getDefaultExport(genericRenderWindowModule) as unknown as VtkFactory<VtkGenericRenderWindowInstance>,
       vtkMapper: getDefaultExport(mapperModule) as unknown as VtkFactory<VtkMapperInstance>,
@@ -764,6 +819,83 @@ function createLookupTable(
   return lookupTable;
 }
 
+function generateScalarBarTicks(helper: VtkScalarBarTickHelper) {
+  const ticks = getColorLegendTicks(helper.getLastTickBounds());
+  helper.setTicks(ticks.map(tick => tick.value));
+  helper.setTickStrings(ticks.map(tick => tick.valueLabel));
+}
+
+function getScalarBarFontColor(backgroundColor: string): 'black' | 'white' {
+  const [red, green, blue] = parseViewerBackgroundColor(backgroundColor);
+  const luminance = (0.2126 * red) + (0.7152 * green) + (0.0722 * blue);
+  return luminance >= 0.58 ? 'black' : 'white';
+}
+
+function applyScalarBarTextStyle(
+  scalarBarActor: VtkScalarBarActorInstance,
+  backgroundColor: string,
+) {
+  const fontColor = getScalarBarFontColor(backgroundColor);
+  scalarBarActor.setAxisTextStyle({
+    fontColor,
+    fontFamily: 'sans-serif',
+    fontSize: 13,
+    fontStyle: 'normal',
+  });
+  scalarBarActor.setTickTextStyle({
+    fontColor,
+    fontFamily: 'monospace',
+    fontSize: 11,
+    fontStyle: 'normal',
+  });
+}
+
+function applyScalarBarLayout(
+  scalarBarActor: VtkScalarBarActorInstance,
+  layout: VtkColorLegendLayout,
+) {
+  const scalarBarBox = toVtkScalarBarBox(layout);
+  scalarBarActor.setBoxPosition(scalarBarBox.position);
+  scalarBarActor.setBoxSize(scalarBarBox.size);
+}
+
+function createScalarBarAutoLayout(scalarBarActor: VtkScalarBarActorInstance) {
+  return (helper: VtkScalarBarLayoutHelper) => {
+    Object.assign(helper.getAxisTextStyle(), scalarBarActor.getAxisTextStyle());
+    Object.assign(helper.getTickTextStyle(), scalarBarActor.getTickTextStyle());
+    helper.setTopTitle(false);
+    helper.setAxisTitlePixelOffset(scalarBarActor.getAxisTitlePixelOffset());
+    helper.setTickLabelPixelOffset(scalarBarActor.getTickLabelPixelOffset());
+    helper.setBoxPosition(scalarBarActor.getBoxPosition());
+
+    const boxSize = scalarBarActor.getBoxSize();
+    const helperBoxSize = helper.getBoxSizeByReference();
+    helperBoxSize[0] = boxSize[0];
+    helperBoxSize[1] = boxSize[1];
+
+    const textSizes = helper.updateTextureAtlas();
+    helper.recomputeBarSegments(textSizes);
+  };
+}
+
+function configureScalarBarActor(
+  scalarBarActor: VtkScalarBarActorInstance,
+  backgroundColor: string,
+  layout: VtkColorLegendLayout,
+) {
+  scalarBarActor.setOrientationToVertical();
+  scalarBarActor.setAxisTitlePixelOffset(6);
+  scalarBarActor.setTickLabelPixelOffset(6);
+  scalarBarActor.setAutoLayout(createScalarBarAutoLayout(scalarBarActor));
+  scalarBarActor.setGenerateTicks(generateScalarBarTicks);
+  scalarBarActor.setDrawNanAnnotation(false);
+  scalarBarActor.setDrawBelowRangeSwatch(false);
+  scalarBarActor.setDrawAboveRangeSwatch(false);
+  applyScalarBarLayout(scalarBarActor, layout);
+  applyScalarBarTextStyle(scalarBarActor, backgroundColor);
+  scalarBarActor.setVisibility(false);
+}
+
 function applyColorMapToScene(
   scene: VtkScene,
   model: VtkRectilinearPointCloud,
@@ -773,6 +905,7 @@ function applyColorMapToScene(
 ) {
   const scalarRange = createRenderableScalarRange(scalarRangeOverride ?? model.scalarRange);
   if (!model.scalars || !scalarRange) {
+    scene.scalarBarActor.setVisibility(false);
     activeLookupTableRef.current?.delete?.();
     activeLookupTableRef.current = null;
     scene.mapper.setScalarVisibility(false);
@@ -780,7 +913,7 @@ function applyColorMapToScene(
   }
 
   const lookupTable = createLookupTable(scene.runtime, colorMap, scalarRange);
-  activeLookupTableRef.current?.delete?.();
+  const previousLookupTable = activeLookupTableRef.current;
   activeLookupTableRef.current = lookupTable;
 
   scene.mapper.setLookupTable(lookupTable);
@@ -792,6 +925,10 @@ function applyColorMapToScene(
   }
   scene.mapper.setScalarVisibility(true);
   scene.mapper.setScalarRange(...scalarRange);
+  scene.scalarBarActor.setScalarsToColors(lookupTable);
+  scene.scalarBarActor.setAxisLabel(model.scalarName ?? 'Scalar');
+  scene.scalarBarActor.setVisibility(true);
+  previousLookupTable?.delete?.();
 }
 
 function isValidBounds(bounds: [number, number, number, number, number, number]): boolean {
@@ -2194,6 +2331,8 @@ export function VtkResultViewer({
 }: VtkResultViewerProps) {
   const { t } = useOptionalLanguage();
   const formControlIdPrefix = useId();
+  const scalarBarDescriptionId = `${formControlIdPrefix}-scalar-bar-description`;
+  const scalarBarInteractionDescriptionId = `${formControlIdPrefix}-scalar-bar-interaction-description`;
   const containerRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<VtkScene | null>(null);
   const activePolyDataRef = useRef<VtkPolyDataInstance | null>(null);
@@ -2209,6 +2348,7 @@ export function VtkResultViewer({
   const viewerBackgroundColorRef = useRef(DEFAULT_VIEWER_BACKGROUND_COLOR);
   const selectedRenderModeRef = useRef<VtkRenderMode>('points');
   const cameraAxisFrameRef = useRef<number | null>(null);
+  const scalarBarLayoutRef = useRef(DEFAULT_VTK_COLOR_LEGEND_LAYOUT);
   const [draftTimestep, setDraftTimestep] = useState<number | null>(null);
   const [timestepInputDraft, setTimestepInputDraft] = useState('');
   const [timestepInputError, setTimestepInputError] = useState<string | null>(null);
@@ -2224,6 +2364,7 @@ export function VtkResultViewer({
   const [viewerBackgroundColor, setViewerBackgroundColor] = useState(DEFAULT_VIEWER_BACKGROUND_COLOR);
   const [activeToolHelp, setActiveToolHelp] = useState<VtkToolHelpId | null>(null);
   const [selectedColorMapId, setSelectedColorMapId] = useState(DEFAULT_VTK_COLOR_MAP_ID);
+  const [scalarBarLayout, setScalarBarLayout] = useState(DEFAULT_VTK_COLOR_LEGEND_LAYOUT);
   const [customColorStops, setCustomColorStops] = useState<EditableVtkColorStop[]>(() => (
     createDefaultEditableColorStops()
   ));
@@ -2462,27 +2603,15 @@ export function VtkResultViewer({
     }
     return activeScalarArray?.range ?? null;
   }, [activeScalarArray?.range, cachedGlobalScalarRange, manualScalarRange, scalarRangeMode]);
-  const colorLegendRows = useMemo(
-    () => getColorLegendRows(activeColorMap, appliedScalarRange),
-    [activeColorMap, appliedScalarRange],
+  const scalarBarTicks = useMemo(
+    () => getColorLegendTicks(createRenderableScalarRange(appliedScalarRange)),
+    [appliedScalarRange],
   );
-  const colorMapGradient = useMemo(
-    () => buildColorMapGradient(activeColorMap),
-    [activeColorMap],
-  );
-  const colorGradientMarkers = useMemo(
-    () => (
-      colorLegendRows.length > 0
-        ? colorLegendRows
-        : activeColorMap.stops.map(stop => ({
-            position: stop.position,
-            color: stop.color,
-            valueLabel: getColorStopScalarLabel(stop.position, appliedScalarRange, t),
-            meaning: stop.label ?? getColorStopRangeMeaning(stop.position, t),
-          }))
-    ),
-    [activeColorMap.stops, appliedScalarRange, colorLegendRows, t],
-  );
+  const scalarBarDescription = scalarBarTicks.length > 0
+    ? `${t('simulation2.vtk.colorMap')}: ${activeColorMap.name}. ${activeScalarName}. ${scalarBarTicks
+      .map(tick => `${Math.round(tick.position * 100)}% ${tick.valueLabel}`)
+      .join(', ')}`
+    : `${t('simulation2.vtk.colorMap')}: ${activeColorMap.name}. ${t('simulation2.vtk.scalarRangePending')}`;
   const histogramBinCount = parsePositiveInteger(histogramBinCountDraft, 32, 1, 128);
   const histogram = useMemo(
     () => computeHistogram(renderedModel, activeScalarName, appliedScalarRange, histogramBinCount),
@@ -2642,7 +2771,7 @@ export function VtkResultViewer({
   const shouldUseExternalToolLayout = preferExternalTools || !!toolsPortalElement;
   const toolSectionClass = shouldUseExternalToolLayout
     ? 'pfm-vtk-tool-surface space-y-4 text-xs text-[var(--pfm-text,#132238)]'
-    : 'pfm-vtk-tool-surface grid gap-4 border-b border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] px-4 py-4 text-xs text-[var(--pfm-text,#132238)] max-md:px-3 lg:grid-cols-[220px_minmax(0,1fr)_320px]';
+    : 'pfm-vtk-tool-surface grid gap-4 border-b border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] px-4 py-4 text-xs text-[var(--pfm-text,#132238)] max-md:px-3 lg:grid-cols-[220px_minmax(0,1fr)]';
   const customColorStopClass = 'space-y-2 rounded-[var(--pfm-radius-control,8px)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] p-2.5';
   const analysisSectionClass = shouldUseExternalToolLayout
     ? 'pfm-vtk-tool-surface space-y-4 text-xs text-[var(--pfm-text,#132238)]'
@@ -2693,7 +2822,11 @@ export function VtkResultViewer({
     setRenderError(null);
 
     const scene = sceneRef.current;
-    detachStaleFieldActors(scene);
+    scene?.scalarBarActor.setVisibility(false);
+    const detachedActors = detachStaleFieldActors(scene);
+    if (scene && !detachedActors) {
+      scene.genericRenderWindow.getRenderWindow().render();
+    }
   }, []);
 
   const handleViewerFieldChange = useCallback((nextFieldName: string) => {
@@ -2846,7 +2979,15 @@ export function VtkResultViewer({
         profileLineMapper.setScalarVisibility(false);
         applyProfileLineStyleToActor(profileLineActor, DEFAULT_PROFILE_LINE_COLOR);
 
+        const scalarBarActor = runtime.vtkScalarBarActor.newInstance();
+        configureScalarBarActor(
+          scalarBarActor,
+          viewerBackgroundColorRef.current,
+          scalarBarLayoutRef.current,
+        );
+
         const renderer = genericRenderWindow.getRenderer();
+        renderer.addActor(scalarBarActor);
 
         sceneRef.current = {
           genericRenderWindow,
@@ -2854,9 +2995,11 @@ export function VtkResultViewer({
           actor,
           profileLineMapper,
           profileLineActor,
+          scalarBarActor,
           runtime,
           actorAdded: false,
           profileLineActorAdded: false,
+          scalarBarActorAdded: true,
         };
 
         const resizeObserver = typeof ResizeObserver !== 'undefined'
@@ -2874,6 +3017,9 @@ export function VtkResultViewer({
           if (sceneRef.current?.profileLineActorAdded) {
             renderer.removeActor(profileLineActor);
           }
+          if (sceneRef.current?.scalarBarActorAdded) {
+            renderer.removeActor(scalarBarActor);
+          }
           if (cameraAxisFrameRef.current !== null) {
             window.cancelAnimationFrame(cameraAxisFrameRef.current);
             cameraAxisFrameRef.current = null;
@@ -2882,6 +3028,7 @@ export function VtkResultViewer({
           activePolyDataRef.current = null;
           activeProfileLinePolyDataRef.current?.delete?.();
           activeProfileLinePolyDataRef.current = null;
+          scalarBarActor.delete?.();
           activeLookupTableRef.current?.delete?.();
           activeLookupTableRef.current = null;
           uninstallMobileGestures();
@@ -2921,8 +3068,19 @@ export function VtkResultViewer({
     scene.genericRenderWindow.getRenderer().setBackground(
       ...parseViewerBackgroundColor(viewerBackgroundColor),
     );
+    applyScalarBarTextStyle(scene.scalarBarActor, viewerBackgroundColor);
     scene.genericRenderWindow.getRenderWindow().render();
   }, [sceneReady, viewerBackgroundColor]);
+
+  useEffect(() => {
+    scalarBarLayoutRef.current = scalarBarLayout;
+
+    const scene = sceneRef.current;
+    if (!sceneReady || !scene) return;
+
+    applyScalarBarLayout(scene.scalarBarActor, scalarBarLayout);
+    scene.genericRenderWindow.getRenderWindow().render();
+  }, [scalarBarLayout, sceneReady]);
 
   useEffect(() => {
     const scene = sceneRef.current;
@@ -3828,57 +3986,6 @@ export function VtkResultViewer({
           )}
         </div>
 
-        <div className="space-y-2">
-          <div className="relative h-6">
-            <div
-              className="absolute inset-x-0 top-1 h-3 rounded-sm border border-border"
-              style={{ background: colorMapGradient }}
-              aria-label={t('simulation2.vtk.colorMapGradient')}
-            />
-            {colorGradientMarkers.map((row, index) => (
-              <span
-                key={`${row.position}-${row.color}-${index}`}
-                className="absolute top-0 h-5 w-1 -translate-x-1/2 rounded-full border border-background shadow-sm"
-                style={{
-                  left: `${Math.round(row.position * 100)}%`,
-                  backgroundColor: row.color,
-                }}
-                title={`${row.meaning} · ${row.valueLabel}`}
-              />
-            ))}
-          </div>
-          {colorLegendRows.length > 0 ? (
-            <div className="max-h-32 overflow-auto rounded-md border">
-              <table className="w-full border-collapse text-xs">
-                <thead className="sticky top-0 bg-background">
-                  <tr className="border-b text-muted-foreground">
-                    <th className="w-12 px-2 py-1 text-left font-medium">{t('simulation2.vtk.color')}</th>
-                    <th className="px-2 py-1 text-left font-medium">{t('simulation2.vtk.meaning')}</th>
-                    <th className="px-2 py-1 text-left font-medium">{t('simulation2.vtk.value')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {colorLegendRows.map(row => (
-                    <tr key={`${row.position}-${row.color}`} className="border-b last:border-0">
-                      <td className="px-2 py-1">
-                        <span
-                          className="block h-4 w-8 rounded-sm border border-border"
-                          style={{ backgroundColor: row.color }}
-                        />
-                      </td>
-                      <td className="px-2 py-1">{row.meaning}</td>
-                      <td className="px-2 py-1 font-mono">{row.valueLabel}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <p className="rounded-md border px-2 py-2 text-xs leading-4 text-muted-foreground">
-              {t('simulation2.vtk.scalarRangePending')}
-            </p>
-          )}
-        </div>
       </div>
         );
 
@@ -4533,6 +4640,7 @@ export function VtkResultViewer({
             ref={containerRef}
             role="img"
             aria-label={`${t('simulation2.vtk.viewerLabel')}: ${fieldName}`}
+            aria-describedby={scalarBarDescriptionId}
             aria-busy={isViewerDataPending}
             data-vtk-field-state={isViewerDataPending ? 'loading' : renderedModel ? 'ready' : 'empty'}
             data-vtk-rendered-timestep={renderedTimestep ?? undefined}
@@ -4551,6 +4659,25 @@ export function VtkResultViewer({
             onPointerUpCapture={requestLockedXzView}
             onWheelCapture={requestLockedXzView}
           />
+          <span id={scalarBarDescriptionId} className="sr-only">
+            {scalarBarDescription}
+          </span>
+          {scalarBarTicks.length > 0 && (
+            <VtkScalarBarInteractionOverlay
+              descriptionId={scalarBarInteractionDescriptionId}
+              fieldName={activeScalarName}
+              layout={scalarBarLayout}
+              moveLabel={t('simulation2.vtk.scalarBarMove')}
+              resizeLabels={{
+                left: t('simulation2.vtk.scalarBarResizeLeft'),
+                right: t('simulation2.vtk.scalarBarResizeRight'),
+                top: t('simulation2.vtk.scalarBarResizeTop'),
+                bottom: t('simulation2.vtk.scalarBarResizeBottom'),
+              }}
+              instructions={t('simulation2.vtk.scalarBarInteractionInstructions')}
+              onLayoutChange={setScalarBarLayout}
+            />
+          )}
           {cameraAxes.length > 0 && (
             <CameraAxisOverlay axes={cameraAxes} />
           )}
