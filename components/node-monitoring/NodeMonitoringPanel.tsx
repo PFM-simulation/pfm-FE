@@ -141,12 +141,19 @@ export function NodeMonitoringPanel({
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-xl font-semibold tracking-tight">{title ?? t('nodeMonitoring.title')}</h2>
             {healthStatus === 'unchecked' ? (
-              <span
+              <Badge
+                variant="outline"
                 role="status"
                 aria-live="polite"
-                aria-label="Health Check: 확인 전"
-                className="h-2.5 w-2.5 rounded-full bg-slate-400 dark:bg-slate-500"
-              />
+                aria-label="Health Check: Refresh 필요"
+                className="gap-1.5 border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+              >
+                <span
+                  aria-hidden="true"
+                  className="h-2.5 w-2.5 rounded-full bg-slate-400 dark:bg-slate-500"
+                />
+                Refresh 필요
+              </Badge>
             ) : healthStatus ? (
               <Badge
                 variant="outline"
