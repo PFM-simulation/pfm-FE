@@ -65,7 +65,8 @@ const outputFiles = [
   'phase_000400.pvtr',
 ];
 
-const cacheStepOptions = Array.from({ length: 11 }, (_, index) => String(index));
+const cacheIntervalOptions = Array.from({ length: 10 }, (_, index) => String(index + 1));
+const cacheMultiplierOptions = Array.from({ length: 11 }, (_, index) => String(index));
 
 function MockBadge() {
   const { t } = useLanguage();
@@ -88,8 +89,8 @@ export function CmslClusterLabWorkspace({ user }: CmslClusterLabWorkspaceProps) 
   const [isPlaying, setIsPlaying] = useState(false);
   const {
     preferences: cachePreferences,
-    setPreviousSteps,
-    setNextSteps,
+    setInterval,
+    setMultiplier,
   } = useVtkCachePreferences();
 
   const selectedTimelineFile = outputFiles[timestepIndex];
@@ -335,15 +336,15 @@ export function CmslClusterLabWorkspace({ user }: CmslClusterLabWorkspaceProps) 
                 <div><Database aria-hidden="true" /><strong>{t('cluster.lab.cacheTitle')}</strong></div>
                 <p>{t('cluster.lab.cacheReuse')}</p>
                 <div className={styles.labCacheControls}>
-                  <Label htmlFor="cluster-lab-cache-previous">{t('cluster.lab.previousCache')}</Label>
-                  <Select value={String(cachePreferences.previousSteps)} onValueChange={value => setPreviousSteps(Number(value))}>
-                    <SelectTrigger id="cluster-lab-cache-previous"><SelectValue /></SelectTrigger>
-                    <SelectContent>{cacheStepOptions.map(value => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent>
+                  <Label htmlFor="cluster-lab-cache-interval">{t('simulation2.vtk.cacheInterval')}</Label>
+                  <Select value={String(cachePreferences.interval)} onValueChange={value => setInterval(Number(value))}>
+                    <SelectTrigger id="cluster-lab-cache-interval"><SelectValue /></SelectTrigger>
+                    <SelectContent>{cacheIntervalOptions.map(value => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent>
                   </Select>
-                  <Label htmlFor="cluster-lab-cache-next">{t('cluster.lab.nextCache')}</Label>
-                  <Select value={String(cachePreferences.nextSteps)} onValueChange={value => setNextSteps(Number(value))}>
-                    <SelectTrigger id="cluster-lab-cache-next"><SelectValue /></SelectTrigger>
-                    <SelectContent>{cacheStepOptions.map(value => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent>
+                  <Label htmlFor="cluster-lab-cache-multiplier">{t('simulation2.vtk.cacheMultiplier')}</Label>
+                  <Select value={String(cachePreferences.multiplier)} onValueChange={value => setMultiplier(Number(value))}>
+                    <SelectTrigger id="cluster-lab-cache-multiplier"><SelectValue /></SelectTrigger>
+                    <SelectContent>{cacheMultiplierOptions.map(value => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent>
                   </Select>
                   <span>{t('cluster.lab.cacheCapacity')}: <strong>{cacheCapacity}</strong></span>
                 </div>

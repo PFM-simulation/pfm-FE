@@ -23,6 +23,10 @@ export interface VtkResultDataSource {
     resultId: string,
     fieldName: string,
     expectedTotal?: number,
+    options?: {
+      existingLabels?: number[];
+      onPage?: (labels: number[]) => void;
+    },
   ) => Promise<number[]>;
   getContent: (
     resultId: string,

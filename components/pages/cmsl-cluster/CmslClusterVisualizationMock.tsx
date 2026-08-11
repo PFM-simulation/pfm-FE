@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 
 import { useLanguage } from '@/components/providers/LanguageProvider';
+import { useVtkCachePreferences } from '@/components/simulation/viewer/useVtkCachePreferences';
 import { VtkRequestCacheProvider } from '@/components/simulation/viewer/VtkRequestCache';
 import { VtkResultViewer } from '@/components/simulation/viewer/VtkResultViewer';
 import { Button } from '@/components/ui/button';
@@ -39,6 +40,11 @@ export function CmslClusterVisualizationMock({
   onRequestConnection,
 }: CmslClusterVisualizationMockProps) {
   const { t } = useLanguage();
+  const {
+    preferences: cachePreferences,
+    setInterval: setCacheInterval,
+    setMultiplier: setCacheMultiplier,
+  } = useVtkCachePreferences();
   const [selectedFileName, setSelectedFileName] = useState(remoteVtkFiles[3].fileName);
   const [openedFileName, setOpenedFileName] = useState<string | null>(null);
   const [isVtkReady, setIsVtkReady] = useState(false);
@@ -157,6 +163,9 @@ export function CmslClusterVisualizationMock({
                     onFirstTimestepLoaded={() => setIsVtkReady(true)}
                     showViewerChrome={false}
                     fillContainer
+                    cachePreferences={cachePreferences}
+                    onCacheIntervalChange={setCacheInterval}
+                    onCacheMultiplierChange={setCacheMultiplier}
                   />
                 </VtkRequestCacheProvider>
               </div>
