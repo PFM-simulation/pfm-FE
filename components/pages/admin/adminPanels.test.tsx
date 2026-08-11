@@ -111,6 +111,37 @@ describe('admin tab presenters', () => {
 
     expect(screen.getByRole('status', { name: 'Health Check: 정상' })).toBeInTheDocument();
     expect(screen.queryByText('확인 필요')).not.toBeInTheDocument();
+
+    rerender(
+      <AdminOverviewPanel
+        count={{
+          data: { totalNodes: 27, checkedAt: '2026-07-06T00:00:00.000Z' },
+          error: null,
+          isError: false,
+          isLoading: false,
+          isFetching: false,
+        }}
+        cpuUsage={{
+          data: {
+            totalNodes: 1,
+            checkedAt: '2026-07-06T00:00:00.000Z',
+            reservedCpusPerNode: 2,
+            nodes: [],
+          },
+          error: null,
+          isError: false,
+          isLoading: false,
+          isFetching: false,
+        }}
+        isRefreshing={false}
+        onRefresh={onRefresh}
+        healthStatus="unchecked"
+      />,
+    );
+
+    expect(screen.getByRole('status', { name: 'Health Check: Refresh 필요' })).toHaveTextContent(
+      'Refresh 필요',
+    );
   });
 
   it('emits account request review and pagination intents', () => {
