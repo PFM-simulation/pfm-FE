@@ -31,7 +31,7 @@
 
 ## 2026-07-31 Run/Save Gate Boundaries
 - `ParameterPanel`은 표시 전용 경계를 유지한다. `hasUnsavedChanges`는 `저장되지 않은 변경` 배지에만 쓰고, 저장 버튼 활성 여부는 상위가 계약으로 계산해 내려주는 `canSave`가 결정한다. 저장이 막힌 상태에서는 이유 문구를 함께 렌더링하고 버튼에 `aria-describedby`로 연결한다. panel은 simulation status나 job 상태를 직접 해석하지 않는다.
-- 같은 simulation의 파라미터 PUT 허용 판정은 `workflowHelpers.ts`의 `canReplaceManualParameters`가 소유한다. `Simulation2Page`는 terminal simulation 편집 시 새 draft 생성·snapshot 저장을 orchestration하고, active Job 또는 제출 불확실 상태에서는 `ParameterPanel`의 입력과 Save를 함께 잠근다. Job 제출 판정은 `canStartSimulation`이 canonical/executable snapshot, 편집 여부, 제출 불확실 lock과 active Job 상태를 검증한다.
+- 같은 simulation의 파라미터 PUT 허용 판정은 `workflowHelpers.ts`의 `canReplaceManualParameters`가 소유한다. `Simulation2Page`는 terminal simulation snapshot을 읽기 전용으로 유지하며, terminal/active Job 또는 제출 불확실 상태에서는 `ParameterPanel`의 입력과 Save를 함께 잠근다. Job 제출 판정은 `canStartSimulation`이 canonical/executable snapshot, 편집 여부와 제출 불확실 lock을 검증하고 active Job은 종료 확인 흐름으로 분기한다.
 - 실행 버튼 활성 판정 권한은 `Simulation2Page`의 `canStartSimulation` 하나다. `ChatPanel`, `ChatContextPanel`, `ParametersWorkbenchView`는 `canStartSimulation`을 그대로 소비하고 `isEditing` 같은 조건을 다시 적용하지 않는다. `ParametersWorkbenchView`의 `isEditing`은 차단 이유 문구 선택에만 남긴다.
 - Job 제출 orchestration은 `Simulation2Page`가 소유하고 API 호출은 `lib/api/jobs.ts` adapter를 사용한다. 저장된 canonical snapshot이 실행 가능하면 이전 terminal Job 이력이나 simulation의 `completed`/`failed` 상태와 무관하게 현재 `simulationId`로 다음 Job을 제출한다. active Job이 있으면 목록 검사에서 제출을 차단하고 그 Job의 monitor를 재개한다. Terminal snapshot을 편집해 Save하는 동작은 manual PUT의 `draft`/`ready` 제약 때문에 별도 simulation/session에 저장하지만, 편집하지 않은 순차 실행에는 replacement를 만들지 않는다.
 - `시각화 열기` 게이트용 첫 타임스텝 prefetch도 `Simulation2Page`가 소유한다. `VtkResultViewer`는 열린 뒤에만 mount되므로 뷰어 콜백을 게이트 전제 조건으로 쓰지 않는다.

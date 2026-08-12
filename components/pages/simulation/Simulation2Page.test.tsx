@@ -1998,7 +1998,7 @@ describe('Simulation2Page chat input', () => {
   });
 
   it.each(['completed', 'failed'] as const)(
-    'keeps parameter editing open after a %s simulation',
+    'keeps terminal %s simulation parameters read-only without creating a replacement session',
     async (status) => {
       const user = userEvent.setup();
       mockRestoredSession(createManualReadySimulation({ status }));
@@ -2009,84 +2009,59 @@ describe('Simulation2Page chat input', () => {
       const saveButton = await screen.findByRole('button', { name: /Save parameters/ });
       const coolingRateInput = await screen.findByRole('textbox', { name: 'Cooling rate' });
 
-      expect(saveButton).toBeEnabled();
-      expect(coolingRateInput).toBeEnabled();
-      expect(screen.queryByText(/Parameters are read-only/)).not.toBeInTheDocument();
+      expect(saveButton).toBeDisabled();
+      expect(coolingRateInput).toBeDisabled();
+      expect(screen.getByText(/Parameters are read-only/)).toBeVisible();
+      expect(mocks.createChatSession).not.toHaveBeenCalled();
+      expect(mocks.createSimulation).not.toHaveBeenCalled();
+      expect(mocks.replaceManualSimulationParameters).not.toHaveBeenCalled();
+      expect(mocks.routerReplace).not.toHaveBeenCalled();
+      expect(await screen.findByTitle('Start a job with this simulation')).toBeEnabled();
     },
   );
 
-  it('saves edited parameters from a failed simulation into a new runnable draft', async () => {
+  it('discards a stale local parameter draft for a terminal simulation so Run stays available', async () => {
     const user = userEvent.setup();
-    const failedSimulation = createManualReadySimulation({ status: 'failed' });
-    const createdSimulation = createManualReadySimulation({
-      simulationId: 'sim-2',
-      chatSessionId: 'session-2',
-      status: 'draft',
-      parameters: {},
-      isExecutable: false,
-    });
-    const savedSimulation = createManualReadySimulation({
-      simulationId: 'sim-2',
-      chatSessionId: 'session-2',
-    });
-    mockRestoredSession(failedSimulation);
-    mocks.getChatSession.mockImplementation(async (sessionId: string) => ({
-      sessionId,
-      title: sessionId === 'session-2' ? 'Old Simulation' : 'Old Session',
-      status: 'active',
-      linkedSimulationId: sessionId === 'session-2' ? 'sim-2' : 'sim-1',
-      createdAt: '2026-05-15T00:00:00.000Z',
-      updatedAt: '2026-05-15T00:00:00.000Z',
-    }));
-    mocks.createSimulation.mockResolvedValue(createdSimulation);
-    mocks.replaceManualSimulationParameters.mockResolvedValue(savedSimulation);
+    mockRestoredSession(createManualReadySimulation({ status: 'completed' }));
+    usePfmParameterDraftStore.getState().setParameterDraft(
+      'sim-1',
+      createEditedManualParameterDraft(),
+    );
 
     render(<Simulation2Page initialSessionId="session-1" />);
 
     await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
     const coolingRateInput = await screen.findByRole('textbox', { name: 'Cooling rate' });
-    await user.clear(coolingRateInput);
-    await user.type(coolingRateInput, '7');
-    await user.click(await screen.findByRole('button', { name: /Save parameters/ }));
 
     await waitFor(() => {
-      expect(mocks.createSimulation).toHaveBeenCalledWith({ title: 'Old Simulation' });
+      expect(coolingRateInput).toHaveValue('6');
+      expect(usePfmParameterDraftStore.getState().getParameterDraft('sim-1')).toBeNull();
     });
-    expect(mocks.replaceManualSimulationParameters).toHaveBeenCalledWith(
-      'sim-2',
-      expect.objectContaining({
-        parameters: expect.arrayContaining([
-          { parameterName: 'Cooling rate', occurrence: 1, value: '7' },
-        ]),
-      }),
-    );
-    expect(mocks.routerReplace).toHaveBeenCalledWith('/simulation2?session=session-2');
-    expect(mocks.submitSimulationJob).not.toHaveBeenCalled();
+    expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
     expect(await screen.findByTitle('Start a job with this simulation')).toBeEnabled();
   });
 
-  it('rechecks active jobs before copying edits from a failed simulation', async () => {
+  it('restores Run focus when the pre-run review is dismissed', async () => {
     const user = userEvent.setup();
-    mockRestoredSession(createManualReadySimulation({ status: 'failed' }));
-    mocks.listSimulationJobs.mockResolvedValue({ items: [runningJob] });
-    mocks.getJob.mockResolvedValue(runningJob);
+    mockRestoredSession(createManualReadySimulation({ status: 'completed' }));
+    mocks.listSimulationJobs.mockResolvedValue({ items: [] });
 
     render(<Simulation2Page initialSessionId="session-1" />);
 
-    await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
-    const coolingRateInput = await screen.findByRole('textbox', { name: 'Cooling rate' });
-    await user.clear(coolingRateInput);
-    await user.type(coolingRateInput, '7');
-    await user.click(await screen.findByRole('button', { name: /Save parameters/ }));
+    const runButton = await screen.findByTitle('Start a job with this simulation');
+    await user.click(runButton);
+    expect(await screen.findByRole('dialog', { name: 'Review simulation run' })).toBeVisible();
+
+    await user.keyboard('{Escape}');
 
     await waitFor(() => {
-      expect(mocks.listSimulationJobs).toHaveBeenCalledWith('sim-1', { sync: false });
+      expect(screen.queryByRole('dialog', { name: 'Review simulation run' }))
+        .not.toBeInTheDocument();
     });
+    expect(runButton).toHaveFocus();
+    expect(mocks.createChatSession).not.toHaveBeenCalled();
     expect(mocks.createSimulation).not.toHaveBeenCalled();
-    expect(mocks.replaceManualSimulationParameters).not.toHaveBeenCalled();
-    expect(await screen.findByTitle(
-      'Parameter review required',
-    )).toBeDisabled();
+    expect(mocks.submitSimulationJob).not.toHaveBeenCalled();
   });
 
   it('blocks job submission when the Lab request does not use LIQUID:L as PH1', async () => {

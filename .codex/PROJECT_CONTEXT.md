@@ -62,7 +62,7 @@ app route/page
 ## 5. `/simulation2` 핵심 불변식
 
 - parameter dictionary와 canonical snapshot이 입력 계약의 기준이다. UI draft, API payload, 저장 snapshot을 동일 객체로 취급하지 않는다.
-- backend resource 위계는 `Session -> linked Simulation -> Jobs`다. 한 simulation은 여러 terminal Job 이력을 순차적으로 소유할 수 있으며, Job 실행은 현재 session/simulation identity를 절대 새로 만들지 않는다. active Job이 없으면 같은 `simulationId`로 바로 submit하고, 있으면 사용자 종료 확인과 backend `cancelled` 확인 뒤에만 같은 `simulationId`로 다음 Job을 submit한다. `stop_pending`에는 submit하지 않는다.
+- backend resource 위계는 `Session -> linked Simulation -> Jobs`다. 한 simulation은 여러 terminal Job 이력을 순차적으로 소유할 수 있으며, Job 실행은 현재 session/simulation identity를 절대 새로 만들지 않는다. active Job이 없으면 같은 `simulationId`로 바로 submit하고, 있으면 사용자 종료 확인과 backend `cancelled` 확인 뒤에만 같은 `simulationId`로 다음 Job을 submit한다. `stop_pending`에는 submit하지 않는다. Terminal simulation의 parameter snapshot은 읽기 전용으로 표시하며 Save를 replacement session/simulation 생성으로 우회하지 않는다.
 - 현재 프런트 Job monitor는 첨부 backend 계약의 `/jobs/{jobId}/monitor/ws`를 채택한다. 연결 전에는 HTTP event/detail snapshot을 읽고, WebSocket 연결 실패·인증 refresh 재연결 대기에는 같은 single-flight HTTP polling으로 fallback한다.
 - current source/root docs 기준 한 simulation의 active Job 제한이 존재한다. 동시 active Job 지원은 frontend gate와 backend authoritative constraint가 함께 바뀌기 전까지 구현된 것으로 기록하지 않는다.
 - Job snapshot, result, monitor, cancel 상태는 해당 `jobId`에 귀속시킨다. 이전 Job의 terminal/monitor 상태를 새 Job에 재사용하지 않는다.

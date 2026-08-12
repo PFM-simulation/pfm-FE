@@ -137,12 +137,12 @@ interface ParameterPanelProps {
   autoFocusFirstParameter?: boolean;
   /** 변경 여부 배지 표시 전용. 저장 가능 여부는 `canSave` 가 결정한다. */
   hasUnsavedChanges: boolean;
-  /** 상위 workflow가 현재 snapshot 저장 또는 terminal snapshot 복제를 허용하는지 여부. */
+  /** 상위 workflow가 현재 simulation row의 snapshot 저장을 허용하는지 여부. */
   canSave?: boolean;
   validationErrorDetails: WorkflowState['errorDetails'] | null;
   displayMissingFields: string[];
   isLoading: boolean;
-  /** Job 제출 결과가 불확실하거나 active Job이 있어 모든 파라미터 입력을 잠그는지 여부. */
+  /** Job 상태 또는 immutable terminal snapshot 때문에 모든 파라미터 입력을 잠그는지 여부. */
   isSubmissionLocked?: boolean;
   warnings: WorkflowState['warnings'];
   onInputTemplateChange: (inputTemplate: string) => void | Promise<void>;

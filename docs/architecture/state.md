@@ -35,11 +35,11 @@
 
 - `firstTimestepReadyResultId`: `Simulation2Page`가 소유하는 `시각화 열기` 게이트 state다. 첫 타임스텝 content를 실제로 받아온 `resultId`만 담으며, boolean이 아닌 result 스코프여서 다른 result로 바뀌면 자동으로 무효가 된다(boolean이면 open/close 순서에 따라 stale된다). 파생값 `isFirstTimestepLoaded`는 현재 `visualizableResultId`와 일치할 때만 참이다.
 - `firstTimestepPrefetchedResultIdRef`: 같은 result에 대한 prefetch 중복 실행을 막는 ref다. prefetch가 실패하면 해제해 재시도를 허용한다. 세션 복원 시작, 세션 초기화, 세션 삭제, visualization view state 초기화 지점에서 state와 ref를 함께 비운다.
-- 저장 가능 여부(`canSaveParameters`)는 소유 state가 아니라 simulation/Job 상태에서 계산하는 파생값이다. `canReplaceManualParameters`는 backend가 같은 row의 PUT을 허용하는 `draft`/`ready`와 active stage 부재를 판정한다. terminal simulation은 같은 row를 수정하지 않고 새 simulation/session draft에 snapshot을 저장할 수 있으므로 Save가 열리며, active Job 또는 제출 불확실 상태에서만 editor와 Save가 잠긴다.
+- 저장 가능 여부(`canSaveParameters`)는 소유 state가 아니라 simulation/Job 상태에서 계산하는 파생값이다. `canReplaceManualParameters`는 backend가 같은 row의 PUT을 허용하는 `draft`/`ready`와 active stage 부재를 판정한다. Terminal simulation의 canonical snapshot은 읽기 전용이며 editor와 Save를 잠근다. 프론트는 Save를 새 simulation/session 생성으로 대체하지 않는다.
 - `isEditing`은 실제 로컬 변경 여부만 의미한다. `저장되지 않은 변경` 배지 표시와 draft persist에 쓰며, unsaved 값으로 실행하지 않도록 실행 허용 판정에도 사용한다. `canStartSimulation`은 저장된 canonical snapshot, `isExecutable=true`, `isEditing=false`, 제출 불확실성 부재를 확인하고 하위 view는 이를 그대로 소비한다. active Job은 Run intent를 막지 않고 replacement confirmation을 요구하며, terminal Job 이력은 확인 없이 현재 `simulationId`의 다음 Job 실행을 허용한다.
 - `isRunRequestPending`은 Run 클릭 뒤 Job 목록 확인과 active Job cancel orchestration 동안의 UI-local lock이다. Job monitor의 `isLoading=true`와 분리되어, 실행 중인 Job을 모니터링하면서도 사용자가 Run을 눌러 종료 확인을 열 수 있다. `cancelConfirmation.intent='replace-and-run'`은 일반 취소 alert와 문구를 분리하며 `cancelled`일 때만 다음 실행으로 진행한다.
 - 채팅 없이 파라미터만 있는 세션의 `Parameters` 기본 탭 진입은 복원 시점의 지역 판정값으로만 처리하고 별도 세션 플래그 state를 소유하지 않는다.
-- `completed`/`failed` simulation도 canonical snapshot이 실행 가능하면 현재 session/simulation에 새 Job을 제출한다. active Job이 있으면 parameter 저장은 계속 잠그되, Run에서 사용자가 종료에 동의하고 backend가 `cancelled`를 확인한 뒤 같은 simulation에 제출한다. `stop_pending`이면 `cancelRequested=true`로 monitor를 유지하고 새 Job을 제출하지 않는다. 사용자가 terminal snapshot 자체를 수정해 Save하는 경로만 manual PUT의 `draft`/`ready` 제약 때문에 replacement simulation/session 전이를 사용할 수 있으며, 이 별도 저장 흐름을 Job 실행과 혼동하지 않는다.
+- `completed`/`failed` simulation도 canonical snapshot이 실행 가능하면 현재 session/simulation에 새 Job을 제출한다. active Job이 있으면 parameter 저장은 계속 잠그되, Run에서 사용자가 종료에 동의하고 backend가 `cancelled`를 확인한 뒤 같은 simulation에 제출한다. `stop_pending`이면 `cancelRequested=true`로 monitor를 유지하고 새 Job을 제출하지 않는다. Terminal snapshot 자체는 읽기 전용이며 입력을 바꾸는 새 simulation은 사용자가 별도 명시적 흐름으로 시작해야 한다.
 
 ## 2026-07-28 Pre-run Job Metadata State
 

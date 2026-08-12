@@ -1313,9 +1313,13 @@ export function Simulation2Page({
     void openResultVisualization(result, preferredField ?? selectedResultField);
   }, [openResultVisualization, selectedResultField]);
 
+  const hasTerminalParameterSource = workflow.simulationStatus === 'completed'
+    || workflow.simulationStatus === 'failed'
+    || isTerminalJobStatus(workflow.jobStatus);
+
   // ---------- Sync editable params from workflow ----------
   useEffect(() => {
-    if (!workflow.simulationId || isEditing) return;
+    if (!workflow.simulationId) return;
 
     const nextEditableParams = getEditableCanonicalSimulationParameters(workflow.parameters);
     if (!nextEditableParams) {
@@ -1326,6 +1330,16 @@ export function Simulation2Page({
     }
 
     appliedEditableParamsRef.current = cloneEditableParams(nextEditableParams);
+
+    if (hasTerminalParameterSource) {
+      clearParameterDraft(workflow.simulationId);
+      setEditableParams(nextEditableParams);
+      setIsEditing(false);
+      return;
+    }
+
+    if (isEditing) return;
+
     const persistedDraft = getParameterDraft(workflow.simulationId);
     const canRestoreDraft = !!persistedDraft
       && persistedDraft.params.parameterDictionaryVersion
@@ -1392,12 +1406,15 @@ export function Simulation2Page({
     getParameterDraft,
     clearParameterDraft,
     workflow.simulationId,
+    workflow.simulationStatus,
+    workflow.jobStatus,
     workflow.parameters,
+    hasTerminalParameterSource,
     isEditing,
   ]);
 
   useEffect(() => {
-    if (!isEditing || !editableParams) return;
+    if (hasTerminalParameterSource || !isEditing || !editableParams) return;
 
     setParameterDraft(
       workflow.simulationId,
@@ -1405,6 +1422,7 @@ export function Simulation2Page({
     );
   }, [
     editableParams,
+    hasTerminalParameterSource,
     isEditing,
     setParameterDraft,
     workflow.simulationId,
@@ -2368,138 +2386,6 @@ export function Simulation2Page({
     monitorActiveJob,
   ]);
 
-  const cloneTerminalSimulationForParameterEdit = useCallback(async (
-    sourceSimulationId: string,
-    sourceSimulationTitle: string,
-    params: EditableSimulationParameters,
-  ): Promise<SimulationDetail | null> => {
-    const requestBody = buildReplaceManualSimulationParametersBody(params);
-    if (!requestBody) return null;
-
-    // A terminal simulation cannot return to `ready`, and the backend allows
-    // one simulation per session. Preserve the source history by creating the
-    // replacement simulation and its session atomically through POST /simulations.
-    const { items: jobs } = await listSimulationJobs(sourceSimulationId, { sync: false });
-    const activeJob = pickLatestActiveJob(jobs);
-    if (activeJob) {
-      monitorActiveJob(activeJob, sourceSimulationId);
-      return null;
-    }
-
-    const createdSimulation = await createSimulation({
-      title: sanitizeSimulationTitle(sourceSimulationTitle || 'Manual PFM simulation'),
-    });
-    const savedSimulation = await replaceManualSimulationParameters(
-      createdSimulation.simulationId,
-      requestBody,
-    );
-    const savedParams = getEditableCanonicalSimulationParameters(savedSimulation.parameters)
-      ?? cloneEditableParams(params);
-    const nextSessionId = savedSimulation.chatSessionId ?? createdSimulation.chatSessionId;
-    const nextSession = nextSessionId
-      ? await getChatSession(nextSessionId).catch(() => null)
-      : null;
-
-    cleanupActiveResources();
-    setMessages([]);
-    setCurrentChatSession(nextSession);
-    setSelectedResultSummary(null);
-    setSelectedResultField(null);
-    resetVisualizationViewState();
-    setIsRunReviewOpen(false);
-    runReviewSnapshotRef.current = null;
-    setIsBlankTemplateSelected(false);
-    setSelectedTdbFile(null);
-
-    appliedEditableParamsRef.current = cloneEditableParams(savedParams);
-    setEditableParams(savedParams);
-    setIsEditing(false);
-    clearParameterDraft(null);
-    clearParameterDraft(sourceSimulationId);
-    clearParameterDraft(savedSimulation.simulationId);
-    clearRecentSimulationFile(savedSimulation.simulationId);
-
-    setWorkflow({
-      ...INITIAL_WORKFLOW,
-      chatSessionId: nextSessionId,
-      simulationId: savedSimulation.simulationId,
-      simulationTitle: savedSimulation.title,
-      simulationStatus: savedSimulation.status,
-      parameters: savedSimulation.parameters,
-      isExecutable: savedSimulation.isExecutable,
-      missingFields: savedSimulation.missingFields || [],
-      warnings: extractWarnings(savedSimulation),
-      stage: 'draft',
-      currentStep: t('simulation2.rerun.cloned'),
-    });
-    setWorkbenchTab('parameters');
-    setSimulationListRefreshKey(key => key + 1);
-    setSessionListRefreshKey(key => key + 1);
-
-    if (nextSessionId && nextSessionId !== workflow.chatSessionId) {
-      router.replace(`/simulation2?session=${encodeURIComponent(nextSessionId)}`);
-    }
-
-    return savedSimulation;
-  }, [
-    cleanupActiveResources,
-    clearParameterDraft,
-    clearRecentSimulationFile,
-    monitorActiveJob,
-    resetVisualizationViewState,
-    router,
-    t,
-    workflow.chatSessionId,
-  ]);
-
-  const saveTerminalSimulationParameters = useCallback(async (
-    params: EditableSimulationParameters,
-  ) => {
-    const sourceSimulationId = workflow.simulationId;
-    if (!sourceSimulationId) return;
-
-    setIsLoading(true);
-    setError(null);
-    setParameterSaveErrorDetails(null);
-    setParameterConflictAlert(null);
-
-    try {
-      await cloneTerminalSimulationForParameterEdit(
-        sourceSimulationId,
-        workflow.simulationTitle || 'Manual PFM simulation',
-        params,
-      );
-    } catch (err: unknown) {
-      const normalized = normalizeApiError(err);
-      const errorDetails = toWorkflowErrorDetails(err);
-      setError(normalized.userMessage);
-      setParameterSaveErrorDetails(errorDetails);
-      if (normalized.category === 'conflict') {
-        parameterConflictReturnFocusRef.current = document.activeElement instanceof HTMLElement
-          && document.activeElement !== document.body
-          ? document.activeElement
-          : null;
-        setParameterConflictAlert({
-          code: normalized.code,
-          message: normalized.userMessage,
-        });
-      }
-      setWorkflow(prev => ({
-        ...prev,
-        error: normalized.userMessage,
-        errorDetails,
-        currentStep: normalized.userTitle,
-      }));
-      setIsEditing(true);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [
-    cloneTerminalSimulationForParameterEdit,
-    workflow.simulationId,
-    workflow.simulationTitle,
-  ]);
-
   const getCurrentRunReviewSnapshot = useCallback(() => serializeSnapshot({
     simulationId: workflow.simulationId,
     parameters: workflow.parameters,
@@ -2524,9 +2410,6 @@ export function Simulation2Page({
     || workflow.stage === 'submitting'
     || workflow.stage === 'queued'
     || workflow.stage === 'running';
-  const hasTerminalParameterSource = workflow.simulationStatus === 'completed'
-    || workflow.simulationStatus === 'failed'
-    || isTerminalJobStatus(workflow.jobStatus);
   const canStartSimulation = !!workflow.simulationId
     && !isEditing
     && workflow.isExecutable
@@ -2553,6 +2436,10 @@ export function Simulation2Page({
     const simulationId = workflow.simulationId;
     if (!simulationId) return;
 
+    runReviewOpenerRef.current = document.activeElement instanceof HTMLElement
+      && document.activeElement !== document.body
+      ? document.activeElement
+      : null;
     setIsRunRequestPending(true);
     try {
       const { items: jobs } = await listSimulationJobs(simulationId, { sync: false });
@@ -2566,9 +2453,6 @@ export function Simulation2Page({
         }
       }
 
-      runReviewOpenerRef.current = document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
       openRunReview(getCurrentRunReviewSnapshot());
     } catch (err: unknown) {
       const normalized = normalizeApiError(err);
@@ -3051,22 +2935,15 @@ export function Simulation2Page({
       !editableParams
       || isJobSubmissionUncertain
       || hasActiveJob
-      || (!canReplaceCurrentParameters && !hasTerminalParameterSource)
+      || !canReplaceCurrentParameters
     ) return;
 
     lastAssistantNoteRef.current = null;
-    if (canReplaceCurrentParameters) {
-      await updateSimulationParameters(editableParams);
-      return;
-    }
-
-    await saveTerminalSimulationParameters(editableParams);
+    await updateSimulationParameters(editableParams);
   }, [
     editableParams,
     hasActiveJob,
-    hasTerminalParameterSource,
     isJobSubmissionUncertain,
-    saveTerminalSimulationParameters,
     updateSimulationParameters,
     workflow.simulationStatus,
     workflow.stage,
@@ -3106,10 +2983,7 @@ export function Simulation2Page({
 
   const canSaveParameters = !hasActiveJob
     && !isJobSubmissionUncertain
-    && (
-      canReplaceManualParameters(workflow.simulationStatus, workflow.stage)
-      || hasTerminalParameterSource
-    );
+    && canReplaceManualParameters(workflow.simulationStatus, workflow.stage);
   const startSimulationButtonTitle = canStartSimulation
     ? hasKnownActiveJob
       ? t('simulation2.toolbar.startRerunTitle')
@@ -3293,7 +3167,7 @@ export function Simulation2Page({
       validationErrorDetails={parameterPanelError}
       displayMissingFields={displayMissingFields}
       isLoading={isLoading}
-      isSubmissionLocked={isJobSubmissionUncertain || hasActiveJob}
+      isSubmissionLocked={isJobSubmissionUncertain || hasActiveJob || hasTerminalParameterSource}
       warnings={workflow.warnings}
       onInputTemplateChange={handleInputTemplateChange}
       onTdbFileChange={setSelectedTdbFile}
@@ -3655,7 +3529,11 @@ export function Simulation2Page({
         event.preventDefault();
         const returnTarget = runReviewOpenerRef.current;
         runReviewOpenerRef.current = null;
-        returnTarget?.focus();
+        if (returnTarget?.isConnected && !returnTarget.matches(':disabled')) {
+          returnTarget.focus();
+          return;
+        }
+        document.querySelector<HTMLElement>('[role="tab"][data-state="active"]')?.focus();
       }}
     />
     <VtkRequestCacheProvider maxContentBytes={VTK_SHARED_CONTENT_CACHE_MAX_BYTES}>
