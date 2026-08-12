@@ -100,7 +100,7 @@
 - 재개 흐름에서는 채팅 메시지가 없고 수동 파라미터 값이 존재하면 워크벤치 기본 탭을 `Parameters`로 설정한다. 이 진입 규칙은 표시 규칙일 뿐이며 저장/실행 가능 여부에는 관여하지 않는다.
 - 같은 simulation row의 저장 가능 여부는 backend 계약으로 판정한다. `PUT /parameters`는 `draft`/`ready`에서만 허용되며, 제출·대기·실행 workflow stage에서는 stale simulation status와 무관하게 잠근다. `completed`/`failed`/`cancelled` 뒤에는 editor와 Save를 다시 열고, Save 직전 cache-only Job 목록에 active Job이 없는지 확인한 다음 `{ title }`로 새 simulation/session을 생성해 편집 snapshot을 PUT한다. 원본 terminal simulation과 Job 이력은 수정하지 않는다. `저장되지 않은 변경` 배지는 실제 변경 여부만 표시한다.
 - 첫 수동 저장은 simulation 생성 직후 `PUT /parameters`를 연속 실행한다. `GET /input-preview`도 backend에서 full-snapshot CAS 조건을 사용하는 preview writer가 될 수 있으므로, 프론트는 생성된 simulation ID만으로 preview를 시작하지 않고 저장 성공 응답의 `isExecutable=true`까지 확인한다. 이미 시작한 writer 또는 다른 tab과 PUT이 경쟁해 409가 나면 latest detail과 cache-only Job 목록을 재조회하고, active Job이 없는 `draft`/`ready` row에서만 같은 full snapshot을 정확히 한 번 재시도한다.
-- 실행 버튼 클릭과 실행 검토 확정 시 각각 `GET /simulations/{id}/jobs?sync=false`로 active job 부재를 확인한다. 그 뒤 `GET /simulations/{id}`에서 canonical snapshot과 `isExecutable=true`를 확인하고, POST 직전에도 cache-only 목록을 다시 읽어 active job이 없을 때만 `POST /jobs`를 보낸다. active job을 발견하면 POST를 생략하고 해당 job의 동기 HTTP monitoring을 재개해 예상 가능한 `409`를 예방한다.
+- 실행 버튼 클릭과 실행 검토 확정 시 각각 `GET /simulations/{id}/jobs?sync=false`로 active Job을 확인한다. active Job이 있으면 이전 Job 종료 확인을 표시하고, 사용자가 동의하면 `DELETE /jobs/{jobId}`를 요청한다. 응답이 `cancelled`일 때만 같은 `simulationId`의 실행 검토/제출을 계속하고 `stop_pending`이면 POST 없이 해당 Job의 WebSocket/HTTP fallback monitoring을 유지한다. 그 뒤 `GET /simulations/{id}`에서 canonical snapshot과 `isExecutable=true`를 확인하고, POST 직전에도 cache-only 목록을 다시 읽는다.
 - 실행 버튼 활성 판정은 한 곳(`canStartSimulation`)에서만 계산하고, 하위 view가 `isEditing` 같은 조건을 중복 적용하지 않는다.
 - Error state: dictionary/template `503`은 upstream availability 오류로 표시하고 static fallback을 만들지 않는다. create/PUT/validation 오류는 editable draft와 API error details에 남기며 job을 제출하지 않는다. 재조정과 단일 재시도 뒤에도 남은 manual-save 409는 backend의 안전한 error message를 파라미터 패널과 focus-return modal alert에 reason으로 표시한다. `parameters.contract`와 `inputName`은 control을 만들지 않고 raw 진단 path는 `sourceField`에만 남긴다.
 - Retry or recovery: 입력 변경은 `localStorage`에 보존되며 PUT 실패 후에도 수정·재저장할 수 있다. Manual PUT의 자동 재시도는 active Job이 없는 latest `draft`/`ready` row의 full-snapshot conflict에만 한 번 허용한다. terminal/active 상태 충돌은 재시도하지 않으며 최신 상태를 반영한다. 실행 전 서버 snapshot이 바뀌면 최신 값을 다시 검토해야 한다. Job create timeout/network/502(HTTP 408/504 포함)는 아래 Job Monitoring 흐름에서 목록을 재조정하며 같은 POST를 자동 재전송하지 않는다.
@@ -112,21 +112,23 @@
 ### 기존 session/simulation에 terminal 이력을 유지하며 다음 Job 실행
 - Actor: 인증된 PFM 사용자
 - Entry point: `/simulation2`의 실행 버튼(toolbar, `Parameters` 탭, 채팅 액션 바)
-- Preconditions: simulation에 `lab_parameter_dictionary_v1` canonical snapshot이 있고 `isExecutable=true`이며, local parameter 편집 중이 아니고 job 제출 불확실 lock과 active job이 없어야 한다.
+- Preconditions: `ChatSession.linkedSimulationId`가 가리키는 기존 simulation에 `lab_parameter_dictionary_v1` canonical snapshot이 있고 `isExecutable=true`이며, local parameter 편집 중이 아니고 job 제출 불확실 lock이 없어야 한다. active Job은 실행 금지 조건이 아니라 명시적 종료 확인 조건이다.
 - Steps:
-  1. `canStartSimulation`은 canonical/executable 조건과 함께 `submitted`/`pending`/`running` job 상태 및 `queued`/`running` workflow stage를 확인한다. active job이면 실행 버튼을 비활성화한다.
-  2. 실행 버튼 클릭 시 cache-only job 목록을 읽고 active job이 있으면 dialog를 열지 않고 해당 job monitoring을 재개한다.
-  3. dialog 확정 시 목록을 다시 확인하고, 검토 중 새 active job이 생겼으면 dialog를 닫고 POST를 보내지 않는다.
-  4. 최신 simulation detail의 canonical snapshot과 `isExecutable`을 재검증한다. 이전 simulation 상태가 `ready`, `completed`, `failed` 중 무엇인지와 무관하게 snapshot이 실행 가능하고 active Job이 없으면 현재 session과 `simulationId`를 유지한다.
-  5. `submitJob`은 같은 simulation의 POST 직전 목록을 한 번 더 확인해 active job 부재와 기존 job ID 기준선을 확정한다. `submitSimulationJob`은 현재 `simulationId`로 browser same-origin `POST /api/v1/simulations/{simulationId}/jobs`를 호출하고 Next proxy가 path와 body를 바꾸지 않고 PFM backend로 전달한다.
-  6. 성공하면 응답 `jobId`를 현재 상세 대상으로 두고 WebSocket 없이 동기 HTTP monitor를 시작한다. Monitor의 sticky terminal과 progress/result/error state는 `jobId`별로 격리한다.
-  7. 제출 응답이 timeout/network/502로 불확실하면 POST 후 대상 simulation의 job 목록에서 기준선에 없던 job만 방금 생성된 attempt로 재조정한다. 이전 terminal job을 새 attempt로 오인하지 않는다.
+  1. `canStartSimulation`은 canonical/executable/local-edit/불확실성 조건만 판정한다. `submitted`/`pending`/`running` Job은 parameter 편집을 계속 잠그지만 Run intent 자체는 허용한다.
+  2. 실행 버튼 클릭 시 cache-only Job 목록을 읽는다. active Job이 없으면 현재 simulation의 실행 검토 dialog를 그대로 연다.
+  3. active Job이 있으면 “이전 job을 종료하고 새 job을 실행하시겠습니까?” alert dialog를 연다. 취소하면 이전 Job monitoring과 session/simulation identity를 유지한다.
+  4. 동의하면 기존 `jobId`에 cancel을 요청한다. 즉시 `cancelled`가 확인되면 이전 Job 이력은 남긴 채 실행 검토를 계속한다. `stop_pending` 또는 cancel 실패면 새 Job을 제출하지 않고 terminal 상태가 확인될 때까지 기존 Job을 monitoring한다.
+  5. dialog 확정 시 목록을 다시 확인한다. 검토 중 다른 active Job이 생겼다면 같은 종료 확인/cancel 절차를 적용하고, 종료가 확인된 경우에만 계속한다.
+  6. 최신 simulation detail의 canonical snapshot과 `isExecutable`을 재검증한다. 이전 simulation 상태가 `ready`, `completed`, `failed` 중 무엇인지와 무관하게 snapshot이 실행 가능하면 현재 session과 `simulationId`를 유지한다.
+  7. `submitJob`은 같은 simulation의 POST 직전 목록을 한 번 더 확인해 active Job 부재와 기존 job ID 기준선을 확정한다. 늦은 race로 active Job이 발견되어도 같은 종료 확인 절차를 거친다. `submitSimulationJob`은 현재 `simulationId`로 browser same-origin `POST /api/v1/simulations/{simulationId}/jobs`를 호출한다.
+  8. 성공하면 응답 `jobId`를 current 상세 대상으로 두고 연결 전 HTTP snapshot과 Job monitor WebSocket을 시작한다. Socket open 뒤 첫 message로 subscribe하고 current public `jobId`/`simulationId`가 일치하는 message만 반영한다. Monitor의 sticky terminal과 progress/result/error state는 `jobId`별로 격리한다.
+  9. 제출 응답이 timeout/network/502로 불확실하면 POST 후 대상 simulation의 job 목록에서 기준선에 없던 job만 방금 생성된 attempt로 재조정한다. 이전 terminal job을 새 attempt로 오인하지 않는다.
 - Validation: backend와 frontend 모두 한 simulation의 active job을 최대 하나로 제한한다. 이전 terminal Job은 같은 simulation의 이력으로 남고 다음 실행은 새 `jobId`만 만든다. chat session과 simulation identity는 바뀌지 않는다.
 - Empty state: canonical executable snapshot이 없으면 실행하지 않고 `Parameters` 검토 안내를 표시한다.
-- Error state: active job이 있으면 frontend가 POST를 보내지 않아 예상 가능한 `409`를 예방한다. 다른 tab과의 race로 backend `409`가 발생하면 현재 simulation detail과 cache-only job 목록을 재조회하고 active job monitoring을 재개한다. PFM API origin이 없으면 proxy가 `500 CONFIGURATION_ERROR`, upstream network가 실패하면 retryable `502 UPSTREAM_REQUEST_ERROR`를 반환하며 LLM worker로 fallback하지 않는다.
+- Error state: active Job cancel이 `stop_pending`이거나 실패하면 frontend가 새 POST를 보내지 않아 예상 가능한 `409`를 예방한다. 다른 tab과의 race로 backend `409`가 발생하면 현재 simulation detail과 cache-only Job 목록을 재조회하고 active Job monitoring을 재개한다. PFM API origin이 없으면 proxy가 `500 CONFIGURATION_ERROR`, upstream network가 실패하면 retryable `502 UPSTREAM_REQUEST_ERROR`를 반환하며 LLM worker로 fallback하지 않는다.
 - Retry or recovery: create POST는 자동 재전송하지 않는다. 기준선이 없어 새 attempt를 특정할 수 없으면 simulation 단위 불확실 lock을 유지한다.
-- Side effects: `ready`/`completed`/`failed` simulation 실행은 같은 URL과 workflow의 session/simulation identity를 유지하고 새 Job만 생성한다. 새 Job 성공 시 이전 Job의 progress, events, result, visualization 상태를 초기화한 뒤 새 `jobId` monitor를 시작한다. Terminal snapshot을 편집해 저장하는 별도 흐름은 manual PUT 상태 제약 때문에 replacement draft를 사용할 수 있다.
-- Related API: `GET /api/v1/simulations/{simulationId}`, `GET /api/v1/simulations/{simulationId}/jobs`, `GET /api/v1/simulations/{simulationId}/input-preview`, `POST /api/v1/simulations/{simulationId}/jobs`
+- Side effects: `ready`/`completed`/`failed` simulation 실행과 active Job 교체 실행은 같은 URL과 workflow의 session/simulation identity를 유지하고 새 Job만 생성한다. 이 Job 실행 경로에서는 `POST /chat-sessions` 또는 `POST /simulations`를 호출하지 않는다. 새 Job 성공 시 이전 Job의 progress, events, result, visualization 상태를 초기화한 뒤 새 `jobId` monitor를 시작한다. Terminal snapshot을 편집해 저장하는 별도 흐름은 manual PUT 상태 제약 때문에 replacement draft를 사용할 수 있다.
+- Related API: `GET /api/v1/simulations/{simulationId}`, `GET /api/v1/simulations/{simulationId}/jobs`, `GET /api/v1/simulations/{simulationId}/input-preview`, `DELETE /api/v1/jobs/{jobId}`, `POST /api/v1/simulations/{simulationId}/jobs`
 - Related DB tables: backend simulation/job/chat session tables
 
 ## 2026-07-11 Public Home CMS Read Failure Flow
@@ -468,21 +470,21 @@
   2. 저장된 canonical parameter/input snapshot을 다시 검증한다. 부모에 terminal Job 이력이 있어도 active Job이 없으면 현재 `simulationId`를 그대로 사용해 `submitSimulationJob(simulationId, { title, description?, autoVisualization: false })`로 다음 Job을 제출한다. 빈 title은 simulation title로 fallback하고, 빈 description은 생략한다.
   3. submit 응답의 `jobId`, `status`를 workflow에 반영하고 `startJobMonitoring(jobId, simulationId)`를 시작한다.
   4. submit이 timeout/network/502(HTTP 408/504 포함)로 끝나면 simulation별 id-only uncertainty marker를 `sessionStorage`에 즉시 기록한 뒤 `listSimulationJobs(simulationId, { sync: false })`를 한 번 조회한다. `pending`/`running` attempt가 확인되면 marker를 지우고 해당 `jobId`를 monitoring한다. `submitted`, active attempt 부재 또는 목록 조회 실패에서는 같은 탭 reload/session 전환 뒤에도 “제출 결과 불확실” lock을 유지한다. 어느 경우에도 create POST를 자동 재전송하지 않는다.
-  5. `Simulation2Page`는 WebSocket을 생성하지 않고 `startJobMonitoring(jobId, simulationId)`를 통해 유일한 active job의 동기 HTTP monitor를 시작한다. 현재 job의 terminal 확인 전에는 저장·재실행을 차단하고, terminal 이력은 원본 session 아래 사이드바 목록에 jobId별로 유지한다.
+  5. `Simulation2Page`는 `startJobMonitoring(jobId, simulationId)`를 통해 유일한 active Job의 authenticated monitor WebSocket과 HTTP fallback lifecycle을 시작한다. endpoint/token query는 `lib/api/jobs.ts` adapter가 조립한다. 현재 Job의 terminal 확인 전에는 저장·재실행을 차단하고 terminal 이력은 원본 session 아래 sidebar 목록에 `jobId`별로 유지한다.
   6. monitor는 즉시 `listJobEvents(jobId, { sync: true })`를 호출해 backend/Lab 상태를 동기화한 뒤 `getJob(jobId, { sync: false })`를 호출한다. 두 응답은 `jobId` session token으로 보호한다.
   7. 위 snapshot cycle은 3초 주기로 반복하며, 같은 cycle이 끝나기 전에는 다음 요청을 시작하지 않는다. 각 status/events request에는 transport timeout을 적용한다.
   8. 매 cycle에서 result availability와 부모 `getSimulation(simulationId)`도 갱신해 simulation status, 실행 가능 여부, warning, missing field와 결과 가능성을 새로고침 없이 반영한다.
-  9. `completed`, `failed`, `cancelled` terminal 상태를 감지하면 job polling을 정리한다. 한 번 관찰한 terminal 상태는 같은 `jobId`의 stale non-terminal polling 응답으로 회귀시키지 않으며 새 `jobId`에는 이전 status/progress/result/error를 적용하지 않는다.
+  9. `completed`, `failed`, `cancelled` terminal 상태를 감지하면 socket, reconnect timer와 fallback polling을 정리한다. 한 번 관찰한 terminal 상태는 같은 `jobId`의 stale WebSocket/HTTP non-terminal 응답으로 회귀시키지 않으며 새 `jobId`에는 이전 status/progress/result/error를 적용하지 않는다.
   10. `completed` 또는 `cancelled`에서 result가 아직 없으면 partial/result 지연 가능성을 고려해 제한된 횟수로 availability를 다시 확인한다.
   11. 취소 응답이 `cancelled`이면 종료가 확정된 것으로 보고 local workflow와 monitor를 정리한다.
-  12. 취소 응답이 정확히 `cancelled`가 아니고 `stop_pending`/`stopping` 의미이면 번역된 title/description의 안내 toast를 표시하고 `cancelRequested`를 transient state로 유지한 채 HTTP polling으로 terminal 상태를 계속 확인한다. 이 상태에서는 active job 종료를 전제로 한 parameter 저장을 진행하지 않는다.
+  12. 취소 응답이 정확히 `cancelled`가 아니고 `stop_pending`/`stopping` 의미이면 번역된 title/description의 안내 toast를 표시하고 `cancelRequested`를 transient state로 유지한 채 current monitor transport로 terminal 상태를 계속 확인한다. 이 상태에서는 active Job 종료를 전제로 한 parameter 저장을 진행하지 않는다.
 - Validation: `submitted`, `pending`, `running` job만 취소 요청을 허용한다. `completed`, `failed`, `cancelled`는 terminal로 보고 취소 버튼을 노출하지 않는다.
 - Empty state: job이 없으면 `JobResultListCard`는 “아직 실행 작업이 없습니다.”를 표시한다.
-- Error state: cancel 실패/502 또는 `stop_pending`/`stopping` 의미 응답에서는 local workflow를 `cancelled`로 바꾸지 않고 monitoring과 마지막 확인 상태를 유지한다. Submit 502는 form field 오류가 아니라 결과 불확실/runtime 오류로 표시한다. Submit `VALIDATION_ERROR`는 failed가 아니라 draft/editing context로 돌아가고 camelCase invalid field와 각 `validationErrors[].message`를 해당 파라미터 control 인접 위치에 표시한다. HTTP polling read 오류는 single-flight monitor가 다음 주기에 다시 시도하고 threshold 이후 inline retry notice를 표시한다.
+- Error state: cancel 실패/502 또는 `stop_pending`/`stopping` 의미 응답에서는 local workflow를 `cancelled`로 바꾸지 않고 monitoring과 마지막 확인 상태를 유지한다. Submit 502는 form field 오류가 아니라 결과 불확실/runtime 오류로 표시한다. Submit `VALIDATION_ERROR`는 failed가 아니라 draft/editing context로 돌아가고 camelCase invalid field와 각 `validationErrors[].message`를 해당 파라미터 control 인접 위치에 표시한다. WebSocket handshake/upstream failure는 HTTP fallback으로 전환하고, HTTP read 오류는 single-flight monitor가 다음 주기에 다시 시도하며 threshold 이후 inline retry notice를 표시한다.
 - Permission behavior: job submit/detail/events/cancel 권한은 backend가 검증한다.
-- Retry or recovery: job status/events read는 명시된 transport timeout과 주기 polling으로 복구한다. Job create 결과가 불명확할 때는 목록/detail 재조회만 허용하고 blind POST retry를 하지 않는다.
-- Side effects: job 상태 전이에 따라 simulation/job/result 목록 refresh key가 증가한다. job monitor polling lifecycle은 direct VTK viewer cache lifecycle과 분리된다.
-- Related API: `POST /api/v1/simulations/{simulationId}/jobs`, `GET /api/v1/simulations/{simulationId}/jobs?sync=false`, `GET /api/v1/jobs/{jobId}?sync=false`, `GET /api/v1/jobs/{jobId}/events?sync=true`, `POST /api/v1/jobs/{jobId}/cancel`, `GET /api/v1/simulations/{simulationId}`, `GET /api/v1/simulations/{simulationId}/results`
+- Retry or recovery: close code `1008`은 access token refresh 뒤 제한 횟수로 WebSocket 재연결하고, 연결 실패·`1013`·재연결 대기에는 명시된 timeout과 주기 HTTP polling으로 복구한다. Job create 결과가 불명확할 때는 목록/detail 재조회만 허용하고 blind POST retry를 하지 않는다.
+- Side effects: Job 상태 전이에 따라 simulation/job/result 목록 refresh key가 증가한다. Job monitor socket/polling lifecycle은 direct VTK viewer cache lifecycle과 분리된다.
+- Related API: `POST /api/v1/simulations/{simulationId}/jobs`, `WS /api/v1/jobs/{jobId}/monitor/ws`, `GET /api/v1/simulations/{simulationId}/jobs?sync=false`, `GET /api/v1/jobs/{jobId}?sync=false`, `GET /api/v1/jobs/{jobId}/events?sync=true`, `POST /api/v1/jobs/{jobId}/cancel`, `GET /api/v1/simulations/{simulationId}`, `GET /api/v1/simulations/{simulationId}/results`
 - Related DB tables: backend 관리 테이블(`simulation_jobs`, `job_events`, `simulation_results`)
 
 ## Simulation2 Result / Visualization 흐름

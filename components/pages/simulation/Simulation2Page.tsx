@@ -305,8 +305,11 @@ interface FeedbackPromptJob {
   status: JobStatus;
 }
 
+type CancelConfirmationIntent = 'cancel' | 'replace-and-run';
+
 interface CancelConfirmationRequest {
   jobId: string;
+  intent: CancelConfirmationIntent;
   resolve: (confirmed: boolean) => void;
 }
 
@@ -405,6 +408,7 @@ export function Simulation2Page({
   const historicalImportOpenerRef = useRef<HTMLElement | null>(null);
   const [isRunReviewOpen, setIsRunReviewOpen] = useState(false);
   const [isRunReviewVerifying, setIsRunReviewVerifying] = useState(false);
+  const [isRunRequestPending, setIsRunRequestPending] = useState(false);
   const [runReviewError, setRunReviewError] = useState<string | null>(null);
   const runReviewSnapshotRef = useRef<string | null>(null);
   const runReviewOpenerRef = useRef<HTMLElement | null>(null);
@@ -1088,7 +1092,10 @@ export function Simulation2Page({
     pendingRequest?.resolve(confirmed);
   }, []);
 
-  const requestJobCancellation = useCallback((jobId: string) => {
+  const requestJobCancellation = useCallback((
+    jobId: string,
+    intent: CancelConfirmationIntent = 'cancel',
+  ) => {
     if (cancelConfirmationRef.current) return Promise.resolve(false);
 
     cancelConfirmationReturnFocusRef.current = document.activeElement instanceof HTMLElement
@@ -1097,7 +1104,7 @@ export function Simulation2Page({
       : null;
 
     return new Promise<boolean>((resolve) => {
-      const request = { jobId, resolve };
+      const request = { jobId, intent, resolve };
       cancelConfirmationRef.current = request;
       setCancelConfirmation(request);
     });
@@ -1107,6 +1114,82 @@ export function Simulation2Page({
     cancelConfirmationRef.current?.resolve(false);
     cancelConfirmationRef.current = null;
   }, []);
+
+  // 같은 simulation 안에서 새 Job을 시작할 때 활성 Job이 있으면 사용자의 명시적 동의로
+  // 기존 Job만 취소한다. ChatSession/Simulation 생성 API는 이 경로에서 호출하지 않는다.
+  const cancelActiveJobForReplacement = useCallback(async (
+    job: JobSummary,
+    simulationId: string,
+  ) => {
+    const confirmed = await requestJobCancellation(job.jobId, 'replace-and-run');
+    if (!confirmed) {
+      monitorActiveJob(job, simulationId);
+      return false;
+    }
+    if (!beginBackendAction('cancel-job')) {
+      monitorActiveJob(job, simulationId);
+      return false;
+    }
+
+    try {
+      const cancelResponse = await cancelJob(job.jobId);
+      if (cancelResponse.status !== 'cancelled') {
+        monitorActiveJob(job, simulationId);
+        setWorkflow(prev => prev.simulationId === simulationId ? {
+          ...prev,
+          cancelRequested: true,
+          currentStep: t('simulation2.stopJob.stopPendingTitle'),
+        } : prev);
+        notifyStopPending();
+        return false;
+      }
+
+      // 새 Job 실행 의도에서 종료한 이전 Job은 별도의 피드백 dialog를 끼워 넣지 않는다.
+      promptedFeedbackJobIdsRef.current.add(job.jobId);
+      stopJobMonitoring();
+      setWorkflow(prev => prev.simulationId === simulationId ? {
+        ...prev,
+        jobId: job.jobId,
+        jobStatus: 'cancelled',
+        cancelRequested: false,
+        stage: 'cancelled',
+        currentStep: t('simulation2.status.cancelledByUser'),
+        error: null,
+        errorDetails: null,
+      } : prev);
+      setIsLoading(false);
+      return true;
+    } catch (err: unknown) {
+      const normalized = normalizeApiError(err);
+      const errorTag = ` (${normalized.code}${normalized.status ? ` · HTTP ${normalized.status}` : ''})`;
+      monitorActiveJob(job, simulationId);
+      setWorkflow(prev => prev.simulationId === simulationId ? {
+        ...prev,
+        error: normalized.userMessage,
+        errorDetails: toWorkflowErrorDetails(err),
+        currentStep: prev.currentStep || normalized.userTitle,
+      } : prev);
+      toast({
+        title: t('simulation2.replaceActiveJob.cancelFailedTitle'),
+        description: `${t('simulation2.replaceActiveJob.cancelFailedDescription')}${errorTag}`,
+        variant: 'destructive',
+      });
+      return false;
+    } finally {
+      setJobResultRefreshKey(key => key + 1);
+      setSimulationListRefreshKey(key => key + 1);
+      endBackendAction();
+    }
+  }, [
+    beginBackendAction,
+    endBackendAction,
+    monitorActiveJob,
+    notifyStopPending,
+    requestJobCancellation,
+    stopJobMonitoring,
+    t,
+    toast,
+  ]);
 
   // ---------- Cancel job from list ----------
   // 잡 취소 요청 후 리스트 갱신.
@@ -1697,13 +1780,20 @@ export function Simulation2Page({
   ) => {
     let knownJobIds: string[];
     try {
-      const { items: jobsBeforeSubmit } = await listSimulationJobs(simulationId, { sync: false });
-      knownJobIds = jobsBeforeSubmit.map(job => job.jobId);
+      let { items: jobsBeforeSubmit } = await listSimulationJobs(simulationId, { sync: false });
       const activeJob = pickLatestActiveJob(jobsBeforeSubmit);
       if (activeJob) {
-        monitorActiveJob(activeJob, simulationId);
-        return;
+        const cancelled = await cancelActiveJobForReplacement(activeJob, simulationId);
+        if (!cancelled) return;
+
+        ({ items: jobsBeforeSubmit } = await listSimulationJobs(simulationId, { sync: false }));
+        const remainingActiveJob = pickLatestActiveJob(jobsBeforeSubmit);
+        if (remainingActiveJob) {
+          monitorActiveJob(remainingActiveJob, simulationId);
+          return;
+        }
       }
+      knownJobIds = jobsBeforeSubmit.map(job => job.jobId);
     } catch (err: unknown) {
       const normalized = normalizeApiError(err);
       setWorkflow(prev => ({
@@ -1716,6 +1806,7 @@ export function Simulation2Page({
       return;
     }
 
+    setIsLoading(true);
     setWorkflow(prev => ({
       ...prev,
       stage: 'submitting',
@@ -1906,6 +1997,7 @@ export function Simulation2Page({
       setIsLoading(false);
     }
   }, [
+    cancelActiveJobForReplacement,
     checkVisualizationAvailability,
     clearJobSubmissionUncertain,
     markJobSubmissionUncertain,
@@ -2427,7 +2519,8 @@ export function Simulation2Page({
     [workflow.parameters],
   );
 
-  const hasActiveJob = isActiveJobStatus(workflow.jobStatus)
+  const hasKnownActiveJob = !!workflow.jobId && isActiveJobStatus(workflow.jobStatus);
+  const hasActiveJob = hasKnownActiveJob
     || workflow.stage === 'submitting'
     || workflow.stage === 'queued'
     || workflow.stage === 'running';
@@ -2438,8 +2531,10 @@ export function Simulation2Page({
     && !isEditing
     && workflow.isExecutable
     && hasCurrentCanonicalParameterContract
-    && !isJobSubmissionUncertain
-    && !hasActiveJob;
+    && !isJobSubmissionUncertain;
+  const isStartSimulationPending = isRunRequestPending
+    || isRunReviewVerifying
+    || (isLoading && !hasKnownActiveJob);
 
   const openRunReview = useCallback((snapshot: string) => {
     runReviewSnapshotRef.current = snapshot;
@@ -2448,19 +2543,27 @@ export function Simulation2Page({
   }, []);
 
   const requestSimulationRun = useCallback(async () => {
-    if (isLoading || !canStartSimulation) return;
+    if (
+      isRunRequestPending
+      || isRunReviewVerifying
+      || isBackendActionPending
+      || !canStartSimulation
+      || (isLoading && !hasKnownActiveJob)
+    ) return;
     const simulationId = workflow.simulationId;
     if (!simulationId) return;
 
-    let keepLoadingForActiveJob = false;
-    setIsLoading(true);
+    setIsRunRequestPending(true);
     try {
       const { items: jobs } = await listSimulationJobs(simulationId, { sync: false });
       const activeJob = pickLatestActiveJob(jobs);
       if (activeJob) {
-        keepLoadingForActiveJob = true;
-        monitorActiveJob(activeJob, simulationId);
-        return;
+        const cancelled = await cancelActiveJobForReplacement(activeJob, simulationId);
+        if (!cancelled) {
+          setIsRunReviewOpen(false);
+          runReviewSnapshotRef.current = null;
+          return;
+        }
       }
 
       runReviewOpenerRef.current = document.activeElement instanceof HTMLElement
@@ -2476,13 +2579,17 @@ export function Simulation2Page({
         errorDetails: toWorkflowErrorDetails(err),
       }));
     } finally {
-      if (!keepLoadingForActiveJob) setIsLoading(false);
+      setIsRunRequestPending(false);
     }
   }, [
+    cancelActiveJobForReplacement,
     canStartSimulation,
     getCurrentRunReviewSnapshot,
+    hasKnownActiveJob,
+    isBackendActionPending,
     isLoading,
-    monitorActiveJob,
+    isRunRequestPending,
+    isRunReviewVerifying,
     openRunReview,
     workflow.simulationId,
   ]);
@@ -2518,10 +2625,12 @@ export function Simulation2Page({
       const { items: jobs } = await listSimulationJobs(simulationId, { sync: false });
       const activeJob = pickLatestActiveJob(jobs);
       if (activeJob) {
-        setIsRunReviewOpen(false);
-        runReviewSnapshotRef.current = null;
-        monitorActiveJob(activeJob, simulationId);
-        return;
+        const cancelled = await cancelActiveJobForReplacement(activeJob, simulationId);
+        if (!cancelled) {
+          setIsRunReviewOpen(false);
+          runReviewSnapshotRef.current = null;
+          return;
+        }
       }
 
       const simulationDetail = await getSimulation(simulationId);
@@ -2615,11 +2724,11 @@ export function Simulation2Page({
       runSubmissionLockRef.current = false;
     }
   }, [
+    cancelActiveJobForReplacement,
     clearParameterDraft,
     clearRecentSimulationFile,
     getCurrentRunReviewSnapshot,
     isJobSubmissionUncertain,
-    monitorActiveJob,
     setRecentSimulationFile,
     submitJob,
     t,
@@ -3002,13 +3111,12 @@ export function Simulation2Page({
       || hasTerminalParameterSource
     );
   const startSimulationButtonTitle = canStartSimulation
-    ? t('simulation2.toolbar.startReadyTitle')
-    : hasActiveJob
-      ? t('simulation2.parameters.runBlockedActive')
-      : t('simulation2.toolbar.startNeedsParametersTitle');
+    ? hasKnownActiveJob
+      ? t('simulation2.toolbar.startRerunTitle')
+      : t('simulation2.toolbar.startReadyTitle')
+    : t('simulation2.toolbar.startNeedsParametersTitle');
   const parameterRunBlockedReason = useMemo(() => {
     if (canStartSimulation) return '';
-    if (hasActiveJob) return t('simulation2.parameters.runBlockedActive');
     if (
       isLoading
       || isBackendActionPending
@@ -3035,7 +3143,6 @@ export function Simulation2Page({
     return workflow.currentStep || t('simulation2.toolbar.startNeedsParametersTitle');
   }, [
     canStartSimulation,
-    hasActiveJob,
     isBackendActionPending,
     hasCurrentCanonicalParameterContract,
     isEditing,
@@ -3211,6 +3318,7 @@ export function Simulation2Page({
       displayNickname={displayNickname}
       examplePrompts={examplePrompts}
       isLoading={isLoading}
+      isStartSimulationPending={isStartSimulationPending}
       isAwaitingAssistantResponse={isAwaitingAssistantResponse}
       workflow={workflow}
       displayMissingFields={displayMissingFields}
@@ -3561,11 +3669,11 @@ export function Simulation2Page({
             type="button"
             size="sm"
             className="h-9 shrink-0 rounded-[var(--pfm-radius-control,8px)] bg-[var(--pfm-primary,#07539a)] px-3 text-xs font-semibold text-white shadow-none hover:brightness-95 disabled:bg-[var(--pfm-surface-inset,#eef3f8)] disabled:text-[var(--pfm-text-muted,#5d6b7c)] disabled:opacity-100 [@media(pointer:coarse)]:h-12"
-            disabled={isLoading || !canStartSimulation}
+            disabled={isStartSimulationPending || isBackendActionPending || !canStartSimulation}
             onClick={() => void requestSimulationRun()}
             title={startSimulationButtonTitle}
           >
-            {isLoading ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Play className="mr-1.5 h-3.5 w-3.5" />}
+            {isStartSimulationPending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Play className="mr-1.5 h-3.5 w-3.5" />}
             {t('simulation2.toolbar.start')}
           </Button>
           <WorkbenchSecondaryActions
@@ -3609,7 +3717,7 @@ export function Simulation2Page({
               statusLabel={statusLabel}
               inputFileContent={workflow.inputFileContent}
               canStartSimulation={canStartSimulation}
-              isLoading={isLoading}
+              isStartSimulationPending={isStartSimulationPending || isBackendActionPending}
               onStartSimulation={requestSimulationRun}
               onShowVisualizationTab={() => {
                 setWorkbenchResultMode('visualization');
@@ -3704,6 +3812,7 @@ export function Simulation2Page({
             hasParameters={!!editableParams}
             canStartSimulation={canStartSimulation}
             isLoading={isLoading}
+            isStartSimulationPending={isStartSimulationPending || isBackendActionPending}
             isEditing={isEditing}
             missingFields={displayMissingFields}
             runBlockedReason={parameterRunBlockedReason}
@@ -3817,23 +3926,35 @@ export function Simulation2Page({
         }}
       >
         <AlertDialogHeader>
-          <AlertDialogTitle>{t('simulation2.cancelReview.title')}</AlertDialogTitle>
+          <AlertDialogTitle>
+            {t(cancelConfirmation?.intent === 'replace-and-run'
+              ? 'simulation2.replaceActiveJob.title'
+              : 'simulation2.cancelReview.title')}
+          </AlertDialogTitle>
           <AlertDialogDescription>
-            {t('simulation2.cancelReview.description')} {cancelConfirmation?.jobId}
+            {cancelConfirmation?.intent === 'replace-and-run'
+              ? t('simulation2.replaceActiveJob.description')
+              : `${t('simulation2.cancelReview.description')} ${cancelConfirmation?.jobId ?? ''}`}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <div className="rounded-lg border border-[color:color-mix(in_srgb,var(--pfm-status-warning,#a15c07)_30%,transparent)] bg-[var(--pfm-status-warning-soft,#fef3c7)] px-3 py-2 text-sm text-[var(--pfm-status-warning,#a15c07)]">
-          {t('simulation2.cancelReview.warning')}
+          {t(cancelConfirmation?.intent === 'replace-and-run'
+            ? 'simulation2.replaceActiveJob.warning'
+            : 'simulation2.cancelReview.warning')}
         </div>
         <AlertDialogFooter>
           <AlertDialogCancel className="[@media(pointer:coarse)]:min-h-11">
-            {t('simulation2.cancelReview.keepRunning')}
+            {t(cancelConfirmation?.intent === 'replace-and-run'
+              ? 'simulation2.replaceActiveJob.keepRunning'
+              : 'simulation2.cancelReview.keepRunning')}
           </AlertDialogCancel>
           <AlertDialogAction
             className="bg-destructive text-destructive-foreground hover:bg-destructive/90 [@media(pointer:coarse)]:min-h-11"
             onClick={() => resolveCancelConfirmation(true)}
           >
-            {t('simulation2.cancelReview.confirm')}
+            {t(cancelConfirmation?.intent === 'replace-and-run'
+              ? 'simulation2.replaceActiveJob.confirm'
+              : 'simulation2.cancelReview.confirm')}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

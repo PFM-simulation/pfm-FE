@@ -1472,6 +1472,126 @@ Error:
 - `UPSTREAM_LAB_ERROR`: Lab catalog source 조회 실패
 - `UPSTREAM_LAB_CONTRACT_ERROR`: Lab catalog 응답 shape, count, 정렬 또는 파일명 불변식 위반
 
+## GET /api/v1/thermodynamic-databases/{tdbFile}/preview
+
+설명:
+현재 Lab catalog에 있는 선택 TDB 파일의 원문을 UTF-8 text와 원본 metadata로 반환한다. 파일을 DB에 저장하거나 수정하지 않는 read-only proxy이며, 실행 template·alloy family와의 과학적 호환성을 추론하지 않는다.
+
+Request Header:
+- `Authorization: Bearer {accessToken}` (`string`, optional): JWT 로그인 인증. 유효한 `X-API-Key`가 없으면 필수다.
+- `X-API-Key: {apiKey}` (`string`, optional): 설정된 API server key와 일치하는 고정 API key. 비활성화 상태에서는 JWT 로그인이 필수다.
+
+Response Header:
+- `X-New-Access-Token` (`string`, optional): Bearer JWT로 인증한 경우에만 갱신된 access token을 반환한다.
+
+Request Path:
+- `tdbFile` (`string`, required): 목록 API가 반환한 exact `.TDB` 또는 `.TXT` 파일명. 경로 구분자, 줄바꿈, 앞뒤 공백을 포함할 수 없다.
+
+Request Query:
+- 없음
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+
+```json
+{
+  "tdbFile": "Al2022_GIGA_pycalphad.TXT",
+  "content": "ELEMENT AL ...",
+  "contentEncoding": "utf-8",
+  "mediaType": "text/plain",
+  "sizeBytes": 1048576
+}
+```
+
+Response Fields:
+- `tdbFile` (`string`, non-null): 요청한 exact TDB 파일명
+- `content` (`string`, non-null): source bytes를 변형 없이 UTF-8로 decode한 전체 TDB text
+- `contentEncoding` (`string`, non-null): 항상 `utf-8`
+- `mediaType` (`string`, non-null): 항상 `text/plain`
+- `sizeBytes` (`integer`, non-null): 원본 TDB 파일의 byte 크기이며 `content`의 UTF-8 byte 길이와 같다.
+
+Status Code:
+- `200`: 조회 및 upstream 계약 검증 성공
+- `401`: 인증 실패
+- `404`: 안전하지 않거나 현재 Lab catalog에 없는 TDB 파일
+- `502`: Lab source 실패 또는 응답 계약 불일치
+- `503`: Lab Gateway 연결 실패, timeout, Lab `503` 또는 adapter 응답 부재
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `THERMODYNAMIC_DATABASE_NOT_FOUND`: 안전하지 않은 파일명 또는 Lab preview `404`
+- `LAB_THERMODYNAMIC_DATABASE_UNAVAILABLE`: Lab TDB 상세 정보를 일시적으로 조회할 수 없음
+- `UPSTREAM_LAB_ERROR`: Lab TDB preview source 조회 실패
+- `UPSTREAM_LAB_CONTRACT_ERROR`: root shape, 파일명, encoding, media type 또는 byte 크기 불변식 위반
+
+## GET /api/v1/thermodynamic-databases/{tdbFile}/capabilities
+
+설명:
+선택 TDB가 선언한 전체 원소와 상, 각 상이 허용하는 원소 목록을 반환한다. 응답은 TDB 선언의 read-only view이며 특정 simulation template 또는 alloy의 과학적 호환성을 보증하지 않는다.
+
+Request Header와 Response Header:
+- preview endpoint와 같은 JWT/API key 인증 및 `X-New-Access-Token` 규칙을 적용한다.
+
+Request Path:
+- `tdbFile` (`string`, required): 목록 API가 반환한 exact 파일명. preview와 같은 안전한 단일 path segment 조건을 적용한다.
+
+Request Query:
+- 없음
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+
+```json
+{
+  "tdbFile": "Al2022_GIGA_pycalphad.TXT",
+  "elementCount": 3,
+  "elements": ["AL", "SI", "MG"],
+  "phaseCount": 2,
+  "phases": ["LIQUID:L", "FCC_A1"],
+  "phaseCapabilities": [
+    {
+      "phase": "LIQUID:L",
+      "elementCount": 3,
+      "elements": ["AL", "SI", "MG"]
+    },
+    {
+      "phase": "FCC_A1",
+      "elementCount": 2,
+      "elements": ["AL", "SI"]
+    }
+  ]
+}
+```
+
+Response Fields:
+- `tdbFile` (`string`, non-null): 요청한 exact TDB 파일명
+- `elementCount` (`integer`, non-null): `elements` 길이
+- `elements` (`string[]`, non-null): 선언 순서의 unique 원소 identifier. `VA`, `/-`는 제외하며 대소문자나 별칭을 변환하지 않는다.
+- `phaseCount` (`integer`, non-null): `phases` 길이
+- `phases` (`string[]`, non-null): 선언 순서의 unique phase identifier. optional `:type` suffix를 유지한다.
+- `phaseCapabilities` (`object[]`, non-null): `phases`와 같은 순서의 상별 capability
+- `phaseCapabilities[].phase` (`string`, non-null): 같은 위치의 `phases` 값과 정확히 일치
+- `phaseCapabilities[].elementCount` (`integer`, non-null): 해당 상 `elements` 길이
+- `phaseCapabilities[].elements` (`string[]`, non-null): root `elements`의 exact identifier만 참조하는 unique 목록
+
+Status Code:
+- `200`: 조회 및 upstream 계약 검증 성공
+- `401`: 인증 실패
+- `404`: 안전하지 않거나 현재 Lab catalog에 없는 TDB 파일
+- `502`: Lab source 실패 또는 응답 계약 불일치
+- `503`: Lab Gateway 연결 실패, timeout, Lab `503` 또는 adapter 응답 부재
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `THERMODYNAMIC_DATABASE_NOT_FOUND`: 안전하지 않은 파일명 또는 Lab capabilities `404`
+- `LAB_THERMODYNAMIC_DATABASE_UNAVAILABLE`: Lab TDB 상세 정보를 일시적으로 조회할 수 없음
+- `UPSTREAM_LAB_ERROR`: Lab TDB capabilities source 조회 실패
+- `UPSTREAM_LAB_CONTRACT_ERROR`: root shape, count, 순서 또는 상별 원소 참조 불변식 위반
+
 ## POST /api/v1/simulations
 
 설명:
@@ -2263,7 +2383,7 @@ Response Fields:
 - API 서버는 외부 호출 전에 새 UUID를 생성하고, 그 값을 public `jobId`와 Lab 제출 이름 suffix에 함께 사용한다. Lab `simulation_name`은 정규화한 시뮬레이션 제목과 UUID 앞 8자리로 결정되며, 동일 로컬 attempt의 제출 snapshot 안에서 바뀌지 않는다.
 - `MysqlSimulationJobRepository.save_if_no_active_job()`은 부모 `simulations` 행을 `FOR UPDATE`로 잠근 트랜잭션에서 실행 가능한 canonical snapshot, 현재 내부 `parameters_json`과 제출 준비 시 읽은 내부 기대 snapshot의 exact 일치, 활성 작업 부재 확인과 `SUBMITTED` attempt INSERT를 함께 처리한다. 이전 terminal Job 또는 부모의 `completed`/`failed` 상태만으로는 새 attempt를 차단하지 않는다. 이 내부 precondition에는 optional migration fingerprint가 유지되지만, job의 공개 `parameterSnapshot`/`finalParameterSnapshot`을 만들 때는 제거한다. 따라서 동시에 들어온 제출 요청 중 하나만 외부 호출 단계로 진행하며, 동시 수동 PUT이 먼저 저장됐으면 과거 snapshot 제출은 `409`로 중단한다.
 - 외부 호출 전 attempt에는 `labJobId=null`, 제출할 정확한 payload와 입력 snapshot, `latestProgressData.submissionState="awaiting_upstream_response"`를 저장한다. 이 `submitted` 행도 활성 작업이므로 응답 결과를 확정하기 전 동일 시뮬레이션 재제출을 막는다.
-- 업스트림의 `accepted`는 job 등록 수락일 뿐 background materialization/build/run 성공을 뜻하지 않는다. 정확히 일치하는 `user_uuid`, 저장한 `simulation_name`, 비어 있지 않은 `simulation_id`가 확인되면 기존 attempt에 `labJobId`를 연결하고 `submissionState="accepted"`, 시뮬레이션 `queued`를 저장한 뒤 HTTP polling으로 terminal 상태까지 동기화한다. 현재 backend는 Job WebSocket 연결을 제공하지 않는다.
+- 업스트림의 `accepted`는 job 등록 수락일 뿐 background materialization/build/run 성공을 뜻하지 않는다. 정확히 일치하는 `user_uuid`, 저장한 `simulation_name`, 비어 있지 않은 `simulation_id`가 확인되면 기존 attempt에 `labJobId`를 연결하고 `submissionState="accepted"`, 시뮬레이션 `queued`를 저장한다. 이후 `WS /jobs/{jobId}/monitor/ws`가 실시간 상태를 전달하며 연결 전·연결 실패 시에는 HTTP event/detail 동기화로 terminal 상태까지 관찰한다.
 - 제출 성공으로 인정하려면 upstream 응답의 `status`가 정확히 `accepted`이고 `simulation_id`가 비어 있지 않으며 `user_uuid`와 `simulation_name`이 요청 값과 정확히 일치해야 한다. HTTP `200`이어도 하나라도 만족하지 않으면 malformed upstream 응답으로 분류해 accepted로 연결하지 않고 `502 UPSTREAM_LAB_ERROR`를 반환한다.
 - Lab raw state는 `pending -> pending`, `building/running/stopping -> running`, `completed -> completed`, `failed -> failed`, `stopped -> cancelled` 로 public job 상태에 매핑한다.
 - 내부 검증 또는 사용자 요청 값에 대한 업스트림 `422`는 `422 VALIDATION_ERROR` 로 변환한다. 공식 case baseline, TDB, runtime dependency 또는 build/run 계층 실패는 필드 입력 오류로 꾸미지 않고 `502 UPSTREAM_LAB_ERROR` 또는 수락 후 job `failed`와 `errorMessage`로 노출한다.
@@ -2922,12 +3042,47 @@ Error Details Fields:
 - `operation`: 실패한 랩 연동 작업 종류, `cancel`
 - 나머지 `details` 필드는 `POST /api/v1/simulations/{simulationId}/jobs` 와 동일하다.
 
-## Job 상태 동기화 전송 정책
+## WS /api/v1/jobs/{jobId}/monitor/ws
 
-- 현재 backend는 Job 모니터링 WebSocket endpoint를 제공하지 않는다.
-- 클라이언트는 `GET /api/v1/jobs/{jobId}/events?sync=true`로 실행 상태를 동기화한 뒤 `GET /api/v1/jobs/{jobId}?sync=false`로 cache-only 상세를 읽는 HTTP polling을 사용한다.
-- polling은 한 cycle이 끝난 뒤 다음 cycle을 시작하는 single-flight 방식이며 terminal 상태를 확인하면 중단한다.
-- `submitted`, `pending`, `running` 중인 Job이 있으면 같은 simulation의 다음 Job create 요청을 보내지 않는다.
+설명:
+실행 작업에 연결된 Lab monitoring WebSocket을 인증·소유권 검증 뒤 프록시한다.
+
+인증:
+- `Authorization: Bearer {accessToken}` 헤더 또는 브라우저 WebSocket 제약을 위한 `accessToken` query를 허용한다.
+- `accessToken`은 JWT access token이어야 하며 refresh token은 사용할 수 없다.
+
+Request Path:
+- `jobId` (`string`, required): 실행 작업 UUID
+
+Request Query:
+- `accessToken` (`string`, optional): WebSocket 인증용 JWT access token
+- `sync` (`boolean`, optional, 기본값 `true`): 연결 직전 Lab HTTP 상태 상세로 실행 상태와 MPI resource cache를 한 번 동기화할지 여부
+
+현재 구현 규칙:
+- 연결 전에 실행 작업 접근 권한과 `labJobId` 존재 여부를 검증한다.
+- WebSocket은 HTTP 응답 헤더로 token을 갱신하지 않는다. JWT 만료 시 클라이언트가 `/auth/refresh` 후 재연결한다.
+- 클라이언트는 연결 후 10초 안의 첫 송신 메시지로 `{"type":"subscribe","channels":["status","scalars"],"image_fields":[]}`를 보낸다.
+- application-level `{"type":"ping"}`을 받으면 같은 연결에서 `{"type":"pong"}`을 보낸다.
+- 공개 server message는 JSON object이며 API server의 `jobId`, `simulationId`를 포함한다. Lab identity, credential, 내부 경로/URL, Trame session ID와 미정의 필드는 공개하지 않는다.
+- 정상 type별 허용 field는 `status: state/message/mpi_nodes`, `scalar_data: data/is_initial`, `log: lines/total_lines/is_initial`, `image: field/timestep/image_data/image_format/width/height/scalar_range/colormap/is_initial`, `error: code/message/detail`, `subscribed`·`channels_updated: channels/image_fields`다. `ping`과 `pong`은 추가 payload가 없다.
+- binary, JSON이 아닌 text, JSON object가 아닌 upstream message는 `type=error`, `code=UPSTREAM_MESSAGE_FORMAT_ERROR`인 공개 JSON으로 변환한다.
+- 프런트는 `status` message를 즉시 반영하고 WebSocket message를 신호로 cache-only Job detail을 throttle 조회한다. 연결 전·연결 실패·재연결 대기에는 `events?sync=true` 후 `jobs/{jobId}?sync=false` 순서의 single-flight HTTP polling으로 fallback한다.
+- 새 `jobId`는 이전 Job의 terminal/progress/result/error state를 승계하지 않는다. 같은 Job의 terminal 상태는 이후 stale non-terminal 응답으로 회귀하지 않는다.
+
+Response Messages:
+- 서버의 정상·오류 message는 모두 JSON object다.
+- 공개 공통 식별자는 `jobId`, `simulationId`이며 클라이언트 subscribe/ping/control JSON은 upstream으로 전달된다.
+
+Handshake Failure:
+- `1008`: 인증 실패, 접근 권한 없음, 실행 작업 없음 또는 `labJobId` 없음
+- `1013`: upstream Lab monitoring WebSocket 연결 실패
+
+Status Code:
+- `101`: 인증·접근 권한·실행 연결 정보 검증 후 handshake 수락
+
+Error:
+- `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`: close code `1008`
+- `UPSTREAM_NOT_FOUND`, `UPSTREAM_EARLY_CLOSE`, `UPSTREAM_UNAVAILABLE`: 공개 error JSON 전송 후 close code `1013`
 
 ## GET /api/v1/jobs/{jobId}/events
 
@@ -2938,7 +3093,7 @@ Request Path:
 - `jobId` (`string`, required): 실행 작업 UUID
 
 Request Query:
-- 없음
+- `sync` (`boolean`, optional, 기본값 `true`): `true`이면 응답 전에 Lab HTTP 상태 상세로 상태·진행·MPI resource를 동기화하고 `false`이면 저장된 event만 조회한다.
 
 Request Body:
 - 없음

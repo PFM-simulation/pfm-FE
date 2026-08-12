@@ -2085,7 +2085,7 @@ describe('Simulation2Page chat input', () => {
     expect(mocks.createSimulation).not.toHaveBeenCalled();
     expect(mocks.replaceManualSimulationParameters).not.toHaveBeenCalled();
     expect(await screen.findByTitle(
-      'Wait for the current job to finish before starting another job.',
+      'Parameter review required',
     )).toBeDisabled();
   });
 
@@ -2164,12 +2164,12 @@ describe('Simulation2Page chat input', () => {
       expect(mocks.replaceManualSimulationParameters).not.toHaveBeenCalled();
       expect(mocks.routerReplace).not.toHaveBeenCalled();
       expect(await screen.findByTitle(
-        'Wait for the current job to finish before starting another job.',
-      )).toBeDisabled();
+        'Start another job with this simulation',
+      )).toBeEnabled();
     },
   );
 
-  it('blocks a second job while another job for the same simulation is running', async () => {
+  it('keeps the active job when replacement is dismissed and restores Run focus', async () => {
     const user = userEvent.setup();
     mockRunningParameterSession();
     mocks.listSimulationJobs.mockResolvedValue({ items: [runningJob] });
@@ -2181,19 +2181,28 @@ describe('Simulation2Page chat input', () => {
     render(<Simulation2Page initialSessionId="session-1" />);
 
     const runButton = await screen.findByTitle(
-      'Wait for the current job to finish before starting another job.',
+      'Start another job with this simulation',
       undefined,
       { timeout: 4000 },
     );
-    expect(runButton).toBeDisabled();
-    await user.click(await screen.findByRole('tab', { name: /Parameters/ }));
-    const saveButton = await screen.findByRole('button', { name: /Save parameters/ });
-    expect(await screen.findByRole('textbox', { name: 'Cooling rate' })).toBeDisabled();
-    expect(saveButton).toBeDisabled();
-    expect(saveButton).toHaveAccessibleDescription(
-      'Parameters are read-only while a job is being submitted or running. Wait for the current job to finish before editing them.',
-    );
+    expect(runButton).toBeEnabled();
+    await user.click(runButton);
+    const replacementDialog = await screen.findByRole('alertdialog', {
+      name: 'Stop the previous job and run a new job?',
+    });
+    await user.click(within(replacementDialog).getByRole('button', { name: 'Keep previous job' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog', {
+        name: 'Stop the previous job and run a new job?',
+      })).not.toBeInTheDocument();
+    });
+    expect(mocks.cancelJob).not.toHaveBeenCalled();
     expect(mocks.submitSimulationJob).not.toHaveBeenCalled();
+    expect(mocks.createChatSession).not.toHaveBeenCalled();
+    expect(mocks.createSimulation).not.toHaveBeenCalled();
+    expect(runButton).toHaveFocus();
+
     await waitFor(() => {
       expect(mocks.listJobEvents).toHaveBeenCalledWith(
         'job-1',
@@ -2208,7 +2217,98 @@ describe('Simulation2Page chat input', () => {
     });
   });
 
-  it('rechecks active jobs before POST and prevents a 409 race after run review opens', async () => {
+  it('cancels the active job and submits the next job under the same simulation', async () => {
+    const user = userEvent.setup();
+    let activeJobVisible = true;
+    mockRunningParameterSession();
+    mocks.listSimulationJobs.mockImplementation(async () => ({
+      items: activeJobVisible ? [runningJob] : [{
+        ...runningJob,
+        status: 'cancelled',
+        finishedAt: '2026-05-15T00:21:00.000Z',
+      }],
+    }));
+    mocks.cancelJob.mockImplementation(async () => {
+      activeJobVisible = false;
+      return {
+        jobId: 'job-1',
+        status: 'cancelled',
+        cancelledAt: '2026-05-15T00:21:00.000Z',
+      };
+    });
+    mocks.submitSimulationJob.mockResolvedValue({
+      jobId: 'job-2',
+      simulationId: 'sim-1',
+      status: 'submitted',
+      submittedAt: '2026-05-15T01:00:00.000Z',
+      labJobId: null,
+      warnings: [],
+      expectedProcessCount: null,
+    });
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+
+    const runButton = await screen.findByTitle(
+      'Start another job with this simulation',
+      undefined,
+      { timeout: 4000 },
+    );
+    await user.click(runButton);
+    const replacementDialog = await screen.findByRole('alertdialog', {
+      name: 'Stop the previous job and run a new job?',
+    });
+    await user.click(within(replacementDialog).getByRole('button', { name: 'Stop and continue' }));
+
+    const reviewDialog = await screen.findByRole('dialog', { name: 'Review simulation run' });
+    fireEvent.change(within(reviewDialog).getByRole('textbox', { name: /Job title/ }), {
+      target: { value: 'Replacement job' },
+    });
+    await user.click(within(reviewDialog).getByRole('button', { name: 'Verify and run' }));
+
+    await waitFor(() => {
+      expect(mocks.submitSimulationJob).toHaveBeenCalledWith('sim-1', {
+        title: 'Replacement job',
+        autoVisualization: false,
+      });
+    });
+    expect(mocks.cancelJob).toHaveBeenCalledWith('job-1');
+    expect(mocks.createChatSession).not.toHaveBeenCalled();
+    expect(mocks.createSimulation).not.toHaveBeenCalled();
+    expect(mocks.routerReplace).not.toHaveBeenCalled();
+  });
+
+  it('does not submit a replacement job while cancellation is stop_pending', async () => {
+    const user = userEvent.setup();
+    mockRunningParameterSession();
+    mocks.listSimulationJobs.mockResolvedValue({ items: [runningJob] });
+    mocks.cancelJob.mockResolvedValue({
+      jobId: 'job-1',
+      status: 'stop_pending',
+      cancelledAt: null,
+    });
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+
+    await user.click(await screen.findByTitle(
+      'Start another job with this simulation',
+      undefined,
+      { timeout: 4000 },
+    ));
+    const replacementDialog = await screen.findByRole('alertdialog', {
+      name: 'Stop the previous job and run a new job?',
+    });
+    await user.click(within(replacementDialog).getByRole('button', { name: 'Stop and continue' }));
+
+    await waitFor(() => expect(mocks.cancelJob).toHaveBeenCalledWith('job-1'));
+    expect(mocks.submitSimulationJob).not.toHaveBeenCalled();
+    expect(mocks.createChatSession).not.toHaveBeenCalled();
+    expect(mocks.createSimulation).not.toHaveBeenCalled();
+    expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({
+      title: 'Cancellation is still pending',
+    }));
+  });
+
+  it('rechecks active jobs before POST, confirms cancellation, and keeps the same simulation', async () => {
     const user = userEvent.setup();
     let activeJobVisible = false;
     mockRestoredSession(createManualReadySimulation({ status: 'completed' }));
@@ -2216,6 +2316,14 @@ describe('Simulation2Page chat input', () => {
       items: activeJobVisible ? [runningJob] : [],
     }));
     mocks.getJob.mockResolvedValue(runningJob);
+    mocks.cancelJob.mockImplementation(async () => {
+      activeJobVisible = false;
+      return {
+        jobId: 'job-1',
+        status: 'cancelled',
+        cancelledAt: '2026-05-15T00:21:00.000Z',
+      };
+    });
 
     render(<Simulation2Page initialSessionId="session-1" />);
 
@@ -2225,17 +2333,21 @@ describe('Simulation2Page chat input', () => {
     activeJobVisible = true;
     await user.click(await screen.findByRole('button', { name: 'Verify and run' }));
 
-    expect(await screen.findByTitle(
-      'Wait for the current job to finish before starting another job.',
-    )).toBeDisabled();
-    expect(mocks.submitSimulationJob).not.toHaveBeenCalled();
-    await waitFor(() => {
-      expect(mocks.listJobEvents).toHaveBeenCalledWith(
-        'job-1',
-        { sync: true },
-        jobPollRequestOptions,
-      );
+    const replacementDialog = await screen.findByRole('alertdialog', {
+      name: 'Stop the previous job and run a new job?',
     });
+    await user.click(within(replacementDialog).getByRole('button', { name: 'Stop and continue' }));
+
+    await waitFor(() => {
+      expect(mocks.submitSimulationJob).toHaveBeenCalledWith('sim-1', {
+        title: 'Old Simulation',
+        autoVisualization: false,
+      });
+    });
+    expect(mocks.cancelJob).toHaveBeenCalledWith('job-1');
+    expect(mocks.createChatSession).not.toHaveBeenCalled();
+    expect(mocks.createSimulation).not.toHaveBeenCalled();
+    expect(mocks.routerReplace).not.toHaveBeenCalled();
   });
 
   it('does not mistake a previous terminal job for a new attempt after an ambiguous submission', async () => {
