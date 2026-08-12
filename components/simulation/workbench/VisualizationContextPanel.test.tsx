@@ -74,11 +74,17 @@ function renderPanel(overrides: Partial<Parameters<typeof VisualizationContextPa
 }
 
 describe('VisualizationContextPanel', () => {
-  it('provides the portal below the timestep jump heading for viewer cache controls', () => {
+  it('shows timestep controls inside a collapsed dropdown', () => {
     renderPanel();
 
-    expect(screen.getByText('Timestep jump size')).toBeInTheDocument();
+    const trigger = screen.getByText('Timestep jump size');
+    const dropdown = trigger.closest('details');
+
+    expect(dropdown).not.toHaveAttribute('open');
     expect(screen.getByTestId('timestep-controls-portal')).toBeInTheDocument();
+
+    fireEvent.click(trigger);
+    expect(dropdown).toHaveAttribute('open');
   });
 
   it('places the ElectricPotential run control in the right visualization sidebar', () => {

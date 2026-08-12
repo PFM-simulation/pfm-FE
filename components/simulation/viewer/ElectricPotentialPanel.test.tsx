@@ -56,7 +56,7 @@ describe('ElectricPotentialPanel', () => {
     renderPanel();
 
     expect(screen.getByRole('button', {
-      name: 'convert to electrochemical potential energy',
+      name: 'Convert to Electro Chemical Potential Energy',
     })).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
@@ -73,7 +73,7 @@ describe('ElectricPotentialPanel', () => {
       />,
     );
     const button = screen.getByRole('button', {
-      name: 'convert to electrochemical potential energy',
+      name: 'Convert to Electro Chemical Potential Energy',
     });
 
     expect(button).toBeDisabled();
@@ -100,7 +100,7 @@ describe('ElectricPotentialPanel', () => {
     const onConversionStateChange = vi.fn();
     renderPanel({ paneIndex: 2, onConversionStateChange });
     const button = screen.getByRole('button', {
-      name: 'convert to electrochemical potential energy',
+      name: 'Convert to Electro Chemical Potential Energy',
     });
 
     button.focus();
@@ -175,7 +175,7 @@ describe('ElectricPotentialPanel', () => {
     renderPanel({ onConversionStateChange });
 
     fireEvent.click(screen.getByRole('button', {
-      name: 'convert to electrochemical potential energy',
+      name: 'Convert to Electro Chemical Potential Energy',
     }));
 
     expect(hasCachedContentMock).toHaveBeenCalledWith(

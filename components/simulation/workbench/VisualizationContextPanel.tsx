@@ -2,6 +2,7 @@
 
 import { useId } from 'react';
 import {
+  ChevronDown,
   Columns2,
   Eye,
   EyeOff,
@@ -168,16 +169,25 @@ export function VisualizationContextPanel({
           </div>
         </section>
 
-        <section className="space-y-2 border-t border-[var(--pfm-border,#e2e8f0)] pt-4" aria-label={t('simulation2.vtk.timestepJumpSize')}>
-          <div className="text-xs font-semibold text-[var(--pfm-text-muted,#64748b)]">
-            {t('simulation2.vtk.timestepJumpSize')}
+        <details
+          className="group border-t border-[var(--pfm-border,#e2e8f0)] pt-4"
+          aria-label={t('simulation2.vtk.timestepJumpSize')}
+        >
+          <summary className="flex min-h-9 cursor-pointer list-none items-center justify-between gap-2 rounded-[var(--pfm-radius-control,0.5rem)] px-2 text-xs font-semibold text-[var(--pfm-text-muted,#64748b)] outline-none transition-colors hover:bg-[var(--pfm-surface-subtle,#f8fafc)] focus-visible:ring-2 focus-visible:ring-[var(--pfm-primary,#1d4ed8)] [&::-webkit-details-marker]:hidden [@media(pointer:coarse)]:min-h-11">
+            <span>{t('simulation2.vtk.timestepJumpSize')}</span>
+            <ChevronDown
+              aria-hidden="true"
+              className="h-4 w-4 shrink-0 transition-transform group-open:rotate-180 motion-reduce:transition-none"
+            />
+          </summary>
+          <div className="pt-2">
+            <div
+              ref={onTimestepControlsPortalElementChange}
+              data-testid="timestep-controls-portal"
+              className="min-h-[196px] rounded-[var(--pfm-radius-panel,0.75rem)] bg-[var(--pfm-surface-inset,#f8fafc)] p-1"
+            />
           </div>
-          <div
-            ref={onTimestepControlsPortalElementChange}
-            data-testid="timestep-controls-portal"
-            className="min-h-[196px] rounded-[var(--pfm-radius-panel,0.75rem)] bg-[var(--pfm-surface-inset,#f8fafc)] p-1"
-          />
-        </section>
+        </details>
 
         <ElectricPotentialPanel
           resultId={resultId}
