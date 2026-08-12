@@ -249,6 +249,24 @@ const runningJob = {
 
 const jobPollRequestOptions = { timeoutMs: JOB_POLL_REQUEST_TIMEOUT_MS };
 
+function createLabRequestPreviewContent(
+  phaseOne = 'LIQUID:L',
+  matrixPhase = 'PH1',
+): string {
+  return JSON.stringify({
+    simulation_name: 'Manual PFM simulation',
+    alloy_type: 'aluminum',
+    input_template: 'alsi_eutectic',
+    parameter_dictionary_version: 'dictionary-v1',
+    parameters: [
+      { parameter_name: 'Initial matrix phase', occurrence: 1, value: matrixPhase },
+      { parameter_name: 'Number of phases', occurrence: 1, value: '2' },
+      { parameter_name: 'Phase', occurrence: 1, value: phaseOne },
+      { parameter_name: 'Phase', occurrence: 2, value: 'FCC_A1' },
+    ],
+  });
+}
+
 function mockRestoredSession(overrides: Partial<SimulationDetail> = {}) {
   mocks.getChatSession.mockResolvedValue({
     sessionId: 'session-1',
@@ -276,8 +294,8 @@ function mockRestoredSession(overrides: Partial<SimulationDetail> = {}) {
   });
   mocks.getSimulationInputPreview.mockResolvedValue({
     simulationId: 'sim-1',
-    filename: 'input.txt',
-    content: 'PH1=LiqUID:L ! initial matrix\nMatrix=PH1 ! matrix reference',
+    filename: 'lab-simulation-request.json',
+    content: createLabRequestPreviewContent(),
     summary: 'Server generated input',
     generatedAt: '2026-05-15T00:00:00.000Z',
   });
@@ -1126,7 +1144,7 @@ describe('Simulation2Page chat input', () => {
     mocks.getSimulationInputPreview.mockResolvedValue({
       simulationId: 'manual-sim-1',
       filename: 'lab-simulation-request.json',
-      content: 'PH1=LiqUID:L ! initial matrix\nMatrix=PH1 ! matrix reference',
+      content: createLabRequestPreviewContent(),
       summary: 'Al-Si baseline',
       generatedAt: '2026-07-25T00:00:00.000Z',
     });
@@ -2071,14 +2089,14 @@ describe('Simulation2Page chat input', () => {
     )).toBeDisabled();
   });
 
-  it('blocks job submission when the rendered input does not use LIQUID:L as PH1', async () => {
+  it('blocks job submission when the Lab request does not use LIQUID:L as PH1', async () => {
     const user = userEvent.setup();
     mockRestoredSession(createManualReadySimulation({ status: 'completed' }));
     mocks.listSimulationJobs.mockResolvedValue({ items: [] });
     mocks.getSimulationInputPreview.mockResolvedValue({
       simulationId: 'sim-1',
-      filename: 'input.txt',
-      content: 'PH1=FCC_A1\nPH2=LIQUID:L\nMatrix=PH1',
+      filename: 'lab-simulation-request.json',
+      content: createLabRequestPreviewContent('FCC_A1', 'PH1'),
       summary: 'Invalid matrix phase ordering',
       generatedAt: '2026-08-11T00:00:00.000Z',
     });
@@ -2087,7 +2105,7 @@ describe('Simulation2Page chat input', () => {
     await user.click(await screen.findByTitle('Start a job with this simulation'));
     await user.click(await screen.findByRole('button', { name: 'Verify and run' }));
 
-    expect(await screen.findByText(/input\.txt.*PH1.*LIQUID:L/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Lab 요청.*PH1.*LIQUID:L/i)).toBeInTheDocument();
     expect(mocks.submitSimulationJob).not.toHaveBeenCalled();
   });
 

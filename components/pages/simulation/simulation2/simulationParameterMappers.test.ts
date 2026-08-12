@@ -11,7 +11,7 @@ import {
   createManualSimulationParameterDraft,
   createManualSimulationParameterDraftFromTemplate,
   getEditableCanonicalSimulationParameters,
-  getLiquidMatrixInputError,
+  getLiquidMatrixPreviewError,
   getLiquidMatrixParameterError,
   getManualParameterIdentityKey,
   matchesManualInputTemplate,
@@ -192,14 +192,34 @@ describe('simulation parameter mappers', () => {
     expect(buildReplaceManualSimulationParametersBody(params)).not.toBeNull();
   });
 
-  it('validates the final rendered input.txt liquid matrix invariant', () => {
-    expect(getLiquidMatrixInputError(`
+  it('validates the liquid matrix invariant in rendered input text', () => {
+    expect(getLiquidMatrixPreviewError(`
       PH1=LiqUID:L ! This should be initial matrix phase
       PH2=FCC_A1
       Matrix=PH1 ! Matrix phase in initial state
     `)).toBeNull();
-    expect(getLiquidMatrixInputError('PH1=FCC_A1\nMatrix=PH1')).toMatch(/PH1.*LIQUID:L/);
-    expect(getLiquidMatrixInputError('PH1=LIQUID:L\nMatrix=PH2')).toMatch(/Matrix.*PH1/);
+    expect(getLiquidMatrixPreviewError('PH1=FCC_A1\nMatrix=PH1')).toMatch(/PH1.*LIQUID:L/);
+    expect(getLiquidMatrixPreviewError('PH1=LIQUID:L\nMatrix=PH2')).toMatch(/Matrix.*PH1/);
+  });
+
+  it('validates the actual Lab request JSON returned by input-preview', () => {
+    const createPreview = (phaseOne: string, matrixPhase: string) => JSON.stringify({
+      simulation_name: 'Al-Si test',
+      parameters: [
+        { parameter_name: 'Initial matrix phase', occurrence: 1, value: matrixPhase },
+        { parameter_name: 'Number of phases', occurrence: 1, value: '2' },
+        { parameter_name: 'Phase', occurrence: 1, value: phaseOne },
+        { parameter_name: 'Phase', occurrence: 2, value: 'FCC_A1' },
+      ],
+    });
+
+    expect(getLiquidMatrixPreviewError(createPreview('LIQUID:L', 'PH1'))).toBeNull();
+    expect(getLiquidMatrixPreviewError(createPreview('FCC_A1', 'PH1'))).toMatch(
+      /Lab 요청.*PH1.*LIQUID:L/,
+    );
+    expect(getLiquidMatrixPreviewError(createPreview('LIQUID:L', 'PH2'))).toMatch(
+      /Lab 요청.*Initial matrix phase.*PH1/,
+    );
   });
 
   it('hydrates a source-independent canonical Lab dictionary snapshot and keeps values uncoerced', () => {
