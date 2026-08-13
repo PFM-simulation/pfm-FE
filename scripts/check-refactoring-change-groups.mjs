@@ -142,6 +142,7 @@ const groups = [
       /^components\/pages\/simulation\/Simulation2Page(\.test)?\.tsx$/,
       /^components\/pages\/simulation\/simulation2\/.+\.(ts|tsx)$/,
       /^components\/simulation\/.+\.(ts|tsx)$/,
+      /^docs\/architecture\/flow\.md$/,
     ],
   },
   {

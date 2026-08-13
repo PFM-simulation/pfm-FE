@@ -33,6 +33,11 @@ function createModel(): VtkRectilinearPointCloud {
       0, 0, 1,
       1, 0, 1,
     ]),
+    coordinateAxes: [
+      [{ gridIndex: 0, coordinate: 0 }, { gridIndex: 1, coordinate: 1 }],
+      [{ gridIndex: 0, coordinate: 0 }],
+      [{ gridIndex: 0, coordinate: 0 }, { gridIndex: 1, coordinate: 1 }],
+    ],
     surfaceCells: Uint32Array.from([4, 0, 1, 3, 2]),
     bounds: [0, 1, 0, 0, 0, 1],
     pointCount: 4,

@@ -46,6 +46,7 @@ import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 
 import { VtkViewerToolbar } from './VtkViewerToolbar';
+import { ProfileResolutionControl } from './ProfileResolutionControl';
 import { VtkScalarBarInteractionOverlay } from './VtkScalarBarInteractionOverlay';
 import {
   VtkTimestepLoadingOverlay,
@@ -70,6 +71,7 @@ import {
   findNearestPointId,
   getPointCoordinate,
   getGridIndexBounds,
+  getVtkLineProfileSamplingMethod,
   getScalarArray,
   intersectLineWithXzPlane,
   mergeScalarRanges,
@@ -85,6 +87,11 @@ import {
   type VtkRoiRange,
   type VtkSummaryStatistics,
 } from './vtkAnalysis';
+import {
+  VTK_PROFILE_DEFAULT_RESOLUTION,
+  getVtkProfileResolutionMetrics,
+  type VtkProfileSamplingPattern,
+} from './vtkProfileResolution';
 import {
   CUSTOM_VTK_COLOR_MAP_ID,
   DEFAULT_CUSTOM_COLOR_STOPS,
@@ -212,7 +219,9 @@ const VTK_TOOL_HELP_CONTENT: Record<VtkToolHelpId, {
     steps: [
       'Line Profile Mode를 켠 뒤 뷰어에서 시작점과 끝점을 차례로 클릭합니다.',
       'line 색상과 모양을 선택하면 뷰어에서 두 지점을 잇는 선분 표시가 즉시 바뀝니다.',
-      'samples 값으로 두 지점 사이를 몇 개 구간으로 나눌지 정합니다.',
+      'Sampling pattern은 ParaView Plot Over Line처럼 Uniform, Cell Boundaries, Segment Centers 중에서 선택합니다.',
+      'Uniform의 Resolution은 선분 구간 수이며 sample points는 Resolution + 1입니다. 나머지 pattern은 격자 교차점에서 sample 수를 자동 결정합니다.',
+      'Point data는 포함 cell에서 보간하고 cell data는 포함 cell 값을 사용합니다. 축소된 render sample은 nearest-point fallback을 표시합니다.',
       '그래프 위에 마우스를 올리면 가까운 샘플의 x/y 값을 확인하고, 아래 표에서 전체 값을 비교합니다.',
       'Clear는 선택한 시작점과 끝점을 초기화하고, Profile CSV는 결과를 내려받습니다.',
     ],
@@ -291,7 +300,9 @@ const VTK_TOOL_HELP_CONTENT_EN: typeof VTK_TOOL_HELP_CONTENT = {
     steps: [
       'Enable Line Profile Mode, then click the start and end points in the viewer.',
       'Changing the line color or style immediately updates the segment shown in the viewer.',
-      'Use samples to choose how many intervals are used between the two points.',
+      'Choose Uniform, Cell Boundaries, or Segment Centers, matching the sampling patterns in ParaView Plot Over Line.',
+      'For Uniform, Resolution is the segment count and sample points equal Resolution plus one. The other patterns derive their sample count from grid intersections.',
+      'Point data is interpolated in the containing cell, while cell data uses the containing-cell value. Reduced render samples show a nearest-point fallback.',
       'Hover the chart to inspect nearby x/y values, and compare all values in the table below.',
       'Clear resets the selected start and end points, and Profile CSV downloads the result.',
     ],
@@ -1151,6 +1162,17 @@ function formatCoordinate(coordinate: [number, number, number] | null | undefine
   return coordinate ? coordinate.map(formatAnalysisNumber).join(', ') : '-';
 }
 
+function formatLineProfileSampleDetail(sample: VtkLineProfileSample): string {
+  const coordinate = formatCoordinate(sample.coordinate);
+  if (sample.samplingMethod === 'cell-interpolated') {
+    return `interpolated from points ${sample.supportPointIds.join(', ')}, xyz ${coordinate}`;
+  }
+  if (sample.samplingMethod === 'containing-cell') {
+    return `containing cell ${sample.pointId}, xyz ${coordinate}`;
+  }
+  return `nearest point ${sample.pointId}, xyz ${coordinate}`;
+}
+
 function safeFilenameSegment(value: string | number | null | undefined): string {
   return String(value ?? 'unknown')
     .trim()
@@ -1260,9 +1282,28 @@ function buildProbeCsv(probe: VtkPointProbeResult): string {
 
 function buildLineProfileCsv(samples: VtkLineProfileSample[]): string {
   return buildCsv([
-    ['sample_index', 'point_id', 'distance', 'value', 'i', 'j', 'k', 'x', 'y', 'z'],
+    [
+      'sample_index',
+      'sampling_pattern',
+      'sampling_method',
+      'cell_segment_index',
+      'support_point_ids',
+      'nearest_point_id',
+      'distance',
+      'value',
+      'i',
+      'j',
+      'k',
+      'x',
+      'y',
+      'z',
+    ],
     ...samples.map(sample => [
       sample.sampleIndex,
+      sample.samplingPattern,
+      sample.samplingMethod,
+      sample.cellSegmentIndex,
+      sample.supportPointIds.join('|'),
       sample.pointId,
       sample.distance,
       sample.value,
@@ -2055,7 +2096,7 @@ function LineProfileValueTable({
     y: formatAnalysisNumber(sample.value),
     xValue: sample.distance,
     yValue: sample.value ?? undefined,
-    detail: `point ${sample.pointId}, xyz ${formatCoordinate(sample.coordinate)}`,
+    detail: formatLineProfileSampleDetail(sample),
   }));
 
   return (
@@ -2379,7 +2420,9 @@ export function VtkResultViewer({
   const [lineEndPointId, setLineEndPointId] = useState<number | null>(null);
   const [profileLineColor, setProfileLineColor] = useState(DEFAULT_PROFILE_LINE_COLOR);
   const [profileLineStyle, setProfileLineStyle] = useState<VtkProfileLineStyle>('solid');
-  const [lineSampleCountDraft, setLineSampleCountDraft] = useState('100');
+  const [lineResolutionDraft, setLineResolutionDraft] = useState(String(VTK_PROFILE_DEFAULT_RESOLUTION));
+  const [lineResolution, setLineResolution] = useState(VTK_PROFILE_DEFAULT_RESOLUTION);
+  const [lineSamplingPattern, setLineSamplingPattern] = useState<VtkProfileSamplingPattern>('sample-uniformly');
   const [histogramBinCountDraft, setHistogramBinCountDraft] = useState('32');
   const [roiDraft, setRoiDraft] = useState<Record<keyof VtkRoiRange, string>>({
     iMin: '',
@@ -2674,17 +2717,25 @@ export function VtkResultViewer({
     ),
     [lineEndPointId, renderedModel],
   );
-  const lineSampleCount = parsePositiveInteger(lineSampleCountDraft, 100, 2, 500);
   const lineProfileSamples = useMemo(
     () => sampleLineProfile(
       renderedModel,
       activeScalarName,
       lineStartPointId,
       lineEndPointId,
-      lineSampleCount,
+      lineResolution,
+      lineSamplingPattern,
     ),
-    [activeScalarName, lineEndPointId, lineSampleCount, lineStartPointId, renderedModel],
+    [activeScalarName, lineEndPointId, lineResolution, lineSamplingPattern, lineStartPointId, renderedModel],
   );
+  const lineProfileSamplingMethod = getVtkLineProfileSamplingMethod(renderedModel);
+  const lineProfileResolutionMetrics = useMemo(() => getVtkProfileResolutionMetrics({
+    resolution: lineResolution,
+    samplingPattern: lineSamplingPattern,
+    start: lineStartCoordinate,
+    end: lineEndCoordinate,
+    samples: lineProfileSamples,
+  }), [lineEndCoordinate, lineProfileSamples, lineResolution, lineSamplingPattern, lineStartCoordinate]);
   const lineProfileSeries = useMemo<AnalysisSeriesValueTableSeries[]>(() => (
     customAnalysisSeries.map(series => {
       const samples = sampleLineProfile(
@@ -2692,7 +2743,8 @@ export function VtkResultViewer({
         series.scalarName,
         lineStartPointId,
         lineEndPointId,
-        lineSampleCount,
+        lineResolution,
+        lineSamplingPattern,
       );
       const rows = samples
         .filter(sample => sample.value !== null)
@@ -2703,7 +2755,7 @@ export function VtkResultViewer({
           y: formatAnalysisNumber(sample.value),
           xValue: sample.distance,
           yValue: sample.value ?? undefined,
-          detail: `point ${sample.pointId}, xyz ${formatCoordinate(sample.coordinate)}`,
+          detail: formatLineProfileSampleDetail(sample),
         }));
 
       return { ...series, rows };
@@ -2711,7 +2763,8 @@ export function VtkResultViewer({
   ), [
     customAnalysisSeries,
     lineEndPointId,
-    lineSampleCount,
+    lineResolution,
+    lineSamplingPattern,
     lineStartPointId,
     renderedModel,
   ]);
@@ -4229,7 +4282,7 @@ export function VtkResultViewer({
             <AnalysisToolHeader helpId="profile" label={t('simulation2.vtk.tabProfile')} onOpen={setActiveToolHelp} />
             <div className={shouldUseExternalToolLayout ? 'space-y-3' : 'grid gap-3 lg:grid-cols-[minmax(0,1fr)_260px]'}>
               <div className="space-y-2">
-                <div className="flex flex-wrap items-center gap-3">
+                <div className="flex items-center justify-between gap-3">
                   <label htmlFor={`${formControlIdPrefix}-line-profile-mode`} className="flex items-center gap-2">
                     <Switch
                       id={`${formControlIdPrefix}-line-profile-mode`}
@@ -4237,52 +4290,8 @@ export function VtkResultViewer({
                       checked={lineProfileMode}
                       onCheckedChange={setLineProfileMode}
                     />
-                    <span>Line Profile Mode</span>
+                    <span>{t('simulation2.vtk.profileMode')}</span>
                   </label>
-                  <div className="flex items-center gap-2">
-                    <Label htmlFor={`${formControlIdPrefix}-line-samples`} className="text-xs">samples</Label>
-                    <Input
-                      id={`${formControlIdPrefix}-line-samples`}
-                      name="lineSampleCount"
-                      className="h-7 w-20 text-xs"
-                      inputMode="numeric"
-                      value={lineSampleCountDraft}
-                      onChange={event => setLineSampleCountDraft(event.target.value)}
-                    />
-                  </div>
-                  <label htmlFor={`${formControlIdPrefix}-profile-line-color`} className="flex items-center gap-2">
-                    <span className="text-xs text-muted-foreground">line</span>
-                    <input
-                      id={`${formControlIdPrefix}-profile-line-color`}
-                      name="profileLineColor"
-                      type="color"
-                      value={profileLineColor}
-                      aria-label="Profile line color"
-                      className="h-6 w-8 cursor-pointer rounded border border-input bg-transparent p-0"
-                      onChange={event => setProfileLineColor(event.target.value)}
-                    />
-                  </label>
-                  <Select
-                    name="profileLineStyle"
-                    value={profileLineStyle}
-                    onValueChange={value => setProfileLineStyle(value as VtkProfileLineStyle)}
-                  >
-                    <SelectTrigger
-                      id={`${formControlIdPrefix}-profile-line-style`}
-                      className="h-7 w-[104px] text-xs"
-                      title="Profile line style"
-                      aria-label="Profile line style"
-                    >
-                      <SelectValue placeholder="Line style" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {VTK_PROFILE_LINE_STYLE_OPTIONS.map(option => (
-                        <SelectItem key={option.value} value={option.value}>
-                          {option.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
                   <Button
                     type="button"
                     variant="ghost"
@@ -4293,8 +4302,61 @@ export function VtkResultViewer({
                       setLineEndPointId(null);
                     }}
                   >
-                    Clear
+                    {t('simulation2.vtk.profileClear')}
                   </Button>
+                </div>
+                <ProfileResolutionControl
+                  idPrefix={formControlIdPrefix}
+                  draft={lineResolutionDraft}
+                  appliedResolution={lineResolution}
+                  samplingPattern={lineSamplingPattern}
+                  metrics={lineProfileResolutionMetrics}
+                  samplingMethod={lineProfileResolutionMetrics.samplingMethod ?? lineProfileSamplingMethod}
+                  renderedModelSampled={renderedModel?.sampled ?? false}
+                  onDraftChange={setLineResolutionDraft}
+                  onApply={resolution => {
+                    setLineResolutionDraft(String(resolution));
+                    setLineResolution(resolution);
+                  }}
+                  onSamplingPatternChange={setLineSamplingPattern}
+                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-medium text-muted-foreground">
+                    {t('simulation2.vtk.profileLineAppearance')}
+                  </span>
+                  <label htmlFor={`${formControlIdPrefix}-profile-line-color`} className="flex items-center gap-2">
+                    <span className="sr-only">{t('simulation2.vtk.profileLineColor')}</span>
+                    <input
+                      id={`${formControlIdPrefix}-profile-line-color`}
+                      name="profileLineColor"
+                      type="color"
+                      value={profileLineColor}
+                      aria-label={t('simulation2.vtk.profileLineColor')}
+                      className="h-7 w-9 cursor-pointer rounded border border-input bg-transparent p-0 [@media(pointer:coarse)]:h-11"
+                      onChange={event => setProfileLineColor(event.target.value)}
+                    />
+                  </label>
+                  <Select
+                    name="profileLineStyle"
+                    value={profileLineStyle}
+                    onValueChange={value => setProfileLineStyle(value as VtkProfileLineStyle)}
+                  >
+                    <SelectTrigger
+                      id={`${formControlIdPrefix}-profile-line-style`}
+                      className="h-7 min-w-[104px] flex-1 text-xs [@media(pointer:coarse)]:h-11"
+                      title={t('simulation2.vtk.profileLineStyle')}
+                      aria-label={t('simulation2.vtk.profileLineStyle')}
+                    >
+                      <SelectValue placeholder={t('simulation2.vtk.profileLineStyle')} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {VTK_PROFILE_LINE_STYLE_OPTIONS.map(option => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div className="grid gap-2 sm:grid-cols-2">
                   <div className="rounded border px-2 py-1">

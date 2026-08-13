@@ -71,6 +71,11 @@ describe('buildRectilinearPointCloud', () => {
       0, 0, 1,
       1, 0, 1,
     ]);
+    expect(model.coordinateAxes).toEqual([
+      [{ gridIndex: 0, coordinate: 0 }, { gridIndex: 1, coordinate: 1 }],
+      [{ gridIndex: 0, coordinate: 0 }],
+      [{ gridIndex: 0, coordinate: 0 }, { gridIndex: 1, coordinate: 2 }],
+    ]);
     expect(model.scalarName).toBe('SI');
     expect(model.scalarRange).toEqual([0.1, 0.4]);
     expect(model.scalarArrays.map(array => array.name)).toEqual(['SI', 'PH2']);
@@ -158,6 +163,41 @@ describe('buildRectilinearPointCloud', () => {
       3, 0, 0,
       2, 0, 1,
       3, 0, 1,
+    ]);
+    expect(model.coordinateAxes[0]).toEqual([
+      { gridIndex: 0, coordinate: 0 },
+      { gridIndex: 1, coordinate: 1 },
+      { gridIndex: 2, coordinate: 2 },
+      { gridIndex: 3, coordinate: 3 },
+    ]);
+  });
+
+  it('preserves source point coordinates as cell boundaries for cell data probing', () => {
+    const content = `
+      <VTKFile type="RectilinearGrid">
+        <RectilinearGrid WholeExtent="0 2 0 0 0 0">
+          <Piece Extent="0 2 0 0 0 0">
+            <CellData Scalars="SI">
+              <DataArray type="Float32" Name="SI" format="ascii">10 20</DataArray>
+            </CellData>
+            <Coordinates>
+              <DataArray type="Float32" format="ascii">0 1 2</DataArray>
+              <DataArray type="Float32" format="ascii">0</DataArray>
+              <DataArray type="Float32" format="ascii">0</DataArray>
+            </Coordinates>
+          </Piece>
+        </RectilinearGrid>
+      </VTKFile>
+    `;
+
+    const model = buildRectilinearPointCloud(createResponse(content), 100);
+
+    expect(model.dataMode).toBe('cell');
+    expect(Array.from(model.points)).toEqual([0.5, 0, 0, 1.5, 0, 0]);
+    expect(model.coordinateAxes[0]).toEqual([
+      { gridIndex: 0, coordinate: 0 },
+      { gridIndex: 1, coordinate: 1 },
+      { gridIndex: 2, coordinate: 2 },
     ]);
   });
 
