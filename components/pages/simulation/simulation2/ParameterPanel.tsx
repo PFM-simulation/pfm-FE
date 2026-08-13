@@ -641,7 +641,7 @@ export function ParameterPanel({
                               })
                               .join(',')
                             : '';
-                          const showListDefaultHint = listDefaultValue !== '';
+                          const showListDefaultHint = listValue === '' && listDefaultValue !== '';
 
                           return (
                             <div
@@ -758,7 +758,8 @@ export function ParameterPanel({
                         const defaultValue = parameterDefaults?.get(
                           getManualParameterIdentityKey(parameter),
                         );
-                        const showDefaultHint = defaultValue !== null
+                        const showDefaultHint = parameter.value === null
+                          && defaultValue !== null
                           && defaultValue !== undefined;
 
                         return (
