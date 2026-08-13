@@ -852,6 +852,51 @@ describe('ParameterPanel', () => {
     expect(screen.getByText(/Case default: -5.0E\+00|케이스 기본값: -5.0E\+00/)).toBeInTheDocument();
   });
 
+  it('keeps the default hint visible when a new draft explicitly contains that default', () => {
+    const parameter = {
+      parameterName: 'Number of nucleation cycles for phase',
+      occurrence: 1,
+      value: '1',
+    } as const;
+    render(
+      <ParameterPanel
+        {...parameterPanelProps}
+        editableParams={{ ...editableParams, parameters: [parameter] }}
+        parameterDefaults={new Map([[getManualParameterIdentityKey(parameter), '1']])}
+      />,
+    );
+
+    expect(screen.getByRole('textbox', {
+      name: 'Number of nucleation cycles for phase',
+    })).toHaveValue('1');
+    expect(screen.getByText(/Case default: 1|케이스 기본값: 1/)).toBeInTheDocument();
+  });
+
+  it('shows the new list default even when an existing snapshot has trailing values', () => {
+    const parameters = [
+      { parameterName: 'Number of nucleation cycles for phase', occurrence: 1, value: '1' },
+      { parameterName: 'Number of nucleation cycles for phase', occurrence: 2, value: '5' },
+      { parameterName: 'Number of nucleation cycles for phase', occurrence: 3, value: '1000' },
+    ];
+    render(
+      <ParameterPanel
+        {...parameterPanelProps}
+        editableParams={{ ...editableParams, parameters }}
+        parameterDefaults={new Map([
+          [getManualParameterIdentityKey(parameters[0]), '1'],
+          [getManualParameterIdentityKey(parameters[1]), '5'],
+        ])}
+      />,
+    );
+
+    expect(screen.getByRole('textbox', {
+      name: 'Number of nucleation cycles for phase',
+    })).toHaveValue('1,5,1000');
+    expect(screen.getByText(/Case default: 1,5|케이스 기본값: 1,5/)).toBeInTheDocument();
+    expect(screen.queryByText(/Case default: 1,5,1000|케이스 기본값: 1,5,1000/))
+      .not.toBeInTheDocument();
+  });
+
   it('shows guidance for an unresolved legacy matrix phase reference', () => {
     render(
       <ParameterPanel
