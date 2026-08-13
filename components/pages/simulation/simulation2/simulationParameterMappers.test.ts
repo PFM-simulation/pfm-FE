@@ -105,6 +105,47 @@ describe('simulation parameter mappers', () => {
     ]);
   });
 
+  it('uses frontend Manual PFM defaults and their requested repeat counts for a new draft', () => {
+    const manualTemplate: SimulationInputTemplateDetail = {
+      ...template,
+      parameterCount: 7,
+      requestPayload: {
+        ...template.requestPayload,
+        parameters: [
+          { parameterName: 'Number of nucleation cycles for phase', occurrence: 1, value: '1' },
+          { parameterName: 'Number of nucleation cycles for phase', occurrence: 2, value: '1' },
+          { parameterName: 'Number of nucleation cycles for phase', occurrence: 3, value: '1000' },
+          { parameterName: 'Number of grain orientations for phase', occurrence: 1, value: '1' },
+          { parameterName: 'Number of grain orientations for phase', occurrence: 2, value: '1' },
+          { parameterName: 'Number of grain orientations for phase', occurrence: 3, value: '1' },
+          { parameterName: 'Grid spacing', occurrence: 1, value: '1.0D-7' },
+        ],
+      },
+    };
+
+    const draft = createBlankManualSimulationParameterDraftFromTemplate(manualTemplate);
+    expect(draft.parameters).toEqual([
+      { parameterName: 'Number of nucleation cycles for phase', occurrence: 1, value: '1' },
+      { parameterName: 'Number of nucleation cycles for phase', occurrence: 2, value: '5' },
+      { parameterName: 'Number of grain orientations for phase', occurrence: 1, value: '1' },
+      { parameterName: 'Number of grain orientations for phase', occurrence: 2, value: '10' },
+      { parameterName: 'Number of grain orientations for phase', occurrence: 3, value: '20' },
+      { parameterName: 'Grid spacing', occurrence: 1, value: '1.0D-6' },
+    ]);
+    expect(buildReplaceManualSimulationParametersBody(draft)?.parameters).toEqual([
+      { parameterName: 'Number of nucleation cycles for phase', occurrence: 1, value: '1' },
+      { parameterName: 'Number of nucleation cycles for phase', occurrence: 2, value: '5' },
+      { parameterName: 'Number of grain orientations for phase', occurrence: 1, value: '1' },
+      { parameterName: 'Number of grain orientations for phase', occurrence: 2, value: '10' },
+      { parameterName: 'Number of grain orientations for phase', occurrence: 3, value: '20' },
+      { parameterName: 'Grid spacing', occurrence: 1, value: '1.0D-6' },
+    ]);
+    expect(matchesManualInputTemplate({
+      ...draft,
+      inputTemplateVersion: manualTemplate.inputTemplateVersion,
+    }, manualTemplate)).toBe(true);
+  });
+
   it('does not build a manual PUT until the required template selection is present', () => {
     expect(
       buildReplaceManualSimulationParametersBody(createManualSimulationParameterDraft(dictionary)),

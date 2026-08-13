@@ -132,6 +132,7 @@ import {
   haveSameManualParameterIdentities,
   matchesManualInputTemplate,
 } from './simulation2/simulationParameterMappers';
+import { createManualParameterDisplayDefaults } from './simulation2/manualParameterDefaults';
 import { ResultWorkspace } from './simulation2/ResultWorkspace';
 import {
   expandLegacyWeightFractionValues,
@@ -3157,7 +3158,7 @@ export function Simulation2Page({
   const parameterDefaults = useMemo(() => {
     if (!currentTemplateDetail) return null;
     return new Map(
-      currentTemplateDetail.requestPayload.parameters.map(
+      createManualParameterDisplayDefaults(currentTemplateDetail.requestPayload.parameters).map(
         parameter => [getManualParameterIdentityKey(parameter), parameter.value],
       ),
     );

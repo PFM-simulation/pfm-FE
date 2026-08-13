@@ -9,6 +9,9 @@ import type { SimulationParametersDto } from '@/lib/api/sharedTypes';
 
 import type { EditableSimulationParameters } from './workflowTypes';
 import {
+  createManualParameterDefaultDraftParameters,
+} from './manualParameterDefaults';
+import {
   expandLegacyWeightFractionValues,
   normalizeWeightFractionLiteral,
   validateWeightFractionLiterals,
@@ -124,13 +127,12 @@ export function createManualSimulationParameterDraftFromTemplate(
 }
 
 /**
- * The dictionary-skeleton editing baseline for a selected case: keeps the
- * template's identity, order and parameter count, but every value starts
- * `null` so an unedited row means "keep case baseline" under the API
- * server's `null < legacy < non-null request value` merge rule. `inputTemplateVersion`
- * is also nulled — the API server no longer validates it at PUT time, so
- * sending a possibly-stale non-null value only risks a later job-submission
- * failure with no early feedback.
+ * Editing baseline for a selected case. Frontend-owned Manual PFM defaults
+ * start as explicit values and determine the occurrence count of their
+ * repeated parameters. Every other value starts `null` so an unedited row
+ * keeps the case baseline under the API server's
+ * `null < legacy < non-null request value` merge rule. `inputTemplateVersion`
+ * is nulled because the API server no longer validates it at PUT time.
  */
 export function createBlankManualSimulationParameterDraftFromTemplate(
   template: SimulationInputTemplateDetail,
@@ -140,10 +142,7 @@ export function createBlankManualSimulationParameterDraftFromTemplate(
   return {
     ...draft,
     inputTemplateVersion: null,
-    parameters: draft.parameters.map(parameter => ({
-      ...parameter,
-      value: null,
-    })),
+    parameters: createManualParameterDefaultDraftParameters(draft.parameters),
   };
 }
 
@@ -156,13 +155,14 @@ export function matchesManualInputTemplate(
   template: SimulationInputTemplateDetail,
 ): boolean {
   const payload = template.requestPayload;
+  const expectedParameters = createManualParameterDefaultDraftParameters(payload.parameters);
 
   return (
     params.alloyType === payload.alloyType
     && params.inputTemplate === payload.inputTemplate
     && params.inputTemplateVersion === payload.inputTemplateVersion
     && params.parameterDictionaryVersion === payload.parameterDictionaryVersion
-    && haveSameManualParameterIdentities(params.parameters, payload.parameters)
+    && haveSameManualParameterIdentities(params.parameters, expectedParameters)
   );
 }
 
