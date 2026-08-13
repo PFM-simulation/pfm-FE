@@ -71,6 +71,7 @@ interface ChatPanelProps {
   displayNickname: string;
   examplePrompts: string[];
   isLoading: boolean;
+  isStartSimulationPending: boolean;
   isAwaitingAssistantResponse: boolean;
   workflow: ChatWorkflowView;
   displayMissingFields: string[];
@@ -769,9 +770,9 @@ function WorkflowErrorNotice({
 
 function StartSimulationNotice({
   canStartSimulation,
-  isLoading,
+  isStartSimulationPending,
   onStartSimulation,
-}: Pick<ChatPanelProps, 'canStartSimulation' | 'isLoading' | 'onStartSimulation'>) {
+}: Pick<ChatPanelProps, 'canStartSimulation' | 'isStartSimulationPending' | 'onStartSimulation'>) {
   const { t } = useOptionalLanguage();
 
   if (!canStartSimulation) return null;
@@ -791,7 +792,7 @@ function StartSimulationNotice({
         <Button
           size="sm"
           className="h-9 text-xs [@media(pointer:coarse)]:h-11"
-          disabled={isLoading}
+          disabled={isStartSimulationPending}
           onClick={() => void onStartSimulation()}
         >
           <Play className="h-3 w-3 mr-1.5" />
@@ -978,6 +979,7 @@ export function ChatPanel({
   displayNickname,
   examplePrompts,
   isLoading,
+  isStartSimulationPending,
   isAwaitingAssistantResponse,
   workflow,
   displayMissingFields,
@@ -1100,7 +1102,7 @@ export function ChatPanel({
               />
               <StartSimulationNotice
                 canStartSimulation={canStartSimulation}
-                isLoading={isLoading}
+                isStartSimulationPending={isStartSimulationPending}
                 onStartSimulation={onStartSimulation}
               />
               <ReadyNotice stage={workflow.stage} />

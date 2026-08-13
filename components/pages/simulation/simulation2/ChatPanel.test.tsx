@@ -33,6 +33,7 @@ function createProps(overrides: Partial<ChatPanelProps> = {}): ChatPanelProps {
     displayNickname: 'Researcher',
     examplePrompts: [],
     isLoading: false,
+    isStartSimulationPending: false,
     isAwaitingAssistantResponse: false,
     workflow: baseWorkflow,
     displayMissingFields: [],

@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { apiRequest } from '../apiClient';
+import { apiRequest, getRequiredPfmApiBaseUrl } from '../apiClient';
 import {
   cancelJob,
+  createJobMonitorWebSocketUrl,
   getHistoricalJobInputFile,
   getHistoricalJobInputPayload,
   getJob,
@@ -16,11 +17,13 @@ vi.mock('../apiClient', () => ({
   ApiError: class ApiError extends Error {},
   apiRequest: vi.fn(),
   authFetch: vi.fn(),
+  getRequiredPfmApiBaseUrl: vi.fn(() => 'http://pfm.test'),
 }));
 
 describe('jobs API', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(getRequiredPfmApiBaseUrl).mockReturnValue('http://pfm.test');
   });
 
   it('lists jobs for a simulation with encoded id and sync query', async () => {
@@ -209,6 +212,26 @@ describe('jobs API', () => {
     vi.mocked(apiRequest).mockResolvedValue(response);
 
     await expect(cancelJob('job-1')).resolves.toEqual(response);
+  });
+
+  it('builds an encoded job monitor WebSocket URL without exposing the token elsewhere', () => {
+    expect(createJobMonitorWebSocketUrl('job 1', {
+      accessToken: 'unit-test-access-token-not-a-credential',
+      sync: false,
+    })).toBe(
+      'ws://pfm.test/api/v1/jobs/job%201/monitor/ws?accessToken=unit-test-access-token-not-a-credential&sync=false',
+    );
+  });
+
+  it('uses wss for an https API origin', () => {
+    vi.mocked(getRequiredPfmApiBaseUrl).mockReturnValue('https://pfm.test');
+
+    expect(createJobMonitorWebSocketUrl('job/1', {
+      accessToken: 'unit-test-access-token-not-a-credential',
+      sync: true,
+    })).toBe(
+      'wss://pfm.test/api/v1/jobs/job%2F1/monitor/ws?accessToken=unit-test-access-token-not-a-credential&sync=true',
+    );
   });
 
 });

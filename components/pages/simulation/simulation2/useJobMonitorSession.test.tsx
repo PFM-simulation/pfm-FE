@@ -7,17 +7,65 @@ import type { WorkflowState } from './workflowTypes';
 import { useJobMonitorSession } from './useJobMonitorSession';
 
 const mocks = vi.hoisted(() => ({
+  createJobMonitorWebSocketUrl: vi.fn(() => 'ws://example.test/job-monitor'),
   getJob: vi.fn(),
   listJobEvents: vi.fn(),
+  refreshAccessToken: vi.fn(),
+}));
+
+vi.mock('@/lib/auth', () => ({
+  getAccessToken: vi.fn(() => 'unit-test-access-token-not-a-credential'),
+  refreshAccessToken: mocks.refreshAccessToken,
 }));
 
 vi.mock('@/lib/api/jobs', () => ({
+  createJobMonitorWebSocketUrl: mocks.createJobMonitorWebSocketUrl,
   getJob: mocks.getJob,
   isTerminalJobStatus: (status: string | null | undefined) => (
     status === 'completed' || status === 'failed' || status === 'cancelled'
   ),
   listJobEvents: mocks.listJobEvents,
 }));
+
+class TestWebSocket {
+  static readonly CONNECTING = 0;
+  static readonly OPEN = 1;
+  static readonly CLOSED = 3;
+  static instances: TestWebSocket[] = [];
+
+  readonly sent: string[] = [];
+  readyState = TestWebSocket.CONNECTING;
+  onopen: (() => void) | null = null;
+  onmessage: ((event: MessageEvent<string>) => void) | null = null;
+  onclose: ((event: CloseEvent) => void) | null = null;
+  onerror: (() => void) | null = null;
+
+  constructor(readonly url: string) {
+    TestWebSocket.instances.push(this);
+  }
+
+  send(payload: string) {
+    this.sent.push(payload);
+  }
+
+  close() {
+    this.readyState = TestWebSocket.CLOSED;
+  }
+
+  open() {
+    this.readyState = TestWebSocket.OPEN;
+    this.onopen?.();
+  }
+
+  receive(payload: unknown) {
+    this.onmessage?.({ data: JSON.stringify(payload) } as MessageEvent<string>);
+  }
+
+  serverClose(code: number) {
+    this.readyState = TestWebSocket.CLOSED;
+    this.onclose?.({ code } as CloseEvent);
+  }
+}
 
 const statusLabels = {
   queued: 'Queued',
@@ -71,9 +119,16 @@ function renderJobMonitor(
   }));
 }
 
-describe('useJobMonitorSession synchronous polling contract', () => {
+describe('useJobMonitorSession WebSocket with HTTP fallback contract', () => {
+  const originalWebSocket = globalThis.WebSocket;
+
   beforeEach(() => {
     vi.useFakeTimers();
+    TestWebSocket.instances = [];
+    Object.defineProperty(globalThis, 'WebSocket', {
+      configurable: true,
+      value: TestWebSocket,
+    });
     mocks.getJob.mockResolvedValue(createJob('running'));
     mocks.listJobEvents.mockResolvedValue({
       items: [{
@@ -88,9 +143,13 @@ describe('useJobMonitorSession synchronous polling contract', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.clearAllMocks();
+    Object.defineProperty(globalThis, 'WebSocket', {
+      configurable: true,
+      value: originalWebSocket,
+    });
   });
 
-  it('uses sync event polling immediately and does not create a WebSocket', async () => {
+  it('uses an immediate HTTP snapshot while the WebSocket connects', async () => {
     const setWorkflow = vi.fn();
     const refreshSimulationStatus = vi.fn(async () => undefined);
     const { result, unmount } = renderJobMonitor('job-1', 'running', setWorkflow, refreshSimulationStatus);
@@ -116,7 +175,123 @@ describe('useJobMonitorSession synchronous polling contract', () => {
       jobPollRequestOptions,
     );
     expect(refreshSimulationStatus).toHaveBeenCalledWith('simulation-1');
+    expect(mocks.createJobMonitorWebSocketUrl).toHaveBeenCalledWith('job-1', {
+      accessToken: 'unit-test-access-token-not-a-credential',
+      sync: false,
+    });
 
+    unmount();
+  });
+
+  it('subscribes first, answers application ping, and ignores another job identity', async () => {
+    let workflow = {
+      jobId: 'job-1',
+      jobStatus: 'running',
+      stage: 'running',
+      cancelRequested: false,
+      progress: 0.25,
+      resultId: null,
+      currentStep: 'Running',
+      error: null,
+      errorDetails: null,
+    } as WorkflowState;
+    const setWorkflow: Dispatch<SetStateAction<WorkflowState>> = vi.fn(updater => {
+      workflow = typeof updater === 'function' ? updater(workflow) : updater;
+    });
+    const { result, unmount } = renderJobMonitor('job-1', 'running', setWorkflow);
+
+    act(() => {
+      result.current.startJobMonitoring('job-1', 'simulation-1');
+      TestWebSocket.instances[0].open();
+    });
+
+    expect(TestWebSocket.instances[0].sent.map(payload => JSON.parse(payload))).toEqual([{
+      type: 'subscribe',
+      channels: ['status', 'scalars'],
+      image_fields: [],
+    }]);
+
+    act(() => {
+      TestWebSocket.instances[0].receive({ type: 'ping' });
+    });
+    expect(JSON.parse(TestWebSocket.instances[0].sent[1])).toEqual({ type: 'pong' });
+
+    act(() => {
+      TestWebSocket.instances[0].receive({
+        type: 'status',
+        jobId: 'job-other',
+        simulationId: 'simulation-1',
+        state: 'failed',
+        message: 'Wrong job',
+      });
+    });
+    expect(workflow.jobStatus).toBe('running');
+
+    unmount();
+  });
+
+  it('preserves a terminal snapshot when a stale WebSocket status arrives', () => {
+    let workflow = {
+      jobId: 'job-1',
+      jobStatus: 'completed',
+      stage: 'completed',
+      cancelRequested: false,
+      progress: 1,
+      resultId: 'result-1',
+      currentStep: 'Completed',
+      error: null,
+      errorDetails: null,
+    } as WorkflowState;
+    const setWorkflow: Dispatch<SetStateAction<WorkflowState>> = vi.fn(updater => {
+      workflow = typeof updater === 'function' ? updater(workflow) : updater;
+    });
+    const { result, unmount } = renderJobMonitor('job-1', 'completed', setWorkflow);
+
+    act(() => {
+      result.current.startJobMonitoring('job-1', 'simulation-1');
+      TestWebSocket.instances[0].open();
+      TestWebSocket.instances[0].receive({
+        type: 'status',
+        jobId: 'job-1',
+        simulationId: 'simulation-1',
+        state: 'running',
+        message: 'Stale running update',
+      });
+    });
+
+    expect(workflow).toMatchObject({
+      jobStatus: 'completed',
+      stage: 'completed',
+      progress: 1,
+      resultId: 'result-1',
+      currentStep: 'Completed',
+    });
+    unmount();
+  });
+
+  it('refreshes the access token and reconnects after close code 1008', async () => {
+    mocks.refreshAccessToken.mockResolvedValue({
+      accessToken: 'refreshed-token',
+      refreshToken: 'rotated-refresh-token',
+      tokenType: 'Bearer',
+      expiresIn: 3600,
+    });
+    const setWorkflow = vi.fn();
+    const { result, unmount } = renderJobMonitor('job-1', 'running', setWorkflow);
+
+    act(() => {
+      result.current.startJobMonitoring('job-1', 'simulation-1');
+      TestWebSocket.instances[0].open();
+      TestWebSocket.instances[0].serverClose(1008);
+    });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+      await Promise.resolve();
+    });
+
+    expect(mocks.refreshAccessToken).toHaveBeenCalledTimes(1);
+    expect(TestWebSocket.instances).toHaveLength(2);
     unmount();
   });
 

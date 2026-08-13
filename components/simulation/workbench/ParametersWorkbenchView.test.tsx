@@ -11,6 +11,7 @@ const defaultProps = {
   hasParameters: true,
   canStartSimulation: true,
   isLoading: false,
+  isStartSimulationPending: false,
   isEditing: false,
   missingFields: [] as string[],
   onStartSimulation: vi.fn(),
