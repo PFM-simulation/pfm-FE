@@ -74,7 +74,7 @@
 | GET | `/api/v1/simulations/{simulationId}` | PFM auth | Simulation 상세 |
 | PATCH | `/api/v1/simulations/{simulationId}` | PFM auth | Title 또는 legacy draft 갱신 |
 | PUT | `/api/v1/simulations/{simulationId}/parameters` | PFM auth | Canonical manual parameter 교체 |
-| GET | `/api/v1/simulations/{simulationId}/input-preview` | PFM auth | 생성된 Lab input preview |
+| GET | `/api/v1/simulations/{simulationId}/input-preview` | PFM auth | 현재 Simulation에 저장된 사용자 parameter 기반 `lab-simulation-request.json` preview. Parameters 화면은 historical `/jobs/{jobId}/input`을 대신 사용하지 않음 |
 
 ### Job
 
@@ -189,6 +189,5 @@
 ## 목록 제외 기준
 
 - `app/api/labserver/**`는 handler file이 없어 endpoint가 아니다.
-- `/cmsl-cluster/**`의 SSH/Job/result는 mock이며 네트워크 endpoint가 없다.
 - `lib/api/legacySimulation.ts`의 외부 `/api/run-simulation`과 `/api/ws/status/{taskId}`는 pfm-FE 소유 endpoint가 아니며 신규 코드에서 사용하지 않는다.
 - PFM upstream에 존재하지만 현재 frontend adapter가 참조하지 않는 endpoint는 위 mapping 목록에 추가하지 않는다.

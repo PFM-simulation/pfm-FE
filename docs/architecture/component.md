@@ -100,18 +100,6 @@ Simulation2Page
 
 Viewer는 backend visualization session과 별개로 result field content를 직접 렌더할 수 있다. `VisualizationContextPanel`의 server-side Trame control/export와 `VtkResultViewer`의 in-browser vtk.js control을 같은 entity로 혼용하지 않는다.
 
-### CMSL Cluster mock
-
-`components/pages/cmsl-cluster/**`는 현재 다음 경계를 갖는다.
-
-- 실제 Cluster 계정, OTP, SSH, job, result API를 호출하지 않는다.
-- 입력 생성기는 local React state로 preview를 만든다.
-- SSH dialog와 Lab workspace 상태는 현재 browser session에만 존재한다.
-- VTK mock data source는 network 없이 생성한 데이터를 기존 viewer 표면에 전달한다.
-- `/cmsl-cluster/lab` 노출에는 PFM 계정의 verified email과 `admin`/`kmu_cmsl` role을 재사용한다.
-
-실제 외부 계약이 정의되기 전에는 mock을 production 연동처럼 확장하지 않는다.
-
 ## Props와 View model 규칙
 
 - component의 공개 props에는 의미 있는 interface/type을 둔다.

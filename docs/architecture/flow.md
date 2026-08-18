@@ -57,20 +57,19 @@
 ## 3. 보호 route와 권한 판정
 
 - Actor: PFM 사용자 또는 관리자
-- Entry point: `/simulation2/**`, board edit route, `/cmsl20043`, `/cmsl-cluster/lab`
+- Entry point: `/simulation2/**`, board edit route, `/cmsl20043`
 - Preconditions: route별 조건
 
 ### Steps
 
 1. UI guard가 access token 존재를 확인한다.
 2. token이 있으면 `GET /api/v1/auth/me`로 현재 계정을 확인한다.
-3. simulation guard는 `emailVerified=true`, admin guard는 `role=admin`과 active status, Lab guard는 verified email과 `admin|kmu_cmsl`을 검사한다.
+3. simulation guard는 `emailVerified=true`, admin guard는 `role=admin`과 active status를 검사한다.
 4. 확인 중에는 protected child 대신 loading fallback을 렌더한다.
 5. 조건을 만족할 때만 child에 typed `AuthUser`를 전달한다.
 
 - Validation: UI 조건은 visibility용이며 API 서버 권한 검사가 최종이다.
 - Error state: anonymous redirect, forbidden UI, timeout/error UI를 구분한다.
-- Permission behavior: 권한이 없는 Lab route는 `/cmsl-cluster`로 숨김 이동한다.
 - Retry/recovery: CMS edit admin 확인은 8초 timeout; 사용자는 재진입/새로고침으로 복구한다.
 - Side effects: invalid auth response 시 token 제거 가능.
 - Related API: `GET /api/v1/auth/me`
@@ -106,20 +105,21 @@
 
 - Actor: verified PFM 사용자
 - Entry point: `/simulation2` Parameters tab
-- Preconditions: active Job 없음, 저장 대상 simulation이 `draft|ready`이거나 새 manual draft
+- Preconditions: active Job 없음. 저장 대상은 `draft|ready`, 새 manual draft 또는 복제 가능한 terminal simulation
 
 ### Steps
 
 1. parameter dictionary와 input template 목록을 병렬 조회한다.
 2. 저장된 parameter draft가 dictionary version, parameter identity, template과 호환되는지 확인한다.
 3. 호환되면 복원하고, 아니면 stale draft를 폐기하고 dictionary/template baseline으로 시작한다.
-4. 사용자가 alloy type, template와 parameter 값을 편집한다.
+4. 사용자가 alloy type, template와 parameter 값을 편집한다. `submitted|pending|running` Job만 입력을 잠그며 `completed|failed|cancelled` Job은 편집할 수 있다.
 5. 편집값은 simulation ID 또는 new-manual key로 `localStorage`에 저장한다.
 6. 저장 시 값 형식, weight fraction, LIQUID matrix 조건과 canonical request body를 검증한다.
 7. simulation이 없으면 먼저 `POST /simulations`로 생성한 뒤 `PUT /simulations/{id}/parameters`를 호출한다.
 8. 성공 response의 canonical snapshot으로 applied state를 교체하고 draft/recent file을 정리한다.
 9. 409이면 simulation과 active Job을 다시 조회해 실제 상태를 reconciliation한다.
 10. terminal simulation의 parameter를 수정하면 원 history를 되돌리지 않고 새 simulation/session을 생성하여 값을 복제한다.
+11. 저장된 parameter preview는 현재 simulation의 `/simulations/{id}/input-preview`만 사용한다. 편집 시작 즉시 이전 preview를 무효화하고, historical `/jobs/{jobId}/input`은 가져오기 대화상자에만 사용한다.
 
 - Validation: parameter identity/version, numeric literal, template version, backend validation.
 - Empty state: template 미선택 또는 blank template은 저장 가능한 필드가 준비될 때까지 실행을 차단한다.
@@ -164,7 +164,7 @@
 
 ### Steps
 
-1. 실행 버튼 활성 조건을 UI에서 확인한다.
+1. 실행 버튼 활성 조건을 UI에서 확인하고 첫 click과 같은 event loop에서 공용 Run request lock을 획득한다. 모든 Run 진입점은 즉시 비활성화한다.
 2. simulation Job 목록을 cache-only로 조회해 active Job이 있으면 해당 monitor로 전환한다.
 3. server의 최신 simulation detail과 input preview를 조회한다.
 4. canonical parameter contract와 `isExecutable`을 다시 확인한다.
@@ -173,14 +173,14 @@
 7. confirm 직전 현재 server snapshot이 사용자가 검토한 snapshot과 같은지 다시 비교한다.
 8. Job 목록을 다시 조회하고 request 전 known Job IDs를 기록한다.
 9. `POST /simulations/{id}/jobs`를 `autoVisualization=false`로 호출한다.
-10. 성공 시 Job ID/status를 workflow에 반영하고 monitor를 시작한다.
+10. 성공 시 Job ID/status를 workflow에 반영하고 monitor를 시작한다. `submitted|pending|running` 동안 모든 Run 진입점은 비활성 상태를 유지하고 terminal Job을 확인한 뒤에만 다시 활성화한다.
 
 - Validation: title 1~200자, active Job 차단, canonical contract, preview 일치, 선택 TDB/MPI는 제출 시점 옵션.
 - Empty state: input preview나 simulation ID가 없으면 review/submit을 차단한다.
 - Error state: 409는 blind retry하지 않고 simulation/Job을 재조회한다.
 - Permission: owner/admin backend 규칙.
 - Retry/recovery: 408/502/504, upstream/unknown network 오류는 create 결과가 불확실하므로 자동 POST 재시도 금지.
-- Side effects: uncertain marker, result/viewer selection reset, list refresh.
+- Side effects: Run request lock, uncertain marker, result/viewer selection reset, list refresh.
 - Related API: simulation detail/input-preview/jobs list, Job submit
 - Persistence: Job과 parameter snapshot은 PFM API DB
 
@@ -364,27 +364,6 @@
 - Side effects: EmailJS 외부 전송. PFM DB 변경 없음.
 
 이 흐름은 현재 component에서 외부 SDK를 직접 호출하는 legacy 예외다. 신규 외부 연동은 client/adapter 경계로 분리한다.
-
-## 16. CMSL Cluster mock
-
-- Actor: verified PFM 사용자; Lab workspace는 `admin|kmu_cmsl`
-- Entry point: `/cmsl-cluster`, `/cmsl-cluster/lab`
-- Preconditions: PFM auth guard
-
-### Steps
-
-1. generator가 local draft로 alloy/phase/process/domain/output 값을 편집한다.
-2. preview를 client에서 계산해 표시한다.
-3. SSH dialog는 session identity와 mock 상태만 전환한다.
-4. Lab workspace는 mock experiment/visualization state를 사용한다.
-5. VTK mock data source가 network 없이 viewer-compatible 데이터를 생성한다.
-
-- Validation: 입력 form 수준의 local validation만 존재한다.
-- Empty state: 실제 사용자/Job/원격 파일 목록은 없음.
-- Error state: integration unavailable 안내; 가짜 성공 응답을 만들지 않는다.
-- Permission: Lab route visibility만 PFM role/email로 제한, mock admin route는 실제 보안 경계가 아니다.
-- Retry/recovery: 없음. 외부 계약이 정의되기 전까지 network retry를 추가하지 않는다.
-- Side effects: session React state만 변경. credential 저장/전송 없음.
 
 ## 공통 실패 처리 원칙
 

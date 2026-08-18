@@ -75,7 +75,6 @@ export function MobileNavigation() {
       label: t('nav.simulation.tools'),
       subItems: [
         { key: 'simulation2', path: '/simulation2', label: t('nav.simulation.chat') },
-        { key: 'cmsl-cluster', path: '/cmsl-cluster', label: t('nav.simulation.cluster') },
       ],
     },
   ];
@@ -151,9 +150,7 @@ export function MobileNavigation() {
                   {expandedItems.includes(item.key) && (
                     <div id={`mobile-navigation-${item.key}`} className="ml-4 mt-1 space-y-1 border-l-2 border-zinc-100">
                       {item.subItems.map((sub) => {
-                        const isActive = pathname === sub.path || (
-                          sub.path === '/cmsl-cluster' && pathname.startsWith('/cmsl-cluster/')
-                        );
+                        const isActive = pathname === sub.path;
 
                         return (
                           <Button

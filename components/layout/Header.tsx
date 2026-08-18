@@ -11,12 +11,7 @@ import { logout } from '@/lib/auth';
 import { LogOut } from 'lucide-react';
 
 function isAuthenticatedAppRoute(pathname: string) {
-  const isPfmSimulationRoute = pathname === '/simulation2' || pathname.startsWith('/simulation2/');
-  const isCmslClusterRoute = pathname === '/cmsl-cluster'
-    || pathname === '/cmsl-cluster/lab'
-    || pathname.startsWith('/cmsl-cluster/lab/');
-
-  return isPfmSimulationRoute || isCmslClusterRoute;
+  return pathname === '/simulation2' || pathname.startsWith('/simulation2/');
 }
 
 export function Header() {

@@ -12,7 +12,6 @@
 | Recoverable draft | Zustand stores | browser storage | 예 | chat/parameter draft, uncertain create marker |
 | Viewer cache | VTK hooks/providers | browser memory | 아니오 | timestep XML, parsed model, load status |
 | User preference | provider/hook | `localStorage` | 예 | language, VTK cache interval/multiplier |
-| Mock state | CMSL Cluster components | React state | 아니오 | SSH/experiment mock lifecycle |
 
 UI는 backend resource status를 임의로 확정하지 않는다. create/update response 또는 후속 조회가 성공했을 때만 server state를 갱신한다.
 
@@ -31,7 +30,7 @@ UI는 backend resource status를 임의로 확정하지 않는다. create/update
 | User status | `active` | 로그인/보호 기능 사용 가능 | 활성 |
 |  | `inactive` | 보호 기능 차단 | 비활성 |
 
-`emailVerified`는 별도 boolean이다. `/simulation2` guard는 token뿐 아니라 `emailVerified=true`도 요구한다. Lab workspace는 여기에 non-empty email과 `admin` 또는 `kmu_cmsl` role을 추가로 요구한다.
+`emailVerified`는 별도 boolean이다. `/simulation2` guard는 token뿐 아니라 `emailVerified=true`도 요구한다.
 
 ### Chat
 
@@ -55,10 +54,12 @@ Chat message의 UI-only `deliveryStatus`는 `sending`, `sent`, `failed`이며 AP
 | `ready` | 실행 가능한 입력 완성 | 허용 | 아니오 |
 | `queued` | 실행 요청이 대기 중 | 금지 | 아니오 |
 | `running` | 실행 중 | 금지 | 아니오 |
-| `completed` | 실행 흐름 완료 | 금지 | 예 |
-| `failed` | 실행 흐름 실패 | 금지 | 예 |
+| `completed` | 실행 흐름 완료 | 원 simulation 직접 저장 금지; UI 편집 후 새 simulation으로 복제 | 예 |
+| `failed` | 실행 흐름 실패 | 원 simulation 직접 저장 금지; UI 편집 후 새 simulation으로 복제 | 예 |
 
-수동 `PUT /simulations/{id}/parameters`는 `draft`/`ready`에서만 허용한다. UI workflow가 `submitting`, `queued`, `running`이면 stale simulation status가 `draft`여도 저장을 차단한다.
+수동 `PUT /simulations/{id}/parameters`는 `draft`/`ready`에서만 허용한다. UI workflow가 `submitting`, `queued`, `running`이면 stale simulation status가 `draft`여도 입력과 저장을 차단한다. 반대로 terminal Job(`completed|failed|cancelled`)은 parameter 입력을 다시 활성화하며, 저장 시 원 history를 변경하지 않고 새 simulation/session을 만든다.
+
+Run request는 첫 click 시 ref 기반 동기 lock과 UI pending state를 함께 설정한다. 실행 전 검토와 Job create 중에는 모든 Run 진입점을 비활성화하고, create 성공 후에는 active Job 상태가 lock을 이어받아 terminal 상태를 확인할 때까지 중복 제출을 막는다.
 
 ### Job
 
@@ -131,9 +132,6 @@ Export terminal 상태는 `completed`, `failed`, `cancelled`, `expired`다.
 | Language | `en`, `ko` | `LanguageProvider` |
 | Manual alloy type | `aluminum`, `ndfeb` | simulation adapter |
 | CMS resource | `notices`, `gallery`, `publications`, `projects`, `members`, `alumni`, `popups` | CMS adapter |
-| CMSL SSH mock | `disconnected`, `code-sent`, `connected` | Lab mock |
-| CMSL experiment mock | `idle`, `running`, `stopped` | Lab mock |
-| CMSL visualization mode | `timeline`, `single-file` | Lab mock |
 
 ## 상태 전이
 
