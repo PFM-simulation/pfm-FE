@@ -126,7 +126,7 @@ import {
   createManualSimulationParameterDraft,
   createBlankManualSimulationParameterDraftFromTemplate,
   getEditableCanonicalSimulationParameters,
-  getLiquidMatrixInputError,
+  getLiquidMatrixPreviewError,
   getLiquidMatrixParameterError,
   getManualParameterIdentityKey,
   haveSameManualParameterIdentities,
@@ -2602,11 +2602,11 @@ export function Simulation2Page({
       }
 
       const inputPreview = await getSimulationInputPreview(simulationId);
-      const liquidMatrixInputError = inputPreview
-        ? getLiquidMatrixInputError(inputPreview.content)
-        : '생성된 input.txt를 확인할 수 없어 실행할 수 없습니다.';
-      if (liquidMatrixInputError) {
-        setRunReviewError(liquidMatrixInputError);
+      const liquidMatrixPreviewError = inputPreview
+        ? getLiquidMatrixPreviewError(inputPreview.content)
+        : '생성된 실행 요청을 확인할 수 없어 실행할 수 없습니다.';
+      if (liquidMatrixPreviewError) {
+        setRunReviewError(liquidMatrixPreviewError);
         return;
       }
       const serverSnapshot = serializeSnapshot({
