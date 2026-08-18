@@ -56,6 +56,17 @@ function getEffectiveValue(
   return parameter.value ?? defaults?.get(getManualParameterIdentityKey(parameter)) ?? null;
 }
 
+function getActiveComponentCount(
+  countParameter: CategorizedParameter<ManualSimulationParameterValue> | undefined,
+  defaults: Map<string, string | null> | null,
+): number | null {
+  if (!countParameter) return null;
+  const value = getEffectiveValue(countParameter.parameter, defaults);
+  if (value === null || value.trim() === '') return null;
+  const count = Number(value);
+  return Number.isInteger(count) && count >= 0 ? count : null;
+}
+
 const PERIODIC_SYMBOL_BY_KEY = new Map(
   PERIODIC_ELEMENTS.map(element => [element.symbol.toUpperCase(), element.symbol]),
 );
@@ -107,22 +118,32 @@ export function PeriodicTableCompositionEditor({
       getElementKey(element),
     ]),
   );
-  const selectedElementParameters = elementParameters.flatMap(({ parameter, originalIndex }) => {
+  const activeComponentCount = getActiveComponentCount(countParameter, parameterDefaults);
+  const activeElementParameters = activeComponentCount === null
+    ? elementParameters
+    : elementParameters.filter(({ parameter }) => parameter.occurrence <= activeComponentCount);
+  const activeCompositionCount = activeComponentCount === null
+    ? null
+    : Math.max(activeComponentCount - 1, 0);
+  const activeCompositionParameters = activeCompositionCount === null
+    ? compositionParameters
+    : compositionParameters.filter(({ parameter }) => parameter.occurrence <= activeCompositionCount);
+  const selectedElementParameters = activeElementParameters.flatMap(({ parameter, originalIndex }) => {
     const value = getEffectiveValue(parameter, parameterDefaults);
     if (!value) return [];
     return splitLegacyListValue(value).map(symbol => ({
       symbol: normalizeElementSymbol(symbol, parameterSymbolToElement),
       elementOriginalIndex: originalIndex,
     }));
-  });
-  const flattenedCompositionParameters = compositionParameters.flatMap(({
+  }).slice(0, activeComponentCount ?? undefined);
+  const flattenedCompositionParameters = activeCompositionParameters.flatMap(({
     parameter,
     originalIndex,
   }) => {
     const value = getEffectiveValue(parameter, parameterDefaults);
     if (!value) return [{ value: null, originalIndex }];
     return splitLegacyListValue(value).map(item => ({ value: item, originalIndex }));
-  });
+  }).slice(0, activeCompositionCount ?? undefined);
   const seenElementKeys = new Set<string>();
   const uniqueSelectedElementParameters = selectedElementParameters.flatMap((entry) => {
     const elementKey = getElementKey(entry.symbol);
@@ -181,7 +202,7 @@ export function PeriodicTableCompositionEditor({
     && hasCompleteSoluteComposition
     && soluteCompositionTotal < 1
     && !compositionValidationError;
-  const isUsingCaseDefaults = selectedEntries.length > 0 && elementParameters.some(
+  const isUsingCaseDefaults = selectedEntries.length > 0 && activeElementParameters.some(
     ({ parameter }) => parameter.value === null
       && parameterDefaults?.get(getManualParameterIdentityKey(parameter)) !== null
       && parameterDefaults?.get(getManualParameterIdentityKey(parameter)) !== undefined,
