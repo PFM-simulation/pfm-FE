@@ -1,0 +1,211 @@
+# pfm-FE 데이터베이스와 브라우저 저장소
+
+## 결론
+
+`pfm-FE` 저장소에는 애플리케이션 데이터베이스, ORM, migration 또는 persistence entity가 없다. MySQL을 포함한 PFM 도메인 영속성은 별도 PFM API 서버가 소유하며 이 저장소는 HTTP/WebSocket DTO만 소비한다.
+
+따라서 이 문서에 frontend가 소유하지 않는 `users`, `simulations`, `jobs`, `results` 등의 table/column을 복제하지 않는다. Backend의 공개 계약은 [외부 API 서버 명세](../../.codex/ref_docs/api-server-api-specification.md)를 참고하며 DB schema 자체는 backend 저장소의 migration/schema 문서가 source of truth다.
+
+## DB table inventory
+
+| Table | 목적 | Owner module | Soft delete | Migration |
+| --- | --- | --- | --- | --- |
+| 없음 | pfm-FE는 DB에 직접 연결하지 않음 | 해당 없음 | 해당 없음 | 해당 없음 |
+
+## 영속성 경계
+
+| 데이터 | Source of truth | pfm-FE 보관 방식 | 주의 |
+| --- | --- | --- | --- |
+| 사용자/role/email verification | PFM API server | current user DTO만 메모리/query cache | UI guard가 server authorization을 대체하지 않음 |
+| Access/refresh token | PFM auth service | browser `sessionStorage` | 실제 값 로그/문서/응답 예시에 노출 금지 |
+| Chat/session/simulation/job/result | PFM API server | 화면 state/query cache | API response 원본을 장기 저장하지 않음 |
+| CMS content/asset metadata | PFM API server | 화면 state/query cache | `public/`는 사용자 업로드 DB가 아님 |
+| Feedback form/column/row | PFM API server | 화면 state/query cache | soft delete는 backend가 수행 |
+| Manual/chat draft | browser storage | Zustand persisted state | server entity가 아님 |
+| VTK content | PFM/Lab result storage | browser memory LRU | localStorage/IndexedDB에 payload를 쓰지 않음 |
+| Language/cache preference | browser localStorage | 작은 JSON/string | 사용자 환경설정 |
+| CMSL Cluster mock | React state | persistence 없음 | credential/API/DB 전송 없음 |
+
+## Browser storage schema
+
+Browser storage는 관계형 DB가 아니며 FK, index, unique constraint 또는 transaction을 제공하지 않는다. 아래 shape는 frontend migration과 복구 동작을 위해 문서화한다.
+
+### `sessionStorage`: PFM 인증
+
+#### `access_token`
+
+| Field | Type | Required | Default | Index | Unique | 설명 |
+| --- | --- | --- | --- | --- | --- | --- |
+| value | string | token session에서 예 | 없음 | 아니오 | 아니오 | PFM bearer JWT. 현재 탭 session 범위 |
+
+#### `refresh_token`
+
+| Field | Type | Required | Default | Index | Unique | 설명 |
+| --- | --- | --- | --- | --- | --- | --- |
+| value | string | token session에서 예 | 없음 | 아니오 | 아니오 | Opaque refresh token. 현재 탭 session 범위 |
+
+#### `pfm_auth_session:{flag}`
+
+| Field | Type | Required | Default | Index | Unique | 설명 |
+| --- | --- | --- | --- | --- | --- | --- |
+| key suffix `flag` | string | 예 | 없음 | 아니오 | key unique | session에서 한 번만 보여야 하는 UI flag 이름 |
+| value | string enum | 예 | 없음 | 아니오 | 아니오 | 현재 `true`만 기록 |
+
+`beginSession()`과 `clearTokens()`는 token뿐 아니라 기존 `pfm_auth_session:*` flag를 함께 정리한다.
+
+### `sessionStorage`: `pfm-draft-store-v1`
+
+- Owner: `components/simulation/sessions/usePfmDraftStore.ts`
+- Zustand persisted version: `5`
+- TTL: 12시간(명시적 cleanup action이 실행될 때 적용)
+- Soft delete: 해당 없음; key/action으로 즉시 제거
+
+#### Root
+
+| Field | Type | Required | Default | 설명 |
+| --- | --- | --- | --- | --- |
+| `state.chatInputs` | object<string, PfmChatDraft> | 예 | `{}` | chat session별 미전송 입력 |
+| `state.recentSimulationFile` | PfmRecentSimulationFile 또는 null | 예 | `null` | 최근 generated/result 파일 |
+| `state.uncertainJobSubmissions` | object<string, PfmUncertainCreateMarker> | 예 | `{}` | simulation별 create 결과 불확실 marker |
+| `state.uncertainVisualizationCreations` | object<string, PfmUncertainCreateMarker> | 예 | `{}` | result별 create 결과 불확실 marker |
+| `version` | integer | 예 | `5` | Zustand migration version |
+
+#### `PfmChatDraft`
+
+| Field | Type | Required | Default | 설명 |
+| --- | --- | --- | --- | --- |
+| `value` | string | 예 | 없음 | 미전송 chat input; 빈 값이면 entry 삭제 |
+| `updatedAt` | integer | 예 | 현재 epoch ms | TTL 기준 |
+
+Map key는 chat session ID이며 새 session은 `__new-chat-session__`을 사용한다.
+
+#### `PfmRecentSimulationFile`
+
+| Field | Type | Required | Nullable | 설명 |
+| --- | --- | --- | --- | --- |
+| `simulationId` | string | 예 | 아니오 | 소유 simulation ID |
+| `resultId` | string | 아니오 | 예 | result excerpt이면 source result |
+| `fileId` | string | 예 | 아니오 | backend file ID 또는 local preview ID |
+| `name` | string | 예 | 아니오 | 표시 filename |
+| `source` | enum | 예 | 아니오 | `generated-input` 또는 `result-excerpt` |
+| `content` | string | 예 | 예 | 1 MiB 이하일 때만 원문, 초과하면 null |
+| `contentPersisted` | boolean | 예 | 아니오 | content 저장 여부 |
+| `contentLength` | integer | 예 | 아니오 | 원문 JS string 길이 |
+| `metadata` | object<string, string\|number\|boolean\|null> | 예 | 아니오 | 안전한 표시 metadata |
+| `updatedAt` | integer | 예 | 아니오 | epoch ms |
+
+#### `PfmUncertainCreateMarker`
+
+| Field | Type | Required | Nullable | 설명 |
+| --- | --- | --- | --- | --- |
+| `updatedAt` | integer | 예 | 아니오 | create attempt 시각 |
+| `knownJobIds` | string[] | 아니오 | 아니오 | Job submit 직전 존재한 Job ID deduplicated snapshot |
+
+Marker는 성공 resource가 아니라 reconciliation 필요 상태다. Marker만으로 POST 성공/실패를 단정하지 않는다.
+
+### `localStorage`: `pfm-parameter-draft-store-v1`
+
+- Owner: `components/simulation/sessions/usePfmParameterDraftStore.ts`
+- Zustand persisted version: `4`
+- TTL: 12시간
+- Migration: version 4 미만 draft는 `value=null` 의미 변경 때문에 폐기
+
+#### Root
+
+| Field | Type | Required | Default | 설명 |
+| --- | --- | --- | --- | --- |
+| `state.parameterDrafts` | object<string, PfmParameterDraft> | 예 | `{}` | simulation별 manual parameter draft |
+| `version` | integer | 예 | `4` | Zustand migration version |
+
+Map key는 simulation ID이고 생성 전 draft는 `__new-manual-simulation__`이다.
+
+#### `PfmParameterDraft`
+
+| Field | Type | Required | Nullable | 설명 |
+| --- | --- | --- | --- | --- |
+| `params` | EditableSimulationParameters | 예 | 아니오 | 편집 중 canonical input view model |
+| `updatedAt` | integer | 예 | 아니오 | epoch ms, TTL 기준 |
+
+#### `EditableSimulationParameters`
+
+| Field | Type | Required | Nullable | Enum/설명 |
+| --- | --- | --- | --- | --- |
+| `alloyType` | string | 예 | 예 | `aluminum`, `ndfeb`; 미선택 null |
+| `inputTemplate` | string | 예 | 예 | 선택 template; blank draft는 null |
+| `inputTemplateVersion` | string | 예 | 예 | template hash/version |
+| `parameterDictionaryVersion` | string | 예 | 아니오 | dictionary 호환성 확인 |
+| `parameters` | ManualSimulationParameterValue[] | 예 | 아니오 | parameter identity/value 목록 |
+
+#### `ManualSimulationParameterValue`
+
+| Field | Type | Required | Nullable | 설명 |
+| --- | --- | --- | --- | --- |
+| `parameterName` | string | 예 | 아니오 | Lab parameter 원형 이름 |
+| `occurrence` | integer | 예 | 아니오 | 1 이상의 동일 이름 occurrence |
+| `value` | string | 예 | 예 | 편집 literal; null은 template/case baseline 유지 |
+
+Draft는 server parameter entity가 아니다. 저장 성공 후 server response가 source of truth가 되고 관련 draft를 제거한다.
+
+### `localStorage`: VTK cache preference
+
+#### `pfm.vtk.cache-preferences.v2`
+
+| Field | Type | Required | Default | 범위/설명 |
+| --- | --- | --- | --- | --- |
+| `interval` | integer | 예 | `1` | 1 이상, cache/prefetch timestep 간격 |
+| `multiplier` | integer | 예 | `5` | 0~100, 앞/뒤 window 배수 |
+
+- Window capacity: `multiplier * 2 + 1`
+- Legacy read key: `pfm.vtk.cache-preferences.v1`
+- Legacy `previousSteps`, `nextSteps` 중 큰 값을 multiplier로 migration한다.
+- 실제 VTK response byte는 이 storage에 저장하지 않는다.
+
+### `localStorage`: `app-language`
+
+| Field | Type | Required | Default | Enum/설명 |
+| --- | --- | --- | --- | --- |
+| value | string | 아니오 | `en` | `en`, `ko`; document language에도 반영 |
+
+## Memory-only cache schema
+
+### VTK request/content cache
+
+| 항목 | 값 |
+| --- | --- |
+| Entry identity | result/field/timestep/`includePieces` 기준; derived field는 Dohyen source로 구분 |
+| Entry state | `loading`, `ready`, `error` |
+| Budget trigger | 250 MiB |
+| Cleanup target | 200 MiB |
+| Background warm target | 200 MiB |
+| Eviction | byte 기준 LRU |
+| Persistence | 없음; reload/tab 종료 시 소멸 |
+
+Cache entry 개수는 용량 판정에 사용하지 않는다. Root와 piece XML의 response byte metadata를 합산한다.
+
+## 관계와 cardinality
+
+Frontend browser storage에는 관계형 FK가 없다. 논리 관계만 다음과 같다.
+
+| From | To | Cardinality | Delete behavior | Notes |
+| --- | --- | --- | --- | --- |
+| chat draft key | PFM chat session ID | 0..1 draft / session | session delete 시 UI가 draft 정리 | DB FK 아님 |
+| parameter draft key | PFM simulation ID | 0..1 draft / simulation | save/delete/select flow에서 정리 | DB FK 아님 |
+| uncertain Job marker | PFM simulation ID | 0..1 marker / simulation | reconciliation 후 제거 | 성공 resource 아님 |
+| uncertain visualization marker | PFM result ID | 0..1 marker / result | reconciliation/확인 후 제거 | 성공 resource 아님 |
+| recent file | simulation/result/file ID | 최대 1개 global recent item | 새 item으로 교체 | 참조 무결성 없음 |
+
+## 인증/보안 저장 규칙
+
+- token은 `localStorage`, cookie, URL, persisted Zustand store에 복제하지 않는다.
+- token/credential을 console, error details, screenshot filename 또는 문서 예시에 기록하지 않는다.
+- refresh 실패/logout 시 access, refresh와 auth-session flag를 함께 제거한다.
+- 브라우저 storage는 XSS에 대한 secret vault가 아니다. CSP/입력 sanitization과 짧은 token lifetime은 backend/deployment에서 함께 관리해야 한다.
+- CMSL SSH password/OTP는 저장하거나 API로 보내지 않는다. 현재 form/mock state는 실제 인증 계약이 아니다.
+
+## Migration 규칙
+
+- 새 persisted field의 의미나 shape가 바뀌면 store version과 migration을 함께 변경한다.
+- 의미가 달라 안전한 변환이 불가능한 draft는 version migration에서 폐기한다.
+- storage key를 바꾸면 legacy read/cleanup 정책과 만료 동작을 문서화한다.
+- PFM backend table/schema 변경은 이 저장소에서 migration을 만들지 않고, 대응 DTO/API 문서만 갱신한다.
+- IndexedDB, Service Worker cache, browser cookie를 새 영속 경계로 도입하면 이 문서에 owner, schema, TTL, 삭제, 민감정보 정책을 추가한다.

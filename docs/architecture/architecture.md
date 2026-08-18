@@ -1,0 +1,229 @@
+# pfm-FE 아키텍처
+
+## 문서 목적과 기준
+
+이 문서는 `pfm-FE` 저장소가 실제로 소유하는 런타임 경계, 의존성 방향, 인증 및 외부 연동 방식을 설명하는 프로젝트 기준 문서다. 백엔드의 전체 REST/WebSocket 계약은 사용자 관리 참고자료인 [API 서버 명세](../../.codex/ref_docs/api-server-api-specification.md)를 따른다. 이 문서와 참고자료가 다르면 프런트엔드 구현 여부는 현재 소스가, upstream 계약은 참고자료가 기준이다.
+
+## 시스템 요약
+
+`pfm-FE`는 다음 기능을 한 Next.js 애플리케이션에서 제공한다.
+
+- CMSL 연구실 공개 사이트와 CMS 콘텐츠 조회
+- PFM 계정 신청, 로그인, 이메일 인증, 비밀번호 재설정
+- 채팅 기반/수동 파라미터 기반 시뮬레이션 작성과 실행
+- Job 실시간 모니터링, 결과 탐색, VTK 시각화와 파생 결과 생성
+- 관리자용 계정, 사용자, 시뮬레이션, CMS, 피드백 시트 관리
+- 로컬 또는 Vercel Python 런타임을 이용한 PyCalphad 가능한 상 계산
+- 현재 외부 계약이 없는 CMSL Cluster 입력 생성기와 Lab workspace mock
+
+## 기술 스택
+
+| 영역 | 구현 |
+| --- | --- |
+| Framework | Next.js 15 App Router, 일부 Vercel Functions (`api/`) |
+| UI | React 18, TypeScript, Tailwind CSS, shadcn/Radix UI |
+| Server state | TanStack Query |
+| Client state | React state, Zustand, `sessionStorage`, `localStorage` |
+| Visualization | vtk.js, Three.js |
+| Motion | Framer Motion, GSAP, Lenis |
+| Local calculation | Python 3, PyCalphad |
+| External AI | Google Gemini (`/api/chat`, 레거시) |
+| Deployment | Vercel |
+| Test | Vitest, Testing Library, Playwright 기반 QA runner |
+
+이 저장소에는 애플리케이션 DB나 ORM이 없다. 영속 도메인 데이터는 PFM API 서버가 소유하고, 브라우저에는 토큰·편집 초안·환경설정만 저장한다. 자세한 경계는 [DB/저장소 문서](../database/schema.md)를 참고한다.
+
+## 런타임 경계
+
+```text
+Browser
+  App Router page
+    -> page/feature component
+      -> feature hook or Zustand/TanStack Query
+        -> lib/api/* or lib/auth.ts
+          -> lib/apiClient.ts
+            -> same-origin /api/v1/*
+              -> Next.js catch-all proxy
+                -> PFM API server / Lab gateway
+
+Browser -> /api/phase-calculator/* -> Node child process or Vercel Python function -> PyCalphad
+Browser -> /api/chat -> Vercel Node function -> Gemini
+Browser -> EmailJS browser SDK (현재 공개 문의 폼의 명시적 예외)
+```
+
+### 브라우저/UI 계층
+
+- `app/**/page.tsx`는 URL 진입점과 화면 조립만 담당한다.
+- `components/pages/**`는 기능 단위 화면을 구성한다.
+- `components/simulation/**`, `components/node-monitoring/**`, `components/cms/**`는 도메인별 재사용 UI와 feature orchestration을 담당한다.
+- `hooks/**`와 feature hook은 서버 상태 조회, 비동기 lifecycle, 복잡한 UI 전이를 캡슐화한다.
+- `components/ui/**`는 도메인을 모르는 공통 primitive다.
+
+### API/Application 경계
+
+- `lib/api/*.ts`가 DTO, URL, query/body 변환, endpoint별 helper를 소유한다.
+- `lib/auth.ts`가 로그인/인증 관련 use case와 토큰 lifecycle 진입점을 소유한다.
+- `lib/apiClient.ts`가 인증 헤더, token refresh, timeout, 오류 정규화, same-origin URL 선택을 공통 처리한다.
+- UI 컴포넌트는 PFM endpoint를 직접 조립하지 않는다.
+- `app/api/v1/[...path]/route.ts`는 비즈니스 판단 없이 HTTP request/response를 upstream으로 전달한다.
+
+### 서버/인프라 경계
+
+- `app/api/health/route.ts`는 Lab health endpoint를 5초 제한으로 조회한다.
+- `app/api/phase-calculator/**`는 가능한 상 계산의 HTTP 경계다.
+- `lib/server/phaseCalculatorProcess.ts`는 로컬 Python child process lifecycle과 timeout/output 제한을 관리한다.
+- `api/phase_calculator.py`는 Vercel Python runtime adapter다.
+- `api/chat.js`는 Gemini SDK를 호출하는 레거시 serverless API다.
+
+## 의존성 방향
+
+허용되는 기본 방향은 다음과 같다.
+
+```text
+app page/layout
+  -> components/pages or route guard
+    -> feature components/hooks/stores
+      -> lib/api domain adapter
+        -> lib/apiClient
+          -> app/api route or external transport
+```
+
+| 호출자 | 호출 가능 | 금지/주의 |
+| --- | --- | --- |
+| `app/**` | page component, provider, route guard | 도메인 규칙과 API body 조립 |
+| `components/ui/**` | React/Radix/style utility | `lib/api`, auth, feature store 의존 |
+| Feature component | feature hook/store, `lib/api`의 좁은 helper | raw PFM URL 직접 호출 |
+| Feature hook/store | `lib/api`, pure mapper/helper | DOM 표현 책임 혼합 |
+| `lib/api/**` | `lib/apiClient`, DTO mapper | JSX와 화면 상태 |
+| Route handler | server adapter, upstream `fetch` | 사용자 workflow 상태와 UI 규칙 |
+| `lib/server/**` | Node/Python process 경계 | client component에서 import |
+
+현재 구현에는 두 가지 명시적 legacy 예외가 있다.
+
+1. `components/pages/public/ContactPage.tsx`가 EmailJS browser SDK를 직접 호출한다.
+2. `lib/api/legacySimulation.ts`는 `NEXT_PUBLIC_BACKEND_URL`로 레거시 backend에 직접 요청한다.
+
+신규 기능은 이 예외를 확장하지 않으며 `lib/api/*`와 same-origin proxy 경계를 사용한다.
+
+## 애플리케이션 조립
+
+`app/layout.tsx`는 전 페이지에 공통 metadata, font, Header, Footer, ScrollToTopButton을 적용한다. `app/providers.tsx`는 다음 provider를 조립한다.
+
+1. `QueryClientProvider`: 기본 `staleTime` 30초, window focus 자동 refetch 비활성화
+2. `LanguageProvider`: 영어/한국어 번역과 `app-language` 설정 관리
+3. `Toaster`: 전역 toast 렌더링
+
+`/simulation2`와 `/cmsl-cluster`의 nested layout은 모바일 viewport와 기능별 화면 컨테이너를 추가한다. 인증 자체는 middleware가 아니라 client route guard가 수행하며, 서버 API가 최종 권한 검사를 다시 수행해야 한다.
+
+## 인증 및 권한 아키텍처
+
+### 토큰 lifecycle
+
+1. 로그인 성공 시 access/refresh token을 현재 탭의 `sessionStorage`에 저장한다.
+2. JWT `exp`를 읽어 만료 60초 전에 proactive refresh를 예약한다.
+3. 보호 API는 `Authorization: Bearer`를 첨부한다.
+4. 응답에 `X-New-Access-Token`이 있으면 access token을 교체한다.
+5. 보호 API가 401이면 refresh 요청을 single-flight로 한 번 수행하고 원 요청을 한 번 재시도한다.
+6. refresh 실패 시 토큰을 지운다. logout은 서버 폐기를 best-effort로 호출한 뒤 항상 로컬 토큰을 제거한다.
+
+브라우저의 HTTP `/api/v1/*` 요청은 same-origin proxy를 사용한다. 현재 Job monitor도 이 HTTP 경로를 3초 간격으로 polling한다. Visualization WebSocket URL만 `lib/api/http.ts`가 configured PFM origin을 `ws:`/`wss:`로 바꾸어 직접 생성하며, 호출자가 필요한 인증 query를 전달할 수 있다. 실제 토큰은 로그나 문서 예시에 남기지 않는다.
+
+### UI 접근 경계
+
+| 경계 | UI 조건 | 실패 동작 |
+| --- | --- | --- |
+| `/simulation2/**` | access token 존재, `GET /auth/me` 성공, `emailVerified=true` | `/pfm_chat/login`으로 이동 |
+| 게시물 edit route | `role=admin` | anonymous login 안내, 비관리자 403 UI |
+| `/cmsl20043` | `role=admin`, `status=active` | 로그인/비활성/권한 오류 화면 |
+| CMSL Lab workspace | verified email, non-empty email, `admin` 또는 `kmu_cmsl` | `/cmsl-cluster`로 이동 |
+| Feedback mutation | `admin` 또는 `kmu_cmsl` | UI 비활성/오류 표시, 서버가 최종 403 |
+
+UI guard는 가시성과 이동을 제어할 뿐 authorization의 보안 경계가 아니다. PFM API 서버가 모든 보호 endpoint에서 인증과 권한을 다시 검증한다.
+
+## API와 네트워크 흐름
+
+### PFM REST proxy
+
+`app/api/v1/[...path]/route.ts`는 `GET`, `HEAD`, `POST`, `PATCH`, `PUT`, `DELETE`를 지원한다.
+
+- upstream origin 우선순위: `NEXT_PUBLIC_PFM_API_URL` → `NEXT_PUBLIC_PFM_API_BASE_URL`
+- 설정 값 끝의 `/`와 `/api/v1`은 제거한 뒤 원래 path/query를 붙인다.
+- request의 hop-by-hop header를 제거하고 나머지 header/body를 보존한다.
+- response body/status/header를 streaming하며 재압축으로 잘못된 길이가 전달되지 않도록 `content-encoding`, `content-length`, `transfer-encoding`을 제거한다.
+- origin 누락은 `500 CONFIGURATION_ERROR`, network 실패는 retryable `502 UPSTREAM_REQUEST_ERROR`다.
+- redirect는 자동 추적하지 않고 upstream 응답을 그대로 반환한다.
+
+### 오류와 retry
+
+`lib/apiClient.ts`는 오류를 `ApiError { status, code, message, details }`로 정규화한다. FastAPI 422 `detail[]`도 `VALIDATION_ERROR`와 camelCase field 정보로 변환하되 `parameters` 아래의 Lab parameter 이름은 원형을 보존한다.
+
+- retry 가능 기본 HTTP 상태: `408`, `425`, `429`, `500`, `502`, `503`, `504`
+- retry 금지 기본 HTTP 상태: `400`, `401`, `403`, `404`, `409`, `422`
+- server의 `details.retryable`이 있으면 그것이 최우선이다.
+- network `TypeError`와 timeout은 retry 가능, 사용자 abort는 retry 금지다.
+- 공통 최대 retry 판단 값은 2회이며 실제 재시도 횟수와 주기는 각 query/hook이 소유한다.
+
+## 서버 상태와 클라이언트 상태
+
+TanStack Query는 관리자, 실험 dashboard, node monitoring처럼 cache/refetch가 필요한 server state를 담당한다. `/simulation2` workflow의 연속 전이는 page와 feature hook이 관리하고, 복구가 필요한 draft만 Zustand로 저장한다.
+
+- 인증 token과 chat draft/불확실한 create marker: `sessionStorage`
+- 수동 parameter draft와 VTK cache 설정, 언어: `localStorage`
+- VTK XML payload: 메모리 byte-LRU(브라우저 저장소에 payload를 쓰지 않음)
+- PFM 도메인 resource: PFM API 서버가 source of truth
+
+상태 enum과 전이는 [상태 문서](state.md)에 정의한다.
+
+## 주요 외부 연동
+
+| 외부 시스템 | Adapter/진입점 | 계약과 실패 경계 |
+| --- | --- | --- |
+| PFM API server | `lib/api/*` → `lib/apiClient.ts` → `/api/v1/*` | 외부 명세 기준, proxy 500/502 정규화 |
+| Job monitor HTTP polling | `useJobMonitorSession.ts` → `lib/api/jobs.ts` | events/detail snapshot을 3초 간격으로 조회 |
+| Visualization WebSocket | `lib/api/visualizations.ts` | 직접 WSS, viewer HTTP 경로와 분리 |
+| Lab health | `/api/health` | 5초 timeout, JSON object가 아니면 502 |
+| PyCalphad | `/api/phase-calculator/*` → Python | 120초 process timeout, 입력/출력 크기 제한 |
+| Gemini | `/api/chat` | `GEMINI_API_KEY`, JSON 응답 강제, 레거시 전용 |
+| EmailJS | `ContactPage.tsx` | 공개 browser key 사용, 폼 성공/실패 UI |
+| Vercel Analytics | `app/layout.tsx` | Vercel 환경에서만 로드 |
+| CMSL SSH/Lab | `components/pages/cmsl-cluster/**` | 실제 API/credential 전송 없음, session UI mock |
+
+## 환경 변수
+
+`.env.example`은 배포/로컬 설정의 기본 목록이다. 아래의 `PFM_HEALTH_CHECK_URL`과 `PFM_PHASE_CALCULATOR_PYTHON`은 코드가 지원하지만 현재 예시 파일에는 없는 선택 override다. 실제 secret이나 credential은 문서, 로그, commit에 넣지 않는다.
+
+| 변수 | 노출 | 소비처 | 동작 |
+| --- | --- | --- | --- |
+| `NEXT_PUBLIC_PFM_API_URL` | browser/server | `lib/apiClient.ts`, PFM proxy | PFM origin의 우선 설정 |
+| `NEXT_PUBLIC_PFM_API_BASE_URL` | browser/server | 위와 동일 | 호환용 fallback |
+| `PFM_HEALTH_CHECK_URL` | server | `/api/health` | 미설정 시 `https://lab.cmsl-kookmin.com/health` |
+| `PFM_PHASE_CALCULATOR_PYTHON` | server | phase calculator process | Python executable override |
+| `NEXT_PUBLIC_EMAILJS_SERVICE_ID` | browser | Contact page | build와 문의 발송에 필요 |
+| `NEXT_PUBLIC_EMAILJS_TEMPLATE_ID` | browser | Contact page | build와 문의 발송에 필요 |
+| `NEXT_PUBLIC_EMAILJS_PUBLIC_KEY` | browser | Contact page | 공개 EmailJS key |
+| `GEMINI_API_KEY` | server | `/api/chat` | 없으면 500 configuration error |
+| `NEXT_PUBLIC_BACKEND_URL` | browser | legacy simulation adapter | 레거시 전용, 신규 사용 금지 |
+| `PFM_LOGIN_ID`, `PFM_LOGIN_PASSWORD` | local tooling | browser QA runner | 앱 runtime으로 전달하지 않는 localhost QA credential |
+| `VERCEL`, `VERCEL_ENV` | server platform | phase calculator route | Python Vercel function 사용 여부 |
+
+## 아키텍처 결정 기록
+
+| 결정 | 이유 | 영향 |
+| --- | --- | --- |
+| Browser PFM REST를 same-origin `/api/v1/*`로 고정 | CORS와 refresh 경로 불일치 방지 | HTTP는 catch-all proxy, Visualization WebSocket만 별도 직접 연결 |
+| PFM DTO를 `lib/api/*`가 소유 | UI와 transport 계약 분리 | component에서 raw endpoint 조립 금지 |
+| 토큰을 `sessionStorage`에 저장 | 탭 session 범위 유지 | 탭 간 자동 공유 없음, logout 시 즉시 제거 |
+| Job monitor는 generation-scoped HTTP polling | 오래된 비동기 응답이 새 Job 상태를 덮는 문제 방지 | 3초 주기, events `sync=true`, detail `sync=false` |
+| VTK cache를 byte budget으로 제한 | 큰 XML/root-piece payload가 브라우저 메모리를 고갈시키는 문제 방지 | 250 MiB trigger, 200 MiB cleanup target |
+| PyCalphad를 별도 process/runtime 경계에 배치 | Python 의존성과 Next UI 분리 | 로컬 child process와 Vercel function 두 실행 경로 |
+| 백엔드 전체 명세를 `.codex/ref_docs`로 분리 | frontend 소유 계약과 외부 계약 혼동 방지 | 루트 docs는 실제 frontend surface와 mapping만 문서화 |
+
+## 관련 문서
+
+- [디렉토리와 route](directory.md)
+- [컴포넌트/모듈 경계](component.md)
+- [상태와 전이](state.md)
+- [기능 흐름](flow.md)
+- [프런트엔드 endpoint index](../api/endpoints.md)
+- [프런트엔드 API 명세](../api/specification.md)
+- [DB 및 브라우저 저장소 경계](../database/schema.md)
