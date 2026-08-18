@@ -56,7 +56,6 @@ export function Navigation({ currentPage, currentPath }: NavigationProps) {
       label: t('nav.simulation.tools'),
       subItems: [
         { key: 'simulation2', path: '/simulation2', label: t('nav.simulation.chat') },
-        { key: 'cmsl-cluster', path: '/cmsl-cluster', label: t('nav.simulation.cluster') },
       ]
     },
   ];
@@ -119,7 +118,7 @@ export function Navigation({ currentPage, currentPath }: NavigationProps) {
                 id={`navigation-${item.key}-trigger`}
                 type="button"
                 className={`flex min-h-11 items-center gap-1 whitespace-nowrap px-2 py-4 text-base font-medium transition-all duration-200 motion-reduce:transition-none min-[1440px]:px-4 min-[1440px]:text-lg ${
-                  currentPage === item.key || (item.key === 'simulation' && (activePath === '/simulation2' || activePath.startsWith('/simulation2/') || activePath.startsWith('/cmsl-cluster')))
+                  currentPage === item.key || (item.key === 'simulation' && (activePath === '/simulation2' || activePath.startsWith('/simulation2/')))
                     ? 'text-primary bg-primary/5 border-b-2 border-primary'
                     : 'text-foreground hover:text-primary hover:bg-primary/5'
                 }`}
@@ -146,9 +145,7 @@ export function Navigation({ currentPage, currentPath }: NavigationProps) {
                   className="absolute left-0 top-full z-50 min-w-48 rounded-lg border border-border bg-background py-2 shadow-lg animate-in slide-in-from-top-2 duration-200 motion-reduce:animate-none"
                 >
                   {item.subItems.map((subItem, index) => {
-                    const isActiveSubItem = activePath === subItem.path || (
-                      subItem.path === '/cmsl-cluster' && activePath.startsWith('/cmsl-cluster/')
-                    );
+                    const isActiveSubItem = activePath === subItem.path;
 
                     return (
                       <button

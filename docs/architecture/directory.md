@@ -14,7 +14,7 @@
 | `lib/` | directory | API adapter, auth, permission, utility, server adapter | Application/Infrastructure | UI JSX를 두지 않음 |
 | `api/` | directory | Vercel Node/Python Functions | Server/HTTP | `chat.js`, `phase_calculator.py` |
 | `phase-calculator/` | directory | standalone PyCalphad 계산기 | Python domain/infrastructure | Next build와 별도 Python dependency |
-| `scripts/` | directory | boundary/회귀/QA 검사 | Tooling | runtime bundle에 포함하지 않음 |
+| `scripts/` | directory | 단일 회귀 검사와 browser QA 실행 | Tooling | runtime bundle에 포함하지 않음 |
 | `public/` | directory | image, texture, video, manifest 등 정적 asset | Static asset | 사용자 업로드 저장소가 아님 |
 | `docs/` | directory | 현재 프로젝트 명세 | Documentation | 구현과 함께 갱신 |
 | `.codex/ai_rule_developer/` | directory | 저장소 작업 규칙 | Governance | 프로젝트 명세가 아님 |
@@ -65,12 +65,8 @@
 | `/cmsl20043` | `AdminPage3` | active admin | 통합 관리자 UI |
 | `/cmsl2004` | redirect | admin target | `/cmsl20043?tab=cms-posts`로 이동 |
 | `/cmsl20042` | redirect | admin target | `/cmsl20043?tab=cms-content`로 이동 |
-| `/cmsl-cluster` | `ProtectedPfmRoute` + `CmslClusterGenerator` | verified account | 입력 생성기/mock workspace |
-| `/cmsl-cluster/lab` | `CmslClusterLabRoute` | verified `admin`/`kmu_cmsl` | session-scoped Lab mock |
-| `/cmsl-cluster/login` | `CmslClusterLoginPage` | public mock | 실제 인증 연동 없음 |
-| `/cmsl-cluster/admin` | `CmslClusterAdminPage` | public mock route | disabled admin placeholder, 실제 관리 API 없음 |
 
-`app/api/labserver/**`와 `app/pfm-input-file-generator/`는 현재 route file이 없는 빈 디렉토리이므로 공개 route로 간주하지 않는다.
+`app/api/labserver/**`는 현재 route file이 없는 빈 디렉토리이므로 공개 route로 간주하지 않는다.
 
 ### 프런트엔드 소유 HTTP route
 
@@ -106,7 +102,6 @@
 | `components/simulation/workbench/` | 3-column workbench shell/context | layout, sidebar, tabs, context panels |
 | `components/simulation/results/` | 결과 목록/탐색 orchestration | result explorer와 query hook |
 | `components/simulation/viewer/` | VTK 데이터/cache/render/control | `VtkResultViewer.tsx`, cache/data source, analysis |
-| `components/pages/cmsl-cluster/` | CMSL generator/Lab/SSH/VTK mock | 실제 credential/API 호출 없는 mock 기능 |
 | `components/reactbits/` | 시각 효과 component | blur, gradient, tilt, background effects |
 
 컴포넌트의 props와 소유 경계는 [컴포넌트 문서](component.md)를 따른다.
@@ -116,7 +111,6 @@
 | Path | 책임 |
 | --- | --- |
 | `hooks/useCmsAdminUser.ts` | CMS edit route의 admin 확인 |
-| `hooks/useLabServerAccess.ts` | Lab workspace 노출 조건 확인 |
 | `hooks/useLabHealthCheck.ts` | `/api/health` mutation state |
 | `hooks/useNodeMonitoringQueries.ts` | node count/CPU TanStack Query |
 | `hooks/use-mobile.ts` | responsive breakpoint |
@@ -147,7 +141,6 @@
 | `lib/api/health.ts` | Lab health response validator |
 | `lib/api/legacyAiChat.ts` | `/api/chat` 레거시 adapter |
 | `lib/api/legacySimulation.ts` | direct legacy simulation adapter, 신규 사용 금지 |
-| `lib/permissions/labServerAccess.ts` | Lab workspace visibility predicate |
 | `lib/server/phaseCalculatorProcess.ts` | Node child process adapter |
 
 ## Python phase calculator
@@ -167,15 +160,8 @@
 
 | Path | 책임 |
 | --- | --- |
-| `scripts/check-pfm-api-boundaries.mjs` | PFM API 호출 계층 검사 |
-| `scripts/check-circular-imports.mjs` | 순환 import 검사 |
-| `scripts/check-refactoring-change-groups.mjs` | 관련 변경 묶음 검사 |
-| `scripts/check-strict-scope-coverage.mjs` | strict TypeScript 대상 coverage |
-| `scripts/check-local-route-smoke.mjs` | 로컬 route smoke |
-| `scripts/check-w12-guards.mjs` | W12 guard/static gate |
-| `scripts/check-w12-full-regression.mjs` | 통합 정적/회귀 gate |
+| `scripts/regression-test.mjs` | 신규 기능은 전체 검사, 수정·삭제는 간소화 검사를 수행하는 단일 회귀 진입점 |
 | `scripts/run-claude-browser-qa.mjs` | Claude 기반 localhost browser QA runner |
-| `tsconfig.strict-scope.json` | 단계적 strict TypeScript 범위 |
 
 ## 파일 추가/이동 시 갱신 규칙
 
