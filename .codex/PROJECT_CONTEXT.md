@@ -57,7 +57,4 @@ app route/page
 
 ## 검증 선택
 
-- 문서·Codex 규칙만 변경: 선택 문서의 conflict marker/경로, Markdown 구조, hook test, `git diff --check`, 최종 status.
-- 코드/API 경계 변경: 관련 unit test와 필요한 boundary/type/lint 검사.
-- UI/route/auth/반응형/접근성/motion 변경: localhost browser QA로 render, interaction, viewport, keyboard/focus, console, network, screenshot 확인.
-- 넓은 test/build와 commit/push/deploy는 변경 위험 또는 명시적 요청이 있을 때만 수행한다.
+회귀 테스트의 실행 기준과 캡처 정책은 `.codex/codex_start_prompt.txt`의 단일 회귀 테스트 정책을 따른다. 프로젝트 소스·설정 변경은 `npm.cmd test`를 기본 진입점으로 사용한다.

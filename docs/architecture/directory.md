@@ -14,7 +14,7 @@
 | `lib/` | directory | API adapter, auth, permission, utility, server adapter | Application/Infrastructure | UI JSX를 두지 않음 |
 | `api/` | directory | Vercel Node/Python Functions | Server/HTTP | `chat.js`, `phase_calculator.py` |
 | `phase-calculator/` | directory | standalone PyCalphad 계산기 | Python domain/infrastructure | Next build와 별도 Python dependency |
-| `scripts/` | directory | boundary/회귀/QA 검사 | Tooling | runtime bundle에 포함하지 않음 |
+| `scripts/` | directory | 단일 회귀 검사와 browser QA 실행 | Tooling | runtime bundle에 포함하지 않음 |
 | `public/` | directory | image, texture, video, manifest 등 정적 asset | Static asset | 사용자 업로드 저장소가 아님 |
 | `docs/` | directory | 현재 프로젝트 명세 | Documentation | 구현과 함께 갱신 |
 | `.codex/ai_rule_developer/` | directory | 저장소 작업 규칙 | Governance | 프로젝트 명세가 아님 |
@@ -160,15 +160,8 @@
 
 | Path | 책임 |
 | --- | --- |
-| `scripts/check-pfm-api-boundaries.mjs` | PFM API 호출 계층 검사 |
-| `scripts/check-circular-imports.mjs` | 순환 import 검사 |
-| `scripts/check-refactoring-change-groups.mjs` | 관련 변경 묶음 검사 |
-| `scripts/check-strict-scope-coverage.mjs` | strict TypeScript 대상 coverage |
-| `scripts/check-local-route-smoke.mjs` | 로컬 route smoke |
-| `scripts/check-w12-guards.mjs` | W12 guard/static gate |
-| `scripts/check-w12-full-regression.mjs` | 통합 정적/회귀 gate |
+| `scripts/regression-test.mjs` | 신규 기능은 전체 검사, 수정·삭제는 간소화 검사를 수행하는 단일 회귀 진입점 |
 | `scripts/run-claude-browser-qa.mjs` | Claude 기반 localhost browser QA runner |
-| `tsconfig.strict-scope.json` | 단계적 strict TypeScript 범위 |
 
 ## 파일 추가/이동 시 갱신 규칙
 

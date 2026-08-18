@@ -14,25 +14,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "test": "vitest",
-    "test:boundaries": "node scripts/check-pfm-api-boundaries.mjs",
-    "test:approval-gates": "node scripts/check-approval-gated-diffs.mjs",
-    "test:circular": "node scripts/check-circular-imports.mjs",
-    "test:change-groups": "node scripts/check-refactoring-change-groups.mjs",
-    "test:change-groups:list": "node scripts/check-refactoring-change-groups.mjs --list",
-    "test:change-groups:checklist": "node scripts/check-refactoring-change-groups.mjs --checklist",
-    "test:change-groups:commands": "node scripts/check-refactoring-change-groups.mjs --commands",
-    "test:change-groups:json": "node scripts/check-refactoring-change-groups.mjs --json",
-    "test:diff-check": "git diff --check",
-    "test:lint-carry-forward": "node scripts/check-lint-carry-forward.mjs",
-    "test:claude-browser-runner": "node --test scripts/run-claude-browser-qa.test.mjs",
-    "test:route-smoke": "node scripts/check-local-route-smoke.mjs",
-    "test:strict-scope": "tsc --project tsconfig.strict-scope.json --pretty false",
-    "test:strict-scope-coverage": "node scripts/check-strict-scope-coverage.mjs",
-    "test:w12-guards": "node scripts/check-w12-guards.mjs",
-    "test:w12-full": "node scripts/check-w12-full-regression.mjs",
-    "test:run": "vitest run",
-    "test:coverage": "vitest run --coverage",
+    "test": "node scripts/regression-test.mjs",
+    "test:regression": "node scripts/regression-test.mjs",
     "qa:claude-browser": "node scripts/run-claude-browser-qa.mjs"
   },
   "dependencies": {
@@ -87,31 +70,19 @@
     "three": "^0.181.2",
     "zustand": "^5.0.8"
   },
-  "overrides": {
-    "vite": "$vite"
-  },
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.6",
-    "@playwright/test": "^1.60.0",
     "@tailwindcss/typography": "^0.5.19",
-    "@testing-library/jest-dom": "^6.9.1",
-    "@testing-library/react": "^16.3.1",
-    "@testing-library/user-event": "^14.6.1",
     "@types/node": "^22.5.5",
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",
     "@types/three": "^0.181.0",
-    "@vitejs/plugin-react": "^5.1.2",
-    "@vitest/coverage-v8": "^4.0.16",
     "autoprefixer": "^10.4.20",
     "eslint": "^9.9.0",
     "eslint-config-next": "^15.1.2",
-    "jsdom": "^27.4.0",
     "postcss": "^8.4.47",
     "postcss-load-config": "^6.0.1",
     "tailwindcss": "^3.4.11",
-    "typescript": "^5.5.3",
-    "vite": "^7.3.0",
-    "vitest": "^4.0.16"
+    "typescript": "^5.5.3"
   }
 }

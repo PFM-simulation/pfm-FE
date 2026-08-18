@@ -137,8 +137,8 @@ export function buildClaudePrompt({ targetUrl, task }) {
     '1440x900과 390x844 viewport에서 렌더링과 핵심 상호작용을 확인하라.',
     '키보드 이동과 focus, console error, 실패한 network request를 확인하라.',
     'Cookie, Authorization, token, 계정 식별자, 개인 정보는 읽거나 출력하지 마라.',
-    '대표 screenshot은 test-results/claude-browser 아래에 저장하라.',
-    '마지막 보고에는 route/viewport/interaction/keyboard-focus/console/network/screenshot을 각각 Pass, Fail, Blocked로 구분하라.',
+    '화면 캡처는 검증 중에만 확인하고 파일이나 디렉토리로 저장하지 마라.',
+    '마지막 보고에는 route/viewport/interaction/keyboard-focus/console/network/capture를 각각 Pass, Fail, Blocked로 구분하라.',
   ].join('\n');
 }
 
