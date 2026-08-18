@@ -71,6 +71,7 @@ import {
   AdminGuardMessage,
 } from '@/components/pages/admin/adminGuardPresenters';
 import { useNodeMonitoringQueries } from '@/hooks/useNodeMonitoringQueries';
+import { useLabHealthCheck } from '@/hooks/useLabHealthCheck';
 import {
   formatAdminError,
 } from '@/components/pages/admin/adminSharedPresenters';
@@ -345,6 +346,13 @@ export function AdminPage3() {
   const canUseAdmin =
     meQuery.data?.role === 'admin' && meQuery.data?.status === 'active';
   const nodeMonitoringQueries = useNodeMonitoringQueries(canUseAdmin && activeTab === 'overview');
+  const labHealthCheck = useLabHealthCheck();
+  const { refetchAll: refetchNodeMonitoring } = nodeMonitoringQueries;
+  const { check: checkLabHealth } = labHealthCheck;
+  const handleOverviewRefresh = useCallback(() => {
+    refetchNodeMonitoring();
+    checkLabHealth();
+  }, [checkLabHealth, refetchNodeMonitoring]);
 
   const accountRequestsQuery = useQuery({
     queryKey: buildAdminQueryKeys.accountRequests(accountQueryParams),
@@ -1214,7 +1222,7 @@ export function AdminPage3() {
             variant="outline"
             onClick={() => {
               if (activeTab === 'overview') {
-                nodeMonitoringQueries.refetchAll();
+                handleOverviewRefresh();
               }
               if (activeTab === 'account-requests') {
                 accountRequestsQuery.refetch();
@@ -1262,8 +1270,9 @@ export function AdminPage3() {
           <AdminOverviewPanel
             count={nodeMonitoringQueries.count}
             cpuUsage={nodeMonitoringQueries.cpuUsage}
-            isRefreshing={nodeMonitoringQueries.isRefreshing}
-            onRefresh={nodeMonitoringQueries.refetchAll}
+            isRefreshing={nodeMonitoringQueries.isRefreshing || labHealthCheck.isChecking}
+            onRefresh={handleOverviewRefresh}
+            healthStatus={labHealthCheck.status}
           />
         </TabsContent>
 
