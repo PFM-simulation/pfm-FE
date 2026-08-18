@@ -139,9 +139,7 @@ describe('admin tab presenters', () => {
       />,
     );
 
-    expect(screen.getByRole('status', { name: 'Health Check: Refresh 필요' })).toHaveTextContent(
-      'Refresh 필요',
-    );
+    expect(screen.getByRole('status', { name: 'Health Check: 확인 전' })).not.toHaveTextContent(/\S/);
   });
 
   it('emits account request review and pagination intents', () => {
