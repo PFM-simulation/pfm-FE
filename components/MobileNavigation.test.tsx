@@ -148,7 +148,7 @@ describe('MobileNavigation language switch', () => {
     await waitFor(() => expect(screen.getByRole('link', { name: 'CMSL Home' })).toHaveFocus());
   });
 
-  it('removes Login and navigates to the protected CMSL Cluster entry', async () => {
+  it('omits the retired CMSL Cluster entry and navigates to PFM AI Chat', async () => {
     const user = userEvent.setup();
     render(
       <LanguageProvider>
@@ -160,8 +160,9 @@ describe('MobileNavigation language switch', () => {
     await user.click(screen.getByRole('button', { name: 'PFM Tools' }));
 
     expect(screen.queryByRole('button', { name: 'Login' })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'CMSL Cluster' }));
+    expect(screen.queryByRole('button', { name: 'CMSL Cluster' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'PFM AI Chat' }));
 
-    expect(mockNavigation.push).toHaveBeenCalledWith('/cmsl-cluster');
+    expect(mockNavigation.push).toHaveBeenCalledWith('/simulation2');
   });
 });

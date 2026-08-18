@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, within } from '@testing-library/react';
+import { cleanup, render, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { Header } from '@/components/layout/Header';
@@ -102,43 +102,5 @@ describe('Header navigation CSS consistency', () => {
 
     expect(pfmSessionActions).toHaveClass('w-12', 'flex-none', 'min-[1440px]:w-24');
     expect(within(pfmSessionActions!).getByRole('button', { name: 'Log out' })).toBeInTheDocument();
-  });
-
-  it('shows the shared logout action on protected CMSL Cluster routes only', () => {
-    mockNavigation.pathname = '/cmsl-cluster';
-    const cluster = render(
-      <LanguageProvider>
-        <Header />
-      </LanguageProvider>,
-    );
-    const clusterSessionActions = cluster.container.querySelector<HTMLElement>('[data-site-header-session-actions="true"]');
-    const clusterLogout = within(clusterSessionActions!).getByRole('button', { name: 'Log out' });
-
-    fireEvent.click(clusterLogout);
-    expect(mockAuth.logout).toHaveBeenCalledTimes(1);
-
-    cleanup();
-    mockNavigation.pathname = '/cmsl-cluster/lab';
-    const lab = render(
-      <LanguageProvider>
-        <Header />
-      </LanguageProvider>,
-    );
-    const labSessionActions = lab.container.querySelector<HTMLElement>('[data-site-header-session-actions="true"]');
-
-    expect(within(labSessionActions!).getByRole('button', { name: 'Log out' })).toBeInTheDocument();
-
-    for (const pathname of ['/cmsl-cluster/login', '/cmsl-cluster/admin']) {
-      cleanup();
-      mockNavigation.pathname = pathname;
-      const placeholderRoute = render(
-        <LanguageProvider>
-          <Header />
-        </LanguageProvider>,
-      );
-      const placeholderSessionActions = placeholderRoute.container.querySelector<HTMLElement>('[data-site-header-session-actions="true"]');
-
-      expect(placeholderSessionActions).toBeEmptyDOMElement();
-    }
   });
 });

@@ -24,7 +24,6 @@
 | Manual/chat draft | browser storage | Zustand persisted state | server entity가 아님 |
 | VTK content | PFM/Lab result storage | browser memory LRU | localStorage/IndexedDB에 payload를 쓰지 않음 |
 | Language/cache preference | browser localStorage | 작은 JSON/string | 사용자 환경설정 |
-| CMSL Cluster mock | React state | persistence 없음 | credential/API/DB 전송 없음 |
 
 ## Browser storage schema
 
@@ -200,7 +199,6 @@ Frontend browser storage에는 관계형 FK가 없다. 논리 관계만 다음�
 - token/credential을 console, error details, screenshot filename 또는 문서 예시에 기록하지 않는다.
 - refresh 실패/logout 시 access, refresh와 auth-session flag를 함께 제거한다.
 - 브라우저 storage는 XSS에 대한 secret vault가 아니다. CSP/입력 sanitization과 짧은 token lifetime은 backend/deployment에서 함께 관리해야 한다.
-- CMSL SSH password/OTP는 저장하거나 API로 보내지 않는다. 현재 form/mock state는 실제 인증 계약이 아니다.
 
 ## Migration 규칙
 

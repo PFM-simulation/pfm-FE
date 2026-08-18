@@ -79,7 +79,7 @@ describe('Navigation keyboard access', () => {
     expect(screen.getByRole('group', { name: 'PFM Tools' })).toBeInTheDocument();
   });
 
-  it('includes CMSL Cluster in PFM Tools navigation', async () => {
+  it('keeps PFM AI Chat and omits the retired CMSL Cluster destination', async () => {
     const user = userEvent.setup();
     render(
       <LanguageProvider>
@@ -98,8 +98,9 @@ describe('Navigation keyboard access', () => {
     simulationTrigger.focus();
     await user.keyboard('{ArrowDown}');
     expect(screen.queryByRole('button', { name: 'Login' })).not.toBeInTheDocument();
-    await user.click(await screen.findByRole('button', { name: 'CMSL Cluster' }));
+    expect(screen.queryByRole('button', { name: 'CMSL Cluster' })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'PFM AI Chat' }));
 
-    expect(push).toHaveBeenCalledWith('/cmsl-cluster');
+    expect(push).toHaveBeenCalledWith('/simulation2');
   });
 });

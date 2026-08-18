@@ -189,6 +189,5 @@
 ## 목록 제외 기준
 
 - `app/api/labserver/**`는 handler file이 없어 endpoint가 아니다.
-- `/cmsl-cluster/**`의 SSH/Job/result는 mock이며 네트워크 endpoint가 없다.
 - `lib/api/legacySimulation.ts`의 외부 `/api/run-simulation`과 `/api/ws/status/{taskId}`는 pfm-FE 소유 endpoint가 아니며 신규 코드에서 사용하지 않는다.
 - PFM upstream에 존재하지만 현재 frontend adapter가 참조하지 않는 endpoint는 위 mapping 목록에 추가하지 않는다.

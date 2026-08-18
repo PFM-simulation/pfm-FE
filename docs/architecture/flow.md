@@ -57,20 +57,19 @@
 ## 3. 보호 route와 권한 판정
 
 - Actor: PFM 사용자 또는 관리자
-- Entry point: `/simulation2/**`, board edit route, `/cmsl20043`, `/cmsl-cluster/lab`
+- Entry point: `/simulation2/**`, board edit route, `/cmsl20043`
 - Preconditions: route별 조건
 
 ### Steps
 
 1. UI guard가 access token 존재를 확인한다.
 2. token이 있으면 `GET /api/v1/auth/me`로 현재 계정을 확인한다.
-3. simulation guard는 `emailVerified=true`, admin guard는 `role=admin`과 active status, Lab guard는 verified email과 `admin|kmu_cmsl`을 검사한다.
+3. simulation guard는 `emailVerified=true`, admin guard는 `role=admin`과 active status를 검사한다.
 4. 확인 중에는 protected child 대신 loading fallback을 렌더한다.
 5. 조건을 만족할 때만 child에 typed `AuthUser`를 전달한다.
 
 - Validation: UI 조건은 visibility용이며 API 서버 권한 검사가 최종이다.
 - Error state: anonymous redirect, forbidden UI, timeout/error UI를 구분한다.
-- Permission behavior: 권한이 없는 Lab route는 `/cmsl-cluster`로 숨김 이동한다.
 - Retry/recovery: CMS edit admin 확인은 8초 timeout; 사용자는 재진입/새로고침으로 복구한다.
 - Side effects: invalid auth response 시 token 제거 가능.
 - Related API: `GET /api/v1/auth/me`
@@ -364,27 +363,6 @@
 - Side effects: EmailJS 외부 전송. PFM DB 변경 없음.
 
 이 흐름은 현재 component에서 외부 SDK를 직접 호출하는 legacy 예외다. 신규 외부 연동은 client/adapter 경계로 분리한다.
-
-## 16. CMSL Cluster mock
-
-- Actor: verified PFM 사용자; Lab workspace는 `admin|kmu_cmsl`
-- Entry point: `/cmsl-cluster`, `/cmsl-cluster/lab`
-- Preconditions: PFM auth guard
-
-### Steps
-
-1. generator가 local draft로 alloy/phase/process/domain/output 값을 편집한다.
-2. preview를 client에서 계산해 표시한다.
-3. SSH dialog는 session identity와 mock 상태만 전환한다.
-4. Lab workspace는 mock experiment/visualization state를 사용한다.
-5. VTK mock data source가 network 없이 viewer-compatible 데이터를 생성한다.
-
-- Validation: 입력 form 수준의 local validation만 존재한다.
-- Empty state: 실제 사용자/Job/원격 파일 목록은 없음.
-- Error state: integration unavailable 안내; 가짜 성공 응답을 만들지 않는다.
-- Permission: Lab route visibility만 PFM role/email로 제한, mock admin route는 실제 보안 경계가 아니다.
-- Retry/recovery: 없음. 외부 계약이 정의되기 전까지 network retry를 추가하지 않는다.
-- Side effects: session React state만 변경. credential 저장/전송 없음.
 
 ## 공통 실패 처리 원칙
 

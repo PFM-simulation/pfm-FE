@@ -12,7 +12,6 @@
 | Recoverable draft | Zustand stores | browser storage | 예 | chat/parameter draft, uncertain create marker |
 | Viewer cache | VTK hooks/providers | browser memory | 아니오 | timestep XML, parsed model, load status |
 | User preference | provider/hook | `localStorage` | 예 | language, VTK cache interval/multiplier |
-| Mock state | CMSL Cluster components | React state | 아니오 | SSH/experiment mock lifecycle |
 
 UI는 backend resource status를 임의로 확정하지 않는다. create/update response 또는 후속 조회가 성공했을 때만 server state를 갱신한다.
 
@@ -31,7 +30,7 @@ UI는 backend resource status를 임의로 확정하지 않는다. create/update
 | User status | `active` | 로그인/보호 기능 사용 가능 | 활성 |
 |  | `inactive` | 보호 기능 차단 | 비활성 |
 
-`emailVerified`는 별도 boolean이다. `/simulation2` guard는 token뿐 아니라 `emailVerified=true`도 요구한다. Lab workspace는 여기에 non-empty email과 `admin` 또는 `kmu_cmsl` role을 추가로 요구한다.
+`emailVerified`는 별도 boolean이다. `/simulation2` guard는 token뿐 아니라 `emailVerified=true`도 요구한다.
 
 ### Chat
 
@@ -131,9 +130,6 @@ Export terminal 상태는 `completed`, `failed`, `cancelled`, `expired`다.
 | Language | `en`, `ko` | `LanguageProvider` |
 | Manual alloy type | `aluminum`, `ndfeb` | simulation adapter |
 | CMS resource | `notices`, `gallery`, `publications`, `projects`, `members`, `alumni`, `popups` | CMS adapter |
-| CMSL SSH mock | `disconnected`, `code-sent`, `connected` | Lab mock |
-| CMSL experiment mock | `idle`, `running`, `stopped` | Lab mock |
-| CMSL visualization mode | `timeline`, `single-file` | Lab mock |
 
 ## 상태 전이
 

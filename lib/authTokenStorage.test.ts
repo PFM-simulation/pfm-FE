@@ -54,23 +54,23 @@ describe('authTokenStorage', () => {
       refreshToken: 'refresh-1',
     });
 
-    expect(authTokenStorage.claimSessionFlag('cmsl-cluster.ssh-prompt')).toBe(true);
-    expect(authTokenStorage.claimSessionFlag('cmsl-cluster.ssh-prompt')).toBe(false);
-    expect(sessionStorage.getItem(`${PFM_AUTH_SESSION_STATE_PREFIX}cmsl-cluster.ssh-prompt`)).toBe('true');
+    expect(authTokenStorage.claimSessionFlag('welcome-notice')).toBe(true);
+    expect(authTokenStorage.claimSessionFlag('welcome-notice')).toBe(false);
+    expect(sessionStorage.getItem(`${PFM_AUTH_SESSION_STATE_PREFIX}welcome-notice`)).toBe('true');
 
     authTokenStorage.clearTokens();
 
-    expect(sessionStorage.getItem(`${PFM_AUTH_SESSION_STATE_PREFIX}cmsl-cluster.ssh-prompt`)).toBeNull();
+    expect(sessionStorage.getItem(`${PFM_AUTH_SESSION_STATE_PREFIX}welcome-notice`)).toBeNull();
   });
 
   it('starts a fresh UI session on a new login but preserves it during token refresh', () => {
     authTokenStorage.beginSession({ accessToken: 'access-1', refreshToken: 'refresh-1' });
-    authTokenStorage.claimSessionFlag('cmsl-cluster.ssh-prompt');
+    authTokenStorage.claimSessionFlag('welcome-notice');
 
     authTokenStorage.writeTokens({ accessToken: 'access-2', refreshToken: 'refresh-2' });
-    expect(authTokenStorage.claimSessionFlag('cmsl-cluster.ssh-prompt')).toBe(false);
+    expect(authTokenStorage.claimSessionFlag('welcome-notice')).toBe(false);
 
     authTokenStorage.beginSession({ accessToken: 'access-3', refreshToken: 'refresh-3' });
-    expect(authTokenStorage.claimSessionFlag('cmsl-cluster.ssh-prompt')).toBe(true);
+    expect(authTokenStorage.claimSessionFlag('welcome-notice')).toBe(true);
   });
 });

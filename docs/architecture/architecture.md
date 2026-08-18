@@ -14,7 +14,6 @@
 - Job 실시간 모니터링, 결과 탐색, VTK 시각화와 파생 결과 생성
 - 관리자용 계정, 사용자, 시뮬레이션, CMS, 피드백 시트 관리
 - 로컬 또는 Vercel Python 런타임을 이용한 PyCalphad 가능한 상 계산
-- 현재 외부 계약이 없는 CMSL Cluster 입력 생성기와 Lab workspace mock
 
 ## 기술 스택
 
@@ -113,7 +112,7 @@ app page/layout
 2. `LanguageProvider`: 영어/한국어 번역과 `app-language` 설정 관리
 3. `Toaster`: 전역 toast 렌더링
 
-`/simulation2`와 `/cmsl-cluster`의 nested layout은 모바일 viewport와 기능별 화면 컨테이너를 추가한다. 인증 자체는 middleware가 아니라 client route guard가 수행하며, 서버 API가 최종 권한 검사를 다시 수행해야 한다.
+`/simulation2`의 nested layout은 모바일 viewport와 기능별 화면 컨테이너를 추가한다. 인증 자체는 middleware가 아니라 client route guard가 수행하며, 서버 API가 최종 권한 검사를 다시 수행해야 한다.
 
 ## 인증 및 권한 아키텍처
 
@@ -135,7 +134,6 @@ app page/layout
 | `/simulation2/**` | access token 존재, `GET /auth/me` 성공, `emailVerified=true` | `/pfm_chat/login`으로 이동 |
 | 게시물 edit route | `role=admin` | anonymous login 안내, 비관리자 403 UI |
 | `/cmsl20043` | `role=admin`, `status=active` | 로그인/비활성/권한 오류 화면 |
-| CMSL Lab workspace | verified email, non-empty email, `admin` 또는 `kmu_cmsl` | `/cmsl-cluster`로 이동 |
 | Feedback mutation | `admin` 또는 `kmu_cmsl` | UI 비활성/오류 표시, 서버가 최종 403 |
 
 UI guard는 가시성과 이동을 제어할 뿐 authorization의 보안 경계가 아니다. PFM API 서버가 모든 보호 endpoint에서 인증과 권한을 다시 검증한다.
@@ -186,7 +184,6 @@ TanStack Query는 관리자, 실험 dashboard, node monitoring처럼 cache/refet
 | Gemini | `/api/chat` | `GEMINI_API_KEY`, JSON 응답 강제, 레거시 전용 |
 | EmailJS | `ContactPage.tsx` | 공개 browser key 사용, 폼 성공/실패 UI |
 | Vercel Analytics | `app/layout.tsx` | Vercel 환경에서만 로드 |
-| CMSL SSH/Lab | `components/pages/cmsl-cluster/**` | 실제 API/credential 전송 없음, session UI mock |
 
 ## 환경 변수
 
