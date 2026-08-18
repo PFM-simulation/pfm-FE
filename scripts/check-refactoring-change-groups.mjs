@@ -18,7 +18,7 @@ const GIT_ADD_CHUNK_SIZE = 16;
  * @param {string[]} args
  */
 function gitLines(args) {
-  const output = execFileSync('git', args, {
+  const output = execFileSync('git', ['-c', 'core.quotepath=false', ...args], {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'ignore'],
   });
@@ -68,13 +68,18 @@ const groups = [
     ],
   },
   {
-    id: 'refactoring-docs',
+    id: 'repository-maintenance',
     checklist: [
-      'npm.cmd run test:w12-guards',
-      'npm.cmd run test:change-groups:list',
+      'node --test .codex/hooks/project-prompt-engineer.test.mjs',
       'npm.cmd run test:diff-check',
     ],
-    patterns: [/^\.codex\/ref_docs\/refactoring\/.+\.md$/],
+    patterns: [
+      /^\.codex\/(PROJECT_CONTEXT\.md|codex_start_prompt\.txt|hooks\.json|hooks\/.+|ai_rule_developer\/.+\.md|ref_docs\/.+)$/,
+      /^\.sidequest\/.+$/,
+      /^CLAUDE\.md$/,
+      /^C.*tempfilelist\.txt$/,
+      /^docs\/(?!architecture\/(?:architecture|component|directory|flow|state)\.md$).+\.md$/,
+    ],
   },
   {
     id: 'components-structure-cleanup',
@@ -102,9 +107,7 @@ const groups = [
       /^components\/pages\/public\/(AlumniPage|BiodegradableAlloysPage|CastingAlloysPage|ContactPage|HomePage|IntroductionPage|MembersPage|ProfessorPage|ProjectsPage|PublicationsPage|RealScalePfmResearchPage|ThinFilmsPage)\.tsx$/,
       /^components\/pages\/simulation\/(PFMSimulationPage|SimulationPage)\.tsx$/,
       /^components\/simulation\/[^/]+(\.test)?\.(ts|tsx)$/,
-      /^docs\/api\/frontend-backend-api-map\.md$/,
-      /^docs\/architecture\/(architecture|component|refactoring-gate-decisions-2026-06-13|refactoring-helper-boundaries|state)\.md$/,
-      /^docs\/refactoring-improvement-analysis-2026-06-15\.md$/,
+      /^docs\/architecture\/(architecture|component|state)\.md$/,
     ],
   },
   {
@@ -194,7 +197,7 @@ const groups = [
       /^api\/chat(\.test)?\.(js|ts)$/,
       /^lib\/api\/legacy(AiChat|Adapters|Simulation)(\.test)?\.ts$/,
       /^declarations\.d\.ts$/,
-      /^docs\/architecture\/(directory|query-policy)\.md$/,
+      /^docs\/architecture\/directory\.md$/,
       /^eslint\.config\.mjs$/,
       /^next\.config\.ts$/,
       /^tailwind\.config\.ts$/,
@@ -218,9 +221,9 @@ const finalChecklist = [
 /** @type {Array<[string, string]>} */
 const expectedGroupSamples = [
   ['package.json', 'w0-w12-verification'],
+  ['.codex/PROJECT_CONTEXT.md', 'repository-maintenance'],
   ['scripts/check-approval-gated-diffs.mjs', 'w0-w12-verification'],
   ['scripts/check-strict-scope-coverage.mjs', 'w0-w12-verification'],
-  ['.codex/ref_docs/refactoring/w12-completion-audit.md', 'refactoring-docs'],
   ['lib/api/admin.ts', 'w2-w3-api-dto-mappers'],
   ['lib/api/cms.ts', 'w2-w3-api-dto-mappers'],
   ['components/pages/simulation/simulation2/workflowTypes.ts', 'w2-w3-api-dto-mappers'],

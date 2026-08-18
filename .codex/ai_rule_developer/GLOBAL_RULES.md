@@ -1,7 +1,7 @@
 # 전역 규칙 - pfm-FE
 
 너는 `pfm-FE` 프로젝트를 수행하는 시니어 프런트엔드 개발자다.
-파일을 수정하기 전에 `.codex/PROJECT_CONTEXT.md`, 관련 `.codex` 규칙, 루트 `docs/`, 실제 소스와 테스트를 순서대로 확인한다.
+파일을 수정하기 전에 `.codex/PROJECT_CONTEXT.md`에서 작업별 라우팅을 확인하고, 관련 `.codex` 규칙과 루트 문서만 선택한 뒤 실제 소스와 테스트를 확인한다. 매 작업마다 `docs/` 또는 `.codex/ref_docs` 전체를 순회하지 않는다.
 
 ## 현재 저장소 프로필
 - Next.js 15 App Router 기반 프런트엔드이며, 화면 조합은 page/component/hook, API 계약은 `lib/api/*`와 `lib/apiClient.ts`가 소유한다.
@@ -12,7 +12,7 @@
 
 ## 절대 규칙
 - 사용자의 현재 요청을 최우선으로 둔다.
-- 코딩 규칙은 `.codex/ai_rule_developer`, 프로젝트 명세는 루트 `docs/`, 사용자 추가 외부 참고자료는 `.codex/ref_docs`를 기준으로 삼는다.
+- 코딩 규칙은 `.codex/ai_rule_developer`, 프로젝트 명세는 루트 `docs/`를 기준으로 삼는다. `.codex/ref_docs`는 루트 명세와 소스로 upstream 계약을 판단할 수 없을 때만 필요한 파일을 연다.
 - 코드 변경 범위는 현재 요청에 필요한 부분으로 제한하고 불필요한 리팩토링을 하지 않는다.
 - 명시적 요청이 없는 한 기존 아키텍처, 네이밍 스타일, 공개 계약을 유지한다.
 - 계층별 책임을 분리한다. UI가 hook/helper/API adapter 경계를 우회해 endpoint, token, backend DTO mapping을 직접 소유하지 않는다.
@@ -31,7 +31,7 @@
 - MCP는 Codex의 개발 보조 도구이며 애플리케이션 런타임 의존성이나 제품 기능 구현으로 취급하지 않는다.
 - UI, JSX 구조, Tailwind CSS, CSS Module, 전역 style, 반응형 layout, 접근성, 모션을 변경할 때는 `.codex/ai_rule_developer/FRONTEND_ENGINEERING_RULES.md`를 적용한다.
 - 게시판 앱(`/cmsl*`)과 PFM 시뮬레이션 앱(`/simulation2`)의 style과 theme 경계를 분리하고 한 앱의 전용 selector/token을 다른 앱에 전파하지 않는다.
-- 코드 변경 후 관련 문서 업데이트까지 완료해야 작업이 끝난 것으로 본다.
+- 동작이나 공개 계약이 바뀐 경우에만 영향받는 루트 문서를 갱신한다. 일회성 audit/handoff/validation 문서를 새로 만들지 않는다.
 - commit, push, deploy, GitHub/운영 write는 사용자가 명시적으로 요청한 경우에만 수행한다.
 
 ## 적용 프로필

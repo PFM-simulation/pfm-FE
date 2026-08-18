@@ -2,8 +2,7 @@ import { isAbsolute, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HOOK_EVENT_NAME = "UserPromptSubmit";
-const OUTPUT_MARKER = "[PFM-FE 개선 프롬프트]";
-const MAX_PROMPT_PREVIEW_CHARACTERS = 6000;
+const OUTPUT_MARKER = "[PFM-FE 작업 가드]";
 const PROJECT_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const CODEX_SLASH_COMMANDS = new Set([
   "/clear",
@@ -123,34 +122,6 @@ const TASK_RULES = [
   },
 ];
 
-function maskSensitiveValues(value) {
-  return value
-    .replace(/\bsk-[A-Za-z0-9_-]{12,}\b/g, "sk-[REDACTED]")
-    .replace(/\b(Bearer)\s+[A-Za-z0-9._~+/=-]+/gi, "$1 [REDACTED]")
-    .replace(
-      /\b(api[_-]?key|access[_-]?token|password|secret)\s*[:=]\s*("[^"]*"|'[^']*'|[^\s,;]+)/gi,
-      "$1=[REDACTED]",
-    );
-}
-
-function createPromptPreview(prompt) {
-  const maskedPrompt = maskSensitiveValues(prompt.trim());
-  const characters = Array.from(maskedPrompt);
-
-  if (characters.length <= MAX_PROMPT_PREVIEW_CHARACTERS) {
-    return maskedPrompt;
-  }
-
-  return `${characters.slice(0, MAX_PROMPT_PREVIEW_CHARACTERS).join("")}\n…(긴 원본 요청은 채팅의 원문을 기준으로 계속 적용)`;
-}
-
-function toBlockQuote(value) {
-  return value
-    .split(/\r?\n/)
-    .map((line) => `> ${line}`)
-    .join("\n");
-}
-
 function includesKeyword(prompt, keyword) {
   return prompt.toLocaleLowerCase("ko-KR").includes(keyword.toLocaleLowerCase("ko-KR"));
 }
@@ -183,41 +154,21 @@ function buildImprovedPrompt(prompt) {
     ? selectedTaskRules.map(({ label }) => label)
     : ["저장소 범위 구현 또는 분석"];
   const taskInstructions = unique(selectedTaskRules.flatMap(({ instructions }) => instructions));
-  const promptPreview = createPromptPreview(prompt);
 
   const commonInstructions = [
-    "원본 요청의 의도와 결과물을 바꾸지 말고, `pfm-FE` 저장소에서 필요한 최소 범위로 완결한다.",
-    "수정 전에 `git status`로 기존 변경을 식별하고, 사용자 작업과 무관한 수정·삭제를 보존한다.",
-    "규칙 우선순위는 현재 사용자 요청 → `.codex/ai_rule_developer/GLOBAL_RULES.md` → `MCP_USAGE_RULES.md` → 작업별 규칙 → 루트 `docs/` → `.codex/ref_docs`다.",
-    "관련 문서의 줄 시작 conflict marker를 검사하고, 작업 유형과 적용 규칙을 먼저 짧게 밝힌다.",
-    "실제 소스와 런타임을 확인한 사실만 근거로 사용하며, 불명확한 부분은 가장 작은 일관된 구현으로 처리한다.",
-    "별도 요청이 없으면 `/cmsl*` 게시판 앱을 수정하지 않고, `/simulation2`와 인증·backend·style 경계를 분리한다.",
-    "동작, API, 상태, architecture가 바뀌면 관련 루트 문서를 같은 작업에서 동기화한다.",
-    "변경 위험에 비례한 테스트를 직접 실행하고, 실패는 기존 실패와 신규 회귀로 구분한다.",
-    "commit, push, 배포 URL 검증은 사용자가 명시적으로 요청한 경우에만 수행한다.",
-    "최종 보고에는 변경 파일, 검증 명령과 결과, 미검증 항목, 보존한 기존 작업을 포함한다.",
+    "수정 전 `git status`로 기존 변경을 식별하고 사용자 작업을 보존한다.",
+    "`.codex/PROJECT_CONTEXT.md`의 라우팅을 먼저 보고 이번 작업과 직접 관련된 규칙·루트 문서만 읽는다. `docs/`나 `.codex/ref_docs` 전체 순회는 하지 않는다.",
+    "선택한 문서에서만 줄 시작 conflict marker를 확인하고 실제 소스·설정·테스트를 최종 근거로 삼는다.",
+    "변경 위험에 비례한 검증만 실행하고 기존 실패와 신규 회귀를 구분한다.",
+    "commit, push, 배포와 운영 write는 사용자가 명시적으로 요청한 경우에만 수행한다.",
   ];
-
-  const instructions = [...commonInstructions, ...taskInstructions]
-    .map((instruction, index) => `${index + 1}. ${instruction}`)
-    .join("\n");
 
   return [
     OUTPUT_MARKER,
-    "",
-    "원본 요청",
-    toBlockQuote(promptPreview),
-    "",
-    "판단한 작업 유형",
-    ...taskLabels.map((label) => `- ${label}`),
-    "",
-    "개선된 실행 지시",
-    instructions,
-    "",
-    "완료 조건",
-    "- 원본 요청의 결과가 실제로 구현·분석·검증되어 있다.",
-    "- 프로젝트 규칙, 앱 경계, 공개 계약, 기존 작업 트리를 훼손하지 않았다.",
-    "- 수행한 검증과 남은 한계를 사용자가 바로 판단할 수 있게 보고한다.",
+    `유형: ${taskLabels.join(", ")}`,
+    ...unique([...commonInstructions, ...taskInstructions]).map(
+      (instruction) => `- ${instruction}`,
+    ),
   ].join("\n");
 }
 
@@ -252,15 +203,9 @@ async function main() {
     const improvedPrompt = buildImprovedPrompt(prompt);
     const output = {
       continue: true,
-      systemMessage: improvedPrompt,
       hookSpecificOutput: {
         hookEventName: HOOK_EVENT_NAME,
-        additionalContext: [
-          "다음 내용은 사용자의 원본 의도를 유지하면서 pfm-FE 규칙과 완료 조건을 명확히 한 프로젝트 전용 개선 프롬프트다.",
-          "원본 요청보다 범위를 넓히지 말고 아래 실행 지시를 작업 기준으로 적용하라.",
-          "",
-          improvedPrompt,
-        ].join("\n"),
+        additionalContext: improvedPrompt,
       },
     };
 

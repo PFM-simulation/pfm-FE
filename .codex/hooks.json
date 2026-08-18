@@ -9,8 +9,8 @@
             "command": "node \"$(git rev-parse --show-toplevel)/.codex/hooks/project-prompt-engineer.mjs\"",
             "commandWindows": "powershell.exe -NoProfile -NonInteractive -Command \"& node (Join-Path (git rev-parse --show-toplevel) '.codex/hooks/project-prompt-engineer.mjs')\"",
             "timeout": 5,
-            "statusMessage": "Improving prompt for pfm-FE",
-            "additionalContextLimit": 6000
+            "statusMessage": "Applying scoped pfm-FE guidance",
+            "additionalContextLimit": 1000
           }
         ]
       }

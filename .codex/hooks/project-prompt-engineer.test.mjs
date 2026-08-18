@@ -20,17 +20,23 @@ function runHook(input) {
   return result.stdout.length > 0 ? JSON.parse(result.stdout) : null;
 }
 
-test("shows a project-specific prompt and injects the same guidance", () => {
+function getContext(output) {
+  return output.hookSpecificOutput.additionalContext;
+}
+
+test("injects concise project guidance without repeating the user prompt", () => {
   const output = runHook({
     hook_event_name: "UserPromptSubmit",
     prompt: "로그인 오류를 고쳐라",
   });
+  const context = getContext(output);
 
   assert.equal(output.continue, true);
-  assert.match(output.systemMessage, /^\[PFM-FE 개선 프롬프트\]/);
-  assert.match(output.systemMessage, /> 로그인 오류를 고쳐라/);
-  assert.match(output.systemMessage, /기존 변경을 식별/);
-  assert.match(output.hookSpecificOutput.additionalContext, /pfm-FE 규칙과 완료 조건/);
+  assert.equal(output.systemMessage, undefined);
+  assert.match(context, /^\[PFM-FE 작업 가드\]/);
+  assert.match(context, /기존 변경을 식별/);
+  assert.match(context, /직접 관련된 규칙·루트 문서만 읽는다/);
+  assert.doesNotMatch(context, /로그인 오류를 고쳐라/);
   assert.equal(output.hookSpecificOutput.hookEventName, "UserPromptSubmit");
 });
 
@@ -40,15 +46,17 @@ test("adds simulation UI and browser validation constraints when relevant", () =
     prompt: "/simulation2 파라미터 패널 UI를 반응형으로 개선해라",
   });
 
-  assert.match(output.systemMessage, /PFM 시뮬레이션 앱/);
-  assert.match(output.systemMessage, /UI\/UX 및 브라우저 동작/);
-  assert.match(output.systemMessage, /keyboard\/focus/);
-  assert.match(output.systemMessage, /local_browser_qa/);
-  assert.match(output.systemMessage, /project-local Playwright/);
-  assert.match(output.systemMessage, /인증·비공개 데이터는 별도 외부 Claude 프로세스에 보내지 않으며/);
-  assert.match(output.systemMessage, /claude_browser_qa/);
-  assert.match(output.systemMessage, /qa:claude-browser/);
-  assert.match(output.systemMessage, /--pfm-\*/);
+  const context = getContext(output);
+
+  assert.match(context, /PFM 시뮬레이션 앱/);
+  assert.match(context, /UI\/UX 및 브라우저 동작/);
+  assert.match(context, /keyboard\/focus/);
+  assert.match(context, /local_browser_qa/);
+  assert.match(context, /project-local Playwright/);
+  assert.match(context, /인증·비공개 데이터는 별도 외부 Claude 프로세스에 보내지 않으며/);
+  assert.match(context, /claude_browser_qa/);
+  assert.match(context, /qa:claude-browser/);
+  assert.match(context, /--pfm-\*/);
 });
 
 test("adds durable browser availability diagnostics to Codex setup requests", () => {
@@ -57,10 +65,12 @@ test("adds durable browser availability diagnostics to Codex setup requests", ()
     prompt: "Codex MCP 브라우저 설정을 점검해라",
   });
 
-  assert.match(output.systemMessage, /codex -C <repo> mcp list --json/);
-  assert.match(output.systemMessage, /project-local Playwright\/Chrome DevTools/);
-  assert.match(output.systemMessage, /project trust/);
-  assert.match(output.systemMessage, /격리된 CODEX_HOME/);
+  const context = getContext(output);
+
+  assert.match(context, /codex -C <repo> mcp list --json/);
+  assert.match(context, /project-local Playwright\/Chrome DevTools/);
+  assert.match(context, /project trust/);
+  assert.match(context, /격리된 CODEX_HOME/);
 });
 
 test("keeps the local browser agent and both project MCP fallbacks configured", () => {
@@ -77,14 +87,15 @@ test("keeps the local browser agent and both project MCP fallbacks configured", 
   assert.match(projectConfig, /\[mcp_servers\.chrome_devtools\][\s\S]*?enabled = true/);
 });
 
-test("redacts common secret forms from the chat-visible improved prompt", () => {
+test("does not echo secrets from the user prompt", () => {
   const output = runHook({
     hook_event_name: "UserPromptSubmit",
     prompt: "API 오류를 확인해라 api_key=secret-value-123",
   });
+  const context = getContext(output);
 
-  assert.doesNotMatch(output.systemMessage, /secret-value-123/);
-  assert.match(output.systemMessage, /api_key=\[REDACTED\]/i);
+  assert.doesNotMatch(context, /secret-value-123/);
+  assert.doesNotMatch(context, /api_key=/i);
 });
 
 test("does not interfere with slash commands or malformed input", () => {
@@ -125,5 +136,5 @@ test("runs the configured Windows command from a project subdirectory", () => {
   const output = JSON.parse(result.stdout);
 
   assert.equal(output.continue, true);
-  assert.match(output.systemMessage, /PFM 시뮬레이션 앱/);
+  assert.match(getContext(output), /PFM 시뮬레이션 앱/);
 });

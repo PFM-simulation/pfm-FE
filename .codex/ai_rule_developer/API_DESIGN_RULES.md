@@ -5,7 +5,7 @@ pfm-FE는 PFM backend API를 소비하고 일부 Next.js/Vercel API boundary를 
 
 [계약 정본]
 - 상세 프런트 계약은 `docs/api/specification.md`가 정본이다.
-- FE helper/adapter/proxy와 backend endpoint family의 연결은 `docs/api/frontend-backend-api-map.md`에 기록한다.
+- FE helper/adapter/proxy 계약은 관련 adapter test와 `docs/api/specification.md`의 해당 endpoint 절에 기록한다.
 - 현재 루트에는 `docs/api/endpoints.md`가 없다. 없는 index 문서를 필수 산출물로 가정하지 않는다.
 - `.codex/ref_docs/pfm-api-server`는 생성형 backend 참고자료다. ref-only endpoint는 frontend adapter/source가 채택했는지 확인한다.
 
@@ -26,7 +26,7 @@ pfm-FE는 PFM backend API를 소비하고 일부 Next.js/Vercel API boundary를 
 - 동일한 endpoint 호출 로직을 화면마다 복제하지 않는다.
 - API error는 adapter/service 경계에서 분류하고, UI는 사용자에게 보여줄 상태와 메시지만 선택한다.
 - 환경 변수, base URL, credential 정책은 공통 client에서 처리한다. 브라우저 PFM JSON 요청은 same-origin `/api/v1/*`를 사용한다.
-- FE helper와 backend endpoint family 매핑이 바뀌면 `docs/api/frontend-backend-api-map.md`를 갱신한다.
+- FE helper의 endpoint, query/body, binary 또는 WebSocket 정책이 바뀌면 관련 adapter test와 `docs/api/specification.md`의 해당 절을 갱신한다.
 
 [리소스 흐름]
 - 엔드포인트를 추가하기 전에 도메인 리소스 흐름을 먼저 정의한다.
