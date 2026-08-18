@@ -41,6 +41,26 @@ POST /api/v1/auth/password-reset-codes
 POST /api/v1/auth/password-resets
 -> 비밀번호 재설정 인증 코드를 확인하고 새 비밀번호를 설정한다.
 
+## Authenticated or API Key
+
+GET /api/v1/simulation-parameter-dictionary
+-> 수동 편집용 최신 Lab parameter dictionary와 전체 `value=null` empty-form 골격을 조회한다.
+
+GET /api/v1/simulation-input-templates
+-> Lab이 승인하고 원본 파일을 검증한 7개 시뮬레이션 입력 템플릿 목록을 조회한다.
+
+GET /api/v1/simulation-input-templates/{inputTemplate}
+-> 선택한 입력 템플릿의 현재 기본값과 dictionary/template 버전이 포함된 상세 정보를 조회한다.
+
+GET /api/v1/thermodynamic-databases
+-> 실행 작업에서 선택할 수 있는 현재 Lab TDB exact 파일명 목록을 조회한다.
+
+GET /api/v1/thermodynamic-databases/{tdbFile}/preview
+-> 선택한 Lab TDB 원문과 인코딩·크기 metadata를 조회한다.
+
+GET /api/v1/thermodynamic-databases/{tdbFile}/capabilities
+-> 선택한 Lab TDB의 전체 원소·상과 각 상이 허용하는 원소 목록을 조회한다.
+
 ## Authenticated
 
 POST /api/v1/auth/logout
@@ -78,18 +98,6 @@ POST /api/v1/chat-sessions/{sessionId}/messages
 
 PUT /api/v1/chat-sessions/{sessionId}/messages/{messageId}/feedback
 -> ADMIN 또는 KMU_CMSL 사용자가 AI assistant 메시지에 좋아요/싫어요 피드백을 저장하거나 기존 피드백을 갱신한다. 피드백을 누르지 않은 경우 DB row를 만들지 않는다.
-
-GET /api/v1/simulation-parameter-dictionary
--> 수동 편집용 최신 Lab parameter dictionary와 전체 `value=null` empty-form 골격을 조회한다.
-
-GET /api/v1/simulation-input-templates
--> Lab이 승인하고 원본 파일을 검증한 7개 시뮬레이션 입력 템플릿 목록을 조회한다.
-
-GET /api/v1/simulation-input-templates/{inputTemplate}
--> 선택한 입력 템플릿의 현재 기본값과 dictionary/template 버전이 포함된 상세 정보를 조회한다.
-
-GET /api/v1/thermodynamic-databases
--> 실행 작업에서 선택할 수 있는 현재 Lab TDB exact 파일명 목록을 조회한다.
 
 POST /api/v1/simulations
 -> 시뮬레이션 초안을 생성한다. `sourceJobId`가 있으면 소유한 과거 실행 payload를 불러오고, `chatSessionId`가 없으면 메시지 없는 새 귀속 세션도 함께 생성한다.
@@ -155,7 +163,10 @@ GET /api/v1/results/{resultId}/fields/{fieldName}/timesteps
 -> 결과 field 의 timestep 총 개수를 API 서버 인증 후 랩서버에서 프록시 조회한다.
 
 GET /api/v1/results/{resultId}/fields/{fieldName}/timesteps/{timestep}/content
--> 결과 field 의 특정 timestep 시각화 파일 본문을 API 서버 인증 후 랩서버에서 프록시 조회한다.
+-> 결과 field 의 특정 timestep 시각화 파일 청크 manifest를 API 서버 인증 후 랩서버에서 프록시 조회한다.
+
+GET /api/v1/results/{resultId}/fields/{fieldName}/timesteps/{timestep}/content/{chunkNumber}
+-> manifest의 content version과 청크 번호로 랩서버 바이너리 청크를 조회해 원본 헤더와 함께 프록시한다.
 
 POST /api/v1/results/{resultId}/derived-outputs/dohyen
 -> 선택한 결과 timestep의 Dohyen 추가 분석을 비동기로 요청한다.
@@ -164,7 +175,10 @@ GET /api/v1/results/{resultId}/derived-outputs/dohyen/{outputTimestep}
 -> 선택한 timestep의 Dohyen 추가 분석 상태를 조회한다.
 
 GET /api/v1/results/{resultId}/derived-outputs/dohyen/{outputTimestep}/content
--> 완료된 Dohyen 추가 분석의 시각화 파일 본문을 조회한다.
+-> 완료된 Dohyen 추가 분석의 시각화 파일 청크 manifest를 조회한다.
+
+GET /api/v1/results/{resultId}/derived-outputs/dohyen/{outputTimestep}/content/{chunkNumber}
+-> Dohyen manifest의 content version과 청크 번호로 바이너리 청크를 원본 헤더와 함께 프록시한다.
 
 GET /api/v1/results/{resultId}/files/{fileId}/download
 -> 결과 파일 다운로드 응답을 반환한다.

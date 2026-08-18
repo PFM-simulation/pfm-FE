@@ -47,7 +47,7 @@ function createProps(overrides: Partial<ChatPanelProps> = {}): ChatPanelProps {
     onRenamedSession: vi.fn(),
     onSendMessage: vi.fn(),
     onRestoreFailedMessage: vi.fn(),
-    canStartSimulation: false,
+    canShowStartSimulationNotice: false,
     onStartSimulation: vi.fn(),
     canStopJob: false,
     isStopJobDisabled: false,
@@ -130,6 +130,17 @@ describe('ChatPanel', () => {
       expect(screen.queryByRole('button', { name: 'Parameters 열기' })).not.toBeInTheDocument();
     },
   );
+
+  it('shows the initial start notice only while its contextual gate is open', () => {
+    const props = createProps({ canShowStartSimulationNotice: true });
+    const { rerender } = render(<ChatPanel {...props} />);
+
+    expect(screen.getByRole('button', { name: 'Start simulation' })).toBeInTheDocument();
+
+    rerender(<ChatPanel {...props} canShowStartSimulationNotice={false} />);
+
+    expect(screen.queryByRole('button', { name: 'Start simulation' })).not.toBeInTheDocument();
+  });
 
   it('labels the composer from translations', () => {
     render(<ChatPanel {...createProps()} />);

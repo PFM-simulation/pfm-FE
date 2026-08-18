@@ -12,23 +12,25 @@
 
 - `ApplicationFactory`: 애플리케이션 부팅과 라우트 조립 진입점
 - `ApplicationDependencyContainer`: 컨트롤러, 서비스, 저장소, Gateway 조립
-- `AuthenticationDependency`: 보호 라우트 인증 검증
+- `AuthenticationDependency`: 보호 라우트의 Bearer JWT 인증과 허용된 무DB Lab 참조 API의 Bearer JWT/API Key 선택 인증 검증
+- `ApiKeyAuthenticationService`: `API_SERVER_API_KEY`와 `X-API-Key`를 상수 시간으로 비교하고 DB 조회 없는 최소 권한 요청 인증 정보를 생성
 - `AuthenticationRequestContextManager`: 요청 범위 인증 계정 저장/조회
 - `JwtAccessTokenService`: HS256 JWT access token 발급, 검증, 갱신
 - `ApplicationExceptionHandler`: `ApplicationException`, 처리되지 않은 업스트림 예외, 예상치 못한 내부 예외를 공통 JSON 에러 응답으로 변환
-- `ApplicationCorsConfigurator`: 전역 CORS 등록
+- `ApplicationCorsConfigurator`: 전역 CORS 등록과 인증 갱신·시각화 청크 응답 헤더 expose 정책
 - `MysqlConnectionFactory`: MySQL 연결 생성
 - `MysqlAuthenticationSchemaInitializer`: 서비스 운영 테이블과 `visualization_exports` 소유권 매핑 테이블 생성, AI 채팅 피드백 테이블 생성, 기존 `simulation_jobs` 제목·설명과 제출 snapshot 컬럼 및 `visualizations.trame_session_id` 내부 매핑 컬럼/unique index 보강
 - `MysqlCmsSchemaInitializer`: MySQL CMS 콘텐츠와 파일 자산 테이블 생성
 - `MysqlFeedbackFormSchemaInitializer`: 피드백 form, 질문 컬럼, cell 값 3테이블 생성
 - `CmsContentResourceRegistry`: CMS 리소스별 테이블, 허용 컬럼, JSON 컬럼, 정렬 정책 제공
 - `CmsStorageUrlPolicy`: CMS 데이터의 Supabase Storage URL 저장/응답 차단
+- `UpstreamDetailSanitizer`: 외부 오류 detail의 shape를 보존하면서 credential, runtime literal, 내부 경로·URL, Trame session ID를 public 오류와 로그에서 제거
 - `AiChatGateway`, `LabServerGateway`, `VisualizationGateway`: 외부 연동 경계
 
 ## 기능 컴포넌트
 
 - 인증 컴포넌트:
-  `AccountAuthenticationController`, `AccountAuthenticationService`, `AccountEmailVerificationService`, `AccountPasswordResetService`, `JwtAccessTokenService`, 계정/이메일 인증 코드/요청/refresh token 저장소
+  `AccountAuthenticationController`, `AccountAuthenticationService`, `ApiKeyAuthenticationService`, `AccountEmailVerificationService`, `AccountPasswordResetService`, `JwtAccessTokenService`, 계정/이메일 인증 코드/요청/refresh token 저장소
 - 관리자 컴포넌트:
   `AdministrationController`, `AdministrationService`, 계정/요청/시뮬레이션 저장소, `LabServerGateway`
   계정 요청/사용자/시뮬레이션 관리는 저장소를 사용하고, 노드 모니터링 proxy는 `UserRole.ADMIN` 또는 `UserRole.KMU_CMSL` 의 노드 상태 열람 권한 검증 후 `LabServerGateway` 로 위임한다. `UserRole.KMU_CMSL` 은 노드 상태 열람과 피드백 form 작성/관리 외의 관리자 기능에는 사용할 수 없다.

@@ -1,15 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { apiRequest } from '../apiClient';
+import { apiRequest, authFetch } from '../apiClient';
 import {
   getDohyenDerivedOutputContent,
   getDohyenDerivedOutputState,
   requestDohyenDerivedOutput,
 } from './resultDerivedOutputs';
 
-vi.mock('../apiClient', () => ({
-  apiRequest: vi.fn(),
-}));
+vi.mock('../apiClient', async () => {
+  const actual = await vi.importActual<typeof import('../apiClient')>('../apiClient');
+  return {
+    ...actual,
+    apiRequest: vi.fn(),
+    authFetch: vi.fn(),
+  };
+});
 
 describe('result derived output API', () => {
   const completedState = {
@@ -69,29 +74,63 @@ describe('result derived output API', () => {
     ).resolves.toEqual(completedState);
   });
 
-  it('adapts the dedicated camelCase Dohyen content DTO for the VTK viewer', async () => {
+  it('loads the dedicated Dohyen manifest and restores its VTK files from chunks', async () => {
+    const encoder = new TextEncoder();
+    const rootContent = '<VTKFile />';
+    const pieceContent = '<VTKFile piece="0" />';
+    const rootBytes = encoder.encode(rootContent);
+    const pieceBytes = encoder.encode(pieceContent);
+    const totalSize = rootBytes.byteLength + pieceBytes.byteLength;
     vi.mocked(apiRequest).mockResolvedValue({
       tool: 'dohyen',
       sourceTimestep: 20000,
       field: 'ElectricPotential_V',
       physicalTime: 0.5,
-      filename: 'ElectricPotential_V_00020000.pvtr',
-      content: '<VTKFile />',
-      contentEncoding: 'utf-8',
-      mediaType: 'application/xml',
-      sizeBytes: 11,
-      pieceFiles: [
+      contentVersion: 'dohyen-v1',
+      chunkSizeBytes: rootBytes.byteLength,
+      totalSizeBytes: totalSize,
+      totalChunks: 2,
+      totalFiles: 2,
+      files: [
+        {
+          fileRole: 'pvtr',
+          filename: 'ElectricPotential_V_00020000.pvtr',
+          offsetBytes: 0,
+          sizeBytes: rootBytes.byteLength,
+          contentEncoding: 'utf-8',
+          mediaType: 'application/xml',
+        },
         {
           fileRole: 'vtr_piece',
           filename: 'ElectricPotential_V_00020000_0000.vtr',
-          content: '<VTKFile piece="0" />',
+          offsetBytes: rootBytes.byteLength,
+          sizeBytes: pieceBytes.byteLength,
           contentEncoding: 'utf-8',
           mediaType: 'application/xml',
-          sizeBytes: 21,
         },
       ],
-      totalPieceFiles: 1,
     });
+    vi.mocked(authFetch)
+      .mockResolvedValueOnce(new Response(Uint8Array.from(rootBytes).buffer, {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/octet-stream',
+          'Content-Range': `bytes 0-${rootBytes.byteLength - 1}/${totalSize}`,
+          'X-Content-Version': 'dohyen-v1',
+          'X-Chunk-Number': '1',
+          'X-Total-Chunks': '2',
+        },
+      }))
+      .mockResolvedValueOnce(new Response(Uint8Array.from(pieceBytes).buffer, {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/octet-stream',
+          'Content-Range': `bytes ${rootBytes.byteLength}-${totalSize - 1}/${totalSize}`,
+          'X-Content-Version': 'dohyen-v1',
+          'X-Chunk-Number': '2',
+          'X-Total-Chunks': '2',
+        },
+      }));
 
     await expect(
       getDohyenDerivedOutputContent('result 1', 20000, { includePieces: true }),
@@ -100,25 +139,35 @@ describe('result derived output API', () => {
       timestep: 20000,
       physical_time: 0.5,
       filename: 'ElectricPotential_V_00020000.pvtr',
-      content: '<VTKFile />',
+      content: rootContent,
       content_encoding: 'utf-8',
       media_type: 'application/xml',
-      size_bytes: 11,
+      size_bytes: rootBytes.byteLength,
       piece_files: [
         {
           file_role: 'vtr_piece',
           filename: 'ElectricPotential_V_00020000_0000.vtr',
-          content: '<VTKFile piece="0" />',
+          content: pieceContent,
           content_encoding: 'utf-8',
           media_type: 'application/xml',
-          size_bytes: 21,
+          size_bytes: pieceBytes.byteLength,
         },
       ],
       total_piece_files: 1,
     });
 
     expect(apiRequest).toHaveBeenCalledWith(
-      '/api/v1/results/result%201/derived-outputs/dohyen/20000/content?include_pieces=true',
+      '/api/v1/results/result%201/derived-outputs/dohyen/20000/content',
+      { priority: undefined, signal: undefined },
+    );
+    expect(authFetch).toHaveBeenNthCalledWith(
+      1,
+      '/api/v1/results/result%201/derived-outputs/dohyen/20000/content/1?content_version=dohyen-v1',
+      { priority: undefined, signal: undefined },
+    );
+    expect(authFetch).toHaveBeenNthCalledWith(
+      2,
+      '/api/v1/results/result%201/derived-outputs/dohyen/20000/content/2?content_version=dohyen-v1',
       { priority: undefined, signal: undefined },
     );
   });
@@ -131,7 +180,7 @@ describe('result derived output API', () => {
     );
   });
 
-  it('rejects undocumented snake_case content payloads at the API boundary', async () => {
+  it('rejects the legacy one-shot snake_case content payload', async () => {
     vi.mocked(apiRequest).mockResolvedValue({
       tool: 'dohyen',
       source_timestep: 20000,
@@ -151,7 +200,7 @@ describe('result derived output API', () => {
     ).rejects.toThrow('Dohyen content 응답 형식이 올바르지 않습니다.');
   });
 
-  it('normalizes deployed snake_case piece entries inside the canonical content DTO', async () => {
+  it('rejects legacy nested piece payloads instead of treating them as a manifest', async () => {
     vi.mocked(apiRequest).mockResolvedValue({
       tool: 'dohyen',
       sourceTimestep: 20000,
@@ -177,18 +226,6 @@ describe('result derived output API', () => {
 
     await expect(
       getDohyenDerivedOutputContent('result-1', 20000, { includePieces: true }),
-    ).resolves.toMatchObject({
-      field: 'ElectricPotential_V',
-      timestep: 20000,
-      piece_files: [
-        {
-          file_role: 'vtr_piece',
-          content_encoding: 'utf-8',
-          media_type: 'application/xml',
-          size_bytes: 21,
-        },
-      ],
-      total_piece_files: 1,
-    });
+    ).rejects.toThrow('Dohyen content 응답 형식이 올바르지 않습니다.');
   });
 });

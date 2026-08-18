@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { apiRequest } from '../apiClient';
+import { apiRequest, authFetch } from '../apiClient';
 import {
   downloadResultFile,
   getResultFieldTimestepContent,
@@ -13,12 +13,15 @@ import {
 } from './results';
 import { downloadBinary } from './http';
 
-vi.mock('../apiClient', () => ({
-  ApiError: class ApiError extends Error {},
-  apiRequest: vi.fn(),
-  authFetch: vi.fn(),
-  getRequiredPfmApiBaseUrl: vi.fn(() => 'http://pfm.test'),
-}));
+vi.mock('../apiClient', async () => {
+  const actual = await vi.importActual<typeof import('../apiClient')>('../apiClient');
+  return {
+    ...actual,
+    apiRequest: vi.fn(),
+    authFetch: vi.fn(),
+    getRequiredPfmApiBaseUrl: vi.fn(() => 'http://pfm.test'),
+  };
+});
 
 vi.mock('./http', async () => {
   const actual = await vi.importActual<typeof import('./http')>('./http');
@@ -157,42 +160,103 @@ describe('results API', () => {
     expect(onPage).toHaveBeenNthCalledWith(2, [10, 20, 30]);
   });
 
-  it('gets VTK timestep XML content with piece files through the API server proxy', async () => {
+  it('loads the VTK manifest and restores root/piece XML from binary chunks', async () => {
+    const encoder = new TextEncoder();
+    const rootContent = '<VTKFile />';
+    const pieceContent = '<VTKFile piece="0" />';
+    const rootBytes = encoder.encode(rootContent);
+    const pieceBytes = encoder.encode(pieceContent);
+    const totalSize = rootBytes.byteLength + pieceBytes.byteLength;
     vi.mocked(apiRequest).mockResolvedValue({
       user_uuid: 'private-user',
       simulation_id: 'private-lab-simulation',
       field: 'phase/x',
       timestep: 7,
-      filename: 'phase_7.pvtr',
-      content: '<VTKFile />',
-      content_encoding: 'utf-8',
-      media_type: 'application/xml',
-      size_bytes: 11,
-      piece_files: [],
-      total_piece_files: 0,
       physical_time: null,
+      content_version: 'version-1',
+      chunk_size_bytes: rootBytes.byteLength,
+      total_size_bytes: totalSize,
+      total_chunks: 2,
+      total_files: 2,
+      files: [
+        {
+          file_role: 'pvtr',
+          filename: 'phase_7.pvtr',
+          offset_bytes: 0,
+          size_bytes: rootBytes.byteLength,
+          content_encoding: 'utf-8',
+          media_type: 'application/xml',
+        },
+        {
+          file_role: 'vtr_piece',
+          filename: 'phase_7_0.vtr',
+          offset_bytes: rootBytes.byteLength,
+          size_bytes: pieceBytes.byteLength,
+          content_encoding: 'utf-8',
+          media_type: 'application/xml',
+        },
+      ],
     });
+    vi.mocked(authFetch)
+      .mockResolvedValueOnce(new Response(Uint8Array.from(rootBytes).buffer, {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/octet-stream',
+          'Content-Range': `bytes 0-${rootBytes.byteLength - 1}/${totalSize}`,
+          'X-Content-Version': 'version-1',
+          'X-Chunk-Number': '1',
+          'X-Total-Chunks': '2',
+        },
+      }))
+      .mockResolvedValueOnce(new Response(Uint8Array.from(pieceBytes).buffer, {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/octet-stream',
+          'Content-Range': `bytes ${rootBytes.byteLength}-${totalSize - 1}/${totalSize}`,
+          'X-Content-Version': 'version-1',
+          'X-Chunk-Number': '2',
+          'X-Total-Chunks': '2',
+        },
+      }));
 
     const response = await getResultFieldTimestepContent('result 1', 'phase/x', 7, {
       includePieces: true,
     });
 
     expect(apiRequest).toHaveBeenCalledWith(
-      '/api/v1/results/result%201/fields/phase%2Fx/timesteps/7/content?includePieces=true',
+      '/api/v1/results/result%201/fields/phase%2Fx/timesteps/7/content',
       {
+        priority: undefined,
         signal: undefined,
       },
+    );
+    expect(authFetch).toHaveBeenNthCalledWith(
+      1,
+      '/api/v1/results/result%201/fields/phase%2Fx/timesteps/7/content/1?content_version=version-1',
+      { priority: undefined, signal: undefined },
+    );
+    expect(authFetch).toHaveBeenNthCalledWith(
+      2,
+      '/api/v1/results/result%201/fields/phase%2Fx/timesteps/7/content/2?content_version=version-1',
+      { priority: undefined, signal: undefined },
     );
     expect(response).toEqual({
       field: 'phase/x',
       timestep: 7,
       filename: 'phase_7.pvtr',
-      content: '<VTKFile />',
+      content: rootContent,
       content_encoding: 'utf-8',
       media_type: 'application/xml',
-      size_bytes: 11,
-      piece_files: [],
-      total_piece_files: 0,
+      size_bytes: rootBytes.byteLength,
+      piece_files: [{
+        file_role: 'vtr_piece',
+        filename: 'phase_7_0.vtr',
+        content: pieceContent,
+        content_encoding: 'utf-8',
+        media_type: 'application/xml',
+        size_bytes: pieceBytes.byteLength,
+      }],
+      total_piece_files: 1,
       physical_time: null,
     });
     expect(response).not.toHaveProperty('user_uuid');

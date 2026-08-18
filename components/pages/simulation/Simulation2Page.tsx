@@ -2415,6 +2415,15 @@ export function Simulation2Page({
     && workflow.isExecutable
     && hasCurrentCanonicalParameterContract
     && !isJobSubmissionUncertain;
+  const canShowChatStartSimulationNotice = canStartSimulation
+    && !hasActiveJob
+    && workflow.jobId === null
+    && workflow.resultId === null
+    && workflow.visualizableResultId === null
+    && (
+      workflow.simulationStatus === 'draft'
+      || workflow.simulationStatus === 'ready'
+    );
   const isStartSimulationPending = isRunRequestPending
     || isRunReviewVerifying
     || (isLoading && !hasKnownActiveJob);
@@ -3207,7 +3216,7 @@ export function Simulation2Page({
       onRenamedSession={handleRenamedSession}
       onSendMessage={sendMessage}
       onRestoreFailedMessage={restoreFailedMessageDraft}
-      canStartSimulation={canStartSimulation}
+      canShowStartSimulationNotice={canShowChatStartSimulationNotice}
       onStartSimulation={requestSimulationRun}
       canStopJob={canStopJob}
       isStopJobDisabled={isStopJobDisabled}

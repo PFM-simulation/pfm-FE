@@ -92,7 +92,7 @@ interface ChatPanelProps {
   ) => void;
   onSendMessage: (messageContent?: string) => void | Promise<void>;
   onRestoreFailedMessage: (message: ChatMessage) => void;
-  canStartSimulation: boolean;
+  canShowStartSimulationNotice: boolean;
   onStartSimulation: () => void | Promise<void>;
   canStopJob: boolean;
   isStopJobDisabled: boolean;
@@ -769,13 +769,13 @@ function WorkflowErrorNotice({
 }
 
 function StartSimulationNotice({
-  canStartSimulation,
+  canShowStartSimulationNotice,
   isStartSimulationPending,
   onStartSimulation,
-}: Pick<ChatPanelProps, 'canStartSimulation' | 'isStartSimulationPending' | 'onStartSimulation'>) {
+}: Pick<ChatPanelProps, 'canShowStartSimulationNotice' | 'isStartSimulationPending' | 'onStartSimulation'>) {
   const { t } = useOptionalLanguage();
 
-  if (!canStartSimulation) return null;
+  if (!canShowStartSimulationNotice) return null;
 
   return (
     <div className="flex justify-start gap-3">
@@ -994,7 +994,7 @@ export function ChatPanel({
   onRenamedSession,
   onSendMessage,
   onRestoreFailedMessage,
-  canStartSimulation,
+  canShowStartSimulationNotice,
   onStartSimulation,
   canStopJob,
   isStopJobDisabled,
@@ -1038,7 +1038,7 @@ export function ChatPanel({
       scrollScrollAreaToBottom(chatScrollRef.current, scrollBehavior);
     }
   }, [
-    canStartSimulation,
+    canShowStartSimulationNotice,
     globalError,
     isAwaitingAssistantResponse,
     isLoading,
@@ -1101,7 +1101,7 @@ export function ChatPanel({
                 errorDetails={workflow.errorDetails}
               />
               <StartSimulationNotice
-                canStartSimulation={canStartSimulation}
+                canShowStartSimulationNotice={canShowStartSimulationNotice}
                 isStartSimulationPending={isStartSimulationPending}
                 onStartSimulation={onStartSimulation}
               />

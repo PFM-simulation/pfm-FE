@@ -5,6 +5,12 @@ import {
   withQuery,
   type BinaryDownload,
 } from './http';
+import {
+  loadChunkedVisualizationContent,
+  normalizeVisualizationContentManifest,
+  type VisualizationContentManifest,
+} from './visualizationContentChunks';
+import { withVisualizationContentRetry } from './visualizationContentRetry';
 import type {
   ResultDetail,
   ResultFieldFilesResponse,
@@ -71,9 +77,16 @@ export interface ResultFieldTimestepContentResponse {
 }
 
 export interface GetResultFieldTimestepContentParams {
+  /** @deprecated The manifest/chunk contract always returns the full PVTR/VTR file set. */
   includePieces?: boolean;
   priority?: 'high' | 'low' | 'auto';
   signal?: AbortSignal;
+}
+
+export interface ResultFieldTimestepContentManifest extends VisualizationContentManifest {
+  field: string;
+  timestep: number;
+  physicalTime: number | null;
 }
 
 export type ResultFileDownload = BinaryDownload;
@@ -190,34 +203,63 @@ export async function listResultFieldTimestepLabels(
   return Array.from(labels).sort((left, right) => left - right);
 }
 
-function toPublicTimestepPieceFile(
-  piece: ResultFieldTimestepPieceFile,
-): ResultFieldTimestepPieceFile {
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function buildResultFieldTimestepContentPath(
+  resultId: string,
+  fieldName: string,
+  timestep: number,
+) {
+  return `/api/v1/results/${encodePathSegment(resultId)}/fields/${encodePathSegment(fieldName)}/timesteps/${timestep}/content`;
+}
+
+function normalizeResultFieldTimestepContentManifest(
+  payload: unknown,
+  expectedField: string,
+  expectedTimestep: number,
+): ResultFieldTimestepContentManifest {
+  if (!isRecord(payload)) {
+    throw new Error('시각화 content manifest 응답 형식이 올바르지 않습니다.');
+  }
+
+  const physicalTime = payload.physical_time;
+  if (
+    payload.field !== expectedField
+    || payload.timestep !== expectedTimestep
+    || (
+      physicalTime !== null
+      && (typeof physicalTime !== 'number' || !Number.isFinite(physicalTime))
+    )
+  ) {
+    throw new Error('시각화 content manifest 응답 형식이 올바르지 않습니다.');
+  }
+
   return {
-    file_role: piece.file_role,
-    filename: piece.filename,
-    content: piece.content,
-    content_encoding: piece.content_encoding,
-    media_type: piece.media_type,
-    size_bytes: piece.size_bytes,
+    field: expectedField,
+    timestep: expectedTimestep,
+    physicalTime: physicalTime as number | null,
+    ...normalizeVisualizationContentManifest(payload, 'snake_case'),
   };
 }
 
-function toPublicTimestepContent(
-  response: ResultFieldTimestepContentResponse,
-): ResultFieldTimestepContentResponse {
-  return {
-    field: response.field,
-    timestep: response.timestep,
-    physical_time: response.physical_time,
-    filename: response.filename,
-    content: response.content,
-    content_encoding: response.content_encoding,
-    media_type: response.media_type,
-    size_bytes: response.size_bytes,
-    piece_files: response.piece_files.map(toPublicTimestepPieceFile),
-    total_piece_files: response.total_piece_files,
-  };
+export async function getResultFieldTimestepContentManifest(
+  resultId: string,
+  fieldName: string,
+  timestep: number,
+  params: Pick<GetResultFieldTimestepContentParams, 'priority' | 'signal'> = {},
+): Promise<ResultFieldTimestepContentManifest> {
+  const path = buildResultFieldTimestepContentPath(resultId, fieldName, timestep);
+  const payload = await withVisualizationContentRetry(
+    () => apiRequest<unknown>(path, {
+      priority: params.priority,
+      signal: params.signal,
+    }),
+    params.signal,
+  );
+
+  return normalizeResultFieldTimestepContentManifest(payload, fieldName, timestep);
 }
 
 export async function getResultFieldTimestepContent(
@@ -226,18 +268,41 @@ export async function getResultFieldTimestepContent(
   timestep: number,
   params: GetResultFieldTimestepContentParams = {},
 ): Promise<ResultFieldTimestepContentResponse> {
-  const path = withQuery(
-    `/api/v1/results/${encodePathSegment(resultId)}/fields/${encodePathSegment(fieldName)}/timesteps/${timestep}/content`,
-    {
-      includePieces: params.includePieces,
-    },
-  );
-
-  const response = await apiRequest<ResultFieldTimestepContentResponse>(path, {
+  const contentPath = buildResultFieldTimestepContentPath(resultId, fieldName, timestep);
+  const loaded = await loadChunkedVisualizationContent({
+    loadManifest: () => getResultFieldTimestepContentManifest(
+      resultId,
+      fieldName,
+      timestep,
+      params,
+    ),
+    buildChunkPath: (manifest, chunkNumber) => withQuery(
+      `${contentPath}/${chunkNumber}`,
+      { content_version: manifest.contentVersion },
+    ),
     priority: params.priority,
     signal: params.signal,
   });
-  return toPublicTimestepContent(response);
+
+  return {
+    field: fieldName,
+    timestep,
+    physical_time: loaded.manifest.physicalTime,
+    filename: loaded.rootFile.filename,
+    content: loaded.rootFile.content,
+    content_encoding: loaded.rootFile.contentEncoding,
+    media_type: loaded.rootFile.mediaType,
+    size_bytes: loaded.rootFile.sizeBytes,
+    piece_files: loaded.pieceFiles.map(piece => ({
+      file_role: piece.fileRole,
+      filename: piece.filename,
+      content: piece.content,
+      content_encoding: piece.contentEncoding,
+      media_type: piece.mediaType,
+      size_bytes: piece.sizeBytes,
+    })),
+    total_piece_files: loaded.pieceFiles.length,
+  };
 }
 
 export function downloadResultFile(

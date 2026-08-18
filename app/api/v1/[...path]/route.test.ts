@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { POST } from './route';
+import { GET, POST } from './route';
 
 describe('PFM API same-origin proxy', () => {
   beforeEach(() => {
@@ -44,6 +44,44 @@ describe('PFM API same-origin proxy', () => {
     expect((requestInit?.headers as Headers).get('Authorization')).toBe('Bearer test-token');
     expect(JSON.parse(new TextDecoder().decode(requestInit?.body as ArrayBuffer)))
       .toEqual(requestBody);
+  });
+
+  it('streams visualization chunk bytes and validation headers without JSON conversion', async () => {
+    const chunk = new Uint8Array([1, 2, 3, 4]);
+    vi.mocked(global.fetch).mockResolvedValue(new Response(
+      Uint8Array.from(chunk).buffer,
+      {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/octet-stream',
+          'Content-Length': String(chunk.byteLength),
+          'Content-Encoding': 'gzip',
+          'Content-Range': 'bytes 0-3/4',
+          'X-Content-Version': 'version-1',
+          'X-Chunk-Number': '1',
+          'X-Total-Chunks': '1',
+        },
+      },
+    ));
+    const request = new NextRequest(
+      'http://localhost:3000/api/v1/results/result-1/fields/phase/timesteps/7/content/1?content_version=version-1',
+      { method: 'GET', headers: { Authorization: 'Bearer test-token' } },
+    );
+
+    const response = await GET(request);
+
+    expect(global.fetch).toHaveBeenCalledWith(
+      'https://api.example.com/api/v1/results/result-1/fields/phase/timesteps/7/content/1?content_version=version-1',
+      expect.objectContaining({ method: 'GET', body: undefined }),
+    );
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(chunk);
+    expect(response.headers.get('Content-Type')).toBe('application/octet-stream');
+    expect(response.headers.get('Content-Range')).toBe('bytes 0-3/4');
+    expect(response.headers.get('X-Content-Version')).toBe('version-1');
+    expect(response.headers.get('X-Chunk-Number')).toBe('1');
+    expect(response.headers.get('X-Total-Chunks')).toBe('1');
+    expect(response.headers.has('Content-Length')).toBe(false);
+    expect(response.headers.has('Content-Encoding')).toBe(false);
   });
 
   it('does not use the LLM worker as a fallback PFM backend', async () => {

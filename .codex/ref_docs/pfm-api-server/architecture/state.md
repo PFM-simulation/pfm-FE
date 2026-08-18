@@ -3,7 +3,7 @@
 ## 상태 저장 위치
 
 - 요청 범위 상태:
-  `request.state.authenticated_account_dto`, `request.state.request_id`, `request.state.trace_id`
+  `request.state.authenticated_account_dto`, `request.state.request_id`, `request.state.trace_id`. 허용된 Lab 기준 정보 API를 API Key로 호출한 경우에는 DB 사용자 대신 최소 권한의 합성 인증 계정 DTO를 요청 범위에서만 저장한다.
 - 영속 상태:
   MySQL 테이블 `users`, `account_email_verifications`, `account_requests`, `user_refresh_tokens`, `cms_assets`, `pages`, `notices`, `gallery`, `publications`, `projects`, `members`, `alumni`, `popups`, `feedback_forms`, `feedback_form_columns`, `feedback_form_cell_values`, `chat_sessions`, `chat_messages`, `chat_message_feedbacks`, `simulations`, `simulation_jobs`, `simulation_job_events`, `simulation_results`, `visualizations`, `visualization_exports`
 - 임시 계산 상태:
@@ -14,7 +14,7 @@
 ## 상태 종류
 
 - 인증 상태:
-  JWT access token, opaque refresh token 해시, 인증 계정 정보, 관리자 권한 여부, 이메일 인증 여부
+  JWT access token, opaque refresh token 해시, 인증 계정 정보, 관리자 권한 여부, 이메일 인증 여부. `API_SERVER_API_KEY`는 환경 설정으로만 관리하며 DB 또는 요청 상태에 원문을 저장하지 않는다.
 - CMS 상태:
   홈페이지 페이지 JSON 콘텐츠, MySQL 파일 자산 바이너리와 메타데이터, 공지/갤러리/논문/프로젝트/구성원/졸업생/팝업 데이터, 팝업 활성 여부
 - 피드백 form 상태:
@@ -41,6 +41,7 @@
 - 시각화는 API 서버가 생성한 `visualizations.visualization_uuid`를 public `visualizationId`로 사용하고, Trame가 생성한 `session_id`는 `visualizations.trame_session_id`에만 저장한다. 소유권 검증 뒤 public ID를 internal ID로 변환하며 internal ID와 직접 Trame viewer/WebSocket URL은 public 상태가 아니다.
 - 시각화 export는 호환성을 위해 별도 로컬 공개 UUID 없이 upstream `export_job_id`를 공개 식별자로 유지한다. 대신 `visualization_exports.visualization_id` FK와 인증 사용자가 접근 가능한 `visualizations.visualization_uuid`를 함께 조회해 임의 upstream ID 사용을 차단한다. 생성 당시 `source_trame_session_id`를 snapshot으로 저장해 부모 시각화가 stale 세션을 교체한 뒤에도 기존 export 응답의 source identity를 원래 세션과 검증한다. artifact와 manifest 본문은 upstream 상태이며 로컬 영속 상태가 아니다.
 - access token 인증 상태는 JWT 클레임과 요청 컨텍스트로 분리하고, refresh token 상태는 `user_refresh_tokens` 테이블의 해시/만료/폐기 시각으로 관리한다.
+- API Key 대체 인증은 허용된 6개 Lab 기준 정보 GET API의 요청 범위에서만 최소 권한 합성 계정을 만든다. DB 사용자·refresh token 상태를 만들거나 갱신하지 않으며 `API_SERVER_API_KEY`가 비어 있으면 비활성화된다.
 - 이메일 인증 상태는 `users.email`, `users.email_verified_at` 으로 관리한다. 인증 코드 원문은 저장하지 않고 `account_email_verifications.code_hash` 에 SHA-256 해시만 저장한다.
 - LLM worker/proxy 최신 public 정상 응답 상태는 `canRun:boolean`, `parameter:object|null`, `missingFields:array<string>`, `llmResponse:string`의 정확한 네 필드로 고정한다. 누락·추가·타입 오류가 있는 HTTP 200 응답은 외부 연동 실패로 격리해 simulation state를 변경하지 않는다. 유효한 응답의 `parameter`는 시뮬레이션 초안 cache, `llmResponse`는 assistant 메시지 이력으로 반영한다. canonical 응답은 `canRun=true`와 빈 `missingFields`를 동시에 만족할 때만 `ready`이며, 그 외에는 `draft`와 누락 상태를 저장한다. 레거시 duplicate pending action은 기존 세션 호환용으로만 유지한다.
 - `simulations.parameters_json`의 `contract="lab_parameter_dictionary_v1"`는 생성 출처와 무관한 실행 canonical 상태다. 수동 PUT과 검증된 LLM 응답 모두 `alloyType`, `inputTemplate`, nullable `inputTemplateVersion`, `parameterDictionaryVersion`, `parameters[]`를 같은 snapshot으로 저장할 수 있다. Worker canonical 응답에서는 `inputTemplateVersion` 키가 필수이고 `parameters`가 최소 1개지만, 기존 수동 API의 버전 키 생략·빈 배열 호환은 별도 계약으로 유지한다. lazy migration PUT으로 만들어진 snapshot에는 optional 내부 `_legacyMigrationRequestFingerprint`가 추가될 수 있지만 LLM 응답에는 허용하지 않고 API/preview/Worker/Lab/job 공개 상태에서도 제거한다.
