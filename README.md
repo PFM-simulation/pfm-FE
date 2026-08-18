@@ -33,7 +33,7 @@ Copy `.env.example` to `.env.local` and fill in the values:
 cp .env.example .env.local
 ```
 
-전체 변수 목록과 API base URL 폴백 체인은 [docs/architecture/environment.md](docs/architecture/environment.md)를 참고한다.
+전체 변수 목록과 API base URL 폴백 체인은 [아키텍처 문서의 환경 변수 절](docs/architecture/architecture.md#환경-변수)을 참고한다.
 
 ### Development Server
 
@@ -261,7 +261,7 @@ PFM 인증과 시뮬레이션 API 호출은 브라우저에서 same-origin `/api
 | `GEMINI_API_KEY` | Yes | 서버 전용. `api/chat.js`에서 사용. |
 | `NEXT_PUBLIC_BACKEND_URL` | Legacy | `lib/api/legacySimulation.ts` 전용. 신규 코드 금지. |
 
-PFM API URL이 누락되면 same-origin proxy가 `500 CONFIGURATION_ERROR`를 반환한다. LLM worker URL은 PFM API origin으로 사용하지 않는다. 자세한 계약은 [docs/architecture/environment.md](docs/architecture/environment.md)에 정리했다.
+PFM API URL이 누락되면 same-origin proxy가 `500 CONFIGURATION_ERROR`를 반환한다. LLM worker URL은 PFM API origin으로 사용하지 않는다. 자세한 계약은 [아키텍처 문서의 환경 변수 절](docs/architecture/architecture.md#환경-변수)에 정리했다.
 
 ---
 

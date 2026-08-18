@@ -1,62 +1,249 @@
-# pfm-FE 상태 모델
+# pfm-FE 상태 모델과 전이
 
-## 상태 소유권
+## 상태 분류
 
-| 상태 | 소유자 | 지속성 | 원칙 |
+| 상태 종류 | Owner | Source of truth | Persisted | 예시 |
+| --- | --- | --- | --- | --- |
+| PFM server state | PFM API server | API response | backend DB | user, simulation, job, result, CMS, feedback |
+| Query cache | TanStack Query | 마지막 성공 API response | 아니오 | admin, experiments, node monitoring |
+| Workflow view state | `Simulation2Page`/feature hook | 현재 UI orchestration | 일부 draft만 | selection, progress, stage, error |
+| Form state | 각 form/component | 사용자 입력 | 기능별 | login, CMS edit, run review |
+| Auth token state | `authTokenStorage` | `sessionStorage` | 탭 session | access/refresh token |
+| Recoverable draft | Zustand stores | browser storage | 예 | chat/parameter draft, uncertain create marker |
+| Viewer cache | VTK hooks/providers | browser memory | 아니오 | timestep XML, parsed model, load status |
+| User preference | provider/hook | `localStorage` | 예 | language, VTK cache interval/multiplier |
+| Mock state | CMSL Cluster components | React state | 아니오 | SSH/experiment mock lifecycle |
+
+UI는 backend resource status를 임의로 확정하지 않는다. create/update response 또는 후속 조회가 성공했을 때만 server state를 갱신한다.
+
+## Backend 계약 enum
+
+### 계정과 인증
+
+| Enum | 값 | 의미 | Terminal/비고 |
 | --- | --- | --- | --- |
-| Auth/session | auth context와 공통 client | token lifecycle에 따름 | CMS와 PFM route의 권한 경계를 섞지 않는다. |
-| Server data | TanStack Query 또는 화면 orchestration | query cache | response를 별도 UI store에 이유 없이 복제하지 않는다. |
-| Simulation workflow | `Simulation2Page`와 simulation2 helper/hook | page lifecycle | session/simulation/job/result id를 분리한다. |
-| Parameter draft | 기존 PFM Zustand draft store | browser-local | canonical snapshot과 별도이며 Save 시 변환한다. |
-| Form/UI interaction | component local state | 없음 | dialog, focus, selection, pending/error만 소유한다. |
-| VTK request cache | viewer provider/hook | memory + preference만 localStorage | result/field/timestep key로 격리한다. |
+| Account request | `pending` | 관리자 검토 전 | 비종료 |
+|  | `approved` | 계정 승인 | 종료 |
+|  | `rejected` | 요청 거절 | 종료 |
+| User role | `user` | 일반 PFM 사용자 | role |
+|  | `admin` | 전체 관리자 | role |
+|  | `kmu_cmsl` | node monitoring/feedback 권한이 추가된 특수 사용자 | role |
+| User status | `active` | 로그인/보호 기능 사용 가능 | 활성 |
+|  | `inactive` | 보호 기능 차단 | 비활성 |
 
-## 핵심 Enum
+`emailVerified`는 별도 boolean이다. `/simulation2` guard는 token뿐 아니라 `emailVerified=true`도 요구한다. Lab workspace는 여기에 non-empty email과 `admin` 또는 `kmu_cmsl` role을 추가로 요구한다.
+
+### Chat
 
 | Enum | 값 | 의미 | Terminal |
 | --- | --- | --- | --- |
-| `SimulationStatus` | `draft` | 입력 초안 | No |
-| `SimulationStatus` | `ready` | 실행 가능한 snapshot 저장 | No |
-| `SimulationStatus` | `queued`, `running` | 현재 active Job과 연결된 실행 상태 | No |
-| `SimulationStatus` | `completed`, `failed` | simulation의 terminal 실행 상태 | Yes |
-| `JobStatus` | `submitted` | 제출됨 | No |
-| `JobStatus` | `pending` | 실행 대기 | No |
-| `JobStatus` | `running` | 실행 중 | No |
-| `JobStatus` | `completed` | 실행 완료 | Yes |
-| `JobStatus` | `failed` | 실행 실패 | Yes |
-| `JobStatus` | `cancelled` | 취소 완료 | Yes |
-| `CancelJobResponse.status` | `stop_pending` | upstream 종료 확인 대기 | No |
-| `VisualizationStatus` | `created`, `active` | backend visualization 제어 가능 | No |
-| `VisualizationStatus` | `closing` | 종료 중 | No |
-| `VisualizationStatus` | `closed`, `failed` | 제어 불가 | Yes |
+| Chat session status | `active` | 메시지/연결 simulation 작업 가능 | 아니오 |
+|  | `closed` | 닫힌 세션 | 예 |
+| Message role | `user` | 사용자 메시지 | 해당 없음 |
+|  | `assistant` | LLM 응답 | 해당 없음 |
+|  | `system` | 시스템 메시지 | 해당 없음 |
+| Message feedback | `LIKE` | 긍정 평가 | 해당 없음 |
+|  | `DISLIKE` | 부정 평가 | 해당 없음 |
 
-실제 enum 추가·삭제 시 `lib/api/sharedTypes.ts`를 먼저 갱신하고 이 표와 관련 mapper test를 동기화한다.
+Chat message의 UI-only `deliveryStatus`는 `sending`, `sent`, `failed`이며 API DTO에 저장되는 field가 아니다.
 
-## Simulation과 Job 전이
+### Simulation
 
-| From | Trigger | To / Side effect |
+| 값 | 의미 | 수동 parameter 저장 | Terminal |
+| --- | --- | --- | --- |
+| `draft` | 입력이 불완전하거나 검토 중 | 허용 | 아니오 |
+| `ready` | 실행 가능한 입력 완성 | 허용 | 아니오 |
+| `queued` | 실행 요청이 대기 중 | 금지 | 아니오 |
+| `running` | 실행 중 | 금지 | 아니오 |
+| `completed` | 실행 흐름 완료 | 금지 | 예 |
+| `failed` | 실행 흐름 실패 | 금지 | 예 |
+
+수동 `PUT /simulations/{id}/parameters`는 `draft`/`ready`에서만 허용한다. UI workflow가 `submitting`, `queued`, `running`이면 stale simulation status가 `draft`여도 저장을 차단한다.
+
+### Job
+
+| 값 | 의미 | Active | 취소 가능 | Terminal |
+| --- | --- | --- | --- | --- |
+| `submitted` | API 서버에 등록됨 | 예 | 예 | 아니오 |
+| `pending` | Lab 실행 대기 | 예 | 예 | 아니오 |
+| `running` | Lab 실행 중 | 예 | 예 | 아니오 |
+| `completed` | 정상 완료 | 아니오 | 아니오 | 예 |
+| `failed` | 실패 완료 | 아니오 | 아니오 | 예 |
+| `cancelled` | 취소 완료 | 아니오 | 아니오 | 예 |
+
+취소 endpoint는 즉시 종료된 경우 `cancelled`, upstream 정지가 아직 완료되지 않은 경우 응답 전용 상태 `stop_pending`을 반환할 수 있다. UI는 취소 요청 중을 `cancelRequested=true` transient flag로 별도 관리하며 backend Job enum에 `stop_pending`을 섞지 않는다.
+
+Terminal status를 관찰한 뒤 늦게 도착한 non-terminal snapshot은 무시해 상태가 되돌아가지 않게 한다.
+
+### Result와 파일
+
+| Enum | 값 | 의미 | Terminal |
+| --- | --- | --- | --- |
+| Result status | `completed` | 결과 사용 가능 | 예 |
+|  | `failed` | 결과 생성 실패 | 예 |
+| Frontend Result file type | `input` | 입력 snapshot | 해당 없음 |
+|  | `output` | 시뮬레이션 출력 | 해당 없음 |
+|  | `log` | 실행 로그 | 해당 없음 |
+|  | `metadata` | 메타데이터 | 해당 없음 |
+
+외부 API 참고 명세에는 file type `image`, `other`도 정의되어 있으나 현재 `lib/api/sharedTypes.ts`의 frontend union에는 포함되지 않는다. 해당 값의 UI 지원을 추가할 때 type, 표시, 다운로드 테스트와 문서를 함께 갱신해야 한다.
+
+### Visualization
+
+| 값 | 의미 | Control 가능 | Terminal |
+| --- | --- | --- | --- |
+| `created` | session resource 생성됨 | 예 | 아니오 |
+| `active` | viewer/session 활성 | 예 | 아니오 |
+| `closing` | frontend가 모델링하는 종료 진행 상태 | 아니오 | 아니오 |
+| `closed` | 종료됨 | 아니오 | 예 |
+| `failed` | 생성/실행 실패 | 아니오 | 예 |
+
+| 제어 enum | 전체 값 |
+| --- | --- |
+| View angle | `xy`, `xz`, `yz`, `iso`, `top`, `front`, `default` |
+| Representation | `surface`, `surface_with_edges`, `wireframe`, `points`, `volume` |
+| Scalar range mode | `global`, `current_timestep`, `custom` |
+| Camera preset | `xy`, `front`, `default`, `top`, `xz`, `yz`, `iso` |
+| Time action | `first`, `previous`, `next`, `last`, `set` |
+| Export type | `screenshot`, `animation`, `data`, `scene`, `state`, `extractor` |
+| Export status | `queued`, `running`, `completed`, `failed`, `cancelled`, `expired` |
+
+Export terminal 상태는 `completed`, `failed`, `cancelled`, `expired`다.
+
+### Derived output와 Feedback
+
+| Enum | 값 | 의미 |
 | --- | --- | --- |
-| 실행 가능한 snapshot + active Job 없음 | submit 성공 | 같은 simulation에 새 Job을 만들고 해당 `jobId`만 monitor한다. |
-| terminal simulation + active Job 없음 | follow-up submit 성공 | session/simulation을 유지하고 새 Job 상태로 전환한다. |
-| active Job 존재 | save 또는 submit intent | mutation을 차단하고 현재 Job을 유지한다. |
-| create 결과 불확실 | cache-only reconciliation | 새 attempt가 하나면 연결하고, 아니면 blind retry하지 않는다. |
-| active Job | `cancelled` 응답 | local terminal 반영 후 polling 정리. |
-| active Job | `stop_pending` 응답 | active 상태와 polling 유지. |
-| active Job | terminal detail | result availability 확인 후 polling 종료. |
-| terminal Job | stale non-terminal response | terminal 상태 유지. |
+| Dohyen output status | `queued`, `running`, `completed`, `failed` | ElectricPotential 파생 결과 lifecycle |
+| Feedback role | `admin`, `kmu_cmsl` | form 관리/row 작성 가능 role |
+| Feedback column type | `text`, `number`, `boolean`, `datetime`, `json` | 표시/해석 metadata; cell은 문자열 저장 |
 
-## Result와 Viewer 상태
+### UI/Local enum
 
-- Result 선택, field 선택, timestep 선택은 서로 다른 상태다.
-- Timestep은 배열 index가 아니라 backend의 실제 label을 저장한다.
-- Result/field가 바뀌면 해당 viewer demand state를 초기화한다.
-- Viewer scene에 적용된 label과 요청 중인 current label이 다르면 loading overlay를 유지한다.
-- Cache preference의 multiplier 상한은 100이다. 자동 warm 목표는 200 MiB, LRU cleanup trigger는 250 MiB이며 200 MiB 이하로 정리한다.
-- Derived Electric Potential override는 pane/result/field/timestep에 귀속하고 원본 field 복귀 시 shared content cache를 재사용한다.
+| Enum | 전체 값 | Owner |
+| --- | --- | --- |
+| Workflow stage | `idle`, `chatting`, `draft`, `submitting`, `queued`, `running`, `completed`, `visualizing`, `ready`, `failed`, `cancelled` | `workflowTypes.ts` |
+| Visualization availability | `checking`, `available`, `unavailable`, `error` | Simulation workflow |
+| Backend action | `cancel-job`, `open-viz`, `close-viz`, `resync-viz` | Simulation UI intent |
+| CMS admin access | `loading`, `anonymous`, `forbidden`, `authorized`, `error` | `useCmsAdminUser` |
+| Lab health | `unchecked`, `healthy`, `needs-attention` | `useLabHealthCheck` |
+| VTK cache entry | `loading`, `ready`, `error` | `useVtkTimestepCache` |
+| Language | `en`, `ko` | `LanguageProvider` |
+| Manual alloy type | `aluminum`, `ndfeb` | simulation adapter |
+| CMS resource | `notices`, `gallery`, `publications`, `projects`, `members`, `alumni`, `popups` | CMS adapter |
+| CMSL SSH mock | `disconnected`, `code-sent`, `connected` | Lab mock |
+| CMSL experiment mock | `idle`, `running`, `stopped` | Lab mock |
+| CMSL visualization mode | `timeline`, `single-file` | Lab mock |
 
-## 오류와 Pending 상태
+## 상태 전이
 
-- Pending state는 action 단위로 소유하고 서로 다른 요청을 하나의 boolean으로 합치지 않는다.
-- 422 validation details는 draft와 함께 유지한다.
-- Cancel/submit 실패가 backend 상태를 거짓 terminal/success로 바꾸지 않는다.
-- 새로 성공한 action은 같은 surface의 이전 error state를 정리한다.
+### 인증 session
+
+| From | To | Trigger | Validator | Side effect |
+| --- | --- | --- | --- | --- |
+| anonymous | authenticated | login 200 | access/refresh/user 응답 | token 저장, refresh timer 예약 |
+| authenticated | refreshed | proactive timer, 401, WS policy close | refresh token 유효 | token pair rotation |
+| authenticated | anonymous | logout | 없음 | server revoke best-effort, local token/draft flag 제거, login 이동 |
+| authenticated | anonymous | refresh 실패 | 401/invalid response | token 제거 |
+| token present | route allowed | `GET /auth/me` | active/verified/role 조건 | protected child render |
+| token present | denied | `GET /auth/me` 실패/조건 불충족 | route별 guard | redirect 또는 403/error UI |
+
+### Simulation과 Job
+
+```text
+Simulation: draft <-> ready -> queued -> running -> completed
+                                 \-> failed
+
+Job: submitted -> pending -> running -> completed
+          |          |          \-> failed
+          |          \------------> cancelled
+          \------------------------> cancelled
+```
+
+Backend가 정확한 transition을 소유한다. UI mapping은 다음과 같다.
+
+| Backend state | Workflow stage |
+| --- | --- |
+| Simulation `draft`, `ready` | `draft` |
+| Simulation `queued` | `queued` |
+| Simulation `running` | `running` |
+| Simulation `completed` | `completed` |
+| Simulation `failed` | `failed` |
+| Job `submitted`, `pending` | `queued` |
+| Job `running` | `running` |
+| Job `completed` | `completed` |
+| Job `failed` | `failed` |
+| Job `cancelled` | `cancelled` |
+
+`visualizing`과 `ready`는 backend Job 상태가 아니라 viewer 준비/사용 가능을 표현하는 UI stage다.
+
+### Job monitor session
+
+| From | To | Trigger | Validator | Side effect |
+| --- | --- | --- | --- | --- |
+| stopped | polling | Job 선택/제출 | monitor token generation 일치 | 즉시 snapshot + 3초 timer |
+| polling | stopped | terminal + result 확인 | terminal status 안정화 | timer/token cleanup |
+| polling | replaced | 다른 Job monitor 시작 | generation 증가 | 이전 응답 무시, 새 timer 시작 |
+
+Polling snapshot 순서는 Job events `sync=true` → Job detail `sync=false` → visualization/result availability와 simulation status 병렬 갱신이다. HTTP polling 오류는 3회 연속 실패 후 사용자에게 표시하되 자동 재시도를 계속한다.
+
+### Visualization과 export
+
+| From | To | Trigger | Validator | Side effect |
+| --- | --- | --- | --- | --- |
+| none | `created`/`active` | result visualization POST | completed/visualizable result | session id와 URL 저장 |
+| `created` | `active` | upstream viewer 준비 | server response | controls 활성화 |
+| controllable | updated | field/time/view/representation control | enum/body validation | view state refresh |
+| `created`/`active` | `closing`/`closed` | DELETE/keepalive cleanup | current session | viewer cleanup |
+| any non-terminal | `failed` | upstream error | server response | error 표시 |
+| export `queued` | `running` | worker 시작 | server response | progress 갱신 |
+| export `running` | terminal | 완료/실패/취소/만료 | server response | download 또는 error UI |
+
+POST create가 timeout/network failure로 끝나 resource 생성 여부를 모르면 `uncertainVisualizationCreations[resultId]`를 기록한다. 사용자가 확인/재시도하기 전에는 성공이나 실패로 단정하지 않는다.
+
+## Draft와 browser persistence lifecycle
+
+### `pfm-draft-store-v1` (`sessionStorage`, version 5)
+
+- chat input: session ID별 저장, 새 session은 `__new-chat-session__`
+- recent simulation file: generated input 또는 result excerpt
+- recent content: 길이 1 MiB 이하만 원문 저장, 초과하면 metadata/길이만 저장
+- uncertain Job submission: simulation ID와 요청 전 known Job IDs
+- uncertain visualization create: result ID
+- TTL: 12시간; cleanup action 실행 시 만료 chat/recent file 제거
+
+### `pfm-parameter-draft-store-v1` (`localStorage`, version 4)
+
+- simulation ID별 `EditableSimulationParameters`
+- 새 manual simulation key: `__new-manual-simulation__`
+- TTL: 12시간
+- temporary key의 draft를 생성된 simulation ID로 이동 가능
+- version 4 이전 draft는 parameter value 의미가 달라 migration 시 폐기
+
+### VTK cache
+
+- preference key: `pfm.vtk.cache-preferences.v2`
+- legacy key `v1`을 읽어 `previousSteps`/`nextSteps`를 multiplier로 변환
+- interval: 정수 1 이상
+- multiplier: 정수 0~100, 기본 5
+- window capacity: `multiplier * 2 + 1`
+- request payload cache: memory only, 250 MiB에서 cleanup, 200 MiB까지 축소
+- failed current timestep은 이전 정상 frame을 유지하며 entry만 `error`로 기록
+
+## Validation 책임
+
+| Validation | 책임 위치 |
+| --- | --- |
+| HTTP shape와 upstream auth/permission | PFM API server |
+| DTO path/query/body serialization | `lib/api/*` |
+| 공통 error/422 normalization | `lib/apiClient.ts` |
+| manual parameter 저장 가능 status | `workflowHelpers.ts` + backend 409 |
+| Job terminal regression 차단 | `workflowMappers.ts`, monitor hook |
+| WS message identity | `workflowMappers.ts` |
+| phase request/TDB consistency | Python `phase_equilibrium.py` |
+| route visibility | auth/permission guard |
+| form required field/focus | 해당 form component |
+
+## 문서 갱신 조건
+
+새 status/role/enum 값, transition, persisted key/version/TTL, retry 또는 terminal 판정이 바뀌면 이 문서와 관련 [기능 흐름](flow.md), [저장소 문서](../database/schema.md)를 함께 갱신한다.

@@ -1,42 +1,190 @@
-# pfm-FE 컴포넌트 경계
+# pfm-FE 컴포넌트와 모듈 경계
 
-## 분리 기준
+## 목적
 
-| 계층 | 책임 | 금지 |
+화면, feature orchestration, 상태, API DTO와 외부 transport가 섞이지 않도록 현재 코드의 소유 경계를 정의한다. 여기서 component는 React UI 단위, module은 hook/store/API adapter/pure helper를 모두 포함한다.
+
+## 분리 원칙
+
+| 단위 | 책임 | 입력/출력 | 포함하면 안 되는 것 |
+| --- | --- | --- | --- |
+| App Router page | URL params/search params 해석, guard와 page component 조립 | route params → props | 비즈니스 validation, raw fetch |
+| Page component | 기능 화면 orchestration | route/user context, feature result | 공통 transport 구현 |
+| Feature component | 사용자 interaction과 표현 | typed props/callback | token 처리, upstream URL 조립 |
+| Presentational component | DOM, style, 접근성 | serializable/view props | server state 조회와 mutation |
+| Feature hook | 비동기 lifecycle, 상태 전이, cleanup | ids/options → state/actions | 큰 JSX tree |
+| Zustand store | 복구할 client draft와 action | serializable state | PFM server state 원본 복제 |
+| API module | DTO, endpoint, query/body mapping | typed request → typed result | React state와 toast |
+| Pure helper/mapper | deterministic validation/변환 | value → value | network, storage, DOM side effect |
+| Route handler | request/response transport | HTTP → HTTP | UI workflow 판단 |
+| Server adapter | process/SDK/external client lifecycle | typed input → typed result/error | client import |
+
+## 공통 컴포넌트와 기능 전용 컴포넌트
+
+### 공통 UI
+
+`components/ui/**`는 Button, Dialog, Table, Tabs처럼 도메인을 모르는 primitive다. 공통 primitive는 다음 조건을 만족해야 한다.
+
+- PFM DTO나 resource id를 직접 알지 않는다.
+- API를 호출하거나 auth token을 읽지 않는다.
+- 접근성 role, label, focus behavior를 props/primitive 계약으로 제공한다.
+- feature 문구와 상태 전이는 호출자가 전달한다.
+
+`components/layout/**`는 사이트 공통 Header/Footer/navigation을 소유한다. 현재 route와 auth-visible action을 표시할 수 있지만 시뮬레이션 use case를 실행하지 않는다.
+
+### 공개 사이트/CMS
+
+- `components/pages/public/**`: route 단위 공개 화면
+- `components/public-site/**`: carousel, research template, member modal처럼 여러 공개 화면에서 재사용하는 표현
+- `components/pages/board/**`: CMS notice/gallery 목록·상세·편집과 edit guard
+- `components/pages/cms/**`: CMS page/record/asset 편집 전용 UI
+- `components/cms/CmsImage.tsx`: CMS asset URL 표현 경계
+
+Public CMS read는 `lib/api/cms.ts`의 `publicApiRequest`를 사용한다. Admin write는 같은 모듈의 보호 helper를 사용한다. CMS DTO의 `data`는 backend가 resource별 JSON을 보존하므로 API 계층에서는 generic record이며, 각 화면이 자신의 view model로 좁힌다.
+
+### 인증과 관리자
+
+- `components/pages/auth/LoginPage.tsx`: 로그인, 계정 신청, 이메일 인증, 비밀번호 재설정의 UI state
+- `components/pages/simulation/simulation2/pfmAuthGate.tsx`: verified PFM route guard
+- `hooks/useCmsAdminUser.ts`: CMS edit route의 8초 admin 확인
+- `components/pages/admin/AdminPage3.tsx`: admin query/mutation 조립과 tab URL state
+- `components/pages/admin/admin*Panel.tsx`: resource별 표현과 interaction
+- `components/pages/admin/adminUrlState.ts`: query string ↔ admin view state의 pure mapping
+
+Admin panel은 TanStack Query result와 callback을 props로 받는다. endpoint와 mutation body는 `lib/api/admin.ts`, `lib/api/cms.ts`, `lib/api/feedbackForms.ts`, `lib/api/visualizations.ts`가 소유한다.
+
+### Simulation workbench
+
+```text
+Simulation2Page
+  PfmWorkbenchLayout
+    SimulationTreeSidebar
+    WorkbenchTabs
+      ChatWorkbenchView
+      ParametersWorkbenchView
+      ResultExplorerWorkbenchView
+      VisualizationWorkbenchView
+    ContextPanel
+      ChatContextPanel
+      ResultContextPanel
+      VisualizationContextPanel
+```
+
+| 모듈 | 소유 책임 |
+| --- | --- |
+| `Simulation2Page.tsx` | 선택된 session/simulation/job/result/visualization을 하나의 workflow로 조정 |
+| `workflowTypes.ts` | 화면 workflow view model과 stage enum |
+| `workflowMappers.ts` | backend simulation/job status와 WS message를 workflow로 변환 |
+| `workflowHelpers.ts` | 저장 가능 조건, error/warning 표시 모델, polling 상수 |
+| `useJobMonitorSession.ts` | Job WS + polling fallback, cleanup, stale response 방지 |
+| `ChatPanel.tsx` | message 입력/전송/feedback UI |
+| `ParameterPanel.tsx` | manual parameter editing UI |
+| `PreRunReviewDialog.tsx` | 제출 전 title/description/MPI/TDB 검토 view model |
+| `ResultWorkspace.tsx` | result와 viewer split layout |
+| `usePfmDraftStore.ts` | chat/recent file/uncertain create의 session draft |
+| `usePfmParameterDraftStore.ts` | manual parameter의 local draft |
+
+`WorkflowState`는 server entity가 아니라 UI view model이다. API response를 그대로 store에 장기 복제하지 않고, 현재 화면을 그리는 데 필요한 id/status/progress/error와 사용자가 편집 중인 값만 유지한다.
+
+### 결과와 VTK viewer
+
+| 모듈 | 경계 |
+| --- | --- |
+| `components/simulation/results/**` | result/field/file 탐색과 선택 |
+| `vtkResultDataSource.ts` | viewer가 소비하는 result API facade |
+| `useVtkTimestepCache.ts` | timestep window, fetch/prefetch, failure retention |
+| `VtkRequestCache.tsx` | root/piece request byte-LRU provider |
+| `VtkResultViewer.tsx` | vtk.js scene lifecycle과 도구 orchestration |
+| `vtkAnalysis.ts` | renderer 독립 계산/분석 |
+| `VtkViewerToolbar.tsx`, control components | 사용자 입력과 접근 가능한 control UI |
+
+Viewer는 backend visualization session과 별개로 result field content를 직접 렌더할 수 있다. `VisualizationContextPanel`의 server-side Trame control/export와 `VtkResultViewer`의 in-browser vtk.js control을 같은 entity로 혼용하지 않는다.
+
+### CMSL Cluster mock
+
+`components/pages/cmsl-cluster/**`는 현재 다음 경계를 갖는다.
+
+- 실제 Cluster 계정, OTP, SSH, job, result API를 호출하지 않는다.
+- 입력 생성기는 local React state로 preview를 만든다.
+- SSH dialog와 Lab workspace 상태는 현재 browser session에만 존재한다.
+- VTK mock data source는 network 없이 생성한 데이터를 기존 viewer 표면에 전달한다.
+- `/cmsl-cluster/lab` 노출에는 PFM 계정의 verified email과 `admin`/`kmu_cmsl` role을 재사용한다.
+
+실제 외부 계약이 정의되기 전에는 mock을 production 연동처럼 확장하지 않는다.
+
+## Props와 View model 규칙
+
+- component의 공개 props에는 의미 있는 interface/type을 둔다.
+- ID, status, user context는 primitive 묶음 대신 해당 기능의 좁은 typed model을 선호한다.
+- API DTO는 `lib/api/*`에서 정의하고, 화면 전용 selection/layout/error 상태는 feature 폴더에서 정의한다.
+- `Date` 객체가 필요한 chat UI와 ISO string인 API DTO를 구분한다.
+- optional과 nullable은 구분한다. `undefined`는 전송 생략, `null`은 계약상 명시적 비어 있음일 수 있다.
+- mutation callback은 해당 panel이 필요한 intent 이름(`onCancelJob`, `onSelectResult`)으로 전달한다.
+
+## API DTO와 UI View model 변환
+
+| Source DTO | 변환 위치 | UI model/효과 |
 | --- | --- | --- |
-| `app/**/page.tsx`, layout, route | route 진입, provider, guard, proxy | 대형 화면 로직과 backend 도메인 규칙 복제 |
-| `components/pages/*` | 화면 단위 orchestration | endpoint·인증 header 직접 조립 |
-| Feature component | 표시, 입력, 접근성, 사용자 intent 전달 | 다른 제품 영역의 상태/theme 소유 |
-| Hook | query/mutation과 UI lifecycle 조합 | 재사용 가능한 순수 규칙을 closure 안에 중복 |
-| Pure helper/module | validation, mapping, 상태 전이 | React·DOM·network 의존 |
-| `lib/api/*` | endpoint, DTO, query/body/binary 정책 | UI component import |
-| `components/ui/*` | shadcn/Radix primitive | 제품별 비즈니스 로직 |
+| FastAPI 422 detail | `lib/apiClient.ts` | `ApiError`의 validation fields |
+| Simulation detail | `lib/api/simulations.ts` | `parameters`가 object가 아니면 `{}`로 정규화 |
+| Simulation/Job status | `workflowMappers.ts` | `WorkflowStage` |
+| Job detail/event HTTP snapshot | `workflowMappers.ts` | status/current step/error hint |
+| CMS content DTO | public/board page boundary | resource-specific display record |
+| TDB capabilities | `lib/api/phaseCalculator.ts` | calculator database definition |
+| VTK content DTO | `results.ts`, `resultDerivedOutputs.ts` | root/piece content와 viewer shape |
+| API error | `lib/api/errors.ts`, workflow helper | 사용자 메시지, retry/category, 안전한 details |
 
-## 주요 소유자
+변환 후에도 원 계약을 잃으면 안 된다. 특히 Lab parameter 이름, root/piece file 역할, nullable timestamps, enum 값은 임의로 바꾸지 않는다.
 
-| 영역 | 주 소유자 | 경계 |
+## 상태 소유 규칙
+
+| 상태 | Owner |
+| --- | --- |
+| PFM resource/server data | PFM API + TanStack Query 또는 fetch 결과 |
+| 현재 workbench selection/workflow | `Simulation2Page`와 feature hook |
+| chat 입력/recent file/불확실 create | `usePfmDraftStore` (`sessionStorage`) |
+| manual parameter draft | `usePfmParameterDraftStore` (`localStorage`) |
+| VTK payload/cache entry | viewer hook/provider memory |
+| VTK cache preference | `useVtkCachePreferences` (`localStorage`) |
+| auth token | `authTokenStorage` (`sessionStorage`) |
+| language | `LanguageProvider` (`localStorage`) |
+| admin tab/filter/selection | URL query + component state |
+
+상세한 enum과 lifecycle은 [상태 문서](state.md)를 따른다.
+
+## 오류, Empty state, Loading 계약
+
+- Query 기반 panel은 `loading`, `error`, `empty`, `data`를 구분한다.
+- 보호 route는 권한 확인 전 protected child를 렌더하지 않는다.
+- API 오류의 원문 token/header/credential을 UI details로 노출하지 않는다.
+- create 요청의 network 결과가 불확실하면 무조건 재전송하지 않고 uncertain marker와 목록 재조회로 reconciliation한다.
+- VTK timestep load 실패 시 마지막 정상 frame을 유지하고 실패 상태/재시도 UI를 별도로 표시한다.
+- mock 연동은 disabled control 또는 “연동되지 않음” 상태를 표시하며 가짜 성공 데이터를 만들지 않는다.
+
+## 재사용 판단
+
+다음 중 둘 이상을 만족하면 공통 module 후보로 본다.
+
+- 두 기능 이상에서 같은 의미와 계약으로 사용한다.
+- 도메인 id나 endpoint를 몰라도 동작한다.
+- props가 특정 page의 전체 state를 요구하지 않는다.
+- 독립 테스트가 가능하고 lifecycle 소유가 명확하다.
+
+단순히 JSX 모양이 비슷하지만 권한, state transition, DTO가 다른 경우에는 feature 전용으로 유지한다. Viewer control과 server visualization control처럼 이름이 비슷해도 lifecycle이 다르면 합치지 않는다.
+
+## 현재 예외와 신규 코드 원칙
+
+| 예외 | 현재 위치 | 신규 작업 원칙 |
 | --- | --- | --- |
-| 공통 navigation | `components/Header.tsx`, `components/Navigation.tsx` | route 표시와 session action만 담당한다. |
-| Simulation orchestration | `components/pages/simulation/Simulation2Page.tsx` | session/simulation/job/result 흐름을 조합하고 transport는 adapter에 위임한다. |
-| Workflow model | `components/pages/simulation/simulation2/workflowTypes.ts`, `workflowMappers.ts`, `workflowHelpers.ts` | DTO를 화면 상태로 변환하고 terminal 안정성을 유지한다. |
-| Session/job tree | `components/simulation/workbench/SimulationTreeSidebar.tsx` | session 아래 Job 이력, pagination, rename/delete intent를 표시한다. |
-| Chat | `components/pages/simulation/simulation2/ChatPanel.tsx` | 메시지와 사용자 입력을 표시하고 API 호출은 상위 callback/adapter로 위임한다. |
-| Parameter editor | `ParameterPanel.tsx`와 인접 mapper/helper | dictionary 기반 draft와 save intent를 담당한다. |
-| Result explorer | `components/simulation/results/*` | Job/result 선택과 파일 action을 표시한다. |
-| VTK viewer | `components/simulation/viewer/*` | result content 렌더링, cache, color map, 분석과 browser-local export를 담당한다. |
-| Admin/CMS | `components/pages/admin/*`, `components/pages/cms/*` | CMS 전용 auth/API/style 경계를 유지한다. |
+| component의 외부 SDK 직접 호출 | `ContactPage.tsx` → EmailJS | 기존 동작만 유지, 새 외부 호출은 adapter로 분리 |
+| direct legacy backend | `lib/api/legacySimulation.ts` | 신규 사용 금지, PFM proxy 사용 |
+| loose CMS JSON | `lib/api/cms.ts` | resource page 경계에서 명시적 view model로 좁힘 |
+| loose simulation parameter snapshot | `sharedTypes.ts` | canonical/manual mapper에서 검증하고 UI에서 추측하지 않음 |
 
-## 계약 규칙
+## 변경 시 동시 검토 대상
 
-- UI에서 backend URL, token, request serialization, response normalization을 직접 작성하지 않는다.
-- Server state는 TanStack Query 또는 화면 orchestration이 관리하고, 동일 데이터를 별도 store에 이유 없이 복제하지 않는다.
-- PFM draft와 canonical snapshot은 별도 모델이다. Save/Run 전에 adapter/helper 경계에서 변환한다.
-- 공통화는 두 곳 이상에서 같은 책임과 변경 이유를 가질 때만 한다.
-- `/cmsl*`의 selector/token을 `/simulation2`에 전파하거나 반대로 공유하지 않는다.
-
-## 테스트 경계
-
-- Pure helper와 adapter는 unit test로 path, mapping, 상태 전이를 고정한다.
-- Component test는 사용자에게 보이는 상태, action 전달, 접근성 계약을 검증한다.
-- UI/route/auth/반응형 변경은 정적 테스트에 더해 localhost browser QA가 필요하다.
-- 문서만 바뀐 경우 browser QA나 전체 application suite를 실행하지 않는다.
+- Page/route 추가: [directory.md](directory.md), API route면 API 문서
+- 상태/enum 추가: [state.md](state.md), transition이 있으면 [flow.md](flow.md)
+- API DTO 변경: `lib/api/*`, tests, [API 명세](../api/specification.md)
+- persisted state 변경: migration/version, [DB/저장소 문서](../database/schema.md)
+- 외부 연동 변경: [architecture.md](architecture.md), timeout/retry/error mapping 문서
