@@ -101,6 +101,13 @@ export interface WorkflowState {
   warnings: SimulationWarning[];
 }
 
+export interface JobMonitorStatusHint {
+  status: JobStatus | null;
+  currentStep: string | null;
+  progress: number | null;
+  errorMessage: string | null;
+}
+
 export interface JobMonitorToken {
   jobId: string;
   simulationId: string;

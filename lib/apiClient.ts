@@ -514,6 +514,10 @@ async function readErrorBody(res: Response): Promise<ApiErrorBody> {
   };
 }
 
+export async function createApiErrorFromResponse(res: Response): Promise<ApiError> {
+  return new ApiError(res.status, await readErrorBody(res));
+}
+
 function createValidationErrorBodyFromFastApiDetail(detail: unknown): ApiErrorBody {
   const validationItems = Array.isArray(detail)
     ? detail
@@ -595,8 +599,7 @@ export async function apiRequest<T = unknown>(
   const res = await authFetch(path, options);
 
   if (!res.ok) {
-    const body = await readErrorBody(res);
-    throw new ApiError(res.status, body);
+    throw await createApiErrorFromResponse(res);
   }
 
   if (res.status === 204) return undefined as T;

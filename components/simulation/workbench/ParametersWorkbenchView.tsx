@@ -20,6 +20,7 @@ interface ParametersWorkbenchViewProps {
   hasParameters: boolean;
   canStartSimulation: boolean;
   isLoading: boolean;
+  isStartSimulationPending: boolean;
   isEditing: boolean;
   missingFields: string[];
   runBlockedReason?: string;
@@ -34,6 +35,7 @@ export function ParametersWorkbenchView({
   hasParameters,
   canStartSimulation,
   isLoading,
+  isStartSimulationPending,
   isEditing,
   missingFields,
   runBlockedReason,
@@ -122,11 +124,11 @@ export function ParametersWorkbenchView({
             <Button
               type="button"
               className="min-h-11 w-full shrink-0 bg-[var(--pfm-primary,#07539a)] px-5 font-semibold text-white hover:brightness-95 sm:w-auto"
-              disabled={isLoading || !canStartSimulation}
+              disabled={isStartSimulationPending || !canStartSimulation}
               onClick={() => void onStartSimulation()}
               aria-describedby={!canStartSimulation ? 'pfm-parameters-run-reason' : undefined}
             >
-              {isLoading
+              {isStartSimulationPending
                 ? <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
                 : <Play className="mr-2 h-4 w-4" aria-hidden="true" />}
               {t('simulation2.toolbar.start')}

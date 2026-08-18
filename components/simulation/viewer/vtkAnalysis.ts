@@ -1,7 +1,14 @@
 import type {
+  VtkRectilinearAxisCoordinate,
   VtkRectilinearPointCloud,
   VtkScalarArrayView,
 } from './vtkRectilinearPointCloud';
+import {
+  VTK_PROFILE_MAX_RESOLUTION,
+  VTK_PROFILE_MIN_RESOLUTION,
+  type VtkProfileSamplingMethod,
+  type VtkProfileSamplingPattern,
+} from './vtkProfileResolution';
 
 export type ScalarRangeMode = 'auto-current' | 'cached-global' | 'manual';
 
@@ -55,11 +62,56 @@ export interface VtkRoiRange {
 export interface VtkLineProfileSample {
   sampleIndex: number;
   pointId: number;
+  supportPointIds: number[];
+  samplingPattern: VtkProfileSamplingPattern;
+  samplingMethod: VtkProfileSamplingMethod;
+  cellSegmentIndex: number | null;
   distance: number;
   value: number | null;
   coordinate: [number, number, number];
   gridIndex: [number, number, number];
 }
+
+interface VtkProfileAxisBracket {
+  lower: VtkRectilinearAxisCoordinate;
+  upper: VtkRectilinearAxisCoordinate;
+  ratio: number;
+}
+
+interface VtkProfilePointTopology {
+  valueAxes: [
+    VtkRectilinearAxisCoordinate[],
+    VtkRectilinearAxisCoordinate[],
+    VtkRectilinearAxisCoordinate[],
+  ];
+  boundaryAxes: [
+    VtkRectilinearAxisCoordinate[],
+    VtkRectilinearAxisCoordinate[],
+    VtkRectilinearAxisCoordinate[],
+  ];
+  pointByGridIndex: Map<string, number>;
+}
+
+interface VtkProfileInterpolation {
+  value: number | null;
+  pointId: number;
+  supportPointIds: number[];
+  gridIndex: [number, number, number];
+}
+
+interface VtkProfileCellSegment {
+  startT: number;
+  endT: number;
+  index: number;
+}
+
+interface VtkProfileSamplingLocation {
+  t: number;
+  cellProbeT: number;
+  cellSegmentIndex: number;
+}
+
+const vtkProfileTopologyCache = new WeakMap<VtkRectilinearPointCloud, VtkProfilePointTopology>();
 
 export interface VtkPhaseFractionRow {
   timestep: number;
@@ -179,6 +231,374 @@ export function getPointGridIndex(
   ];
 }
 
+function profileGridKey(i: number, j: number, k: number): string {
+  return `${i}:${j}:${k}`;
+}
+
+function getVtkProfilePointTopology(
+  model: VtkRectilinearPointCloud,
+): VtkProfilePointTopology {
+  const cached = vtkProfileTopologyCache.get(model);
+  if (cached) return cached;
+
+  const coordinateByGridIndex = [
+    new Map<number, number>(),
+    new Map<number, number>(),
+    new Map<number, number>(),
+  ] as const;
+  const pointByGridIndex = new Map<string, number>();
+
+  for (let pointId = 0; pointId < model.pointCount; pointId += 1) {
+    const offset = pointId * 3;
+    const gridIndex: [number, number, number] = [
+      model.gridIndices[offset] ?? 0,
+      model.gridIndices[offset + 1] ?? 0,
+      model.gridIndices[offset + 2] ?? 0,
+    ];
+    const coordinate: [number, number, number] = [
+      model.points[offset] ?? 0,
+      model.points[offset + 1] ?? 0,
+      model.points[offset + 2] ?? 0,
+    ];
+
+    pointByGridIndex.set(profileGridKey(...gridIndex), pointId);
+    for (let axis = 0; axis < 3; axis += 1) {
+      if (!coordinateByGridIndex[axis].has(gridIndex[axis])) {
+        coordinateByGridIndex[axis].set(gridIndex[axis], coordinate[axis]);
+      }
+    }
+  }
+
+  const valueAxes = coordinateByGridIndex.map(axis => (
+    Array.from(axis.entries())
+      .map(([gridIndex, coordinate]) => ({ gridIndex, coordinate }))
+      .sort((left, right) => left.coordinate - right.coordinate)
+  )) as VtkProfilePointTopology['valueAxes'];
+  const boundaryAxes = model.coordinateAxes ?? valueAxes;
+  const topology = { valueAxes, boundaryAxes, pointByGridIndex };
+  vtkProfileTopologyCache.set(model, topology);
+  return topology;
+}
+
+function findVtkProfileAxisBracket(
+  axis: VtkRectilinearAxisCoordinate[],
+  coordinate: number,
+): VtkProfileAxisBracket | null {
+  if (axis.length === 0 || !Number.isFinite(coordinate)) return null;
+  if (axis.length === 1) {
+    return { lower: axis[0], upper: axis[0], ratio: 0 };
+  }
+
+  const span = Math.abs(axis[axis.length - 1].coordinate - axis[0].coordinate);
+  const tolerance = Math.max(span * 1e-9, 1e-9);
+  if (
+    coordinate < axis[0].coordinate - tolerance
+    || coordinate > axis[axis.length - 1].coordinate + tolerance
+  ) {
+    return null;
+  }
+
+  for (let index = 0; index < axis.length; index += 1) {
+    if (Math.abs(axis[index].coordinate - coordinate) <= tolerance) {
+      return { lower: axis[index], upper: axis[index], ratio: 0 };
+    }
+  }
+
+  let low = 0;
+  let high = axis.length - 1;
+  while (high - low > 1) {
+    const middle = Math.floor((low + high) / 2);
+    if (axis[middle].coordinate < coordinate) low = middle;
+    else high = middle;
+  }
+
+  const lower = axis[low];
+  const upper = axis[high];
+  if (Math.abs(upper.gridIndex - lower.gridIndex) !== 1) return null;
+  const denominator = upper.coordinate - lower.coordinate;
+  if (Math.abs(denominator) <= Number.EPSILON) return null;
+
+  return {
+    lower,
+    upper,
+    ratio: Math.min(1, Math.max(0, (coordinate - lower.coordinate) / denominator)),
+  };
+}
+
+function findVtkProfileAxisBracketInCell(
+  axis: VtkRectilinearAxisCoordinate[],
+  cellGridIndex: number,
+  coordinate: number,
+): VtkProfileAxisBracket | null {
+  if (axis.length === 0) return null;
+  if (axis.length === 1) {
+    return { lower: axis[0], upper: axis[0], ratio: 0 };
+  }
+
+  const lower = axis.find(entry => entry.gridIndex === cellGridIndex);
+  const upper = axis.find(entry => entry.gridIndex === cellGridIndex + 1);
+  if (!lower || !upper) return null;
+  const denominator = upper.coordinate - lower.coordinate;
+  if (Math.abs(denominator) <= Number.EPSILON) return null;
+
+  return {
+    lower,
+    upper,
+    ratio: Math.min(1, Math.max(0, (coordinate - lower.coordinate) / denominator)),
+  };
+}
+
+function resolveVtkProfileInterpolation(
+  model: VtkRectilinearPointCloud,
+  scalarArray: VtkScalarArrayView,
+  world: [number, number, number],
+  brackets: Array<VtkProfileAxisBracket | null>,
+): VtkProfileInterpolation | null {
+  if (brackets.some(bracket => bracket === null)) return null;
+
+  const topology = getVtkProfilePointTopology(model);
+  let supports: Array<{ gridIndex: [number, number, number]; weight: number }> = [
+    { gridIndex: [0, 0, 0], weight: 1 },
+  ];
+  brackets.forEach((bracket, axis) => {
+    if (!bracket) return;
+    const axisSupports = bracket.lower.gridIndex === bracket.upper.gridIndex
+      ? [{ gridIndex: bracket.lower.gridIndex, weight: 1 }]
+      : [
+        { gridIndex: bracket.lower.gridIndex, weight: 1 - bracket.ratio },
+        { gridIndex: bracket.upper.gridIndex, weight: bracket.ratio },
+      ];
+    supports = supports.flatMap(support => axisSupports.map(axisSupport => {
+      const gridIndex = [...support.gridIndex] as [number, number, number];
+      gridIndex[axis] = axisSupport.gridIndex;
+      return { gridIndex, weight: support.weight * axisSupport.weight };
+    }));
+  });
+
+  const weightedPoints = supports.map(support => {
+    const pointId = topology.pointByGridIndex.get(profileGridKey(...support.gridIndex));
+    return pointId === undefined ? null : { ...support, pointId };
+  });
+  if (weightedPoints.some(point => point === null)) return null;
+
+  const resolvedPoints = weightedPoints.filter((point): point is NonNullable<typeof point> => point !== null);
+  const normalizedValues = resolvedPoints.map(point => normalizeScalarValue(scalarArray.values[point.pointId]));
+  const value = normalizedValues.every(candidate => candidate !== null)
+    ? normalizedValues.reduce((sum, candidate, index) => (
+      sum + (candidate ?? 0) * resolvedPoints[index].weight
+    ), 0)
+    : null;
+  const nearest = resolvedPoints.reduce((best, candidate) => {
+    const coordinate = getPointCoordinate(model, candidate.pointId);
+    const distance = Math.hypot(
+      coordinate[0] - world[0],
+      coordinate[1] - world[1],
+      coordinate[2] - world[2],
+    );
+    return distance < best.distance ? { pointId: candidate.pointId, distance } : best;
+  }, { pointId: resolvedPoints[0].pointId, distance: Number.POSITIVE_INFINITY });
+
+  return {
+    value,
+    pointId: nearest.pointId,
+    supportPointIds: resolvedPoints.map(point => point.pointId),
+    gridIndex: getPointGridIndex(model, nearest.pointId),
+  };
+}
+
+function interpolateVtkProfilePointData(
+  model: VtkRectilinearPointCloud,
+  scalarArray: VtkScalarArrayView,
+  world: [number, number, number],
+  cellGridIndex: [number, number, number] | null,
+): VtkProfileInterpolation | null {
+  if (model.dataMode !== 'point' || model.sampled) return null;
+
+  const topology = getVtkProfilePointTopology(model);
+  const brackets = topology.valueAxes.map((axis, index) => (
+    cellGridIndex
+      ? findVtkProfileAxisBracketInCell(axis, cellGridIndex[index], world[index])
+      : findVtkProfileAxisBracket(axis, world[index])
+  ));
+  return resolveVtkProfileInterpolation(model, scalarArray, world, brackets);
+}
+
+function getVtkProfileWorldAtT(
+  start: [number, number, number],
+  end: [number, number, number],
+  t: number,
+): [number, number, number] {
+  return [
+    start[0] + (end[0] - start[0]) * t,
+    start[1] + (end[1] - start[1]) * t,
+    start[2] + (end[2] - start[2]) * t,
+  ];
+}
+
+function findVtkProfileCellAxisIndex(
+  axis: VtkRectilinearAxisCoordinate[],
+  coordinate: number,
+): number | null {
+  if (axis.length === 0) return null;
+  if (axis.length === 1) return axis[0].gridIndex;
+
+  const span = Math.abs(axis[axis.length - 1].coordinate - axis[0].coordinate);
+  const tolerance = Math.max(span * 1e-9, 1e-9);
+  for (let index = 0; index < axis.length - 1; index += 1) {
+    const lower = axis[index];
+    const upper = axis[index + 1];
+    if (
+      coordinate >= lower.coordinate - tolerance
+      && coordinate <= upper.coordinate + tolerance
+    ) {
+      return Math.min(lower.gridIndex, upper.gridIndex);
+    }
+  }
+  return null;
+}
+
+function findVtkProfileCellGridIndex(
+  model: VtkRectilinearPointCloud,
+  world: [number, number, number],
+): [number, number, number] | null {
+  const topology = getVtkProfilePointTopology(model);
+  const indices = topology.boundaryAxes.map((axis, index) => (
+    findVtkProfileCellAxisIndex(axis, world[index])
+  ));
+  if (indices.some(index => index === null)) return null;
+  return indices as [number, number, number];
+}
+
+function createVtkProfileCellSegments(
+  model: VtkRectilinearPointCloud,
+  start: [number, number, number],
+  end: [number, number, number],
+): VtkProfileCellSegment[] {
+  const topology = getVtkProfilePointTopology(model);
+  const intersections = [0, 1];
+
+  topology.boundaryAxes.forEach((axis, axisIndex) => {
+    const delta = end[axisIndex] - start[axisIndex];
+    if (Math.abs(delta) <= Number.EPSILON) return;
+    axis.forEach(({ coordinate }) => {
+      const t = (coordinate - start[axisIndex]) / delta;
+      if (t > 1e-9 && t < 1 - 1e-9) intersections.push(t);
+    });
+  });
+
+  const sorted = intersections
+    .sort((left, right) => left - right)
+    .filter((value, index, values) => index === 0 || Math.abs(value - values[index - 1]) > 1e-9);
+
+  return sorted.slice(0, -1).map((startT, index) => ({
+    startT,
+    endT: sorted[index + 1],
+    index,
+  }));
+}
+
+function createVtkProfileSamplingLocations(
+  model: VtkRectilinearPointCloud,
+  start: [number, number, number],
+  end: [number, number, number],
+  resolution: number,
+  samplingPattern: VtkProfileSamplingPattern,
+): VtkProfileSamplingLocation[] {
+  const segments = createVtkProfileCellSegments(model, start, end);
+  const cellProbeT = (segment: VtkProfileCellSegment) => (segment.startT + segment.endT) / 2;
+
+  if (samplingPattern === 'sample-at-cell-boundaries') {
+    const locations: VtkProfileSamplingLocation[] = [{
+      t: 0,
+      cellProbeT: cellProbeT(segments[0]),
+      cellSegmentIndex: segments[0].index,
+    }];
+    for (let index = 1; index < segments.length; index += 1) {
+      locations.push(
+        {
+          t: segments[index].startT,
+          cellProbeT: cellProbeT(segments[index - 1]),
+          cellSegmentIndex: segments[index - 1].index,
+        },
+        {
+          t: segments[index].startT,
+          cellProbeT: cellProbeT(segments[index]),
+          cellSegmentIndex: segments[index].index,
+        },
+      );
+    }
+    locations.push({
+      t: 1,
+      cellProbeT: cellProbeT(segments[segments.length - 1]),
+      cellSegmentIndex: segments[segments.length - 1].index,
+    });
+    return locations;
+  }
+
+  if (samplingPattern === 'sample-at-segment-centers') {
+    return [
+      {
+        t: 0,
+        cellProbeT: cellProbeT(segments[0]),
+        cellSegmentIndex: segments[0].index,
+      },
+      ...segments.map(segment => ({
+        t: cellProbeT(segment),
+        cellProbeT: cellProbeT(segment),
+        cellSegmentIndex: segment.index,
+      })),
+      {
+        t: 1,
+        cellProbeT: cellProbeT(segments[segments.length - 1]),
+        cellSegmentIndex: segments[segments.length - 1].index,
+      },
+    ];
+  }
+
+  const safeResolution = Math.min(
+    VTK_PROFILE_MAX_RESOLUTION,
+    Math.max(VTK_PROFILE_MIN_RESOLUTION, Math.floor(resolution)),
+  );
+  return Array.from({ length: safeResolution + 1 }, (_, index) => {
+    const t = index / safeResolution;
+    const segment = segments.find(candidate => (
+      t >= candidate.startT - 1e-9
+      && t < candidate.endT - 1e-9
+    )) ?? segments[segments.length - 1];
+    return {
+      t,
+      cellProbeT: cellProbeT(segment),
+      cellSegmentIndex: segment.index,
+    };
+  });
+}
+
+function sampleVtkProfileContainingCellData(
+  model: VtkRectilinearPointCloud,
+  scalarArray: VtkScalarArrayView,
+  cellGridIndex: [number, number, number] | null,
+): VtkProfileInterpolation | null {
+  if (model.dataMode !== 'cell' || model.sampled || !cellGridIndex) return null;
+  const pointId = getVtkProfilePointTopology(model).pointByGridIndex.get(
+    profileGridKey(...cellGridIndex),
+  );
+  if (pointId === undefined) return null;
+  return {
+    value: normalizeScalarValue(scalarArray.values[pointId]),
+    pointId,
+    supportPointIds: [pointId],
+    gridIndex: getPointGridIndex(model, pointId),
+  };
+}
+
+export function getVtkLineProfileSamplingMethod(
+  model: VtkRectilinearPointCloud | null,
+): VtkProfileSamplingMethod | null {
+  if (!model) return null;
+  if (model.sampled) return 'nearest-point';
+  return model.dataMode === 'point' ? 'cell-interpolated' : 'containing-cell';
+}
+
 export function projectPointerToXzPlane(
   clientX: number,
   clientY: number,
@@ -267,29 +687,6 @@ export function buildPointProbeResult(
     })),
     distance,
   };
-}
-
-function projectPointDistanceOnSegment(
-  start: [number, number, number],
-  end: [number, number, number],
-  point: [number, number, number],
-  segmentLength: number,
-): number {
-  if (segmentLength <= 0) return 0;
-
-  const directionX = end[0] - start[0];
-  const directionY = end[1] - start[1];
-  const directionZ = end[2] - start[2];
-  const pointX = point[0] - start[0];
-  const pointY = point[1] - start[1];
-  const pointZ = point[2] - start[2];
-  const projectedDistance = (
-    pointX * directionX
-    + pointY * directionY
-    + pointZ * directionZ
-  ) / segmentLength;
-
-  return Math.min(segmentLength, Math.max(0, projectedDistance));
 }
 
 export function summarizeValues(values: ArrayLike<number>): VtkSummaryStatistics {
@@ -434,7 +831,8 @@ export function sampleLineProfile(
   scalarName: string | null | undefined,
   startPointId: number | null,
   endPointId: number | null,
-  sampleCount: number,
+  resolution: number,
+  samplingPattern: VtkProfileSamplingPattern = 'sample-uniformly',
 ): VtkLineProfileSample[] {
   const scalarArray = getScalarArray(model, scalarName);
   if (!model || !scalarArray || startPointId === null || endPointId === null) return [];
@@ -447,32 +845,49 @@ export function sampleLineProfile(
     return [];
   }
 
-  const safeSampleCount = Math.min(500, Math.max(2, Math.floor(sampleCount)));
   const start = getPointCoordinate(model, startPointId);
   const end = getPointCoordinate(model, endPointId);
   const dx = end[0] - start[0];
   const dy = end[1] - start[1];
   const dz = end[2] - start[2];
   const length = Math.sqrt(dx * dx + dy * dy + dz * dz);
+  const samplingLocations = createVtkProfileSamplingLocations(
+    model,
+    start,
+    end,
+    resolution,
+    samplingPattern,
+  );
 
-  return Array.from({ length: safeSampleCount }, (_, index) => {
-    const t = safeSampleCount === 1 ? 0 : index / (safeSampleCount - 1);
-    const world: [number, number, number] = [
-      start[0] + dx * t,
-      start[1] + dy * t,
-      start[2] + dz * t,
-    ];
-    const nearest = findNearestPointId(model, world);
-    const pointId = nearest?.pointId ?? startPointId;
-    const coordinate = getPointCoordinate(model, pointId);
+  return samplingLocations.map((location, index) => {
+    const world = getVtkProfileWorldAtT(start, end, location.t);
+    const cellProbeWorld = getVtkProfileWorldAtT(start, end, location.cellProbeT);
+    const cellGridIndex = findVtkProfileCellGridIndex(model, cellProbeWorld);
+    const sampledValue = interpolateVtkProfilePointData(
+      model,
+      scalarArray,
+      world,
+      cellGridIndex,
+    ) ?? sampleVtkProfileContainingCellData(model, scalarArray, cellGridIndex);
+    const nearest = sampledValue ? null : findNearestPointId(model, world);
+    const pointId = sampledValue?.pointId ?? nearest?.pointId ?? startPointId;
+    const samplingMethod: VtkProfileSamplingMethod = sampledValue
+      ? model.dataMode === 'point' ? 'cell-interpolated' : 'containing-cell'
+      : 'nearest-point';
 
     return {
       sampleIndex: index,
-      pointId,
-      distance: projectPointDistanceOnSegment(start, end, coordinate, length),
-      value: normalizeScalarValue(scalarArray.values[pointId]),
-      coordinate,
-      gridIndex: getPointGridIndex(model, pointId),
+      pointId: sampledValue?.pointId ?? pointId,
+      supportPointIds: sampledValue?.supportPointIds ?? [pointId],
+      samplingPattern,
+      samplingMethod,
+      cellSegmentIndex: location.cellSegmentIndex,
+      distance: length * location.t,
+      value: sampledValue
+        ? sampledValue.value
+        : normalizeScalarValue(scalarArray.values[pointId]),
+      coordinate: world,
+      gridIndex: sampledValue?.gridIndex ?? getPointGridIndex(model, pointId),
     };
   });
 }

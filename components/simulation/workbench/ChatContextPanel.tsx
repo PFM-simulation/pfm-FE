@@ -12,7 +12,7 @@ interface ChatContextPanelProps {
   statusLabel: string;
   inputFileContent: string | null;
   canStartSimulation: boolean;
-  isLoading: boolean;
+  isStartSimulationPending: boolean;
   onStartSimulation: () => void | Promise<void>;
   onShowVisualizationTab: () => void;
   onShowResultExplorerTab: () => void;
@@ -34,7 +34,7 @@ export function ChatContextPanel({
   statusLabel,
   inputFileContent,
   canStartSimulation,
-  isLoading,
+  isStartSimulationPending,
   onStartSimulation,
   onShowVisualizationTab,
   onShowResultExplorerTab,
@@ -79,7 +79,7 @@ export function ChatContextPanel({
             type="button"
             size="sm"
             className="h-9 text-xs [@media(pointer:coarse)]:h-11"
-            disabled={isLoading || !canStartSimulation}
+            disabled={isStartSimulationPending || !canStartSimulation}
             onClick={() => void onStartSimulation()}
           >
             <Play className="mr-1.5 h-3.5 w-3.5" />

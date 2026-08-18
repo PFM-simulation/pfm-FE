@@ -190,7 +190,7 @@ PUT 요청 예시:
 - 저장된 `inputTemplate`이 선택한 case와 다르면 case 변경 의도를 우선한다. 과거 case 값은 carry하지 않고 PUT request로 전체 교체한다.
 - 저장된 `inputTemplate`이 없거나 같은 case이고 non-null 구 파라미터 또는 조성 값이 있으면 backend가 현재 dictionary의 exact `inputName -> (parameterName, occurrence)`와 선택 template 상세를 조회해 지연 이관한다.
 - 최종 값 우선순위는 `skeleton의 null < 저장된 legacy 값 < non-null PUT 값`이다. 따라서 `null`로 남긴 행은 기존 값 보존 신호로 해석되고, 사용자가 실제로 채운 행은 기존 값보다 우선한다. template detail 기본값을 그대로 복사해 보내면 그 값이 legacy 값을 덮으므로, 기존 값을 유지하려는 행은 `null`로 두어야 한다.
-- backend는 구 `composition_json`의 solvent/solutes를 `nABT`, `AB1..ABn`, `WF2..WFn`으로 옮기고 원소 기호의 대소문자를 의미상 같게 처리한다. 같은 `ABn`의 대소문자 차이와 같은 `WFn`의 동등한 finite 숫자 표기는 충돌이 아니지만 실제 값이 다르면 `422`다.
+- backend는 구 `composition_json`의 solvent/solutes를 `nABT`, `AB1..ABn`, `WF2..WFn`으로 옮기고 원소 기호의 대소문자를 의미상 같게 처리한다. 서로 다른 원본 solute key가 공백 제거·대문자 변환 후 같아지면 조성 유실을 막기 위해 `422 duplicate_normalized_symbol`로 거부한다. 같은 `ABn`의 대소문자 차이와 같은 `WFn`의 동등한 finite 숫자 표기는 충돌이 아니지만 실제 값이 다르면 `422`다.
 - 구 raw `WFi`는 exact current `WFi`가 없을 때 별도 `composition_json`에서 유도한 `nABT` 또는 구 raw `nABT`/연속 `AB1`, `AB2`로 binary 조성이 확정되는 경우에만 `WF2`로 옮긴다. 조성의 `WF2`와 수치상 같으면 같은 값이고 다르면 충돌 `422`다. 다성분 또는 원소 수 불명은 `422 ambiguous_legacy_weight_fraction`이므로 프론트가 임의 용질에 배정하지 않는다.
 - 구 typed `coolingRate`의 양수 크기는 migration 중 과거 raw `COOLRATE` 계약의 음수 literal로 변환된다. 신규 PUT의 runtime literal은 여전히 프론트가 받은 문자열 그대로 유지한다.
 - 구 typed/raw phase는 현재 TDB allowlist로 검증한다. 병합 결과의 `PH1..PHn`은 `nPHAT` 범위 안에서 모두 값이 있고 서로 달라야 하며 `Matrix`도 그중 실제 `PHn`을 참조해야 한다. 누락·중복·범위 밖 참조와 `LIQUID:S` 같은 모호한 별칭은 `422`이고 일부 값만 저장하지 않는다.
@@ -344,24 +344,59 @@ Lab output timestep label과 Trame field file index는 다른 값이다.
 - label이 `10000`, `20000`이라면 `0`, `1`을 만들어 대신 호출하지 않는다.
 - Trame session의 timestep control은 field file 배열의 0-based index다. Lab output label을 Trame index로 직접 보내지 않는다.
 
-Content endpoint 응답은 다음 public root 필드만 사용한다.
+Content endpoint는 파일 본문이 아니라 다음 청크 manifest를 반환한다.
 
 ```json
 {
   "field": "TEMP",
   "timestep": 10000,
   "physical_time": 0.444,
-  "filename": "TEMP_00010000.pvtr",
-  "content": "<VTKFile>...</VTKFile>",
-  "content_encoding": "utf-8",
-  "media_type": "application/xml",
-  "size_bytes": 4096,
-  "piece_files": [],
-  "total_piece_files": 0
+  "content_version": "9c4b2f...",
+  "chunk_size_bytes": 262144,
+  "total_size_bytes": 12288,
+  "total_chunks": 1,
+  "total_files": 2,
+  "files": [
+    {
+      "file_role": "pvtr",
+      "filename": "TEMP_00010000.pvtr",
+      "offset_bytes": 0,
+      "size_bytes": 4096,
+      "content_encoding": "utf-8",
+      "media_type": "application/xml"
+    },
+    {
+      "file_role": "vtr_piece",
+      "filename": "TEMP_00010000_0000.vtr",
+      "offset_bytes": 4096,
+      "size_bytes": 8192,
+      "content_encoding": "utf-8",
+      "media_type": "application/xml"
+    }
+  ]
 }
 ```
 
-`user_uuid`와 Lab `simulation_id`는 더 이상 public content 응답에 없다. API 서버가 요청 identity, finite `physical_time`, root/piece shape와 `total_piece_files` 일치를 검증하므로 프론트는 위 allowlist만 렌더링한다.
+`user_uuid`와 Lab `simulation_id`는 public manifest에 없다. API 서버는 요청 identity, finite `physical_time`, 파일 범위와 `total_files` 일치를 검증하지만 파일 본문을 가져오거나 조합하지 않는다.
+
+프론트는 다음 순서로 청크를 직접 소비한다.
+
+1. manifest의 `content_version`, `total_chunks`, `files`를 보관한다.
+2. `chunkNumber=1..total_chunks` 순서로 `GET /results/{resultId}/fields/{fieldName}/timesteps/{timestep}/content/{chunkNumber}?content_version={content_version}`를 호출한다.
+3. 각 응답을 JSON 또는 문자열이 아닌 `ArrayBuffer`로 읽고 순서대로 연결한다.
+4. 응답 헤더 `X-Content-Version`, `X-Chunk-Number`, `X-Total-Chunks`, `Content-Range`가 manifest와 현재 요청에 맞는지 확인한다.
+5. 완성된 논리 byte 배열에서 각 `files[].offset_bytes`부터 `size_bytes`만큼 잘라 UTF-8 XML 파일로 복원한다.
+6. `file_role=pvtr` 파일과 `file_role=vtr_piece` 파일을 vtk.js 입력으로 전달한다.
+
+청크 요청이 `409`이면 Lab snapshot이 변경된 것이므로 지금까지 받은 모든 청크를 폐기하고 manifest부터 다시 조회한다. `416`이면 잘못된 청크 번호를 사용한 것이므로 `1..total_chunks` 반복 범위를 확인한다. API 서버는 청크를 합치지 않으며 브라우저가 읽어야 하는 네 응답 헤더를 CORS에 노출한다.
+
+## Dohyen 시각화 청크
+
+Dohyen 상태가 `completed`이면 `GET /results/{resultId}/derived-outputs/dohyen/{outputTimestep}/content`를 호출한다. 이 응답은 XML 본문이 아니라 `tool="dohyen"`, `sourceTimestep`, `field="ElectricPotential_V"`, `contentVersion`, `chunkSizeBytes`, `totalSizeBytes`, `totalChunks`, `totalFiles`, `files`를 가진 Dohyen 전용 manifest다. `include_pieces`와 `includePieces` query는 더 이상 사용하지 않는다.
+
+프론트는 `chunkNumber=1..totalChunks` 순서로 `GET /results/{resultId}/derived-outputs/dohyen/{outputTimestep}/content/{chunkNumber}?content_version={contentVersion}`를 호출하고 응답을 `ArrayBuffer`로 읽는다. 일반 output과 동일하게 네 응답 헤더를 확인하고 청크를 연결하되, 파일 분리는 Dohyen manifest의 `files[].offsetBytes/sizeBytes`를 사용한다. API 서버는 Dohyen 청크도 조합하지 않는다.
+
+Dohyen 청크가 `409`이면 분석 미완료 여부를 상태 API로 확인한다. 이미 완료된 snapshot의 version 변경이면 받은 모든 bytes를 폐기하고 Dohyen manifest부터 다시 조회한다. `416`이면 `1..totalChunks` 범위를 다시 확인한다.
 
 ## 시각화 lifecycle과 단일 제어
 

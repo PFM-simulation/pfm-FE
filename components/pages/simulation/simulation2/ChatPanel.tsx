@@ -71,6 +71,7 @@ interface ChatPanelProps {
   displayNickname: string;
   examplePrompts: string[];
   isLoading: boolean;
+  isStartSimulationPending: boolean;
   isAwaitingAssistantResponse: boolean;
   workflow: ChatWorkflowView;
   displayMissingFields: string[];
@@ -91,7 +92,7 @@ interface ChatPanelProps {
   ) => void;
   onSendMessage: (messageContent?: string) => void | Promise<void>;
   onRestoreFailedMessage: (message: ChatMessage) => void;
-  canStartSimulation: boolean;
+  canShowStartSimulationNotice: boolean;
   onStartSimulation: () => void | Promise<void>;
   canStopJob: boolean;
   isStopJobDisabled: boolean;
@@ -768,13 +769,13 @@ function WorkflowErrorNotice({
 }
 
 function StartSimulationNotice({
-  canStartSimulation,
-  isLoading,
+  canShowStartSimulationNotice,
+  isStartSimulationPending,
   onStartSimulation,
-}: Pick<ChatPanelProps, 'canStartSimulation' | 'isLoading' | 'onStartSimulation'>) {
+}: Pick<ChatPanelProps, 'canShowStartSimulationNotice' | 'isStartSimulationPending' | 'onStartSimulation'>) {
   const { t } = useOptionalLanguage();
 
-  if (!canStartSimulation) return null;
+  if (!canShowStartSimulationNotice) return null;
 
   return (
     <div className="flex justify-start gap-3">
@@ -791,7 +792,7 @@ function StartSimulationNotice({
         <Button
           size="sm"
           className="h-9 text-xs [@media(pointer:coarse)]:h-11"
-          disabled={isLoading}
+          disabled={isStartSimulationPending}
           onClick={() => void onStartSimulation()}
         >
           <Play className="h-3 w-3 mr-1.5" />
@@ -978,6 +979,7 @@ export function ChatPanel({
   displayNickname,
   examplePrompts,
   isLoading,
+  isStartSimulationPending,
   isAwaitingAssistantResponse,
   workflow,
   displayMissingFields,
@@ -992,7 +994,7 @@ export function ChatPanel({
   onRenamedSession,
   onSendMessage,
   onRestoreFailedMessage,
-  canStartSimulation,
+  canShowStartSimulationNotice,
   onStartSimulation,
   canStopJob,
   isStopJobDisabled,
@@ -1036,7 +1038,7 @@ export function ChatPanel({
       scrollScrollAreaToBottom(chatScrollRef.current, scrollBehavior);
     }
   }, [
-    canStartSimulation,
+    canShowStartSimulationNotice,
     globalError,
     isAwaitingAssistantResponse,
     isLoading,
@@ -1099,8 +1101,8 @@ export function ChatPanel({
                 errorDetails={workflow.errorDetails}
               />
               <StartSimulationNotice
-                canStartSimulation={canStartSimulation}
-                isLoading={isLoading}
+                canShowStartSimulationNotice={canShowStartSimulationNotice}
+                isStartSimulationPending={isStartSimulationPending}
                 onStartSimulation={onStartSimulation}
               />
               <ReadyNotice stage={workflow.stage} />

@@ -17,6 +17,11 @@ export interface VtkPhysicalTimeMetadata {
   rawName: string;
 }
 
+export interface VtkRectilinearAxisCoordinate {
+  gridIndex: number;
+  coordinate: number;
+}
+
 export interface VtkRectilinearPointCloud {
   points: Float32Array;
   scalars: Float32Array | null;
@@ -24,6 +29,11 @@ export interface VtkRectilinearPointCloud {
   scalarRange: [number, number] | null;
   scalarArrays: VtkScalarArrayView[];
   gridIndices: Int32Array;
+  coordinateAxes: [
+    VtkRectilinearAxisCoordinate[],
+    VtkRectilinearAxisCoordinate[],
+    VtkRectilinearAxisCoordinate[],
+  ];
   surfaceCells: Uint32Array;
   bounds: [number, number, number, number, number, number];
   pointCount: number;
@@ -616,6 +626,11 @@ export function buildRectilinearPointCloud(
   const gridIndices: number[] = [];
   const scalarSamples = new Map<string, number[]>();
   const scalarRanges = new Map<string, [number, number] | null>();
+  const coordinateByGridIndex = [
+    new Map<number, number>(),
+    new Map<number, number>(),
+    new Map<number, number>(),
+  ] as const;
   let firstScalarName: string | null = null;
   let bounds: [number, number, number, number, number, number] | null = null;
   let visited = 0;
@@ -625,6 +640,15 @@ export function buildRectilinearPointCloud(
     firstScalarName = firstScalarName ?? piece.scalarArrays[0]?.name ?? null;
     dataMode = piece.dataMode;
     let scalarIndex = 0;
+
+    [piece.x, piece.y, piece.z].forEach((coordinates, axis) => {
+      coordinates.forEach((coordinate, localIndex) => {
+        coordinateByGridIndex[axis].set(
+          localIndex + piece.gridOffset[axis],
+          coordinate,
+        );
+      });
+    });
 
     if (piece.dataMode === 'cell') {
       const nx = Math.max(1, piece.x.length - 1);
@@ -730,6 +754,11 @@ export function buildRectilinearPointCloud(
     ?? scalarArrays[0]
     ?? null;
   const surfaceCells = createSurfaceCellsFromGridIndices(gridIndices);
+  const coordinateAxes = coordinateByGridIndex.map(axis => (
+    Array.from(axis.entries())
+      .map(([gridIndex, coordinate]) => ({ gridIndex, coordinate }))
+      .sort((left, right) => left.coordinate - right.coordinate)
+  )) as VtkRectilinearPointCloud['coordinateAxes'];
 
   return {
     points: Float32Array.from(points),
@@ -738,6 +767,7 @@ export function buildRectilinearPointCloud(
     scalarRange: preferredScalar?.range ?? null,
     scalarArrays,
     gridIndices: Int32Array.from(gridIndices),
+    coordinateAxes,
     surfaceCells,
     bounds: bounds ?? [0, 0, 0, 0, 0, 0],
     pointCount,
