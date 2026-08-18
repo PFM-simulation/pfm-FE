@@ -1,232 +1,62 @@
-# 상태 문서 - pfm-FE
+# pfm-FE 상태 모델
 
-## 2026-08-10 CMSL Cluster Protected SSH Visualization State
+## 상태 소유권
 
-| State | Owner | Source of Truth | Persisted | Notes |
-| --- | --- | --- | --- | --- |
-| Main Cluster authentication | `CmslClusterRoute` / `ProtectedPfmRoute` | PFM access token + `/auth/me` verified user | Existing auth session only | 비로그인은 `/pfm_chat/login?next=%2Fcmsl-cluster`로 이동한다. 별도 Cluster placeholder login을 사용하지 않는다. |
-| SSH dialog open | `CmslClusterGenerator` + `authTokenStorage` | 현재 PFM auth session의 첫 Cluster 진입 또는 사용자의 Connect/Visualization intent | auth-session prompt boolean only | login 후 첫 진입에서 한 번 자동으로 열리고 route 재진입에는 반복하지 않는다. logout/token drop/다음 login은 marker를 비우며 close 후 header/Visualization action으로 다시 열 수 있다. |
-| SSH credential draft | `CmslClusterSshSessionDialog` | current id/password/email/OTP inputs | No | password와 OTP는 close/connect 때 즉시 비운다. 어떤 storage나 request에도 쓰지 않는다. |
-| SSH mock identity | `CmslClusterGenerator` | 성공한 local form의 trimmed SSH id와 email | No | 실제 server session이 아니며 연결 상태와 provenance 표시에만 사용한다. |
-| Visualization file selection | `CmslClusterVisualizationMock` | static VTR/PVTR descriptor selection | No | 선택과 Open intent를 분리한다. remote directory/file read는 수행하지 않는다. |
-| CMSL mock VTK data | `cmslClusterVtkMockDataSource` + `VtkRequestCacheProvider` | selected descriptor의 in-memory one-timestep XML | Shared viewer cache lifetime only | 기존 `VtkResultViewer`가 실제 VTK.js 렌더링을 수행하지만 production result API나 SSH endpoint를 호출하지 않는다. |
+| 상태 | 소유자 | 지속성 | 원칙 |
+| --- | --- | --- | --- |
+| Auth/session | auth context와 공통 client | token lifecycle에 따름 | CMS와 PFM route의 권한 경계를 섞지 않는다. |
+| Server data | TanStack Query 또는 화면 orchestration | query cache | response를 별도 UI store에 이유 없이 복제하지 않는다. |
+| Simulation workflow | `Simulation2Page`와 simulation2 helper/hook | page lifecycle | session/simulation/job/result id를 분리한다. |
+| Parameter draft | 기존 PFM Zustand draft store | browser-local | canonical snapshot과 별도이며 Save 시 변환한다. |
+| Form/UI interaction | component local state | 없음 | dialog, focus, selection, pending/error만 소유한다. |
+| VTK request cache | viewer provider/hook | memory + preference만 localStorage | result/field/timestep key로 격리한다. |
 
-## 2026-08-05 CMSL Cluster UI-local State
+## 핵심 Enum
 
-| State | Owner | Source of Truth | Persisted | Notes |
-| --- | --- | --- | --- | --- |
-| Cluster generator draft | `CmslClusterGenerator` | Current browser input | No | element, phase, temperature, domain, MPI, output, batch, remote form values는 display-only preview와 derived summary를 위한 UI-local state다. |
-| Cluster active tab | `CmslClusterGenerator` | User tab selection | No | 기존 generator sections와 Visualization 중 현재 presentation surface만 결정한다. backend route, TDB, remote session을 제어하지 않는다. |
-| Cluster status message | `CmslClusterGenerator` | Local action feedback | No | contract 미연결 action, preview copy, local reset/validation feedback만 나타낸다. 원격 성공/실패 상태로 해석하지 않는다. |
-| Cluster editor resize state | `CmslClusterGenerator` | Desktop resize separator pointer/keyboard input | No | 좌·우 확장값은 중앙 editor workspace가 tab sidebar와 preview panel 위를 덮는 범위에만 적용한다. 높이값은 최소 820px부터 상한 없이 Cluster shell에 적용하며 compact layout에서는 handle을 숨기고 기존 responsive 높이를 사용한다. |
+| Enum | 값 | 의미 | Terminal |
+| --- | --- | --- | --- |
+| `SimulationStatus` | `draft` | 입력 초안 | No |
+| `SimulationStatus` | `ready` | 실행 가능한 snapshot 저장 | No |
+| `SimulationStatus` | `queued`, `running` | 현재 active Job과 연결된 실행 상태 | No |
+| `SimulationStatus` | `completed`, `failed` | simulation의 terminal 실행 상태 | Yes |
+| `JobStatus` | `submitted` | 제출됨 | No |
+| `JobStatus` | `pending` | 실행 대기 | No |
+| `JobStatus` | `running` | 실행 중 | No |
+| `JobStatus` | `completed` | 실행 완료 | Yes |
+| `JobStatus` | `failed` | 실행 실패 | Yes |
+| `JobStatus` | `cancelled` | 취소 완료 | Yes |
+| `CancelJobResponse.status` | `stop_pending` | upstream 종료 확인 대기 | No |
+| `VisualizationStatus` | `created`, `active` | backend visualization 제어 가능 | No |
+| `VisualizationStatus` | `closing` | 종료 중 | No |
+| `VisualizationStatus` | `closed`, `failed` | 제어 불가 | Yes |
 
-## 2026-08-05 CMSL Cluster Lab Workspace Mock State
+실제 enum 추가·삭제 시 `lib/api/sharedTypes.ts`를 먼저 갱신하고 이 표와 관련 mapper test를 동기화한다.
 
-| State | Owner | Source of Truth | Persisted | Notes |
-| --- | --- | --- | --- | --- |
-| Lab feature visibility | `useLabServerAccess`, `CmslClusterLabRoute` | PFM `/auth/me` user email verification and role | No | `admin`/`kmu_cmsl` 및 nonblank verified email일 때만 보인다. 실제 SSH endpoint에는 동일하거나 더 강한 server-side authorization이 필요하다. |
-| SSH form and mock connection | `CmslClusterLabWorkspace` | Current host/account/password/email-code form | No | terminal UI가 아니며 submit은 local `connected` 상태만 만든다. password와 code는 저장하지 않고 연결 전이 후 즉시 비운다. |
-| Experiment mock status | `CmslClusterLabWorkspace` | User start/stop intent | No | `idle`, `running`, `stopped`만 있으며 `run script.sh`를 실행하거나 job을 생성하지 않는다. |
-| Output selection | `CmslClusterLabWorkspace` | Selected mock folder and PVTR filename | No | 임의 remote path를 실제 조회하지 않는다. backend folder/file DTO가 생기면 adapter 결과로 교체한다. |
-| Visualization source mode | `CmslClusterLabWorkspace` | `timeline` or `single-file` tab selection | No | timeline은 folder의 ordered timestep index, single-file은 하나의 PVTR path를 viewer source로 표현한다. |
-| VTK cache preference | `useVtkCachePreferences` | Existing `pfm.vtk.cache-preferences.v1` browser setting | localStorage | `/simulation2` viewer와 같은 previous/next cache step 설정을 재사용하며 VTK content 자체를 영속화하지 않는다. |
+## Simulation과 Job 전이
 
-## 2026-07-31 Simulation2 Run/Save Gate State
+| From | Trigger | To / Side effect |
+| --- | --- | --- |
+| 실행 가능한 snapshot + active Job 없음 | submit 성공 | 같은 simulation에 새 Job을 만들고 해당 `jobId`만 monitor한다. |
+| terminal simulation + active Job 없음 | follow-up submit 성공 | session/simulation을 유지하고 새 Job 상태로 전환한다. |
+| active Job 존재 | save 또는 submit intent | mutation을 차단하고 현재 Job을 유지한다. |
+| create 결과 불확실 | cache-only reconciliation | 새 attempt가 하나면 연결하고, 아니면 blind retry하지 않는다. |
+| active Job | `cancelled` 응답 | local terminal 반영 후 polling 정리. |
+| active Job | `stop_pending` 응답 | active 상태와 polling 유지. |
+| active Job | terminal detail | result availability 확인 후 polling 종료. |
+| terminal Job | stale non-terminal response | terminal 상태 유지. |
 
-- `firstTimestepReadyResultId`: `Simulation2Page`가 소유하는 `시각화 열기` 게이트 state다. 첫 타임스텝 content를 실제로 받아온 `resultId`만 담으며, boolean이 아닌 result 스코프여서 다른 result로 바뀌면 자동으로 무효가 된다(boolean이면 open/close 순서에 따라 stale된다). 파생값 `isFirstTimestepLoaded`는 현재 `visualizableResultId`와 일치할 때만 참이다.
-- `firstTimestepPrefetchedResultIdRef`: 같은 result에 대한 prefetch 중복 실행을 막는 ref다. prefetch가 실패하면 해제해 재시도를 허용한다. 세션 복원 시작, 세션 초기화, 세션 삭제, visualization view state 초기화 지점에서 state와 ref를 함께 비운다.
-- 저장 가능 여부(`canSaveParameters`)는 소유 state가 아니라 simulation/Job 상태에서 계산하는 파생값이다. `canReplaceManualParameters`는 backend가 같은 row의 PUT을 허용하는 `draft`/`ready`와 active stage 부재를 판정한다. terminal simulation은 같은 row를 수정하지 않고 새 simulation/session draft에 snapshot을 저장할 수 있으므로 Save가 열리며, active Job 또는 제출 불확실 상태에서만 editor와 Save가 잠긴다.
-- `isEditing`은 실제 로컬 변경 여부만 의미한다. `저장되지 않은 변경` 배지 표시와 draft persist에 쓰며, unsaved 값으로 실행하지 않도록 실행 허용 판정에도 사용한다. `canStartSimulation`은 저장된 canonical snapshot, `isExecutable=true`, `isEditing=false`, 제출 불확실성 부재와 active Job 부재를 확인하고 하위 view는 이를 그대로 소비한다. terminal Job 이력은 실행 intent를 막지 않으며, 확정 시 현재 `simulationId`에 새 Job을 추가한다.
-- 채팅 없이 파라미터만 있는 세션의 `Parameters` 기본 탭 진입은 복원 시점의 지역 판정값으로만 처리하고 별도 세션 플래그 state를 소유하지 않는다.
-- `completed`/`failed` simulation도 canonical snapshot이 실행 가능하고 active Job이 없으면 현재 session/simulation에 새 Job을 제출한다. 사용자가 terminal snapshot 자체를 수정해 Save하는 경로만 manual PUT의 `draft`/`ready` 제약 때문에 replacement simulation/session 전이를 사용한다. active Job이 있으면 저장·제출하지 않고 그 Job을 중앙 상세 monitor 대상으로 복원한다.
+## Result와 Viewer 상태
 
-## 2026-07-28 Pre-run Job Metadata State
+- Result 선택, field 선택, timestep 선택은 서로 다른 상태다.
+- Timestep은 배열 index가 아니라 backend의 실제 label을 저장한다.
+- Result/field가 바뀌면 해당 viewer demand state를 초기화한다.
+- Viewer scene에 적용된 label과 요청 중인 current label이 다르면 loading overlay를 유지한다.
+- Cache preference의 multiplier 상한은 100이다. 자동 warm 목표는 200 MiB, LRU cleanup trigger는 250 MiB이며 200 MiB 이하로 정리한다.
+- Derived Electric Potential override는 pane/result/field/timestep에 귀속하고 원본 field 복귀 시 shared content cache를 재사용한다.
 
-- Job title과 description draft는 `PreRunReviewDialog`가 소유하는 일시적 form state이며 simulation parameter/domain state에 저장하지 않는다.
-- dialog를 새로 열 때 Job title은 현재 simulation title로 초기화하고 description은 비운다. 열린 상태에서 backend snapshot 재검증이 실패해도 사용자가 입력한 metadata는 유지한다.
-- Job title과 description은 선택이며 각각 최대 200자와 2,000자다. 공백 제거 후 빈 값은 Job POST에서 생략한다.
-- TDB selection은 `Simulation2Page`가 소유하는 일시적이고 비영속적인 job-control state다. `ParameterPanel`과 `PreRunReviewDialog`는 같은 값을 controlled control로 편집하므로 두 화면의 선택이 어긋나지 않는다. 비어 있으면 template detail의 `tdbFile` 기본값을 사용하고, 선택하면 `GET /api/v1/thermodynamic-databases`가 반환한 exact filename을 Job POST에만 전달한다. parameter draft/localStorage와 manual PUT에는 포함하지 않는다. 다른 simulation으로 전환하면 비우고, 수동 draft가 최초 저장으로 simulation id를 얻는 `null -> id` 전환에서는 유지한다.
-- 성공한 Job create 응답과 historical Job input API가 title/description의 backend source of truth다.
+## 오류와 Pending 상태
 
-## 2026-07-28 Historical Experiment Import State
-
-- `isBlankTemplateSelected`: 사용자가 dropdown의 단일 `빈 템플릿` item을 선택했는지 나타내는 UI-local state다. `true`이면 dictionary empty-form의 입력 필드를 표시하지만 API DTO의 `inputTemplate`은 `null`로 유지하며 저장과 실행은 차단한다.
-- `isHistoricalImportOpen`: 과거 실험 modal open state다. modal close와 session reset에서 `false`로 복귀한다.
-- modal 내부의 Job list, selected Job id, actual input file preview, pagination, loading/error는 dialog-local UI/server state다. canonical input payload는 `불러오기` intent에서만 조회하며 장기 보관하지 않는다.
-- `빈 템플릿`은 current dictionary version과 ordered parameter identity를 유지하고 모든 `value`를 `null`로 만든 unsaved local draft다. official Lab template를 고르면 해당 template detail의 기본 literal로 교체된다.
-- `불러오기` 성공 상태는 backend가 저장한 canonical simulation detail이며 `appliedEditableParamsRef`와 editor에 동시에 반영해 unsaved 상태로 표시하지 않는다.
-- 선택된 Job이 있으면 input-file preview 성공 여부나 `unmappedInputNames`와 무관하게 import action을 사용할 수 있다. frontend는 별도 compatibility-blocked state를 소유하지 않으며 backend create 응답을 authoritative하게 처리한다.
-
-## 2026-07-24 Simulation2 Session Entry State
-| State | Owner | Source of Truth | Persisted | Notes |
-| --- | --- | --- | --- | --- |
-| unsaved manual parameter draft | `Simulation2Page` + `ParameterPanel` + `usePfmParameterDraftStore` | Dynamic template snapshot: `alloyType`, input template/dictionary version, ordered `(parameterName, occurrence, value)` | Browser `localStorage` | Store version 3 saves the complete editable snapshot on every change. 첫 Save 전에는 전용 새 수동 simulation key를 쓰고, simulation 생성 후에는 `simulationId` key로 옮긴다. 모든 `value`는 `string|null`이며, current dynamic shape를 만족하지 않는 static raw-key/typed persisted draft는 hydration에서 폐기한다. |
-| saved canonical simulation | `Simulation2Page` workflow state | `createSimulation` + manual PUT 또는 validated LLM response 뒤 `getSimulation` detail | Backend | `lab_parameter_dictionary_v1` snapshot은 생성 출처와 무관하게 동일한 실행 계약이다. detail의 canonical snapshot, `simulationId`, `chatSessionId`, `isExecutable`, `missingFields`, `warnings`가 authoritative하며 frontend는 raw-key dictionary로 정규화하지 않는다. |
-| manual draft dirty state | `Simulation2Page` | `editableParams`와 마지막 적용 parameter snapshot 비교 | No | dirty 상태에서는 실행을 막고 저장을 먼저 요구한다. 저장 실패 시 draft를 유지한다. |
-| chat canonical update result | `Simulation2Page` | `simulationDraft.draftUpdateAllowed` + refreshed simulation detail | No | `true`이면 server write가 local draft/preview/result context를 supersede한다. `false`이면 assistant message만 반영하고 unsaved editor draft와 preview를 유지한다. `canonical_contract_downgrade`와 `unchanged_parameter_echo`는 HTTP `201` zero-write 결과다. |
-| canonical run review snapshot | `Simulation2Page` | Latest backend canonical snapshot and `lab-simulation-request.json` Lab submission-request snapshot | No | 검토 dialog를 연 뒤 저장 detail 또는 outbound request snapshot이 바뀌면 제출하지 않고 최신 요청을 다시 검토한다. canonical snapshot은 manual PUT 또는 validated LLM response가 저장할 수 있다. Job 제출 직전에 parameter PATCH/PUT 재동기화를 하지 않으며 terminal 이력이 있어도 현재 `simulationId`로 제출한다. Job POST에는 parameter를 포함하지 않고 dialog-local Job title/description을 scientific snapshot과 분리한다. |
-| ambiguous job submission | `Simulation2Page` workflow state + `usePfmDraftStore` safety marker | job create timeout/network/502(HTTP 408/504 포함)와 cache-only job list reconciliation | `sessionStorage` safety marker | POST 직전 cache-only 목록의 `knownJobIds`를 marker에 저장한다. 불확실 오류 뒤 기준선에 없던 새 attempt만 방금 제출한 Job으로 재조정하며, 기존 active Job을 새 attempt로 오인하지 않는다. 새 attempt가 `pending`/`running` 이상이면 marker를 지우고 monitoring하고, `submitted`이거나 새 attempt를 찾지 못하면 queued lock을 유지한다. 같은 탭의 reload/session 전환에서도 create POST를 자동 재전송하지 않는다. marker는 backend source of truth가 아니며 다른 브라우저 context까지 보장하려면 backend reconciliation이 필요하다. |
-| job monitor polling state | `useJobMonitorSession` refs | synchronous event/detail polling for the unique active job | No | 즉시 `sync=true` event 조회 후 `sync=false` detail 조회를 수행하고 3초 주기로 반복한다. 요청 single-flight와 session token으로 이전 응답이 현재 Job을 덮어쓰지 않게 한다. 새 `jobId`를 시작하면 이전 Job의 status/progress/result/error snapshot을 승계하지 않는다. |
-| sticky terminal job status | `Simulation2Page` + `useJobMonitorSession` | 같은 `jobId`에서 처음 관측한 `completed`/`failed`/`cancelled` status | No | 같은 Job의 이후 stale non-terminal polling status만 무시한다. 다른 `jobId`의 terminal 상태를 새 Job에 적용하지 않는다. |
-| backend visualization detail state | admin/legacy result panel + `lib/api/visualizations.ts` | visualization detail response | No | `created`/`active`만 control/screenshot/close가 가능하다. `closing`/`closed`/`failed`는 제어 불가이며 nullable `websocketUrl`은 안전하게 처리하되 URL/token을 화면에 출력하지 않고 failed `errorMessage`만 표시한다. |
-| ambiguous visualization create | `AdminPage3` + `usePfmDraftStore` result-scoped safety marker | visualization create timeout/network/502와 result detail reconciliation | `sessionStorage` safety marker | 불확실 오류를 분류한 즉시 result별 marker를 기록한다. 다음 create 클릭은 POST 대신 confirmation dialog를 열고, 사용자가 중복 위험을 명시적으로 확인한 경우에만 재전송한다. 성공하면 marker를 해제한다. marker는 같은 탭 reload를 보호하는 보수적 client guard이며 backend mapping의 대체물이 아니다. |
-
-## 2026-06-29 Admin Console URL State
-| State | Owner | Source of Truth | Persisted | Notes |
-| --- | --- | --- | --- | --- |
-| language preference | `components/providers/LanguageProvider.tsx` | `app-language` localStorage value and provider state | localStorage | Presentation-only text and locale formatting state. Layout navigation, `AdminPage3`, `/simulation2` workbench shell, node monitoring, and related workbench panels consume the provider through language hooks. API DTOs and domain state stay language-neutral. |
-| admin active tab | `components/pages/admin/adminUrlState.ts` + `AdminPage3` | `tab` query parameter | URL only | 허용 값은 `overview`, `account-requests`, `users`, `simulations`, `cms-posts`, `cms-content`, `cms-assets`, `feedback-sheets`다. 잘못된 값은 `overview`로 정규화한다. |
-| admin system query | `AdminPage3` + `AdminOverviewPanel` + `useNodeMonitoringQueries` | `/api/v1/admin/nodes/count`, `/api/v1/admin/nodes/cpu-usage` | React Query cache only | `overview` System 탭이 활성이고 관리자 계정일 때만 node monitoring을 조회한다. 패널은 상태와 refresh intent를 표시한다. |
-| CMS posts tab state | `AdminPage` local state | User form, selected CMS asset IDs, selected post type, managed post list, edit target in `cms-posts` tab | No | 게시물 form과 선택된 CMS asset state, 목록 조회/삭제/편집 전환 state를 소유한다. CMS 생성/목록/삭제는 `createCmsRecord`, `collectAllCmsRecords`, `deleteCmsRecord` helper로 위임하고 편집 저장은 기존 edit form의 `updateCmsRecord` helper를 재사용한다. 로컬 파일은 `CmsAssetPickerDialog` 안에서 업로드한다. |
-| CMS content tab state | `AdminPage2` local state | User content view/edit/selected CMS asset in `cms-content` tab | No | 멤버/졸업생/페이지/팝업 목록과 edit view 전환만 소유하고 CMS 조회/수정/삭제는 `lib/api/cms.ts` helper로 위임한다. 이미지 파일 선택은 CMS asset picker로 수행한다. |
-| CMS asset browser state | `components/pages/cms/CmsAssetBrowser.tsx` | `/api/v1/admin/cms/assets` response plus uploaded/imported session assets | No | 현재 폴더, 펼친 폴더 set, 검색어, 선택 asset, drag/drop 상태, 업로드 대상 폴더 선택 팝업의 파일/폴더 draft, rename/move draft, 참조 경로 입력만 UI-local로 관리한다. 목록/업로드/가져오기/수정/삭제는 `lib/api/cms.ts` helper를 호출한다. |
-
-## 2026-06-22 Login Email Verification State
-| State | Owner | Source of Truth | Persisted | Notes |
-| --- | --- | --- | --- | --- |
-| login email verification required | `components/pages/auth/LoginPage.tsx` | `/api/v1/auth/login` response `user.emailVerified` | No | `false`이면 `/simulation2`로 이동하지 않고 이메일 인증 모달을 연다. |
-| temporary unverified token pair | `lib/auth.ts` + `authTokenStorage` | login response token pair | `sessionStorage` until verification/cancel | 이메일 인증 코드 발송/확인 API 호출에만 사용한다. 사용자가 모달을 닫거나 `다시 로그인`을 누르면 삭제한다. |
-| email verification modal input | `LoginPage` local state | User email/code input | No | 이메일은 login response `user.email`이 있으면 초기값으로 사용하고, code는 6자리 숫자만 입력되도록 제한한다. |
-| email verification request state | `LoginPage` local state | `requestEmailVerification` pending/success/error | No | 발송 성공 시 만료 시각을 표시한다. SMTP 또는 validation 오류는 modal 내부에 표시한다. |
-| email verification confirm state | `LoginPage` local state | `confirmEmailVerification` pending/success/error | No | `emailVerified=true` 응답이 확인되면 `/simulation2`로 이동한다. |
-| protected PFM email gate | `components/pages/simulation/simulation2/pfmAuthGate.tsx` | `/api/v1/auth/me` response `emailVerified` | No | 보호 route와 login redirect guard는 `emailVerified=true` 계정만 인증 완료로 취급한다. |
-| password reset dialog input | `LoginPage` local state | User id/email/code/password input | No | 코드 요청 전에는 로그인 아이디와 인증된 이메일만 받고, 요청 수락 후 인증 코드와 새 비밀번호 form을 노출한다. |
-| password reset code request state | `LoginPage` local state | `requestPasswordResetCode` pending/success/error | No | 계정 존재 여부를 노출하지 않는 backend 메시지를 그대로 표시한다. |
-| password reset submit state | `LoginPage` local state | `resetPassword` pending/success/error | No | 비밀번호와 확인값 일치 여부를 UI에서 먼저 검증하고, code 유효성과 저장은 backend가 함께 처리한다. |
-
-## 2026-06-22 VTK Custom Field State
-| State | Owner | Source of Truth | Persisted | Notes |
-| --- | --- | --- | --- | --- |
-| custom field expression draft | `CustomFieldSelector` local state | User input in the field selector | No | 수식 검증 전 임시 입력이다. 선택 가능한 field에 없는 이름이 있거나 구문이 잘못되면 상위 selected field state로 전달하지 않는다. |
-| encoded custom field selection | `Simulation2Page` selected field state and visualization pane field state | Valid custom expression from `CustomFieldSelector` | No | 값은 `custom-field:{encodedExpression}` 형태이며 backend API에 field name으로 직접 전달하지 않는다. `VtkResultViewer`가 실제 source field 목록으로 해석한다. |
-| supplemental custom field content cache | `useVtkSupplementalFieldCache` | `getResultFieldTimestepContent` responses for referenced source fields | No | 기존 `useVtkTimestepCache`가 첫 번째 source field를 current/cache 기준으로 유지하고, 이 hook은 나머지 source field만 같은 cache window에서 보조 로드한다. |
-| custom field render model | `VtkResultViewer` + `vtkCustomField.ts` | Current source field VTK models and parsed expression AST | No | source field point/grid가 호환될 때 custom scalar array를 계산해 렌더링 scalar로 사용한다. 호환되지 않으면 viewer-local error를 표시한다. |
-| custom analysis series colors | `VtkResultViewer` local state | User color input in Analysis / Tools | No | source field series와 custom formula series별 graph color를 관리한다. 컬러맵 state와 별개이며 backend에 저장하지 않는다. |
-
-## 2026-06-19 Visualization Split View State
-| State | Owner | Source of Truth | Persisted | Notes |
-| --- | --- | --- | --- | --- |
-| visualization split mode | `Simulation2Page` local state | User selection in enabled `VisualizationContextPanel` layout buttons | No | Values are single, 2-way split, and 4-way split. Mode changes clamp the active pane index. If the viewer surface shrinks below the active mode capability, the page uses the same handler to downgrade to the largest supported mode without creating or closing backend visualization sessions. |
-| visualization split capabilities | `ResultWorkspace` measurement + `Simulation2Page` local state | Actual viewer surface `ResizeObserver` measurement | No | Single is always supported. Split-2 and split-4 are supported only when every pane can remain at least `240x160px`; the context panel disables unsupported choices and explains the size requirement. |
-| selected visualization pane | `Simulation2Page` + `ResultWorkspace` | User click/focus on a VTK pane | No | The selected pane receives a 2px inner primary ring and a top-right pane label that does not overlap the camera-axis overlay. In split mode, that pane owns the fixed top viewer toolbar/status portal and the right-side VTK tools portal. Unselected panes keep their own VTK scene state but hide controls. |
-| visualization pane field state | `Simulation2Page` local state | Field changes from the selected pane toolbar or right context panel | No | Each split pane can keep its own selected result field. The right field control updates only the currently selected pane. |
-| visualization split size state | `ResultWorkspace` local state | User drag or keyboard adjustment on split handles | No | 2-way split stores a column percentage. 4-way split stores column and row percentages. Percent bounds are recalculated from the measured surface so both sides keep the `240x160px` pane minimum. |
-
-## 2026-06-20 PFM Draft Session Store
-| State | Owner | Source of Truth | Persisted | Notes |
-| --- | --- | --- | --- | --- |
-| chat input draft | `components/simulation/sessions/usePfmDraftStore.ts` | User text in the active `/simulation2` chat input | `sessionStorage` via Zustand persist | Stored by chat session id, with a temporary new-session key before a backend session exists. Cleared once the message reaches the backend or when the user starts a new blank session. If a later simulation detail/availability step fails after send success, the already-sent message is not restored as a draft. |
-| editable parameter draft | `components/simulation/sessions/usePfmParameterDraftStore.ts` + `Simulation2Page` | User edits in `ParameterPanel` before backend save | `localStorage` via Zustand persist | 입력 변경마다 저장한다. 저장 전 수동 초안은 전용 key, 생성된 simulation은 simulation id로 복원한다. manual PUT 성공 또는 `draftUpdateAllowed=true` LLM write, session 삭제, TTL 만료 시 지운다. Chat no-write/downgrade 응답에서는 지우지 않는다. |
-| dynamic manual parameter input draft | `components/simulation/sessions/usePfmParameterDraftStore.ts` + `Simulation2Page` | Template/dictionary metadata plus ordered public identity and exact `string|null` literal | `localStorage` via Zustand persist | `EditableSimulationParameters`와 함께 보존해 새로고침·브라우저 재시작 중 literal을 손실하지 않는다. `parameterName`/`occurrence` 및 version은 저장하되 `inputName`, static category/raw key, parsed numeric/boolean value는 저장하지 않는다. |
-| recent simulation file bundle | `components/simulation/sessions/usePfmDraftStore.ts` | Most recently viewed Lab submission request snapshot or Result Explorer text excerpt | `sessionStorage` via Zustand persist | Keeps only one small text bundle under a store-safe content limit. Oversized content stores only metadata and content length. The preview bundle is named `lab-simulation-request.json` and can hydrate `workflow.inputFileContent`; a real result file such as `AA_PFM_input.TXT` remains a separate Result Explorer artifact. VTK XML content, binary downloads, auth tokens, and backend source-of-truth state are excluded. |
-| uncertain job-create safety marker | `components/simulation/sessions/usePfmDraftStore.ts` + `Simulation2Page` | ambiguous create classification followed by cache-only job reconciliation | `sessionStorage` via Zustand persist | Stored by simulation id before reconciliation starts. It survives same-tab reload/session switching and is cleared only after a non-`submitted` job state is observed. It is a duplicate-submit guard, not backend workflow state. |
-| uncertain visualization-create safety marker | `components/simulation/sessions/usePfmDraftStore.ts` + `AdminPage3` | ambiguous create classification and explicit confirmed retry result | `sessionStorage` via Zustand persist | Stored by result id before result-detail reconciliation starts. It survives same-tab reload and is cleared after a confirmed create succeeds. It is not a result-to-session mapping source of truth. |
-
-중요한 상태 모델과 상태 전이를 이 문서에 기록한다.
-
-## 상태 종류
-| State | Owner | Source of Truth | Persisted | Notes |
-| --- | --- | --- | --- | --- |
-| `workflow.jobStatus` | `components/pages/simulation/Simulation2Page.tsx` | `GET /api/v1/jobs/{jobId}/events?sync=true` 후 `GET /api/v1/jobs/{jobId}?sync=false` cache-only response, submit response, 종료 확정 cancel response | No | UI-local workflow state. 실행 중 job은 event sync 뒤 cache-only detail을 읽는다. `stop_pending`은 `cancelRequested`만 바꾸고 이 값을 terminal로 변경하지 않는다. terminal status를 한 번 관찰하면 stale non-terminal 응답으로 회귀시키지 않는다. |
-| cancel request response state | `lib/api/jobs.ts` + `Simulation2Page` | `POST /api/v1/jobs/{jobId}/cancel` response | No | `cancelled`는 종료 확정 응답이고 `stop_pending`은 취소 요청 접수 후 종료 확인 대기 응답이다. `stop_pending`에서는 monitoring과 현재 `workflow.jobStatus`를 유지한다. |
-| job monitor polling session | `useJobMonitorSession` refs | active job event/detail HTTP responses | No | 현재 backend가 WebSocket을 제공하지 않으므로 HTTP polling만 사용한다. event sync와 cache-only detail을 한 cycle로 묶고 terminal 또는 unmount에서 interval과 token을 정리한다. |
-| job/result list state | `components/simulation/results/JobResultListCard.tsx` | `listSimulationJobs(simulationId, { sync: false })`, `listSimulationResults(simulationId)` | No | 사용자 자동 목록 조회는 Lab sync 비용을 피하기 위해 cache-only job query를 사용한다. 화면은 job을 기준으로 Task 표 행을 만들고, `result.jobId`가 같은 result만 별도 Result 상태로 연결한다. |
-| selected result state | `Simulation2Page` local state | 사용자가 `JobResultListCard` Task 표의 result 셀을 선택한 값 | No | result 선택은 `selectedResultSummary`만 갱신하며 visualization 생성 API를 호출하지 않는다. result가 없는 Task는 선택할 result가 없으며 Result Explorer 빈 안내를 유지한다. |
-| result explorer state | `components/simulation/results/ResultExplorerPanel.tsx` local state | `getResult`, 기본 파일 다운로드 state | No | result detail은 선택 시 자동 조회한다. Field catalog와 field file 조회/다운로드 기능은 제공하지 않으며, 기본 파일 다운로드 오류만 panel 영역에 표시한다. |
-| selected result field state | `Simulation2Page` local state + `ResultExplorerPanel`/`VtkResultViewer` callback | 사용자가 Result Explorer의 detail field 후보 또는 VTK viewer field select에서 선택한 field | No | 선택 field가 실제 `getResult(resultId)` 후보에 있으면 direct VTK viewer field로 사용한다. field 변경 시 새 field metadata에 기존 current timestep이 있으면 같은 timestep을 유지한다. |
-| `workflow.visualizableResultId` | `Simulation2Page` workflow state | `listSimulationResults(simulationId)`의 최신 completed result | No | `시각화 열기` 버튼 활성화 판단에만 사용한다. 실제 표시 field는 `getResult(resultId)`의 field 후보에서 결정한다. |
-| direct VTK viewer open state | `Simulation2Page` workflow state + `selectedResultField` | 사용자 `시각화 열기`/`시각화 종료` intent | No | `workflow.resultId`, `workflow.visualizationStatus='active'`, `selectedResultField`가 있으면 `ResultWorkspace`가 VTK viewer를 표시한다. backend visualization session id나 viewer URL은 사용하지 않는다. |
-| direct VTK cache preference | `Simulation2Page` + `components/simulation/viewer/useVtkCachePreferences.ts` | 우측 `Timestep cache saving`의 간격/배수 input | Browser `localStorage` | 기본값은 간격 1/배수 5다. 간격은 cache할 실제 label 배열 위치 간격이고 배수는 current 기준 양방향 개수다. 설정만 브라우저에 저장하며 VTK content는 저장하지 않는다. 앱 안전 상한 배수는 100이며 실제 content 보존 한도는 entry 수가 아닌 200 MiB 자동 warm 목표와 shared byte LRU가 결정한다. |
-| direct VTK timestep cache | `VtkRequestCache` + `components/simulation/viewer/useVtkTimestepCache.ts` | timestep count metadata, incremental field-file labels, full-piece content, byte stats | Browser memory | Current/window 요청은 처음부터 `includePieces=true`다. Local window를 우선 채운 뒤 nearest label부터 single-flight background warm을 200 MiB까지 수행한다. Shared LRU는 250 MiB 초과 전에는 정리하지 않고, 초과할 때 oldest entry부터 200 MiB 이하까지 정리해 50 MiB headroom을 만든다. 사용자 탐색 demand hit/miss, prefetch hit/miss, in-flight reuse, eviction과 실제 byte를 분리 계측한다. |
-| direct VTK mobile gesture state | `VtkResultViewer` + `components/simulation/viewer/vtkMobileGestureController.ts` | VTK interactor touch pointer positions | No | 한 손가락은 기존 trackball 회전, 두 손가락은 pinch zoom, 세 손가락은 pan으로 고정한다. 손가락 수가 바뀌면 진행 중 gesture를 종료한 뒤 새 gesture baseline을 시작하며 mouse/keyboard 상태와 backend API에는 영향을 주지 않는다. |
-| direct VTK render model | `components/simulation/viewer/vtkRectilinearPointCloud.ts` + `VtkResultViewer` | API server timestep content response and PVTR/VTR XML content | No | content 응답의 `physical_time`을 우선 물리 시간으로 사용하고, 없으면 XML content의 FieldData/TimeValue 기반 물리 시간 메타데이터를 fallback으로 사용한다. XML content는 points, 가능한 surface cell topology를 포함한 view model로 변환해 VTK.js scene과 viewer 상단 상태 표시에 주입한다. 물리 시간 메타데이터가 없으면 timestep index를 시간으로 추정하지 않는다. 파싱/render 오류는 viewer-local error로 표시한다. |
-| direct VTK render mode state | `VtkResultViewer` local state | 사용자가 선택한 `points`, `surface`, `wireframe` render mode | No | Surface 또는 wireframe 선택값은 유지한다. Surface cell topology가 있으면 VTK actor representation을 surface 또는 wireframe으로 전환하고, topology가 없으면 실제 적용 representation만 points mode로 보정하며 toolbar status에 요청 mode와 적용 mode 차이를 표시한다. |
-| direct VTK viewer background color state | `VtkResultViewer` local state | 사용자가 브라우저 color picker에서 선택한 hex color | No | VTK renderer background에만 적용되는 UI-local 표현 상태다. 변경 시 backend API나 timestep content cache를 다시 호출하지 않는다. |
-| direct VTK 2D lock state | `VtkResultViewer` local state | 사용자가 toolbar 버튼 또는 Range 도구의 switch에서 선택한 2D view lock 값 | No | 켜짐 상태에서는 확대/축소와 pan으로 바뀐 focal/distance는 유지하고, camera position만 y축 시선 방향으로 제한한다. 회전은 x-z 평면 내 view-up 변화만 허용하며, 토글 UI는 켜짐 상태를 짙은 색상과 `2D` 라벨로 표시한다. |
-| direct VTK camera axes overlay state | `VtkResultViewer` + `components/simulation/viewer/vtkCameraAxes.ts` | VTK camera position, focal point, view-up에서 계산한 X/Y/Z overlay vector | No | 캔버스 좌측 상단에 현재 카메라 시점 기준 X/Y/Z 축 방향을 SVG overlay로 표시한다. 카메라 reset/fit/2D lock/interactor pointer 또는 wheel event 후 requestAnimationFrame에서 갱신하며 API나 timestep cache를 호출하지 않는다. |
-| direct VTK profile line style state | `VtkResultViewer` local state | 사용자가 Profile 도구에서 선택한 line hex color와 solid/dashed/dotted style | No | start/end coordinate가 모두 선택되면 별도 VTK line actor에만 적용되는 UI-local 표현 상태다. 변경 시 backend API나 timestep content cache를 다시 호출하지 않는다. |
-| direct VTK color map state | `VtkResultViewer` + `components/simulation/viewer/vtkColorMaps.ts` | 사용자가 선택한 color map template 또는 사용자 팔레트 stop 색상/위치/의미 label 조작 값 | No | 선택한 color map은 VTK.js lookup table과 같은 pane의 우측 세로 `ScalarBarActor`에 사용한다. scalar bar는 정규화 위치 `0.0..1.0`의 0.1 간격 tick을 현재 scalar range 값으로 표시한다. 사용자 stop label과 위치 의미·적용 값은 오른쪽 편집 UI에 보존하며 변경 시 backend API나 Lab Server를 호출하지 않는다. |
-| direct VTK scalar range state | `VtkResultViewer` + `components/simulation/viewer/vtkAnalysis.ts` | 사용자의 range mode/manual min/max와 현재/cached scalar range | No | Auto Current, Cached Global, Manual 중 하나를 VTK lookup table과 scalar bar 기준으로 적용한다. Cached Global은 현재 브라우저에 설정된 sliding-window cache만 사용한다. |
-| direct VTK tool help dialog state | `VtkResultViewer` local state | 사용자가 컬러맵 또는 분석 도구의 도움말 버튼을 누른 값 | No | `colorMap`, `range`, `probe`, `profile`, `stats`, `time`, `export` 중 열린 도움말 dialog만 추적한다. 도움말은 정적 UI 설명이며 API나 분석 계산을 호출하지 않는다. |
-| direct VTK analysis state | `VtkResultViewer` + `components/simulation/viewer/vtkAnalysis.ts` | 현재 렌더링 model, cached model list, 사용자의 probe/line/ROI/bin/threshold 입력 | No | point probe, line profile, histogram, ROI stats, cached phase fraction, cached mass check, CSV export는 브라우저 view model에서 계산한다. 추가 backend endpoint나 Lab Server 호출은 없다. |
-| direct VTK timestep failure state | `VtkResultViewer` + `useVtkTimestepLoadFailureNotification` | 현재 timestep과 current content error | No | 선택 timestep content 로드가 실패해도 선택값을 이전 timestep으로 되돌리지 않는다. stale scene을 제거하고 현재 선택의 inline error와 destructive toast를 표시하며 retry 뒤 같은 timestep이 다시 실패하면 새 실패로 알린다. |
-| direct VTK timestep direct input state | `VtkResultViewer` + `components/simulation/viewer/vtkTimestepInput.ts` | 사용자가 입력한 timestep draft와 실제 field-file label catalog | No | non-negative integer draft를 실제 catalog에서 가장 가까운 label로 보정해 commit한다. Enter 또는 적용 버튼은 기존 cache 경계에 연결되며 content endpoint에는 count-generated index가 아니라 보정된 실제 label만 전달한다. |
-| direct VTK tools portal state | `Simulation2Page` + `VisualizationContextPanel` + `VtkResultViewer` | 우측 시각화 context panel의 DOM host | No | `/simulation2` 워크벤치에서는 color map 선택·custom stop 편집, scalar range, probe/profile/stats/time/export UI를 우측 context panel host에 portal 렌더링한다. 색상-값 범례는 portal에서 제거하고 각 VTK render view 안에 표시한다. viewer 계산 상태와 다운로드 handler는 `VtkResultViewer`가 계속 소유한다. |
-| `workflow.errorDetails` | `Simulation2Page` workflow state | Backend error envelope normalized safe subset | No | `ApiErrorNotice`/`ApiErrorDetailsPanel`로 표시한다. 422만 camelCase invalid field와 validation message를 보존해 각 control 인접 위치에 연결한다. 원본 진단 path는 `sourceField`에 남기되 control key나 label로 사용하지 않는다. 502는 field validation이 아니라 결과 불확실/runtime 오류로 분류하며 raw upstream detail, credential, URL은 저장하거나 렌더링하지 않는다. |
-| workbench active tab | `components/pages/simulation/Simulation2Page.tsx` | 사용자 workspace tab 선택과 result/visualization/node monitoring intent | No | 값은 `chat`, `visualization`, `resultExplorer`, `nodeMonitoring` 중 하나다. 같은 state가 phone portrait 하단 navigation, 짧은 landscape 좌측 rail, tablet/desktop 상단 segmented navigation에 반영된다. `nodeMonitoring`은 `admin` 또는 `kmu_cmsl` role일 때만 표시되고 일반 user는 탭을 볼 수 없다. result row 선택은 Result Explorer 탭으로, visualization open 성공은 Visualization 탭으로 전환한다. |
-| simulation node monitoring query | `NodeMonitoringQueryPanel` + `useNodeMonitoringQueries` | `/api/v1/admin/nodes/count`, `/api/v1/admin/nodes/cpu-usage` | React Query cache only | `/simulation2`의 `Nodes` 탭이 활성이고 role이 `admin` 또는 `kmu_cmsl`일 때만 조회한다. |
-| workbench panel collapse state | `components/simulation/workbench/PfmWorkbenchLayout/PfmWorkbenchLayout.tsx` | 사용자 좌/우 패널 toggle | No | 데스크톱에서는 좌측 세션 트리와 우측 context panel의 grid 표시 여부만 제어한다. `xl` 미만 compact layout에서는 같은 state가 좌측/우측 drawer open state로 동작한다. workflow/API 상태와 분리한다. |
-| workbench compact layout state | `components/simulation/workbench/PfmWorkbenchLayout/PfmWorkbenchLayout.tsx` | `(max-width: 1279px)` 및 compact aspect media query | No | Compact layout 진입 시 좌/우 drawer를 닫고 중앙 workspace를 우선 표시한다. Phone portrait는 하단 tab navigation, 높이 536px 이하 landscape는 좌측 icon rail, tablet은 상단 segmented navigation을 사용하지만 workflow state는 바꾸지 않는다. 데스크톱으로 돌아가면 좌/우 패널을 다시 펼친다. drawer가 열려 있는 동안 body scroll을 잠그고 닫힐 때 기존 overflow 값을 복원한다. |
-| workbench panel width state | `components/simulation/workbench/PfmWorkbenchLayout/PfmWorkbenchLayout.tsx` local state | 사용자가 데스크톱 layout에서 좌측 또는 우측 패널 경계 handle을 drag하거나 키보드로 조절한 폭 | No | 좌측 세션 트리와 우측 context panel의 grid column 폭에만 적용되는 UI-local 상태다. 중앙 workspace가 최소 폭을 유지하도록 각 패널 폭은 min/max 범위로 제한하며 workflow/API 상태와 분리한다. |
-| workbench height state | `components/simulation/workbench/PfmWorkbenchLayout/PfmWorkbenchLayout.tsx` local state | 사용자가 데스크톱에서 워크벤치 하단 전체 높이 handle을 drag하거나 키보드로 조절한 높이, 또는 compact layout viewport height | No | 데스크톱에서는 최소 높이만 보장하고 고정 최대값이나 viewport 상한 없이 좌측 세션 트리, 중앙 workspace, 우측 context panel의 공통 세로 높이에 적용한다. Compact layout에서는 하단 handle을 숨기고 viewport 기준 높이를 적용해 중앙 workspace와 overlay drawer가 작은 화면을 과점하지 않게 한다. |
-| workbench panel scroll state | Browser scroll containers in `PfmWorkbenchLayout`, `SimulationTreeSidebar`, tab views, context panels | 사용자 패널별 스크롤 위치 | No | 좌측, 중앙, 우측 패널은 조절 가능한 workbench 높이 안에서 독립적인 내부 스크롤 경계를 가진다. 중앙 `WorkbenchTabs`는 content height만 전달하고, 채팅 탭은 message timeline만 스크롤해 하단 입력 영역을 유지하며 Result Explorer 탭은 자체 content 스크롤을 가진다. 스크롤 위치는 브라우저 UI-local 상태이며 API 상태와 분리한다. |
-| simulation tree expansion state | `components/simulation/workbench/SimulationTreeSidebar.tsx` | 사용자 session row toggle과 현재 session 자동 expansion | No | session 하나의 expander가 linked simulation의 jobs를 바로 표시하며 simulation 행은 렌더링하지 않는다. simulation과 job에 별도 folder expander를 두지 않는다. 펼친 session별 job 요청은 simulation id를 key로 독립 실행되며 다른 session의 expand/collapse가 진행 중 요청을 취소하지 않는다. |
-| simulation tree job request state | `components/simulation/workbench/SimulationTreeSidebar.tsx` | 펼친 linked simulation의 `listSimulationJobs(simulationId, { sync: false })` 응답 | No | simulation id별 in-flight Promise, loading set, error record, jobs cache를 분리한다. 같은 simulation의 중복 요청은 진행 중 Promise를 재사용하고 서로 다른 simulation 요청은 완료 순서와 무관하게 각 cache에 반영한다. 요청 완료 전에는 empty state를 표시하지 않는다. |
-| simulation tree pagination state | `components/simulation/workbench/SimulationTreeSidebar.tsx` + `useChatSessions` | backend chat session page/total response, user previous/next intent, simulation별 job page | No | 세션 목록은 좌측 패널 상단 컨트롤에서 `GET /api/v1/chat-sessions?page&size` 응답의 page/total로 이동한다. 각 simulation의 cache-only jobs 배열은 8개 단위로 나눠 표시하고, 현재 active job이 있으면 해당 simulation의 job page로 자동 보정한다. |
-| chat session mutation state | `useChatSessions` + `SimulationTreeSidebar`/`ChatPanel` + `Simulation2Page` | 사용자 rename/delete intent, `PATCH/DELETE /api/v1/chat-sessions/{sessionId}` response | No | 좌측 트리는 row-level editing/deleting pending state와 rename validation error를 관리하고, 채팅 header는 현재 session title edit/delete pending state를 관리한다. rename 성공은 session/simulation 목록을 다시 읽고 현재 session이면 current chat session summary와 workflow title을 갱신한다. delete 성공은 목록을 다시 읽고 현재 session이면 workflow와 visualization state를 초기화한다. |
-
-## 2026-07-11 Feedback State
-
-| State | Owner | Source of Truth | Persisted | Notes |
-| --- | --- | --- | --- | --- |
-| `feedbackPromptJob` | `components/pages/simulation/Simulation2Page.tsx` | `workflow.jobId` plus terminal `workflow.jobStatus` | No | Opens the feedback prompt once per terminal job id for `admin` or `kmu_cmsl`. It stores only `{ jobId, status }` and is cleared when the dialog closes or the sheet route opens. |
-| `promptedFeedbackJobIdsRef` | `Simulation2Page` ref | Job ids already prompted in the current page lifetime | No | Prevents duplicate feedback prompts for the same terminal job while the user remains on the page. |
-| assistant message feedback selected/pending/error state | `components/pages/simulation/simulation2/ChatPanel.tsx` | `saveChatMessageFeedback` response and current button intent | No | Local UI state only. It does not mutate chat message DTOs and is rendered only for assistant messages with backend ids. |
-| feedback sheet form/column/row state | `components/pages/simulation/feedback/FeedbackSheetPage.tsx` | `lib/api/feedbackForms.ts` responses, route/session `jobId`, and user drafts | No | `experimenter` mode starts with no selected form, keeps the carried job id as an internal save/list context, and owns row drafts for the explicitly selected admin form. Job ID is not editable or displayed in the sheet UI. `manager` mode owns a button-only sheet creation control, selected form metadata drafts, and fixed-column bootstrap without any job id UI. Both modes keep API DTO boundaries in `lib/api/feedbackForms.ts` and render only `합금`, `조성`, `테스트 목적`, `버그 리포트`, `실패 예상 원인`. Sheet selection auto-saves unsaved editable row drafts or a new-response draft before switching and does not show row/column counters, spreadsheet coordinates, or fixed-column diagnostics. |
-
-## Enum 값
-| Enum | Value | Meaning | Terminal | Notes |
-| --- | --- | --- | --- | --- |
-| `JobStatus` | `submitted` | Backend에 job 제출됨 | No | queued-like. 취소 가능하지만 running spinner는 사용하지 않는다. |
-| `JobStatus` | `pending` | 실행 대기 중 | No | queued-like. 취소 가능하지만 running spinner는 사용하지 않는다. |
-| `JobStatus` | `running` | 실행 중 | No | active. event log/currentStep 상태 표시와 취소가 가능하며 퍼센트 progress bar는 표시하지 않는다. |
-| `JobStatus` | `completed` | 실행 완료 | Yes | polling을 종료하고 result availability를 확인한다. |
-| `JobStatus` | `failed` | 실행 실패 | Yes | polling을 종료하고 `errorMessage`를 표시한다. |
-| `JobStatus` | `cancelled` | 사용자 또는 backend에 의해 취소됨 | Yes | polling을 종료하되 partial result 가능성 때문에 result availability를 제한적으로 확인한다. |
-| `CancelJobResponse.status` | `cancelled` | 취소 완료가 확인됨 | Yes | `cancelledAt`은 완료 시각 문자열이며 local workflow와 monitor를 정리할 수 있다. |
-| `CancelJobResponse.status` | `stop_pending` | upstream 종료 확인 대기 | No | `cancelledAt`은 `null`이며 persisted `JobStatus`로 저장하거나 terminal로 처리하지 않는다. |
-| `VisualizationStatus` | `created` | backend visualization 생성됨 | No | control, screenshot, close 가능 |
-| `VisualizationStatus` | `active` | backend visualization 활성 | No | control, screenshot, close 가능 |
-| `VisualizationStatus` | `closing` | 종료 처리 중 | No | 상세 조회만 가능; 모든 제어 action 비활성 |
-| `VisualizationStatus` | `closed` | 종료 완료 | Yes | 상세 조회만 가능; `websocketUrl=null` 허용 |
-| `VisualizationStatus` | `failed` | 생성 또는 실행 실패 | Yes | 상세 조회만 가능; `errorMessage` 표시 |
-
-## 상태 전이 규칙
-| From | To | Trigger | Validator | Side Effects |
-| --- | --- | --- | --- | --- |
-| saved executable `ready` simulation without active Job | new Job `submitted`/`pending`/`running` | `submitSimulationJob(..., { title, description?, autoVisualization: false })` 성공 | cache-only active Job preflight + Job title(비어 있으면 simulation title fallback) + backend submit API | 해당 `simulationId`에 새 `jobId`를 추가하고 그 Job을 동기 event/detail polling 대상으로 둔다. active Job은 동시에 하나만 허용한다. |
-| `completed` / `failed` simulation without active Job | same simulation → new Job `submitted`/`pending`/`running` | 재실행 dialog 확정 | current canonical snapshot 재검증 + cache-only active Job preflight | session/simulation과 URL을 유지하고 새 `jobId`만 현재 monitor 대상으로 전환한다. 이전 Job의 progress/event/result/visualization 상태는 새 Job에 승계하지 않는다. |
-| saved executable simulation | submission uncertain queued state | job create timeout/network/`502` | POST 직전 `knownJobIds` 기준 cache-only job list reconciliation | 기준선에 없던 새 attempt만 연결해 monitor하고, 없거나 목록도 실패하면 blind POST retry 없이 불확실 상태를 유지한다. |
-| any workflow error state | request/action in progress or success state | 채팅 요청 재시도, job cancel 성공, direct VTK viewer 열기/닫기 성공 | latest user intent or backend success response | 이전 `workflow.error`와 `workflow.errorDetails`를 비워 성공한 요청 뒤 과거 `ApiErrorNotice`가 남지 않게 한다. |
-| `draft` / `ready` | same persisted state | manual parameter PUT 또는 job submit `VALIDATION_ERROR` | backend 422 details | `workflow.errorDetails`를 저장하고 파라미터 편집기의 unsaved context를 유지한다. current template/version 또는 parameter-index control에 연결 가능한 오류만 input과 details panel에 표시한다. |
-| `submitted` / `pending` / `running` | `cancelled` | `cancelJob(jobId)`가 `status=cancelled` 반환 | `isCancellableJobStatus` | local workflow를 cancelled로 반영하고 polling 정리 및 job/result/simulation list refresh |
-| `submitted` / `pending` / `running` | current job state 유지 | `cancelJob(jobId)`가 `status=stop_pending` 반환 | `isCancellableJobStatus` | 동기 polling 유지, terminal 확인 전 active job 종료를 전제로 한 parameter mutation 차단 |
-| `submitted` / `pending` / `running` | current job state 유지 | `cancelJob(jobId)` 실패 | backend error envelope | local workflow를 거짓 cancelled로 바꾸지 않고 `workflow.errorDetails`를 표시하며 동기 polling을 유지한다. |
-| `submitted` / `pending` / `running` | `completed` / `failed` / `cancelled` | `listJobEvents(jobId, { sync: true })` 후 `getJob(jobId, { sync: false })` terminal 응답 | `isTerminalJobStatus` | polling 정리, result availability와 simulation detail 확인 |
-| `completed` / `failed` / `cancelled` | same terminal state | stale non-terminal polling response | `getStableJobStatus` | terminal progress/current step/error를 보존하고 진행 화면으로 회귀하지 않는다. |
-| active job monitor | polling stopped 또는 다음 Job monitor | terminal response, terminal 이후 새 Job 제출 성공 또는 unmount | current job session token | 이전 interval과 token을 정리한다. 현재 Job이 terminal이 되기 전에는 다음 Job을 제출하거나 monitor 대상을 교체하지 않는다. |
-| result row selected | selected result summary changed | 사용자 Task 표의 result 셀 click | result id exists | 상세/요약 선택 상태만 갱신. visualization 생성 없음 |
-| selected result summary changed | result detail loaded | `ResultExplorerPanel` mounted with result id | result id exists | `getResult(resultId)`로 상세/기본 파일/excerpt/field 후보를 표시한다. |
-| result detail loaded | result detail field candidate selected | 사용자 detail field 후보 클릭 | field name exists in result detail | Result Explorer는 field 선택 state만 갱신하고 field catalog/file API는 호출하지 않는다. |
-| basic result file download requested | file download completed or action error | 사용자 기본 파일 다운로드 클릭 | file id exists | `downloadResultFile` binary helper를 사용하고 실패해도 explorer 전체 상태는 유지한다. |
-| visualizable result available | direct VTK viewer active | 사용자 `시각화 열기` 명시 액션 | completed result + actual result field candidate | backend visualization session 생성 없이 `workflow.resultId`, `selectedResultField`, `fieldsAvailable`, `visualizationStatus='active'`를 설정한다. |
-| selected result field changed | direct VTK cache reset | 사용자가 Result Explorer 또는 VTK viewer field 선택 변경 | selected field exists | `useVtkTimestepCache`가 result/field 변경을 감지해 metadata/content cache를 초기화하고 새 field의 timestep metadata를 조회한다. 새 field에 기존 current timestep이 있으면 유지하고, 없으면 새 field의 첫 timestep으로 보정한다. |
-| direct VTK viewer active | timestep metadata refreshed | viewer mount, 10초 polling, visibility 복귀, 수동 refresh | result id + field name exists | `listResultFieldTimesteps` count와 paginated `listResultFieldTimestepLabels`를 함께 조회한다. current label이 catalog에 없으면 첫 실제 label로 보정한다. 10초 주기 polling은 silent background refresh라 VTK loading overlay를 켜지 않는다. |
-| current timestep changed | content sliding window changed | debounced slider commit, 직접 입력 commit, ±1 step button, 또는 공통 이동 간격 input을 반영한 이전/다음 button | actual field-file label 또는 입력값에서 가장 가까운 label; jump input은 양의 정수 | label 배열 위치 기준으로 새 window를 계산하고 선택된 실제 label content를 먼저 가져온다. Window 밖 in-flight buffer는 abort하고, 같은 label의 기존 buffer request는 current로 승격해 재사용한다. |
-| selected viewer pane current timestep + Electric Potential toggle | pane별 Dohyen processing/loading/derived override + field-keyed shared content cache | 오른쪽 `ElectricPotentialPanel` 버튼 클릭, content 준비 완료, previous field 복귀, cached 파생 field 재활성화, pane field/timestep 변경 | 클릭 시점의 active result id + pane index + selected pane actual timestep | exact `iP1`이 있을 때 최초 `convert to electrochemical potential energy` 클릭이 POST 생성부터 시작하고 queued/running GET lifecycle을 polling한다. processing/loading 동안 같은 pane의 기존 `VtkTimestepLoadingOverlay`를 표시하며, completed 뒤 content GET 결과는 같은 `VtkResultViewer`의 현재 timestep 이미지를 `ElectricPotential_V`로 대체하고 버튼은 `convert to previous field`가 된다. 원본과 파생 content는 `(resultId, field, timestep)`별 cache key로 함께 남는다. 복귀 클릭은 네트워크 요청 없이 derived override를 해제해 cached 일반 field를 복원하며, 파생 cache가 남은 상태의 재활성화도 POST/GET 없이 수행한다. content `409 CONFLICT`는 준비 중 polling 상태다. field/timestep/result 변경은 해당 derived override와 pending 상태를 해제하지만 공유 content cache는 byte-LRU가 관리한다. |
-| current timestep content ready | selected timestep rendered | demand content/cache hit 또는 supplemental field content 완료 | current entry가 error가 아니고 VTK scene이 준비됨 | `VtkResultViewer`는 current label과 마지막으로 scene에 적용한 label을 별도로 추적한다. 두 label이 다르거나 current demand content가 loading이면 viewer 내부 blocking loading overlay를 유지하고, 새 모델을 scene에 render한 뒤에만 해제한다. background prefetch와 silent metadata refresh는 이 상태를 켜지 않는다. |
-| `created` / `active` backend visualization | same status or backend response status | control/screenshot/close user intent | `isVisualizationControllable` | explicit null control은 전송 전에 거부하고, action response에 따라 detail을 새로 읽는다. |
-| `closing` / `closed` / `failed` backend visualization | same status | control/screenshot/close attempt | `isVisualizationControllable=false` | UI action을 비활성화하고 상세 조회와 failed `errorMessage` 표시만 유지한다. |
-| direct VTK color map state changed | VTK lookup table and scalar legend refreshed | 사용자가 color map template 선택 또는 사용자 팔레트 stop 추가/삭제/색상/위치/의미 label 변경 | stop position is 0..1 and color comes from the browser color picker | 현재 렌더링 model의 scalar range에 맞춰 `ColorTransferFunction`을 다시 만들고 색상별 의미/수치 표와 gradient marker를 갱신한다. API 서버 content/cache는 다시 요청하지 않는다. |
-| direct VTK viewer background color changed | VTK renderer background refreshed | 사용자가 viewer toolbar의 background color picker를 변경 | browser color picker가 반환한 `#RRGGBB` 값 | 현재 VTK renderer background만 다시 설정하고 render window를 다시 그린다. API 서버 content/cache는 다시 요청하지 않는다. |
-| direct VTK 2D lock enabled | VTK camera constrained to x-z editor axis | 사용자가 2D lock toolbar 버튼 또는 switch를 켬 | current VTK scene exists | 현재 zoom/pan 상태를 보존하면서 camera position을 focal point 기준 +Y 방향으로 제한한다. lock이 켜진 동안 pointer/wheel interaction 후에도 focal point와 distance는 유지하고 view-up의 x-z 평면 성분만 보존한다. |
-| direct VTK cache preference changed | content sliding window narrowed or expanded | 기존 browser-local preference 복원 또는 `Timestep cache saving` 간격/배수 변경 | 간격은 1 이상 정수, 배수는 0 이상 100 이하 | 설정을 `localStorage`에 저장해 모든 split pane에 전달한다. Timestep jump size와 cache 간격은 독립이다. 실제 content 자동 warm은 200 MiB 목표에서 멈추고 shared LRU는 250 MiB 초과 시 200 MiB 이하로 정리한다. 축소된 window 밖의 in-flight buffer는 abort하고 backend 설정 저장 API는 호출하지 않는다. |
-| direct VTK touch count changed | active mobile camera gesture changed | VTK canvas의 touch pointer 수가 1/2/3으로 전환 | finite pointer positions | 기존 gesture를 먼저 종료하고 1 finger trackball rotate, 2 finger pinch zoom, 3 finger pan 중 하나만 활성화한다. |
-| direct VTK tool help requested | tool help dialog opened | 사용자가 컬러맵 또는 분석 도구의 도움말 버튼 클릭 | known help id | 해당 도구의 사용법을 dialog로 표시한다. 닫기 전까지 열린 도움말 id만 UI-local 상태로 유지한다. |
-| direct VTK viewer active | screenshot downloaded | 사용자가 PNG 버튼 클릭 | VTK render window or browser canvas exists | VTK render window `captureImages(..., { resetCamera: false })`로 현재 조작된 카메라 각도, zoom, color map, scalar range와 `ScalarBarActor`를 그대로 저장한다. 실패 시 canvas `toDataURL` fallback을 사용하며 backend screenshot helper는 호출하지 않는다. |
-| direct VTK scalar range changed | lookup table, scalar bar, histogram range refreshed | 사용자가 Auto Current/Cached Global/Manual range mode 또는 manual min/max를 적용 | min < max for manual range | VTK `ColorTransferFunction`, mapper scalar range, 우측 세로 scalar bar의 0.1 간격 tick, histogram 기준 range를 갱신한다. backend content/cache는 다시 요청하지 않는다. |
-| direct VTK viewer clicked | point probe or line profile coordinate display updated | 사용자가 VTK canvas 영역 클릭 | current point cloud exists | x-z top view projection으로 nearest point를 찾고 내부 point id state를 갱신한다. 화면에는 probe와 line profile start/end를 x/y/z 좌표 형태로 표시하고, profile start/end가 모두 있으면 VTK line overlay actor를 갱신한다. |
-| direct VTK cached models changed | cached phase fraction and mass check refreshed | `useVtkTimestepCache` ready cached content 변경 | cached content parses as VTR/PVTR | 브라우저에 설정된 cached window 기준으로만 phase fraction과 mass check를 다시 계산한다. 전체 timestep 강제 로딩은 하지 않는다. |
-
-## 인증 상태
-- session, token, role, permission 상태를 여기에 기록한다.
+- Pending state는 action 단위로 소유하고 서로 다른 요청을 하나의 boolean으로 합치지 않는다.
+- 422 validation details는 draft와 함께 유지한다.
+- Cancel/submit 실패가 backend 상태를 거짓 terminal/success로 바꾸지 않는다.
+- 새로 성공한 action은 같은 surface의 이전 error state를 정리한다.
