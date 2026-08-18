@@ -362,6 +362,7 @@ export function Simulation2Page({
     state => state.cleanupExpiredParameterDrafts,
   );
   const [isLoading, setIsLoading] = useState(false);
+  const [isParameterOperationPending, setIsParameterOperationPending] = useState(false);
   const [isAwaitingAssistantResponse, setIsAwaitingAssistantResponse] = useState(false);
   const [pendingAction, setPendingAction] = useState<BackendAction | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -405,10 +406,12 @@ export function Simulation2Page({
   const historicalImportOpenerRef = useRef<HTMLElement | null>(null);
   const [isRunReviewOpen, setIsRunReviewOpen] = useState(false);
   const [isRunReviewVerifying, setIsRunReviewVerifying] = useState(false);
+  const [isRunRequestPending, setIsRunRequestPending] = useState(false);
   const [runReviewError, setRunReviewError] = useState<string | null>(null);
   const runReviewSnapshotRef = useRef<string | null>(null);
   const runReviewOpenerRef = useRef<HTMLElement | null>(null);
   const runSubmissionLockRef = useRef(false);
+  const runRequestLockRef = useRef(false);
   const [workbenchTab, setWorkbenchTab] = useState<WorkbenchTab>('chat');
   const [workbenchResultMode, setWorkbenchResultMode] = useState<WorkbenchResultMode>('explorer');
   const [visualizationToolsPortalElement, setVisualizationToolsPortalElement] = useState<HTMLDivElement | null>(null);
@@ -967,6 +970,11 @@ export function Simulation2Page({
     setWorkflow(INITIAL_WORKFLOW);
     setError(null);
     setIsLoading(false);
+    setIsParameterOperationPending(false);
+    runRequestLockRef.current = false;
+    setIsRunRequestPending(false);
+    runSubmissionLockRef.current = false;
+    setIsRunReviewOpen(false);
     setIsAwaitingAssistantResponse(false);
     setSelectedResultSummary(null);
     setSelectedResultField(null);
@@ -1027,6 +1035,11 @@ export function Simulation2Page({
     setWorkflow(INITIAL_WORKFLOW);
     setError(null);
     setIsLoading(false);
+    setIsParameterOperationPending(false);
+    runRequestLockRef.current = false;
+    setIsRunRequestPending(false);
+    runSubmissionLockRef.current = false;
+    setIsRunReviewOpen(false);
     setIsAwaitingAssistantResponse(false);
     setSelectedResultSummary(null);
     setSelectedResultField(null);
@@ -1271,7 +1284,7 @@ export function Simulation2Page({
     }
 
     let cancelled = false;
-    setIsLoading(true);
+    setIsParameterOperationPending(true);
     void getSimulationInputTemplate(persistedDraft.params.inputTemplate)
       .then((template) => {
         if (cancelled) return;
@@ -1301,10 +1314,13 @@ export function Simulation2Page({
         setIsEditing(false);
       })
       .finally(() => {
-        if (!cancelled) setIsLoading(false);
+        if (!cancelled) setIsParameterOperationPending(false);
       });
 
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+      setIsParameterOperationPending(false);
+    };
   }, [
     getParameterDraft,
     clearParameterDraft,
@@ -1440,12 +1456,14 @@ export function Simulation2Page({
     // PUT /parameters. Starting input-preview in between those writes makes
     // the backend's full-snapshot CAS writers race and can reject the save
     // with 409 CONFLICT. Fetch the preview only after the active mutation has
-    // completed; changing isLoading to false retriggers this effect.
+    // completed; clearing the mutation pending states retriggers this effect.
     if (
       !simulationId
       || workflow.isExecutable !== true
       || workflow.inputFileContent
       || isLoading
+      || isEditing
+      || isParameterOperationPending
     ) return;
 
     let cancelled = false;
@@ -1463,6 +1481,8 @@ export function Simulation2Page({
             metadata: {
               simulationStatus: workflow.simulationStatus,
               isExecutable: workflow.isExecutable,
+              generatedAt: data.generatedAt,
+              summary: data.summary,
             },
           });
         }
@@ -1479,6 +1499,8 @@ export function Simulation2Page({
     workflow.isExecutable,
     workflow.inputFileContent,
     isLoading,
+    isEditing,
+    isParameterOperationPending,
   ]);
 
   // ---------- Helper: append assistant message (deduplicated) ----------
@@ -2169,6 +2191,7 @@ export function Simulation2Page({
     }
 
     setIsLoading(true);
+    setIsParameterOperationPending(true);
     setError(null);
     setParameterSaveErrorDetails(null);
     setParameterConflictAlert(null);
@@ -2268,6 +2291,8 @@ export function Simulation2Page({
       }));
       setIsEditing(true);
       setIsLoading(false);
+    } finally {
+      setIsParameterOperationPending(false);
     }
   }, [
     clearParameterDraft,
@@ -2367,6 +2392,7 @@ export function Simulation2Page({
     if (!sourceSimulationId) return;
 
     setIsLoading(true);
+    setIsParameterOperationPending(true);
     setError(null);
     setParameterSaveErrorDetails(null);
     setParameterConflictAlert(null);
@@ -2401,6 +2427,7 @@ export function Simulation2Page({
       setIsEditing(true);
     } finally {
       setIsLoading(false);
+      setIsParameterOperationPending(false);
     }
   }, [
     cloneTerminalSimulationForParameterEdit,
@@ -2434,8 +2461,22 @@ export function Simulation2Page({
   const hasTerminalParameterSource = workflow.simulationStatus === 'completed'
     || workflow.simulationStatus === 'failed'
     || isTerminalJobStatus(workflow.jobStatus);
+  const beginRunRequest = useCallback(() => {
+    if (runRequestLockRef.current) return false;
+    runRequestLockRef.current = true;
+    setIsRunRequestPending(true);
+    return true;
+  }, []);
+  const endRunRequest = useCallback(() => {
+    runRequestLockRef.current = false;
+    setIsRunRequestPending(false);
+  }, []);
   const canStartSimulation = !!workflow.simulationId
     && !isEditing
+    && !isParameterOperationPending
+    && !isRunRequestPending
+    && !isRunReviewOpen
+    && !isRunReviewVerifying
     && workflow.isExecutable
     && hasCurrentCanonicalParameterContract
     && !isJobSubmissionUncertain
@@ -2448,11 +2489,15 @@ export function Simulation2Page({
   }, []);
 
   const requestSimulationRun = useCallback(async () => {
-    if (isLoading || !canStartSimulation) return;
+    if (isLoading || !canStartSimulation || !beginRunRequest()) return;
     const simulationId = workflow.simulationId;
-    if (!simulationId) return;
+    if (!simulationId) {
+      endRunRequest();
+      return;
+    }
 
     let keepLoadingForActiveJob = false;
+    let keepRunRequestLockedForReview = false;
     setIsLoading(true);
     try {
       const { items: jobs } = await listSimulationJobs(simulationId, { sync: false });
@@ -2467,6 +2512,7 @@ export function Simulation2Page({
         ? document.activeElement
         : null;
       openRunReview(getCurrentRunReviewSnapshot());
+      keepRunRequestLockedForReview = true;
     } catch (err: unknown) {
       const normalized = normalizeApiError(err);
       setWorkflow(prev => ({
@@ -2477,9 +2523,12 @@ export function Simulation2Page({
       }));
     } finally {
       if (!keepLoadingForActiveJob) setIsLoading(false);
+      if (!keepRunRequestLockedForReview) endRunRequest();
     }
   }, [
+    beginRunRequest,
     canStartSimulation,
+    endRunRequest,
     getCurrentRunReviewSnapshot,
     isLoading,
     monitorActiveJob,
@@ -2493,8 +2542,9 @@ export function Simulation2Page({
     if (!open) {
       runReviewSnapshotRef.current = null;
       setRunReviewError(null);
+      endRunRequest();
     }
-  }, [isRunReviewVerifying]);
+  }, [endRunRequest, isRunReviewVerifying]);
 
   const confirmSimulationRun = useCallback(async (metadata: PreRunJobMetadata) => {
     const simulationId = workflow.simulationId;
@@ -2613,10 +2663,12 @@ export function Simulation2Page({
     } finally {
       setIsRunReviewVerifying(false);
       runSubmissionLockRef.current = false;
+      endRunRequest();
     }
   }, [
     clearParameterDraft,
     clearRecentSimulationFile,
+    endRunRequest,
     getCurrentRunReviewSnapshot,
     isJobSubmissionUncertain,
     monitorActiveJob,
@@ -2629,16 +2681,22 @@ export function Simulation2Page({
   const updateEditableParams = useCallback((
     updater: (params: EditableSimulationParameters) => EditableSimulationParameters,
   ) => {
+    setIsEditing(true);
+    setWorkflow(prev => prev.inputFileContent === null
+      ? prev
+      : { ...prev, inputFileContent: null });
+    clearRecentSimulationFile(workflow.simulationId);
     setEditableParams(prev => {
       if (!prev) return prev;
       return updater(prev);
     });
-  }, []);
+  }, [clearRecentSimulationFile, workflow.simulationId]);
 
   const handleCreateManualDraft = useCallback(async () => {
     if (editableParams || isLoading) return;
 
     setIsLoading(true);
+    setIsParameterOperationPending(true);
     try {
       const [dictionary, templateList] = await Promise.all([
         getSimulationParameterDictionary(),
@@ -2702,6 +2760,7 @@ export function Simulation2Page({
       }));
     } finally {
       setIsLoading(false);
+      setIsParameterOperationPending(false);
     }
   }, [
     clearParameterDraft,
@@ -2733,6 +2792,7 @@ export function Simulation2Page({
     }
 
     setIsLoading(true);
+    setIsParameterOperationPending(true);
     try {
       const template = await getSimulationInputTemplate(inputTemplate);
       setEditableParams(createBlankManualSimulationParameterDraftFromTemplate(template));
@@ -2756,12 +2816,14 @@ export function Simulation2Page({
       }));
     } finally {
       setIsLoading(false);
+      setIsParameterOperationPending(false);
     }
   }, [editableParams, isLoading, manualInputTemplates]);
 
   const handleCreateBlankParameters = useCallback(async () => {
     if (isLoading) return;
     setIsLoading(true);
+    setIsParameterOperationPending(true);
     try {
       const dictionary = await getSimulationParameterDictionary();
       setEditableParams(createManualSimulationParameterDraft(dictionary));
@@ -2785,6 +2847,7 @@ export function Simulation2Page({
       }));
     } finally {
       setIsLoading(false);
+      setIsParameterOperationPending(false);
     }
   }, [isLoading]);
 
@@ -2851,6 +2914,7 @@ export function Simulation2Page({
     if (isLoading) return;
 
     setIsLoading(true);
+    setIsParameterOperationPending(true);
     try {
       const [template, templateList] = await Promise.all([
         getSimulationInputTemplate(inputTemplate),
@@ -2882,6 +2946,7 @@ export function Simulation2Page({
       }));
     } finally {
       setIsLoading(false);
+      setIsParameterOperationPending(false);
     }
   }, [isLoading, t]);
 
@@ -3185,7 +3250,10 @@ export function Simulation2Page({
       canSave={canSaveParameters}
       validationErrorDetails={parameterPanelError}
       displayMissingFields={displayMissingFields}
-      isLoading={isLoading}
+      isLoading={isParameterOperationPending
+        || isAwaitingAssistantResponse
+        || isRunRequestPending
+        || isRunReviewVerifying}
       isSubmissionLocked={isJobSubmissionUncertain || hasActiveJob}
       warnings={workflow.warnings}
       onInputTemplateChange={handleInputTemplateChange}
@@ -3561,11 +3629,11 @@ export function Simulation2Page({
             type="button"
             size="sm"
             className="h-9 shrink-0 rounded-[var(--pfm-radius-control,8px)] bg-[var(--pfm-primary,#07539a)] px-3 text-xs font-semibold text-white shadow-none hover:brightness-95 disabled:bg-[var(--pfm-surface-inset,#eef3f8)] disabled:text-[var(--pfm-text-muted,#5d6b7c)] disabled:opacity-100 [@media(pointer:coarse)]:h-12"
-            disabled={isLoading || !canStartSimulation}
+            disabled={isLoading || isRunRequestPending || !canStartSimulation}
             onClick={() => void requestSimulationRun()}
             title={startSimulationButtonTitle}
           >
-            {isLoading ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Play className="mr-1.5 h-3.5 w-3.5" />}
+            {isLoading || isRunRequestPending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Play className="mr-1.5 h-3.5 w-3.5" />}
             {t('simulation2.toolbar.start')}
           </Button>
           <WorkbenchSecondaryActions
@@ -3609,7 +3677,7 @@ export function Simulation2Page({
               statusLabel={statusLabel}
               inputFileContent={workflow.inputFileContent}
               canStartSimulation={canStartSimulation}
-              isLoading={isLoading}
+              isLoading={isLoading || isRunRequestPending}
               onStartSimulation={requestSimulationRun}
               onShowVisualizationTab={() => {
                 setWorkbenchResultMode('visualization');
@@ -3703,7 +3771,7 @@ export function Simulation2Page({
             inputFileCard={inputFileCardNode}
             hasParameters={!!editableParams}
             canStartSimulation={canStartSimulation}
-            isLoading={isLoading}
+            isLoading={isLoading || isParameterOperationPending || isRunRequestPending}
             isEditing={isEditing}
             missingFields={displayMissingFields}
             runBlockedReason={parameterRunBlockedReason}

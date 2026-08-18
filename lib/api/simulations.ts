@@ -327,6 +327,8 @@ export async function replaceManualSimulationParameters(
 }
 
 export function getSimulationInputPreview(simulationId: string): Promise<InputPreview> {
+  // Parameter workspace previews are always derived from the current Simulation.
+  // Historical Lab Job inputs use the separate jobs API and must not feed this card.
   return apiRequest<InputPreview>(`/api/v1/simulations/${encodePathSegment(simulationId)}/input-preview`);
 }
 

@@ -74,7 +74,7 @@
 | GET | `/api/v1/simulations/{simulationId}` | PFM auth | Simulation 상세 |
 | PATCH | `/api/v1/simulations/{simulationId}` | PFM auth | Title 또는 legacy draft 갱신 |
 | PUT | `/api/v1/simulations/{simulationId}/parameters` | PFM auth | Canonical manual parameter 교체 |
-| GET | `/api/v1/simulations/{simulationId}/input-preview` | PFM auth | 생성된 Lab input preview |
+| GET | `/api/v1/simulations/{simulationId}/input-preview` | PFM auth | 현재 Simulation에 저장된 사용자 parameter 기반 `lab-simulation-request.json` preview. Parameters 화면은 historical `/jobs/{jobId}/input`을 대신 사용하지 않음 |
 
 ### Job
 

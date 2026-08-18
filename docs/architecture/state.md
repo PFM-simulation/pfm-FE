@@ -54,10 +54,12 @@ Chat message의 UI-only `deliveryStatus`는 `sending`, `sent`, `failed`이며 AP
 | `ready` | 실행 가능한 입력 완성 | 허용 | 아니오 |
 | `queued` | 실행 요청이 대기 중 | 금지 | 아니오 |
 | `running` | 실행 중 | 금지 | 아니오 |
-| `completed` | 실행 흐름 완료 | 금지 | 예 |
-| `failed` | 실행 흐름 실패 | 금지 | 예 |
+| `completed` | 실행 흐름 완료 | 원 simulation 직접 저장 금지; UI 편집 후 새 simulation으로 복제 | 예 |
+| `failed` | 실행 흐름 실패 | 원 simulation 직접 저장 금지; UI 편집 후 새 simulation으로 복제 | 예 |
 
-수동 `PUT /simulations/{id}/parameters`는 `draft`/`ready`에서만 허용한다. UI workflow가 `submitting`, `queued`, `running`이면 stale simulation status가 `draft`여도 저장을 차단한다.
+수동 `PUT /simulations/{id}/parameters`는 `draft`/`ready`에서만 허용한다. UI workflow가 `submitting`, `queued`, `running`이면 stale simulation status가 `draft`여도 입력과 저장을 차단한다. 반대로 terminal Job(`completed|failed|cancelled`)은 parameter 입력을 다시 활성화하며, 저장 시 원 history를 변경하지 않고 새 simulation/session을 만든다.
+
+Run request는 첫 click 시 ref 기반 동기 lock과 UI pending state를 함께 설정한다. 실행 전 검토와 Job create 중에는 모든 Run 진입점을 비활성화하고, create 성공 후에는 active Job 상태가 lock을 이어받아 terminal 상태를 확인할 때까지 중복 제출을 막는다.
 
 ### Job
 
