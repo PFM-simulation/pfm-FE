@@ -58,6 +58,44 @@ const parameterPanelProps = {
   onSaveParameters: vi.fn(),
 } satisfies ComponentProps<typeof ParameterPanel>;
 
+const officialTemplateCompositionCases = [
+  {
+    template: 'alfemnsi_recycle',
+    elements: ['AL', 'SI', 'FE', 'MN', null],
+    compositions: ['8.5D-2', '0.5D-2', '0.28D-2', null],
+  },
+  {
+    template: 'alsi_dendritic',
+    elements: ['AL', 'SI', null, null, null],
+    compositions: ['0.01D0', null, null, null],
+  },
+  {
+    template: 'alsi_eutectic',
+    elements: ['AL', 'SI', null, null, null],
+    compositions: ['0.125D0', null, null, null],
+  },
+  {
+    template: 'benchmark_5comp',
+    elements: ['AL', 'MG', 'ZN', 'SI', 'CU'],
+    compositions: ['0.06D0', '0.025D0', '0.005D0', '0.02D0'],
+  },
+  {
+    template: '3d_surface_nucleation',
+    elements: ['FE', 'ND', 'BB', null, null],
+    compositions: ['30.0D-2', '0.93D-2', null, null],
+  },
+  {
+    template: 'spot_nucleation',
+    elements: ['FE', 'ND', 'BB', null, null],
+    compositions: ['30.0D-2', '0.93D-2', null, null],
+  },
+  {
+    template: 'surface_nucleation',
+    elements: ['FE', 'ND', 'BB', null, null],
+    compositions: ['30.0D-2', '0.93D-2', null, null],
+  },
+] as const;
+
 function getCategoryTrigger(categoryName: string, parameterCount: number) {
   const parameterLabel = parameterCount === 1 ? 'parameter' : 'parameters';
   return screen.getByRole('button', {
@@ -156,6 +194,57 @@ describe('ParameterPanel', () => {
       ['AL', 'SI', 'CU', 'Al'],
     );
   });
+
+  it.each(officialTemplateCompositionCases)(
+    'limits selected elements to nABT for the $template template',
+    ({ template, elements, compositions }) => {
+      const defaultParameters = [
+        { parameterName: 'Number of alloy elements', occurrence: 1, value: String(elements.filter(Boolean).length) },
+        ...elements.map((value, index) => ({
+          parameterName: 'Alloy element',
+          occurrence: index + 1,
+          value,
+        })),
+        ...compositions.map((value, index) => ({
+          parameterName: 'Weight fraction of alloy element',
+          occurrence: index + 1,
+          value,
+        })),
+      ];
+      const defaults = new Map(defaultParameters.map(parameter => [
+        getManualParameterIdentityKey(parameter),
+        parameter.value,
+      ]));
+      const draftParameters = defaultParameters.map(parameter => {
+        if (parameter.parameterName === 'Number of alloy elements') {
+          return { ...parameter, value: '2' };
+        }
+        if (parameter.parameterName === 'Alloy element') {
+          return parameter.occurrence <= 2 ? parameter : { ...parameter, value: null };
+        }
+        return parameter.occurrence === 1 ? parameter : { ...parameter, value: null };
+      });
+
+      render(
+        <ParameterPanel
+          {...parameterPanelProps}
+          editableParams={{
+            ...editableParams,
+            inputTemplate: template,
+            parameters: draftParameters,
+          }}
+          parameterDefaults={defaults}
+          thermodynamicDatabaseCapabilities={{
+            ...parameterPanelProps.thermodynamicDatabaseCapabilities,
+            elements: ['AL', 'B', 'CU', 'FE', 'MG', 'MN', 'ND', 'SI', 'ZN'],
+          }}
+        />,
+      );
+
+      expect(screen.getAllByRole('button', { pressed: true })).toHaveLength(2);
+      expect(screen.getByText('2 selected')).toBeInTheDocument();
+    },
+  );
 
   it('normalizes whitespace and legacy comma values and removes case-insensitive duplicates', async () => {
     const user = userEvent.setup();
