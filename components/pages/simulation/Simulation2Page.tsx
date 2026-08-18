@@ -2454,7 +2454,8 @@ export function Simulation2Page({
     [workflow.parameters],
   );
 
-  const hasActiveJob = isActiveJobStatus(workflow.jobStatus)
+  const hasKnownActiveJob = !!workflow.jobId && isActiveJobStatus(workflow.jobStatus);
+  const hasActiveJob = hasKnownActiveJob
     || workflow.stage === 'submitting'
     || workflow.stage === 'queued'
     || workflow.stage === 'running';
@@ -2481,6 +2482,18 @@ export function Simulation2Page({
     && hasCurrentCanonicalParameterContract
     && !isJobSubmissionUncertain
     && !hasActiveJob;
+  const canShowChatStartSimulationNotice = canStartSimulation
+    && workflow.jobId === null
+    && workflow.resultId === null
+    && workflow.visualizableResultId === null
+    && (
+      workflow.simulationStatus === 'draft'
+      || workflow.simulationStatus === 'ready'
+    );
+  const isStartSimulationPending = isRunRequestPending
+    || isRunReviewVerifying
+    || isBackendActionPending
+    || (isLoading && !hasKnownActiveJob);
 
   const openRunReview = useCallback((snapshot: string) => {
     runReviewSnapshotRef.current = snapshot;
@@ -3279,6 +3292,7 @@ export function Simulation2Page({
       displayNickname={displayNickname}
       examplePrompts={examplePrompts}
       isLoading={isLoading}
+      isStartSimulationPending={isStartSimulationPending}
       isAwaitingAssistantResponse={isAwaitingAssistantResponse}
       workflow={workflow}
       displayMissingFields={displayMissingFields}
@@ -3293,7 +3307,7 @@ export function Simulation2Page({
       onRenamedSession={handleRenamedSession}
       onSendMessage={sendMessage}
       onRestoreFailedMessage={restoreFailedMessageDraft}
-      canStartSimulation={canStartSimulation}
+      canShowStartSimulationNotice={canShowChatStartSimulationNotice}
       onStartSimulation={requestSimulationRun}
       canStopJob={canStopJob}
       isStopJobDisabled={isStopJobDisabled}
@@ -3629,11 +3643,11 @@ export function Simulation2Page({
             type="button"
             size="sm"
             className="h-9 shrink-0 rounded-[var(--pfm-radius-control,8px)] bg-[var(--pfm-primary,#07539a)] px-3 text-xs font-semibold text-white shadow-none hover:brightness-95 disabled:bg-[var(--pfm-surface-inset,#eef3f8)] disabled:text-[var(--pfm-text-muted,#5d6b7c)] disabled:opacity-100 [@media(pointer:coarse)]:h-12"
-            disabled={isLoading || isRunRequestPending || !canStartSimulation}
+            disabled={isStartSimulationPending || !canStartSimulation}
             onClick={() => void requestSimulationRun()}
             title={startSimulationButtonTitle}
           >
-            {isLoading || isRunRequestPending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Play className="mr-1.5 h-3.5 w-3.5" />}
+            {isStartSimulationPending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Play className="mr-1.5 h-3.5 w-3.5" />}
             {t('simulation2.toolbar.start')}
           </Button>
           <WorkbenchSecondaryActions
@@ -3677,7 +3691,7 @@ export function Simulation2Page({
               statusLabel={statusLabel}
               inputFileContent={workflow.inputFileContent}
               canStartSimulation={canStartSimulation}
-              isLoading={isLoading || isRunRequestPending}
+              isStartSimulationPending={isStartSimulationPending}
               onStartSimulation={requestSimulationRun}
               onShowVisualizationTab={() => {
                 setWorkbenchResultMode('visualization');
@@ -3771,7 +3785,8 @@ export function Simulation2Page({
             inputFileCard={inputFileCardNode}
             hasParameters={!!editableParams}
             canStartSimulation={canStartSimulation}
-            isLoading={isLoading || isParameterOperationPending || isRunRequestPending}
+            isLoading={isLoading || isParameterOperationPending}
+            isStartSimulationPending={isStartSimulationPending}
             isEditing={isEditing}
             missingFields={displayMissingFields}
             runBlockedReason={parameterRunBlockedReason}
