@@ -1674,6 +1674,20 @@ describe('Simulation2Page chat input', () => {
     });
   });
 
+  it('hides the chat start notice while an active manual job is running', async () => {
+    mockRunningParameterSession();
+    mocks.listSimulationJobs.mockResolvedValue({ items: [runningJob] });
+
+    render(<Simulation2Page initialSessionId="session-1" />);
+
+    expect(await screen.findByTitle(
+      'Start another job with this simulation',
+      undefined,
+      { timeout: 4000 },
+    )).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Start simulation' })).not.toBeInTheDocument();
+  });
+
   it('owns one shared job and result list request for workbench consumers', async () => {
     mockRestoredSession();
 
@@ -2017,6 +2031,7 @@ describe('Simulation2Page chat input', () => {
       expect(mocks.replaceManualSimulationParameters).not.toHaveBeenCalled();
       expect(mocks.routerReplace).not.toHaveBeenCalled();
       expect(await screen.findByTitle('Start a job with this simulation')).toBeEnabled();
+      expect(screen.queryByRole('button', { name: 'Start simulation' })).not.toBeInTheDocument();
     },
   );
 

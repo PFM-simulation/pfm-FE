@@ -76,6 +76,16 @@
 10. WebSocket은 연결 시점의 JWT access token과 이메일 인증 상태를 검증한다. 만료 시 클라이언트가 refresh API 호출 후 재연결해야 한다.
 11. 컨트롤러는 저장된 인증 계정을 서비스로 전달한다.
 
+## Lab 기준 정보 API Key 대체 인증 흐름
+
+1. 클라이언트는 Lab 기준 정보를 조회하는 6개 GET API에 `Authorization: Bearer {accessToken}` 또는 `X-API-Key: {apiKey}` 중 하나를 전달한다.
+2. `AuthenticationDependency` 는 `X-API-Key`가 있으면 `ApiKeyAuthenticationService` 로 위임한다.
+3. `ApiKeyAuthenticationService` 는 `API_SERVER_API_KEY` 설정값이 비어 있지 않은 경우에만 요청 키를 constant-time 방식으로 비교한다.
+4. API Key가 일치하면 DB 계정 조회, 이메일 인증 검사와 JWT 재발급 없이 최소 권한 요청 계정을 컨텍스트에 저장한다.
+5. API Key가 없거나 일치하지 않으면 기존 Bearer JWT 인증 흐름으로 전환한다.
+6. 두 인증 수단이 모두 유효하지 않으면 `401 UNAUTHORIZED`를 반환한다.
+7. 대체 인증은 parameter dictionary, input template 목록·상세, TDB 목록·preview·capabilities 조회에만 적용하며 시뮬레이션·작업·관리자 API는 JWT 인증만 허용한다.
+
 ## 관리자 노드 모니터링 흐름
 
 1. 관리자 또는 KMU_CMSL 사용자가 `GET /api/v1/admin/nodes/count` 또는 `GET /api/v1/admin/nodes/cpu-usage` 를 호출한다.
@@ -180,7 +190,7 @@
 10. 별도 startup backfill, DB bulk update, 스키마 migration 또는 migration endpoint는 없다. 대신 `WorkbenchSimulationParameterMigrationService`가 상세 GET, preview GET, legacy PATCH·LLM 저장, 채팅 연결 초안 사용, 실행 제출과 내부 duplicate 재사용처럼 실제 legacy 값을 읽는 경계에서 자동 이관한다. List와 과거 job 불변 snapshot은 제외한다. parameter/final metadata 또는 과거 별도 컬럼에 현재 공식 case가 있으면 해당 template을 사용하고, 없거나 알 수 없으면 고정 reference `alsi_dendritic`을 사용한다.
 11. `WorkbenchSimulationParameterDictionaryService`가 현재 dictionary만 조회한다. `WorkbenchSimulationLegacyParameterMigrationService`는 dictionary의 exact `inputName -> (parameterName, occurrence)` mapping과 `requestPayload`의 전체 `value=null` skeleton을 baseline으로 join하며, template detail을 조회하지 않고 문자열 유사도나 표시 이름 추측도 사용하지 않는다.
 12. 저장된 raw actual-name은 current dictionary exact key로만 연결한다. typed 필드는 명시적 scalar/composite mapping만 사용하고, phase alias와 matrix index, grid/MPI/temperature-gradient 축을 결정적으로 풀어낸다. 구 typed `coolingRate`의 양수 크기는 과거 raw 계약과 같은 음수 `COOLRATE` literal로 바꾼다.
-13. 구 `composition_json`의 solvent/nested 또는 flat solute 값은 uppercase 원소 기호와 `nABT`, `AB1..ABn`, `WF2..WFn`으로 옮긴다. 같은 `ABn`의 대소문자 차이와 같은 `WFn`의 동등한 finite 숫자 표기는 의미상 같은 값이고, 다른 값은 충돌이다. `WFi`는 exact current `WFi`가 없으면 이 조성에서 유도한 `nABT` 또는 구 raw `nABT`/연속 `ABn`으로 binary 조성을 확정하고 `WF2`가 있을 때만 옮긴다. 조성에서 만든 `WF2`와 다른 값이거나 다성분·불명 조성이면 `422`다.
+13. 구 `composition_json`의 solvent/nested 또는 flat solute 값은 uppercase 원소 기호와 `nABT`, `AB1..ABn`, `WF2..WFn`으로 옮긴다. 서로 다른 원본 solute key가 공백 제거·대문자 변환 후 같아지면 map 덮어쓰기 전에 `422 duplicate_normalized_symbol`로 거부한다. 같은 `ABn`의 대소문자 차이와 같은 `WFn`의 동등한 finite 숫자 표기는 의미상 같은 값이고, 다른 값은 충돌이다. `WFi`는 exact current `WFi`가 없으면 이 조성에서 유도한 `nABT` 또는 구 raw `nABT`/연속 `ABn`으로 binary 조성을 확정하고 `WF2`가 있을 때만 옮긴다. 조성에서 만든 `WF2`와 다른 값이거나 다성분·불명 조성이면 `422`다.
 14. 자동 migration 값은 Lab payload skeleton baseline 위에 저장 legacy 값을 올린다. PUT request-aware migration은 그 위에 사용자가 non-null로 명시한 값을 다시 덮고, 요청이 `null`로 남긴 identity는 legacy 값을 유지한다. 결과는 dictionary skeleton의 전체 canonical 순서와 개수, 현재 dictionary version, 요청이 보낸 nullable `inputTemplateVersion`을 그대로 가진다. 값을 지정하지 않은 identity는 `null`로 남아 Lab 제출 시 선택 case의 값이 유지되므로 stale template 기본값이 snapshot에 고정되지 않는다. current/final에 서로 다른 값이 있으면 독립 변환하고 실행 가능한 과거 row의 final이 없거나 비었으면 current 결과를 복사한다. unknown non-null field, 충돌, 안전하지 않은 literal과 사용자 stale dictionary version은 `422`, Lab dictionary 응답 자체의 version/count/order/identity 모순이나 non-null skeleton 값은 `502`이며 일부 값만 옮기는 부분 성공은 없다.
 15. PUT migration 대상이 아니면 요청의 `string|null`, 순서와 nullable `inputTemplateVersion`을 기존 전체 교체 규칙대로 보존한다. 두 PUT 경로 모두 최종 `lab_parameter_dictionary_v1` snapshot을 `parameters_json`과 `final_parameters_json`에 저장하며, request-aware migration 결과에는 동일 요청 재시도용 optional `_legacyMigrationRequestFingerprint`를 내부 저장할 수 있다. 자동 access migration 결과에는 fingerprint를 만들지 않으며, 초기 canonical revision의 누락된 `inputTemplateVersion`만 외부 조회 없이 `null`로 보완한다.
 16. 저장 전 `WorkbenchSimulationPreviewService`가 같은 canonical snapshot으로 최신 Lab request exact shape의 `lab-simulation-request.json`을 만든다. 수동 요청은 `PFM_LOCAL_PARAMETER_VALIDATION_ENABLED` 값과 관계없이 `SimulationPayloadPreprocessor`를 호출하지 않으며 내부 fingerprint는 preview/Lab payload에 넣지 않는다.
@@ -190,7 +200,7 @@
 20. `GET /api/v1/simulations/{simulationId}/input-preview`는 먼저 legacy snapshot을 자동 이관하고, 저장된 request JSON과 두 version, parameter 개수, non-null 값 개수인 `suppliedValueCount` 요약을 반환한다. 이관 실패 시 과거 preview cache를 최신 request로 노출하지 않는다. 상세 기본값도 non-null 값에 포함되므로 이를 사용자 override 개수로 해석하지 않는다.
 21. 실제 `AA_PFM_input.TXT`, 최신 identity/dictionary version, 제공된 template version과 현재 raw file 일치, case baseline과 runtime dependency 검증은 Lab Server 책임이다.
 22. `PATCH /api/v1/simulations/{simulationId}`는 기존 채팅/LLM typed 입력을 부분 merge한 뒤 canonical로 자동 이관해 같은 CAS에 저장한다. 제목만 수정해도 기존 legacy row를 먼저 이관한다. 기존 계약대로 `queued`/`running`만 수정 금지 상태이며 `completed`/`failed`도 수정할 수 있다. 이미 canonical인 row의 parameter 값 교체는 전용 PUT을 사용한다.
-23. Dictionary, input template list/detail과 TDB catalog는 API 서버가 공개 Lab Gateway의 동일 경로를 API key, 고정 30초 timeout과 읽기 재시도 정책으로 호출한다. TDB catalog는 최소 한 개의 안전한 `.TDB`/`.TXT` exact 파일명이 대소문자 비구분 순서로 정렬된 계약까지 검증한다. 정상 응답만 camelCase DTO로 변환하고, 연결 실패·timeout·Lab `503`은 retryable 정보를 보존한 `503`, 그 밖의 upstream 또는 응답 계약 오류는 `502`로 변환한다. PUT 및 access-triggered migration은 live dictionary/detail을 공유하고, TDB catalog는 목록 조회와 non-null job 선택 검증에만 사용한다.
+23. Dictionary, input template list/detail과 TDB catalog·preview·capabilities는 API 서버가 공개 Lab Gateway의 동일 경로를 API key, 고정 30초 timeout과 읽기 재시도 정책으로 호출한다. TDB catalog는 최소 한 개의 안전한 `.TDB`/`.TXT` exact 파일명이 대소문자 비구분 순서로 정렬된 계약까지 검증한다. TDB preview/capabilities는 안전한 단일 파일명만 URL-encoding해 호출하고 요청·응답 파일명 일치, UTF-8 원문 byte 크기, 원소·상 count와 상별 원소의 전체 원소 exact identifier 포함 관계까지 검증한다. 원소와 `LIQUID:L` 같은 phase identifier는 대소문자나 별칭을 바꾸거나 type suffix를 제거하지 않고 Lab 응답 token 그대로 공개한다. 정상 응답만 camelCase DTO로 변환하고, 상세 resource의 Lab `404`는 `THERMODYNAMIC_DATABASE_NOT_FOUND`, 연결 실패·timeout·Lab `503`은 retryable 정보를 보존한 `503`, 그 밖의 upstream 또는 응답 계약 오류는 `502`로 변환한다. PUT 및 access-triggered migration은 live dictionary/detail을 공유하고, TDB catalog는 목록 조회와 non-null job 선택 검증에만 사용한다.
 24. HTTP 요청/응답 및 업스트림 오류 로그에서는 `parameters[].value`, input preview 원문과 Lab 422의 `input`/`actual` runtime literal을 마스킹한다. 두 version, parameter 개수와 `supplied_value_count`만 운영 요약으로 남긴다.
 
 ## 실행 작업 생성 및 취소 흐름
@@ -236,7 +246,8 @@
 6. 랩서버가 output 파일 목록 pagination 을 지원하지 않으므로 백엔드는 lab 응답을 받아 메모리에서 페이지네이션하고, 응답 크기를 최대 100 개로 제한한다.
 7. 파일 다운로드는 `fileId` 토큰을 디코딩해 INPUT(job Lab request snapshot, 없으면 legacy 시뮬레이션 request preview) / OUTPUT(lab download) / LOG / METADATA 중 어떤 경로로 가져올지 결정하고 attachment 응답을 반환한다.
 8. job detail의 `inputFile.path`는 `generated/...` 같은 상대 경로를 보존하지만 Windows/POSIX 절대 경로는 `[REDACTED_PATH]`로 마스킹한다.
-9. timestep content는 Lab 응답의 사용자/job/field/timestep identity와 PVTR/VTR shape를 검증한 뒤 공개 allowlist DTO로 변환한다. `user_uuid`, `simulation_id`와 임의 upstream 필드는 브라우저 응답에서 제거한다.
+9. timestep content는 Lab 응답의 사용자/job/field/timestep identity와 청크 manifest shape를 검증한 뒤 공개 allowlist DTO로 변환한다. `user_uuid`, `simulation_id`와 임의 upstream 필드는 브라우저 응답에서 제거한다.
+10. 프론트가 manifest의 `content_version`과 1-based chunk 번호로 content chunk API를 호출하면 API 서버는 Lab의 번호 기반 binary endpoint를 같은 값으로 호출한다. 각 청크의 원본 bytes와 range/version/number 헤더만 전달하며 서버에서 연결·XML 복원·DB 저장을 수행하지 않는다.
 
 ## Dohyen 추가 분석 흐름
 
@@ -244,7 +255,8 @@
 2. `ResultController -> WorkbenchResultService`는 결과 접근 권한과 연결된 Lab 작업을 확인한 뒤, 공개 Lab Gateway `POST /api/v1/pfm/users/{userUuid}/simulations/{labJobId}/derived-outputs/dohyen`에 `output_timestep`만 전송한다. terminal 상태 및 `stopped` artifact 검증은 Lab 계약에 따라 upstream이 판단하며, 생성 요청은 응답 유실 시 중복 분석을 만들 수 있으므로 자동 재시도하지 않는다.
 3. 응답의 simulation/tool/source timestep/status URL/content URL/provenance를 요청 대상과 대조한 뒤, 공개 allowlist lifecycle DTO만 반환한다. 이 과정은 기존 simulation, job, result, 일반 시각화 세션을 변경하거나 취소하지 않으며 DB에 Dohyen 상태를 저장하지 않는다.
 4. 프론트는 같은 result ID와 timestep으로 `GET /api/v1/results/{resultId}/derived-outputs/dohyen/{outputTimestep}`을 폴링한다. API 서버는 매 호출에서 Lab 상태를 다시 조회하고 nullable lifecycle/error 값을 검증·정제한다.
-5. 상태가 `completed`이면 프론트는 content endpoint를 호출한다. 서버는 Lab 본문에서 작업·`tool=dohyen`·`source_timestep` identity, 고정 field `ElectricPotential_V`, PVTR/VTR shape를 검증하고 `tool`, `sourceTimestep`을 보존한 Dohyen 전용 content DTO로 반환한다.
+5. 상태가 `completed`이면 프론트는 content endpoint를 호출한다. 서버는 Lab manifest에서 작업·`tool=dohyen`·`source_timestep` identity, 고정 field `ElectricPotential_V`, snapshot과 파일 범위를 검증하고 `tool`, `sourceTimestep`을 보존한 Dohyen 전용 manifest DTO로 반환한다.
+6. 프론트는 manifest의 `contentVersion`과 `1..totalChunks` 번호로 Dohyen content chunk API를 호출한다. API 서버는 매 요청을 Lab 번호 기반 binary endpoint에 전달하고 원본 bytes와 range/version/number 헤더만 반환하며, 청크 연결·XML 복원·DB 저장은 수행하지 않는다. `409`이면 프론트가 기존 bytes를 폐기하고 Dohyen manifest부터 다시 조회한다.
 6. 프론트는 이 본문을 일반 simulation 결과와 같은 방식으로 별도 팝업 시각화에 사용한다. 분석이 `queued`, `running`, `failed`이면 content 요청은 `409`로 변환하며, 원본 simulation을 취소하거나 기존 뷰를 닫지 않는다.
 
 ## 부분 결과 폴링 흐름
@@ -273,14 +285,3 @@
 10. export status/cancel은 전체 Export Job의 progress/planned frames/partial/files/environment/lifecycle timestamp/error 타입과 file item shape를 검증한다. manifest는 version, source identity, lifecycle, request/environment, files/logs와 timestamp/null shape까지 검증하고 request snapshot을 type별 공개 DTO로 재검증해 미정의 top-level/nested key를 거부한다. 불일치하면 로컬 상태를 갱신하지 않고 `502`다.
 11. export/manifest/cancel 공개 JSON은 문서화된 top-level/nested allowlist만 남기고 `session_id`, `user_uuid`, `simulation_id`, `environment`, 내부 경로/URL과 미정의 필드를 재귀 제거한다. 개별 artifact 다운로드는 안전한 상대 경로인지 확인한 뒤 같은 export job의 검증된 manifest `files[].relative_path` exact member인 경우에만 파일 Gateway를 호출한다. 단일 파일은 manifest의 media type/size/optional SHA-256와 대조하고, 여러 파일의 전체 다운로드는 non-empty ZIP만 허용하며 manifest와 불일치하는 JSON/HTML 오류 문서나 다른 metadata 불일치는 `502`로 거부한다. manifest가 JSON artifact를 선언한 경우에는 일치하는 정상 JSON을 허용한다. artifact/manifest 본문은 DB에 저장하지 않으며 export create timeout을 blind retry하지 않는다.
 12. 직접 Trame viewer/WebSocket URL과 internal ID는 브라우저에 전달하지 않는다. 인증된 viewer relay가 별도로 제공되기 전까지 `viewerUrl`은 `null`이고 공개 WebSocket은 `/api/v1/visualizations/{visualizationId}/ws`만 사용한다.
-
-## Frontend 참고 문서 동기화 흐름
-
-1. `main-clone` worktree에서 `git pull`을 실행하면 upstream으로 설정된 `origin/main`을 rebase 없이 merge한다. `main` 브랜치 자체에는 자동화 파일이나 동기화 commit을 추가하지 않는다.
-2. 갱신한 `main-clone`을 push했으며 변경 범위에 `docs/**`가 포함되면 `sync-frontend-reference-docs.yml`이 시작된다. workflow 파일 자체의 최초 push 또는 수정도 초기 동기화를 위해 트리거한다.
-3. workflow는 source 문서가 비어 있지 않은지와 Markdown 줄 시작 conflict marker가 없는지 검사한다.
-4. GitHub App installation token으로 `PFM-simulation/pfm-FE`의 `dev`를 checkout하고 backend `docs/` 전체를 `.codex/ref_docs/pfm-api-server/`에 미러링한다. 생성 경로 안의 삭제만 허용한다.
-5. 기존 frontend 경로 네 개를 호환 별칭으로 갱신한 뒤 whitespace 오류, conflict marker, 자동화 소유 경계 이탈을 검사한다.
-6. target diff가 있으면 `automation/sync-pfm-api-docs`를 안전한 lease 조건으로 갱신하고 `dev` 대상 pull request를 생성하거나 기존 pull request를 갱신한다. diff가 없으면 commit과 PR 쓰기를 생략한다.
-7. 성공, 무변경, 실패 모두 source commit, 변경 문서, Actions 실행 링크, 가능한 경우 frontend PR 링크를 Slack frontend 채널에 전송한다.
-8. GitHub App 또는 Slack secret이 없거나 권한이 부족하면 workflow를 실패시켜 연동이 완료된 것처럼 처리하지 않는다.

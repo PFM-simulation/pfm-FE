@@ -3504,7 +3504,7 @@ Error:
 ## GET /api/v1/results/{resultId}/fields/{fieldName}/timesteps/{timestep}/content
 
 설명:
-결과 field 의 특정 timestep 시각화 파일 본문을 조회한다. API 서버는 인증과 결과 접근 권한을 검증한 뒤, Lab Gateway `GET /api/v1/pfm/users/{user_uuid}/simulations/{simulation_id}/outputs/{field}/{timestep}/content` 로 요청하고 공개 허용 필드만 별도 DTO로 반환한다.
+결과 field 의 특정 timestep 시각화 파일 청크 manifest를 조회한다. API 서버는 인증과 결과 접근 권한을 검증한 뒤, Lab Gateway `GET /api/v1/pfm/users/{user_uuid}/simulations/{simulation_id}/outputs/{field}/{timestep}/content` 로 요청한다. 이 단계에서는 PVTR/VTR 파일 본문을 조회하거나 조합하지 않는다.
 
 Request Path:
 - `resultId` (`string`, required): 결과 UUID
@@ -3512,8 +3512,7 @@ Request Path:
 - `timestep` (`integer`, required): 조회할 timestep
 
 Request Query:
-- `include_pieces` (`boolean`, optional, default `true`): `true` 이면 root PVTR 본문과 VTR piece 파일 본문을 함께 요청한다.
-- `includePieces` (`boolean`, optional, default `true`): 프론트 호환용 camelCase alias. `include_pieces` 가 함께 전달되면 `include_pieces` 를 우선한다.
+- 없음
 
 Request Body:
 - 없음
@@ -3525,22 +3524,29 @@ Response `200 OK`:
   "field": "FE",
   "timestep": 10000,
   "physical_time": 0.444458924107473,
-  "filename": "FE_10000.pvtr",
-  "content": "<VTKFile></VTKFile>",
-  "content_encoding": "utf-8",
-  "media_type": "application/xml",
-  "size_bytes": 18,
-  "piece_files": [
+  "content_version": "9c4b2f...",
+  "chunk_size_bytes": 262144,
+  "total_size_bytes": 12288,
+  "total_chunks": 1,
+  "total_files": 2,
+  "files": [
     {
-      "file_role": "piece",
-      "filename": "FE_10000_0.vtr",
-      "content": "<VTKFile></VTKFile>",
+      "file_role": "pvtr",
+      "filename": "FE_00010000.pvtr",
+      "offset_bytes": 0,
+      "size_bytes": 4096,
       "content_encoding": "utf-8",
-      "media_type": "application/xml",
-      "size_bytes": 18
+      "media_type": "application/xml"
+    },
+    {
+      "file_role": "vtr_piece",
+      "filename": "FE_00010000_0000.vtr",
+      "offset_bytes": 4096,
+      "size_bytes": 8192,
+      "content_encoding": "utf-8",
+      "media_type": "application/xml"
     }
-  ],
-  "total_piece_files": 1
+  ]
 }
 ```
 
@@ -3548,26 +3554,26 @@ Response Fields:
 - `field`: 조회한 출력 field 이름
 - `timestep`: 조회한 timestep
 - `physical_time`: `outputs/{field}.pvd` 의 `DataSet timestep` attribute 에서 읽은 실제 물리 경과 시간. PVD 파일 또는 해당 항목이 없으면 `null`
-- `filename`: root PVTR 파일명
-- `content`: root PVTR UTF-8 XML 본문
-- `content_encoding`: 현재 예상값은 `utf-8`
-- `media_type`: 현재 예상값은 `application/xml`
-- `size_bytes`: root PVTR 파일 크기
-- `piece_files`: VTR piece 파일 목록. `include_pieces=false` 이면 빈 배열일 수 있다.
-- `piece_files[].file_role`: piece 파일 역할
-- `piece_files[].filename`: piece 파일명
-- `piece_files[].content`: piece 파일 UTF-8 XML 본문
-- `piece_files[].content_encoding`: 현재 예상값은 `utf-8`
-- `piece_files[].media_type`: 현재 예상값은 `application/xml`
-- `piece_files[].size_bytes`: piece 파일 크기
-- `total_piece_files`: `piece_files` 개수
+- `content_version`: 파일 snapshot 식별자. 모든 chunk 요청의 `content_version` query에 그대로 사용한다.
+- `chunk_size_bytes`: 랩서버가 정한 청크 최대 크기
+- `total_size_bytes`: root PVTR과 VTR piece를 연결한 논리 바이트 스트림의 전체 크기
+- `total_chunks`: 1부터 시작하는 전체 청크 개수
+- `total_files`: `files` 개수
+- `files`: 논리 바이트 스트림에 포함된 root PVTR과 VTR piece 파일 범위 목록
+- `files[].file_role`: `pvtr` 또는 `vtr_piece` 파일 역할
+- `files[].filename`: 파일명
+- `files[].offset_bytes`: 논리 바이트 스트림의 파일 시작 offset
+- `files[].size_bytes`: 파일 바이트 크기
+- `files[].content_encoding`: `utf-8`
+- `files[].media_type`: `application/xml`
 
 현재 구현 규칙:
 - 본 엔드포인트는 프론트의 vtk.js 렌더링을 위한 보안 프록시다.
-- API 서버는 PVTR/VTR 본문, 파일명, 크기, piece 목록 등 랩서버 응답값을 DB에 저장하지 않는다.
+- API 서버는 manifest와 PVTR/VTR 청크를 DB에 저장하지 않으며 여러 청크를 조합하지 않는다.
 - Gateway 응답을 public DTO로 변환하며 `user_uuid`, `simulation_id`와 미정의 필드는 반환하지 않는다. 공개 필드명은 위 예시처럼 `snake_case`를 유지한다.
-- 공개 변환 전에 upstream `user_uuid`, `simulation_id`, `field`, `timestep`이 요청 경로와 정확히 일치하는지 확인한다. root와 piece의 문자열/크기 shape, finite `physical_time`, non-negative byte size, `total_piece_files == piece_files.length`도 검증하며 하나라도 다르면 `502 UPSTREAM_REQUEST_ERROR`로 처리한다.
+- 공개 변환 전에 upstream `user_uuid`, `simulation_id`, `field`, `timestep`이 요청 경로와 정확히 일치하는지 확인한다. finite `physical_time`, 양수 chunk size/count, 파일 offset/size와 `total_files == files.length`도 검증하며 하나라도 다르면 `502 UPSTREAM_REQUEST_ERROR`로 처리한다.
 - 결과 상태/출력 파일 카탈로그 동기화를 수행하지 않고, 접근 권한 검증과 랩서버 요청만 수행한다.
+- 프런트 `getResultFieldTimestepContentManifest`는 `include_pieces`/`includePieces` 없이 이 manifest를 조회한다. 요청 field/timestep, finite/null 물리 시간, 양수 크기/개수, 정확히 하나인 offset 0의 PVTR, 빈틈·중복 없이 `total_size_bytes`를 덮는 파일 범위를 검증한다.
 
 Status Code:
 - `200`: 조회 성공
@@ -3575,6 +3581,7 @@ Status Code:
 - `401`: 인증 실패
 - `403`: 접근 권한 없음
 - `404`: 결과, 연결된 랩서버 작업, field, timestep 또는 시각화 파일 없음
+- `409`: manifest 구성 중 Lab 파일 snapshot이 변경됨
 - `422`: path/query 파라미터 형식 오류
 - `502`: 랩서버 연동 실패
 
@@ -3583,6 +3590,63 @@ Error:
 - `UNAUTHORIZED`: 인증 실패
 - `FORBIDDEN`: 접근 권한 없음
 - `NOT_FOUND`: 결과, 연결된 랩서버 작업, field, timestep 또는 시각화 파일 없음
+- `UPSTREAM_REQUEST_ERROR`: 처리되지 않은 랩서버 연동 실패
+
+## GET /api/v1/results/{resultId}/fields/{fieldName}/timesteps/{timestep}/content/{chunkNumber}
+
+설명:
+직전 manifest가 가리키는 논리 바이트 스트림의 1-based 바이너리 청크 하나를 조회한다. API 서버는 Lab Gateway `GET /api/v1/pfm/users/{user_uuid}/simulations/{simulation_id}/outputs/{field}/{timestep}/content/{chunk_number}`에 같은 `content_version`을 전달하고, 청크를 조합하거나 변환하지 않은 채 프론트에 반환한다.
+
+Request Path:
+- `resultId` (`string`, required): 결과 UUID
+- `fieldName` (`string`, required): 랩서버 출력 field 이름
+- `timestep` (`integer`, required): 실제 output timestep label
+- `chunkNumber` (`integer`, required, minimum `1`): manifest의 `1..total_chunks` 범위 청크 번호
+
+Request Query:
+- `content_version` (`string`, required): 직전 manifest의 `content_version`
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+- `Content-Type: application/octet-stream`
+- Body: 랩서버가 반환한 청크 원본 bytes
+
+Response Headers:
+- `Content-Range`: 전체 논리 스트림에서 현재 청크의 바이트 범위
+- `X-Content-Version`: 요청한 snapshot 식별자
+- `X-Chunk-Number`: 현재 1-based 청크 번호
+- `X-Total-Chunks`: 전체 청크 개수
+- `X-New-Access-Token` (`string`, optional): Bearer JWT 인증 시 갱신된 access token
+
+현재 구현 규칙:
+- API 서버는 각 프론트 요청마다 대응하는 Lab 청크 하나만 조회하고 반환한다.
+- 청크 본문을 UTF-8로 decode하거나 PVTR/VTR 파일로 분리하지 않으며, 다른 청크와 합치지 않는다.
+- `application/octet-stream`, non-empty body, `X-Content-Version`, `X-Chunk-Number`, `X-Total-Chunks`, `Content-Range`를 검증한 뒤 원본 상태와 메타데이터를 전달한다.
+- manifest 이후 파일이 변경되어 Lab이 `409`를 반환하면 프론트는 기존 청크를 폐기하고 manifest부터 다시 조회한다.
+- CORS 응답에서 위 네 청크 헤더를 모두 expose하므로 브라우저가 직접 읽을 수 있다.
+- 프런트 `visualizationContentChunks` adapter는 `authFetch`로 `1..total_chunks`를 순서대로 `ArrayBuffer`로 읽는다. 각 body의 MIME, non-empty 여부, version/번호/총수, 연속 `Content-Range`, body 길이를 검증하고 전체 크기의 `Uint8Array`에 복사한 뒤 manifest 파일 범위로 PVTR/VTR을 fatal UTF-8 decode한다.
+- Manifest와 각 chunk의 retryable 502·timeout·network 실패는 최초 요청 뒤 최대 3회 재시도한다. Chunk `409`는 누적 bytes를 버리고 manifest부터 한 번 다시 시작하며, 반복 충돌·416·다른 non-retryable 오류는 호출자에게 전달한다.
+- Same-origin `app/api/v1/[...path]/route.ts`는 binary stream과 `Content-Range`, `X-Content-Version`, `X-Chunk-Number`, `X-Total-Chunks`를 JSON 변환 없이 전달한다.
+
+Status Code:
+- `200`: 청크 조회 성공
+- `401`: 인증 실패
+- `403`: 접근 권한 없음
+- `404`: 결과, 연결된 랩서버 작업 또는 output 없음
+- `409`: manifest 이후 파일 변경 또는 `content_version` 불일치
+- `416`: `chunkNumber`가 전체 청크 범위를 벗어남
+- `422`: path/query 파라미터 형식 오류
+- `502`: 랩서버 전송 또는 응답 계약 오류
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 접근 권한 없음
+- `NOT_FOUND`: 결과, 연결된 랩서버 작업 또는 output 없음
+- `CONFLICT`: Lab snapshot이 변경됨
+- `RANGE_NOT_SATISFIABLE`: 요청한 청크 범위를 사용할 수 없음
+- `VALIDATION_ERROR`: 요청 파라미터 또는 Lab 요청 검증 실패
 - `UPSTREAM_REQUEST_ERROR`: 처리되지 않은 랩서버 연동 실패
 
 ## POST /api/v1/results/{resultId}/derived-outputs/dohyen
@@ -3693,15 +3757,14 @@ Error:
 ## GET /api/v1/results/{resultId}/derived-outputs/dohyen/{outputTimestep}/content
 
 설명:
-완료된 Dohyen 분석의 전용 PVTR/VTR XML 본문을 조회한다. 일반 결과 output content와 달리 `tool`과 `sourceTimestep`을 보존하며, top-level `userUuid`와 `timestep`은 반환하지 않는다.
+완료된 Dohyen 분석의 전용 PVTR/VTR 논리 바이트 스트림 manifest를 조회한다. 파일 본문은 포함하지 않으며 일반 결과 output manifest와 별도인 Dohyen DTO로 `tool`과 `sourceTimestep`을 보존한다.
 
 Request Path:
 - `resultId` (`string`, required): 결과 UUID
 - `outputTimestep` (`integer`, required, `>= 0`): 분석에 사용한 원본 결과의 실제 output timestep label
 
 Request Query:
-- `include_pieces` (`boolean`, optional, default `true`): `true`이면 root PVTR과 VTR piece 파일 본문을 함께 반환한다.
-- `includePieces` (`boolean`, optional, default `true`): 프론트 호환용 camelCase alias. `include_pieces`가 함께 전달되면 snake_case 값을 우선한다.
+- 없음
 
 Request Body:
 - 없음
@@ -3712,47 +3775,120 @@ Response `200 OK`:
 {
   "tool": "dohyen",
   "sourceTimestep": 10000,
-  "field": "ElectricPotential_V",
   "physicalTime": 0.444458924107473,
-  "filename": "ElectricPotential_V_00010000.pvtr",
-  "content": "<VTKFile></VTKFile>",
-  "contentEncoding": "utf-8",
-  "mediaType": "application/xml",
-  "sizeBytes": 18,
-  "pieceFiles": [],
-  "totalPieceFiles": 0
+  "field": "ElectricPotential_V",
+  "contentVersion": "e14a6b...",
+  "chunkSizeBytes": 262144,
+  "totalSizeBytes": 1564639,
+  "totalChunks": 6,
+  "totalFiles": 2,
+  "files": [
+    {
+      "fileRole": "pvtr",
+      "filename": "ElectricPotential_V_00010000.pvtr",
+      "offsetBytes": 0,
+      "sizeBytes": 766,
+      "contentEncoding": "utf-8",
+      "mediaType": "application/xml"
+    },
+    {
+      "fileRole": "vtr_piece",
+      "filename": "ElectricPotential_V_00010000_0000.vtr",
+      "offsetBytes": 766,
+      "sizeBytes": 1563873,
+      "contentEncoding": "utf-8",
+      "mediaType": "application/xml"
+    }
+  ]
 }
 ```
 
 Response Fields:
 - `tool`: 항상 `dohyen`인 파생 분석 결과 식별자다.
 - `sourceTimestep`: 원본 `iP1`의 실제 output timestep label이다.
+- `physicalTime`: 원본 PVD에서 읽은 물리 시간이며 없으면 `null`이다.
 - `field`: Dohyen 계약에 따라 항상 `ElectricPotential_V`다.
-- `pieceFiles`: root PVTR가 참조하는 VTR XML 목록이다. 각 항목은 `fileRole`, `filename`, `content`, `contentEncoding`, `mediaType`, `sizeBytes`를 가진다.
+- `contentVersion`: manifest snapshot 식별자이며 모든 청크 요청에 그대로 사용한다.
+- `chunkSizeBytes`: Lab Server가 정한 개별 청크 body 상한이다.
+- `totalSizeBytes`: root PVTR와 VTR piece를 연결한 논리 스트림의 전체 byte 크기다.
+- `totalChunks`: 1부터 시작하는 전체 청크 개수다.
+- `totalFiles`: `files` 항목 개수다.
+- `files`: 파일별 `fileRole`, `filename`, `offsetBytes`, `sizeBytes`, `contentEncoding`, `mediaType` 범위 목록이다.
 
 현재 구현 규칙:
-- API 서버는 Lab Gateway `GET /api/v1/pfm/users/{user_uuid}/simulations/{lab_job_id}/derived-outputs/dohyen/{output_timestep}/content`에 `include_pieces`를 전달한다.
-- Lab 응답의 작업, `tool=dohyen`, `source_timestep`, `ElectricPotential_V`와 PVTR/VTR shape를 Dohyen 전용 DTO로 검증한다. `user_uuid`는 Dohyen content 계약에 없으므로 요청 컨텍스트의 소유권 검증에만 사용하며, `simulation_id`와 Lab 내부 경로·URL은 공개하지 않는다.
-- `content`와 `pieceFiles[].content`는 `contentEncoding=utf-8`, `mediaType=application/xml`인 JSON 문자열이며 바이너리 파일 다운로드 응답이 아니다. 프런트는 XML `DataArray`의 실제 본문이 유한한 숫자 텍스트이면 남아 있는 `format=binary` 표기와 무관하게 텍스트로 해석한다. 표준 base64 inline binary이면 VTK XML의 `byte_order`, `header_type`, `compressor` 메타데이터를 적용하며, `vtkZLibDataCompressor` 압축 payload는 VTK.js XML decoder로 해제한다.
-- 본문은 DB에 저장하지 않는다. 프런트 adapter는 전용 camelCase DTO를 내부 VTK content view model로 변환한다. 오른쪽 sidebar의 `convert to electrochemical potential energy` 버튼만 POST 분석 생성을 요청하며, 완료 뒤 선택 pane의 기존 `VtkResultViewer`가 같은 실제 timestep의 원본 이미지를 `ElectricPotential_V` content로 대체해 렌더링한다. 별도 popup이나 두 번째 viewer는 생성하지 않는다.
-- POST 이후 lifecycle `queued`/`running`과 content 준비 대기 동안 선택 pane은 기존 `VtkTimestepLoadingOverlay`를 재사용한다. Public top-level content DTO는 위 camelCase 계약을 엄격히 적용한다. 현재 배포 응답에서 `pieceFiles[]` 항목만 legacy snake_case key가 남을 수 있어 프런트 API adapter가 해당 nested key만 경계에서 정규화한다. lifecycle `completed` 응답 직후에도 artifact가 아직 조회 가능하지 않으면 content endpoint는 `409 CONFLICT`를 반환할 수 있으며, 프런트 viewer source는 이를 terminal 오류로 표시하지 않고 취소 가능한 상태/content polling 후 같은 content 요청을 다시 수행한다.
+- API 서버는 Lab Gateway `GET /api/v1/pfm/users/{user_uuid}/simulations/{lab_job_id}/derived-outputs/dohyen/{output_timestep}/content`를 query 없이 호출한다.
+- Lab 응답의 작업, `tool=dohyen`, `source_timestep`, `ElectricPotential_V`, snapshot과 파일 범위를 Dohyen 전용 DTO로 검증한다. `user_uuid`는 Dohyen content 계약에 없으므로 요청 컨텍스트의 소유권 검증에만 사용하며, `simulation_id`와 Lab 내부 경로·URL은 공개하지 않는다.
+- API 서버는 manifest나 청크를 DB에 저장하지 않고 여러 청크를 조합하거나 XML로 변환하지 않는다.
+- 프런트는 `include_pieces`/`includePieces` 없이 canonical camelCase manifest를 조회하고 `tool=dohyen`, 요청과 같은 `sourceTimestep`, `field=ElectricPotential_V`와 파일 범위를 검증한다. Manifest 자체의 `409`는 기존 lifecycle readiness polling으로 처리한다.
 
 Status Code:
-- `200`: 시각화 파일 본문 조회 성공
+- `200`: 시각화 청크 manifest 조회 성공
 - `401`: 인증 실패
 - `403`: 접근 권한 없음
 - `404`: 결과, Lab 작업 또는 분석 결과 없음
 - `409`: 분석이 아직 완료되지 않았거나 실패함
-- `422`: path/query 파라미터 형식 오류
-- `502`: Lab 본문 조회 또는 응답 계약 검증 실패
+- `422`: path 파라미터 형식 오류
+- `502`: Lab manifest 조회 또는 응답 계약 검증 실패
 
 Error:
 - `UNAUTHORIZED`: 인증 실패
 - `FORBIDDEN`: 접근 권한 없음
 - `NOT_FOUND`: 결과, Lab 작업 또는 분석 결과 없음
 - `CONFLICT`: 분석 결과가 아직 조회 가능한 상태가 아님
-- `UPSTREAM_LAB_ERROR`: Lab 분석 본문 조회 실패
+- `UPSTREAM_LAB_ERROR`: Lab 분석 manifest 조회 실패
 
+## GET /api/v1/results/{resultId}/derived-outputs/dohyen/{outputTimestep}/content/{chunkNumber}
+
+설명:
+직전 Dohyen manifest가 가리키는 논리 바이트 스트림의 1-based 바이너리 청크 하나를 조회한다. API 서버는 같은 `content_version`으로 Lab 청크 endpoint를 호출하고, 본문을 다른 청크와 결합하거나 변환하지 않은 채 프론트에 반환한다.
+
+Request Path:
+- `resultId` (`string`, required): 결과 UUID
+- `outputTimestep` (`integer`, required, `>= 0`): 분석에 사용한 원본 결과의 실제 output timestep label
+- `chunkNumber` (`integer`, required, minimum `1`): manifest의 `1..totalChunks` 범위 청크 번호
+
+Request Query:
+- `content_version` (`string`, required, minimum length `1`): 직전 Dohyen manifest의 `contentVersion`
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+- `Content-Type: application/octet-stream`
+- Body: Lab Server가 반환한 현재 청크 원본 bytes
+
+Response Headers:
+- `Content-Range`: 전체 Dohyen 논리 스트림에서 현재 청크의 바이트 범위
+- `X-Content-Version`: 요청한 snapshot version
+- `X-Chunk-Number`: 현재 1-based 청크 번호
+- `X-Total-Chunks`: 전체 청크 개수
+
+현재 구현 규칙:
+- API 서버는 Lab Gateway `GET /api/v1/pfm/users/{user_uuid}/simulations/{lab_job_id}/derived-outputs/dohyen/{output_timestep}/content/{chunk_number}?content_version={content_version}`를 호출한다.
+- 각 프론트 요청마다 대응하는 Lab 청크 하나만 조회하고 원본 bytes와 필수 네 응답 헤더를 전달한다.
+- 프론트가 같은 version의 청크를 순서대로 연결하고 manifest의 `files[].offsetBytes/sizeBytes` 범위로 PVTR/VTR을 복원한다.
+- Lab이 snapshot 변경 `409`를 반환하면 프론트는 기존 청크를 폐기하고 Dohyen manifest부터 다시 조회한다.
+- 네 청크 헤더는 CORS 응답에 expose된다.
+- 프런트는 일반 VTK와 같은 binary loader, 응답 헤더 검증, 최대 3회 retryable read 재시도와 1회 snapshot restart를 적용한 뒤 기존 `ResultFieldTimestepContentResponse` viewer DTO로 변환한다.
+
+Status Code:
+- `200`: 청크 조회 성공
+- `401`: 인증 실패
+- `403`: 접근 권한 없음
+- `404`: 결과, Lab 작업 또는 Dohyen 분석 없음
+- `409`: 분석이 미완료이거나 content version이 변경됨
+- `416`: `chunkNumber`가 전체 청크 범위를 벗어남
+- `422`: path/query 파라미터 형식 오류
+- `502`: Lab 청크 조회 또는 응답 계약 검증 실패
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 접근 권한 없음
+- `NOT_FOUND`: 결과, Lab 작업 또는 Dohyen 분석 없음
+- `CONFLICT`: 분석이 미완료이거나 snapshot이 변경됨
+- `RANGE_NOT_SATISFIABLE`: 요청한 Dohyen 청크 범위를 사용할 수 없음
+- `VALIDATION_ERROR`: 청크 번호 또는 content version이 올바르지 않음
+- `UPSTREAM_LAB_ERROR`: Lab 청크 조회 실패
 ## GET /api/v1/results/{resultId}/files/{fileId}/download
 
 설명:

@@ -27,6 +27,9 @@
 인증 보호 요청 흐름:
 `Client -> AuthenticationDependency -> AuthenticationRequestContextManager -> Controller -> Service -> Repository -> MySQL`
 
+API Key 허용 Lab 참조 조회 흐름:
+`Client -> AuthenticationDependency -> ApiKeyAuthenticationService -> SimulationController -> Simulation Service -> LabServerGateway`
+
 CMS 공개 조회 흐름:
 `Client -> CmsContentController -> CmsContentService -> CmsContentRepository -> MySQL`
 
@@ -68,15 +71,17 @@ GitHub Actions를 사용할 수 없는 운영 환경에서는 루트의 `deploy-
 
 ## 인증 흐름
 
-1. 보호된 엔드포인트 요청이 들어오면 `AuthenticationDependency.ensure_authenticated_request()` 가 먼저 실행된다.
-2. `AccountAuthenticationService` 와 `JwtAccessTokenService` 가 Authorization 헤더의 Bearer JWT access token 서명, 만료, `sub` 클레임을 검증한다.
-3. `users` 에서 계정을 조회해 활성 상태를 확인하고 `AuthenticatedAccountDto` 로 변환한다.
-4. 보호 API와 WebSocket은 `AccountEmailVerificationService` 로 이메일 인증 완료 여부를 확인한다. `PFM_ADMIN_LOGIN_ID` 환경변수로 생성된 기본 관리자 계정만 예외다.
-5. 로그인, refresh, logout, 내 프로필 조회, 이메일 인증 코드 발송/확인 API는 이메일 인증 전에도 접근할 수 있다. 비밀번호 재설정 API는 JWT 없이 공개 경로에서 동작하되, 계정에 이미 인증된 이메일이 일치할 때만 인증 코드를 발송한다.
-6. 검증된 인증 계정을 `request.state` 에 저장한다.
-7. 보호된 HTTP 응답에는 만료 시간이 갱신된 JWT를 `X-New-Access-Token` 헤더로 내려준다.
-8. 컨트롤러는 `AuthenticationRequestContextManager` 로 인증 계정을 읽어 서비스에 전달한다.
-9. 워크벤치 리소스는 `WorkbenchAccessService` 가 소유자 또는 관리자 여부를 검증한다.
+1. 일반 보호 엔드포인트는 `AuthenticationDependency.ensure_authenticated_request()`를 사용한다.
+2. DB를 사용하지 않는 parameter dictionary, input template 목록/상세, TDB 목록/preview/capabilities GET 6개만 `ensure_authenticated_or_api_key_request()`를 사용한다.
+3. `ApiKeyAuthenticationService`는 `API_SERVER_API_KEY`와 `X-API-Key`를 상수 시간으로 비교한다. 설정값이 비어 있거나 일치하지 않으면 기존 Bearer JWT 인증으로 폴백한다.
+4. API Key 인증 성공 시 MySQL 계정·세션을 조회하지 않고 최소 권한 요청 컨텍스트만 저장하며 이메일 검증과 `X-New-Access-Token` 발급을 수행하지 않는다.
+5. JWT 인증은 `AccountAuthenticationService`와 `JwtAccessTokenService`가 Authorization 헤더의 Bearer access token 서명, 만료, `sub` 클레임을 검증한다.
+6. `users`에서 계정을 조회해 활성 상태를 확인하고 `AuthenticatedAccountDto`로 변환한다.
+7. 보호 API와 WebSocket은 `AccountEmailVerificationService`로 이메일 인증 완료 여부를 확인한다. `PFM_ADMIN_LOGIN_ID` 환경변수로 생성된 기본 관리자 계정만 예외다.
+8. 로그인, refresh, logout, 내 프로필 조회, 이메일 인증 코드 발송/확인 API는 이메일 인증 전에도 접근할 수 있다. 비밀번호 재설정 API는 JWT 없이 공개 경로에서 동작하되, 계정에 이미 인증된 이메일이 일치할 때만 인증 코드를 발송한다.
+9. 검증된 인증 계정을 `request.state`에 저장하고 JWT 인증 HTTP 응답에는 만료 시간이 갱신된 JWT를 `X-New-Access-Token` 헤더로 내려준다.
+10. 컨트롤러는 `AuthenticationRequestContextManager`로 인증 계정을 읽어 서비스에 전달한다.
+11. 워크벤치 DB 리소스는 API Key 허용 대상이 아니며 `WorkbenchAccessService`가 JWT 인증 계정의 소유자 또는 관리자 여부를 검증한다.
 
 ## API 처리 흐름
 
@@ -110,7 +115,7 @@ GitHub Actions를 사용할 수 없는 운영 환경에서는 루트의 `deploy-
 - 워크벤치 시뮬레이션 API:
   `SimulationController -> WorkbenchSimulationService -> Draft / Query / Command / InputTemplate / Parameter / Preview / ThermodynamicDatabase / Validation 서비스`
   - `WorkbenchSimulationInputTemplateService`는 Lab의 승인된 7개 case 목록과 선택 case 상세의 현재 active 기본값을 읽기 전용으로 검증해 camelCase DTO로 반환한다. 상세 응답이 권위 있는 기본값 출처이며 API 서버는 Python GUI나 과거 공통값으로 default를 합성하지 않는다.
-  - `WorkbenchSimulationThermodynamicDatabaseService`는 Lab의 현재 정렬된 TDB 파일 catalog를 조회·검증한다. non-null 실행 선택값은 catalog exact membership만 검사하고 template 또는 alloy family와 결합하지 않으며, 생략하면 Lab template 기본 TDB를 유지한다.
+  - `WorkbenchSimulationThermodynamicDatabaseService`는 Lab의 현재 정렬된 TDB 파일 catalog와 선택 TDB의 원문·원소·상·상별 허용 원소를 조회·검증해 camelCase DTO로 변환한다. 원소와 `LIQUID:L` 같은 phase identifier는 대소문자·별칭 정규화나 type suffix 제거 없이 TDB 원문 token 그대로 보존한다. TDB detail 요청은 안전한 단일 파일명만 URL-encoding해 Gateway로 보내고, upstream 파일명 일치·원문 UTF-8 byte 크기·원소/상 count·상별 원소의 exact identifier 참조 관계를 검증한다. non-null 실행 선택값은 catalog exact membership만 검사하고 template 또는 alloy family와 결합하지 않으며, 생략하면 Lab template 기본 TDB를 유지한다.
   - `WorkbenchSimulationParameterDictionaryService`는 Lab dictionary 조회·검증을 수동 PUT과 자동 migration에 공통 제공한다. `WorkbenchSimulationParameterMigrationService`는 Query/Draft/Command/Execution 서비스가 legacy 값을 실제 사용할 때 이를 호출해 current/final snapshot과 preview를 full-snapshot CAS로 저장한다.
   - 자동 migration은 저장된 값이 현재 공식 case이면 해당 template을 사용하고, case가 없거나 알 수 없으면 유사도 추측 없이 고정 reference `alsi_dendritic`을 로드한다. 이미 canonical이면 외부 조회와 write가 없고, `queued`/`running`, mapping/contract 실패와 CAS 충돌은 부분 저장 없이 종료한다.
   - 실행 가능한 canonical 초안은 생성 출처와 무관하게 `parameters.inputTemplate`에 Al 4개 또는 NdFeB 3개 공식 case 중 하나를 명시한다. Detail 기반 수동 저장은 `inputTemplateVersion`을 함께 보존해 선택 파일 변경을 제출 시점에 검출하고, dictionary 기반 빈 편집 또는 LLM snapshot은 이 token을 `null`로 둘 수 있다.
@@ -127,8 +132,8 @@ GitHub Actions를 사용할 수 없는 운영 환경에서는 루트의 `deploy-
   - 동기화 facade 는 다음 3개 책임 단위 컴포넌트로 위임된다:
     `LabResultUpstreamPayloadFetcher / ResultArtifactInterpreter`
     출력 파일 카탈로그는 DB 에 보관하지 않고 결과 도메인 엔드포인트가 호출 시점에 lab 에서 라이브로 가져와 메모리에서 페이지네이션한다.
-  - vtk.js 직접 렌더링용 timestep 총 개수와 PVTR/VTR content 조회는 `ResultController -> WorkbenchResultService -> LabServerGateway` 흐름의 인증 프록시로 처리하며, timestep 조회는 `total_timesteps` 단일 필드만 반환하고 랩서버 JSON 응답을 DB에 저장하지 않는다. 이 값은 개수일 뿐 실제 label 목록이 아니므로 실제 label은 field files의 `items[].timestep`을 사용한다.
-  - Dohyen 추가 분석도 같은 결과 도메인 경로에서 실제 output timestep으로 Lab Gateway를 호출한다. Lab Server는 `completed` 또는 선택 timestep input artifact 검증을 통과한 `stopped` 작업만 수락하며, API 서버는 로컬 완료 상태로 이를 선차단하지 않는다. 요청·상태·완료 본문은 로컬 lifecycle을 만들지 않고 실시간 프록시하며, 일반 simulation·result·시각화 세션을 수정하거나 취소하지 않는다. 완료 본문은 일반 output DTO로 재해석하지 않고 `tool=dohyen`, `sourceTimestep`, 고정 field `ElectricPotential_V`를 보존하는 전용 PVTR/VTR DTO로 반환한다.
+  - vtk.js 직접 렌더링용 timestep 총 개수와 PVTR/VTR content 조회는 `ResultController -> WorkbenchResultService -> LabServerGateway` 흐름의 인증 프록시로 처리한다. 일반 content는 Lab manifest와 번호 기반 binary chunk를 분리해 프론트에 전달하며 API 서버에서 청크를 연결하거나 XML 파일로 복원하지 않는다. timestep 조회는 `total_timesteps` 단일 필드만 반환하고 랩서버 manifest/chunk를 DB에 저장하지 않는다. 이 값은 개수일 뿐 실제 label 목록이 아니므로 실제 label은 field files의 `items[].timestep`을 사용한다.
+  - Dohyen 추가 분석도 같은 결과 도메인 경로에서 실제 output timestep으로 Lab Gateway를 호출한다. Lab Server는 `completed` 또는 선택 timestep input artifact 검증을 통과한 `stopped` 작업만 수락하며, API 서버는 로컬 완료 상태로 이를 선차단하지 않는다. 요청·상태·manifest·번호 기반 binary chunk는 로컬 lifecycle을 만들지 않고 실시간 프록시하며, 일반 simulation·result·시각화 세션을 수정하거나 취소하지 않는다. Dohyen manifest는 일반 output DTO로 재해석하지 않고 `tool=dohyen`, `sourceTimestep`, 고정 field `ElectricPotential_V`를 보존하는 전용 DTO로 반환하며, API 서버는 청크를 연결하거나 XML로 복원하지 않는다.
 - 시각화 API:
   `VisualizationController -> WorkbenchVisualizationService -> VisualizationGateway / VisualizationExportRepository`
   - public camelCase DTO를 Trame snake_case 계약으로 변환한다. 공개 path와 DTO에는 API 서버 `visualizationId`만 사용하고, 소유권 확인 뒤 `visualizations.trame_session_id`로 변환해 upstream path/body에 사용한다. composite의 nested `panels[].sessionId`, export의 object `timeRange`와 `trigger`까지 명시적으로 변환·검증한다.
@@ -152,7 +157,7 @@ GitHub Actions를 사용할 수 없는 운영 환경에서는 루트의 `deploy-
 
 - `AiChatGateway`: 채팅 보조 응답 요청 경계
 - `SmtpVerificationMailGateway`: 이메일 인증 코드, 비밀번호 재설정 코드, 신규 계정 승인 요청 알림 발송 경계. 범용 SMTP 설정으로 인증/알림 메일을 발송하며, 기본 예시는 연구실 대표 Gmail SMTP 서버다.
-- `LabServerGateway`: 랩서버 연동 facade. 내부적으로 `LabServerRestGateway`(parameter dictionary, 입력 템플릿 목록/상세, 과거 입력 원문/current-version payload, Dohyen 분석 요청·상태·본문, 제출 응답 유실 재조정, HTTP 상태 상세/제출/취소/결과/노드 모니터링), `LabMonitorWebsocketGateway`(모니터 WebSocket 보조), `LabServerConfigurationReader`, `LabRequestPathFactory`, `LabRequestLogDefinitionFactory` 5개 컴포넌트로 책임이 분리되어 있다. Dictionary·입력 템플릿·과거 입력·제출 재조정 목록 조회는 공개 Lab Gateway에 API key를 포함한 실제 GET 요청을 보내며 고정 30초 timeout과 읽기 재시도 정책을 사용한다. Dohyen 생성 POST는 중복 분석을 만들지 않도록 자동 재시도하지 않는다. 과거 입력 로그는 파일 원문과 ordered parameter 값을 요약 필드에서 제외한다.
+- `LabServerGateway`: 랩서버 연동 facade. 내부적으로 `LabServerRestGateway`(parameter dictionary, 입력 템플릿 목록/상세, 과거 입력 원문/current-version payload, Dohyen 분석 요청·상태·청크 manifest/binary chunk, 제출 응답 유실 재조정, HTTP 상태 상세/제출/취소/결과/노드 모니터링), `LabMonitorWebsocketGateway`(모니터 WebSocket 보조), `LabServerConfigurationReader`, `LabRequestPathFactory`, `LabRequestLogDefinitionFactory` 5개 컴포넌트로 책임이 분리되어 있다. Dictionary·입력 템플릿·과거 입력·제출 재조정 목록 조회는 공개 Lab Gateway에 API key를 포함한 실제 GET 요청을 보내며 고정 30초 timeout과 읽기 재시도 정책을 사용한다. Dohyen 생성 POST는 중복 분석을 만들지 않도록 자동 재시도하지 않는다. 과거 입력 로그는 파일 원문과 ordered parameter 값을 요약 필드에서 제외한다.
   랩서버 명세의 `user_uuid` 는 API 서버의 사용자 UUID를 의미하므로 제출 시에는 인증 컨텍스트의 `account_id` 를, 기존 작업 조회/취소/결과/모니터링에서는 작업 소유자 UUID를 URL path 네임스페이스에 전달한다.
   PFM Service 8001 포트 직접 호출은 허용하지 않고 `https://lab.cmsl-kookmin.com` 의 `/api/v1/users/{userUuid}/simulations`, `/api/v1/pfm/users/{userUuid}/simulations/*`, `/api/v1/ws/users/{userUuid}/simulations/*` 프록시 경로를 사용한다.
   관리자 노드 모니터링은 같은 공개 Gateway 의 `/api/v1/nodes/count`, `/api/v1/nodes/cpu-usage` 보호 경로를 사용하며 API 서버 서비스 계층에서 `UserRole.ADMIN` 또는 `UserRole.KMU_CMSL` 로 제한한다.
@@ -163,6 +168,7 @@ GitHub Actions를 사용할 수 없는 운영 환경에서는 루트의 `deploy-
   export job과 composite panel의 소유권 검증은 Gateway가 아니라 `WorkbenchVisualizationService`가 로컬 Repository를 통해 수행한다. 검증을 통과한 내부 식별자만 Gateway 경로에 사용하고, upstream `session_id`와 직접 Trame viewer/WebSocket URL은 public response·로그·브라우저에 노출하지 않는다. 브라우저 WebSocket은 API 서버 `/api/v1/visualizations/{visualizationId}/ws`로 중계하며 viewer relay가 없는 동안 `viewerUrl`은 `null`이다.
 - `HttpGatewayClient`: 외부 HTTP 호출 단일 진입점, 재시도, 오류 유형 분류, HTML 오류 본문 정규화, 구조화 로그 공통 처리
 - `UpstreamRequestLogger`: 시작/성공/실패/재시도/지연 경고와 HTTP/WebSocket payload 메타정보를 동일 형식으로 기록
+- `UpstreamDetailSanitizer`: Lab·LLM·Trame 오류 detail의 컨테이너 구조는 유지하되 credential, canonical parameter runtime literal, 내부 절대 경로·URL, 비공개 Trame session ID를 재귀적으로 제거한다. 정제된 detail만 public `ApplicationException`과 로그 metadata에 사용한다.
 - `RequestTraceMiddleware`: `request_id`, `trace_id` 를 요청 컨텍스트와 응답 헤더에 주입하고, `DurationCalculator` 로 요청 duration 을 기록하며 inbound HTTP 요청/응답의 tag, header, body 요약을 남긴다.
 - `LogTagResolver`, `HttpLogSanitizer`, `LoggingRuntimeSettings`: tag 분류, 민감정보 마스킹, body 크기 제한, health/openapi 로그 토글을 담당한다.
 - `DurationCalculator`, `ErrorMessageSanitizer`, `WebsocketCloseFrameReader`, `CurrentDateTimeProvider`: 컨트롤러·게이트웨이·미들웨어·서비스가 공유하는 보조 유틸 컴포넌트로 `app/shared/core/support` 패키지에서 제공. `CurrentDateTimeProvider` 는 채팅/워크벤치/인증 등 사용자 기능에 기록되는 현재 시각을 KST 로 반환한다.
@@ -178,23 +184,15 @@ LLM 이 자연어를 PFM 시뮬레이션 파라미터로 변환할 때 발생할
 
 - `PhaseAliasNormalizer`: `ALPHA`, `FCC`, `LIQUID` 같은 별칭을 TDB canonical 상 이름으로 정규화한다. `LIQUID:S` 처럼 의도가 모호한 입력은 422 로 거부한다.
 - `AlloyCompositionValidator`: `alloySystem` 필수 여부를 확인하고 `composition.solvent` 와 `solutes` 의 원소 기호를 대문자로 정규화한다. 합금계 whitelist 와 alloySystem 기반 용매/용질 원소 제한은 적용하지 않는다.
+- `SoluteSymbolCollisionValidator`: 서로 다른 solute key가 공백 제거와 대문자 변환 후 같은 기호가 되면 dictionary 덮어쓰기로 조성이 유실되기 전에 `422 VALIDATION_ERROR`를 발생시킨다. 오류 detail에는 `duplicate_normalized_symbol`, 정규화된 기호와 충돌한 원본 key 목록을 포함한다.
 - `LiquidusTemperatureChecker`: 알려진 액상선 온도(또는 fallback 범위)를 사용해 `tempMin`/`tempMax` 를 점검하고, `tempMin > liquidus` 면 `liquidus - 30K` 로 자동 보정한다. 데이터가 없으면 `liquidus_knowledge_gap` warning 을 남긴다.
 - `GridPartitionNormalizer`: 1셀 축의 mpiPartition 을 1로 강제하고, `auto` 입력에 대해서는 안전한 분할을 계산한다. 나누어떨어지지 않거나 local domain size 가 0 이 되면 422.
 - `OutputGaCompatibilityChecker`: 2D 시뮬레이션 + NPX=NPY=1 + `outputGa=true` 솔버 버그를 회피하기 위해 `outputGa` 를 false 로 강제한다.
 - `GeneralSanityChecker`: `interfaceWidth` 강제 범위(2~6), 각 solute weight fraction의 finite `[0,1)` 및 합 `<1` 계약 같은 강제 거부 조건과 `gridSpacing`, `coolingRate`, `nucleationCheckInterval` 권장 범위 warning 을 처리한다.
 
-`SimulationPayloadPreprocessor` 는 위 컴포넌트들을 조합한 레거시 typed 파라미터 퍼사드이며 `PFM_LOCAL_PARAMETER_VALIDATION_ENABLED=true` 일 때만 아래 두 지점에서 호출된다. `lab_parameter_dictionary_v1` canonical snapshot은 생성 출처와 설정값에 관계없이 이 전처리기를 우회해 ordered identity와 `string|null` literal을 보존한다. 레거시 경로에서 설정값이 `false`이면 LLM 이 저장한 파라미터를 보정하지 않고, 실행 제출 직전 로컬 범위 검증도 수행하지 않는다.
+`SimulationPayloadPreprocessor` 는 위 컴포넌트들을 조합한 레거시 typed 파라미터 퍼사드이며 `PFM_LOCAL_PARAMETER_VALIDATION_ENABLED=true` 일 때만 아래 두 지점에서 호출된다. `lab_parameter_dictionary_v1` canonical snapshot은 생성 출처와 설정값에 관계없이 이 전처리기를 우회해 ordered identity와 `string|null` literal을 보존한다. 레거시 LLM 초안에서 명시적 합금계가 없어 composition으로 표시값을 보완할 때는 저장된 solvent와 모든 solute identifier를 표기·순서 그대로 사용하고 원소를 두 개로 축약하지 않는다. 레거시 경로에서 설정값이 `false`이면 LLM 이 저장한 파라미터를 보정하지 않고, 실행 제출 직전 로컬 범위 검증도 수행하지 않는다.
 
 1. `WorkbenchSimulationCommandService.update_simulation` / `apply_llm_parameter_state`: `is_executable=True` 인 시뮬레이션 초안에 적용해 정규화된 데이터로 저장하고 `warnings` 를 응답에 포함한다.
 2. `WorkbenchExecutionCommandService.create_simulation_execution`: 랩서버 호출 직전 최종 방어선으로 한 번 더 실행한다. 위반이 있으면 `422 VALIDATION_ERROR`, 정상이면 `mpiPartition` 정규화 결과로 payload 를 만들고 `warnings`, `expectedProcessCount` 를 작업 생성 응답에 포함한다.
 
 최신 LLM 요청·응답과 canonical 계약은 `.codex/ref_docs/llm_server/llm_worker_api.md` 및 `.codex/ref_docs/llm_server/llm_proxy_api.md`를 참조한다.
-
-## Frontend 참고 문서 동기화 경계
-
-- `main`은 문서 동기화 자동화 파일을 직접 소유하지 않는다. 로컬 `main-clone` 브랜치는 `origin/main`을 upstream으로 두고 merge 방식으로 최신 변경을 받아들이는 자동화 전용 작업 브랜치다.
-- `main-clone`에 `docs/**` 변경이 push되면 `.github/workflows/sync-frontend-reference-docs.yml`이 전체 `docs/` 스냅샷을 `PFM-simulation/pfm-FE`의 `.codex/ref_docs/pfm-api-server/`에 미러링한다.
-- 저장소 간 쓰기는 개인 PAT나 source repository의 `GITHUB_TOKEN`이 아니라 `pfm-FE`에만 설치된 GitHub App의 단기 installation token을 사용한다.
-- target은 `pfm-FE/dev`에서 시작하는 `automation/sync-pfm-api-docs` 브랜치와 단일 pull request다. workflow는 `.codex/ref_docs`의 자동화 소유 경계 밖 파일 변경을 검출하면 실패한다.
-- 기존 frontend 소비 경로의 호환성을 위해 backend `architecture.md`, `flow.md`, `specification.md`, Lab Runtime frontend guide는 기존 `.codex/ref_docs` 루트 별칭에도 동일 내용으로 복사한다.
-- 성공, 대상 무변경, 실패 결과는 Slack Incoming Webhook으로 frontend 채널에 한 번 전송한다. webhook과 GitHub App private key는 GitHub Actions secret으로만 주입하며 파일, 로그, 알림 본문에 노출하지 않는다.

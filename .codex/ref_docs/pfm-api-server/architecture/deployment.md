@@ -10,6 +10,7 @@
 - `deploy-poller.sh`: 원격 브랜치 SHA 변경 감지, 중복 실행 방지 lock, 마지막 배포 SHA 기록, `deploy.sh` 호출을 담당한다.
 - `deploy.sh`: 실제 배포 작업을 담당한다. `git fetch`, `git reset --hard origin/${TARGET_BRANCH}`, `git clean -fd`, `docker compose down`, `docker compose --env-file .env.docker up -d --build`, 컨테이너 상태 확인을 수행한다.
 - `.env.docker`: 운영 컨테이너 환경 변수 파일이다.
+- `docs/architecture/configuration.md`: 애플리케이션 런타임 설정의 코드 기본값과 Docker Compose 전달 여부를 정리한다.
 - `.git/pfm-deploy/{branch}.last-deployed.sha`: 마지막으로 성공 배포된 SHA 상태 파일이다.
 - `.git/pfm-deploy/{branch}.poller.lock`: 같은 저장소에서 풀링 배포 프로세스가 중복 실행되지 않도록 사용하는 lock 파일이다.
 
@@ -97,7 +98,7 @@ TARGET_BRANCH=main \
 
 - `deploy.sh`는 `git reset --hard`와 `git clean -fd`를 수행하므로 운영 서버 저장소에 직접 수정한 미커밋 파일을 두면 삭제된다.
 - `.env.docker`는 `git clean -fd` 대상이 되지 않도록 저장소에서 추적하지 않는 운영 전용 파일로 유지한다.
-- `docker compose --env-file .env.docker up -d` 는 `.env.docker` 전체를 컨테이너에 자동 주입하지 않는다. API 컨테이너에 필요한 SMTP 설정(`PFM_EMAIL_SMTP_*`, `PFM_EMAIL_FROM_*`, `PFM_ACCOUNT_REQUEST_NOTIFICATION_*`, 인증 코드 만료 시간)과 로컬 검증 토글(`PFM_LOCAL_PARAMETER_VALIDATION_ENABLED`)은 `docker-compose.yml` 의 `api.environment` 에 명시된 항목만 전달된다.
+- `docker compose --env-file .env.docker up -d` 는 `.env.docker` 전체를 컨테이너에 자동 주입하지 않는다. API 컨테이너에는 `docker-compose.yml`의 `api.environment`에 명시된 항목만 전달된다. 현재 미전달 변수와 `DEV=false`에서 필수인 JWT secret 제약은 [Runtime Configuration](./configuration.md#현재-docker-compose-전달-경계)을 확인한다.
 - 같은 브랜치에 대한 `deploy-poller.sh` 중복 실행은 `flock`으로 차단된다.
 - 배포 실패 시 마지막 성공 SHA가 갱신되지 않으므로 다음 polling 주기에 자동 재시도된다.
 - polling 프로세스 로그는 tmux 화면에 남으며, 장기 보관이 필요하면 서버의 별도 로그 수집 또는 shell redirection 정책을 사용한다.

@@ -1,9 +1,14 @@
 import { apiRequest } from '../apiClient';
 import { encodePathSegment, withQuery } from './http';
+import {
+  loadChunkedVisualizationContent,
+  normalizeVisualizationContentManifest,
+  type VisualizationContentManifest,
+} from './visualizationContentChunks';
+import { withVisualizationContentRetry } from './visualizationContentRetry';
 import type {
   GetResultFieldTimestepContentParams,
   ResultFieldTimestepContentResponse,
-  ResultFieldTimestepPieceFile,
 } from './results';
 
 export type DohyenDerivedOutputStatus = 'queued' | 'running' | 'completed' | 'failed';
@@ -20,41 +25,15 @@ export interface DohyenDerivedOutputState {
   errorMessage: string | null;
 }
 
-interface DohyenDerivedOutputPieceFile {
-  fileRole: string;
-  filename: string;
-  content: string;
-  contentEncoding: string;
-  mediaType: string;
-  sizeBytes: number;
-}
-
-interface DohyenDerivedOutputContentResponse {
+interface DohyenDerivedOutputContentManifest extends VisualizationContentManifest {
   tool: 'dohyen';
   sourceTimestep: number;
   field: 'ElectricPotential_V';
   physicalTime: number | null;
-  filename: string;
-  content: string;
-  contentEncoding: string;
-  mediaType: string;
-  sizeBytes: number;
-  pieceFiles: DohyenDerivedOutputPieceFile[];
-  totalPieceFiles: number;
 }
 
-interface DohyenDerivedOutputContentPayload {
-  tool?: unknown;
-  sourceTimestep?: unknown;
-  field?: unknown;
-  physicalTime?: unknown;
-  filename?: unknown;
-  content?: unknown;
-  contentEncoding?: unknown;
-  mediaType?: unknown;
-  sizeBytes?: unknown;
-  pieceFiles?: unknown;
-  totalPieceFiles?: unknown;
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 
 function buildDohyenPath(resultId: string, outputTimestep?: number): string {
@@ -142,119 +121,53 @@ export async function getDohyenDerivedOutputState(
   return normalizeDohyenDerivedOutputState(response, outputTimestep);
 }
 
-function toViewerPieceFile(
-  pieceFile: DohyenDerivedOutputPieceFile,
-): ResultFieldTimestepPieceFile {
-  return {
-    file_role: pieceFile.fileRole,
-    filename: pieceFile.filename,
-    content: pieceFile.content,
-    content_encoding: pieceFile.contentEncoding,
-    media_type: pieceFile.mediaType,
-    size_bytes: pieceFile.sizeBytes,
-  };
-}
-
-function normalizeDohyenContentResponse(
+function normalizeDohyenContentManifest(
   payload: unknown,
   expectedTimestep: number,
-): DohyenDerivedOutputContentResponse {
-  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+): DohyenDerivedOutputContentManifest {
+  if (!isRecord(payload)) {
     throw new Error('Dohyen content 응답 형식이 올바르지 않습니다.');
   }
 
-  const response = payload as DohyenDerivedOutputContentPayload;
-
   if (
-    response.tool !== 'dohyen'
-    || typeof response.sourceTimestep !== 'number'
-    || !Number.isInteger(response.sourceTimestep)
-    || response.sourceTimestep !== expectedTimestep
-    || response.field !== 'ElectricPotential_V'
+    payload.tool !== 'dohyen'
+    || payload.sourceTimestep !== expectedTimestep
+    || payload.field !== 'ElectricPotential_V'
     || (
-      response.physicalTime !== null
-      && (typeof response.physicalTime !== 'number' || !Number.isFinite(response.physicalTime))
+      payload.physicalTime !== null
+      && (typeof payload.physicalTime !== 'number' || !Number.isFinite(payload.physicalTime))
     )
-    || typeof response.filename !== 'string'
-    || typeof response.content !== 'string'
-    || typeof response.contentEncoding !== 'string'
-    || typeof response.mediaType !== 'string'
-    || typeof response.sizeBytes !== 'number'
-    || !Number.isInteger(response.sizeBytes)
-    || response.sizeBytes < 0
-    || !Array.isArray(response.pieceFiles)
-    || typeof response.totalPieceFiles !== 'number'
-    || !Number.isInteger(response.totalPieceFiles)
-    || response.totalPieceFiles < 0
-    || response.totalPieceFiles !== response.pieceFiles.length
   ) {
     throw new Error('Dohyen content 응답 형식이 올바르지 않습니다.');
   }
 
-  const normalizedPieceFiles = response.pieceFiles.map((pieceFile) => {
-    if (!pieceFile || typeof pieceFile !== 'object' || Array.isArray(pieceFile)) {
-      throw new Error('Dohyen VTR piece 응답 형식이 올바르지 않습니다.');
-    }
-
-    const piece = pieceFile as Record<string, unknown>;
-    const fileRole = piece.fileRole ?? piece.file_role;
-    const contentEncoding = piece.contentEncoding ?? piece.content_encoding;
-    const mediaType = piece.mediaType ?? piece.media_type;
-    const sizeBytes = piece.sizeBytes ?? piece.size_bytes;
-
-    if (
-      typeof fileRole !== 'string'
-      || typeof piece.filename !== 'string'
-      || typeof piece.content !== 'string'
-      || typeof contentEncoding !== 'string'
-      || typeof mediaType !== 'string'
-      || typeof sizeBytes !== 'number'
-      || !Number.isInteger(sizeBytes)
-      || sizeBytes < 0
-    ) {
-      throw new Error('Dohyen VTR piece 응답 형식이 올바르지 않습니다.');
-    }
-
+  try {
     return {
-      fileRole,
-      filename: piece.filename,
-      content: piece.content,
-      contentEncoding,
-      mediaType,
-      sizeBytes,
+      tool: 'dohyen',
+      sourceTimestep: expectedTimestep,
+      field: 'ElectricPotential_V',
+      physicalTime: payload.physicalTime as number | null,
+      ...normalizeVisualizationContentManifest(payload, 'camelCase'),
     };
-  });
-
-  return {
-    tool: 'dohyen',
-    sourceTimestep: response.sourceTimestep,
-    field: 'ElectricPotential_V',
-    physicalTime: response.physicalTime as number | null,
-    filename: response.filename,
-    content: response.content,
-    contentEncoding: response.contentEncoding,
-    mediaType: response.mediaType,
-    sizeBytes: response.sizeBytes,
-    pieceFiles: normalizedPieceFiles,
-    totalPieceFiles: response.totalPieceFiles,
-  };
+  } catch {
+    throw new Error('Dohyen content 응답 형식이 올바르지 않습니다.');
+  }
 }
 
-function toViewerContent(
-  response: DohyenDerivedOutputContentResponse,
-): ResultFieldTimestepContentResponse {
-  return {
-    field: response.field,
-    timestep: response.sourceTimestep,
-    physical_time: response.physicalTime,
-    filename: response.filename,
-    content: response.content,
-    content_encoding: response.contentEncoding,
-    media_type: response.mediaType,
-    size_bytes: response.sizeBytes,
-    piece_files: response.pieceFiles.map(toViewerPieceFile),
-    total_piece_files: response.totalPieceFiles,
-  };
+async function getDohyenDerivedOutputContentManifest(
+  resultId: string,
+  outputTimestep: number,
+  params: Pick<GetResultFieldTimestepContentParams, 'priority' | 'signal'>,
+): Promise<DohyenDerivedOutputContentManifest> {
+  const payload = await withVisualizationContentRetry(
+    () => apiRequest<unknown>(`${buildDohyenPath(resultId, outputTimestep)}/content`, {
+      priority: params.priority,
+      signal: params.signal,
+    }),
+    params.signal,
+  );
+
+  return normalizeDohyenContentManifest(payload, outputTimestep);
 }
 
 export async function getDohyenDerivedOutputContent(
@@ -262,17 +175,38 @@ export async function getDohyenDerivedOutputContent(
   outputTimestep: number,
   params: GetResultFieldTimestepContentParams = {},
 ): Promise<ResultFieldTimestepContentResponse> {
-  const path = withQuery(`${buildDohyenPath(resultId, outputTimestep)}/content`, {
-    include_pieces: params.includePieces,
+  const contentPath = `${buildDohyenPath(resultId, outputTimestep)}/content`;
+  const loaded = await loadChunkedVisualizationContent({
+    loadManifest: () => getDohyenDerivedOutputContentManifest(
+      resultId,
+      outputTimestep,
+      params,
+    ),
+    buildChunkPath: (manifest, chunkNumber) => withQuery(
+      `${contentPath}/${chunkNumber}`,
+      { content_version: manifest.contentVersion },
+    ),
+    priority: params.priority,
+    signal: params.signal,
   });
 
-  const response = normalizeDohyenContentResponse(
-    await apiRequest<unknown>(path, {
-      priority: params.priority,
-      signal: params.signal,
-    }),
-    outputTimestep,
-  );
-
-  return toViewerContent(response);
+  return {
+    field: 'ElectricPotential_V',
+    timestep: outputTimestep,
+    physical_time: loaded.manifest.physicalTime,
+    filename: loaded.rootFile.filename,
+    content: loaded.rootFile.content,
+    content_encoding: loaded.rootFile.contentEncoding,
+    media_type: loaded.rootFile.mediaType,
+    size_bytes: loaded.rootFile.sizeBytes,
+    piece_files: loaded.pieceFiles.map(piece => ({
+      file_role: piece.fileRole,
+      filename: piece.filename,
+      content: piece.content,
+      content_encoding: piece.contentEncoding,
+      media_type: piece.mediaType,
+      size_bytes: piece.sizeBytes,
+    })),
+    total_piece_files: loaded.pieceFiles.length,
+  };
 }

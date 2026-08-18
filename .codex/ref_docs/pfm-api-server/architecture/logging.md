@@ -172,6 +172,7 @@ WebSocket 연결 단위 로그에는 API 서버가 생성한 추적용 `websocke
 
 ## 환경변수
 
+- `PFM_LOG_LEVEL`: 애플리케이션 로그 레벨. 기본 `INFO`이며 알 수 없는 값도 `INFO`로 처리
 - `LOG_HTTP_PAYLOAD_ENABLED`: HTTP payload 구조화 로그 활성화 여부. 기본 `true`
 - `LOG_BODY_MAX_BYTES`: body 최대 기록 바이트 수. 기본 `8192`
 - `LOG_HEALTH_CHECK`: health check 접근 로그 활성화 여부. 기본 `true`
