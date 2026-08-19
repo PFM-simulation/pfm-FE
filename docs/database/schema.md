@@ -149,7 +149,7 @@ Map key는 simulation ID이고 생성 전 draft는 `__new-manual-simulation__`�
 | `inputName` | string | 예 | 아니오 | API의 대문자 canonical identity |
 | `actualInputName` | string | 예 | 아니오 | current dictionary의 exact Lab runtime 철자; identity 아님 |
 | `parameterLabel` | string | 예 | 예 | API가 제공한 표시 metadata; identity 아님 |
-| `parameterName` | string | 예 | 아니오 | UI 그룹명; label 또는 알려진 indexed `inputName` family에서 파생 |
+| `parameterName` | string | 예 | 아니오 | UI 표시/그룹명; API label, friendly-name Map 또는 indexed `inputName` family에서 파생 |
 | `occurrence` | integer | 예 | 아니오 | 같은 UI 그룹 안의 응답 순서 기반 표시 순번 |
 | `value` | string | 예 | 예 | 편집 literal; null은 template/case baseline 유지 |
 

@@ -125,7 +125,7 @@
    결합한 뒤 editable view model에 반영한다. 원본 파일 content는 browser storage나
    workflow state에 저장하지 않는다.
 6. 파일 변환은 template, alloy family, TDB, MPI를 추정하지 않는다. 사용자는 저장 전에 지원되는 input template을 선택하며, UI는 `unmappedInputNames`를 별도로 표시하고 parameter key로 사용하지 않는다.
-7. 사용자가 alloy type, template와 parameter 값을 검토·편집한다. Phase 카테고리는 서버 canonical snapshot의 `Number of phases`, `Phase`, `Initial matrix phase`, `Primary phase`를 일반 파라미터와 동일하게 항상 표시한다. `submitted|pending|running` Job만 입력을 잠그며 `completed|failed|cancelled` Job은 이전 render의 `queued|running` workflow stage가 남아 있어도 편집할 수 있다.
+7. 사용자가 alloy type, template와 parameter 값을 검토·편집한다. UI는 field 목록을 고정하지 않고 API ordered `parameters[]` 전체로 12-category Map을 매번 다시 만든다. 백엔드에서 항목이 추가·삭제되면 category field count와 입력 UI가 함께 갱신되며, 새 family는 미분류에서도 누락 없이 표시한다. Phase family(`NPHAT`, `PH*`, `MATRIX`, `PRIMARY`)는 서버 canonical snapshot 그대로 Phase 카테고리에 표시한다. `submitted|pending|running` Job만 입력을 잠그며 `completed|failed|cancelled` Job은 이전 render의 `queued|running` workflow stage가 남아 있어도 편집할 수 있다.
 8. 편집값은 simulation ID 또는 new-manual key로 `localStorage`에 저장한다.
 9. 저장 시 값 형식, weight fraction, LIQUID matrix 조건, canonical `inputName`과 exact
    runtime `actualInputName`을 포함한 request body를 검증한다.

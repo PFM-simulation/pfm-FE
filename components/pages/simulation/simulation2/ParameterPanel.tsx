@@ -40,10 +40,9 @@ import type {
   WorkflowState,
 } from './workflowTypes';
 import {
+  createParameterCategoryDictionary,
   groupCategorizedParametersByName,
-  groupParametersByCategory,
-  PARAMETER_CATEGORY_DEFINITIONS,
-  REPEATABLE_PARAMETER_NAMES,
+  PARAMETER_CATEGORY_IDS,
   UNCATEGORIZED_PARAMETER_CATEGORY_ID,
 } from './parameterCategories';
 import {
@@ -210,7 +209,7 @@ export function ParameterPanel({
     status: 'idle',
   });
   const [expandedParameterGroups, setExpandedParameterGroups] = useState<string[]>([
-    ...PARAMETER_CATEGORY_DEFINITIONS.map(category => category.id),
+    ...PARAMETER_CATEGORY_IDS,
     UNCATEGORIZED_PARAMETER_CATEGORY_ID,
   ]);
   const normalizedValidationError = validationErrorDetails
@@ -246,7 +245,10 @@ export function ParameterPanel({
   const shouldShowParameterFields = hasTemplate
     || ((isBlankTemplateSelected || !!inputPayloadImportResult)
       && editableParams.parameters.length > 0);
-  const parameterGroups = groupParametersByCategory(editableParams.parameters);
+  const parameterCategoryDictionary = createParameterCategoryDictionary(editableParams.parameters);
+  const parameterGroups = Array.from(parameterCategoryDictionary.values()).filter(
+    category => category.parameters.length > 0,
+  );
   const compositionValidationError = validateWeightFractionLiterals(
     expandLegacyWeightFractionValues(
       editableParams.parameters
@@ -614,8 +616,8 @@ export function ParameterPanel({
               const categoryLabel = category.label[language === 'ko' ? 'ko' : 'en'];
               const parameterNameGroups = groupCategorizedParametersByName(category.parameters);
               const parameterCountLabel = language === 'ko'
-                ? `${parameterNameGroups.length}개 파라미터`
-                : `${parameterNameGroups.length} ${parameterNameGroups.length === 1 ? 'parameter' : 'parameters'}`;
+                ? `${category.parameters.length}개 필드`
+                : `${category.parameters.length} ${category.parameters.length === 1 ? 'field' : 'fields'}`;
 
               return (
                 <AccordionItem
@@ -684,9 +686,9 @@ export function ParameterPanel({
                         if (parameterNameGroup.parameters.length > 1) {
                           listParameterNamesRef.current.add(parameterNameGroup.parameterName);
                         }
-                        const isListParameter = REPEATABLE_PARAMETER_NAMES.has(
+                        const isListParameter = listParameterNamesRef.current.has(
                           parameterNameGroup.parameterName,
-                        ) || listParameterNamesRef.current.has(parameterNameGroup.parameterName);
+                        );
                         const firstParameter = parameterNameGroup.parameters[0];
                         const groupId = `${fieldIdPrefix}-parameter-group-${firstParameter.originalIndex}`;
 
