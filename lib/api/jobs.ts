@@ -98,6 +98,7 @@ export interface HistoricalJobInputPayload {
     parameterDictionaryVersion: string;
     parameters: Array<{
       inputName: string;
+      actualInputName: string;
       parameterLabel: string | null;
       value: string | null;
     }>;

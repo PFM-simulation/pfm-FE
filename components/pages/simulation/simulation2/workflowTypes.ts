@@ -53,6 +53,7 @@ export type WorkflowParameters = SimulationParametersDto;
  */
 export interface EditableManualParameterValue {
   inputName: string;
+  actualInputName: string;
   parameterLabel: string | null;
   parameterName: string;
   occurrence: number;

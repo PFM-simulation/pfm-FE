@@ -425,10 +425,14 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
   `summary.parameter_count`와 PUT용 `requestPayload`를 반환한다.
 - API DTO의 유일한 parameter identity는 대문자 `inputName`이다.
   nullable `parameterLabel`은 표시 metadata이며 identity 비교에 사용하지 않는다.
+- `actualInputName`은 Lab reader가 요구하는 source spelling metadata다. 조회 응답의 값을
+  대소문자까지 그대로 preview/PUT에 round-trip하며 identity로 사용하지 않는다.
 - template 상세, input payload 변환, input preview, simulation parameter PUT과
-  historical input payload 모두 `{ inputName, parameterLabel, value }` item shape를 쓴다.
+  historical input payload 모두 `{ inputName, actualInputName, parameterLabel, value }`
+  item shape를 쓴다.
 - 편집 UI는 DTO를 직접 사용하지 않고 adapter에서 별도 view model로 변환한다.
-  반복 표시용 이름과 순번은 `parameterLabel ?? inputName` 및 응답 순서로 파생한다.
+  반복 표시용 이름과 순번은 nullable label, 알려진 indexed Lab identity family,
+  응답 순서로 파생한다. API identity는 계속 `inputName`만 사용한다.
 
 ### AA_PFM_input.txt 변환 adapter
 
@@ -439,8 +443,8 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
 
 - 성공 응답의 `requestPayload.parameterDictionaryVersion`과 ordered
   `parameters[]`를 수동 파라미터 draft로 변환한다.
-- `parameters[].inputName`은 identity로 보존하고 nullable `parameterLabel`은
-  표시 metadata로만 유지한다.
+- `parameters[].inputName`은 identity로 보존하고 `actualInputName`은 source spelling,
+  nullable `parameterLabel`은 표시 metadata로 유지한다.
 - `parameters[].value`의 exact runtime literal과 `null`을 그대로 보존한다.
 - `unmappedInputNames`는 사용자 확인 정보이며 parameter key로 전송하지 않는다.
 - 파일만으로 input template, alloy family, TDB 또는 MPI 값을 추정하지 않는다.
@@ -458,8 +462,8 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
 - request는 `simulationName`, `alloyType`, `inputTemplate`, nullable
   `inputTemplateVersion`, nullable `tdbFile`, `parameterDictionaryVersion`, ordered
   `parameters[]`, `mpiNodes[]`를 명시한다.
-- `parameters[].inputName`, nullable `parameterLabel`, exact `string|null` value와
-  순서를 canonical snapshot 그대로 보존한다.
+- `parameters[].inputName`, `actualInputName`, nullable `parameterLabel`, exact
+  `string|null` value와 순서를 canonical snapshot 그대로 보존한다.
 - 수동 Parameters 화면은 저장된 parameter와 현재 TDB 선택으로 미리보기를 만들고,
   실행 확인 시에는 사용자가 확정한 TDB와 MPI node까지 포함해 다시 렌더링한다.
 - 성공 응답의 `preview`는 JSON으로 재해석하지 않고 text preview와
