@@ -83,8 +83,16 @@ export type ManualSimulationAlloyType = 'aluminum' | 'ndfeb';
 export interface ManualSimulationParameterValue {
   /** Uppercase canonical identity returned by the current Lab dictionary. */
   inputName: string;
-  /** Source spelling required by the Lab request contract; round-trip it unchanged. */
+  /** Exact runtime spelling returned by the current Lab dictionary. */
   actualInputName: string;
+  /** Nullable display metadata. Never use this field as an identity. */
+  parameterLabel: string | null;
+  value: string | null;
+}
+
+export interface ConvertedSimulationParameterValue {
+  /** Uppercase canonical identity returned by the input conversion endpoint. */
+  inputName: string;
   /** Nullable display metadata. Never use this field as an identity. */
   parameterLabel: string | null;
   value: string | null;
@@ -92,7 +100,7 @@ export interface ManualSimulationParameterValue {
 
 export interface SimulationParameterDictionaryEntry {
   inputName: string;
-  actualInputName: string;
+  actualInputName: string | null;
   parameterLabel: string | null;
   readerContract: Record<string, unknown>;
   observations: Array<Record<string, unknown>>;
@@ -139,7 +147,7 @@ export interface SimulationInputPayloadConversion {
   parameterCount: number;
   requestPayload: {
     parameterDictionaryVersion: string;
-    parameters: ManualSimulationParameterValue[];
+    parameters: ConvertedSimulationParameterValue[];
   };
   unmappedInputNames: string[];
 }

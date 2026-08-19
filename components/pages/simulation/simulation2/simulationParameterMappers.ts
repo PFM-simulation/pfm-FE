@@ -52,6 +52,7 @@ function isManualParameterValue(value: unknown): value is ManualSimulationParame
     && value.inputName.length > 0
     && typeof value.actualInputName === 'string'
     && value.actualInputName.length > 0
+    && value.actualInputName.toUpperCase() === value.inputName
     && (typeof value.parameterLabel === 'string' || value.parameterLabel === null)
     && (typeof value.value === 'string' || value.value === null)
   );
@@ -159,14 +160,12 @@ export function createManualSimulationParameterDraft(
  */
 export function createManualSimulationParameterDraftFromInputPayload(
   conversion: SimulationInputPayloadConversion,
-): EditableSimulationParameters {
-  return {
-    alloyType: null,
-    inputTemplate: null,
-    inputTemplateVersion: null,
-    parameterDictionaryVersion: conversion.requestPayload.parameterDictionaryVersion,
-    parameters: createEditableManualParameterValues(conversion.requestPayload.parameters),
-  };
+  dictionary: SimulationParameterDictionary,
+): EditableSimulationParameters | null {
+  return applySimulationInputPayloadToTemplateDraft(
+    createManualSimulationParameterDraft(dictionary),
+    conversion,
+  );
 }
 
 /**

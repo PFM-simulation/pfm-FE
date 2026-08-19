@@ -1191,12 +1191,13 @@ Response `200 OK`:
   "dictionaryVersion": "<current-dictionary-version>",
   "sourceFile": "AA_PFM_input_dictionary.json",
   "schemaVersion": "1.0",
-  "generatedBy": {"name": "json_maker.py", "version": "1.2.0"},
+  "generatedBy": {"name": "json_maker.py", "version": "1.3.0"},
   "runtimeContract": {"analysis_mode": "embedded_baseline"},
   "sources": [],
   "parameters": [
     {
       "inputName": "COOLRATE",
+      "actualInputName": "COOLRATE",
       "parameterLabel": null,
       "readerContract": {"recognized": true, "kind": "scalar"},
       "observations": []
@@ -1210,6 +1211,7 @@ Response `200 OK`:
     "parameters": [
       {
         "inputName": "COOLRATE",
+        "actualInputName": "COOLRATE",
         "parameterLabel": null,
         "value": null
       }
@@ -1223,20 +1225,21 @@ Response Fields:
 - `sourceFile`: `AA_PFM_input_dictionary.json`
 - `schemaVersion`: 현재 `1.0`
 - `parameters[].inputName`: 대문자 canonical identity
+- `parameters[].actualInputName`: 최신 maker 분석 source에서 보존한 실제 대소문자 철자. create/update identity가 아니다.
 - `parameters[].parameterLabel`: nullable 표시 metadata. identity가 아니다.
-- `parameters[].readerContract`, `observations`: Lab reader metadata
+- `parameters[].readerContract`, `observations`: Lab reader metadata. 자유 형식 nested metadata key는 Lab snake_case를 보존하므로 observation에는 maker 1.3.0의 `effective_input_name`과 occurrence별 optional `source_input_name`이 포함될 수 있다.
 - `unresolvedLabels`: `parameterLabel=null`인 canonical identity 목록
 - `summary.parameter_count`: `parameters`와 `requestPayload.parameters`의 항목 수. 예시 source에서는 `120`이지만 source assignment와 길이 제어값에 따라 달라지며 계약 상수가 아니다.
 - `requestPayload.parameterDictionaryVersion`: 최상위 `dictionaryVersion`과 같은 값
-- `requestPayload.parameters[]`: PUT 요청으로 복사할 `inputName`, nullable `parameterLabel`, `value=null` empty-form
+- `requestPayload.parameters[]`: PUT 요청으로 복사할 `inputName`, required exact `actualInputName`, nullable `parameterLabel`, `value=null` empty-form
 
 현재 구현 규칙:
 - `inputName`이 프론트, API 저장과 Lab outbound의 유일한 identity다. `parameterName+occurrence`는 legacy migration artifact 내부에서만 사용한다.
-- API 서버는 root와 필수 nested field, version, count, uppercase identity 중복, nullable label과 초기 `value=null` 불변식을 검증한다. Dictionary definition과 request skeleton의 optional `parameter_label`은 생략할 수 있지만 그 밖의 미정의 field는 허용하지 않는다.
+- API 서버는 root와 필수 nested field, version, count, uppercase identity 중복, `actual_input_name.upper() == input_name`, nullable label과 초기 `value=null` 불변식을 검증한다. Dictionary definition의 `actual_input_name`은 nullable이고 request skeleton의 `actual_input_name`은 필수이며, definition에 값이 있으면 exact 철자도 같아야 한다. definition과 request skeleton의 optional `parameter_label`은 생략할 수 있지만 그 밖의 미정의 field는 허용하지 않는다.
 - 생략된 `parameter_label`은 `null`로 정규화한다. `summary.parameter_count == parameters.length == requestPayload.parameters.length`이고 두 parameter 배열의 inputName과 정규화된 label 순서가 같아야 한다.
 - Indexed `readerContract`는 내부 `runtime_family`, `index`, `length_parameter`, `minimum_index`, `storage_maximum`, `parser_index_maximum`의 family 일관성을 검증한다. `AB`/`WF`의 유효 길이는 `NABT`, phase 계열 family의 유효 길이는 `NPHAT`가 결정하며 현재 parameter 개수나 관측된 최대 suffix를 고정하지 않는다.
 - 신규 PUT과 실행 직전 stale-version 조정은 exact skeleton identity 외에도 live indexed reader family가 허용하고 같은 snapshot의 길이 제어값 안에 있는 identity를 받는다. 동적 identity의 `parameterLabel`은 과거 이름이나 인접 label에서 추정하지 않고 `null`로 둔다.
-- Lab snake_case 응답은 API 서버 응답에서 camelCase로 변환된다.
+- Lab snake_case 응답은 API 서버 응답에서 camelCase로 변환된다. `actualInputName`은 React key가 아닌 runtime 철자 metadata지만 copy-ready 응답, 수동 PUT, 저장 snapshot과 Lab simulation 생성 payload에서는 반드시 보존한다. 기존 저장 snapshot과 Worker 응답에 필드가 없으면 실행 직전 current dictionary reconcile이 exact 값을 보강하고 Worker wire payload에서는 제외한다.
 - API 서버는 `LabRequestPathFactory`, `LabRequestLogDefinitionFactory`, `LabServerRestGateway`, `LabServerGateway`를 거쳐 공개 Lab Gateway의 동일 경로를 API key와 고정 30초 timeout으로 호출한다. 읽기 재시도 정책을 적용하고 parameter value를 제외한 dictionary version과 count만 운영 로그 요약에 남긴다.
 
 Status Code:
@@ -1374,16 +1377,19 @@ Response `200 OK`:
     "parameters": [
       {
         "inputName": "NABT",
+        "actualInputName": "nABT",
         "parameterLabel": "Number of alloy elements",
         "value": "2"
       },
       {
         "inputName": "AB1",
+        "actualInputName": "AB1",
         "parameterLabel": "Alloy element",
         "value": "AL"
       },
       {
         "inputName": "COOLRATE",
+        "actualInputName": "COOLRATE",
         "parameterLabel": null,
         "value": null
       }
@@ -1482,6 +1488,7 @@ Request Body:
   "parameters": [
     {
       "inputName": "COOLRATE",
+      "actualInputName": "COOLRATE",
       "parameterLabel": null,
       "value": "-20.0D0"
     }
@@ -1499,6 +1506,7 @@ Request Fields:
 - `parameterDictionaryVersion` (`string`, required): current Lab dictionary의 64자리 lowercase SHA-256.
 - `parameters` (`array`, required, 최대 1000개): 일부 또는 전체 public parameter identity. 빈 배열도 허용한다.
 - `parameters[].inputName` (`string`, required): dictionary가 반환한 uppercase canonical identity.
+- `parameters[].actualInputName` (`string`, required): dictionary가 반환한 exact runtime 철자. `inputName`과 대소문자 비민감으로 같고 current dictionary 값과 정확히 일치해야 한다.
 - `parameters[].parameterLabel` (`string|null`, optional): nullable 표시 metadata이며 identity가 아니다.
 - `parameters[].value` (`string|null`, required): `null`이면 template 값을 유지하고, non-null이면 변환하지 않은 runtime literal을 overlay한다.
 - `mpiNodes` (`array<string>`, optional, default `[]`): 비어 있으면 Lab의 live worker 자동 선택을 사용한다.
@@ -2078,16 +2086,19 @@ Request Body:
   "parameters": [
     {
       "inputName": "NABT",
+      "actualInputName": "nABT",
       "parameterLabel": "Number of alloy elements",
       "value": "2"
     },
     {
       "inputName": "AB1",
+      "actualInputName": "AB1",
       "parameterLabel": "Alloy element",
       "value": "AL"
     },
     {
       "inputName": "AB2",
+      "actualInputName": "AB2",
       "parameterLabel": "Alloy element",
       "value": null
     }
@@ -2602,14 +2613,14 @@ Response Fields:
 - 공식 case가 없는 구 typed/raw snapshot은 고정 reference `alsi_dendritic`을 뼈대로 자동 변환한다. unknown 값이나 충돌이 있는 snapshot은 전체 변환 실패로 원본을 유지한다.
 - 제출 직전에 case family, 두 version 형식, identity 중복과 runtime literal 안전성을 다시 검사한다. 기존 snapshot의 `inputTemplateVersion` 키 누락은 optional precondition 미사용으로 호환한다.
 - canonical 경로는 생성 출처와 `PFM_LOCAL_PARAMETER_VALIDATION_ENABLED` 값에 무관하게 `SimulationPayloadPreprocessor`를 우회한다. `value`의 `string|null`을 숫자·boolean·원소·phase alias로 바꾸거나 MPI 값을 추론하지 않는다.
-- Lab payload는 `simulation_name`, `alloy_type`, `input_template`, 선택적 `input_template_version`, `parameter_dictionary_version`, `parameters`, 선택적 `mpi_nodes`와 선택적 `tdb_file`만 포함한다. `parameters[]`는 `input_name`, nullable `parameter_label`, `value` exact shape다. persistence `contract`와 `_migrationAudit`은 포함하지 않는다.
+- Lab payload는 `simulation_name`, `alloy_type`, `input_template`, 선택적 `input_template_version`, `parameter_dictionary_version`, `parameters`, 선택적 `mpi_nodes`와 선택적 `tdb_file`만 포함한다. `parameters[]`는 `input_name`, required exact `actual_input_name`, nullable `parameter_label`, `value` exact shape다. persistence `contract`와 `_migrationAudit`은 포함하지 않는다.
 - 저장된 `inputTemplateVersion`이 non-null이면 같은 문자열을 `input_template_version`으로 전달한다. `null`이거나 기존 snapshot에 키가 없으면 해당 optional 필드를 생략한다.
 - `mpiNodes`가 비어 있으면 `mpi_nodes`를 생략하고, 값이 있으면 문자열 배열을 순서대로 전달한다.
 - non-null `tdbFile`은 활성 작업 중복 검사를 통과한 뒤 현재 TDB catalog에서 exact membership을 확인한다. template/family 기반 대응 규칙은 적용하지 않으며, 목록에 없는 값은 로컬 attempt와 Lab 제출을 만들기 전에 `422`다.
 - `tdbFile`이 생략되거나 `null`이면 catalog를 조회하지 않고 `tdb_file`도 보내지 않아 선택 template의 기본 TDB를 유지한다.
 - 제출 전에 정확한 `lab-simulation-request.json` outbound snapshot을 보장한다. 기본 preview에는 실행 옵션이 없으므로 `tdb_file`이 없고, 실제 제출 snapshot에는 사용자가 선택한 경우에만 exact `tdb_file`이 포함된다. 실제 `AA_PFM_input.TXT`, 최신 dictionary version/identity, 제공된 template version과 현재 raw file 일치, case baseline, TDB/runtime dependency는 Lab Server가 job 생성 요청에서 최종 검증한다.
 - 랩서버 명세의 `user_uuid` 는 별도 랩서버 계정 식별자가 아니라 API 서버에서 사용하는 사용자 UUID를 의미한다. 제출 시에는 인증 사용자 UUID를 사용하고, 기존 랩 작업 조회/취소/결과 조회 시에는 해당 작업 소유자 UUID를 사용한다.
-- 랩 Gateway로 실행 제출 요청을 보낸다. `lab_server_api_docs.md` 기준 `POST /api/v1/users/{userUuid}/simulations`만 사용하고 PFM 8001 포트를 직접 호출하지 않는다. `parameters[]`에는 uppercase `input_name`, nullable `parameter_label`, `string|null` `value`만 보내며 구 `parameter_name`/`occurrence`, typed field와 top-level raw assignment key는 보내지 않는다.
+- 랩 Gateway로 실행 제출 요청을 보낸다. `lab_server_api_docs.md` 기준 `POST /api/v1/users/{userUuid}/simulations`만 사용하고 PFM 8001 포트를 직접 호출하지 않는다. `parameters[]`에는 uppercase `input_name`, current dictionary exact `actual_input_name`, nullable `parameter_label`, `string|null` `value`를 보내며 구 `parameter_name`/`occurrence`, typed field와 top-level raw assignment key는 보내지 않는다.
 - 제출 timeout은 60초이며 원격 resource 중복을 막기 위해 자동 재시도하지 않는다. 업스트림 성공 응답은 `status="accepted"`, 8자리 영숫자 `simulation_id`, 요청과 같은 `user_uuid`/`simulation_name`, non-empty `message`, nullable `app_directory` 계약을 모두 검증한다.
 - Lab/Trame 공통 헤더는 API key 인증을 포함하고 현재 API 요청 ID가 `[A-Za-z0-9._:-]{1,128}`이면 `X-Request-ID`로 전달한다. 부적합한 요청 ID는 전달하지 않으며 credential과 runtime literal은 로그에 기록하지 않는다.
 - 실행 취소는 Gateway 모드에서 `lab_server_api_docs.md` 기준 경로인 `POST /api/v1/users/{userUuid}/simulations/{labJobId}/stop` 을 사용한다.
@@ -3118,11 +3129,13 @@ Response `200 OK`:
     "parameters": [
       {
         "inputName": "AB1",
+        "actualInputName": "AB1",
         "parameterLabel": "Alloy element",
         "value": "AL"
       },
       {
         "inputName": "AB2",
+        "actualInputName": "AB2",
         "parameterLabel": "Alloy element",
         "value": "SI"
       }
@@ -3156,7 +3169,7 @@ Response Fields:
 현재 구현 규칙:
 - Job 소유권, `(ownerAccountId, labJobId)`, 저장된 `labSimulationName`과 Lab 응답 식별자를 exact 비교한다.
 - 기존 Job 제목이 비어 있으면 `jobId`를 제목으로 반환하고 설명은 저장된 nullable 값을 유지한다.
-- `dictionaryVersion` SHA-256, `inputTemplateVersion`이 두 위치 모두 `null`인지, 경로 구분자가 없는 안전한 `tdbFile` 파일명이 최상위와 `requestPayload`에서 같은지, parameter count, 중복 없는 uppercase `inputName`, nullable label, `string|null` value와 배열 순서를 검증한다.
+- `dictionaryVersion` SHA-256, `inputTemplateVersion`이 두 위치 모두 `null`인지, 경로 구분자가 없는 안전한 `tdbFile` 파일명이 최상위와 `requestPayload`에서 같은지, parameter count, 중복 없는 uppercase `inputName`, 같은 identity의 exact `actualInputName`, nullable label, `string|null` value와 배열 순서를 검증한다.
 - `inputTemplate`과 `alloyType`은 줄바꿈 없는 비어 있지 않은 문자열인지만 확인하고 현재 catalog 소속을 조회 단계에서 강제하지 않는다. Lab 계약상 registry에 없는 과거 case 이름도 `200`으로 그대로 반환된다.
 - GET은 `unmappedInputNames`를 그대로 제공하지만 raw input name을 `parameters`에 합치거나 의미를 추정하지 않는다.
 - 이 응답을 새 세션으로 직접 불러오려면 `POST /api/v1/simulations`에 `sourceJobId=jobId`를 지정한다. `unmappedInputNames`가 있으면 자동 불러오기는 `409`로 중단된다. 저장 case가 현재 승인 catalog에 없으면 자동 불러오기는 `409 HISTORICAL_INPUT_TEMPLATE_UNSUPPORTED`로 중단되며, 사용자가 `GET /api/v1/simulation-input-templates`에서 지원 case를 다시 선택해야 한다.

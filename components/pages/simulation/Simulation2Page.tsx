@@ -151,7 +151,6 @@ import {
   formatAssistantContent,
   formatMissingFieldReviewMessage,
   getVisibleMissingFields,
-  hasLlmValidationField,
   isWorkflowJobActive,
   toWorkflowErrorDetails,
 } from './simulation2/workflowHelpers';
@@ -383,7 +382,6 @@ export function Simulation2Page({
   const [pendingAction, setPendingAction] = useState<BackendAction | null>(null);
   const [error, setError] = useState<string | null>(null);
   const lastAssistantNoteRef = useRef<string | null>(null);
-  const reportedReadyRef = useRef<string | null>(null);
   const availabilityCheckSeqRef = useRef(0);
   const pendingActionRef = useRef<BackendAction | null>(null);
   const outgoingMessageSequenceRef = useRef(0);
@@ -625,7 +623,6 @@ export function Simulation2Page({
   const displayNickname = useMemo(() => nickname?.trim() || t('simulation2.userFallback'), [nickname, t]);
 
   const displayMissingFields = useMemo(() => getVisibleMissingFields(workflow.missingFields), [workflow.missingFields]);
-  const needsLlmValidationReview = useMemo(() => hasLlmValidationField(workflow.missingFields), [workflow.missingFields]);
 
   const checkVisualizationAvailability = useCallback(
     async (
@@ -788,7 +785,6 @@ export function Simulation2Page({
         setCurrentChatSession(session);
         setMessages(restoredMessages);
         lastAssistantNoteRef.current = null;
-        reportedReadyRef.current = null;
 
         // 2) No linked simulation → idle workflow
         if (!session.linkedSimulationId) {
@@ -971,7 +967,6 @@ export function Simulation2Page({
   const cleanupActiveResources = useCallback(() => {
     cleanupJobMonitorSession();
     lastAssistantNoteRef.current = null;
-    reportedReadyRef.current = null;
   }, [cleanupJobMonitorSession]);
 
   // 세션 전환 시 6개 setter + cleanup 을 한 곳으로 묶어 누수/중복 방지.
@@ -1574,23 +1569,6 @@ export function Simulation2Page({
     setMessages(prev => [...prev, { id, role: 'assistant', content: normalized, timestamp: new Date() }]);
   }, []);
 
-  // ---------- Report errors to chat ----------
-  useEffect(() => {
-    if (workflow.stage === 'failed' && workflow.error) {
-      const normalizedError = workflow.error.trim();
-      if (lastAssistantNoteRef.current?.includes(normalizedError)) return;
-      appendAssistantMessage(`워크플로우 실행 중 오류가 발생했습니다.\n${workflow.error}`);
-    }
-  }, [workflow.stage, workflow.error, appendAssistantMessage]);
-
-  // ---------- Announce completion ----------
-  useEffect(() => {
-    if (workflow.stage === 'ready' && workflow.visualizationId && reportedReadyRef.current !== workflow.visualizationId) {
-      reportedReadyRef.current = workflow.visualizationId;
-      appendAssistantMessage('시뮬레이션이 완료되었습니다. 위의 시각화 영역에서 결과를 확인하세요.');
-    }
-  }, [workflow.stage, workflow.visualizationId, appendAssistantMessage]);
-
   // ---------- Auto-refresh sidebar lists on workflow transitions ----------
   // 시뮬 생성 / 잡 제출 / 잡 종료 / 결과 산출 등 핵심 전이 시점의 session/simulation
   // 목록 갱신은 이 effect 한 곳에서 소유해 같은 transition의 중복 목록 요청을 막는다.
@@ -2029,9 +2007,6 @@ export function Simulation2Page({
       errorDetails: null,
     }));
 
-    // Reset completion guard
-    reportedReadyRef.current = null;
-
     try {
       let sessionId = workflow.chatSessionId;
 
@@ -2170,7 +2145,6 @@ export function Simulation2Page({
         errorDetails: toWorkflowErrorDetails(err),
         currentStep: statusLabels.failed,
       }));
-      appendAssistantMessage(`요청을 처리하지 못했습니다.\n${errorMsg}`);
       setIsLoading(false);
     }
   };
@@ -2545,14 +2519,6 @@ export function Simulation2Page({
     && hasCurrentCanonicalParameterContract
     && !isJobSubmissionUncertain
     && !hasActiveJob;
-  const canShowChatStartSimulationNotice = canStartSimulation
-    && workflow.jobId === null
-    && workflow.resultId === null
-    && workflow.visualizableResultId === null
-    && (
-      workflow.simulationStatus === 'draft'
-      || workflow.simulationStatus === 'ready'
-    );
   const isStartSimulationPending = isRunRequestPending
     || isRunReviewVerifying
     || isBackendActionPending
@@ -3022,10 +2988,14 @@ export function Simulation2Page({
       const selectedTemplatePromise = selectedInputTemplate
         ? getSimulationInputTemplate(selectedInputTemplate)
         : Promise.resolve(null);
-      const [conversion, templateList, selectedTemplate] = await Promise.all([
+      const dictionaryPromise = selectedInputTemplate
+        ? Promise.resolve(null)
+        : getSimulationParameterDictionary();
+      const [conversion, templateList, selectedTemplate, dictionary] = await Promise.all([
         convertSimulationInputPayload(content),
         templateListPromise,
         selectedTemplatePromise,
+        dictionaryPromise,
       ]);
 
       const nextEditableParams = selectedTemplate
@@ -3033,7 +3003,9 @@ export function Simulation2Page({
           createBlankManualSimulationParameterDraftFromTemplate(selectedTemplate),
           conversion,
         )
-        : createManualSimulationParameterDraftFromInputPayload(conversion);
+        : dictionary
+          ? createManualSimulationParameterDraftFromInputPayload(conversion, dictionary)
+          : null;
       if (!nextEditableParams) {
         throw {
           code: 'SIMULATION_INPUT_TEMPLATE_MISMATCH',
@@ -3449,8 +3421,6 @@ export function Simulation2Page({
   const showRunProgress = workflow.stage === 'submitting'
     || workflow.stage === 'queued'
     || workflow.stage === 'running';
-  const showParameterReview = workflow.missingFields.length > 0
-    && (workflow.stage === 'draft' || workflow.stage === 'chatting');
   const workflowContextError = workflow.errorDetails ?? workflow.error ?? error;
 
   // 편집 중인 case 와 일치하는 template 상세만 기본값 출처로 쓴다.
@@ -3526,39 +3496,18 @@ export function Simulation2Page({
       displayNickname={displayNickname}
       examplePrompts={examplePrompts}
       isLoading={isLoading}
-      isStartSimulationPending={isStartSimulationPending}
       isAwaitingAssistantResponse={isAwaitingAssistantResponse}
-      workflow={workflow}
-      displayMissingFields={displayMissingFields}
-      needsLlmValidationReview={needsLlmValidationReview}
-      globalError={error}
+      chatSessionId={workflow.chatSessionId}
       input={input}
       onInputChange={setInput}
       currentSession={currentChatSession}
       isBackendActionPending={isBackendActionPending}
-      onShowParameters={() => setWorkbenchTab('parameters')}
       onDeleteSessionStarted={handleSessionDeleteStarted}
       onDeleteSessionFailed={handleSessionDeleteFailed}
       onDeletedSession={handleDeletedSession}
       onRenamedSession={handleRenamedSession}
       onSendMessage={sendMessage}
       onRestoreFailedMessage={restoreFailedMessageDraft}
-      canShowStartSimulationNotice={canShowChatStartSimulationNotice}
-      onStartSimulation={requestSimulationRun}
-      canStopJob={canStopJob}
-      isStopJobDisabled={isStopJobDisabled}
-      stopJobButtonTitle={stopJobButtonTitle}
-      stopJobButtonLabel={stopJobButtonLabel}
-      isCancelJobPending={pendingAction === 'cancel-job'}
-      onStopWorkflow={stopWorkflow}
-      canShowOpenViz={canShowOpenViz}
-      canOpenViz={canOpenViz}
-      openVizButtonTitle={openVizButtonTitle}
-      isOpenVizPending={pendingAction === 'open-viz'}
-      onOpenLatestResultVisualization={openLatestResultVisualization}
-      canCloseViz={canCloseViz}
-      isCloseVizPending={pendingAction === 'close-viz'}
-      onCloseCurrentVisualization={closeCurrentVisualization}
       canRateAssistantMessages={canUseFeedback}
     />
   );
@@ -3929,21 +3878,13 @@ export function Simulation2Page({
             <ChatContextPanel
               simulationId={workflow.simulationId}
               jobId={workflow.jobId}
-              statusLabel={statusLabel}
-              currentStep={workflow.currentStep}
+              statusLabel={statusLabels[workflow.stage] || statusLabels.idle}
               progress={workflow.progress}
               events={workflow.events}
               inputFileContent={workflow.inputFileContent}
               isWorkflowPending={isLoading || isStartSimulationPending || isBackendActionPending}
               showRunProgress={showRunProgress}
-              showParameterReview={showParameterReview}
-              missingFields={displayMissingFields}
-              needsLlmValidationReview={needsLlmValidationReview}
               workflowError={workflowContextError}
-              canStartSimulation={canStartSimulation}
-              isStartSimulationPending={isStartSimulationPending}
-              onStartSimulation={requestSimulationRun}
-              onShowParameters={() => setWorkbenchTab('parameters')}
               canStopJob={canStopJob}
               isStopJobDisabled={isStopJobDisabled}
               stopJobButtonTitle={stopJobButtonTitle}
