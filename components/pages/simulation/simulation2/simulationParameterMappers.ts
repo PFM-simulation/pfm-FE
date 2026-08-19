@@ -2,6 +2,8 @@ import type {
   ManualSimulationAlloyType,
   ManualSimulationParameterValue,
   ReplaceManualSimulationParametersBody,
+  SimulationInputPayloadConversion,
+  SimulationInputPreviewBody,
   SimulationInputTemplateDetail,
   SimulationParameterDictionary,
 } from '@/lib/api/simulations';
@@ -96,6 +98,111 @@ export function createManualSimulationParameterDraft(
     inputTemplateVersion: null,
     parameterDictionaryVersion: dictionary.requestPayload.parameterDictionaryVersion,
     parameters: dictionary.requestPayload.parameters.map(cloneManualParameterValue),
+  };
+}
+
+/**
+ * Creates an unclassified editable draft from a converted AA_PFM_input.TXT.
+ * The conversion endpoint intentionally does not infer template/alloy metadata,
+ * so those fields remain unset until the user chooses a supported case.
+ */
+export function createManualSimulationParameterDraftFromInputPayload(
+  conversion: SimulationInputPayloadConversion,
+): EditableSimulationParameters {
+  return {
+    alloyType: null,
+    inputTemplate: null,
+    inputTemplateVersion: null,
+    parameterDictionaryVersion: conversion.requestPayload.parameterDictionaryVersion,
+    parameters: conversion.requestPayload.parameters.map(cloneManualParameterValue),
+  };
+}
+
+/**
+ * Applies converted runtime literals to a selected template only when the
+ * dictionary version, order, and public identities are exactly compatible.
+ */
+export function applySimulationInputPayloadToTemplateDraft(
+  templateDraft: EditableSimulationParameters,
+  conversion: SimulationInputPayloadConversion,
+): EditableSimulationParameters | null {
+  if (
+    templateDraft.parameterDictionaryVersion
+      !== conversion.requestPayload.parameterDictionaryVersion
+    || !haveSameManualParameterIdentities(
+      templateDraft.parameters,
+      conversion.requestPayload.parameters,
+    )
+  ) {
+    return null;
+  }
+
+  return {
+    ...templateDraft,
+    parameters: conversion.requestPayload.parameters.map(cloneManualParameterValue),
+  };
+}
+
+/**
+ * Preserves an imported/edited payload while assigning a supported template.
+ * This is used after a file is imported before the template is selected.
+ */
+export function applyManualParameterValuesToTemplateDraft(
+  templateDraft: EditableSimulationParameters,
+  sourceDraft: EditableSimulationParameters,
+): EditableSimulationParameters | null {
+  if (
+    templateDraft.parameterDictionaryVersion !== sourceDraft.parameterDictionaryVersion
+    || !haveSameManualParameterIdentities(templateDraft.parameters, sourceDraft.parameters)
+  ) {
+    return null;
+  }
+
+  return {
+    ...templateDraft,
+    parameters: sourceDraft.parameters.map(cloneManualParameterValue),
+  };
+}
+
+function createSimulationInputPreviewName(simulationTitle: string | null): string {
+  const asciiName = (simulationTitle ?? '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^A-Za-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  const prefixedName = /^[A-Za-z]/.test(asciiName)
+    ? asciiName
+    : `PFM_${asciiName}`;
+  const boundedName = prefixedName.slice(0, 50).replace(/_+$/g, '');
+
+  return boundedName || 'PFM_preview';
+}
+
+/**
+ * Builds the public Lab renderer request from the current canonical editor
+ * snapshot. MPI defaults to live worker selection and is not inferred here.
+ */
+export function buildSimulationInputPreviewBody(
+  params: EditableSimulationParameters,
+  options: {
+    simulationTitle: string | null;
+    tdbFile?: string | null;
+    mpiNodes?: string[];
+  },
+): SimulationInputPreviewBody | null {
+  if (!params.alloyType || !params.inputTemplate || !params.parameterDictionaryVersion) {
+    return null;
+  }
+
+  return {
+    simulationName: createSimulationInputPreviewName(options.simulationTitle),
+    alloyType: params.alloyType,
+    inputTemplate: params.inputTemplate,
+    inputTemplateVersion: params.inputTemplateVersion,
+    tdbFile: options.tdbFile ?? null,
+    parameterDictionaryVersion: params.parameterDictionaryVersion,
+    parameters: params.parameters.map(cloneManualParameterValue),
+    mpiNodes: options.mpiNodes ? [...options.mpiNodes] : [],
   };
 }
 

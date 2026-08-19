@@ -56,6 +56,14 @@ export interface EditableSimulationParameters {
   parameters: ManualSimulationParameterValue[];
 }
 
+/** UI-only summary; the uploaded source document itself is never persisted. */
+export interface SimulationInputPayloadImportViewModel {
+  fileName: string;
+  mappedParameterCount: number;
+  parameterCount: number;
+  unmappedInputNames: string[];
+}
+
 export interface SimulationWarning {
   field?: string;
   message: string;

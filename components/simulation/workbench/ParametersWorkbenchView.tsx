@@ -1,9 +1,10 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
+  FileUp,
   Loader2,
   MessageSquareText,
   Play,
@@ -17,6 +18,7 @@ import { Button } from '@/components/ui/button';
 interface ParametersWorkbenchViewProps {
   parameterPanel: ReactNode;
   inputFileCard: ReactNode;
+  inputPayloadImportError: ReactNode;
   hasParameters: boolean;
   canStartSimulation: boolean;
   isLoading: boolean;
@@ -26,12 +28,14 @@ interface ParametersWorkbenchViewProps {
   runBlockedReason?: string;
   onStartSimulation: () => void | Promise<void>;
   onCreateManualDraft: () => void | Promise<void>;
+  onImportInputPayloadFile: (file: File) => void | Promise<void>;
   onShowChat: () => void;
 }
 
 export function ParametersWorkbenchView({
   parameterPanel,
   inputFileCard,
+  inputPayloadImportError,
   hasParameters,
   canStartSimulation,
   isLoading,
@@ -41,9 +45,11 @@ export function ParametersWorkbenchView({
   runBlockedReason,
   onStartSimulation,
   onCreateManualDraft,
+  onImportInputPayloadFile,
   onShowChat,
 }: ParametersWorkbenchViewProps) {
   const { t } = useOptionalLanguage();
+  const inputPayloadFileRef = useRef<HTMLInputElement>(null);
   const blockedReason = runBlockedReason || (isEditing
     ? t('simulation2.parameters.runBlockedUnsaved')
     : missingFields.length > 0
@@ -80,7 +86,7 @@ export function ParametersWorkbenchView({
               <p className="mt-1 max-w-md text-sm leading-6 text-[var(--pfm-text-muted,#5d6b7c)]">
                 {t('simulation2.parameters.emptyDescription')}
               </p>
-              <div className="mt-4 flex w-full max-w-sm flex-col gap-2 sm:flex-row sm:justify-center">
+              <div className="mt-4 flex w-full max-w-xl flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-center">
                 <Button
                   type="button"
                   className="min-h-11 bg-[var(--pfm-primary,#07539a)] font-semibold text-white hover:brightness-95"
@@ -89,6 +95,28 @@ export function ParametersWorkbenchView({
                 >
                   <SlidersHorizontal className="mr-2 h-4 w-4" aria-hidden="true" />
                   {t('simulation2.parameters.manualStart')}
+                </Button>
+                <input
+                  ref={inputPayloadFileRef}
+                  type="file"
+                  accept=".txt,text/plain"
+                  className="sr-only"
+                  disabled={isLoading}
+                  onChange={(event) => {
+                    const file = event.currentTarget.files?.[0];
+                    event.currentTarget.value = '';
+                    if (file) void onImportInputPayloadFile(file);
+                  }}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-11 border-[var(--pfm-border,#d9e2ec)]"
+                  disabled={isLoading}
+                  onClick={() => inputPayloadFileRef.current?.click()}
+                >
+                  <FileUp className="mr-2 h-4 w-4" aria-hidden="true" />
+                  {t('simulation2.parameters.inputFileSelect')}
                 </Button>
                 <Button
                   type="button"
@@ -100,6 +128,11 @@ export function ParametersWorkbenchView({
                   {t('simulation2.tabs.chat')}
                 </Button>
               </div>
+              {inputPayloadImportError && (
+                <div className="mt-4 w-full max-w-xl text-left">
+                  {inputPayloadImportError}
+                </div>
+              )}
             </div>
           )}
         </div>

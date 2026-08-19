@@ -67,6 +67,12 @@ const ERROR_TITLES: Record<string, string> = {
   VALIDATION_ERROR: '수정이 필요한 파라미터가 있습니다',
   CONFLICT: '현재 상태에서는 수행할 수 없습니다',
   UPSTREAM_LAB_ERROR: '랩서버 요청에 실패했습니다',
+  SIMULATION_INPUT_FILE_NAME_INVALID: '입력 파일을 확인해주세요',
+  SIMULATION_INPUT_FILE_ENCODING_INVALID: '입력 파일을 확인해주세요',
+  SIMULATION_INPUT_TEMPLATE_MISMATCH: '입력 템플릿을 확인해주세요',
+  SIMULATION_INPUT_VALIDATION_ERROR: '입력 파일을 확인해주세요',
+  LAB_SIMULATION_INPUT_CONVERSION_UNAVAILABLE: '입력 파일 변환 서비스에 연결할 수 없습니다',
+  UPSTREAM_LAB_CONTRACT_ERROR: '입력 파일 변환 결과를 확인할 수 없습니다',
   UPSTREAM_REQUEST_ERROR: '결과 정보를 불러오지 못했습니다',
   CONFIGURATION_ERROR: '환경 설정이 필요합니다',
   UNKNOWN_ERROR: '요청을 처리하지 못했습니다',
@@ -149,7 +155,14 @@ function getCategory(code: string, status?: number): ApiErrorCategory {
   if (code === 'NOT_FOUND' || status === 404) return 'notFound';
   if (code === 'VALIDATION_ERROR' || status === 422) return 'validation';
   if (code === 'CONFLICT' || status === 409) return 'conflict';
-  if (code === 'UPSTREAM_LAB_ERROR' || code === 'UPSTREAM_REQUEST_ERROR' || status === 502) return 'upstream';
+  if (
+    code === 'UPSTREAM_LAB_ERROR'
+    || code === 'LAB_SIMULATION_INPUT_CONVERSION_UNAVAILABLE'
+    || code === 'UPSTREAM_LAB_CONTRACT_ERROR'
+    || code === 'UPSTREAM_REQUEST_ERROR'
+    || status === 502
+    || status === 503
+  ) return 'upstream';
   return 'unknown';
 }
 

@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  FileUp,
 } from 'lucide-react';
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
@@ -35,6 +36,7 @@ import { cn } from '@/lib/utils';
 
 import type {
   EditableSimulationParameters,
+  SimulationInputPayloadImportViewModel,
   WorkflowState,
 } from './workflowTypes';
 import {
@@ -140,6 +142,8 @@ interface ParameterPanelProps {
   /** 상위 workflow가 현재 simulation row의 snapshot 저장을 허용하는지 여부. */
   canSave?: boolean;
   validationErrorDetails: WorkflowState['errorDetails'] | null;
+  inputPayloadImportResult?: SimulationInputPayloadImportViewModel | null;
+  inputPayloadImportErrorDetails?: WorkflowState['errorDetails'] | null;
   displayMissingFields: string[];
   isLoading: boolean;
   /** Job 상태 또는 immutable terminal snapshot 때문에 모든 파라미터 입력을 잠그는지 여부. */
@@ -149,6 +153,7 @@ interface ParameterPanelProps {
   onTdbFileChange?: (tdbFile: string | null) => void;
   onCreateBlankParameters: () => void | Promise<void>;
   onImportHistoricalParameters: () => void;
+  onImportInputPayloadFile: (file: File) => void | Promise<void>;
   onParameterValueChange: (
     parameterName: string,
     occurrence: number,
@@ -178,6 +183,8 @@ export function ParameterPanel({
   hasUnsavedChanges,
   canSave = true,
   validationErrorDetails,
+  inputPayloadImportResult = null,
+  inputPayloadImportErrorDetails = null,
   displayMissingFields,
   isLoading,
   isSubmissionLocked = false,
@@ -186,12 +193,14 @@ export function ParameterPanel({
   onTdbFileChange,
   onCreateBlankParameters,
   onImportHistoricalParameters,
+  onImportInputPayloadFile,
   onParameterValueChange,
   onParameterListValueChange,
   onSaveParameters,
 }: ParameterPanelProps) {
   const { language, t } = useOptionalLanguage();
   const fieldIdPrefix = useId();
+  const inputPayloadFileRef = useRef<HTMLInputElement>(null);
   const lastAutoFocusedTemplateRef = useRef<string | null>(null);
   const phaseCalculationRequestRef = useRef(0);
   const listParameterNamesRef = useRef(new Set<string>());
@@ -235,7 +244,8 @@ export function ParameterPanel({
     : editableParams.inputTemplate ?? '';
   const hasTemplate = !!editableParams.inputTemplate;
   const shouldShowParameterFields = hasTemplate
-    || (isBlankTemplateSelected && editableParams.parameters.length > 0);
+    || ((isBlankTemplateSelected || !!inputPayloadImportResult)
+      && editableParams.parameters.length > 0);
   const parameterGroups = groupParametersByCategory(editableParams.parameters);
   const compositionValidationError = validateWeightFractionLiterals(
     expandLegacyWeightFractionValues(
@@ -247,6 +257,7 @@ export function ParameterPanel({
   const templateLabel = language === 'ko' ? '입력 템플릿' : 'Input template';
   const alloyTypeLabel = language === 'ko' ? '합금 계열' : 'Alloy family';
   const templateChoiceHelpId = `${fieldIdPrefix}-template-choice-help`;
+  const inputPayloadHelpId = `${fieldIdPrefix}-input-payload-help`;
   const tdbFileHelpId = `${fieldIdPrefix}-tdb-file-help`;
   const saveBlockedReasonId = `${fieldIdPrefix}-save-blocked-reason`;
   const tdbFileDefaultOptionLabel = templateDefaultTdbFile
@@ -343,6 +354,11 @@ export function ParameterPanel({
       return;
     }
     void onInputTemplateChange(value);
+  };
+
+  const handleInputPayloadFileChange = (file: File | undefined) => {
+    if (!file) return;
+    void onImportInputPayloadFile(file);
   };
 
   const focusFirstParameterForTemplate = (
@@ -470,6 +486,68 @@ export function ParameterPanel({
                     ? t('simulation2.parameters.tdbFileLoading')
                     : t('simulation2.parameters.tdbFileHelp')}
               </p>
+            </div>
+          )}
+        </div>
+
+        <div className="grid gap-3 rounded-[var(--pfm-radius-control,0.5rem)] border border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface-subtle,#f7f9fc)] p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-[var(--pfm-text,#0f172a)]">
+              {t('simulation2.parameters.inputFileTitle')}
+            </p>
+            <p id={inputPayloadHelpId} className="mt-1 text-xs leading-5 text-[var(--pfm-text-muted,#5d6b7c)]">
+              {t('simulation2.parameters.inputFileHelp')}
+            </p>
+          </div>
+          <input
+            ref={inputPayloadFileRef}
+            type="file"
+            accept=".txt,text/plain"
+            className="sr-only"
+            disabled={isLoading || isSubmissionLocked}
+            aria-describedby={inputPayloadHelpId}
+            onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = '';
+              handleInputPayloadFileChange(file);
+            }}
+          />
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-10 shrink-0"
+            disabled={isLoading || isSubmissionLocked}
+            onClick={() => inputPayloadFileRef.current?.click()}
+          >
+            <FileUp className="mr-2 h-4 w-4" aria-hidden="true" />
+            {isLoading
+              ? t('simulation2.parameters.inputFileImporting')
+              : t('simulation2.parameters.inputFileSelect')}
+          </Button>
+
+          {inputPayloadImportResult && (
+            <div className="min-w-0 rounded-[var(--pfm-radius-control,0.5rem)] border border-[color:color-mix(in_srgb,var(--pfm-status-success,#166a4f)_30%,transparent)] bg-[var(--pfm-status-success-soft,#e7f6ef)] px-3 py-2 text-xs leading-5 text-[var(--pfm-status-success,#166a4f)] sm:col-span-2" role="status">
+              <p className="font-semibold break-all">{inputPayloadImportResult.fileName}</p>
+              <p>
+                {language === 'ko'
+                  ? `${inputPayloadImportResult.parameterCount}개 파라미터 중 ${inputPayloadImportResult.mappedParameterCount}개 값을 불러왔습니다.`
+                  : `Imported ${inputPayloadImportResult.mappedParameterCount} values across ${inputPayloadImportResult.parameterCount} parameters.`}
+              </p>
+              {!hasTemplate && (
+                <p className="mt-1">{t('simulation2.parameters.inputFileNeedsTemplate')}</p>
+              )}
+              {inputPayloadImportResult.unmappedInputNames.length > 0 && (
+                <p className="mt-1 break-words">
+                  {t('simulation2.parameters.inputFileUnmapped')}: {' '}
+                  {inputPayloadImportResult.unmappedInputNames.join(', ')}
+                </p>
+              )}
+            </div>
+          )}
+
+          {inputPayloadImportErrorDetails && (
+            <div className="min-w-0 sm:col-span-2">
+              <ApiErrorNotice error={inputPayloadImportErrorDetails} compact />
             </div>
           )}
         </div>

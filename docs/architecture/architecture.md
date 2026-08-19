@@ -10,7 +10,7 @@
 
 - CMSL 연구실 공개 사이트와 CMS 콘텐츠 조회
 - PFM 계정 신청, 로그인, 이메일 인증, 비밀번호 재설정
-- 채팅 기반/수동 파라미터 기반 시뮬레이션 작성과 실행
+- 채팅 기반/수동 입력/`AA_PFM_input.txt` 변환 기반 시뮬레이션 작성과 실행
 - Job 실시간 모니터링, 결과 탐색, VTK 시각화와 파생 결과 생성
 - 관리자용 계정, 사용자, 시뮬레이션, CMS, 피드백 시트 관리
 - 로컬 또는 Vercel Python 런타임을 이용한 PyCalphad 가능한 상 계산
@@ -177,6 +177,7 @@ TanStack Query는 관리자, 실험 dashboard, node monitoring처럼 cache/refet
 | 외부 시스템 | Adapter/진입점 | 계약과 실패 경계 |
 | --- | --- | --- |
 | PFM API server | `lib/api/*` → `lib/apiClient.ts` → `/api/v1/*` | 외부 명세 기준, proxy 500/502 정규화 |
+| Lab input preview renderer | `previewSimulationInput` → `POST /api/v1/simulation-input-previews` | 저장된 canonical parameter와 실행 옵션으로 `AA_PFM_input.TXT`를 읽기 전용 렌더링; Job/file lifecycle 없음 |
 | Job monitor HTTP polling | `useJobMonitorSession.ts` → `lib/api/jobs.ts` | events/detail snapshot을 3초 간격으로 조회 |
 | Visualization WebSocket | `lib/api/visualizations.ts` | 직접 WSS, viewer HTTP 경로와 분리 |
 | Lab health | `/api/health` | 5초 timeout, JSON object가 아니면 502 |

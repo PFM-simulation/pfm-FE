@@ -1457,6 +1457,177 @@ Error:
 - `UPSTREAM_LAB_ERROR`: Lab 입력 템플릿 상세 조회 실패
 - `UPSTREAM_LAB_CONTRACT_ERROR`: Lab 상세 응답 shape, identity 또는 버전 불변식 위반
 
+## POST /api/v1/simulation-input-previews
+
+설명:
+Lab simulation create와 동일한 JSON 계약을 공개 Lab Gateway에 전달하고, 실제 생성될 UTF-8 `AA_PFM_input.TXT` 전체 원문을 미리보기한다. Job, staging directory, input file, build process 또는 lifecycle 상태를 생성하거나 저장하지 않는다.
+
+Request Header:
+- `Authorization: Bearer {accessToken}` (`string`, optional): JWT 로그인 인증. `X-API-Key`가 유효하지 않으면 필수다.
+- `X-API-Key: {apiKey}` (`string`, optional): `API_SERVER_API_KEY`와 일치하는 고정 API Key. 설정값이 비어 있으면 비활성화되며 JWT 로그인이 필수다.
+
+Response Header:
+- `X-New-Access-Token` (`string`, optional): Bearer JWT로 인증한 경우에만 갱신된 access token을 반환한다. API Key 인증에는 발급하지 않는다.
+
+Request Path:
+- 없음
+
+Request Query:
+- 없음
+
+Request Body:
+
+```json
+{
+  "simulationName": "AlSi_preview01",
+  "alloyType": "aluminum",
+  "inputTemplate": "alsi_dendritic",
+  "inputTemplateVersion": "b74186a21a2c9db540af653b3e77ccf7758a8d92a90350435df6434193c74d91",
+  "tdbFile": "Al2022_GIGA_pycalphad.TXT",
+  "parameterDictionaryVersion": "77419e3db93efc6ca997d8d364008e7c82afb1080c305547cf5a0f60a45f733d",
+  "parameters": [
+    {
+      "parameterName": "Cooling rate",
+      "occurrence": 1,
+      "value": "-20.0D0"
+    }
+  ],
+  "mpiNodes": []
+}
+```
+
+Request Fields:
+- `simulationName` (`string`, required): `^[A-Za-z][A-Za-z0-9_]*$`, 1~50자. 미리보기는 이름 중복을 조회하거나 예약하지 않는다.
+- `alloyType` (`string`, optional, default `aluminum`): `aluminum` 또는 `ndfeb`.
+- `inputTemplate` (`string`, required): 공식 7개 case 중 하나이며 `alloyType`과 일치해야 한다.
+- `inputTemplateVersion` (`string|null`, optional, default `null`): 제공 시 선택 template raw bytes의 64자리 lowercase SHA-256 precondition token.
+- `tdbFile` (`string|null`, optional, default `null`): current Lab TDB catalog의 exact 파일명. `null`이면 template 기본 TDB를 사용한다.
+- `parameterDictionaryVersion` (`string`, required): current Lab dictionary의 64자리 lowercase SHA-256.
+- `parameters` (`array`, required, 최대 1000개): 일부 또는 전체 public parameter identity. 빈 배열도 허용한다.
+- `parameters[].parameterName` (`string`, required): dictionary가 반환한 exact public label.
+- `parameters[].occurrence` (`integer`, required): 같은 label을 구분하는 1-based identity.
+- `parameters[].value` (`string|null`, required): `null`이면 template 값을 유지하고, non-null이면 변환하지 않은 runtime literal을 overlay한다.
+- `mpiNodes` (`array<string>`, optional, default `[]`): 비어 있으면 Lab의 live worker 자동 선택을 사용한다.
+
+Response `200 OK`:
+
+```json
+{
+  "preview": "! rendered AA_PFM_input.TXT\nCOOLRATE=-20.0D0\n"
+}
+```
+
+Response Fields:
+- `preview`: 요청이 생성할 UTF-8 `AA_PFM_input.TXT` 전체 문자열. 선택 template, non-null parameter overlay/append와 provenance comment를 포함한다.
+
+현재 구현 규칙:
+- Controller는 인증과 DTO 전달만 처리하고 `WorkbenchSimulationInputConversionService`가 공개 DTO를 Lab snake_case `SimulationRequest`로 변환한다.
+- `LabServerGateway`는 공개 Lab Gateway `POST /api/v1/simulation-input-previews`에 Gateway API Key를 포함해 실제 호출한다. Timeout은 30초다.
+- 이 Lab endpoint는 DB·파일·작업 상태를 변경하지 않는 read-only rendering이므로 설정된 안전한 조회 재시도 정책을 사용한다. Preview 성공 후 실제 create는 source와 validation을 다시 수행한다.
+- `preview` 원문과 `parameters[].value`는 운영 로그 request/response summary에 남기지 않는다. 로그에는 case/family/version, parameter 개수, non-null 값 개수와 MPI node 개수만 기록한다.
+- API 서버는 Lab 성공 응답이 정확히 `preview:string` 한 필드인지 검증한다.
+
+Status Code:
+- `200`: Lab 렌더링 및 응답 계약 검증 성공
+- `401`: API 서버 인증 실패
+- `422`: 공개 DTO 검증 실패 또는 Lab의 template/version/identity/literal/runtime 검증 실패
+- `502`: Lab 호출 실패 또는 미리보기 성공 응답 계약 불일치
+- `503`: Lab 연결 실패, timeout 또는 Lab `503`
+
+Error:
+- `UNAUTHORIZED`: API 서버 인증 실패
+- `SIMULATION_INPUT_VALIDATION_ERROR`: Lab이 요청 내용을 `422`로 거부
+- `LAB_SIMULATION_INPUT_CONVERSION_UNAVAILABLE`: Lab 입력 변환 기능에 일시적으로 연결할 수 없음
+- `UPSTREAM_LAB_ERROR`: 그 밖의 Lab 미리보기 호출 실패
+- `UPSTREAM_LAB_CONTRACT_ERROR`: Lab 성공 응답이 exact 미리보기 계약과 다름
+
+## POST /api/v1/simulation-input-payloads
+
+설명:
+UTF-8 `AA_PFM_input.TXT` 전체 원문을 current Lab parameter dictionary의 public identity 배열로 변환한다. 파일만으로 확정할 수 없는 simulation 이름, template, alloy family, TDB 또는 MPI metadata는 추정하지 않는다.
+
+Request Header:
+- `Authorization: Bearer {accessToken}` (`string`, optional): JWT 로그인 인증. `X-API-Key`가 유효하지 않으면 필수다.
+- `X-API-Key: {apiKey}` (`string`, optional): `API_SERVER_API_KEY`와 일치하는 고정 API Key. 설정값이 비어 있으면 비활성화되며 JWT 로그인이 필수다.
+
+Response Header:
+- `X-New-Access-Token` (`string`, optional): Bearer JWT로 인증한 경우에만 갱신된 access token을 반환한다. API Key 인증에는 발급하지 않는다.
+
+Request Path:
+- 없음
+
+Request Query:
+- 없음
+
+Request Body:
+
+```json
+{
+  "content": "! AA_PFM_input.TXT\nCOOLRATE=-20.0D0\n"
+}
+```
+
+Request Fields:
+- `content` (`string`, required): 변환할 UTF-8 `AA_PFM_input.TXT` 전체 문자열. `null`과 미정의 추가 top-level field는 허용하지 않는다.
+
+Response `200 OK`:
+
+```json
+{
+  "dictionaryVersion": "77419e3db93efc6ca997d8d364008e7c82afb1080c305547cf5a0f60a45f733d",
+  "parameterCount": 143,
+  "requestPayload": {
+    "parameterDictionaryVersion": "77419e3db93efc6ca997d8d364008e7c82afb1080c305547cf5a0f60a45f733d",
+    "parameters": [
+      {
+        "parameterName": "Cooling rate",
+        "occurrence": 1,
+        "value": "-20.0D0"
+      },
+      {
+        "parameterName": "Alloy element",
+        "occurrence": 1,
+        "value": null
+      }
+    ]
+  },
+  "unmappedInputNames": [
+    "LATENT_HEAR_FACTOR"
+  ]
+}
+```
+
+Response Fields:
+- `dictionaryVersion`: 변환 시점 current dictionary의 64자리 lowercase SHA-256.
+- `parameterCount`: current dictionary 전체 identity 개수이며 `requestPayload.parameters.length`와 같다.
+- `requestPayload.parameterDictionaryVersion`: 최상위 `dictionaryVersion`과 같은 값.
+- `requestPayload.parameters`: current dictionary 전체 ordered identity 배열. 입력의 active last assignment는 exact runtime literal이고 파일에 없는 identity는 `null`이다.
+- `requestPayload.parameters[].parameterName`: current dictionary의 exact public label.
+- `requestPayload.parameters[].occurrence`: 같은 label을 구분하는 1-based identity.
+- `requestPayload.parameters[].value`: 변환한 exact runtime literal 또는 `null`.
+- `unmappedInputNames`: current dictionary에 없는 active actual input 이름 목록. Create body에 직접 넣을 수 있는 key가 아니다.
+
+현재 구현 규칙:
+- `WorkbenchSimulationInputConversionService`는 Lab snake_case 응답을 camelCase 공개 DTO로 변환하면서 exact root/nested shape, 두 dictionary version 일치, 양수 count와 배열 길이 일치, identity 중복, runtime literal, 미매핑 이름 목록을 검증한다.
+- 배열 순서, `(parameterName, occurrence)` identity와 `string|null` 값은 Lab 응답 그대로 보존한다. API 서버는 actual input name을 유사도나 alias로 추정하지 않는다.
+- `LabServerGateway`는 공개 Lab Gateway `POST /api/v1/simulation-input-payloads`에 Gateway API Key를 포함해 실제 호출한다. Timeout은 30초다.
+- 이 변환은 DB·파일·작업 상태를 변경하지 않으므로 설정된 안전한 조회 재시도 정책을 사용한다.
+- 요청 `content`, 변환된 parameter 값, `unmappedInputNames`는 운영 로그 summary에 남기지 않는다. 로그에는 입력 UTF-8 byte 크기와 응답 dictionary version/count만 기록한다.
+
+Status Code:
+- `200`: Lab 변환 및 응답 계약 검증 성공
+- `401`: API 서버 인증 실패
+- `422`: 공개 DTO 검증 실패 또는 Lab의 assignment/literal 해석 실패
+- `502`: Lab 호출 실패 또는 변환 성공 응답 계약 불일치
+- `503`: Lab 연결 실패, timeout 또는 Lab `503`
+
+Error:
+- `UNAUTHORIZED`: API 서버 인증 실패
+- `SIMULATION_INPUT_VALIDATION_ERROR`: Lab이 입력 원문을 `422`로 거부
+- `LAB_SIMULATION_INPUT_CONVERSION_UNAVAILABLE`: Lab 입력 변환 기능에 일시적으로 연결할 수 없음
+- `UPSTREAM_LAB_ERROR`: 그 밖의 Lab 역변환 호출 실패
+- `UPSTREAM_LAB_CONTRACT_ERROR`: Lab 성공 응답의 version/count/identity/literal 계약이 올바르지 않음
+
 ## GET /api/v1/thermodynamic-databases
 
 설명:

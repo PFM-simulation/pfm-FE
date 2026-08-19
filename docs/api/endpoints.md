@@ -64,6 +64,8 @@
 | Method | URL | Auth | 설명 |
 | --- | --- | --- | --- |
 | GET | `/api/v1/simulation-parameter-dictionary` | PFM auth | Lab parameter dictionary |
+| POST | `/api/v1/simulation-input-payloads` | PFM auth | UTF-8 `AA_PFM_input.txt` 원문을 현재 parameter dictionary payload로 변환 |
+| POST | `/api/v1/simulation-input-previews` | PFM auth | Canonical parameter payload를 실제 UTF-8 `AA_PFM_input.TXT` 원문으로 읽기 전용 렌더링 |
 | GET | `/api/v1/simulation-input-templates` | PFM auth | 입력 template 목록 |
 | GET | `/api/v1/simulation-input-templates/{inputTemplate}` | PFM auth | 입력 template 상세 |
 | GET | `/api/v1/thermodynamic-databases` | PFM auth | TDB 목록 |
@@ -74,7 +76,7 @@
 | GET | `/api/v1/simulations/{simulationId}` | PFM auth | Simulation 상세 |
 | PATCH | `/api/v1/simulations/{simulationId}` | PFM auth | Title 또는 legacy draft 갱신 |
 | PUT | `/api/v1/simulations/{simulationId}/parameters` | PFM auth | Canonical manual parameter 교체 |
-| GET | `/api/v1/simulations/{simulationId}/input-preview` | PFM auth | 현재 Simulation에 저장된 사용자 parameter 기반 `lab-simulation-request.json` preview. Parameters 화면은 historical `/jobs/{jobId}/input`을 대신 사용하지 않음 |
+| GET | `/api/v1/simulations/{simulationId}/input-preview` | PFM auth | 현재 Simulation의 backend outbound JSON snapshot인 `lab-simulation-request.json` preview. 관리자 상세 화면 전용이며 Parameters 화면은 사용하지 않음 |
 
 ### Job
 

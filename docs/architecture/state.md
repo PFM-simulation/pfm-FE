@@ -204,11 +204,17 @@ POST create가 timeout/network failure로 끝나 resource 생성 여부를 모�
 ### `pfm-draft-store-v1` (`sessionStorage`, version 5)
 
 - chat input: session ID별 저장, 새 session은 `__new-chat-session__`
-- recent simulation file: generated input 또는 result excerpt
+- recent simulation file: `POST /simulation-input-previews`가 렌더링한
+  `AA_PFM_input.TXT` generated input 또는 result excerpt
 - recent content: 길이 1 MiB 이하만 원문 저장, 초과하면 metadata/길이만 저장
 - uncertain Job submission: simulation ID와 요청 전 known Job IDs
 - uncertain visualization create: result ID
 - TTL: 12시간; cleanup action 실행 시 만료 chat/recent file 제거
+
+수동 parameter의 `inputFileContent`는 저장된 canonical snapshot과 현재 TDB에서
+렌더링한 transient `AA_PFM_input.TXT` 원문이다. 편집 또는 TDB 변경 시 즉시
+무효화하고 POST renderer 성공 후 교체한다. 이 값은 Simulation/Job entity가 아니며,
+renderer 요청은 Job, staging directory 또는 server file lifecycle을 만들지 않는다.
 
 ### `pfm-parameter-draft-store-v1` (`localStorage`, version 4)
 
@@ -217,6 +223,9 @@ POST create가 timeout/network failure로 끝나 resource 생성 여부를 모�
 - TTL: 12시간
 - temporary key의 draft를 생성된 simulation ID로 이동 가능
 - version 4 이전 draft는 parameter value 의미가 달라 migration 시 폐기
+- `AA_PFM_input.txt`를 불러온 경우 원본 content는 저장하지 않고, API가 변환한
+  current dictionary의 `parameterName`/`occurrence`/`value`만 기존 parameter draft에 저장
+- 파일명, 미매핑 입력명과 import 성공/오류 상태는 현재 화면의 transient view state이며 저장하지 않음
 
 ### VTK cache
 
