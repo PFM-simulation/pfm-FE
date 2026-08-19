@@ -208,7 +208,7 @@ const translations: Record<Language, Record<string, string>> = {
     'simulation2.context.activePane': 'Active pane',
     'simulation2.context.viewerTools': 'Viewer tools',
     'simulation2.context.viewerToolsEmpty': 'Open a completed result to show color map, range, probe, profile, stats, and export tools.',
-    'simulation2.electricPotential.convert': 'Analyze electrochemical potential',
+    'simulation2.electricPotential.convert': 'Convert Electro Chemical Potential',
     'simulation2.electricPotential.restorePreviousField': 'Restore previous field',
     'simulation2.electricPotential.failed': 'Electrochemical potential analysis failed',
     'simulation2.electricPotential.loadedField': 'Electrochemical potential field:',
