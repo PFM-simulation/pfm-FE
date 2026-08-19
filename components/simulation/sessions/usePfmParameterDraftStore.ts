@@ -54,6 +54,7 @@ function isPersistedManualParameter(value: unknown): boolean {
     && value.inputName.length > 0
     && typeof value.actualInputName === 'string'
     && value.actualInputName.length > 0
+    && value.actualInputName.toUpperCase() === value.inputName
     && (typeof value.parameterLabel === 'string' || value.parameterLabel === null)
     && typeof value.parameterName === 'string'
     && value.parameterName.length > 0
@@ -106,8 +107,8 @@ function migrateParameterDrafts(
   persistedState: unknown,
   version: number,
 ): Partial<PfmParameterDraftStoreState> {
-  // Version 6 adds the source-spelling field now required by Lab. Older drafts
-  // cannot reconstruct it safely from the uppercase canonical identity.
+  // Version 6 adds the dictionary-provided exact runtime spelling. Older drafts
+  // cannot recover mixed-case names safely without the live dictionary.
   if (version < 6) return { parameterDrafts: {} };
 
   if (!isRecord(persistedState) || !isRecord(persistedState.parameterDrafts)) {

@@ -77,8 +77,8 @@ Simulation2Page
 | `workflowMappers.ts` | backend simulation/job status와 WS message를 workflow로 변환 |
 | `workflowHelpers.ts` | 저장 가능 조건, error/warning 표시 모델, polling 상수 |
 | `useJobMonitorSession.ts` | Job WS + polling fallback, cleanup, stale response 방지 |
-| `ChatPanel.tsx` | chat message 입력/전송/feedback, assistant 응답 대기, parameter 검토 안내와 simulation action/status UI 표시 |
-| `ChatContextPanel.tsx` | 우측 sidebar에서 simulation status/progress/events/error, parameter review, rendered `AA_PFM_input.TXT` 읽기 전용 미리보기와 실행·중지·결과 action 표시 |
+| `ChatPanel.tsx` | chat message 입력/전송/feedback과 assistant 응답 대기 UI만 표시 |
+| `ChatContextPanel.tsx` | 우측 sidebar에서 simulation status/progress/events/error, rendered `AA_PFM_input.TXT` 읽기 전용 미리보기와 진행 중 작업 중지·결과 action 표시. Parameter 검토·수정과 새 simulation 실행 action은 소유하지 않음 |
 | `ParameterPanel.tsx` | manual parameter editing, 서버 canonical phase 표시, 명시적 PyCalphad 재계산, `AA_PFM_input.txt` 선택과 변환 결과 표시 UI |
 | `GeneratedInputFileCard.tsx` | rendered `AA_PFM_input.TXT` text disclosure와 browser download UI |
 | `PreRunReviewDialog.tsx` | 제출 전 title/description/MPI/TDB 검토 view model |
@@ -120,15 +120,15 @@ Viewer는 backend visualization session과 별개로 result field content를 직
 | FastAPI 422 detail | `lib/apiClient.ts` | `ApiError`의 validation fields |
 | Simulation detail | `lib/api/simulations.ts` | `parameters`가 object가 아니면 `{}`로 정규화 |
 | Simulation/Job status | `workflowMappers.ts` | `WorkflowStage` |
-| `AA_PFM_input.txt` conversion | `lib/api/simulations.ts`, `simulationParameterMappers.ts` | 현재 dictionary identity를 보존한 editable parameter draft; template/alloy/TDB/MPI는 별도 선택 |
-| `AA_PFM_input.TXT` preview | `lib/api/simulations.ts`, `simulationParameterMappers.ts` | 저장된 canonical parameter와 실행 옵션을 renderer request로 변환하고 응답 text를 그대로 표시·다운로드 |
+| `AA_PFM_input.txt` conversion | `lib/api/simulations.ts`, `simulationParameterMappers.ts` | 변환 값에 선택 template 또는 live dictionary의 exact `actualInputName`을 결합한 editable draft; template/alloy/TDB/MPI는 별도 선택 |
+| `AA_PFM_input.TXT` preview | `lib/api/simulations.ts`, `simulationParameterMappers.ts` | canonical `inputName`과 exact runtime 철자를 포함한 parameter 및 실행 옵션을 renderer request로 변환하고 응답 text를 그대로 표시·다운로드 |
 | Job detail/event HTTP snapshot | `workflowMappers.ts` | status/current step/error hint |
 | CMS content DTO | public/board page boundary | resource-specific display record |
 | TDB capabilities | `lib/api/phaseCalculator.ts` | calculator database definition |
 | VTK content DTO | `results.ts`, `resultDerivedOutputs.ts` | root/piece content와 viewer shape |
 | API error | `lib/api/errors.ts`, workflow helper | 사용자 메시지, retry/category, 안전한 details |
 
-변환 후에도 원 계약을 잃으면 안 된다. 특히 Lab parameter 이름, root/piece file 역할, nullable timestamps, enum 값은 임의로 바꾸지 않는다.
+변환 후에도 원 계약을 잃으면 안 된다. 특히 canonical `inputName`과 exact `actualInputName`, root/piece file 역할, nullable timestamps, enum 값은 임의로 바꾸지 않는다.
 
 ## 상태 소유 규칙
 

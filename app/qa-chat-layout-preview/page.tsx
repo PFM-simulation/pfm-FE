@@ -47,21 +47,8 @@ export default function QaChatLayoutPreviewPage() {
           displayNickname="QA User"
           examplePrompts={[]}
           isLoading={false}
-          isStartSimulationPending={false}
           isAwaitingAssistantResponse={false}
-          workflow={{
-            chatSessionId: null,
-            currentStep: '',
-            error: null,
-            errorDetails: null,
-            events: [],
-            missingFields: [],
-            stage: 'chatting',
-          }}
-          displayMissingFields={[]}
-          needsLlmValidationReview={false}
-          onShowParameters={() => undefined}
-          globalError={null}
+          chatSessionId={null}
           input=""
           onInputChange={() => undefined}
           currentSession={null}
@@ -72,22 +59,6 @@ export default function QaChatLayoutPreviewPage() {
           onRenamedSession={() => undefined}
           onSendMessage={() => undefined}
           onRestoreFailedMessage={() => undefined}
-          canShowStartSimulationNotice={false}
-          onStartSimulation={() => undefined}
-          canStopJob={false}
-          isStopJobDisabled
-          stopJobButtonTitle=""
-          stopJobButtonLabel=""
-          isCancelJobPending={false}
-          onStopWorkflow={() => undefined}
-          canShowOpenViz={false}
-          canOpenViz={false}
-          openVizButtonTitle=""
-          isOpenVizPending={false}
-          onOpenLatestResultVisualization={() => undefined}
-          canCloseViz={false}
-          isCloseVizPending={false}
-          onCloseCurrentVisualization={() => undefined}
           canRateAssistantMessages={false}
         />
       </ChatWorkbenchView>

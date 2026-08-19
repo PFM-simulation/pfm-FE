@@ -116,14 +116,6 @@ export function formatAssistantContent(content: unknown): string {
     if (parsed?.reply && typeof parsed.reply === 'string') return parsed.reply.trim();
     if (parsed?.content && typeof parsed.content === 'string') return parsed.content.trim();
 
-    if (Array.isArray(parsed?.missingFields) && parsed.missingFields.length > 0) {
-      return formatMissingFieldReviewMessage(parsed.missingFields);
-    }
-
-    if (parsed?.simulationDraft?.simulationId) {
-      return '시뮬레이션 초안이 생성되었습니다. 파라미터를 확인하면 계속 진행합니다.';
-    }
-
     return '';
   } catch {
     return normalized;

@@ -91,7 +91,7 @@
 7. response의 user/assistant message를 server ID/시간으로 교체한다.
 8. `simulationDraft.draftUpdateAllowed=true`이면 linked simulation을 다시 조회해 parameter/executable/missing-field 상태를 반영하고 input preview refresh key를 증가시킨다. 최신 canonical parameter 반영과 같은 렌더에서 `POST /simulation-input-previews`를 다시 호출해 `AA_PFM_input.TXT` 원문을 교체한다. 이 draft 반영 단계에서는 아직 결과가 필요하지 않으므로 simulation result 목록을 조회하지 않는다.
 9. 전송 성공 시 해당 session chat input draft를 지운다.
-10. Chat panel은 message, assistant 응답 대기, parameter 검토 안내, simulation 진행 상태와 실행·중지·결과 action을 표시한다. 우측 `ChatContextPanel`은 현재 simulation/job 상태와 렌더링된 `AA_PFM_input.TXT` 읽기 전용 미리보기 및 동일한 주요 action을 compact하게 제공한다.
+10. Chat panel은 사용자가 보낸 message, API 서버가 반환한 assistant message와 assistant 응답 대기만 표시한다. Workflow 오류·완료·parameter 검토 안내를 assistant message로 합성하지 않는다. Parameter 검토·수정은 Parameters tab, 새 simulation 실행은 workbench toolbar와 Parameters tab에서만 제공한다. 우측 `ChatContextPanel`에는 simulation 진행 상태와 렌더링된 `AA_PFM_input.TXT` 읽기 전용 미리보기를 표시한다.
 11. session 삭제를 확인하면 dialog를 즉시 닫고 현재 목록의 session과 total을 먼저 제거한 뒤 `DELETE /chat-sessions/{sessionId}`를 백그라운드에서 수행한다.
 12. 삭제 성공 시 현재 page를 서버 목록과 재동기화하고 active session이면 workflow와 URL을 초기화한다. 실패나 timeout이면 목록을 다시 조회해 실제 server 상태를 확인하고, 남아 있는 session을 복구한 뒤 오류를 표시한다.
 
@@ -119,14 +119,16 @@
    재사용하고 effect에서 중복 조회하지 않는다.
 3. 호환되면 복원하고, 아니면 stale draft를 폐기하고 dictionary/template baseline으로 시작한다.
 4. 사용자는 값을 직접 편집하거나 UTF-8 `AA_PFM_input.txt` 전체 파일을 선택한다.
-5. 파일을 선택하면 `POST /simulation-input-payloads`로 원문을 전송하고, 성공 응답의
-   current dictionary ordered `inputName`, nullable label과 exact runtime literal을
-   editable view model에 반영한다. 원본 파일 content는 browser storage나 workflow
-   state에 저장하지 않는다.
+5. 파일을 선택하면 `POST /simulation-input-payloads`로 원문을 전송한다. 성공 응답의
+   current dictionary ordered `inputName`, nullable label과 exact runtime literal을 선택
+   template 또는 같은 version의 live dictionary와 대조해 required `actualInputName`을
+   결합한 뒤 editable view model에 반영한다. 원본 파일 content는 browser storage나
+   workflow state에 저장하지 않는다.
 6. 파일 변환은 template, alloy family, TDB, MPI를 추정하지 않는다. 사용자는 저장 전에 지원되는 input template을 선택하며, UI는 `unmappedInputNames`를 별도로 표시하고 parameter key로 사용하지 않는다.
 7. 사용자가 alloy type, template와 parameter 값을 검토·편집한다. Phase 카테고리는 서버 canonical snapshot의 `Number of phases`, `Phase`, `Initial matrix phase`, `Primary phase`를 일반 파라미터와 동일하게 항상 표시한다. `submitted|pending|running` Job만 입력을 잠그며 `completed|failed|cancelled` Job은 이전 render의 `queued|running` workflow stage가 남아 있어도 편집할 수 있다.
 8. 편집값은 simulation ID 또는 new-manual key로 `localStorage`에 저장한다.
-9. 저장 시 값 형식, weight fraction, LIQUID matrix 조건과 canonical request body를 검증한다.
+9. 저장 시 값 형식, weight fraction, LIQUID matrix 조건, canonical `inputName`과 exact
+   runtime `actualInputName`을 포함한 request body를 검증한다.
 10. simulation이 없으면 먼저 `POST /simulations`로 생성한 뒤 `PUT /simulations/{id}/parameters`를 호출한다.
 11. 성공 response의 canonical snapshot으로 applied state를 교체하고 draft/recent file을 정리한다.
 12. 409이면 simulation과 active Job을 다시 조회해 실제 상태를 reconciliation한다.
