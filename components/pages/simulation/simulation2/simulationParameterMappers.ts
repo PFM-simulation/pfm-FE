@@ -22,6 +22,7 @@ import {
 
 const ALLOY_COMPOSITION_PARAMETER = 'Weight fraction of alloy element';
 const PHASE_PARAMETER = 'Phase';
+const PHASE_COUNT_INPUT_NAME = 'NPHAT';
 const MATRIX_PHASE_PARAMETER = 'Initial matrix phase';
 const REQUIRED_LIQUID_PHASE = 'LIQUID:L';
 
@@ -132,9 +133,9 @@ export function cloneEditableParams(
 /**
  * Applies a comma-separated editor list to the canonical parameter rows.
  * Phase rows are an indexed Lab family whose active length is controlled by
- * NPHAT, so values beyond the dictionary skeleton extend PH1, PH2, ... without
- * imposing a frontend maximum. The API server remains responsible for
- * validating NPHAT and the Lab parser's supported range.
+ * NPHAT. Empty comma items are ignored, the remaining values are compacted to
+ * PH1, PH2, ..., and NPHAT is kept in sync without a separate visible editor.
+ * The API server remains responsible for validating the Lab parser's range.
  */
 export function applyManualParameterListValues(
   params: EditableSimulationParameters,
@@ -146,53 +147,75 @@ export function applyManualParameterListValues(
   );
   if (matchingParameters.length === 0) return params;
 
-  const updatedParameters = params.parameters.map((parameter) => (
-    parameter.parameterName === parameterName
-      ? { ...parameter, value: values[parameter.occurrence - 1] ?? null }
-      : parameter
-  ));
-  if (parameterName !== PHASE_PARAMETER || values.length <= matchingParameters.length) {
-    return { ...params, parameters: updatedParameters };
+  if (parameterName !== PHASE_PARAMETER) {
+    return {
+      ...params,
+      parameters: params.parameters.map((parameter) => (
+        parameter.parameterName === parameterName
+          ? { ...parameter, value: values[parameter.occurrence - 1] ?? null }
+          : parameter
+      )),
+    };
   }
 
+  const phaseCountParameter = params.parameters.find(
+    parameter => parameter.inputName === PHASE_COUNT_INPUT_NAME,
+  );
   const indexedPhaseParameters = matchingParameters.flatMap((parameter) => {
     const match = /^PH([1-9]\d*)$/.exec(parameter.inputName);
     return match ? [{ parameter, index: Number(match[1]) }] : [];
   });
-  if (indexedPhaseParameters.length !== matchingParameters.length) {
-    return { ...params, parameters: updatedParameters };
+  if (!phaseCountParameter || indexedPhaseParameters.length !== matchingParameters.length) {
+    return params;
   }
 
-  const referencePhase = indexedPhaseParameters[0].parameter;
+  const normalizedPhaseValues = values.flatMap((value) => {
+    const normalizedValue = value?.trim();
+    return normalizedValue ? [normalizedValue] : [];
+  });
+  const phaseParameterByIndex = new Map(
+    indexedPhaseParameters.map(({ parameter, index }) => [index, parameter]),
+  );
+  const referencePhase = indexedPhaseParameters
+    .slice()
+    .sort((left, right) => left.index - right.index)[0].parameter;
   const actualInputNameMatch = /^(.*?)([1-9]\d*)$/.exec(referencePhase.actualInputName);
   const actualInputNamePrefix = actualInputNameMatch?.[1] ?? 'PH';
-  const highestPhaseIndex = Math.max(...indexedPhaseParameters.map(({ index }) => index));
-  const additionalPhases = values.slice(matchingParameters.length).map((value, offset) => {
-    const occurrence = matchingParameters.length + offset + 1;
-    const phaseIndex = highestPhaseIndex + offset + 1;
+  const visiblePhaseRowCount = Math.max(normalizedPhaseValues.length, 1);
+  const nextPhaseParameters = Array.from({ length: visiblePhaseRowCount }, (_, offset) => {
+    const phaseIndex = offset + 1;
+    const existingParameter = phaseParameterByIndex.get(phaseIndex);
     const inputName = `PH${phaseIndex}`;
     const derivedActualInputName = `${actualInputNamePrefix}${phaseIndex}`;
 
     return {
+      ...(existingParameter ?? referencePhase),
       inputName,
       actualInputName: derivedActualInputName.toUpperCase() === inputName
         ? derivedActualInputName
         : inputName,
-      parameterLabel: null,
       parameterName: PHASE_PARAMETER,
-      occurrence,
-      value,
+      occurrence: phaseIndex,
+      value: normalizedPhaseValues[offset] ?? null,
     };
   });
-  const lastPhasePosition = updatedParameters.reduce(
-    (lastPosition, parameter, index) => (
-      parameter.parameterName === PHASE_PARAMETER ? index : lastPosition
-    ),
-    -1,
+  const firstPhasePosition = params.parameters.findIndex(
+    parameter => parameter.parameterName === PHASE_PARAMETER,
   );
-  updatedParameters.splice(lastPhasePosition + 1, 0, ...additionalPhases);
+  const parametersWithoutPhases = params.parameters
+    .filter(parameter => parameter.parameterName !== PHASE_PARAMETER)
+    .map(parameter => (
+      parameter.inputName === PHASE_COUNT_INPUT_NAME
+        ? { ...parameter, value: String(normalizedPhaseValues.length) }
+        : parameter
+    ));
+  const phaseInsertPosition = params.parameters
+    .slice(0, firstPhasePosition)
+    .filter(parameter => parameter.parameterName !== PHASE_PARAMETER)
+    .length;
+  parametersWithoutPhases.splice(phaseInsertPosition, 0, ...nextPhaseParameters);
 
-  return { ...params, parameters: updatedParameters };
+  return { ...params, parameters: parametersWithoutPhases };
 }
 
 export function haveSameManualParameterIdentities<

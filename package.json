@@ -9,8 +9,8 @@
   },
   "scripts": {
     "dev": "next dev",
-    "setup:phase-calculator": "python3 phase-calculator/setup.py",
-    "test:phase-calculator": ".phase-calculator-venv/bin/python phase-calculator/test_phase_equilibrium.py",
+    "setup:phase-calculator": "python3 phase-calculator/setup.py || python phase-calculator/setup.py",
+    "test:phase-calculator": ".phase-calculator-venv/bin/python phase-calculator/test_phase_equilibrium.py || .phase-calculator-venv\\Scripts\\python.exe phase-calculator/test_phase_equilibrium.py || .phase-calculator-venv\\python.exe phase-calculator/test_phase_equilibrium.py",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",

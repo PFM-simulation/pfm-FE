@@ -196,6 +196,11 @@ TanStack Query는 관리자, 실험 dashboard, node monitoring처럼 cache/refet
 | `NEXT_PUBLIC_PFM_API_BASE_URL` | browser/server | 위와 동일 | 호환용 fallback |
 | `PFM_HEALTH_CHECK_URL` | server | `/api/health` | 미설정 시 `https://lab.cmsl-kookmin.com/health` |
 | `PFM_PHASE_CALCULATOR_PYTHON` | server | phase calculator process | Python executable override |
+
+로컬 phase calculator는 Python 3.12 전용 `.phase-calculator-venv`를 사용한다.
+runtime resolver는 Windows 표준 venv의 `Scripts/python.exe`, POSIX venv의
+`bin/python`, Windows Conda prefix의 `python.exe`를 순서에 맞게 탐색하며,
+override가 있으면 `PFM_PHASE_CALCULATOR_PYTHON`을 최우선으로 사용한다.
 | `NEXT_PUBLIC_EMAILJS_SERVICE_ID` | browser | Contact page | build와 문의 발송에 필요 |
 | `NEXT_PUBLIC_EMAILJS_TEMPLATE_ID` | browser | Contact page | build와 문의 발송에 필요 |
 | `NEXT_PUBLIC_EMAILJS_PUBLIC_KEY` | browser | Contact page | 공개 EmailJS key |

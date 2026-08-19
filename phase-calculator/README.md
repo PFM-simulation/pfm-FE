@@ -13,6 +13,11 @@ npm run setup:phase-calculator
 ```
 
 The command installs PyCalphad into `.phase-calculator-venv`. TDB selection and source data are not read from this directory.
+The target interpreter must be Python 3.12. The setup and runtime resolve
+Windows `Scripts/python.exe`, POSIX `bin/python`, and a Conda prefix
+`python.exe`. On Windows without a Python 3.12 command, create the local prefix
+first with `conda create --prefix ./.phase-calculator-venv python=3.12 pip -y`,
+then run the setup command.
 
 ## Runtime flow
 
