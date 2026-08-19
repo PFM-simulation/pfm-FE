@@ -78,7 +78,8 @@ Simulation2Page
 | `workflowHelpers.ts` | 저장 가능 조건, error/warning 표시 모델, polling 상수 |
 | `useJobMonitorSession.ts` | Job WS + polling fallback, cleanup, stale response 방지 |
 | `ChatPanel.tsx` | message 입력/전송/feedback UI |
-| `ParameterPanel.tsx` | manual parameter editing UI |
+| `ParameterPanel.tsx` | manual parameter editing, `AA_PFM_input.txt` 선택과 변환 결과 표시 UI |
+| `GeneratedInputFileCard.tsx` | rendered `AA_PFM_input.TXT` text disclosure와 browser download UI |
 | `PreRunReviewDialog.tsx` | 제출 전 title/description/MPI/TDB 검토 view model |
 | `ResultWorkspace.tsx` | result와 viewer split layout |
 | `usePfmDraftStore.ts` | chat/recent file/uncertain create의 session draft |
@@ -116,6 +117,8 @@ Viewer는 backend visualization session과 별개로 result field content를 직
 | FastAPI 422 detail | `lib/apiClient.ts` | `ApiError`의 validation fields |
 | Simulation detail | `lib/api/simulations.ts` | `parameters`가 object가 아니면 `{}`로 정규화 |
 | Simulation/Job status | `workflowMappers.ts` | `WorkflowStage` |
+| `AA_PFM_input.txt` conversion | `lib/api/simulations.ts`, `simulationParameterMappers.ts` | 현재 dictionary identity를 보존한 editable parameter draft; template/alloy/TDB/MPI는 별도 선택 |
+| `AA_PFM_input.TXT` preview | `lib/api/simulations.ts`, `simulationParameterMappers.ts` | 저장된 canonical parameter와 실행 옵션을 renderer request로 변환하고 응답 text를 그대로 표시·다운로드 |
 | Job detail/event HTTP snapshot | `workflowMappers.ts` | status/current step/error hint |
 | CMS content DTO | public/board page boundary | resource-specific display record |
 | TDB capabilities | `lib/api/phaseCalculator.ts` | calculator database definition |
@@ -130,6 +133,7 @@ Viewer는 backend visualization session과 별개로 result field content를 직
 | --- | --- |
 | PFM resource/server data | PFM API + TanStack Query 또는 fetch 결과 |
 | 현재 workbench selection/workflow | `Simulation2Page`와 feature hook |
+| rendered input preview와 loading/error | `Simulation2Page` transient workflow/view state |
 | chat 입력/recent file/불확실 create | `usePfmDraftStore` (`sessionStorage`) |
 | manual parameter draft | `usePfmParameterDraftStore` (`localStorage`) |
 | VTK payload/cache entry | viewer hook/provider memory |

@@ -70,6 +70,7 @@ export interface CreateSimulationBody {
 }
 
 export const LAB_SIMULATION_PREVIEW_FILENAME = 'lab-simulation-request.json';
+export const AA_PFM_INPUT_FILENAME = 'AA_PFM_input.TXT';
 
 export interface UpdateSimulationBody {
   title?: string;
@@ -113,6 +114,35 @@ export interface SimulationInputTemplateSummary {
 export interface SimulationInputTemplateList {
   templateCount: number;
   templates: SimulationInputTemplateSummary[];
+}
+
+/**
+ * Current-dictionary parameter payload converted from a complete
+ * AA_PFM_input.TXT document by the PFM API server.
+ */
+export interface SimulationInputPayloadConversion {
+  dictionaryVersion: string;
+  parameterCount: number;
+  requestPayload: {
+    parameterDictionaryVersion: string;
+    parameters: ManualSimulationParameterValue[];
+  };
+  unmappedInputNames: string[];
+}
+
+export interface SimulationInputPreviewBody {
+  simulationName: string;
+  alloyType: ManualSimulationAlloyType;
+  inputTemplate: string;
+  inputTemplateVersion: string | null;
+  tdbFile: string | null;
+  parameterDictionaryVersion: string;
+  parameters: ManualSimulationParameterValue[];
+  mpiNodes: string[];
+}
+
+export interface SimulationInputPreviewResponse {
+  preview: string;
 }
 
 export interface ThermodynamicDatabaseListResponse {
@@ -269,6 +299,45 @@ export function getSimulationParameterDictionary(): Promise<SimulationParameterD
 
 export function listSimulationInputTemplates(): Promise<SimulationInputTemplateList> {
   return apiRequest<SimulationInputTemplateList>('/api/v1/simulation-input-templates');
+}
+
+/**
+ * Converts an AA_PFM_input.TXT document into the current public parameter
+ * dictionary without inferring a template, alloy family, TDB, or MPI option.
+ */
+export function convertSimulationInputPayload(
+  content: string,
+): Promise<SimulationInputPayloadConversion> {
+  return apiRequest<SimulationInputPayloadConversion>('/api/v1/simulation-input-payloads', {
+    method: 'POST',
+    body: JSON.stringify({ content }),
+  });
+}
+
+/**
+ * Renders the exact UTF-8 AA_PFM_input.TXT that the Lab request would
+ * materialize without creating a Job, staging directory, or input file.
+ */
+export function previewSimulationInput(
+  body: SimulationInputPreviewBody,
+): Promise<SimulationInputPreviewResponse> {
+  return apiRequest<SimulationInputPreviewResponse>('/api/v1/simulation-input-previews', {
+    method: 'POST',
+    body: JSON.stringify({
+      simulationName: body.simulationName,
+      alloyType: body.alloyType,
+      inputTemplate: body.inputTemplate,
+      inputTemplateVersion: body.inputTemplateVersion,
+      tdbFile: body.tdbFile,
+      parameterDictionaryVersion: body.parameterDictionaryVersion,
+      parameters: body.parameters.map(parameter => ({
+        parameterName: parameter.parameterName,
+        occurrence: parameter.occurrence,
+        value: parameter.value,
+      })),
+      mpiNodes: body.mpiNodes,
+    }),
+  });
 }
 
 export function getThermodynamicDatabases(): Promise<ThermodynamicDatabaseListResponse> {

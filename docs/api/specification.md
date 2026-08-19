@@ -415,6 +415,46 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
 - FastAPI 422 `detail[]`은 `VALIDATION_ERROR`와 `invalidFields`, `validationErrors`로 변환한다.
 - 비표준 오류는 `UNKNOWN_ERROR`와 HTTP status를 사용한다.
 
+### AA_PFM_input.txt 변환 adapter
+
+`lib/api/simulations.ts`의 `convertSimulationInputPayload`는 보호된 upstream
+`POST /api/v1/simulation-input-payloads`에 UTF-8 파일 전체 원문을
+`{ "content": string }`으로 전송한다. 전체 upstream field/status/error 계약은
+[외부 API 서버 명세](../../.codex/ref_docs/api-server-api-specification.md)의 해당 절을 따른다.
+
+- 성공 응답의 `requestPayload.parameterDictionaryVersion`과 ordered
+  `parameters[]`를 수동 파라미터 draft로 변환한다.
+- `parameters[].value`의 exact runtime literal과 `null`을 그대로 보존한다.
+- `unmappedInputNames`는 사용자 확인 정보이며 parameter key로 전송하지 않는다.
+- 파일만으로 input template, alloy family, TDB 또는 MPI 값을 추정하지 않는다.
+- 원본 `content`는 API 요청 후 browser storage, workflow state 또는 로그에 저장하지 않는다.
+- `401`, `422`, `502`, `503`과 upstream error envelope는 공통 `ApiError`로 정규화한다.
+
+### AA_PFM_input.TXT 미리보기 adapter
+
+`lib/api/simulations.ts`의 `previewSimulationInput`은 보호된 upstream
+`POST /api/v1/simulation-input-previews`에 저장된 canonical parameter snapshot과
+현재 실행 옵션을 전송하고 `{ "preview": string }`의 UTF-8 `AA_PFM_input.TXT`
+원문을 받는다. 전체 upstream field/status/error 계약은
+[외부 API 서버 명세](../../.codex/ref_docs/api-server-api-specification.md)의 해당 절을 따른다.
+
+- request는 `simulationName`, `alloyType`, `inputTemplate`, nullable
+  `inputTemplateVersion`, nullable `tdbFile`, `parameterDictionaryVersion`, ordered
+  `parameters[]`, `mpiNodes[]`를 명시한다.
+- `parameters[].parameterName`, `occurrence`, exact `string|null` value와 순서를
+  canonical snapshot 그대로 보존한다.
+- 수동 Parameters 화면은 저장된 parameter와 현재 TDB 선택으로 미리보기를 만들고,
+  실행 확인 시에는 사용자가 확정한 TDB와 MPI node까지 포함해 다시 렌더링한다.
+- 성공 응답의 `preview`는 JSON으로 재해석하지 않고 text preview와
+  `AA_PFM_input.TXT` 다운로드 원문으로 사용한다.
+- 이 요청은 읽기 전용이며 Job, staging directory 또는 server file을 생성하지 않는다.
+- 편집 시작 또는 TDB 변경 시 이전 원문을 폐기하며, 렌더링 결과만 recent generated
+  file로 저장할 수 있다. request/response 원문을 로그에 남기지 않는다.
+- `401`, `422`, `502`, `503`과 upstream error envelope는 공통 `ApiError`로 정규화한다.
+- 기존 `GET /simulations/{simulationId}/input-preview`의
+  `lab-simulation-request.json`은 관리자용 outbound snapshot 계약이며 이 화면에
+  혼용하지 않는다.
+
 ### Retry classification
 
 | 입력 | Retryable |

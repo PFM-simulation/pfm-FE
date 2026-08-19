@@ -4,6 +4,7 @@ import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader2, Play } from 'lucide-react';
 
+import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import { WorkbenchSecondaryActions } from '@/components/simulation/workbench/WorkbenchSecondaryActions';
 import { JobResultListCard } from '@/components/simulation/results/JobResultListCard';
 import {
@@ -67,15 +68,16 @@ import {
   type ChatSessionSummary,
 } from '@/lib/api/chatSessions';
 import {
+  AA_PFM_INPUT_FILENAME,
+  convertSimulationInputPayload,
   createSimulation,
   getSimulation,
-  getSimulationInputPreview,
   getSimulationInputTemplate,
   getSimulationParameterDictionary,
   getThermodynamicDatabaseCapabilities,
   getThermodynamicDatabases,
-  LAB_SIMULATION_PREVIEW_FILENAME,
   listSimulationInputTemplates,
+  previewSimulationInput,
   replaceManualSimulationParameters,
   type SimulationDetail,
   type SimulationInputTemplateDetail,
@@ -106,6 +108,7 @@ import type {
   BackendAction,
   ChatMessage,
   EditableSimulationParameters,
+  SimulationInputPayloadImportViewModel,
   WorkflowState,
 } from './simulation2/workflowTypes';
 import {
@@ -121,9 +124,13 @@ import {
   type PreRunJobMetadata,
 } from './simulation2/PreRunReviewDialog';
 import {
+  applyManualParameterValuesToTemplateDraft,
+  applySimulationInputPayloadToTemplateDraft,
   buildReplaceManualSimulationParametersBody,
+  buildSimulationInputPreviewBody,
   cloneEditableParams,
   createManualSimulationParameterDraft,
+  createManualSimulationParameterDraftFromInputPayload,
   createBlankManualSimulationParameterDraftFromTemplate,
   getEditableCanonicalSimulationParameters,
   getLiquidMatrixPreviewError,
@@ -149,6 +156,12 @@ import {
 } from './simulation2/workflowHelpers';
 
 const AMBIGUOUS_CREATE_HTTP_STATUSES = new Set([408, 502, 504]);
+const LAB_SIMULATION_INPUT_FILE_NAME = 'aa_pfm_input.txt';
+
+async function readUtf8SimulationInputFile(file: File): Promise<string> {
+  const fileBytes = await file.arrayBuffer();
+  return new TextDecoder('utf-8', { fatal: true }).decode(fileBytes);
+}
 
 interface VisualizationPaneDerivedSource {
   field: string;
@@ -380,6 +393,13 @@ export function Simulation2Page({
   const appliedEditableParamsRef = useRef<EditableSimulationParameters | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [parameterSaveErrorDetails, setParameterSaveErrorDetails] =
+    useState<WorkflowState['errorDetails']>(null);
+  const [inputPayloadImportResult, setInputPayloadImportResult] =
+    useState<SimulationInputPayloadImportViewModel | null>(null);
+  const [inputPayloadImportErrorDetails, setInputPayloadImportErrorDetails] =
+    useState<WorkflowState['errorDetails']>(null);
+  const [isInputPreviewLoading, setIsInputPreviewLoading] = useState(false);
+  const [inputPreviewErrorDetails, setInputPreviewErrorDetails] =
     useState<WorkflowState['errorDetails']>(null);
   const [parameterConflictAlert, setParameterConflictAlert] = useState<{
     code: string;
@@ -984,6 +1004,10 @@ export function Simulation2Page({
     setIsEditing(false);
     setEditableParams(null);
     setIsBlankTemplateSelected(false);
+    setInputPayloadImportResult(null);
+    setInputPayloadImportErrorDetails(null);
+    setIsInputPreviewLoading(false);
+    setInputPreviewErrorDetails(null);
     setIsHistoricalImportOpen(false);
   }, [cleanupActiveResources, resetVisualizationViewState]);
 
@@ -1048,6 +1072,10 @@ export function Simulation2Page({
     setPendingAction(null);
     setIsEditing(false);
     setEditableParams(null);
+    setInputPayloadImportResult(null);
+    setInputPayloadImportErrorDetails(null);
+    setIsInputPreviewLoading(false);
+    setInputPreviewErrorDetails(null);
     clearChatInputDraft(session.sessionId);
     clearParameterDraft(session.linkedSimulationId ?? workflow.simulationId);
     clearRecentSimulationFile(session.linkedSimulationId ?? workflow.simulationId);
@@ -1449,55 +1477,81 @@ export function Simulation2Page({
     return () => { cancelled = true; };
   }, [editableParams?.inputTemplate, activeTemplateDetail?.inputTemplate]);
 
-  // ---------- Fetch input file preview ----------
+  // ---------- Render AA_PFM_input.TXT preview ----------
   useEffect(() => {
     const simulationId = workflow.simulationId;
-    // First manual save creates the simulation and immediately follows with
-    // PUT /parameters. Starting input-preview in between those writes makes
-    // the backend's full-snapshot CAS writers race and can reject the save
-    // with 409 CONFLICT. Fetch the preview only after the active mutation has
-    // completed; clearing the mutation pending states retriggers this effect.
+    const previewParams = getEditableCanonicalSimulationParameters(workflow.parameters);
+    const requestBody = previewParams
+      ? buildSimulationInputPreviewBody(previewParams, {
+        simulationTitle: workflow.simulationTitle,
+        tdbFile: selectedTdbFile,
+      })
+      : null;
+
+    // Preview only the saved canonical snapshot. Unsaved editor values clear
+    // the previous output and wait for the existing save flow to complete.
     if (
       !simulationId
       || workflow.isExecutable !== true
-      || workflow.inputFileContent
+      || !requestBody
       || isLoading
       || isEditing
       || isParameterOperationPending
-    ) return;
+    ) {
+      setIsInputPreviewLoading(false);
+      if (isEditing) setInputPreviewErrorDetails(null);
+      return;
+    }
 
     let cancelled = false;
     const fetchPreview = async () => {
+      setIsInputPreviewLoading(true);
+      setInputPreviewErrorDetails(null);
+      setWorkflow(prev => prev.inputFileContent === null
+        ? prev
+        : { ...prev, inputFileContent: null });
+      clearRecentSimulationFile(simulationId);
+
       try {
-        const data = await getSimulationInputPreview(simulationId);
-        if (!cancelled && data?.content) {
-          setWorkflow(prev => ({ ...prev, inputFileContent: data.content }));
+        const data = await previewSimulationInput(requestBody);
+        if (!cancelled && data.preview) {
+          setWorkflow(prev => prev.simulationId === simulationId
+            ? { ...prev, inputFileContent: data.preview }
+            : prev);
           setRecentSimulationFile({
             simulationId,
-            fileId: LAB_SIMULATION_PREVIEW_FILENAME,
-            name: LAB_SIMULATION_PREVIEW_FILENAME,
+            fileId: AA_PFM_INPUT_FILENAME,
+            name: AA_PFM_INPUT_FILENAME,
             source: 'generated-input',
-            content: data.content,
+            content: data.preview,
             metadata: {
               simulationStatus: workflow.simulationStatus,
               isExecutable: workflow.isExecutable,
-              generatedAt: data.generatedAt,
-              summary: data.summary,
+              previewSource: 'simulation-input-previews',
+              tdbFile: selectedTdbFile,
             },
           });
         }
-      } catch {
-        // input preview not available yet, ignore
+      } catch (previewError: unknown) {
+        if (!cancelled) {
+          setInputPreviewErrorDetails(toWorkflowErrorDetails(previewError));
+        }
+      } finally {
+        if (!cancelled) setIsInputPreviewLoading(false);
       }
     };
-    fetchPreview();
+
+    void fetchPreview();
     return () => { cancelled = true; };
   }, [
+    clearRecentSimulationFile,
     setRecentSimulationFile,
+    selectedTdbFile,
+    workflow.parameters,
     workflow.simulationId,
+    workflow.simulationTitle,
     workflow.simulationStatus,
     workflow.isExecutable,
-    workflow.inputFileContent,
     isLoading,
     isEditing,
     isParameterOperationPending,
@@ -2244,6 +2298,8 @@ export function Simulation2Page({
 
       appliedEditableParamsRef.current = cloneEditableParams(savedParams);
       setEditableParams(savedParams);
+      setInputPayloadImportResult(null);
+      setInputPayloadImportErrorDetails(null);
       clearParameterDraft(simulationId);
       clearParameterDraft(null);
       clearRecentSimulationFile(simulationId);
@@ -2346,6 +2402,8 @@ export function Simulation2Page({
 
     appliedEditableParamsRef.current = cloneEditableParams(savedParams);
     setEditableParams(savedParams);
+    setInputPayloadImportResult(null);
+    setInputPayloadImportErrorDetails(null);
     setIsEditing(false);
     clearParameterDraft(null);
     clearParameterDraft(sourceSimulationId);
@@ -2440,9 +2498,7 @@ export function Simulation2Page({
     parameters: workflow.parameters,
     isExecutable: workflow.isExecutable,
     missingFields: workflow.missingFields,
-    inputFileContent: workflow.inputFileContent,
   }), [
-    workflow.inputFileContent,
     workflow.isExecutable,
     workflow.missingFields,
     workflow.parameters,
@@ -2588,9 +2644,12 @@ export function Simulation2Page({
       }
 
       const simulationDetail = await getSimulation(simulationId);
+      const serverEditableParams = getEditableCanonicalSimulationParameters(
+        simulationDetail.parameters,
+      );
       if (
         !simulationDetail.isExecutable
-        || !getEditableCanonicalSimulationParameters(simulationDetail.parameters)
+        || !serverEditableParams
       ) {
         const refreshedStage = mapSimulationStageToWorkflowStage(simulationDetail.status);
         const message = t('simulation2.parameters.runBlockedManualContract');
@@ -2614,20 +2673,43 @@ export function Simulation2Page({
         return;
       }
 
-      const inputPreview = await getSimulationInputPreview(simulationId);
-      const liquidMatrixPreviewError = inputPreview
-        ? getLiquidMatrixPreviewError(inputPreview.content)
-        : '생성된 실행 요청을 확인할 수 없어 실행할 수 없습니다.';
+      const previewRequestBody = buildSimulationInputPreviewBody(serverEditableParams, {
+        simulationTitle: simulationDetail.title,
+        tdbFile: metadata.tdbFile,
+        mpiNodes: metadata.mpiNodes,
+      });
+      if (!previewRequestBody) {
+        setRunReviewError('AA_PFM_input.TXT 미리보기 요청을 만들 수 없어 실행할 수 없습니다.');
+        return;
+      }
+
+      const inputPreview = await previewSimulationInput(previewRequestBody);
+      const liquidMatrixPreviewError = getLiquidMatrixPreviewError(inputPreview.preview);
       if (liquidMatrixPreviewError) {
         setRunReviewError(liquidMatrixPreviewError);
         return;
       }
+      setWorkflow(prev => prev.simulationId === simulationId
+        ? { ...prev, inputFileContent: inputPreview.preview }
+        : prev);
+      setRecentSimulationFile({
+        simulationId,
+        fileId: AA_PFM_INPUT_FILENAME,
+        name: AA_PFM_INPUT_FILENAME,
+        source: 'generated-input',
+        content: inputPreview.preview,
+        metadata: {
+          simulationStatus: simulationDetail.status,
+          isExecutable: simulationDetail.isExecutable,
+          previewSource: 'simulation-input-previews',
+          tdbFile: metadata.tdbFile,
+        },
+      });
       const serverSnapshot = serializeSnapshot({
         simulationId: simulationDetail.simulationId,
         parameters: simulationDetail.parameters,
         isExecutable: simulationDetail.isExecutable,
         missingFields: simulationDetail.missingFields,
-        inputFileContent: inputPreview?.content ?? null,
       });
 
       if (serverSnapshot !== reviewedSnapshot) {
@@ -2639,27 +2721,10 @@ export function Simulation2Page({
           isExecutable: simulationDetail.isExecutable,
           missingFields: simulationDetail.missingFields || [],
           warnings: extractWarnings(simulationDetail),
-          inputFileContent: inputPreview?.content ?? null,
+          inputFileContent: inputPreview.preview,
         } : prev);
         clearParameterDraft(simulationId);
         setIsEditing(false);
-        if (inputPreview) {
-          setRecentSimulationFile({
-            simulationId,
-            fileId: LAB_SIMULATION_PREVIEW_FILENAME,
-            name: LAB_SIMULATION_PREVIEW_FILENAME,
-            source: 'generated-input',
-            content: inputPreview.content,
-            metadata: {
-              generatedAt: inputPreview.generatedAt,
-              summary: inputPreview.summary,
-              simulationStatus: simulationDetail.status,
-              isExecutable: simulationDetail.isExecutable,
-            },
-          });
-        } else {
-          clearRecentSimulationFile(simulationId);
-        }
         setRunReviewError(t('simulation2.runReview.changed'));
         return;
       }
@@ -2680,7 +2745,6 @@ export function Simulation2Page({
     }
   }, [
     clearParameterDraft,
-    clearRecentSimulationFile,
     endRunRequest,
     getCurrentRunReviewSnapshot,
     isJobSubmissionUncertain,
@@ -2695,6 +2759,7 @@ export function Simulation2Page({
     updater: (params: EditableSimulationParameters) => EditableSimulationParameters,
   ) => {
     setIsEditing(true);
+    setInputPreviewErrorDetails(null);
     setWorkflow(prev => prev.inputFileContent === null
       ? prev
       : { ...prev, inputFileContent: null });
@@ -2752,6 +2817,10 @@ export function Simulation2Page({
       setManualInputTemplates(templateList.templates);
       setEditableParams(nextEditableParams);
       setIsBlankTemplateSelected(false);
+      setInputPayloadImportResult(null);
+      setInputPayloadImportErrorDetails(null);
+      setInputPreviewErrorDetails(null);
+      clearRecentSimulationFile(workflow.simulationId);
       setError(null);
       setWorkflow(prev => ({
         ...prev,
@@ -2759,6 +2828,7 @@ export function Simulation2Page({
         currentStep: t('simulation2.status.manualDraftEditing'),
         error: null,
         errorDetails: null,
+        inputFileContent: null,
         warnings: [],
       }));
     } catch (err: unknown) {
@@ -2777,6 +2847,7 @@ export function Simulation2Page({
     }
   }, [
     clearParameterDraft,
+    clearRecentSimulationFile,
     editableParams,
     getParameterDraft,
     isLoading,
@@ -2808,17 +2879,39 @@ export function Simulation2Page({
     setIsParameterOperationPending(true);
     try {
       const template = await getSimulationInputTemplate(inputTemplate);
-      setEditableParams(createBlankManualSimulationParameterDraftFromTemplate(template));
+      const templateDraft = createBlankManualSimulationParameterDraftFromTemplate(template);
+      const nextEditableParams = inputPayloadImportResult
+        ? applyManualParameterValuesToTemplateDraft(templateDraft, editableParams)
+        : templateDraft;
+      if (!nextEditableParams) {
+        throw {
+          code: 'SIMULATION_INPUT_TEMPLATE_MISMATCH',
+          message: t('simulation2.parameters.inputFileTemplateMismatch'),
+        };
+      }
+
+      setEditableParams(nextEditableParams);
+      setActiveTemplateDetail(template);
       setIsBlankTemplateSelected(false);
+      setInputPayloadImportErrorDetails(null);
+      setInputPreviewErrorDetails(null);
+      clearRecentSimulationFile(workflow.simulationId);
       setError(null);
       setWorkflow(prev => ({
         ...prev,
+        currentStep: inputPayloadImportResult
+          ? t('simulation2.parameters.inputFileImported')
+          : prev.currentStep,
         error: null,
         errorDetails: null,
+        inputFileContent: null,
         warnings: [],
       }));
     } catch (err: unknown) {
       const normalized = normalizeApiError(err);
+      if (inputPayloadImportResult) {
+        setInputPayloadImportErrorDetails(toWorkflowErrorDetails(err));
+      }
       setError(normalized.message);
       setWorkflow(prev => ({
         ...prev,
@@ -2831,7 +2924,15 @@ export function Simulation2Page({
       setIsLoading(false);
       setIsParameterOperationPending(false);
     }
-  }, [editableParams, isLoading, manualInputTemplates]);
+  }, [
+    clearRecentSimulationFile,
+    editableParams,
+    inputPayloadImportResult,
+    isLoading,
+    manualInputTemplates,
+    t,
+    workflow.simulationId,
+  ]);
 
   const handleCreateBlankParameters = useCallback(async () => {
     if (isLoading) return;
@@ -2841,11 +2942,16 @@ export function Simulation2Page({
       const dictionary = await getSimulationParameterDictionary();
       setEditableParams(createManualSimulationParameterDraft(dictionary));
       setIsBlankTemplateSelected(true);
+      setInputPayloadImportResult(null);
+      setInputPayloadImportErrorDetails(null);
+      setInputPreviewErrorDetails(null);
+      clearRecentSimulationFile(workflow.simulationId);
       setError(null);
       setWorkflow(prev => ({
         ...prev,
         error: null,
         errorDetails: null,
+        inputFileContent: null,
         warnings: [],
       }));
     } catch (err: unknown) {
@@ -2862,7 +2968,109 @@ export function Simulation2Page({
       setIsLoading(false);
       setIsParameterOperationPending(false);
     }
-  }, [isLoading]);
+  }, [clearRecentSimulationFile, isLoading, workflow.simulationId]);
+
+  /**
+   * Converts a complete AA_PFM_input.txt document into an editable parameter
+   * draft. The file content is sent directly to the API and is never persisted
+   * in browser storage; only the converted public parameter values enter the
+   * existing draft lifecycle.
+   */
+  const handleImportSimulationInputFile = useCallback(async (file: File) => {
+    if (isLoading || isJobSubmissionUncertain || hasActiveJob) return;
+
+    setIsLoading(true);
+    setIsParameterOperationPending(true);
+    setInputPayloadImportErrorDetails(null);
+    setParameterSaveErrorDetails(null);
+    setInputPreviewErrorDetails(null);
+
+    try {
+      if (file.name.toLowerCase() !== LAB_SIMULATION_INPUT_FILE_NAME) {
+        throw {
+          code: 'SIMULATION_INPUT_FILE_NAME_INVALID',
+          message: t('simulation2.parameters.inputFileNameError'),
+        };
+      }
+
+      let content: string;
+      try {
+        content = await readUtf8SimulationInputFile(file);
+      } catch {
+        throw {
+          code: 'SIMULATION_INPUT_FILE_ENCODING_INVALID',
+          message: t('simulation2.parameters.inputFileEncodingError'),
+        };
+      }
+
+      const selectedInputTemplate = editableParams?.inputTemplate ?? null;
+      const templateListPromise = manualInputTemplates.length > 0
+        ? Promise.resolve(manualInputTemplates)
+        : listSimulationInputTemplates().then(response => response.templates);
+      const selectedTemplatePromise = selectedInputTemplate
+        ? getSimulationInputTemplate(selectedInputTemplate)
+        : Promise.resolve(null);
+      const [conversion, templateList, selectedTemplate] = await Promise.all([
+        convertSimulationInputPayload(content),
+        templateListPromise,
+        selectedTemplatePromise,
+      ]);
+
+      const nextEditableParams = selectedTemplate
+        ? applySimulationInputPayloadToTemplateDraft(
+          createBlankManualSimulationParameterDraftFromTemplate(selectedTemplate),
+          conversion,
+        )
+        : createManualSimulationParameterDraftFromInputPayload(conversion);
+      if (!nextEditableParams) {
+        throw {
+          code: 'SIMULATION_INPUT_TEMPLATE_MISMATCH',
+          message: t('simulation2.parameters.inputFileTemplateMismatch'),
+        };
+      }
+
+      if (!editableParams) appliedEditableParamsRef.current = null;
+      if (selectedTemplate) setActiveTemplateDetail(selectedTemplate);
+      setManualInputTemplates(templateList);
+      setEditableParams(nextEditableParams);
+      setIsBlankTemplateSelected(false);
+      setInputPayloadImportResult({
+        fileName: file.name,
+        mappedParameterCount: conversion.requestPayload.parameters.filter(
+          parameter => parameter.value !== null,
+        ).length,
+        parameterCount: conversion.parameterCount,
+        unmappedInputNames: conversion.unmappedInputNames,
+      });
+      clearRecentSimulationFile(workflow.simulationId);
+      setError(null);
+      setWorkflow(prev => ({
+        ...prev,
+        stage: 'draft',
+        currentStep: selectedTemplate
+          ? t('simulation2.parameters.inputFileImported')
+          : t('simulation2.parameters.inputFileImportedNeedsTemplate'),
+        error: null,
+        errorDetails: null,
+        inputFileContent: null,
+        warnings: [],
+      }));
+    } catch (importError: unknown) {
+      setInputPayloadImportErrorDetails(toWorkflowErrorDetails(importError));
+    } finally {
+      setIsLoading(false);
+      setIsParameterOperationPending(false);
+    }
+  }, [
+    clearRecentSimulationFile,
+    editableParams,
+    hasActiveJob,
+    isJobSubmissionUncertain,
+    isLoading,
+    manualInputTemplates,
+    t,
+    workflow.simulationId,
+  ]);
 
   const handleOpenHistoricalImport = useCallback(() => {
     historicalImportOpenerRef.current = document.activeElement instanceof HTMLElement
@@ -2887,6 +3095,8 @@ export function Simulation2Page({
     appliedEditableParamsRef.current = cloneEditableParams(importedParams);
     setEditableParams(importedParams);
     setIsBlankTemplateSelected(false);
+    setInputPayloadImportResult(null);
+    setInputPayloadImportErrorDetails(null);
     setIsHistoricalImportOpen(false);
     setIsEditing(false);
     clearParameterDraft(null);
@@ -2938,6 +3148,10 @@ export function Simulation2Page({
       setManualInputTemplates(templateList.templates);
       setEditableParams(createBlankManualSimulationParameterDraftFromTemplate(template));
       setIsBlankTemplateSelected(false);
+      setInputPayloadImportResult(null);
+      setInputPayloadImportErrorDetails(null);
+      setInputPreviewErrorDetails(null);
+      clearRecentSimulationFile(workflow.simulationId);
       setError(null);
       setWorkflow(prev => ({
         ...prev,
@@ -2945,6 +3159,7 @@ export function Simulation2Page({
         currentStep: t('simulation2.status.manualDraftEditing'),
         error: null,
         errorDetails: null,
+        inputFileContent: null,
         warnings: [],
       }));
     } catch (err: unknown) {
@@ -2961,7 +3176,7 @@ export function Simulation2Page({
       setIsLoading(false);
       setIsParameterOperationPending(false);
     }
-  }, [isLoading, t]);
+  }, [clearRecentSimulationFile, isLoading, t, workflow.simulationId]);
 
   const handleParameterValueChange = useCallback((
     parameterName: string,
@@ -3262,6 +3477,8 @@ export function Simulation2Page({
       hasUnsavedChanges={isEditing}
       canSave={canSaveParameters}
       validationErrorDetails={parameterPanelError}
+      inputPayloadImportResult={inputPayloadImportResult}
+      inputPayloadImportErrorDetails={inputPayloadImportErrorDetails}
       displayMissingFields={displayMissingFields}
       isLoading={isParameterOperationPending
         || isAwaitingAssistantResponse
@@ -3273,14 +3490,19 @@ export function Simulation2Page({
       onTdbFileChange={setSelectedTdbFile}
       onCreateBlankParameters={handleCreateBlankParameters}
       onImportHistoricalParameters={handleOpenHistoricalImport}
+      onImportInputPayloadFile={handleImportSimulationInputFile}
       onParameterValueChange={handleParameterValueChange}
       onParameterListValueChange={handleParameterListValueChange}
       onSaveParameters={handleSaveParameters}
     />
   ) : null;
 
-  const inputFileCardNode = workflow.inputFileContent ? (
-    <GeneratedInputFileCard content={workflow.inputFileContent} />
+  const inputFileCardNode = editableParams?.inputTemplate ? (
+    <GeneratedInputFileCard
+      content={workflow.inputFileContent}
+      isLoading={isInputPreviewLoading}
+      errorDetails={inputPreviewErrorDetails}
+    />
   ) : null;
 
   const chatPanelNode = (
@@ -3783,6 +4005,9 @@ export function Simulation2Page({
           <ParametersWorkbenchView
             parameterPanel={parameterPanelNode}
             inputFileCard={inputFileCardNode}
+            inputPayloadImportError={inputPayloadImportErrorDetails
+              ? <ApiErrorNotice error={inputPayloadImportErrorDetails} compact />
+              : null}
             hasParameters={!!editableParams}
             canStartSimulation={canStartSimulation}
             isLoading={isLoading || isParameterOperationPending}
@@ -3792,6 +4017,7 @@ export function Simulation2Page({
             runBlockedReason={parameterRunBlockedReason}
             onStartSimulation={requestSimulationRun}
             onCreateManualDraft={handleCreateManualDraft}
+            onImportInputPayloadFile={handleImportSimulationInputFile}
             onShowChat={() => setWorkbenchTab('chat')}
           />
         )}

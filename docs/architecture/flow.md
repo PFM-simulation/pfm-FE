@@ -112,22 +112,26 @@
 1. parameter dictionary와 input template 목록을 병렬 조회한다.
 2. 저장된 parameter draft가 dictionary version, parameter identity, template과 호환되는지 확인한다.
 3. 호환되면 복원하고, 아니면 stale draft를 폐기하고 dictionary/template baseline으로 시작한다.
-4. 사용자가 alloy type, template와 parameter 값을 편집한다. `submitted|pending|running` Job만 입력을 잠그며 `completed|failed|cancelled` Job은 편집할 수 있다.
-5. 편집값은 simulation ID 또는 new-manual key로 `localStorage`에 저장한다.
-6. 저장 시 값 형식, weight fraction, LIQUID matrix 조건과 canonical request body를 검증한다.
-7. simulation이 없으면 먼저 `POST /simulations`로 생성한 뒤 `PUT /simulations/{id}/parameters`를 호출한다.
-8. 성공 response의 canonical snapshot으로 applied state를 교체하고 draft/recent file을 정리한다.
-9. 409이면 simulation과 active Job을 다시 조회해 실제 상태를 reconciliation한다.
-10. terminal simulation의 parameter를 수정하면 원 history를 되돌리지 않고 새 simulation/session을 생성하여 값을 복제한다.
-11. 저장된 parameter preview는 현재 simulation의 `/simulations/{id}/input-preview`만 사용한다. 편집 시작 즉시 이전 preview를 무효화하고, historical `/jobs/{jobId}/input`은 가져오기 대화상자에만 사용한다.
+4. 사용자는 값을 직접 편집하거나 UTF-8 `AA_PFM_input.txt` 전체 파일을 선택한다.
+5. 파일을 선택하면 `POST /simulation-input-payloads`로 원문을 전송하고, 성공 응답의 current dictionary ordered identity와 exact runtime literal을 editable draft에 반영한다. 원본 파일 content는 browser storage나 workflow state에 저장하지 않는다.
+6. 파일 변환은 template, alloy family, TDB, MPI를 추정하지 않는다. 사용자는 저장 전에 지원되는 input template을 선택하며, UI는 `unmappedInputNames`를 별도로 표시하고 parameter key로 사용하지 않는다.
+7. 사용자가 alloy type, template와 parameter 값을 검토·편집한다. `submitted|pending|running` Job만 입력을 잠그며 `completed|failed|cancelled` Job은 편집할 수 있다.
+8. 편집값은 simulation ID 또는 new-manual key로 `localStorage`에 저장한다.
+9. 저장 시 값 형식, weight fraction, LIQUID matrix 조건과 canonical request body를 검증한다.
+10. simulation이 없으면 먼저 `POST /simulations`로 생성한 뒤 `PUT /simulations/{id}/parameters`를 호출한다.
+11. 성공 response의 canonical snapshot으로 applied state를 교체하고 draft/recent file을 정리한다.
+12. 409이면 simulation과 active Job을 다시 조회해 실제 상태를 reconciliation한다.
+13. terminal simulation의 parameter를 수정하면 원 history를 되돌리지 않고 새 simulation/session을 생성하여 값을 복제한다.
+14. 저장 성공 후 canonical parameter, 선택 template와 현재 TDB를 `POST /simulation-input-previews`에 보내 실제 `AA_PFM_input.TXT`를 렌더링한다. 하단 카드에서 text 원문을 확인하고 같은 원문을 다운로드한다.
+15. 미리보기는 Job, staging directory 또는 server file을 만들지 않는다. 편집이나 TDB 변경 즉시 이전 원문을 무효화하며, historical `/jobs/{jobId}/input`은 가져오기 대화상자에만 사용한다. 기존 `/simulations/{id}/input-preview` JSON snapshot은 관리자 화면에만 남긴다.
 
-- Validation: parameter identity/version, numeric literal, template version, backend validation.
+- Validation: UTF-8 파일명/content, parameter identity/version, numeric literal, template version, backend validation.
 - Empty state: template 미선택 또는 blank template은 저장 가능한 필드가 준비될 때까지 실행을 차단한다.
-- Error state: validation은 field details, conflict는 dialog와 current server snapshot을 표시한다.
+- Error state: 파일 변환·미리보기 422/502/503과 미매핑 입력명을 각 영역에 표시하고, 저장 validation은 field details, conflict는 dialog와 current server snapshot을 표시한다.
 - Permission: resource owner/admin backend 규칙.
 - Retry/recovery: active Job을 찾으면 저장 재시도 대신 기존 Job monitor로 전환한다.
 - Side effects: draft move/clear, list refresh, generated input invalidation.
-- Related API: dictionary, templates, TDB 목록, simulation create/detail/parameters/input-preview
+- Related API: dictionary, input payload conversion/preview, templates, TDB 목록, simulation create/detail/parameters
 - Persistence: PFM API DB + local parameter draft
 
 ## 6. TDB 가능한 상 계산
@@ -166,9 +170,9 @@
 
 1. 실행 버튼 활성 조건을 UI에서 확인하고 첫 click과 같은 event loop에서 공용 Run request lock을 획득한다. 모든 Run 진입점은 즉시 비활성화한다.
 2. simulation Job 목록을 cache-only로 조회해 active Job이 있으면 해당 monitor로 전환한다.
-3. server의 최신 simulation detail과 input preview를 조회한다.
+3. server의 최신 simulation detail과 canonical parameter snapshot을 조회한다.
 4. canonical parameter contract와 `isExecutable`을 다시 확인한다.
-5. input preview의 LIQUID matrix 조건을 검증한다.
+5. 사용자가 확정한 TDB와 MPI node를 포함해 `POST /simulation-input-previews`로 실제 `AA_PFM_input.TXT`를 다시 렌더링하고 LIQUID matrix 조건을 검증한다.
 6. review dialog를 열고 title, optional description, MPI nodes, TDB override를 입력받는다.
 7. confirm 직전 현재 server snapshot이 사용자가 검토한 snapshot과 같은지 다시 비교한다.
 8. Job 목록을 다시 조회하고 request 전 known Job IDs를 기록한다.
@@ -181,7 +185,7 @@
 - Permission: owner/admin backend 규칙.
 - Retry/recovery: 408/502/504, upstream/unknown network 오류는 create 결과가 불확실하므로 자동 POST 재시도 금지.
 - Side effects: Run request lock, uncertain marker, result/viewer selection reset, list refresh.
-- Related API: simulation detail/input-preview/jobs list, Job submit
+- Related API: simulation detail, simulation input preview, jobs list, Job submit
 - Persistence: Job과 parameter snapshot은 PFM API DB
 
 ### 불확실한 create reconciliation

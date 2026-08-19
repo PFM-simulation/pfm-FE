@@ -93,6 +93,12 @@ Map key는 chat session ID이며 새 session은 `__new-chat-session__`을 사용
 | `metadata` | object<string, string\|number\|boolean\|null> | 예 | 아니오 | 안전한 표시 metadata |
 | `updatedAt` | integer | 예 | 아니오 | epoch ms |
 
+`source=generated-input`인 수동 parameter preview는
+`POST /simulation-input-previews` 응답의 `AA_PFM_input.TXT` 원문을 사용한다.
+`fileId`와 `name`은 `AA_PFM_input.TXT`이며 metadata에는 안전한 simulation 상태,
+실행 가능 여부, preview source와 nullable TDB filename만 기록한다. 이는 backend
+file entity가 아니라 교체 가능한 browser recent item이다.
+
 #### `PfmUncertainCreateMarker`
 
 | Field | Type | Required | Nullable | 설명 |
@@ -144,6 +150,10 @@ Map key는 simulation ID이고 생성 전 draft는 `__new-manual-simulation__`�
 | `value` | string | 예 | 예 | 편집 literal; null은 template/case baseline 유지 |
 
 Draft는 server parameter entity가 아니다. 저장 성공 후 server response가 source of truth가 되고 관련 draft를 제거한다.
+
+`AA_PFM_input.txt` import도 이 기존 draft schema만 사용한다. 업로드 원문, 파일명,
+`unmappedInputNames`는 `localStorage`/`sessionStorage`에 기록하지 않으며, 변환 응답의
+public parameter identity와 exact `string|null` 값만 `params.parameters`에 반영한다.
 
 ### `localStorage`: VTK cache preference
 
