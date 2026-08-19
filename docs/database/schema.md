@@ -147,8 +147,9 @@ Map key는 simulation ID이고 생성 전 draft는 `__new-manual-simulation__`�
 | Field | Type | Required | Nullable | 설명 |
 | --- | --- | --- | --- | --- |
 | `inputName` | string | 예 | 아니오 | API의 대문자 canonical identity |
+| `actualInputName` | string | 예 | 아니오 | Lab reader source spelling; 조회값을 preview/PUT까지 그대로 보존 |
 | `parameterLabel` | string | 예 | 예 | API가 제공한 표시 metadata; identity 아님 |
-| `parameterName` | string | 예 | 아니오 | UI 그룹명; `parameterLabel ?? inputName` 파생값 |
+| `parameterName` | string | 예 | 아니오 | UI 그룹명; label 또는 알려진 indexed `inputName` family에서 파생 |
 | `occurrence` | integer | 예 | 아니오 | 같은 UI 그룹 안의 응답 순서 기반 표시 순번 |
 | `value` | string | 예 | 예 | 편집 literal; null은 template/case baseline 유지 |
 
@@ -156,8 +157,8 @@ Draft는 server parameter entity가 아니다. 저장 성공 후 server response
 
 `AA_PFM_input.txt` import도 이 기존 draft schema만 사용한다. 업로드 원문, 파일명,
 `unmappedInputNames`는 `localStorage`/`sessionStorage`에 기록하지 않으며, 변환 응답의
-canonical `inputName`, nullable label과 exact `string|null` 값만 view model로 변환해
-`params.parameters`에 반영한다.
+canonical `inputName`, source spelling `actualInputName`, nullable label과 exact
+`string|null` 값을 view model로 변환해 `params.parameters`에 반영한다.
 
 ### `localStorage`: VTK cache preference
 

@@ -83,6 +83,8 @@ export type ManualSimulationAlloyType = 'aluminum' | 'ndfeb';
 export interface ManualSimulationParameterValue {
   /** Uppercase canonical identity returned by the current Lab dictionary. */
   inputName: string;
+  /** Source spelling required by the Lab request contract; round-trip it unchanged. */
+  actualInputName: string;
   /** Nullable display metadata. Never use this field as an identity. */
   parameterLabel: string | null;
   value: string | null;
@@ -90,6 +92,7 @@ export interface ManualSimulationParameterValue {
 
 export interface SimulationParameterDictionaryEntry {
   inputName: string;
+  actualInputName: string;
   parameterLabel: string | null;
   readerContract: Record<string, unknown>;
   observations: Array<Record<string, unknown>>;
@@ -343,6 +346,7 @@ export function previewSimulationInput(
       parameterDictionaryVersion: body.parameterDictionaryVersion,
       parameters: body.parameters.map(parameter => ({
         inputName: parameter.inputName,
+        actualInputName: parameter.actualInputName,
         parameterLabel: parameter.parameterLabel,
         value: parameter.value,
       })),
@@ -396,6 +400,7 @@ export async function replaceManualSimulationParameters(
         parameterDictionaryVersion: body.parameterDictionaryVersion,
         parameters: body.parameters.map((parameter) => ({
           inputName: parameter.inputName,
+          actualInputName: parameter.actualInputName,
           parameterLabel: parameter.parameterLabel,
           value: parameter.value,
         })),
