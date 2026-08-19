@@ -115,8 +115,9 @@
 1. parameter dictionary와 input template 목록을 병렬 조회한다.
 2. 저장된 parameter draft가 dictionary version, canonical `inputName` identity 순서,
    template과 호환되는지 확인한다. nullable `parameterLabel`은 표시 metadata로만
-   사용한다. 선택 template 상세를 조회한 경우 같은 응답을 편집 기본값 표시에
-   재사용하고 effect에서 중복 조회하지 않는다.
+   사용한다. 사용자가 template을 선택하면 template 상세의 ordered parameter와
+   runtime literal을 editable input value로 그대로 채우며, 같은 응답을 기본 TDB와
+   nullable canonical value의 안내에도 재사용해 effect에서 중복 조회하지 않는다.
 3. 호환되면 복원하고, 아니면 stale draft를 폐기하고 dictionary/template baseline으로 시작한다.
 4. 사용자는 값을 직접 편집하거나 UTF-8 `AA_PFM_input.txt` 전체 파일을 선택한다.
 5. 파일을 선택하면 `POST /simulation-input-payloads`로 원문을 전송한다. 성공 응답의

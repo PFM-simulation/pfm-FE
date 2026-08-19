@@ -132,6 +132,7 @@ import {
   cloneEditableParams,
   createManualSimulationParameterDraft,
   createManualSimulationParameterDraftFromInputPayload,
+  createManualSimulationParameterDraftFromTemplate,
   createBlankManualSimulationParameterDraftFromTemplate,
   getEditableCanonicalSimulationParameters,
   getLiquidMatrixPreviewError,
@@ -1322,7 +1323,7 @@ export function Simulation2Page({
       .then((template) => {
         if (cancelled) return;
 
-        const templateParams = createBlankManualSimulationParameterDraftFromTemplate(template);
+        const templateParams = createManualSimulationParameterDraftFromTemplate(template);
         const persistedMatchesCurrentTemplate = matchesManualInputTemplate(
           persistedDraft.params,
           template,
@@ -2777,7 +2778,7 @@ export function Simulation2Page({
         } else {
           const template = await getSimulationInputTemplate(persistedDraft.params.inputTemplate);
           nextActiveTemplateDetail = template;
-          const templateParams = createBlankManualSimulationParameterDraftFromTemplate(template);
+          const templateParams = createManualSimulationParameterDraftFromTemplate(template);
           if (matchesManualInputTemplate(persistedDraft.params, template)) {
             nextEditableParams = cloneEditableParams(persistedDraft.params);
           } else {
@@ -2858,7 +2859,9 @@ export function Simulation2Page({
     setIsParameterOperationPending(true);
     try {
       const template = await getSimulationInputTemplate(inputTemplate);
-      const templateDraft = createBlankManualSimulationParameterDraftFromTemplate(template);
+      const templateDraft = inputPayloadImportResult
+        ? createBlankManualSimulationParameterDraftFromTemplate(template)
+        : createManualSimulationParameterDraftFromTemplate(template);
       const nextEditableParams = inputPayloadImportResult
         ? applyManualParameterValuesToTemplateDraft(templateDraft, editableParams)
         : templateDraft;
@@ -3129,9 +3132,9 @@ export function Simulation2Page({
 
       appliedEditableParamsRef.current = null;
       setManualInputTemplates(templateList.templates);
-      // The template response also owns the default-value display model.
+      // Template values are the editable baseline, not placeholder-only hints.
       setActiveTemplateDetail(template);
-      setEditableParams(createBlankManualSimulationParameterDraftFromTemplate(template));
+      setEditableParams(createManualSimulationParameterDraftFromTemplate(template));
       setIsBlankTemplateSelected(false);
       setInputPayloadImportResult(null);
       setInputPayloadImportErrorDetails(null);

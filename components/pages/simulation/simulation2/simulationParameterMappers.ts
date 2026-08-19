@@ -350,13 +350,8 @@ export function buildSimulationInputPreviewBody(
 
 /**
  * The template detail is the authority for the selected-case defaults. Its
- * runtime literals are copied exactly; the frontend never parses them.
- *
- * Display-only: do not use this as an editing baseline or PUT payload. A
- * `null` value means "keep the selected case baseline"; copying template
- * literals would turn untouched rows into explicit values. Use
- * `createBlankManualSimulationParameterDraftFromTemplate` for editing and
- * read this template separately for placeholder/hint display.
+ * runtime literals are copied exactly into the editable input state; the
+ * frontend never parses or reconstructs them.
  */
 export function createManualSimulationParameterDraftFromTemplate(
   template: SimulationInputTemplateDetail,
@@ -371,13 +366,9 @@ export function createManualSimulationParameterDraftFromTemplate(
 }
 
 /**
- * The dictionary-skeleton editing baseline for a selected case: keeps the
- * template's identity, order and parameter count, but every value starts
- * `null` so an unedited row means "keep case baseline" under the API
- * server's `null < legacy < non-null request value` merge rule. `inputTemplateVersion`
- * is also nulled — the API server no longer validates it at PUT time, so
- * sending a possibly-stale non-null value only risks a later job-submission
- * failure with no early feedback.
+ * Keeps only the selected template's identity and ordered parameter skeleton.
+ * This is reserved for imported input payloads whose converted values must be
+ * applied independently from the selected template defaults.
  */
 export function createBlankManualSimulationParameterDraftFromTemplate(
   template: SimulationInputTemplateDetail,
