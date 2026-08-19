@@ -20,13 +20,15 @@ export function Footer() {
                 {t('footer.univ')}
               </p>
             </div>
-            <a href="https://cms.kookmin.ac.kr/mse/index.do" target="_blank" rel="noopener noreferrer">
+            <a href="https://www.kookmin.ac.kr/" target="_blank" rel="noopener noreferrer">
               <Image
-                src="/images/kmu-logo.png"
+                src="/images/kmu-logo-removebg.png"
                 alt="Kookmin University Logo"
-                width={64}
-                height={64}
-                className="h-14 sm:h-16 w-auto opacity-80"
+                width={694}
+                height={241}
+                priority
+                unoptimized
+                className="h-auto w-40 sm:w-48"
               />
             </a>
           </div>

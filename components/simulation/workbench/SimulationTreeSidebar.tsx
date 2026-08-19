@@ -71,10 +71,14 @@ interface SimulationTreeSidebarProps {
   simulationRefreshKey?: number;
   jobResultRefreshKey?: number;
   actionsDisabled?: boolean;
+  optimisticallyDeletingSessionId?: string | null;
+  isOptimisticSessionDeletePending?: boolean;
   onSelectSession: (sessionId: string) => void;
   onNewSession: () => void;
   onCancelJob: (jobId: string) => void;
   onRenameJob?: (jobId: string, title: string) => Promise<void>;
+  onDeleteSessionStarted?: (session: ChatSessionSummary) => void;
+  onDeleteSessionFailed?: (session: ChatSessionSummary) => void;
   onDeletedSession?: (
     session: ChatSessionSummary,
     response: DeleteChatSessionResponse,
@@ -222,10 +226,14 @@ function SimulationTreeSidebarContent({
   refreshKey,
   simulationRefreshKey,
   actionsDisabled = false,
+  optimisticallyDeletingSessionId = null,
+  isOptimisticSessionDeletePending = false,
   onSelectSession,
   onNewSession,
   onCancelJob,
   onRenameJob,
+  onDeleteSessionStarted,
+  onDeleteSessionFailed,
   onDeletedSession,
   onRenamedSession,
 }: SimulationTreeSidebarProps & { jobResults: SimulationJobResultsState }) {
@@ -268,6 +276,13 @@ function SimulationTreeSidebarContent({
     deleteSession,
     renameSession,
   } = useChatSessions({ refreshKey });
+  const displayedSessions = useMemo(
+    () => sessions.filter(session => session.sessionId !== optimisticallyDeletingSessionId),
+    [optimisticallyDeletingSessionId, sessions],
+  );
+  const isOptimisticSessionListed = optimisticallyDeletingSessionId !== null
+    && sessions.some(session => session.sessionId === optimisticallyDeletingSessionId);
+  const displayedSessionTotal = Math.max(0, sessionTotal - (isOptimisticSessionListed ? 1 : 0));
   const {
     allItems: simulations,
     error: simulationError,
@@ -378,7 +393,7 @@ function SimulationTreeSidebarContent({
   );
   const nodes = useMemo(
     () => buildSessionNodes({
-      sessions,
+      sessions: displayedSessions,
       simulations,
       currentSessionId,
       currentSimulationId,
@@ -392,13 +407,13 @@ function SimulationTreeSidebarContent({
       currentSimulationStatus,
       currentSimulationTitle,
       jobNodesBySimulationId,
-      sessions,
+      displayedSessions,
       simulations,
     ],
   );
   const sessionSummaryById = useMemo(
-    () => new Map(sessions.map(session => [session.sessionId, session])),
-    [sessions],
+    () => new Map(displayedSessions.map(session => [session.sessionId, session])),
+    [displayedSessions],
   );
 
   useEffect(() => {
@@ -496,15 +511,15 @@ function SimulationTreeSidebarContent({
     if (!deleteTarget) return;
 
     const target = deleteTarget;
-    try {
-      const response = await deleteSession(target);
-      if (response) {
-        onDeletedSession?.(target, response);
-        void refreshSimulations();
-        void refreshJobs();
-      }
-    } finally {
-      setDeleteTarget(null);
+    setDeleteTarget(null);
+    onDeleteSessionStarted?.(target);
+    const response = await deleteSession(target);
+    if (response) {
+      onDeletedSession?.(target, response);
+      void refreshSimulations();
+      void refreshJobs();
+    } else {
+      onDeleteSessionFailed?.(target);
     }
   };
 
@@ -551,7 +566,7 @@ function SimulationTreeSidebarContent({
 
         <div className="mb-3 flex min-h-10 items-center justify-between gap-2 rounded-[var(--pfm-radius-control,0.5rem)] bg-[var(--pfm-surface-subtle,#f8fafc)] px-3 py-1.5 text-xs text-[var(--pfm-text-muted,#64748b)]">
           <span className="min-w-0 truncate">
-            {t('simulation2.sidebar.sessionsLabel')} {sessionSafePage}/{sessionTotalPages} · {sessionTotal.toLocaleString()}{language === 'ko' ? t('simulation2.sidebar.sessionsUnit') : ` ${t('simulation2.sidebar.sessionsUnit')}`}
+            {t('simulation2.sidebar.sessionsLabel')} {sessionSafePage}/{sessionTotalPages} · {displayedSessionTotal.toLocaleString()}{language === 'ko' ? t('simulation2.sidebar.sessionsUnit') : ` ${t('simulation2.sidebar.sessionsUnit')}`}
           </span>
           <div className="flex items-center gap-1">
             <Button
@@ -632,7 +647,7 @@ function SimulationTreeSidebarContent({
               const isSessionActionPending = actionsDisabled || isDeletingSession || isRenamingSession;
               const disableSessionSelect = isSessionActionPending || isEditingSession;
               const disableRename = isSessionActionPending || !sessionSummary || !!deleteTarget;
-              const disableDelete = isSessionActionPending || !sessionSummary || isEditingSession || !!renamingSessionId;
+              const disableDelete = isSessionActionPending || !sessionSummary || isEditingSession || !!renamingSessionId || isOptimisticSessionDeletePending;
               const rowRenameError = renameError?.sessionId === node.id ? renameError.message : null;
               const rowRenameErrorId = `pfm-session-rename-error-${encodeURIComponent(node.id)}`;
               return (
@@ -808,9 +823,8 @@ function SimulationTreeSidebarContent({
       </div>
       <SessionDeleteDialog
         session={deleteTarget}
-        deleting={!!deletingSessionId}
         onOpenChange={(open) => {
-          if (!open && !deletingSessionId) setDeleteTarget(null);
+          if (!open) setDeleteTarget(null);
         }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();

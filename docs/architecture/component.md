@@ -77,7 +77,7 @@ Simulation2Page
 | `workflowMappers.ts` | backend simulation/job status와 WS message를 workflow로 변환 |
 | `workflowHelpers.ts` | 저장 가능 조건, error/warning 표시 모델, polling 상수 |
 | `useJobMonitorSession.ts` | Job WS + polling fallback, cleanup, stale response 방지 |
-| `ChatPanel.tsx` | chat message 입력/전송/feedback과 assistant 응답 대기 UI만 표시 |
+| `ChatPanel.tsx` | chat message 입력/전송/feedback, assistant 응답 대기, parameter 검토 안내와 simulation action/status UI 표시 |
 | `ChatContextPanel.tsx` | 우측 sidebar에서 simulation status/progress/events/error, parameter review, rendered `AA_PFM_input.TXT` 읽기 전용 미리보기와 실행·중지·결과 action 표시 |
 | `ParameterPanel.tsx` | manual parameter editing, 서버 canonical phase 표시, 명시적 PyCalphad 재계산, `AA_PFM_input.txt` 선택과 변환 결과 표시 UI |
 | `GeneratedInputFileCard.tsx` | rendered `AA_PFM_input.TXT` text disclosure와 browser download UI |
@@ -85,6 +85,8 @@ Simulation2Page
 | `ResultWorkspace.tsx` | result와 viewer split layout |
 | `usePfmDraftStore.ts` | chat/recent file/uncertain create의 session draft |
 | `usePfmParameterDraftStore.ts` | manual parameter의 local draft |
+
+`PfmWorkbenchLayout`은 global Header 아래의 가용 viewport를 border/radius/shadow 없는 edge-to-edge 화면으로 채운다. Desktop side panel은 pixel 기반 폭 계약을 유지하고 중앙 `mainStage`가 남은 viewport 폭을 사용한다. Chat 화면은 별도의 고정 `max-width`를 두지 않으며, viewport 기반 `clamp()` 내부 gutter 안에서 메시지와 입력 frame이 중앙 영역 전체 폭으로 확장된다.
 
 `WorkflowState`는 server entity가 아니라 UI view model이다. API response를 그대로 store에 장기 복제하지 않고, 현재 화면을 그리는 데 필요한 id/status/progress/error와 사용자가 편집 중인 값만 유지한다.
 

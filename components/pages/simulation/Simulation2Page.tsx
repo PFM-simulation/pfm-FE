@@ -344,6 +344,8 @@ export function Simulation2Page({
   ), [t]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [sessionListRefreshKey, setSessionListRefreshKey] = useState(0);
+  const [optimisticallyDeletingSessionId, setOptimisticallyDeletingSessionId] = useState<string | null>(null);
+  const [isSessionDeletePending, setIsSessionDeletePending] = useState(false);
   const [sidebarSelectionSignal, setSidebarSelectionSignal] = useState(0);
   // 시뮬레이션 리스트는 새 시뮬 생성 / 잡 제출 / 종료 등에서 갱신.
   const [simulationListRefreshKey, setSimulationListRefreshKey] = useState(0);
@@ -1041,7 +1043,24 @@ export function Simulation2Page({
     }
   }, [clearChatInputDraft, resetSessionState, router, statusLabels.idle]);
 
+  const handleSessionDeleteStarted = useCallback((session: ChatSessionSummary) => {
+    setOptimisticallyDeletingSessionId(session.sessionId);
+    setIsSessionDeletePending(true);
+  }, []);
+
+  const handleSessionDeleteFailed = useCallback((session: ChatSessionSummary) => {
+    setOptimisticallyDeletingSessionId(current => (
+      current === session.sessionId ? null : current
+    ));
+    setIsSessionDeletePending(false);
+    setSessionListRefreshKey(key => key + 1);
+  }, []);
+
   const handleDeletedSession = useCallback((session: ChatSessionSummary) => {
+    setIsSessionDeletePending(false);
+    setSessionListRefreshKey(key => key + 1);
+    setSimulationListRefreshKey(key => key + 1);
+    setJobResultRefreshKey(key => key + 1);
     if (session.sessionId !== workflow.chatSessionId) return;
 
     cleanupActiveResources();
@@ -2526,6 +2545,14 @@ export function Simulation2Page({
     && hasCurrentCanonicalParameterContract
     && !isJobSubmissionUncertain
     && !hasActiveJob;
+  const canShowChatStartSimulationNotice = canStartSimulation
+    && workflow.jobId === null
+    && workflow.resultId === null
+    && workflow.visualizableResultId === null
+    && (
+      workflow.simulationStatus === 'draft'
+      || workflow.simulationStatus === 'ready'
+    );
   const isStartSimulationPending = isRunRequestPending
     || isRunReviewVerifying
     || isBackendActionPending
@@ -3495,20 +3522,43 @@ export function Simulation2Page({
       className={chatPanelHeightClass}
       isActive={workbenchTab === 'chat'}
       messages={messages}
-      chatSessionId={workflow.chatSessionId}
       isWorkflowActive={isWorkflowActive}
       displayNickname={displayNickname}
       examplePrompts={examplePrompts}
       isLoading={isLoading}
+      isStartSimulationPending={isStartSimulationPending}
       isAwaitingAssistantResponse={isAwaitingAssistantResponse}
+      workflow={workflow}
+      displayMissingFields={displayMissingFields}
+      needsLlmValidationReview={needsLlmValidationReview}
+      globalError={error}
       input={input}
       onInputChange={setInput}
       currentSession={currentChatSession}
       isBackendActionPending={isBackendActionPending}
+      onShowParameters={() => setWorkbenchTab('parameters')}
+      onDeleteSessionStarted={handleSessionDeleteStarted}
+      onDeleteSessionFailed={handleSessionDeleteFailed}
       onDeletedSession={handleDeletedSession}
       onRenamedSession={handleRenamedSession}
       onSendMessage={sendMessage}
       onRestoreFailedMessage={restoreFailedMessageDraft}
+      canShowStartSimulationNotice={canShowChatStartSimulationNotice}
+      onStartSimulation={requestSimulationRun}
+      canStopJob={canStopJob}
+      isStopJobDisabled={isStopJobDisabled}
+      stopJobButtonTitle={stopJobButtonTitle}
+      stopJobButtonLabel={stopJobButtonLabel}
+      isCancelJobPending={pendingAction === 'cancel-job'}
+      onStopWorkflow={stopWorkflow}
+      canShowOpenViz={canShowOpenViz}
+      canOpenViz={canOpenViz}
+      openVizButtonTitle={openVizButtonTitle}
+      isOpenVizPending={pendingAction === 'open-viz'}
+      onOpenLatestResultVisualization={openLatestResultVisualization}
+      canCloseViz={canCloseViz}
+      isCloseVizPending={pendingAction === 'close-viz'}
+      onCloseCurrentVisualization={closeCurrentVisualization}
       canRateAssistantMessages={canUseFeedback}
     />
   );
@@ -3860,9 +3910,13 @@ export function Simulation2Page({
           simulationRefreshKey={simulationListRefreshKey}
           jobResultRefreshKey={jobResultRefreshKey}
           actionsDisabled={isBackendActionPending}
+          optimisticallyDeletingSessionId={optimisticallyDeletingSessionId}
+          isOptimisticSessionDeletePending={isSessionDeletePending}
           onSelectSession={handleSelectSession}
           onNewSession={handleNewSession}
           onCancelJob={cancelJobById}
+          onDeleteSessionStarted={handleSessionDeleteStarted}
+          onDeleteSessionFailed={handleSessionDeleteFailed}
           onDeletedSession={handleDeletedSession}
           onRenamedSession={handleRenamedSession}
         />
