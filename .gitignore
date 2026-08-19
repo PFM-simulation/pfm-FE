@@ -78,7 +78,6 @@ storybook-static/
 playwright-report/
 test-results/
 *.webp
-*.png
 cypress/videos/
 cypress/screenshots/
 cypress/downloads/
