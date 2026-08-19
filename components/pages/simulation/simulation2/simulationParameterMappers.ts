@@ -13,6 +13,7 @@ import type {
   EditableManualParameterValue,
   EditableSimulationParameters,
 } from './workflowTypes';
+import { getParameterFriendlyName } from './parameterCategories';
 import {
   expandLegacyWeightFractionValues,
   normalizeWeightFractionLiteral,
@@ -69,19 +70,12 @@ function cloneEditableManualParameterValue(
  * fall back to the public input name.
  */
 export function getManualParameterDisplayName(
-  parameter: Pick<ManualSimulationParameterValue, 'inputName' | 'parameterLabel'>,
+  parameter: Pick<
+    ManualSimulationParameterValue,
+    'inputName' | 'actualInputName' | 'parameterLabel'
+  >,
 ): string {
-  if (parameter.parameterLabel) return parameter.parameterLabel;
-
-  const inputName = parameter.inputName.toUpperCase();
-  if (inputName === 'NABT') return 'Number of alloy elements';
-  if (/^AB\d+$/.test(inputName)) return 'Alloy element';
-  if (/^WF\d+$/.test(inputName)) return 'Weight fraction of alloy element';
-  if (inputName === 'NPHAT') return 'Number of phases';
-  if (/^PH\d+$/.test(inputName)) return 'Phase';
-  if (inputName === 'MATRIX') return 'Initial matrix phase';
-  if (inputName === 'PRIMARY') return 'Primary phase';
-  return parameter.inputName;
+  return getParameterFriendlyName(parameter);
 }
 
 function createEditableManualParameterValues(

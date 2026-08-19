@@ -79,7 +79,8 @@ Simulation2Page
 | `useJobMonitorSession.ts` | Job WS + polling fallback, cleanup, stale response 방지 |
 | `ChatPanel.tsx` | chat message 입력/전송/feedback, assistant 응답 대기, parameter 검토 안내와 simulation action/status UI 표시 |
 | `ChatContextPanel.tsx` | 우측 sidebar에서 simulation status/progress/events/error, parameter review, rendered `AA_PFM_input.TXT` 읽기 전용 미리보기와 실행·중지·결과 action 표시 |
-| `ParameterPanel.tsx` | manual parameter editing, 서버 canonical phase 표시, 명시적 PyCalphad 재계산, `AA_PFM_input.txt` 선택과 변환 결과 표시 UI |
+| `ParameterPanel.tsx` | API ordered parameter 전체를 동적 12-category Map으로 렌더링하는 manual editor, 서버 canonical phase 표시, 명시적 PyCalphad 재계산, `AA_PFM_input.txt` 선택과 변환 결과 표시 UI |
+| `parameterCategories.ts` | field inventory 없이 12개 category metadata와 canonical input family 분류를 제공하고 API 응답마다 category Map을 재구성; 별도 friendly-name Map으로 nullable label UX 보완 |
 | `GeneratedInputFileCard.tsx` | rendered `AA_PFM_input.TXT` text disclosure와 browser download UI |
 | `PreRunReviewDialog.tsx` | 제출 전 title/description/MPI/TDB 검토 view model |
 | `ResultWorkspace.tsx` | result와 viewer split layout |

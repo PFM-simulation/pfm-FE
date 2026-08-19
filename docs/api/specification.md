@@ -433,6 +433,13 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
 - 편집 UI는 DTO를 직접 사용하지 않고 adapter에서 별도 view model로 변환한다.
   반복 표시용 이름과 순번은 nullable label, 알려진 indexed Lab identity family,
   응답 순서로 파생한다. API identity는 계속 `inputName`만 사용한다.
+- Parameters UI의 12개 카테고리는 label/순서만 가진 `Map`이며 고정 field inventory를
+  보유하지 않는다. 매 응답의 ordered `parameters[]` 전체를 canonical `inputName` family와
+  nullable label fallback으로 새 category Map에 삽입한다. 추가·삭제된 항목은 다음 응답에서
+  자동 반영하고 알려지지 않은 family도 미분류 그룹에 보존해 렌더링한다.
+- 사용자 표시 이름은 API의 non-null `parameterLabel`을 우선하고, label이 없으면 별도의
+  canonical `inputName -> friendly name` Map과 indexed family 규칙을 사용한다. 이 Map은
+  표시 전용이며 API identity, field inventory, PUT payload에는 사용하지 않는다.
 
 ### AA_PFM_input.txt 변환 adapter
 
