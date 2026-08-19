@@ -63,7 +63,6 @@ interface SessionListViewProps {
 
 interface DeleteSessionDialogProps {
   session: ChatSessionSummary | null;
-  deleting: boolean;
   onOpenChange: (open: boolean) => void;
   onConfirm: () => void;
   onCloseAutoFocus?: ComponentProps<typeof AlertDialogContent>['onCloseAutoFocus'];
@@ -121,7 +120,6 @@ export function SessionRenameForm({
 
 export function SessionDeleteDialog({
   session,
-  deleting,
   onOpenChange,
   onConfirm,
   onCloseAutoFocus,
@@ -139,16 +137,12 @@ export function SessionDeleteDialog({
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel className="[@media(pointer:coarse)]:min-h-11" disabled={deleting}>취소</AlertDialogCancel>
+          <AlertDialogCancel className="[@media(pointer:coarse)]:min-h-11">취소</AlertDialogCancel>
           <AlertDialogAction
-            disabled={deleting}
             className="bg-destructive text-destructive-foreground hover:bg-destructive/90 [@media(pointer:coarse)]:min-h-11"
-            onClick={(event) => {
-              event.preventDefault();
-              onConfirm();
-            }}
+            onClick={onConfirm}
           >
-            {deleting ? '삭제 중...' : '삭제'}
+            삭제
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

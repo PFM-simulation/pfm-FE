@@ -318,7 +318,7 @@ export interface VisualizationExportLog {
 }
 
 export interface VisualizationExportManifest {
-  manifest_version: string;
+  manifest_version: '1';
   job_id: string;
   type: string;
   status: VisualizationExportStatus;

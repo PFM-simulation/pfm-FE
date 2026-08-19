@@ -7,7 +7,6 @@ import type {
 } from '@/lib/api/sharedTypes';
 import type {
   ManualSimulationAlloyType,
-  ManualSimulationParameterValue,
 } from '@/lib/api/simulations';
 
 export type {
@@ -18,7 +17,6 @@ export type {
 } from '@/lib/api/sharedTypes';
 export type {
   ManualSimulationAlloyType,
-  ManualSimulationParameterValue,
 } from '@/lib/api/simulations';
 export type VisualizationAvailability = 'checking' | 'available' | 'unavailable' | 'error';
 export type BackendAction = 'cancel-job' | 'open-viz' | 'close-viz' | 'resync-viz';
@@ -48,12 +46,33 @@ export type WorkflowStage =
 
 export type WorkflowParameters = SimulationParametersDto;
 
+/**
+ * Presentation model for a canonical Lab parameter. API identity and nullable
+ * label metadata are kept separate from the derived list label/ordinal used by
+ * the editor UI.
+ */
+export interface EditableManualParameterValue {
+  inputName: string;
+  parameterLabel: string | null;
+  parameterName: string;
+  occurrence: number;
+  value: string | null;
+}
+
 export interface EditableSimulationParameters {
   alloyType: ManualSimulationAlloyType | null;
   inputTemplate: string | null;
   inputTemplateVersion: string | null;
   parameterDictionaryVersion: string | null;
-  parameters: ManualSimulationParameterValue[];
+  parameters: EditableManualParameterValue[];
+}
+
+/** UI-only summary; the uploaded source document itself is never persisted. */
+export interface SimulationInputPayloadImportViewModel {
+  fileName: string;
+  mappedParameterCount: number;
+  parameterCount: number;
+  unmappedInputNames: string[];
 }
 
 export interface SimulationWarning {
@@ -99,6 +118,13 @@ export interface WorkflowState {
   isExecutable: boolean;
   missingFields: string[];
   warnings: SimulationWarning[];
+}
+
+export interface JobMonitorStatusHint {
+  status: JobStatus | null;
+  currentStep: string | null;
+  progress: number | null;
+  errorMessage: string | null;
 }
 
 export interface JobMonitorToken {

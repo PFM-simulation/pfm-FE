@@ -70,6 +70,7 @@ export interface CreateSimulationBody {
 }
 
 export const LAB_SIMULATION_PREVIEW_FILENAME = 'lab-simulation-request.json';
+export const AA_PFM_INPUT_FILENAME = 'AA_PFM_input.TXT';
 
 export interface UpdateSimulationBody {
   title?: string;
@@ -80,29 +81,40 @@ export interface UpdateSimulationBody {
 export type ManualSimulationAlloyType = 'aluminum' | 'ndfeb';
 
 export interface ManualSimulationParameterValue {
-  parameterName: string;
-  occurrence: number;
+  /** Uppercase canonical identity returned by the current Lab dictionary. */
+  inputName: string;
+  /** Nullable display metadata. Never use this field as an identity. */
+  parameterLabel: string | null;
   value: string | null;
 }
 
-export interface SimulationParameterDictionaryMapping {
-  /** Lab runtime trace metadata. Never use this in a manual PUT payload. */
+export interface SimulationParameterDictionaryEntry {
   inputName: string;
-  parameterName: string;
-  occurrence: number;
-  mappingSource: 'document' | 'indexed_template_extension';
+  parameterLabel: string | null;
+  readerContract: Record<string, unknown>;
+  observations: Array<Record<string, unknown>>;
 }
 
 export interface SimulationParameterDictionary {
   dictionaryVersion: string;
-  sourceDocument: string;
-  parameterCount: number;
-  mappings: SimulationParameterDictionaryMapping[];
+  sourceFile: string;
+  schemaVersion: string;
+  generatedBy: {
+    name: string;
+    version: string;
+  };
+  runtimeContract: Record<string, unknown>;
+  sources: Array<Record<string, unknown>>;
+  parameters: SimulationParameterDictionaryEntry[];
+  arrayGroups: Array<Record<string, unknown>>;
+  unresolvedLabels: string[];
+  summary: {
+    parameter_count: number;
+  };
   requestPayload: {
     parameterDictionaryVersion: string;
     parameters: ManualSimulationParameterValue[];
   };
-  unmappedInputNames: string[];
 }
 
 export interface SimulationInputTemplateSummary {
@@ -113,6 +125,35 @@ export interface SimulationInputTemplateSummary {
 export interface SimulationInputTemplateList {
   templateCount: number;
   templates: SimulationInputTemplateSummary[];
+}
+
+/**
+ * Current-dictionary parameter payload converted from a complete
+ * AA_PFM_input.TXT document by the PFM API server.
+ */
+export interface SimulationInputPayloadConversion {
+  dictionaryVersion: string;
+  parameterCount: number;
+  requestPayload: {
+    parameterDictionaryVersion: string;
+    parameters: ManualSimulationParameterValue[];
+  };
+  unmappedInputNames: string[];
+}
+
+export interface SimulationInputPreviewBody {
+  simulationName: string;
+  alloyType: ManualSimulationAlloyType;
+  inputTemplate: string;
+  inputTemplateVersion: string | null;
+  tdbFile: string | null;
+  parameterDictionaryVersion: string;
+  parameters: ManualSimulationParameterValue[];
+  mpiNodes: string[];
+}
+
+export interface SimulationInputPreviewResponse {
+  preview: string;
 }
 
 export interface ThermodynamicDatabaseListResponse {
@@ -179,7 +220,7 @@ export interface ReplaceManualSimulationParametersBody {
  * whether it was persisted by manual PUT or a validated LLM response.
  */
 export interface CanonicalSimulationParametersSnapshot {
-  contract: 'lab_parameter_dictionary_v1';
+  contract: 'lab_parameter_dictionary_v2';
   alloyType: ManualSimulationAlloyType;
   inputTemplate: string;
   inputTemplateVersion: string | null;
@@ -271,6 +312,45 @@ export function listSimulationInputTemplates(): Promise<SimulationInputTemplateL
   return apiRequest<SimulationInputTemplateList>('/api/v1/simulation-input-templates');
 }
 
+/**
+ * Converts an AA_PFM_input.TXT document into the current public parameter
+ * dictionary without inferring a template, alloy family, TDB, or MPI option.
+ */
+export function convertSimulationInputPayload(
+  content: string,
+): Promise<SimulationInputPayloadConversion> {
+  return apiRequest<SimulationInputPayloadConversion>('/api/v1/simulation-input-payloads', {
+    method: 'POST',
+    body: JSON.stringify({ content }),
+  });
+}
+
+/**
+ * Renders the exact UTF-8 AA_PFM_input.TXT that the Lab request would
+ * materialize without creating a Job, staging directory, or input file.
+ */
+export function previewSimulationInput(
+  body: SimulationInputPreviewBody,
+): Promise<SimulationInputPreviewResponse> {
+  return apiRequest<SimulationInputPreviewResponse>('/api/v1/simulation-input-previews', {
+    method: 'POST',
+    body: JSON.stringify({
+      simulationName: body.simulationName,
+      alloyType: body.alloyType,
+      inputTemplate: body.inputTemplate,
+      inputTemplateVersion: body.inputTemplateVersion,
+      tdbFile: body.tdbFile,
+      parameterDictionaryVersion: body.parameterDictionaryVersion,
+      parameters: body.parameters.map(parameter => ({
+        inputName: parameter.inputName,
+        parameterLabel: parameter.parameterLabel,
+        value: parameter.value,
+      })),
+      mpiNodes: body.mpiNodes,
+    }),
+  });
+}
+
 export function getThermodynamicDatabases(): Promise<ThermodynamicDatabaseListResponse> {
   return apiRequest<ThermodynamicDatabaseListResponse>('/api/v1/thermodynamic-databases');
 }
@@ -315,8 +395,8 @@ export async function replaceManualSimulationParameters(
           : {}),
         parameterDictionaryVersion: body.parameterDictionaryVersion,
         parameters: body.parameters.map((parameter) => ({
-          parameterName: parameter.parameterName,
-          occurrence: parameter.occurrence,
+          inputName: parameter.inputName,
+          parameterLabel: parameter.parameterLabel,
           value: parameter.value,
         })),
       }),
@@ -327,6 +407,8 @@ export async function replaceManualSimulationParameters(
 }
 
 export function getSimulationInputPreview(simulationId: string): Promise<InputPreview> {
+  // Parameter workspace previews are always derived from the current Simulation.
+  // Historical Lab Job inputs use the separate jobs API and must not feed this card.
   return apiRequest<InputPreview>(`/api/v1/simulations/${encodePathSegment(simulationId)}/input-preview`);
 }
 

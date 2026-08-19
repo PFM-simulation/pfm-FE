@@ -5,24 +5,24 @@
 
 [공백 규칙]
 - 메서드 경계는 눈으로 분명히 구분되어야 한다. 정확한 공백 수는 저장소 formatter가 강제하면 formatter를 따른다.
-- formatter가 허용하는 범위에서 서로 다른 책임의 로직 블록은 빈 줄로 구분한다.
-- 함수 시그니처, 표현식, 쿼리, JSX block, builder chain이 여러 줄에 걸쳐 작성되면 다음 로직 블록 전에는 빈 줄을 둔다.
+- formatter가 수동 공백을 허용하면 메서드 간 5칸 공백을 둔다.
+- 메서드 내부의 연관 없는 로직 블록 간에는 formatter가 허용하는 범위에서 2칸 공백을 둔다.
+- 함수 시그니처, 표현식, 쿼리, JSX block, builder chain이 여러 줄에 걸쳐 작성되면 다음 로직 블록 전에는 반드시 공백을 둔다.
 - validation, transformation, persistence, response mapping을 하나의 빽빽한 블록으로 압축하지 않는다.
 
 [네이밍]
 - 짧은 이름보다 명확한 이름을 우선한다.
 - 도메인 의미, 사용자 의도, use-case 책임을 설명하는 이름을 사용한다.
 - 변수, 메서드, 클래스, 파일, DTO 필드, API 필드, DB 컬럼에서 설명 없는 축약어를 피한다.
-- TypeScript 내부 boolean 이름은 `isActive`, `hasPermission`, `shouldRetry`처럼 참/거짓 문장으로 읽혀야 한다.
-- TypeScript 내부 collection 이름은 `simulationJobs`처럼 복수성과 의미가 드러나야 한다.
-- API field, DB column, upstream DTO처럼 외부 계약이 정한 이름은 해당 계약을 우선한다.
+- boolean 이름은 `is_active`, `has_permission`, `should_retry`처럼 참/거짓 문장으로 읽혀야 한다.
+- collection 이름은 `simulation_jobs`처럼 복수성과 의미가 드러나야 한다.
 
 [메서드 규칙]
 - 하나의 메서드는 변경 이유가 하나여야 한다.
 - validation, authorization, state transition, persistence, external call, response mapping이 섞이면 메서드를 분리한다.
 - 반복되거나 중첩된 판단은 private helper로 분리하되, 모호한 helper 이름 뒤에 비즈니스 규칙을 숨기지 않는다.
 - Service method는 use-case 이름을 사용하고, UI handler는 event 또는 user intent 이름을 사용한다.
-- 주변 도메인이 의미를 명확히 만들지 않는 한 `process`, `handle`, `doWork`, `manage` 같은 포괄적 이름을 사용하지 않는다.
+- 주변 도메인이 의미를 명확히 만들지 않는 한 `process`, `handle`, `do_work`, `manage` 같은 포괄적 이름을 사용하지 않는다.
 
 [타입 및 계약]
 - 공개 함수, service method, DTO, schema, entity, domain model, view model에는 명시적 타입을 유지한다.
@@ -31,9 +31,9 @@
 - optional field는 명시적으로 표시하고 값이 없을 때의 의미를 문서화한다.
 
 [주석]
-- 핵심 클래스와 핵심 메서드라도 이름과 타입만으로 의도가 충분히 드러나면 불필요한 주석을 추가하지 않는다.
-- 도메인 규칙, 비명시적 제약, 연동 가정, 상태 전이, 실패 동작처럼 코드를 읽어도 바로 알기 어려운 내용은 의미 있는 설명을 작성한다.
-- 공개 API, service, adapter의 계약 설명이 필요하고 언어 관례가 허용하면 JSDoc 스타일 주석을 사용한다.
+- 모든 핵심 클래스와 핵심 메서드에는 의미 있는 설명을 작성한다.
+- 언어 관례가 허용하면 JavaDoc/docstring 스타일 주석을 사용한다.
+- 주석은 도메인 규칙, 비명시적 제약, 연동 가정, 상태 전이, 실패 동작을 설명해야 한다.
 - private helper도 이름만으로 목적이 분명하지 않으면 주석으로 존재 이유를 설명한다.
 - TODO는 누락된 계약, upstream 의존성, 담당자, 후속 조건을 포함해야 한다.
 - 코드를 그대로 반복하는 주석은 작성하지 않는다.
@@ -51,10 +51,9 @@
 - 명시적 타입 없는 공개 계약
 - 서로 다른 계층을 섞은 파일
 - 저장소 formatter와 충돌하는 포맷팅
-- 불필요한 !important 남용
 
-[Next.js 스타일 메모]
-- 'use client'는 필요한 파일에만 선언한다.
-- 서버 전용 비밀값과 브라우저 공개 환경 변수를 구분한다.
-- 데이터 변경은 server action 또는 route handler로 경계를 명확히 한다.
-- 캐시, revalidate, dynamic 설정은 데이터 신선도 요구사항과 함께 문서화한다.
+[React 스타일 메모]
+- 컴포넌트 안에서 fetch/axios 호출을 직접 수행하지 않는다.
+- 복잡한 상태 전이는 hook 또는 store action으로 분리한다.
+- 공통 UI 컴포넌트와 기능 전용 컴포넌트를 분리한다.
+- API 타입과 UI view model의 변환 위치를 명확히 둔다.

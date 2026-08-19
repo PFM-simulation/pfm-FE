@@ -92,13 +92,10 @@ export function SessionListCard({
     if (!deleteTarget) return;
 
     const target = deleteTarget;
-    try {
-      const response = await deleteSession(target);
-      if (response) {
-        onDeleted?.(target, response);
-      }
-    } finally {
-      setDeleteTarget(null);
+    setDeleteTarget(null);
+    const response = await deleteSession(target);
+    if (response) {
+      onDeleted?.(target, response);
     }
   }, [deleteSession, deleteTarget, onDeleted]);
 
@@ -166,9 +163,8 @@ export function SessionListCard({
   const deleteDialog = (
     <SessionDeleteDialog
       session={deleteTarget}
-      deleting={!!deletingSessionId}
       onOpenChange={(open) => {
-        if (!open && !deletingSessionId) setDeleteTarget(null);
+        if (!open) setDeleteTarget(null);
       }}
       onConfirm={handleConfirmDelete}
     />

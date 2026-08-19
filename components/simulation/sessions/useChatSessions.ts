@@ -122,6 +122,7 @@ export function useChatSessions({
   const committedTitleRef = useRef('');
   const pageRef = useRef(1);
   const totalRef = useRef(0);
+  const deletingSessionIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     pageRef.current = page;
@@ -147,10 +148,23 @@ export function useChatSessions({
       );
       if (requestSeqRef.current !== requestSeq) return null;
 
-      setSessions(response.items);
-      setPage(response.page);
-      setTotal(response.total);
-      return response;
+      const pendingDeleteId = deletingSessionIdRef.current;
+      const includesPendingDelete = pendingDeleteId !== null
+        && response.items.some(session => session.sessionId === pendingDeleteId);
+      const nextResponse = includesPendingDelete
+        ? {
+            ...response,
+            items: response.items.filter(session => session.sessionId !== pendingDeleteId),
+            total: Math.max(0, response.total - 1),
+          }
+        : response;
+
+      pageRef.current = nextResponse.page;
+      totalRef.current = nextResponse.total;
+      setSessions(nextResponse.items);
+      setPage(nextResponse.page);
+      setTotal(nextResponse.total);
+      return nextResponse;
     } catch (err) {
       if (requestSeqRef.current !== requestSeq) return null;
       setError(getListErrorMessage(err));
@@ -228,21 +242,37 @@ export function useChatSessions({
   const deleteSession = useCallback(async (
     session: ChatSessionSummary,
   ): Promise<DeleteChatSessionResponse | null> => {
+    if (deletingSessionIdRef.current !== null) return null;
+
+    const previousPage = pageRef.current;
+    const nextTotal = Math.max(0, totalRef.current - 1);
+    const nextTotalPages = Math.max(1, Math.ceil(nextTotal / CHAT_SESSION_PAGE_SIZE));
+    const nextPage = Math.min(pageRef.current, nextTotalPages);
+
+    deletingSessionIdRef.current = session.sessionId;
     setDeletingSessionId(session.sessionId);
     setError(null);
     setRenameError(null);
+    requestSeqRef.current += 1;
+    totalRef.current = nextTotal;
+    pageRef.current = nextPage;
+    setSessions(current => current?.filter(item => item.sessionId !== session.sessionId) ?? null);
+    setTotal(nextTotal);
+    setPage(nextPage);
 
     try {
       const response = await deleteChatSession(session.sessionId);
-      const nextTotal = Math.max(0, totalRef.current - 1);
-      const nextTotalPages = Math.max(1, Math.ceil(nextTotal / CHAT_SESSION_PAGE_SIZE));
-      const nextPage = Math.min(pageRef.current, nextTotalPages);
-      await loadSessions(nextPage, committedTitleRef.current);
+      deletingSessionIdRef.current = null;
+      void loadSessions(nextPage, committedTitleRef.current);
       return response;
     } catch (err) {
-      setError(getDeleteErrorMessage(err));
+      const deleteError = getDeleteErrorMessage(err);
+      deletingSessionIdRef.current = null;
+      await loadSessions(previousPage, committedTitleRef.current);
+      setError(deleteError);
       return null;
     } finally {
+      deletingSessionIdRef.current = null;
       setDeletingSessionId(null);
     }
   }, [loadSessions]);

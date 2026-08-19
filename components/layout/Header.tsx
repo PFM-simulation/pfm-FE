@@ -11,12 +11,7 @@ import { logout } from '@/lib/auth';
 import { LogOut } from 'lucide-react';
 
 function isAuthenticatedAppRoute(pathname: string) {
-  const isPfmSimulationRoute = pathname === '/simulation2' || pathname.startsWith('/simulation2/');
-  const isCmslClusterRoute = pathname === '/cmsl-cluster'
-    || pathname === '/cmsl-cluster/lab'
-    || pathname.startsWith('/cmsl-cluster/lab/');
-
-  return isPfmSimulationRoute || isCmslClusterRoute;
+  return pathname === '/simulation2' || pathname.startsWith('/simulation2/');
 }
 
 export function Header() {
@@ -40,11 +35,12 @@ export function Header() {
             className="group flex flex-shrink-0 items-center justify-center"
           >
             <Image
-              src="/cmsl_logo.svg"
+              src="/images/logo1-removebg.png"
               alt="CMSL Logo"
-              width={48}
-              height={48}
-              className="h-10 w-auto transition-transform group-hover:scale-105 sm:h-12"
+              width={96}
+              height={54}
+              className="h-10 transition-transform group-hover:scale-105 sm:h-12"
+              style={{ width: 'auto' }}
               priority
             />
           </Link>

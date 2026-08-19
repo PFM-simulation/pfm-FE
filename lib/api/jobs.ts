@@ -1,5 +1,5 @@
 import { apiRequest, type ApiRequestOptions } from '../apiClient';
-import { encodePathSegment, withQuery } from './http';
+import { createBackendWebSocketUrl, encodePathSegment, withQuery } from './http';
 import type {
   JobDetail,
   JobEvent,
@@ -97,8 +97,8 @@ export interface HistoricalJobInputPayload {
     tdbFile: string;
     parameterDictionaryVersion: string;
     parameters: Array<{
-      parameterName: string;
-      occurrence: number;
+      inputName: string;
+      parameterLabel: string | null;
       value: string | null;
     }>;
     mpiNodes: [];
@@ -119,6 +119,11 @@ export interface StopPendingJobResponse {
 }
 
 export type CancelJobResponse = CancelledJobResponse | StopPendingJobResponse;
+
+export interface JobMonitorWebSocketParams {
+  accessToken: string;
+  sync?: boolean;
+}
 
 export type JobReadRequestOptions = Pick<ApiRequestOptions, 'signal' | 'timeoutMs'>;
 
@@ -229,4 +234,14 @@ export function listJobEvents(
   return requestOptions
     ? apiRequest<{ items: JobEvent[] }>(path, requestOptions)
     : apiRequest<{ items: JobEvent[] }>(path);
+}
+
+export function createJobMonitorWebSocketUrl(
+  jobId: string,
+  params: JobMonitorWebSocketParams,
+) {
+  return createBackendWebSocketUrl(
+    `/api/v1/jobs/${encodePathSegment(jobId)}/monitor/ws`,
+    params,
+  );
 }

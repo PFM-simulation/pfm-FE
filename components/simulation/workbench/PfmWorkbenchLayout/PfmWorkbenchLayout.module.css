@@ -3,7 +3,7 @@
 
   box-sizing: border-box;
   height: var(--pfm-workbench-height, var(--pfm-available-workbench-height));
-  padding: 12px;
+  padding: 0;
   color: var(--pfm-text, #132238);
   background: var(--pfm-canvas, #edf2f7);
   font-family: var(--pfm-font-sans, Pretendard, Inter, sans-serif);
@@ -18,10 +18,10 @@
 .workbenchFrame {
   display: flex;
   width: 100%;
-  max-width: min(118rem, calc(100vw - 1rem));
+  max-width: none;
   height: 100%;
   min-height: 0;
-  margin-inline: auto;
+  margin-inline: 0;
   flex-direction: column;
   gap: 4px;
 }
@@ -32,10 +32,10 @@
   flex: 1;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid var(--pfm-border, #d9e2ec);
-  border-radius: var(--pfm-radius-shell, 16px);
+  border: 0;
+  border-radius: 0;
   background: var(--pfm-surface, #fff);
-  box-shadow: var(--pfm-shadow-shell, 0 18px 48px -32px rgb(21 42 68 / 32%));
+  box-shadow: none;
 }
 
 .commandBar {
@@ -308,7 +308,7 @@
   .workbenchSection {
     height: var(--pfm-available-workbench-height);
     min-height: 0;
-    padding: 8px;
+    padding: 0;
   }
 
   .workbenchFrame {
@@ -546,16 +546,11 @@
 }
 
 @media (min-width: 1280px) {
-  .workbenchSection {
-    padding: 16px 20px;
-  }
-
   .workbenchGrid {
     grid-template-columns: var(--workbench-grid-columns, 336px minmax(420px, 1fr) 330px);
   }
 
-  .columnResizeHandle,
-  .heightResizeHandle {
+  .columnResizeHandle {
     display: flex;
   }
 }

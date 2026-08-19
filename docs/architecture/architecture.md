@@ -1,78 +1,227 @@
-# 아키텍처 문서 - pfm-FE
+# pfm-FE 아키텍처
 
-## 요약
-cmsl 웹사이트의 pfm simulation page의 프론트엔드
+## 문서 목적과 기준
 
-## 기본 정보
-- 스택: Next.js
-- 데이터베이스: 미지정
-- 인증 사용: 사용
-- 외부 API 연동: 사용
+이 문서는 `pfm-FE` 저장소가 실제로 소유하는 런타임 경계, 의존성 방향, 인증 및 외부 연동 방식을 설명하는 프로젝트 기준 문서다. 백엔드의 전체 REST/WebSocket 계약은 사용자 관리 참고자료인 [API 서버 명세](../../.codex/ref_docs/api-server-api-specification.md)를 따른다. 이 문서와 참고자료가 다르면 프런트엔드 구현 여부는 현재 소스가, upstream 계약은 참고자료가 기준이다.
 
-## 계층 방향
-- 이 프로젝트가 실제로 사용하는 의존성 방향을 기록한다.
-- 각 계층이 import할 수 있는 대상과 금지 대상을 설명한다.
+## 시스템 요약
 
-## 프로필별 아키텍처 메모
+`pfm-FE`는 다음 기능을 한 Next.js 애플리케이션에서 제공한다.
 
-### Next.js
-- app 디렉토리는 라우트, 레이아웃, 서버 데이터 로딩의 기준 위치로 사용한다.
-- Server Component는 데이터 조회와 정적/서버 렌더링 책임을 담당한다.
-- Client Component는 브라우저 상태, 이벤트, 인터랙션이 필요한 경우에만 사용한다.
-- route handler는 API boundary이며 복잡한 비즈니스 로직은 service 계층으로 분리한다.
-- 권장 흐름: Route/Page -> Server Action or Service -> Repository/External API.
+- CMSL 연구실 공개 사이트와 CMS 콘텐츠 조회
+- PFM 계정 신청, 로그인, 이메일 인증, 비밀번호 재설정
+- 채팅 기반/수동 입력/`AA_PFM_input.txt` 변환 기반 시뮬레이션 작성과 실행
+- Job 실시간 모니터링, 결과 탐색, VTK 시각화와 파생 결과 생성
+- 관리자용 계정, 사용자, 시뮬레이션, CMS, 피드백 시트 관리
+- 로컬 또는 Vercel Python 런타임을 이용한 PyCalphad 가능한 상 계산
 
-## 흐름 메모
-- 데이터 흐름:
-- 인증 흐름:
-- API 흐름: UI client component는 backend endpoint 문자열을 직접 조립하지 않고 `lib/api/*` 리소스 helper를 호출한다. Browser JSON 요청은 `lib/apiClient.ts`가 same-origin `/api/v1/*`로 보내고 `app/api/v1/[...path]/route.ts`가 같은 path/query를 PFM backend로 전달한다. Binary 다운로드와 WebSocket URL/keepalive 보조 처리는 `lib/api/http.ts`를 경유한다. CMS public/admin 화면은 `lib/api/cms.ts`를 통해 `/api/v1/cms`와 `/api/v1/admin/cms`만 호출한다. `/simulation2` 수동 편집은 `lib/api/simulations.ts`를 통해 dynamic dictionary/template를 조회하고 전체 snapshot PUT으로 저장하며, 검증된 LLM canonical snapshot은 `lib/api/chatSessions.ts`의 message 응답 뒤 simulation detail에서 읽는다.
-- 저장 흐름:
-- 외부 연동 흐름: `lib/apiClient.ts`는 same-origin PFM request, 인증 header, access token refresh, JSON error normalization을 담당하고, Next proxy는 PFM backend origin을 `NEXT_PUBLIC_PFM_API_URL` 또는 legacy `NEXT_PUBLIC_PFM_API_BASE_URL`에서만 선택한다. LLM worker URL은 PFM API fallback이 아니다. `lib/api/chatSessions.ts`, `simulations.ts`, `jobs.ts`, `results.ts`, `visualizations.ts`, `admin.ts`, `cms.ts`, `nodeMonitoring.ts`는 각 backend contract에 맞는 DTO와 호출 함수만 제공한다. LLM 응답 생성을 포함하는 chat message 요청은 backend 처리 시간을 고려해 helper 경계에서 10분 transport timeout을 적용한다. CMS 화면은 API 서버의 MySQL 기반 CMS contract만 사용한다. CMS 렌더링 경계는 기존 `thumbnail_asset_id`, `image_asset_id` 같은 `cms_assets` id를 `/api/v1/cms/assets/{assetId}/content` URL로 변환하고, 신규 admin 파일 입력이 저장한 legacy URL/data URL payload는 fallback URL로 보정한다. Node monitoring 화면은 Lab Gateway를 직접 호출하지 않고 API 서버의 `/api/v1/admin/nodes/*` proxy helper만 사용한다.
-- job monitoring 흐름: `Simulation2Page`는 WebSocket 없이 동기 HTTP polling을 orchestration한다. 현재 active job은 `listJobEvents(jobId, { sync: true })` 후 `getJob(jobId, { sync: false })`로 상세 상태를 갱신하고, 완료된 job 이력은 원본 simulation의 job 목록에서 독립 lifecycle로 표시한다. Backend는 한 simulation에 `submitted`/`pending`/`running` job을 동시에 하나만 허용하지만 terminal Job 이력이 있어도 같은 simulation에 다음 Job을 순차 제출할 수 있다. 프론트는 실행 검토 전과 POST 직전에 cache-only 목록을 확인해 active job이 있으면 제출하지 않고, 저장된 canonical snapshot이 실행 가능하면 `completed`/`failed` 상태에서도 현재 `simulationId`로 Job을 제출한다. Terminal status는 같은 `jobId` 안에서만 sticky하며 create 502는 POST 직전 job ID 기준선에 없던 attempt만 재조정하고 blind retry하지 않는다.
-- result/visualization 흐름: result 목록/상세/field/file/download/direct VTK timestep/content API는 `lib/api/results.ts`를 경유한다. `total_timesteps`로 label을 생성하지 않고 paginated field files의 실제 `items[].timestep`을 수집한다. Content adapter는 private upstream identity를 제거한 public VTK DTO만 반환한다. `/simulation2` 기본 viewer는 backend visualization session을 생성하지 않고 API 서버 proxy가 반환한 VTK XML content를 VTK.js로 직접 렌더링한다. 브라우저에서 Lab Server/Gateway URL을 생성하거나 iframe/open으로 여는 코드는 두지 않는다.
+## 기술 스택
 
-## 아키텍처 결정
-| Date | Decision | Reason | Impact |
+| 영역 | 구현 |
+| --- | --- |
+| Framework | Next.js 15 App Router, 일부 Vercel Functions (`api/`) |
+| UI | React 18, TypeScript, Tailwind CSS, shadcn/Radix UI |
+| Server state | TanStack Query |
+| Client state | React state, Zustand, `sessionStorage`, `localStorage` |
+| Visualization | vtk.js, Three.js |
+| Motion | Framer Motion, GSAP, Lenis |
+| Local calculation | Python 3, PyCalphad |
+| External AI | Google Gemini (`/api/chat`, 레거시) |
+| Deployment | Vercel |
+| Test | Vitest, Testing Library, Playwright 기반 QA runner |
+
+이 저장소에는 애플리케이션 DB나 ORM이 없다. 영속 도메인 데이터는 PFM API 서버가 소유하고, 브라우저에는 토큰·편집 초안·환경설정만 저장한다. 자세한 경계는 [DB/저장소 문서](../database/schema.md)를 참고한다.
+
+## 런타임 경계
+
+```text
+Browser
+  App Router page
+    -> page/feature component
+      -> feature hook or Zustand/TanStack Query
+        -> lib/api/* or lib/auth.ts
+          -> lib/apiClient.ts
+            -> same-origin /api/v1/*
+              -> Next.js catch-all proxy
+                -> PFM API server / Lab gateway
+
+Browser -> /api/phase-calculator/* -> Node child process or Vercel Python function -> PyCalphad
+Browser -> /api/chat -> Vercel Node function -> Gemini
+Browser -> EmailJS browser SDK (현재 공개 문의 폼의 명시적 예외)
+```
+
+### 브라우저/UI 계층
+
+- `app/**/page.tsx`는 URL 진입점과 화면 조립만 담당한다.
+- `components/pages/**`는 기능 단위 화면을 구성한다.
+- `components/simulation/**`, `components/node-monitoring/**`, `components/cms/**`는 도메인별 재사용 UI와 feature orchestration을 담당한다.
+- `hooks/**`와 feature hook은 서버 상태 조회, 비동기 lifecycle, 복잡한 UI 전이를 캡슐화한다.
+- `components/ui/**`는 도메인을 모르는 공통 primitive다.
+
+### API/Application 경계
+
+- `lib/api/*.ts`가 DTO, URL, query/body 변환, endpoint별 helper를 소유한다.
+- `lib/auth.ts`가 로그인/인증 관련 use case와 토큰 lifecycle 진입점을 소유한다.
+- `lib/apiClient.ts`가 인증 헤더, token refresh, timeout, 오류 정규화, same-origin URL 선택을 공통 처리한다.
+- UI 컴포넌트는 PFM endpoint를 직접 조립하지 않는다.
+- `app/api/v1/[...path]/route.ts`는 비즈니스 판단 없이 HTTP request/response를 upstream으로 전달한다.
+
+### 서버/인프라 경계
+
+- `app/api/health/route.ts`는 Lab health endpoint를 5초 제한으로 조회한다.
+- `app/api/phase-calculator/**`는 가능한 상 계산의 HTTP 경계다.
+- `lib/server/phaseCalculatorProcess.ts`는 로컬 Python child process lifecycle과 timeout/output 제한을 관리한다.
+- `api/phase_calculator.py`는 Vercel Python runtime adapter다.
+- `api/chat.js`는 Gemini SDK를 호출하는 레거시 serverless API다.
+
+## 의존성 방향
+
+허용되는 기본 방향은 다음과 같다.
+
+```text
+app page/layout
+  -> components/pages or route guard
+    -> feature components/hooks/stores
+      -> lib/api domain adapter
+        -> lib/apiClient
+          -> app/api route or external transport
+```
+
+| 호출자 | 호출 가능 | 금지/주의 |
+| --- | --- | --- |
+| `app/**` | page component, provider, route guard | 도메인 규칙과 API body 조립 |
+| `components/ui/**` | React/Radix/style utility | `lib/api`, auth, feature store 의존 |
+| Feature component | feature hook/store, `lib/api`의 좁은 helper | raw PFM URL 직접 호출 |
+| Feature hook/store | `lib/api`, pure mapper/helper | DOM 표현 책임 혼합 |
+| `lib/api/**` | `lib/apiClient`, DTO mapper | JSX와 화면 상태 |
+| Route handler | server adapter, upstream `fetch` | 사용자 workflow 상태와 UI 규칙 |
+| `lib/server/**` | Node/Python process 경계 | client component에서 import |
+
+현재 구현에는 두 가지 명시적 legacy 예외가 있다.
+
+1. `components/pages/public/ContactPage.tsx`가 EmailJS browser SDK를 직접 호출한다.
+2. `lib/api/legacySimulation.ts`는 `NEXT_PUBLIC_BACKEND_URL`로 레거시 backend에 직접 요청한다.
+
+신규 기능은 이 예외를 확장하지 않으며 `lib/api/*`와 same-origin proxy 경계를 사용한다.
+
+## 애플리케이션 조립
+
+`app/layout.tsx`는 전 페이지에 공통 metadata, font, Header, Footer, ScrollToTopButton을 적용한다. `app/providers.tsx`는 다음 provider를 조립한다.
+
+1. `QueryClientProvider`: 기본 `staleTime` 30초, window focus 자동 refetch 비활성화
+2. `LanguageProvider`: 영어/한국어 번역과 `app-language` 설정 관리
+3. `Toaster`: 전역 toast 렌더링
+
+`/simulation2`의 nested layout은 모바일 viewport와 기능별 화면 컨테이너를 추가한다. 인증 자체는 middleware가 아니라 client route guard가 수행하며, 서버 API가 최종 권한 검사를 다시 수행해야 한다.
+
+## 인증 및 권한 아키텍처
+
+### 토큰 lifecycle
+
+1. 로그인 성공 시 access/refresh token을 현재 탭의 `sessionStorage`에 저장한다.
+2. JWT `exp`를 읽어 만료 60초 전에 proactive refresh를 예약한다.
+3. 보호 API는 `Authorization: Bearer`를 첨부한다.
+4. 응답에 `X-New-Access-Token`이 있으면 access token을 교체한다.
+5. 보호 API가 401이면 refresh 요청을 single-flight로 한 번 수행하고 원 요청을 한 번 재시도한다.
+6. refresh 실패 시 토큰을 지운다. logout은 서버 폐기를 best-effort로 호출한 뒤 항상 로컬 토큰을 제거한다.
+
+브라우저의 HTTP `/api/v1/*` 요청은 same-origin proxy를 사용한다. 현재 Job monitor도 이 HTTP 경로를 3초 간격으로 polling한다. Visualization WebSocket URL만 `lib/api/http.ts`가 configured PFM origin을 `ws:`/`wss:`로 바꾸어 직접 생성하며, 호출자가 필요한 인증 query를 전달할 수 있다. 실제 토큰은 로그나 문서 예시에 남기지 않는다.
+
+### UI 접근 경계
+
+| 경계 | UI 조건 | 실패 동작 |
+| --- | --- | --- |
+| `/simulation2/**` | access token 존재, `GET /auth/me` 성공, `emailVerified=true` | `/pfm_chat/login`으로 이동 |
+| 게시물 edit route | `role=admin` | anonymous login 안내, 비관리자 403 UI |
+| `/cmsl20043` | `role=admin`, `status=active` | 로그인/비활성/권한 오류 화면 |
+| Feedback mutation | `admin` 또는 `kmu_cmsl` | UI 비활성/오류 표시, 서버가 최종 403 |
+
+UI guard는 가시성과 이동을 제어할 뿐 authorization의 보안 경계가 아니다. PFM API 서버가 모든 보호 endpoint에서 인증과 권한을 다시 검증한다.
+
+## API와 네트워크 흐름
+
+### PFM REST proxy
+
+`app/api/v1/[...path]/route.ts`는 `GET`, `HEAD`, `POST`, `PATCH`, `PUT`, `DELETE`를 지원한다.
+
+- upstream origin 우선순위: `NEXT_PUBLIC_PFM_API_URL` → `NEXT_PUBLIC_PFM_API_BASE_URL`
+- 설정 값 끝의 `/`와 `/api/v1`은 제거한 뒤 원래 path/query를 붙인다.
+- request의 hop-by-hop header를 제거하고 나머지 header/body를 보존한다.
+- response body/status/header를 streaming하며 재압축으로 잘못된 길이가 전달되지 않도록 `content-encoding`, `content-length`, `transfer-encoding`을 제거한다.
+- origin 누락은 `500 CONFIGURATION_ERROR`, network 실패는 retryable `502 UPSTREAM_REQUEST_ERROR`다.
+- redirect는 자동 추적하지 않고 upstream 응답을 그대로 반환한다.
+
+### 오류와 retry
+
+`lib/apiClient.ts`는 오류를 `ApiError { status, code, message, details }`로 정규화한다. FastAPI 422 `detail[]`도 `VALIDATION_ERROR`와 camelCase field 정보로 변환하되 `parameters` 아래의 Lab parameter 이름은 원형을 보존한다.
+
+- retry 가능 기본 HTTP 상태: `408`, `425`, `429`, `500`, `502`, `503`, `504`
+- retry 금지 기본 HTTP 상태: `400`, `401`, `403`, `404`, `409`, `422`
+- server의 `details.retryable`이 있으면 그것이 최우선이다.
+- network `TypeError`와 timeout은 retry 가능, 사용자 abort는 retry 금지다.
+- 공통 최대 retry 판단 값은 2회이며 실제 재시도 횟수와 주기는 각 query/hook이 소유한다.
+
+## 서버 상태와 클라이언트 상태
+
+TanStack Query는 관리자, 실험 dashboard, node monitoring처럼 cache/refetch가 필요한 server state를 담당한다. `/simulation2` workflow의 연속 전이는 page와 feature hook이 관리하고, 복구가 필요한 draft만 Zustand로 저장한다.
+
+- 인증 token과 chat draft/불확실한 create marker: `sessionStorage`
+- 수동 parameter draft와 VTK cache 설정, 언어: `localStorage`
+- VTK XML payload: 메모리 byte-LRU(브라우저 저장소에 payload를 쓰지 않음)
+- PFM 도메인 resource: PFM API 서버가 source of truth
+
+상태 enum과 전이는 [상태 문서](state.md)에 정의한다.
+
+## 주요 외부 연동
+
+| 외부 시스템 | Adapter/진입점 | 계약과 실패 경계 |
+| --- | --- | --- |
+| PFM API server | `lib/api/*` → `lib/apiClient.ts` → `/api/v1/*` | 외부 명세 기준, proxy 500/502 정규화 |
+| Lab input preview renderer | `previewSimulationInput` → `POST /api/v1/simulation-input-previews` | 저장된 canonical parameter와 실행 옵션으로 `AA_PFM_input.TXT`를 읽기 전용 렌더링; Job/file lifecycle 없음 |
+| Job monitor HTTP polling | `useJobMonitorSession.ts` → `lib/api/jobs.ts` | events/detail snapshot을 3초 간격으로 조회 |
+| Visualization WebSocket | `lib/api/visualizations.ts` | 직접 WSS, viewer HTTP 경로와 분리 |
+| Lab health | `/api/health` | 5초 timeout, JSON object가 아니면 502 |
+| PyCalphad | `/api/phase-calculator/*` → Python | 120초 process timeout, 입력/출력 크기 제한 |
+| Gemini | `/api/chat` | `GEMINI_API_KEY`, JSON 응답 강제, 레거시 전용 |
+| EmailJS | `ContactPage.tsx` | 공개 browser key 사용, 폼 성공/실패 UI |
+| Vercel Analytics | `app/layout.tsx` | Vercel 환경에서만 로드 |
+
+## 환경 변수
+
+`.env.example`은 배포/로컬 설정의 기본 목록이다. 아래의 `PFM_HEALTH_CHECK_URL`과 `PFM_PHASE_CALCULATOR_PYTHON`은 코드가 지원하지만 현재 예시 파일에는 없는 선택 override다. 실제 secret이나 credential은 문서, 로그, commit에 넣지 않는다.
+
+| 변수 | 노출 | 소비처 | 동작 |
 | --- | --- | --- | --- |
-| 2026-08-06 | Browser PFM API request URL을 same-origin `/api/v1/*`로 고정하고 LLM origin fallback을 제거한다. | Backend 공개 계약은 PFM API 서버의 `/api/v1`이며 LLM worker는 `/llm-api/v1/*`만 소유한다. 선택적 direct 호출과 LLM fallback은 CORS 실패 또는 존재하지 않는 simulation URL을 만들 수 있다. | `submitSimulationJob`의 browser request는 `/api/v1/simulations/{simulationId}/jobs`이고 Next proxy가 같은 path를 PFM API 전용 origin으로 전달한다. API origin 누락은 잘못된 서버 호출 대신 `500 CONFIGURATION_ERROR`가 된다. |
-| 2026-08-06 | `/simulation2` 좌측 트리의 표시 계층을 `session > job`으로 단순화한다. | chat session과 linked simulation이 사용자에게 같은 작업 단위로 보이는 현재 흐름에서 별도 simulation 행은 중복 계층을 만들었다. | `SimulationTreeSidebar`는 simulation 식별자를 job 조회·cache key로 계속 사용하지만 simulation 행과 그 전용 선택 동작은 렌더링하지 않는다. session expander 아래에 job, loading, empty, error 상태를 직접 표시하며 API·workflow 계약은 유지한다. |
-| 2026-08-04 | `/cmsl20043` 관리자 콘솔의 System 탭을 복원하고 System Status 컴포넌트를 제거한다. | `feat: admin page ui 개선`에서 제거된 관리자 운영 상태 진입점은 복원하되, 별도 System Status 표시 컴포넌트는 제품 화면에서 제거한다. | `overview`를 유효한 admin tab으로 허용하고 기본 탭으로 사용한다. System 탭은 관리자 계정에서만 node monitoring query를 활성화하며 health/readiness adapter는 UI에서 호출하지 않는다. |
-| 2026-08-03 | `/cmsl20043` 관리자 콘솔에서 System 탭을 제거하고 기본 탭을 Requests로 변경한다. | Node monitoring은 `/simulation2`의 권한형 Nodes 탭에서 계속 제공되므로 관리자 콘솔에 중복 진입점을 유지할 필요가 없다. | `overview`는 유효한 admin tab 값이 아니며 기존 `?tab=overview`와 잘못된 tab 값은 `account-requests`로 정규화한다. Admin shell은 system health/readiness 및 node monitoring query를 실행하지 않는다. |
-| 2026-07-27 | `lab_parameter_dictionary_v1` canonical snapshot을 생성 출처와 무관한 실행 계약으로 취급하고, chat `201`의 parameter write 여부를 `draftUpdateAllowed`로 구분한다. | 최신 backend는 manual PUT뿐 아니라 validated LLM response도 같은 exact snapshot을 저장하며, downgrade/no-op도 메시지는 성공하지만 simulation은 zero-write일 수 있다. | `getEditableCanonicalSimulationParameters`가 exact shape와 identity를 검사한다. `Simulation2Page`는 `draftUpdateAllowed=true`일 때만 local parameter draft·preview·result context를 무효화하고, `canonical_contract_downgrade`/`unchanged_parameter_echo`에서는 기존 편집 상태를 유지한다. |
-| 2026-07-25 | 수동 파라미터 draft를 전용 Zustand `localStorage` store로 분리하고 null literal을 포함한 dynamic snapshot을 매 입력마다 저장한다. | 첫 Save 전 입력도 브라우저 재시작 뒤 복구되어야 하며, 확인되지 않은 required rule이나 raw-key 변환을 프론트가 추론하면 안 된다. | `usePfmParameterDraftStore`가 `(parameterName, occurrence)`, dictionary/template version, `string|null` 값을 즉시 저장한다. 검증할 수 없는 이전 static/typed draft는 폐기한다. `usePfmDraftStore`의 채팅/최근 파일/중복 제출 marker는 계속 `sessionStorage`에 둔다. |
-| 2026-07-25 | `/simulation2` Lab parameter 편집은 [dynamic parameter dictionary](../api/simulation-parameter-catalog.md)를 단일 identity source로 사용한다. | public wire identity는 `(parameterName, occurrence)`이고 `inputName`은 trace-only이다. 사용자 승인 12개 category와 repeated-name comma input은 UI-only 탐색·입력 구조이며 raw key, list-valued API field, type·unit·default·required rule 또는 API 계약으로 사용하지 않는다. | `getSimulationParameterDictionary`와 template-detail 응답이 UI 모델의 순서·label·기본 literal·version을 제공한다. `parameterCategories.ts`는 표시 그룹을 만들고 `Simulation2Page`는 comma token을 순차 occurrence 항목으로 교체하며, `simulationParameterMappers.ts`는 최종 identity/literal을 바꾸지 않고 PUT DTO로 변환한다. |
-| 2026-07-25 | 최신 Lab Runtime 수동 편집 계약을 dynamic read와 manual snapshot PUT adapter 경계에 고정한다. | client-side legacy conversion, `PATCH` pre-run synchronization, raw key fallback은 server-side atomic lazy migration과 strict snapshot contract를 우회한다. | 수동 편집은 `GET dictionary → GET template list/detail → PUT /simulations/{id}/parameters` 순서로 동작한다. validated LLM은 chat message 경계에서 같은 canonical snapshot을 만들 수 있다. `PATCH /simulations/{id}`는 legacy title/typed merge 전용이며 Job POST에는 parameter를 넣지 않는다. `lab-simulation-request.json`, job list reconciliation/no blind retry, sticky terminal, paginated actual labels, public content allowlist, no `appDirectory`, visualization controllability를 유지한다. |
-| 2026-06-29 | 관리자 화면을 `/cmsl20043`의 `AdminPage3` tab shell로 통합한다. | `adminpage`, `adminpage2`, `adminpage3`가 별도 라우트와 로그인 흐름을 유지하면 인증 UI와 CMS 관리 경계가 중복된다. | `/cmsl2004`와 `/cmsl20042`는 새 tab URL로 리다이렉트하고, CMS 게시물/콘텐츠 화면은 `AdminPage3` 안에서 embedded component로 재사용한다. 인증 화면은 `LoginPage.tsx` 하나만 유지한다. |
-| 2026-07-06 | System 탭과 권한형 Simulation node 탭을 node monitoring 진입점으로 도입했다. | Backend가 Lab Gateway node monitoring proxy를 제공하고 `kmu_cmsl`도 관리자 권한 없이 node 상태를 볼 수 있어야 했다. | Admin System 탭은 2026-08-03에 일시 제거되었다가 2026-08-04에 복원되었다. `/simulation2`의 `admin`/`kmu_cmsl` 권한형 Nodes 탭은 유지한다. |
-| 2026-06-29 | `pages/_document.tsx`를 Next production build 호환용 기본 document로 둔다. | App Router가 런타임 라우트를 소유하더라도 Next production build의 page data 수집 단계가 Pages Router `/_document` 모듈을 로드할 수 있다. | 실제 화면 라우팅과 `/simulation2` 워크벤치 구조는 `app` 디렉토리에 유지하고, `pages/_document.tsx`는 기본 `Html`, `Head`, `Main`, `NextScript`만 렌더링한다. |
-| 2026-07-06 | CMS 파일 사용은 관리자 CMS asset picker와 asset ID 참조로 일원화한다. | CMS가 자체 백엔드 기반 클라우드 저장소 역할을 하므로 게시판/멤버/영상/팝업 콘텐츠가 브라우저 `data:` URL이나 Supabase Storage 직접 URL을 저장하면 자산 권한과 재사용 경계가 깨진다. | `/cmsl20043`에 `cms-assets` 탭을 추가하고, 파일 입력/붙여넣기/에디터 업로드 흐름은 `CmsAssetPickerDialog`를 통해 upload/select 후 `*_asset_id`, `attachment_asset_ids`, 또는 asset content path를 저장한다. CMS asset 파일명 변경과 폴더 이동은 `PATCH /api/v1/admin/cms/assets/{assetId}` helper로 처리한다. |
-| 2026-06-29 | CMS public/admin 데이터 접근을 API 서버 CMS helper와 MySQL asset id 렌더링으로 일원화한다. | CMS backend가 MySQL 기반 `/api/v1/cms`, `/api/v1/admin/cms`, `/api/v1/cms/assets/{assetId}/content` contract를 제공하므로 프론트가 Supabase DB/Auth/Storage 클라이언트에 직접 의존하면 backend contract와 인증 경계가 이중화된다. | `lib/api/cms.ts`와 `useCmsAdminUser`가 CMS endpoint와 admin role 확인을 담당한다. Public/admin/board/CMS form 컴포넌트는 CMS helper만 호출한다. CMS renderer는 MySQL CMS 데이터의 asset id를 public content URL로 변환하고 legacy URL 문자열은 fallback으로 보존한다. |
-| 2026-06-08 | PFM backend API 호출을 리소스별 `lib/api/*` helper로 분리한다. | `Simulation2Page`와 UI 카드에서 직접 `/api/v1` URL, body 직렬화, 상태 동기화 호출을 조립하면 backend contract 변경 영향이 presentation 계층까지 번진다. | UI는 상태 전이와 사용자 interaction에 집중하고, endpoint/path/query/download 처리는 API adapter 계층에서 관리한다. |
-| 2026-08-07 | 사용자 Job은 같은 session/simulation에 순차적으로 누적하고 active Job만 하나로 제한한다. | backend는 한 simulation의 여러 terminal Job 이력을 허용하며 새 Job 생성은 active Job 부재를 authoritative하게 검사한다. 새 실행마다 session/simulation을 복제하면 Job 이력이 불필요하게 분산된다. | `Simulation2Page`는 실행 검토 전과 POST 직전에 cache-only Job 목록을 확인하고, canonical snapshot이 실행 가능하면 현재 `simulationId`로 제출한다. 새 Job 성공 시 이전 Job의 progress/event/result/visualization 상태를 비우고 `useJobMonitorSession`이 새 `jobId`를 독립적으로 polling한다. |
-| 2026-06-16 | 현재 실행 중인 사용자 job event polling은 `sync=true`로 호출한다. | `GET /jobs/{jobId}/events?sync=true`가 응답 전에 Lab 상태 상세를 동기화하고 상태/진행 변화 이벤트를 생성하므로, 사용자가 실행 중인 시뮬레이션 진행 상태를 실시간에 가깝게 확인할 수 있다. | `useJobMonitorSession`은 event sync를 먼저 수행한 뒤 cache-only `getJob`을 조회한다. job list/detail과 admin passive polling의 `sync=false` 정책은 유지한다. |
-| 2026-06-08 | Result 선택과 visualization 표시를 분리한다. | result 목록 조회나 row 선택만으로 고비용 시각화 데이터를 요청하면 사용자 의도와 backend 자원 비용을 혼동한다. | row 선택은 `selectedResultSummary`와 `ResultExplorerPanel` 상세 탐색만 갱신하고, VTK viewer 표시는 `시각화 열기` 버튼에서만 시작한다. 표시 field는 `getResult(resultId)`의 실제 field 후보에서 결정한다. |
-| 2026-06-16 | `/simulation2` 기본 결과 viewer를 backend visualization session에서 direct VTK.js 렌더링으로 전환한다. | API 서버가 권한 검증 후 VTK XML root/piece content를 proxy하는 endpoint를 제공하므로, 브라우저가 Lab Server/Trame 세션을 직접 호출하거나 유지할 필요가 없다. | `Simulation2Page`는 result id와 field만 열림 상태로 관리한다. `VtkResultViewer`와 `useVtkTimestepCache`가 timestep metadata polling, 사용자 설정 sliding-window content cache, VTK.js scene 렌더링을 담당한다. |
-| 2026-07-20 | direct VTK timestep 선택과 cache 범위는 실제 output label 배열의 위치를 기준으로 관리한다. | Lab output label은 `10000`, `20000`처럼 비연속일 수 있어 count나 숫자 덧셈으로 label을 만들 수 없다. | Field files catalog에서 실제 label을 수집하고, 이동과 cache 간격 모두 정렬된 label 배열의 위치 단위로 계산한다. Content path에는 실제 label만 전달한다. |
-| 2026-08-07 | Timestep 이동 간격과 cache 저장 간격을 분리하고 cache 범위를 대칭 간격/배수로 관리한다. | 사용자의 이동 단위와 미리 저장하려는 timestep 간격은 서로 다른 의도이며, 무제한 배수는 split viewer의 browser memory를 압박한다. | `Timestep cache saving`은 기본 간격 1/배수 5를 저장하고 current 기준 `±간격×배수` 실제 label을 shared LRU cache에 적재한다. 입력과 복원값은 배수 100 이하로 제한하고, 실제 content cache는 200 MiB 자동 warm 목표와 250 MiB LRU 정리 trigger를 별도로 적용한다. |
-| 2026-07-20 | direct VTK 모바일 조작은 손가락 수별 고정 제스처로 구분한다. | VTK.js 기본 recognizer는 두 손가락 동작을 이동/회전/확대 중 휴리스틱으로 선택하고 세 손가락을 무시해 모바일 조작 결과가 예측하기 어렵다. | 한 손가락은 기존 trackball 회전, 두 손가락은 pinch zoom, 세 손가락은 pan으로 매핑한다. `vtkMobileGestureController.ts`는 VTK interactor event만 변환하며 mouse/keyboard와 backend/API 경계는 변경하지 않는다. |
-| 2026-08-11 | direct VTK scalar legend를 각 render view의 우측 세로 `ScalarBarActor`로 표시한다. | ParaView처럼 color map 편집과 색상-값 범례를 분리하고, 연구자가 canvas를 보면서 실제 scalar 값을 바로 읽을 수 있어야 한다. | `VtkResultViewer`는 현재 `ColorTransferFunction`을 같은 pane의 `ScalarBarActor`와 공유한다. 범례는 우측에 세로로 고정하고 정규화 위치 `0.0..1.0`을 0.1 간격의 11개 tick으로 실제 scalar range에 매핑한다. 오른쪽 context panel에는 template 선택과 custom stop 편집만 남기며 API/cache 계약은 바뀌지 않는다. |
-| 2026-06-17 | direct VTK viewer의 color map과 scalar legend는 프론트 렌더링 상태로 처리한다. | color map 선택과 사용자 팔레트 stop 조작은 이미 받은 scalar 값을 색으로 매핑하는 표현 방식이며 backend cache/content 요청을 늘릴 이유가 없다. | `vtkColorMaps.ts`가 template/stop 검증과 scalar-bar tick 계산을 맡고, `VtkResultViewer`가 VTK.js `ColorTransferFunction`과 `ScalarBarActor`를 함께 갱신한다. 사용자 팔레트 stop은 의미 이름, 위치 의미, 적용 scalar 값 미리보기를 편집 UI에서 계속 표시한다. |
-| 2026-06-17 | direct VTK viewer의 초기/리셋 camera는 x,z 평면을 기준으로 맞춘다. | 2D PFM simulation grid는 `x,y,1`이 아니라 `x,1,z` 형태라 기본 x,y view는 연구자가 기대하는 평면을 정면으로 보여주지 못한다. | `VtkResultViewer`는 camera를 y축 방향에서 바라보게 하고 view-up을 z축으로 설정한 뒤 visible bounds에 fit한다. |
-| 2026-06-17 | 브라우저 Lab Server/Gateway 직접 연동 코드를 제거한다. | 시각화는 API 서버 result endpoint와 VTK.js 렌더러로 대체되었고, 프론트가 Lab Server URL을 만들거나 여는 경로는 인증/계약 경계를 흐린다. | `lib/api/labserver*`, `components/simulation/trame/*`, Lab Server 직결 문서 예제를 제거한다. admin 화면도 `viewerUrl`을 iframe 또는 새 창으로 열지 않고 진단용 값으로만 표시한다. |
-| 2026-06-17 | direct VTK viewer의 후처리 분석은 cached timestep content 기준으로 프론트에서 계산한다. | phase fraction, mass check, histogram, ROI, line profile은 API 서버가 별도 분석 endpoint를 제공하지 않아도 현재 VTK XML content에서 계산 가능하다. 전체 timestep/field를 강제 로딩하면 backend cache 부담이 커지므로 현재 브라우저에 설정된 sliding window cache 안에서만 계산한다. | `useVtkTimestepCache`는 ready cached content를 노출하고, `vtkAnalysis.ts`가 순수 계산을 담당한다. Contour overlay처럼 point cloud topology만으로 안정 구현하기 어려운 기능은 별도 backend/structured-grid 계약 전에는 제공하지 않는다. |
-| 2026-06-17 | `/simulation2` 화면을 좌측 트리, 중앙 3탭, 우측 컨텍스트 패널 워크벤치로 재배치한다. | 카드가 세로로 누적되는 페이지형 UI는 연구자가 채팅, result 탐색, VTK viewer를 오가며 쓰기에 탐색 비용이 크다. API 호출과 workflow orchestration은 유지하고 presentation 배치만 바꾼다. | `components/simulation/workbench/*`가 레이아웃, 세션 트리, 중앙 탭, 탭별 context panel을 담당한다. `Simulation2Page`는 기존 API helper와 workflow handler를 그대로 조립하며, result 선택은 Result Explorer 탭으로, 시각화 열기는 Visualization 탭으로 전환한다. |
-| 2026-06-18 | `/simulation2` 시각화 상세 도구는 우측 context panel에 배치한다. | 중앙 Visualization 탭은 핵심 VTK canvas와 최소 viewer toolbar에 집중해야 하며, color map 편집, scalar range, probe/profile/stats/time/export는 보조 조작 패널 성격이다. | `VtkResultViewer`는 분석 계산과 다운로드 handler를 계속 소유하지만 해당 편집·분석 도구 UI는 `VisualizationContextPanel` host로 portal 렌더링한다. 색상-값 범례인 scalar bar만 실제 render view 안에 둔다. |
-| 2026-06-18 | direct VTK viewer의 실제 물리 시간 표시는 확인된 메타데이터가 있을 때만 제공한다. | timestep index와 실제 시뮬레이션 시간 간격을 프론트가 임의 변환하면 잘못된 물리 시간을 표시할 수 있다. | `vtkRectilinearPointCloud.ts`가 backend timestep content 응답의 `physical_time`을 우선 사용하고, 없으면 VTK FieldData/TimeValue 계열 값을 fallback으로 파싱한다. `VtkResultViewer`는 확인된 값을 ns/us/ms/s/m 단위로 보기 좋게 환산한다. 메타데이터가 없으면 `메타데이터 없음`을 표시한다. |
-| 2026-06-20 | `/simulation2`의 복구 가능한 사용자 draft 상태만 persisted browser store에 둔다. | 채팅 입력값, 편집 중 파라미터, 최근 텍스트성 파일 열람 상태는 새로고침이나 실수 이동 후 복구될 때 UX 이득이 크지만, backend 확정 상태와 VTK content cache까지 전역 store에 넣으면 stale state와 저장 비용이 커진다. | 채팅/최근 파일/안전 marker는 `usePfmDraftStore`의 `sessionStorage`, editable dynamic parameter snapshot과 raw user literal은 `usePfmParameterDraftStore`의 `localStorage`가 소유한다. Workflow/job/result/VTK content/auth 상태는 기존 page state, hooks, API helper, React Query 정책을 유지한다. |
-| 2026-06-22 | 사용자 지정 VTK field는 frontend 합성 scalar로 처리한다. | Backend가 수식 field contract를 제공하지 않은 상태에서 새 endpoint나 fake upstream field를 만들면 API 경계를 흐린다. 기존 direct VTK content 계약으로 source field를 읽고 브라우저 view model에서 수식을 계산하는 것이 가장 좁은 변경이다. | `CustomFieldSelector`가 수식을 검증하고, `VtkResultViewer`가 source field content를 기존 helper로 로드해 custom scalar를 계산한다. 두 개 이상의 source field를 참조하면 분석 그래프는 source field와 formula series를 함께 표시하며 색상은 viewer-local state로만 관리한다. |
-| 2026-06-08 | Phase 7 회귀 보호를 API helper contract test와 정적 경계 체크로 고정한다. | frontend page가 다시 endpoint 문자열이나 raw API 호출을 조립하면 backend contract drift가 UI 계층으로 번진다. | `lib/api/*.test.ts`, `components/simulation/*test.tsx`, `components/pages/simulation/Simulation2Page.test.tsx`, `npm run test:boundaries`를 Phase 7 검증 축으로 사용하고, helper-to-endpoint 정책은 `docs/api/frontend-backend-api-map.md`에 기록한다. |
-| 2026-06-09 | Backend error envelope 표시를 `lib/api/errors.ts`와 `components/common/ApiError*`로 공통화한다. | 관리자 화면 내부 error panel에만 details parsing이 있으면 사용자 화면에서 validation/upstream diagnostics가 유실된다. | UI는 normalized error view model을 표시만 하며, 422 validation은 draft/editing context와 invalid field 표시로 연결하고 raw details는 redaction된 값만 노출한다. |
-| 2026-06-09 | Backend DTO drift는 API helper에서 흡수하고 PFM page 직접 호출을 금지한다. | backend simulation composition 예시와 canonical shape가 배포별로 다를 수 있고, legacy page의 자체 fetch는 token refresh와 `sync=false` 정책을 우회할 수 있다. | `lib/api/simulations.ts`가 flat/canonical composition을 정규화하고 PATCH warnings를 보존한다. FastAPI 기본 422는 `lib/apiClient.ts`에서 `VALIDATION_ERROR`로 변환하며, boundary check는 legacy `PFMSimulationPage`의 raw fetch/API 호출도 막는다. |
+| `NEXT_PUBLIC_PFM_API_URL` | browser/server | `lib/apiClient.ts`, PFM proxy | PFM origin의 우선 설정 |
+| `NEXT_PUBLIC_PFM_API_BASE_URL` | browser/server | 위와 동일 | 호환용 fallback |
+| `PFM_HEALTH_CHECK_URL` | server | `/api/health` | 미설정 시 `https://lab.cmsl-kookmin.com/health` |
+| `PFM_PHASE_CALCULATOR_PYTHON` | server | phase calculator process | Python executable override |
+| `NEXT_PUBLIC_EMAILJS_SERVICE_ID` | browser | Contact page | build와 문의 발송에 필요 |
+| `NEXT_PUBLIC_EMAILJS_TEMPLATE_ID` | browser | Contact page | build와 문의 발송에 필요 |
+| `NEXT_PUBLIC_EMAILJS_PUBLIC_KEY` | browser | Contact page | 공개 EmailJS key |
+| `GEMINI_API_KEY` | server | `/api/chat` | 없으면 500 configuration error |
+| `NEXT_PUBLIC_BACKEND_URL` | browser | legacy simulation adapter | 레거시 전용, 신규 사용 금지 |
+| `PFM_LOGIN_ID`, `PFM_LOGIN_PASSWORD` | local tooling | browser QA runner | 앱 runtime으로 전달하지 않는 localhost QA credential |
+| `VERCEL`, `VERCEL_ENV` | server platform | phase calculator route | Python Vercel function 사용 여부 |
 
-## Backend 참고 문서 자동 동기화
+## 아키텍처 결정 기록
 
-- `PFM-simulation/pfm-api-server`의 `main-clone` 자동화 브랜치는 `main`을 merge 방식으로 추적하며, `docs/**`가 push되면 GitHub Actions가 backend 문서 전체를 이 저장소의 참고자료 공간으로 전달한다.
-- backend 전체 문서 트리는 `.codex/ref_docs/pfm-api-server/`에 원래 상대 경로를 유지해 미러링한다. 이 경로는 외부 참고자료이며 `docs/`의 frontend 프로젝트 명세를 대체하지 않는다.
-- 기존 소비 경로 호환을 위해 `.codex/ref_docs/architecture.md`, `flow.md`, `backend_api.md`, `lab_runtime_frontend_development_guide.md`도 지정된 backend 원본에서 함께 갱신한다.
-- 자동화는 `dev`를 base로 하는 `automation/sync-pfm-api-docs` pull request만 만들며 애플리케이션 runtime, `/simulation2`, `/cmsl*`, 인증 또는 API adapter를 변경하지 않는다.
-- 저장소 간 권한은 `pfm-FE`에 한정된 GitHub App installation token으로 제공한다. 동기화 결과는 backend workflow가 Slack frontend 채널에 알리며 secret 값은 frontend 코드나 문서에 저장하지 않는다.
+| 결정 | 이유 | 영향 |
+| --- | --- | --- |
+| Browser PFM REST를 same-origin `/api/v1/*`로 고정 | CORS와 refresh 경로 불일치 방지 | HTTP는 catch-all proxy, Visualization WebSocket만 별도 직접 연결 |
+| PFM DTO를 `lib/api/*`가 소유 | UI와 transport 계약 분리 | component에서 raw endpoint 조립 금지 |
+| 토큰을 `sessionStorage`에 저장 | 탭 session 범위 유지 | 탭 간 자동 공유 없음, logout 시 즉시 제거 |
+| Job monitor는 generation-scoped HTTP polling | 오래된 비동기 응답이 새 Job 상태를 덮는 문제 방지 | 3초 주기, events `sync=true`, detail `sync=false` |
+| VTK cache를 byte budget으로 제한 | 큰 XML/root-piece payload가 브라우저 메모리를 고갈시키는 문제 방지 | 250 MiB trigger, 200 MiB cleanup target |
+| PyCalphad를 별도 process/runtime 경계에 배치 | Python 의존성과 Next UI 분리 | 로컬 child process와 Vercel function 두 실행 경로 |
+| 백엔드 전체 명세를 `.codex/ref_docs`로 분리 | frontend 소유 계약과 외부 계약 혼동 방지 | 루트 docs는 실제 frontend surface와 mapping만 문서화 |
+
+## 관련 문서
+
+- [디렉토리와 route](directory.md)
+- [컴포넌트/모듈 경계](component.md)
+- [상태와 전이](state.md)
+- [기능 흐름](flow.md)
+- [프런트엔드 endpoint index](../api/endpoints.md)
+- [프런트엔드 API 명세](../api/specification.md)
+- [DB 및 브라우저 저장소 경계](../database/schema.md)

@@ -2,12 +2,17 @@ import type {
   ManualSimulationAlloyType,
   ManualSimulationParameterValue,
   ReplaceManualSimulationParametersBody,
+  SimulationInputPayloadConversion,
+  SimulationInputPreviewBody,
   SimulationInputTemplateDetail,
   SimulationParameterDictionary,
 } from '@/lib/api/simulations';
 import type { SimulationParametersDto } from '@/lib/api/sharedTypes';
 
-import type { EditableSimulationParameters } from './workflowTypes';
+import type {
+  EditableManualParameterValue,
+  EditableSimulationParameters,
+} from './workflowTypes';
 import {
   expandLegacyWeightFractionValues,
   normalizeWeightFractionLiteral,
@@ -41,29 +46,54 @@ function isManualParameterValue(value: unknown): value is ManualSimulationParame
   if (!isRecord(value)) return false;
 
   return (
-    hasExactKeys(value, ['parameterName', 'occurrence', 'value'])
-    && typeof value.parameterName === 'string'
-    && value.parameterName.length > 0
-    && Number.isInteger(value.occurrence)
-    && (value.occurrence as number) >= 1
+    hasExactKeys(value, ['inputName', 'parameterLabel', 'value'])
+    && typeof value.inputName === 'string'
+    && value.inputName.length > 0
+    && (typeof value.parameterLabel === 'string' || value.parameterLabel === null)
     && (typeof value.value === 'string' || value.value === null)
   );
 }
 
-function cloneManualParameterValue(
-  parameter: ManualSimulationParameterValue,
+function cloneEditableManualParameterValue(
+  parameter: EditableManualParameterValue,
+): EditableManualParameterValue {
+  return { ...parameter };
+}
+
+function createEditableManualParameterValues(
+  parameters: readonly ManualSimulationParameterValue[],
+): EditableManualParameterValue[] {
+  const occurrencesByDisplayName = new Map<string, number>();
+
+  return parameters.map((parameter) => {
+    const parameterName = parameter.parameterLabel ?? parameter.inputName;
+    const occurrence = (occurrencesByDisplayName.get(parameterName) ?? 0) + 1;
+    occurrencesByDisplayName.set(parameterName, occurrence);
+
+    return {
+      inputName: parameter.inputName,
+      parameterLabel: parameter.parameterLabel,
+      parameterName,
+      occurrence,
+      value: parameter.value,
+    };
+  });
+}
+
+function toManualParameterValue(
+  parameter: EditableManualParameterValue,
 ): ManualSimulationParameterValue {
   return {
-    parameterName: parameter.parameterName,
-    occurrence: parameter.occurrence,
+    inputName: parameter.inputName,
+    parameterLabel: parameter.parameterLabel,
     value: parameter.value,
   };
 }
 
 export function getManualParameterIdentityKey(
-  parameter: Pick<ManualSimulationParameterValue, 'parameterName' | 'occurrence'>,
+  parameter: Pick<ManualSimulationParameterValue, 'inputName'>,
 ): string {
-  return `${parameter.parameterName}\u0000${parameter.occurrence}`;
+  return parameter.inputName;
 }
 
 export function cloneEditableParams(
@@ -74,13 +104,16 @@ export function cloneEditableParams(
     inputTemplate: params.inputTemplate,
     inputTemplateVersion: params.inputTemplateVersion,
     parameterDictionaryVersion: params.parameterDictionaryVersion,
-    parameters: params.parameters.map(cloneManualParameterValue),
+    parameters: params.parameters.map(cloneEditableManualParameterValue),
   };
 }
 
-export function haveSameManualParameterIdentities(
-  left: ManualSimulationParameterValue[],
-  right: ManualSimulationParameterValue[],
+export function haveSameManualParameterIdentities<
+  TLeft extends Pick<ManualSimulationParameterValue, 'inputName'>,
+  TRight extends Pick<ManualSimulationParameterValue, 'inputName'>,
+>(
+  left: readonly TLeft[],
+  right: readonly TRight[],
 ): boolean {
   return left.length === right.length && left.every((parameter, index) => (
     getManualParameterIdentityKey(parameter) === getManualParameterIdentityKey(right[index])
@@ -95,7 +128,115 @@ export function createManualSimulationParameterDraft(
     inputTemplate: null,
     inputTemplateVersion: null,
     parameterDictionaryVersion: dictionary.requestPayload.parameterDictionaryVersion,
-    parameters: dictionary.requestPayload.parameters.map(cloneManualParameterValue),
+    parameters: createEditableManualParameterValues(dictionary.requestPayload.parameters),
+  };
+}
+
+/**
+ * Creates an unclassified editable draft from a converted AA_PFM_input.TXT.
+ * The conversion endpoint intentionally does not infer template/alloy metadata,
+ * so those fields remain unset until the user chooses a supported case.
+ */
+export function createManualSimulationParameterDraftFromInputPayload(
+  conversion: SimulationInputPayloadConversion,
+): EditableSimulationParameters {
+  return {
+    alloyType: null,
+    inputTemplate: null,
+    inputTemplateVersion: null,
+    parameterDictionaryVersion: conversion.requestPayload.parameterDictionaryVersion,
+    parameters: createEditableManualParameterValues(conversion.requestPayload.parameters),
+  };
+}
+
+/**
+ * Applies converted runtime literals to a selected template only when the
+ * dictionary version, order, and public identities are exactly compatible.
+ */
+export function applySimulationInputPayloadToTemplateDraft(
+  templateDraft: EditableSimulationParameters,
+  conversion: SimulationInputPayloadConversion,
+): EditableSimulationParameters | null {
+  if (
+    templateDraft.parameterDictionaryVersion
+      !== conversion.requestPayload.parameterDictionaryVersion
+    || !haveSameManualParameterIdentities(
+      templateDraft.parameters,
+      conversion.requestPayload.parameters,
+    )
+  ) {
+    return null;
+  }
+
+  return {
+    ...templateDraft,
+    parameters: templateDraft.parameters.map((parameter, index) => ({
+      ...parameter,
+      value: conversion.requestPayload.parameters[index].value,
+    })),
+  };
+}
+
+/**
+ * Preserves an imported/edited payload while assigning a supported template.
+ * This is used after a file is imported before the template is selected.
+ */
+export function applyManualParameterValuesToTemplateDraft(
+  templateDraft: EditableSimulationParameters,
+  sourceDraft: EditableSimulationParameters,
+): EditableSimulationParameters | null {
+  if (
+    templateDraft.parameterDictionaryVersion !== sourceDraft.parameterDictionaryVersion
+    || !haveSameManualParameterIdentities(templateDraft.parameters, sourceDraft.parameters)
+  ) {
+    return null;
+  }
+
+  return {
+    ...templateDraft,
+    parameters: sourceDraft.parameters.map(cloneEditableManualParameterValue),
+  };
+}
+
+function createSimulationInputPreviewName(simulationTitle: string | null): string {
+  const asciiName = (simulationTitle ?? '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^A-Za-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  const prefixedName = /^[A-Za-z]/.test(asciiName)
+    ? asciiName
+    : `PFM_${asciiName}`;
+  const boundedName = prefixedName.slice(0, 50).replace(/_+$/g, '');
+
+  return boundedName || 'PFM_preview';
+}
+
+/**
+ * Builds the public Lab renderer request from the current canonical editor
+ * snapshot. MPI defaults to live worker selection and is not inferred here.
+ */
+export function buildSimulationInputPreviewBody(
+  params: EditableSimulationParameters,
+  options: {
+    simulationTitle: string | null;
+    tdbFile?: string | null;
+    mpiNodes?: string[];
+  },
+): SimulationInputPreviewBody | null {
+  if (!params.alloyType || !params.inputTemplate || !params.parameterDictionaryVersion) {
+    return null;
+  }
+
+  return {
+    simulationName: createSimulationInputPreviewName(options.simulationTitle),
+    alloyType: params.alloyType,
+    inputTemplate: params.inputTemplate,
+    inputTemplateVersion: params.inputTemplateVersion,
+    tdbFile: options.tdbFile ?? null,
+    parameterDictionaryVersion: params.parameterDictionaryVersion,
+    parameters: params.parameters.map(toManualParameterValue),
+    mpiNodes: options.mpiNodes ? [...options.mpiNodes] : [],
   };
 }
 
@@ -103,13 +244,11 @@ export function createManualSimulationParameterDraft(
  * The template detail is the authority for the selected-case defaults. Its
  * runtime literals are copied exactly; the frontend never parses them.
  *
- * Display-only: do not use this as an editing baseline or PUT payload. The
- * API server's merge baseline is `null` (dictionary skeleton), not the
- * template default literal — sending the default literal for an untouched
- * row makes it a "non-null request value" that overwrites any preserved
- * legacy value at that identity. Use `createBlankManualSimulationParameterDraftFromTemplate`
- * for editing baselines instead, and read this template's `requestPayload.parameters`
- * separately when a default value is needed for placeholder/hint display.
+ * Display-only: do not use this as an editing baseline or PUT payload. A
+ * `null` value means "keep the selected case baseline"; copying template
+ * literals would turn untouched rows into explicit values. Use
+ * `createBlankManualSimulationParameterDraftFromTemplate` for editing and
+ * read this template separately for placeholder/hint display.
  */
 export function createManualSimulationParameterDraftFromTemplate(
   template: SimulationInputTemplateDetail,
@@ -119,7 +258,7 @@ export function createManualSimulationParameterDraftFromTemplate(
     inputTemplate: template.requestPayload.inputTemplate,
     inputTemplateVersion: template.requestPayload.inputTemplateVersion,
     parameterDictionaryVersion: template.requestPayload.parameterDictionaryVersion,
-    parameters: template.requestPayload.parameters.map(cloneManualParameterValue),
+    parameters: createEditableManualParameterValues(template.requestPayload.parameters),
   };
 }
 
@@ -181,27 +320,29 @@ export function buildReplaceManualSimulationParametersBody(
   if (validateWeightFractionLiterals(compositionValues) !== null) return null;
   if (getLiquidMatrixParameterError(params) !== null) return null;
 
-  const normalizedCompositionParameters = compositionValues.map((value, index) => ({
-    parameterName: ALLOY_COMPOSITION_PARAMETER,
-    occurrence: index + 1,
-    value: value === null ? null : normalizeWeightFractionLiteral(value),
-  }));
-  let hasInsertedCompositionParameters = false;
+  const compositionParameterCount = params.parameters.filter(
+    parameter => parameter.parameterName === ALLOY_COMPOSITION_PARAMETER,
+  ).length;
+  if (compositionValues.length > compositionParameterCount) return null;
+  let compositionIndex = 0;
 
   return {
     alloyType: params.alloyType,
     inputTemplate: params.inputTemplate,
     inputTemplateVersion: params.inputTemplateVersion,
     parameterDictionaryVersion: params.parameterDictionaryVersion,
-    parameters: params.parameters.flatMap((parameter) => {
-      const cloned = cloneManualParameterValue(parameter);
-      if (cloned.parameterName !== ALLOY_COMPOSITION_PARAMETER) {
-        return [cloned];
+    parameters: params.parameters.map((parameter) => {
+      if (parameter.parameterName !== ALLOY_COMPOSITION_PARAMETER) {
+        return toManualParameterValue(parameter);
       }
-      if (hasInsertedCompositionParameters) return [];
-      hasInsertedCompositionParameters = true;
+      const value = compositionValues[compositionIndex] ?? null;
+      compositionIndex += 1;
 
-      return normalizedCompositionParameters;
+      return {
+        inputName: parameter.inputName,
+        parameterLabel: parameter.parameterLabel,
+        value: value === null ? null : normalizeWeightFractionLiteral(value),
+      };
     }),
   };
 }
@@ -230,7 +371,35 @@ export function getLiquidMatrixParameterError(
   return null;
 }
 
-export function getLiquidMatrixInputError(content: string): string | null {
+export function getLiquidMatrixPreviewError(content: string): string | null {
+  let parsedPreview: unknown = null;
+  try {
+    parsedPreview = JSON.parse(content) as unknown;
+  } catch {
+    // A rendered AA_PFM input is plain text, so validate its assignments below.
+  }
+
+  if (isRecord(parsedPreview) && Array.isArray(parsedPreview.parameters)) {
+    const parameters = parsedPreview.parameters.filter(isRecord);
+    const phaseOne = parameters.find(parameter => parameter.input_name === 'PH1');
+    const matrixPhase = parameters.find(
+      parameter => parameter.input_name === 'MATRIX',
+    );
+    if (
+      typeof phaseOne?.value !== 'string'
+      || phaseOne.value.trim().toUpperCase() !== REQUIRED_LIQUID_PHASE
+    ) {
+      return '생성된 Lab 요청의 첫 번째 상(PH1)이 LIQUID:L이 아니어서 실행할 수 없습니다.';
+    }
+    if (
+      typeof matrixPhase?.value !== 'string'
+      || matrixPhase.value.trim().toUpperCase() !== 'PH1'
+    ) {
+      return '생성된 Lab 요청의 Initial matrix phase가 PH1을 가리키지 않아 실행할 수 없습니다.';
+    }
+    return null;
+  }
+
   const assignments = new Map<string, string>();
   for (const rawLine of content.split(/\r?\n/)) {
     const line = rawLine.split('!', 1)[0];
@@ -270,7 +439,7 @@ export function getEditableCanonicalSimulationParameters(
       'parameterDictionaryVersion',
       'parameters',
     ])
-    || parameters.contract !== 'lab_parameter_dictionary_v1'
+    || parameters.contract !== 'lab_parameter_dictionary_v2'
     || !isManualSimulationAlloyType(alloyType)
     || typeof inputTemplate !== 'string'
     || inputTemplate.length === 0
@@ -291,7 +460,7 @@ export function getEditableCanonicalSimulationParameters(
     inputTemplate,
     inputTemplateVersion,
     parameterDictionaryVersion,
-    parameters: manualParameters.map(cloneManualParameterValue),
+    parameters: createEditableManualParameterValues(manualParameters),
   };
 }
 

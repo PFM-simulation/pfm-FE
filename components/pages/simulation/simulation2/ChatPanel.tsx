@@ -71,6 +71,7 @@ interface ChatPanelProps {
   displayNickname: string;
   examplePrompts: string[];
   isLoading: boolean;
+  isStartSimulationPending: boolean;
   isAwaitingAssistantResponse: boolean;
   workflow: ChatWorkflowView;
   displayMissingFields: string[];
@@ -81,6 +82,8 @@ interface ChatPanelProps {
   onInputChange: (value: string) => void;
   currentSession: ChatSessionSummary | null;
   isBackendActionPending: boolean;
+  onDeleteSessionStarted: (session: ChatSessionSummary) => void;
+  onDeleteSessionFailed: (session: ChatSessionSummary) => void;
   onDeletedSession: (
     session: ChatSessionSummary,
     response: DeleteChatSessionResponse,
@@ -91,7 +94,7 @@ interface ChatPanelProps {
   ) => void;
   onSendMessage: (messageContent?: string) => void | Promise<void>;
   onRestoreFailedMessage: (message: ChatMessage) => void;
-  canStartSimulation: boolean;
+  canShowStartSimulationNotice: boolean;
   onStartSimulation: () => void | Promise<void>;
   canStopJob: boolean;
   isStopJobDisabled: boolean;
@@ -180,11 +183,15 @@ function getSessionTitle(session: ChatSessionSummary | null, t: (key: string) =>
 function ChatPanelHeader({
   currentSession,
   isBackendActionPending,
+  onDeleteSessionStarted,
+  onDeleteSessionFailed,
   onDeletedSession,
   onRenamedSession,
 }: {
   currentSession: ChatSessionSummary | null;
   isBackendActionPending: boolean;
+  onDeleteSessionStarted: (session: ChatSessionSummary) => void;
+  onDeleteSessionFailed: (session: ChatSessionSummary) => void;
   onDeletedSession: (
     session: ChatSessionSummary,
     response: DeleteChatSessionResponse,
@@ -268,13 +275,15 @@ function ChatPanelHeader({
     if (!deleteTarget || pendingAction === 'delete') return;
 
     const target = deleteTarget;
+    setDeleteTarget(null);
+    onDeleteSessionStarted(target);
     setPendingAction('delete');
     setErrorMessage(null);
     try {
       const response = await deleteChatSession(target.sessionId);
       onDeletedSession(target, response);
-      setDeleteTarget(null);
     } catch (error) {
+      onDeleteSessionFailed(target);
       setErrorMessage(toDisplayError(error).message);
     } finally {
       setPendingAction(null);
@@ -381,9 +390,8 @@ function ChatPanelHeader({
       </div>
       <SessionDeleteDialog
         session={deleteTarget}
-        deleting={pendingAction === 'delete'}
         onOpenChange={(open) => {
-          if (!open && pendingAction !== 'delete') setDeleteTarget(null);
+          if (!open) setDeleteTarget(null);
         }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
@@ -768,13 +776,13 @@ function WorkflowErrorNotice({
 }
 
 function StartSimulationNotice({
-  canStartSimulation,
-  isLoading,
+  canShowStartSimulationNotice,
+  isStartSimulationPending,
   onStartSimulation,
-}: Pick<ChatPanelProps, 'canStartSimulation' | 'isLoading' | 'onStartSimulation'>) {
+}: Pick<ChatPanelProps, 'canShowStartSimulationNotice' | 'isStartSimulationPending' | 'onStartSimulation'>) {
   const { t } = useOptionalLanguage();
 
-  if (!canStartSimulation) return null;
+  if (!canShowStartSimulationNotice) return null;
 
   return (
     <div className="flex justify-start gap-3">
@@ -791,7 +799,7 @@ function StartSimulationNotice({
         <Button
           size="sm"
           className="h-9 text-xs [@media(pointer:coarse)]:h-11"
-          disabled={isLoading}
+          disabled={isStartSimulationPending}
           onClick={() => void onStartSimulation()}
         >
           <Play className="h-3 w-3 mr-1.5" />
@@ -978,6 +986,7 @@ export function ChatPanel({
   displayNickname,
   examplePrompts,
   isLoading,
+  isStartSimulationPending,
   isAwaitingAssistantResponse,
   workflow,
   displayMissingFields,
@@ -988,11 +997,13 @@ export function ChatPanel({
   onInputChange,
   currentSession,
   isBackendActionPending,
+  onDeleteSessionStarted,
+  onDeleteSessionFailed,
   onDeletedSession,
   onRenamedSession,
   onSendMessage,
   onRestoreFailedMessage,
-  canStartSimulation,
+  canShowStartSimulationNotice,
   onStartSimulation,
   canStopJob,
   isStopJobDisabled,
@@ -1036,7 +1047,7 @@ export function ChatPanel({
       scrollScrollAreaToBottom(chatScrollRef.current, scrollBehavior);
     }
   }, [
-    canStartSimulation,
+    canShowStartSimulationNotice,
     globalError,
     isAwaitingAssistantResponse,
     isLoading,
@@ -1054,6 +1065,8 @@ export function ChatPanel({
     <Card className={`flex min-h-0 flex-col overflow-hidden rounded-none border-0 bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#0f172a)] shadow-none ${className}`}>
       <ChatPanelHeader
         currentSession={currentSession}
+        onDeleteSessionStarted={onDeleteSessionStarted}
+        onDeleteSessionFailed={onDeleteSessionFailed}
         onDeletedSession={onDeletedSession}
         onRenamedSession={onRenamedSession}
         isBackendActionPending={isBackendActionPending}
@@ -1064,7 +1077,7 @@ export function ChatPanel({
           ref={chatScrollRef}
           className="min-h-0 flex-1"
         >
-          <div className="mx-auto w-full max-w-[1000px] px-4 py-5 max-sm:px-3 max-sm:py-4">
+          <div className="w-full px-[clamp(0.75rem,2vw,2rem)] py-[clamp(1rem,2vh,1.5rem)]">
             {messages.length === 0 && !isWorkflowActive ? (
               <EmptyChatState
                 displayNickname={displayNickname}
@@ -1099,8 +1112,8 @@ export function ChatPanel({
                 errorDetails={workflow.errorDetails}
               />
               <StartSimulationNotice
-                canStartSimulation={canStartSimulation}
-                isLoading={isLoading}
+                canShowStartSimulationNotice={canShowStartSimulationNotice}
+                isStartSimulationPending={isStartSimulationPending}
                 onStartSimulation={onStartSimulation}
               />
               <ReadyNotice stage={workflow.stage} />
@@ -1109,8 +1122,8 @@ export function ChatPanel({
           </div>
         </ScrollArea>
 
-        <div className="shrink-0 border-t border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface,#fff)] px-4 py-3 max-sm:px-3">
-          <div className="mx-auto w-full max-w-[1000px]">
+        <div className="shrink-0 border-t border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface,#fff)] px-[clamp(0.75rem,2vw,2rem)] py-[clamp(0.625rem,1.25vh,0.875rem)]">
+          <div className="w-full">
           {globalError && !workflow.error && (
             <div className="pb-2">
               <ApiErrorNotice error={globalError} compact />

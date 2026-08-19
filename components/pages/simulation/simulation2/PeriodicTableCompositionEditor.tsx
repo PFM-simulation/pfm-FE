@@ -8,7 +8,6 @@ import {
   type PhaseCalculatorDatabase,
   type PossiblePhaseSelectionRequest,
 } from '@/lib/api/phaseCalculator';
-import type { ManualSimulationParameterValue } from '@/lib/api/simulations';
 import { cn } from '@/lib/utils';
 
 import type { CategorizedParameter } from './parameterCategories';
@@ -18,6 +17,7 @@ import {
 } from './parameterNumericDraft';
 import { PERIODIC_ELEMENTS } from './periodicTableElements';
 import { getManualParameterIdentityKey } from './simulationParameterMappers';
+import type { EditableManualParameterValue } from './workflowTypes';
 import styles from './ParameterPanel.module.css';
 
 const ALLOY_ELEMENT_PARAMETER = 'Alloy element';
@@ -25,9 +25,9 @@ const ALLOY_COMPOSITION_PARAMETER = 'Weight fraction of alloy element';
 const ALLOY_ELEMENT_COUNT_PARAMETER = 'Number of alloy elements';
 
 interface PeriodicTableCompositionEditorProps {
-  elementParameters: CategorizedParameter<ManualSimulationParameterValue>[];
-  compositionParameters: CategorizedParameter<ManualSimulationParameterValue>[];
-  countParameter?: CategorizedParameter<ManualSimulationParameterValue>;
+  elementParameters: CategorizedParameter<EditableManualParameterValue>[];
+  compositionParameters: CategorizedParameter<EditableManualParameterValue>[];
+  countParameter?: CategorizedParameter<EditableManualParameterValue>;
   parameterDefaults: Map<string, string | null> | null;
   language: 'en' | 'ko';
   disabled: boolean;
@@ -50,10 +50,21 @@ interface PeriodicTableCompositionEditorProps {
 }
 
 function getEffectiveValue(
-  parameter: ManualSimulationParameterValue,
+  parameter: EditableManualParameterValue,
   defaults: Map<string, string | null> | null,
 ): string | null {
   return parameter.value ?? defaults?.get(getManualParameterIdentityKey(parameter)) ?? null;
+}
+
+function getActiveComponentCount(
+  countParameter: CategorizedParameter<EditableManualParameterValue> | undefined,
+  defaults: Map<string, string | null> | null,
+): number | null {
+  if (!countParameter) return null;
+  const value = getEffectiveValue(countParameter.parameter, defaults);
+  if (value === null || value.trim() === '') return null;
+  const count = Number(value);
+  return Number.isInteger(count) && count >= 0 ? count : null;
 }
 
 const PERIODIC_SYMBOL_BY_KEY = new Map(
@@ -107,22 +118,32 @@ export function PeriodicTableCompositionEditor({
       getElementKey(element),
     ]),
   );
-  const selectedElementParameters = elementParameters.flatMap(({ parameter, originalIndex }) => {
+  const activeComponentCount = getActiveComponentCount(countParameter, parameterDefaults);
+  const activeElementParameters = activeComponentCount === null
+    ? elementParameters
+    : elementParameters.filter(({ parameter }) => parameter.occurrence <= activeComponentCount);
+  const activeCompositionCount = activeComponentCount === null
+    ? null
+    : Math.max(activeComponentCount - 1, 0);
+  const activeCompositionParameters = activeCompositionCount === null
+    ? compositionParameters
+    : compositionParameters.filter(({ parameter }) => parameter.occurrence <= activeCompositionCount);
+  const selectedElementParameters = activeElementParameters.flatMap(({ parameter, originalIndex }) => {
     const value = getEffectiveValue(parameter, parameterDefaults);
     if (!value) return [];
     return splitLegacyListValue(value).map(symbol => ({
       symbol: normalizeElementSymbol(symbol, parameterSymbolToElement),
       elementOriginalIndex: originalIndex,
     }));
-  });
-  const flattenedCompositionParameters = compositionParameters.flatMap(({
+  }).slice(0, activeComponentCount ?? undefined);
+  const flattenedCompositionParameters = activeCompositionParameters.flatMap(({
     parameter,
     originalIndex,
   }) => {
     const value = getEffectiveValue(parameter, parameterDefaults);
     if (!value) return [{ value: null, originalIndex }];
     return splitLegacyListValue(value).map(item => ({ value: item, originalIndex }));
-  });
+  }).slice(0, activeCompositionCount ?? undefined);
   const seenElementKeys = new Set<string>();
   const uniqueSelectedElementParameters = selectedElementParameters.flatMap((entry) => {
     const elementKey = getElementKey(entry.symbol);
@@ -181,7 +202,7 @@ export function PeriodicTableCompositionEditor({
     && hasCompleteSoluteComposition
     && soluteCompositionTotal < 1
     && !compositionValidationError;
-  const isUsingCaseDefaults = selectedEntries.length > 0 && elementParameters.some(
+  const isUsingCaseDefaults = selectedEntries.length > 0 && activeElementParameters.some(
     ({ parameter }) => parameter.value === null
       && parameterDefaults?.get(getManualParameterIdentityKey(parameter)) !== null
       && parameterDefaults?.get(getManualParameterIdentityKey(parameter)) !== undefined,
@@ -576,23 +597,21 @@ export function PeriodicTableCompositionEditor({
       </section>
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--pfm-radius-control,0.5rem)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] p-3">
-        <p className="min-w-0 flex-1 text-xs leading-5 text-[var(--pfm-text-muted,#64748b)]">
-          {hasUnsupportedSelection
-            ? (language === 'ko'
-                ? '현재 TDB가 지원하지 않는 원소를 제거한 뒤 계산해 주세요.'
-                : 'Remove elements unsupported by the selected TDB before calculating.')
-            : database === null
+        {(hasUnsupportedSelection || database === null) && (
+          <p className="min-w-0 flex-1 text-xs leading-5 text-[var(--pfm-text-muted,#64748b)]">
+            {hasUnsupportedSelection
               ? (language === 'ko'
+                  ? '현재 TDB가 지원하지 않는 원소를 제거한 뒤 계산해 주세요.'
+                  : 'Remove elements unsupported by the selected TDB before calculating.')
+              : (language === 'ko'
                   ? '선택한 TDB의 메타데이터를 먼저 불러와야 합니다.'
-                  : 'Metadata for the selected TDB must be loaded first.')
-            : (language === 'ko'
-                ? '원소·상 정보와 TDB 원문은 백엔드 JSON에서 불러오며, 입력값은 계산 시에만 wt%로 변환합니다.'
-                : 'Element, phase, and TDB source data are loaded from backend JSON; values are converted to wt% only for calculation.')}
-        </p>
+                  : 'Metadata for the selected TDB must be loaded first.')}
+          </p>
+        )}
         <Button
           type="button"
           variant="outline"
-          className="h-10 shrink-0 gap-2 [@media(pointer:coarse)]:h-12"
+          className="ml-auto h-10 shrink-0 gap-2 [@media(pointer:coarse)]:h-12"
           disabled={disabled || isCalculatingPossiblePhases || !canCalculatePossiblePhases}
           onClick={calculatePhases}
         >
