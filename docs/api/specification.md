@@ -415,6 +415,21 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
 - FastAPI 422 `detail[]`은 `VALIDATION_ERROR`와 `invalidFields`, `validationErrors`로 변환한다.
 - 비표준 오류는 `UNKNOWN_ERROR`와 HTTP status를 사용한다.
 
+### Lab parameter dictionary와 수동 parameter adapter
+
+`lib/api/simulations.ts`의 수동 parameter 연동은 API 서버의
+`lab_parameter_dictionary_v2` 공개 저장 계약을 사용한다.
+
+- `GET /api/v1/simulation-parameter-dictionary`는 `sourceFile`, `schemaVersion`,
+  생성기/runtime metadata, ordered `parameters[]`, `arrayGroups`, `unresolvedLabels`,
+  `summary.parameter_count`와 PUT용 `requestPayload`를 반환한다.
+- API DTO의 유일한 parameter identity는 대문자 `inputName`이다.
+  nullable `parameterLabel`은 표시 metadata이며 identity 비교에 사용하지 않는다.
+- template 상세, input payload 변환, input preview, simulation parameter PUT과
+  historical input payload 모두 `{ inputName, parameterLabel, value }` item shape를 쓴다.
+- 편집 UI는 DTO를 직접 사용하지 않고 adapter에서 별도 view model로 변환한다.
+  반복 표시용 이름과 순번은 `parameterLabel ?? inputName` 및 응답 순서로 파생한다.
+
 ### AA_PFM_input.txt 변환 adapter
 
 `lib/api/simulations.ts`의 `convertSimulationInputPayload`는 보호된 upstream
@@ -424,6 +439,8 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
 
 - 성공 응답의 `requestPayload.parameterDictionaryVersion`과 ordered
   `parameters[]`를 수동 파라미터 draft로 변환한다.
+- `parameters[].inputName`은 identity로 보존하고 nullable `parameterLabel`은
+  표시 metadata로만 유지한다.
 - `parameters[].value`의 exact runtime literal과 `null`을 그대로 보존한다.
 - `unmappedInputNames`는 사용자 확인 정보이며 parameter key로 전송하지 않는다.
 - 파일만으로 input template, alloy family, TDB 또는 MPI 값을 추정하지 않는다.
@@ -441,8 +458,8 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
 - request는 `simulationName`, `alloyType`, `inputTemplate`, nullable
   `inputTemplateVersion`, nullable `tdbFile`, `parameterDictionaryVersion`, ordered
   `parameters[]`, `mpiNodes[]`를 명시한다.
-- `parameters[].parameterName`, `occurrence`, exact `string|null` value와 순서를
-  canonical snapshot 그대로 보존한다.
+- `parameters[].inputName`, nullable `parameterLabel`, exact `string|null` value와
+  순서를 canonical snapshot 그대로 보존한다.
 - 수동 Parameters 화면은 저장된 parameter와 현재 TDB 선택으로 미리보기를 만들고,
   실행 확인 시에는 사용자가 확정한 TDB와 MPI node까지 포함해 다시 렌더링한다.
 - 성공 응답의 `preview`는 JSON으로 재해석하지 않고 text preview와
@@ -454,6 +471,9 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
 - 기존 `GET /simulations/{simulationId}/input-preview`의
   `lab-simulation-request.json`은 관리자용 outbound snapshot 계약이며 이 화면에
   혼용하지 않는다.
+
+Visualization export manifest adapter의 `manifest_version`은 API 계약의 exact
+문자열 리터럴 `"1"`로 취급한다. 다른 version을 현재 client shape로 가정하지 않는다.
 
 ### Retry classification
 

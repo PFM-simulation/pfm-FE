@@ -261,6 +261,11 @@ export function useJobMonitorSession({
     if (!isCurrentJobMonitorToken(token)) return null;
     const status = await pollJobStatus(nextJobId, token);
     if (!isCurrentJobMonitorToken(token) || status === null) return null;
+
+    if (!isTerminalJobStatus(status)) {
+      return { status, resultId: null };
+    }
+
     const [resultId] = await Promise.all([
       checkVisualizationAvailability(simulationId, { markChecking: false }),
       refreshSimulationStatus(simulationId),

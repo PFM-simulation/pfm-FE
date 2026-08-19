@@ -8,7 +8,7 @@ import {
 
 import type { EditableSimulationParameters } from '@/components/pages/simulation/simulation2/workflowTypes';
 
-export const PFM_PARAMETER_DRAFT_STORE_VERSION = 4;
+export const PFM_PARAMETER_DRAFT_STORE_VERSION = 5;
 export const PFM_PARAMETER_DRAFT_STORAGE_KEY = 'pfm-parameter-draft-store-v1';
 const PFM_PARAMETER_DRAFT_TTL_MS = 12 * 60 * 60 * 1000;
 const NEW_MANUAL_SIMULATION_DRAFT_KEY = '__new-manual-simulation__';
@@ -50,7 +50,10 @@ function isPersistedManualParameter(value: unknown): boolean {
   if (!isRecord(value)) return false;
 
   return (
-    typeof value.parameterName === 'string'
+    typeof value.inputName === 'string'
+    && value.inputName.length > 0
+    && (typeof value.parameterLabel === 'string' || value.parameterLabel === null)
+    && typeof value.parameterName === 'string'
     && value.parameterName.length > 0
     && Number.isInteger(value.occurrence)
     && (value.occurrence as number) >= 1
@@ -86,6 +89,8 @@ function readEditableSimulationParameters(
     parameters: parameters.map((parameter) => {
       const item = parameter as Record<string, unknown>;
       return {
+        inputName: item.inputName as string,
+        parameterLabel: item.parameterLabel as string | null,
         parameterName: item.parameterName as string,
         occurrence: item.occurrence as number,
         value: item.value as string | null,
@@ -98,11 +103,9 @@ function migrateParameterDrafts(
   persistedState: unknown,
   version: number,
 ): Partial<PfmParameterDraftStoreState> {
-  // Version 4 changed what an unedited row's persisted `value` means (case
-  // baseline via `null`, not a copied template default literal). Drafts
-  // saved under the old meaning look structurally identical but would
-  // overwrite legacy values if restored and saved, so discard them outright.
-  if (version < 4) return { parameterDrafts: {} };
+  // Version 5 replaces the legacy label+occurrence identity with canonical
+  // inputName. Older drafts cannot be mapped safely without the live dictionary.
+  if (version < 5) return { parameterDrafts: {} };
 
   if (!isRecord(persistedState) || !isRecord(persistedState.parameterDrafts)) {
     return { parameterDrafts: {} };

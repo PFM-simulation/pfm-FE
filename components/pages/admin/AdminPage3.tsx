@@ -357,13 +357,13 @@ export function AdminPage3() {
   const accountRequestsQuery = useQuery({
     queryKey: buildAdminQueryKeys.accountRequests(accountQueryParams),
     queryFn: () => listAdminAccountRequests(accountQueryParams),
-    enabled: canUseAdmin,
+    enabled: canUseAdmin && activeTab === 'account-requests',
   });
 
   const usersQuery = useQuery({
     queryKey: buildAdminQueryKeys.users(),
     queryFn: listAdminUsers,
-    enabled: canUseAdmin,
+    enabled: canUseAdmin && activeTab === 'users',
   });
 
   const simulationsQuery = useQuery({

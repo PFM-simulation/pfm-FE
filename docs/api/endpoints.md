@@ -63,7 +63,7 @@
 
 | Method | URL | Auth | 설명 |
 | --- | --- | --- | --- |
-| GET | `/api/v1/simulation-parameter-dictionary` | PFM auth | Lab parameter dictionary |
+| GET | `/api/v1/simulation-parameter-dictionary` | PFM auth | `inputName` canonical identity 기반 Lab parameter dictionary |
 | POST | `/api/v1/simulation-input-payloads` | PFM auth | UTF-8 `AA_PFM_input.txt` 원문을 현재 parameter dictionary payload로 변환 |
 | POST | `/api/v1/simulation-input-previews` | PFM auth | Canonical parameter payload를 실제 UTF-8 `AA_PFM_input.TXT` 원문으로 읽기 전용 렌더링 |
 | GET | `/api/v1/simulation-input-templates` | PFM auth | 입력 template 목록 |
@@ -88,7 +88,7 @@
 | GET | `/api/v1/jobs/{jobId}` | PFM auth | Job 상세/status 동기화 |
 | PATCH | `/api/v1/jobs/{jobId}` | PFM auth | Job title 수정 |
 | GET | `/api/v1/jobs/{jobId}/input` | PFM auth | Historical input file |
-| GET | `/api/v1/jobs/{jobId}/input-payload` | PFM auth | Historical canonical payload |
+| GET | `/api/v1/jobs/{jobId}/input-payload` | PFM auth | Historical `inputName` canonical payload |
 | POST | `/api/v1/jobs/{jobId}/cancel` | PFM auth | Job 취소/stop 요청 |
 | GET | `/api/v1/jobs/{jobId}/events` | PFM auth | Job event 목록 |
 

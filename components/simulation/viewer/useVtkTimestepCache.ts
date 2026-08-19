@@ -40,6 +40,7 @@ type InFlightTimestepRequest = {
 interface UseVtkTimestepCacheParams {
   resultId: string | null;
   fieldName: string | null;
+  initialTimestep?: number | null;
   metadataFieldName?: string | null;
   enabled?: boolean;
   cacheMultiplier?: number;
@@ -264,6 +265,7 @@ function pruneTimestepCache(
 export function useVtkTimestepCache({
   resultId,
   fieldName,
+  initialTimestep = null,
   metadataFieldName = fieldName,
   enabled = true,
   cacheMultiplier = VTK_CACHE_DEFAULT_MULTIPLIER,
@@ -275,11 +277,14 @@ export function useVtkTimestepCache({
 }: UseVtkTimestepCacheParams): UseVtkTimestepCacheResult {
   const requestCache = useVtkRequestCache();
   const requestCacheStats = useVtkRequestCacheStats(requestCache);
-  const [currentTimestep, setCurrentTimestepState] = useState<number | null>(null);
-  const [timesteps, setTimesteps] = useState<number[]>([]);
+  const restoredTimestep = Number.isFinite(initialTimestep) ? initialTimestep : null;
+  const [currentTimestep, setCurrentTimestepState] = useState<number | null>(restoredTimestep);
+  const [timesteps, setTimesteps] = useState<number[]>(
+    restoredTimestep === null ? [] : [restoredTimestep],
+  );
   const [totalTimesteps, setTotalTimesteps] = useState(0);
-  const [firstTimestep, setFirstTimestep] = useState<number | null>(null);
-  const [lastTimestep, setLastTimestep] = useState<number | null>(null);
+  const [firstTimestep, setFirstTimestep] = useState<number | null>(restoredTimestep);
+  const [lastTimestep, setLastTimestep] = useState<number | null>(restoredTimestep);
   const [cache, setCache] = useState<Record<number, VtkTimestepCacheEntry>>({});
   const [metadataPending, setMetadataPending] = useState(false);
   const [metadataError, setMetadataError] = useState<unknown | null>(null);
@@ -290,7 +295,9 @@ export function useVtkTimestepCache({
   const latestWindowRef = useRef<Set<number>>(new Set());
   const latestCacheWindowRef = useRef<number[]>([]);
   const inFlightTimestepsRef = useRef<Map<number, InFlightTimestepRequest>>(new Map());
-  const currentTimestepRef = useRef<number | null>(null);
+  const currentTimestepRef = useRef<number | null>(restoredTimestep);
+  const initialTimestepRef = useRef<number | null>(restoredTimestep);
+  const isFirstResourceSyncRef = useRef(true);
   const resourceVersionRef = useRef(0);
   const metadataRequestSeqRef = useRef(0);
   const preferredTimestepAfterFieldChangeRef = useRef<number | null>(null);
@@ -387,6 +394,7 @@ export function useVtkTimestepCache({
 
   useEffect(() => {
     const previousResource = previousResourceRef.current;
+    const isFirstResourceSync = isFirstResourceSyncRef.current;
     const shouldPreserveTimestep = (
       resultId !== null
       && fieldName !== null
@@ -395,10 +403,13 @@ export function useVtkTimestepCache({
       && previousResource.fieldName !== null
     );
 
-    preferredTimestepAfterFieldChangeRef.current = shouldPreserveTimestep
-      ? currentTimestepRef.current
-      : null;
+    preferredTimestepAfterFieldChangeRef.current = isFirstResourceSync
+      ? initialTimestepRef.current
+      : shouldPreserveTimestep
+        ? currentTimestepRef.current
+        : null;
     const provisionalTimestep = preferredTimestepAfterFieldChangeRef.current;
+    isFirstResourceSyncRef.current = false;
     currentTimestepRef.current = provisionalTimestep;
     resourceVersionRef.current += 1;
     previousResourceRef.current = { resultId, fieldName };

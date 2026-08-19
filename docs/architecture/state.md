@@ -57,7 +57,7 @@ Chat message의 UI-only `deliveryStatus`는 `sending`, `sent`, `failed`이며 AP
 | `completed` | 실행 흐름 완료 | 원 simulation 직접 저장 금지; UI 편집 후 새 simulation으로 복제 | 예 |
 | `failed` | 실행 흐름 실패 | 원 simulation 직접 저장 금지; UI 편집 후 새 simulation으로 복제 | 예 |
 
-수동 `PUT /simulations/{id}/parameters`는 `draft`/`ready`에서만 허용한다. UI workflow가 `submitting`, `queued`, `running`이면 stale simulation status가 `draft`여도 입력과 저장을 차단한다. 반대로 terminal Job(`completed|failed|cancelled`)은 parameter 입력을 다시 활성화하며, 저장 시 원 history를 변경하지 않고 새 simulation/session을 만든다.
+수동 `PUT /simulations/{id}/parameters`는 `draft`/`ready`에서만 허용한다. Job status가 아직 확인되지 않은 UI workflow가 `submitting`, `queued`, `running`이면 stale simulation status가 `draft`여도 입력과 저장을 차단한다. 확인된 Job status를 stage보다 우선하며, terminal Job(`completed|failed|cancelled`)은 이전 render의 `queued`/`running` stage가 남아 있어도 parameter 입력을 다시 활성화한다. 저장 시 원 history를 변경하지 않고 새 simulation/session을 만든다.
 
 Run request는 첫 click 시 ref 기반 동기 lock과 UI pending state를 함께 설정한다. 실행 전 검토와 Job create 중에는 모든 Run 진입점을 비활성화하고, create 성공 후에는 active Job 상태가 lock을 이어받아 terminal 상태를 확인할 때까지 중복 제출을 막는다.
 
@@ -115,7 +115,7 @@ Export terminal 상태는 `completed`, `failed`, `cancelled`, `expired`다.
 
 | Enum | 값 | 의미 |
 | --- | --- | --- |
-| Dohyen output status | `queued`, `running`, `completed`, `failed` | ElectricPotential 파생 결과 lifecycle |
+| 전기화학 전위 분석 상태 | `queued`, `running`, `completed`, `failed` | `dohyen` wire contract를 사용하는 파생 결과 lifecycle |
 | Feedback role | `admin`, `kmu_cmsl` | form 관리/row 작성 가능 role |
 | Feedback column type | `text`, `number`, `boolean`, `datetime`, `json` | 표시/해석 metadata; cell은 문자열 저장 |
 
@@ -183,7 +183,7 @@ Backend가 정확한 transition을 소유한다. UI mapping은 다음과 같다.
 | polling | stopped | terminal + result 확인 | terminal status 안정화 | timer/token cleanup |
 | polling | replaced | 다른 Job monitor 시작 | generation 증가 | 이전 응답 무시, 새 timer 시작 |
 
-Polling snapshot 순서는 Job events `sync=true` → Job detail `sync=false` → visualization/result availability와 simulation status 병렬 갱신이다. HTTP polling 오류는 3회 연속 실패 후 사용자에게 표시하되 자동 재시도를 계속한다.
+Polling snapshot은 Job events `sync=true` → Job detail `sync=false` 순서로 갱신한다. Job이 terminal일 때만 visualization/result availability와 최종 simulation status를 병렬 조회하며, active 상태에서는 불필요한 두 조회를 생략한다. HTTP polling 오류는 3회 연속 실패 후 사용자에게 표시하되 자동 재시도를 계속한다.
 
 ### Visualization과 export
 
@@ -215,20 +215,25 @@ POST create가 timeout/network failure로 끝나 resource 생성 여부를 모�
 렌더링한 transient `AA_PFM_input.TXT` 원문이다. 편집 또는 TDB 변경 시 즉시
 무효화하고 POST renderer 성공 후 교체한다. 이 값은 Simulation/Job entity가 아니며,
 renderer 요청은 Job, staging directory 또는 server file lifecycle을 만들지 않는다.
+AI chat 응답이 canonical draft를 갱신한 경우 `Simulation2Page`의 transient preview
+refresh key를 증가시켜 최신 Simulation 상세 반영과 함께 renderer를 다시 호출한다.
 
-### `pfm-parameter-draft-store-v1` (`localStorage`, version 4)
+### `pfm-parameter-draft-store-v1` (`localStorage`, version 5)
 
 - simulation ID별 `EditableSimulationParameters`
 - 새 manual simulation key: `__new-manual-simulation__`
 - TTL: 12시간
 - temporary key의 draft를 생성된 simulation ID로 이동 가능
-- version 4 이전 draft는 parameter value 의미가 달라 migration 시 폐기
+- version 5 이전 draft는 canonical `inputName` identity가 없어 migration 시 폐기
 - `AA_PFM_input.txt`를 불러온 경우 원본 content는 저장하지 않고, API가 변환한
-  current dictionary의 `parameterName`/`occurrence`/`value`만 기존 parameter draft에 저장
+  current dictionary의 `inputName`/nullable `parameterLabel`/`value`와 UI 파생 표시
+  metadata만 parameter draft에 저장
 - 파일명, 미매핑 입력명과 import 성공/오류 상태는 현재 화면의 transient view state이며 저장하지 않음
 
 ### VTK cache
 
+- pane별 현재 timestep은 `Simulation2Page`가 소유하며, 동일 result viewer가 재마운트되면 저장된 값을 초기 선택으로 복원한다.
+- field 변경과 metadata polling 중에도 현재 값이 catalog에 있으면 유지하고, 새 result이거나 값이 유효하지 않을 때만 첫 timestep을 선택한다.
 - preference key: `pfm.vtk.cache-preferences.v2`
 - legacy key `v1`을 읽어 `previousSteps`/`nextSteps`를 multiplier로 변환
 - interval: 정수 1 이상

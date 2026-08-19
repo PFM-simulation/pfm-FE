@@ -134,7 +134,7 @@
 | `lib/api/jobs.ts` | Job submit/read/cancel/events adapter |
 | `lib/api/simulations.ts` | simulation/template/dictionary/TDB adapter |
 | `lib/api/results.ts` | result/field/timestep/file adapter |
-| `lib/api/resultDerivedOutputs.ts` | Dohyen derived output adapter |
+| `lib/api/resultDerivedOutputs.ts` | 전기화학 전위 파생 분석 adapter (`dohyen` wire contract) |
 | `lib/api/visualizations.ts` | visualization session/control/export adapter |
 | `lib/api/nodeMonitoring.ts` | node count/CPU DTO adapter |
 | `lib/api/phaseCalculator.ts` | frontend phase calculator DTO/ordering |

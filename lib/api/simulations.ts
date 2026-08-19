@@ -81,29 +81,40 @@ export interface UpdateSimulationBody {
 export type ManualSimulationAlloyType = 'aluminum' | 'ndfeb';
 
 export interface ManualSimulationParameterValue {
-  parameterName: string;
-  occurrence: number;
+  /** Uppercase canonical identity returned by the current Lab dictionary. */
+  inputName: string;
+  /** Nullable display metadata. Never use this field as an identity. */
+  parameterLabel: string | null;
   value: string | null;
 }
 
-export interface SimulationParameterDictionaryMapping {
-  /** Lab runtime trace metadata. Never use this in a manual PUT payload. */
+export interface SimulationParameterDictionaryEntry {
   inputName: string;
-  parameterName: string;
-  occurrence: number;
-  mappingSource: 'document' | 'indexed_template_extension';
+  parameterLabel: string | null;
+  readerContract: Record<string, unknown>;
+  observations: Array<Record<string, unknown>>;
 }
 
 export interface SimulationParameterDictionary {
   dictionaryVersion: string;
-  sourceDocument: string;
-  parameterCount: number;
-  mappings: SimulationParameterDictionaryMapping[];
+  sourceFile: string;
+  schemaVersion: string;
+  generatedBy: {
+    name: string;
+    version: string;
+  };
+  runtimeContract: Record<string, unknown>;
+  sources: Array<Record<string, unknown>>;
+  parameters: SimulationParameterDictionaryEntry[];
+  arrayGroups: Array<Record<string, unknown>>;
+  unresolvedLabels: string[];
+  summary: {
+    parameter_count: number;
+  };
   requestPayload: {
     parameterDictionaryVersion: string;
     parameters: ManualSimulationParameterValue[];
   };
-  unmappedInputNames: string[];
 }
 
 export interface SimulationInputTemplateSummary {
@@ -209,7 +220,7 @@ export interface ReplaceManualSimulationParametersBody {
  * whether it was persisted by manual PUT or a validated LLM response.
  */
 export interface CanonicalSimulationParametersSnapshot {
-  contract: 'lab_parameter_dictionary_v1';
+  contract: 'lab_parameter_dictionary_v2';
   alloyType: ManualSimulationAlloyType;
   inputTemplate: string;
   inputTemplateVersion: string | null;
@@ -331,8 +342,8 @@ export function previewSimulationInput(
       tdbFile: body.tdbFile,
       parameterDictionaryVersion: body.parameterDictionaryVersion,
       parameters: body.parameters.map(parameter => ({
-        parameterName: parameter.parameterName,
-        occurrence: parameter.occurrence,
+        inputName: parameter.inputName,
+        parameterLabel: parameter.parameterLabel,
         value: parameter.value,
       })),
       mpiNodes: body.mpiNodes,
@@ -384,8 +395,8 @@ export async function replaceManualSimulationParameters(
           : {}),
         parameterDictionaryVersion: body.parameterDictionaryVersion,
         parameters: body.parameters.map((parameter) => ({
-          parameterName: parameter.parameterName,
-          occurrence: parameter.occurrence,
+          inputName: parameter.inputName,
+          parameterLabel: parameter.parameterLabel,
           value: parameter.value,
         })),
       }),

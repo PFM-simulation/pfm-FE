@@ -2,6 +2,10 @@ import {
   normalizeApiError,
   type NormalizedApiError,
 } from '@/lib/api/errors';
+import {
+  isActiveJobStatus,
+  type JobStatus,
+} from '@/lib/api/jobs';
 import type {
   SimulationStatus,
   SimulationWarning,
@@ -29,6 +33,23 @@ const MANUAL_PARAMETER_BLOCKED_STAGES = new Set<WorkflowStage>([
   'queued',
   'running',
 ]);
+
+export function isWorkflowJobActive(
+  jobStatus: JobStatus | null,
+  stage: WorkflowStage,
+): boolean {
+  // A new submission starts before its Job status replaces the previous
+  // terminal snapshot, so the local submitting boundary always stays locked.
+  if (stage === 'submitting') return true;
+
+  // Once a Job status is known it is authoritative. In particular, a terminal
+  // status must release parameter editing even if a queued/running stage from
+  // an earlier render is still present.
+  if (jobStatus !== null) return isActiveJobStatus(jobStatus);
+
+  // Before the first Job detail arrives, retain the stage-based safety lock.
+  return stage === 'queued' || stage === 'running';
+}
 /**
  * `PUT /api/v1/simulations/{id}/parameters` 는 시뮬레이션이 `draft`/`ready` 일 때만 허용되고
  * `queued`/`running`/`completed`/`failed` 에서는 409 다. 같은 값을 다시 저장하는 no-op 재저장은
