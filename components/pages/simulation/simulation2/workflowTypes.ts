@@ -53,6 +53,7 @@ export type WorkflowParameters = SimulationParametersDto;
  */
 export interface EditableManualParameterValue {
   inputName: string;
+  actualInputName: string;
   parameterLabel: string | null;
   parameterName: string;
   occurrence: number;
@@ -118,13 +119,6 @@ export interface WorkflowState {
   isExecutable: boolean;
   missingFields: string[];
   warnings: SimulationWarning[];
-}
-
-export interface JobMonitorStatusHint {
-  status: JobStatus | null;
-  currentStep: string | null;
-  progress: number | null;
-  errorMessage: string | null;
 }
 
 export interface JobMonitorToken {

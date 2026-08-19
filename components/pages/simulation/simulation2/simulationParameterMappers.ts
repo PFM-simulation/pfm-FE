@@ -13,6 +13,7 @@ import type {
   EditableManualParameterValue,
   EditableSimulationParameters,
 } from './workflowTypes';
+import { getParameterFriendlyName } from './parameterCategories';
 import {
   expandLegacyWeightFractionValues,
   normalizeWeightFractionLiteral,
@@ -46,9 +47,12 @@ function isManualParameterValue(value: unknown): value is ManualSimulationParame
   if (!isRecord(value)) return false;
 
   return (
-    hasExactKeys(value, ['inputName', 'parameterLabel', 'value'])
+    hasExactKeys(value, ['inputName', 'actualInputName', 'parameterLabel', 'value'])
     && typeof value.inputName === 'string'
     && value.inputName.length > 0
+    && typeof value.actualInputName === 'string'
+    && value.actualInputName.length > 0
+    && value.actualInputName.toUpperCase() === value.inputName
     && (typeof value.parameterLabel === 'string' || value.parameterLabel === null)
     && (typeof value.value === 'string' || value.value === null)
   );
@@ -60,18 +64,34 @@ function cloneEditableManualParameterValue(
   return { ...parameter };
 }
 
+/**
+ * The current parameter DB may omit display labels. Keep the editor's
+ * presentation categories stable by deriving only the known indexed Lab
+ * families from their canonical identity; all other rows keep their label or
+ * fall back to the public input name.
+ */
+export function getManualParameterDisplayName(
+  parameter: Pick<
+    ManualSimulationParameterValue,
+    'inputName' | 'actualInputName' | 'parameterLabel'
+  >,
+): string {
+  return getParameterFriendlyName(parameter);
+}
+
 function createEditableManualParameterValues(
   parameters: readonly ManualSimulationParameterValue[],
 ): EditableManualParameterValue[] {
   const occurrencesByDisplayName = new Map<string, number>();
 
   return parameters.map((parameter) => {
-    const parameterName = parameter.parameterLabel ?? parameter.inputName;
+    const parameterName = getManualParameterDisplayName(parameter);
     const occurrence = (occurrencesByDisplayName.get(parameterName) ?? 0) + 1;
     occurrencesByDisplayName.set(parameterName, occurrence);
 
     return {
       inputName: parameter.inputName,
+      actualInputName: parameter.actualInputName,
       parameterLabel: parameter.parameterLabel,
       parameterName,
       occurrence,
@@ -85,6 +105,7 @@ function toManualParameterValue(
 ): ManualSimulationParameterValue {
   return {
     inputName: parameter.inputName,
+    actualInputName: parameter.actualInputName,
     parameterLabel: parameter.parameterLabel,
     value: parameter.value,
   };
@@ -139,14 +160,12 @@ export function createManualSimulationParameterDraft(
  */
 export function createManualSimulationParameterDraftFromInputPayload(
   conversion: SimulationInputPayloadConversion,
-): EditableSimulationParameters {
-  return {
-    alloyType: null,
-    inputTemplate: null,
-    inputTemplateVersion: null,
-    parameterDictionaryVersion: conversion.requestPayload.parameterDictionaryVersion,
-    parameters: createEditableManualParameterValues(conversion.requestPayload.parameters),
-  };
+  dictionary: SimulationParameterDictionary,
+): EditableSimulationParameters | null {
+  return applySimulationInputPayloadToTemplateDraft(
+    createManualSimulationParameterDraft(dictionary),
+    conversion,
+  );
 }
 
 /**
@@ -340,6 +359,7 @@ export function buildReplaceManualSimulationParametersBody(
 
       return {
         inputName: parameter.inputName,
+        actualInputName: parameter.actualInputName,
         parameterLabel: parameter.parameterLabel,
         value: value === null ? null : normalizeWeightFractionLiteral(value),
       };

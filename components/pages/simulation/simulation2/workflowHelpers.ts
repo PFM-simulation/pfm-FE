@@ -17,8 +17,6 @@ export const JOB_POLL_INTERVAL_MS = 3000;
 export const JOB_POLL_FAILURE_NOTICE_THRESHOLD = 3;
 export const JOB_POLL_REQUEST_TIMEOUT_MS = 10000;
 export const JOB_POLLING_STATUS_OPERATION = 'jobPollingStatus';
-export const JOB_WS_DETAIL_THROTTLE_MS = 2500;
-export const JOB_WS_RECONNECT_DELAYS = [1000, 2000, 5000] as const;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -115,14 +113,6 @@ export function formatAssistantContent(content: unknown): string {
     if (parsed?.summary && typeof parsed.summary === 'string') return parsed.summary.trim();
     if (parsed?.reply && typeof parsed.reply === 'string') return parsed.reply.trim();
     if (parsed?.content && typeof parsed.content === 'string') return parsed.content.trim();
-
-    if (Array.isArray(parsed?.missingFields) && parsed.missingFields.length > 0) {
-      return formatMissingFieldReviewMessage(parsed.missingFields);
-    }
-
-    if (parsed?.simulationDraft?.simulationId) {
-      return '시뮬레이션 초안이 생성되었습니다. 파라미터를 확인하면 계속 진행합니다.';
-    }
 
     return '';
   } catch {

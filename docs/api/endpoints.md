@@ -63,9 +63,9 @@
 
 | Method | URL | Auth | 설명 |
 | --- | --- | --- | --- |
-| GET | `/api/v1/simulation-parameter-dictionary` | PFM auth | `inputName` canonical identity 기반 Lab parameter dictionary |
-| POST | `/api/v1/simulation-input-payloads` | PFM auth | UTF-8 `AA_PFM_input.txt` 원문을 현재 parameter dictionary payload로 변환 |
-| POST | `/api/v1/simulation-input-previews` | PFM auth | Canonical parameter payload를 실제 UTF-8 `AA_PFM_input.TXT` 원문으로 읽기 전용 렌더링 |
+| GET | `/api/v1/simulation-parameter-dictionary` | PFM auth | `inputName` identity와 `actualInputName` runtime 철자를 포함한 Lab parameter dictionary |
+| POST | `/api/v1/simulation-input-payloads` | PFM auth | UTF-8 `AA_PFM_input.txt` 원문을 현재 canonical identity payload로 변환 |
+| POST | `/api/v1/simulation-input-previews` | PFM auth | Canonical identity와 exact runtime 철자를 보존한 payload를 실제 UTF-8 `AA_PFM_input.TXT`로 읽기 전용 렌더링 |
 | GET | `/api/v1/simulation-input-templates` | PFM auth | 입력 template 목록 |
 | GET | `/api/v1/simulation-input-templates/{inputTemplate}` | PFM auth | 입력 template 상세 |
 | GET | `/api/v1/thermodynamic-databases` | PFM auth | TDB 목록 |
@@ -75,7 +75,7 @@
 | GET | `/api/v1/simulations` | PFM auth | Simulation 목록 |
 | GET | `/api/v1/simulations/{simulationId}` | PFM auth | Simulation 상세 |
 | PATCH | `/api/v1/simulations/{simulationId}` | PFM auth | Title 또는 legacy draft 갱신 |
-| PUT | `/api/v1/simulations/{simulationId}/parameters` | PFM auth | Canonical manual parameter 교체 |
+| PUT | `/api/v1/simulations/{simulationId}/parameters` | PFM auth | Canonical identity와 exact runtime 철자를 포함한 manual parameter 교체 |
 | GET | `/api/v1/simulations/{simulationId}/input-preview` | PFM auth | 현재 Simulation의 backend outbound JSON snapshot인 `lab-simulation-request.json` preview. 관리자 상세 화면 전용이며 Parameters 화면은 사용하지 않음 |
 
 ### Job
@@ -88,7 +88,7 @@
 | GET | `/api/v1/jobs/{jobId}` | PFM auth | Job 상세/status 동기화 |
 | PATCH | `/api/v1/jobs/{jobId}` | PFM auth | Job title 수정 |
 | GET | `/api/v1/jobs/{jobId}/input` | PFM auth | Historical input file |
-| GET | `/api/v1/jobs/{jobId}/input-payload` | PFM auth | Historical `inputName` canonical payload |
+| GET | `/api/v1/jobs/{jobId}/input-payload` | PFM auth | Historical `inputName`과 current exact runtime 철자 payload |
 | POST | `/api/v1/jobs/{jobId}/cancel` | PFM auth | Job 취소/stop 요청 |
 | GET | `/api/v1/jobs/{jobId}/events` | PFM auth | Job event 목록 |
 

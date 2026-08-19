@@ -9,15 +9,12 @@ import {
   FileText,
   FolderSearch,
   Loader2,
-  Play,
-  SlidersHorizontal,
   StopCircle,
 } from 'lucide-react';
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
-import { Progress } from '@/components/ui/progress';
 import type { JobEvent } from '@/lib/api/sharedTypes';
 import { AA_PFM_INPUT_FILENAME } from '@/lib/api/simulations';
 
@@ -25,20 +22,11 @@ interface ChatContextPanelProps {
   simulationId: string | null;
   jobId: string | null;
   statusLabel: string;
-  currentStep: string;
-  progress: number;
   events: JobEvent[];
   inputFileContent: string | null;
   isWorkflowPending: boolean;
   showRunProgress: boolean;
-  showParameterReview: boolean;
-  missingFields: string[];
-  needsLlmValidationReview: boolean;
   workflowError: unknown | null;
-  canStartSimulation: boolean;
-  isStartSimulationPending: boolean;
-  onStartSimulation: () => void | Promise<void>;
-  onShowParameters: () => void;
   canStopJob: boolean;
   isStopJobDisabled: boolean;
   stopJobButtonTitle: string;
@@ -58,11 +46,6 @@ interface ChatContextPanelProps {
   onShowResultExplorerTab: () => void;
 }
 
-function clampProgressValue(value: number) {
-  if (!Number.isFinite(value)) return 0;
-  return Math.min(100, Math.max(0, value));
-}
-
 function downloadInputFile(content: string) {
   const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
   const url = URL.createObjectURL(blob);
@@ -75,22 +58,17 @@ function downloadInputFile(content: string) {
 
 function RunProgressPanel({
   statusLabel,
-  currentStep,
-  progress,
   events,
   isWorkflowPending,
   showRunProgress,
 }: Pick<
   ChatContextPanelProps,
   | 'statusLabel'
-  | 'currentStep'
-  | 'progress'
   | 'events'
   | 'isWorkflowPending'
   | 'showRunProgress'
 >) {
   const { t } = useOptionalLanguage();
-  const progressValue = clampProgressValue(progress);
 
   return (
     <section
@@ -106,28 +84,12 @@ function RunProgressPanel({
         </span>
       </div>
 
-      <div className="flex items-start gap-2 text-xs text-[var(--pfm-text-muted,#64748b)]" aria-live="polite">
-        {(isWorkflowPending || showRunProgress) && (
+      {(isWorkflowPending || showRunProgress) && (
+        <div className="flex items-start gap-2 text-xs text-[var(--pfm-text-muted,#64748b)]" aria-live="polite">
           <Loader2 className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin text-[var(--pfm-primary,#1d4ed8)] motion-reduce:animate-none" />
-        )}
-        <span className="min-w-0 break-words [overflow-wrap:anywhere]">
-          {currentStep || statusLabel}
-        </span>
-      </div>
-
-      {showRunProgress && (
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between text-[11px] text-[var(--pfm-text-muted,#64748b)]">
-            <span>{t('simulation2.context.progressValue')}</span>
-            <span className="font-medium tabular-nums text-[var(--pfm-text,#0f172a)]">
-              {Math.round(progressValue)}%
-            </span>
-          </div>
-          <Progress
-            value={progressValue}
-            className="h-2 bg-[var(--pfm-surface-inset,#e2e8f0)]"
-            aria-label={t('simulation2.context.progressValue')}
-          />
+          <span className="min-w-0 break-words [overflow-wrap:anywhere]">
+            {statusLabel}
+          </span>
         </div>
       )}
 
@@ -160,45 +122,6 @@ function RunProgressPanel({
           </div>
         </div>
       )}
-    </section>
-  );
-}
-
-function ParameterReviewPanel({
-  missingFields,
-  needsLlmValidationReview,
-  onShowParameters,
-}: Pick<
-  ChatContextPanelProps,
-  'missingFields' | 'needsLlmValidationReview' | 'onShowParameters'
->) {
-  const { t } = useOptionalLanguage();
-
-  return (
-    <section className="rounded-[var(--pfm-radius-panel,0.75rem)] border border-[color:color-mix(in_srgb,var(--pfm-status-warning,#a15c07)_35%,transparent)] bg-[var(--pfm-status-warning-soft,#fef3c7)] p-3">
-      <p className="text-xs font-semibold text-[var(--pfm-status-warning,#a15c07)]">
-        {t('simulation2.context.parameterReview')}
-      </p>
-      {missingFields.length > 0 && (
-        <p className="mt-2 break-words text-xs text-[var(--pfm-status-warning,#a15c07)] [overflow-wrap:anywhere]">
-          {t('simulation2.context.missingParameters')}: {missingFields.join(', ')}
-        </p>
-      )}
-      <p className="mt-2 text-xs leading-5 text-[var(--pfm-status-warning,#a15c07)]">
-        {needsLlmValidationReview && missingFields.length === 0
-          ? t('simulation2.context.parameterValidationReviewDescription')
-          : t('simulation2.context.parameterReviewDescription')}
-      </p>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        className="mt-3 h-9 border-[color:color-mix(in_srgb,var(--pfm-status-warning,#a15c07)_55%,transparent)] bg-[var(--pfm-surface,#fff)] text-xs font-semibold text-[var(--pfm-status-warning,#a15c07)] [@media(pointer:coarse)]:h-11"
-        onClick={onShowParameters}
-      >
-        <SlidersHorizontal className="mr-1.5 h-3.5 w-3.5" />
-        {t('simulation2.context.parameters')}
-      </Button>
     </section>
   );
 }
@@ -253,20 +176,11 @@ export function ChatContextPanel({
   simulationId,
   jobId,
   statusLabel,
-  currentStep,
-  progress,
   events,
   inputFileContent,
   isWorkflowPending,
   showRunProgress,
-  showParameterReview,
-  missingFields,
-  needsLlmValidationReview,
   workflowError,
-  canStartSimulation,
-  isStartSimulationPending,
-  onStartSimulation,
-  onShowParameters,
   canStopJob,
   isStopJobDisabled,
   stopJobButtonTitle,
@@ -298,44 +212,32 @@ export function ChatContextPanel({
 
       <div className="space-y-4 p-4">
         <section className="space-y-2" aria-label={t('simulation2.context.title')}>
-          <div className="rounded-[var(--pfm-radius-panel,0.75rem)] bg-[var(--pfm-surface-subtle,#f8fafc)] p-3 text-xs">
-            <div className="flex min-h-7 items-center justify-between gap-3">
-              <span className="text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.context.status')}</span>
-              <span className="min-w-0 truncate rounded-full bg-[var(--pfm-primary-soft,#eff6ff)] px-2 py-1 text-right font-medium text-[var(--pfm-primary,#1d4ed8)]">
-                {statusLabel}
-              </span>
-            </div>
-            <div className="flex min-h-7 items-center justify-between gap-3">
-              <span className="text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.context.simulation')}</span>
-              <span className="min-w-0 truncate text-right font-mono" title={simulationId ?? '-'}>
+          <dl className="space-y-3 rounded-[var(--pfm-radius-panel,0.75rem)] bg-[var(--pfm-surface-subtle,#f8fafc)] p-3 text-xs">
+            <div className="min-w-0">
+              <dt className="whitespace-nowrap text-[var(--pfm-text-muted,#64748b)]">
+                {t('simulation2.context.simulation')}
+              </dt>
+              <dd className="mt-1 min-w-0 truncate font-mono" title={simulationId ?? '-'}>
                 {simulationId ?? '-'}
-              </span>
+              </dd>
             </div>
-            <div className="flex min-h-7 items-center justify-between gap-3">
-              <span className="text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.context.job')}</span>
-              <span className="min-w-0 truncate text-right font-mono" title={jobId ?? '-'}>
+            <div className="min-w-0">
+              <dt className="whitespace-nowrap text-[var(--pfm-text-muted,#64748b)]">
+                {t('simulation2.context.job')}
+              </dt>
+              <dd className="mt-1 min-w-0 truncate font-mono" title={jobId ?? '-'}>
                 {jobId ?? '-'}
-              </span>
+              </dd>
             </div>
-          </div>
+          </dl>
         </section>
 
         <RunProgressPanel
           statusLabel={statusLabel}
-          currentStep={currentStep}
-          progress={progress}
           events={events}
           isWorkflowPending={isWorkflowPending}
           showRunProgress={showRunProgress}
         />
-
-        {showParameterReview && (
-          <ParameterReviewPanel
-            missingFields={missingFields}
-            needsLlmValidationReview={needsLlmValidationReview}
-            onShowParameters={onShowParameters}
-          />
-        )}
 
         {workflowError && (
           <ApiErrorNotice error={workflowError} showDetails compact />
@@ -348,32 +250,6 @@ export function ChatContextPanel({
             {t('simulation2.context.actions')}
           </p>
           <div className="grid grid-cols-2 gap-2">
-            <Button
-              type="button"
-              size="sm"
-              className="h-9 text-xs [@media(pointer:coarse)]:h-11"
-              disabled={isStartSimulationPending || !canStartSimulation}
-              onClick={() => void onStartSimulation()}
-            >
-              {isStartSimulationPending ? (
-                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
-              ) : (
-                <Play className="mr-1.5 h-3.5 w-3.5" />
-              )}
-              {t('simulation2.toolbar.start')}
-            </Button>
-
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-9 border-[var(--pfm-border,#e2e8f0)] text-xs [@media(pointer:coarse)]:h-11"
-              onClick={onShowParameters}
-            >
-              <SlidersHorizontal className="mr-1.5 h-3.5 w-3.5" />
-              {t('simulation2.context.parameters')}
-            </Button>
-
             {canStopJob && (
               <Button
                 type="button"

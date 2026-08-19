@@ -8,7 +8,7 @@ import {
 
 import type { EditableSimulationParameters } from '@/components/pages/simulation/simulation2/workflowTypes';
 
-export const PFM_PARAMETER_DRAFT_STORE_VERSION = 5;
+export const PFM_PARAMETER_DRAFT_STORE_VERSION = 6;
 export const PFM_PARAMETER_DRAFT_STORAGE_KEY = 'pfm-parameter-draft-store-v1';
 const PFM_PARAMETER_DRAFT_TTL_MS = 12 * 60 * 60 * 1000;
 const NEW_MANUAL_SIMULATION_DRAFT_KEY = '__new-manual-simulation__';
@@ -52,6 +52,9 @@ function isPersistedManualParameter(value: unknown): boolean {
   return (
     typeof value.inputName === 'string'
     && value.inputName.length > 0
+    && typeof value.actualInputName === 'string'
+    && value.actualInputName.length > 0
+    && value.actualInputName.toUpperCase() === value.inputName
     && (typeof value.parameterLabel === 'string' || value.parameterLabel === null)
     && typeof value.parameterName === 'string'
     && value.parameterName.length > 0
@@ -90,6 +93,7 @@ function readEditableSimulationParameters(
       const item = parameter as Record<string, unknown>;
       return {
         inputName: item.inputName as string,
+        actualInputName: item.actualInputName as string,
         parameterLabel: item.parameterLabel as string | null,
         parameterName: item.parameterName as string,
         occurrence: item.occurrence as number,
@@ -103,9 +107,9 @@ function migrateParameterDrafts(
   persistedState: unknown,
   version: number,
 ): Partial<PfmParameterDraftStoreState> {
-  // Version 5 replaces the legacy label+occurrence identity with canonical
-  // inputName. Older drafts cannot be mapped safely without the live dictionary.
-  if (version < 5) return { parameterDrafts: {} };
+  // Version 6 adds the dictionary-provided exact runtime spelling. Older drafts
+  // cannot recover mixed-case names safely without the live dictionary.
+  if (version < 6) return { parameterDrafts: {} };
 
   if (!isRecord(persistedState) || !isRecord(persistedState.parameterDrafts)) {
     return { parameterDrafts: {} };
