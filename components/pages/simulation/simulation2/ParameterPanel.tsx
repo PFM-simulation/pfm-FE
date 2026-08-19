@@ -118,7 +118,7 @@ const IMPORT_HISTORICAL_TEMPLATE_VALUE = '__import-historical-template__';
 
 interface ParameterPanelProps {
   editableParams: EditableSimulationParameters;
-  /** parameterName+occurrence identity -> the selected case's default value, for null-row placeholders. */
+  /** Canonical inputName identity -> selected-case default value for null-row placeholders. */
   parameterDefaults?: Map<string, string | null> | null;
   inputTemplates: SimulationInputTemplateSummary[];
   /** 선택한 case의 기본 TDB 파일명. template 상세를 아직 읽지 못했으면 null. */
@@ -677,11 +677,10 @@ export function ParameterPanel({
                         onParameterValueChange={onParameterValueChange}
                         onParameterListValueChange={onParameterListValueChange}
                       />
-                    ) : category.id === 'phases' ? (
-                      <PossiblePhasesPanel language={language} state={phaseCalculation} />
                     ) : (
-                      <div className={cn('grid gap-3', styles.catalogParameterGrid)}>
-                      {parameterNameGroups.map((parameterNameGroup) => {
+                      <>
+                        <div className={cn('grid gap-3', styles.catalogParameterGrid)}>
+                        {parameterNameGroups.map((parameterNameGroup) => {
                         if (parameterNameGroup.parameters.length > 1) {
                           listParameterNamesRef.current.add(parameterNameGroup.parameterName);
                         }
@@ -898,8 +897,14 @@ export function ParameterPanel({
                             )}
                           </div>
                         );
-                      })}
-                      </div>
+                        })}
+                        </div>
+                        {category.id === 'phases' && phaseCalculation.status !== 'idle' && (
+                          <div className="mt-3">
+                            <PossiblePhasesPanel language={language} state={phaseCalculation} />
+                          </div>
+                        )}
+                      </>
                     )}
                   </AccordionContent>
                 </AccordionItem>

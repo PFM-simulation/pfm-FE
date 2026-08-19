@@ -46,7 +46,7 @@ function normalizeDohyenDerivedOutputState(
   expectedTimestep: number,
 ): DohyenDerivedOutputState {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
-    throw new Error('Dohyen lifecycle 응답 형식이 올바르지 않습니다.');
+    throw new Error('전기화학 전위 분석 상태 응답 형식이 올바르지 않습니다.');
   }
 
   const state = payload as Record<string, unknown>;
@@ -77,7 +77,7 @@ function normalizeDohyenDerivedOutputState(
     || !hasValidNullableError(state.errorCode)
     || !hasValidNullableError(state.errorMessage)
   ) {
-    throw new Error('Dohyen lifecycle 응답 형식이 올바르지 않습니다.');
+    throw new Error('전기화학 전위 분석 상태 응답 형식이 올바르지 않습니다.');
   }
 
   return {
@@ -126,7 +126,7 @@ function normalizeDohyenContentManifest(
   expectedTimestep: number,
 ): DohyenDerivedOutputContentManifest {
   if (!isRecord(payload)) {
-    throw new Error('Dohyen content 응답 형식이 올바르지 않습니다.');
+    throw new Error('전기화학 전위 분석 결과 응답 형식이 올바르지 않습니다.');
   }
 
   if (
@@ -138,7 +138,7 @@ function normalizeDohyenContentManifest(
       && (typeof payload.physicalTime !== 'number' || !Number.isFinite(payload.physicalTime))
     )
   ) {
-    throw new Error('Dohyen content 응답 형식이 올바르지 않습니다.');
+    throw new Error('전기화학 전위 분석 결과 응답 형식이 올바르지 않습니다.');
   }
 
   try {
@@ -150,7 +150,7 @@ function normalizeDohyenContentManifest(
       ...normalizeVisualizationContentManifest(payload, 'camelCase'),
     };
   } catch {
-    throw new Error('Dohyen content 응답 형식이 올바르지 않습니다.');
+    throw new Error('전기화학 전위 분석 결과 응답 형식이 올바르지 않습니다.');
   }
 }
 

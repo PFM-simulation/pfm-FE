@@ -98,14 +98,9 @@ export function GeneratedInputFileCard({
           {errorDetails ? (
             <ApiErrorNotice error={errorDetails} compact />
           ) : (
-            <>
-              <p className="rounded-[var(--pfm-radius-control,0.5rem)] border border-[color:color-mix(in_srgb,var(--pfm-status-info,#1170bd)_25%,transparent)] bg-[var(--pfm-status-info-soft,#e8f2fc)] px-3 py-2 text-xs leading-relaxed text-[var(--pfm-status-info,#1170bd)]">
-                {t('simulation2.inputPreview.readOnlyHint')}
-              </p>
-              <pre className="max-h-[360px] max-w-full overflow-auto whitespace-pre rounded bg-muted/50 p-2 font-mono text-[10px] leading-tight">
-                {content}
-              </pre>
-            </>
+            <pre className="max-h-[360px] max-w-full overflow-auto whitespace-pre rounded bg-muted/50 p-2 font-mono text-[10px] leading-tight">
+              {content}
+            </pre>
           )}
         </CardContent>
       )}

@@ -89,8 +89,9 @@
 5. chat input은 session별 `sessionStorage` draft로 저장한다.
 6. 메시지 전송 시 optimistic UI message를 `sending`으로 표시하고 `POST /messages`를 최대 10분 timeout으로 호출한다.
 7. response의 user/assistant message를 server ID/시간으로 교체한다.
-8. `simulationDraft.draftUpdateAllowed=true`이면 linked simulation을 다시 조회해 parameter/executable/missing-field 상태를 반영한다.
+8. `simulationDraft.draftUpdateAllowed=true`이면 linked simulation을 다시 조회해 parameter/executable/missing-field 상태를 반영하고 input preview refresh key를 증가시킨다. 최신 canonical parameter 반영과 같은 렌더에서 `POST /simulation-input-previews`를 다시 호출해 `AA_PFM_input.TXT` 원문을 교체한다. 이 draft 반영 단계에서는 아직 결과가 필요하지 않으므로 simulation result 목록을 조회하지 않는다.
 9. 전송 성공 시 해당 session chat input draft를 지운다.
+10. Chat panel은 message와 assistant 응답 대기만 표시한다. Parameter 검토, 실행 action, simulation 진행 상태와 렌더링된 `AA_PFM_input.TXT` 읽기 전용 미리보기는 우측 `ChatContextPanel`에 표시한다.
 
 - Validation: message content는 non-empty; stale outgoing sequence/selection 응답은 현재 화면을 덮지 않는다.
 - Empty state: message가 없으면 example prompt와 안내를 표시한다.
@@ -110,19 +111,25 @@
 ### Steps
 
 1. parameter dictionary와 input template 목록을 병렬 조회한다.
-2. 저장된 parameter draft가 dictionary version, parameter identity, template과 호환되는지 확인한다.
+2. 저장된 parameter draft가 dictionary version, canonical `inputName` identity 순서,
+   template과 호환되는지 확인한다. nullable `parameterLabel`은 표시 metadata로만
+   사용한다. 선택 template 상세를 조회한 경우 같은 응답을 편집 기본값 표시에
+   재사용하고 effect에서 중복 조회하지 않는다.
 3. 호환되면 복원하고, 아니면 stale draft를 폐기하고 dictionary/template baseline으로 시작한다.
 4. 사용자는 값을 직접 편집하거나 UTF-8 `AA_PFM_input.txt` 전체 파일을 선택한다.
-5. 파일을 선택하면 `POST /simulation-input-payloads`로 원문을 전송하고, 성공 응답의 current dictionary ordered identity와 exact runtime literal을 editable draft에 반영한다. 원본 파일 content는 browser storage나 workflow state에 저장하지 않는다.
+5. 파일을 선택하면 `POST /simulation-input-payloads`로 원문을 전송하고, 성공 응답의
+   current dictionary ordered `inputName`, nullable label과 exact runtime literal을
+   editable view model에 반영한다. 원본 파일 content는 browser storage나 workflow
+   state에 저장하지 않는다.
 6. 파일 변환은 template, alloy family, TDB, MPI를 추정하지 않는다. 사용자는 저장 전에 지원되는 input template을 선택하며, UI는 `unmappedInputNames`를 별도로 표시하고 parameter key로 사용하지 않는다.
-7. 사용자가 alloy type, template와 parameter 값을 검토·편집한다. `submitted|pending|running` Job만 입력을 잠그며 `completed|failed|cancelled` Job은 편집할 수 있다.
+7. 사용자가 alloy type, template와 parameter 값을 검토·편집한다. Phase 카테고리는 서버 canonical snapshot의 `Number of phases`, `Phase`, `Initial matrix phase`, `Primary phase`를 일반 파라미터와 동일하게 항상 표시한다. `submitted|pending|running` Job만 입력을 잠그며 `completed|failed|cancelled` Job은 이전 render의 `queued|running` workflow stage가 남아 있어도 편집할 수 있다.
 8. 편집값은 simulation ID 또는 new-manual key로 `localStorage`에 저장한다.
 9. 저장 시 값 형식, weight fraction, LIQUID matrix 조건과 canonical request body를 검증한다.
 10. simulation이 없으면 먼저 `POST /simulations`로 생성한 뒤 `PUT /simulations/{id}/parameters`를 호출한다.
 11. 성공 response의 canonical snapshot으로 applied state를 교체하고 draft/recent file을 정리한다.
 12. 409이면 simulation과 active Job을 다시 조회해 실제 상태를 reconciliation한다.
-13. terminal simulation의 parameter를 수정하면 원 history를 되돌리지 않고 새 simulation/session을 생성하여 값을 복제한다.
-14. 저장 성공 후 canonical parameter, 선택 template와 현재 TDB를 `POST /simulation-input-previews`에 보내 실제 `AA_PFM_input.TXT`를 렌더링한다. 하단 카드에서 text 원문을 확인하고 같은 원문을 다운로드한다.
+13. terminal simulation의 parameter를 수정하면 원 history를 되돌리지 않고 새 simulation/session을 생성하여 값을 복제한다. 새 workflow identity/status를 반영한 공통 transition effect가 session/simulation sidebar 목록을 한 번 갱신하며 복제 handler가 같은 refresh key를 다시 증가시키지 않는다.
+14. 저장 성공 후 canonical parameter, 선택 template와 현재 TDB를 `POST /simulation-input-previews`에 보내 실제 `AA_PFM_input.TXT`를 렌더링한다. 파라미터 하단 카드와 chat 우측 `ChatContextPanel`에는 읽기 전용 원문과 다운로드 action만 표시하고 endpoint·staging 같은 구현 안내는 노출하지 않는다. Canonical parameter, simulation title, TDB 또는 executable 조건이 바뀔 때만 다시 렌더링하며, 전역 loading이나 Simulation 실행 status 변화만으로 같은 요청을 반복하지 않는다.
 15. 미리보기는 Job, staging directory 또는 server file을 만들지 않는다. 편집이나 TDB 변경 즉시 이전 원문을 무효화하며, historical `/jobs/{jobId}/input`은 가져오기 대화상자에만 사용한다. 기존 `/simulations/{id}/input-preview` JSON snapshot은 관리자 화면에만 남긴다.
 
 - Validation: UTF-8 파일명/content, parameter identity/version, numeric literal, template version, backend validation.
@@ -130,27 +137,28 @@
 - Error state: 파일 변환·미리보기 422/502/503과 미매핑 입력명을 각 영역에 표시하고, 저장 validation은 field details, conflict는 dialog와 current server snapshot을 표시한다.
 - Permission: resource owner/admin backend 규칙.
 - Retry/recovery: active Job을 찾으면 저장 재시도 대신 기존 Job monitor로 전환한다.
-- Side effects: draft move/clear, list refresh, generated input invalidation.
+- Side effects: draft move/clear, 공통 workflow transition effect의 session/simulation 목록 1회 refresh, generated input invalidation.
 - Related API: dictionary, input payload conversion/preview, templates, TDB 목록, simulation create/detail/parameters
 - Persistence: PFM API DB + local parameter draft
 
 ## 6. TDB 가능한 상 계산
 
 - Actor: 수동 parameter 편집 사용자
-- Entry point: Parameter panel의 possible phases UI
+- Entry point: Parameter panel의 명시적 “가능한 상 찾기” 버튼
 - Preconditions: TDB 선택, alloy system/composition 준비
 
 ### Steps
 
-1. PFM API에서 TDB 목록을 조회한다.
-2. 선택한 파일의 capabilities와 preview 원문을 조회한다.
-3. capabilities를 local calculator database model로 변환한다.
-4. `database`, `phase_catalog`, `alloy_system`, `composition`, `composition_basis`, `database_content`를 same-origin calculator endpoint로 보낸다.
-5. 로컬 개발에서는 Node route가 Python CLI child process를 실행한다.
-6. Vercel에서는 Node route가 `/api/phase_calculator` Python function으로 전달한다.
-7. Python은 preview/capabilities/PyCalphad phase catalog 일치, 원소/조성/TDB/온도 범위를 검증한다.
-8. 300~3000 °C, 25 °C step과 TDB 공통 유효 범위에서 equilibrium을 계산한다.
-9. `LIQUID:L`을 첫 matrix phase로 정렬하여 UI에 반환한다.
+1. 기존 서버 phase 값은 계산 여부와 무관하게 Phase 카테고리에 표시한다. PyCalphad 계산은 화면 진입이나 canonical parameter hydration으로 자동 실행하지 않는다.
+2. 사용자가 재계산이 필요하다고 판단해 “가능한 상 찾기” 버튼을 누르면 PFM API에서 TDB 목록을 조회한다.
+3. 선택한 파일의 capabilities와 preview 원문을 조회한다.
+4. capabilities를 local calculator database model로 변환한다.
+5. `database`, `phase_catalog`, `alloy_system`, `composition`, `composition_basis`, `database_content`를 same-origin calculator endpoint로 보낸다.
+6. 로컬 개발에서는 Node route가 Python CLI child process를 실행한다.
+7. Vercel에서는 Node route가 `/api/phase_calculator` Python function으로 전달한다.
+8. Python은 preview/capabilities/PyCalphad phase catalog 일치, 원소/조성/TDB/온도 범위를 검증한다.
+9. 300~3000 °C, 25 °C step과 TDB 공통 유효 범위에서 equilibrium을 계산한다.
+10. `LIQUID:L`을 첫 matrix phase로 정렬해 Phase 파라미터를 교체하고 계산 결과 상태를 보조 정보로 표시한다.
 
 - Validation: request 512 KiB 제한, TDB content 384 KiB 제한, 최소 2원소, 조성 합계/지원 원소, phase catalog 일치.
 - Empty state: 가능한 phase 없음은 사용자 수정 가능한 400 오류다.
@@ -173,11 +181,11 @@
 3. server의 최신 simulation detail과 canonical parameter snapshot을 조회한다.
 4. canonical parameter contract와 `isExecutable`을 다시 확인한다.
 5. 사용자가 확정한 TDB와 MPI node를 포함해 `POST /simulation-input-previews`로 실제 `AA_PFM_input.TXT`를 다시 렌더링하고 LIQUID matrix 조건을 검증한다.
-6. review dialog를 열고 title, optional description, MPI nodes, TDB override를 입력받는다.
+6. review dialog를 열고 title, optional description, MPI nodes, TDB override와 실제 제출 snapshot 상태만 표시한다. API가 제공하지 않는 version/hash, 예상 시간/비용 자리표시자는 노출하지 않는다.
 7. confirm 직전 현재 server snapshot이 사용자가 검토한 snapshot과 같은지 다시 비교한다.
 8. Job 목록을 다시 조회하고 request 전 known Job IDs를 기록한다.
 9. `POST /simulations/{id}/jobs`를 `autoVisualization=false`로 호출한다.
-10. 성공 시 Job ID/status를 workflow에 반영하고 monitor를 시작한다. `submitted|pending|running` 동안 모든 Run 진입점은 비활성 상태를 유지하고 terminal Job을 확인한 뒤에만 다시 활성화한다.
+10. 성공 시 Job ID/status를 workflow에 반영하고 monitor를 시작한다. 제출 직후에는 결과 목록을 조회하지 않고 terminal Job을 확인한 monitor가 결과 availability를 조회한다. `submitted|pending|running` 동안 모든 Run 진입점은 비활성 상태를 유지하고 terminal Job을 확인한 뒤에만 다시 활성화한다.
 
 - Validation: title 1~200자, active Job 차단, canonical contract, preview 일치, 선택 TDB/MPI는 제출 시점 옵션.
 - Empty state: input preview나 simulation ID가 없으면 review/submit을 차단한다.
@@ -207,10 +215,11 @@
 1. 새 generation token을 만들어 이전 monitor 응답을 무효화한다.
 2. 3초 HTTP polling을 즉시 시작한다.
 3. 매 snapshot에서 events를 `sync=true`로 먼저 조회하고 Job detail을 `sync=false`로 조회한다.
-4. 이어서 result/visualization availability와 simulation status를 병렬 갱신한다.
+4. Job이 terminal일 때만 result/visualization availability와 최종 simulation status를 병렬 갱신한다. Active Job에서는 Job detail을 상태 source로 사용해 이 두 조회를 생략한다. 최종 Simulation status 변경에 따른 sidebar session/simulation 목록 갱신은 공통 workflow transition effect가 한 번만 수행한다.
 5. 응답을 반영하기 직전에도 generation과 Job/simulation identity가 현재 값인지 확인한다.
 6. terminal이어도 completed/cancelled result가 아직 없으면 최대 5회의 availability 확인을 계속한다.
 7. 종료 조건 충족 시 timer와 monitor token을 정리한다.
+8. 현재 status, progress, 최근 event와 실행 오류는 chat message stream이 아니라 우측 `ChatContextPanel`에 표시한다.
 
 - Validation: terminal regression 차단, current generation/identity 일치.
 - Empty state: event 목록이 없어도 Job detail을 상태 source로 사용한다.
@@ -256,6 +265,8 @@
 8. viewer가 field, timestep, colormap, camera, representation과 분석 도구를 렌더한다.
 9. cache가 250 MiB에 도달하면 LRU를 200 MiB 목표까지 정리한다.
 
+- Selection: pane별 timestep은 page state에 반영하며, 동일 result viewer 재마운트나 metadata 갱신은 catalog에 남아 있는 사용자 선택을 첫 timestep으로 덮어쓰지 않는다.
+
 - Validation: field/timestep/path encoding, content shape, `total_piece_files`, piece file 역할.
 - Empty state: result/field/timestep 없음은 각 단계의 empty UI로 표시한다.
 - Error state: load 실패 시 마지막 정상 model을 유지하고 실패 overlay/toast를 표시한다.
@@ -264,10 +275,10 @@
 - Side effects: browser memory cache만 변경; payload를 localStorage에 저장하지 않는다.
 - Related API: result detail/fields/files/timesteps/content/download
 
-## 11. ElectricPotential 파생 결과
+## 11. 전기화학 전위 파생 분석
 
 - Actor: result viewer 사용자
-- Entry point: viewer의 ElectricPotential control
+- Entry point: viewer의 전기화학 전위 분석 control
 - Preconditions: source result/timestep, 필요한 source field
 
 ### Steps
@@ -333,7 +344,7 @@
 ### Steps
 
 1. URL query를 tab/filter/page/selection state로 parse한다.
-2. active tab에 필요한 TanStack Query만 enable한다.
+2. active tab에 필요한 TanStack Query만 enable한다. 특히 계정 요청 목록과 사용자 목록은 각각 해당 tab이 활성화될 때만 조회한다.
 3. overview는 system/node 상태, requests/users/simulations 탭은 각 resource를 조회한다.
 4. mutation 성공 시 관련 query key를 invalidate/refetch한다.
 5. Job이 active면 detail/events를 주기적으로 갱신한다.

@@ -244,7 +244,7 @@ const VTK_TOOL_HELP_CONTENT: Record<VtkToolHelpId, {
     steps: [
       'Phase fraction은 현재 field가 0~1 범위 phase 값으로 판단될 때 평균 fraction을 표시합니다.',
       'Mass check는 캐시된 timestep의 point-average 변화를 비교합니다.',
-      '뷰어 상단의 물리 시간은 백엔드 physical_time 값을 우선 사용하고, 없으면 VTK FieldData 또는 TimeValue 메타데이터를 사용합니다.',
+      '뷰어 상단에는 결과에 기록된 물리 시간을 표시합니다.',
       'threshold % 값은 Mass check 상태 판단에 사용하는 허용 오차입니다.',
       'Phase CSV와 Mass CSV로 각 시계열 계산 결과를 내려받을 수 있습니다.',
     ],
@@ -325,7 +325,7 @@ const VTK_TOOL_HELP_CONTENT_EN: typeof VTK_TOOL_HELP_CONTENT = {
     steps: [
       'Phase fraction is shown when the current field appears to be a phase value in the 0 to 1 range.',
       'Mass check compares point-average changes across cached timesteps.',
-      'The physical time in the viewer header prefers backend physical_time, then VTK FieldData or TimeValue metadata.',
+      'The viewer header shows the physical time recorded with the result.',
       'The threshold % value is the tolerance used for Mass check status.',
       'Use Phase CSV and Mass CSV to download each time-series result.',
     ],
@@ -346,6 +346,7 @@ const VTK_TOOL_HELP_CONTENT_EN: typeof VTK_TOOL_HELP_CONTENT = {
 export interface VtkResultViewerProps {
   resultId: string;
   fieldName: string;
+  initialTimestep?: number | null;
   fieldsAvailable: string[];
   externalLoadingLabel?: string | null;
   onFieldChange: (fieldName: string) => void;
@@ -1147,15 +1148,11 @@ function formatPhysicalTimeLabel(metadata: VtkPhysicalTimeMetadata | null | unde
 
 function formatPhysicalTimeTitle(metadata: VtkPhysicalTimeMetadata | null | undefined): string {
   if (!metadata) {
-    return '백엔드 physical_time 또는 VTK FieldData/TimeValue 메타데이터가 없어 실제 물리 시간을 표시할 수 없습니다.';
+    return '결과에 물리 시간 정보가 없습니다.';
   }
 
   const originalUnit = metadata.unit ?? 'unit metadata 없음';
-  if (metadata.source === 'backend') {
-    return `백엔드 ${metadata.rawName}: ${formatAnalysisNumber(metadata.value)} ${originalUnit}`;
-  }
-
-  return `원본 ${metadata.rawName}: ${formatAnalysisNumber(metadata.value)} ${originalUnit}`;
+  return `원본 시간 값: ${formatAnalysisNumber(metadata.value)} ${originalUnit}`;
 }
 
 function formatCoordinate(coordinate: [number, number, number] | null | undefined): string {
@@ -2352,6 +2349,7 @@ function VtkToolHelpDialog({
 export function VtkResultViewer({
   resultId,
   fieldName,
+  initialTimestep = null,
   fieldsAvailable,
   externalLoadingLabel = null,
   onFieldChange,
@@ -2494,6 +2492,7 @@ export function VtkResultViewer({
   const cache = useVtkTimestepCache({
     resultId,
     fieldName: cacheFieldName,
+    initialTimestep,
     metadataFieldName: electricPotentialMetadataField,
     enabled: cacheFieldName !== null && electricPotentialMetadataField !== null,
     currentOnly: isElectricPotentialField(cacheFieldName),

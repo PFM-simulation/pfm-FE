@@ -51,6 +51,7 @@ interface ResultWorkspaceProps {
   fieldsAvailable: string[];
   visualizationSplitMode?: VisualizationSplitMode;
   visualizationPaneFields?: Array<string | null>;
+  visualizationPaneTimesteps?: Array<number | null>;
   visualizationPaneFieldOverrides?: Array<string | null>;
   visualizationPaneLoadingLabels?: Array<string | null>;
   selectedVisualizationPane?: number;
@@ -127,6 +128,7 @@ function ResultWorkspaceHeader({
 function ViewerBody({
   resultId,
   fieldName,
+  initialTimestep,
   fieldsAvailable,
   onFieldChange,
   onFirstTimestepLoaded,
@@ -147,6 +149,7 @@ function ViewerBody({
 }: {
   resultId: string | null;
   fieldName: string | null;
+  initialTimestep?: number | null;
   fieldsAvailable: string[];
   onFieldChange: (field: string | null) => void;
   toolsPortalElement?: HTMLElement | null;
@@ -182,6 +185,7 @@ function ViewerBody({
     <VtkResultViewer
       resultId={resultId}
       fieldName={fieldName}
+      initialTimestep={initialTimestep}
       fieldsAvailable={fieldsAvailable}
       onFieldChange={onFieldChange}
       onFirstTimestepLoaded={onFirstTimestepLoaded}
@@ -238,6 +242,7 @@ export function ResultWorkspace({
   fieldsAvailable,
   visualizationSplitMode = 'single',
   visualizationPaneFields = [],
+  visualizationPaneTimesteps = [],
   visualizationPaneFieldOverrides = [],
   visualizationPaneLoadingLabels = [],
   selectedVisualizationPane = 0,
@@ -503,6 +508,7 @@ export function ResultWorkspace({
         <ViewerBody
           resultId={visualizationResultId}
           fieldName={paneFieldName}
+          initialTimestep={visualizationPaneTimesteps[paneIndex] ?? null}
           fieldsAvailable={fieldsAvailable}
           onFieldChange={field => {
             selectVisualizationPane(paneIndex);

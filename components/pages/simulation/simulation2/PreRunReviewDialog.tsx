@@ -8,10 +8,8 @@ import {
   type FormEvent,
 } from 'react';
 import {
-  AlertTriangle,
   BookOpenText,
   CheckCircle2,
-  Clock3,
   Database,
   FileCheck2,
   FlaskConical,
@@ -303,7 +301,7 @@ export function PreRunReviewDialog({
               </div>
             </section>
 
-            <dl className="grid gap-2 sm:grid-cols-2">
+            <dl className="grid gap-2 sm:grid-cols-3">
               <ReviewRow
                 icon={FlaskConical}
                 label={t('simulation2.runReview.simulation')}
@@ -321,22 +319,7 @@ export function PreRunReviewDialog({
                   ? t('simulation2.runReview.inputAvailable')
                   : t('simulation2.runReview.inputUnavailable')}
               />
-              <ReviewRow
-                icon={Clock3}
-                label={t('simulation2.runReview.runtime')}
-                value={t('simulation2.runReview.notProvided')}
-              />
             </dl>
-
-            <div className="rounded-[var(--pfm-radius-panel,0.75rem)] border border-[color:color-mix(in_srgb,var(--pfm-status-warning,#a15c07)_30%,transparent)] bg-[var(--pfm-status-warning-soft,#fef3c7)] px-3 py-3 text-xs leading-relaxed text-[var(--pfm-status-warning,#a15c07)]">
-              <div className="flex items-start gap-2">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                <div>
-                  <p className="font-semibold">{t('simulation2.runReview.version')}: {t('simulation2.runReview.notProvided')}</p>
-                  <p className="mt-1">{t('simulation2.runReview.snapshotNotice')}</p>
-                </div>
-              </div>
-            </div>
 
             {error && (
               <p role="alert" className="rounded-[var(--pfm-radius-control,0.5rem)] border border-[color:color-mix(in_srgb,var(--pfm-status-danger,#b23b47)_30%,transparent)] bg-[var(--pfm-status-danger-soft,#fff0f1)] px-3 py-2 text-sm text-[var(--pfm-status-danger,#b23b47)]">

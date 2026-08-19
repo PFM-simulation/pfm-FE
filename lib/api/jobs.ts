@@ -97,8 +97,8 @@ export interface HistoricalJobInputPayload {
     tdbFile: string;
     parameterDictionaryVersion: string;
     parameters: Array<{
-      parameterName: string;
-      occurrence: number;
+      inputName: string;
+      parameterLabel: string | null;
       value: string | null;
     }>;
     mpiNodes: [];

@@ -111,16 +111,17 @@ Marker는 성공 resource가 아니라 reconciliation 필요 상태다. Marker�
 ### `localStorage`: `pfm-parameter-draft-store-v1`
 
 - Owner: `components/simulation/sessions/usePfmParameterDraftStore.ts`
-- Zustand persisted version: `4`
+- Zustand persisted version: `5`
 - TTL: 12시간
-- Migration: version 4 미만 draft는 `value=null` 의미 변경 때문에 폐기
+- Migration: version 5 미만 draft는 canonical `inputName` identity가 없어 안전하게
+  변환할 수 없으므로 폐기
 
 #### Root
 
 | Field | Type | Required | Default | 설명 |
 | --- | --- | --- | --- | --- |
 | `state.parameterDrafts` | object<string, PfmParameterDraft> | 예 | `{}` | simulation별 manual parameter draft |
-| `version` | integer | 예 | `4` | Zustand migration version |
+| `version` | integer | 예 | `5` | Zustand migration version |
 
 Map key는 simulation ID이고 생성 전 draft는 `__new-manual-simulation__`이다.
 
@@ -139,21 +140,24 @@ Map key는 simulation ID이고 생성 전 draft는 `__new-manual-simulation__`�
 | `inputTemplate` | string | 예 | 예 | 선택 template; blank draft는 null |
 | `inputTemplateVersion` | string | 예 | 예 | template hash/version |
 | `parameterDictionaryVersion` | string | 예 | 아니오 | dictionary 호환성 확인 |
-| `parameters` | ManualSimulationParameterValue[] | 예 | 아니오 | parameter identity/value 목록 |
+| `parameters` | EditableManualParameterValue[] | 예 | 아니오 | API DTO에서 변환한 편집 view model 목록 |
 
-#### `ManualSimulationParameterValue`
+#### `EditableManualParameterValue`
 
 | Field | Type | Required | Nullable | 설명 |
 | --- | --- | --- | --- | --- |
-| `parameterName` | string | 예 | 아니오 | Lab parameter 원형 이름 |
-| `occurrence` | integer | 예 | 아니오 | 1 이상의 동일 이름 occurrence |
+| `inputName` | string | 예 | 아니오 | API의 대문자 canonical identity |
+| `parameterLabel` | string | 예 | 예 | API가 제공한 표시 metadata; identity 아님 |
+| `parameterName` | string | 예 | 아니오 | UI 그룹명; `parameterLabel ?? inputName` 파생값 |
+| `occurrence` | integer | 예 | 아니오 | 같은 UI 그룹 안의 응답 순서 기반 표시 순번 |
 | `value` | string | 예 | 예 | 편집 literal; null은 template/case baseline 유지 |
 
 Draft는 server parameter entity가 아니다. 저장 성공 후 server response가 source of truth가 되고 관련 draft를 제거한다.
 
 `AA_PFM_input.txt` import도 이 기존 draft schema만 사용한다. 업로드 원문, 파일명,
 `unmappedInputNames`는 `localStorage`/`sessionStorage`에 기록하지 않으며, 변환 응답의
-public parameter identity와 exact `string|null` 값만 `params.parameters`에 반영한다.
+canonical `inputName`, nullable label과 exact `string|null` 값만 view model로 변환해
+`params.parameters`에 반영한다.
 
 ### `localStorage`: VTK cache preference
 
@@ -181,7 +185,7 @@ public parameter identity와 exact `string|null` 값만 `params.parameters`에 �
 
 | 항목 | 값 |
 | --- | --- |
-| Entry identity | result/field/timestep/`includePieces` 기준; derived field는 Dohyen source로 구분 |
+| Entry identity | result/field/timestep/`includePieces` 기준; derived field는 전기화학 전위 분석 source(`dohyen` wire key)로 구분 |
 | Entry state | `loading`, `ready`, `error` |
 | Budget trigger | 250 MiB |
 | Cleanup target | 200 MiB |

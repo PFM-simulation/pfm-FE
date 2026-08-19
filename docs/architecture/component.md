@@ -77,8 +77,9 @@ Simulation2Page
 | `workflowMappers.ts` | backend simulation/job status와 WS message를 workflow로 변환 |
 | `workflowHelpers.ts` | 저장 가능 조건, error/warning 표시 모델, polling 상수 |
 | `useJobMonitorSession.ts` | Job WS + polling fallback, cleanup, stale response 방지 |
-| `ChatPanel.tsx` | message 입력/전송/feedback UI |
-| `ParameterPanel.tsx` | manual parameter editing, `AA_PFM_input.txt` 선택과 변환 결과 표시 UI |
+| `ChatPanel.tsx` | chat message 입력/전송/feedback과 assistant 응답 대기 UI만 표시 |
+| `ChatContextPanel.tsx` | 우측 sidebar에서 simulation status/progress/events/error, parameter review, rendered `AA_PFM_input.TXT` 읽기 전용 미리보기와 실행·중지·결과 action 표시 |
+| `ParameterPanel.tsx` | manual parameter editing, 서버 canonical phase 표시, 명시적 PyCalphad 재계산, `AA_PFM_input.txt` 선택과 변환 결과 표시 UI |
 | `GeneratedInputFileCard.tsx` | rendered `AA_PFM_input.TXT` text disclosure와 browser download UI |
 | `PreRunReviewDialog.tsx` | 제출 전 title/description/MPI/TDB 검토 view model |
 | `ResultWorkspace.tsx` | result와 viewer split layout |
@@ -93,7 +94,7 @@ Simulation2Page
 | --- | --- |
 | `components/simulation/results/**` | result/field/file 탐색과 선택 |
 | `vtkResultDataSource.ts` | viewer가 소비하는 result API facade |
-| `useVtkTimestepCache.ts` | timestep window, fetch/prefetch, failure retention |
+| `useVtkTimestepCache.ts` | timestep 선택 복원, window, fetch/prefetch, failure retention |
 | `VtkRequestCache.tsx` | root/piece request byte-LRU provider |
 | `VtkResultViewer.tsx` | vtk.js scene lifecycle과 도구 orchestration |
 | `vtkAnalysis.ts` | renderer 독립 계산/분석 |
@@ -134,6 +135,7 @@ Viewer는 backend visualization session과 별개로 result field content를 직
 | PFM resource/server data | PFM API + TanStack Query 또는 fetch 결과 |
 | 현재 workbench selection/workflow | `Simulation2Page`와 feature hook |
 | rendered input preview와 loading/error | `Simulation2Page` transient workflow/view state |
+| pane별 VTK timestep 선택 | `Simulation2Page`; viewer 재마운트 시 초기 선택으로 재주입 |
 | chat 입력/recent file/불확실 create | `usePfmDraftStore` (`sessionStorage`) |
 | manual parameter draft | `usePfmParameterDraftStore` (`localStorage`) |
 | VTK payload/cache entry | viewer hook/provider memory |
