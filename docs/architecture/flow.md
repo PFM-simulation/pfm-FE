@@ -223,7 +223,7 @@
 5. 응답을 반영하기 직전에도 generation과 Job/simulation identity가 현재 값인지 확인한다.
 6. terminal이어도 completed/cancelled result가 아직 없으면 최대 5회의 availability 확인을 계속한다.
 7. 종료 조건 충족 시 timer와 monitor token을 정리한다.
-8. 현재 status, progress, 최근 event와 실행 오류는 chat message stream이 아니라 우측 `ChatContextPanel`에 표시한다.
+8. 현재 status, 최근 event와 실행 오류는 chat message stream이 아니라 우측 `ChatContextPanel`에 표시한다. Backend progress 값은 workflow 상태로 유지하되 퍼센트 UI로 표시하지 않는다.
 
 - Validation: terminal regression 차단, current generation/identity 일치.
 - Empty state: event 목록이 없어도 Job detail을 상태 source로 사용한다.

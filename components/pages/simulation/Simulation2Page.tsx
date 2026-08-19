@@ -3879,7 +3879,6 @@ export function Simulation2Page({
               simulationId={workflow.simulationId}
               jobId={workflow.jobId}
               statusLabel={statusLabels[workflow.stage] || statusLabels.idle}
-              progress={workflow.progress}
               events={workflow.events}
               inputFileContent={workflow.inputFileContent}
               isWorkflowPending={isLoading || isStartSimulationPending || isBackendActionPending}

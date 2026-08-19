@@ -15,7 +15,6 @@ import {
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
-import { Progress } from '@/components/ui/progress';
 import type { JobEvent } from '@/lib/api/sharedTypes';
 import { AA_PFM_INPUT_FILENAME } from '@/lib/api/simulations';
 
@@ -23,7 +22,6 @@ interface ChatContextPanelProps {
   simulationId: string | null;
   jobId: string | null;
   statusLabel: string;
-  progress: number;
   events: JobEvent[];
   inputFileContent: string | null;
   isWorkflowPending: boolean;
@@ -48,11 +46,6 @@ interface ChatContextPanelProps {
   onShowResultExplorerTab: () => void;
 }
 
-function clampProgressValue(value: number) {
-  if (!Number.isFinite(value)) return 0;
-  return Math.min(100, Math.max(0, value));
-}
-
 function downloadInputFile(content: string) {
   const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
   const url = URL.createObjectURL(blob);
@@ -65,20 +58,17 @@ function downloadInputFile(content: string) {
 
 function RunProgressPanel({
   statusLabel,
-  progress,
   events,
   isWorkflowPending,
   showRunProgress,
 }: Pick<
   ChatContextPanelProps,
   | 'statusLabel'
-  | 'progress'
   | 'events'
   | 'isWorkflowPending'
   | 'showRunProgress'
 >) {
   const { t } = useOptionalLanguage();
-  const progressValue = clampProgressValue(progress);
 
   return (
     <section
@@ -100,22 +90,6 @@ function RunProgressPanel({
           <span className="min-w-0 break-words [overflow-wrap:anywhere]">
             {statusLabel}
           </span>
-        </div>
-      )}
-
-      {showRunProgress && (
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between text-[11px] text-[var(--pfm-text-muted,#64748b)]">
-            <span>{t('simulation2.context.progressValue')}</span>
-            <span className="font-medium tabular-nums text-[var(--pfm-text,#0f172a)]">
-              {Math.round(progressValue)}%
-            </span>
-          </div>
-          <Progress
-            value={progressValue}
-            className="h-2 bg-[var(--pfm-surface-inset,#e2e8f0)]"
-            aria-label={t('simulation2.context.progressValue')}
-          />
         </div>
       )}
 
@@ -202,7 +176,6 @@ export function ChatContextPanel({
   simulationId,
   jobId,
   statusLabel,
-  progress,
   events,
   inputFileContent,
   isWorkflowPending,
@@ -261,7 +234,6 @@ export function ChatContextPanel({
 
         <RunProgressPanel
           statusLabel={statusLabel}
-          progress={progress}
           events={events}
           isWorkflowPending={isWorkflowPending}
           showRunProgress={showRunProgress}
