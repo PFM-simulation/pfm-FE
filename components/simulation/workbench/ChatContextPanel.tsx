@@ -239,26 +239,24 @@ export function ChatContextPanel({
 
       <div className="space-y-4 p-4">
         <section className="space-y-2" aria-label={t('simulation2.context.title')}>
-          <div className="rounded-[var(--pfm-radius-panel,0.75rem)] bg-[var(--pfm-surface-subtle,#f8fafc)] p-3 text-xs">
-            <div className="flex min-h-7 items-center justify-between gap-3">
-              <span className="text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.context.status')}</span>
-              <span className="min-w-0 truncate rounded-full bg-[var(--pfm-primary-soft,#eff6ff)] px-2 py-1 text-right font-medium text-[var(--pfm-primary,#1d4ed8)]">
-                {statusLabel}
-              </span>
-            </div>
-            <div className="flex min-h-7 items-center justify-between gap-3">
-              <span className="text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.context.simulation')}</span>
-              <span className="min-w-0 truncate text-right font-mono" title={simulationId ?? '-'}>
+          <dl className="space-y-3 rounded-[var(--pfm-radius-panel,0.75rem)] bg-[var(--pfm-surface-subtle,#f8fafc)] p-3 text-xs">
+            <div className="min-w-0">
+              <dt className="whitespace-nowrap text-[var(--pfm-text-muted,#64748b)]">
+                {t('simulation2.context.simulation')}
+              </dt>
+              <dd className="mt-1 min-w-0 truncate font-mono" title={simulationId ?? '-'}>
                 {simulationId ?? '-'}
-              </span>
+              </dd>
             </div>
-            <div className="flex min-h-7 items-center justify-between gap-3">
-              <span className="text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.context.job')}</span>
-              <span className="min-w-0 truncate text-right font-mono" title={jobId ?? '-'}>
+            <div className="min-w-0">
+              <dt className="whitespace-nowrap text-[var(--pfm-text-muted,#64748b)]">
+                {t('simulation2.context.job')}
+              </dt>
+              <dd className="mt-1 min-w-0 truncate font-mono" title={jobId ?? '-'}>
                 {jobId ?? '-'}
-              </span>
+              </dd>
             </div>
-          </div>
+          </dl>
         </section>
 
         <RunProgressPanel
