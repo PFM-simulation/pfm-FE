@@ -21,14 +21,12 @@
 
 .visualizationView {
   overflow: hidden;
-  padding: 8px;
 }
 
 .visualizationCanvas {
   height: 100%;
   min-height: 0;
   overflow: hidden;
-  border-radius: var(--pfm-radius-panel, 12px);
   background: #050b14;
 }
 
@@ -109,14 +107,6 @@
     padding: 10px;
   }
 
-  .visualizationView {
-    padding: 0;
-  }
-
-  .visualizationCanvas {
-    border-radius: 0;
-  }
-
   .emptyVisualization {
     padding: 20px;
   }
@@ -126,14 +116,6 @@
   .chatView,
   .resultView {
     padding: 8px;
-  }
-
-  .visualizationView {
-    padding: 0;
-  }
-
-  .visualizationCanvas {
-    border-radius: 0;
   }
 
   .emptyVisualization {

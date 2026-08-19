@@ -659,7 +659,7 @@ export function ResultWorkspace({
       )}
 
       {shouldShowViewer && showVisualization && (
-        <section className="flex h-full min-h-0 flex-col overflow-hidden rounded-[var(--pfm-radius-panel,12px)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)]">
+        <section className="flex h-full min-h-0 flex-col overflow-hidden rounded-none border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)]">
           <ResultWorkspaceHeader {...headerProps} />
           <div className="flex min-h-0 flex-1 flex-col">
             {isSplitMode && (
