@@ -129,6 +129,72 @@ export function cloneEditableParams(
   };
 }
 
+/**
+ * Applies a comma-separated editor list to the canonical parameter rows.
+ * Phase rows are an indexed Lab family whose active length is controlled by
+ * NPHAT, so values beyond the dictionary skeleton extend PH1, PH2, ... without
+ * imposing a frontend maximum. The API server remains responsible for
+ * validating NPHAT and the Lab parser's supported range.
+ */
+export function applyManualParameterListValues(
+  params: EditableSimulationParameters,
+  parameterName: string,
+  values: readonly (string | null)[],
+): EditableSimulationParameters {
+  const matchingParameters = params.parameters.filter(
+    parameter => parameter.parameterName === parameterName,
+  );
+  if (matchingParameters.length === 0) return params;
+
+  const updatedParameters = params.parameters.map((parameter) => (
+    parameter.parameterName === parameterName
+      ? { ...parameter, value: values[parameter.occurrence - 1] ?? null }
+      : parameter
+  ));
+  if (parameterName !== PHASE_PARAMETER || values.length <= matchingParameters.length) {
+    return { ...params, parameters: updatedParameters };
+  }
+
+  const indexedPhaseParameters = matchingParameters.flatMap((parameter) => {
+    const match = /^PH([1-9]\d*)$/.exec(parameter.inputName);
+    return match ? [{ parameter, index: Number(match[1]) }] : [];
+  });
+  if (indexedPhaseParameters.length !== matchingParameters.length) {
+    return { ...params, parameters: updatedParameters };
+  }
+
+  const referencePhase = indexedPhaseParameters[0].parameter;
+  const actualInputNameMatch = /^(.*?)([1-9]\d*)$/.exec(referencePhase.actualInputName);
+  const actualInputNamePrefix = actualInputNameMatch?.[1] ?? 'PH';
+  const highestPhaseIndex = Math.max(...indexedPhaseParameters.map(({ index }) => index));
+  const additionalPhases = values.slice(matchingParameters.length).map((value, offset) => {
+    const occurrence = matchingParameters.length + offset + 1;
+    const phaseIndex = highestPhaseIndex + offset + 1;
+    const inputName = `PH${phaseIndex}`;
+    const derivedActualInputName = `${actualInputNamePrefix}${phaseIndex}`;
+
+    return {
+      inputName,
+      actualInputName: derivedActualInputName.toUpperCase() === inputName
+        ? derivedActualInputName
+        : inputName,
+      parameterLabel: null,
+      parameterName: PHASE_PARAMETER,
+      occurrence,
+      value,
+    };
+  });
+  const lastPhasePosition = updatedParameters.reduce(
+    (lastPosition, parameter, index) => (
+      parameter.parameterName === PHASE_PARAMETER ? index : lastPosition
+    ),
+    -1,
+  );
+  updatedParameters.splice(lastPhasePosition + 1, 0, ...additionalPhases);
+
+  return { ...params, parameters: updatedParameters };
+}
+
 export function haveSameManualParameterIdentities<
   TLeft extends Pick<ManualSimulationParameterValue, 'inputName'>,
   TRight extends Pick<ManualSimulationParameterValue, 'inputName'>,

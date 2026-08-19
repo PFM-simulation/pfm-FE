@@ -125,6 +125,7 @@ import {
 } from './simulation2/PreRunReviewDialog';
 import {
   applyManualParameterValuesToTemplateDraft,
+  applyManualParameterListValues,
   applySimulationInputPayloadToTemplateDraft,
   buildReplaceManualSimulationParametersBody,
   buildSimulationInputPreviewBody,
@@ -3184,24 +3185,11 @@ export function Simulation2Page({
     parameterName: string,
     values: (string | null)[],
   ) => {
-    updateEditableParams((params) => {
-      const firstParameterIndex = params.parameters.findIndex(
-        parameter => parameter.parameterName === parameterName,
-      );
-      if (firstParameterIndex < 0) return params;
-
-      return {
-        ...params,
-        parameters: params.parameters.map((parameter) => {
-          if (parameter.parameterName !== parameterName) return parameter;
-
-          return {
-            ...parameter,
-            value: values[parameter.occurrence - 1] ?? null,
-          };
-        }),
-      };
-    });
+    updateEditableParams(params => applyManualParameterListValues(
+      params,
+      parameterName,
+      values,
+    ));
   }, [updateEditableParams]);
 
   const handleSaveParameters = useCallback(async () => {
