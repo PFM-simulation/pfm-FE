@@ -422,11 +422,17 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
 
 - `GET /api/v1/simulation-parameter-dictionary`는 `sourceFile`, `schemaVersion`,
   생성기/runtime metadata, ordered `parameters[]`, `arrayGroups`, `unresolvedLabels`,
-  `summary.parameter_count`와 PUT용 `requestPayload`를 반환한다.
+  `summary.parameter_count`와 PUT용 `requestPayload`를 반환한다. Dictionary definition의
+  `actualInputName`은 nullable이고 copy-ready `requestPayload.parameters[]`에서는 필수다.
 - API DTO의 유일한 parameter identity는 대문자 `inputName`이다.
   nullable `parameterLabel`은 표시 metadata이며 identity 비교에 사용하지 않는다.
+- `actualInputName`은 identity나 React key가 아니라 current dictionary가 제공하는 exact
+  Lab runtime 철자다. 저장 snapshot, preview, PUT과 Job input payload에서 변형 없이 보존한다.
 - template 상세, input payload 변환, input preview, simulation parameter PUT과
-  historical input payload 모두 `{ inputName, parameterLabel, value }` item shape를 쓴다.
+  historical input payload는 endpoint별 계약에 따라 runtime 철자 유무가 다르다. Dictionary,
+  template, preview, PUT과 historical payload는
+  `{ inputName, actualInputName, parameterLabel, value }`를 사용하고, raw input 변환 응답은
+  `{ inputName, parameterLabel, value }`만 반환한다.
 - 편집 UI는 DTO를 직접 사용하지 않고 adapter에서 별도 view model로 변환한다.
   반복 표시용 이름과 순번은 `parameterLabel ?? inputName` 및 응답 순서로 파생한다.
 
@@ -441,6 +447,9 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
   `parameters[]`를 수동 파라미터 draft로 변환한다.
 - `parameters[].inputName`은 identity로 보존하고 nullable `parameterLabel`은
   표시 metadata로만 유지한다.
+- 변환 응답에는 `actualInputName`이 없으므로 선택 template이 있으면 template detail,
+  없으면 같은 version의 live dictionary `requestPayload`와 identity/order를 대조해 exact
+  runtime 철자를 결합한다. 값이 일치하지 않으면 임의 추론하지 않고 import를 중단한다.
 - `parameters[].value`의 exact runtime literal과 `null`을 그대로 보존한다.
 - `unmappedInputNames`는 사용자 확인 정보이며 parameter key로 전송하지 않는다.
 - 파일만으로 input template, alloy family, TDB 또는 MPI 값을 추정하지 않는다.
@@ -458,8 +467,8 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
 - request는 `simulationName`, `alloyType`, `inputTemplate`, nullable
   `inputTemplateVersion`, nullable `tdbFile`, `parameterDictionaryVersion`, ordered
   `parameters[]`, `mpiNodes[]`를 명시한다.
-- `parameters[].inputName`, nullable `parameterLabel`, exact `string|null` value와
-  순서를 canonical snapshot 그대로 보존한다.
+- `parameters[].inputName`, required exact `actualInputName`, nullable `parameterLabel`,
+  exact `string|null` value와 순서를 canonical snapshot 그대로 보존한다.
 - 수동 Parameters 화면은 저장된 parameter와 현재 TDB 선택으로 미리보기를 만들고,
   실행 확인 시에는 사용자가 확정한 TDB와 MPI node까지 포함해 다시 렌더링한다.
 - 성공 응답의 `preview`는 JSON으로 재해석하지 않고 text preview와
@@ -474,6 +483,10 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
 
 Visualization export manifest adapter의 `manifest_version`은 API 계약의 exact
 문자열 리터럴 `"1"`로 취급한다. 다른 version을 현재 client shape로 가정하지 않는다.
+
+수동 parameter PUT과 historical Job input payload도 canonical `inputName`과 별도로
+required `actualInputName`을 보존한다. `actualInputName.toUpperCase()`는 `inputName`과
+같아야 하지만 대소문자를 canonical 값으로 덮어쓰거나 label에서 추론하지 않는다.
 
 ### Retry classification
 

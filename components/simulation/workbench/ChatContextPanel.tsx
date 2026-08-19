@@ -9,8 +9,6 @@ import {
   FileText,
   FolderSearch,
   Loader2,
-  Play,
-  SlidersHorizontal,
   StopCircle,
 } from 'lucide-react';
 
@@ -25,20 +23,12 @@ interface ChatContextPanelProps {
   simulationId: string | null;
   jobId: string | null;
   statusLabel: string;
-  currentStep: string;
   progress: number;
   events: JobEvent[];
   inputFileContent: string | null;
   isWorkflowPending: boolean;
   showRunProgress: boolean;
-  showParameterReview: boolean;
-  missingFields: string[];
-  needsLlmValidationReview: boolean;
   workflowError: unknown | null;
-  canStartSimulation: boolean;
-  isStartSimulationPending: boolean;
-  onStartSimulation: () => void | Promise<void>;
-  onShowParameters: () => void;
   canStopJob: boolean;
   isStopJobDisabled: boolean;
   stopJobButtonTitle: string;
@@ -75,7 +65,6 @@ function downloadInputFile(content: string) {
 
 function RunProgressPanel({
   statusLabel,
-  currentStep,
   progress,
   events,
   isWorkflowPending,
@@ -83,7 +72,6 @@ function RunProgressPanel({
 }: Pick<
   ChatContextPanelProps,
   | 'statusLabel'
-  | 'currentStep'
   | 'progress'
   | 'events'
   | 'isWorkflowPending'
@@ -106,14 +94,14 @@ function RunProgressPanel({
         </span>
       </div>
 
-      <div className="flex items-start gap-2 text-xs text-[var(--pfm-text-muted,#64748b)]" aria-live="polite">
-        {(isWorkflowPending || showRunProgress) && (
+      {(isWorkflowPending || showRunProgress) && (
+        <div className="flex items-start gap-2 text-xs text-[var(--pfm-text-muted,#64748b)]" aria-live="polite">
           <Loader2 className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin text-[var(--pfm-primary,#1d4ed8)] motion-reduce:animate-none" />
-        )}
-        <span className="min-w-0 break-words [overflow-wrap:anywhere]">
-          {currentStep || statusLabel}
-        </span>
-      </div>
+          <span className="min-w-0 break-words [overflow-wrap:anywhere]">
+            {statusLabel}
+          </span>
+        </div>
+      )}
 
       {showRunProgress && (
         <div className="space-y-1.5">
@@ -160,45 +148,6 @@ function RunProgressPanel({
           </div>
         </div>
       )}
-    </section>
-  );
-}
-
-function ParameterReviewPanel({
-  missingFields,
-  needsLlmValidationReview,
-  onShowParameters,
-}: Pick<
-  ChatContextPanelProps,
-  'missingFields' | 'needsLlmValidationReview' | 'onShowParameters'
->) {
-  const { t } = useOptionalLanguage();
-
-  return (
-    <section className="rounded-[var(--pfm-radius-panel,0.75rem)] border border-[color:color-mix(in_srgb,var(--pfm-status-warning,#a15c07)_35%,transparent)] bg-[var(--pfm-status-warning-soft,#fef3c7)] p-3">
-      <p className="text-xs font-semibold text-[var(--pfm-status-warning,#a15c07)]">
-        {t('simulation2.context.parameterReview')}
-      </p>
-      {missingFields.length > 0 && (
-        <p className="mt-2 break-words text-xs text-[var(--pfm-status-warning,#a15c07)] [overflow-wrap:anywhere]">
-          {t('simulation2.context.missingParameters')}: {missingFields.join(', ')}
-        </p>
-      )}
-      <p className="mt-2 text-xs leading-5 text-[var(--pfm-status-warning,#a15c07)]">
-        {needsLlmValidationReview && missingFields.length === 0
-          ? t('simulation2.context.parameterValidationReviewDescription')
-          : t('simulation2.context.parameterReviewDescription')}
-      </p>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        className="mt-3 h-9 border-[color:color-mix(in_srgb,var(--pfm-status-warning,#a15c07)_55%,transparent)] bg-[var(--pfm-surface,#fff)] text-xs font-semibold text-[var(--pfm-status-warning,#a15c07)] [@media(pointer:coarse)]:h-11"
-        onClick={onShowParameters}
-      >
-        <SlidersHorizontal className="mr-1.5 h-3.5 w-3.5" />
-        {t('simulation2.context.parameters')}
-      </Button>
     </section>
   );
 }
@@ -253,20 +202,12 @@ export function ChatContextPanel({
   simulationId,
   jobId,
   statusLabel,
-  currentStep,
   progress,
   events,
   inputFileContent,
   isWorkflowPending,
   showRunProgress,
-  showParameterReview,
-  missingFields,
-  needsLlmValidationReview,
   workflowError,
-  canStartSimulation,
-  isStartSimulationPending,
-  onStartSimulation,
-  onShowParameters,
   canStopJob,
   isStopJobDisabled,
   stopJobButtonTitle,
@@ -322,20 +263,11 @@ export function ChatContextPanel({
 
         <RunProgressPanel
           statusLabel={statusLabel}
-          currentStep={currentStep}
           progress={progress}
           events={events}
           isWorkflowPending={isWorkflowPending}
           showRunProgress={showRunProgress}
         />
-
-        {showParameterReview && (
-          <ParameterReviewPanel
-            missingFields={missingFields}
-            needsLlmValidationReview={needsLlmValidationReview}
-            onShowParameters={onShowParameters}
-          />
-        )}
 
         {workflowError && (
           <ApiErrorNotice error={workflowError} showDetails compact />
@@ -348,32 +280,6 @@ export function ChatContextPanel({
             {t('simulation2.context.actions')}
           </p>
           <div className="grid grid-cols-2 gap-2">
-            <Button
-              type="button"
-              size="sm"
-              className="h-9 text-xs [@media(pointer:coarse)]:h-11"
-              disabled={isStartSimulationPending || !canStartSimulation}
-              onClick={() => void onStartSimulation()}
-            >
-              {isStartSimulationPending ? (
-                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
-              ) : (
-                <Play className="mr-1.5 h-3.5 w-3.5" />
-              )}
-              {t('simulation2.toolbar.start')}
-            </Button>
-
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-9 border-[var(--pfm-border,#e2e8f0)] text-xs [@media(pointer:coarse)]:h-11"
-              onClick={onShowParameters}
-            >
-              <SlidersHorizontal className="mr-1.5 h-3.5 w-3.5" />
-              {t('simulation2.context.parameters')}
-            </Button>
-
             {canStopJob && (
               <Button
                 type="button"

@@ -218,15 +218,16 @@ renderer 요청은 Job, staging directory 또는 server file lifecycle을 만들
 AI chat 응답이 canonical draft를 갱신한 경우 `Simulation2Page`의 transient preview
 refresh key를 증가시켜 최신 Simulation 상세 반영과 함께 renderer를 다시 호출한다.
 
-### `pfm-parameter-draft-store-v1` (`localStorage`, version 5)
+### `pfm-parameter-draft-store-v1` (`localStorage`, version 6)
 
 - simulation ID별 `EditableSimulationParameters`
 - 새 manual simulation key: `__new-manual-simulation__`
 - TTL: 12시간
 - temporary key의 draft를 생성된 simulation ID로 이동 가능
-- version 5 이전 draft는 canonical `inputName` identity가 없어 migration 시 폐기
+- version 6 이전 draft는 exact `actualInputName` runtime 철자가 없어 migration 시 폐기
 - `AA_PFM_input.txt`를 불러온 경우 원본 content는 저장하지 않고, API가 변환한
-  current dictionary의 `inputName`/nullable `parameterLabel`/`value`와 UI 파생 표시
+  current dictionary `inputName`에 선택 template 또는 live dictionary의 exact
+  `actualInputName`을 결합한 뒤 nullable `parameterLabel`/`value`와 UI 파생 표시
   metadata만 parameter draft에 저장
 - 파일명, 미매핑 입력명과 import 성공/오류 상태는 현재 화면의 transient view state이며 저장하지 않음
 

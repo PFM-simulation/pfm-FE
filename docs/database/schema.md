@@ -111,9 +111,9 @@ Marker는 성공 resource가 아니라 reconciliation 필요 상태다. Marker�
 ### `localStorage`: `pfm-parameter-draft-store-v1`
 
 - Owner: `components/simulation/sessions/usePfmParameterDraftStore.ts`
-- Zustand persisted version: `5`
+- Zustand persisted version: `6`
 - TTL: 12시간
-- Migration: version 5 미만 draft는 canonical `inputName` identity가 없어 안전하게
+- Migration: version 6 미만 draft는 exact `actualInputName` runtime 철자가 없어 안전하게
   변환할 수 없으므로 폐기
 
 #### Root
@@ -121,7 +121,7 @@ Marker는 성공 resource가 아니라 reconciliation 필요 상태다. Marker�
 | Field | Type | Required | Default | 설명 |
 | --- | --- | --- | --- | --- |
 | `state.parameterDrafts` | object<string, PfmParameterDraft> | 예 | `{}` | simulation별 manual parameter draft |
-| `version` | integer | 예 | `5` | Zustand migration version |
+| `version` | integer | 예 | `6` | Zustand migration version |
 
 Map key는 simulation ID이고 생성 전 draft는 `__new-manual-simulation__`이다.
 
@@ -147,6 +147,7 @@ Map key는 simulation ID이고 생성 전 draft는 `__new-manual-simulation__`�
 | Field | Type | Required | Nullable | 설명 |
 | --- | --- | --- | --- | --- |
 | `inputName` | string | 예 | 아니오 | API의 대문자 canonical identity |
+| `actualInputName` | string | 예 | 아니오 | current dictionary의 exact Lab runtime 철자; identity 아님 |
 | `parameterLabel` | string | 예 | 예 | API가 제공한 표시 metadata; identity 아님 |
 | `parameterName` | string | 예 | 아니오 | UI 그룹명; `parameterLabel ?? inputName` 파생값 |
 | `occurrence` | integer | 예 | 아니오 | 같은 UI 그룹 안의 응답 순서 기반 표시 순번 |
@@ -156,7 +157,8 @@ Draft는 server parameter entity가 아니다. 저장 성공 후 server response
 
 `AA_PFM_input.txt` import도 이 기존 draft schema만 사용한다. 업로드 원문, 파일명,
 `unmappedInputNames`는 `localStorage`/`sessionStorage`에 기록하지 않으며, 변환 응답의
-canonical `inputName`, nullable label과 exact `string|null` 값만 view model로 변환해
+canonical `inputName`을 선택 template 또는 같은 version의 live dictionary와 대조해
+exact `actualInputName`을 결합한 뒤 nullable label과 exact `string|null` 값을
 `params.parameters`에 반영한다.
 
 ### `localStorage`: VTK cache preference
