@@ -85,11 +85,11 @@
 1. `ChatSessionEntryGate`는 URL session이 없으면 session 생성/선택 UI를 연다.
 2. 사용자가 title을 입력하면 `POST /chat-sessions`로 session을 생성한다.
 3. URL의 `session` query와 현재 selection을 새 session ID로 맞춘다.
-4. session 선택 시 session detail, messages와 linked simulation을 조회한다.
+4. session 선택 시 session detail, messages와 linked simulation을 조회한다. URL session을 workflow로 복원하는 초기 hydration은 session/simulation 목록 invalidation을 발생시키지 않는다. Messages는 session detail에 포함되지 않는 별도 server resource이므로 복원 시 한 번 조회한다. Job 복원은 Job 목록 hook의 같은 simulation snapshot을 기다려 active/uncertain Job을 판정하므로 별도 Job 목록 요청을 만들지 않으며, linked simulation이 `queued|running`이면 초기 Result 목록 조회도 생략한다.
 5. chat input은 session별 `sessionStorage` draft로 저장한다.
 6. 메시지 전송 시 optimistic UI message를 `sending`으로 표시하고 `POST /messages`를 최대 10분 timeout으로 호출한다.
-7. response의 user/assistant message를 server ID/시간으로 교체한다.
-8. `simulationDraft.draftUpdateAllowed=true`이면 linked simulation을 다시 조회해 parameter/executable/missing-field 상태를 반영하고 input preview refresh key를 증가시킨다. 최신 canonical parameter 반영과 같은 렌더에서 `POST /simulation-input-previews`를 다시 호출해 `AA_PFM_input.TXT` 원문을 교체한다. 이 draft 반영 단계에서는 아직 결과가 필요하지 않으므로 simulation result 목록을 조회하지 않는다.
+7. response의 user/assistant message를 server ID/시간으로 교체하고, 수락된 message가 갱신한 정렬/마지막 message metadata를 반영하도록 session 목록을 한 번 갱신한다.
+8. `simulationDraft.draftUpdateAllowed=true`이면 linked simulation을 다시 조회해 parameter/executable/missing-field 상태를 반영하고 input preview refresh key를 증가시킨다. 이 canonical draft 변경 또는 연결 simulation identity/status의 실제 변경이 있을 때만 simulation 목록을 한 번 갱신한다. 최신 canonical parameter 반영과 같은 렌더에서 `POST /simulation-input-previews`를 다시 호출해 `AA_PFM_input.TXT` 원문을 교체한다. 이 draft 반영 단계에서는 아직 결과가 필요하지 않으므로 simulation result 목록을 조회하지 않는다.
 9. 전송 성공 시 해당 session chat input draft를 지운다.
 10. Chat panel은 사용자가 보낸 message, API 서버가 반환한 assistant message와 assistant 응답 대기만 표시한다. Workflow 오류·완료·parameter 검토 안내를 assistant message로 합성하지 않는다. Parameter 검토·수정은 Parameters tab, 새 simulation 실행은 workbench toolbar와 Parameters tab에서만 제공한다. 우측 `ChatContextPanel`에는 simulation 진행 상태와 렌더링된 `AA_PFM_input.TXT` 읽기 전용 미리보기를 표시한다.
 11. session 삭제를 확인하면 dialog를 즉시 닫고 현재 목록의 session과 total을 먼저 제거한 뒤 `DELETE /chat-sessions/{sessionId}`를 백그라운드에서 수행한다.
@@ -100,7 +100,7 @@
 - Error state: 전송 실패 message는 `failed`와 오류 내용을 보존하여 재입력 가능하게 한다. 삭제 실패는 낙관적으로 숨긴 session을 server 목록 조회로 reconciliation한다.
 - Permission: session owner 또는 admin의 backend 규칙을 따른다.
 - Retry/recovery: 사용자 재전송; timeout 후 create/update 결과를 성공으로 추측하지 않는다.
-- Side effects: session/simulation list refresh key 증가, 낙관적 session 목록 갱신, URL selection 갱신.
+- Side effects: 수락된 AI message는 session 목록을 한 번 갱신하고, 실제 simulation 변경이 있으면 simulation 목록도 한 번 갱신한다. Create/rename/delete mutation owner도 영향받은 목록을 각각 한 번만 갱신하며 낙관적 session 목록과 URL selection을 반영한다. 초기 hydration은 목록 refresh side effect가 아니다.
 - Related API: chat session CRUD, messages, message feedback, simulation detail
 - Persistence: PFM API DB + browser chat draft
 
@@ -222,9 +222,9 @@
 1. 새 generation token을 만들어 이전 monitor 응답을 무효화한다.
 2. 3초 HTTP polling을 즉시 시작한다.
 3. 매 snapshot에서 events를 `sync=true`로 먼저 조회하고 Job detail을 `sync=false`로 조회한다.
-4. Job이 terminal일 때만 result/visualization availability와 최종 simulation status를 병렬 갱신한다. Active Job에서는 Job detail을 상태 source로 사용해 이 두 조회를 생략한다. 최종 Simulation status 변경에 따른 sidebar session/simulation 목록 갱신은 공통 workflow transition effect가 한 번만 수행한다.
-5. 응답을 반영하기 직전에도 generation과 Job/simulation identity가 현재 값인지 확인한다.
-6. terminal이어도 completed/cancelled result가 아직 없으면 최대 5회의 availability 확인을 계속한다.
+4. Job이 terminal일 때만 공유 Job/Result 목록 owner와 최종 simulation status를 갱신한다. Result/visualization availability는 같은 Result 목록 snapshot에서 현재 `jobId`에 속한 completed Result로 판정하며 Sidebar, Result 표와 workflow가 별도 Result 목록 요청을 만들지 않는다. Terminal/cancel mutation 전에 시작한 목록 GET이 남아 있으면 완료를 기다린 뒤 fresh read를 한 번만 실행해 stale snapshot 재사용을 막고, 동일 transition key의 동시 consumer는 그 요청을 공유한다. Active Job에서는 Job detail을 상태 source로 사용해 Result 목록과 최종 simulation status 조회를 생략한다. 최종 Simulation status 변경에 따른 sidebar simulation 목록 갱신은 단일 owner가 한 번만 수행한다.
+5. 응답을 반영하기 직전에도 generation과 Job/simulation identity가 현재 값인지 확인하며, 이전 Job 응답은 같은 simulation의 새 Job 상태도 덮지 못한다.
+6. terminal이어도 해당 Job의 completed/cancelled result가 아직 없으면 같은 Result 목록 owner를 통해 최대 5회의 availability 확인을 순차적으로 계속하며 중첩 요청을 만들지 않는다.
 7. 종료 조건 충족 시 timer와 monitor token을 정리한다.
 8. 현재 status, 최근 event와 실행 오류는 chat message stream이 아니라 우측 `ChatContextPanel`에 표시한다. Backend progress 값은 workflow 상태로 유지하되 퍼센트 UI로 표시하지 않는다.
 
@@ -232,7 +232,7 @@
 - Empty state: event 목록이 없어도 Job detail을 상태 source로 사용한다.
 - Error state: events 실패는 monitor를 중단하지 않는다; detail 3회 연속 실패 후 retry 안내를 표시한다.
 - Permission: 모든 polling 요청은 same-origin 인증 proxy를 사용한다.
-- Retry/recovery: polling은 자동 계속되며 동일 snapshot 중복 요청을 막는다.
+- Retry/recovery: polling은 자동 계속되며 공유 Job/Result snapshot과 순차 확인으로 동일 snapshot 중복 요청을 막는다.
 - Side effects: workflow progress/status/events/result와 list refresh.
 - Related API: Job events/detail, simulation results/detail
 
@@ -262,8 +262,8 @@
 
 ### Steps
 
-1. simulation result 목록에서 최신 completed result를 선택한다.
-2. result detail과 field catalog를 조회한다.
+1. 공유 simulation Result 목록 snapshot에서 최신 completed result를 선택한다. Workflow availability와 Result Explorer는 이 목록을 함께 사용한다.
+2. `resultId`별 result detail은 page의 같은 in-flight request 또는 이미 선택된 detail snapshot을 Result Explorer와 visualization 진입 경로가 재사용하고 field catalog를 조회한다. 응답 전에 선택 session/simulation/result generation이 바뀌면 이전 detail은 렌더링하거나 새 workflow에 반영하지 않는다.
 3. 선택 field의 timestep metadata를 조회한다.
 4. current timestep content를 `includePieces` 조건과 함께 요청한다.
 5. 응답의 root content와 `piece_files`, `total_piece_files`, encoding/media metadata를 검증한다.

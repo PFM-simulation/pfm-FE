@@ -75,7 +75,10 @@ interface SimulationTreeSidebarProps {
   isOptimisticSessionDeletePending?: boolean;
   onSelectSession: (sessionId: string) => void;
   onNewSession: () => void;
-  onCancelJob: (jobId: string) => void;
+  onCancelJob: (
+    jobId: string,
+    simulationId?: string,
+  ) => boolean | void | Promise<boolean | void>;
   onRenameJob?: (jobId: string, title: string) => Promise<void>;
   onDeleteSessionStarted?: (session: ChatSessionSummary) => void;
   onDeleteSessionFailed?: (session: ChatSessionSummary) => void;
@@ -254,7 +257,9 @@ function SimulationTreeSidebarContent({
   const newSessionButtonRef = useRef<HTMLButtonElement | null>(null);
   const jobRequestsBySimulationIdRef = useRef(new Map<string, Promise<void>>());
   const jobResultsSimulationIdRef = useRef(currentSimulationId);
+  const currentSimulationIdRef = useRef(currentSimulationId);
   const isMountedRef = useRef(true);
+  currentSimulationIdRef.current = currentSimulationId;
   const {
     visible: sessions,
     total: sessionTotal,
@@ -309,7 +314,14 @@ function SimulationTreeSidebarContent({
     { force = false }: { force?: boolean } = {},
   ): Promise<void> => {
     const inFlightRequest = jobRequestsBySimulationIdRef.current.get(simulationId);
-    if (inFlightRequest) return inFlightRequest;
+    if (inFlightRequest) {
+      return force
+        ? inFlightRequest.then(
+            () => loadJobsForSimulation(simulationId, { force: true }),
+            () => loadJobsForSimulation(simulationId, { force: true }),
+          )
+        : inFlightRequest;
+    }
     if (!force && Object.prototype.hasOwnProperty.call(jobsBySimulationId, simulationId)) {
       return Promise.resolve();
     }
@@ -351,6 +363,18 @@ function SimulationTreeSidebarContent({
 
     return request;
   }, [jobsBySimulationId]);
+
+  const cancelJobForSimulation = useCallback(async (
+    jobId: string,
+    simulationId: string,
+  ) => {
+    const cancelled = await onCancelJob(jobId, simulationId);
+    if (
+      cancelled === false
+      || simulationId === currentSimulationIdRef.current
+    ) return;
+    await loadJobsForSimulation(simulationId, { force: true });
+  }, [loadJobsForSimulation, onCancelJob]);
 
   useEffect(() => {
     const previousSimulationId = jobResultsSimulationIdRef.current;
@@ -441,16 +465,9 @@ function SimulationTreeSidebarContent({
     const willExpand = !expandedSessions.has(node.id);
     toggleExpanded(setExpandedSessions, node.id);
     if (!willExpand || !node.simulation) return;
-    if (
-      node.simulation.id === currentSimulationId
-      && (
-        jobsLoading
-        || Object.prototype.hasOwnProperty.call(
-          jobsBySimulationId,
-          node.simulation.id,
-        )
-      )
-    ) return;
+    // The selected simulation is always owned by the shared page hook. Starting
+    // the Sidebar's non-current loader here would race that hook's mount effect.
+    if (node.simulation.id === currentSimulationId) return;
 
     void loadJobsForSimulation(node.simulation.id);
   };
@@ -503,8 +520,14 @@ function SimulationTreeSidebarContent({
       restoreRenameButtonFocus(session.sessionId);
     }
     if (result.updated) {
-      onRenamedSession?.(session, result.updated);
-      void refreshSimulations();
+      // The workbench callback owns cross-list invalidation. Keep a local fallback
+      // for standalone Sidebar usage where that callback is not supplied.
+      if (onRenamedSession) {
+        onRenamedSession(session, result.updated);
+      } else {
+        refreshCurrentPage();
+        void refreshSimulations();
+      }
     }
   };
   const confirmDelete = async () => {
@@ -515,9 +538,14 @@ function SimulationTreeSidebarContent({
     onDeleteSessionStarted?.(target);
     const response = await deleteSession(target);
     if (response) {
-      onDeletedSession?.(target, response);
-      void refreshSimulations();
-      void refreshJobs();
+      // Avoid pairing the parent refresh-key update with direct child reloads.
+      if (onDeletedSession) {
+        onDeletedSession(target, response);
+      } else {
+        refreshCurrentPage();
+        void refreshSimulations();
+        void refreshJobs();
+      }
     } else {
       onDeleteSessionFailed?.(target);
     }
@@ -806,7 +834,7 @@ function SimulationTreeSidebarContent({
                           }
                           actionsDisabled={actionsDisabled}
                           onJobPageChange={setJobPage}
-                          onCancelJob={onCancelJob}
+                          onCancelJob={cancelJobForSimulation}
                           onRenameJob={onRenameJob}
                         />
                       ) : (
@@ -873,7 +901,7 @@ function SimulationTreeJobs({
   jobsError: string | null;
   actionsDisabled: boolean;
   onJobPageChange: (simulationId: string, page: number) => void;
-  onCancelJob: (jobId: string) => void;
+  onCancelJob: (jobId: string, simulationId: string) => void;
   onRenameJob?: (jobId: string, title: string) => Promise<void>;
 }) {
   const { language, t } = useOptionalLanguage();
@@ -898,6 +926,7 @@ function SimulationTreeJobs({
             <SimulationTreeJob
               key={job.id}
               job={job}
+              simulationId={simulation.id}
               active={job.id === currentJobId}
               actionsDisabled={actionsDisabled}
               onCancelJob={onCancelJob}
@@ -943,15 +972,17 @@ function SimulationTreeJobs({
 
 function SimulationTreeJob({
   job,
+  simulationId,
   active,
   actionsDisabled,
   onCancelJob,
   onRenameJob,
 }: {
   job: JobNode;
+  simulationId: string;
   active: boolean;
   actionsDisabled: boolean;
-  onCancelJob: (jobId: string) => void;
+  onCancelJob: (jobId: string, simulationId: string) => void;
   onRenameJob?: (jobId: string, title: string) => Promise<void>;
 }) {
   const { t } = useOptionalLanguage();
@@ -1087,7 +1118,7 @@ function SimulationTreeJob({
           className="h-9 w-9 shrink-0 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
           disabled={actionsDisabled}
           title={t('simulation2.sidebar.cancelJob')}
-          onClick={() => onCancelJob(job.id)}
+          onClick={() => onCancelJob(job.id, simulationId)}
         >
           <XCircle className="h-3 w-3 text-[var(--pfm-status-danger,#b23b47)]" />
         </Button>
