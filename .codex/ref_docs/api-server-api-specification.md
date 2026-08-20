@@ -1191,7 +1191,7 @@ Response `200 OK`:
   "dictionaryVersion": "<current-dictionary-version>",
   "sourceFile": "AA_PFM_input_dictionary.json",
   "schemaVersion": "1.0",
-  "generatedBy": {"name": "json_maker.py", "version": "1.3.0"},
+  "generatedBy": {"name": "json_maker.py", "version": "1.5.0"},
   "runtimeContract": {"analysis_mode": "embedded_baseline"},
   "sources": [],
   "parameters": [
@@ -1205,7 +1205,7 @@ Response `200 OK`:
   ],
   "arrayGroups": [],
   "unresolvedLabels": ["COOLRATE"],
-  "summary": {"parameter_count": 120},
+  "summary": {"parameter_count": 260},
   "requestPayload": {
     "parameterDictionaryVersion": "<current-dictionary-version>",
     "parameters": [
@@ -1229,7 +1229,7 @@ Response Fields:
 - `parameters[].parameterLabel`: nullable 표시 metadata. identity가 아니다.
 - `parameters[].readerContract`, `observations`: Lab reader metadata. 자유 형식 nested metadata key는 Lab snake_case를 보존하므로 observation에는 maker 1.3.0의 `effective_input_name`과 occurrence별 optional `source_input_name`이 포함될 수 있다.
 - `unresolvedLabels`: `parameterLabel=null`인 canonical identity 목록
-- `summary.parameter_count`: `parameters`와 `requestPayload.parameters`의 항목 수. 예시 source에서는 `120`이지만 source assignment와 길이 제어값에 따라 달라지며 계약 상수가 아니다.
+- `summary.parameter_count`: `parameters`와 `requestPayload.parameters`의 항목 수. 예시 source에서는 `260`이지만 source assignment와 길이 제어값에 따라 달라지며 계약 상수가 아니다.
 - `requestPayload.parameterDictionaryVersion`: 최상위 `dictionaryVersion`과 같은 값
 - `requestPayload.parameters[]`: PUT 요청으로 복사할 `inputName`, required exact `actualInputName`, nullable `parameterLabel`, `value=null` empty-form
 
