@@ -6,7 +6,7 @@
   flex-direction: column;
   overflow: hidden;
   color: var(--pfm-text, #132238);
-  background: var(--pfm-surface-subtle, #f7f9fc);
+  background: var(--pfm-surface-inset, #eef3f8);
 }
 
 .navigation {
@@ -19,7 +19,7 @@
   overflow: hidden;
   padding-block: 8px 0;
   padding-inline: 0;
-  background: var(--pfm-surface-inset, #eef3f8);
+  background: transparent;
 }
 
 .tabList {
@@ -111,6 +111,10 @@
   box-shadow: none !important;
 }
 
+.tabTrigger[data-state='active']:focus-visible {
+  outline: none !important;
+}
+
 .tabIcon {
   width: 17px;
   height: 17px;
@@ -129,7 +133,7 @@
   min-height: 0;
   flex: 1;
   overflow: hidden;
-  background: var(--pfm-surface, #fff);
+  background: transparent;
 }
 
 .tabContent {
@@ -137,6 +141,8 @@
   min-height: 0;
   margin: 0 !important;
   overflow: hidden;
+  border-radius: var(--pfm-radius-panel, 12px);
+  background: var(--pfm-surface, #fff);
 }
 
 .tabContent[data-state='inactive'],
@@ -155,7 +161,6 @@
 .resultNavigation {
   flex: 0 0 auto;
   padding: 6px 12px;
-  border-bottom: 1px solid var(--pfm-border, #d9e2ec);
   background: var(--pfm-surface, #fff);
 }
 
@@ -374,6 +379,12 @@
   .tabList[data-tab-count='4'] {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: repeat(3, minmax(44px, 1fr));
+  }
+}
+
+@media (min-width: 933px), (min-width: 600px) and (min-height: 537px) {
+  .tabsRoot[data-active-tab='chat'] .tabContent[data-state='active'] {
+    border-top-left-radius: 0;
   }
 }
 
