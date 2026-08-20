@@ -79,8 +79,9 @@ Simulation2Page
 | `useJobMonitorSession.ts` | Job events 동기화 후 detail을 읽는 연속 HTTP polling, cleanup, stale response 방지 |
 | `ChatPanel.tsx` | chat message 입력/전송/feedback과 assistant 응답 대기 UI만 표시 |
 | `ChatContextPanel.tsx` | 우측 sidebar에서 simulation status/events/error, rendered `AA_PFM_input.TXT` 읽기 전용 미리보기와 진행 중 작업 중지·결과 action 표시. Parameter 검토·수정과 새 simulation 실행 action은 소유하지 않음 |
-| `ParameterPanel.tsx` | API ordered parameter를 동적 12-category Map으로 렌더링하되 내부 phase count `NPHAT`는 숨기는 manual parameter editor, 서버 canonical phase 표시, 명시적 PyCalphad 재계산, `AA_PFM_input.txt` 선택과 변환 결과 표시 UI |
-| `parameterCategories.ts` | field inventory 없이 12개 category metadata와 canonical input family 분류를 제공하고 API 응답마다 category Map을 재구성; 별도 friendly-name Map으로 nullable label UX 보완 |
+| `ParameterPanel.tsx` | 입력 템플릿·열역학 데이터베이스·`AA_PFM_input.txt` 불러오기를 `01 입력 설정`으로 묶고, API ordered parameter를 선택된 category 하나씩 렌더링하는 manual parameter editor. 내부 phase count `NPHAT` 숨김, 서버 canonical phase 표시, 명시적 PyCalphad 재계산도 소유 |
+| `ParameterSectionTabs.tsx` | 파라미터 편집기의 `01` 입력 설정과 데이터가 있는 `02`–`13`/미분류 섹션 사이를 전환하는 가로 스크롤 tablist. 화살표·Home·End 키보드 탐색과 tab/tabpanel 연결을 소유 |
+| `parameterCategories.ts` | field inventory 없이 `02`–`13`의 12개 category metadata와 canonical input family 분류를 제공하고 API 응답마다 category Map을 재구성; 별도 friendly-name Map으로 nullable label UX 보완 |
 | `simulationParameterMappers.ts` | canonical parameter DTO와 편집 view model 변환, 선택 template runtime literal의 실제 input value 반영, comma로 입력된 유효 `PH*` 개수에 따른 내부 `NPHAT` 동기화와 제한 없는 UI 확장 |
 | `GeneratedInputFileCard.tsx` | rendered `AA_PFM_input.TXT` text disclosure와 browser download UI |
 | `PreRunReviewDialog.tsx` | 제출 전 title/description/MPI/TDB 검토 view model |

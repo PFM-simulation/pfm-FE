@@ -54,7 +54,3 @@ app route/page
 | API 계약 | `docs/api/specification.md`의 해당 endpoint 절 | `.codex/ref_docs/pfm-api-server/api/endpoints.md`, 필요 시 upstream `specification.md` 해당 절 |
 | Lab runtime | 관련 소스와 테스트 | `.codex/ref_docs/pfm-api-server/api/lab_runtime_frontend_development_guide.md` |
 | VTK 인증 proxy | result adapter와 proxy source | `.codex/ref_docs/pfm-api-server/architecture/vtk_visualization_proxy_flow.md` |
-
-## 검증 선택
-
-회귀 테스트의 실행 기준과 캡처 정책은 `.codex/codex_start_prompt.txt`의 단일 회귀 테스트 정책을 따른다. 프로젝트 소스·설정 변경은 `npm.cmd test`를 기본 진입점으로 사용한다.

@@ -8,12 +8,6 @@ import {
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
-import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from '@/components/ui/accordion';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -42,14 +36,18 @@ import type {
 import {
   createParameterCategoryDictionary,
   groupCategorizedParametersByName,
-  PARAMETER_CATEGORY_IDS,
-  UNCATEGORIZED_PARAMETER_CATEGORY_ID,
 } from './parameterCategories';
 import {
   expandLegacyWeightFractionValues,
   validateWeightFractionLiterals,
 } from './parameterNumericDraft';
 import { PeriodicTableCompositionEditor } from './PeriodicTableCompositionEditor';
+import {
+  getParameterSectionPanelId,
+  getParameterSectionTabId,
+  ParameterSectionTabs,
+  type ParameterSectionTabItem,
+} from './ParameterSectionTabs';
 import {
   PossiblePhasesPanel,
   type PossiblePhaseCalculationState,
@@ -115,6 +113,7 @@ function formatWarningValue(value: unknown): string {
 const CREATE_BLANK_TEMPLATE_VALUE = '__create-blank-template__';
 const IMPORT_HISTORICAL_TEMPLATE_VALUE = '__import-historical-template__';
 const PHASE_COUNT_INPUT_NAME = 'NPHAT';
+const INPUT_SETUP_SECTION_ID = 'input-setup';
 
 interface ParameterPanelProps {
   editableParams: EditableSimulationParameters;
@@ -209,10 +208,9 @@ export function ParameterPanel({
   const [phaseCalculation, setPhaseCalculation] = useState<PossiblePhaseCalculationState>({
     status: 'idle',
   });
-  const [expandedParameterGroups, setExpandedParameterGroups] = useState<string[]>([
-    ...PARAMETER_CATEGORY_IDS,
-    UNCATEGORIZED_PARAMETER_CATEGORY_ID,
-  ]);
+  const [activeParameterSectionId, setActiveParameterSectionId] = useState(
+    INPUT_SETUP_SECTION_ID,
+  );
   const normalizedValidationError = validationErrorDetails
     ? normalizeApiError(validationErrorDetails)
     : null;
@@ -253,6 +251,28 @@ export function ParameterPanel({
   const parameterGroups = Array.from(parameterCategoryDictionary.values()).filter(
     category => category.parameters.length > 0,
   );
+  const parameterSections: ParameterSectionTabItem[] = [
+    {
+      id: INPUT_SETUP_SECTION_ID,
+      numberLabel: '01',
+      label: language === 'ko' ? '입력 설정' : 'Input setup',
+      detail: language === 'ko' ? '템플릿 · TDB · 파일' : 'Template · TDB · File',
+    },
+    ...parameterGroups.map(category => ({
+      id: category.id,
+      numberLabel: category.number === null
+        ? '-'
+        : String(category.number).padStart(2, '0'),
+      label: category.label[language === 'ko' ? 'ko' : 'en'],
+      detail: language === 'ko'
+        ? `${category.parameters.length}개`
+        : `${category.parameters.length}`,
+    })),
+  ];
+  const availableParameterSectionIds = parameterSections.map(section => section.id).join('|');
+  const activeParameterGroup = parameterGroups.find(
+    category => category.id === activeParameterSectionId,
+  ) ?? null;
   const compositionValidationError = validateWeightFractionLiterals(
     expandLegacyWeightFractionValues(
       editableParams.parameters
@@ -288,6 +308,15 @@ export function ParameterPanel({
         parameter.value ?? parameterDefaults?.get(getManualParameterIdentityKey(parameter)) ?? null,
       ])],
   );
+
+  useEffect(() => {
+    if (
+      activeParameterSectionId !== INPUT_SETUP_SECTION_ID
+      && !availableParameterSectionIds.split('|').includes(activeParameterSectionId)
+    ) {
+      setActiveParameterSectionId(INPUT_SETUP_SECTION_ID);
+    }
+  }, [activeParameterSectionId, availableParameterSectionIds]);
 
   useEffect(() => {
     phaseCalculationRequestRef.current += 1;
@@ -407,8 +436,22 @@ export function ParameterPanel({
         </div>
       </div>
 
-      <div className="space-y-3 pt-4">
-        <div className="grid gap-3 rounded-[var(--pfm-radius-control,0.5rem)] border border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface-subtle,#f7f9fc)] p-3">
+      <ParameterSectionTabs
+        sections={parameterSections}
+        activeSectionId={activeParameterSectionId}
+        idPrefix={fieldIdPrefix}
+        ariaLabel={language === 'ko' ? '파라미터 편집기 섹션' : 'Parameter editor sections'}
+        onSectionChange={setActiveParameterSectionId}
+      />
+
+      <div className="space-y-3 pt-3">
+        {activeParameterSectionId === INPUT_SETUP_SECTION_ID && (
+        <div
+          id={getParameterSectionPanelId(fieldIdPrefix, INPUT_SETUP_SECTION_ID)}
+          role="tabpanel"
+          aria-labelledby={getParameterSectionTabId(fieldIdPrefix, INPUT_SETUP_SECTION_ID)}
+          className="grid gap-3 rounded-[var(--pfm-radius-control,0.5rem)] border border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface-subtle,#f7f9fc)] p-3"
+        >
           <div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
             <div className="min-w-0 space-y-1.5">
               <Label htmlFor={`${fieldIdPrefix}-template`} className="text-xs text-[var(--pfm-text-muted,#64748b)]">
@@ -486,9 +529,7 @@ export function ParameterPanel({
               </p>
             </div>
           )}
-        </div>
-
-        <div className="grid gap-3 rounded-[var(--pfm-radius-control,0.5rem)] border border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface-subtle,#f7f9fc)] p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+          <div className="grid gap-3 border-t border-[var(--pfm-border,#e2e8f0)] pt-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
           <div className="min-w-0">
             <p className="text-sm font-semibold text-[var(--pfm-text,#0f172a)]">
               {t('simulation2.parameters.inputFileTitle')}
@@ -548,7 +589,9 @@ export function ParameterPanel({
               <ApiErrorNotice error={inputPayloadImportErrorDetails} compact />
             </div>
           )}
+          </div>
         </div>
+        )}
 
         {warnings.length > 0 && (
           <div className="rounded-[var(--pfm-radius-control,0.5rem)] border border-[color:color-mix(in_srgb,var(--pfm-status-warning,#a15c07)_30%,transparent)] bg-[var(--pfm-status-warning-soft,#fef3c7)] px-3 py-2 text-xs text-[var(--pfm-status-warning,#a15c07)]" role="status">
@@ -594,21 +637,25 @@ export function ParameterPanel({
           </div>
         )}
 
-        {!shouldShowParameterFields ? (
-          <div className="rounded-[var(--pfm-radius-control,0.5rem)] border border-dashed border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] px-3 py-4 text-sm leading-6 text-[var(--pfm-text-muted,#64748b)]">
+        {activeParameterSectionId !== INPUT_SETUP_SECTION_ID && (!shouldShowParameterFields ? (
+          <div
+            id={getParameterSectionPanelId(fieldIdPrefix, activeParameterSectionId)}
+            role="tabpanel"
+            aria-labelledby={getParameterSectionTabId(fieldIdPrefix, activeParameterSectionId)}
+            className="rounded-[var(--pfm-radius-control,0.5rem)] border border-dashed border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] px-3 py-4 text-sm leading-6 text-[var(--pfm-text-muted,#64748b)]"
+          >
             {language === 'ko'
               ? '입력 템플릿 드롭다운에서 새로 만들거나 과거 Job 입력을 불러오세요.'
               : 'Use the input template dropdown to create new parameters or load input from a past job.'}
           </div>
-        ) : (
-          <Accordion
-            type="multiple"
-            value={expandedParameterGroups}
-            onValueChange={setExpandedParameterGroups}
+        ) : activeParameterGroup ? (
+          <div
+            id={getParameterSectionPanelId(fieldIdPrefix, activeParameterGroup.id)}
+            role="tabpanel"
+            aria-labelledby={getParameterSectionTabId(fieldIdPrefix, activeParameterGroup.id)}
             className="overflow-hidden rounded-[var(--pfm-radius-panel,0.75rem)] border border-[var(--pfm-border,#e2e8f0)]"
-            aria-label={language === 'ko' ? '시뮬레이션 파라미터 카테고리' : 'Simulation parameter categories'}
           >
-            {parameterGroups.map((category) => {
+            {[activeParameterGroup].map((category) => {
               const categoryLabel = category.label[language === 'ko' ? 'ko' : 'en'];
               const parameterNameGroups = groupCategorizedParametersByName(category.parameters);
               const parameterCountLabel = language === 'ko'
@@ -616,19 +663,17 @@ export function ParameterPanel({
                 : `${category.parameters.length} ${category.parameters.length === 1 ? 'field' : 'fields'}`;
 
               return (
-                <AccordionItem
+                <div
                   key={category.id}
-                  value={category.id}
                   className={cn(
                     styles.parameterCategoryItem,
                     'border-[var(--pfm-border,#e2e8f0)] px-3 last:border-b-0',
                   )}
                 >
-                  <AccordionTrigger
-                    aria-label={`${categoryLabel}, ${parameterCountLabel}`}
+                  <div
                     className={cn(
                       styles.parameterCategoryTrigger,
-                      'min-h-11 gap-3 py-3 text-left text-sm hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pfm-primary,#07539a)] focus-visible:ring-offset-2',
+                      'flex min-h-11 items-center gap-3 py-3 text-left text-sm',
                     )}
                   >
                     <span className="flex min-w-0 flex-1 items-center justify-between gap-3 pr-1">
@@ -647,8 +692,8 @@ export function ParameterPanel({
                         {parameterCountLabel}
                       </span>
                     </span>
-                  </AccordionTrigger>
-                  <AccordionContent className="pt-1">
+                  </div>
+                  <div className="pb-3 pt-1">
                     {category.id === 'elements-composition' ? (
                       <PeriodicTableCompositionEditor
                         elementParameters={category.parameters.filter(
@@ -907,12 +952,12 @@ export function ParameterPanel({
                         )}
                       </>
                     )}
-                  </AccordionContent>
-                </AccordionItem>
+                  </div>
+                </div>
               );
             })}
-          </Accordion>
-        )}
+          </div>
+        ) : null)}
 
         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--pfm-border,#e2e8f0)] pt-4">
           {(compositionValidationError || !canSave) && (
