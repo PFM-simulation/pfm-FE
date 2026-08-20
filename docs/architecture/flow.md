@@ -265,20 +265,21 @@
 1. simulation result 목록에서 최신 completed result를 선택한다.
 2. result detail과 field catalog를 조회한다.
 3. 선택 field의 timestep metadata를 조회한다.
-4. current timestep content를 `includePieces` 조건과 함께 요청한다.
-5. 응답의 root content와 `piece_files`, `total_piece_files`, encoding/media metadata를 검증한다.
-6. root `.pvtr`와 포함된 piece `.vtr` content를 vtk.js model로 변환한다.
-7. shared request cache와 timestep window에 저장하고 주변 timestep을 preference에 따라 prefetch한다.
-8. viewer가 field, timestep, colormap, camera, representation과 분석 도구를 렌더한다.
-9. cache가 250 MiB에 도달하면 LRU를 200 MiB 목표까지 정리한다.
+4. current timestep의 content manifest를 조회해 `content_version`, `total_chunks`, 전체 byte 크기와 root/piece 범위를 확정한다.
+5. manifest의 `1..total_chunks`를 동일 `content_version`으로 모두 동시 요청하고, 각 응답의 version·chunk 번호·전체 chunk 수·`Content-Range`를 개별 검증한다.
+6. 병렬 응답을 chunk 번호 순서로 확정하고 byte range가 0부터 전체 크기까지 빈틈과 중첩 없이 연속인지 검증해 논리 stream을 조립한다.
+7. manifest의 file offset/size로 root `.pvtr`와 piece `.vtr`를 복원하고 vtk.js model로 변환한다.
+8. shared request cache와 timestep window에 저장하고 주변 timestep을 preference에 따라 prefetch한다.
+9. viewer가 field, timestep, colormap, camera, representation과 분석 도구를 렌더한다.
+10. cache가 250 MiB에 도달하면 LRU를 200 MiB 목표까지 정리한다.
 
 - Selection: pane별 timestep은 page state에 반영하며, 동일 result viewer 재마운트나 metadata 갱신은 catalog에 남아 있는 사용자 선택을 첫 timestep으로 덮어쓰지 않는다.
 
-- Validation: field/timestep/path encoding, content shape, `total_piece_files`, piece file 역할.
+- Validation: field/timestep/path encoding, manifest/content version, chunk header와 연속 byte range, content 전체 크기, `total_piece_files`, piece file 역할.
 - Empty state: result/field/timestep 없음은 각 단계의 empty UI로 표시한다.
 - Error state: load 실패 시 마지막 정상 model을 유지하고 실패 overlay/toast를 표시한다.
 - Permission: result owner/admin backend 규칙.
-- Retry/recovery: 사용자의 timestep 재선택/새로고침과 cache request 재시도.
+- Retry/recovery: retryable chunk 실패는 chunk별 정책으로 재시도한다. 하나의 chunk가 최종 실패하면 나머지 병렬 요청을 중단하고 부분 stream을 폐기한다. snapshot 409는 새 manifest부터 최대 1회 재시작하며, 그 외에는 사용자의 timestep 재선택/새로고침으로 복구한다.
 - Side effects: browser memory cache만 변경; payload를 localStorage에 저장하지 않는다.
 - Related API: result detail/fields/files/timesteps/content/download
 

@@ -179,6 +179,7 @@ TanStack Query는 관리자, 실험 dashboard, node monitoring처럼 cache/refet
 | PFM API server | `lib/api/*` → `lib/apiClient.ts` → `/api/v1/*` | 외부 명세 기준, proxy 500/502 정규화 |
 | Lab input preview renderer | `previewSimulationInput` → `POST /api/v1/simulation-input-previews` | canonical `inputName`과 exact `actualInputName`, 실행 옵션으로 `AA_PFM_input.TXT`를 읽기 전용 렌더링; Job/file lifecycle 없음 |
 | Job monitor HTTP polling | `useJobMonitorSession.ts` → `lib/api/jobs.ts` | events/detail snapshot을 3초 간격으로 조회 |
+| VTK result content | `results.ts`/`resultDerivedOutputs.ts` → `visualizationContentChunks.ts` | manifest를 먼저 확정한 뒤 동일 `content_version`의 모든 chunk를 병렬 조회하고 byte range 순서로 조립; snapshot 409는 전체 폐기 후 manifest부터 1회 재시작 |
 | Visualization WebSocket | `lib/api/visualizations.ts` | 직접 WSS, viewer HTTP 경로와 분리 |
 | Lab health | `/api/health` | 5초 timeout, JSON object가 아니면 502 |
 | PyCalphad | `/api/phase-calculator/*` → Python | 120초 process timeout, 입력/출력 크기 제한 |
@@ -216,6 +217,7 @@ override가 있으면 `PFM_PHASE_CALCULATOR_PYTHON`을 최우선으로 사용한
 | PFM DTO를 `lib/api/*`가 소유 | UI와 transport 계약 분리 | component에서 raw endpoint 조립 금지 |
 | 토큰을 `sessionStorage`에 저장 | 탭 session 범위 유지 | 탭 간 자동 공유 없음, logout 시 즉시 제거 |
 | Job monitor는 generation-scoped HTTP polling | 오래된 비동기 응답이 새 Job 상태를 덮는 문제 방지 | 3초 주기, events `sync=true`, detail `sync=false` |
+| VTK content chunk를 manifest 단위로 병렬 조회 | 큰 timestep의 직렬 network 대기 제거 | chunk별 응답 계약을 개별 검증하고 번호 순서의 연속 byte range를 확인한 뒤만 PVTR/VTR 복원 |
 | VTK cache를 byte budget으로 제한 | 큰 XML/root-piece payload가 브라우저 메모리를 고갈시키는 문제 방지 | 250 MiB trigger, 200 MiB cleanup target |
 | PyCalphad를 별도 process/runtime 경계에 배치 | Python 의존성과 Next UI 분리 | 로컬 child process와 Vercel function 두 실행 경로 |
 | 백엔드 전체 명세를 `.codex/ref_docs`로 분리 | frontend 소유 계약과 외부 계약 혼동 방지 | 루트 docs는 실제 frontend surface와 mapping만 문서화 |

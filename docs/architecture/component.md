@@ -98,6 +98,7 @@ Simulation2Page
 | --- | --- |
 | `components/simulation/results/**` | result/field/file 탐색과 선택 |
 | `vtkResultDataSource.ts` | viewer가 소비하는 result API facade |
+| `lib/api/visualizationContentChunks.ts` | 일반/파생 result content manifest 검증, 모든 chunk 병렬 조회, chunk 번호별 byte range 순서 검증과 PVTR/VTR 복원 |
 | `useVtkTimestepCache.ts` | timestep 선택 복원, window, fetch/prefetch, failure retention |
 | `VtkRequestCache.tsx` | root/piece request byte-LRU provider |
 | `VtkResultViewer.tsx` | vtk.js scene lifecycle과 도구 orchestration |

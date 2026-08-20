@@ -496,6 +496,30 @@ Visualization export manifest adapter의 `manifest_version`은 API 계약의 exa
 required `actualInputName`을 보존한다. `actualInputName.toUpperCase()`는 `inputName`과
 같아야 하지만 대소문자를 canonical 값으로 덮어쓰거나 label에서 추론하지 않는다.
 
+### VTK content chunk adapter
+
+`lib/api/visualizationContentChunks.ts`는 일반 Result와 Dohyen 파생 Result가 공유하는
+manifest/chunk transport를 소유한다.
+
+- 일반 Result는
+  `GET /api/v1/results/{resultId}/fields/{fieldName}/timesteps/{timestep}/content`와
+  하위 `/{chunkNumber}` endpoint를 사용한다.
+- Dohyen 파생 Result는
+  `GET /api/v1/results/{resultId}/derived-outputs/dohyen/{outputTimestep}/content`와
+  하위 `/{chunkNumber}` endpoint를 사용한다.
+- 일반 Result는 snake_case manifest, Dohyen은 camelCase manifest를 내부
+  `VisualizationContentManifest`로 정규화한다.
+- manifest 성공 후 `1..totalChunks` 번호의 모든 chunk를 동일 content version으로
+  동시 요청한다. 직렬 chunk 요청으로 되돌리지 않는다.
+- 각 chunk는 `Content-Type`, content version, chunk 번호, 전체 chunk 수,
+  `Content-Range`, body byte 크기를 독립적으로 검증한다.
+- 도착 순서와 관계없이 `Promise.all` 입력의 chunk 번호 순서로 range를 확정하고,
+  0부터 `totalSizeBytes`까지 빈틈과 중첩이 없을 때만 PVTR/VTR 파일을 복원한다.
+- 하나의 chunk가 최종 실패하면 공유 chunk batch의 나머지 요청을 abort하고
+  이미 받은 부분 stream을 폐기한다.
+- retryable 오류는 chunk별 공통 시각화 retry 정책을 적용한다. 하나라도 409 snapshot
+  conflict가 발생하면 기존 batch를 폐기하고 manifest부터 최대 1회 재시작한다.
+
 ### Retry classification
 
 | 입력 | Retryable |

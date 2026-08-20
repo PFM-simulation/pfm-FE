@@ -101,11 +101,13 @@
 | GET | `/api/v1/results/{resultId}/fields` | PFM auth | Field catalog |
 | GET | `/api/v1/results/{resultId}/fields/{fieldName}/files` | PFM auth | Field file 목록 |
 | GET | `/api/v1/results/{resultId}/fields/{fieldName}/timesteps` | PFM auth | Field timestep 목록 |
-| GET | `/api/v1/results/{resultId}/fields/{fieldName}/timesteps/{timestep}/content` | PFM auth | root/piece VTK content (`includePieces`) |
+| GET | `/api/v1/results/{resultId}/fields/{fieldName}/timesteps/{timestep}/content` | PFM auth | root/piece VTK 논리 stream manifest |
+| GET | `/api/v1/results/{resultId}/fields/{fieldName}/timesteps/{timestep}/content/{chunkNumber}` | PFM auth | manifest snapshot의 VTK 바이너리 chunk |
 | GET | `/api/v1/results/{resultId}/files/{fileId}/download` | PFM auth | Result file 다운로드 |
 | POST | `/api/v1/results/{resultId}/derived-outputs/dohyen` | PFM auth | ElectricPotential 파생 결과 생성 |
 | GET | `/api/v1/results/{resultId}/derived-outputs/dohyen/{outputTimestep}` | PFM auth | 파생 결과 lifecycle 조회 |
-| GET | `/api/v1/results/{resultId}/derived-outputs/dohyen/{outputTimestep}/content` | PFM auth | 파생 root/piece VTK content (`include_pieces`) |
+| GET | `/api/v1/results/{resultId}/derived-outputs/dohyen/{outputTimestep}/content` | PFM auth | 파생 root/piece VTK 논리 stream manifest |
+| GET | `/api/v1/results/{resultId}/derived-outputs/dohyen/{outputTimestep}/content/{chunkNumber}` | PFM auth | 파생 manifest snapshot의 VTK 바이너리 chunk |
 
 ### Visualization session과 export
 
