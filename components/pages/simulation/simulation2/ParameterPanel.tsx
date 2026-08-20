@@ -450,7 +450,7 @@ export function ParameterPanel({
           id={getParameterSectionPanelId(fieldIdPrefix, INPUT_SETUP_SECTION_ID)}
           role="tabpanel"
           aria-labelledby={getParameterSectionTabId(fieldIdPrefix, INPUT_SETUP_SECTION_ID)}
-          className="grid gap-3 rounded-[var(--pfm-radius-control,0.5rem)] border border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface-subtle,#f7f9fc)] p-3"
+          className="grid gap-3 rounded-[var(--pfm-radius-control,0.5rem)] border border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface,#fff)] p-3"
         >
           <div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
             <div className="min-w-0 space-y-1.5">

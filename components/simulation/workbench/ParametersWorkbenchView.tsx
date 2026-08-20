@@ -57,7 +57,7 @@ export function ParametersWorkbenchView({
       : t('simulation2.toolbar.startNeedsParametersTitle'));
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-[var(--pfm-surface-subtle,#f7f9fc)] text-[var(--pfm-text,#132238)]">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-[var(--pfm-radius-panel,12px)] bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#132238)]">
       <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain px-3 py-3 sm:px-4 lg:px-5">
         <div className="mx-auto grid min-w-0 w-full max-w-5xl gap-3 pb-3">
           {hasParameters ? (

@@ -2,6 +2,7 @@
   display: flex;
   height: 100%;
   min-height: 0;
+  align-items: stretch;
   flex-direction: column;
   overflow: hidden;
   color: var(--pfm-text, #132238);
@@ -11,10 +12,14 @@
 .navigation {
   position: relative;
   z-index: 10;
+  display: flex;
   flex: 0 0 auto;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--pfm-border, #d9e2ec);
-  background: var(--pfm-surface, #fff);
+  flex-direction: column;
+  align-items: flex-start;
+  overflow: hidden;
+  padding-block: 8px 0;
+  padding-inline: 0;
+  background: var(--pfm-surface-inset, #eef3f8);
 }
 
 .tabList {
@@ -22,12 +27,13 @@
   width: min(100%, 40rem) !important;
   height: var(--pfm-touch-target, 44px) !important;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 4px;
-  padding: 3px !important;
-  border: 1px solid var(--pfm-border, #d9e2ec);
-  border-radius: 11px !important;
+  gap: 14px;
+  padding: 3px 0 0 !important;
+  overflow: visible;
+  border: 0;
+  border-radius: 0 !important;
   color: var(--pfm-text-muted, #5d6b7c) !important;
-  background: var(--pfm-surface-inset, #eef3f8) !important;
+  background: transparent !important;
 }
 
 .tabList[data-tab-count='4'] {
@@ -35,6 +41,8 @@
 }
 
 .tabTrigger {
+  position: relative;
+  z-index: 1;
   min-width: 0;
   height: 36px !important;
   gap: 6px;
@@ -51,15 +59,50 @@
     background-color var(--pfm-transition, 180ms ease);
 }
 
+.tabTrigger::before,
+.tabTrigger::after {
+  position: absolute;
+  bottom: 0;
+  display: none;
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+  content: '';
+}
+
 .tabTrigger:hover {
   color: var(--pfm-primary, #07539a) !important;
   background: color-mix(in srgb, var(--pfm-primary-soft, #e7f1fb) 72%, transparent) !important;
 }
 
 .tabTrigger[data-state='active'] {
+  z-index: 2;
+  align-self: end;
   color: var(--pfm-primary-strong, #053f76) !important;
+  border-radius: 11px 11px 0 0 !important;
   background: var(--pfm-surface, #fff) !important;
-  box-shadow: 0 1px 2px rgb(21 42 68 / 10%) !important;
+  box-shadow: none !important;
+}
+
+.tabTrigger[data-state='active']::before,
+.tabTrigger[data-state='active']::after {
+  display: block;
+}
+
+.tabList > .tabTrigger:first-child[data-state='active']::before {
+  display: none;
+}
+
+.tabTrigger[data-state='active']::before {
+  left: -14px;
+  border-bottom-right-radius: 14px;
+  box-shadow: 7px 7px 0 7px var(--pfm-surface, #fff);
+}
+
+.tabTrigger[data-state='active']::after {
+  right: -14px;
+  border-bottom-left-radius: 14px;
+  box-shadow: -7px 7px 0 7px var(--pfm-surface, #fff);
 }
 
 .tabTrigger:focus-visible {
@@ -81,9 +124,12 @@
 }
 
 .tabContentFrame {
+  position: relative;
+  z-index: 2;
   min-height: 0;
   flex: 1;
   overflow: hidden;
+  background: var(--pfm-surface, #fff);
 }
 
 .tabContent {
@@ -110,7 +156,7 @@
   flex: 0 0 auto;
   padding: 6px 12px;
   border-bottom: 1px solid var(--pfm-border, #d9e2ec);
-  background: var(--pfm-surface-subtle, #f7f9fc);
+  background: var(--pfm-surface, #fff);
 }
 
 .resultTabList {
@@ -221,6 +267,11 @@
     box-shadow: none !important;
   }
 
+  .tabTrigger::before,
+  .tabTrigger::after {
+    display: none !important;
+  }
+
   .tabIcon {
     width: 18px;
     height: 18px;
@@ -282,6 +333,11 @@
     box-shadow: inset 3px 0 0 var(--pfm-primary, #07539a) !important;
   }
 
+  .tabTrigger::before,
+  .tabTrigger::after {
+    display: none !important;
+  }
+
   .tabIcon {
     width: 19px;
     height: 19px;
@@ -322,13 +378,8 @@
 }
 
 @media (min-width: 600px) and (max-width: 1279px) and (min-height: 537px) {
-  .navigation {
-    padding: 8px 16px;
-  }
-
   .tabList {
     width: min(100%, 42rem) !important;
-    margin-inline: auto;
   }
 }
 
