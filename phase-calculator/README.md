@@ -32,10 +32,4 @@ then run the setup command.
 
 Supported elements and candidate phases come only from the selected TDB JSON. `VA` is added automatically for calculation.
 
-## Test
-
-```bash
-npm run test:phase-calculator
-```
-
 `PFM_PHASE_CALCULATOR_PYTHON` may point to another Python executable with the requirements installed when the local virtual environment is not used.

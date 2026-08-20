@@ -126,14 +126,14 @@
    결합한 뒤 editable view model에 반영한다. 원본 파일 content는 browser storage나
    workflow state에 저장하지 않는다.
 6. 파일 변환은 template, alloy family, TDB, MPI를 추정하지 않는다. 사용자는 저장 전에 지원되는 input template을 선택하며, UI는 `unmappedInputNames`를 별도로 표시하고 parameter key로 사용하지 않는다.
-7. 사용자가 alloy type, template와 parameter 값을 검토·편집한다. UI는 field 목록을 고정하지 않고 API ordered `parameters[]` 전체로 12-category Map을 매번 다시 만든다. 백엔드에서 항목이 추가·삭제되면 category field count와 입력 UI가 함께 갱신되며, 새 family는 미분류에서도 누락 없이 표시한다. Phase family의 `NPHAT`는 canonical editor state와 요청에만 유지하고 입력 UI에서는 숨긴다. comma로 입력한 `PH*` 값 중 공백이 아닌 항목을 `PH1`, `PH2`, ...로 압축하고 그 개수를 `NPHAT`에 자동 반영한다. 사용자가 template/dictionary skeleton보다 많은 phase 값을 입력하면 프런트엔드 최대 개수를 두지 않고 `PH4`, `PH5`, ... canonical identity를 동적으로 추가하며, backend Lab parser가 허용 길이를 최종 검증한다. `MATRIX`와 `PRIMARY`는 Phase 카테고리에 계속 표시한다. `submitted|pending|running` Job만 입력을 잠그며 `completed|failed|cancelled` Job은 이전 render의 `queued|running` workflow stage가 남아 있어도 편집할 수 있다.
+7. 사용자가 alloy type, template와 parameter 값을 검토·편집한다. UI는 field 목록을 고정하지 않고 API ordered `parameters[]` 전체로 12-category Map을 매번 다시 만든다. 백엔드에서 항목이 추가·삭제되면 category field count와 입력 UI가 함께 갱신되며, 새 family는 미분류에서도 누락 없이 표시한다. Phase family의 `NPHAT`는 canonical editor state와 요청에만 유지하고 입력 UI에서는 숨긴다. comma로 입력한 `PH*` 값 중 공백이 아닌 항목을 `PH1`, `PH2`, ...로 압축하고 그 개수를 `NPHAT`에 자동 반영한다. 사용자가 template/dictionary skeleton보다 많은 phase 값을 입력하면 프런트엔드 최대 개수를 두지 않고 `PH4`, `PH5`, ... canonical identity를 동적으로 추가하며, backend Lab parser가 허용 길이를 최종 검증한다. `MATRIX`와 `PRIMARY`는 Phase 카테고리에 계속 표시한다. `submitted|pending|running` Job 중에도 입력과 파일 가져오기는 가능하지만 새 Job 실행은 계속 차단한다.
 8. 편집값은 simulation ID 또는 new-manual key로 `localStorage`에 저장한다.
 9. 저장 시 값 형식, weight fraction, LIQUID matrix 조건, canonical `inputName`과 exact
    runtime `actualInputName`을 포함한 request body를 검증한다.
 10. simulation이 없으면 먼저 `POST /simulations`로 생성한 뒤 `PUT /simulations/{id}/parameters`를 호출한다.
 11. 성공 response의 canonical snapshot으로 applied state를 교체하고 draft/recent file을 정리한다.
 12. 409이면 simulation과 active Job을 다시 조회해 실제 상태를 reconciliation한다.
-13. terminal simulation의 parameter를 수정하면 원 history를 되돌리지 않고 새 simulation/session을 생성하여 값을 복제한다. 새 workflow identity/status를 반영한 공통 transition effect가 session/simulation sidebar 목록을 한 번 갱신하며 복제 handler가 같은 refresh key를 다시 증가시키지 않는다.
+13. active 또는 terminal simulation의 parameter를 저장하면 실행 snapshot과 원 history를 변경하지 않고 새 simulation/session을 생성하여 편집값을 저장한다. 기존 active Job은 계속 실행되고 화면은 새 draft의 Parameters tab으로 전환된다. 새 workflow identity/status를 반영한 공통 transition effect가 session/simulation sidebar 목록을 한 번 갱신하며 복제 handler가 같은 refresh key를 다시 증가시키지 않는다.
 14. 저장 성공 후 canonical parameter, 선택 template와 현재 TDB를 `POST /simulation-input-previews`에 보내 실제 `AA_PFM_input.TXT`를 렌더링한다. 파라미터 하단 카드와 chat 우측 `ChatContextPanel`에는 읽기 전용 원문과 다운로드 action만 표시하고 endpoint·staging 같은 구현 안내는 노출하지 않는다. Canonical parameter, simulation title, TDB 또는 executable 조건이 바뀔 때만 다시 렌더링하며, 전역 loading이나 Simulation 실행 status 변화만으로 같은 요청을 반복하지 않는다.
 15. 미리보기는 Job, staging directory 또는 server file을 만들지 않는다. 편집이나 TDB 변경 즉시 이전 원문을 무효화하며, historical `/jobs/{jobId}/input`은 가져오기 대화상자에만 사용한다. 기존 `/simulations/{id}/input-preview` JSON snapshot은 관리자 화면에만 남긴다.
 
@@ -141,7 +141,7 @@
 - Empty state: template 미선택 또는 blank template은 저장 가능한 필드가 준비될 때까지 실행을 차단한다.
 - Error state: 파일 변환·미리보기 422/502/503과 미매핑 입력명을 각 영역에 표시하고, 저장 validation은 field details, conflict는 dialog와 current server snapshot을 표시한다.
 - Permission: resource owner/admin backend 규칙.
-- Retry/recovery: active Job을 찾으면 저장 재시도 대신 기존 Job monitor로 전환한다.
+- Retry/recovery: direct PUT 중 active Job이 확인되면 원 simulation PUT을 반복하지 않는다. 사용자는 현재 편집값을 새 simulation/session에 저장할 수 있다.
 - Side effects: draft move/clear, 공통 workflow transition effect의 session/simulation 목록 1회 refresh, generated input invalidation.
 - Related API: dictionary, input payload conversion/preview, templates, TDB 목록, simulation create/detail/parameters
 - Persistence: PFM API DB + local parameter draft
@@ -165,6 +165,8 @@
 9. 300~3000 °C, 25 °C step과 TDB 공통 유효 범위에서 equilibrium을 계산한다.
 10. `LIQUID:L`을 첫 matrix phase로 정렬해 Phase 파라미터를 교체하고 계산 결과 상태를 보조 정보로 표시한다.
 
+`가능한 상 찾기`는 Phase 입력을 돕는 선택적 계산 기능이다. 이 계산을 실행하지 않아도 유효한 canonical parameter snapshot을 저장하고 Job을 실행할 수 있으며, 계산 성공 상태를 실행 필요조건으로 사용하지 않는다.
+
 - Validation: request 512 KiB 제한, TDB content 384 KiB 제한, 최소 2원소, 조성 합계/지원 원소, phase catalog 일치.
 - Empty state: 가능한 phase 없음은 사용자 수정 가능한 400 오류다.
 - Error state: invalid JSON/계산 입력은 400, runtime 없음 503, timeout 504, invalid/large output 502.
@@ -185,7 +187,7 @@
 2. simulation Job 목록을 cache-only로 조회해 active Job이 있으면 해당 monitor로 전환한다.
 3. server의 최신 simulation detail과 canonical parameter snapshot을 조회한다.
 4. canonical parameter contract와 `isExecutable`을 다시 확인한다.
-5. 사용자가 확정한 TDB와 MPI node를 포함해 `POST /simulation-input-previews`로 실제 `AA_PFM_input.TXT`를 다시 렌더링하고 LIQUID matrix 조건을 검증한다.
+5. 사용자가 확정한 TDB와 MPI node를 포함해 `POST /simulation-input-previews`로 실제 `AA_PFM_input.TXT`를 다시 렌더링한다. 선택 case의 baseline을 유지하는 `null` Phase 값은 정상 canonical 계약이므로, 미리보기에 `PH1`/`MATRIX` 할당이 명시적으로 있는지를 프런트엔드 실행 필요조건으로 삼지 않는다.
 6. review dialog를 열고 title, optional description, MPI nodes, TDB override와 실제 제출 snapshot 상태만 표시한다. API가 제공하지 않는 version/hash, 예상 시간/비용 자리표시자는 노출하지 않는다.
 7. confirm 직전 현재 server snapshot이 사용자가 검토한 snapshot과 같은지 다시 비교한다.
 8. Job 목록을 다시 조회하고 request 전 known Job IDs를 기록한다.
@@ -226,7 +228,7 @@
 7. 종료 조건 충족 시 timer와 monitor token을 정리한다.
 8. 현재 status, 최근 event와 실행 오류는 chat message stream이 아니라 우측 `ChatContextPanel`에 표시한다. Backend progress 값은 workflow 상태로 유지하되 퍼센트 UI로 표시하지 않는다.
 
-- Validation: terminal regression 차단, current generation/identity 일치.
+- Validation: terminal 상태 역행 차단, current generation/identity 일치.
 - Empty state: event 목록이 없어도 Job detail을 상태 source로 사용한다.
 - Error state: events 실패는 monitor를 중단하지 않는다; detail 3회 연속 실패 후 retry 안내를 표시한다.
 - Permission: 모든 polling 요청은 same-origin 인증 proxy를 사용한다.

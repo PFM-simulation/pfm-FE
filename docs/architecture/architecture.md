@@ -28,7 +28,7 @@
 | Local calculation | Python 3, PyCalphad |
 | External AI | Google Gemini (`/api/chat`, 레거시) |
 | Deployment | Vercel |
-| Test | Vitest, Testing Library, Playwright 기반 QA runner |
+| QA | 사람이 직접 수행하며 저장소에 자동화 실행 경로를 두지 않음 |
 
 이 저장소에는 애플리케이션 DB나 ORM이 없다. 영속 도메인 데이터는 PFM API 서버가 소유하고, 브라우저에는 토큰·편집 초안·환경설정만 저장한다. 자세한 경계는 [DB/저장소 문서](../database/schema.md)를 참고한다.
 
@@ -206,7 +206,6 @@ override가 있으면 `PFM_PHASE_CALCULATOR_PYTHON`을 최우선으로 사용한
 | `NEXT_PUBLIC_EMAILJS_PUBLIC_KEY` | browser | Contact page | 공개 EmailJS key |
 | `GEMINI_API_KEY` | server | `/api/chat` | 없으면 500 configuration error |
 | `NEXT_PUBLIC_BACKEND_URL` | browser | legacy simulation adapter | 레거시 전용, 신규 사용 금지 |
-| `PFM_LOGIN_ID`, `PFM_LOGIN_PASSWORD` | local tooling | browser QA runner | 앱 runtime으로 전달하지 않는 localhost QA credential |
 | `VERCEL`, `VERCEL_ENV` | server platform | phase calculator route | Python Vercel function 사용 여부 |
 
 ## 아키텍처 결정 기록

@@ -225,7 +225,6 @@ git branch -d hotfix/#40-login-bug
 - `docs`: 문서 변경
 - `style`: 코드 포맷팅 (기능 변경 없음)
 - `refactor`: 리팩토링
-- `test`: 테스트 추가/수정
 - `chore`: 빌드, 설정 변경
 
 **Examples:**

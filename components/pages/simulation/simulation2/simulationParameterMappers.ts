@@ -471,51 +471,6 @@ export function getLiquidMatrixParameterError(
   return null;
 }
 
-export function getLiquidMatrixPreviewError(content: string): string | null {
-  let parsedPreview: unknown = null;
-  try {
-    parsedPreview = JSON.parse(content) as unknown;
-  } catch {
-    // A rendered AA_PFM input is plain text, so validate its assignments below.
-  }
-
-  if (isRecord(parsedPreview) && Array.isArray(parsedPreview.parameters)) {
-    const parameters = parsedPreview.parameters.filter(isRecord);
-    const phaseOne = parameters.find(parameter => parameter.input_name === 'PH1');
-    const matrixPhase = parameters.find(
-      parameter => parameter.input_name === 'MATRIX',
-    );
-    if (
-      typeof phaseOne?.value !== 'string'
-      || phaseOne.value.trim().toUpperCase() !== REQUIRED_LIQUID_PHASE
-    ) {
-      return '생성된 Lab 요청의 첫 번째 상(PH1)이 LIQUID:L이 아니어서 실행할 수 없습니다.';
-    }
-    if (
-      typeof matrixPhase?.value !== 'string'
-      || matrixPhase.value.trim().toUpperCase() !== 'PH1'
-    ) {
-      return '생성된 Lab 요청의 Initial matrix phase가 PH1을 가리키지 않아 실행할 수 없습니다.';
-    }
-    return null;
-  }
-
-  const assignments = new Map<string, string>();
-  for (const rawLine of content.split(/\r?\n/)) {
-    const line = rawLine.split('!', 1)[0];
-    const match = /^\s*(PH1|MATRIX)\s*=\s*([^\s]+)\s*$/i.exec(line);
-    if (match) assignments.set(match[1].toUpperCase(), match[2].toUpperCase());
-  }
-
-  if (assignments.get('PH1') !== REQUIRED_LIQUID_PHASE) {
-    return '생성된 input.txt의 PH1이 LIQUID:L이 아니어서 실행할 수 없습니다.';
-  }
-  if (assignments.get('MATRIX') !== 'PH1') {
-    return '생성된 input.txt의 Matrix가 PH1을 가리키지 않아 실행할 수 없습니다.';
-  }
-  return null;
-}
-
 /**
  * Detail reads preserve legacy data untouched. A current canonical contract
  * can be hydrated regardless of whether manual PUT or validated LLM output

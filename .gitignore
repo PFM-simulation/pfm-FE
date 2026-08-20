@@ -74,18 +74,9 @@ storybook-static/
 .netlify/
 .output/
 
-# --- E2E / testing artifacts ---
-playwright-report/
-test-results/
-*.webp
-cypress/videos/
-cypress/screenshots/
-cypress/downloads/
-
 # --- MCP local artifacts ---
 .mcp/
 .*-mcp/
-.playwright-mcp/
 
 # --- AI assistant local state (rules are tracked, local state is not) ---
 .claude/backups/
