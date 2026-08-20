@@ -106,6 +106,8 @@ Simulation2Page
 
 Viewer는 backend visualization session과 별개로 result field content를 직접 렌더할 수 있다. `VisualizationContextPanel`의 server-side Trame control/export와 `VtkResultViewer`의 in-browser vtk.js control을 같은 entity로 혼용하지 않는다.
 
+`VtkResultViewer`의 기본 렌더링 방식은 `surface`다. 표면 cell이 없는 point-only 데이터는 기존 안전 경계에 따라 `points`로 자동 폴백한다.
+
 ## Props와 View model 규칙
 
 - component의 공개 props에는 의미 있는 interface/type을 둔다.
