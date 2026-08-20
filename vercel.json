@@ -5,7 +5,7 @@
     "api/phase_calculator.py": {
       "maxDuration": 60,
       "includeFiles": "phase-calculator/**",
-      "excludeFiles": "{node_modules/**,.next/**,tests/**,**/*.test.py}"
+      "excludeFiles": "{node_modules/**,.next/**}"
     }
   }
 }

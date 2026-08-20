@@ -512,6 +512,6 @@ required `actualInputName`을 보존한다. `actualInputName.toUpperCase()`는 `
 
 - endpoint index와 현재 사용 범위는 [endpoints.md](endpoints.md)에 있다.
 - request/response의 모든 upstream field, nullability, enum, status, error code는 [외부 API 서버 명세](../../.codex/ref_docs/api-server-api-specification.md)를 따른다.
-- frontend `lib/api/*` DTO가 외부 명세와 다르면 adapter와 tests를 수정한 뒤 이 문서를 갱신한다.
+- frontend `lib/api/*` DTO가 외부 명세와 다르면 adapter를 수정한 뒤 이 문서를 갱신한다.
 - WebSocket은 HTTP catch-all proxy를 통과하지 않고 configured PFM origin으로 직접 연결한다.
 - 외부 명세에만 있고 `lib/api/*`에서 사용하지 않는 endpoint를 frontend 지원 기능으로 간주하지 않는다.

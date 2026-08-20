@@ -52,12 +52,12 @@ Chat message의 UI-only `deliveryStatus`는 `sending`, `sent`, `failed`이며 AP
 | --- | --- | --- | --- |
 | `draft` | 입력이 불완전하거나 검토 중 | 허용 | 아니오 |
 | `ready` | 실행 가능한 입력 완성 | 허용 | 아니오 |
-| `queued` | 실행 요청이 대기 중 | 금지 | 아니오 |
-| `running` | 실행 중 | 금지 | 아니오 |
+| `queued` | 실행 요청이 대기 중 | 원 simulation 직접 저장 금지; UI 편집 후 새 simulation으로 저장 | 아니오 |
+| `running` | 실행 중 | 원 simulation 직접 저장 금지; UI 편집 후 새 simulation으로 저장 | 아니오 |
 | `completed` | 실행 흐름 완료 | 원 simulation 직접 저장 금지; UI 편집 후 새 simulation으로 복제 | 예 |
 | `failed` | 실행 흐름 실패 | 원 simulation 직접 저장 금지; UI 편집 후 새 simulation으로 복제 | 예 |
 
-수동 `PUT /simulations/{id}/parameters`는 `draft`/`ready`에서만 허용한다. Job status가 아직 확인되지 않은 UI workflow가 `submitting`, `queued`, `running`이면 stale simulation status가 `draft`여도 입력과 저장을 차단한다. 확인된 Job status를 stage보다 우선하며, terminal Job(`completed|failed|cancelled`)은 이전 render의 `queued`/`running` stage가 남아 있어도 parameter 입력을 다시 활성화한다. 저장 시 원 history를 변경하지 않고 새 simulation/session을 만든다.
+수동 `PUT /simulations/{id}/parameters`는 `draft`/`ready`에서만 허용한다. UI는 active Job(`submitted|pending|running`) 중에도 parameter 입력을 허용하지만 원 simulation에 PUT하지 않고 새 simulation/session을 생성해 편집 snapshot을 저장한다. 기존 Job과 제출 snapshot은 변경하지 않으며 새 Job 실행은 terminal 상태까지 계속 차단한다. Terminal Job(`completed|failed|cancelled`)의 parameter 저장도 같은 replacement 흐름으로 원 history를 보존한다. Job 제출 결과가 불확실한 reconciliation 구간만 입력과 저장을 잠근다.
 
 Run request는 첫 click 시 ref 기반 동기 lock과 UI pending state를 함께 설정한다. 실행 전 검토와 Job create 중에는 모든 Run 진입점을 비활성화하고, create 성공 후에는 active Job 상태가 lock을 이어받아 terminal 상태를 확인할 때까지 중복 제출을 막는다.
 
@@ -87,7 +87,7 @@ Terminal status를 관찰한 뒤 늦게 도착한 non-terminal snapshot은 무�
 |  | `log` | 실행 로그 | 해당 없음 |
 |  | `metadata` | 메타데이터 | 해당 없음 |
 
-외부 API 참고 명세에는 file type `image`, `other`도 정의되어 있으나 현재 `lib/api/sharedTypes.ts`의 frontend union에는 포함되지 않는다. 해당 값의 UI 지원을 추가할 때 type, 표시, 다운로드 테스트와 문서를 함께 갱신해야 한다.
+외부 API 참고 명세에는 file type `image`, `other`도 정의되어 있으나 현재 `lib/api/sharedTypes.ts`의 frontend union에는 포함되지 않는다. 해당 값의 UI 지원을 추가할 때 type, 표시, 다운로드 동작과 문서를 함께 갱신해야 한다.
 
 ### Visualization
 
@@ -251,7 +251,7 @@ refresh key를 증가시켜 최신 Simulation 상세 반영과 함께 renderer�
 | DTO path/query/body serialization | `lib/api/*` |
 | 공통 error/422 normalization | `lib/apiClient.ts` |
 | manual parameter 저장 가능 status | `workflowHelpers.ts` + backend 409 |
-| Job terminal regression 차단 | `workflowMappers.ts`, monitor hook |
+| Job terminal 상태 역행 차단 | `workflowMappers.ts`, monitor hook |
 | WS message identity | `workflowMappers.ts` |
 | phase request/TDB consistency | Python `phase_equilibrium.py` |
 | route visibility | auth/permission guard |

@@ -1,6 +1,6 @@
 # pfm-FE 작업 컨텍스트
 
-이 파일은 Codex용 최소 운영 색인이다. 프로젝트 계약은 루트 `docs/`와 현재 소스·설정·테스트가 소유한다.
+이 파일은 Codex용 최소 운영 색인이다. 프로젝트 계약은 루트 `docs/`와 현재 소스·설정이 소유한다.
 
 ## 읽기 원칙
 
@@ -52,9 +52,9 @@ app route/page
 | 사용자·Job·결과 흐름 | `docs/architecture/flow.md` | 없음 |
 | 환경 변수·origin | `docs/architecture/environment.md` | 없음 |
 | API 계약 | `docs/api/specification.md`의 해당 endpoint 절 | `.codex/ref_docs/pfm-api-server/api/endpoints.md`, 필요 시 upstream `specification.md` 해당 절 |
-| Lab runtime | 관련 소스와 테스트 | `.codex/ref_docs/pfm-api-server/api/lab_runtime_frontend_development_guide.md` |
+| Lab runtime | 관련 소스와 루트 문서 | `.codex/ref_docs/pfm-api-server/api/lab_runtime_frontend_development_guide.md` |
 | VTK 인증 proxy | result adapter와 proxy source | `.codex/ref_docs/pfm-api-server/architecture/vtk_visualization_proxy_flow.md` |
 
-## 검증 선택
+## QA 원칙
 
-회귀 테스트의 실행 기준과 캡처 정책은 `.codex/codex_start_prompt.txt`의 단일 회귀 테스트 정책을 따른다. 프로젝트 소스·설정 변경은 `npm.cmd test`를 기본 진입점으로 사용한다.
+QA는 사람이 직접 수행한다. 저장소는 자동 테스트나 브라우저 QA 실행 경로를 제공하지 않으며, Codex는 변경 결과와 사람이 확인할 항목만 전달한다.

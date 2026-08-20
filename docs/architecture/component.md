@@ -79,7 +79,7 @@ Simulation2Page
 | `useJobMonitorSession.ts` | Job events 동기화 후 detail을 읽는 연속 HTTP polling, cleanup, stale response 방지 |
 | `ChatPanel.tsx` | chat message 입력/전송/feedback과 assistant 응답 대기 UI만 표시 |
 | `ChatContextPanel.tsx` | 우측 sidebar에서 simulation status/events/error, rendered `AA_PFM_input.TXT` 읽기 전용 미리보기와 진행 중 작업 중지·결과 action 표시. Parameter 검토·수정과 새 simulation 실행 action은 소유하지 않음 |
-| `ParameterPanel.tsx` | API ordered parameter를 동적 12-category Map으로 렌더링하되 내부 phase count `NPHAT`는 숨기는 manual parameter editor, 서버 canonical phase 표시, 명시적 PyCalphad 재계산, `AA_PFM_input.txt` 선택과 변환 결과 표시 UI |
+| `ParameterPanel.tsx` | API ordered parameter를 동적 12-category Map으로 렌더링하되 내부 phase count `NPHAT`는 숨기는 manual parameter editor, active Job 중에도 새 draft용 입력 편집, 서버 canonical phase 표시, 명시적 PyCalphad 재계산, `AA_PFM_input.txt` 선택과 변환 결과 표시 UI |
 | `parameterCategories.ts` | field inventory 없이 12개 category metadata와 canonical input family 분류를 제공하고 API 응답마다 category Map을 재구성; 별도 friendly-name Map으로 nullable label UX 보완 |
 | `simulationParameterMappers.ts` | canonical parameter DTO와 편집 view model 변환, 선택 template runtime literal의 실제 input value 반영, comma로 입력된 유효 `PH*` 개수에 따른 내부 `NPHAT` 동기화와 제한 없는 UI 확장 |
 | `GeneratedInputFileCard.tsx` | rendered `AA_PFM_input.TXT` text disclosure와 browser download UI |
@@ -166,7 +166,7 @@ Viewer는 backend visualization session과 별개로 result field content를 직
 - 두 기능 이상에서 같은 의미와 계약으로 사용한다.
 - 도메인 id나 endpoint를 몰라도 동작한다.
 - props가 특정 page의 전체 state를 요구하지 않는다.
-- 독립 테스트가 가능하고 lifecycle 소유가 명확하다.
+- 독립적으로 검토할 수 있고 lifecycle 소유가 명확하다.
 
 단순히 JSX 모양이 비슷하지만 권한, state transition, DTO가 다른 경우에는 feature 전용으로 유지한다. Viewer control과 server visualization control처럼 이름이 비슷해도 lifecycle이 다르면 합치지 않는다.
 
@@ -183,6 +183,6 @@ Viewer는 backend visualization session과 별개로 result field content를 직
 
 - Page/route 추가: [directory.md](directory.md), API route면 API 문서
 - 상태/enum 추가: [state.md](state.md), transition이 있으면 [flow.md](flow.md)
-- API DTO 변경: `lib/api/*`, tests, [API 명세](../api/specification.md)
+- API DTO 변경: `lib/api/*`, [API 명세](../api/specification.md)
 - persisted state 변경: migration/version, [DB/저장소 문서](../database/schema.md)
 - 외부 연동 변경: [architecture.md](architecture.md), timeout/retry/error mapping 문서

@@ -135,7 +135,6 @@ import {
   createManualSimulationParameterDraftFromTemplate,
   createBlankManualSimulationParameterDraftFromTemplate,
   getEditableCanonicalSimulationParameters,
-  getLiquidMatrixPreviewError,
   getLiquidMatrixParameterError,
   getManualParameterIdentityKey,
   haveSameManualParameterIdentities,
@@ -2345,7 +2344,7 @@ export function Simulation2Page({
     monitorActiveJob,
   ]);
 
-  const cloneTerminalSimulationForParameterEdit = useCallback(async (
+  const cloneSimulationForParameterEdit = useCallback(async (
     sourceSimulationId: string,
     sourceSimulationTitle: string,
     params: EditableSimulationParameters,
@@ -2353,16 +2352,9 @@ export function Simulation2Page({
     const requestBody = buildReplaceManualSimulationParametersBody(params);
     if (!requestBody) return null;
 
-    // A terminal simulation cannot return to `ready`, and the backend allows
-    // one simulation per session. Preserve the source history by creating the
-    // replacement simulation and its session atomically through POST /simulations.
-    const { items: jobs } = await listSimulationJobs(sourceSimulationId, { sync: false });
-    const activeJob = pickLatestActiveJob(jobs);
-    if (activeJob) {
-      monitorActiveJob(activeJob, sourceSimulationId);
-      return null;
-    }
-
+    // Active and terminal simulations cannot accept a parameter PUT. Preserve
+    // the source Job snapshot and history by creating a replacement simulation
+    // and its session atomically through POST /simulations.
     const createdSimulation = await createSimulation({
       title: sanitizeSimulationTitle(sourceSimulationTitle || 'Manual PFM simulation'),
     });
@@ -2409,7 +2401,7 @@ export function Simulation2Page({
       missingFields: savedSimulation.missingFields || [],
       warnings: extractWarnings(savedSimulation),
       stage: 'draft',
-      currentStep: t('simulation2.rerun.cloned'),
+      currentStep: t('simulation2.parameters.savedAsNewDraft'),
     });
     setWorkbenchTab('parameters');
 
@@ -2422,14 +2414,13 @@ export function Simulation2Page({
     cleanupActiveResources,
     clearParameterDraft,
     clearRecentSimulationFile,
-    monitorActiveJob,
     resetVisualizationViewState,
     router,
     t,
     workflow.chatSessionId,
   ]);
 
-  const saveTerminalSimulationParameters = useCallback(async (
+  const saveReplacementSimulationParameters = useCallback(async (
     params: EditableSimulationParameters,
   ) => {
     const sourceSimulationId = workflow.simulationId;
@@ -2442,7 +2433,7 @@ export function Simulation2Page({
     setParameterConflictAlert(null);
 
     try {
-      await cloneTerminalSimulationForParameterEdit(
+      await cloneSimulationForParameterEdit(
         sourceSimulationId,
         workflow.simulationTitle || 'Manual PFM simulation',
         params,
@@ -2474,7 +2465,7 @@ export function Simulation2Page({
       setIsParameterOperationPending(false);
     }
   }, [
-    cloneTerminalSimulationForParameterEdit,
+    cloneSimulationForParameterEdit,
     workflow.simulationId,
     workflow.simulationTitle,
   ]);
@@ -2498,9 +2489,10 @@ export function Simulation2Page({
 
   const hasKnownActiveJob = !!workflow.jobId && isActiveJobStatus(workflow.jobStatus);
   const hasActiveJob = isWorkflowJobActive(workflow.jobStatus, workflow.stage);
-  const hasTerminalParameterSource = workflow.simulationStatus === 'completed'
-    || workflow.simulationStatus === 'failed'
-    || isTerminalJobStatus(workflow.jobStatus);
+  const isParameterEditorBusy = isParameterOperationPending
+    || isAwaitingAssistantResponse
+    || isRunRequestPending
+    || isRunReviewVerifying;
   const beginRunRequest = useCallback(() => {
     if (runRequestLockRef.current) return false;
     runRequestLockRef.current = true;
@@ -2659,11 +2651,6 @@ export function Simulation2Page({
       }
 
       const inputPreview = await previewSimulationInput(previewRequestBody);
-      const liquidMatrixPreviewError = getLiquidMatrixPreviewError(inputPreview.preview);
-      if (liquidMatrixPreviewError) {
-        setRunReviewError(liquidMatrixPreviewError);
-        return;
-      }
       setWorkflow(prev => prev.simulationId === simulationId
         ? { ...prev, inputFileContent: inputPreview.preview }
         : prev);
@@ -2746,7 +2733,7 @@ export function Simulation2Page({
   }, [clearRecentSimulationFile, workflow.simulationId]);
 
   const handleCreateManualDraft = useCallback(async () => {
-    if (editableParams || isLoading) return;
+    if (editableParams || isParameterEditorBusy) return;
 
     setIsLoading(true);
     setIsParameterOperationPending(true);
@@ -2830,7 +2817,7 @@ export function Simulation2Page({
     clearRecentSimulationFile,
     editableParams,
     getParameterDraft,
-    isLoading,
+    isParameterEditorBusy,
     t,
     workflow.simulationId,
   ]);
@@ -2849,7 +2836,7 @@ export function Simulation2Page({
   }, [clearParameterDraft, editableParams, workflow.simulationId]);
 
   const handleInputTemplateChange = useCallback(async (inputTemplate: string) => {
-    if (!editableParams || !inputTemplate || isLoading) return;
+    if (!editableParams || !inputTemplate || isParameterEditorBusy) return;
     if (!manualInputTemplates.some(template => template.inputTemplate === inputTemplate)) return;
     if (inputTemplate === editableParams.inputTemplate) {
       return;
@@ -2910,14 +2897,14 @@ export function Simulation2Page({
     clearRecentSimulationFile,
     editableParams,
     inputPayloadImportResult,
-    isLoading,
+    isParameterEditorBusy,
     manualInputTemplates,
     t,
     workflow.simulationId,
   ]);
 
   const handleCreateBlankParameters = useCallback(async () => {
-    if (isLoading) return;
+    if (isParameterEditorBusy) return;
     setIsLoading(true);
     setIsParameterOperationPending(true);
     try {
@@ -2950,7 +2937,7 @@ export function Simulation2Page({
       setIsLoading(false);
       setIsParameterOperationPending(false);
     }
-  }, [clearRecentSimulationFile, isLoading, workflow.simulationId]);
+  }, [clearRecentSimulationFile, isParameterEditorBusy, workflow.simulationId]);
 
   /**
    * Converts a complete AA_PFM_input.txt document into an editable parameter
@@ -2959,7 +2946,7 @@ export function Simulation2Page({
    * existing draft lifecycle.
    */
   const handleImportSimulationInputFile = useCallback(async (file: File) => {
-    if (isLoading || isJobSubmissionUncertain || hasActiveJob) return;
+    if (isParameterEditorBusy || isJobSubmissionUncertain) return;
 
     setIsLoading(true);
     setIsParameterOperationPending(true);
@@ -3052,9 +3039,8 @@ export function Simulation2Page({
   }, [
     clearRecentSimulationFile,
     editableParams,
-    hasActiveJob,
     isJobSubmissionUncertain,
-    isLoading,
+    isParameterEditorBusy,
     manualInputTemplates,
     t,
     workflow.simulationId,
@@ -3120,7 +3106,7 @@ export function Simulation2Page({
   // a fresh manual draft on a currently-supported case instead, per the
   // dialog's re-selection UI.
   const handleStartManualDraftWithTemplate = useCallback(async (inputTemplate: string) => {
-    if (isLoading) return;
+    if (isParameterEditorBusy) return;
 
     setIsLoading(true);
     setIsParameterOperationPending(true);
@@ -3164,7 +3150,7 @@ export function Simulation2Page({
       setIsLoading(false);
       setIsParameterOperationPending(false);
     }
-  }, [clearRecentSimulationFile, isLoading, t, workflow.simulationId]);
+  }, [clearRecentSimulationFile, isParameterEditorBusy, t, workflow.simulationId]);
 
   const handleParameterValueChange = useCallback((
     parameterName: string,
@@ -3200,27 +3186,30 @@ export function Simulation2Page({
       workflow.simulationStatus,
       workflow.stage,
     );
+    const shouldSaveToReplacementSimulation = !!workflow.simulationId
+      && (hasActiveJob || !canReplaceCurrentParameters);
     if (
       !editableParams
       || isJobSubmissionUncertain
-      || hasActiveJob
-      || (!canReplaceCurrentParameters && !hasTerminalParameterSource)
+      || isParameterEditorBusy
+      || (!canReplaceCurrentParameters && !shouldSaveToReplacementSimulation)
     ) return;
 
     lastAssistantNoteRef.current = null;
-    if (canReplaceCurrentParameters) {
+    if (!shouldSaveToReplacementSimulation) {
       await updateSimulationParameters(editableParams);
       return;
     }
 
-    await saveTerminalSimulationParameters(editableParams);
+    await saveReplacementSimulationParameters(editableParams);
   }, [
     editableParams,
     hasActiveJob,
-    hasTerminalParameterSource,
     isJobSubmissionUncertain,
-    saveTerminalSimulationParameters,
+    isParameterEditorBusy,
+    saveReplacementSimulationParameters,
     updateSimulationParameters,
+    workflow.simulationId,
     workflow.simulationStatus,
     workflow.stage,
   ]);
@@ -3257,11 +3246,10 @@ export function Simulation2Page({
     && selectedVisualizationDerivedSource.timestep === selectedVisualizationTimestep
     && !isSelectedPaneElectricPotentialLoading;
 
-  const canSaveParameters = !hasActiveJob
-    && !isJobSubmissionUncertain
+  const canSaveParameters = !isJobSubmissionUncertain
     && (
       canReplaceManualParameters(workflow.simulationStatus, workflow.stage)
-      || hasTerminalParameterSource
+      || !!workflow.simulationId
     );
   const startSimulationButtonTitle = canStartSimulation
     ? t('simulation2.toolbar.startReadyTitle')
@@ -3453,11 +3441,8 @@ export function Simulation2Page({
       inputPayloadImportResult={inputPayloadImportResult}
       inputPayloadImportErrorDetails={inputPayloadImportErrorDetails}
       displayMissingFields={displayMissingFields}
-      isLoading={isParameterOperationPending
-        || isAwaitingAssistantResponse
-        || isRunRequestPending
-        || isRunReviewVerifying}
-      isSubmissionLocked={isJobSubmissionUncertain || hasActiveJob}
+      isLoading={isParameterEditorBusy}
+      isSubmissionLocked={isJobSubmissionUncertain}
       warnings={workflow.warnings}
       onInputTemplateChange={handleInputTemplateChange}
       onTdbFileChange={setSelectedTdbFile}

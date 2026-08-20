@@ -14,12 +14,11 @@
 | `lib/` | directory | API adapter, auth, permission, utility, server adapter | Application/Infrastructure | UI JSX를 두지 않음 |
 | `api/` | directory | Vercel Node/Python Functions | Server/HTTP | `chat.js`, `phase_calculator.py` |
 | `phase-calculator/` | directory | standalone PyCalphad 계산기 | Python domain/infrastructure | Next build와 별도 Python dependency |
-| `scripts/` | directory | 단일 회귀 검사와 browser QA 실행 | Tooling | runtime bundle에 포함하지 않음 |
 | `public/` | directory | image, texture, video, manifest 등 정적 asset | Static asset | 사용자 업로드 저장소가 아님 |
 | `docs/` | directory | 현재 프로젝트 명세 | Documentation | 구현과 함께 갱신 |
 | `.codex/ai_rule_developer/` | directory | 저장소 작업 규칙 | Governance | 프로젝트 명세가 아님 |
 | `.codex/ref_docs/` | directory | 외부/사용자 참고자료 | Reference | 생성 문서의 저장 위치가 아님 |
-| `.claude/`, `.playwright-mcp/` | directory | 로컬 browser QA 설정 | Tooling | 앱 runtime과 분리 |
+| `.claude/` | directory | Claude Code의 비-런타임 작업 설정 | Tooling | 프로젝트 계약은 루트 `docs/`가 소유 |
 | `.next/`, `node_modules/` | generated | build/cache/dependency | Generated | 직접 편집하거나 문서 계약으로 취급하지 않음 |
 
 ## App Router
@@ -151,17 +150,13 @@
 | `phase-calculator/phase_equilibrium.py` | 입력 validation, TDB normalization, PyCalphad equilibrium |
 | `phase-calculator/data/` | 독립 계산기 sample/reference TDB |
 | `phase-calculator/setup.py` | Python environment setup |
-| `phase-calculator/test_phase_equilibrium.py` | 계산기 단위 테스트 |
 | `phase-calculator/README.md` | standalone 실행 설명 |
 
 실제 `/simulation2` 가능한 상 계산은 backend TDB capabilities/preview를 입력으로 받아야 하며, `phase-calculator/data/`를 frontend API의 source of truth로 사용하지 않는다.
 
-## Tooling과 검증
+## QA
 
-| Path | 책임 |
-| --- | --- |
-| `scripts/regression-test.mjs` | 신규 기능은 전체 검사, 수정·삭제는 간소화 검사를 수행하는 단일 회귀 진입점 |
-| `scripts/run-claude-browser-qa.mjs` | Claude 기반 localhost browser QA runner |
+QA는 사람이 직접 수행한다. 저장소에는 자동 QA 전용 route, script, 설정 또는 산출물 디렉토리를 두지 않는다.
 
 ## 파일 추가/이동 시 갱신 규칙
 
