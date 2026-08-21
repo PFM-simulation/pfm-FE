@@ -100,10 +100,10 @@ export interface WorkflowState {
   jobStatus: JobStatus | null;
   /** 취소 요청은 완료 전까지 별도 transient 상태로 유지한다. */
   cancelRequested: boolean;
-  resultId: string | null;
+  /** 준비 중이거나 렌더링 중인 VTK viewer의 Result identity. 가용 Result/Explorer 선택과 분리한다. */
+  visualizationResultId: string | null;
   visualizableResultId: string | null;
   visualizationAvailability: VisualizationAvailability;
-  visualizationId: string | null;
   visualizationStatus: VisualizationStatus | null;
   stage: WorkflowStage;
   progress: number;

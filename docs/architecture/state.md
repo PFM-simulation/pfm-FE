@@ -192,7 +192,7 @@ Polling snapshot은 Job events `sync=true` → Job detail `sync=false` 순서로
 
 | From | To | Trigger | Validator | Side effect |
 | --- | --- | --- | --- | --- |
-| none | `created`/`active` | result visualization POST | completed/visualizable result | session id와 URL 저장 |
+| none | `created`/`active` | result visualization POST | completed/visualizable result | public ID를 runtime session handle로 보관 |
 | `created`/`active` | 동일 상태 유지 | session 생성 후 3초 refresh readiness polling | Trame status `initializing` | 출력 탐색과 새 field/timestep을 detail cache에 반영 |
 | `created` | `active` | upstream viewer 준비 | server response | controls 활성화 |
 | controllable | updated | field/time/view/representation control | enum/body validation | view state refresh |
@@ -201,9 +201,21 @@ Polling snapshot은 Job events `sync=true` → Job detail `sync=false` 순서로
 | export `queued` | `running` | worker 시작 | server response | progress 갱신 |
 | export `running` | terminal | 완료/실패/취소/만료 | server response | download 또는 error UI |
 
-Visualization readiness polling은 session 생성 응답의 public `visualizationId`를 target으로 삼고 selection/tab 변경과 분리해 수행한다. `/simulation2`의 `useVisualizationReadinessPolling`은 새 lifecycle마다 이전 요청을 중단하고 첫 refresh를 즉시 호출하며, 응답 전에 session/simulation/result identity가 바뀌면 늦은 응답을 폐기한다. Admin은 생성 또는 기존 매핑 재사용 응답마다 새 query generation을 열어 같은 `visualizationId`의 이전 `ready` cache가 첫 refresh 요청을 생략하지 못하게 한다. Trame refresh status가 `initializing`이면 3초 후 다시 호출하고 `ready|error`, session close, 또는 `400|401|403|404|409|422` 응답에서 중단한다. `502|503|504` 등 일시적 upstream 오류는 다음 3초 주기에 다시 시도하되 중첩 요청을 만들지 않는다. `/simulation2`는 `ready`를 받은 뒤에만 workflow visualization을 `active`로 바꾸고 direct VTK renderer를 연다.
+Visualization readiness polling은 session 생성 응답의 public `visualizationId`를 target으로 삼고 selection/tab 변경과 분리해 수행한다. `/simulation2`의 `useVisualizationSession`은 `{resultId, visualizationId}`를 하나의 runtime session handle로 `useRef`에 보관하고 create/polling/close/cleanup을 함께 소유한다. Public `visualizationId`를 `WorkflowState`, Zustand 또는 browser storage에 복제하지 않는다. 새 lifecycle마다 이전 요청을 중단하고 첫 refresh를 즉시 호출하며, 응답 전에 operation generation이나 session identity가 바뀌면 늦은 응답을 폐기한다. Admin은 생성 또는 기존 매핑 재사용 응답마다 새 query generation을 열어 같은 `visualizationId`의 이전 `ready` cache가 첫 refresh 요청을 생략하지 못하게 한다. Trame refresh status가 `initializing`이면 3초 후 다시 호출하고 `ready|error`, session close, 또는 `400|401|403|404|409|422` 응답에서 중단한다. `502|503|504` 등 일시적 upstream 오류는 다음 3초 주기에 다시 시도하되 중첩 요청을 만들지 않는다. `/simulation2`는 `ready`를 받은 뒤에만 workflow visualization을 `active`로 바꾸고 direct VTK renderer를 연다.
 
 POST create가 timeout/network failure로 끝나 resource 생성 여부를 모르면 `uncertainVisualizationCreations[resultId]`를 기록한다. 사용자가 확인/재시도하기 전에는 성공이나 실패로 단정하지 않는다.
+
+### Result/Visualization identity 소유권
+
+| Identity | Backend source | Frontend owner | 저장 방식 |
+| --- | --- | --- | --- |
+| 열 수 있는 Result | Result 목록의 `resultId` | `WorkflowState.visualizableResultId` | page `useState`, 비영속 |
+| 현재 viewer source Result | 사용자가 연 Result의 `resultId` | `WorkflowState.visualizationResultId` | page `useState`, 비영속 |
+| Result Explorer 선택 | `ResultSummary.resultId` | `selectedResultSummary`와 일치하는 detail snapshot | page `useState`, 비영속 |
+| 활성 server visualization | create 응답의 `visualizationId`와 요청 `resultId` | `useVisualizationSession` | atomic runtime handle `useRef`, 비영속 |
+| create 결과 불확실 marker | 요청 `resultId` | `usePfmDraftStore.uncertainVisualizationCreations` | Zustand `sessionStorage`; 활성 ID가 아닌 복구 marker |
+
+Job polling은 Job detail의 `resultId`를 viewer identity에 직접 쓰지 않는다. Terminal Result availability는 공유 Result 목록 snapshot으로 확인하고 `visualizableResultId`만 갱신한다. 사용자가 viewer 준비를 시작할 때만 `visualizationResultId`를 설정하며 close/error/session 전환에서 비운다.
 
 ## Draft와 browser persistence lifecycle
 

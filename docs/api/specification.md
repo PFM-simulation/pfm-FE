@@ -499,6 +499,9 @@ visualization session API로 backend 준비 상태를 확인한다. 전체 upstr
   `POST /api/v1/results/{resultId}/visualizations`를 호출한다.
 - 성공 응답의 public `visualizationId`로
   `POST /api/v1/visualizations/{visualizationId}/refresh`를 즉시 한 번 호출한다.
+- 요청 `resultId`와 응답 `visualizationId`는 `useVisualizationSession`의 단일 runtime
+  handle로만 보관한다. Public session ID는 workflow state, Zustand, `sessionStorage` 또는
+  `localStorage`에 복제하지 않는다.
 - status가 `initializing`이면 완료된 요청 뒤 3초 후 다음 refresh를 시작한다. 요청을
   중첩하지 않으며 `ready|error`에서 중단한다.
 - HTTP `400|401|403|404|409|422`는 terminal failure로 중단하고, 일시적 upstream 오류는

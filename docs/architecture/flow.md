@@ -265,7 +265,7 @@
 
 1. 공유 simulation Result 목록 snapshot에서 최신 completed result를 선택한다. Workflow availability와 Result Explorer는 이 목록을 함께 사용한다.
 2. `resultId`별 result detail은 page의 같은 in-flight request 또는 이미 선택된 detail snapshot을 Result Explorer와 visualization 진입 경로가 재사용하고 field catalog를 조회한다. 응답 전에 선택 session/simulation/result generation이 바뀌면 이전 detail은 렌더링하거나 새 workflow에 반영하지 않는다.
-3. 사용자가 시각화를 열면 선택 field, 기본 colormap/view로 `POST /results/{resultId}/visualizations`를 호출하고 public `visualizationId`를 받는다.
+3. 사용자가 시각화를 열면 선택 field, 기본 colormap/view로 `POST /results/{resultId}/visualizations`를 호출하고 public `visualizationId`를 받는다. `useVisualizationSession`이 요청 `resultId`와 응답 `visualizationId`를 atomic runtime handle로 소유하며 workflow/Zustand에는 public session ID를 복제하지 않는다.
 4. `POST /visualizations/{visualizationId}/refresh`를 즉시 호출한다. `initializing`이면 각 요청이 끝난 뒤 3초 후 다음 요청을 보내며, `ready`에서만 VTK viewer 진입을 계속한다. `error` 또는 terminal HTTP 오류면 viewer를 열지 않는다.
 5. 선택 field의 timestep metadata를 조회한다.
 6. current timestep content를 `includePieces` 조건과 함께 요청한다.

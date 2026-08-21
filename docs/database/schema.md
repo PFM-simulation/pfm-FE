@@ -69,6 +69,8 @@ Browser storage는 관계형 DB가 아니며 FK, index, unique constraint 또는
 | `state.uncertainVisualizationCreations` | object<string, PfmUncertainCreateMarker> | 예 | `{}` | result별 create 결과 불확실 marker |
 | `version` | integer | 예 | `5` | Zustand migration version |
 
+현재 viewer의 `visualizationResultId`와 backend public `visualizationId`는 이 persisted store에 저장하지 않는다. 전자는 page workflow의 비영속 view state이고, 후자는 `useVisualizationSession`의 cleanup용 runtime handle이다. Zustand에는 create 응답이 유실된 경우의 `resultId` 기반 불확실 marker만 남긴다.
+
 #### `PfmChatDraft`
 
 | Field | Type | Required | Default | 설명 |

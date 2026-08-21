@@ -165,7 +165,7 @@ UI guard는 가시성과 이동을 제어할 뿐 authorization의 보안 경계�
 
 TanStack Query는 관리자, 실험 dashboard, node monitoring처럼 cache/refetch가 필요한 server state를 담당한다. `/simulation2` workflow의 연속 전이는 page와 feature hook이 관리하고, 복구가 필요한 draft만 Zustand로 저장한다.
 
-`/simulation2`의 session/simulation 목록과 선택 simulation의 Job/Result 목록은 resource별 단일 feature fetch hook이 조회 snapshot을 소유한다. URL과 서버 응답을 workflow state로 복원하는 hydration은 mutation이나 목록 invalidation으로 취급하지 않는다. 여러 화면 소비자는 같은 snapshot을 공유하고, mutation 성공과 terminal Job 전이는 영향받은 resource owner에 한 번만 refresh를 요청한다. Result availability와 최신 Result 선택도 같은 Result 목록 snapshot에서 파생하되 terminal 확인은 현재 `jobId`에 속한 Result만 인정한다. Active simulation 선택은 Job 목록만 먼저 조회하고 초기 Result 목록은 생략하며, Job 복원은 이 hook의 같은 simulation snapshot을 기다려 사용한다. 같은 `resultId`의 detail은 page가 in-flight request와 선택 snapshot을 공유해 Result Explorer와 visualization 진입이 재사용하고, 응답 시점의 session/simulation/result identity가 바뀌었으면 화면 상태에 반영하지 않는다.
+`/simulation2`의 session/simulation 목록과 선택 simulation의 Job/Result 목록은 resource별 단일 feature fetch hook이 조회 snapshot을 소유한다. URL과 서버 응답을 workflow state로 복원하는 hydration은 mutation이나 목록 invalidation으로 취급하지 않는다. 여러 화면 소비자는 같은 snapshot을 공유하고, mutation 성공과 terminal Job 전이는 영향받은 resource owner에 한 번만 refresh를 요청한다. Result availability와 최신 Result 선택도 같은 Result 목록 snapshot에서 파생하되 terminal 확인은 현재 `jobId`에 속한 Result만 인정한다. Active simulation 선택은 Job 목록만 먼저 조회하고 초기 Result 목록은 생략하며, Job 복원은 이 hook의 같은 simulation snapshot을 기다려 사용한다. 같은 `resultId`의 detail은 page가 in-flight request와 선택 snapshot을 공유해 Result Explorer와 visualization 진입이 재사용하고, 응답 시점의 session/simulation/result identity가 바뀌었으면 화면 상태에 반영하지 않는다. Viewer용 Result identity는 `visualizableResultId`와 `visualizationResultId`로 의미를 분리하고, backend public `visualizationId`는 `useVisualizationSession`의 runtime ref 한 곳만 소유한다. 활성 ID는 Zustand나 browser storage에 저장하지 않는다.
 
 - 인증 token과 chat draft/불확실한 create marker: `sessionStorage`
 - 수동 parameter draft와 VTK cache 설정, 언어: `localStorage`
@@ -181,7 +181,7 @@ TanStack Query는 관리자, 실험 dashboard, node monitoring처럼 cache/refet
 | PFM API server | `lib/api/*` → `lib/apiClient.ts` → `/api/v1/*` | 외부 명세 기준, proxy 500/502 정규화 |
 | Lab input preview renderer | `previewSimulationInput` → `POST /api/v1/simulation-input-previews` | canonical `inputName`과 exact `actualInputName`, 실행 옵션으로 `AA_PFM_input.TXT`를 읽기 전용 렌더링; Job/file lifecycle 없음 |
 | Job monitor HTTP polling | `useJobMonitorSession.ts` → `lib/api/jobs.ts` | events/detail snapshot을 3초 간격으로 조회 |
-| Visualization readiness polling | `useVisualizationReadinessPolling.ts` → `lib/api/visualizations.ts` | session 생성 뒤 refresh를 즉시 호출하고 `initializing` 동안 3초 간격으로 순차 조회; `/simulation2`는 `ready` 뒤 result VTK renderer를 연다 |
+| Visualization session/readiness | `useVisualizationSession.ts` → `lib/api/visualizations.ts` | `{resultId, visualizationId}` runtime handle을 단일 소유하고 create 뒤 refresh를 즉시 호출; `initializing` 동안 3초 순차 조회 후 `ready`에서 result VTK renderer를 연다 |
 | Lab Job log tail | `JobLogContextPanel.tsx` → `useJobLog.ts` → `lib/api/jobs.ts` | 결과 sidebar 마지막에서 선택 Result Job을 우선해 최근 100줄을 5초 간격으로 순차 조회하고 browser storage에는 저장하지 않음 |
 | Visualization WebSocket | `lib/api/visualizations.ts` | 직접 WSS, viewer HTTP 경로와 분리 |
 | Lab health | `/api/health` | 5초 timeout, JSON object가 아니면 502 |
