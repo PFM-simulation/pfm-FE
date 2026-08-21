@@ -49,6 +49,9 @@ Public CMS read는 `lib/api/cms.ts`의 `publicApiRequest`를 사용한다. Admin
 - `hooks/useCmsAdminUser.ts`: CMS edit route의 8초 admin 확인
 - `components/pages/admin/AdminPage3.tsx`: admin query/mutation 조립과 tab URL state. Visualization 생성 또는 기존 매핑 재사용 응답마다 이전 readiness cache와 분리된 polling generation을 시작
 - `components/pages/admin/admin*Panel.tsx`: resource별 표현과 interaction
+- `components/pages/admin/adminVisualizationSessionPanel.tsx`: 실제 server `visualizationId`의
+  on-demand latest PNG/time state, Trame control, animation 결과, composite download와
+  export manifest/artifact 표시
 - `components/pages/admin/adminPolling.ts`: active Job과 Trame visualization readiness의 polling 상태/주기 정책
 - `components/pages/admin/adminUrlState.ts`: query string ↔ admin view state의 pure mapping
 
@@ -76,8 +79,8 @@ Simulation2Page
 | --- | --- |
 | `Simulation2Page.tsx` | 선택된 session/simulation/job/result/visualization을 하나의 workflow로 조정하고, Result 탭 진입 시 선택된 completed Result 또는 최신 visualizable Result의 readiness lifecycle을 시작해 결과를 viewer view state에 반영 |
 | `workflowTypes.ts` | 화면 workflow view model과 stage enum |
-| `workflowMappers.ts` | backend simulation/job status와 WS message를 workflow로 변환 |
-| `workflowHelpers.ts` | 저장 가능 조건, error/warning 표시 모델, polling 상수 |
+| `workflowMappers.ts` | backend simulation/job status를 workflow로 변환 |
+| `workflowHelpers.ts` | 저장 가능 조건, error/warning 표시 모델, monitor polling/reconnect 상수 |
 | `useChatSessions.ts` | session 목록, pagination과 mutation reconciliation의 단일 조회 owner |
 | `useSimulationList.ts` | sidebar용 simulation summary catalog와 pagination의 단일 조회 owner |
 | `useSimulationJobResults.ts` | 선택 simulation의 Job/Result 목록 단일 owner. Active simulation 선택에서는 초기 Result 조회를 생략하고, Job 복원·목록 UI가 같은 Job snapshot을 사용하며, terminal availability는 같은 Result snapshot에서 현재 Job ID에 속한 completed Result로만 판정 |
@@ -107,6 +110,7 @@ Simulation2Page
 | --- | --- |
 | `components/simulation/results/**` | result/field/file 탐색과 선택. 전달받은 동일 result detail snapshot 또는 in-flight request를 재사용 |
 | `vtkResultDataSource.ts` | viewer가 소비하는 result API facade |
+| `lib/api/visualizationContentChunks.ts` | 일반/파생 result content manifest 검증, 모든 chunk 병렬 조회, chunk 번호별 byte range 순서 검증과 PVTR/VTR 복원 |
 | `useVtkTimestepCache.ts` | timestep 선택 복원, window, fetch/prefetch, failure retention |
 | `VtkRequestCache.tsx` | root/piece request byte-LRU provider |
 | `VtkResultViewer.tsx` | vtk.js scene lifecycle과 도구 orchestration |

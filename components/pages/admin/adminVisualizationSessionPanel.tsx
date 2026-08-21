@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import Image from 'next/image';
 import {
   AlertCircle,
   Download,
@@ -19,13 +20,16 @@ import { Label } from '@/components/ui/label';
 import { AdminErrorDescription } from '@/components/pages/admin/adminSharedPresenters';
 import {
   VISUALIZATION_CAMERA_PRESETS,
-  VISUALIZATION_EXPORT_TYPES,
   VISUALIZATION_REPRESENTATIONS,
   VISUALIZATION_SCALAR_RANGE_MODES,
   isTerminalVisualizationExportStatus,
   type VisualizationCameraPreset,
+  type CreateVisualizationAnimationResponse,
   type VisualizationExportJob,
+  type VisualizationExportManifest,
+  type VisualizationLatestFrameResponse,
   type VisualizationTimeAction,
+  type VisualizationTimeStateResponse,
   type VisualizationViewState,
 } from '@/lib/api/visualizations';
 
@@ -35,7 +39,7 @@ export interface VisualizationRepresentationFormValues {
   scalarRangeMode: string;
   scalarRangeMin: string;
   scalarRangeMax: string;
-  logScale: boolean;
+  logScale: '' | 'true' | 'false';
 }
 
 export interface VisualizationExportFormValues {
@@ -47,71 +51,130 @@ export interface VisualizationExportFormValues {
   stride: string;
 }
 
-interface PendingState {
+export interface VisualizationCompositeFormValues {
+  fieldNames: string[];
+  columns: string;
+  width: string;
+  height: string;
+  transparent: boolean;
+}
+
+interface PendingState<T = never> {
+  data?: T;
   error: unknown;
   isError: boolean;
   isPending: boolean;
 }
 
+interface ReadState<T> {
+  data?: T;
+  error: unknown;
+  isError: boolean;
+  isFetching: boolean;
+}
+
 interface AdminVisualizationSessionPanelProps {
   visualizationId: string;
   isControllable: boolean;
-  viewState: {
-    data?: VisualizationViewState;
-    error: unknown;
-    isError: boolean;
-    isFetching: boolean;
-  };
+  availableFields: string[];
+  viewState: ReadState<VisualizationViewState>;
+  latestFrame: ReadState<VisualizationLatestFrameResponse>;
+  timeState: ReadState<VisualizationTimeStateResponse>;
+  exportJobId: string | null;
   exportJob: VisualizationExportJob | null;
+  exportStatusErrorMessage: string | null;
+  exportManifest: ReadState<VisualizationExportManifest>;
   exportCreate: PendingState;
+  exportCreationIsUncertain: boolean;
+  animationCreate: PendingState<CreateVisualizationAnimationResponse>;
+  compositeDownload: PendingState;
   representationForm: VisualizationRepresentationFormValues;
   exportForm: VisualizationExportFormValues;
+  compositeForm: VisualizationCompositeFormValues;
   isSessionActionPending: boolean;
   onRefreshSession: () => void;
   onRefreshViewState: () => void;
+  onLoadLatestFrame: () => void;
+  onLoadTimeState: () => void;
   onApplyRepresentation: () => void;
   onApplyCameraPreset: (preset: VisualizationCameraPreset, resetClippingRange: boolean) => void;
   onControlTime: (action: VisualizationTimeAction, stride: number | undefined) => void;
   onCreateAnimation: () => void;
   onRepresentationFormChange: (form: VisualizationRepresentationFormValues) => void;
   onExportFormChange: (form: VisualizationExportFormValues) => void;
+  onCompositeFormChange: (form: VisualizationCompositeFormValues) => void;
+  onDownloadComposite: () => void;
   onCreateExport: () => void;
+  onAcknowledgeExportCreation: () => void;
   onRefreshExport: () => void;
+  onLoadExportManifest: () => void;
   onCancelExport: () => void;
+  onReleaseExport: () => void;
   onDownloadExport: () => void;
   onDownloadExportFile: (relativePath: string) => void;
 }
 
 const TIME_ACTIONS: VisualizationTimeAction[] = ['first', 'previous', 'next', 'last'];
+const ADMIN_VISUALIZATION_EXPORT_TYPES = ['screenshot', 'animation'] as const;
 
 export function AdminVisualizationSessionPanel({
   visualizationId,
   isControllable,
+  availableFields,
   viewState,
+  latestFrame,
+  timeState,
+  exportJobId,
   exportJob,
+  exportStatusErrorMessage,
+  exportManifest,
   exportCreate,
+  exportCreationIsUncertain,
+  animationCreate,
+  compositeDownload,
   representationForm,
   exportForm,
+  compositeForm,
   isSessionActionPending,
   onRefreshSession,
   onRefreshViewState,
+  onLoadLatestFrame,
+  onLoadTimeState,
   onApplyRepresentation,
   onApplyCameraPreset,
   onControlTime,
   onCreateAnimation,
   onRepresentationFormChange,
   onExportFormChange,
+  onCompositeFormChange,
+  onDownloadComposite,
   onCreateExport,
+  onAcknowledgeExportCreation,
   onRefreshExport,
+  onLoadExportManifest,
   onCancelExport,
+  onReleaseExport,
   onDownloadExport,
   onDownloadExportFile,
 }: AdminVisualizationSessionPanelProps) {
   const [cameraPreset, setCameraPreset] = useState<VisualizationCameraPreset>('iso');
   const [resetClippingRange, setResetClippingRange] = useState(true);
   const [timeStride, setTimeStride] = useState('1');
-  const controlsDisabled = !isControllable || isSessionActionPending;
+  const [timeStrideError, setTimeStrideError] = useState<string | null>(null);
+  const [isReleaseConfirmationOpen, setIsReleaseConfirmationOpen] = useState(false);
+  const controlsDisabled = !isControllable
+    || isSessionActionPending
+    || viewState.isFetching
+    || timeState.isFetching
+    || animationCreate.isPending;
   const camera = viewState.data?.camera ?? null;
+  const latestFrameSource = latestFrame.data?.frame_base64
+    ? `data:image/png;base64,${latestFrame.data.frame_base64}`
+    : null;
+
+  useEffect(() => {
+    setIsReleaseConfirmationOpen(false);
+  }, [exportJobId, visualizationId]);
 
   return (
     <Card>
@@ -141,7 +204,8 @@ export function AdminVisualizationSessionPanel({
             type="button"
             variant="outline"
             size="sm"
-            disabled={!isControllable || viewState.isFetching}
+            disabled={controlsDisabled}
+            aria-busy={viewState.isFetching}
             onClick={onRefreshViewState}
           >
             {viewState.isFetching
@@ -199,6 +263,83 @@ export function AdminVisualizationSessionPanel({
             </div>
           </section>
         )}
+
+        <section aria-label="Latest server frame" className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-semibold">Latest server frame</h3>
+              <p className="text-xs text-muted-foreground">
+                Reads one current PNG snapshot on demand; this view does not poll in the background.
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={!isControllable || latestFrame.isFetching}
+              aria-busy={latestFrame.isFetching}
+              onClick={onLoadLatestFrame}
+            >
+              {latestFrame.isFetching
+                ? <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" />
+                : <RefreshCw className="mr-2 h-4 w-4" />}
+              {latestFrame.data ? 'Refresh latest frame' : 'Load latest frame'}
+            </Button>
+          </div>
+
+          {latestFrame.isError && (
+            <Alert variant="destructive">
+              <AlertCircle className="h-4 w-4" />
+              <AlertTitle>Latest frame read failed</AlertTitle>
+              <AdminErrorDescription error={latestFrame.error} />
+            </Alert>
+          )}
+
+          {latestFrame.data?.status === 'error' && (
+            <Alert variant="destructive" role="alert">
+              <AlertCircle className="h-4 w-4" />
+              <AlertTitle>Renderer could not provide a frame</AlertTitle>
+              <p>{latestFrame.data.message || 'The renderer returned an error without a message.'}</p>
+            </Alert>
+          )}
+
+          {latestFrame.data && latestFrame.data.status !== 'error' && (
+            <div className="space-y-3 rounded-md border p-3">
+              <dl className="grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-4">
+                <div><dt className="text-muted-foreground">Status</dt><dd className="font-medium">{latestFrame.data.status}</dd></div>
+                <div><dt className="text-muted-foreground">Field</dt><dd className="font-medium">{latestFrame.data.field ?? '-'}</dd></div>
+                <div>
+                  <dt className="text-muted-foreground">Timestep</dt>
+                  <dd className="font-medium">
+                    {latestFrame.data.timestep ?? '-'} / {latestFrame.data.total_timesteps ?? '-'}
+                  </dd>
+                </div>
+                <div><dt className="text-muted-foreground">New files</dt><dd className="font-medium">{latestFrame.data.new_files === null ? '-' : latestFrame.data.new_files ? 'yes' : 'no'}</dd></div>
+                <div className="sm:col-span-2 lg:col-span-4">
+                  <dt className="text-muted-foreground">Available fields</dt>
+                  <dd className="font-medium">{latestFrame.data.fields_available?.join(', ') || '-'}</dd>
+                </div>
+              </dl>
+              {latestFrameSource ? (
+                <figure className="overflow-hidden rounded-md border bg-muted/30 p-2">
+                  <Image
+                    src={latestFrameSource}
+                    alt={`Latest ${latestFrame.data.field ?? 'visualization'} frame at timestep ${latestFrame.data.timestep ?? 'unknown'}`}
+                    width={1200}
+                    height={800}
+                    unoptimized
+                    className="h-auto w-full object-contain"
+                  />
+                  <figcaption className="mt-2 text-xs text-muted-foreground">
+                    Server-rendered PNG for the selected Trame visualization.
+                  </figcaption>
+                </figure>
+              ) : (
+                <p className="text-sm text-muted-foreground">The response did not include a PNG frame.</p>
+              )}
+            </div>
+          )}
+        </section>
 
         <section aria-label="Representation controls" className="space-y-3">
           <h3 className="text-sm font-semibold">Representation</h3>
@@ -278,20 +419,22 @@ export function AdminVisualizationSessionPanel({
                 })}
               />
             </div>
-            <div className="flex items-end gap-2">
-              <label className="flex min-h-10 items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  className="h-4 w-4"
-                  disabled={controlsDisabled}
-                  checked={representationForm.logScale}
-                  onChange={(event) => onRepresentationFormChange({
-                    ...representationForm,
-                    logScale: event.target.checked,
-                  })}
-                />
-                Log scale
-              </label>
+            <div className="space-y-2">
+              <Label htmlFor="admin-viz-log-scale">Log scale</Label>
+              <select
+                id="admin-viz-log-scale"
+                disabled={controlsDisabled}
+                value={representationForm.logScale}
+                onChange={(event) => onRepresentationFormChange({
+                  ...representationForm,
+                  logScale: event.target.value as VisualizationRepresentationFormValues['logScale'],
+                })}
+                className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <option value="">unchanged</option>
+                <option value="true">enabled</option>
+                <option value="false">disabled</option>
+              </select>
             </div>
           </div>
           <Button
@@ -306,7 +449,45 @@ export function AdminVisualizationSessionPanel({
         </section>
 
         <section aria-label="Camera and time controls" className="space-y-3">
-          <h3 className="text-sm font-semibold">Camera &amp; time</h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold">Camera &amp; time</h3>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={controlsDisabled}
+              aria-busy={timeState.isFetching}
+              onClick={onLoadTimeState}
+            >
+              {timeState.isFetching
+                ? <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" />
+                : <RefreshCw className="mr-2 h-4 w-4" />}
+              {timeState.data ? 'Refresh time state' : 'Read time state'}
+            </Button>
+          </div>
+          {timeState.isError && (
+            <Alert variant="destructive">
+              <AlertCircle className="h-4 w-4" />
+              <AlertTitle>Time state read failed</AlertTitle>
+              <AdminErrorDescription error={timeState.error} />
+            </Alert>
+          )}
+          {timeState.data && (
+            <dl className="grid gap-2 rounded-md border p-3 text-sm sm:grid-cols-2 lg:grid-cols-5">
+              <div><dt className="text-muted-foreground">Mode</dt><dd className="font-medium">{timeState.data.mode}</dd></div>
+              <div><dt className="text-muted-foreground">Current</dt><dd className="font-medium">{timeState.data.current_timestep}</dd></div>
+              <div><dt className="text-muted-foreground">Total</dt><dd className="font-medium">{timeState.data.total_timesteps}</dd></div>
+              <div><dt className="text-muted-foreground">Field</dt><dd className="font-medium">{timeState.data.field}</dd></div>
+              <div>
+                <dt className="text-muted-foreground">Physical time</dt>
+                <dd className="font-medium">
+                  {timeState.data.has_physical_time
+                    ? `${timeState.data.time_values?.length ?? 0} values`
+                    : 'not available'}
+                </dd>
+              </div>
+            </dl>
+          )}
           <div className="flex flex-wrap items-end gap-3">
             <div className="space-y-2">
               <Label htmlFor="admin-viz-camera-preset">Camera preset</Label>
@@ -351,8 +532,18 @@ export function AdminVisualizationSessionPanel({
                 className="w-24"
                 disabled={controlsDisabled}
                 value={timeStride}
-                onChange={(event) => setTimeStride(event.target.value)}
+                aria-invalid={timeStrideError ? true : undefined}
+                aria-describedby={timeStrideError ? 'admin-viz-time-stride-error' : undefined}
+                onChange={(event) => {
+                  setTimeStride(event.target.value);
+                  setTimeStrideError(null);
+                }}
               />
+              {timeStrideError && (
+                <p id="admin-viz-time-stride-error" role="alert" className="text-xs text-destructive">
+                  {timeStrideError}
+                </p>
+              )}
             </div>
             {TIME_ACTIONS.map(action => (
               <Button
@@ -362,8 +553,17 @@ export function AdminVisualizationSessionPanel({
                 size="sm"
                 disabled={controlsDisabled}
                 onClick={() => {
-                  const parsedStride = Number.parseInt(timeStride, 10);
-                  onControlTime(action, Number.isFinite(parsedStride) ? parsedStride : undefined);
+                  const trimmedStride = timeStride.trim();
+                  const parsedStride = trimmedStride ? Number(trimmedStride) : undefined;
+                  if (
+                    parsedStride !== undefined
+                    && (!Number.isInteger(parsedStride) || parsedStride <= 0)
+                  ) {
+                    setTimeStrideError('Stride must be a positive integer or left blank.');
+                    return;
+                  }
+                  setTimeStrideError(null);
+                  onControlTime(action, parsedStride);
                 }}
               >
                 {action}
@@ -373,22 +573,167 @@ export function AdminVisualizationSessionPanel({
               type="button"
               variant="outline"
               size="sm"
-              disabled={controlsDisabled}
+              disabled={controlsDisabled || animationCreate.isPending}
+              aria-busy={animationCreate.isPending}
               onClick={onCreateAnimation}
             >
-              <Film className="mr-2 h-4 w-4" />
+              {animationCreate.isPending
+                ? <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" />
+                : <Film className="mr-2 h-4 w-4" />}
               Create animation
             </Button>
           </div>
+          {animationCreate.isError && (
+            <Alert variant="destructive">
+              <AlertCircle className="h-4 w-4" />
+              <AlertTitle>Animation creation failed</AlertTitle>
+              <AdminErrorDescription error={animationCreate.error} />
+            </Alert>
+          )}
+          {animationCreate.data && (
+            <div className="rounded-md border p-3 text-sm" role="status">
+              <p className="font-medium">{animationCreate.data.message}</p>
+              <p className="text-muted-foreground">
+                {animationCreate.data.total_frames} frames · fields {animationCreate.data.fields.join(', ') || '-'}
+              </p>
+            </div>
+          )}
+        </section>
+
+        <section aria-label="Composite PNG download" className="space-y-3">
+          <div>
+            <h3 className="text-sm font-semibold">Field comparison PNG</h3>
+            <p className="text-xs text-muted-foreground">
+              Select fields from this Trame session and download one server-composed image.
+            </p>
+          </div>
+          {compositeDownload.isError && (
+            <Alert variant="destructive">
+              <AlertCircle className="h-4 w-4" />
+              <AlertTitle>Composite download failed</AlertTitle>
+              <AdminErrorDescription error={compositeDownload.error} />
+            </Alert>
+          )}
+          <fieldset className="space-y-2 rounded-md border p-3" disabled={controlsDisabled}>
+            <legend className="px-1 text-sm font-medium">Fields</legend>
+            {availableFields.length > 0 ? (
+              <div className="flex flex-wrap gap-x-4 gap-y-2">
+                {availableFields.map((field, index) => {
+                  const checkboxId = `admin-viz-composite-field-${index}`;
+                  const checked = compositeForm.fieldNames.includes(field);
+                  return (
+                    <label key={checkboxId} htmlFor={checkboxId} className="flex items-center gap-2 text-sm">
+                      <input
+                        id={checkboxId}
+                        type="checkbox"
+                        className="h-4 w-4"
+                        checked={checked}
+                        onChange={(event) => onCompositeFormChange({
+                          ...compositeForm,
+                          fieldNames: event.target.checked
+                            ? [...compositeForm.fieldNames, field]
+                            : compositeForm.fieldNames.filter(value => value !== field),
+                        })}
+                      />
+                      {field}
+                    </label>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                No server fields are available for this visualization.
+              </p>
+            )}
+          </fieldset>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="space-y-2">
+              <Label htmlFor="admin-viz-composite-columns">Columns</Label>
+              <Input
+                id="admin-viz-composite-columns"
+                inputMode="numeric"
+                disabled={controlsDisabled}
+                value={compositeForm.columns}
+                placeholder="server default"
+                onChange={(event) => onCompositeFormChange({ ...compositeForm, columns: event.target.value })}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="admin-viz-composite-width">Width</Label>
+              <Input
+                id="admin-viz-composite-width"
+                inputMode="numeric"
+                disabled={controlsDisabled}
+                value={compositeForm.width}
+                placeholder="server default"
+                onChange={(event) => onCompositeFormChange({ ...compositeForm, width: event.target.value })}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="admin-viz-composite-height">Height</Label>
+              <Input
+                id="admin-viz-composite-height"
+                inputMode="numeric"
+                disabled={controlsDisabled}
+                value={compositeForm.height}
+                placeholder="server default"
+                onChange={(event) => onCompositeFormChange({ ...compositeForm, height: event.target.value })}
+              />
+            </div>
+            <label className="flex min-h-10 items-center gap-2 self-end text-sm">
+              <input
+                type="checkbox"
+                className="h-4 w-4"
+                disabled={controlsDisabled}
+                checked={compositeForm.transparent}
+                onChange={(event) => onCompositeFormChange({
+                  ...compositeForm,
+                  transparent: event.target.checked,
+                })}
+              />
+              Transparent background
+            </label>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            disabled={controlsDisabled || compositeForm.fieldNames.length === 0 || compositeDownload.isPending}
+            aria-busy={compositeDownload.isPending}
+            onClick={onDownloadComposite}
+          >
+            {compositeDownload.isPending
+              ? <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" />
+              : <Download className="mr-2 h-4 w-4" />}
+            Download composite PNG
+          </Button>
         </section>
 
         <section aria-label="Export jobs" className="space-y-3">
           <h3 className="text-sm font-semibold">Server-side export</h3>
-          {exportCreate.isError && (
+          {exportCreate.isError && !exportCreationIsUncertain && (
             <Alert variant="destructive">
               <AlertCircle className="h-4 w-4" />
               <AlertTitle>Export request failed</AlertTitle>
               <AdminErrorDescription error={exportCreate.error} />
+            </Alert>
+          )}
+          {exportCreationIsUncertain && (
+            <Alert>
+              <AlertCircle className="h-4 w-4" />
+              <AlertTitle>Export creation outcome is uncertain</AlertTitle>
+              <p className="text-sm">
+                The request timed out or lost its response, so the server may already have created a job.
+                Verify the backend state before allowing another request to avoid a duplicate export.
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="mt-2"
+                onClick={onAcknowledgeExportCreation}
+              >
+                I verified the backend state
+              </Button>
             </Alert>
           )}
           <div className="grid gap-3 md:grid-cols-3 lg:grid-cols-6">
@@ -398,10 +743,18 @@ export function AdminVisualizationSessionPanel({
                 id="admin-viz-export-type"
                 disabled={controlsDisabled}
                 value={exportForm.type}
-                onChange={(event) => onExportFormChange({ ...exportForm, type: event.target.value })}
+                onChange={(event) => onExportFormChange({
+                  ...exportForm,
+                  type: event.target.value,
+                  format: '',
+                  frameRate: '',
+                  startTimestep: '',
+                  endTimestep: '',
+                  stride: '',
+                })}
                 className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {VISUALIZATION_EXPORT_TYPES.map(type => (
+                {ADMIN_VISUALIZATION_EXPORT_TYPES.map(type => (
                   <option key={type} value={type}>{type}</option>
                 ))}
               </select>
@@ -416,52 +769,62 @@ export function AdminVisualizationSessionPanel({
                 onChange={(event) => onExportFormChange({ ...exportForm, format: event.target.value })}
               />
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="admin-viz-export-frame-rate">Frame rate</Label>
-              <Input
-                id="admin-viz-export-frame-rate"
-                disabled={controlsDisabled}
-                value={exportForm.frameRate}
-                placeholder="default"
-                onChange={(event) => onExportFormChange({ ...exportForm, frameRate: event.target.value })}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="admin-viz-export-start">Start timestep</Label>
-              <Input
-                id="admin-viz-export-start"
-                disabled={controlsDisabled}
-                value={exportForm.startTimestep}
-                placeholder="default"
-                onChange={(event) => onExportFormChange({ ...exportForm, startTimestep: event.target.value })}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="admin-viz-export-end">End timestep</Label>
-              <Input
-                id="admin-viz-export-end"
-                disabled={controlsDisabled}
-                value={exportForm.endTimestep}
-                placeholder="default"
-                onChange={(event) => onExportFormChange({ ...exportForm, endTimestep: event.target.value })}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="admin-viz-export-stride">Stride</Label>
-              <Input
-                id="admin-viz-export-stride"
-                disabled={controlsDisabled}
-                value={exportForm.stride}
-                placeholder="default"
-                onChange={(event) => onExportFormChange({ ...exportForm, stride: event.target.value })}
-              />
-            </div>
+            {exportForm.type === 'animation' && (
+              <>
+                <div className="space-y-2">
+                  <Label htmlFor="admin-viz-export-frame-rate">Frame rate</Label>
+                  <Input
+                    id="admin-viz-export-frame-rate"
+                    disabled={controlsDisabled}
+                    value={exportForm.frameRate}
+                    placeholder="default"
+                    onChange={(event) => onExportFormChange({ ...exportForm, frameRate: event.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="admin-viz-export-start">Start timestep</Label>
+                  <Input
+                    id="admin-viz-export-start"
+                    disabled={controlsDisabled}
+                    value={exportForm.startTimestep}
+                    placeholder="default"
+                    onChange={(event) => onExportFormChange({ ...exportForm, startTimestep: event.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="admin-viz-export-end">End timestep</Label>
+                  <Input
+                    id="admin-viz-export-end"
+                    disabled={controlsDisabled}
+                    value={exportForm.endTimestep}
+                    placeholder="default"
+                    onChange={(event) => onExportFormChange({ ...exportForm, endTimestep: event.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="admin-viz-export-stride">Stride</Label>
+                  <Input
+                    id="admin-viz-export-stride"
+                    disabled={controlsDisabled}
+                    value={exportForm.stride}
+                    placeholder="default"
+                    onChange={(event) => onExportFormChange({ ...exportForm, stride: event.target.value })}
+                  />
+                </div>
+              </>
+            )}
           </div>
           <div className="flex flex-wrap gap-2">
             <Button
               type="button"
               size="sm"
-              disabled={controlsDisabled || exportCreate.isPending}
+              disabled={
+                controlsDisabled
+                || exportCreate.isPending
+                || exportCreationIsUncertain
+                || !!exportJobId
+              }
+              aria-busy={exportCreate.isPending}
               onClick={onCreateExport}
             >
               {exportCreate.isPending
@@ -473,7 +836,12 @@ export function AdminVisualizationSessionPanel({
               type="button"
               variant="outline"
               size="sm"
-              disabled={!exportJob || isSessionActionPending}
+              disabled={
+                !exportJobId
+                || isSessionActionPending
+                || exportCreate.isPending
+                || exportManifest.isFetching
+              }
               onClick={onRefreshExport}
             >
               <RefreshCw className="mr-2 h-4 w-4" />
@@ -483,12 +851,124 @@ export function AdminVisualizationSessionPanel({
               type="button"
               variant="outline"
               size="sm"
-              disabled={!exportJob || isTerminalVisualizationExportStatus(exportJob.status) || isSessionActionPending}
+              disabled={
+                !exportJobId
+                || isTerminalVisualizationExportStatus(exportJob?.status)
+                || isSessionActionPending
+                || exportCreate.isPending
+                || exportManifest.isFetching
+              }
               onClick={onCancelExport}
             >
               Cancel job
             </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={
+                !exportJobId
+                || exportManifest.isFetching
+                || isSessionActionPending
+                || exportCreate.isPending
+              }
+              aria-busy={exportManifest.isFetching}
+              onClick={onLoadExportManifest}
+            >
+              {exportManifest.isFetching
+                ? <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" />
+                : <RefreshCw className="mr-2 h-4 w-4" />}
+              {exportManifest.data ? 'Refresh manifest' : 'Read manifest'}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={
+                !exportJobId
+                || !isTerminalVisualizationExportStatus(exportJob?.status)
+                || !exportManifest.data
+                || isSessionActionPending
+                || exportCreate.isPending
+                || exportManifest.isFetching
+              }
+              title={exportManifest.data
+                ? 'Release this terminal Job reference'
+                : 'Read the manifest before releasing this Job reference'}
+              onClick={() => setIsReleaseConfirmationOpen(true)}
+            >
+              Release tracked job
+            </Button>
           </div>
+
+          {exportJobId && (
+            <p className="text-xs text-muted-foreground">
+              This panel keeps one export job addressable per visualization. Finish inspecting or downloading it,
+              then release a terminal job before creating another export.
+            </p>
+          )}
+
+          {isReleaseConfirmationOpen && exportJobId && (
+            <Alert>
+              <AlertCircle className="h-4 w-4" />
+              <AlertTitle>Release the only saved export Job ID?</AlertTitle>
+              <p className="text-sm">
+                The backend has no export list endpoint. After release, this panel cannot recover Job {exportJobId}.
+                Download any required artifacts and save the ID elsewhere before continuing.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setIsReleaseConfirmationOpen(false)}
+                >
+                  Keep tracking
+                </Button>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="sm"
+                  disabled={
+                    isSessionActionPending
+                    || exportCreate.isPending
+                    || exportManifest.isFetching
+                  }
+                  onClick={() => {
+                    setIsReleaseConfirmationOpen(false);
+                    onReleaseExport();
+                  }}
+                >
+                  Release and forget ID
+                </Button>
+              </div>
+            </Alert>
+          )}
+
+          {exportManifest.isError && (
+            <Alert variant="destructive">
+              <AlertCircle className="h-4 w-4" />
+              <AlertTitle>Export manifest read failed</AlertTitle>
+              <AdminErrorDescription error={exportManifest.error} />
+            </Alert>
+          )}
+
+          {exportStatusErrorMessage && (
+            <Alert variant="destructive">
+              <AlertCircle className="h-4 w-4" />
+              <AlertTitle>Export status read failed</AlertTitle>
+              <p>{exportStatusErrorMessage}</p>
+            </Alert>
+          )}
+
+          {exportJobId && !exportJob && (
+            <div className="rounded-md border p-3 text-sm">
+              <p className="font-medium">Export job {exportJobId}</p>
+              <p className="text-muted-foreground">
+                The job was created. Refresh its status or read its manifest to continue.
+              </p>
+            </div>
+          )}
 
           {exportJob && (
             <div className="space-y-2 rounded-md border p-3 text-sm">
@@ -499,40 +979,105 @@ export function AdminVisualizationSessionPanel({
                 </Badge>
                 <span className="text-muted-foreground">
                   progress {Math.round(exportJob.progress * 100)}%
-                  {exportJob.planned_frames !== null && ` · ${exportJob.planned_frames} frames planned`}
+                  {` · ${exportJob.planned_frames} frames planned`}
                 </span>
                 {exportJob.partial && <Badge variant="secondary">partial</Badge>}
               </div>
               {exportJob.error && <p className="text-destructive">{exportJob.error}</p>}
-              {exportJob.files.length > 0 && (
-                <ul className="space-y-1">
-                  {exportJob.files.map(file => (
-                    <li key={file.relative_path} className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="min-w-0 break-all">{file.relative_path}</span>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => onDownloadExportFile(file.relative_path)}
-                      >
-                        <Download className="mr-1 h-3.5 w-3.5" />
-                        Download
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
+              {!exportManifest.data && (
+                <p className="text-muted-foreground">
+                  Read the manifest to inspect its request, logs, and canonical artifact paths before downloading.
+                </p>
               )}
+            </div>
+          )}
+
+          {exportManifest.data && (
+            <section aria-label="Export manifest details" className="space-y-3 rounded-md border p-3 text-sm">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-medium">Manifest v{exportManifest.data.manifest_version}</span>
+                <Badge variant={exportManifest.data.status === 'completed' ? 'default' : 'secondary'}>
+                  {exportManifest.data.status}
+                </Badge>
+                {exportManifest.data.partial && <Badge variant="secondary">partial</Badge>}
+                <span className="text-muted-foreground">
+                  expires {exportManifest.data.expires_at}
+                </span>
+              </div>
+              {exportManifest.data.error && (
+                <p className="text-destructive" role="alert">{exportManifest.data.error}</p>
+              )}
+
+              <div className="space-y-1">
+                <h4 className="font-medium">Request snapshot</h4>
+                <pre className="max-h-56 overflow-auto rounded bg-muted p-2 text-xs">
+                  {JSON.stringify(exportManifest.data.request, null, 2)}
+                </pre>
+              </div>
+
+              <div className="space-y-1">
+                <h4 className="font-medium">Artifacts</h4>
+                {exportManifest.data.files.length > 0 ? (
+                  <ul className="space-y-1">
+                    {exportManifest.data.files.map(file => (
+                      <li key={file.relative_path} className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="min-w-0 break-all">
+                          {file.relative_path} · {file.media_type} · {file.size_bytes} bytes
+                        </span>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          disabled={
+                            isSessionActionPending
+                            || exportCreate.isPending
+                            || exportManifest.isFetching
+                          }
+                          aria-label={`Download ${file.name}`}
+                          onClick={() => onDownloadExportFile(file.relative_path)}
+                        >
+                          <Download className="mr-1 h-3.5 w-3.5" />
+                          Download
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-muted-foreground">No artifacts are listed.</p>
+                )}
+              </div>
+
+              <div className="space-y-1">
+                <h4 className="font-medium">Logs</h4>
+                {exportManifest.data.logs.length > 0 ? (
+                  <ul className="list-disc space-y-1 pl-5">
+                    {exportManifest.data.logs.map(log => (
+                      <li key={log.relative_path} className="break-all">
+                        {log.name}: {log.relative_path}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-muted-foreground">No logs are listed.</p>
+                )}
+              </div>
+
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={exportJob.files.length === 0}
+                disabled={
+                  exportManifest.data.files.length === 0
+                  || isSessionActionPending
+                  || exportCreate.isPending
+                  || exportManifest.isFetching
+                }
                 onClick={onDownloadExport}
               >
                 <Download className="mr-2 h-4 w-4" />
-                Download all
+                Download all artifacts
               </Button>
-            </div>
+            </section>
           )}
         </section>
       </CardContent>

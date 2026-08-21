@@ -96,6 +96,7 @@ import {
   isCancellableJobStatus,
   isTerminalJobStatus,
   submitSimulationJob,
+  updateJobTitle,
   type JobSummary,
   type JobStatus,
 } from '@/lib/api/jobs';
@@ -1697,6 +1698,14 @@ export function Simulation2Page({
     toast,
     workflow.simulationId,
   ]);
+
+  const renameJobById = useCallback(async (
+    jobId: string,
+    title: string,
+  ): Promise<string> => {
+    const updated = await updateJobTitle(jobId, { title });
+    return updated.title;
+  }, []);
 
   const handleSelectResult = useCallback((result: ResultSummary) => {
     const currentVisualizationResultId = workflow.visualizationResultId
@@ -4752,6 +4761,7 @@ export function Simulation2Page({
           onSelectSession={handleSelectSession}
           onNewSession={handleNewSession}
           onCancelJob={cancelJobById}
+          onRenameJob={renameJobById}
           onDeleteSessionStarted={handleSessionDeleteStarted}
           onDeleteSessionFailed={handleSessionDeleteFailed}
           onDeletedSession={handleDeletedSession}

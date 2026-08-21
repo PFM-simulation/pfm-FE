@@ -183,11 +183,13 @@ Backend가 정확한 transition을 소유한다. UI mapping은 다음과 같다.
 
 | From | To | Trigger | Validator | Side effect |
 | --- | --- | --- | --- | --- |
-| stopped | polling | Job 선택/제출 | monitor token generation 일치 | 즉시 snapshot + 3초 timer |
-| polling | stopped | terminal + result 확인 | terminal status 안정화 | timer/token cleanup |
-| polling | replaced | 다른 Job monitor 시작 | generation 증가 | 이전 응답 무시, 새 timer 시작 |
+| stopped | connecting | Job 선택/제출 | monitor token generation 일치 | 즉시 HTTP snapshot + WebSocket 연결, 연결 전 3초 fallback |
+| connecting/fallback | streaming | WebSocket open + subscribe 전송 | socket/Job/simulation identity 일치 | 30초 HTTP safety timer |
+| streaming | fallback | WebSocket close/error | monitor token generation 일치 | 즉시 snapshot + 3초 timer, 지수 재연결 |
+| streaming/fallback | stopped | terminal + result 확인 | terminal status 안정화 | socket/timer/token cleanup |
+| any active | replaced | 다른 Job monitor 시작 | generation 증가 | 이전 응답 무시, 이전 socket/timer 정리 |
 
-Polling snapshot은 Job events `sync=true` → Job detail `sync=false` 순서로 갱신한다. Active simulation 선택 시 Job 목록 owner만 실행하고 초기 Result 목록은 생략하며, session 복원은 별도 Job 목록 요청 대신 현재 simulation과 generation이 일치하는 Job snapshot을 기다려 active/uncertain Job을 판정한다. Job이 terminal일 때 공유 Job/Result 목록 owner를 한 번 갱신하고, visualization availability는 같은 Result snapshot 중 현재 `jobId`에 속한 completed Result에서 파생한다. Active 상태에서는 불필요한 Result 목록과 최종 simulation status 조회를 생략한다. Terminal이어도 Result materialization이 늦으면 같은 owner를 통해 최대 5회 순차 확인하며 중첩 요청을 만들지 않는다. HTTP polling 오류는 3회 연속 실패 후 사용자에게 표시하되 자동 재시도를 계속한다.
+WebSocket은 현재 UI가 소비하는 `status` channel만 구독한다. Parser는 모든 공개 message의 non-empty `jobId`/`simulationId`를 검증한다. `status`/`error`는 갱신 신호이며 backend 상태 문자열이나 public error payload를 UI enum/오류 DTO로 직접 변환하지 않는다. Canonical snapshot은 Job events `sync=true` → Job detail `sync=false` 순서로 갱신하고, in-flight 중 추가 trigger는 같은 generation의 trailing snapshot 한 번으로 coalesce한다. `ping`에는 `pong`으로 응답한다. Close `1008`의 token refresh는 identity가 검증된 정상 application message 사이에서 한 번뿐이며 정상 message 없이 반복되는 `1008`과 protocol timeout `4000`은 WebSocket 재연결을 멈추고 HTTP fallback을 유지한다. 정상 message를 받으면 장기 Job의 다음 token 만료를 위해 refresh allowance와 backoff를 초기화하되 public `error` message는 초기화 근거로 쓰지 않는다. Active simulation 선택 시 Job 목록 owner만 실행하고 초기 Result 목록은 생략하며, session 복원은 별도 Job 목록 요청 대신 현재 simulation과 generation이 일치하는 Job snapshot을 기다려 active/uncertain Job을 판정한다. Job이 terminal일 때 공유 Job/Result 목록 owner를 한 번 갱신하고, visualization availability는 같은 Result snapshot 중 현재 `jobId`에 속한 completed Result에서 파생한다. Active 상태에서는 불필요한 Result 목록과 최종 simulation status 조회를 생략한다. Terminal이어도 Result materialization이 늦으면 같은 owner를 통해 최대 5회 순차 확인하며 중첩 요청을 만들지 않는다. HTTP snapshot 오류는 3회 연속 실패 후 사용자에게 표시하되 자동 재시도를 계속한다. Scalar UI가 도입되기 전에는 `scalar_data`를 수신하지 않는다.
 
 ### Visualization과 export
 
@@ -196,11 +198,13 @@ Polling snapshot은 Job events `sync=true` → Job detail `sync=false` 순서로
 | none | `created`/`active` | result visualization POST | completed/visualizable result | public ID를 runtime session handle로 보관 |
 | `created`/`active` | 동일 상태 유지 | session 생성 후 3초 refresh readiness polling | Trame status `initializing` | 출력 탐색과 새 field/timestep을 detail cache에 반영 |
 | `created` | `active` | upstream viewer 준비 | server response | controls 활성화 |
-| controllable | updated | field/time/view/representation control | enum/body validation | view state refresh |
-| `created`/`active` | `closing`/`closed` | DELETE/keepalive cleanup | current session | viewer cleanup |
+| controllable | updated | generic PATCH, time/camera/representation control | typed form + backend validation | view state refresh |
+| controllable | 동일 상태 유지 | 사용자 latest/time read | visualization ID 일치 | PNG/metadata 또는 inline error 표시 |
+| controllable | 동일 상태 유지 | animation/composite action | visualization ID 일치와 HTTP 성공; payload 최종 검증은 backend | 생성 요약 표시 또는 PNG 다운로드 |
+| `created`/`active` | `closing`/`closed` | DELETE | current session | viewer cleanup |
 | any non-terminal | `failed` | upstream error | server response | error 표시 |
 | export `queued` | `running` | worker 시작 | server response | progress 갱신 |
-| export `running` | terminal | 완료/실패/취소/만료 | server response | download 또는 error UI |
+| export `running` | terminal | 완료/실패/취소/만료 | server response | manifest 확인 후 download 또는 error UI |
 
 Visualization readiness polling은 session 생성 응답의 public `visualizationId`를 target으로 삼는다. `/simulation2`는 Result 탭이 활성화되고 준비된 viewer가 없으면 현재 선택된 completed Result를, 선택이 없으면 최신 visualizable Result를 대상으로 readiness lifecycle을 자동 시작한다. 같은 Result 탭 체류 중에는 result별 create를 한 번만 시도하고, 탭을 나갔다가 다시 들어오면 새 사용자 진입으로 보아 다시 준비할 수 있다. 사용자가 다른 Result를 선택하면 이전 result의 준비 요청과 runtime session을 cleanup하고 새 선택을 다음 target으로 사용한다. `useVisualizationSession`은 `{resultId, visualizationId}`를 하나의 runtime session handle로 `useRef`에 보관하고 create/polling/cancel/close/cleanup을 함께 소유한다. Public `visualizationId`를 `WorkflowState`, Zustand 또는 browser storage에 복제하지 않는다. 새 lifecycle마다 이전 HTTP 요청까지 AbortSignal로 중단하고 첫 refresh를 즉시 호출하며, 응답 전에 operation generation이나 session identity가 바뀌면 늦은 응답을 폐기한다. Create/delete/refresh client timeout은 각각 30/10/15초이고 refresh proxy timeout은 30초다. Admin은 생성 또는 기존 매핑 재사용 응답마다 새 query generation을 열어 같은 `visualizationId`의 이전 `ready` cache가 첫 refresh 요청을 생략하지 못하게 하며 background tab에서도 readiness interval을 유지한다. Trame refresh status가 `initializing`이면 3초 후 다시 호출하고 `ready|error`, session close, 또는 `400|401|403|404|409|422` 응답에서 중단한다. `502|503|504` 등 일시적 upstream 오류는 UI phase를 `retrying`으로 표시하고 다음 3초 주기에 다시 시도하되 중첩 요청을 만들지 않는다. `/simulation2`는 `ready`를 받은 뒤에만 workflow visualization을 `active`로 바꾸며, 자동 준비는 Result Explorer를 강제로 Visualization 하위 탭으로 전환하지 않는다.
 
@@ -220,7 +224,7 @@ Job polling은 Job detail의 `resultId`를 viewer identity에 직접 쓰지 않�
 
 ## Draft와 browser persistence lifecycle
 
-### `pfm-draft-store-v1` (`sessionStorage`, version 5)
+### `pfm-draft-store-v1` (`sessionStorage`, version 7)
 
 - chat input: session ID별 저장, 새 session은 `__new-chat-session__`
 - recent simulation file: `POST /simulation-input-previews`가 렌더링한
@@ -228,7 +232,9 @@ Job polling은 Job detail의 `resultId`를 viewer identity에 직접 쓰지 않�
 - recent content: 길이 1 MiB 이하만 원문 저장, 초과하면 metadata/길이만 저장
 - uncertain Job submission: simulation ID와 요청 전 known Job IDs
 - uncertain visualization create: result ID
-- TTL: 12시간; cleanup action 실행 시 만료 chat/recent file 제거
+- uncertain visualization export create: visualization ID
+- tracked visualization export Job reference: visualization ID → export Job ID
+- TTL: chat input/recent file만 12시간; 불확실 marker와 export reference는 시간으로 결과를 확정하지 않고 reconciliation/사용자 확인/terminal release/reset에서 제거
 
 수동 parameter의 `inputFileContent`는 저장된 canonical snapshot과 현재 TDB에서
 렌더링한 transient `AA_PFM_input.TXT` 원문이다. 편집 또는 TDB 변경 시 즉시
@@ -271,7 +277,7 @@ refresh key를 증가시켜 최신 Simulation 상세 반영과 함께 renderer�
 | 공통 error/422 normalization | `lib/apiClient.ts` |
 | manual parameter 저장 가능 status | `workflowHelpers.ts` + backend 409 |
 | Job terminal 상태 역행 차단 | `workflowMappers.ts`, monitor hook |
-| WS message identity | `workflowMappers.ts` |
+| WS message identity | `lib/api/jobs.ts` + `useJobMonitorSession.ts` |
 | phase request/TDB consistency | Python `phase_equilibrium.py` |
 | route visibility | auth/permission guard |
 | form required field/focus | 해당 form component |

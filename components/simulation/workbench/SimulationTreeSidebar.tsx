@@ -79,7 +79,7 @@ interface SimulationTreeSidebarProps {
     jobId: string,
     simulationId?: string,
   ) => boolean | void | Promise<boolean | void>;
-  onRenameJob?: (jobId: string, title: string) => Promise<void>;
+  onRenameJob?: (jobId: string, title: string, simulationId: string) => Promise<string>;
   onDeleteSessionStarted?: (session: ChatSessionSummary) => void;
   onDeleteSessionFailed?: (session: ChatSessionSummary) => void;
   onDeletedSession?: (
@@ -299,6 +299,7 @@ function SimulationTreeSidebarContent({
     error: jobError,
     loading: jobsLoading,
     refresh: refreshJobs,
+    refreshJobsAfterMutation,
   } = jobResults;
 
   useEffect(() => {
@@ -375,6 +376,37 @@ function SimulationTreeSidebarContent({
     ) return;
     await loadJobsForSimulation(simulationId, { force: true });
   }, [loadJobsForSimulation, onCancelJob]);
+
+  const renameJobForSimulation = useCallback(async (
+    jobId: string,
+    title: string,
+    simulationId: string,
+  ) => {
+    if (!onRenameJob) return;
+
+    const canonicalTitle = await onRenameJob(jobId, title, simulationId);
+    setJobsBySimulationId(current => {
+      const simulationJobs = current[simulationId];
+      if (!simulationJobs?.some(job => job.jobId === jobId)) return current;
+      return {
+        ...current,
+        [simulationId]: simulationJobs.map(job => (
+          job.jobId === jobId ? { ...job, title: canonicalTitle } : job
+        )),
+      };
+    });
+    if (simulationId === currentSimulationIdRef.current) {
+      try {
+        await refreshJobsAfterMutation(`rename:${simulationId}:${jobId}`);
+      } catch {
+        // PATCH already succeeded and the canonical title is visible above.
+        // The shared Job list owner exposes its own refresh error separately.
+      }
+      return;
+    }
+
+    await loadJobsForSimulation(simulationId, { force: true });
+  }, [loadJobsForSimulation, onRenameJob, refreshJobsAfterMutation]);
 
   useEffect(() => {
     const previousSimulationId = jobResultsSimulationIdRef.current;
@@ -835,7 +867,7 @@ function SimulationTreeSidebarContent({
                           actionsDisabled={actionsDisabled}
                           onJobPageChange={setJobPage}
                           onCancelJob={cancelJobForSimulation}
-                          onRenameJob={onRenameJob}
+                          onRenameJob={onRenameJob ? renameJobForSimulation : undefined}
                         />
                       ) : (
                         <p className="px-2 py-2 text-xs text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.sidebar.noSimulation')}</p>
@@ -902,7 +934,7 @@ function SimulationTreeJobs({
   actionsDisabled: boolean;
   onJobPageChange: (simulationId: string, page: number) => void;
   onCancelJob: (jobId: string, simulationId: string) => void;
-  onRenameJob?: (jobId: string, title: string) => Promise<void>;
+  onRenameJob?: (jobId: string, title: string, simulationId: string) => Promise<void>;
 }) {
   const { language, t } = useOptionalLanguage();
   const totalJobPages = Math.max(1, Math.ceil(simulation.jobs.length / JOB_TREE_PAGE_SIZE));
@@ -983,7 +1015,7 @@ function SimulationTreeJob({
   active: boolean;
   actionsDisabled: boolean;
   onCancelJob: (jobId: string, simulationId: string) => void;
-  onRenameJob?: (jobId: string, title: string) => Promise<void>;
+  onRenameJob?: (jobId: string, title: string, simulationId: string) => Promise<void>;
 }) {
   const { t } = useOptionalLanguage();
   const meta = JOB_STATUS_META[job.status];
@@ -993,7 +1025,14 @@ function SimulationTreeJob({
   const [titleDraft, setTitleDraft] = useState(job.title);
   const [isSavingTitle, setIsSavingTitle] = useState(false);
   const [renameError, setRenameError] = useState<string | null>(null);
+  const renameButtonRef = useRef<HTMLButtonElement | null>(null);
+  const shouldRestoreRenameFocusRef = useRef(false);
   const renameErrorId = `job-rename-error-${job.id}`;
+
+  const finishJobRename = () => {
+    shouldRestoreRenameFocusRef.current = true;
+    setIsEditingTitle(false);
+  };
 
   const startJobRename = () => {
     setTitleDraft(job.title);
@@ -1002,7 +1041,7 @@ function SimulationTreeJob({
   };
 
   const cancelJobRename = () => {
-    setIsEditingTitle(false);
+    finishJobRename();
     setRenameError(null);
   };
 
@@ -1014,15 +1053,15 @@ function SimulationTreeJob({
       return;
     }
     if (nextTitle === job.title) {
-      setIsEditingTitle(false);
+      finishJobRename();
       return;
     }
 
     setIsSavingTitle(true);
     setRenameError(null);
     try {
-      await onRenameJob(job.id, nextTitle);
-      setIsEditingTitle(false);
+      await onRenameJob(job.id, nextTitle, simulationId);
+      finishJobRename();
     } catch (error) {
       setRenameError(normalizeApiError(error).userMessage);
     } finally {
@@ -1099,6 +1138,13 @@ function SimulationTreeJob({
       <StatusBadge label={meta.label} className={meta.className} />
       {onRenameJob && (
         <Button
+          ref={element => {
+            renameButtonRef.current = element;
+            if (element && shouldRestoreRenameFocusRef.current) {
+              shouldRestoreRenameFocusRef.current = false;
+              element.focus();
+            }
+          }}
           type="button"
           variant="ghost"
           size="icon"
