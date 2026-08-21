@@ -92,8 +92,9 @@
 8. `simulationDraft.draftUpdateAllowed=true`이면 linked simulation을 다시 조회해 parameter/executable/missing-field 상태를 반영하고 input preview refresh key를 증가시킨다. 이 canonical draft 변경 또는 연결 simulation identity/status의 실제 변경이 있을 때만 simulation 목록을 한 번 갱신한다. 최신 canonical parameter 반영과 같은 렌더에서 `POST /simulation-input-previews`를 다시 호출해 `AA_PFM_input.TXT` 원문을 교체한다. 이 draft 반영 단계에서는 아직 결과가 필요하지 않으므로 simulation result 목록을 조회하지 않는다.
 9. 전송 성공 시 해당 session chat input draft를 지운다.
 10. Chat panel은 사용자가 보낸 message, API 서버가 반환한 assistant message와 assistant 응답 대기만 표시한다. Workflow 오류·완료·parameter 검토 안내를 assistant message로 합성하지 않는다. Parameter 검토·수정은 Parameters tab, 새 simulation 실행은 workbench toolbar와 Parameters tab에서만 제공한다. 우측 `ChatContextPanel`에는 simulation 진행 상태와 렌더링된 `AA_PFM_input.TXT` 읽기 전용 미리보기를 표시한다.
-11. session 삭제를 확인하면 dialog를 즉시 닫고 현재 목록의 session과 total을 먼저 제거한 뒤 `DELETE /chat-sessions/{sessionId}`를 백그라운드에서 수행한다.
-12. 삭제 성공 시 현재 page를 서버 목록과 재동기화하고 active session이면 workflow와 URL을 초기화한다. 실패나 timeout이면 목록을 다시 조회해 실제 server 상태를 확인하고, 남아 있는 session을 복구한 뒤 오류를 표시한다.
+11. Job이 `submitted|pending|running`인 동안에도 Chat composer와 예시 prompt를 사용할 수 있다. Chat 입력은 현재 LLM message 요청이 처리 중일 때만 잠기며 Job monitor의 loading 상태는 채팅을 비활성화하지 않는다. LLM 응답이 `draftUpdateAllowed=false`인 경우 active Job의 stage, current step과 error 상태를 유지한다.
+12. session 삭제를 확인하면 dialog를 즉시 닫고 현재 목록의 session과 total을 먼저 제거한 뒤 `DELETE /chat-sessions/{sessionId}`를 백그라운드에서 수행한다.
+13. 삭제 성공 시 현재 page를 서버 목록과 재동기화하고 active session이면 workflow와 URL을 초기화한다. 실패나 timeout이면 목록을 다시 조회해 실제 server 상태를 확인하고, 남아 있는 session을 복구한 뒤 오류를 표시한다.
 
 - Validation: message content는 non-empty; stale outgoing sequence/selection 응답은 현재 화면을 덮지 않는다.
 - Empty state: message가 없으면 example prompt와 안내를 표시한다.
