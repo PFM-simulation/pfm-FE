@@ -265,7 +265,7 @@
 
 1. 공유 simulation Result 목록 snapshot에서 최신 completed result를 선택한다. Workflow availability와 Result Explorer는 이 목록을 함께 사용한다.
 2. `resultId`별 result detail은 page의 같은 in-flight request 또는 이미 선택된 detail snapshot을 Result Explorer와 visualization 진입 경로가 재사용하고 field catalog를 조회한다. 응답 전에 선택 session/simulation/result generation이 바뀌면 이전 detail은 렌더링하거나 새 workflow에 반영하지 않는다.
-3. 사용자가 시각화를 열면 선택 field, 기본 colormap/view로 `POST /results/{resultId}/visualizations`를 호출하고 public `visualizationId`를 받는다. `useVisualizationSession`이 요청 `resultId`와 응답 `visualizationId`를 atomic runtime handle로 소유하며 workflow/Zustand에는 public session ID를 복제하지 않는다.
+3. Result 탭에 들어왔고 준비된 viewer가 없으면 선택된 completed Result, 선택이 없으면 최신 visualizable Result를 대상으로 선택 field와 기본 colormap/view를 사용해 `POST /results/{resultId}/visualizations`를 한 번 호출하고 public `visualizationId`를 받는다. 준비 중 다른 Result를 선택하면 이전 lifecycle을 cleanup하고 새 completed Result를 target으로 시작한다. 명시적 시각화 열기 action도 같은 lifecycle을 사용한다. `useVisualizationSession`이 요청 `resultId`와 응답 `visualizationId`를 atomic runtime handle로 소유하며 workflow/Zustand에는 public session ID를 복제하지 않는다.
 4. `POST /visualizations/{visualizationId}/refresh`를 즉시 호출한다. `initializing`이면 각 요청이 끝난 뒤 3초 후 다음 요청을 보내며, `ready`에서만 VTK viewer 진입을 계속한다. 각 refresh는 15초 client timeout과 lifecycle AbortSignal을 사용한다. `error` 또는 terminal HTTP 오류면 viewer를 열지 않는다.
 5. 선택 field의 timestep metadata를 조회한다.
 6. current timestep content를 `includePieces` 조건과 함께 요청한다.
@@ -283,7 +283,7 @@
 - Empty state: result/field/timestep 없음은 각 단계의 empty UI로 표시한다. Job이 없거나 Lab 로그 파일이 없으면 로그 영역에서 각각의 안내 상태를 표시한다.
 - Error state: 준비 UI는 `creating|initializing|retrying|uncertain|failed`를 구분하고 확인 횟수와 최근 안전 오류를 표시한다. Viewer load 실패 시 마지막 정상 model을 유지하고 실패 overlay/toast를 표시한다. Job 로그의 HTTP 오류와 HTTP 200 파일 읽기 실패 variant는 정상 로그와 구분한다.
 - Permission: result owner/admin backend 규칙.
-- Retry/recovery: visualization create 결과가 불확실하면 marker와 명시적 재연결 action을 표시하고 자동 POST를 반복하지 않는다. 준비 중 취소는 실제 HTTP 요청을 abort하고 생성된 public session을 DELETE한다. 생성 응답 전 취소·로그아웃·세션 전환처럼 create request가 중단되면 불확실 marker를 보존한다. Refresh의 일시적 upstream 오류는 `retrying`으로 표시한 뒤 다음 3초 주기에 재시도한다. Viewer는 사용자의 timestep 재선택/새로고침과 cache request로 재시도하고, 로그는 활성 상태에서 완료된 요청마다 5초 뒤 순차 재조회해 느린 요청을 중첩하지 않는다.
+- Retry/recovery: visualization create 결과가 불확실하면 marker와 명시적 재연결 action을 표시하고 같은 Result 탭 체류 중에는 POST를 반복하지 않는다. Result 탭을 나갔다가 다시 들어오는 행위는 새 사용자 진입으로 처리하며 backend의 기존 mapping 재사용 계약을 통해 준비를 다시 시도할 수 있다. 준비 중 취소는 실제 HTTP 요청을 abort하고 생성된 public session을 DELETE한다. 생성 응답 전 취소·로그아웃·세션 전환처럼 create request가 중단되면 불확실 marker를 보존한다. Public ID를 받은 뒤 Refresh의 일시적 upstream 오류는 `retrying`으로 표시하고 Result 탭 하위 mode와 무관하게 다음 3초 주기에 재시도한다. Viewer는 사용자의 timestep 재선택/새로고침과 cache request로 재시도하고, 로그는 활성 상태에서 완료된 요청마다 5초 뒤 순차 재조회해 느린 요청을 중첩하지 않는다.
 - Side effects: server visualization session을 생성하고 viewer 닫기에는 DELETE, 화면/session 전환에는 keepalive cleanup을 사용한다. VTK payload와 최신 로그 tail은 browser memory에서만 유지하며 localStorage에 저장하지 않는다.
 - Related API: visualization create/refresh/delete, result detail/fields/files/timesteps/content/download, Job log
 

@@ -74,7 +74,7 @@ Simulation2Page
 
 | 모듈 | 소유 책임 |
 | --- | --- |
-| `Simulation2Page.tsx` | 선택된 session/simulation/job/result/visualization을 하나의 workflow로 조정하고 readiness 결과를 viewer view state에 반영 |
+| `Simulation2Page.tsx` | 선택된 session/simulation/job/result/visualization을 하나의 workflow로 조정하고, Result 탭 진입 시 선택된 completed Result 또는 최신 visualizable Result의 readiness lifecycle을 시작해 결과를 viewer view state에 반영 |
 | `workflowTypes.ts` | 화면 workflow view model과 stage enum |
 | `workflowMappers.ts` | backend simulation/job status와 WS message를 workflow로 변환 |
 | `workflowHelpers.ts` | 저장 가능 조건, error/warning 표시 모델, polling 상수 |
@@ -85,6 +85,7 @@ Simulation2Page
 | `useVisualizationSession.ts` | `{resultId, visualizationId}` server session handle의 단일 owner. create/refresh/delete timeout과 AbortSignal, 즉시 refresh, `initializing` 동안 3초 순차 polling, 준비 취소, terminal 오류·화면 전환 cleanup과 stale response 폐기 |
 | `ChatPanel.tsx` | chat message 입력/전송/feedback과 assistant 응답 대기 UI만 표시. Composer는 현재 LLM message 요청 중에만 잠기며 active Job monitor의 loading 상태와 독립적으로 동작 |
 | `ChatContextPanel.tsx` | 우측 sidebar에서 simulation status/events/error, rendered `AA_PFM_input.TXT` 읽기 전용 미리보기와 진행 중 작업 중지·결과 action 표시. Parameter 검토·수정과 새 simulation 실행 action은 소유하지 않음 |
+| `ResultContextPanel.tsx` | Result 탐색 sidebar에서 선택 결과 action을 표시하고, Result 탭이 자동으로 시작한 시각화 준비가 진행 중이면 준비 취소 action을 노출 |
 | `JobLogContextPanel.tsx` | 결과 탭 우측 sidebar의 마지막에서 선택 Result Job ID, 최근 Lab 로그 100줄, 전체 줄 수와 로그 없음/읽기 실패/요청 오류 상태 표시 |
 | `VisualizationContextPanel.tsx` | backend session status와 분리된 준비 단계, 확인 횟수, 최근 안전 오류, 불확실 생성 안내와 준비 취소/명시적 재연결 action 표시 |
 | `ParameterPanel.tsx` | API ordered parameter를 동적 12-category Map으로 렌더링하되 내부 phase count `NPHAT`는 숨기는 manual parameter editor, active Job 중에도 새 draft용 입력 편집, 서버 canonical phase 표시, 명시적 PyCalphad 재계산, `AA_PFM_input.txt` 선택과 변환 결과 표시 UI |

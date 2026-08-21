@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { Eye, Loader2, ScanSearch } from 'lucide-react';
+import { Eye, Loader2, ScanSearch, StopCircle } from 'lucide-react';
 
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
@@ -15,7 +15,9 @@ interface ResultContextPanelProps {
   canOpenVisualization: boolean;
   visualizationPending: boolean;
   actionsDisabled: boolean;
+  canCancelVisualizationPreparation: boolean;
   onOpenVisualization: (result: ResultSummary, preferredField?: string | null) => void;
+  onCancelVisualizationPreparation: () => void | Promise<void>;
   onShowVisualizationTab: () => void;
   jobLogPanel?: ReactNode;
 }
@@ -26,7 +28,9 @@ export function ResultContextPanel({
   canOpenVisualization,
   visualizationPending,
   actionsDisabled,
+  canCancelVisualizationPreparation,
   onOpenVisualization,
+  onCancelVisualizationPreparation,
   onShowVisualizationTab,
   jobLogPanel = null,
 }: ResultContextPanelProps) {
@@ -70,16 +74,29 @@ export function ResultContextPanel({
         </section>
 
         <section className="grid grid-cols-2 gap-2 border-t border-[var(--pfm-border,#e2e8f0)] pt-4" aria-label={t('simulation2.context.result')}>
-          <Button
-            type="button"
-            size="sm"
-            className="h-9 text-xs [@media(pointer:coarse)]:h-11"
-            disabled={!selectedResult || !canOpenVisualization || visualizationPending || actionsDisabled}
-            onClick={() => selectedResult && onOpenVisualization(selectedResult, selectedField)}
-          >
-            {visualizationPending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Eye className="mr-1.5 h-3.5 w-3.5" />}
-            {t('simulation2.open')}
-          </Button>
+          {canCancelVisualizationPreparation ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-9 border-[var(--pfm-status-warning,#a15c07)] text-xs text-[var(--pfm-status-warning,#a15c07)] [@media(pointer:coarse)]:h-11"
+              onClick={() => void onCancelVisualizationPreparation()}
+            >
+              <StopCircle className="mr-1.5 h-3.5 w-3.5" />
+              {t('simulation2.visualization.cancelPreparation')}
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              size="sm"
+              className="h-9 text-xs [@media(pointer:coarse)]:h-11"
+              disabled={!selectedResult || !canOpenVisualization || visualizationPending || actionsDisabled}
+              onClick={() => selectedResult && onOpenVisualization(selectedResult, selectedField)}
+            >
+              {visualizationPending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Eye className="mr-1.5 h-3.5 w-3.5" />}
+              {t('simulation2.open')}
+            </Button>
+          )}
           <Button
             type="button"
             variant="outline"

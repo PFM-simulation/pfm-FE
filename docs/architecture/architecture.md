@@ -182,7 +182,7 @@ TanStack Query는 관리자, 실험 dashboard, node monitoring처럼 cache/refet
 | PFM API server | `lib/api/*` → `lib/apiClient.ts` → `/api/v1/*` | 외부 명세 기준, proxy 500/502 정규화 |
 | Lab input preview renderer | `previewSimulationInput` → `POST /api/v1/simulation-input-previews` | canonical `inputName`과 exact `actualInputName`, 실행 옵션으로 `AA_PFM_input.TXT`를 읽기 전용 렌더링; Job/file lifecycle 없음 |
 | Job monitor HTTP polling | `useJobMonitorSession.ts` → `lib/api/jobs.ts` | events/detail snapshot을 3초 간격으로 조회 |
-| Visualization session/readiness | `useVisualizationSession.ts` → `lib/api/visualizations.ts` | `{resultId, visualizationId}` runtime handle을 단일 소유하고 create 뒤 refresh를 즉시 호출; create 30초, refresh 15초, delete 10초 client timeout과 AbortSignal을 적용하며 `initializing` 동안 3초 순차 조회 후 `ready`에서 result VTK renderer를 연다 |
+| Visualization session/readiness | `Simulation2Page.tsx` → `useVisualizationSession.ts` → `lib/api/visualizations.ts` | Result 탭 진입 시 선택된 completed Result 또는 최신 visualizable Result의 준비를 한 번 시작하고 `{resultId, visualizationId}` runtime handle을 단일 소유한다. Create 뒤 refresh를 즉시 호출하며 create 30초, refresh 15초, delete 10초 client timeout과 AbortSignal을 적용하고 `initializing` 동안 3초 순차 조회 후 `ready`에서 workflow를 viewer 진입 가능 상태로 전환한다 |
 | Lab Job log tail | `JobLogContextPanel.tsx` → `useJobLog.ts` → `lib/api/jobs.ts` | 결과 sidebar 마지막에서 선택 Result Job을 우선해 최근 100줄을 5초 간격으로 순차 조회하고 browser storage에는 저장하지 않음 |
 | Visualization WebSocket | `lib/api/visualizations.ts` | 직접 WSS, viewer HTTP 경로와 분리 |
 | Lab health | `/api/health` | 5초 timeout, JSON object가 아니면 502 |
