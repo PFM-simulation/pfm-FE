@@ -72,6 +72,8 @@ Browser storage는 관계형 DB가 아니며 FK, index, unique constraint 또는
 | `state.visualizationExportJobs` | object<string, PfmVisualizationExportJobReference> | 예 | `{}` | visualization별 현재 추적 중인 성공 export Job reference |
 | `version` | integer | 예 | `7` | Zustand migration version |
 
+현재 viewer의 `visualizationResultId`와 backend public `visualizationId`는 이 persisted store에 저장하지 않는다. 전자는 page workflow의 비영속 view state이고, 후자는 `useVisualizationSession`의 cleanup용 runtime handle이다. Zustand에는 timeout/network failure 또는 생성 응답 전 취소·로그아웃·세션 전환으로 create 결과를 확정할 수 없는 경우의 `resultId` 기반 불확실 marker만 남긴다.
+
 #### `PfmChatDraft`
 
 | Field | Type | Required | Default | 설명 |

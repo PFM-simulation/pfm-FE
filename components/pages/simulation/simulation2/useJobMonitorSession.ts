@@ -219,9 +219,6 @@ export function useJobMonitorSession({
             : isStaleTerminalRegression
             ? prev.progress
             : data.progress ?? prev.progress,
-          resultId: isNewJob
-            ? data.resultId
-            : data.resultId ?? prev.resultId,
           currentStep: isStaleTerminalRegression
             ? prev.currentStep
             : data.currentStep || statusLabels[newStage] || prev.currentStep,

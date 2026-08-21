@@ -43,7 +43,7 @@
 5. `next` query가 안전한 내부 경로이면 그 경로로, 아니면 `/simulation2`로 이동한다.
 6. 보호 요청은 bearer token을 첨부하고 `X-New-Access-Token`을 수신하면 access token을 교체한다.
 7. 401이면 refresh를 single-flight로 실행한 뒤 원 요청을 한 번 재시도한다.
-8. logout은 refresh token 폐기를 best-effort로 요청하고, 성공 여부와 무관하게 local token/refresh timer를 제거한 뒤 login으로 이동한다.
+8. logout은 refresh token 폐기를 best-effort로 요청하고, 성공 여부와 무관하게 local token/refresh timer를 제거한다. 현재 내부 path/query/hash가 안전하면 login `next`에 보존해 재로그인 후 같은 session으로 돌아오고, active Job snapshot이 있으면 monitor를 다시 시작해 재연결 안내를 표시한다.
 
 - Validation: 빈 credential과 form mode별 필수 field는 Login page가 먼저 확인하고 서버가 최종 검증한다.
 - Empty state: token이 없으면 login form을 그대로 표시한다.
@@ -267,24 +267,27 @@
 
 1. 공유 simulation Result 목록 snapshot에서 최신 completed result를 선택한다. Workflow availability와 Result Explorer는 이 목록을 함께 사용한다.
 2. `resultId`별 result detail은 page의 같은 in-flight request 또는 이미 선택된 detail snapshot을 Result Explorer와 visualization 진입 경로가 재사용하고 field catalog를 조회한다. 응답 전에 선택 session/simulation/result generation이 바뀌면 이전 detail은 렌더링하거나 새 workflow에 반영하지 않는다.
-3. 선택 field의 timestep metadata를 조회한다.
-4. current timestep의 content manifest를 조회해 `content_version`, `total_chunks`, 전체 byte 크기와 root/piece 범위를 확정한다.
-5. manifest의 `1..total_chunks`를 동일 `content_version`으로 모두 동시 요청하고, 각 응답의 version·chunk 번호·전체 chunk 수·`Content-Range`를 개별 검증한다.
-6. 병렬 응답을 chunk 번호 순서로 확정하고 byte range가 0부터 전체 크기까지 빈틈과 중첩 없이 연속인지 검증해 논리 stream을 조립한다.
-7. manifest의 file offset/size로 root `.pvtr`와 piece `.vtr`를 복원하고 vtk.js model로 변환한다.
-8. shared request cache와 timestep window에 저장하고 주변 timestep을 preference에 따라 prefetch한다.
-9. viewer가 field, timestep, colormap, camera, representation과 분석 도구를 렌더한다.
-10. cache가 250 MiB에 도달하면 LRU를 200 MiB 목표까지 정리한다.
+3. Result 탭에 들어왔고 준비된 viewer가 없으면 선택된 completed Result, 선택이 없으면 최신 visualizable Result를 대상으로 선택 field와 기본 colormap/view를 사용해 `POST /results/{resultId}/visualizations`를 한 번 호출하고 public `visualizationId`를 받는다. 준비 중 다른 Result를 선택하면 이전 lifecycle을 cleanup하고 새 completed Result를 target으로 시작한다. 명시적 시각화 열기 action도 같은 lifecycle을 사용한다. `useVisualizationSession`이 요청 `resultId`와 응답 `visualizationId`를 atomic runtime handle로 소유하며 workflow/Zustand에는 public session ID를 복제하지 않는다.
+4. `POST /visualizations/{visualizationId}/refresh`를 즉시 호출한다. `initializing`이면 각 요청이 끝난 뒤 3초 후 다음 요청을 보내며, `ready`에서만 VTK viewer 진입을 계속한다. 각 refresh는 15초 client timeout과 lifecycle AbortSignal을 사용한다. `error` 또는 terminal HTTP 오류면 viewer를 열지 않는다.
+5. 선택 field의 timestep metadata를 조회한다.
+6. current timestep content를 `includePieces` 조건과 함께 요청한다.
+7. 응답의 root content와 `piece_files`, `total_piece_files`, encoding/media metadata를 검증한다.
+8. root `.pvtr`와 포함된 piece `.vtr` content를 vtk.js model로 변환한다.
+9. shared request cache와 timestep window에 저장하고 주변 timestep을 preference에 따라 prefetch한다.
+10. viewer가 field, timestep, colormap, camera, representation과 분석 도구를 렌더한다.
+11. cache가 250 MiB에 도달하면 LRU를 200 MiB 목표까지 정리한다.
+12. 결과 개요 우측 sidebar는 중복된 상단 결과 header를 렌더링하지 않는다. 메타데이터와 action 다음의 마지막 `JobLogContextPanel`이 선택 Result의 Job을 우선해 `GET /jobs/{jobId}/log?lines=100`을 호출한다. 선택 Result가 없으면 현재 workflow Job, 이어서 현재 simulation의 최신 Job을 사용한다.
+13. 결과 개요가 활성화된 동안 로그 요청이 끝난 시점부터 5초 뒤 다음 tail 조회를 시작한다. 탭이나 Result/Job이 바뀌면 이전 timer와 요청을 정리한다.
 
 - Selection: pane별 timestep은 page state에 반영하며, 동일 result viewer 재마운트나 metadata 갱신은 catalog에 남아 있는 사용자 선택을 첫 timestep으로 덮어쓰지 않는다.
 
-- Validation: field/timestep/path encoding, manifest/content version, chunk header와 연속 byte range, content 전체 크기, `total_piece_files`, piece file 역할.
-- Empty state: result/field/timestep 없음은 각 단계의 empty UI로 표시한다.
-- Error state: load 실패 시 마지막 정상 model을 유지하고 실패 overlay/toast를 표시한다.
+- Validation: field/timestep/path encoding, content shape, `total_piece_files`, piece file 역할.
+- Empty state: result/field/timestep 없음은 각 단계의 empty UI로 표시한다. Job이 없거나 Lab 로그 파일이 없으면 로그 영역에서 각각의 안내 상태를 표시한다.
+- Error state: 준비 UI는 `creating|initializing|retrying|uncertain|failed`를 구분하고 확인 횟수와 최근 안전 오류를 표시한다. Viewer load 실패 시 마지막 정상 model을 유지하고 실패 overlay/toast를 표시한다. Job 로그의 HTTP 오류와 HTTP 200 파일 읽기 실패 variant는 정상 로그와 구분한다.
 - Permission: result owner/admin backend 규칙.
-- Retry/recovery: retryable chunk 실패는 chunk별 정책으로 재시도한다. 하나의 chunk가 최종 실패하면 나머지 병렬 요청을 중단하고 부분 stream을 폐기한다. snapshot 409는 새 manifest부터 최대 1회 재시작하며, 그 외에는 사용자의 timestep 재선택/새로고침으로 복구한다.
-- Side effects: browser memory cache만 변경; payload를 localStorage에 저장하지 않는다.
-- Related API: result detail/fields/files/timesteps/content/download
+- Retry/recovery: visualization create 결과가 불확실하면 marker와 명시적 재연결 action을 표시하고 같은 Result 탭 체류 중에는 POST를 반복하지 않는다. Result 탭을 나갔다가 다시 들어오는 행위는 새 사용자 진입으로 처리하며 backend의 기존 mapping 재사용 계약을 통해 준비를 다시 시도할 수 있다. 준비 중 취소는 실제 HTTP 요청을 abort하고 생성된 public session을 DELETE한다. 생성 응답 전 취소·로그아웃·세션 전환처럼 create request가 중단되면 불확실 marker를 보존한다. Public ID를 받은 뒤 Refresh의 일시적 upstream 오류는 `retrying`으로 표시하고 Result 탭 하위 mode와 무관하게 다음 3초 주기에 재시도한다. Viewer는 사용자의 timestep 재선택/새로고침과 cache request로 재시도하고, 로그는 활성 상태에서 완료된 요청마다 5초 뒤 순차 재조회해 느린 요청을 중첩하지 않는다.
+- Side effects: server visualization session을 생성하고 viewer 닫기에는 DELETE, 화면/session 전환에는 keepalive cleanup을 사용한다. VTK payload와 최신 로그 tail은 browser memory에서만 유지하며 localStorage에 저장하지 않는다.
+- Related API: visualization create/refresh/delete, result detail/fields/files/timesteps/content/download, Job log
 
 ## 11. 전기화학 전위 파생 분석
 
@@ -306,15 +309,15 @@
 
 ## 12. 관리자 Server visualization session과 export
 
-- Actor: admin
-- Entry point: `/cmsl20043`의 simulation result와 `AdminVisualizationSessionPanel`
-- Preconditions: visualizable result와 API server가 발급한 public `visualizationId`
+- Actor: user/admin
+- Entry point: `/simulation2` result visualization action 또는 visualization context/admin panel
+- Preconditions: visualizable result
 
 ### Steps
 
 1. `POST /results/{resultId}/visualizations`으로 session을 생성한다.
 2. create 결과가 불확실하면 result별 uncertain marker를 남기고 blind retry를 막는다.
-3. session 생성 성공 응답의 `visualizationId`로 `POST /visualizations/{visualizationId}/refresh`를 즉시 호출하고, Trame status가 `initializing`인 동안 3초 간격으로 polling한다. URL의 현재 visualization selection은 이 polling lifecycle을 소유하지 않는다.
+3. session 생성 성공 응답의 `visualizationId`로 이전 readiness cache와 분리된 polling generation을 시작해 `POST /visualizations/{visualizationId}/refresh`를 즉시 호출하고, Trame status가 `initializing`인 동안 3초 간격으로 polling한다. Backend가 기존 로컬 매핑을 재사용해 같은 `visualizationId`를 반환해도 새 generation은 이전 `ready` 응답을 재사용하지 않는다. Readiness query는 background tab에서도 interval을 유지한다. URL의 현재 visualization selection은 이 polling lifecycle을 소유하지 않는다.
 4. refresh가 `new_files=true`를 반환하면 `fields`와 `total_timesteps`를 해당 visualization detail cache에 반영하고, `ready|error`에서 readiness polling을 종료한다.
 5. 사용자가 명시적으로 요청할 때 view state, latest PNG와 time state를 조회한다. Latest/time은 background polling하지 않으며 응답 metadata, PNG 또는 오류를 panel에 표시한다.
 6. field/timestep/colormap/view/camera delta는 기존 generic `PATCH /visualizations/{id}` 한 경로로 전송한다. Camera preset, representation/scalar range와 time navigation만 각각의 별도 endpoint를 사용하고 specialized `/field`, `/timestep`, `/colormap`, `/view`를 중복 호출하지 않는다. Representation form은 `unchanged`를 유지하며 log scale도 사용자가 enabled/disabled를 명시한 경우에만 body에 포함한다.

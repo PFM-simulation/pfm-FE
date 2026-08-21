@@ -152,6 +152,7 @@ import {
   validateWeightFractionLiterals,
 } from './simulation2/parameterNumericDraft';
 import { useJobMonitorSession } from './simulation2/useJobMonitorSession';
+import { useVisualizationSession } from './simulation2/useVisualizationSession';
 import {
   canReplaceManualParameters,
   extractWarnings,
@@ -164,6 +165,8 @@ import {
 
 const AMBIGUOUS_CREATE_HTTP_STATUSES = new Set([408, 502, 504]);
 const LAB_SIMULATION_INPUT_FILE_NAME = 'aa_pfm_input.txt';
+const DEFAULT_SERVER_VISUALIZATION_COLORMAP = 'viridis';
+const DEFAULT_SERVER_VISUALIZATION_VIEW_ANGLE = 'xz';
 
 async function readUtf8SimulationInputFile(file: File): Promise<string> {
   const fileBytes = await file.arrayBuffer();
@@ -174,6 +177,10 @@ interface VisualizationPaneDerivedSource {
   field: string;
   resultId: string;
   timestep: number;
+}
+
+interface OpenVisualizationOptions {
+  activateVisualizationView?: boolean;
 }
 
 interface VisualizationPaneDohyenOperation {
@@ -245,10 +252,9 @@ const INITIAL_WORKFLOW: WorkflowState = {
   jobId: null,
   jobStatus: null,
   cancelRequested: false,
-  resultId: null,
+  visualizationResultId: null,
   visualizableResultId: null,
   visualizationAvailability: 'unavailable',
-  visualizationId: null,
   visualizationStatus: null,
   stage: 'idle',
   progress: 0,
@@ -364,6 +370,13 @@ export function Simulation2Page({
   const { toast } = useToast();
   const { t } = useOptionalLanguage();
   const {
+    preparationState: visualizationPreparationState,
+    cancelVisualizationPreparation,
+    cleanupVisualizationSession,
+    closeActiveVisualizationSession,
+    prepareVisualizationSession,
+  } = useVisualizationSession();
+  const {
     preferences: vtkCachePreferences,
     setInterval: setVtkCacheInterval,
     setMultiplier: setVtkCacheMultiplier,
@@ -408,6 +421,15 @@ export function Simulation2Page({
   const clearJobSubmissionUncertain = usePfmDraftStore(
     state => state.clearJobSubmissionUncertain,
   );
+  const uncertainVisualizationCreations = usePfmDraftStore(
+    state => state.uncertainVisualizationCreations,
+  );
+  const markVisualizationCreationUncertain = usePfmDraftStore(
+    state => state.markVisualizationCreationUncertain,
+  );
+  const clearVisualizationCreationUncertain = usePfmDraftStore(
+    state => state.clearVisualizationCreationUncertain,
+  );
   const cleanupExpiredDrafts = usePfmDraftStore(state => state.cleanupExpiredDrafts);
   const cleanupExpiredParameterDrafts = usePfmParameterDraftStore(
     state => state.cleanupExpiredParameterDrafts,
@@ -445,6 +467,7 @@ export function Simulation2Page({
   );
   const visualizationDetailRequestGenerationRef = useRef(0);
   const appliedResultAvailabilitySnapshotRef = useRef<string | null>(null);
+  const resultTabVisualizationPreparationAttemptRef = useRef<string | null>(null);
   const pendingActionRef = useRef<BackendAction | null>(null);
   const backendActionGenerationRef = useRef(0);
   const outgoingMessageSequenceRef = useRef(0);
@@ -456,6 +479,7 @@ export function Simulation2Page({
     resultId: string,
     preferredField?: string | null,
     knownDetail?: ResultDetail | null,
+    options?: OpenVisualizationOptions,
   ) => Promise<ResultDetail | null>) | null>(null);
   const [editableParams, setEditableParams] = useState<EditableSimulationParameters | null>(null);
   const appliedEditableParamsRef = useRef<EditableSimulationParameters | null>(null);
@@ -535,10 +559,10 @@ export function Simulation2Page({
     Array<VisualizationPaneDohyenOperation | null>
   >([null, null, null, null]);
   const visualizationPaneDohyenOperationsRef = useRef(visualizationPaneDohyenOperations);
-  const visualizationResultIdRef = useRef(workflow.resultId);
+  const visualizationResultIdRef = useRef(workflow.visualizationResultId);
   visualizationPaneTimestepsRef.current = visualizationPaneTimesteps;
   visualizationPaneDohyenOperationsRef.current = visualizationPaneDohyenOperations;
-  visualizationResultIdRef.current = workflow.resultId;
+  visualizationResultIdRef.current = workflow.visualizationResultId;
   const [currentChatSession, setCurrentChatSession] = useState<ChatSessionSummary | null>(null);
   const [isCreateSessionDialogOpen, setIsCreateSessionDialogOpen] = useState(false);
   const [isCreatingChatSession, setIsCreatingChatSession] = useState(false);
@@ -728,6 +752,19 @@ export function Simulation2Page({
       && !!uncertainJobSubmissions[workflow.simulationId]
     )
   );
+  const visualizationRecoveryResultId = visualizationPreparationState.resultId
+    ?? workflow.visualizationResultId
+    ?? workflow.visualizableResultId;
+  const isVisualizationCreationUncertain = (
+    visualizationPreparationState.phase === 'uncertain'
+    || (
+      !!visualizationRecoveryResultId
+      && !!uncertainVisualizationCreations[visualizationRecoveryResultId]
+    )
+  );
+  const isVisualizationPreparing = visualizationPreparationState.phase === 'creating'
+    || visualizationPreparationState.phase === 'initializing'
+    || visualizationPreparationState.phase === 'retrying';
   const isBackendActionPending = pendingAction !== null
     || isJobSubmissionUncertain
     || workflow.cancelRequested;
@@ -1082,6 +1119,7 @@ export function Simulation2Page({
     if (!initialSessionId) return;
     if (workflow.chatSessionId === initialSessionId) return;
 
+    cleanupVisualizationSession();
     let cancelled = false;
     const restore = async () => {
       visualizationDetailRequestGenerationRef.current += 1;
@@ -1151,10 +1189,9 @@ export function Simulation2Page({
           simulationId: sim.simulationId,
           simulationTitle: sim.title,
           simulationStatus: sim.status,
-          resultId: null,
+          visualizationResultId: null,
           visualizableResultId: null,
           visualizationAvailability: 'checking',
-          visualizationId: null,
           visualizationStatus: null,
           parameters: sim.parameters,
           isExecutable: sim.isExecutable,
@@ -1297,6 +1334,7 @@ export function Simulation2Page({
         : prev);
       if (isActiveJobStatus(reconciledAttempt.status)) {
         startJobMonitoringRef.current?.(reconciledAttempt.jobId, pending.simulationId);
+        toast({ title: t('simulation2.job.monitorRestored') });
       }
       return;
     }
@@ -1312,22 +1350,24 @@ export function Simulation2Page({
         }
       : prev);
     startJobMonitoringRef.current?.(activeJob.jobId, pending.simulationId);
+    toast({ title: t('simulation2.job.monitorRestored') });
   }, [
     clearJobSubmissionUncertain,
     jobResults.jobsError,
     jobResults.jobsSnapshot,
     statusLabels,
     t,
+    toast,
     workflow.chatSessionId,
     workflow.simulationId,
   ]);
 
   // ---------- Session cleanup / reset (Phase 5) ----------
-  // Direct VTK visualization reads API server result content only; there is no viewer session cleanup call.
   const cleanupActiveResources = useCallback(() => {
     cleanupJobMonitorSession();
+    cleanupVisualizationSession();
     lastAssistantNoteRef.current = null;
-  }, [cleanupJobMonitorSession]);
+  }, [cleanupJobMonitorSession, cleanupVisualizationSession]);
 
   // 세션 전환 시 6개 setter + cleanup 을 한 곳으로 묶어 누수/중복 방지.
   const resetSessionState = useCallback(() => {
@@ -1668,6 +1708,34 @@ export function Simulation2Page({
   }, []);
 
   const handleSelectResult = useCallback((result: ResultSummary) => {
+    const currentVisualizationResultId = workflow.visualizationResultId
+      ?? visualizationPreparationState.resultId;
+    if (
+      currentVisualizationResultId
+      && currentVisualizationResultId !== result.resultId
+    ) {
+      visualizationDetailRequestGenerationRef.current += 1;
+      backendActionGenerationRef.current += 1;
+      pendingActionRef.current = null;
+      resultTabVisualizationPreparationAttemptRef.current = null;
+      setPendingAction(null);
+      cleanupVisualizationSession();
+      resetVisualizationViewState();
+      setWorkflow(prev => ({
+        ...prev,
+        stage: prev.stage === 'visualizing' || prev.stage === 'ready'
+          ? 'completed'
+          : prev.stage,
+        visualizationResultId: null,
+        visualizationStatus: null,
+        fieldsAvailable: [],
+        currentTimestep: 0,
+        totalTimesteps: 0,
+        error: null,
+        errorDetails: null,
+      }));
+    }
+
     setSelectedResultSummary(result);
     setSelectedResultDetail(current => (
       current?.resultId === result.resultId ? current : null
@@ -1675,12 +1743,21 @@ export function Simulation2Page({
     setSelectedResultField(null);
     setWorkbenchResultMode('explorer');
     setWorkbenchTab('results');
-  }, []);
+  }, [
+    cleanupVisualizationSession,
+    resetVisualizationViewState,
+    visualizationPreparationState.resultId,
+    workflow.visualizationResultId,
+  ]);
 
   // ---------- Open visualization for a completed result ----------
-  // Result 탭에서 사용자가 시각화 액션을 눌렀을 때 API 서버의 result content를
-  // VTK.js 뷰어가 직접 읽을 수 있도록 로컬 viewer state만 연다.
-  const openResultVisualization = useCallback(async (result: ResultSummary, preferredFieldOverride?: string | null) => {
+  // Result 탭 자동 준비와 명시적 시각화 action이 같은 readiness lifecycle을 사용한다.
+  // 자동 준비는 viewer 하위 탭을 강제로 열지 않고 server session만 ready 상태로 만든다.
+  const openResultVisualization = useCallback(async (
+    result: ResultSummary,
+    preferredFieldOverride?: string | null,
+    options: OpenVisualizationOptions = {},
+  ) => {
     if (result.status !== 'completed') return;
     const actionGeneration = beginBackendAction('open-viz');
     if (actionGeneration === null) return;
@@ -1688,9 +1765,10 @@ export function Simulation2Page({
     try {
       setWorkflow(prev => ({
         ...prev,
-        resultId: result.resultId,
+        visualizationResultId: result.resultId,
         visualizableResultId: result.resultId,
         visualizationAvailability: 'available',
+        visualizationStatus: null,
         error: null,
         errorDetails: null,
       }));
@@ -1706,12 +1784,15 @@ export function Simulation2Page({
         result.resultId,
         preferredField,
         knownDetail,
+        options,
       );
       if (!detail) return;
       setSelectedResultSummary(result);
       setSelectedResultDetail(detail);
-      setWorkbenchResultMode('visualization');
-      setWorkbenchTab('results');
+      if (options.activateVisualizationView !== false) {
+        setWorkbenchResultMode('visualization');
+        setWorkbenchTab('results');
+      }
     } finally {
       endBackendAction(actionGeneration);
     }
@@ -2137,9 +2218,9 @@ export function Simulation2Page({
     return () => {
       visualizationDetailRequestGenerationRef.current += 1;
       runOperationGenerationRef.current += 1;
-      cleanupJobMonitorSession();
+      cleanupActiveResources();
     };
-  }, [cleanupJobMonitorSession]);
+  }, [cleanupActiveResources]);
 
   // ---------- Stop / Cancel ----------
   const stopWorkflow = useCallback(async () => {
@@ -2152,11 +2233,12 @@ export function Simulation2Page({
     return cancelJobById(identity.jobId, identity.simulationId);
   }, [cancelJobById]);
 
-  // ---------- Open direct VTK visualization ----------
+  // ---------- Prepare server visualization and open direct VTK renderer ----------
   const openDirectVisualization = useCallback(async (
     resultId: string,
     preferredField: string | null = null,
     knownDetail: ResultDetail | null = null,
+    options: OpenVisualizationOptions = {},
   ): Promise<ResultDetail | null> => {
     const requestGeneration = visualizationDetailRequestGenerationRef.current + 1;
     visualizationDetailRequestGenerationRef.current = requestGeneration;
@@ -2169,7 +2251,6 @@ export function Simulation2Page({
       && sidebarWorkflowIdentityRef.current.chatSessionId === requestIdentity.chatSessionId
       && sidebarWorkflowIdentityRef.current.simulationId === requestIdentity.simulationId
     );
-
     setWorkflow(prev => ({ ...prev, stage: 'visualizing', currentStep: statusLabels.visualizing }));
     const emptyTimesteps = [null, null, null, null];
     visualizationPaneTimestepsRef.current = emptyTimesteps;
@@ -2180,6 +2261,10 @@ export function Simulation2Page({
         ? knownDetail
         : await loadResultDetail(resultId);
       if (!isCurrentRequest()) return null;
+
+      await closeActiveVisualizationSession();
+      if (!isCurrentRequest()) return null;
+
       const fieldCandidates = getResultVisualizationFields(resultDetail);
       const field = pickDefaultVisualizationField(fieldCandidates, preferredField);
       if (!field) {
@@ -2188,36 +2273,116 @@ export function Simulation2Page({
         setWorkflow(prev => ({
           ...prev,
           stage: 'completed',
+          visualizationResultId: null,
           visualizationAvailability: 'unavailable',
-          visualizationId: null,
           visualizationStatus: null,
           fieldsAvailable: [],
           error: t('simulation2.status.noVisualizableFields'),
           errorDetails: null,
           currentStep: t('simulation2.status.noVisualizableFields'),
         }));
-        return resultDetail;
+        return null;
       }
 
       setSelectedResultField(field);
       setVisualizationPaneFields([field, field, field, field]);
       setWorkflow(prev => ({
         ...prev,
-        resultId,
+        visualizationResultId: resultId,
         visualizableResultId: resultId,
         visualizationAvailability: 'available',
-        visualizationId: `direct:${resultId}`,
-        visualizationStatus: 'active',
+        visualizationStatus: null,
         fieldsAvailable: fieldCandidates,
         currentTimestep: 0,
         totalTimesteps: 0,
-        stage: 'ready',
-        currentStep: statusLabels.ready,
+        stage: 'visualizing',
+        currentStep: statusLabels.visualizing,
         error: null,
         errorDetails: null,
       }));
-      setWorkbenchResultMode('visualization');
-      setWorkbenchTab('results');
+
+      const preparation = await prepareVisualizationSession(
+        resultId,
+        {
+          field,
+          colormap: DEFAULT_SERVER_VISUALIZATION_COLORMAP,
+          viewAngle: DEFAULT_SERVER_VISUALIZATION_VIEW_ANGLE,
+        },
+        {
+          onCreateAmbiguous: () => {
+            // result 단위 marker이므로 화면/session generation이 바뀐 뒤에도 기록해야 한다.
+            markVisualizationCreationUncertain(resultId);
+          },
+          onCreated: () => {
+            if (!isCurrentRequest()) return;
+            clearVisualizationCreationUncertain(resultId);
+            setWorkflow(prev => prev.visualizationResultId === resultId
+              ? { ...prev, visualizationStatus: 'created' }
+              : prev);
+          },
+          onRefresh: (refreshResult) => {
+            if (!isCurrentRequest()) return;
+            setWorkflow(prev => prev.visualizationResultId === resultId
+              ? {
+                  ...prev,
+                  visualizationStatus: refreshResult.status === 'error' ? 'failed' : 'created',
+                  fieldsAvailable: refreshResult.fields.length > 0
+                    ? refreshResult.fields
+                    : prev.fieldsAvailable,
+                  totalTimesteps: refreshResult.total_timesteps,
+                }
+              : prev);
+          },
+        },
+      );
+      if (!preparation || !isCurrentRequest()) return null;
+      if (preparation.outcome === 'not-controllable') {
+        setWorkflow(prev => ({
+          ...prev,
+          stage: 'completed',
+          visualizationResultId: null,
+          visualizationStatus: 'failed',
+          error: '시각화 세션을 준비하지 못했습니다.',
+          errorDetails: null,
+          currentStep: '시각화 준비 실패',
+        }));
+        return null;
+      }
+
+      if (preparation.outcome === 'error') {
+        setWorkflow(prev => prev.visualizationResultId === resultId
+          ? {
+              ...prev,
+              stage: 'completed',
+              visualizationResultId: null,
+              visualizationStatus: 'failed',
+              error: '시각화 서버가 준비 중 오류를 반환했습니다.',
+              errorDetails: null,
+              currentStep: '시각화 준비 실패',
+            }
+          : prev);
+        return null;
+      }
+
+      const readiness = preparation.readiness;
+      setWorkflow(prev => prev.visualizationResultId === resultId
+        ? {
+            ...prev,
+            visualizationStatus: 'active',
+            fieldsAvailable: readiness.fields.length > 0
+              ? readiness.fields
+              : prev.fieldsAvailable,
+            totalTimesteps: readiness.total_timesteps,
+            stage: 'ready',
+            currentStep: statusLabels.ready,
+            error: null,
+            errorDetails: null,
+          }
+        : prev);
+      if (options.activateVisualizationView !== false) {
+        setWorkbenchResultMode('visualization');
+        setWorkbenchTab('results');
+      }
       return resultDetail;
     } catch (err: unknown) {
       if (!isCurrentRequest()) return null;
@@ -2225,13 +2390,24 @@ export function Simulation2Page({
       setWorkflow(prev => ({
         ...prev,
         stage: 'completed',
+        visualizationResultId: null,
+        visualizationStatus: null,
         error: `시각화 준비 실패: ${normalized.message}`,
         errorDetails: toWorkflowErrorDetails(err),
         currentStep: normalized.userTitle,
       }));
       return null;
     }
-  }, [clearVisualizationPaneDerivedState, loadResultDetail, statusLabels, t]);
+  }, [
+    clearVisualizationCreationUncertain,
+    clearVisualizationPaneDerivedState,
+    closeActiveVisualizationSession,
+    loadResultDetail,
+    markVisualizationCreationUncertain,
+    prepareVisualizationSession,
+    statusLabels,
+    t,
+  ]);
 
 
   // ---------- Mirror startJobMonitoring / direct visualization into refs ----------
@@ -2275,6 +2451,8 @@ export function Simulation2Page({
       return;
     }
 
+    cleanupVisualizationSession();
+    resetVisualizationViewState();
     setWorkflow(prev => ({
       ...prev,
       stage: 'submitting',
@@ -2282,9 +2460,10 @@ export function Simulation2Page({
       error: null,
       errorDetails: null,
       cancelRequested: false,
-      resultId: null,
+      visualizationResultId: null,
       visualizableResultId: null,
       visualizationAvailability: 'checking',
+      visualizationStatus: null,
     }));
     try {
       const data = await submitSimulationJob(simulationId, {
@@ -2302,7 +2481,6 @@ export function Simulation2Page({
       clearJobSubmissionUncertain(simulationId);
       setSelectedResultSummary(null);
       setSelectedResultDetail(null);
-      resetVisualizationViewState();
 
       setWorkflow(prev => ({
         ...prev,
@@ -2310,9 +2488,8 @@ export function Simulation2Page({
         jobId: data.jobId,
         jobStatus: data.status,
         cancelRequested: false,
-        resultId: null,
+        visualizationResultId: null,
         visualizableResultId: null,
-        visualizationId: null,
         visualizationStatus: null,
         stage: 'queued',
         progress: 0,
@@ -2478,6 +2655,7 @@ export function Simulation2Page({
     }
   }, [
     clearJobSubmissionUncertain,
+    cleanupVisualizationSession,
     jobResults.readJobs,
     markJobSubmissionUncertain,
     monitorActiveJob,
@@ -2572,6 +2750,8 @@ export function Simulation2Page({
           clearParameterDraft(simId);
           clearParameterDraft(null);
           clearRecentSimulationFile(simId);
+          cleanupVisualizationSession();
+          resetVisualizationViewState();
         }
         // Step 3: Fetch simulation details to check if executable
         const simDetail = await getSimulation(simId);
@@ -2599,10 +2779,11 @@ export function Simulation2Page({
           simulationTitle: simDetail.title,
           simulationStatus: simDetail.status,
           ...(didUpdateSimulationDraft ? {
-            resultId: null,
+            visualizationResultId: null,
             visualizableResultId: null,
             // A newly applied draft cannot have a result for this snapshot.
             visualizationAvailability: 'unavailable' as const,
+            visualizationStatus: null,
           } : {}),
           parameters: simDetail.parameters,
           isExecutable: simDetail.isExecutable,
@@ -2696,9 +2877,10 @@ export function Simulation2Page({
       simulationId: simDetail.simulationId,
       simulationTitle: simDetail.title,
       simulationStatus: simDetail.status,
-      resultId: null,
+      visualizationResultId: null,
       visualizableResultId: null,
       visualizationAvailability: 'unavailable',
+      visualizationStatus: null,
       parameters: simDetail.parameters,
       isExecutable: simDetail.isExecutable,
       missingFields: simDetail.missingFields || [],
@@ -3646,6 +3828,8 @@ export function Simulation2Page({
     clearParameterDraft(null);
     clearParameterDraft(simDetail.simulationId);
     clearRecentSimulationFile(simDetail.simulationId);
+    cleanupVisualizationSession();
+    resetVisualizationViewState();
     setWorkflow(prev => ({
       ...prev,
       chatSessionId: prev.chatSessionId ?? simDetail.chatSessionId,
@@ -3657,9 +3841,10 @@ export function Simulation2Page({
       missingFields: simDetail.missingFields || [],
       warnings: extractWarnings(simDetail),
       inputFileContent: null,
-      resultId: null,
+      visualizationResultId: null,
       visualizableResultId: null,
       visualizationAvailability: 'unavailable',
+      visualizationStatus: null,
       stage: 'draft',
       currentStep: '과거 실험 파라미터를 불러왔습니다.',
       error: null,
@@ -3668,6 +3853,8 @@ export function Simulation2Page({
   }, [
     clearParameterDraft,
     clearRecentSimulationFile,
+    cleanupVisualizationSession,
+    resetVisualizationViewState,
     workflow.chatSessionId,
   ]);
 
@@ -3792,8 +3979,8 @@ export function Simulation2Page({
 
   // ---------- Derived state ----------
   const isWorkflowActive = workflow.stage !== 'idle';
-  // 시각화 표시는 직접 VTK viewer state만 본다. 잡 stage 는 여기 영향을 주지 않는다.
-  const showVisualization = !!workflow.resultId
+  // 시각화 표시는 server readiness가 완료된 VTK viewer state만 본다. 잡 stage 는 여기 영향을 주지 않는다.
+  const showVisualization = !!workflow.visualizationResultId
     && !!selectedResultField
     && workflow.visualizationStatus === 'active';
   const activeVisualizationPaneIndex = clampVisualizationPaneIndex(
@@ -3814,11 +4001,11 @@ export function Simulation2Page({
     activeVisualizationPaneIndex
   ];
   const isSelectedPaneElectricPotentialLoading = !!selectedVisualizationDohyenOperation
-    && selectedVisualizationDohyenOperation.resultId === workflow.resultId
+    && selectedVisualizationDohyenOperation.resultId === workflow.visualizationResultId
     && selectedVisualizationDohyenOperation.timestep === selectedVisualizationTimestep;
   const isSelectedPaneElectricPotentialActive = !!selectedVisualizationDerivedSource
     && selectedVisualizationDerivedSource.field === ELECTRIC_POTENTIAL_FIELD
-    && selectedVisualizationDerivedSource.resultId === workflow.resultId
+    && selectedVisualizationDerivedSource.resultId === workflow.visualizationResultId
     && selectedVisualizationDerivedSource.timestep === selectedVisualizationTimestep
     && !isSelectedPaneElectricPotentialLoading;
 
@@ -3901,7 +4088,9 @@ export function Simulation2Page({
     && workflow.visualizationAvailability === 'available'
     && !!workflow.visualizableResultId;
   const openVizButtonTitle = canOpenViz
-    ? t('simulation2.openVisualization')
+    ? isVisualizationCreationUncertain
+      ? t('simulation2.visualization.reconnectUncertain')
+      : t('simulation2.openVisualization')
     : workflow.visualizationAvailability === 'checking'
       ? t('simulation2.visualization.checkingAvailability')
       : workflow.visualizationAvailability === 'error'
@@ -3909,17 +4098,64 @@ export function Simulation2Page({
         : t('simulation2.visualization.noCompletedResult');
 
   // ---------- Action toolbar handlers ----------
-  // 활성 VTK viewer 닫기: 서버 세션이 없으므로 로컬 state만 정리한다.
+  const cancelCurrentVisualizationPreparation = useCallback(async () => {
+    if (!isVisualizationPreparing) return;
+
+    const preparationResultId = visualizationPreparationState.resultId;
+    if (visualizationPreparationState.phase === 'creating' && preparationResultId) {
+      // 생성 응답을 받기 전에 취소하면 server 생성 여부를 확정할 수 없다.
+      markVisualizationCreationUncertain(preparationResultId);
+    }
+
+    visualizationDetailRequestGenerationRef.current += 1;
+    backendActionGenerationRef.current += 1;
+    pendingActionRef.current = null;
+    setPendingAction(null);
+
+    try {
+      await cancelVisualizationPreparation();
+      setWorkflow(prev => ({
+        ...prev,
+        stage: 'completed',
+        visualizationResultId: null,
+        visualizationStatus: null,
+        currentStep: t('simulation2.visualization.cancelled'),
+        error: null,
+        errorDetails: null,
+      }));
+    } catch (cancelError) {
+      const normalized = normalizeApiError(cancelError);
+      setWorkflow(prev => ({
+        ...prev,
+        stage: 'completed',
+        visualizationResultId: null,
+        visualizationStatus: null,
+        currentStep: normalized.userTitle,
+        error: normalized.userMessage,
+        errorDetails: toWorkflowErrorDetails(cancelError),
+      }));
+    }
+  }, [
+    cancelVisualizationPreparation,
+    isVisualizationPreparing,
+    markVisualizationCreationUncertain,
+    t,
+    visualizationPreparationState.phase,
+    visualizationPreparationState.resultId,
+  ]);
+
+  // 활성 VTK viewer와 연결된 server visualization session을 함께 종료한다.
   const closeCurrentVisualization = useCallback(async () => {
     if (!showVisualization) return;
     const actionGeneration = beginBackendAction('close-viz');
     if (actionGeneration === null) return;
 
     try {
+      await closeActiveVisualizationSession();
       resetVisualizationViewState();
       setWorkflow(prev => ({
         ...prev,
-        visualizationId: null,
+        visualizationResultId: null,
         visualizationStatus: null,
         fieldsAvailable: [],
         currentTimestep: 0,
@@ -3927,14 +4163,29 @@ export function Simulation2Page({
         error: null,
         errorDetails: null,
       }));
+    } catch (closeError) {
+      const normalized = normalizeApiError(closeError);
+      setWorkflow(prev => ({
+        ...prev,
+        error: normalized.userMessage,
+        errorDetails: toWorkflowErrorDetails(closeError),
+        currentStep: normalized.userTitle,
+      }));
     } finally {
       endBackendAction(actionGeneration);
     }
-  }, [beginBackendAction, endBackendAction, resetVisualizationViewState, showVisualization]);
+  }, [
+    beginBackendAction,
+    closeActiveVisualizationSession,
+    endBackendAction,
+    resetVisualizationViewState,
+    showVisualization,
+  ]);
 
-  // 가장 최근 완료 결과로 직접 VTK viewer 열기. 결과 목록 조회는 availability 확인에만 쓰고,
-  // 실제 표시 field는 openDirectVisualization 내부에서 result detail 기준으로 결정한다.
-  const openLatestResultVisualization = useCallback(async () => {
+  // 가장 최근 완료 결과의 server readiness를 확인한 뒤 VTK viewer를 연다.
+  const openLatestResultVisualization = useCallback(async (
+    options: OpenVisualizationOptions = {},
+  ) => {
     const resultId = workflow.visualizableResultId;
     if (!workflow.simulationId || workflow.visualizationAvailability !== 'available' || !resultId) return;
     const actionGeneration = beginBackendAction('open-viz');
@@ -3943,8 +4194,7 @@ export function Simulation2Page({
     try {
       setWorkflow(prev => ({
         ...prev,
-        resultId,
-        visualizationId: null,
+        visualizationResultId: resultId,
         visualizationStatus: null,
         fieldsAvailable: [],
         currentTimestep: 0,
@@ -3959,6 +4209,7 @@ export function Simulation2Page({
         resultId,
         null,
         knownDetail,
+        options,
       );
       if (detail) setSelectedResultDetail(detail);
     } finally {
@@ -3971,6 +4222,82 @@ export function Simulation2Page({
     workflow.visualizableResultId,
     workflow.visualizationAvailability,
     endBackendAction,
+  ]);
+
+  // Result 탭 자체를 readiness lifecycle의 진입점으로 사용한다. 같은 탭 체류 중에는
+  // result별 create를 한 번만 시작하고, public ID를 받은 뒤의 refresh 반복은 hook이 소유한다.
+  useEffect(() => {
+    if (workbenchTab !== 'results') {
+      resultTabVisualizationPreparationAttemptRef.current = null;
+      return;
+    }
+    if (isBackendActionPending || isVisualizationPreparing || showVisualization) return;
+
+    const resultSnapshot = jobResults.resultsSnapshot;
+    const currentResultItems = resultSnapshot?.simulationId === workflow.simulationId
+      ? resultSnapshot.items
+      : [];
+    const selectedCompletedResult = selectedResultSummary
+      ? currentResultItems.find(result => (
+          result.resultId === selectedResultSummary.resultId
+          && result.status === 'completed'
+        )) ?? null
+      : null;
+    const latestVisualizableResult = (
+      workflow.visualizationAvailability === 'available'
+      && workflow.visualizableResultId
+    )
+      ? currentResultItems.find(result => (
+          result.resultId === workflow.visualizableResultId
+          && result.status === 'completed'
+        )) ?? null
+      : null;
+    const preparationTarget = selectedResultSummary
+      ? selectedCompletedResult
+      : latestVisualizableResult;
+    if (!workflow.simulationId || !preparationTarget) return;
+
+    const isTargetReady = (
+      visualizationPreparationState.resultId === preparationTarget.resultId
+      && visualizationPreparationState.phase === 'ready'
+      && workflow.visualizationResultId === preparationTarget.resultId
+      && workflow.visualizationStatus === 'active'
+    );
+    if (isTargetReady) return;
+
+    const attemptKey = [
+      workflow.chatSessionId ?? 'no-session',
+      workflow.simulationId,
+      preparationTarget.resultId,
+    ].join(':');
+    if (resultTabVisualizationPreparationAttemptRef.current === attemptKey) return;
+    resultTabVisualizationPreparationAttemptRef.current = attemptKey;
+
+    const preferredField = selectedResultSummary?.resultId === preparationTarget.resultId
+      ? selectedResultField
+      : null;
+    void openResultVisualization(
+      preparationTarget,
+      preferredField,
+      { activateVisualizationView: false },
+    );
+  }, [
+    isBackendActionPending,
+    isVisualizationPreparing,
+    jobResults.resultsSnapshot,
+    openResultVisualization,
+    selectedResultField,
+    selectedResultSummary,
+    showVisualization,
+    visualizationPreparationState.phase,
+    visualizationPreparationState.resultId,
+    workbenchTab,
+    workflow.chatSessionId,
+    workflow.simulationId,
+    workflow.visualizableResultId,
+    workflow.visualizationAvailability,
+    workflow.visualizationResultId,
+    workflow.visualizationStatus,
   ]);
 
   const refreshWorkbench = useCallback(() => {
@@ -4296,7 +4623,7 @@ export function Simulation2Page({
     stopJobButtonTitle,
     isCancelJobPending: pendingAction === 'cancel-job',
     onStopWorkflow: stopWorkflow,
-    visualizationResultId: workflow.resultId,
+    visualizationResultId: workflow.visualizationResultId,
     preferExternalVisualizationTools: true,
     visualizationToolsPortalElement,
     visualizationTimestepControlsPortalElement,
@@ -4305,14 +4632,14 @@ export function Simulation2Page({
     visualizationPaneTimesteps,
     visualizationPaneFieldOverrides: visualizationPaneDerivedSources.map((source, paneIndex) => (
       source
-      && source.resultId === workflow.resultId
+      && source.resultId === workflow.visualizationResultId
       && source.timestep === visualizationPaneTimesteps[paneIndex]
         ? source.field
         : null
     )),
     visualizationPaneLoadingLabels: visualizationPaneDohyenOperations.map((operation, paneIndex) => (
       operation
-      && operation.resultId === workflow.resultId
+      && operation.resultId === workflow.visualizationResultId
       && operation.timestep === visualizationPaneTimesteps[paneIndex]
         ? t('simulation2.electricPotential.processing')
         : null
@@ -4466,7 +4793,9 @@ export function Simulation2Page({
               openVizButtonTitle={openVizButtonTitle}
               isBackendActionPending={isBackendActionPending}
               isOpenVizPending={pendingAction === 'open-viz'}
+              canCancelVisualizationPreparation={isVisualizationPreparing}
               onOpenLatestResultVisualization={openLatestResultVisualization}
+              onCancelVisualizationPreparation={cancelCurrentVisualizationPreparation}
               canCloseViz={canCloseViz}
               isCloseVizPending={pendingAction === 'close-viz'}
               onCloseCurrentVisualization={closeCurrentVisualization}
@@ -4482,12 +4811,15 @@ export function Simulation2Page({
           )}
           visualizationPanel={(
             <VisualizationContextPanel
-              resultId={workflow.resultId}
+              resultId={workflow.visualizationResultId}
               selectedField={selectedResultField}
               fieldsAvailable={workflow.fieldsAvailable}
               visualizationStatus={workflow.visualizationStatus}
+              preparationState={visualizationPreparationState}
+              isCreationUncertain={isVisualizationCreationUncertain}
               canOpenVisualization={canOpenViz}
               canCloseVisualization={canCloseViz}
+              canCancelPreparation={isVisualizationPreparing}
               openVisualizationTitle={openVizButtonTitle}
               isOpeningVisualization={pendingAction === 'open-viz'}
               isClosingVisualization={pendingAction === 'close-viz'}
@@ -4500,6 +4832,7 @@ export function Simulation2Page({
               onElectricPotentialConversionStateChange={handleElectricPotentialConversionStateChange}
               onFieldChange={handleSelectedResultFieldChange}
               onOpenVisualization={openLatestResultVisualization}
+              onCancelPreparation={cancelCurrentVisualizationPreparation}
               onCloseVisualization={closeCurrentVisualization}
               onSplitModeChange={handleVisualizationSplitModeChange}
               onShowResultExplorerTab={() => {
@@ -4517,7 +4850,9 @@ export function Simulation2Page({
               visualizationPending={pendingAction === 'open-viz'}
               canOpenVisualization={canOpenViz}
               actionsDisabled={isBackendActionPending}
+              canCancelVisualizationPreparation={isVisualizationPreparing}
               onOpenVisualization={handleOpenResultVisualization}
+              onCancelVisualizationPreparation={cancelCurrentVisualizationPreparation}
               onShowVisualizationTab={() => {
                 setWorkbenchResultMode('visualization');
                 setWorkbenchTab('results');

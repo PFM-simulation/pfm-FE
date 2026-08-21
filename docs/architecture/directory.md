@@ -116,7 +116,9 @@
 | `hooks/use-prefers-reduced-motion.ts` | motion preference |
 | `components/simulation/sessions/usePfmDraftStore.ts` | session-scoped chat/file/uncertain-create draft |
 | `components/simulation/sessions/usePfmParameterDraftStore.ts` | local persisted manual parameter draft |
-| `components/pages/simulation/simulation2/useJobMonitorSession.ts` | generation-scoped Job WebSocket + HTTP fallback monitor lifecycle |
+| `components/pages/simulation/simulation2/useJobMonitorSession.ts` | generation-scoped HTTP polling Job monitor lifecycle |
+| `components/pages/simulation/simulation2/useVisualizationSession.ts` | visualization session identity, create/close, 3초 readiness polling과 cleanup의 단일 owner |
+| `components/simulation/workbench/useJobLog.ts` | 결과 sidebar Job 로그의 5초 순차 polling과 request cancellation |
 | `components/simulation/viewer/useVtkTimestepCache.ts` | timestep window, load/prefetch, memory state |
 
 ## API와 Infrastructure modules

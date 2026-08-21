@@ -392,6 +392,7 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
 | --- | --- | --- | --- | --- |
 | 500 | `CONFIGURATION_ERROR` | PFM API base URL 설정 안내 | 없음 | base URL 두 변수 모두 비어 있음 |
 | 502 | `UPSTREAM_REQUEST_ERROR` | `PFM API request failed.` | `retryable: true` | upstream network/fetch exception |
+| 504 | `UPSTREAM_REQUEST_ERROR` | `PFM visualization refresh timed out.` | `retryable: true` | visualization refresh upstream fetch가 30초 초과 |
 
 그 외 status/error body는 upstream response다. Proxy는 upstream 4xx/5xx를 자체 오류로 다시 쓰지 않는다.
 
@@ -516,9 +517,42 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
   `lab-simulation-request.json`은 관리자용 outbound snapshot 계약이며 이 화면에
   혼용하지 않는다.
 
-API server가 export manifest의 `manifest_version`과 전체 공개 shape를 검증한 뒤 exact
-문자열 리터럴 `"1"`만 반환한다. Frontend DTO도 이를 literal로 제한해 표시하며 별도의
-runtime JSON validator를 중복 구현하지 않는다.
+### Visualization readiness adapter
+
+`/simulation2`는 결과 VTK payload를 읽기 전에 `lib/api/visualizations.ts`의 보호된
+visualization session API로 backend 준비 상태를 확인한다. 전체 upstream field/status/error
+계약은 [외부 API 서버 명세](../../.codex/ref_docs/api-server-api-specification.md)를 따른다.
+
+- Result 탭이 활성화되고 준비된 viewer가 없으면 선택한 completed Result를, 선택이 없으면 최신
+  visualizable Result를 대상으로 field와 현재 기본값 `colormap=viridis`, `viewAngle=xz`로
+  `POST /api/v1/results/{resultId}/visualizations`를 호출한다. 같은 탭 체류 중 result별 create는
+  한 번만 시작하며 Result Explorer를 Visualization 하위 탭으로 강제 전환하지 않는다. 다른
+  Result를 선택하면 이전 준비 lifecycle을 cleanup하고 새 completed Result를 target으로 사용한다.
+- 성공 응답의 public `visualizationId`로
+  `POST /api/v1/visualizations/{visualizationId}/refresh`를 즉시 한 번 호출한다.
+- 요청 `resultId`와 응답 `visualizationId`는 `useVisualizationSession`의 단일 runtime
+  handle로만 보관한다. Public session ID는 workflow state, Zustand, `sessionStorage` 또는
+  `localStorage`에 복제하지 않는다.
+- status가 `initializing`이면 완료된 요청 뒤 3초 후 다음 refresh를 시작한다. 요청을
+  중첩하지 않으며 Result 탭 하위 mode와 무관하게 `ready|error`에서 중단한다.
+- Client request timeout은 visualization create 30초, refresh 15초, delete 10초다.
+  lifecycle 취소와 화면 전환의 AbortSignal은 실제 HTTP request까지 전달하며 same-origin
+  proxy도 client abort를 upstream fetch에 전달한다. Refresh proxy는 30초에 504를 반환한다.
+- HTTP `400|401|403|404|409|422`는 terminal failure로 중단하고, 일시적 upstream 오류는
+  `retrying` UI 상태와 최근 안전 오류를 표시한 뒤 다음 3초 주기에 재시도한다.
+- `ready` 전에는 workflow visualization을 `active`로 표시하거나 direct result VTK renderer를
+  열지 않는다. `fields`와 `total_timesteps`는 workflow view state에만 반영한다.
+- 사용자가 viewer를 닫으면 DELETE를 기다리고, session 전환·새 Job 제출·unmount cleanup은
+  keepalive DELETE를 best-effort로 보낸다.
+- create timeout/network failure로 생성 여부가 불확실하면 result별 uncertain marker를 남기고
+  같은 Result 탭 체류 중에는 create POST를 반복하지 않는다. 이후 재연결 action 또는 Result 탭
+  재진입은 backend의 기존 매핑 재사용 계약을 통해 새 lifecycle로 확인한다.
+- 생성 응답 전에 사용자가 준비를 취소하거나 로그아웃·세션 전환으로 request가 중단돼도 결과를
+  확정할 수 없으므로 같은 uncertain marker를 남긴다. 생성된 public session을 이미 받은 뒤의
+  취소는 DELETE를 호출한다.
+
+Visualization export manifest adapter의 `manifest_version`은 API 계약의 exact
+문자열 리터럴 `"1"`로 취급한다. 다른 version을 현재 client shape로 가정하지 않는다.
 
 수동 parameter PUT과 historical Job input payload도 canonical `inputName`과 별도로
 required `actualInputName`을 보존한다. `actualInputName.toUpperCase()`는 `inputName`과

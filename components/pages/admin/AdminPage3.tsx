@@ -396,6 +396,7 @@ export function AdminPage3() {
   );
   const [isSessionActionPending, setIsSessionActionPending] = useState(false);
   const [visualizationReadinessTargetId, setVisualizationReadinessTargetId] = useState<string | null>(null);
+  const [visualizationReadinessGeneration, setVisualizationReadinessGeneration] = useState(0);
   const previousSimulationIdRef = useRef(selectedSimulationId);
   const selectedVisualizationIdRef = useRef(selectedVisualizationId);
   const inMemoryVisualizationExport = selectedVisualizationId
@@ -422,6 +423,15 @@ export function AdminPage3() {
   useEffect(() => {
     cleanupExpiredDrafts();
   }, [cleanupExpiredDrafts]);
+
+  /**
+   * 같은 Result의 기존 시각화 매핑이 재사용되더라도 이전 ready 캐시와 분리된
+   * readiness 조회를 즉시 시작한다.
+   */
+  const startVisualizationReadinessPolling = useCallback((visualizationId: string) => {
+    setVisualizationReadinessTargetId(visualizationId);
+    setVisualizationReadinessGeneration((current) => current + 1);
+  }, []);
 
   const accountQueryParams = useMemo(
     () => ({
@@ -534,7 +544,10 @@ export function AdminPage3() {
   });
 
   const visualizationReadinessQuery = useQuery({
-    queryKey: buildAdminQueryKeys.visualizationReadiness(visualizationReadinessTargetId || ''),
+    queryKey: [
+      ...buildAdminQueryKeys.visualizationReadiness(visualizationReadinessTargetId || ''),
+      visualizationReadinessGeneration,
+    ] as const,
     queryFn: () => refreshVisualization(visualizationReadinessTargetId || ''),
     enabled: canUseAdmin && !!visualizationReadinessTargetId,
     refetchInterval: (query) => {
@@ -545,6 +558,7 @@ export function AdminPage3() {
 
       return getAdminVisualizationReadinessRefetchInterval(query.state.data?.status);
     },
+    refetchIntervalInBackground: true,
     retry: false,
   });
   const {
@@ -598,10 +612,15 @@ export function AdminPage3() {
       || !isAdminVisualizationReadinessTerminalHttpStatus(error.status)
     ) return;
 
+    toast({
+      title: 'Visualization readiness check failed',
+      description: formatAdminError(error),
+      variant: 'destructive',
+    });
     setVisualizationReadinessTargetId((current) => (
       current === visualizationReadinessTargetId ? null : current
     ));
-  }, [visualizationReadinessQuery.error, visualizationReadinessTargetId]);
+  }, [toast, visualizationReadinessQuery.error, visualizationReadinessTargetId]);
 
   const inputPreviewMutation = useMutation({
     mutationFn: getSimulationInputPreview,
@@ -664,7 +683,7 @@ export function AdminPage3() {
       ));
       toast({ title: 'Visualization session created' });
       if (isVisualizationControllable(data.status)) {
-        setVisualizationReadinessTargetId(data.visualizationId);
+        startVisualizationReadinessPolling(data.visualizationId);
       }
       replaceQuery({ visualizationId: data.visualizationId });
       await queryClient.invalidateQueries({

@@ -10,6 +10,15 @@ import type { VisualizationStatus } from './sharedTypes';
 
 export type { VisualizationStatus } from './sharedTypes';
 
+export const VISUALIZATION_CREATE_REQUEST_TIMEOUT_MS = 30_000;
+export const VISUALIZATION_DELETE_REQUEST_TIMEOUT_MS = 10_000;
+export const VISUALIZATION_REFRESH_REQUEST_TIMEOUT_MS = 15_000;
+
+export interface VisualizationRequestOptions {
+  signal?: AbortSignal;
+  timeoutMs?: number;
+}
+
 // ── 시각화 제어 계약 값 ───────────────────────────────────────────────────────
 // 백엔드가 허용하는 값 집합이므로 API 계층이 소유하고 UI 는 이를 재노출해 사용한다.
 // 지원 외 값은 400 으로 거부된다.
@@ -376,10 +385,13 @@ export function isVisualizationControllable(
 export function createVisualization(
   resultId: string,
   body: CreateVisualizationBody,
+  options: VisualizationRequestOptions = {},
 ): Promise<CreateVisualizationResponse> {
   return apiRequest<CreateVisualizationResponse>(`/api/v1/results/${encodePathSegment(resultId)}/visualizations`, {
     method: 'POST',
     body: JSON.stringify(body),
+    signal: options.signal,
+    timeoutMs: options.timeoutMs ?? VISUALIZATION_CREATE_REQUEST_TIMEOUT_MS,
   });
 }
 
@@ -410,9 +422,12 @@ export function updateVisualization(
 
 export function deleteVisualization(
   visualizationId: string,
+  options: VisualizationRequestOptions = {},
 ): Promise<DeleteVisualizationResponse> {
   return apiRequest<DeleteVisualizationResponse>(`/api/v1/visualizations/${encodePathSegment(visualizationId)}`, {
     method: 'DELETE',
+    signal: options.signal,
+    timeoutMs: options.timeoutMs ?? VISUALIZATION_DELETE_REQUEST_TIMEOUT_MS,
   });
 }
 
@@ -425,9 +440,12 @@ function visualizationPath(visualizationId: string, suffix: string): string {
 /** 새 출력 파일을 다시 스캔한다. 실행 중 시뮬레이션의 타임스텝 증가를 감지하는 데 사용한다. */
 export function refreshVisualization(
   visualizationId: string,
+  options: VisualizationRequestOptions = {},
 ): Promise<RefreshVisualizationResponse> {
   return apiRequest<RefreshVisualizationResponse>(visualizationPath(visualizationId, '/refresh'), {
     method: 'POST',
+    signal: options.signal,
+    timeoutMs: options.timeoutMs ?? VISUALIZATION_REFRESH_REQUEST_TIMEOUT_MS,
   });
 }
 

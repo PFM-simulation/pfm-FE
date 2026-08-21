@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
 
+const VISUALIZATION_REFRESH_PROXY_TIMEOUT_MS = 30_000;
+const VISUALIZATION_REFRESH_PATH_PATTERN = /\/api\/v1\/visualizations\/[^/]+\/refresh$/;
+
 const HOP_BY_HOP_HEADERS = new Set([
   'connection',
   'content-length',
@@ -68,6 +71,23 @@ async function proxy(request: NextRequest): Promise<NextResponse> {
   const body = request.method === 'GET' || request.method === 'HEAD'
     ? undefined
     : await request.arrayBuffer();
+  const upstreamController = new AbortController();
+  let didTimeout = false;
+  let timeoutId: ReturnType<typeof setTimeout> | null = null;
+  const abortFromClient = () => upstreamController.abort(request.signal.reason);
+
+  if (request.signal.aborted) {
+    abortFromClient();
+  } else {
+    request.signal.addEventListener('abort', abortFromClient, { once: true });
+  }
+
+  if (VISUALIZATION_REFRESH_PATH_PATTERN.test(request.nextUrl.pathname)) {
+    timeoutId = setTimeout(() => {
+      didTimeout = true;
+      upstreamController.abort(new DOMException('Visualization refresh proxy timed out', 'TimeoutError'));
+    }, VISUALIZATION_REFRESH_PROXY_TIMEOUT_MS);
+  }
 
   try {
     const response = await fetch(targetUrl, {
@@ -75,6 +95,7 @@ async function proxy(request: NextRequest): Promise<NextResponse> {
       headers: createProxyRequestHeaders(request),
       body,
       redirect: 'manual',
+      signal: upstreamController.signal,
     });
 
     return new NextResponse(response.body, {
@@ -87,12 +108,17 @@ async function proxy(request: NextRequest): Promise<NextResponse> {
       {
         error: {
           code: 'UPSTREAM_REQUEST_ERROR',
-          message: 'PFM API request failed.',
+          message: didTimeout
+            ? 'PFM visualization refresh timed out.'
+            : 'PFM API request failed.',
           details: { retryable: true },
         },
       },
-      { status: 502 },
+      { status: didTimeout ? 504 : 502 },
     );
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
+    request.signal.removeEventListener('abort', abortFromClient);
   }
 }
 

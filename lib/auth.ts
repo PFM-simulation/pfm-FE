@@ -226,6 +226,7 @@ export async function getMyAccountRequestStatus(
 // 명세상 refreshToken body 가 optional 이라 누락돼도 200 이지만, 보낼 수 있으면 보낸다.
 // 네트워크/응답 실패해도 클라이언트 로그아웃은 진행.
 export async function logout() {
+  const currentPath = `${window.location.pathname}${window.location.search}${window.location.hash}`;
   const refreshToken = getRefreshToken();
   try {
     await authFetch(
@@ -240,5 +241,13 @@ export async function logout() {
     /* best effort */
   }
   clearTokens();
-  window.location.href = '/pfm_chat/login';
+  const loginUrl = new URL('/pfm_chat/login', window.location.origin);
+  if (
+    currentPath.startsWith('/')
+    && !currentPath.startsWith('//')
+    && !currentPath.startsWith('/pfm_chat/login')
+  ) {
+    loginUrl.searchParams.set('next', currentPath);
+  }
+  window.location.href = `${loginUrl.pathname}${loginUrl.search}`;
 }
