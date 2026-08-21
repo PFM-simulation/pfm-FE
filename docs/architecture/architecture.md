@@ -123,7 +123,7 @@ app page/layout
 3. 보호 API는 `Authorization: Bearer`를 첨부한다.
 4. 응답에 `X-New-Access-Token`이 있으면 access token을 교체한다.
 5. 보호 API가 401이면 refresh 요청을 single-flight로 한 번 수행하고 원 요청을 한 번 재시도한다.
-6. refresh 실패 시 토큰을 지운다. logout은 서버 폐기를 best-effort로 호출한 뒤 항상 로컬 토큰을 제거한다.
+6. refresh 실패 시 토큰을 지운다. logout은 서버 폐기를 best-effort로 호출한 뒤 항상 로컬 토큰을 제거하고, 안전한 현재 내부 path/query/hash를 login `next`에 보존한다.
 
 브라우저의 HTTP `/api/v1/*` 요청은 same-origin proxy를 사용한다. 현재 Job monitor도 이 HTTP 경로를 3초 간격으로 polling한다. Visualization WebSocket URL만 `lib/api/http.ts`가 configured PFM origin을 `ws:`/`wss:`로 바꾸어 직접 생성하며, 호출자가 필요한 인증 query를 전달할 수 있다. 실제 토큰은 로그나 문서 예시에 남기지 않는다.
 
@@ -149,6 +149,7 @@ UI guard는 가시성과 이동을 제어할 뿐 authorization의 보안 경계�
 - request의 hop-by-hop header를 제거하고 나머지 header/body를 보존한다.
 - response body/status/header를 streaming하며 재압축으로 잘못된 길이가 전달되지 않도록 `content-encoding`, `content-length`, `transfer-encoding`을 제거한다.
 - origin 누락은 `500 CONFIGURATION_ERROR`, network 실패는 retryable `502 UPSTREAM_REQUEST_ERROR`다.
+- client request abort를 upstream fetch에 전달한다. Visualization refresh proxy는 30초를 넘기면 retryable `504 UPSTREAM_REQUEST_ERROR`를 반환한다.
 - redirect는 자동 추적하지 않고 upstream 응답을 그대로 반환한다.
 
 ### 오류와 retry
@@ -181,7 +182,7 @@ TanStack Query는 관리자, 실험 dashboard, node monitoring처럼 cache/refet
 | PFM API server | `lib/api/*` → `lib/apiClient.ts` → `/api/v1/*` | 외부 명세 기준, proxy 500/502 정규화 |
 | Lab input preview renderer | `previewSimulationInput` → `POST /api/v1/simulation-input-previews` | canonical `inputName`과 exact `actualInputName`, 실행 옵션으로 `AA_PFM_input.TXT`를 읽기 전용 렌더링; Job/file lifecycle 없음 |
 | Job monitor HTTP polling | `useJobMonitorSession.ts` → `lib/api/jobs.ts` | events/detail snapshot을 3초 간격으로 조회 |
-| Visualization session/readiness | `useVisualizationSession.ts` → `lib/api/visualizations.ts` | `{resultId, visualizationId}` runtime handle을 단일 소유하고 create 뒤 refresh를 즉시 호출; `initializing` 동안 3초 순차 조회 후 `ready`에서 result VTK renderer를 연다 |
+| Visualization session/readiness | `useVisualizationSession.ts` → `lib/api/visualizations.ts` | `{resultId, visualizationId}` runtime handle을 단일 소유하고 create 뒤 refresh를 즉시 호출; create 30초, refresh 15초, delete 10초 client timeout과 AbortSignal을 적용하며 `initializing` 동안 3초 순차 조회 후 `ready`에서 result VTK renderer를 연다 |
 | Lab Job log tail | `JobLogContextPanel.tsx` → `useJobLog.ts` → `lib/api/jobs.ts` | 결과 sidebar 마지막에서 선택 Result Job을 우선해 최근 100줄을 5초 간격으로 순차 조회하고 browser storage에는 저장하지 않음 |
 | Visualization WebSocket | `lib/api/visualizations.ts` | 직접 WSS, viewer HTTP 경로와 분리 |
 | Lab health | `/api/health` | 5초 timeout, JSON object가 아니면 502 |

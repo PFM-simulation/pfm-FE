@@ -392,6 +392,7 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
 | --- | --- | --- | --- | --- |
 | 500 | `CONFIGURATION_ERROR` | PFM API base URL 설정 안내 | 없음 | base URL 두 변수 모두 비어 있음 |
 | 502 | `UPSTREAM_REQUEST_ERROR` | `PFM API request failed.` | `retryable: true` | upstream network/fetch exception |
+| 504 | `UPSTREAM_REQUEST_ERROR` | `PFM visualization refresh timed out.` | `retryable: true` | visualization refresh upstream fetch가 30초 초과 |
 
 그 외 status/error body는 upstream response다. Proxy는 upstream 4xx/5xx를 자체 오류로 다시 쓰지 않는다.
 
@@ -504,8 +505,11 @@ visualization session API로 backend 준비 상태를 확인한다. 전체 upstr
   `localStorage`에 복제하지 않는다.
 - status가 `initializing`이면 완료된 요청 뒤 3초 후 다음 refresh를 시작한다. 요청을
   중첩하지 않으며 `ready|error`에서 중단한다.
+- Client request timeout은 visualization create 30초, refresh 15초, delete 10초다.
+  lifecycle 취소와 화면 전환의 AbortSignal은 실제 HTTP request까지 전달하며 same-origin
+  proxy도 client abort를 upstream fetch에 전달한다. Refresh proxy는 30초에 504를 반환한다.
 - HTTP `400|401|403|404|409|422`는 terminal failure로 중단하고, 일시적 upstream 오류는
-  다음 3초 주기에 재시도한다.
+  `retrying` UI 상태와 최근 안전 오류를 표시한 뒤 다음 3초 주기에 재시도한다.
 - `ready` 전에는 workflow visualization을 `active`로 표시하거나 direct result VTK renderer를
   열지 않는다. `fields`와 `total_timesteps`는 workflow view state에만 반영한다.
 - 사용자가 viewer를 닫으면 DELETE를 기다리고, session 전환·새 Job 제출·unmount cleanup은
@@ -513,6 +517,9 @@ visualization session API로 backend 준비 상태를 확인한다. 전체 upstr
 - create timeout/network failure로 생성 여부가 불확실하면 result별 uncertain marker를 남기고
   자동으로 create POST를 반복하지 않는다. 이후 명시적 사용자 재시도는 backend의 기존 매핑
   재사용 계약을 통해 확인한다.
+- 생성 응답 전에 사용자가 준비를 취소하거나 로그아웃·세션 전환으로 request가 중단돼도 결과를
+  확정할 수 없으므로 같은 uncertain marker를 남긴다. 생성된 public session을 이미 받은 뒤의
+  취소는 DELETE를 호출한다.
 
 Visualization export manifest adapter의 `manifest_version`은 API 계약의 exact
 문자열 리터럴 `"1"`로 취급한다. 다른 version을 현재 client shape로 가정하지 않는다.

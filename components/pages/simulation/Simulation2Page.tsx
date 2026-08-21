@@ -365,6 +365,8 @@ export function Simulation2Page({
   const { toast } = useToast();
   const { t } = useOptionalLanguage();
   const {
+    preparationState: visualizationPreparationState,
+    cancelVisualizationPreparation,
     cleanupVisualizationSession,
     closeActiveVisualizationSession,
     prepareVisualizationSession,
@@ -413,6 +415,9 @@ export function Simulation2Page({
   );
   const clearJobSubmissionUncertain = usePfmDraftStore(
     state => state.clearJobSubmissionUncertain,
+  );
+  const uncertainVisualizationCreations = usePfmDraftStore(
+    state => state.uncertainVisualizationCreations,
   );
   const markVisualizationCreationUncertain = usePfmDraftStore(
     state => state.markVisualizationCreationUncertain,
@@ -740,6 +745,19 @@ export function Simulation2Page({
       && !!uncertainJobSubmissions[workflow.simulationId]
     )
   );
+  const visualizationRecoveryResultId = visualizationPreparationState.resultId
+    ?? workflow.visualizationResultId
+    ?? workflow.visualizableResultId;
+  const isVisualizationCreationUncertain = (
+    visualizationPreparationState.phase === 'uncertain'
+    || (
+      !!visualizationRecoveryResultId
+      && !!uncertainVisualizationCreations[visualizationRecoveryResultId]
+    )
+  );
+  const isVisualizationPreparing = visualizationPreparationState.phase === 'creating'
+    || visualizationPreparationState.phase === 'initializing'
+    || visualizationPreparationState.phase === 'retrying';
   const isBackendActionPending = pendingAction !== null
     || isJobSubmissionUncertain
     || workflow.cancelRequested;
@@ -1309,6 +1327,7 @@ export function Simulation2Page({
         : prev);
       if (isActiveJobStatus(reconciledAttempt.status)) {
         startJobMonitoringRef.current?.(reconciledAttempt.jobId, pending.simulationId);
+        toast({ title: t('simulation2.job.monitorRestored') });
       }
       return;
     }
@@ -1324,12 +1343,14 @@ export function Simulation2Page({
         }
       : prev);
     startJobMonitoringRef.current?.(activeJob.jobId, pending.simulationId);
+    toast({ title: t('simulation2.job.monitorRestored') });
   }, [
     clearJobSubmissionUncertain,
     jobResults.jobsError,
     jobResults.jobsSnapshot,
     statusLabels,
     t,
+    toast,
     workflow.chatSessionId,
     workflow.simulationId,
   ]);
@@ -2233,9 +2254,8 @@ export function Simulation2Page({
         },
         {
           onCreateAmbiguous: () => {
-            if (isCurrentRequest()) {
-              markVisualizationCreationUncertain(resultId);
-            }
+            // result 단위 marker이므로 화면/session generation이 바뀐 뒤에도 기록해야 한다.
+            markVisualizationCreationUncertain(resultId);
           },
           onCreated: () => {
             if (!isCurrentRequest()) return;
@@ -4010,7 +4030,9 @@ export function Simulation2Page({
     && workflow.visualizationAvailability === 'available'
     && !!workflow.visualizableResultId;
   const openVizButtonTitle = canOpenViz
-    ? t('simulation2.openVisualization')
+    ? isVisualizationCreationUncertain
+      ? t('simulation2.visualization.reconnectUncertain')
+      : t('simulation2.openVisualization')
     : workflow.visualizationAvailability === 'checking'
       ? t('simulation2.visualization.checkingAvailability')
       : workflow.visualizationAvailability === 'error'
@@ -4018,6 +4040,52 @@ export function Simulation2Page({
         : t('simulation2.visualization.noCompletedResult');
 
   // ---------- Action toolbar handlers ----------
+  const cancelCurrentVisualizationPreparation = useCallback(async () => {
+    if (!isVisualizationPreparing) return;
+
+    const preparationResultId = visualizationPreparationState.resultId;
+    if (visualizationPreparationState.phase === 'creating' && preparationResultId) {
+      // 생성 응답을 받기 전에 취소하면 server 생성 여부를 확정할 수 없다.
+      markVisualizationCreationUncertain(preparationResultId);
+    }
+
+    visualizationDetailRequestGenerationRef.current += 1;
+    backendActionGenerationRef.current += 1;
+    pendingActionRef.current = null;
+    setPendingAction(null);
+
+    try {
+      await cancelVisualizationPreparation();
+      setWorkflow(prev => ({
+        ...prev,
+        stage: 'completed',
+        visualizationResultId: null,
+        visualizationStatus: null,
+        currentStep: t('simulation2.visualization.cancelled'),
+        error: null,
+        errorDetails: null,
+      }));
+    } catch (cancelError) {
+      const normalized = normalizeApiError(cancelError);
+      setWorkflow(prev => ({
+        ...prev,
+        stage: 'completed',
+        visualizationResultId: null,
+        visualizationStatus: null,
+        currentStep: normalized.userTitle,
+        error: normalized.userMessage,
+        errorDetails: toWorkflowErrorDetails(cancelError),
+      }));
+    }
+  }, [
+    cancelVisualizationPreparation,
+    isVisualizationPreparing,
+    markVisualizationCreationUncertain,
+    t,
+    visualizationPreparationState.phase,
+    visualizationPreparationState.resultId,
+  ]);
+
   // 활성 VTK viewer와 연결된 server visualization session을 함께 종료한다.
   const closeCurrentVisualization = useCallback(async () => {
     if (!showVisualization) return;
@@ -4587,7 +4655,9 @@ export function Simulation2Page({
               openVizButtonTitle={openVizButtonTitle}
               isBackendActionPending={isBackendActionPending}
               isOpenVizPending={pendingAction === 'open-viz'}
+              canCancelVisualizationPreparation={isVisualizationPreparing}
               onOpenLatestResultVisualization={openLatestResultVisualization}
+              onCancelVisualizationPreparation={cancelCurrentVisualizationPreparation}
               canCloseViz={canCloseViz}
               isCloseVizPending={pendingAction === 'close-viz'}
               onCloseCurrentVisualization={closeCurrentVisualization}
@@ -4607,8 +4677,11 @@ export function Simulation2Page({
               selectedField={selectedResultField}
               fieldsAvailable={workflow.fieldsAvailable}
               visualizationStatus={workflow.visualizationStatus}
+              preparationState={visualizationPreparationState}
+              isCreationUncertain={isVisualizationCreationUncertain}
               canOpenVisualization={canOpenViz}
               canCloseVisualization={canCloseViz}
+              canCancelPreparation={isVisualizationPreparing}
               openVisualizationTitle={openVizButtonTitle}
               isOpeningVisualization={pendingAction === 'open-viz'}
               isClosingVisualization={pendingAction === 'close-viz'}
@@ -4621,6 +4694,7 @@ export function Simulation2Page({
               onElectricPotentialConversionStateChange={handleElectricPotentialConversionStateChange}
               onFieldChange={handleSelectedResultFieldChange}
               onOpenVisualization={openLatestResultVisualization}
+              onCancelPreparation={cancelCurrentVisualizationPreparation}
               onCloseVisualization={closeCurrentVisualization}
               onSplitModeChange={handleVisualizationSplitModeChange}
               onShowResultExplorerTab={() => {

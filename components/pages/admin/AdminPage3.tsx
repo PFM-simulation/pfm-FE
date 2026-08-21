@@ -459,6 +459,7 @@ export function AdminPage3() {
 
       return getAdminVisualizationReadinessRefetchInterval(query.state.data?.status);
     },
+    refetchIntervalInBackground: true,
     retry: false,
   });
   const {
@@ -512,10 +513,15 @@ export function AdminPage3() {
       || !isAdminVisualizationReadinessTerminalHttpStatus(error.status)
     ) return;
 
+    toast({
+      title: 'Visualization readiness check failed',
+      description: formatAdminError(error),
+      variant: 'destructive',
+    });
     setVisualizationReadinessTargetId((current) => (
       current === visualizationReadinessTargetId ? null : current
     ));
-  }, [visualizationReadinessQuery.error, visualizationReadinessTargetId]);
+  }, [toast, visualizationReadinessQuery.error, visualizationReadinessTargetId]);
 
   const inputPreviewMutation = useMutation({
     mutationFn: getSimulationInputPreview,

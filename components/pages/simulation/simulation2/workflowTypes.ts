@@ -21,6 +21,26 @@ export type {
 export type VisualizationAvailability = 'checking' | 'available' | 'unavailable' | 'error';
 export type BackendAction = 'cancel-job' | 'open-viz' | 'close-viz' | 'resync-viz';
 
+export type VisualizationPreparationPhase =
+  | 'idle'
+  | 'creating'
+  | 'initializing'
+  | 'retrying'
+  | 'ready'
+  | 'uncertain'
+  | 'failed'
+  | 'cancelled';
+
+/** Backend visualization status와 분리된 시각화 준비 UI 상태다. */
+export interface VisualizationPreparationState {
+  phase: VisualizationPreparationPhase;
+  resultId: string | null;
+  attempt: number;
+  startedAt: number | null;
+  lastCheckedAt: number | null;
+  lastError: string | null;
+}
+
 export interface ChatMessage {
   id?: string;
   clientId?: string;
