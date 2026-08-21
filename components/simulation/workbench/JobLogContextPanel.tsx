@@ -22,7 +22,6 @@ export function JobLogContextPanel({
     data,
     error,
     isLoading,
-    isRefreshing,
   } = useJobLog({
     jobId,
     enabled,
@@ -35,26 +34,11 @@ export function JobLogContextPanel({
       className="space-y-3 border-t border-[var(--pfm-border,#e2e8f0)] pt-4 text-[var(--pfm-text,#0f172a)]"
       aria-label={t('simulation2.jobLog.title')}
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex min-w-0 items-center gap-2">
-            <FileText className="h-4 w-4 shrink-0 text-[var(--pfm-primary,#1d4ed8)]" />
-            <h2 className="truncate text-sm font-semibold tracking-tight">
-              {t('simulation2.jobLog.title')}
-            </h2>
-          </div>
-          <p className="mt-1 truncate font-mono text-[11px] text-[var(--pfm-text-muted,#64748b)]" title={jobId ?? '-'}>
-            {jobId ?? t('simulation2.jobLog.noJob')}
-          </p>
-        </div>
-        {jobId && (
-          <div className="flex shrink-0 items-center gap-1.5 text-[10px] text-[var(--pfm-text-muted,#64748b)]">
-            {isRefreshing && (
-              <Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none" />
-            )}
-            <span>{t('simulation2.jobLog.polling')}</span>
-          </div>
-        )}
+      <div className="flex min-w-0 items-center gap-2">
+        <FileText className="h-4 w-4 shrink-0 text-[var(--pfm-primary,#1d4ed8)]" />
+        <h2 className="truncate text-sm font-semibold tracking-tight">
+          {t('simulation2.jobLog.title')}
+        </h2>
       </div>
 
       {!jobId ? (
