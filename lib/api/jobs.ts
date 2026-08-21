@@ -125,6 +125,20 @@ export interface StopPendingJobResponse {
 
 export type CancelJobResponse = CancelledJobResponse | StopPendingJobResponse;
 
+export const DEFAULT_JOB_LOG_LINES = 100;
+
+export interface JobLogParams {
+  lines?: number;
+}
+
+export interface JobLogResponse {
+  jobId: string;
+  log: string;
+  totalLines: number | null;
+  message: string | null;
+  error: string | null;
+}
+
 export type JobMonitorChannel = 'status' | 'scalars' | 'images' | 'log';
 
 export interface JobMonitorSubscribeMessage {
