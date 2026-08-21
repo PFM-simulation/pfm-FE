@@ -100,8 +100,11 @@ export interface VisualizationWebSocketParams {
 // ── Trame session control DTOs ───────────────────────────────────────────────
 // 이 계열 응답은 Lab Gateway 값을 그대로 중계하므로 공개 필드명이 snake_case 다.
 
+export const TRAME_VISUALIZATION_REFRESH_STATUSES = ['initializing', 'ready', 'error'] as const;
+export type TrameVisualizationRefreshStatus = (typeof TRAME_VISUALIZATION_REFRESH_STATUSES)[number];
+
 export interface RefreshVisualizationResponse {
-  status: string;
+  status: TrameVisualizationRefreshStatus;
   new_files: boolean;
   total_timesteps: number;
   fields: string[];

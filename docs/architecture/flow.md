@@ -310,15 +310,17 @@
 
 1. `POST /results/{resultId}/visualizations`으로 session을 생성한다.
 2. create 결과가 불확실하면 result별 uncertain marker를 남기고 blind retry를 막는다.
-3. session detail/view state/time을 조회한다.
-4. field/timestep/colormap/view/camera/representation control을 전용 endpoint로 전송한다.
-5. 필요 시 screenshot/composite/animation/export Job을 생성한다.
-6. export status/manifest를 조회하고 terminal completed이면 전체 또는 개별 artifact를 다운로드한다.
-7. session 종료 시 DELETE를 호출하고 unload cleanup은 keepalive best-effort를 사용한다.
+3. session 생성 성공 응답의 `visualizationId`로 `POST /visualizations/{visualizationId}/refresh`를 즉시 호출하고, Trame status가 `initializing`인 동안 3초 간격으로 polling한다. URL의 현재 visualization selection은 이 polling lifecycle을 소유하지 않는다.
+4. refresh가 `new_files=true`를 반환하면 `fields`와 `total_timesteps`를 해당 visualization detail cache에 반영하고, `ready|error`에서 readiness polling을 종료한다.
+5. session detail/view state/time을 조회한다.
+6. field/timestep/colormap/view/camera/representation control을 전용 endpoint로 전송한다.
+7. 필요 시 screenshot/composite/animation/export Job을 생성한다.
+8. export status/manifest를 조회하고 terminal completed이면 전체 또는 개별 artifact를 다운로드한다.
+9. session 종료 시 DELETE를 호출하고 unload cleanup은 keepalive best-effort를 사용한다.
 
-- Validation: controllable status는 `created|active`; enum, scalar range, export body를 API module이 검사한다.
+- Validation: controllable status는 `created|active`; readiness는 refresh의 `initializing|ready|error` exact status로 판단하고 `400|401|403|404|409|422`에서 중단한다. enum, scalar range, export body를 API module이 검사한다.
 - Error state: upstream Lab 오류를 normalized error로 표시한다.
-- Retry/recovery: read/refresh는 재시도 가능; create는 uncertain reconciliation 후 사용자 확인.
+- Retry/recovery: refresh의 일시적 upstream 오류는 다음 3초 주기에 재시도하고, create는 uncertain reconciliation 후 사용자가 확인한다.
 - Side effects: server visualization/export resource와 local selection.
 
 ## 13. Feedback sheet

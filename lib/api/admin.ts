@@ -243,6 +243,8 @@ export const buildAdminQueryKeys = {
   ) => ['pfmAdmin', 'results', 'fieldFiles', resultId, fieldName, params] as const,
   visualizationDetail: (visualizationId: string) =>
     ['pfmAdmin', 'visualizations', 'detail', visualizationId] as const,
+  visualizationReadiness: (visualizationId: string) =>
+    ['pfmAdmin', 'visualizations', 'readiness', visualizationId] as const,
   visualizationViewState: (visualizationId: string) =>
     ['pfmAdmin', 'visualizations', 'viewState', visualizationId] as const,
 };

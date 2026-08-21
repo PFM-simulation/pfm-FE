@@ -190,12 +190,15 @@ Polling snapshot은 Job events `sync=true` → Job detail `sync=false` 순서로
 | From | To | Trigger | Validator | Side effect |
 | --- | --- | --- | --- | --- |
 | none | `created`/`active` | result visualization POST | completed/visualizable result | session id와 URL 저장 |
+| `created`/`active` | 동일 상태 유지 | session 생성 후 3초 refresh readiness polling | Trame status `initializing` | 출력 탐색과 새 field/timestep을 detail cache에 반영 |
 | `created` | `active` | upstream viewer 준비 | server response | controls 활성화 |
 | controllable | updated | field/time/view/representation control | enum/body validation | view state refresh |
 | `created`/`active` | `closing`/`closed` | DELETE/keepalive cleanup | current session | viewer cleanup |
 | any non-terminal | `failed` | upstream error | server response | error 표시 |
 | export `queued` | `running` | worker 시작 | server response | progress 갱신 |
 | export `running` | terminal | 완료/실패/취소/만료 | server response | download 또는 error UI |
+
+Visualization readiness polling은 session 생성 응답의 public `visualizationId`를 target으로 삼고 selection/tab 변경과 분리해 수행한다. Trame refresh status가 `initializing`이면 3초 후 다시 호출하고 `ready|error`, session close, 또는 `400|401|403|404|409|422` 응답에서 중단한다. `502|503|504` 등 일시적 upstream 오류는 다음 3초 주기에 다시 시도하되 중첩 요청을 만들지 않는다.
 
 POST create가 timeout/network failure로 끝나 resource 생성 여부를 모르면 `uncertainVisualizationCreations[resultId]`를 기록한다. 사용자가 확인/재시도하기 전에는 성공이나 실패로 단정하지 않는다.
 

@@ -496,6 +496,19 @@ Visualization export manifest adapter의 `manifest_version`은 API 계약의 exa
 required `actualInputName`을 보존한다. `actualInputName.toUpperCase()`는 `inputName`과
 같아야 하지만 대소문자를 canonical 값으로 덮어쓰거나 label에서 추론하지 않는다.
 
+### Visualization refresh polling adapter
+
+- `refreshVisualization` 호출은 백엔드 계약대로 body 없는
+  `POST /api/v1/visualizations/{visualizationId}/refresh`를 사용한다.
+- visualization 생성 성공 응답의 public `visualizationId`를 readiness target으로
+  저장하고 즉시 한 번 호출한다. refresh status가 `initializing`이면
+  selection/tab 상태와 무관하게 3초 간격으로 polling하고 `ready|error`에서 종료한다.
+- snake_case 응답의 `new_files=true`이면 `fields`와 `total_timesteps`를
+  visualization detail view cache의 `fieldsAvailable`, `totalTimesteps`로 반영한다.
+- `400`, `401`, `403`, `404`, `409`, `422` 응답은 자동 polling을 중단하고,
+  `502`, `503`, `504` 등 일시적 Lab upstream 오류는 다음 주기에 다시 시도한다.
+  모든 오류는 공통 `ApiError` 계약을 유지한다.
+
 ### Retry classification
 
 | 입력 | Retryable |
