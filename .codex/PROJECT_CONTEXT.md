@@ -40,8 +40,9 @@ app route/page
 
 - 브라우저 PFM JSON 요청은 same-origin `/api/v1/*`를 사용한다. Proxy origin은 `NEXT_PUBLIC_PFM_API_URL`, 그다음 legacy `NEXT_PUBLIC_PFM_API_BASE_URL`만 사용한다.
 - 한 simulation에는 `submitted`/`pending`/`running` Job을 동시에 하나만 허용한다. Terminal Job 뒤에는 현재 canonical snapshot이 실행 가능할 때 같은 simulation에 순차 Job을 제출할 수 있다.
-- Job monitor는 event `sync=true` 뒤 detail `sync=false` HTTP polling을 사용하고, terminal 상태는 같은 `jobId` 안에서만 유지한다.
+- Job monitor는 direct WebSocket `status` 알림을 canonical event `sync=true` → detail `sync=false` HTTP snapshot의 trigger로 사용한다. 연결 중에는 30초 safety snapshot, 단절 중에는 3초 HTTP fallback을 유지하며 terminal 상태는 같은 `jobId` 안에서만 유지한다.
 - `/simulation2` 기본 viewer는 result API의 VTK XML을 VTK.js로 직접 렌더링한다. 브라우저가 Lab/Gateway URL을 직접 호출하지 않는다.
+- Server Trame `visualizationId`의 latest/time/control/composite/export UI는 `/cmsl20043` 관리자 panel이 소유한다. `/simulation2`의 result viewer state와 혼용하지 않는다.
 
 ## 문서 라우팅
 

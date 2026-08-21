@@ -17,6 +17,9 @@ export const JOB_POLL_INTERVAL_MS = 3000;
 export const JOB_POLL_FAILURE_NOTICE_THRESHOLD = 3;
 export const JOB_POLL_REQUEST_TIMEOUT_MS = 10000;
 export const JOB_POLLING_STATUS_OPERATION = 'jobPollingStatus';
+export const JOB_MONITOR_WS_SAFETY_POLL_INTERVAL_MS = 30000;
+export const JOB_MONITOR_WS_RECONNECT_BASE_DELAY_MS = 3000;
+export const JOB_MONITOR_WS_RECONNECT_MAX_DELAY_MS = 30000;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;

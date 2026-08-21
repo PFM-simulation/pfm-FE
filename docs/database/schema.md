@@ -55,8 +55,9 @@ Browser storage는 관계형 DB가 아니며 FK, index, unique constraint 또는
 ### `sessionStorage`: `pfm-draft-store-v1`
 
 - Owner: `components/simulation/sessions/usePfmDraftStore.ts`
-- Zustand persisted version: `5`
-- TTL: 12시간(명시적 cleanup action이 실행될 때 적용)
+- Zustand persisted version: `7`
+- TTL: chat input과 recent simulation file만 12시간(명시적 cleanup action이 실행될 때 적용)
+- 불확실 create marker와 export Job reference: 시간만으로 결과를 확정할 수 없으므로 자동 TTL 삭제하지 않으며 reconciliation/사용자 확인/terminal release 또는 store reset에서만 제거
 - Soft delete: 해당 없음; key/action으로 즉시 제거
 
 #### Root
@@ -67,7 +68,9 @@ Browser storage는 관계형 DB가 아니며 FK, index, unique constraint 또는
 | `state.recentSimulationFile` | PfmRecentSimulationFile 또는 null | 예 | `null` | 최근 generated/result 파일 |
 | `state.uncertainJobSubmissions` | object<string, PfmUncertainCreateMarker> | 예 | `{}` | simulation별 create 결과 불확실 marker |
 | `state.uncertainVisualizationCreations` | object<string, PfmUncertainCreateMarker> | 예 | `{}` | result별 create 결과 불확실 marker |
-| `version` | integer | 예 | `5` | Zustand migration version |
+| `state.uncertainVisualizationExports` | object<string, PfmUncertainCreateMarker> | 예 | `{}` | visualization별 export create 결과 불확실 marker |
+| `state.visualizationExportJobs` | object<string, PfmVisualizationExportJobReference> | 예 | `{}` | visualization별 현재 추적 중인 성공 export Job reference |
+| `version` | integer | 예 | `7` | Zustand migration version |
 
 #### `PfmChatDraft`
 
@@ -107,6 +110,15 @@ file entity가 아니라 교체 가능한 browser recent item이다.
 | `knownJobIds` | string[] | 아니오 | 아니오 | Job submit 직전 존재한 Job ID deduplicated snapshot |
 
 Marker는 성공 resource가 아니라 reconciliation 필요 상태다. Marker만으로 POST 성공/실패를 단정하지 않는다.
+
+#### `PfmVisualizationExportJobReference`
+
+| Field | Type | Required | Nullable | 설명 |
+| --- | --- | --- | --- | --- |
+| `exportJobId` | string | 예 | 아니오 | status/manifest/cancel/download에 다시 사용할 최근 성공 Job ID |
+| `updatedAt` | integer | 예 | 아니오 | 마지막으로 Job ID를 확인한 epoch ms |
+
+Map key는 public visualization ID다. Reference는 backend export entity를 복제하지 않으며 route remount/reload 뒤 명시적 status/manifest/cancel/download action을 복원하기 위한 browser identity다. 한 visualization은 한 Job만 추적하며 terminal 상태와 manifest를 확인한 뒤 복구 불가 경고를 승인해 release해야 다음 export를 만들 수 있다. Backend artifact의 유효 기간과 다를 수 있으므로 cleanup TTL로 제거하지 않는다.
 
 ### `localStorage`: `pfm-parameter-draft-store-v1`
 
@@ -207,6 +219,8 @@ Frontend browser storage에는 관계형 FK가 없다. 논리 관계만 다음�
 | parameter draft key | PFM simulation ID | 0..1 draft / simulation | save/delete/select flow에서 정리 | DB FK 아님 |
 | uncertain Job marker | PFM simulation ID | 0..1 marker / simulation | reconciliation 후 제거 | 성공 resource 아님 |
 | uncertain visualization marker | PFM result ID | 0..1 marker / result | reconciliation/확인 후 제거 | 성공 resource 아님 |
+| uncertain export marker | public visualization ID | 0..1 marker / visualization | backend 확인 후 제거 | 성공 resource 아님 |
+| export Job reference | public visualization ID | 0..1 tracked Job / visualization | terminal release, definitive 404 또는 store reset | backend entity 복제 아님 |
 | recent file | simulation/result/file ID | 최대 1개 global recent item | 새 item으로 교체 | 참조 무결성 없음 |
 
 ## 인증/보안 저장 규칙
