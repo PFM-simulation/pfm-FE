@@ -2654,7 +2654,16 @@ export function Simulation2Page({
         return;
       }
 
-      const previewRequestBody = buildSimulationInputPreviewBody(serverEditableParams, {
+      // Stored/worker-derived snapshots may omit actualInputName by contract,
+      // while the public renderer requires the template's exact runtime spelling.
+      const inputTemplateDetail = await getSimulationInputTemplate(
+        serverEditableParams.inputTemplate,
+      );
+      const previewParams = applyTemplateActualInputNames(
+        serverEditableParams,
+        inputTemplateDetail,
+      );
+      const previewRequestBody = buildSimulationInputPreviewBody(previewParams, {
         simulationTitle: simulationDetail.title,
         tdbFile: metadata.tdbFile,
         mpiNodes: metadata.mpiNodes,
