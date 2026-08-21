@@ -271,16 +271,18 @@
 7. shared request cache와 timestep window에 저장하고 주변 timestep을 preference에 따라 prefetch한다.
 8. viewer가 field, timestep, colormap, camera, representation과 분석 도구를 렌더한다.
 9. cache가 250 MiB에 도달하면 LRU를 200 MiB 목표까지 정리한다.
+10. 결과 개요 우측 sidebar는 중복된 상단 결과 header를 렌더링하지 않는다. 메타데이터와 action 다음의 마지막 `JobLogContextPanel`이 선택 Result의 Job을 우선해 `GET /jobs/{jobId}/log?lines=100`을 호출한다. 선택 Result가 없으면 현재 workflow Job, 이어서 현재 simulation의 최신 Job을 사용한다.
+11. 결과 개요가 활성화된 동안 로그 요청이 끝난 시점부터 5초 뒤 다음 tail 조회를 시작한다. 탭이나 Result/Job이 바뀌면 이전 timer와 요청을 정리한다.
 
 - Selection: pane별 timestep은 page state에 반영하며, 동일 result viewer 재마운트나 metadata 갱신은 catalog에 남아 있는 사용자 선택을 첫 timestep으로 덮어쓰지 않는다.
 
 - Validation: field/timestep/path encoding, content shape, `total_piece_files`, piece file 역할.
-- Empty state: result/field/timestep 없음은 각 단계의 empty UI로 표시한다.
-- Error state: load 실패 시 마지막 정상 model을 유지하고 실패 overlay/toast를 표시한다.
+- Empty state: result/field/timestep 없음은 각 단계의 empty UI로 표시한다. Job이 없거나 Lab 로그 파일이 없으면 로그 영역에서 각각의 안내 상태를 표시한다.
+- Error state: viewer load 실패 시 마지막 정상 model을 유지하고 실패 overlay/toast를 표시한다. Job 로그의 HTTP 오류와 HTTP 200 파일 읽기 실패 variant는 정상 로그와 구분한다.
 - Permission: result owner/admin backend 규칙.
-- Retry/recovery: 사용자의 timestep 재선택/새로고침과 cache request 재시도.
-- Side effects: browser memory cache만 변경; payload를 localStorage에 저장하지 않는다.
-- Related API: result detail/fields/files/timesteps/content/download
+- Retry/recovery: viewer는 사용자의 timestep 재선택/새로고침과 cache request로 재시도한다. 로그는 활성 상태에서 완료된 요청마다 5초 뒤 순차 재조회해 느린 요청을 중첩하지 않는다.
+- Side effects: VTK payload와 최신 로그 tail은 browser memory에서만 유지하며 localStorage에 저장하지 않는다.
+- Related API: result detail/fields/files/timesteps/content/download, Job log
 
 ## 11. 전기화학 전위 파생 분석
 

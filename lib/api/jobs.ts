@@ -121,6 +121,20 @@ export interface StopPendingJobResponse {
 
 export type CancelJobResponse = CancelledJobResponse | StopPendingJobResponse;
 
+export const DEFAULT_JOB_LOG_LINES = 100;
+
+export interface JobLogParams {
+  lines?: number;
+}
+
+export interface JobLogResponse {
+  jobId: string;
+  log: string;
+  totalLines: number | null;
+  message: string | null;
+  error: string | null;
+}
+
 export type JobReadRequestOptions = Pick<ApiRequestOptions, 'signal' | 'timeoutMs'>;
 
 export function isTerminalJobStatus(status: JobStatus | null | undefined): boolean {
@@ -213,6 +227,25 @@ export function getJob(
   return requestOptions
     ? apiRequest<JobDetail>(path, requestOptions)
     : apiRequest<JobDetail>(path);
+}
+
+/**
+ * Reads the recent Lab log tail mapped by the public API Job UUID.
+ * Lab owner/simulation identifiers remain behind the backend adapter boundary.
+ */
+export function getJobLog(
+  jobId: string,
+  params: JobLogParams = {},
+  requestOptions?: JobReadRequestOptions,
+): Promise<JobLogResponse> {
+  const path = withQuery(
+    `/api/v1/jobs/${encodePathSegment(jobId)}/log`,
+    params,
+  );
+
+  return requestOptions
+    ? apiRequest<JobLogResponse>(path, requestOptions)
+    : apiRequest<JobLogResponse>(path);
 }
 
 export function cancelJob(jobId: string): Promise<CancelJobResponse> {

@@ -32,6 +32,7 @@ import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { ChatContextPanel } from '@/components/simulation/workbench/ChatContextPanel';
 import { ChatWorkbenchView } from '@/components/simulation/workbench/ChatWorkbenchView';
 import { ContextPanel } from '@/components/simulation/workbench/ContextPanel';
+import { JobLogContextPanel } from '@/components/simulation/workbench/JobLogContextPanel';
 import { PfmWorkbenchLayout } from '@/components/simulation/workbench/PfmWorkbenchLayout';
 import { ParametersWorkbenchView } from '@/components/simulation/workbench/ParametersWorkbenchView';
 import { ResultContextPanel } from '@/components/simulation/workbench/ResultContextPanel';
@@ -367,6 +368,9 @@ export function Simulation2Page({
   });
   const jobResultsRef = useRef(jobResults);
   jobResultsRef.current = jobResults;
+  const jobLogJobId = workflow.jobId
+    ?? pickLatestJob(jobResults.jobs ?? [])?.jobId
+    ?? null;
   const chatDraftKey = getPfmChatDraftKey(workflow.chatSessionId);
   const input = usePfmDraftStore(state => state.chatInputs[chatDraftKey]?.value ?? '');
   const setChatInputDraft = usePfmDraftStore(state => state.setChatInput);
@@ -522,6 +526,7 @@ export function Simulation2Page({
   const [selectedResultSummary, setSelectedResultSummary] = useState<ResultSummary | null>(null);
   const [selectedResultDetail, setSelectedResultDetail] = useState<ResultDetail | null>(null);
   const [selectedResultField, setSelectedResultField] = useState<string | null>(null);
+  const resultJobLogJobId = selectedResultSummary?.jobId ?? jobLogJobId;
   const canViewNodeMonitoring = canAccessNodeMonitoring(userRole);
   const canUseFeedback = canUseFeedbackFeature(userRole);
   const canOpenExperimentDashboard = userRole === 'admin';
@@ -4488,26 +4493,13 @@ export function Simulation2Page({
                 setWorkbenchResultMode('visualization');
                 setWorkbenchTab('results');
               }}
+              jobLogPanel={(
+                <JobLogContextPanel
+                  jobId={resultJobLogJobId}
+                  enabled={workbenchTab === 'results' && workbenchResultMode === 'explorer'}
+                />
+              )}
             />
-          )}
-          nodeMonitoringPanel={(
-            <div className="space-y-4 rounded-[var(--pfm-radius-panel,12px)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] p-4">
-              <div>
-                <p className="text-sm font-semibold text-[var(--pfm-text,#132238)]">{t('simulation2.node.title')}</p>
-                <p className="mt-1 text-xs leading-5 text-[var(--pfm-text-muted,#5d6b7c)]">
-                  {t('simulation2.node.description')}
-                </p>
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-9 rounded-[var(--pfm-radius-control,8px)] border-[var(--pfm-border,#d9e2ec)] text-xs [@media(pointer:coarse)]:h-11"
-                onClick={() => setWorkbenchTab('nodeMonitoring')}
-              >
-                {t('simulation2.node.open')}
-              </Button>
-            </div>
           )}
         />
       )}
