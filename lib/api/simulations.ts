@@ -72,12 +72,6 @@ export interface CreateSimulationBody {
 export const LAB_SIMULATION_PREVIEW_FILENAME = 'lab-simulation-request.json';
 export const AA_PFM_INPUT_FILENAME = 'AA_PFM_input.TXT';
 
-export interface UpdateSimulationBody {
-  title?: string;
-  /** Legacy chat/LLM typed draft only. Manual Lab parameters use PUT /parameters. */
-  parameters?: SimulationParametersDto;
-}
-
 export type ManualSimulationAlloyType = 'aluminum' | 'ndfeb';
 
 export interface ManualSimulationParameterValue {
@@ -301,24 +295,6 @@ export async function getSimulation(simulationId: string): Promise<SimulationDet
   return normalizeSimulationDetail(response);
 }
 
-export async function updateSimulation(
-  simulationId: string,
-  body: UpdateSimulationBody,
-): Promise<SimulationDetail> {
-  const response = await apiRequest<SimulationDetailResponseDto>(
-    `/api/v1/simulations/${encodePathSegment(simulationId)}`,
-    {
-      method: 'PATCH',
-      body: JSON.stringify({
-        ...(body.title !== undefined ? { title: body.title } : {}),
-        ...(body.parameters !== undefined ? { parameters: body.parameters } : {}),
-      }),
-    },
-  );
-
-  return normalizeSimulationDetail(response);
-}
-
 export function getSimulationParameterDictionary(): Promise<SimulationParameterDictionary> {
   return apiRequest<SimulationParameterDictionary>('/api/v1/simulation-parameter-dictionary');
 }
@@ -421,12 +397,6 @@ export async function replaceManualSimulationParameters(
   );
 
   return normalizeSimulationDetail(response);
-}
-
-export function getSimulationInputPreview(simulationId: string): Promise<InputPreview> {
-  // Parameter workspace previews are always derived from the current Simulation.
-  // Historical Lab Job inputs use the separate jobs API and must not feed this card.
-  return apiRequest<InputPreview>(`/api/v1/simulations/${encodePathSegment(simulationId)}/input-preview`);
 }
 
 export function submitSimulationJob(

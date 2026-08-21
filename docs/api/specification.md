@@ -415,6 +415,33 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
 - FastAPI 422 `detail[]`은 `VALIDATION_ERROR`와 `invalidFields`, `validationErrors`로 변환한다.
 - 비표준 오류는 `UNKNOWN_ERROR`와 HTTP status를 사용한다.
 
+### Job monitor WebSocket adapter
+
+- `lib/api/jobs.ts`가 `WS /api/v1/jobs/{jobId}/monitor/ws` URL, subscribe payload와
+  공개 JSON message parsing을 소유한다. UI component는 endpoint 또는 token query를
+  직접 조립하지 않는다.
+- browser WebSocket은 custom authorization header를 보낼 수 없으므로 현재 access token을
+  `accessToken` query로 전달하고 `sync=true`를 명시한다. URL/token은 로그, 오류 message,
+  문서 예시에 남기지 않는다.
+- open 직후 `{"type":"subscribe","channels":["status"],"image_fields":[]}`를
+  보내고 backend `ping`에는 `pong`으로 응답한다. 현재 화면이 소비하지 않는
+  `scalar_data`는 구독하지 않으며 scalar 표/그래프 UI를 함께 구현할 때만 채널을 추가한다.
+- `status`/`error` message는 갱신 trigger다. upstream `state`를 frontend enum으로 직접
+  단정하지 않고 Job events `sync=true` 후 Job detail `sync=false`를 읽어 canonical
+  `JobStatus`, progress, result/error DTO를 갱신한다. Snapshot 요청 중 추가 알림은
+  버리지 않고 같은 generation의 trailing snapshot 한 번으로 합친다. WebSocket의
+  public error payload 자체는 사용자 오류 DTO로 표시하지 않는다.
+- 연결 중에는 30초 HTTP safety snapshot을 유지한다. 연결 전/단절 중에는 3초 polling으로
+  전환하고 최대 30초 지수 backoff로 재연결한다.
+- close `1008`은 identity가 검증된 정상 application message 사이에서 한 번만
+  `/auth/refresh` single-flight 후 저장된 새 access token으로 재연결한다. 정상 message 없이
+  반복되는 `1008`은 영구 권한/resource 오류일 수 있어 WebSocket 재연결을 멈추고 HTTP fallback만
+  유지한다. 정상 message를 받은 뒤에는 장기 Job의 다음 token 만료를 위해 이 allowance를 다시 연다.
+  Subscribe protocol timeout `4000`도 같은 payload로 반복하지 않고 HTTP fallback을 유지한다.
+- parser가 모든 공개 message의 non-empty Job ID와 Simulation ID를 검증하고 monitor
+  generation과 두 ID가 현재 선택과 일치하는 응답만 반영하며,
+  terminal 확인 또는 monitor 교체 시 socket, reconnect/polling timer를 모두 정리한다.
+
 ### Lab parameter dictionary와 수동 parameter adapter
 
 `lib/api/simulations.ts`의 수동 parameter 연동은 API 서버의
@@ -489,8 +516,9 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
   `lab-simulation-request.json`은 관리자용 outbound snapshot 계약이며 이 화면에
   혼용하지 않는다.
 
-Visualization export manifest adapter의 `manifest_version`은 API 계약의 exact
-문자열 리터럴 `"1"`로 취급한다. 다른 version을 현재 client shape로 가정하지 않는다.
+API server가 export manifest의 `manifest_version`과 전체 공개 shape를 검증한 뒤 exact
+문자열 리터럴 `"1"`만 반환한다. Frontend DTO도 이를 literal로 제한해 표시하며 별도의
+runtime JSON validator를 중복 구현하지 않는다.
 
 수동 parameter PUT과 historical Job input payload도 canonical `inputName`과 별도로
 required `actualInputName`을 보존한다. `actualInputName.toUpperCase()`는 `inputName`과
@@ -508,6 +536,37 @@ required `actualInputName`을 보존한다. `actualInputName.toUpperCase()`는 `
 - `400`, `401`, `403`, `404`, `409`, `422` 응답은 자동 polling을 중단하고,
   `502`, `503`, `504` 등 일시적 Lab upstream 오류는 다음 주기에 다시 시도한다.
   모든 오류는 공통 `ApiError` 계약을 유지한다.
+
+### Simulation/Visualization upstream 재점검과 지원 상태
+
+Endpoint helper가 존재하는 것만으로 frontend 기능이 연결된 것으로 보지 않는다. 실제 HTTP 호출은
+사용자 action, 결과 표시 또는 파일 다운로드, 오류 표시까지 한 화면 흐름으로 끝나야 한다. 서버 Trame
+`visualizationId`의 owner는 `/cmsl20043`의 `AdminPage3`와
+`AdminVisualizationSessionPanel`이다. `/simulation2`의 `VisualizationContextPanel`은 `resultId` 기반
+VTK.js viewer이므로 Trame API를 연결하지 않는다.
+
+| Endpoint/그룹 | 현재 frontend 상태 | 표시·정책 경계 |
+| --- | --- | --- |
+| Job monitor WS | 사용 | `status`만 구독하고 알림을 canonical events/detail 조회 trigger로 사용한다. Canonical HTTP snapshot의 상태·event·오류를 `ChatContextPanel`에 표시하며 소비하지 않는 scalar channel은 구독하지 않는다. |
+| `PATCH /api/v1/jobs/{jobId}` | 사용 | Sidebar의 Job 이름 편집 action과 fresh Job 목록 조회까지 연결한다. |
+| `PATCH /api/v1/simulations/{simulationId}` | 의도적 미지원; frontend helper 제거 | Chat session PATCH가 연결된 Simulation title도 동기화한다. 독립 Simulation title 정책이 정해지기 전에는 역방향 rename을 추가하지 않는다. |
+| `GET /visualizations/{id}/latest` | Admin에서 사용 | 명시적 Load/Refresh action으로만 읽고 status/field/timestep/new-files/available-fields와 PNG 또는 renderer 오류를 함께 표시한다. 자동 polling하지 않는다. |
+| `GET /visualizations/{id}/time` | Admin에서 사용 | 명시적 Read/Refresh action으로 mode/current/total/field와 physical-time 제공 여부를 표시한다. `time_values=null`을 임의 timeline으로 보완하지 않는다. |
+| `/visualizations/{id}/field`, `/timestep`, `/colormap`, `/view` | 의도적 미지원; specialized helper 제거 | 같은 화면의 generic `PATCH /visualizations/{id}`가 이미 동일 사용자 제어를 소유한다. 한 action에서 두 경로를 중복 호출하지 않는다. |
+| `POST /visualizations/{id}/animation` | Admin에서 사용 | 응답의 `message`, `total_frames`, `fields`를 성공 토스트뿐 아니라 session panel에 표시한다. |
+| `POST /visualizations/{id}/composite` | Admin에서 사용 | 현재 server session의 `fieldsAvailable`에서 panel field를 선택하고 columns/size/transparent를 별도 form view model로 변환한 뒤 PNG를 실제 다운로드한다. VTK split-layout state를 변환하지 않는다. |
+| `POST /visualizations/{id}/exports` | Admin에서 screenshot/animation 사용 | POST 직전 visualization별 pending/uncertainty lock을 만들고 성공 Job ID를 sessionStorage에 보존하며 상태 조회 실패도 표시한다. Timeout/network 오류는 marker를 유지해 backend 확인을 명시적으로 승인하기 전 route remount/reload 뒤에도 재요청을 막는다. 한 visualization의 tracked Job은 terminal 상태와 manifest를 확인하고 복구 불가 경고를 승인해 명시적으로 release하기 전까지 새 create로 덮어쓰지 않는다. 다른 export type은 exact 전용 form이 없어 노출하지 않는다. 현재 export 목록/reconciliation endpoint가 없으므로 실패로 단정하거나 blind retry하지 않는다. |
+| `GET /visualizations/{id}/exports/{exportJobId}/manifest` | Admin에서 사용 | 사용자 요청으로 manifest version/status/expiry/request/files/logs/error를 표시한다. 개별 다운로드는 manifest의 exact `relative_path`만 사용하며 export Job ID는 visualization ID와 함께 sessionStorage에 보관하고 자동 draft TTL로 삭제하지 않는다. |
+| `WS /visualizations/{visualizationId}/ws` | prerequisite-blocked URL 경계만 유지 | 공개 계약은 raw Trame text/binary relay뿐이고 client/subprotocol/message lifecycle이 없다. 실제 Trame client와 viewer 계약이 정해질 때까지 socket을 열지 않는다. |
+
+미노출 export type은 adapter 호출만 먼저 추가하지 않는다. `data`는 field/timePolicy/timeRange와
+artifact 표시, `scene`은 필수 format, `state`는 save/load 및 같은 visualization의 source Job/file,
+`extractor`는 kind/trigger/filename pattern을 각각 exact form으로 제공하고 manifest/download까지
+같은 visible flow로 검증할 수 있을 때 순서대로 활성화한다.
+
+향후 독립 Simulation rename 또는 Visualization WebSocket을 도입하려면 먼저 각각 title 동기화 정책과
+Trame client protocol을 프로젝트 명세에 확정하고, 실제 화면 owner·표시·오류·cleanup을 같은 변경에서
+구현한다. 백엔드 endpoint가 존재한다는 이유만으로 adapter나 백그라운드 호출만 추가하지 않는다.
 
 ### Retry classification
 

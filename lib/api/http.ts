@@ -124,18 +124,3 @@ export function createBackendWebSocketUrl<TParams extends object>(
 
   return url.toString();
 }
-
-export function sendKeepaliveRequest(path: string, init: RequestInit = {}) {
-  try {
-    void authFetch(
-      path,
-      {
-        ...init,
-        keepalive: true,
-      },
-      { refreshOnUnauthorized: false },
-    ).catch(() => {});
-  } catch {
-    // best-effort cleanup path
-  }
-}

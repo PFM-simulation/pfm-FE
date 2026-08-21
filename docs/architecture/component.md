@@ -49,6 +49,9 @@ Public CMS read는 `lib/api/cms.ts`의 `publicApiRequest`를 사용한다. Admin
 - `hooks/useCmsAdminUser.ts`: CMS edit route의 8초 admin 확인
 - `components/pages/admin/AdminPage3.tsx`: admin query/mutation 조립과 tab URL state
 - `components/pages/admin/admin*Panel.tsx`: resource별 표현과 interaction
+- `components/pages/admin/adminVisualizationSessionPanel.tsx`: 실제 server `visualizationId`의
+  on-demand latest PNG/time state, Trame control, animation 결과, composite download와
+  export manifest/artifact 표시
 - `components/pages/admin/adminPolling.ts`: active Job과 Trame visualization readiness의 polling 상태/주기 정책
 - `components/pages/admin/adminUrlState.ts`: query string ↔ admin view state의 pure mapping
 
@@ -75,12 +78,12 @@ Simulation2Page
 | --- | --- |
 | `Simulation2Page.tsx` | 선택된 session/simulation/job/result/visualization을 하나의 workflow로 조정 |
 | `workflowTypes.ts` | 화면 workflow view model과 stage enum |
-| `workflowMappers.ts` | backend simulation/job status와 WS message를 workflow로 변환 |
-| `workflowHelpers.ts` | 저장 가능 조건, error/warning 표시 모델, polling 상수 |
+| `workflowMappers.ts` | backend simulation/job status를 workflow로 변환 |
+| `workflowHelpers.ts` | 저장 가능 조건, error/warning 표시 모델, monitor polling/reconnect 상수 |
 | `useChatSessions.ts` | session 목록, pagination과 mutation reconciliation의 단일 조회 owner |
 | `useSimulationList.ts` | sidebar용 simulation summary catalog와 pagination의 단일 조회 owner |
 | `useSimulationJobResults.ts` | 선택 simulation의 Job/Result 목록 단일 owner. Active simulation 선택에서는 초기 Result 조회를 생략하고, Job 복원·목록 UI가 같은 Job snapshot을 사용하며, terminal availability는 같은 Result snapshot에서 현재 Job ID에 속한 completed Result로만 판정 |
-| `useJobMonitorSession.ts` | Job events 동기화 후 detail을 읽는 연속 HTTP polling, cleanup, stale response 방지 |
+| `useJobMonitorSession.ts` | Job WebSocket 알림/재연결, events→detail canonical HTTP snapshot, 단절 fallback, cleanup과 stale response 방지 |
 | `ChatPanel.tsx` | chat message 입력/전송/feedback과 assistant 응답 대기 UI만 표시 |
 | `ChatContextPanel.tsx` | 우측 sidebar에서 simulation status/events/error, rendered `AA_PFM_input.TXT` 읽기 전용 미리보기와 진행 중 작업 중지·결과 action 표시. Parameter 검토·수정과 새 simulation 실행 action은 소유하지 않음 |
 | `ParameterPanel.tsx` | API ordered parameter를 동적 12-category Map으로 렌더링하되 내부 phase count `NPHAT`는 숨기는 manual parameter editor, active Job 중에도 새 draft용 입력 편집, 서버 canonical phase 표시, 명시적 PyCalphad 재계산, `AA_PFM_input.txt` 선택과 변환 결과 표시 UI |
@@ -109,7 +112,11 @@ Simulation2Page
 | `vtkAnalysis.ts` | renderer 독립 계산/분석 |
 | `VtkViewerToolbar.tsx`, control components | 사용자 입력과 접근 가능한 control UI |
 
-Viewer는 backend visualization session과 별개로 result field content를 직접 렌더할 수 있다. `VisualizationContextPanel`의 server-side Trame control/export와 `VtkResultViewer`의 in-browser vtk.js control을 같은 entity로 혼용하지 않는다.
+`/simulation2`의 `VisualizationContextPanel`과 `VtkResultViewer`는 `resultId` 기반 content를
+브라우저 VTK.js로 직접 렌더하며 server Trame session을 소유하지 않는다. Server
+`visualizationId`의 control/latest/time/composite/export는 관리자 화면의
+`AdminPage3`와 `AdminVisualizationSessionPanel`만 소유한다. 두 viewer의 ID, timestep,
+field와 layout state를 같은 entity로 혼용하지 않는다.
 
 `VtkResultViewer`의 기본 렌더링 방식은 `surface`다. 표면 cell이 없는 point-only 데이터는 기존 안전 경계에 따라 `points`로 자동 폴백한다.
 

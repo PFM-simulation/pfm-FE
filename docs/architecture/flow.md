@@ -211,7 +211,7 @@
 4. 찾지 못해도 원 POST를 자동 반복하지 않고 사용자에게 불확실 상태를 표시한다.
 5. 후속 목록에서 새 attempt가 확인되거나 상태가 진행되면 marker를 제거한다.
 
-## 8. Job HTTP polling monitor
+## 8. Job WebSocket monitor와 HTTP fallback
 
 - Actor: simulation 사용자/admin
 - Entry point: Job 제출 성공 또는 active Job 선택
@@ -220,21 +220,23 @@
 ### Steps
 
 1. 새 generation token을 만들어 이전 monitor 응답을 무효화한다.
-2. 3초 HTTP polling을 즉시 시작한다.
-3. 매 snapshot에서 events를 `sync=true`로 먼저 조회하고 Job detail을 `sync=false`로 조회한다.
-4. Job이 terminal일 때만 공유 Job/Result 목록 owner와 최종 simulation status를 갱신한다. Result/visualization availability는 같은 Result 목록 snapshot에서 현재 `jobId`에 속한 completed Result로 판정하며 Sidebar, Result 표와 workflow가 별도 Result 목록 요청을 만들지 않는다. Terminal/cancel mutation 전에 시작한 목록 GET이 남아 있으면 완료를 기다린 뒤 fresh read를 한 번만 실행해 stale snapshot 재사용을 막고, 동일 transition key의 동시 consumer는 그 요청을 공유한다. Active Job에서는 Job detail을 상태 source로 사용해 Result 목록과 최종 simulation status 조회를 생략한다. 최종 Simulation status 변경에 따른 sidebar simulation 목록 갱신은 단일 owner가 한 번만 수행한다.
-5. 응답을 반영하기 직전에도 generation과 Job/simulation identity가 현재 값인지 확인하며, 이전 Job 응답은 같은 simulation의 새 Job 상태도 덮지 못한다.
-6. terminal이어도 해당 Job의 completed/cancelled result가 아직 없으면 같은 Result 목록 owner를 통해 최대 5회의 availability 확인을 순차적으로 계속하며 중첩 요청을 만들지 않는다.
-7. 종료 조건 충족 시 timer와 monitor token을 정리한다.
-8. 현재 status, 최근 event와 실행 오류는 chat message stream이 아니라 우측 `ChatContextPanel`에 표시한다. Backend progress 값은 workflow 상태로 유지하되 퍼센트 UI로 표시하지 않는다.
+2. 즉시 HTTP snapshot을 한 번 요청하면서 configured PFM origin의 `WS /jobs/{jobId}/monitor/ws?accessToken=...&sync=true`에 직접 연결한다. 연결 전에는 3초 HTTP fallback을 유지한다.
+3. WebSocket open 직후 10초 제한 안에 현재 UI가 소비하는 `status` channel만 subscribe하고 `ping`에는 `pong`으로 응답한다. Scalar 표시 UI가 없으므로 `scalars`는 구독하지 않는다.
+4. `status` 또는 `error` 알림을 받으면 events를 `sync=true`로 먼저 조회하고 Job detail을 `sync=false`로 조회한다. WebSocket의 upstream state 문자열이나 public error payload를 frontend 상태/오류 DTO로 추측 변환하지 않는다. Snapshot 요청 중 도착한 알림은 버리지 않고 요청 종료 직후 같은 generation의 trailing snapshot 한 번으로 합친다.
+5. WebSocket 연결 중에도 30초마다 canonical HTTP snapshot을 안전 확인한다. socket이 닫히면 즉시 3초 fallback으로 전환하고, 유효한 non-error 공개 message를 받기 전 close는 attempt를 유지한 채 최대 30초 지수 backoff로 재연결한다. Close `1008`은 정상 application message 사이에서 한 번만 refresh token 요청 후 새 access token을 사용하고, 정상 message 없이 반복되면 재연결하지 않는다. 정상 message 뒤에는 장기 Job의 다음 token 만료를 위해 allowance를 다시 연다. Subscribe protocol timeout `4000`도 같은 payload 재시도 없이 HTTP fallback만 유지한다.
+6. Job이 terminal일 때만 공유 Job/Result 목록 owner와 최종 simulation status를 갱신한다. Result/visualization availability는 같은 Result 목록 snapshot에서 현재 `jobId`에 속한 completed Result로 판정하며 Sidebar, Result 표와 workflow가 별도 Result 목록 요청을 만들지 않는다. Terminal/cancel mutation 전에 시작한 목록 GET이 남아 있으면 완료를 기다린 뒤 fresh read를 한 번만 실행해 stale snapshot 재사용을 막고, 동일 transition key의 동시 consumer는 그 요청을 공유한다. Active Job에서는 Job detail을 상태 source로 사용해 Result 목록과 최종 simulation status 조회를 생략한다. 최종 Simulation status 변경에 따른 sidebar simulation 목록 갱신은 단일 owner가 한 번만 수행한다.
+7. 응답을 반영하기 직전에도 generation과 Job/simulation identity가 현재 값인지 확인하며, 이전 Job 응답은 같은 simulation의 새 Job 상태도 덮지 못한다.
+8. terminal이어도 해당 Job의 completed/cancelled result가 아직 없으면 같은 Result 목록 owner를 통해 최대 5회의 availability 확인을 순차적으로 계속하며 중첩 요청을 만들지 않는다.
+9. 종료 조건 충족 시 socket, reconnect timer, polling timer와 monitor token을 정리한다.
+10. Canonical HTTP snapshot에서 확인한 현재 status, 최근 event와 실행 오류는 chat message stream이 아니라 우측 `ChatContextPanel`에 표시한다. Backend progress 값은 workflow 상태로 유지하되 퍼센트 UI로 표시하지 않는다.
 
-- Validation: terminal 상태 역행 차단, current generation/identity 일치.
+- Validation: terminal 상태 역행 차단, 공개 message의 non-empty Job/Simulation ID와 current generation/identity 일치.
 - Empty state: event 목록이 없어도 Job detail을 상태 source로 사용한다.
 - Error state: events 실패는 monitor를 중단하지 않는다; detail 3회 연속 실패 후 retry 안내를 표시한다.
-- Permission: 모든 polling 요청은 same-origin 인증 proxy를 사용한다.
-- Retry/recovery: polling은 자동 계속되며 공유 Job/Result snapshot과 순차 확인으로 동일 snapshot 중복 요청을 막는다.
+- Permission: HTTP snapshot은 same-origin 인증 proxy를 사용하고 WebSocket만 access token query로 configured PFM origin에 직접 연결한다. token/URL은 오류 UI나 로그에 남기지 않는다.
+- Retry/recovery: WebSocket 단절 중 HTTP fallback이 자동 계속되며 공유 Job/Result snapshot과 순차 확인으로 동일 snapshot 중복 요청을 막는다.
 - Side effects: workflow progress/status/events/result와 list refresh.
-- Related API: Job events/detail, simulation results/detail
+- Related API: Job monitor WebSocket, Job events/detail, simulation results/detail
 
 ## 9. Job 취소
 
@@ -301,11 +303,11 @@
 - Retry/recovery: 이미 완료된 cache가 있으면 재생성 대신 activate-cached/restore 경로를 사용한다.
 - Side effects: viewer pane의 derived source와 operation state.
 
-## 12. Server visualization session과 export
+## 12. 관리자 Server visualization session과 export
 
-- Actor: user/admin
-- Entry point: visualization context/admin panel
-- Preconditions: visualizable result
+- Actor: admin
+- Entry point: `/cmsl20043`의 simulation result와 `AdminVisualizationSessionPanel`
+- Preconditions: visualizable result와 API server가 발급한 public `visualizationId`
 
 ### Steps
 
@@ -313,16 +315,22 @@
 2. create 결과가 불확실하면 result별 uncertain marker를 남기고 blind retry를 막는다.
 3. session 생성 성공 응답의 `visualizationId`로 `POST /visualizations/{visualizationId}/refresh`를 즉시 호출하고, Trame status가 `initializing`인 동안 3초 간격으로 polling한다. URL의 현재 visualization selection은 이 polling lifecycle을 소유하지 않는다.
 4. refresh가 `new_files=true`를 반환하면 `fields`와 `total_timesteps`를 해당 visualization detail cache에 반영하고, `ready|error`에서 readiness polling을 종료한다.
-5. session detail/view state/time을 조회한다.
-6. field/timestep/colormap/view/camera/representation control을 전용 endpoint로 전송한다.
-7. 필요 시 screenshot/composite/animation/export Job을 생성한다.
-8. export status/manifest를 조회하고 terminal completed이면 전체 또는 개별 artifact를 다운로드한다.
-9. session 종료 시 DELETE를 호출하고 unload cleanup은 keepalive best-effort를 사용한다.
+5. 사용자가 명시적으로 요청할 때 view state, latest PNG와 time state를 조회한다. Latest/time은 background polling하지 않으며 응답 metadata, PNG 또는 오류를 panel에 표시한다.
+6. field/timestep/colormap/view/camera delta는 기존 generic `PATCH /visualizations/{id}` 한 경로로 전송한다. Camera preset, representation/scalar range와 time navigation만 각각의 별도 endpoint를 사용하고 specialized `/field`, `/timestep`, `/colormap`, `/view`를 중복 호출하지 않는다. Representation form은 `unchanged`를 유지하며 log scale도 사용자가 enabled/disabled를 명시한 경우에만 body에 포함한다.
+7. animation 생성 응답의 message/frame 수/field를 표시한다. Composite는 해당 session의 available field를 선택한 별도 form으로 요청하고 성공 PNG를 즉시 다운로드한다.
+8. non-idempotent export POST 직전에 visualization별 uncertainty marker를 남기고 성공 또는 확정 실패에서 제거한다. 생성 성공 시 Job ID를 visualization별 sessionStorage reference로 먼저 보존한 뒤 status를 읽는다. Timeout/network 오류는 marker를 유지해 route remount/reload 뒤에도 사용자가 backend 확인을 명시적으로 승인하기 전 blind retry를 막는다. 상태 조회가 실패하거나 reload되어도 ID를 보존해 status/manifest 조회와 cancel 경로를 잃지 않는다. 한 visualization은 한 Job만 추적하며 terminal 상태와 manifest 확인, 복구 불가 경고 승인에 따른 명시적 release 전에는 다음 create를 차단한다. Admin form은 exact body를 구성할 수 있는 screenshot/animation만 노출하고 animation 숫자 입력은 POST 전에 finite/integer와 양수/범위 조건을 검증한다.
+9. 사용자가 manifest를 읽으면 version/status/expiry/request/files/logs/error를 표시한다. 개별 다운로드는 manifest의 exact `relative_path`만 사용하며 전체 artifact download도 manifest 확인 뒤 제공한다.
+10. export state와 pending create lock은 `visualizationId`와 `exportJobId`에 함께 scope하여 선택이 바뀐 동안 돌아온 응답이 다른 session에 표시되거나 같은 visualization의 POST가 중복되지 않게 한다.
+11. session 종료 시 DELETE를 호출한다.
 
-- Validation: controllable status는 `created|active`; readiness는 refresh의 `initializing|ready|error` exact status로 판단하고 `400|401|403|404|409|422`에서 중단한다. enum, scalar range, export body를 API module이 검사한다.
-- Error state: upstream Lab 오류를 normalized error로 표시한다.
+- Validation: controllable status는 `created|active`; readiness는 refresh의 `initializing|ready|error` exact status로 판단하고 `400|401|403|404|409|422`에서 중단한다. Composite field는 현재 session의 `fieldsAvailable`에서만 고르고 typed adapter가 공개 key shape를 유지한다. Undocumented resolution limit과 enum/scalar range/export body의 최종 유효성은 backend가 검증한다.
+- Error state: upstream Lab 오류는 read/mutation별 panel error 또는 action toast로 표시한다. Latest HTTP 200의 `status=error`도 renderer message를 alert로 표시한다.
 - Retry/recovery: refresh의 일시적 upstream 오류는 다음 3초 주기에 재시도하고, create는 uncertain reconciliation 후 사용자가 확인한다.
 - Side effects: server visualization/export resource와 local selection.
+
+`/simulation2` viewer는 이 흐름에 참여하지 않고 Result VTK content를 직접 렌더한다.
+`WS /visualizations/{visualizationId}/ws`는 raw Trame text/binary relay 외의 client protocol이
+명세되지 않아 URL helper/TODO 경계만 유지하며 실제 socket을 열지 않는다.
 
 ## 13. Feedback sheet
 

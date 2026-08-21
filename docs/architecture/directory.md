@@ -94,7 +94,7 @@
 | `components/pages/board/` | CMS board 목록/상세/편집과 guard | Notice, Gallery, `CmsAdminRouteGuard.tsx` |
 | `components/pages/cms/` | CMS page/record/asset 편집기 | edit forms, asset picker/browser |
 | `components/pages/auth/` | PFM 로그인 화면과 redirect 계산 | `LoginPage.tsx`, `postLoginRedirect.ts` |
-| `components/pages/admin/` | 통합 admin page와 panel | `AdminPage3.tsx`, URL state, query/mutation panels |
+| `components/pages/admin/` | 통합 admin page와 panel | `AdminPage3.tsx`, `adminVisualizationSessionPanel.tsx`, URL state, query/mutation panels |
 | `components/node-monitoring/` | Lab node 상태 표현 | monitoring panel/query panel |
 | `components/pages/simulation/` | simulation route-level 화면 | `Simulation2Page.tsx`, experiments, feedback |
 | `components/simulation/sessions/` | chat/simulation 목록과 persisted draft | session/list hooks, Zustand stores |
@@ -116,7 +116,7 @@
 | `hooks/use-prefers-reduced-motion.ts` | motion preference |
 | `components/simulation/sessions/usePfmDraftStore.ts` | session-scoped chat/file/uncertain-create draft |
 | `components/simulation/sessions/usePfmParameterDraftStore.ts` | local persisted manual parameter draft |
-| `components/pages/simulation/simulation2/useJobMonitorSession.ts` | generation-scoped HTTP polling Job monitor lifecycle |
+| `components/pages/simulation/simulation2/useJobMonitorSession.ts` | generation-scoped Job WebSocket + HTTP fallback monitor lifecycle |
 | `components/simulation/viewer/useVtkTimestepCache.ts` | timestep window, load/prefetch, memory state |
 
 ## API와 Infrastructure modules
