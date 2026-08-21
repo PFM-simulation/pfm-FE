@@ -47,7 +47,7 @@ Public CMS read는 `lib/api/cms.ts`의 `publicApiRequest`를 사용한다. Admin
 - `components/pages/auth/LoginPage.tsx`: 로그인, 계정 신청, 이메일 인증, 비밀번호 재설정의 UI state
 - `components/pages/simulation/simulation2/pfmAuthGate.tsx`: verified PFM route guard
 - `hooks/useCmsAdminUser.ts`: CMS edit route의 8초 admin 확인
-- `components/pages/admin/AdminPage3.tsx`: admin query/mutation 조립과 tab URL state
+- `components/pages/admin/AdminPage3.tsx`: admin query/mutation 조립과 tab URL state. Visualization 생성 또는 기존 매핑 재사용 응답마다 이전 readiness cache와 분리된 polling generation을 시작
 - `components/pages/admin/admin*Panel.tsx`: resource별 표현과 interaction
 - `components/pages/admin/adminPolling.ts`: active Job과 Trame visualization readiness의 polling 상태/주기 정책
 - `components/pages/admin/adminUrlState.ts`: query string ↔ admin view state의 pure mapping

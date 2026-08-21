@@ -322,7 +322,17 @@ export function AdminPage3() {
   const [exportJob, setExportJob] = useState<VisualizationExportJob | null>(null);
   const [isSessionActionPending, setIsSessionActionPending] = useState(false);
   const [visualizationReadinessTargetId, setVisualizationReadinessTargetId] = useState<string | null>(null);
+  const [visualizationReadinessGeneration, setVisualizationReadinessGeneration] = useState(0);
   const previousSimulationIdRef = useRef(selectedSimulationId);
+
+  /**
+   * 같은 Result의 기존 시각화 매핑이 재사용되더라도 이전 ready 캐시와 분리된
+   * readiness 조회를 즉시 시작한다.
+   */
+  const startVisualizationReadinessPolling = useCallback((visualizationId: string) => {
+    setVisualizationReadinessTargetId(visualizationId);
+    setVisualizationReadinessGeneration((current) => current + 1);
+  }, []);
 
   const accountQueryParams = useMemo(
     () => ({
@@ -435,7 +445,10 @@ export function AdminPage3() {
   });
 
   const visualizationReadinessQuery = useQuery({
-    queryKey: buildAdminQueryKeys.visualizationReadiness(visualizationReadinessTargetId || ''),
+    queryKey: [
+      ...buildAdminQueryKeys.visualizationReadiness(visualizationReadinessTargetId || ''),
+      visualizationReadinessGeneration,
+    ] as const,
     queryFn: () => refreshVisualization(visualizationReadinessTargetId || ''),
     enabled: canUseAdmin && !!visualizationReadinessTargetId,
     refetchInterval: (query) => {
@@ -565,7 +578,7 @@ export function AdminPage3() {
       ));
       toast({ title: 'Visualization session created' });
       if (isVisualizationControllable(data.status)) {
-        setVisualizationReadinessTargetId(data.visualizationId);
+        startVisualizationReadinessPolling(data.visualizationId);
       }
       replaceQuery({ visualizationId: data.visualizationId });
       await queryClient.invalidateQueries({

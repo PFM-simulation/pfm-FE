@@ -313,7 +313,7 @@
 
 1. `POST /results/{resultId}/visualizations`으로 session을 생성한다.
 2. create 결과가 불확실하면 result별 uncertain marker를 남기고 blind retry를 막는다.
-3. session 생성 성공 응답의 `visualizationId`로 `POST /visualizations/{visualizationId}/refresh`를 즉시 호출하고, Trame status가 `initializing`인 동안 3초 간격으로 polling한다. URL의 현재 visualization selection은 이 polling lifecycle을 소유하지 않는다.
+3. session 생성 성공 응답의 `visualizationId`로 이전 readiness cache와 분리된 polling generation을 시작해 `POST /visualizations/{visualizationId}/refresh`를 즉시 호출하고, Trame status가 `initializing`인 동안 3초 간격으로 polling한다. Backend가 기존 로컬 매핑을 재사용해 같은 `visualizationId`를 반환해도 새 generation은 이전 `ready` 응답을 재사용하지 않는다. URL의 현재 visualization selection은 이 polling lifecycle을 소유하지 않는다.
 4. refresh가 `new_files=true`를 반환하면 `fields`와 `total_timesteps`를 해당 visualization detail cache에 반영하고, `ready|error`에서 readiness polling을 종료한다.
 5. session detail/view state/time을 조회한다.
 6. field/timestep/colormap/view/camera/representation control을 전용 endpoint로 전송한다.
