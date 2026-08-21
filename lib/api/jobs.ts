@@ -260,6 +260,25 @@ export function getJob(
     : apiRequest<JobDetail>(path);
 }
 
+/**
+ * Reads the recent Lab log tail mapped by the public API Job UUID.
+ * Lab owner/simulation identifiers remain behind the backend adapter boundary.
+ */
+export function getJobLog(
+  jobId: string,
+  params: JobLogParams = {},
+  requestOptions?: JobReadRequestOptions,
+): Promise<JobLogResponse> {
+  const path = withQuery(
+    `/api/v1/jobs/${encodePathSegment(jobId)}/log`,
+    params,
+  );
+
+  return requestOptions
+    ? apiRequest<JobLogResponse>(path, requestOptions)
+    : apiRequest<JobLogResponse>(path);
+}
+
 export function cancelJob(jobId: string): Promise<CancelJobResponse> {
   return apiRequest<CancelJobResponse>(`/api/v1/jobs/${encodePathSegment(jobId)}/cancel`, {
     method: 'POST',

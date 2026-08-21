@@ -98,7 +98,7 @@
 | `components/node-monitoring/` | Lab node 상태 표현 | monitoring panel/query panel |
 | `components/pages/simulation/` | simulation route-level 화면 | `Simulation2Page.tsx`, experiments, feedback |
 | `components/simulation/sessions/` | chat/simulation 목록과 persisted draft | session/list hooks, Zustand stores |
-| `components/simulation/workbench/` | 3-column workbench shell/context | layout, sidebar, tabs, context panels |
+| `components/simulation/workbench/` | 3-column workbench shell/context | layout, sidebar, tabs, context panels, Job 로그 조회 hook |
 | `components/simulation/results/` | 결과 목록/탐색 orchestration | result explorer와 query hook |
 | `components/simulation/viewer/` | VTK 데이터/cache/render/control | `VtkResultViewer.tsx`, cache/data source, analysis |
 | `components/reactbits/` | 시각 효과 component | blur, gradient, tilt, background effects |
@@ -130,7 +130,7 @@
 | `lib/api/chatSessions.ts` | chat session/message/feedback adapter |
 | `lib/api/cms.ts` | public/admin CMS page, record, asset adapter |
 | `lib/api/feedbackForms.ts` | feedback form/column/row adapter |
-| `lib/api/jobs.ts` | Job submit/read/cancel/events adapter |
+| `lib/api/jobs.ts` | Job submit/read/cancel/events/Lab log adapter |
 | `lib/api/simulations.ts` | simulation/template/dictionary/TDB adapter |
 | `lib/api/results.ts` | result/field/timestep/file adapter |
 | `lib/api/resultDerivedOutputs.ts` | 전기화학 전위 파생 분석 adapter (`dohyen` wire contract) |

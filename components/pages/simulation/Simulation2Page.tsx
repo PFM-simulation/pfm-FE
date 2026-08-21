@@ -32,6 +32,7 @@ import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { ChatContextPanel } from '@/components/simulation/workbench/ChatContextPanel';
 import { ChatWorkbenchView } from '@/components/simulation/workbench/ChatWorkbenchView';
 import { ContextPanel } from '@/components/simulation/workbench/ContextPanel';
+import { JobLogContextPanel } from '@/components/simulation/workbench/JobLogContextPanel';
 import { PfmWorkbenchLayout } from '@/components/simulation/workbench/PfmWorkbenchLayout';
 import { ParametersWorkbenchView } from '@/components/simulation/workbench/ParametersWorkbenchView';
 import { ResultContextPanel } from '@/components/simulation/workbench/ResultContextPanel';
@@ -299,6 +300,25 @@ function pickLatestCompletedResult(
   )[0];
 }
 
+function markChatRequestPending(
+  currentWorkflow: WorkflowState,
+  currentStep: string,
+  shouldResetEvents = false,
+): WorkflowState {
+  if (isWorkflowJobActive(currentWorkflow.jobStatus, currentWorkflow.stage)) {
+    return currentWorkflow;
+  }
+
+  return {
+    ...currentWorkflow,
+    stage: 'chatting',
+    currentStep,
+    error: null,
+    errorDetails: null,
+    ...(shouldResetEvents ? { events: [] } : {}),
+  };
+}
+
 function pickDefaultVisualizationField(fields: string[], preferredField?: string | null): string | null {
   if (preferredField && fields.includes(preferredField)) return preferredField;
   return fields.find(field => field === 'phase') ?? fields[0] ?? null;
@@ -368,6 +388,9 @@ export function Simulation2Page({
   });
   const jobResultsRef = useRef(jobResults);
   jobResultsRef.current = jobResults;
+  const jobLogJobId = workflow.jobId
+    ?? pickLatestJob(jobResults.jobs ?? [])?.jobId
+    ?? null;
   const chatDraftKey = getPfmChatDraftKey(workflow.chatSessionId);
   const input = usePfmDraftStore(state => state.chatInputs[chatDraftKey]?.value ?? '');
   const setChatInputDraft = usePfmDraftStore(state => state.setChatInput);
@@ -391,6 +414,7 @@ export function Simulation2Page({
   );
   const [isLoading, setIsLoading] = useState(false);
   const [isParameterOperationPending, setIsParameterOperationPending] = useState(false);
+  const [isChatMessagePending, setIsChatMessagePending] = useState(false);
   const [isAwaitingAssistantResponse, setIsAwaitingAssistantResponse] = useState(false);
   const [pendingAction, setPendingAction] = useState<BackendAction | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -523,6 +547,7 @@ export function Simulation2Page({
   const [selectedResultSummary, setSelectedResultSummary] = useState<ResultSummary | null>(null);
   const [selectedResultDetail, setSelectedResultDetail] = useState<ResultDetail | null>(null);
   const [selectedResultField, setSelectedResultField] = useState<string | null>(null);
+  const resultJobLogJobId = selectedResultSummary?.jobId ?? jobLogJobId;
   const canViewNodeMonitoring = canAccessNodeMonitoring(userRole);
   const canUseFeedback = canUseFeedbackFeature(userRole);
   const canOpenExperimentDashboard = userRole === 'admin';
@@ -1316,6 +1341,7 @@ export function Simulation2Page({
     setError(null);
     setIsLoading(false);
     setIsParameterOperationPending(false);
+    setIsChatMessagePending(false);
     runRequestLockRef.current = false;
     setIsRunRequestPending(false);
     runSubmissionLockRef.current = false;
@@ -1411,6 +1437,7 @@ export function Simulation2Page({
     setError(null);
     setIsLoading(false);
     setIsParameterOperationPending(false);
+    setIsChatMessagePending(false);
     runRequestLockRef.current = false;
     setIsRunRequestPending(false);
     runSubmissionLockRef.current = false;
@@ -2463,7 +2490,7 @@ export function Simulation2Page({
   // ---------- Main workflow: send message ----------
   const sendMessage = async (messageContent?: string) => {
     const content = messageContent || input.trim();
-    if (!content || isLoading || isJobSubmissionUncertain) return;
+    if (!content || isChatMessagePending || isJobSubmissionUncertain) return;
     const initialChatSessionId = workflow.chatSessionId;
     let activeChatSessionId = workflow.chatSessionId;
     let hasMessageReachedBackend = false;
@@ -2480,14 +2507,14 @@ export function Simulation2Page({
       deliveryStatus: 'sending',
     }]);
     setInput('');
-    setIsLoading(true);
+    setIsChatMessagePending(true);
     setIsAwaitingAssistantResponse(true);
     setError(null);
-    setWorkflow(prev => ({
-      ...prev,
-      error: null,
-      errorDetails: null,
-    }));
+    setWorkflow(prev => (
+      isWorkflowJobActive(prev.jobStatus, prev.stage)
+        ? prev
+        : { ...prev, error: null, errorDetails: null }
+    ));
 
     try {
       let sessionId = workflow.chatSessionId;
@@ -2495,14 +2522,11 @@ export function Simulation2Page({
       // Step 1: Create chat session if needed
       if (!sessionId) {
         const title = sanitizeSimulationTitle(content).slice(0, 200);
-        setWorkflow(prev => ({
-          ...prev,
-          stage: 'chatting',
-          currentStep: t('simulation2.status.sessionCreating'),
-          error: null,
-          errorDetails: null,
-          events: [],
-        }));
+        setWorkflow(prev => markChatRequestPending(
+          prev,
+          t('simulation2.status.sessionCreating'),
+          true,
+        ));
 
         const sessionData = await createChatSession({ title });
 
@@ -2514,13 +2538,7 @@ export function Simulation2Page({
       }
 
       // Step 2: Send message → get LLM response + simulation draft
-      setWorkflow(prev => ({
-        ...prev,
-        stage: 'chatting',
-        currentStep: statusLabels.chatting,
-        error: null,
-        errorDetails: null,
-      }));
+      setWorkflow(prev => markChatRequestPending(prev, statusLabels.chatting));
 
       const msgData = await sendChatSessionMessage(sessionId, { content });
       hasMessageReachedBackend = true;
@@ -2617,7 +2635,6 @@ export function Simulation2Page({
 
       clearChatInputDraft(initialChatSessionId);
       clearChatInputDraft(activeChatSessionId);
-      setIsLoading(false);
     } catch (err: unknown) {
       if (simulationListRefreshPending) {
         // The message mutation succeeded but its authoritative detail read did
@@ -2639,14 +2656,19 @@ export function Simulation2Page({
       }
       setError(errorMsg);
       setIsAwaitingAssistantResponse(false);
-      setWorkflow(prev => ({
-        ...prev,
-        stage: 'failed',
-        error: errorMsg,
-        errorDetails: toWorkflowErrorDetails(err),
-        currentStep: statusLabels.failed,
-      }));
-      setIsLoading(false);
+      setWorkflow(prev => (
+        isWorkflowJobActive(prev.jobStatus, prev.stage)
+          ? prev
+          : {
+              ...prev,
+              stage: 'failed',
+              error: errorMsg,
+              errorDetails: toWorkflowErrorDetails(err),
+              currentStep: statusLabels.failed,
+            }
+      ));
+    } finally {
+      setIsChatMessagePending(false);
     }
   };
 
@@ -2993,7 +3015,7 @@ export function Simulation2Page({
   const hasKnownActiveJob = !!workflow.jobId && isActiveJobStatus(workflow.jobStatus);
   const hasActiveJob = isWorkflowJobActive(workflow.jobStatus, workflow.stage);
   const isParameterEditorBusy = isParameterOperationPending
-    || isAwaitingAssistantResponse
+    || isChatMessagePending
     || isRunRequestPending
     || isRunReviewVerifying;
   const beginRunRequest = useCallback(() => {
@@ -3018,6 +3040,7 @@ export function Simulation2Page({
     && !isRunRequestPending
     && !isRunReviewOpen
     && !isRunReviewVerifying
+    && !isChatMessagePending
     && workflow.isExecutable
     && hasCurrentCanonicalParameterContract
     && !isJobSubmissionUncertain
@@ -3025,7 +3048,7 @@ export function Simulation2Page({
   const isStartSimulationPending = isRunRequestPending
     || isRunReviewVerifying
     || isBackendActionPending
-    || (isLoading && !hasKnownActiveJob);
+    || ((isLoading || isChatMessagePending) && !hasKnownActiveJob);
 
   const openRunReview = useCallback((snapshot: string) => {
     runReviewSnapshotRef.current = snapshot;
@@ -3085,6 +3108,7 @@ export function Simulation2Page({
     canStartSimulation,
     endRunRequest,
     getCurrentRunReviewSnapshot,
+    isChatMessagePending,
     isLoading,
     jobResults.readJobs,
     monitorActiveJob,
@@ -4031,7 +4055,7 @@ export function Simulation2Page({
       isWorkflowActive={isWorkflowActive}
       displayNickname={displayNickname}
       examplePrompts={examplePrompts}
-      isLoading={isLoading}
+      isMessagePending={isChatMessagePending}
       isAwaitingAssistantResponse={isAwaitingAssistantResponse}
       chatSessionId={workflow.chatSessionId}
       input={input}
@@ -4428,7 +4452,7 @@ export function Simulation2Page({
               statusLabel={statusLabels[workflow.stage] || statusLabels.idle}
               events={workflow.events}
               inputFileContent={workflow.inputFileContent}
-              isWorkflowPending={isLoading || isStartSimulationPending || isBackendActionPending}
+              isWorkflowPending={isLoading || isChatMessagePending || isStartSimulationPending || isBackendActionPending}
               showRunProgress={showRunProgress}
               workflowError={workflowContextError}
               canStopJob={canStopJob}
@@ -4498,26 +4522,13 @@ export function Simulation2Page({
                 setWorkbenchResultMode('visualization');
                 setWorkbenchTab('results');
               }}
+              jobLogPanel={(
+                <JobLogContextPanel
+                  jobId={resultJobLogJobId}
+                  enabled={workbenchTab === 'results' && workbenchResultMode === 'explorer'}
+                />
+              )}
             />
-          )}
-          nodeMonitoringPanel={(
-            <div className="space-y-4 rounded-[var(--pfm-radius-panel,12px)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] p-4">
-              <div>
-                <p className="text-sm font-semibold text-[var(--pfm-text,#132238)]">{t('simulation2.node.title')}</p>
-                <p className="mt-1 text-xs leading-5 text-[var(--pfm-text-muted,#5d6b7c)]">
-                  {t('simulation2.node.description')}
-                </p>
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-9 rounded-[var(--pfm-radius-control,8px)] border-[var(--pfm-border,#d9e2ec)] text-xs [@media(pointer:coarse)]:h-11"
-                onClick={() => setWorkbenchTab('nodeMonitoring')}
-              >
-                {t('simulation2.node.open')}
-              </Button>
-            </div>
           )}
         />
       )}
@@ -4541,7 +4552,7 @@ export function Simulation2Page({
               : null}
             hasParameters={!!editableParams}
             canStartSimulation={canStartSimulation}
-            isLoading={isLoading || isParameterOperationPending}
+            isLoading={isLoading || isParameterOperationPending || isChatMessagePending}
             isStartSimulationPending={isStartSimulationPending}
             isEditing={isEditing}
             missingFields={displayMissingFields}
