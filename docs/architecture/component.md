@@ -77,7 +77,7 @@ Simulation2Page
 | `workflowMappers.ts` | backend simulation/job status와 WS message를 workflow로 변환 |
 | `workflowHelpers.ts` | 저장 가능 조건, error/warning 표시 모델, polling 상수 |
 | `useJobMonitorSession.ts` | Job events 동기화 후 detail을 읽는 연속 HTTP polling, cleanup, stale response 방지 |
-| `ChatPanel.tsx` | chat message 입력/전송/feedback과 assistant 응답 대기 UI만 표시 |
+| `ChatPanel.tsx` | chat message 입력/전송/feedback과 assistant 응답 대기 UI만 표시. Composer는 현재 LLM message 요청 중에만 잠기며 active Job monitor의 loading 상태와 독립적으로 동작 |
 | `ChatContextPanel.tsx` | 우측 sidebar에서 simulation status/events/error, rendered `AA_PFM_input.TXT` 읽기 전용 미리보기와 진행 중 작업 중지·결과 action 표시. Parameter 검토·수정과 새 simulation 실행 action은 소유하지 않음 |
 | `ParameterPanel.tsx` | API ordered parameter를 동적 12-category Map으로 렌더링하되 내부 phase count `NPHAT`는 숨기는 manual parameter editor, active Job 중에도 새 draft용 입력 편집, 서버 canonical phase 표시, 명시적 PyCalphad 재계산, `AA_PFM_input.txt` 선택과 변환 결과 표시 UI |
 | `parameterCategories.ts` | field inventory 없이 12개 category metadata와 canonical input family 분류를 제공하고 API 응답마다 category Map을 재구성; 별도 friendly-name Map으로 nullable label UX 보완 |

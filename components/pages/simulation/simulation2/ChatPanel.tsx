@@ -52,7 +52,7 @@ interface ChatPanelProps {
   isWorkflowActive: boolean;
   displayNickname: string;
   examplePrompts: string[];
-  isLoading: boolean;
+  isMessagePending: boolean;
   isAwaitingAssistantResponse: boolean;
   chatSessionId: string | null;
   input: string;
@@ -359,9 +359,9 @@ function ChatPanelHeader({
 function EmptyChatState({
   displayNickname,
   examplePrompts,
-  isLoading,
+  isMessagePending,
   onSendMessage,
-}: Pick<ChatPanelProps, 'displayNickname' | 'examplePrompts' | 'isLoading' | 'onSendMessage'>) {
+}: Pick<ChatPanelProps, 'displayNickname' | 'examplePrompts' | 'isMessagePending' | 'onSendMessage'>) {
   const { t } = useOptionalLanguage();
 
   return (
@@ -384,7 +384,7 @@ function EmptyChatState({
             size="sm"
             className="h-auto min-h-11 justify-start whitespace-normal rounded-[var(--pfm-radius-control,0.5rem)] border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface,#fff)] px-3 py-2 text-left text-[13px] leading-relaxed hover:bg-[var(--pfm-primary-soft,#eff6ff)]"
             onClick={() => void onSendMessage(prompt)}
-            disabled={isLoading}
+            disabled={isMessagePending}
           >
             {prompt}
           </Button>
@@ -601,10 +601,10 @@ function AssistantPendingMessage() {
 function ChatInput({
   isActive,
   input,
-  isLoading,
+  isMessagePending,
   onInputChange,
   onSendMessage,
-}: Pick<ChatPanelProps, 'isActive' | 'input' | 'isLoading' | 'onInputChange' | 'onSendMessage'>) {
+}: Pick<ChatPanelProps, 'isActive' | 'input' | 'isMessagePending' | 'onInputChange' | 'onSendMessage'>) {
   const { t } = useOptionalLanguage();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -632,16 +632,16 @@ function ChatInput({
         aria-label={t('simulation2.chat.messageInputLabel')}
         placeholder={t('simulation2.chat.inputPlaceholder')}
         className="h-[52px] min-h-[52px] resize-none overflow-hidden rounded-[var(--pfm-radius-control,0.5rem)] border-[var(--pfm-border-strong,#cbd5e1)] bg-[var(--pfm-surface,#fff)] px-4 py-3 text-sm leading-5 focus-visible:ring-[var(--pfm-primary,#1d4ed8)]"
-        disabled={isLoading}
+        disabled={isMessagePending}
       />
       <Button
         onClick={() => void onSendMessage()}
-        disabled={!input.trim() || isLoading}
+        disabled={!input.trim() || isMessagePending}
         size={null}
         className="h-[52px] w-[52px] flex-shrink-0 rounded-[var(--pfm-radius-control,0.5rem)] p-0 [&_svg]:h-5 [&_svg]:w-5"
         title={t('simulation2.chat.sendMessage')}
       >
-        {isLoading
+        {isMessagePending
           ? <Loader2 className="animate-spin motion-reduce:animate-none" />
           : <Send />}
       </Button>
@@ -656,7 +656,7 @@ export function ChatPanel({
   isWorkflowActive,
   displayNickname,
   examplePrompts,
-  isLoading,
+  isMessagePending,
   isAwaitingAssistantResponse,
   chatSessionId,
   input,
@@ -698,7 +698,7 @@ export function ChatPanel({
     }
   }, [
     isAwaitingAssistantResponse,
-    isLoading,
+    isMessagePending,
     messages,
     isActive,
   ]);
@@ -724,7 +724,7 @@ export function ChatPanel({
               <EmptyChatState
                 displayNickname={displayNickname}
                 examplePrompts={examplePrompts}
-                isLoading={isLoading}
+                isMessagePending={isMessagePending}
                 onSendMessage={onSendMessage}
               />
             ) : (
@@ -746,7 +746,7 @@ export function ChatPanel({
             <ChatInput
               isActive={isActive}
               input={input}
-              isLoading={isLoading}
+              isMessagePending={isMessagePending}
               onInputChange={onInputChange}
               onSendMessage={onSendMessage}
             />

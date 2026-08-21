@@ -44,7 +44,7 @@ UI는 backend resource status를 임의로 확정하지 않는다. create/update
 | Message feedback | `LIKE` | 긍정 평가 | 해당 없음 |
 |  | `DISLIKE` | 부정 평가 | 해당 없음 |
 
-Chat message의 UI-only `deliveryStatus`는 `sending`, `sent`, `failed`이며 API DTO에 저장되는 field가 아니다.
+Chat message의 UI-only `deliveryStatus`는 `sending`, `sent`, `failed`이며 API DTO에 저장되는 field가 아니다. LLM message pending 상태는 Job monitor loading과 별도로 관리하며, active Job은 Chat composer를 잠그지 않는다.
 
 ### Simulation
 
