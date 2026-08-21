@@ -49,6 +49,7 @@ Public CMS read는 `lib/api/cms.ts`의 `publicApiRequest`를 사용한다. Admin
 - `hooks/useCmsAdminUser.ts`: CMS edit route의 8초 admin 확인
 - `components/pages/admin/AdminPage3.tsx`: admin query/mutation 조립과 tab URL state
 - `components/pages/admin/admin*Panel.tsx`: resource별 표현과 interaction
+- `components/pages/admin/adminPolling.ts`: active Job과 Trame visualization readiness의 polling 상태/주기 정책
 - `components/pages/admin/adminUrlState.ts`: query string ↔ admin view state의 pure mapping
 
 Admin panel은 TanStack Query result와 callback을 props로 받는다. endpoint와 mutation body는 `lib/api/admin.ts`, `lib/api/cms.ts`, `lib/api/feedbackForms.ts`, `lib/api/visualizations.ts`가 소유한다.

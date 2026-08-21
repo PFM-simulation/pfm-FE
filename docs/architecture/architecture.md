@@ -179,6 +179,7 @@ TanStack Query는 관리자, 실험 dashboard, node monitoring처럼 cache/refet
 | PFM API server | `lib/api/*` → `lib/apiClient.ts` → `/api/v1/*` | 외부 명세 기준, proxy 500/502 정규화 |
 | Lab input preview renderer | `previewSimulationInput` → `POST /api/v1/simulation-input-previews` | canonical `inputName`과 exact `actualInputName`, 실행 옵션으로 `AA_PFM_input.TXT`를 읽기 전용 렌더링; Job/file lifecycle 없음 |
 | Job monitor HTTP polling | `useJobMonitorSession.ts` → `lib/api/jobs.ts` | events/detail snapshot을 3초 간격으로 조회 |
+| Trame readiness polling | `AdminPage3.tsx` → `lib/api/visualizations.ts` | visualization 생성 후 즉시 POST refresh를 호출하고 `initializing`인 동안 3초 간격으로 준비 상태 확인 |
 | Visualization WebSocket | `lib/api/visualizations.ts` | 직접 WSS, viewer HTTP 경로와 분리 |
 | Lab health | `/api/health` | 5초 timeout, JSON object가 아니면 502 |
 | PyCalphad | `/api/phase-calculator/*` → Python | 120초 process timeout, 입력/출력 크기 제한 |
