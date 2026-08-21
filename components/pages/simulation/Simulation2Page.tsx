@@ -366,6 +366,8 @@ export function Simulation2Page({
     loadResultsOnSimulationChange: workflow.simulationStatus !== 'queued'
       && workflow.simulationStatus !== 'running',
   });
+  const jobResultsRef = useRef(jobResults);
+  jobResultsRef.current = jobResults;
   const jobLogJobId = workflow.jobId
     ?? pickLatestJob(jobResults.jobs ?? [])?.jobId
     ?? null;
