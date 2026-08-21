@@ -67,6 +67,10 @@ interface UseChatSessionsResult {
   ) => Promise<RenameSessionResult>;
 }
 
+interface LoadSessionsOptions {
+  inFlightKey?: string;
+}
+
 function buildListParams(title: string, page: number) {
   const trimmedTitle = title.trim();
   return trimmedTitle
@@ -123,6 +127,10 @@ export function useChatSessions({
   const pageRef = useRef(1);
   const totalRef = useRef(0);
   const deletingSessionIdRef = useRef<string | null>(null);
+  const sessionsRef = useRef<ChatSessionSummary[] | null>(null);
+  const listRequestsByKeyRef = useRef(
+    new Map<string, Promise<ListChatSessionsResponse>>(),
+  );
 
   useEffect(() => {
     pageRef.current = page;
@@ -135,6 +143,7 @@ export function useChatSessions({
   const loadSessions = useCallback(async (
     targetPage = 1,
     title = '',
+    { inFlightKey }: LoadSessionsOptions = {},
   ): Promise<ListChatSessionsResponse | null> => {
     const requestSeq = requestSeqRef.current + 1;
     requestSeqRef.current = requestSeq;
@@ -142,10 +151,29 @@ export function useChatSessions({
     setError(null);
 
     try {
-      const response = normalizeListResponse(
-        await listChatSessions(buildListParams(title, targetPage)),
-        targetPage,
-      );
+      const requestKey = inFlightKey
+        ? `${inFlightKey}:${targetPage}:${title.trim()}`
+        : null;
+      let request = requestKey
+        ? listRequestsByKeyRef.current.get(requestKey)
+        : undefined;
+
+      if (!request) {
+        request = listChatSessions(buildListParams(title, targetPage))
+          .then(response => normalizeListResponse(response, targetPage));
+
+        if (requestKey) {
+          listRequestsByKeyRef.current.set(requestKey, request);
+          const clearRequest = () => {
+            if (listRequestsByKeyRef.current.get(requestKey) === request) {
+              listRequestsByKeyRef.current.delete(requestKey);
+            }
+          };
+          void request.then(clearRequest, clearRequest);
+        }
+      }
+
+      const response = await request;
       if (requestSeqRef.current !== requestSeq) return null;
 
       const pendingDeleteId = deletingSessionIdRef.current;
@@ -161,6 +189,7 @@ export function useChatSessions({
 
       pageRef.current = nextResponse.page;
       totalRef.current = nextResponse.total;
+      sessionsRef.current = nextResponse.items;
       setSessions(nextResponse.items);
       setPage(nextResponse.page);
       setTotal(nextResponse.total);
@@ -177,7 +206,11 @@ export function useChatSessions({
   }, []);
 
   useEffect(() => {
-    void loadSessions(1, committedTitleRef.current);
+    // StrictMode replays the same effect generation in development. Reuse only that
+    // generation's request so a later refreshKey still starts a fresh server read.
+    void loadSessions(1, committedTitleRef.current, {
+      inFlightKey: `effect:${refreshKey ?? 0}`,
+    });
 
     return () => {
       requestSeqRef.current += 1;
@@ -229,22 +262,14 @@ export function useChatSessions({
     void loadSessions(targetPage, committedTitleRef.current);
   }, [loadSessions]);
 
-  const reloadAfterRename = useCallback(async () => {
-    const currentTotalPages = Math.max(1, Math.ceil(totalRef.current / CHAT_SESSION_PAGE_SIZE));
-    const currentSafePage = Math.min(pageRef.current, currentTotalPages);
-    const response = await loadSessions(currentSafePage, committedTitleRef.current);
-
-    if (response && response.items.length === 0 && response.total > 0 && currentSafePage > 1) {
-      await loadSessions(currentSafePage - 1, committedTitleRef.current);
-    }
-  }, [loadSessions]);
-
   const deleteSession = useCallback(async (
     session: ChatSessionSummary,
   ): Promise<DeleteChatSessionResponse | null> => {
     if (deletingSessionIdRef.current !== null) return null;
 
+    const previousSessions = sessionsRef.current;
     const previousPage = pageRef.current;
+    const previousTotal = totalRef.current;
     const nextTotal = Math.max(0, totalRef.current - 1);
     const nextTotalPages = Math.max(1, Math.ceil(nextTotal / CHAT_SESSION_PAGE_SIZE));
     const nextPage = Math.min(pageRef.current, nextTotalPages);
@@ -254,28 +279,37 @@ export function useChatSessions({
     setError(null);
     setRenameError(null);
     requestSeqRef.current += 1;
+    setLoading(false);
     totalRef.current = nextTotal;
     pageRef.current = nextPage;
-    setSessions(current => current?.filter(item => item.sessionId !== session.sessionId) ?? null);
+    sessionsRef.current = previousSessions
+      ?.filter(item => item.sessionId !== session.sessionId) ?? null;
+    setSessions(sessionsRef.current);
     setTotal(nextTotal);
     setPage(nextPage);
 
     try {
       const response = await deleteChatSession(session.sessionId);
       deletingSessionIdRef.current = null;
-      void loadSessions(nextPage, committedTitleRef.current);
       return response;
     } catch (err) {
       const deleteError = getDeleteErrorMessage(err);
       deletingSessionIdRef.current = null;
-      await loadSessions(previousPage, committedTitleRef.current);
+      requestSeqRef.current += 1;
+      sessionsRef.current = previousSessions;
+      totalRef.current = previousTotal;
+      pageRef.current = previousPage;
+      setSessions(previousSessions);
+      setTotal(previousTotal);
+      setPage(previousPage);
+      setLoading(false);
       setError(deleteError);
       return null;
     } finally {
       deletingSessionIdRef.current = null;
       setDeletingSessionId(null);
     }
-  }, [loadSessions]);
+  }, []);
 
   const renameSession = useCallback(async (
     session: ChatSessionSummary,
@@ -306,7 +340,13 @@ export function useChatSessions({
 
     try {
       const updated = await updateChatSession(session.sessionId, { title });
-      await reloadAfterRename();
+      setSessions(current => {
+        const next = current?.map(item => (
+          item.sessionId === session.sessionId ? updated : item
+        )) ?? null;
+        sessionsRef.current = next;
+        return next;
+      });
       return { updated, skipped: false };
     } catch (err) {
       setRenameError({
@@ -317,7 +357,7 @@ export function useChatSessions({
     } finally {
       setRenamingSessionId(null);
     }
-  }, [reloadAfterRename]);
+  }, []);
 
   return {
     sessions,

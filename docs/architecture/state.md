@@ -6,6 +6,7 @@
 | --- | --- | --- | --- | --- |
 | PFM server state | PFM API server | API response | backend DB | user, simulation, job, result, CMS, feedback |
 | Query cache | TanStack Query | 마지막 성공 API response | 아니오 | admin, experiments, node monitoring |
+| Feature read snapshot | `/simulation2` page/feature hook | resource key별 마지막 성공 API response | 아니오 | session/simulation 목록, message history, Job/Result 목록과 선택 Result detail |
 | Workflow view state | `Simulation2Page`/feature hook | 현재 UI orchestration | 일부 draft만 | selection, progress, stage, error |
 | Form state | 각 form/component | 사용자 입력 | 기능별 | login, CMS edit, run review |
 | Auth token state | `authTokenStorage` | `sessionStorage` | 탭 session | access/refresh token |
@@ -14,6 +15,8 @@
 | User preference | provider/hook | `localStorage` | 예 | language, VTK cache interval/multiplier |
 
 UI는 backend resource status를 임의로 확정하지 않는다. create/update response 또는 후속 조회가 성공했을 때만 server state를 갱신한다.
+
+URL session 복원은 server state hydration이며 mutation이 아니므로 session/simulation 목록 refresh를 발생시키지 않는다. 수락된 AI message는 session 정렬 metadata가 바뀌므로 session 목록을 한 번 갱신하고, `draftUpdateAllowed=true`이거나 연결 simulation identity/status가 실제로 바뀐 경우에만 simulation 목록을 한 번 갱신한다. Create/update/delete와 terminal Job 확인도 영향받은 resource의 단일 owner에 한 번만 refresh를 요청한다. 같은 event에서 parent callback, child hook과 workflow status effect가 각각 같은 resource를 갱신하지 않는다. Job/Result 목록의 mutation 후 refresh는 mutation 전에 시작한 in-flight GET의 응답을 최신 결과로 채택하지 않고, 그 요청이 끝난 뒤 fresh read를 한 번 실행한다. 동일 terminal/cancel transition key로 동시 진입한 consumer는 그 fresh read를 공유한다. Result availability와 최신 completed Result는 공유 Result 목록 snapshot에서 파생하며, terminal 전이는 현재 Job ID와 일치하는 Result만 사용한다.
 
 ## Backend 계약 enum
 
@@ -183,19 +186,22 @@ Backend가 정확한 transition을 소유한다. UI mapping은 다음과 같다.
 | polling | stopped | terminal + result 확인 | terminal status 안정화 | timer/token cleanup |
 | polling | replaced | 다른 Job monitor 시작 | generation 증가 | 이전 응답 무시, 새 timer 시작 |
 
-Polling snapshot은 Job events `sync=true` → Job detail `sync=false` 순서로 갱신한다. Job이 terminal일 때만 visualization/result availability와 최종 simulation status를 병렬 조회하며, active 상태에서는 불필요한 두 조회를 생략한다. HTTP polling 오류는 3회 연속 실패 후 사용자에게 표시하되 자동 재시도를 계속한다.
+Polling snapshot은 Job events `sync=true` → Job detail `sync=false` 순서로 갱신한다. Active simulation 선택 시 Job 목록 owner만 실행하고 초기 Result 목록은 생략하며, session 복원은 별도 Job 목록 요청 대신 현재 simulation과 generation이 일치하는 Job snapshot을 기다려 active/uncertain Job을 판정한다. Job이 terminal일 때 공유 Job/Result 목록 owner를 한 번 갱신하고, visualization availability는 같은 Result snapshot 중 현재 `jobId`에 속한 completed Result에서 파생한다. Active 상태에서는 불필요한 Result 목록과 최종 simulation status 조회를 생략한다. Terminal이어도 Result materialization이 늦으면 같은 owner를 통해 최대 5회 순차 확인하며 중첩 요청을 만들지 않는다. HTTP polling 오류는 3회 연속 실패 후 사용자에게 표시하되 자동 재시도를 계속한다.
 
 ### Visualization과 export
 
 | From | To | Trigger | Validator | Side effect |
 | --- | --- | --- | --- | --- |
 | none | `created`/`active` | result visualization POST | completed/visualizable result | session id와 URL 저장 |
+| `created`/`active` | 동일 상태 유지 | session 생성 후 3초 refresh readiness polling | Trame status `initializing` | 출력 탐색과 새 field/timestep을 detail cache에 반영 |
 | `created` | `active` | upstream viewer 준비 | server response | controls 활성화 |
 | controllable | updated | field/time/view/representation control | enum/body validation | view state refresh |
 | `created`/`active` | `closing`/`closed` | DELETE/keepalive cleanup | current session | viewer cleanup |
 | any non-terminal | `failed` | upstream error | server response | error 표시 |
 | export `queued` | `running` | worker 시작 | server response | progress 갱신 |
 | export `running` | terminal | 완료/실패/취소/만료 | server response | download 또는 error UI |
+
+Visualization readiness polling은 session 생성 응답의 public `visualizationId`를 target으로 삼고 selection/tab 변경과 분리해 수행한다. Trame refresh status가 `initializing`이면 3초 후 다시 호출하고 `ready|error`, session close, 또는 `400|401|403|404|409|422` 응답에서 중단한다. `502|503|504` 등 일시적 upstream 오류는 다음 3초 주기에 다시 시도하되 중첩 요청을 만들지 않는다.
 
 POST create가 timeout/network failure로 끝나 resource 생성 여부를 모르면 `uncertainVisualizationCreations[resultId]`를 기록한다. 사용자가 확인/재시도하기 전에는 성공이나 실패로 단정하지 않는다.
 

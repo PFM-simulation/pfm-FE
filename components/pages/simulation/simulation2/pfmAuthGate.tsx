@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 import { clearTokens, getAccessToken, getMe, type AuthUser } from '@/lib/auth';
 
@@ -41,6 +41,7 @@ export function PfmAuthFallback() {
 export function usePfmAuthGate({
   redirectTo = PFM_LOGIN_PATH,
 }: PfmAuthGateOptions = {}): PfmAuthGateState {
+  const getMeRequestRef = useRef<ReturnType<typeof getMe> | null>(null);
   const [state, setState] = useState<PfmAuthGateState>({
     authenticated: false,
     loading: true,
@@ -58,7 +59,19 @@ export function usePfmAuthGate({
       };
     }
 
-    getMe()
+    let request = getMeRequestRef.current;
+    if (!request) {
+      request = getMe();
+      getMeRequestRef.current = request;
+      const clearRequest = () => {
+        if (getMeRequestRef.current === request) {
+          getMeRequestRef.current = null;
+        }
+      };
+      void request.then(clearRequest, clearRequest);
+    }
+
+    request
       .then((me) => {
         if (cancelled) return;
 
@@ -90,6 +103,8 @@ export function usePfmAuthGate({
 export function useRedirectAuthenticatedPfmUser({
   redirectTo = PFM_SIMULATION_PATH,
 }: RedirectAuthenticatedOptions = {}) {
+  const getMeRequestRef = useRef<ReturnType<typeof getMe> | null>(null);
+
   useEffect(() => {
     let cancelled = false;
     const token = getAccessToken();
@@ -97,11 +112,24 @@ export function useRedirectAuthenticatedPfmUser({
       cancelled = true;
     };
 
-    getMe()
+    let request = getMeRequestRef.current;
+    if (!request) {
+      request = getMe();
+      getMeRequestRef.current = request;
+      const clearRequest = () => {
+        if (getMeRequestRef.current === request) {
+          getMeRequestRef.current = null;
+        }
+      };
+      void request.then(clearRequest, clearRequest);
+    }
+
+    request
       .then((me) => {
         if (!cancelled && me.emailVerified) redirectToPath(redirectTo);
       })
       .catch(() => {
+        if (cancelled) return;
         clearTokens();
       });
 
