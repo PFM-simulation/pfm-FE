@@ -3,6 +3,7 @@ import {
   createBackendWebSocketUrl,
   downloadBinary,
   encodePathSegment,
+  sendKeepaliveRequest,
   withQuery,
   type BinaryDownload,
 } from './http';
@@ -428,6 +429,13 @@ export function deleteVisualization(
     method: 'DELETE',
     signal: options.signal,
     timeoutMs: options.timeoutMs ?? VISUALIZATION_DELETE_REQUEST_TIMEOUT_MS,
+  });
+}
+
+/** Best-effort session cleanup for navigation and component unmount. */
+export function deleteVisualizationKeepalive(visualizationId: string): void {
+  sendKeepaliveRequest(`/api/v1/visualizations/${encodePathSegment(visualizationId)}`, {
+    method: 'DELETE',
   });
 }
 
