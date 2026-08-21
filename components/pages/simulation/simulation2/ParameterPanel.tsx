@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import {
   AlertTriangle,
@@ -45,8 +45,7 @@ import { PeriodicTableCompositionEditor } from './PeriodicTableCompositionEditor
 import {
   getParameterSectionPanelId,
   getParameterSectionTabId,
-  ParameterSectionTabs,
-  type ParameterSectionTabItem,
+  PARAMETER_INPUT_SETUP_SECTION_ID,
 } from './ParameterSectionTabs';
 import {
   PossiblePhasesPanel,
@@ -113,10 +112,10 @@ function formatWarningValue(value: unknown): string {
 const CREATE_BLANK_TEMPLATE_VALUE = '__create-blank-template__';
 const IMPORT_HISTORICAL_TEMPLATE_VALUE = '__import-historical-template__';
 const PHASE_COUNT_INPUT_NAME = 'NPHAT';
-const INPUT_SETUP_SECTION_ID = 'input-setup';
-
 interface ParameterPanelProps {
   editableParams: EditableSimulationParameters;
+  activeParameterSectionId: string;
+  parameterSectionIdPrefix: string;
   /** Canonical inputName identity -> selected-case default value for null-row placeholders. */
   parameterDefaults?: Map<string, string | null> | null;
   inputTemplates: SimulationInputTemplateSummary[];
@@ -167,6 +166,8 @@ interface ParameterPanelProps {
 
 export function ParameterPanel({
   editableParams,
+  activeParameterSectionId,
+  parameterSectionIdPrefix,
   parameterDefaults = null,
   inputTemplates,
   templateDefaultTdbFile = null,
@@ -198,7 +199,7 @@ export function ParameterPanel({
   onSaveParameters,
 }: ParameterPanelProps) {
   const { language, t } = useOptionalLanguage();
-  const fieldIdPrefix = useId();
+  const fieldIdPrefix = parameterSectionIdPrefix;
   const inputPayloadFileRef = useRef<HTMLInputElement>(null);
   const lastAutoFocusedTemplateRef = useRef<string | null>(null);
   const phaseCalculationRequestRef = useRef(0);
@@ -208,9 +209,6 @@ export function ParameterPanel({
   const [phaseCalculation, setPhaseCalculation] = useState<PossiblePhaseCalculationState>({
     status: 'idle',
   });
-  const [activeParameterSectionId, setActiveParameterSectionId] = useState(
-    INPUT_SETUP_SECTION_ID,
-  );
   const normalizedValidationError = validationErrorDetails
     ? normalizeApiError(validationErrorDetails)
     : null;
@@ -251,25 +249,6 @@ export function ParameterPanel({
   const parameterGroups = Array.from(parameterCategoryDictionary.values()).filter(
     category => category.parameters.length > 0,
   );
-  const parameterSections: ParameterSectionTabItem[] = [
-    {
-      id: INPUT_SETUP_SECTION_ID,
-      numberLabel: '01',
-      label: language === 'ko' ? '입력 설정' : 'Input setup',
-      detail: language === 'ko' ? '템플릿 · TDB · 파일' : 'Template · TDB · File',
-    },
-    ...parameterGroups.map(category => ({
-      id: category.id,
-      numberLabel: category.number === null
-        ? '-'
-        : String(category.number).padStart(2, '0'),
-      label: category.label[language === 'ko' ? 'ko' : 'en'],
-      detail: language === 'ko'
-        ? `${category.parameters.length}개`
-        : `${category.parameters.length}`,
-    })),
-  ];
-  const availableParameterSectionIds = parameterSections.map(section => section.id).join('|');
   const activeParameterGroup = parameterGroups.find(
     category => category.id === activeParameterSectionId,
   ) ?? null;
@@ -308,15 +287,6 @@ export function ParameterPanel({
         parameter.value ?? parameterDefaults?.get(getManualParameterIdentityKey(parameter)) ?? null,
       ])],
   );
-
-  useEffect(() => {
-    if (
-      activeParameterSectionId !== INPUT_SETUP_SECTION_ID
-      && !availableParameterSectionIds.split('|').includes(activeParameterSectionId)
-    ) {
-      setActiveParameterSectionId(INPUT_SETUP_SECTION_ID);
-    }
-  }, [activeParameterSectionId, availableParameterSectionIds]);
 
   useEffect(() => {
     phaseCalculationRequestRef.current += 1;
@@ -436,20 +406,12 @@ export function ParameterPanel({
         </div>
       </div>
 
-      <ParameterSectionTabs
-        sections={parameterSections}
-        activeSectionId={activeParameterSectionId}
-        idPrefix={fieldIdPrefix}
-        ariaLabel={language === 'ko' ? '파라미터 편집기 섹션' : 'Parameter editor sections'}
-        onSectionChange={setActiveParameterSectionId}
-      />
-
       <div className="space-y-3 pt-3">
-        {activeParameterSectionId === INPUT_SETUP_SECTION_ID && (
+        {activeParameterSectionId === PARAMETER_INPUT_SETUP_SECTION_ID && (
         <div
-          id={getParameterSectionPanelId(fieldIdPrefix, INPUT_SETUP_SECTION_ID)}
+          id={getParameterSectionPanelId(fieldIdPrefix, PARAMETER_INPUT_SETUP_SECTION_ID)}
           role="tabpanel"
-          aria-labelledby={getParameterSectionTabId(fieldIdPrefix, INPUT_SETUP_SECTION_ID)}
+          aria-labelledby={getParameterSectionTabId(fieldIdPrefix, PARAMETER_INPUT_SETUP_SECTION_ID)}
           className="grid gap-3 rounded-[var(--pfm-radius-control,0.5rem)] border border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface,#fff)] p-3"
         >
           <div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
@@ -637,7 +599,7 @@ export function ParameterPanel({
           </div>
         )}
 
-        {activeParameterSectionId !== INPUT_SETUP_SECTION_ID && (!shouldShowParameterFields ? (
+        {activeParameterSectionId !== PARAMETER_INPUT_SETUP_SECTION_ID && (!shouldShowParameterFields ? (
           <div
             id={getParameterSectionPanelId(fieldIdPrefix, activeParameterSectionId)}
             role="tabpanel"

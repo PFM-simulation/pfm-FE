@@ -126,6 +126,7 @@
    결합한 뒤 editable view model에 반영한다. 원본 파일 content는 browser storage나
    workflow state에 저장하지 않는다.
 6. 파일 변환은 template, alloy family, TDB, MPI를 추정하지 않는다. 사용자는 저장 전에 지원되는 input template을 선택하며, UI는 `unmappedInputNames`를 별도로 표시하고 parameter key로 사용하지 않는다.
+   파라미터 섹션 tablist는 `parameters` 최상위 탭에서만 Workbench 기본 탐색 바로 아래의 단일 행에 유지한다. 파라미터 콘텐츠만 세로로 스크롤하며, 좁은 폭에서는 섹션을 줄바꿈하지 않고 가로로 스크롤한다.
 7. 사용자가 alloy type, template와 parameter 값을 검토·편집한다. UI는 field 목록을 고정하지 않고 API ordered `parameters[]` 전체로 12-category Map을 매번 다시 만든다. 백엔드에서 항목이 추가·삭제되면 category field count와 입력 UI가 함께 갱신되며, 새 family는 미분류에서도 누락 없이 표시한다. Phase family의 `NPHAT`는 canonical editor state와 요청에만 유지하고 입력 UI에서는 숨긴다. comma로 입력한 `PH*` 값 중 공백이 아닌 항목을 `PH1`, `PH2`, ...로 압축하고 그 개수를 `NPHAT`에 자동 반영한다. 사용자가 template/dictionary skeleton보다 많은 phase 값을 입력하면 프런트엔드 최대 개수를 두지 않고 `PH4`, `PH5`, ... canonical identity를 동적으로 추가하며, backend Lab parser가 허용 길이를 최종 검증한다. `MATRIX`와 `PRIMARY`는 Phase 카테고리에 계속 표시한다. `submitted|pending|running` Job만 입력을 잠그며 `completed|failed|cancelled` Job은 이전 render의 `queued|running` workflow stage가 남아 있어도 편집할 수 있다.
 8. 편집값은 simulation ID 또는 new-manual key로 `localStorage`에 저장한다.
 9. 저장 시 값 형식, weight fraction, LIQUID matrix 조건, canonical `inputName`과 exact
