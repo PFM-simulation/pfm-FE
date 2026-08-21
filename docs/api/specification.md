@@ -489,6 +489,28 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
   `lab-simulation-request.json`은 관리자용 outbound snapshot 계약이며 이 화면에
   혼용하지 않는다.
 
+### Visualization readiness adapter
+
+`/simulation2`는 결과 VTK payload를 읽기 전에 `lib/api/visualizations.ts`의 보호된
+visualization session API로 backend 준비 상태를 확인한다. 전체 upstream field/status/error
+계약은 [외부 API 서버 명세](../../.codex/ref_docs/api-server-api-specification.md)를 따른다.
+
+- 선택한 completed Result와 field, 현재 기본값 `colormap=viridis`, `viewAngle=xz`로
+  `POST /api/v1/results/{resultId}/visualizations`를 호출한다.
+- 성공 응답의 public `visualizationId`로
+  `POST /api/v1/visualizations/{visualizationId}/refresh`를 즉시 한 번 호출한다.
+- status가 `initializing`이면 완료된 요청 뒤 3초 후 다음 refresh를 시작한다. 요청을
+  중첩하지 않으며 `ready|error`에서 중단한다.
+- HTTP `400|401|403|404|409|422`는 terminal failure로 중단하고, 일시적 upstream 오류는
+  다음 3초 주기에 재시도한다.
+- `ready` 전에는 workflow visualization을 `active`로 표시하거나 direct result VTK renderer를
+  열지 않는다. `fields`와 `total_timesteps`는 workflow view state에만 반영한다.
+- 사용자가 viewer를 닫으면 DELETE를 기다리고, session 전환·새 Job 제출·unmount cleanup은
+  keepalive DELETE를 best-effort로 보낸다.
+- create timeout/network failure로 생성 여부가 불확실하면 result별 uncertain marker를 남기고
+  자동으로 create POST를 반복하지 않는다. 이후 명시적 사용자 재시도는 backend의 기존 매핑
+  재사용 계약을 통해 확인한다.
+
 Visualization export manifest adapter의 `manifest_version`은 API 계약의 exact
 문자열 리터럴 `"1"`로 취급한다. 다른 version을 현재 client shape로 가정하지 않는다.
 

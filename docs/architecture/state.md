@@ -201,7 +201,7 @@ Polling snapshot은 Job events `sync=true` → Job detail `sync=false` 순서로
 | export `queued` | `running` | worker 시작 | server response | progress 갱신 |
 | export `running` | terminal | 완료/실패/취소/만료 | server response | download 또는 error UI |
 
-Visualization readiness polling은 session 생성 응답의 public `visualizationId`를 target으로 삼고 selection/tab 변경과 분리해 수행한다. 생성 또는 기존 매핑 재사용 응답마다 새 polling generation을 열어 같은 `visualizationId`의 이전 `ready` cache가 첫 refresh 요청을 생략하지 못하게 한다. Trame refresh status가 `initializing`이면 3초 후 다시 호출하고 `ready|error`, session close, 또는 `400|401|403|404|409|422` 응답에서 중단한다. `502|503|504` 등 일시적 upstream 오류는 다음 3초 주기에 다시 시도하되 중첩 요청을 만들지 않는다.
+Visualization readiness polling은 session 생성 응답의 public `visualizationId`를 target으로 삼고 selection/tab 변경과 분리해 수행한다. `/simulation2`의 `useVisualizationReadinessPolling`은 새 lifecycle마다 이전 요청을 중단하고 첫 refresh를 즉시 호출하며, 응답 전에 session/simulation/result identity가 바뀌면 늦은 응답을 폐기한다. Admin은 생성 또는 기존 매핑 재사용 응답마다 새 query generation을 열어 같은 `visualizationId`의 이전 `ready` cache가 첫 refresh 요청을 생략하지 못하게 한다. Trame refresh status가 `initializing`이면 3초 후 다시 호출하고 `ready|error`, session close, 또는 `400|401|403|404|409|422` 응답에서 중단한다. `502|503|504` 등 일시적 upstream 오류는 다음 3초 주기에 다시 시도하되 중첩 요청을 만들지 않는다. `/simulation2`는 `ready`를 받은 뒤에만 workflow visualization을 `active`로 바꾸고 direct VTK renderer를 연다.
 
 POST create가 timeout/network failure로 끝나 resource 생성 여부를 모르면 `uncertainVisualizationCreations[resultId]`를 기록한다. 사용자가 확인/재시도하기 전에는 성공이나 실패로 단정하지 않는다.
 
