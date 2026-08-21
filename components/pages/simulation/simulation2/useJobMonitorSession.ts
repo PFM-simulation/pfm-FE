@@ -43,11 +43,22 @@ interface UseJobMonitorSessionOptions {
   statusLabels: Record<string, string>;
   setWorkflow: Dispatch<SetStateAction<WorkflowState>>;
   setIsLoading: (loading: boolean) => void;
-  checkVisualizationAvailability: (
+  refreshVisualizationAvailability: (
     simulationId: string,
-    opts?: { markChecking?: boolean },
+    opts?: {
+      markChecking?: boolean;
+      expectedJobId?: string | null;
+      afterMutation?: boolean;
+    },
   ) => Promise<string | null>;
-  refreshSimulationStatus: (simulationId: string) => Promise<void>;
+  refreshSimulationStatus: (
+    simulationId: string,
+    expectedJobId?: string | null,
+  ) => Promise<void>;
+  refreshSimulationListForTerminalJob: (
+    simulationId: string,
+    jobId: string,
+  ) => void;
 }
 
 interface UseJobMonitorSessionResult {
@@ -65,11 +76,12 @@ export function useJobMonitorSession({
   statusLabels,
   setWorkflow,
   setIsLoading,
-  checkVisualizationAvailability,
+  refreshVisualizationAvailability,
   refreshSimulationStatus,
+  refreshSimulationListForTerminalJob,
 }: UseJobMonitorSessionOptions): UseJobMonitorSessionResult {
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const jobPollingInFlightRef = useRef(false);
+  const jobPollingInFlightGenerationRef = useRef<number | null>(null);
   const jobPollingFailureCountRef = useRef(0);
   const jobMonitorTokenGenerationRef = useRef(0);
   const jobMonitorTokenRef = useRef<JobMonitorToken | null>(null);
@@ -104,7 +116,7 @@ export function useJobMonitorSession({
       clearInterval(pollIntervalRef.current);
       pollIntervalRef.current = null;
     }
-    jobPollingInFlightRef.current = false;
+    jobPollingInFlightGenerationRef.current = null;
     jobPollingFailureCountRef.current = 0;
   }, []);
 
@@ -240,17 +252,23 @@ export function useJobMonitorSession({
     }
 
     const [resultId] = await Promise.all([
-      checkVisualizationAvailability(simulationId, { markChecking: false }),
-      refreshSimulationStatus(simulationId),
+      refreshVisualizationAvailability(simulationId, {
+        markChecking: false,
+        expectedJobId: nextJobId,
+        afterMutation: true,
+      }),
+      refreshSimulationStatus(simulationId, nextJobId),
     ]);
     if (!isCurrentJobMonitorToken(token)) return null;
+    refreshSimulationListForTerminalJob(simulationId, nextJobId);
 
     return { status, resultId };
   }, [
-    checkVisualizationAvailability,
+    refreshVisualizationAvailability,
     fetchJobEvents,
     isCurrentJobMonitorToken,
     pollJobStatus,
+    refreshSimulationListForTerminalJob,
     refreshSimulationStatus,
   ]);
 
@@ -265,8 +283,12 @@ export function useJobMonitorSession({
     let terminalAvailabilityChecks = 0;
 
     const poll = async () => {
-      if (jobPollingInFlightRef.current || !isCurrentJobMonitorToken(token)) return;
-      jobPollingInFlightRef.current = true;
+      if (
+        jobPollingInFlightGenerationRef.current !== null
+        || !isCurrentJobMonitorToken(token)
+      ) return;
+      const pollingGeneration = token?.generation ?? jobMonitorTokenGenerationRef.current;
+      jobPollingInFlightGenerationRef.current = pollingGeneration;
 
       try {
         const snapshot = await refreshJobMonitorSnapshot(nextJobId, simulationId, token);
@@ -284,7 +306,9 @@ export function useJobMonitorSession({
           invalidateJobMonitorToken(token);
         }
       } finally {
-        jobPollingInFlightRef.current = false;
+        if (jobPollingInFlightGenerationRef.current === pollingGeneration) {
+          jobPollingInFlightGenerationRef.current = null;
+        }
       }
     };
 
