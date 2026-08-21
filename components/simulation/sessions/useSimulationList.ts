@@ -44,6 +44,26 @@ interface UseSimulationListResult {
   refresh: () => Promise<void>;
 }
 
+interface SimulationListRequest {
+  controller: AbortController;
+  request: Promise<SimulationSummary[]>;
+}
+
+async function listAllSimulations(signal: AbortSignal): Promise<SimulationSummary[]> {
+  // 응답 total 까지 서버 page 를 순회한다. 첫 페이지만 읽으면 101번째 이후 시뮬레이션이
+  // 사이드바에서 조용히 사라져 사용자가 오래된 실험에 접근할 수 없다.
+  const collected: SimulationSummary[] = [];
+  for (let nextPage = 1; nextPage <= SIMULATION_LIST_MAX_FETCH_PAGES; nextPage += 1) {
+    const data = await listSimulations({
+      page: nextPage,
+      size: SIMULATION_LIST_FETCH_SIZE,
+    }, { signal });
+    collected.push(...data.items);
+    if (collected.length >= data.total || data.items.length === 0) break;
+  }
+  return collected;
+}
+
 export function useSimulationList({
   refreshKey,
 }: UseSimulationListOptions = {}): UseSimulationListResult {
@@ -52,26 +72,47 @@ export function useSimulationList({
   const [loading, setLoading] = useState(false);
   const [page, setPage] = useState(1);
   const requestSeqRef = useRef(0);
+  const effectGenerationRef = useRef(0);
+  const activeRequestKeyRef = useRef<string | null>(null);
+  const listRequestsByKeyRef = useRef(
+    new Map<string, SimulationListRequest>(),
+  );
 
-  const refresh = useCallback(async () => {
+  const loadSimulations = useCallback(async (inFlightKey?: string) => {
     const requestSeq = requestSeqRef.current + 1;
     requestSeqRef.current = requestSeq;
     setLoading(true);
     setError(null);
 
     try {
-      // 응답 total 까지 서버 page 를 순회한다. 첫 페이지만 읽으면 101번째 이후 시뮬레이션이
-      // 사이드바에서 조용히 사라져 사용자가 오래된 실험에 접근할 수 없다.
-      const collected: SimulationSummary[] = [];
-      for (let nextPage = 1; nextPage <= SIMULATION_LIST_MAX_FETCH_PAGES; nextPage += 1) {
-        const data = await listSimulations({
-          page: nextPage,
-          size: SIMULATION_LIST_FETCH_SIZE,
-        });
-        if (requestSeqRef.current !== requestSeq) return;
-        collected.push(...data.items);
-        if (collected.length >= data.total || data.items.length === 0) break;
+      const requestKey = inFlightKey ?? `refresh:${requestSeq}`;
+      const previousRequestKey = activeRequestKeyRef.current;
+      if (previousRequestKey && previousRequestKey !== requestKey) {
+        listRequestsByKeyRef.current.get(previousRequestKey)?.controller.abort();
       }
+      activeRequestKeyRef.current = requestKey;
+
+      let inFlight = listRequestsByKeyRef.current.get(requestKey);
+
+      if (!inFlight || inFlight.controller.signal.aborted) {
+        const controller = new AbortController();
+        const request = listAllSimulations(controller.signal);
+        inFlight = { controller, request };
+        listRequestsByKeyRef.current.set(requestKey, inFlight);
+
+        const clearRequest = () => {
+          if (listRequestsByKeyRef.current.get(requestKey)?.request === request) {
+            listRequestsByKeyRef.current.delete(requestKey);
+          }
+          if (activeRequestKeyRef.current === requestKey) {
+            activeRequestKeyRef.current = null;
+          }
+        };
+        void request.then(clearRequest, clearRequest);
+      }
+
+      const collected = await inFlight.request;
+      if (requestSeqRef.current !== requestSeq) return;
       setItems(collected);
       setPage(1);
     } catch (err) {
@@ -87,13 +128,28 @@ export function useSimulationList({
     }
   }, []);
 
+  const refresh = useCallback(
+    () => loadSimulations(),
+    [loadSimulations],
+  );
+
   useEffect(() => {
-    void refresh();
+    const effectGeneration = effectGenerationRef.current + 1;
+    effectGenerationRef.current = effectGeneration;
+    // Keep StrictMode's replay on one request without merging a later invalidation.
+    void loadSimulations(`effect:${refreshKey ?? 0}`);
 
     return () => {
       requestSeqRef.current += 1;
+      void Promise.resolve().then(() => {
+        if (effectGenerationRef.current !== effectGeneration) return;
+        const activeRequestKey = activeRequestKeyRef.current;
+        if (!activeRequestKey) return;
+        listRequestsByKeyRef.current.get(activeRequestKey)?.controller.abort();
+        activeRequestKeyRef.current = null;
+      });
     };
-  }, [refresh, refreshKey]);
+  }, [loadSimulations, refreshKey]);
 
   const allItems = useMemo(() => items ?? [], [items]);
   const totalPages = Math.max(1, Math.ceil(allItems.length / SIMULATION_LIST_PAGE_SIZE));

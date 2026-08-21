@@ -1,4 +1,4 @@
-import { apiRequest } from '../apiClient';
+import { apiRequest, type ApiRequestOptions } from '../apiClient';
 import { encodePathSegment, withQuery } from './http';
 import {
   listSimulationJobs as listSimulationJobsApi,
@@ -272,8 +272,12 @@ function normalizeSimulationDetail(
 
 export function listSimulations(
   params: ListSimulationsParams = {},
+  options: Pick<ApiRequestOptions, 'signal'> = {},
 ): Promise<ListSimulationsResponse> {
-  return apiRequest<ListSimulationsResponse>(withQuery('/api/v1/simulations', params));
+  return apiRequest<ListSimulationsResponse>(
+    withQuery('/api/v1/simulations', params),
+    options,
+  );
 }
 
 export async function createSimulation(body: CreateSimulationBody): Promise<SimulationDetail> {

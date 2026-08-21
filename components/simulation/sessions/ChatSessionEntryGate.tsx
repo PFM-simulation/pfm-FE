@@ -25,13 +25,30 @@ export function ChatSessionEntryGate() {
   const [isCreating, setIsCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const createButtonRef = useRef<HTMLButtonElement>(null);
+  const mountedRef = useRef(true);
+  const loadLatestSessionRequestRef = useRef<ReturnType<typeof listChatSessions> | null>(null);
 
-  const loadLatestSession = useCallback(async () => {
+  const loadLatestSession = useCallback(async (
+    isCancelled: () => boolean = () => !mountedRef.current,
+  ) => {
     setEntryState('loading');
     setLoadError(null);
 
     try {
-      const response = await listChatSessions({ page: 1, size: 1 });
+      let request = loadLatestSessionRequestRef.current;
+      if (!request) {
+        request = listChatSessions({ page: 1, size: 1 });
+        loadLatestSessionRequestRef.current = request;
+        const clearRequest = () => {
+          if (loadLatestSessionRequestRef.current === request) {
+            loadLatestSessionRequestRef.current = null;
+          }
+        };
+        void request.then(clearRequest, clearRequest);
+      }
+
+      const response = await request;
+      if (isCancelled()) return;
       const latestSession = response.items[0];
 
       if (!latestSession) {
@@ -42,13 +59,20 @@ export function ChatSessionEntryGate() {
       setEntryState('redirecting');
       replace(`/simulation2?session=${encodeURIComponent(latestSession.sessionId)}`);
     } catch (error) {
+      if (isCancelled()) return;
       setLoadError(normalizeApiError(error).userMessage);
       setEntryState('error');
     }
   }, [replace]);
 
   useEffect(() => {
-    void loadLatestSession();
+    let cancelled = false;
+    mountedRef.current = true;
+    void loadLatestSession(() => cancelled);
+    return () => {
+      cancelled = true;
+      mountedRef.current = false;
+    };
   }, [loadLatestSession]);
 
   const createAndOpenSession = useCallback(async (title: string) => {
@@ -57,13 +81,15 @@ export function ChatSessionEntryGate() {
 
     try {
       const session = await createChatSession({ title });
+      if (!mountedRef.current) return;
       setEntryState('redirecting');
       setIsDialogOpen(false);
       replace(`/simulation2?session=${encodeURIComponent(session.sessionId)}`);
     } catch (error) {
+      if (!mountedRef.current) return;
       setCreateError(normalizeApiError(error).userMessage);
     } finally {
-      setIsCreating(false);
+      if (mountedRef.current) setIsCreating(false);
     }
   }, [replace]);
 

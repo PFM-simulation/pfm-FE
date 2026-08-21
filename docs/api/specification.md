@@ -496,6 +496,28 @@ Visualization export manifest adapter의 `manifest_version`은 API 계약의 exa
 required `actualInputName`을 보존한다. `actualInputName.toUpperCase()`는 `inputName`과
 같아야 하지만 대소문자를 canonical 값으로 덮어쓰거나 label에서 추론하지 않는다.
 
+### Job log adapter
+
+`lib/api/jobs.ts`의 `getJobLog`는 보호된 upstream
+`GET /api/v1/jobs/{jobId}/log`를 same-origin proxy로 호출한다. 전체 upstream
+field/status/error 계약은
+[외부 API 서버 명세](../../.codex/ref_docs/api-server-api-specification.md)의 해당 절을 따른다.
+
+- client는 public API Job UUID와 `lines` query만 전송한다. Lab 사용자 UUID와
+  Lab simulation ID는 backend adapter가 소유하며 browser에 전달하지 않는다.
+- `/simulation2` 결과 탭 우측 sidebar의 마지막 `JobLogContextPanel`은 선택된 Result의
+  Job을 우선한다. Result가 없으면 현재 workflow Job, terminal simulation 복원처럼
+  workflow Job ID도 없으면 현재 simulation의 최신 Job을 대상으로 최근 100줄을 조회한다.
+- 결과 개요 sidebar가 활성화된 동안 각 요청이 끝난 시점부터 5초 뒤 다음 요청을 보내
+  느린 요청을 중첩하지 않는다. 탭을 벗어나면 polling을 중단한다.
+- 정상 응답의 `log`는 재해석하거나 가공하지 않고 monospace 원문으로 표시하며
+  `totalLines`는 전체 로그 줄 수 요약에만 사용한다.
+- HTTP 200의 `message`(로그 파일 없음)와 `error`(Lab 파일 읽기 실패)는 정상 로그와
+  구분해 안내/오류 상태로 표시한다. HTTP 401/403/404/409/422/502/503은 공통
+  `ApiError` 경계로 전달한다.
+- Result, Job 또는 탭이 바뀌면 진행 중 요청을 abort하고 늦은 응답이 새 Job 화면을 덮지 않게 한다.
+- 로그 조회는 read-only이며 frontend store나 browser storage에 원문을 저장하지 않는다.
+
 ### Retry classification
 
 | 입력 | Retryable |
