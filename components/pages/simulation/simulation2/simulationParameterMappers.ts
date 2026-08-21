@@ -540,20 +540,35 @@ export function getEditableCanonicalSimulationParameters(
   const inputTemplateVersion = parameters.inputTemplateVersion;
   const parameterDictionaryVersion = parameters.parameterDictionaryVersion;
   const manualParameters = parameters.parameters;
-
-  if (
-    !hasExactKeys(parameters, [
+  const expectedKeys = parameters.tdbFile === undefined
+    ? [
       'contract',
       'alloyType',
       'inputTemplate',
       'inputTemplateVersion',
       'parameterDictionaryVersion',
       'parameters',
-    ])
+    ]
+    : [
+      'contract',
+      'alloyType',
+      'inputTemplate',
+      'inputTemplateVersion',
+      'tdbFile',
+      'parameterDictionaryVersion',
+      'parameters',
+    ];
+
+  if (
+    !hasExactKeys(parameters, expectedKeys)
     || parameters.contract !== 'lab_parameter_dictionary_v2'
     || !isManualSimulationAlloyType(alloyType)
     || typeof inputTemplate !== 'string'
     || inputTemplate.length === 0
+    || (parameters.tdbFile !== undefined && (
+      typeof parameters.tdbFile !== 'string'
+      || parameters.tdbFile.length === 0
+    ))
     || typeof parameterDictionaryVersion !== 'string'
     || parameterDictionaryVersion.length === 0
     || !Array.isArray(manualParameters)
