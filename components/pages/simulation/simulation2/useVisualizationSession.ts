@@ -51,14 +51,13 @@ function waitForNextVisualizationReadinessPoll(signal: AbortSignal): Promise<voi
   if (signal.aborted) return Promise.resolve();
 
   return new Promise((resolve) => {
-    let timeoutId: ReturnType<typeof setTimeout>;
     const finishWaiting = () => {
       clearTimeout(timeoutId);
       signal.removeEventListener('abort', finishWaiting);
       resolve();
     };
 
-    timeoutId = setTimeout(finishWaiting, VISUALIZATION_READINESS_POLL_INTERVAL_MS);
+    const timeoutId = setTimeout(finishWaiting, VISUALIZATION_READINESS_POLL_INTERVAL_MS);
     signal.addEventListener('abort', finishWaiting, { once: true });
     if (signal.aborted) finishWaiting();
   });
