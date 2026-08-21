@@ -129,6 +129,7 @@ import {
   applySimulationInputPayloadToTemplateDraft,
   buildReplaceManualSimulationParametersBody,
   buildSimulationInputPreviewBody,
+  applyTemplateActualInputNames,
   cloneEditableParams,
   createManualSimulationParameterDraft,
   createManualSimulationParameterDraftFromInputPayload,
@@ -1473,7 +1474,19 @@ export function Simulation2Page({
     let cancelled = false;
     void getSimulationInputTemplate(inputTemplate)
       .then((template) => {
-        if (!cancelled) setActiveTemplateDetail(template);
+        if (cancelled) return;
+        setActiveTemplateDetail(template);
+        setEditableParams(current => {
+          if (!current) return current;
+          const resolved = applyTemplateActualInputNames(current, template);
+          if (appliedEditableParamsRef.current) {
+            appliedEditableParamsRef.current = applyTemplateActualInputNames(
+              appliedEditableParamsRef.current,
+              template,
+            );
+          }
+          return resolved;
+        });
       })
       .catch(() => {
         // Case defaults are display-only; parameter editing stays available without them.
@@ -1485,7 +1498,7 @@ export function Simulation2Page({
   // ---------- Render AA_PFM_input.TXT preview ----------
   useEffect(() => {
     const simulationId = workflow.simulationId;
-    const previewParams = getEditableCanonicalSimulationParameters(workflow.parameters);
+    const previewParams = editableParams;
     const requestBody = previewParams
       ? buildSimulationInputPreviewBody(previewParams, {
         simulationTitle: workflow.simulationTitle,
@@ -1549,6 +1562,7 @@ export function Simulation2Page({
     void fetchPreview();
     return () => { cancelled = true; };
   }, [
+    editableParams,
     clearRecentSimulationFile,
     setRecentSimulationFile,
     selectedTdbFile,
