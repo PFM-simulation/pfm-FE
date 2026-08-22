@@ -14,6 +14,8 @@ import {
   FileCheck2,
   FlaskConical,
   Gauge,
+  Plus,
+  Trash2,
 } from 'lucide-react';
 
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
@@ -28,7 +30,29 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+
+const MPI_NODE_OPTIONS = Array.from(
+  { length: 30 },
+  (_, index) => `i${String(index + 1).padStart(3, '0')}`,
+);
+
+interface MpiNodeRow {
+  id: number;
+  node: string;
+  slot: string;
+}
+
+function createDefaultMpiNodeRows(): MpiNodeRow[] {
+  return [{ id: 1, node: MPI_NODE_OPTIONS[0], slot: '' }];
+}
 
 export interface PreRunJobMetadata {
   title: string;
@@ -62,12 +86,12 @@ interface PreRunReviewDialogProps {
   onCloseAutoFocus?: ComponentProps<typeof DialogContent>['onCloseAutoFocus'];
 }
 
-/** 쉼표로 구분한 입력을 MPI 노드 목록으로 변환한다. 빈 항목은 버린다. */
-export function parseMpiNodesInput(value: string): string[] {
-  return value
-    .split(',')
-    .map(node => node.trim())
-    .filter(Boolean);
+function isValidMpiSlot(value: string): boolean {
+  const normalizedValue = value.trim();
+  if (!/^\d+$/.test(normalizedValue)) return false;
+
+  const slot = Number(normalizedValue);
+  return Number.isSafeInteger(slot) && slot >= 1;
 }
 
 function ReviewRow({
@@ -111,14 +135,18 @@ export function PreRunReviewDialog({
   const { t } = useOptionalLanguage();
   const [jobTitle, setJobTitle] = useState(() => simulationTitle.slice(0, 200));
   const [jobDescription, setJobDescription] = useState('');
-  const [mpiNodesInput, setMpiNodesInput] = useState('');
+  const [mpiNodeRows, setMpiNodeRows] = useState<MpiNodeRow[]>(createDefaultMpiNodeRows);
+  const [showMpiValidationErrors, setShowMpiValidationErrors] = useState(false);
+  const nextMpiRowIdRef = useRef(2);
   const wasOpenRef = useRef(open);
 
   useEffect(() => {
     if (open && !wasOpenRef.current) {
       setJobTitle(simulationTitle.slice(0, 200));
       setJobDescription('');
-      setMpiNodesInput('');
+      setMpiNodeRows(createDefaultMpiNodeRows());
+      setShowMpiValidationErrors(false);
+      nextMpiRowIdRef.current = 2;
     }
     wasOpenRef.current = open;
   }, [open, simulationTitle]);
@@ -127,14 +155,41 @@ export function PreRunReviewDialog({
     event.preventDefault();
     if (isVerifying || error || !simulationId) return;
 
+    if (mpiNodeRows.some(row => !isValidMpiSlot(row.slot))) {
+      setShowMpiValidationErrors(true);
+      return;
+    }
+
     const title = (jobTitle.trim() || simulationTitle).slice(0, 200);
     const description = jobDescription.trim();
     void onConfirm({
       title,
       description: description || null,
       tdbFile,
-      mpiNodes: parseMpiNodesInput(mpiNodesInput),
+      mpiNodes: mpiNodeRows.map(row => `${row.node}:${Number(row.slot)}`),
     });
+  };
+
+  const addMpiNodeRow = () => {
+    const availableNode = MPI_NODE_OPTIONS.find(
+      node => !mpiNodeRows.some(row => row.node === node),
+    );
+    if (!availableNode) return;
+
+    setMpiNodeRows(rows => [
+      ...rows,
+      { id: nextMpiRowIdRef.current++, node: availableNode, slot: '' },
+    ]);
+  };
+
+  const updateMpiNodeRow = (id: number, updates: Partial<Pick<MpiNodeRow, 'node' | 'slot'>>) => {
+    setMpiNodeRows(rows => rows.map(row => (
+      row.id === id ? { ...row, ...updates } : row
+    )));
+  };
+
+  const removeMpiNodeRow = (id: number) => {
+    setMpiNodeRows(rows => rows.filter(row => row.id !== id));
   };
 
   return (
@@ -156,7 +211,7 @@ export function PreRunReviewDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit}>
+        <form noValidate onSubmit={handleSubmit}>
           <div className="space-y-4 px-5 py-4">
             <section
               aria-labelledby="run-job-metadata-title"
@@ -278,22 +333,110 @@ export function PreRunReviewDialog({
                   </p>
                 </div>
 
-                <div className="space-y-1.5">
-                  <Label htmlFor="run-job-mpi-nodes" className="text-[var(--pfm-text,#132238)]">
-                    {t('simulation2.runReview.mpiNodes')}
-                    <span className="ml-1 text-xs font-normal text-[var(--pfm-text-muted,#5d6b7c)]">
-                      {t('simulation2.runReview.optional')}
-                    </span>
-                  </Label>
-                  <Input
-                    id="run-job-mpi-nodes"
-                    value={mpiNodesInput}
-                    disabled={isVerifying}
-                    aria-describedby="run-job-mpi-nodes-help"
-                    placeholder={t('simulation2.runReview.mpiNodesPlaceholder')}
-                    className="border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)]"
-                    onChange={(event) => setMpiNodesInput(event.target.value)}
-                  />
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-3">
+                    <Label className="text-[var(--pfm-text,#132238)]">
+                      {t('simulation2.runReview.mpiNodes')}
+                      <span className="ml-1 text-xs font-normal text-[var(--pfm-text-muted,#5d6b7c)]">
+                        {t('simulation2.runReview.optional')}
+                      </span>
+                    </Label>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={isVerifying || mpiNodeRows.length >= MPI_NODE_OPTIONS.length}
+                      onClick={addMpiNodeRow}
+                    >
+                      <Plus className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                      {t('simulation2.runReview.mpiNodeAdd')}
+                    </Button>
+                  </div>
+
+                  {mpiNodeRows.map((row) => {
+                    const slotIsInvalid = !isValidMpiSlot(row.slot);
+                    const slotErrorId = `run-job-mpi-slot-error-${row.id}`;
+
+                    return (
+                      <div
+                        key={row.id}
+                        className="grid gap-3 rounded-[var(--pfm-radius-control,0.5rem)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] p-3 sm:grid-cols-[minmax(0,1fr)_minmax(7rem,0.55fr)_auto]"
+                      >
+                        <div className="space-y-1.5">
+                          <Label htmlFor={`run-job-mpi-node-${row.id}`}>
+                            {t('simulation2.runReview.mpiNode')}
+                          </Label>
+                          <Select
+                            value={row.node}
+                            disabled={isVerifying}
+                            onValueChange={node => updateMpiNodeRow(row.id, { node })}
+                          >
+                            <SelectTrigger
+                              id={`run-job-mpi-node-${row.id}`}
+                              className="border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)]"
+                            >
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {MPI_NODE_OPTIONS.map(node => (
+                                <SelectItem
+                                  key={node}
+                                  value={node}
+                                  disabled={mpiNodeRows.some(
+                                    otherRow => otherRow.id !== row.id && otherRow.node === node,
+                                  )}
+                                >
+                                  {node}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <Label htmlFor={`run-job-mpi-slot-${row.id}`}>
+                            {t('simulation2.runReview.mpiSlot')}
+                          </Label>
+                          <Input
+                            id={`run-job-mpi-slot-${row.id}`}
+                            type="number"
+                            min={1}
+                            step={1}
+                            inputMode="numeric"
+                            value={row.slot}
+                            disabled={isVerifying}
+                            aria-invalid={showMpiValidationErrors && slotIsInvalid}
+                            aria-describedby={showMpiValidationErrors && slotIsInvalid ? slotErrorId : undefined}
+                            placeholder={t('simulation2.runReview.mpiSlotPlaceholder')}
+                            className="border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)]"
+                            onChange={event => updateMpiNodeRow(row.id, { slot: event.target.value })}
+                          />
+                          {showMpiValidationErrors && slotIsInvalid && (
+                            <p
+                              id={slotErrorId}
+                              role="alert"
+                              className="text-xs text-[var(--pfm-status-danger,#b23b47)]"
+                            >
+                              {t('simulation2.runReview.mpiSlotError')}
+                            </p>
+                          )}
+                        </div>
+
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon"
+                          className="self-end"
+                          disabled={isVerifying}
+                          aria-label={t('simulation2.runReview.mpiNodeRemove')}
+                          onClick={() => removeMpiNodeRow(row.id)}
+                        >
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
+                        </Button>
+                      </div>
+                    );
+                  })}
+
                   <p id="run-job-mpi-nodes-help" className="text-xs text-[var(--pfm-text-muted,#5d6b7c)]">
                     {t('simulation2.runReview.mpiNodesHelp')}
                   </p>
