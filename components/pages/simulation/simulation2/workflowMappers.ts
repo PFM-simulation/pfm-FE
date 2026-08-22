@@ -24,6 +24,39 @@ const jobStatusToWorkflowStage = {
 
 const terminalJobStatusSet = new Set<JobStatus>(['completed', 'failed', 'cancelled']);
 
+type SubmittedJobSnapshot = {
+  status: JobStatus;
+  submittedAt: string;
+};
+
+function sortJobsByNewestSubmission<T extends { submittedAt: string }>(jobs: T[]): T[] {
+  return [...jobs].sort((left, right) => {
+    const leftTime = Date.parse(left.submittedAt);
+    const rightTime = Date.parse(right.submittedAt);
+    return (Number.isFinite(rightTime) ? rightTime : 0)
+      - (Number.isFinite(leftTime) ? leftTime : 0);
+  });
+}
+
+export function pickLatestActiveJob<T extends SubmittedJobSnapshot>(jobs: T[]): T | undefined {
+  return sortJobsByNewestSubmission(jobs).find(job => !terminalJobStatusSet.has(job.status));
+}
+
+export function pickLatestJob<T extends { submittedAt: string }>(jobs: T[]): T | undefined {
+  return sortJobsByNewestSubmission(jobs)[0];
+}
+
+/**
+ * A stop request is transient. A confirmed terminal Job always wins over a
+ * late stop_pending response or a stale persisted flag.
+ */
+export function isJobCancellationPending(
+  status: JobStatus | null | undefined,
+  cancelRequested: boolean,
+): boolean {
+  return cancelRequested && !(status && terminalJobStatusSet.has(status));
+}
+
 export function mapSimulationStageToWorkflowStage(status: SimulationStatus): WorkflowStage {
   return simulationStatusToWorkflowStage[status] ?? 'idle';
 }

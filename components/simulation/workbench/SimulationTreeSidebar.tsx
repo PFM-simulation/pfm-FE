@@ -71,6 +71,8 @@ interface SimulationTreeSidebarProps {
   simulationRefreshKey?: number;
   jobResultRefreshKey?: number;
   actionsDisabled?: boolean;
+  currentSessionActionsDisabled?: boolean;
+  sessionActionsDisabledIds?: ReadonlySet<string>;
   optimisticallyDeletingSessionId?: string | null;
   isOptimisticSessionDeletePending?: boolean;
   onSelectSession: (sessionId: string) => void;
@@ -229,6 +231,8 @@ function SimulationTreeSidebarContent({
   refreshKey,
   simulationRefreshKey,
   actionsDisabled = false,
+  currentSessionActionsDisabled = false,
+  sessionActionsDisabledIds,
   optimisticallyDeletingSessionId = null,
   isOptimisticSessionDeletePending = false,
   onSelectSession,
@@ -704,7 +708,11 @@ function SimulationTreeSidebarContent({
               const isEditingSession = editingSessionId === node.id;
               const isDeletingSession = deletingSessionId === node.id;
               const isRenamingSession = renamingSessionId === node.id;
-              const isSessionActionPending = actionsDisabled || isDeletingSession || isRenamingSession;
+              const isSessionActionPending = actionsDisabled
+                || (isActiveSession && currentSessionActionsDisabled)
+                || sessionActionsDisabledIds?.has(node.id) === true
+                || isDeletingSession
+                || isRenamingSession;
               const disableSessionSelect = isSessionActionPending || isEditingSession;
               const disableRename = isSessionActionPending || !sessionSummary || !!deleteTarget;
               const disableDelete = isSessionActionPending || !sessionSummary || isEditingSession || !!renamingSessionId || isOptimisticSessionDeletePending;

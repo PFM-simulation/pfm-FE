@@ -262,6 +262,7 @@ interface FeedbackTextareaInputProps {
   ariaInvalid?: boolean;
   ariaLabel: string;
   className: string;
+  disabled?: boolean;
   id: string;
   name: string;
   onValueChange: (value: string) => void;
@@ -274,6 +275,7 @@ function FeedbackTextareaInput({
   ariaInvalid,
   ariaLabel,
   className,
+  disabled,
   id,
   name,
   onValueChange,
@@ -292,6 +294,7 @@ function FeedbackTextareaInput({
       aria-describedby={ariaDescribedBy}
       aria-invalid={ariaInvalid ? true : undefined}
       aria-label={ariaLabel}
+      disabled={disabled}
       id={id}
       name={name}
       value={value}
@@ -343,11 +346,27 @@ export function FeedbackSheetPage({
   const [loadingForms, setLoadingForms] = useState(false);
   const [loadingSheet, setLoadingSheet] = useState(false);
   const [pendingAction, setPendingAction] = useState<string | null>(null);
+  const pendingActionRef = useRef<string | null>(null);
   const [error, setError] = useState<unknown | null>(null);
   const [guardedActionLabel, setGuardedActionLabel] = useState<string | null>(null);
   const guardedActionRef = useRef<(() => void | Promise<void>) | null>(null);
   const guardedActionOpenerRef = useRef<HTMLElement | null>(null);
   const sheetLoadRequestRef = useRef(0);
+
+  const beginPendingAction = useCallback((action: string): boolean => {
+    if (pendingActionRef.current !== null) return false;
+
+    pendingActionRef.current = action;
+    setPendingAction(action);
+    return true;
+  }, []);
+
+  const finishPendingAction = useCallback((action: string): void => {
+    if (pendingActionRef.current !== action) return;
+
+    pendingActionRef.current = null;
+    setPendingAction(null);
+  }, []);
 
   const orderedColumns = useMemo(() => getOrderedFeedbackColumns(selectedForm), [selectedForm]);
 
@@ -495,7 +514,8 @@ export function FeedbackSheetPage({
   }, [orderedColumns]);
 
   const createForm = async () => {
-    setPendingAction('create-form');
+    const action = 'create-form';
+    if (!beginPendingAction(action)) return;
     setError(null);
     try {
       const createdForm = await createFeedbackForm({
@@ -510,7 +530,7 @@ export function FeedbackSheetPage({
     } catch (actionError) {
       setError(actionError);
     } finally {
-      setPendingAction(null);
+      finishPendingAction(action);
     }
   };
 
@@ -522,7 +542,8 @@ export function FeedbackSheetPage({
       return;
     }
 
-    setPendingAction('save-form');
+    const action = 'save-form';
+    if (!beginPendingAction(action)) return;
     setError(null);
     try {
       const updatedForm = await updateFeedbackForm(selectedForm.formId, {
@@ -536,7 +557,7 @@ export function FeedbackSheetPage({
     } catch (actionError) {
       setError(actionError);
     } finally {
-      setPendingAction(null);
+      finishPendingAction(action);
     }
   };
 
@@ -556,7 +577,8 @@ export function FeedbackSheetPage({
       return;
     }
 
-    setPendingAction('add-column');
+    const action = 'add-column';
+    if (!beginPendingAction(action)) return;
     setError(null);
     try {
       // displayOrder 는 기존 최대값 뒤에 배치해 새 질문이 항상 마지막에 오게 한다.
@@ -575,7 +597,7 @@ export function FeedbackSheetPage({
     } catch (actionError) {
       setError(actionError);
     } finally {
-      setPendingAction(null);
+      finishPendingAction(action);
     }
   };
 
@@ -589,7 +611,8 @@ export function FeedbackSheetPage({
       return;
     }
 
-    setPendingAction(`save-column:${column.columnId}`);
+    const action = `save-column:${column.columnId}`;
+    if (!beginPendingAction(action)) return;
     setError(null);
     try {
       const form = await updateFeedbackFormColumn(selectedForm.formId, column.columnId, {
@@ -602,14 +625,15 @@ export function FeedbackSheetPage({
     } catch (actionError) {
       setError(actionError);
     } finally {
-      setPendingAction(null);
+      finishPendingAction(action);
     }
   };
 
   const removeColumn = async (column: FeedbackFormColumn) => {
     if (!selectedForm) return;
 
-    setPendingAction(`delete-column:${column.columnId}`);
+    const action = `delete-column:${column.columnId}`;
+    if (!beginPendingAction(action)) return;
     setError(null);
     try {
       await deleteFeedbackFormColumn(selectedForm.formId, column.columnId);
@@ -619,15 +643,17 @@ export function FeedbackSheetPage({
     } catch (actionError) {
       setError(actionError);
     } finally {
-      setPendingAction(null);
+      finishPendingAction(action);
     }
   };
 
   const removeForm = async () => {
     if (!selectedForm) return;
+    if (pendingActionRef.current !== null) return;
     if (!window.confirm(`Delete sheet "${selectedForm.name}"?`)) return;
 
-    setPendingAction('delete-form');
+    const action = 'delete-form';
+    if (!beginPendingAction(action)) return;
     setError(null);
     try {
       await deleteFeedbackForm(selectedForm.formId);
@@ -638,7 +664,7 @@ export function FeedbackSheetPage({
     } catch (actionError) {
       setError(actionError);
     } finally {
-      setPendingAction(null);
+      finishPendingAction(action);
     }
   };
 
@@ -660,7 +686,8 @@ export function FeedbackSheetPage({
       return;
     }
 
-    setPendingAction('save-row');
+    const action = 'save-row';
+    if (!beginPendingAction(action)) return;
     setError(null);
     try {
       const createdRow = await createFeedbackFormRow(selectedForm.formId, { jobId, values });
@@ -669,7 +696,7 @@ export function FeedbackSheetPage({
     } catch (actionError) {
       setError(actionError);
     } finally {
-      setPendingAction(null);
+      finishPendingAction(action);
     }
   };
 
@@ -692,7 +719,8 @@ export function FeedbackSheetPage({
       return;
     }
 
-    setPendingAction(`save-row:${row.rowId}`);
+    const action = `save-row:${row.rowId}`;
+    if (!beginPendingAction(action)) return;
     setError(null);
     try {
       const savedRow = await updateFeedbackFormRow(selectedForm.formId, row.rowId, { values });
@@ -719,7 +747,7 @@ export function FeedbackSheetPage({
       }));
       setError(actionError);
     } finally {
-      setPendingAction(null);
+      finishPendingAction(action);
     }
   };
 
@@ -739,6 +767,8 @@ export function FeedbackSheetPage({
   }, [restoreGuardedActionFocus]);
 
   const requestGuardedAction = useCallback((label: string, action: () => void | Promise<void>) => {
+    if (pendingActionRef.current !== null) return;
+
     if (!hasUnsavedRowChanges) {
       void action();
       return;
@@ -791,7 +821,8 @@ export function FeedbackSheetPage({
       return;
     }
 
-    setPendingAction('save-dirty-rows');
+    const pendingActionKey = 'save-dirty-rows';
+    if (!beginPendingAction(pendingActionKey)) return;
     setError(null);
     try {
       for (const row of dirtyRows) {
@@ -816,15 +847,17 @@ export function FeedbackSheetPage({
       }
       setDirtyRowIds(new Set());
       setNewRowDraft(createRowDraft(orderedColumns, null));
+      finishPendingAction(pendingActionKey);
       await action();
     } catch (actionError) {
       setError(actionError);
       closeGuardedAction();
     } finally {
-      setPendingAction(null);
+      finishPendingAction(pendingActionKey);
     }
   }, [
     activeJobId,
+    beginPendingAction,
     closeGuardedAction,
     dirtyRowIds,
     hasNewRowDraft,
@@ -833,6 +866,7 @@ export function FeedbackSheetPage({
     rowValueDrafts,
     rows,
     selectedForm,
+    finishPendingAction,
     user,
   ]);
 
@@ -841,7 +875,7 @@ export function FeedbackSheetPage({
   }, [continueGuardedAction, saveUnsavedRowsBeforeAction]);
 
   const switchFeedbackForm = useCallback((formId: string) => {
-    if (formId === selectedFormId || pendingAction === 'save-dirty-rows') return;
+    if (formId === selectedFormId || pendingActionRef.current !== null) return;
 
     const switchForm = () => setSelectedFormId(formId);
     if (!hasUnsavedRowChanges) {
@@ -850,13 +884,15 @@ export function FeedbackSheetPage({
     }
 
     void saveUnsavedRowsBeforeAction(switchForm);
-  }, [hasUnsavedRowChanges, pendingAction, saveUnsavedRowsBeforeAction, selectedFormId]);
+  }, [hasUnsavedRowChanges, saveUnsavedRowsBeforeAction, selectedFormId]);
 
   const removeRow = async (row: FeedbackFormRow) => {
     if (!selectedForm || !canEditFeedbackRow(row, user)) return;
+    if (pendingActionRef.current !== null) return;
     if (!window.confirm('이 응답을 삭제할까요?')) return;
 
-    setPendingAction(`delete-row:${row.rowId}`);
+    const action = `delete-row:${row.rowId}`;
+    if (!beginPendingAction(action)) return;
     setError(null);
     try {
       await deleteFeedbackFormRow(selectedForm.formId, row.rowId);
@@ -874,7 +910,7 @@ export function FeedbackSheetPage({
     } catch (actionError) {
       setError(actionError);
     } finally {
-      setPendingAction(null);
+      finishPendingAction(action);
     }
   };
 
@@ -909,6 +945,7 @@ export function FeedbackSheetPage({
         ariaInvalid={invalid}
         ariaLabel={ariaLabel}
         className={inputClassName}
+        disabled={!!pendingAction}
         id={id}
         name={name}
         onValueChange={onChange}
@@ -973,6 +1010,7 @@ export function FeedbackSheetPage({
                   variant="outline"
                   size="sm"
                   className="h-9 rounded-[var(--pfm-radius-control,8px)] border-[var(--pfm-border,#d9e2ec)] text-xs [@media(pointer:coarse)]:h-11"
+                  disabled={!!pendingAction}
                   onClick={() => requestGuardedAction('워크벤치로 이동', () => router.push('/simulation2'))}
                 >
                   <ArrowLeft className="h-4 w-4" />
@@ -984,6 +1022,7 @@ export function FeedbackSheetPage({
                 variant="outline"
                 size="sm"
                 className="h-9 rounded-[var(--pfm-radius-control,8px)] border-[var(--pfm-border,#d9e2ec)] text-xs [@media(pointer:coarse)]:h-11"
+                disabled={!!pendingAction}
                 onClick={() => requestGuardedAction('시트 새로고침', refreshAll)}
               >
                 {loadingForms || loadingSheet ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <RefreshCw className="h-4 w-4" />}
@@ -1026,13 +1065,13 @@ export function FeedbackSheetPage({
                   <button
                     key={form.formId}
                     type="button"
-                    disabled={pendingAction === 'save-dirty-rows'}
+                    disabled={!!pendingAction}
                     className={cn(
                       'grid w-full grid-cols-[32px_minmax(0,1fr)] overflow-hidden rounded-[var(--pfm-radius-control,8px)] border text-left text-xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pfm-primary,#07539a)]',
                       selectedFormId === form.formId
                         ? 'border-[var(--pfm-primary,#07539a)] bg-[var(--pfm-primary-soft,#e7f1fb)] text-[var(--pfm-primary-strong,#053f76)] shadow-sm'
                         : 'border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#132238)] hover:bg-[var(--pfm-surface-subtle,#f7f9fc)]',
-                      pendingAction === 'save-dirty-rows' && 'cursor-wait opacity-70',
+                      pendingAction && 'cursor-wait opacity-70',
                     )}
                     onClick={() => switchFeedbackForm(form.formId)}
                   >
@@ -1055,7 +1094,7 @@ export function FeedbackSheetPage({
                   type="button"
                   size="sm"
                   className="h-9 w-full rounded-[var(--pfm-radius-control,8px)] bg-[var(--pfm-primary,#07539a)] text-xs font-semibold text-white hover:brightness-95 [@media(pointer:coarse)]:h-11"
-                  disabled={pendingAction === 'create-form'}
+                  disabled={!!pendingAction}
                   onClick={() => requestGuardedAction('새 시트 생성', createForm)}
                 >
                   {pendingAction === 'create-form' ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <Plus className="h-4 w-4" />}
@@ -1102,6 +1141,7 @@ export function FeedbackSheetPage({
                       <Label htmlFor="selected-feedback-form-name" className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--pfm-text-muted,#5d6b7c)]">합금 조성</Label>
                       <Input
                         id="selected-feedback-form-name"
+                        disabled={!!pendingAction}
                         value={formDraft.name}
                         onChange={(event) => setFormDraft(prev => ({ ...prev, name: event.target.value }))}
                         className="mt-1 h-9 rounded-[var(--pfm-radius-control,8px)] border-[var(--pfm-border,#d9e2ec)] bg-white text-xs"
@@ -1111,6 +1151,7 @@ export function FeedbackSheetPage({
                       <Label htmlFor="selected-feedback-form-description" className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--pfm-text-muted,#5d6b7c)]">실험 목적</Label>
                       <Input
                         id="selected-feedback-form-description"
+                        disabled={!!pendingAction}
                         value={formDraft.description}
                         onChange={(event) => setFormDraft(prev => ({ ...prev, description: event.target.value }))}
                         className="mt-1 h-9 rounded-[var(--pfm-radius-control,8px)] border-[var(--pfm-border,#d9e2ec)] bg-white text-xs"
@@ -1122,7 +1163,7 @@ export function FeedbackSheetPage({
                         variant="outline"
                         size="sm"
                         className="h-9 rounded-[var(--pfm-radius-control,8px)] border-[var(--pfm-border,#d9e2ec)] text-xs"
-                        disabled={pendingAction === 'save-form'}
+                        disabled={!!pendingAction}
                         onClick={() => void saveForm()}
                       >
                         {pendingAction === 'save-form' ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <Save className="h-4 w-4" />}
@@ -1133,7 +1174,7 @@ export function FeedbackSheetPage({
                         variant="ghost"
                         size="icon"
                         className="h-9 w-9 rounded-[var(--pfm-radius-control,8px)] text-destructive"
-                        disabled={pendingAction === 'delete-form'}
+                        disabled={!!pendingAction}
                         title="Sheet 삭제"
                         onClick={() => requestGuardedAction('현재 시트 삭제', removeForm)}
                       >
@@ -1182,6 +1223,7 @@ export function FeedbackSheetPage({
                                 <Label htmlFor={`feedback-column-name-${column.columnId}`} className="text-[11px] text-[var(--pfm-text-muted,#5d6b7c)]">질문</Label>
                                 <Input
                                   id={`feedback-column-name-${column.columnId}`}
+                                  disabled={!!pendingAction}
                                   value={draft.name}
                                   onChange={(event) => setColumnDrafts(prev => ({
                                     ...prev,
@@ -1194,6 +1236,7 @@ export function FeedbackSheetPage({
                                 <Label htmlFor={`feedback-column-type-${column.columnId}`} className="text-[11px] text-[var(--pfm-text-muted,#5d6b7c)]">형식</Label>
                                 <select
                                   id={`feedback-column-type-${column.columnId}`}
+                                  disabled={!!pendingAction}
                                   value={draft.dataType}
                                   onChange={(event) => setColumnDrafts(prev => ({
                                     ...prev,
@@ -1209,6 +1252,7 @@ export function FeedbackSheetPage({
                               <label className="flex min-h-11 items-center gap-1.5 text-xs text-[var(--pfm-text,#132238)]">
                                 <input
                                   type="checkbox"
+                                  disabled={!!pendingAction}
                                   checked={draft.isRequired}
                                   onChange={(event) => setColumnDrafts(prev => ({
                                     ...prev,
@@ -1249,6 +1293,7 @@ export function FeedbackSheetPage({
                             <Label htmlFor="feedback-new-column-name" className="text-[11px] text-[var(--pfm-text-muted,#5d6b7c)]">새 질문</Label>
                             <Input
                               id="feedback-new-column-name"
+                              disabled={!!pendingAction}
                               value={newColumnDraft.name}
                               placeholder="예: 관찰된 미세조직"
                               onChange={(event) => setNewColumnDraft(prev => ({ ...prev, name: event.target.value }))}
@@ -1259,6 +1304,7 @@ export function FeedbackSheetPage({
                             <Label htmlFor="feedback-new-column-type" className="text-[11px] text-[var(--pfm-text-muted,#5d6b7c)]">형식</Label>
                             <select
                               id="feedback-new-column-type"
+                              disabled={!!pendingAction}
                               value={newColumnDraft.dataType}
                               onChange={(event) => setNewColumnDraft(prev => ({ ...prev, dataType: event.target.value as FeedbackColumnDataType }))}
                               className="mt-1 h-9 w-full rounded-[var(--pfm-radius-control,8px)] border border-[var(--pfm-border,#d9e2ec)] bg-white px-2 text-xs"
@@ -1271,6 +1317,7 @@ export function FeedbackSheetPage({
                           <label className="flex min-h-11 items-center gap-1.5 text-xs text-[var(--pfm-text,#132238)]">
                             <input
                               type="checkbox"
+                              disabled={!!pendingAction}
                               checked={newColumnDraft.isRequired}
                               onChange={(event) => setNewColumnDraft(prev => ({ ...prev, isRequired: event.target.checked }))}
                               className="h-4 w-4"
@@ -1315,7 +1362,7 @@ export function FeedbackSheetPage({
                         type="button"
                         size="sm"
                         className="h-9 rounded-[var(--pfm-radius-control,8px)] bg-[var(--pfm-primary,#07539a)] text-xs font-semibold text-white hover:brightness-95 [@media(pointer:coarse)]:h-11"
-                        disabled={pendingAction === 'save-row' || !activeJobId || orderedColumns.length === 0}
+                        disabled={!!pendingAction || !activeJobId || orderedColumns.length === 0}
                         onClick={() => void saveNewRow()}
                       >
                         {pendingAction === 'save-row' ? <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Check className="h-3.5 w-3.5" />}
@@ -1404,7 +1451,7 @@ export function FeedbackSheetPage({
                                       'h-8 rounded-[var(--pfm-radius-control,8px)] px-3 text-xs [@media(pointer:coarse)]:h-11',
                                       rowIsDirty && 'bg-[var(--pfm-primary,#07539a)] text-white hover:brightness-95',
                                     )}
-                                    disabled={!rowIsDirty || pendingAction === `save-row:${row.rowId}`}
+                                    disabled={!rowIsDirty || !!pendingAction}
                                     onClick={() => void saveExistingRow(row)}
                                   >
                                     {pendingAction === `save-row:${row.rowId}` ? <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Save className="h-3.5 w-3.5" />}
@@ -1417,7 +1464,7 @@ export function FeedbackSheetPage({
                                     className="h-8 w-8 rounded-[var(--pfm-radius-control,8px)] text-destructive [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
                                     aria-label={`응답 ${rowIndex + 1} 삭제`}
                                     title="응답 삭제"
-                                    disabled={pendingAction === `delete-row:${row.rowId}`}
+                                    disabled={!!pendingAction}
                                     onClick={() => void removeRow(row)}
                                   >
                                     {pendingAction === `delete-row:${row.rowId}` ? <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Trash2 className="h-3.5 w-3.5" />}
