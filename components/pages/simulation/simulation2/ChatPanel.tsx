@@ -55,7 +55,6 @@ interface ChatPanelProps {
   isMessagePending: boolean;
   isSendBlocked: boolean;
   sendBlockedReason?: string | null;
-  isExecutionActive: boolean;
   isAwaitingAssistantResponse: boolean;
   chatSessionId: string | null;
   input: string;
@@ -671,7 +670,6 @@ export function ChatPanel({
   isMessagePending,
   isSendBlocked,
   sendBlockedReason,
-  isExecutionActive,
   isAwaitingAssistantResponse,
   chatSessionId,
   input,
@@ -686,7 +684,6 @@ export function ChatPanel({
   onRestoreFailedMessage,
   canRateAssistantMessages,
 }: ChatPanelProps) {
-  const { t } = useOptionalLanguage();
   const chatScrollRef = useRef<HTMLDivElement>(null);
   const shouldAutoScrollRef = useRef(true);
 
@@ -763,11 +760,6 @@ export function ChatPanel({
             {sendBlockedReason && (
               <p className="text-xs text-[var(--pfm-warning,#b45309)]" role="status">
                 {sendBlockedReason}
-              </p>
-            )}
-            {isExecutionActive && (
-              <p className="text-xs text-[var(--pfm-text-muted,#64748b)]">
-                {t('simulation2.chat.activeJobHint')}
               </p>
             )}
             <ChatInput

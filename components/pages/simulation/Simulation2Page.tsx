@@ -4880,7 +4880,6 @@ export function Simulation2Page({
       sendBlockedReason={isEditing && !hasExecutionOwnedChatState
         ? t('simulation2.chat.unsavedParametersHint')
         : null}
-      isExecutionActive={hasExecutionOwnedChatState}
       isAwaitingAssistantResponse={isAwaitingAssistantResponse}
       chatSessionId={workflow.chatSessionId}
       input={input}
