@@ -44,7 +44,6 @@ interface ChatContextPanelProps {
   canCloseViz: boolean;
   isCloseVizPending: boolean;
   onCloseCurrentVisualization: () => void | Promise<void>;
-  onShowVisualizationTab: () => void;
   onShowResultExplorerTab: () => void;
 }
 
@@ -200,7 +199,6 @@ export function ChatContextPanel({
   canCloseViz,
   isCloseVizPending,
   onCloseCurrentVisualization,
-  onShowVisualizationTab,
   onShowResultExplorerTab,
 }: ChatContextPanelProps) {
   const { t } = useOptionalLanguage();
@@ -326,17 +324,6 @@ export function ChatContextPanel({
                 {t('simulation2.closeVisualization')}
               </Button>
             )}
-
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-9 border-[var(--pfm-border,#e2e8f0)] text-xs [@media(pointer:coarse)]:h-11"
-              onClick={onShowVisualizationTab}
-            >
-              <Eye className="mr-1.5 h-3.5 w-3.5" />
-              {t('simulation2.tabs.visualization')}
-            </Button>
 
             <Button
               type="button"
