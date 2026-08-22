@@ -50,10 +50,6 @@ interface MpiNodeRow {
   slot: string;
 }
 
-function createDefaultMpiNodeRows(): MpiNodeRow[] {
-  return [{ id: 1, node: MPI_NODE_OPTIONS[0], slot: '' }];
-}
-
 export interface PreRunJobMetadata {
   title: string;
   description: string | null;
@@ -135,18 +131,18 @@ export function PreRunReviewDialog({
   const { t } = useOptionalLanguage();
   const [jobTitle, setJobTitle] = useState(() => simulationTitle.slice(0, 200));
   const [jobDescription, setJobDescription] = useState('');
-  const [mpiNodeRows, setMpiNodeRows] = useState<MpiNodeRow[]>(createDefaultMpiNodeRows);
+  const [mpiNodeRows, setMpiNodeRows] = useState<MpiNodeRow[]>([]);
   const [showMpiValidationErrors, setShowMpiValidationErrors] = useState(false);
-  const nextMpiRowIdRef = useRef(2);
+  const nextMpiRowIdRef = useRef(1);
   const wasOpenRef = useRef(open);
 
   useEffect(() => {
     if (open && !wasOpenRef.current) {
       setJobTitle(simulationTitle.slice(0, 200));
       setJobDescription('');
-      setMpiNodeRows(createDefaultMpiNodeRows());
+      setMpiNodeRows([]);
       setShowMpiValidationErrors(false);
-      nextMpiRowIdRef.current = 2;
+      nextMpiRowIdRef.current = 1;
     }
     wasOpenRef.current = open;
   }, [open, simulationTitle]);
