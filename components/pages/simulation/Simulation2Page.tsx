@@ -53,7 +53,6 @@ import {
   type VisualizationSplitCapabilities,
   type VisualizationSplitMode,
 } from '@/components/simulation/viewer/visualizationSplitLayout';
-import { useVtkCachePreferences } from '@/components/simulation/viewer/useVtkCachePreferences';
 import { getResultVisualizationFields } from '@/components/simulation/viewer/visualizationFields';
 import {
   ELECTRIC_POTENTIAL_FIELD,
@@ -364,11 +363,6 @@ export function Simulation2Page({
     closeActiveVisualizationSession,
     prepareVisualizationSession,
   } = useVisualizationSession();
-  const {
-    preferences: vtkCachePreferences,
-    setInterval: setVtkCacheInterval,
-    setMultiplier: setVtkCacheMultiplier,
-  } = useVtkCachePreferences();
   const statusLabels = useMemo<Record<string, string>>(() => (
     Object.fromEntries(
       STATUS_LABEL_STAGES.map(stage => [stage, t(`simulation2.status.${stage}`)]),
@@ -5147,9 +5141,6 @@ export function Simulation2Page({
     onVisualizationPaneTimestepRendered: handleVisualizationPaneTimestepRendered,
     onVisualizationPaneLoadingError: handleVisualizationPaneLoadingError,
     onVisualizationSplitCapabilitiesChange: handleVisualizationSplitCapabilitiesChange,
-    vtkCachePreferences,
-    onVtkCacheIntervalChange: setVtkCacheInterval,
-    onVtkCacheMultiplierChange: setVtkCacheMultiplier,
     fieldsAvailable: workflow.fieldsAvailable,
   };
 

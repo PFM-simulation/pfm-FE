@@ -169,7 +169,8 @@ TanStack Query는 관리자, 실험 dashboard, node monitoring처럼 cache/refet
 `/simulation2`의 session/simulation 목록과 선택 simulation의 Job/Result 목록은 resource별 단일 feature fetch hook이 조회 snapshot을 소유한다. URL과 서버 응답을 workflow state로 복원하는 hydration은 mutation이나 목록 invalidation으로 취급하지 않는다. 여러 화면 소비자는 같은 snapshot을 공유하고, mutation 성공과 terminal Job 전이는 영향받은 resource owner에 한 번만 refresh를 요청한다. Result availability와 최신 Result 선택도 같은 Result 목록 snapshot에서 파생하되 terminal 확인은 현재 `jobId`에 속한 Result만 인정한다. Active simulation 선택은 Job 목록만 먼저 조회하고 초기 Result 목록은 생략하며, Job 복원은 이 hook의 같은 simulation snapshot을 기다려 사용한다. 같은 `resultId`의 detail은 page가 in-flight request와 선택 snapshot을 공유해 Result Explorer와 visualization 진입이 재사용하고, 응답 시점의 session/simulation/result identity가 바뀌었으면 화면 상태에 반영하지 않는다. Viewer용 Result identity는 `visualizableResultId`와 `visualizationResultId`로 의미를 분리하고, backend public `visualizationId`는 `useVisualizationSession`의 runtime ref 한 곳만 소유한다. 활성 ID는 Zustand나 browser storage에 저장하지 않는다.
 
 - 인증 token과 chat draft/불확실한 create marker: `sessionStorage`
-- 수동 parameter draft와 VTK cache 설정, 언어: `localStorage`
+- 수동 parameter draft와 언어: `localStorage`
+- VTK 원본 payload: IndexedDB pinned cache
 - VTK XML payload: 메모리 byte-LRU(브라우저 저장소에 payload를 쓰지 않음)
 - PFM 도메인 resource: PFM API 서버가 source of truth
 
@@ -222,7 +223,7 @@ override가 있으면 `PFM_PHASE_CALCULATOR_PYTHON`을 최우선으로 사용한
 | 토큰을 `sessionStorage`에 저장 | 탭 session 범위 유지 | 탭 간 자동 공유 없음, logout 시 즉시 제거 |
 | Job monitor는 generation-scoped WebSocket 알림과 HTTP canonical snapshot을 결합 | 오래된 비동기 응답이 새 Job 상태를 덮는 문제와 socket 단절 시 상태 누락 방지 | 연결 중 30초 안전 확인, 단절 시 3초 fallback, events `sync=true` 후 detail `sync=false` |
 | Simulation workbench 조회는 resource별 단일 feature hook snapshot을 공유 | mount, hydration, 복수 consumer가 같은 GET을 반복하는 문제 방지 | hydration은 invalidate하지 않고 mutation/terminal event가 관련 resource를 한 번만 갱신 |
-| VTK cache를 byte budget으로 제한 | 큰 XML/root-piece payload가 브라우저 메모리를 고갈시키는 문제 방지 | 250 MiB trigger, 200 MiB cleanup target |
+| VTK cache를 memory LRU + pinned IndexedDB로 계층화 | 재방문·재탐색 다운로드를 없애면서 큰 XML payload가 렌더링 메모리를 고갈시키는 문제 방지 | memory 250/200 MiB, persistent 기본 4 GiB 및 browser quota 90% |
 | PyCalphad를 별도 process/runtime 경계에 배치 | Python 의존성과 Next UI 분리 | 로컬 child process와 Vercel function 두 실행 경로 |
 | 백엔드 전체 명세를 `.codex/ref_docs`로 분리 | frontend 소유 계약과 외부 계약 혼동 방지 | 루트 docs는 실제 frontend surface와 mapping만 문서화 |
 

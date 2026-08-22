@@ -158,8 +158,8 @@ Simulation2Page
 | pane별 VTK timestep 선택 | `Simulation2Page`; viewer 재마운트 시 초기 선택으로 재주입 |
 | chat 입력/recent file/불확실 create | `usePfmDraftStore` (`sessionStorage`) |
 | manual parameter draft | `usePfmParameterDraftStore` (`localStorage`) |
-| VTK payload/cache entry | viewer hook/provider memory |
-| VTK cache preference | `useVtkCachePreferences` (`localStorage`) |
+| VTK hot payload/cache entry | viewer hook/provider memory |
+| VTK persistent payload/cache entry | `VtkIndexedDbCache` (IndexedDB) |
 | auth token | `authTokenStorage` (`sessionStorage`) |
 | language | `LanguageProvider` (`localStorage`) |
 | admin tab/filter/selection | URL query + component state |
