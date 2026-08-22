@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import {
   AlertCircle,
@@ -37,6 +38,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import {
   canUseFeedbackFeature,
+  buildFeedbackFormQueryKeys,
   createFeedbackForm,
   createFeedbackFormColumn,
   createFeedbackFormRow,
@@ -56,11 +58,17 @@ import {
 } from '@/lib/api/feedbackForms';
 import { getErrorMessage } from '@/lib/cmsUtils';
 import { cn } from '@/lib/utils';
+import { useServerDraftReconciliation } from '@/hooks/useServerDraftReconciliation';
 
 interface FeedbackSheetUser {
   userId: string;
   role: string;
 }
+
+const FEEDBACK_MUTABLE_QUERY_OPTIONS = {
+  staleTime: 0,
+  refetchOnWindowFocus: true,
+} as const;
 
 type FeedbackSheetMode = 'experimenter' | 'manager';
 
@@ -143,16 +151,20 @@ function getOrderedFeedbackColumns(form: FeedbackForm | null): FeedbackFormColum
 }
 
 /**
- * 컬럼이 하나도 없는 새 시트에만 기본 질문 5개를 만들어준다.
+ * 명시적으로 새 시트를 만든 직후 누락된 기본 질문을 만들어준다.
  *
- * 이미 컬럼이 있는 시트에는 개입하지 않는다. 과거에는 누락된 고정 컬럼을 매 로드마다
- * 다시 만들어, 관리자가 지운 컬럼이 되살아나고 커스텀 컬럼 구성이 불가능했다.
+ * 조회/refetch에서는 호출하지 않는다. 이름 기준으로 이미 생성된 질문을 건너뛰고,
+ * 각 성공 응답을 즉시 게시해 순차 POST 일부 실패도 빈 시트로 숨기지 않는다.
  */
-async function seedDefaultFeedbackColumns(form: FeedbackForm): Promise<FeedbackForm> {
-  if (form.columns.length > 0) return form;
-
+async function seedDefaultFeedbackColumns(
+  form: FeedbackForm,
+  onProgress?: (form: FeedbackForm) => void,
+): Promise<FeedbackForm> {
   let currentForm = form;
+  const existingNames = new Set(form.columns.map(column => getColumnNameKey(column.name)));
   for (const spec of DEFAULT_FEEDBACK_COLUMNS) {
+    const nameKey = getColumnNameKey(spec.name);
+    if (existingNames.has(nameKey)) continue;
     currentForm = await createFeedbackFormColumn(currentForm.formId, {
       name: spec.name,
       dataType: spec.dataType,
@@ -160,6 +172,8 @@ async function seedDefaultFeedbackColumns(form: FeedbackForm): Promise<FeedbackF
       isRequired: spec.isRequired,
       displayOrder: spec.displayOrder,
     });
+    existingNames.add(nameKey);
+    onProgress?.(currentForm);
   }
 
   return currentForm;
@@ -192,6 +206,25 @@ function createColumnDrafts(columns: FeedbackFormColumn[]): Record<string, Feedb
     isRequired: column.isRequired,
     displayOrder: column.displayOrder,
   }]));
+}
+
+function isFeedbackColumnDraftEqual(
+  draft: FeedbackColumnDraft | undefined,
+  column: FeedbackFormColumn,
+): boolean {
+  return !!draft
+    && draft.name === column.name
+    && draft.dataType === column.dataType
+    && draft.isRequired === column.isRequired
+    && draft.displayOrder === column.displayOrder;
+}
+
+function isNewFeedbackColumnDraftEmpty(draft: FeedbackColumnDraft): boolean {
+  const emptyDraft = createNewColumnDraft();
+  return draft.name === emptyDraft.name
+    && draft.dataType === emptyDraft.dataType
+    && draft.isRequired === emptyDraft.isRequired
+    && draft.displayOrder === emptyDraft.displayOrder;
 }
 
 function createDefaultFeedbackFormName(forms: FeedbackForm[]): string {
@@ -243,6 +276,28 @@ function getAllRowValues(columns: FeedbackFormColumn[], values: Record<string, s
     columns.map(column => [column.columnId, values[column.columnId] ?? '']),
   );
 }
+
+function getFeedbackRowServerSignature(row: FeedbackFormRow): string {
+  return JSON.stringify({
+    updatedAt: row.updatedAt,
+    values: Object.entries(row.values).sort(([left], [right]) => left.localeCompare(right)),
+  });
+}
+
+function getFeedbackColumnSchemaSignature(columns: FeedbackFormColumn[]): string {
+  return JSON.stringify(columns.map(column => ({
+    columnId: column.columnId,
+    dataType: column.dataType,
+    displayOrder: column.displayOrder,
+    isRequired: column.isRequired,
+    name: column.name,
+    updatedAt: column.updatedAt,
+  })));
+}
+
+type FeedbackRowConflict =
+  | { kind: 'updated'; serverRow: FeedbackFormRow }
+  | { kind: 'deleted'; previousRow: FeedbackFormRow };
 
 function stopFeedbackTextareaEnterPropagation(event: React.KeyboardEvent<HTMLTextAreaElement>): void {
   if (event.key === 'Enter') {
@@ -324,13 +379,11 @@ export function FeedbackSheetPage({
   mode = 'manager',
 }: FeedbackSheetPageProps) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const canUseFeedback = canUseFeedbackFeature(user.role);
   const isExperimenterMode = mode === 'experimenter';
 
-  const [forms, setForms] = useState<FeedbackForm[]>([]);
   const [selectedFormId, setSelectedFormId] = useState<string | null>(null);
-  const [selectedForm, setSelectedForm] = useState<FeedbackForm | null>(null);
-  const [rows, setRows] = useState<FeedbackFormRow[]>([]);
   const [activeJobId, setActiveJobId] = useState(initialJobId?.trim() ?? '');
   const [formDraft, setFormDraft] = useState<FeedbackFormDraft>(() => createFormDraft(null));
   const [columnDrafts, setColumnDrafts] = useState<Record<string, FeedbackColumnDraft>>({});
@@ -340,18 +393,36 @@ export function FeedbackSheetPage({
   const [rowValueDrafts, setRowValueDrafts] = useState<Record<string, Record<string, string>>>({});
   const [dirtyRowIds, setDirtyRowIds] = useState<Set<string>>(() => new Set());
   const [rowSaveErrors, setRowSaveErrors] = useState<Record<string, string>>({});
+  const [rowDraftSourceRows, setRowDraftSourceRows] = useState<Record<string, FeedbackFormRow>>({});
+  const [rowConflicts, setRowConflicts] = useState<Record<string, FeedbackRowConflict>>({});
+  const [hasRowSchemaConflict, setHasRowSchemaConflict] = useState(false);
   const dirtyRowIdsRef = useRef(dirtyRowIds);
   dirtyRowIdsRef.current = dirtyRowIds;
+  const rowValueDraftsRef = useRef(rowValueDrafts);
+  rowValueDraftsRef.current = rowValueDrafts;
+  const rowDraftSourceRowsRef = useRef(rowDraftSourceRows);
+  rowDraftSourceRowsRef.current = rowDraftSourceRows;
+  const rowConflictsRef = useRef(rowConflicts);
+  rowConflictsRef.current = rowConflicts;
   const rowDraftContextRef = useRef('');
-  const [loadingForms, setLoadingForms] = useState(false);
-  const [loadingSheet, setLoadingSheet] = useState(false);
+  const rowSchemaSignatureRef = useRef('');
+  const rowServerBaselineSignaturesRef = useRef<Map<string, string>>(new Map());
+  const activeJobIdRef = useRef(activeJobId);
+  activeJobIdRef.current = activeJobId;
+  const activeJobContextGenerationRef = useRef(0);
+  const requestedJobId = initialJobId?.trim() ?? '';
+  const requestedJobIdRef = useRef(requestedJobId);
+  requestedJobIdRef.current = requestedJobId;
+  const isExperimenterModeRef = useRef(isExperimenterMode);
+  isExperimenterModeRef.current = isExperimenterMode;
   const [pendingAction, setPendingAction] = useState<string | null>(null);
   const pendingActionRef = useRef<string | null>(null);
   const [error, setError] = useState<unknown | null>(null);
   const [guardedActionLabel, setGuardedActionLabel] = useState<string | null>(null);
   const guardedActionRef = useRef<(() => void | Promise<void>) | null>(null);
   const guardedActionOpenerRef = useRef<HTMLElement | null>(null);
-  const sheetLoadRequestRef = useRef(0);
+  const [deferredJobTransitionTarget, setDeferredJobTransitionTarget] = useState<string | null>(null);
+  const [jobTransitionRetryKey, setJobTransitionRetryKey] = useState(0);
 
   const beginPendingAction = useCallback((action: string): boolean => {
     if (pendingActionRef.current !== null) return false;
@@ -368,20 +439,132 @@ export function FeedbackSheetPage({
     setPendingAction(null);
   }, []);
 
+  const formsQuery = useQuery({
+    queryKey: buildFeedbackFormQueryKeys.allForms(),
+    queryFn: listAllFeedbackForms,
+    ...FEEDBACK_MUTABLE_QUERY_OPTIONS,
+    enabled: canUseFeedback,
+  });
+  const forms = useMemo(() => formsQuery.data ?? [], [formsQuery.data]);
+  const selectedFormQuery = useQuery({
+    queryKey: buildFeedbackFormQueryKeys.form(selectedFormId ?? ''),
+    // Query functions are read-only: focus/refetch/retry must never create schema.
+    queryFn: () => getFeedbackForm(selectedFormId ?? ''),
+    ...FEEDBACK_MUTABLE_QUERY_OPTIONS,
+    enabled: canUseFeedback && !!selectedFormId,
+  });
+  const selectedForm = selectedFormQuery.data ?? null;
+  const rowQueryParams = useMemo(
+    () => ({ jobId: activeJobId || undefined }),
+    [activeJobId],
+  );
+  const rowsQuery = useQuery({
+    queryKey: buildFeedbackFormQueryKeys.allRows(selectedFormId ?? '', rowQueryParams),
+    queryFn: () => listAllFeedbackFormRows(selectedFormId ?? '', rowQueryParams),
+    ...FEEDBACK_MUTABLE_QUERY_OPTIONS,
+    enabled: canUseFeedback && !!selectedFormId,
+  });
+  const rows = useMemo(() => rowsQuery.data ?? [], [rowsQuery.data]);
+  const loadingForms = formsQuery.isLoading;
+  const loadingSheet = selectedFormQuery.isLoading || rowsQuery.isLoading;
+  const displayedError = error ?? formsQuery.error ?? selectedFormQuery.error ?? rowsQuery.error;
+  const isSelectedFormMissing = formsQuery.isSuccess
+    && selectedFormId !== null
+    && !forms.some(form => form.formId === selectedFormId);
+  const requireAvailableSelectedForm = useCallback((): boolean => {
+    if (!isSelectedFormMissing) return true;
+    setError(new Error('원본 시트가 서버에서 삭제되어 더 이상 저장하거나 변경할 수 없습니다. 초안을 버린 뒤 이동하세요.'));
+    return false;
+  }, [isSelectedFormMissing]);
   const orderedColumns = useMemo(() => getOrderedFeedbackColumns(selectedForm), [selectedForm]);
+  const rowSchemaSignature = useMemo(
+    () => getFeedbackColumnSchemaSignature(orderedColumns),
+    [orderedColumns],
+  );
 
-  // 컬럼 편집 draft 는 서버가 반환한 컬럼 구성이 바뀔 때마다 다시 맞춘다.
-  useEffect(() => {
-    setColumnDrafts(createColumnDrafts(orderedColumns));
-  }, [orderedColumns]);
+  const {
+    commitServerSnapshot: commitFormServerSnapshot,
+    hasConflict: hasFormDraftConflict,
+    hasLocalChanges: hasLocalFormChanges,
+    isSnapshotAtBaseline: isFormSnapshotAtBaseline,
+    keepLocalDraft: keepLocalFormDraft,
+    reloadServerDraft: reloadServerFormDraft,
+  } = useServerDraftReconciliation({
+    scopeKey: `feedback-form:${selectedFormId ?? 'none'}`,
+    snapshot: selectedFormQuery.data,
+    draft: formDraft,
+    toDraft: createFormDraft,
+    applyDraft: setFormDraft,
+  });
+
+  const {
+    commitServerSnapshot: commitColumnServerSnapshot,
+    hasConflict: hasColumnDraftConflict,
+    hasLocalChanges: hasLocalColumnChanges,
+    isSnapshotAtBaseline: isColumnSnapshotAtBaseline,
+    keepLocalDraft: keepLocalColumnDrafts,
+    reloadServerDraft: reloadServerColumnDrafts,
+  } = useServerDraftReconciliation({
+    scopeKey: `feedback-columns:${selectedFormId ?? 'none'}`,
+    snapshot: selectedFormQuery.data?.columns,
+    draft: columnDrafts,
+    toDraft: createColumnDrafts,
+    applyDraft: setColumnDrafts,
+  });
+  const assertFreshFeedbackFormBaseline = useCallback(async (
+    formId: string,
+    checks: { form?: boolean; columns?: boolean },
+  ): Promise<FeedbackForm> => {
+    const freshForm = await getFeedbackForm(formId);
+    queryClient.setQueryData(buildFeedbackFormQueryKeys.form(formId), freshForm);
+
+    const formChanged = checks.form === true && !isFormSnapshotAtBaseline(freshForm);
+    const columnsChanged = checks.columns === true
+      && !isColumnSnapshotAtBaseline(freshForm.columns);
+    if (formChanged || columnsChanged) {
+      throw new Error(
+        formChanged && columnsChanged
+          ? '저장 직전 서버에서 시트 정보와 질문 구성이 변경되었습니다. 충돌을 먼저 확인하세요.'
+          : formChanged
+            ? '저장 직전 서버에서 시트 정보가 변경되었습니다. 충돌을 먼저 확인하세요.'
+            : '저장 직전 서버에서 질문 구성이 변경되었습니다. 충돌을 먼저 확인하세요.',
+      );
+    }
+
+    return freshForm;
+  }, [isColumnSnapshotAtBaseline, isFormSnapshotAtBaseline, queryClient]);
   const hasNewRowDraft = useMemo(
     () => Object.values(newRowDraft).some(value => value.trim().length > 0),
     [newRowDraft],
   );
+  const hasUnsavedFormChanges = !isExperimenterMode && hasLocalFormChanges;
+  const dirtyColumnIds = useMemo(() => (
+    isExperimenterMode
+      ? []
+      : orderedColumns
+        .filter(column => (
+          columnDrafts[column.columnId] !== undefined
+          && !isFeedbackColumnDraftEqual(columnDrafts[column.columnId], column)
+        ))
+        .map(column => column.columnId)
+  ), [columnDrafts, isExperimenterMode, orderedColumns]);
+  const orphanedColumnDraftIds = useMemo(() => {
+    const serverColumnIds = new Set(orderedColumns.map(column => column.columnId));
+    return Object.keys(columnDrafts).filter(columnId => !serverColumnIds.has(columnId));
+  }, [columnDrafts, orderedColumns]);
+  const hasUnsavedColumnChanges = !isExperimenterMode && hasLocalColumnChanges;
+  const hasUnsavedNewColumnChanges = !isExperimenterMode
+    && !isNewFeedbackColumnDraftEmpty(newColumnDraft);
+  const hasUnsavedManagerChanges = hasUnsavedFormChanges
+    || hasUnsavedColumnChanges
+    || hasUnsavedNewColumnChanges
+    || hasFormDraftConflict
+    || hasColumnDraftConflict;
   const hasUnsavedRowChanges = dirtyRowIds.size > 0 || hasNewRowDraft;
+  const hasUnsavedChanges = hasUnsavedManagerChanges || hasUnsavedRowChanges;
 
   useEffect(() => {
-    if (!hasUnsavedRowChanges) return;
+    if (!hasUnsavedChanges) return;
 
     const warnBeforeUnload = (event: BeforeUnloadEvent) => {
       event.preventDefault();
@@ -389,97 +572,181 @@ export function FeedbackSheetPage({
     };
     window.addEventListener('beforeunload', warnBeforeUnload);
     return () => window.removeEventListener('beforeunload', warnBeforeUnload);
-  }, [hasUnsavedRowChanges]);
+  }, [hasUnsavedChanges]);
 
-  const loadForms = useCallback(async () => {
-    setLoadingForms(true);
-    setError(null);
-    try {
-      const loadedForms = await listAllFeedbackForms();
-      setForms(loadedForms);
-      setSelectedFormId(current => {
-        if (current && loadedForms.some(form => form.formId === current)) return current;
-        return isExperimenterMode ? null : loadedForms[0]?.formId ?? null;
-      });
-    } catch (loadError) {
-      setError(loadError);
-    } finally {
-      setLoadingForms(false);
-    }
-  }, [isExperimenterMode]);
+  useEffect(() => {
+    const nextContext = `${selectedFormId ?? 'none'}:${activeJobId || 'none'}`;
+    const contextChanged = rowDraftContextRef.current !== nextContext;
+    const nextRowsById = new Map(rows.map(row => [row.rowId, row]));
 
-  const loadSelectedSheet = useCallback(async () => {
-    const requestId = ++sheetLoadRequestRef.current;
-    if (!selectedFormId) {
-      setSelectedForm(null);
-      setRows([]);
-      setLoadingSheet(false);
+    if (contextChanged) {
+      const nextDrafts = Object.fromEntries(
+        rows.map(row => [row.rowId, createRowDraft(orderedColumns, row)]),
+      );
+      const nextSources = Object.fromEntries(rows.map(row => [row.rowId, row]));
+      const nextBaselines = new Map(
+        rows.map(row => [row.rowId, getFeedbackRowServerSignature(row)]),
+      );
+
+      rowDraftContextRef.current = nextContext;
+      rowSchemaSignatureRef.current = rowSchemaSignature;
+      rowServerBaselineSignaturesRef.current = nextBaselines;
+      rowValueDraftsRef.current = nextDrafts;
+      rowDraftSourceRowsRef.current = nextSources;
+      dirtyRowIdsRef.current = new Set();
+      rowConflictsRef.current = {};
+      setRowValueDrafts(nextDrafts);
+      setRowDraftSourceRows(nextSources);
+      setDirtyRowIds(new Set());
+      setRowConflicts({});
+      setRowSaveErrors({});
+      setHasRowSchemaConflict(false);
+      setNewRowDraft(createRowDraft(orderedColumns, null));
       return;
     }
 
-    setLoadingSheet(true);
-    setError(null);
-    try {
-      const loadedForm = await getFeedbackForm(selectedFormId);
-      const form = isExperimenterMode
-        ? loadedForm
-        : await seedDefaultFeedbackColumns(loadedForm);
-      const loadedRows = await listAllFeedbackFormRows(selectedFormId, {
-        jobId: activeJobId || undefined,
-      });
-      if (requestId !== sheetLoadRequestRef.current) return;
-      setSelectedForm(form);
-      setRows(loadedRows);
-      setRowSaveErrors({});
-      setFormDraft(createFormDraft(form));
-    } catch (loadError) {
-      if (requestId === sheetLoadRequestRef.current) setError(loadError);
-    } finally {
-      if (requestId === sheetLoadRequestRef.current) setLoadingSheet(false);
+    const dirtyIds = dirtyRowIdsRef.current;
+    const previousDrafts = rowValueDraftsRef.current;
+    const previousSources = rowDraftSourceRowsRef.current;
+    const previousConflicts = rowConflictsRef.current;
+    const nextDrafts: Record<string, Record<string, string>> = {};
+    const nextSources: Record<string, FeedbackFormRow> = {};
+    const nextConflicts: Record<string, FeedbackRowConflict> = {};
+    const nextBaselines = new Map(rowServerBaselineSignaturesRef.current);
+
+    for (const row of rows) {
+      const rowId = row.rowId;
+      const serverSignature = getFeedbackRowServerSignature(row);
+      if (dirtyIds.has(rowId)) {
+        nextDrafts[rowId] = previousDrafts[rowId] ?? createRowDraft(orderedColumns, row);
+        nextSources[rowId] = previousSources[rowId] ?? row;
+        const baselineSignature = nextBaselines.get(rowId);
+        if (baselineSignature !== undefined && baselineSignature !== serverSignature) {
+          nextConflicts[rowId] = { kind: 'updated', serverRow: row };
+        } else {
+          nextBaselines.set(rowId, serverSignature);
+        }
+        continue;
+      }
+
+      nextDrafts[rowId] = createRowDraft(orderedColumns, row);
+      nextSources[rowId] = row;
+      nextBaselines.set(rowId, serverSignature);
     }
-  }, [activeJobId, isExperimenterMode, selectedFormId]);
 
-  useEffect(() => {
-    if (!canUseFeedback) return;
-    void loadForms();
-  }, [canUseFeedback, loadForms]);
+    for (const rowId of dirtyIds) {
+      if (nextRowsById.has(rowId)) continue;
+      const previousSource = previousSources[rowId]
+        ?? (previousConflicts[rowId]?.kind === 'deleted'
+          ? previousConflicts[rowId].previousRow
+          : undefined);
+      if (!previousSource || !previousDrafts[rowId]) continue;
 
-  useEffect(() => {
-    if (!canUseFeedback) return;
-    void loadSelectedSheet();
-  }, [canUseFeedback, loadSelectedSheet]);
-
-  useEffect(() => {
-    const nextJobId = initialJobId?.trim() ?? '';
-    setActiveJobId(nextJobId);
-    if (isExperimenterMode) setSelectedFormId(null);
-  }, [initialJobId, isExperimenterMode]);
-
-  useEffect(() => {
-    const nextContext = `${selectedForm?.formId ?? 'none'}:${orderedColumns.map(column => column.columnId).join(',')}`;
-    const contextChanged = rowDraftContextRef.current !== nextContext;
-    rowDraftContextRef.current = nextContext;
-
-    setRowValueDrafts(previous => Object.fromEntries(
-      rows.map(row => [
-        row.rowId,
-        !contextChanged && dirtyRowIdsRef.current.has(row.rowId) && previous[row.rowId]
-          ? previous[row.rowId]
-          : createRowDraft(orderedColumns, row),
-      ]),
-    ));
-    setDirtyRowIds(previous => contextChanged
-      ? new Set()
-      : new Set([...previous].filter(rowId => rows.some(row => row.rowId === rowId))));
-    if (contextChanged) {
-      setNewRowDraft(createRowDraft(orderedColumns, null));
+      nextDrafts[rowId] = previousDrafts[rowId];
+      nextSources[rowId] = previousSource;
+      nextConflicts[rowId] = { kind: 'deleted', previousRow: previousSource };
     }
-  }, [orderedColumns, rows, selectedForm?.formId]);
+    for (const rowId of nextBaselines.keys()) {
+      if (!nextRowsById.has(rowId) && !dirtyIds.has(rowId)) nextBaselines.delete(rowId);
+    }
+
+    const schemaChanged = rowSchemaSignatureRef.current !== rowSchemaSignature;
+    if (schemaChanged && (dirtyIds.size > 0 || hasNewRowDraft)) {
+      setHasRowSchemaConflict(true);
+    }
+    rowSchemaSignatureRef.current = rowSchemaSignature;
+    rowServerBaselineSignaturesRef.current = nextBaselines;
+    rowValueDraftsRef.current = nextDrafts;
+    rowDraftSourceRowsRef.current = nextSources;
+    rowConflictsRef.current = nextConflicts;
+    setRowValueDrafts(nextDrafts);
+    setRowDraftSourceRows(nextSources);
+    setRowConflicts(nextConflicts);
+  }, [activeJobId, hasNewRowDraft, orderedColumns, rowSchemaSignature, rows, selectedFormId]);
+
+  const displayedRows = useMemo(() => {
+    const serverRowIds = new Set(rows.map(row => row.rowId));
+    const deletedDraftRows = [...dirtyRowIds]
+      .filter(rowId => !serverRowIds.has(rowId) && rowDraftSourceRows[rowId])
+      .map(rowId => rowDraftSourceRows[rowId]);
+    return [...rows, ...deletedDraftRows];
+  }, [dirtyRowIds, rowDraftSourceRows, rows]);
+  const rowConflictCount = Object.keys(rowConflicts).length;
 
   const refreshAll = useCallback(async () => {
-    await loadForms();
-    await loadSelectedSheet();
-  }, [loadForms, loadSelectedSheet]);
+    setError(null);
+    await queryClient.invalidateQueries({ queryKey: buildFeedbackFormQueryKeys.root });
+  }, [queryClient]);
+
+  const publishFormSnapshot = useCallback(async (form: FeedbackForm) => {
+    const upsertFormListSnapshot = () => {
+      queryClient.setQueryData<FeedbackForm[]>(
+        buildFeedbackFormQueryKeys.allForms(),
+        (current) => {
+          const formsSnapshot = current ?? [];
+          return formsSnapshot.some(item => item.formId === form.formId)
+            ? formsSnapshot.map(item => item.formId === form.formId ? form : item)
+            : [...formsSnapshot, form];
+        },
+      );
+    };
+
+    queryClient.setQueryData(buildFeedbackFormQueryKeys.form(form.formId), form);
+    upsertFormListSnapshot();
+    await queryClient.invalidateQueries({ queryKey: buildFeedbackFormQueryKeys.formsRoot() });
+    // Some deployments expose the newly committed detail before it appears in
+    // the paginated list. Keep the mutation response visible until a later
+    // focus/manual refetch confirms the list again.
+    upsertFormListSnapshot();
+  }, [queryClient]);
+
+  const updateCurrentRowsSnapshot = useCallback((
+    updater: (current: FeedbackFormRow[]) => FeedbackFormRow[],
+  ) => {
+    if (!selectedFormId) return;
+    queryClient.setQueryData<FeedbackFormRow[]>(
+      buildFeedbackFormQueryKeys.allRows(selectedFormId, rowQueryParams),
+      (current) => updater(current ?? []),
+    );
+  }, [queryClient, rowQueryParams, selectedFormId]);
+
+  const assertFreshFeedbackRowBaseline = useCallback(async (
+    formId: string,
+    row: FeedbackFormRow,
+  ): Promise<FeedbackFormRow> => {
+    const freshRows = await listAllFeedbackFormRows(formId, { jobId: row.jobId });
+    const freshRow = freshRows.find(item => item.rowId === row.rowId) ?? null;
+    if (freshRow) {
+      queryClient.setQueryData(
+        buildFeedbackFormQueryKeys.row(formId, freshRow.rowId),
+        freshRow,
+      );
+      updateCurrentRowsSnapshot(previous => (
+        previous.map(item => item.rowId === freshRow.rowId ? freshRow : item)
+      ));
+    } else {
+      queryClient.removeQueries({
+        queryKey: buildFeedbackFormQueryKeys.row(formId, row.rowId),
+        exact: true,
+      });
+      updateCurrentRowsSnapshot(previous => previous.filter(item => item.rowId !== row.rowId));
+    }
+
+    const baselineSignature = rowServerBaselineSignaturesRef.current.get(row.rowId);
+    if (!freshRow || baselineSignature !== getFeedbackRowServerSignature(freshRow)) {
+      throw new Error(
+        freshRow
+          ? '저장 직전 서버에서 이 응답이 변경되었습니다. 충돌을 먼저 확인하세요.'
+          : '저장 직전 서버에서 이 응답이 삭제되었습니다. 충돌을 먼저 확인하세요.',
+      );
+    }
+
+    return freshRow;
+  }, [queryClient, updateCurrentRowsSnapshot]);
+
+  const invalidateFormRows = useCallback(async (formId: string) => {
+    await queryClient.invalidateQueries({ queryKey: buildFeedbackFormQueryKeys.rowsRoot(formId) });
+  }, [queryClient]);
 
   const updateNewRowDraftValue = useCallback((columnId: string, value: string) => {
     setNewRowDraft(prev => ({
@@ -493,6 +760,16 @@ export function FeedbackSheetPage({
     column: FeedbackFormColumn,
     value: string,
   ) => {
+    if (!rowServerBaselineSignaturesRef.current.has(row.rowId)) {
+      rowServerBaselineSignaturesRef.current.set(row.rowId, getFeedbackRowServerSignature(row));
+    }
+    if (!rowDraftSourceRowsRef.current[row.rowId]) {
+      rowDraftSourceRowsRef.current = {
+        ...rowDraftSourceRowsRef.current,
+        [row.rowId]: row,
+      };
+      setRowDraftSourceRows(rowDraftSourceRowsRef.current);
+    }
     setRowValueDrafts(prev => ({
       ...prev,
       [row.rowId]: {
@@ -513,6 +790,159 @@ export function FeedbackSheetPage({
     });
   }, [orderedColumns]);
 
+  const applySavedRowSnapshot = useCallback((savedRow: FeedbackFormRow) => {
+    const savedDraft = createRowDraft(orderedColumns, savedRow);
+    rowServerBaselineSignaturesRef.current.set(
+      savedRow.rowId,
+      getFeedbackRowServerSignature(savedRow),
+    );
+    rowValueDraftsRef.current = {
+      ...rowValueDraftsRef.current,
+      [savedRow.rowId]: savedDraft,
+    };
+    rowDraftSourceRowsRef.current = {
+      ...rowDraftSourceRowsRef.current,
+      [savedRow.rowId]: savedRow,
+    };
+    const nextDirtyIds = new Set(dirtyRowIdsRef.current);
+    nextDirtyIds.delete(savedRow.rowId);
+    dirtyRowIdsRef.current = nextDirtyIds;
+    const nextConflicts = { ...rowConflictsRef.current };
+    delete nextConflicts[savedRow.rowId];
+    rowConflictsRef.current = nextConflicts;
+
+    setRowValueDrafts(rowValueDraftsRef.current);
+    setRowDraftSourceRows(rowDraftSourceRowsRef.current);
+    setDirtyRowIds(nextDirtyIds);
+    setRowConflicts(nextConflicts);
+    setRowSaveErrors(previous => {
+      if (!previous[savedRow.rowId]) return previous;
+      const next = { ...previous };
+      delete next[savedRow.rowId];
+      return next;
+    });
+    queryClient.setQueryData(
+      buildFeedbackFormQueryKeys.row(savedRow.formId, savedRow.rowId),
+      savedRow,
+    );
+    updateCurrentRowsSnapshot(previous => (
+      previous.some(row => row.rowId === savedRow.rowId)
+        ? previous.map(row => row.rowId === savedRow.rowId ? savedRow : row)
+        : [...previous, savedRow]
+    ));
+  }, [orderedColumns, queryClient, updateCurrentRowsSnapshot]);
+
+  const keepLocalRowChanges = useCallback((rowId: string) => {
+    const conflict = rowConflictsRef.current[rowId];
+    if (!conflict || conflict.kind !== 'updated') return;
+
+    rowServerBaselineSignaturesRef.current.set(
+      rowId,
+      getFeedbackRowServerSignature(conflict.serverRow),
+    );
+    rowDraftSourceRowsRef.current = {
+      ...rowDraftSourceRowsRef.current,
+      [rowId]: conflict.serverRow,
+    };
+    const nextConflicts = { ...rowConflictsRef.current };
+    delete nextConflicts[rowId];
+    rowConflictsRef.current = nextConflicts;
+    setRowDraftSourceRows(rowDraftSourceRowsRef.current);
+    setRowConflicts(nextConflicts);
+    setRowSaveErrors(previous => {
+      if (!previous[rowId]) return previous;
+      const next = { ...previous };
+      delete next[rowId];
+      return next;
+    });
+  }, []);
+
+  const reloadServerRowDraft = useCallback((rowId: string) => {
+    const conflict = rowConflictsRef.current[rowId];
+    if (!conflict) return;
+
+    const nextDrafts = { ...rowValueDraftsRef.current };
+    const nextSources = { ...rowDraftSourceRowsRef.current };
+    const nextDirtyIds = new Set(dirtyRowIdsRef.current);
+    const nextConflicts = { ...rowConflictsRef.current };
+
+    if (conflict.kind === 'updated') {
+      nextDrafts[rowId] = createRowDraft(orderedColumns, conflict.serverRow);
+      nextSources[rowId] = conflict.serverRow;
+      rowServerBaselineSignaturesRef.current.set(
+        rowId,
+        getFeedbackRowServerSignature(conflict.serverRow),
+      );
+    } else {
+      delete nextDrafts[rowId];
+      delete nextSources[rowId];
+      rowServerBaselineSignaturesRef.current.delete(rowId);
+    }
+    nextDirtyIds.delete(rowId);
+    delete nextConflicts[rowId];
+
+    rowValueDraftsRef.current = nextDrafts;
+    rowDraftSourceRowsRef.current = nextSources;
+    dirtyRowIdsRef.current = nextDirtyIds;
+    rowConflictsRef.current = nextConflicts;
+    setRowValueDrafts(nextDrafts);
+    setRowDraftSourceRows(nextSources);
+    setDirtyRowIds(nextDirtyIds);
+    setRowConflicts(nextConflicts);
+    setRowSaveErrors(previous => {
+      if (!previous[rowId]) return previous;
+      const next = { ...previous };
+      delete next[rowId];
+      return next;
+    });
+  }, [orderedColumns]);
+
+  const keepLocalDraftsForCurrentSchema = useCallback(() => {
+    const serverRowsById = new Map(rows.map(row => [row.rowId, row]));
+    const nextDrafts = Object.fromEntries(
+      Object.entries(rowValueDraftsRef.current).map(([rowId, draft]) => {
+        const serverRow = serverRowsById.get(rowId);
+        const currentColumnValues = Object.fromEntries(orderedColumns.map(column => [
+          column.columnId,
+          draft[column.columnId] ?? serverRow?.values[column.columnId] ?? '',
+        ]));
+        return [rowId, { ...draft, ...currentColumnValues }];
+      }),
+    );
+    const currentNewRowValues = Object.fromEntries(orderedColumns.map(column => [
+      column.columnId,
+      newRowDraft[column.columnId] ?? '',
+    ]));
+
+    rowValueDraftsRef.current = nextDrafts;
+    setRowValueDrafts(nextDrafts);
+    setNewRowDraft(previous => ({ ...previous, ...currentNewRowValues }));
+    setHasRowSchemaConflict(false);
+  }, [newRowDraft, orderedColumns, rows]);
+
+  const reloadServerRowsForCurrentSchema = useCallback(() => {
+    const nextDrafts = Object.fromEntries(
+      rows.map(row => [row.rowId, createRowDraft(orderedColumns, row)]),
+    );
+    const nextSources = Object.fromEntries(rows.map(row => [row.rowId, row]));
+    const nextBaselines = new Map(
+      rows.map(row => [row.rowId, getFeedbackRowServerSignature(row)]),
+    );
+
+    rowValueDraftsRef.current = nextDrafts;
+    rowDraftSourceRowsRef.current = nextSources;
+    dirtyRowIdsRef.current = new Set();
+    rowConflictsRef.current = {};
+    rowServerBaselineSignaturesRef.current = nextBaselines;
+    setRowValueDrafts(nextDrafts);
+    setRowDraftSourceRows(nextSources);
+    setDirtyRowIds(new Set());
+    setRowConflicts({});
+    setRowSaveErrors({});
+    setNewRowDraft(createRowDraft(orderedColumns, null));
+    setHasRowSchemaConflict(false);
+  }, [orderedColumns, rows]);
+
   const createForm = async () => {
     const action = 'create-form';
     if (!beginPendingAction(action)) return;
@@ -522,11 +952,21 @@ export function FeedbackSheetPage({
         name: createDefaultFeedbackFormName(forms),
         description: null,
       });
-      const form = await seedDefaultFeedbackColumns(createdForm);
-      setSelectedFormId(form.formId);
-      setSelectedForm(form);
+      setFormDraft(createFormDraft(createdForm));
+      setNewColumnDraft(createNewColumnDraft());
+      setSelectedFormId(createdForm.formId);
+      // Publish the committed Form before the non-atomic compatibility seeding.
+      // If a later column POST fails, the created/partial Form remains visible
+      // and a retry can add only the still-missing default names.
+      await publishFormSnapshot(createdForm);
+      const form = await seedDefaultFeedbackColumns(createdForm, partialForm => {
+        queryClient.setQueryData(
+          buildFeedbackFormQueryKeys.form(partialForm.formId),
+          partialForm,
+        );
+      });
       setFormDraft(createFormDraft(form));
-      await loadForms();
+      await publishFormSnapshot(form);
     } catch (actionError) {
       setError(actionError);
     } finally {
@@ -536,6 +976,11 @@ export function FeedbackSheetPage({
 
   const saveForm = async () => {
     if (!selectedForm) return;
+    if (!requireAvailableSelectedForm()) return;
+    if (hasFormDraftConflict) {
+      setError(new Error('서버에서도 시트 정보가 변경되었습니다. 로컬 초안 또는 서버 값을 먼저 선택하세요.'));
+      return;
+    }
     const name = formDraft.name.trim();
     if (!name) {
       setError(new Error('Sheet 이름을 입력하세요.'));
@@ -546,14 +991,13 @@ export function FeedbackSheetPage({
     if (!beginPendingAction(action)) return;
     setError(null);
     try {
+      await assertFreshFeedbackFormBaseline(selectedForm.formId, { form: true });
       const updatedForm = await updateFeedbackForm(selectedForm.formId, {
         name,
         description: formDraft.description.trim() || null,
       });
-      const form = await seedDefaultFeedbackColumns(updatedForm);
-      setSelectedForm(form);
-      setFormDraft(createFormDraft(form));
-      await loadForms();
+      commitFormServerSnapshot(updatedForm);
+      await publishFormSnapshot(updatedForm);
     } catch (actionError) {
       setError(actionError);
     } finally {
@@ -564,6 +1008,11 @@ export function FeedbackSheetPage({
   // ---------- Column management (manager mode) ----------
   const addColumn = async () => {
     if (!selectedForm) return;
+    if (!requireAvailableSelectedForm()) return;
+    if (hasColumnDraftConflict) {
+      setError(new Error('서버에서도 질문 구성이 변경되었습니다. 로컬 초안 또는 서버 값을 먼저 선택하세요.'));
+      return;
+    }
     const name = newColumnDraft.name.trim();
     if (!name) {
       setError(new Error('질문 이름을 입력하세요.'));
@@ -581,6 +1030,7 @@ export function FeedbackSheetPage({
     if (!beginPendingAction(action)) return;
     setError(null);
     try {
+      await assertFreshFeedbackFormBaseline(selectedForm.formId, { columns: true });
       // displayOrder 는 기존 최대값 뒤에 배치해 새 질문이 항상 마지막에 오게 한다.
       const nextDisplayOrder = orderedColumns.reduce(
         (max, column) => Math.max(max, column.displayOrder),
@@ -592,7 +1042,13 @@ export function FeedbackSheetPage({
         isRequired: newColumnDraft.isRequired,
         displayOrder: nextDisplayOrder,
       });
-      setSelectedForm(form);
+      const canonicalColumnDrafts = createColumnDrafts(form.columns);
+      commitColumnServerSnapshot(form.columns, {
+        ...canonicalColumnDrafts,
+        ...columnDrafts,
+      });
+      await publishFormSnapshot(form);
+      await invalidateFormRows(form.formId);
       setNewColumnDraft(createNewColumnDraft());
     } catch (actionError) {
       setError(actionError);
@@ -603,6 +1059,11 @@ export function FeedbackSheetPage({
 
   const saveColumn = async (column: FeedbackFormColumn) => {
     if (!selectedForm) return;
+    if (!requireAvailableSelectedForm()) return;
+    if (hasColumnDraftConflict) {
+      setError(new Error('서버에서도 질문 구성이 변경되었습니다. 로컬 초안 또는 서버 값을 먼저 선택하세요.'));
+      return;
+    }
     const draft = columnDrafts[column.columnId];
     if (!draft) return;
     const name = draft.name.trim();
@@ -615,13 +1076,21 @@ export function FeedbackSheetPage({
     if (!beginPendingAction(action)) return;
     setError(null);
     try {
+      await assertFreshFeedbackFormBaseline(selectedForm.formId, { columns: true });
       const form = await updateFeedbackFormColumn(selectedForm.formId, column.columnId, {
         name,
         dataType: draft.dataType,
         isRequired: draft.isRequired,
         displayOrder: draft.displayOrder,
       });
-      setSelectedForm(form);
+      const canonicalColumnDrafts = createColumnDrafts(form.columns);
+      commitColumnServerSnapshot(form.columns, {
+        ...canonicalColumnDrafts,
+        ...columnDrafts,
+        [column.columnId]: canonicalColumnDrafts[column.columnId],
+      });
+      await publishFormSnapshot(form);
+      await invalidateFormRows(form.formId);
     } catch (actionError) {
       setError(actionError);
     } finally {
@@ -631,15 +1100,28 @@ export function FeedbackSheetPage({
 
   const removeColumn = async (column: FeedbackFormColumn) => {
     if (!selectedForm) return;
+    if (!requireAvailableSelectedForm()) return;
 
     const action = `delete-column:${column.columnId}`;
     if (!beginPendingAction(action)) return;
     setError(null);
     try {
+      await assertFreshFeedbackFormBaseline(selectedForm.formId, { columns: true });
       await deleteFeedbackFormColumn(selectedForm.formId, column.columnId);
+      const tombstoneForm: FeedbackForm = {
+        ...selectedForm,
+        columns: selectedForm.columns.filter(item => item.columnId !== column.columnId),
+      };
+      // DELETE is already committed. Reflect its tombstone before the optional
+      // canonical GET so a failed reconciliation cannot resurrect the column.
+      commitColumnServerSnapshot(tombstoneForm.columns);
+      await publishFormSnapshot(tombstoneForm);
+      await invalidateFormRows(tombstoneForm.formId);
       // 삭제 응답은 form 전체가 아니라 {formId, columnId, deleted} 이므로 상세를 다시 읽는다.
       const form = await getFeedbackForm(selectedForm.formId);
-      setSelectedForm(form);
+      commitColumnServerSnapshot(form.columns);
+      await publishFormSnapshot(form);
+      await invalidateFormRows(form.formId);
     } catch (actionError) {
       setError(actionError);
     } finally {
@@ -649,6 +1131,7 @@ export function FeedbackSheetPage({
 
   const removeForm = async () => {
     if (!selectedForm) return;
+    if (!requireAvailableSelectedForm()) return;
     if (pendingActionRef.current !== null) return;
     if (!window.confirm(`Delete sheet "${selectedForm.name}"?`)) return;
 
@@ -656,11 +1139,21 @@ export function FeedbackSheetPage({
     if (!beginPendingAction(action)) return;
     setError(null);
     try {
-      await deleteFeedbackForm(selectedForm.formId);
+      const deletedFormId = selectedForm.formId;
+      const removeDeletedFormListSnapshot = () => {
+        queryClient.setQueryData<FeedbackForm[]>(
+          buildFeedbackFormQueryKeys.allForms(),
+          (current) => (current ?? []).filter(form => form.formId !== deletedFormId),
+        );
+      };
+      await assertFreshFeedbackFormBaseline(deletedFormId, { form: true, columns: true });
+      await deleteFeedbackForm(deletedFormId);
+      queryClient.removeQueries({ queryKey: buildFeedbackFormQueryKeys.formRoot(deletedFormId) });
+      removeDeletedFormListSnapshot();
+      setNewColumnDraft(createNewColumnDraft());
       setSelectedFormId(null);
-      setSelectedForm(null);
-      setRows([]);
-      await loadForms();
+      await queryClient.invalidateQueries({ queryKey: buildFeedbackFormQueryKeys.formsRoot() });
+      removeDeletedFormListSnapshot();
     } catch (actionError) {
       setError(actionError);
     } finally {
@@ -670,6 +1163,11 @@ export function FeedbackSheetPage({
 
   const saveNewRow = async () => {
     if (!selectedForm) return;
+    if (!requireAvailableSelectedForm()) return;
+    if (hasRowSchemaConflict) {
+      setError(new Error('서버에서 질문 구성이 변경되었습니다. 질문 구성 충돌을 먼저 확인하세요.'));
+      return;
+    }
     const jobId = activeJobId.trim();
     if (!jobId) {
       setError(new Error('실험 컨텍스트가 필요합니다.'));
@@ -690,9 +1188,11 @@ export function FeedbackSheetPage({
     if (!beginPendingAction(action)) return;
     setError(null);
     try {
+      await assertFreshFeedbackFormBaseline(selectedForm.formId, { columns: true });
       const createdRow = await createFeedbackFormRow(selectedForm.formId, { jobId, values });
-      setRows(previous => [...previous, createdRow]);
+      updateCurrentRowsSnapshot((previous) => [...previous, createdRow]);
       setNewRowDraft(createRowDraft(orderedColumns, null));
+      await invalidateFormRows(selectedForm.formId);
     } catch (actionError) {
       setError(actionError);
     } finally {
@@ -702,6 +1202,20 @@ export function FeedbackSheetPage({
 
   const saveExistingRow = async (row: FeedbackFormRow) => {
     if (!selectedForm || !canEditFeedbackRow(row, user)) return;
+    if (!requireAvailableSelectedForm()) return;
+    if (hasRowSchemaConflict) {
+      setError(new Error('서버에서 질문 구성이 변경되었습니다. 질문 구성 충돌을 먼저 확인하세요.'));
+      return;
+    }
+    const rowConflict = rowConflictsRef.current[row.rowId];
+    if (rowConflict) {
+      const message = rowConflict.kind === 'deleted'
+        ? '이 응답은 서버에서 삭제되었습니다. 새 응답으로 복구하거나 초안을 버리세요.'
+        : '이 응답은 서버에서도 변경되었습니다. 로컬 또는 서버 값을 먼저 선택하세요.';
+      setRowSaveErrors(previous => ({ ...previous, [row.rowId]: message }));
+      setError(new Error(message));
+      return;
+    }
 
     const draft = rowValueDrafts[row.rowId] ?? createRowDraft(orderedColumns, row);
     if (!hasRequiredRowValues(orderedColumns, draft)) {
@@ -723,27 +1237,58 @@ export function FeedbackSheetPage({
     if (!beginPendingAction(action)) return;
     setError(null);
     try {
+      await assertFreshFeedbackRowBaseline(selectedForm.formId, row);
       const savedRow = await updateFeedbackFormRow(selectedForm.formId, row.rowId, { values });
-      setRows(previous => previous.map(item => item.rowId === savedRow.rowId ? savedRow : item));
-      setRowValueDrafts(previous => ({
-        ...previous,
-        [savedRow.rowId]: createRowDraft(orderedColumns, savedRow),
-      }));
-      setDirtyRowIds(prev => {
-        const next = new Set(prev);
-        next.delete(row.rowId);
-        return next;
-      });
-      setRowSaveErrors(prev => {
-        if (!prev[row.rowId]) return prev;
-        const next = { ...prev };
-        delete next[row.rowId];
-        return next;
-      });
+      applySavedRowSnapshot(savedRow);
+      await invalidateFormRows(selectedForm.formId);
     } catch (actionError) {
       setRowSaveErrors(prev => ({
         ...prev,
         [row.rowId]: getErrorMessage(actionError, '이 응답을 저장하지 못했습니다.'),
+      }));
+      setError(actionError);
+      await invalidateFormRows(selectedForm.formId);
+    } finally {
+      finishPendingAction(action);
+    }
+  };
+
+  const restoreDeletedRow = async (rowId: string) => {
+    if (!selectedForm || hasRowSchemaConflict) return;
+    if (!requireAvailableSelectedForm()) return;
+    const conflict = rowConflictsRef.current[rowId];
+    const draft = rowValueDraftsRef.current[rowId];
+    if (!conflict || conflict.kind !== 'deleted' || !draft) return;
+    if (!hasRequiredRowValues(orderedColumns, draft)) {
+      const message = '복구할 응답의 필수 값을 확인하세요.';
+      setRowSaveErrors(previous => ({ ...previous, [rowId]: message }));
+      setError(new Error(message));
+      return;
+    }
+
+    const values = getAllRowValues(orderedColumns, draft);
+    if (Object.keys(getNonEmptyRowValues(orderedColumns, values)).length === 0) {
+      const message = '복구할 값을 하나 이상 입력하세요.';
+      setRowSaveErrors(previous => ({ ...previous, [rowId]: message }));
+      setError(new Error(message));
+      return;
+    }
+
+    const action = `restore-row:${rowId}`;
+    if (!beginPendingAction(action)) return;
+    setError(null);
+    try {
+      const restoredRow = await createFeedbackFormRow(selectedForm.formId, {
+        jobId: conflict.previousRow.jobId,
+        values,
+      });
+      reloadServerRowDraft(rowId);
+      applySavedRowSnapshot(restoredRow);
+      await invalidateFormRows(selectedForm.formId);
+    } catch (actionError) {
+      setRowSaveErrors(previous => ({
+        ...previous,
+        [rowId]: getErrorMessage(actionError, '삭제된 응답을 새 응답으로 복구하지 못했습니다.'),
       }));
       setError(actionError);
     } finally {
@@ -766,10 +1311,17 @@ export function FeedbackSheetPage({
     else guardedActionOpenerRef.current = null;
   }, [restoreGuardedActionFocus]);
 
+  const closeGuardedActionForCorrection = useCallback(() => {
+    if (guardedActionLabel === '실험 컨텍스트 전환') {
+      setDeferredJobTransitionTarget(requestedJobIdRef.current);
+    }
+    closeGuardedAction();
+  }, [closeGuardedAction, guardedActionLabel]);
+
   const requestGuardedAction = useCallback((label: string, action: () => void | Promise<void>) => {
     if (pendingActionRef.current !== null) return;
 
-    if (!hasUnsavedRowChanges) {
+    if (!hasUnsavedChanges) {
       void action();
       return;
     }
@@ -779,7 +1331,47 @@ export function FeedbackSheetPage({
       : null;
     guardedActionRef.current = action;
     setGuardedActionLabel(label);
-  }, [hasUnsavedRowChanges]);
+  }, [hasUnsavedChanges]);
+
+  useEffect(() => {
+    if (requestedJobId === activeJobIdRef.current) {
+      setDeferredJobTransitionTarget(null);
+      if (guardedActionLabel === '실험 컨텍스트 전환') {
+        closeGuardedAction();
+      }
+      return;
+    }
+    if (deferredJobTransitionTarget === requestedJobId) return;
+    if (guardedActionLabel !== null) return;
+
+    const sourceJobId = activeJobIdRef.current;
+    const sourceGeneration = activeJobContextGenerationRef.current;
+    const applyLatestRequestedJob = () => {
+      if (
+        activeJobIdRef.current !== sourceJobId
+        || activeJobContextGenerationRef.current !== sourceGeneration
+      ) return;
+
+      const latestJobId = requestedJobIdRef.current;
+      if (latestJobId === sourceJobId) return;
+      activeJobContextGenerationRef.current += 1;
+      activeJobIdRef.current = latestJobId;
+      setDeferredJobTransitionTarget(null);
+      setActiveJobId(latestJobId);
+      if (isExperimenterModeRef.current) setSelectedFormId(null);
+    };
+
+    requestGuardedAction('실험 컨텍스트 전환', applyLatestRequestedJob);
+  }, [
+    activeJobId,
+    closeGuardedAction,
+    deferredJobTransitionTarget,
+    guardedActionLabel,
+    jobTransitionRetryKey,
+    pendingAction,
+    requestGuardedAction,
+    requestedJobId,
+  ]);
 
   const continueGuardedAction = useCallback(async () => {
     const action = guardedActionRef.current;
@@ -787,22 +1379,110 @@ export function FeedbackSheetPage({
     await action?.();
   }, [closeGuardedAction]);
 
-  const discardUnsavedRowsAndContinue = useCallback(async () => {
-    setRowValueDrafts(Object.fromEntries(
-      rows.map(row => [row.rowId, createRowDraft(orderedColumns, row)]),
-    ));
-    setDirtyRowIds(new Set());
-    setNewRowDraft(createRowDraft(orderedColumns, null));
+  const discardUnsavedChangesAndContinue = useCallback(async () => {
+    if (hasFormDraftConflict) reloadServerFormDraft();
+    if (hasColumnDraftConflict) reloadServerColumnDrafts();
+    setFormDraft(createFormDraft(selectedForm));
+    setColumnDrafts(createColumnDrafts(selectedForm?.columns ?? []));
+    setNewColumnDraft(createNewColumnDraft());
+    reloadServerRowsForCurrentSchema();
     await continueGuardedAction();
-  }, [continueGuardedAction, orderedColumns, rows]);
+  }, [
+    continueGuardedAction,
+    hasColumnDraftConflict,
+    hasFormDraftConflict,
+    reloadServerColumnDrafts,
+    reloadServerFormDraft,
+    reloadServerRowsForCurrentSchema,
+    selectedForm,
+  ]);
 
-  const saveUnsavedRowsBeforeAction = useCallback(async (action: () => void | Promise<void>) => {
+  const saveUnsavedChangesBeforeAction = useCallback(async (action: () => void | Promise<void>) => {
+    if (isSelectedFormMissing) {
+      setError(new Error('원본 시트가 서버에서 삭제되어 변경 내용을 저장할 수 없습니다. 초안을 버린 뒤 이동하세요.'));
+      closeGuardedActionForCorrection();
+      return;
+    }
     if (!selectedForm) {
+      if (hasUnsavedChanges) {
+        setError(new Error('원본 시트가 서버에 없어 변경 내용을 저장할 수 없습니다. 초안을 버린 뒤 이동하세요.'));
+        closeGuardedActionForCorrection();
+        return;
+      }
       await action();
       return;
     }
 
-    const dirtyRows = rows.filter(row => dirtyRowIds.has(row.rowId) && canEditFeedbackRow(row, user));
+    if (hasFormDraftConflict || hasColumnDraftConflict) {
+      setError(new Error('서버에서도 시트 또는 질문 구성이 변경되었습니다. 로컬 초안 또는 서버 값을 먼저 선택하세요.'));
+      closeGuardedActionForCorrection();
+      return;
+    }
+    if (hasRowSchemaConflict) {
+      setError(new Error('서버에서 질문 구성이 변경되었습니다. 질문 구성 충돌을 먼저 확인하세요.'));
+      closeGuardedActionForCorrection();
+      return;
+    }
+    if (hasUnsavedFormChanges && !formDraft.name.trim()) {
+      setError(new Error('Sheet 이름을 입력하세요.'));
+      closeGuardedActionForCorrection();
+      return;
+    }
+    if ((hasUnsavedColumnChanges || hasUnsavedNewColumnChanges) && hasUnsavedRowChanges) {
+      setError(new Error('질문 구성과 응답을 동시에 저장할 수 없습니다. 질문을 먼저 저장한 뒤 응답 초안을 확인하세요.'));
+      closeGuardedActionForCorrection();
+      return;
+    }
+    if (orphanedColumnDraftIds.length > 0) {
+      setError(new Error('서버에서 삭제된 질문 초안은 같은 ID로 저장할 수 없습니다. 서버 질문 구성을 적용하거나 새 질문으로 다시 작성하세요.'));
+      closeGuardedActionForCorrection();
+      return;
+    }
+
+    const projectedColumnNames = orderedColumns.map((column) => {
+      const draft = columnDrafts[column.columnId];
+      return (draft?.name ?? column.name).trim();
+    });
+    if (projectedColumnNames.some(name => name.length === 0)) {
+      setError(new Error('모든 질문 이름을 입력하세요.'));
+      closeGuardedActionForCorrection();
+      return;
+    }
+    if (hasUnsavedNewColumnChanges && !newColumnDraft.name.trim()) {
+      setError(new Error('새 질문 이름을 입력하세요.'));
+      closeGuardedActionForCorrection();
+      return;
+    }
+    const allProjectedColumnNames = [
+      ...projectedColumnNames,
+      ...(hasUnsavedNewColumnChanges ? [newColumnDraft.name.trim()] : []),
+    ].map(getColumnNameKey);
+    if (new Set(allProjectedColumnNames).size !== allProjectedColumnNames.length) {
+      setError(new Error('질문 이름은 시트 안에서 중복될 수 없습니다.'));
+      closeGuardedActionForCorrection();
+      return;
+    }
+
+    const unresolvedConflictRowId = [...dirtyRowIds].find(rowId => rowConflicts[rowId]);
+    if (unresolvedConflictRowId) {
+      const conflict = rowConflicts[unresolvedConflictRowId];
+      const message = conflict.kind === 'deleted'
+        ? '서버에서 삭제된 응답 초안이 있습니다. 복구하거나 초안을 버린 뒤 다시 시도하세요.'
+        : '서버에서도 변경된 응답이 있습니다. 로컬 또는 서버 값을 선택한 뒤 다시 시도하세요.';
+      setRowSaveErrors(previous => ({ ...previous, [unresolvedConflictRowId]: message }));
+      setError(new Error(message));
+      closeGuardedActionForCorrection();
+      return;
+    }
+
+    const dirtyRows = [...dirtyRowIds]
+      .map(rowId => rowDraftSourceRows[rowId])
+      .filter((row): row is FeedbackFormRow => !!row && canEditFeedbackRow(row, user));
+    if (dirtyRows.length !== dirtyRowIds.size) {
+      setError(new Error('저장할 응답의 서버 기준 정보를 확인할 수 없습니다. 서버 값을 다시 불러오세요.'));
+      closeGuardedActionForCorrection();
+      return;
+    }
     const invalidDirtyRow = dirtyRows.find(row => {
       const draft = rowValueDrafts[row.rowId] ?? createRowDraft(orderedColumns, row);
       return !hasRequiredRowValues(orderedColumns, draft)
@@ -812,25 +1492,77 @@ export function FeedbackSheetPage({
       const message = '수정 중인 응답의 필수 값을 확인하세요.';
       setRowSaveErrors(prev => ({ ...prev, [invalidDirtyRow.rowId]: message }));
       setError(new Error(message));
-      closeGuardedAction();
+      closeGuardedActionForCorrection();
       return;
     }
     if (hasNewRowDraft && (!activeJobId || !hasRequiredRowValues(orderedColumns, newRowDraft))) {
       setError(new Error('새 응답의 실험 컨텍스트와 필수 값을 확인하세요.'));
-      closeGuardedAction();
+      closeGuardedActionForCorrection();
       return;
     }
 
-    const pendingActionKey = 'save-dirty-rows';
+    const pendingActionKey = 'save-unsaved-changes';
     if (!beginPendingAction(pendingActionKey)) return;
     setError(null);
+    let latestForm = selectedForm;
+    let managerMutationSucceeded = false;
+    let schemaMutationSucceeded = false;
     try {
+      await assertFreshFeedbackFormBaseline(selectedForm.formId, {
+        form: hasUnsavedFormChanges,
+        columns: hasUnsavedColumnChanges
+          || hasUnsavedNewColumnChanges
+          || hasUnsavedRowChanges,
+      });
+      if (hasUnsavedFormChanges) {
+        latestForm = await updateFeedbackForm(selectedForm.formId, {
+          name: formDraft.name.trim(),
+          description: formDraft.description.trim() || null,
+        });
+        managerMutationSucceeded = true;
+      }
+      for (const columnId of dirtyColumnIds) {
+        const draft = columnDrafts[columnId];
+        if (!draft) continue;
+        latestForm = await updateFeedbackFormColumn(selectedForm.formId, columnId, {
+          name: draft.name.trim(),
+          dataType: draft.dataType,
+          isRequired: draft.isRequired,
+          displayOrder: draft.displayOrder,
+        });
+        managerMutationSucceeded = true;
+        schemaMutationSucceeded = true;
+      }
+      if (hasUnsavedNewColumnChanges) {
+        const nextDisplayOrder = latestForm.columns.reduce(
+          (max, column) => Math.max(max, column.displayOrder),
+          0,
+        ) + 10;
+        latestForm = await createFeedbackFormColumn(selectedForm.formId, {
+          name: newColumnDraft.name.trim(),
+          dataType: newColumnDraft.dataType,
+          isRequired: newColumnDraft.isRequired,
+          displayOrder: nextDisplayOrder,
+        });
+        managerMutationSucceeded = true;
+        schemaMutationSucceeded = true;
+      }
+      if (managerMutationSucceeded) {
+        commitFormServerSnapshot(latestForm);
+        commitColumnServerSnapshot(latestForm.columns);
+        setNewColumnDraft(createNewColumnDraft());
+        await publishFormSnapshot(latestForm);
+        if (schemaMutationSucceeded) await invalidateFormRows(selectedForm.formId);
+      }
+
       for (const row of dirtyRows) {
         const draft = rowValueDrafts[row.rowId] ?? createRowDraft(orderedColumns, row);
         try {
-          await updateFeedbackFormRow(selectedForm.formId, row.rowId, {
+          await assertFreshFeedbackRowBaseline(selectedForm.formId, row);
+          const savedRow = await updateFeedbackFormRow(selectedForm.formId, row.rowId, {
             values: getAllRowValues(orderedColumns, draft),
           });
+          applySavedRowSnapshot(savedRow);
         } catch (rowError) {
           setRowSaveErrors(prev => ({
             ...prev,
@@ -840,54 +1572,129 @@ export function FeedbackSheetPage({
         }
       }
       if (hasNewRowDraft) {
-        await createFeedbackFormRow(selectedForm.formId, {
+        const createdRow = await createFeedbackFormRow(selectedForm.formId, {
           jobId: activeJobId,
           values: getAllRowValues(orderedColumns, newRowDraft),
         });
+        applySavedRowSnapshot(createdRow);
       }
-      setDirtyRowIds(new Set());
+      await invalidateFormRows(selectedForm.formId);
       setNewRowDraft(createRowDraft(orderedColumns, null));
       finishPendingAction(pendingActionKey);
       await action();
     } catch (actionError) {
+      if (managerMutationSucceeded) {
+        try {
+          await publishFormSnapshot(latestForm);
+          if (schemaMutationSucceeded) await invalidateFormRows(selectedForm.formId);
+        } catch {
+          // The canonical mutation response was already written to the detail cache.
+          // A later focus/manual refresh will retry the failed invalidation.
+        }
+      }
       setError(actionError);
-      closeGuardedAction();
+      closeGuardedActionForCorrection();
     } finally {
       finishPendingAction(pendingActionKey);
     }
   }, [
     activeJobId,
+    applySavedRowSnapshot,
+    assertFreshFeedbackFormBaseline,
+    assertFreshFeedbackRowBaseline,
     beginPendingAction,
-    closeGuardedAction,
+    closeGuardedActionForCorrection,
+    columnDrafts,
+    commitColumnServerSnapshot,
+    commitFormServerSnapshot,
+    dirtyColumnIds,
     dirtyRowIds,
+    formDraft.description,
+    formDraft.name,
+    hasColumnDraftConflict,
     hasNewRowDraft,
+    hasFormDraftConflict,
+    hasRowSchemaConflict,
+    hasUnsavedColumnChanges,
+    hasUnsavedFormChanges,
+    hasUnsavedNewColumnChanges,
+    hasUnsavedRowChanges,
+    hasUnsavedChanges,
+    invalidateFormRows,
+    isSelectedFormMissing,
+    newColumnDraft,
     newRowDraft,
     orderedColumns,
+    orphanedColumnDraftIds,
+    publishFormSnapshot,
+    rowConflicts,
+    rowDraftSourceRows,
     rowValueDrafts,
-    rows,
     selectedForm,
     finishPendingAction,
     user,
   ]);
 
-  const saveUnsavedRowsAndContinue = useCallback(async () => {
-    await saveUnsavedRowsBeforeAction(continueGuardedAction);
-  }, [continueGuardedAction, saveUnsavedRowsBeforeAction]);
+  const saveUnsavedChangesAndContinue = useCallback(async () => {
+    await saveUnsavedChangesBeforeAction(continueGuardedAction);
+  }, [continueGuardedAction, saveUnsavedChangesBeforeAction]);
 
   const switchFeedbackForm = useCallback((formId: string) => {
     if (formId === selectedFormId || pendingActionRef.current !== null) return;
 
-    const switchForm = () => setSelectedFormId(formId);
-    if (!hasUnsavedRowChanges) {
-      switchForm();
-      return;
-    }
+    const switchForm = () => {
+      setNewColumnDraft(createNewColumnDraft());
+      setIsColumnEditorOpen(false);
+      setSelectedFormId(formId);
+    };
+    requestGuardedAction('시트 전환', switchForm);
+  }, [requestGuardedAction, selectedFormId]);
 
-    void saveUnsavedRowsBeforeAction(switchForm);
-  }, [hasUnsavedRowChanges, saveUnsavedRowsBeforeAction, selectedFormId]);
+  useEffect(() => {
+    if (!formsQuery.isSuccess || pendingAction === 'delete-form') return;
+    if (selectedFormId && forms.some(form => form.formId === selectedFormId)) return;
+    if (selectedFormId && hasUnsavedChanges) return;
+
+    const fallbackFormId = isExperimenterMode ? null : forms[0]?.formId ?? null;
+    setNewColumnDraft(createNewColumnDraft());
+    setIsColumnEditorOpen(false);
+    if (selectedFormId !== fallbackFormId) setSelectedFormId(fallbackFormId);
+  }, [
+    forms,
+    formsQuery.isSuccess,
+    hasUnsavedChanges,
+    isExperimenterMode,
+    pendingAction,
+    selectedFormId,
+  ]);
+
+  const discardMissingFormDraftsAndSelectFallback = useCallback(() => {
+    if (!isSelectedFormMissing) return;
+
+    rowDraftContextRef.current = '';
+    rowSchemaSignatureRef.current = '';
+    rowServerBaselineSignaturesRef.current = new Map();
+    rowValueDraftsRef.current = {};
+    rowDraftSourceRowsRef.current = {};
+    dirtyRowIdsRef.current = new Set();
+    rowConflictsRef.current = {};
+    setFormDraft(createFormDraft(null));
+    setColumnDrafts({});
+    setNewColumnDraft(createNewColumnDraft());
+    setIsColumnEditorOpen(false);
+    setNewRowDraft({});
+    setRowValueDrafts({});
+    setRowDraftSourceRows({});
+    setDirtyRowIds(new Set());
+    setRowConflicts({});
+    setRowSaveErrors({});
+    setHasRowSchemaConflict(false);
+    setSelectedFormId(isExperimenterMode ? null : forms[0]?.formId ?? null);
+  }, [forms, isExperimenterMode, isSelectedFormMissing]);
 
   const removeRow = async (row: FeedbackFormRow) => {
     if (!selectedForm || !canEditFeedbackRow(row, user)) return;
+    if (!requireAvailableSelectedForm()) return;
     if (pendingActionRef.current !== null) return;
     if (!window.confirm('이 응답을 삭제할까요?')) return;
 
@@ -895,18 +1702,31 @@ export function FeedbackSheetPage({
     if (!beginPendingAction(action)) return;
     setError(null);
     try {
+      await assertFreshFeedbackRowBaseline(selectedForm.formId, row);
       await deleteFeedbackFormRow(selectedForm.formId, row.rowId);
-      setRows(previous => previous.filter(item => item.rowId !== row.rowId));
-      setRowValueDrafts(previous => {
-        const next = { ...previous };
-        delete next[row.rowId];
-        return next;
+      queryClient.removeQueries({
+        queryKey: buildFeedbackFormQueryKeys.row(selectedForm.formId, row.rowId),
+        exact: true,
       });
-      setDirtyRowIds(prev => {
-        const next = new Set(prev);
-        next.delete(row.rowId);
-        return next;
-      });
+      updateCurrentRowsSnapshot((previous) => previous.filter(item => item.rowId !== row.rowId));
+      const nextDrafts = { ...rowValueDraftsRef.current };
+      const nextSources = { ...rowDraftSourceRowsRef.current };
+      const nextDirtyIds = new Set(dirtyRowIdsRef.current);
+      const nextConflicts = { ...rowConflictsRef.current };
+      delete nextDrafts[row.rowId];
+      delete nextSources[row.rowId];
+      nextDirtyIds.delete(row.rowId);
+      delete nextConflicts[row.rowId];
+      rowValueDraftsRef.current = nextDrafts;
+      rowDraftSourceRowsRef.current = nextSources;
+      dirtyRowIdsRef.current = nextDirtyIds;
+      rowConflictsRef.current = nextConflicts;
+      rowServerBaselineSignaturesRef.current.delete(row.rowId);
+      setRowValueDrafts(nextDrafts);
+      setRowDraftSourceRows(nextSources);
+      setDirtyRowIds(nextDirtyIds);
+      setRowConflicts(nextConflicts);
+      await invalidateFormRows(selectedForm.formId);
     } catch (actionError) {
       setError(actionError);
     } finally {
@@ -1032,8 +1852,140 @@ export function FeedbackSheetPage({
           </div>
         </header>
 
-        {error !== null && (
-          <ApiErrorNotice error={error} showDetails audience="admin" />
+        {displayedError !== null && (
+          <ApiErrorNotice error={displayedError} showDetails audience="admin" />
+        )}
+
+        {isSelectedFormMissing && hasUnsavedChanges && (
+          <Alert variant="destructive">
+            <AlertCircle className="h-4 w-4" />
+            <AlertTitle>편집 중인 시트가 서버에서 삭제되었습니다</AlertTitle>
+            <AlertDescription className="space-y-3">
+              <p>
+                현재 시트의 로컬 초안은 보존했지만 원본이 없어 저장할 수 없습니다.
+                초안을 버리기 전에는 다른 시트로 자동 전환하지 않습니다.
+              </p>
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                disabled={!!pendingAction}
+                onClick={() => {
+                  if (window.confirm('삭제된 시트의 로컬 초안을 버리고 다른 시트로 이동할까요?')) {
+                    discardMissingFormDraftsAndSelectFallback();
+                  }
+                }}
+              >
+                초안 버리고 이동
+              </Button>
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {!isExperimenterMode && (hasFormDraftConflict || hasColumnDraftConflict) && (
+          <Alert>
+            <AlertCircle className="h-4 w-4" />
+            <AlertTitle>서버의 시트 정보가 변경되었습니다</AlertTitle>
+            <AlertDescription className="space-y-3">
+              <p>
+                저장하지 않은 시트·질문 초안은 유지했습니다. 어느 값을 기준으로 편집을 계속할지 먼저 선택하세요.
+                {orphanedColumnDraftIds.length > 0 && ' 서버에서 삭제된 질문은 같은 ID로 다시 저장할 수 없어 서버 값 적용만 가능합니다.'}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={hasColumnDraftConflict && orphanedColumnDraftIds.length > 0}
+                  onClick={() => {
+                    if (hasFormDraftConflict) keepLocalFormDraft();
+                    if (hasColumnDraftConflict) keepLocalColumnDrafts();
+                  }}
+                >
+                  로컬 초안 유지
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    if (hasFormDraftConflict) reloadServerFormDraft();
+                    if (hasColumnDraftConflict) reloadServerColumnDrafts();
+                  }}
+                >
+                  서버 값 적용
+                </Button>
+              </div>
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {requestedJobId !== activeJobId && (
+          <Alert>
+            <AlertCircle className="h-4 w-4" />
+            <AlertTitle>실험 컨텍스트 전환이 보류되었습니다</AlertTitle>
+            <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+              <span>
+                현재 편집과 저장은 Job <code>{activeJobId || '(없음)'}</code>에 고정되어 있습니다.
+                요청된 Job <code>{requestedJobId || '(없음)'}</code>으로 이동하려면 전환 결정을 다시 여세요.
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={!!pendingAction || guardedActionLabel === '실험 컨텍스트 전환'}
+                onClick={() => {
+                  setDeferredJobTransitionTarget(null);
+                  setJobTransitionRetryKey(current => current + 1);
+                }}
+              >
+                전환 결정
+              </Button>
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {hasRowSchemaConflict && (
+          <Alert variant="destructive">
+            <AlertCircle className="h-4 w-4" />
+            <AlertTitle>편집 중 질문 구성이 변경되었습니다</AlertTitle>
+            <AlertDescription className="space-y-3">
+              <p>
+                서버의 최신 질문 구성은 화면에 반영했지만, 작성 중인 응답 초안은 유지했습니다.
+                삭제된 질문의 값은 저장할 수 없으므로 적용 방식을 명시적으로 선택하세요.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={!!pendingAction}
+                  onClick={keepLocalDraftsForCurrentSchema}
+                >
+                  로컬 응답 초안 유지
+                </Button>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="sm"
+                  disabled={!!pendingAction}
+                  onClick={reloadServerRowsForCurrentSchema}
+                >
+                  서버 값 적용하고 초안 버리기
+                </Button>
+              </div>
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {rowConflictCount > 0 && (
+          <Alert variant="destructive">
+            <AlertCircle className="h-4 w-4" />
+            <AlertTitle>서버와 충돌한 응답이 {rowConflictCount}개 있습니다</AlertTitle>
+            <AlertDescription>
+              각 응답에서 로컬 초안을 유지할지, 서버 값을 적용할지 먼저 선택해야 저장하거나 화면을 전환할 수 있습니다.
+            </AlertDescription>
+          </Alert>
         )}
 
         {isExperimenterMode && !activeJobId && (
@@ -1125,9 +2077,9 @@ export function FeedbackSheetPage({
                 </div>
                 {selectedForm && (
                   <div className="flex flex-wrap gap-2">
-                    {hasUnsavedRowChanges && (
+                    {hasUnsavedChanges && (
                       <Badge className="bg-amber-100 text-amber-900 hover:bg-amber-100" role="status">
-                        {dirtyRowIds.size + (hasNewRowDraft ? 1 : 0)} unsaved
+                        저장하지 않은 변경
                       </Badge>
                     )}
                   </div>
@@ -1163,7 +2115,7 @@ export function FeedbackSheetPage({
                         variant="outline"
                         size="sm"
                         className="h-9 rounded-[var(--pfm-radius-control,8px)] border-[var(--pfm-border,#d9e2ec)] text-xs"
-                        disabled={!!pendingAction}
+                        disabled={!!pendingAction || isSelectedFormMissing}
                         onClick={() => void saveForm()}
                       >
                         {pendingAction === 'save-form' ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <Save className="h-4 w-4" />}
@@ -1174,7 +2126,7 @@ export function FeedbackSheetPage({
                         variant="ghost"
                         size="icon"
                         className="h-9 w-9 rounded-[var(--pfm-radius-control,8px)] text-destructive"
-                        disabled={!!pendingAction}
+                        disabled={!!pendingAction || isSelectedFormMissing}
                         title="Sheet 삭제"
                         onClick={() => requestGuardedAction('현재 시트 삭제', removeForm)}
                       >
@@ -1267,7 +2219,7 @@ export function FeedbackSheetPage({
                                 variant="outline"
                                 size="sm"
                                 className="h-9 rounded-[var(--pfm-radius-control,8px)] text-xs [@media(pointer:coarse)]:h-11"
-                                disabled={!!pendingAction}
+                                disabled={!!pendingAction || isSelectedFormMissing}
                                 onClick={() => void saveColumn(column)}
                               >
                                 {isSavingColumn ? <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Save className="h-3.5 w-3.5" />}
@@ -1278,7 +2230,7 @@ export function FeedbackSheetPage({
                                 variant="ghost"
                                 size="icon"
                                 className="h-9 w-9 rounded-[var(--pfm-radius-control,8px)] text-destructive [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
-                                disabled={!!pendingAction}
+                                disabled={!!pendingAction || isSelectedFormMissing}
                                 title={`"${column.name}" 질문 삭제`}
                                 onClick={() => requestGuardedAction(`"${column.name}" 질문 삭제`, () => removeColumn(column))}
                               >
@@ -1328,7 +2280,7 @@ export function FeedbackSheetPage({
                             type="button"
                             size="sm"
                             className="h-9 rounded-[var(--pfm-radius-control,8px)] bg-[var(--pfm-primary,#07539a)] text-xs font-semibold text-white hover:brightness-95 [@media(pointer:coarse)]:h-11"
-                            disabled={!!pendingAction || !newColumnDraft.name.trim()}
+                            disabled={!!pendingAction || isSelectedFormMissing || !newColumnDraft.name.trim()}
                             onClick={() => void addColumn()}
                           >
                             {pendingAction === 'add-column' ? <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Plus className="h-3.5 w-3.5" />}
@@ -1362,7 +2314,7 @@ export function FeedbackSheetPage({
                         type="button"
                         size="sm"
                         className="h-9 rounded-[var(--pfm-radius-control,8px)] bg-[var(--pfm-primary,#07539a)] text-xs font-semibold text-white hover:brightness-95 [@media(pointer:coarse)]:h-11"
-                        disabled={!!pendingAction || !activeJobId || orderedColumns.length === 0}
+                        disabled={!!pendingAction || isSelectedFormMissing || hasRowSchemaConflict || !activeJobId || orderedColumns.length === 0}
                         onClick={() => void saveNewRow()}
                       >
                         {pendingAction === 'save-row' ? <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Check className="h-3.5 w-3.5" />}
@@ -1372,7 +2324,7 @@ export function FeedbackSheetPage({
                   </div>
 
                   {orderedColumns.map((column, columnIndex) => {
-                    const cellLabel = `${getSpreadsheetColumnLabel(columnIndex)}${rows.length + 2}`;
+                    const cellLabel = `${getSpreadsheetColumnLabel(columnIndex)}${displayedRows.length + 2}`;
                     const cellValue = newRowDraft[column.columnId] ?? '';
                     const fieldId = `feedback-new-row-${column.columnId}`;
 
@@ -1417,14 +2369,15 @@ export function FeedbackSheetPage({
                     </div>
                   </div>
 
-                  {rows.length === 0 ? (
+                  {displayedRows.length === 0 ? (
                     <p className="px-5 py-8 text-sm text-[var(--pfm-text-muted,#5d6b7c)]">저장된 응답이 없습니다.</p>
                   ) : (
                     <div className="space-y-3 bg-[var(--pfm-surface-subtle,#f7f9fc)] p-3 sm:p-4">
-                      {rows.map((row, rowIndex) => {
+                      {displayedRows.map((row, rowIndex) => {
                         const canEditRow = canEditFeedbackRow(row, user);
                         const draft = rowValueDrafts[row.rowId] ?? createRowDraft(orderedColumns, row);
                         const rowIsDirty = dirtyRowIds.has(row.rowId);
+                        const rowConflict = rowConflicts[row.rowId];
                         const rowSaveError = rowSaveErrors[row.rowId];
                         const rowSaveErrorId = `feedback-row-${row.rowId}-save-error`;
 
@@ -1439,39 +2392,95 @@ export function FeedbackSheetPage({
                                 <div className="flex flex-wrap items-center gap-2">
                                   <h4 className="text-sm font-semibold text-[var(--pfm-text,#132238)]">응답 {rowIndex + 1}</h4>
                                   {rowIsDirty && <Badge className="bg-amber-100 text-amber-900 hover:bg-amber-100">unsaved</Badge>}
+                                  {rowConflict?.kind === 'updated' && <Badge variant="destructive">server changed</Badge>}
+                                  {rowConflict?.kind === 'deleted' && <Badge variant="destructive">server deleted</Badge>}
                                 </div>
                               </div>
                               {canEditRow && (
                                 <div className="flex shrink-0 items-center gap-1">
-                                  <Button
-                                    type="button"
-                                    variant={rowIsDirty ? 'default' : 'outline'}
-                                    size="sm"
-                                    className={cn(
-                                      'h-8 rounded-[var(--pfm-radius-control,8px)] px-3 text-xs [@media(pointer:coarse)]:h-11',
-                                      rowIsDirty && 'bg-[var(--pfm-primary,#07539a)] text-white hover:brightness-95',
-                                    )}
-                                    disabled={!rowIsDirty || !!pendingAction}
-                                    onClick={() => void saveExistingRow(row)}
-                                  >
-                                    {pendingAction === `save-row:${row.rowId}` ? <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Save className="h-3.5 w-3.5" />}
-                                    저장
-                                  </Button>
-                                  <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="icon"
-                                    className="h-8 w-8 rounded-[var(--pfm-radius-control,8px)] text-destructive [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
-                                    aria-label={`응답 ${rowIndex + 1} 삭제`}
-                                    title="응답 삭제"
-                                    disabled={!!pendingAction}
-                                    onClick={() => void removeRow(row)}
-                                  >
-                                    {pendingAction === `delete-row:${row.rowId}` ? <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Trash2 className="h-3.5 w-3.5" />}
-                                  </Button>
+                                  {rowConflict?.kind === 'updated' ? (
+                                    <>
+                                      <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        disabled={!!pendingAction}
+                                        onClick={() => keepLocalRowChanges(row.rowId)}
+                                      >
+                                        로컬 유지
+                                      </Button>
+                                      <Button
+                                        type="button"
+                                        variant="destructive"
+                                        size="sm"
+                                        disabled={!!pendingAction}
+                                        onClick={() => reloadServerRowDraft(row.rowId)}
+                                      >
+                                        서버 값 적용
+                                      </Button>
+                                    </>
+                                  ) : rowConflict?.kind === 'deleted' ? (
+                                    <>
+                                      <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        disabled={!!pendingAction || isSelectedFormMissing || hasRowSchemaConflict}
+                                        onClick={() => void restoreDeletedRow(row.rowId)}
+                                      >
+                                        {pendingAction === `restore-row:${row.rowId}` && <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />}
+                                        새 응답으로 복구
+                                      </Button>
+                                      <Button
+                                        type="button"
+                                        variant="destructive"
+                                        size="sm"
+                                        disabled={!!pendingAction}
+                                        onClick={() => reloadServerRowDraft(row.rowId)}
+                                      >
+                                        초안 버리기
+                                      </Button>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Button
+                                        type="button"
+                                        variant={rowIsDirty ? 'default' : 'outline'}
+                                        size="sm"
+                                        className={cn(
+                                          'h-8 rounded-[var(--pfm-radius-control,8px)] px-3 text-xs [@media(pointer:coarse)]:h-11',
+                                          rowIsDirty && 'bg-[var(--pfm-primary,#07539a)] text-white hover:brightness-95',
+                                        )}
+                                        disabled={!rowIsDirty || !!pendingAction || isSelectedFormMissing || hasRowSchemaConflict}
+                                        onClick={() => void saveExistingRow(row)}
+                                      >
+                                        {pendingAction === `save-row:${row.rowId}` ? <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Save className="h-3.5 w-3.5" />}
+                                        저장
+                                      </Button>
+                                      <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon"
+                                        className="h-8 w-8 rounded-[var(--pfm-radius-control,8px)] text-destructive [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+                                        aria-label={`응답 ${rowIndex + 1} 삭제`}
+                                        title="응답 삭제"
+                                        disabled={!!pendingAction || isSelectedFormMissing}
+                                        onClick={() => void removeRow(row)}
+                                      >
+                                        {pendingAction === `delete-row:${row.rowId}` ? <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Trash2 className="h-3.5 w-3.5" />}
+                                      </Button>
+                                    </>
+                                  )}
                                 </div>
                               )}
                             </div>
+                            {rowConflict && (
+                              <p className="border-b border-red-100 bg-red-50 px-4 py-2 text-[11px] text-destructive" role="alert">
+                                {rowConflict.kind === 'deleted'
+                                  ? '서버에서 이 응답이 삭제되었습니다. 초안은 보존되어 있으며 새 응답으로 복구하거나 버릴 수 있습니다.'
+                                  : '편집을 시작한 뒤 서버 값도 변경되었습니다. 로컬 초안을 유지할지 서버 값으로 되돌릴지 선택하세요.'}
+                              </p>
+                            )}
                             {rowSaveError && (
                               <p id={rowSaveErrorId} className="border-b border-red-100 bg-red-50 px-4 py-2 text-[11px] text-destructive" role="alert">
                                 {rowSaveError}
@@ -1538,7 +2547,9 @@ export function FeedbackSheetPage({
       <AlertDialog
         open={!!guardedActionLabel}
         onOpenChange={(open) => {
-          if (!open && pendingAction !== 'save-dirty-rows') closeGuardedAction();
+          if (!open && pendingAction !== 'save-unsaved-changes') {
+            closeGuardedActionForCorrection();
+          }
         }}
       >
         <AlertDialogContent
@@ -1548,36 +2559,37 @@ export function FeedbackSheetPage({
           }}
         >
           <AlertDialogHeader>
-            <AlertDialogTitle>저장하지 않은 응답 편집이 있습니다</AlertDialogTitle>
+            <AlertDialogTitle>저장하지 않은 변경이 있습니다</AlertDialogTitle>
             <AlertDialogDescription>
-              {guardedActionLabel} 전에 변경 내용을 저장하거나 버릴지 선택하세요. 취소하면 현재 셀과 입력값을 그대로 유지합니다.
+              {guardedActionLabel} 전에 시트·질문·응답 변경을 저장하거나 버릴지 선택하세요. 취소하면 현재 입력값을 그대로 유지합니다.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950" role="status">
-            기존 응답 {dirtyRowIds.size}개{hasNewRowDraft ? ', 새 응답 1개' : ''}가 저장되지 않았습니다.
+            시트 정보 {hasUnsavedFormChanges ? '1개' : '0개'}, 질문 {dirtyColumnIds.length + (hasUnsavedNewColumnChanges ? 1 : 0)}개,
+            응답 {dirtyRowIds.size + (hasNewRowDraft ? 1 : 0)}개가 저장되지 않았습니다.
           </div>
           <AlertDialogFooter className="sm:flex-wrap">
-            <AlertDialogCancel className="[@media(pointer:coarse)]:min-h-11" disabled={pendingAction === 'save-dirty-rows'}>
+            <AlertDialogCancel className="[@media(pointer:coarse)]:min-h-11" disabled={pendingAction === 'save-unsaved-changes'}>
               계속 편집
             </AlertDialogCancel>
             <Button
               type="button"
               variant="outline"
               className="[@media(pointer:coarse)]:min-h-11"
-              disabled={pendingAction === 'save-dirty-rows'}
-              onClick={() => void discardUnsavedRowsAndContinue()}
+              disabled={pendingAction === 'save-unsaved-changes'}
+              onClick={() => void discardUnsavedChangesAndContinue()}
             >
               변경 버리기
             </Button>
             <AlertDialogAction
               className="[@media(pointer:coarse)]:min-h-11"
-              disabled={pendingAction === 'save-dirty-rows'}
+              disabled={pendingAction === 'save-unsaved-changes'}
               onClick={(event) => {
                 event.preventDefault();
-                void saveUnsavedRowsAndContinue();
+                void saveUnsavedChangesAndContinue();
               }}
             >
-              {pendingAction === 'save-dirty-rows' && <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" />}
+              {pendingAction === 'save-unsaved-changes' && <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" />}
               저장 후 계속
             </AlertDialogAction>
           </AlertDialogFooter>

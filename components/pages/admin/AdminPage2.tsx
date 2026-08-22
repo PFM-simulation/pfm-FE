@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { collectAllCmsRecords, deleteCmsRecord, listCmsPages } from '@/lib/api/cms';
+import { deleteCmsRecord } from '@/lib/api/cms';
 import { EditMemberPage } from '@/components/pages/cms/EditMemberPage';
 import { EditAlumniPage } from '@/components/pages/cms/EditAlumniPage';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
@@ -13,6 +14,11 @@ import { EditHomePageForm } from '@/components/pages/cms/EditHomePageForm';
 import { EditIntroductionPageForm } from '@/components/pages/cms/EditIntroductionPageForm';
 import { EditPopupPage } from '@/components/pages/cms/EditPopupPage';
 import { isCmsRecord } from '@/lib/cmsUtils';
+import {
+  invalidateCmsRecordFamily,
+  useAllCmsRecordsQuery,
+  useCmsPagesQuery,
+} from '@/hooks/useCmsQueries';
 
 type ContentView = 'members' | 'alumni' | 'pages' | 'popups';
 type EditView =
@@ -52,109 +58,58 @@ export function AdminPage2({
 }: AdminPage2Props) {
   const [contentView, setContentView] = useState<ContentView>('members');
   const [editView, setEditView] = useState<EditView>({ type: null });
-
-  const [members, setMembers] = useState<ManagedMember[]>([]);
-  const [alumni, setAlumni] = useState<ManagedAlumni[]>([]);
-  const [pages, setPages] = useState<ManagedPage[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [popups, setPopups] = useState<ManagedPopup[]>([]);
-
-  const fetchMembers = useCallback(async () => {
-    setLoading(true);
-    try {
-      const data = await collectAllCmsRecords<ManagedMember & { display_order?: number }>('members');
-      setMembers(data.sort((a, b) => (a.display_order ?? 99) - (b.display_order ?? 99)));
-    } catch (error) {
-      console.error('Failed to load CMS members', error);
-      setMembers([]);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  const fetchAlumni = useCallback(async () => {
-    setLoading(true);
-    try {
-      const data = await collectAllCmsRecords<ManagedAlumni>('alumni');
-      setAlumni(data.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()));
-    } catch (error) {
-      console.error('Failed to load CMS alumni', error);
-      setAlumni([]);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-  
-  const fetchPages = useCallback(async () => {
-    setLoading(true);
-    try {
-      const data = await listCmsPages();
-      const mappedPages = data.reduce<ManagedPage[]>((acc, page) => {
-        acc.push({
-          page_key: page.pageKey,
-          title: isCmsRecord(page.content) && typeof page.content.title === 'string'
-            ? page.content.title
-            : null,
-        });
-
-        return acc;
-      }, []);
-      setPages(mappedPages);
-    } catch (error) {
-      console.error('Failed to load CMS pages', error);
-      setPages([]);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  const fetchPopups = useCallback(async () => {
-    setLoading(true);
-    try {
-      const data = await collectAllCmsRecords<ManagedPopup>('popups');
-      setPopups(data.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()));
-    } catch (error) {
-      console.error('Failed to load CMS popups', error);
-      setPopups([]);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (contentView === 'members') fetchMembers();
-    if (contentView === 'alumni') fetchAlumni();
-    if (contentView === 'pages') fetchPages();
-    if (contentView === 'popups') fetchPopups();
-  }, [contentView, fetchMembers, fetchAlumni, fetchPages, fetchPopups]);
+  const queryClient = useQueryClient();
+  const listIsVisible = editView.type === null;
+  const membersQuery = useAllCmsRecordsQuery<ManagedMember & { display_order?: number }>(
+    'members', {}, listIsVisible && contentView === 'members',
+  );
+  const alumniQuery = useAllCmsRecordsQuery<ManagedAlumni>(
+    'alumni', {}, listIsVisible && contentView === 'alumni',
+  );
+  const pagesQuery = useCmsPagesQuery(listIsVisible && contentView === 'pages');
+  const popupsQuery = useAllCmsRecordsQuery<ManagedPopup>(
+    'popups', {}, listIsVisible && contentView === 'popups',
+  );
+  const members = useMemo(() => [...(membersQuery.data ?? [])]
+    .sort((a, b) => (a.display_order ?? 99) - (b.display_order ?? 99)), [membersQuery.data]);
+  const alumni = useMemo(() => [...(alumniQuery.data ?? [])]
+    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()), [alumniQuery.data]);
+  const pages = useMemo(() => (pagesQuery.data ?? []).map<ManagedPage>((page) => ({
+    page_key: page.pageKey,
+    title: isCmsRecord(page.content) && typeof page.content.title === 'string'
+      ? page.content.title
+      : null,
+  })), [pagesQuery.data]);
+  const popups = useMemo(() => [...(popupsQuery.data ?? [])]
+    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()), [popupsQuery.data]);
+  const loading = contentView === 'members' ? membersQuery.isLoading
+    : contentView === 'alumni' ? alumniQuery.isLoading
+      : contentView === 'pages' ? pagesQuery.isLoading
+        : popupsQuery.isLoading;
 
   const handleDeleteMember = async (id: number) => {
     if (window.confirm('정말로 이 멤버를 삭제하시겠습니까?')) {
       await deleteCmsRecord('members', id);
-      fetchMembers();
+      await invalidateCmsRecordFamily(queryClient, 'members');
     }
   };
 
   const handleDeleteAlumni = async (id: number) => {
     if (window.confirm('정말로 이 졸업생을 삭제하시겠습니까?')) {
       await deleteCmsRecord('alumni', id);
-      fetchAlumni();
+      await invalidateCmsRecordFamily(queryClient, 'alumni');
     }
   };
 
   const handleDeletePopup = async (id: number) => {
     if (window.confirm('정말로 이 팝업을 삭제하시겠습니까?')) {
       await deleteCmsRecord('popups', id);
-      fetchPopups();
+      await invalidateCmsRecordFamily(queryClient, 'popups');
     }
   };
 
   const handleBackToList = () => {
     setEditView({ type: null });
-    if (contentView === 'members') fetchMembers();
-    if (contentView === 'alumni') fetchAlumni();
-    if (contentView === 'pages') fetchPages();
-    if (contentView === 'popups') fetchPopups();
   };
 
   const pageClassName = embedded

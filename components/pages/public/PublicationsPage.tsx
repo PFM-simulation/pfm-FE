@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
-import { collectAllCmsRecords, deleteCmsRecord } from '@/lib/api/cms';
+import React, { useMemo, useState, useEffect, useRef } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { deleteCmsRecord } from '@/lib/api/cms';
 import { useCmsAdminUser } from '@/hooks/useCmsAdminUser';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -17,6 +18,7 @@ import { Pagination, PaginationContent, PaginationItem, PaginationLink, Paginati
 import { useLanguage } from '@/components/providers/LanguageProvider'; // 1. import 추가
 import { CmsImage } from '@/components/cms/CmsImage';
 import { getCmsMediaUrl } from '@/lib/cmsUtils';
+import { invalidateCmsRecordFamily, useAllCmsRecordsQuery } from '@/hooks/useCmsQueries';
 
 interface Publication {
   id: number;
@@ -34,10 +36,13 @@ interface Publication {
 type ViewMode = { mode: 'list' } | { mode: 'edit', id: number };
 
 export function PublicationsPage() {
+  const queryClient = useQueryClient();
+  const publicationsQuery = useAllCmsRecordsQuery<Publication>('publications');
+  const publications = useMemo(() => [...(publicationsQuery.data ?? [])].sort((a, b) => {
+    if (b.year !== a.year) return b.year - a.year;
+    return Number(b.is_featured) - Number(a.is_featured);
+  }), [publicationsQuery.data]);
   const { t } = useLanguage(); // 2. useLanguage 훅 사용
-  const [publications, setPublications] = useState<Publication[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const { adminUser } = useCmsAdminUser();
   const [view, setView] = useState<ViewMode>({ mode: 'list' });
   
@@ -52,28 +57,6 @@ export function PublicationsPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [postsPerPage] = useState(10); // 한 페이지에 10개의 논문을 표시
 
-  const fetchPublications = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await collectAllCmsRecords<Publication>('publications');
-      setPublications(
-        data.sort((a, b) => {
-          if (b.year !== a.year) return b.year - a.year;
-          return Number(b.is_featured) - Number(a.is_featured);
-        }),
-      );
-    } catch (err) {
-      setError(err instanceof Error ? err.message : '논문 목록을 불러오지 못했습니다.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    if (view.mode === 'list') fetchPublications();
-  }, [view.mode]);
-  
   const handleViewClick = (id: number) => {
     const node = publicationRefs.current.get(id);
     if (node) {
@@ -94,7 +77,7 @@ export function PublicationsPage() {
     if (window.confirm('정말로 이 논문을 삭제하시겠습니까?')) {
       await deleteCmsRecord('publications', id);
       alert('삭제되었습니다.');
-      fetchPublications();
+      await invalidateCmsRecordFamily(queryClient, 'publications');
     }
   };
 
@@ -238,9 +221,9 @@ export function PublicationsPage() {
         </Card>
       </ScrollAnimation>
       
-      {loading && <p className="text-center p-8">Loading publications...</p>}
-      {error && <p className="text-center text-red-500 p-8">Error: {error}</p>}
-      {!loading && !error && (
+      {publicationsQuery.isLoading && <p className="text-center p-8">Loading publications...</p>}
+      {publicationsQuery.error && <p className="text-center text-red-500 p-8">Error loading publications.</p>}
+      {!publicationsQuery.isLoading && !publicationsQuery.error && (
         <>
           {filteredFeaturedPublications.length > 0 && (
             <ScrollAnimation delay={300}>

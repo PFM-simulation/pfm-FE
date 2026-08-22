@@ -1,17 +1,17 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useMemo, useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { ScrollAnimation } from '@/components/public-site/ScrollAnimation';
 import { ResearchHighlightsSlider } from '@/components/public-site/ResearchHighlightsSlider';
-import { getCmsPageContent, listCmsRecords } from '@/lib/api/cms';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X } from 'lucide-react';
 import { CmsImage } from '@/components/cms/CmsImage';
 import { usePrefersReducedMotion } from '@/hooks/use-prefers-reduced-motion';
+import { useCmsPageContentQuery, useCmsRecordsQuery } from '@/hooks/useCmsQueries';
 import {
   getCmsMediaUrl,
   getLocalizedField,
@@ -123,78 +123,47 @@ export function HomePage() {
   const prefersReducedMotion = usePrefersReducedMotion();
   const heroVideoRef = useRef<HTMLVideoElement | null>(null);
   const capabilityTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const [pageContent, setPageContent] = useState<HomePageContent | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadFailed, setLoadFailed] = useState(false);
-  const [loadAttempt, setLoadAttempt] = useState(0);
-
-  const [achievements, setAchievements] = useState<HomeAchievement[]>([]);
-  const [latestNews, setLatestNews] = useState<HomeNewsItem[]>([]);
+  const pageQuery = useCmsPageContentQuery<HomePageContent>('home');
+  const publicationsQuery = useCmsRecordsQuery<HomeAchievement>('publications', { page: 1, size: 4 });
+  const projectsQuery = useCmsRecordsQuery<HomeAchievement>('projects', { page: 1, size: 4 });
+  const noticesQuery = useCmsRecordsQuery<LocalizedCmsRecord>('notices', { page: 1, size: 4 });
+  const galleryQuery = useCmsRecordsQuery<LocalizedCmsRecord>('gallery', { page: 1, size: 4 });
+  const pageContent = pageQuery.data ?? null;
+  const loading = pageQuery.isLoading
+    || publicationsQuery.isLoading
+    || projectsQuery.isLoading
+    || noticesQuery.isLoading
+    || galleryQuery.isLoading;
+  const loadFailed = !!(
+    pageQuery.error
+    || publicationsQuery.error
+    || projectsQuery.error
+    || noticesQuery.error
+    || galleryQuery.error
+  );
+  const achievements = useMemo(() => [
+    ...(publicationsQuery.data?.items ?? []),
+    ...(projectsQuery.data?.items ?? []),
+  ].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()).slice(0, 4), [
+    projectsQuery.data?.items,
+    publicationsQuery.data?.items,
+  ]);
+  const latestNews = useMemo(() => {
+    const noticeItems = (noticesQuery.data?.items ?? [])
+      .filter((item) => item.is_pinned !== true)
+      .map((item) => readHomeNewsItem(item, 'notice'))
+      .filter((item): item is HomeNewsItem => item !== null);
+    const galleryItems = (galleryQuery.data?.items ?? [])
+      .map((item) => readHomeNewsItem(item, 'gallery'))
+      .filter((item): item is HomeNewsItem => item !== null);
+    return [...noticeItems, ...galleryItems]
+      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+  }, [galleryQuery.data?.items, noticesQuery.data?.items]);
   const [selectedCapabilityId, setSelectedCapabilityId] = useState<number | null>(null);
 
   // 🌍 언어 선택 헬퍼 함수 (JSON 데이터용)
   const getContent = (data: LocalizedCmsRecord | null | undefined, field: string) =>
     getLocalizedField(data, field, language);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    const fetchPageData = async () => {
-      setLoading(true);
-      setLoadFailed(false);
-      try {
-        const [pageData, pubs, projs, news, gallery] = await Promise.all([
-          getCmsPageContent<HomePageContent>('home'),
-          listCmsRecords<HomeAchievement>('publications', { page: 1, size: 4 }),
-          listCmsRecords<HomeAchievement>('projects', { page: 1, size: 4 }),
-          listCmsRecords<LocalizedCmsRecord>('notices', { page: 1, size: 4 }),
-          listCmsRecords<LocalizedCmsRecord>('gallery', { page: 1, size: 4 }),
-        ]);
-
-        if (!pageData) {
-          throw new Error('The home CMS page did not include content.');
-        }
-        if (cancelled) {
-          return;
-        }
-
-        setPageContent(pageData);
-
-        const combinedAchievements = [...pubs.items, ...projs.items]
-          .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-          .slice(0, 4);
-        setAchievements(combinedAchievements);
-
-        const noticeItems = news.items
-          .filter((item) => item.is_pinned !== true)
-          .map((item) => readHomeNewsItem(item, 'notice'))
-          .filter((item): item is HomeNewsItem => item !== null);
-        const galleryItems = gallery.items
-          .map((item) => readHomeNewsItem(item, 'gallery'))
-          .filter((item): item is HomeNewsItem => item !== null);
-
-        const combinedNews = [...noticeItems, ...galleryItems]
-          .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-        setLatestNews(combinedNews);
-      } catch {
-        if (!cancelled) {
-          setPageContent(null);
-          setAchievements([]);
-          setLatestNews([]);
-          setLoadFailed(true);
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      }
-    };
-    void fetchPageData();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [loadAttempt]); // language가 바뀌어도 다시 fetch할 필요는 없음 (렌더링 시 처리하므로)
 
   const selectedCapability = pageContent?.capabilities?.find((c) => c.id === selectedCapabilityId);
 
@@ -232,7 +201,13 @@ export function HomePage() {
     return (
       <div className="flex flex-col items-center gap-4 p-20 text-center" role="alert">
         <p>홈 콘텐츠를 불러오지 못했습니다.</p>
-        <Button type="button" onClick={() => setLoadAttempt(attempt => attempt + 1)}>
+        <Button type="button" onClick={() => void Promise.all([
+          pageQuery.refetch(),
+          publicationsQuery.refetch(),
+          projectsQuery.refetch(),
+          noticesQuery.refetch(),
+          galleryQuery.refetch(),
+        ])}>
           다시 시도
         </Button>
       </div>

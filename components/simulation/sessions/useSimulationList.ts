@@ -17,7 +17,6 @@ import {
 import { ApiError } from '@/lib/apiClient';
 import {
   SIMULATION_LIST_FETCH_SIZE,
-  SIMULATION_LIST_MAX_FETCH_PAGES,
   SIMULATION_LIST_PAGE_SIZE,
 } from './simulationListConstants';
 
@@ -49,19 +48,52 @@ interface SimulationListRequest {
   request: Promise<SimulationSummary[]>;
 }
 
+const SIMULATION_LIST_SNAPSHOT_MAX_ATTEMPTS = 3;
+
 async function listAllSimulations(signal: AbortSignal): Promise<SimulationSummary[]> {
-  // 응답 total 까지 서버 page 를 순회한다. 첫 페이지만 읽으면 101번째 이후 시뮬레이션이
-  // 사이드바에서 조용히 사라져 사용자가 오래된 실험에 접근할 수 없다.
-  const collected: SimulationSummary[] = [];
-  for (let nextPage = 1; nextPage <= SIMULATION_LIST_MAX_FETCH_PAGES; nextPage += 1) {
-    const data = await listSimulations({
-      page: nextPage,
-      size: SIMULATION_LIST_FETCH_SIZE,
-    }, { signal });
-    collected.push(...data.items);
-    if (collected.length >= data.total || data.items.length === 0) break;
+  // Offset pages are ordered by mutable updatedAt. A row moving between page
+  // reads can otherwise duplicate one ID and omit another while still reaching
+  // `total`. Publish only a complete, duplicate-free pass; bounded restarts
+  // preserve the previous UI snapshot if the collection remains unstable.
+  for (let attempt = 0; attempt < SIMULATION_LIST_SNAPSHOT_MAX_ATTEMPTS; attempt += 1) {
+    const collectedById = new Map<string, SimulationSummary>();
+    let expectedTotal: number | null = null;
+    let nextPage = 1;
+    let inconsistent = false;
+
+    while (true) {
+      const data = await listSimulations({
+        page: nextPage,
+        size: SIMULATION_LIST_FETCH_SIZE,
+      }, { signal });
+      if (expectedTotal === null) {
+        expectedTotal = data.total;
+      } else if (data.total !== expectedTotal) {
+        inconsistent = true;
+        break;
+      }
+
+      data.items.forEach(simulation => {
+        if (collectedById.has(simulation.simulationId)) inconsistent = true;
+        collectedById.set(simulation.simulationId, simulation);
+      });
+      if (inconsistent) break;
+      if (collectedById.size === expectedTotal) {
+        return Array.from(collectedById.values());
+      }
+      if (data.items.length === 0 || data.items.length < SIMULATION_LIST_FETCH_SIZE) {
+        inconsistent = true;
+        break;
+      }
+      nextPage += 1;
+    }
+
+    if (!inconsistent && collectedById.size === expectedTotal) {
+      return Array.from(collectedById.values());
+    }
   }
-  return collected;
+
+  throw new Error('시뮬레이션 목록이 변경 중입니다. 잠시 후 다시 시도해 주세요.');
 }
 
 export function useSimulationList({

@@ -80,7 +80,15 @@ export function getStableJobStatus(
   previous: JobStatus | null | undefined,
   incoming: JobStatus | null | undefined,
 ): JobStatus | null {
-  if (previous && terminalJobStatusSet.has(previous)) {
+  // A canonical terminal snapshot may be corrected to another terminal state
+  // by a later sync. Only reject a stale non-terminal response that arrives
+  // after a terminal state has already been observed.
+  if (
+    previous
+    && terminalJobStatusSet.has(previous)
+    && incoming
+    && !terminalJobStatusSet.has(incoming)
+  ) {
     return previous;
   }
 

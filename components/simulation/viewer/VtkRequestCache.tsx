@@ -69,6 +69,8 @@ export interface VtkRequestCacheStats {
 
 interface MetadataRequestOptions {
   refresh?: boolean;
+  refreshAfterInFlight?: boolean;
+  shouldRefreshAfterInFlight?: () => boolean;
   onProgress?: (catalog: ResultFieldTimestepCatalog) => void;
 }
 
@@ -110,6 +112,8 @@ export function getVtkContentByteSize(data: ResultFieldTimestepContentResponse):
 }
 
 export class VtkRequestCache {
+  private requestEpoch = 0;
+
   private maxContentBytes: number;
 
   private cleanupTargetBytes: number;
@@ -206,6 +210,7 @@ export class VtkRequestCache {
     options: MetadataRequestOptions = {},
   ) {
     const key = metadataKey(resultId, fieldName);
+    const requestEpoch = this.requestEpoch;
     const cachedMetadata = this.metadataCache.get(key);
     if (options.refresh !== true && cachedMetadata) {
       return Promise.resolve(cachedMetadata);
@@ -218,10 +223,34 @@ export class VtkRequestCache {
     }
 
     const existingRequest = this.metadataRequests.get(key);
-    if (existingRequest) return existingRequest;
+    if (existingRequest) {
+      if (options.refreshAfterInFlight === true) {
+        return existingRequest
+          .then(
+            () => undefined,
+            () => undefined,
+          )
+          .then(() => {
+            if (
+              requestEpoch !== this.requestEpoch
+              || options.shouldRefreshAfterInFlight?.() === false
+            ) {
+              throw createAbortError();
+            }
+            return this.getTimesteps(resultId, fieldName, {
+              ...options,
+              refresh: true,
+              refreshAfterInFlight: false,
+            });
+          });
+      }
+      return existingRequest;
+    }
 
     const request = this.dataSource.listTimesteps(resultId, fieldName)
       .then(async metadata => {
+        if (requestEpoch !== this.requestEpoch) throw createAbortError();
+
         // timesteps 응답은 total_timesteps 개수만 계약이고 실제 label 은 files 목록에서 읽어야
         // 한다. files 순회는 lab 전체 파일 집계라 비용이 크므로(명세: 화면 진입 시 1회 권장),
         // refresh 폴링에서 total 이 캐시와 같으면 기존 label 을 재사용해 순회를 생략한다.
@@ -230,20 +259,19 @@ export class VtkRequestCache {
         if (
           previousCatalog
           && previousCatalog.total_timesteps === metadata.total_timesteps
-          && previousCatalog.timesteps.length > 0
+          && previousCatalog.timesteps.length >= metadata.total_timesteps
         ) {
           const catalog: ResultFieldTimestepCatalog = {
             ...metadata,
             timesteps: previousCatalog.timesteps,
           };
+          if (requestEpoch !== this.requestEpoch) throw createAbortError();
           this.metadataCache.set(key, catalog);
           return catalog;
         }
 
-        const reusableLabels = (
-          previousCatalog
-          && metadata.total_timesteps > previousCatalog.total_timesteps
-        )
+        const reusableLabels = previousCatalog
+          && metadata.total_timesteps >= previousCatalog.total_timesteps
           ? previousCatalog.timesteps
           : partialCatalog?.total_timesteps === metadata.total_timesteps
             ? partialCatalog.timesteps
@@ -255,6 +283,7 @@ export class VtkRequestCache {
           {
             existingLabels: reusableLabels,
             onPage: partialTimesteps => {
+              if (requestEpoch !== this.requestEpoch) return;
               const partial: ResultFieldTimestepCatalog = {
                 ...metadata,
                 timesteps: partialTimesteps,
@@ -268,6 +297,7 @@ export class VtkRequestCache {
           ...metadata,
           timesteps,
         };
+        if (requestEpoch !== this.requestEpoch) throw createAbortError();
         this.metadataCache.set(key, catalog);
         this.partialMetadataCache.delete(key);
         return catalog;
@@ -324,6 +354,7 @@ export class VtkRequestCache {
     }
     if (!request) {
       const controller = new AbortController();
+      const requestEpoch = this.requestEpoch;
       const nextRequest: ContentRequest = {
         controller,
         promise: Promise.resolve(null as unknown as ResultFieldTimestepContentResponse),
@@ -331,18 +362,25 @@ export class VtkRequestCache {
         cancelled: false,
         settled: false,
       };
-      nextRequest.promise = this.loadContent(
-        requestedKey,
-        fullPieceKey,
-        resultId,
-        fieldName,
-        timestep,
-        includePieces,
-        isPrefetch,
-        params,
-        controller.signal,
-        nextRequest,
-      )
+      const loadContent = this.dataSource === apiVtkResultDataSource
+        && isElectricPotentialField(fieldName)
+        ? loadElectricPotentialContent(resultId, timestep, {
+          includePieces: true,
+          priority: params.priority,
+          signal: controller.signal,
+        })
+        : this.dataSource.getContent(resultId, fieldName, timestep, {
+          includePieces,
+          priority: params.priority,
+          signal: controller.signal,
+        });
+      nextRequest.promise = loadContent
+        .then(data => {
+          if (!nextRequest.cancelled && requestEpoch === this.requestEpoch) {
+            this.storeContent(requestedKey, data);
+          }
+          return data;
+        })
         .finally(() => {
           nextRequest.settled = true;
           if (this.contentRequests.get(requestedKey) === nextRequest) {
@@ -424,6 +462,7 @@ export class VtkRequestCache {
   }
 
   clear() {
+    this.requestEpoch += 1;
     this.metadataRequests.clear();
     this.metadataCache.clear();
     this.partialMetadataCache.clear();

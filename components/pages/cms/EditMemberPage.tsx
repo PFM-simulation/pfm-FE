@@ -1,15 +1,20 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { createCmsRecord, getCmsRecordData, updateCmsRecord } from '@/lib/api/cms';
+import { createCmsRecord, updateCmsRecord } from '@/lib/api/cms';
 import { CmsImage } from '@/components/cms/CmsImage';
 import { CmsAssetPickerDialog } from '@/components/pages/cms/CmsAssetPickerDialog';
 import type { CmsAssetDto } from '@/lib/api/cms';
 import { getCmsMediaUrl, getErrorMessage, resolveCmsAssetContentUrl } from '@/lib/cmsUtils';
+import { invalidateCmsRecordFamily, useCmsRecordQuery } from '@/hooks/useCmsQueries';
+import { useServerDraftReconciliation } from '@/hooks/useServerDraftReconciliation';
+import { CmsDraftConflictAlert } from '@/components/pages/cms/CmsDraftConflictAlert';
+import { CmsEditorLoadError } from '@/components/pages/cms/CmsEditorLoadError';
 
 interface MemberRecord {
   name: string;
@@ -30,6 +35,8 @@ interface EditMemberPageProps {
 }
 
 export function EditMemberPage({ memberId, onBack }: EditMemberPageProps) {
+  const queryClient = useQueryClient();
+  const memberQuery = useCmsRecordQuery<MemberRecord>('members', memberId, !!memberId);
   const [formData, setFormData] = useState({
     name: '', position: 'M.S. Student', year: '', research_focus: '', email: '',
     education: '', awards: '', display_order: 99
@@ -37,16 +44,16 @@ export function EditMemberPage({ memberId, onBack }: EditMemberPageProps) {
   const [newImageAsset, setNewImageAsset] = useState<CmsAssetDto | null>(null);
   const [existingImageUrl, setExistingImageUrl] = useState('');
   const [assetPickerOpen, setAssetPickerOpen] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
 
-  useEffect(() => {
-    if (memberId) { // 수정 모드일 때만 데이터 로드
-      const fetchMember = async () => {
-        setLoading(true);
-        const data = await getCmsRecordData<MemberRecord>('members', memberId);
-        if (data) {
-          setFormData({
+  const { hasConflict, reloadServerDraft } = useServerDraftReconciliation({
+    scopeKey: `members:${memberId ?? 'new'}`,
+    snapshot: memberId ? memberQuery.data : null,
+    draft: { formData, newImageAsset, existingImageUrl },
+    toDraft: (data) => data
+      ? {
+          formData: {
             name: data.name || '',
             position: data.position || 'M.S. Student',
             year: data.year || '',
@@ -54,17 +61,25 @@ export function EditMemberPage({ memberId, onBack }: EditMemberPageProps) {
             email: data.email || '',
             education: (data.education || []).join('\n'),
             awards: (data.awards || []).join('\n'),
-            display_order: data.display_order || 99
-          });
-          setExistingImageUrl(getCmsMediaUrl(data, 'image_url', 'image_asset_id'));
+            display_order: data.display_order || 99,
+          },
+          newImageAsset: null,
+          existingImageUrl: getCmsMediaUrl(data, 'image_url', 'image_asset_id'),
         }
-        setLoading(false);
-      };
-      fetchMember();
-    } else {
-      setLoading(false); // 생성 모드이므로 로딩할 데이터 없음
-    }
-  }, [memberId]);
+      : {
+          formData: {
+            name: '', position: 'M.S. Student', year: '', research_focus: '', email: '',
+            education: '', awards: '', display_order: 99,
+          },
+          newImageAsset: null,
+          existingImageUrl: '',
+        },
+    applyDraft: (nextDraft) => {
+      setFormData(nextDraft.formData);
+      setNewImageAsset(nextDraft.newImageAsset);
+      setExistingImageUrl(nextDraft.existingImageUrl);
+    },
+  });
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value, type } = e.target;
@@ -96,6 +111,7 @@ export function EditMemberPage({ memberId, onBack }: EditMemberPageProps) {
         await createCmsRecord<MemberRecord>('members', finalData);
         setMessage('새 멤버가 성공적으로 추가되었습니다.');
       }
+      await invalidateCmsRecordFamily(queryClient, 'members');
       setTimeout(onBack, 1000); // 1초 후 목록으로 돌아가기
     } catch (error: unknown) {
       setMessage(`오류 발생: ${getErrorMessage(error)}`);
@@ -104,7 +120,17 @@ export function EditMemberPage({ memberId, onBack }: EditMemberPageProps) {
     }
   };
 
-  if (loading) return <p className="text-center p-8">Loading...</p>;
+  if (loading || memberQuery.isLoading) return <p className="text-center p-8">Loading...</p>;
+
+  if (memberId && memberQuery.isError) {
+    return (
+      <CmsEditorLoadError
+        error={memberQuery.error}
+        onRetry={() => void memberQuery.refetch()}
+        onBack={onBack}
+      />
+    );
+  }
 
   return (
     <div>
@@ -113,7 +139,8 @@ export function EditMemberPage({ memberId, onBack }: EditMemberPageProps) {
           <CardTitle>{memberId ? '멤버 정보 수정' : '새 멤버 추가'}</CardTitle>
           <CardDescription>멤버의 상세 정보를 입력해주세요.</CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-4">
+          <CmsDraftConflictAlert hasConflict={hasConflict} onReload={reloadServerDraft} />
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2"><Label>Name</Label><Input name="name" value={formData.name} onChange={handleChange} required /></div>

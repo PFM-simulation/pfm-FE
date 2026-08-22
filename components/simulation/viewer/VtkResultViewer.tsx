@@ -43,6 +43,7 @@ import { Slider } from '@/components/ui/slider';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
+import { isActiveJobStatus, type JobStatus } from '@/lib/api/jobs';
 import { cn } from '@/lib/utils';
 
 import { VtkViewerToolbar } from './VtkViewerToolbar';
@@ -339,6 +340,7 @@ const VTK_TOOL_HELP_CONTENT_EN: typeof VTK_TOOL_HELP_CONTENT = {
 
 export interface VtkResultViewerProps {
   resultId: string;
+  jobStatus: JobStatus | null;
   fieldName: string;
   initialTimestep?: number | null;
   fieldsAvailable: string[];
@@ -2341,6 +2343,7 @@ function VtkToolHelpDialog({
 
 export function VtkResultViewer({
   resultId,
+  jobStatus,
   fieldName,
   initialTimestep = null,
   fieldsAvailable,
@@ -2485,6 +2488,9 @@ export function VtkResultViewer({
     metadataFieldName: electricPotentialMetadataField,
     enabled: cacheFieldName !== null && electricPotentialMetadataField !== null,
     currentOnly: isElectricPotentialField(cacheFieldName),
+    cacheMultiplier: cachePreferences.multiplier,
+    cacheInterval: cachePreferences.interval,
+    metadataPollingEnabled: isActiveJobStatus(jobStatus),
   });
   const { prefetchBufferedTimesteps, setCurrentTimestep, timesteps } = cache;
   const supplementalFieldCache = useVtkSupplementalFieldCache({
@@ -3736,7 +3742,8 @@ export function VtkResultViewer({
                 label={t('simulation2.vtk.refresh')}
                 title={t('simulation2.vtk.refreshMetadata')}
                 onClick={() => {
-                  supplementalFieldCache.resetCache();
+                  cache.retryCurrentTimestep();
+                  supplementalFieldCache.retryCurrentTimestep();
                   void cache.refreshMetadata();
                 }}
                 disabled={cache.metadataPending}

@@ -18,6 +18,7 @@ import {
   type VisualizationSplitMode,
 } from '@/components/simulation/viewer/visualizationSplitLayout';
 import type { ResultDetail, ResultSummary } from '@/lib/api/results';
+import type { JobStatus } from '@/lib/api/jobs';
 import { cn } from '@/lib/utils';
 
 interface ResultWorkspaceProps {
@@ -40,6 +41,7 @@ interface ResultWorkspaceProps {
   onFirstTimestepLoaded?: () => void;
   showVisualization: boolean;
   visualizationResultId: string | null;
+  visualizationJobStatus: JobStatus | null;
   canStopJob: boolean;
   isStopJobDisabled: boolean;
   stopJobButtonTitle: string;
@@ -121,6 +123,7 @@ function ResultWorkspaceHeader({
 
 function ViewerBody({
   resultId,
+  jobStatus,
   fieldName,
   initialTimestep,
   fieldsAvailable,
@@ -138,6 +141,7 @@ function ViewerBody({
   fillContainer = false,
 }: {
   resultId: string | null;
+  jobStatus: JobStatus | null;
   fieldName: string | null;
   initialTimestep?: number | null;
   fieldsAvailable: string[];
@@ -170,6 +174,7 @@ function ViewerBody({
   return (
     <VtkResultViewer
       resultId={resultId}
+      jobStatus={jobStatus}
       fieldName={fieldName}
       initialTimestep={initialTimestep}
       fieldsAvailable={fieldsAvailable}
@@ -219,6 +224,7 @@ export function ResultWorkspace({
   onFirstTimestepLoaded,
   showVisualization,
   visualizationResultId,
+  visualizationJobStatus,
   canStopJob,
   isStopJobDisabled,
   stopJobButtonTitle,
@@ -474,6 +480,7 @@ export function ResultWorkspace({
       >
         <ViewerBody
           resultId={visualizationResultId}
+          jobStatus={visualizationJobStatus}
           fieldName={paneFieldName}
           initialTimestep={visualizationPaneTimesteps[paneIndex] ?? null}
           fieldsAvailable={fieldsAvailable}
