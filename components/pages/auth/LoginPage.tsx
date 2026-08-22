@@ -23,7 +23,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import {
   ApiError,
-  clearTokens,
+  clearAuthSession,
   confirmEmailVerification,
   createAccountRequest,
   getMyAccountRequestStatus,
@@ -297,7 +297,7 @@ export function LoginPage() {
       return;
     }
 
-    clearTokens();
+    clearAuthSession();
     resetEmailVerificationState();
   };
 
@@ -1218,7 +1218,7 @@ export function LoginPage() {
                 className="min-h-11 sm:flex-1"
                 disabled={emailVerificationRequestLoading || emailVerificationConfirmLoading}
                 onClick={() => {
-                  clearTokens();
+                  clearAuthSession();
                   resetEmailVerificationState();
                 }}
               >

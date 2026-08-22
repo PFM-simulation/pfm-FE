@@ -19,6 +19,12 @@ export function isActiveJobStatus(status?: JobStatus | null) {
 export function getAdminActiveJobRefetchInterval(
   statusOrJobs?: JobStatus | JobSummary[] | null,
 ): number | false {
+  // Bootstrap reads must keep retrying until the first server snapshot arrives.
+  // Once data exists, only the contract's active states continue polling.
+  if (statusOrJobs === undefined || statusOrJobs === null) {
+    return ADMIN_ACTIVE_JOB_REFETCH_INTERVAL_MS;
+  }
+
   if (Array.isArray(statusOrJobs)) {
     return statusOrJobs.some(job => isActiveJobStatus(job.status))
       ? ADMIN_ACTIVE_JOB_REFETCH_INTERVAL_MS

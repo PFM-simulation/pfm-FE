@@ -1,13 +1,18 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { getCmsPageContent, updateCmsPageContent } from '@/lib/api/cms';
+import { updateCmsPageContent } from '@/lib/api/cms';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Trash2, Plus } from 'lucide-react';
 import { getErrorMessage, isCmsRecord } from '@/lib/cmsUtils';
+import { invalidateCmsPageFamily, useCmsPageContentQuery } from '@/hooks/useCmsQueries';
+import { useServerDraftReconciliation } from '@/hooks/useServerDraftReconciliation';
+import { CmsDraftConflictAlert } from '@/components/pages/cms/CmsDraftConflictAlert';
+import { CmsEditorLoadError } from '@/components/pages/cms/CmsEditorLoadError';
 // Select 등 사용하지 않는 import 제거 가능
 
 interface EditIntroductionPageFormProps { onBack: () => void; }
@@ -37,19 +42,19 @@ interface IntroductionEditorContent {
 }
 
 export function EditIntroductionPageForm({ onBack }: EditIntroductionPageFormProps) {
+  const queryClient = useQueryClient();
+  const pageQuery = useCmsPageContentQuery<IntroductionEditorContent>('introduction');
   const [content, setContent] = useState<IntroductionEditorContent | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
 
-  useEffect(() => {
-    const fetchContent = async () => {
-      setLoading(true);
-      const data = await getCmsPageContent<IntroductionEditorContent>('introduction');
-      setContent(data || {});
-      setLoading(false);
-    };
-    fetchContent();
-  }, []);
+  const { hasConflict, reloadServerDraft } = useServerDraftReconciliation({
+    scopeKey: 'pages:introduction',
+    snapshot: pageQuery.data,
+    draft: content,
+    toDraft: (data) => data || {},
+    applyDraft: setContent,
+  });
 
   const handleSectionChange = (section: string, field: string, value: unknown) => {
     setContent((prev) => ({
@@ -91,7 +96,8 @@ export function EditIntroductionPageForm({ onBack }: EditIntroductionPageFormPro
     setLoading(true);
     setMessage('');
     try {
-      await updateCmsPageContent('introduction', content);
+      const updatedPage = await updateCmsPageContent('introduction', content);
+      await invalidateCmsPageFamily(queryClient, 'introduction', updatedPage.content);
       setMessage('소개 페이지 콘텐츠가 성공적으로 저장되었습니다.');
       setTimeout(onBack, 1500);
     } catch (err: unknown) {
@@ -101,7 +107,17 @@ export function EditIntroductionPageForm({ onBack }: EditIntroductionPageFormPro
     }
   };
 
-  if (loading) return <p className="text-center p-8">Loading Editor...</p>;
+  if (loading || pageQuery.isLoading) return <p className="text-center p-8">Loading Editor...</p>;
+
+  if (pageQuery.isError) {
+    return (
+      <CmsEditorLoadError
+        error={pageQuery.error}
+        onRetry={() => void pageQuery.refetch()}
+        onBack={onBack}
+      />
+    );
+  }
 
   return (
     <Card>
@@ -109,7 +125,8 @@ export function EditIntroductionPageForm({ onBack }: EditIntroductionPageFormPro
         <CardTitle>Introduction 페이지 수정</CardTitle>
         <CardDescription>페이지의 각 섹션별 내용을 수정합니다.</CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-4">
+        <CmsDraftConflictAlert hasConflict={hasConflict} onReload={reloadServerDraft} />
         <form onSubmit={handleSubmit} className="space-y-6">
           <Accordion type="multiple" defaultValue={['item-1', 'item-2', 'item-3', 'item-4']} className="w-full">
 

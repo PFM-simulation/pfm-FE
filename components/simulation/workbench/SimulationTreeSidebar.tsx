@@ -40,11 +40,14 @@ import {
 } from '@/lib/api/chatSessions';
 import { normalizeApiError } from '@/lib/api/errors';
 import {
+  isActiveJobStatus,
   listSimulationJobs,
   type JobStatus,
   type JobSummary,
 } from '@/lib/api/jobs';
 import {
+  getSimulation,
+  type SimulationDetail,
   type SimulationStatus,
   type SimulationSummary,
 } from '@/lib/api/simulations';
@@ -59,6 +62,8 @@ import { useSimulationList } from '@/components/simulation/sessions/useSimulatio
 import type { ChatSessionNode, JobNode, SimulationNode } from './types';
 
 const JOB_TREE_PAGE_SIZE = 8;
+const NON_CURRENT_JOB_POLL_INTERVAL_MS = 5_000;
+const NON_CURRENT_RECONCILIATION_MAX_ATTEMPTS = 8;
 
 interface SimulationTreeSidebarProps {
   currentSessionId: string | null;
@@ -159,6 +164,7 @@ function buildSessionNodes({
   currentSimulationTitle,
   currentSimulationStatus,
   jobsBySimulationId,
+  simulationSnapshotsById,
 }: {
   sessions: ChatSessionSummary[];
   simulations: SimulationSummary[];
@@ -167,6 +173,7 @@ function buildSessionNodes({
   currentSimulationTitle: string | null;
   currentSimulationStatus: SimulationStatus | null;
   jobsBySimulationId: ReadonlyMap<string, JobNode[]>;
+  simulationSnapshotsById: Readonly<Record<string, SimulationDetail>>;
 }): ChatSessionNode[] {
   const simulationById = new Map(simulations.map(simulation => [simulation.simulationId, simulation]));
   const activeJobs = currentSimulationId
@@ -186,12 +193,20 @@ function buildSessionNodes({
     const simulationJobs = linkedSimulation
       ? jobsBySimulationId.get(linkedSimulation.simulationId) ?? []
       : [];
+    const synchronizedSimulation = linkedSimulation
+      ? simulationSnapshotsById[linkedSimulation.simulationId]
+      : null;
+    const linkedSimulationIsCurrent = linkedSimulation?.simulationId === currentSimulationId;
     const simulation = linkedSimulation
       ? {
           id: linkedSimulation.simulationId,
-          title: linkedSimulation.title,
-          status: linkedSimulation.status,
-          updatedAt: linkedSimulation.updatedAt,
+          title: linkedSimulationIsCurrent && currentSimulationTitle
+            ? currentSimulationTitle
+            : synchronizedSimulation?.title ?? linkedSimulation.title,
+          status: linkedSimulationIsCurrent && currentSimulationStatus
+            ? currentSimulationStatus
+            : synchronizedSimulation?.status ?? linkedSimulation.status,
+          updatedAt: synchronizedSimulation?.updatedAt ?? linkedSimulation.updatedAt,
           jobs: simulationJobs,
         }
       : session.sessionId === currentSessionId
@@ -230,6 +245,7 @@ function SimulationTreeSidebarContent({
   jobResults,
   refreshKey,
   simulationRefreshKey,
+  jobResultRefreshKey,
   actionsDisabled = false,
   currentSessionActionsDisabled = false,
   sessionActionsDisabledIds,
@@ -248,6 +264,13 @@ function SimulationTreeSidebarContent({
   const [expandedSessions, setExpandedSessions] = useState<Set<string>>(() => new Set());
   const [jobPageBySimulationId, setJobPageBySimulationId] = useState<Record<string, number>>({});
   const [jobsBySimulationId, setJobsBySimulationId] = useState<Record<string, JobSummary[]>>({});
+  const [simulationSnapshotsById, setSimulationSnapshotsById] = useState<
+    Record<string, SimulationDetail>
+  >({});
+  const [reconciliationFailuresBySimulationId, setReconciliationFailuresBySimulationId] =
+    useState<Record<string, number>>({});
+  const [terminalReconciliationPendingSimulationIds, setTerminalReconciliationPendingSimulationIds]
+    = useState<Set<string>>(() => new Set());
   const [loadingJobSimulationIds, setLoadingJobSimulationIds] = useState<Set<string>>(
     () => new Set(),
   );
@@ -260,10 +283,21 @@ function SimulationTreeSidebarContent({
   const deleteTriggerRef = useRef<HTMLButtonElement | null>(null);
   const newSessionButtonRef = useRef<HTMLButtonElement | null>(null);
   const jobRequestsBySimulationIdRef = useRef(new Map<string, Promise<void>>());
+  const forceJobReloadSimulationIdsRef = useRef(new Set<string>());
+  const expandedNonCurrentSimulationIdsRef = useRef(new Set<string>());
+  const jobsBySimulationIdRef = useRef(jobsBySimulationId);
   const jobResultsSimulationIdRef = useRef(currentSimulationId);
   const currentSimulationIdRef = useRef(currentSimulationId);
+  const simulationsRef = useRef<SimulationSummary[]>([]);
+  const terminalReconciliationPendingSimulationIdsRef = useRef(
+    terminalReconciliationPendingSimulationIds,
+  );
+  const previousJobResultRefreshKeyRef = useRef(jobResultRefreshKey);
   const isMountedRef = useRef(true);
+  jobsBySimulationIdRef.current = jobsBySimulationId;
   currentSimulationIdRef.current = currentSimulationId;
+  terminalReconciliationPendingSimulationIdsRef.current =
+    terminalReconciliationPendingSimulationIds;
   const {
     visible: sessions,
     total: sessionTotal,
@@ -298,6 +332,7 @@ function SimulationTreeSidebarContent({
     loading: simulationsLoading,
     refresh: refreshSimulations,
   } = useSimulationList({ refreshKey: simulationRefreshKey });
+  simulationsRef.current = simulations;
   const {
     jobs,
     error: jobError,
@@ -316,18 +351,26 @@ function SimulationTreeSidebarContent({
 
   const loadJobsForSimulation = useCallback((
     simulationId: string,
-    { force = false }: { force?: boolean } = {},
+    {
+      force = false,
+      restartReconciliation = false,
+    }: { force?: boolean; restartReconciliation?: boolean } = {},
   ): Promise<void> => {
+    if (restartReconciliation) {
+      setReconciliationFailuresBySimulationId(current => {
+        if (!current[simulationId]) return current;
+        return { ...current, [simulationId]: 0 };
+      });
+    }
     const inFlightRequest = jobRequestsBySimulationIdRef.current.get(simulationId);
     if (inFlightRequest) {
-      return force
-        ? inFlightRequest.then(
-            () => loadJobsForSimulation(simulationId, { force: true }),
-            () => loadJobsForSimulation(simulationId, { force: true }),
-          )
-        : inFlightRequest;
+      if (force) forceJobReloadSimulationIdsRef.current.add(simulationId);
+      return inFlightRequest;
     }
-    if (!force && Object.prototype.hasOwnProperty.call(jobsBySimulationId, simulationId)) {
+    if (
+      !force
+      && Object.prototype.hasOwnProperty.call(jobsBySimulationIdRef.current, simulationId)
+    ) {
       return Promise.resolve();
     }
 
@@ -338,25 +381,146 @@ function SimulationTreeSidebarContent({
       return next;
     });
 
-    const request = listSimulationJobs(simulationId, { sync: false })
-      .then((response) => {
-        if (!isMountedRef.current) return;
-        setJobsBySimulationId(current => ({
-          ...current,
-          [simulationId]: response.items,
-        }));
-      })
-      .catch((error: unknown) => {
-        if (!isMountedRef.current) return;
-        setJobErrorBySimulationId(current => ({
-          ...current,
-          [simulationId]: error instanceof Error
-            ? error.message
-            : '작업 목록을 불러오지 못했습니다.',
-        }));
-      })
+    // The selected Simulation has the page-level WebSocket/polling owner. An
+    // expanded non-current Simulation has no other Lab synchronization owner,
+    // so its local list refresh must request an upstream sync itself.
+    const request = (async () => {
+      let repeat: boolean;
+      do {
+        forceJobReloadSimulationIdsRef.current.delete(simulationId);
+        let synchronizedJobItems: JobSummary[] | null = null;
+        try {
+          const response = await listSimulationJobs(simulationId, { sync: true });
+          synchronizedJobItems = response.items;
+          // Lab sync may also reconcile the owning Simulation status. Read that
+          // canonical parent before publishing a terminal child snapshot so the
+          // two sidebar badges cannot diverge after polling stops.
+          const listSnapshotBeforeDetail = simulationsRef.current.find(
+            simulation => simulation.simulationId === simulationId,
+          );
+          const synchronizedSimulation = await getSimulation(simulationId);
+          if (isMountedRef.current) {
+            const latestListSnapshot = simulationsRef.current.find(
+              simulation => simulation.simulationId === simulationId,
+            );
+            const listUpdatedAt = latestListSnapshot
+              ? Date.parse(latestListSnapshot.updatedAt)
+              : Number.NaN;
+            const detailUpdatedAt = Date.parse(synchronizedSimulation.updatedAt);
+            const listChangedDuringDetail = latestListSnapshot !== listSnapshotBeforeDetail;
+            const detailIsOlderThanList = Number.isFinite(listUpdatedAt)
+              && Number.isFinite(detailUpdatedAt)
+              && (
+                listUpdatedAt > detailUpdatedAt
+                || (
+                  listChangedDuringDetail
+                  && listUpdatedAt === detailUpdatedAt
+                  && (
+                    latestListSnapshot?.title !== synchronizedSimulation.title
+                    || latestListSnapshot.status !== synchronizedSimulation.status
+                  )
+                )
+              );
+            setJobsBySimulationId(current => ({
+              ...current,
+              [simulationId]: response.items,
+            }));
+            setSimulationSnapshotsById(current => {
+              if (detailIsOlderThanList) {
+                if (!current[simulationId]) return current;
+                const next = { ...current };
+                delete next[simulationId];
+                return next;
+              }
+              return {
+                ...current,
+                [simulationId]: synchronizedSimulation,
+              };
+            });
+            setReconciliationFailuresBySimulationId(current => {
+              if (!current[simulationId]) return current;
+              const next = { ...current };
+              delete next[simulationId];
+              return next;
+            });
+            setTerminalReconciliationPendingSimulationIds(current => {
+              if (!current.has(simulationId)) return current;
+              const next = new Set(current);
+              next.delete(simulationId);
+              terminalReconciliationPendingSimulationIdsRef.current = next;
+              return next;
+            });
+            setJobErrorBySimulationId(current => {
+              if (!current[simulationId]) return current;
+              const next = { ...current };
+              delete next[simulationId];
+              return next;
+            });
+          }
+        } catch (error: unknown) {
+          if (isMountedRef.current) {
+            const synchronizedJobsAreActive = synchronizedJobItems?.some(
+              job => isActiveJobStatus(job.status),
+            ) === true;
+            const receivedTerminalCandidate = synchronizedJobItems !== null
+              && !synchronizedJobsAreActive;
+            const cachedJobsAreActive = jobsBySimulationIdRef.current[simulationId]?.some(
+              job => isActiveJobStatus(job.status),
+            ) === true;
+            const wasTerminalReconciliationPending =
+              terminalReconciliationPendingSimulationIdsRef.current.has(simulationId);
+
+            if (receivedTerminalCandidate) {
+              setTerminalReconciliationPendingSimulationIds(current => {
+                if (current.has(simulationId)) return current;
+                const next = new Set(current).add(simulationId);
+                terminalReconciliationPendingSimulationIdsRef.current = next;
+                return next;
+              });
+            } else if (synchronizedJobsAreActive) {
+              setTerminalReconciliationPendingSimulationIds(current => {
+                if (!current.has(simulationId)) return current;
+                const next = new Set(current);
+                next.delete(simulationId);
+                terminalReconciliationPendingSimulationIdsRef.current = next;
+                return next;
+              });
+            }
+
+            const shouldCountBoundedFailure = receivedTerminalCandidate
+              || (
+                synchronizedJobItems === null
+                && (wasTerminalReconciliationPending || !cachedJobsAreActive)
+              );
+            setReconciliationFailuresBySimulationId(current => {
+              if (shouldCountBoundedFailure) {
+                return {
+                  ...current,
+                  [simulationId]: (current[simulationId] ?? 0) + 1,
+                };
+              }
+              if (!current[simulationId]) return current;
+              const next = { ...current };
+              delete next[simulationId];
+              return next;
+            });
+            setJobErrorBySimulationId(current => ({
+              ...current,
+              [simulationId]: error instanceof Error
+                ? error.message
+                : '작업 목록을 불러오지 못했습니다.',
+            }));
+          }
+        }
+
+        repeat = isMountedRef.current
+          && expandedNonCurrentSimulationIdsRef.current.has(simulationId)
+          && forceJobReloadSimulationIdsRef.current.delete(simulationId);
+      } while (repeat);
+    })()
       .finally(() => {
         jobRequestsBySimulationIdRef.current.delete(simulationId);
+        forceJobReloadSimulationIdsRef.current.delete(simulationId);
         if (!isMountedRef.current) return;
         setLoadingJobSimulationIds(current => {
           const next = new Set(current);
@@ -367,7 +531,7 @@ function SimulationTreeSidebarContent({
     jobRequestsBySimulationIdRef.current.set(simulationId, request);
 
     return request;
-  }, [jobsBySimulationId]);
+  }, []);
 
   const cancelJobForSimulation = useCallback(async (
     jobId: string,
@@ -378,7 +542,10 @@ function SimulationTreeSidebarContent({
       cancelled === false
       || simulationId === currentSimulationIdRef.current
     ) return;
-    await loadJobsForSimulation(simulationId, { force: true });
+    await loadJobsForSimulation(simulationId, {
+      force: true,
+      restartReconciliation: true,
+    });
   }, [loadJobsForSimulation, onCancelJob]);
 
   const renameJobForSimulation = useCallback(async (
@@ -409,7 +576,10 @@ function SimulationTreeSidebarContent({
       return;
     }
 
-    await loadJobsForSimulation(simulationId, { force: true });
+    await loadJobsForSimulation(simulationId, {
+      force: true,
+      restartReconciliation: true,
+    });
   }, [loadJobsForSimulation, onRenameJob, refreshJobsAfterMutation]);
 
   useEffect(() => {
@@ -439,9 +609,12 @@ function SimulationTreeSidebarContent({
           simulationJobs.map(toJobNode),
         ]),
       );
+      if (currentSimulationId && jobs !== null) {
+        nodesBySimulationId.set(currentSimulationId, jobs.map(toJobNode));
+      }
       return nodesBySimulationId;
     },
-    [jobsBySimulationId],
+    [currentSimulationId, jobs, jobsBySimulationId],
   );
   const activeJobs = useMemo(
     () => (
@@ -460,6 +633,7 @@ function SimulationTreeSidebarContent({
       currentSimulationTitle,
       currentSimulationStatus,
       jobsBySimulationId: jobNodesBySimulationId,
+      simulationSnapshotsById,
     }),
     [
       currentSessionId,
@@ -468,13 +642,154 @@ function SimulationTreeSidebarContent({
       currentSimulationTitle,
       jobNodesBySimulationId,
       displayedSessions,
+      simulationSnapshotsById,
       simulations,
     ],
   );
+
+  useEffect(() => {
+    if (simulations.length === 0) return;
+    const simulationById = new Map(
+      simulations.map(simulation => [simulation.simulationId, simulation]),
+    );
+    setSimulationSnapshotsById(current => {
+      let didChange = false;
+      const next = { ...current };
+      Object.entries(current).forEach(([simulationId, snapshot]) => {
+        const listSnapshot = simulationById.get(simulationId);
+        if (!listSnapshot) return;
+        const listIsSame = listSnapshot.title === snapshot.title
+          && listSnapshot.status === snapshot.status;
+        const listUpdatedAt = Date.parse(listSnapshot.updatedAt);
+        const detailUpdatedAt = Date.parse(snapshot.updatedAt);
+        const listIsNewer = Number.isFinite(listUpdatedAt)
+          && Number.isFinite(detailUpdatedAt)
+          && listUpdatedAt > detailUpdatedAt;
+        if (!listIsSame && !listIsNewer) return;
+        delete next[simulationId];
+        didChange = true;
+      });
+      return didChange ? next : current;
+    });
+  }, [simulations]);
   const sessionSummaryById = useMemo(
     () => new Map(displayedSessions.map(session => [session.sessionId, session])),
     [displayedSessions],
   );
+  const expandedNonCurrentSimulationIds = useMemo(
+    () => Array.from(new Set(
+      nodes.flatMap((node) => (
+        expandedSessions.has(node.id)
+        && node.simulation
+        && node.simulation.id !== currentSimulationId
+          ? [node.simulation.id]
+          : []
+      )),
+    )),
+    [currentSimulationId, expandedSessions, nodes],
+  );
+  const activeExpandedNonCurrentSimulationIds = useMemo(
+    () => expandedNonCurrentSimulationIds.filter((simulationId) => {
+      const simulationJobs = jobsBySimulationId[simulationId];
+      const hasActiveJob = simulationJobs?.some(job => isActiveJobStatus(job.status)) === true;
+      const terminalReconciliationPending =
+        terminalReconciliationPendingSimulationIds.has(simulationId);
+      const reconciliationAttempts = reconciliationFailuresBySimulationId[simulationId] ?? 0;
+      if (terminalReconciliationPending) {
+        return reconciliationAttempts < NON_CURRENT_RECONCILIATION_MAX_ATTEMPTS;
+      }
+      if (hasActiveJob) return true;
+      const hasUnreconciledError = Boolean(jobErrorBySimulationId[simulationId]);
+      if (simulationJobs === undefined || hasUnreconciledError) {
+        return reconciliationAttempts < NON_CURRENT_RECONCILIATION_MAX_ATTEMPTS;
+      }
+      return false;
+    }),
+    [
+      expandedNonCurrentSimulationIds,
+      jobErrorBySimulationId,
+      jobsBySimulationId,
+      reconciliationFailuresBySimulationId,
+      terminalReconciliationPendingSimulationIds,
+    ],
+  );
+  expandedNonCurrentSimulationIdsRef.current = new Set(expandedNonCurrentSimulationIds);
+
+  useEffect(() => {
+    if (expandedNonCurrentSimulationIds.length === 0) return;
+
+    const refreshExpandedNonCurrentJobs = () => {
+      if (document.visibilityState !== 'visible') return;
+      expandedNonCurrentSimulationIds.forEach((simulationId) => {
+        void loadJobsForSimulation(simulationId, {
+          force: true,
+          restartReconciliation: true,
+        });
+      });
+    };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') refreshExpandedNonCurrentJobs();
+    };
+
+    window.addEventListener('focus', refreshExpandedNonCurrentJobs);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      window.removeEventListener('focus', refreshExpandedNonCurrentJobs);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [expandedNonCurrentSimulationIds, loadJobsForSimulation]);
+
+  useEffect(() => {
+    if (activeExpandedNonCurrentSimulationIds.length === 0) return;
+
+    let cancelled = false;
+    let timeout: number | null = null;
+    const pollAfterPreviousCompletion = async () => {
+      if (document.visibilityState === 'visible') {
+        await Promise.all(activeExpandedNonCurrentSimulationIds.map(
+          simulationId => loadJobsForSimulation(simulationId, { force: true }),
+        ));
+      }
+      if (!cancelled) {
+        timeout = window.setTimeout(
+          () => void pollAfterPreviousCompletion(),
+          NON_CURRENT_JOB_POLL_INTERVAL_MS,
+        );
+      }
+    };
+    timeout = window.setTimeout(
+      () => void pollAfterPreviousCompletion(),
+      NON_CURRENT_JOB_POLL_INTERVAL_MS,
+    );
+
+    return () => {
+      cancelled = true;
+      if (timeout !== null) window.clearTimeout(timeout);
+    };
+  }, [activeExpandedNonCurrentSimulationIds, loadJobsForSimulation]);
+
+  useEffect(() => {
+    if (previousJobResultRefreshKeyRef.current === jobResultRefreshKey) return;
+    previousJobResultRefreshKeyRef.current = jobResultRefreshKey;
+    nodes.forEach(node => {
+      if (
+        expandedSessions.has(node.id)
+        && node.simulation
+        && node.simulation.id !== currentSimulationId
+      ) {
+        void loadJobsForSimulation(node.simulation.id, {
+          force: true,
+          restartReconciliation: true,
+        });
+      }
+    });
+  }, [
+    currentSimulationId,
+    expandedSessions,
+    jobResultRefreshKey,
+    loadJobsForSimulation,
+    nodes,
+  ]);
 
   useEffect(() => {
     if (currentSessionId) {
@@ -505,7 +820,12 @@ function SimulationTreeSidebarContent({
     // the Sidebar's non-current loader here would race that hook's mount effect.
     if (node.simulation.id === currentSimulationId) return;
 
-    void loadJobsForSimulation(node.simulation.id);
+    // Re-expansion is an explicit freshness boundary. Even a cached terminal
+    // Job may have been corrected by Result-domain reconciliation while hidden.
+    void loadJobsForSimulation(node.simulation.id, {
+      force: true,
+      restartReconciliation: true,
+    });
   };
   const refreshAll = () => {
     refreshCurrentPage();
@@ -517,7 +837,10 @@ function SimulationTreeSidebarContent({
         && node.simulation
         && node.simulation.id !== currentSimulationId
       ) {
-        void loadJobsForSimulation(node.simulation.id, { force: true });
+        void loadJobsForSimulation(node.simulation.id, {
+          force: true,
+          restartReconciliation: true,
+        });
       }
     });
   };

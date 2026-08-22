@@ -1,15 +1,15 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Card, CardContent, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { ScrollAnimation } from '@/components/public-site/ScrollAnimation';
 import { MemberDetailModal } from '@/components/public-site/MemberDetailModal';
 import { Mail, GraduationCap, Calendar } from 'lucide-react';
-import { collectAllCmsRecords } from '@/lib/api/cms';
 import { useLanguage } from '@/components/providers/LanguageProvider'; // 1. import 추가
 import { CmsImage } from '@/components/cms/CmsImage';
 import { getCmsMediaUrl } from '@/lib/cmsUtils';
+import { useAllCmsRecordsQuery } from '@/hooks/useCmsQueries';
 
 interface Member {
   id: number;
@@ -28,8 +28,11 @@ interface Member {
 export function MembersPage() {
   const { t } = useLanguage(); // 2. useLanguage 훅 사용
   const [selectedMember, setSelectedMember] = useState<Member | null>(null);
-  const [members, setMembers] = useState<Member[]>([]);
-  const [loading, setLoading] = useState(true);
+  const membersQuery = useAllCmsRecordsQuery<Member>('members');
+  const members = useMemo(
+    () => [...(membersQuery.data ?? [])].sort((a, b) => (a.display_order ?? 99) - (b.display_order ?? 99)),
+    [membersQuery.data],
+  );
   const [activeFilter, setActiveFilter] = useState<string | null>(null);
   const renderResearchFocus = (focus: string) => {
     const topics = focus.split(' / ').map(t => t.trim());
@@ -44,20 +47,6 @@ export function MembersPage() {
       </span>
     );
   };
-
-  useEffect(() => {
-    const fetchMembers = async () => {
-      setLoading(true);
-      try {
-        const data = await collectAllCmsRecords<Member>('members');
-        setMembers(data.sort((a, b) => (a.display_order ?? 99) - (b.display_order ?? 99)));
-      } catch (error) {
-        console.error("Error fetching members:", error);
-      }
-      setLoading(false);
-    };
-    fetchMembers();
-  }, []);
 
   const getPositionColor = (position: string) => {
     if (position.includes('Research Professor')) return 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900 dark:text-indigo-300';
@@ -91,7 +80,7 @@ export function MembersPage() {
     ? memberGroups.filter(group => group.members.some(member => member.position === activeFilter))
     : memberGroups;
 
-  if (loading) return <p className="text-center p-12">Loading members...</p>;
+  if (membersQuery.isLoading) return <p className="text-center p-12">Loading members...</p>;
 
   return (
     <>

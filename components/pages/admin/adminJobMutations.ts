@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 
 import { useToast } from '@/hooks/use-toast';
 import { formatApiError } from '@/lib/api/errors';
@@ -6,14 +6,173 @@ import {
   buildAdminQueryKeys,
   cancelJob,
   getJob,
+  getSimulation,
   listJobEvents,
+  listSimulationJobs,
+  listSimulationResults,
+  type JobDetail,
+  type JobStatus,
+  type ResultSummary,
 } from '@/lib/api/admin';
 
 const ADMIN_CACHE_ONLY_SYNC = { sync: false } as const;
 const ADMIN_LAB_SYNC = { sync: true } as const;
 
+type AdminSimulationResultsSnapshot = { items: ResultSummary[] };
+
+const resultSnapshotReadTailsByClient = new WeakMap<
+  QueryClient,
+  Map<string, Promise<void>>
+>();
+
+async function fetchFreshAdminQuery<T>(
+  queryClient: QueryClient,
+  queryKey: readonly unknown[],
+  queryFn: () => Promise<T>,
+): Promise<T> {
+  await queryClient.cancelQueries({ queryKey, exact: true });
+  return queryClient.fetchQuery({ queryKey, queryFn, staleTime: 0, retry: false });
+}
+
+/** A simulation has one Result-list owner even when multiple terminal Jobs converge together. */
+export function readAdminSimulationResultsSnapshot(
+  queryClient: QueryClient,
+  simulationId: string,
+): Promise<AdminSimulationResultsSnapshot> {
+  let clientTails = resultSnapshotReadTailsByClient.get(queryClient);
+  if (!clientTails) {
+    clientTails = new Map();
+    resultSnapshotReadTailsByClient.set(queryClient, clientTails);
+  }
+
+  const previousTail = clientTails.get(simulationId);
+  const queryKey = buildAdminQueryKeys.simulationResults(simulationId);
+  // A terminal Job's events/detail synchronization is completed before this
+  // function is called. Never reuse a Result request that started before that
+  // boundary: wait for it, then issue a new read. Otherwise failed/cancelled
+  // Jobs can stop reconciliation with a parent Simulation snapshot that only
+  // an earlier Result-domain request observed.
+  const read = (async () => {
+    if (previousTail) await previousTail;
+    return fetchFreshAdminQuery(
+      queryClient,
+      queryKey,
+      () => listSimulationResults(simulationId),
+    );
+  })();
+  const tail = read.then(() => undefined, () => undefined);
+  clientTails.set(simulationId, tail);
+  const cleanup = () => {
+    if (clientTails?.get(simulationId) === tail) clientTails.delete(simulationId);
+  };
+  void tail.then(cleanup);
+  return read;
+}
+
+export interface AdminTerminalReconciliationResult {
+  status: JobStatus | null;
+  resultMaterialized: boolean;
+}
+
 interface UseSyncAdminJobMutationOptions {
   selectedSimulationId: string;
+}
+
+interface InvalidateAdminJobResourcesOptions {
+  jobId?: string;
+  includeJobSnapshot?: boolean;
+}
+
+/** Keep every mounted consumer of a job transition on the same server snapshot. */
+export async function invalidateAdminJobResources(
+  queryClient: QueryClient,
+  simulationId: string,
+  {
+    jobId,
+    includeJobSnapshot = true,
+  }: InvalidateAdminJobResourcesOptions = {},
+) {
+  const invalidations = [
+    queryClient.invalidateQueries({ queryKey: buildAdminQueryKeys.simulationsRoot() }),
+    queryClient.invalidateQueries({ queryKey: buildAdminQueryKeys.jobs(simulationId) }),
+    queryClient.invalidateQueries({ queryKey: buildAdminQueryKeys.resultsRoot() }),
+  ];
+
+  if (jobId && includeJobSnapshot) {
+    invalidations.push(
+      queryClient.invalidateQueries({ queryKey: buildAdminQueryKeys.job(jobId) }),
+    );
+  }
+
+  await Promise.all(invalidations);
+}
+
+/**
+ * Result synchronization may correct both the Job and its parent Simulation.
+ * Preserve the backend contract order: Lab-synced events, cache-only Job detail,
+ * then the owning simulation/job/result snapshots.
+ */
+export async function reconcileAdminTerminalJob(
+  queryClient: QueryClient,
+  jobId: string,
+  simulationId: string,
+): Promise<AdminTerminalReconciliationResult> {
+  const eventsKey = buildAdminQueryKeys.jobEvents(jobId);
+  await fetchFreshAdminQuery(
+    queryClient,
+    eventsKey,
+    () => listJobEvents(jobId, ADMIN_LAB_SYNC),
+  );
+
+  const jobDetailKey = buildAdminQueryKeys.jobDetail(jobId);
+  const jobDetail = await fetchFreshAdminQuery(
+    queryClient,
+    jobDetailKey,
+    () => getJob(jobId, ADMIN_CACHE_ONLY_SYNC),
+  );
+  const canonicalSimulationId = jobDetail.simulationId || simulationId;
+
+  // The Result-domain read may materialize a Result and correct both the Job
+  // and its parent Simulation. It must finish before either snapshot is read
+  // again, otherwise a pre-correction Job/list response can become the final
+  // cache value after terminal polling has already stopped.
+  const results = await readAdminSimulationResultsSnapshot(
+    queryClient,
+    canonicalSimulationId,
+  );
+  const canonicalJobDetail = await fetchFreshAdminQuery(
+    queryClient,
+    jobDetailKey,
+    () => getJob(jobId, ADMIN_CACHE_ONLY_SYNC),
+  );
+  const correctedSimulationId = canonicalJobDetail.simulationId || canonicalSimulationId;
+
+  await Promise.all([
+    fetchFreshAdminQuery(
+      queryClient,
+      buildAdminQueryKeys.simulationDetail(correctedSimulationId),
+      () => getSimulation(correctedSimulationId),
+    ),
+    fetchFreshAdminQuery(
+      queryClient,
+      buildAdminQueryKeys.jobs(correctedSimulationId),
+      () => listSimulationJobs(correctedSimulationId, ADMIN_CACHE_ONLY_SYNC),
+    ),
+  ]);
+  await Promise.all([
+    queryClient.invalidateQueries({
+      queryKey: buildAdminQueryKeys.simulationsListRoot(),
+    }),
+    queryClient.invalidateQueries({
+      queryKey: buildAdminQueryKeys.resultsRoot(),
+      predicate: query => query.queryKey[3] !== 'bySimulation',
+    }),
+  ]);
+
+  return {
+    status: canonicalJobDetail.status,
+    resultMaterialized: results.items.some(result => result.jobId === jobId),
+  };
 }
 
 export function useSyncAdminJobMutation({
@@ -32,17 +191,13 @@ export function useSyncAdminJobMutation({
     },
     onSuccess: async ({ jobId, jobDetail, jobEvents }) => {
       const simulationId = jobDetail.simulationId || selectedSimulationId;
-      queryClient.setQueryData(buildAdminQueryKeys.jobDetail(jobId, ADMIN_CACHE_ONLY_SYNC), jobDetail);
-      queryClient.setQueryData(buildAdminQueryKeys.jobEvents(jobId, ADMIN_CACHE_ONLY_SYNC), jobEvents);
+      queryClient.setQueryData(buildAdminQueryKeys.jobDetail(jobId), jobDetail);
+      queryClient.setQueryData(buildAdminQueryKeys.jobEvents(jobId), jobEvents);
       toast({ title: 'Job synchronized with Lab' });
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: buildAdminQueryKeys.jobs(simulationId, ADMIN_CACHE_ONLY_SYNC),
-        }),
-        queryClient.invalidateQueries({
-          queryKey: buildAdminQueryKeys.simulationDetail(simulationId),
-        }),
-      ]);
+      await invalidateAdminJobResources(queryClient, simulationId, {
+        jobId,
+        includeJobSnapshot: false,
+      });
     },
     onError: (error) => {
       toast({
@@ -67,8 +222,23 @@ export function useCancelAdminJobMutation({
   const { toast } = useToast();
 
   return useMutation({
-    mutationFn: cancelJob,
-    onSuccess: async (data, jobId) => {
+    mutationFn: async (jobId: string) => {
+      const jobDetail = await fetchFreshAdminQuery<JobDetail>(
+        queryClient,
+        buildAdminQueryKeys.jobDetail(jobId, ADMIN_CACHE_ONLY_SYNC),
+        () => getJob(jobId, ADMIN_CACHE_ONLY_SYNC),
+      );
+      if (jobDetail.simulationId !== selectedSimulationId) {
+        throw new Error('The selected Job does not belong to the selected Simulation.');
+      }
+
+      return {
+        data: await cancelJob(jobId),
+        jobDetail,
+        jobId,
+      };
+    },
+    onSuccess: async ({ data, jobDetail, jobId }) => {
       // stop_pending 은 Lab 의 종료 확인을 기다리는 상태라 즉시 취소 완료와 구분해 안내한다.
       toast({
         title: data.status === 'stop_pending'
@@ -76,23 +246,7 @@ export function useCancelAdminJobMutation({
           : 'Job cancellation requested',
       });
       onCancelled();
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: buildAdminQueryKeys.jobs(selectedSimulationId, ADMIN_CACHE_ONLY_SYNC),
-        }),
-        queryClient.invalidateQueries({
-          queryKey: buildAdminQueryKeys.jobDetail(jobId, ADMIN_CACHE_ONLY_SYNC),
-        }),
-        queryClient.invalidateQueries({
-          queryKey: buildAdminQueryKeys.jobEvents(jobId, ADMIN_CACHE_ONLY_SYNC),
-        }),
-        queryClient.invalidateQueries({
-          queryKey: buildAdminQueryKeys.simulationDetail(selectedSimulationId),
-        }),
-        queryClient.invalidateQueries({
-          queryKey: buildAdminQueryKeys.simulationResults(selectedSimulationId),
-        }),
-      ]);
+      await invalidateAdminJobResources(queryClient, jobDetail.simulationId, { jobId });
     },
     onError: (error) => {
       toast({

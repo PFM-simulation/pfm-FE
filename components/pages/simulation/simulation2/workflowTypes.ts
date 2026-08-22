@@ -19,6 +19,11 @@ export type {
   ManualSimulationAlloyType,
 } from '@/lib/api/simulations';
 export type VisualizationAvailability = 'checking' | 'available' | 'unavailable' | 'error';
+export interface ResultAvailabilityRefresh {
+  visualizableResultId: string | null;
+  materialized: boolean;
+  succeeded: boolean;
+}
 export type BackendAction = 'cancel-job' | 'open-viz' | 'close-viz' | 'resync-viz';
 
 export type VisualizationPreparationPhase =

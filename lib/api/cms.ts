@@ -103,6 +103,29 @@ export interface ListCmsResourceParams {
   active?: boolean;
 }
 
+export const buildCmsQueryKeys = {
+  root: ['pfm', 'v2', 'cms'] as const,
+  pagesRoot: () => ['pfm', 'v2', 'cms', 'pages'] as const,
+  pages: () => ['pfm', 'v2', 'cms', 'pages', 'list'] as const,
+  page: (pageKey: string) => ['pfm', 'v2', 'cms', 'pages', pageKey] as const,
+  recordsRoot: (resourceName: CmsResourceName) =>
+    ['pfm', 'v2', 'cms', 'records', resourceName] as const,
+  records: (resourceName: CmsResourceName, params: ListCmsResourceParams = {}) =>
+    ['pfm', 'v2', 'cms', 'records', resourceName, 'list', 'page', params] as const,
+  allRecords: (
+    resourceName: CmsResourceName,
+    params: Omit<ListCmsResourceParams, 'page' | 'size'> = {},
+  ) => ['pfm', 'v2', 'cms', 'records', resourceName, 'list', 'all', params] as const,
+  record: (resourceName: CmsResourceName, contentId: number | string) =>
+    ['pfm', 'v2', 'cms', 'records', resourceName, 'detail', String(contentId)] as const,
+  assetsRoot: () => ['pfm', 'v2', 'cms', 'assets'] as const,
+  assetsListRoot: () => ['pfm', 'v2', 'cms', 'assets', 'list'] as const,
+  allAssets: (params: Omit<ListCmsAssetParams, 'page' | 'size'> = {}) =>
+    ['pfm', 'v2', 'cms', 'assets', 'list', 'all', params] as const,
+  asset: (assetId: number | string) =>
+    ['pfm', 'v2', 'cms', 'assets', 'detail', String(assetId)] as const,
+};
+
 const DEFAULT_COLLECT_PAGE_SIZE = 100;
 const DEFAULT_ASSET_COLLECT_PAGE_SIZE = 200;
 const LEGACY_CMS_MEDIA_FIELD_NAMES = new Set(['image_url', 'thumbnail_url', 'attachments']);
@@ -137,6 +160,7 @@ function omitLegacyCmsMediaFields<TData extends object>(data: TData): TData {
 export async function listCmsResources<TData extends object = CmsData>(
   resourceName: CmsResourceName,
   params: ListCmsResourceParams = {},
+  signal?: AbortSignal,
 ): Promise<CmsListDto<TData>> {
   const response = await publicApiRequest<CmsListDto<TData>>(
     withQuery(`/api/v1/cms/${encodePathSegment(resourceName)}`, {
@@ -144,6 +168,7 @@ export async function listCmsResources<TData extends object = CmsData>(
       size: params.size,
       active: params.active,
     }),
+    { signal },
   );
 
   return response;
@@ -152,8 +177,9 @@ export async function listCmsResources<TData extends object = CmsData>(
 export async function listCmsRecords<TData extends object = CmsData>(
   resourceName: CmsResourceName,
   params: ListCmsResourceParams = {},
+  signal?: AbortSignal,
 ): Promise<CmsRecordList<TData>> {
-  const response = await listCmsResources<TData>(resourceName, params);
+  const response = await listCmsResources<TData>(resourceName, params, signal);
 
   return {
     ...response,
@@ -164,12 +190,13 @@ export async function listCmsRecords<TData extends object = CmsData>(
 export async function collectAllCmsRecords<TData extends object = CmsData>(
   resourceName: CmsResourceName,
   params: Omit<ListCmsResourceParams, 'page' | 'size'> = {},
+  signal?: AbortSignal,
 ): Promise<CmsRecord<TData>[]> {
   const firstPage = await listCmsRecords<TData>(resourceName, {
     ...params,
     page: 1,
     size: DEFAULT_COLLECT_PAGE_SIZE,
-  });
+  }, signal);
   const collected = [...firstPage.items];
   const pageSize =
     Number.isFinite(firstPage.size) && firstPage.size > 0
@@ -186,7 +213,7 @@ export async function collectAllCmsRecords<TData extends object = CmsData>(
       ...params,
       page,
       size: pageSize,
-    });
+    }, signal);
     collected.push(...response.items);
   }
 
@@ -196,9 +223,11 @@ export async function collectAllCmsRecords<TData extends object = CmsData>(
 export async function getCmsRecord<TData extends object = CmsData>(
   resourceName: CmsResourceName,
   contentId: number | string,
+  signal?: AbortSignal,
 ): Promise<CmsContentDto<TData>> {
   const response = await publicApiRequest<CmsContentDto<TData>>(
     `/api/v1/cms/${encodePathSegment(resourceName)}/${encodePathSegment(String(contentId))}`,
+    { signal },
   );
 
   return response;
@@ -207,25 +236,29 @@ export async function getCmsRecord<TData extends object = CmsData>(
 export async function getCmsRecordData<TData extends object = CmsData>(
   resourceName: CmsResourceName,
   contentId: number | string,
+  signal?: AbortSignal,
 ): Promise<CmsRecord<TData>> {
-  const response = await getCmsRecord<TData>(resourceName, contentId);
+  const response = await getCmsRecord<TData>(resourceName, contentId, signal);
 
   return toCmsRecord(response);
 }
 
-export function listCmsPages<TContent extends object = CmsData>(): Promise<
+export function listCmsPages<TContent extends object = CmsData>(signal?: AbortSignal): Promise<
   Array<CmsPageDto<TContent>>
 > {
   return publicApiRequest<Array<CmsPageDto<TContent>> | CmsPageListDto<TContent>>(
     '/api/v1/cms/pages',
+    { signal },
   ).then(normalizeCmsPageList);
 }
 
 export async function getCmsPage<TContent extends object = CmsData>(
   pageKey: string,
+  signal?: AbortSignal,
 ): Promise<CmsPageDto<TContent>> {
   const response = await publicApiRequest<CmsPageDto<TContent>>(
     `/api/v1/cms/pages/${encodePathSegment(pageKey)}`,
+    { signal },
   );
 
   return response;
@@ -233,8 +266,9 @@ export async function getCmsPage<TContent extends object = CmsData>(
 
 export async function getCmsPageContent<TContent extends object = CmsData>(
   pageKey: string,
+  signal?: AbortSignal,
 ): Promise<TContent | null> {
-  const response = await getCmsPage<TContent>(pageKey);
+  const response = await getCmsPage<TContent>(pageKey, signal);
 
   return response.content ?? null;
 }
@@ -297,6 +331,7 @@ export function deleteCmsRecord(
 
 export function listCmsAssets(
   params: ListCmsAssetParams = {},
+  signal?: AbortSignal,
 ): Promise<CmsAssetListDto> {
   return apiRequest<CmsAssetListDto>(
     withQuery('/api/v1/admin/cms/assets', {
@@ -306,17 +341,19 @@ export function listCmsAssets(
       path: params.path,
       contentTypePrefix: params.contentTypePrefix,
     }),
+    { signal },
   );
 }
 
 export async function collectAllCmsAssets(
   params: Omit<ListCmsAssetParams, 'page' | 'size'> = {},
+  signal?: AbortSignal,
 ): Promise<CmsAssetDto[]> {
   const firstPage = await listCmsAssets({
     ...params,
     page: 1,
     size: DEFAULT_ASSET_COLLECT_PAGE_SIZE,
-  });
+  }, signal);
   const collected = [...firstPage.items];
   const pageSize =
     Number.isFinite(firstPage.size) && firstPage.size > 0
@@ -333,7 +370,7 @@ export async function collectAllCmsAssets(
       ...params,
       page,
       size: pageSize,
-    });
+    }, signal);
     collected.push(...response.items);
   }
 
