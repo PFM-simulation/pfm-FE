@@ -50,7 +50,6 @@ interface UseJobMonitorSessionOptions {
   jobStatus: JobStatus | null;
   statusLabels: Record<string, string>;
   setWorkflow: Dispatch<SetStateAction<WorkflowState>>;
-  setIsLoading: (loading: boolean) => void;
   refreshVisualizationAvailability: (
     simulationId: string,
     opts?: {
@@ -83,7 +82,6 @@ export function useJobMonitorSession({
   jobStatus,
   statusLabels,
   setWorkflow,
-  setIsLoading,
   refreshVisualizationAvailability,
   refreshSimulationStatus,
   refreshSimulationListForTerminalJob,
@@ -187,6 +185,7 @@ export function useJobMonitorSession({
 
       setWorkflow(prev => {
         if (!isCurrentJobMonitorToken(token)) return prev;
+        if (token && prev.simulationId !== token.simulationId) return prev;
         const isNewJob = prev.jobId !== nextJobId;
         const previousJobStatus = isNewJob ? null : prev.jobStatus;
         const newJobStatus = getStableJobStatus(previousJobStatus, data.status);
@@ -240,16 +239,16 @@ export function useJobMonitorSession({
 
       if (consecutiveFailures >= JOB_POLL_FAILURE_NOTICE_THRESHOLD) {
         const pollingError = createJobPollingFailureError(err, consecutiveFailures);
-        setWorkflow(prev => (
-          isCurrentJobMonitorToken(token)
-            ? {
-                ...prev,
-                error: pollingError.message,
-                errorDetails: pollingError,
-                currentStep: '작업 상태 확인 재시도 중',
-              }
-            : prev
-        ));
+        setWorkflow(prev => {
+          if (!isCurrentJobMonitorToken(token)) return prev;
+          if (token && prev.simulationId !== token.simulationId) return prev;
+          return {
+            ...prev,
+            error: pollingError.message,
+            errorDetails: pollingError,
+            currentStep: '작업 상태 확인 재시도 중',
+          };
+        });
       }
 
       return null;
@@ -262,11 +261,11 @@ export function useJobMonitorSession({
     try {
       const data = await listJobEvents(nextJobId, JOB_EVENTS_REALTIME_SYNC, { timeoutMs: JOB_POLL_REQUEST_TIMEOUT_MS });
       if (!isCurrentJobMonitorToken(token)) return;
-      setWorkflow(prev => (
-        isCurrentJobMonitorToken(token)
-          ? { ...prev, events: data.items || [] }
-          : prev
-      ));
+      setWorkflow(prev => {
+        if (!isCurrentJobMonitorToken(token)) return prev;
+        if (token && prev.simulationId !== token.simulationId) return prev;
+        return { ...prev, events: data.items || [] };
+      });
     } catch {
       // Job detail remains the status source when event synchronization is temporarily unavailable.
     }
@@ -340,7 +339,6 @@ export function useJobMonitorSession({
       if (isTerminalJobStatus(snapshot.status)) {
         if ((snapshot.status === 'completed' || snapshot.status === 'cancelled') && !snapshot.resultId) {
           terminalAvailabilityChecksRef.current += 1;
-          setIsLoading(false);
           if (terminalAvailabilityChecksRef.current < 5) {
             if (terminalAvailabilityTimeoutRef.current) {
               clearTimeout(terminalAvailabilityTimeoutRef.current);
@@ -355,7 +353,6 @@ export function useJobMonitorSession({
 
         stopJobPolling();
         stopJobMonitorWebSocket();
-        setIsLoading(false);
         invalidateJobMonitorToken(token);
       }
     } finally {
@@ -378,7 +375,6 @@ export function useJobMonitorSession({
     invalidateJobMonitorToken,
     isCurrentJobMonitorToken,
     refreshJobMonitorSnapshot,
-    setIsLoading,
     stopJobMonitorWebSocket,
     stopJobPolling,
   ]);

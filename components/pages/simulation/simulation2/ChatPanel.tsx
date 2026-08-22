@@ -53,6 +53,8 @@ interface ChatPanelProps {
   displayNickname: string;
   examplePrompts: string[];
   isMessagePending: boolean;
+  isSendBlocked: boolean;
+  sendBlockedReason?: string | null;
   isAwaitingAssistantResponse: boolean;
   chatSessionId: string | null;
   input: string;
@@ -360,8 +362,9 @@ function EmptyChatState({
   displayNickname,
   examplePrompts,
   isMessagePending,
+  isSendBlocked,
   onSendMessage,
-}: Pick<ChatPanelProps, 'displayNickname' | 'examplePrompts' | 'isMessagePending' | 'onSendMessage'>) {
+}: Pick<ChatPanelProps, 'displayNickname' | 'examplePrompts' | 'isMessagePending' | 'isSendBlocked' | 'onSendMessage'>) {
   const { t } = useOptionalLanguage();
 
   return (
@@ -384,7 +387,7 @@ function EmptyChatState({
             size="sm"
             className="h-auto min-h-11 justify-start whitespace-normal rounded-[var(--pfm-radius-control,0.5rem)] border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface,#fff)] px-3 py-2 text-left text-[13px] leading-relaxed hover:bg-[var(--pfm-primary-soft,#eff6ff)]"
             onClick={() => void onSendMessage(prompt)}
-            disabled={isMessagePending}
+            disabled={isMessagePending || isSendBlocked}
           >
             {prompt}
           </Button>
@@ -569,6 +572,13 @@ function ChatMessages({
                   </Button>
                 </div>
               )}
+              {message.role === 'user'
+                && message.deliveryStatus === 'sent'
+                && message.deliveryError && (
+                <p className="mt-2 border-t border-white/30 pt-2 text-xs text-white/90" role="alert">
+                  {message.deliveryError}
+                </p>
+              )}
             </div>
             {message.role === 'user' && (
               <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-[var(--pfm-primary,#1d4ed8)]">
@@ -602,9 +612,10 @@ function ChatInput({
   isActive,
   input,
   isMessagePending,
+  isSendBlocked,
   onInputChange,
   onSendMessage,
-}: Pick<ChatPanelProps, 'isActive' | 'input' | 'isMessagePending' | 'onInputChange' | 'onSendMessage'>) {
+}: Pick<ChatPanelProps, 'isActive' | 'input' | 'isMessagePending' | 'isSendBlocked' | 'onInputChange' | 'onSendMessage'>) {
   const { t } = useOptionalLanguage();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -632,11 +643,11 @@ function ChatInput({
         aria-label={t('simulation2.chat.messageInputLabel')}
         placeholder={t('simulation2.chat.inputPlaceholder')}
         className="h-[52px] min-h-[52px] resize-none overflow-hidden rounded-[var(--pfm-radius-control,0.5rem)] border-[var(--pfm-border-strong,#cbd5e1)] bg-[var(--pfm-surface,#fff)] px-4 py-3 text-sm leading-5 focus-visible:ring-[var(--pfm-primary,#1d4ed8)]"
-        disabled={isMessagePending}
+        disabled={isMessagePending || isSendBlocked}
       />
       <Button
         onClick={() => void onSendMessage()}
-        disabled={!input.trim() || isMessagePending}
+        disabled={!input.trim() || isMessagePending || isSendBlocked}
         size={null}
         className="h-[52px] w-[52px] flex-shrink-0 rounded-[var(--pfm-radius-control,0.5rem)] p-0 [&_svg]:h-5 [&_svg]:w-5"
         title={t('simulation2.chat.sendMessage')}
@@ -657,6 +668,8 @@ export function ChatPanel({
   displayNickname,
   examplePrompts,
   isMessagePending,
+  isSendBlocked,
+  sendBlockedReason,
   isAwaitingAssistantResponse,
   chatSessionId,
   input,
@@ -725,6 +738,7 @@ export function ChatPanel({
                 displayNickname={displayNickname}
                 examplePrompts={examplePrompts}
                 isMessagePending={isMessagePending}
+                isSendBlocked={isSendBlocked}
                 onSendMessage={onSendMessage}
               />
             ) : (
@@ -742,11 +756,17 @@ export function ChatPanel({
         </ScrollArea>
 
         <div className="shrink-0 border-t border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface,#fff)] px-[clamp(0.75rem,2vw,2rem)] py-[clamp(0.625rem,1.25vh,0.875rem)]">
-          <div className="w-full">
+          <div className="w-full space-y-2">
+            {sendBlockedReason && (
+              <p className="text-xs text-[var(--pfm-warning,#b45309)]" role="status">
+                {sendBlockedReason}
+              </p>
+            )}
             <ChatInput
               isActive={isActive}
               input={input}
               isMessagePending={isMessagePending}
+              isSendBlocked={isSendBlocked}
               onInputChange={onInputChange}
               onSendMessage={onSendMessage}
             />

@@ -136,6 +136,7 @@ export function useSimulationList({
   useEffect(() => {
     const effectGeneration = effectGenerationRef.current + 1;
     effectGenerationRef.current = effectGeneration;
+    const requestsByKey = listRequestsByKeyRef.current;
     // Keep StrictMode's replay on one request without merging a later invalidation.
     void loadSimulations(`effect:${refreshKey ?? 0}`);
 
@@ -145,7 +146,7 @@ export function useSimulationList({
         if (effectGenerationRef.current !== effectGeneration) return;
         const activeRequestKey = activeRequestKeyRef.current;
         if (!activeRequestKey) return;
-        listRequestsByKeyRef.current.get(activeRequestKey)?.controller.abort();
+        requestsByKey.get(activeRequestKey)?.controller.abort();
         activeRequestKeyRef.current = null;
       });
     };
