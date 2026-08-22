@@ -138,7 +138,9 @@ export function useSimulationJobResults({
   const requestJobsTransport = useCallback((targetSimulationId: string) => {
     let request = jobsRequestsBySimulationIdRef.current.get(targetSimulationId);
     if (!request) {
-      request = listSimulationJobs(targetSimulationId, { sync: false });
+      // The list endpoint is also the backend's authoritative Lab-status
+      // synchronization boundary. User-driven reads must not be cache-only.
+      request = listSimulationJobs(targetSimulationId, { sync: true });
       jobsRequestsBySimulationIdRef.current.set(targetSimulationId, request);
       const clearRequest = () => {
         if (jobsRequestsBySimulationIdRef.current.get(targetSimulationId) === request) {
@@ -638,8 +640,12 @@ export function useSimulationJobResults({
     && resultsErrorState.selectionGeneration === selectionRef.current.generation
     ? resultsErrorState.message
     : null;
-  const jobsLoading = jobsLoadingState?.simulationId === simulationId
+  const jobsRequestLoading = jobsLoadingState?.simulationId === simulationId
     && jobsLoadingState.selectionGeneration === selectionRef.current.generation;
+  // Effects start after the first committed render. Treat a selected Simulation
+  // without an authoritative snapshot as loading during that pre-request frame.
+  const jobsLoading = jobsRequestLoading
+    || (!!simulationId && jobs === null && jobsError === null);
   const resultsLoading = resultsLoadingState?.simulationId === simulationId
     && resultsLoadingState.selectionGeneration === selectionRef.current.generation;
 

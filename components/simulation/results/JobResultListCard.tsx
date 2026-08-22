@@ -140,6 +140,7 @@ function JobResultListCardContent({
     results,
     error,
     loading,
+    jobsLoading,
     refresh,
   } = jobResults;
 
@@ -216,14 +217,15 @@ function JobResultListCardContent({
           </Alert>
         )}
 
-        {loading && !jobs && !results && (
-          <div className="flex items-center justify-center py-4">
+        {jobsLoading && (!jobs || jobs.length === 0) && (
+          <div className="flex items-center justify-center gap-2 py-4 text-[13px] text-[var(--pfm-text-muted,#64748b)]">
             <Loader2 className="h-4 w-4 animate-spin text-muted-foreground motion-reduce:animate-none" />
+            <span>{t('simulation2.jobResults.loadingTasks')}</span>
           </div>
         )}
 
         <section>
-          {jobs && jobs.length === 0 && (
+          {!jobsLoading && jobs && jobs.length === 0 && (
             <p className="text-[13px] text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.jobResults.noTasks')}</p>
           )}
           {jobs && jobs.length > 0 && (

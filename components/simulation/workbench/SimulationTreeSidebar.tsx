@@ -295,12 +295,14 @@ function SimulationTreeSidebarContent({
     terminalReconciliationPendingSimulationIds,
   );
   const previousJobResultRefreshKeyRef = useRef(jobResultRefreshKey);
+  const initialPageOneJobsRequestedRef = useRef(false);
   const isMountedRef = useRef(true);
   jobsBySimulationIdRef.current = jobsBySimulationId;
   currentSimulationIdRef.current = currentSimulationId;
   terminalReconciliationPendingSimulationIdsRef.current =
     terminalReconciliationPendingSimulationIds;
   const {
+    sessions: loadedSessions,
     visible: sessions,
     total: sessionTotal,
     error: sessionError,
@@ -534,6 +536,35 @@ function SimulationTreeSidebarContent({
 
     return request;
   }, []);
+
+  useEffect(() => {
+    if (
+      initialPageOneJobsRequestedRef.current
+      || loadedSessions === null
+      || sessionSafePage !== 1
+    ) return;
+
+    initialPageOneJobsRequestedRef.current = true;
+    const pageOneSimulationIds = Array.from(new Set(
+      loadedSessions.flatMap(session => (
+        session.linkedSimulationId ? [session.linkedSimulationId] : []
+      )),
+    ));
+
+    void Promise.all(pageOneSimulationIds.map((simulationId) => {
+      if (simulationId === currentSimulationId) {
+        return jobs === null ? refreshJobs() : Promise.resolve(null);
+      }
+      return loadJobsForSimulation(simulationId);
+    }));
+  }, [
+    currentSimulationId,
+    jobs,
+    loadedSessions,
+    loadJobsForSimulation,
+    refreshJobs,
+    sessionSafePage,
+  ]);
 
   const cancelJobForSimulation = useCallback(async (
     jobId: string,
@@ -820,7 +851,10 @@ function SimulationTreeSidebarContent({
     if (!willExpand || !node.simulation) return;
     // The selected simulation is always owned by the shared page hook. Starting
     // the Sidebar's non-current loader here would race that hook's mount effect.
-    if (node.simulation.id === currentSimulationId) return;
+    if (node.simulation.id === currentSimulationId) {
+      void refreshJobs();
+      return;
+    }
 
     // Re-expansion is an explicit freshness boundary. Even a cached terminal
     // Job may have been corrected by Result-domain reconciliation while hidden.

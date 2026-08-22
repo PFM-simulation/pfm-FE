@@ -539,6 +539,7 @@ export function Simulation2Page({
   const resultDetailRequestsRef = useRef(
     new Map<string, Promise<ResultDetail>>(),
   );
+  const jobListUserRefreshSequenceRef = useRef(0);
   const jobSelectionGenerationRef = useRef(0);
   const pendingTreeJobSelectionRef = useRef<{
     sessionId: string;
@@ -1720,7 +1721,16 @@ export function Simulation2Page({
     // because replacing the URL with itself will not start a new one.
     if (isSessionRestoring && sid === initialSessionId) return;
     setSidebarSelectionSignal(signal => signal + 1);
-    if (sid === workflow.chatSessionId) return;
+    if (sid === workflow.chatSessionId) {
+      const simulationId = sidebarWorkflowIdentityRef.current.simulationId;
+      if (simulationId) {
+        jobListUserRefreshSequenceRef.current += 1;
+        void jobResultsRef.current.refreshJobsAfterMutation(
+          `session-selection:${simulationId}:${jobListUserRefreshSequenceRef.current}`,
+        );
+      }
+      return;
+    }
     if (sid === initialSessionId && !workflow.chatSessionId) {
       setSessionRestoreRetryKey(key => key + 1);
       return;
@@ -2125,6 +2135,10 @@ export function Simulation2Page({
     setSelectedJobId(jobId);
     setWorkbenchResultMode('explorer');
     setWorkbenchTab('results');
+    jobListUserRefreshSequenceRef.current += 1;
+    void jobResultsRef.current.refreshJobsAfterMutation(
+      `job-selection:${simulationId}:${jobId}:${jobListUserRefreshSequenceRef.current}`,
+    );
 
     const existingResult = jobResultsRef.current.results?.find(
       result => result.jobId === jobId,
