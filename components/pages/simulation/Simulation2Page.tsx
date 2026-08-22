@@ -33,6 +33,7 @@ import { ChatContextPanel } from '@/components/simulation/workbench/ChatContextP
 import { ChatWorkbenchView } from '@/components/simulation/workbench/ChatWorkbenchView';
 import { ContextPanel } from '@/components/simulation/workbench/ContextPanel';
 import { JobLogContextPanel } from '@/components/simulation/workbench/JobLogContextPanel';
+import { useJobLog } from '@/components/simulation/workbench/useJobLog';
 import { PfmWorkbenchLayout } from '@/components/simulation/workbench/PfmWorkbenchLayout';
 import { ParametersWorkbenchView } from '@/components/simulation/workbench/ParametersWorkbenchView';
 import { ResultContextPanel } from '@/components/simulation/workbench/ResultContextPanel';
@@ -572,6 +573,10 @@ export function Simulation2Page({
   const [selectedResultDetail, setSelectedResultDetail] = useState<ResultDetail | null>(null);
   const [selectedResultField, setSelectedResultField] = useState<string | null>(null);
   const resultJobLogJobId = selectedResultSummary?.jobId ?? jobLogJobId;
+  const jobLog = useJobLog({
+    jobId: resultJobLogJobId,
+    enabled: workbenchTab === 'results' && workbenchResultMode === 'explorer',
+  });
   const canViewNodeMonitoring = canAccessNodeMonitoring(userRole);
   const canUseFeedback = canUseFeedbackFeature(userRole);
   const canOpenExperimentDashboard = userRole === 'admin';
@@ -4304,7 +4309,8 @@ export function Simulation2Page({
     setSessionListRefreshKey(key => key + 1);
     setSimulationListRefreshKey(key => key + 1);
     void jobResults.refresh();
-  }, [jobResults.refresh]);
+    void jobLog.refresh();
+  }, [jobLog.refresh, jobResults.refresh]);
 
   const chatPanelHeightClass = 'h-full min-h-0';
   const statusLabel = workflow.currentStep || statusLabels[workflow.stage] || statusLabels.idle;
@@ -4860,7 +4866,10 @@ export function Simulation2Page({
               jobLogPanel={(
                 <JobLogContextPanel
                   jobId={resultJobLogJobId}
-                  enabled={workbenchTab === 'results' && workbenchResultMode === 'explorer'}
+                  data={jobLog.data}
+                  error={jobLog.error}
+                  isLoading={jobLog.isLoading}
+                  isRefreshing={jobLog.isRefreshing}
                 />
               )}
             />
