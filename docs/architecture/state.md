@@ -179,11 +179,11 @@ Backend가 정확한 transition을 소유한다. UI mapping은 다음과 같다.
 
 | From | To | Trigger | Validator | Side effect |
 | --- | --- | --- | --- | --- |
-| stopped | polling | Job 선택/제출 | monitor token generation 일치 | 즉시 snapshot + 3초 timer |
+| stopped | polling | Job 선택/제출 | monitor token generation 일치 | 즉시 cache-only detail snapshot + 3초 timer |
 | polling | stopped | terminal + result 확인 | terminal status 안정화 | timer/token cleanup |
 | polling | replaced | 다른 Job monitor 시작 | generation 증가 | 이전 응답 무시, 새 timer 시작 |
 
-Polling snapshot은 Job events `sync=true` → Job detail `sync=false` 순서로 갱신한다. Job이 terminal일 때만 visualization/result availability와 최종 simulation status를 병렬 조회하며, active 상태에서는 불필요한 두 조회를 생략한다. HTTP polling 오류는 3회 연속 실패 후 사용자에게 표시하되 자동 재시도를 계속한다.
+Polling snapshot은 Job detail을 `sync=false`로만 갱신한다. Job events `sync=true`와 그에 따른 Lab log 동기화는 사용자가 workbench refresh 버튼을 누를 때만 한 번 실행한다. Job이 terminal일 때만 visualization/result availability와 최종 simulation status를 병렬 조회하며, active 상태에서는 불필요한 두 조회를 생략한다. HTTP polling 오류는 3회 연속 실패 후 사용자에게 표시하되 자동 재시도를 계속한다.
 
 ### Visualization과 export
 

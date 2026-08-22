@@ -702,6 +702,7 @@ export function Simulation2Page({
     startJobMonitoring,
     stopJobMonitoring,
     cleanupJobMonitorSession,
+    refreshJobEvents,
   } = useJobMonitorSession({
     jobId: workflow.jobId,
     jobStatus: workflow.jobStatus,
@@ -912,7 +913,7 @@ export function Simulation2Page({
           } catch {
           }
         } else if (sim.status === 'queued') {
-          // 가장 최근 active job 하나를 현재 상세 대상으로 두고 동기 HTTP polling을 재개한다.
+          // 가장 최근 active job 하나를 현재 상세 대상으로 두고 cache-only HTTP polling을 재개한다.
           try {
             const { items: jobs } = await listSimulationJobs(sim.simulationId, { sync: false });
             if (cancelled) return;
@@ -3411,10 +3412,13 @@ export function Simulation2Page({
     setSessionListRefreshKey(key => key + 1);
     setSimulationListRefreshKey(key => key + 1);
     setJobResultRefreshKey(key => key + 1);
+    if (workflow.jobId) {
+      void refreshJobEvents(workflow.jobId);
+    }
     if (workflow.simulationId) {
       void checkVisualizationAvailability(workflow.simulationId, { markChecking: false });
     }
-  }, [checkVisualizationAvailability, workflow.simulationId]);
+  }, [checkVisualizationAvailability, refreshJobEvents, workflow.jobId, workflow.simulationId]);
 
   const chatPanelHeightClass = 'h-full min-h-0';
   const statusLabel = workflow.currentStep || statusLabels[workflow.stage] || statusLabels.idle;

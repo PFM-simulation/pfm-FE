@@ -54,10 +54,11 @@ interface UseJobMonitorSessionResult {
   startJobMonitoring: (jobId: string, simulationId: string) => void;
   stopJobMonitoring: () => void;
   cleanupJobMonitorSession: () => void;
+  refreshJobEvents: (jobId: string) => Promise<void>;
 }
 
 const JOB_DETAIL_CACHE_ONLY_SYNC = { sync: false } as const;
-const JOB_EVENTS_REALTIME_SYNC = { sync: true } as const;
+const JOB_EVENTS_MANUAL_SYNC = { sync: true } as const;
 
 export function useJobMonitorSession({
   jobId,
@@ -71,6 +72,7 @@ export function useJobMonitorSession({
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const jobPollingInFlightRef = useRef(false);
   const jobPollingFailureCountRef = useRef(0);
+  const jobEventsRefreshInFlightRef = useRef(new Set<string>());
   const jobMonitorTokenGenerationRef = useRef(0);
   const jobMonitorTokenRef = useRef<JobMonitorToken | null>(null);
   const workflowJobSnapshotRef = useRef<{
@@ -205,21 +207,21 @@ export function useJobMonitorSession({
     }
   }, [isCurrentJobMonitorToken, setWorkflow, statusLabels]);
 
-  const fetchJobEvents = useCallback(async (nextJobId: string, token?: JobMonitorToken | null) => {
-    if (!isCurrentJobMonitorToken(token)) return;
+  const refreshJobEvents = useCallback(async (nextJobId: string) => {
+    if (jobEventsRefreshInFlightRef.current.has(nextJobId)) return;
+    jobEventsRefreshInFlightRef.current.add(nextJobId);
 
     try {
-      const data = await listJobEvents(nextJobId, JOB_EVENTS_REALTIME_SYNC, { timeoutMs: JOB_POLL_REQUEST_TIMEOUT_MS });
-      if (!isCurrentJobMonitorToken(token)) return;
-      setWorkflow(prev => (
-        isCurrentJobMonitorToken(token)
-          ? { ...prev, events: data.items || [] }
-          : prev
-      ));
+      const data = await listJobEvents(nextJobId, JOB_EVENTS_MANUAL_SYNC, { timeoutMs: JOB_POLL_REQUEST_TIMEOUT_MS });
+      setWorkflow(prev => prev.jobId === nextJobId
+        ? { ...prev, events: data.items || [] }
+        : prev);
     } catch {
-      // Job detail remains the status source when event synchronization is temporarily unavailable.
+      // A manual refresh can be retried by the user. Job detail remains the status source.
+    } finally {
+      jobEventsRefreshInFlightRef.current.delete(nextJobId);
     }
-  }, [isCurrentJobMonitorToken, setWorkflow]);
+  }, [setWorkflow]);
 
   const refreshJobMonitorSnapshot = useCallback(async (
     nextJobId: string,
@@ -228,10 +230,8 @@ export function useJobMonitorSession({
   ) => {
     if (!isCurrentJobMonitorToken(token)) return null;
 
-    // The sync request refreshes the backend source of truth first. The following
-    // cache-only detail read must stay ordered after it; the browser never invents status values.
-    await fetchJobEvents(nextJobId, token);
-    if (!isCurrentJobMonitorToken(token)) return null;
+    // Automatic monitoring is cache-only. Lab log synchronization is intentionally
+    // reserved for the explicit refresh button to avoid repeatedly loading the Lab server.
     const status = await pollJobStatus(nextJobId, token);
     if (!isCurrentJobMonitorToken(token) || status === null) return null;
 
@@ -248,7 +248,6 @@ export function useJobMonitorSession({
     return { status, resultId };
   }, [
     checkVisualizationAvailability,
-    fetchJobEvents,
     isCurrentJobMonitorToken,
     pollJobStatus,
     refreshSimulationStatus,
@@ -314,5 +313,6 @@ export function useJobMonitorSession({
     startJobMonitoring,
     stopJobMonitoring,
     cleanupJobMonitorSession,
+    refreshJobEvents,
   };
 }

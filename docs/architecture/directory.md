@@ -117,7 +117,7 @@
 | `hooks/use-prefers-reduced-motion.ts` | motion preference |
 | `components/simulation/sessions/usePfmDraftStore.ts` | session-scoped chat/file/uncertain-create draft |
 | `components/simulation/sessions/usePfmParameterDraftStore.ts` | local persisted manual parameter draft |
-| `components/pages/simulation/simulation2/useJobMonitorSession.ts` | generation-scoped HTTP polling Job monitor lifecycle |
+| `components/pages/simulation/simulation2/useJobMonitorSession.ts` | generation-scoped cache-only Job polling과 수동 events refresh lifecycle |
 | `components/simulation/viewer/useVtkTimestepCache.ts` | timestep window, load/prefetch, memory state |
 
 ## API와 Infrastructure modules

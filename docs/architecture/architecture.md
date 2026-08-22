@@ -125,7 +125,7 @@ app page/layout
 5. 보호 API가 401이면 refresh 요청을 single-flight로 한 번 수행하고 원 요청을 한 번 재시도한다.
 6. refresh 실패 시 토큰을 지운다. logout은 서버 폐기를 best-effort로 호출한 뒤 항상 로컬 토큰을 제거한다.
 
-브라우저의 HTTP `/api/v1/*` 요청은 same-origin proxy를 사용한다. 현재 Job monitor도 이 HTTP 경로를 3초 간격으로 polling한다. Visualization WebSocket URL만 `lib/api/http.ts`가 configured PFM origin을 `ws:`/`wss:`로 바꾸어 직접 생성하며, 호출자가 필요한 인증 query를 전달할 수 있다. 실제 토큰은 로그나 문서 예시에 남기지 않는다.
+브라우저의 HTTP `/api/v1/*` 요청은 same-origin proxy를 사용한다. 현재 Job monitor는 cache-only Job detail을 이 HTTP 경로로 3초 간격 polling하고, Lab log를 동기화하는 Job events `sync=true` 요청은 workbench refresh 버튼에서만 실행한다. Visualization WebSocket URL만 `lib/api/http.ts`가 configured PFM origin을 `ws:`/`wss:`로 바꾸어 직접 생성하며, 호출자가 필요한 인증 query를 전달할 수 있다. 실제 토큰은 로그나 문서 예시에 남기지 않는다.
 
 ### UI 접근 경계
 
@@ -178,7 +178,7 @@ TanStack Query는 관리자, 실험 dashboard, node monitoring처럼 cache/refet
 | --- | --- | --- |
 | PFM API server | `lib/api/*` → `lib/apiClient.ts` → `/api/v1/*` | 외부 명세 기준, proxy 500/502 정규화 |
 | Lab input preview renderer | `previewSimulationInput` → `POST /api/v1/simulation-input-previews` | canonical `inputName`과 exact `actualInputName`, 실행 옵션으로 `AA_PFM_input.TXT`를 읽기 전용 렌더링; Job/file lifecycle 없음 |
-| Job monitor HTTP polling | `useJobMonitorSession.ts` → `lib/api/jobs.ts` | events/detail snapshot을 3초 간격으로 조회 |
+| Job monitor HTTP polling | `useJobMonitorSession.ts` → `lib/api/jobs.ts` | detail은 cache-only로 3초 polling, events/Lab log 동기화는 refresh 버튼에서만 조회 |
 | Visualization WebSocket | `lib/api/visualizations.ts` | 직접 WSS, viewer HTTP 경로와 분리 |
 | Lab health | `/api/health` | 5초 timeout, JSON object가 아니면 502 |
 | PyCalphad | `/api/phase-calculator/*` → Python | 120초 process timeout, 입력/출력 크기 제한 |
@@ -211,7 +211,7 @@ TanStack Query는 관리자, 실험 dashboard, node monitoring처럼 cache/refet
 | Browser PFM REST를 same-origin `/api/v1/*`로 고정 | CORS와 refresh 경로 불일치 방지 | HTTP는 catch-all proxy, Visualization WebSocket만 별도 직접 연결 |
 | PFM DTO를 `lib/api/*`가 소유 | UI와 transport 계약 분리 | component에서 raw endpoint 조립 금지 |
 | 토큰을 `sessionStorage`에 저장 | 탭 session 범위 유지 | 탭 간 자동 공유 없음, logout 시 즉시 제거 |
-| Job monitor는 generation-scoped HTTP polling | 오래된 비동기 응답이 새 Job 상태를 덮는 문제 방지 | 3초 주기, events `sync=true`, detail `sync=false` |
+| Job monitor는 generation-scoped HTTP polling | 오래된 비동기 응답이 새 Job 상태를 덮는 문제 방지 | detail `sync=false`는 3초 주기, events `sync=true`는 수동 refresh 전용 |
 | VTK cache를 byte budget으로 제한 | 큰 XML/root-piece payload가 브라우저 메모리를 고갈시키는 문제 방지 | 250 MiB trigger, 200 MiB cleanup target |
 | PyCalphad를 별도 process/runtime 경계에 배치 | Python 의존성과 Next UI 분리 | 로컬 child process와 Vercel function 두 실행 경로 |
 | 백엔드 전체 명세를 `.codex/ref_docs`로 분리 | frontend 소유 계약과 외부 계약 혼동 방지 | 루트 docs는 실제 frontend surface와 mapping만 문서화 |

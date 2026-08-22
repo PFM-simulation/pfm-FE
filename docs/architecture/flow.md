@@ -217,19 +217,20 @@
 ### Steps
 
 1. 새 generation token을 만들어 이전 monitor 응답을 무효화한다.
-2. 3초 HTTP polling을 즉시 시작한다.
-3. 매 snapshot에서 events를 `sync=true`로 먼저 조회하고 Job detail을 `sync=false`로 조회한다.
-4. Job이 terminal일 때만 result/visualization availability와 최종 simulation status를 병렬 갱신한다. Active Job에서는 Job detail을 상태 source로 사용해 이 두 조회를 생략한다. 최종 Simulation status 변경에 따른 sidebar session/simulation 목록 갱신은 공통 workflow transition effect가 한 번만 수행한다.
-5. 응답을 반영하기 직전에도 generation과 Job/simulation identity가 현재 값인지 확인한다.
-6. terminal이어도 completed/cancelled result가 아직 없으면 최대 5회의 availability 확인을 계속한다.
-7. 종료 조건 충족 시 timer와 monitor token을 정리한다.
-8. 현재 status, 최근 event와 실행 오류는 chat message stream이 아니라 우측 `ChatContextPanel`에 표시한다. Backend progress 값은 workflow 상태로 유지하되 퍼센트 UI로 표시하지 않는다.
+2. Job detail `sync=false`의 3초 HTTP polling을 즉시 시작한다.
+3. 자동 snapshot은 cache-only Job detail만 조회하며 Lab log를 동기화하지 않는다.
+4. 사용자가 workbench refresh 버튼을 누르면 Job events를 `sync=true`로 한 번 조회해 Lab log와 화면 event를 명시적으로 갱신한다.
+5. Job이 terminal일 때만 result/visualization availability와 최종 simulation status를 병렬 갱신한다. Active Job에서는 Job detail을 상태 source로 사용해 이 두 조회를 생략한다. 최종 Simulation status 변경에 따른 sidebar session/simulation 목록 갱신은 공통 workflow transition effect가 한 번만 수행한다.
+6. 응답을 반영하기 직전에도 generation과 Job/simulation identity가 현재 값인지 확인한다.
+7. terminal이어도 completed/cancelled result가 아직 없으면 최대 5회의 availability 확인을 계속한다.
+8. 종료 조건 충족 시 timer와 monitor token을 정리한다.
+9. 현재 status, 최근 event와 실행 오류는 chat message stream이 아니라 우측 `ChatContextPanel`에 표시한다. Backend progress 값은 workflow 상태로 유지하되 퍼센트 UI로 표시하지 않는다.
 
 - Validation: terminal regression 차단, current generation/identity 일치.
 - Empty state: event 목록이 없어도 Job detail을 상태 source로 사용한다.
-- Error state: events 실패는 monitor를 중단하지 않는다; detail 3회 연속 실패 후 retry 안내를 표시한다.
+- Error state: 수동 events 갱신 실패는 monitor를 중단하지 않는다; detail 3회 연속 실패 후 retry 안내를 표시한다.
 - Permission: 모든 polling 요청은 same-origin 인증 proxy를 사용한다.
-- Retry/recovery: polling은 자동 계속되며 동일 snapshot 중복 요청을 막는다.
+- Retry/recovery: cache-only detail polling은 자동 계속되며 동일 snapshot 중복 요청을 막는다. events 동기화는 refresh 버튼으로만 다시 시도한다.
 - Side effects: workflow progress/status/events/result와 list refresh.
 - Related API: Job events/detail, simulation results/detail
 
