@@ -37,6 +37,11 @@ export interface SimulationResultListSnapshot {
   requestSeq: number;
 }
 
+export interface SimulationJobResultSyncOutcome {
+  result: ResultSummary | null;
+  snapshot: SimulationResultListSnapshot | null;
+}
+
 export interface SimulationJobResultsState {
   jobs: JobSummary[] | null;
   results: ResultSummary[] | null;
@@ -54,6 +59,7 @@ export interface SimulationJobResultsState {
   refresh: () => Promise<void>;
   refreshJobsAfterMutation: (eventKey: string) => Promise<SimulationJobListSnapshot | null>;
   refreshResultsAfterMutation: (eventKey: string) => Promise<SimulationResultListSnapshot | null>;
+  syncResultForJob: (jobId: string) => Promise<SimulationJobResultSyncOutcome>;
   refreshAfterMutation: (eventKey: string) => Promise<void>;
 }
 
@@ -85,6 +91,7 @@ export function useSimulationJobResults({
   const simulationIdRef = useRef(simulationId);
   const jobsRequestSeqRef = useRef(0);
   const resultsRequestSeqRef = useRef(0);
+  const jobResultSyncSeqRef = useRef(0);
   const jobsRequestsBySimulationIdRef = useRef(
     new Map<string, ReturnType<typeof listSimulationJobs>>(),
   );
@@ -545,6 +552,33 @@ export function useSimulationJobResults({
     }
   }, [requestFreshResults, simulationId]);
 
+  const syncResultForJob = useCallback(async (
+    jobId: string,
+  ): Promise<SimulationJobResultSyncOutcome> => {
+    const targetSimulationId = simulationIdRef.current;
+    const selectionGeneration = selectionRef.current.generation;
+    const requestSeqBeforeSync = resultsRequestSeqRef.current;
+    const nextEventKey = () => {
+      jobResultSyncSeqRef.current += 1;
+      return `job-selection:${jobId}:${jobResultSyncSeqRef.current}`;
+    };
+
+    let snapshot = await refreshResultsAfterMutation(nextEventKey());
+    const wasSupersededByCurrentSelection = snapshot === null
+      && targetSimulationId !== null
+      && simulationIdRef.current === targetSimulationId
+      && selectionRef.current.generation === selectionGeneration
+      && resultsRequestSeqRef.current > requestSeqBeforeSync + 1;
+    if (wasSupersededByCurrentSelection) {
+      snapshot = await refreshResultsAfterMutation(nextEventKey());
+    }
+
+    return {
+      result: snapshot?.items.find(result => result.jobId === jobId) ?? null,
+      snapshot,
+    };
+  }, [refreshResultsAfterMutation]);
+
   const refresh = useCallback(async () => {
     await Promise.all([refreshJobs(), refreshResults()]);
   }, [refreshJobs, refreshResults]);
@@ -626,6 +660,7 @@ export function useSimulationJobResults({
     refresh,
     refreshJobsAfterMutation,
     refreshResultsAfterMutation,
+    syncResultForJob,
     refreshAfterMutation,
   };
 }

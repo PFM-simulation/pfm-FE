@@ -6,7 +6,10 @@ import { Loader2, Play } from 'lucide-react';
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import { WorkbenchSecondaryActions } from '@/components/simulation/workbench/WorkbenchSecondaryActions';
-import { JobResultListCard } from '@/components/simulation/results/JobResultListCard';
+import {
+  JobResultListCard,
+  type JobResultSyncFeedback,
+} from '@/components/simulation/results/JobResultListCard';
 import {
   getPfmChatDraftKey,
   usePfmDraftStore,
@@ -536,6 +539,12 @@ export function Simulation2Page({
   const resultDetailRequestsRef = useRef(
     new Map<string, Promise<ResultDetail>>(),
   );
+  const jobSelectionGenerationRef = useRef(0);
+  const pendingTreeJobSelectionRef = useRef<{
+    sessionId: string;
+    simulationId: string;
+    jobId: string;
+  } | null>(null);
   const visualizationDetailRequestGenerationRef = useRef(0);
   const appliedResultAvailabilitySnapshotRef = useRef<string | null>(null);
   const resultTabVisualizationPreparationAttemptRef = useRef<string | null>(null);
@@ -653,9 +662,12 @@ export function Simulation2Page({
   const [createSessionError, setCreateSessionError] = useState<string | null>(null);
   const createSessionOpenerRef = useRef<HTMLElement | null>(null);
   const [selectedResultSummary, setSelectedResultSummary] = useState<ResultSummary | null>(null);
+  const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
+  const [jobResultSyncFeedback, setJobResultSyncFeedback] =
+    useState<JobResultSyncFeedback | null>(null);
   const [selectedResultDetail, setSelectedResultDetail] = useState<ResultDetail | null>(null);
   const [selectedResultField, setSelectedResultField] = useState<string | null>(null);
-  const resultJobLogJobId = selectedResultSummary?.jobId ?? jobLogJobId;
+  const resultJobLogJobId = selectedResultSummary?.jobId ?? selectedJobId ?? jobLogJobId;
   const jobLog = useJobLog({
     jobId: resultJobLogJobId,
     enabled: workbenchTab === 'results' && workbenchResultMode === 'explorer',
@@ -1292,6 +1304,7 @@ export function Simulation2Page({
     visualizationDetailRequestGenerationRef.current += 1;
     backendActionGenerationRef.current += 1;
     sessionOperationGenerationRef.current += 1;
+    jobSelectionGenerationRef.current += 1;
     cleanupActiveResources();
     resetRunRequestState();
     pendingJobRestoreRef.current = null;
@@ -1353,6 +1366,8 @@ export function Simulation2Page({
     historicalImportOpenerRef.current = null;
     parameterConflictReturnFocusRef.current = null;
     setSelectedResultSummary(null);
+    setSelectedJobId(null);
+    setJobResultSyncFeedback(null);
     setSelectedResultDetail(null);
     setSelectedResultField(null);
     resetVisualizationViewState();
@@ -1698,6 +1713,8 @@ export function Simulation2Page({
 
   // ---------- Session selection ----------
   const handleSelectSession = useCallback((sid: string) => {
+    pendingTreeJobSelectionRef.current = null;
+    jobSelectionGenerationRef.current += 1;
     // During restore the workflow identity is intentionally reset to null. A
     // second click on the URL's same session must not invalidate that restore,
     // because replacing the URL with itself will not start a new one.
@@ -2053,6 +2070,8 @@ export function Simulation2Page({
   }, []);
 
   const handleSelectResult = useCallback((result: ResultSummary) => {
+    pendingTreeJobSelectionRef.current = null;
+    jobSelectionGenerationRef.current += 1;
     const currentVisualizationResultId = workflow.visualizationResultId
       ?? visualizationPreparationState.resultId;
     if (
@@ -2081,6 +2100,8 @@ export function Simulation2Page({
       }));
     }
 
+    setSelectedJobId(result.jobId);
+    setJobResultSyncFeedback(null);
     setSelectedResultSummary(result);
     setSelectedResultDetail(current => (
       current?.resultId === result.resultId ? current : null
@@ -2093,6 +2114,96 @@ export function Simulation2Page({
     resetVisualizationViewState,
     visualizationPreparationState.resultId,
     workflow.visualizationResultId,
+  ]);
+
+  const selectJobForCurrentSimulation = useCallback(async (
+    jobId: string,
+    simulationId: string,
+  ) => {
+    const selectionGeneration = jobSelectionGenerationRef.current + 1;
+    jobSelectionGenerationRef.current = selectionGeneration;
+    setSelectedJobId(jobId);
+    setWorkbenchResultMode('explorer');
+    setWorkbenchTab('results');
+
+    const existingResult = jobResultsRef.current.results?.find(
+      result => result.jobId === jobId,
+    ) ?? null;
+    if (existingResult) {
+      handleSelectResult(existingResult);
+      return;
+    }
+
+    setSelectedResultSummary(null);
+    setSelectedResultDetail(null);
+    setSelectedResultField(null);
+    setJobResultSyncFeedback({ jobId, state: 'syncing' });
+
+    const { result, snapshot } = await jobResultsRef.current.syncResultForJob(jobId);
+    if (
+      jobSelectionGenerationRef.current !== selectionGeneration
+      || sidebarWorkflowIdentityRef.current.simulationId !== simulationId
+    ) return;
+
+    if (result) {
+      handleSelectResult(result);
+      return;
+    }
+
+    if (!snapshot) {
+      setJobResultSyncFeedback({ jobId, state: 'error' });
+      toast({
+        title: t('simulation2.jobResults.syncFailedToastTitle'),
+        description: t('simulation2.jobResults.syncFailedToastDescription'),
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    setJobResultSyncFeedback({ jobId, state: 'empty' });
+    toast({
+      title: t('simulation2.jobResults.syncNoResultToastTitle'),
+      description: t('simulation2.jobResults.syncNoResultToastDescription'),
+    });
+  }, [handleSelectResult, t, toast]);
+
+  const handleSelectJobFromResultList = useCallback((job: JobSummary) => {
+    if (!workflow.simulationId) return;
+    void selectJobForCurrentSimulation(job.jobId, workflow.simulationId);
+  }, [selectJobForCurrentSimulation, workflow.simulationId]);
+
+  const handleSelectJobFromTree = useCallback((
+    jobId: string,
+    simulationId: string,
+    sessionId: string,
+  ) => {
+    if (sidebarWorkflowIdentityRef.current.simulationId === simulationId) {
+      pendingTreeJobSelectionRef.current = null;
+      void selectJobForCurrentSimulation(jobId, simulationId);
+      return;
+    }
+
+    handleSelectSession(sessionId);
+    pendingTreeJobSelectionRef.current = { sessionId, simulationId, jobId };
+    setSelectedJobId(jobId);
+  }, [handleSelectSession, selectJobForCurrentSimulation]);
+
+  useEffect(() => {
+    const pending = pendingTreeJobSelectionRef.current;
+    if (
+      !pending
+      || workflow.chatSessionId !== pending.sessionId
+      || workflow.simulationId !== pending.simulationId
+      || jobResults.jobs === null
+    ) return;
+
+    pendingTreeJobSelectionRef.current = null;
+    void selectJobForCurrentSimulation(pending.jobId, pending.simulationId);
+  }, [
+    jobResults.jobs,
+    selectJobForCurrentSimulation,
+    workflow.chatSessionId,
+    workflow.simulationId,
   ]);
 
   // ---------- Open visualization for a completed result ----------
@@ -5680,7 +5791,7 @@ export function Simulation2Page({
           currentSimulationId={workflow.simulationId}
           currentSimulationTitle={workflow.simulationTitle}
           currentSimulationStatus={workflow.simulationStatus}
-          currentJobId={workflow.jobId}
+          currentJobId={selectedJobId ?? workflow.jobId}
           jobResults={jobResults}
           refreshKey={sessionListRefreshKey}
           simulationRefreshKey={simulationListRefreshKey}
@@ -5691,6 +5802,7 @@ export function Simulation2Page({
           optimisticallyDeletingSessionId={optimisticallyDeletingSessionId}
           isOptimisticSessionDeletePending={isSessionDeletePending}
           onSelectSession={handleSelectSession}
+          onSelectJob={handleSelectJobFromTree}
           onNewSession={handleNewSession}
           onCancelJob={cancelJobById}
           onRenameJob={renameJobById}
@@ -5861,11 +5973,14 @@ export function Simulation2Page({
                 simulationTitle={workflow.simulationTitle}
                 actionsDisabled={isBackendActionPending}
                 onCancelJob={cancelJobById}
+                onSelectJob={handleSelectJobFromResultList}
                 onSelectResult={handleSelectResult}
                 onOpenResultVisualization={handleOpenResultVisualization}
                 canOpenFeedbackSheet={canUseFeedback}
                 onOpenFeedbackSheet={openFeedbackSheet}
                 selectedResultId={selectedResultSummary?.resultId ?? null}
+                selectedJobId={selectedJobId}
+                resultSyncFeedback={jobResultSyncFeedback}
               />
               <ResultWorkspace
                 mode="explorer"
