@@ -4,29 +4,28 @@ import { FileText, Loader2, TriangleAlert } from 'lucide-react';
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
-import { DEFAULT_JOB_LOG_LINES } from '@/lib/api/jobs';
-import { useJobLog } from './useJobLog';
+import {
+  DEFAULT_JOB_LOG_LINES,
+  type JobLogResponse,
+} from '@/lib/api/jobs';
 
 interface JobLogContextPanelProps {
   jobId: string | null;
-  enabled: boolean;
+  data: JobLogResponse | null;
+  error: unknown | null;
+  isLoading: boolean;
+  isRefreshing: boolean;
 }
 
 /** Displays the selected Result Job's read-only Lab log tail at the panel bottom. */
 export function JobLogContextPanel({
   jobId,
-  enabled,
+  data,
+  error,
+  isLoading,
+  isRefreshing,
 }: JobLogContextPanelProps) {
   const { t } = useOptionalLanguage();
-  const {
-    data,
-    error,
-    isLoading,
-  } = useJobLog({
-    jobId,
-    enabled,
-    lines: DEFAULT_JOB_LOG_LINES,
-  });
   const readableLog = data && !data.error && !data.message ? data : null;
 
   return (
@@ -39,6 +38,9 @@ export function JobLogContextPanel({
         <h2 className="truncate text-sm font-semibold tracking-tight">
           {t('simulation2.jobLog.title')}
         </h2>
+        {isRefreshing && (
+          <Loader2 className="ml-auto h-4 w-4 shrink-0 animate-spin text-[var(--pfm-primary,#1d4ed8)] motion-reduce:animate-none" />
+        )}
       </div>
 
       {!jobId ? (
@@ -47,6 +49,12 @@ export function JobLogContextPanel({
         </div>
       ) : (
         <div className="space-y-3">
+          {!isLoading && !error && !data && (
+            <div className="rounded-[var(--pfm-radius-panel,0.75rem)] border border-dashed border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface-subtle,#f8fafc)] p-4 text-xs leading-5 text-[var(--pfm-text-muted,#64748b)]">
+              {t('simulation2.jobLog.refreshDescription')}
+            </div>
+          )}
+
           {isLoading && (
             <div className="flex items-center gap-2 text-xs text-[var(--pfm-text-muted,#64748b)]" aria-live="polite">
               <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[var(--pfm-primary,#1d4ed8)] motion-reduce:animate-none" />
