@@ -163,6 +163,7 @@ import {
   validateWeightFractionLiterals,
 } from './simulation2/parameterNumericDraft';
 import { useJobMonitorSession } from './simulation2/useJobMonitorSession';
+import { useResultTabResultSync } from './simulation2/useResultTabResultSync';
 import { useVisualizationSession } from './simulation2/useVisualizationSession';
 import {
   canReplaceManualParameters,
@@ -335,6 +336,19 @@ function pickLatestCompletedResult(
   return [...completed].sort((a, b) =>
     new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
   )[0];
+}
+
+function pickResultTabVisualizationTarget(
+  results: ResultSummary[],
+  selectedResultId: string | null,
+  visualizableResultId: string | null,
+): ResultSummary | null {
+  const findCompletedResult = (resultId: string | null) => resultId
+    ? results.find(result => result.resultId === resultId && result.status === 'completed') ?? null
+    : null;
+
+  return findCompletedResult(selectedResultId)
+    ?? findCompletedResult(visualizableResultId);
 }
 
 function markChatRequestPending(
@@ -621,6 +635,13 @@ export function Simulation2Page({
   const runSubmissionLockRef = useRef(false);
   const runRequestLockRef = useRef(false);
   const [workbenchTab, setWorkbenchTab] = useState<WorkbenchTab>('chat');
+  const isResultTabResultSyncReady = useResultTabResultSync({
+    enabled: workbenchTab === 'results',
+    chatSessionId: workflow.chatSessionId,
+    simulationId: workflow.simulationId,
+    resultsSnapshot: jobResults.resultsSnapshot,
+    refreshResults: refreshSimulationResultsAfterMutation,
+  });
   const [workbenchResultMode, setWorkbenchResultMode] = useState<WorkbenchResultMode>('explorer');
   const [visualizationToolsPortalElement, setVisualizationToolsPortalElement] = useState<HTMLDivElement | null>(null);
   const [visualizationTimestepControlsPortalElement, setVisualizationTimestepControlsPortalElement] = useState<HTMLDivElement | null>(null);
@@ -4989,30 +5010,26 @@ export function Simulation2Page({
       resultTabVisualizationPreparationAttemptRef.current = null;
       return;
     }
-    if (isBackendActionPending || isVisualizationPreparing || showVisualization) return;
+    if (
+      pendingActionRef.current
+      || isBackendActionPending
+      || isVisualizationPreparing
+      || showVisualization
+    ) return;
+
+    if (!isResultTabResultSyncReady) return;
 
     const resultSnapshot = jobResults.resultsSnapshot;
     const currentResultItems = resultSnapshot?.simulationId === workflow.simulationId
       ? resultSnapshot.items
       : [];
-    const selectedCompletedResult = selectedResultSummary
-      ? currentResultItems.find(result => (
-          result.resultId === selectedResultSummary.resultId
-          && result.status === 'completed'
-        )) ?? null
-      : null;
-    const latestVisualizableResult = (
+    const preparationTarget = pickResultTabVisualizationTarget(
+      currentResultItems,
+      selectedResultSummary?.resultId ?? null,
       workflow.visualizationAvailability === 'available'
-      && workflow.visualizableResultId
-    )
-      ? currentResultItems.find(result => (
-          result.resultId === workflow.visualizableResultId
-          && result.status === 'completed'
-        )) ?? null
-      : null;
-    const preparationTarget = selectedResultSummary
-      ? selectedCompletedResult
-      : latestVisualizableResult;
+        ? workflow.visualizableResultId
+        : null,
+    );
     if (!workflow.simulationId || !preparationTarget) return;
 
     const isTargetReady = (
@@ -5041,6 +5058,7 @@ export function Simulation2Page({
     );
   }, [
     isBackendActionPending,
+    isResultTabResultSyncReady,
     isVisualizationPreparing,
     jobResults.resultsSnapshot,
     openResultVisualization,

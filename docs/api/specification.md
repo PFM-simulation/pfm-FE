@@ -523,7 +523,9 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
 visualization session API로 backend 준비 상태를 확인한다. 전체 upstream field/status/error
 계약은 [외부 API 서버 명세](../../.codex/ref_docs/api-server-api-specification.md)를 따른다.
 
-- Result 탭이 활성화되고 준비된 viewer가 없으면 선택한 completed Result를, 선택이 없으면 최신
+- Result 탭이 활성화되면 현재 Simulation의 Result 목록을 fresh read한다. 동시에 더 최신
+  Result 조회가 시작되면 request sequence가 더 높은 snapshot을 동기화 결과로 사용한다.
+- 준비된 viewer가 없으면 선택한 completed Result를, 선택값이 stale하거나 없으면 최신
   visualizable Result를 대상으로 field와 현재 기본값 `colormap=viridis`, `viewAngle=xz`로
   `POST /api/v1/results/{resultId}/visualizations`를 호출한다. 같은 탭 체류 중 result별 create는
   한 번만 시작하며 Result Explorer를 Visualization 하위 탭으로 강제 전환하지 않는다. 다른
