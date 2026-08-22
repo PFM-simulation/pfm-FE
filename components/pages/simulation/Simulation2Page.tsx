@@ -5861,10 +5861,6 @@ export function Simulation2Page({
               canCloseViz={canCloseViz}
               isCloseVizPending={pendingAction === 'close-viz'}
               onCloseCurrentVisualization={closeCurrentVisualization}
-              onShowVisualizationTab={() => {
-                setWorkbenchResultMode('visualization');
-                setWorkbenchTab('results');
-              }}
               onShowResultExplorerTab={() => {
                 setWorkbenchResultMode('explorer');
                 setWorkbenchTab('results');
