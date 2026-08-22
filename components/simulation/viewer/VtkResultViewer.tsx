@@ -2488,8 +2488,6 @@ export function VtkResultViewer({
     metadataFieldName: electricPotentialMetadataField,
     enabled: cacheFieldName !== null && electricPotentialMetadataField !== null,
     currentOnly: isElectricPotentialField(cacheFieldName),
-    cacheMultiplier: cachePreferences.multiplier,
-    cacheInterval: cachePreferences.interval,
     metadataPollingEnabled: isActiveJobStatus(jobStatus),
   });
   const { prefetchBufferedTimesteps, setCurrentTimestep, timesteps } = cache;
