@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
-import { createCmsRecord, getCmsRecordData, updateCmsRecord } from '@/lib/api/cms';
+import React, { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { createCmsRecord, updateCmsRecord } from '@/lib/api/cms';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -7,6 +8,10 @@ import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
 import { getErrorMessage } from '@/lib/cmsUtils';
+import { invalidateCmsRecordFamily, useCmsRecordQuery } from '@/hooks/useCmsQueries';
+import { useServerDraftReconciliation } from '@/hooks/useServerDraftReconciliation';
+import { CmsDraftConflictAlert } from '@/components/pages/cms/CmsDraftConflictAlert';
+import { CmsEditorLoadError } from '@/components/pages/cms/CmsEditorLoadError';
 
 interface EditAlumniPageProps {
   alumniId?: number;
@@ -24,6 +29,8 @@ interface AlumniRecord {
 
 export function EditAlumniPage({ alumniId, onBack }: EditAlumniPageProps) {
   const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const alumniQuery = useCmsRecordQuery<AlumniRecord>('alumni', alumniId, !!alumniId);
   const [loading, setLoading] = useState(false);
   
   const [formData, setFormData] = useState({
@@ -35,33 +42,24 @@ export function EditAlumniPage({ alumniId, onBack }: EditAlumniPageProps) {
     achievements: ''
   });
 
-  // 데이터 불러오기 로직 (MembersPage 스타일과 일치)
-  useEffect(() => {
-    const fetchAlumni = async () => {
-      if (!alumniId) return;
-
-      setLoading(true);
-      try {
-        const data = await getCmsRecordData<AlumniRecord>('alumni', alumniId);
-        if (data) {
-          setFormData({
-            name: data.name || '',
-            degree: data.degree || '',
-            graduation_year: data.graduation_year || '',
-            thesis: data.thesis || '',
-            current_position: data.current_position || '',
-            achievements: (data.achievements || []).join('\n')
-          });
+  const { hasConflict, reloadServerDraft } = useServerDraftReconciliation({
+    scopeKey: `alumni:${alumniId ?? 'new'}`,
+    snapshot: alumniId ? alumniQuery.data : null,
+    draft: formData,
+    toDraft: (data) => data
+      ? {
+          name: data.name || '',
+          degree: data.degree || '',
+          graduation_year: data.graduation_year || '',
+          thesis: data.thesis || '',
+          current_position: data.current_position || '',
+          achievements: (data.achievements || []).join('\n'),
         }
-      } catch (error) {
-        console.error("Error fetching alumni detail:", error);
-        toast({ variant: "destructive", title: "Error", description: "Failed to load alumni data." });
-      }
-      setLoading(false);
-    };
-
-    fetchAlumni();
-  }, [alumniId, toast]);
+      : {
+          name: '', degree: '', graduation_year: '', thesis: '', current_position: '', achievements: '',
+        },
+    applyDraft: setFormData,
+  });
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
@@ -89,6 +87,7 @@ export function EditAlumniPage({ alumniId, onBack }: EditAlumniPageProps) {
       } else {
         await createCmsRecord<AlumniRecord>('alumni', payload);
       }
+      await invalidateCmsRecordFamily(queryClient, 'alumni');
 
       toast({ title: "Success", description: "Alumni record saved successfully." });
       onBack();
@@ -104,12 +103,27 @@ export function EditAlumniPage({ alumniId, onBack }: EditAlumniPageProps) {
     }
   };
 
+  if (alumniId && (loading || alumniQuery.isLoading)) {
+    return <p className="text-center p-8">Loading...</p>;
+  }
+
+  if (alumniId && alumniQuery.isError) {
+    return (
+      <CmsEditorLoadError
+        error={alumniQuery.error}
+        onRetry={() => void alumniQuery.refetch()}
+        onBack={onBack}
+      />
+    );
+  }
+
   return (
     <Card>
       <CardHeader>
         <CardTitle>{alumniId ? 'Edit Alumni' : 'Add New Alumni'}</CardTitle>
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-4">
+        <CmsDraftConflictAlert hasConflict={hasConflict} onReload={reloadServerDraft} />
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-2">

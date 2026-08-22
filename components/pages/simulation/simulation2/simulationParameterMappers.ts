@@ -44,16 +44,31 @@ function hasExactKeys(value: Record<string, unknown>, expectedKeys: readonly str
     && expectedKeys.every(key => Object.prototype.hasOwnProperty.call(value, key));
 }
 
-function isManualParameterValue(value: unknown): value is ManualSimulationParameterValue {
+type StoredCanonicalParameterValue = Omit<ManualSimulationParameterValue, 'actualInputName'> & {
+  actualInputName?: string;
+};
+
+function isStoredCanonicalParameterValue(
+  value: unknown,
+): value is StoredCanonicalParameterValue {
   if (!isRecord(value)) return false;
 
+  const expectedKeys = value.actualInputName === undefined
+    ? ['inputName', 'parameterLabel', 'value']
+    : ['inputName', 'actualInputName', 'parameterLabel', 'value'];
+
   return (
-    hasExactKeys(value, ['inputName', 'actualInputName', 'parameterLabel', 'value'])
+    hasExactKeys(value, expectedKeys)
     && typeof value.inputName === 'string'
     && value.inputName.length > 0
-    && typeof value.actualInputName === 'string'
-    && value.actualInputName.length > 0
-    && value.actualInputName.toUpperCase() === value.inputName
+    && (
+      value.actualInputName === undefined
+      || (
+        typeof value.actualInputName === 'string'
+        && value.actualInputName.length > 0
+        && value.actualInputName.toUpperCase() === value.inputName
+      )
+    )
     && (typeof value.parameterLabel === 'string' || value.parameterLabel === null)
     && (typeof value.value === 'string' || value.value === null)
   );
@@ -72,16 +87,17 @@ function cloneEditableManualParameterValue(
  * fall back to the public input name.
  */
 export function getManualParameterDisplayName(
-  parameter: Pick<
-    ManualSimulationParameterValue,
-    'inputName' | 'actualInputName' | 'parameterLabel'
-  >,
+  parameter: {
+    inputName: string;
+    actualInputName?: string | null;
+    parameterLabel: string | null;
+  },
 ): string {
   return getParameterFriendlyName(parameter);
 }
 
 function createEditableManualParameterValues(
-  parameters: readonly ManualSimulationParameterValue[],
+  parameters: readonly StoredCanonicalParameterValue[],
 ): EditableManualParameterValue[] {
   const occurrencesByDisplayName = new Map<string, number>();
 
@@ -92,7 +108,7 @@ function createEditableManualParameterValues(
 
     return {
       inputName: parameter.inputName,
-      actualInputName: parameter.actualInputName,
+      actualInputName: parameter.actualInputName ?? null,
       parameterLabel: parameter.parameterLabel,
       parameterName,
       occurrence,
@@ -103,7 +119,8 @@ function createEditableManualParameterValues(
 
 function toManualParameterValue(
   parameter: EditableManualParameterValue,
-): ManualSimulationParameterValue {
+): ManualSimulationParameterValue | null {
+  if (!parameter.actualInputName) return null;
   return {
     inputName: parameter.inputName,
     actualInputName: parameter.actualInputName,
@@ -179,7 +196,9 @@ export function applyManualParameterListValues(
   const referencePhase = indexedPhaseParameters
     .slice()
     .sort((left, right) => left.index - right.index)[0].parameter;
-  const actualInputNameMatch = /^(.*?)([1-9]\d*)$/.exec(referencePhase.actualInputName);
+  const actualInputNameMatch = /^(.*?)([1-9]\d*)$/.exec(
+    referencePhase.actualInputName ?? referencePhase.inputName,
+  );
   const actualInputNamePrefix = actualInputNameMatch?.[1] ?? 'PH';
   const visiblePhaseRowCount = Math.max(normalizedPhaseValues.length, 1);
   const nextPhaseParameters = Array.from({ length: visiblePhaseRowCount }, (_, offset) => {
@@ -336,6 +355,9 @@ export function buildSimulationInputPreviewBody(
     return null;
   }
 
+  const parameters = params.parameters.map(toManualParameterValue);
+  if (parameters.some(parameter => parameter === null)) return null;
+
   return {
     simulationName: createSimulationInputPreviewName(options.simulationTitle),
     alloyType: params.alloyType,
@@ -343,7 +365,7 @@ export function buildSimulationInputPreviewBody(
     inputTemplateVersion: params.inputTemplateVersion,
     tdbFile: options.tdbFile ?? null,
     parameterDictionaryVersion: params.parameterDictionaryVersion,
-    parameters: params.parameters.map(toManualParameterValue),
+    parameters: parameters as ManualSimulationParameterValue[],
     mpiNodes: options.mpiNodes ? [...options.mpiNodes] : [],
   };
 }
@@ -404,6 +426,39 @@ export function matchesManualInputTemplate(
   );
 }
 
+/**
+ * Worker-derived canonical snapshots omit runtime spelling. Resolve it only
+ * from the authoritative template detail before preview or persistence.
+ */
+export function applyTemplateActualInputNames(
+  params: EditableSimulationParameters,
+  template: SimulationInputTemplateDetail,
+): EditableSimulationParameters {
+  if (
+    params.inputTemplate !== template.requestPayload.inputTemplate
+    || params.parameterDictionaryVersion
+      !== template.requestPayload.parameterDictionaryVersion
+  ) {
+    return params;
+  }
+
+  const actualInputNameByInputName = new Map(
+    template.requestPayload.parameters.map(parameter => [
+      parameter.inputName,
+      parameter.actualInputName,
+    ]),
+  );
+
+  return {
+    ...params,
+    parameters: params.parameters.map(parameter => ({
+      ...parameter,
+      actualInputName: actualInputNameByInputName.get(parameter.inputName)
+        ?? parameter.actualInputName,
+    })),
+  };
+}
+
 export function buildReplaceManualSimulationParametersBody(
   params: EditableSimulationParameters,
 ): ReplaceManualSimulationParametersBody | null {
@@ -418,6 +473,7 @@ export function buildReplaceManualSimulationParametersBody(
   );
   if (validateWeightFractionLiterals(compositionValues) !== null) return null;
   if (getLiquidMatrixParameterError(params) !== null) return null;
+  if (params.parameters.some(parameter => !parameter.actualInputName)) return null;
 
   const compositionParameterCount = params.parameters.filter(
     parameter => parameter.parameterName === ALLOY_COMPOSITION_PARAMETER,
@@ -432,7 +488,7 @@ export function buildReplaceManualSimulationParametersBody(
     parameterDictionaryVersion: params.parameterDictionaryVersion,
     parameters: params.parameters.map((parameter) => {
       if (parameter.parameterName !== ALLOY_COMPOSITION_PARAMETER) {
-        return toManualParameterValue(parameter);
+        return toManualParameterValue(parameter) as ManualSimulationParameterValue;
       }
       const value = compositionValues[compositionIndex] ?? null;
       compositionIndex += 1;
@@ -471,51 +527,6 @@ export function getLiquidMatrixParameterError(
   return null;
 }
 
-export function getLiquidMatrixPreviewError(content: string): string | null {
-  let parsedPreview: unknown = null;
-  try {
-    parsedPreview = JSON.parse(content) as unknown;
-  } catch {
-    // A rendered AA_PFM input is plain text, so validate its assignments below.
-  }
-
-  if (isRecord(parsedPreview) && Array.isArray(parsedPreview.parameters)) {
-    const parameters = parsedPreview.parameters.filter(isRecord);
-    const phaseOne = parameters.find(parameter => parameter.input_name === 'PH1');
-    const matrixPhase = parameters.find(
-      parameter => parameter.input_name === 'MATRIX',
-    );
-    if (
-      typeof phaseOne?.value !== 'string'
-      || phaseOne.value.trim().toUpperCase() !== REQUIRED_LIQUID_PHASE
-    ) {
-      return '생성된 Lab 요청의 첫 번째 상(PH1)이 LIQUID:L이 아니어서 실행할 수 없습니다.';
-    }
-    if (
-      typeof matrixPhase?.value !== 'string'
-      || matrixPhase.value.trim().toUpperCase() !== 'PH1'
-    ) {
-      return '생성된 Lab 요청의 Initial matrix phase가 PH1을 가리키지 않아 실행할 수 없습니다.';
-    }
-    return null;
-  }
-
-  const assignments = new Map<string, string>();
-  for (const rawLine of content.split(/\r?\n/)) {
-    const line = rawLine.split('!', 1)[0];
-    const match = /^\s*(PH1|MATRIX)\s*=\s*([^\s]+)\s*$/i.exec(line);
-    if (match) assignments.set(match[1].toUpperCase(), match[2].toUpperCase());
-  }
-
-  if (assignments.get('PH1') !== REQUIRED_LIQUID_PHASE) {
-    return '생성된 input.txt의 PH1이 LIQUID:L이 아니어서 실행할 수 없습니다.';
-  }
-  if (assignments.get('MATRIX') !== 'PH1') {
-    return '생성된 input.txt의 Matrix가 PH1을 가리키지 않아 실행할 수 없습니다.';
-  }
-  return null;
-}
-
 /**
  * Detail reads preserve legacy data untouched. A current canonical contract
  * can be hydrated regardless of whether manual PUT or validated LLM output
@@ -529,24 +540,39 @@ export function getEditableCanonicalSimulationParameters(
   const inputTemplateVersion = parameters.inputTemplateVersion;
   const parameterDictionaryVersion = parameters.parameterDictionaryVersion;
   const manualParameters = parameters.parameters;
-
-  if (
-    !hasExactKeys(parameters, [
+  const expectedKeys = parameters.tdbFile === undefined
+    ? [
       'contract',
       'alloyType',
       'inputTemplate',
       'inputTemplateVersion',
       'parameterDictionaryVersion',
       'parameters',
-    ])
+    ]
+    : [
+      'contract',
+      'alloyType',
+      'inputTemplate',
+      'inputTemplateVersion',
+      'tdbFile',
+      'parameterDictionaryVersion',
+      'parameters',
+    ];
+
+  if (
+    !hasExactKeys(parameters, expectedKeys)
     || parameters.contract !== 'lab_parameter_dictionary_v2'
     || !isManualSimulationAlloyType(alloyType)
     || typeof inputTemplate !== 'string'
     || inputTemplate.length === 0
+    || (parameters.tdbFile !== undefined && (
+      typeof parameters.tdbFile !== 'string'
+      || parameters.tdbFile.length === 0
+    ))
     || typeof parameterDictionaryVersion !== 'string'
     || parameterDictionaryVersion.length === 0
     || !Array.isArray(manualParameters)
-    || !manualParameters.every(isManualParameterValue)
+    || !manualParameters.every(isStoredCanonicalParameterValue)
     || !isNullableString(inputTemplateVersion)
   ) {
     return null;

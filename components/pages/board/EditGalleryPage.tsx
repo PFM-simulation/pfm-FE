@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
-import { getCmsRecordData, updateCmsRecord } from '@/lib/api/cms';
+import { updateCmsRecord } from '@/lib/api/cms';
 import { useRouter } from 'next/navigation';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TiptapEditor } from '@/components/ui/tiptap-editor';
@@ -21,6 +22,9 @@ import {
   resolveCmsAssetContentUrl,
   stripUnsafeCmsHtmlImages,
 } from '@/lib/cmsUtils';
+import { invalidateCmsRecordFamily, useCmsRecordQuery } from '@/hooks/useCmsQueries';
+import { useServerDraftReconciliation } from '@/hooks/useServerDraftReconciliation';
+import { CmsDraftConflictAlert } from '@/components/pages/cms/CmsDraftConflictAlert';
 
 interface EditGalleryPageProps {
   id: string;
@@ -40,6 +44,8 @@ interface GalleryFormRecord {
 export function EditGalleryPage({ id, onBack }: EditGalleryPageProps) {
   const postId = Number(id);
   const router = useRouter();
+  const queryClient = useQueryClient();
+  const postQuery = useCmsRecordQuery<GalleryFormRecord>('gallery', postId, !!postId);
 
   const [title, setTitle] = useState('');
   const [titleKo, setTitleKo] = useState('');
@@ -48,7 +54,7 @@ export function EditGalleryPage({ id, onBack }: EditGalleryPageProps) {
   const [author, setAuthor] = useState('');
   const [thumbnailAssetId, setThumbnailAssetId] = useState('');
   const [legacyThumbnailUrl, setLegacyThumbnailUrl] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [assetPicker, setAssetPicker] = useState<{
     target: 'editor' | 'thumbnail';
@@ -57,28 +63,34 @@ export function EditGalleryPage({ id, onBack }: EditGalleryPageProps) {
     initialFiles?: File[];
   } | null>(null);
 
-  useEffect(() => {
-    const fetchPost = async () => {
-      if (!postId) return;
-      setLoading(true);
-      try {
-        const data = await getCmsRecordData<GalleryFormRecord>('gallery', postId);
-        if (data) {
-          setTitle(data.title);
-          setTitleKo(data.title_ko || '');
-          setContent(data.content);
-          setContentKo(data.content_ko || '');
-          setAuthor(data.author);
-          setThumbnailAssetId(data.thumbnail_asset_id ? String(data.thumbnail_asset_id) : '');
-          setLegacyThumbnailUrl(data.thumbnail_url || '');
+  const { hasConflict, reloadServerDraft } = useServerDraftReconciliation({
+    scopeKey: `gallery:${postId}`,
+    snapshot: postId ? postQuery.data : null,
+    draft: { title, titleKo, content, contentKo, author, thumbnailAssetId, legacyThumbnailUrl },
+    toDraft: (data) => data
+      ? {
+          title: data.title,
+          titleKo: data.title_ko || '',
+          content: data.content,
+          contentKo: data.content_ko || '',
+          author: data.author,
+          thumbnailAssetId: data.thumbnail_asset_id ? String(data.thumbnail_asset_id) : '',
+          legacyThumbnailUrl: data.thumbnail_url || '',
         }
-      } catch (error) {
-        setMessage(`게시물 로딩 오류: ${getErrorMessage(error)}`);
-      }
-      setLoading(false);
-    };
-    fetchPost();
-  }, [postId]);
+      : {
+          title: '', titleKo: '', content: '', contentKo: '', author: '',
+          thumbnailAssetId: '', legacyThumbnailUrl: '',
+        },
+    applyDraft: (nextDraft) => {
+      setTitle(nextDraft.title);
+      setTitleKo(nextDraft.titleKo);
+      setContent(nextDraft.content);
+      setContentKo(nextDraft.contentKo);
+      setAuthor(nextDraft.author);
+      setThumbnailAssetId(nextDraft.thumbnailAssetId);
+      setLegacyThumbnailUrl(nextDraft.legacyThumbnailUrl);
+    },
+  });
 
   const handleAssetRequest = useCallback((
     editor: Editor,
@@ -155,6 +167,7 @@ export function EditGalleryPage({ id, onBack }: EditGalleryPageProps) {
       };
 
       await updateCmsRecord<GalleryFormRecord>('gallery', postId, payload);
+      await invalidateCmsRecordFamily(queryClient, 'gallery');
       setMessage('성공적으로 수정되었습니다.');
       setTimeout(() => {
         if (onBack) {
@@ -171,7 +184,8 @@ export function EditGalleryPage({ id, onBack }: EditGalleryPageProps) {
     }
   };
 
-  if (loading) return <p className="text-center p-8">Loading editor...</p>;
+  if (postQuery.isLoading) return <p className="text-center p-8">Loading editor...</p>;
+  if (postQuery.error) return <p className="text-center p-8">{getErrorMessage(postQuery.error)}</p>;
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-8">
@@ -180,7 +194,8 @@ export function EditGalleryPage({ id, onBack }: EditGalleryPageProps) {
           <CardTitle>갤러리 게시물 수정</CardTitle>
           <CardDescription>내용을 수정하고 파일을 관리하세요.</CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-4">
+          <CmsDraftConflictAlert hasConflict={hasConflict} onReload={reloadServerDraft} />
           <form onSubmit={handleSubmit} className="space-y-6">
             <div className="space-y-2">
               <Label htmlFor="author">작성자</Label>

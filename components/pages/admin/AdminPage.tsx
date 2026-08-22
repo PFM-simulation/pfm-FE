@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useRef, useCallback, useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import dynamic from 'next/dynamic';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -9,7 +10,6 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
-  collectAllCmsRecords,
   createCmsRecord,
   deleteCmsRecord,
   type CmsRecord,
@@ -25,6 +25,7 @@ import { EditGalleryPage } from '@/components/pages/board/EditGalleryPage';
 import { EditNoticePage } from '@/components/pages/board/EditNoticePage';
 import { EditPublicationPage } from '@/components/pages/cms/EditPublicationPage';
 import { Edit, FileImage, Paperclip, RefreshCw, Trash2, X } from 'lucide-react';
+import { invalidateCmsRecordFamily, useAllCmsRecordsQuery } from '@/hooks/useCmsQueries';
 
 type ReactQuillComponent = typeof import('react-quill-new').default;
 type ReactQuillInstance = InstanceType<ReactQuillComponent>;
@@ -271,6 +272,7 @@ import 'react-quill-new/dist/quill.snow.css';
 export function AdminPage({
   embedded = false,
 }: AdminPageProps) {
+  const queryClient = useQueryClient();
   const [postType, setPostType] = useState<AdminPostType>('notice');
   const [mounted, setMounted] = useState(false);
 
@@ -282,8 +284,7 @@ export function AdminPage({
   const [author, setAuthor] = useState('Administrator');
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
-  const [managedPosts, setManagedPosts] = useState<ManagedPost[]>([]);
-  const [postsLoading, setPostsLoading] = useState(false);
+  const [postsActionLoading, setPostsActionLoading] = useState(false);
   const [postsMessage, setPostsMessage] = useState('');
   const [editPostView, setEditPostView] = useState<EditPostView>({ type: null });
 
@@ -306,6 +307,16 @@ export function AdminPage({
   >(null);
   const [assetPickerInitialFiles, setAssetPickerInitialFiles] = useState<File[] | undefined>();
   const selectedPostResource = POST_RESOURCE_BY_TYPE[postType];
+  const postsQuery = useAllCmsRecordsQuery<ManagedPostData>(
+    selectedPostResource,
+    {},
+    mounted && editPostView.type === null,
+  );
+  const managedPosts = useMemo(
+    () => sortManagedPosts(postType, postsQuery.data ?? []),
+    [postType, postsQuery.data],
+  );
+  const postsLoading = postsActionLoading || postsQuery.isFetching;
 
   useEffect(() => {
     setMounted(true);
@@ -326,26 +337,6 @@ export function AdminPage({
     setAttachments(prev => prev.filter((_, itemIndex) => itemIndex !== index));
   };
 
-  const fetchManagedPosts = useCallback(async () => {
-    setPostsLoading(true);
-    setPostsMessage('');
-
-    try {
-      const data = await collectAllCmsRecords<ManagedPostData>(selectedPostResource);
-      setManagedPosts(sortManagedPosts(postType, data));
-    } catch (error: unknown) {
-      setManagedPosts([]);
-      setPostsMessage(`게시물 목록을 불러오지 못했습니다: ${getErrorMessage(error)}`);
-    } finally {
-      setPostsLoading(false);
-    }
-  }, [postType, selectedPostResource]);
-
-  useEffect(() => {
-    if (!mounted || editPostView.type !== null) return;
-    void fetchManagedPosts();
-  }, [editPostView.type, fetchManagedPosts, mounted]);
-
   const handleBackToPostList = useCallback(() => {
     setEditPostView({ type: null });
   }, []);
@@ -354,18 +345,19 @@ export function AdminPage({
     const confirmed = window.confirm(`${getPostTitle(post)} 게시물을 삭제하시겠습니까?`);
     if (!confirmed) return;
 
-    setPostsLoading(true);
+    setPostsActionLoading(true);
     setPostsMessage('');
 
     try {
       await deleteCmsRecord(post.resource, post.id);
-      await fetchManagedPosts();
+      await invalidateCmsRecordFamily(queryClient, post.resource);
       setPostsMessage('게시물이 삭제되었습니다.');
     } catch (error: unknown) {
       setPostsMessage(`게시물 삭제 중 오류가 발생했습니다: ${getErrorMessage(error)}`);
-      setPostsLoading(false);
+    } finally {
+      setPostsActionLoading(false);
     }
-  }, [fetchManagedPosts]);
+  }, [queryClient]);
 
   const openEditorAssetPicker = useCallback((
     editor: QuillEditorLike,
@@ -561,7 +553,7 @@ export function AdminPage({
 
       setMessage('게시물이 성공적으로 등록되었습니다!');
       resetForm();
-      await fetchManagedPosts();
+      await invalidateCmsRecordFamily(queryClient, selectedPostResource);
     } catch (err: unknown) {
       setMessage(`오류 발생: ${getErrorMessage(err)}`);
     } finally {
@@ -804,7 +796,7 @@ export function AdminPage({
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => void fetchManagedPosts()}
+              onClick={() => void postsQuery.refetch()}
               disabled={postsLoading}
             >
               <RefreshCw className={`mr-2 h-4 w-4 ${postsLoading ? 'animate-spin' : ''}`} />
@@ -814,6 +806,9 @@ export function AdminPage({
         </CardHeader>
         <CardContent className="space-y-3">
           {postsMessage && <p className="text-sm text-muted-foreground">{postsMessage}</p>}
+          {postsQuery.error && (
+            <p className="text-sm text-destructive">{getErrorMessage(postsQuery.error)}</p>
+          )}
           {renderManagedPostList()}
         </CardContent>
       </Card>

@@ -1191,7 +1191,7 @@ Response `200 OK`:
   "dictionaryVersion": "<current-dictionary-version>",
   "sourceFile": "AA_PFM_input_dictionary.json",
   "schemaVersion": "1.0",
-  "generatedBy": {"name": "json_maker.py", "version": "1.3.0"},
+  "generatedBy": {"name": "json_maker.py", "version": "1.5.0"},
   "runtimeContract": {"analysis_mode": "embedded_baseline"},
   "sources": [],
   "parameters": [
@@ -1205,7 +1205,7 @@ Response `200 OK`:
   ],
   "arrayGroups": [],
   "unresolvedLabels": ["COOLRATE"],
-  "summary": {"parameter_count": 120},
+  "summary": {"parameter_count": 260},
   "requestPayload": {
     "parameterDictionaryVersion": "<current-dictionary-version>",
     "parameters": [
@@ -1229,7 +1229,7 @@ Response Fields:
 - `parameters[].parameterLabel`: nullable 표시 metadata. identity가 아니다.
 - `parameters[].readerContract`, `observations`: Lab reader metadata. 자유 형식 nested metadata key는 Lab snake_case를 보존하므로 observation에는 maker 1.3.0의 `effective_input_name`과 occurrence별 optional `source_input_name`이 포함될 수 있다.
 - `unresolvedLabels`: `parameterLabel=null`인 canonical identity 목록
-- `summary.parameter_count`: `parameters`와 `requestPayload.parameters`의 항목 수. 예시 source에서는 `120`이지만 source assignment와 길이 제어값에 따라 달라지며 계약 상수가 아니다.
+- `summary.parameter_count`: `parameters`와 `requestPayload.parameters`의 항목 수. 예시 source에서는 `260`이지만 source assignment와 길이 제어값에 따라 달라지며 계약 상수가 아니다.
 - `requestPayload.parameterDictionaryVersion`: 최상위 `dictionaryVersion`과 같은 값
 - `requestPayload.parameters[]`: PUT 요청으로 복사할 `inputName`, required exact `actualInputName`, nullable `parameterLabel`, `value=null` empty-form
 
@@ -3194,6 +3194,90 @@ Error:
 - `HISTORICAL_INPUT_UPSTREAM_ERROR`: Lab 과거 입력 조회 실패
 - `INVALID_HISTORICAL_INPUT_RESPONSE`: Lab 재사용 payload 계약 불일치
 - `HISTORICAL_INPUT_UNAVAILABLE`: 과거 입력 서비스 조립 불가 또는 비정상 무응답
+
+## GET /api/v1/jobs/{jobId}/log
+
+설명:
+본인이 소유한 실행 작업에 연결된 Lab 시뮬레이션 로그의 최근 tail을 조회한다. API 서버의 public Job UUID를 저장된 `(ownerAccountId, labJobId)`에 매핑하므로 클라이언트는 Lab 사용자 UUID나 Lab `simulation_id`를 직접 전달하지 않는다.
+
+Request Path:
+- `jobId` (`string`, required): API 서버 실행 작업 UUID
+
+Request Query:
+- `lines` (`integer`, optional, default `100`, minimum `1`): 반환할 최근 로그 라인 수
+
+Request Body:
+- 없음
+
+Response `200 OK` - 정상 로그:
+
+```json
+{
+  "jobId": "job-uuid",
+  "log": "line1\nline2",
+  "totalLines": 200,
+  "message": null,
+  "error": null
+}
+```
+
+Response `200 OK` - 로그 파일 없음:
+
+```json
+{
+  "jobId": "job-uuid",
+  "log": "",
+  "totalLines": null,
+  "message": "No log file found",
+  "error": null
+}
+```
+
+Response `200 OK` - Lab 파일 읽기 실패 variant:
+
+```json
+{
+  "jobId": "job-uuid",
+  "log": "",
+  "totalLines": null,
+  "message": null,
+  "error": "sanitized read error"
+}
+```
+
+Response Fields:
+- `jobId`: API 서버 실행 작업 UUID
+- `log`: 요청한 최근 로그 원문. 로그 파일 없음 또는 Lab 파일 읽기 실패 variant에서는 빈 문자열
+- `totalLines`: 전체 로그 라인 수. 정상 variant에서 0 이상의 정수이며 그 밖의 variant에서는 `null`
+- `message`: 로그 파일 없음 안내. 해당 variant가 아니면 `null`
+- `error`: Lab이 HTTP `200`으로 반환한 파일 읽기 실패 설명을 정제한 값. 해당 variant가 아니면 `null`
+
+현재 구현 규칙:
+- `WorkbenchAccessService`로 Job 존재와 소유권을 먼저 검증하고 저장된 `ownerAccountId`를 Lab `user_uuid`, `labJobId`를 Lab `simulation_id`로 사용한다.
+- Lab 호출은 `GET https://lab.cmsl-kookmin.com/api/v1/users/{ownerAccountId}/simulations/{labJobId}/log?lines={lines}`이며 Gateway API Key와 request correlation header를 공통 Lab 연동 계층에서 전달한다.
+- 조회는 공통 Lab read 정책의 300초 timeout과 제한된 재시도를 사용한다. 로그 본문은 운영 로그의 응답 요약에 포함하지 않고 `total_lines`만 기록한다.
+- Lab 응답은 정확히 `(log, total_lines)`, `(log="", message)`, `(log="", error)` 중 하나여야 한다. 임의 필드, 음수/비정수 `total_lines`, 빈 message/error 또는 variant 혼합은 계약 오류로 거부한다.
+- public 응답은 Lab `user_uuid`, Lab `simulation_id`와 임의 upstream 필드를 포함하지 않는다. `message`와 `error`는 credential·내부 경로 노출 방지를 위해 정제한다. 사용자가 요청한 실제 `log` 본문은 변형하지 않는다.
+- 이 조회는 DB 상태, 실행 상태, 결과 metadata와 Lab 파일을 변경하지 않는다.
+
+Status Code:
+- `200`: 정상 로그, 로그 파일 없음 또는 Lab 파일 읽기 실패 variant 조회 성공
+- `401`: 인증 실패
+- `403`: 실행 작업 접근 권한 없음
+- `404`: API 서버 Job이 없거나 연결된 Lab simulation을 찾을 수 없음
+- `409`: Job에 `labJobId`가 없음
+- `422`: `lines`가 정수가 아니거나 1 미만
+- `502`: Lab 비재시도 오류 또는 응답 계약 불일치
+- `503`: 재시도 가능한 Lab 연결/timeout 실패
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 접근 권한 없음
+- `NOT_FOUND`: API 서버 실행 작업 없음
+- `SIMULATION_LOG_NOT_FOUND`: 연결된 Lab simulation 없음
+- `LAB_JOB_ID_REQUIRED`: Lab 작업 식별자 없음
+- `SIMULATION_LOG_UPSTREAM_ERROR`: Lab 비재시도 오류 또는 응답 계약 불일치
+- `SIMULATION_LOG_UPSTREAM_UNAVAILABLE`: 재시도 가능한 Lab 연결/timeout 실패
 
 ## POST /api/v1/jobs/{jobId}/cancel
 

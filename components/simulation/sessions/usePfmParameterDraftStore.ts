@@ -8,7 +8,7 @@ import {
 
 import type { EditableSimulationParameters } from '@/components/pages/simulation/simulation2/workflowTypes';
 
-export const PFM_PARAMETER_DRAFT_STORE_VERSION = 6;
+export const PFM_PARAMETER_DRAFT_STORE_VERSION = 7;
 export const PFM_PARAMETER_DRAFT_STORAGE_KEY = 'pfm-parameter-draft-store-v1';
 const PFM_PARAMETER_DRAFT_TTL_MS = 12 * 60 * 60 * 1000;
 const NEW_MANUAL_SIMULATION_DRAFT_KEY = '__new-manual-simulation__';
@@ -19,6 +19,7 @@ export interface PfmParameterDraft {
 }
 
 interface PfmParameterDraftStoreState {
+  ownerUserId: string | null;
   parameterDrafts: Record<string, PfmParameterDraft>;
   setParameterDraft: (
     simulationId: string | null,
@@ -31,6 +32,7 @@ interface PfmParameterDraftStoreState {
     targetSimulationId: string,
   ) => void;
   cleanupExpiredParameterDrafts: () => void;
+  activatePfmParameterDraftOwner: (userId: string) => void;
   resetPfmParameterDraftStore: () => void;
 }
 
@@ -107,12 +109,24 @@ function migrateParameterDrafts(
   persistedState: unknown,
   version: number,
 ): Partial<PfmParameterDraftStoreState> {
+  const ownerUserId = isRecord(persistedState)
+    && typeof persistedState.ownerUserId === 'string'
+    && persistedState.ownerUserId.length > 0
+    ? persistedState.ownerUserId
+    : null;
+
+  // Version 7 binds every persisted draft payload to an authenticated owner.
+  // Ownerless payloads from previous versions must not cross account boundaries.
+  if (version < PFM_PARAMETER_DRAFT_STORE_VERSION || !ownerUserId) {
+    return { ownerUserId: null, parameterDrafts: {} };
+  }
+
   // Version 6 adds the dictionary-provided exact runtime spelling. Older drafts
   // cannot recover mixed-case names safely without the live dictionary.
-  if (version < 6) return { parameterDrafts: {} };
+  if (version < 6) return { ownerUserId: null, parameterDrafts: {} };
 
   if (!isRecord(persistedState) || !isRecord(persistedState.parameterDrafts)) {
-    return { parameterDrafts: {} };
+    return { ownerUserId, parameterDrafts: {} };
   }
 
   const parameterDrafts = Object.entries(persistedState.parameterDrafts)
@@ -132,7 +146,7 @@ function migrateParameterDrafts(
       return migrated;
     }, {});
 
-  return { parameterDrafts };
+  return { ownerUserId, parameterDrafts };
 }
 
 export function getPfmParameterDraftKey(simulationId: string | null): string {
@@ -146,6 +160,7 @@ function isExpired(updatedAt: number, now = Date.now()): boolean {
 export const usePfmParameterDraftStore = create<PfmParameterDraftStoreState>()(
   persist(
     (set, get) => ({
+      ownerUserId: null,
       parameterDrafts: {},
       setParameterDraft: (simulationId, params) => {
         const key = getPfmParameterDraftKey(simulationId);
@@ -206,15 +221,26 @@ export const usePfmParameterDraftStore = create<PfmParameterDraftStoreState>()(
           ),
         }));
       },
+      activatePfmParameterDraftOwner: (userId) => {
+        set((state) => (
+          state.ownerUserId === userId
+            ? state
+            : { ownerUserId: userId, parameterDrafts: {} }
+        ));
+      },
       resetPfmParameterDraftStore: () => {
-        set({ parameterDrafts: {} });
+        set({ ownerUserId: null, parameterDrafts: {} });
       },
     }),
     {
       name: PFM_PARAMETER_DRAFT_STORAGE_KEY,
       version: PFM_PARAMETER_DRAFT_STORE_VERSION,
-      storage: createJSONStorage(() => localStorage),
+      // Auth credentials are scoped to sessionStorage, so an editing draft must
+      // use the same tab boundary. A shared localStorage payload lets another
+      // anonymous/account tab overwrite this owner's persisted draft.
+      storage: createJSONStorage(() => sessionStorage),
       partialize: (state) => ({
+        ownerUserId: state.ownerUserId,
         parameterDrafts: state.parameterDrafts,
       }),
       migrate: migrateParameterDrafts,

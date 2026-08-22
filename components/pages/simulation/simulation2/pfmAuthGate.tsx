@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 
-import { clearTokens, getAccessToken, getMe, type AuthUser } from '@/lib/auth';
+import { useAuthSession } from '@/components/providers/AuthSessionProvider';
+import type { AuthUser } from '@/lib/auth';
 
 export const PFM_LOGIN_PATH = '/pfm_chat/login';
 export const PFM_SIMULATION_PATH = '/simulation2';
@@ -10,7 +11,9 @@ export const PFM_SIMULATION_PATH = '/simulation2';
 interface PfmAuthGateState {
   authenticated: boolean;
   loading: boolean;
+  error: boolean;
   user: AuthUser | null;
+  retry: () => void;
 }
 
 interface PfmAuthGateOptions {
@@ -38,77 +41,56 @@ export function PfmAuthFallback() {
   return <div className="flex h-[80vh] w-full items-center justify-center">Loading...</div>;
 }
 
+function PfmAuthErrorFallback({ retry }: { retry: () => void }) {
+  return (
+    <div className="flex h-[80vh] w-full flex-col items-center justify-center gap-4 px-4 text-center">
+      <p>인증 상태를 확인하지 못했습니다. 연결을 확인한 뒤 다시 시도해 주세요.</p>
+      <button
+        type="button"
+        className="rounded-md border px-4 py-2 text-sm font-medium"
+        onClick={retry}
+      >
+        다시 시도
+      </button>
+    </div>
+  );
+}
+
 export function usePfmAuthGate({
   redirectTo = PFM_LOGIN_PATH,
 }: PfmAuthGateOptions = {}): PfmAuthGateState {
-  const [state, setState] = useState<PfmAuthGateState>({
-    authenticated: false,
-    loading: true,
-    user: null,
-  });
+  const { status, user, retry } = useAuthSession();
 
   useEffect(() => {
-    let cancelled = false;
-    const token = getAccessToken();
-
-    if (!token) {
+    if (status === 'anonymous') {
       redirectToPath(redirectTo);
-      return () => {
-        cancelled = true;
-      };
+      return;
     }
 
-    getMe()
-      .then((me) => {
-        if (cancelled) return;
+    if (status === 'authenticated' && user && !user.emailVerified) {
+      redirectToPath(redirectTo);
+    }
+  }, [redirectTo, status, user]);
 
-        if (!me.emailVerified) {
-          redirectToPath(redirectTo);
-          return;
-        }
-
-        setState({
-          authenticated: true,
-          loading: false,
-          user: me,
-        });
-      })
-      .catch(() => {
-        if (cancelled) return;
-        clearTokens();
-        redirectToPath(redirectTo);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [redirectTo]);
-
-  return state;
+  return {
+    authenticated: status === 'authenticated' && !!user?.emailVerified,
+    loading: status === 'loading',
+    error: status === 'error',
+    user,
+    retry,
+  };
 }
 
 export function useRedirectAuthenticatedPfmUser({
   redirectTo = PFM_SIMULATION_PATH,
 }: RedirectAuthenticatedOptions = {}) {
+  const { status, user } = useAuthSession();
+
   useEffect(() => {
-    let cancelled = false;
-    const token = getAccessToken();
-    if (!token) return () => {
-      cancelled = true;
-    };
-
-    getMe()
-      .then((me) => {
-        if (!cancelled && me.emailVerified) redirectToPath(redirectTo);
-      })
-      .catch(() => {
-        clearTokens();
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [redirectTo]);
+    if (status === 'authenticated' && user?.emailVerified) {
+      redirectToPath(redirectTo);
+    }
+  }, [redirectTo, status, user]);
 }
 
 export function ProtectedPfmRoute({
@@ -116,7 +98,9 @@ export function ProtectedPfmRoute({
   fallback = <PfmAuthFallback />,
   redirectTo,
 }: ProtectedPfmRouteProps) {
-  const { authenticated, loading, user } = usePfmAuthGate({ redirectTo });
+  const { authenticated, loading, error, user, retry } = usePfmAuthGate({ redirectTo });
+
+  if (error) return <PfmAuthErrorFallback retry={retry} />;
 
   if (loading || !authenticated || !user) {
     return <>{fallback}</>;

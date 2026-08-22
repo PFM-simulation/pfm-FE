@@ -38,7 +38,9 @@ interface ChatContextPanelProps {
   openVizButtonTitle: string;
   isBackendActionPending: boolean;
   isOpenVizPending: boolean;
+  canCancelVisualizationPreparation: boolean;
   onOpenLatestResultVisualization: () => void | Promise<void>;
+  onCancelVisualizationPreparation: () => void | Promise<void>;
   canCloseViz: boolean;
   isCloseVizPending: boolean;
   onCloseCurrentVisualization: () => void | Promise<void>;
@@ -192,7 +194,9 @@ export function ChatContextPanel({
   openVizButtonTitle,
   isBackendActionPending,
   isOpenVizPending,
+  canCancelVisualizationPreparation,
   onOpenLatestResultVisualization,
+  onCancelVisualizationPreparation,
   canCloseViz,
   isCloseVizPending,
   onCloseCurrentVisualization,
@@ -287,6 +291,20 @@ export function ChatContextPanel({
                   <EyeOff className="mr-1.5 h-3.5 w-3.5" />
                 )}
                 {t('simulation2.openVisualization')}
+              </Button>
+            )}
+
+            {canCancelVisualizationPreparation && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-9 border-[var(--pfm-status-warning,#a15c07)] text-xs text-[var(--pfm-status-warning,#a15c07)] [@media(pointer:coarse)]:h-11"
+                title={t('simulation2.visualization.cancelPreparation')}
+                onClick={() => void onCancelVisualizationPreparation()}
+              >
+                <StopCircle className="mr-1.5 h-3.5 w-3.5" />
+                {t('simulation2.visualization.cancelPreparation')}
               </Button>
             )}
 

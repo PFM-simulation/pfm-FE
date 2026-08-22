@@ -11,6 +11,15 @@ import type { VisualizationStatus } from './sharedTypes';
 
 export type { VisualizationStatus } from './sharedTypes';
 
+export const VISUALIZATION_CREATE_REQUEST_TIMEOUT_MS = 30_000;
+export const VISUALIZATION_DELETE_REQUEST_TIMEOUT_MS = 10_000;
+export const VISUALIZATION_REFRESH_REQUEST_TIMEOUT_MS = 15_000;
+
+export interface VisualizationRequestOptions {
+  signal?: AbortSignal;
+  timeoutMs?: number;
+}
+
 // ── 시각화 제어 계약 값 ───────────────────────────────────────────────────────
 // 백엔드가 허용하는 값 집합이므로 API 계층이 소유하고 UI 는 이를 재노출해 사용한다.
 // 지원 외 값은 400 으로 거부된다.
@@ -100,8 +109,11 @@ export interface VisualizationWebSocketParams {
 // ── Trame session control DTOs ───────────────────────────────────────────────
 // 이 계열 응답은 Lab Gateway 값을 그대로 중계하므로 공개 필드명이 snake_case 다.
 
+export const TRAME_VISUALIZATION_REFRESH_STATUSES = ['initializing', 'ready', 'error'] as const;
+export type TrameVisualizationRefreshStatus = (typeof TRAME_VISUALIZATION_REFRESH_STATUSES)[number];
+
 export interface RefreshVisualizationResponse {
-  status: string;
+  status: TrameVisualizationRefreshStatus;
   new_files: boolean;
   total_timesteps: number;
   fields: string[];
@@ -111,16 +123,27 @@ export interface RefreshVisualizationResponse {
  * 최신 frame 조회 응답. `status`가 `'error'`면 ready 전용 필드는 모두 null 이고
  * `message`가 non-empty 문자열이다.
  */
-export interface VisualizationLatestFrameResponse {
-  status: string;
-  timestep: number | null;
-  total_timesteps: number | null;
-  field: string | null;
-  fields_available: string[] | null;
-  frame_base64: string | null;
-  new_files: boolean | null;
-  message: string | null;
-}
+export type VisualizationLatestFrameResponse =
+  | {
+      status: 'ready';
+      timestep: number;
+      total_timesteps: number;
+      field: string;
+      fields_available: string[];
+      frame_base64: string;
+      new_files: boolean;
+      message: null;
+    }
+  | {
+      status: 'error';
+      timestep: null;
+      total_timesteps: null;
+      field: null;
+      fields_available: null;
+      frame_base64: null;
+      new_files: null;
+      message: string;
+    };
 
 export interface VisualizationCameraState {
   position: [number, number, number];
@@ -165,7 +188,7 @@ export interface VisualizationTimeStateResponse {
   mode: string;
   current_timestep: number;
   total_timesteps: number;
-  field: string | null;
+  field: string;
   time_values: number[] | null;
   has_physical_time: boolean;
 }
@@ -234,9 +257,9 @@ export interface VisualizationExportTimeRange {
 }
 
 export interface VisualizationExportTrigger {
-  start: number;
-  end: number;
-  frequency: number;
+  start?: number | null;
+  end?: number | null;
+  frequency?: number;
 }
 
 /**
@@ -268,21 +291,21 @@ export interface CreateVisualizationExportBody {
   filename?: string;
   filenamePattern?: string;
   timePolicy?: string;
-  timeRange?: VisualizationExportTimeRange;
+  timeRange?: VisualizationExportTimeRange | null;
   mode?: string;
   sourceJobId?: string;
   sourceFile?: string;
   dataDirectory?: string;
   kind?: string;
-  trigger?: VisualizationExportTrigger;
+  trigger?: VisualizationExportTrigger | null;
 }
 
 export interface CreateVisualizationExportResponse {
   job_id: string;
-  type: string;
+  type: VisualizationExportType;
   status: VisualizationExportStatus;
   progress: number;
-  planned_frames: number | null;
+  planned_frames: number;
   created_at: string;
 }
 
@@ -291,17 +314,17 @@ export interface VisualizationExportFile {
   relative_path: string;
   size_bytes: number;
   media_type: string;
-  frame?: number | null;
-  timestep?: number | null;
-  sha256?: string | null;
+  frame?: number;
+  timestep?: number;
+  sha256?: string;
 }
 
 export interface VisualizationExportJob {
   job_id: string;
-  type: string;
+  type: VisualizationExportType;
   status: VisualizationExportStatus;
   progress: number;
-  planned_frames: number | null;
+  planned_frames: number;
   /** true 면 부분 artifact 만 있는 상태다. */
   partial: boolean;
   files: VisualizationExportFile[];
@@ -320,13 +343,13 @@ export interface VisualizationExportLog {
 export interface VisualizationExportManifest {
   manifest_version: '1';
   job_id: string;
-  type: string;
+  type: VisualizationExportType;
   status: VisualizationExportStatus;
   partial: boolean;
   created_at: string;
   started_at: string | null;
   completed_at: string | null;
-  expires_at: string | null;
+  expires_at: string;
   /** 생성 시 전달한 공개 request body snapshot. */
   request: Record<string, unknown>;
   files: VisualizationExportFile[];
@@ -363,10 +386,13 @@ export function isVisualizationControllable(
 export function createVisualization(
   resultId: string,
   body: CreateVisualizationBody,
+  options: VisualizationRequestOptions = {},
 ): Promise<CreateVisualizationResponse> {
   return apiRequest<CreateVisualizationResponse>(`/api/v1/results/${encodePathSegment(resultId)}/visualizations`, {
     method: 'POST',
     body: JSON.stringify(body),
+    signal: options.signal,
+    timeoutMs: options.timeoutMs ?? VISUALIZATION_CREATE_REQUEST_TIMEOUT_MS,
   });
 }
 
@@ -397,13 +423,17 @@ export function updateVisualization(
 
 export function deleteVisualization(
   visualizationId: string,
+  options: VisualizationRequestOptions = {},
 ): Promise<DeleteVisualizationResponse> {
   return apiRequest<DeleteVisualizationResponse>(`/api/v1/visualizations/${encodePathSegment(visualizationId)}`, {
     method: 'DELETE',
+    signal: options.signal,
+    timeoutMs: options.timeoutMs ?? VISUALIZATION_DELETE_REQUEST_TIMEOUT_MS,
   });
 }
 
-export function deleteVisualizationKeepalive(visualizationId: string) {
+/** Best-effort session cleanup for navigation and component unmount. */
+export function deleteVisualizationKeepalive(visualizationId: string): void {
   sendKeepaliveRequest(`/api/v1/visualizations/${encodePathSegment(visualizationId)}`, {
     method: 'DELETE',
   });
@@ -418,9 +448,12 @@ function visualizationPath(visualizationId: string, suffix: string): string {
 /** 새 출력 파일을 다시 스캔한다. 실행 중 시뮬레이션의 타임스텝 증가를 감지하는 데 사용한다. */
 export function refreshVisualization(
   visualizationId: string,
+  options: VisualizationRequestOptions = {},
 ): Promise<RefreshVisualizationResponse> {
   return apiRequest<RefreshVisualizationResponse>(visualizationPath(visualizationId, '/refresh'), {
     method: 'POST',
+    signal: options.signal,
+    timeoutMs: options.timeoutMs ?? VISUALIZATION_REFRESH_REQUEST_TIMEOUT_MS,
   });
 }
 
@@ -436,53 +469,6 @@ export function getVisualizationViewState(
   visualizationId: string,
 ): Promise<VisualizationViewState> {
   return apiRequest<VisualizationViewState>(visualizationPath(visualizationId, '/view-state'));
-}
-
-/**
- * field 단독 변경. 명시적 null 은 422 라 값이 없으면 빈 body 를 보낸다.
- * PATCH 로도 동일 변경이 가능하며 이 endpoint 는 Trame 세션 전용 경로다.
- */
-export function setVisualizationField(
-  visualizationId: string,
-  field?: string,
-): Promise<{ field: string }> {
-  return apiRequest<{ field: string }>(visualizationPath(visualizationId, '/field'), {
-    method: 'POST',
-    body: JSON.stringify(field === undefined ? {} : { field }),
-  });
-}
-
-/** timestep 단독 변경. 범위를 넘으면 백엔드가 clamp 한다. */
-export function setVisualizationTimestep(
-  visualizationId: string,
-  timestep?: number,
-): Promise<{ timestep: number }> {
-  return apiRequest<{ timestep: number }>(visualizationPath(visualizationId, '/timestep'), {
-    method: 'POST',
-    body: JSON.stringify(timestep === undefined ? {} : { timestep }),
-  });
-}
-
-/** colormap 단독 변경. 지원 외 값은 400 이다. */
-export function setVisualizationColormap(
-  visualizationId: string,
-  colormap?: string,
-): Promise<{ colormap: string }> {
-  return apiRequest<{ colormap: string }>(visualizationPath(visualizationId, '/colormap'), {
-    method: 'POST',
-    body: JSON.stringify(colormap === undefined ? {} : { colormap }),
-  });
-}
-
-/** view 단독 변경. PATCH 의 viewAngle 과 동일한 upstream 동작이다. */
-export function setVisualizationView(
-  visualizationId: string,
-  view?: VisualizationViewAngle,
-): Promise<{ view: string }> {
-  return apiRequest<{ view: string }>(visualizationPath(visualizationId, '/view'), {
-    method: 'POST',
-    body: JSON.stringify(view === undefined ? {} : { view }),
-  });
 }
 
 /** 카메라 preset 이동. `resetClippingRange` 는 PATCH 카메라 제어로 대체할 수 없다. */
@@ -670,6 +656,13 @@ export function downloadVisualizationExportFile(
   );
 }
 
+/**
+ * Visualization relay URL boundary only.
+ *
+ * TODO: 백엔드가 raw Trame text/binary relay 외에 client/subprotocol/message
+ * lifecycle 을 명세하면 실제 Trame viewer owner 에서 연결한다. 일반 WebSocket 을
+ * 여는 것만으로는 화면이 생기지 않으므로 현재 UI 에서는 호출하지 않는다.
+ */
 export function createVisualizationWebSocketUrl(
   visualizationId: string,
   params: VisualizationWebSocketParams = {},

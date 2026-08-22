@@ -1,19 +1,24 @@
-import React, { useState, useEffect } from 'react';
+import React, { useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import {
-  collectAllCmsRecords,
-  getCmsPageContent,
-  updateCmsPageContent,
-} from '@/lib/api/cms';
+import { updateCmsPageContent } from '@/lib/api/cms';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Trash2, Plus } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { getErrorMessage } from '@/lib/cmsUtils';
+import {
+  invalidateCmsPageFamily,
+  useAllCmsRecordsQuery,
+  useCmsPageContentQuery,
+} from '@/hooks/useCmsQueries';
+import { useServerDraftReconciliation } from '@/hooks/useServerDraftReconciliation';
+import { CmsDraftConflictAlert } from '@/components/pages/cms/CmsDraftConflictAlert';
+import { CmsEditorLoadError } from '@/components/pages/cms/CmsEditorLoadError';
 
 interface EditPageContentFormProps {
   pageKey: string;
@@ -66,59 +71,52 @@ interface PageEditorContent {
 }
 
 export function EditPageContentForm({ pageKey, onBack }: EditPageContentFormProps) {
+  const queryClient = useQueryClient();
+  const pageQuery = useCmsPageContentQuery<PageEditorContent>(pageKey);
+  const publicationsQuery = useAllCmsRecordsQuery<PublicationOption>(
+    'publications', {}, pageKey !== 'professor',
+  );
   const [content, setContent] = useState<PageEditorContent | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
-  const [allPublications, setAllPublications] = useState<PublicationOption[]>([]);
+  const allPublications = useMemo(
+    () => [...(publicationsQuery.data ?? [])].sort((a, b) => b.year - a.year),
+    [publicationsQuery.data],
+  );
 
   // Professor 전용 상태
   const [textBlocks, setTextBlocks] = useState({
     education: '', experience: '', awards_and_honors: '', research_interests: ''
   });
 
-  useEffect(() => {
-    const fetchContent = async () => {
-      setLoading(true);
+  const { hasConflict, reloadServerDraft } = useServerDraftReconciliation({
+    scopeKey: `pages:${pageKey}`,
+    snapshot: pageQuery.data,
+    draft: { content, textBlocks },
+    toDraft: (data) => {
+      const processedContent: PageEditorContent = data
+        ? {
+            ...data,
+            research_sections: data.research_sections || [],
+            representative_media: data.representative_media || { url: '', type: 'image', alt: '' },
+          }
+        : { research_sections: [] };
+      const nextTextBlocks = pageKey === 'professor' && data
+        ? {
+            education: (data.education || []).map((item) => `${item.period} | ${item.description}`).join('\n'),
+            experience: (data.experience || []).map((item) => `${item.period} | ${item.description}`).join('\n'),
+            awards_and_honors: (data.awards_and_honors || []).map((item) => `${item.period} | ${item.description}`).join('\n'),
+            research_interests: (data.research_interests || []).join('\n'),
+          }
+        : { education: '', experience: '', awards_and_honors: '', research_interests: '' };
 
-      // Fetch publications
-      if (pageKey !== 'professor') {
-        const pubData = await collectAllCmsRecords<PublicationOption>('publications');
-        setAllPublications(pubData.sort((a, b) => b.year - a.year));
-      }
-
-      const data = await getCmsPageContent<PageEditorContent>(pageKey);
-
-      if (data) {
-        const processedContent = { ...data };
-
-        // 🆕 Research Page: 섹션 배열 초기화 (없으면 빈 배열)
-        if (!processedContent.research_sections) {
-          processedContent.research_sections = [];
-        }
-
-        // Representative Media Init
-        if (!processedContent.representative_media) {
-          processedContent.representative_media = { url: '', type: 'image', alt: '' };
-        }
-
-        setContent(processedContent);
-
-        // Professor Page Handling
-        if (pageKey === 'professor') {
-          setTextBlocks({
-            education: ((data.education || []) as TimelineItem[]).map((item) => `${item.period} | ${item.description}`).join('\n'),
-            experience: ((data.experience || []) as TimelineItem[]).map((item) => `${item.period} | ${item.description}`).join('\n'),
-            awards_and_honors: ((data.awards_and_honors || []) as TimelineItem[]).map((item) => `${item.period} | ${item.description}`).join('\n'),
-            research_interests: (data.research_interests || []).join('\n')
-          });
-        }
-      } else {
-        setContent({ research_sections: [] });
-      }
-      setLoading(false);
-    };
-    fetchContent();
-  }, [pageKey]);
+      return { content: processedContent, textBlocks: nextTextBlocks };
+    },
+    applyDraft: (nextDraft) => {
+      setContent(nextDraft.content);
+      setTextBlocks(nextDraft.textBlocks);
+    },
+  });
 
   // --- Common Handlers ---
   const handleContentChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
@@ -205,7 +203,8 @@ export function EditPageContentForm({ pageKey, onBack }: EditPageContentFormProp
 
       }
 
-      await updateCmsPageContent(pageKey, finalContent);
+      const updatedPage = await updateCmsPageContent(pageKey, finalContent);
+      await invalidateCmsPageFamily(queryClient, pageKey, updatedPage.content);
       setMessage('페이지가 성공적으로 저장되었습니다.');
       setTimeout(onBack, 1500);
     } catch (err: unknown) {
@@ -215,7 +214,28 @@ export function EditPageContentForm({ pageKey, onBack }: EditPageContentFormProp
     }
   };
 
-  if (loading) return <p className="text-center p-8">Loading...</p>;
+  if (loading || pageQuery.isLoading || (pageKey !== 'professor' && publicationsQuery.isLoading)) {
+    return <p className="text-center p-8">Loading...</p>;
+  }
+
+  const editorQueryError = pageQuery.isError
+    ? pageQuery.error
+    : pageKey !== 'professor' && publicationsQuery.isError
+      ? publicationsQuery.error
+      : null;
+
+  if (editorQueryError) {
+    return (
+      <CmsEditorLoadError
+        error={editorQueryError}
+        onRetry={() => {
+          void pageQuery.refetch();
+          if (pageKey !== 'professor') void publicationsQuery.refetch();
+        }}
+        onBack={onBack}
+      />
+    );
+  }
 
   return (
     <Card className="w-full">
@@ -223,7 +243,8 @@ export function EditPageContentForm({ pageKey, onBack }: EditPageContentFormProp
         <CardTitle>페이지 콘텐츠 수정</CardTitle>
         <CardDescription>&apos;{pageKey}&apos; 페이지의 내용을 수정합니다.</CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-4">
+        <CmsDraftConflictAlert hasConflict={hasConflict} onReload={reloadServerDraft} />
         <form onSubmit={handleSubmit} className="space-y-6">
 
           {pageKey === 'professor' ? (

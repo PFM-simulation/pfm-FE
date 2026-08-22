@@ -1,10 +1,10 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useMemo, useState } from 'react';
 import { GalleryListPage } from './GalleryListPage';
-import { collectAllCmsRecords } from '@/lib/api/cms';
 import { useRouter } from 'next/navigation';
 import { getErrorMessage } from '@/lib/cmsUtils';
+import { useAllCmsRecordsQuery } from '@/hooks/useCmsQueries';
 
 interface GalleryPostSummary {
   id: number;
@@ -17,21 +17,15 @@ interface GalleryPostSummary {
 }
 
 export function GalleryBoardPage() {
-  const [posts, setPosts] = useState<GalleryPostSummary[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [postsPerPage] = useState(9);
-  const [totalPosts, setTotalPosts] = useState(0);
   const [searchTerm, setSearchTerm] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const router = useRouter();
 
-  const fetchPosts = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const allPosts = await collectAllCmsRecords<GalleryPostSummary>('gallery');
+  const postsQuery = useAllCmsRecordsQuery<GalleryPostSummary>('gallery');
+  const { posts, totalPosts } = useMemo(() => {
+      const allPosts = postsQuery.data ?? [];
       const normalizedSearch = searchQuery.trim().toLowerCase();
       const filtered = normalizedSearch
         ? allPosts.filter((post) =>
@@ -39,24 +33,15 @@ export function GalleryBoardPage() {
             (post.title_ko ?? '').toLowerCase().includes(normalizedSearch),
           )
         : allPosts;
-      const sorted = filtered.sort(
+      const sorted = [...filtered].sort(
         (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
       );
       const from = (currentPage - 1) * postsPerPage;
       const to = from + postsPerPage;
 
-      setPosts(sorted.slice(from, to));
-      setTotalPosts(sorted.length);
-    } catch (err: unknown) {
-      setError(getErrorMessage(err));
-    } finally {
-      setLoading(false);
-    }
-  }, [currentPage, postsPerPage, searchQuery]);
-
-  useEffect(() => {
-    fetchPosts();
-  }, [fetchPosts]);
+      return { posts: sorted.slice(from, to), totalPosts: sorted.length };
+  }, [currentPage, postsPerPage, postsQuery.data, searchQuery]);
+  const error = postsQuery.error ? getErrorMessage(postsQuery.error) : null;
 
   const handleSearch = () => {
     setCurrentPage(1);
@@ -67,7 +52,7 @@ export function GalleryBoardPage() {
   return (
     <GalleryListPage
       posts={posts}
-      loading={loading}
+      loading={postsQuery.isLoading}
       error={error}
       currentPage={currentPage}
       totalPosts={totalPosts}

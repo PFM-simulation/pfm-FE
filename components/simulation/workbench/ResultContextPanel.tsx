@@ -1,6 +1,7 @@
 'use client';
 
-import { Eye, Loader2, ScanSearch } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { Eye, Loader2, ScanSearch, StopCircle } from 'lucide-react';
 
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
@@ -14,8 +15,11 @@ interface ResultContextPanelProps {
   canOpenVisualization: boolean;
   visualizationPending: boolean;
   actionsDisabled: boolean;
+  canCancelVisualizationPreparation: boolean;
   onOpenVisualization: (result: ResultSummary, preferredField?: string | null) => void;
+  onCancelVisualizationPreparation: () => void | Promise<void>;
   onShowVisualizationTab: () => void;
+  jobLogPanel?: ReactNode;
 }
 
 export function ResultContextPanel({
@@ -24,20 +28,16 @@ export function ResultContextPanel({
   canOpenVisualization,
   visualizationPending,
   actionsDisabled,
+  canCancelVisualizationPreparation,
   onOpenVisualization,
+  onCancelVisualizationPreparation,
   onShowVisualizationTab,
+  jobLogPanel = null,
 }: ResultContextPanelProps) {
   const { t } = useOptionalLanguage();
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-auto bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#0f172a)]">
-      <div className="border-b border-[var(--pfm-border,#e2e8f0)] px-4 py-3">
-        <h2 className="text-base font-semibold tracking-tight">{t('simulation2.context.result')}</h2>
-        <p className="mt-0.5 text-xs text-[var(--pfm-text-muted,#64748b)]">
-          {selectedResult?.resultId ?? '-'}
-        </p>
-      </div>
-
       <div className="space-y-4 p-4">
         <section className="space-y-3" aria-label={t('simulation2.context.result')}>
           <div className="rounded-[var(--pfm-radius-panel,0.75rem)] bg-[var(--pfm-surface-subtle,#f8fafc)] p-3 text-xs">
@@ -74,16 +74,29 @@ export function ResultContextPanel({
         </section>
 
         <section className="grid grid-cols-2 gap-2 border-t border-[var(--pfm-border,#e2e8f0)] pt-4" aria-label={t('simulation2.context.result')}>
-          <Button
-            type="button"
-            size="sm"
-            className="h-9 text-xs [@media(pointer:coarse)]:h-11"
-            disabled={!selectedResult || !canOpenVisualization || visualizationPending || actionsDisabled}
-            onClick={() => selectedResult && onOpenVisualization(selectedResult, selectedField)}
-          >
-            {visualizationPending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Eye className="mr-1.5 h-3.5 w-3.5" />}
-            {t('simulation2.open')}
-          </Button>
+          {canCancelVisualizationPreparation ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-9 border-[var(--pfm-status-warning,#a15c07)] text-xs text-[var(--pfm-status-warning,#a15c07)] [@media(pointer:coarse)]:h-11"
+              onClick={() => void onCancelVisualizationPreparation()}
+            >
+              <StopCircle className="mr-1.5 h-3.5 w-3.5" />
+              {t('simulation2.visualization.cancelPreparation')}
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              size="sm"
+              className="h-9 text-xs [@media(pointer:coarse)]:h-11"
+              disabled={!selectedResult || !canOpenVisualization || visualizationPending || actionsDisabled}
+              onClick={() => selectedResult && onOpenVisualization(selectedResult, selectedField)}
+            >
+              {visualizationPending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Eye className="mr-1.5 h-3.5 w-3.5" />}
+              {t('simulation2.open')}
+            </Button>
+          )}
           <Button
             type="button"
             variant="outline"
@@ -95,6 +108,8 @@ export function ResultContextPanel({
             {t('simulation2.tabs.visualization')}
           </Button>
         </section>
+
+        {jobLogPanel}
       </div>
     </div>
   );

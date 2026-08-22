@@ -1,12 +1,13 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { getCmsRecordData, updateCmsRecord } from '@/lib/api/cms';
+import { updateCmsRecord } from '@/lib/api/cms';
 import { useRouter } from 'next/navigation';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TiptapEditor } from '@/components/ui/tiptap-editor';
@@ -21,6 +22,9 @@ import {
   resolveCmsAssetContentUrl,
   stripUnsafeCmsHtmlImages,
 } from '@/lib/cmsUtils';
+import { invalidateCmsRecordFamily, useCmsRecordQuery } from '@/hooks/useCmsQueries';
+import { useServerDraftReconciliation } from '@/hooks/useServerDraftReconciliation';
+import { CmsDraftConflictAlert } from '@/components/pages/cms/CmsDraftConflictAlert';
 
 interface Attachment { name: string; url: string; }
 
@@ -42,6 +46,8 @@ interface EditNoticePageProps {
 export function EditNoticePage({ id, onBack }: EditNoticePageProps) {
   const noticeId = Number(id);
   const router = useRouter();
+  const queryClient = useQueryClient();
+  const noticeQuery = useCmsRecordQuery<NoticeFormRecord>('notices', noticeId, !!noticeId);
 
   const [title, setTitle] = useState('');
   const [titleKo, setTitleKo] = useState('');
@@ -49,7 +55,7 @@ export function EditNoticePage({ id, onBack }: EditNoticePageProps) {
   const [contentKo, setContentKo] = useState('');
   const [author, setAuthor] = useState('');
   const [attachmentAssetIds, setAttachmentAssetIds] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [assetPicker, setAssetPicker] = useState<{
     editor: Editor;
@@ -58,23 +64,29 @@ export function EditNoticePage({ id, onBack }: EditNoticePageProps) {
   } | null>(null);
   const [attachmentAssetPickerOpen, setAttachmentAssetPickerOpen] = useState(false);
 
-  useEffect(() => {
-    const fetchNotice = async () => {
-      if (!noticeId) return;
-      setLoading(true);
-      const data = await getCmsRecordData<NoticeFormRecord>('notices', noticeId);
-      if (data) {
-        setTitle(data.title);
-        setTitleKo(data.title_ko || '');
-        setContent(data.content);
-        setContentKo(data.content_ko || '');
-        setAuthor(data.author);
-        setAttachmentAssetIds(formatCmsAssetIdList(data.attachment_asset_ids));
-      }
-      setLoading(false);
-    };
-    fetchNotice();
-  }, [noticeId]);
+  const { hasConflict, reloadServerDraft } = useServerDraftReconciliation({
+    scopeKey: `notices:${noticeId}`,
+    snapshot: noticeId ? noticeQuery.data : null,
+    draft: { title, titleKo, content, contentKo, author, attachmentAssetIds },
+    toDraft: (data) => data
+      ? {
+          title: data.title,
+          titleKo: data.title_ko || '',
+          content: data.content,
+          contentKo: data.content_ko || '',
+          author: data.author,
+          attachmentAssetIds: formatCmsAssetIdList(data.attachment_asset_ids),
+        }
+      : { title: '', titleKo: '', content: '', contentKo: '', author: '', attachmentAssetIds: '' },
+    applyDraft: (nextDraft) => {
+      setTitle(nextDraft.title);
+      setTitleKo(nextDraft.titleKo);
+      setContent(nextDraft.content);
+      setContentKo(nextDraft.contentKo);
+      setAuthor(nextDraft.author);
+      setAttachmentAssetIds(nextDraft.attachmentAssetIds);
+    },
+  });
 
   const handleAssetRequest = useCallback((
     editor: Editor,
@@ -152,6 +164,7 @@ export function EditNoticePage({ id, onBack }: EditNoticePageProps) {
         author,
         attachment_asset_ids: parsedAttachmentAssetIds,
       });
+      await invalidateCmsRecordFamily(queryClient, 'notices');
 
       setMessage('성공적으로 수정되었습니다.');
       setTimeout(() => {
@@ -169,7 +182,8 @@ export function EditNoticePage({ id, onBack }: EditNoticePageProps) {
     }
   };
 
-  if (loading) return <p className="text-center p-8">Loading editor...</p>;
+  if (noticeQuery.isLoading) return <p className="text-center p-8">Loading editor...</p>;
+  if (noticeQuery.error) return <p className="text-center p-8">{getErrorMessage(noticeQuery.error)}</p>;
 
   const attachmentAssetLinks = (parseCmsAssetIdList(attachmentAssetIds) ?? [])
     .map((assetId) => ({
@@ -185,7 +199,8 @@ export function EditNoticePage({ id, onBack }: EditNoticePageProps) {
           <CardTitle>공지사항 수정</CardTitle>
           <CardDescription>내용을 수정하고 파일을 관리하세요.</CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-4">
+          <CmsDraftConflictAlert hasConflict={hasConflict} onReload={reloadServerDraft} />
           <form onSubmit={handleSubmit} className="space-y-6">
             <div className="space-y-2">
               <Label htmlFor="author">작성자</Label>

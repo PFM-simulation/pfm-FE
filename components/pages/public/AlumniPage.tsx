@@ -1,7 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { collectAllCmsRecords } from '@/lib/api/cms';
+import React, { useState } from 'react';
 import { Building2, BookOpen, Calendar } from 'lucide-react';
 import {
   Card,
@@ -13,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { ScrollAnimation } from '@/components/public-site/ScrollAnimation'; // ScrollAnimation 임포트
 import { getErrorMessage } from '@/lib/cmsUtils';
+import { useAllCmsRecordsQuery } from '@/hooks/useCmsQueries';
 
 // DB 스키마 타입 정의
 interface Alumni {
@@ -27,26 +27,9 @@ interface Alumni {
 
 export function AlumniPage() {
   const { t } = useLanguage();
-  const [alumni, setAlumni] = useState<Alumni[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const alumniQuery = useAllCmsRecordsQuery<Alumni>('alumni');
+  const alumni = alumniQuery.data ?? [];
   const [activeFilter, setActiveFilter] = useState<string | null>(null);
-
-  useEffect(() => {
-    const fetchAlumni = async () => {
-      setLoading(true);
-      try {
-        const data = await collectAllCmsRecords<Alumni>('alumni');
-        setAlumni(data);
-      } catch (err: unknown) {
-        setError(getErrorMessage(err));
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchAlumni();
-  }, []);
 
   // 학위별 색상 지정
   const getDegreeColor = (degree: string) => {
@@ -81,8 +64,8 @@ export function AlumniPage() {
     ? alumniGroups.filter(group => group.key === activeFilter)
     : alumniGroups;
 
-  if (loading) return <div className="text-center py-20 text-muted-foreground">Loading alumni data...</div>;
-  if (error) return <div className="text-center py-20 text-red-500">Failed to load alumni data.</div>;
+  if (alumniQuery.isLoading) return <div className="text-center py-20 text-muted-foreground">Loading alumni data...</div>;
+  if (alumniQuery.error) return <div className="text-center py-20 text-red-500">{getErrorMessage(alumniQuery.error)}</div>;
 
   return (
     <div className="max-w-[1400px] mx-auto px-4 sm:px-8 lg:px-16 py-12 space-y-12">
@@ -174,7 +157,7 @@ export function AlumniPage() {
         </ScrollAnimation>
       ))}
 
-      {!loading && alumni.length === 0 && (
+      {!alumniQuery.isLoading && alumni.length === 0 && (
         <div className="text-center py-20 text-muted-foreground">
           No alumni records found.
         </div>

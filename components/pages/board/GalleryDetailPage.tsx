@@ -1,14 +1,16 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { useRouter } from 'next/navigation';
-import { deleteCmsRecord, getCmsRecordData } from '@/lib/api/cms';
+import { buildCmsQueryKeys, deleteCmsRecord } from '@/lib/api/cms';
 import { useCmsAdminUser } from '@/hooks/useCmsAdminUser';
 import { ArrowLeft } from 'lucide-react';
 import { useLanguage } from '@/components/providers/LanguageProvider';
-import { resolveCmsHtmlAssetUrls } from '@/lib/cmsUtils';
+import { getErrorMessage, resolveCmsHtmlAssetUrls } from '@/lib/cmsUtils';
+import { invalidateCmsRecordFamily, useCmsRecordQuery } from '@/hooks/useCmsQueries';
 
 interface GalleryPostDetail {
   id: number;
@@ -26,11 +28,12 @@ interface GalleryDetailPageProps {
 
 export function GalleryDetailPage({ id }: GalleryDetailPageProps) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { language } = useLanguage();
   const { adminUser } = useCmsAdminUser();
 
-  const [post, setPost] = useState<GalleryPostDetail | null>(null);
-  const [loading, setLoading] = useState(true);
+  const postQuery = useCmsRecordQuery<GalleryPostDetail>('gallery', id);
+  const post = postQuery.data ?? null;
 
   // 3. 헬퍼 함수
   const getContent = (data: GalleryPostDetail | null, field: 'title' | 'content') => {
@@ -45,25 +48,30 @@ export function GalleryDetailPage({ id }: GalleryDetailPageProps) {
     return text.replace(/(&nbsp;|&#160;|&#xA0;|\u00A0|&amp;nbsp;)/gi, ' ');
   };
 
-  useEffect(() => {
-    const fetchPost = async () => {
-      if (!id) return;
-      setLoading(true);
-      const data = await getCmsRecordData<GalleryPostDetail>('gallery', id);
-      setPost(data);
-      setLoading(false);
-    };
-    fetchPost();
-  }, [id]);
-
   const handleDelete = async (postId: number) => {
     if (window.confirm('정말로 이 게시물을 삭제하시겠습니까?')) {
       await deleteCmsRecord('gallery', postId);
+      queryClient.removeQueries({
+        queryKey: buildCmsQueryKeys.record('gallery', postId),
+        exact: true,
+      });
+      await invalidateCmsRecordFamily(queryClient, 'gallery');
       router.push('/board/gallery');
     }
   };
 
-  if (loading) return <p className="text-center p-8">Loading post...</p>;
+  if (postQuery.isLoading) return <p className="text-center p-8">Loading post...</p>;
+  if (postQuery.isError) {
+    return (
+      <div className="space-y-4 p-8 text-center">
+        <p>{getErrorMessage(postQuery.error, 'Post not found.')}</p>
+        <div className="flex justify-center gap-2">
+          <Button variant="outline" onClick={() => void postQuery.refetch()}>다시 시도</Button>
+          <Button variant="outline" onClick={() => router.push('/board/gallery')}>목록으로 돌아가기</Button>
+        </div>
+      </div>
+    );
+  }
   if (!post) return <p className="text-center p-8">Post not found.</p>;
 
   return (
