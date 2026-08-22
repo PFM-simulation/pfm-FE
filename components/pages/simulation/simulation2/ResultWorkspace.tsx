@@ -23,7 +23,7 @@ import {
   type VisualizationSplitCapabilities,
   type VisualizationSplitMode,
 } from '@/components/simulation/viewer/visualizationSplitLayout';
-import type { ResultSummary } from '@/lib/api/results';
+import type { ResultDetail, ResultSummary } from '@/lib/api/results';
 import { cn } from '@/lib/utils';
 
 interface ResultWorkspaceProps {
@@ -33,12 +33,15 @@ interface ResultWorkspaceProps {
   visualizationToolsPortalElement?: HTMLElement | null;
   visualizationTimestepControlsPortalElement?: HTMLElement | null;
   selectedResultSummary: ResultSummary | null;
+  selectedResultDetail?: ResultDetail | null;
+  requestResultDetail?: (resultId: string) => Promise<ResultDetail>;
   /** Task 표에 열람 가능한 결과가 하나라도 있는지 — Result Explorer 빈 상태 문구를 구분한다. */
   hasSelectableResults?: boolean;
   actionsDisabled: boolean;
   selectedResultField: string | null;
   visualizationPending: boolean;
   onSelectedResultFieldChange: (field: string | null) => void;
+  onSelectedResultDetailChange?: (detail: ResultDetail) => void;
   onOpenResultVisualization: (result: ResultSummary, preferredField?: string | null) => void;
   onFirstTimestepLoaded?: () => void;
   showVisualization: boolean;
@@ -225,11 +228,14 @@ export function ResultWorkspace({
   visualizationToolsPortalElement = null,
   visualizationTimestepControlsPortalElement = null,
   selectedResultSummary,
+  selectedResultDetail = null,
+  requestResultDetail,
   hasSelectableResults = false,
   actionsDisabled,
   selectedResultField,
   visualizationPending,
   onSelectedResultFieldChange,
+  onSelectedResultDetailChange,
   onOpenResultVisualization,
   onFirstTimestepLoaded,
   showVisualization,
@@ -649,11 +655,14 @@ export function ResultWorkspace({
         <ResultExplorerPanel
           resultId={selectedResultSummary?.resultId ?? null}
           initialResult={selectedResultSummary}
+          initialDetail={selectedResultDetail}
+          requestResultDetail={requestResultDetail}
           hasSelectableResults={hasSelectableResults}
           actionsDisabled={actionsDisabled}
           selectedField={selectedResultField}
           visualizationPending={visualizationPending}
           onSelectedFieldChange={onSelectedResultFieldChange}
+          onDetailChange={onSelectedResultDetailChange}
           onOpenVisualization={onOpenResultVisualization}
         />
       )}

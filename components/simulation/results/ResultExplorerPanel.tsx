@@ -19,6 +19,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
+  type ResultDetail,
   type ResultFileSummary,
   type ResultSummary,
 } from '@/lib/api/results';
@@ -40,6 +41,8 @@ import {
 interface ResultExplorerPanelProps {
   resultId: string | null;
   initialResult?: ResultSummary | null;
+  initialDetail?: ResultDetail | null;
+  requestResultDetail?: (resultId: string) => Promise<ResultDetail>;
   /**
    * Task 표에 열람 가능한 결과가 하나라도 있는지. 결과가 있는데 아직 선택하지 않은 상태와
    * 결과 자체가 없는 상태를 구분해 안내하기 위해 필요하다.
@@ -49,6 +52,7 @@ interface ResultExplorerPanelProps {
   selectedField?: string | null;
   visualizationPending?: boolean;
   onSelectedFieldChange?: (field: string | null) => void;
+  onDetailChange?: (detail: ResultDetail) => void;
   onOpenVisualization?: (result: ResultSummary, preferredField?: string | null) => void;
 }
 
@@ -154,11 +158,14 @@ function FileRow({
 export function ResultExplorerPanel({
   resultId,
   initialResult = null,
+  initialDetail = null,
+  requestResultDetail,
   hasSelectableResults = false,
   actionsDisabled = false,
   selectedField = null,
   visualizationPending = false,
   onSelectedFieldChange,
+  onDetailChange,
   onOpenVisualization,
 }: ResultExplorerPanelProps) {
   const setPreferredField = useCallback((field: string | null) => {
@@ -170,7 +177,13 @@ export function ResultExplorerPanel({
     detailLoading,
     detailError,
     loadDetail,
-  } = useResultDetail({ resultId, selectedField, setPreferredField });
+  } = useResultDetail({
+    resultId,
+    initialDetail,
+    requestResultDetail,
+    selectedField,
+    setPreferredField,
+  });
   const {
     downloadingFileId,
     basicDownloadError,
@@ -182,6 +195,10 @@ export function ResultExplorerPanel({
   const ResultStatusIcon = resultStatusMeta?.Icon;
   const detailFieldNames = useMemo(() => getResultFieldNames(detail), [detail]);
   const setRecentSimulationFile = usePfmDraftStore(state => state.setRecentSimulationFile);
+
+  useEffect(() => {
+    if (detail) onDetailChange?.(detail);
+  }, [detail, onDetailChange]);
 
   useEffect(() => {
     if (!detail) return;

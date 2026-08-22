@@ -21,6 +21,26 @@ export type {
 export type VisualizationAvailability = 'checking' | 'available' | 'unavailable' | 'error';
 export type BackendAction = 'cancel-job' | 'open-viz' | 'close-viz' | 'resync-viz';
 
+export type VisualizationPreparationPhase =
+  | 'idle'
+  | 'creating'
+  | 'initializing'
+  | 'retrying'
+  | 'ready'
+  | 'uncertain'
+  | 'failed'
+  | 'cancelled';
+
+/** Backend visualization status와 분리된 시각화 준비 UI 상태다. */
+export interface VisualizationPreparationState {
+  phase: VisualizationPreparationPhase;
+  resultId: string | null;
+  attempt: number;
+  startedAt: number | null;
+  lastCheckedAt: number | null;
+  lastError: string | null;
+}
+
 export interface ChatMessage {
   id?: string;
   clientId?: string;
@@ -53,7 +73,7 @@ export type WorkflowParameters = SimulationParametersDto;
  */
 export interface EditableManualParameterValue {
   inputName: string;
-  actualInputName: string;
+  actualInputName: string | null;
   parameterLabel: string | null;
   parameterName: string;
   occurrence: number;
@@ -100,10 +120,10 @@ export interface WorkflowState {
   jobStatus: JobStatus | null;
   /** 취소 요청은 완료 전까지 별도 transient 상태로 유지한다. */
   cancelRequested: boolean;
-  resultId: string | null;
+  /** 준비 중이거나 렌더링 중인 VTK viewer의 Result identity. 가용 Result/Explorer 선택과 분리한다. */
+  visualizationResultId: string | null;
   visualizableResultId: string | null;
   visualizationAvailability: VisualizationAvailability;
-  visualizationId: string | null;
   visualizationStatus: VisualizationStatus | null;
   stage: WorkflowStage;
   progress: number;

@@ -55,19 +55,30 @@ function saveBlobDownload(blob: Blob, filename: string) {
 
 interface ResultDetailHookOptions {
   resultId: string | null;
+  initialDetail?: ResultDetail | null;
+  requestResultDetail?: (resultId: string) => Promise<ResultDetail>;
   selectedField: string | null;
   setPreferredField: (field: string | null) => void;
 }
 
 export function useResultDetail({
   resultId,
+  initialDetail = null,
+  requestResultDetail = getResult,
   selectedField,
   setPreferredField,
 }: ResultDetailHookOptions) {
   const [detail, setDetail] = useState<ResultDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
-  const [detailError, setDetailError] = useState<unknown | null>(null);
+  const [detailErrorState, setDetailErrorState] = useState<{
+    resultId: string;
+    error: unknown;
+  } | null>(null);
   const detailRequestSeqRef = useRef(0);
+  const detailRequestRef = useRef<{
+    resultId: string;
+    request: ReturnType<typeof getResult>;
+  } | null>(null);
   const selectedFieldRef = useRef(selectedField);
 
   useEffect(() => {
@@ -81,7 +92,7 @@ export function useResultDetail({
     if (!resultId) {
       if (requestSeq === detailRequestSeqRef.current) {
         setDetail(null);
-        setDetailError(null);
+        setDetailErrorState(null);
         setDetailLoading(false);
         setPreferredField(null);
       }
@@ -92,9 +103,22 @@ export function useResultDetail({
       setDetail(null);
     }
     setDetailLoading(true);
-    setDetailError(null);
+    setDetailErrorState(null);
     try {
-      const data = await getResult(resultId);
+      let inFlight = detailRequestRef.current;
+      if (!inFlight || inFlight.resultId !== resultId) {
+        const request = requestResultDetail(resultId);
+        inFlight = { resultId, request };
+        detailRequestRef.current = inFlight;
+        const clearRequest = () => {
+          if (detailRequestRef.current?.request === request) {
+            detailRequestRef.current = null;
+          }
+        };
+        void request.then(clearRequest, clearRequest);
+      }
+
+      const data = await inFlight.request;
       if (requestSeq !== detailRequestSeqRef.current) return;
 
       setDetail(data);
@@ -106,14 +130,14 @@ export function useResultDetail({
       }
     } catch (err) {
       if (requestSeq === detailRequestSeqRef.current) {
-        setDetailError(err);
+        setDetailErrorState({ resultId, error: err });
       }
     } finally {
       if (requestSeq === detailRequestSeqRef.current) {
         setDetailLoading(false);
       }
     }
-  }, [resultId, setPreferredField]);
+  }, [requestResultDetail, resultId, setPreferredField]);
 
   const loadDetail = useCallback(() => {
     void loadResultDetail('refresh');
@@ -121,22 +145,40 @@ export function useResultDetail({
 
   useEffect(() => {
     const requestSeq = ++detailRequestSeqRef.current;
-    setDetail(null);
-    setDetailError(null);
+    setDetailErrorState(null);
     if (!resultId) {
+      setDetail(null);
       setPreferredField(null);
       setDetailLoading(false);
       return;
     }
 
+    if (initialDetail?.resultId === resultId) {
+      setDetail(initialDetail);
+      setDetailLoading(false);
+      const fields = getResultFieldNames(initialDetail);
+      const nextField = pickResultField(fields, selectedFieldRef.current);
+      if (nextField !== selectedFieldRef.current) {
+        selectedFieldRef.current = nextField;
+        setPreferredField(nextField);
+      }
+      return;
+    }
+
+    setDetail(null);
     void loadResultDetail('initial', requestSeq);
     return () => {
       detailRequestSeqRef.current += 1;
     };
-  }, [loadResultDetail, resultId, setPreferredField]);
+  }, [initialDetail, loadResultDetail, resultId, setPreferredField]);
+
+  const visibleDetail = detail?.resultId === resultId ? detail : null;
+  const detailError = detailErrorState?.resultId === resultId
+    ? detailErrorState.error
+    : null;
 
   return {
-    detail,
+    detail: visibleDetail,
     detailLoading,
     detailError,
     loadDetail,

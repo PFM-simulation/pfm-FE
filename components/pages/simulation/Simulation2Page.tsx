@@ -12,7 +12,10 @@ import {
   usePfmDraftStore,
 } from '@/components/simulation/sessions/usePfmDraftStore';
 import { usePfmParameterDraftStore } from '@/components/simulation/sessions/usePfmParameterDraftStore';
-import { useSimulationJobResults } from '@/components/simulation/sessions/useSimulationJobResults';
+import {
+  useSimulationJobResults,
+  type SimulationResultListSnapshot,
+} from '@/components/simulation/sessions/useSimulationJobResults';
 import { CreateChatSessionDialog } from '@/components/simulation/sessions/CreateChatSessionDialog';
 import { Button } from '@/components/ui/button';
 import {
@@ -29,6 +32,8 @@ import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { ChatContextPanel } from '@/components/simulation/workbench/ChatContextPanel';
 import { ChatWorkbenchView } from '@/components/simulation/workbench/ChatWorkbenchView';
 import { ContextPanel } from '@/components/simulation/workbench/ContextPanel';
+import { JobLogContextPanel } from '@/components/simulation/workbench/JobLogContextPanel';
+import { useJobLog } from '@/components/simulation/workbench/useJobLog';
 import { PfmWorkbenchLayout } from '@/components/simulation/workbench/PfmWorkbenchLayout';
 import { ParametersWorkbenchView } from '@/components/simulation/workbench/ParametersWorkbenchView';
 import { ResultContextPanel } from '@/components/simulation/workbench/ResultContextPanel';
@@ -66,6 +71,7 @@ import {
   getChatSessionMessages,
   sendChatSessionMessage,
   type ChatSessionSummary,
+  type DeleteChatSessionResponse,
 } from '@/lib/api/chatSessions';
 import {
   AA_PFM_INPUT_FILENAME,
@@ -90,14 +96,14 @@ import {
   isActiveJobStatus,
   isCancellableJobStatus,
   isTerminalJobStatus,
-  listSimulationJobs,
   submitSimulationJob,
+  updateJobTitle,
   type JobSummary,
   type JobStatus,
 } from '@/lib/api/jobs';
 import {
   getResult,
-  listSimulationResults,
+  type ResultDetail,
   type ResultSummary,
 } from '@/lib/api/results';
 import { normalizeApiError } from '@/lib/api/errors';
@@ -125,15 +131,17 @@ import {
 } from './simulation2/PreRunReviewDialog';
 import {
   applyManualParameterValuesToTemplateDraft,
+  applyManualParameterListValues,
   applySimulationInputPayloadToTemplateDraft,
   buildReplaceManualSimulationParametersBody,
   buildSimulationInputPreviewBody,
+  applyTemplateActualInputNames,
   cloneEditableParams,
   createManualSimulationParameterDraft,
   createManualSimulationParameterDraftFromInputPayload,
+  createManualSimulationParameterDraftFromTemplate,
   createBlankManualSimulationParameterDraftFromTemplate,
   getEditableCanonicalSimulationParameters,
-  getLiquidMatrixPreviewError,
   getLiquidMatrixParameterError,
   getManualParameterIdentityKey,
   haveSameManualParameterIdentities,
@@ -145,6 +153,7 @@ import {
   validateWeightFractionLiterals,
 } from './simulation2/parameterNumericDraft';
 import { useJobMonitorSession } from './simulation2/useJobMonitorSession';
+import { useVisualizationSession } from './simulation2/useVisualizationSession';
 import {
   canReplaceManualParameters,
   extractWarnings,
@@ -157,6 +166,8 @@ import {
 
 const AMBIGUOUS_CREATE_HTTP_STATUSES = new Set([408, 502, 504]);
 const LAB_SIMULATION_INPUT_FILE_NAME = 'aa_pfm_input.txt';
+const DEFAULT_SERVER_VISUALIZATION_COLORMAP = 'viridis';
+const DEFAULT_SERVER_VISUALIZATION_VIEW_ANGLE = 'xz';
 
 async function readUtf8SimulationInputFile(file: File): Promise<string> {
   const fileBytes = await file.arrayBuffer();
@@ -167,6 +178,10 @@ interface VisualizationPaneDerivedSource {
   field: string;
   resultId: string;
   timestep: number;
+}
+
+interface OpenVisualizationOptions {
+  activateVisualizationView?: boolean;
 }
 
 interface VisualizationPaneDohyenOperation {
@@ -238,10 +253,9 @@ const INITIAL_WORKFLOW: WorkflowState = {
   jobId: null,
   jobStatus: null,
   cancelRequested: false,
-  resultId: null,
+  visualizationResultId: null,
   visualizableResultId: null,
   visualizationAvailability: 'unavailable',
-  visualizationId: null,
   visualizationStatus: null,
   stage: 'idle',
   progress: 0,
@@ -278,13 +292,38 @@ function pickLatestJob<T extends { submittedAt: string }>(jobs: T[]): T | undefi
   return sortJobsByNewestSubmission(jobs)[0];
 }
 
-function pickLatestCompletedResult(results: ResultSummary[]): ResultSummary | null {
-  const completed = results.filter(result => result.status === 'completed');
+function pickLatestCompletedResult(
+  results: ResultSummary[],
+  expectedJobId: string | null = null,
+): ResultSummary | null {
+  const completed = results.filter(result => (
+    result.status === 'completed'
+    && (!expectedJobId || result.jobId === expectedJobId)
+  ));
   if (completed.length === 0) return null;
 
   return [...completed].sort((a, b) =>
     new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
   )[0];
+}
+
+function markChatRequestPending(
+  currentWorkflow: WorkflowState,
+  currentStep: string,
+  shouldResetEvents = false,
+): WorkflowState {
+  if (isWorkflowJobActive(currentWorkflow.jobStatus, currentWorkflow.stage)) {
+    return currentWorkflow;
+  }
+
+  return {
+    ...currentWorkflow,
+    stage: 'chatting',
+    currentStep,
+    error: null,
+    errorDetails: null,
+    ...(shouldResetEvents ? { events: [] } : {}),
+  };
 }
 
 function pickDefaultVisualizationField(fields: string[], preferredField?: string | null): string | null {
@@ -332,6 +371,13 @@ export function Simulation2Page({
   const { toast } = useToast();
   const { t } = useOptionalLanguage();
   const {
+    preparationState: visualizationPreparationState,
+    cancelVisualizationPreparation,
+    cleanupVisualizationSession,
+    closeActiveVisualizationSession,
+    prepareVisualizationSession,
+  } = useVisualizationSession();
+  const {
     preferences: vtkCachePreferences,
     setInterval: setVtkCacheInterval,
     setMultiplier: setVtkCacheMultiplier,
@@ -348,13 +394,17 @@ export function Simulation2Page({
   const [sidebarSelectionSignal, setSidebarSelectionSignal] = useState(0);
   // 시뮬레이션 리스트는 새 시뮬 생성 / 잡 제출 / 종료 등에서 갱신.
   const [simulationListRefreshKey, setSimulationListRefreshKey] = useState(0);
-  // 잡/결과 리스트는 잡 폴링 진행 중 주기적으로 갱신.
-  const [jobResultRefreshKey, setJobResultRefreshKey] = useState(0);
   const [workflow, setWorkflow] = useState<WorkflowState>(INITIAL_WORKFLOW);
   const jobResults = useSimulationJobResults({
     simulationId: workflow.simulationId,
-    refreshKey: jobResultRefreshKey,
+    loadResultsOnSimulationChange: workflow.simulationStatus !== 'queued'
+      && workflow.simulationStatus !== 'running',
   });
+  const jobResultsRef = useRef(jobResults);
+  jobResultsRef.current = jobResults;
+  const jobLogJobId = workflow.jobId
+    ?? pickLatestJob(jobResults.jobs ?? [])?.jobId
+    ?? null;
   const chatDraftKey = getPfmChatDraftKey(workflow.chatSessionId);
   const input = usePfmDraftStore(state => state.chatInputs[chatDraftKey]?.value ?? '');
   const setChatInputDraft = usePfmDraftStore(state => state.setChatInput);
@@ -372,24 +422,66 @@ export function Simulation2Page({
   const clearJobSubmissionUncertain = usePfmDraftStore(
     state => state.clearJobSubmissionUncertain,
   );
+  const uncertainVisualizationCreations = usePfmDraftStore(
+    state => state.uncertainVisualizationCreations,
+  );
+  const markVisualizationCreationUncertain = usePfmDraftStore(
+    state => state.markVisualizationCreationUncertain,
+  );
+  const clearVisualizationCreationUncertain = usePfmDraftStore(
+    state => state.clearVisualizationCreationUncertain,
+  );
   const cleanupExpiredDrafts = usePfmDraftStore(state => state.cleanupExpiredDrafts);
   const cleanupExpiredParameterDrafts = usePfmParameterDraftStore(
     state => state.cleanupExpiredParameterDrafts,
   );
   const [isLoading, setIsLoading] = useState(false);
   const [isParameterOperationPending, setIsParameterOperationPending] = useState(false);
+  const [isChatMessagePending, setIsChatMessagePending] = useState(false);
   const [isAwaitingAssistantResponse, setIsAwaitingAssistantResponse] = useState(false);
   const [pendingAction, setPendingAction] = useState<BackendAction | null>(null);
   const [error, setError] = useState<string | null>(null);
   const lastAssistantNoteRef = useRef<string | null>(null);
-  const availabilityCheckSeqRef = useRef(0);
+  const chatSessionDetailRequestsRef = useRef(
+    new Map<string, ReturnType<typeof getChatSession>>(),
+  );
+  const chatSessionMessageRequestsRef = useRef(
+    new Map<string, ReturnType<typeof getChatSessionMessages>>(),
+  );
+  const restoredSidebarStateRef = useRef<{
+    chatSessionId: string;
+    simulationId: string;
+    simulationStatus: SimulationDetail['status'];
+  } | null>(null);
+  const pendingJobRestoreRef = useRef<{
+    kind: 'active' | 'uncertain';
+    chatSessionId: string;
+    simulationId: string;
+    restoredStage: WorkflowState['stage'];
+    knownJobIds?: string[] | null;
+  } | null>(null);
+  const inputTemplateDetailRequestsRef = useRef(
+    new Map<string, Promise<SimulationInputTemplateDetail>>(),
+  );
+  const resultDetailRequestsRef = useRef(
+    new Map<string, Promise<ResultDetail>>(),
+  );
+  const visualizationDetailRequestGenerationRef = useRef(0);
+  const appliedResultAvailabilitySnapshotRef = useRef<string | null>(null);
+  const resultTabVisualizationPreparationAttemptRef = useRef<string | null>(null);
   const pendingActionRef = useRef<BackendAction | null>(null);
+  const backendActionGenerationRef = useRef(0);
   const outgoingMessageSequenceRef = useRef(0);
   // restore useEffect 가 startJobMonitoring 을 호출하기 위한 ref.
   // 함수 자체는 후술이라 초기값은 임시 noop, 후속 useEffect 가 실제 함수로 mirror.
   const startJobMonitoringRef = useRef<((jobId: string, simulationId: string) => void) | null>(null);
   // 결과 리스트에서 직접 VTK 뷰어를 열기 위한 핸들러 mirror.
-  const openDirectVisualizationRef = useRef<((resultId: string, preferredField?: string | null) => Promise<void>) | null>(null);
+  const openDirectVisualizationRef = useRef<((
+    resultId: string,
+    preferredField?: string | null,
+    knownDetail?: ResultDetail | null,
+    options?: OpenVisualizationOptions,
+  ) => Promise<ResultDetail | null>) | null>(null);
   const [editableParams, setEditableParams] = useState<EditableSimulationParameters | null>(null);
   const appliedEditableParamsRef = useRef<EditableSimulationParameters | null>(null);
   const [isEditing, setIsEditing] = useState(false);
@@ -432,6 +524,7 @@ export function Simulation2Page({
   const [runReviewError, setRunReviewError] = useState<string | null>(null);
   const runReviewSnapshotRef = useRef<string | null>(null);
   const runReviewOpenerRef = useRef<HTMLElement | null>(null);
+  const runOperationGenerationRef = useRef(0);
   const runSubmissionLockRef = useRef(false);
   const runRequestLockRef = useRef(false);
   const [workbenchTab, setWorkbenchTab] = useState<WorkbenchTab>('chat');
@@ -467,17 +560,23 @@ export function Simulation2Page({
     Array<VisualizationPaneDohyenOperation | null>
   >([null, null, null, null]);
   const visualizationPaneDohyenOperationsRef = useRef(visualizationPaneDohyenOperations);
-  const visualizationResultIdRef = useRef(workflow.resultId);
+  const visualizationResultIdRef = useRef(workflow.visualizationResultId);
   visualizationPaneTimestepsRef.current = visualizationPaneTimesteps;
   visualizationPaneDohyenOperationsRef.current = visualizationPaneDohyenOperations;
-  visualizationResultIdRef.current = workflow.resultId;
+  visualizationResultIdRef.current = workflow.visualizationResultId;
   const [currentChatSession, setCurrentChatSession] = useState<ChatSessionSummary | null>(null);
   const [isCreateSessionDialogOpen, setIsCreateSessionDialogOpen] = useState(false);
   const [isCreatingChatSession, setIsCreatingChatSession] = useState(false);
   const [createSessionError, setCreateSessionError] = useState<string | null>(null);
   const createSessionOpenerRef = useRef<HTMLElement | null>(null);
   const [selectedResultSummary, setSelectedResultSummary] = useState<ResultSummary | null>(null);
+  const [selectedResultDetail, setSelectedResultDetail] = useState<ResultDetail | null>(null);
   const [selectedResultField, setSelectedResultField] = useState<string | null>(null);
+  const resultJobLogJobId = selectedResultSummary?.jobId ?? jobLogJobId;
+  const jobLog = useJobLog({
+    jobId: resultJobLogJobId,
+    enabled: workbenchTab === 'results' && workbenchResultMode === 'explorer',
+  });
   const canViewNodeMonitoring = canAccessNodeMonitoring(userRole);
   const canUseFeedback = canUseFeedbackFeature(userRole);
   const canOpenExperimentDashboard = userRole === 'admin';
@@ -495,8 +594,100 @@ export function Simulation2Page({
     simulationId: workflow.simulationId,
     jobId: workflow.jobId,
     jobStatus: workflow.jobStatus,
-    visualizationId: workflow.visualizationId,
   });
+  const skipNextJobListTransitionRefreshRef = useRef(false);
+  const sidebarWorkflowIdentityRef = useRef({
+    chatSessionId: workflow.chatSessionId,
+    simulationId: workflow.simulationId,
+    simulationStatus: workflow.simulationStatus,
+    jobId: workflow.jobId,
+    jobStatus: workflow.jobStatus,
+    cancelRequested: workflow.cancelRequested,
+  });
+  const previousSidebarListTransitionStateRef = useRef({
+    chatSessionId: workflow.chatSessionId,
+    simulationId: workflow.simulationId,
+    simulationStatus: workflow.simulationStatus,
+  });
+  const skipNextSessionListTransitionRefreshRef = useRef(false);
+  const refreshedTerminalSimulationJobsRef = useRef<Set<string>>(new Set());
+  const refreshSimulationListForTerminalJob = useCallback((
+    simulationId: string,
+    jobId: string,
+  ) => {
+    const eventKey = `${simulationId}:${jobId}`;
+    if (refreshedTerminalSimulationJobsRef.current.has(eventKey)) return;
+    refreshedTerminalSimulationJobsRef.current.add(eventKey);
+    setSimulationListRefreshKey(k => k + 1);
+  }, []);
+  sidebarWorkflowIdentityRef.current = {
+    chatSessionId: workflow.chatSessionId,
+    simulationId: workflow.simulationId,
+    simulationStatus: workflow.simulationStatus,
+    jobId: workflow.jobId,
+    jobStatus: workflow.jobStatus,
+    cancelRequested: workflow.cancelRequested,
+  };
+
+  const loadSimulationInputTemplate = useCallback((inputTemplate: string) => {
+    const inFlight = inputTemplateDetailRequestsRef.current.get(inputTemplate);
+    if (inFlight) return inFlight;
+
+    const request = getSimulationInputTemplate(inputTemplate);
+    inputTemplateDetailRequestsRef.current.set(inputTemplate, request);
+    const clearRequest = () => {
+      if (inputTemplateDetailRequestsRef.current.get(inputTemplate) === request) {
+        inputTemplateDetailRequestsRef.current.delete(inputTemplate);
+      }
+    };
+    void request.then(clearRequest, clearRequest);
+    return request;
+  }, []);
+
+  const loadResultDetail = useCallback((resultId: string) => {
+    const inFlight = resultDetailRequestsRef.current.get(resultId);
+    if (inFlight) return inFlight;
+
+    const request = getResult(resultId);
+    resultDetailRequestsRef.current.set(resultId, request);
+    const clearRequest = () => {
+      if (resultDetailRequestsRef.current.get(resultId) === request) {
+        resultDetailRequestsRef.current.delete(resultId);
+      }
+    };
+    void request.then(clearRequest, clearRequest);
+    return request;
+  }, []);
+
+  const loadChatSessionDetail = useCallback((sessionId: string) => {
+    const inFlight = chatSessionDetailRequestsRef.current.get(sessionId);
+    if (inFlight) return inFlight;
+
+    const request = getChatSession(sessionId);
+    chatSessionDetailRequestsRef.current.set(sessionId, request);
+    const clearRequest = () => {
+      if (chatSessionDetailRequestsRef.current.get(sessionId) === request) {
+        chatSessionDetailRequestsRef.current.delete(sessionId);
+      }
+    };
+    void request.then(clearRequest, clearRequest);
+    return request;
+  }, []);
+
+  const loadChatSessionMessages = useCallback((sessionId: string) => {
+    const inFlight = chatSessionMessageRequestsRef.current.get(sessionId);
+    if (inFlight) return inFlight;
+
+    const request = getChatSessionMessages(sessionId);
+    chatSessionMessageRequestsRef.current.set(sessionId, request);
+    const clearRequest = () => {
+      if (chatSessionMessageRequestsRef.current.get(sessionId) === request) {
+        chatSessionMessageRequestsRef.current.delete(sessionId);
+      }
+    };
+    void request.then(clearRequest, clearRequest);
+    return request;
+  }, []);
 
   useEffect(() => {
     if (!canViewNodeMonitoring && workbenchTab === 'nodeMonitoring') {
@@ -566,6 +757,19 @@ export function Simulation2Page({
       && !!uncertainJobSubmissions[workflow.simulationId]
     )
   );
+  const visualizationRecoveryResultId = visualizationPreparationState.resultId
+    ?? workflow.visualizationResultId
+    ?? workflow.visualizableResultId;
+  const isVisualizationCreationUncertain = (
+    visualizationPreparationState.phase === 'uncertain'
+    || (
+      !!visualizationRecoveryResultId
+      && !!uncertainVisualizationCreations[visualizationRecoveryResultId]
+    )
+  );
+  const isVisualizationPreparing = visualizationPreparationState.phase === 'creating'
+    || visualizationPreparationState.phase === 'initializing'
+    || visualizationPreparationState.phase === 'retrying';
   const isBackendActionPending = pendingAction !== null
     || isJobSubmissionUncertain
     || workflow.cancelRequested;
@@ -574,13 +778,19 @@ export function Simulation2Page({
     [workflow.errorDetails],
   );
   const beginBackendAction = useCallback((action: BackendAction) => {
-    if (pendingActionRef.current) return false;
+    if (pendingActionRef.current) return null;
+    const generation = backendActionGenerationRef.current + 1;
+    backendActionGenerationRef.current = generation;
     pendingActionRef.current = action;
     setPendingAction(action);
-    return true;
+    return generation;
   }, []);
 
-  const endBackendAction = useCallback(() => {
+  const endBackendAction = useCallback((expectedGeneration?: number) => {
+    if (
+      expectedGeneration !== undefined
+      && backendActionGenerationRef.current !== expectedGeneration
+    ) return;
     pendingActionRef.current = null;
     setPendingAction(null);
   }, []);
@@ -624,62 +834,211 @@ export function Simulation2Page({
 
   const displayMissingFields = useMemo(() => getVisibleMissingFields(workflow.missingFields), [workflow.missingFields]);
 
-  const checkVisualizationAvailability = useCallback(
+  const applyVisualizationAvailability = useCallback(
+    (
+      snapshot: SimulationResultListSnapshot,
+      {
+        allowForActiveJob = false,
+        expectedJobId = null,
+      }: {
+        allowForActiveJob?: boolean;
+        expectedJobId?: string | null;
+      } = {},
+    ): string | null => {
+      const latestCompletedResult = pickLatestCompletedResult(
+        snapshot.items,
+        expectedJobId,
+      );
+
+      setWorkflow(prev => prev.simulationId === snapshot.simulationId
+        && (!expectedJobId || prev.jobId === expectedJobId)
+        && (
+          allowForActiveJob
+          || (
+            !isActiveJobStatus(prev.jobStatus)
+            && (
+              isTerminalJobStatus(prev.jobStatus)
+              || (
+                prev.simulationStatus !== 'queued'
+                && prev.simulationStatus !== 'running'
+              )
+            )
+          )
+        )
+        ? {
+            ...prev,
+            visualizableResultId: latestCompletedResult?.resultId ?? null,
+            visualizationAvailability: latestCompletedResult ? 'available' : 'unavailable',
+          }
+        : prev);
+
+      return latestCompletedResult?.resultId ?? null;
+    },
+    [],
+  );
+
+  const refreshVisualizationAvailability = useCallback(
     async (
       simulationId: string,
-      opts: { markChecking?: boolean } = {},
+      opts: {
+        markChecking?: boolean;
+        expectedJobId?: string | null;
+        afterMutation?: boolean;
+      } = {},
     ): Promise<string | null> => {
-      const { markChecking = true } = opts;
-      const requestSeq = ++availabilityCheckSeqRef.current;
+      const {
+        markChecking = true,
+        expectedJobId = null,
+        afterMutation = false,
+      } = opts;
 
       if (markChecking) {
-        setWorkflow(prev => (!prev.simulationId || prev.simulationId === simulationId)
+        setWorkflow(prev => prev.simulationId === simulationId
+          && (!expectedJobId || prev.jobId === expectedJobId)
           ? {
               ...prev,
-              simulationId: prev.simulationId ?? simulationId,
               visualizableResultId: null,
               visualizationAvailability: 'checking',
             }
           : prev);
       }
 
-      try {
-        const { items } = await listSimulationResults(simulationId);
-        const latestCompletedResult = pickLatestCompletedResult(items || []);
-
-        setWorkflow(prev => requestSeq === availabilityCheckSeqRef.current
-          && (!prev.simulationId || prev.simulationId === simulationId)
+      const snapshot = afterMutation
+        ? await jobResults.refreshResultsAfterMutation(
+            `result:${simulationId}:${expectedJobId ?? 'simulation'}`,
+          )
+        : await jobResults.refreshResults();
+      if (!snapshot || snapshot.simulationId !== simulationId) {
+        setWorkflow(prev => prev.simulationId === simulationId
+          && (!expectedJobId || prev.jobId === expectedJobId)
           ? {
               ...prev,
-              simulationId: prev.simulationId ?? simulationId,
-              resultId: latestCompletedResult?.resultId ?? prev.resultId,
-              visualizableResultId: latestCompletedResult?.resultId ?? null,
-              visualizationAvailability: latestCompletedResult ? 'available' : 'unavailable',
-            }
-          : prev);
-
-        return latestCompletedResult?.resultId ?? null;
-      } catch {
-        setWorkflow(prev => requestSeq === availabilityCheckSeqRef.current
-          && (!prev.simulationId || prev.simulationId === simulationId)
-          ? {
-              ...prev,
-              simulationId: prev.simulationId ?? simulationId,
               visualizableResultId: null,
               visualizationAvailability: 'error',
             }
           : prev);
         return null;
       }
-    },
-    [],
-  );
 
-  const refreshSimulationStatus = useCallback(async (simulationId: string) => {
+      return applyVisualizationAvailability(snapshot, {
+        allowForActiveJob: true,
+        expectedJobId,
+      });
+    },
+    [
+      applyVisualizationAvailability,
+      jobResults.refreshResults,
+      jobResults.refreshResultsAfterMutation,
+    ],
+  );
+  const refreshVisualizationAvailabilityRef = useRef(refreshVisualizationAvailability);
+  refreshVisualizationAvailabilityRef.current = refreshVisualizationAvailability;
+
+  useEffect(() => {
+    const hasTerminalJob = isTerminalJobStatus(workflow.jobStatus);
+    if (
+      !workflow.simulationId
+      || (
+        !isActiveJobStatus(workflow.jobStatus)
+        && (
+          hasTerminalJob
+          || (
+            workflow.simulationStatus !== 'queued'
+            && workflow.simulationStatus !== 'running'
+          )
+        )
+      )
+    ) return;
+
+    const simulationId = workflow.simulationId;
+    const jobId = workflow.jobId;
+    setWorkflow(prev => prev.simulationId === simulationId
+      && prev.jobId === jobId
+      && (
+        prev.visualizableResultId !== null
+        || prev.visualizationAvailability !== 'checking'
+      )
+      ? {
+          ...prev,
+          visualizableResultId: null,
+          visualizationAvailability: 'checking',
+        }
+      : prev);
+  }, [
+    workflow.jobId,
+    workflow.jobStatus,
+    workflow.simulationId,
+    workflow.simulationStatus,
+  ]);
+
+  useEffect(() => {
+    const snapshot = jobResults.resultsSnapshot;
+    if (!snapshot || snapshot.simulationId !== workflow.simulationId) return;
+    const hasTerminalJob = isTerminalJobStatus(workflow.jobStatus);
+    const hasActiveOwner = isActiveJobStatus(workflow.jobStatus)
+      || (
+        !hasTerminalJob
+        && (
+          workflow.simulationStatus === 'queued'
+          || workflow.simulationStatus === 'running'
+        )
+      );
+    const availabilityOwner = hasActiveOwner
+      ? `active:${workflow.jobId ?? 'none'}:${workflow.jobStatus ?? workflow.simulationStatus}`
+      : workflow.jobId && isTerminalJobStatus(workflow.jobStatus)
+        ? `terminal:${workflow.jobId}`
+        : 'simulation';
+    const snapshotIdentity = [
+      snapshot.simulationId,
+      snapshot.selectionGeneration,
+      snapshot.requestSeq,
+      availabilityOwner,
+    ].join(':');
+    if (appliedResultAvailabilitySnapshotRef.current === snapshotIdentity) return;
+    appliedResultAvailabilitySnapshotRef.current = snapshotIdentity;
+
+    const expectedJobId = workflow.jobId && isTerminalJobStatus(workflow.jobStatus)
+      ? workflow.jobId
+      : null;
+    applyVisualizationAvailability(snapshot, { expectedJobId });
+  }, [
+    applyVisualizationAvailability,
+    jobResults.resultsSnapshot,
+    workflow.jobId,
+    workflow.jobStatus,
+    workflow.simulationId,
+    workflow.simulationStatus,
+  ]);
+
+  useEffect(() => {
+    if (!workflow.simulationId || !jobResults.resultsError) return;
+    const simulationId = workflow.simulationId;
+    setWorkflow(prev => prev.simulationId === simulationId
+      && !isActiveJobStatus(prev.jobStatus)
+      && (
+        isTerminalJobStatus(prev.jobStatus)
+        || (
+          prev.simulationStatus !== 'queued'
+          && prev.simulationStatus !== 'running'
+        )
+      )
+      ? {
+          ...prev,
+          visualizableResultId: null,
+          visualizationAvailability: 'error',
+        }
+      : prev);
+  }, [jobResults.resultsError, workflow.simulationId]);
+
+  const refreshSimulationStatus = useCallback(async (
+    simulationId: string,
+    expectedJobId: string | null = null,
+  ) => {
     try {
       const simulation = await getSimulation(simulationId);
       setWorkflow(prev => {
         if (prev.simulationId && prev.simulationId !== simulationId) return prev;
+        if (expectedJobId && prev.jobId !== expectedJobId) return prev;
 
         return {
           ...prev,
@@ -702,18 +1061,19 @@ export function Simulation2Page({
     startJobMonitoring,
     stopJobMonitoring,
     cleanupJobMonitorSession,
-    refreshJobEvents,
   } = useJobMonitorSession({
     jobId: workflow.jobId,
     jobStatus: workflow.jobStatus,
     statusLabels,
     setWorkflow,
     setIsLoading,
-    checkVisualizationAvailability,
+    refreshVisualizationAvailability,
     refreshSimulationStatus,
+    refreshSimulationListForTerminalJob,
   });
 
   const monitorActiveJob = useCallback((job: JobSummary, simulationId: string) => {
+    if (sidebarWorkflowIdentityRef.current.simulationId !== simulationId) return;
     const activeStage = mapJobStatusToWorkflowStage(job.status, 'queued');
     setWorkflow(prev => prev.simulationId === simulationId ? {
       ...prev,
@@ -764,15 +1124,27 @@ export function Simulation2Page({
     if (!initialSessionId) return;
     if (workflow.chatSessionId === initialSessionId) return;
 
+    cleanupVisualizationSession();
     let cancelled = false;
     const restore = async () => {
+      visualizationDetailRequestGenerationRef.current += 1;
+      runOperationGenerationRef.current += 1;
+      backendActionGenerationRef.current += 1;
+      pendingActionRef.current = null;
+      setPendingAction(null);
+      runRequestLockRef.current = false;
+      runSubmissionLockRef.current = false;
+      setIsRunRequestPending(false);
+      setIsRunReviewVerifying(false);
+      setIsRunReviewOpen(false);
+      pendingJobRestoreRef.current = null;
       setIsLoading(true);
       setError(null);
       try {
         // 1) Session meta + messages
         const [session, { items }] = await Promise.all([
-          getChatSession(initialSessionId),
-          getChatSessionMessages(initialSessionId),
+          loadChatSessionDetail(initialSessionId),
+          loadChatSessionMessages(initialSessionId),
         ]);
         if (cancelled) return;
 
@@ -808,18 +1180,23 @@ export function Simulation2Page({
         const restoredStage = mapSimulationStageToWorkflowStage(sim.status);
         const restoredWarnings = extractWarnings(sim);
         setSelectedResultSummary(null);
+        setSelectedResultDetail(null);
         setSelectedResultField(null);
         resetVisualizationViewState();
+        restoredSidebarStateRef.current = {
+          chatSessionId: session.sessionId,
+          simulationId: sim.simulationId,
+          simulationStatus: sim.status,
+        };
         setWorkflow(prev => ({
           ...prev,
           chatSessionId: session.sessionId,
           simulationId: sim.simulationId,
           simulationTitle: sim.title,
           simulationStatus: sim.status,
-          resultId: null,
+          visualizationResultId: null,
           visualizableResultId: null,
           visualizationAvailability: 'checking',
-          visualizationId: null,
           visualizationStatus: null,
           parameters: sim.parameters,
           isExecutable: sim.isExecutable,
@@ -831,105 +1208,27 @@ export function Simulation2Page({
           error: null,
           events: [],
         }));
-        void checkVisualizationAvailability(sim.simulationId);
-
         if (uncertainJobSubmissions[sim.simulationId]) {
-          const knownJobIds = uncertainJobSubmissions[sim.simulationId].knownJobIds;
-          let reconciledAttempt: JobSummary | null = null;
-          try {
-            const { items: jobs } = await listSimulationJobs(sim.simulationId, { sync: false });
-            if (cancelled) return;
-            if (knownJobIds) {
-              const knownJobIdSet = new Set(knownJobIds);
-              reconciledAttempt = pickLatestJob(
-                jobs.filter(job => !knownJobIdSet.has(job.jobId)),
-              ) ?? null;
-            }
-          } catch {
-            // Keep the persisted uncertainty lock when reconciliation cannot complete.
-          }
-
-          if (reconciledAttempt) {
-            if (reconciledAttempt.status !== 'submitted') {
-              clearJobSubmissionUncertain(sim.simulationId);
-            }
-            const activeStage = mapJobStatusToWorkflowStage(
-              reconciledAttempt.status,
-              restoredStage,
-            );
-            setWorkflow(prev => ({
-              ...prev,
-              jobId: reconciledAttempt.jobId,
-              jobStatus: reconciledAttempt.status,
-              stage: activeStage,
-              currentStep: statusLabels[activeStage] || '',
-              error: null,
-              errorDetails: null,
-            }));
-            if (isActiveJobStatus(reconciledAttempt.status)) {
-              startJobMonitoringRef.current?.(reconciledAttempt.jobId, sim.simulationId);
-            }
-          } else {
-            const uncertainMessage = t('simulation2.job.submissionUncertain');
-            setWorkflow(prev => ({
-              ...prev,
-              jobId: null,
-              jobStatus: 'submitted',
-              stage: 'queued',
-              currentStep: uncertainMessage,
-              error: uncertainMessage,
-              errorDetails: {
-                code: 'SUBMISSION_RESULT_UNCERTAIN',
-                message: uncertainMessage,
-                details: {
-                  operation: 'submitSimulationJob',
-                  retryable: false,
-                  failureCategory: 'submission_result_uncertain',
-                  actionGuide: uncertainMessage,
-                },
-              },
-            }));
-          }
+          pendingJobRestoreRef.current = {
+            kind: 'uncertain',
+            chatSessionId: session.sessionId,
+            simulationId: sim.simulationId,
+            restoredStage,
+            knownJobIds: uncertainJobSubmissions[sim.simulationId].knownJobIds,
+          };
           return;
         }
 
         // 5) Status-based actions
         // 'running' 시뮬은 잡 polling 만 재개해 진행 상태/이벤트를 따라간다.
         // 시각화는 사용자가 [시각화 열기] 를 명시적으로 누를 때만 생성.
-        if (sim.status === 'running') {
-          try {
-            const { items: jobs } = await listSimulationJobs(sim.simulationId, { sync: false });
-            if (cancelled) return;
-            const activeJob = pickLatestActiveJob(jobs);
-            if (activeJob) {
-              setWorkflow(prev => ({
-                ...prev,
-                jobId: activeJob.jobId,
-                jobStatus: activeJob.status,
-              }));
-              // 잡 상태 모니터링만 재개. 자동 viz 생성 없음.
-              startJobMonitoringRef.current?.(activeJob.jobId, sim.simulationId);
-            }
-          } catch {
-          }
-        } else if (sim.status === 'queued') {
-          // 가장 최근 active job 하나를 현재 상세 대상으로 두고 cache-only HTTP polling을 재개한다.
-          try {
-            const { items: jobs } = await listSimulationJobs(sim.simulationId, { sync: false });
-            if (cancelled) return;
-            const activeJob = pickLatestActiveJob(jobs);
-            if (activeJob) {
-              setWorkflow(prev => ({
-                ...prev,
-                jobId: activeJob.jobId,
-                jobStatus: activeJob.status,
-              }));
-              if (isActiveJobStatus(activeJob.status)) {
-                startJobMonitoringRef.current?.(activeJob.jobId, sim.simulationId);
-              }
-            }
-          } catch {
-          }
+        if (sim.status === 'running' || sim.status === 'queued') {
+          pendingJobRestoreRef.current = {
+            kind: 'active',
+            chatSessionId: session.sessionId,
+            simulationId: sim.simulationId,
+            restoredStage,
+          };
         } else if (sim.status === 'failed') {
           setWorkflow(prev => ({
             ...prev,
@@ -963,15 +1262,123 @@ export function Simulation2Page({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialSessionId]);
 
+  useEffect(() => {
+    const pending = pendingJobRestoreRef.current;
+    if (!pending) return;
+    if (
+      workflow.chatSessionId !== pending.chatSessionId
+      || workflow.simulationId !== pending.simulationId
+    ) return;
+
+    const snapshot = jobResults.jobsSnapshot;
+    const hasMatchingSnapshot = snapshot?.simulationId === pending.simulationId;
+    if (!hasMatchingSnapshot && !jobResults.jobsError) return;
+    pendingJobRestoreRef.current = null;
+
+    const applySubmissionUncertainty = () => {
+      const uncertainMessage = t('simulation2.job.submissionUncertain');
+      skipNextJobListTransitionRefreshRef.current = true;
+      setWorkflow(prev => prev.chatSessionId === pending.chatSessionId
+        && prev.simulationId === pending.simulationId
+        ? {
+            ...prev,
+            jobId: null,
+            jobStatus: 'submitted',
+            stage: 'queued',
+            currentStep: uncertainMessage,
+            error: uncertainMessage,
+            errorDetails: {
+              code: 'SUBMISSION_RESULT_UNCERTAIN',
+              message: uncertainMessage,
+              details: {
+                operation: 'submitSimulationJob',
+                retryable: false,
+                failureCategory: 'submission_result_uncertain',
+                actionGuide: uncertainMessage,
+              },
+            },
+          }
+        : prev);
+    };
+
+    if (!snapshot || snapshot.simulationId !== pending.simulationId) {
+      if (pending.kind === 'uncertain') applySubmissionUncertainty();
+      return;
+    }
+
+    if (pending.kind === 'uncertain') {
+      const knownJobIdSet = pending.knownJobIds
+        ? new Set(pending.knownJobIds)
+        : null;
+      const reconciledAttempt = knownJobIdSet
+        ? pickLatestJob(snapshot.items.filter(job => !knownJobIdSet.has(job.jobId))) ?? null
+        : null;
+      if (!reconciledAttempt) {
+        applySubmissionUncertainty();
+        return;
+      }
+
+      if (reconciledAttempt.status !== 'submitted') {
+        clearJobSubmissionUncertain(pending.simulationId);
+      }
+      const activeStage = mapJobStatusToWorkflowStage(
+        reconciledAttempt.status,
+        pending.restoredStage,
+      );
+      setWorkflow(prev => prev.chatSessionId === pending.chatSessionId
+        && prev.simulationId === pending.simulationId
+        ? {
+            ...prev,
+            jobId: reconciledAttempt.jobId,
+            jobStatus: reconciledAttempt.status,
+            stage: activeStage,
+            currentStep: statusLabels[activeStage] || '',
+            error: null,
+            errorDetails: null,
+          }
+        : prev);
+      if (isActiveJobStatus(reconciledAttempt.status)) {
+        startJobMonitoringRef.current?.(reconciledAttempt.jobId, pending.simulationId);
+        toast({ title: t('simulation2.job.monitorRestored') });
+      }
+      return;
+    }
+
+    const activeJob = pickLatestActiveJob(snapshot.items);
+    if (!activeJob) return;
+    setWorkflow(prev => prev.chatSessionId === pending.chatSessionId
+      && prev.simulationId === pending.simulationId
+      ? {
+          ...prev,
+          jobId: activeJob.jobId,
+          jobStatus: activeJob.status,
+        }
+      : prev);
+    startJobMonitoringRef.current?.(activeJob.jobId, pending.simulationId);
+    toast({ title: t('simulation2.job.monitorRestored') });
+  }, [
+    clearJobSubmissionUncertain,
+    jobResults.jobsError,
+    jobResults.jobsSnapshot,
+    statusLabels,
+    t,
+    toast,
+    workflow.chatSessionId,
+    workflow.simulationId,
+  ]);
+
   // ---------- Session cleanup / reset (Phase 5) ----------
-  // Direct VTK visualization reads API server result content only; there is no viewer session cleanup call.
   const cleanupActiveResources = useCallback(() => {
     cleanupJobMonitorSession();
+    cleanupVisualizationSession();
     lastAssistantNoteRef.current = null;
-  }, [cleanupJobMonitorSession]);
+  }, [cleanupJobMonitorSession, cleanupVisualizationSession]);
 
   // 세션 전환 시 6개 setter + cleanup 을 한 곳으로 묶어 누수/중복 방지.
   const resetSessionState = useCallback(() => {
+    visualizationDetailRequestGenerationRef.current += 1;
+    runOperationGenerationRef.current += 1;
+    backendActionGenerationRef.current += 1;
     cleanupActiveResources();
     setMessages([]);
     setCurrentChatSession(null);
@@ -979,12 +1386,14 @@ export function Simulation2Page({
     setError(null);
     setIsLoading(false);
     setIsParameterOperationPending(false);
+    setIsChatMessagePending(false);
     runRequestLockRef.current = false;
     setIsRunRequestPending(false);
     runSubmissionLockRef.current = false;
     setIsRunReviewOpen(false);
     setIsAwaitingAssistantResponse(false);
     setSelectedResultSummary(null);
+    setSelectedResultDetail(null);
     setSelectedResultField(null);
     resetVisualizationViewState();
     pendingActionRef.current = null;
@@ -1052,25 +1461,35 @@ export function Simulation2Page({
     setSessionListRefreshKey(key => key + 1);
   }, []);
 
-  const handleDeletedSession = useCallback((session: ChatSessionSummary) => {
+  const handleDeletedSession = useCallback((
+    session: ChatSessionSummary,
+    response: DeleteChatSessionResponse,
+  ) => {
     setIsSessionDeletePending(false);
     setSessionListRefreshKey(key => key + 1);
-    setSimulationListRefreshKey(key => key + 1);
-    setJobResultRefreshKey(key => key + 1);
-    if (session.sessionId !== workflow.chatSessionId) return;
+    if (response.deletedSimulationCount > 0) {
+      setSimulationListRefreshKey(key => key + 1);
+    }
+    const currentIdentity = sidebarWorkflowIdentityRef.current;
+    if (session.sessionId !== currentIdentity.chatSessionId) return;
 
+    visualizationDetailRequestGenerationRef.current += 1;
+    runOperationGenerationRef.current += 1;
+    backendActionGenerationRef.current += 1;
     cleanupActiveResources();
     setCurrentChatSession(null);
     setWorkflow(INITIAL_WORKFLOW);
     setError(null);
     setIsLoading(false);
     setIsParameterOperationPending(false);
+    setIsChatMessagePending(false);
     runRequestLockRef.current = false;
     setIsRunRequestPending(false);
     runSubmissionLockRef.current = false;
     setIsRunReviewOpen(false);
     setIsAwaitingAssistantResponse(false);
     setSelectedResultSummary(null);
+    setSelectedResultDetail(null);
     setSelectedResultField(null);
     resetVisualizationViewState();
     pendingActionRef.current = null;
@@ -1082,8 +1501,8 @@ export function Simulation2Page({
     setIsInputPreviewLoading(false);
     setInputPreviewErrorDetails(null);
     clearChatInputDraft(session.sessionId);
-    clearParameterDraft(session.linkedSimulationId ?? workflow.simulationId);
-    clearRecentSimulationFile(session.linkedSimulationId ?? workflow.simulationId);
+    clearParameterDraft(session.linkedSimulationId ?? currentIdentity.simulationId);
+    clearRecentSimulationFile(session.linkedSimulationId ?? currentIdentity.simulationId);
     router.replace('/simulation2');
   }, [
     cleanupActiveResources,
@@ -1092,8 +1511,6 @@ export function Simulation2Page({
     clearRecentSimulationFile,
     resetVisualizationViewState,
     router,
-    workflow.chatSessionId,
-    workflow.simulationId,
   ]);
 
   const handleRenamedSession = useCallback((
@@ -1103,22 +1520,24 @@ export function Simulation2Page({
     setSimulationListRefreshKey(k => k + 1);
     setSessionListRefreshKey(k => k + 1);
 
-    if (updated.sessionId !== workflow.chatSessionId) return;
+    if (updated.sessionId !== sidebarWorkflowIdentityRef.current.chatSessionId) return;
 
     setCurrentChatSession(updated);
-    setWorkflow(prev => ({
-      ...prev,
-      simulationTitle:
-        prev.simulationId
-          && (
-            updated.linkedSimulationId
-              ? prev.simulationId === updated.linkedSimulationId
-              : previous.sessionId === prev.chatSessionId
-          )
-          ? updated.title
-          : prev.simulationTitle,
-    }));
-  }, [workflow.chatSessionId]);
+    setWorkflow(prev => prev.chatSessionId === updated.sessionId
+      ? {
+          ...prev,
+          simulationTitle:
+            prev.simulationId
+              && (
+                updated.linkedSimulationId
+                  ? prev.simulationId === updated.linkedSimulationId
+                  : previous.sessionId === prev.chatSessionId
+              )
+              ? updated.title
+              : prev.simulationTitle,
+        }
+      : prev);
+  }, []);
 
   const notifyStopPending = useCallback(() => {
     toast({
@@ -1157,100 +1576,204 @@ export function Simulation2Page({
   // ---------- Cancel job from list ----------
   // 잡 취소 요청 후 리스트 갱신.
   // stop_pending 은 취소 완료 상태가 아니므로 polling monitor가 terminal 상태를 확인하도록 유지한다.
-  const cancelJobById = useCallback(async (jobId: string) => {
-    if (jobId === workflow.jobId && workflow.cancelRequested) return;
+  const cancelJobById = useCallback(async (
+    jobId: string,
+    sourceSimulationId = workflow.simulationId,
+  ): Promise<boolean> => {
+    const initialIdentity = sidebarWorkflowIdentityRef.current;
+    const isInitiallyCurrentJob = sourceSimulationId === initialIdentity.simulationId
+      && jobId === initialIdentity.jobId;
+    if (isInitiallyCurrentJob && initialIdentity.cancelRequested) return false;
     const confirmed = await requestJobCancellation(jobId);
-    if (!confirmed) return;
-    if (!beginBackendAction('cancel-job')) return;
+    if (!confirmed) return false;
+    const confirmedIdentity = sidebarWorkflowIdentityRef.current;
+    if (
+      sourceSimulationId === confirmedIdentity.simulationId
+      && jobId === confirmedIdentity.jobId
+      && confirmedIdentity.cancelRequested
+    ) return false;
+    const actionGeneration = beginBackendAction('cancel-job');
+    if (actionGeneration === null) return false;
     try {
       const cancelResponse = await cancelJob(jobId);
 
+      const currentIdentity = sidebarWorkflowIdentityRef.current;
+      const isCurrentSimulation = sourceSimulationId === currentIdentity.simulationId;
+      const isCurrentJob = isCurrentSimulation && jobId === currentIdentity.jobId;
+      const pollingAlreadyCommittedTerminal = isCurrentJob
+        && isTerminalJobStatus(currentIdentity.jobStatus);
+
+      if (
+        sourceSimulationId
+        && (pollingAlreadyCommittedTerminal || cancelResponse.status === 'cancelled')
+      ) {
+        refreshSimulationListForTerminalJob(sourceSimulationId, jobId);
+      } else {
+        setSimulationListRefreshKey(k => k + 1);
+      }
+
       if (cancelResponse.status !== 'cancelled') {
-        if (jobId === workflow.jobId) {
-          setWorkflow(prev => ({
-            ...prev,
-            cancelRequested: true,
-            currentStep: t('simulation2.stopJob.stopPendingTitle'),
-          }));
+        if (pollingAlreadyCommittedTerminal) {
+          // Polling already committed the terminal state while the cancel request
+          // was in flight. Keep its state and list refresh as the single owner.
+          return true;
+        }
+        if (isCurrentJob) {
+          setWorkflow(prev => prev.simulationId === sourceSimulationId
+            && prev.jobId === jobId
+            ? {
+                ...prev,
+                cancelRequested: true,
+                currentStep: t('simulation2.stopJob.stopPendingTitle'),
+              }
+            : prev);
+        }
+        if (isCurrentSimulation) {
+          void jobResultsRef.current.refreshJobsAfterMutation(
+            `cancel:${sourceSimulationId}:${jobId}:stop-pending`,
+          );
         }
         notifyStopPending();
-        return;
+        return true;
       }
 
       requestFeedbackForTerminalJob(jobId, 'cancelled');
-
-      if (jobId === workflow.jobId && isCancellableJobStatus(workflow.jobStatus)) {
-        stopJobMonitoring();
-        setWorkflow(prev => ({
-          ...prev,
-          stage: 'cancelled',
-          jobStatus: 'cancelled',
-          cancelRequested: false,
-          currentStep: t('simulation2.status.cancelledByUser'),
-          error: null,
-          errorDetails: null,
-        }));
-        setIsLoading(false);
-        if (workflow.simulationId) {
-          void checkVisualizationAvailability(workflow.simulationId, { markChecking: false });
+      if (isCurrentJob) {
+        if (isCancellableJobStatus(currentIdentity.jobStatus)) {
+          stopJobMonitoring();
+          setWorkflow(prev => prev.simulationId === sourceSimulationId
+            && prev.jobId === jobId
+            ? {
+                ...prev,
+                stage: 'cancelled',
+                jobStatus: 'cancelled',
+                cancelRequested: false,
+                currentStep: t('simulation2.status.cancelledByUser'),
+                error: null,
+                errorDetails: null,
+              }
+            : prev);
+          setIsLoading(false);
+          if (sourceSimulationId) {
+            void refreshVisualizationAvailabilityRef.current(sourceSimulationId, {
+              markChecking: false,
+              expectedJobId: jobId,
+              afterMutation: true,
+            });
+          }
         }
+      } else if (isCurrentSimulation) {
+        // A non-current row has no workflow transition to invalidate its list
+        // snapshot. Refresh Jobs and Results once to reflect the terminal write.
+        void jobResultsRef.current.refreshAfterMutation(
+          `cancel:${sourceSimulationId}:${jobId}:cancelled`,
+        );
       }
+      return true;
     } catch (err) {
       const normalized = normalizeApiError(err);
       const errorTag = ` (${normalized.code}${normalized.status ? ` · HTTP ${normalized.status}` : ''})`;
-      setWorkflow(prev => ({
-        ...prev,
-        error: normalized.userMessage,
-        errorDetails: toWorkflowErrorDetails(err),
-        currentStep: prev.currentStep || normalized.userTitle,
-      }));
+      setWorkflow(prev => prev.simulationId === sourceSimulationId
+        && prev.jobId === jobId
+        ? {
+            ...prev,
+            error: normalized.userMessage,
+            errorDetails: toWorkflowErrorDetails(err),
+            currentStep: prev.currentStep || normalized.userTitle,
+          }
+        : prev);
       toast({
         title: '잡 취소 실패',
         description: `백엔드에 취소 요청이 도달하지 못했거나 처리되지 않았습니다${errorTag}. 잠시 후 다시 시도해주세요.`,
         variant: 'destructive',
       });
+      return false;
     } finally {
-      setJobResultRefreshKey(k => k + 1);
-      setSimulationListRefreshKey(k => k + 1);
-      endBackendAction();
+      endBackendAction(actionGeneration);
     }
   }, [
     beginBackendAction,
-    checkVisualizationAvailability,
     stopJobMonitoring,
     endBackendAction,
     notifyStopPending,
     requestJobCancellation,
     requestFeedbackForTerminalJob,
+    refreshSimulationListForTerminalJob,
     t,
     toast,
-    workflow.jobId,
-    workflow.jobStatus,
-    workflow.cancelRequested,
     workflow.simulationId,
   ]);
 
+  const renameJobById = useCallback(async (
+    jobId: string,
+    title: string,
+  ): Promise<string> => {
+    const updated = await updateJobTitle(jobId, { title });
+    return updated.title;
+  }, []);
+
   const handleSelectResult = useCallback((result: ResultSummary) => {
+    const currentVisualizationResultId = workflow.visualizationResultId
+      ?? visualizationPreparationState.resultId;
+    if (
+      currentVisualizationResultId
+      && currentVisualizationResultId !== result.resultId
+    ) {
+      visualizationDetailRequestGenerationRef.current += 1;
+      backendActionGenerationRef.current += 1;
+      pendingActionRef.current = null;
+      resultTabVisualizationPreparationAttemptRef.current = null;
+      setPendingAction(null);
+      cleanupVisualizationSession();
+      resetVisualizationViewState();
+      setWorkflow(prev => ({
+        ...prev,
+        stage: prev.stage === 'visualizing' || prev.stage === 'ready'
+          ? 'completed'
+          : prev.stage,
+        visualizationResultId: null,
+        visualizationStatus: null,
+        fieldsAvailable: [],
+        currentTimestep: 0,
+        totalTimesteps: 0,
+        error: null,
+        errorDetails: null,
+      }));
+    }
+
     setSelectedResultSummary(result);
+    setSelectedResultDetail(current => (
+      current?.resultId === result.resultId ? current : null
+    ));
     setSelectedResultField(null);
     setWorkbenchResultMode('explorer');
     setWorkbenchTab('results');
-  }, []);
+  }, [
+    cleanupVisualizationSession,
+    resetVisualizationViewState,
+    visualizationPreparationState.resultId,
+    workflow.visualizationResultId,
+  ]);
 
   // ---------- Open visualization for a completed result ----------
-  // Result 탭에서 사용자가 시각화 액션을 눌렀을 때 API 서버의 result content를
-  // VTK.js 뷰어가 직접 읽을 수 있도록 로컬 viewer state만 연다.
-  const openResultVisualization = useCallback(async (result: ResultSummary, preferredFieldOverride?: string | null) => {
+  // Result 탭 자동 준비와 명시적 시각화 action이 같은 readiness lifecycle을 사용한다.
+  // 자동 준비는 viewer 하위 탭을 강제로 열지 않고 server session만 ready 상태로 만든다.
+  const openResultVisualization = useCallback(async (
+    result: ResultSummary,
+    preferredFieldOverride?: string | null,
+    options: OpenVisualizationOptions = {},
+  ) => {
     if (result.status !== 'completed') return;
-    if (!beginBackendAction('open-viz')) return;
+    const actionGeneration = beginBackendAction('open-viz');
+    if (actionGeneration === null) return;
 
     try {
-      setSelectedResultSummary(result);
       setWorkflow(prev => ({
         ...prev,
-        resultId: result.resultId,
+        visualizationResultId: result.resultId,
         visualizableResultId: result.resultId,
         visualizationAvailability: 'available',
+        visualizationStatus: null,
         error: null,
         errorDetails: null,
       }));
@@ -1259,15 +1782,29 @@ export function Simulation2Page({
           ? selectedResultField
           : null
       );
-      await openDirectVisualizationRef.current?.(result.resultId, preferredField);
-      setWorkbenchResultMode('visualization');
-      setWorkbenchTab('results');
+      const knownDetail = selectedResultDetail?.resultId === result.resultId
+        ? selectedResultDetail
+        : null;
+      const detail = await openDirectVisualizationRef.current?.(
+        result.resultId,
+        preferredField,
+        knownDetail,
+        options,
+      );
+      if (!detail) return;
+      setSelectedResultSummary(result);
+      setSelectedResultDetail(detail);
+      if (options.activateVisualizationView !== false) {
+        setWorkbenchResultMode('visualization');
+        setWorkbenchTab('results');
+      }
     } finally {
-      endBackendAction();
+      endBackendAction(actionGeneration);
     }
   }, [
     beginBackendAction,
     endBackendAction,
+    selectedResultDetail,
     selectedResultField,
     selectedResultSummary?.resultId,
   ]);
@@ -1318,11 +1855,12 @@ export function Simulation2Page({
 
     let cancelled = false;
     setIsParameterOperationPending(true);
-    void getSimulationInputTemplate(persistedDraft.params.inputTemplate)
+    void loadSimulationInputTemplate(persistedDraft.params.inputTemplate)
       .then((template) => {
         if (cancelled) return;
 
-        const templateParams = createBlankManualSimulationParameterDraftFromTemplate(template);
+        setActiveTemplateDetail(template);
+        const templateParams = createManualSimulationParameterDraftFromTemplate(template);
         const persistedMatchesCurrentTemplate = matchesManualInputTemplate(
           persistedDraft.params,
           template,
@@ -1357,6 +1895,7 @@ export function Simulation2Page({
   }, [
     getParameterDraft,
     clearParameterDraft,
+    loadSimulationInputTemplate,
     workflow.simulationId,
     workflow.parameters,
     isEditing,
@@ -1471,21 +2010,37 @@ export function Simulation2Page({
     if (activeTemplateDetail?.inputTemplate === inputTemplate) return;
 
     let cancelled = false;
-    void getSimulationInputTemplate(inputTemplate)
+    void loadSimulationInputTemplate(inputTemplate)
       .then((template) => {
-        if (!cancelled) setActiveTemplateDetail(template);
+        if (cancelled) return;
+        setActiveTemplateDetail(template);
+        setEditableParams(current => {
+          if (!current) return current;
+          const resolved = applyTemplateActualInputNames(current, template);
+          if (appliedEditableParamsRef.current) {
+            appliedEditableParamsRef.current = applyTemplateActualInputNames(
+              appliedEditableParamsRef.current,
+              template,
+            );
+          }
+          return resolved;
+        });
       })
       .catch(() => {
         // Case defaults are display-only; parameter editing stays available without them.
       });
 
     return () => { cancelled = true; };
-  }, [editableParams?.inputTemplate, activeTemplateDetail?.inputTemplate]);
+  }, [
+    activeTemplateDetail?.inputTemplate,
+    editableParams?.inputTemplate,
+    loadSimulationInputTemplate,
+  ]);
 
   // ---------- Render AA_PFM_input.TXT preview ----------
   useEffect(() => {
     const simulationId = workflow.simulationId;
-    const previewParams = getEditableCanonicalSimulationParameters(workflow.parameters);
+    const previewParams = editableParams;
     const requestBody = previewParams
       ? buildSimulationInputPreviewBody(previewParams, {
         simulationTitle: workflow.simulationTitle,
@@ -1549,6 +2104,7 @@ export function Simulation2Page({
     void fetchPreview();
     return () => { cancelled = true; };
   }, [
+    editableParams,
     clearRecentSimulationFile,
     setRecentSimulationFile,
     selectedTdbFile,
@@ -1574,18 +2130,63 @@ export function Simulation2Page({
   // 시뮬 생성 / 잡 제출 / 잡 종료 / 결과 산출 등 핵심 전이 시점의 session/simulation
   // 목록 갱신은 이 effect 한 곳에서 소유해 같은 transition의 중복 목록 요청을 막는다.
   useEffect(() => {
-    if (!workflow.chatSessionId || !workflow.simulationId) return;
+    const previous = previousSidebarListTransitionStateRef.current;
+    const current = {
+      chatSessionId: workflow.chatSessionId,
+      simulationId: workflow.simulationId,
+      simulationStatus: workflow.simulationStatus,
+    };
+    previousSidebarListTransitionStateRef.current = current;
 
-    setSessionListRefreshKey(k => k + 1);
-    setSimulationListRefreshKey(k => k + 1);
-  }, [workflow.chatSessionId, workflow.simulationId, workflow.simulationStatus]);
+    if (!current.chatSessionId || !current.simulationId) return;
+
+    const restoredSidebarState = restoredSidebarStateRef.current;
+    if (
+      restoredSidebarState
+      && restoredSidebarState.chatSessionId === current.chatSessionId
+      && restoredSidebarState.simulationId === current.simulationId
+      && restoredSidebarState.simulationStatus === current.simulationStatus
+    ) {
+      restoredSidebarStateRef.current = null;
+      return;
+    }
+
+    const relationshipChanged = previous.chatSessionId !== current.chatSessionId
+      || previous.simulationId !== current.simulationId;
+    if (skipNextSessionListTransitionRefreshRef.current) {
+      skipNextSessionListTransitionRefreshRef.current = false;
+    } else if (relationshipChanged) {
+      setSessionListRefreshKey(k => k + 1);
+    }
+    if (
+      relationshipChanged
+      || previous.simulationStatus !== current.simulationStatus
+    ) {
+      if (
+        !relationshipChanged
+        && current.simulationId
+        && workflow.jobId
+        && isTerminalJobStatus(workflow.jobStatus)
+      ) {
+        refreshSimulationListForTerminalJob(current.simulationId, workflow.jobId);
+      } else {
+        setSimulationListRefreshKey(k => k + 1);
+      }
+    }
+  }, [
+    refreshSimulationListForTerminalJob,
+    workflow.chatSessionId,
+    workflow.jobId,
+    workflow.jobStatus,
+    workflow.simulationId,
+    workflow.simulationStatus,
+  ]);
   useEffect(() => {
     const previous = previousJobResultRefreshStateRef.current;
     const current = {
       simulationId: workflow.simulationId,
       jobId: workflow.jobId,
       jobStatus: workflow.jobStatus,
-      visualizationId: workflow.visualizationId,
     };
     previousJobResultRefreshStateRef.current = current;
 
@@ -1593,109 +2194,82 @@ export function Simulation2Page({
     if (
       previous.jobId === current.jobId
       && previous.jobStatus === current.jobStatus
-      && previous.visualizationId === current.visualizationId
     ) return;
 
-    setJobResultRefreshKey(key => key + 1);
-  }, [workflow.simulationId, workflow.jobId, workflow.jobStatus, workflow.visualizationId]);
+    if (skipNextJobListTransitionRefreshRef.current) {
+      skipNextJobListTransitionRefreshRef.current = false;
+      return;
+    }
+
+    const currentJobAlreadyInSnapshot = jobResults.jobsSnapshot?.simulationId === current.simulationId
+      && jobResults.jobsSnapshot.items.some(job => (
+        job.jobId === current.jobId && job.status === current.jobStatus
+      ));
+    if (currentJobAlreadyInSnapshot) return;
+
+    void jobResults.refreshJobsAfterMutation(
+      `job-transition:${current.simulationId}:${current.jobId}:${current.jobStatus}`,
+    );
+  }, [
+    jobResults.jobsSnapshot,
+    jobResults.refreshJobsAfterMutation,
+    workflow.simulationId,
+    workflow.jobId,
+    workflow.jobStatus,
+  ]);
 
   // ---------- Cleanup ----------
   useEffect(() => {
     return () => {
-      cleanupJobMonitorSession();
+      visualizationDetailRequestGenerationRef.current += 1;
+      runOperationGenerationRef.current += 1;
+      cleanupActiveResources();
     };
-  }, [cleanupJobMonitorSession]);
+  }, [cleanupActiveResources]);
 
   // ---------- Stop / Cancel ----------
   const stopWorkflow = useCallback(async () => {
+    const identity = sidebarWorkflowIdentityRef.current;
     if (
-      !workflow.jobId
-      || !isCancellableJobStatus(workflow.jobStatus)
-      || workflow.cancelRequested
+      !identity.jobId
+      || !isCancellableJobStatus(identity.jobStatus)
+      || identity.cancelRequested
     ) return true;
-    const confirmed = await requestJobCancellation(workflow.jobId);
-    if (!confirmed) return false;
-    if (!beginBackendAction('cancel-job')) return false;
+    return cancelJobById(identity.jobId, identity.simulationId);
+  }, [cancelJobById]);
 
-    try {
-      try {
-        const cancelResponse = await cancelJob(workflow.jobId);
-        if (cancelResponse.status !== 'cancelled') {
-          setWorkflow(prev => ({
-            ...prev,
-            cancelRequested: true,
-            currentStep: t('simulation2.stopJob.stopPendingTitle'),
-          }));
-          notifyStopPending();
-          return false;
-        }
-      } catch (err) {
-        // Cancel 이 백엔드까지 도달하지 못했거나 처리되지 않았다.
-        // 로컬 cleanup 을 진행하면 UI 는 cancelled 인데 실제 잡은 살아있게 되어 사용자가 속는다.
-        // → 토스트로 알리고 polling을 그대로 유지. 폴링이 cancelled 를 감지하면 정리됨.
-        const normalized = normalizeApiError(err);
-        const errorTag = ` (${normalized.code}${normalized.status ? ` · HTTP ${normalized.status}` : ''})`;
-        setWorkflow(prev => ({
-          ...prev,
-          error: normalized.userMessage,
-          errorDetails: toWorkflowErrorDetails(err),
-          currentStep: prev.currentStep || normalized.userTitle,
-        }));
-        toast({
-          title: '잡 취소 실패',
-          description: `백엔드에 취소 요청이 도달하지 못했거나 처리되지 않았습니다${errorTag}. 잠시 후 중단 버튼을 다시 눌러주세요.`,
-          variant: 'destructive',
-        });
-        return false;
-      }
-
-      // Cancel 이 성공한 뒤에만 로컬 자원과 상태를 정리한다.
-      stopJobMonitoring();
-      // jobStatus 도 'cancelled' 로 즉시 갱신해야 canStopJob 가드가 풀려 중단 버튼들이 사라진다.
-      // simulationStatus 는 직후의 동기 polling에서 백엔드 결과 재계산값을 다시 읽는다.
-      setWorkflow(prev => ({
-        ...prev,
-        stage: 'cancelled',
-        jobStatus: 'cancelled',
-        cancelRequested: false,
-        currentStep: t('simulation2.status.cancelledByUser'),
-      }));
-      requestFeedbackForTerminalJob(workflow.jobId, 'cancelled');
-      if (workflow.simulationId) {
-        void checkVisualizationAvailability(workflow.simulationId, { markChecking: false });
-      }
-      setJobResultRefreshKey(k => k + 1);
-      setSimulationListRefreshKey(k => k + 1);
-      setIsLoading(false);
-      return true;
-    } finally {
-      endBackendAction();
-    }
-  }, [
-    beginBackendAction,
-    checkVisualizationAvailability,
-    stopJobMonitoring,
-    endBackendAction,
-    notifyStopPending,
-    requestJobCancellation,
-    requestFeedbackForTerminalJob,
-    t,
-    toast,
-    workflow.jobId,
-    workflow.jobStatus,
-    workflow.cancelRequested,
-    workflow.simulationId,
-  ]);
-
-  // ---------- Open direct VTK visualization ----------
-  const openDirectVisualization = useCallback(async (resultId: string, preferredField: string | null = null) => {
+  // ---------- Prepare server visualization and open direct VTK renderer ----------
+  const openDirectVisualization = useCallback(async (
+    resultId: string,
+    preferredField: string | null = null,
+    knownDetail: ResultDetail | null = null,
+    options: OpenVisualizationOptions = {},
+  ): Promise<ResultDetail | null> => {
+    const requestGeneration = visualizationDetailRequestGenerationRef.current + 1;
+    visualizationDetailRequestGenerationRef.current = requestGeneration;
+    const requestIdentity = {
+      chatSessionId: sidebarWorkflowIdentityRef.current.chatSessionId,
+      simulationId: sidebarWorkflowIdentityRef.current.simulationId,
+    };
+    const isCurrentRequest = () => (
+      visualizationDetailRequestGenerationRef.current === requestGeneration
+      && sidebarWorkflowIdentityRef.current.chatSessionId === requestIdentity.chatSessionId
+      && sidebarWorkflowIdentityRef.current.simulationId === requestIdentity.simulationId
+    );
     setWorkflow(prev => ({ ...prev, stage: 'visualizing', currentStep: statusLabels.visualizing }));
     const emptyTimesteps = [null, null, null, null];
     visualizationPaneTimestepsRef.current = emptyTimesteps;
     setVisualizationPaneTimesteps(emptyTimesteps);
     clearVisualizationPaneDerivedState();
     try {
-      const resultDetail = await getResult(resultId);
+      const resultDetail = knownDetail?.resultId === resultId
+        ? knownDetail
+        : await loadResultDetail(resultId);
+      if (!isCurrentRequest()) return null;
+
+      await closeActiveVisualizationSession();
+      if (!isCurrentRequest()) return null;
+
       const fieldCandidates = getResultVisualizationFields(resultDetail);
       const field = pickDefaultVisualizationField(fieldCandidates, preferredField);
       if (!field) {
@@ -1704,47 +2278,141 @@ export function Simulation2Page({
         setWorkflow(prev => ({
           ...prev,
           stage: 'completed',
+          visualizationResultId: null,
           visualizationAvailability: 'unavailable',
-          visualizationId: null,
           visualizationStatus: null,
           fieldsAvailable: [],
           error: t('simulation2.status.noVisualizableFields'),
           errorDetails: null,
           currentStep: t('simulation2.status.noVisualizableFields'),
         }));
-        return;
+        return null;
       }
 
       setSelectedResultField(field);
       setVisualizationPaneFields([field, field, field, field]);
       setWorkflow(prev => ({
         ...prev,
-        resultId,
+        visualizationResultId: resultId,
         visualizableResultId: resultId,
         visualizationAvailability: 'available',
-        visualizationId: `direct:${resultId}`,
-        visualizationStatus: 'active',
+        visualizationStatus: null,
         fieldsAvailable: fieldCandidates,
         currentTimestep: 0,
         totalTimesteps: 0,
-        stage: 'ready',
-        currentStep: statusLabels.ready,
+        stage: 'visualizing',
+        currentStep: statusLabels.visualizing,
         error: null,
         errorDetails: null,
       }));
-      setWorkbenchResultMode('visualization');
-      setWorkbenchTab('results');
+
+      const preparation = await prepareVisualizationSession(
+        resultId,
+        {
+          field,
+          colormap: DEFAULT_SERVER_VISUALIZATION_COLORMAP,
+          viewAngle: DEFAULT_SERVER_VISUALIZATION_VIEW_ANGLE,
+        },
+        {
+          onCreateAmbiguous: () => {
+            // result 단위 marker이므로 화면/session generation이 바뀐 뒤에도 기록해야 한다.
+            markVisualizationCreationUncertain(resultId);
+          },
+          onCreated: () => {
+            if (!isCurrentRequest()) return;
+            clearVisualizationCreationUncertain(resultId);
+            setWorkflow(prev => prev.visualizationResultId === resultId
+              ? { ...prev, visualizationStatus: 'created' }
+              : prev);
+          },
+          onRefresh: (refreshResult) => {
+            if (!isCurrentRequest()) return;
+            setWorkflow(prev => prev.visualizationResultId === resultId
+              ? {
+                  ...prev,
+                  visualizationStatus: refreshResult.status === 'error' ? 'failed' : 'created',
+                  fieldsAvailable: refreshResult.fields.length > 0
+                    ? refreshResult.fields
+                    : prev.fieldsAvailable,
+                  totalTimesteps: refreshResult.total_timesteps,
+                }
+              : prev);
+          },
+        },
+      );
+      if (!preparation || !isCurrentRequest()) return null;
+      if (preparation.outcome === 'not-controllable') {
+        setWorkflow(prev => ({
+          ...prev,
+          stage: 'completed',
+          visualizationResultId: null,
+          visualizationStatus: 'failed',
+          error: '시각화 세션을 준비하지 못했습니다.',
+          errorDetails: null,
+          currentStep: '시각화 준비 실패',
+        }));
+        return null;
+      }
+
+      if (preparation.outcome === 'error') {
+        setWorkflow(prev => prev.visualizationResultId === resultId
+          ? {
+              ...prev,
+              stage: 'completed',
+              visualizationResultId: null,
+              visualizationStatus: 'failed',
+              error: '시각화 서버가 준비 중 오류를 반환했습니다.',
+              errorDetails: null,
+              currentStep: '시각화 준비 실패',
+            }
+          : prev);
+        return null;
+      }
+
+      const readiness = preparation.readiness;
+      setWorkflow(prev => prev.visualizationResultId === resultId
+        ? {
+            ...prev,
+            visualizationStatus: 'active',
+            fieldsAvailable: readiness.fields.length > 0
+              ? readiness.fields
+              : prev.fieldsAvailable,
+            totalTimesteps: readiness.total_timesteps,
+            stage: 'ready',
+            currentStep: statusLabels.ready,
+            error: null,
+            errorDetails: null,
+          }
+        : prev);
+      if (options.activateVisualizationView !== false) {
+        setWorkbenchResultMode('visualization');
+        setWorkbenchTab('results');
+      }
+      return resultDetail;
     } catch (err: unknown) {
+      if (!isCurrentRequest()) return null;
       const normalized = normalizeApiError(err);
       setWorkflow(prev => ({
         ...prev,
         stage: 'completed',
+        visualizationResultId: null,
+        visualizationStatus: null,
         error: `시각화 준비 실패: ${normalized.message}`,
         errorDetails: toWorkflowErrorDetails(err),
         currentStep: normalized.userTitle,
       }));
+      return null;
     }
-  }, [clearVisualizationPaneDerivedState, statusLabels, t]);
+  }, [
+    clearVisualizationCreationUncertain,
+    clearVisualizationPaneDerivedState,
+    closeActiveVisualizationSession,
+    loadResultDetail,
+    markVisualizationCreationUncertain,
+    prepareVisualizationSession,
+    statusLabels,
+    t,
+  ]);
 
 
   // ---------- Mirror startJobMonitoring / direct visualization into refs ----------
@@ -1758,10 +2426,17 @@ export function Simulation2Page({
   const submitJob = useCallback(async (
     simulationId: string,
     metadata: PreRunJobMetadata,
+    runGeneration: number,
   ) => {
+    const isCurrentRunRequest = () => (
+      runOperationGenerationRef.current === runGeneration
+      && sidebarWorkflowIdentityRef.current.simulationId === simulationId
+    );
+    if (!isCurrentRunRequest()) return;
     let knownJobIds: string[];
     try {
-      const { items: jobsBeforeSubmit } = await listSimulationJobs(simulationId, { sync: false });
+      const { items: jobsBeforeSubmit } = await jobResults.readJobs(simulationId);
+      if (!isCurrentRunRequest()) return;
       knownJobIds = jobsBeforeSubmit.map(job => job.jobId);
       const activeJob = pickLatestActiveJob(jobsBeforeSubmit);
       if (activeJob) {
@@ -1769,6 +2444,7 @@ export function Simulation2Page({
         return;
       }
     } catch (err: unknown) {
+      if (!isCurrentRunRequest()) return;
       const normalized = normalizeApiError(err);
       setWorkflow(prev => ({
         ...prev,
@@ -1780,6 +2456,8 @@ export function Simulation2Page({
       return;
     }
 
+    cleanupVisualizationSession();
+    resetVisualizationViewState();
     setWorkflow(prev => ({
       ...prev,
       stage: 'submitting',
@@ -1787,9 +2465,10 @@ export function Simulation2Page({
       error: null,
       errorDetails: null,
       cancelRequested: false,
-      resultId: null,
+      visualizationResultId: null,
       visualizableResultId: null,
       visualizationAvailability: 'checking',
+      visualizationStatus: null,
     }));
     try {
       const data = await submitSimulationJob(simulationId, {
@@ -1801,11 +2480,12 @@ export function Simulation2Page({
         ...(metadata.tdbFile ? { tdbFile: metadata.tdbFile } : {}),
         ...(metadata.mpiNodes.length > 0 ? { mpiNodes: metadata.mpiNodes } : {}),
       });
+      if (!isCurrentRunRequest()) return;
 
       const newWarnings = extractWarnings(data);
       clearJobSubmissionUncertain(simulationId);
       setSelectedResultSummary(null);
-      resetVisualizationViewState();
+      setSelectedResultDetail(null);
 
       setWorkflow(prev => ({
         ...prev,
@@ -1813,9 +2493,8 @@ export function Simulation2Page({
         jobId: data.jobId,
         jobStatus: data.status,
         cancelRequested: false,
-        resultId: null,
+        visualizationResultId: null,
         visualizableResultId: null,
-        visualizationId: null,
         visualizationStatus: null,
         stage: 'queued',
         progress: 0,
@@ -1833,6 +2512,7 @@ export function Simulation2Page({
       // first result availability read for this submission.
       startJobMonitoring(data.jobId, simulationId);
     } catch (err: unknown) {
+      if (!isCurrentRunRequest()) return;
       const normalized = normalizeApiError(err);
       const isValidation = normalized.category === 'validation';
       if (normalized.category === 'conflict') {
@@ -1842,8 +2522,9 @@ export function Simulation2Page({
         try {
           const [latestSimulation, { items: jobs }] = await Promise.all([
             getSimulation(simulationId),
-            listSimulationJobs(simulationId, { sync: false }),
+            jobResults.readJobs(simulationId),
           ]);
+          if (!isCurrentRunRequest()) return;
           const activeJob = pickLatestActiveJob(jobs);
           const reconciledStage = activeJob
             ? mapJobStatusToWorkflowStage(
@@ -1872,15 +2553,19 @@ export function Simulation2Page({
             startJobMonitoring(activeJob.jobId, simulationId);
           }
         } catch {
-          setWorkflow(prev => ({
-            ...prev,
-            stage: 'failed',
-            currentStep: normalized.userTitle,
-            error: normalized.userMessage,
-            errorDetails: toWorkflowErrorDetails(err),
-          }));
+          if (isCurrentRunRequest()) {
+            setWorkflow(prev => prev.simulationId === simulationId
+              ? {
+                  ...prev,
+                  stage: 'failed',
+                  currentStep: normalized.userTitle,
+                  error: normalized.userMessage,
+                  errorDetails: toWorkflowErrorDetails(err),
+                }
+              : prev);
+          }
         }
-        setIsLoading(false);
+        if (isCurrentRunRequest()) setIsLoading(false);
         return;
       }
       const shouldReconcileSubmission = (
@@ -1895,7 +2580,8 @@ export function Simulation2Page({
         markJobSubmissionUncertain(simulationId, knownJobIds);
         let reconciledAttempt: JobSummary | null = null;
         try {
-          const jobs = await listSimulationJobs(simulationId, { sync: false });
+          const jobs = await jobResults.readJobs(simulationId);
+          if (!isCurrentRunRequest()) return;
           const knownJobIdSet = new Set(knownJobIds);
           reconciledAttempt = pickLatestJob(
             jobs.items.filter(job => !knownJobIdSet.has(job.jobId)),
@@ -1903,6 +2589,7 @@ export function Simulation2Page({
         } catch {
           // The original create remains ambiguous. A failed read must never trigger another POST.
         }
+        if (!isCurrentRunRequest()) return;
 
         const uncertainMessage = t('simulation2.job.submissionUncertain');
         const uncertaintyDetails = {
@@ -1936,6 +2623,7 @@ export function Simulation2Page({
             setIsLoading(false);
           }
         } else {
+          skipNextJobListTransitionRefreshRef.current = true;
           setWorkflow(prev => ({
             ...prev,
             jobId: null,
@@ -1972,6 +2660,8 @@ export function Simulation2Page({
     }
   }, [
     clearJobSubmissionUncertain,
+    cleanupVisualizationSession,
+    jobResults.readJobs,
     markJobSubmissionUncertain,
     monitorActiveJob,
     resetVisualizationViewState,
@@ -1983,10 +2673,11 @@ export function Simulation2Page({
   // ---------- Main workflow: send message ----------
   const sendMessage = async (messageContent?: string) => {
     const content = messageContent || input.trim();
-    if (!content || isLoading || isJobSubmissionUncertain) return;
+    if (!content || isChatMessagePending || isJobSubmissionUncertain) return;
     const initialChatSessionId = workflow.chatSessionId;
     let activeChatSessionId = workflow.chatSessionId;
     let hasMessageReachedBackend = false;
+    let simulationListRefreshPending = false;
     outgoingMessageSequenceRef.current += 1;
     const clientMessageId = `outgoing-${Date.now()}-${outgoingMessageSequenceRef.current}`;
 
@@ -1999,14 +2690,14 @@ export function Simulation2Page({
       deliveryStatus: 'sending',
     }]);
     setInput('');
-    setIsLoading(true);
+    setIsChatMessagePending(true);
     setIsAwaitingAssistantResponse(true);
     setError(null);
-    setWorkflow(prev => ({
-      ...prev,
-      error: null,
-      errorDetails: null,
-    }));
+    setWorkflow(prev => (
+      isWorkflowJobActive(prev.jobStatus, prev.stage)
+        ? prev
+        : { ...prev, error: null, errorDetails: null }
+    ));
 
     try {
       let sessionId = workflow.chatSessionId;
@@ -2014,14 +2705,11 @@ export function Simulation2Page({
       // Step 1: Create chat session if needed
       if (!sessionId) {
         const title = sanitizeSimulationTitle(content).slice(0, 200);
-        setWorkflow(prev => ({
-          ...prev,
-          stage: 'chatting',
-          currentStep: t('simulation2.status.sessionCreating'),
-          error: null,
-          errorDetails: null,
-          events: [],
-        }));
+        setWorkflow(prev => markChatRequestPending(
+          prev,
+          t('simulation2.status.sessionCreating'),
+          true,
+        ));
 
         const sessionData = await createChatSession({ title });
 
@@ -2033,13 +2721,7 @@ export function Simulation2Page({
       }
 
       // Step 2: Send message → get LLM response + simulation draft
-      setWorkflow(prev => ({
-        ...prev,
-        stage: 'chatting',
-        currentStep: statusLabels.chatting,
-        error: null,
-        errorDetails: null,
-      }));
+      setWorkflow(prev => markChatRequestPending(prev, statusLabels.chatting));
 
       const msgData = await sendChatSessionMessage(sessionId, { content });
       hasMessageReachedBackend = true;
@@ -2054,6 +2736,9 @@ export function Simulation2Page({
           : message
       )));
       setIsAwaitingAssistantResponse(false);
+      // Every accepted message updates session ordering/last-message metadata.
+      // Refresh that list exactly once, independently of simulation identity changes.
+      setSessionListRefreshKey(k => k + 1);
 
       // Show assistant response
       if (msgData.assistantMessage?.content) {
@@ -2065,32 +2750,46 @@ export function Simulation2Page({
       if (simulationDraft) {
         const simId = simulationDraft.simulationId;
         const didUpdateSimulationDraft = didChatMessageUpdateSimulationDraft(simulationDraft);
+        simulationListRefreshPending = didUpdateSimulationDraft;
         if (didUpdateSimulationDraft) {
           clearParameterDraft(simId);
           clearParameterDraft(null);
           clearRecentSimulationFile(simId);
+          cleanupVisualizationSession();
+          resetVisualizationViewState();
         }
-        setWorkflow(prev => ({
-          ...prev,
-          simulationId: simId,
-          simulationStatus: simulationDraft.status,
-          ...(didUpdateSimulationDraft ? {
-            resultId: null,
-            visualizableResultId: null,
-            // A newly applied draft cannot have a result for this snapshot.
-            visualizationAvailability: 'unavailable' as const,
-            warnings: [],
-          } : {}),
-        }));
-
         // Step 3: Fetch simulation details to check if executable
         const simDetail = await getSimulation(simId);
         const simWarnings = extractWarnings(simDetail);
+        const previousIdentity = sidebarWorkflowIdentityRef.current;
+        const willRefreshSimulationThroughTransition = (
+          previousIdentity.chatSessionId !== sessionId
+          || previousIdentity.simulationId !== simId
+          || previousIdentity.simulationStatus !== simDetail.status
+        );
+
+        if (willRefreshSimulationThroughTransition) {
+          // The message mutation already refreshed the session list. Let the
+          // identity transition refresh only the simulation list.
+          skipNextSessionListTransitionRefreshRef.current = true;
+        } else if (didUpdateSimulationDraft) {
+          setSimulationListRefreshKey(k => k + 1);
+        }
+        simulationListRefreshPending = false;
 
         setWorkflow(prev => ({
           ...prev,
+          chatSessionId: prev.chatSessionId ?? sessionId,
+          simulationId: simId,
           simulationTitle: simDetail.title,
           simulationStatus: simDetail.status,
+          ...(didUpdateSimulationDraft ? {
+            visualizationResultId: null,
+            visualizableResultId: null,
+            // A newly applied draft cannot have a result for this snapshot.
+            visualizationAvailability: 'unavailable' as const,
+            visualizationStatus: null,
+          } : {}),
           parameters: simDetail.parameters,
           isExecutable: simDetail.isExecutable,
           missingFields: simDetail.missingFields || [],
@@ -2122,8 +2821,12 @@ export function Simulation2Page({
 
       clearChatInputDraft(initialChatSessionId);
       clearChatInputDraft(activeChatSessionId);
-      setIsLoading(false);
     } catch (err: unknown) {
+      if (simulationListRefreshPending) {
+        // The message mutation succeeded but its authoritative detail read did
+        // not. Reconcile the affected simulation catalog once.
+        setSimulationListRefreshKey(k => k + 1);
+      }
       const normalized = normalizeApiError(err);
       const errorMsg = normalized.message || t('simulation2.requestErrorFallback');
       if (hasMessageReachedBackend) {
@@ -2139,14 +2842,19 @@ export function Simulation2Page({
       }
       setError(errorMsg);
       setIsAwaitingAssistantResponse(false);
-      setWorkflow(prev => ({
-        ...prev,
-        stage: 'failed',
-        error: errorMsg,
-        errorDetails: toWorkflowErrorDetails(err),
-        currentStep: statusLabels.failed,
-      }));
-      setIsLoading(false);
+      setWorkflow(prev => (
+        isWorkflowJobActive(prev.jobStatus, prev.stage)
+          ? prev
+          : {
+              ...prev,
+              stage: 'failed',
+              error: errorMsg,
+              errorDetails: toWorkflowErrorDetails(err),
+              currentStep: statusLabels.failed,
+            }
+      ));
+    } finally {
+      setIsChatMessagePending(false);
     }
   };
 
@@ -2174,9 +2882,10 @@ export function Simulation2Page({
       simulationId: simDetail.simulationId,
       simulationTitle: simDetail.title,
       simulationStatus: simDetail.status,
-      resultId: null,
+      visualizationResultId: null,
       visualizableResultId: null,
       visualizationAvailability: 'unavailable',
+      visualizationStatus: null,
       parameters: simDetail.parameters,
       isExecutable: simDetail.isExecutable,
       missingFields: simDetail.missingFields || [],
@@ -2253,8 +2962,9 @@ export function Simulation2Page({
         // but never retry an active or terminal simulation conflict.
         const [latestSimulation, { items: latestJobs }] = await Promise.all([
           getSimulation(simulationId),
-          listSimulationJobs(simulationId, { sync: false }),
+          jobResults.readJobs(simulationId),
         ]);
+        if (sidebarWorkflowIdentityRef.current.simulationId !== simulationId) return null;
         const activeJob = pickLatestActiveJob(latestJobs);
         const latestStage = mapSimulationStageToWorkflowStage(latestSimulation.status);
 
@@ -2341,10 +3051,11 @@ export function Simulation2Page({
     clearParameterDraft,
     clearRecentSimulationFile,
     ensureManualSimulation,
+    jobResults.readJobs,
     monitorActiveJob,
   ]);
 
-  const cloneTerminalSimulationForParameterEdit = useCallback(async (
+  const cloneSimulationForParameterEdit = useCallback(async (
     sourceSimulationId: string,
     sourceSimulationTitle: string,
     params: EditableSimulationParameters,
@@ -2352,16 +3063,9 @@ export function Simulation2Page({
     const requestBody = buildReplaceManualSimulationParametersBody(params);
     if (!requestBody) return null;
 
-    // A terminal simulation cannot return to `ready`, and the backend allows
-    // one simulation per session. Preserve the source history by creating the
-    // replacement simulation and its session atomically through POST /simulations.
-    const { items: jobs } = await listSimulationJobs(sourceSimulationId, { sync: false });
-    const activeJob = pickLatestActiveJob(jobs);
-    if (activeJob) {
-      monitorActiveJob(activeJob, sourceSimulationId);
-      return null;
-    }
-
+    // Active and terminal simulations cannot accept a parameter PUT. Preserve
+    // the source Job snapshot and history by creating a replacement simulation
+    // and its session atomically through POST /simulations.
     const createdSimulation = await createSimulation({
       title: sanitizeSimulationTitle(sourceSimulationTitle || 'Manual PFM simulation'),
     });
@@ -2380,6 +3084,7 @@ export function Simulation2Page({
     setMessages([]);
     setCurrentChatSession(nextSession);
     setSelectedResultSummary(null);
+    setSelectedResultDetail(null);
     setSelectedResultField(null);
     resetVisualizationViewState();
     setIsRunReviewOpen(false);
@@ -2408,7 +3113,7 @@ export function Simulation2Page({
       missingFields: savedSimulation.missingFields || [],
       warnings: extractWarnings(savedSimulation),
       stage: 'draft',
-      currentStep: t('simulation2.rerun.cloned'),
+      currentStep: t('simulation2.parameters.savedAsNewDraft'),
     });
     setWorkbenchTab('parameters');
 
@@ -2421,14 +3126,13 @@ export function Simulation2Page({
     cleanupActiveResources,
     clearParameterDraft,
     clearRecentSimulationFile,
-    monitorActiveJob,
     resetVisualizationViewState,
     router,
     t,
     workflow.chatSessionId,
   ]);
 
-  const saveTerminalSimulationParameters = useCallback(async (
+  const saveReplacementSimulationParameters = useCallback(async (
     params: EditableSimulationParameters,
   ) => {
     const sourceSimulationId = workflow.simulationId;
@@ -2441,7 +3145,7 @@ export function Simulation2Page({
     setParameterConflictAlert(null);
 
     try {
-      await cloneTerminalSimulationForParameterEdit(
+      await cloneSimulationForParameterEdit(
         sourceSimulationId,
         workflow.simulationTitle || 'Manual PFM simulation',
         params,
@@ -2473,7 +3177,7 @@ export function Simulation2Page({
       setIsParameterOperationPending(false);
     }
   }, [
-    cloneTerminalSimulationForParameterEdit,
+    cloneSimulationForParameterEdit,
     workflow.simulationId,
     workflow.simulationTitle,
   ]);
@@ -2497,16 +3201,23 @@ export function Simulation2Page({
 
   const hasKnownActiveJob = !!workflow.jobId && isActiveJobStatus(workflow.jobStatus);
   const hasActiveJob = isWorkflowJobActive(workflow.jobStatus, workflow.stage);
-  const hasTerminalParameterSource = workflow.simulationStatus === 'completed'
-    || workflow.simulationStatus === 'failed'
-    || isTerminalJobStatus(workflow.jobStatus);
+  const isParameterEditorBusy = isParameterOperationPending
+    || isChatMessagePending
+    || isRunRequestPending
+    || isRunReviewVerifying;
   const beginRunRequest = useCallback(() => {
-    if (runRequestLockRef.current) return false;
+    if (runRequestLockRef.current) return null;
+    const generation = runOperationGenerationRef.current + 1;
+    runOperationGenerationRef.current = generation;
     runRequestLockRef.current = true;
     setIsRunRequestPending(true);
-    return true;
+    return generation;
   }, []);
-  const endRunRequest = useCallback(() => {
+  const endRunRequest = useCallback((expectedGeneration?: number) => {
+    if (
+      expectedGeneration !== undefined
+      && runOperationGenerationRef.current !== expectedGeneration
+    ) return;
     runRequestLockRef.current = false;
     setIsRunRequestPending(false);
   }, []);
@@ -2516,6 +3227,7 @@ export function Simulation2Page({
     && !isRunRequestPending
     && !isRunReviewOpen
     && !isRunReviewVerifying
+    && !isChatMessagePending
     && workflow.isExecutable
     && hasCurrentCanonicalParameterContract
     && !isJobSubmissionUncertain
@@ -2523,7 +3235,7 @@ export function Simulation2Page({
   const isStartSimulationPending = isRunRequestPending
     || isRunReviewVerifying
     || isBackendActionPending
-    || (isLoading && !hasKnownActiveJob);
+    || ((isLoading || isChatMessagePending) && !hasKnownActiveJob);
 
   const openRunReview = useCallback((snapshot: string) => {
     runReviewSnapshotRef.current = snapshot;
@@ -2532,18 +3244,25 @@ export function Simulation2Page({
   }, []);
 
   const requestSimulationRun = useCallback(async () => {
-    if (isLoading || !canStartSimulation || !beginRunRequest()) return;
+    if (isLoading || !canStartSimulation) return;
+    const runGeneration = beginRunRequest();
+    if (runGeneration === null) return;
     const simulationId = workflow.simulationId;
     if (!simulationId) {
-      endRunRequest();
+      endRunRequest(runGeneration);
       return;
     }
+    const isCurrentRunRequest = () => (
+      runOperationGenerationRef.current === runGeneration
+      && sidebarWorkflowIdentityRef.current.simulationId === simulationId
+    );
 
     let keepLoadingForActiveJob = false;
     let keepRunRequestLockedForReview = false;
     setIsLoading(true);
     try {
-      const { items: jobs } = await listSimulationJobs(simulationId, { sync: false });
+      const { items: jobs } = await jobResults.readJobs(simulationId);
+      if (!isCurrentRunRequest()) return;
       const activeJob = pickLatestActiveJob(jobs);
       if (activeJob) {
         keepLoadingForActiveJob = true;
@@ -2557,6 +3276,7 @@ export function Simulation2Page({
       openRunReview(getCurrentRunReviewSnapshot());
       keepRunRequestLockedForReview = true;
     } catch (err: unknown) {
+      if (!isCurrentRunRequest()) return;
       const normalized = normalizeApiError(err);
       setWorkflow(prev => ({
         ...prev,
@@ -2565,15 +3285,19 @@ export function Simulation2Page({
         errorDetails: toWorkflowErrorDetails(err),
       }));
     } finally {
-      if (!keepLoadingForActiveJob) setIsLoading(false);
-      if (!keepRunRequestLockedForReview) endRunRequest();
+      if (isCurrentRunRequest()) {
+        if (!keepLoadingForActiveJob) setIsLoading(false);
+        if (!keepRunRequestLockedForReview) endRunRequest(runGeneration);
+      }
     }
   }, [
     beginRunRequest,
     canStartSimulation,
     endRunRequest,
     getCurrentRunReviewSnapshot,
+    isChatMessagePending,
     isLoading,
+    jobResults.readJobs,
     monitorActiveJob,
     openRunReview,
     workflow.simulationId,
@@ -2585,6 +3309,7 @@ export function Simulation2Page({
     if (!open) {
       runReviewSnapshotRef.current = null;
       setRunReviewError(null);
+      runOperationGenerationRef.current += 1;
       endRunRequest();
     }
   }, [endRunRequest, isRunReviewVerifying]);
@@ -2592,6 +3317,7 @@ export function Simulation2Page({
   const confirmSimulationRun = useCallback(async (metadata: PreRunJobMetadata) => {
     const simulationId = workflow.simulationId;
     const reviewedSnapshot = runReviewSnapshotRef.current;
+    const runGeneration = runOperationGenerationRef.current;
     if (
       !simulationId
       || !reviewedSnapshot
@@ -2602,13 +3328,18 @@ export function Simulation2Page({
       setRunReviewError(t('simulation2.runReview.changed'));
       return;
     }
+    const isCurrentRunRequest = () => (
+      runOperationGenerationRef.current === runGeneration
+      && sidebarWorkflowIdentityRef.current.simulationId === simulationId
+    );
 
     runSubmissionLockRef.current = true;
     setIsRunReviewVerifying(true);
     setRunReviewError(null);
 
     try {
-      const { items: jobs } = await listSimulationJobs(simulationId, { sync: false });
+      const { items: jobs } = await jobResults.readJobs(simulationId);
+      if (!isCurrentRunRequest()) return;
       const activeJob = pickLatestActiveJob(jobs);
       if (activeJob) {
         setIsRunReviewOpen(false);
@@ -2618,6 +3349,7 @@ export function Simulation2Page({
       }
 
       const simulationDetail = await getSimulation(simulationId);
+      if (!isCurrentRunRequest()) return;
       const serverEditableParams = getEditableCanonicalSimulationParameters(
         simulationDetail.parameters,
       );
@@ -2647,7 +3379,16 @@ export function Simulation2Page({
         return;
       }
 
-      const previewRequestBody = buildSimulationInputPreviewBody(serverEditableParams, {
+      // Stored/worker-derived snapshots may omit actualInputName by contract,
+      // while the public renderer requires the template's exact runtime spelling.
+      const inputTemplateDetail = await getSimulationInputTemplate(
+        serverEditableParams.inputTemplate,
+      );
+      const previewParams = applyTemplateActualInputNames(
+        serverEditableParams,
+        inputTemplateDetail,
+      );
+      const previewRequestBody = buildSimulationInputPreviewBody(previewParams, {
         simulationTitle: simulationDetail.title,
         tdbFile: metadata.tdbFile,
         mpiNodes: metadata.mpiNodes,
@@ -2658,11 +3399,7 @@ export function Simulation2Page({
       }
 
       const inputPreview = await previewSimulationInput(previewRequestBody);
-      const liquidMatrixPreviewError = getLiquidMatrixPreviewError(inputPreview.preview);
-      if (liquidMatrixPreviewError) {
-        setRunReviewError(liquidMatrixPreviewError);
-        return;
-      }
+      if (!isCurrentRunRequest()) return;
       setWorkflow(prev => prev.simulationId === simulationId
         ? { ...prev, inputFileContent: inputPreview.preview }
         : prev);
@@ -2709,19 +3446,24 @@ export function Simulation2Page({
       setIsLoading(true);
       setError(null);
       lastAssistantNoteRef.current = null;
-      await submitJob(simulationId, metadata);
+      await submitJob(simulationId, metadata, runGeneration);
     } catch {
-      setRunReviewError(t('simulation2.runReview.verifyFailed'));
+      if (isCurrentRunRequest()) {
+        setRunReviewError(t('simulation2.runReview.verifyFailed'));
+      }
     } finally {
-      setIsRunReviewVerifying(false);
-      runSubmissionLockRef.current = false;
-      endRunRequest();
+      if (isCurrentRunRequest()) {
+        setIsRunReviewVerifying(false);
+        runSubmissionLockRef.current = false;
+        endRunRequest(runGeneration);
+      }
     }
   }, [
     clearParameterDraft,
     endRunRequest,
     getCurrentRunReviewSnapshot,
     isJobSubmissionUncertain,
+    jobResults.readJobs,
     monitorActiveJob,
     setRecentSimulationFile,
     submitJob,
@@ -2745,7 +3487,7 @@ export function Simulation2Page({
   }, [clearRecentSimulationFile, workflow.simulationId]);
 
   const handleCreateManualDraft = useCallback(async () => {
-    if (editableParams || isLoading) return;
+    if (editableParams || isParameterEditorBusy) return;
 
     setIsLoading(true);
     setIsParameterOperationPending(true);
@@ -2775,9 +3517,9 @@ export function Simulation2Page({
         if (persistedDraft.params.inputTemplate === null) {
           nextEditableParams = cloneEditableParams(persistedDraft.params);
         } else {
-          const template = await getSimulationInputTemplate(persistedDraft.params.inputTemplate);
+          const template = await loadSimulationInputTemplate(persistedDraft.params.inputTemplate);
           nextActiveTemplateDetail = template;
-          const templateParams = createBlankManualSimulationParameterDraftFromTemplate(template);
+          const templateParams = createManualSimulationParameterDraftFromTemplate(template);
           if (matchesManualInputTemplate(persistedDraft.params, template)) {
             nextEditableParams = cloneEditableParams(persistedDraft.params);
           } else {
@@ -2829,7 +3571,8 @@ export function Simulation2Page({
     clearRecentSimulationFile,
     editableParams,
     getParameterDraft,
-    isLoading,
+    isParameterEditorBusy,
+    loadSimulationInputTemplate,
     t,
     workflow.simulationId,
   ]);
@@ -2848,7 +3591,7 @@ export function Simulation2Page({
   }, [clearParameterDraft, editableParams, workflow.simulationId]);
 
   const handleInputTemplateChange = useCallback(async (inputTemplate: string) => {
-    if (!editableParams || !inputTemplate || isLoading) return;
+    if (!editableParams || !inputTemplate || isParameterEditorBusy) return;
     if (!manualInputTemplates.some(template => template.inputTemplate === inputTemplate)) return;
     if (inputTemplate === editableParams.inputTemplate) {
       return;
@@ -2857,8 +3600,10 @@ export function Simulation2Page({
     setIsLoading(true);
     setIsParameterOperationPending(true);
     try {
-      const template = await getSimulationInputTemplate(inputTemplate);
-      const templateDraft = createBlankManualSimulationParameterDraftFromTemplate(template);
+      const template = await loadSimulationInputTemplate(inputTemplate);
+      const templateDraft = inputPayloadImportResult
+        ? createBlankManualSimulationParameterDraftFromTemplate(template)
+        : createManualSimulationParameterDraftFromTemplate(template);
       const nextEditableParams = inputPayloadImportResult
         ? applyManualParameterValuesToTemplateDraft(templateDraft, editableParams)
         : templateDraft;
@@ -2907,14 +3652,15 @@ export function Simulation2Page({
     clearRecentSimulationFile,
     editableParams,
     inputPayloadImportResult,
-    isLoading,
+    isParameterEditorBusy,
+    loadSimulationInputTemplate,
     manualInputTemplates,
     t,
     workflow.simulationId,
   ]);
 
   const handleCreateBlankParameters = useCallback(async () => {
-    if (isLoading) return;
+    if (isParameterEditorBusy) return;
     setIsLoading(true);
     setIsParameterOperationPending(true);
     try {
@@ -2947,7 +3693,7 @@ export function Simulation2Page({
       setIsLoading(false);
       setIsParameterOperationPending(false);
     }
-  }, [clearRecentSimulationFile, isLoading, workflow.simulationId]);
+  }, [clearRecentSimulationFile, isParameterEditorBusy, workflow.simulationId]);
 
   /**
    * Converts a complete AA_PFM_input.txt document into an editable parameter
@@ -2956,7 +3702,7 @@ export function Simulation2Page({
    * existing draft lifecycle.
    */
   const handleImportSimulationInputFile = useCallback(async (file: File) => {
-    if (isLoading || isJobSubmissionUncertain || hasActiveJob) return;
+    if (isParameterEditorBusy || isJobSubmissionUncertain) return;
 
     setIsLoading(true);
     setIsParameterOperationPending(true);
@@ -2987,7 +3733,7 @@ export function Simulation2Page({
         ? Promise.resolve(manualInputTemplates)
         : listSimulationInputTemplates().then(response => response.templates);
       const selectedTemplatePromise = selectedInputTemplate
-        ? getSimulationInputTemplate(selectedInputTemplate)
+        ? loadSimulationInputTemplate(selectedInputTemplate)
         : Promise.resolve(null);
       const dictionaryPromise = selectedInputTemplate
         ? Promise.resolve(null)
@@ -3049,9 +3795,9 @@ export function Simulation2Page({
   }, [
     clearRecentSimulationFile,
     editableParams,
-    hasActiveJob,
     isJobSubmissionUncertain,
-    isLoading,
+    isParameterEditorBusy,
+    loadSimulationInputTemplate,
     manualInputTemplates,
     t,
     workflow.simulationId,
@@ -3087,6 +3833,8 @@ export function Simulation2Page({
     clearParameterDraft(null);
     clearParameterDraft(simDetail.simulationId);
     clearRecentSimulationFile(simDetail.simulationId);
+    cleanupVisualizationSession();
+    resetVisualizationViewState();
     setWorkflow(prev => ({
       ...prev,
       chatSessionId: prev.chatSessionId ?? simDetail.chatSessionId,
@@ -3098,9 +3846,10 @@ export function Simulation2Page({
       missingFields: simDetail.missingFields || [],
       warnings: extractWarnings(simDetail),
       inputFileContent: null,
-      resultId: null,
+      visualizationResultId: null,
       visualizableResultId: null,
       visualizationAvailability: 'unavailable',
+      visualizationStatus: null,
       stage: 'draft',
       currentStep: '과거 실험 파라미터를 불러왔습니다.',
       error: null,
@@ -3109,6 +3858,8 @@ export function Simulation2Page({
   }, [
     clearParameterDraft,
     clearRecentSimulationFile,
+    cleanupVisualizationSession,
+    resetVisualizationViewState,
     workflow.chatSessionId,
   ]);
 
@@ -3117,21 +3868,21 @@ export function Simulation2Page({
   // a fresh manual draft on a currently-supported case instead, per the
   // dialog's re-selection UI.
   const handleStartManualDraftWithTemplate = useCallback(async (inputTemplate: string) => {
-    if (isLoading) return;
+    if (isParameterEditorBusy) return;
 
     setIsLoading(true);
     setIsParameterOperationPending(true);
     try {
       const [template, templateList] = await Promise.all([
-        getSimulationInputTemplate(inputTemplate),
+        loadSimulationInputTemplate(inputTemplate),
         listSimulationInputTemplates(),
       ]);
 
       appliedEditableParamsRef.current = null;
       setManualInputTemplates(templateList.templates);
-      // The template response also owns the default-value display model.
+      // Template values are the editable baseline, not placeholder-only hints.
       setActiveTemplateDetail(template);
-      setEditableParams(createBlankManualSimulationParameterDraftFromTemplate(template));
+      setEditableParams(createManualSimulationParameterDraftFromTemplate(template));
       setIsBlankTemplateSelected(false);
       setInputPayloadImportResult(null);
       setInputPayloadImportErrorDetails(null);
@@ -3161,7 +3912,13 @@ export function Simulation2Page({
       setIsLoading(false);
       setIsParameterOperationPending(false);
     }
-  }, [clearRecentSimulationFile, isLoading, t, workflow.simulationId]);
+  }, [
+    clearRecentSimulationFile,
+    isParameterEditorBusy,
+    loadSimulationInputTemplate,
+    t,
+    workflow.simulationId,
+  ]);
 
   const handleParameterValueChange = useCallback((
     parameterName: string,
@@ -3185,24 +3942,11 @@ export function Simulation2Page({
     parameterName: string,
     values: (string | null)[],
   ) => {
-    updateEditableParams((params) => {
-      const firstParameterIndex = params.parameters.findIndex(
-        parameter => parameter.parameterName === parameterName,
-      );
-      if (firstParameterIndex < 0) return params;
-
-      return {
-        ...params,
-        parameters: params.parameters.map((parameter) => {
-          if (parameter.parameterName !== parameterName) return parameter;
-
-          return {
-            ...parameter,
-            value: values[parameter.occurrence - 1] ?? null,
-          };
-        }),
-      };
-    });
+    updateEditableParams(params => applyManualParameterListValues(
+      params,
+      parameterName,
+      values,
+    ));
   }, [updateEditableParams]);
 
   const handleSaveParameters = useCallback(async () => {
@@ -3210,35 +3954,38 @@ export function Simulation2Page({
       workflow.simulationStatus,
       workflow.stage,
     );
+    const shouldSaveToReplacementSimulation = !!workflow.simulationId
+      && (hasActiveJob || !canReplaceCurrentParameters);
     if (
       !editableParams
       || isJobSubmissionUncertain
-      || hasActiveJob
-      || (!canReplaceCurrentParameters && !hasTerminalParameterSource)
+      || isParameterEditorBusy
+      || (!canReplaceCurrentParameters && !shouldSaveToReplacementSimulation)
     ) return;
 
     lastAssistantNoteRef.current = null;
-    if (canReplaceCurrentParameters) {
+    if (!shouldSaveToReplacementSimulation) {
       await updateSimulationParameters(editableParams);
       return;
     }
 
-    await saveTerminalSimulationParameters(editableParams);
+    await saveReplacementSimulationParameters(editableParams);
   }, [
     editableParams,
     hasActiveJob,
-    hasTerminalParameterSource,
     isJobSubmissionUncertain,
-    saveTerminalSimulationParameters,
+    isParameterEditorBusy,
+    saveReplacementSimulationParameters,
     updateSimulationParameters,
+    workflow.simulationId,
     workflow.simulationStatus,
     workflow.stage,
   ]);
 
   // ---------- Derived state ----------
   const isWorkflowActive = workflow.stage !== 'idle';
-  // 시각화 표시는 직접 VTK viewer state만 본다. 잡 stage 는 여기 영향을 주지 않는다.
-  const showVisualization = !!workflow.resultId
+  // 시각화 표시는 server readiness가 완료된 VTK viewer state만 본다. 잡 stage 는 여기 영향을 주지 않는다.
+  const showVisualization = !!workflow.visualizationResultId
     && !!selectedResultField
     && workflow.visualizationStatus === 'active';
   const activeVisualizationPaneIndex = clampVisualizationPaneIndex(
@@ -3259,19 +4006,18 @@ export function Simulation2Page({
     activeVisualizationPaneIndex
   ];
   const isSelectedPaneElectricPotentialLoading = !!selectedVisualizationDohyenOperation
-    && selectedVisualizationDohyenOperation.resultId === workflow.resultId
+    && selectedVisualizationDohyenOperation.resultId === workflow.visualizationResultId
     && selectedVisualizationDohyenOperation.timestep === selectedVisualizationTimestep;
   const isSelectedPaneElectricPotentialActive = !!selectedVisualizationDerivedSource
     && selectedVisualizationDerivedSource.field === ELECTRIC_POTENTIAL_FIELD
-    && selectedVisualizationDerivedSource.resultId === workflow.resultId
+    && selectedVisualizationDerivedSource.resultId === workflow.visualizationResultId
     && selectedVisualizationDerivedSource.timestep === selectedVisualizationTimestep
     && !isSelectedPaneElectricPotentialLoading;
 
-  const canSaveParameters = !hasActiveJob
-    && !isJobSubmissionUncertain
+  const canSaveParameters = !isJobSubmissionUncertain
     && (
       canReplaceManualParameters(workflow.simulationStatus, workflow.stage)
-      || hasTerminalParameterSource
+      || !!workflow.simulationId
     );
   const startSimulationButtonTitle = canStartSimulation
     ? t('simulation2.toolbar.startReadyTitle')
@@ -3347,7 +4093,9 @@ export function Simulation2Page({
     && workflow.visualizationAvailability === 'available'
     && !!workflow.visualizableResultId;
   const openVizButtonTitle = canOpenViz
-    ? t('simulation2.openVisualization')
+    ? isVisualizationCreationUncertain
+      ? t('simulation2.visualization.reconnectUncertain')
+      : t('simulation2.openVisualization')
     : workflow.visualizationAvailability === 'checking'
       ? t('simulation2.visualization.checkingAvailability')
       : workflow.visualizationAvailability === 'error'
@@ -3355,16 +4103,64 @@ export function Simulation2Page({
         : t('simulation2.visualization.noCompletedResult');
 
   // ---------- Action toolbar handlers ----------
-  // 활성 VTK viewer 닫기: 서버 세션이 없으므로 로컬 state만 정리한다.
-  const closeCurrentVisualization = useCallback(async () => {
-    if (!showVisualization) return;
-    if (!beginBackendAction('close-viz')) return;
+  const cancelCurrentVisualizationPreparation = useCallback(async () => {
+    if (!isVisualizationPreparing) return;
+
+    const preparationResultId = visualizationPreparationState.resultId;
+    if (visualizationPreparationState.phase === 'creating' && preparationResultId) {
+      // 생성 응답을 받기 전에 취소하면 server 생성 여부를 확정할 수 없다.
+      markVisualizationCreationUncertain(preparationResultId);
+    }
+
+    visualizationDetailRequestGenerationRef.current += 1;
+    backendActionGenerationRef.current += 1;
+    pendingActionRef.current = null;
+    setPendingAction(null);
 
     try {
+      await cancelVisualizationPreparation();
+      setWorkflow(prev => ({
+        ...prev,
+        stage: 'completed',
+        visualizationResultId: null,
+        visualizationStatus: null,
+        currentStep: t('simulation2.visualization.cancelled'),
+        error: null,
+        errorDetails: null,
+      }));
+    } catch (cancelError) {
+      const normalized = normalizeApiError(cancelError);
+      setWorkflow(prev => ({
+        ...prev,
+        stage: 'completed',
+        visualizationResultId: null,
+        visualizationStatus: null,
+        currentStep: normalized.userTitle,
+        error: normalized.userMessage,
+        errorDetails: toWorkflowErrorDetails(cancelError),
+      }));
+    }
+  }, [
+    cancelVisualizationPreparation,
+    isVisualizationPreparing,
+    markVisualizationCreationUncertain,
+    t,
+    visualizationPreparationState.phase,
+    visualizationPreparationState.resultId,
+  ]);
+
+  // 활성 VTK viewer와 연결된 server visualization session을 함께 종료한다.
+  const closeCurrentVisualization = useCallback(async () => {
+    if (!showVisualization) return;
+    const actionGeneration = beginBackendAction('close-viz');
+    if (actionGeneration === null) return;
+
+    try {
+      await closeActiveVisualizationSession();
       resetVisualizationViewState();
       setWorkflow(prev => ({
         ...prev,
-        visualizationId: null,
+        visualizationResultId: null,
         visualizationStatus: null,
         fieldsAvailable: [],
         currentTimestep: 0,
@@ -3372,23 +4168,38 @@ export function Simulation2Page({
         error: null,
         errorDetails: null,
       }));
+    } catch (closeError) {
+      const normalized = normalizeApiError(closeError);
+      setWorkflow(prev => ({
+        ...prev,
+        error: normalized.userMessage,
+        errorDetails: toWorkflowErrorDetails(closeError),
+        currentStep: normalized.userTitle,
+      }));
     } finally {
-      endBackendAction();
+      endBackendAction(actionGeneration);
     }
-  }, [beginBackendAction, endBackendAction, resetVisualizationViewState, showVisualization]);
+  }, [
+    beginBackendAction,
+    closeActiveVisualizationSession,
+    endBackendAction,
+    resetVisualizationViewState,
+    showVisualization,
+  ]);
 
-  // 가장 최근 완료 결과로 직접 VTK viewer 열기. 결과 목록 조회는 availability 확인에만 쓰고,
-  // 실제 표시 field는 openDirectVisualization 내부에서 result detail 기준으로 결정한다.
-  const openLatestResultVisualization = useCallback(async () => {
+  // 가장 최근 완료 결과의 server readiness를 확인한 뒤 VTK viewer를 연다.
+  const openLatestResultVisualization = useCallback(async (
+    options: OpenVisualizationOptions = {},
+  ) => {
     const resultId = workflow.visualizableResultId;
     if (!workflow.simulationId || workflow.visualizationAvailability !== 'available' || !resultId) return;
-    if (!beginBackendAction('open-viz')) return;
+    const actionGeneration = beginBackendAction('open-viz');
+    if (actionGeneration === null) return;
 
     try {
       setWorkflow(prev => ({
         ...prev,
-        resultId,
-        visualizationId: null,
+        visualizationResultId: resultId,
         visualizationStatus: null,
         fieldsAvailable: [],
         currentTimestep: 0,
@@ -3396,29 +4207,110 @@ export function Simulation2Page({
         error: null,
         errorDetails: null,
       }));
-      await openDirectVisualizationRef.current?.(resultId);
+      const knownDetail = selectedResultDetail?.resultId === resultId
+        ? selectedResultDetail
+        : null;
+      const detail = await openDirectVisualizationRef.current?.(
+        resultId,
+        null,
+        knownDetail,
+        options,
+      );
+      if (detail) setSelectedResultDetail(detail);
     } finally {
-      endBackendAction();
+      endBackendAction(actionGeneration);
     }
   }, [
     beginBackendAction,
+    selectedResultDetail,
     workflow.simulationId,
     workflow.visualizableResultId,
     workflow.visualizationAvailability,
     endBackendAction,
   ]);
 
+  // Result 탭 자체를 readiness lifecycle의 진입점으로 사용한다. 같은 탭 체류 중에는
+  // result별 create를 한 번만 시작하고, public ID를 받은 뒤의 refresh 반복은 hook이 소유한다.
+  useEffect(() => {
+    if (workbenchTab !== 'results') {
+      resultTabVisualizationPreparationAttemptRef.current = null;
+      return;
+    }
+    if (isBackendActionPending || isVisualizationPreparing || showVisualization) return;
+
+    const resultSnapshot = jobResults.resultsSnapshot;
+    const currentResultItems = resultSnapshot?.simulationId === workflow.simulationId
+      ? resultSnapshot.items
+      : [];
+    const selectedCompletedResult = selectedResultSummary
+      ? currentResultItems.find(result => (
+          result.resultId === selectedResultSummary.resultId
+          && result.status === 'completed'
+        )) ?? null
+      : null;
+    const latestVisualizableResult = (
+      workflow.visualizationAvailability === 'available'
+      && workflow.visualizableResultId
+    )
+      ? currentResultItems.find(result => (
+          result.resultId === workflow.visualizableResultId
+          && result.status === 'completed'
+        )) ?? null
+      : null;
+    const preparationTarget = selectedResultSummary
+      ? selectedCompletedResult
+      : latestVisualizableResult;
+    if (!workflow.simulationId || !preparationTarget) return;
+
+    const isTargetReady = (
+      visualizationPreparationState.resultId === preparationTarget.resultId
+      && visualizationPreparationState.phase === 'ready'
+      && workflow.visualizationResultId === preparationTarget.resultId
+      && workflow.visualizationStatus === 'active'
+    );
+    if (isTargetReady) return;
+
+    const attemptKey = [
+      workflow.chatSessionId ?? 'no-session',
+      workflow.simulationId,
+      preparationTarget.resultId,
+    ].join(':');
+    if (resultTabVisualizationPreparationAttemptRef.current === attemptKey) return;
+    resultTabVisualizationPreparationAttemptRef.current = attemptKey;
+
+    const preferredField = selectedResultSummary?.resultId === preparationTarget.resultId
+      ? selectedResultField
+      : null;
+    void openResultVisualization(
+      preparationTarget,
+      preferredField,
+      { activateVisualizationView: false },
+    );
+  }, [
+    isBackendActionPending,
+    isVisualizationPreparing,
+    jobResults.resultsSnapshot,
+    openResultVisualization,
+    selectedResultField,
+    selectedResultSummary,
+    showVisualization,
+    visualizationPreparationState.phase,
+    visualizationPreparationState.resultId,
+    workbenchTab,
+    workflow.chatSessionId,
+    workflow.simulationId,
+    workflow.visualizableResultId,
+    workflow.visualizationAvailability,
+    workflow.visualizationResultId,
+    workflow.visualizationStatus,
+  ]);
+
   const refreshWorkbench = useCallback(() => {
     setSessionListRefreshKey(key => key + 1);
     setSimulationListRefreshKey(key => key + 1);
-    setJobResultRefreshKey(key => key + 1);
-    if (workflow.jobId) {
-      void refreshJobEvents(workflow.jobId);
-    }
-    if (workflow.simulationId) {
-      void checkVisualizationAvailability(workflow.simulationId, { markChecking: false });
-    }
-  }, [checkVisualizationAvailability, refreshJobEvents, workflow.jobId, workflow.simulationId]);
+    void jobResults.refresh();
+    void jobLog.refresh();
+  }, [jobLog.refresh, jobResults.refresh]);
 
   const chatPanelHeightClass = 'h-full min-h-0';
   const statusLabel = workflow.currentStep || statusLabels[workflow.stage] || statusLabels.idle;
@@ -3466,11 +4358,8 @@ export function Simulation2Page({
       inputPayloadImportResult={inputPayloadImportResult}
       inputPayloadImportErrorDetails={inputPayloadImportErrorDetails}
       displayMissingFields={displayMissingFields}
-      isLoading={isParameterOperationPending
-        || isAwaitingAssistantResponse
-        || isRunRequestPending
-        || isRunReviewVerifying}
-      isSubmissionLocked={isJobSubmissionUncertain || hasActiveJob}
+      isLoading={isParameterEditorBusy}
+      isSubmissionLocked={isJobSubmissionUncertain}
       warnings={workflow.warnings}
       onInputTemplateChange={handleInputTemplateChange}
       onTdbFileChange={setSelectedTdbFile}
@@ -3499,7 +4388,7 @@ export function Simulation2Page({
       isWorkflowActive={isWorkflowActive}
       displayNickname={displayNickname}
       examplePrompts={examplePrompts}
-      isLoading={isLoading}
+      isMessagePending={isChatMessagePending}
       isAwaitingAssistantResponse={isAwaitingAssistantResponse}
       chatSessionId={workflow.chatSessionId}
       input={input}
@@ -3533,6 +4422,14 @@ export function Simulation2Page({
     });
     setVisualizationPaneDohyenOperation(activeVisualizationPaneIndex, null);
   }, [activeVisualizationPaneIndex, setVisualizationPaneDohyenOperation]);
+
+  const handleSelectedResultDetailChange = useCallback((detail: ResultDetail) => {
+    if (
+      detail.resultId !== selectedResultSummary?.resultId
+      || detail.simulationId !== workflow.simulationId
+    ) return;
+    setSelectedResultDetail(detail);
+  }, [selectedResultSummary?.resultId, workflow.simulationId]);
 
   const handleSelectedVisualizationPaneChange = useCallback((paneIndex: number) => {
     const nextPaneIndex = clampVisualizationPaneIndex(effectiveVisualizationSplitMode, paneIndex);
@@ -3718,10 +4615,13 @@ export function Simulation2Page({
 
   const resultWorkspaceProps = {
     selectedResultSummary,
+    selectedResultDetail,
+    requestResultDetail: loadResultDetail,
     actionsDisabled: isBackendActionPending,
     selectedResultField,
     visualizationPending: pendingAction === 'open-viz',
     onSelectedResultFieldChange: handleSelectedResultFieldChange,
+    onSelectedResultDetailChange: handleSelectedResultDetailChange,
     onOpenResultVisualization: handleOpenResultVisualization,
     showVisualization,
     canStopJob,
@@ -3729,7 +4629,7 @@ export function Simulation2Page({
     stopJobButtonTitle,
     isCancelJobPending: pendingAction === 'cancel-job',
     onStopWorkflow: stopWorkflow,
-    visualizationResultId: workflow.resultId,
+    visualizationResultId: workflow.visualizationResultId,
     preferExternalVisualizationTools: true,
     visualizationToolsPortalElement,
     visualizationTimestepControlsPortalElement,
@@ -3738,14 +4638,14 @@ export function Simulation2Page({
     visualizationPaneTimesteps,
     visualizationPaneFieldOverrides: visualizationPaneDerivedSources.map((source, paneIndex) => (
       source
-      && source.resultId === workflow.resultId
+      && source.resultId === workflow.visualizationResultId
       && source.timestep === visualizationPaneTimesteps[paneIndex]
         ? source.field
         : null
     )),
     visualizationPaneLoadingLabels: visualizationPaneDohyenOperations.map((operation, paneIndex) => (
       operation
-      && operation.resultId === workflow.resultId
+      && operation.resultId === workflow.visualizationResultId
       && operation.timestep === visualizationPaneTimesteps[paneIndex]
         ? t('simulation2.electricPotential.processing')
         : null
@@ -3861,13 +4761,13 @@ export function Simulation2Page({
           jobResults={jobResults}
           refreshKey={sessionListRefreshKey}
           simulationRefreshKey={simulationListRefreshKey}
-          jobResultRefreshKey={jobResultRefreshKey}
           actionsDisabled={isBackendActionPending}
           optimisticallyDeletingSessionId={optimisticallyDeletingSessionId}
           isOptimisticSessionDeletePending={isSessionDeletePending}
           onSelectSession={handleSelectSession}
           onNewSession={handleNewSession}
           onCancelJob={cancelJobById}
+          onRenameJob={renameJobById}
           onDeleteSessionStarted={handleSessionDeleteStarted}
           onDeleteSessionFailed={handleSessionDeleteFailed}
           onDeletedSession={handleDeletedSession}
@@ -3885,7 +4785,7 @@ export function Simulation2Page({
               statusLabel={statusLabels[workflow.stage] || statusLabels.idle}
               events={workflow.events}
               inputFileContent={workflow.inputFileContent}
-              isWorkflowPending={isLoading || isStartSimulationPending || isBackendActionPending}
+              isWorkflowPending={isLoading || isChatMessagePending || isStartSimulationPending || isBackendActionPending}
               showRunProgress={showRunProgress}
               workflowError={workflowContextError}
               canStopJob={canStopJob}
@@ -3899,7 +4799,9 @@ export function Simulation2Page({
               openVizButtonTitle={openVizButtonTitle}
               isBackendActionPending={isBackendActionPending}
               isOpenVizPending={pendingAction === 'open-viz'}
+              canCancelVisualizationPreparation={isVisualizationPreparing}
               onOpenLatestResultVisualization={openLatestResultVisualization}
+              onCancelVisualizationPreparation={cancelCurrentVisualizationPreparation}
               canCloseViz={canCloseViz}
               isCloseVizPending={pendingAction === 'close-viz'}
               onCloseCurrentVisualization={closeCurrentVisualization}
@@ -3915,12 +4817,15 @@ export function Simulation2Page({
           )}
           visualizationPanel={(
             <VisualizationContextPanel
-              resultId={workflow.resultId}
+              resultId={workflow.visualizationResultId}
               selectedField={selectedResultField}
               fieldsAvailable={workflow.fieldsAvailable}
               visualizationStatus={workflow.visualizationStatus}
+              preparationState={visualizationPreparationState}
+              isCreationUncertain={isVisualizationCreationUncertain}
               canOpenVisualization={canOpenViz}
               canCloseVisualization={canCloseViz}
+              canCancelPreparation={isVisualizationPreparing}
               openVisualizationTitle={openVizButtonTitle}
               isOpeningVisualization={pendingAction === 'open-viz'}
               isClosingVisualization={pendingAction === 'close-viz'}
@@ -3933,6 +4838,7 @@ export function Simulation2Page({
               onElectricPotentialConversionStateChange={handleElectricPotentialConversionStateChange}
               onFieldChange={handleSelectedResultFieldChange}
               onOpenVisualization={openLatestResultVisualization}
+              onCancelPreparation={cancelCurrentVisualizationPreparation}
               onCloseVisualization={closeCurrentVisualization}
               onSplitModeChange={handleVisualizationSplitModeChange}
               onShowResultExplorerTab={() => {
@@ -3950,31 +4856,23 @@ export function Simulation2Page({
               visualizationPending={pendingAction === 'open-viz'}
               canOpenVisualization={canOpenViz}
               actionsDisabled={isBackendActionPending}
+              canCancelVisualizationPreparation={isVisualizationPreparing}
               onOpenVisualization={handleOpenResultVisualization}
+              onCancelVisualizationPreparation={cancelCurrentVisualizationPreparation}
               onShowVisualizationTab={() => {
                 setWorkbenchResultMode('visualization');
                 setWorkbenchTab('results');
               }}
+              jobLogPanel={(
+                <JobLogContextPanel
+                  jobId={resultJobLogJobId}
+                  data={jobLog.data}
+                  error={jobLog.error}
+                  isLoading={jobLog.isLoading}
+                  isRefreshing={jobLog.isRefreshing}
+                />
+              )}
             />
-          )}
-          nodeMonitoringPanel={(
-            <div className="space-y-4 rounded-[var(--pfm-radius-panel,12px)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] p-4">
-              <div>
-                <p className="text-sm font-semibold text-[var(--pfm-text,#132238)]">{t('simulation2.node.title')}</p>
-                <p className="mt-1 text-xs leading-5 text-[var(--pfm-text-muted,#5d6b7c)]">
-                  {t('simulation2.node.description')}
-                </p>
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-9 rounded-[var(--pfm-radius-control,8px)] border-[var(--pfm-border,#d9e2ec)] text-xs [@media(pointer:coarse)]:h-11"
-                onClick={() => setWorkbenchTab('nodeMonitoring')}
-              >
-                {t('simulation2.node.open')}
-              </Button>
-            </div>
           )}
         />
       )}
@@ -3998,7 +4896,7 @@ export function Simulation2Page({
               : null}
             hasParameters={!!editableParams}
             canStartSimulation={canStartSimulation}
-            isLoading={isLoading || isParameterOperationPending}
+            isLoading={isLoading || isParameterOperationPending || isChatMessagePending}
             isStartSimulationPending={isStartSimulationPending}
             isEditing={isEditing}
             missingFields={displayMissingFields}
@@ -4031,7 +4929,6 @@ export function Simulation2Page({
                 simulationId={workflow.simulationId}
                 jobResults={jobResults}
                 simulationTitle={workflow.simulationTitle}
-                refreshKey={jobResultRefreshKey}
                 actionsDisabled={isBackendActionPending}
                 onCancelJob={cancelJobById}
                 onSelectResult={handleSelectResult}

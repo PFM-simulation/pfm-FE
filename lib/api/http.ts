@@ -125,7 +125,14 @@ export function createBackendWebSocketUrl<TParams extends object>(
   return url.toString();
 }
 
-export function sendKeepaliveRequest(path: string, init: RequestInit = {}) {
+/**
+ * Sends an authenticated, best-effort request that may outlive the current page.
+ *
+ * Cleanup callers cannot await navigation/unmount work, so failures are intentionally
+ * ignored. Token refresh is disabled because a second request is not reliable once the
+ * document is being discarded.
+ */
+export function sendKeepaliveRequest(path: string, init: RequestInit = {}): void {
   try {
     void authFetch(
       path,
@@ -136,6 +143,6 @@ export function sendKeepaliveRequest(path: string, init: RequestInit = {}) {
       { refreshOnUnauthorized: false },
     ).catch(() => {});
   } catch {
-    // best-effort cleanup path
+    // Best-effort cleanup path.
   }
 }

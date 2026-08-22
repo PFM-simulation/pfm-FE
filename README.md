@@ -25,6 +25,16 @@ npm install
 npm run setup:phase-calculator
 ```
 
+`setup:phase-calculator`는 Python 3.12로 `.phase-calculator-venv`를 만들고
+PyCalphad를 설치한다. Windows 표준 venv의 `Scripts/python.exe`, POSIX venv의
+`bin/python`, Conda prefix의 `python.exe`를 모두 지원한다. Windows에 Python 3.12
+명령이 없다면 먼저 프로젝트 내부 Conda 환경을 만든 뒤 setup을 실행할 수 있다.
+
+```powershell
+conda create --prefix .\.phase-calculator-venv python=3.12 pip -y
+npm.cmd run setup:phase-calculator
+```
+
 ### Environment Variables
 
 Copy `.env.example` to `.env.local` and fill in the values:
@@ -215,7 +225,6 @@ git branch -d hotfix/#40-login-bug
 - `docs`: 문서 변경
 - `style`: 코드 포맷팅 (기능 변경 없음)
 - `refactor`: 리팩토링
-- `test`: 테스트 추가/수정
 - `chore`: 빌드, 설정 변경
 
 **Examples:**

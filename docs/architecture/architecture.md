@@ -28,7 +28,7 @@
 | Local calculation | Python 3, PyCalphad |
 | External AI | Google Gemini (`/api/chat`, 레거시) |
 | Deployment | Vercel |
-| Test | Vitest, Testing Library, Playwright 기반 QA runner |
+| QA | 사람이 직접 수행하며 저장소에 자동화 실행 경로를 두지 않음 |
 
 이 저장소에는 애플리케이션 DB나 ORM이 없다. 영속 도메인 데이터는 PFM API 서버가 소유하고, 브라우저에는 토큰·편집 초안·환경설정만 저장한다. 자세한 경계는 [DB/저장소 문서](../database/schema.md)를 참고한다.
 
@@ -123,9 +123,9 @@ app page/layout
 3. 보호 API는 `Authorization: Bearer`를 첨부한다.
 4. 응답에 `X-New-Access-Token`이 있으면 access token을 교체한다.
 5. 보호 API가 401이면 refresh 요청을 single-flight로 한 번 수행하고 원 요청을 한 번 재시도한다.
-6. refresh 실패 시 토큰을 지운다. logout은 서버 폐기를 best-effort로 호출한 뒤 항상 로컬 토큰을 제거한다.
+6. refresh 실패 시 토큰을 지운다. logout은 서버 폐기를 best-effort로 호출한 뒤 항상 로컬 토큰을 제거하고, 안전한 현재 내부 path/query/hash를 login `next`에 보존한다.
 
-브라우저의 HTTP `/api/v1/*` 요청은 same-origin proxy를 사용한다. 현재 Job monitor는 cache-only Job detail을 이 HTTP 경로로 3초 간격 polling하고, Lab log를 동기화하는 Job events `sync=true` 요청은 workbench refresh 버튼에서만 실행한다. Visualization WebSocket URL만 `lib/api/http.ts`가 configured PFM origin을 `ws:`/`wss:`로 바꾸어 직접 생성하며, 호출자가 필요한 인증 query를 전달할 수 있다. 실제 토큰은 로그나 문서 예시에 남기지 않는다.
+브라우저의 HTTP `/api/v1/*` 요청은 same-origin proxy를 사용한다. Job monitor WebSocket URL은 `lib/api/http.ts`가 configured PFM origin을 `ws:`/`wss:`로 바꾸어 직접 생성하며, 호출자가 필요한 인증 query를 전달할 수 있다. Job monitor는 WebSocket 알림을 주 경로로 사용하되 HTTP events/detail snapshot을 canonical DTO source와 단절 fallback으로 유지한다. Visualization WebSocket은 raw Trame relay 외의 client 계약이 없어 URL helper/TODO만 있고 runtime에서는 연결하지 않는다. 실제 토큰은 로그나 문서 예시에 남기지 않는다.
 
 ### UI 접근 경계
 
@@ -149,6 +149,7 @@ UI guard는 가시성과 이동을 제어할 뿐 authorization의 보안 경계�
 - request의 hop-by-hop header를 제거하고 나머지 header/body를 보존한다.
 - response body/status/header를 streaming하며 재압축으로 잘못된 길이가 전달되지 않도록 `content-encoding`, `content-length`, `transfer-encoding`을 제거한다.
 - origin 누락은 `500 CONFIGURATION_ERROR`, network 실패는 retryable `502 UPSTREAM_REQUEST_ERROR`다.
+- client request abort를 upstream fetch에 전달한다. Visualization refresh proxy는 30초를 넘기면 retryable `504 UPSTREAM_REQUEST_ERROR`를 반환한다.
 - redirect는 자동 추적하지 않고 upstream 응답을 그대로 반환한다.
 
 ### 오류와 retry
@@ -165,6 +166,8 @@ UI guard는 가시성과 이동을 제어할 뿐 authorization의 보안 경계�
 
 TanStack Query는 관리자, 실험 dashboard, node monitoring처럼 cache/refetch가 필요한 server state를 담당한다. `/simulation2` workflow의 연속 전이는 page와 feature hook이 관리하고, 복구가 필요한 draft만 Zustand로 저장한다.
 
+`/simulation2`의 session/simulation 목록과 선택 simulation의 Job/Result 목록은 resource별 단일 feature fetch hook이 조회 snapshot을 소유한다. URL과 서버 응답을 workflow state로 복원하는 hydration은 mutation이나 목록 invalidation으로 취급하지 않는다. 여러 화면 소비자는 같은 snapshot을 공유하고, mutation 성공과 terminal Job 전이는 영향받은 resource owner에 한 번만 refresh를 요청한다. Result availability와 최신 Result 선택도 같은 Result 목록 snapshot에서 파생하되 terminal 확인은 현재 `jobId`에 속한 Result만 인정한다. Active simulation 선택은 Job 목록만 먼저 조회하고 초기 Result 목록은 생략하며, Job 복원은 이 hook의 같은 simulation snapshot을 기다려 사용한다. 같은 `resultId`의 detail은 page가 in-flight request와 선택 snapshot을 공유해 Result Explorer와 visualization 진입이 재사용하고, 응답 시점의 session/simulation/result identity가 바뀌었으면 화면 상태에 반영하지 않는다. Viewer용 Result identity는 `visualizableResultId`와 `visualizationResultId`로 의미를 분리하고, backend public `visualizationId`는 `useVisualizationSession`의 runtime ref 한 곳만 소유한다. 활성 ID는 Zustand나 browser storage에 저장하지 않는다.
+
 - 인증 token과 chat draft/불확실한 create marker: `sessionStorage`
 - 수동 parameter draft와 VTK cache 설정, 언어: `localStorage`
 - VTK XML payload: 메모리 byte-LRU(브라우저 저장소에 payload를 쓰지 않음)
@@ -178,7 +181,9 @@ TanStack Query는 관리자, 실험 dashboard, node monitoring처럼 cache/refet
 | --- | --- | --- |
 | PFM API server | `lib/api/*` → `lib/apiClient.ts` → `/api/v1/*` | 외부 명세 기준, proxy 500/502 정규화 |
 | Lab input preview renderer | `previewSimulationInput` → `POST /api/v1/simulation-input-previews` | canonical `inputName`과 exact `actualInputName`, 실행 옵션으로 `AA_PFM_input.TXT`를 읽기 전용 렌더링; Job/file lifecycle 없음 |
-| Job monitor HTTP polling | `useJobMonitorSession.ts` → `lib/api/jobs.ts` | detail은 cache-only로 3초 polling, events/Lab log 동기화는 refresh 버튼에서만 조회 |
+| Job monitor HTTP polling | `useJobMonitorSession.ts` → `lib/api/jobs.ts` | events/detail snapshot을 3초 간격으로 조회 |
+| Visualization session/readiness | `Simulation2Page.tsx` → `useVisualizationSession.ts` → `lib/api/visualizations.ts` | Result 탭 진입 시 선택된 completed Result 또는 최신 visualizable Result의 준비를 한 번 시작하고 `{resultId, visualizationId}` runtime handle을 단일 소유한다. Create 뒤 refresh를 즉시 호출하며 create 30초, refresh 15초, delete 10초 client timeout과 AbortSignal을 적용하고 `initializing` 동안 3초 순차 조회 후 `ready`에서 workflow를 viewer 진입 가능 상태로 전환한다 |
+| Lab Job log tail | `Simulation2Page.tsx` → `useJobLog.ts` → `lib/api/jobs.ts` | 결과 sidebar의 대상 Job 로그는 workbench refresh 버튼을 눌렀을 때만 최근 100줄을 한 번 조회하고 browser storage에는 저장하지 않음 |
 | Visualization WebSocket | `lib/api/visualizations.ts` | 직접 WSS, viewer HTTP 경로와 분리 |
 | Lab health | `/api/health` | 5초 timeout, JSON object가 아니면 502 |
 | PyCalphad | `/api/phase-calculator/*` → Python | 120초 process timeout, 입력/출력 크기 제한 |
@@ -196,22 +201,27 @@ TanStack Query는 관리자, 실험 dashboard, node monitoring처럼 cache/refet
 | `NEXT_PUBLIC_PFM_API_BASE_URL` | browser/server | 위와 동일 | 호환용 fallback |
 | `PFM_HEALTH_CHECK_URL` | server | `/api/health` | 미설정 시 `https://lab.cmsl-kookmin.com/health` |
 | `PFM_PHASE_CALCULATOR_PYTHON` | server | phase calculator process | Python executable override |
+
+로컬 phase calculator는 Python 3.12 전용 `.phase-calculator-venv`를 사용한다.
+runtime resolver는 Windows 표준 venv의 `Scripts/python.exe`, POSIX venv의
+`bin/python`, Windows Conda prefix의 `python.exe`를 순서에 맞게 탐색하며,
+override가 있으면 `PFM_PHASE_CALCULATOR_PYTHON`을 최우선으로 사용한다.
 | `NEXT_PUBLIC_EMAILJS_SERVICE_ID` | browser | Contact page | build와 문의 발송에 필요 |
 | `NEXT_PUBLIC_EMAILJS_TEMPLATE_ID` | browser | Contact page | build와 문의 발송에 필요 |
 | `NEXT_PUBLIC_EMAILJS_PUBLIC_KEY` | browser | Contact page | 공개 EmailJS key |
 | `GEMINI_API_KEY` | server | `/api/chat` | 없으면 500 configuration error |
 | `NEXT_PUBLIC_BACKEND_URL` | browser | legacy simulation adapter | 레거시 전용, 신규 사용 금지 |
-| `PFM_LOGIN_ID`, `PFM_LOGIN_PASSWORD` | local tooling | browser QA runner | 앱 runtime으로 전달하지 않는 localhost QA credential |
 | `VERCEL`, `VERCEL_ENV` | server platform | phase calculator route | Python Vercel function 사용 여부 |
 
 ## 아키텍처 결정 기록
 
 | 결정 | 이유 | 영향 |
 | --- | --- | --- |
-| Browser PFM REST를 same-origin `/api/v1/*`로 고정 | CORS와 refresh 경로 불일치 방지 | HTTP는 catch-all proxy, Visualization WebSocket만 별도 직접 연결 |
+| Browser PFM REST를 same-origin `/api/v1/*`로 고정 | CORS와 refresh 경로 불일치 방지 | HTTP는 catch-all proxy, Job monitor WebSocket만 직접 연결; Visualization relay는 계약 확정 전 boundary-only |
 | PFM DTO를 `lib/api/*`가 소유 | UI와 transport 계약 분리 | component에서 raw endpoint 조립 금지 |
 | 토큰을 `sessionStorage`에 저장 | 탭 session 범위 유지 | 탭 간 자동 공유 없음, logout 시 즉시 제거 |
-| Job monitor는 generation-scoped HTTP polling | 오래된 비동기 응답이 새 Job 상태를 덮는 문제 방지 | detail `sync=false`는 3초 주기, events `sync=true`는 수동 refresh 전용 |
+| Job monitor는 generation-scoped WebSocket 알림과 HTTP canonical snapshot을 결합 | 오래된 비동기 응답이 새 Job 상태를 덮는 문제와 socket 단절 시 상태 누락 방지 | 연결 중 30초 안전 확인, 단절 시 3초 fallback, events `sync=true` 후 detail `sync=false` |
+| Simulation workbench 조회는 resource별 단일 feature hook snapshot을 공유 | mount, hydration, 복수 consumer가 같은 GET을 반복하는 문제 방지 | hydration은 invalidate하지 않고 mutation/terminal event가 관련 resource를 한 번만 갱신 |
 | VTK cache를 byte budget으로 제한 | 큰 XML/root-piece payload가 브라우저 메모리를 고갈시키는 문제 방지 | 250 MiB trigger, 200 MiB cleanup target |
 | PyCalphad를 별도 process/runtime 경계에 배치 | Python 의존성과 Next UI 분리 | 로컬 child process와 Vercel function 두 실행 경로 |
 | 백엔드 전체 명세를 `.codex/ref_docs`로 분리 | frontend 소유 계약과 외부 계약 혼동 방지 | 루트 docs는 실제 frontend surface와 mapping만 문서화 |

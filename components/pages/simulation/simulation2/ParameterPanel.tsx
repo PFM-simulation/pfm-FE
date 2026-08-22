@@ -114,6 +114,7 @@ function formatWarningValue(value: unknown): string {
 
 const CREATE_BLANK_TEMPLATE_VALUE = '__create-blank-template__';
 const IMPORT_HISTORICAL_TEMPLATE_VALUE = '__import-historical-template__';
+const PHASE_COUNT_INPUT_NAME = 'NPHAT';
 
 interface ParameterPanelProps {
   editableParams: EditableSimulationParameters;
@@ -245,7 +246,10 @@ export function ParameterPanel({
   const shouldShowParameterFields = hasTemplate
     || ((isBlankTemplateSelected || !!inputPayloadImportResult)
       && editableParams.parameters.length > 0);
-  const parameterCategoryDictionary = createParameterCategoryDictionary(editableParams.parameters);
+  const visibleParameters = editableParams.parameters.filter(
+    parameter => parameter.inputName !== PHASE_COUNT_INPUT_NAME,
+  );
+  const parameterCategoryDictionary = createParameterCategoryDictionary(visibleParameters);
   const parameterGroups = Array.from(parameterCategoryDictionary.values()).filter(
     category => category.parameters.length > 0,
   );
@@ -306,27 +310,19 @@ export function ParameterPanel({
       const hasPhaseParameters = editableParams.parameters.some(
         parameter => parameter.parameterName === 'Phase',
       );
-      const phaseCountParameter = editableParams.parameters.find(
-        parameter => parameter.parameterName === 'Number of phases',
-      );
       const matrixPhaseParameter = editableParams.parameters.find(
         parameter => parameter.parameterName === 'Initial matrix phase',
       );
-      if (!hasPhaseParameters || !phaseCountParameter || !matrixPhaseParameter) {
+      if (!hasPhaseParameters || !matrixPhaseParameter) {
         throw new Error(
           language === 'ko'
-            ? '선택한 입력 템플릿에 Phase, Number of phases, Initial matrix phase 파라미터가 모두 필요합니다.'
-            : 'The input template must define Phase, Number of phases, and Initial matrix phase.',
+            ? '선택한 입력 템플릿에 Phase와 Initial matrix phase 파라미터가 모두 필요합니다.'
+            : 'The input template must define Phase and Initial matrix phase.',
         );
       }
 
       const orderedResult = { ...result, possible_phases: orderedPhases };
       onParameterListValueChange('Phase', orderedPhases.map(phase => phase.name));
-      onParameterValueChange(
-        'Number of phases',
-        phaseCountParameter.occurrence,
-        String(orderedPhases.length),
-      );
       onParameterValueChange(
         'Initial matrix phase',
         matrixPhaseParameter.occurrence,
@@ -584,8 +580,8 @@ export function ParameterPanel({
         {hasMatrixPhaseContextUnresolvedError && (
           <div className="rounded-[var(--pfm-radius-control,0.5rem)] border border-[color:color-mix(in_srgb,var(--pfm-status-warning,#a15c07)_30%,transparent)] bg-[var(--pfm-status-warning-soft,#fef3c7)] px-3 py-2 text-xs text-[var(--pfm-status-warning,#a15c07)]" role="alert">
             {language === 'ko'
-              ? '구 Matrix phase를 현재 phase 참조로 바꾸려면 "Number of phases"와 "Phase" 값을 먼저 지정해주세요.'
-              : 'To resolve the legacy Matrix phase reference, set "Number of phases" and the "Phase" values first.'}
+              ? '구 Matrix phase를 현재 phase 참조로 바꾸려면 Phase 값을 먼저 지정해주세요.'
+              : 'To resolve the legacy Matrix phase reference, set the Phase values first.'}
           </div>
         )}
 
@@ -683,7 +679,10 @@ export function ParameterPanel({
                       <>
                         <div className={cn('grid gap-3', styles.catalogParameterGrid)}>
                         {parameterNameGroups.map((parameterNameGroup) => {
-                        if (parameterNameGroup.parameters.length > 1) {
+                        if (
+                          parameterNameGroup.parameterName === 'Phase'
+                          || parameterNameGroup.parameters.length > 1
+                        ) {
                           listParameterNamesRef.current.add(parameterNameGroup.parameterName);
                         }
                         const isListParameter = listParameterNamesRef.current.has(

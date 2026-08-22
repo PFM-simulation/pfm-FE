@@ -44,6 +44,8 @@ import { ApiError } from '@/lib/apiClient';
 import { isAmbiguousCreateError } from '@/lib/api/errors';
 import {
   getAdminActiveJobRefetchInterval,
+  getAdminVisualizationReadinessRefetchInterval,
+  isAdminVisualizationReadinessTerminalHttpStatus,
   isActiveJobStatus,
 } from '@/components/pages/admin/adminPolling';
 import {
@@ -89,17 +91,25 @@ import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import {
   cancelVisualizationExport,
   controlVisualizationTime,
+  isTerminalVisualizationExportStatus,
   isVisualizationControllable,
   createVisualizationAnimation,
+  createVisualizationComposite,
   createVisualizationExport,
   downloadVisualizationExport,
   downloadVisualizationExportFile,
   getVisualizationExport,
+  getVisualizationExportManifest,
+  getVisualizationLatestFrame,
+  getVisualizationTime,
   getVisualizationViewState,
   refreshVisualization,
   setVisualizationCameraPreset,
   setVisualizationRepresentation,
+  type CreateVisualizationAnimationResponse,
   type CreateVisualizationExportBody,
+  type RefreshVisualizationResponse,
+  type SetVisualizationRepresentationBody,
   type VisualizationCameraPreset,
   type VisualizationExportJob,
   type VisualizationExportType,
@@ -107,7 +117,10 @@ import {
   type VisualizationScalarRangeMode,
   type VisualizationTimeAction,
 } from '@/lib/api/visualizations';
-import { AdminVisualizationSessionPanel } from '@/components/pages/admin/adminVisualizationSessionPanel';
+import {
+  AdminVisualizationSessionPanel,
+  type VisualizationCompositeFormValues,
+} from '@/components/pages/admin/adminVisualizationSessionPanel';
 import {
   AdminAccountRequest,
   AdminUser,
@@ -115,6 +128,7 @@ import {
   JobDetail,
   JobSummary,
   UpdateVisualizationBody,
+  VisualizationDetail,
   UserRole,
   UserStatus,
   buildAdminQueryKeys,
@@ -191,7 +205,7 @@ interface VisualizationRepresentationFormState {
   scalarRangeMode: string;
   scalarRangeMin: string;
   scalarRangeMax: string;
-  logScale: boolean;
+  logScale: '' | 'true' | 'false';
 }
 
 interface VisualizationExportFormState {
@@ -203,13 +217,20 @@ interface VisualizationExportFormState {
   stride: string;
 }
 
+interface SelectedVisualizationExport {
+  visualizationId: string;
+  exportJobId: string;
+  job: VisualizationExportJob | null;
+  statusErrorMessage: string | null;
+}
+
 const DEFAULT_REPRESENTATION_FORM: VisualizationRepresentationFormState = {
   representation: '',
   opacity: '',
   scalarRangeMode: '',
   scalarRangeMin: '',
   scalarRangeMax: '',
-  logScale: false,
+  logScale: '',
 };
 const DEFAULT_EXPORT_FORM: VisualizationExportFormState = {
   type: 'screenshot',
@@ -218,6 +239,13 @@ const DEFAULT_EXPORT_FORM: VisualizationExportFormState = {
   startTimestep: '',
   endTimestep: '',
   stride: '',
+};
+const DEFAULT_COMPOSITE_FORM: VisualizationCompositeFormValues = {
+  fieldNames: [],
+  columns: '',
+  width: '',
+  height: '',
+  transparent: false,
 };
 
 const CACHE_ONLY_SYNC = { sync: false } as const;
@@ -263,6 +291,17 @@ function isApiError(error: unknown): error is ApiError {
 export function AdminPage3() {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const refreshVisualizationViewStateCache = useCallback((visualizationId: string) => {
+    const queryKey = buildAdminQueryKeys.visualizationViewState(visualizationId);
+    void (async () => {
+      await queryClient.cancelQueries({ queryKey, exact: true });
+      await queryClient.fetchQuery({
+        queryKey,
+        queryFn: () => getVisualizationViewState(visualizationId),
+        staleTime: 0,
+      });
+    })().catch(() => undefined);
+  }, [queryClient]);
   const { toast } = useToast();
   const { t } = useOptionalLanguage();
 
@@ -298,6 +337,27 @@ export function AdminPage3() {
   const clearVisualizationCreationUncertain = usePfmDraftStore(
     state => state.clearVisualizationCreationUncertain,
   );
+  const uncertainVisualizationExports = usePfmDraftStore(
+    state => state.uncertainVisualizationExports,
+  );
+  const markVisualizationExportUncertain = usePfmDraftStore(
+    state => state.markVisualizationExportUncertain,
+  );
+  const clearVisualizationExportUncertain = usePfmDraftStore(
+    state => state.clearVisualizationExportUncertain,
+  );
+  const visualizationExportJobs = usePfmDraftStore(
+    state => state.visualizationExportJobs,
+  );
+  const rememberVisualizationExportJob = usePfmDraftStore(
+    state => state.rememberVisualizationExportJob,
+  );
+  const forgetVisualizationExportJob = usePfmDraftStore(
+    state => state.forgetVisualizationExportJob,
+  );
+  const cleanupExpiredDrafts = usePfmDraftStore(
+    state => state.cleanupExpiredDrafts,
+  );
   const uncertainVisualizationResultIds = useMemo(
     () => new Set(Object.keys(uncertainVisualizationCreations)),
     [uncertainVisualizationCreations],
@@ -315,9 +375,63 @@ export function AdminPage3() {
     DEFAULT_REPRESENTATION_FORM,
   );
   const [exportForm, setExportForm] = useState<VisualizationExportFormState>(DEFAULT_EXPORT_FORM);
-  const [exportJob, setExportJob] = useState<VisualizationExportJob | null>(null);
+  const [compositeForm, setCompositeForm] = useState<VisualizationCompositeFormValues>(
+    DEFAULT_COMPOSITE_FORM,
+  );
+  const [visualizationExportsById, setVisualizationExportsById] = useState<Record<string, SelectedVisualizationExport>>(
+    {},
+  );
+  const pendingExportVisualizationIdsRef = useRef(new Set<string>());
+  const [pendingExportVisualizationIds, setPendingExportVisualizationIds] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const [exportCreateErrorsById, setExportCreateErrorsById] = useState<Record<string, unknown>>({});
+  const [animationResultsById, setAnimationResultsById] = useState<
+    Record<string, CreateVisualizationAnimationResponse>
+  >({});
+  const [animationErrorsById, setAnimationErrorsById] = useState<Record<string, unknown>>({});
+  const pendingAnimationVisualizationIdsRef = useRef(new Set<string>());
+  const [pendingAnimationVisualizationIds, setPendingAnimationVisualizationIds] = useState<Set<string>>(
+    () => new Set(),
+  );
   const [isSessionActionPending, setIsSessionActionPending] = useState(false);
+  const [visualizationReadinessTargetId, setVisualizationReadinessTargetId] = useState<string | null>(null);
+  const [visualizationReadinessGeneration, setVisualizationReadinessGeneration] = useState(0);
   const previousSimulationIdRef = useRef(selectedSimulationId);
+  const selectedVisualizationIdRef = useRef(selectedVisualizationId);
+  const inMemoryVisualizationExport = selectedVisualizationId
+    ? visualizationExportsById[selectedVisualizationId] ?? null
+    : null;
+  const persistedVisualizationExportJobId = selectedVisualizationId
+    ? visualizationExportJobs[selectedVisualizationId]?.exportJobId ?? null
+    : null;
+  const currentVisualizationExport = inMemoryVisualizationExport
+    ?? (selectedVisualizationId && persistedVisualizationExportJobId
+      ? {
+          visualizationId: selectedVisualizationId,
+          exportJobId: persistedVisualizationExportJobId,
+          job: null,
+          statusErrorMessage: null,
+        }
+      : null);
+  const exportJobId = currentVisualizationExport?.exportJobId ?? null;
+  const exportJob = currentVisualizationExport?.job ?? null;
+  const exportCreationIsUncertain = !!selectedVisualizationId
+    && !!uncertainVisualizationExports[selectedVisualizationId]
+    && !pendingExportVisualizationIds.has(selectedVisualizationId);
+
+  useEffect(() => {
+    cleanupExpiredDrafts();
+  }, [cleanupExpiredDrafts]);
+
+  /**
+   * 같은 Result의 기존 시각화 매핑이 재사용되더라도 이전 ready 캐시와 분리된
+   * readiness 조회를 즉시 시작한다.
+   */
+  const startVisualizationReadinessPolling = useCallback((visualizationId: string) => {
+    setVisualizationReadinessTargetId(visualizationId);
+    setVisualizationReadinessGeneration((current) => current + 1);
+  }, []);
 
   const accountQueryParams = useMemo(
     () => ({
@@ -429,6 +543,85 @@ export function AdminPage3() {
     enabled: canUseAdmin && activeTab === 'simulations' && !!selectedResultId && !!selectedVisualizationId,
   });
 
+  const visualizationReadinessQuery = useQuery({
+    queryKey: [
+      ...buildAdminQueryKeys.visualizationReadiness(visualizationReadinessTargetId || ''),
+      visualizationReadinessGeneration,
+    ] as const,
+    queryFn: () => refreshVisualization(visualizationReadinessTargetId || ''),
+    enabled: canUseAdmin && !!visualizationReadinessTargetId,
+    refetchInterval: (query) => {
+      const error = query.state.error;
+      if (isApiError(error) && isAdminVisualizationReadinessTerminalHttpStatus(error.status)) {
+        return false;
+      }
+
+      return getAdminVisualizationReadinessRefetchInterval(query.state.data?.status);
+    },
+    refetchIntervalInBackground: true,
+    retry: false,
+  });
+  const {
+    data: visualizationReadinessData,
+    dataUpdatedAt: visualizationReadinessDataUpdatedAt,
+    refetch: refetchVisualizationReadiness,
+  } = visualizationReadinessQuery;
+
+  const applyVisualizationRefreshResult = useCallback((
+    visualizationId: string,
+    refreshResult: RefreshVisualizationResponse,
+  ) => {
+    if (refreshResult.new_files) {
+      queryClient.setQueryData<VisualizationDetail>(
+        buildAdminQueryKeys.visualizationDetail(visualizationId),
+        (current) => current
+          ? {
+              ...current,
+              fieldsAvailable: refreshResult.fields,
+              totalTimesteps: refreshResult.total_timesteps,
+            }
+          : current,
+      );
+    }
+
+    if (refreshResult.status === 'initializing') {
+      setVisualizationReadinessTargetId((current) => current ?? visualizationId);
+    } else {
+      setVisualizationReadinessTargetId((current) => current === visualizationId ? null : current);
+      void queryClient.invalidateQueries({
+        queryKey: buildAdminQueryKeys.visualizationDetail(visualizationId),
+      });
+    }
+  }, [queryClient]);
+
+  useEffect(() => {
+    if (!visualizationReadinessTargetId || !visualizationReadinessData) return;
+    applyVisualizationRefreshResult(visualizationReadinessTargetId, visualizationReadinessData);
+  }, [
+    applyVisualizationRefreshResult,
+    visualizationReadinessData,
+    visualizationReadinessDataUpdatedAt,
+    visualizationReadinessTargetId,
+  ]);
+
+  useEffect(() => {
+    const error = visualizationReadinessQuery.error;
+    if (
+      !visualizationReadinessTargetId
+      || !isApiError(error)
+      || !isAdminVisualizationReadinessTerminalHttpStatus(error.status)
+    ) return;
+
+    toast({
+      title: 'Visualization readiness check failed',
+      description: formatAdminError(error),
+      variant: 'destructive',
+    });
+    setVisualizationReadinessTargetId((current) => (
+      current === visualizationReadinessTargetId ? null : current
+    ));
+  }, [toast, visualizationReadinessQuery.error, visualizationReadinessTargetId]);
+
   const inputPreviewMutation = useMutation({
     mutationFn: getSimulationInputPreview,
     onSuccess: (data) => {
@@ -489,6 +682,9 @@ export function AdminPage3() {
         current === variables.resultId ? null : current
       ));
       toast({ title: 'Visualization session created' });
+      if (isVisualizationControllable(data.status)) {
+        startVisualizationReadinessPolling(data.visualizationId);
+      }
       replaceQuery({ visualizationId: data.visualizationId });
       await queryClient.invalidateQueries({
         queryKey: buildAdminQueryKeys.visualizationDetail(data.visualizationId),
@@ -538,6 +734,7 @@ export function AdminPage3() {
       await queryClient.invalidateQueries({
         queryKey: buildAdminQueryKeys.visualizationDetail(variables.visualizationId),
       });
+      refreshVisualizationViewStateCache(variables.visualizationId);
     },
     onError: (error) => {
       toast({
@@ -553,6 +750,7 @@ export function AdminPage3() {
     onSuccess: async (_data, visualizationId) => {
       toast({ title: 'Visualization session closed' });
       setCloseVisualizationId(null);
+      setVisualizationReadinessTargetId((current) => current === visualizationId ? null : current);
       replaceQuery({ visualizationId: null });
       await queryClient.invalidateQueries({
         queryKey: buildAdminQueryKeys.visualizationDetail(visualizationId),
@@ -705,6 +903,13 @@ export function AdminPage3() {
     setVisualizationControlForm(DEFAULT_VISUALIZATION_CONTROL_FORM);
     setScreenshotForm(DEFAULT_SCREENSHOT_FORM);
   }, [selectedResultId]);
+
+  useEffect(() => {
+    selectedVisualizationIdRef.current = selectedVisualizationId;
+    setRepresentationForm(DEFAULT_REPRESENTATION_FORM);
+    setExportForm(DEFAULT_EXPORT_FORM);
+    setCompositeForm(DEFAULT_COMPOSITE_FORM);
+  }, [selectedVisualizationId]);
 
   useEffect(() => {
     if (
@@ -982,16 +1187,78 @@ export function AdminPage3() {
     queryFn: () => getVisualizationViewState(selectedVisualizationId),
     enabled: false,
   });
+  const latestFrameQuery = useQuery({
+    queryKey: buildAdminQueryKeys.visualizationLatest(selectedVisualizationId),
+    queryFn: () => getVisualizationLatestFrame(selectedVisualizationId),
+    enabled: false,
+  });
+  const timeStateQuery = useQuery({
+    queryKey: buildAdminQueryKeys.visualizationTime(selectedVisualizationId),
+    queryFn: () => getVisualizationTime(selectedVisualizationId),
+    enabled: false,
+  });
+  const exportManifestQuery = useQuery({
+    queryKey: buildAdminQueryKeys.visualizationExportManifest(
+      selectedVisualizationId,
+      exportJobId ?? '',
+    ),
+    queryFn: () => getVisualizationExportManifest(
+      selectedVisualizationId,
+      exportJobId ?? '',
+    ),
+    enabled: false,
+  });
+
+  const refreshLoadedExportManifest = useCallback((
+    visualizationId: string,
+    selectedExportJobId: string,
+  ) => {
+    const queryKey = buildAdminQueryKeys.visualizationExportManifest(
+      visualizationId,
+      selectedExportJobId,
+    );
+    const hasCachedData = queryClient.getQueryData(queryKey) !== undefined;
+    const hasInFlightRead = queryClient.isFetching({ queryKey, exact: true }) > 0;
+    if (!hasCachedData && !hasInFlightRead) return;
+
+    void (async () => {
+      await queryClient.cancelQueries({ queryKey, exact: true });
+      await queryClient.fetchQuery({
+        queryKey,
+        queryFn: () => getVisualizationExportManifest(visualizationId, selectedExportJobId),
+        staleTime: 0,
+      });
+    })().catch(() => undefined);
+  }, [queryClient]);
+
+  const refreshLoadedVisualizationTime = useCallback((visualizationId: string) => {
+    const queryKey = buildAdminQueryKeys.visualizationTime(visualizationId);
+    const hasCachedData = queryClient.getQueryData(queryKey) !== undefined;
+    const hasInFlightRead = queryClient.isFetching({ queryKey, exact: true }) > 0;
+    if (!hasCachedData && !hasInFlightRead) return;
+
+    void (async () => {
+      await queryClient.cancelQueries({ queryKey, exact: true });
+      await queryClient.fetchQuery({
+        queryKey,
+        queryFn: () => getVisualizationTime(visualizationId),
+        staleTime: 0,
+      });
+    })().catch(() => undefined);
+  }, [queryClient]);
 
   const runSessionAction = useCallback(async (
     label: string,
     action: () => Promise<unknown>,
+    viewStateVisualizationId?: string,
   ) => {
     setIsSessionActionPending(true);
     try {
       await action();
       toast({ title: label });
-      void sessionViewStateQuery.refetch();
+      if (viewStateVisualizationId) {
+        refreshVisualizationViewStateCache(viewStateVisualizationId);
+      }
     } catch (error) {
       toast({
         title: `${label} failed`,
@@ -1001,20 +1268,27 @@ export function AdminPage3() {
     } finally {
       setIsSessionActionPending(false);
     }
-  }, [sessionViewStateQuery, toast]);
+  }, [refreshVisualizationViewStateCache, toast]);
 
   const handleRefreshSessionOutputs = useCallback(() => {
     if (!selectedVisualizationId) return;
     void runSessionAction('Session outputs rescanned', async () => {
-      const response = await refreshVisualization(selectedVisualizationId);
-      // 새 파일이 감지되면 결과/시각화 캐시를 무효화해 타임스텝 수를 다시 읽는다.
-      if (response.new_files) {
-        await queryClient.invalidateQueries({
-          queryKey: buildAdminQueryKeys.visualizationDetail(selectedVisualizationId),
-        });
+      if (visualizationReadinessTargetId === selectedVisualizationId) {
+        const result = await refetchVisualizationReadiness({ cancelRefetch: false });
+        if (result.error) throw result.error;
+        return;
       }
-    });
-  }, [queryClient, runSessionAction, selectedVisualizationId]);
+
+      const refreshResult = await refreshVisualization(selectedVisualizationId);
+      applyVisualizationRefreshResult(selectedVisualizationId, refreshResult);
+    }, selectedVisualizationId);
+  }, [
+    applyVisualizationRefreshResult,
+    refetchVisualizationReadiness,
+    runSessionAction,
+    selectedVisualizationId,
+    visualizationReadinessTargetId,
+  ]);
 
   const handleApplyRepresentation = useCallback(() => {
     if (!selectedVisualizationId) return;
@@ -1023,6 +1297,14 @@ export function AdminPage3() {
     const scalarRangeMin = parseOptionalNumber(representationForm.scalarRangeMin);
     const scalarRangeMax = parseOptionalNumber(representationForm.scalarRangeMax);
     const isCustomRange = representationForm.scalarRangeMode === 'custom';
+    if (representationForm.opacity.trim() && opacity === undefined) {
+      toast({
+        title: 'Invalid opacity',
+        description: 'Opacity must be a finite number or left blank.',
+        variant: 'destructive',
+      });
+      return;
+    }
     if (isCustomRange && (scalarRangeMin === undefined || scalarRangeMax === undefined)) {
       toast({
         title: 'Scalar range required',
@@ -1032,22 +1314,33 @@ export function AdminPage3() {
       return;
     }
 
+    const body: SetVisualizationRepresentationBody = {
+      ...(representationForm.representation
+        ? { representation: representationForm.representation as VisualizationRepresentation }
+        : {}),
+      ...(opacity !== undefined ? { opacity } : {}),
+      ...(representationForm.scalarRangeMode
+        ? { scalarRangeMode: representationForm.scalarRangeMode as VisualizationScalarRangeMode }
+        : {}),
+      ...(isCustomRange && scalarRangeMin !== undefined && scalarRangeMax !== undefined
+        ? { scalarRange: [scalarRangeMin, scalarRangeMax] as [number, number] }
+        : {}),
+      ...(representationForm.logScale
+        ? { logScale: representationForm.logScale === 'true' }
+        : {}),
+    };
+    if (Object.keys(body).length === 0) {
+      toast({
+        title: 'No representation changes',
+        description: 'Choose at least one representation option before applying.',
+      });
+      return;
+    }
+
     void runSessionAction('Representation applied', () => setVisualizationRepresentation(
       selectedVisualizationId,
-      {
-        ...(representationForm.representation
-          ? { representation: representationForm.representation as VisualizationRepresentation }
-          : {}),
-        ...(opacity !== undefined ? { opacity } : {}),
-        ...(representationForm.scalarRangeMode
-          ? { scalarRangeMode: representationForm.scalarRangeMode as VisualizationScalarRangeMode }
-          : {}),
-        ...(isCustomRange && scalarRangeMin !== undefined && scalarRangeMax !== undefined
-          ? { scalarRange: [scalarRangeMin, scalarRangeMax] as [number, number] }
-          : {}),
-        logScale: representationForm.logScale,
-      },
-    ));
+      body,
+    ), selectedVisualizationId);
   }, [representationForm, runSessionAction, selectedVisualizationId, toast]);
 
   const handleApplyCameraPreset = useCallback((
@@ -1058,7 +1351,7 @@ export function AdminPage3() {
     void runSessionAction(`Camera preset ${preset} applied`, () => setVisualizationCameraPreset(
       selectedVisualizationId,
       { preset, resetClippingRange },
-    ));
+    ), selectedVisualizationId);
   }, [runSessionAction, selectedVisualizationId]);
 
   const handleControlSessionTime = useCallback((
@@ -1066,101 +1359,513 @@ export function AdminPage3() {
     stride: number | undefined,
   ) => {
     if (!selectedVisualizationId) return;
-    void runSessionAction(`Timestep ${action}`, () => controlVisualizationTime(
-      selectedVisualizationId,
-      {
-        action,
-        ...(stride !== undefined && stride > 0 ? { stride } : {}),
-      },
-    ));
-  }, [runSessionAction, selectedVisualizationId]);
+    void runSessionAction(`Timestep ${action}`, async () => {
+      await controlVisualizationTime(
+        selectedVisualizationId,
+        {
+          action,
+          ...(stride !== undefined && stride > 0 ? { stride } : {}),
+        },
+      );
+      refreshLoadedVisualizationTime(selectedVisualizationId);
+    }, selectedVisualizationId);
+  }, [refreshLoadedVisualizationTime, runSessionAction, selectedVisualizationId]);
+
+  const createAnimationMutation = useMutation({
+    mutationFn: ({ visualizationId }: { visualizationId: string }) => (
+      createVisualizationAnimation(visualizationId)
+    ),
+    onSuccess: (response, variables) => {
+      setAnimationResultsById(current => ({
+        ...current,
+        [variables.visualizationId]: response,
+      }));
+      setAnimationErrorsById(current => {
+        const next = { ...current };
+        delete next[variables.visualizationId];
+        return next;
+      });
+      refreshVisualizationViewStateCache(variables.visualizationId);
+      if (selectedVisualizationIdRef.current !== variables.visualizationId) return;
+      toast({
+        title: 'Animation created',
+        description: response.message,
+      });
+    },
+    onError: (error, variables) => {
+      setAnimationErrorsById(current => ({
+        ...current,
+        [variables.visualizationId]: error,
+      }));
+      toast({
+        title: 'Animation creation failed',
+        description: formatAdminError(error),
+        variant: 'destructive',
+      });
+    },
+    onSettled: (_data, _error, variables) => {
+      pendingAnimationVisualizationIdsRef.current.delete(variables.visualizationId);
+      setPendingAnimationVisualizationIds(
+        new Set(pendingAnimationVisualizationIdsRef.current),
+      );
+    },
+  });
 
   const handleCreateSessionAnimation = useCallback(() => {
     if (!selectedVisualizationId) return;
-    void runSessionAction('Animation created', () => createVisualizationAnimation(selectedVisualizationId));
-  }, [runSessionAction, selectedVisualizationId]);
+    if (pendingAnimationVisualizationIdsRef.current.has(selectedVisualizationId)) return;
+    pendingAnimationVisualizationIdsRef.current.add(selectedVisualizationId);
+    setPendingAnimationVisualizationIds(
+      new Set(pendingAnimationVisualizationIdsRef.current),
+    );
+    setAnimationErrorsById(current => {
+      const next = { ...current };
+      delete next[selectedVisualizationId];
+      return next;
+    });
+    setAnimationResultsById(current => {
+      const next = { ...current };
+      delete next[selectedVisualizationId];
+      return next;
+    });
+    createAnimationMutation.mutate({ visualizationId: selectedVisualizationId });
+  }, [createAnimationMutation, selectedVisualizationId]);
 
-  const createExportMutation = useMutation({
+  const compositeDownloadMutation = useMutation({
     mutationFn: ({ visualizationId, body }: {
       visualizationId: string;
-      body: CreateVisualizationExportBody;
-    }) => createVisualizationExport(visualizationId, body),
-    onSuccess: async (response) => {
-      // 생성 응답에는 files 가 없으므로 곧바로 상태를 조회해 진행률/artifact 를 받는다.
-      toast({ title: `Export job ${response.job_id} created` });
-      if (!selectedVisualizationId) return;
-      try {
-        setExportJob(await getVisualizationExport(selectedVisualizationId, response.job_id));
-      } catch {
-        setExportJob(null);
-      }
+      body: Parameters<typeof createVisualizationComposite>[1];
+    }) => createVisualizationComposite(visualizationId, body),
+    onSuccess: ({ blob, filename }) => {
+      saveBlobDownload(blob, filename);
+      toast({ title: 'Composite PNG downloaded' });
     },
     onError: (error) => {
       toast({
-        title: 'Export job failed',
+        title: 'Composite download failed',
         description: formatAdminError(error),
         variant: 'destructive',
       });
     },
   });
 
-  const handleCreateExport = useCallback(() => {
+  const handleDownloadComposite = useCallback(() => {
     if (!selectedVisualizationId) return;
 
-    const frameRate = parseOptionalNumber(exportForm.frameRate);
-    const startTimestep = parseOptionalInteger(exportForm.startTimestep);
-    const endTimestep = parseOptionalInteger(exportForm.endTimestep);
-    const stride = parseOptionalInteger(exportForm.stride);
+    const availableFieldSet = new Set(selectedVisualizationQuery.data?.fieldsAvailable ?? []);
+    const fieldNames = compositeForm.fieldNames.filter(field => availableFieldSet.has(field));
+    if (fieldNames.length === 0) {
+      toast({
+        title: 'Composite fields required',
+        description: 'Select at least one field from the current visualization.',
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    const integerEntries = [
+      ['columns', compositeForm.columns],
+      ['width', compositeForm.width],
+      ['height', compositeForm.height],
+    ] as const;
+    const invalidEntry = integerEntries.find(([, value]) => (
+      value.trim() !== '' && !Number.isInteger(Number(value))
+    ));
+    if (invalidEntry) {
+      toast({
+        title: 'Invalid composite option',
+        description: `${invalidEntry[0]} must be an integer or left blank for the server default.`,
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    const columns = compositeForm.columns.trim() ? Number(compositeForm.columns) : undefined;
+    const width = compositeForm.width.trim() ? Number(compositeForm.width) : undefined;
+    const height = compositeForm.height.trim() ? Number(compositeForm.height) : undefined;
+    compositeDownloadMutation.mutate({
+      visualizationId: selectedVisualizationId,
+      body: {
+        panels: fieldNames.map(field => ({ field })),
+        ...(columns !== undefined ? { columns } : {}),
+        ...(width !== undefined ? { width } : {}),
+        ...(height !== undefined ? { height } : {}),
+        transparent: compositeForm.transparent,
+      },
+    });
+  }, [
+    compositeDownloadMutation,
+    compositeForm,
+    selectedVisualizationId,
+    selectedVisualizationQuery.data?.fieldsAvailable,
+    toast,
+  ]);
+
+  const createExportMutation = useMutation({
+    mutationFn: ({ visualizationId, body }: {
+      visualizationId: string;
+      body: CreateVisualizationExportBody;
+    }) => createVisualizationExport(visualizationId, body),
+    onSuccess: async (response, variables) => {
+      // 생성 응답에는 files 가 없으므로 곧바로 상태를 조회해 진행률/artifact 를 받는다.
+      clearVisualizationExportUncertain(variables.visualizationId);
+      setExportCreateErrorsById(current => {
+        const next = { ...current };
+        delete next[variables.visualizationId];
+        return next;
+      });
+      rememberVisualizationExportJob(variables.visualizationId, response.job_id);
+      toast({ title: `Export job ${response.job_id} created` });
+      setVisualizationExportsById(current => ({
+        ...current,
+        [variables.visualizationId]: {
+          visualizationId: variables.visualizationId,
+          exportJobId: response.job_id,
+          job: null,
+          statusErrorMessage: null,
+        },
+      }));
+      try {
+        const job = await getVisualizationExport(variables.visualizationId, response.job_id);
+        setVisualizationExportsById(current => ({
+          ...current,
+          [variables.visualizationId]: {
+            visualizationId: variables.visualizationId,
+            exportJobId: response.job_id,
+            job,
+            statusErrorMessage: null,
+          },
+        }));
+      } catch (error) {
+        setVisualizationExportsById(current => ({
+          ...current,
+          [variables.visualizationId]: {
+            visualizationId: variables.visualizationId,
+            exportJobId: response.job_id,
+            job: null,
+            statusErrorMessage: formatAdminError(error),
+          },
+        }));
+        toast({
+          title: 'Export created, but status read failed',
+          description: formatAdminError(error),
+          variant: 'destructive',
+        });
+      }
+    },
+    onError: (error, variables) => {
+      setExportCreateErrorsById(current => ({
+        ...current,
+        [variables.visualizationId]: error,
+      }));
+      if (isAmbiguousCreateError(error)) {
+        markVisualizationExportUncertain(variables.visualizationId);
+        toast({
+          title: 'Export creation outcome is uncertain',
+          description: 'The server may already have created a job. Verify backend state before retrying.',
+          variant: 'destructive',
+        });
+        return;
+      }
+      clearVisualizationExportUncertain(variables.visualizationId);
+      toast({
+        title: 'Export job failed',
+        description: formatAdminError(error),
+        variant: 'destructive',
+      });
+    },
+    onSettled: (_data, _error, variables) => {
+      pendingExportVisualizationIdsRef.current.delete(variables.visualizationId);
+      setPendingExportVisualizationIds(new Set(pendingExportVisualizationIdsRef.current));
+    },
+  });
+
+  const handleCreateExport = useCallback(() => {
+    if (!selectedVisualizationId) return;
+    if (pendingExportVisualizationIdsRef.current.has(selectedVisualizationId)) return;
+    if (exportJobId) {
+      toast({
+        title: 'Release the tracked export first',
+        description: 'Inspect or download the tracked job, then release it after it reaches a terminal status.',
+        variant: 'destructive',
+      });
+      return;
+    }
+    if (uncertainVisualizationExports[selectedVisualizationId]) {
+      toast({
+        title: 'Verify the previous export request first',
+        description: 'Its outcome is uncertain and retrying may create a duplicate job.',
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    const exportType: VisualizationExportType = exportForm.type === 'animation'
+      ? 'animation'
+      : 'screenshot';
+    const exportNumericInputs: ReadonlyArray<{
+      label: string;
+      value: string;
+      integer: boolean;
+    }> = exportType === 'animation' ? [
+      { label: 'Frame rate', value: exportForm.frameRate, integer: false },
+      { label: 'Start timestep', value: exportForm.startTimestep, integer: true },
+      { label: 'End timestep', value: exportForm.endTimestep, integer: true },
+      { label: 'Stride', value: exportForm.stride, integer: true },
+    ] : [];
+    const invalidNumericInput = exportNumericInputs.find(({ value, integer }) => {
+      if (!value.trim()) return false;
+      const parsed = Number(value);
+      return !Number.isFinite(parsed) || (integer && !Number.isInteger(parsed));
+    });
+    if (invalidNumericInput) {
+      toast({
+        title: `Invalid ${invalidNumericInput.label.toLowerCase()}`,
+        description: invalidNumericInput.integer
+          ? `${invalidNumericInput.label} must be an integer or left blank.`
+          : `${invalidNumericInput.label} must be a finite number or left blank.`,
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    const frameRate = exportForm.frameRate.trim() ? Number(exportForm.frameRate) : undefined;
+    const startTimestep = exportForm.startTimestep.trim() ? Number(exportForm.startTimestep) : undefined;
+    const endTimestep = exportForm.endTimestep.trim() ? Number(exportForm.endTimestep) : undefined;
+    const stride = exportForm.stride.trim() ? Number(exportForm.stride) : undefined;
+    let invalidRangeMessage: string | null = null;
+    if (exportType === 'animation') {
+      if (frameRate !== undefined && frameRate <= 0) {
+        invalidRangeMessage = 'Frame rate must be greater than zero.';
+      } else if (startTimestep !== undefined && startTimestep < 0) {
+        invalidRangeMessage = 'Start timestep must be zero or greater.';
+      } else if (endTimestep !== undefined && endTimestep < 0) {
+        invalidRangeMessage = 'End timestep must be zero or greater.';
+      } else if (stride !== undefined && stride <= 0) {
+        invalidRangeMessage = 'Stride must be a positive integer.';
+      } else if (
+        startTimestep !== undefined
+        && endTimestep !== undefined
+        && startTimestep > endTimestep
+      ) {
+        invalidRangeMessage = 'Start timestep cannot be greater than end timestep.';
+      }
+    }
+    if (invalidRangeMessage) {
+      toast({
+        title: 'Invalid animation range',
+        description: invalidRangeMessage,
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    pendingExportVisualizationIdsRef.current.add(selectedVisualizationId);
+    setPendingExportVisualizationIds(new Set(pendingExportVisualizationIdsRef.current));
+    setExportCreateErrorsById(current => {
+      const next = { ...current };
+      delete next[selectedVisualizationId];
+      return next;
+    });
+    // Persist the in-flight uncertainty before the non-idempotent POST. A route
+    // remount or reload can then block blind retry even if no response arrives.
+    markVisualizationExportUncertain(selectedVisualizationId);
 
     createExportMutation.mutate({
       visualizationId: selectedVisualizationId,
       body: {
-        type: exportForm.type as VisualizationExportType,
+        type: exportType,
         ...(exportForm.format.trim() ? { format: exportForm.format.trim() } : {}),
-        ...(frameRate !== undefined ? { frameRate } : {}),
-        ...(startTimestep !== undefined ? { startTimestep } : {}),
-        ...(endTimestep !== undefined ? { endTimestep } : {}),
-        ...(stride !== undefined ? { stride } : {}),
+        ...(exportType === 'animation' && frameRate !== undefined ? { frameRate } : {}),
+        ...(exportType === 'animation' && startTimestep !== undefined ? { startTimestep } : {}),
+        ...(exportType === 'animation' && endTimestep !== undefined ? { endTimestep } : {}),
+        ...(exportType === 'animation' && stride !== undefined ? { stride } : {}),
       },
     });
-  }, [createExportMutation, exportForm, selectedVisualizationId]);
+  }, [
+    createExportMutation,
+    exportJobId,
+    exportForm,
+    markVisualizationExportUncertain,
+    selectedVisualizationId,
+    toast,
+    uncertainVisualizationExports,
+  ]);
+
+  const handleAcknowledgeExportCreation = useCallback(() => {
+    if (!selectedVisualizationId) return;
+    clearVisualizationExportUncertain(selectedVisualizationId);
+    setExportCreateErrorsById(current => {
+      const next = { ...current };
+      delete next[selectedVisualizationId];
+      return next;
+    });
+  }, [clearVisualizationExportUncertain, selectedVisualizationId]);
+
+  const releaseVisualizationExportTracking = useCallback((
+    visualizationId: string,
+    trackedExportJobId: string,
+  ) => {
+    const currentTrackedJobId = usePfmDraftStore.getState()
+      .visualizationExportJobs[visualizationId]?.exportJobId;
+    if (currentTrackedJobId && currentTrackedJobId !== trackedExportJobId) return false;
+
+    forgetVisualizationExportJob(visualizationId);
+    clearVisualizationExportUncertain(visualizationId);
+    setVisualizationExportsById(current => {
+      if (current[visualizationId]?.exportJobId !== trackedExportJobId) return current;
+      const next = { ...current };
+      delete next[visualizationId];
+      return next;
+    });
+    setExportCreateErrorsById(current => {
+      const next = { ...current };
+      delete next[visualizationId];
+      return next;
+    });
+    queryClient.removeQueries({
+      queryKey: buildAdminQueryKeys.visualizationExportManifest(
+        visualizationId,
+        trackedExportJobId,
+      ),
+      exact: true,
+    });
+    return true;
+  }, [clearVisualizationExportUncertain, forgetVisualizationExportJob, queryClient]);
 
   const handleRefreshExport = useCallback(() => {
-    if (!selectedVisualizationId || !exportJob) return;
+    if (!selectedVisualizationId || !exportJobId) return;
     void runSessionAction('Export job refreshed', async () => {
-      setExportJob(await getVisualizationExport(selectedVisualizationId, exportJob.job_id));
+      try {
+        const job = await getVisualizationExport(selectedVisualizationId, exportJobId);
+        const currentTrackedJobId = usePfmDraftStore.getState()
+          .visualizationExportJobs[selectedVisualizationId]?.exportJobId;
+        if (currentTrackedJobId !== exportJobId) return;
+        rememberVisualizationExportJob(selectedVisualizationId, exportJobId);
+        setVisualizationExportsById(current => ({
+          ...current,
+          [selectedVisualizationId]: {
+            visualizationId: selectedVisualizationId,
+            exportJobId,
+            job,
+            statusErrorMessage: null,
+          },
+        }));
+        refreshLoadedExportManifest(selectedVisualizationId, exportJobId);
+      } catch (error) {
+        const currentTrackedJobId = usePfmDraftStore.getState()
+          .visualizationExportJobs[selectedVisualizationId]?.exportJobId;
+        if (currentTrackedJobId !== exportJobId) throw error;
+        if (isApiError(error) && error.status === 404) {
+          releaseVisualizationExportTracking(selectedVisualizationId, exportJobId);
+          throw error;
+        }
+        setVisualizationExportsById(current => ({
+          ...current,
+          [selectedVisualizationId]: current[selectedVisualizationId]
+            ? {
+                ...current[selectedVisualizationId],
+                statusErrorMessage: formatAdminError(error),
+              }
+            : {
+                visualizationId: selectedVisualizationId,
+                exportJobId,
+                job: null,
+                statusErrorMessage: formatAdminError(error),
+              },
+        }));
+        throw error;
+      }
     });
-  }, [exportJob, runSessionAction, selectedVisualizationId]);
+  }, [
+    exportJobId,
+    refreshLoadedExportManifest,
+    releaseVisualizationExportTracking,
+    rememberVisualizationExportJob,
+    runSessionAction,
+    selectedVisualizationId,
+  ]);
 
   const handleCancelExport = useCallback(() => {
-    if (!selectedVisualizationId || !exportJob) return;
+    if (!selectedVisualizationId || !exportJobId) return;
     void runSessionAction('Export job cancelled', async () => {
-      setExportJob(await cancelVisualizationExport(selectedVisualizationId, exportJob.job_id));
+      const job = await cancelVisualizationExport(selectedVisualizationId, exportJobId);
+      const currentTrackedJobId = usePfmDraftStore.getState()
+        .visualizationExportJobs[selectedVisualizationId]?.exportJobId;
+      if (currentTrackedJobId !== exportJobId) return;
+      rememberVisualizationExportJob(selectedVisualizationId, exportJobId);
+      setVisualizationExportsById(current => ({
+        ...current,
+        [selectedVisualizationId]: {
+          visualizationId: selectedVisualizationId,
+          exportJobId,
+          job,
+          statusErrorMessage: null,
+        },
+      }));
+      refreshLoadedExportManifest(selectedVisualizationId, exportJobId);
     });
-  }, [exportJob, runSessionAction, selectedVisualizationId]);
+  }, [
+    exportJobId,
+    refreshLoadedExportManifest,
+    rememberVisualizationExportJob,
+    runSessionAction,
+    selectedVisualizationId,
+  ]);
+
+  const handleLoadExportManifest = useCallback(() => {
+    if (!selectedVisualizationId || !exportJobId) return;
+    const currentTrackedJobId = usePfmDraftStore.getState()
+      .visualizationExportJobs[selectedVisualizationId]?.exportJobId;
+    if (currentTrackedJobId !== exportJobId) return;
+    void exportManifestQuery.refetch();
+  }, [exportJobId, exportManifestQuery, selectedVisualizationId]);
+
+  const handleReleaseExport = useCallback(() => {
+    if (
+      !selectedVisualizationId
+      || !exportJobId
+      || !isTerminalVisualizationExportStatus(exportJob?.status)
+      || !exportManifestQuery.data
+    ) return;
+
+    if (releaseVisualizationExportTracking(selectedVisualizationId, exportJobId)) {
+      toast({
+        title: 'Tracked export released',
+        description: 'You can now create and track another export for this visualization.',
+      });
+    }
+  }, [
+    exportJob?.status,
+    exportJobId,
+    exportManifestQuery.data,
+    releaseVisualizationExportTracking,
+    selectedVisualizationId,
+    toast,
+  ]);
 
   const handleDownloadExport = useCallback(() => {
-    if (!selectedVisualizationId || !exportJob) return;
+    if (!selectedVisualizationId || !exportJobId) return;
     void runSessionAction('Export artifact downloaded', async () => {
       const { blob, filename } = await downloadVisualizationExport(
         selectedVisualizationId,
-        exportJob.job_id,
+        exportJobId,
       );
       saveBlobDownload(blob, filename);
     });
-  }, [exportJob, runSessionAction, selectedVisualizationId]);
+  }, [exportJobId, runSessionAction, selectedVisualizationId]);
 
   const handleDownloadExportFile = useCallback((relativePath: string) => {
-    if (!selectedVisualizationId || !exportJob) return;
+    if (!selectedVisualizationId || !exportJobId) return;
     void runSessionAction(`Downloaded ${relativePath}`, async () => {
       const { blob, filename } = await downloadVisualizationExportFile(
         selectedVisualizationId,
-        exportJob.job_id,
+        exportJobId,
         relativePath,
       );
       saveBlobDownload(blob, filename);
     });
-  }, [exportJob, runSessionAction, selectedVisualizationId]);
+  }, [exportJobId, runSessionAction, selectedVisualizationId]);
 
   const handleDownloadVisualizationScreenshot = useCallback(() => {
     if (!selectedVisualizationId) return;
@@ -1510,24 +2215,66 @@ export function AdminPage3() {
                 <AdminVisualizationSessionPanel
                   visualizationId={selectedVisualizationId}
                   isControllable={isVisualizationControllable(selectedVisualizationQuery.data?.status)}
+                  availableFields={selectedVisualizationQuery.data?.fieldsAvailable ?? []}
                   viewState={{
                     data: sessionViewStateQuery.data,
                     error: sessionViewStateQuery.error,
                     isError: sessionViewStateQuery.isError,
                     isFetching: sessionViewStateQuery.isFetching,
                   }}
+                  latestFrame={{
+                    data: latestFrameQuery.data,
+                    error: latestFrameQuery.error,
+                    isError: latestFrameQuery.isError,
+                    isFetching: latestFrameQuery.isFetching,
+                  }}
+                  timeState={{
+                    data: timeStateQuery.data,
+                    error: timeStateQuery.error,
+                    isError: timeStateQuery.isError,
+                    isFetching: timeStateQuery.isFetching,
+                  }}
+                  exportJobId={exportJobId}
                   exportJob={exportJob}
+                  exportStatusErrorMessage={currentVisualizationExport?.statusErrorMessage ?? null}
+                  exportManifest={{
+                    data: exportManifestQuery.data,
+                    error: exportManifestQuery.error,
+                    isError: exportManifestQuery.isError,
+                    isFetching: exportManifestQuery.isFetching,
+                  }}
                   exportCreate={{
-                    error: createExportMutation.error,
-                    isError: createExportMutation.isError,
-                    isPending: createExportMutation.isPending,
+                    error: exportCreateErrorsById[selectedVisualizationId],
+                    isError: !!exportCreateErrorsById[selectedVisualizationId],
+                    isPending: pendingExportVisualizationIds.has(selectedVisualizationId),
+                  }}
+                  exportCreationIsUncertain={exportCreationIsUncertain}
+                  animationCreate={{
+                    data: animationResultsById[selectedVisualizationId],
+                    error: animationErrorsById[selectedVisualizationId],
+                    isError: !!animationErrorsById[selectedVisualizationId],
+                    isPending: pendingAnimationVisualizationIds.has(selectedVisualizationId),
+                  }}
+                  compositeDownload={{
+                    error: compositeDownloadMutation.error,
+                    isError: compositeDownloadMutation.variables?.visualizationId === selectedVisualizationId
+                      && compositeDownloadMutation.isError,
+                    isPending: compositeDownloadMutation.variables?.visualizationId === selectedVisualizationId
+                      && compositeDownloadMutation.isPending,
                   }}
                   representationForm={representationForm}
                   exportForm={exportForm}
+                  compositeForm={compositeForm}
                   isSessionActionPending={isSessionActionPending}
                   onRefreshSession={handleRefreshSessionOutputs}
                   onRefreshViewState={() => {
                     void sessionViewStateQuery.refetch();
+                  }}
+                  onLoadLatestFrame={() => {
+                    void latestFrameQuery.refetch();
+                  }}
+                  onLoadTimeState={() => {
+                    void timeStateQuery.refetch();
                   }}
                   onApplyRepresentation={handleApplyRepresentation}
                   onApplyCameraPreset={handleApplyCameraPreset}
@@ -1535,9 +2282,14 @@ export function AdminPage3() {
                   onCreateAnimation={handleCreateSessionAnimation}
                   onRepresentationFormChange={setRepresentationForm}
                   onExportFormChange={setExportForm}
+                  onCompositeFormChange={setCompositeForm}
+                  onDownloadComposite={handleDownloadComposite}
                   onCreateExport={handleCreateExport}
+                  onAcknowledgeExportCreation={handleAcknowledgeExportCreation}
                   onRefreshExport={handleRefreshExport}
+                  onLoadExportManifest={handleLoadExportManifest}
                   onCancelExport={handleCancelExport}
+                  onReleaseExport={handleReleaseExport}
                   onDownloadExport={handleDownloadExport}
                   onDownloadExportFile={handleDownloadExportFile}
                 />

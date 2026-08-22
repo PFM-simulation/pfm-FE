@@ -243,8 +243,16 @@ export const buildAdminQueryKeys = {
   ) => ['pfmAdmin', 'results', 'fieldFiles', resultId, fieldName, params] as const,
   visualizationDetail: (visualizationId: string) =>
     ['pfmAdmin', 'visualizations', 'detail', visualizationId] as const,
+  visualizationReadiness: (visualizationId: string) =>
+    ['pfmAdmin', 'visualizations', 'readiness', visualizationId] as const,
   visualizationViewState: (visualizationId: string) =>
     ['pfmAdmin', 'visualizations', 'viewState', visualizationId] as const,
+  visualizationLatest: (visualizationId: string) =>
+    ['pfmAdmin', 'visualizations', 'latest', visualizationId] as const,
+  visualizationTime: (visualizationId: string) =>
+    ['pfmAdmin', 'visualizations', 'time', visualizationId] as const,
+  visualizationExportManifest: (visualizationId: string, exportJobId: string) =>
+    ['pfmAdmin', 'visualizations', 'exports', visualizationId, exportJobId, 'manifest'] as const,
 };
 
 export function getCurrentAccount(): Promise<CurrentAccount> {

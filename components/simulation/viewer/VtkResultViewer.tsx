@@ -164,6 +164,7 @@ type VtkRenderMode = 'points' | 'surface' | 'wireframe';
 type VtkProfileLineStyle = 'solid' | 'dashed' | 'dotted';
 type VtkToolHelpId = 'colorMap' | 'range' | 'probe' | 'profile' | 'stats' | 'time' | 'export';
 
+const DEFAULT_VTK_RENDER_MODE: VtkRenderMode = 'surface';
 const VTK_RENDER_MODE_OPTIONS: Array<{ value: VtkRenderMode; label: string; labelKey: string }> = [
   { value: 'points', label: 'Points', labelKey: 'simulation2.vtk.renderMode.points' },
   { value: 'surface', label: 'Surface', labelKey: 'simulation2.vtk.renderMode.surface' },
@@ -2385,7 +2386,7 @@ export function VtkResultViewer({
   // window.setTimeout 으로 등록하고 window.clearTimeout 으로 해제하므로 브라우저 타이머 id (number).
   const timestepCommitDebounceRef = useRef<number | null>(null);
   const viewerBackgroundColorRef = useRef(DEFAULT_VIEWER_BACKGROUND_COLOR);
-  const selectedRenderModeRef = useRef<VtkRenderMode>('points');
+  const selectedRenderModeRef = useRef<VtkRenderMode>(DEFAULT_VTK_RENDER_MODE);
   const cameraAxisFrameRef = useRef<number | null>(null);
   const scalarBarLayoutRef = useRef(DEFAULT_VTK_COLOR_LEGEND_LAYOUT);
   const [draftTimestep, setDraftTimestep] = useState<number | null>(null);
@@ -2399,7 +2400,7 @@ export function VtkResultViewer({
   const [renderedModel, setRenderedModel] = useState<VtkRectilinearPointCloud | null>(null);
   const [renderedTimestep, setRenderedTimestep] = useState<number | null>(null);
   const [sceneReady, setSceneReady] = useState(false);
-  const [selectedRenderMode, setSelectedRenderMode] = useState<VtkRenderMode>('points');
+  const [selectedRenderMode, setSelectedRenderMode] = useState<VtkRenderMode>(DEFAULT_VTK_RENDER_MODE);
   const [viewerBackgroundColor, setViewerBackgroundColor] = useState(DEFAULT_VIEWER_BACKGROUND_COLOR);
   const [activeToolHelp, setActiveToolHelp] = useState<VtkToolHelpId | null>(null);
   const [selectedColorMapId, setSelectedColorMapId] = useState(DEFAULT_VTK_COLOR_MAP_ID);
@@ -3023,7 +3024,7 @@ export function VtkResultViewer({
         const mapper = runtime.vtkMapper.newInstance();
         const actor = runtime.vtkActor.newInstance();
         actor.setMapper(mapper);
-        applyRenderModeToActor(actor, 'points', null);
+        applyRenderModeToActor(actor, DEFAULT_VTK_RENDER_MODE, null);
 
         const profileLineMapper = runtime.vtkMapper.newInstance();
         const profileLineActor = runtime.vtkActor.newInstance();
