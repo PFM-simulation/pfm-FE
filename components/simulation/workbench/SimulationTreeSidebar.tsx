@@ -81,6 +81,7 @@ interface SimulationTreeSidebarProps {
   optimisticallyDeletingSessionId?: string | null;
   isOptimisticSessionDeletePending?: boolean;
   onSelectSession: (sessionId: string) => void;
+  onSelectJob?: (jobId: string, simulationId: string, sessionId: string) => void;
   onNewSession: () => void;
   onCancelJob: (
     jobId: string,
@@ -252,6 +253,7 @@ function SimulationTreeSidebarContent({
   optimisticallyDeletingSessionId = null,
   isOptimisticSessionDeletePending = false,
   onSelectSession,
+  onSelectJob,
   onNewSession,
   onCancelJob,
   onRenameJob,
@@ -293,12 +295,14 @@ function SimulationTreeSidebarContent({
     terminalReconciliationPendingSimulationIds,
   );
   const previousJobResultRefreshKeyRef = useRef(jobResultRefreshKey);
+  const initialPageOneJobsRequestedRef = useRef(false);
   const isMountedRef = useRef(true);
   jobsBySimulationIdRef.current = jobsBySimulationId;
   currentSimulationIdRef.current = currentSimulationId;
   terminalReconciliationPendingSimulationIdsRef.current =
     terminalReconciliationPendingSimulationIds;
   const {
+    sessions: loadedSessions,
     visible: sessions,
     total: sessionTotal,
     error: sessionError,
@@ -532,6 +536,35 @@ function SimulationTreeSidebarContent({
 
     return request;
   }, []);
+
+  useEffect(() => {
+    if (
+      initialPageOneJobsRequestedRef.current
+      || loadedSessions === null
+      || sessionSafePage !== 1
+    ) return;
+
+    initialPageOneJobsRequestedRef.current = true;
+    const pageOneSimulationIds = Array.from(new Set(
+      loadedSessions.flatMap(session => (
+        session.linkedSimulationId ? [session.linkedSimulationId] : []
+      )),
+    ));
+
+    void Promise.all(pageOneSimulationIds.map((simulationId) => {
+      if (simulationId === currentSimulationId) {
+        return jobs === null ? refreshJobs() : Promise.resolve(null);
+      }
+      return loadJobsForSimulation(simulationId);
+    }));
+  }, [
+    currentSimulationId,
+    jobs,
+    loadedSessions,
+    loadJobsForSimulation,
+    refreshJobs,
+    sessionSafePage,
+  ]);
 
   const cancelJobForSimulation = useCallback(async (
     jobId: string,
@@ -818,7 +851,10 @@ function SimulationTreeSidebarContent({
     if (!willExpand || !node.simulation) return;
     // The selected simulation is always owned by the shared page hook. Starting
     // the Sidebar's non-current loader here would race that hook's mount effect.
-    if (node.simulation.id === currentSimulationId) return;
+    if (node.simulation.id === currentSimulationId) {
+      void refreshJobs();
+      return;
+    }
 
     // Re-expansion is an explicit freshness boundary. Even a cached terminal
     // Job may have been corrected by Result-domain reconciliation while hidden.
@@ -1036,7 +1072,7 @@ function SimulationTreeSidebarContent({
                 || sessionActionsDisabledIds?.has(node.id) === true
                 || isDeletingSession
                 || isRenamingSession;
-              const disableSessionSelect = isSessionActionPending || isEditingSession;
+              const disableSessionSelect = isSessionActionPending;
               const disableRename = isSessionActionPending || !sessionSummary || !!deleteTarget;
               const disableDelete = isSessionActionPending || !sessionSummary || isEditingSession || !!renamingSessionId || isOptimisticSessionDeletePending;
               const rowRenameError = renameError?.sessionId === node.id ? renameError.message : null;
@@ -1118,6 +1154,14 @@ function SimulationTreeSidebarContent({
                           }`}
                           onClick={() => onSelectSession(node.id)}
                           disabled={disableSessionSelect}
+                          title={disableSessionSelect
+                            ? t('simulation2.sidebar.selectionPending')
+                            : t('simulation2.sidebar.selectSession')}
+                          aria-label={`${node.title || t('simulation2.sidebar.untitledSession')}: ${
+                            disableSessionSelect
+                              ? t('simulation2.sidebar.selectionPending')
+                              : t('simulation2.sidebar.selectSession')
+                          }`}
                           aria-current={isActiveSession ? 'true' : undefined}
                         >
                           <span className="min-w-0 flex-1 truncate" title={node.title}>{node.title || t('simulation2.sidebar.untitledSession')}</span>
@@ -1181,6 +1225,7 @@ function SimulationTreeSidebarContent({
                       {node.simulation ? (
                         <SimulationTreeJobs
                           simulation={node.simulation}
+                          sessionId={node.id}
                           currentJobId={currentJobId}
                           jobPage={jobPageBySimulationId[node.simulation.id] ?? 1}
                           jobsLoading={
@@ -1198,6 +1243,7 @@ function SimulationTreeSidebarContent({
                           actionsDisabled={actionsDisabled}
                           onJobPageChange={setJobPage}
                           onCancelJob={cancelJobForSimulation}
+                          onSelectJob={onSelectJob}
                           onRenameJob={onRenameJob ? renameJobForSimulation : undefined}
                         />
                       ) : (
@@ -1248,6 +1294,7 @@ export function SimulationTreeSidebar(props: SimulationTreeSidebarProps) {
 
 function SimulationTreeJobs({
   simulation,
+  sessionId,
   currentJobId,
   jobPage,
   jobsLoading,
@@ -1255,9 +1302,11 @@ function SimulationTreeJobs({
   actionsDisabled,
   onJobPageChange,
   onCancelJob,
+  onSelectJob,
   onRenameJob,
 }: {
   simulation: SimulationNode;
+  sessionId: string;
   currentJobId: string | null;
   jobPage: number;
   jobsLoading: boolean;
@@ -1265,6 +1314,7 @@ function SimulationTreeJobs({
   actionsDisabled: boolean;
   onJobPageChange: (simulationId: string, page: number) => void;
   onCancelJob: (jobId: string, simulationId: string) => void;
+  onSelectJob?: (jobId: string, simulationId: string, sessionId: string) => void;
   onRenameJob?: (jobId: string, title: string, simulationId: string) => Promise<void>;
 }) {
   const { language, t } = useOptionalLanguage();
@@ -1289,10 +1339,12 @@ function SimulationTreeJobs({
             <SimulationTreeJob
               key={job.id}
               job={job}
+              sessionId={sessionId}
               simulationId={simulation.id}
               active={job.id === currentJobId}
               actionsDisabled={actionsDisabled}
               onCancelJob={onCancelJob}
+              onSelectJob={onSelectJob}
               onRenameJob={onRenameJob}
             />
           ))}
@@ -1335,23 +1387,33 @@ function SimulationTreeJobs({
 
 function SimulationTreeJob({
   job,
+  sessionId,
   simulationId,
   active,
   actionsDisabled,
   onCancelJob,
+  onSelectJob,
   onRenameJob,
 }: {
   job: JobNode;
+  sessionId: string;
   simulationId: string;
   active: boolean;
   actionsDisabled: boolean;
   onCancelJob: (jobId: string, simulationId: string) => void;
+  onSelectJob?: (jobId: string, simulationId: string, sessionId: string) => void;
   onRenameJob?: (jobId: string, title: string, simulationId: string) => Promise<void>;
 }) {
   const { t } = useOptionalLanguage();
   const meta = JOB_STATUS_META[job.status];
   const StatusIcon = meta.Icon;
   const canCancel = job.status === 'submitted' || job.status === 'pending' || job.status === 'running';
+  const canSelect = !!onSelectJob && !actionsDisabled;
+  const selectTitle = canSelect
+    ? t('simulation2.sidebar.selectJob')
+    : actionsDisabled
+      ? t('simulation2.sidebar.selectionPending')
+      : t('simulation2.sidebar.selectJobUnavailable');
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(job.title);
   const [isSavingTitle, setIsSavingTitle] = useState(false);
@@ -1460,13 +1522,22 @@ function SimulationTreeJob({
   return (
     <div
       aria-current={active ? 'true' : undefined}
-      className={`relative isolate flex min-h-11 min-w-0 items-center gap-2 overflow-hidden rounded-[var(--pfm-radius-control,0.5rem)] px-2 py-2 text-[13px] transition-colors before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:origin-center before:rounded-r-full before:bg-[var(--pfm-primary,#07539a)] before:transition-transform before:duration-200 before:content-[''] motion-reduce:transition-none motion-reduce:before:transition-none ${
+      className={`relative isolate flex min-h-11 min-w-0 items-center gap-1 overflow-hidden rounded-[var(--pfm-radius-control,0.5rem)] px-1 py-1 text-[13px] transition-colors before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:origin-center before:rounded-r-full before:bg-[var(--pfm-primary,#07539a)] before:transition-transform before:duration-200 before:content-[''] motion-reduce:transition-none motion-reduce:before:transition-none ${
         active ? 'bg-[var(--pfm-primary-soft,#eff6ff)] text-[var(--pfm-primary,#1d4ed8)] before:scale-y-100' : 'text-[var(--pfm-text,#0f172a)] before:scale-y-0'
       }`}
     >
-      <StatusIcon className={`h-3.5 w-3.5 shrink-0 ${meta.className} ${job.status === 'running' ? 'animate-spin motion-reduce:animate-none' : ''}`} />
-      <span className="min-w-0 flex-1 truncate" title={job.title}>{job.title}</span>
-      <StatusBadge label={meta.label} className={meta.className} />
+      <button
+        type="button"
+        className="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-[var(--pfm-radius-control,0.5rem)] px-1 text-left hover:bg-[var(--pfm-surface-subtle,#f8fafc)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--pfm-primary,#07539a)] disabled:cursor-not-allowed disabled:hover:bg-transparent [@media(pointer:coarse)]:min-h-11"
+        disabled={!canSelect}
+        onClick={() => onSelectJob?.(job.id, simulationId, sessionId)}
+        title={selectTitle}
+        aria-label={`${job.title}: ${selectTitle}`}
+      >
+        <StatusIcon className={`h-3.5 w-3.5 shrink-0 ${meta.className} ${job.status === 'running' ? 'animate-spin motion-reduce:animate-none' : ''}`} />
+        <span className="min-w-0 flex-1 truncate" title={job.title}>{job.title}</span>
+        <StatusBadge label={meta.label} className={meta.className} />
+      </button>
       {onRenameJob && (
         <Button
           ref={element => {
@@ -1481,7 +1552,12 @@ function SimulationTreeJob({
           size="icon"
           className="h-9 w-9 shrink-0 text-[var(--pfm-text-muted,#64748b)] hover:text-[var(--pfm-primary,#1d4ed8)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
           disabled={actionsDisabled}
-          title={t('simulation2.sidebar.renameJob')}
+          title={actionsDisabled
+            ? t('simulation2.sidebar.actionPending')
+            : t('simulation2.sidebar.renameJob')}
+          aria-label={actionsDisabled
+            ? t('simulation2.sidebar.actionPending')
+            : t('simulation2.sidebar.renameJob')}
           onClick={startJobRename}
         >
           <Pencil className="h-3 w-3" />
@@ -1494,7 +1570,12 @@ function SimulationTreeJob({
           size="icon"
           className="h-9 w-9 shrink-0 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
           disabled={actionsDisabled}
-          title={t('simulation2.sidebar.cancelJob')}
+          title={actionsDisabled
+            ? t('simulation2.sidebar.actionPending')
+            : t('simulation2.sidebar.cancelJob')}
+          aria-label={actionsDisabled
+            ? t('simulation2.sidebar.actionPending')
+            : t('simulation2.sidebar.cancelJob')}
           onClick={() => onCancelJob(job.id, simulationId)}
         >
           <XCircle className="h-3 w-3 text-[var(--pfm-status-danger,#b23b47)]" />
