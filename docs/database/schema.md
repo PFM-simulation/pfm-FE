@@ -23,7 +23,7 @@
 | Feedback form/column/row | PFM API server | 화면 state/query cache | soft delete는 backend가 수행 |
 | Manual/chat draft | browser `sessionStorage` | Zustand persisted state | 탭 범위이며 server entity가 아님 |
 | VTK content | PFM/Lab result storage | browser memory LRU | localStorage/IndexedDB에 payload를 쓰지 않음 |
-| Language/cache preference | browser localStorage | 작은 JSON/string | 사용자 환경설정 |
+| Language preference | browser localStorage | 작은 string | 사용자 환경설정 |
 
 ## Browser storage schema
 
@@ -176,27 +176,13 @@ canonical `inputName`을 선택 template 또는 같은 version의 live dictionar
 exact `actualInputName`을 결합한 뒤 nullable label과 exact `string|null` 값을
 `params.parameters`에 반영한다.
 
-### `localStorage`: VTK cache preference
-
-#### `pfm.vtk.cache-preferences.v2`
-
-| Field | Type | Required | Default | 범위/설명 |
-| --- | --- | --- | --- | --- |
-| `interval` | integer | 예 | `1` | 1 이상, cache/prefetch timestep 간격 |
-| `multiplier` | integer | 예 | `5` | 0~100, 앞/뒤 window 배수 |
-
-- Window capacity: `multiplier * 2 + 1`
-- Legacy read key: `pfm.vtk.cache-preferences.v1`
-- Legacy `previousSteps`, `nextSteps` 중 큰 값을 multiplier로 migration한다.
-- 실제 VTK response byte는 이 storage에 저장하지 않는다.
-
 ### `localStorage`: `app-language`
 
 | Field | Type | Required | Default | Enum/설명 |
 | --- | --- | --- | --- | --- |
 | value | string | 아니오 | `en` | `en`, `ko`; document language에도 반영 |
 
-## Memory-only cache schema
+## VTK browser cache schema
 
 ### VTK request/content cache
 
@@ -204,13 +190,17 @@ exact `actualInputName`을 결합한 뒤 nullable label과 exact `string|null` �
 | --- | --- |
 | Entry identity | result/field/timestep/`includePieces` 기준; derived field는 전기화학 전위 분석 source(`dohyen` wire key)로 구분 |
 | Entry state | `loading`, `ready`, `error` |
-| Budget trigger | 250 MiB |
-| Cleanup target | 200 MiB |
-| Background warm target | 200 MiB |
-| Eviction | byte 기준 LRU |
-| Persistence | 없음; reload/tab 종료 시 소멸 |
+| Memory budget trigger | 250 MiB |
+| Memory cleanup target | 200 MiB |
+| Persistent store | IndexedDB `pfm-vtk-content-cache`, `contents` object store |
+| Persistent metadata | `metadata/stats`에 byte 합계와 entry 개수 저장 |
+| Persistent budget | 기본 4 GiB; 더 큰 browser quota는 origin 전체 사용량 90%까지 자동 확장 |
+| Eviction | memory만 byte 기준 LRU; IndexedDB entry는 자동 퇴출하지 않음 |
+| Persistence | browser가 지원하면 `navigator.storage.persist()` 요청 |
 
-Cache entry 개수는 용량 판정에 사용하지 않는다. Root와 piece XML의 response byte metadata를 합산한다.
+Root와 piece XML의 response byte metadata를 합산해 용량을 계산한다. 선택 field에서 발견한
+모든 timestep은 자동으로 IndexedDB에 저장하며, browser quota가 4 GiB보다 작으면 origin
+전체 사용량이 추정 quota의 90%를 넘지 않는 범위로 제한한다.
 
 ## 관계와 cardinality
 

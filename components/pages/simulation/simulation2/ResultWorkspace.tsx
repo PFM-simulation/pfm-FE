@@ -6,12 +6,6 @@ import { Eye, Loader2, StopCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ResultExplorerPanel } from '@/components/simulation/results/ResultExplorerPanel';
 import { VtkResultViewer } from '@/components/simulation/viewer/VtkResultViewer';
-import {
-  DEFAULT_VTK_CACHE_PREFERENCES,
-  getVtkCacheMaxMultiplier,
-  normalizeVtkCachePreferences,
-  type VtkCachePreferences,
-} from '@/components/simulation/viewer/vtkCachePreferences';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import {
   clampVisualizationColumnSplitPercent,
@@ -72,9 +66,6 @@ interface ResultWorkspaceProps {
     fieldName: string | null,
   ) => void;
   onVisualizationSplitCapabilitiesChange?: (capabilities: VisualizationSplitCapabilities) => void;
-  vtkCachePreferences?: VtkCachePreferences;
-  onVtkCacheIntervalChange?: (interval: number) => void;
-  onVtkCacheMultiplierChange?: (multiplier: number) => void;
 }
 
 function ResultWorkspaceHeader({
@@ -148,10 +139,6 @@ function ViewerBody({
   preferExternalTools = false,
   showViewerChrome = true,
   fillContainer = false,
-  cachePreferences,
-  cacheMaxMultiplier,
-  onCacheIntervalChange,
-  onCacheMultiplierChange,
 }: {
   resultId: string | null;
   jobStatus: JobStatus | null;
@@ -165,10 +152,6 @@ function ViewerBody({
   preferExternalTools?: boolean;
   showViewerChrome?: boolean;
   fillContainer?: boolean;
-  cachePreferences: VtkCachePreferences;
-  cacheMaxMultiplier: number;
-  onCacheIntervalChange: (interval: number) => void;
-  onCacheMultiplierChange: (multiplier: number) => void;
   onFirstTimestepLoaded?: () => void;
   externalLoadingLabel?: string | null;
   onCurrentTimestepChange?: (timestep: number | null) => void;
@@ -207,10 +190,6 @@ function ViewerBody({
       viewerChromePortalElement={viewerChromePortalElement}
       showViewerChrome={showViewerChrome}
       fillContainer={fillContainer}
-      cachePreferences={cachePreferences}
-      cacheMaxMultiplier={cacheMaxMultiplier}
-      onCacheIntervalChange={onCacheIntervalChange}
-      onCacheMultiplierChange={onCacheMultiplierChange}
     />
   );
 }
@@ -263,9 +242,6 @@ export function ResultWorkspace({
   onVisualizationPaneTimestepRendered,
   onVisualizationPaneLoadingError,
   onVisualizationSplitCapabilitiesChange,
-  vtkCachePreferences = DEFAULT_VTK_CACHE_PREFERENCES,
-  onVtkCacheIntervalChange = () => undefined,
-  onVtkCacheMultiplierChange = () => undefined,
 }: ResultWorkspaceProps) {
   const { t } = useOptionalLanguage();
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
@@ -292,21 +268,6 @@ export function ResultWorkspace({
     selectedVisualizationPane,
   );
   const isSplitMode = visualizationSplitMode !== 'single';
-  const cacheMaxMultiplier = getVtkCacheMaxMultiplier();
-  const effectiveVtkCachePreferences = normalizeVtkCachePreferences(
-    vtkCachePreferences,
-    cacheMaxMultiplier,
-  );
-
-  useEffect(() => {
-    if (vtkCachePreferences.multiplier <= cacheMaxMultiplier) return;
-    onVtkCacheMultiplierChange(cacheMaxMultiplier);
-  }, [
-    cacheMaxMultiplier,
-    onVtkCacheMultiplierChange,
-    vtkCachePreferences.multiplier,
-  ]);
-
   useEffect(() => {
     if (selectedPaneIndex !== selectedVisualizationPane) {
       onSelectedVisualizationPaneChange?.(selectedPaneIndex);
@@ -544,10 +505,6 @@ export function ResultWorkspace({
           }}
           showViewerChrome={!isSplitMode || isSelected}
           fillContainer
-          cachePreferences={effectiveVtkCachePreferences}
-          cacheMaxMultiplier={cacheMaxMultiplier}
-          onCacheIntervalChange={onVtkCacheIntervalChange}
-          onCacheMultiplierChange={onVtkCacheMultiplierChange}
         />
         {isSplitMode && (
           <span className="pointer-events-none absolute left-1/2 top-2 z-30 max-w-[calc(100%-5rem)] -translate-x-1/2 truncate rounded-full border border-white/15 bg-slate-950/70 px-2.5 py-1 text-xs font-medium text-white/90 shadow-sm backdrop-blur">

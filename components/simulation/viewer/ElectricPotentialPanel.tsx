@@ -112,7 +112,7 @@ export function ElectricPotentialPanel({
       onConversionStateChangeRef.current({ ...request, status: 'restore' });
       return;
     }
-    if (requestCache.hasContent(
+    if (await requestCache.hasContentAsync(
       resultId,
       ELECTRIC_POTENTIAL_FIELD,
       timestep,

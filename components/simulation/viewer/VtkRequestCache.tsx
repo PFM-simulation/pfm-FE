@@ -27,6 +27,10 @@ import {
   VTK_CACHE_BROWSER_BYTE_BUDGET,
   VTK_CACHE_BROWSER_CLEANUP_TARGET_BYTES,
 } from './vtkCachePreferences';
+import {
+  VtkIndexedDbCache,
+  VTK_INDEXED_DB_BASE_BUDGET_BYTES,
+} from './VtkIndexedDbCache';
 
 export const VTK_SHARED_CONTENT_CACHE_MAX_BYTES = VTK_CACHE_BROWSER_BYTE_BUDGET;
 export const VTK_SHARED_CONTENT_CACHE_CLEANUP_TARGET_BYTES = VTK_CACHE_BROWSER_CLEANUP_TARGET_BYTES;
@@ -49,6 +53,12 @@ export interface VtkRequestCacheStats {
   maxByteSize: number;
   cleanupTargetByteSize: number;
   entryCount: number;
+  persistentByteSize: number;
+  persistentMaxByteSize: number;
+  persistentEntryCount: number;
+  persistentAvailable: boolean;
+  persistentReady: boolean;
+  persistentCapacityReached: boolean;
   hits: number;
   misses: number;
   prefetchHits: number;
@@ -125,6 +135,10 @@ export class VtkRequestCache {
 
   private readonly contentCache = new Map<string, CachedContent>();
 
+  private readonly persistentContentCache: VtkIndexedDbCache | null;
+
+  private readonly contentPersistWrites = new Map<string, Promise<boolean>>();
+
   private contentCacheBytes = 0;
 
   private cacheHits = 0;
@@ -154,7 +168,11 @@ export class VtkRequestCache {
       Math.max(1, Math.trunc(cleanupTargetBytes)),
     );
     this.dataSource = dataSource;
+    this.persistentContentCache = dataSource === apiVtkResultDataSource
+      ? new VtkIndexedDbCache()
+      : null;
     this.statsSnapshot = this.createStatsSnapshot();
+    this.persistentContentCache?.subscribe(() => this.emitStats());
   }
 
   setMaxContentBytes(maxContentBytes: number) {
@@ -335,12 +353,6 @@ export class VtkRequestCache {
       }
     }
     if (!request) {
-      if (isPrefetch) {
-        this.prefetchCacheMisses += 1;
-      } else {
-        this.cacheMisses += 1;
-      }
-      this.emitStats();
       const controller = new AbortController();
       const requestEpoch = this.requestEpoch;
       const nextRequest: ContentRequest = {
@@ -399,6 +411,32 @@ export class VtkRequestCache {
     return this.contentCache.has(contentKey(resultId, fieldName, timestep, true));
   }
 
+  async hasContentAsync(
+    resultId: string,
+    fieldName: string,
+    timestep: number,
+    includePieces = true,
+  ): Promise<boolean> {
+    if (this.hasContent(resultId, fieldName, timestep, includePieces)) return true;
+    if (!this.persistentContentCache) return false;
+
+    const requestedKey = contentKey(resultId, fieldName, timestep, includePieces);
+    const fullPieceKey = includePieces
+      ? null
+      : contentKey(resultId, fieldName, timestep, true);
+    await this.waitForPersistentWrite(requestedKey);
+    if (await this.persistentContentCache.has(requestedKey)) return true;
+    if (!fullPieceKey) return false;
+
+    await this.waitForPersistentWrite(fullPieceKey);
+    return this.persistentContentCache.has(fullPieceKey);
+  }
+
+  canPersistMoreContent() {
+    const stats = this.persistentContentCache?.getStats();
+    return !!stats?.available && !stats.capacityReached;
+  }
+
   recordDemandHit() {
     this.cacheHits += 1;
     this.emitStats();
@@ -412,10 +450,14 @@ export class VtkRequestCache {
   ) {
     const key = contentKey(resultId, fieldName, timestep, includePieces);
     const cachedContent = this.contentCache.get(key);
-    if (!cachedContent) return;
-
-    this.contentCache.delete(key);
-    this.contentCacheBytes = Math.max(0, this.contentCacheBytes - cachedContent.sizeBytes);
+    if (cachedContent) {
+      this.contentCache.delete(key);
+      this.contentCacheBytes = Math.max(0, this.contentCacheBytes - cachedContent.sizeBytes);
+    }
+    const pendingWrite = this.contentPersistWrites.get(key);
+    void (pendingWrite ?? Promise.resolve()).finally(() => {
+      void this.persistentContentCache?.delete(key);
+    });
     this.emitStats();
   }
 
@@ -441,12 +483,103 @@ export class VtkRequestCache {
     this.emitStats();
   }
 
+  private async loadContent(
+    requestedKey: string,
+    fullPieceKey: string | null,
+    resultId: string,
+    fieldName: string,
+    timestep: number,
+    includePieces: boolean,
+    isPrefetch: boolean,
+    params: GetResultFieldTimestepContentParams,
+    signal: AbortSignal,
+    request: ContentRequest,
+  ): Promise<ResultFieldTimestepContentResponse> {
+    const persistent = await this.getPersistentContent(requestedKey, fullPieceKey);
+    if (persistent) {
+      if (signal.aborted) throw createAbortError();
+      if (isPrefetch) {
+        this.prefetchCacheHits += 1;
+      } else {
+        this.cacheHits += 1;
+      }
+      this.storeContentInMemory(persistent.key, persistent.data);
+      this.emitStats();
+      return persistent.data;
+    }
+
+    if (isPrefetch) {
+      this.prefetchCacheMisses += 1;
+    } else {
+      this.cacheMisses += 1;
+    }
+    this.emitStats();
+
+    const data = await (
+      this.dataSource === apiVtkResultDataSource && isElectricPotentialField(fieldName)
+        ? loadElectricPotentialContent(resultId, timestep, {
+          includePieces: true,
+          priority: params.priority,
+          signal,
+        })
+        : this.dataSource.getContent(resultId, fieldName, timestep, {
+          includePieces,
+          priority: params.priority,
+          signal,
+        })
+    );
+    if (!request.cancelled) this.storeContent(requestedKey, data);
+    return data;
+  }
+
+  private async getPersistentContent(
+    requestedKey: string,
+    fullPieceKey: string | null,
+  ): Promise<{ key: string; data: ResultFieldTimestepContentResponse } | null> {
+    if (!this.persistentContentCache) return null;
+
+    await this.waitForPersistentWrite(requestedKey);
+    const requested = await this.persistentContentCache.get(requestedKey);
+    if (requested) return { key: requestedKey, data: requested };
+    if (!fullPieceKey) return null;
+
+    await this.waitForPersistentWrite(fullPieceKey);
+    const fullPiece = await this.persistentContentCache.get(fullPieceKey);
+    return fullPiece ? { key: fullPieceKey, data: fullPiece } : null;
+  }
+
+  private async waitForPersistentWrite(key: string): Promise<void> {
+    try {
+      await this.contentPersistWrites.get(key);
+    } catch {
+      // A failed persistent write falls through to the normal IndexedDB/network lookup.
+    }
+  }
+
   private storeContent(key: string, data: ResultFieldTimestepContentResponse) {
+    const sizeBytes = getVtkContentByteSize(data);
+    this.storeContentInMemory(key, data, sizeBytes);
+
+    if (this.persistentContentCache) {
+      const write = this.persistentContentCache.put(key, data, sizeBytes);
+      this.contentPersistWrites.set(key, write);
+      void write.finally(() => {
+        if (this.contentPersistWrites.get(key) === write) {
+          this.contentPersistWrites.delete(key);
+        }
+      });
+    }
+  }
+
+  private storeContentInMemory(
+    key: string,
+    data: ResultFieldTimestepContentResponse,
+    sizeBytes = getVtkContentByteSize(data),
+  ) {
     const previous = this.contentCache.get(key);
     if (previous) {
       this.contentCacheBytes -= previous.sizeBytes;
     }
-    const sizeBytes = getVtkContentByteSize(data);
     this.contentCache.delete(key);
     this.contentCache.set(key, { data, sizeBytes });
     this.contentCacheBytes += sizeBytes;
@@ -472,11 +605,19 @@ export class VtkRequestCache {
   }
 
   private createStatsSnapshot(): VtkRequestCacheStats {
+    const persistentStats = this.persistentContentCache?.getStats();
     return {
       byteSize: this.contentCacheBytes,
       maxByteSize: this.maxContentBytes,
       cleanupTargetByteSize: this.cleanupTargetBytes,
       entryCount: this.contentCache.size,
+      persistentByteSize: persistentStats?.byteSize ?? 0,
+      persistentMaxByteSize: persistentStats?.maxByteSize
+        ?? VTK_INDEXED_DB_BASE_BUDGET_BYTES,
+      persistentEntryCount: persistentStats?.entryCount ?? 0,
+      persistentAvailable: persistentStats?.available ?? false,
+      persistentReady: persistentStats?.ready ?? false,
+      persistentCapacityReached: persistentStats?.capacityReached ?? false,
       hits: this.cacheHits,
       misses: this.cacheMisses,
       prefetchHits: this.prefetchCacheHits,

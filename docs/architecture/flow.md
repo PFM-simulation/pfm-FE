@@ -278,9 +278,9 @@
 6. current timestep content를 `includePieces` 조건과 함께 요청한다.
 7. 응답의 root content와 `piece_files`, `total_piece_files`, encoding/media metadata를 검증한다.
 8. root `.pvtr`와 포함된 piece `.vtr` content를 vtk.js model로 변환한다.
-9. shared request cache와 timestep window에 저장하고 주변 timestep을 preference에 따라 prefetch한다.
+9. shared memory request cache와 IndexedDB에 저장하고, catalog의 나머지 timestep도 background에서 자동 저장한다.
 10. viewer가 field, timestep, colormap, camera, representation과 분석 도구를 렌더한다.
-11. cache가 250 MiB에 도달하면 LRU를 200 MiB 목표까지 정리한다.
+11. memory hot set이 250 MiB에 도달하면 LRU를 200 MiB까지 정리하되 IndexedDB entry는 유지한다. Persistent cache는 기본 4 GiB에서 browser origin quota의 90%까지 자동 확장한다.
 12. 결과 개요 우측 sidebar는 중복된 상단 결과 header를 렌더링하지 않는다. 메타데이터와 action 다음의 마지막 `JobLogContextPanel`은 선택 Result의 Job을 우선하고, 선택 Result가 없으면 현재 workflow Job, 이어서 현재 simulation의 최신 Job을 대상으로 삼는다.
 13. 사용자가 workbench refresh 버튼을 누를 때만 `GET /jobs/{jobId}/log?lines=100`을 한 번 호출한다. 탭이나 Result/Job이 바뀌면 진행 중 요청을 중단하고 이전 로그 상태를 비운다.
 
@@ -291,7 +291,7 @@
 - Error state: 준비 UI는 `creating|initializing|retrying|uncertain|failed`를 구분하고 확인 횟수와 최근 안전 오류를 표시한다. Viewer load 실패 시 마지막 정상 model을 유지하고 실패 overlay/toast를 표시한다. Job 로그의 HTTP 오류와 HTTP 200 파일 읽기 실패 variant는 정상 로그와 구분한다.
 - Permission: result owner/admin backend 규칙.
 - Retry/recovery: visualization create 결과가 불확실하면 marker와 명시적 재연결 action을 표시하고 같은 Result 탭 체류 중에는 POST를 반복하지 않는다. Result 탭을 나갔다가 다시 들어오는 행위는 새 사용자 진입으로 처리하며 backend의 기존 mapping 재사용 계약을 통해 준비를 다시 시도할 수 있다. 준비 중 취소는 실제 HTTP 요청을 abort하고 생성된 public session을 DELETE한다. 생성 응답 전 취소·로그아웃·세션 전환처럼 create request가 중단되면 불확실 marker를 보존한다. Public ID를 받은 뒤 Refresh의 일시적 upstream 오류는 `retrying`으로 표시하고 Result 탭 하위 mode와 무관하게 다음 3초 주기에 재시도한다. Viewer는 사용자의 timestep 재선택/새로고침과 cache request로 재시도하고, Job 로그는 workbench refresh 버튼으로만 다시 요청한다.
-- Side effects: server visualization session을 생성하고 viewer 닫기에는 DELETE, 화면/session 전환에는 keepalive cleanup을 사용한다. VTK payload와 최신 로그 tail은 browser memory에서만 유지하며 localStorage에 저장하지 않는다.
+- Side effects: server visualization session을 생성하고 viewer 닫기에는 DELETE, 화면/session 전환에는 keepalive cleanup을 사용한다. VTK payload는 IndexedDB에 유지하며 최신 로그 tail은 browser memory에서만 유지한다.
 - Related API: visualization create/refresh/delete, result detail/fields/files/timesteps/content/download, Job log
 
 ## 11. 전기화학 전위 파생 분석
