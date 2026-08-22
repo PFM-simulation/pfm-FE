@@ -11,8 +11,9 @@
 | Form state | 각 form/component | 사용자 입력 | 기능별 | login, CMS edit, run review |
 | Auth token state | `authTokenStorage` | `sessionStorage` | 탭 session | access/refresh token |
 | Recoverable draft | Zustand stores | browser storage | 예 | chat/parameter draft, uncertain create marker |
-| Viewer cache | VTK hooks/providers | browser memory | 아니오 | timestep XML, parsed model, load status |
-| User preference | provider/hook | `localStorage` | 예 | language, VTK cache interval/multiplier |
+| Viewer hot cache | VTK hooks/providers | browser memory | 아니오 | timestep XML, parsed model, load status |
+| Viewer persistent cache | `VtkIndexedDbCache` | IndexedDB | 예 | 한번 내려받은 timestep XML |
+| User preference | provider/hook | `localStorage` | 예 | language |
 
 UI는 backend resource status를 임의로 확정하지 않는다. create/update response 또는 후속 조회가 성공했을 때만 server state를 갱신한다.
 
@@ -260,12 +261,11 @@ refresh key를 증가시켜 최신 Simulation 상세 반영과 함께 renderer�
 
 - pane별 현재 timestep은 `Simulation2Page`가 소유하며, 동일 result viewer가 재마운트되면 저장된 값을 초기 선택으로 복원한다.
 - field 변경과 metadata polling 중에도 현재 값이 catalog에 있으면 유지하고, 새 result이거나 값이 유효하지 않을 때만 첫 timestep을 선택한다.
-- preference key: `pfm.vtk.cache-preferences.v2`
-- legacy key `v1`을 읽어 `previousSteps`/`nextSteps`를 multiplier로 변환
-- interval: 정수 1 이상
-- multiplier: 정수 0~100, 기본 5
-- window capacity: `multiplier * 2 + 1`
-- request payload cache: memory only, 250 MiB에서 cleanup, 200 MiB까지 축소
+- 렌더링용 in-memory window는 고정 정책이며 사용자가 cache 범위를 선택하지 않는다.
+- request payload의 hot set은 250 MiB memory LRU에서 200 MiB까지 정리한다.
+- 한 번 내려받은 timestep은 IndexedDB에 고정 저장하고 reload 이후 요청도 IndexedDB를 먼저 조회한다.
+- 선택 field의 metadata에서 새 timestep을 발견하면 background에서 전체 catalog를 자동 저장한다.
+- persistent budget은 기본 4 GiB이고, browser storage estimate가 더 크면 origin quota의 90%까지 확장한다.
 - failed current timestep은 이전 정상 frame을 유지하며 entry만 `error`로 기록
 
 ## Validation 책임

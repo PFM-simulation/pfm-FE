@@ -13,7 +13,6 @@ import {
   type VtkRequestCacheStats,
 } from './VtkRequestCache';
 import {
-  VTK_CACHE_BACKGROUND_WARM_TARGET_BYTES,
   VTK_CACHE_DEFAULT_MULTIPLIER,
   normalizeVtkCacheMultiplier,
 } from './vtkCachePreferences';
@@ -84,6 +83,11 @@ function uniqueSortedTimesteps(timesteps: number[]): number[] {
   return Array.from(new Set(timesteps))
     .filter(timestep => Number.isFinite(timestep))
     .sort((a, b) => a - b);
+}
+
+function areTimestepArraysEqual(left: number[], right: number[]): boolean {
+  return left.length === right.length
+    && left.every((timestep, index) => timestep === right[index]);
 }
 
 function normalizeTotalTimesteps(totalTimesteps: number | null | undefined): number {
@@ -459,7 +463,9 @@ export function useVtkTimestepCache({
         ? uniqueSortedTimesteps([...receivedTimesteps, nextCurrentTimestep])
         : receivedTimesteps;
 
-      setTimesteps(nextTimesteps);
+      setTimesteps(previous => (
+        areTimestepArraysEqual(previous, nextTimesteps) ? previous : nextTimesteps
+      ));
       setTotalTimesteps(nextTotalTimesteps);
       setFirstTimestep(nextTimesteps.length > 0 ? nextTimesteps[0] : null);
       setLastTimestep(nextTimesteps.length > 0 ? nextTimesteps[nextTimesteps.length - 1] : null);
@@ -772,7 +778,7 @@ export function useVtkTimestepCache({
       || currentTimestep === null
       || currentEntry?.status !== 'ready'
       || metadataPending
-      || requestCacheStats.byteSize >= VTK_CACHE_BACKGROUND_WARM_TARGET_BYTES
+      || !requestCache.canPersistMoreContent()
       || (typeof document !== 'undefined' && document.visibilityState === 'hidden')
     ) {
       return undefined;
@@ -784,10 +790,7 @@ export function useVtkTimestepCache({
 
     const warmAdjacentTimesteps = async () => {
       for (const timestep of candidates) {
-        if (
-          cancelled
-          || requestCache.getStats().byteSize >= VTK_CACHE_BACKGROUND_WARM_TARGET_BYTES
-        ) {
+        if (cancelled || !requestCache.canPersistMoreContent()) {
           break;
         }
         if (requestCache.hasContent(resultId, fieldName, timestep, true)) continue;
@@ -802,7 +805,7 @@ export function useVtkTimestepCache({
           });
         } catch {
           if (!controller.signal.aborted) {
-            // Background warming is best-effort. Demand loading owns user-facing errors.
+            // Persistent warming is best-effort. Demand loading owns user-facing errors.
             continue;
           }
         } finally {
@@ -825,7 +828,6 @@ export function useVtkTimestepCache({
     fieldName,
     metadataPending,
     requestCache,
-    requestCacheStats.byteSize,
     resultId,
     timesteps,
   ]);
