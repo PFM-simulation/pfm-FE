@@ -115,11 +115,22 @@ const FEEDBACK_FORM_MAX_PAGE_SIZE = 100;
 const FEEDBACK_FORM_MAX_TRAVERSED_PAGES = 50;
 
 export const buildFeedbackFormQueryKeys = {
-  root: ['pfmFeedbackForms'] as const,
-  forms: (params: ListFeedbackFormsParams = {}) => ['pfmFeedbackForms', 'forms', params] as const,
-  form: (formId: string) => ['pfmFeedbackForms', 'form', formId] as const,
+  root: ['pfm', 'v2', 'feedbackForms'] as const,
+  formsRoot: () => ['pfm', 'v2', 'feedbackForms', 'list'] as const,
+  forms: (params: ListFeedbackFormsParams = {}) =>
+    ['pfm', 'v2', 'feedbackForms', 'list', 'page', params] as const,
+  allForms: () => ['pfm', 'v2', 'feedbackForms', 'list', 'all'] as const,
+  formRoot: (formId: string) => ['pfm', 'v2', 'feedbackForms', formId] as const,
+  form: (formId: string) => ['pfm', 'v2', 'feedbackForms', formId, 'detail'] as const,
+  rowsRoot: (formId: string) => ['pfm', 'v2', 'feedbackForms', formId, 'rows'] as const,
   rows: (formId: string, params: ListFeedbackFormRowsParams = {}) =>
-    ['pfmFeedbackForms', 'rows', formId, params] as const,
+    ['pfm', 'v2', 'feedbackForms', formId, 'rows', 'page', params] as const,
+  allRows: (
+    formId: string,
+    params: Pick<ListFeedbackFormRowsParams, 'jobId' | 'authorUserId'> = {},
+  ) => ['pfm', 'v2', 'feedbackForms', formId, 'rows', 'all', params] as const,
+  row: (formId: string, rowId: string) =>
+    ['pfm', 'v2', 'feedbackForms', formId, 'rows', rowId] as const,
 };
 
 export function canUseFeedbackFeature(role: string | null | undefined): role is FeedbackRole {

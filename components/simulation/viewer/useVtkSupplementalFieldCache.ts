@@ -10,10 +10,20 @@ import { useVtkRequestCache } from './VtkRequestCache';
 
 export const VTK_SUPPLEMENTAL_FIELD_MAX_IN_FLIGHT_REQUESTS = 6;
 
+interface VtkSupplementalFieldIdentity {
+  resultId: string;
+  fieldName: string;
+  timestep: number;
+}
+
 export type VtkSupplementalFieldCacheEntry =
-  | { status: 'loading' }
-  | { status: 'ready'; data: ResultFieldTimestepContentResponse }
-  | { status: 'error'; error: unknown };
+  | { status: 'loading'; identity: VtkSupplementalFieldIdentity }
+  | {
+    status: 'ready';
+    identity: VtkSupplementalFieldIdentity;
+    data: ResultFieldTimestepContentResponse;
+  }
+  | { status: 'error'; identity: VtkSupplementalFieldIdentity; error: unknown };
 
 type InFlightFieldRequest = {
   controller: AbortController;
@@ -36,6 +46,7 @@ export interface UseVtkSupplementalFieldCacheResult {
   contentError: unknown | null;
   loadingKeys: string[];
   readyContents: Array<{ fieldName: string; timestep: number; data: ResultFieldTimestepContentResponse }>;
+  retryCurrentTimestep: () => void;
   resetCache: () => void;
 }
 
@@ -56,6 +67,19 @@ function cacheKey(fieldName: string, timestep: number): string {
 function splitCacheKey(key: string): { fieldName: string; timestep: number } {
   const [fieldName, timestep] = key.split('\u0000');
   return { fieldName, timestep: Number(timestep) };
+}
+
+function isMatchingIdentity(
+  entry: VtkSupplementalFieldCacheEntry | null | undefined,
+  resultId: string | null,
+  fieldName: string,
+  timestep: number,
+): entry is VtkSupplementalFieldCacheEntry {
+  return !!entry
+    && resultId !== null
+    && entry.identity.resultId === resultId
+    && entry.identity.fieldName === fieldName
+    && entry.identity.timestep === timestep;
 }
 
 function sortTimestepsByCurrent(timesteps: number[], currentTimestep: number | null): number[] {
@@ -79,20 +103,27 @@ export function useVtkSupplementalFieldCache({
   const normalizedFieldNames = useMemo(() => uniqueFieldNames(fieldNames), [fieldNames]);
   const normalizedTimesteps = useMemo(() => uniqueSortedTimesteps(timesteps), [timesteps]);
   const [cache, setCache] = useState<Record<string, VtkSupplementalFieldCacheEntry>>({});
-  const [contentError, setContentError] = useState<unknown | null>(null);
   const inFlightRequestsRef = useRef<Map<string, InFlightFieldRequest>>(new Map());
   const resourceVersionRef = useRef(0);
   const canLoad = enabled && !!resultId && normalizedFieldNames.length > 0 && normalizedTimesteps.length > 0;
   const fieldNamesKey = normalizedFieldNames.join('\u0001');
   const timestepsKey = normalizedTimesteps.join(',');
 
-  const resetCache = useCallback(() => {
+  const abortInFlightRequests = useCallback(() => {
     inFlightRequestsRef.current.forEach(request => request.controller.abort());
     inFlightRequestsRef.current.clear();
+  }, []);
+
+  const resetCache = useCallback(() => {
+    abortInFlightRequests();
     resourceVersionRef.current += 1;
     setCache({});
-    setContentError(null);
-  }, []);
+  }, [abortInFlightRequests]);
+
+  useEffect(() => () => {
+    resourceVersionRef.current += 1;
+    abortInFlightRequests();
+  }, [abortInFlightRequests]);
 
   useEffect(() => {
     resetCache();
@@ -114,7 +145,11 @@ export function useVtkSupplementalFieldCache({
     setCache(previousCache => {
       const nextCache: Record<string, VtkSupplementalFieldCacheEntry> = {};
       Object.entries(previousCache).forEach(([key, entry]) => {
-        if (allowedKeys.has(key)) nextCache[key] = entry;
+        const { fieldName, timestep } = splitCacheKey(key);
+        if (
+          allowedKeys.has(key)
+          && isMatchingIdentity(entry, resultId, fieldName, timestep)
+        ) nextCache[key] = entry;
       });
       return Object.keys(nextCache).length === Object.keys(previousCache).length
         ? previousCache
@@ -134,7 +169,7 @@ export function useVtkSupplementalFieldCache({
     orderedTimesteps.forEach(timestep => {
       normalizedFieldNames.forEach(fieldName => {
         const key = cacheKey(fieldName, timestep);
-        if (cache[key]) return;
+        if (isMatchingIdentity(cache[key], resultId, fieldName, timestep)) return;
         if (inFlightRequestsRef.current.has(key)) return;
         missingKeys.push(key);
       });
@@ -150,7 +185,11 @@ export function useVtkSupplementalFieldCache({
     setCache(previousCache => {
       const nextCache = { ...previousCache };
       keysToFetch.forEach(key => {
-        nextCache[key] = { status: 'loading' };
+        const { fieldName, timestep } = splitCacheKey(key);
+        nextCache[key] = {
+          status: 'loading',
+          identity: { resultId, fieldName, timestep },
+        };
       });
       return nextCache;
     });
@@ -159,6 +198,7 @@ export function useVtkSupplementalFieldCache({
       const { fieldName, timestep } = splitCacheKey(key);
       const controller = new AbortController();
       const resourceVersion = resourceVersionRef.current;
+      const identity: VtkSupplementalFieldIdentity = { resultId, fieldName, timestep };
       inFlightRequestsRef.current.set(key, { controller, resourceVersion });
 
       void requestCache.getContent(resultId, fieldName, timestep, {
@@ -169,17 +209,16 @@ export function useVtkSupplementalFieldCache({
           if (resourceVersion !== resourceVersionRef.current) return;
           setCache(previousCache => ({
             ...previousCache,
-            [key]: { status: 'ready', data },
+            [key]: { status: 'ready', identity, data },
           }));
         })
         .catch(error => {
           if (controller.signal.aborted) return;
           if (resourceVersion !== resourceVersionRef.current) return;
 
-          setContentError(error);
           setCache(previousCache => ({
             ...previousCache,
-            [key]: { status: 'error', error },
+            [key]: { status: 'error', identity, error },
           }));
         })
         .finally(() => {
@@ -205,31 +244,103 @@ export function useVtkSupplementalFieldCache({
   const getContent = useCallback((fieldName: string, timestep: number | null) => {
     if (timestep === null) return null;
     const entry = cache[cacheKey(fieldName, timestep)];
-    return entry?.status === 'ready' ? entry.data : null;
-  }, [cache]);
+    return entry?.status === 'ready'
+      && isMatchingIdentity(entry, resultId, fieldName, timestep)
+      ? entry.data
+      : null;
+  }, [cache, resultId]);
 
   const hasReadyContent = useCallback((fieldName: string, timestep: number | null) => {
     if (timestep === null) return false;
-    return cache[cacheKey(fieldName, timestep)]?.status === 'ready';
-  }, [cache]);
+    const entry = cache[cacheKey(fieldName, timestep)];
+    return entry?.status === 'ready'
+      && isMatchingIdentity(entry, resultId, fieldName, timestep);
+  }, [cache, resultId]);
+
+  const retryCurrentTimestep = useCallback(() => {
+    if (!resultId || currentTimestep === null) return;
+
+    const retryKeys = normalizedFieldNames
+      .map(fieldName => cacheKey(fieldName, currentTimestep))
+      .filter(key => {
+        const entry = cache[key];
+        const { fieldName, timestep } = splitCacheKey(key);
+        return entry?.status === 'error'
+          && isMatchingIdentity(entry, resultId, fieldName, timestep);
+      });
+    if (retryKeys.length === 0) return;
+
+    const retryKeySet = new Set(retryKeys);
+    const requestsToAbortCount = Math.max(
+      0,
+      inFlightRequestsRef.current.size + retryKeys.length - Math.max(1, maxInFlightRequests),
+    );
+    const abortedKeys: string[] = [];
+    Array.from(inFlightRequestsRef.current.entries())
+      .filter(([key]) => splitCacheKey(key).timestep !== currentTimestep)
+      .slice(0, requestsToAbortCount)
+      .forEach(([key, request]) => {
+        request.controller.abort();
+        inFlightRequestsRef.current.delete(key);
+        abortedKeys.push(key);
+      });
+
+    retryKeys.forEach(key => {
+      const { fieldName, timestep } = splitCacheKey(key);
+      requestCache.invalidateContent(resultId, fieldName, timestep, true);
+    });
+    setCache(previousCache => {
+      const nextCache = { ...previousCache };
+      retryKeySet.forEach(key => {
+        const entry = nextCache[key];
+        const { fieldName, timestep } = splitCacheKey(key);
+        if (
+          entry?.status === 'error'
+          && isMatchingIdentity(entry, resultId, fieldName, timestep)
+        ) delete nextCache[key];
+      });
+      abortedKeys.forEach(key => {
+        if (nextCache[key]?.status === 'loading') delete nextCache[key];
+      });
+      return nextCache;
+    });
+  }, [cache, currentTimestep, maxInFlightRequests, normalizedFieldNames, requestCache, resultId]);
+
+  const contentError = useMemo(() => {
+    if (!resultId || currentTimestep === null) return null;
+
+    for (const fieldName of normalizedFieldNames) {
+      const entry = cache[cacheKey(fieldName, currentTimestep)];
+      if (
+        entry?.status === 'error'
+        && isMatchingIdentity(entry, resultId, fieldName, currentTimestep)
+      ) return entry.error;
+    }
+    return null;
+  }, [cache, currentTimestep, normalizedFieldNames, resultId]);
 
   const loadingKeys = useMemo(
     () => Object.entries(cache)
-      .filter(([, entry]) => entry.status === 'loading')
+      .filter(([key, entry]) => {
+        if (entry.status !== 'loading') return false;
+        const { fieldName, timestep } = splitCacheKey(key);
+        return isMatchingIdentity(entry, resultId, fieldName, timestep);
+      })
       .map(([key]) => key),
-    [cache],
+    [cache, resultId],
   );
   const readyContents = useMemo(
     () => Object.entries(cache)
       .map(([key, entry]) => {
         if (entry.status !== 'ready') return null;
         const { fieldName, timestep } = splitCacheKey(key);
+        if (!isMatchingIdentity(entry, resultId, fieldName, timestep)) return null;
         return { fieldName, timestep, data: entry.data };
       })
       .filter((entry): entry is { fieldName: string; timestep: number; data: ResultFieldTimestepContentResponse } => (
         entry !== null
       )),
-    [cache],
+    [cache, resultId],
   );
 
   return {
@@ -239,6 +350,7 @@ export function useVtkSupplementalFieldCache({
     contentError,
     loadingKeys,
     readyContents,
+    retryCurrentTimestep,
     resetCache,
   };
 }

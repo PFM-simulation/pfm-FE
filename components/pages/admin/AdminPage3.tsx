@@ -49,6 +49,8 @@ import {
   isActiveJobStatus,
 } from '@/components/pages/admin/adminPolling';
 import {
+  readAdminSimulationResultsSnapshot,
+  reconcileAdminTerminalJob,
   useCancelAdminJobMutation,
   useSyncAdminJobMutation,
 } from '@/components/pages/admin/adminJobMutations';
@@ -88,6 +90,7 @@ import { AdminPage2 } from '@/components/pages/admin/AdminPage2';
 import { AdminCmsAssetsPanel } from '@/components/pages/admin/AdminCmsAssetsPanel';
 import { FeedbackSheetPage } from '@/components/pages/simulation/feedback/FeedbackSheetPage';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
+import { useAuthSession } from '@/components/providers/AuthSessionProvider';
 import {
   cancelVisualizationExport,
   controlVisualizationTime,
@@ -126,6 +129,7 @@ import {
   AdminUser,
   InputPreview,
   JobDetail,
+  type JobStatus,
   JobSummary,
   UpdateVisualizationBody,
   VisualizationDetail,
@@ -135,7 +139,6 @@ import {
   closeVisualization,
   createVisualization,
   downloadResultFile,
-  getCurrentAccount,
   getSimulation,
   getSimulationInputPreview,
   getJob,
@@ -249,6 +252,7 @@ const DEFAULT_COMPOSITE_FORM: VisualizationCompositeFormValues = {
 };
 
 const CACHE_ONLY_SYNC = { sync: false } as const;
+const LAB_SYNC = { sync: true } as const;
 const DEFAULT_FIELD_FILE_FILTERS: FieldFileFilterState = {
   page: '1',
   size: '100',
@@ -278,6 +282,30 @@ const DEFAULT_SCREENSHOT_FORM: ScreenshotFormState = {
   height: '',
   transparent: false,
 };
+const ADMIN_MUTABLE_QUERY_OPTIONS = {
+  staleTime: 0,
+  refetchOnWindowFocus: true,
+} as const;
+const ADMIN_RESULT_MATERIALIZATION_INITIAL_DELAY_MS = 3_000;
+const ADMIN_RESULT_MATERIALIZATION_MAX_DELAY_MS = 30_000;
+const ADMIN_RESULT_MATERIALIZATION_MAX_ATTEMPTS = 8;
+const ADMIN_RESULT_MATERIALIZATION_MAX_DURATION_MS = 180_000;
+
+interface AdminResultMaterializationTracker {
+  simulationId: string;
+  jobId: string;
+  status: JobStatus;
+  needsConvergence: boolean;
+  snapshotKey: string;
+  attempt: number;
+  startedAt: number;
+  timeoutId: ReturnType<typeof setTimeout> | null;
+  inFlight: boolean;
+}
+
+function getAdminResultMaterializationKey(simulationId: string, jobId: string) {
+  return JSON.stringify([simulationId, jobId]);
+}
 
 function isApiError(error: unknown): error is ApiError {
   return error instanceof ApiError || (
@@ -291,6 +319,11 @@ function isApiError(error: unknown): error is ApiError {
 export function AdminPage3() {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const {
+    status: authSessionStatus,
+    user: authUser,
+    retry: retryAuthSession,
+  } = useAuthSession();
   const refreshVisualizationViewStateCache = useCallback((visualizationId: string) => {
     const queryKey = buildAdminQueryKeys.visualizationViewState(visualizationId);
     void (async () => {
@@ -298,6 +331,21 @@ export function AdminPage3() {
       await queryClient.fetchQuery({
         queryKey,
         queryFn: () => getVisualizationViewState(visualizationId),
+        staleTime: 0,
+      });
+    })().catch(() => undefined);
+  }, [queryClient]);
+  const refreshVisualizationTimeCache = useCallback((visualizationId: string) => {
+    const queryKey = buildAdminQueryKeys.visualizationTime(visualizationId);
+    const hasCachedData = queryClient.getQueryData(queryKey) !== undefined;
+    const hasInFlightRead = queryClient.isFetching({ queryKey, exact: true }) > 0;
+    if (!hasCachedData && !hasInFlightRead) return;
+
+    void (async () => {
+      await queryClient.cancelQueries({ queryKey, exact: true });
+      await queryClient.fetchQuery({
+        queryKey,
+        queryFn: () => getVisualizationTime(visualizationId),
         staleTime: 0,
       });
     })().catch(() => undefined);
@@ -398,7 +446,28 @@ export function AdminPage3() {
   const [visualizationReadinessTargetId, setVisualizationReadinessTargetId] = useState<string | null>(null);
   const [visualizationReadinessGeneration, setVisualizationReadinessGeneration] = useState(0);
   const previousSimulationIdRef = useRef(selectedSimulationId);
+  const selectedResultIdRef = useRef(selectedResultId);
+  const pendingSelectedResultIdRef = useRef<string | null>(null);
   const selectedVisualizationIdRef = useRef(selectedVisualizationId);
+  const reconciledTerminalJobsRef = useRef(new Set<string>());
+  const resultMaterializationTrackersRef = useRef(
+    new Map<string, AdminResultMaterializationTracker>(),
+  );
+  const checkResultMaterializationRef = useRef<(trackerKey: string) => Promise<void>>(
+    async () => undefined,
+  );
+  const selectedSimulationIdentityRef = useRef(selectedSimulationId);
+
+  useEffect(() => {
+    const pendingResultId = pendingSelectedResultIdRef.current;
+    if (pendingResultId !== null && pendingResultId !== selectedResultId) {
+      return;
+    }
+
+    pendingSelectedResultIdRef.current = null;
+    selectedResultIdRef.current = selectedResultId;
+  }, [selectedResultId]);
+
   const inMemoryVisualizationExport = selectedVisualizationId
     ? visualizationExportsById[selectedVisualizationId] ?? null
     : null;
@@ -423,6 +492,34 @@ export function AdminPage3() {
   useEffect(() => {
     cleanupExpiredDrafts();
   }, [cleanupExpiredDrafts]);
+
+  const stopResultMaterializationTracking = useCallback((trackerKey: string) => {
+    const tracker = resultMaterializationTrackersRef.current.get(trackerKey);
+    if (!tracker) return;
+    if (tracker.timeoutId !== null) clearTimeout(tracker.timeoutId);
+    resultMaterializationTrackersRef.current.delete(trackerKey);
+  }, []);
+
+  useEffect(() => {
+    selectedSimulationIdentityRef.current = selectedSimulationId;
+    resultMaterializationTrackersRef.current.forEach((tracker, trackerKey) => {
+      if (tracker.simulationId !== selectedSimulationId) {
+        stopResultMaterializationTracking(trackerKey);
+      }
+    });
+    reconciledTerminalJobsRef.current.clear();
+  }, [selectedSimulationId, stopResultMaterializationTracking]);
+
+  useEffect(() => () => {
+    // Prevent an already-started terminal reconciliation from re-arming a
+    // tracker after this page has unmounted.
+    selectedSimulationIdentityRef.current = '';
+    resultMaterializationTrackersRef.current.forEach((tracker) => {
+      if (tracker.timeoutId !== null) clearTimeout(tracker.timeoutId);
+    });
+    resultMaterializationTrackersRef.current.clear();
+    reconciledTerminalJobsRef.current.clear();
+  }, []);
 
   /**
    * 같은 Result의 기존 시각화 매핑이 재사용되더라도 이전 ready 캐시와 분리된
@@ -452,13 +549,11 @@ export function AdminPage3() {
     [simulationStatus, ownerUserId, requestPage, requestSize],
   );
 
-  const meQuery = useQuery({
-    queryKey: buildAdminQueryKeys.authMe(),
-    queryFn: getCurrentAccount,
-  });
-
   const canUseAdmin =
-    meQuery.data?.role === 'admin' && meQuery.data?.status === 'active';
+    authSessionStatus === 'authenticated'
+    && authUser?.role === 'admin'
+    && authUser.status === 'active'
+    && authUser.emailVerified;
   const nodeMonitoringQueries = useNodeMonitoringQueries(canUseAdmin && activeTab === 'overview');
   const labHealthCheck = useLabHealthCheck();
   const { refetchAll: refetchNodeMonitoring } = nodeMonitoringQueries;
@@ -471,30 +566,38 @@ export function AdminPage3() {
   const accountRequestsQuery = useQuery({
     queryKey: buildAdminQueryKeys.accountRequests(accountQueryParams),
     queryFn: () => listAdminAccountRequests(accountQueryParams),
+    ...ADMIN_MUTABLE_QUERY_OPTIONS,
     enabled: canUseAdmin && activeTab === 'account-requests',
   });
 
   const usersQuery = useQuery({
     queryKey: buildAdminQueryKeys.users(),
     queryFn: listAdminUsers,
+    ...ADMIN_MUTABLE_QUERY_OPTIONS,
     enabled: canUseAdmin && activeTab === 'users',
   });
 
   const simulationsQuery = useQuery({
     queryKey: buildAdminQueryKeys.simulations(simulationQueryParams),
     queryFn: () => listAdminSimulations(simulationQueryParams),
+    ...ADMIN_MUTABLE_QUERY_OPTIONS,
     enabled: canUseAdmin && activeTab === 'simulations',
   });
 
   const selectedSimulationQuery = useQuery({
     queryKey: buildAdminQueryKeys.simulationDetail(selectedSimulationId),
     queryFn: () => getSimulation(selectedSimulationId),
+    ...ADMIN_MUTABLE_QUERY_OPTIONS,
     enabled: canUseAdmin && activeTab === 'simulations' && !!selectedSimulationId,
   });
 
   const jobsQuery = useQuery({
-    queryKey: buildAdminQueryKeys.jobs(selectedSimulationId, CACHE_ONLY_SYNC),
-    queryFn: () => listSimulationJobs(selectedSimulationId, CACHE_ONLY_SYNC),
+    queryKey: buildAdminQueryKeys.jobs(selectedSimulationId, LAB_SYNC),
+    // Admin has no Job WebSocket owner. The interval itself must synchronize
+    // Lab state; polling the DB cache with sync=false can otherwise remain
+    // active forever until another screen happens to perform a synced read.
+    queryFn: () => listSimulationJobs(selectedSimulationId, LAB_SYNC),
+    ...ADMIN_MUTABLE_QUERY_OPTIONS,
     enabled: canUseAdmin && activeTab === 'simulations' && !!selectedSimulationId,
     refetchInterval: (query) => {
       const data = query.state.data as { items: JobSummary[] } | undefined;
@@ -505,6 +608,7 @@ export function AdminPage3() {
   const selectedJobQuery = useQuery({
     queryKey: buildAdminQueryKeys.jobDetail(selectedJobId, CACHE_ONLY_SYNC),
     queryFn: () => getJob(selectedJobId, CACHE_ONLY_SYNC),
+    ...ADMIN_MUTABLE_QUERY_OPTIONS,
     enabled: canUseAdmin && activeTab === 'simulations' && !!selectedSimulationId && !!selectedJobId,
     refetchInterval: (query) => {
       const data = query.state.data as JobDetail | undefined;
@@ -515,19 +619,235 @@ export function AdminPage3() {
   const jobEventsQuery = useQuery({
     queryKey: buildAdminQueryKeys.jobEvents(selectedJobId, CACHE_ONLY_SYNC),
     queryFn: () => listJobEvents(selectedJobId, CACHE_ONLY_SYNC),
-    enabled: canUseAdmin && activeTab === 'simulations' && !!selectedSimulationId && !!selectedJobId,
+    ...ADMIN_MUTABLE_QUERY_OPTIONS,
+    enabled: canUseAdmin
+      && activeTab === 'simulations'
+      && !!selectedSimulationId
+      && !!selectedJobId
+      && selectedJobQuery.data?.simulationId === selectedSimulationId,
     refetchInterval: () => getAdminActiveJobRefetchInterval(selectedJobQuery.data?.status),
   });
+
+  const scheduleResultMaterializationCheck = useCallback((trackerKey: string) => {
+    const tracker = resultMaterializationTrackersRef.current.get(trackerKey);
+    if (!tracker || tracker.inFlight || tracker.timeoutId !== null) return;
+    if (selectedSimulationIdentityRef.current !== tracker.simulationId) {
+      stopResultMaterializationTracking(trackerKey);
+      return;
+    }
+
+    const now = Date.now();
+    if (
+      tracker.attempt >= ADMIN_RESULT_MATERIALIZATION_MAX_ATTEMPTS
+      || now - tracker.startedAt >= ADMIN_RESULT_MATERIALIZATION_MAX_DURATION_MS
+    ) {
+      stopResultMaterializationTracking(trackerKey);
+      return;
+    }
+
+    const delay = Math.min(
+      ADMIN_RESULT_MATERIALIZATION_INITIAL_DELAY_MS * (2 ** Math.min(tracker.attempt, 4)),
+      ADMIN_RESULT_MATERIALIZATION_MAX_DELAY_MS,
+    );
+    tracker.attempt += 1;
+    tracker.timeoutId = setTimeout(() => {
+      const currentTracker = resultMaterializationTrackersRef.current.get(trackerKey);
+      if (currentTracker !== tracker) return;
+      tracker.timeoutId = null;
+      void checkResultMaterializationRef.current(trackerKey);
+    }, delay);
+  }, [stopResultMaterializationTracking]);
+
+  const checkResultMaterialization = useCallback(async (trackerKey: string) => {
+    const tracker = resultMaterializationTrackersRef.current.get(trackerKey);
+    if (!tracker || tracker.inFlight) return;
+    if (selectedSimulationIdentityRef.current !== tracker.simulationId) {
+      stopResultMaterializationTracking(trackerKey);
+      return;
+    }
+
+    tracker.inFlight = true;
+    try {
+      if (tracker.needsConvergence) {
+        const convergedSnapshot = await reconcileAdminTerminalJob(
+          queryClient,
+          tracker.jobId,
+          tracker.simulationId,
+        );
+        if (resultMaterializationTrackersRef.current.get(trackerKey) !== tracker) return;
+        tracker.status = convergedSnapshot.status ?? tracker.status;
+        tracker.needsConvergence = false;
+        if (tracker.status !== 'completed' || convergedSnapshot.resultMaterialized) {
+          reconciledTerminalJobsRef.current.add(tracker.snapshotKey);
+          stopResultMaterializationTracking(trackerKey);
+          return;
+        }
+      } else if (tracker.status === 'completed') {
+        const results = await readAdminSimulationResultsSnapshot(
+          queryClient,
+          tracker.simulationId,
+        );
+        if (resultMaterializationTrackersRef.current.get(trackerKey) !== tracker) return;
+
+        if (results.items.some(result => result.jobId === tracker.jobId)) {
+          const finalSnapshot = await reconcileAdminTerminalJob(
+            queryClient,
+            tracker.jobId,
+            tracker.simulationId,
+          );
+          if (resultMaterializationTrackersRef.current.get(trackerKey) !== tracker) return;
+          tracker.status = finalSnapshot.status ?? tracker.status;
+          tracker.needsConvergence = false;
+          if (tracker.status !== 'completed' || finalSnapshot.resultMaterialized) {
+            reconciledTerminalJobsRef.current.add(tracker.snapshotKey);
+            stopResultMaterializationTracking(trackerKey);
+            return;
+          }
+        }
+      } else {
+        reconciledTerminalJobsRef.current.add(tracker.snapshotKey);
+        stopResultMaterializationTracking(trackerKey);
+        return;
+      }
+    } catch {
+      // Any failed step reopens the entire ordered terminal convergence chain.
+      tracker.needsConvergence = true;
+    }
+
+    const currentTracker = resultMaterializationTrackersRef.current.get(trackerKey);
+    if (currentTracker !== tracker) return;
+    tracker.inFlight = false;
+    scheduleResultMaterializationCheck(trackerKey);
+  }, [queryClient, scheduleResultMaterializationCheck, stopResultMaterializationTracking]);
+  checkResultMaterializationRef.current = checkResultMaterialization;
+
+  const startResultMaterializationTracking = useCallback((
+    simulationId: string,
+    jobId: string,
+    status: JobStatus,
+    needsConvergence: boolean,
+    snapshotKey: string,
+  ) => {
+    if (selectedSimulationIdentityRef.current !== simulationId) return;
+    const trackerKey = getAdminResultMaterializationKey(simulationId, jobId);
+    reconciledTerminalJobsRef.current.delete(snapshotKey);
+    const existingTracker = resultMaterializationTrackersRef.current.get(trackerKey);
+    if (existingTracker) {
+      existingTracker.status = status;
+      existingTracker.needsConvergence = existingTracker.needsConvergence || needsConvergence;
+      existingTracker.snapshotKey = snapshotKey;
+      return;
+    }
+
+    resultMaterializationTrackersRef.current.set(trackerKey, {
+      simulationId,
+      jobId,
+      status,
+      needsConvergence,
+      snapshotKey,
+      attempt: 0,
+      startedAt: Date.now(),
+      timeoutId: null,
+      inFlight: false,
+    });
+    scheduleResultMaterializationCheck(trackerKey);
+  }, [scheduleResultMaterializationCheck]);
+
+  const reconcileTerminalSnapshot = useCallback((job: JobSummary, simulationId: string) => {
+    const trackerKey = getAdminResultMaterializationKey(simulationId, job.jobId);
+    if (isActiveJobStatus(job.status)) {
+      stopResultMaterializationTracking(trackerKey);
+      return;
+    }
+    const existingTracker = resultMaterializationTrackersRef.current.get(trackerKey);
+    if (existingTracker?.status === job.status) return;
+    if (existingTracker) stopResultMaterializationTracking(trackerKey);
+
+    const snapshotKey = [simulationId, job.jobId, job.status, job.finishedAt ?? ''].join(':');
+    if (reconciledTerminalJobsRef.current.has(snapshotKey)) return;
+
+    reconciledTerminalJobsRef.current.add(snapshotKey);
+    void reconcileAdminTerminalJob(queryClient, job.jobId, simulationId)
+      .then((snapshot) => {
+        const canonicalStatus = snapshot.status ?? job.status;
+        if (canonicalStatus === 'completed' && !snapshot.resultMaterialized) {
+          startResultMaterializationTracking(
+            simulationId,
+            job.jobId,
+            canonicalStatus,
+            false,
+            snapshotKey,
+          );
+          return;
+        }
+        stopResultMaterializationTracking(trackerKey);
+      })
+      .catch(() => {
+        reconciledTerminalJobsRef.current.delete(snapshotKey);
+        startResultMaterializationTracking(
+          simulationId,
+          job.jobId,
+          job.status,
+          true,
+          snapshotKey,
+        );
+      });
+  }, [
+    queryClient,
+    startResultMaterializationTracking,
+    stopResultMaterializationTracking,
+  ]);
+
+  useEffect(() => {
+    if (!selectedSimulationId) return;
+    jobsQuery.data?.items.forEach((job) => reconcileTerminalSnapshot(job, selectedSimulationId));
+  }, [
+    jobsQuery.data?.items,
+    jobsQuery.dataUpdatedAt,
+    reconcileTerminalSnapshot,
+    selectedSimulationId,
+  ]);
+
+  useEffect(() => {
+    const job = selectedJobQuery.data;
+    if (!job) return;
+    reconcileTerminalSnapshot(job, job.simulationId || selectedSimulationId);
+  }, [
+    reconcileTerminalSnapshot,
+    selectedJobQuery.data,
+    selectedJobQuery.dataUpdatedAt,
+    selectedSimulationId,
+  ]);
 
   const resultsQuery = useQuery({
     queryKey: buildAdminQueryKeys.simulationResults(selectedSimulationId),
     queryFn: () => listSimulationResults(selectedSimulationId),
+    ...ADMIN_MUTABLE_QUERY_OPTIONS,
     enabled: canUseAdmin && activeTab === 'simulations' && !!selectedSimulationId,
   });
+
+  useEffect(() => {
+    if (!selectedSimulationId || !resultsQuery.data?.items.length) return;
+    const materializedJobIds = new Set(resultsQuery.data.items.map(result => result.jobId));
+    resultMaterializationTrackersRef.current.forEach((tracker, trackerKey) => {
+      if (
+        tracker.simulationId !== selectedSimulationId
+        || tracker.inFlight
+        || !materializedJobIds.has(tracker.jobId)
+      ) return;
+
+      if (tracker.timeoutId !== null) {
+        clearTimeout(tracker.timeoutId);
+        tracker.timeoutId = null;
+      }
+      void checkResultMaterializationRef.current(trackerKey);
+    });
+  }, [resultsQuery.data?.items, selectedSimulationId]);
 
   const selectedResultQuery = useQuery({
     queryKey: buildAdminQueryKeys.resultDetail(selectedResultId),
     queryFn: () => getResult(selectedResultId),
+    ...ADMIN_MUTABLE_QUERY_OPTIONS,
     enabled: canUseAdmin && activeTab === 'simulations' && !!selectedSimulationId && !!selectedResultId,
   });
 
@@ -540,7 +860,12 @@ export function AdminPage3() {
   const selectedVisualizationQuery = useQuery({
     queryKey: buildAdminQueryKeys.visualizationDetail(selectedVisualizationId),
     queryFn: () => getVisualization(selectedVisualizationId),
-    enabled: canUseAdmin && activeTab === 'simulations' && !!selectedResultId && !!selectedVisualizationId,
+    ...ADMIN_MUTABLE_QUERY_OPTIONS,
+    enabled: canUseAdmin
+      && activeTab === 'simulations'
+      && !!selectedResultId
+      && !!selectedVisualizationId
+      && selectedResultQuery.data?.simulationId === selectedSimulationId,
   });
 
   const visualizationReadinessQuery = useQuery({
@@ -549,6 +874,7 @@ export function AdminPage3() {
       visualizationReadinessGeneration,
     ] as const,
     queryFn: () => refreshVisualization(visualizationReadinessTargetId || ''),
+    ...ADMIN_MUTABLE_QUERY_OPTIONS,
     enabled: canUseAdmin && !!visualizationReadinessTargetId,
     refetchInterval: (query) => {
       const error = query.state.error;
@@ -677,18 +1003,26 @@ export function AdminPage3() {
       form: VisualizationCreateFormState;
     }) => createVisualization(resultId, form),
     onSuccess: async (data, variables) => {
+      const resultIsStillSelected = selectedResultIdRef.current === variables.resultId;
       clearVisualizationCreationUncertain(variables.resultId);
       setRetryVisualizationResultId((current) => (
         current === variables.resultId ? null : current
       ));
       toast({ title: 'Visualization session created' });
-      if (isVisualizationControllable(data.status)) {
+      if (resultIsStillSelected && isVisualizationControllable(data.status)) {
         startVisualizationReadinessPolling(data.visualizationId);
       }
-      replaceQuery({ visualizationId: data.visualizationId });
-      await queryClient.invalidateQueries({
-        queryKey: buildAdminQueryKeys.visualizationDetail(data.visualizationId),
-      });
+      if (resultIsStillSelected) {
+        replaceQuery({ visualizationId: data.visualizationId });
+      }
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: buildAdminQueryKeys.visualizationDetail(data.visualizationId),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: buildAdminQueryKeys.resultDetail(variables.resultId),
+        }),
+      ]);
     },
     onError: async (error, variables) => {
       if (isAmbiguousCreateError(error)) {
@@ -735,6 +1069,9 @@ export function AdminPage3() {
         queryKey: buildAdminQueryKeys.visualizationDetail(variables.visualizationId),
       });
       refreshVisualizationViewStateCache(variables.visualizationId);
+      if (variables.body.timestep !== undefined || variables.body.field !== undefined) {
+        refreshVisualizationTimeCache(variables.visualizationId);
+      }
     },
     onError: (error) => {
       toast({
@@ -746,14 +1083,26 @@ export function AdminPage3() {
   });
 
   const closeVisualizationMutation = useMutation({
-    mutationFn: closeVisualization,
-    onSuccess: async (_data, visualizationId) => {
+    mutationFn: async (visualizationId: string) => {
+      const visualization = await getVisualization(visualizationId);
+      if (!selectedResultId || visualization.resultId !== selectedResultId) {
+        throw new Error('The selected Visualization does not belong to the selected Result.');
+      }
+      return {
+        response: await closeVisualization(visualizationId),
+        resultId: visualization.resultId,
+      };
+    },
+    onSuccess: async ({ resultId }, visualizationId) => {
       toast({ title: 'Visualization session closed' });
       setCloseVisualizationId(null);
       setVisualizationReadinessTargetId((current) => current === visualizationId ? null : current);
       replaceQuery({ visualizationId: null });
+      const visualizationKey = buildAdminQueryKeys.visualization(visualizationId);
+      await queryClient.cancelQueries({ queryKey: visualizationKey });
+      queryClient.removeQueries({ queryKey: visualizationKey });
       await queryClient.invalidateQueries({
-        queryKey: buildAdminQueryKeys.visualizationDetail(visualizationId),
+        queryKey: buildAdminQueryKeys.resultDetail(resultId),
       });
     },
     onError: (error) => {
@@ -831,6 +1180,7 @@ export function AdminPage3() {
       selectedFieldName,
       fieldFileQueryParams,
     ),
+    ...ADMIN_MUTABLE_QUERY_OPTIONS,
     enabled: canUseAdmin
       && activeTab === 'simulations'
       && !!selectedResultId
@@ -897,6 +1247,7 @@ export function AdminPage3() {
   }, [selectedSimulationId, selectedJobId, selectedResultId, selectedVisualizationId, replaceQuery]);
 
   useEffect(() => {
+    setVisualizationReadinessTargetId(null);
     setSelectedFieldName('');
     setFieldFileFilters(DEFAULT_FIELD_FILE_FILTERS);
     setVisualizationCreateForm(DEFAULT_VISUALIZATION_CREATE_FORM);
@@ -930,6 +1281,78 @@ export function AdminPage3() {
     simulationsQuery.data,
     requestPage,
     replaceQuery,
+    toast,
+  ]);
+
+  useEffect(() => {
+    if (
+      activeTab !== 'simulations'
+      || !selectedSimulationId
+      || !selectedJobId
+      || !selectedJobQuery.data
+      || selectedJobQuery.data.simulationId === selectedSimulationId
+    ) return;
+
+    toast({
+      title: 'Job selection corrected',
+      description: 'The selected Job does not belong to this Simulation.',
+      variant: 'destructive',
+    });
+    replaceQuery(getAdminNotFoundQueryCleanup('job'));
+  }, [
+    activeTab,
+    replaceQuery,
+    selectedJobId,
+    selectedJobQuery.data,
+    selectedSimulationId,
+    toast,
+  ]);
+
+  useEffect(() => {
+    if (
+      activeTab !== 'simulations'
+      || !selectedSimulationId
+      || !selectedResultId
+      || !selectedResultQuery.data
+      || selectedResultQuery.data.simulationId === selectedSimulationId
+    ) return;
+
+    toast({
+      title: 'Result selection corrected',
+      description: 'The selected Result does not belong to this Simulation.',
+      variant: 'destructive',
+    });
+    replaceQuery(getAdminNotFoundQueryCleanup('result'));
+  }, [
+    activeTab,
+    replaceQuery,
+    selectedResultId,
+    selectedResultQuery.data,
+    selectedSimulationId,
+    toast,
+  ]);
+
+  useEffect(() => {
+    if (
+      activeTab !== 'simulations'
+      || !selectedResultId
+      || !selectedVisualizationId
+      || !selectedVisualizationQuery.data
+      || selectedVisualizationQuery.data.resultId === selectedResultId
+    ) return;
+
+    toast({
+      title: 'Visualization selection corrected',
+      description: 'The selected Visualization does not belong to this Result.',
+      variant: 'destructive',
+    });
+    replaceQuery(getAdminNotFoundQueryCleanup('visualization'));
+  }, [
+    activeTab,
+    replaceQuery,
+    selectedResultId,
+    selectedVisualizationId,
+    selectedVisualizationQuery.data,
     toast,
   ]);
 
@@ -1067,13 +1490,11 @@ export function AdminPage3() {
       role: state.role,
       status: state.status,
     }),
-    onSuccess: async () => {
+    onSuccess: async (_data, variables) => {
       toast({ title: 'User updated' });
       setUserDialog(null);
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: buildAdminQueryKeys.users() }),
-        queryClient.invalidateQueries({ queryKey: buildAdminQueryKeys.authMe() }),
-      ]);
+      await queryClient.invalidateQueries({ queryKey: buildAdminQueryKeys.users() });
+      if (variables.user.userId === authUser?.userId) retryAuthSession();
     },
     onError: (error) => {
       toast({
@@ -1088,10 +1509,15 @@ export function AdminPage3() {
     (simulation) => simulation.simulationId === selectedSimulationId,
   );
   const selectedJobFromList = jobsQuery.data?.items.find((job) => job.jobId === selectedJobId);
+  const selectedJobParentMatches = !selectedJobQuery.data
+    || selectedJobQuery.data.simulationId === selectedSimulationId;
   const selectedJobStatus = selectedJobQuery.data?.status || selectedJobFromList?.status;
   const selectedJobIsActive = isActiveJobStatus(selectedJobStatus);
   const canCancelSelectedJob =
-    selectedJobIsActive && !!selectedJobQuery.data?.labJobId && !cancelJobMutation.isPending;
+    selectedJobParentMatches
+    && selectedJobIsActive
+    && !!selectedJobQuery.data?.labJobId
+    && !cancelJobMutation.isPending;
   const selectedResultFromList = resultsQuery.data?.items.find((result) => result.resultId === selectedResultId);
   const selectedResultSummary = selectedResultQuery.data?.summary;
   const resultFields = resultFieldsQuery.data?.items || [];
@@ -1231,21 +1657,7 @@ export function AdminPage3() {
     })().catch(() => undefined);
   }, [queryClient]);
 
-  const refreshLoadedVisualizationTime = useCallback((visualizationId: string) => {
-    const queryKey = buildAdminQueryKeys.visualizationTime(visualizationId);
-    const hasCachedData = queryClient.getQueryData(queryKey) !== undefined;
-    const hasInFlightRead = queryClient.isFetching({ queryKey, exact: true }) > 0;
-    if (!hasCachedData && !hasInFlightRead) return;
-
-    void (async () => {
-      await queryClient.cancelQueries({ queryKey, exact: true });
-      await queryClient.fetchQuery({
-        queryKey,
-        queryFn: () => getVisualizationTime(visualizationId),
-        staleTime: 0,
-      });
-    })().catch(() => undefined);
-  }, [queryClient]);
+  const refreshLoadedVisualizationTime = refreshVisualizationTimeCache;
 
   const runSessionAction = useCallback(async (
     label: string,
@@ -1878,21 +2290,40 @@ export function AdminPage3() {
     });
   }, [screenshotForm, screenshotMutation, selectedVisualizationId]);
 
-  if (meQuery.isLoading) {
+  if (authSessionStatus === 'loading') {
     return <AdminGuardLoading />;
   }
 
-  if (meQuery.isError) {
+  if (authSessionStatus === 'error') {
+    return (
+      <AdminGuardMessage
+        title="Unable to verify administrator access"
+        description="Check the connection and retry. The admin console remains closed until the account is verified."
+        action={<Button onClick={retryAuthSession}>Retry authorization</Button>}
+      />
+    );
+  }
+
+  if (authSessionStatus !== 'authenticated' || !authUser) {
     return (
       <AdminGuardMessage
         title="PFM admin authentication required"
-        description={formatAdminError(meQuery.error)}
+        description="Sign in with an active administrator account to continue."
         action={<Button onClick={() => router.push('/pfm_chat/login')}>Go to PFM login</Button>}
       />
     );
   }
 
-  if (meQuery.data?.status !== 'active') {
+  if (authUser.role !== 'admin') {
+    return (
+      <AdminGuardMessage
+        title={t('admin.guard.adminRequiredTitle')}
+        description={t('admin.guard.adminRequiredDescription')}
+      />
+    );
+  }
+
+  if (authUser.status !== 'active') {
     return (
       <AdminGuardMessage
         title={t('admin.guard.inactiveTitle')}
@@ -1901,11 +2332,11 @@ export function AdminPage3() {
     );
   }
 
-  if (meQuery.data?.role !== 'admin') {
+  if (!authUser.emailVerified) {
     return (
       <AdminGuardMessage
-        title={t('admin.guard.adminRequiredTitle')}
-        description={t('admin.guard.adminRequiredDescription')}
+        title="Email verification required"
+        description="Verify the administrator account email before opening the admin console."
       />
     );
   }
@@ -1919,7 +2350,7 @@ export function AdminPage3() {
             <h1 className="text-2xl font-semibold tracking-tight">{t('admin.title')}</h1>
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
-            {meQuery.data.name} ({meQuery.data.loginId}) - {meQuery.data.organization || t('admin.noOrganization')}
+            {authUser.name} ({authUser.loginId}) - {authUser.organization || t('admin.noOrganization')}
           </p>
         </div>
         {!isCmsTab && (
@@ -2047,12 +2478,17 @@ export function AdminPage3() {
                 page: 1,
               })}
               onPageChange={(page) => replaceQuery({ page })}
-              onSelectSimulation={(simulationId) => replaceQuery({
-                simulationId,
-                jobId: null,
-                resultId: null,
-                visualizationId: null,
-              })}
+              onSelectSimulation={(simulationId) => {
+                pendingSelectedResultIdRef.current = '';
+                selectedResultIdRef.current = '';
+                setVisualizationReadinessTargetId(null);
+                replaceQuery({
+                  simulationId,
+                  jobId: null,
+                  resultId: null,
+                  visualizationId: null,
+                });
+              }}
             />
 
             <AdminSimulationDetailPanel
@@ -2080,7 +2516,7 @@ export function AdminPage3() {
                   isLoading: jobsQuery.isLoading,
                 }}
                 selectedJob={{
-                  data: selectedJobQuery.data,
+                  data: selectedJobParentMatches ? selectedJobQuery.data : undefined,
                   error: selectedJobQuery.error,
                   isError: selectedJobQuery.isError,
                   isLoading: selectedJobQuery.isLoading,
@@ -2112,8 +2548,12 @@ export function AdminPage3() {
                     jobEventsQuery.refetch();
                   }
                 }}
-                onSyncJob={(jobId) => syncJobMutation.mutate(jobId)}
-                onCancelJob={(jobId) => setCancelJobId(jobId)}
+                onSyncJob={(jobId) => {
+                  if (selectedJobParentMatches) syncJobMutation.mutate(jobId);
+                }}
+                onCancelJob={(jobId) => {
+                  if (selectedJobParentMatches) setCancelJobId(jobId);
+                }}
                 onSelectJob={(jobId) => replaceQuery({ jobId })}
               />
 
@@ -2190,10 +2630,15 @@ export function AdminPage3() {
                   isPending: screenshotMutation.isPending,
                 }}
                 onRefreshResults={handleRefreshResults}
-                onSelectResult={(resultId) => replaceQuery({
-                  resultId,
-                  visualizationId: null,
-                })}
+                onSelectResult={(resultId) => {
+                  pendingSelectedResultIdRef.current = resultId;
+                  selectedResultIdRef.current = resultId;
+                  setVisualizationReadinessTargetId(null);
+                  replaceQuery({
+                    resultId,
+                    visualizationId: null,
+                  });
+                }}
                 onDownloadResultFile={handleDownloadResultFile}
                 onLoadFields={() => {
                   void resultFieldsQuery.refetch();
@@ -2306,7 +2751,7 @@ export function AdminPage3() {
 
         <TabsContent value="feedback-sheets" className="space-y-4">
           <FeedbackSheetPage
-            user={meQuery.data}
+            user={authUser}
             initialJobId={selectedJobId || null}
             embedded
             mode="manager"

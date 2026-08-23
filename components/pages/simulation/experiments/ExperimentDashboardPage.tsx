@@ -52,12 +52,14 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import {
+  buildAdminQueryKeys,
   getSimulation,
   listAdminSimulations,
   listSimulationJobs,
   type JobSummary,
 } from '@/lib/api/admin';
 import {
+  buildFeedbackFormQueryKeys,
   listAllFeedbackFormRows,
   listAllFeedbackForms,
 } from '@/lib/api/feedbackForms';
@@ -77,6 +79,10 @@ import {
 
 const PAGE_SIZE = 20;
 const EMPTY_ANNOTATION = { purpose: '', bugReport: '', failureReason: '' };
+const EXPERIMENT_MUTABLE_QUERY_OPTIONS = {
+  staleTime: 0,
+  refetchOnWindowFocus: true,
+} as const;
 
 const OUTCOME_OPTIONS: Array<{ value: ExperimentOutcomeFilter; label: string }> = [
   { value: 'all', label: '전체 결과' },
@@ -175,26 +181,33 @@ export function ExperimentDashboardPage({ user }: { user: AuthUser }) {
   const [selectedSimulationId, setSelectedSimulationId] = useState<string | null>(null);
 
   const simulationsQuery = useQuery({
-    queryKey: ['experimentDashboard', 'simulations', page, PAGE_SIZE],
+    queryKey: buildAdminQueryKeys.simulations({ page, size: PAGE_SIZE }),
     queryFn: () => listAdminSimulations({ page, size: PAGE_SIZE }),
+    ...EXPERIMENT_MUTABLE_QUERY_OPTIONS,
     enabled: user.role === 'admin',
   });
   const summaries = useMemo(() => simulationsQuery.data?.items ?? [], [simulationsQuery.data?.items]);
 
   const detailQueries = useQueries({
     queries: summaries.map(summary => ({
-      queryKey: ['experimentDashboard', 'simulation', summary.simulationId],
+      queryKey: buildAdminQueryKeys.simulationDetail(summary.simulationId),
       queryFn: () => getSimulation(summary.simulationId),
+      ...EXPERIMENT_MUTABLE_QUERY_OPTIONS,
       enabled: user.role === 'admin',
     })),
   });
   const jobQueries = useQueries({
     queries: summaries.map(summary => ({
-      queryKey: ['experimentDashboard', 'jobs', summary.simulationId],
-      queryFn: () => listSimulationJobs(summary.simulationId, { sync: false }),
+      queryKey: buildAdminQueryKeys.jobs(summary.simulationId),
+      // This route does not mount Simulation2's WebSocket monitor. Its polling
+      // request must be the Lab synchronization owner rather than repeatedly
+      // reading an unchanged DB cache.
+      queryFn: () => listSimulationJobs(summary.simulationId, { sync: true }),
+      ...EXPERIMENT_MUTABLE_QUERY_OPTIONS,
       enabled: user.role === 'admin',
       refetchInterval: (queryState: { state: { data?: { items?: JobSummary[] } } }) => (
-        queryState.state.data?.items?.some(job => ['submitted', 'pending', 'running'].includes(job.status))
+        queryState.state.data?.items === undefined
+          || queryState.state.data.items.some(job => ['submitted', 'pending', 'running'].includes(job.status))
           ? 5_000
           : false
       ),
@@ -203,15 +216,17 @@ export function ExperimentDashboardPage({ user }: { user: AuthUser }) {
 
   // annotation 매핑은 전체 폼/응답을 알아야 정확하므로 부분 페이지가 아닌 전 페이지를 순회한다.
   const formsQuery = useQuery({
-    queryKey: ['experimentDashboard', 'feedbackForms'],
+    queryKey: buildFeedbackFormQueryKeys.allForms(),
     queryFn: () => listAllFeedbackForms(),
+    ...EXPERIMENT_MUTABLE_QUERY_OPTIONS,
     enabled: user.role === 'admin',
   });
   const forms = useMemo(() => formsQuery.data ?? [], [formsQuery.data]);
   const feedbackRowQueries = useQueries({
     queries: forms.map(form => ({
-      queryKey: ['experimentDashboard', 'feedbackRows', form.formId],
+      queryKey: buildFeedbackFormQueryKeys.allRows(form.formId),
       queryFn: () => listAllFeedbackFormRows(form.formId),
+      ...EXPERIMENT_MUTABLE_QUERY_OPTIONS,
       enabled: user.role === 'admin',
     })),
   });
@@ -259,7 +274,11 @@ export function ExperimentDashboardPage({ user }: { user: AuthUser }) {
   const isEnrichmentLoading = detailQueries.some(item => item.isLoading) || jobQueries.some(item => item.isLoading);
 
   const refreshAll = async () => {
-    await queryClient.invalidateQueries({ queryKey: ['experimentDashboard'] });
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: buildAdminQueryKeys.simulationsRoot() }),
+      queryClient.invalidateQueries({ queryKey: buildAdminQueryKeys.jobsRoot() }),
+      queryClient.invalidateQueries({ queryKey: buildFeedbackFormQueryKeys.root }),
+    ]);
   };
 
   const downloadCsv = () => {

@@ -108,9 +108,10 @@ app page/layout
 
 `app/layout.tsx`는 전 페이지에 공통 metadata, font, Header, Footer, ScrollToTopButton을 적용한다. `app/providers.tsx`는 다음 provider를 조립한다.
 
-1. `QueryClientProvider`: 기본 `staleTime` 30초, window focus 자동 refetch 비활성화
-2. `LanguageProvider`: 영어/한국어 번역과 `app-language` 설정 관리
-3. `Toaster`: 전역 toast 렌더링
+1. `QueryClientProvider`: 기본 `staleTime` 30초, window focus 자동 refetch 비활성화. CMS/Admin/Experiment/Feedback처럼 mutable server resource는 feature query에서 `staleTime=0`, focus refetch를 명시한다.
+2. `AuthSessionProvider`: 공유 `/auth/me`, auth-loss 전파, public CMS cache를 보존한 사용자 귀속 Query/Zustand cleanup 관리. 보호 route의 redirect는 각 guard가 담당한다.
+3. `LanguageProvider`: 영어/한국어 번역과 `app-language` 설정 관리
+4. `Toaster`: 전역 toast 렌더링
 
 `/simulation2`의 nested layout은 모바일 viewport와 기능별 화면 컨테이너를 추가한다. 인증 자체는 middleware가 아니라 client route guard가 수행하며, 서버 API가 최종 권한 검사를 다시 수행해야 한다.
 
@@ -132,8 +133,8 @@ app page/layout
 | 경계 | UI 조건 | 실패 동작 |
 | --- | --- | --- |
 | `/simulation2/**` | access token 존재, `GET /auth/me` 성공, `emailVerified=true` | `/pfm_chat/login`으로 이동 |
-| 게시물 edit route | `role=admin` | anonymous login 안내, 비관리자 403 UI |
-| `/cmsl20043` | `role=admin`, `status=active` | 로그인/비활성/권한 오류 화면 |
+| 게시물 edit route | `role=admin`, `status=active`, `emailVerified=true` | anonymous/비활성/미인증/비관리자별 차단 UI |
+| `/cmsl20043` | `role=admin`, `status=active`, `emailVerified=true` | 로그인/비활성/미인증/권한 오류 화면 |
 | Feedback mutation | `admin` 또는 `kmu_cmsl` | UI 비활성/오류 표시, 서버가 최종 403 |
 
 UI guard는 가시성과 이동을 제어할 뿐 authorization의 보안 경계가 아니다. PFM API 서버가 모든 보호 endpoint에서 인증과 권한을 다시 검증한다.
@@ -168,8 +169,8 @@ TanStack Query는 관리자, 실험 dashboard, node monitoring처럼 cache/refet
 
 `/simulation2`의 session/simulation 목록과 선택 simulation의 Job/Result 목록은 resource별 단일 feature fetch hook이 조회 snapshot을 소유한다. URL과 서버 응답을 workflow state로 복원하는 hydration은 mutation이나 목록 invalidation으로 취급하지 않는다. 여러 화면 소비자는 같은 snapshot을 공유하고, mutation 성공과 terminal Job 전이는 영향받은 resource owner에 한 번만 refresh를 요청한다. Result availability와 최신 Result 선택도 같은 Result 목록 snapshot에서 파생하되 terminal 확인은 현재 `jobId`에 속한 Result만 인정한다. Active simulation 선택은 Job 목록만 먼저 조회하고 초기 Result 목록은 생략하며, Job 복원은 이 hook의 같은 simulation snapshot을 기다려 사용한다. 같은 `resultId`의 detail은 page가 in-flight request와 선택 snapshot을 공유해 Result Explorer와 visualization 진입이 재사용하고, 응답 시점의 session/simulation/result identity가 바뀌었으면 화면 상태에 반영하지 않는다. Viewer용 Result identity는 `visualizableResultId`와 `visualizationResultId`로 의미를 분리하고, backend public `visualizationId`는 `useVisualizationSession`의 비영속 operation registry 한 곳만 소유한다. 활성 ID는 Zustand나 browser storage에 저장하지 않는다.
 
-- 인증 token과 chat draft/불확실한 create marker: `sessionStorage`
-- 수동 parameter draft와 VTK cache 설정, 언어: `localStorage`
+- 인증 token, chat/parameter draft와 불확실한 create marker: 탭 범위 `sessionStorage`
+- VTK cache 설정과 언어: `localStorage`
 - VTK XML payload: 메모리 byte-LRU(브라우저 저장소에 payload를 쓰지 않음)
 - PFM 도메인 resource: PFM API 서버가 source of truth
 
@@ -222,7 +223,7 @@ override가 있으면 `PFM_PHASE_CALCULATOR_PYTHON`을 최우선으로 사용한
 | 토큰을 `sessionStorage`에 저장 | 탭 session 범위 유지 | 탭 간 자동 공유 없음, logout 시 즉시 제거 |
 | Job monitor는 generation-scoped WebSocket 알림과 HTTP canonical snapshot을 결합 | 오래된 비동기 응답이 새 Job 상태를 덮는 문제와 socket 단절 시 상태 누락 방지 | 연결 중 30초 안전 확인, 단절 시 3초 fallback, events `sync=true` 후 detail `sync=false` |
 | Simulation workbench 조회는 resource별 단일 feature hook snapshot을 공유 | mount, hydration, 복수 consumer가 같은 GET을 반복하는 문제 방지 | hydration은 invalidate하지 않고 mutation/terminal event가 관련 resource를 한 번만 갱신 |
-| VTK cache를 byte budget으로 제한 | 큰 XML/root-piece payload가 브라우저 메모리를 고갈시키는 문제 방지 | 250 MiB trigger, 200 MiB cleanup target |
+| VTK cache를 memory LRU + pinned IndexedDB로 계층화 | 재방문·재탐색 다운로드를 없애면서 큰 XML payload가 렌더링 메모리를 고갈시키는 문제 방지 | memory 250/200 MiB, persistent 기본 4 GiB 및 browser quota 90% |
 | PyCalphad를 별도 process/runtime 경계에 배치 | Python 의존성과 Next UI 분리 | 로컬 child process와 Vercel function 두 실행 경로 |
 | 백엔드 전체 명세를 `.codex/ref_docs`로 분리 | frontend 소유 계약과 외부 계약 혼동 방지 | 루트 docs는 실제 frontend surface와 mapping만 문서화 |
 

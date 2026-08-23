@@ -3,6 +3,7 @@ import {
   createBackendWebSocketUrl,
   downloadBinary,
   encodePathSegment,
+  sendKeepaliveRequest,
   withQuery,
   type BinaryDownload,
 } from './http';

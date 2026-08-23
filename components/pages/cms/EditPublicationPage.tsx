@@ -1,15 +1,20 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
-import { getCmsRecordData, updateCmsRecord } from '@/lib/api/cms';
+import { updateCmsRecord } from '@/lib/api/cms';
 import { CmsImage } from '@/components/cms/CmsImage';
 import { CmsAssetPickerDialog } from '@/components/pages/cms/CmsAssetPickerDialog';
 import type { CmsAssetDto } from '@/lib/api/cms';
 import { getCmsMediaUrl, getErrorMessage, resolveCmsAssetContentUrl } from '@/lib/cmsUtils';
+import { invalidateCmsRecordFamily, useCmsRecordQuery } from '@/hooks/useCmsQueries';
+import { useServerDraftReconciliation } from '@/hooks/useServerDraftReconciliation';
+import { CmsDraftConflictAlert } from '@/components/pages/cms/CmsDraftConflictAlert';
+import { CmsEditorLoadError } from '@/components/pages/cms/CmsEditorLoadError';
 
 interface EditPublicationPageProps { publicationId: number; onBack: () => void; }
 
@@ -26,7 +31,9 @@ interface PublicationRecord {
 }
 
 export function EditPublicationPage({ publicationId, onBack }: EditPublicationPageProps) {
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const publicationQuery = useCmsRecordQuery<PublicationRecord>('publications', publicationId);
+  const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [pubData, setPubData] = useState({
     title: '',
@@ -41,32 +48,29 @@ export function EditPublicationPage({ publicationId, onBack }: EditPublicationPa
   const [existingImageUrl, setExistingImageUrl] = useState('');
   const [assetPickerOpen, setAssetPickerOpen] = useState(false);
 
-  useEffect(() => {
-    const fetchPublication = async () => {
-      setLoading(true);
-      setMessage('');
-      try {
-        const data = await getCmsRecordData<PublicationRecord>('publications', publicationId);
-        if (data) {
-          setPubData({
-            title: data.title || '',
-            authors: data.authors || '',
-            journal: data.journal || '',
-            year: data.year || 2024,
-            doi_link: data.doi_link || '',
-            abstract: data.abstract || '',
-            is_featured: data.is_featured || false,
-          });
-          setExistingImageUrl(getCmsMediaUrl(data, 'image_url', 'image_asset_id'));
-        }
-      } catch (err: unknown) {
-        setMessage(`오류: ${getErrorMessage(err)}`);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchPublication();
-  }, [publicationId]);
+  const { hasConflict, reloadServerDraft } = useServerDraftReconciliation({
+    scopeKey: `publications:${publicationId}`,
+    snapshot: publicationQuery.data,
+    draft: { pubData, newImageAsset, existingImageUrl },
+    toDraft: (data) => ({
+      pubData: {
+        title: data.title || '',
+        authors: data.authors || '',
+        journal: data.journal || '',
+        year: data.year || 2024,
+        doi_link: data.doi_link || '',
+        abstract: data.abstract || '',
+        is_featured: data.is_featured || false,
+      },
+      newImageAsset: null,
+      existingImageUrl: getCmsMediaUrl(data, 'image_url', 'image_asset_id'),
+    }),
+    applyDraft: (nextDraft) => {
+      setPubData(nextDraft.pubData);
+      setNewImageAsset(nextDraft.newImageAsset);
+      setExistingImageUrl(nextDraft.existingImageUrl);
+    },
+  });
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value, type } = e.target;
@@ -88,6 +92,7 @@ export function EditPublicationPage({ publicationId, onBack }: EditPublicationPa
         ...pubData,
         ...imageData,
       });
+      await invalidateCmsRecordFamily(queryClient, 'publications');
 
       setMessage('성공적으로 수정되었습니다.');
       setTimeout(onBack, 1000);
@@ -98,13 +103,24 @@ export function EditPublicationPage({ publicationId, onBack }: EditPublicationPa
     }
   };
 
-  if (loading) return <p className="text-center p-8">Loading editor...</p>;
+  if (loading || publicationQuery.isLoading) return <p className="text-center p-8">Loading editor...</p>;
+
+  if (publicationQuery.isError) {
+    return (
+      <CmsEditorLoadError
+        error={publicationQuery.error}
+        onRetry={() => void publicationQuery.refetch()}
+        onBack={onBack}
+      />
+    );
+  }
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-8">
       <Card>
         <CardHeader><CardTitle>Publication 수정</CardTitle><CardDescription>논문 정보를 수정하세요.</CardDescription></CardHeader>
-        <CardContent>
+        <CardContent className="space-y-4">
+          <CmsDraftConflictAlert hasConflict={hasConflict} onReload={reloadServerDraft} />
           <form onSubmit={handleSubmit} className="space-y-6">
             <div className="grid md:grid-cols-2 gap-4">
               <div className="space-y-2"><Label htmlFor="title">제목 (Title)</Label><Input id="title" name="title" value={pubData.title} onChange={handleChange} required /></div>

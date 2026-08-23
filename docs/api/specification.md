@@ -575,14 +575,15 @@ field/status/error 계약은
 - `/simulation2` 결과 탭 우측 sidebar의 마지막 `JobLogContextPanel`은 선택된 Result의
   Job을 우선한다. Result가 없으면 현재 workflow Job, terminal simulation 복원처럼
   workflow Job ID도 없으면 현재 simulation의 최신 Job을 대상으로 최근 100줄을 조회한다.
-- 결과 개요 sidebar가 활성화된 동안 각 요청이 끝난 시점부터 5초 뒤 다음 요청을 보내
-  느린 요청을 중첩하지 않는다. 탭을 벗어나면 polling을 중단한다.
+- 결과 개요 sidebar가 활성화되어 있어도 자동 조회하지 않는다. 사용자가 workbench refresh
+  버튼을 누를 때만 현재 대상 Job의 로그를 한 번 조회하며, 같은 대상의 진행 중 요청은 새
+  refresh 요청으로 교체한다.
 - 정상 응답의 `log`는 재해석하거나 가공하지 않고 monospace 원문으로 표시하며
   `totalLines`는 전체 로그 줄 수 요약에만 사용한다.
 - HTTP 200의 `message`(로그 파일 없음)와 `error`(Lab 파일 읽기 실패)는 정상 로그와
   구분해 안내/오류 상태로 표시한다. HTTP 401/403/404/409/422/502/503은 공통
   `ApiError` 경계로 전달한다.
-- Result, Job 또는 탭이 바뀌면 진행 중 요청을 abort하고 늦은 응답이 새 Job 화면을 덮지 않게 한다.
+- Result, Job 또는 탭이 바뀌면 진행 중 요청을 abort하고 로그 상태를 비워 늦은 응답이 새 Job 화면을 덮지 않게 한다.
 - 로그 조회는 read-only이며 frontend store나 browser storage에 원문을 저장하지 않는다.
 
 ### Simulation/Visualization upstream 재점검과 지원 상태

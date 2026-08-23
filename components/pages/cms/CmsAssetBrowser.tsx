@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ChevronDown,
   ChevronRight,
@@ -36,6 +36,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import {
   CmsAssetDto,
   UpdateCmsAssetRequestDto,
+  buildCmsQueryKeys,
   collectAllCmsAssets,
   deleteCmsAsset,
   importCmsAsset,
@@ -70,6 +71,10 @@ type CmsAssetEditMode = 'rename' | 'move' | null;
 type CmsUploadMutationVariables = {
   files: File[];
   targetFolderPath: string;
+};
+type CmsUploadMutationResult = {
+  uploadedAssets: CmsAssetDto[];
+  failedFiles: Array<{ fileName: string; error: unknown }>;
 };
 type CmsFolderTreeNode = {
   path: string;
@@ -266,14 +271,15 @@ function buildFolderEntries(
   ];
 }
 
-function mergeAssets(primaryAssets: CmsAssetDto[], secondaryAssets: CmsAssetDto[]): CmsAssetDto[] {
-  const assetMap = new Map<number, CmsAssetDto>();
-
-  [...primaryAssets, ...secondaryAssets].forEach((asset) => {
-    assetMap.set(asset.assetId, asset);
-  });
-
-  return Array.from(assetMap.values());
+function assetMatchesList(
+  asset: CmsAssetDto,
+  searchTerm: string,
+  contentTypePrefix?: string,
+): boolean {
+  if (contentTypePrefix && !asset.contentType.startsWith(contentTypePrefix)) return false;
+  const normalizedSearch = searchTerm.trim().toLocaleLowerCase();
+  if (!normalizedSearch) return true;
+  return `${asset.fileName} ${asset.sourceRelativePath}`.toLocaleLowerCase().includes(normalizedSearch);
 }
 
 function renderAssetIcon(asset: CmsAssetDto) {
@@ -348,12 +354,13 @@ export function CmsAssetBrowser({
   initialFiles,
   onSelectAsset,
 }: CmsAssetBrowserProps) {
+  const queryClient = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const initialFilesUploadRef = useRef<File[] | null>(null);
   const [currentPath, setCurrentPath] = useState(ROOT_FOLDER);
   const [searchTerm, setSearchTerm] = useState('');
   const [importSourcePath, setImportSourcePath] = useState('');
-  const [localAssets, setLocalAssets] = useState<CmsAssetDto[]>([]);
+  const [partialUploadError, setPartialUploadError] = useState('');
   const [selectedAssetId, setSelectedAssetId] = useState<number | null>(null);
   const [dropActive, setDropActive] = useState(false);
   const [assetEditMode, setAssetEditMode] = useState<CmsAssetEditMode>(null);
@@ -368,34 +375,60 @@ export function CmsAssetBrowser({
     () => new Set([ROOT_FOLDER]),
   );
   const contentTypePrefix = assetKind === 'image' ? 'image/' : undefined;
+  const assetQueryParams = useMemo(() => ({
+    search: searchTerm || undefined,
+    contentTypePrefix,
+  }), [contentTypePrefix, searchTerm]);
 
   const assetsQuery = useQuery({
-    queryKey: ['cms-assets', { searchTerm, contentTypePrefix }],
-    queryFn: () => collectAllCmsAssets({
-      search: searchTerm || undefined,
-      contentTypePrefix,
-    }),
+    queryKey: buildCmsQueryKeys.allAssets(assetQueryParams),
+    queryFn: ({ signal }) => collectAllCmsAssets(assetQueryParams, signal),
     retry: false,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
   });
 
-  const uploadMutation = useMutation({
+  const uploadMutation = useMutation<CmsUploadMutationResult, unknown, CmsUploadMutationVariables>({
+    onMutate: () => setPartialUploadError(''),
     mutationFn: async ({ files, targetFolderPath }: CmsUploadMutationVariables) => {
       const normalizedTargetFolderPath = normalizeAssetPath(targetFolderPath.trim());
       const uploadedAssets: CmsAssetDto[] = [];
+      const failedFiles: CmsUploadMutationResult['failedFiles'] = [];
       for (const file of files) {
         const sourceRelativePath = normalizedTargetFolderPath
           ? buildAssetPath(normalizedTargetFolderPath, file.name)
           : undefined;
-        uploadedAssets.push(await uploadCmsAsset(file, {
-          sourceRelativePath,
-          contentType: file.type || undefined,
-        }));
+        try {
+          uploadedAssets.push(await uploadCmsAsset(file, {
+            sourceRelativePath,
+            contentType: file.type || undefined,
+          }));
+        } catch (error) {
+          failedFiles.push({ fileName: file.name, error });
+        }
       }
 
-      return uploadedAssets;
+      if (uploadedAssets.length === 0 && failedFiles[0]) throw failedFiles[0].error;
+      return { uploadedAssets, failedFiles };
     },
-    onSuccess: (uploadedAssets) => {
-      setLocalAssets((previousAssets) => mergeAssets(previousAssets, uploadedAssets));
+    onSuccess: async ({ uploadedAssets, failedFiles }) => {
+      const matchingAssets = uploadedAssets.filter(asset => (
+        assetMatchesList(asset, searchTerm, contentTypePrefix)
+      ));
+      queryClient.setQueryData<CmsAssetDto[]>(
+        buildCmsQueryKeys.allAssets(assetQueryParams),
+        (current) => {
+          const byId = new Map((current ?? []).map(asset => [asset.assetId, asset]));
+          matchingAssets.forEach(asset => byId.set(asset.assetId, asset));
+          return Array.from(byId.values());
+        },
+      );
+      await queryClient.invalidateQueries({ queryKey: buildCmsQueryKeys.assetsRoot() });
+      if (failedFiles.length > 0) {
+        setPartialUploadError(
+          `${uploadedAssets.length} file(s) uploaded; ${failedFiles.length} failed: ${failedFiles.map(item => item.fileName).join(', ')}`,
+        );
+      }
       setUploadDialogFiles([]);
       setUploadFolderPathDraft(ROOT_FOLDER);
       if (uploadedAssets[0]) {
@@ -412,25 +445,33 @@ export function CmsAssetBrowser({
   });
 
   const importMutation = useMutation({
+    onMutate: () => setPartialUploadError(''),
     mutationFn: importCmsAsset,
-    onSuccess: (asset) => {
-      setLocalAssets((previousAssets) => mergeAssets(previousAssets, [asset]));
+    onSuccess: async (asset) => {
+      queryClient.setQueryData(buildCmsQueryKeys.asset(asset.assetId), asset);
+      await queryClient.invalidateQueries({ queryKey: buildCmsQueryKeys.assetsRoot() });
       setSelectedAssetId(asset.assetId);
       setImportSourcePath('');
     },
   });
 
   const deleteMutation = useMutation({
+    onMutate: () => setPartialUploadError(''),
     mutationFn: deleteCmsAsset,
-    onSuccess: (_result, assetId) => {
+    onSuccess: async (_result, assetId) => {
       const numericAssetId = Number(assetId);
-      setLocalAssets((previousAssets) => previousAssets.filter((asset) => asset.assetId !== numericAssetId));
+      queryClient.removeQueries({ queryKey: buildCmsQueryKeys.asset(assetId), exact: true });
+      queryClient.setQueriesData<CmsAssetDto[]>(
+        { queryKey: buildCmsQueryKeys.assetsListRoot() },
+        (current) => current?.filter(asset => asset.assetId !== numericAssetId),
+      );
       setSelectedAssetId((previousAssetId) => previousAssetId === numericAssetId ? null : previousAssetId);
-      void assetsQuery.refetch();
+      await queryClient.invalidateQueries({ queryKey: buildCmsQueryKeys.assetsRoot() });
     },
   });
 
   const updateMutation = useMutation({
+    onMutate: () => setPartialUploadError(''),
     mutationFn: ({
       assetId,
       requestDto,
@@ -438,21 +479,18 @@ export function CmsAssetBrowser({
       assetId: number | string;
       requestDto: UpdateCmsAssetRequestDto;
     }) => updateCmsAsset(assetId, requestDto),
-    onSuccess: (asset) => {
-      setLocalAssets((previousAssets) => mergeAssets(previousAssets, [asset]));
+    onSuccess: async (asset) => {
+      queryClient.setQueryData(buildCmsQueryKeys.asset(asset.assetId), asset);
+      await queryClient.invalidateQueries({ queryKey: buildCmsQueryKeys.assetsRoot() });
       setSelectedAssetId(asset.assetId);
       setCurrentPath(getAssetDirectoryPath(asset));
       setAssetEditMode(null);
       setFileNameDraft('');
       setFolderPathDraft('');
-      void assetsQuery.refetch();
     },
   });
 
-  const allAssets = useMemo(
-    () => mergeAssets(assetsQuery.data ?? [], localAssets),
-    [assetsQuery.data, localAssets],
-  );
+  const allAssets = useMemo(() => assetsQuery.data ?? [], [assetsQuery.data]);
   const visibleAssets = useMemo(
     () => assetKind === 'image' ? allAssets.filter(isImageAsset) : allAssets,
     [allAssets, assetKind],
@@ -691,10 +729,10 @@ export function CmsAssetBrowser({
         로컬 파일을 여기에 드래그하면 저장 폴더를 선택한 뒤 CMS 자산으로 업로드합니다.
       </div>
 
-      {(uploadError || importError || deleteError || updateError) && (
+      {(uploadError || partialUploadError || importError || deleteError || updateError) && (
         <Alert variant="destructive">
           <AlertTitle>CMS 자산 작업 실패</AlertTitle>
-          <AlertDescription>{uploadError || importError || deleteError || updateError}</AlertDescription>
+          <AlertDescription>{uploadError || partialUploadError || importError || deleteError || updateError}</AlertDescription>
         </Alert>
       )}
 

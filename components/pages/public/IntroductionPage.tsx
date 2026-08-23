@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { isCmsRecord } from '@/lib/cmsUtils';
-import { getCmsPageContent } from '@/lib/api/cms';
+import { useCmsPageContentQuery } from '@/hooks/useCmsQueries';
 
 import { useLanguage } from '@/components/providers/LanguageProvider';
 // Components
@@ -166,32 +166,12 @@ function readDemoContent(value: unknown): DemoContent {
 }
 
 export function IntroductionPage() {
-  const [researchContent, setResearchContent] = useState<unknown>(defaultResearchContent);
-  const [demoContent, setDemoContent] = useState<DemoContent>(defaultDemoContent); // Demo 상태 추가
-  const [loading, setLoading] = useState(true);
   const { language } = useLanguage();
-
-  useEffect(() => {
-    const fetchPageData = async () => {
-      try {
-        setLoading(true);
-        const data = await getCmsPageContent('introduction');
-        if (isCmsRecord(data)) {
-          if (data.research) {
-            setResearchContent(data.research);
-          }
-          if (data.demo) {
-            setDemoContent(readDemoContent(data.demo));
-          }
-        }
-      } catch (e) {
-        console.error("Failed to fetch page data", e);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchPageData();
-  }, []);
+  const pageQuery = useCmsPageContentQuery('introduction');
+  const pageContent = isCmsRecord(pageQuery.data) ? pageQuery.data : null;
+  const researchContent = pageContent?.research ?? defaultResearchContent;
+  const demoContent = pageContent?.demo ? readDemoContent(pageContent.demo) : defaultDemoContent;
+  const loading = pageQuery.isLoading;
 
   return (
     <SmoothScroll>

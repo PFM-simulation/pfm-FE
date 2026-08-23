@@ -212,47 +212,60 @@ export type VisualizationScreenshotParams = VisualizationScreenshotParamsDto;
 export type VisualizationScreenshotDownload = VisualizationScreenshotDownloadDto;
 
 export const buildAdminQueryKeys = {
-  root: ['pfmAdmin'] as const,
-  authMe: () => ['pfmAdmin', 'auth', 'me'] as const,
-  systemHealth: () => ['pfmAdmin', 'system', 'health'] as const,
-  systemReady: () => ['pfmAdmin', 'system', 'ready'] as const,
-  accountRequestsRoot: () => ['pfmAdmin', 'accountRequests'] as const,
+  root: ['pfm', 'v2'] as const,
+  systemHealth: () => ['pfm', 'v2', 'system', 'health'] as const,
+  systemReady: () => ['pfm', 'v2', 'system', 'ready'] as const,
+  accountRequestsRoot: () => ['pfm', 'v2', 'accountRequests'] as const,
   accountRequests: (params: ListAdminAccountRequestsParams = {}) =>
-    ['pfmAdmin', 'accountRequests', 'list', params] as const,
-  users: () => ['pfmAdmin', 'users', 'list'] as const,
+    ['pfm', 'v2', 'accountRequests', 'list', params] as const,
+  users: () => ['pfm', 'v2', 'users', 'list'] as const,
+  simulationsRoot: () => ['pfm', 'v2', 'simulations'] as const,
+  simulationsListRoot: () => ['pfm', 'v2', 'simulations', 'list'] as const,
   simulations: (params: ListAdminSimulationsParams = {}) =>
-    ['pfmAdmin', 'simulations', 'list', params] as const,
+    ['pfm', 'v2', 'simulations', 'list', params] as const,
   simulationDetail: (simulationId: string) =>
-    ['pfmAdmin', 'simulations', 'detail', simulationId] as const,
-  jobs: (simulationId: string, options: SyncOption) =>
-    ['pfmAdmin', 'jobs', 'list', simulationId, options] as const,
-  jobDetail: (jobId: string, options: SyncOption) =>
-    ['pfmAdmin', 'jobs', 'detail', jobId, options] as const,
-  jobEvents: (jobId: string, options: SyncOption) =>
-    ['pfmAdmin', 'jobs', 'events', jobId, options] as const,
+    ['pfm', 'v2', 'simulations', simulationId, 'detail'] as const,
+  jobsRoot: () => ['pfm', 'v2', 'jobs'] as const,
+  jobs: (simulationId: string, options?: SyncOption) => {
+    void options;
+    return ['pfm', 'v2', 'jobs', 'bySimulation', simulationId] as const;
+  },
+  job: (jobId: string) => ['pfm', 'v2', 'jobs', jobId] as const,
+  jobDetail: (jobId: string, options?: SyncOption) => {
+    void options;
+    return ['pfm', 'v2', 'jobs', jobId, 'detail'] as const;
+  },
+  jobEvents: (jobId: string, options?: SyncOption) => {
+    void options;
+    return ['pfm', 'v2', 'jobs', jobId, 'events'] as const;
+  },
+  resultsRoot: () => ['pfm', 'v2', 'results'] as const,
   simulationResults: (simulationId: string) =>
-    ['pfmAdmin', 'results', 'list', simulationId] as const,
+    ['pfm', 'v2', 'results', 'bySimulation', simulationId] as const,
   resultDetail: (resultId: string) =>
-    ['pfmAdmin', 'results', 'detail', resultId] as const,
+    ['pfm', 'v2', 'results', resultId, 'detail'] as const,
   resultFields: (resultId: string) =>
-    ['pfmAdmin', 'results', 'fields', resultId] as const,
+    ['pfm', 'v2', 'results', resultId, 'fields'] as const,
   resultFieldFiles: (
     resultId: string,
     fieldName: string,
     params: ListResultFieldFilesParams = {},
-  ) => ['pfmAdmin', 'results', 'fieldFiles', resultId, fieldName, params] as const,
+  ) => ['pfm', 'v2', 'results', resultId, 'fields', fieldName, 'files', params] as const,
+  visualizationsRoot: () => ['pfm', 'v2', 'visualizations'] as const,
+  visualization: (visualizationId: string) =>
+    ['pfm', 'v2', 'visualizations', visualizationId] as const,
   visualizationDetail: (visualizationId: string) =>
-    ['pfmAdmin', 'visualizations', 'detail', visualizationId] as const,
+    ['pfm', 'v2', 'visualizations', visualizationId, 'detail'] as const,
   visualizationReadiness: (visualizationId: string) =>
-    ['pfmAdmin', 'visualizations', 'readiness', visualizationId] as const,
+    ['pfm', 'v2', 'visualizations', visualizationId, 'readiness'] as const,
   visualizationViewState: (visualizationId: string) =>
-    ['pfmAdmin', 'visualizations', 'viewState', visualizationId] as const,
+    ['pfm', 'v2', 'visualizations', visualizationId, 'viewState'] as const,
   visualizationLatest: (visualizationId: string) =>
-    ['pfmAdmin', 'visualizations', 'latest', visualizationId] as const,
+    ['pfm', 'v2', 'visualizations', visualizationId, 'latest'] as const,
   visualizationTime: (visualizationId: string) =>
-    ['pfmAdmin', 'visualizations', 'time', visualizationId] as const,
+    ['pfm', 'v2', 'visualizations', visualizationId, 'time'] as const,
   visualizationExportManifest: (visualizationId: string, exportJobId: string) =>
-    ['pfmAdmin', 'visualizations', 'exports', visualizationId, exportJobId, 'manifest'] as const,
+    ['pfm', 'v2', 'visualizations', visualizationId, 'exports', exportJobId, 'manifest'] as const,
 };
 
 export function getCurrentAccount(): Promise<CurrentAccount> {

@@ -6,10 +6,13 @@ import {
   refreshAccessToken,
   scheduleProactiveRefresh,
   cancelProactiveRefresh,
+  invalidateAuthRefreshSession,
 } from './apiClient';
 import { closeVisualizationSessionsForLogout } from './api/visualizationSessionRegistry';
 import type { RefreshResponse } from './apiClient';
 import { authTokenStorage } from './authTokenStorage';
+import { notifyAuthSessionLost, resetAuthSessionLoss } from './authSessionEvents';
+import type { AuthSessionLossReason } from './authSessionEvents';
 
 export { ApiError, refreshAccessToken, scheduleProactiveRefresh, cancelProactiveRefresh };
 export type { RefreshResponse };
@@ -114,6 +117,8 @@ export interface PasswordResetResponse {
 // ── Token helpers ──
 
 export function saveTokens(accessToken: string, refreshToken: string) {
+  invalidateAuthRefreshSession();
+  resetAuthSessionLoss();
   authTokenStorage.beginSession({ accessToken, refreshToken });
   // 새 토큰 기준으로 proactive refresh 재예약
   scheduleProactiveRefresh();
@@ -124,8 +129,14 @@ export function claimAuthSessionFlag(flag: string): boolean {
 }
 
 export function clearTokens() {
+  invalidateAuthRefreshSession();
   authTokenStorage.clearTokens();
   cancelProactiveRefresh();
+}
+
+export function clearAuthSession(reason: AuthSessionLossReason = 'logout') {
+  clearTokens();
+  notifyAuthSessionLost(reason);
 }
 
 export function getAccessToken(): string | null {
@@ -147,8 +158,10 @@ export async function login(data: LoginRequest): Promise<LoginResponse> {
   return res;
 }
 
-export async function getMe(): Promise<AuthUser> {
-  return apiRequest<AuthUser>('/api/v1/auth/me');
+export async function getMe(
+  options: Pick<ApiRequestOptions, 'signal' | 'timeoutMs'> = {},
+): Promise<AuthUser> {
+  return apiRequest<AuthUser>('/api/v1/auth/me', options);
 }
 
 export async function requestEmailVerification(
@@ -228,6 +241,7 @@ export async function getMyAccountRequestStatus(
 // 네트워크/응답 실패해도 클라이언트 로그아웃은 진행.
 export async function logout() {
   const currentPath = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  const accessToken = getAccessToken();
   const refreshToken = getRefreshToken();
   // Visualization client/session만 정리한다. 실행 중인 Job 자체는 취소하지 않는다.
   await closeVisualizationSessionsForLogout();
@@ -236,14 +250,16 @@ export async function logout() {
       '/api/v1/auth/logout',
       {
         method: 'POST',
+        headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
         body: JSON.stringify(refreshToken ? { refreshToken } : {}),
+        keepalive: true,
+        timeoutMs: 3_000,
       },
       { refreshOnUnauthorized: false },
     );
   } catch {
     /* best effort */
   }
-  clearTokens();
   const loginUrl = new URL('/pfm_chat/login', window.location.origin);
   if (
     currentPath.startsWith('/')
