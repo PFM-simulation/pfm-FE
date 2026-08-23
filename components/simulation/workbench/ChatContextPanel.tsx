@@ -15,6 +15,7 @@ import {
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
+import { VisualizationRequestButtonContent } from './VisualizationRequestButtonContent';
 import type { JobEvent } from '@/lib/api/sharedTypes';
 import { AA_PFM_INPUT_FILENAME } from '@/lib/api/simulations';
 
@@ -283,16 +284,14 @@ export function ChatContextPanel({
                 title={isBackendActionPending ? t('simulation2.requestPending') : openVizButtonTitle}
                 onClick={() => void onOpenLatestResultVisualization()}
               >
-                {isOpenVizPending ? (
-                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
-                ) : canOpenViz ? (
-                  <Eye className="mr-1.5 h-3.5 w-3.5" />
-                ) : (
-                  <EyeOff className="mr-1.5 h-3.5 w-3.5" />
-                )}
-                {isOpenVizPending
-                  ? t('simulation2.visualization.requestPending')
-                  : t('simulation2.openVisualization')}
+                <VisualizationRequestButtonContent
+                  icon={canOpenViz
+                    ? <Eye className="mr-1.5 h-3.5 w-3.5" />
+                    : <EyeOff className="mr-1.5 h-3.5 w-3.5" />}
+                  label={t('simulation2.openVisualization')}
+                  isPending={isOpenVizPending}
+                  pendingLabel={t('simulation2.visualization.requestPending')}
+                />
               </Button>
             )}
 

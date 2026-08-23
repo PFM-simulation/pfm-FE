@@ -14,6 +14,7 @@ import {
   type RefreshVisualizationResponse,
   type VisualizationStatus,
 } from '@/lib/api/visualizations';
+import { registerVisualizationLogoutCleanup } from '@/lib/api/visualizationSessionRegistry';
 import type { VisualizationPreparationState } from './workflowTypes';
 
 export const VISUALIZATION_READINESS_POLL_INTERVAL_MS = 3_000;
@@ -74,85 +75,109 @@ function waitForNextVisualizationReadinessPoll(signal: AbortSignal): Promise<voi
 }
 
 /**
- * Backend visualization session의 identity, create/readiness polling, cleanup을 단일 소유한다.
- * public visualization ID는 렌더링 state나 persisted store에 복제하지 않는다.
+ * 여러 Backend visualization create/readiness lifecycle을 독립적으로 추적한다.
+ * UI state는 마지막 요청만 반영하지만 이전 polling/session은 로그아웃·화면 cleanup 전까지 유지한다.
  */
 export function useVisualizationSession() {
-  const activeSessionIdentityRef = useRef<ActiveVisualizationSessionIdentity | null>(null);
-  const operationGenerationRef = useRef(0);
-  const pollingControllerRef = useRef<AbortController | null>(null);
+  const operationSequenceRef = useRef(0);
+  const foregroundOperationIdRef = useRef<number | null>(null);
+  const controllersByOperationRef = useRef(new Map<number, AbortController>());
+  const identitiesByOperationRef = useRef(new Map<number, ActiveVisualizationSessionIdentity>());
   const [preparationState, setPreparationState] = useState<VisualizationPreparationState>(
     INITIAL_VISUALIZATION_PREPARATION_STATE,
   );
 
-  const stopVisualizationReadinessPolling = useCallback(() => {
-    pollingControllerRef.current?.abort();
-    pollingControllerRef.current = null;
+  const updateForegroundPreparationState = useCallback((
+    operationId: number,
+    update: (current: VisualizationPreparationState) => VisualizationPreparationState,
+  ) => {
+    if (foregroundOperationIdRef.current !== operationId) return;
+    setPreparationState(update);
   }, []);
 
-  const releaseSessionKeepalive = useCallback((identity: ActiveVisualizationSessionIdentity) => {
-    if (activeSessionIdentityRef.current !== identity) return;
-
-    activeSessionIdentityRef.current = null;
+  const releaseSessionKeepalive = useCallback((
+    operationId: number,
+    identity: ActiveVisualizationSessionIdentity,
+  ) => {
+    if (identitiesByOperationRef.current.get(operationId) !== identity) return;
+    identitiesByOperationRef.current.delete(operationId);
     deleteVisualizationKeepalive(identity.visualizationId);
   }, []);
 
-  /** 사용자가 명시적으로 닫을 때는 DELETE 완료 뒤에만 current handle을 비운다. */
+  /** 현재 화면이 가리키는 session만 닫고 다른 준비 작업은 유지한다. */
   const closeActiveVisualizationSession = useCallback(async () => {
-    operationGenerationRef.current += 1;
-    stopVisualizationReadinessPolling();
-
-    const identity = activeSessionIdentityRef.current;
-    if (!identity) {
+    const operationId = foregroundOperationIdRef.current;
+    if (operationId === null) {
       setPreparationState(INITIAL_VISUALIZATION_PREPARATION_STATE);
       return;
     }
 
-    await deleteVisualization(identity.visualizationId);
-    if (activeSessionIdentityRef.current === identity) {
-      activeSessionIdentityRef.current = null;
-    }
-    setPreparationState(INITIAL_VISUALIZATION_PREPARATION_STATE);
-  }, [stopVisualizationReadinessPolling]);
-
-  /** 화면/session 전환과 unmount에서는 현재 handle을 먼저 비우고 best-effort로 정리한다. */
-  const cleanupVisualizationSession = useCallback((shouldResetState = true) => {
-    operationGenerationRef.current += 1;
-    stopVisualizationReadinessPolling();
-
-    const identity = activeSessionIdentityRef.current;
-    activeSessionIdentityRef.current = null;
+    controllersByOperationRef.current.get(operationId)?.abort();
+    controllersByOperationRef.current.delete(operationId);
+    const identity = identitiesByOperationRef.current.get(operationId);
     if (identity) {
-      deleteVisualizationKeepalive(identity.visualizationId);
+      await deleteVisualization(identity.visualizationId);
+      if (identitiesByOperationRef.current.get(operationId) === identity) {
+        identitiesByOperationRef.current.delete(operationId);
+      }
     }
+    if (foregroundOperationIdRef.current === operationId) {
+      foregroundOperationIdRef.current = null;
+      setPreparationState(INITIAL_VISUALIZATION_PREPARATION_STATE);
+    }
+  }, []);
+
+  /** 화면/session 전환과 unmount에서는 추적 중인 모든 session을 best-effort로 정리한다. */
+  const cleanupVisualizationSession = useCallback((shouldResetState = true) => {
+    controllersByOperationRef.current.forEach(controller => controller.abort());
+    controllersByOperationRef.current.clear();
+    const identities = Array.from(identitiesByOperationRef.current.values());
+    identitiesByOperationRef.current.clear();
+    identities.forEach(identity => deleteVisualizationKeepalive(identity.visualizationId));
+    foregroundOperationIdRef.current = null;
     if (shouldResetState) {
       setPreparationState(INITIAL_VISUALIZATION_PREPARATION_STATE);
     }
-  }, [stopVisualizationReadinessPolling]);
+  }, []);
 
-  /** 준비 중 사용자가 취소하면 현재 요청을 중단하고 생성된 session이 있으면 종료한다. */
+  /** 로그아웃은 Job을 건드리지 않고 모든 visualization 요청/session만 token 폐기 전에 정리한다. */
+  const closeAllVisualizationSessionsForLogout = useCallback(async () => {
+    controllersByOperationRef.current.forEach(controller => controller.abort());
+    controllersByOperationRef.current.clear();
+    const identities = Array.from(identitiesByOperationRef.current.values());
+    identitiesByOperationRef.current.clear();
+    foregroundOperationIdRef.current = null;
+    setPreparationState(INITIAL_VISUALIZATION_PREPARATION_STATE);
+    await Promise.allSettled(
+      identities.map(identity => deleteVisualization(identity.visualizationId)),
+    );
+  }, []);
+
+  /** 준비 취소는 현재 화면 target만 중단하고 다른 background 준비 작업은 유지한다. */
   const cancelVisualizationPreparation = useCallback(async () => {
-    operationGenerationRef.current += 1;
-    stopVisualizationReadinessPolling();
+    const operationId = foregroundOperationIdRef.current;
+    if (operationId === null) return;
 
-    const identity = activeSessionIdentityRef.current;
-    setPreparationState((current) => ({
+    controllersByOperationRef.current.get(operationId)?.abort();
+    controllersByOperationRef.current.delete(operationId);
+    updateForegroundPreparationState(operationId, current => ({
       ...current,
       phase: 'cancelled',
       lastCheckedAt: Date.now(),
       lastError: null,
     }));
 
+    const identity = identitiesByOperationRef.current.get(operationId);
     if (!identity) return;
 
     try {
       await deleteVisualization(identity.visualizationId);
-      if (activeSessionIdentityRef.current === identity) {
-        activeSessionIdentityRef.current = null;
+      if (identitiesByOperationRef.current.get(operationId) === identity) {
+        identitiesByOperationRef.current.delete(operationId);
       }
     } catch (error) {
       const normalized = normalizeApiError(error);
-      setPreparationState((current) => ({
+      updateForegroundPreparationState(operationId, current => ({
         ...current,
         phase: 'failed',
         lastCheckedAt: Date.now(),
@@ -160,19 +185,18 @@ export function useVisualizationSession() {
       }));
       throw error;
     }
-  }, [stopVisualizationReadinessPolling]);
+  }, [updateForegroundPreparationState]);
 
   const prepareVisualizationSession = useCallback(async (
     resultId: string,
     body: CreateVisualizationBody,
     options: PrepareVisualizationSessionOptions = {},
   ): Promise<VisualizationPreparationResult | null> => {
-    const operationGeneration = operationGenerationRef.current + 1;
-    operationGenerationRef.current = operationGeneration;
-    stopVisualizationReadinessPolling();
-
+    const operationId = operationSequenceRef.current + 1;
+    operationSequenceRef.current = operationId;
+    foregroundOperationIdRef.current = operationId;
     const controller = new AbortController();
-    pollingControllerRef.current = controller;
+    controllersByOperationRef.current.set(operationId, controller);
     setPreparationState({
       phase: 'creating',
       resultId,
@@ -182,63 +206,37 @@ export function useVisualizationSession() {
       lastError: null,
     });
 
-    const isCurrentOperation = () => (
-      operationGenerationRef.current === operationGeneration
+    const isActiveOperation = () => (
+      !controller.signal.aborted
+      && controllersByOperationRef.current.get(operationId) === controller
     );
-    const clearCurrentController = () => {
-      if (pollingControllerRef.current === controller) {
-        pollingControllerRef.current = null;
+    const clearController = () => {
+      if (controllersByOperationRef.current.get(operationId) === controller) {
+        controllersByOperationRef.current.delete(operationId);
       }
     };
-
-    const previousIdentity = activeSessionIdentityRef.current;
-    if (previousIdentity) {
-      try {
-        await deleteVisualization(previousIdentity.visualizationId, { signal: controller.signal });
-      } catch (error) {
-        clearCurrentController();
-        if (controller.signal.aborted || !isCurrentOperation()) return null;
-        const normalized = normalizeApiError(error);
-        setPreparationState((current) => ({
-          ...current,
-          phase: 'failed',
-          lastCheckedAt: Date.now(),
-          lastError: normalized.userMessage,
-        }));
-        throw error;
-      }
-
-      if (!isCurrentOperation()) {
-        clearCurrentController();
-        return null;
-      }
-      if (activeSessionIdentityRef.current === previousIdentity) {
-        activeSessionIdentityRef.current = null;
-      }
-    }
 
     let visualization: CreateVisualizationResponse;
     try {
       visualization = await createVisualization(resultId, body, { signal: controller.signal });
     } catch (error) {
-      clearCurrentController();
-      if (controller.signal.aborted || !isCurrentOperation()) {
-        // 요청이 client에서 중단돼도 server가 이미 resource를 만들었을 수 있다.
+      const wasActiveOperation = isActiveOperation();
+      clearController();
+      if (controller.signal.aborted || !wasActiveOperation) {
         options.onCreateAmbiguous?.();
         return null;
       }
-      if (isCurrentOperation() && isAmbiguousCreateError(error)) {
+      const normalized = normalizeApiError(error);
+      if (isAmbiguousCreateError(error)) {
         options.onCreateAmbiguous?.();
-        const normalized = normalizeApiError(error);
-        setPreparationState((current) => ({
+        updateForegroundPreparationState(operationId, current => ({
           ...current,
           phase: 'uncertain',
           lastCheckedAt: Date.now(),
           lastError: normalized.userMessage,
         }));
       } else {
-        const normalized = normalizeApiError(error);
-        setPreparationState((current) => ({
+        updateForegroundPreparationState(operationId, current => ({
           ...current,
           phase: 'failed',
           lastCheckedAt: Date.now(),
@@ -252,19 +250,19 @@ export function useVisualizationSession() {
       resultId,
       visualizationId: visualization.visualizationId,
     };
-    if (!isCurrentOperation()) {
-      clearCurrentController();
+    if (!isActiveOperation()) {
+      clearController();
       deleteVisualizationKeepalive(identity.visualizationId);
       return null;
     }
 
-    activeSessionIdentityRef.current = identity;
+    identitiesByOperationRef.current.set(operationId, identity);
     options.onCreated?.();
 
     if (!isVisualizationControllable(visualization.status)) {
-      clearCurrentController();
-      releaseSessionKeepalive(identity);
-      setPreparationState((current) => ({
+      clearController();
+      releaseSessionKeepalive(operationId, identity);
+      updateForegroundPreparationState(operationId, current => ({
         ...current,
         phase: 'failed',
         lastCheckedAt: Date.now(),
@@ -277,8 +275,8 @@ export function useVisualizationSession() {
     }
 
     try {
-      while (!controller.signal.aborted && isCurrentOperation()) {
-        setPreparationState((current) => ({
+      while (isActiveOperation()) {
+        updateForegroundPreparationState(operationId, current => ({
           ...current,
           phase: current.phase === 'retrying' ? 'retrying' : 'initializing',
           attempt: current.attempt + 1,
@@ -289,15 +287,14 @@ export function useVisualizationSession() {
             signal: controller.signal,
           });
           if (
-            controller.signal.aborted
-            || !isCurrentOperation()
-            || activeSessionIdentityRef.current !== identity
+            !isActiveOperation()
+            || identitiesByOperationRef.current.get(operationId) !== identity
           ) return null;
 
           options.onRefresh?.(response);
           const checkedAt = Date.now();
           if (response.status === 'ready') {
-            setPreparationState((current) => ({
+            updateForegroundPreparationState(operationId, current => ({
               ...current,
               phase: 'ready',
               lastCheckedAt: checkedAt,
@@ -306,8 +303,8 @@ export function useVisualizationSession() {
             return { outcome: 'ready', readiness: response };
           }
           if (response.status === 'error') {
-            releaseSessionKeepalive(identity);
-            setPreparationState((current) => ({
+            releaseSessionKeepalive(operationId, identity);
+            updateForegroundPreparationState(operationId, current => ({
               ...current,
               phase: 'failed',
               lastCheckedAt: checkedAt,
@@ -315,20 +312,20 @@ export function useVisualizationSession() {
             }));
             return { outcome: 'error', readiness: response };
           }
-          setPreparationState((current) => ({
+          updateForegroundPreparationState(operationId, current => ({
             ...current,
             phase: 'initializing',
             lastCheckedAt: checkedAt,
             lastError: null,
           }));
         } catch (error) {
-          if (controller.signal.aborted || !isCurrentOperation()) return null;
+          if (!isActiveOperation()) return null;
 
           const normalized = normalizeApiError(error);
           const status = normalized.status;
           if (status && TERMINAL_VISUALIZATION_READINESS_HTTP_STATUSES.has(status)) {
-            releaseSessionKeepalive(identity);
-            setPreparationState((current) => ({
+            releaseSessionKeepalive(operationId, identity);
+            updateForegroundPreparationState(operationId, current => ({
               ...current,
               phase: 'failed',
               lastCheckedAt: Date.now(),
@@ -336,7 +333,7 @@ export function useVisualizationSession() {
             }));
             throw error;
           }
-          setPreparationState((current) => ({
+          updateForegroundPreparationState(operationId, current => ({
             ...current,
             phase: 'retrying',
             lastCheckedAt: Date.now(),
@@ -349,12 +346,13 @@ export function useVisualizationSession() {
 
       return null;
     } finally {
-      if (pollingControllerRef.current === controller) {
-        pollingControllerRef.current = null;
-      }
+      clearController();
     }
-  }, [releaseSessionKeepalive, stopVisualizationReadinessPolling]);
+  }, [releaseSessionKeepalive, updateForegroundPreparationState]);
 
+  useEffect(() => registerVisualizationLogoutCleanup(
+    closeAllVisualizationSessionsForLogout,
+  ), [closeAllVisualizationSessionsForLogout]);
   useEffect(() => () => cleanupVisualizationSession(false), [cleanupVisualizationSession]);
 
   return {

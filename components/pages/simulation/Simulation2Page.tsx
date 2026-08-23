@@ -798,6 +798,17 @@ export function Simulation2Page({
     return generation;
   }, []);
 
+  /** 시각화 요청은 병행하고 전경 UI generation만 마지막 사용자 선택으로 갱신한다. */
+  const beginVisualizationAction = useCallback(() => {
+    if (pendingActionRef.current && pendingActionRef.current !== 'open-viz') return null;
+
+    const generation = backendActionGenerationRef.current + 1;
+    backendActionGenerationRef.current = generation;
+    pendingActionRef.current = 'open-viz';
+    setPendingAction('open-viz');
+    return generation;
+  }, []);
+
   const endBackendAction = useCallback((expectedGeneration?: number) => {
     if (
       expectedGeneration !== undefined
@@ -1768,7 +1779,6 @@ export function Simulation2Page({
       pendingActionRef.current = null;
       resultTabVisualizationPreparationAttemptRef.current = null;
       setPendingAction(null);
-      cleanupVisualizationSession();
       resetVisualizationViewState();
       setWorkflow(prev => ({
         ...prev,
@@ -1793,7 +1803,6 @@ export function Simulation2Page({
     setWorkbenchResultMode('explorer');
     setWorkbenchTab('results');
   }, [
-    cleanupVisualizationSession,
     resetVisualizationViewState,
     visualizationPreparationState.resultId,
     workflow.visualizationResultId,
@@ -1808,7 +1817,7 @@ export function Simulation2Page({
     options: OpenVisualizationOptions = {},
   ) => {
     if (result.status !== 'completed') return;
-    const actionGeneration = beginBackendAction('open-viz');
+    const actionGeneration = beginVisualizationAction();
     if (actionGeneration === null) return;
 
     try {
@@ -1846,7 +1855,7 @@ export function Simulation2Page({
       endBackendAction(actionGeneration);
     }
   }, [
-    beginBackendAction,
+    beginVisualizationAction,
     endBackendAction,
     selectedResultDetail,
     selectedResultField,
@@ -1895,19 +1904,7 @@ export function Simulation2Page({
       return;
     }
 
-    const isSamePreparation = visualizationPreparationState.resultId === targetResult.resultId
-      && (
-        visualizationPreparationState.phase === 'creating'
-        || visualizationPreparationState.phase === 'initializing'
-        || visualizationPreparationState.phase === 'retrying'
-      );
-    if (isSamePreparation) {
-      setSidebarVisualizationRequest(current => (
-        current?.requestId === request.requestId ? null : current
-      ));
-      return;
-    }
-    if (isBackendActionPending || isVisualizationPreparing) return;
+    if (isBackendActionPending && pendingAction !== 'open-viz') return;
 
     setSidebarVisualizationRequest(current => (
       current?.requestId === request.requestId ? null : current
@@ -1924,15 +1921,13 @@ export function Simulation2Page({
     );
   }, [
     isBackendActionPending,
-    isVisualizationPreparing,
     areSidebarVisualizationResultsLoading,
     openResultVisualization,
+    pendingAction,
     refreshSidebarVisualizationResults,
     sidebarVisualizationRequest,
     sidebarVisualizationResultsError,
     sidebarVisualizationResultsSnapshot,
-    visualizationPreparationState.phase,
-    visualizationPreparationState.resultId,
     workflow.chatSessionId,
     workflow.simulationId,
   ]);
@@ -2391,9 +2386,6 @@ export function Simulation2Page({
         : await loadResultDetail(resultId);
       if (!isCurrentRequest()) return null;
 
-      await closeActiveVisualizationSession();
-      if (!isCurrentRequest()) return null;
-
       const fieldCandidates = getResultVisualizationFields(resultDetail);
       const field = pickDefaultVisualizationField(fieldCandidates, preferredField);
       if (!field) {
@@ -2530,7 +2522,6 @@ export function Simulation2Page({
   }, [
     clearVisualizationCreationUncertain,
     clearVisualizationPaneDerivedState,
-    closeActiveVisualizationSession,
     loadResultDetail,
     markVisualizationCreationUncertain,
     prepareVisualizationSession,
@@ -4319,7 +4310,7 @@ export function Simulation2Page({
   ) => {
     const resultId = workflow.visualizableResultId;
     if (!workflow.simulationId || workflow.visualizationAvailability !== 'available' || !resultId) return;
-    const actionGeneration = beginBackendAction('open-viz');
+    const actionGeneration = beginVisualizationAction();
     if (actionGeneration === null) return;
 
     try {
@@ -4347,7 +4338,7 @@ export function Simulation2Page({
       endBackendAction(actionGeneration);
     }
   }, [
-    beginBackendAction,
+    beginVisualizationAction,
     selectedResultDetail,
     workflow.simulationId,
     workflow.visualizableResultId,
@@ -4887,6 +4878,7 @@ export function Simulation2Page({
           refreshKey={sessionListRefreshKey}
           simulationRefreshKey={simulationListRefreshKey}
           actionsDisabled={isBackendActionPending}
+          visualizationSelectionDisabled={isBackendActionPending && pendingAction !== 'open-viz'}
           optimisticallyDeletingSessionId={optimisticallyDeletingSessionId}
           isOptimisticSessionDeletePending={isSessionDeletePending}
           onSelectSession={handleSelectSession}

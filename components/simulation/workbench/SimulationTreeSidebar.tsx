@@ -71,6 +71,7 @@ interface SimulationTreeSidebarProps {
   simulationRefreshKey?: number;
   jobResultRefreshKey?: number;
   actionsDisabled?: boolean;
+  visualizationSelectionDisabled?: boolean;
   optimisticallyDeletingSessionId?: string | null;
   isOptimisticSessionDeletePending?: boolean;
   onSelectSession: (sessionId: string) => void;
@@ -231,6 +232,7 @@ function SimulationTreeSidebarContent({
   refreshKey,
   simulationRefreshKey,
   actionsDisabled = false,
+  visualizationSelectionDisabled,
   optimisticallyDeletingSessionId = null,
   isOptimisticSessionDeletePending = false,
   onSelectSession,
@@ -245,6 +247,7 @@ function SimulationTreeSidebarContent({
   onRenamedSession,
 }: SimulationTreeSidebarProps & { jobResults: SimulationJobResultsState }) {
   const { language, t } = useOptionalLanguage();
+  const isVisualizationSelectionDisabled = visualizationSelectionDisabled ?? actionsDisabled;
   const [expandedSessions, setExpandedSessions] = useState<Set<string>>(() => new Set());
   const [jobPageBySimulationId, setJobPageBySimulationId] = useState<Record<string, number>>({});
   const [jobsBySimulationId, setJobsBySimulationId] = useState<Record<string, JobSummary[]>>({});
@@ -870,6 +873,7 @@ function SimulationTreeSidebarContent({
                               : jobErrorBySimulationId[node.simulation.id] ?? null
                           }
                           actionsDisabled={actionsDisabled}
+                          visualizationSelectionDisabled={isVisualizationSelectionDisabled}
                           onSelectSimulation={onSelectSimulation}
                           onSelectJob={onSelectJob}
                           onJobPageChange={setJobPage}
@@ -930,6 +934,7 @@ function SimulationTreeJobs({
   jobsLoading,
   jobsError,
   actionsDisabled,
+  visualizationSelectionDisabled,
   onSelectSimulation,
   onSelectJob,
   onJobPageChange,
@@ -943,6 +948,7 @@ function SimulationTreeJobs({
   jobsLoading: boolean;
   jobsError: string | null;
   actionsDisabled: boolean;
+  visualizationSelectionDisabled: boolean;
   onSelectSimulation?: (sessionId: string, simulationId: string) => void;
   onSelectJob?: (sessionId: string, simulationId: string, job: JobNode) => void;
   onJobPageChange: (simulationId: string, page: number) => void;
@@ -963,7 +969,7 @@ function SimulationTreeJobs({
         <button
           type="button"
           className="flex min-h-11 w-full min-w-0 items-center justify-between gap-2 rounded-[var(--pfm-radius-control,0.5rem)] px-2 py-2 text-left text-[13px] font-medium text-[var(--pfm-text,#0f172a)] transition-colors hover:bg-[var(--pfm-surface-subtle,#f8fafc)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--pfm-primary,#07539a)] motion-reduce:transition-none disabled:pointer-events-none disabled:opacity-60"
-          disabled={actionsDisabled}
+          disabled={visualizationSelectionDisabled}
           onClick={() => onSelectSimulation(sessionId, simulation.id)}
           title={simulation.title}
         >
@@ -987,6 +993,7 @@ function SimulationTreeJobs({
               simulationId={simulation.id}
               active={job.id === currentJobId}
               actionsDisabled={actionsDisabled}
+              visualizationSelectionDisabled={visualizationSelectionDisabled}
               onSelectJob={onSelectJob}
               onCancelJob={onCancelJob}
               onRenameJob={onRenameJob}
@@ -1035,6 +1042,7 @@ function SimulationTreeJob({
   simulationId,
   active,
   actionsDisabled,
+  visualizationSelectionDisabled,
   onSelectJob,
   onCancelJob,
   onRenameJob,
@@ -1044,6 +1052,7 @@ function SimulationTreeJob({
   simulationId: string;
   active: boolean;
   actionsDisabled: boolean;
+  visualizationSelectionDisabled: boolean;
   onSelectJob?: (sessionId: string, simulationId: string, job: JobNode) => void;
   onCancelJob: (jobId: string, simulationId: string) => void;
   onRenameJob?: (jobId: string, title: string, simulationId: string) => Promise<void>;
@@ -1167,7 +1176,7 @@ function SimulationTreeJob({
       <button
         type="button"
         className="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-[var(--pfm-radius-control,0.5rem)] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--pfm-primary,#07539a)] disabled:pointer-events-none disabled:opacity-60 [@media(pointer:coarse)]:min-h-11"
-        disabled={actionsDisabled || !onSelectJob}
+        disabled={visualizationSelectionDisabled || !onSelectJob}
         onClick={() => onSelectJob?.(sessionId, simulationId, job)}
         title={job.title}
       >

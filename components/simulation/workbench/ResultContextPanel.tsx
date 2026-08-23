@@ -1,13 +1,14 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { Eye, Loader2, ScanSearch, StopCircle } from 'lucide-react';
+import { Eye, ScanSearch, StopCircle } from 'lucide-react';
 
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import type { ResultSummary } from '@/lib/api/results';
 import { formatRelativeTime } from '@/lib/utils';
+import { VisualizationRequestButtonContent } from './VisualizationRequestButtonContent';
 
 interface ResultContextPanelProps {
   selectedResult: ResultSummary | null;
@@ -81,10 +82,12 @@ export function ResultContextPanel({
             disabled={!selectedResult || !canOpenVisualization || visualizationPending || actionsDisabled}
             onClick={() => selectedResult && onOpenVisualization(selectedResult, selectedField)}
           >
-            {visualizationPending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Eye className="mr-1.5 h-3.5 w-3.5" />}
-            {visualizationPending
-              ? t('simulation2.visualization.requestPending')
-              : t('simulation2.open')}
+            <VisualizationRequestButtonContent
+              icon={<Eye className="mr-1.5 h-3.5 w-3.5" />}
+              label={t('simulation2.open')}
+              isPending={visualizationPending}
+              pendingLabel={t('simulation2.visualization.requestPending')}
+            />
           </Button>
           {canCancelVisualizationPreparation ? (
             <Button

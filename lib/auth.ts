@@ -7,6 +7,7 @@ import {
   scheduleProactiveRefresh,
   cancelProactiveRefresh,
 } from './apiClient';
+import { closeVisualizationSessionsForLogout } from './api/visualizationSessionRegistry';
 import type { RefreshResponse } from './apiClient';
 import { authTokenStorage } from './authTokenStorage';
 
@@ -228,6 +229,8 @@ export async function getMyAccountRequestStatus(
 export async function logout() {
   const currentPath = `${window.location.pathname}${window.location.search}${window.location.hash}`;
   const refreshToken = getRefreshToken();
+  // Visualization client/session만 정리한다. 실행 중인 Job 자체는 취소하지 않는다.
+  await closeVisualizationSessionsForLogout();
   try {
     await authFetch(
       '/api/v1/auth/logout',

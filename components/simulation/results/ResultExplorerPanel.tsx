@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
+import { VisualizationRequestButtonContent } from '@/components/simulation/workbench/VisualizationRequestButtonContent';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -309,8 +310,12 @@ export function ResultExplorerPanel({
                       : '완료된 결과만 시각화할 수 있습니다'
               }
             >
-              {visualizationPending ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Eye className="mr-1 h-3.5 w-3.5" />}
-              {visualizationPending ? '시각화 요청 중' : '시각화 열기'}
+              <VisualizationRequestButtonContent
+                icon={<Eye className="mr-1 h-3.5 w-3.5" />}
+                label="시각화 열기"
+                isPending={visualizationPending}
+                pendingLabel="시각화 요청 중"
+              />
             </Button>
           )}
         </div>

@@ -359,11 +359,12 @@ function JobResultListCardContent({
                                         : '연결된 결과가 없습니다'
                                 }
                               >
-                                {isVisualizationPending ? (
-                                  <Loader2 className="h-3.5 w-3.5 animate-spin text-primary motion-reduce:animate-none" />
-                                ) : (
-                                  <Eye className="h-3.5 w-3.5 text-primary" />
-                                )}
+                                <span className="relative grid place-items-center">
+                                  <Eye className={`h-3.5 w-3.5 text-primary transition-opacity motion-reduce:transition-none ${isVisualizationPending ? 'opacity-20' : 'opacity-100'}`} />
+                                  {isVisualizationPending && (
+                                    <Loader2 className="absolute h-5 w-5 animate-spin text-primary motion-reduce:animate-none" />
+                                  )}
+                                </span>
                               </Button>
                             )}
                           </div>

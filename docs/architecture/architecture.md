@@ -123,7 +123,7 @@ app page/layout
 3. 보호 API는 `Authorization: Bearer`를 첨부한다.
 4. 응답에 `X-New-Access-Token`이 있으면 access token을 교체한다.
 5. 보호 API가 401이면 refresh 요청을 single-flight로 한 번 수행하고 원 요청을 한 번 재시도한다.
-6. refresh 실패 시 토큰을 지운다. logout은 서버 폐기를 best-effort로 호출한 뒤 항상 로컬 토큰을 제거하고, 안전한 현재 내부 path/query/hash를 login `next`에 보존한다.
+6. refresh 실패 시 토큰을 지운다. logout은 모든 visualization 요청/session만 먼저 정리하고 서버 인증 폐기를 best-effort로 호출한 뒤 항상 로컬 토큰을 제거한다. 실행 중인 Simulation/Job은 취소하지 않으며, 안전한 현재 내부 path/query/hash를 login `next`에 보존한다.
 
 브라우저의 HTTP `/api/v1/*` 요청은 same-origin proxy를 사용한다. Job monitor WebSocket URL은 `lib/api/http.ts`가 configured PFM origin을 `ws:`/`wss:`로 바꾸어 직접 생성하며, 호출자가 필요한 인증 query를 전달할 수 있다. Job monitor는 WebSocket 알림을 주 경로로 사용하되 HTTP events/detail snapshot을 canonical DTO source와 단절 fallback으로 유지한다. Visualization WebSocket은 raw Trame relay 외의 client 계약이 없어 URL helper/TODO만 있고 runtime에서는 연결하지 않는다. 실제 토큰은 로그나 문서 예시에 남기지 않는다.
 
@@ -166,7 +166,7 @@ UI guard는 가시성과 이동을 제어할 뿐 authorization의 보안 경계�
 
 TanStack Query는 관리자, 실험 dashboard, node monitoring처럼 cache/refetch가 필요한 server state를 담당한다. `/simulation2` workflow의 연속 전이는 page와 feature hook이 관리하고, 복구가 필요한 draft만 Zustand로 저장한다.
 
-`/simulation2`의 session/simulation 목록과 선택 simulation의 Job/Result 목록은 resource별 단일 feature fetch hook이 조회 snapshot을 소유한다. URL과 서버 응답을 workflow state로 복원하는 hydration은 mutation이나 목록 invalidation으로 취급하지 않는다. 여러 화면 소비자는 같은 snapshot을 공유하고, mutation 성공과 terminal Job 전이는 영향받은 resource owner에 한 번만 refresh를 요청한다. Result availability와 최신 Result 선택도 같은 Result 목록 snapshot에서 파생하되 terminal 확인은 현재 `jobId`에 속한 Result만 인정한다. Active simulation 선택은 Job 목록만 먼저 조회하고 초기 Result 목록은 생략하며, Job 복원은 이 hook의 같은 simulation snapshot을 기다려 사용한다. 같은 `resultId`의 detail은 page가 in-flight request와 선택 snapshot을 공유해 Result Explorer와 visualization 진입이 재사용하고, 응답 시점의 session/simulation/result identity가 바뀌었으면 화면 상태에 반영하지 않는다. Viewer용 Result identity는 `visualizableResultId`와 `visualizationResultId`로 의미를 분리하고, backend public `visualizationId`는 `useVisualizationSession`의 runtime ref 한 곳만 소유한다. 활성 ID는 Zustand나 browser storage에 저장하지 않는다.
+`/simulation2`의 session/simulation 목록과 선택 simulation의 Job/Result 목록은 resource별 단일 feature fetch hook이 조회 snapshot을 소유한다. URL과 서버 응답을 workflow state로 복원하는 hydration은 mutation이나 목록 invalidation으로 취급하지 않는다. 여러 화면 소비자는 같은 snapshot을 공유하고, mutation 성공과 terminal Job 전이는 영향받은 resource owner에 한 번만 refresh를 요청한다. Result availability와 최신 Result 선택도 같은 Result 목록 snapshot에서 파생하되 terminal 확인은 현재 `jobId`에 속한 Result만 인정한다. Active simulation 선택은 Job 목록만 먼저 조회하고 초기 Result 목록은 생략하며, Job 복원은 이 hook의 같은 simulation snapshot을 기다려 사용한다. 같은 `resultId`의 detail은 page가 in-flight request와 선택 snapshot을 공유해 Result Explorer와 visualization 진입이 재사용하고, 응답 시점의 session/simulation/result identity가 바뀌었으면 화면 상태에 반영하지 않는다. Viewer용 Result identity는 `visualizableResultId`와 `visualizationResultId`로 의미를 분리하고, backend public `visualizationId`는 `useVisualizationSession`의 비영속 operation registry 한 곳만 소유한다. 활성 ID는 Zustand나 browser storage에 저장하지 않는다.
 
 - 인증 token과 chat draft/불확실한 create marker: `sessionStorage`
 - 수동 parameter draft와 VTK cache 설정, 언어: `localStorage`
@@ -182,7 +182,7 @@ TanStack Query는 관리자, 실험 dashboard, node monitoring처럼 cache/refet
 | PFM API server | `lib/api/*` → `lib/apiClient.ts` → `/api/v1/*` | 외부 명세 기준, proxy 500/502 정규화 |
 | Lab input preview renderer | `previewSimulationInput` → `POST /api/v1/simulation-input-previews` | canonical `inputName`과 exact `actualInputName`, 실행 옵션으로 `AA_PFM_input.TXT`를 읽기 전용 렌더링; Job/file lifecycle 없음 |
 | Job monitor HTTP polling | `useJobMonitorSession.ts` → `lib/api/jobs.ts` | events/detail snapshot을 3초 간격으로 조회 |
-| Visualization session/readiness | `SimulationTreeSidebar.tsx`/Result 화면 → `Simulation2Page.tsx` → `useVisualizationSession.ts` → `lib/api/visualizations.ts` | 좌측 Simulation/Job 선택 또는 Result 탭 진입 시 대상 completed Result의 준비를 시작하고 `{resultId, visualizationId}` runtime handle을 단일 소유한다. Create 뒤 refresh를 즉시 호출하며 create 30초, refresh 15초, delete 10초 client timeout과 AbortSignal을 적용하고 `initializing` 동안 3초 순차 조회 후 `ready`에서 workflow를 viewer 진입 가능 상태로 전환한다 |
+| Visualization session/readiness | `SimulationTreeSidebar.tsx`/Result 화면 → `Simulation2Page.tsx` → `useVisualizationSession.ts` → `lib/api/visualizations.ts` | 좌측 Simulation/Job 선택 또는 Result 탭 진입마다 독립된 `{resultId, visualizationId}` runtime operation을 추가한다. 기존 create/refresh/polling을 교체하지 않고 마지막 operation만 UI 전경 상태에 반영한다. Create 뒤 refresh를 즉시 호출하며 `initializing` 동안 3초 순차 조회하고, 로그아웃 때 모든 visualization operation/session만 정리한다 |
 | Lab Job log tail | `JobLogContextPanel.tsx` → `useJobLog.ts` → `lib/api/jobs.ts` | 결과 sidebar 마지막에서 선택 Result Job을 우선해 최근 100줄을 5초 간격으로 순차 조회하고 browser storage에는 저장하지 않음 |
 | Visualization WebSocket | `lib/api/visualizations.ts` | 직접 WSS, viewer HTTP 경로와 분리 |
 | Lab health | `/api/health` | 5초 timeout, JSON object가 아니면 502 |
