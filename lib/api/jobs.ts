@@ -180,7 +180,7 @@ const JOB_MONITOR_SERVER_MESSAGE_TYPES = new Set<JobMonitorServerMessage['type']
   'pong',
 ]);
 
-export type JobReadRequestOptions = Pick<ApiRequestOptions, 'signal' | 'timeoutMs'>;
+export type JobReadRequestOptions = Partial<Pick<ApiRequestOptions, 'signal' | 'timeoutMs'>>;
 
 export function isTerminalJobStatus(status: JobStatus | null | undefined): boolean {
   return status === 'completed' || status === 'failed' || status === 'cancelled';

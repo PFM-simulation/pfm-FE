@@ -9,7 +9,7 @@ import {
   invalidateAuthRefreshSession,
 } from './apiClient';
 import { closeVisualizationSessionsForLogout } from './api/visualizationSessionRegistry';
-import type { RefreshResponse } from './apiClient';
+import type { ApiRequestOptions, RefreshResponse } from './apiClient';
 import { authTokenStorage } from './authTokenStorage';
 import { notifyAuthSessionLost, resetAuthSessionLoss } from './authSessionEvents';
 import type { AuthSessionLossReason } from './authSessionEvents';
@@ -159,7 +159,7 @@ export async function login(data: LoginRequest): Promise<LoginResponse> {
 }
 
 export async function getMe(
-  options: Pick<ApiRequestOptions, 'signal' | 'timeoutMs'> = {},
+  options: Partial<Pick<ApiRequestOptions, 'signal' | 'timeoutMs'>> = {},
 ): Promise<AuthUser> {
   return apiRequest<AuthUser>('/api/v1/auth/me', options);
 }

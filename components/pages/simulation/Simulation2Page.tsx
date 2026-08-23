@@ -552,7 +552,7 @@ export function Simulation2Page({
     simulationStatus: SimulationDetail['status'];
   } | null>(null);
   const pendingJobRestoreRef = useRef<{
-    kind: 'snapshot' | 'uncertain';
+    kind: 'active' | 'snapshot' | 'uncertain';
     chatSessionId: string | null;
     simulationId: string;
     restoredStage: WorkflowState['stage'];
@@ -930,6 +930,10 @@ export function Simulation2Page({
   const isVisualizationRequestPending = sidebarVisualizationRequest !== null
     || pendingAction === 'open-viz'
     || isVisualizationPreparing;
+  const isCancelRequestPending = isJobCancellationPending(
+    workflow.jobStatus,
+    workflow.cancelRequested,
+  );
   const isBackendActionPending = pendingAction !== null
     || isJobSubmissionUncertain
     || isCancelRequestPending;

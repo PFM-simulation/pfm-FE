@@ -1069,8 +1069,6 @@ function SimulationTreeSidebarContent({
               const isDeletingSession = deletingSessionId === node.id;
               const isRenamingSession = renamingSessionId === node.id;
               const isSessionActionPending = actionsDisabled
-                || (isActiveSession && currentSessionActionsDisabled)
-                || sessionActionsDisabledIds?.has(node.id) === true
                 || isDeletingSession
                 || isRenamingSession;
               const disableSessionSelect = isSessionActionPending;
@@ -1227,7 +1225,6 @@ function SimulationTreeSidebarContent({
                         <SimulationTreeJobs
                           sessionId={node.id}
                           simulation={node.simulation}
-                          sessionId={node.id}
                           currentJobId={currentJobId}
                           jobPage={jobPageBySimulationId[node.simulation.id] ?? 1}
                           jobsLoading={
@@ -1248,7 +1245,6 @@ function SimulationTreeSidebarContent({
                           onSelectJob={onSelectJob}
                           onJobPageChange={setJobPage}
                           onCancelJob={cancelJobForSimulation}
-                          onSelectJob={onSelectJob}
                           onRenameJob={onRenameJob ? renameJobForSimulation : undefined}
                         />
                       ) : (
@@ -1300,7 +1296,6 @@ export function SimulationTreeSidebar(props: SimulationTreeSidebarProps) {
 function SimulationTreeJobs({
   sessionId,
   simulation,
-  sessionId,
   currentJobId,
   jobPage,
   jobsLoading,
@@ -1311,12 +1306,10 @@ function SimulationTreeJobs({
   onSelectJob,
   onJobPageChange,
   onCancelJob,
-  onSelectJob,
   onRenameJob,
 }: {
   sessionId: string;
   simulation: SimulationNode;
-  sessionId: string;
   currentJobId: string | null;
   jobPage: number;
   jobsLoading: boolean;
@@ -1327,7 +1320,6 @@ function SimulationTreeJobs({
   onSelectJob?: (sessionId: string, simulationId: string, job: JobNode) => void;
   onJobPageChange: (simulationId: string, page: number) => void;
   onCancelJob: (jobId: string, simulationId: string) => void;
-  onSelectJob?: (jobId: string, simulationId: string, sessionId: string) => void;
   onRenameJob?: (jobId: string, title: string, simulationId: string) => Promise<void>;
 }) {
   const { language, t } = useOptionalLanguage();
@@ -1371,7 +1363,6 @@ function SimulationTreeJobs({
               visualizationSelectionDisabled={visualizationSelectionDisabled}
               onSelectJob={onSelectJob}
               onCancelJob={onCancelJob}
-              onSelectJob={onSelectJob}
               onRenameJob={onRenameJob}
             />
           ))}
@@ -1421,7 +1412,6 @@ function SimulationTreeJob({
   visualizationSelectionDisabled,
   onSelectJob,
   onCancelJob,
-  onSelectJob,
   onRenameJob,
 }: {
   job: JobNode;
@@ -1432,7 +1422,6 @@ function SimulationTreeJob({
   visualizationSelectionDisabled: boolean;
   onSelectJob?: (sessionId: string, simulationId: string, job: JobNode) => void;
   onCancelJob: (jobId: string, simulationId: string) => void;
-  onSelectJob?: (jobId: string, simulationId: string, sessionId: string) => void;
   onRenameJob?: (jobId: string, title: string, simulationId: string) => Promise<void>;
 }) {
   const { t } = useOptionalLanguage();

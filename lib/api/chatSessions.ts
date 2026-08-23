@@ -95,7 +95,7 @@ export function didChatMessageUpdateSimulationDraft(
   return simulationDraft?.draftUpdateAllowed === true;
 }
 
-export type SendChatSessionMessageRequestOptions = Pick<ApiRequestOptions, 'signal' | 'timeoutMs'>;
+export type SendChatSessionMessageRequestOptions = Partial<Pick<ApiRequestOptions, 'signal' | 'timeoutMs'>>;
 
 export interface ListChatSessionsParams {
   title?: string;
