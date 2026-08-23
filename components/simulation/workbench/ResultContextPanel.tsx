@@ -1,14 +1,14 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { Eye, ScanSearch, StopCircle } from 'lucide-react';
+import { ScanSearch, StopCircle } from 'lucide-react';
 
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import type { ResultSummary } from '@/lib/api/results';
 import { formatRelativeTime } from '@/lib/utils';
-import { VisualizationRequestButtonContent } from './VisualizationRequestButtonContent';
+import { VisualizationRequestButton } from './VisualizationRequestButton';
 
 interface ResultContextPanelProps {
   selectedResult: ResultSummary | null;
@@ -16,6 +16,7 @@ interface ResultContextPanelProps {
   canOpenVisualization: boolean;
   visualizationPending: boolean;
   actionsDisabled: boolean;
+  openVisualizationTitle: string;
   canCancelVisualizationPreparation: boolean;
   onOpenVisualization: (result: ResultSummary, preferredField?: string | null) => void;
   onCancelVisualizationPreparation: () => void | Promise<void>;
@@ -29,6 +30,7 @@ export function ResultContextPanel({
   canOpenVisualization,
   visualizationPending,
   actionsDisabled,
+  openVisualizationTitle,
   canCancelVisualizationPreparation,
   onOpenVisualization,
   onCancelVisualizationPreparation,
@@ -75,20 +77,15 @@ export function ResultContextPanel({
         </section>
 
         <section className="grid grid-cols-2 gap-2 border-t border-[var(--pfm-border,#e2e8f0)] pt-4" aria-label={t('simulation2.context.result')}>
-          <Button
-            type="button"
-            size="sm"
-            className="h-9 text-xs [@media(pointer:coarse)]:h-11"
-            disabled={!selectedResult || !canOpenVisualization || visualizationPending || actionsDisabled}
-            onClick={() => selectedResult && onOpenVisualization(selectedResult, selectedField)}
-          >
-            <VisualizationRequestButtonContent
-              icon={<Eye className="mr-1.5 h-3.5 w-3.5" />}
-              label={t('simulation2.open')}
-              isPending={visualizationPending}
-              pendingLabel={t('simulation2.visualization.requestPending')}
-            />
-          </Button>
+          <VisualizationRequestButton
+            canOpen={!!selectedResult && canOpenVisualization}
+            disabled={actionsDisabled || visualizationPending}
+            isPending={visualizationPending}
+            title={openVisualizationTitle}
+            onClick={() => {
+              if (selectedResult) onOpenVisualization(selectedResult, selectedField);
+            }}
+          />
           {canCancelVisualizationPreparation ? (
             <Button
               type="button"

@@ -6088,6 +6088,7 @@ export function Simulation2Page({
               visualizationPending={isVisualizationRequestPending}
               canOpenVisualization={canOpenViz}
               actionsDisabled={isBackendActionPending}
+              openVisualizationTitle={openVizButtonTitle}
               canCancelVisualizationPreparation={isVisualizationPreparing}
               onOpenVisualization={handleOpenResultVisualization}
               onCancelVisualizationPreparation={cancelCurrentVisualizationPreparation}
