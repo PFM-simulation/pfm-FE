@@ -33,7 +33,7 @@ export function VisualizationRequestButtonContent({
           aria-live="polite"
         >
           <Loader2
-            className="absolute h-7 w-7 animate-spin text-current opacity-30 motion-reduce:animate-none"
+            className="absolute h-7 w-7 animate-spin text-current opacity-100 motion-reduce:animate-none"
             aria-hidden="true"
           />
           <span className="relative z-10">{pendingLabel}</span>
