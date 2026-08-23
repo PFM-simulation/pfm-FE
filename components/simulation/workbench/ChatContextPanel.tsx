@@ -274,6 +274,7 @@ export function ChatContextPanel({
             {canShowOpenViz && (
               <VisualizationRequestButton
                 canOpen={canOpenViz}
+                canRequest={canShowOpenViz}
                 disabled={isBackendActionPending}
                 isPending={isOpenVizPending}
                 title={openVizButtonTitle}

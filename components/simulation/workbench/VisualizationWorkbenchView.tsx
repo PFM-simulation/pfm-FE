@@ -10,7 +10,7 @@ import { VisualizationRequestButtonContent } from './VisualizationRequestButtonC
 
 interface VisualizationWorkbenchViewProps {
   showVisualization: boolean;
-  canOpenVisualization: boolean;
+  canRequestVisualization: boolean;
   openVisualizationTitle: string;
   visualizationPending: boolean;
   onOpenVisualization: () => void | Promise<void>;
@@ -19,7 +19,7 @@ interface VisualizationWorkbenchViewProps {
 
 export function VisualizationWorkbenchView({
   showVisualization,
-  canOpenVisualization,
+  canRequestVisualization,
   openVisualizationTitle,
   visualizationPending,
   onOpenVisualization,
@@ -45,7 +45,7 @@ export function VisualizationWorkbenchView({
               type="button"
               size="sm"
               className={styles.emptyAction}
-              disabled={!canOpenVisualization || visualizationPending}
+              disabled={!canRequestVisualization || visualizationPending}
               title={openVisualizationTitle}
               onClick={() => void onOpenVisualization()}
             >

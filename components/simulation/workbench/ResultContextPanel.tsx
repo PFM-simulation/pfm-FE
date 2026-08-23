@@ -14,6 +14,7 @@ interface ResultContextPanelProps {
   selectedResult: ResultSummary | null;
   selectedField: string | null;
   canOpenVisualization: boolean;
+  canRequestVisualization: boolean;
   visualizationPending: boolean;
   actionsDisabled: boolean;
   openVisualizationTitle: string;
@@ -28,6 +29,7 @@ export function ResultContextPanel({
   selectedResult,
   selectedField,
   canOpenVisualization,
+  canRequestVisualization,
   visualizationPending,
   actionsDisabled,
   openVisualizationTitle,
@@ -79,6 +81,7 @@ export function ResultContextPanel({
         <section className="grid grid-cols-2 gap-2 border-t border-[var(--pfm-border,#e2e8f0)] pt-4" aria-label={t('simulation2.context.result')}>
           <VisualizationRequestButton
             canOpen={!!selectedResult && canOpenVisualization}
+            canRequest={selectedResult?.status === 'completed' && canRequestVisualization}
             disabled={actionsDisabled || visualizationPending}
             isPending={visualizationPending}
             title={openVisualizationTitle}

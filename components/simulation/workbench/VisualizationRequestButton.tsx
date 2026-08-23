@@ -8,6 +8,7 @@ import { VisualizationRequestButtonContent } from './VisualizationRequestButtonC
 
 interface VisualizationRequestButtonProps {
   canOpen: boolean;
+  canRequest?: boolean;
   disabled?: boolean;
   isPending: boolean;
   title: string;
@@ -17,13 +18,14 @@ interface VisualizationRequestButtonProps {
 /** 시각화 열기 action의 상태, 모양, 접근성 문구를 모든 진입점에서 동일하게 유지한다. */
 export function VisualizationRequestButton({
   canOpen,
+  canRequest = canOpen,
   disabled = false,
   isPending,
   title,
   onClick,
 }: VisualizationRequestButtonProps) {
   const { t } = useOptionalLanguage();
-  const isDisabled = disabled || !canOpen;
+  const isDisabled = disabled || isPending || !canRequest;
 
   return (
     <Button
@@ -32,7 +34,7 @@ export function VisualizationRequestButton({
       size="sm"
       className={`h-9 text-xs [@media(pointer:coarse)]:h-11 ${isDisabled ? 'cursor-not-allowed opacity-60' : ''}`}
       disabled={isDisabled}
-      title={disabled ? t('simulation2.requestPending') : title}
+      title={disabled || isPending ? t('simulation2.requestPending') : title}
       onClick={() => void onClick()}
     >
       <VisualizationRequestButtonContent
