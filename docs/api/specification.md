@@ -523,11 +523,13 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
 visualization session API로 backend 준비 상태를 확인한다. 전체 upstream field/status/error
 계약은 [외부 API 서버 명세](../../.codex/ref_docs/api-server-api-specification.md)를 따른다.
 
-- Result 탭이 활성화되고 준비된 viewer가 없으면 선택한 completed Result를, 선택이 없으면 최신
-  visualizable Result를 대상으로 field와 현재 기본값 `colormap=viridis`, `viewAngle=xz`로
-  `POST /api/v1/results/{resultId}/visualizations`를 호출한다. 같은 탭 체류 중 result별 create는
-  한 번만 시작하며 Result Explorer를 Visualization 하위 탭으로 강제 전환하지 않는다. 다른
-  Result를 선택하면 이전 준비 lifecycle을 cleanup하고 새 completed Result를 target으로 사용한다.
+- 좌측 Simulation을 선택하면 최신 completed Result를, 좌측 Job을 선택하면 해당 Job의 completed
+  Result를 찾아 Result 탭 진입 전에 field와 현재 기본값 `colormap=viridis`, `viewAngle=xz`로
+  `POST /api/v1/results/{resultId}/visualizations`를 호출한다. Result 탭 진입과 명시적 열기 action도
+  같은 lifecycle을 사용한다. 같은 target의 준비가 진행 중이면 create를 중복하지 않으며, 준비가
+  끝난 Simulation/Job을 다시 선택하면 새 사용자 요청으로 처리한다. 준비 중 버튼은 spinner와
+  `시각화 요청 중` 문구를 표시하고 Result Explorer를 Visualization 하위 탭으로 강제 전환하지 않는다.
+  다른 Result를 선택하면 이전 준비 lifecycle을 cleanup하고 새 completed Result를 target으로 사용한다.
 - 성공 응답의 public `visualizationId`로
   `POST /api/v1/visualizations/{visualizationId}/refresh`를 즉시 한 번 호출한다.
 - 요청 `resultId`와 응답 `visualizationId`는 `useVisualizationSession`의 단일 runtime

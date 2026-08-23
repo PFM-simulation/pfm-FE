@@ -74,6 +74,8 @@ interface SimulationTreeSidebarProps {
   optimisticallyDeletingSessionId?: string | null;
   isOptimisticSessionDeletePending?: boolean;
   onSelectSession: (sessionId: string) => void;
+  onSelectSimulation?: (sessionId: string, simulationId: string) => void;
+  onSelectJob?: (sessionId: string, simulationId: string, job: JobNode) => void;
   onNewSession: () => void;
   onCancelJob: (
     jobId: string,
@@ -232,6 +234,8 @@ function SimulationTreeSidebarContent({
   optimisticallyDeletingSessionId = null,
   isOptimisticSessionDeletePending = false,
   onSelectSession,
+  onSelectSimulation,
+  onSelectJob,
   onNewSession,
   onCancelJob,
   onRenameJob,
@@ -849,6 +853,7 @@ function SimulationTreeSidebarContent({
                     <div className="ml-9 space-y-1 border-l border-[var(--pfm-border,#e2e8f0)] pl-2">
                       {node.simulation ? (
                         <SimulationTreeJobs
+                          sessionId={node.id}
                           simulation={node.simulation}
                           currentJobId={currentJobId}
                           jobPage={jobPageBySimulationId[node.simulation.id] ?? 1}
@@ -865,6 +870,8 @@ function SimulationTreeSidebarContent({
                               : jobErrorBySimulationId[node.simulation.id] ?? null
                           }
                           actionsDisabled={actionsDisabled}
+                          onSelectSimulation={onSelectSimulation}
+                          onSelectJob={onSelectJob}
                           onJobPageChange={setJobPage}
                           onCancelJob={cancelJobForSimulation}
                           onRenameJob={onRenameJob ? renameJobForSimulation : undefined}
@@ -916,22 +923,28 @@ export function SimulationTreeSidebar(props: SimulationTreeSidebarProps) {
 }
 
 function SimulationTreeJobs({
+  sessionId,
   simulation,
   currentJobId,
   jobPage,
   jobsLoading,
   jobsError,
   actionsDisabled,
+  onSelectSimulation,
+  onSelectJob,
   onJobPageChange,
   onCancelJob,
   onRenameJob,
 }: {
+  sessionId: string;
   simulation: SimulationNode;
   currentJobId: string | null;
   jobPage: number;
   jobsLoading: boolean;
   jobsError: string | null;
   actionsDisabled: boolean;
+  onSelectSimulation?: (sessionId: string, simulationId: string) => void;
+  onSelectJob?: (sessionId: string, simulationId: string, job: JobNode) => void;
   onJobPageChange: (simulationId: string, page: number) => void;
   onCancelJob: (jobId: string, simulationId: string) => void;
   onRenameJob?: (jobId: string, title: string, simulationId: string) => Promise<void>;
@@ -946,6 +959,18 @@ function SimulationTreeJobs({
 
   return (
     <div className="space-y-1">
+      {onSelectSimulation && (
+        <button
+          type="button"
+          className="flex min-h-11 w-full min-w-0 items-center justify-between gap-2 rounded-[var(--pfm-radius-control,0.5rem)] px-2 py-2 text-left text-[13px] font-medium text-[var(--pfm-text,#0f172a)] transition-colors hover:bg-[var(--pfm-surface-subtle,#f8fafc)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--pfm-primary,#07539a)] motion-reduce:transition-none disabled:pointer-events-none disabled:opacity-60"
+          disabled={actionsDisabled}
+          onClick={() => onSelectSimulation(sessionId, simulation.id)}
+          title={simulation.title}
+        >
+          <span className="min-w-0 flex-1 truncate">{simulation.title}</span>
+          <StatusBadge label={simulation.status} className="text-[var(--pfm-text-muted,#64748b)]" />
+        </button>
+      )}
       {jobsError && simulation.jobs.length === 0 ? (
         <p role="alert" className="px-2 py-2 text-xs text-[var(--pfm-status-danger,#b23b47)]">{jobsError}</p>
       ) : jobsLoading && simulation.jobs.length === 0 ? (
@@ -958,9 +983,11 @@ function SimulationTreeJobs({
             <SimulationTreeJob
               key={job.id}
               job={job}
+              sessionId={sessionId}
               simulationId={simulation.id}
               active={job.id === currentJobId}
               actionsDisabled={actionsDisabled}
+              onSelectJob={onSelectJob}
               onCancelJob={onCancelJob}
               onRenameJob={onRenameJob}
             />
@@ -1004,16 +1031,20 @@ function SimulationTreeJobs({
 
 function SimulationTreeJob({
   job,
+  sessionId,
   simulationId,
   active,
   actionsDisabled,
+  onSelectJob,
   onCancelJob,
   onRenameJob,
 }: {
   job: JobNode;
+  sessionId: string;
   simulationId: string;
   active: boolean;
   actionsDisabled: boolean;
+  onSelectJob?: (sessionId: string, simulationId: string, job: JobNode) => void;
   onCancelJob: (jobId: string, simulationId: string) => void;
   onRenameJob?: (jobId: string, title: string, simulationId: string) => Promise<void>;
 }) {
@@ -1133,9 +1164,17 @@ function SimulationTreeJob({
         active ? 'bg-[var(--pfm-primary-soft,#eff6ff)] text-[var(--pfm-primary,#1d4ed8)] before:scale-y-100' : 'text-[var(--pfm-text,#0f172a)] before:scale-y-0'
       }`}
     >
-      <StatusIcon className={`h-3.5 w-3.5 shrink-0 ${meta.className} ${job.status === 'running' ? 'animate-spin motion-reduce:animate-none' : ''}`} />
-      <span className="min-w-0 flex-1 truncate" title={job.title}>{job.title}</span>
-      <StatusBadge label={meta.label} className={meta.className} />
+      <button
+        type="button"
+        className="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-[var(--pfm-radius-control,0.5rem)] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--pfm-primary,#07539a)] disabled:pointer-events-none disabled:opacity-60 [@media(pointer:coarse)]:min-h-11"
+        disabled={actionsDisabled || !onSelectJob}
+        onClick={() => onSelectJob?.(sessionId, simulationId, job)}
+        title={job.title}
+      >
+        <StatusIcon className={`h-3.5 w-3.5 shrink-0 ${meta.className} ${job.status === 'running' ? 'animate-spin motion-reduce:animate-none' : ''}`} />
+        <span className="min-w-0 flex-1 truncate">{job.title}</span>
+        <StatusBadge label={meta.label} className={meta.className} />
+      </button>
       {onRenameJob && (
         <Button
           ref={element => {

@@ -49,7 +49,9 @@ export function VisualizationWorkbenchView({
               onClick={() => void onOpenVisualization()}
             >
               {visualizationPending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Eye className="mr-1.5 h-3.5 w-3.5" />}
-              {t('simulation2.openVisualization')}
+              {visualizationPending
+                ? t('simulation2.visualization.requestPending')
+                : t('simulation2.openVisualization')}
             </Button>
           </div>
         </div>

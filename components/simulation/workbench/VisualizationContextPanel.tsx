@@ -246,9 +246,11 @@ export function VisualizationContextPanel({
             onClick={() => void onOpenVisualization()}
           >
             {isOpeningVisualization ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Eye className="mr-1.5 h-3.5 w-3.5" />}
-            {isCreationUncertain
-              ? t('simulation2.visualization.reconnectAction')
-              : t('simulation2.open')}
+            {isOpeningVisualization
+              ? t('simulation2.visualization.requestPending')
+              : isCreationUncertain
+                ? t('simulation2.visualization.reconnectAction')
+                : t('simulation2.open')}
           </Button>
           {canCancelPreparation ? (
             <Button

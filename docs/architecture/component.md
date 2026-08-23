@@ -77,7 +77,7 @@ Simulation2Page
 
 | 모듈 | 소유 책임 |
 | --- | --- |
-| `Simulation2Page.tsx` | 선택된 session/simulation/job/result/visualization을 하나의 workflow로 조정하고, Result 탭 진입 시 선택된 completed Result 또는 최신 visualizable Result의 readiness lifecycle을 시작해 결과를 viewer view state에 반영 |
+| `Simulation2Page.tsx` | 선택된 session/simulation/job/result/visualization을 하나의 workflow로 조정하고, 좌측 Simulation/Job 선택 또는 Result 탭 진입 시 대상 completed Result의 readiness lifecycle을 시작해 결과를 viewer view state에 반영 |
 | `workflowTypes.ts` | 화면 workflow view model과 stage enum |
 | `workflowMappers.ts` | backend simulation/job status를 workflow로 변환 |
 | `workflowHelpers.ts` | 저장 가능 조건, error/warning 표시 모델, monitor polling/reconnect 상수 |
@@ -86,6 +86,7 @@ Simulation2Page
 | `useSimulationJobResults.ts` | 선택 simulation의 Job/Result 목록 단일 owner. Active simulation 선택에서는 초기 Result 조회를 생략하고, Job 복원·목록 UI가 같은 Job snapshot을 사용하며, terminal availability는 같은 Result snapshot에서 현재 Job ID에 속한 completed Result로만 판정 |
 | `useJobMonitorSession.ts` | Job events 동기화 후 detail을 읽는 연속 HTTP polling, cleanup, stale response 방지 |
 | `useVisualizationSession.ts` | `{resultId, visualizationId}` server session handle의 단일 owner. create/refresh/delete timeout과 AbortSignal, 즉시 refresh, `initializing` 동안 3초 순차 polling, 준비 취소, terminal 오류·화면 전환 cleanup과 stale response 폐기 |
+| `SimulationTreeSidebar.tsx` | session 아래 Simulation/Job 선택 intent를 page에 전달한다. API endpoint와 visualization session lifecycle은 직접 소유하지 않는다 |
 | `ChatPanel.tsx` | chat message 입력/전송/feedback과 assistant 응답 대기 UI만 표시. Composer는 현재 LLM message 요청 중에만 잠기며 active Job monitor의 loading 상태와 독립적으로 동작 |
 | `ChatContextPanel.tsx` | 우측 sidebar에서 simulation status/events/error, rendered `AA_PFM_input.TXT` 읽기 전용 미리보기와 진행 중 작업 중지·결과 action 표시. Parameter 검토·수정과 새 simulation 실행 action은 소유하지 않음 |
 | `ResultContextPanel.tsx` | Result 탐색 sidebar에서 선택 결과 action을 표시하고, Result 탭이 자동으로 시작한 시각화 준비가 진행 중이면 준비 취소 action을 노출 |

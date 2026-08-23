@@ -50,6 +50,7 @@ interface JobResultListCardProps {
   // 폴링/현재 워크플로우 진행으로 갱신이 필요할 때 부모가 키를 증가시킨다.
   refreshKey?: number;
   actionsDisabled?: boolean;
+  visualizationPendingResultId?: string | null;
   // 사용자가 활성 잡 취소를 요청할 때 호출. 페이지의 stopWorkflow 와 연결된다.
   onCancelJob?: (jobId: string) => void;
   // 사용자가 결과 행을 선택했을 때 호출. 시각화 생성과 분리한다.
@@ -107,6 +108,7 @@ function JobResultListCardContent({
   jobResults,
   simulationTitle,
   actionsDisabled = false,
+  visualizationPendingResultId = null,
   onCancelJob,
   onSelectResult,
   onOpenResultVisualization,
@@ -234,6 +236,8 @@ function JobResultListCardContent({
                     const isSelected = !!result && selectedResultId === result.resultId;
                     const canSelectResult = !!result && !!onSelectResult;
                     const canOpenVisualization = !!result && !!onOpenResultVisualization && result.status === 'completed';
+                    const isVisualizationPending = !!result
+                      && result.resultId === visualizationPendingResultId;
                     const canOpenFeedbackForJob = canOpenFeedbackSheet
                       && !!onOpenFeedbackSheet
                       && isTerminalJobStatus(job.status);
@@ -342,10 +346,12 @@ function JobResultListCardContent({
                                 size="icon"
                                 className="h-9 w-9 flex-shrink-0 rounded-[var(--pfm-radius-control,8px)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
                                 onClick={() => result && canOpenVisualization && onOpenResultVisualization(result)}
-                                disabled={actionsDisabled || !canOpenVisualization}
+                                disabled={actionsDisabled || !canOpenVisualization || isVisualizationPending}
                                 title={
-                                  actionsDisabled
-                                    ? '요청 처리 중'
+                                  isVisualizationPending
+                                    ? '시각화 요청 중'
+                                    : actionsDisabled
+                                      ? '요청 처리 중'
                                     : canOpenVisualization
                                       ? '결과 시각화 열기'
                                       : result
@@ -353,7 +359,11 @@ function JobResultListCardContent({
                                         : '연결된 결과가 없습니다'
                                 }
                               >
-                                <Eye className="h-3.5 w-3.5 text-primary" />
+                                {isVisualizationPending ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin text-primary motion-reduce:animate-none" />
+                                ) : (
+                                  <Eye className="h-3.5 w-3.5 text-primary" />
+                                )}
                               </Button>
                             )}
                           </div>

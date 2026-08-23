@@ -290,7 +290,9 @@ export function ChatContextPanel({
                 ) : (
                   <EyeOff className="mr-1.5 h-3.5 w-3.5" />
                 )}
-                {t('simulation2.openVisualization')}
+                {isOpenVizPending
+                  ? t('simulation2.visualization.requestPending')
+                  : t('simulation2.openVisualization')}
               </Button>
             )}
 

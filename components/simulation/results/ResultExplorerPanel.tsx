@@ -300,15 +300,17 @@ export function ResultExplorerPanel({
               disabled={actionsDisabled || !canOpenVisualization || visualizationPending}
               onClick={() => onOpenVisualization?.(resultSummary, selectedField)}
               title={
-                actionsDisabled
-                  ? '요청 처리 중'
-                  : canOpenVisualization
-                    ? '선택한 결과 시각화 열기'
-                    : '완료된 결과만 시각화할 수 있습니다'
+                visualizationPending
+                  ? '시각화 요청 중'
+                  : actionsDisabled
+                    ? '요청 처리 중'
+                    : canOpenVisualization
+                      ? '선택한 결과 시각화 열기'
+                      : '완료된 결과만 시각화할 수 있습니다'
               }
             >
               {visualizationPending ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Eye className="mr-1 h-3.5 w-3.5" />}
-              시각화 열기
+              {visualizationPending ? '시각화 요청 중' : '시각화 열기'}
             </Button>
           )}
         </div>

@@ -41,7 +41,11 @@ import { SimulationTreeSidebar } from '@/components/simulation/workbench/Simulat
 import { VisualizationContextPanel } from '@/components/simulation/workbench/VisualizationContextPanel';
 import { VisualizationWorkbenchView } from '@/components/simulation/workbench/VisualizationWorkbenchView';
 import { WorkbenchTabs } from '@/components/simulation/workbench/WorkbenchTabs';
-import type { WorkbenchResultMode, WorkbenchTab } from '@/components/simulation/workbench/types';
+import type {
+  JobNode,
+  WorkbenchResultMode,
+  WorkbenchTab,
+} from '@/components/simulation/workbench/types';
 import { NodeMonitoringQueryPanel } from '@/components/node-monitoring/NodeMonitoringQueryPanel';
 import {
   clampVisualizationPaneIndex,
@@ -361,6 +365,13 @@ interface CancelConfirmationRequest {
   resolve: (confirmed: boolean) => void;
 }
 
+interface SidebarVisualizationRequest {
+  requestId: number;
+  sessionId: string;
+  simulationId: string;
+  jobId: string | null;
+}
+
 export function Simulation2Page({
   initialSessionId = null,
   nickname = null,
@@ -391,6 +402,9 @@ export function Simulation2Page({
   const [optimisticallyDeletingSessionId, setOptimisticallyDeletingSessionId] = useState<string | null>(null);
   const [isSessionDeletePending, setIsSessionDeletePending] = useState(false);
   const [sidebarSelectionSignal, setSidebarSelectionSignal] = useState(0);
+  const [sidebarVisualizationRequest, setSidebarVisualizationRequest] =
+    useState<SidebarVisualizationRequest | null>(null);
+  const sidebarVisualizationRequestIdRef = useRef(0);
   // 시뮬레이션 리스트는 새 시뮬 생성 / 잡 제출 / 종료 등에서 갱신.
   const [simulationListRefreshKey, setSimulationListRefreshKey] = useState(0);
   const [workflow, setWorkflow] = useState<WorkflowState>(INITIAL_WORKFLOW);
@@ -765,6 +779,9 @@ export function Simulation2Page({
   const isVisualizationPreparing = visualizationPreparationState.phase === 'creating'
     || visualizationPreparationState.phase === 'initializing'
     || visualizationPreparationState.phase === 'retrying';
+  const isVisualizationRequestPending = sidebarVisualizationRequest !== null
+    || pendingAction === 'open-viz'
+    || isVisualizationPreparing;
   const isBackendActionPending = pendingAction !== null
     || isJobSubmissionUncertain
     || workflow.cancelRequested;
@@ -1216,7 +1233,7 @@ export function Simulation2Page({
 
         // 5) Status-based actions
         // 'running' 시뮬은 잡 polling 만 재개해 진행 상태/이벤트를 따라간다.
-        // 시각화는 사용자가 [시각화 열기] 를 명시적으로 누를 때만 생성.
+        // 완료 Result의 시각화 준비는 좌측 Simulation/Job 선택 또는 Result 진입이 시작한다.
         if (sim.status === 'running' || sim.status === 'queued') {
           pendingJobRestoreRef.current = {
             kind: 'active',
@@ -1406,10 +1423,42 @@ export function Simulation2Page({
   // ---------- Session selection ----------
   const handleSelectSession = useCallback((sid: string) => {
     setSidebarSelectionSignal(signal => signal + 1);
+    setSidebarVisualizationRequest(null);
     if (sid === workflow.chatSessionId) return;
     resetSessionState();
     router.replace(`/simulation2?session=${sid}`);
   }, [router, workflow.chatSessionId, resetSessionState]);
+
+  /** 좌측 Simulation/Job 선택을 현재 session 복원과 조기 시각화 준비 의도로 연결한다. */
+  const requestSidebarVisualization = useCallback((
+    sessionId: string,
+    simulationId: string,
+    jobId: string | null,
+  ) => {
+    handleSelectSession(sessionId);
+    sidebarVisualizationRequestIdRef.current += 1;
+    setSidebarVisualizationRequest({
+      requestId: sidebarVisualizationRequestIdRef.current,
+      sessionId,
+      simulationId,
+      jobId,
+    });
+  }, [handleSelectSession]);
+
+  const handleSelectSidebarSimulation = useCallback((
+    sessionId: string,
+    simulationId: string,
+  ) => {
+    requestSidebarVisualization(sessionId, simulationId, null);
+  }, [requestSidebarVisualization]);
+
+  const handleSelectSidebarJob = useCallback((
+    sessionId: string,
+    simulationId: string,
+    job: JobNode,
+  ) => {
+    requestSidebarVisualization(sessionId, simulationId, job.id);
+  }, [requestSidebarVisualization]);
 
   const handleNewSession = useCallback(() => {
     createSessionOpenerRef.current = document.activeElement instanceof HTMLElement
@@ -1807,6 +1856,86 @@ export function Simulation2Page({
   const handleOpenResultVisualization = useCallback((result: ResultSummary, preferredField?: string | null) => {
     void openResultVisualization(result, preferredField ?? selectedResultField);
   }, [openResultVisualization, selectedResultField]);
+
+  const {
+    refreshResults: refreshSidebarVisualizationResults,
+    resultsError: sidebarVisualizationResultsError,
+    resultsLoading: areSidebarVisualizationResultsLoading,
+    resultsSnapshot: sidebarVisualizationResultsSnapshot,
+  } = jobResults;
+
+  // 좌측 트리 선택은 Result 탭 진입을 기다리지 않고 완료 Result의 server session을 준비한다.
+  useEffect(() => {
+    const request = sidebarVisualizationRequest;
+    if (
+      !request
+      || request.sessionId !== workflow.chatSessionId
+      || request.simulationId !== workflow.simulationId
+    ) return;
+
+    const resultSnapshot = sidebarVisualizationResultsSnapshot;
+    if (!resultSnapshot || resultSnapshot.simulationId !== request.simulationId) {
+      if (sidebarVisualizationResultsError) {
+        setSidebarVisualizationRequest(current => (
+          current?.requestId === request.requestId ? null : current
+        ));
+        return;
+      }
+      if (!areSidebarVisualizationResultsLoading) {
+        void refreshSidebarVisualizationResults();
+      }
+      return;
+    }
+
+    const targetResult = pickLatestCompletedResult(resultSnapshot.items, request.jobId);
+    if (!targetResult) {
+      setSidebarVisualizationRequest(current => (
+        current?.requestId === request.requestId ? null : current
+      ));
+      return;
+    }
+
+    const isSamePreparation = visualizationPreparationState.resultId === targetResult.resultId
+      && (
+        visualizationPreparationState.phase === 'creating'
+        || visualizationPreparationState.phase === 'initializing'
+        || visualizationPreparationState.phase === 'retrying'
+      );
+    if (isSamePreparation) {
+      setSidebarVisualizationRequest(current => (
+        current?.requestId === request.requestId ? null : current
+      ));
+      return;
+    }
+    if (isBackendActionPending || isVisualizationPreparing) return;
+
+    setSidebarVisualizationRequest(current => (
+      current?.requestId === request.requestId ? null : current
+    ));
+    setSelectedResultSummary(targetResult);
+    setSelectedResultDetail(current => (
+      current?.resultId === targetResult.resultId ? current : null
+    ));
+    setSelectedResultField(null);
+    void openResultVisualization(
+      targetResult,
+      null,
+      { activateVisualizationView: false },
+    );
+  }, [
+    isBackendActionPending,
+    isVisualizationPreparing,
+    areSidebarVisualizationResultsLoading,
+    openResultVisualization,
+    refreshSidebarVisualizationResults,
+    sidebarVisualizationRequest,
+    sidebarVisualizationResultsError,
+    sidebarVisualizationResultsSnapshot,
+    visualizationPreparationState.phase,
+    visualizationPreparationState.resultId,
+    workflow.chatSessionId,
+    workflow.simulationId,
+  ]);
 
   // ---------- Sync editable params from workflow ----------
   useEffect(() => {
@@ -2470,7 +2599,7 @@ export function Simulation2Page({
         // title 은 백엔드 필수 필드(1~200자, trim 후 비어 있을 수 없음)라 항상 보낸다.
         title: metadata.title,
         ...(metadata.description ? { description: metadata.description } : {}),
-        // 시각화는 사용자가 명시적으로 [시각화 열기] 를 눌러야 생성. 백엔드 자동 viz 도 비활성.
+        // Frontend가 완료 Result 선택 시 session을 생성하므로 backend 제출 시 자동 생성은 비활성화한다.
         autoVisualization: false,
         ...(metadata.tdbFile ? { tdbFile: metadata.tdbFile } : {}),
         ...(metadata.mpiNodes.length > 0 ? { mpiNodes: metadata.mpiNodes } : {}),
@@ -4087,15 +4216,17 @@ export function Simulation2Page({
   const canOpenViz = canShowOpenViz
     && workflow.visualizationAvailability === 'available'
     && !!workflow.visualizableResultId;
-  const openVizButtonTitle = canOpenViz
-    ? isVisualizationCreationUncertain
-      ? t('simulation2.visualization.reconnectUncertain')
-      : t('simulation2.openVisualization')
-    : workflow.visualizationAvailability === 'checking'
-      ? t('simulation2.visualization.checkingAvailability')
-      : workflow.visualizationAvailability === 'error'
-        ? t('simulation2.visualization.availabilityError')
-        : t('simulation2.visualization.noCompletedResult');
+  const openVizButtonTitle = isVisualizationRequestPending
+    ? t('simulation2.visualization.requestPending')
+    : canOpenViz
+      ? isVisualizationCreationUncertain
+        ? t('simulation2.visualization.reconnectUncertain')
+        : t('simulation2.openVisualization')
+      : workflow.visualizationAvailability === 'checking'
+        ? t('simulation2.visualization.checkingAvailability')
+        : workflow.visualizationAvailability === 'error'
+          ? t('simulation2.visualization.availabilityError')
+          : t('simulation2.visualization.noCompletedResult');
 
   // ---------- Action toolbar handlers ----------
   const cancelCurrentVisualizationPreparation = useCallback(async () => {
@@ -4613,7 +4744,7 @@ export function Simulation2Page({
     requestResultDetail: loadResultDetail,
     actionsDisabled: isBackendActionPending,
     selectedResultField,
-    visualizationPending: pendingAction === 'open-viz',
+    visualizationPending: isVisualizationRequestPending,
     onSelectedResultFieldChange: handleSelectedResultFieldChange,
     onSelectedResultDetailChange: handleSelectedResultDetailChange,
     onOpenResultVisualization: handleOpenResultVisualization,
@@ -4759,6 +4890,8 @@ export function Simulation2Page({
           optimisticallyDeletingSessionId={optimisticallyDeletingSessionId}
           isOptimisticSessionDeletePending={isSessionDeletePending}
           onSelectSession={handleSelectSession}
+          onSelectSimulation={handleSelectSidebarSimulation}
+          onSelectJob={handleSelectSidebarJob}
           onNewSession={handleNewSession}
           onCancelJob={cancelJobById}
           onRenameJob={renameJobById}
@@ -4792,7 +4925,7 @@ export function Simulation2Page({
               canOpenViz={canOpenViz}
               openVizButtonTitle={openVizButtonTitle}
               isBackendActionPending={isBackendActionPending}
-              isOpenVizPending={pendingAction === 'open-viz'}
+              isOpenVizPending={isVisualizationRequestPending}
               canCancelVisualizationPreparation={isVisualizationPreparing}
               onOpenLatestResultVisualization={openLatestResultVisualization}
               onCancelVisualizationPreparation={cancelCurrentVisualizationPreparation}
@@ -4821,7 +4954,7 @@ export function Simulation2Page({
               canCloseVisualization={canCloseViz}
               canCancelPreparation={isVisualizationPreparing}
               openVisualizationTitle={openVizButtonTitle}
-              isOpeningVisualization={pendingAction === 'open-viz'}
+              isOpeningVisualization={isVisualizationRequestPending}
               isClosingVisualization={pendingAction === 'close-viz'}
               splitMode={effectiveVisualizationSplitMode}
               splitCapabilities={visualizationSplitCapabilities}
@@ -4847,7 +4980,7 @@ export function Simulation2Page({
             <ResultContextPanel
               selectedResult={selectedResultSummary}
               selectedField={selectedResultField}
-              visualizationPending={pendingAction === 'open-viz'}
+              visualizationPending={isVisualizationRequestPending}
               canOpenVisualization={canOpenViz}
               actionsDisabled={isBackendActionPending}
               canCancelVisualizationPreparation={isVisualizationPreparing}
@@ -4903,7 +5036,7 @@ export function Simulation2Page({
             showVisualization={showVisualization}
             canOpenVisualization={canOpenViz}
             openVisualizationTitle={openVizButtonTitle}
-            visualizationPending={pendingAction === 'open-viz'}
+            visualizationPending={isVisualizationRequestPending}
             onOpenVisualization={openLatestResultVisualization}
           >
             <ResultWorkspace
@@ -4921,6 +5054,9 @@ export function Simulation2Page({
                 jobResults={jobResults}
                 simulationTitle={workflow.simulationTitle}
                 actionsDisabled={isBackendActionPending}
+                visualizationPendingResultId={isVisualizationRequestPending
+                  ? visualizationPreparationState.resultId ?? workflow.visualizationResultId
+                  : null}
                 onCancelJob={cancelJobById}
                 onSelectResult={handleSelectResult}
                 onOpenResultVisualization={handleOpenResultVisualization}
