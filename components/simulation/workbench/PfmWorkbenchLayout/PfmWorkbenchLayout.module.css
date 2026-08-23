@@ -172,6 +172,17 @@
   background: var(--pfm-surface-subtle, #f7f9fc);
 }
 
+.mainStageContent {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.mainStageContent[hidden] {
+  display: none;
+}
+
 .compactPanelHeader {
   display: none;
 }
@@ -547,7 +558,7 @@
 
 @media (min-width: 1280px) {
   .workbenchGrid {
-    grid-template-columns: var(--workbench-grid-columns, 336px minmax(420px, 1fr) 330px);
+    grid-template-columns: var(--workbench-grid-columns, 336px 8px minmax(420px, 1fr) 8px 330px);
   }
 
   .columnResizeHandle,
