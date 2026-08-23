@@ -62,17 +62,21 @@ Admin panel은 TanStack Query result와 callback을 props로 받는다. endpoint
 ```text
 Simulation2Page
   PfmWorkbenchLayout
-    SimulationTreeSidebar
-    WorkbenchTabs
+    left: SimulationTreeSidebar
+    mainStage: WorkbenchTabs
       ChatWorkbenchView
       ParametersWorkbenchView
-      ResultExplorerWorkbenchView
       VisualizationWorkbenchView
-    ContextPanel
+        ResultWorkspace(viewer)
+      ResultExplorerWorkbenchView
+        JobResultListCard
+        ResultWorkspace(explorer)
+      NodeMonitoringQueryPanel
+    right: ContextPanel
       ChatContextPanel
+      VisualizationContextPanel
       ResultContextPanel
         JobLogContextPanel
-      VisualizationContextPanel
 ```
 
 | 모듈 | 소유 책임 |
@@ -103,7 +107,13 @@ Simulation2Page
 | `usePfmDraftStore.ts` | chat/recent file/uncertain create의 session draft |
 | `usePfmParameterDraftStore.ts` | manual parameter의 local draft |
 
-`PfmWorkbenchLayout`은 global Header 아래의 가용 viewport를 border/radius/shadow 없는 edge-to-edge 화면으로 채운다. Desktop side panel은 pixel 기반 폭 계약을 유지하고 중앙 `mainStage`가 남은 viewport 폭을 사용한다. Chat 화면은 별도의 고정 `max-width`를 두지 않으며, viewport 기반 `clamp()` 내부 gutter 안에서 메시지와 입력 frame이 중앙 영역 전체 폭으로 확장된다.
+`PfmWorkbenchLayout`은 global Header 아래의 가용 viewport를 border/radius/shadow 없는 edge-to-edge 화면으로 채우고, desktop에서 `SimulationTreeSidebar / mainStage(WorkbenchTabs) / ContextPanel`의 세 폭을 소유한다. 좌우 panel은 pixel 기반 최소폭(240px/260px)을 유지하되 고정 최대폭을 두지 않는다. 유효 최대폭은 매 resize 시점의 workbench container 폭에서 반대편 열린 panel의 최소폭과 8px sash들을 뺀 값이며, 한쪽만 열리면 sash를 제외한 container 전체 폭까지 확장할 수 있다.
+
+Desktop pointer resize는 VS Code SplitView의 **중앙 표시 snap 경계와 sibling 폭 분배**를 벤치마킹한다. 확대하려는 panel은 먼저 중앙의 420px 초과 여유 폭을 사용하고, 이어서 반대편 panel을 최소폭까지 줄인다. 중앙은 표시 중에는 420px 아래로 줄지 않으며, 그 뒤 사용자의 raw drag 의도상 잔여 중앙 폭이 절반인 210px 경계에 도달하면 `420px -> 0px`으로 snap된다. VS Code의 방향별 comparator까지 반영해 좌측 sash(`main`이 snap-after)는 210px 이하, 우측 sash(`main`이 snap-before)는 210px 미만에서 숨긴다. snap 직후 해제된 중앙 폭은 raw pointer 이동량만 확대 panel에 반영하고 나머지는 반대 panel에 보존하며, 추가 outward drag에 따라 확대 panel이 container 기반 최대폭까지 도달한다. 역방향 복원 경계는 반대 panel에 남은 축소 여유를 210px에서 차감해 계산하고, 좌측은 경계 초과, 우측은 경계 이상에서 복원한다.
+
+Snap은 overlay를 만들지 않고 중앙 grid track을 0으로 바꾸며 내부 wrapper만 `hidden(display:none)` 처리하므로 `WorkbenchTabs`, tree/context의 local state, polling, Result/VTK cache의 component instance는 유지된다. Keyboard `End`와 최소폭에서의 추가 확대는 snap, `Home`과 snap 상태의 축소는 복원으로 연결한다. Container 폭 변경 자체는 snap event를 만들지 않는다. 중앙 표시 상태에서는 좌우 폭을 줄여 420px을 보존하고, snap 상태에서는 snap을 만든 panel을 기준으로 container 변경과 panel open/close를 재분배한다. snap owner panel을 닫으면 중앙을 복원한다. Compact(`<=1279px`)에서는 이 desktop snap 표시를 적용하지 않고 기존 좌우 drawer overlay 계약을 사용한다.
+
+Chat 화면은 별도의 고정 `max-width`를 두지 않으며, viewport 기반 `clamp()` 내부 gutter 안에서 메시지와 입력 frame이 중앙 영역 전체 폭으로 확장된다.
 
 `WorkflowState`는 server entity가 아니라 UI view model이다. API response를 그대로 store에 장기 복제하지 않고, 현재 화면을 그리는 데 필요한 id/status/progress/error와 사용자가 편집 중인 값만 유지한다. `visualizableResultId`는 열 수 있는 최신 Result, `visualizationResultId`는 준비 중이거나 렌더링 중인 viewer source로 의미를 분리한다. Public `visualizationId`는 렌더링 값이 아니므로 workflow에 복제하지 않고 `useVisualizationSession`의 operation별 imperative session registry에만 둔다. Result 목록처럼 여러 영역이 소비하는 server data는 resource owner의 동일 snapshot을 전달하며, page가 같은 목록을 별도로 다시 조회하지 않는다. Result detail은 page가 `resultId`별 in-flight request와 현재 선택 snapshot을 소유하고 Result Explorer와 visualization 진입 경로에 전달하며, 선택 generation이 바뀐 stale 응답은 폐기한다.
 
