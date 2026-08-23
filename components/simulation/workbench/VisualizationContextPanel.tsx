@@ -43,7 +43,7 @@ interface VisualizationContextPanelProps {
   visualizationStatus: string | null;
   preparationState: VisualizationPreparationState;
   isCreationUncertain: boolean;
-  canOpenVisualization: boolean;
+  canRequestVisualization: boolean;
   canCloseVisualization: boolean;
   canCancelPreparation: boolean;
   openVisualizationTitle: string;
@@ -73,7 +73,7 @@ export function VisualizationContextPanel({
   visualizationStatus,
   preparationState,
   isCreationUncertain,
-  canOpenVisualization,
+  canRequestVisualization,
   canCloseVisualization,
   canCancelPreparation,
   openVisualizationTitle,
@@ -242,7 +242,7 @@ export function VisualizationContextPanel({
             type="button"
             size="sm"
             className="h-9 text-xs [@media(pointer:coarse)]:h-11"
-            disabled={!canOpenVisualization || isOpeningVisualization}
+            disabled={!canRequestVisualization || isOpeningVisualization}
             title={openVisualizationTitle}
             onClick={() => void onOpenVisualization()}
           >

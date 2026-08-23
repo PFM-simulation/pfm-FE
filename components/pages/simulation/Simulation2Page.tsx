@@ -355,6 +355,14 @@ function pickResultTabVisualizationTarget(
     ?? findCompletedResult(visualizableResultId);
 }
 
+function getVisualizationTargetKey(
+  chatSessionId: string | null,
+  simulationId: string,
+  resultId: string,
+): string {
+  return [chatSessionId ?? 'no-session', simulationId, resultId].join(':');
+}
+
 function markChatRequestPending(
   currentWorkflow: WorkflowState,
   currentStep: string,
@@ -577,6 +585,7 @@ export function Simulation2Page({
   const visualizationDetailRequestGenerationRef = useRef(0);
   const appliedResultAvailabilitySnapshotRef = useRef<string | null>(null);
   const resultTabVisualizationPreparationAttemptRef = useRef<string | null>(null);
+  const userClosedVisualizationTargetRef = useRef<string | null>(null);
   const pendingActionRef = useRef<BackendAction | null>(null);
   const backendActionGenerationRef = useRef(0);
   const sessionOperationGenerationRef = useRef(0);
@@ -2307,6 +2316,17 @@ export function Simulation2Page({
     if (result.status !== 'completed') return;
     const actionGeneration = beginVisualizationAction();
     if (actionGeneration === null) return;
+    const visualizationIdentity = sidebarWorkflowIdentityRef.current;
+    if (visualizationIdentity.simulationId) {
+      const targetKey = getVisualizationTargetKey(
+        visualizationIdentity.chatSessionId,
+        visualizationIdentity.simulationId,
+        result.resultId,
+      );
+      if (userClosedVisualizationTargetRef.current === targetKey) {
+        userClosedVisualizationTargetRef.current = null;
+      }
+    }
 
     try {
       setWorkflow(prev => ({
@@ -4980,10 +5000,14 @@ export function Simulation2Page({
   // running/completed 외에 cancelled 도 포함 — 명세상 cancel 시 부분 결과가 있으면 result.status='completed' 로
   // 잡혀 viz 를 열 수 있다.
   const canShowOpenViz = !!workflow.simulationId && !showVisualization;
+  const canRequestViz = canShowOpenViz;
   const canOpenViz = canShowOpenViz
     && workflow.visualizationAvailability === 'available'
     && !!workflow.visualizableResultId;
-  const openVizButtonTitle = isVisualizationRequestPending
+  const isVisualizationAvailabilityChecking = workflow.visualizationAvailability === 'checking';
+  const isVisualizationButtonPending = isVisualizationRequestPending
+    || isVisualizationAvailabilityChecking;
+  const openVizButtonTitle = isVisualizationButtonPending
     ? t('simulation2.visualization.requestPending')
     : canOpenViz
       ? isVisualizationCreationUncertain
@@ -4992,8 +5016,8 @@ export function Simulation2Page({
       : workflow.visualizationAvailability === 'checking'
         ? t('simulation2.visualization.checkingAvailability')
         : workflow.visualizationAvailability === 'error'
-          ? t('simulation2.visualization.availabilityError')
-          : t('simulation2.visualization.noCompletedResult');
+          ? `${t('simulation2.visualization.availabilityError')}. ${t('simulation2.visualization.checkAvailability')}`
+          : t('simulation2.visualization.checkAvailability');
 
   // ---------- Action toolbar handlers ----------
   const cancelCurrentVisualizationPreparation = useCallback(async () => {
@@ -5047,9 +5071,19 @@ export function Simulation2Page({
     if (!showVisualization) return;
     const actionGeneration = beginBackendAction('close-viz');
     if (actionGeneration === null) return;
+    const closedVisualizationTarget = workflow.simulationId && workflow.visualizationResultId
+      ? getVisualizationTargetKey(
+          workflow.chatSessionId,
+          workflow.simulationId,
+          workflow.visualizationResultId,
+        )
+      : null;
 
     try {
       await closeActiveVisualizationSession();
+      // Availability polling must continue, but its result must not undo an
+      // explicit user close by starting the same result's readiness lifecycle again.
+      userClosedVisualizationTargetRef.current = closedVisualizationTarget;
       resetVisualizationViewState();
       setWorkflow(prev => ({
         ...prev,
@@ -5078,18 +5112,51 @@ export function Simulation2Page({
     endBackendAction,
     resetVisualizationViewState,
     showVisualization,
+    workflow.chatSessionId,
+    workflow.simulationId,
+    workflow.visualizationResultId,
   ]);
 
   // 가장 최근 완료 결과의 server readiness를 확인한 뒤 VTK viewer를 연다.
   const openLatestResultVisualization = useCallback(async (
     options: OpenVisualizationOptions = {},
   ) => {
-    const resultId = workflow.visualizableResultId;
-    if (!workflow.simulationId || workflow.visualizationAvailability !== 'available' || !resultId) return;
+    const requestIdentity = {
+      chatSessionId: workflow.chatSessionId,
+      simulationId: workflow.simulationId,
+    };
+    if (!requestIdentity.simulationId) return;
     const actionGeneration = beginVisualizationAction();
     if (actionGeneration === null) return;
+    const isCurrentRequest = () => (
+      backendActionGenerationRef.current === actionGeneration
+      && sidebarWorkflowIdentityRef.current.chatSessionId === requestIdentity.chatSessionId
+      && sidebarWorkflowIdentityRef.current.simulationId === requestIdentity.simulationId
+    );
+
+    let resultId = workflow.visualizationAvailability === 'available'
+      ? workflow.visualizableResultId
+      : null;
 
     try {
+      if (!resultId) {
+        const availability = await refreshVisualizationAvailability(requestIdentity.simulationId, {
+          markChecking: true,
+        });
+        if (!isCurrentRequest()) return;
+        resultId = availability.visualizableResultId;
+        if (!resultId) return;
+      }
+
+      const targetKey = getVisualizationTargetKey(
+        requestIdentity.chatSessionId,
+        requestIdentity.simulationId,
+        resultId,
+      );
+      if (userClosedVisualizationTargetRef.current === targetKey) {
+        userClosedVisualizationTargetRef.current = null;
+      }
+
       setWorkflow(prev => ({
         ...prev,
         visualizationResultId: resultId,
@@ -5115,7 +5182,9 @@ export function Simulation2Page({
     }
   }, [
     beginVisualizationAction,
+    refreshVisualizationAvailability,
     selectedResultDetail,
+    workflow.chatSessionId,
     workflow.simulationId,
     workflow.visualizableResultId,
     workflow.visualizationAvailability,
@@ -5159,11 +5228,12 @@ export function Simulation2Page({
     );
     if (isTargetReady) return;
 
-    const attemptKey = [
-      workflow.chatSessionId ?? 'no-session',
+    const attemptKey = getVisualizationTargetKey(
+      workflow.chatSessionId,
       workflow.simulationId,
       preparationTarget.resultId,
-    ].join(':');
+    );
+    if (userClosedVisualizationTargetRef.current === attemptKey) return;
     if (resultTabVisualizationPreparationAttemptRef.current === attemptKey) return;
     resultTabVisualizationPreparationAttemptRef.current = attemptKey;
 
@@ -5991,7 +6061,7 @@ export function Simulation2Page({
               canOpenViz={canOpenViz}
               openVizButtonTitle={openVizButtonTitle}
               isBackendActionPending={isBackendActionPending}
-              isOpenVizPending={isVisualizationRequestPending}
+              isOpenVizPending={isVisualizationButtonPending}
               canCancelVisualizationPreparation={isVisualizationPreparing}
               onOpenLatestResultVisualization={openLatestResultVisualization}
               onCancelVisualizationPreparation={cancelCurrentVisualizationPreparation}
@@ -6012,11 +6082,11 @@ export function Simulation2Page({
               visualizationStatus={workflow.visualizationStatus}
               preparationState={visualizationPreparationState}
               isCreationUncertain={isVisualizationCreationUncertain}
-              canOpenVisualization={canOpenViz}
+              canRequestVisualization={canRequestViz}
               canCloseVisualization={canCloseViz}
               canCancelPreparation={isVisualizationPreparing}
               openVisualizationTitle={openVizButtonTitle}
-              isOpeningVisualization={isVisualizationRequestPending}
+              isOpeningVisualization={isVisualizationButtonPending}
               isClosingVisualization={pendingAction === 'close-viz'}
               splitMode={effectiveVisualizationSplitMode}
               splitCapabilities={visualizationSplitCapabilities}
@@ -6042,9 +6112,11 @@ export function Simulation2Page({
             <ResultContextPanel
               selectedResult={selectedResultSummary}
               selectedField={selectedResultField}
-              visualizationPending={isVisualizationRequestPending}
+              visualizationPending={isVisualizationButtonPending}
               canOpenVisualization={canOpenViz}
+              canRequestVisualization={canRequestViz}
               actionsDisabled={isBackendActionPending}
+              openVisualizationTitle={openVizButtonTitle}
               canCancelVisualizationPreparation={isVisualizationPreparing}
               onOpenVisualization={handleOpenResultVisualization}
               onCancelVisualizationPreparation={cancelCurrentVisualizationPreparation}
@@ -6099,9 +6171,9 @@ export function Simulation2Page({
         visualizationView={(
           <VisualizationWorkbenchView
             showVisualization={showVisualization}
-            canOpenVisualization={canOpenViz}
+            canRequestVisualization={canRequestViz}
             openVisualizationTitle={openVizButtonTitle}
-            visualizationPending={isVisualizationRequestPending}
+            visualizationPending={isVisualizationButtonPending}
             onOpenVisualization={openLatestResultVisualization}
           >
             <ResultWorkspace
