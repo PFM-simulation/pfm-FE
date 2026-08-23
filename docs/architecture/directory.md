@@ -96,7 +96,7 @@
 | `components/pages/auth/` | PFM 로그인 화면과 redirect 계산 | `LoginPage.tsx`, `postLoginRedirect.ts` |
 | `components/pages/admin/` | 통합 admin page와 panel | `AdminPage3.tsx`, `adminVisualizationSessionPanel.tsx`, URL state, query/mutation panels |
 | `components/node-monitoring/` | Lab node 상태 표현 | monitoring panel/query panel |
-| `components/pages/simulation/` | simulation route-level 화면 | `Simulation2Page.tsx`, experiments, feedback |
+| `components/pages/simulation/` | simulation route-level 화면과 workbench feature 상태 조정 | `Simulation2Page.tsx`, `simulation2/chatMessageState.ts`, `simulation2/useChatMessageOperations.ts`, experiments, feedback |
 | `components/simulation/sessions/` | chat/simulation 목록과 persisted draft | session/list hooks, Zustand stores |
 | `components/simulation/workbench/` | 3-column workbench shell/context | layout, sidebar, tabs, context panels, Job 로그 조회 hook |
 | `components/simulation/results/` | 결과 목록/탐색 orchestration | result explorer와 query hook |

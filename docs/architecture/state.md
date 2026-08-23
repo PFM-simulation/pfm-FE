@@ -11,13 +11,14 @@
 | Form state | 각 form/component | 사용자 입력 | 기능별 | login, CMS edit, run review |
 | Auth token state | `authTokenStorage` | `sessionStorage` | 탭 session | access/refresh token |
 | Recoverable draft | Zustand stores | browser storage | 예 | chat/parameter draft, uncertain create marker |
+| In-flight chat operation | `useChatMessageOperations` session-keyed registry | browser memory | 아니오 | client message identity, pending/uncertain phase, known server IDs, authoritative pending session IDs |
 | Viewer hot cache | VTK hooks/providers | browser memory | 아니오 | timestep XML, parsed model, load status |
 | Viewer persistent cache | `VtkIndexedDbCache` | IndexedDB | 예 | 한번 내려받은 timestep XML |
 | User preference | provider/hook | `localStorage` | 예 | language |
 
 UI는 backend resource status를 임의로 확정하지 않는다. create/update response 또는 후속 조회가 성공했을 때만 server state를 갱신한다. Simulation inventory의 mutable offset pagination은 ID 중복/`total` 변화를 검사하고 최대 3회 전체 pass를 다시 읽으며, 완전한 단일 pass가 아니면 기존 snapshot을 교체하지 않는다.
 
-URL session 복원은 server state hydration이며 mutation이 아니므로 session/simulation 목록 refresh를 발생시키지 않는다. 수락된 AI message는 session 정렬 metadata가 바뀌므로 session 목록을 한 번 갱신하고, `draftUpdateAllowed=true`이거나 연결 simulation identity/status가 실제로 바뀐 경우에만 simulation 목록을 한 번 갱신한다. Create/update/delete와 terminal Job 확인도 영향받은 resource의 단일 owner에 한 번만 refresh를 요청한다. 같은 event에서 parent callback, child hook과 workflow status effect가 각각 같은 resource를 갱신하지 않는다. Job/Result 목록의 mutation 후 refresh는 mutation 전에 시작한 in-flight GET의 응답을 최신 결과로 채택하지 않고, 그 요청이 끝난 뒤 fresh read를 한 번 실행한다. 동일 terminal/cancel transition key로 동시 진입한 consumer는 그 fresh read를 공유한다. Result availability와 최신 completed Result는 공유 Result 목록 snapshot에서 파생하며, terminal 전이는 현재 Job ID와 일치하는 Result만 사용한다.
+URL session 복원은 server state hydration이며 mutation이 아니므로 session/simulation 목록 refresh를 발생시키지 않는다. 복원과 workbench refresh는 session generation, refresh sequence와 session별 message mutation revision을 모두 확인해 가장 최신 snapshot만 게시한다. Stale message transport callback의 POST response와 reconciliation read는 operation/draft만 수렴시키며 화면 snapshot을 직접 게시하지 않고, 현재 session restore가 끝난 뒤 sequence-guarded fresh refresh를 사용한다. Session detail과 messages는 독립 resource이므로 한쪽 실패가 다른 쪽의 성공 snapshot, 특히 pending indicator를 폐기하지 않는다. 수락된 AI message는 session 정렬 metadata가 바뀌므로 session 목록을 한 번 갱신하고, `draftUpdateAllowed=true`이거나 연결 simulation identity/status가 실제로 바뀐 경우에만 simulation 목록을 한 번 갱신한다. Create/update/delete와 terminal Job 확인도 영향받은 resource의 단일 owner에 한 번만 refresh를 요청한다. 같은 event에서 parent callback, child hook과 workflow status effect가 각각 같은 resource를 갱신하지 않는다. Job/Result 목록의 mutation 후 refresh는 mutation 전에 시작한 in-flight GET의 응답을 최신 결과로 채택하지 않고, 그 요청이 끝난 뒤 fresh read를 한 번 실행한다. 동일 terminal/cancel transition key로 동시 진입한 consumer는 그 fresh read를 공유한다. Result availability와 최신 completed Result는 공유 Result 목록 snapshot에서 파생하며, terminal 전이는 현재 Job ID와 일치하는 Result만 사용한다.
 
 ## Backend 계약 enum
 
@@ -45,10 +46,13 @@ URL session 복원은 server state hydration이며 mutation이 아니므로 sess
 | Message role | `user` | 사용자 메시지 | 해당 없음 |
 |  | `assistant` | LLM 응답 | 해당 없음 |
 |  | `system` | 시스템 메시지 | 해당 없음 |
+| Message processing status | `pending` | LLM 응답 처리 중 | 아니오 |
+|  | `completed` | LLM 응답 처리 완료 | 예 |
+|  | `failed` | LLM 응답 처리 실패 | 예 |
 | Message feedback | `LIKE` | 긍정 평가 | 해당 없음 |
 |  | `DISLIKE` | 부정 평가 | 해당 없음 |
 
-Chat message의 UI-only `deliveryStatus`는 `sending`, `sent`, `failed`이며 API DTO에 저장되는 field가 아니다. LLM message pending 상태는 Job monitor loading과 별도로 관리하며, active Job은 Chat composer를 잠그지 않는다.
+Chat message의 UI-only `deliveryStatus`는 `sending`, `sent`, `failed`이며 API DTO에 저장되는 field가 아니다. 서버 user message의 `status=pending`은 session을 다시 열거나 client-side timeout이 경과해도 UI `deliveryStatus=sending`과 assistant 응답 대기 UI를 복원하는 기준이다. 응답 대기 UI는 별도 boolean에 복제하지 않고 현재 session의 server pending message 또는 local sending operation에서 파생한다. 서버 status가 `completed` 또는 `failed`인 terminal message만 `sent`로 표시한다. Pending이 message 생성 시각부터 message request timeout인 10분 이상 유지되면 `processingTimedOut=true`인 회복 가능 상태로 파생해 준비 문구와 `sending`은 유지하고 composer 잠금만 해제한다. 이는 server status를 terminal로 저장했다고 추측하는 것이 아니라, 다음 POST가 stale pending을 정리할 수 있게 하는 UI recovery boundary다. 기존 session은 현재 session ID와 일치하는 첫 authoritative message snapshot이 성공해야 history-ready가 되며, 그 전에는 composer를 잠근다. 새로 생성되어 비어 있음이 확정된 session은 즉시 history-ready다. 이 정보는 `pfm-new-empty-chat-session-v1` one-shot marker로 URL hydration까지만 전달하며 60초 뒤에는 신뢰하지 않는다. `status=failed`에는 처리 실패 안내를, terminal `completed`인데 usable assistant message가 없는 경우에는 응답 부재 안내를 표시한다. 둘 다 전달 성공과 별도이며, 전달 여부가 불확실한 UI-only `deliveryStatus=failed`와 혼용하지 않는다. Local 전송 작업은 session/client message identity로 소유권을 확인한 뒤에만 갱신·삭제하므로 오래된 callback이 같은 session의 새 작업을 지울 수 없다. `uncertain` 작업은 성공한 authoritative message 조회에서 새 저장 row가 3회 연속 없을 때만 `failed`로 수렴한다. GET 오류는 negative evidence가 아니므로 횟수와 관계없이 `uncertain`을 유지한다. Authoritative GET에서 확인한 session별 pending 여부는 다른 session을 선택한 뒤에도 유지해 해당 session의 rename/delete를 잠그며, session 선택 자체는 허용한다. 이 상태는 Job monitor loading과 별도로 관리하며, active Job 자체는 Chat composer를 잠그지 않는다.
 
 ### Simulation
 

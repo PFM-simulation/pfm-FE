@@ -13,6 +13,7 @@ import {
   listChatSessions,
 } from '@/lib/api/chatSessions';
 import { normalizeApiError } from '@/lib/api/errors';
+import { markNewEmptyChatSession } from '@/lib/newEmptyChatSessionMarker';
 
 type EntryState = 'loading' | 'empty' | 'error' | 'redirecting';
 
@@ -82,6 +83,7 @@ export function ChatSessionEntryGate() {
     try {
       const session = await createChatSession({ title });
       if (!mountedRef.current) return;
+      markNewEmptyChatSession(session.sessionId);
       setEntryState('redirecting');
       setIsDialogOpen(false);
       replace(`/simulation2?session=${encodeURIComponent(session.sessionId)}`);

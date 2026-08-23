@@ -116,6 +116,10 @@ import {
   type ResultSummary,
 } from '@/lib/api/results';
 import { normalizeApiError } from '@/lib/api/errors';
+import {
+  consumeNewEmptyChatSessionMarker,
+  markNewEmptyChatSession,
+} from '@/lib/newEmptyChatSessionMarker';
 import { useToast } from '@/hooks/use-toast';
 import { canAccessNodeMonitoring } from '@/lib/api/nodeMonitoring';
 import { canUseFeedbackFeature } from '@/lib/api/feedbackForms';
@@ -163,9 +167,20 @@ import {
 } from './simulation2/simulationParameterMappers';
 import { ResultWorkspace } from './simulation2/ResultWorkspace';
 import {
+  findNewMatchingUserMessage,
+  isActivePendingChatMessage,
+  mapApiChatMessages,
+  mergeRefreshedChatMessages,
+  reconcilePostedUserMessage,
+} from './simulation2/chatMessageState';
+import {
   expandLegacyWeightFractionValues,
   validateWeightFractionLiterals,
 } from './simulation2/parameterNumericDraft';
+import {
+  useChatMessageOperations,
+  type PendingChatMessageOperation,
+} from './simulation2/useChatMessageOperations';
 import { useJobMonitorSession } from './simulation2/useJobMonitorSession';
 import { useResultTabResultSync } from './simulation2/useResultTabResultSync';
 import { useVisualizationSession } from './simulation2/useVisualizationSession';
@@ -188,40 +203,7 @@ const UNCERTAIN_JOB_RECONCILIATION_MAX_ATTEMPTS = 8;
 const UNCERTAIN_JOB_RECONCILIATION_MAX_DELAY_MS = 30000;
 const UNCERTAIN_JOB_RECONCILIATION_MAX_DURATION_MS = 180000;
 const WORKBENCH_FOCUS_REFRESH_THROTTLE_MS = 1500;
-
-function mapApiChatMessages(items: ApiChatMessage[]): ChatMessage[] {
-  return items.map(message => ({
-    id: message.messageId,
-    role: message.role,
-    content: message.content,
-    timestamp: new Date(message.createdAt),
-    deliveryStatus: message.role === 'user' ? 'sent' : undefined,
-  }));
-}
-
-function mergeRefreshedChatMessages(
-  current: ChatMessage[],
-  serverMessages: ChatMessage[],
-): ChatMessage[] {
-  const serverMessageIds = new Set(
-    serverMessages.flatMap(message => message.id ? [message.id] : []),
-  );
-  const localOnlyMessages = current.filter(message => (
-    !message.id
-    || !serverMessageIds.has(message.id)
-  ) && (message.deliveryStatus === 'sending' || message.deliveryStatus === 'failed'));
-  return [...serverMessages, ...localOnlyMessages];
-}
-
-function deduplicateChatMessagesByServerId(messages: ChatMessage[]): ChatMessage[] {
-  const seenMessageIds = new Set<string>();
-  return messages.filter(message => {
-    if (!message.id) return true;
-    if (seenMessageIds.has(message.id)) return false;
-    seenMessageIds.add(message.id);
-    return true;
-  });
-}
+const CHAT_PENDING_POLL_INTERVAL_MS = 3000;
 
 async function readUtf8SimulationInputFile(file: File): Promise<string> {
   const fileBytes = await file.arrayBuffer();
@@ -446,12 +428,16 @@ export function Simulation2Page({
     ) as Record<string, string>
   ), [t]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [chatMessageHistoryReadySessionId, setChatMessageHistoryReadySessionId] =
+    useState<string | null>(null);
   const [sessionListRefreshKey, setSessionListRefreshKey] = useState(0);
   const [sessionRestoreRetryKey, setSessionRestoreRetryKey] = useState(0);
   const [pendingJobReconciliationRetryKey, setPendingJobReconciliationRetryKey] = useState(0);
   const [optimisticallyDeletingSessionId, setOptimisticallyDeletingSessionId] = useState<string | null>(null);
   const [isSessionDeletePending, setIsSessionDeletePending] = useState(false);
   const [sidebarSelectionSignal, setSidebarSelectionSignal] = useState(0);
+  const requestedChatSessionIdRef = useRef<string | null>(initialSessionId);
+  const newEmptyChatSessionHandoffRef = useRef<string | null>(null);
   const [sidebarVisualizationRequest, setSidebarVisualizationRequest] =
     useState<SidebarVisualizationRequest | null>(null);
   const sidebarVisualizationRequestIdRef = useRef(0);
@@ -507,10 +493,23 @@ export function Simulation2Page({
     state => state.cleanupExpiredParameterDrafts,
   );
   const [isSessionRestoring, setIsSessionRestoring] = useState(false);
+  const isSessionRestoringRef = useRef(isSessionRestoring);
+  isSessionRestoringRef.current = isSessionRestoring;
   const [isParameterOperationPending, setIsParameterOperationPending] = useState(false);
   const [isParameterDraftHydrating, setIsParameterDraftHydrating] = useState(false);
   const isParameterWorkPending = isParameterOperationPending || isParameterDraftHydrating;
   const [isChatMessagePending, setIsChatMessagePending] = useState(false);
+  const chatSendLockTokenRef = useRef<symbol | null>(null);
+  const {
+    pendingSessionIds: chatMessagePendingSessionIds,
+    serverPendingSessionIds: serverPendingChatSessionIds,
+    getOperationForSession: getChatMessageOperationForSession,
+    setOperationForSession: setChatMessageOperationForSession,
+    updateOperationPhase: updateChatMessageOperationPhase,
+    clearOperationForSession: clearChatMessageOperationForSession,
+    forgetSession: forgetChatMessageSession,
+    reconcileSessionMessages: reconcileChatSessionMessages,
+  } = useChatMessageOperations();
   const sessionMutationLockCountsRef = useRef(new Map<string, number>());
   const [sessionMutationLockIds, setSessionMutationLockIds] =
     useState<ReadonlySet<string>>(() => new Set());
@@ -544,16 +543,8 @@ export function Simulation2Page({
       });
     };
   }, []);
-  const [isAwaitingAssistantResponse, setIsAwaitingAssistantResponse] = useState(false);
   const [pendingAction, setPendingAction] = useState<BackendAction | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const lastAssistantNoteRef = useRef<string | null>(null);
-  const chatSessionDetailRequestsRef = useRef(
-    new Map<string, ReturnType<typeof getChatSession>>(),
-  );
-  const chatSessionMessageRequestsRef = useRef(
-    new Map<string, ReturnType<typeof getChatSessionMessages>>(),
-  );
   const restoredSidebarStateRef = useRef<{
     chatSessionId: string;
     simulationId: string;
@@ -577,11 +568,6 @@ export function Simulation2Page({
   );
   const jobListUserRefreshSequenceRef = useRef(0);
   const jobSelectionGenerationRef = useRef(0);
-  const pendingTreeJobSelectionRef = useRef<{
-    sessionId: string;
-    simulationId: string;
-    jobId: string;
-  } | null>(null);
   const visualizationDetailRequestGenerationRef = useRef(0);
   const appliedResultAvailabilitySnapshotRef = useRef<string | null>(null);
   const resultTabVisualizationPreparationAttemptRef = useRef<string | null>(null);
@@ -655,6 +641,14 @@ export function Simulation2Page({
   const refreshCurrentSessionForWorkbenchRef = useRef<() => Promise<void>>(
     () => Promise.resolve(),
   );
+  const deferredChatSessionRefreshIdRef = useRef<string | null>(null);
+  const currentSessionRefreshSequenceRef = useRef(0);
+  const chatMessageMutationRevisionsRef = useRef(new Map<string, number>());
+  const advanceChatMessageMutationRevision = useCallback((sessionId: string | null) => {
+    if (!sessionId) return;
+    const revisions = chatMessageMutationRevisionsRef.current;
+    revisions.set(sessionId, (revisions.get(sessionId) ?? 0) + 1);
+  }, []);
   const runSubmissionLockRef = useRef(false);
   const runRequestLockRef = useRef(false);
   const [workbenchTab, setWorkbenchTab] = useState<WorkbenchTab>('chat');
@@ -825,36 +819,6 @@ export function Simulation2Page({
     return request;
   }, []);
 
-  const loadChatSessionDetail = useCallback((sessionId: string) => {
-    const inFlight = chatSessionDetailRequestsRef.current.get(sessionId);
-    if (inFlight) return inFlight;
-
-    const request = getChatSession(sessionId);
-    chatSessionDetailRequestsRef.current.set(sessionId, request);
-    const clearRequest = () => {
-      if (chatSessionDetailRequestsRef.current.get(sessionId) === request) {
-        chatSessionDetailRequestsRef.current.delete(sessionId);
-      }
-    };
-    void request.then(clearRequest, clearRequest);
-    return request;
-  }, []);
-
-  const loadChatSessionMessages = useCallback((sessionId: string) => {
-    const inFlight = chatSessionMessageRequestsRef.current.get(sessionId);
-    if (inFlight) return inFlight;
-
-    const request = getChatSessionMessages(sessionId);
-    chatSessionMessageRequestsRef.current.set(sessionId, request);
-    const clearRequest = () => {
-      if (chatSessionMessageRequestsRef.current.get(sessionId) === request) {
-        chatSessionMessageRequestsRef.current.delete(sessionId);
-      }
-    };
-    void request.then(clearRequest, clearRequest);
-    return request;
-  }, []);
-
   useEffect(() => {
     if (!canViewNodeMonitoring && workbenchTab === 'nodeMonitoring') {
       setWorkbenchTab('chat');
@@ -998,25 +962,18 @@ export function Simulation2Page({
     setRunReviewError(null);
   }, []);
 
-  const invalidateOperationsForRelationshipChange = useCallback((sessionId: string) => {
+  const invalidateOperationsForRelationshipChange = useCallback(() => {
     sessionOperationGenerationRef.current += 1;
     visualizationDetailRequestGenerationRef.current += 1;
     backendActionGenerationRef.current += 1;
     pendingJobRestoreRef.current = null;
     pendingActionRef.current = null;
-    sessionMutationLockCountsRef.current.delete(sessionId);
-    setSessionMutationLockIds(current => {
-      if (!current.has(sessionId)) return current;
-      const next = new Set(current);
-      next.delete(sessionId);
-      return next;
-    });
     resetRunRequestState();
     setPendingAction(null);
     setIsParameterOperationPending(false);
     setIsParameterDraftHydrating(false);
+    chatSendLockTokenRef.current = null;
     setIsChatMessagePending(false);
-    setIsAwaitingAssistantResponse(false);
     setIsEditing(false);
     setEditableParams(null);
     appliedEditableParamsRef.current = null;
@@ -1356,7 +1313,6 @@ export function Simulation2Page({
   const cleanupActiveResources = useCallback(() => {
     cleanupJobMonitorSession();
     cleanupVisualizationSession();
-    lastAssistantNoteRef.current = null;
   }, [cleanupJobMonitorSession, cleanupVisualizationSession]);
 
   const resetSessionState = useCallback(() => {
@@ -1392,14 +1348,15 @@ export function Simulation2Page({
     setCancelConfirmation(null);
     setFeedbackPromptJob(null);
     setMessages([]);
+    setChatMessageHistoryReadySessionId(null);
     setCurrentChatSession(null);
     setWorkflow(INITIAL_WORKFLOW);
     setError(null);
     setIsSessionRestoring(false);
     setIsParameterOperationPending(false);
     setIsParameterDraftHydrating(false);
+    chatSendLockTokenRef.current = null;
     setIsChatMessagePending(false);
-    setIsAwaitingAssistantResponse(false);
     setPendingAction(null);
     setIsEditing(false);
     setEditableParams(null);
@@ -1464,42 +1421,80 @@ export function Simulation2Page({
 
   // ---------- Restore session from URL ----------
   useEffect(() => {
+    requestedChatSessionIdRef.current = initialSessionId;
     if (!initialSessionId) {
       if (sidebarWorkflowIdentityRef.current.chatSessionId) resetSessionState();
       return;
     }
-    if (workflow.chatSessionId === initialSessionId) return;
-
+    if (newEmptyChatSessionHandoffRef.current !== initialSessionId) {
+      newEmptyChatSessionHandoffRef.current = null;
+    }
+    if (consumeNewEmptyChatSessionMarker(initialSessionId)) {
+      newEmptyChatSessionHandoffRef.current = initialSessionId;
+    }
+    const hasNewEmptySessionHandoff =
+      newEmptyChatSessionHandoffRef.current === initialSessionId;
     resetSessionState();
+    if (hasNewEmptySessionHandoff) {
+      setChatMessageHistoryReadySessionId(initialSessionId);
+    }
     const restoreGeneration = sessionOperationGenerationRef.current;
+    const restoreMessageMutationRevision =
+      chatMessageMutationRevisionsRef.current.get(initialSessionId) ?? 0;
     let cancelled = false;
+    let shouldRefreshAfterRestore = false;
+    let loadedSession: ChatSessionSummary | null = null;
     const isCurrentRestore = () => (
       !cancelled
       && sessionOperationGenerationRef.current === restoreGeneration
     );
     const restore = async () => {
+      isSessionRestoringRef.current = true;
       setIsSessionRestoring(true);
       setError(null);
+      setWorkflow({
+        ...INITIAL_WORKFLOW,
+        chatSessionId: initialSessionId,
+        currentStep: statusLabels.idle,
+      });
       try {
         // 1) Session meta + messages
-        const [session, { items }] = await Promise.all([
-          loadChatSessionDetail(initialSessionId),
-          loadChatSessionMessages(initialSessionId),
+        const [sessionResult, messagesResult] = await Promise.allSettled([
+          getChatSession(initialSessionId),
+          getChatSessionMessages(initialSessionId),
         ]);
         if (!isCurrentRestore()) return;
 
-        const restoredMessages = mapApiChatMessages(items);
+        if (messagesResult.status === 'fulfilled') {
+          if (
+            (chatMessageMutationRevisionsRef.current.get(initialSessionId) ?? 0)
+            === restoreMessageMutationRevision
+          ) {
+            const { items } = messagesResult.value;
+            setMessages(reconcileChatSessionMessages(initialSessionId, items));
+            setChatMessageHistoryReadySessionId(initialSessionId);
+          } else {
+            shouldRefreshAfterRestore = true;
+          }
+        } else {
+          shouldRefreshAfterRestore = true;
+        }
+
+        if (sessionResult.status === 'rejected') {
+          shouldRefreshAfterRestore = true;
+          throw sessionResult.reason;
+        }
+        const session = sessionResult.value;
+        loadedSession = session;
         setCurrentChatSession(session);
-        setMessages(restoredMessages);
-        lastAssistantNoteRef.current = null;
+        setWorkflow({
+          ...INITIAL_WORKFLOW,
+          chatSessionId: session.sessionId,
+          currentStep: statusLabels.idle,
+        });
 
         // 2) No linked simulation → idle workflow
         if (!session.linkedSimulationId) {
-          setWorkflow({
-            ...INITIAL_WORKFLOW,
-            chatSessionId: session.sessionId,
-            currentStep: statusLabels.idle,
-          });
           return;
         }
 
@@ -1568,6 +1563,25 @@ export function Simulation2Page({
         // 'draft' / 'ready' / 'completed' → no further action; user edits or submits
       } catch (err: unknown) {
         if (!isCurrentRestore()) return;
+        if (normalizeApiError(err).status === 404 && loadedSession) {
+          try {
+            const latestSession = await getChatSession(initialSessionId);
+            if (!isCurrentRestore()) return;
+            if (latestSession.linkedSimulationId !== loadedSession.linkedSimulationId) {
+              shouldRefreshAfterRestore = true;
+              setCurrentChatSession(latestSession);
+              setWorkflow({
+                ...INITIAL_WORKFLOW,
+                chatSessionId: latestSession.sessionId,
+                currentStep: statusLabels.idle,
+              });
+              return;
+            }
+          } catch {
+            // Preserve the original restore error when the relationship cannot
+            // be rechecked. A later explicit refresh can retry the session.
+          }
+        }
         const msg =
           err instanceof Error ? err.message : '세션을 복원하지 못했습니다.';
         setError(msg);
@@ -1578,7 +1592,23 @@ export function Simulation2Page({
           currentStep: statusLabels.failed,
         }));
       } finally {
-        if (isCurrentRestore()) setIsSessionRestoring(false);
+        if (isCurrentRestore()) {
+          if (newEmptyChatSessionHandoffRef.current === initialSessionId) {
+            newEmptyChatSessionHandoffRef.current = null;
+          }
+          const hasDeferredChatSessionRefresh =
+            deferredChatSessionRefreshIdRef.current === initialSessionId;
+          if (hasDeferredChatSessionRefresh) {
+            deferredChatSessionRefreshIdRef.current = null;
+          }
+          isSessionRestoringRef.current = false;
+          setIsSessionRestoring(false);
+          if (shouldRefreshAfterRestore || hasDeferredChatSessionRefresh) {
+            window.setTimeout(() => {
+              void refreshCurrentSessionForWorkbenchRef.current();
+            }, 0);
+          }
+        }
       }
     };
 
@@ -1782,17 +1812,20 @@ export function Simulation2Page({
 
   // ---------- Session selection ----------
   const handleSelectSession = useCallback((sid: string) => {
-    pendingTreeJobSelectionRef.current = null;
     jobSelectionGenerationRef.current += 1;
-    // During restore the workflow identity is intentionally reset to null. A
-    // second click on the URL's same session must not invalidate that restore,
-    // because replacing the URL with itself will not start a new one.
-    if (isSessionRestoring && sid === initialSessionId) return;
+    if (
+      requestedChatSessionIdRef.current === sid
+      && workflow.chatSessionId === sid
+      && !isSessionRestoring
+    ) return;
+    requestedChatSessionIdRef.current = sid;
     setSidebarSelectionSignal(signal => signal + 1);
     setSidebarVisualizationRequest(null);
-    if (sid === workflow.chatSessionId) return;
     resetSessionState();
-    router.replace(`/simulation2?session=${sid}`);
+    if (sid === initialSessionId) {
+      setSessionRestoreRetryKey(key => key + 1);
+    }
+    router.replace(`/simulation2?session=${encodeURIComponent(sid)}`);
   }, [initialSessionId, isSessionRestoring, resetSessionState, router, workflow.chatSessionId]);
 
   /** 좌측 Simulation/Job 선택을 현재 session 복원과 조기 시각화 준비 의도로 연결한다. */
@@ -1845,9 +1878,12 @@ export function Simulation2Page({
         setSessionListRefreshKey(key => key + 1);
         return;
       }
+      markNewEmptyChatSession(session.sessionId);
+      requestedChatSessionIdRef.current = session.sessionId;
       resetSessionState();
       clearChatInputDraft(null);
       setCurrentChatSession(session);
+      setChatMessageHistoryReadySessionId(session.sessionId);
       setWorkflow({
         ...INITIAL_WORKFLOW,
         chatSessionId: session.sessionId,
@@ -1892,6 +1928,10 @@ export function Simulation2Page({
 
     setOptimisticallyDeletingSessionId(null);
     setIsSessionDeletePending(false);
+    if (deferredChatSessionRefreshIdRef.current === sessionId) {
+      deferredChatSessionRefreshIdRef.current = null;
+    }
+    requestedChatSessionIdRef.current = null;
     resetSessionState();
     clearChatInputDraft(sessionId);
     clearParameterDraft(linkedSimulationId ?? currentIdentity.simulationId);
@@ -1910,6 +1950,7 @@ export function Simulation2Page({
     session: ChatSessionSummary,
     response: DeleteChatSessionResponse,
   ) => {
+    forgetChatMessageSession(session.sessionId);
     setIsSessionDeletePending(false);
     setSessionListRefreshKey(key => key + 1);
     if (response.deletedSimulationCount > 0) {
@@ -1917,6 +1958,7 @@ export function Simulation2Page({
     }
     resetDeletedCurrentSession(session.sessionId, session.linkedSimulationId);
   }, [
+    forgetChatMessageSession,
     resetDeletedCurrentSession,
   ]);
 
@@ -2167,7 +2209,6 @@ export function Simulation2Page({
   }, []);
 
   const handleSelectResult = useCallback((result: ResultSummary) => {
-    pendingTreeJobSelectionRef.current = null;
     jobSelectionGenerationRef.current += 1;
     const currentVisualizationResultId = workflow.visualizationResultId
       ?? visualizationPreparationState.resultId;
@@ -2270,40 +2311,6 @@ export function Simulation2Page({
     if (!workflow.simulationId) return;
     void selectJobForCurrentSimulation(job.jobId, workflow.simulationId);
   }, [selectJobForCurrentSimulation, workflow.simulationId]);
-
-  const handleSelectJobFromTree = useCallback((
-    jobId: string,
-    simulationId: string,
-    sessionId: string,
-  ) => {
-    if (sidebarWorkflowIdentityRef.current.simulationId === simulationId) {
-      pendingTreeJobSelectionRef.current = null;
-      void selectJobForCurrentSimulation(jobId, simulationId);
-      return;
-    }
-
-    handleSelectSession(sessionId);
-    pendingTreeJobSelectionRef.current = { sessionId, simulationId, jobId };
-    setSelectedJobId(jobId);
-  }, [handleSelectSession, selectJobForCurrentSimulation]);
-
-  useEffect(() => {
-    const pending = pendingTreeJobSelectionRef.current;
-    if (
-      !pending
-      || workflow.chatSessionId !== pending.sessionId
-      || workflow.simulationId !== pending.simulationId
-      || jobResults.jobs === null
-    ) return;
-
-    pendingTreeJobSelectionRef.current = null;
-    void selectJobForCurrentSimulation(pending.jobId, pending.simulationId);
-  }, [
-    jobResults.jobs,
-    selectJobForCurrentSimulation,
-    workflow.chatSessionId,
-    workflow.simulationId,
-  ]);
 
   // ---------- Open visualization for a completed result ----------
   // Result 탭 자동 준비와 명시적 시각화 action이 같은 readiness lifecycle을 사용한다.
@@ -2750,13 +2757,21 @@ export function Simulation2Page({
     isParameterWorkPending,
   ]);
 
-  // ---------- Helper: append assistant message (deduplicated) ----------
-  const appendAssistantMessage = useCallback((content: unknown, id?: string) => {
-    const normalized = formatAssistantContent(content);
+  // ---------- Helper: append assistant message (server-identity deduplicated) ----------
+  const appendAssistantMessage = useCallback((message: ApiChatMessage) => {
+    const normalized = formatAssistantContent(message.content);
     if (!normalized) return;
-    if (lastAssistantNoteRef.current === normalized) return;
-    lastAssistantNoteRef.current = normalized;
-    setMessages(prev => [...prev, { id, role: 'assistant', content: normalized, timestamp: new Date() }]);
+    const mappedMessage: ChatMessage = {
+      ...mapApiChatMessages([message])[0],
+      content: normalized,
+    };
+    setMessages(previous => {
+      const existingIndex = previous.findIndex(item => item.id === message.messageId);
+      if (existingIndex < 0) return [...previous, mappedMessage];
+      return previous.map((item, index) => (
+        index === existingIndex ? mappedMessage : item
+      ));
+    });
   }, []);
 
   // ---------- Auto-refresh sidebar lists on workflow transitions ----------
@@ -3350,8 +3365,33 @@ export function Simulation2Page({
   // may update the linked draft while that execution is being reconciled.
   const hasExecutionOwnedChatState = isJobSubmissionUncertain
     || isWorkflowJobActive(workflow.jobStatus, workflow.stage);
+  const chatStateSessionId = workflow.chatSessionId
+    ?? (isSessionRestoring ? initialSessionId : null);
+  const isCurrentSessionChatMessagePending = !!chatStateSessionId
+    && chatMessagePendingSessionIds.has(chatStateSessionId);
+  const hasPendingUserMessage = messages.some(message => (
+    message.role === 'user'
+    && (
+      message.processingStatus === 'pending'
+      || message.deliveryStatus === 'sending'
+    )
+  ));
+  const shouldShowAssistantPending = isCurrentSessionChatMessagePending
+    || hasPendingUserMessage;
+  const hasBlockingServerPendingMessage = messages.some(message => (
+    message.role === 'user'
+    && message.processingStatus === 'pending'
+    && !message.processingTimedOut
+  ));
+  const isChatSessionSelectionTransition = workflow.chatSessionId !== initialSessionId;
+  const isCurrentChatMessageHistoryReady = !workflow.chatSessionId
+    || chatMessageHistoryReadySessionId === workflow.chatSessionId;
   const isChatSendBlocked = isSessionRestoring
+    || isChatSessionSelectionTransition
+    || !isCurrentChatMessageHistoryReady
     || isParameterWorkPending
+    || isCurrentSessionChatMessagePending
+    || hasBlockingServerPendingMessage
     || (
       isEditing
       && !hasExecutionOwnedChatState
@@ -3367,37 +3407,63 @@ export function Simulation2Page({
     const content = messageContent || input.trim();
     if (
       !content
+      || chatSendLockTokenRef.current !== null
       || isChatMessagePending
       || isChatSendBlocked
     ) return;
+    const chatSendLockToken = Symbol('chat-send');
+    chatSendLockTokenRef.current = chatSendLockToken;
     const operationGeneration = sessionOperationGenerationRef.current;
     const isCurrentSessionOperation = () => (
       sessionOperationGenerationRef.current === operationGeneration
     );
     const initialChatSessionId = workflow.chatSessionId;
     let activeChatSessionId = workflow.chatSessionId;
+    const isActiveChatSessionRequested = () => (
+      requestedChatSessionIdRef.current === activeChatSessionId
+    );
+    const scheduleFreshActiveChatSessionRefresh = () => {
+      if (!activeChatSessionId || !isActiveChatSessionRequested()) return;
+      if (isSessionRestoringRef.current) {
+        deferredChatSessionRefreshIdRef.current = activeChatSessionId;
+      } else {
+        void refreshCurrentSessionForWorkbenchRef.current();
+      }
+    };
     let releaseSessionMutationLock = acquireSessionMutationLock(initialChatSessionId);
     const shouldPreserveExecutionForMessage = hasExecutionOwnedChatState;
     let hasMessageReachedBackend = false;
+    let didRecoverMessageFromHistory = false;
     let simulationListRefreshPending = false;
+    const hadTimedOutPendingMessage = messages.some(message => (
+      message.role === 'user' && message.processingTimedOut
+    ));
     const knownServerMessageIds = new Set(
       messages.flatMap(message => message.id ? [message.id] : []),
     );
     outgoingMessageSequenceRef.current += 1;
     const clientMessageId = `outgoing-${Date.now()}-${outgoingMessageSequenceRef.current}`;
+    const outgoingMessageCreatedAt = new Date();
+    const pendingChatMessageOperation: PendingChatMessageOperation = {
+      clientMessageId,
+      content,
+      createdAt: outgoingMessageCreatedAt,
+      knownServerMessageIds,
+      phase: 'sending',
+    };
 
-    lastAssistantNoteRef.current = null;
+    advanceChatMessageMutationRevision(initialChatSessionId);
+    setChatMessageOperationForSession(initialChatSessionId, pendingChatMessageOperation);
     if (!shouldPreserveExecutionForMessage) setError(null);
     setMessages(prev => [...prev, {
       clientId: clientMessageId,
       role: 'user',
       content,
-      timestamp: new Date(),
+      timestamp: outgoingMessageCreatedAt,
       deliveryStatus: 'sending',
     }]);
     setInput('');
     setIsChatMessagePending(true);
-    setIsAwaitingAssistantResponse(true);
     setWorkflow(prev => (
       shouldPreserveExecutionForMessage || isWorkflowJobActive(prev.jobStatus, prev.stage)
         ? prev
@@ -3421,58 +3487,64 @@ export function Simulation2Page({
         ));
 
         const sessionData = await createChatSession({ title });
-        if (!isCurrentSessionOperation()) {
-          setSessionListRefreshKey(key => key + 1);
-          return;
-        }
-
         sessionId = sessionData.sessionId;
         activeChatSessionId = sessionData.sessionId;
+        advanceChatMessageMutationRevision(activeChatSessionId);
+        setChatMessageOperationForSession(activeChatSessionId, pendingChatMessageOperation);
         releaseSessionMutationLock();
         releaseSessionMutationLock = acquireSessionMutationLock(sessionData.sessionId);
-        setCurrentChatSession(sessionData);
-        setWorkflow(prev => ({ ...prev, chatSessionId: sessionId }));
         setSessionListRefreshKey(k => k + 1);
         // Persist the backend session identity in the URL immediately. If the
         // message request fails or the page reloads, this new session remains
         // recoverable instead of becoming an unaddressable sidebar-only item.
-        router.replace(`/simulation2?session=${encodeURIComponent(sessionId)}`);
+        if (isCurrentSessionOperation()) {
+          markNewEmptyChatSession(sessionData.sessionId);
+          requestedChatSessionIdRef.current = sessionData.sessionId;
+          setCurrentChatSession(sessionData);
+          setChatMessageHistoryReadySessionId(sessionData.sessionId);
+          setWorkflow(prev => ({ ...prev, chatSessionId: sessionId }));
+          router.replace(`/simulation2?session=${encodeURIComponent(sessionId)}`);
+        }
       }
 
       // Step 2: Send message → get LLM response + simulation draft
-      setWorkflow(prev => (
-        shouldPreserveExecutionForMessage || isWorkflowJobActive(prev.jobStatus, prev.stage)
-          ? prev
-          : markChatRequestPending(prev, statusLabels.chatting)
-      ));
+      if (isCurrentSessionOperation()) {
+        setWorkflow(prev => (
+          shouldPreserveExecutionForMessage || isWorkflowJobActive(prev.jobStatus, prev.stage)
+            ? prev
+            : markChatRequestPending(prev, statusLabels.chatting)
+        ));
+      }
 
       const msgData = await sendChatSessionMessage(sessionId, { content });
       hasMessageReachedBackend = true;
+      if (isActivePendingChatMessage(msgData.userMessage)) {
+        updateChatMessageOperationPhase(sessionId, clientMessageId, 'pending');
+      } else {
+        clearChatMessageOperationForSession(sessionId, clientMessageId);
+      }
+      advanceChatMessageMutationRevision(sessionId);
       if (!isCurrentSessionOperation()) {
         setSessionListRefreshKey(k => k + 1);
         if (didChatMessageUpdateSimulationDraft(msgData.simulationDraft)) {
           setSimulationListRefreshKey(k => k + 1);
         }
+        scheduleFreshActiveChatSessionRefresh();
         return;
       }
-      setMessages(prev => deduplicateChatMessagesByServerId(prev.map(message => (
-        message.clientId === clientMessageId
-          ? {
-              ...message,
-              id: msgData.userMessage.messageId,
-              deliveryStatus: 'sent',
-              deliveryError: undefined,
-            }
-          : message
-      ))));
-      setIsAwaitingAssistantResponse(false);
+      setMessages(previous => reconcilePostedUserMessage(
+        previous,
+        clientMessageId,
+        msgData.userMessage,
+        msgData.assistantMessage,
+      ));
       // Every accepted message updates session ordering/last-message metadata.
       // Refresh that list exactly once, independently of simulation identity changes.
       setSessionListRefreshKey(k => k + 1);
 
       // Show assistant response
       if (msgData.assistantMessage?.content) {
-        appendAssistantMessage(msgData.assistantMessage.content, msgData.assistantMessage.messageId);
+        appendAssistantMessage(msgData.assistantMessage);
       }
 
       // Update simulation info
@@ -3567,9 +3639,77 @@ export function Simulation2Page({
       clearChatInputDraft(initialChatSessionId);
       clearChatInputDraft(activeChatSessionId);
     } catch (err: unknown) {
+      advanceChatMessageMutationRevision(activeChatSessionId);
+      const normalized = normalizeApiError(err);
+      const errorMsg = normalized.message || t('simulation2.requestErrorFallback');
+      updateChatMessageOperationPhase(
+        activeChatSessionId,
+        clientMessageId,
+        'uncertain',
+        errorMsg,
+      );
+      if (
+        activeChatSessionId
+        && getChatMessageOperationForSession(activeChatSessionId)
+          ?.clientMessageId === clientMessageId
+      ) {
+        setChatInputDraft(activeChatSessionId, content);
+      }
       if (!isCurrentSessionOperation()) {
         setSessionListRefreshKey(k => k + 1);
         setSimulationListRefreshKey(k => k + 1);
+        if (activeChatSessionId) {
+          const reconciliationMutationRevision =
+            chatMessageMutationRevisionsRef.current.get(activeChatSessionId) ?? 0;
+          const isOriginalOperationOwner = () => (
+            getChatMessageOperationForSession(activeChatSessionId)
+              ?.clientMessageId === clientMessageId
+          );
+          const activeChatDraftKey = getPfmChatDraftKey(activeChatSessionId);
+          let restoredDraftReference: { value: string; updatedAt: number } | undefined;
+          if (isOriginalOperationOwner()) {
+            setChatInputDraft(activeChatSessionId, content);
+            restoredDraftReference = usePfmDraftStore.getState()
+              .chatInputs[activeChatDraftKey];
+          }
+          try {
+            const { items } = await getChatSessionMessages(activeChatSessionId);
+            if (
+              (chatMessageMutationRevisionsRef.current.get(activeChatSessionId) ?? 0)
+              !== reconciliationMutationRevision
+            ) return;
+            const ownsOriginalOperation = isOriginalOperationOwner();
+            const storedUserMessage = findNewMatchingUserMessage(
+              items,
+              pendingChatMessageOperation.content,
+              pendingChatMessageOperation.knownServerMessageIds,
+            );
+            reconcileChatSessionMessages(activeChatSessionId, items);
+            if (storedUserMessage) {
+              didRecoverMessageFromHistory = true;
+              const currentDraftReference = usePfmDraftStore.getState()
+                .chatInputs[activeChatDraftKey];
+              if (
+                ownsOriginalOperation
+                || (
+                  restoredDraftReference !== undefined
+                  && currentDraftReference === restoredDraftReference
+                )
+              ) {
+                clearChatInputDraft(activeChatSessionId);
+              }
+            }
+          } catch {
+            // Keep the operation in an uncertain state. The pending poll will
+            // resolve it against the first successful authoritative read.
+          }
+        } else if (
+          requestedChatSessionIdRef.current === null
+          && chatSendLockTokenRef.current === chatSendLockToken
+        ) {
+          setChatInputDraft(initialChatSessionId, content);
+        }
+        scheduleFreshActiveChatSessionRefresh();
         return;
       }
       if (simulationListRefreshPending) {
@@ -3577,79 +3717,75 @@ export function Simulation2Page({
         // not. Reconcile the affected simulation catalog once.
         setSimulationListRefreshKey(k => k + 1);
       }
-      const normalized = normalizeApiError(err);
-      const errorMsg = normalized.message || t('simulation2.requestErrorFallback');
-      if (
-        !hasMessageReachedBackend
-        && normalized.category === 'conflict'
-        && activeChatSessionId
-      ) {
-        // The API stores the user message before some LLM/CAS conflicts. Read
-        // the authoritative history once so a stored message is not presented
-        // as safe to resend, which would create a duplicate user turn.
+      if (!hasMessageReachedBackend && activeChatSessionId) {
+        // A transport error or backend conflict can happen after the user
+        // message was stored. Reconcile once before offering a resend.
         setSessionListRefreshKey(key => key + 1);
+        const reconciliationMutationRevision =
+          chatMessageMutationRevisionsRef.current.get(activeChatSessionId) ?? 0;
         try {
-          const { items } = await loadChatSessionMessages(activeChatSessionId);
-          if (!isCurrentSessionOperation()) return;
-          const storedUserMessage = [...items].reverse().find(message => (
-            message.role === 'user'
-            && message.content === content
-            && !knownServerMessageIds.has(message.messageId)
-          ));
+          const { items } = await getChatSessionMessages(activeChatSessionId);
+          if (
+            (chatMessageMutationRevisionsRef.current.get(activeChatSessionId) ?? 0)
+            !== reconciliationMutationRevision
+          ) return;
+          const storedUserMessage = findNewMatchingUserMessage(
+            [...items].reverse(),
+            content,
+            knownServerMessageIds,
+          );
 
           if (storedUserMessage) {
             hasMessageReachedBackend = true;
-            setMessages(previous => {
-              const displayedServerIds = new Set(
-                previous.flatMap(message => message.id ? [message.id] : []),
-              );
-              const reconciled = previous.map(message => (
-                message.clientId === clientMessageId
-                  ? {
-                      ...message,
-                      id: storedUserMessage.messageId,
-                      timestamp: new Date(storedUserMessage.createdAt),
-                      deliveryStatus: 'sent' as const,
-                      deliveryError: errorMsg,
-                    }
-                  : message
-              ));
-              const newlyObservedMessages: ChatMessage[] = items
-                .filter(message => (
-                  message.messageId !== storedUserMessage.messageId
-                  && !displayedServerIds.has(message.messageId)
-                ))
-                .map(message => ({
-                  id: message.messageId,
-                  role: message.role,
-                  content: message.content,
-                  timestamp: new Date(message.createdAt),
-                  deliveryStatus: message.role === 'user' ? 'sent' : undefined,
-                }));
-              return [...reconciled, ...newlyObservedMessages].sort(
-                (left, right) => left.timestamp.getTime() - right.timestamp.getTime(),
-              );
-            });
+            didRecoverMessageFromHistory = true;
           }
+          const serverMessages = reconcileChatSessionMessages(activeChatSessionId, items);
+          if (!isCurrentSessionOperation()) {
+            scheduleFreshActiveChatSessionRefresh();
+            return;
+          }
+          setMessages(previous => mergeRefreshedChatMessages(previous, serverMessages));
         } catch {
-          // Keep the conservative failed/unknown delivery state below. The UI
-          // already asks the user to inspect session history before resending.
+          // Keep the optimistic message and pending indicator while delivery
+          // remains uncertain. A later successful poll resolves it exactly once.
         }
       }
+      if (!isCurrentSessionOperation()) return;
       if (hasMessageReachedBackend) {
         clearChatInputDraft(initialChatSessionId);
         clearChatInputDraft(activeChatSessionId);
       } else {
         setChatInputDraft(activeChatSessionId, content);
-        setMessages(prev => prev.map(message => (
-          message.clientId === clientMessageId
-            ? { ...message, deliveryStatus: 'failed', deliveryError: errorMsg }
-            : message
-        )));
+        const activeOperation = activeChatSessionId
+          ? getChatMessageOperationForSession(activeChatSessionId)
+          : undefined;
+        const isDeliveryStillUncertain = activeOperation?.clientMessageId === clientMessageId
+          && activeOperation.phase === 'uncertain';
+        if (!activeChatSessionId || !isDeliveryStillUncertain) {
+          updateChatMessageOperationPhase(
+            activeChatSessionId,
+            clientMessageId,
+            'failed',
+            errorMsg,
+          );
+          setMessages(prev => prev.map(message => (
+            message.clientId === clientMessageId
+              ? { ...message, deliveryStatus: 'failed', deliveryError: errorMsg }
+              : message
+          )));
+        }
       }
-      setIsAwaitingAssistantResponse(false);
+      const isMessageDeliveryUncertain = !hasMessageReachedBackend
+        && !!activeChatSessionId
+        && getChatMessageOperationForSession(activeChatSessionId)?.clientMessageId
+          === clientMessageId
+        && getChatMessageOperationForSession(activeChatSessionId)?.phase
+          === 'uncertain';
       setWorkflow(prev => (
-        shouldPreserveExecutionForMessage || isWorkflowJobActive(prev.jobStatus, prev.stage)
+        didRecoverMessageFromHistory
+        || isMessageDeliveryUncertain
+        || shouldPreserveExecutionForMessage
+        || isWorkflowJobActive(prev.jobStatus, prev.stage)
           ? prev
           : {
               ...prev,
@@ -3661,16 +3797,34 @@ export function Simulation2Page({
       ));
     } finally {
       releaseSessionMutationLock();
+      if (chatSendLockTokenRef.current === chatSendLockToken) {
+        chatSendLockTokenRef.current = null;
+      }
       if (isCurrentSessionOperation()) setIsChatMessagePending(false);
+      if (
+        hadTimedOutPendingMessage
+        && hasMessageReachedBackend
+        && isCurrentSessionOperation()
+      ) {
+        // The backend cleans an expired pending predecessor while accepting the
+        // next POST. Refresh once so that predecessor converges to server failed.
+        void refreshCurrentSessionForWorkbenchRef.current();
+      }
     }
   };
 
   const restoreFailedMessageDraft = useCallback((message: ChatMessage) => {
     setInput(message.content);
     setChatInputDraft(workflow.chatSessionId, message.content);
+    clearChatMessageOperationForSession(workflow.chatSessionId, message.clientId);
     setMessages(previous => previous.filter(item => item.clientId !== message.clientId));
     document.getElementById('simulation-chat-message')?.focus();
-  }, [setChatInputDraft, setInput, workflow.chatSessionId]);
+  }, [
+    clearChatMessageOperationForSession,
+    setChatInputDraft,
+    setInput,
+    workflow.chatSessionId,
+  ]);
 
   // ---------- Update simulation parameters ----------
   const ensureManualSimulation = useCallback(async () => {
@@ -3937,9 +4091,15 @@ export function Simulation2Page({
       return null;
     }
 
+    if (nextSessionId) {
+      markNewEmptyChatSession(nextSessionId);
+      requestedChatSessionIdRef.current = nextSessionId;
+    }
+
     cleanupActiveResources();
     resetRunRequestState();
     setMessages([]);
+    setChatMessageHistoryReadySessionId(nextSessionId);
     setCurrentChatSession(nextSession);
     setSelectedResultSummary(null);
     setSelectedResultDetail(null);
@@ -4304,7 +4464,6 @@ export function Simulation2Page({
       runReviewSnapshotRef.current = null;
       setIsEditing(false);
       setError(null);
-      lastAssistantNoteRef.current = null;
       await submitJob(simulationId, metadata, runGeneration);
     } catch {
       if (isCurrentRunRequest()) {
@@ -4864,7 +5023,6 @@ export function Simulation2Page({
       || (!canReplaceCurrentParameters && !shouldSaveToReplacementSimulation)
     ) return;
 
-    lastAssistantNoteRef.current = null;
     if (!shouldSaveToReplacementSimulation) {
       await updateSimulationParameters(editableParams);
       return;
@@ -5339,13 +5497,23 @@ export function Simulation2Page({
   const refreshResultsForWorkbench = refreshSimulationResultsAfterMutation;
   const refreshJobLogForWorkbench = jobLog.refresh;
   const refreshCurrentSessionForWorkbench = useCallback(async () => {
+    if (isSessionRestoringRef.current) return;
+
     const expectedGeneration = sessionOperationGenerationRef.current;
     const expectedSessionId = sidebarWorkflowIdentityRef.current.chatSessionId;
     const expectedSimulationId = sidebarWorkflowIdentityRef.current.simulationId;
+    const refreshSequence = currentSessionRefreshSequenceRef.current + 1;
+    currentSessionRefreshSequenceRef.current = refreshSequence;
+    const expectedChatMessageMutationRevision = expectedSessionId
+      ? chatMessageMutationRevisionsRef.current.get(expectedSessionId) ?? 0
+      : 0;
     let loadedSession: ChatSessionSummary | null = null;
     if (!expectedSessionId) return;
     const isCurrentRefresh = () => (
-      sessionOperationGenerationRef.current === expectedGeneration
+      currentSessionRefreshSequenceRef.current === refreshSequence
+      && sessionOperationGenerationRef.current === expectedGeneration
+      && (chatMessageMutationRevisionsRef.current.get(expectedSessionId) ?? 0)
+        === expectedChatMessageMutationRevision
       && sidebarWorkflowIdentityRef.current.chatSessionId === expectedSessionId
       && sidebarWorkflowIdentityRef.current.simulationId === expectedSimulationId
     );
@@ -5355,27 +5523,24 @@ export function Simulation2Page({
         getChatSession(expectedSessionId),
         getChatSessionMessages(expectedSessionId),
       ]);
-      if (sessionResult.status === 'rejected') throw sessionResult.reason;
-      loadedSession = sessionResult.value;
-      if (messagesResult.status === 'rejected') throw messagesResult.reason;
-      const session = sessionResult.value;
-      const { items } = messagesResult.value;
       if (!isCurrentRefresh()) return;
 
-      const serverMessages = mapApiChatMessages(items);
+      if (messagesResult.status === 'fulfilled') {
+        const { items } = messagesResult.value;
+        const serverMessages = reconcileChatSessionMessages(expectedSessionId, items);
+        setMessages(current => mergeRefreshedChatMessages(current, serverMessages));
+        setChatMessageHistoryReadySessionId(expectedSessionId);
+      }
+      if (sessionResult.status === 'rejected') throw sessionResult.reason;
+      loadedSession = sessionResult.value;
+      const session = sessionResult.value;
       setCurrentChatSession(session);
-      setMessages(current => mergeRefreshedChatMessages(current, serverMessages));
-      const lastAssistantMessage = [...serverMessages]
-        .reverse()
-        .find(message => message.role === 'assistant');
-      lastAssistantNoteRef.current = lastAssistantMessage
-        ? formatAssistantContent(lastAssistantMessage.content)
-        : null;
+      if (messagesResult.status === 'rejected') throw messagesResult.reason;
       setError(null);
 
       if (!session.linkedSimulationId) {
         if (expectedSimulationId) {
-          invalidateOperationsForRelationshipChange(expectedSessionId);
+          invalidateOperationsForRelationshipChange();
           cleanupActiveResources();
           resetVisualizationViewState();
           setSelectedResultSummary(null);
@@ -5395,7 +5560,7 @@ export function Simulation2Page({
       if (!isCurrentRefresh()) return;
       const relationshipChanged = expectedSimulationId !== simulation.simulationId;
       if (relationshipChanged) {
-        invalidateOperationsForRelationshipChange(expectedSessionId);
+        invalidateOperationsForRelationshipChange();
         cleanupActiveResources();
         resetVisualizationViewState();
         setSelectedResultSummary(null);
@@ -5420,6 +5585,8 @@ export function Simulation2Page({
             currentStep: statusLabels[simulationStage] || '',
           };
         }
+        const shouldRestoreChatWorkflow = prev.stage === 'chatting'
+          && !isWorkflowJobActive(prev.jobStatus, prev.stage);
         return {
           ...prev,
           simulationTitle: simulation.title,
@@ -5428,6 +5595,12 @@ export function Simulation2Page({
           isExecutable: simulation.isExecutable,
           missingFields: simulation.missingFields || [],
           warnings: extractWarnings(simulation),
+          ...(shouldRestoreChatWorkflow ? {
+            stage: simulationStage,
+            currentStep: statusLabels[simulationStage] || '',
+            error: null,
+            errorDetails: null,
+          } : {}),
         };
       });
     } catch (refreshError) {
@@ -5463,12 +5636,52 @@ export function Simulation2Page({
   }, [
     cleanupActiveResources,
     invalidateOperationsForRelationshipChange,
+    reconcileChatSessionMessages,
     resetDeletedCurrentSession,
     resetVisualizationViewState,
     statusLabels,
   ]);
   refreshCurrentSessionForWorkbenchRef.current = refreshCurrentSessionForWorkbench;
+
+  useEffect(() => {
+    if (
+      !workflow.chatSessionId
+      || !shouldShowAssistantPending
+      || isChatMessagePending
+      || isSessionRestoring
+    ) return;
+
+    let isCancelled = false;
+    let pollTimeoutId: number | null = null;
+    const pollPendingMessage = async () => {
+      await refreshCurrentSessionForWorkbench();
+      if (isCancelled) return;
+      pollTimeoutId = window.setTimeout(
+        () => void pollPendingMessage(),
+        CHAT_PENDING_POLL_INTERVAL_MS,
+      );
+    };
+
+    pollTimeoutId = window.setTimeout(
+      () => void pollPendingMessage(),
+      CHAT_PENDING_POLL_INTERVAL_MS,
+    );
+
+    return () => {
+      isCancelled = true;
+      if (pollTimeoutId !== null) window.clearTimeout(pollTimeoutId);
+    };
+  }, [
+    isChatMessagePending,
+    isSessionRestoring,
+    refreshCurrentSessionForWorkbench,
+    shouldShowAssistantPending,
+    workflow.chatSessionId,
+  ]);
+
   const runWorkbenchRefresh = useCallback((includeJobLog: boolean) => {
+    if (isSessionRestoring) return;
+
     const expectedSessionGeneration = sessionOperationGenerationRef.current;
     const expectedSessionId = sidebarWorkflowIdentityRef.current.chatSessionId;
     const expectedSimulationId = sidebarWorkflowIdentityRef.current.simulationId;
@@ -5529,6 +5742,7 @@ export function Simulation2Page({
     refreshJobsForWorkbench,
     refreshResultsForWorkbench,
     refreshCurrentSessionForWorkbench,
+    isSessionRestoring,
   ]);
   const refreshWorkbench = useCallback(() => {
     runWorkbenchRefresh(true);
@@ -5615,15 +5829,33 @@ export function Simulation2Page({
     />
   ) : null;
 
-  const actionScopedSessionId = workflow.chatSessionId
-    ?? (isSessionRestoring ? initialSessionId : null);
+  const actionScopedSessionId = chatStateSessionId;
   const isCurrentSessionMutationPending = isSessionRestoring
     || isChatMessagePending
+    || isCurrentSessionChatMessagePending
+    || shouldShowAssistantPending
     || isParameterWorkPending
     || isRunRequestPending
     || isRunReviewVerifying
     || workflow.stage === 'submitting'
     || (!!actionScopedSessionId && sessionMutationLockIds.has(actionScopedSessionId));
+  const sessionMutationLockedIds = useMemo(() => {
+    const lockedIds = new Set([
+      ...sessionMutationLockIds,
+      ...chatMessagePendingSessionIds,
+      ...serverPendingChatSessionIds,
+    ]);
+    if (shouldShowAssistantPending && actionScopedSessionId) {
+      lockedIds.add(actionScopedSessionId);
+    }
+    return lockedIds;
+  }, [
+    actionScopedSessionId,
+    chatMessagePendingSessionIds,
+    serverPendingChatSessionIds,
+    sessionMutationLockIds,
+    shouldShowAssistantPending,
+  ]);
 
   const chatPanelNode = (
     <ChatPanel
@@ -5638,7 +5870,7 @@ export function Simulation2Page({
       sendBlockedReason={isEditing && !hasExecutionOwnedChatState
         ? t('simulation2.chat.unsavedParametersHint')
         : null}
-      isAwaitingAssistantResponse={isAwaitingAssistantResponse}
+      isAwaitingAssistantResponse={shouldShowAssistantPending}
       chatSessionId={workflow.chatSessionId}
       input={input}
       onInputChange={setInput}
@@ -6018,6 +6250,7 @@ export function Simulation2Page({
           simulationRefreshKey={simulationListRefreshKey}
           jobResultRefreshKey={jobResultRefreshKey}
           actionsDisabled={isBackendActionPending}
+          sessionMutationLockedIds={sessionMutationLockedIds}
           visualizationSelectionDisabled={isBackendActionPending && pendingAction !== 'open-viz'}
           optimisticallyDeletingSessionId={optimisticallyDeletingSessionId}
           isOptimisticSessionDeletePending={isSessionDeletePending}

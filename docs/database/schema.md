@@ -52,6 +52,18 @@ Browser storage는 관계형 DB가 아니며 FK, index, unique constraint 또는
 
 `beginSession()`과 `clearTokens()`는 token뿐 아니라 기존 `pfm_auth_session:*` flag를 함께 정리한다.
 
+### `sessionStorage`: `pfm-new-empty-chat-session-v1`
+
+- Owner: `lib/newEmptyChatSessionMarker.ts`
+- 목적: `POST /chat-sessions` 직후 비어 있음이 확정된 session ID를 URL hydration 경계까지 전달
+- 수명: 현재 탭에서 한 번 읽으면 즉시 삭제하며, 생성 후 60초가 지나거나 session ID가 다르면 사용하지 않음
+- 실패 fallback: storage를 읽거나 쓸 수 없으면 기존 session과 동일하게 fresh message history 성공 전까지 composer를 잠금
+
+| Field | Type | Required | Default | 설명 |
+| --- | --- | --- | --- | --- |
+| `sessionId` | string | 예 | 없음 | 방금 생성되어 message가 없는 chat session ID |
+| `createdAt` | number | 예 | 없음 | marker 생성 시각의 Unix epoch milliseconds |
+
 ### `sessionStorage`: `pfm-draft-store-v1`
 
 - Owner: `components/simulation/sessions/usePfmDraftStore.ts`
