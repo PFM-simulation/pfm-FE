@@ -20,75 +20,653 @@ import { ApiError } from '@/lib/apiClient';
 interface UseSimulationJobResultsOptions {
   simulationId: string | null;
   refreshKey?: number;
+  loadResultsOnSimulationChange?: boolean;
+}
+
+export interface SimulationJobListSnapshot {
+  simulationId: string;
+  selectionGeneration: number;
+  items: JobSummary[];
+  requestSeq: number;
+}
+
+export interface SimulationResultListSnapshot {
+  simulationId: string;
+  selectionGeneration: number;
+  items: ResultSummary[];
+  requestSeq: number;
+}
+
+export interface SimulationJobResultSyncOutcome {
+  result: ResultSummary | null;
+  snapshot: SimulationResultListSnapshot | null;
 }
 
 export interface SimulationJobResultsState {
   jobs: JobSummary[] | null;
   results: ResultSummary[] | null;
+  jobsSnapshot: SimulationJobListSnapshot | null;
+  resultsSnapshot: SimulationResultListSnapshot | null;
+  jobsError: string | null;
+  resultsError: string | null;
+  jobsLoading: boolean;
+  resultsLoading: boolean;
   error: string | null;
   loading: boolean;
+  readJobs: (simulationId: string) => Promise<SimulationJobListSnapshot>;
+  refreshJobs: () => Promise<SimulationJobListSnapshot | null>;
+  refreshResults: () => Promise<SimulationResultListSnapshot | null>;
   refresh: () => Promise<void>;
+  refreshJobsAfterMutation: (eventKey: string) => Promise<SimulationJobListSnapshot | null>;
+  refreshResultsAfterMutation: (eventKey: string) => Promise<SimulationResultListSnapshot | null>;
+  syncResultForJob: (jobId: string) => Promise<SimulationJobResultSyncOutcome>;
+  refreshAfterMutation: (eventKey: string) => Promise<void>;
 }
 
 export function useSimulationJobResults({
   simulationId,
   refreshKey,
+  loadResultsOnSimulationChange = true,
 }: UseSimulationJobResultsOptions): SimulationJobResultsState {
-  const [jobs, setJobs] = useState<JobSummary[] | null>(null);
-  const [results, setResults] = useState<ResultSummary[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const requestSeqRef = useRef(0);
+  const [jobsSnapshot, setJobsSnapshot] = useState<SimulationJobListSnapshot | null>(null);
+  const [resultsSnapshot, setResultsSnapshot] = useState<SimulationResultListSnapshot | null>(null);
+  const [jobsErrorState, setJobsErrorState] = useState<{
+    simulationId: string;
+    selectionGeneration: number;
+    message: string;
+  } | null>(null);
+  const [resultsErrorState, setResultsErrorState] = useState<{
+    simulationId: string;
+    selectionGeneration: number;
+    message: string;
+  } | null>(null);
+  const [jobsLoadingState, setJobsLoadingState] = useState<{
+    simulationId: string;
+    selectionGeneration: number;
+  } | null>(null);
+  const [resultsLoadingState, setResultsLoadingState] = useState<{
+    simulationId: string;
+    selectionGeneration: number;
+  } | null>(null);
+  const simulationIdRef = useRef(simulationId);
+  const jobsRequestSeqRef = useRef(0);
+  const resultsRequestSeqRef = useRef(0);
+  const jobResultSyncSeqRef = useRef(0);
+  const jobsRequestsBySimulationIdRef = useRef(
+    new Map<string, ReturnType<typeof listSimulationJobs>>(),
+  );
+  const resultsRequestsBySimulationIdRef = useRef(
+    new Map<string, ReturnType<typeof listSimulationResults>>(),
+  );
+  const freshJobsRequestsBySimulationIdRef = useRef(
+    new Map<string, {
+      eventKey: string;
+      request: ReturnType<typeof listSimulationJobs>;
+    }>(),
+  );
+  const freshResultsRequestsBySimulationIdRef = useRef(
+    new Map<string, {
+      eventKey: string;
+      request: ReturnType<typeof listSimulationResults>;
+    }>(),
+  );
+  const mountedRef = useRef(true);
+  const selectionRef = useRef({
+    simulationId,
+    generation: 0,
+  });
+  const loadResultsOnSimulationChangeRef = useRef(loadResultsOnSimulationChange);
+  const previousEffectTargetRef = useRef<{
+    simulationId: string | null;
+    refreshKey: number;
+  } | null>(null);
+  loadResultsOnSimulationChangeRef.current = loadResultsOnSimulationChange;
+  if (selectionRef.current.simulationId !== simulationId) {
+    selectionRef.current = {
+      simulationId,
+      generation: selectionRef.current.generation + 1,
+    };
+    jobsRequestSeqRef.current += 1;
+    resultsRequestSeqRef.current += 1;
+    jobsRequestsBySimulationIdRef.current.clear();
+    resultsRequestsBySimulationIdRef.current.clear();
+    freshJobsRequestsBySimulationIdRef.current.clear();
+    freshResultsRequestsBySimulationIdRef.current.clear();
+  }
+  simulationIdRef.current = simulationId;
 
-  const refresh = useCallback(async () => {
-    const requestSeq = requestSeqRef.current + 1;
-    requestSeqRef.current = requestSeq;
-
-    if (!simulationId) {
-      setJobs(null);
-      setResults(null);
-      setError(null);
-      setLoading(false);
-      return;
+  const requestJobsTransport = useCallback((targetSimulationId: string) => {
+    let request = jobsRequestsBySimulationIdRef.current.get(targetSimulationId);
+    if (!request) {
+      // The list endpoint is also the backend's authoritative Lab-status
+      // synchronization boundary. User-driven reads must not be cache-only.
+      request = listSimulationJobs(targetSimulationId, { sync: true });
+      jobsRequestsBySimulationIdRef.current.set(targetSimulationId, request);
+      const clearRequest = () => {
+        if (jobsRequestsBySimulationIdRef.current.get(targetSimulationId) === request) {
+          jobsRequestsBySimulationIdRef.current.delete(targetSimulationId);
+        }
+      };
+      void request.then(clearRequest, clearRequest);
     }
+    return request;
+  }, []);
 
-    setLoading(true);
-    setError(null);
+  const requestResultsTransport = useCallback((targetSimulationId: string) => {
+    let request = resultsRequestsBySimulationIdRef.current.get(targetSimulationId);
+    if (!request) {
+      request = listSimulationResults(targetSimulationId);
+      resultsRequestsBySimulationIdRef.current.set(targetSimulationId, request);
+      const clearRequest = () => {
+        if (resultsRequestsBySimulationIdRef.current.get(targetSimulationId) === request) {
+          resultsRequestsBySimulationIdRef.current.delete(targetSimulationId);
+        }
+      };
+      void request.then(clearRequest, clearRequest);
+    }
+    return request;
+  }, []);
+
+  const requestFreshJobs = useCallback((
+    targetSimulationId: string,
+    eventKey: string,
+  ) => {
+    const existingFreshRequest = freshJobsRequestsBySimulationIdRef.current.get(
+      targetSimulationId,
+    );
+    if (existingFreshRequest?.eventKey === eventKey) {
+      return existingFreshRequest.request;
+    }
+    const selectionGeneration = selectionRef.current.generation;
+    const requestBeforeMutation = existingFreshRequest?.request
+      ?? jobsRequestsBySimulationIdRef.current.get(targetSimulationId);
+    const request = (async () => {
+      if (requestBeforeMutation) {
+        try {
+          await requestBeforeMutation;
+        } catch {
+          // Freshness after a mutation is still required when the older read failed.
+        }
+      }
+      if (
+        !mountedRef.current
+        || selectionRef.current.simulationId !== targetSimulationId
+        || selectionRef.current.generation !== selectionGeneration
+      ) {
+        throw new Error('The selected simulation changed before the fresh Job read.');
+      }
+      return requestJobsTransport(targetSimulationId);
+    })();
+    freshJobsRequestsBySimulationIdRef.current.set(targetSimulationId, {
+      eventKey,
+      request,
+    });
+    const clearRequest = () => {
+      if (freshJobsRequestsBySimulationIdRef.current.get(targetSimulationId)?.request === request) {
+        freshJobsRequestsBySimulationIdRef.current.delete(targetSimulationId);
+      }
+    };
+    void request.then(clearRequest, clearRequest);
+    return request;
+  }, [requestJobsTransport]);
+
+  const requestFreshResults = useCallback((
+    targetSimulationId: string,
+    eventKey: string,
+  ) => {
+    const existingFreshRequest = freshResultsRequestsBySimulationIdRef.current.get(
+      targetSimulationId,
+    );
+    if (existingFreshRequest?.eventKey === eventKey) {
+      return existingFreshRequest.request;
+    }
+    const selectionGeneration = selectionRef.current.generation;
+    const requestBeforeMutation = existingFreshRequest?.request
+      ?? resultsRequestsBySimulationIdRef.current.get(targetSimulationId);
+    const request = (async () => {
+      if (requestBeforeMutation) {
+        try {
+          await requestBeforeMutation;
+        } catch {
+          // Freshness after a mutation is still required when the older read failed.
+        }
+      }
+      if (
+        !mountedRef.current
+        || selectionRef.current.simulationId !== targetSimulationId
+        || selectionRef.current.generation !== selectionGeneration
+      ) {
+        throw new Error('The selected simulation changed before the fresh Result read.');
+      }
+      return requestResultsTransport(targetSimulationId);
+    })();
+    freshResultsRequestsBySimulationIdRef.current.set(targetSimulationId, {
+      eventKey,
+      request,
+    });
+    const clearRequest = () => {
+      if (freshResultsRequestsBySimulationIdRef.current.get(targetSimulationId)?.request === request) {
+        freshResultsRequestsBySimulationIdRef.current.delete(targetSimulationId);
+      }
+    };
+    void request.then(clearRequest, clearRequest);
+    return request;
+  }, [requestResultsTransport]);
+
+  const requestJobs = useCallback((targetSimulationId: string) => (
+    freshJobsRequestsBySimulationIdRef.current.get(targetSimulationId)?.request
+      ?? requestJobsTransport(targetSimulationId)
+  ), [requestJobsTransport]);
+
+  const requestResults = useCallback((targetSimulationId: string) => (
+    freshResultsRequestsBySimulationIdRef.current.get(targetSimulationId)?.request
+      ?? requestResultsTransport(targetSimulationId)
+  ), [requestResultsTransport]);
+
+  const readJobs = useCallback(async (
+    targetSimulationId: string,
+  ): Promise<SimulationJobListSnapshot> => {
+    const selectionGeneration = selectionRef.current.generation;
+    const isCurrentSelection = simulationIdRef.current === targetSimulationId
+      && selectionRef.current.simulationId === targetSimulationId;
+    const requestSeq = isCurrentSelection
+      ? jobsRequestSeqRef.current + 1
+      : jobsRequestSeqRef.current;
+    if (isCurrentSelection) {
+      jobsRequestSeqRef.current = requestSeq;
+      setJobsLoadingState({
+        simulationId: targetSimulationId,
+        selectionGeneration,
+      });
+      setJobsErrorState(null);
+    }
 
     try {
-      const [jobsRes, resultsRes] = await Promise.all([
-        listSimulationJobs(simulationId, { sync: false }),
-        listSimulationResults(simulationId),
-      ]);
-      if (requestSeqRef.current !== requestSeq) return;
-      setJobs(jobsRes.items);
-      setResults(resultsRes.items);
+      const response = await requestJobs(targetSimulationId);
+      const snapshot: SimulationJobListSnapshot = {
+        simulationId: targetSimulationId,
+        selectionGeneration,
+        items: response.items,
+        requestSeq,
+      };
+      if (
+        simulationIdRef.current === targetSimulationId
+        && selectionRef.current.generation === selectionGeneration
+        && jobsRequestSeqRef.current === requestSeq
+      ) {
+        setJobsSnapshot(snapshot);
+      }
+      return snapshot;
     } catch (err) {
-      if (requestSeqRef.current !== requestSeq) return;
-      const message = err instanceof ApiError
-        ? err.message
-        : '작업/결과 목록을 불러오지 못했습니다.';
-      setError(message);
+      if (
+        simulationIdRef.current === targetSimulationId
+        && selectionRef.current.generation === selectionGeneration
+        && jobsRequestSeqRef.current === requestSeq
+      ) {
+        const message = err instanceof ApiError
+          ? err.message
+          : '작업 목록을 불러오지 못했습니다.';
+        setJobsErrorState({
+          simulationId: targetSimulationId,
+          selectionGeneration,
+          message,
+        });
+      }
+      throw err;
     } finally {
-      if (requestSeqRef.current === requestSeq) {
-        setLoading(false);
+      if (
+        simulationIdRef.current === targetSimulationId
+        && selectionRef.current.generation === selectionGeneration
+        && jobsRequestSeqRef.current === requestSeq
+      ) {
+        setJobsLoadingState(null);
       }
     }
-  }, [simulationId]);
+  }, [requestJobs]);
+
+  const refreshJobs = useCallback(async (): Promise<SimulationJobListSnapshot | null> => {
+    if (!simulationId) {
+      jobsRequestSeqRef.current += 1;
+      setJobsSnapshot(null);
+      setJobsErrorState(null);
+      setJobsLoadingState(null);
+      return null;
+    }
+
+    try {
+      return await readJobs(simulationId);
+    } catch {
+      return null;
+    }
+  }, [readJobs, simulationId]);
+
+  const refreshResults = useCallback(async (): Promise<SimulationResultListSnapshot | null> => {
+    const targetSimulationId = simulationId;
+    const selectionGeneration = selectionRef.current.generation;
+    const requestSeq = resultsRequestSeqRef.current + 1;
+    resultsRequestSeqRef.current = requestSeq;
+
+    if (!targetSimulationId) {
+      setResultsSnapshot(null);
+      setResultsErrorState(null);
+      setResultsLoadingState(null);
+      return null;
+    }
+
+    setResultsLoadingState({
+      simulationId: targetSimulationId,
+      selectionGeneration,
+    });
+    setResultsErrorState(null);
+
+    try {
+      const response = await requestResults(targetSimulationId);
+      const snapshot: SimulationResultListSnapshot = {
+        simulationId: targetSimulationId,
+        selectionGeneration,
+        items: response.items,
+        requestSeq,
+      };
+      if (
+        simulationIdRef.current === targetSimulationId
+        && selectionRef.current.generation === selectionGeneration
+        && resultsRequestSeqRef.current === requestSeq
+      ) {
+        setResultsSnapshot(snapshot);
+      }
+      return simulationIdRef.current === targetSimulationId
+        && selectionRef.current.generation === selectionGeneration
+        && resultsRequestSeqRef.current === requestSeq
+        ? snapshot
+        : null;
+    } catch (err) {
+      if (
+        simulationIdRef.current === targetSimulationId
+        && selectionRef.current.generation === selectionGeneration
+        && resultsRequestSeqRef.current === requestSeq
+      ) {
+        const message = err instanceof ApiError
+          ? err.message
+          : '결과 목록을 불러오지 못했습니다.';
+        setResultsErrorState({
+          simulationId: targetSimulationId,
+          selectionGeneration,
+          message,
+        });
+      }
+      return null;
+    } finally {
+      if (
+        simulationIdRef.current === targetSimulationId
+        && selectionRef.current.generation === selectionGeneration
+        && resultsRequestSeqRef.current === requestSeq
+      ) {
+        setResultsLoadingState(null);
+      }
+    }
+  }, [requestResults, simulationId]);
+
+  const refreshJobsAfterMutation = useCallback(async (
+    eventKey: string,
+  ): Promise<SimulationJobListSnapshot | null> => {
+    const targetSimulationId = simulationId;
+    const selectionGeneration = selectionRef.current.generation;
+    const requestSeq = jobsRequestSeqRef.current + 1;
+    jobsRequestSeqRef.current = requestSeq;
+
+    if (!targetSimulationId) {
+      setJobsSnapshot(null);
+      setJobsErrorState(null);
+      setJobsLoadingState(null);
+      return null;
+    }
+
+    setJobsLoadingState({
+      simulationId: targetSimulationId,
+      selectionGeneration,
+    });
+    setJobsErrorState(null);
+
+    try {
+      if (
+        simulationIdRef.current !== targetSimulationId
+        || selectionRef.current.generation !== selectionGeneration
+        || jobsRequestSeqRef.current !== requestSeq
+      ) return null;
+
+      const response = await requestFreshJobs(targetSimulationId, eventKey);
+      const snapshot: SimulationJobListSnapshot = {
+        simulationId: targetSimulationId,
+        selectionGeneration,
+        items: response.items,
+        requestSeq,
+      };
+      if (
+        simulationIdRef.current === targetSimulationId
+        && selectionRef.current.generation === selectionGeneration
+        && jobsRequestSeqRef.current === requestSeq
+      ) {
+        setJobsSnapshot(snapshot);
+      }
+      return simulationIdRef.current === targetSimulationId
+        && selectionRef.current.generation === selectionGeneration
+        && jobsRequestSeqRef.current === requestSeq
+        ? snapshot
+        : null;
+    } catch (err) {
+      if (
+        simulationIdRef.current === targetSimulationId
+        && selectionRef.current.generation === selectionGeneration
+        && jobsRequestSeqRef.current === requestSeq
+      ) {
+        const message = err instanceof ApiError
+          ? err.message
+          : '작업 목록을 불러오지 못했습니다.';
+        setJobsErrorState({
+          simulationId: targetSimulationId,
+          selectionGeneration,
+          message,
+        });
+      }
+      return null;
+    } finally {
+      if (
+        simulationIdRef.current === targetSimulationId
+        && selectionRef.current.generation === selectionGeneration
+        && jobsRequestSeqRef.current === requestSeq
+      ) {
+        setJobsLoadingState(null);
+      }
+    }
+  }, [requestFreshJobs, simulationId]);
+
+  const refreshResultsAfterMutation = useCallback(async (
+    eventKey: string,
+  ): Promise<SimulationResultListSnapshot | null> => {
+    const targetSimulationId = simulationId;
+    const selectionGeneration = selectionRef.current.generation;
+    const requestSeq = resultsRequestSeqRef.current + 1;
+    resultsRequestSeqRef.current = requestSeq;
+
+    if (!targetSimulationId) {
+      setResultsSnapshot(null);
+      setResultsErrorState(null);
+      setResultsLoadingState(null);
+      return null;
+    }
+
+    setResultsLoadingState({
+      simulationId: targetSimulationId,
+      selectionGeneration,
+    });
+    setResultsErrorState(null);
+
+    try {
+      if (
+        simulationIdRef.current !== targetSimulationId
+        || selectionRef.current.generation !== selectionGeneration
+        || resultsRequestSeqRef.current !== requestSeq
+      ) return null;
+
+      const response = await requestFreshResults(targetSimulationId, eventKey);
+      const snapshot: SimulationResultListSnapshot = {
+        simulationId: targetSimulationId,
+        selectionGeneration,
+        items: response.items,
+        requestSeq,
+      };
+      if (
+        simulationIdRef.current === targetSimulationId
+        && selectionRef.current.generation === selectionGeneration
+        && resultsRequestSeqRef.current === requestSeq
+      ) {
+        setResultsSnapshot(snapshot);
+      }
+      return simulationIdRef.current === targetSimulationId
+        && selectionRef.current.generation === selectionGeneration
+        && resultsRequestSeqRef.current === requestSeq
+        ? snapshot
+        : null;
+    } catch (err) {
+      if (
+        simulationIdRef.current === targetSimulationId
+        && selectionRef.current.generation === selectionGeneration
+        && resultsRequestSeqRef.current === requestSeq
+      ) {
+        const message = err instanceof ApiError
+          ? err.message
+          : '결과 목록을 불러오지 못했습니다.';
+        setResultsErrorState({
+          simulationId: targetSimulationId,
+          selectionGeneration,
+          message,
+        });
+      }
+      return null;
+    } finally {
+      if (
+        simulationIdRef.current === targetSimulationId
+        && selectionRef.current.generation === selectionGeneration
+        && resultsRequestSeqRef.current === requestSeq
+      ) {
+        setResultsLoadingState(null);
+      }
+    }
+  }, [requestFreshResults, simulationId]);
+
+  const syncResultForJob = useCallback(async (
+    jobId: string,
+  ): Promise<SimulationJobResultSyncOutcome> => {
+    const targetSimulationId = simulationIdRef.current;
+    const selectionGeneration = selectionRef.current.generation;
+    const requestSeqBeforeSync = resultsRequestSeqRef.current;
+    const nextEventKey = () => {
+      jobResultSyncSeqRef.current += 1;
+      return `job-selection:${jobId}:${jobResultSyncSeqRef.current}`;
+    };
+
+    let snapshot = await refreshResultsAfterMutation(nextEventKey());
+    const wasSupersededByCurrentSelection = snapshot === null
+      && targetSimulationId !== null
+      && simulationIdRef.current === targetSimulationId
+      && selectionRef.current.generation === selectionGeneration
+      && resultsRequestSeqRef.current > requestSeqBeforeSync + 1;
+    if (wasSupersededByCurrentSelection) {
+      snapshot = await refreshResultsAfterMutation(nextEventKey());
+    }
+
+    return {
+      result: snapshot?.items.find(result => result.jobId === jobId) ?? null,
+      snapshot,
+    };
+  }, [refreshResultsAfterMutation]);
+
+  const refresh = useCallback(async () => {
+    await Promise.all([refreshJobs(), refreshResults()]);
+  }, [refreshJobs, refreshResults]);
+
+  const refreshAfterMutation = useCallback(async (eventKey: string) => {
+    await Promise.all([
+      refreshJobsAfterMutation(eventKey),
+      refreshResultsAfterMutation(eventKey),
+    ]);
+  }, [refreshJobsAfterMutation, refreshResultsAfterMutation]);
 
   useEffect(() => {
-    void refresh();
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const target = {
+      simulationId,
+      refreshKey: refreshKey ?? 0,
+    };
+    const previousTarget = previousEffectTargetRef.current;
+    previousEffectTargetRef.current = target;
+    const isExplicitRefresh = previousTarget?.simulationId === target.simulationId
+      && previousTarget.refreshKey !== target.refreshKey;
+
+    void refreshJobs();
+    if (
+      !simulationId
+      || isExplicitRefresh
+      || loadResultsOnSimulationChangeRef.current
+    ) {
+      void refreshResults();
+    }
 
     return () => {
-      requestSeqRef.current += 1;
+      jobsRequestSeqRef.current += 1;
+      resultsRequestSeqRef.current += 1;
     };
-  }, [refresh, refreshKey]);
+  }, [refreshJobs, refreshKey, refreshResults, simulationId]);
+
+  const jobs = jobsSnapshot?.simulationId === simulationId
+    && jobsSnapshot.selectionGeneration === selectionRef.current.generation
+    ? jobsSnapshot.items
+    : null;
+  const results = resultsSnapshot?.simulationId === simulationId
+    && resultsSnapshot.selectionGeneration === selectionRef.current.generation
+    ? resultsSnapshot.items
+    : null;
+  const jobsError = jobsErrorState?.simulationId === simulationId
+    && jobsErrorState.selectionGeneration === selectionRef.current.generation
+    ? jobsErrorState.message
+    : null;
+  const resultsError = resultsErrorState?.simulationId === simulationId
+    && resultsErrorState.selectionGeneration === selectionRef.current.generation
+    ? resultsErrorState.message
+    : null;
+  const jobsRequestLoading = jobsLoadingState?.simulationId === simulationId
+    && jobsLoadingState.selectionGeneration === selectionRef.current.generation;
+  // Effects start after the first committed render. Treat a selected Simulation
+  // without an authoritative snapshot as loading during that pre-request frame.
+  const jobsLoading = jobsRequestLoading
+    || (!!simulationId && jobs === null && jobsError === null);
+  const resultsLoading = resultsLoadingState?.simulationId === simulationId
+    && resultsLoadingState.selectionGeneration === selectionRef.current.generation;
 
   return {
     jobs,
     results,
-    error,
-    loading,
+    jobsSnapshot: jobs === null ? null : jobsSnapshot,
+    resultsSnapshot: results === null ? null : resultsSnapshot,
+    jobsError,
+    resultsError,
+    jobsLoading,
+    resultsLoading,
+    error: jobsError ?? resultsError,
+    loading: jobsLoading || resultsLoading,
+    readJobs,
+    refreshJobs,
+    refreshResults,
     refresh,
+    refreshJobsAfterMutation,
+    refreshResultsAfterMutation,
+    syncResultForJob,
+    refreshAfterMutation,
   };
 }

@@ -68,8 +68,15 @@ function resolvePythonExecutable(projectRoot: string): string {
   const configured = process.env.PFM_PHASE_CALCULATOR_PYTHON?.trim();
   if (configured) return configured;
 
-  const bundledVenvPython = path.join(projectRoot, '.phase-calculator-venv', 'bin', 'python');
-  return existsSync(bundledVenvPython) ? bundledVenvPython : 'python3';
+  const venvRoot = path.join(projectRoot, '.phase-calculator-venv');
+  const bundledVenvPythonCandidates = process.platform === 'win32'
+    ? [
+        path.join(venvRoot, 'Scripts', 'python.exe'),
+        path.join(venvRoot, 'python.exe'),
+      ]
+    : [path.join(venvRoot, 'bin', 'python')];
+  const bundledVenvPython = bundledVenvPythonCandidates.find(existsSync);
+  return bundledVenvPython ?? (process.platform === 'win32' ? 'python' : 'python3');
 }
 
 export function runPossiblePhaseCalculation(

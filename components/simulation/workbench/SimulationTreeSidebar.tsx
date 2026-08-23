@@ -40,11 +40,14 @@ import {
 } from '@/lib/api/chatSessions';
 import { normalizeApiError } from '@/lib/api/errors';
 import {
+  isActiveJobStatus,
   listSimulationJobs,
   type JobStatus,
   type JobSummary,
 } from '@/lib/api/jobs';
 import {
+  getSimulation,
+  type SimulationDetail,
   type SimulationStatus,
   type SimulationSummary,
 } from '@/lib/api/simulations';
@@ -59,6 +62,8 @@ import { useSimulationList } from '@/components/simulation/sessions/useSimulatio
 import type { ChatSessionNode, JobNode, SimulationNode } from './types';
 
 const JOB_TREE_PAGE_SIZE = 8;
+const NON_CURRENT_JOB_POLL_INTERVAL_MS = 5_000;
+const NON_CURRENT_RECONCILIATION_MAX_ATTEMPTS = 8;
 
 interface SimulationTreeSidebarProps {
   currentSessionId: string | null;
@@ -71,12 +76,18 @@ interface SimulationTreeSidebarProps {
   simulationRefreshKey?: number;
   jobResultRefreshKey?: number;
   actionsDisabled?: boolean;
+  visualizationSelectionDisabled?: boolean;
   optimisticallyDeletingSessionId?: string | null;
   isOptimisticSessionDeletePending?: boolean;
   onSelectSession: (sessionId: string) => void;
+  onSelectSimulation?: (sessionId: string, simulationId: string) => void;
+  onSelectJob?: (sessionId: string, simulationId: string, job: JobNode) => void;
   onNewSession: () => void;
-  onCancelJob: (jobId: string) => void;
-  onRenameJob?: (jobId: string, title: string) => Promise<void>;
+  onCancelJob: (
+    jobId: string,
+    simulationId?: string,
+  ) => boolean | void | Promise<boolean | void>;
+  onRenameJob?: (jobId: string, title: string, simulationId: string) => Promise<string>;
   onDeleteSessionStarted?: (session: ChatSessionSummary) => void;
   onDeleteSessionFailed?: (session: ChatSessionSummary) => void;
   onDeletedSession?: (
@@ -154,6 +165,7 @@ function buildSessionNodes({
   currentSimulationTitle,
   currentSimulationStatus,
   jobsBySimulationId,
+  simulationSnapshotsById,
 }: {
   sessions: ChatSessionSummary[];
   simulations: SimulationSummary[];
@@ -162,6 +174,7 @@ function buildSessionNodes({
   currentSimulationTitle: string | null;
   currentSimulationStatus: SimulationStatus | null;
   jobsBySimulationId: ReadonlyMap<string, JobNode[]>;
+  simulationSnapshotsById: Readonly<Record<string, SimulationDetail>>;
 }): ChatSessionNode[] {
   const simulationById = new Map(simulations.map(simulation => [simulation.simulationId, simulation]));
   const activeJobs = currentSimulationId
@@ -181,12 +194,20 @@ function buildSessionNodes({
     const simulationJobs = linkedSimulation
       ? jobsBySimulationId.get(linkedSimulation.simulationId) ?? []
       : [];
+    const synchronizedSimulation = linkedSimulation
+      ? simulationSnapshotsById[linkedSimulation.simulationId]
+      : null;
+    const linkedSimulationIsCurrent = linkedSimulation?.simulationId === currentSimulationId;
     const simulation = linkedSimulation
       ? {
           id: linkedSimulation.simulationId,
-          title: linkedSimulation.title,
-          status: linkedSimulation.status,
-          updatedAt: linkedSimulation.updatedAt,
+          title: linkedSimulationIsCurrent && currentSimulationTitle
+            ? currentSimulationTitle
+            : synchronizedSimulation?.title ?? linkedSimulation.title,
+          status: linkedSimulationIsCurrent && currentSimulationStatus
+            ? currentSimulationStatus
+            : synchronizedSimulation?.status ?? linkedSimulation.status,
+          updatedAt: synchronizedSimulation?.updatedAt ?? linkedSimulation.updatedAt,
           jobs: simulationJobs,
         }
       : session.sessionId === currentSessionId
@@ -225,10 +246,14 @@ function SimulationTreeSidebarContent({
   jobResults,
   refreshKey,
   simulationRefreshKey,
+  jobResultRefreshKey,
   actionsDisabled = false,
+  visualizationSelectionDisabled,
   optimisticallyDeletingSessionId = null,
   isOptimisticSessionDeletePending = false,
   onSelectSession,
+  onSelectSimulation,
+  onSelectJob,
   onNewSession,
   onCancelJob,
   onRenameJob,
@@ -238,9 +263,17 @@ function SimulationTreeSidebarContent({
   onRenamedSession,
 }: SimulationTreeSidebarProps & { jobResults: SimulationJobResultsState }) {
   const { language, t } = useOptionalLanguage();
+  const isVisualizationSelectionDisabled = visualizationSelectionDisabled ?? actionsDisabled;
   const [expandedSessions, setExpandedSessions] = useState<Set<string>>(() => new Set());
   const [jobPageBySimulationId, setJobPageBySimulationId] = useState<Record<string, number>>({});
   const [jobsBySimulationId, setJobsBySimulationId] = useState<Record<string, JobSummary[]>>({});
+  const [simulationSnapshotsById, setSimulationSnapshotsById] = useState<
+    Record<string, SimulationDetail>
+  >({});
+  const [reconciliationFailuresBySimulationId, setReconciliationFailuresBySimulationId] =
+    useState<Record<string, number>>({});
+  const [terminalReconciliationPendingSimulationIds, setTerminalReconciliationPendingSimulationIds]
+    = useState<Set<string>>(() => new Set());
   const [loadingJobSimulationIds, setLoadingJobSimulationIds] = useState<Set<string>>(
     () => new Set(),
   );
@@ -253,9 +286,24 @@ function SimulationTreeSidebarContent({
   const deleteTriggerRef = useRef<HTMLButtonElement | null>(null);
   const newSessionButtonRef = useRef<HTMLButtonElement | null>(null);
   const jobRequestsBySimulationIdRef = useRef(new Map<string, Promise<void>>());
+  const forceJobReloadSimulationIdsRef = useRef(new Set<string>());
+  const expandedNonCurrentSimulationIdsRef = useRef(new Set<string>());
+  const jobsBySimulationIdRef = useRef(jobsBySimulationId);
   const jobResultsSimulationIdRef = useRef(currentSimulationId);
+  const currentSimulationIdRef = useRef(currentSimulationId);
+  const simulationsRef = useRef<SimulationSummary[]>([]);
+  const terminalReconciliationPendingSimulationIdsRef = useRef(
+    terminalReconciliationPendingSimulationIds,
+  );
+  const previousJobResultRefreshKeyRef = useRef(jobResultRefreshKey);
+  const initialPageOneJobsRequestedRef = useRef(false);
   const isMountedRef = useRef(true);
+  jobsBySimulationIdRef.current = jobsBySimulationId;
+  currentSimulationIdRef.current = currentSimulationId;
+  terminalReconciliationPendingSimulationIdsRef.current =
+    terminalReconciliationPendingSimulationIds;
   const {
+    sessions: loadedSessions,
     visible: sessions,
     total: sessionTotal,
     error: sessionError,
@@ -289,11 +337,13 @@ function SimulationTreeSidebarContent({
     loading: simulationsLoading,
     refresh: refreshSimulations,
   } = useSimulationList({ refreshKey: simulationRefreshKey });
+  simulationsRef.current = simulations;
   const {
     jobs,
     error: jobError,
     loading: jobsLoading,
     refresh: refreshJobs,
+    refreshJobsAfterMutation,
   } = jobResults;
 
   useEffect(() => {
@@ -306,11 +356,26 @@ function SimulationTreeSidebarContent({
 
   const loadJobsForSimulation = useCallback((
     simulationId: string,
-    { force = false }: { force?: boolean } = {},
+    {
+      force = false,
+      restartReconciliation = false,
+    }: { force?: boolean; restartReconciliation?: boolean } = {},
   ): Promise<void> => {
+    if (restartReconciliation) {
+      setReconciliationFailuresBySimulationId(current => {
+        if (!current[simulationId]) return current;
+        return { ...current, [simulationId]: 0 };
+      });
+    }
     const inFlightRequest = jobRequestsBySimulationIdRef.current.get(simulationId);
-    if (inFlightRequest) return inFlightRequest;
-    if (!force && Object.prototype.hasOwnProperty.call(jobsBySimulationId, simulationId)) {
+    if (inFlightRequest) {
+      if (force) forceJobReloadSimulationIdsRef.current.add(simulationId);
+      return inFlightRequest;
+    }
+    if (
+      !force
+      && Object.prototype.hasOwnProperty.call(jobsBySimulationIdRef.current, simulationId)
+    ) {
       return Promise.resolve();
     }
 
@@ -321,25 +386,146 @@ function SimulationTreeSidebarContent({
       return next;
     });
 
-    const request = listSimulationJobs(simulationId, { sync: false })
-      .then((response) => {
-        if (!isMountedRef.current) return;
-        setJobsBySimulationId(current => ({
-          ...current,
-          [simulationId]: response.items,
-        }));
-      })
-      .catch((error: unknown) => {
-        if (!isMountedRef.current) return;
-        setJobErrorBySimulationId(current => ({
-          ...current,
-          [simulationId]: error instanceof Error
-            ? error.message
-            : '작업 목록을 불러오지 못했습니다.',
-        }));
-      })
+    // The selected Simulation has the page-level WebSocket/polling owner. An
+    // expanded non-current Simulation has no other Lab synchronization owner,
+    // so its local list refresh must request an upstream sync itself.
+    const request = (async () => {
+      let repeat: boolean;
+      do {
+        forceJobReloadSimulationIdsRef.current.delete(simulationId);
+        let synchronizedJobItems: JobSummary[] | null = null;
+        try {
+          const response = await listSimulationJobs(simulationId, { sync: true });
+          synchronizedJobItems = response.items;
+          // Lab sync may also reconcile the owning Simulation status. Read that
+          // canonical parent before publishing a terminal child snapshot so the
+          // two sidebar badges cannot diverge after polling stops.
+          const listSnapshotBeforeDetail = simulationsRef.current.find(
+            simulation => simulation.simulationId === simulationId,
+          );
+          const synchronizedSimulation = await getSimulation(simulationId);
+          if (isMountedRef.current) {
+            const latestListSnapshot = simulationsRef.current.find(
+              simulation => simulation.simulationId === simulationId,
+            );
+            const listUpdatedAt = latestListSnapshot
+              ? Date.parse(latestListSnapshot.updatedAt)
+              : Number.NaN;
+            const detailUpdatedAt = Date.parse(synchronizedSimulation.updatedAt);
+            const listChangedDuringDetail = latestListSnapshot !== listSnapshotBeforeDetail;
+            const detailIsOlderThanList = Number.isFinite(listUpdatedAt)
+              && Number.isFinite(detailUpdatedAt)
+              && (
+                listUpdatedAt > detailUpdatedAt
+                || (
+                  listChangedDuringDetail
+                  && listUpdatedAt === detailUpdatedAt
+                  && (
+                    latestListSnapshot?.title !== synchronizedSimulation.title
+                    || latestListSnapshot.status !== synchronizedSimulation.status
+                  )
+                )
+              );
+            setJobsBySimulationId(current => ({
+              ...current,
+              [simulationId]: response.items,
+            }));
+            setSimulationSnapshotsById(current => {
+              if (detailIsOlderThanList) {
+                if (!current[simulationId]) return current;
+                const next = { ...current };
+                delete next[simulationId];
+                return next;
+              }
+              return {
+                ...current,
+                [simulationId]: synchronizedSimulation,
+              };
+            });
+            setReconciliationFailuresBySimulationId(current => {
+              if (!current[simulationId]) return current;
+              const next = { ...current };
+              delete next[simulationId];
+              return next;
+            });
+            setTerminalReconciliationPendingSimulationIds(current => {
+              if (!current.has(simulationId)) return current;
+              const next = new Set(current);
+              next.delete(simulationId);
+              terminalReconciliationPendingSimulationIdsRef.current = next;
+              return next;
+            });
+            setJobErrorBySimulationId(current => {
+              if (!current[simulationId]) return current;
+              const next = { ...current };
+              delete next[simulationId];
+              return next;
+            });
+          }
+        } catch (error: unknown) {
+          if (isMountedRef.current) {
+            const synchronizedJobsAreActive = synchronizedJobItems?.some(
+              job => isActiveJobStatus(job.status),
+            ) === true;
+            const receivedTerminalCandidate = synchronizedJobItems !== null
+              && !synchronizedJobsAreActive;
+            const cachedJobsAreActive = jobsBySimulationIdRef.current[simulationId]?.some(
+              job => isActiveJobStatus(job.status),
+            ) === true;
+            const wasTerminalReconciliationPending =
+              terminalReconciliationPendingSimulationIdsRef.current.has(simulationId);
+
+            if (receivedTerminalCandidate) {
+              setTerminalReconciliationPendingSimulationIds(current => {
+                if (current.has(simulationId)) return current;
+                const next = new Set(current).add(simulationId);
+                terminalReconciliationPendingSimulationIdsRef.current = next;
+                return next;
+              });
+            } else if (synchronizedJobsAreActive) {
+              setTerminalReconciliationPendingSimulationIds(current => {
+                if (!current.has(simulationId)) return current;
+                const next = new Set(current);
+                next.delete(simulationId);
+                terminalReconciliationPendingSimulationIdsRef.current = next;
+                return next;
+              });
+            }
+
+            const shouldCountBoundedFailure = receivedTerminalCandidate
+              || (
+                synchronizedJobItems === null
+                && (wasTerminalReconciliationPending || !cachedJobsAreActive)
+              );
+            setReconciliationFailuresBySimulationId(current => {
+              if (shouldCountBoundedFailure) {
+                return {
+                  ...current,
+                  [simulationId]: (current[simulationId] ?? 0) + 1,
+                };
+              }
+              if (!current[simulationId]) return current;
+              const next = { ...current };
+              delete next[simulationId];
+              return next;
+            });
+            setJobErrorBySimulationId(current => ({
+              ...current,
+              [simulationId]: error instanceof Error
+                ? error.message
+                : '작업 목록을 불러오지 못했습니다.',
+            }));
+          }
+        }
+
+        repeat = isMountedRef.current
+          && expandedNonCurrentSimulationIdsRef.current.has(simulationId)
+          && forceJobReloadSimulationIdsRef.current.delete(simulationId);
+      } while (repeat);
+    })()
       .finally(() => {
         jobRequestsBySimulationIdRef.current.delete(simulationId);
+        forceJobReloadSimulationIdsRef.current.delete(simulationId);
         if (!isMountedRef.current) return;
         setLoadingJobSimulationIds(current => {
           const next = new Set(current);
@@ -350,7 +536,85 @@ function SimulationTreeSidebarContent({
     jobRequestsBySimulationIdRef.current.set(simulationId, request);
 
     return request;
-  }, [jobsBySimulationId]);
+  }, []);
+
+  useEffect(() => {
+    if (
+      initialPageOneJobsRequestedRef.current
+      || loadedSessions === null
+      || sessionSafePage !== 1
+    ) return;
+
+    initialPageOneJobsRequestedRef.current = true;
+    const pageOneSimulationIds = Array.from(new Set(
+      loadedSessions.flatMap(session => (
+        session.linkedSimulationId ? [session.linkedSimulationId] : []
+      )),
+    ));
+
+    void Promise.all(pageOneSimulationIds.map((simulationId) => {
+      if (simulationId === currentSimulationId) {
+        return jobs === null ? refreshJobs() : Promise.resolve(null);
+      }
+      return loadJobsForSimulation(simulationId);
+    }));
+  }, [
+    currentSimulationId,
+    jobs,
+    loadedSessions,
+    loadJobsForSimulation,
+    refreshJobs,
+    sessionSafePage,
+  ]);
+
+  const cancelJobForSimulation = useCallback(async (
+    jobId: string,
+    simulationId: string,
+  ) => {
+    const cancelled = await onCancelJob(jobId, simulationId);
+    if (
+      cancelled === false
+      || simulationId === currentSimulationIdRef.current
+    ) return;
+    await loadJobsForSimulation(simulationId, {
+      force: true,
+      restartReconciliation: true,
+    });
+  }, [loadJobsForSimulation, onCancelJob]);
+
+  const renameJobForSimulation = useCallback(async (
+    jobId: string,
+    title: string,
+    simulationId: string,
+  ) => {
+    if (!onRenameJob) return;
+
+    const canonicalTitle = await onRenameJob(jobId, title, simulationId);
+    setJobsBySimulationId(current => {
+      const simulationJobs = current[simulationId];
+      if (!simulationJobs?.some(job => job.jobId === jobId)) return current;
+      return {
+        ...current,
+        [simulationId]: simulationJobs.map(job => (
+          job.jobId === jobId ? { ...job, title: canonicalTitle } : job
+        )),
+      };
+    });
+    if (simulationId === currentSimulationIdRef.current) {
+      try {
+        await refreshJobsAfterMutation(`rename:${simulationId}:${jobId}`);
+      } catch {
+        // PATCH already succeeded and the canonical title is visible above.
+        // The shared Job list owner exposes its own refresh error separately.
+      }
+      return;
+    }
+
+    await loadJobsForSimulation(simulationId, {
+      force: true,
+      restartReconciliation: true,
+    });
+  }, [loadJobsForSimulation, onRenameJob, refreshJobsAfterMutation]);
 
   useEffect(() => {
     const previousSimulationId = jobResultsSimulationIdRef.current;
@@ -379,9 +643,12 @@ function SimulationTreeSidebarContent({
           simulationJobs.map(toJobNode),
         ]),
       );
+      if (currentSimulationId && jobs !== null) {
+        nodesBySimulationId.set(currentSimulationId, jobs.map(toJobNode));
+      }
       return nodesBySimulationId;
     },
-    [jobsBySimulationId],
+    [currentSimulationId, jobs, jobsBySimulationId],
   );
   const activeJobs = useMemo(
     () => (
@@ -400,6 +667,7 @@ function SimulationTreeSidebarContent({
       currentSimulationTitle,
       currentSimulationStatus,
       jobsBySimulationId: jobNodesBySimulationId,
+      simulationSnapshotsById,
     }),
     [
       currentSessionId,
@@ -408,13 +676,154 @@ function SimulationTreeSidebarContent({
       currentSimulationTitle,
       jobNodesBySimulationId,
       displayedSessions,
+      simulationSnapshotsById,
       simulations,
     ],
   );
+
+  useEffect(() => {
+    if (simulations.length === 0) return;
+    const simulationById = new Map(
+      simulations.map(simulation => [simulation.simulationId, simulation]),
+    );
+    setSimulationSnapshotsById(current => {
+      let didChange = false;
+      const next = { ...current };
+      Object.entries(current).forEach(([simulationId, snapshot]) => {
+        const listSnapshot = simulationById.get(simulationId);
+        if (!listSnapshot) return;
+        const listIsSame = listSnapshot.title === snapshot.title
+          && listSnapshot.status === snapshot.status;
+        const listUpdatedAt = Date.parse(listSnapshot.updatedAt);
+        const detailUpdatedAt = Date.parse(snapshot.updatedAt);
+        const listIsNewer = Number.isFinite(listUpdatedAt)
+          && Number.isFinite(detailUpdatedAt)
+          && listUpdatedAt > detailUpdatedAt;
+        if (!listIsSame && !listIsNewer) return;
+        delete next[simulationId];
+        didChange = true;
+      });
+      return didChange ? next : current;
+    });
+  }, [simulations]);
   const sessionSummaryById = useMemo(
     () => new Map(displayedSessions.map(session => [session.sessionId, session])),
     [displayedSessions],
   );
+  const expandedNonCurrentSimulationIds = useMemo(
+    () => Array.from(new Set(
+      nodes.flatMap((node) => (
+        expandedSessions.has(node.id)
+        && node.simulation
+        && node.simulation.id !== currentSimulationId
+          ? [node.simulation.id]
+          : []
+      )),
+    )),
+    [currentSimulationId, expandedSessions, nodes],
+  );
+  const activeExpandedNonCurrentSimulationIds = useMemo(
+    () => expandedNonCurrentSimulationIds.filter((simulationId) => {
+      const simulationJobs = jobsBySimulationId[simulationId];
+      const hasActiveJob = simulationJobs?.some(job => isActiveJobStatus(job.status)) === true;
+      const terminalReconciliationPending =
+        terminalReconciliationPendingSimulationIds.has(simulationId);
+      const reconciliationAttempts = reconciliationFailuresBySimulationId[simulationId] ?? 0;
+      if (terminalReconciliationPending) {
+        return reconciliationAttempts < NON_CURRENT_RECONCILIATION_MAX_ATTEMPTS;
+      }
+      if (hasActiveJob) return true;
+      const hasUnreconciledError = Boolean(jobErrorBySimulationId[simulationId]);
+      if (simulationJobs === undefined || hasUnreconciledError) {
+        return reconciliationAttempts < NON_CURRENT_RECONCILIATION_MAX_ATTEMPTS;
+      }
+      return false;
+    }),
+    [
+      expandedNonCurrentSimulationIds,
+      jobErrorBySimulationId,
+      jobsBySimulationId,
+      reconciliationFailuresBySimulationId,
+      terminalReconciliationPendingSimulationIds,
+    ],
+  );
+  expandedNonCurrentSimulationIdsRef.current = new Set(expandedNonCurrentSimulationIds);
+
+  useEffect(() => {
+    if (expandedNonCurrentSimulationIds.length === 0) return;
+
+    const refreshExpandedNonCurrentJobs = () => {
+      if (document.visibilityState !== 'visible') return;
+      expandedNonCurrentSimulationIds.forEach((simulationId) => {
+        void loadJobsForSimulation(simulationId, {
+          force: true,
+          restartReconciliation: true,
+        });
+      });
+    };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') refreshExpandedNonCurrentJobs();
+    };
+
+    window.addEventListener('focus', refreshExpandedNonCurrentJobs);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      window.removeEventListener('focus', refreshExpandedNonCurrentJobs);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [expandedNonCurrentSimulationIds, loadJobsForSimulation]);
+
+  useEffect(() => {
+    if (activeExpandedNonCurrentSimulationIds.length === 0) return;
+
+    let cancelled = false;
+    let timeout: number | null = null;
+    const pollAfterPreviousCompletion = async () => {
+      if (document.visibilityState === 'visible') {
+        await Promise.all(activeExpandedNonCurrentSimulationIds.map(
+          simulationId => loadJobsForSimulation(simulationId, { force: true }),
+        ));
+      }
+      if (!cancelled) {
+        timeout = window.setTimeout(
+          () => void pollAfterPreviousCompletion(),
+          NON_CURRENT_JOB_POLL_INTERVAL_MS,
+        );
+      }
+    };
+    timeout = window.setTimeout(
+      () => void pollAfterPreviousCompletion(),
+      NON_CURRENT_JOB_POLL_INTERVAL_MS,
+    );
+
+    return () => {
+      cancelled = true;
+      if (timeout !== null) window.clearTimeout(timeout);
+    };
+  }, [activeExpandedNonCurrentSimulationIds, loadJobsForSimulation]);
+
+  useEffect(() => {
+    if (previousJobResultRefreshKeyRef.current === jobResultRefreshKey) return;
+    previousJobResultRefreshKeyRef.current = jobResultRefreshKey;
+    nodes.forEach(node => {
+      if (
+        expandedSessions.has(node.id)
+        && node.simulation
+        && node.simulation.id !== currentSimulationId
+      ) {
+        void loadJobsForSimulation(node.simulation.id, {
+          force: true,
+          restartReconciliation: true,
+        });
+      }
+    });
+  }, [
+    currentSimulationId,
+    expandedSessions,
+    jobResultRefreshKey,
+    loadJobsForSimulation,
+    nodes,
+  ]);
 
   useEffect(() => {
     if (currentSessionId) {
@@ -441,18 +850,19 @@ function SimulationTreeSidebarContent({
     const willExpand = !expandedSessions.has(node.id);
     toggleExpanded(setExpandedSessions, node.id);
     if (!willExpand || !node.simulation) return;
-    if (
-      node.simulation.id === currentSimulationId
-      && (
-        jobsLoading
-        || Object.prototype.hasOwnProperty.call(
-          jobsBySimulationId,
-          node.simulation.id,
-        )
-      )
-    ) return;
+    // The selected simulation is always owned by the shared page hook. Starting
+    // the Sidebar's non-current loader here would race that hook's mount effect.
+    if (node.simulation.id === currentSimulationId) {
+      void refreshJobs();
+      return;
+    }
 
-    void loadJobsForSimulation(node.simulation.id);
+    // Re-expansion is an explicit freshness boundary. Even a cached terminal
+    // Job may have been corrected by Result-domain reconciliation while hidden.
+    void loadJobsForSimulation(node.simulation.id, {
+      force: true,
+      restartReconciliation: true,
+    });
   };
   const refreshAll = () => {
     refreshCurrentPage();
@@ -464,7 +874,10 @@ function SimulationTreeSidebarContent({
         && node.simulation
         && node.simulation.id !== currentSimulationId
       ) {
-        void loadJobsForSimulation(node.simulation.id, { force: true });
+        void loadJobsForSimulation(node.simulation.id, {
+          force: true,
+          restartReconciliation: true,
+        });
       }
     });
   };
@@ -503,8 +916,14 @@ function SimulationTreeSidebarContent({
       restoreRenameButtonFocus(session.sessionId);
     }
     if (result.updated) {
-      onRenamedSession?.(session, result.updated);
-      void refreshSimulations();
+      // The workbench callback owns cross-list invalidation. Keep a local fallback
+      // for standalone Sidebar usage where that callback is not supplied.
+      if (onRenamedSession) {
+        onRenamedSession(session, result.updated);
+      } else {
+        refreshCurrentPage();
+        void refreshSimulations();
+      }
     }
   };
   const confirmDelete = async () => {
@@ -515,9 +934,14 @@ function SimulationTreeSidebarContent({
     onDeleteSessionStarted?.(target);
     const response = await deleteSession(target);
     if (response) {
-      onDeletedSession?.(target, response);
-      void refreshSimulations();
-      void refreshJobs();
+      // Avoid pairing the parent refresh-key update with direct child reloads.
+      if (onDeletedSession) {
+        onDeletedSession(target, response);
+      } else {
+        refreshCurrentPage();
+        void refreshSimulations();
+        void refreshJobs();
+      }
     } else {
       onDeleteSessionFailed?.(target);
     }
@@ -644,8 +1068,10 @@ function SimulationTreeSidebarContent({
               const isEditingSession = editingSessionId === node.id;
               const isDeletingSession = deletingSessionId === node.id;
               const isRenamingSession = renamingSessionId === node.id;
-              const isSessionActionPending = actionsDisabled || isDeletingSession || isRenamingSession;
-              const disableSessionSelect = isSessionActionPending || isEditingSession;
+              const isSessionActionPending = actionsDisabled
+                || isDeletingSession
+                || isRenamingSession;
+              const disableSessionSelect = isSessionActionPending;
               const disableRename = isSessionActionPending || !sessionSummary || !!deleteTarget;
               const disableDelete = isSessionActionPending || !sessionSummary || isEditingSession || !!renamingSessionId || isOptimisticSessionDeletePending;
               const rowRenameError = renameError?.sessionId === node.id ? renameError.message : null;
@@ -727,6 +1153,14 @@ function SimulationTreeSidebarContent({
                           }`}
                           onClick={() => onSelectSession(node.id)}
                           disabled={disableSessionSelect}
+                          title={disableSessionSelect
+                            ? t('simulation2.sidebar.selectionPending')
+                            : t('simulation2.sidebar.selectSession')}
+                          aria-label={`${node.title || t('simulation2.sidebar.untitledSession')}: ${
+                            disableSessionSelect
+                              ? t('simulation2.sidebar.selectionPending')
+                              : t('simulation2.sidebar.selectSession')
+                          }`}
                           aria-current={isActiveSession ? 'true' : undefined}
                         >
                           <span className="min-w-0 flex-1 truncate" title={node.title}>{node.title || t('simulation2.sidebar.untitledSession')}</span>
@@ -789,6 +1223,7 @@ function SimulationTreeSidebarContent({
                     <div className="ml-9 space-y-1 border-l border-[var(--pfm-border,#e2e8f0)] pl-2">
                       {node.simulation ? (
                         <SimulationTreeJobs
+                          sessionId={node.id}
                           simulation={node.simulation}
                           currentJobId={currentJobId}
                           jobPage={jobPageBySimulationId[node.simulation.id] ?? 1}
@@ -805,9 +1240,12 @@ function SimulationTreeSidebarContent({
                               : jobErrorBySimulationId[node.simulation.id] ?? null
                           }
                           actionsDisabled={actionsDisabled}
+                          visualizationSelectionDisabled={isVisualizationSelectionDisabled}
+                          onSelectSimulation={onSelectSimulation}
+                          onSelectJob={onSelectJob}
                           onJobPageChange={setJobPage}
-                          onCancelJob={onCancelJob}
-                          onRenameJob={onRenameJob}
+                          onCancelJob={cancelJobForSimulation}
+                          onRenameJob={onRenameJob ? renameJobForSimulation : undefined}
                         />
                       ) : (
                         <p className="px-2 py-2 text-xs text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.sidebar.noSimulation')}</p>
@@ -856,25 +1294,33 @@ export function SimulationTreeSidebar(props: SimulationTreeSidebarProps) {
 }
 
 function SimulationTreeJobs({
+  sessionId,
   simulation,
   currentJobId,
   jobPage,
   jobsLoading,
   jobsError,
   actionsDisabled,
+  visualizationSelectionDisabled,
+  onSelectSimulation,
+  onSelectJob,
   onJobPageChange,
   onCancelJob,
   onRenameJob,
 }: {
+  sessionId: string;
   simulation: SimulationNode;
   currentJobId: string | null;
   jobPage: number;
   jobsLoading: boolean;
   jobsError: string | null;
   actionsDisabled: boolean;
+  visualizationSelectionDisabled: boolean;
+  onSelectSimulation?: (sessionId: string, simulationId: string) => void;
+  onSelectJob?: (sessionId: string, simulationId: string, job: JobNode) => void;
   onJobPageChange: (simulationId: string, page: number) => void;
-  onCancelJob: (jobId: string) => void;
-  onRenameJob?: (jobId: string, title: string) => Promise<void>;
+  onCancelJob: (jobId: string, simulationId: string) => void;
+  onRenameJob?: (jobId: string, title: string, simulationId: string) => Promise<void>;
 }) {
   const { language, t } = useOptionalLanguage();
   const totalJobPages = Math.max(1, Math.ceil(simulation.jobs.length / JOB_TREE_PAGE_SIZE));
@@ -886,6 +1332,18 @@ function SimulationTreeJobs({
 
   return (
     <div className="space-y-1">
+      {onSelectSimulation && (
+        <button
+          type="button"
+          className="flex min-h-11 w-full min-w-0 items-center justify-between gap-2 rounded-[var(--pfm-radius-control,0.5rem)] px-2 py-2 text-left text-[13px] font-medium text-[var(--pfm-text,#0f172a)] transition-colors hover:bg-[var(--pfm-surface-subtle,#f8fafc)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--pfm-primary,#07539a)] motion-reduce:transition-none disabled:pointer-events-none disabled:opacity-60"
+          disabled={visualizationSelectionDisabled}
+          onClick={() => onSelectSimulation(sessionId, simulation.id)}
+          title={simulation.title}
+        >
+          <span className="min-w-0 flex-1 truncate">{simulation.title}</span>
+          <StatusBadge label={simulation.status} className="text-[var(--pfm-text-muted,#64748b)]" />
+        </button>
+      )}
       {jobsError && simulation.jobs.length === 0 ? (
         <p role="alert" className="px-2 py-2 text-xs text-[var(--pfm-status-danger,#b23b47)]">{jobsError}</p>
       ) : jobsLoading && simulation.jobs.length === 0 ? (
@@ -898,8 +1356,12 @@ function SimulationTreeJobs({
             <SimulationTreeJob
               key={job.id}
               job={job}
+              sessionId={sessionId}
+              simulationId={simulation.id}
               active={job.id === currentJobId}
               actionsDisabled={actionsDisabled}
+              visualizationSelectionDisabled={visualizationSelectionDisabled}
+              onSelectJob={onSelectJob}
               onCancelJob={onCancelJob}
               onRenameJob={onRenameJob}
             />
@@ -943,26 +1405,47 @@ function SimulationTreeJobs({
 
 function SimulationTreeJob({
   job,
+  sessionId,
+  simulationId,
   active,
   actionsDisabled,
+  visualizationSelectionDisabled,
+  onSelectJob,
   onCancelJob,
   onRenameJob,
 }: {
   job: JobNode;
+  sessionId: string;
+  simulationId: string;
   active: boolean;
   actionsDisabled: boolean;
-  onCancelJob: (jobId: string) => void;
-  onRenameJob?: (jobId: string, title: string) => Promise<void>;
+  visualizationSelectionDisabled: boolean;
+  onSelectJob?: (sessionId: string, simulationId: string, job: JobNode) => void;
+  onCancelJob: (jobId: string, simulationId: string) => void;
+  onRenameJob?: (jobId: string, title: string, simulationId: string) => Promise<void>;
 }) {
   const { t } = useOptionalLanguage();
   const meta = JOB_STATUS_META[job.status];
   const StatusIcon = meta.Icon;
   const canCancel = job.status === 'submitted' || job.status === 'pending' || job.status === 'running';
+  const canSelect = !!onSelectJob && !actionsDisabled;
+  const selectTitle = canSelect
+    ? t('simulation2.sidebar.selectJob')
+    : actionsDisabled
+      ? t('simulation2.sidebar.selectionPending')
+      : t('simulation2.sidebar.selectJobUnavailable');
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(job.title);
   const [isSavingTitle, setIsSavingTitle] = useState(false);
   const [renameError, setRenameError] = useState<string | null>(null);
+  const renameButtonRef = useRef<HTMLButtonElement | null>(null);
+  const shouldRestoreRenameFocusRef = useRef(false);
   const renameErrorId = `job-rename-error-${job.id}`;
+
+  const finishJobRename = () => {
+    shouldRestoreRenameFocusRef.current = true;
+    setIsEditingTitle(false);
+  };
 
   const startJobRename = () => {
     setTitleDraft(job.title);
@@ -971,7 +1454,7 @@ function SimulationTreeJob({
   };
 
   const cancelJobRename = () => {
-    setIsEditingTitle(false);
+    finishJobRename();
     setRenameError(null);
   };
 
@@ -983,15 +1466,15 @@ function SimulationTreeJob({
       return;
     }
     if (nextTitle === job.title) {
-      setIsEditingTitle(false);
+      finishJobRename();
       return;
     }
 
     setIsSavingTitle(true);
     setRenameError(null);
     try {
-      await onRenameJob(job.id, nextTitle);
-      setIsEditingTitle(false);
+      await onRenameJob(job.id, nextTitle, simulationId);
+      finishJobRename();
     } catch (error) {
       setRenameError(normalizeApiError(error).userMessage);
     } finally {
@@ -1059,21 +1542,41 @@ function SimulationTreeJob({
   return (
     <div
       aria-current={active ? 'true' : undefined}
-      className={`relative isolate flex min-h-11 min-w-0 items-center gap-2 overflow-hidden rounded-[var(--pfm-radius-control,0.5rem)] px-2 py-2 text-[13px] transition-colors before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:origin-center before:rounded-r-full before:bg-[var(--pfm-primary,#07539a)] before:transition-transform before:duration-200 before:content-[''] motion-reduce:transition-none motion-reduce:before:transition-none ${
+      className={`relative isolate flex min-h-11 min-w-0 items-center gap-1 overflow-hidden rounded-[var(--pfm-radius-control,0.5rem)] px-1 py-1 text-[13px] transition-colors before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:origin-center before:rounded-r-full before:bg-[var(--pfm-primary,#07539a)] before:transition-transform before:duration-200 before:content-[''] motion-reduce:transition-none motion-reduce:before:transition-none ${
         active ? 'bg-[var(--pfm-primary-soft,#eff6ff)] text-[var(--pfm-primary,#1d4ed8)] before:scale-y-100' : 'text-[var(--pfm-text,#0f172a)] before:scale-y-0'
       }`}
     >
-      <StatusIcon className={`h-3.5 w-3.5 shrink-0 ${meta.className} ${job.status === 'running' ? 'animate-spin motion-reduce:animate-none' : ''}`} />
-      <span className="min-w-0 flex-1 truncate" title={job.title}>{job.title}</span>
-      <StatusBadge label={meta.label} className={meta.className} />
+      <button
+        type="button"
+        className="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-[var(--pfm-radius-control,0.5rem)] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--pfm-primary,#07539a)] disabled:pointer-events-none disabled:opacity-60 [@media(pointer:coarse)]:min-h-11"
+        disabled={visualizationSelectionDisabled || !onSelectJob}
+        onClick={() => onSelectJob?.(sessionId, simulationId, job)}
+        title={job.title}
+      >
+        <StatusIcon className={`h-3.5 w-3.5 shrink-0 ${meta.className} ${job.status === 'running' ? 'animate-spin motion-reduce:animate-none' : ''}`} />
+        <span className="min-w-0 flex-1 truncate">{job.title}</span>
+        <StatusBadge label={meta.label} className={meta.className} />
+      </button>
       {onRenameJob && (
         <Button
+          ref={element => {
+            renameButtonRef.current = element;
+            if (element && shouldRestoreRenameFocusRef.current) {
+              shouldRestoreRenameFocusRef.current = false;
+              element.focus();
+            }
+          }}
           type="button"
           variant="ghost"
           size="icon"
           className="h-9 w-9 shrink-0 text-[var(--pfm-text-muted,#64748b)] hover:text-[var(--pfm-primary,#1d4ed8)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
           disabled={actionsDisabled}
-          title={t('simulation2.sidebar.renameJob')}
+          title={actionsDisabled
+            ? t('simulation2.sidebar.actionPending')
+            : t('simulation2.sidebar.renameJob')}
+          aria-label={actionsDisabled
+            ? t('simulation2.sidebar.actionPending')
+            : t('simulation2.sidebar.renameJob')}
           onClick={startJobRename}
         >
           <Pencil className="h-3 w-3" />
@@ -1086,8 +1589,13 @@ function SimulationTreeJob({
           size="icon"
           className="h-9 w-9 shrink-0 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
           disabled={actionsDisabled}
-          title={t('simulation2.sidebar.cancelJob')}
-          onClick={() => onCancelJob(job.id)}
+          title={actionsDisabled
+            ? t('simulation2.sidebar.actionPending')
+            : t('simulation2.sidebar.cancelJob')}
+          aria-label={actionsDisabled
+            ? t('simulation2.sidebar.actionPending')
+            : t('simulation2.sidebar.cancelJob')}
+          onClick={() => onCancelJob(job.id, simulationId)}
         >
           <XCircle className="h-3 w-3 text-[var(--pfm-status-danger,#b23b47)]" />
         </Button>

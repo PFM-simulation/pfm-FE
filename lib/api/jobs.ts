@@ -1,5 +1,9 @@
 import { apiRequest, type ApiRequestOptions } from '../apiClient';
-import { encodePathSegment, withQuery } from './http';
+import {
+  createBackendWebSocketUrl,
+  encodePathSegment,
+  withQuery,
+} from './http';
 import type {
   JobDetail,
   JobEvent,
@@ -121,7 +125,62 @@ export interface StopPendingJobResponse {
 
 export type CancelJobResponse = CancelledJobResponse | StopPendingJobResponse;
 
-export type JobReadRequestOptions = Pick<ApiRequestOptions, 'signal' | 'timeoutMs'>;
+export const DEFAULT_JOB_LOG_LINES = 100;
+
+export interface JobLogParams {
+  lines?: number;
+}
+
+export interface JobLogResponse {
+  jobId: string;
+  log: string;
+  totalLines: number | null;
+  message: string | null;
+  error: string | null;
+}
+
+export type JobMonitorChannel = 'status' | 'scalars' | 'images' | 'log';
+
+export interface JobMonitorSubscribeMessage {
+  type: 'subscribe';
+  channels: JobMonitorChannel[];
+  image_fields: string[];
+}
+
+export interface JobMonitorServerMessage {
+  type:
+    | 'status'
+    | 'scalar_data'
+    | 'log'
+    | 'image'
+    | 'error'
+    | 'subscribed'
+    | 'channels_updated'
+    | 'ping'
+    | 'pong';
+  jobId: string;
+  simulationId: string;
+  [key: string]: unknown;
+}
+
+export interface JobMonitorWebSocketParams {
+  accessToken: string;
+  sync?: boolean;
+}
+
+const JOB_MONITOR_SERVER_MESSAGE_TYPES = new Set<JobMonitorServerMessage['type']>([
+  'status',
+  'scalar_data',
+  'log',
+  'image',
+  'error',
+  'subscribed',
+  'channels_updated',
+  'ping',
+  'pong',
+]);
+
+export type JobReadRequestOptions = Partial<Pick<ApiRequestOptions, 'signal' | 'timeoutMs'>>;
 
 export function isTerminalJobStatus(status: JobStatus | null | undefined): boolean {
   return status === 'completed' || status === 'failed' || status === 'cancelled';
@@ -215,6 +274,25 @@ export function getJob(
     : apiRequest<JobDetail>(path);
 }
 
+/**
+ * Reads the recent Lab log tail mapped by the public API Job UUID.
+ * Lab owner/simulation identifiers remain behind the backend adapter boundary.
+ */
+export function getJobLog(
+  jobId: string,
+  params: JobLogParams = {},
+  requestOptions?: JobReadRequestOptions,
+): Promise<JobLogResponse> {
+  const path = withQuery(
+    `/api/v1/jobs/${encodePathSegment(jobId)}/log`,
+    params,
+  );
+
+  return requestOptions
+    ? apiRequest<JobLogResponse>(path, requestOptions)
+    : apiRequest<JobLogResponse>(path);
+}
+
 export function cancelJob(jobId: string): Promise<CancelJobResponse> {
   return apiRequest<CancelJobResponse>(`/api/v1/jobs/${encodePathSegment(jobId)}/cancel`, {
     method: 'POST',
@@ -230,4 +308,55 @@ export function listJobEvents(
   return requestOptions
     ? apiRequest<{ items: JobEvent[] }>(path, requestOptions)
     : apiRequest<{ items: JobEvent[] }>(path);
+}
+
+export function createJobMonitorWebSocketUrl(
+  jobId: string,
+  params: JobMonitorWebSocketParams,
+): string {
+  return createBackendWebSocketUrl(
+    `/api/v1/jobs/${encodePathSegment(jobId)}/monitor/ws`,
+    {
+      accessToken: params.accessToken,
+      sync: params.sync ?? true,
+    },
+  );
+}
+
+export function createJobMonitorSubscribeMessage(): JobMonitorSubscribeMessage {
+  return {
+    type: 'subscribe',
+    // 현재 UI 는 상태/event snapshot 만 표시한다. 소비하지 않는 scalar_data 를
+    // 수신하지 않도록 실제 화면 소유 범위에 맞춰 구독 채널을 제한한다.
+    channels: ['status'],
+    image_fields: [],
+  };
+}
+
+export function parseJobMonitorServerMessage(data: unknown): JobMonitorServerMessage | null {
+  if (typeof data !== 'string') return null;
+
+  try {
+    const parsed = JSON.parse(data) as unknown;
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null;
+
+    const message = parsed as Record<string, unknown>;
+    if (
+      typeof message.type !== 'string'
+      || !JOB_MONITOR_SERVER_MESSAGE_TYPES.has(message.type as JobMonitorServerMessage['type'])
+      || typeof message.jobId !== 'string'
+      || message.jobId.trim() === ''
+      || typeof message.simulationId !== 'string'
+      || message.simulationId.trim() === ''
+    ) return null;
+
+    return {
+      ...message,
+      type: message.type as JobMonitorServerMessage['type'],
+      jobId: message.jobId,
+      simulationId: message.simulationId,
+    };
+  } catch {
+    return null;
+  }
 }

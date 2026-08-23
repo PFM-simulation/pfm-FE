@@ -4,7 +4,6 @@ import {
   AlertCircle,
   CheckCircle2,
   Download,
-  Eye,
   EyeOff,
   FileText,
   FolderSearch,
@@ -15,6 +14,7 @@ import {
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
+import { VisualizationRequestButton } from './VisualizationRequestButton';
 import type { JobEvent } from '@/lib/api/sharedTypes';
 import { AA_PFM_INPUT_FILENAME } from '@/lib/api/simulations';
 
@@ -38,11 +38,12 @@ interface ChatContextPanelProps {
   openVizButtonTitle: string;
   isBackendActionPending: boolean;
   isOpenVizPending: boolean;
+  canCancelVisualizationPreparation: boolean;
   onOpenLatestResultVisualization: () => void | Promise<void>;
+  onCancelVisualizationPreparation: () => void | Promise<void>;
   canCloseViz: boolean;
   isCloseVizPending: boolean;
   onCloseCurrentVisualization: () => void | Promise<void>;
-  onShowVisualizationTab: () => void;
   onShowResultExplorerTab: () => void;
 }
 
@@ -192,11 +193,12 @@ export function ChatContextPanel({
   openVizButtonTitle,
   isBackendActionPending,
   isOpenVizPending,
+  canCancelVisualizationPreparation,
   onOpenLatestResultVisualization,
+  onCancelVisualizationPreparation,
   canCloseViz,
   isCloseVizPending,
   onCloseCurrentVisualization,
-  onShowVisualizationTab,
   onShowResultExplorerTab,
 }: ChatContextPanelProps) {
   const { t } = useOptionalLanguage();
@@ -270,23 +272,27 @@ export function ChatContextPanel({
             )}
 
             {canShowOpenViz && (
+              <VisualizationRequestButton
+                canOpen={canOpenViz}
+                canRequest={canShowOpenViz}
+                disabled={isBackendActionPending}
+                isPending={isOpenVizPending}
+                title={openVizButtonTitle}
+                onClick={onOpenLatestResultVisualization}
+              />
+            )}
+
+            {canCancelVisualizationPreparation && (
               <Button
                 type="button"
-                variant={canOpenViz ? 'default' : 'secondary'}
+                variant="outline"
                 size="sm"
-                className={`h-9 text-xs [@media(pointer:coarse)]:h-11 ${canOpenViz && !isBackendActionPending ? '' : 'cursor-not-allowed opacity-60'}`}
-                disabled={isBackendActionPending || !canOpenViz}
-                title={isBackendActionPending ? t('simulation2.requestPending') : openVizButtonTitle}
-                onClick={() => void onOpenLatestResultVisualization()}
+                className="h-9 border-[var(--pfm-status-warning,#a15c07)] text-xs text-[var(--pfm-status-warning,#a15c07)] [@media(pointer:coarse)]:h-11"
+                title={t('simulation2.visualization.cancelPreparation')}
+                onClick={() => void onCancelVisualizationPreparation()}
               >
-                {isOpenVizPending ? (
-                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
-                ) : canOpenViz ? (
-                  <Eye className="mr-1.5 h-3.5 w-3.5" />
-                ) : (
-                  <EyeOff className="mr-1.5 h-3.5 w-3.5" />
-                )}
-                {t('simulation2.openVisualization')}
+                <StopCircle className="mr-1.5 h-3.5 w-3.5" />
+                {t('simulation2.visualization.cancelPreparation')}
               </Button>
             )}
 
@@ -308,17 +314,6 @@ export function ChatContextPanel({
                 {t('simulation2.closeVisualization')}
               </Button>
             )}
-
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-9 border-[var(--pfm-border,#e2e8f0)] text-xs [@media(pointer:coarse)]:h-11"
-              onClick={onShowVisualizationTab}
-            >
-              <Eye className="mr-1.5 h-3.5 w-3.5" />
-              {t('simulation2.tabs.visualization')}
-            </Button>
 
             <Button
               type="button"

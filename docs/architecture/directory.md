@@ -14,12 +14,11 @@
 | `lib/` | directory | API adapter, auth, permission, utility, server adapter | Application/Infrastructure | UI JSX를 두지 않음 |
 | `api/` | directory | Vercel Node/Python Functions | Server/HTTP | `chat.js`, `phase_calculator.py` |
 | `phase-calculator/` | directory | standalone PyCalphad 계산기 | Python domain/infrastructure | Next build와 별도 Python dependency |
-| `scripts/` | directory | 단일 회귀 검사와 browser QA 실행 | Tooling | runtime bundle에 포함하지 않음 |
 | `public/` | directory | image, texture, video, manifest 등 정적 asset | Static asset | 사용자 업로드 저장소가 아님 |
 | `docs/` | directory | 현재 프로젝트 명세 | Documentation | 구현과 함께 갱신 |
 | `.codex/ai_rule_developer/` | directory | 저장소 작업 규칙 | Governance | 프로젝트 명세가 아님 |
 | `.codex/ref_docs/` | directory | 외부/사용자 참고자료 | Reference | 생성 문서의 저장 위치가 아님 |
-| `.claude/`, `.playwright-mcp/` | directory | 로컬 browser QA 설정 | Tooling | 앱 runtime과 분리 |
+| `.claude/` | directory | Claude Code의 비-런타임 작업 설정 | Tooling | 프로젝트 계약은 루트 `docs/`가 소유 |
 | `.next/`, `node_modules/` | generated | build/cache/dependency | Generated | 직접 편집하거나 문서 계약으로 취급하지 않음 |
 
 ## App Router
@@ -95,11 +94,11 @@
 | `components/pages/board/` | CMS board 목록/상세/편집과 guard | Notice, Gallery, `CmsAdminRouteGuard.tsx` |
 | `components/pages/cms/` | CMS page/record/asset 편집기 | edit forms, asset picker/browser |
 | `components/pages/auth/` | PFM 로그인 화면과 redirect 계산 | `LoginPage.tsx`, `postLoginRedirect.ts` |
-| `components/pages/admin/` | 통합 admin page와 panel | `AdminPage3.tsx`, URL state, query/mutation panels |
+| `components/pages/admin/` | 통합 admin page와 panel | `AdminPage3.tsx`, `adminVisualizationSessionPanel.tsx`, URL state, query/mutation panels |
 | `components/node-monitoring/` | Lab node 상태 표현 | monitoring panel/query panel |
 | `components/pages/simulation/` | simulation route-level 화면 | `Simulation2Page.tsx`, experiments, feedback |
 | `components/simulation/sessions/` | chat/simulation 목록과 persisted draft | session/list hooks, Zustand stores |
-| `components/simulation/workbench/` | 3-column workbench shell/context | layout, sidebar, tabs, context panels |
+| `components/simulation/workbench/` | 3-column workbench shell/context | layout, sidebar, tabs, context panels, Job 로그 조회 hook |
 | `components/simulation/results/` | 결과 목록/탐색 orchestration | result explorer와 query hook |
 | `components/simulation/viewer/` | VTK 데이터/cache/render/control | `VtkResultViewer.tsx`, cache/data source, analysis |
 | `components/reactbits/` | 시각 효과 component | blur, gradient, tilt, background effects |
@@ -118,6 +117,8 @@
 | `components/simulation/sessions/usePfmDraftStore.ts` | session-scoped chat/file/uncertain-create draft |
 | `components/simulation/sessions/usePfmParameterDraftStore.ts` | local persisted manual parameter draft |
 | `components/pages/simulation/simulation2/useJobMonitorSession.ts` | generation-scoped HTTP polling Job monitor lifecycle |
+| `components/pages/simulation/simulation2/useVisualizationSession.ts` | 병행 visualization operation/session identity, 3초 readiness polling, 전경 UI state와 cleanup owner |
+| `components/simulation/workbench/useJobLog.ts` | 결과 sidebar Job 로그의 5초 순차 polling과 request cancellation |
 | `components/simulation/viewer/useVtkTimestepCache.ts` | timestep window, load/prefetch, memory state |
 
 ## API와 Infrastructure modules
@@ -131,11 +132,12 @@
 | `lib/api/chatSessions.ts` | chat session/message/feedback adapter |
 | `lib/api/cms.ts` | public/admin CMS page, record, asset adapter |
 | `lib/api/feedbackForms.ts` | feedback form/column/row adapter |
-| `lib/api/jobs.ts` | Job submit/read/cancel/events adapter |
+| `lib/api/jobs.ts` | Job submit/read/cancel/events/Lab log adapter |
 | `lib/api/simulations.ts` | simulation/template/dictionary/TDB adapter |
 | `lib/api/results.ts` | result/field/timestep/file adapter |
 | `lib/api/resultDerivedOutputs.ts` | 전기화학 전위 파생 분석 adapter (`dohyen` wire contract) |
 | `lib/api/visualizations.ts` | visualization session/control/export adapter |
+| `lib/api/visualizationSessionRegistry.ts` | logout 전 모든 mounted visualization owner의 cleanup을 조율하는 비영속 registry |
 | `lib/api/nodeMonitoring.ts` | node count/CPU DTO adapter |
 | `lib/api/phaseCalculator.ts` | frontend phase calculator DTO/ordering |
 | `lib/api/health.ts` | Lab health response validator |
@@ -151,17 +153,13 @@
 | `phase-calculator/phase_equilibrium.py` | 입력 validation, TDB normalization, PyCalphad equilibrium |
 | `phase-calculator/data/` | 독립 계산기 sample/reference TDB |
 | `phase-calculator/setup.py` | Python environment setup |
-| `phase-calculator/test_phase_equilibrium.py` | 계산기 단위 테스트 |
 | `phase-calculator/README.md` | standalone 실행 설명 |
 
 실제 `/simulation2` 가능한 상 계산은 backend TDB capabilities/preview를 입력으로 받아야 하며, `phase-calculator/data/`를 frontend API의 source of truth로 사용하지 않는다.
 
-## Tooling과 검증
+## QA
 
-| Path | 책임 |
-| --- | --- |
-| `scripts/regression-test.mjs` | 신규 기능은 전체 검사, 수정·삭제는 간소화 검사를 수행하는 단일 회귀 진입점 |
-| `scripts/run-claude-browser-qa.mjs` | Claude 기반 localhost browser QA runner |
+QA는 사람이 직접 수행한다. 저장소에는 자동 QA 전용 route, script, 설정 또는 산출물 디렉토리를 두지 않는다.
 
 ## 파일 추가/이동 시 갱신 규칙
 

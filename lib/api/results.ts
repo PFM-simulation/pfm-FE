@@ -172,9 +172,10 @@ export async function listResultFieldTimestepLabels(
     ? options.existingLabels.filter(label => Number.isFinite(label))
     : [];
   const labels = new Set<number>(existingLabels);
-  // Re-read a partially filled last page, but skip pages that are known to be
-  // complete. A growing result refresh therefore requests only its new tail.
-  let page = Math.floor(existingLabels.length / 100) + 1;
+  // A field may have multiple files for one timestep, so label count cannot be
+  // converted into a files-page offset. Re-read from page 1 when a cached
+  // catalog is incomplete; the Set still avoids duplicate labels.
+  let page = 1;
 
   while (true) {
     const response = await listResultFieldFiles(resultId, fieldName, {

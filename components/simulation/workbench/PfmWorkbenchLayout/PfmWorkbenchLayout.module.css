@@ -550,7 +550,8 @@
     grid-template-columns: var(--workbench-grid-columns, 336px minmax(420px, 1fr) 330px);
   }
 
-  .columnResizeHandle {
+  .columnResizeHandle,
+  .heightResizeHandle {
     display: flex;
   }
 }

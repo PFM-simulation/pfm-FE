@@ -240,7 +240,7 @@ const parameterFamilyFriendlyNames = [
 
 export function getParameterFriendlyName(parameter: {
   inputName: string;
-  actualInputName?: string;
+  actualInputName?: string | null;
   parameterLabel?: string | null;
 }): string {
   const parameterLabel = parameter.parameterLabel?.trim();

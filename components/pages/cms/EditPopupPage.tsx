@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { createCmsRecord, getCmsRecordData, updateCmsRecord } from '@/lib/api/cms';
+import { createCmsRecord, updateCmsRecord } from '@/lib/api/cms';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label as CheckboxLabel } from '@/components/ui/label';
 import {
@@ -28,6 +29,10 @@ import {
   resolveCmsHtmlAssetUrls,
   stripUnsafeCmsHtmlImages,
 } from '@/lib/cmsUtils';
+import { invalidateCmsRecordFamily, useCmsRecordQuery } from '@/hooks/useCmsQueries';
+import { useServerDraftReconciliation } from '@/hooks/useServerDraftReconciliation';
+import { CmsDraftConflictAlert } from '@/components/pages/cms/CmsDraftConflictAlert';
+import { CmsEditorLoadError } from '@/components/pages/cms/CmsEditorLoadError';
 
 interface EditPopupPageProps {
   popupId?: number;
@@ -44,6 +49,8 @@ interface PopupRecord {
 }
 
 export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
+  const queryClient = useQueryClient();
+  const popupQuery = useCmsRecordQuery<PopupRecord>('popups', popupId, !!popupId);
   const [formData, setFormData] = useState({
     title: '',
     content: '',
@@ -53,7 +60,7 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
   const [newImageAsset, setNewImageAsset] = useState<CmsAssetDto | null>(null);
   const [existingImageUrl, setExistingImageUrl] = useState('');
 
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [assetPicker, setAssetPicker] = useState<{
@@ -63,27 +70,32 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
     initialFiles?: File[];
   } | null>(null);
 
-  useEffect(() => {
-    if (popupId) {
-      const fetchPopup = async () => {
-        setLoading(true);
-        const data = await getCmsRecordData<PopupRecord>('popups', popupId);
-        if (data) {
-          setFormData({
+  const { hasConflict, reloadServerDraft } = useServerDraftReconciliation({
+    scopeKey: `popups:${popupId ?? 'new'}`,
+    snapshot: popupId ? popupQuery.data : null,
+    draft: { formData, newImageAsset, existingImageUrl },
+    toDraft: (data) => data
+      ? {
+          formData: {
             title: data.title,
             content: data.content,
             link_url: data.link_url,
-            is_active: data.is_active
-          });
-          setExistingImageUrl(getCmsMediaUrl(data, 'image_url', 'image_asset_id'));
+            is_active: data.is_active,
+          },
+          newImageAsset: null,
+          existingImageUrl: getCmsMediaUrl(data, 'image_url', 'image_asset_id'),
         }
-        setLoading(false);
-      };
-      fetchPopup();
-    } else {
-      setLoading(false);
-    }
-  }, [popupId]);
+      : {
+          formData: { title: '', content: '', link_url: '', is_active: false },
+          newImageAsset: null,
+          existingImageUrl: '',
+        },
+    applyDraft: (nextDraft) => {
+      setFormData(nextDraft.formData);
+      setNewImageAsset(nextDraft.newImageAsset);
+      setExistingImageUrl(nextDraft.existingImageUrl);
+    },
+  });
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
@@ -160,6 +172,7 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
         await createCmsRecord<PopupRecord>('popups', finalData);
         setMessage('새 팝업이 성공적으로 추가되었습니다.');
       }
+      await invalidateCmsRecordFamily(queryClient, 'popups');
       setTimeout(onBack, 1000);
     } catch (error: unknown) {
       setMessage(`오류 발생: ${getErrorMessage(error)}`);
@@ -168,7 +181,17 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
     }
   };
 
-  if (loading) return <p className="text-center p-8">Loading...</p>;
+  if (loading || popupQuery.isLoading) return <p className="text-center p-8">Loading...</p>;
+
+  if (popupId && popupQuery.isError) {
+    return (
+      <CmsEditorLoadError
+        error={popupQuery.error}
+        onRetry={() => void popupQuery.refetch()}
+        onBack={onBack}
+      />
+    );
+  }
 
   const popupPreviewImageUrl = newImageAsset
     ? resolveCmsAssetContentUrl(newImageAsset.assetId)
@@ -181,7 +204,8 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
           <CardTitle>{popupId ? '팝업 수정' : '새 팝업 추가'}</CardTitle>
           <CardDescription>팝업 내용을 입력하세요. &apos;Active&apos;로 체크된 팝업만 홈페이지에 표시됩니다.</CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-4">
+          <CmsDraftConflictAlert hasConflict={hasConflict} onReload={reloadServerDraft} />
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">
               <Label>Title (필수)</Label>

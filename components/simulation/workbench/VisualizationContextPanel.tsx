@@ -11,6 +11,7 @@ import {
   Loader2,
   SlidersHorizontal,
   Square,
+  StopCircle,
 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -26,6 +27,8 @@ import {
   type VisualizationSplitMode,
 } from '@/components/simulation/viewer/visualizationSplitLayout';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
+import type { VisualizationPreparationState } from '@/components/pages/simulation/simulation2/workflowTypes';
+import { VisualizationRequestButtonContent } from './VisualizationRequestButtonContent';
 
 const SPLIT_MODE_ICONS = {
   single: Square,
@@ -38,8 +41,11 @@ interface VisualizationContextPanelProps {
   selectedField: string | null;
   fieldsAvailable: string[];
   visualizationStatus: string | null;
-  canOpenVisualization: boolean;
+  preparationState: VisualizationPreparationState;
+  isCreationUncertain: boolean;
+  canRequestVisualization: boolean;
   canCloseVisualization: boolean;
+  canCancelPreparation: boolean;
   openVisualizationTitle: string;
   isOpeningVisualization: boolean;
   isClosingVisualization: boolean;
@@ -52,6 +58,7 @@ interface VisualizationContextPanelProps {
   onElectricPotentialConversionStateChange: (event: ElectricPotentialConversionEvent) => void;
   onFieldChange: (field: string | null) => void;
   onOpenVisualization: () => void | Promise<void>;
+  onCancelPreparation: () => void | Promise<void>;
   onCloseVisualization: () => void | Promise<void>;
   onSplitModeChange: (mode: VisualizationSplitMode) => void;
   onShowResultExplorerTab: () => void;
@@ -64,8 +71,11 @@ export function VisualizationContextPanel({
   selectedField,
   fieldsAvailable,
   visualizationStatus,
-  canOpenVisualization,
+  preparationState,
+  isCreationUncertain,
+  canRequestVisualization,
   canCloseVisualization,
+  canCancelPreparation,
   openVisualizationTitle,
   isOpeningVisualization,
   isClosingVisualization,
@@ -78,6 +88,7 @@ export function VisualizationContextPanel({
   onElectricPotentialConversionStateChange,
   onFieldChange,
   onOpenVisualization,
+  onCancelPreparation,
   onCloseVisualization,
   onSplitModeChange,
   onShowResultExplorerTab,
@@ -87,6 +98,19 @@ export function VisualizationContextPanel({
   const { t } = useOptionalLanguage();
   const splitCapabilityHintId = useId();
   const hasUnavailableSplitMode = !splitCapabilities['split-2'] || !splitCapabilities['split-4'];
+  const preparationStatusLabels = {
+    idle: '-',
+    creating: t('simulation2.visualization.preparationCreating'),
+    initializing: t('simulation2.visualization.preparationInitializing'),
+    retrying: t('simulation2.visualization.preparationRetrying'),
+    ready: t('simulation2.visualization.preparationReady'),
+    uncertain: t('simulation2.visualization.preparationUncertain'),
+    failed: t('simulation2.visualization.preparationFailed'),
+    cancelled: t('simulation2.visualization.preparationCancelled'),
+  } satisfies Record<VisualizationPreparationState['phase'], string>;
+  const preparationStatusLabel = preparationState.phase === 'idle'
+    ? visualizationStatus ?? '-'
+    : preparationStatusLabels[preparationState.phase];
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-auto bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#0f172a)]">
@@ -102,9 +126,24 @@ export function VisualizationContextPanel({
           <div className="flex min-h-7 items-center justify-between gap-3">
             <span className="text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.context.status')}</span>
             <span className="min-w-0 truncate rounded-full bg-[var(--pfm-primary-soft,#eff6ff)] px-2 py-1 text-right font-medium text-[var(--pfm-primary,#1d4ed8)]">
-              {visualizationStatus ?? '-'}
+              {preparationStatusLabel}
             </span>
           </div>
+          {preparationState.attempt > 0 && (
+            <p className="mt-2 text-[11px] text-[var(--pfm-text-muted,#64748b)]" aria-live="polite">
+              {t('simulation2.visualization.preparationAttempt')} {preparationState.attempt}
+            </p>
+          )}
+          {preparationState.lastError && (
+            <p className="mt-2 break-words text-[11px] leading-5 text-[var(--pfm-status-warning,#a15c07)]" role="status">
+              {preparationState.lastError}
+            </p>
+          )}
+          {isCreationUncertain && (
+            <p className="mt-2 break-words text-[11px] leading-5 text-[var(--pfm-status-warning,#a15c07)]" role="alert">
+              {t('simulation2.visualization.uncertainDescription')}
+            </p>
+          )}
         </section>
 
         <section className="space-y-2" aria-label={t('simulation2.context.field')}>
@@ -203,25 +242,45 @@ export function VisualizationContextPanel({
             type="button"
             size="sm"
             className="h-9 text-xs [@media(pointer:coarse)]:h-11"
-            disabled={!canOpenVisualization || isOpeningVisualization}
+            disabled={!canRequestVisualization || isOpeningVisualization}
             title={openVisualizationTitle}
             onClick={() => void onOpenVisualization()}
           >
-            {isOpeningVisualization ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Eye className="mr-1.5 h-3.5 w-3.5" />}
-            {t('simulation2.open')}
+            <VisualizationRequestButtonContent
+              icon={<Eye className="mr-1.5 h-3.5 w-3.5" />}
+              label={isCreationUncertain
+                ? t('simulation2.visualization.reconnectAction')
+                : t('simulation2.open')}
+              isPending={isOpeningVisualization}
+              pendingLabel={t('simulation2.visualization.requestPending')}
+            />
           </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-9 border-[var(--pfm-border,#e2e8f0)] text-xs [@media(pointer:coarse)]:h-11"
-            disabled={!canCloseVisualization || isClosingVisualization}
-            title={t('simulation2.closeVisualization')}
-            onClick={() => void onCloseVisualization()}
-          >
-            {isClosingVisualization ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <EyeOff className="mr-1.5 h-3.5 w-3.5" />}
-            {t('simulation2.close')}
-          </Button>
+          {canCancelPreparation ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-9 border-[var(--pfm-status-warning,#a15c07)] text-xs text-[var(--pfm-status-warning,#a15c07)] [@media(pointer:coarse)]:h-11"
+              title={t('simulation2.visualization.cancelPreparation')}
+              onClick={() => void onCancelPreparation()}
+            >
+              <StopCircle className="mr-1.5 h-3.5 w-3.5" />
+              {t('simulation2.visualization.cancelPreparation')}
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-9 border-[var(--pfm-border,#e2e8f0)] text-xs [@media(pointer:coarse)]:h-11"
+              disabled={!canCloseVisualization || isClosingVisualization}
+              title={t('simulation2.closeVisualization')}
+              onClick={() => void onCloseVisualization()}
+            >
+              {isClosingVisualization ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <EyeOff className="mr-1.5 h-3.5 w-3.5" />}
+              {t('simulation2.close')}
+            </Button>
+          )}
         </section>
 
         <Button

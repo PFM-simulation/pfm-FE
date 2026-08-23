@@ -1,4 +1,4 @@
-import { apiRequest } from '../apiClient';
+import { apiRequest, type ApiRequestOptions } from '../apiClient';
 import { encodePathSegment, withQuery } from './http';
 import {
   listSimulationJobs as listSimulationJobsApi,
@@ -71,12 +71,6 @@ export interface CreateSimulationBody {
 
 export const LAB_SIMULATION_PREVIEW_FILENAME = 'lab-simulation-request.json';
 export const AA_PFM_INPUT_FILENAME = 'AA_PFM_input.TXT';
-
-export interface UpdateSimulationBody {
-  title?: string;
-  /** Legacy chat/LLM typed draft only. Manual Lab parameters use PUT /parameters. */
-  parameters?: SimulationParametersDto;
-}
 
 export type ManualSimulationAlloyType = 'aluminum' | 'ndfeb';
 
@@ -272,8 +266,12 @@ function normalizeSimulationDetail(
 
 export function listSimulations(
   params: ListSimulationsParams = {},
+  options: Partial<Pick<ApiRequestOptions, 'signal'>> = {},
 ): Promise<ListSimulationsResponse> {
-  return apiRequest<ListSimulationsResponse>(withQuery('/api/v1/simulations', params));
+  return apiRequest<ListSimulationsResponse>(
+    withQuery('/api/v1/simulations', params),
+    options,
+  );
 }
 
 export async function createSimulation(body: CreateSimulationBody): Promise<SimulationDetail> {
@@ -292,24 +290,6 @@ export async function createSimulation(body: CreateSimulationBody): Promise<Simu
 export async function getSimulation(simulationId: string): Promise<SimulationDetail> {
   const response = await apiRequest<SimulationDetailResponseDto>(
     `/api/v1/simulations/${encodePathSegment(simulationId)}`,
-  );
-
-  return normalizeSimulationDetail(response);
-}
-
-export async function updateSimulation(
-  simulationId: string,
-  body: UpdateSimulationBody,
-): Promise<SimulationDetail> {
-  const response = await apiRequest<SimulationDetailResponseDto>(
-    `/api/v1/simulations/${encodePathSegment(simulationId)}`,
-    {
-      method: 'PATCH',
-      body: JSON.stringify({
-        ...(body.title !== undefined ? { title: body.title } : {}),
-        ...(body.parameters !== undefined ? { parameters: body.parameters } : {}),
-      }),
-    },
   );
 
   return normalizeSimulationDetail(response);
@@ -417,12 +397,6 @@ export async function replaceManualSimulationParameters(
   );
 
   return normalizeSimulationDetail(response);
-}
-
-export function getSimulationInputPreview(simulationId: string): Promise<InputPreview> {
-  // Parameter workspace previews are always derived from the current Simulation.
-  // Historical Lab Job inputs use the separate jobs API and must not feed this card.
-  return apiRequest<InputPreview>(`/api/v1/simulations/${encodePathSegment(simulationId)}/input-preview`);
 }
 
 export function submitSimulationJob(

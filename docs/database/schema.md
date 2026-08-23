@@ -21,9 +21,9 @@
 | Chat/session/simulation/job/result | PFM API server | 화면 state/query cache | API response 원본을 장기 저장하지 않음 |
 | CMS content/asset metadata | PFM API server | 화면 state/query cache | `public/`는 사용자 업로드 DB가 아님 |
 | Feedback form/column/row | PFM API server | 화면 state/query cache | soft delete는 backend가 수행 |
-| Manual/chat draft | browser storage | Zustand persisted state | server entity가 아님 |
+| Manual/chat draft | browser `sessionStorage` | Zustand persisted state | 탭 범위이며 server entity가 아님 |
 | VTK content | PFM/Lab result storage | browser memory LRU | localStorage/IndexedDB에 payload를 쓰지 않음 |
-| Language/cache preference | browser localStorage | 작은 JSON/string | 사용자 환경설정 |
+| Language preference | browser localStorage | 작은 string | 사용자 환경설정 |
 
 ## Browser storage schema
 
@@ -55,19 +55,25 @@ Browser storage는 관계형 DB가 아니며 FK, index, unique constraint 또는
 ### `sessionStorage`: `pfm-draft-store-v1`
 
 - Owner: `components/simulation/sessions/usePfmDraftStore.ts`
-- Zustand persisted version: `5`
-- TTL: 12시간(명시적 cleanup action이 실행될 때 적용)
+- Zustand persisted version: `8`
+- TTL: chat input과 recent simulation file만 12시간(명시적 cleanup action이 실행될 때 적용)
+- 불확실 create marker와 export Job reference: 시간만으로 결과를 확정할 수 없으므로 자동 TTL 삭제하지 않으며 reconciliation/사용자 확인/terminal release 또는 store reset에서만 제거
 - Soft delete: 해당 없음; key/action으로 즉시 제거
 
 #### Root
 
 | Field | Type | Required | Default | 설명 |
 | --- | --- | --- | --- | --- |
+| `state.ownerUserId` | string 또는 null | 예 | `null` | persisted payload를 소유한 인증 사용자 ID |
 | `state.chatInputs` | object<string, PfmChatDraft> | 예 | `{}` | chat session별 미전송 입력 |
 | `state.recentSimulationFile` | PfmRecentSimulationFile 또는 null | 예 | `null` | 최근 generated/result 파일 |
 | `state.uncertainJobSubmissions` | object<string, PfmUncertainCreateMarker> | 예 | `{}` | simulation별 create 결과 불확실 marker |
 | `state.uncertainVisualizationCreations` | object<string, PfmUncertainCreateMarker> | 예 | `{}` | result별 create 결과 불확실 marker |
-| `version` | integer | 예 | `5` | Zustand migration version |
+| `state.uncertainVisualizationExports` | object<string, PfmUncertainCreateMarker> | 예 | `{}` | visualization별 export create 결과 불확실 marker |
+| `state.visualizationExportJobs` | object<string, PfmVisualizationExportJobReference> | 예 | `{}` | visualization별 현재 추적 중인 성공 export Job reference |
+| `version` | integer | 예 | `8` | Zustand migration version |
+
+현재 viewer의 `visualizationResultId`와 backend public `visualizationId`는 이 persisted store에 저장하지 않는다. 전자는 page workflow의 비영속 view state이고, 후자는 `useVisualizationSession`의 operation별 cleanup용 runtime handle이다. 여러 시각화 요청은 hook 내부 비영속 registry에서만 병행 추적하며 로그아웃 시 모두 정리한다. 이 동작은 실행 중인 Simulation/Job을 취소하지 않는다. Zustand에는 timeout/network failure 또는 생성 응답 전 취소·로그아웃·세션 전환으로 create 결과를 확정할 수 없는 경우의 `resultId` 기반 불확실 marker만 남긴다.
 
 #### `PfmChatDraft`
 
@@ -108,22 +114,31 @@ file entity가 아니라 교체 가능한 browser recent item이다.
 
 Marker는 성공 resource가 아니라 reconciliation 필요 상태다. Marker만으로 POST 성공/실패를 단정하지 않는다.
 
-### `localStorage`: `pfm-parameter-draft-store-v1`
+#### `PfmVisualizationExportJobReference`
+
+| Field | Type | Required | Nullable | 설명 |
+| --- | --- | --- | --- | --- |
+| `exportJobId` | string | 예 | 아니오 | status/manifest/cancel/download에 다시 사용할 최근 성공 Job ID |
+| `updatedAt` | integer | 예 | 아니오 | 마지막으로 Job ID를 확인한 epoch ms |
+
+Map key는 public visualization ID다. Reference는 backend export entity를 복제하지 않으며 route remount/reload 뒤 명시적 status/manifest/cancel/download action을 복원하기 위한 browser identity다. 한 visualization은 한 Job만 추적하며 terminal 상태와 manifest를 확인한 뒤 복구 불가 경고를 승인해 release해야 다음 export를 만들 수 있다. Backend artifact의 유효 기간과 다를 수 있으므로 cleanup TTL로 제거하지 않는다.
+
+### `sessionStorage`: `pfm-parameter-draft-store-v1`
 
 - Owner: `components/simulation/sessions/usePfmParameterDraftStore.ts`
-- Zustand persisted version: `6`
+- Zustand persisted version: `7`
 - TTL: 12시간
-- Migration: version 6 미만 draft는 exact `actualInputName` runtime 철자가 없어 안전하게
-  변환할 수 없으므로 폐기
+- Migration: owner가 없는 version 6 이하 draft는 계정 경계를 보장할 수 없으므로 폐기
 
 #### Root
 
 | Field | Type | Required | Default | 설명 |
 | --- | --- | --- | --- | --- |
+| `state.ownerUserId` | string 또는 null | 예 | `null` | persisted parameter draft를 소유한 인증 사용자 ID |
 | `state.parameterDrafts` | object<string, PfmParameterDraft> | 예 | `{}` | simulation별 manual parameter draft |
-| `version` | integer | 예 | `6` | Zustand migration version |
+| `version` | integer | 예 | `7` | Zustand migration version |
 
-Map key는 simulation ID이고 생성 전 draft는 `__new-manual-simulation__`이다.
+Map key는 simulation ID이고 생성 전 draft는 `__new-manual-simulation__`이다. Store는 token과 같은 현재 탭의 `sessionStorage`에만 존재하므로 다른 탭/계정이 같은 browser profile에서 값을 덮지 않는다. 인증 bootstrap이 다른 owner를 확인하거나 logout/auth-loss가 발생하면 현재 탭의 전체 draft를 초기화한다.
 
 #### `PfmParameterDraft`
 
@@ -161,27 +176,13 @@ canonical `inputName`을 선택 template 또는 같은 version의 live dictionar
 exact `actualInputName`을 결합한 뒤 nullable label과 exact `string|null` 값을
 `params.parameters`에 반영한다.
 
-### `localStorage`: VTK cache preference
-
-#### `pfm.vtk.cache-preferences.v2`
-
-| Field | Type | Required | Default | 범위/설명 |
-| --- | --- | --- | --- | --- |
-| `interval` | integer | 예 | `1` | 1 이상, cache/prefetch timestep 간격 |
-| `multiplier` | integer | 예 | `5` | 0~100, 앞/뒤 window 배수 |
-
-- Window capacity: `multiplier * 2 + 1`
-- Legacy read key: `pfm.vtk.cache-preferences.v1`
-- Legacy `previousSteps`, `nextSteps` 중 큰 값을 multiplier로 migration한다.
-- 실제 VTK response byte는 이 storage에 저장하지 않는다.
-
 ### `localStorage`: `app-language`
 
 | Field | Type | Required | Default | Enum/설명 |
 | --- | --- | --- | --- | --- |
 | value | string | 아니오 | `en` | `en`, `ko`; document language에도 반영 |
 
-## Memory-only cache schema
+## VTK browser cache schema
 
 ### VTK request/content cache
 
@@ -189,13 +190,17 @@ exact `actualInputName`을 결합한 뒤 nullable label과 exact `string|null` �
 | --- | --- |
 | Entry identity | result/field/timestep/`includePieces` 기준; derived field는 전기화학 전위 분석 source(`dohyen` wire key)로 구분 |
 | Entry state | `loading`, `ready`, `error` |
-| Budget trigger | 250 MiB |
-| Cleanup target | 200 MiB |
-| Background warm target | 200 MiB |
-| Eviction | byte 기준 LRU |
-| Persistence | 없음; reload/tab 종료 시 소멸 |
+| Memory budget trigger | 250 MiB |
+| Memory cleanup target | 200 MiB |
+| Persistent store | IndexedDB `pfm-vtk-content-cache`, `contents` object store |
+| Persistent metadata | `metadata/stats`에 byte 합계와 entry 개수 저장 |
+| Persistent budget | 기본 4 GiB; 더 큰 browser quota는 origin 전체 사용량 90%까지 자동 확장 |
+| Eviction | memory만 byte 기준 LRU; IndexedDB entry는 자동 퇴출하지 않음 |
+| Persistence | browser가 지원하면 `navigator.storage.persist()` 요청 |
 
-Cache entry 개수는 용량 판정에 사용하지 않는다. Root와 piece XML의 response byte metadata를 합산한다.
+Root와 piece XML의 response byte metadata를 합산해 용량을 계산한다. 선택 field에서 발견한
+모든 timestep은 자동으로 IndexedDB에 저장하며, browser quota가 4 GiB보다 작으면 origin
+전체 사용량이 추정 quota의 90%를 넘지 않는 범위로 제한한다.
 
 ## 관계와 cardinality
 
@@ -207,13 +212,16 @@ Frontend browser storage에는 관계형 FK가 없다. 논리 관계만 다음�
 | parameter draft key | PFM simulation ID | 0..1 draft / simulation | save/delete/select flow에서 정리 | DB FK 아님 |
 | uncertain Job marker | PFM simulation ID | 0..1 marker / simulation | reconciliation 후 제거 | 성공 resource 아님 |
 | uncertain visualization marker | PFM result ID | 0..1 marker / result | reconciliation/확인 후 제거 | 성공 resource 아님 |
+| uncertain export marker | public visualization ID | 0..1 marker / visualization | backend 확인 후 제거 | 성공 resource 아님 |
+| export Job reference | public visualization ID | 0..1 tracked Job / visualization | terminal release, definitive 404 또는 store reset | backend entity 복제 아님 |
 | recent file | simulation/result/file ID | 최대 1개 global recent item | 새 item으로 교체 | 참조 무결성 없음 |
 
 ## 인증/보안 저장 규칙
 
 - token은 `localStorage`, cookie, URL, persisted Zustand store에 복제하지 않는다.
 - token/credential을 console, error details, screenshot filename 또는 문서 예시에 기록하지 않는다.
-- refresh 실패/logout 시 access, refresh와 auth-session flag를 함께 제거한다.
+- refresh 400/401/403 거부, refresh 뒤 재요청 401 또는 logout 시 access, refresh와 auth-session flag를 함께 제거한다. 진행 중 refresh는 generation 무효화와 abort로 늦은 응답이 token을 복원하지 못하게 한다.
+- refresh의 network/timeout/408/425/429/5xx 오류는 session 무효화 근거로 쓰지 않고 token을 유지한 채 제한된 간격으로 재시도한다.
 - 브라우저 storage는 XSS에 대한 secret vault가 아니다. CSP/입력 sanitization과 짧은 token lifetime은 backend/deployment에서 함께 관리해야 한다.
 
 ## Migration 규칙

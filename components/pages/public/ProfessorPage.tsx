@@ -1,12 +1,12 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { ScrollAnimation } from '@/components/public-site/ScrollAnimation';
 import { Mail, Phone, MapPin } from 'lucide-react';
-import { getCmsPageContent } from '@/lib/api/cms';
 import { Badge } from '@/components/ui/badge';
 import { CmsImage } from '@/components/cms/CmsImage';
 import { getCmsMediaUrl } from '@/lib/cmsUtils';
+import { useCmsPageContentQuery } from '@/hooks/useCmsQueries';
 
 // 페이지 콘텐츠 데이터의 새로운 타입을 정의합니다.
 interface ProfessorContent {
@@ -42,20 +42,10 @@ const ProfileSection = ({ title, items }: { title: string; items: { period: stri
 );
 
 export function ProfessorPage() {
-  const [content, setContent] = useState<ProfessorContent | null>(null);
-  const [loading, setLoading] = useState(true);
+  const contentQuery = useCmsPageContentQuery<ProfessorContent>('professor');
+  const content = contentQuery.data ?? null;
 
-  useEffect(() => {
-    const fetchContent = async () => {
-      setLoading(true);
-      const data = await getCmsPageContent<ProfessorContent>('professor');
-      if (data) setContent(data);
-      setLoading(false);
-    };
-    fetchContent();
-  }, []);
-
-  if (loading) return <p className="text-center p-20">Loading Professor&apos;s Profile...</p>;
+  if (contentQuery.isLoading) return <p className="text-center p-20">Loading Professor&apos;s Profile...</p>;
   if (!content) return <p className="text-center p-20">Failed to load content.</p>;
   const profileImageUrl = getCmsMediaUrl(content, 'profile_image_url', 'profile_image_asset_id');
 
