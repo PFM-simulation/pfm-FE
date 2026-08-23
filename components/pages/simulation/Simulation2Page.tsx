@@ -355,6 +355,14 @@ function pickResultTabVisualizationTarget(
     ?? findCompletedResult(visualizableResultId);
 }
 
+function getVisualizationTargetKey(
+  chatSessionId: string | null,
+  simulationId: string,
+  resultId: string,
+): string {
+  return [chatSessionId ?? 'no-session', simulationId, resultId].join(':');
+}
+
 function markChatRequestPending(
   currentWorkflow: WorkflowState,
   currentStep: string,
@@ -577,6 +585,7 @@ export function Simulation2Page({
   const visualizationDetailRequestGenerationRef = useRef(0);
   const appliedResultAvailabilitySnapshotRef = useRef<string | null>(null);
   const resultTabVisualizationPreparationAttemptRef = useRef<string | null>(null);
+  const userClosedVisualizationTargetRef = useRef<string | null>(null);
   const pendingActionRef = useRef<BackendAction | null>(null);
   const backendActionGenerationRef = useRef(0);
   const sessionOperationGenerationRef = useRef(0);
@@ -2307,6 +2316,17 @@ export function Simulation2Page({
     if (result.status !== 'completed') return;
     const actionGeneration = beginVisualizationAction();
     if (actionGeneration === null) return;
+    const visualizationIdentity = sidebarWorkflowIdentityRef.current;
+    if (visualizationIdentity.simulationId) {
+      const targetKey = getVisualizationTargetKey(
+        visualizationIdentity.chatSessionId,
+        visualizationIdentity.simulationId,
+        result.resultId,
+      );
+      if (userClosedVisualizationTargetRef.current === targetKey) {
+        userClosedVisualizationTargetRef.current = null;
+      }
+    }
 
     try {
       setWorkflow(prev => ({
@@ -5047,9 +5067,19 @@ export function Simulation2Page({
     if (!showVisualization) return;
     const actionGeneration = beginBackendAction('close-viz');
     if (actionGeneration === null) return;
+    const closedVisualizationTarget = workflow.simulationId && workflow.visualizationResultId
+      ? getVisualizationTargetKey(
+          workflow.chatSessionId,
+          workflow.simulationId,
+          workflow.visualizationResultId,
+        )
+      : null;
 
     try {
       await closeActiveVisualizationSession();
+      // Availability polling must continue, but its result must not undo an
+      // explicit user close by starting the same result's readiness lifecycle again.
+      userClosedVisualizationTargetRef.current = closedVisualizationTarget;
       resetVisualizationViewState();
       setWorkflow(prev => ({
         ...prev,
@@ -5078,6 +5108,9 @@ export function Simulation2Page({
     endBackendAction,
     resetVisualizationViewState,
     showVisualization,
+    workflow.chatSessionId,
+    workflow.simulationId,
+    workflow.visualizationResultId,
   ]);
 
   // 가장 최근 완료 결과의 server readiness를 확인한 뒤 VTK viewer를 연다.
@@ -5088,6 +5121,14 @@ export function Simulation2Page({
     if (!workflow.simulationId || workflow.visualizationAvailability !== 'available' || !resultId) return;
     const actionGeneration = beginVisualizationAction();
     if (actionGeneration === null) return;
+    const targetKey = getVisualizationTargetKey(
+      workflow.chatSessionId,
+      workflow.simulationId,
+      resultId,
+    );
+    if (userClosedVisualizationTargetRef.current === targetKey) {
+      userClosedVisualizationTargetRef.current = null;
+    }
 
     try {
       setWorkflow(prev => ({
@@ -5116,6 +5157,7 @@ export function Simulation2Page({
   }, [
     beginVisualizationAction,
     selectedResultDetail,
+    workflow.chatSessionId,
     workflow.simulationId,
     workflow.visualizableResultId,
     workflow.visualizationAvailability,
@@ -5159,11 +5201,12 @@ export function Simulation2Page({
     );
     if (isTargetReady) return;
 
-    const attemptKey = [
-      workflow.chatSessionId ?? 'no-session',
+    const attemptKey = getVisualizationTargetKey(
+      workflow.chatSessionId,
       workflow.simulationId,
       preparationTarget.resultId,
-    ].join(':');
+    );
+    if (userClosedVisualizationTargetRef.current === attemptKey) return;
     if (resultTabVisualizationPreparationAttemptRef.current === attemptKey) return;
     resultTabVisualizationPreparationAttemptRef.current = attemptKey;
 
