@@ -28,6 +28,7 @@ import {
 } from '@/components/simulation/viewer/visualizationSplitLayout';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import type { VisualizationPreparationState } from '@/components/pages/simulation/simulation2/workflowTypes';
+import { VisualizationRequestButtonContent } from './VisualizationRequestButtonContent';
 
 const SPLIT_MODE_ICONS = {
   single: Square,
@@ -245,10 +246,14 @@ export function VisualizationContextPanel({
             title={openVisualizationTitle}
             onClick={() => void onOpenVisualization()}
           >
-            {isOpeningVisualization ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Eye className="mr-1.5 h-3.5 w-3.5" />}
-            {isCreationUncertain
-              ? t('simulation2.visualization.reconnectAction')
-              : t('simulation2.open')}
+            <VisualizationRequestButtonContent
+              icon={<Eye className="mr-1.5 h-3.5 w-3.5" />}
+              label={isCreationUncertain
+                ? t('simulation2.visualization.reconnectAction')
+                : t('simulation2.open')}
+              isPending={isOpeningVisualization}
+              pendingLabel={t('simulation2.visualization.requestPending')}
+            />
           </Button>
           {canCancelPreparation ? (
             <Button

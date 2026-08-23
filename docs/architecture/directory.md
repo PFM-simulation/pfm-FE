@@ -117,8 +117,8 @@
 | `components/simulation/sessions/usePfmDraftStore.ts` | session-scoped chat/file/uncertain-create draft |
 | `components/simulation/sessions/usePfmParameterDraftStore.ts` | local persisted manual parameter draft |
 | `components/pages/simulation/simulation2/useJobMonitorSession.ts` | generation-scoped HTTP polling Job monitor lifecycle |
-| `components/pages/simulation/simulation2/useVisualizationSession.ts` | visualization session identity, create/close, 3초 readiness polling과 cleanup의 단일 owner |
-| `components/simulation/workbench/useJobLog.ts` | refresh 버튼 기반 단일 Job 로그 조회와 request cancellation |
+| `components/pages/simulation/simulation2/useVisualizationSession.ts` | 병행 visualization operation/session identity, 3초 readiness polling, 전경 UI state와 cleanup owner |
+| `components/simulation/workbench/useJobLog.ts` | 결과 sidebar Job 로그의 5초 순차 polling과 request cancellation |
 | `components/simulation/viewer/useVtkTimestepCache.ts` | timestep window, load/prefetch, memory state |
 
 ## API와 Infrastructure modules
@@ -137,6 +137,7 @@
 | `lib/api/results.ts` | result/field/timestep/file adapter |
 | `lib/api/resultDerivedOutputs.ts` | 전기화학 전위 파생 분석 adapter (`dohyen` wire contract) |
 | `lib/api/visualizations.ts` | visualization session/control/export adapter |
+| `lib/api/visualizationSessionRegistry.ts` | logout 전 모든 mounted visualization owner의 cleanup을 조율하는 비영속 registry |
 | `lib/api/nodeMonitoring.ts` | node count/CPU DTO adapter |
 | `lib/api/phaseCalculator.ts` | frontend phase calculator DTO/ordering |
 | `lib/api/health.ts` | Lab health response validator |

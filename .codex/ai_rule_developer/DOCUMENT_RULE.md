@@ -11,12 +11,10 @@
 - `docs/api`: 엔드포인트 목록과 API 계약 문서.
 - `docs/database`: DB schema 문서.
 
-[문서화 수준: strict]
-- 코드 변경이 동작, API 계약, DB schema, architecture, auth, external integration에 영향을 주면 문서 업데이트가 필수다.
-- API 변경 시 endpoint index와 API specification을 함께 수정한다.
-- DB 변경 시 database schema 문서를 반드시 수정한다.
-- Architecture 변경 시 architecture 문서와 directory 문서를 함께 검토한다.
-- 필요한 문서 업데이트를 생략한 작업은 완료로 보지 않는다.
+[문서화 수준: standard]
+- 코드 변경이 동작, API 계약, DB schema, architecture, auth, external integration에 영향을 주면 관련 문서를 함께 수정한다.
+- `docs/architecture`, `docs/api`, `docs/database`는 실제 구현과 일치해야 한다.
+- 작업 완료 전 문서 변경 필요 여부를 반드시 검토한다.
 
 [docs/architecture/directory.md]
 - 전체 주요 디렉토리 구조를 최신 상태로 유지한다.

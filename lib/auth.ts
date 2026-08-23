@@ -8,7 +8,8 @@ import {
   cancelProactiveRefresh,
   invalidateAuthRefreshSession,
 } from './apiClient';
-import type { ApiRequestOptions, RefreshResponse } from './apiClient';
+import { closeVisualizationSessionsForLogout } from './api/visualizationSessionRegistry';
+import type { RefreshResponse } from './apiClient';
 import { authTokenStorage } from './authTokenStorage';
 import { notifyAuthSessionLost, resetAuthSessionLoss } from './authSessionEvents';
 import type { AuthSessionLossReason } from './authSessionEvents';
@@ -242,10 +243,8 @@ export async function logout() {
   const currentPath = `${window.location.pathname}${window.location.search}${window.location.hash}`;
   const accessToken = getAccessToken();
   const refreshToken = getRefreshToken();
-  // Local logout is authoritative and must not wait for the revoke request.
-  // It also aborts/invalidate any older refresh before that response can rotate
-  // credentials underneath the logout operation.
-  clearAuthSession('logout');
+  // Visualization client/session만 정리한다. 실행 중인 Job 자체는 취소하지 않는다.
+  await closeVisualizationSessionsForLogout();
   try {
     await authFetch(
       '/api/v1/auth/logout',

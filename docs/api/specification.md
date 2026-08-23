@@ -523,18 +523,21 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
 visualization session API로 backend 준비 상태를 확인한다. 전체 upstream field/status/error
 계약은 [외부 API 서버 명세](../../.codex/ref_docs/api-server-api-specification.md)를 따른다.
 
-- Result 탭이 활성화되면 현재 Simulation의 Result 목록을 fresh read한다. 동시에 더 최신
-  Result 조회가 시작되면 request sequence가 더 높은 snapshot을 동기화 결과로 사용한다.
-- 준비된 viewer가 없으면 선택한 completed Result를, 선택값이 stale하거나 없으면 최신
-  visualizable Result를 대상으로 field와 현재 기본값 `colormap=viridis`, `viewAngle=xz`로
-  `POST /api/v1/results/{resultId}/visualizations`를 호출한다. 같은 탭 체류 중 result별 create는
-  한 번만 시작하며 Result Explorer를 Visualization 하위 탭으로 강제 전환하지 않는다. 다른
-  Result를 선택하면 이전 준비 lifecycle을 cleanup하고 새 completed Result를 target으로 사용한다.
+- 좌측 Simulation을 선택하면 최신 completed Result를, 좌측 Job을 선택하면 해당 Job의 completed
+  Result를 찾아 Result 탭 진입 전에 field와 현재 기본값 `colormap=viridis`, `viewAngle=xz`로
+  `POST /api/v1/results/{resultId}/visualizations`를 호출한다. Result 탭 진입과 명시적 열기 action도
+  같은 lifecycle을 사용한다. Simulation/Job은 준비 중이거나 같은 target이어도 매 클릭마다 독립된
+  요청 generation을 만들며, 이전 create/refresh/polling을 abort·cleanup하거나 runtime session을
+  교체하지 않는다. UI state만 마지막 클릭 target을 전경으로 반영한다. 준비 중 버튼은 기존 내용을 낮은 opacity로 유지하고 별도 overlay layer에서 spinner와
+  `시각화 요청 중` 문구를 표시한다. Result Explorer를 Visualization 하위 탭으로 강제 전환하지 않는다.
+  다른 Result를 선택해도 기존 준비 lifecycle은 계속되며 새 completed Result를 별도 target으로 추가한다.
 - 성공 응답의 public `visualizationId`로
   `POST /api/v1/visualizations/{visualizationId}/refresh`를 즉시 한 번 호출한다.
-- 요청 `resultId`와 응답 `visualizationId`는 `useVisualizationSession`의 단일 runtime
-  handle로만 보관한다. Public session ID는 workflow state, Zustand, `sessionStorage` 또는
+- 요청 `resultId`와 응답 `visualizationId`는 `useVisualizationSession`의 operation별 runtime
+  registry에만 보관한다. Public session ID는 workflow state, Zustand, `sessionStorage` 또는
   `localStorage`에 복제하지 않는다.
+- 로그아웃은 registry에 등록된 모든 visualization create/refresh/polling을 abort하고 확인된 public
+  visualization session을 DELETE한 뒤 token을 폐기한다. 실행 중인 Simulation/Job은 취소하지 않는다.
 - status가 `initializing`이면 완료된 요청 뒤 3초 후 다음 refresh를 시작한다. 요청을
   중첩하지 않으며 Result 탭 하위 mode와 무관하게 `ready|error`에서 중단한다.
 - Client request timeout은 visualization create 30초, refresh 15초, delete 10초다.

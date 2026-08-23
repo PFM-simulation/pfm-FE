@@ -432,10 +432,17 @@ export function deleteVisualization(
   });
 }
 
-/** Best-effort session cleanup for navigation and component unmount. */
+/** 화면 전환/unmount에서 응답을 기다리지 않고 server session 정리를 시작한다. */
 export function deleteVisualizationKeepalive(visualizationId: string): void {
-  sendKeepaliveRequest(`/api/v1/visualizations/${encodePathSegment(visualizationId)}`, {
-    method: 'DELETE',
+  void apiRequest<DeleteVisualizationResponse>(
+    `/api/v1/visualizations/${encodePathSegment(visualizationId)}`,
+    {
+      method: 'DELETE',
+      keepalive: true,
+      timeoutMs: VISUALIZATION_DELETE_REQUEST_TIMEOUT_MS,
+    },
+  ).catch(() => {
+    // 화면 lifecycle cleanup은 best-effort이며 사용자 workflow를 실패시키지 않는다.
   });
 }
 

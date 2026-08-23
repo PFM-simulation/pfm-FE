@@ -27,7 +27,7 @@
 - 사용자, role, session, token, audit 상태를 명확한 모델로 표현한다.
 - 인증 상태를 무관한 도메인 entity에 섞지 않는다.
 
-[React 도메인 메모]
-- API response type과 UI view model을 분리한다.
-- form state, server state, global UI state를 구분한다.
-- presentational component 내부에서 domain-like state를 직접 변경하지 않는다.
+[FastAPI 도메인 메모]
+- SQLAlchemy/SQLModel Entity와 Pydantic Request/Response Schema를 분리한다.
+- 유스케이스 상태 전이는 router가 아니라 service에서 검증한다.
+- Repository method는 persistence model 또는 repository result 객체를 반환하고, controller는 mapping 이후 response schema만 받는다.
