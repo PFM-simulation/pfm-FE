@@ -81,6 +81,8 @@ Simulation2Page
 | `workflowTypes.ts` | 화면 workflow view model과 stage enum |
 | `workflowMappers.ts` | backend simulation/job status를 workflow로 변환 |
 | `workflowHelpers.ts` | 저장 가능 조건, error/warning 표시 모델, monitor polling/reconnect 상수 |
+| `chatMessageState.ts` | API message DTO를 UI message view model로 변환하고 authoritative snapshot과 optimistic message를 server/client identity로 병합 |
+| `useChatMessageOperations.ts` | session별 `{clientMessageId, phase, knownServerMessageIds}` operation과 authoritative pending session 집합을 소유하고 draft/message reconciliation을 수행 |
 | `useChatSessions.ts` | session 목록, pagination과 mutation reconciliation의 단일 조회 owner |
 | `useSimulationList.ts` | sidebar용 simulation summary catalog와 pagination의 단일 조회 owner |
 | `useSimulationJobResults.ts` | 선택 simulation의 Job/Result 목록 단일 owner. Active simulation 선택에서는 초기 Result 조회를 생략하고, Job 복원·목록 UI가 같은 Job snapshot을 사용하며, terminal availability는 같은 Result snapshot에서 현재 Job ID에 속한 completed Result로만 판정 |
@@ -156,9 +158,11 @@ Simulation2Page
 | --- | --- |
 | PFM resource/server data | PFM API + TanStack Query 또는 단일 feature fetch hook의 공유 snapshot |
 | 현재 workbench selection/workflow | `Simulation2Page`와 feature hook |
+| chat DTO/view model 변환과 in-flight operation | `chatMessageState` + `useChatMessageOperations` |
 | rendered input preview와 loading/error | `Simulation2Page` transient workflow/view state |
 | pane별 VTK timestep 선택 | `Simulation2Page`; viewer 재마운트 시 초기 선택으로 재주입 |
 | chat 입력/recent file/불확실 create | `usePfmDraftStore` (`sessionStorage`) |
+| 새 빈 chat session URL handoff | `newEmptyChatSessionMarker` (`sessionStorage`, one-shot) |
 | manual parameter draft | `usePfmParameterDraftStore` (`localStorage`) |
 | VTK hot payload/cache entry | viewer hook/provider memory |
 | VTK persistent payload/cache entry | `VtkIndexedDbCache` (IndexedDB) |

@@ -169,7 +169,7 @@ TanStack Query는 관리자, 실험 dashboard, node monitoring처럼 cache/refet
 
 `/simulation2`의 session/simulation 목록과 선택 simulation의 Job/Result 목록은 resource별 단일 feature fetch hook이 조회 snapshot을 소유한다. URL과 서버 응답을 workflow state로 복원하는 hydration은 mutation이나 목록 invalidation으로 취급하지 않는다. 여러 화면 소비자는 같은 snapshot을 공유하고, mutation 성공과 terminal Job 전이는 영향받은 resource owner에 한 번만 refresh를 요청한다. Result availability와 최신 Result 선택도 같은 Result 목록 snapshot에서 파생하되 terminal 확인은 현재 `jobId`에 속한 Result만 인정한다. Active simulation 선택은 Job 목록만 먼저 조회하고 초기 Result 목록은 생략하며, Job 복원은 이 hook의 같은 simulation snapshot을 기다려 사용한다. 같은 `resultId`의 detail은 page가 in-flight request와 선택 snapshot을 공유해 Result Explorer와 visualization 진입이 재사용하고, 응답 시점의 session/simulation/result identity가 바뀌었으면 화면 상태에 반영하지 않는다. Viewer용 Result identity는 `visualizableResultId`와 `visualizationResultId`로 의미를 분리하고, backend public `visualizationId`는 `useVisualizationSession`의 비영속 operation registry 한 곳만 소유한다. 활성 ID는 Zustand나 browser storage에 저장하지 않는다.
 
-- 인증 token, chat/parameter draft와 불확실한 create marker: 탭 범위 `sessionStorage`
+- 인증 token, chat/parameter draft, 새 빈 chat session one-shot handoff와 불확실한 create marker: 탭 범위 `sessionStorage`
 - VTK cache 설정과 언어: `localStorage`
 - VTK XML payload: 메모리 byte-LRU(브라우저 저장소에 payload를 쓰지 않음)
 - PFM 도메인 resource: PFM API 서버가 source of truth

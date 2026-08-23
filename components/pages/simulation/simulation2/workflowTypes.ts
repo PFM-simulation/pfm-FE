@@ -54,6 +54,9 @@ export interface ChatMessage {
   timestamp: Date;
   deliveryStatus?: 'sending' | 'sent' | 'failed';
   deliveryError?: string;
+  processingStatus?: 'pending' | 'completed' | 'failed';
+  processingTimedOut?: boolean;
+  assistantResponseMissing?: boolean;
 }
 
 export type WorkflowStage =

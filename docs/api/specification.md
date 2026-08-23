@@ -416,6 +416,21 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
 - FastAPI 422 `detail[]`은 `VALIDATION_ERROR`와 `invalidFields`, `validationErrors`로 변환한다.
 - 비표준 오류는 `UNKNOWN_ERROR`와 HTTP status를 사용한다.
 
+### Chat message adapter
+
+- `lib/api/chatSessions.ts`는 `GET /api/v1/chat-sessions/{sessionId}/messages`의 각 message를 `messageId`, `role`, `content`, `status`, `createdAt` DTO로 소비한다.
+- `status`는 필수 문자열 enum `pending|completed|failed`다. `pending`은 LLM assistant 응답 처리 중이며, `completed`와 `failed`는 terminal 상태다.
+- 현재 pending 복원과 `sent`/`sending` 분리 요구사항은 배포 API가 위 `status`를 GET/POST message DTO에 실제로 노출하는 것을 전제로 한다. 사용자 관리 `.codex/ref_docs/specification.md`의 공개 응답 field 표에는 아직 이 field가 기재되지 않았으므로 backend OpenAPI/serializer와 참고 문서의 동기화 확인이 필요하다. 누락된 배포 응답은 `completed`로 추측하지 않고 contract error로 처리한다.
+- Adapter는 GET message 목록과 POST message 응답에서 `messageId`, `role`, `content`, `status`, `createdAt`을 runtime 검증한다. 누락되거나 알려지지 않은 값을 `sent`로 추측하지 않고 계약 오류로 처리한다. POST의 `userMessage.role`은 `user`, non-null `assistantMessage.role`은 `assistant`여야 하며 `assistantMessage` field 자체는 반드시 존재하는 `null | message`다. `userMessage.status=pending`이면 아직 응답이 준비되지 않은 상태이므로 `assistantMessage`는 `null`이어야 한다.
+- Mutable chat session 목록/detail/messages GET은 `cache: no-store`로 요청해 복원과 3초 polling이 브라우저 HTTP cache의 과거 pending snapshot을 재사용하지 않게 한다.
+- user message의 `status=pending`은 message request timeout 경과 여부와 무관하게 UI view model의 `deliveryStatus=sending`으로 변환하고 assistant 응답 대기 문구를 유지한다. `createdAt`부터 10분 이상 pending이면 `processingTimedOut=true`로 파생해 stale cleanup용 다음 POST만 허용하며, `sent`로 바꾸지 않는다. 이 파생 상태는 server `status`를 변경하지 않는다. `completed|failed`는 서버에 저장된 terminal message이므로 그때만 `sent`로 변환하고, transport 결과를 확인하지 못한 local-only `deliveryStatus=failed`와 구분한다.
+- `status=completed`인데 다음 user message 전까지 non-empty assistant message가 없거나 POST 응답의 `assistantMessage`가 `null`/빈 본문인 경우, 전달 성공 상태는 유지하되 별도 응답 부재 안내를 표시한다. `completed`를 `pending`으로 되돌리거나 assistant가 있다고 추측하지 않는다.
+- `status=failed`는 `processingStatus=failed`도 보존해 terminal delivery와 assistant 처리 실패를 별도로 표시한다.
+- session 복원과 workbench refresh는 message 목록에 `role=user,status=pending`이 하나라도 있으면 timeout 경과 후에도 assistant 응답 대기 UI를 표시한다. 새 message 전송 잠금에는 timeout 전의 active pending만 사용한다. Assistant/system message의 status는 이 판정에 사용하지 않는다.
+- 로컬 POST를 직접 기다리는 상태가 아닌 복원된 pending은 3초 간격으로 session/messages/linked simulation을 조회한다. pending이 사라지거나 session을 떠나면 polling을 중단한다.
+- Session detail과 message 목록은 독립적으로 적용한다. Detail 요청이 실패해도 성공한 message 목록과 pending UI를 폐기하지 않으며, message mutation revision보다 오래된 복원/refresh snapshot은 게시하지 않는다. Stale transport callback의 확인용 GET도 UI snapshot을 직접 게시하지 않고 현재 restore 이후 fresh refresh로 넘긴다.
+- 기존 session에서는 현재 session ID의 첫 fresh message 목록 조회가 성공한 뒤에만 composer를 연다. 이 authoritative baseline이 없으면 과거 동일-content row와 새 전송을 안전하게 구분할 수 없으므로 전송하지 않는다. 생성 직후 비어 있음이 확정된 session은 즉시 baseline이 준비된 것으로 취급하며, 60초 one-shot session marker로 URL hydration 한 번에만 이 사실을 전달한다.
+
 ### Job monitor WebSocket adapter
 
 - `lib/api/jobs.ts`가 `WS /api/v1/jobs/{jobId}/monitor/ws` URL, subscribe payload와
