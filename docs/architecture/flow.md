@@ -140,7 +140,7 @@
 
 - Validation: UTF-8 파일명/content, parameter identity/version, numeric literal, template version, backend validation.
 - Empty state: template 미선택 또는 blank template은 저장 가능한 필드가 준비될 때까지 실행을 차단한다.
-- Error state: 파일 변환·미리보기 422/502/503과 미매핑 입력명을 각 영역에 표시하고, 저장 validation은 field details, conflict는 dialog와 current server snapshot을 표시한다.
+- Error state: 파일 변환·미리보기 422/502/503과 미매핑 입력명을 각 영역에 표시하고, 저장 validation은 field details, conflict는 dialog와 current server snapshot을 표시한다. 파라미터 저장 click, request-body 생성, simulation 확보, PUT dispatch/response 단계는 runtime literal을 기록하지 않는 `ParameterSave` console 진단과 구체적인 error code를 남기며 `Unknown error`를 사용자 오류 원인으로 사용하지 않는다. 저장·실행을 포함한 workbench action 오류는 우측 ContextPanel 내부에 중복 표시하지 않고 viewport 우측 하단의 닫을 수 있는 독립 팝업으로 표시한다.
 - Permission: resource owner/admin backend 규칙.
 - Retry/recovery: direct PUT의 409는 blind retry하지 않고 현재 Simulation과 Job을 다시 조회한다. 확인된 현재 Job이 `running`이면 편집을 잠그고, Job이 없거나 다른 status이면 같은 simulation에서 draft를 유지해 사용자가 다시 저장할 수 있게 한다. 새 simulation/session을 자동 생성하지 않는다.
 - Side effects: draft move/clear, 공통 workflow transition effect의 session/simulation 목록 1회 refresh, generated input invalidation.

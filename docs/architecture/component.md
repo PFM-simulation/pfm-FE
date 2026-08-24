@@ -94,6 +94,7 @@ Simulation2Page
 | `ChatPanel.tsx` | chat message 입력/전송/feedback, assistant 응답 대기와 assistant message의 `pending|completed|failed` 상태를 표시. Composer는 현재 LLM message 요청 중에만 잠기며 active Job monitor의 loading 상태와 독립적으로 동작 |
 | `ContextInformationDisclosure.tsx` | 우측 sidebar의 technical resource identity를 기본 비노출 상태로 유지하고 접근 가능한 `i` toggle로만 표시·숨김 |
 | `ChatContextPanel.tsx` | 우측 sidebar에서 simulation status/events/error, rendered `AA_PFM_input.TXT` 읽기 전용 미리보기와 진행 중 작업 중지·결과 action 표시. Simulation/Job ID는 기본적으로 숨기고 information toggle에서만 표시하며, Parameter 검토·수정과 새 simulation 실행 action은 소유하지 않음 |
+| `WorkbenchActionErrorPopup.tsx` | 파라미터 저장·실행을 포함한 workbench action 오류를 ContextPanel 밖의 viewport 우측 하단에 표시하고, 상세 원인과 접근 가능한 닫기 action을 제공. Runtime parameter literal은 표시하지 않음 |
 | `ResultContextPanel.tsx` | Result 탐색 sidebar에서 resource metadata, information toggle과 상태/필드 badge를 중복 표시하지 않고 결과 action만 표시 |
 | `JobLogContextPanel.tsx` | 결과 탭 우측 sidebar의 마지막에서 선택 Result Job ID, 최근 Lab 로그 100줄, 전체 줄 수와 로그 없음/읽기 실패/요청 오류 상태 표시 |
 | `useJobLog.ts` | workbench refresh 버튼으로 요청한 단일 Job 로그 조회와 대상 변경·화면 전환 시 request cancellation |

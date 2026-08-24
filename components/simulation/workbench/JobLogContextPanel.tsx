@@ -96,7 +96,7 @@ export function JobLogContextPanel({
               </div>
               {readableLog.log ? (
                 <pre
-                  className="max-h-96 min-h-48 min-w-0 max-w-full overflow-auto whitespace-pre rounded-[var(--pfm-radius-panel,0.75rem)] border border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-log-background,#0f172a)] p-3 font-mono text-[11px] leading-5 text-[var(--pfm-log-text,#e2e8f0)]"
+                  className="max-h-96 min-h-48 min-w-0 max-w-full overflow-x-hidden overflow-y-auto whitespace-pre-wrap break-words rounded-[var(--pfm-radius-panel,0.75rem)] border border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface-subtle,#f7f9fc)] p-3 text-[11px] leading-5 text-[var(--pfm-text,#0f172a)]"
                   aria-label={t('simulation2.jobLog.content')}
                   tabIndex={0}
                 >

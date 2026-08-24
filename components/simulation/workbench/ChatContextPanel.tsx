@@ -11,7 +11,6 @@ import {
   StopCircle,
 } from 'lucide-react';
 
-import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
 import { ContextInformationDisclosure } from './ContextInformationDisclosure';
@@ -27,7 +26,6 @@ interface ChatContextPanelProps {
   inputFileContent: string | null;
   isWorkflowPending: boolean;
   showRunProgress: boolean;
-  workflowError: unknown | null;
   canStopJob: boolean;
   isStopJobDisabled: boolean;
   stopJobButtonTitle: string;
@@ -182,7 +180,6 @@ export function ChatContextPanel({
   inputFileContent,
   isWorkflowPending,
   showRunProgress,
-  workflowError,
   canStopJob,
   isStopJobDisabled,
   stopJobButtonTitle,
@@ -237,10 +234,6 @@ export function ChatContextPanel({
           isWorkflowPending={isWorkflowPending}
           showRunProgress={showRunProgress}
         />
-
-        {workflowError && (
-          <ApiErrorNotice error={workflowError} showDetails compact />
-        )}
 
         <InputFilePreviewPanel inputFileContent={inputFileContent} />
 
