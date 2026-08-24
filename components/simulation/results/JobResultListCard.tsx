@@ -285,7 +285,7 @@ function JobResultListCardContent({
                     const cancelActionTitle = actionsDisabled
                       ? t('simulation2.jobResults.requestPending')
                       : t('simulation2.jobResults.cancelJob');
-                    const visualizationActionTitle = actionsDisabled
+                    const visualizationActionTitle = isVisualizationPending || actionsDisabled
                       ? t('simulation2.jobResults.requestPending')
                       : canOpenVisualization
                         ? t('simulation2.jobResults.openVisualization')
@@ -429,17 +429,8 @@ function JobResultListCardContent({
                                 className="h-9 w-9 flex-shrink-0 rounded-[var(--pfm-radius-control,8px)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
                                 onClick={() => result && canOpenVisualization && onOpenResultVisualization(result)}
                                 disabled={actionsDisabled || !canOpenVisualization || isVisualizationPending}
-                                title={
-                                  isVisualizationPending
-                                    ? '시각화 요청 중'
-                                    : actionsDisabled
-                                      ? '요청 처리 중'
-                                    : canOpenVisualization
-                                      ? '결과 시각화 열기'
-                                      : result
-                                        ? '완료된 결과만 시각화할 수 있습니다'
-                                        : '연결된 결과가 없습니다'
-                                }
+                                title={visualizationActionTitle}
+                                aria-label={visualizationActionTitle}
                               >
                                 <span className="relative grid place-items-center">
                                   <Eye className={`h-3.5 w-3.5 text-primary transition-opacity motion-reduce:transition-none ${isVisualizationPending ? 'opacity-20' : 'opacity-100'}`} />

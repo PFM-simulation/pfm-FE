@@ -43,7 +43,6 @@ interface VisualizationContextPanelProps {
   fieldsAvailable: string[];
   visualizationStatus: string | null;
   preparationState: VisualizationPreparationState;
-  isCreationUncertain: boolean;
   canRequestVisualization: boolean;
   canCloseVisualization: boolean;
   canCancelPreparation: boolean;
@@ -73,7 +72,6 @@ export function VisualizationContextPanel({
   fieldsAvailable,
   visualizationStatus,
   preparationState,
-  isCreationUncertain,
   canRequestVisualization,
   canCloseVisualization,
   canCancelPreparation,
@@ -101,11 +99,8 @@ export function VisualizationContextPanel({
   const hasUnavailableSplitMode = !splitCapabilities['split-2'] || !splitCapabilities['split-4'];
   const preparationStatusLabels = {
     idle: '-',
-    creating: t('simulation2.visualization.preparationCreating'),
-    initializing: t('simulation2.visualization.preparationInitializing'),
-    retrying: t('simulation2.visualization.preparationRetrying'),
+    loading: t('simulation2.visualization.preparationLoading'),
     ready: t('simulation2.visualization.preparationReady'),
-    uncertain: t('simulation2.visualization.preparationUncertain'),
     failed: t('simulation2.visualization.preparationFailed'),
     cancelled: t('simulation2.visualization.preparationCancelled'),
   } satisfies Record<VisualizationPreparationState['phase'], string>;
@@ -132,19 +127,9 @@ export function VisualizationContextPanel({
               {preparationStatusLabel}
             </span>
           </div>
-          {preparationState.attempt > 0 && (
-            <p className="mt-2 text-[11px] text-[var(--pfm-text-muted,#64748b)]" aria-live="polite">
-              {t('simulation2.visualization.preparationAttempt')} {preparationState.attempt}
-            </p>
-          )}
           {preparationState.lastError && (
             <p className="mt-2 break-words text-[11px] leading-5 text-[var(--pfm-status-warning,#a15c07)]" role="status">
               {preparationState.lastError}
-            </p>
-          )}
-          {isCreationUncertain && (
-            <p className="mt-2 break-words text-[11px] leading-5 text-[var(--pfm-status-warning,#a15c07)]" role="alert">
-              {t('simulation2.visualization.uncertainDescription')}
             </p>
           )}
         </section>
@@ -251,9 +236,7 @@ export function VisualizationContextPanel({
           >
             <VisualizationRequestButtonContent
               icon={<Eye className="mr-1.5 h-3.5 w-3.5" />}
-              label={isCreationUncertain
-                ? t('simulation2.visualization.reconnectAction')
-                : t('simulation2.open')}
+              label={t('simulation2.open')}
               isPending={isOpeningVisualization}
               pendingLabel={t('simulation2.visualization.requestPending')}
             />

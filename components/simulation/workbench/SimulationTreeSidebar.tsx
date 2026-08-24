@@ -388,7 +388,7 @@ function SimulationTreeSidebarContent({
       return next;
     });
 
-    // The selected Simulation has the page-level WebSocket/polling owner. An
+    // The selected Simulation has the page-level HTTP polling owner. An
     // expanded non-current Simulation has no other Lab synchronization owner,
     // so its local list refresh must request an upstream sync itself.
     const request = (async () => {

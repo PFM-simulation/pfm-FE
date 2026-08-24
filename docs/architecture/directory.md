@@ -94,7 +94,7 @@
 | `components/pages/board/` | CMS board 목록/상세/편집과 guard | Notice, Gallery, `CmsAdminRouteGuard.tsx` |
 | `components/pages/cms/` | CMS page/record/asset 편집기 | edit forms, asset picker/browser |
 | `components/pages/auth/` | PFM 로그인 화면과 redirect 계산 | `LoginPage.tsx`, `postLoginRedirect.ts` |
-| `components/pages/admin/` | 통합 admin page와 panel | `AdminPage3.tsx`, `adminVisualizationSessionPanel.tsx`, URL state, query/mutation panels |
+| `components/pages/admin/` | 통합 admin page와 panel | `AdminPage3.tsx`, Result metadata/direct VTK panel, URL state, query/mutation panels |
 | `components/node-monitoring/` | Lab node 상태 표현 | monitoring panel/query panel |
 | `components/pages/simulation/` | simulation route-level 화면과 workbench feature 상태 조정 | `Simulation2Page.tsx`, `simulation2/chatMessageState.ts`, `simulation2/useChatMessageOperations.ts`, experiments, feedback |
 | `components/simulation/sessions/` | chat/simulation 목록과 persisted draft | session/list hooks, Zustand stores |
@@ -114,12 +114,11 @@
 | `hooks/useNodeMonitoringQueries.ts` | node count/CPU TanStack Query |
 | `hooks/use-mobile.ts` | responsive breakpoint |
 | `hooks/use-prefers-reduced-motion.ts` | motion preference |
-| `components/simulation/sessions/usePfmDraftStore.ts` | session-scoped chat/file/uncertain-create draft |
+| `components/simulation/sessions/usePfmDraftStore.ts` | session-scoped chat/file/uncertain Job-create draft |
 | `components/simulation/sessions/usePfmParameterDraftStore.ts` | local persisted manual parameter draft |
-| `components/pages/simulation/simulation2/useJobMonitorSession.ts` | generation-scoped HTTP polling Job monitor lifecycle |
-| `components/pages/simulation/simulation2/useVisualizationSession.ts` | 병행 visualization operation/session identity, 3초 readiness polling, 전경 UI state와 cleanup owner |
+| `components/pages/simulation/simulation2/useJobMonitorSession.ts` | generation-scoped 3초 HTTP events/detail polling과 terminal convergence lifecycle |
 | `components/simulation/workbench/useJobLog.ts` | 결과 sidebar Job 로그의 5초 순차 polling과 request cancellation |
-| `components/simulation/viewer/useVtkTimestepCache.ts` | timestep window, load/prefetch, memory state |
+| `components/simulation/viewer/useVtkTimestepCache.ts` | timestep window, active Job 10초 metadata polling, load/prefetch와 memory state |
 
 ## API와 Infrastructure modules
 
@@ -127,17 +126,15 @@
 | --- | --- |
 | `lib/apiClient.ts` | base URL, auth fetch, refresh, common errors/retry |
 | `lib/auth.ts`, `lib/authTokenStorage.ts` | auth DTO/use case와 token storage adapter |
-| `lib/api/http.ts` | query/path encoding, binary download, WebSocket URL |
+| `lib/api/http.ts` | query/path encoding과 binary download |
 | `lib/api/admin.ts` | admin/system/account/user aggregate adapter |
 | `lib/api/chatSessions.ts` | chat session/message/feedback adapter |
 | `lib/api/cms.ts` | public/admin CMS page, record, asset adapter |
 | `lib/api/feedbackForms.ts` | feedback form/column/row adapter |
 | `lib/api/jobs.ts` | Job submit/read/cancel/events/Lab log adapter |
 | `lib/api/simulations.ts` | simulation/template/dictionary/TDB adapter |
-| `lib/api/results.ts` | result/field/timestep/file adapter |
+| `lib/api/results.ts` | result detail/field/file/timestep/content/download adapter와 direct VTK HTTP 경계 |
 | `lib/api/resultDerivedOutputs.ts` | 전기화학 전위 파생 분석 adapter (`dohyen` wire contract) |
-| `lib/api/visualizations.ts` | visualization session/control/export adapter |
-| `lib/api/visualizationSessionRegistry.ts` | logout 전 모든 mounted visualization owner의 cleanup을 조율하는 비영속 registry |
 | `lib/api/nodeMonitoring.ts` | node count/CPU DTO adapter |
 | `lib/api/phaseCalculator.ts` | frontend phase calculator DTO/ordering |
 | `lib/api/health.ts` | Lab health response validator |
