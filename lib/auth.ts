@@ -9,6 +9,7 @@ import {
   invalidateAuthRefreshSession,
 } from './apiClient';
 import type { ApiRequestOptions, RefreshResponse } from './apiClient';
+import type { UserRole, UserStatus } from './api/accountTypes';
 import { authTokenStorage } from './authTokenStorage';
 import { notifyAuthSessionLost, resetAuthSessionLoss } from './authSessionEvents';
 import type { AuthSessionLossReason } from './authSessionEvents';
@@ -23,6 +24,8 @@ export interface LoginRequest {
   password: string;
 }
 
+export type { UserRole, UserStatus } from './api/accountTypes';
+
 export interface AuthUser {
   userId: string;
   loginId: string;
@@ -30,9 +33,9 @@ export interface AuthUser {
   emailVerified: boolean;
   emailVerifiedAt: string | null;
   name: string;
-  role: string;
-  status: string;
-  organization?: string | null;
+  role: UserRole;
+  status: UserStatus;
+  organization: string | null;
 }
 
 export interface LoginResponse {

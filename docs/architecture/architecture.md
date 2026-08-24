@@ -183,7 +183,7 @@ TanStack Query는 관리자, 실험 dashboard, node monitoring처럼 cache/refet
 | Lab input preview renderer | `previewSimulationInput` → `POST /api/v1/simulation-input-previews` | canonical `inputName`과 exact `actualInputName`, 실행 옵션으로 `AA_PFM_input.TXT`를 읽기 전용 렌더링; Job/file lifecycle 없음 |
 | Job monitor HTTP polling | `useJobMonitorSession.ts` → `lib/api/jobs.ts` | 3초마다 events `sync=true` → detail `sync=false`를 순차 조회하고 terminal에서 Result/Simulation을 수렴 |
 | Direct VTK result | Result 화면/Admin → `lib/api/results.ts` → `VtkResultViewer` | Result detail/fields/files/timesteps/content를 읽고 PVTR/VTR을 browser vtk.js로 렌더링. Active Job metadata는 10초 polling하고 terminal에서 final fresh read |
-| Lab Job log tail | `JobLogContextPanel.tsx` → `useJobLog.ts` → `lib/api/jobs.ts` | 결과 sidebar 마지막에서 선택 Result Job을 우선해 최근 100줄을 5초 간격으로 순차 조회하고 browser storage에는 저장하지 않음 |
+| Lab Job log section | `JobLogContextPanel.tsx` → `useJobLog.ts` → `lib/api/jobs.ts` | 결과 sidebar 마지막에서 선택 Result Job을 우선해 현재 section snapshot을 즉시 읽고 서버 지정 간격으로 순차 polling하며 browser storage에는 저장하지 않음 |
 | Lab health | `/api/health` | 5초 timeout, JSON object가 아니면 502 |
 | PyCalphad | `/api/phase-calculator/*` → Python | 120초 process timeout, 입력/출력 크기 제한 |
 | Gemini | `/api/chat` | `GEMINI_API_KEY`, JSON 응답 강제, 레거시 전용 |

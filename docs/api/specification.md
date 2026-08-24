@@ -420,8 +420,8 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
 - `lib/api/chatSessions.ts`는 `GET /api/v1/chat-sessions/{sessionId}/messages`의 각 message를 `messageId`, `role`, `content`, `status`, `createdAt` DTO로 소비한다.
 - Canonical `status`는 필수 문자열 enum `pending|completed|failed`다. `pending`은 LLM assistant 응답 처리 중이며, `completed`와 `failed`는 terminal 상태다.
 - `POST /api/v1/chat-sessions/{sessionId}/messages`는 message를 `pending`으로 저장한 뒤 `202 Accepted`로 수락하고, Worker 완료는 같은 resource의 GET으로 관찰한다. 프런트는 POST를 장기 LLM 요청으로 기다리지 않고 30초 수락 timeout만 적용한다.
-- Canonical GET/POST message DTO는 위 `status`를 노출한다. 다만 현재 배포의 legacy 읽기 전용 GET 이력 응답에서는 `status` field 자체가 생략될 수 있다. GET 목록 adapter는 assistant/system row 또는 뒤에 assistant/user row가 존재해 turn 종료가 확인되는 user row의 omission만 `completed`로 정규화한다. 마지막 user row의 omission은 active pending일 수 있으므로 계약 오류로 유지해 operation을 완료 처리하거나 polling을 중단하지 않는다. 명시적 `null`, 빈 문자열, 미지원 enum도 계속 계약 오류이며 POST 응답은 누락 fallback 없이 canonical 계약을 엄격히 검증한다.
-- Adapter는 GET message 목록과 POST message 응답에서 `messageId`, `role`, `content`, `createdAt`과 정규화된 `status`를 runtime 검증한다. POST의 `userMessage.role`은 `user`, non-null `assistantMessage.role`은 `assistant`여야 하며 `assistantMessage` field 자체는 반드시 존재하는 `null | message`다. `userMessage.status=pending`이면 아직 응답이 준비되지 않은 상태이므로 `assistantMessage`는 `null`이어야 한다.
+- Canonical GET/POST message DTO는 위 `status`를 필수로 노출한다. GET 목록과 POST 응답 모두 누락, 명시적 `null`, 빈 문자열과 미지원 enum을 계약 오류로 처리하며 legacy omission을 추론해 보정하지 않는다.
+- Adapter는 GET message 목록과 POST message 응답에서 `messageId`, `role`, `content`, `createdAt`, `status`를 runtime 검증한다. POST의 `userMessage.role`은 `user`, non-null `assistantMessage.role`은 `assistant`여야 하며 `assistantMessage` field 자체는 반드시 존재하는 `null | message`다. `userMessage.status=pending`이면 아직 응답이 준비되지 않은 상태이므로 `assistantMessage`는 `null`이어야 한다.
 - Mutable chat session 목록/detail/messages GET은 `cache: no-store`로 요청해 복원과 3초 polling이 브라우저 HTTP cache의 과거 pending snapshot을 재사용하지 않게 한다.
 - user message의 `status=pending`은 message request timeout 경과 여부와 무관하게 UI view model의 `deliveryStatus=sending`으로 변환하고 assistant 응답 대기 문구를 유지한다. `createdAt`부터 10분 이상 pending이면 `processingTimedOut=true`로 파생해 stale cleanup용 다음 POST만 허용하며, `sent`로 바꾸지 않는다. 이 파생 상태는 server `status`를 변경하지 않는다. `completed|failed`는 서버에 저장된 terminal message이므로 그때만 `sent`로 변환하고, transport 결과를 확인하지 못한 local-only `deliveryStatus=failed`와 구분한다.
 - `status=completed`인데 다음 user message 전까지 non-empty assistant message가 없거나 POST 응답의 `assistantMessage`가 `null`/빈 본문인 경우, 전달 성공 상태는 유지하되 별도 응답 부재 안내를 표시한다. `completed`를 `pending`으로 되돌리거나 assistant가 있다고 추측하지 않는다.
@@ -564,22 +564,24 @@ required `actualInputName`을 보존한다. `actualInputName.toUpperCase()`는 `
 `lib/api/jobs.ts`의 `getJobLog`는 보호된 upstream
 `GET /api/v1/jobs/{jobId}/log`를 same-origin proxy로 호출한다. 전체 upstream
 field/status/error 계약은
-[외부 API 서버 명세](../../.codex/ref_docs/api-server-api-specification.md)의 해당 절을 따른다.
+[외부 API 서버 명세](../../.codex/ref_docs/API_specification.md)의 해당 절을 따른다.
 
-- client는 public API Job UUID와 `lines` query만 전송한다. Lab 사용자 UUID와
+- client는 public API Job UUID만 전송하며 query parameter를 추가하지 않는다. Lab 사용자 UUID와
   Lab simulation ID는 backend adapter가 소유하며 browser에 전달하지 않는다.
 - `/simulation2` 결과 탭 우측 sidebar의 마지막 `JobLogContextPanel`은 선택된 Result의
   Job을 우선한다. Result가 없으면 현재 workflow Job, terminal simulation 복원처럼
-  workflow Job ID도 없으면 현재 simulation의 최신 Job을 대상으로 최근 100줄을 조회한다.
-- 결과 개요 sidebar가 활성화되어 있어도 자동 조회하지 않는다. 사용자가 workbench refresh
-  버튼을 누를 때만 현재 대상 Job의 로그를 한 번 조회하며, 같은 대상의 진행 중 요청은 새
-  refresh 요청으로 교체한다.
+  workflow Job ID도 없으면 현재 simulation의 최신 Job을 대상으로 현재 section snapshot을 조회한다.
+- 결과 개요 sidebar가 활성화되고 대상 Job이 있으면 즉시 첫 snapshot을 조회한다. 응답의
+  `polling=true`인 동안 각 요청이 완료된 뒤 `pollAfterMilliseconds`만큼 기다려 같은 URL을
+  순차 조회하며, `polling=false`에서 중단한다. Workbench refresh는 진행 중인 같은 요청을
+  공유하고 별도 병렬 요청을 만들지 않는다.
 - 정상 응답의 `log`는 재해석하거나 가공하지 않고 monospace 원문으로 표시하며
-  `totalLines`는 전체 로그 줄 수 요약에만 사용한다.
-- HTTP 200의 `message`(로그 파일 없음)와 `error`(Lab 파일 읽기 실패)는 정상 로그와
-  구분해 안내/오류 상태로 표시한다. HTTP 401/403/404/409/422/502/503은 공통
-  `ApiError` 경계로 전달한다.
-- Result, Job 또는 탭이 바뀌면 진행 중 요청을 abort하고 로그 상태를 비워 늦은 응답이 새 Job 화면을 덮지 않게 한다.
+  `totalLines`는 현재 section의 줄 수다. `message`와 snapshot을 독립적으로 처리하고
+  `stale=true`이면 마지막 정상 snapshot임을 안내한다. `error`는 정상 응답에서 `null`이다.
+- HTTP 401/403/404/409/502/503은 공통 `ApiError` 경계로 전달하며 응답에 polling 간격이
+  없으므로 client가 임의 자동 재시도를 만들지 않는다.
+- Result, Job 또는 탭이 바뀌면 진행 중 요청과 예약 timer를 취소하고 로그 상태를 비워
+  늦은 응답이 새 Job 화면을 덮지 않게 한다.
 - 로그 조회는 read-only이며 frontend store나 browser storage에 원문을 저장하지 않는다.
 
 ### Simulation/Result upstream 재점검과 지원 상태

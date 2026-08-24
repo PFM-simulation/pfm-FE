@@ -88,7 +88,7 @@
 | PATCH | `/api/v1/jobs/{jobId}` | PFM auth | Job title 수정 |
 | GET | `/api/v1/jobs/{jobId}/input` | PFM auth | Historical input file |
 | GET | `/api/v1/jobs/{jobId}/input-payload` | PFM auth | Historical `inputName`과 current exact runtime 철자 payload |
-| GET | `/api/v1/jobs/{jobId}/log` | PFM auth | 소유 Job에 연결된 Lab 시뮬레이션 로그 tail 조회 |
+| GET | `/api/v1/jobs/{jobId}/log` | PFM auth | 소유 Job의 현재 Lab 로그 section snapshot과 서버 지정 polling 상태 조회 |
 | POST | `/api/v1/jobs/{jobId}/cancel` | PFM auth | Job 취소/stop 요청 |
 | GET | `/api/v1/jobs/{jobId}/events` | PFM auth | Job event 목록. Monitor의 `sync=true` Lab 상태 동기화 경계 |
 

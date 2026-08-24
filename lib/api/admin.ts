@@ -1,4 +1,5 @@
 import { apiRequest } from '../apiClient';
+import type { UserRole, UserStatus } from './accountTypes';
 import {
   encodePathSegment,
   withQuery,
@@ -65,15 +66,14 @@ export type {
 };
 
 export type AccountRequestStatus = 'pending' | 'approved' | 'rejected';
-export type UserRole = 'user' | 'admin' | 'kmu_cmsl';
-export type UserStatus = 'active' | 'inactive';
+export type { UserRole, UserStatus } from './accountTypes';
 export type SyncOption = Required<Pick<SharedSyncOption, 'sync'>>;
 
 export interface CurrentAccount {
   userId: string;
   loginId: string;
   name: string;
-  organization?: string | null;
+  organization: string | null;
   role: UserRole;
   status: UserStatus;
 }

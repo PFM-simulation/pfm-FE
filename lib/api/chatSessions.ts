@@ -129,7 +129,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function parseChatMessage(
   message: unknown,
   responseField: string,
-  options: { missingStatusFallback?: ChatMessageProcessingStatus } = {},
 ): ChatMessage {
   if (!isRecord(message)) {
     throw new Error(`${responseField} must be a chat message object.`);
@@ -137,12 +136,7 @@ function parseChatMessage(
   const messageId = message.messageId;
   const role = message.role;
   const content = message.content;
-  // Some deployed legacy read-only history responses omit processing status.
-  // Use a collection-level fallback only when surrounding rows prove that the
-  // turn is terminal; POST responses and ambiguous trailing users stay strict.
-  const status = message.status === undefined && options.missingStatusFallback
-    ? options.missingStatusFallback
-    : message.status;
+  const status = message.status;
   const createdAt = message.createdAt;
   if (typeof messageId !== 'string' || !messageId.trim()) {
     throw new Error(`${responseField}.messageId must be a non-empty string.`);
@@ -177,32 +171,6 @@ function parseChatMessage(
   };
 }
 
-function inferLegacyHistoryStatus(
-  items: unknown[],
-  messageIndex: number,
-): ChatMessageProcessingStatus | undefined {
-  const message = items[messageIndex];
-  if (!isRecord(message) || message.status !== undefined) return undefined;
-
-  if (message.role === 'assistant' || message.role === 'system') {
-    return 'completed';
-  }
-  if (message.role !== 'user') return undefined;
-
-  // A later assistant or user row proves that this legacy user turn no longer
-  // owns the active processing slot. A trailing user without status remains
-  // ambiguous and must not be normalized to completed, which would stop polls.
-  for (let index = messageIndex + 1; index < items.length; index += 1) {
-    const nextMessage = items[index];
-    if (!isRecord(nextMessage)) continue;
-    if (nextMessage.role === 'assistant' || nextMessage.role === 'user') {
-      return 'completed';
-    }
-  }
-
-  return undefined;
-}
-
 function parseChatMessageListResponse(
   response: unknown,
 ): ListChatSessionMessagesResponse {
@@ -212,11 +180,7 @@ function parseChatMessageListResponse(
   const items = response.items;
 
   return {
-    items: items.map((message, index) => (
-      parseChatMessage(message, `items[${index}]`, {
-        missingStatusFallback: inferLegacyHistoryStatus(items, index),
-      })
-    )),
+    items: items.map((message, index) => parseChatMessage(message, `items[${index}]`)),
   };
 }
 
