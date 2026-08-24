@@ -28,6 +28,7 @@ import {
 } from '@/components/simulation/viewer/visualizationSplitLayout';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import type { VisualizationPreparationState } from '@/components/pages/simulation/simulation2/workflowTypes';
+import { ContextInformationDisclosure } from './ContextInformationDisclosure';
 import { VisualizationRequestButtonContent } from './VisualizationRequestButtonContent';
 
 const SPLIT_MODE_ICONS = {
@@ -114,12 +115,14 @@ export function VisualizationContextPanel({
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-auto bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#0f172a)]">
-      <div className="border-b border-[var(--pfm-border,#e2e8f0)] px-4 py-3">
-        <h2 className="text-base font-semibold tracking-tight">{t('simulation2.tabs.visualization')}</h2>
-        <p className="mt-0.5 truncate font-mono text-xs text-[var(--pfm-text-muted,#64748b)]" title={resultId ?? '-'}>
+      <ContextInformationDisclosure
+        className="border-b border-[var(--pfm-border,#e2e8f0)] px-4 py-3"
+        heading={<h2 className="text-base font-semibold tracking-tight">{t('simulation2.tabs.visualization')}</h2>}
+      >
+        <p className="truncate font-mono text-xs text-[var(--pfm-text-muted,#64748b)]" title={resultId ?? '-'}>
           {resultId ?? '-'}
         </p>
-      </div>
+      </ContextInformationDisclosure>
 
       <div className="space-y-4 p-4">
         <section className="rounded-[var(--pfm-radius-panel,0.75rem)] bg-[var(--pfm-surface-subtle,#f8fafc)] p-3 text-xs" aria-label={t('simulation2.tabs.visualization')}>
