@@ -100,6 +100,7 @@ Simulation2Page
 | `ResultContextPanel.tsx` | Result 탐색 sidebar에서 resource metadata나 상태/필드 badge를 중복 표시하지 않고 결과 action만 표시하며, Result 탭이 자동으로 시작한 시각화 준비가 진행 중이면 준비 취소 action을 노출 |
 | `JobLogContextPanel.tsx` | 결과 탭 우측 sidebar의 마지막에서 선택 Result Job ID, 최근 Lab 로그 100줄, 전체 줄 수와 로그 없음/읽기 실패/요청 오류 상태 표시 |
 | `useJobLog.ts` | workbench refresh 버튼으로 요청한 단일 Job 로그 조회와 대상 변경·화면 전환 시 request cancellation |
+| `feedbackPromptDeferralStorage.ts` | `나중에`를 선택한 terminal Job ID를 현재 로그인 세션 식별자와 함께 browser storage에 기록하고 팝업 표시 전 조회하는 feature storage adapter |
 | `VisualizationContextPanel.tsx` | Result ID는 기본적으로 숨기고 information toggle로 표시하며, backend session status와 분리된 준비 단계, 확인 횟수, 최근 안전 오류, 불확실 생성 안내와 준비 취소/명시적 재연결 action 표시 |
 | `ParameterPanel.tsx` | API ordered parameter를 동적 12-category Map으로 렌더링하되 내부 phase count `NPHAT`는 숨기는 manual parameter editor, active Job 중에도 새 draft용 입력 편집, 서버 canonical phase 표시, 명시적 PyCalphad 재계산, `AA_PFM_input.txt` 선택과 변환 결과 표시 UI |
 | `parameterCategories.ts` | field inventory 없이 12개 category metadata와 canonical input family 분류를 제공하고 API 응답마다 category Map을 재구성; 별도 friendly-name Map으로 nullable label UX 보완 |

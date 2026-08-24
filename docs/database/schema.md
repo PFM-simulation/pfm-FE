@@ -51,6 +51,8 @@ Browser storage는 관계형 DB가 아니며 FK, index, unique constraint 또는
 | value | string enum | 예 | 없음 | 아니오 | 아니오 | 현재 `true`만 기록 |
 
 `beginSession()`과 `clearTokens()`는 token뿐 아니라 기존 `pfm_auth_session:*` flag를 함께 정리한다.
+`pfm_auth_session:feedback-prompt-session-id`는 boolean flag가 아니라 현재 로그인 탭의
+피드백 팝업 억제 bucket을 식별하는 임의 문자열이며 같은 정리 경계를 사용한다.
 
 ### `sessionStorage`: `pfm-new-empty-chat-session-v1`
 
@@ -193,6 +195,23 @@ exact `actualInputName`을 결합한 뒤 nullable label과 exact `string|null` �
 | Field | Type | Required | Default | Enum/설명 |
 | --- | --- | --- | --- | --- |
 | value | string | 아니오 | `en` | `en`, `ko`; document language에도 반영 |
+
+### `localStorage`: `pfm-feedback-prompt-deferrals-v1`
+
+- Owner: `components/pages/simulation/simulation2/feedbackPromptDeferralStorage.ts`
+- 목적: terminal Job 피드백 팝업에서 `나중에`를 선택한 Job을 현재 로그인 세션 동안 다시 묻지 않음
+- 로그인 세션 경계: `sessionStorage`의 `pfm_auth_session:feedback-prompt-session-id`
+- Cleanup: write 시 최근 로그인 세션 bucket 8개만 유지. 새 로그인/logout/auth-loss 뒤에는
+  session marker가 바뀌거나 제거되므로 이전 bucket을 읽지 않음
+
+| Field | Type | Required | 설명 |
+| --- | --- | --- | --- |
+| `version` | integer enum `1` | 예 | storage schema version |
+| `sessions` | object<string, FeedbackPromptSessionDeferrals> | 예 | session marker별 억제 목록 |
+| `sessions.*.jobIds` | string[] | 예 | `나중에`를 누른 exact public Job UUID 목록 |
+| `sessions.*.updatedAt` | number | 예 | bucket 정리 순서를 위한 epoch milliseconds |
+
+Token, 사용자 정보, Job 응답과 피드백 내용은 이 storage에 저장하지 않는다.
 
 ## VTK browser cache schema
 

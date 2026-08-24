@@ -28,7 +28,6 @@
 | Local calculation | Python 3, PyCalphad |
 | External AI | Google Gemini (`/api/chat`, 레거시) |
 | Deployment | Vercel |
-| QA | 사람이 직접 수행하며 저장소에 자동화 실행 경로를 두지 않음 |
 
 이 저장소에는 애플리케이션 DB나 ORM이 없다. 영속 도메인 데이터는 PFM API 서버가 소유하고, 브라우저에는 토큰·편집 초안·환경설정만 저장한다. 자세한 경계는 [DB/저장소 문서](../database/schema.md)를 참고한다.
 

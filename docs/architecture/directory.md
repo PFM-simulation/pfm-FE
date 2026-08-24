@@ -157,10 +157,6 @@
 
 실제 `/simulation2` 가능한 상 계산은 backend TDB capabilities/preview를 입력으로 받아야 하며, `phase-calculator/data/`를 frontend API의 source of truth로 사용하지 않는다.
 
-## QA
-
-QA는 사람이 직접 수행한다. 저장소에는 자동 QA 전용 route, script, 설정 또는 산출물 디렉토리를 두지 않는다.
-
 ## 파일 추가/이동 시 갱신 규칙
 
 - route를 추가/삭제하면 이 문서의 route 표와 API 문서를 함께 갱신한다.
