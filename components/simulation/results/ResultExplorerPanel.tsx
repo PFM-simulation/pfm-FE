@@ -115,43 +115,50 @@ function ExcerptBlock({ label, text, totalLines }: { label: string; text: unknow
 function FileRow({
   file,
   downloading,
+  downloadError,
   onDownload,
 }: {
   file: Pick<ResultFileSummary, 'fileId' | 'name' | 'type'> & { sizeBytes?: number | null; fieldName?: string; timestep?: number | null };
   downloading: boolean;
+  downloadError?: unknown;
   onDownload: () => void;
 }) {
   return (
-    <div
-      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-[var(--pfm-radius-control,8px)] border px-3 py-2.5 text-[13px]"
-      style={RESULT_SURFACE_STYLE}
-    >
-      <div className="min-w-0">
-        <div className="flex min-w-0 items-center gap-1.5">
-          <FileArchive className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" />
-          <span className="truncate font-medium" title={file.name || file.fileId}>
-            {file.name || file.fileId || 'download'}
-          </span>
-        </div>
-        <div className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-[var(--pfm-text-muted,#64748b)]">
-          <span>{file.type}</span>
-          {file.fieldName && <span>{file.fieldName}</span>}
-          {file.timestep !== undefined && file.timestep !== null && <span>timestep {file.timestep}</span>}
-          {'sizeBytes' in file && <span>{formatBytes(file.sizeBytes)}</span>}
-        </div>
-      </div>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        className="min-h-9 rounded-[var(--pfm-radius-control,8px)] text-[13px] [@media(pointer:coarse)]:min-h-11"
-        disabled={downloading || !file.fileId}
-        onClick={onDownload}
-        title="파일 다운로드"
+    <div className="space-y-1.5">
+      <div
+        className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-[var(--pfm-radius-control,8px)] border px-3 py-2.5 text-[13px]"
+        style={RESULT_SURFACE_STYLE}
       >
-        {downloading ? <Loader2 className="mr-1 h-3 w-3 animate-spin motion-reduce:animate-none" /> : <Download className="mr-1 h-3 w-3" />}
-        받기
-      </Button>
+        <div className="min-w-0">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <FileArchive className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" />
+            <span className="truncate font-medium" title={file.name || file.fileId}>
+              {file.name || file.fileId || 'download'}
+            </span>
+          </div>
+          <div className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-[var(--pfm-text-muted,#64748b)]">
+            <span>{file.type}</span>
+            {file.fieldName && <span>{file.fieldName}</span>}
+            {file.timestep !== undefined && file.timestep !== null && <span>timestep {file.timestep}</span>}
+            {'sizeBytes' in file && <span>{formatBytes(file.sizeBytes)}</span>}
+          </div>
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="min-h-9 rounded-[var(--pfm-radius-control,8px)] text-[13px] [@media(pointer:coarse)]:min-h-11"
+          disabled={downloading || !file.fileId}
+          onClick={onDownload}
+          title="파일 다운로드"
+        >
+          {downloading ? <Loader2 className="mr-1 h-3 w-3 animate-spin motion-reduce:animate-none" /> : <Download className="mr-1 h-3 w-3" />}
+          받기
+        </Button>
+      </div>
+      {downloadError != null && (
+        <ApiErrorNotice error={downloadError} title="기본 파일 다운로드 실패" compact />
+      )}
     </div>
   );
 }
@@ -186,8 +193,7 @@ export function ResultExplorerPanel({
     setPreferredField,
   });
   const {
-    downloadingFileId,
-    basicDownloadError,
+    downloadStatesByFileId,
     downloadFile,
   } = useResultDownload({ resultId });
 
@@ -399,17 +405,22 @@ export function ResultExplorerPanel({
             <p className="text-[13px] text-[var(--pfm-text-muted,#64748b)]">상세 응답에 포함된 파일이 없습니다.</p>
           ) : (
             <div className="space-y-1.5">
-              {files.map((file) => (
-                <FileRow
-                  key={file.fileId}
-                  file={file}
-                  downloading={downloadingFileId === file.fileId}
-                  onDownload={() => void downloadFile(file)}
-                />
-              ))}
+              {files.map((file) => {
+                const downloadState = downloadStatesByFileId.get(file.fileId);
+                return (
+                  <FileRow
+                    key={file.fileId}
+                    file={file}
+                    downloading={downloadState?.status === 'pending'}
+                    downloadError={downloadState?.status === 'error'
+                      ? downloadState.error
+                      : undefined}
+                    onDownload={() => void downloadFile(file)}
+                  />
+                );
+              })}
             </div>
           )}
-          {basicDownloadError != null && <ApiErrorNotice error={basicDownloadError} title="기본 파일 다운로드 실패" compact />}
         </section>
 
         <div className="grid gap-3 lg:grid-cols-2">

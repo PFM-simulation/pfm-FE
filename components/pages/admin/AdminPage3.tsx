@@ -63,6 +63,7 @@ import { AdminSimulationsPanel } from '@/components/pages/admin/adminSimulations
 import { AdminSimulationDetailPanel } from '@/components/pages/admin/adminSimulationDetailPanel';
 import { AdminSimulationJobsPanel } from '@/components/pages/admin/adminSimulationJobsPanel';
 import { AdminSimulationResultsPanel } from '@/components/pages/admin/adminSimulationResultsPanel';
+import { useAdminInputPreview } from '@/components/pages/admin/useAdminInputPreview';
 import {
   AdminGuardLoading,
   AdminGuardMessage,
@@ -86,7 +87,6 @@ import { useAuthSession } from '@/components/providers/AuthSessionProvider';
 import {
   AdminAccountRequest,
   AdminUser,
-  InputPreview,
   JobDetail,
   type JobStatus,
   JobSummary,
@@ -95,7 +95,6 @@ import {
   buildAdminQueryKeys,
   downloadResultFile,
   getSimulation,
-  getSimulationInputPreview,
   getJob,
   getResult,
   listAdminAccountRequests,
@@ -201,7 +200,7 @@ export function AdminPage3() {
   const [reviewRole, setReviewRole] = useState<UserRole>('user');
   const [rejectReason, setRejectReason] = useState('');
   const [userDialog, setUserDialog] = useState<UserUpdateDialogState | null>(null);
-  const [inputPreview, setInputPreview] = useState<InputPreview | null>(null);
+  const inputPreview = useAdminInputPreview(selectedSimulationId);
   const [cancelJobId, setCancelJobId] = useState<string | null>(null);
   const [selectedFieldName, setSelectedFieldName] = useState('');
   const [fieldFileFilters, setFieldFileFilters] = useState<FieldFileFilterState>(DEFAULT_FIELD_FILE_FILTERS);
@@ -216,7 +215,6 @@ export function AdminPage3() {
     async () => undefined,
   );
   const selectedSimulationIdentityRef = useRef(selectedSimulationId);
-
   useEffect(() => {
     const pendingResultId = pendingSelectedResultIdRef.current;
     if (pendingResultId !== null && pendingResultId !== selectedResultId) {
@@ -581,24 +579,6 @@ export function AdminPage3() {
     enabled: false,
   });
 
-  const inputPreviewMutation = useMutation({
-    mutationFn: getSimulationInputPreview,
-    onSuccess: (data) => {
-      setInputPreview(data);
-    },
-    onError: (error) => {
-      const isNotExecutable = isApiError(error) && error.status === 409;
-      toast({
-        title: isNotExecutable ? 'Input preview unavailable' : 'Input preview failed',
-        description: isNotExecutable
-          ? 'The simulation is not executable yet.'
-          : formatAdminError(error),
-        variant: 'destructive',
-      });
-    },
-  });
-  const resetInputPreviewMutation = inputPreviewMutation.reset;
-
   const syncJobMutation = useSyncAdminJobMutation({ selectedSimulationId });
   const cancelJobMutation = useCancelAdminJobMutation({
     selectedSimulationId,
@@ -718,11 +698,6 @@ export function AdminPage3() {
     const correction = getAdminInvalidStatusCorrection({ activeTab, rawStatus });
     if (correction) replaceQuery(correction);
   }, [activeTab, rawStatus, replaceQuery]);
-
-  useEffect(() => {
-    setInputPreview(null);
-    resetInputPreviewMutation();
-  }, [selectedSimulationId, resetInputPreviewMutation]);
 
   useEffect(() => {
     const correction = getAdminSimulationSelectionReset(previousSimulationIdRef.current, {
@@ -1180,11 +1155,11 @@ export function AdminPage3() {
               ownerName={selectedSimulationSummary?.owner.name ?? null}
               ownerUserId={selectedSimulationSummary?.owner.userId ?? null}
               lastExecutedAt={selectedSimulationSummary?.lastExecutedAt ?? null}
-              inputPreview={inputPreview}
-              inputPreviewError={inputPreviewMutation.error}
-              isInputPreviewError={inputPreviewMutation.isError}
-              isInputPreviewPending={inputPreviewMutation.isPending}
-              onLoadInputPreview={(simulationId) => inputPreviewMutation.mutate(simulationId)}
+              inputPreview={inputPreview.data}
+              inputPreviewError={inputPreview.error}
+              isInputPreviewError={inputPreview.isError}
+              isInputPreviewPending={inputPreview.isPending}
+              onLoadInputPreview={inputPreview.load}
             >
 
               <AdminSimulationJobsPanel
