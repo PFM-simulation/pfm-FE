@@ -95,11 +95,12 @@ Simulation2Page
 | `SimulationTreeSidebar.tsx` | session 아래 Simulation/Job 선택 intent를 page에 전달한다. API endpoint와 visualization session lifecycle은 직접 소유하지 않는다 |
 | `VisualizationRequestButtonContent.tsx` | 시각화 action의 원래 icon/text를 보존하고 pending 시 낮은 opacity와 독립 overlay spinner/문구를 제공하는 표현 전용 component |
 | `ChatPanel.tsx` | chat message 입력/전송/feedback, assistant 응답 대기와 assistant message의 `pending|completed|failed` 상태를 표시. Composer는 현재 LLM message 요청 중에만 잠기며 active Job monitor의 loading 상태와 독립적으로 동작 |
-| `ChatContextPanel.tsx` | 우측 sidebar에서 simulation status/events/error, rendered `AA_PFM_input.TXT` 읽기 전용 미리보기와 진행 중 작업 중지·결과 action 표시. Parameter 검토·수정과 새 simulation 실행 action은 소유하지 않음 |
-| `ResultContextPanel.tsx` | Result 탐색 sidebar에서 선택 결과 action을 표시하고, Result 탭이 자동으로 시작한 시각화 준비가 진행 중이면 준비 취소 action을 노출 |
+| `ContextInformationDisclosure.tsx` | 우측 sidebar의 technical resource identity를 기본 비노출 상태로 유지하고 접근 가능한 `i` toggle로만 표시·숨김 |
+| `ChatContextPanel.tsx` | 우측 sidebar에서 simulation status/events/error, rendered `AA_PFM_input.TXT` 읽기 전용 미리보기와 진행 중 작업 중지·결과 action 표시. Simulation/Job ID는 기본적으로 숨기고 information toggle에서만 표시하며, Parameter 검토·수정과 새 simulation 실행 action은 소유하지 않음 |
+| `ResultContextPanel.tsx` | Result 탐색 sidebar에서 resource metadata나 상태/필드 badge를 중복 표시하지 않고 결과 action만 표시하며, Result 탭이 자동으로 시작한 시각화 준비가 진행 중이면 준비 취소 action을 노출 |
 | `JobLogContextPanel.tsx` | 결과 탭 우측 sidebar의 마지막에서 선택 Result Job ID, 최근 Lab 로그 100줄, 전체 줄 수와 로그 없음/읽기 실패/요청 오류 상태 표시 |
 | `useJobLog.ts` | workbench refresh 버튼으로 요청한 단일 Job 로그 조회와 대상 변경·화면 전환 시 request cancellation |
-| `VisualizationContextPanel.tsx` | backend session status와 분리된 준비 단계, 확인 횟수, 최근 안전 오류, 불확실 생성 안내와 준비 취소/명시적 재연결 action 표시 |
+| `VisualizationContextPanel.tsx` | Result ID는 기본적으로 숨기고 information toggle로 표시하며, backend session status와 분리된 준비 단계, 확인 횟수, 최근 안전 오류, 불확실 생성 안내와 준비 취소/명시적 재연결 action 표시 |
 | `ParameterPanel.tsx` | API ordered parameter를 동적 12-category Map으로 렌더링하되 내부 phase count `NPHAT`는 숨기는 manual parameter editor, active Job 중에도 새 draft용 입력 편집, 서버 canonical phase 표시, 명시적 PyCalphad 재계산, `AA_PFM_input.txt` 선택과 변환 결과 표시 UI |
 | `parameterCategories.ts` | field inventory 없이 12개 category metadata와 canonical input family 분류를 제공하고 API 응답마다 category Map을 재구성; 별도 friendly-name Map으로 nullable label UX 보완 |
 | `simulationParameterMappers.ts` | canonical parameter DTO와 편집 view model 변환, 선택 template runtime literal의 실제 input value 반영, comma로 입력된 유효 `PH*` 개수에 따른 내부 `NPHAT` 동기화와 제한 없는 UI 확장 |
