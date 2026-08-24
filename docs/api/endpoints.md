@@ -29,7 +29,7 @@
 
 ## 현재 frontend 런타임이 호출하는 PFM upstream endpoint
 
-아래 URL도 browser에서는 same-origin `/api/v1/*`로 보이지만 계약 owner는 PFM API 서버다. 전체 upstream 계약은 [외부 API 서버 명세](../../.codex/ref_docs/API_specification.md)를 참고한다.
+아래 URL도 browser에서는 same-origin `/api/v1/*`로 보이지만 계약 owner는 PFM API 서버다. 전체 upstream 계약은 [외부 API 서버 명세](../../.codex/ref_docs/api-server-api-specification.md)를 참고한다.
 
 ### 계정과 인증
 
@@ -56,7 +56,7 @@
 | PATCH | `/api/v1/chat-sessions/{sessionId}` | PFM auth | Chat session title 수정 |
 | DELETE | `/api/v1/chat-sessions/{sessionId}` | PFM auth | Session과 연결 resource 삭제 |
 | GET | `/api/v1/chat-sessions/{sessionId}/messages` | PFM auth | 메시지 목록 |
-| POST | `/api/v1/chat-sessions/{sessionId}/messages` | PFM auth | `pending` 메시지 수락(`202`), Worker 결과는 GET polling으로 조회 |
+| POST | `/api/v1/chat-sessions/{sessionId}/messages` | PFM auth | 메시지 전송과 simulation draft 갱신 |
 | PUT | `/api/v1/chat-sessions/{sessionId}/messages/{messageId}/feedback` | PFM auth | Assistant message 평가 저장 |
 
 ### Simulation catalog와 resource
@@ -84,13 +84,14 @@
 | POST | `/api/v1/simulations/{simulationId}/jobs` | PFM auth | Job 제출 |
 | GET | `/api/v1/simulations/{simulationId}/jobs` | PFM auth | Simulation Job 목록 |
 | GET | `/api/v1/job-inputs` | PFM auth | Historical Job input 목록 |
-| GET | `/api/v1/jobs/{jobId}` | PFM auth | Job 상세 조회. Monitor는 events `sync=true` 뒤 detail `sync=false` 사용 |
+| GET | `/api/v1/jobs/{jobId}` | PFM auth | Job 상세/status 동기화 |
 | PATCH | `/api/v1/jobs/{jobId}` | PFM auth | Job title 수정 |
 | GET | `/api/v1/jobs/{jobId}/input` | PFM auth | Historical input file |
 | GET | `/api/v1/jobs/{jobId}/input-payload` | PFM auth | Historical `inputName`과 current exact runtime 철자 payload |
-| GET | `/api/v1/jobs/{jobId}/log` | PFM auth | 소유 Job의 현재 Lab 로그 section snapshot과 서버 지정 polling 상태 조회 |
+| GET | `/api/v1/jobs/{jobId}/log` | PFM auth | 소유 Job에 연결된 Lab 시뮬레이션 로그 tail 조회 |
 | POST | `/api/v1/jobs/{jobId}/cancel` | PFM auth | Job 취소/stop 요청 |
-| GET | `/api/v1/jobs/{jobId}/events` | PFM auth | Job event 목록. Monitor의 `sync=true` Lab 상태 동기화 경계 |
+| GET | `/api/v1/jobs/{jobId}/events` | PFM auth | Job event 목록 |
+| WS | `/api/v1/jobs/{jobId}/monitor/ws` | PFM auth query | Job status 알림과 HTTP snapshot 갱신 trigger |
 
 ### Result, field content와 derived output
 
@@ -108,6 +109,31 @@
 | GET | `/api/v1/results/{resultId}/derived-outputs/dohyen/{outputTimestep}` | PFM auth | 파생 결과 lifecycle 조회 |
 | GET | `/api/v1/results/{resultId}/derived-outputs/dohyen/{outputTimestep}/content` | PFM auth | 파생 root/piece VTK 논리 stream manifest |
 | GET | `/api/v1/results/{resultId}/derived-outputs/dohyen/{outputTimestep}/content/{chunkNumber}` | PFM auth | 파생 manifest snapshot의 VTK 바이너리 chunk |
+
+### Visualization session과 export
+
+| Method | URL | Auth | 설명 |
+| --- | --- | --- | --- |
+| POST | `/api/v1/results/{resultId}/visualizations` | PFM auth | Visualization session 생성 |
+| GET | `/api/v1/visualizations/{visualizationId}` | PFM auth | Session 상세 |
+| PATCH | `/api/v1/visualizations/{visualizationId}` | PFM auth | Field/colormap/view/timestep/camera 갱신 |
+| DELETE | `/api/v1/visualizations/{visualizationId}` | PFM auth | Session 종료 |
+| GET | `/api/v1/visualizations/{visualizationId}/screenshot` | PFM auth | Screenshot 다운로드 |
+| POST | `/api/v1/visualizations/{visualizationId}/refresh` | PFM auth | 새 output 재스캔 |
+| GET | `/api/v1/visualizations/{visualizationId}/latest` | PFM auth | 최신 frame 조회 |
+| POST | `/api/v1/visualizations/{visualizationId}/camera-preset` | PFM auth | Camera preset 적용 |
+| POST | `/api/v1/visualizations/{visualizationId}/representation` | PFM auth | Representation/scalar range 적용 |
+| GET | `/api/v1/visualizations/{visualizationId}/view-state` | PFM auth | 현재 view state |
+| GET | `/api/v1/visualizations/{visualizationId}/time` | PFM auth | Time/timestep state |
+| POST | `/api/v1/visualizations/{visualizationId}/time/control` | PFM auth | Time 이동 |
+| POST | `/api/v1/visualizations/{visualizationId}/animation` | PFM auth | Animation 생성 |
+| POST | `/api/v1/visualizations/{visualizationId}/composite` | PFM auth | Multi-panel PNG 생성 |
+| POST | `/api/v1/visualizations/{visualizationId}/exports` | PFM auth | Admin screenshot/animation Export Job 생성 |
+| GET | `/api/v1/visualizations/{visualizationId}/exports/{exportJobId}` | PFM auth | Export Job 조회 |
+| GET | `/api/v1/visualizations/{visualizationId}/exports/{exportJobId}/manifest` | PFM auth | Export manifest 조회 |
+| POST | `/api/v1/visualizations/{visualizationId}/exports/{exportJobId}/cancel` | PFM auth | Export 취소 |
+| GET | `/api/v1/visualizations/{visualizationId}/exports/{exportJobId}/download` | PFM auth | Export 전체 다운로드 |
+| GET | `/api/v1/visualizations/{visualizationId}/exports/{exportJobId}/files/{relativePath}` | PFM auth | Export 개별 파일 다운로드 |
 
 ### Public/Admin CMS
 
@@ -164,7 +190,6 @@
 
 - `app/api/labserver/**`는 handler file이 없어 endpoint가 아니다.
 - `lib/api/legacySimulation.ts`의 외부 `/api/run-simulation`과 `/api/ws/status/{taskId}`는 pfm-FE 소유 endpoint가 아니며 신규 코드에서 사용하지 않는다.
-- Job monitor WebSocket과 모든 `/api/v1/visualizations*` endpoint는 Trame 기반 레거시 계약이므로 현재 frontend 런타임에서 호출하지 않는다.
-- 시각화는 Result detail/fields/files/timesteps/content HTTP endpoint와 browser vtk.js만 사용한다. 이를 대체할 HTTP server animation/composite/export 계약은 없어 해당 server 기능은 지원하지 않는다.
 - PFM upstream에 존재하지만 현재 frontend 런타임이 호출하지 않는 endpoint는 위 mapping 목록에 추가하지 않는다.
-- `PATCH /simulations/{id}`는 현재 title owner와 중복되어 의도적으로 지원하지 않는다.
+- `PATCH /simulations/{id}`와 specialized visualization `/field`, `/timestep`, `/colormap`, `/view`는 현재 title/control owner와 중복되어 의도적으로 지원하지 않는다.
+- Visualization WebSocket helper는 raw Trame relay 계약이 완성될 때까지 URL 경계와 TODO만 유지하며 runtime 지원 endpoint로 간주하지 않는다.

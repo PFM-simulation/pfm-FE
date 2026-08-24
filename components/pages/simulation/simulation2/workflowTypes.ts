@@ -3,6 +3,7 @@ import type {
   JobStatus,
   SimulationParametersDto,
   SimulationStatus,
+  VisualizationStatus,
 } from '@/lib/api/sharedTypes';
 import type {
   ManualSimulationAlloyType,
@@ -12,6 +13,7 @@ export type {
   JobEvent,
   SimulationParametersDto,
   SimulationStatus,
+  VisualizationStatus,
 } from '@/lib/api/sharedTypes';
 export type {
   ManualSimulationAlloyType,
@@ -22,25 +24,27 @@ export interface ResultAvailabilityRefresh {
   materialized: boolean;
   succeeded: boolean;
 }
-export type BackendAction = 'cancel-job' | 'open-viz' | 'close-viz';
+export type BackendAction = 'cancel-job' | 'open-viz' | 'close-viz' | 'resync-viz';
 
 export type VisualizationPreparationPhase =
   | 'idle'
-  | 'loading'
+  | 'creating'
+  | 'initializing'
+  | 'retrying'
   | 'ready'
+  | 'uncertain'
   | 'failed'
   | 'cancelled';
 
-/** Result HTTP 조회와 direct VTK viewer 준비만 표현하는 UI 상태다. */
+/** Backend visualization status와 분리된 시각화 준비 UI 상태다. */
 export interface VisualizationPreparationState {
   phase: VisualizationPreparationPhase;
   resultId: string | null;
+  attempt: number;
   startedAt: number | null;
   lastCheckedAt: number | null;
   lastError: string | null;
 }
-
-export type DirectVisualizationStatus = 'active';
 
 export interface ChatMessage {
   id?: string;
@@ -50,9 +54,6 @@ export interface ChatMessage {
   timestamp: Date;
   deliveryStatus?: 'sending' | 'sent' | 'failed';
   deliveryError?: string;
-  processingStatus?: 'pending' | 'completed' | 'failed';
-  processingTimedOut?: boolean;
-  assistantResponseMissing?: boolean;
 }
 
 export type WorkflowStage =
@@ -128,7 +129,7 @@ export interface WorkflowState {
   visualizationResultId: string | null;
   visualizableResultId: string | null;
   visualizationAvailability: VisualizationAvailability;
-  visualizationStatus: DirectVisualizationStatus | null;
+  visualizationStatus: VisualizationStatus | null;
   stage: WorkflowStage;
   progress: number;
   currentStep: string;

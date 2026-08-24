@@ -56,7 +56,6 @@ interface LoadChunkedVisualizationContentOptions<
 }
 
 export const VISUALIZATION_CONTENT_SNAPSHOT_RESTART_LIMIT = 1;
-export const VISUALIZATION_CONTENT_MAX_CONCURRENT_REQUESTS = 2;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
@@ -243,9 +242,9 @@ async function loadVisualizationChunk(
 }
 
 /**
- * Manifest snapshot의 chunk를 제한된 worker 수로 요청하고, 응답은 chunk
- * 번호의 byte range 순서로만 확정한다. 하나가 실패하면 나머지 요청을
- * 중단해 서로 다른 snapshot이나 부분 stream이 조립 단계에 도달하지 않게 한다.
+ * Manifest snapshot의 모든 chunk를 동시에 요청하되, 응답은 chunk 번호의
+ * byte range 순서로만 확정한다. 하나가 실패하면 나머지 요청을 중단해
+ * 서로 다른 snapshot이나 부분 stream이 조립 단계에 도달하지 않게 한다.
  */
 async function loadVisualizationChunksInParallel<
   TManifest extends VisualizationContentManifest,
@@ -266,18 +265,9 @@ async function loadVisualizationChunksInParallel<
   }
 
   try {
-    const chunkRanges: Array<{ start: number; end: number } | null> = Array.from(
+    const chunkRanges = await Promise.all(Array.from(
       { length: manifest.totalChunks },
-      () => null,
-    );
-    let nextChunkIndex = 0;
-    const loadNextChunk = async () => {
-      while (true) {
-        const chunkIndex = nextChunkIndex;
-        nextChunkIndex += 1;
-
-        if (chunkIndex >= manifest.totalChunks) return;
-
+      async (_, chunkIndex) => {
         const chunkNumber = chunkIndex + 1;
         const chunk = await loadVisualizationChunk(
           buildChunkPath(manifest, chunkNumber),
@@ -292,26 +282,21 @@ async function loadVisualizationChunksInParallel<
         }
 
         stream.set(chunk.bytes, chunk.start);
-        chunkRanges[chunkIndex] = {
+
+        return {
           start: chunk.start,
           end: chunk.end,
         };
-      }
-    };
-    const workerCount = Math.min(
-      VISUALIZATION_CONTENT_MAX_CONCURRENT_REQUESTS,
-      manifest.totalChunks,
-    );
-
-    await Promise.all(Array.from({ length: workerCount }, () => loadNextChunk()));
+      },
+    ));
     let expectedStart = 0;
 
-    for (const chunkRange of chunkRanges) {
-      if (chunkRange === null || chunkRange.start !== expectedStart) {
+    chunkRanges.forEach(chunkRange => {
+      if (chunkRange.start !== expectedStart) {
         throw contractError('시각화 content chunk 범위가 manifest와 일치하지 않습니다.');
       }
       expectedStart = chunkRange.end + 1;
-    }
+    });
 
     if (expectedStart !== manifest.totalSizeBytes) {
       throw contractError('시각화 content 전체 크기가 manifest와 일치하지 않습니다.');

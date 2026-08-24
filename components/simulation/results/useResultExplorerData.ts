@@ -3,7 +3,6 @@
 import {
   useCallback,
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
 } from 'react';
@@ -190,112 +189,43 @@ interface ResultDownloadHookOptions {
   resultId: string | null;
 }
 
-interface ResultDownloadFile {
-  fileId: string;
-  name?: string;
-}
+export function useResultDownload({ resultId }: ResultDownloadHookOptions) {
+  const [downloadingFileId, setDownloadingFileId] = useState<string | null>(null);
+  const [basicDownloadError, setBasicDownloadError] = useState<unknown | null>(null);
+  const requestSeqRef = useRef(0);
 
-type ResultDownloadFileState =
-  | { status: 'pending' }
-  | { status: 'error'; error: unknown };
-
-interface ResultDownloadState {
-  resultId: string | null;
-  byFileId: ReadonlyMap<string, ResultDownloadFileState>;
-}
-
-interface ResultDownloadHookResult {
-  downloadStatesByFileId: ReadonlyMap<string, ResultDownloadFileState>;
-  downloadFile: (file: ResultDownloadFile) => Promise<void>;
-}
-
-const EMPTY_RESULT_DOWNLOAD_STATE: ReadonlyMap<string, ResultDownloadFileState> = new Map();
-
-function getResultDownloadOperationKey(resultId: string, fileId: string): string {
-  return JSON.stringify([resultId, fileId]);
-}
-
-export function useResultDownload({
-  resultId,
-}: ResultDownloadHookOptions): ResultDownloadHookResult {
-  const [downloadState, setDownloadState] = useState<ResultDownloadState>(() => ({
-    resultId,
-    byFileId: new Map(),
-  }));
-  const resultGenerationRef = useRef(0);
-  const currentResultIdRef = useRef(resultId);
-  const inFlightDownloadsRef = useRef(new Map<string, symbol>());
-
-  useLayoutEffect(() => {
-    currentResultIdRef.current = resultId;
-    resultGenerationRef.current += 1;
-    inFlightDownloadsRef.current.clear();
-    setDownloadState({ resultId, byFileId: new Map() });
+  useEffect(() => {
+    requestSeqRef.current += 1;
+    setDownloadingFileId(null);
+    setBasicDownloadError(null);
   }, [resultId]);
 
-  const downloadFile = useCallback(async (file: ResultDownloadFile) => {
+  const downloadFile = useCallback(async (
+    file: { fileId: string; name?: string },
+  ) => {
+    const requestSeq = requestSeqRef.current + 1;
+    requestSeqRef.current = requestSeq;
     if (!resultId || !file.fileId) return;
 
-    const requestResultId = resultId;
-    const generation = resultGenerationRef.current;
-    const operationKey = getResultDownloadOperationKey(requestResultId, file.fileId);
-    if (inFlightDownloadsRef.current.has(operationKey)) return;
-
-    const token = Symbol(`result-download:${file.fileId}`);
-    inFlightDownloadsRef.current.set(operationKey, token);
-    const isCurrentOperation = () => (
-      currentResultIdRef.current === requestResultId
-      && resultGenerationRef.current === generation
-      && inFlightDownloadsRef.current.get(operationKey) === token
-    );
-
-    setDownloadState(current => {
-      const next = new Map<string, ResultDownloadFileState>(
-        current.resultId === requestResultId ? current.byFileId : undefined,
-      );
-      next.set(file.fileId, { status: 'pending' });
-      return { resultId: requestResultId, byFileId: next };
-    });
+    setDownloadingFileId(file.fileId);
+    setBasicDownloadError(null);
     try {
-      const download = await downloadResultFile(
-        requestResultId,
-        file.fileId,
-        file.name || file.fileId,
-      );
-      if (!isCurrentOperation()) return;
+      const download = await downloadResultFile(resultId, file.fileId, file.name || file.fileId);
+      if (requestSeqRef.current !== requestSeq) return;
       saveBlobDownload(download.blob, download.filename);
     } catch (err) {
-      if (!isCurrentOperation()) return;
-      setDownloadState(current => {
-        if (current.resultId !== requestResultId) return current;
-        const next = new Map(current.byFileId);
-        next.set(file.fileId, { status: 'error', error: err });
-        return { ...current, byFileId: next };
-      });
+      if (requestSeqRef.current !== requestSeq) return;
+      setBasicDownloadError(err);
     } finally {
-      const shouldPublishCompletion = isCurrentOperation();
-      if (inFlightDownloadsRef.current.get(operationKey) === token) {
-        inFlightDownloadsRef.current.delete(operationKey);
+      if (requestSeqRef.current === requestSeq) {
+        setDownloadingFileId(null);
       }
-      if (!shouldPublishCompletion) return;
-      setDownloadState(current => {
-        if (
-          current.resultId !== requestResultId
-          || current.byFileId.get(file.fileId)?.status !== 'pending'
-        ) return current;
-        const next = new Map(current.byFileId);
-        next.delete(file.fileId);
-        return { ...current, byFileId: next };
-      });
     }
   }, [resultId]);
 
-  const downloadStatesByFileId = downloadState.resultId === resultId
-    ? downloadState.byFileId
-    : EMPTY_RESULT_DOWNLOAD_STATE;
-
   return {
-    downloadStatesByFileId,
+    downloadingFileId,
+    basicDownloadError,
     downloadFile,
   };
 }

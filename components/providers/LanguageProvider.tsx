@@ -42,7 +42,6 @@ const translations: Record<Language, Record<string, string>> = {
     'nav.research.biodegradable': 'Biodegradable Alloys',
     'nav.simulation.tools': 'PFM Tools',
     'nav.simulation.chat': 'PFM AI Chat',
-    'nav.simulation.cluster': 'CMSL Cluster',
     'nav.login': 'Login',
     'nav.mobile.navigation': 'Navigation',
     'language.current.en': 'EN',
@@ -83,6 +82,11 @@ const translations: Record<Language, Record<string, string>> = {
     'admin.cancelJob.descriptionSuffix': 'Partial results may still be synchronized by the backend after cancellation.',
     'admin.cancelJob.keepRunning': 'Keep running',
     'admin.cancelJob.confirm': 'Cancel job',
+    'admin.closeVisualization.title': 'Close visualization session?',
+    'admin.closeVisualization.descriptionPrefix': 'This will close visualization session',
+    'admin.closeVisualization.descriptionSuffix': 'Use this after the operational review is done so upstream resources are released.',
+    'admin.closeVisualization.keepSession': 'Keep session',
+    'admin.closeVisualization.confirm': 'Close session',
 
     // Node monitoring
     'nodeMonitoring.title': 'Node Monitoring',
@@ -121,7 +125,7 @@ const translations: Record<Language, Record<string, string>> = {
     'simulation2.status.queued': 'Simulation queued...',
     'simulation2.status.running': 'Simulation running...',
     'simulation2.status.completed': 'Simulation completed',
-    'simulation2.status.visualizing': 'Loading result data...',
+    'simulation2.status.visualizing': 'Creating visualization session...',
     'simulation2.status.ready': 'Visualization is ready',
     'simulation2.status.failed': 'Error occurred',
     'simulation2.status.cancelled': 'Cancelled',
@@ -190,13 +194,12 @@ const translations: Record<Language, Record<string, string>> = {
     'simulation2.jobLog.title': 'Lab Server Log',
     'simulation2.jobLog.noJob': 'No job selected',
     'simulation2.jobLog.noJobDescription': 'Run a simulation job to view its Lab server log.',
-    'simulation2.jobLog.refreshDescription': 'The Lab server log loads automatically when a job is selected.',
-    'simulation2.jobLog.retry': 'Try again',
+    'simulation2.jobLog.refreshDescription': 'Use the workbench refresh button to load the Lab server log.',
     'simulation2.jobLog.loading': 'Loading the Lab server log...',
     'simulation2.jobLog.loadFailed': 'Could not load the Lab server log',
-    'simulation2.jobLog.notFound': 'The first Lab server log section is not available yet.',
-    'simulation2.jobLog.stale': 'Showing the last successfully loaded log snapshot while the Lab server recovers.',
-    'simulation2.jobLog.currentSection': 'Current log section',
+    'simulation2.jobLog.readFailed': 'The Lab server could not read this log',
+    'simulation2.jobLog.notFound': 'The Lab server has not created a log file for this job yet.',
+    'simulation2.jobLog.latest': 'Latest',
     'simulation2.jobLog.total': 'Total',
     'simulation2.jobLog.linesUnit': ' lines',
     'simulation2.jobLog.content': 'Lab server log content',
@@ -205,8 +208,6 @@ const translations: Record<Language, Record<string, string>> = {
     'simulation2.context.status': 'status',
     'simulation2.context.simulation': 'simulation',
     'simulation2.context.job': 'job',
-    'simulation2.context.showInformation': 'Show information',
-    'simulation2.context.hideInformation': 'Hide information',
     'simulation2.context.progress': 'Run progress',
     'simulation2.context.recentEvents': 'Recent events',
     'simulation2.context.parameterReview': 'Parameter review required',
@@ -456,10 +457,7 @@ const translations: Record<Language, Record<string, string>> = {
     'simulation2.parameters.inputFileImportedNeedsTemplate': 'AA_PFM_input.txt values were loaded. Choose an input template before saving.',
     'simulation2.parameters.saving': 'Saving...',
     'simulation2.parameters.save': 'Save parameters',
-    'simulation2.parameters.compositionSumError': 'The sum of solute compositions must be less than 1.',
-    'simulation2.parameters.compositionLiteralError': 'Enter each composition as a weight fraction from 0 to 1 or an explicit percent value.',
-    'simulation2.parameters.saveBlockedTemplate': 'Choose an input template before saving parameters.',
-    'simulation2.parameters.saveBlockedRunning': 'Parameters cannot be changed while the current job is running.',
+    'simulation2.parameters.savedAsNewDraft': 'Parameters were saved to a new simulation draft. The existing job continues unchanged.',
     'simulation2.parameters.runReady': 'Parameters are ready to run.',
     'simulation2.parameters.runBlocked': 'Simulation cannot run yet.',
     'simulation2.parameters.runBlockedUnsaved': 'Save your parameter changes before running the simulation.',
@@ -468,8 +466,7 @@ const translations: Record<Language, Record<string, string>> = {
     'simulation2.parameters.runBlockedPending': 'Wait for the current request to finish before running the simulation.',
     'simulation2.parameters.runBlockedActive': 'Wait for the current job to finish before starting another job.',
     'simulation2.parameters.runBlockedCompleted': 'Run starts another job with this simulation\'s stored parameter snapshot.',
-    'simulation2.parameters.saveBlockedPending': 'Wait for the current operation to finish before saving parameters.',
-    'simulation2.runReview.sessionSimulationMismatch': 'The open chat session is not linked to this simulation. Refresh the workbench before creating a job.',
+    'simulation2.parameters.saveBlockedLocked': 'Parameter saving is temporarily unavailable while the previous submission is being reconciled.',
     'simulation2.parameters.runBlockedFailed': 'Resolve the reported simulation error, then review and save the parameters before retrying.',
     'simulation2.parameters.runBlockedCancelled': 'Review and save the parameters before starting a cancelled simulation again.',
     'simulation2.parameters.runBlockedValidation': 'Review the validation details below and save valid parameter values.',
@@ -508,13 +505,20 @@ const translations: Record<Language, Record<string, string>> = {
     'simulation2.visualization.loadingFirstTimestep': 'Loading the first timestep',
     'simulation2.visualization.availabilityError': 'Could not check visualization availability',
     'simulation2.visualization.noCompletedResult': 'No completed result is available to open visualization',
-    'simulation2.visualization.preparationLoading': 'Loading result data',
+    'simulation2.visualization.preparationCreating': 'Creating visualization session',
+    'simulation2.visualization.preparationInitializing': 'Preparing visualization server',
+    'simulation2.visualization.preparationRetrying': 'Connection interrupted. Checking again',
     'simulation2.visualization.preparationReady': 'Visualization ready',
+    'simulation2.visualization.preparationUncertain': 'Creation result needs confirmation',
     'simulation2.visualization.preparationFailed': 'Visualization preparation failed',
     'simulation2.visualization.preparationCancelled': 'Visualization preparation cancelled',
-    'simulation2.visualization.cancelPreparation': 'Cancel loading',
-    'simulation2.visualization.cancelled': 'Visualization loading was cancelled.',
-    'simulation2.job.monitorRestored': 'Resumed polling the running job.',
+    'simulation2.visualization.preparationAttempt': 'Readiness checks:',
+    'simulation2.visualization.cancelPreparation': 'Cancel preparation',
+    'simulation2.visualization.cancelled': 'Visualization preparation was cancelled.',
+    'simulation2.visualization.reconnectUncertain': 'Confirm the existing session before reconnecting',
+    'simulation2.visualization.reconnectAction': 'Check and reconnect',
+    'simulation2.visualization.uncertainDescription': 'The create response was not received. Reconnect explicitly so the backend can reuse an existing mapping without a blind retry.',
+    'simulation2.job.monitorRestored': 'Reconnected to the running job.',
     'simulation2.open': 'Open',
     'simulation2.close': 'Close',
     'simulation2.visualization.emptyTitle': 'No visualizable result is selected.',
@@ -646,20 +650,15 @@ const translations: Record<Language, Record<string, string>> = {
     'simulation2.chat.messageInputLabel': 'Simulation request message',
     'simulation2.chat.inputPlaceholder': 'Enter the alloy and conditions to simulate (e.g. equiaxed solidification of Al-Si 7% alloy)',
     'simulation2.chat.sendMessage': 'Send message',
-    'simulation2.chat.assistantPending': 'The chatbot is preparing a response.',
-    'simulation2.chat.assistantStatusPending': 'Response pending',
-    'simulation2.chat.assistantStatusCompleted': 'Response completed',
-    'simulation2.chat.assistantStatusFailed': 'Response failed',
     'simulation2.chat.unsavedParametersHint': 'Save or discard the parameter changes before sending a message so the LLM cannot overwrite them.',
     'simulation2.chat.deliverySending': 'Sending…',
     'simulation2.chat.deliverySent': 'Sent',
     'simulation2.chat.deliveryFailed': 'Delivery could not be confirmed.',
     'simulation2.chat.deliveryFailedHint': 'Restore the draft and check the session history before sending it again to avoid a duplicate request.',
-    'simulation2.chat.responseProcessingFailed': 'The message was sent, but the chatbot could not generate a response.',
-    'simulation2.chat.assistantResponseMissing': 'The message was sent, but the chatbot response is unavailable. Refresh and check again.',
-    'simulation2.chat.responseProcessingTimedOut': 'The response wait time expired. Sending a new message will let the server clean up the stalled request.',
     'simulation2.chat.restoreDraft': 'Restore draft',
     'simulation2.chat.jobProgress': 'Job progress',
+    'pfm.action.bug_report': 'Bug report',
+    'pfm.action.open_bug_report_form': 'Open bug report Google Form in a new tab',
 
     'members.header.title': 'Our Team',
     'members.header.desc': 'Meet the talented researchers advancing computational materials science',
@@ -705,7 +704,7 @@ const translations: Record<Language, Record<string, string>> = {
     'contact.form.send': 'Send Message',
     'contact.form.sending': 'Sending...',
     'contact.success': 'Message sent successfully!',
-    'contact.fail': 'The message could not be sent. Your input is still here; please try again shortly.',
+    'contact.fail': 'Failed to send message:',
     'contact.addr.dept': 'School of Materials Science & Engineering',
     'contact.addr.building': 'Kookmin University Engineering building Room 443',
     'contact.addr.street': '77 Jeongneung-ro, Seongbuk-gu, Seoul, 02707, Korea',
@@ -770,7 +769,6 @@ const translations: Record<Language, Record<string, string>> = {
     'nav.research.biodegradable': '생분해성 합금',
     'nav.simulation.tools': 'PFM Tools',
     'nav.simulation.chat': 'PFM AI 채팅',
-    'nav.simulation.cluster': 'CMSL Cluster',
     'nav.login': '로그인',
     'nav.mobile.navigation': '내비게이션',
     'language.current.en': 'EN',
@@ -811,6 +809,11 @@ const translations: Record<Language, Record<string, string>> = {
     'admin.cancelJob.descriptionSuffix': '취소 후에도 백엔드가 일부 결과를 동기화할 수 있습니다.',
     'admin.cancelJob.keepRunning': '계속 실행',
     'admin.cancelJob.confirm': '작업 취소',
+    'admin.closeVisualization.title': '시각화 세션을 종료할까요?',
+    'admin.closeVisualization.descriptionPrefix': '다음 시각화 세션을 종료합니다:',
+    'admin.closeVisualization.descriptionSuffix': '운영 검토가 끝난 뒤 upstream 리소스를 해제할 때 사용하세요.',
+    'admin.closeVisualization.keepSession': '세션 유지',
+    'admin.closeVisualization.confirm': '세션 종료',
 
     // Node monitoring
     'nodeMonitoring.title': '노드 모니터링',
@@ -849,7 +852,7 @@ const translations: Record<Language, Record<string, string>> = {
     'simulation2.status.queued': '시뮬레이션 대기 중...',
     'simulation2.status.running': '시뮬레이션 실행 중...',
     'simulation2.status.completed': '시뮬레이션 완료',
-    'simulation2.status.visualizing': '결과 데이터 불러오는 중...',
+    'simulation2.status.visualizing': '시각화 세션 생성 중...',
     'simulation2.status.ready': '시각화 준비 완료',
     'simulation2.status.failed': '오류 발생',
     'simulation2.status.cancelled': '취소됨',
@@ -918,13 +921,12 @@ const translations: Record<Language, Record<string, string>> = {
     'simulation2.jobLog.title': '랩서버 로그',
     'simulation2.jobLog.noJob': '선택된 작업 없음',
     'simulation2.jobLog.noJobDescription': '현재 시뮬레이션에 실행 작업이 생성되면 랩서버 로그를 확인할 수 있습니다.',
-    'simulation2.jobLog.refreshDescription': '작업을 선택하면 랩서버 로그를 자동으로 불러옵니다.',
-    'simulation2.jobLog.retry': '다시 시도',
+    'simulation2.jobLog.refreshDescription': '워크벤치 새로고침 버튼을 눌러 랩서버 로그를 불러오세요.',
     'simulation2.jobLog.loading': '랩서버 로그를 불러오는 중입니다...',
     'simulation2.jobLog.loadFailed': '랩서버 로그를 불러오지 못했습니다',
-    'simulation2.jobLog.notFound': '첫 번째 랩서버 로그 구간이 아직 생성되지 않았습니다.',
-    'simulation2.jobLog.stale': '랩서버가 복구되는 동안 마지막으로 정상 조회된 로그를 표시합니다.',
-    'simulation2.jobLog.currentSection': '현재 로그 구간',
+    'simulation2.jobLog.readFailed': '랩서버가 로그 파일을 읽지 못했습니다',
+    'simulation2.jobLog.notFound': '이 작업의 로그 파일이 랩서버에 아직 생성되지 않았습니다.',
+    'simulation2.jobLog.latest': '최근',
     'simulation2.jobLog.total': '전체',
     'simulation2.jobLog.linesUnit': '줄',
     'simulation2.jobLog.content': '랩서버 로그 내용',
@@ -933,8 +935,6 @@ const translations: Record<Language, Record<string, string>> = {
     'simulation2.context.status': '상태',
     'simulation2.context.simulation': '시뮬레이션',
     'simulation2.context.job': '작업',
-    'simulation2.context.showInformation': '정보 보기',
-    'simulation2.context.hideInformation': '정보 숨기기',
     'simulation2.context.progress': '실험 진행 과정',
     'simulation2.context.recentEvents': '최근 실행 이벤트',
     'simulation2.context.parameterReview': '파라미터 검토 필요',
@@ -1184,10 +1184,7 @@ const translations: Record<Language, Record<string, string>> = {
     'simulation2.parameters.inputFileImportedNeedsTemplate': 'AA_PFM_input.txt 값을 불러왔습니다. 저장하기 전에 입력 템플릿을 선택하세요.',
     'simulation2.parameters.saving': '저장 중...',
     'simulation2.parameters.save': '파라미터 저장',
-    'simulation2.parameters.compositionSumError': '첨가 원소 조성의 합은 1보다 작아야 합니다.',
-    'simulation2.parameters.compositionLiteralError': '조성은 0 이상 1 미만의 중량 분율 또는 % 값으로 입력하세요.',
-    'simulation2.parameters.saveBlockedTemplate': '파라미터를 저장하기 전에 입력 템플릿을 선택하세요.',
-    'simulation2.parameters.saveBlockedRunning': '현재 Job이 실행 중인 동안에는 파라미터를 변경할 수 없습니다.',
+    'simulation2.parameters.savedAsNewDraft': '파라미터를 새 시뮬레이션 초안에 저장했습니다. 기존 Job은 변경 없이 계속 실행됩니다.',
     'simulation2.parameters.runReady': '시뮬레이션을 실행할 준비가 되었습니다.',
     'simulation2.parameters.runBlocked': '아직 시뮬레이션을 실행할 수 없습니다.',
     'simulation2.parameters.runBlockedUnsaved': '시뮬레이션을 실행하기 전에 변경한 파라미터를 저장하세요.',
@@ -1196,8 +1193,7 @@ const translations: Record<Language, Record<string, string>> = {
     'simulation2.parameters.runBlockedPending': '현재 요청이 끝난 뒤 시뮬레이션을 실행하세요.',
     'simulation2.parameters.runBlockedActive': '현재 작업이 종료된 뒤 새 작업을 시작할 수 있습니다.',
     'simulation2.parameters.runBlockedCompleted': '실행을 누르면 이 시뮬레이션의 저장된 파라미터로 새 작업을 시작합니다.',
-    'simulation2.parameters.saveBlockedPending': '현재 작업이 끝난 뒤 파라미터를 저장해주세요.',
-    'simulation2.runReview.sessionSimulationMismatch': '현재 채팅 세션과 시뮬레이션 연결이 일치하지 않습니다. 워크벤치를 새로고침한 뒤 Job을 생성해주세요.',
+    'simulation2.parameters.saveBlockedLocked': '이전 제출 결과를 확인하는 동안에는 파라미터를 저장할 수 없습니다.',
     'simulation2.parameters.runBlockedFailed': '표시된 시뮬레이션 오류를 해결하고 파라미터를 검토·저장한 뒤 다시 시도하세요.',
     'simulation2.parameters.runBlockedCancelled': '취소된 시뮬레이션을 다시 시작하기 전에 파라미터를 검토하고 저장하세요.',
     'simulation2.parameters.runBlockedValidation': '아래 validation 상세를 확인하고 올바른 파라미터 값을 저장하세요.',
@@ -1236,13 +1232,20 @@ const translations: Record<Language, Record<string, string>> = {
     'simulation2.visualization.loadingFirstTimestep': '첫 타임스텝을 불러오는 중입니다',
     'simulation2.visualization.availabilityError': '시각화 가능 여부를 확인하지 못했습니다',
     'simulation2.visualization.noCompletedResult': '완료된 결과가 없어 시각화를 열 수 없습니다',
-    'simulation2.visualization.preparationLoading': '결과 데이터 불러오는 중',
+    'simulation2.visualization.preparationCreating': '시각화 세션 생성 중',
+    'simulation2.visualization.preparationInitializing': '시각화 서버 준비 중',
+    'simulation2.visualization.preparationRetrying': '연결이 지연되어 다시 확인 중',
     'simulation2.visualization.preparationReady': '시각화 준비 완료',
+    'simulation2.visualization.preparationUncertain': '생성 결과 확인 필요',
     'simulation2.visualization.preparationFailed': '시각화 준비 실패',
     'simulation2.visualization.preparationCancelled': '시각화 준비 취소됨',
-    'simulation2.visualization.cancelPreparation': '불러오기 취소',
-    'simulation2.visualization.cancelled': '시각화 데이터 불러오기를 취소했습니다.',
-    'simulation2.job.monitorRestored': '실행 중인 작업의 폴링을 다시 시작했습니다.',
+    'simulation2.visualization.preparationAttempt': '준비 확인 횟수:',
+    'simulation2.visualization.cancelPreparation': '준비 취소',
+    'simulation2.visualization.cancelled': '시각화 준비를 취소했습니다.',
+    'simulation2.visualization.reconnectUncertain': '기존 세션 확인 후 다시 연결',
+    'simulation2.visualization.reconnectAction': '확인 후 연결',
+    'simulation2.visualization.uncertainDescription': '생성 응답을 받지 못했습니다. 자동 재요청하지 않고 명시적으로 다시 연결하면 백엔드가 기존 매핑을 확인합니다.',
+    'simulation2.job.monitorRestored': '실행 중인 작업에 다시 연결했습니다.',
     'simulation2.open': '열기',
     'simulation2.close': '닫기',
     'simulation2.visualization.emptyTitle': '시각화할 결과가 선택되지 않았습니다.',
@@ -1374,20 +1377,15 @@ const translations: Record<Language, Record<string, string>> = {
     'simulation2.chat.messageInputLabel': '시뮬레이션 요청 메시지',
     'simulation2.chat.inputPlaceholder': '시뮬레이션할 합금과 조건을 입력하세요 (예: Al-Si 7% 합금 등축정 응고)',
     'simulation2.chat.sendMessage': '메시지 전송',
-    'simulation2.chat.assistantPending': '챗봇이 답변을 준비중입니다.',
-    'simulation2.chat.assistantStatusPending': '답변 처리 중',
-    'simulation2.chat.assistantStatusCompleted': '답변 완료',
-    'simulation2.chat.assistantStatusFailed': '답변 처리 실패',
     'simulation2.chat.unsavedParametersHint': 'LLM이 수정 내용을 덮어쓰지 않도록 파라미터 변경을 저장하거나 취소한 뒤 메시지를 전송하세요.',
     'simulation2.chat.deliverySending': '전송 중…',
     'simulation2.chat.deliverySent': '전송됨',
     'simulation2.chat.deliveryFailed': '메시지 전달 여부를 확인할 수 없습니다.',
     'simulation2.chat.deliveryFailedHint': '중복 요청을 피하려면 초안을 복원한 뒤 세션 기록을 확인하고 다시 전송하세요.',
-    'simulation2.chat.responseProcessingFailed': '메시지는 전송되었지만 챗봇이 답변을 생성하지 못했습니다.',
-    'simulation2.chat.assistantResponseMissing': '메시지는 전송되었지만 챗봇 답변을 확인할 수 없습니다. 새로고침 후 다시 확인해 주세요.',
-    'simulation2.chat.responseProcessingTimedOut': '답변 대기 시간이 만료되었습니다. 새 메시지를 보내면 서버가 중단된 요청을 정리합니다.',
     'simulation2.chat.restoreDraft': '초안 복원',
     'simulation2.chat.jobProgress': '작업 진행률',
+    'pfm.action.bug_report': '버그 리포트',
+    'pfm.action.open_bug_report_form': '새 탭에서 버그 리포트 Google Form 열기',
 
     'members.header.title': '연구원 소개',
     'members.header.desc': '계산 재료 과학 연구를 선도하는 연구원들을 소개합니다.',
@@ -1433,7 +1431,7 @@ const translations: Record<Language, Record<string, string>> = {
     'contact.form.send': '전송하기',
     'contact.form.sending': '전송 중...',
     'contact.success': '메시지가 성공적으로 전송되었습니다!',
-    'contact.fail': '메시지를 전송하지 못했습니다. 입력 내용은 유지되었습니다. 잠시 후 다시 시도해 주세요.',
+    'contact.fail': '전송 실패:',
 
     'contact.addr.dept': '국민대학교 신소재공학부',
     'contact.addr.building': '공학관 443호',
@@ -1487,31 +1485,15 @@ const defaultLanguageContext: LanguageContextType = {
   t: (key: string) => translations.en[key] ?? key,
 };
 
-const LANGUAGE_STORAGE_KEY = 'app-language';
-
-function readStoredLanguage(): Language | null {
-  try {
-    const saved = window.localStorage.getItem(LANGUAGE_STORAGE_KEY);
-    return saved === 'en' || saved === 'ko' ? saved : null;
-  } catch {
-    return null;
-  }
-}
-
-function persistLanguage(language: Language): void {
-  try {
-    window.localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
-  } catch {
-    // The in-memory preference remains usable when browser storage is unavailable.
-  }
-}
-
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const [language, setLanguage] = useState<Language>('en');
 
   useEffect(() => {
-    const saved = readStoredLanguage();
-    if (saved) setLanguage(saved);
+    // 클라이언트에서만 localStorage 접근
+    const saved = localStorage.getItem('app-language');
+    if (saved === 'en' || saved === 'ko') {
+      setLanguage(saved);
+    }
   }, []);
 
   useEffect(() => {
@@ -1520,7 +1502,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
 
   const setLanguageValue = useCallback((lang: Language) => {
     setLanguage(lang);
-    persistLanguage(lang);
+    localStorage.setItem('app-language', lang);
   }, []);
 
   const toggleLanguage = useCallback(() => {

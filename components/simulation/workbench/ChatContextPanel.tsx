@@ -11,9 +11,9 @@ import {
   StopCircle,
 } from 'lucide-react';
 
+import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
-import { ContextInformationDisclosure } from './ContextInformationDisclosure';
 import { VisualizationRequestButton } from './VisualizationRequestButton';
 import type { JobEvent } from '@/lib/api/sharedTypes';
 import { AA_PFM_INPUT_FILENAME } from '@/lib/api/simulations';
@@ -26,6 +26,7 @@ interface ChatContextPanelProps {
   inputFileContent: string | null;
   isWorkflowPending: boolean;
   showRunProgress: boolean;
+  workflowError: unknown | null;
   canStopJob: boolean;
   isStopJobDisabled: boolean;
   stopJobButtonTitle: string;
@@ -180,6 +181,7 @@ export function ChatContextPanel({
   inputFileContent,
   isWorkflowPending,
   showRunProgress,
+  workflowError,
   canStopJob,
   isStopJobDisabled,
   stopJobButtonTitle,
@@ -203,37 +205,45 @@ export function ChatContextPanel({
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-auto bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#0f172a)]">
-      <ContextInformationDisclosure
-        className="border-b border-[var(--pfm-border,#e2e8f0)] px-4 py-3"
-        heading={<h2 className="text-base font-semibold tracking-tight">{t('simulation2.context.title')}</h2>}
-      >
-        <dl className="space-y-3 rounded-[var(--pfm-radius-panel,0.75rem)] bg-[var(--pfm-surface-subtle,#f8fafc)] p-3 text-xs">
-          <div className="min-w-0">
-            <dt className="whitespace-nowrap text-[var(--pfm-text-muted,#64748b)]">
-              {t('simulation2.context.simulation')}
-            </dt>
-            <dd className="mt-1 min-w-0 truncate font-mono" title={simulationId ?? '-'}>
-              {simulationId ?? '-'}
-            </dd>
-          </div>
-          <div className="min-w-0">
-            <dt className="whitespace-nowrap text-[var(--pfm-text-muted,#64748b)]">
-              {t('simulation2.context.job')}
-            </dt>
-            <dd className="mt-1 min-w-0 truncate font-mono" title={jobId ?? '-'}>
-              {jobId ?? '-'}
-            </dd>
-          </div>
-        </dl>
-      </ContextInformationDisclosure>
+      <div className="border-b border-[var(--pfm-border,#e2e8f0)] px-4 py-3">
+        <h2 className="text-base font-semibold tracking-tight">{t('simulation2.context.title')}</h2>
+        <p className="mt-0.5 text-xs text-[var(--pfm-text-muted,#64748b)]">
+          {t('simulation2.context.simulation')}
+        </p>
+      </div>
 
       <div className="space-y-4 p-4">
+        <section className="space-y-2" aria-label={t('simulation2.context.title')}>
+          <dl className="space-y-3 rounded-[var(--pfm-radius-panel,0.75rem)] bg-[var(--pfm-surface-subtle,#f8fafc)] p-3 text-xs">
+            <div className="min-w-0">
+              <dt className="whitespace-nowrap text-[var(--pfm-text-muted,#64748b)]">
+                {t('simulation2.context.simulation')}
+              </dt>
+              <dd className="mt-1 min-w-0 truncate font-mono" title={simulationId ?? '-'}>
+                {simulationId ?? '-'}
+              </dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="whitespace-nowrap text-[var(--pfm-text-muted,#64748b)]">
+                {t('simulation2.context.job')}
+              </dt>
+              <dd className="mt-1 min-w-0 truncate font-mono" title={jobId ?? '-'}>
+                {jobId ?? '-'}
+              </dd>
+            </div>
+          </dl>
+        </section>
+
         <RunProgressPanel
           statusLabel={statusLabel}
           events={events}
           isWorkflowPending={isWorkflowPending}
           showRunProgress={showRunProgress}
         />
+
+        {workflowError && (
+          <ApiErrorNotice error={workflowError} showDetails compact />
+        )}
 
         <InputFilePreviewPanel inputFileContent={inputFileContent} />
 

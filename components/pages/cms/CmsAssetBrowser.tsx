@@ -21,16 +21,6 @@ import {
 
 import { CmsImage } from '@/components/cms/CmsImage';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -48,13 +38,12 @@ import {
   UpdateCmsAssetRequestDto,
   buildCmsQueryKeys,
   collectAllCmsAssets,
+  deleteCmsAsset,
   importCmsAsset,
   updateCmsAsset,
   uploadCmsAsset,
 } from '@/lib/api/cms';
 import { getErrorMessage, resolveCmsAssetContentUrl, resolveCmsAssetUrl } from '@/lib/cmsUtils';
-import { getCompleteCollectionQueryOptions } from '@/lib/queryPolicies';
-import { useCmsAssetDelete } from '@/components/pages/cms/useCmsAssetDelete';
 
 export type CmsAssetBrowserMode = 'manage' | 'select';
 export type CmsAssetKind = 'any' | 'image';
@@ -385,33 +374,18 @@ export function CmsAssetBrowser({
   const [uploadDialogExpandedFolderPaths, setUploadDialogExpandedFolderPaths] = useState<Set<string>>(
     () => new Set([ROOT_FOLDER]),
   );
-  const handleAssetDeleteStart = useCallback(() => setPartialUploadError(''), []);
-  const handleAssetDeleted = useCallback((assetId: number) => {
-    setSelectedAssetId(previousAssetId => previousAssetId === assetId ? null : previousAssetId);
-  }, []);
-  const {
-    close: closeDeleteConfirmation,
-    confirm: confirmDeleteAsset,
-    errorMessage: deleteError,
-    isPending: deleteIsPending,
-    open: openDeleteConfirmation,
-    target: deleteTarget,
-  } = useCmsAssetDelete({
-    onDeleteStart: handleAssetDeleteStart,
-    onDeleted: handleAssetDeleted,
-  });
   const contentTypePrefix = assetKind === 'image' ? 'image/' : undefined;
   const assetQueryParams = useMemo(() => ({
     search: searchTerm || undefined,
     contentTypePrefix,
   }), [contentTypePrefix, searchTerm]);
-  const assetsQueryKey = buildCmsQueryKeys.allAssets(assetQueryParams);
 
   const assetsQuery = useQuery({
-    queryKey: assetsQueryKey,
+    queryKey: buildCmsQueryKeys.allAssets(assetQueryParams),
     queryFn: ({ signal }) => collectAllCmsAssets(assetQueryParams, signal),
     retry: false,
-    ...getCompleteCollectionQueryOptions(queryClient.getQueryState(assetsQueryKey)?.error),
+    staleTime: 0,
+    refetchOnWindowFocus: true,
   });
 
   const uploadMutation = useMutation<CmsUploadMutationResult, unknown, CmsUploadMutationVariables>({
@@ -478,6 +452,21 @@ export function CmsAssetBrowser({
       await queryClient.invalidateQueries({ queryKey: buildCmsQueryKeys.assetsRoot() });
       setSelectedAssetId(asset.assetId);
       setImportSourcePath('');
+    },
+  });
+
+  const deleteMutation = useMutation({
+    onMutate: () => setPartialUploadError(''),
+    mutationFn: deleteCmsAsset,
+    onSuccess: async (_result, assetId) => {
+      const numericAssetId = Number(assetId);
+      queryClient.removeQueries({ queryKey: buildCmsQueryKeys.asset(assetId), exact: true });
+      queryClient.setQueriesData<CmsAssetDto[]>(
+        { queryKey: buildCmsQueryKeys.assetsListRoot() },
+        (current) => current?.filter(asset => asset.assetId !== numericAssetId),
+      );
+      setSelectedAssetId((previousAssetId) => previousAssetId === numericAssetId ? null : previousAssetId);
+      await queryClient.invalidateQueries({ queryKey: buildCmsQueryKeys.assetsRoot() });
     },
   });
 
@@ -658,6 +647,7 @@ export function CmsAssetBrowser({
 
   const uploadError = uploadMutation.error ? getErrorMessage(uploadMutation.error) : '';
   const importError = importMutation.error ? getErrorMessage(importMutation.error) : '';
+  const deleteError = deleteMutation.error ? getErrorMessage(deleteMutation.error) : '';
   const updateError = updateMutation.error ? getErrorMessage(updateMutation.error) : '';
   const listError = assetsQuery.error ? getErrorMessage(assetsQuery.error) : '';
   const selectedAssetDirectoryPath = selectedAsset ? getAssetDirectoryPath(selectedAsset) : ROOT_FOLDER;
@@ -866,67 +856,6 @@ export function CmsAssetBrowser({
         </DialogContent>
       </Dialog>
 
-      <AlertDialog
-        open={deleteTarget !== null}
-        onOpenChange={(open) => {
-          if (!open) closeDeleteConfirmation();
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>CMS 자산을 영구 삭제할까요?</AlertDialogTitle>
-            <AlertDialogDescription>
-              삭제하면 CMS 자산 정보와 저장된 파일 본문이 함께 제거되며 복구할 수 없습니다.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-
-          {deleteTarget && (
-            <dl className="space-y-2 rounded-md border bg-muted/30 p-3 text-sm">
-              <div className="grid grid-cols-[72px_minmax(0,1fr)] gap-2">
-                <dt className="text-muted-foreground">파일명</dt>
-                <dd className="break-all font-medium">{deleteTarget.fileName}</dd>
-              </div>
-              <div className="grid grid-cols-[72px_minmax(0,1fr)] gap-2">
-                <dt className="text-muted-foreground">경로</dt>
-                <dd className="break-all">/{getAssetDisplayPath(deleteTarget)}</dd>
-              </div>
-              <div className="grid grid-cols-[72px_minmax(0,1fr)] gap-2">
-                <dt className="text-muted-foreground">Asset ID</dt>
-                <dd>#{deleteTarget.assetId}</dd>
-              </div>
-            </dl>
-          )}
-
-          {deleteError && (
-            <Alert variant="destructive">
-              <AlertTitle>CMS 자산 삭제 실패</AlertTitle>
-              <AlertDescription>{deleteError}</AlertDescription>
-            </Alert>
-          )}
-
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={deleteIsPending}>
-              취소
-            </AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              disabled={!deleteTarget || deleteIsPending}
-              onClick={(event) => {
-                event.preventDefault();
-                confirmDeleteAsset();
-              }}
-            >
-              {deleteIsPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              {deleteIsPending
-                ? '삭제 중...'
-                : deleteError
-                  ? '삭제 다시 시도'
-                  : '영구 삭제'}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
       <div className="grid gap-4 lg:min-h-[560px] lg:grid-cols-[220px_minmax(0,1fr)_360px]">
         <div className="rounded-md border">
           <div className="border-b px-3 py-2 text-sm font-medium">폴더</div>
@@ -1066,10 +995,10 @@ export function CmsAssetBrowser({
                     <Button
                       type="button"
                       variant="destructive"
-                      disabled={!selectedAsset || deleteIsPending || updateMutation.isPending}
-                      onClick={() => selectedAsset && openDeleteConfirmation(selectedAsset)}
+                      disabled={!selectedAsset || deleteMutation.isPending || updateMutation.isPending}
+                      onClick={() => selectedAsset && deleteMutation.mutate(selectedAsset.assetId)}
                     >
-                      {deleteIsPending ? (
+                      {deleteMutation.isPending ? (
                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                       ) : (
                         <Trash2 className="mr-2 h-4 w-4" />

@@ -49,7 +49,7 @@ export function MembersPage() {
   };
 
   const getPositionColor = (position: string) => {
-    if (position.includes('Emeritus Professor') || position.includes('Research Professor')) return 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900 dark:text-indigo-300';
+    if (position.includes('Research Professor')) return 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900 dark:text-indigo-300';
     if (position.includes('Postdoctoral')) return 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-300';
     if (position.includes('Ph.D.')) return 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-300';
     if (position.includes('M.S.')) return 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300';
@@ -57,7 +57,6 @@ export function MembersPage() {
   };
 
   const groupedMembers = {
-    'Emeritus Professor': members.filter(m => m.position === 'Emeritus Professor'),
     'Research Professor': members.filter(m => m.position === 'Research Professor'),
     'Postdoctoral Researcher': members.filter(m => m.position === 'Postdoctoral Researcher'),
     'Ph.D. Student': members.filter(m => m.position === 'Ph.D. Student'),
@@ -66,7 +65,6 @@ export function MembersPage() {
   };
 
   const memberGroups = [
-    { title: 'Emeritus Professors', members: groupedMembers['Emeritus Professor'] },
     { title: 'Research Professors', members: groupedMembers['Research Professor'] },
     { title: 'Postdoctoral Researchers', members: groupedMembers['Postdoctoral Researcher'] },
     { title: 'Ph.D. Students', members: groupedMembers['Ph.D. Student'] },
