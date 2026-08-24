@@ -9,6 +9,8 @@ export type ApiErrorCode =
   | 'UPSTREAM_LAB_ERROR'
   | 'UPSTREAM_REQUEST_ERROR'
   | 'AUTHENTICATED_ACCOUNT_NOT_IN_REQUEST_CONTEXT'
+  | 'CMS_PAGINATION_INCOMPLETE'
+  | 'FEEDBACK_PAGINATION_INCOMPLETE'
   | 'UNKNOWN_ERROR'
   | 'CONFIGURATION_ERROR';
 
@@ -59,7 +61,7 @@ export interface NormalizedApiError {
   rawDetails: Record<string, unknown> | null;
 }
 
-const ERROR_TITLES: Record<string, string> = {
+const ERROR_TITLES: Record<string, string> & Record<ApiErrorCode, string> = {
   UNAUTHORIZED: '세션이 만료되었습니다',
   AUTHENTICATED_ACCOUNT_NOT_IN_REQUEST_CONTEXT: '세션이 만료되었습니다',
   FORBIDDEN: '접근 권한이 없습니다',
@@ -77,6 +79,8 @@ const ERROR_TITLES: Record<string, string> = {
   CONFIGURATION_ERROR: '환경 설정이 필요합니다',
   UNKNOWN_ERROR: '요청을 처리하지 못했습니다',
   HISTORICAL_INPUT_TEMPLATE_UNSUPPORTED: '지원하지 않는 계산 case입니다',
+  CMS_PAGINATION_INCOMPLETE: 'CMS 데이터를 완전히 불러오지 못했습니다',
+  FEEDBACK_PAGINATION_INCOMPLETE: 'Feedback 데이터를 완전히 불러오지 못했습니다',
 };
 
 const DIAGNOSTIC_LABELS: Record<string, string> = {
@@ -92,7 +96,6 @@ const DIAGNOSTIC_LABELS: Record<string, string> = {
   failureCategory: 'Failure category',
   actionGuide: 'Action guide',
   source: 'Source',
-  closeCode: 'WebSocket close code',
 };
 
 const DIAGNOSTIC_KEYS = Object.keys(DIAGNOSTIC_LABELS);

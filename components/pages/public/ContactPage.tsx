@@ -8,31 +8,18 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { ScrollAnimation } from '@/components/public-site/ScrollAnimation';
 import { MapPin, Mail, Phone } from 'lucide-react';
-import emailjs from '@emailjs/browser';
 import { useLanguage } from '@/components/providers/LanguageProvider'; // 1. Import
-import { getRequiredPublicEnv } from '@/lib/env';
+import { sendContactEmail } from '@/lib/contactEmailClient';
 import styles from './ContactPage/ContactPage.module.css';
 
 type ContactField = 'from_name' | 'from_email' | 'subject' | 'message';
 
 const CONTACT_FIELDS: ContactField[] = ['from_name', 'from_email', 'subject', 'message'];
 
-const emailJsServiceId = getRequiredPublicEnv(
-  'NEXT_PUBLIC_EMAILJS_SERVICE_ID',
-  process.env.NEXT_PUBLIC_EMAILJS_SERVICE_ID,
-);
-const emailJsTemplateId = getRequiredPublicEnv(
-  'NEXT_PUBLIC_EMAILJS_TEMPLATE_ID',
-  process.env.NEXT_PUBLIC_EMAILJS_TEMPLATE_ID,
-);
-const emailJsPublicKey = getRequiredPublicEnv(
-  'NEXT_PUBLIC_EMAILJS_PUBLIC_KEY',
-  process.env.NEXT_PUBLIC_EMAILJS_PUBLIC_KEY,
-);
-
 export function ContactPage() {
   const { t, language } = useLanguage(); // 2. Hook 사용
   const form = useRef<HTMLFormElement>(null);
+  const sendInFlightRef = useRef(false);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [messageTone, setMessageTone] = useState<'success' | 'error' | null>(null);
@@ -47,8 +34,10 @@ export function ContactPage() {
     });
   };
 
-  const sendEmail = (e: React.FormEvent) => {
+  const sendEmail = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (sendInFlightRef.current) return;
+
     setMessage('');
     setMessageTone(null);
 
@@ -83,26 +72,22 @@ export function ContactPage() {
     }
 
     setFieldErrors({});
+    sendInFlightRef.current = true;
     setLoading(true);
 
-    if (form.current) {
-      emailjs.sendForm(
-        emailJsServiceId,
-        emailJsTemplateId,
-        form.current,
-        emailJsPublicKey
-      )
-      .then(() => {
-          setMessage(t('contact.success')); // 3. 번역 적용
-          setMessageTone('success');
-          form.current?.reset();
-      }, (error) => {
-          setMessage(`${t('contact.fail')} ${error.text}`); // 3. 번역 적용
-          setMessageTone('error');
-      })
-      .finally(() => {
-          setLoading(false);
-      });
+    try {
+      await sendContactEmail(formElement);
+      setMessage(t('contact.success'));
+      setMessageTone('success');
+      if (form.current === formElement) formElement.reset();
+    } catch {
+      // The adapter deliberately hides provider/internal error details. Keep
+      // the user's input and expose only localized recovery guidance.
+      setMessage(t('contact.fail'));
+      setMessageTone('error');
+    } finally {
+      sendInFlightRef.current = false;
+      setLoading(false);
     }
   };
 

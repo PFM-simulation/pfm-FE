@@ -92,13 +92,13 @@
 | `components/cms/` | CMS asset 표현 | `CmsImage.tsx` |
 | `components/pages/public/` | 공개 route 화면 | Home, People, Research, Contact |
 | `components/pages/board/` | CMS board 목록/상세/편집과 guard | Notice, Gallery, `CmsAdminRouteGuard.tsx` |
-| `components/pages/cms/` | CMS page/record/asset 편집기 | edit forms, asset picker/browser |
-| `components/pages/auth/` | PFM 로그인 화면과 redirect 계산 | `LoginPage.tsx`, `postLoginRedirect.ts` |
-| `components/pages/admin/` | 통합 admin page와 panel | `AdminPage3.tsx`, `adminVisualizationSessionPanel.tsx`, URL state, query/mutation panels |
+| `components/pages/cms/` | CMS page/record/asset 편집기와 asset 삭제 lifecycle | edit forms, asset picker/browser, `useCmsAssetDelete.ts` |
+| `components/pages/auth/` | PFM 로그인 화면과 이메일 인증 lifecycle | `LoginPage.tsx`, `useEmailVerificationFlow.ts` |
+| `components/pages/admin/` | 통합 admin page와 panel, resource mutation lifecycle | `AdminPage3.tsx`, Result metadata/direct VTK panel, URL state, `useAdminInputPreview.ts`, `useCmsRecordDelete.ts` |
 | `components/node-monitoring/` | Lab node 상태 표현 | monitoring panel/query panel |
-| `components/pages/simulation/` | simulation route-level 화면 | `Simulation2Page.tsx`, experiments, feedback |
+| `components/pages/simulation/` | simulation route-level 화면과 workbench feature 상태 조정 | `Simulation2Page.tsx`, chat/message hook, historical input hook, experiment dashboard data hook, feedback |
 | `components/simulation/sessions/` | chat/simulation 목록과 persisted draft | session/list hooks, Zustand stores |
-| `components/simulation/workbench/` | 3-column workbench shell/context | layout, sidebar, tabs, context panels, Job 로그 조회 hook |
+| `components/simulation/workbench/` | 3-column workbench shell/context | layout, sidebar, tabs, context panels, `ContextInformationDisclosure.tsx`, Job 로그 조회 hook |
 | `components/simulation/results/` | 결과 목록/탐색 orchestration | result explorer와 query hook |
 | `components/simulation/viewer/` | VTK 데이터/cache/render/control | `VtkResultViewer.tsx`, cache/data source, analysis |
 | `components/reactbits/` | 시각 효과 component | blur, gradient, tilt, background effects |
@@ -114,30 +114,34 @@
 | `hooks/useNodeMonitoringQueries.ts` | node count/CPU TanStack Query |
 | `hooks/use-mobile.ts` | responsive breakpoint |
 | `hooks/use-prefers-reduced-motion.ts` | motion preference |
-| `components/simulation/sessions/usePfmDraftStore.ts` | session-scoped chat/file/uncertain-create draft |
+| `components/simulation/sessions/usePfmDraftStore.ts` | session-scoped chat/file/uncertain Job-create draft |
 | `components/simulation/sessions/usePfmParameterDraftStore.ts` | local persisted manual parameter draft |
-| `components/pages/simulation/simulation2/useJobMonitorSession.ts` | generation-scoped HTTP polling Job monitor lifecycle |
-| `components/pages/simulation/simulation2/useVisualizationSession.ts` | 병행 visualization operation/session identity, 3초 readiness polling, 전경 UI state와 cleanup owner |
-| `components/simulation/workbench/useJobLog.ts` | 결과 sidebar Job 로그의 5초 순차 polling과 request cancellation |
-| `components/simulation/viewer/useVtkTimestepCache.ts` | timestep window, load/prefetch, memory state |
+| `components/pages/simulation/simulation2/useJobMonitorSession.ts` | generation-scoped 3초 HTTP events/detail polling과 terminal convergence lifecycle |
+| `components/pages/simulation/simulation2/useHistoricalJobInputSelection.ts` | dialog open generation에 귀속된 과거 Job 목록·미리보기·import lifecycle |
+| `components/pages/simulation/experiments/useExperimentDashboardData.ts` | Experiment 목록과 detail/Job/Feedback enrichment query 조립 |
+| `components/simulation/workbench/useJobLog.ts` | 결과 sidebar Job 로그의 서버 지정 간격 순차 polling과 request/timer cancellation |
+| `components/simulation/results/useResultExplorerData.ts` | Result detail/field/file 조회와 Result 귀속 파일 다운로드 상태 |
+| `components/simulation/viewer/useVtkTimestepCache.ts` | timestep window, active Job 10초 metadata polling, load/prefetch와 memory state |
 
 ## API와 Infrastructure modules
 
 | Path | 소유 계약 |
 | --- | --- |
 | `lib/apiClient.ts` | base URL, auth fetch, refresh, common errors/retry |
-| `lib/auth.ts`, `lib/authTokenStorage.ts` | auth DTO/use case와 token storage adapter |
-| `lib/api/http.ts` | query/path encoding, binary download, WebSocket URL |
+| `lib/auth.ts`, `lib/authTokenStorage.ts`, `lib/authRedirect.ts` | auth DTO/use case, token storage, 안전한 내부 redirect adapter |
+| `lib/api/http.ts` | query/path encoding과 binary download |
+| `lib/api/accountTypes.ts` | auth/admin이 공유하는 사용자 role/status DTO enum |
 | `lib/api/admin.ts` | admin/system/account/user aggregate adapter |
 | `lib/api/chatSessions.ts` | chat session/message/feedback adapter |
 | `lib/api/cms.ts` | public/admin CMS page, record, asset adapter |
+| `lib/api/cmsStableTraversal.ts` | CMS 전체 목록의 page shape/unique ID 검증, first-page confirmation과 제한된 consistency 재순회 |
 | `lib/api/feedbackForms.ts` | feedback form/column/row adapter |
 | `lib/api/jobs.ts` | Job submit/read/cancel/events/Lab log adapter |
 | `lib/api/simulations.ts` | simulation/template/dictionary/TDB adapter |
-| `lib/api/results.ts` | result/field/timestep/file adapter |
+| `lib/contactEmailClient.ts` | 공개 문의 form의 EmailJS SDK client와 실패 매핑 |
+| `lib/queryPolicies.ts` | bounded 전체 목록 query의 focus/reconnect/remount 자동 재순회 차단 정책 |
+| `lib/api/results.ts` | result detail/field/file/timestep/content/download adapter와 direct VTK HTTP 경계 |
 | `lib/api/resultDerivedOutputs.ts` | 전기화학 전위 파생 분석 adapter (`dohyen` wire contract) |
-| `lib/api/visualizations.ts` | visualization session/control/export adapter |
-| `lib/api/visualizationSessionRegistry.ts` | logout 전 모든 mounted visualization owner의 cleanup을 조율하는 비영속 registry |
 | `lib/api/nodeMonitoring.ts` | node count/CPU DTO adapter |
 | `lib/api/phaseCalculator.ts` | frontend phase calculator DTO/ordering |
 | `lib/api/health.ts` | Lab health response validator |
@@ -156,10 +160,6 @@
 | `phase-calculator/README.md` | standalone 실행 설명 |
 
 실제 `/simulation2` 가능한 상 계산은 backend TDB capabilities/preview를 입력으로 받아야 하며, `phase-calculator/data/`를 frontend API의 source of truth로 사용하지 않는다.
-
-## QA
-
-QA는 사람이 직접 수행한다. 저장소에는 자동 QA 전용 route, script, 설정 또는 산출물 디렉토리를 두지 않는다.
 
 ## 파일 추가/이동 시 갱신 규칙
 

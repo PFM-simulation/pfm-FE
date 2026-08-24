@@ -1,13 +1,16 @@
 .parameterContainer {
   container: parameters / inline-size;
+  min-height: 100%;
 }
 
 .catalogParameterGrid {
   grid-template-columns: minmax(0, 1fr);
 }
 
-.parameterCategoryTrigger svg {
-  transition-property: transform;
+.parameterBody {
+  width: 100%;
+  min-width: 0;
+  padding: clamp(0.75rem, 2vw, 2rem);
 }
 
 .periodicTableScroller {
@@ -81,9 +84,9 @@
   background: color-mix(in srgb, #ec4899 8%, var(--pfm-surface, #fff));
 }
 
-.periodicElementSelected {
-  border-color: var(--pfm-primary, #07539a) !important;
-  background: var(--pfm-primary, #07539a) !important;
+.periodicElement.periodicElementSelected {
+  border-color: var(--pfm-primary, #07539a);
+  background: var(--pfm-primary, #07539a);
   color: #fff;
   box-shadow: 0 0 0 1px var(--pfm-primary, #07539a);
 }
@@ -104,23 +107,12 @@
 }
 
 @container parameters (min-width: 36rem) {
-  .twoColumnGrid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .catalogParameterGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .parameterCategoryItem > div[data-state],
-  .parameterCategoryTrigger,
-  .parameterCategoryTrigger svg {
-    animation: none !important;
-    transition: none !important;
-  }
-
   .periodicElement {
     transition: none !important;
   }

@@ -953,6 +953,8 @@ Error:
 
 ## GET /api/v1/chat-sessions/{sessionId}/messages
 
+공통 FastAPI/OpenAPI schema는 `ChatMessageItemResponseDto`이며 생성된 전체 계약은 `docs/api/openapi.json`에서 확인한다.
+
 설명:
 대화 세션 메시지 목록을 조회한다.
 
@@ -974,6 +976,7 @@ Response `200 OK`:
       "messageId": "message-uuid",
       "role": "user",
       "content": "cooling rate is 100",
+      "status": "pending",
       "createdAt": "2026-04-01T00:00:00Z"
     }
   ]
@@ -984,6 +987,7 @@ Response Fields:
 - `items[].messageId`: 메시지 UUID
 - `items[].role`: 메시지 역할
 - `items[].content`: 메시지 본문
+- `items[].status`: 필수 메시지 처리 상태. `pending`, `completed`, `failed` 중 하나이며 `null`, 빈 문자열과 그 외 값은 허용하지 않는다.
 - `items[].createdAt`: 메시지 생성 시각
 
 현재 구현 규칙:
@@ -1003,7 +1007,7 @@ Error:
 ## POST /api/v1/chat-sessions/{sessionId}/messages
 
 설명:
-사용자 메시지를 저장하고, 연결 시뮬레이션이 없으면 자동으로 초안을 보장한 뒤 LLM 보조 응답 생성을 시도한다.
+사용자 메시지와 내구성 있는 처리 작업을 저장하고 즉시 수락 응답을 반환한다. LLM 보조 응답과 시뮬레이션 초안 갱신은 별도 chat worker가 처리한다.
 
 Request Path:
 - `sessionId` (`string`, required): 대화 세션 UUID
@@ -1014,7 +1018,7 @@ Request Query:
 Request Body:
 - `content` (`string`, required, 1자 이상): 사용자 메시지 본문
 
-Response `201 Created`:
+Response `202 Accepted`:
 
 ```json
 {
@@ -1022,12 +1026,30 @@ Response `201 Created`:
     "messageId": "user-message-uuid",
     "role": "user",
     "content": "cooling rate is 100",
+    "status": "pending",
+    "createdAt": "2026-04-01T00:00:00Z"
+  },
+  "assistantMessage": null,
+  "simulationDraft": null
+}
+```
+
+같은 `clientMessageId`의 이미 완료된 요청을 다시 조회한 멱등 응답 예시:
+
+```json
+{
+  "userMessage": {
+    "messageId": "user-message-uuid",
+    "role": "user",
+    "content": "cooling rate is 100",
+    "status": "completed",
     "createdAt": "2026-04-01T00:00:00Z"
   },
   "assistantMessage": {
     "messageId": "assistant-message-uuid",
     "role": "assistant",
     "content": "파라미터 생성 결과를 시뮬레이션 초안에 반영하지 못했습니다. 응답에 저장 가능한 파라미터 값이 없어 아직 시뮬레이션은 준비되지 않았습니다. 합금 조성, 상, 격자, 냉각 속도 정보를 다시 확인해주세요.",
+    "status": "completed",
     "createdAt": "2026-04-01T00:00:01Z"
   },
   "simulationDraft": {
@@ -1047,11 +1069,13 @@ Response Fields:
 - `userMessage.messageId`: 저장된 사용자 메시지 UUID
 - `userMessage.role`: 항상 `user`
 - `userMessage.content`: 사용자 메시지 본문
+- `userMessage.status`: 필수 처리 상태. 신규 수락 응답은 `pending`, 종결된 멱등 응답은 `completed` 또는 `failed`
 - `userMessage.createdAt`: 저장 시각
-- `assistantMessage`: 보조 응답 메시지 객체 또는 `null`
+- `assistantMessage`: 필수이지만 nullable인 `ChatMessage | null`. 필드 자체를 생략하지 않는다.
 - `assistantMessage.messageId`: 보조 응답 메시지 UUID
 - `assistantMessage.role`: 항상 `assistant`
 - `assistantMessage.content`: 보조 응답 본문
+- `assistantMessage.status`: 객체인 경우 필수이며 정상 저장된 응답은 `completed`
 - `assistantMessage.createdAt`: 보조 응답 저장 시각
 - `simulationDraft.simulationId`: 세션에 연결된 시뮬레이션 UUID
 - `simulationDraft.status`: 연결된 시뮬레이션 상태
@@ -1066,6 +1090,13 @@ Response Fields:
 - `simulationDraft.draftUpdateFailureReason`: 초안 반영이 차단되거나 write가 불필요한 경우의 사유. 예: `missing_current_param`, `empty_current_param`, `simulation_not_editable`, `canonical_contract_downgrade`, `unchanged_parameter_echo`
 
 현재 구현 규칙:
+- API 요청 트랜잭션은 같은 세션 행을 잠근 뒤 사용자 메시지를 `pending`으로 저장하고 `chat_message_processing_jobs` outbox 작업을 함께 저장한다. 둘 중 하나라도 실패하면 모두 rollback한다.
+- 신규 POST는 LLM proxy를 호출하지 않고 `userMessage.status=pending`, `assistantMessage=null`, `simulationDraft=null`을 즉시 반환한다.
+- 별도 chat worker는 `FOR UPDATE SKIP LOCKED`로 outbox 작업을 점유하고 LLM proxy `/llm-api/v1/check-param`을 호출한다. 프로세스가 중단되면 lease가 만료된 작업을 다른 worker가 재점유한다.
+- assistant 메시지 저장과 같은 user message row의 `completed` 전환은 한 DB 트랜잭션에서 수행한다. 새 user message row를 만들지 않는다.
+- LLM 처리 또는 최종 저장이 실패하고 재시도 한도를 소진하면 같은 user message row와 outbox 작업을 한 트랜잭션에서 `failed`로 종결한다.
+- `pending -> completed|failed`만 허용하며 terminal message를 다시 pending으로 되돌리지 않는다.
+- 프런트엔드는 `GET /api/v1/chat-sessions/{sessionId}/messages`에서 DB에 저장된 상태를 조회하며 LLM proxy나 worker를 직접 폴링하지 않는다.
 - 같은 세션에 LLM 응답 처리 중인 사용자 메시지가 있으면 새 LLM 요청을 시작하지 않고 `409 CONFLICT` 를 반환한다. 단, 처리 중 상태가 10분 이상 지속된 메시지는 실패 상태로 정리하고 다음 요청을 허용한다.
 - 먼저 사용자 메시지를 저장한 뒤 LLM 응답 생성을 시도한다. assistant 응답 본문이 비어 있거나 응답 저장에 실패한 메시지는 이후 LLM 대화 이력에서 제외한다.
 - 세션에 연결된 시뮬레이션이 없으면 세션 제목 기준 `draft` 시뮬레이션을 생성한다.
@@ -1090,7 +1121,7 @@ Response Fields:
 - LLM proxy 호출 실패 시에는 `PFM_LOCAL_PARAMETER_VALIDATION_ENABLED=true` 일 때 로컬 검증 메시지와 로컬 `missingFields` 를 보조 응답으로 만들며 초안 갱신은 수행하지 않는다. `false` 이면 로컬 `canRun` 은 `null`, `missingFields` 는 빈 목록으로 반환하고 요청 파라미터를 그대로 보조 응답에 포함하되 내부 실패 모델로 표시해 초안 갱신을 차단한다.
 
 Status Code:
-- `201`: 메시지 저장 성공. canonical downgrade 차단과 동일 snapshot echo는 시뮬레이션 no-write여도 메시지 응답은 성공한다.
+- `202`: 메시지와 비동기 처리 작업 저장 성공. 같은 `clientMessageId`의 terminal 멱등 응답도 같은 status code를 사용한다.
 - `401`: 인증 실패
 - `403`: 접근 권한 없음
 - `404`: 세션 없음
@@ -3198,77 +3229,91 @@ Error:
 ## GET /api/v1/jobs/{jobId}/log
 
 설명:
-본인이 소유한 실행 작업에 연결된 Lab 시뮬레이션 로그의 최근 tail을 조회한다. API 서버의 public Job UUID를 저장된 `(ownerAccountId, labJobId)`에 매핑하므로 클라이언트는 Lab 사용자 UUID나 Lab `simulation_id`를 직접 전달하지 않는다.
+본인이 소유한 실행 작업에 연결된 Lab `simulation.log`의 현재 section snapshot을 조회한다. 같은 URL을 반복 호출하면 API 서버가 저장한 opaque cursor로 Lab 변경 이벤트를 polling한다. API 서버의 public Job UUID를 저장된 `(ownerAccountId, labJobId)`에 매핑하므로 클라이언트는 Lab 사용자 UUID, Lab `simulation_id`, cursor를 직접 전달하지 않는다.
 
 Request Path:
 - `jobId` (`string`, required): API 서버 실행 작업 UUID
 
 Request Query:
-- `lines` (`integer`, optional, default `100`, minimum `1`): 반환할 최근 로그 라인 수
+- 없음
 
 Request Body:
 - 없음
 
-Response `200 OK` - 정상 로그:
+Response `200 OK` - 현재 section:
 
 ```json
 {
   "jobId": "job-uuid",
-  "log": "line1\nline2",
-  "totalLines": 200,
+  "sectionId": "byte-1280",
+  "section": 0,
+  "log": "iteration 41\niteration 42",
+  "totalLines": 2,
+  "complete": false,
+  "revision": 1328,
+  "hasMore": false,
+  "polling": true,
+  "pollAfterMilliseconds": 2000,
+  "stale": false,
   "message": null,
   "error": null
 }
 ```
 
-Response `200 OK` - 로그 파일 없음:
+Response `200 OK` - 첫 section 생성 대기 또는 일시 오류 시 마지막 snapshot:
 
 ```json
 {
   "jobId": "job-uuid",
+  "sectionId": null,
+  "section": null,
   "log": "",
-  "totalLines": null,
-  "message": "No log file found",
+  "totalLines": 0,
+  "complete": false,
+  "revision": 0,
+  "hasMore": false,
+  "polling": true,
+  "pollAfterMilliseconds": 2000,
+  "stale": true,
+  "message": "아직 조회 가능한 simulation.log section이 없습니다.",
   "error": null
-}
-```
-
-Response `200 OK` - Lab 파일 읽기 실패 variant:
-
-```json
-{
-  "jobId": "job-uuid",
-  "log": "",
-  "totalLines": null,
-  "message": null,
-  "error": "sanitized read error"
 }
 ```
 
 Response Fields:
 - `jobId`: API 서버 실행 작업 UUID
-- `log`: 요청한 최근 로그 원문. 로그 파일 없음 또는 Lab 파일 읽기 실패 variant에서는 빈 문자열
-- `totalLines`: 전체 로그 라인 수. 정상 variant에서 0 이상의 정수이며 그 밖의 variant에서는 `null`
-- `message`: 로그 파일 없음 안내. 해당 variant가 아니면 `null`
-- `error`: Lab이 HTTP `200`으로 반환한 파일 읽기 실패 설명을 정제한 값. 해당 variant가 아니면 `null`
+- `sectionId`: 현재 Lab section 식별자. 첫 section 전에는 `null`
+- `section`: API 서버가 추적하는 현재 section 순번. 첫 section 전에는 `null`
+- `log`: 현재 section의 누적 원문. `append.content`의 newline을 제거하거나 다시 만들지 않는다.
+- `totalLines`: 현재 section 전체 라인 수
+- `complete`: 현재 section 종료 여부
+- `revision`: 현재 section revision
+- `hasMore`: 이 응답을 만들 때 저장된 즉시 처리 backlog 여부. API 서버는 정상적으로 public 응답 전에 backlog를 drain하므로 보통 `false`
+- `polling`: terminal Job의 final drain이 끝나지 않아 후속 polling이 필요한지 여부
+- `pollAfterMilliseconds`: 클라이언트가 같은 public URL을 다시 호출하기 전 권장 지연. 즉시 backlog 또는 cursor 복구 시 `0`, 기본 `2000`, retry backoff 시 최대 `30000`
+- `stale`: 일시적인 Lab 오류 또는 cursor 복구 때문에 마지막 성공 snapshot을 반환했는지 여부
+- `message`: 첫 section 생성 대기 안내. 그 밖에는 `null`
+- `error`: 기존 응답 shape 호환 필드이며 현재 section polling 정상 응답에서는 `null`
 
 현재 구현 규칙:
 - `WorkbenchAccessService`로 Job 존재와 소유권을 먼저 검증하고 저장된 `ownerAccountId`를 Lab `user_uuid`, `labJobId`를 Lab `simulation_id`로 사용한다.
-- Lab 호출은 `GET https://lab.cmsl-kookmin.com/api/v1/users/{ownerAccountId}/simulations/{labJobId}/log?lines={lines}`이며 Gateway API Key와 request correlation header를 공통 Lab 연동 계층에서 전달한다.
-- 조회는 공통 Lab read 정책의 300초 timeout과 제한된 재시도를 사용한다. 로그 본문은 운영 로그의 응답 요약에 포함하지 않고 `total_lines`만 기록한다.
-- Lab 응답은 정확히 `(log, total_lines)`, `(log="", message)`, `(log="", error)` 중 하나여야 한다. 임의 필드, 음수/비정수 `total_lines`, 빈 message/error 또는 variant 혼합은 계약 오류로 거부한다.
-- public 응답은 Lab `user_uuid`, Lab `simulation_id`와 임의 upstream 필드를 포함하지 않는다. `message`와 `error`는 credential·내부 경로 노출 방지를 위해 정제한다. 사용자가 요청한 실제 `log` 본문은 변형하지 않는다.
-- 이 조회는 DB 상태, 실행 상태, 결과 metadata와 Lab 파일을 변경하지 않는다.
+- 최초 또는 cursor 제거 뒤 Lab 호출은 `GET https://lab.cmsl-kookmin.com/api/v1/users/{ownerAccountId}/simulations/{labJobId}/log?section=0`, 이후에는 `GET .../log?cursor={URL_ENCODED_CURSOR}`다. Gateway API Key와 request correlation header를 전달하고 timeout은 30초다.
+- Bootstrap 응답은 `section_id`, `section`, `log`, `total_lines`, `complete`, `revision`, non-empty `cursor`, `has_more` exact shape만 허용한다. Cursor 응답은 `events`, nullable `next_cursor`, `reset`, `has_more` exact shape이며 event type은 `append`, `complete`, `section`만 허용한다.
+- Event는 배열 순서대로 적용한다. 모든 event와 section 상태를 적용한 뒤 같은 DB transaction이 성공해야 `next_cursor`가 저장된다. `events=[]`도 cursor를 저장하며 실패하면 이전 cursor와 snapshot을 유지한다.
+- `reset=true`는 cache를 비우고 뒤따르는 `section` event snapshot으로 재구성한다. `next_cursor=null`은 cursor를 제거하고 현재 drain을 끝내므로 다음 public 요청은 `section=0`으로 bootstrap한다.
+- 기본 polling 간격은 2초다. `has_more=true`는 즉시 drain하고 연속 8개 cursor 응답마다 event loop에 양보한다. 동일 process 요청은 `(ownerAccountId, labJobId)` singleflight task를 공유하며 여러 worker/pod는 같은 키의 MySQL advisory lock을 사용한다.
+- Job이 `completed`, `failed`, `cancelled`이면 마지막 cursor backlog를 `has_more=false`까지 처리한 뒤 `polling=false`로 저장한다.
+- Lab `404` section 미생성, `500`, `503`과 retryable transport 오류는 cursor를 유지하고 2초부터 최대 30초까지 지수 backoff한다. Invalid cursor `422`는 cursor를 제거한다. Lab `401`, simulation `404`, cursor 외 `422`, strict 응답 계약 위반은 자동 반복하지 않는다.
+- public 응답과 운영 로그에는 Lab cursor를 포함하지 않는다. 이 기능은 WebSocket을 사용하지 않고, 실행 상태·결과 metadata·Lab 파일을 변경하지 않는다.
 
 Status Code:
-- `200`: 정상 로그, 로그 파일 없음 또는 Lab 파일 읽기 실패 variant 조회 성공
+- `200`: 현재 snapshot, 첫 section 대기 또는 일시 오류의 마지막 snapshot 조회 성공
 - `401`: 인증 실패
 - `403`: 실행 작업 접근 권한 없음
 - `404`: API 서버 Job이 없거나 연결된 Lab simulation을 찾을 수 없음
 - `409`: Job에 `labJobId`가 없음
-- `422`: `lines`가 정수가 아니거나 1 미만
-- `502`: Lab 비재시도 오류 또는 응답 계약 불일치
-- `503`: 재시도 가능한 Lab 연결/timeout 실패
+- `502`: Lab 인증 오류, cursor 외 `422`, 비재시도 오류 또는 strict 응답 계약 불일치
+- `503`: 다른 worker의 첫 polling이 분산 lock 안에서 처리 중이나 아직 저장 snapshot이 없음
 
 Error:
 - `UNAUTHORIZED`: 인증 실패
@@ -3276,8 +3321,9 @@ Error:
 - `NOT_FOUND`: API 서버 실행 작업 없음
 - `SIMULATION_LOG_NOT_FOUND`: 연결된 Lab simulation 없음
 - `LAB_JOB_ID_REQUIRED`: Lab 작업 식별자 없음
-- `SIMULATION_LOG_UPSTREAM_ERROR`: Lab 비재시도 오류 또는 응답 계약 불일치
-- `SIMULATION_LOG_UPSTREAM_UNAVAILABLE`: 재시도 가능한 Lab 연결/timeout 실패
+- `SIMULATION_LOG_UPSTREAM_AUTHENTICATION_ERROR`: Lab Gateway API Key 인증 실패
+- `SIMULATION_LOG_UPSTREAM_ERROR`: cursor 외 `422`, Lab 비재시도 오류 또는 응답 계약 불일치
+- `SIMULATION_LOG_POLLING_BUSY`: 분산 singleflight 대기 뒤 아직 저장된 snapshot이 없음
 
 ## POST /api/v1/jobs/{jobId}/cancel
 
@@ -3638,8 +3684,8 @@ Response Fields:
 - `summary.currentTemperature`: 실행 중 현재 온도, 없으면 `null`.
 - `summary.solidFraction`: 실행 중 고상 비율, 없으면 `null`.
 - `summary.walltime`: 실행이 사용한 누적 wallclock 초, 없으면 `null`.
-- `summary.logExcerpt`: 표준 로그 tail 텍스트(최대 200줄), 없으면 `null`.
-- `summary.logTotalLines`: 표준 로그 전체 라인 수, 없으면 `null`.
+- `summary.logExcerpt`: 조회 시점의 현재 `simulation.log` section snapshot(최대 512 KiB 원본 분할), 없으면 `null`.
+- `summary.logTotalLines`: 위 현재 section의 라인 수, 없으면 `null`.
 - `summary.basicExcerpt`: BASIC.DAT tail 텍스트, 없으면 `null`.
 - `summary.basicTotalLines`: BASIC.DAT 전체 라인 수, 없으면 `null`.
 - `summary.fileCatalogMode`: 파일 카탈로그 노출 모드. 현재 항상 `live` 이며, 이는 결과 detail 응답에서는 출력 파일 목록을 같이 내려주지 않고 필드 파일 목록 API 호출 시점에 lab 서버에서 라이브로 가져온다는 의미다. (백엔드는 출력 파일 메타데이터를 DB 에 보관하지 않는다.)
@@ -3989,6 +4035,8 @@ Response Headers:
 
 현재 구현 규칙:
 - API 서버는 각 프론트 요청마다 대응하는 Lab 청크 하나만 조회하고 반환한다.
+- 같은 사용자·Lab job·일반 output field·timestep의 Lab 청크 요청은 API 프로세스당 최대 2개, 모든 일반/Dohyen 청크 합계는 프로세스당 최대 8개만 동시에 실행한다. 대기 중인 API 요청은 아직 Lab/Cloudflare 요청을 만들지 않는다.
+- permit은 한 청크의 내부 HTTP 재시도와 backoff가 모두 끝날 때까지 유지된다. 제한은 process-local이므로 여러 worker/pod에서는 `설정값 × worker 수 × pod 수`로 실제 상한이 증가한다.
 - 청크 본문을 UTF-8로 decode하거나 PVTR/VTR 파일로 분리하지 않으며, 다른 청크와 합치지 않는다.
 - `application/octet-stream`, non-empty body, `X-Content-Version`, `X-Chunk-Number`, `X-Total-Chunks`, `Content-Range`를 검증한 뒤 원본 상태와 메타데이터를 전달한다.
 - manifest 이후 파일이 변경되어 Lab이 `409`를 반환하면 프론트는 기존 청크를 폐기하고 manifest부터 다시 조회한다.
@@ -4229,6 +4277,8 @@ Response Headers:
 현재 구현 규칙:
 - API 서버는 Lab Gateway `GET /api/v1/pfm/users/{user_uuid}/simulations/{lab_job_id}/derived-outputs/dohyen/{output_timestep}/content/{chunk_number}?content_version={content_version}`를 호출한다.
 - 각 프론트 요청마다 대응하는 Lab 청크 하나만 조회하고 원본 bytes와 필수 네 응답 헤더를 전달한다.
+- 같은 사용자·Lab job·Dohyen output timestep의 Lab 청크 요청은 API 프로세스당 최대 2개다. 일반 output 청크와 함께 프로세스 전체 최대 8개 제한을 공유하며, permit 대기 중에는 Lab/Cloudflare 요청을 만들지 않는다.
+- permit은 해당 청크의 내부 HTTP 재시도와 backoff까지 포함한다. 제한은 process-local이므로 다중 worker/pod의 전역 상한을 보장하지 않는다.
 - 프론트가 같은 version의 청크를 순서대로 연결하고 manifest의 `files[].offsetBytes/sizeBytes` 범위로 PVTR/VTR을 복원한다.
 - Lab이 snapshot 변경 `409`를 반환하면 프론트는 기존 청크를 폐기하고 Dohyen manifest부터 다시 조회한다.
 - 네 청크 헤더는 CORS 응답에 expose된다.
@@ -4278,7 +4328,7 @@ Response `200 OK`:
 - `fileId` 를 디코딩해 (`INPUT`/`OUTPUT`/`LOG`/`METADATA`, 필드명, 타임스텝, 파일명) 을 복원한다. 디코딩에 실패하면 404 를 반환한다.
 - INPUT 타입은 연결된 `simulation_jobs`의 제출 시점 Lab request snapshot(`input_content` 또는 `input_path`)을 우선 응답한다. 마이그레이션 이전 job처럼 snapshot이 없으면 시뮬레이션 엔터티의 `input_preview_content` 또는 `latest_input_path`를 legacy fallback으로 응답한다. 신규 응답은 `lab-simulation-request.json`이며 실제 solver input 원문이 아니다.
 - OUTPUT 파일은 lab 서버의 download 엔드포인트를 프록시해 응답한다.
-- LOG 파일은 lab 서버 텍스트 엔드포인트(`/log`) 를 프록시한다.
+- LOG 파일은 Lab `/log?section=0`의 현재 section snapshot을 `simulation.log` attachment로 프록시한다. 과거 전체 section을 재조립한 파일이 아니다.
 - BASIC.DAT 는 lab 서버 텍스트 엔드포인트(`/basic`) 를 프록시한다.
 - 결과 파일 메타데이터를 DB 에 보관하지 않으므로 본 엔드포인트는 lab 서버 sync 를 수행하지 않는다.
 
