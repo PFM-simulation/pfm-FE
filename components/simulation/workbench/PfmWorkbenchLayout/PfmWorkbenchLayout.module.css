@@ -80,24 +80,6 @@
   overflow-wrap: anywhere;
 }
 
-.workspaceSubtitle {
-  display: inline-flex;
-  max-width: 100%;
-  min-height: 18px;
-  align-items: center;
-  overflow: hidden;
-  margin-top: 2px;
-  padding: 1px 6px;
-  border: 1px solid var(--pfm-border, #d9e2ec);
-  border-radius: 999px;
-  color: var(--pfm-text-muted, #5d6b7c);
-  background: var(--pfm-surface-inset, #eef3f8);
-  font-size: var(--pfm-font-size-xs, 12px);
-  line-height: 1.25;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .toolbarCluster {
   display: flex;
   min-width: 0;
@@ -430,10 +412,6 @@
     font-size: var(--pfm-font-size-md, 14px);
   }
 
-  .workspaceSubtitle {
-    max-width: 6rem;
-  }
-
   .toolbarCluster {
     max-width: min(53vw, 200px);
   }
@@ -521,10 +499,6 @@
   .workspaceTitle {
     max-height: 2.5em;
     -webkit-line-clamp: 2;
-  }
-
-  .workspaceSubtitle {
-    max-width: 9rem;
   }
 
   .toolbarActions {

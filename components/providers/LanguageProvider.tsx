@@ -666,8 +666,6 @@ const translations: Record<Language, Record<string, string>> = {
     'simulation2.chat.responseProcessingTimedOut': 'The response wait time expired. Sending a new message will let the server clean up the stalled request.',
     'simulation2.chat.restoreDraft': 'Restore draft',
     'simulation2.chat.jobProgress': 'Job progress',
-    'pfm.action.bug_report': 'Bug report',
-    'pfm.action.open_bug_report_form': 'Open bug report Google Form in a new tab',
 
     'members.header.title': 'Our Team',
     'members.header.desc': 'Meet the talented researchers advancing computational materials science',
@@ -1402,8 +1400,6 @@ const translations: Record<Language, Record<string, string>> = {
     'simulation2.chat.responseProcessingTimedOut': '답변 대기 시간이 만료되었습니다. 새 메시지를 보내면 서버가 중단된 요청을 정리합니다.',
     'simulation2.chat.restoreDraft': '초안 복원',
     'simulation2.chat.jobProgress': '작업 진행률',
-    'pfm.action.bug_report': '버그 리포트',
-    'pfm.action.open_bug_report_form': '새 탭에서 버그 리포트 Google Form 열기',
 
     'members.header.title': '연구원 소개',
     'members.header.desc': '계산 재료 과학 연구를 선도하는 연구원들을 소개합니다.',

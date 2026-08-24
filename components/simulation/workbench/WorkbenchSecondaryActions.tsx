@@ -1,8 +1,6 @@
 'use client';
 
 import {
-  Bug,
-  ExternalLink,
   FileSpreadsheet,
   FlaskConical,
   MoreHorizontal,
@@ -17,10 +15,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import {
-  BugReportButton,
-} from './BugReportButton';
-import { BUG_REPORT_FORM_URL } from './bugReportLink';
 
 interface WorkbenchSecondaryActionsProps {
   onRefresh: () => void;
@@ -41,7 +35,6 @@ export function WorkbenchSecondaryActions({
     t('simulation2.toolbar.refresh'),
     ...(onOpenExperimentDashboard ? ['실험 대시보드'] : []),
     ...(onOpenFeedbackSheet ? ['Feedback sheet'] : []),
-    t('pfm.action.bug_report'),
   ].join(' / ');
 
   return (
@@ -85,7 +78,6 @@ export function WorkbenchSecondaryActions({
             Sheet
           </Button>
         )}
-        <BugReportButton className="h-9 shrink-0 rounded-[var(--pfm-radius-control,8px)] border-[var(--pfm-border,#d9e2ec)] px-2.5 text-xs text-[var(--pfm-text-muted,#5d6b7c)] [@media(pointer:coarse)]:h-11" />
       </div>
 
       <div className="sm:hidden [@media(max-width:932px)_and_(max-height:536px)]:block">
@@ -131,18 +123,6 @@ export function WorkbenchSecondaryActions({
                 Feedback sheet
               </DropdownMenuItem>
             )}
-            <DropdownMenuItem asChild>
-              <a
-                href={BUG_REPORT_FORM_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="min-h-11 gap-2 rounded-[var(--pfm-radius-control,8px)] text-sm"
-              >
-                <Bug className="h-4 w-4" />
-                {t('pfm.action.bug_report')}
-                <ExternalLink className="ml-auto h-3.5 w-3.5 text-[var(--pfm-text-muted,#5d6b7c)]" />
-              </a>
-            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
