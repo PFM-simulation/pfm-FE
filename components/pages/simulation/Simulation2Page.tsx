@@ -5583,7 +5583,6 @@ export function Simulation2Page({
   }, [runWorkbenchRefresh]);
 
   const chatPanelHeightClass = 'h-full min-h-0';
-  const statusLabel = workflow.currentStep || statusLabels[workflow.stage] || statusLabels.idle;
   const showRunProgress = workflow.stage === 'submitting'
     || workflow.stage === 'queued'
     || workflow.stage === 'running';
@@ -6024,7 +6023,6 @@ export function Simulation2Page({
     <VtkRequestCacheProvider maxContentBytes={VTK_SHARED_CONTENT_CACHE_MAX_BYTES}>
     <PfmWorkbenchLayout
       workspaceTitle={workflow.simulationTitle || t('simulation2.title')}
-      workspaceSubtitle={statusLabel}
       sidebarSelectionSignal={sidebarSelectionSignal}
       toolbarActions={(
         <>
