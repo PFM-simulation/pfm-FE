@@ -117,7 +117,7 @@
 | `components/simulation/sessions/usePfmDraftStore.ts` | session-scoped chat/file/uncertain Job-create draft |
 | `components/simulation/sessions/usePfmParameterDraftStore.ts` | local persisted manual parameter draft |
 | `components/pages/simulation/simulation2/useJobMonitorSession.ts` | generation-scoped 3초 HTTP events/detail polling과 terminal convergence lifecycle |
-| `components/simulation/workbench/useJobLog.ts` | 결과 sidebar Job 로그의 5초 순차 polling과 request cancellation |
+| `components/simulation/workbench/useJobLog.ts` | 결과 sidebar Job 로그의 서버 지정 간격 순차 polling과 request/timer cancellation |
 | `components/simulation/viewer/useVtkTimestepCache.ts` | timestep window, active Job 10초 metadata polling, load/prefetch와 memory state |
 
 ## API와 Infrastructure modules
@@ -127,6 +127,7 @@
 | `lib/apiClient.ts` | base URL, auth fetch, refresh, common errors/retry |
 | `lib/auth.ts`, `lib/authTokenStorage.ts` | auth DTO/use case와 token storage adapter |
 | `lib/api/http.ts` | query/path encoding과 binary download |
+| `lib/api/accountTypes.ts` | auth/admin이 공유하는 사용자 role/status DTO enum |
 | `lib/api/admin.ts` | admin/system/account/user aggregate adapter |
 | `lib/api/chatSessions.ts` | chat session/message/feedback adapter |
 | `lib/api/cms.ts` | public/admin CMS page, record, asset adapter |

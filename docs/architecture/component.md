@@ -96,8 +96,8 @@ Simulation2Page
 | `ChatContextPanel.tsx` | 우측 sidebar에서 simulation status/events/error, rendered `AA_PFM_input.TXT` 읽기 전용 미리보기와 진행 중 작업 중지·결과 action 표시. Simulation/Job ID는 기본적으로 숨기고 information toggle에서만 표시하며, Parameter 검토·수정과 새 simulation 실행 action은 소유하지 않음 |
 | `WorkbenchActionErrorPopup.tsx` | 파라미터 저장·실행을 포함한 workbench action 오류를 ContextPanel 밖의 viewport 우측 하단에 표시하고, 상세 원인과 접근 가능한 닫기 action을 제공. Runtime parameter literal은 표시하지 않음 |
 | `ResultContextPanel.tsx` | Result 탐색 sidebar에서 resource metadata, information toggle과 상태/필드 badge를 중복 표시하지 않고 결과 action만 표시 |
-| `JobLogContextPanel.tsx` | 결과 탭 우측 sidebar의 마지막에서 선택 Result Job ID, 최근 Lab 로그 100줄, 전체 줄 수와 로그 없음/읽기 실패/요청 오류 상태 표시 |
-| `useJobLog.ts` | workbench refresh 버튼으로 요청한 단일 Job 로그 조회와 대상 변경·화면 전환 시 request cancellation |
+| `JobLogContextPanel.tsx` | 결과 탭 우측 sidebar의 마지막에서 선택 Result Job의 현재 Lab 로그 section snapshot, 현재 줄 수, 첫 section 대기·stale snapshot·요청 오류 상태 표시 |
+| `useJobLog.ts` | 대상 Job의 로그를 즉시 읽고 응답의 `polling`/`pollAfterMilliseconds`에 따라 중첩 없이 순차 조회하며 대상 변경·화면 전환 시 request와 timer를 취소 |
 | `feedbackPromptDeferralStorage.ts` | `나중에`를 선택한 terminal Job ID를 현재 로그인 세션 식별자와 함께 browser storage에 기록하고 팝업 표시 전 조회하는 feature storage adapter |
 | `VisualizationContextPanel.tsx` | Result ID를 기본적으로 숨기고 information toggle에서만 표시하며, 선택 Result/field/timestep과 direct VTK metadata/content loading, empty/error와 명시적 재시도 표시 |
 | `ParametersWorkbenchView.tsx` | Parameters의 scrollable editor 본문과 고정 하단 action bar를 조립한다. 하단 bar는 파라미터 저장 버튼을 실행 버튼 바로 왼쪽에 배치하고 각 action의 disabled 사유를 연결해, 긴 parameter 목록의 scroll 위치와 무관하게 저장과 실행을 제공한다 |
@@ -150,7 +150,7 @@ Chat과 Parameters 화면은 별도의 고정 `max-width`나 외곽 card shell�
 | Source DTO | 변환 위치 | UI model/효과 |
 | --- | --- | --- |
 | FastAPI 422 detail | `lib/apiClient.ts` | `ApiError`의 validation fields |
-| Chat message history DTO | `lib/api/chatSessions.ts`, `chatMessageState.ts` | canonical processing `status`와 UI delivery/processing 상태. Legacy GET omission은 후속 row로 terminal이 증명된 turn에만 `completed`로 정규화하고 ambiguous trailing user, 명시적 invalid 값과 POST omission은 거부 |
+| Chat message history DTO | `lib/api/chatSessions.ts`, `chatMessageState.ts` | canonical processing `status`와 UI delivery/processing 상태. GET/POST 모두 필수 `status` 누락, 명시적 invalid 값과 미지원 enum을 계약 오류로 거부 |
 | Simulation detail | `lib/api/simulations.ts` | `parameters`가 object가 아니면 `{}`로 정규화 |
 | Simulation/Job status | `workflowMappers.ts` | `WorkflowStage` |
 | `AA_PFM_input.txt` conversion | `lib/api/simulations.ts`, `simulationParameterMappers.ts` | 변환 값에 선택 template 또는 live dictionary의 exact `actualInputName`을 결합한 editable draft; template/alloy/TDB/MPI는 별도 선택 |

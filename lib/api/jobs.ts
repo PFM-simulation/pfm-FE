@@ -124,21 +124,111 @@ export interface StopPendingJobResponse {
 
 export type CancelJobResponse = CancelledJobResponse | StopPendingJobResponse;
 
-export const DEFAULT_JOB_LOG_LINES = 100;
-
-export interface JobLogParams {
-  lines?: number;
-}
-
 export interface JobLogResponse {
   jobId: string;
+  sectionId: string | null;
+  section: number | null;
   log: string;
-  totalLines: number | null;
+  totalLines: number;
+  complete: boolean;
+  revision: number;
+  hasMore: boolean;
+  polling: boolean;
+  pollAfterMilliseconds: number;
+  stale: boolean;
   message: string | null;
-  error: string | null;
+  error: null;
 }
 
 export type JobReadRequestOptions = Partial<Pick<ApiRequestOptions, 'signal' | 'timeoutMs'>>;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isNonNegativeInteger(value: unknown): value is number {
+  return typeof value === 'number'
+    && Number.isSafeInteger(value)
+    && value >= 0;
+}
+
+function parseJobLogResponse(payload: unknown, expectedJobId: string): JobLogResponse {
+  if (!isRecord(payload)) {
+    throw new Error('Job log response must be an object.');
+  }
+
+  const {
+    jobId,
+    sectionId,
+    section,
+    log,
+    totalLines,
+    complete,
+    revision,
+    hasMore,
+    polling,
+    pollAfterMilliseconds,
+    stale,
+    message,
+    error,
+  } = payload;
+
+  if (jobId !== expectedJobId) {
+    throw new Error('Job log response jobId does not match the requested Job.');
+  }
+  if (sectionId !== null && (typeof sectionId !== 'string' || !sectionId.trim())) {
+    throw new Error('Job log response sectionId must be a non-empty string or null.');
+  }
+  if (section !== null && !isNonNegativeInteger(section)) {
+    throw new Error('Job log response section must be a non-negative integer or null.');
+  }
+  if (typeof log !== 'string') {
+    throw new Error('Job log response log must be a string.');
+  }
+  if (!isNonNegativeInteger(totalLines)) {
+    throw new Error('Job log response totalLines must be a non-negative integer.');
+  }
+  if (typeof complete !== 'boolean') {
+    throw new Error('Job log response complete must be a boolean.');
+  }
+  if (!isNonNegativeInteger(revision)) {
+    throw new Error('Job log response revision must be a non-negative integer.');
+  }
+  if (typeof hasMore !== 'boolean' || typeof polling !== 'boolean') {
+    throw new Error('Job log response polling state is invalid.');
+  }
+  if (
+    !isNonNegativeInteger(pollAfterMilliseconds)
+    || pollAfterMilliseconds > 30_000
+  ) {
+    throw new Error('Job log response pollAfterMilliseconds must be between 0 and 30000.');
+  }
+  if (typeof stale !== 'boolean') {
+    throw new Error('Job log response stale must be a boolean.');
+  }
+  if (message !== null && typeof message !== 'string') {
+    throw new Error('Job log response message must be a string or null.');
+  }
+  if (error !== null) {
+    throw new Error('Job log response error must be null.');
+  }
+
+  return {
+    jobId,
+    sectionId: sectionId as string | null,
+    section: section as number | null,
+    log,
+    totalLines,
+    complete,
+    revision,
+    hasMore,
+    polling,
+    pollAfterMilliseconds,
+    stale,
+    message: message as string | null,
+    error,
+  };
+}
 
 export function isTerminalJobStatus(status: JobStatus | null | undefined): boolean {
   return status === 'completed' || status === 'failed' || status === 'cancelled';
@@ -232,23 +322,15 @@ export function getJob(
     : apiRequest<JobDetail>(path);
 }
 
-/**
- * Reads the recent Lab log tail mapped by the public API Job UUID.
- * Lab owner/simulation identifiers remain behind the backend adapter boundary.
- */
+/** Reads the current Lab log section snapshot mapped by the public API Job UUID. */
 export function getJobLog(
   jobId: string,
-  params: JobLogParams = {},
-  requestOptions?: JobReadRequestOptions,
+  requestOptions: JobReadRequestOptions = {},
 ): Promise<JobLogResponse> {
-  const path = withQuery(
+  return apiRequest<unknown>(
     `/api/v1/jobs/${encodePathSegment(jobId)}/log`,
-    params,
-  );
-
-  return requestOptions
-    ? apiRequest<JobLogResponse>(path, requestOptions)
-    : apiRequest<JobLogResponse>(path);
+    requestOptions,
+  ).then(payload => parseJobLogResponse(payload, jobId));
 }
 
 export function cancelJob(jobId: string): Promise<CancelJobResponse> {
