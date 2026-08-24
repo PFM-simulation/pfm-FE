@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import {
   AlertTriangle,
@@ -11,7 +11,6 @@ import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   normalizeApiError,
   type ValidationErrorItem,
@@ -40,6 +39,11 @@ import {
 } from './parameterCategories';
 import type { WeightFractionValidationError } from './parameterNumericDraft';
 import { PeriodicTableCompositionEditor } from './PeriodicTableCompositionEditor';
+import {
+  getParameterSectionPanelId,
+  getParameterSectionTabId,
+  PARAMETER_INPUT_SETUP_SECTION_ID,
+} from './ParameterSectionTabs';
 import {
   PossiblePhasesPanel,
   type PossiblePhaseCalculationState,
@@ -105,9 +109,10 @@ function formatWarningValue(value: unknown): string {
 const CREATE_BLANK_TEMPLATE_VALUE = '__create-blank-template__';
 const IMPORT_HISTORICAL_TEMPLATE_VALUE = '__import-historical-template__';
 const PHASE_COUNT_INPUT_NAME = 'NPHAT';
-
 interface ParameterPanelProps {
   editableParams: EditableSimulationParameters;
+  activeParameterSectionId: string;
+  parameterSectionIdPrefix: string;
   /** Canonical inputName identity -> selected-case default value for null-row placeholders. */
   parameterDefaults?: Map<string, string | null> | null;
   inputTemplates: SimulationInputTemplateSummary[];
@@ -157,6 +162,8 @@ interface ParameterPanelProps {
 
 export function ParameterPanel({
   editableParams,
+  activeParameterSectionId,
+  parameterSectionIdPrefix,
   parameterDefaults = null,
   inputTemplates,
   templateDefaultTdbFile = null,
@@ -187,14 +194,9 @@ export function ParameterPanel({
   onParameterListValueChange,
 }: ParameterPanelProps) {
   const { language, t } = useOptionalLanguage();
-  const fieldIdPrefix = useId();
+  const fieldIdPrefix = parameterSectionIdPrefix;
   const inputPayloadFileRef = useRef<HTMLInputElement>(null);
-  const parameterCategoryScrollerRef = useRef<HTMLDivElement>(null);
   const lastAutoFocusedTemplateRef = useRef<string | null>(null);
-  const lastParameterCategoryTemplateRef = useRef<string | null>(null);
-  const activeParameterCategoryIdRef = useRef<string | null>(null);
-  const phaseCategoryTriggerRef = useRef<HTMLButtonElement>(null);
-  const shouldFocusPhaseCategoryTriggerRef = useRef(false);
   const phaseCalculationRequestRef = useRef(0);
   const listParameterNamesRef = useRef(new Set<string>());
   const activeListParameterNamesRef = useRef(new Set<string>());
@@ -202,9 +204,6 @@ export function ParameterPanel({
   const [phaseCalculation, setPhaseCalculation] = useState<PossiblePhaseCalculationState>({
     status: 'idle',
   });
-  const [selectedParameterCategoryId, setSelectedParameterCategoryId] = useState<string | null>(
-    null,
-  );
   const normalizedValidationError = validationErrorDetails
     ? normalizeApiError(validationErrorDetails)
     : null;
@@ -247,15 +246,9 @@ export function ParameterPanel({
       ),
     }))
     .filter(category => category.parameters.length > 0);
-  const firstParameterCategoryId = parameterGroups[0]?.id ?? null;
-  const firstInputParameterCategoryId = parameterGroups.find(category => (
-    category.parameters.some(({ originalIndex }) => originalIndex === 0)
-  ))?.id ?? null;
-  const isSelectedParameterCategoryAvailable = selectedParameterCategoryId !== null
-    && parameterGroups.some(category => category.id === selectedParameterCategoryId);
-  const activeParameterCategoryId = isSelectedParameterCategoryAvailable
-    ? selectedParameterCategoryId
-    : firstParameterCategoryId;
+  const activeParameterGroup = parameterGroups.find(
+    category => category.id === activeParameterSectionId,
+  ) ?? null;
   const templateLabel = language === 'ko' ? '입력 템플릿' : 'Input template';
   const alloyTypeLabel = language === 'ko' ? '합금 계열' : 'Alloy family';
   const templateChoiceHelpId = `${fieldIdPrefix}-template-choice-help`;
@@ -285,129 +278,11 @@ export function ParameterPanel({
   );
 
   useEffect(() => {
-    if (selectedParameterCategoryId === activeParameterCategoryId) return;
-    setSelectedParameterCategoryId(activeParameterCategoryId);
-  }, [activeParameterCategoryId, selectedParameterCategoryId]);
-
-  useEffect(() => {
-    const scroller = parameterCategoryScrollerRef.current;
-    if (!scroller) return;
-
-    const scrollCategoryTabsFromVerticalWheel = (event: WheelEvent) => {
-      if (
-        event.ctrlKey
-        || event.deltaY === 0
-        || Math.abs(event.deltaX) > Math.abs(event.deltaY)
-      ) {
-        return;
-      }
-
-      const maximumScrollLeft = scroller.scrollWidth - scroller.clientWidth;
-      if (maximumScrollLeft <= 0) return;
-
-      const horizontalDelta = event.deltaMode === WheelEvent.DOM_DELTA_LINE
-        ? event.deltaY * 16
-        : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
-          ? event.deltaY * scroller.clientWidth
-          : event.deltaY;
-      const currentScrollLeft = scroller.scrollLeft;
-      const canScrollInWheelDirection = horizontalDelta > 0
-        ? currentScrollLeft < maximumScrollLeft
-        : horizontalDelta < 0 && currentScrollLeft > 0;
-
-      // 경계에서는 기본 세로 스크롤을 유지해 페이지 이동을 불필요하게 가로막지 않는다.
-      if (!canScrollInWheelDirection) return;
-
-      const nextScrollLeft = Math.min(
-        maximumScrollLeft,
-        Math.max(0, currentScrollLeft + horizontalDelta),
-      );
-
-      event.preventDefault();
-      scroller.scrollLeft = nextScrollLeft;
-    };
-
-    scroller.addEventListener('wheel', scrollCategoryTabsFromVerticalWheel, {
-      passive: false,
-    });
-
-    return () => {
-      scroller.removeEventListener('wheel', scrollCategoryTabsFromVerticalWheel);
-    };
-  }, [shouldShowParameterFields]);
-
-  useEffect(() => {
-    activeParameterCategoryIdRef.current = activeParameterCategoryId;
-    if (
-      activeParameterCategoryId !== 'phases'
-      || !shouldFocusPhaseCategoryTriggerRef.current
-    ) return;
-
-    shouldFocusPhaseCategoryTriggerRef.current = false;
-    phaseCategoryTriggerRef.current?.focus();
-  }, [activeParameterCategoryId]);
-
-  useEffect(() => {
-    const inputTemplate = editableParams.inputTemplate;
-    if (!inputTemplate) {
-      lastParameterCategoryTemplateRef.current = null;
-      return;
-    }
-    if (
-      firstParameterCategoryId === null
-      || lastParameterCategoryTemplateRef.current === inputTemplate
-    ) return;
-
-    lastParameterCategoryTemplateRef.current = inputTemplate;
-    setSelectedParameterCategoryId(
-      autoFocusFirstParameter
-        ? firstInputParameterCategoryId ?? firstParameterCategoryId
-        : firstParameterCategoryId,
-    );
-  }, [
-    autoFocusFirstParameter,
-    editableParams.inputTemplate,
-    firstInputParameterCategoryId,
-    firstParameterCategoryId,
-  ]);
-
-  useEffect(() => {
     phaseCalculationRequestRef.current += 1;
     setPhaseCalculation({ status: 'idle' });
   }, [phaseAlloySignature]);
 
   const handleCalculatePossiblePhases = async (request: PossiblePhaseSelectionRequest) => {
-    const calculationInitiator = typeof document !== 'undefined'
-      && document.activeElement instanceof HTMLElement
-      ? document.activeElement
-      : null;
-    const calculationInitiatorOwnedFocus = calculationInitiator !== null
-      && calculationInitiator !== document.body;
-    let didFocusMoveAfterCalculationStarted = false;
-    const trackCalculationFocusMove = (event: FocusEvent) => {
-      if (
-        event.target instanceof HTMLElement
-        && event.target !== calculationInitiator
-        && event.target !== document.body
-      ) {
-        didFocusMoveAfterCalculationStarted = true;
-      }
-    };
-    if (calculationInitiatorOwnedFocus) {
-      document.addEventListener('focusin', trackCalculationFocusMove, true);
-    }
-    const openPhaseCalculationResult = () => {
-      if (
-        activeParameterCategoryIdRef.current !== 'elements-composition'
-        || didFocusMoveAfterCalculationStarted
-        || phaseCategoryTriggerRef.current === null
-      ) {
-        shouldFocusPhaseCategoryTriggerRef.current = false;
-        return;
-      }
-      shouldFocusPhaseCategoryTriggerRef.current = calculationInitiatorOwnedFocus;
-      setSelectedParameterCategoryId('phases');
-    };
     const requestId = phaseCalculationRequestRef.current + 1;
     phaseCalculationRequestRef.current = requestId;
     setPhaseCalculation({ status: 'loading' });
@@ -442,7 +317,6 @@ export function ParameterPanel({
         'PH1',
       );
       setPhaseCalculation({ status: 'success', result: orderedResult });
-      openPhaseCalculationResult();
     } catch (error) {
       if (phaseCalculationRequestRef.current !== requestId) return;
       setPhaseCalculation({
@@ -453,11 +327,6 @@ export function ParameterPanel({
               ? '가능한 상 계산에 실패했습니다.'
               : 'Possible phase calculation failed.'),
       });
-      openPhaseCalculationResult();
-    } finally {
-      if (calculationInitiatorOwnedFocus) {
-        document.removeEventListener('focusin', trackCalculationFocusMove, true);
-      }
     }
   };
 
@@ -503,75 +372,7 @@ export function ParameterPanel({
         'min-h-full min-w-0 w-full bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#0f172a)]',
       )}
     >
-      <Tabs
-        value={activeParameterCategoryId ?? ''}
-        onValueChange={setSelectedParameterCategoryId}
-        orientation="horizontal"
-        className={styles.parameterCategoryTabs}
-      >
-        {shouldShowParameterFields && (
-          <div
-            ref={parameterCategoryScrollerRef}
-            className={styles.parameterCategoryTabScroller}
-          >
-            <TabsList
-              className={styles.parameterCategoryTabList}
-              aria-label={language === 'ko'
-                ? '시뮬레이션 파라미터 카테고리'
-                : 'Simulation parameter categories'}
-            >
-              {parameterGroups.map((category) => {
-                const categoryLabel = category.label[language === 'ko' ? 'ko' : 'en'];
-                const parameterCountLabel = language === 'ko'
-                  ? `${category.parameters.length}개 필드`
-                  : `${category.parameters.length} ${category.parameters.length === 1 ? 'field' : 'fields'}`;
-                const hasValidationError = category.parameters.some(
-                  ({ originalIndex }) => validationParameterIndexes.has(originalIndex),
-                );
-                const reviewLabel = language === 'ko' ? '검토 필요' : 'Needs review';
-
-                return (
-                  <TabsTrigger
-                    ref={category.id === 'phases' ? phaseCategoryTriggerRef : undefined}
-                    key={category.id}
-                    value={category.id}
-                    className={styles.parameterCategoryTabTrigger}
-                    data-invalid={hasValidationError ? 'true' : undefined}
-                    aria-label={[
-                      categoryLabel,
-                      parameterCountLabel,
-                      ...(hasValidationError ? [reviewLabel] : []),
-                    ].join(', ')}
-                  >
-                    <span
-                      className={styles.parameterCategoryNumber}
-                      aria-hidden="true"
-                    >
-                      {category.number === null
-                        ? '—'
-                        : String(category.number).padStart(2, '0')}
-                    </span>
-                    <span className={styles.parameterCategoryTabLabel}>{categoryLabel}</span>
-                    <span
-                      className={styles.parameterCategoryFieldCount}
-                      aria-hidden="true"
-                    >
-                      {parameterCountLabel}
-                    </span>
-                    {hasValidationError && (
-                      <AlertTriangle
-                        className={styles.parameterCategoryErrorIcon}
-                        aria-hidden="true"
-                      />
-                    )}
-                  </TabsTrigger>
-                );
-              })}
-            </TabsList>
-          </div>
-        )}
-
-        <div className={styles.parameterBody}>
+      <div className={styles.parameterBody}>
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--pfm-border,#e2e8f0)] pb-3">
         <h3 className="text-sm font-semibold tracking-tight">{t('simulation2.parameters.editorTitle')}</h3>
         <div
@@ -595,8 +396,14 @@ export function ParameterPanel({
         </div>
           </div>
 
-          <div className="space-y-3 pt-4">
-        <div className="grid gap-3 rounded-[var(--pfm-radius-control,0.5rem)] border border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface-subtle,#f7f9fc)] p-3">
+          <div className="space-y-3 pt-3">
+        {activeParameterSectionId === PARAMETER_INPUT_SETUP_SECTION_ID && (
+        <div
+          id={getParameterSectionPanelId(fieldIdPrefix, PARAMETER_INPUT_SETUP_SECTION_ID)}
+          role="tabpanel"
+          aria-labelledby={getParameterSectionTabId(fieldIdPrefix, PARAMETER_INPUT_SETUP_SECTION_ID)}
+          className="grid gap-3 rounded-[var(--pfm-radius-control,0.5rem)] border border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface,#fff)] p-3"
+        >
           <div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
             <div className="min-w-0 space-y-1.5">
               <Label htmlFor={`${fieldIdPrefix}-template`} className="text-xs text-[var(--pfm-text-muted,#64748b)]">
@@ -674,9 +481,7 @@ export function ParameterPanel({
               </p>
             </div>
           )}
-        </div>
-
-        <div className="grid gap-3 rounded-[var(--pfm-radius-control,0.5rem)] border border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface-subtle,#f7f9fc)] p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+          <div className="grid gap-3 border-t border-[var(--pfm-border,#e2e8f0)] pt-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
           <div className="min-w-0">
             <p className="text-sm font-semibold text-[var(--pfm-text,#0f172a)]">
               {t('simulation2.parameters.inputFileTitle')}
@@ -736,7 +541,9 @@ export function ParameterPanel({
               <ApiErrorNotice error={inputPayloadImportErrorDetails} compact />
             </div>
           )}
+          </div>
         </div>
+        )}
 
         {warnings.length > 0 && (
           <div className="rounded-[var(--pfm-radius-control,0.5rem)] border border-[color:color-mix(in_srgb,var(--pfm-status-warning,#a15c07)_30%,transparent)] bg-[var(--pfm-status-warning-soft,#fef3c7)] px-3 py-2 text-xs text-[var(--pfm-status-warning,#a15c07)]" role="status">
@@ -782,23 +589,57 @@ export function ParameterPanel({
           </div>
         )}
 
-        {!shouldShowParameterFields ? (
-          <div className="rounded-[var(--pfm-radius-control,0.5rem)] border border-dashed border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] px-3 py-4 text-sm leading-6 text-[var(--pfm-text-muted,#64748b)]">
+        {activeParameterSectionId !== PARAMETER_INPUT_SETUP_SECTION_ID && (!shouldShowParameterFields ? (
+          <div
+            id={getParameterSectionPanelId(fieldIdPrefix, activeParameterSectionId)}
+            role="tabpanel"
+            aria-labelledby={getParameterSectionTabId(fieldIdPrefix, activeParameterSectionId)}
+            className="rounded-[var(--pfm-radius-control,0.5rem)] border border-dashed border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] px-3 py-4 text-sm leading-6 text-[var(--pfm-text-muted,#64748b)]"
+          >
             {language === 'ko'
               ? '입력 템플릿 드롭다운에서 새로 만들거나 과거 Job 입력을 불러오세요.'
               : 'Use the input template dropdown to create new parameters or load input from a past job.'}
           </div>
-        ) : (
-          <>
-            {parameterGroups.map((category) => {
+        ) : activeParameterGroup ? (
+          <div
+            id={getParameterSectionPanelId(fieldIdPrefix, activeParameterGroup.id)}
+            role="tabpanel"
+            aria-labelledby={getParameterSectionTabId(fieldIdPrefix, activeParameterGroup.id)}
+            className="overflow-hidden rounded-[var(--pfm-radius-panel,0.75rem)] border border-[var(--pfm-border,#e2e8f0)]"
+          >
+            {[activeParameterGroup].map((category) => {
+              const categoryLabel = category.label[language === 'ko' ? 'ko' : 'en'];
+              const parameterCountLabel = language === 'ko'
+                ? `${category.parameters.length}개 필드`
+                : `${category.parameters.length} ${category.parameters.length === 1 ? 'field' : 'fields'}`;
               const parameterNameGroups = groupCategorizedParametersByName(category.parameters);
 
               return (
-                <TabsContent
+                <div
                   key={category.id}
-                  value={category.id}
-                  className={styles.parameterCategoryContent}
+                  className="border-[var(--pfm-border,#e2e8f0)] px-3 last:border-b-0"
                 >
+                  <div
+                    className="flex min-h-11 items-center gap-3 py-3 text-left text-sm"
+                  >
+                    <span className="flex min-w-0 flex-1 items-center justify-between gap-3 pr-1">
+                      <span className="flex min-w-0 items-center gap-2.5">
+                        <span
+                          className="inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-[var(--pfm-radius-control,0.5rem)] bg-[var(--pfm-surface-subtle,#f7f9fc)] px-1.5 font-mono text-[0.6875rem] font-semibold tabular-nums text-[var(--pfm-primary,#07539a)]"
+                          aria-hidden="true"
+                        >
+                          {category.number === null
+                            ? '—'
+                            : String(category.number).padStart(2, '0')}
+                        </span>
+                        <span className="min-w-0 font-semibold">{categoryLabel}</span>
+                      </span>
+                      <span className="shrink-0 text-xs font-normal text-[var(--pfm-text-muted,#64748b)]">
+                        {parameterCountLabel}
+                      </span>
+                    </span>
+                  </div>
+                  <div className="pb-3 pt-1">
                     {category.id === 'elements-composition' ? (
                       <PeriodicTableCompositionEditor
                         elementParameters={category.parameters.filter(
@@ -1057,15 +898,15 @@ export function ParameterPanel({
                         )}
                       </>
                     )}
-                </TabsContent>
+                  </div>
+                </div>
               );
             })}
-          </>
-        )}
+          </div>
+        ) : null)}
 
           </div>
         </div>
-      </Tabs>
     </section>
   );
 }

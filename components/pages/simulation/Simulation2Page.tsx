@@ -143,6 +143,10 @@ import { ChatPanel } from './simulation2/ChatPanel';
 import { HistoricalExperimentImportDialog } from './simulation2/HistoricalExperimentImportDialog';
 import { ParameterPanel } from './simulation2/ParameterPanel';
 import {
+  ParameterSectionTabs,
+  useParameterSectionNavigation,
+} from './simulation2/ParameterSectionTabs';
+import {
   PreRunReviewDialog,
   type PreRunJobMetadata,
 } from './simulation2/PreRunReviewDialog';
@@ -420,7 +424,7 @@ export function Simulation2Page({
 }: Simulation2PageProps = {}) {
   const router = useRouter();
   const { toast } = useToast();
-  const { t } = useOptionalLanguage();
+  const { language, t } = useOptionalLanguage();
   const [visualizationPreparationState, setVisualizationPreparationState] =
     useState<VisualizationPreparationState>(INITIAL_VISUALIZATION_PREPARATION_STATE);
   const resetVisualizationPreparationState = useCallback(() => {
@@ -582,6 +586,10 @@ export function Simulation2Page({
     options?: OpenVisualizationOptions,
   ) => Promise<ResultDetail | null>) | null>(null);
   const [editableParams, setEditableParams] = useState<EditableSimulationParameters | null>(null);
+  const parameterSectionNavigation = useParameterSectionNavigation(
+    editableParams?.parameters,
+    language,
+  );
   const appliedEditableParamsRef = useRef<EditableSimulationParameters | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [parameterSaveErrorDetails, setParameterSaveErrorDetails] =
@@ -5609,6 +5617,8 @@ export function Simulation2Page({
   const parameterPanelNode = editableParams ? (
     <ParameterPanel
       editableParams={editableParams}
+      activeParameterSectionId={parameterSectionNavigation.activeSectionId}
+      parameterSectionIdPrefix={parameterSectionNavigation.idPrefix}
       parameterDefaults={parameterDefaults}
       inputTemplates={manualInputTemplates}
       templateDefaultTdbFile={templateDefaultTdbFile}
@@ -5637,6 +5647,16 @@ export function Simulation2Page({
       onImportInputPayloadFile={handleImportSimulationInputFile}
       onParameterValueChange={handleParameterValueChange}
       onParameterListValueChange={handleParameterListValueChange}
+    />
+  ) : null;
+
+  const parameterSectionNavigationNode = editableParams ? (
+    <ParameterSectionTabs
+      sections={parameterSectionNavigation.sections}
+      activeSectionId={parameterSectionNavigation.activeSectionId}
+      idPrefix={parameterSectionNavigation.idPrefix}
+      ariaLabel={language === 'ko' ? '파라미터 편집기 섹션' : 'Parameter editor sections'}
+      onSectionChange={parameterSectionNavigation.setActiveSectionId}
     />
   ) : null;
 
@@ -6185,6 +6205,7 @@ export function Simulation2Page({
         resultMode={workbenchResultMode}
         onTabChange={setWorkbenchTab}
         onResultModeChange={setWorkbenchResultMode}
+        parameterNavigation={parameterSectionNavigationNode}
         chatView={(
           <ChatWorkbenchView>
             {chatPanelNode}
