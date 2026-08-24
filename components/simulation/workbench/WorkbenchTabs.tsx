@@ -146,6 +146,7 @@ export function WorkbenchTabs({
       onValueChange={value => onTabChange(value as WorkbenchTab)}
       orientation={tabOrientation}
       data-active-tab={activeTab}
+      data-has-parameter-navigation={parameterNavigation ? 'true' : 'false'}
       className={styles.tabsRoot}
     >
       <div className={styles.navigation}>

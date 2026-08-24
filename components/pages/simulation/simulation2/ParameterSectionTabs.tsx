@@ -152,7 +152,7 @@ export function ParameterSectionTabs({
   };
 
   return (
-    <div className="min-w-0 border-b border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface,#fff)] px-2 py-1 sm:px-3">
+    <div className="min-w-0 overflow-hidden rounded-t-[var(--pfm-radius-panel,12px)] border-b border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface,#fff)] px-2 py-1 [@media(pointer:fine)]:pt-2 sm:px-3">
       <div
         role="tablist"
         aria-label={ariaLabel}

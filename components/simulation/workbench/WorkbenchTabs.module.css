@@ -17,7 +17,7 @@
   flex-direction: column;
   align-items: flex-start;
   overflow: hidden;
-  padding-block: 8px 0;
+  padding-block: 0;
   padding-inline: 0;
   background: transparent;
 }
@@ -150,6 +150,11 @@
   overflow: hidden;
   border-radius: var(--pfm-radius-panel, 12px);
   background: var(--pfm-surface, #fff);
+}
+
+.tabsRoot[data-active-tab='parameters'][data-has-parameter-navigation='true'] .tabContent[data-state='active'] {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
 }
 
 .tabContent[data-state='inactive'],
