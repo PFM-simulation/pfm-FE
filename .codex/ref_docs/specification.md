@@ -953,6 +953,8 @@ Error:
 
 ## GET /api/v1/chat-sessions/{sessionId}/messages
 
+공통 FastAPI/OpenAPI schema는 `ChatMessageItemResponseDto`이며 생성된 전체 계약은 `docs/api/openapi.json`에서 확인한다.
+
 설명:
 대화 세션 메시지 목록을 조회한다.
 
@@ -974,6 +976,7 @@ Response `200 OK`:
       "messageId": "message-uuid",
       "role": "user",
       "content": "cooling rate is 100",
+      "status": "pending",
       "createdAt": "2026-04-01T00:00:00Z"
     }
   ]
@@ -984,6 +987,7 @@ Response Fields:
 - `items[].messageId`: 메시지 UUID
 - `items[].role`: 메시지 역할
 - `items[].content`: 메시지 본문
+- `items[].status`: 필수 메시지 처리 상태. `pending`, `completed`, `failed` 중 하나이며 `null`, 빈 문자열과 그 외 값은 허용하지 않는다.
 - `items[].createdAt`: 메시지 생성 시각
 
 현재 구현 규칙:
@@ -1003,7 +1007,7 @@ Error:
 ## POST /api/v1/chat-sessions/{sessionId}/messages
 
 설명:
-사용자 메시지를 저장하고, 연결 시뮬레이션이 없으면 자동으로 초안을 보장한 뒤 LLM 보조 응답 생성을 시도한다.
+사용자 메시지와 내구성 있는 처리 작업을 저장하고 즉시 수락 응답을 반환한다. LLM 보조 응답과 시뮬레이션 초안 갱신은 별도 chat worker가 처리한다.
 
 Request Path:
 - `sessionId` (`string`, required): 대화 세션 UUID
@@ -1014,7 +1018,7 @@ Request Query:
 Request Body:
 - `content` (`string`, required, 1자 이상): 사용자 메시지 본문
 
-Response `201 Created`:
+Response `202 Accepted`:
 
 ```json
 {
@@ -1022,12 +1026,30 @@ Response `201 Created`:
     "messageId": "user-message-uuid",
     "role": "user",
     "content": "cooling rate is 100",
+    "status": "pending",
+    "createdAt": "2026-04-01T00:00:00Z"
+  },
+  "assistantMessage": null,
+  "simulationDraft": null
+}
+```
+
+같은 `clientMessageId`의 이미 완료된 요청을 다시 조회한 멱등 응답 예시:
+
+```json
+{
+  "userMessage": {
+    "messageId": "user-message-uuid",
+    "role": "user",
+    "content": "cooling rate is 100",
+    "status": "completed",
     "createdAt": "2026-04-01T00:00:00Z"
   },
   "assistantMessage": {
     "messageId": "assistant-message-uuid",
     "role": "assistant",
     "content": "파라미터 생성 결과를 시뮬레이션 초안에 반영하지 못했습니다. 응답에 저장 가능한 파라미터 값이 없어 아직 시뮬레이션은 준비되지 않았습니다. 합금 조성, 상, 격자, 냉각 속도 정보를 다시 확인해주세요.",
+    "status": "completed",
     "createdAt": "2026-04-01T00:00:01Z"
   },
   "simulationDraft": {
@@ -1047,11 +1069,13 @@ Response Fields:
 - `userMessage.messageId`: 저장된 사용자 메시지 UUID
 - `userMessage.role`: 항상 `user`
 - `userMessage.content`: 사용자 메시지 본문
+- `userMessage.status`: 필수 처리 상태. 신규 수락 응답은 `pending`, 종결된 멱등 응답은 `completed` 또는 `failed`
 - `userMessage.createdAt`: 저장 시각
-- `assistantMessage`: 보조 응답 메시지 객체 또는 `null`
+- `assistantMessage`: 필수이지만 nullable인 `ChatMessage | null`. 필드 자체를 생략하지 않는다.
 - `assistantMessage.messageId`: 보조 응답 메시지 UUID
 - `assistantMessage.role`: 항상 `assistant`
 - `assistantMessage.content`: 보조 응답 본문
+- `assistantMessage.status`: 객체인 경우 필수이며 정상 저장된 응답은 `completed`
 - `assistantMessage.createdAt`: 보조 응답 저장 시각
 - `simulationDraft.simulationId`: 세션에 연결된 시뮬레이션 UUID
 - `simulationDraft.status`: 연결된 시뮬레이션 상태
@@ -1066,6 +1090,13 @@ Response Fields:
 - `simulationDraft.draftUpdateFailureReason`: 초안 반영이 차단되거나 write가 불필요한 경우의 사유. 예: `missing_current_param`, `empty_current_param`, `simulation_not_editable`, `canonical_contract_downgrade`, `unchanged_parameter_echo`
 
 현재 구현 규칙:
+- API 요청 트랜잭션은 같은 세션 행을 잠근 뒤 사용자 메시지를 `pending`으로 저장하고 `chat_message_processing_jobs` outbox 작업을 함께 저장한다. 둘 중 하나라도 실패하면 모두 rollback한다.
+- 신규 POST는 LLM proxy를 호출하지 않고 `userMessage.status=pending`, `assistantMessage=null`, `simulationDraft=null`을 즉시 반환한다.
+- 별도 chat worker는 `FOR UPDATE SKIP LOCKED`로 outbox 작업을 점유하고 LLM proxy `/llm-api/v1/check-param`을 호출한다. 프로세스가 중단되면 lease가 만료된 작업을 다른 worker가 재점유한다.
+- assistant 메시지 저장과 같은 user message row의 `completed` 전환은 한 DB 트랜잭션에서 수행한다. 새 user message row를 만들지 않는다.
+- LLM 처리 또는 최종 저장이 실패하고 재시도 한도를 소진하면 같은 user message row와 outbox 작업을 한 트랜잭션에서 `failed`로 종결한다.
+- `pending -> completed|failed`만 허용하며 terminal message를 다시 pending으로 되돌리지 않는다.
+- 프런트엔드는 `GET /api/v1/chat-sessions/{sessionId}/messages`에서 DB에 저장된 상태를 조회하며 LLM proxy나 worker를 직접 폴링하지 않는다.
 - 같은 세션에 LLM 응답 처리 중인 사용자 메시지가 있으면 새 LLM 요청을 시작하지 않고 `409 CONFLICT` 를 반환한다. 단, 처리 중 상태가 10분 이상 지속된 메시지는 실패 상태로 정리하고 다음 요청을 허용한다.
 - 먼저 사용자 메시지를 저장한 뒤 LLM 응답 생성을 시도한다. assistant 응답 본문이 비어 있거나 응답 저장에 실패한 메시지는 이후 LLM 대화 이력에서 제외한다.
 - 세션에 연결된 시뮬레이션이 없으면 세션 제목 기준 `draft` 시뮬레이션을 생성한다.
@@ -1090,7 +1121,7 @@ Response Fields:
 - LLM proxy 호출 실패 시에는 `PFM_LOCAL_PARAMETER_VALIDATION_ENABLED=true` 일 때 로컬 검증 메시지와 로컬 `missingFields` 를 보조 응답으로 만들며 초안 갱신은 수행하지 않는다. `false` 이면 로컬 `canRun` 은 `null`, `missingFields` 는 빈 목록으로 반환하고 요청 파라미터를 그대로 보조 응답에 포함하되 내부 실패 모델로 표시해 초안 갱신을 차단한다.
 
 Status Code:
-- `201`: 메시지 저장 성공. canonical downgrade 차단과 동일 snapshot echo는 시뮬레이션 no-write여도 메시지 응답은 성공한다.
+- `202`: 메시지와 비동기 처리 작업 저장 성공. 같은 `clientMessageId`의 terminal 멱등 응답도 같은 status code를 사용한다.
 - `401`: 인증 실패
 - `403`: 접근 권한 없음
 - `404`: 세션 없음
