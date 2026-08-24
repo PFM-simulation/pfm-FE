@@ -2,8 +2,6 @@
 
 import { useRef, type ReactNode } from 'react';
 import {
-  AlertCircle,
-  CheckCircle2,
   FileUp,
   Loader2,
   MessageSquareText,
@@ -12,7 +10,6 @@ import {
 } from 'lucide-react';
 
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
-import { PfmStatusCallout } from '@/components/simulation/results/ResultPresentation';
 import { Button } from '@/components/ui/button';
 
 interface ParametersWorkbenchViewProps {
@@ -62,14 +59,6 @@ export function ParametersWorkbenchView({
         <div className="mx-auto grid min-w-0 w-full max-w-5xl gap-3 pb-3">
           {hasParameters ? (
             <>
-              <PfmStatusCallout
-                tone={canStartSimulation ? 'success' : 'warning'}
-                icon={canStartSimulation ? CheckCircle2 : AlertCircle}
-                title={canStartSimulation
-                  ? t('simulation2.parameters.runReady')
-                  : t('simulation2.parameters.runBlocked')}
-                description={canStartSimulation ? undefined : blockedReason}
-              />
               <div className="min-w-0 rounded-[var(--pfm-radius-panel,12px)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] p-3 sm:p-4">
                 {parameterPanel}
               </div>
