@@ -392,7 +392,6 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
 | --- | --- | --- | --- | --- |
 | 500 | `CONFIGURATION_ERROR` | PFM API base URL 설정 안내 | 없음 | base URL 두 변수 모두 비어 있음 |
 | 502 | `UPSTREAM_REQUEST_ERROR` | `PFM API request failed.` | `retryable: true` | upstream network/fetch exception |
-| 504 | `UPSTREAM_REQUEST_ERROR` | `PFM visualization refresh timed out.` | `retryable: true` | visualization refresh upstream fetch가 30초 초과 |
 
 그 외 status/error body는 upstream response다. Proxy는 upstream 4xx/5xx를 자체 오류로 다시 쓰지 않는다.
 
@@ -419,45 +418,39 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
 ### Chat message adapter
 
 - `lib/api/chatSessions.ts`는 `GET /api/v1/chat-sessions/{sessionId}/messages`의 각 message를 `messageId`, `role`, `content`, `status`, `createdAt` DTO로 소비한다.
-- `status`는 필수 문자열 enum `pending|completed|failed`다. `pending`은 LLM assistant 응답 처리 중이며, `completed`와 `failed`는 terminal 상태다.
+- Canonical `status`는 필수 문자열 enum `pending|completed|failed`다. `pending`은 LLM assistant 응답 처리 중이며, `completed`와 `failed`는 terminal 상태다.
 - `POST /api/v1/chat-sessions/{sessionId}/messages`는 message를 `pending`으로 저장한 뒤 `202 Accepted`로 수락하고, Worker 완료는 같은 resource의 GET으로 관찰한다. 프런트는 POST를 장기 LLM 요청으로 기다리지 않고 30초 수락 timeout만 적용한다.
-- 배포 API의 GET/POST message DTO는 위 `status`를 노출한다. 사용자 관리 `.codex/ref_docs/specification.md`에는 아직 기존 동기식 `201 Created` 계약이 남아 있으므로 backend OpenAPI와 참고 문서의 동기화가 필요하다. 누락된 배포 응답은 `completed`로 추측하지 않고 contract error로 처리한다.
-- Adapter는 GET message 목록과 POST message 응답에서 `messageId`, `role`, `content`, `status`, `createdAt`을 runtime 검증한다. 누락되거나 알려지지 않은 값을 `sent`로 추측하지 않고 계약 오류로 처리한다. POST의 `userMessage.role`은 `user`, non-null `assistantMessage.role`은 `assistant`여야 하며 `assistantMessage` field 자체는 반드시 존재하는 `null | message`다. `userMessage.status=pending`이면 아직 응답이 준비되지 않은 상태이므로 `assistantMessage`는 `null`이어야 한다.
+- Canonical GET/POST message DTO는 위 `status`를 노출한다. 다만 현재 배포의 legacy 읽기 전용 GET 이력 응답에서는 `status` field 자체가 생략될 수 있다. GET 목록 adapter는 assistant/system row 또는 뒤에 assistant/user row가 존재해 turn 종료가 확인되는 user row의 omission만 `completed`로 정규화한다. 마지막 user row의 omission은 active pending일 수 있으므로 계약 오류로 유지해 operation을 완료 처리하거나 polling을 중단하지 않는다. 명시적 `null`, 빈 문자열, 미지원 enum도 계속 계약 오류이며 POST 응답은 누락 fallback 없이 canonical 계약을 엄격히 검증한다.
+- Adapter는 GET message 목록과 POST message 응답에서 `messageId`, `role`, `content`, `createdAt`과 정규화된 `status`를 runtime 검증한다. POST의 `userMessage.role`은 `user`, non-null `assistantMessage.role`은 `assistant`여야 하며 `assistantMessage` field 자체는 반드시 존재하는 `null | message`다. `userMessage.status=pending`이면 아직 응답이 준비되지 않은 상태이므로 `assistantMessage`는 `null`이어야 한다.
 - Mutable chat session 목록/detail/messages GET은 `cache: no-store`로 요청해 복원과 3초 polling이 브라우저 HTTP cache의 과거 pending snapshot을 재사용하지 않게 한다.
 - user message의 `status=pending`은 message request timeout 경과 여부와 무관하게 UI view model의 `deliveryStatus=sending`으로 변환하고 assistant 응답 대기 문구를 유지한다. `createdAt`부터 10분 이상 pending이면 `processingTimedOut=true`로 파생해 stale cleanup용 다음 POST만 허용하며, `sent`로 바꾸지 않는다. 이 파생 상태는 server `status`를 변경하지 않는다. `completed|failed`는 서버에 저장된 terminal message이므로 그때만 `sent`로 변환하고, transport 결과를 확인하지 못한 local-only `deliveryStatus=failed`와 구분한다.
 - `status=completed`인데 다음 user message 전까지 non-empty assistant message가 없거나 POST 응답의 `assistantMessage`가 `null`/빈 본문인 경우, 전달 성공 상태는 유지하되 별도 응답 부재 안내를 표시한다. `completed`를 `pending`으로 되돌리거나 assistant가 있다고 추측하지 않는다.
 - 모든 message의 server `status`를 UI `processingStatus`로 보존한다. Assistant bubble은 `pending|completed|failed`를 직접 표시하며, `failed`는 alert로 노출한다. User message의 `status=failed`도 terminal delivery와 assistant 처리 실패를 별도로 표시한다.
 - session 복원과 workbench refresh는 message 목록에 `role=user,status=pending`이 하나라도 있으면 timeout 경과 후에도 assistant 응답 대기 UI를 표시한다. 새 message 전송 잠금에는 timeout 전의 active pending user message만 사용한다.
-- POST가 `202`로 수락된 pending과 복원된 pending은 즉시 한 번 조회한 뒤 3초 간격으로 session/messages/linked simulation을 순차 조회한다. User 또는 assistant message에 `status=pending`이 남아 있는 동안 조회를 계속하고, 모든 message가 terminal이 되거나 session을 떠나면 polling을 중단한다.
-- Session detail과 message 목록은 독립적으로 적용한다. Detail 요청이 실패해도 성공한 message 목록과 pending UI를 폐기하지 않으며, message mutation revision보다 오래된 복원/refresh snapshot은 게시하지 않는다. Stale transport callback의 확인용 GET도 UI snapshot을 직접 게시하지 않고 현재 restore 이후 fresh refresh로 넘긴다.
+- POST가 `202`로 수락된 pending과 복원된 pending은 message 목록을 즉시 한 번 조회한 뒤 3초 간격으로 순차 조회한다. 첫 authoritative message snapshot이 준비되면 URL session 복원 중이어도 이 주기를 시작하며, session/simulation detail 요청과 분리해 동반 resource가 지연되어도 후속 message GET을 계속한다. User 또는 assistant message에 `status=pending`이 남아 있는 동안 조회하고, 모든 message가 terminal이면 polling을 중단한 뒤 session과 linked simulation을 한 번 갱신한다. 복원이 아직 끝나지 않았다면 이 related-resource refresh는 복원 완료 직후로 넘긴다.
+- Session detail과 message 목록은 독립적으로 적용한다. 두 요청을 동시에 시작하더라도 message success handler는 detail 요청의 settle을 기다리지 않고 현재 generation/session/mutation revision을 확인한 즉시 화면 snapshot과 pending UI를 게시한다. Detail 요청이 실패해도 성공한 message 목록을 폐기하지 않으며, message mutation revision보다 오래된 복원/refresh snapshot은 게시하지 않는다. Stale transport callback의 확인용 GET도 UI snapshot을 직접 게시하지 않고 현재 restore 이후 fresh refresh로 넘긴다.
 - 기존 session에서는 현재 session ID의 첫 fresh message 목록 조회가 성공한 뒤에만 composer를 연다. 이 authoritative baseline이 없으면 과거 동일-content row와 새 전송을 안전하게 구분할 수 없으므로 전송하지 않는다. 생성 직후 비어 있음이 확정된 session은 즉시 baseline이 준비된 것으로 취급하며, 60초 one-shot session marker로 URL hydration 한 번에만 이 사실을 전달한다.
 
-### Job monitor WebSocket adapter
+### Job monitor HTTP polling adapter
 
-- `lib/api/jobs.ts`가 `WS /api/v1/jobs/{jobId}/monitor/ws` URL, subscribe payload와
-  공개 JSON message parsing을 소유한다. UI component는 endpoint 또는 token query를
-  직접 조립하지 않는다.
-- browser WebSocket은 custom authorization header를 보낼 수 없으므로 현재 access token을
-  `accessToken` query로 전달하고 `sync=true`를 명시한다. URL/token은 로그, 오류 message,
-  문서 예시에 남기지 않는다.
-- open 직후 `{"type":"subscribe","channels":["status"],"image_fields":[]}`를
-  보내고 backend `ping`에는 `pong`으로 응답한다. 현재 화면이 소비하지 않는
-  `scalar_data`는 구독하지 않으며 scalar 표/그래프 UI를 함께 구현할 때만 채널을 추가한다.
-- `status`/`error` message는 갱신 trigger다. upstream `state`를 frontend enum으로 직접
-  단정하지 않고 Job events `sync=true` 후 Job detail `sync=false`를 읽어 canonical
-  `JobStatus`, progress, result/error DTO를 갱신한다. Snapshot 요청 중 추가 알림은
-  버리지 않고 같은 generation의 trailing snapshot 한 번으로 합친다. WebSocket의
-  public error payload 자체는 사용자 오류 DTO로 표시하지 않는다.
-- 연결 중에는 30초 HTTP safety snapshot을 유지한다. 연결 전/단절 중에는 3초 polling으로
-  전환하고 최대 30초 지수 backoff로 재연결한다.
-- close `1008`은 identity가 검증된 정상 application message 사이에서 한 번만
-  `/auth/refresh` single-flight 후 저장된 새 access token으로 재연결한다. 정상 message 없이
-  반복되는 `1008`은 영구 권한/resource 오류일 수 있어 WebSocket 재연결을 멈추고 HTTP fallback만
-  유지한다. 정상 message를 받은 뒤에는 장기 Job의 다음 token 만료를 위해 이 allowance를 다시 연다.
-  Subscribe protocol timeout `4000`도 같은 payload로 반복하지 않고 HTTP fallback을 유지한다.
-- parser가 모든 공개 message의 non-empty Job ID와 Simulation ID를 검증하고 monitor
-  generation과 두 ID가 현재 선택과 일치하는 응답만 반영하며,
-  terminal 확인 또는 monitor 교체 시 socket, reconnect/polling timer를 모두 정리한다.
+- `lib/api/jobs.ts`가 Job events/detail HTTP 경로와 DTO를 소유한다. UI component는 endpoint나
+  `sync` query를 직접 조립하지 않는다.
+- monitor 시작 시 즉시 한 번, 이후 3초마다
+  `GET /api/v1/jobs/{jobId}/events?sync=true`를 완료한 뒤
+  `GET /api/v1/jobs/{jobId}?sync=false`를 순차 호출한다. Events 요청이 Lab 상태와 파생
+  event를 동기화하는 owner이고, 뒤의 cache-only detail은 같은 tick의 외부 동기화를 중복하지
+  않으면서 canonical `JobStatus`, progress, result/error DTO를 읽는다.
+- 한 generation에서 polling 요청을 중첩하지 않는다. 이전 tick이 진행 중이면 후속 요청을
+  trailing snapshot 한 번으로 합치고, 응답 적용 직전에 현재 Job/Simulation identity와
+  generation을 다시 확인한다.
+- 각 read timeout은 10초다. Events 조회 실패만으로 monitor를 중단하지 않고 detail을 상태
+  source로 유지하며, detail이 3회 연속 실패하면 기존 snapshot을 보존한 채 재시도 안내를 표시한다.
+- `submitted|pending|running` 동안 3초 polling을 유지한다. `completed|failed|cancelled`를
+  확인하면 Result domain과 부모 Simulation, exact Job 목록을 순서대로 수렴시킨 뒤 timer를
+  정리한다. Terminal 수렴은 3초부터 최대 30초 backoff로 최대 8회 또는 180초까지 수행한다.
+- `401`은 공통 single-flight refresh와 원 요청 1회 재시도 정책을 사용한다. 사용자 abort와
+  monitor 교체는 재시도하지 않으며, 화면 복귀와 명시적 새로고침은 현재 identity의 새 HTTP
+  확인 구간을 연다. Job monitor는 same-origin HTTP 요청만 사용하고 access token을 query에 싣지 않는다.
 
 ### Lab parameter dictionary와 수동 parameter adapter
 
@@ -482,8 +475,9 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
   응답 순서로 파생한다. API identity는 계속 `inputName`만 사용한다.
 - Parameters UI의 12개 카테고리는 label/순서만 가진 `Map`이며 고정 field inventory를
   보유하지 않는다. 매 응답의 ordered `parameters[]` 전체를 canonical `inputName` family와
-  nullable label fallback으로 새 category Map에 삽입한다. 추가·삭제된 항목은 다음 응답에서
-  자동 반영하고 알려지지 않은 family도 미분류 그룹에 보존해 렌더링한다.
+  nullable label fallback으로 새 category Map에 삽입한다. 비어 있지 않은 category는 Map
+  순서의 가로 스크롤 하위 tablist를 구성하고 선택한 category의 입력만 표시한다. 추가·삭제된
+  항목은 다음 응답에서 자동 반영하고 알려지지 않은 family도 미분류 그룹에 보존해 렌더링한다.
 - 사용자 표시 이름은 API의 non-null `parameterLabel`을 우선하고, label이 없으면 별도의
   canonical `inputName -> friendly name` Map과 indexed family 규칙을 사용한다. 이 Map은
   표시 전용이며 API identity, field inventory, PUT payload에는 사용하지 않는다.
@@ -533,47 +527,33 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
   `lab-simulation-request.json`은 관리자용 outbound snapshot 계약이며 이 화면에
   혼용하지 않는다.
 
-### Visualization readiness adapter
+### Result direct VTK adapter
 
-`/simulation2`는 결과 VTK payload를 읽기 전에 `lib/api/visualizations.ts`의 보호된
-visualization session API로 backend 준비 상태를 확인한다. 전체 upstream field/status/error
-계약은 [외부 API 서버 명세](../../.codex/ref_docs/api-server-api-specification.md)를 따른다.
+`/simulation2`와 Admin 결과 화면은 server viewer session/readiness 없이 `lib/api/results.ts`의 보호된
+Result HTTP API와 browser vtk.js를 사용한다. 전체 upstream field/status/error 계약은
+[외부 API 서버 명세](../../.codex/ref_docs/api-server-api-specification.md)를 따른다.
 
-- 좌측 Simulation을 선택하면 최신 completed Result를, 좌측 Job을 선택하면 해당 Job의 completed
-  Result를 찾아 Result 탭 진입 전에 field와 현재 기본값 `colormap=viridis`, `viewAngle=xz`로
-  `POST /api/v1/results/{resultId}/visualizations`를 호출한다. Result 탭 진입과 명시적 열기 action도
-  같은 lifecycle을 사용한다. Simulation/Job은 준비 중이거나 같은 target이어도 매 클릭마다 독립된
-  요청 generation을 만들며, 이전 create/refresh/polling을 abort·cleanup하거나 runtime session을
-  교체하지 않는다. UI state만 마지막 클릭 target을 전경으로 반영한다. 준비 중 버튼은 기존 내용을 낮은 opacity로 유지하고 별도 overlay layer에서 spinner와
-  `시각화 요청 중` 문구를 표시한다. Result Explorer를 Visualization 하위 탭으로 강제 전환하지 않는다.
-  다른 Result를 선택해도 기존 준비 lifecycle은 계속되며 새 completed Result를 별도 target으로 추가한다.
-- 성공 응답의 public `visualizationId`로
-  `POST /api/v1/visualizations/{visualizationId}/refresh`를 즉시 한 번 호출한다.
-- 요청 `resultId`와 응답 `visualizationId`는 `useVisualizationSession`의 operation별 runtime
-  registry에만 보관한다. Public session ID는 workflow state, Zustand, `sessionStorage` 또는
-  `localStorage`에 복제하지 않는다.
-- 로그아웃은 registry에 등록된 모든 visualization create/refresh/polling을 abort하고 확인된 public
-  visualization session을 DELETE한 뒤 token을 폐기한다. 실행 중인 Simulation/Job은 취소하지 않는다.
-- status가 `initializing`이면 완료된 요청 뒤 3초 후 다음 refresh를 시작한다. 요청을
-  중첩하지 않으며 Result 탭 하위 mode와 무관하게 `ready|error`에서 중단한다.
-- Client request timeout은 visualization create 30초, refresh 15초, delete 10초다.
-  lifecycle 취소와 화면 전환의 AbortSignal은 실제 HTTP request까지 전달하며 same-origin
-  proxy도 client abort를 upstream fetch에 전달한다. Refresh proxy는 30초에 504를 반환한다.
-- HTTP `400|401|403|404|409|422`는 terminal failure로 중단하고, 일시적 upstream 오류는
-  `retrying` UI 상태와 최근 안전 오류를 표시한 뒤 다음 3초 주기에 재시도한다.
-- `ready` 전에는 workflow visualization을 `active`로 표시하거나 direct result VTK renderer를
-  열지 않는다. `fields`와 `total_timesteps`는 workflow view state에만 반영한다.
-- 사용자가 viewer를 닫으면 DELETE를 기다리고, session 전환·새 Job 제출·unmount cleanup은
-  keepalive DELETE를 best-effort로 보낸다.
-- create timeout/network failure로 생성 여부가 불확실하면 result별 uncertain marker를 남기고
-  같은 Result 탭 체류 중에는 create POST를 반복하지 않는다. 이후 재연결 action 또는 Result 탭
-  재진입은 backend의 기존 매핑 재사용 계약을 통해 새 lifecycle로 확인한다.
-- 생성 응답 전에 사용자가 준비를 취소하거나 로그아웃·세션 전환으로 request가 중단돼도 결과를
-  확정할 수 없으므로 같은 uncertain marker를 남긴다. 생성된 public session을 이미 받은 뒤의
-  취소는 DELETE를 호출한다.
-
-Visualization export manifest adapter의 `manifest_version`은 API 계약의 exact
-문자열 리터럴 `"1"`로 취급한다. 다른 version을 현재 client shape로 가정하지 않는다.
+- 공유 `GET /api/v1/simulations/{simulationId}/results` snapshot에서 선택 Job과 같은
+  `jobId`의 Result를 찾고, `GET /api/v1/results/{resultId}`의 `summary.fields`와
+  `summary.fieldSummaries`를 field 후보로 사용한다. Result `status=completed`는 일부 artifact가
+  존재한다는 뜻일 수 있으므로 실행 종료 판단에는 canonical Job status 또는
+  `summary.jobStatus`를 사용한다.
+- 선택 field의 `GET .../timesteps`는 `{ total_timesteps }` 개수만 반환한다. 실제 불연속
+  timestep label은 `GET .../files`의 `items[].timestep`을 page 끝까지 읽어 수집하며
+  `0..total_timesteps-1`로 합성하지 않는다.
+- 선택 label의 `GET .../timesteps/{timestep}/content` manifest를 읽고, 같은
+  `content_version`으로 1-based chunk를 요청한다. Chunk의 content type, byte range,
+  content version, 번호와 총 개수를 검증한 뒤 root PVTR과 VTR piece를 browser에서 복원한다.
+- owning Job이 `submitted|pending|running`이면 timestep metadata를 10초마다 polling한다.
+  `total_timesteps`가 바뀌지 않으면 기존 label catalog를 재사용하고, 늘어난 경우에만 비용이 큰
+  files pagination을 다시 읽는다. Job terminal 전환 시 진행 중 요청 뒤 final fresh read 한 번을
+  수행하고 interval을 중단한다. Active Job의 일시적 empty/404는 출력 완료로 단정하지 않는다.
+- Manifest/chunk의 retryable 전송 실패는 250ms, 500ms, 1초 간격으로 최대 3회 재시도한다.
+  Chunk snapshot `409`는 기존 chunk를 폐기하고 새 manifest부터 한 번 다시 시작한다. Viewer는
+  마지막 정상 frame을 유지하고 사용자의 timestep 재선택/새로고침으로 명시적 재시도를 제공한다.
+- Field/timestep/colormap/camera/representation은 browser view state다. 현재 화면 PNG는 vtk.js
+  capture 또는 canvas fallback으로, scalar/probe/profile/statistics는 CSV로 browser에서
+  내려받는다. 서버 visualization ID, session, readiness, cleanup 또는 export Job 상태는 만들지 않는다.
 
 수동 parameter PUT과 historical Job input payload도 canonical `inputName`과 별도로
 required `actualInputName`을 보존한다. `actualInputName.toUpperCase()`는 `inputName`과
@@ -602,36 +582,27 @@ field/status/error 계약은
 - Result, Job 또는 탭이 바뀌면 진행 중 요청을 abort하고 로그 상태를 비워 늦은 응답이 새 Job 화면을 덮지 않게 한다.
 - 로그 조회는 read-only이며 frontend store나 browser storage에 원문을 저장하지 않는다.
 
-### Simulation/Visualization upstream 재점검과 지원 상태
+### Simulation/Result upstream 재점검과 지원 상태
 
 Endpoint helper가 존재하는 것만으로 frontend 기능이 연결된 것으로 보지 않는다. 실제 HTTP 호출은
-사용자 action, 결과 표시 또는 파일 다운로드, 오류 표시까지 한 화면 흐름으로 끝나야 한다. 서버 Trame
-`visualizationId`의 owner는 `/cmsl20043`의 `AdminPage3`와
-`AdminVisualizationSessionPanel`이다. `/simulation2`의 `VisualizationContextPanel`은 `resultId` 기반
-VTK.js viewer이므로 Trame API를 연결하지 않는다.
+사용자 action, 결과 표시 또는 파일 다운로드, 오류 표시까지 한 화면 흐름으로 끝나야 한다.
+`/simulation2`와 `/cmsl20043`의 결과 표면은 모두 `resultId` 기반 metadata/file/download와
+browser vtk.js만 사용한다.
 
 | Endpoint/그룹 | 현재 frontend 상태 | 표시·정책 경계 |
 | --- | --- | --- |
-| Job monitor WS | 사용 | `status`만 구독하고 알림을 canonical events/detail 조회 trigger로 사용한다. Canonical HTTP snapshot의 상태·event·오류를 `ChatContextPanel`에 표시하며 소비하지 않는 scalar channel은 구독하지 않는다. |
+| Job events/detail HTTP polling | 사용 | 3초마다 events `sync=true`를 완료한 뒤 detail `sync=false`를 읽어 canonical 상태·event·오류를 `ChatContextPanel`에 표시한다. |
 | `PATCH /api/v1/jobs/{jobId}` | 사용 | Sidebar의 Job 이름 편집 action과 fresh Job 목록 조회까지 연결한다. |
 | `PATCH /api/v1/simulations/{simulationId}` | 의도적 미지원; frontend helper 제거 | Chat session PATCH가 연결된 Simulation title도 동기화한다. 독립 Simulation title 정책이 정해지기 전에는 역방향 rename을 추가하지 않는다. |
-| `GET /visualizations/{id}/latest` | Admin에서 사용 | 명시적 Load/Refresh action으로만 읽고 status/field/timestep/new-files/available-fields와 PNG 또는 renderer 오류를 함께 표시한다. 자동 polling하지 않는다. |
-| `GET /visualizations/{id}/time` | Admin에서 사용 | 명시적 Read/Refresh action으로 mode/current/total/field와 physical-time 제공 여부를 표시한다. `time_values=null`을 임의 timeline으로 보완하지 않는다. |
-| `/visualizations/{id}/field`, `/timestep`, `/colormap`, `/view` | 의도적 미지원; specialized helper 제거 | 같은 화면의 generic `PATCH /visualizations/{id}`가 이미 동일 사용자 제어를 소유한다. 한 action에서 두 경로를 중복 호출하지 않는다. |
-| `POST /visualizations/{id}/animation` | Admin에서 사용 | 응답의 `message`, `total_frames`, `fields`를 성공 토스트뿐 아니라 session panel에 표시한다. |
-| `POST /visualizations/{id}/composite` | Admin에서 사용 | 현재 server session의 `fieldsAvailable`에서 panel field를 선택하고 columns/size/transparent를 별도 form view model로 변환한 뒤 PNG를 실제 다운로드한다. VTK split-layout state를 변환하지 않는다. |
-| `POST /visualizations/{id}/exports` | Admin에서 screenshot/animation 사용 | POST 직전 visualization별 pending/uncertainty lock을 만들고 성공 Job ID를 sessionStorage에 보존하며 상태 조회 실패도 표시한다. Timeout/network 오류는 marker를 유지해 backend 확인을 명시적으로 승인하기 전 route remount/reload 뒤에도 재요청을 막는다. 한 visualization의 tracked Job은 terminal 상태와 manifest를 확인하고 복구 불가 경고를 승인해 명시적으로 release하기 전까지 새 create로 덮어쓰지 않는다. 다른 export type은 exact 전용 form이 없어 노출하지 않는다. 현재 export 목록/reconciliation endpoint가 없으므로 실패로 단정하거나 blind retry하지 않는다. |
-| `GET /visualizations/{id}/exports/{exportJobId}/manifest` | Admin에서 사용 | 사용자 요청으로 manifest version/status/expiry/request/files/logs/error를 표시한다. 개별 다운로드는 manifest의 exact `relative_path`만 사용하며 export Job ID는 visualization ID와 함께 sessionStorage에 보관하고 자동 draft TTL로 삭제하지 않는다. |
-| `WS /visualizations/{visualizationId}/ws` | prerequisite-blocked URL 경계만 유지 | 공개 계약은 raw Trame text/binary relay뿐이고 client/subprotocol/message lifecycle이 없다. 실제 Trame client와 viewer 계약이 정해질 때까지 socket을 열지 않는다. |
+| Result detail/fields/files/timesteps/content | 사용 | Simulation과 Admin이 같은 typed adapter를 통해 metadata를 표시하고 VTK manifest/chunk를 browser에서 렌더한다. |
+| Result file download | 사용 | API가 제공한 `fileId`를 그대로 사용해 artifact를 내려받는다. |
+| `/api/v1/visualizations*`와 WebSocket | 레거시; frontend 미사용 | Trame 종속 계약이므로 helper, session/readiness, background call을 만들지 않는다. |
+| Server animation/composite/export | 미지원 | 확인된 HTTP 대체 계약이 없다. Browser vtk.js의 현재 화면 PNG, 다중 pane과 CSV export 범위만 제공한다. |
 
-미노출 export type은 adapter 호출만 먼저 추가하지 않는다. `data`는 field/timePolicy/timeRange와
-artifact 표시, `scene`은 필수 format, `state`는 save/load 및 같은 visualization의 source Job/file,
-`extractor`는 kind/trigger/filename pattern을 각각 exact form으로 제공하고 manifest/download까지
-같은 visible flow로 검증할 수 있을 때 순서대로 활성화한다.
-
-향후 독립 Simulation rename 또는 Visualization WebSocket을 도입하려면 먼저 각각 title 동기화 정책과
-Trame client protocol을 프로젝트 명세에 확정하고, 실제 화면 owner·표시·오류·cleanup을 같은 변경에서
-구현한다. 백엔드 endpoint가 존재한다는 이유만으로 adapter나 백그라운드 호출만 추가하지 않는다.
+향후 독립 Simulation rename이나 server-side visualization/export를 도입하려면 먼저 title 동기화
+정책 또는 대체 HTTP 계약을 프로젝트 명세에 확정하고, 실제 화면 owner·표시·오류·cleanup을
+같은 변경에서 구현한다. 백엔드 endpoint가 존재한다는 이유만으로 adapter나 백그라운드 호출만
+추가하지 않는다.
 
 ### Retry classification
 
@@ -650,5 +621,5 @@ Trame client protocol을 프로젝트 명세에 확정하고, 실제 화면 owne
 - endpoint index와 현재 사용 범위는 [endpoints.md](endpoints.md)에 있다.
 - request/response의 모든 upstream field, nullability, enum, status, error code는 [외부 API 서버 명세](../../.codex/ref_docs/api-server-api-specification.md)를 따른다.
 - frontend `lib/api/*` DTO가 외부 명세와 다르면 adapter를 수정한 뒤 이 문서를 갱신한다.
-- WebSocket은 HTTP catch-all proxy를 통과하지 않고 configured PFM origin으로 직접 연결한다.
+- 현재 frontend runtime의 PFM 연동은 same-origin HTTP catch-all proxy만 사용한다.
 - 외부 명세에만 있고 `lib/api/*`에서 사용하지 않는 endpoint를 frontend 지원 기능으로 간주하지 않는다.

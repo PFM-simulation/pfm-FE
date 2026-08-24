@@ -2,7 +2,7 @@
 
 ## 결론
 
-`pfm-FE` 저장소에는 애플리케이션 데이터베이스, ORM, migration 또는 persistence entity가 없다. MySQL을 포함한 PFM 도메인 영속성은 별도 PFM API 서버가 소유하며 이 저장소는 HTTP/WebSocket DTO만 소비한다.
+`pfm-FE` 저장소에는 애플리케이션 데이터베이스, ORM, migration 또는 persistence entity가 없다. MySQL을 포함한 PFM 도메인 영속성은 별도 PFM API 서버가 소유하며 이 저장소는 HTTP DTO만 소비한다.
 
 따라서 이 문서에 frontend가 소유하지 않는 `users`, `simulations`, `jobs`, `results` 등의 table/column을 복제하지 않는다. Backend의 공개 계약은 [외부 API 서버 명세](../../.codex/ref_docs/api-server-api-specification.md)를 참고하며 DB schema 자체는 backend 저장소의 migration/schema 문서가 source of truth다.
 
@@ -22,7 +22,7 @@
 | CMS content/asset metadata | PFM API server | 화면 state/query cache | `public/`는 사용자 업로드 DB가 아님 |
 | Feedback form/column/row | PFM API server | 화면 state/query cache | soft delete는 backend가 수행 |
 | Manual/chat draft | browser `sessionStorage` | Zustand persisted state | 탭 범위이며 server entity가 아님 |
-| VTK content | PFM/Lab result storage | browser memory LRU | localStorage/IndexedDB에 payload를 쓰지 않음 |
+| VTK content | PFM/Lab result storage | browser memory LRU + IndexedDB | localStorage에는 payload를 쓰지 않음 |
 | Language preference | browser localStorage | 작은 string | 사용자 환경설정 |
 
 ## Browser storage schema
@@ -67,9 +67,9 @@ Browser storage는 관계형 DB가 아니며 FK, index, unique constraint 또는
 ### `sessionStorage`: `pfm-draft-store-v1`
 
 - Owner: `components/simulation/sessions/usePfmDraftStore.ts`
-- Zustand persisted version: `8`
+- Zustand persisted version: `9`
 - TTL: chat input과 recent simulation file만 12시간(명시적 cleanup action이 실행될 때 적용)
-- 불확실 create marker와 export Job reference: 시간만으로 결과를 확정할 수 없으므로 자동 TTL 삭제하지 않으며 reconciliation/사용자 확인/terminal release 또는 store reset에서만 제거
+- 불확실 Job create marker: 시간만으로 결과를 확정할 수 없으므로 자동 TTL 삭제하지 않으며 reconciliation/사용자 확인 또는 store reset에서만 제거
 - Soft delete: 해당 없음; key/action으로 즉시 제거
 
 #### Root
@@ -80,12 +80,11 @@ Browser storage는 관계형 DB가 아니며 FK, index, unique constraint 또는
 | `state.chatInputs` | object<string, PfmChatDraft> | 예 | `{}` | chat session별 미전송 입력 |
 | `state.recentSimulationFile` | PfmRecentSimulationFile 또는 null | 예 | `null` | 최근 generated/result 파일 |
 | `state.uncertainJobSubmissions` | object<string, PfmUncertainCreateMarker> | 예 | `{}` | simulation별 create 결과 불확실 marker |
-| `state.uncertainVisualizationCreations` | object<string, PfmUncertainCreateMarker> | 예 | `{}` | result별 create 결과 불확실 marker |
-| `state.uncertainVisualizationExports` | object<string, PfmUncertainCreateMarker> | 예 | `{}` | visualization별 export create 결과 불확실 marker |
-| `state.visualizationExportJobs` | object<string, PfmVisualizationExportJobReference> | 예 | `{}` | visualization별 현재 추적 중인 성공 export Job reference |
-| `version` | integer | 예 | `8` | Zustand migration version |
+| `version` | integer | 예 | `9` | Zustand migration version |
 
-현재 viewer의 `visualizationResultId`와 backend public `visualizationId`는 이 persisted store에 저장하지 않는다. 전자는 page workflow의 비영속 view state이고, 후자는 `useVisualizationSession`의 operation별 cleanup용 runtime handle이다. 여러 시각화 요청은 hook 내부 비영속 registry에서만 병행 추적하며 로그아웃 시 모두 정리한다. 이 동작은 실행 중인 Simulation/Job을 취소하지 않는다. Zustand에는 timeout/network failure 또는 생성 응답 전 취소·로그아웃·세션 전환으로 create 결과를 확정할 수 없는 경우의 `resultId` 기반 불확실 marker만 남긴다.
+현재 viewer의 `visualizationResultId`는 page workflow의 비영속 Result 선택 state이며 이 persisted store에 저장하지 않는다. Direct VTK viewer는 backend visualization ID, session, readiness 또는 export Job reference를 만들거나 저장하지 않는다. Result metadata와 VTK content는 browser memory/IndexedDB cache lifecycle만 따른다.
+
+Version 8 payload는 owner-bound chat input, recent simulation file과 uncertain Job marker를 보존하면서 legacy visualization marker/export reference만 제거한다. Owner가 없거나 version 7 이하인 payload는 계정 경계를 보장할 수 없어 초기화한다.
 
 #### `PfmChatDraft`
 
@@ -125,15 +124,6 @@ file entity가 아니라 교체 가능한 browser recent item이다.
 | `knownJobIds` | string[] | 아니오 | 아니오 | Job submit 직전 존재한 Job ID deduplicated snapshot |
 
 Marker는 성공 resource가 아니라 reconciliation 필요 상태다. Marker만으로 POST 성공/실패를 단정하지 않는다.
-
-#### `PfmVisualizationExportJobReference`
-
-| Field | Type | Required | Nullable | 설명 |
-| --- | --- | --- | --- | --- |
-| `exportJobId` | string | 예 | 아니오 | status/manifest/cancel/download에 다시 사용할 최근 성공 Job ID |
-| `updatedAt` | integer | 예 | 아니오 | 마지막으로 Job ID를 확인한 epoch ms |
-
-Map key는 public visualization ID다. Reference는 backend export entity를 복제하지 않으며 route remount/reload 뒤 명시적 status/manifest/cancel/download action을 복원하기 위한 browser identity다. 한 visualization은 한 Job만 추적하며 terminal 상태와 manifest를 확인한 뒤 복구 불가 경고를 승인해 release해야 다음 export를 만들 수 있다. Backend artifact의 유효 기간과 다를 수 있으므로 cleanup TTL로 제거하지 않는다.
 
 ### `sessionStorage`: `pfm-parameter-draft-store-v1`
 
@@ -223,9 +213,6 @@ Frontend browser storage에는 관계형 FK가 없다. 논리 관계만 다음�
 | chat draft key | PFM chat session ID | 0..1 draft / session | session delete 시 UI가 draft 정리 | DB FK 아님 |
 | parameter draft key | PFM simulation ID | 0..1 draft / simulation | save/delete/select flow에서 정리 | DB FK 아님 |
 | uncertain Job marker | PFM simulation ID | 0..1 marker / simulation | reconciliation 후 제거 | 성공 resource 아님 |
-| uncertain visualization marker | PFM result ID | 0..1 marker / result | reconciliation/확인 후 제거 | 성공 resource 아님 |
-| uncertain export marker | public visualization ID | 0..1 marker / visualization | backend 확인 후 제거 | 성공 resource 아님 |
-| export Job reference | public visualization ID | 0..1 tracked Job / visualization | terminal release, definitive 404 또는 store reset | backend entity 복제 아님 |
 | recent file | simulation/result/file ID | 최대 1개 global recent item | 새 item으로 교체 | 참조 무결성 없음 |
 
 ## 인증/보안 저장 규칙

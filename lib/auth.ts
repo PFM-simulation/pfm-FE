@@ -8,7 +8,6 @@ import {
   cancelProactiveRefresh,
   invalidateAuthRefreshSession,
 } from './apiClient';
-import { closeVisualizationSessionsForLogout } from './api/visualizationSessionRegistry';
 import type { ApiRequestOptions, RefreshResponse } from './apiClient';
 import { authTokenStorage } from './authTokenStorage';
 import { notifyAuthSessionLost, resetAuthSessionLoss } from './authSessionEvents';
@@ -243,10 +242,9 @@ export async function logout() {
   const currentPath = `${window.location.pathname}${window.location.search}${window.location.hash}`;
   const accessToken = getAccessToken();
   const refreshToken = getRefreshToken();
-  // Start best-effort server cleanup with the current credentials, then close
+  // Start best-effort server logout with the current credentials, then close
   // the local session in the same tick. A refresh response that was already in
   // flight can no longer restore credentials after this boundary.
-  const visualizationCleanup = closeVisualizationSessionsForLogout();
   const serverLogout = authFetch(
     '/api/v1/auth/logout',
     {
@@ -259,7 +257,7 @@ export async function logout() {
     { refreshOnUnauthorized: false },
   );
   clearAuthSession('logout');
-  await Promise.allSettled([visualizationCleanup, serverLogout]);
+  await Promise.allSettled([serverLogout]);
 
   const loginUrl = new URL('/pfm_chat/login', window.location.origin);
   if (
