@@ -1,8 +1,5 @@
 import { apiRequest, publicApiRequest } from '../apiClient';
-import { collectStableCmsTraversal } from './cmsStableTraversal';
 import { encodePathSegment, withQuery } from './http';
-
-export { CmsPaginationIncompleteError } from './cmsStableTraversal';
 
 export type CmsResourceName =
   | 'notices'
@@ -133,11 +130,6 @@ const DEFAULT_COLLECT_PAGE_SIZE = 100;
 const DEFAULT_ASSET_COLLECT_PAGE_SIZE = 200;
 const LEGACY_CMS_MEDIA_FIELD_NAMES = new Set(['image_url', 'thumbnail_url', 'attachments']);
 
-function readTraversalItemId(item: unknown, field: 'id' | 'assetId'): unknown {
-  if (item === null || typeof item !== 'object' || Array.isArray(item)) return null;
-  return (item as Record<string, unknown>)[field];
-}
-
 function toCmsRecord<TData extends object>(item: CmsContentDto<TData>): CmsRecord<TData> {
   return {
     ...item.data,
@@ -200,19 +192,32 @@ export async function collectAllCmsRecords<TData extends object = CmsData>(
   params: Omit<ListCmsResourceParams, 'page' | 'size'> = {},
   signal?: AbortSignal,
 ): Promise<CmsRecord<TData>[]> {
-  const items = await collectStableCmsTraversal<CmsContentDto<TData>>({
-    resource: `records:${resourceName}`,
-    pageSize: DEFAULT_COLLECT_PAGE_SIZE,
-    signal,
-    loadPage: (page, size, requestSignal) => listCmsResources<TData>(resourceName, {
+  const firstPage = await listCmsRecords<TData>(resourceName, {
+    ...params,
+    page: 1,
+    size: DEFAULT_COLLECT_PAGE_SIZE,
+  }, signal);
+  const collected = [...firstPage.items];
+  const pageSize =
+    Number.isFinite(firstPage.size) && firstPage.size > 0
+      ? firstPage.size
+      : DEFAULT_COLLECT_PAGE_SIZE;
+  const totalItems =
+    Number.isFinite(firstPage.total) && firstPage.total > 0
+      ? firstPage.total
+      : collected.length;
+  const totalPages = Math.ceil(totalItems / pageSize);
+
+  for (let page = 2; page <= totalPages; page += 1) {
+    const response = await listCmsRecords<TData>(resourceName, {
       ...params,
       page,
-      size,
-    }, requestSignal),
-    getItemId: item => readTraversalItemId(item, 'id'),
-  });
+      size: pageSize,
+    }, signal);
+    collected.push(...response.items);
+  }
 
-  return items.map(toCmsRecord);
+  return collected;
 }
 
 export async function getCmsRecord<TData extends object = CmsData>(
@@ -344,17 +349,32 @@ export async function collectAllCmsAssets(
   params: Omit<ListCmsAssetParams, 'page' | 'size'> = {},
   signal?: AbortSignal,
 ): Promise<CmsAssetDto[]> {
-  return collectStableCmsTraversal<CmsAssetDto>({
-    resource: 'assets',
-    pageSize: DEFAULT_ASSET_COLLECT_PAGE_SIZE,
-    signal,
-    loadPage: (page, size, requestSignal) => listCmsAssets({
+  const firstPage = await listCmsAssets({
+    ...params,
+    page: 1,
+    size: DEFAULT_ASSET_COLLECT_PAGE_SIZE,
+  }, signal);
+  const collected = [...firstPage.items];
+  const pageSize =
+    Number.isFinite(firstPage.size) && firstPage.size > 0
+      ? firstPage.size
+      : DEFAULT_ASSET_COLLECT_PAGE_SIZE;
+  const totalItems =
+    Number.isFinite(firstPage.total) && firstPage.total > 0
+      ? firstPage.total
+      : collected.length;
+  const totalPages = Math.ceil(totalItems / pageSize);
+
+  for (let page = 2; page <= totalPages; page += 1) {
+    const response = await listCmsAssets({
       ...params,
       page,
-      size,
-    }, requestSignal),
-    getItemId: item => readTraversalItemId(item, 'assetId'),
-  });
+      size: pageSize,
+    }, signal);
+    collected.push(...response.items);
+  }
+
+  return collected;
 }
 
 export function uploadCmsAsset(

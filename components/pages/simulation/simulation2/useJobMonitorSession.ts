@@ -10,15 +10,23 @@ import {
 } from 'react';
 
 import {
+  createJobMonitorSubscribeMessage,
+  createJobMonitorWebSocketUrl,
   getJob,
   isTerminalJobStatus,
   listJobEvents,
+  parseJobMonitorServerMessage,
   type JobStatus,
 } from '@/lib/api/jobs';
+import { refreshAccessToken } from '@/lib/auth';
+import { authTokenStorage } from '@/lib/authTokenStorage';
 import {
   createJobPollingFailureError,
   isJobPollingFailureError,
   isJobSubmissionUncertaintyError,
+  JOB_MONITOR_WS_RECONNECT_BASE_DELAY_MS,
+  JOB_MONITOR_WS_RECONNECT_MAX_DELAY_MS,
+  JOB_MONITOR_WS_SAFETY_POLL_INTERVAL_MS,
   JOB_POLL_FAILURE_NOTICE_THRESHOLD,
   JOB_POLL_INTERVAL_MS,
   JOB_POLL_REQUEST_TIMEOUT_MS,
@@ -87,6 +95,10 @@ export function useJobMonitorSession({
   refreshSimulationListForTerminalJob,
 }: UseJobMonitorSessionOptions): UseJobMonitorSessionResult {
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const jobMonitorWebSocketRef = useRef<WebSocket | null>(null);
+  const jobMonitorWebSocketReconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const jobMonitorWebSocketReconnectAttemptRef = useRef(0);
+  const jobMonitorPolicyRefreshAttemptedRef = useRef(false);
   const terminalAvailabilityAttemptRef = useRef(0);
   const terminalAvailabilityStartedAtRef = useRef<number | null>(null);
   const terminalResultMaterializedRef = useRef(false);
@@ -144,12 +156,35 @@ export function useJobMonitorSession({
     terminalConvergenceStatusRef.current = null;
   }, []);
 
+  const stopJobMonitorWebSocket = useCallback(() => {
+    if (jobMonitorWebSocketReconnectTimeoutRef.current) {
+      clearTimeout(jobMonitorWebSocketReconnectTimeoutRef.current);
+      jobMonitorWebSocketReconnectTimeoutRef.current = null;
+    }
+
+    const socket = jobMonitorWebSocketRef.current;
+    jobMonitorWebSocketRef.current = null;
+    jobMonitorWebSocketReconnectAttemptRef.current = 0;
+    jobMonitorPolicyRefreshAttemptedRef.current = false;
+    if (!socket) return;
+
+    socket.onopen = null;
+    socket.onmessage = null;
+    socket.onerror = null;
+    socket.onclose = null;
+    if (socket.readyState === 0 || socket.readyState === 1) {
+      socket.close(1000, 'job monitor stopped');
+    }
+  }, []);
+
   const stopJobMonitoring = useCallback(() => {
     stopJobPolling();
     stopTerminalAvailabilityPolling();
+    stopJobMonitorWebSocket();
     invalidateJobMonitorToken();
   }, [
     invalidateJobMonitorToken,
+    stopJobMonitorWebSocket,
     stopJobPolling,
     stopTerminalAvailabilityPolling,
   ]);
@@ -472,6 +507,7 @@ export function useJobMonitorSession({
 
       if (isTerminalJobStatus(snapshot.status)) {
         stopJobPolling();
+        stopJobMonitorWebSocket();
         terminalConvergenceStatusRef.current = snapshot.status;
         terminalResultMaterializedRef.current = snapshot.status !== 'completed'
           || snapshot.resultMaterialized;
@@ -503,6 +539,7 @@ export function useJobMonitorSession({
     isCurrentJobMonitorToken,
     refreshJobMonitorSnapshot,
     scheduleTerminalAvailabilityRefresh,
+    stopJobMonitorWebSocket,
     stopJobPolling,
     stopTerminalAvailabilityPolling,
   ]);
@@ -512,6 +549,8 @@ export function useJobMonitorSession({
     nextJobId: string,
     simulationId: string,
     token: JobMonitorToken,
+    intervalMs = JOB_POLL_INTERVAL_MS,
+    immediately = true,
   ) => {
     if (!isCurrentJobMonitorToken(token)) return;
 
@@ -519,11 +558,153 @@ export function useJobMonitorSession({
       clearInterval(pollIntervalRef.current);
       pollIntervalRef.current = null;
     }
-    void refreshMonitoredJob(nextJobId, simulationId, token);
+    if (immediately) {
+      void refreshMonitoredJob(nextJobId, simulationId, token);
+    }
     pollIntervalRef.current = setInterval(() => {
       void refreshMonitoredJob(nextJobId, simulationId, token);
-    }, JOB_POLL_INTERVAL_MS);
+    }, intervalMs);
   }, [isCurrentJobMonitorToken, refreshMonitoredJob]);
+
+  const connectJobMonitorWebSocketRef = useRef<(
+    nextJobId: string,
+    simulationId: string,
+    token: JobMonitorToken,
+  ) => void>(() => {});
+
+  const connectJobMonitorWebSocket = useCallback((
+    nextJobId: string,
+    simulationId: string,
+    token: JobMonitorToken,
+  ) => {
+    if (!isCurrentJobMonitorToken(token) || typeof WebSocket === 'undefined') return;
+
+    const accessToken = authTokenStorage.readAccessToken();
+    if (!accessToken) return;
+
+    let socket: WebSocket;
+    try {
+      socket = new WebSocket(createJobMonitorWebSocketUrl(nextJobId, {
+        accessToken,
+        sync: true,
+      }));
+    } catch {
+      return;
+    }
+
+    const previousSocket = jobMonitorWebSocketRef.current;
+    if (previousSocket) {
+      previousSocket.onclose = null;
+      previousSocket.close(1000, 'job monitor replaced');
+    }
+    jobMonitorWebSocketRef.current = socket;
+
+    socket.onopen = () => {
+      if (
+        jobMonitorWebSocketRef.current !== socket
+        || !isCurrentJobMonitorToken(token)
+      ) return;
+
+      socket.send(JSON.stringify(createJobMonitorSubscribeMessage()));
+      startJobPolling(
+        nextJobId,
+        simulationId,
+        token,
+        JOB_MONITOR_WS_SAFETY_POLL_INTERVAL_MS,
+        false,
+      );
+    };
+
+    socket.onmessage = (event) => {
+      if (
+        jobMonitorWebSocketRef.current !== socket
+        || !isCurrentJobMonitorToken(token)
+      ) return;
+
+      const message = parseJobMonitorServerMessage(event.data);
+      if (!message) return;
+      if (message.jobId !== nextJobId) return;
+      if (message.simulationId !== simulationId) return;
+
+      // Only a validated non-error message proves that the accepted socket
+      // reached a usable application session. Handshake failures can emit a
+      // public error immediately before 1013, so those must retain backoff.
+      if (message.type !== 'error') {
+        jobMonitorWebSocketReconnectAttemptRef.current = 0;
+        jobMonitorPolicyRefreshAttemptedRef.current = false;
+      }
+
+      if (message.type === 'ping') {
+        if (socket.readyState === WebSocket.OPEN) {
+          socket.send(JSON.stringify({ type: 'pong' }));
+        }
+        return;
+      }
+
+      // WebSocket status values are upstream notifications. The ordered
+      // events/detail HTTP snapshot remains the canonical frontend DTO source.
+      if (message.type === 'status' || message.type === 'error') {
+        void refreshMonitoredJob(nextJobId, simulationId, token);
+      }
+    };
+
+    socket.onerror = () => {
+      // `close` owns fallback polling and reconnect. Do not surface raw socket
+      // errors because browser events may include sensitive URL query data.
+    };
+
+    socket.onclose = (event) => {
+      if (jobMonitorWebSocketRef.current === socket) {
+        jobMonitorWebSocketRef.current = null;
+      }
+      if (!isCurrentJobMonitorToken(token)) return;
+
+      startJobPolling(nextJobId, simulationId, token, JOB_POLL_INTERVAL_MS, true);
+
+      const reconnect = async () => {
+        if (event.code === 4000) {
+          // The upstream subscribe deadline/protocol contract was not met.
+          // Retrying the same client payload would loop; canonical HTTP
+          // fallback remains active for this monitor generation.
+          return;
+        }
+        if (event.code === 1008) {
+          if (jobMonitorPolicyRefreshAttemptedRef.current) {
+            // 1008 also represents permanent access/resource failures. After
+            // one refresh attempt without an intervening usable message, keep
+            // canonical HTTP fallback and avoid a refresh/reconnect loop.
+            return;
+          }
+          jobMonitorPolicyRefreshAttemptedRef.current = true;
+          try {
+            await refreshAccessToken();
+          } catch {
+            // HTTP polling retains its own reactive refresh/logout behavior.
+            return;
+          }
+        }
+        if (!isCurrentJobMonitorToken(token)) return;
+
+        const attempt = jobMonitorWebSocketReconnectAttemptRef.current;
+        const delay = Math.min(
+          JOB_MONITOR_WS_RECONNECT_BASE_DELAY_MS * (2 ** attempt),
+          JOB_MONITOR_WS_RECONNECT_MAX_DELAY_MS,
+        );
+        jobMonitorWebSocketReconnectAttemptRef.current = attempt + 1;
+        jobMonitorWebSocketReconnectTimeoutRef.current = setTimeout(() => {
+          jobMonitorWebSocketReconnectTimeoutRef.current = null;
+          connectJobMonitorWebSocketRef.current(nextJobId, simulationId, token);
+        }, delay);
+      };
+
+      void reconnect();
+    };
+  }, [
+    isCurrentJobMonitorToken,
+    refreshMonitoredJob,
+    startJobPolling,
+  ]);
+  connectJobMonitorWebSocketRef.current = connectJobMonitorWebSocket;
 
   const startJobMonitoring = useCallback((nextJobId: string, simulationId: string) => {
     const currentToken = jobMonitorTokenRef.current;
@@ -534,15 +715,20 @@ export function useJobMonitorSession({
     ) return;
     stopJobPolling();
     stopTerminalAvailabilityPolling();
+    stopJobMonitorWebSocket();
     if (workflowJobSnapshotRef.current.jobId !== nextJobId) {
       workflowJobSnapshotRef.current = { jobId: nextJobId, status: null };
     }
+    jobMonitorPolicyRefreshAttemptedRef.current = false;
     const token = createJobMonitorToken(nextJobId, simulationId);
     startJobPolling(nextJobId, simulationId, token);
+    connectJobMonitorWebSocket(nextJobId, simulationId, token);
   }, [
+    connectJobMonitorWebSocket,
     createJobMonitorToken,
     isCurrentJobMonitorToken,
     startJobPolling,
+    stopJobMonitorWebSocket,
     stopJobPolling,
     stopTerminalAvailabilityPolling,
   ]);

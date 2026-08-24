@@ -1,5 +1,6 @@
 import { apiRequest, type ApiRequestOptions } from '../apiClient';
 import {
+  createBackendWebSocketUrl,
   encodePathSegment,
   withQuery,
 } from './http';
@@ -124,111 +125,62 @@ export interface StopPendingJobResponse {
 
 export type CancelJobResponse = CancelledJobResponse | StopPendingJobResponse;
 
+export const DEFAULT_JOB_LOG_LINES = 100;
+
+export interface JobLogParams {
+  lines?: number;
+}
+
 export interface JobLogResponse {
   jobId: string;
-  sectionId: string | null;
-  section: number | null;
   log: string;
-  totalLines: number;
-  complete: boolean;
-  revision: number;
-  hasMore: boolean;
-  polling: boolean;
-  pollAfterMilliseconds: number;
-  stale: boolean;
+  totalLines: number | null;
   message: string | null;
-  error: null;
+  error: string | null;
 }
+
+export type JobMonitorChannel = 'status' | 'scalars' | 'images' | 'log';
+
+export interface JobMonitorSubscribeMessage {
+  type: 'subscribe';
+  channels: JobMonitorChannel[];
+  image_fields: string[];
+}
+
+export interface JobMonitorServerMessage {
+  type:
+    | 'status'
+    | 'scalar_data'
+    | 'log'
+    | 'image'
+    | 'error'
+    | 'subscribed'
+    | 'channels_updated'
+    | 'ping'
+    | 'pong';
+  jobId: string;
+  simulationId: string;
+  [key: string]: unknown;
+}
+
+export interface JobMonitorWebSocketParams {
+  accessToken: string;
+  sync?: boolean;
+}
+
+const JOB_MONITOR_SERVER_MESSAGE_TYPES = new Set<JobMonitorServerMessage['type']>([
+  'status',
+  'scalar_data',
+  'log',
+  'image',
+  'error',
+  'subscribed',
+  'channels_updated',
+  'ping',
+  'pong',
+]);
 
 export type JobReadRequestOptions = Partial<Pick<ApiRequestOptions, 'signal' | 'timeoutMs'>>;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
-}
-
-function isNonNegativeInteger(value: unknown): value is number {
-  return typeof value === 'number'
-    && Number.isSafeInteger(value)
-    && value >= 0;
-}
-
-function parseJobLogResponse(payload: unknown, expectedJobId: string): JobLogResponse {
-  if (!isRecord(payload)) {
-    throw new Error('Job log response must be an object.');
-  }
-
-  const {
-    jobId,
-    sectionId,
-    section,
-    log,
-    totalLines,
-    complete,
-    revision,
-    hasMore,
-    polling,
-    pollAfterMilliseconds,
-    stale,
-    message,
-    error,
-  } = payload;
-
-  if (jobId !== expectedJobId) {
-    throw new Error('Job log response jobId does not match the requested Job.');
-  }
-  if (sectionId !== null && (typeof sectionId !== 'string' || !sectionId.trim())) {
-    throw new Error('Job log response sectionId must be a non-empty string or null.');
-  }
-  if (section !== null && !isNonNegativeInteger(section)) {
-    throw new Error('Job log response section must be a non-negative integer or null.');
-  }
-  if (typeof log !== 'string') {
-    throw new Error('Job log response log must be a string.');
-  }
-  if (!isNonNegativeInteger(totalLines)) {
-    throw new Error('Job log response totalLines must be a non-negative integer.');
-  }
-  if (typeof complete !== 'boolean') {
-    throw new Error('Job log response complete must be a boolean.');
-  }
-  if (!isNonNegativeInteger(revision)) {
-    throw new Error('Job log response revision must be a non-negative integer.');
-  }
-  if (typeof hasMore !== 'boolean' || typeof polling !== 'boolean') {
-    throw new Error('Job log response polling state is invalid.');
-  }
-  if (
-    !isNonNegativeInteger(pollAfterMilliseconds)
-    || pollAfterMilliseconds > 30_000
-  ) {
-    throw new Error('Job log response pollAfterMilliseconds must be between 0 and 30000.');
-  }
-  if (typeof stale !== 'boolean') {
-    throw new Error('Job log response stale must be a boolean.');
-  }
-  if (message !== null && typeof message !== 'string') {
-    throw new Error('Job log response message must be a string or null.');
-  }
-  if (error !== null) {
-    throw new Error('Job log response error must be null.');
-  }
-
-  return {
-    jobId,
-    sectionId: sectionId as string | null,
-    section: section as number | null,
-    log,
-    totalLines,
-    complete,
-    revision,
-    hasMore,
-    polling,
-    pollAfterMilliseconds,
-    stale,
-    message: message as string | null,
-    error: null,
-  };
-}
 
 export function isTerminalJobStatus(status: JobStatus | null | undefined): boolean {
   return status === 'completed' || status === 'failed' || status === 'cancelled';
@@ -322,15 +274,23 @@ export function getJob(
     : apiRequest<JobDetail>(path);
 }
 
-/** Reads the current Lab log section snapshot mapped by the public API Job UUID. */
+/**
+ * Reads the recent Lab log tail mapped by the public API Job UUID.
+ * Lab owner/simulation identifiers remain behind the backend adapter boundary.
+ */
 export function getJobLog(
   jobId: string,
-  requestOptions: JobReadRequestOptions = {},
+  params: JobLogParams = {},
+  requestOptions?: JobReadRequestOptions,
 ): Promise<JobLogResponse> {
-  return apiRequest<unknown>(
+  const path = withQuery(
     `/api/v1/jobs/${encodePathSegment(jobId)}/log`,
-    requestOptions,
-  ).then(payload => parseJobLogResponse(payload, jobId));
+    params,
+  );
+
+  return requestOptions
+    ? apiRequest<JobLogResponse>(path, requestOptions)
+    : apiRequest<JobLogResponse>(path);
 }
 
 export function cancelJob(jobId: string): Promise<CancelJobResponse> {
@@ -348,4 +308,55 @@ export function listJobEvents(
   return requestOptions
     ? apiRequest<{ items: JobEvent[] }>(path, requestOptions)
     : apiRequest<{ items: JobEvent[] }>(path);
+}
+
+export function createJobMonitorWebSocketUrl(
+  jobId: string,
+  params: JobMonitorWebSocketParams,
+): string {
+  return createBackendWebSocketUrl(
+    `/api/v1/jobs/${encodePathSegment(jobId)}/monitor/ws`,
+    {
+      accessToken: params.accessToken,
+      sync: params.sync ?? true,
+    },
+  );
+}
+
+export function createJobMonitorSubscribeMessage(): JobMonitorSubscribeMessage {
+  return {
+    type: 'subscribe',
+    // 현재 UI 는 상태/event snapshot 만 표시한다. 소비하지 않는 scalar_data 를
+    // 수신하지 않도록 실제 화면 소유 범위에 맞춰 구독 채널을 제한한다.
+    channels: ['status'],
+    image_fields: [],
+  };
+}
+
+export function parseJobMonitorServerMessage(data: unknown): JobMonitorServerMessage | null {
+  if (typeof data !== 'string') return null;
+
+  try {
+    const parsed = JSON.parse(data) as unknown;
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null;
+
+    const message = parsed as Record<string, unknown>;
+    if (
+      typeof message.type !== 'string'
+      || !JOB_MONITOR_SERVER_MESSAGE_TYPES.has(message.type as JobMonitorServerMessage['type'])
+      || typeof message.jobId !== 'string'
+      || message.jobId.trim() === ''
+      || typeof message.simulationId !== 'string'
+      || message.simulationId.trim() === ''
+    ) return null;
+
+    return {
+      ...message,
+      type: message.type as JobMonitorServerMessage['type'],
+      jobId: message.jobId,
+      simulationId: message.simulationId,
+    };
+  } catch {
+    return null;
+  }
 }

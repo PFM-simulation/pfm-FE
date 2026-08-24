@@ -8,8 +8,8 @@ import {
   cancelProactiveRefresh,
   invalidateAuthRefreshSession,
 } from './apiClient';
+import { closeVisualizationSessionsForLogout } from './api/visualizationSessionRegistry';
 import type { ApiRequestOptions, RefreshResponse } from './apiClient';
-import type { UserRole, UserStatus } from './api/accountTypes';
 import { authTokenStorage } from './authTokenStorage';
 import { notifyAuthSessionLost, resetAuthSessionLoss } from './authSessionEvents';
 import type { AuthSessionLossReason } from './authSessionEvents';
@@ -24,8 +24,6 @@ export interface LoginRequest {
   password: string;
 }
 
-export type { UserRole, UserStatus } from './api/accountTypes';
-
 export interface AuthUser {
   userId: string;
   loginId: string;
@@ -33,9 +31,9 @@ export interface AuthUser {
   emailVerified: boolean;
   emailVerifiedAt: string | null;
   name: string;
-  role: UserRole;
-  status: UserStatus;
-  organization: string | null;
+  role: string;
+  status: string;
+  organization?: string | null;
 }
 
 export interface LoginResponse {
@@ -245,23 +243,23 @@ export async function logout() {
   const currentPath = `${window.location.pathname}${window.location.search}${window.location.hash}`;
   const accessToken = getAccessToken();
   const refreshToken = getRefreshToken();
-  // Start best-effort server logout with the current credentials, then close
-  // the local session in the same tick. A refresh response that was already in
-  // flight can no longer restore credentials after this boundary.
-  const serverLogout = authFetch(
-    '/api/v1/auth/logout',
-    {
-      method: 'POST',
-      headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
-      body: JSON.stringify(refreshToken ? { refreshToken } : {}),
-      keepalive: true,
-      timeoutMs: 3_000,
-    },
-    { refreshOnUnauthorized: false },
-  );
-  clearAuthSession('logout');
-  await Promise.allSettled([serverLogout]);
-
+  // Visualization client/session만 정리한다. 실행 중인 Job 자체는 취소하지 않는다.
+  await closeVisualizationSessionsForLogout();
+  try {
+    await authFetch(
+      '/api/v1/auth/logout',
+      {
+        method: 'POST',
+        headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+        body: JSON.stringify(refreshToken ? { refreshToken } : {}),
+        keepalive: true,
+        timeoutMs: 3_000,
+      },
+      { refreshOnUnauthorized: false },
+    );
+  } catch {
+    /* best effort */
+  }
   const loginUrl = new URL('/pfm_chat/login', window.location.origin);
   if (
     currentPath.startsWith('/')

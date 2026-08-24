@@ -75,7 +75,6 @@ export function MobileNavigation() {
       label: t('nav.simulation.tools'),
       subItems: [
         { key: 'simulation2', path: '/simulation2', label: t('nav.simulation.chat') },
-        { key: 'cmslCluster', path: 'https://icape.kr/', label: t('nav.simulation.cluster'), external: true },
       ],
     },
   ];
@@ -151,20 +150,7 @@ export function MobileNavigation() {
                   {expandedItems.includes(item.key) && (
                     <div id={`mobile-navigation-${item.key}`} className="ml-4 mt-1 space-y-1 border-l-2 border-zinc-100">
                       {item.subItems.map((sub) => {
-                        const isActive = !sub.external && pathname === sub.path;
-
-                        if (sub.external) {
-                          return (
-                            <a
-                              key={sub.key}
-                              href={sub.path}
-                              onClick={() => setIsOpen(false)}
-                              className="flex min-h-11 w-full items-center px-4 text-sm font-medium text-zinc-600"
-                            >
-                              {sub.label}
-                            </a>
-                          );
-                        }
+                        const isActive = pathname === sub.path;
 
                         return (
                           <Button

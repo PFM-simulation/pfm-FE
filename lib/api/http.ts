@@ -1,4 +1,4 @@
-import { ApiError, authFetch } from '../apiClient';
+import { ApiError, authFetch, getRequiredPfmApiBaseUrl } from '../apiClient';
 
 export type QueryParamValue = string | number | boolean | null | undefined;
 export type QueryParams<TParams extends object = Record<string, QueryParamValue>> = {
@@ -58,7 +58,10 @@ async function throwDownloadError(res: Response): Promise<never> {
   throw apiErrorFromUnknownBody(res.status, `Download failed (HTTP ${res.status})`, parsed);
 }
 
-/** 인증된 바이너리 다운로드와 Content-Disposition 파일명 처리를 한 경로에서 수행한다. */
+/**
+ * 인증된 바이너리 다운로드. `init` 을 주면 POST body 로 요청하는 endpoint(예: composite PNG)도
+ * 같은 Content-Disposition 파일명 처리 경로를 재사용할 수 있다.
+ */
 export async function downloadBinary(
   path: string,
   fallbackFilename: string,
@@ -104,4 +107,42 @@ export function getFilenameFromContentDisposition(contentDisposition: string | n
 
   const plainMatch = contentDisposition.match(/filename=([^;]+)/i);
   return plainMatch?.[1]?.trim() || null;
+}
+
+export function createBackendWebSocketUrl<TParams extends object>(
+  path: string,
+  params: QueryParams<TParams> = {} as QueryParams<TParams>,
+) {
+  const url = new URL(path, getRequiredPfmApiBaseUrl());
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== '') {
+      url.searchParams.set(key, String(value));
+    }
+  });
+
+  return url.toString();
+}
+
+/**
+ * Sends an authenticated, best-effort request that may outlive the current page.
+ *
+ * Cleanup callers cannot await navigation/unmount work, so failures are intentionally
+ * ignored. Token refresh is disabled because a second request is not reliable once the
+ * document is being discarded.
+ */
+export function sendKeepaliveRequest(path: string, init: RequestInit = {}): void {
+  try {
+    void authFetch(
+      path,
+      {
+        ...init,
+        keepalive: true,
+      },
+      { refreshOnUnauthorized: false },
+    ).catch(() => {});
+  } catch {
+    // Best-effort cleanup path.
+  }
 }

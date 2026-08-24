@@ -13,7 +13,6 @@ import {
   listChatSessions,
 } from '@/lib/api/chatSessions';
 import { normalizeApiError } from '@/lib/api/errors';
-import { markNewEmptyChatSession } from '@/lib/newEmptyChatSessionMarker';
 
 type EntryState = 'loading' | 'empty' | 'error' | 'redirecting';
 
@@ -83,7 +82,6 @@ export function ChatSessionEntryGate() {
     try {
       const session = await createChatSession({ title });
       if (!mountedRef.current) return;
-      markNewEmptyChatSession(session.sessionId);
       setEntryState('redirecting');
       setIsDialogOpen(false);
       replace(`/simulation2?session=${encodeURIComponent(session.sessionId)}`);
@@ -96,7 +94,7 @@ export function ChatSessionEntryGate() {
   }, [replace]);
 
   return (
-    <main className="pfm-app flex min-h-[calc(100dvh-3rem)] items-center justify-center bg-[var(--pfm-canvas,#edf2f7)] p-4 text-[var(--pfm-text,#132238)] sm:min-h-[calc(100dvh-3.5rem)]">
+    <main className="pfm-app flex min-h-[calc(100dvh-3rem)] items-center justify-center bg-[var(--pfm-background,#f4f7fb)] p-4 text-[var(--pfm-text,#132238)] sm:min-h-[calc(100dvh-3.5rem)]">
       {entryState === 'empty' && (
         <div
           data-testid="chat-session-empty-state"

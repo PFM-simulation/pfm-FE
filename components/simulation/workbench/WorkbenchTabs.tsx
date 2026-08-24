@@ -18,7 +18,6 @@ interface WorkbenchTabsProps {
   parameterView: ReactNode;
   visualizationView: ReactNode;
   resultExplorerView: ReactNode;
-  parameterNavigation?: ReactNode;
   nodeMonitoringView?: ReactNode;
   showNodeMonitoringTab?: boolean;
 }
@@ -32,7 +31,6 @@ export function WorkbenchTabs({
   parameterView,
   visualizationView,
   resultExplorerView,
-  parameterNavigation = null,
   nodeMonitoringView = null,
   showNodeMonitoringTab = false,
 }: WorkbenchTabsProps) {
@@ -40,7 +38,6 @@ export function WorkbenchTabs({
   const visitedTabsRef = useRef<Set<WorkbenchTab>>(new Set(['chat']));
   const visitedResultModesRef = useRef<Set<WorkbenchResultMode>>(new Set());
   const tabContentFrameRef = useRef<HTMLDivElement | null>(null);
-  const parameterNavigationRef = useRef<HTMLDivElement | null>(null);
   const resultContentFrameRef = useRef<HTMLDivElement | null>(null);
   const chatTriggerRef = useRef<HTMLButtonElement | null>(null);
   const parametersTriggerRef = useRef<HTMLButtonElement | null>(null);
@@ -73,11 +70,7 @@ export function WorkbenchTabs({
       primaryTabChanged
       && focusWasHidden
       && activeElement instanceof HTMLElement
-      && (
-        tabContentFrameRef.current?.contains(activeElement)
-        || parameterNavigationRef.current?.contains(activeElement)
-        || primaryTabTriggerHadFocus
-      )
+      && (tabContentFrameRef.current?.contains(activeElement) || primaryTabTriggerHadFocus)
     ) {
       const trigger = activeTab === 'chat'
         ? chatTriggerRef.current
@@ -145,8 +138,6 @@ export function WorkbenchTabs({
       value={activeTab}
       onValueChange={value => onTabChange(value as WorkbenchTab)}
       orientation={tabOrientation}
-      data-active-tab={activeTab}
-      data-has-parameter-navigation={parameterNavigation ? 'true' : 'false'}
       className={styles.tabsRoot}
     >
       <div className={styles.navigation}>
@@ -199,16 +190,6 @@ export function WorkbenchTabs({
           )}
         </TabsList>
       </div>
-
-      {parameterNavigation && (
-        <div
-          ref={parameterNavigationRef}
-          className={styles.parameterNavigation}
-          hidden={activeTab !== 'parameters'}
-        >
-          {parameterNavigation}
-        </div>
-      )}
 
       <div ref={tabContentFrameRef} className={styles.tabContentFrame}>
         <TabsContent
