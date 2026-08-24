@@ -1,6 +1,13 @@
 'use client';
 
-import React, { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import React, {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from 'react';
 import {
   AlertCircle,
   Bot,
@@ -418,18 +425,50 @@ function AssistantMessageFeedbackControls({
   const [selectedFeedback, setSelectedFeedback] = useState<ChatMessageFeedbackType | null>(null);
   const [pendingFeedback, setPendingFeedback] = useState<ChatMessageFeedbackType | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const feedbackOperationRef = useRef<{
+    messageId: string;
+    sessionId: string;
+  } | null>(null);
+  const feedbackIdentityRef = useRef({ messageId, sessionId });
+
+  useLayoutEffect(() => {
+    feedbackIdentityRef.current = { messageId, sessionId };
+    feedbackOperationRef.current = null;
+    setSelectedFeedback(null);
+    setPendingFeedback(null);
+    setErrorMessage(null);
+
+    return () => {
+      feedbackOperationRef.current = null;
+    };
+  }, [messageId, sessionId]);
 
   const saveFeedback = async (feedbackType: ChatMessageFeedbackType) => {
-    if (pendingFeedback) return;
+    if (feedbackOperationRef.current !== null) return;
+
+    const operation = {
+      messageId,
+      sessionId,
+    };
+    feedbackOperationRef.current = operation;
+    const isCurrentOperation = () => (
+      feedbackOperationRef.current === operation
+      && feedbackIdentityRef.current.messageId === operation.messageId
+      && feedbackIdentityRef.current.sessionId === operation.sessionId
+    );
 
     setPendingFeedback(feedbackType);
     setErrorMessage(null);
     try {
       const response = await saveChatMessageFeedback(sessionId, messageId, { feedbackType });
+      if (!isCurrentOperation()) return;
       setSelectedFeedback(response.feedbackType);
     } catch (error) {
+      if (!isCurrentOperation()) return;
       setErrorMessage(toDisplayError(error).message);
     } finally {
+      if (!isCurrentOperation()) return;
+      feedbackOperationRef.current = null;
       setPendingFeedback(null);
     }
   };

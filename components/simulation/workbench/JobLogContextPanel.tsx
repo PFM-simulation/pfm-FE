@@ -1,9 +1,10 @@
 'use client';
 
-import { FileText, Loader2, TriangleAlert } from 'lucide-react';
+import { FileText, Loader2, RotateCw, TriangleAlert } from 'lucide-react';
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
+import { Button } from '@/components/ui/button';
 import type { JobLogResponse } from '@/lib/api/jobs';
 
 interface JobLogContextPanelProps {
@@ -12,6 +13,7 @@ interface JobLogContextPanelProps {
   error: unknown | null;
   isLoading: boolean;
   isRefreshing: boolean;
+  onRetry: () => void;
 }
 
 /** Displays the selected Result Job's current read-only Lab log section snapshot. */
@@ -21,6 +23,7 @@ export function JobLogContextPanel({
   error,
   isLoading,
   isRefreshing,
+  onRetry,
 }: JobLogContextPanelProps) {
   const { t } = useOptionalLanguage();
   const hasReadableSnapshot = !!data && (
@@ -64,11 +67,23 @@ export function JobLogContextPanel({
           )}
 
           {!isLoading && error && (
-            <ApiErrorNotice
-              error={error}
-              title={t('simulation2.jobLog.loadFailed')}
-              compact
-            />
+            <div className="space-y-2">
+              <ApiErrorNotice
+                error={error}
+                title={t('simulation2.jobLog.loadFailed')}
+                compact
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={isRefreshing}
+                onClick={onRetry}
+              >
+                <RotateCw className="mr-2 h-4 w-4" aria-hidden="true" />
+                {t('simulation2.jobLog.retry')}
+              </Button>
+            </div>
           )}
 
           {!isLoading && data?.stale && (

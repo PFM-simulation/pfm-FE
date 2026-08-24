@@ -498,6 +498,7 @@ export function Simulation2Page({
   const [isParameterOperationPending, setIsParameterOperationPending] = useState(false);
   const [isParameterDraftHydrating, setIsParameterDraftHydrating] = useState(false);
   const isParameterWorkPending = isParameterOperationPending || isParameterDraftHydrating;
+  const parameterSaveLockTokenRef = useRef<symbol | null>(null);
   const [isChatMessagePending, setIsChatMessagePending] = useState(false);
   const chatSendLockTokenRef = useRef<symbol | null>(null);
   const {
@@ -966,6 +967,7 @@ export function Simulation2Page({
     setPendingAction(null);
     setIsParameterOperationPending(false);
     setIsParameterDraftHydrating(false);
+    parameterSaveLockTokenRef.current = null;
     chatSendLockTokenRef.current = null;
     setIsChatMessagePending(false);
     setIsEditing(false);
@@ -1347,6 +1349,7 @@ export function Simulation2Page({
     setWorkflow(INITIAL_WORKFLOW);
     setError(null);
     setIsSessionRestoring(false);
+    parameterSaveLockTokenRef.current = null;
     setIsParameterOperationPending(false);
     setIsParameterDraftHydrating(false);
     chatSendLockTokenRef.current = null;
@@ -3846,6 +3849,14 @@ export function Simulation2Page({
         }
         resolvedParams = applyTemplateActualInputNames(params, template);
       } catch (templateError: unknown) {
+        if (!isCurrentParameterOperation()) {
+          console.error('[ParameterSave] blocked', {
+            code: 'PARAMETER_SAVE_OPERATION_STALE',
+            phase: 'template-runtime-name-resolution',
+            message: '파라미터 저장 준비 중 session 또는 simulation이 변경되었습니다.',
+          });
+          return null;
+        }
         const normalizedTemplateError = normalizeApiError(templateError);
         const message = normalizedTemplateError.code === 'UNKNOWN_ERROR'
           ? (templateError instanceof Error
@@ -4950,6 +4961,7 @@ export function Simulation2Page({
       );
       return;
     }
+    if (parameterSaveLockTokenRef.current !== null) return;
     if (isParameterEditorBusy) {
       console.error('[ParameterSave] blocked', {
         code: 'PARAMETER_SAVE_ALREADY_PENDING',
@@ -4978,7 +4990,16 @@ export function Simulation2Page({
       return;
     }
 
-    await updateSimulationParameters(editableParams);
+    const saveLockToken = Symbol('parameter-save');
+    parameterSaveLockTokenRef.current = saveLockToken;
+
+    try {
+      await updateSimulationParameters(editableParams);
+    } finally {
+      if (parameterSaveLockTokenRef.current === saveLockToken) {
+        parameterSaveLockTokenRef.current = null;
+      }
+    }
   }, [
     editableParams,
     isParameterEditorBusy,
@@ -6373,6 +6394,7 @@ export function Simulation2Page({
                   error={jobLog.error}
                   isLoading={jobLog.isLoading}
                   isRefreshing={jobLog.isRefreshing}
+                  onRetry={() => void jobLog.refresh()}
                 />
               )}
             />

@@ -29,7 +29,7 @@
 
 ## 현재 frontend 런타임이 호출하는 PFM upstream endpoint
 
-아래 URL도 browser에서는 same-origin `/api/v1/*`로 보이지만 계약 owner는 PFM API 서버다. 전체 upstream 계약은 [외부 API 서버 명세](../../.codex/ref_docs/api-server-api-specification.md)를 참고한다.
+아래 URL도 browser에서는 same-origin `/api/v1/*`로 보이지만 계약 owner는 PFM API 서버다. 전체 upstream 계약은 [외부 API 서버 명세](../../.codex/ref_docs/API_specification.md)를 참고한다.
 
 ### 계정과 인증
 
