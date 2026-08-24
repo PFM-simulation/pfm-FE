@@ -11,13 +11,15 @@
 | Form state | 각 form/component | 사용자 입력 | 기능별 | login, CMS edit, run review |
 | Auth token state | `authTokenStorage` | `sessionStorage` | 탭 session | access/refresh token |
 | Recoverable draft | Zustand stores | browser storage | 예 | chat/parameter draft, uncertain create marker |
+| Feedback prompt deferral | `feedbackPromptDeferralStorage` | `localStorage` + auth-session marker | 로그인 세션 동안 | `나중에`를 선택한 terminal Job ID |
+| In-flight chat operation | `useChatMessageOperations` session-keyed registry | browser memory | 아니오 | client message identity, pending/uncertain phase, known server IDs, authoritative pending session IDs |
 | Viewer hot cache | VTK hooks/providers | browser memory | 아니오 | timestep XML, parsed model, load status |
 | Viewer persistent cache | `VtkIndexedDbCache` | IndexedDB | 예 | 한번 내려받은 timestep XML |
 | User preference | provider/hook | `localStorage` | 예 | language |
 
 UI는 backend resource status를 임의로 확정하지 않는다. create/update response 또는 후속 조회가 성공했을 때만 server state를 갱신한다. Simulation inventory의 mutable offset pagination은 ID 중복/`total` 변화를 검사하고 최대 3회 전체 pass를 다시 읽으며, 완전한 단일 pass가 아니면 기존 snapshot을 교체하지 않는다.
 
-URL session 복원은 server state hydration이며 mutation이 아니므로 session/simulation 목록 refresh를 발생시키지 않는다. 수락된 AI message는 session 정렬 metadata가 바뀌므로 session 목록을 한 번 갱신하고, `draftUpdateAllowed=true`이거나 연결 simulation identity/status가 실제로 바뀐 경우에만 simulation 목록을 한 번 갱신한다. Create/update/delete와 terminal Job 확인도 영향받은 resource의 단일 owner에 한 번만 refresh를 요청한다. 같은 event에서 parent callback, child hook과 workflow status effect가 각각 같은 resource를 갱신하지 않는다. Job/Result 목록의 mutation 후 refresh는 mutation 전에 시작한 in-flight GET의 응답을 최신 결과로 채택하지 않고, 그 요청이 끝난 뒤 fresh read를 한 번 실행한다. 동일 terminal/cancel transition key로 동시 진입한 consumer는 그 fresh read를 공유한다. Result availability와 최신 completed Result는 공유 Result 목록 snapshot에서 파생하며, terminal 전이는 현재 Job ID와 일치하는 Result만 사용한다.
+URL session 복원은 server state hydration이며 mutation이 아니므로 session/simulation 목록 refresh를 발생시키지 않는다. 복원과 workbench refresh는 session generation, resource별 refresh sequence와 session별 message mutation revision을 모두 확인해 가장 최신 snapshot만 게시한다. Stale message transport callback의 POST response와 reconciliation read는 operation/draft만 수렴시키며 화면 snapshot을 직접 게시하지 않고, 현재 session restore가 끝난 뒤 sequence-guarded fresh refresh를 사용한다. Session detail과 messages는 독립 resource이므로 message success snapshot은 동시에 시작한 detail 요청이 settle되기 전에 게시할 수 있고, 한쪽 실패가 다른 쪽의 성공 snapshot, 특히 pending indicator를 폐기하지 않는다. Pending message polling은 첫 history-ready snapshot 이후에는 URL 복원 중에도 message 전용 sequence와 timer를 사용해 session/simulation 요청 지연과 독립적으로 계속한다. 복원 중 terminal을 확인하면 related-resource refresh intent를 보존하고 복원 완료 직후 실행한다. 수락된 AI message는 session 정렬 metadata가 바뀌므로 session 목록을 한 번 갱신하고, `draftUpdateAllowed=true`이거나 연결 simulation identity/status가 실제로 바뀐 경우에만 simulation 목록을 한 번 갱신한다. Create/update/delete와 terminal Job 확인도 영향받은 resource의 단일 owner에 한 번만 refresh를 요청한다. 같은 event에서 parent callback, child hook과 workflow status effect가 각각 같은 resource를 갱신하지 않는다. Job/Result 목록의 mutation 후 refresh는 mutation 전에 시작한 in-flight GET의 응답을 최신 결과로 채택하지 않고, 그 요청이 끝난 뒤 fresh read를 한 번 실행한다. 동일 terminal/cancel transition key로 동시 진입한 consumer는 그 fresh read를 공유한다. Result availability와 최신 completed Result는 공유 Result 목록 snapshot에서 파생하며, terminal 전이는 현재 Job ID와 일치하는 Result만 사용한다.
 
 ## Backend 계약 enum
 
@@ -45,36 +47,41 @@ URL session 복원은 server state hydration이며 mutation이 아니므로 sess
 | Message role | `user` | 사용자 메시지 | 해당 없음 |
 |  | `assistant` | LLM 응답 | 해당 없음 |
 |  | `system` | 시스템 메시지 | 해당 없음 |
+| Message processing status | `pending` | LLM 응답 처리 중 | 아니오 |
+|  | `completed` | LLM 응답 처리 완료 | 예 |
+|  | `failed` | LLM 응답 처리 실패 | 예 |
 | Message feedback | `LIKE` | 긍정 평가 | 해당 없음 |
 |  | `DISLIKE` | 부정 평가 | 해당 없음 |
 
-Chat message의 UI-only `deliveryStatus`는 `sending`, `sent`, `failed`이며 API DTO에 저장되는 field가 아니다. LLM message pending 상태는 Job monitor loading과 별도로 관리하며, active Job은 Chat composer를 잠그지 않는다.
+Chat message의 UI-only `deliveryStatus`는 `sending`, `sent`, `failed`이며 API DTO에 저장되는 field가 아니다. 서버 user message의 `status=pending`은 session을 다시 열거나 client-side timeout이 경과해도 UI `deliveryStatus=sending`과 assistant 응답 대기 UI를 복원하는 기준이다. Legacy GET omission은 assistant/system row 또는 후속 assistant/user row로 turn 종료가 증명된 user row에만 terminal `completed`로 정규화한다. 마지막 user row의 omission은 pending 가능성이 있으므로 contract error로 유지하고 operation/polling을 완료 처리하지 않으며, 명시적 invalid 값이나 POST response에도 fallback을 적용하지 않는다. 응답 대기 UI는 별도 boolean에 복제하지 않고 현재 session의 server pending message 또는 local sending operation에서 파생한다. 서버 status가 `completed` 또는 `failed`인 terminal message만 `sent`로 표시한다. Pending이 message 생성 시각부터 message request timeout인 10분 이상 유지되면 `processingTimedOut=true`인 회복 가능 상태로 파생해 준비 문구와 `sending`은 유지하고 composer 잠금만 해제한다. 이는 server status를 terminal로 저장했다고 추측하는 것이 아니라, 다음 POST가 stale pending을 정리할 수 있게 하는 UI recovery boundary다. 기존 session은 현재 session ID와 일치하는 첫 authoritative message snapshot이 성공해야 history-ready가 되며, 그 전에는 composer를 잠근다. 새로 생성되어 비어 있음이 확정된 session은 즉시 history-ready다. 이 정보는 `pfm-new-empty-chat-session-v1` one-shot marker로 URL hydration까지만 전달하며 60초 뒤에는 신뢰하지 않는다. `status=failed`에는 처리 실패 안내를, terminal `completed`인데 usable assistant message가 없는 경우에는 응답 부재 안내를 표시한다. 둘 다 전달 성공과 별도이며, 전달 여부가 불확실한 UI-only `deliveryStatus=failed`와 혼용하지 않는다. Local 전송 작업은 session/client message identity로 소유권을 확인한 뒤에만 갱신·삭제하므로 오래된 callback이 같은 session의 새 작업을 지울 수 없다. `uncertain` 작업은 성공한 authoritative message 조회에서 새 저장 row가 3회 연속 없을 때만 `failed`로 수렴한다. GET 오류는 negative evidence가 아니므로 횟수와 관계없이 `uncertain`을 유지한다. Authoritative GET에서 확인한 session별 pending 여부는 다른 session을 선택한 뒤에도 유지해 해당 session의 rename/delete를 잠그며, session 선택 자체는 허용한다. 이 상태는 Job monitor loading과 별도로 관리하며, active Job 자체는 Chat composer를 잠그지 않는다.
 
 ### Simulation
 
-| 값 | 의미 | 수동 parameter 저장 | Terminal |
-| --- | --- | --- | --- |
-| `draft` | 입력이 불완전하거나 검토 중 | 허용 | 아니오 |
-| `ready` | 실행 가능한 입력 완성 | 허용 | 아니오 |
-| `queued` | 실행 요청이 대기 중 | 원 simulation 직접 저장 금지; UI 편집 후 새 simulation으로 저장 | 아니오 |
-| `running` | 실행 중 | 원 simulation 직접 저장 금지; UI 편집 후 새 simulation으로 저장 | 아니오 |
-| `completed` | 실행 흐름 완료 | 원 simulation 직접 저장 금지; UI 편집 후 새 simulation으로 복제 | 예 |
-| `failed` | 실행 흐름 실패 | 원 simulation 직접 저장 금지; UI 편집 후 새 simulation으로 복제 | 예 |
+| 값 | 의미 | Terminal |
+| --- | --- | --- |
+| `draft` | 입력이 불완전하거나 검토 중 | 아니오 |
+| `ready` | 실행 가능한 입력 완성 | 아니오 |
+| `queued` | 실행 요청이 대기 중 | 아니오 |
+| `running` | 실행 중 | 아니오 |
+| `completed` | 실행 흐름 완료 | 예 |
+| `failed` | 실행 흐름 실패 | 예 |
 
-수동 `PUT /simulations/{id}/parameters`는 `draft`/`ready`에서만 허용한다. UI는 active Job(`submitted|pending|running`) 중에도 parameter 입력을 허용하지만 원 simulation에 PUT하지 않고 새 simulation/session을 생성해 편집 snapshot을 저장한다. 기존 Job과 제출 snapshot은 변경하지 않으며 새 Job 실행은 terminal 상태까지 계속 차단한다. Terminal Job(`completed|failed|cancelled`)의 parameter 저장도 같은 replacement 흐름으로 원 history를 보존한다. Job 제출 결과가 불확실한 reconciliation 구간만 입력과 저장을 잠근다.
+Simulation status와 과거 Job 이력은 Parameters UI의 편집 잠금 기준이 아니다. 잠금은 아래 현재 Job status 규칙에서 파생하며, 같은 Chat session과 simulation의 1:1 연결을 유지한 채 parameter를 다시 저장하고 후속 Job을 같은 simulation 아래에 추가한다. Job 제출 결과가 불확실한 reconciliation 구간에는 중복 제출만 잠근다.
 
 Run request는 첫 click 시 ref 기반 동기 lock과 UI pending state를 함께 설정한다. 실행 전 검토와 Job create 중에는 모든 Run 진입점을 비활성화하고, create 성공 후에는 active Job 상태가 lock을 이어받아 terminal 상태를 확인할 때까지 중복 제출을 막는다.
 
 ### Job
 
-| 값 | 의미 | Active | 취소 가능 | Terminal |
-| --- | --- | --- | --- | --- |
-| `submitted` | API 서버에 등록됨 | 예 | 예 | 아니오 |
-| `pending` | Lab 실행 대기 | 예 | 예 | 아니오 |
-| `running` | Lab 실행 중 | 예 | 예 | 아니오 |
-| `completed` | 정상 완료 | 아니오 | 아니오 | 예 |
-| `failed` | 실패 완료 | 아니오 | 아니오 | 예 |
-| `cancelled` | 취소 완료 | 아니오 | 아니오 | 예 |
+| 값 | 의미 | Active | 취소 가능 | Parameter 편집 잠금 | Terminal |
+| --- | --- | --- | --- | --- | --- |
+| `submitted` | API 서버에 등록됨 | 예 | 예 | 아니오 | 아니오 |
+| `pending` | Lab 실행 대기 | 예 | 예 | 아니오 | 아니오 |
+| `running` | Lab 실행 중 | 예 | 예 | 예 | 아니오 |
+| `completed` | 정상 완료 | 아니오 | 아니오 | 아니오 | 예 |
+| `failed` | 실패 완료 | 아니오 | 아니오 | 아니오 | 예 |
+| `cancelled` | 취소 완료 | 아니오 | 아니오 | 아니오 | 예 |
+
+현재 Job status가 정확히 `running`일 때만 parameter 입력, 파일 가져오기, PyCalphad 재계산과 저장 control을 잠근다. Job이 없거나 `submitted|pending|completed|failed|cancelled`이면 parameter 편집을 허용한다. `submitted|pending`은 Run 중복 제출 관점에서는 active지만 parameter 편집 잠금 상태는 아니다.
 
 취소 endpoint는 즉시 종료된 경우 `cancelled`, upstream 정지가 아직 완료되지 않은 경우 응답 전용 상태 `stop_pending`을 반환할 수 있다. UI는 취소 요청 중을 `cancelRequested=true` transient flag로 별도 관리하며 backend Job enum에 `stop_pending`을 섞지 않는다.
 
@@ -91,29 +98,9 @@ Terminal status를 관찰한 뒤 늦게 도착한 non-terminal snapshot은 무�
 |  | `log` | 실행 로그 | 해당 없음 |
 |  | `metadata` | 메타데이터 | 해당 없음 |
 
+`Result.status=completed`는 Result artifact가 사용 가능한 상태라는 뜻이며 owning Job의 terminal을 의미하지 않는다. 실행 종료는 canonical Job status 또는 Result detail의 `summary.jobStatus`로 판단한다.
+
 외부 API 참고 명세에는 file type `image`, `other`도 정의되어 있으나 현재 `lib/api/sharedTypes.ts`의 frontend union에는 포함되지 않는다. 해당 값의 UI 지원을 추가할 때 type, 표시, 다운로드 동작과 문서를 함께 갱신해야 한다.
-
-### Visualization
-
-| 값 | 의미 | Control 가능 | Terminal |
-| --- | --- | --- | --- |
-| `created` | session resource 생성됨 | 예 | 아니오 |
-| `active` | viewer/session 활성 | 예 | 아니오 |
-| `closing` | frontend가 모델링하는 종료 진행 상태 | 아니오 | 아니오 |
-| `closed` | 종료됨 | 아니오 | 예 |
-| `failed` | 생성/실행 실패 | 아니오 | 예 |
-
-| 제어 enum | 전체 값 |
-| --- | --- |
-| View angle | `xy`, `xz`, `yz`, `iso`, `top`, `front`, `default` |
-| Representation | `surface`, `surface_with_edges`, `wireframe`, `points`, `volume` |
-| Scalar range mode | `global`, `current_timestep`, `custom` |
-| Camera preset | `xy`, `front`, `default`, `top`, `xz`, `yz`, `iso` |
-| Time action | `first`, `previous`, `next`, `last`, `set` |
-| Export type | `screenshot`, `animation`, `data`, `scene`, `state`, `extractor` |
-| Export status | `queued`, `running`, `completed`, `failed`, `cancelled`, `expired` |
-
-Export terminal 상태는 `completed`, `failed`, `cancelled`, `expired`다.
 
 ### Derived output와 Feedback
 
@@ -128,15 +115,15 @@ Export terminal 상태는 `completed`, `failed`, `cancelled`, `expired`다.
 | Enum | 전체 값 | Owner |
 | --- | --- | --- |
 | Workflow stage | `idle`, `chatting`, `draft`, `submitting`, `queued`, `running`, `completed`, `visualizing`, `ready`, `failed`, `cancelled` | `workflowTypes.ts` |
-| Visualization preparation phase | `idle`, `creating`, `initializing`, `retrying`, `ready`, `uncertain`, `failed`, `cancelled` | `useVisualizationSession`의 UI-only state |
-| Visualization availability | `checking`, `available`, `unavailable`, `error` | Simulation workflow |
-| Backend action | `cancel-job`, `open-viz`, `close-viz`, `resync-viz` | Simulation UI intent |
+| Result availability (`visualizationAvailability`) | `checking`, `available`, `unavailable`, `error` | Simulation workflow의 Result 준비 여부 |
+| Backend action | `cancel-job`, `open-viz`, `close-viz` | Simulation UI intent. `open-viz`/`close-viz`는 browser direct viewer 전환이며 server session 제어가 아니다. |
 | CMS admin access | `loading`, `anonymous`, `forbidden`, `authorized`, `error` | `useCmsAdminUser` |
 | Lab health | `unchecked`, `healthy`, `needs-attention` | `useLabHealthCheck` |
 | VTK cache entry | `loading`, `ready`, `error` | `useVtkTimestepCache` |
 | Language | `en`, `ko` | `LanguageProvider` |
 | Manual alloy type | `aluminum`, `ndfeb` | simulation adapter |
 | CMS resource | `notices`, `gallery`, `publications`, `projects`, `members`, `alumni`, `popups` | CMS adapter |
+| Member 표시 직책 카테고리 | `Emeritus Professor`, `Research Professor`, `Postdoctoral Researcher`, `Ph.D. Student`, `M.S. Student`, `Undergraduate Student` | `EditMemberPage`/`MembersPage`가 소유하는 frontend-only 분류. Backend CMS의 `position`은 free-form string |
 
 ## 상태 전이
 
@@ -145,7 +132,7 @@ Export terminal 상태는 `completed`, `failed`, `cancelled`, `expired`다.
 | From | To | Trigger | Validator | Side effect |
 | --- | --- | --- | --- | --- |
 | anonymous | authenticated | login 200 | access/refresh/user 응답 | token 저장, refresh timer 예약 |
-| authenticated | refreshed | proactive timer, 401, WS policy close | refresh token 유효 | token pair rotation |
+| authenticated | refreshed | proactive timer, 401 | refresh token 유효 | token pair rotation |
 | authenticated | anonymous | logout | 안전한 현재 내부 URL | 진행 중 refresh generation 무효화/abort, server revoke best-effort, local token/auth session flag와 사용자 귀속 query/draft 제거, public CMS query 보존, 보호 route guard가 현재 path/query/hash를 `next`로 가진 login 이동 |
 | authenticated | anonymous | refresh 거부 | refresh가 400/401/403 반환 또는 refresh 뒤 원 요청이 다시 401 | 진행 중 refresh generation 무효화, token 제거, 중앙 auth-loss 전파 |
 | authenticated | anonymous | 접근 권한 회수 | focus/수동 `GET /auth/me`가 403 반환 | token, 사용자 귀속 query/draft 제거; 보호 route만 guard가 login 이동, 공개 CMS는 익명 상태 유지 |
@@ -187,44 +174,38 @@ Backend가 정확한 transition을 소유한다. UI mapping은 다음과 같다.
 
 | From | To | Trigger | Validator | Side effect |
 | --- | --- | --- | --- | --- |
-| stopped | connecting | Job 선택/제출 | monitor token generation 일치 | 즉시 HTTP snapshot + WebSocket 연결, 연결 전 3초 fallback |
-| connecting/fallback | streaming | WebSocket open + subscribe 전송 | socket/Job/simulation identity 일치 | 30초 HTTP safety timer |
-| streaming | fallback | WebSocket close/error | monitor token generation 일치 | 즉시 snapshot + 3초 timer, 지수 재연결 |
-| streaming/fallback | stopped | terminal + result 확인 | terminal status 안정화 | socket/timer/token cleanup |
-| any active | replaced | 다른 Job monitor 시작 | generation 증가 | 이전 응답 무시, 이전 socket/timer 정리 |
+| stopped | polling | Job 선택/제출 | monitor generation 일치 | 즉시 ordered HTTP snapshot 실행 후 3초 timer 예약 |
+| polling | polling | 3초 tick | 같은 generation의 요청이 진행 중이지 않음 | events `sync=true` → detail `sync=false` 순차 조회 |
+| polling | converging | terminal 관찰 | current Job/simulation identity 일치 | active interval 중단, Result/Simulation ordered convergence 시작 |
+| converging | stopped | convergence 성공 또는 8회/180초 상한 | terminal snapshot 검증 | timer/token 정리 |
+| any active | replaced | 다른 Job monitor 시작 | generation 증가 | 이전 응답 무시, 이전 timer 정리 |
 
-WebSocket은 현재 UI가 소비하는 `status` channel만 구독한다. Parser는 모든 공개 message의 non-empty `jobId`/`simulationId`를 검증한다. `status`/`error`는 갱신 신호이며 backend 상태 문자열이나 public error payload를 UI enum/오류 DTO로 직접 변환하지 않는다. Canonical snapshot은 Job events `sync=true` → Job detail `sync=false` 순서로 갱신하고, in-flight 중 추가 trigger는 같은 generation의 trailing snapshot 한 번으로 coalesce한다. `ping`에는 `pong`으로 응답한다. Close `1008`의 token refresh는 identity가 검증된 정상 application message 사이에서 한 번뿐이며 정상 message 없이 반복되는 `1008`과 protocol timeout `4000`은 WebSocket 재연결을 멈추고 HTTP fallback을 유지한다. 정상 message를 받으면 장기 Job의 다음 token 만료를 위해 refresh allowance와 backoff를 초기화하되 public `error` message는 초기화 근거로 쓰지 않는다. Active simulation 선택 시 Job 목록 owner만 실행하고 초기 Result 목록은 생략하며, session 복원은 별도 Job 목록 요청 대신 현재 simulation과 generation이 일치하는 Job snapshot을 기다려 active/uncertain Job을 판정한다. Job이 terminal일 때 공유 Job/Result 목록 owner를 갱신하고, visualization availability는 같은 Result snapshot 중 현재 `jobId`에 속한 completed Result에서 파생한다. Active 상태에서는 불필요한 Result 목록과 최종 simulation status 조회를 생략한다. 모든 terminal 상태는 events → pre-Result Job detail → Result domain → post-Result Job detail → parent Simulation → exact current Job list의 ordered convergence가 성공할 때까지 3초부터 최대 30초 backoff로 최대 8회 또는 180초까지 순차 재확인한다. Job list가 실패하거나 해당 row가 아직 active/다른 terminal status이면 완료 key를 기록하지 않고 다음 fresh read를 허용한다. `completed`는 현재 Job의 Result record materialization도 성공 조건에 포함한다. Sidebar의 현재 Simulation은 list replica보다 canonical detail snapshot을 우선한다. 펼친 비현재 Simulation은 Job 목록을 `sync=true`로 읽은 뒤 exact Simulation detail까지 성공해야 자식/부모 snapshot을 함께 게시하고, 더 최신 inventory보다 늦은 detail은 버린다. Active일 때 요청 완료 5초 뒤 다음 조회를 예약한다. Terminal 보정 오류도 최대 8회까지 재시도하며 성공한 terminal/collapse/unmount에서 중단하고 re-expand/visible focus에서 새 확인 구간을 연다. 상한 뒤에는 timer를 정리하고 workbench 새로고침/visible focus가 새 GET-only 확인 구간을 연다. 불확실 Job create reconciliation도 같은 상한과 재개 규칙을 사용한다. Active Job HTTP snapshot 오류는 3회 연속 실패 후 사용자에게 표시하되 monitor fallback을 유지한다. Scalar UI가 도입되기 전에는 `scalar_data`를 수신하지 않는다.
+Job monitor는 HTTP polling만 사용한다. Canonical snapshot은 `GET /jobs/{jobId}/events?sync=true` 다음 `GET /jobs/{jobId}?sync=false` 순서로 즉시 읽고, Job이 active(`submitted|pending|running`)인 동안 3초 interval tick으로 같은 순서를 반복한다. In-flight 중 발생한 추가 tick/trigger는 같은 generation의 trailing snapshot 한 번으로 coalesce하고, Job 또는 Simulation identity가 바뀐 뒤 도착한 응답은 폐기한다. Active simulation 선택 시 Job 목록 owner만 실행하고 초기 Result 목록은 생략하며, session 복원은 현재 simulation과 generation이 일치하는 Job snapshot을 기다려 active/uncertain Job을 판정한다. Job이 terminal일 때 공유 Job/Result 목록 owner를 갱신하고, Result availability는 같은 Result snapshot 중 현재 `jobId`에 속한 completed Result에서 파생한다. Active 상태에서는 불필요한 Result 목록과 최종 simulation status 조회를 생략한다.
 
-### Visualization과 export
+모든 terminal 상태는 events → pre-Result Job detail → Result domain → post-Result Job detail → parent Simulation → exact current Job list의 ordered convergence가 성공할 때까지 3초부터 최대 30초 backoff로 최대 8회 또는 180초까지 순차 재확인한다. Job list가 실패하거나 해당 row가 아직 active/다른 terminal status이면 완료 key를 기록하지 않고 다음 fresh read를 허용한다. `completed`는 현재 Job의 Result record materialization도 성공 조건에 포함한다. Sidebar의 현재 Simulation은 list replica보다 canonical detail snapshot을 우선한다. 펼친 비현재 Simulation은 Job 목록을 `sync=true`로 읽은 뒤 exact Simulation detail까지 성공해야 자식/부모 snapshot을 함께 게시하고, 더 최신 inventory보다 늦은 detail은 버린다. Terminal 보정 오류도 최대 8회까지 재시도하며 성공한 terminal/collapse/unmount에서 중단하고 re-expand/visible focus에서 새 확인 구간을 연다. 상한 뒤에는 timer를 정리하고 workbench 새로고침/visible focus가 새 GET-only 확인 구간을 연다. 불확실 Job create reconciliation도 같은 상한과 재개 규칙을 사용한다. Active Job detail snapshot 오류는 3회 연속 실패 후 사용자에게 표시하되 3초 polling은 유지한다.
+
+### Result direct VTK
 
 | From | To | Trigger | Validator | Side effect |
 | --- | --- | --- | --- | --- |
-| none | `created`/`active` | result visualization POST | completed/visualizable result | public ID를 runtime session handle로 보관 |
-| `created`/`active` | 동일 상태 유지 | session 생성 후 3초 refresh readiness polling | Trame status `initializing` | 출력 탐색과 새 field/timestep을 detail cache에 반영 |
-| `created` | `active` | upstream viewer 준비 | server response | controls 활성화 |
-| controllable | updated | generic PATCH, time/camera/representation control | typed form + backend validation | view state refresh |
-| controllable | 동일 상태 유지 | 사용자 latest/time read | visualization ID 일치 | PNG/metadata 또는 inline error 표시 |
-| controllable | 동일 상태 유지 | animation/composite action | visualization ID 일치와 HTTP 성공; payload 최종 검증은 backend | 생성 요약 표시 또는 PNG 다운로드 |
-| `created`/`active` | `closing`/`closed` | DELETE | current session | viewer cleanup |
-| any non-terminal | `failed` | upstream error | server response | error 표시 |
-| export `queued` | `running` | worker 시작 | server response | progress 갱신 |
-| export `running` | terminal | 완료/실패/취소/만료 | server response | manifest 확인 후 download 또는 error UI |
+| none | selected | completed/visualizable Result 선택 | Result ID 일치 | direct viewer source 설정 |
+| selected | metadata-loading | viewer 진입 | Result detail의 field 후보 확인 | fields/files/timesteps 조회 시작 |
+| metadata-loading | ready | manifest와 선택 content 성공 | Result/field/timestep identity 일치 | browser VTK.js frame 표시 |
+| ready | ready | owning Job active 상태의 10초 metadata tick | current Result generation 일치 | 새 field/timestep catalog 반영 |
+| any active | error | HTTP/content/contract 오류 | current Result generation 일치 | 마지막 정상 frame 유지, retry 제공 |
+| active | final | owning Job terminal | terminal 시점 fresh metadata 성공 | metadata interval 중단 |
 
-Visualization readiness polling은 session 생성 응답의 public `visualizationId`를 target으로 삼는다. `/simulation2`는 Result 탭이 활성화되고 준비된 viewer가 없으면 현재 선택된 completed Result를, 선택이 없으면 최신 visualizable Result를 대상으로 readiness lifecycle을 자동 시작한다. 같은 Result 탭 체류 중에는 result별 create를 한 번만 시도하고, 탭을 나갔다가 다시 들어오면 새 사용자 진입으로 보아 다시 준비할 수 있다. 사용자가 다른 Result를 선택하면 이전 result의 준비 요청과 runtime session을 cleanup하고 새 선택을 다음 target으로 사용한다. `useVisualizationSession`은 `{resultId, visualizationId}`를 하나의 runtime session handle로 `useRef`에 보관하고 create/polling/cancel/close/cleanup을 함께 소유한다. Public `visualizationId`를 `WorkflowState`, Zustand 또는 browser storage에 복제하지 않는다. 새 lifecycle마다 이전 HTTP 요청까지 AbortSignal로 중단하고 첫 refresh를 즉시 호출하며, 응답 전에 operation generation이나 session identity가 바뀌면 늦은 응답을 폐기한다. Create/delete/refresh client timeout은 각각 30/10/15초이고 refresh proxy timeout은 30초다. Admin은 생성 또는 기존 매핑 재사용 응답마다 새 query generation을 열어 같은 `visualizationId`의 이전 `ready` cache가 첫 refresh 요청을 생략하지 못하게 하며 background tab에서도 readiness interval을 유지한다. Trame refresh status가 `initializing`이면 3초 후 다시 호출하고 `ready|error`, session close, 또는 `400|401|403|404|409|422` 응답에서 중단한다. `502|503|504` 등 일시적 upstream 오류는 UI phase를 `retrying`으로 표시하고 다음 3초 주기에 다시 시도하되 중첩 요청을 만들지 않는다. `/simulation2`는 `ready`를 받은 뒤에만 workflow visualization을 `active`로 바꾸며, 자동 준비는 Result Explorer를 강제로 Visualization 하위 탭으로 전환하지 않는다.
+Direct viewer는 server visualization resource나 session 상태를 만들지 않는다. Result detail에서 field 후보를 얻고 `fields`, `files`, `timesteps`, `content` 계약을 통해 VTK XML manifest와 chunk를 받은 뒤 browser의 VTK.js로 직접 렌더링한다. 실제 timestep label은 files 응답을 우선하며 timesteps count와 함께 검증한다. Owning Job이 active면 metadata를 10초마다 다시 읽고, terminal 전환 또는 terminal 상태로 mount한 경우 한 번의 강제 fresh read 뒤 interval을 중단한다. Content 요청은 250/500/1000ms backoff로 최대 3회 재시도하고 chunk `409`는 manifest를 한 번만 다시 받은 뒤 재시도한다. Admin도 같은 Result adapter와 direct viewer를 사용한다. PNG와 CSV는 browser 기능으로 제공하며, 확인된 HTTP 계약이 없는 server animation/composite/export는 지원하지 않는다.
 
-POST create가 timeout/network failure 또는 생성 응답 전 사용자 취소·로그아웃·세션 전환으로 끝나 resource 생성 여부를 모르면 `uncertainVisualizationCreations[resultId]`를 기록한다. 같은 Result 탭 체류 중에는 성공이나 실패로 단정하거나 자동 POST를 반복하지 않는다. 사용자가 재연결 action을 누르거나 Result 탭을 다시 진입하면 backend의 기존 mapping 확인/재사용 계약으로 새 lifecycle을 시작한다.
-
-### Result/Visualization identity 소유권
+### Result/VTK identity 소유권
 
 | Identity | Backend source | Frontend owner | 저장 방식 |
 | --- | --- | --- | --- |
 | 열 수 있는 Result | Result 목록의 `resultId` | `WorkflowState.visualizableResultId` | page `useState`, 비영속 |
 | 현재 viewer source Result | 사용자가 연 Result의 `resultId` | `WorkflowState.visualizationResultId` | page `useState`, 비영속 |
 | Result Explorer 선택 | `ResultSummary.resultId` | `selectedResultSummary`와 일치하는 detail snapshot | page `useState`, 비영속 |
-| 활성 server visualization | create 응답의 `visualizationId`와 요청 `resultId` | `useVisualizationSession` | atomic runtime handle `useRef`, 비영속 |
-| create 결과 불확실 marker | 요청 `resultId` | `usePfmDraftStore.uncertainVisualizationCreations` | Zustand `sessionStorage`; 활성 ID가 아닌 복구 marker |
 
-Job polling은 Job detail의 `resultId`를 viewer identity에 직접 쓰지 않는다. Terminal Result availability는 공유 Result 목록 snapshot으로 확인하고 `visualizableResultId`만 갱신한다. 사용자가 viewer 준비를 시작할 때만 `visualizationResultId`를 설정하며 close/error/session 전환에서 비운다.
+Job polling은 Job detail의 `resultId`를 viewer identity에 직접 쓰지 않는다. Terminal Result availability는 공유 Result 목록 snapshot으로 확인하고 `visualizableResultId`만 갱신한다. 사용자가 direct viewer를 열 때 `visualizationResultId`를 같은 Result ID로 설정하며 close/error/session 전환에서 비운다. 별도의 server visualization ID나 session identity는 존재하지 않는다.
 
 ### Feedback edit snapshot
 
@@ -232,18 +213,17 @@ Query 함수는 form/column/row GET만 수행한다. Default column 생성은 �
 
 ## Draft와 browser persistence lifecycle
 
-### `pfm-draft-store-v1` (`sessionStorage`, version 8)
+### `pfm-draft-store-v1` (`sessionStorage`, version 9)
 
 - chat input: session ID별 저장, 새 session은 `__new-chat-session__`
 - recent simulation file: `POST /simulation-input-previews`가 렌더링한
   `AA_PFM_input.TXT` generated input 또는 result excerpt
 - recent content: 길이 1 MiB 이하만 원문 저장, 초과하면 metadata/길이만 저장
 - uncertain Job submission: simulation ID와 요청 전 known Job IDs
-- uncertain visualization create: result ID
-- uncertain visualization export create: visualization ID
-- tracked visualization export Job reference: visualization ID → export Job ID
-- TTL: chat input/recent file만 12시간; 불확실 marker와 export reference는 시간으로 결과를 확정하지 않고 reconciliation/사용자 확인/terminal release/reset에서 제거
-- persisted payload는 `ownerUserId`에 귀속된다. 인증 bootstrap에서 owner가 바뀌면 모든 draft/marker/reference를 비우며, owner가 없던 version 7 이하 payload는 migration에서 폐기한다.
+- TTL: chat input/recent file만 12시간; 불확실 Job marker는 시간으로 결과를 확정하지 않고 reconciliation/사용자 확인/reset에서 제거
+- persisted payload는 `ownerUserId`에 귀속된다. 인증 bootstrap에서 owner가 바뀌면 모든 draft/marker를 비우며, owner가 없던 version 7 이하 payload는 migration에서 폐기한다. Version 8 payload는 chat/recent file/uncertain Job 상태를 보존하고 legacy visualization marker만 제거해 version 9로 올린다.
+
+Direct VTK viewer는 server visualization ID, session, readiness 또는 export Job reference를 저장하지 않는다. Result metadata와 VTK content cache는 아래 VTK cache lifecycle만 따른다.
 
 수동 parameter의 `inputFileContent`는 저장된 canonical snapshot과 현재 TDB에서
 렌더링한 transient `AA_PFM_input.TXT` 원문이다. 편집 또는 TDB 변경 시 즉시
@@ -251,6 +231,14 @@ Query 함수는 form/column/row GET만 수행한다. Default column 생성은 �
 renderer 요청은 Job, staging directory 또는 server file lifecycle을 만들지 않는다.
 AI chat 응답이 canonical draft를 갱신한 경우 `Simulation2Page`의 transient preview
 refresh key를 증가시켜 최신 Simulation 상세 반영과 함께 renderer를 다시 호출한다.
+
+`ParameterPanel`의 `selectedParameterCategoryId`는 browser storage나 parameter view model에
+저장하지 않는 local UI state다. 값은 현재 동적 12-category Map의 category ID 또는
+`uncategorized`이며, 초기 진입과 선택 category 제거 시 첫 번째 비어 있지 않은 category로
+보정한다. 이 상태의 변경은 canonical parameter 값, draft와 API 요청을 변경하지 않는다.
+Category tablist 위의 수직 우세 wheel `deltaY`는 이동 가능한 방향에서만 가로 scroll로
+소비하고, 수평 우세 `deltaX`는 browser native 동작에 맡긴다. 가로 시작·끝 경계에서는
+기본 event를 막지 않아 동일 pointer 위치의 수직 wheel이 page scroll로 이어진다.
 
 ### `pfm-parameter-draft-store-v1` (`sessionStorage`, version 7)
 
@@ -264,6 +252,16 @@ refresh key를 증가시켜 최신 Simulation 상세 반영과 함께 renderer�
   `actualInputName`을 결합한 뒤 nullable `parameterLabel`/`value`와 UI 파생 표시
   metadata만 parameter draft에 저장
 - 파일명, 미매핑 입력명과 import 성공/오류 상태는 현재 화면의 transient view state이며 저장하지 않음
+
+### Feedback prompt `나중에` (`localStorage`, version 1)
+
+- `나중에`를 누른 terminal Job ID만 현재 로그인 세션별 목록에 기록한다.
+- 팝업을 열기 전에 현재 로그인 세션 목록에서 exact `jobId`를 확인하며, 있으면 다시 열지 않는다.
+- `Sheet 열기`와 팝업의 다른 닫힘 경로는 억제 기록을 만들지 않는다.
+- 로그인 세션 식별자는 `pfm_auth_session:` prefix의 `sessionStorage` marker이므로
+  새 로그인 시작, logout 또는 auth-loss에서 token과 함께 제거된다. 이전 로그인 세션의
+  `localStorage` bucket은 새 marker와 일치하지 않아 적용되지 않는다.
+- 최근 로그인 세션 bucket은 최대 8개만 유지하며 token, 사용자 정보 또는 Job 응답은 저장하지 않는다.
 
 ### VTK cache
 
@@ -288,7 +286,7 @@ refresh key를 증가시켜 최신 Simulation 상세 반영과 함께 renderer�
 | 공통 error/422 normalization | `lib/apiClient.ts` |
 | manual parameter 저장 가능 status | `workflowHelpers.ts` + backend 409 |
 | Job terminal 상태 역행 차단 | `workflowMappers.ts`, monitor hook |
-| WS message identity | `lib/api/jobs.ts` + `useJobMonitorSession.ts` |
+| HTTP polling identity/generation | `lib/api/jobs.ts` + `useJobMonitorSession.ts` |
 | phase request/TDB consistency | Python `phase_equilibrium.py` |
 | route visibility | auth/permission guard |
 | form required field/focus | 해당 form component |

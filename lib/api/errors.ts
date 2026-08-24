@@ -92,7 +92,6 @@ const DIAGNOSTIC_LABELS: Record<string, string> = {
   failureCategory: 'Failure category',
   actionGuide: 'Action guide',
   source: 'Source',
-  closeCode: 'WebSocket close code',
 };
 
 const DIAGNOSTIC_KEYS = Object.keys(DIAGNOSTIC_LABELS);

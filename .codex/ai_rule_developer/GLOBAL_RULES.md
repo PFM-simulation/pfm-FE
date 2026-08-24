@@ -15,19 +15,20 @@
 - 인증과 권한 검사는 API/service 경계에서 명시적으로 수행한다.
 - 토큰, 비밀번호 해시, secret은 로그, 응답, 문서 예시에 노출하지 않는다.
 - 외부 API 호출은 반드시 전용 client/adapter 계층을 통해 수행한다.
-- 계약이나 인증 정보가 없는 외부 연동은 완성된 것처럼 꾸미지 말고 명확한 TODO를 남긴다.
-- 코드 변경 후 관련 문서 업데이트까지 완료해야 작업이 끝난 것으로 본다.
+- 외부 연동은 인증 정보, 계약, schema, 실패 처리를 실제 구현과 함께 관리한다.
 
 ## 적용 프로필
-- React: React 코드는 화면, 컴포넌트, 훅, 서비스, 상태 저장소를 분리하고 UI와 데이터 접근을 섞지 않는다.
-  - 컴포넌트 안에서 fetch/axios 호출을 직접 수행하지 않는다.
-  - 복잡한 상태 전이는 hook 또는 store action으로 분리한다.
-  - 공통 UI 컴포넌트와 기능 전용 컴포넌트를 분리한다.
-  - API 타입과 UI view model의 변환 위치를 명확히 둔다.
+- Next.js/React: Next.js 15 App Router, React 18, TypeScript 구조를 유지하고 page, component, feature hook/store, API adapter, server adapter의 책임을 분리한다.
+  - `app/**/page.tsx`와 layout은 URL 진입점, 접근 경계, 화면 조립만 담당하고 비즈니스 규칙이나 API request body를 직접 구성하지 않는다.
+  - React component는 사용자 interaction과 표현에 집중하며 PFM endpoint, 인증 token, 외부 transport를 직접 다루지 않는다.
+  - 비동기 lifecycle과 복잡한 UI 상태 전이는 feature hook 또는 store action에 두고, server state 원본과 UI view model을 혼용하지 않는다.
+  - PFM API DTO, endpoint와 query/body 변환은 `lib/api/*`에 두고 인증, refresh, timeout과 공통 오류 정규화는 `lib/apiClient.ts`를 통과시킨다.
+  - `app/api/**/route.ts`는 HTTP request/response transport만 담당하며 사용자 workflow나 화면 상태를 판단하지 않는다.
+  - Node/Python process, SDK와 외부 시스템 연동은 `lib/server/*` 또는 명시적인 client/adapter 경계에 두고 client component에서 직접 import하지 않는다.
 
 ## 금지 사항
 - 편의를 위해 모든 로직을 한 파일에 몰아넣지 않는다.
 - controller, route handler, UI component에 비즈니스 로직을 넣지 않는다.
 - persistence entity를 public API 응답으로 직접 반환하지 않는다.
-- 외부 연동을 가짜 구현으로 완성한 것처럼 만들지 않는다.
+- 외부 연동은 확인된 계약을 기준으로 구현하고 실패 동작을 명시한다.
 - 동작이 비명시적인 핵심 코드에 의도 설명 없이 코드를 추가하지 않는다.

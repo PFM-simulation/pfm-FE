@@ -6,7 +6,7 @@
 [공백 규칙]
 - 메서드 경계는 눈으로 분명히 구분되어야 한다. 정확한 공백 수는 저장소 formatter가 강제하면 formatter를 따른다.
 - formatter가 수동 공백을 허용하면 메서드 간 5칸 공백을 둔다.
-- 메서드 내부의 연관 없는 로직 블록 간에는 formatter가 허용하는 범위에서 2칸 공백을 둔다.
+- 메서드 내부의 연관 없는 로직 블록 간에는 formatter가 허용하는 범위에서 3칸 공백을 둔다.
 - 함수 시그니처, 표현식, 쿼리, JSX block, builder chain이 여러 줄에 걸쳐 작성되면 다음 로직 블록 전에는 반드시 공백을 둔다.
 - validation, transformation, persistence, response mapping을 하나의 빽빽한 블록으로 압축하지 않는다.
 
@@ -52,8 +52,9 @@
 - 서로 다른 계층을 섞은 파일
 - 저장소 formatter와 충돌하는 포맷팅
 
-[React 스타일 메모]
-- 컴포넌트 안에서 fetch/axios 호출을 직접 수행하지 않는다.
-- 복잡한 상태 전이는 hook 또는 store action으로 분리한다.
-- 공통 UI 컴포넌트와 기능 전용 컴포넌트를 분리한다.
-- API 타입과 UI view model의 변환 위치를 명확히 둔다.
+[FastAPI 스타일 메모]
+- APIRouter는 라우팅과 의존성 연결만 담당한다.
+- Service가 FastAPI Response, Depends, Request에 직접 의존하지 않게 한다.
+- Repository는 SQLAlchemy, SQLModel 등 실제 저장소 API를 감싸는 경계로 둔다.
+- 예외는 도메인/서비스 예외로 먼저 표현하고 controller에서 HTTP 상태로 변환한다.
+- 배경 작업, 외부 호출, 긴 작업은 service 하위의 명시적 adapter/client로 분리한다.

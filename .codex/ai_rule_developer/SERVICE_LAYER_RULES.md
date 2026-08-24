@@ -26,8 +26,9 @@ Service/Application 계층은 비즈니스 로직의 중심이다.
 - 외부 API 호출을 무관한 비즈니스 로직에 직접 섞기
 - 복잡한 분기 로직을 하나의 메서드에 몰아넣기
 
-[React Service Notes]
-- 컴포넌트 안에서 fetch/axios 호출을 직접 수행하지 않는다.
-- 복잡한 상태 전이는 hook 또는 store action으로 분리한다.
-- 공통 UI 컴포넌트와 기능 전용 컴포넌트를 분리한다.
-- API 타입과 UI view model의 변환 위치를 명확히 둔다.
+[FastAPI Service Notes]
+- APIRouter는 라우팅과 의존성 연결만 담당한다.
+- Service가 FastAPI Response, Depends, Request에 직접 의존하지 않게 한다.
+- Repository는 SQLAlchemy, SQLModel 등 실제 저장소 API를 감싸는 경계로 둔다.
+- 예외는 도메인/서비스 예외로 먼저 표현하고 controller에서 HTTP 상태로 변환한다.
+- 배경 작업, 외부 호출, 긴 작업은 service 하위의 명시적 adapter/client로 분리한다.

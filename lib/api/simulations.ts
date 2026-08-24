@@ -266,7 +266,7 @@ function normalizeSimulationDetail(
 
 export function listSimulations(
   params: ListSimulationsParams = {},
-  options: Pick<ApiRequestOptions, 'signal'> = {},
+  options: Partial<Pick<ApiRequestOptions, 'signal'>> = {},
 ): Promise<ListSimulationsResponse> {
   return apiRequest<ListSimulationsResponse>(
     withQuery('/api/v1/simulations', params),

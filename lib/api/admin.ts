@@ -20,21 +20,6 @@ import type {
   InputPreview,
   SimulationDetail,
 } from './simulations';
-import {
-  createVisualization as createVisualizationApi,
-  deleteVisualization as deleteVisualizationApi,
-  downloadVisualizationScreenshot as downloadVisualizationScreenshotApi,
-  getVisualization as getVisualizationApi,
-  updateVisualization as updateVisualizationApi,
-  type CreateVisualizationBody as VisualizationCreateVisualizationBody,
-  type CreateVisualizationResponse as VisualizationCreateVisualizationResponse,
-  type DeleteVisualizationResponse,
-  type UpdateVisualizationBody as VisualizationUpdateVisualizationBody,
-  type UpdateVisualizationResponse as VisualizationUpdateVisualizationResponse,
-  type VisualizationDetail as VisualizationDetailDto,
-  type VisualizationScreenshotDownload as VisualizationScreenshotDownloadDto,
-  type VisualizationScreenshotParams as VisualizationScreenshotParamsDto,
-} from './visualizations';
 import type {
   Composition,
   JobDetail,
@@ -54,7 +39,6 @@ import type {
   SimulationStatus,
   SimulationWarning,
   SyncOption as SharedSyncOption,
-  VisualizationStatus,
 } from './sharedTypes';
 
 export type {
@@ -78,7 +62,6 @@ export type {
   SimulationDetail,
   SimulationStatus,
   SimulationWarning,
-  VisualizationStatus,
 };
 
 export type AccountRequestStatus = 'pending' | 'approved' | 'rejected';
@@ -202,15 +185,6 @@ export interface ListAdminSimulationsParams {
 
 export type ResultFileDownload = BinaryDownload;
 
-export type CreateVisualizationBody = VisualizationCreateVisualizationBody;
-export type CreateVisualizationResponse = VisualizationCreateVisualizationResponse;
-export type VisualizationDetail = VisualizationDetailDto;
-export type UpdateVisualizationBody = VisualizationUpdateVisualizationBody;
-export type UpdateVisualizationResponse = VisualizationUpdateVisualizationResponse;
-export type CloseVisualizationResponse = DeleteVisualizationResponse;
-export type VisualizationScreenshotParams = VisualizationScreenshotParamsDto;
-export type VisualizationScreenshotDownload = VisualizationScreenshotDownloadDto;
-
 export const buildAdminQueryKeys = {
   root: ['pfm', 'v2'] as const,
   systemHealth: () => ['pfm', 'v2', 'system', 'health'] as const,
@@ -251,21 +225,6 @@ export const buildAdminQueryKeys = {
     fieldName: string,
     params: ListResultFieldFilesParams = {},
   ) => ['pfm', 'v2', 'results', resultId, 'fields', fieldName, 'files', params] as const,
-  visualizationsRoot: () => ['pfm', 'v2', 'visualizations'] as const,
-  visualization: (visualizationId: string) =>
-    ['pfm', 'v2', 'visualizations', visualizationId] as const,
-  visualizationDetail: (visualizationId: string) =>
-    ['pfm', 'v2', 'visualizations', visualizationId, 'detail'] as const,
-  visualizationReadiness: (visualizationId: string) =>
-    ['pfm', 'v2', 'visualizations', visualizationId, 'readiness'] as const,
-  visualizationViewState: (visualizationId: string) =>
-    ['pfm', 'v2', 'visualizations', visualizationId, 'viewState'] as const,
-  visualizationLatest: (visualizationId: string) =>
-    ['pfm', 'v2', 'visualizations', visualizationId, 'latest'] as const,
-  visualizationTime: (visualizationId: string) =>
-    ['pfm', 'v2', 'visualizations', visualizationId, 'time'] as const,
-  visualizationExportManifest: (visualizationId: string, exportJobId: string) =>
-    ['pfm', 'v2', 'visualizations', visualizationId, 'exports', exportJobId, 'manifest'] as const,
 };
 
 export function getCurrentAccount(): Promise<CurrentAccount> {
@@ -384,35 +343,4 @@ export async function downloadResultFile(
   fallbackFilename = fileId,
 ): Promise<ResultFileDownload> {
   return downloadResultFileApi(resultId, fileId, fallbackFilename);
-}
-
-export function createVisualization(
-  resultId: string,
-  body: CreateVisualizationBody,
-): Promise<CreateVisualizationResponse> {
-  return createVisualizationApi(resultId, body);
-}
-
-export function getVisualization(visualizationId: string): Promise<VisualizationDetail> {
-  return getVisualizationApi(visualizationId);
-}
-
-export function updateVisualization(
-  visualizationId: string,
-  body: UpdateVisualizationBody,
-): Promise<UpdateVisualizationResponse> {
-  return updateVisualizationApi(visualizationId, body);
-}
-
-export function closeVisualization(
-  visualizationId: string,
-): Promise<CloseVisualizationResponse> {
-  return deleteVisualizationApi(visualizationId);
-}
-
-export async function getVisualizationScreenshot(
-  visualizationId: string,
-  params: VisualizationScreenshotParams = {},
-): Promise<VisualizationScreenshotDownload> {
-  return downloadVisualizationScreenshotApi(visualizationId, params);
 }

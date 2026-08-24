@@ -16,10 +16,10 @@
 - 하위 리소스는 실제 소유 관계나 생명주기 관계가 있을 때만 사용한다.
 - pipeline, worker 같은 내부 구현 이름은 제품 계약이 아닌 한 public resource로 노출하지 않는다.
 
-[React]
-- service 함수는 HTTP 세부사항을 감추고 typed result를 반환한다.
-- API 오류는 화면에서 직접 문자열 조립하지 말고 공통 오류 모델로 변환한다.
-- 인증 토큰 저장, 갱신, 만료 처리는 한 계층에서 일관되게 관리한다.
+[FastAPI]
+- 응답 모델은 response_model 또는 명시적 schema로 고정한다.
+- 입력 검증은 schema에서 시작하고 유스케이스 검증은 service에서 수행한다.
+- 엔드포인트 경로는 리소스 명사 중심으로 작성한다.
 
 [인증 및 권한]
 - 각 엔드포인트가 public, authenticated, admin-only 중 무엇인지 명시한다.

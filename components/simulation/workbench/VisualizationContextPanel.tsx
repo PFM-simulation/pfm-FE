@@ -28,6 +28,8 @@ import {
 } from '@/components/simulation/viewer/visualizationSplitLayout';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import type { VisualizationPreparationState } from '@/components/pages/simulation/simulation2/workflowTypes';
+import { ContextInformationDisclosure } from './ContextInformationDisclosure';
+import { VisualizationRequestButtonContent } from './VisualizationRequestButtonContent';
 
 const SPLIT_MODE_ICONS = {
   single: Square,
@@ -41,8 +43,7 @@ interface VisualizationContextPanelProps {
   fieldsAvailable: string[];
   visualizationStatus: string | null;
   preparationState: VisualizationPreparationState;
-  isCreationUncertain: boolean;
-  canOpenVisualization: boolean;
+  canRequestVisualization: boolean;
   canCloseVisualization: boolean;
   canCancelPreparation: boolean;
   openVisualizationTitle: string;
@@ -71,8 +72,7 @@ export function VisualizationContextPanel({
   fieldsAvailable,
   visualizationStatus,
   preparationState,
-  isCreationUncertain,
-  canOpenVisualization,
+  canRequestVisualization,
   canCloseVisualization,
   canCancelPreparation,
   openVisualizationTitle,
@@ -99,11 +99,8 @@ export function VisualizationContextPanel({
   const hasUnavailableSplitMode = !splitCapabilities['split-2'] || !splitCapabilities['split-4'];
   const preparationStatusLabels = {
     idle: '-',
-    creating: t('simulation2.visualization.preparationCreating'),
-    initializing: t('simulation2.visualization.preparationInitializing'),
-    retrying: t('simulation2.visualization.preparationRetrying'),
+    loading: t('simulation2.visualization.preparationLoading'),
     ready: t('simulation2.visualization.preparationReady'),
-    uncertain: t('simulation2.visualization.preparationUncertain'),
     failed: t('simulation2.visualization.preparationFailed'),
     cancelled: t('simulation2.visualization.preparationCancelled'),
   } satisfies Record<VisualizationPreparationState['phase'], string>;
@@ -113,12 +110,14 @@ export function VisualizationContextPanel({
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-auto bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#0f172a)]">
-      <div className="border-b border-[var(--pfm-border,#e2e8f0)] px-4 py-3">
-        <h2 className="text-base font-semibold tracking-tight">{t('simulation2.tabs.visualization')}</h2>
-        <p className="mt-0.5 truncate font-mono text-xs text-[var(--pfm-text-muted,#64748b)]" title={resultId ?? '-'}>
+      <ContextInformationDisclosure
+        className="border-b border-[var(--pfm-border,#e2e8f0)] px-4 py-3"
+        heading={<h2 className="text-base font-semibold tracking-tight">{t('simulation2.tabs.visualization')}</h2>}
+      >
+        <p className="truncate font-mono text-xs text-[var(--pfm-text-muted,#64748b)]" title={resultId ?? '-'}>
           {resultId ?? '-'}
         </p>
-      </div>
+      </ContextInformationDisclosure>
 
       <div className="space-y-4 p-4">
         <section className="rounded-[var(--pfm-radius-panel,0.75rem)] bg-[var(--pfm-surface-subtle,#f8fafc)] p-3 text-xs" aria-label={t('simulation2.tabs.visualization')}>
@@ -128,19 +127,9 @@ export function VisualizationContextPanel({
               {preparationStatusLabel}
             </span>
           </div>
-          {preparationState.attempt > 0 && (
-            <p className="mt-2 text-[11px] text-[var(--pfm-text-muted,#64748b)]" aria-live="polite">
-              {t('simulation2.visualization.preparationAttempt')} {preparationState.attempt}
-            </p>
-          )}
           {preparationState.lastError && (
             <p className="mt-2 break-words text-[11px] leading-5 text-[var(--pfm-status-warning,#a15c07)]" role="status">
               {preparationState.lastError}
-            </p>
-          )}
-          {isCreationUncertain && (
-            <p className="mt-2 break-words text-[11px] leading-5 text-[var(--pfm-status-warning,#a15c07)]" role="alert">
-              {t('simulation2.visualization.uncertainDescription')}
             </p>
           )}
         </section>
@@ -241,14 +230,16 @@ export function VisualizationContextPanel({
             type="button"
             size="sm"
             className="h-9 text-xs [@media(pointer:coarse)]:h-11"
-            disabled={!canOpenVisualization || isOpeningVisualization}
+            disabled={!canRequestVisualization || isOpeningVisualization}
             title={openVisualizationTitle}
             onClick={() => void onOpenVisualization()}
           >
-            {isOpeningVisualization ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Eye className="mr-1.5 h-3.5 w-3.5" />}
-            {isCreationUncertain
-              ? t('simulation2.visualization.reconnectAction')
-              : t('simulation2.open')}
+            <VisualizationRequestButtonContent
+              icon={<Eye className="mr-1.5 h-3.5 w-3.5" />}
+              label={t('simulation2.open')}
+              isPending={isOpeningVisualization}
+              pendingLabel={t('simulation2.visualization.requestPending')}
+            />
           </Button>
           {canCancelPreparation ? (
             <Button

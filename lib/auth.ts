@@ -158,7 +158,7 @@ export async function login(data: LoginRequest): Promise<LoginResponse> {
 }
 
 export async function getMe(
-  options: Pick<ApiRequestOptions, 'signal' | 'timeoutMs'> = {},
+  options: Partial<Pick<ApiRequestOptions, 'signal' | 'timeoutMs'>> = {},
 ): Promise<AuthUser> {
   return apiRequest<AuthUser>('/api/v1/auth/me', options);
 }
@@ -242,25 +242,23 @@ export async function logout() {
   const currentPath = `${window.location.pathname}${window.location.search}${window.location.hash}`;
   const accessToken = getAccessToken();
   const refreshToken = getRefreshToken();
-  // Local logout is authoritative and must not wait for the revoke request.
-  // It also aborts/invalidate any older refresh before that response can rotate
-  // credentials underneath the logout operation.
+  // Start best-effort server logout with the current credentials, then close
+  // the local session in the same tick. A refresh response that was already in
+  // flight can no longer restore credentials after this boundary.
+  const serverLogout = authFetch(
+    '/api/v1/auth/logout',
+    {
+      method: 'POST',
+      headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+      body: JSON.stringify(refreshToken ? { refreshToken } : {}),
+      keepalive: true,
+      timeoutMs: 3_000,
+    },
+    { refreshOnUnauthorized: false },
+  );
   clearAuthSession('logout');
-  try {
-    await authFetch(
-      '/api/v1/auth/logout',
-      {
-        method: 'POST',
-        headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
-        body: JSON.stringify(refreshToken ? { refreshToken } : {}),
-        keepalive: true,
-        timeoutMs: 3_000,
-      },
-      { refreshOnUnauthorized: false },
-    );
-  } catch {
-    /* best effort */
-  }
+  await Promise.allSettled([serverLogout]);
+
   const loginUrl = new URL('/pfm_chat/login', window.location.origin);
   if (
     currentPath.startsWith('/')

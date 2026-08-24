@@ -37,10 +37,7 @@ import {
   createParameterCategoryDictionary,
   groupCategorizedParametersByName,
 } from './parameterCategories';
-import {
-  expandLegacyWeightFractionValues,
-  validateWeightFractionLiterals,
-} from './parameterNumericDraft';
+import type { WeightFractionValidationError } from './parameterNumericDraft';
 import { PeriodicTableCompositionEditor } from './PeriodicTableCompositionEditor';
 import {
   getParameterSectionPanelId,
@@ -135,17 +132,17 @@ interface ParameterPanelProps {
   selectedTdbFile?: string | null;
   isBlankTemplateSelected?: boolean;
   autoFocusFirstParameter?: boolean;
-  /** 변경 여부 배지 표시 전용. 저장 가능 여부는 `canSave` 가 결정한다. */
+  /** 저장된 snapshot과 비교한 변경 여부를 편집 상태 배지로 표시한다. */
   hasUnsavedChanges: boolean;
-  /** 상위 workflow가 현재 simulation row의 snapshot 저장을 허용하는지 여부. */
-  canSave?: boolean;
+  /** 상위 workflow가 계산한 조성 validation 결과. 편집 필드의 오류 표시에만 사용한다. */
+  compositionValidationError: WeightFractionValidationError | null;
   validationErrorDetails: WorkflowState['errorDetails'] | null;
   inputPayloadImportResult?: SimulationInputPayloadImportViewModel | null;
   inputPayloadImportErrorDetails?: WorkflowState['errorDetails'] | null;
   displayMissingFields: string[];
   isLoading: boolean;
-  /** Job 상태 또는 immutable terminal snapshot 때문에 모든 파라미터 입력을 잠그는지 여부. */
-  isSubmissionLocked?: boolean;
+  /** 현재 Job status가 `running`일 때만 모든 파라미터 입력을 잠그는지 여부. */
+  isEditingLocked?: boolean;
   warnings: WorkflowState['warnings'];
   onInputTemplateChange: (inputTemplate: string) => void | Promise<void>;
   onTdbFileChange?: (tdbFile: string | null) => void;
@@ -161,7 +158,6 @@ interface ParameterPanelProps {
     parameterName: string,
     values: (string | null)[],
   ) => void;
-  onSaveParameters: () => void | Promise<void>;
 }
 
 export function ParameterPanel({
@@ -181,13 +177,13 @@ export function ParameterPanel({
   isBlankTemplateSelected = false,
   autoFocusFirstParameter = false,
   hasUnsavedChanges,
-  canSave = true,
+  compositionValidationError,
   validationErrorDetails,
   inputPayloadImportResult = null,
   inputPayloadImportErrorDetails = null,
   displayMissingFields,
   isLoading,
-  isSubmissionLocked = false,
+  isEditingLocked = false,
   warnings,
   onInputTemplateChange,
   onTdbFileChange,
@@ -196,7 +192,6 @@ export function ParameterPanel({
   onImportInputPayloadFile,
   onParameterValueChange,
   onParameterListValueChange,
-  onSaveParameters,
 }: ParameterPanelProps) {
   const { language, t } = useOptionalLanguage();
   const fieldIdPrefix = parameterSectionIdPrefix;
@@ -242,29 +237,23 @@ export function ParameterPanel({
   const shouldShowParameterFields = hasTemplate
     || ((isBlankTemplateSelected || !!inputPayloadImportResult)
       && editableParams.parameters.length > 0);
-  const visibleParameters = editableParams.parameters.filter(
-    parameter => parameter.inputName !== PHASE_COUNT_INPUT_NAME,
-  );
-  const parameterCategoryDictionary = createParameterCategoryDictionary(visibleParameters);
-  const parameterGroups = Array.from(parameterCategoryDictionary.values()).filter(
-    category => category.parameters.length > 0,
-  );
+  const parameterCategoryDictionary = createParameterCategoryDictionary(editableParams.parameters);
+  const parameterGroups = Array.from(parameterCategoryDictionary.values())
+    .map(category => ({
+      ...category,
+      parameters: category.parameters.filter(
+        ({ parameter }) => parameter.inputName !== PHASE_COUNT_INPUT_NAME,
+      ),
+    }))
+    .filter(category => category.parameters.length > 0);
   const activeParameterGroup = parameterGroups.find(
     category => category.id === activeParameterSectionId,
   ) ?? null;
-  const compositionValidationError = validateWeightFractionLiterals(
-    expandLegacyWeightFractionValues(
-      editableParams.parameters
-        .filter(parameter => parameter.parameterName === 'Weight fraction of alloy element')
-        .map(parameter => parameter.value),
-    ),
-  );
   const templateLabel = language === 'ko' ? '입력 템플릿' : 'Input template';
   const alloyTypeLabel = language === 'ko' ? '합금 계열' : 'Alloy family';
   const templateChoiceHelpId = `${fieldIdPrefix}-template-choice-help`;
   const inputPayloadHelpId = `${fieldIdPrefix}-input-payload-help`;
   const tdbFileHelpId = `${fieldIdPrefix}-tdb-file-help`;
-  const saveBlockedReasonId = `${fieldIdPrefix}-save-blocked-reason`;
   const tdbFileDefaultOptionLabel = templateDefaultTdbFile
     ? `${t('simulation2.parameters.tdbFileCaseDefault')} (${templateDefaultTdbFile})`
     : t('simulation2.parameters.tdbFileCaseDefault');
@@ -380,10 +369,11 @@ export function ParameterPanel({
     <section
       className={cn(
         styles.parameterContainer,
-        'min-w-0 w-full overflow-hidden rounded-[var(--pfm-radius-panel,0.75rem)] bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#0f172a)]',
+        'min-h-full min-w-0 w-full bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#0f172a)]',
       )}
     >
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--pfm-border,#e2e8f0)] pb-3">
+      <div className={styles.parameterBody}>
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--pfm-border,#e2e8f0)] pb-3">
         <h3 className="text-sm font-semibold tracking-tight">{t('simulation2.parameters.editorTitle')}</h3>
         <div
           className={cn(
@@ -404,9 +394,9 @@ export function ParameterPanel({
             ? t('simulation2.parameters.modifiedParameters')
             : t('simulation2.parameters.appliedParameters')}
         </div>
-      </div>
+          </div>
 
-      <div className="space-y-3 pt-3">
+          <div className="space-y-3 pt-3">
         {activeParameterSectionId === PARAMETER_INPUT_SETUP_SECTION_ID && (
         <div
           id={getParameterSectionPanelId(fieldIdPrefix, PARAMETER_INPUT_SETUP_SECTION_ID)}
@@ -423,7 +413,7 @@ export function ParameterPanel({
                 id={`${fieldIdPrefix}-template`}
                 name="inputTemplate"
                 value={selectedTemplate}
-                disabled={isLoading || isSubmissionLocked}
+                disabled={isLoading || isEditingLocked}
                 aria-describedby={templateChoiceHelpId}
                 onChange={event => handleTemplateSelection(event.target.value)}
                 className="flex h-10 w-full rounded-[var(--pfm-radius-control,0.5rem)] border border-input bg-background px-3 py-2 text-sm shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-[var(--pfm-primary,#07539a)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 [@media(pointer:coarse)]:h-11"
@@ -472,7 +462,7 @@ export function ParameterPanel({
                 id={`${fieldIdPrefix}-tdb-file`}
                 name="tdbFile"
                 value={selectedTdbFile ?? ''}
-                disabled={isLoading || isSubmissionLocked || isLoadingThermodynamicDatabases}
+                disabled={isLoading || isEditingLocked || isLoadingThermodynamicDatabases}
                 aria-describedby={tdbFileHelpId}
                 onChange={event => onTdbFileChange?.(event.target.value || null)}
                 className="flex h-10 w-full rounded-[var(--pfm-radius-control,0.5rem)] border border-input bg-background px-3 py-2 text-sm shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-[var(--pfm-primary,#07539a)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 [@media(pointer:coarse)]:h-11"
@@ -505,7 +495,7 @@ export function ParameterPanel({
             type="file"
             accept=".txt,text/plain"
             className="sr-only"
-            disabled={isLoading || isSubmissionLocked}
+            disabled={isLoading || isEditingLocked}
             aria-describedby={inputPayloadHelpId}
             onChange={(event) => {
               const file = event.currentTarget.files?.[0];
@@ -517,7 +507,7 @@ export function ParameterPanel({
             type="button"
             variant="outline"
             className="min-h-10 shrink-0"
-            disabled={isLoading || isSubmissionLocked}
+            disabled={isLoading || isEditingLocked}
             onClick={() => inputPayloadFileRef.current?.click()}
           >
             <FileUp className="mr-2 h-4 w-4" aria-hidden="true" />
@@ -619,24 +609,18 @@ export function ParameterPanel({
           >
             {[activeParameterGroup].map((category) => {
               const categoryLabel = category.label[language === 'ko' ? 'ko' : 'en'];
-              const parameterNameGroups = groupCategorizedParametersByName(category.parameters);
               const parameterCountLabel = language === 'ko'
                 ? `${category.parameters.length}개 필드`
                 : `${category.parameters.length} ${category.parameters.length === 1 ? 'field' : 'fields'}`;
+              const parameterNameGroups = groupCategorizedParametersByName(category.parameters);
 
               return (
                 <div
                   key={category.id}
-                  className={cn(
-                    styles.parameterCategoryItem,
-                    'border-[var(--pfm-border,#e2e8f0)] px-3 last:border-b-0',
-                  )}
+                  className="border-[var(--pfm-border,#e2e8f0)] px-3 last:border-b-0"
                 >
                   <div
-                    className={cn(
-                      styles.parameterCategoryTrigger,
-                      'flex min-h-11 items-center gap-3 py-3 text-left text-sm',
-                    )}
+                    className="flex min-h-11 items-center gap-3 py-3 text-left text-sm"
                   >
                     <span className="flex min-w-0 flex-1 items-center justify-between gap-3 pr-1">
                       <span className="flex min-w-0 items-center gap-2.5">
@@ -669,7 +653,7 @@ export function ParameterPanel({
                         )}
                         parameterDefaults={parameterDefaults}
                         language={language}
-                        disabled={isLoading || isSubmissionLocked}
+                        disabled={isLoading || isEditingLocked}
                         invalidParameterIndexes={validationParameterIndexes}
                         compositionValidationError={compositionValidationError}
                         database={phaseCalculatorDatabase}
@@ -744,7 +728,7 @@ export function ParameterPanel({
                                 name={`parameter-list-${firstParameter.originalIndex}`}
                                 type="text"
                                 inputMode="text"
-                                disabled={isLoading || isSubmissionLocked}
+                                disabled={isLoading || isEditingLocked}
                                 value={activeListParameterNamesRef.current.has(
                                   parameterNameGroup.parameterName,
                                 )
@@ -860,7 +844,7 @@ export function ParameterPanel({
                               name={`parameters.${originalIndex}.value`}
                               type="text"
                               inputMode="text"
-                              disabled={isLoading || isSubmissionLocked}
+                              disabled={isLoading || isEditingLocked}
                               value={parameter.value ?? ''}
                               placeholder={showDefaultHint ? defaultValue : undefined}
                               onChange={event => onParameterValueChange(
@@ -921,31 +905,8 @@ export function ParameterPanel({
           </div>
         ) : null)}
 
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--pfm-border,#e2e8f0)] pt-4">
-          {(compositionValidationError || !canSave) && (
-            <p id={saveBlockedReasonId} className="min-w-0 flex-1 break-words text-xs leading-5 text-[var(--pfm-text-muted,#64748b)]">
-              {compositionValidationError === 'sum'
-                ? (language === 'ko'
-                    ? '첨가 원소 조성의 합은 1보다 작아야 합니다.'
-                    : 'The sum of solute compositions must be less than 1.')
-                : compositionValidationError === 'invalid'
-                  ? (language === 'ko'
-                      ? '조성은 0 이상 1 미만의 중량 분율 또는 % 값으로 입력하세요.'
-                      : 'Enter each composition as a weight fraction from 0 to 1 or an explicit percent value.')
-                  : t('simulation2.parameters.saveBlockedLocked')}
-            </p>
-          )}
-          <Button
-            type="button"
-            className="h-10 min-w-28 text-sm [@media(pointer:coarse)]:h-12"
-            disabled={isLoading || isSubmissionLocked || !canSave || !hasTemplate || !!compositionValidationError}
-            aria-describedby={canSave && !compositionValidationError ? undefined : saveBlockedReasonId}
-            onClick={() => void onSaveParameters()}
-          >
-            {isLoading ? t('simulation2.parameters.saving') : t('simulation2.parameters.save')}
-          </Button>
+          </div>
         </div>
-      </div>
     </section>
   );
 }
