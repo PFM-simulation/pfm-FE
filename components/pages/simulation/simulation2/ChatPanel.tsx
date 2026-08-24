@@ -820,7 +820,7 @@ export function ChatPanel({
         <div className="shrink-0 border-t border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface,#fff)] px-[clamp(0.75rem,2vw,2rem)] py-[clamp(0.625rem,1.25vh,0.875rem)]">
           <div className="w-full space-y-2">
             {sendBlockedReason && (
-              <p className="text-xs text-[var(--pfm-warning,#b45309)]" role="status">
+              <p className="text-xs text-[var(--pfm-status-warning,#a15c07)]" role="status">
                 {sendBlockedReason}
               </p>
             )}

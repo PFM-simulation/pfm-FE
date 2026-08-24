@@ -60,7 +60,7 @@ export function WorkbenchActionErrorPopup({ error }: WorkbenchActionErrorPopupPr
           type="button"
           variant="ghost"
           size="icon"
-          className="absolute right-2 top-2 h-8 w-8 rounded-full text-[var(--pfm-text-muted,#64748b)] hover:bg-[var(--pfm-surface-subtle,#f8fafc)] hover:text-[var(--pfm-text,#132238)] focus-visible:ring-2 focus-visible:ring-[var(--pfm-focus,#2563eb)]"
+          className="absolute right-2 top-2 h-8 w-8 rounded-full text-[var(--pfm-text-muted,#64748b)] hover:bg-[var(--pfm-surface-subtle,#f8fafc)] hover:text-[var(--pfm-text,#132238)] focus-visible:ring-2 focus-visible:ring-[var(--pfm-focus-ring-color,#07539a)]"
           aria-label={language === 'ko' ? '오류 알림 닫기' : 'Dismiss error notification'}
           onClick={() => setDismissedErrorKey(errorKey)}
         >

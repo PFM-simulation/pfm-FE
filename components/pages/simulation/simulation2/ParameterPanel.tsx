@@ -369,7 +369,7 @@ export function ParameterPanel({
     <section
       className={cn(
         styles.parameterContainer,
-        'min-h-full min-w-0 w-full bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#0f172a)]',
+        'min-w-0 w-full bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#0f172a)]',
       )}
     >
       <div className={styles.parameterBody}>
