@@ -1,5 +1,5 @@
 import {
-  LLM_MESSAGE_REQUEST_TIMEOUT_MS,
+  CHAT_MESSAGE_PROCESSING_STALE_MS,
   type ChatMessage as ApiChatMessage,
 } from '@/lib/api/chatSessions';
 
@@ -15,7 +15,7 @@ export function isActivePendingChatMessage(
   const createdAt = Date.parse(message.createdAt);
   if (!Number.isFinite(createdAt)) return true;
 
-  return now - createdAt < LLM_MESSAGE_REQUEST_TIMEOUT_MS;
+  return now - createdAt < CHAT_MESSAGE_PROCESSING_STALE_MS;
 }
 
 /** Finds the newly persisted user row for one optimistic operation. */
@@ -62,7 +62,7 @@ export function mapApiChatMessages(items: ApiChatMessage[]): ChatMessage[] {
       content: message.content,
       timestamp: new Date(message.createdAt),
       deliveryStatus: getApiChatMessageDeliveryStatus(message),
-      processingStatus: message.role === 'user' ? message.status : undefined,
+      processingStatus: message.status,
       processingTimedOut: message.role === 'user'
         && message.status === 'pending'
         && !isActivePendingChatMessage(message, now),
@@ -144,17 +144,17 @@ function deduplicateChatMessagesByServerId(messages: ChatMessage[]): ChatMessage
   });
 }
 
-/** Replaces one optimistic user row with its canonical POST response identity. */
-export function reconcilePostedUserMessage(
+/** Reconciles one accepted POST response into the visible chat atomically. */
+export function reconcilePostedChatMessages(
   messages: ChatMessage[],
   clientMessageId: string,
   userMessage: ApiChatMessage,
   assistantMessage: ApiChatMessage | null,
 ): ChatMessage[] {
-  const serverMessage = mapApiChatMessages([
+  const [serverUserMessage, serverAssistantMessage] = mapApiChatMessages([
     userMessage,
     ...(assistantMessage ? [assistantMessage] : []),
-  ])[0];
+  ]);
   let didReconcileMessage = false;
   const reconciledMessages = messages.map((message) => {
     if (
@@ -164,16 +164,27 @@ export function reconcilePostedUserMessage(
 
     didReconcileMessage = true;
     return {
-      ...serverMessage,
+      ...serverUserMessage,
       clientId: message.clientId ?? clientMessageId,
     };
   });
 
   if (!didReconcileMessage) {
     reconciledMessages.push({
-      ...serverMessage,
+      ...serverUserMessage,
       clientId: clientMessageId,
     });
+  }
+
+  if (serverAssistantMessage) {
+    const assistantIndex = reconciledMessages.findIndex(
+      message => message.id === serverAssistantMessage.id,
+    );
+    if (assistantIndex < 0) {
+      reconciledMessages.push(serverAssistantMessage);
+    } else {
+      reconciledMessages[assistantIndex] = serverAssistantMessage;
+    }
   }
 
   return deduplicateChatMessagesByServerId(reconciledMessages);
