@@ -3883,8 +3883,11 @@ export function Simulation2Page({
       ? null
       : buildReplaceManualSimulationParametersBody(resolvedParams);
     if (!requestBody) {
-      const blockerDetails = requestBlocker?.details;
-      const blocker = requestBlocker ?? {
+      const blocker: {
+        code: string;
+        message: string;
+        details?: Record<string, unknown>;
+      } = requestBlocker ?? {
         code: 'PARAMETER_SAVE_REQUEST_BODY_UNAVAILABLE',
         message: '파라미터 저장 요청 본문을 생성하지 못했습니다.',
       };
@@ -3894,7 +3897,7 @@ export function Simulation2Page({
         simulationId: workflow.simulationId,
       });
       showParameterSaveBlockedError(blocker.code, blocker.message, {
-        ...blockerDetails,
+        ...blocker.details,
         phase: 'request-body',
         simulationId: workflow.simulationId,
       });

@@ -226,7 +226,7 @@ function parseJobLogResponse(payload: unknown, expectedJobId: string): JobLogRes
     pollAfterMilliseconds,
     stale,
     message: message as string | null,
-    error,
+    error: null,
   };
 }
 
