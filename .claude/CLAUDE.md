@@ -14,7 +14,6 @@
 2. 보안 취약점을 피하고 입력을 검증한다.
 3. Presentation, application, API adapter, infrastructure 책임을 분리한다.
 4. 복잡한 로직과 계약 변경은 루트 `docs/`에 반영한다.
-5. QA는 사람이 직접 수행한다. 자동 테스트, 회귀 테스트, 브라우저 QA 자동화 파일이나 실행 절차를 생성하지 않는다.
 
 ## Research Domain Support
 

@@ -11,6 +11,7 @@
 | Form state | 각 form/component | 사용자 입력 | 기능별 | login, CMS edit, run review |
 | Auth token state | `authTokenStorage` | `sessionStorage` | 탭 session | access/refresh token |
 | Recoverable draft | Zustand stores | browser storage | 예 | chat/parameter draft, uncertain create marker |
+| Feedback prompt deferral | `feedbackPromptDeferralStorage` | `localStorage` + auth-session marker | 로그인 세션 동안 | `나중에`를 선택한 terminal Job ID |
 | In-flight chat operation | `useChatMessageOperations` session-keyed registry | browser memory | 아니오 | client message identity, pending/uncertain phase, known server IDs, authoritative pending session IDs |
 | Viewer hot cache | VTK hooks/providers | browser memory | 아니오 | timestep XML, parsed model, load status |
 | Viewer persistent cache | `VtkIndexedDbCache` | IndexedDB | 예 | 한번 내려받은 timestep XML |
@@ -268,6 +269,16 @@ refresh key를 증가시켜 최신 Simulation 상세 반영과 함께 renderer�
   `actualInputName`을 결합한 뒤 nullable `parameterLabel`/`value`와 UI 파생 표시
   metadata만 parameter draft에 저장
 - 파일명, 미매핑 입력명과 import 성공/오류 상태는 현재 화면의 transient view state이며 저장하지 않음
+
+### Feedback prompt `나중에` (`localStorage`, version 1)
+
+- `나중에`를 누른 terminal Job ID만 현재 로그인 세션별 목록에 기록한다.
+- 팝업을 열기 전에 현재 로그인 세션 목록에서 exact `jobId`를 확인하며, 있으면 다시 열지 않는다.
+- `Sheet 열기`와 팝업의 다른 닫힘 경로는 억제 기록을 만들지 않는다.
+- 로그인 세션 식별자는 `pfm_auth_session:` prefix의 `sessionStorage` marker이므로
+  새 로그인 시작, logout 또는 auth-loss에서 token과 함께 제거된다. 이전 로그인 세션의
+  `localStorage` bucket은 새 marker와 일치하지 않아 적용되지 않는다.
+- 최근 로그인 세션 bucket은 최대 8개만 유지하며 token, 사용자 정보 또는 Job 응답은 저장하지 않는다.
 
 ### VTK cache
 

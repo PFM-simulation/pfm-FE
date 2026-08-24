@@ -234,13 +234,14 @@
 11. Canonical HTTP snapshot에서 확인한 현재 status, 최근 event와 실행 오류는 chat message stream이 아니라 우측 `ChatContextPanel`에 표시한다. Backend progress 값은 workflow 상태로 유지하되 퍼센트 UI로 표시하지 않는다.
 12. workbench가 visible focus를 되찾으면 1.5초 중복 방지 구간 안에서 session/simulation 목록, 현재 session detail/messages와 연결 simulation/Job/Result를 GET-only로 재검증한다. Job log는 사용자의 명시적 refresh에서만 읽는다.
 13. Sidebar에서 펼친 비현재 Simulation의 Job 목록은 Lab 동기화 조회를 사용하고, 이어서 exact Simulation detail을 읽은 뒤에만 자식 Job과 부모 Simulation snapshot을 함께 게시한다. Detail 응답보다 최신 `updatedAt`의 inventory snapshot이 이미 있으면 늦은 detail은 버린다. Active Job이 있으면 각 요청 완료 5초 뒤 다음 조회를 예약한다. Terminal 보정 중 한 요청만 실패해도 최대 8회까지 같은 completion-based 재시도를 유지하고, 성공한 terminal/collapse/unmount에서는 중단한다. 다시 펼칠 때와 visible focus에서는 재시도 구간을 초기화하고 강제 fresh read한다.
+14. 피드백 기능을 사용할 수 있는 사용자가 terminal Job을 선택하거나 terminal 전이를 확인하면 피드백 팝업을 열기 전에 현재 로그인 세션의 `localStorage` 억제 목록에서 exact `jobId`를 확인한다. 사용자가 `나중에`를 누르면 해당 Job ID를 기록해 같은 로그인 세션에서 다시 선택해도 팝업을 열지 않는다. `Sheet 열기`는 억제 기록을 만들지 않으며 새 로그인 세션은 새 session marker를 사용한다.
 
 - Validation: terminal 상태 역행 차단, 공개 message의 non-empty Job/Simulation ID와 current generation/identity 일치.
 - Empty state: event 목록이 없어도 Job detail을 상태 source로 사용한다.
 - Error state: events 실패는 monitor를 중단하지 않는다; detail 3회 연속 실패 후 retry 안내를 표시한다.
 - Permission: HTTP snapshot은 same-origin 인증 proxy를 사용하고 WebSocket만 access token query로 configured PFM origin에 직접 연결한다. token/URL은 오류 UI나 로그에 남기지 않는다.
 - Retry/recovery: WebSocket 단절 중 HTTP fallback이 자동 계속되며 공유 Job/Result snapshot과 순차 확인으로 동일 snapshot 중복 요청을 막는다.
-- Side effects: workflow progress/status/events/result와 list refresh.
+- Side effects: workflow progress/status/events/result, list refresh와 사용자가 선택한 Job별 feedback prompt deferral.
 - Related API: Job monitor WebSocket, Job events/detail, simulation results/detail
 
 ## 9. Job 취소

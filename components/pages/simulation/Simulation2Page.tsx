@@ -179,6 +179,10 @@ import {
   useChatMessageOperations,
   type PendingChatMessageOperation,
 } from './simulation2/useChatMessageOperations';
+import {
+  deferFeedbackPromptForJob,
+  hasDeferredFeedbackPromptForJob,
+} from './simulation2/feedbackPromptDeferralStorage';
 import { useJobMonitorSession } from './simulation2/useJobMonitorSession';
 import { useResultTabResultSync } from './simulation2/useResultTabResultSync';
 import { useVisualizationSession } from './simulation2/useVisualizationSession';
@@ -826,6 +830,7 @@ export function Simulation2Page({
   const requestFeedbackForTerminalJob = useCallback((jobId: string | null, status: JobStatus | null) => {
     if (!canUseFeedback || !jobId || !status || !isTerminalJobStatus(status)) return;
     if (promptedFeedbackJobIdsRef.current.has(jobId)) return;
+    if (hasDeferredFeedbackPromptForJob(jobId)) return;
 
     promptedFeedbackJobIdsRef.current.add(jobId);
     feedbackPromptReturnFocusRef.current = document.activeElement instanceof HTMLElement
@@ -6540,7 +6545,14 @@ export function Simulation2Page({
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel className="[@media(pointer:coarse)]:min-h-11">나중에</AlertDialogCancel>
+          <AlertDialogCancel
+            className="[@media(pointer:coarse)]:min-h-11"
+            onClick={() => {
+              if (feedbackPromptJob) deferFeedbackPromptForJob(feedbackPromptJob.jobId);
+            }}
+          >
+            나중에
+          </AlertDialogCancel>
           <AlertDialogAction
             className="[@media(pointer:coarse)]:min-h-11"
             onClick={() => {
