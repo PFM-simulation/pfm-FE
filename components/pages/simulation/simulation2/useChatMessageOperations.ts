@@ -169,8 +169,7 @@ export function useChatMessageOperations(): ChatMessageOperations {
     items: ApiChatMessage[],
   ): ChatMessage[] => {
     syncServerPendingSession(sessionId, items.some(message => (
-      message.role === 'user'
-      && message.status === 'pending'
+      message.status === 'pending'
     )));
 
     const serverMessages = mapApiChatMessages(items);

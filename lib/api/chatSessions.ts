@@ -1,7 +1,8 @@
 import { apiRequest, type ApiRequestOptions } from '../apiClient';
 import { encodePathSegment, withQuery } from './http';
 
-export const LLM_MESSAGE_REQUEST_TIMEOUT_MS = 10 * 60 * 1000;
+export const CHAT_MESSAGE_PROCESSING_STALE_MS = 10 * 60 * 1000;
+const CHAT_MESSAGE_ACCEPT_TIMEOUT_MS = 30_000;
 
 export type ChatSessionStatus = 'active' | 'closed';
 export type MessageRole = 'user' | 'assistant' | 'system';
@@ -309,7 +310,9 @@ export function sendChatSessionMessage(
   const requestOptions: ApiRequestOptions = {
     method: 'POST',
     body: JSON.stringify(body),
-    timeoutMs: options.timeoutMs ?? LLM_MESSAGE_REQUEST_TIMEOUT_MS,
+    // The endpoint only persists a pending message and returns 202. Worker
+    // completion is observed through GET /messages polling, not this request.
+    timeoutMs: options.timeoutMs ?? CHAT_MESSAGE_ACCEPT_TIMEOUT_MS,
   };
   if (options.signal) requestOptions.signal = options.signal;
 

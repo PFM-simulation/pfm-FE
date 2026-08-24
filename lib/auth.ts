@@ -243,23 +243,24 @@ export async function logout() {
   const currentPath = `${window.location.pathname}${window.location.search}${window.location.hash}`;
   const accessToken = getAccessToken();
   const refreshToken = getRefreshToken();
-  // Visualization client/session만 정리한다. 실행 중인 Job 자체는 취소하지 않는다.
-  await closeVisualizationSessionsForLogout();
-  try {
-    await authFetch(
-      '/api/v1/auth/logout',
-      {
-        method: 'POST',
-        headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
-        body: JSON.stringify(refreshToken ? { refreshToken } : {}),
-        keepalive: true,
-        timeoutMs: 3_000,
-      },
-      { refreshOnUnauthorized: false },
-    );
-  } catch {
-    /* best effort */
-  }
+  // Start best-effort server cleanup with the current credentials, then close
+  // the local session in the same tick. A refresh response that was already in
+  // flight can no longer restore credentials after this boundary.
+  const visualizationCleanup = closeVisualizationSessionsForLogout();
+  const serverLogout = authFetch(
+    '/api/v1/auth/logout',
+    {
+      method: 'POST',
+      headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+      body: JSON.stringify(refreshToken ? { refreshToken } : {}),
+      keepalive: true,
+      timeoutMs: 3_000,
+    },
+    { refreshOnUnauthorized: false },
+  );
+  clearAuthSession('logout');
+  await Promise.allSettled([visualizationCleanup, serverLogout]);
+
   const loginUrl = new URL('/pfm_chat/login', window.location.origin);
   if (
     currentPath.startsWith('/')

@@ -94,7 +94,7 @@ Simulation2Page
 | `useVisualizationSession.ts` | operation별 `{resultId, visualizationId}`와 AbortController registry의 owner. 새 요청과 기존 create/refresh/polling을 병행하고 마지막 operation만 UI state에 반영하며, 즉시 refresh, `initializing` 동안 3초 순차 polling, 전경 준비 취소, terminal 오류·화면 전환·로그아웃 cleanup을 담당 |
 | `SimulationTreeSidebar.tsx` | session 아래 Simulation/Job 선택 intent를 page에 전달한다. API endpoint와 visualization session lifecycle은 직접 소유하지 않는다 |
 | `VisualizationRequestButtonContent.tsx` | 시각화 action의 원래 icon/text를 보존하고 pending 시 낮은 opacity와 독립 overlay spinner/문구를 제공하는 표현 전용 component |
-| `ChatPanel.tsx` | chat message 입력/전송/feedback과 assistant 응답 대기 UI만 표시. Composer는 현재 LLM message 요청 중에만 잠기며 active Job monitor의 loading 상태와 독립적으로 동작 |
+| `ChatPanel.tsx` | chat message 입력/전송/feedback, assistant 응답 대기와 assistant message의 `pending|completed|failed` 상태를 표시. Composer는 현재 LLM message 요청 중에만 잠기며 active Job monitor의 loading 상태와 독립적으로 동작 |
 | `ChatContextPanel.tsx` | 우측 sidebar에서 simulation status/events/error, rendered `AA_PFM_input.TXT` 읽기 전용 미리보기와 진행 중 작업 중지·결과 action 표시. Parameter 검토·수정과 새 simulation 실행 action은 소유하지 않음 |
 | `ResultContextPanel.tsx` | Result 탐색 sidebar에서 선택 결과 action을 표시하고, Result 탭이 자동으로 시작한 시각화 준비가 진행 중이면 준비 취소 action을 노출 |
 | `JobLogContextPanel.tsx` | 결과 탭 우측 sidebar의 마지막에서 선택 Result Job ID, 최근 Lab 로그 100줄, 전체 줄 수와 로그 없음/읽기 실패/요청 오류 상태 표시 |

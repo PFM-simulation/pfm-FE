@@ -561,6 +561,27 @@ function ChatMessages({
                     {t('simulation2.chat.deliverySent')}
                   </span>
                 )}
+                {message.role === 'assistant' && message.processingStatus && (
+                  <span
+                    className="inline-flex items-center gap-1"
+                    role={message.processingStatus === 'failed' ? 'alert' : 'status'}
+                  >
+                    {message.processingStatus === 'pending' && (
+                      <Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none" />
+                    )}
+                    {message.processingStatus === 'completed' && (
+                      <CheckCircle2 className="h-3 w-3" />
+                    )}
+                    {message.processingStatus === 'failed' && (
+                      <AlertCircle className="h-3 w-3" />
+                    )}
+                    {message.processingStatus === 'pending'
+                      ? t('simulation2.chat.assistantStatusPending')
+                      : message.processingStatus === 'completed'
+                        ? t('simulation2.chat.assistantStatusCompleted')
+                        : t('simulation2.chat.assistantStatusFailed')}
+                  </span>
+                )}
               </div>
               {message.role === 'user' && message.deliveryStatus === 'failed' && (
                 <div className="mt-2 border-t border-[color:color-mix(in_srgb,var(--pfm-status-danger,#b23b47)_25%,transparent)] pt-2 text-xs">

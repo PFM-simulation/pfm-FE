@@ -77,7 +77,6 @@ import {
   getChatSession,
   getChatSessionMessages,
   sendChatSessionMessage,
-  type ChatMessage as ApiChatMessage,
   type ChatSessionSummary,
   type DeleteChatSessionResponse,
 } from '@/lib/api/chatSessions';
@@ -169,9 +168,8 @@ import { ResultWorkspace } from './simulation2/ResultWorkspace';
 import {
   findNewMatchingUserMessage,
   isActivePendingChatMessage,
-  mapApiChatMessages,
   mergeRefreshedChatMessages,
-  reconcilePostedUserMessage,
+  reconcilePostedChatMessages,
 } from './simulation2/chatMessageState';
 import {
   expandLegacyWeightFractionValues,
@@ -2757,23 +2755,6 @@ export function Simulation2Page({
     isParameterWorkPending,
   ]);
 
-  // ---------- Helper: append assistant message (server-identity deduplicated) ----------
-  const appendAssistantMessage = useCallback((message: ApiChatMessage) => {
-    const normalized = formatAssistantContent(message.content);
-    if (!normalized) return;
-    const mappedMessage: ChatMessage = {
-      ...mapApiChatMessages([message])[0],
-      content: normalized,
-    };
-    setMessages(previous => {
-      const existingIndex = previous.findIndex(item => item.id === message.messageId);
-      if (existingIndex < 0) return [...previous, mappedMessage];
-      return previous.map((item, index) => (
-        index === existingIndex ? mappedMessage : item
-      ));
-    });
-  }, []);
-
   // ---------- Auto-refresh sidebar lists on workflow transitions ----------
   // 시뮬 생성 / 잡 제출 / 잡 종료 / 결과 산출 등 핵심 전이 시점의 session/simulation
   // 목록 갱신은 이 effect 한 곳에서 소유해 같은 transition의 중복 목록 요청을 막는다.
@@ -3378,6 +3359,8 @@ export function Simulation2Page({
   ));
   const shouldShowAssistantPending = isCurrentSessionChatMessagePending
     || hasPendingUserMessage;
+  const shouldPollChatMessages = isCurrentSessionChatMessagePending
+    || messages.some(message => message.processingStatus === 'pending');
   const hasBlockingServerPendingMessage = messages.some(message => (
     message.role === 'user'
     && message.processingStatus === 'pending'
@@ -3532,20 +3515,21 @@ export function Simulation2Page({
         scheduleFreshActiveChatSessionRefresh();
         return;
       }
-      setMessages(previous => reconcilePostedUserMessage(
+      const normalizedAssistantContent = msgData.assistantMessage
+        ? formatAssistantContent(msgData.assistantMessage.content)
+        : '';
+      const assistantMessage = msgData.assistantMessage && normalizedAssistantContent
+        ? { ...msgData.assistantMessage, content: normalizedAssistantContent }
+        : null;
+      setMessages(previous => reconcilePostedChatMessages(
         previous,
         clientMessageId,
         msgData.userMessage,
-        msgData.assistantMessage,
+        assistantMessage,
       ));
       // Every accepted message updates session ordering/last-message metadata.
       // Refresh that list exactly once, independently of simulation identity changes.
       setSessionListRefreshKey(k => k + 1);
-
-      // Show assistant response
-      if (msgData.assistantMessage?.content) {
-        appendAssistantMessage(msgData.assistantMessage);
-      }
 
       // Update simulation info
       const simulationDraft = msgData.simulationDraft;
@@ -5646,7 +5630,7 @@ export function Simulation2Page({
   useEffect(() => {
     if (
       !workflow.chatSessionId
-      || !shouldShowAssistantPending
+      || !shouldPollChatMessages
       || isChatMessagePending
       || isSessionRestoring
     ) return;
@@ -5662,10 +5646,7 @@ export function Simulation2Page({
       );
     };
 
-    pollTimeoutId = window.setTimeout(
-      () => void pollPendingMessage(),
-      CHAT_PENDING_POLL_INTERVAL_MS,
-    );
+    void pollPendingMessage();
 
     return () => {
       isCancelled = true;
@@ -5675,7 +5656,7 @@ export function Simulation2Page({
     isChatMessagePending,
     isSessionRestoring,
     refreshCurrentSessionForWorkbench,
-    shouldShowAssistantPending,
+    shouldPollChatMessages,
     workflow.chatSessionId,
   ]);
 
