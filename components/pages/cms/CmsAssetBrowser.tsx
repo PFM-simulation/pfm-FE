@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 
 import { CmsImage } from '@/components/cms/CmsImage';
+import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -284,10 +285,12 @@ function renderAssetIcon(asset: CmsAssetDto) {
 }
 
 function CmsAssetPreview({ asset }: { asset: CmsAssetDto | null }) {
+  const { t } = useLanguage();
+
   if (!asset) {
     return (
       <div className="flex h-full min-h-[280px] items-center justify-center rounded-md border border-dashed p-6 text-sm text-muted-foreground">
-        파일을 선택하면 미리보기가 표시됩니다.
+        {t('admin.cms.assets.previewEmpty')}
       </div>
     );
   }
@@ -311,7 +314,7 @@ function CmsAssetPreview({ asset }: { asset: CmsAssetDto | null }) {
           <iframe title={asset.fileName} src={contentUrl} className="h-[360px] w-full" />
         ) : (
           <div className="p-6 text-center text-sm text-muted-foreground">
-            이 파일 형식은 브라우저 미리보기를 제공하지 않습니다.
+            {t('admin.cms.assets.previewUnsupported')}
           </div>
         )}
       </div>
@@ -322,11 +325,11 @@ function CmsAssetPreview({ asset }: { asset: CmsAssetDto | null }) {
           <dd>{asset.assetId}</dd>
         </div>
         <div className="grid grid-cols-[120px_minmax(0,1fr)] gap-2">
-          <dt className="text-muted-foreground">파일명</dt>
+          <dt className="text-muted-foreground">{t('admin.cms.assets.fileName')}</dt>
           <dd className="break-all">{asset.fileName}</dd>
         </div>
         <div className="grid grid-cols-[120px_minmax(0,1fr)] gap-2">
-          <dt className="text-muted-foreground">경로</dt>
+          <dt className="text-muted-foreground">{t('admin.cms.assets.path')}</dt>
           <dd className="break-all">{asset.sourceRelativePath}</dd>
         </div>
         <div className="grid grid-cols-[120px_minmax(0,1fr)] gap-2">
@@ -334,7 +337,7 @@ function CmsAssetPreview({ asset }: { asset: CmsAssetDto | null }) {
           <dd>{asset.contentType}</dd>
         </div>
         <div className="grid grid-cols-[120px_minmax(0,1fr)] gap-2">
-          <dt className="text-muted-foreground">크기</dt>
+          <dt className="text-muted-foreground">{t('admin.cms.assets.size')}</dt>
           <dd>{formatBytes(asset.sizeBytes)}</dd>
         </div>
       </dl>
@@ -348,6 +351,7 @@ export function CmsAssetBrowser({
   initialFiles,
   onSelectAsset,
 }: CmsAssetBrowserProps) {
+  const { language, t } = useLanguage();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const initialFilesUploadRef = useRef<File[] | null>(null);
   const [currentPath, setCurrentPath] = useState(ROOT_FOLDER);
@@ -629,9 +633,11 @@ export function CmsAssetBrowser({
     <div className="space-y-4">
       {assetsQuery.isError && (
         <Alert variant="destructive">
-          <AlertTitle>CMS 자산 목록 API를 사용할 수 없습니다.</AlertTitle>
+          <AlertTitle>{t('admin.cms.assets.listUnavailableTitle')}</AlertTitle>
           <AlertDescription>
-            {listError} 목록 조회용 `GET /api/v1/admin/cms/assets` 계약이 필요합니다. 업로드하거나 가져온 자산은 이 화면에서 계속 선택할 수 있습니다.
+            {listError} {t('admin.cms.assets.listUnavailablePrefix')}{' '}
+            <code>GET /api/v1/admin/cms/assets</code>{' '}
+            {t('admin.cms.assets.listUnavailableSuffix')}
           </AlertDescription>
         </Alert>
       )}
@@ -642,7 +648,8 @@ export function CmsAssetBrowser({
           <Input
             value={searchTerm}
             onChange={(event) => setSearchTerm(event.target.value)}
-            placeholder="파일명 또는 경로 검색"
+            placeholder={t('admin.cms.assets.searchPlaceholder')}
+            aria-label={t('admin.cms.assets.searchAria')}
             className="pl-9"
           />
         </div>
@@ -664,11 +671,11 @@ export function CmsAssetBrowser({
             ) : (
               <Upload className="mr-2 h-4 w-4" />
             )}
-            업로드
+            {t('admin.cms.assets.upload')}
           </Button>
           <Button type="button" variant="outline" onClick={() => void assetsQuery.refetch()}>
             <RefreshCw className="mr-2 h-4 w-4" />
-            새로고침
+            {t('admin.cms.assets.refresh')}
           </Button>
         </div>
       </div>
@@ -688,12 +695,12 @@ export function CmsAssetBrowser({
           openUploadTargetDialog(event.dataTransfer.files);
         }}
       >
-        로컬 파일을 여기에 드래그하면 저장 폴더를 선택한 뒤 CMS 자산으로 업로드합니다.
+        {t('admin.cms.assets.dropHint')}
       </div>
 
       {(uploadError || importError || deleteError || updateError) && (
         <Alert variant="destructive">
-          <AlertTitle>CMS 자산 작업 실패</AlertTitle>
+          <AlertTitle>{t('admin.cms.assets.operationFailed')}</AlertTitle>
           <AlertDescription>{uploadError || importError || deleteError || updateError}</AlertDescription>
         </Alert>
       )}
@@ -707,15 +714,19 @@ export function CmsAssetBrowser({
         <DialogContent className="max-h-[88vh] max-w-[92vw] overflow-hidden sm:max-w-[720px]">
           <form className="space-y-4" onSubmit={handleUploadTargetSubmit}>
             <DialogHeader>
-              <DialogTitle>CMS 저장 폴더 선택</DialogTitle>
+              <DialogTitle>{t('admin.cms.assets.uploadDialogTitle')}</DialogTitle>
               <DialogDescription>
-                선택한 {uploadDialogFiles.length}개 파일을 저장할 CMS 폴더를 지정합니다.
+                {t('admin.cms.assets.uploadDialogDescriptionPrefix')}{' '}
+                {uploadDialogFiles.length}{language === 'ko' ? '' : ' '}
+                {t('admin.cms.assets.uploadDialogDescriptionSuffix')}
               </DialogDescription>
             </DialogHeader>
 
             <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
               <div className="space-y-2">
-                <Label htmlFor="cms-upload-target-folder-path">저장 폴더 경로</Label>
+                <Label htmlFor="cms-upload-target-folder-path">
+                  {t('admin.cms.assets.targetFolderPath')}
+                </Label>
                 <Input
                   id="cms-upload-target-folder-path"
                   value={uploadFolderPathDraft}
@@ -725,7 +736,9 @@ export function CmsAssetBrowser({
                 />
                 <p className="break-all text-xs text-muted-foreground">/{uploadTargetDisplayPath}</p>
                 <div className="rounded-md border">
-                  <div className="border-b px-3 py-2 text-sm font-medium">폴더</div>
+                  <div className="border-b px-3 py-2 text-sm font-medium">
+                    {t('admin.cms.assets.folders')}
+                  </div>
                   <ScrollArea className="h-[240px]">
                     <div className="space-y-1 p-2">
                       {uploadDialogFolderTreeNodes.map((folderNode) => {
@@ -742,7 +755,7 @@ export function CmsAssetBrowser({
                           >
                             <button
                               type="button"
-                              aria-label={`${folderNode.name} 폴더 ${expanded ? '접기' : '펼치기'}`}
+                              aria-label={`${folderNode.name} ${t('admin.cms.assets.folder')} ${expanded ? t('admin.cms.assets.collapse') : t('admin.cms.assets.expand')}`}
                               className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-background/80 disabled:opacity-30"
                               disabled={!folderNode.hasChildren || uploadMutation.isPending}
                               onClick={() => toggleUploadTargetFolderExpanded(folderNode.path)}
@@ -771,7 +784,7 @@ export function CmsAssetBrowser({
               </div>
 
               <div className="space-y-2">
-                <Label>업로드 파일</Label>
+                <Label>{t('admin.cms.assets.uploadFiles')}</Label>
                 <div className="rounded-md border">
                   <ScrollArea className="h-[305px]">
                     <div className="divide-y">
@@ -791,12 +804,16 @@ export function CmsAssetBrowser({
             </div>
 
             <div className="space-y-1 rounded-md bg-muted/40 p-3 text-xs text-muted-foreground">
-              <p className="font-medium text-foreground">저장될 경로</p>
+              <p className="font-medium text-foreground">{t('admin.cms.assets.destinationPaths')}</p>
               {uploadPreviewPaths.map((path) => (
                 <p key={path} className="break-all">/{path}</p>
               ))}
               {uploadDialogFiles.length > uploadPreviewPaths.length && (
-                <p>외 {uploadDialogFiles.length - uploadPreviewPaths.length}개 파일</p>
+                <p>
+                  {t('admin.cms.assets.additionalFilesPrefix')}{' '}
+                  {uploadDialogFiles.length - uploadPreviewPaths.length}{language === 'ko' ? '' : ' '}
+                  {t('admin.cms.assets.additionalFilesSuffix')}
+                </p>
               )}
             </div>
 
@@ -807,11 +824,11 @@ export function CmsAssetBrowser({
                 disabled={uploadMutation.isPending}
                 onClick={closeUploadTargetDialog}
               >
-                취소
+                {t('admin.action.cancel')}
               </Button>
               <Button type="submit" disabled={uploadDialogFiles.length === 0 || uploadMutation.isPending}>
                 {uploadMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                업로드
+                {t('admin.cms.assets.upload')}
               </Button>
             </DialogFooter>
           </form>
@@ -820,7 +837,9 @@ export function CmsAssetBrowser({
 
       <div className="grid gap-4 lg:min-h-[560px] lg:grid-cols-[220px_minmax(0,1fr)_360px]">
         <div className="rounded-md border">
-          <div className="border-b px-3 py-2 text-sm font-medium">폴더</div>
+          <div className="border-b px-3 py-2 text-sm font-medium">
+            {t('admin.cms.assets.folders')}
+          </div>
           <ScrollArea className="h-[min(52dvh,520px)] min-h-[220px]">
             <div className="space-y-1 p-2">
               {folderTreeNodes.map((folderNode) => {
@@ -837,7 +856,7 @@ export function CmsAssetBrowser({
                   >
                     <button
                       type="button"
-                      aria-label={`${folderNode.name} 폴더 ${expanded ? '접기' : '펼치기'}`}
+                      aria-label={`${folderNode.name} ${t('admin.cms.assets.folder')} ${expanded ? t('admin.cms.assets.collapse') : t('admin.cms.assets.expand')}`}
                       className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-background/80 disabled:opacity-30"
                       disabled={!folderNode.hasChildren}
                       onClick={() => toggleFolderExpanded(folderNode.path)}
@@ -869,7 +888,9 @@ export function CmsAssetBrowser({
               <p className="truncate text-sm font-medium">
                 /{currentPath || ROOT_LABEL}
               </p>
-              <p className="text-xs text-muted-foreground">{entries.length}개 항목</p>
+              <p className="text-xs text-muted-foreground">
+                {entries.length}{language === 'ko' ? '' : ' '}{t('admin.cms.assets.items')}
+              </p>
             </div>
           </div>
           <ScrollArea className="h-[min(52dvh,520px)] min-h-[220px]">
@@ -877,12 +898,12 @@ export function CmsAssetBrowser({
               {assetsQuery.isLoading && allAssets.length === 0 && (
                 <div className="flex items-center justify-center gap-2 p-8 text-sm text-muted-foreground">
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  CMS 자산을 불러오는 중입니다.
+                  {t('admin.cms.assets.loading')}
                 </div>
               )}
               {!assetsQuery.isLoading && entries.length === 0 && (
                 <div className="p-8 text-center text-sm text-muted-foreground">
-                  표시할 자산이 없습니다.
+                  {t('admin.cms.assets.empty')}
                 </div>
               )}
               {entries.map((entry) => {
@@ -935,8 +956,8 @@ export function CmsAssetBrowser({
 
         <div className="rounded-md border">
           <div className="border-b px-3 py-2">
-            <p className="text-sm font-medium">미리보기</p>
-            <p className="text-xs text-muted-foreground">선택 자산을 확인하고 콘텐츠에 연결합니다.</p>
+            <p className="text-sm font-medium">{t('admin.cms.assets.preview')}</p>
+            <p className="text-xs text-muted-foreground">{t('admin.cms.assets.previewDescription')}</p>
           </div>
           <ScrollArea className="h-[min(52dvh,520px)] min-h-[220px]">
             <div className="space-y-4 p-3">
@@ -949,7 +970,7 @@ export function CmsAssetBrowser({
                     disabled={!selectedAsset || (assetKind === 'image' && selectedAsset ? !isImageAsset(selectedAsset) : false)}
                     onClick={() => selectedAsset && onSelectAsset?.(selectedAsset)}
                   >
-                    선택
+                    {t('admin.cms.assets.select')}
                   </Button>
                 )}
                 {mode === 'manage' && (
@@ -965,7 +986,7 @@ export function CmsAssetBrowser({
                       ) : (
                         <Trash2 className="mr-2 h-4 w-4" />
                       )}
-                      삭제
+                      {t('admin.cms.action.delete')}
                     </Button>
                     <Button
                       type="button"
@@ -974,7 +995,7 @@ export function CmsAssetBrowser({
                       onClick={startAssetRename}
                     >
                       <Pencil className="mr-2 h-4 w-4" />
-                      이름 변경
+                      {t('admin.cms.assets.rename')}
                     </Button>
                     <Button
                       type="button"
@@ -983,7 +1004,7 @@ export function CmsAssetBrowser({
                       onClick={startAssetMove}
                     >
                       <Move className="mr-2 h-4 w-4" />
-                      폴더 이동
+                      {t('admin.cms.assets.move')}
                     </Button>
                   </>
                 )}
@@ -993,7 +1014,7 @@ export function CmsAssetBrowser({
                 <form className="space-y-3 rounded-md border p-3" onSubmit={handleAssetEditSubmit}>
                   {assetEditMode === 'rename' ? (
                     <div className="space-y-2">
-                      <Label htmlFor="cms-asset-file-name">파일명</Label>
+                      <Label htmlFor="cms-asset-file-name">{t('admin.cms.assets.fileName')}</Label>
                       <Input
                         id="cms-asset-file-name"
                         value={fileNameDraft}
@@ -1003,7 +1024,7 @@ export function CmsAssetBrowser({
                     </div>
                   ) : (
                     <div className="space-y-2">
-                      <Label htmlFor="cms-asset-folder-path">폴더 경로</Label>
+                      <Label htmlFor="cms-asset-folder-path">{t('admin.cms.assets.folderPath')}</Label>
                       <Input
                         id="cms-asset-folder-path"
                         value={folderPathDraft}
@@ -1018,17 +1039,17 @@ export function CmsAssetBrowser({
                   <div className="flex flex-wrap gap-2">
                     <Button type="submit" disabled={!canSubmitAssetEdit || updateMutation.isPending}>
                       {updateMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                      저장
+                      {t('admin.cms.action.save')}
                     </Button>
                     <Button type="button" variant="outline" onClick={cancelAssetEdit}>
-                      취소
+                      {t('admin.action.cancel')}
                     </Button>
                   </div>
                 </form>
               )}
 
               <div className="space-y-2 border-t pt-4">
-                <Label htmlFor="cms-import-source-path">참조 스토리지 경로 가져오기</Label>
+                <Label htmlFor="cms-import-source-path">{t('admin.cms.assets.importPath')}</Label>
                 <div className="flex gap-2">
                   <Input
                     id="cms-import-source-path"
@@ -1043,11 +1064,11 @@ export function CmsAssetBrowser({
                     onClick={() => importMutation.mutate({ sourceRelativePath: importSourcePath.trim() })}
                   >
                     {importMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                    가져오기
+                    {t('admin.cms.assets.import')}
                   </Button>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  서버 참조 스토리지에 이미 있는 파일을 CMS 자산으로 가져올 때 사용합니다.
+                  {t('admin.cms.assets.importHint')}
                 </p>
               </div>
             </div>

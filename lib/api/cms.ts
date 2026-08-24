@@ -1,4 +1,4 @@
-import { apiRequest, publicApiRequest } from '../apiClient';
+import { ApiError, apiRequest, publicApiRequest } from '../apiClient';
 import { encodePathSegment, withQuery } from './http';
 
 export type CmsResourceName =
@@ -237,6 +237,26 @@ export async function getCmsPageContent<TContent extends object = CmsData>(
   const response = await getCmsPage<TContent>(pageKey);
 
   return response.content ?? null;
+}
+
+export function isCmsPageNotFoundError(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 404;
+}
+
+/**
+ * Reads an optional CMS page without converting a known missing-page state
+ * into a screen-level request failure. Authentication, network, and server
+ * errors still propagate to the caller.
+ */
+export async function getOptionalCmsPageContent<TContent extends object = CmsData>(
+  pageKey: string,
+): Promise<TContent | null> {
+  try {
+    return await getCmsPageContent<TContent>(pageKey);
+  } catch (error: unknown) {
+    if (isCmsPageNotFoundError(error)) return null;
+    throw error;
+  }
 }
 
 export function updateCmsPageContent<TContent extends object = CmsData>(

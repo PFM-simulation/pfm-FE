@@ -1,16 +1,17 @@
 'use client';
 
 import { CmsAssetBrowser } from '@/components/pages/cms/CmsAssetBrowser';
+import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 
 export function AdminCmsAssetsPanel() {
+  const { t } = useLanguage();
+
   return (
     <Card>
       <CardHeader>
-        <CardTitle>CMS 자산 관리</CardTitle>
-        <CardDescription>
-          CMS 백엔드에 저장된 파일 자산을 폴더 방식으로 탐색하고 미리보기합니다.
-        </CardDescription>
+        <CardTitle>{t('admin.cms.assets.managementTitle')}</CardTitle>
+        <CardDescription>{t('admin.cms.assets.managementDescription')}</CardDescription>
       </CardHeader>
       <CardContent>
         <CmsAssetBrowser mode="manage" />

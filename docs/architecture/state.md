@@ -136,6 +136,18 @@ Export terminal 상태는 `completed`, `failed`, `cancelled`, `expired`다.
 | Manual alloy type | `aluminum`, `ndfeb` | simulation adapter |
 | CMS resource | `notices`, `gallery`, `publications`, `projects`, `members`, `alumni`, `popups` | CMS adapter |
 
+### People CMS 표시 계약
+
+| 영역 | 저장 계약 | UI 파생 상태 |
+| --- | --- | --- |
+| Professor | CMS page key `professor`의 단일 profile object | 공통 faculty profile view model 한 개 |
+| Emeritus Professors | CMS page key `emeritus`의 `profiles[]`; 배열 순서가 표시 순서 | 관리 목록은 ordered profile view model, 등록·수정 화면은 선택한 배열 index의 profile form state |
+| Members | `position`: `Research Professor`, `Postdoctoral Researcher`, `Researcher`, `Ph.D. Student`, `M.S. Student`, `Undergraduate Student` | 빈 group은 숨기고 현재 언어의 group/filter/badge label을 계산 |
+| Alumni | `degree`: `Research Professor`, `Ph.D.`, `M.S.`를 category wire value로 사용 | `Research Professors` → `Ph.D.` → `M.S.` 순서의 비어 있지 않은 group |
+| Alumni image | `image_asset_ids` 배열; 첫 asset ID가 대표 사진 | 사진이 있을 때만 카드 이미지 영역 표시 |
+
+인물 입력값은 한 번만 저장하며 EN/KO별 복제 field를 만들지 않는다. `LanguageProvider`의 `en|ko` 상태는 navigation, section, category, loading/error/empty, 관리자 form label에만 적용한다. 교수·명예교수 page form은 로드한 원본 JSON을 form state로 유지해 이 UI가 알지 못하는 field를 저장 시 보존한다. 졸업생 사진을 교체하면 `image_asset_ids=[선택 ID]`, 제거하면 빈 배열을 mutation body에 넣는다.
+
 ## 상태 전이
 
 ### 인증 session

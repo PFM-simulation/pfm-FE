@@ -415,6 +415,19 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
 - FastAPI 422 `detail[]`은 `VALIDATION_ERROR`와 `invalidFields`, `validationErrors`로 변환한다.
 - 비표준 오류는 `UNKNOWN_ERROR`와 HTTP status를 사용한다.
 
+### People CMS adapter
+
+`lib/api/cms.ts`의 기존 public/admin helper만 사용하며 People 전용 endpoint를 추가하지 않는다. 전체 upstream status, auth와 error 계약은 [외부 API 서버 명세](../../.codex/ref_docs/api-server-api-specification.md)를 따른다.
+
+- `GET /api/v1/cms/pages/professor`: 단일 profile content를 조회한다.
+- `GET /api/v1/cms/pages/emeritus`: `{ profiles: FacultyProfile[] }`를 조회하며 배열 순서를 표시 순서로 보존한다. API server startup bootstrap이 완료되기 전의 `404 NOT_FOUND`는 `getOptionalCmsPageContent`가 관리자·공개 명예교수 화면에서 `null`로 좁혀 빈 목록으로 표현하며, 그 밖의 인증·network·server 오류는 그대로 전달한다.
+- `PATCH /api/v1/admin/cms/pages/{pageKey}`: 관리자가 `professor` 또는 `emeritus`의 전체 content JSON을 저장한다. form은 원본 object의 알 수 없는 field를 보존한다.
+- `GET /api/v1/cms/members`: `position="Researcher"`를 canonical 연구원 category로 해석한다.
+- `GET /api/v1/cms/alumni`: `degree="Research Professor"`를 졸업 포닥 category로 해석하고 `image_asset_ids[0]`을 선택적 대표 사진으로 사용한다.
+- Member/Alumni create/update는 기존 `/api/v1/admin/cms/{resourceName}` helper를 사용한다. Alumni 사진 교체는 `image_asset_ids: [assetId]`, 제거는 `image_asset_ids: []`다.
+- `FacultyProfile`의 `name`은 필수이고 `title`, `department`, `profile_image_asset_id`, `contact.phone|email|office`, `research_interests[]`, `education[]`, `experience[]`, `awards_and_honors[]`는 선택이다. 이력 item은 `period`, `description` string을 사용한다.
+- 동적 인물 값은 EN/KO 공용이며 `_ko` request field를 만들지 않는다. 번역은 navigation, category, section, 상태와 관리자 form label에만 적용한다.
+
 ### Lab parameter dictionary와 수동 parameter adapter
 
 `lib/api/simulations.ts`의 수동 parameter 연동은 API 서버의
