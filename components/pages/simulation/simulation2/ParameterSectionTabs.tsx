@@ -157,7 +157,7 @@ export function ParameterSectionTabs({
         role="tablist"
         aria-label={ariaLabel}
         aria-orientation="horizontal"
-        className="flex w-full max-w-full flex-nowrap gap-1.5 overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:thin]"
+        className="flex w-full max-w-full flex-nowrap gap-1.5 overflow-x-auto overflow-y-hidden overscroll-x-contain [-ms-overflow-style:none] [scrollbar-width:none] hover:[scrollbar-width:thin] [&::-webkit-scrollbar]:hidden hover:[&::-webkit-scrollbar]:block hover:[&::-webkit-scrollbar]:h-1.5"
       >
         {sections.map((section, index) => {
           const isActive = section.id === activeSectionId;
