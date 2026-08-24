@@ -30,7 +30,7 @@
 - 접근성 role, label, focus behavior를 props/primitive 계약으로 제공한다.
 - feature 문구와 상태 전이는 호출자가 전달한다.
 
-`components/layout/**`는 사이트 공통 Header/Footer/navigation을 소유한다. 현재 route와 auth-visible action을 표시할 수 있지만 시뮬레이션 use case를 실행하지 않는다.
+`components/layout/**`는 사이트 공통 Header/Footer/navigation을 소유한다. 현재 route와 auth-visible action을 표시할 수 있지만 시뮬레이션 use case를 실행하지 않는다. Desktop과 mobile의 `PFM Tools`는 내부 `/simulation2` 진입점과 외부 `https://icape.kr/` CMSL Cluster 이동을 동일하게 제공한다.
 
 ### 공개 사이트/CMS
 
