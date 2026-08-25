@@ -408,6 +408,20 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
 - public request는 token과 refresh pipeline을 사용하지 않는다.
 - `/simulation2` 보호 guard가 기본 login 경로로 이동할 때는 현재의 내부 `pathname + search + hash`를 검증한 뒤 `next`로 보존한다. 외부 origin이거나 login 자체를 가리키는 값은 폐기하고 기본 내부 경로를 사용한다.
 
+### Simulation 목록 상태 필터 adapter
+
+- `lib/api/simulations.ts`의 `listSimulations`는 `GET /api/v1/simulations`에 optional
+  `status=draft|ready|queued|running|completed|failed` query를 전달한다. 생략하면 기존 전체 목록
+  계약을 유지한다.
+- `useSimulationList`는 선택 status를 모든 offset page 요청에 동일하게 적용하고, 응답 item의
+  status가 요청값과 다르면 해당 snapshot을 게시하지 않는다. 상태별 응답 순서는 upstream의
+  `updatedAt DESC`, `createdAt DESC`를 유지한다.
+- 왼쪽 workbench sidebar는 새로고침·새 세션 control 아래에 API enum 순서의 색상 status
+  dropdown을 표시한다. 선택한 status 응답의 Simulation ID와 현재 Chat Session page의
+  `linkedSimulationId`를 결합해 일치하는 session만 표시하고, status 응답 순서로 정렬한다.
+  `all`은 query를 생략하는 UI-only 값이다.
+- Status filter 선택은 비영속 UI state이며 Chat Session이나 Simulation을 수정하지 않는다.
+
 ### Response decode
 
 - 204 또는 empty body는 `undefined`다.

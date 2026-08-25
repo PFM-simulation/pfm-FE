@@ -103,10 +103,10 @@ Simulation2Page
 | `useChatMessageOperations.ts` | session별 `{clientMessageId, phase, knownServerMessageIds}` operation과 authoritative pending session 집합을 소유하고 draft/message reconciliation을 수행 |
 | `useChatSessions.ts` | sidebar session 목록, pagination과 단건 mutation reconciliation의 단일 조회 owner. 외부 refresh/invalidation은 현재 표시 page를 재검증하고 검색 조건 전환만 page 1로 초기화한다 |
 | `useBulkChatSessionDeletion.ts` | 다중 삭제 modal 전용 session page 조회와 단건 DELETE의 순차 조합을 소유한다. 삭제를 자동 재시도하거나 병렬화하지 않고 session별 성공·실패 및 진행 상태를 내부 service result로 집계한 뒤 modal 목록을 한 번 재검증 |
-| `useSimulationList.ts` | sidebar용 simulation summary catalog와 pagination의 단일 조회 owner |
+| `useSimulationList.ts` | sidebar용 simulation summary catalog와 pagination의 단일 조회 owner. Optional `status` query를 모든 page에 적용하고 다른 상태가 섞인 응답은 게시하지 않음 |
 | `useSimulationJobResults.ts` | 선택 simulation의 Job/Result 목록 단일 owner. Active simulation 선택에서는 초기 Result 조회를 생략하고, Job 복원·목록 UI가 같은 Job snapshot을 사용하며, terminal availability는 같은 Result snapshot에서 현재 Job ID에 속한 completed Result로만 판정 |
 | `useJobMonitorSession.ts` | 3초마다 Job events `sync=true` 후 detail `sync=false`를 읽는 연속 HTTP polling, terminal bounded convergence, cleanup과 stale response 방지 |
-| `SimulationTreeSidebar.tsx` | session 아래 Simulation/Job 선택과 completed Result 열기 intent를 page에 전달하고 다중 삭제 modal 진입 버튼을 조립한다. API endpoint와 삭제/VTK request lifecycle은 직접 소유하지 않는다 |
+| `SimulationTreeSidebar.tsx` | session 아래 Simulation/Job 선택과 completed Result 열기 intent를 page에 전달하고 다중 삭제 modal 진입 버튼을 조립한다. 새로고침·새 세션 control 아래의 색상 status dropdown은 `useSimulationList`의 서버 필터 결과와 `linkedSimulationId`를 결합해 현재 page session을 필터링·정렬한다. API endpoint와 삭제/VTK request lifecycle은 직접 소유하지 않는다 |
 | `BulkSessionDeleteDialog.tsx` | sidebar와 분리된 page 목록에서 checkbox 선택을 page 간 보존하고, 선택 목록 재확인과 exact `삭제` 입력을 요구하는 2단계 modal UI를 소유한다. 삭제 진행 중에는 닫기와 재진입을 막고 일부 실패 시 실패 session과 사유를 남겨 명시적으로 다시 시도할 수 있게 함 |
 | `ChatPanel.tsx` | chat message 입력/전송/feedback, assistant 응답 대기와 assistant message의 `pending|completed|failed` 상태를 표시. Composer는 현재 LLM message 요청 중에만 잠기며 active Job monitor의 loading 상태와 독립적으로 동작 |
 | `ContextPanelSection.tsx` | VS Code Explorer를 기준으로 한 우측 sidebar 전용 평면형 disclosure. 왼쪽 chevron, full-width section header, keyboard toggle과 `aria-expanded/controls`를 제공하고 닫힌 content도 mount한 채 `hidden`으로만 전환해 draft, 실행 요청과 VTK portal 상태를 보존한다. Stable preference key로 마지막 open 상태를 복원함 |
