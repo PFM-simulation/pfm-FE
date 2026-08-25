@@ -2,10 +2,8 @@
 
 import { useEffect, useState } from 'react';
 
-import {
-  ProfessorProfile,
-  type FacultyProfileContent,
-} from '@/components/pages/public/ProfessorProfile';
+import { EmeritusProfessorProfile } from '@/components/pages/public/EmeritusProfessorProfile';
+import type { FacultyProfileContent } from '@/components/pages/public/ProfessorProfile';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { ScrollAnimation } from '@/components/public-site/ScrollAnimation';
 import { getOptionalCmsPageContent } from '@/lib/api/cms';
@@ -73,7 +71,7 @@ export function EmeritusPage() {
               key={`${profile.name}-${index}`}
               className={index === 0 ? undefined : 'border-t border-border pt-20'}
             >
-              <ProfessorProfile profile={profile} nameHeadingLevel="h2" />
+              <EmeritusProfessorProfile profile={profile} />
             </article>
           ))}
         </div>

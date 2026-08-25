@@ -3,8 +3,8 @@
 import { useState, type FormEvent } from 'react';
 
 import { CmsAssetPickerDialog } from '@/components/pages/cms/CmsAssetPickerDialog';
+import { EmeritusFacultyProfileEditor } from '@/components/pages/cms/EmeritusFacultyProfileEditor';
 import {
-  FacultyProfileEditor,
   type FacultyProfileContent,
 } from '@/components/pages/cms/FacultyProfileEditor';
 import { useLanguage } from '@/components/providers/LanguageProvider';
@@ -45,7 +45,6 @@ const createEmptyProfile = (): FacultyProfileContent => ({
   contact: {},
   research_interests: [],
   education: [],
-  experience: [],
   awards_and_honors: [],
 });
 
@@ -150,7 +149,7 @@ export function EditEmeritusProfessorPage({
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-6">
-            <FacultyProfileEditor
+            <EmeritusFacultyProfileEditor
               profileId="emeritus-profile"
               profile={profile}
               onChange={setProfile}

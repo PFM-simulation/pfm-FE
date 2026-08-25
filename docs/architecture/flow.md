@@ -18,8 +18,8 @@
 4. 동적 CMS 데이터가 필요한 화면은 `lib/api/cms.ts`의 public helper를 호출한다.
 5. browser request는 same-origin `/api/v1/cms/**`로 전송되고 catch-all proxy가 PFM API로 전달한다.
 6. CMS record의 generic `data`를 page 경계에서 표시용 model로 좁힌다.
-7. `/people/professor`는 `professor` page의 단일 profile을, `/people/emeritus`는 `emeritus.content.profiles[]`를 배열 순서대로 공통 profile 표현에 전달한다.
-8. Members는 `position=Researcher`를 Postdoctoral Researcher 다음 group으로 분류하고, Alumni는 `degree=Research Professor` → `Ph.D.` → `M.S.` 순서로 비어 있지 않은 group만 표시한다.
+7. `/people/professor`는 `professor` page의 단일 profile을 공통 교수 표현에 전달한다. `/people/emeritus`는 `emeritus.content.profiles[]`를 배열 순서대로 명예교수 전용 wrapper에 전달하며, 교수 항목 중 `experience` 경력만 제외한다.
+8. Members는 `position=Researcher`를 Postdoctoral Researcher 다음 group으로 분류하고, Alumni는 `degree=Research Professor` → `Ph.D.` → `M.S.` 순서로 비어 있지 않은 group만 표시한다. `Research Professor`의 한국어 tab/group label은 `연구교수`다.
 9. Alumni의 `image_asset_ids[0]`이 있으면 대표 사진을 표시하고, 없으면 별도 빈 이미지 영역 없이 text card를 표시한다.
 
 - Validation: CMS asset URL은 `lib/cmsUtils.ts`가 허용 경계로 정규화한다.
@@ -364,7 +364,7 @@
 5. Job이 active면 detail/events를 주기적으로 갱신한다.
 6. CMS/feedback tab은 기존 feature page를 embedded mode로 재사용한다.
 7. CMS content 화면의 명예교수 하위 탭은 `GET /api/v1/cms/pages/emeritus`로 page document를 불러와 `profiles[]`를 공개 순서대로 목록에 표시한다. startup bootstrap 직전의 `404 NOT_FOUND`만 optional CMS adapter가 빈 page state로 좁혀 최초 등록 진입을 허용하며, 그 밖의 조회 오류는 오류·재시도 상태로 보존한다.
-8. 명예교수 등록·수정 form은 공통 faculty profile editor를 사용한다. 신규 등록은 `profiles[]` 끝에 추가하고, 수정은 선택한 배열 항목만 교체하며, 삭제·순서 변경을 포함한 모든 mutation은 `PATCH /api/v1/admin/cms/pages/emeritus`로 ordered array 전체를 저장한다.
+8. 명예교수 등록·수정 form은 교수 profile 항목 중 `experience` 경력만 제외하는 전용 editor를 사용한다. 신규 등록은 `profiles[]` 끝에 추가하고, 수정은 선택한 배열 항목만 교체하며, 삭제·순서 변경을 포함한 모든 mutation은 `PATCH /api/v1/admin/cms/pages/emeritus`로 ordered array 전체를 저장한다.
 9. faculty page 저장은 원본 page/profile JSON object에 알려진 field만 반영해 편집기가 알지 못하는 field를 보존한다. 프로필 이미지는 먼저 CMS asset을 선택한 뒤 `profile_image_asset_id`로 연결하고, 제거 시 기존 asset ID와 URL field를 함께 제거한다.
 10. Member 편집은 canonical `position=Researcher` 선택지를 제공한다. Alumni 편집은 기존 `degree` 값을 보존하면서 `Research Professor`를 선택할 수 있고, 대표 사진 교체는 `image_asset_ids=[assetId]`, 제거는 `image_asset_ids=[]`로 저장한다.
 11. CMS content 목록과 수정 form의 label, loading/error/empty/success 상태는 `LanguageProvider`의 EN/KO 상태를 사용한다. 인물 입력값 자체는 언어별로 복제하지 않는다.

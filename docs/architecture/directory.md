@@ -91,9 +91,9 @@
 | `components/providers/` | 전역 provider | `LanguageProvider.tsx` |
 | `components/public-site/` | 공개 페이지 재사용 표현과 People category mapping | carousel, slider, `MemberDetailModal.tsx`, `peopleCategories.ts`, animation |
 | `components/cms/` | CMS asset 표현 | `CmsImage.tsx` |
-| `components/pages/public/` | 공개 route 화면과 교수/명예교수 공통 profile 표현 | Home, People, `ProfessorProfile.tsx`, Research, Contact |
+| `components/pages/public/` | 공개 route 화면과 교수 profile 표현, 경력을 제외하는 명예교수 wrapper | Home, People, `ProfessorProfile.tsx`, `EmeritusProfessorProfile.tsx`, Research, Contact |
 | `components/pages/board/` | CMS board 목록/상세/편집과 guard | Notice, Gallery, `CmsAdminRouteGuard.tsx` |
-| `components/pages/cms/` | CMS page/record/asset 편집기 | edit forms, `FacultyProfileEditor.tsx`, `EditEmeritusProfessorPage.tsx`, asset picker/browser |
+| `components/pages/cms/` | CMS page/record/asset 편집기 | edit forms, `FacultyProfileEditor.tsx`, `EmeritusFacultyProfileEditor.tsx`, `EditEmeritusProfessorPage.tsx`, asset picker/browser |
 | `components/pages/auth/` | PFM 로그인 화면과 redirect 계산 | `LoginPage.tsx`, `postLoginRedirect.ts` |
 | `components/pages/admin/` | 통합 admin page와 panel | `AdminPage3.tsx`, URL state, query/mutation panels |
 | `components/node-monitoring/` | Lab node 상태 표현 | monitoring panel/query panel |
